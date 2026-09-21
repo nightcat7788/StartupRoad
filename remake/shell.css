@@ -1,0 +1,41 @@
+/* Approved remake shell: light header, six-item rail and unobstructed workbench. */
+.topbar{grid-template-columns:210px minmax(220px,300px) minmax(320px,1fr) 280px}.utilities{gap:2px;padding:0 8px}.utilities button{display:flex;align-items:center;justify-content:center;gap:5px;width:auto;min-width:62px;padding:0 7px;border-radius:7px;font-size:13px;font-weight:900}.utilities button:hover,.utilities button:focus-visible{background:#edf6ff;outline:0}.utility-icon{display:grid;place-items:center;width:24px;height:24px;line-height:1}.utility-icon svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.utility-label{white-space:nowrap}.utilities button[data-tool="messages"] i{left:24px;right:auto;top:7px;width:8px;min-width:8px;height:8px;padding:0;border:2px solid #fff;border-radius:50%;font-size:0}.nav-icon{display:grid;place-items:center;width:26px!important;height:26px}.nav-icon svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.commandbar{position:static;justify-content:flex-end;max-width:1440px;margin:14px auto 0}.toast{left:auto;right:20px;top:88px;bottom:auto;transform:translateY(-10px)}.toast.on{transform:translateY(0)}
+@media(max-width:1050px){.topbar{grid-template-columns:200px minmax(220px,280px) 1fr}.utilities{display:none}}
+@media(min-width:761px) and (max-width:1050px){.topbar{grid-template-columns:180px 220px minmax(220px,1fr) 104px}.topbar>.utilities{display:flex;padding:0}.topbar>.utilities button{min-width:52px;padding:0}.topbar>.utilities button:nth-child(n+3),.topbar>.utilities .utility-label{display:none}}
+@media(max-width:760px){.app{padding-top:94px}.topbar{height:82px;grid-template-columns:140px minmax(0,1fr) 92px;overflow:hidden}.topbar>.logo,.topbar>.company,.topbar>.company>div{min-width:0}.topbar>.logo,.topbar>.company{height:82px;padding:10px}.topbar>.company{align-items:flex-start;padding-top:13px}.topbar>.company small{display:none}.topbar>.timeline{position:absolute;left:180px;right:92px;top:45px;min-width:0;padding:0}.topbar>.timeline .timeline-label{display:block}.topbar>.timeline .timeline-label span,.topbar>.timeline .timeline-track{display:none}.topbar>.timeline .timeline-label strong{display:block;overflow:hidden;color:#6f85aa;font-size:11px;text-overflow:ellipsis;white-space:nowrap}.topbar>.utilities{display:flex;height:82px;padding:0;border-left:0}.topbar>.utilities button{min-width:46px;padding:0}.topbar>.utilities button:nth-child(n+3),.topbar>.utilities .utility-label{display:none}.nav-icon{width:24px!important;height:24px}.nav-icon svg{width:22px;height:22px}.commandbar{position:static;margin:12px auto 0}.commandbar #next-month{width:100%}.toast{left:10px;right:10px;top:92px;text-align:center}}
+
+/* Canonical module header shared by all six primary sections. */
+.page-head{grid-template-columns:minmax(390px,.9fr) minmax(610px,1.2fr);gap:0;overflow:hidden;border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.94);box-shadow:var(--shadow)}
+.page-head>.title-card,.page-head>.metrics{border:0;border-radius:0;background:transparent;box-shadow:none}
+.page-head>.title-card{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:center;column-gap:14px;padding:10px 18px;border-right:1px solid var(--line)}
+.breadcrumb{grid-column:1/-1;display:flex;align-items:center;gap:7px;margin-bottom:6px;color:#5877a8;font-size:11px;font-weight:800}
+.breadcrumb .estate-icon{width:16px;height:16px;color:var(--blue)}
+.page-title-icon{display:grid;place-items:center;width:48px;height:48px;color:var(--blue)}
+.page-title-icon .estate-icon{width:43px;height:43px}
+.page-title-copy{min-width:0}
+.title-card .page-title-copy h1{margin:0;color:#06358b;font-size:27px;line-height:1.15}
+.title-card .page-title-copy p{margin:5px 0 0;overflow:hidden;color:#6f83a5;font-size:12px;line-height:1.35;text-overflow:ellipsis;white-space:nowrap}
+.page-head>.metrics{min-width:0;grid-template-columns:1.5fr repeat(3,1fr)}
+.metric{display:grid;grid-template-columns:42px minmax(0,1fr);align-items:center;gap:9px;padding:12px 14px}
+.metric-icon{display:grid;place-items:center;width:40px;height:40px;color:var(--blue)}
+.metric-icon .estate-icon{width:35px;height:35px}
+.metric-copy{min-width:0}
+.metric-copy small,.metric-copy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.metric-copy strong{margin-top:3px;font-size:21px}
+.ui-glyph-icon{display:inline-grid!important;place-items:center;color:currentColor;line-height:1}
+.ui-glyph-icon .estate-icon{width:1.35em;height:1.35em}
+.start-profile>span .estate-icon{width:28px;height:28px}.start-building .estate-icon{width:68px;height:68px}.start-saves>header>span .estate-icon{width:34px;height:34px}.start-benefits div{display:grid;grid-template-columns:26px 1fr;column-gap:8px;align-items:center}.start-benefits div>span{grid-row:1/3;color:var(--blue);font-size:20px}.start-benefits div>span .estate-icon{width:22px;height:22px}.start-benefits div>small{grid-column:2;margin-left:0}
+@media(max-width:1320px) and (min-width:1051px){.metric{grid-template-columns:32px minmax(0,1fr);gap:6px;padding:10px}.metric-icon{width:30px;height:30px}.metric-icon .estate-icon{width:28px;height:28px}.metric-copy strong{font-size:18px}}
+@media(max-width:1050px){.page-head{grid-template-columns:1fr}.page-head>.title-card{border-right:0;border-bottom:1px solid var(--line)}}
+@media(max-width:760px){.page-head>.title-card{grid-template-columns:42px minmax(0,1fr);column-gap:10px;padding:10px 12px}.page-head>.metrics{grid-template-columns:1fr 1fr}.page-title-icon{width:40px;height:40px}.page-title-icon .estate-icon{width:36px;height:36px}.title-card .page-title-copy h1{font-size:22px}.title-card .page-title-copy p{font-size:11px}.metric{grid-template-columns:32px minmax(0,1fr);gap:7px;padding:10px}.metric-icon{width:30px;height:30px}.metric-icon .estate-icon{width:27px;height:27px}.metric-copy strong{font-size:17px}}
+
+/* Shared game-console feedback and hierarchy across all remake modules. */
+.module-tabs button.active,.npc-tabs button.active{border-color:#075feb;background:linear-gradient(135deg,#0b70f4,#0754d5);box-shadow:0 6px 14px rgba(7,95,235,.2);color:#fff}
+.panel-title{background:linear-gradient(90deg,rgba(232,244,255,.82),rgba(255,255,255,0) 45%)}
+button:not(.map-lot):not(.region-pin):not(.park-map-pin):not(:disabled){transition:border-color .14s ease,background-color .14s ease,box-shadow .14s ease,translate .1s ease}
+button:not(.map-lot):not(.region-pin):not(.park-map-pin):not(:disabled):active{translate:0 1px}
+button:not(.map-lot):focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid rgba(35,132,255,.48)!important;outline-offset:2px}
+button:disabled{cursor:not-allowed}
+.reduce-motion *,.reduce-motion *::before,.reduce-motion *::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
+@media(max-width:760px){.module-tabs,.npc-tabs{overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:none;-webkit-overflow-scrolling:touch}.module-tabs::-webkit-scrollbar,.npc-tabs::-webkit-scrollbar{display:none}.module-tabs button,.npc-tabs button{scroll-snap-align:center}}

@@ -1,0 +1,156 @@
+(function(){
+  'use strict';
+  var Cash=window.GameCash || (typeof require==='function'?require('./cash.js'):null);
+  var Random=window.GameRandom || (typeof require==='function'?require('./rng.js'):null);
+  var candidatePool=[
+    {id:'C01',name:'吴昊',dept:'研发部',role:'微机系统工程师',ability:88,morale:84,salary:360,talent:'DOS 系统适配'},
+    {id:'C02',name:'郑雨琪',dept:'销售部',role:'产品专员',ability:78,morale:82,salary:285,talent:'渠道拓展'},
+    {id:'C03',name:'黄志远',dept:'供应链',role:'供应链专员',ability:66,morale:76,salary:240,talent:'成本控制'},
+    {id:'C04',name:'王浩',dept:'研发部',role:'桌面应用工程师',ability:72,morale:75,salary:270,talent:'中文办公软件'},
+    {id:'C05',name:'陈雨欣',dept:'管理部',role:'人力资源专员',ability:68,morale:88,salary:250,talent:'员工发展'},
+    {id:'C06',name:'周凯',dept:'销售部',role:'渠道经理',ability:75,morale:70,salary:300,talent:'区域拓展'}
+  ];
+  // 国家统计局职工年平均货币工资：1984 961、1990 2140、2000 9371、2010 36539 元；2024/2025 私营单位 69476/71590 元。
+  // 游戏科技岗位按该基准的溢价定价；相邻锚点间线性插值，2025 后沿用最近已核实值。
+  var wageAnchors=[[1984,961],[1990,2140],[2000,9371],[2010,36539],[2024,69476],[2025,71590]];
+  function nationalAnnualWage(year){for(var i=1;i<wageAnchors.length;i++){if(year<=wageAnchors[i][0]){var a=wageAnchors[i-1],b=wageAnchors[i];return Math.round(a[1]+(b[1]-a[1])*(Math.max(a[0],year)-a[0])/(b[0]-a[0]))}}return wageAnchors[wageAnchors.length-1][1]}
+  function salaryAtYear(base,year){return Math.max(10,Math.round(base*nationalAnnualWage(year)/961/10)*10)}
+  var careerStages={
+    C01:[{year:1994,role:'网络软件工程师',talent:'网络协议'},{year:2010,role:'云计算工程师',talent:'云服务架构'},{year:2022,role:'AI 算法工程师',talent:'模型研发'}],
+    C04:[{year:1993,role:'网站开发工程师',talent:'Web 应用开发'},{year:2009,role:'移动应用工程师',talent:'移动交互'},{year:2022,role:'AI 应用工程师',talent:'生成式 AI 应用'}]
+  };
+  function candidateForYear(candidate,year){var current=Object.assign({},candidate);current.salary=salaryAtYear(candidate.salary,year);(careerStages[candidate.id]||[]).forEach(function(stage){if(year>=stage.year){current.role=stage.role;current.talent=stage.talent}});return current}
+  function alignCandidateRoles(t){t.candidates.forEach(function(c){var index=/^C\d+$/.test(c.id)?Number(c.id.slice(-2))-1:-1,base=candidatePool[index];if(!base)return;var current=candidateForYear(base,t.candidateYear);c.role=current.role;c.talent=current.talent})}
+  var courses={tech:{name:'高级编程技术',cost:700,months:3,gain:12,dept:'研发部'},product:{name:'产品经理进阶',cost:600,months:3,gain:10,dept:'通用'},market:{name:'市场营销实战',cost:500,months:2,gain:9,dept:'销售部'},management:{name:'项目管理',cost:450,months:2,gain:8,dept:'通用'}};
+  var performancePlans={review:{name:'常规评估',desc:'记录本季度绩效评级，不产生额外费用或属性提升。',cost:0,months:0,gain:0,morale:0},recognition:{name:'即时认可',desc:'发放半月薪奖金，快速提升士气。',costRate:.5,months:0,gain:0,morale:8},growth:{name:'重点发展',desc:'制定两个月成长计划，完成时最多提升能力 6。',cost:300,months:2,gain:6,morale:2},coaching:{name:'导师辅导',desc:'安排岗位导师，本月最多提升能力 2、士气 3。',cost:100,months:0,gain:2,morale:3}};
+  // #15 导师辅导不再是"白送"能力：收益随当前能力递减，90+ 完全无效，75-89 仅 +1，<75 满 +2。稀缺性回归。
+  function coachAbilityGain(ability){if(ability>=90)return 0;if(ability>=75)return 1;return 2}
+  var departments={研发部:['工程师','高级工程师','研发负责人'],销售部:['客户经理','销售经理','销售总监'],供应链:['供应链专员','采购经理','供应链总监'],管理部:['运营专员','运营主管','运营总监']};
+  var ordinaryRoles={研发部:{role:'初级工程师',ability:55,morale:72,salary:190},销售部:{role:'销售专员',ability:52,morale:76,salary:180},供应链:{role:'采购助理',ability:50,morale:72,salary:170},管理部:{role:'行政专员',ability:48,morale:75,salary:160}};
+  var rejectionReasons={fit:'薪资与岗位匹配度不足',ability:'能力不足',experience:'经验方向不符',closed:'暂不开放岗位'};
+  function alignEraCosts(year){Object.keys(courses).forEach(function(id){courses[id].cost=salaryAtYear({tech:700,product:600,market:500,management:450}[id],year)});performancePlans.growth.cost=salaryAtYear(300,year);performancePlans.coaching.cost=salaryAtYear(100,year)}
+  function migrateWages(state,t){if(t.wageVersion)return;var oldCandidates=[9800,7200,6000,6800,6200,7600],oldOrdinary={研发部:4800,销售部:4500,供应链:4300,管理部:4000};if(t.ceo&&t.ceo.salary>=1000)t.ceo.salary=Math.round(salaryAtYear(220,state.year)*t.ceo.salary/3000/10)*10;(t.candidates||[]).forEach(function(c){var i=Number(String(c.id).slice(-2))-1;if(candidatePool[i]&&c.salary===oldCandidates[i])c.salary=salaryAtYear(candidatePool[i].salary,state.year)});(t.employees||[]).forEach(function(e){var i=candidatePool.findIndex(function(c){return c.name===e.name}),old=i>=0?oldCandidates[i]:oldOrdinary[e.dept],base=i>=0?candidatePool[i].salary:(ordinaryRoles[e.dept]||{}).salary;if(old&&base&&e.salary>=old)e.salary=Math.round(salaryAtYear(base,state.year)*e.salary/old/10)*10});t.wageVersion=1;t.wageYear=state.year;(t.history||(t.history=[])).unshift({date:state.year+'年'+state.month+'月',text:'按历史阶段重新校准薪酬基准；原有晋升与调薪比例已保留'})}
+  function employees(){return []}
+  function ensure(state){if(!state.talent)state.talent={employees:employees(),candidates:candidatePool.map(function(x){return candidateForYear(x,state.year)}),training:[],history:[],performanceHistory:[],development:[],rejectionHistory:[],refreshes:0,candidateYear:state.year,nextEmployeeId:1,wageVersion:1,wageYear:state.year};var t=state.talent;migrateWages(state,t);alignEraCosts(state.year);if(!t.ceo)t.ceo={ability:65,salary:salaryAtYear(220,state.year),arrears:0};t.ceo.name=state.ceoName||'创业者';if(!Number.isFinite(t.ceo.ability)||t.ceo.ability<0||t.ceo.ability>100||!Number.isFinite(t.ceo.salary)||t.ceo.salary<0||!Number.isFinite(t.ceo.arrears)||t.ceo.arrears<0)throw Error('CEO 人事存档无效');if(!Array.isArray(t.ceo.history))t.ceo.history=[];if(!Array.isArray(t.employees))t.employees=employees();if(!Array.isArray(t.candidates))t.candidates=candidatePool.map(function(x){return candidateForYear(x,state.year)});if(!Number.isInteger(t.refreshes)||t.refreshes<0)t.refreshes=0;if(!Number.isInteger(t.candidateYear)||t.candidateYear<1984||t.candidateYear>state.year)t.candidateYear=1984;alignCandidateRoles(t);if(!Array.isArray(t.training))t.training=[];if(!Array.isArray(t.history))t.history=[];if(!Array.isArray(t.performanceHistory))t.performanceHistory=[];if(!Array.isArray(t.development))t.development=[];if(!Array.isArray(t.rejectionHistory))t.rejectionHistory=[];if(!Number.isFinite(t.dismissalShockMonths))t.dismissalShockMonths=0;t.employees.forEach(function(e){if(!Array.isArray(e.history))e.history=[];if(e.arrears===undefined)e.arrears=0;if(!Number.isFinite(e.quitRisk)||e.quitRisk<0)e.quitRisk=0;if(!Number.isFinite(e.arrears)||e.arrears<0)throw Error('欠薪存档无效')});if(!Number.isFinite(t.nextEmployeeId))t.nextEmployeeId=t.employees.length+1;sync(state);return state}
+  function capacity(state){if(window.CompanyGame&&CompanyGame.officeCapacity)return CompanyGame.officeCapacity(state);var hq=((state.estate&&state.estate.lots)||[]).filter(function(l){return l.owner==='player'&&l.floors&&l.use==='hq'}).reduce(function(n,l){return n+l.floors},0);return 12+hq*6}
+  function sync(state){var list=state.talent.employees,shock=state.talent.dismissalShockMonths>0?6:0;state.staff=list.length;state.ability=list.length?Math.max(0,Math.round(list.reduce(function(n,e){return n+e.ability},0)/list.length)-shock):0}
+  function payroll(state){var t=ensure(state).talent;return t.ceo.salary+t.employees.reduce(function(n,e){return n+e.salary},0)}
+  function leadershipBonus(ability){return Math.max(0,Math.floor((ability-50)/10))}
+  function arrears(state){var t=ensure(state).talent;return t.ceo.arrears+t.employees.reduce(function(n,e){return n+(e.arrears||0)},0)}
+  function payArrears(state){var amount=arrears(state);if(!amount)return {ok:false,message:'当前没有欠薪'};if(state.cash<amount)return {ok:false,message:'现金不足以补发全部欠薪'};Cash.change(state,-amount,'工资补发');state.talent.ceo.arrears=0;state.talent.employees.forEach(function(e){e.arrears=0});state.talent.history.unshift({date:state.year+'年'+state.month+'月',text:'已补发欠薪 '+amount.toLocaleString()+' 元'});return {ok:true,message:'欠薪已全部补发'}}
+  function improveAbility(state,amount,dept){ensure(state).talent.employees.filter(function(e){return !dept||e.dept===dept}).forEach(function(e){e.ability=Math.min(100,e.ability+amount)});sync(state);return state.ability}
+  function hire(state,id){ensure(state);var t=state.talent,c=t.candidates.find(function(x){return x.id===id});if(!c)return {ok:false,message:'候选人不存在'};if(t.employees.length>=capacity(state))return {ok:false,message:'办公工位不足，无法入职'};if(window.CompanyGame&&CompanyGame.officeSeatAvailability&&CompanyGame.officeSeatAvailability(state,c.dept)<=0)return {ok:false,message:c.dept+'没有已分配的空闲工位'};var fee=c.salary*2;if(state.cash<fee)return {ok:false,message:'现金不足，无法支付招聘与安置费用'};Cash.change(state, -((fee)), "招聘");t.employees.push({id:'E'+String(t.nextEmployeeId++).padStart(2,'0'),name:c.name,dept:c.dept,role:c.role,talent:c.talent,ability:c.ability,morale:c.morale,salary:c.salary,level:1,history:[state.year+'年'+state.month+'月 入职']});t.candidates=t.candidates.filter(function(x){return x.id!==id});t.history.unshift({date:state.year+'年'+state.month+'月',text:c.name+'加入公司'});sync(state);return {ok:true,message:c.name+'已入职，招聘费用 ¥'+fee.toLocaleString()}}
+  var candidateSurnames=['林','唐','韩','许','沈','蒋','顾','罗','叶','程'],candidateGiven=['宇','悦','峰','宁','岚','辰'];
+  function ordinaryQuote(state,dept){var t=ensure(state).talent,role=ordinaryRoles[dept];if(!role)return {ok:false,message:'招聘岗位不存在'};var salary=salaryAtYear(role.salary,state.year),seat=window.CompanyGame&&CompanyGame.officeSeatAvailability?CompanyGame.officeSeatAvailability(state,dept):capacity(state)-t.employees.length,message=t.employees.length>=capacity(state)?'公司工位已满':seat<=0?dept+'没有已分配的空闲工位':state.cash<salary?'现金不足，无法支付入职费用':'';return {ok:!message,message:message,dept:dept,role:role.role,ability:role.ability,morale:role.morale,salary:salary,fee:salary,seat:Math.max(0,seat)}}
+  function hireOrdinary(state,dept){var q=ordinaryQuote(state,dept);if(!q.ok)return q;var t=state.talent,seq=t.nextEmployeeId,name=candidateSurnames[(seq-1)%candidateSurnames.length]+candidateGiven[((seq-1)*2)%candidateGiven.length],employee={id:'E'+String(t.nextEmployeeId++).padStart(2,'0'),name:name,dept:dept,role:q.role,ability:q.ability,morale:q.morale,salary:q.salary,level:1,history:[state.year+'年'+state.month+'月 普通招聘入职']};Cash.change(state, -((q.fee)), "招聘");t.employees.push(employee);t.history.unshift({date:state.year+'年'+state.month+'月',text:name+'通过普通招聘加入公司'});sync(state);return {ok:true,message:name+'已入职，入职费用 ¥'+q.fee.toLocaleString(),employee:employee}}
+  function candidateBatch(state){var cycle=state.talent.refreshes;return candidatePool.map(function(c,i){return Object.assign(candidateForYear(c,state.year),{id:'C'+String(cycle).padStart(2,'0')+String(i+1).padStart(2,'0'),name:candidateSurnames[(cycle*3+i)%candidateSurnames.length]+candidateGiven[(cycle+i*2)%candidateGiven.length],ability:Math.max(55,Math.min(96,c.ability+((Random?Random.seeded(state,'candidate|'+cycle+'|'+i,7):((cycle+i)%7))-3)))})})}
+  function recruitmentStatus(state){var t=ensure(state).talent,cap=capacity(state),available=Math.max(0,cap-t.employees.length),minimum=t.candidates.length?Math.min.apply(Math,t.candidates.map(function(c){return c.salary*2})):0,mode=!available?'full':!t.candidates.length?'empty':state.cash<minimum?'cash':'ready',refreshCost=Math.round(salaryAtYear(50,state.year)*(window.EstateGame&&EstateGame.zoneEffects?EstateGame.zoneEffects(state).talentRefresh:1));return {mode:mode,capacity:cap,available:available,candidates:t.candidates.length,minimumFee:minimum,refreshCost:refreshCost}}
+  function candidateScore(candidate){return Math.round(candidate.ability*.7+candidate.morale*.3)}
+  function candidateEliminationPreview(state,id,reasonId){var t=ensure(state).talent,c=t.candidates.find(function(x){return x.id===id}),reason=rejectionReasons[reasonId||'fit'];if(!c)return {ok:false,message:'候选人不存在'};if(!reason)return {ok:false,message:'淘汰原因不存在'};var alternative=t.candidates.filter(function(x){return x.id!==id}).sort(function(a,b){return candidateScore(b)-candidateScore(a)||a.salary-b.salary})[0]||null;return {ok:true,candidate:c,reasonId:reasonId||'fit',reason:reason,score:candidateScore(c),alternative:alternative,alternativeScore:alternative?candidateScore(alternative):0,cashBefore:state.cash,cashAfter:state.cash,staffBefore:t.employees.length,staffAfter:t.employees.length,capacity:capacity(state),remaining:t.candidates.length-1}}
+  function eliminateCandidate(state,id,reasonId){var q=candidateEliminationPreview(state,id,reasonId);if(!q.ok)return q;state.talent.candidates=state.talent.candidates.filter(function(x){return x.id!==id});var record={date:state.year+'年'+state.month+'月',candidateId:id,name:q.candidate.name,dept:q.candidate.dept,role:q.candidate.role,score:q.score,salary:q.candidate.salary,reasonId:q.reasonId,reason:q.reason};state.talent.rejectionHistory.unshift(record);state.talent.history.unshift({date:record.date,text:q.candidate.name+'未进入本轮招聘：'+q.reason});return {ok:true,message:q.candidate.name+'已从本轮候选名单移除',preview:q,record:record}}
+  function refresh(state){ensure(state);var cost=recruitmentStatus(state).refreshCost;if(state.talent.employees.length>=capacity(state))return {ok:false,message:'公司工位已满，请先调整办公编制'};if(state.cash<cost)return {ok:false,message:'现金不足，无法刷新候选人'};Cash.change(state, -((cost)), "招聘");state.talent.refreshes++;state.talent.candidates=candidateBatch(state);state.talent.candidateYear=state.year;return {ok:true,message:'已更换本批候选人'}}
+  function renewAnnualMarket(state){ensure(state);var t=state.talent;if(state.year<=t.candidateYear)return null;var previous=Math.max(1984,Math.min(state.year,t.wageYear||t.candidateYear)),factor=nationalAnnualWage(state.year)/nationalAnnualWage(previous);if(factor>1){t.ceo.salary=Math.ceil(t.ceo.salary*factor/10)*10;t.employees.forEach(function(e){e.salary=Math.ceil(e.salary*factor/10)*10})}t.wageYear=state.year;t.refreshes++;t.candidates=candidateBatch(state);t.candidateYear=state.year;t.history.unshift({date:state.year+'年1月',text:'人才市场与薪酬基准按年度更新'});return state.year+' 年人才市场和薪酬基准已更新，可在人才中心查看'}
+  function train(state,employeeId,courseId){ensure(state);var ceo=employeeId==='CEO',employee=ceo?state.talent.ceo:state.talent.employees.find(function(e){return e.id===employeeId}),course=courses[courseId];if(!employee||!course||ceo&&courseId!=='management')return {ok:false,message:'人员或课程不存在'};if(employee.ability>=100)return {ok:false,message:ceo?'CEO 管理能力已达到上限':'员工能力已达到上限，无法继续培训'};if(state.talent.training.some(function(x){return x.employeeId===employeeId}))return {ok:false,message:'该人员已有培训计划'};if(state.cash<course.cost)return {ok:false,message:'现金不足，无法安排培训'};Cash.change(state,-course.cost,'培训');state.talent.training.push({employeeId:employeeId,employeeName:employee.name,courseId:courseId,courseName:course.name,monthsLeft:course.months,totalMonths:course.months,gain:course.gain});state.talent.history.unshift({date:state.year+'年'+state.month+'月',text:employee.name+'开始'+course.name});return {ok:true,message:employee.name+'已参加'+course.name}}
+  function performancePeriod(state){return state.year+'-Q'+Math.ceil(state.month/3)}
+  function performanceCost(employee,planId){var p=performancePlans[planId];return p?(p.cost===undefined?Math.ceil(employee.salary*p.costRate/10)*10:p.cost):0}
+  function performanceImpact(employee,planId){var p=performancePlans[planId];if(!employee||!p)return null;var abilityGain=planId==='coaching'?coachAbilityGain(employee.ability):Math.max(0,Math.min(p.gain,100-employee.ability)),moraleGain=Math.max(0,Math.min(p.morale,100-employee.morale));return {cost:performanceCost(employee,planId),abilityGain:abilityGain,moraleGain:moraleGain,useful:planId==='review'||abilityGain+moraleGain>0}}
+  function performancePreview(state,employeeId){var t=ensure(state).talent,e=t.employees.find(function(x){return x.id===employeeId});if(!e)return null;var score=Math.max(0,Math.min(100,Math.round(e.ability*.65+e.morale*.25+Math.min(100,e.level*25)*.1))),rating=score>=90?'S':score>=80?'A':score>=70?'B':'C',period=performancePeriod(state);return {employee:e,score:score,rating:rating,period:period,reviewed:t.performanceHistory.some(function(x){return x.employeeId===employeeId&&x.period===period}),active:t.development.find(function(x){return x.employeeId===employeeId})||null}}
+  function applyPerformancePlan(state,employeeId,planId){var preview=performancePreview(state,employeeId),p=performancePlans[planId];if(!preview||!p)return {ok:false,message:'员工或发展方案不存在'};if(preview.reviewed)return {ok:false,message:'该员工本季度已完成绩效评估'};var impact=performanceImpact(preview.employee,planId),cost=impact.cost;if(!impact.useful)return {ok:false,message:'该方案当前没有额外收益，可选择常规评估或其他方案'};if(state.cash<cost)return {ok:false,message:'现金不足，无法执行发展方案'};if(cost)Cash.change(state,-cost,'人才发展');preview.employee.morale=Math.min(100,preview.employee.morale+impact.moraleGain);if(p.months)state.talent.development.push({employeeId:employeeId,employeeName:preview.employee.name,planId:planId,planName:p.name,monthsLeft:p.months,totalMonths:p.months,gain:p.gain});else preview.employee.ability=Math.min(100,preview.employee.ability+impact.abilityGain);var record={date:state.year+'年'+state.month+'月',employeeId:employeeId,employeeName:preview.employee.name,period:preview.period,score:preview.score,rating:preview.rating,planId:planId,planName:p.name,cost:cost};state.talent.performanceHistory.unshift(record);preview.employee.history.unshift(record.date+' '+preview.period+' 绩效 '+preview.rating+' · '+p.name);sync(state);return {ok:true,message:preview.employee.name+'完成绩效评估：'+preview.rating+'，已执行'+p.name}}
+  function salaryPreview(state,id){var e=ensure(state).talent.employees.find(function(x){return x.id===id});if(!e)return null;var step=e.salary<1000?10:100,next=Math.ceil(e.salary*1.1/step)*step;return {employee:e,current:e.salary,next:next,monthlyDelta:next-e.salary,annualDelta:(next-e.salary)*12,moraleBefore:e.morale,moraleAfter:Math.min(100,e.morale+6)}}
+  function promotionPreview(state,id){var e=ensure(state).talent.employees.find(function(x){return x.id===id});if(!e)return null;var need=65+e.level*8,step=e.salary<1000?10:100,nextSalary=Math.ceil(e.salary*1.15/step)*step,blocked=e.level>=3?'该员工已达到当前最高职级':e.ability<need?'能力尚未达到晋升要求':'';return {ok:!blocked,message:blocked,employee:e,need:need,nextLevel:e.level+1,nextSalary:nextSalary,monthlyDelta:nextSalary-e.salary,moraleBefore:e.morale,moraleAfter:Math.min(100,e.morale+10)}}
+  function bonusPreview(state){var t=ensure(state).talent,cost=Math.max(10,Math.round(t.employees.reduce(function(n,e){return n+e.salary},0)*.5/10)*10),ok=t.employees.length>0&&state.cash>=cost;return {ok:ok,message:!t.employees.length?'当前没有在岗员工':state.cash<cost?'现金不足，无法发放奖金':'',employees:t.employees,cost:cost,cashBefore:state.cash,cashAfter:state.cash-cost,moraleGain:8}}
+  function raiseSalary(state,id){var p=salaryPreview(state,id);if(!p)return {ok:false,message:'员工不存在'};p.employee.salary=p.next;p.employee.morale=p.moraleAfter;p.employee.history.unshift(state.year+'年'+state.month+'月 调薪');return {ok:true,message:p.employee.name+'薪资已上调 10%'}}
+  function promote(state,id){var p=promotionPreview(state,id);if(!p)return {ok:false,message:'员工不存在'};if(!p.ok)return {ok:false,message:p.message};p.employee.level=p.nextLevel;p.employee.role=departments[p.employee.dept][p.nextLevel-1];p.employee.salary=p.nextSalary;p.employee.morale=p.moraleAfter;p.employee.history.unshift(state.year+'年'+state.month+'月 晋升');return {ok:true,message:p.employee.name+'晋升成功'}}
+  function bonus(state){var p=bonusPreview(state);if(!p.ok)return {ok:false,message:p.message};Cash.change(state, (p.cashAfter)-state.cash, "奖金");p.employees.forEach(function(e){e.morale=Math.min(100,e.morale+p.moraleGain)});return {ok:true,message:'团队奖金已发放，士气 +8'}}
+  function departmentAbility(list,name){var rows=list.filter(function(e){return e.dept===name});return rows.length?Math.round(rows.reduce(function(n,e){return n+e.ability},0)/rows.length):0}
+  function hasSpecialty(state,dept,talent){return !!(state.talent&&Array.isArray(state.talent.employees)&&state.talent.employees.some(function(e){return e.dept===dept&&e.talent===talent}))}
+  function transferPreview(state,id,dept){var t=ensure(state).talent,e=t.employees.find(function(x){return x.id===id}),roles=departments[dept],period=performancePeriod(state),cost=salaryAtYear(150,state.year);if(!e||!roles)return {ok:false,message:'员工或目标部门不存在'};var project=state.operations&&state.operations.project,blocked=e.role==='总经理'?'总经理承担公司经营职责，不能调岗':e.dept===dept?'员工已经在该部门':e.lastTransferPeriod===period?'该员工本季度已经调岗':project&&project.teamLeader===id?'在研项目负责人需先完成或终止项目':window.CompanyGame&&CompanyGame.officeSeatAvailability&&CompanyGame.officeSeatAvailability(state,dept)<=0?'目标部门没有已分配的空闲工位':state.cash<cost?'现金不足，无法办理调岗':'';var source=e.dept,sourceAfter=t.employees.filter(function(x){return x.id!==id}),targetAfter=t.employees.map(function(x){return x.id===id?Object.assign({},x,{dept:dept}):x});return {ok:!blocked,message:blocked,employee:e,period:period,cost:cost,beforeCash:state.cash,afterCash:state.cash-cost,source:source,target:dept,roleBefore:e.role,roleAfter:roles[Math.min(2,Math.max(0,e.level-1))],moraleBefore:e.morale,moraleAfter:Math.max(0,e.morale-4),sourceAbilityBefore:departmentAbility(t.employees,source),sourceAbilityAfter:departmentAbility(sourceAfter,source),targetAbilityBefore:departmentAbility(t.employees,dept),targetAbilityAfter:departmentAbility(targetAfter,dept)} }
+  function transfer(state,id,dept){var p=transferPreview(state,id,dept);if(!p.ok)return {ok:false,message:p.message};var e=p.employee;Cash.change(state, (p.afterCash)-state.cash, "调岗");e.dept=p.target;e.role=p.roleAfter;e.morale=p.moraleAfter;e.lastTransferPeriod=p.period;e.history.unshift(state.year+'年'+state.month+'月 调岗至'+p.target+' · '+p.roleAfter);state.talent.history.unshift({date:state.year+'年'+state.month+'月',text:e.name+'由'+p.source+'调岗至'+p.target});sync(state);return {ok:true,message:e.name+'已调岗至'+p.target,preview:p}}
+  function dismissPreview(state,id){var t=ensure(state).talent,e=t.employees.find(function(x){return x.id===id});if(!e)return {ok:false,message:'员工不存在'};var severance=Math.max(salaryAtYear(100,state.year),Math.ceil(e.salary*1.5/10)*10),blocked=e.role==='总经理'?'总经理承担公司经营职责，不能办理离职':state.operations&&state.operations.project&&state.operations.project.teamLeader===id?'在研项目负责人需先完成或终止项目':state.cash<severance+(e.arrears||0)?'现金不足，无法结清离职补偿与欠薪':'';return {ok:!blocked,message:blocked,employee:e,severance:severance,arrears:e.arrears||0,beforeCash:state.cash,afterCash:state.cash-severance-(e.arrears||0),staffBefore:t.employees.length,staffAfter:t.employees.length-1,payrollBefore:t.employees.reduce(function(n,x){return n+x.salary},0),payrollAfter:t.employees.reduce(function(n,x){return n+x.salary},0)-e.salary,moralePenalty:6,shockMonths:2}}
+  function dismiss(state,id){var preview=dismissPreview(state,id);if(!preview.ok)return {ok:false,message:preview.message};var t=state.talent,e=preview.employee;Cash.change(state,-preview.severance,'离职补偿');Cash.change(state,-preview.arrears,'工资补发');t.employees=t.employees.filter(function(x){return x.id!==id});t.employees.forEach(function(x){x.morale=Math.max(0,x.morale-preview.moralePenalty)});t.training=t.training.filter(function(x){return x.employeeId!==id});t.development=t.development.filter(function(x){return x.employeeId!==id});t.dismissalShockMonths=preview.shockMonths;t.history.unshift({date:state.year+'年'+state.month+'月',text:e.name+'办理离职，团队士气 -'+preview.moralePenalty});sync(state);return {ok:true,message:e.name+'已办理离职，补偿 '+preview.severance.toLocaleString()+' 元',preview:preview}}
+  // 长期低士气必须真的走人：负反馈回路闭合，同时给玩家一次明确的挽留决策（只在关键时刻出现）。
+  var quitThreshold=30,quitGraceMonths=2,retainMorale=12,retainCostRate=.5;
+  function quitRiskNote(e){return (Number(e&&e.quitRisk)||0)>0?'士气持续过低，下月仍无改善将离职':''}
+  function settleQuitRisk(state){
+    ensure(state);
+    var t=state.talent,notices=[],left=[];
+    t.employees.forEach(function(e){
+      if(e.morale<quitThreshold)e.quitRisk=(Number(e.quitRisk)||0)+1;
+      else e.quitRisk=0;
+    });
+    t.employees=t.employees.filter(function(e){
+      if((Number(e.quitRisk)||0)<quitGraceMonths)return true;
+      left.push(e);return false;
+    });
+    if(left.length){
+      t.employees.forEach(function(e){e.morale=Math.max(0,e.morale-2)});
+      state.rep=Math.max(0,(state.rep||0)-left.length);
+      var names=left.map(function(e){return e.name}).join('、');
+      t.history.unshift({date:state.year+'年'+state.month+'月',text:names+' 因长期士气过低离职'});
+      notices.push(names+' 因长期士气过低离职；剩余团队士气 -2，公司声望 -'+left.length);
+      sync(state);
+    }
+    return notices;
+  }
+  function retainPreview(state,id){
+    ensure(state);
+    var t=state.talent,e=t.employees.find(function(x){return x.id===id});
+    if(!e)return {ok:false,message:'员工不存在'};
+    var cost=Math.max(100,Math.round(e.salary*retainCostRate/10)*10);
+    var message=!(Number(e.quitRisk)||0)?'该员工目前没有离职风险':e.retainedPeriod===state.year+'-'+state.month?'本月已经与该员工沟通过':state.cash<cost?'现金不足，无法安排挽留沟通':'';
+    return {ok:!message,message:message,employee:e,cost:cost,moraleGain:retainMorale,afterCash:state.cash-cost,period:state.year+'年'+state.month+'月'};
+  }
+  function retainEmployee(state,id){
+    var q=retainPreview(state,id);
+    if(!q.ok)return q;
+    Cash.change(state,-q.cost,'员工挽留');
+    q.employee.morale=Math.min(100,q.employee.morale+retainMorale);
+    q.employee.quitRisk=0;
+    q.employee.retainedPeriod=state.year+'-'+state.month;
+    q.employee.history.unshift(q.period+' 挽留沟通');
+    state.talent.history.unshift({date:q.period,text:q.employee.name+'挽留沟通完成，士气 +'+retainMorale+'，支出 ¥'+q.cost.toLocaleString()});
+    return {ok:true,message:q.employee.name+'挽留成功，士气 +'+retainMorale+'，支出 ¥'+q.cost.toLocaleString(),preview:q};
+  }
+  function settleMonth(state){
+    ensure(state);
+    var t=state.talent,notices=[],wages=payroll(state)+arrears(state),budget=window.CompanyGame?CompanyGame.budgetImpact(state):{talent:0},inflation=window.ProgressionGame?ProgressionGame.moralePenalty(state):0,developmentBonus=hasSpecialty(state,'管理部','员工发展')?2:0;
+    t.ceo.arrears+=t.ceo.salary;
+    t.employees.forEach(function(e){e.arrears+=e.salary});
+    if(state.cash>=wages){
+      Cash.change(state,-wages,'工资');
+      t.ceo.arrears=0;
+      var budgetGain=0,budgetRecipients=0;
+      t.employees.forEach(function(e){var base=e.morale+1+leadershipBonus(t.ceo.ability)+developmentBonus-inflation;e.arrears=0;e.morale=Math.max(0,Math.min(100,base+budget.talent));var gain=e.morale-Math.max(0,Math.min(100,base));budgetGain+=gain;if(gain>0)budgetRecipients++});
+      if(budget.talent)notices.push(!t.employees.length?'人才专项预算未生效：当前没有员工':budgetGain>0?'人才专项预算：'+budgetRecipients+' 名员工获得额外加成，士气合计 +'+budgetGain+'（已计入上下限）':'人才专项预算未产生额外士气增益：受士气上下限约束');
+      if(developmentBonus)notices.push('员工发展特长：每名员工士气结算修正 +'+developmentBonus+'（与其他加成合并计算，受上下限约束）');
+      if(inflation&&t.employees.length)notices.push('通胀影响：每名员工士气结算修正 -'+inflation+'（与薪资、管理和预算加成合并计算）')
+    }else{
+      t.employees.forEach(function(e){e.morale=Math.max(0,e.morale-12)});
+      state.rep=Math.max(0,state.rep-2);
+      notices.push('薪资支付失败，累计欠薪 '+wages.toLocaleString()+' 元，团队士气下降');
+      if(budget.talent)notices.push('人才专项预算未生效：薪资支付失败')
+    }
+    t.training.forEach(function(plan){
+      plan.monthsLeft--;
+      if(plan.monthsLeft<=0){
+        var isCeo=plan.employeeId==='CEO',e=isCeo?t.ceo:t.employees.find(function(x){return x.id===plan.employeeId});
+        if(e){
+          var gained=Math.max(0,Math.min(plan.gain,100-e.ability));
+          e.ability+=gained;
+          if(!isCeo)e.morale=Math.min(100,e.morale+5);
+          e.history.unshift(state.year+'年'+state.month+'月 完成'+plan.courseName);
+          notices.push(e.name+'完成'+plan.courseName+'，能力 +'+gained)
+        }
+      }
+    });
+    t.training=t.training.filter(function(x){return x.monthsLeft>0});
+    t.development.forEach(function(plan){plan.monthsLeft--;if(plan.monthsLeft<=0){var e=t.employees.find(function(x){return x.id===plan.employeeId});if(e){var gained=Math.max(0,Math.min(plan.gain,100-e.ability));e.ability+=gained;e.history.unshift(state.year+'年'+state.month+'月 完成'+plan.planName);notices.push(e.name+'完成'+plan.planName+'，能力 +'+gained)}}});
+    t.development=t.development.filter(function(x){return x.monthsLeft>0});
+    if(t.dismissalShockMonths>0)t.dismissalShockMonths--;
+    settleQuitRisk(state).forEach(function(text){notices.push(text)});
+    sync(state);
+    return notices
+  }
+  window.TalentGame={quitThreshold:quitThreshold,quitGraceMonths:quitGraceMonths,courses:courses,performancePlans:performancePlans,departments:departments,ordinaryRoles:ordinaryRoles,rejectionReasons:rejectionReasons,ensure:ensure,capacity:capacity,payroll:payroll,hire:hire,ordinaryQuote:ordinaryQuote,hireOrdinary:hireOrdinary,refresh:refresh,renewAnnualMarket:renewAnnualMarket,nationalAnnualWage:nationalAnnualWage,salaryAtYear:salaryAtYear,train:train,performancePeriod:performancePeriod,performanceCost:performanceCost,performanceImpact:performanceImpact,performancePreview:performancePreview,applyPerformancePlan:applyPerformancePlan,salaryPreview:salaryPreview,promotionPreview:promotionPreview,bonusPreview:bonusPreview,raiseSalary:raiseSalary,promote:promote,bonus:bonus,transferPreview:transferPreview,transfer:transfer,dismissPreview:dismissPreview,dismiss:dismiss,settleMonth:settleMonth};
+  Object.assign(window.TalentGame,{arrears:arrears,payArrears:payArrears,leadershipBonus:leadershipBonus,improveAbility:improveAbility,recruitmentStatus:recruitmentStatus,candidateEliminationPreview:candidateEliminationPreview,eliminateCandidate:eliminateCandidate,hasSpecialty:hasSpecialty,quitRiskNote:quitRiskNote,settleQuitRisk:settleQuitRisk,retainPreview:retainPreview,retainEmployee:retainEmployee});
+})();

@@ -1,0 +1,45 @@
+const assert=require('node:assert/strict');
+global.window=global;
+require('./history.js');
+require('./progression.js');
+require('./operations.js');
+require('./report.js');
+require('./market.js');
+require('./company.js');
+require('./estate.js');
+
+function run(seed,months){
+  const state={year:1984,month:1,months:0,cash:100000000,rep:10,operations:{products:[]}};
+  MarketGame.ensure(state);
+  CompanyGame.ensure(state);
+  EstateGame.ensure(state);
+  state.market.store.strategy='pause';
+  let random=seed>>>0;
+  for(let i=1;i<=months;i++){
+    random=(random*1664525+1013904223)>>>0;
+    state.months=i;
+    state.year=1984+Math.floor(i/12);
+    state.month=i%12+1;
+    state.market.share=4+Math.floor(random/4294967296*47);
+    ProgressionGame.ensure(state);
+    MarketGame.settleMonth(state);
+  }
+  return state.market.competitors;
+}
+
+const starts={xinghe:800000,chenxiao:600000,yuandong:450000,beichen:380000,huaxin:350000,'hp-china':620000,'ibm-china':680000,newtech:260000,'microsoft-china':560000,'cisco-china':520000,lianchuang:280000,'dell-china':500000};
+const medium=Array.from({length:12},(_,i)=>run(i+1,120));
+medium.flat().forEach(function(npc){
+  if(npc.profitHistory.length>=12)assert(npc.asset>starts[npc.id],npc.name+' 十年经营后资产应增长');
+  assert(npc.totalSales>0&&npc.totalRevenue>0,npc.name+' 必须形成销售与营收');
+  assert(npc.share>=0&&npc.share<=35,npc.name+' 市场份额越界');
+  assert(npc.profitHistory.length>0&&npc.profitHistory.length<=24,npc.name+' 经营历史长度越界');
+  assert(npc.decisionHistory.length>0&&npc.decisionHistory.length<=12,npc.name+' 必须持续形成 AI 决策');
+});
+const long=Array.from({length:6},(_,i)=>run(i+101,516)).flat();
+long.forEach(function(npc){
+  assert(npc.asset>starts[npc.id]*2,npc.name+' 长期竞争力不足');
+  assert(npc.asset<30000000,npc.name+' 资产增长失控');
+});
+const assets=long.map(function(npc){return npc.asset});
+console.log('BALANCE PASS · 12 scenarios × 10 years + 6 scenarios × 43 years · NPC assets '+Math.min.apply(null,assets).toLocaleString()+'—'+Math.max.apply(null,assets).toLocaleString());

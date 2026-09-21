@@ -1,0 +1,149 @@
+(function(){
+  'use strict';
+  var Cash=window.GameCash || (typeof require==='function'?require('./cash.js'):null);
+  var climates=[
+    {from:1984,name:'创业启蒙期',demand:1},{from:1988,name:'价格波动期',demand:-2},{from:1992,name:'市场扩张期',demand:2},{from:1998,name:'产业调整期',demand:0},{from:2004,name:'国产化机遇期',demand:-1},{from:2008,name:'金融震荡期',demand:-3},{from:2015,name:'移动互联期',demand:3},{from:2020,name:'供应链调整期',demand:-2},{from:2024,name:'智能产业期',demand:4}
+  ];
+  var prices={
+    1984:{value:2.8,metric:'商品零售价格',period:'1984年全年',status:'proxy'},1985:{value:9.3},1986:{value:6.5},1987:{value:7.3},1988:{value:18.8},1989:{value:18},1990:{value:3.1},1991:{value:3.4},1992:{value:6.4},1993:{value:14.7},1994:{value:24.1},1995:{value:17.1},1996:{value:8.3},1997:{value:2.8},1998:{value:-.8},1999:{value:-1.4},2000:{value:.4},2001:{value:.7},2002:{value:-.8},2003:{value:1.2},2004:{value:3.9},2005:{value:1.8},2006:{value:1.5},2007:{value:4.8},2008:{value:5.9},2009:{value:-.7},2010:{value:3.3},2011:{value:5.4},2012:{value:2.6},2013:{value:2.6},2014:{value:2},2015:{value:1.4},2016:{value:2},2017:{value:1.6},2018:{value:2.1},2019:{value:2.9},2020:{value:2.5},2021:{value:.9},2022:{value:2},2023:{value:.2},2024:{value:.2},2025:{value:0},2026:{value:.9,period:'2026年1—8月平均',status:'provisional'}
+  };
+  var dataSources=[
+    {name:'国家统计局·1984 年国民经济和社会发展统计公报',url:'https://www.stats.gov.cn/sj/tjgb/ndtjgb/qgndtjgb/202302/t20230206_1901927.html'},
+    {name:'国家统计局·2025 年城镇单位就业人员平均工资',url:'https://www.stats.gov.cn/xxgk/sjfb/zxfb2020/202605/t20260515_1963707.html'},
+    {name:'国家统计局·历史价格指数',url:'https://www.stats.gov.cn/sj/ndsj/yb2004-c/html/I0901ac.htm'},
+    {name:'国家统计局·2025年统计公报',url:'https://www.stats.gov.cn/sj/zxfb/202602/t20260228_1962662.html'},
+    {name:'国家统计局·2026年8月CPI',url:'https://www.stats.gov.cn/xxgk/sjfb/zxfb2020/202609/t20260909_1965263.html'},
+    {name:'中关村示范区·发展历程',url:'https://www.ncsti.gov.cn/kjdt/yqdy/?idx=8'},
+    {name:'CNNIC·中国互联网大事记',url:'https://www3.cnnic.cn/n4/2022/0401/c87-912.html'},
+    {name:'工业和信息化部·3G 牌照节点',url:'https://www.miit.gov.cn/zwgk/zcwj/wjfb/gg/art/2020/art_1784fc5237774bec892e4b44c677e7bc.html'},
+    {name:'上海证券交易所·本所简介',url:'https://www.sse.com.cn/aboutus/overview/'},
+    {name:'深圳证券交易所·本所介绍',url:'https://www.szse.cn/aboutus/sse/introduction/'},
+    {name:'中国网信网·4G 牌照节点',url:'https://www.cac.gov.cn/2014-04/18/c_126407251.htm'},
+    {name:'中国网信网·互联网+行动',url:'https://www.cac.gov.cn/2015-07/04/c_1115815010.htm'},
+    {name:'中国网信网·5G 商用牌照节点',url:'https://www.cac.gov.cn/2019-06/06/c_1124591450.htm'},
+    {name:'中国政府网·生成式人工智能管理办法',url:'https://www.gov.cn/zhengce/zhengceku/202307/content_6891752.htm'}
+  ];
+  // 事件即世界效果：official 为有官方来源的真实节点，scenario 为基于史实的经营压力测试。
+  // world 字段在事件触发当月自动生效（玩家选什么都不能阻止时代），按月衰减；
+  // options 为定制应对（缺省用通用三项）。描述里必须写明量级与时长——世界可预判、可应对。
+  var events={
+    '1984-1':{id:'market-birth',title:'电子一条街创业窗口',desc:'中关村电子一条街自1983年起形成，科技企业与个体经营者在此聚集。',sourceType:'official'},
+    '1984-3':{id:'pc-first-wave',title:'国产 PC 首波上市',desc:'1984 年起国产微型计算机陆续上市，单位采购与爱好者需求同步启动，预计 12 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:12},options:{
+      stock:{name:'备货抢首发',cost:18000,effect:'采购成本保护 3 个月，抢占首批订单',effects:{supplyLock:3}},
+      steady:{name:'稳健观望',cost:0,effect:'保留现金，维持当前经营',effects:{}},
+      promote:{name:'借势推广',cost:12000,effect:'声望 +2、知名度 +4',effects:{rep:2,awareness:4}}}},
+    '1985-6':{id:'hanka-wave',title:'汉卡热潮',desc:'联想式汉卡带动中文信息处理需求，整机与外设市场持续升温，预计 12 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:12}},
+    '1988-5':{id:'trial-zone',title:'新技术产业开发试验区成立',desc:'1988年5月，国务院批准北京市新技术产业开发试验区成立，政策利好预计带来 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12}},
+    '1988-9':{id:'price-reform',title:'价格闯关',desc:'物价改革引发抢购与通胀（1988 年商品零售价格上涨 18.8%），消费观望情绪蔓延，预计 6 个月需求 -2。',sourceType:'scenario',world:{demand:-2,months:6}},
+    '1992-2':{id:'southern-tour',title:'南方谈话掀起经商潮',desc:'1992 年初南方谈话后全国掀起经商办企业热潮，预计 18 个月需求 +2、大盘情绪 +2。',sourceType:'official',world:{demand:2,sentiment:2,months:18}},
+    '1993-7':{id:'macro-tightening',title:'宏观调控收紧',desc:'为抑制过热与通胀（1994 年 CPI 达 24.1%）实施宏观调控，信贷与消费同步收紧，预计 12 个月需求 -2。',sourceType:'scenario',world:{demand:-2,months:12}},
+    '1997-7':{id:'asia-crisis',title:'亚洲金融危机',desc:'东南亚金融风暴波及出口与外向型客户预算，预计 12 个月需求 -1、大盘情绪 -1。',sourceType:'scenario',world:{demand:-1,sentiment:-1,months:12}},
+    '1999-6':{id:'science-park',title:'中关村科技园区获批',desc:'1999年6月，国务院批准建设中关村科技园区，产业集聚效应预计带来 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12}},
+    '2000-4':{id:'dotcom-bust',title:'互联网泡沫破裂',desc:'纳斯达克崩盘传导至国内互联网概念，资本急冻，预计 12 个月大盘情绪 -3、需求 -1。',sourceType:'scenario',world:{demand:-1,sentiment:-3,months:12},options:{
+      cut:{name:'收缩过冬',cost:0,effect:'团队士气保护 3 个月（免除通胀士气损失）',effects:{moraleShield:3}},
+      steady:{name:'稳健观望',cost:0,effect:'保留现金，维持当前经营',effects:{}},
+      invest:{name:'逆势投入',cost:25000,effect:'泡沫期人才与资源便宜：声望 +2、知名度 +4',effects:{rep:2,awareness:4}}}},
+    '2001-12':{id:'wto',title:'加入世界贸易组织',desc:'2001年12月，中国正式加入 WTO，出口与外资采购同步放量，预计 24 个月需求 +2。',sourceType:'official',world:{demand:2,months:24}},
+    '2003-4':{id:'sars',title:'非典疫情',desc:'2003 年春非典疫情冲击线下商业，门店客流锐减，预计 6 个月需求 -2；线上交易与远程办公逆势萌芽。',sourceType:'official',world:{demand:-2,months:6},options:{
+      online:{name:'转向线上与远程交付',cost:15000,effect:'顺势转型：6 个月需求 +1 对冲疫情冲击',effects:{mitigate:{demand:1,months:6}}},
+      steady:{name:'稳健观望',cost:0,effect:'保留现金，维持当前经营',effects:{}},
+      care:{name:'稳住团队',cost:8000,effect:'全员士气 +6，士气保护 3 个月',effects:{morale:6,moraleShield:3}}}},
+    '2008-10':{id:'finance-shock',title:'全球金融危机冲击',desc:'外部需求和客户预算收紧，预计 18 个月需求 -3、大盘情绪 -3；现金安全线与应收回款更重要。',sourceType:'scenario',world:{demand:-3,sentiment:-3,months:18},options:{
+      conserve:{name:'现金为王',cost:0,effect:'团队士气保护 3 个月（免除通胀士气损失）',effects:{moraleShield:3}},
+      steady:{name:'稳健观望',cost:0,effect:'保留现金，维持当前经营',effects:{}},
+      expand:{name:'逆势扩张',cost:30000,effect:'危机中抢占市场：声望 +3、知名度 +6',effects:{rep:3,awareness:6,share:2}}}},
+    '2009-1':{id:'3g-license',title:'3G 牌照发放',desc:'2009年1月，工信部发放三张 3G 牌照，移动互联网产业链启动，预计 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12}},
+    '2009-3':{id:'innovation-zone',title:'国家自主创新示范区成立',desc:'2009年3月，中关村成为首个国家自主创新示范区，政策与资本集聚预计带来 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12}},
+    '2012-10':{id:'sixteen-parks',title:'中关村扩展为一区十六园',desc:'2012年10月，中关村国家自主创新示范区空间规模和布局调整获批，产业腹地扩大预计带来 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12}},
+    '2013-12':{id:'4g-license',title:'4G 牌照发放',desc:'2013年12月，工信部发放 4G 牌照，移动应用与智能终端换代启动，预计 12 个月需求 +2。',sourceType:'official',world:{demand:2,months:12}},
+    '2015-3':{id:'mass-innovation',title:'双创与互联网+',desc:'2015 年「大众创业、万众创新」与「互联网+」行动写入政府工作报告，创业与数字化需求高涨，预计 18 个月需求 +2、大盘情绪 +2。',sourceType:'official',world:{demand:2,sentiment:2,months:18}},
+    '2018-7':{id:'trade-war',title:'中美贸易争端',desc:'2018 年起美方对华加征关税，关键物料与采购成本承压，预计 12 个月需求 -1、采购成本 +2%（供应锁价不能豁免）。',sourceType:'scenario',world:{demand:-1,purchase:2,months:12},options:{
+      local:{name:'国产替代采购',cost:20000,effect:'重构供应链：采购成本保护 6 个月',effects:{supplyLock:6}},
+      steady:{name:'稳健观望',cost:0,effect:'保留现金，维持当前经营',effects:{}},
+      stock:{name:'战略备货',cost:24000,effect:'提前囤料：采购成本保护 9 个月',effects:{supplyLock:9}}}},
+    '2020-2':{id:'supply-shock',title:'全球供应链冲击',desc:'关键物料供应趋紧，预计 12 个月需求 -2、采购成本 +2%、大盘情绪 -2；库存覆盖与供应商可靠性受到考验。',sourceType:'scenario',world:{demand:-2,sentiment:-2,purchase:2,months:12},options:{
+      stock:{name:'锁定供应',cost:20000,effect:'采购成本保护 6 个月',effects:{supplyLock:6}},
+      steady:{name:'稳健观望',cost:0,effect:'保留现金，维持当前经营',effects:{}},
+      remote:{name:'远程交付',cost:12000,effect:'交付线上化：6 个月需求 +1 对冲冲击',effects:{mitigate:{demand:1,months:6}}}}},
+    '2020-6':{id:'remote-work',title:'远程办公潮',desc:'疫情推动远程办公与数字化采购常态化，办公设备与协作工具需求上行，预计 12 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:12}},
+    '2023-7':{id:'genai-wave',title:'生成式 AI 管理新规落地',desc:'2023年7月，《生成式人工智能服务管理暂行办法》发布，AI 应用进入合规化快车道，企业智能化改造需求爆发，预计 24 个月需求 +3、大盘情绪 +2。',sourceType:'official',world:{demand:3,sentiment:2,months:24}},
+    '2025-1':{id:'smart-industry',title:'智能产业深化',desc:'AI 与实体经济深度融合，行业智能化预算持续释放，预计 12 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:12}}
+  };
+  var origins={
+    returnee:{name:'归国投资者',route:'现金型',cash:1000000,rep:10,debt:0,summary:'资金最自由，但市场声望最低。',effect:'无负债 · 可自由选择首条业务路线'},
+    trader:{name:'广东投机者',route:'渠道型',cash:960000,rep:15,debt:0,agency:'keyboard',summary:'现金略少，但自带成熟进货渠道。',effect:'开局获得《办公键盘套装》代理权'},
+    scholar:{name:'清华高材生',route:'技术型',cash:900000,rep:25,debt:0,candidateBoost:8,summary:'现金有限，但技术声望和研发人才吸引力领先。',effect:'首批研发候选人能力 +8'},
+    resigned:{name:'愤然辞职者',route:'人脉型',cash:1000000,rep:30,debt:80000,summary:'人脉充足，但需承担银行还款。',effect:'声望 30 · 负债 ¥80,000'},
+    veteran:{name:'常败将军',route:'杠杆型',cash:1100000,rep:30,debt:150000,rate:.15,summary:'可用现金最多，偿债压力也最高。',effect:'高息负债 ¥150,000 · 年利率 15%'}
+  };
+  function origin(id){return origins[id]||origins.returnee}
+  function applyOrigin(state,id){var selected=origin(id),key=origins[id]?id:'returnee';ensure(state);state.rep=selected.rep;state.cash=selected.cash-selected.debt;state.progression.origin={id:key,name:selected.name,route:selected.route,effect:selected.effect};if(selected.agency&&window.MarketGame){window.MarketGame.signAgency(state,selected.agency);state.cash=selected.cash}if(selected.candidateBoost&&state.talent&&Array.isArray(state.talent.candidates))state.talent.candidates.forEach(function(c){if(c.dept==='研发部')c.ability=Math.min(96,c.ability+selected.candidateBoost)});if(selected.debt&&window.CompanyGame){window.CompanyGame.borrow(state,selected.debt,24);if(selected.rate&&state.companyFinance.loan){var loan=state.companyFinance.loan;loan.rate=selected.rate;loan.nextPayment=loan.payment=loan.principalPart+Math.ceil(loan.remaining*loan.rate/12)}}state.cashbook={opening:state.cash,balance:state.cash,pending:[]};if(state.report)state.report.lastCash=state.cash;return state}
+  function climate(year){var era=climates.reduce(function(current,item){return year>=item.from?item:current},climates[0]),price=prices[year]||{value:0,metric:'经营情景值',period:year+'年',status:'scenario'};return {name:era.name,demand:era.demand,cpi:price.value,metric:price.metric||'全国居民消费价格',period:price.period||year+'年全年',status:price.status||'official'}}
+  function priceIndex(year){var target=Math.max(1984,Math.min(2026,Number(year)||1984)),factor=1;for(var y=1985;y<=target;y++)factor*=1+(prices[y]?prices[y].value:0)/100;return Math.round(factor*1000)/1000}
+  function triggerEvent(state){var p=state.progression,e=p.economy,event=events[state.year+'-'+state.month];if(!event||e.pending||e.seen.indexOf(event.id)>=0)return null;e.pending=Object.assign({year:state.year,month:state.month},event);e.seen.push(event.id);if(event.world){var w=event.world;e.worldEffects.push({id:event.id,title:event.title,demand:w.demand||0,sentiment:w.sentiment||0,purchase:w.purchase||0,monthsLeft:w.months||12})}return e.pending}
+  function ensure(state){if(!state.progression)state.progression={distressMonths:0,ended:false,sandbox:false,result:null,milestones:[]};var p=state.progression;if(!Array.isArray(p.milestones))p.milestones=[];if(!Number.isFinite(p.distressMonths))p.distressMonths=0;if(!p.economy)p.economy={pending:null,seen:[],history:[],strategyMonth:'',supplyLockMonths:0,moraleShieldMonths:0,worldEffects:[]};var e=p.economy,c=climate(state.year);if(!Array.isArray(e.seen))e.seen=[];if(!Array.isArray(e.history))e.history=[];if(!Array.isArray(e.worldEffects))e.worldEffects=[];if(!Number.isFinite(e.supplyLockMonths))e.supplyLockMonths=0;if(!Number.isFinite(e.moraleShieldMonths))e.moraleShieldMonths=0;e.climate=c.name;e.cpi=c.cpi;e.cpiMetric=c.metric;e.cpiPeriod=c.period;e.cpiStatus=c.status;e.demand=c.demand;e.purchaseImpact=e.supplyLockMonths?0:c.cpi;triggerEvent(state);return state}
+  // 通用三项为默认应对；危机事件可在 events 表内定制 options。选项效果统一走 effects 词汇表：
+  // supplyLock / moraleShield / rep / awareness / share（未销售不生效并明示）/ morale / mitigate。
+  var defaultOptionDefs={
+    stock:{name:'提前锁定供应',cost:18000,effect:'采购成本保护 3 个月',effects:{supplyLock:3}},
+    steady:{name:'稳健观望',cost:0,effect:'保留现金，维持当前经营',effects:{}},
+    promote:{name:'加大推广',cost:12000,effect:'声望 +2、知名度 +4',effects:{rep:2,awareness:4,share:1}}
+  };
+  function eventOptions(state){var e=state.progression&&state.progression.economy,pending=e&&e.pending,event=pending&&events[pending.year+'-'+pending.month],defs=event&&event.options||defaultOptionDefs,sold=!!(state&&state.market&&state.market.totalRevenue>0),out={};Object.keys(defs).forEach(function(id){var def=defs[id],fx=def.effects||{},effect=def.effect;if(fx.share)effect+=sold?'、份额 +'+fx.share:'（未销售时无份额奖励）';out[id]={name:def.name,cost:def.cost,effect:effect,effects:fx}});return out}
+  function resolveEvent(state,choice){ensure(state);var e=state.progression.economy,event=e.pending,option=eventOptions(state)[choice];if(!event||!option)return {ok:false,message:'当前没有可处理的历史事件'};if(state.cash<option.cost)return {ok:false,message:'现金不足，无法执行该策略'};Cash.change(state, -((option.cost)), "历史事件");var fx=option.effects||{};if(fx.supplyLock)e.supplyLockMonths=Math.max(e.supplyLockMonths,fx.supplyLock);if(fx.moraleShield)e.moraleShieldMonths=Math.max(e.moraleShieldMonths,fx.moraleShield);if(fx.rep)state.rep=Math.min(100,(state.rep||0)+fx.rep);if(fx.awareness&&state.market)state.market.awareness=Math.min(100,(state.market.awareness||0)+fx.awareness);if(fx.share&&state.market&&state.market.totalRevenue>0){state.market.share=Math.min(60,(state.market.share||0)+fx.share);if(window.MarketGame)MarketGame.normalizeShares(state.market)}if(fx.morale)(state.talent&&state.talent.employees||[]).forEach(function(x){x.morale=Math.min(100,x.morale+fx.morale)});if(fx.mitigate)e.worldEffects.push({id:event.id+'-mitigate',title:event.title+'（应对）',demand:fx.mitigate.demand||0,sentiment:fx.mitigate.sentiment||0,purchase:fx.mitigate.purchase||0,monthsLeft:fx.mitigate.months||6});e.history.unshift({date:state.year+'年'+state.month+'月',kind:event.sourceType==='official'?'历史节点':'产业情景',title:event.title,choice:option.name,effect:option.effect});e.pending=null;ensure(state);return {ok:true,message:event.title+'：已选择'+option.name}}
+  function inventoryValue(state){if(window.CompanyGame)return CompanyGame.assets(state).inventory;var value=0,o=state.operations||{},m=state.market||{};if(o.inventory&&window.OperationsGame)Object.keys(o.inventory).forEach(function(id){var material=OperationsGame.materials[id];if(material)value+=o.inventory[id]*Math.min.apply(null,material.suppliers.map(function(s){return OperationsGame.quote(state,id,s.id).price}))});(m.agencies||[]).forEach(function(a){value+=a.inventory*a.cost});(o.products||[]).forEach(function(p){value+=p.inventory*(window.OperationsGame&&OperationsGame.types[p.type]?OperationsGame.baseUnitCost(state,p):p.price*.4)});return Math.round(value)}
+  function fixedCost(state){var payroll=window.TalentGame?TalentGame.payroll(state):0,store=state.market&&state.market.store,rent=0;if(store&&window.MarketGame&&window.MarketGame.storeRent)rent=store.strategy==='pause'||store.rentCreditMonths>0||(window.MarketGame.storeStockOnHand?window.MarketGame.storeStockOnHand(state)<=0:false)?0:window.MarketGame.storeRent(store.level, state.year);return payroll+rent}
+  function macroOptions(state){
+    ensure(state);var inv=inventoryValue(state),fixed=fixedCost(state),payroll=window.TalentGame?TalentGame.payroll(state):0,rows=[];
+    function add(record,base){
+      var before=record.price,valid=Number.isFinite(before)&&before>0&&Number.isFinite(base)&&base>0,cap=Math.round(base*1.2),
+        after=valid?Math.max(before,Math.min(cap,Math.round(before*1.1))):before;
+      rows.push({record:record,before:before,after:after,reason:!valid?'价格数据异常，保持原价':after>before?'上调 '+Math.round((after/before-1)*1000)/10+'%':before>=cap?'已达策略上限，保持原价':'取整后无变化'});
+    }
+    (((state.market||{}).agencies)||[]).filter(function(a){return (window.MarketGame&&MarketGame.agencyStatus?MarketGame.agencyStatus(state,a):a.status)!=='retired'}).forEach(function(a){add(a,window.MarketGame&&MarketGame.offers&&MarketGame.offers[a.id]?MarketGame.offers[a.id].price:a.price)});
+    (((state.operations||{}).products)||[]).filter(function(p){return p.status==='active'}).forEach(function(p){var band=window.OperationsGame&&OperationsGame.priceBand?OperationsGame.priceBand(state,p.type):null;add(p,band?band.scaled:(window.OperationsGame&&OperationsGame.types[p.type]?OperationsGame.types[p.type].basePrice:p.price))});
+    var changed=rows.filter(function(row){return row.after>row.before}).length,rule='按现价×110%四舍五入，最高到基础价120%；已达或超过上限的售价保留。不调整退市产品，不修改已签订单。';
+    return {pricing:{name:'统一调价',cost:0,rows:rows,changed:changed,available:changed>0,rule:rule,effect:changed?'本次 '+changed+' 款产品上调，'+(rows.length-changed)+' 款保持原价':'当前没有可上调的在售商品，不占用本月策略'},lock:{name:'供应锁价',cost:Math.max(1000,Math.ceil(Math.max(inv,fixed)*.03/100)*100),effect:'3 个月免除 CPI 采购上浮'},allowance:{name:'生活补贴',cost:Math.max(500,Math.ceil(payroll*.08/100)*100),effect:'团队士气 +6，3 个月免除通胀士气损失'}}
+  }
+  function applyMacro(state,choice){ensure(state);var e=state.progression.economy,option=macroOptions(state)[choice],key=state.year+'-'+state.month;if(!option)return {ok:false,message:'宏观策略不存在'};if(e.strategyMonth===key)return {ok:false,message:'本月宏观策略已经执行'};if(state.cash<option.cost)return {ok:false,message:'现金不足，无法执行该策略'};if(choice==='pricing'){if(!option.available)return {ok:false,message:option.effect};option.rows.forEach(function(row){if(row.after>row.before)row.record.price=row.after})}Cash.change(state, -((option.cost)), "宏观策略");if(choice==='lock')e.supplyLockMonths=3;if(choice==='allowance'){e.moraleShieldMonths=3;(state.talent&&state.talent.employees||[]).forEach(function(x){x.morale=Math.min(100,x.morale+6)})}e.strategyMonth=key;e.history.unshift({date:state.year+'年'+state.month+'月',kind:'宏观策略',title:option.name,choice:option.name,effect:option.effect});ensure(state);return {ok:true,message:option.name+'已执行：'+option.effect}}
+  function settleEconomy(state){var before=state.progression&&state.progression.economy&&state.progression.economy.pending&&state.progression.economy.pending.id;ensure(state);var e=state.progression.economy,notices=[];if(e.supplyLockMonths>0)e.supplyLockMonths--;if(e.moraleShieldMonths>0)e.moraleShieldMonths--;e.worldEffects.forEach(function(x){x.monthsLeft--});e.worldEffects=e.worldEffects.filter(function(x){return x.monthsLeft>0});ensure(state);if(e.pending&&e.pending.id!==before)notices.push(e.pending.title+'已发生，等待经营决策');
+    // P0-4 月度时代简报：即使无事件，玩家每月也应感到时代在走（气候期/CPI/需求）。
+    var c=climate(state.year),active=e.worldEffects.filter(function(x){return x.monthsLeft>0}),demandShift=Math.round(e.demand+active.reduce(function(n,x){return n+(x.demand||0)},0));
+    notices.push('时代简报 · '+state.year+' 年 '+state.month+' 月 · '+c.name+' · CPI '+(c.cpi>=0?'+':'')+c.cpi+'% · 需求 '+(demandShift>=0?'+':'')+demandShift+(active.length?'（含 '+active.length+' 项事件影响）':''));
+    return notices}
+  // 采购乘数 = CPI 通胀（供应锁价可豁免）+ 世界效果带来的结构性采购压力（不可豁免，如关税）。
+  function purchaseMultiplier(state){var economy=state.progression&&state.progression.economy,pressure=economy&&Array.isArray(economy.worldEffects)?economy.worldEffects.reduce(function(n,x){return n+(x.purchase||0)},0):0;return 1+(economy&&economy.supplyLockMonths>0?0:climate(state.year).cpi)/100+pressure/100}
+  // 需求效应 = 时代气候 ± 在效的世界效果，总钳制 -6..+8（参照气候期最大幅度 ±4 留出叠加空间）。
+  function demandEffect(state){ensure(state);var e=state.progression.economy,extra=e.worldEffects.reduce(function(n,x){return n+(x.demand||0)},0);return Math.max(-6,Math.min(8,e.demand+extra))}
+  // 大盘情绪：在效世界效果的 sentiment 合计，接入证券月收益率（company.js）。无为 0。
+  function marketSentiment(state){var e=state.progression&&state.progression.economy;if(!e||!Array.isArray(e.worldEffects))return 0;return e.worldEffects.reduce(function(n,x){return n+(x.sentiment||0)},0)}
+  function moralePenalty(state){ensure(state);var e=state.progression.economy;if(e.moraleShieldMonths)return 0;return e.cpi>=5?2:e.cpi>=3?1:0}
+  function addMilestone(state,id,title){var p=ensure(state).progression;if(!p.milestones.some(function(x){return x.id===id}))p.milestones.unshift({id:id,title:title,date:state.year+'年'+state.month+'月'})}
+  function updateMilestones(state){
+    addMilestone(state,'founded','公司正式成立');
+    if(state.history.some(function(x){return x.ok}))addMilestone(state,'project','完成首次商业项目交付');
+    if(state.estate.lots.some(function(x){return x.owner==='player'&&x.floors}))addMilestone(state,'building','建成首栋自有楼宇');
+    if(state.operations.products.length)addMilestone(state,'product','首款自研产品上市');
+    if(state.market.totalRevenue>=1000000)addMilestone(state,'revenue','累计销售收入突破百万元');
+    if(state.report.annual.some(function(x){return x.playerAwards>0}))addMilestone(state,'award','首次获得年度行业荣誉');
+    if(state.companyFinance&&state.companyFinance.publicCompany)addMilestone(state,'listed','完成公司上市');
+  }
+  function totalAssets(state){if(window.ReportGame&&ReportGame.companyRanking)return ReportGame.companyRanking(state).find(function(x){return x.identity==='玩家'}).asset;var property=state.estate.lots.filter(function(x){return x.owner==='player'}).reduce(function(n,x){return n+(x.floors?x.floors*360000:120000)},0),inventory=state.operations.products.reduce(function(n,x){return n+x.inventory*x.price*.6},0)+state.market.agencies.reduce(function(n,x){return n+x.inventory*x.cost},0),stocks=state.companyFinance.stocks.reduce(function(n,x){return n+x.holding*x.price},0);return Math.max(0,Math.round(state.cash+property+inventory+stocks))}
+  // 终局评分预览（评审 P0-2，2026-09-22）：公式是同一套，这里只是把它"现在几分、差哪一档"暴露给玩家。
+  // 背景：长局实测显示"活到 2027"的最优打法是零份额、零产品、零荣誉的纯外包，
+  // 而这种打法在本公式下上限只有 50 分，永远拿不到任何称号——玩家若不知道，
+  // 会在第 400 个月才发现自己一直在为错误的终局目标优化。
+  var scoreTiers=[{rank:'时代领军者',min:85},{rank:'科技强企',min:70},{rank:'行业新锐',min:55},{rank:'创业幸存者',min:0}];
+  function scoreParts(state){var awards=((state.report||{}).annual||[]).reduce(function(n,x){return n+(x.playerAwards||0)},0),products=((state.operations||{}).products||[]).length;
+    return [{name:'声望',value:Math.round((state.rep||0)*.3),max:30},{name:'能力',value:Math.round((state.ability||0)*.2),max:20},
+      {name:'市场份额',value:Math.round(((state.market||{}).share||0)*.8),max:48},{name:'自研产品',value:Math.min(16,products*4),max:16},{name:'年度荣誉',value:Math.min(14,awards*3),max:14}]}
+  function scorePreview(state){var parts=scoreParts(state),score=Math.max(0,Math.min(100,parts.reduce(function(n,x){return n+x.value},0))),tier=scoreTiers.find(function(t){return score>=t.min}),next=scoreTiers.filter(function(t){return t.min>score}).pop();
+    return {score:score,rank:tier?tier.rank:'创业幸存者',nextRank:next?next.rank:null,gap:next?next.min-score:0,parts:parts}}
+  function buildResult(state,outcome,reason){var p=ensure(state).progression,awards=state.report.annual.reduce(function(n,x){return n+x.playerAwards},0),assets=totalAssets(state),preview=scorePreview(state),score=preview.score,rank=preview.rank;return {outcome:outcome,reason:reason,year:state.year,month:state.month,months:state.months,score:score,rank:rank,industryRank:Math.max(1,8-Math.floor(score/14)),cash:Math.round(state.cash),assets:assets,rep:state.rep,ability:state.ability,staff:state.staff,share:Math.round(state.market.share),products:state.operations.products.length,awards:awards,milestones:p.milestones.slice()}}
+  function finish(state,outcome,reason){var p=ensure(state).progression;p.ended=true;p.result=buildResult(state,outcome,reason);return p.result}
+  // #23 胜利条件过松 → 2026 不是终点：跨过 2026 不再终局胜利，改为一次性里程碑标记（result.outcome='win' + 通知），
+  // 游戏继续跑（唯一真实终局只剩"连续3月违约破产"）。既化解"带亏也算赢"的虚胖，又与 continueSandbox 精神一致。
+  function evaluate(state,notices){var p=ensure(state).progression;if(p.sandbox||p.ended)return null;updateMilestones(state);var crisis=(notices||[]).some(function(x){return /薪资支付失败|贷款还款失败/.test(x)});p.distressMonths=crisis?p.distressMonths+1:0;if(p.distressMonths>=3)return finish(state,'loss','连续三个月无法履行工资或债务，公司现金流断裂');if(!p.reached2027&&state.year>2026){p.reached2027=true;p.result=buildResult(state,'win','跨越 1984—2026 科技创业时代，经营在新的时代继续');if(notices&&notices.push){var pv=scorePreview(state),tip=pv.nextRank?('距离「'+pv.nextRank+'」还差 '+pv.gap+' 分：'+pv.parts.filter(function(x){return x.value<x.max}).map(function(x){return x.name+' 最多还能 +'+(x.max-x.value)}).slice(0,3).join('、')):'你已站在最高一档。';notices.push('跨越 2026：你的公司进入新的科技时代，经营继续，没有终点。当前终局评分 '+pv.score+' 分（'+pv.rank+'）· '+tip)}return null}return null}
+  function continueSandbox(state){var p=ensure(state).progression;if(!p.result||p.result.outcome!=='win')return false;p.ended=false;p.sandbox=true;return true}
+  window.ProgressionGame={origins:origins,dataSources:dataSources,origin:origin,applyOrigin:applyOrigin,ensure:ensure,scorePreview:scorePreview,scoreParts:scoreParts,climate:climate,priceIndex:priceIndex,eventOptions:eventOptions,resolveEvent:resolveEvent,macroOptions:macroOptions,applyMacro:applyMacro,settleEconomy:settleEconomy,purchaseMultiplier:purchaseMultiplier,demandEffect:demandEffect,marketSentiment:marketSentiment,moralePenalty:moralePenalty,updateMilestones:updateMilestones,totalAssets:totalAssets,evaluate:evaluate,continueSandbox:continueSandbox};
+})();

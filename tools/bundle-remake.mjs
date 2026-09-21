@@ -1,0 +1,108 @@
+// 把重制版首屏的 21 个样式表与 11 个脚本各合并成 1 个文件，把首屏阻塞请求从 32 降到 2。
+//
+// 用法：
+//   node tools/bundle-remake.mjs          生成 / 刷新 bundle.css 与 bundle.js
+//   node tools/bundle-remake.mjs --check  只校验产物与源文件一致（供测试链防漂移）
+//
+// 幂等：合并后的入口标签带 data-sources，列出原始文件与顺序；再次运行读的就是这份清单，
+// 不会因为入口里已经只剩 bundle.* 而丢失源文件顺序。
+import {readFile, writeFile} from 'node:fs/promises';
+import {dirname, join, resolve} from 'node:path';
+import {fileURLToPath, pathToFileURL} from 'node:url';
+import {createHash} from 'node:crypto';
+
+const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
+const sourceDir=join(root,'remake');
+const entry=join(sourceDir,'index.html');
+const CSS_BUNDLE='bundle.css',JS_BUNDLE='bundle.js';
+
+const linkRe=/[ \t]*<link rel="stylesheet" href="([^"]+)"([^>]*)>\r?\n?/g;
+const scriptRe=/[ \t]*<script src="([^"]+)"([^>]*)><\/script>\r?\n?/g;
+
+function parseTags(html,pattern){
+  const found=[];
+  for(const match of html.matchAll(pattern))found.push({href:match[1],attrs:match[2]||'',start:match.index,raw:match[0]});
+  return found;
+}
+
+// 已合并的入口用 data-sources 记住源清单；未合并的入口直接按标签顺序取。
+function sourcesOf(tags,bundleName){
+  const bundled=tags.find(x=>x.href===bundleName);
+  if(!bundled)return {list:tags.map(x=>x.href),bundled:null};
+  const declared=(bundled.attrs.match(/data-sources="([^"]*)"/)||[])[1];
+  if(!declared)throw Error(`${bundleName} 缺少 data-sources，无法确定源文件与顺序`);
+  const list=declared.split(',').map(x=>x.trim()).filter(Boolean);
+  if(!list.length)throw Error(`${bundleName} 的 data-sources 为空`);
+  return {list,bundled};
+}
+
+async function readSources(names){
+  const parts=[];
+  for(const name of names){
+    if(!/^[a-zA-Z0-9._-]+\.(css|js)$/.test(name))throw Error('非法的合并源文件：'+name);
+    const text=await readFile(join(sourceDir,name),'utf8');
+    parts.push({name,text});
+  }
+  return parts;
+}
+
+function joinCss(parts){
+  return parts.map(p=>`/* ===== ${p.name} ===== */\n${p.text.replace(/\s*$/,'')}\n`).join('\n');
+}
+
+// 每个源文件都以 `})();` 收尾，直接拼接仍是合法脚本；额外补一个空语句防止某天某个文件
+// 结尾少了分号而把下一个 IIFE 当成函数调用。
+function joinJs(parts){
+  return parts.map(p=>`/* ===== ${p.name} ===== */\n${p.text.replace(/\s*$/,'')}\n;\n`).join('\n');
+}
+
+const sha=text=>createHash('sha256').update(text).digest('hex');
+
+async function build(){
+  const html=await readFile(entry,'utf8');
+  const cssTags=parseTags(html,linkRe),jsTags=parseTags(html,scriptRe);
+  if(!cssTags.length)throw Error('index.html 里没有样式表引用');
+  if(!jsTags.length)throw Error('index.html 里没有脚本引用');
+  const css=sourcesOf(cssTags,CSS_BUNDLE),js=sourcesOf(jsTags,JS_BUNDLE);
+  const cssText=joinCss(await readSources(css.list)),jsText=joinJs(await readSources(js.list));
+
+  if(process.argv.includes('--check')){
+    const onDisk={
+      [CSS_BUNDLE]:await readFile(join(sourceDir,CSS_BUNDLE),'utf8').catch(()=>null),
+      [JS_BUNDLE]:await readFile(join(sourceDir,JS_BUNDLE),'utf8').catch(()=>null)
+    };
+    for(const [name,text] of [[CSS_BUNDLE,cssText],[JS_BUNDLE,jsText]]){
+      if(onDisk[name]===null)throw Error(`缺少合并产物 ${name}，请先运行 node tools/bundle-remake.mjs`);
+      if(onDisk[name]!==text)throw Error(`${name} 与源文件不一致（源 sha256=${sha(text)}，产物 sha256=${sha(onDisk[name])}），请重新运行 node tools/bundle-remake.mjs`);
+    }
+    console.log(`REMAKE BUNDLE CHECK PASS · ${css.list.length} 个样式表 → ${CSS_BUNDLE} · ${js.list.length} 个脚本 → ${JS_BUNDLE}`);
+    return {changed:false,css:css.list.length,js:js.list.length};
+  }
+
+  // 先删掉全部原始标签，再在第一个标签的位置插入合并后的单一引用；中间的内联 <style>
+  // 原样保留并落在 bundle 之后，仍可覆盖全部样式表。
+  const rewrite=(text,tags,list,tag)=>{
+    let next='';
+    let cursor=0;
+    tags.forEach((item,index)=>{
+      next+=text.slice(cursor,item.start);
+      if(index===0)next+=tag.replace('%SOURCES%',list.join(','));
+      cursor=item.start+item.raw.length;
+    });
+    return next+text.slice(cursor);
+  };
+  // 每次重写都重新解析标签：删掉样式表后脚本标签的下标已经变了。
+  const withoutCss=rewrite(html,cssTags,css.list,`  <link rel="stylesheet" href="${CSS_BUNDLE}" data-sources="%SOURCES%">\n`);
+  const next=rewrite(withoutCss,parseTags(withoutCss,scriptRe),js.list,`  <script src="${JS_BUNDLE}" data-sources="%SOURCES%"></script>\n`);
+  await writeFile(join(sourceDir,CSS_BUNDLE),cssText);
+  await writeFile(join(sourceDir,JS_BUNDLE),jsText);
+  await writeFile(entry,next);
+  console.log(`REMAKE BUNDLE PASS · ${css.list.length} 个样式表 → ${CSS_BUNDLE} · ${js.list.length} 个脚本 → ${JS_BUNDLE} · 首屏阻塞请求 ${css.list.length+js.list.length+1} → 3`);
+  return {changed:true,css:css.list.length,js:js.list.length};
+}
+
+if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href){
+  build().catch(error=>{console.error(error.message);process.exitCode=1});
+}
+
+export {build};

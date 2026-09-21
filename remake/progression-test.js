@@ -1,0 +1,102 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const context={window:{}};vm.createContext(context);vm.runInContext(fs.readFileSync(__dirname+'/cash.js','utf8'),context);vm.runInContext(fs.readFileSync(__dirname+'/progression.js','utf8'),context);
+const ProgressionGame=context.window.ProgressionGame;
+function state(){return {company:'启示科技',year:1984,month:1,months:0,cash:100000,rep:40,ability:75,staff:8,history:[],estate:{lots:[]},operations:{products:[]},market:{share:12,totalRevenue:0,agencies:[]},companyFinance:{stocks:[]},report:{annual:[]}}}
+assert.deepEqual([1985,1994,2009,2025,2026].map(function(y){var c=ProgressionGame.climate(y);return [c.cpi,c.status]}),[[9.3,'official'],[24.1,'official'],[-.7,'official'],[0,'official'],[.9,'provisional']]);assert.equal(ProgressionGame.climate(1984).metric,'商品零售价格');assert.equal(ProgressionGame.dataSources.length,14);assert.equal(ProgressionGame.purchaseMultiplier(state()),1.028);
+let eventState=state();eventState.market.share=0;ProgressionGame.ensure(eventState);assert.equal(eventState.progression.economy.pending.id,'market-birth');const rep=eventState.rep;assert(ProgressionGame.resolveEvent(eventState,'promote').ok);assert.equal(eventState.rep,rep+2);assert.equal(eventState.market.share,0);assert.match(eventState.progression.economy.history[0].effect,/未销售时无份额奖励/);assert.equal(eventState.progression.economy.history[0].kind,'历史节点');
+const soldEvent=state();soldEvent.market.totalRevenue=100000;ProgressionGame.ensure(soldEvent);assert(ProgressionGame.resolveEvent(soldEvent,'promote').ok);assert.equal(soldEvent.market.share,13);
+let trialZone=state();trialZone.year=1988;trialZone.month=5;ProgressionGame.ensure(trialZone);assert.equal(trialZone.progression.economy.pending.id,'trial-zone');let sciencePark=state();sciencePark.year=1999;sciencePark.month=6;ProgressionGame.ensure(sciencePark);assert.equal(sciencePark.progression.economy.pending.id,'science-park');
+let lockState=state();ProgressionGame.ensure(lockState);assert(ProgressionGame.resolveEvent(lockState,'stock').ok);assert.equal(ProgressionGame.purchaseMultiplier(lockState),1);assert.equal(lockState.progression.economy.supplyLockMonths,3);ProgressionGame.settleEconomy(lockState);assert.equal(lockState.progression.economy.supplyLockMonths,2);
+// 世界效果：触发即生效、叠加时代气候并钳制、按月衰减归零（世界圣经第五节）
+let southern=state();southern.year=1992;southern.month=2;ProgressionGame.ensure(southern);
+assert.equal(southern.progression.economy.worldEffects.length,1);
+assert.equal(ProgressionGame.demandEffect(southern),4,'南方谈话：气候 +2 叠加世界效果 +2');
+assert.equal(ProgressionGame.marketSentiment(southern),2);
+assert(ProgressionGame.resolveEvent(southern,'steady').ok);
+for(let i=0;i<18;i++)ProgressionGame.settleEconomy(southern);
+assert.equal(southern.progression.economy.worldEffects.length,0,'世界效果 18 个月后衰减归零');
+let crash=state();crash.year=2008;crash.month=10;ProgressionGame.ensure(crash);
+assert.equal(ProgressionGame.demandEffect(crash),-6,'金融危机：气候 -3 叠加世界效果 -3 并钳制下限');
+assert.equal(ProgressionGame.marketSentiment(crash),-3);
+const crashOptions=ProgressionGame.eventOptions(crash);
+assert(crashOptions.conserve&&crashOptions.steady&&crashOptions.expand,'危机事件必须有定制应对且保留观望');
+assert(ProgressionGame.resolveEvent(crash,'conserve').ok);
+assert.equal(crash.progression.economy.moraleShieldMonths,3);
+let trade=state();trade.year=2018;trade.month=7;ProgressionGame.ensure(trade);
+assert.equal(ProgressionGame.purchaseMultiplier(trade),1.021+2/100,'贸易争端：结构性采购压力叠加 CPI');
+assert(ProgressionGame.resolveEvent(trade,'local').ok);
+assert.equal(trade.progression.economy.supplyLockMonths,6);
+assert.equal(ProgressionGame.purchaseMultiplier(trade),1+2/100,'供应锁价豁免 CPI 但不能豁免结构性采购压力');
+let sars=state();sars.year=2003;sars.month=4;sars.cash=100000;ProgressionGame.ensure(sars);
+assert(ProgressionGame.resolveEvent(sars,'online').ok);
+assert.equal(sars.progression.economy.worldEffects.length,2,'应对型事件应追加对冲效果');
+assert.equal(ProgressionGame.demandEffect(sars),0-2+1,'线上转型对冲部分疫情冲击');
+let macroState=state();macroState.talent={employees:[{morale:70}]};ProgressionGame.ensure(macroState);assert(ProgressionGame.applyMacro(macroState,'allowance').ok);assert.equal(macroState.talent.employees[0].morale,76);assert.equal(ProgressionGame.moralePenalty(macroState),0);assert(!ProgressionGame.applyMacro(macroState,'lock').ok);
+context.window.MarketGame={signAgency(s,id){s.market.agencies.push({id});s.cash-=12000;return {ok:true}}};context.window.TalentGame={ensure(s){s.staff=s.talent.employees.length;s.ability=Math.round(s.talent.employees.reduce((n,x)=>n+x.ability,0)/s.staff);return s}};context.window.CompanyGame={borrow(s,amount,term){s.cash+=amount;s.companyFinance.loan={amount,remaining:amount,term,monthsLeft:term,rate:.078,principalPart:Math.ceil(amount/term),payment:0,nextPayment:0};return {ok:true}}};
+let channel=state();channel.talent={employees:[]};ProgressionGame.applyOrigin(channel,'trader');assert.equal(channel.cash,960000);assert.equal(channel.market.agencies[0].id,'keyboard');assert.equal(channel.progression.origin.id,'trader');let technical=state();technical.staff=0;technical.ability=0;technical.talent={employees:[],candidates:[{dept:'研发部',ability:80},{dept:'销售部',ability:70}]};ProgressionGame.applyOrigin(technical,'scholar');assert.equal(technical.staff,0);assert.equal(technical.talent.candidates[0].ability,88);assert.equal(technical.talent.candidates[1].ability,70);assert.equal(technical.rep,25);let leveraged=state();leveraged.talent={employees:[]};ProgressionGame.applyOrigin(leveraged,'veteran');assert.equal(leveraged.cash,1100000);assert.equal(leveraged.companyFinance.loan.remaining,150000);assert.equal(leveraged.companyFinance.loan.rate,.15);
+let loss=state();ProgressionGame.ensure(loss);assert.equal(ProgressionGame.evaluate(loss,['薪资支付失败']),null);assert.equal(ProgressionGame.evaluate(loss,['贷款还款失败']),null);assert.equal(ProgressionGame.evaluate(loss,['薪资支付失败']).outcome,'loss');
+let win=state();win.year=2027;win.months=516;win.cash=2500000;win.rep=88;win.ability=90;win.staff=18;win.market.share=28;win.market.totalRevenue=1200000;win.operations.products=[{inventory:10,price:2000}];win.report.annual=[{playerAwards:2}];
+assert.equal(ProgressionGame.evaluate(win,[]),null,'#23 2026 不是终点：2027 不再终局，evaluate 返回 null 让游戏继续');
+assert.equal(win.progression.result.outcome,'win','跨过 2026 仍打 win 里程碑标记');
+assert.equal(win.progression.reached2027,true,'已标记 reached2027');
+assert.equal(win.progression.ended,false,'未终局');
+assert(win.progression.result.score>=70,'win 计分正常');
+assert(ProgressionGame.continueSandbox(win),'win 标记仍可进入沙盒');
+assert.equal(ProgressionGame.evaluate(win,[]),null,'reached2027 后再次 evaluate 不重复触发');
+// Exercise actual product and agency records, not an isolated pricing formula.
+const real={};real.window=real;vm.createContext(real);
+for(const file of ['cash','history','operations','talent','report','market','company','estate','progression'])vm.runInContext(fs.readFileSync(__dirname+'/'+file+'.js','utf8'),real);
+const pricingState={year:1984,month:1,months:0,cash:1000000,ability:72,rep:20};
+assert(real.OperationsGame.startProduct(pricingState,'统一调价核验','software').ok);pricingState.operations.project.status='ready';const pricingProduct=real.OperationsGame.release(pricingState,'quiet').product;real.MarketGame.ensure(pricingState);real.CompanyGame.ensure(pricingState);real.ProgressionGame.ensure(pricingState);
+// 自研基准价上调后售价上限同步上移（basePrice×3），这里要把手动价顶到新上限才能验证"无空间可涨"。
+pricingProduct.price=1320;const priceCash=pricingState.cash;
+assert(!real.ProgressionGame.applyMacro(pricingState,'pricing').ok,'没有实际涨价不能占用本月策略');
+assert.equal(pricingProduct.price,1320,'统一涨价不能把手动高价压低至策略上限');
+assert.equal(pricingState.progression.economy.strategyMonth,'');assert.equal(pricingState.cash,priceCash);
+pricingProduct.price=1250;
+const retiredProduct={...pricingProduct,id:'retired-price',status:'retired',price:200};pricingState.operations.products.push(retiredProduct);
+assert(real.MarketGame.signAgency(pricingState,'keyboard').ok);const agency=pricingState.market.agencies[0],agencyBefore=agency.price;
+pricingState.market.agencies.push({...agency,id:'retired-agency',status:'retired',price:80});
+pricingState.market.orders=[{id:'OLD-PRICE',productKey:'o:'+pricingProduct.id,qty:10,total:4300,status:'open',monthsLeft:1}];
+const options=real.ProgressionGame.macroOptions(pricingState).pricing,cash=pricingState.cash,orders=JSON.stringify(pricingState.market.orders);
+assert(options.available);assert.equal(options.changed,2);assert.equal(options.rows.length,2);assert.equal(options.rows.find(x=>x.record.id===pricingProduct.id).after,1320);
+assert(real.ProgressionGame.applyMacro(pricingState,'pricing').ok);assert.equal(pricingProduct.price,1320);assert.equal(agency.price,Math.round(agencyBefore*1.1));assert.equal(retiredProduct.price,200);assert.equal(pricingState.market.agencies[1].price,80);assert.equal(JSON.stringify(pricingState.market.orders),orders);assert.equal(pricingState.cash,cash);assert.match(pricingState.progression.economy.history[0].effect,/2 款/);
+const after=JSON.stringify(pricingState);assert(!real.ProgressionGame.applyMacro(pricingState,'pricing').ok);assert.equal(JSON.stringify(pricingState),after);
+const restored=JSON.parse(after);assert(!real.ProgressionGame.applyMacro(restored,'pricing').ok);assert.equal(restored.operations.products[0].price,1320);
+restored.month=2;restored.months++;restored.market.agencies=[];assert(!real.ProgressionGame.macroOptions(restored).pricing.available);assert(!real.ProgressionGame.applyMacro(restored,'pricing').ok);assert(real.ProgressionGame.applyMacro(restored,'lock').ok,'没有可涨价商品时仍可选择另一项策略');
+const stacked={year:1993,month:12,months:119,cash:1000000,ability:70,rep:20};real.OperationsGame.ensure(stacked);real.ProgressionGame.ensure(stacked);real.MarketGame.ensure(stacked);
+assert(real.OperationsGame.chooseMonthlyFocus(stacked,'supply').ok);assert.equal(stacked.operations.supplyLockMultiplier,1.147);stacked.year=1994;stacked.month=1;stacked.months=120;stacked.operations.orderSeq=2;
+// 采购价只挂经营系数（当年 CPI），可被“供应锁价”与宏观免通胀完全冻结；不再叠加年代指数避免重复计通胀。
+assert.equal(real.OperationsGame.quote(stacked,'chip','chuangke').price,Math.ceil(820*1.147));assert(real.OperationsGame.order(stacked,'chip','chuangke',10).ok);const firstTotal=stacked.operations.orders[0].total;
+assert(real.ProgressionGame.applyMacro(stacked,'lock').ok);assert.equal(real.OperationsGame.quote(stacked,'chip','chuangke').price,820,'宏观免除通胀不能被经营锁价遮盖');assert.equal(real.OperationsGame.effectiveSupplyMultiplier(stacked),1);
+assert(real.OperationsGame.order(stacked,'chip','chuangke',10).ok);assert.equal(stacked.operations.orders[1].total,8200);assert.equal(stacked.operations.orders[0].total,firstTotal,'保护不追溯改价已签采购单');
+stacked.progression.economy.supplyLockMonths=1;const protectedSave=JSON.parse(JSON.stringify(stacked)),quoteSnapshot=JSON.stringify(protectedSave);assert.equal(real.OperationsGame.quote(protectedSave,'chip','chuangke').price,820);assert.equal(JSON.stringify(protectedSave),quoteSnapshot);
+real.OperationsGame.settleMonth(protectedSave);real.ProgressionGame.settleEconomy(protectedSave);assert.equal(protectedSave.operations.supplyLockMonths,2);assert.equal(protectedSave.progression.economy.supplyLockMonths,0);assert.equal(real.OperationsGame.quote(protectedSave,'chip','chuangke').price,Math.ceil(820*1.147),'短保护结束后仍使用尚未到期的经营锁价');
+real.OperationsGame.settleMonth(protectedSave);real.ProgressionGame.settleEconomy(protectedSave);assert.equal(protectedSave.operations.inventory.chip,20);assert.deepEqual([...protectedSave.operations.receipts.map(x=>x.total)].sort((a,b)=>a-b),[8200,Math.ceil(820*1.147)*10]);real.OperationsGame.settleMonth(protectedSave);real.ProgressionGame.settleEconomy(protectedSave);assert.equal(real.OperationsGame.quote(protectedSave,'chip','chuangke').price,Math.ceil(820*real.ProgressionGame.purchaseMultiplier(protectedSave)));
+const historicalProtection={year:1984,month:1,months:0,cash:100000,ability:70};real.OperationsGame.ensure(historicalProtection);real.ProgressionGame.ensure(historicalProtection);assert(real.OperationsGame.chooseMonthlyFocus(historicalProtection,'supply').ok);assert(real.ProgressionGame.resolveEvent(historicalProtection,'stock').ok);assert.equal(real.OperationsGame.quote(historicalProtection,'chip','chuangke').price,820,'历史节点提供的免通胀同样不能被遮盖');
+// Strategy comparisons must use the same whole quote as a real post-signing order.
+for(const scenario of ['inflation','discounts','protected']){
+ const base={year:1996,month:1,months:144,cash:1000000,ability:70,rep:20};
+ for(const game of ['OperationsGame','ProgressionGame','MarketGame','CompanyGame','TalentGame','ReportGame'])real[game].ensure(base);
+ if(scenario==='discounts'){base.cash=2000000;assert(real.ReportGame.buyLicense(base,'import').ok);assert(real.TalentGame.hire(base,'C03').ok);base.market.jointPurchaseMonths=2;base.rep=70;assert(real.CompanyGame.runDueDiligence(base,'hualian').ok);assert(real.CompanyGame.acquireCompany(base,'hualian').ok);}
+ if(scenario==='protected'){base.operations.supplyLockMonths=3;base.operations.supplyLockMultiplier=1.03;assert(real.ProgressionGame.applyMacro(base,'lock').ok);}
+ for(const invalid of ['constructor','__proto__','missing']){const snapshot=JSON.stringify(base);assert(!real.OperationsGame.applySupplierPolicy(base,'chuangke',invalid).ok);assert.equal(JSON.stringify(base),snapshot);}
+ for(const materialId of Object.keys(real.OperationsGame.materials))for(const supplier of real.OperationsGame.materials[materialId].suppliers)for(const plan of ['increase','hold','diversify']){
+  const s=JSON.parse(JSON.stringify(base));
+  assert(real.OperationsGame.applySupplierPolicy(s,supplier.id,'increase').ok);s.month++;s.months++;
+  assert(real.OperationsGame.order(s,materialId,supplier.id,11).ok);const oldOrder=JSON.stringify(s.operations.orders[0]),before=JSON.stringify(s);
+  const q=real.OperationsGame.supplierPolicyPreview(s,supplier.id,plan),current=real.OperationsGame.quote(s,materialId,supplier.id);
+  assert(q.ok);assert.equal(JSON.stringify(s),before,'比较策略不改动当前策略、订单或现金');
+  assert(real.OperationsGame.applySupplierPolicy(s,supplier.id,plan).ok);
+  const actual=real.OperationsGame.quote(s,materialId,supplier.id);
+  assert.equal(q.quotePrice,actual.price,scenario+'/'+supplier.id+'/'+plan+'预览与实际报价相同');
+  assert.equal(q.currentPrice,current.price);assert.equal(q.reliability,actual.reliability);
+  assert.equal(JSON.stringify(s.operations.orders[0]),oldOrder,'替换策略不重算已签订单');
+  assert(real.OperationsGame.order(s,materialId,supplier.id,11).ok);assert.equal(s.operations.orders[1].total,q.quotePrice*11);
+  const saved=JSON.parse(JSON.stringify(s));assert.equal(real.OperationsGame.quote(saved,materialId,supplier.id).price,q.quotePrice);
+  const poor=JSON.parse(JSON.stringify(s));poor.month++;poor.months++;poor.cash=4999;const poorBefore=JSON.stringify(poor);assert(!real.OperationsGame.applySupplierPolicy(poor,supplier.id,'increase').ok);assert.equal(JSON.stringify(poor),poorBefore);
+  const after=JSON.stringify(saved);assert(!real.OperationsGame.applySupplierPolicy(saved,supplier.id,plan).ok);assert.equal(JSON.stringify(saved),after);
+  saved.months=q.expiresMonth;assert.equal(real.OperationsGame.quote(saved,materialId,supplier.id).policy,null);assert.equal(JSON.stringify(saved.operations.orders[0]),oldOrder);
+ }
+}
+console.log('PROGRESSION SIM PASS · official price series / sourced historical events / founder origins / macro strategy / milestones / cash crisis / era ending / sandbox / supplier policy quotes');

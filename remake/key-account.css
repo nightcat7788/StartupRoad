@@ -1,0 +1,39 @@
+.market-tabs{grid-template-columns:repeat(9,1fr)}
+.key-account-layout{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(300px,.55fr);gap:12px}
+.key-account-brief{display:grid;grid-template-columns:64px minmax(0,1fr) minmax(270px,.8fr);gap:14px;padding:14px}
+.customer-mark{display:grid;place-items:center;width:60px;height:60px;border-radius:9px;background:linear-gradient(145deg,#075feb,#31a6f7);color:#fff;font-size:24px;font-weight:900}
+.key-account-brief h2{margin:2px 0 5px;color:#0a3d90}
+.key-account-brief p{margin:0;color:var(--muted)}
+.key-account-brief blockquote{margin:12px 0 0;padding:10px;border-left:3px solid #1685ef;background:#f3f8fe;color:#4c678d;line-height:1.55}
+.key-account-brief dl{display:grid;grid-template-columns:1fr 1fr;gap:1px;margin:0;background:var(--line)}
+.key-account-brief dl div{padding:9px;background:#f8fbff}
+.key-account-brief dt{color:var(--muted);font-size:9px}
+.key-account-brief dd{margin:4px 0 0;color:#0755d2;font-weight:900}
+.key-account-plans{display:grid;gap:8px;padding:10px}
+.key-account-plan{display:grid;grid-template-columns:24px minmax(130px,.8fr) 110px minmax(260px,1.4fr) 100px;align-items:center;gap:10px;padding:11px;border:1px solid var(--line);border-radius:7px}
+.key-account-plan.quick{border-color:#1685ef;background:#f7fbff}
+.plan-radio{width:18px;height:18px;border:2px solid #1685ef;border-radius:50%;box-shadow:inset 0 0 0 4px #fff;background:#1685ef}
+.key-account-plan>div>b,.key-account-plan>div>small{display:block}
+.key-account-plan>div>b{color:#0a3d90}
+.key-account-plan>div>small{margin-top:4px;color:var(--muted);font-size:9px}
+.key-account-plan>strong{color:#0755d2;font-size:15px}
+.key-account-plan dl{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0}
+.key-account-plan dl div{padding:7px;background:#eef5fd}
+.key-account-plan dt{color:var(--muted);font-size:8px}
+.key-account-plan dd{margin:3px 0 0;color:#0755d2;font-weight:900}
+.key-account-plan button{min-height:40px;border:0;border-radius:5px;background:#0871e8;color:#fff;font-weight:900;cursor:pointer}
+.key-account-decline{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 10px 10px;color:var(--muted)}
+.key-account-decline button{min-height:40px;padding:0 14px;border:1px solid #e39191;border-radius:5px;background:#fff;color:#c42929;font-weight:900;cursor:pointer}
+.npc-bid-board ul{margin:0;padding:0 14px}
+.npc-bid-board li{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:12px 0;border-bottom:1px solid var(--line);list-style:none}
+.npc-bid-board li span{color:#174584;font-weight:900}
+.npc-bid-board li b{color:#0755d2}
+.npc-bid-board li small{grid-column:1/3;color:var(--muted)}
+.npc-bid-board .map-tip{margin:12px}
+.key-account-risk dl{margin:0;padding:8px 14px}
+.key-account-risk dl div{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.key-account-risk dt{color:var(--muted)}
+.key-account-risk dd{margin:0;color:#174584;font-weight:900;text-align:right}
+.key-account-history{margin-top:12px}
+@media(max-width:1120px){.key-account-layout{grid-template-columns:1fr}.key-account-plan{grid-template-columns:24px 1fr 120px}.key-account-plan dl{grid-column:2/4}.key-account-plan button{grid-column:2/4}.key-account-brief{grid-template-columns:60px 1fr}.key-account-brief dl{grid-column:1/3}}
+@media(max-width:760px){.market-tabs{grid-template-columns:repeat(9,minmax(108px,1fr));overflow-x:auto}.key-account-brief{grid-template-columns:48px 1fr;padding:11px}.customer-mark{width:44px;height:44px}.key-account-brief dl{grid-column:1/3}.key-account-plan{grid-template-columns:20px 1fr}.key-account-plan>strong{grid-column:2}.key-account-plan dl{grid-column:1/3;grid-template-columns:1fr 1fr}.key-account-plan button{grid-column:1/3;min-height:44px}.key-account-decline{align-items:stretch;flex-direction:column}.key-account-decline button{min-height:44px}.key-account-history table{min-width:660px}}

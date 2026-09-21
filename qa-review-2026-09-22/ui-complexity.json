@@ -1,0 +1,425 @@
+{
+ "园区": {
+  "子视图": [],
+  "初始页": {
+   "controls": 15,
+   "tabButtons": 6,
+   "chars": 519,
+   "sections": 8,
+   "scrollH": 887
+  },
+  "子视图明细": []
+ },
+ "经营室": {
+  "子视图": [
+   "流程与待办(-)",
+   "月度经营台(-)",
+   "商业项目(-)",
+   "自研产品(-)",
+   "历史周期(-)",
+   "决策日志(-)"
+  ],
+  "初始页": {
+   "controls": 12,
+   "tabButtons": 12,
+   "chars": 1051,
+   "sections": 6,
+   "scrollH": 1096
+  },
+  "子视图明细": [
+   {
+    "view": "流程与待办",
+    "controls": 25,
+    "tabButtons": 12,
+    "chars": 497,
+    "sections": 8,
+    "scrollH": 1016
+   },
+   {
+    "view": "月度经营台",
+    "controls": 20,
+    "tabButtons": 12,
+    "chars": 1063,
+    "sections": 7,
+    "scrollH": 1439
+   },
+   {
+    "view": "商业项目",
+    "controls": 12,
+    "tabButtons": 12,
+    "chars": 1051,
+    "sections": 6,
+    "scrollH": 1096
+   },
+   {
+    "view": "自研产品",
+    "controls": 24,
+    "tabButtons": 12,
+    "chars": 985,
+    "sections": 7,
+    "scrollH": 1747
+   },
+   {
+    "view": "历史周期",
+    "controls": 27,
+    "tabButtons": 12,
+    "chars": 855,
+    "sections": 7,
+    "scrollH": 1276
+   },
+   {
+    "view": "决策日志",
+    "controls": 12,
+    "tabButtons": 12,
+    "chars": 353,
+    "sections": 8,
+    "scrollH": 921
+   }
+  ]
+ },
+ "市场": {
+  "子视图": [
+   "市场总览(-)",
+   "产品代理(-)",
+   "海外市场(-)",
+   "订单交付(-)",
+   "大客户(-)",
+   "渠道门店(-)",
+   "广告投放(-)",
+   "竞争态势(-)",
+   "产品线(-)"
+  ],
+  "初始页": {
+   "controls": 15,
+   "tabButtons": 15,
+   "chars": 356,
+   "sections": 6,
+   "scrollH": 1017
+  },
+  "子视图明细": [
+   {
+    "view": "市场总览",
+    "controls": 15,
+    "tabButtons": 15,
+    "chars": 356,
+    "sections": 6,
+    "scrollH": 1017
+   },
+   {
+    "view": "产品代理",
+    "controls": 20,
+    "tabButtons": 15,
+    "chars": 718,
+    "sections": 6,
+    "scrollH": 1352
+   },
+   {
+    "view": "海外市场",
+    "controls": 26,
+    "tabButtons": 15,
+    "chars": 922,
+    "sections": 9,
+    "scrollH": 1223
+   },
+   {
+    "view": "订单交付",
+    "controls": 9,
+    "tabButtons": 15,
+    "chars": 252,
+    "sections": 6,
+    "scrollH": 678
+   },
+   {
+    "view": "大客户",
+    "controls": 10,
+    "tabButtons": 15,
+    "chars": 148,
+    "sections": 4,
+    "scrollH": 516
+   },
+   {
+    "view": "渠道门店",
+    "controls": 17,
+    "tabButtons": 15,
+    "chars": 674,
+    "sections": 6,
+    "scrollH": 1311
+   },
+   {
+    "view": "广告投放",
+    "controls": 14,
+    "tabButtons": 15,
+    "chars": 437,
+    "sections": 5,
+    "scrollH": 646
+   },
+   {
+    "view": "竞争态势",
+    "controls": 25,
+    "tabButtons": 15,
+    "chars": 798,
+    "sections": 9,
+    "scrollH": 1505
+   },
+   {
+    "view": "产品线",
+    "controls": 10,
+    "tabButtons": 15,
+    "chars": 219,
+    "sections": 5,
+    "scrollH": 553
+   }
+  ]
+ },
+ "公司": {
+  "子视图": [
+   "公司总览(-)",
+   "公司档案(-)",
+   "权限审批(-)",
+   "资产管理(-)",
+   "库存明细(-)",
+   "资金管理(-)",
+   "办公空间(-)",
+   "银行融资(-)",
+   "资本中心(-)"
+  ],
+  "初始页": {
+   "controls": 16,
+   "tabButtons": 15,
+   "chars": 379,
+   "sections": 6,
+   "scrollH": 1076
+  },
+  "子视图明细": [
+   {
+    "view": "公司总览",
+    "controls": 16,
+    "tabButtons": 15,
+    "chars": 379,
+    "sections": 6,
+    "scrollH": 1076
+   },
+   {
+    "view": "公司档案",
+    "controls": 11,
+    "tabButtons": 15,
+    "chars": 531,
+    "sections": 7,
+    "scrollH": 1030
+   },
+   {
+    "view": "权限审批",
+    "controls": 9,
+    "tabButtons": 15,
+    "chars": 436,
+    "sections": 8,
+    "scrollH": 910
+   },
+   {
+    "view": "资产管理",
+    "controls": 15,
+    "tabButtons": 15,
+    "chars": 297,
+    "sections": 4,
+    "scrollH": 825
+   },
+   {
+    "view": "库存明细",
+    "controls": 13,
+    "tabButtons": 15,
+    "chars": 307,
+    "sections": 6,
+    "scrollH": 754
+   },
+   {
+    "view": "资金管理",
+    "controls": 21,
+    "tabButtons": 15,
+    "chars": 842,
+    "sections": 9,
+    "scrollH": 1601
+   },
+   {
+    "view": "办公空间",
+    "controls": 22,
+    "tabButtons": 15,
+    "chars": 602,
+    "sections": 7,
+    "scrollH": 1138
+   },
+   {
+    "view": "银行融资",
+    "controls": 12,
+    "tabButtons": 15,
+    "chars": 408,
+    "sections": 6,
+    "scrollH": 726
+   },
+   {
+    "view": "资本中心",
+    "controls": 21,
+    "tabButtons": 15,
+    "chars": 593,
+    "sections": 6,
+    "scrollH": 968
+   }
+  ]
+ },
+ "人才": {
+  "子视图": [
+   "人才总览(-)",
+   "候选招聘(-)",
+   "员工档案(-)",
+   "部门与工位(-)",
+   "薪资预览(-)",
+   "培训计划(-)",
+   "绩效评估(-)"
+  ],
+  "初始页": {
+   "controls": 13,
+   "tabButtons": 13,
+   "chars": 424,
+   "sections": 8,
+   "scrollH": 907
+  },
+  "子视图明细": [
+   {
+    "view": "人才总览",
+    "controls": 13,
+    "tabButtons": 13,
+    "chars": 424,
+    "sections": 8,
+    "scrollH": 907
+   },
+   {
+    "view": "候选招聘",
+    "controls": 26,
+    "tabButtons": 13,
+    "chars": 836,
+    "sections": 6,
+    "scrollH": 1490
+   },
+   {
+    "view": "员工档案",
+    "controls": 10,
+    "tabButtons": 13,
+    "chars": 170,
+    "sections": 3,
+    "scrollH": 483
+   },
+   {
+    "view": "部门与工位",
+    "controls": 13,
+    "tabButtons": 13,
+    "chars": 349,
+    "sections": 8,
+    "scrollH": 697
+   },
+   {
+    "view": "薪资预览",
+    "controls": 14,
+    "tabButtons": 13,
+    "chars": 664,
+    "sections": 9,
+    "scrollH": 1274
+   },
+   {
+    "view": "培训计划",
+    "controls": 11,
+    "tabButtons": 13,
+    "chars": 181,
+    "sections": 4,
+    "scrollH": 449
+   },
+   {
+    "view": "绩效评估",
+    "controls": 8,
+    "tabButtons": 13,
+    "chars": 129,
+    "sections": 2,
+    "scrollH": 400
+   }
+  ]
+ },
+ "报表": {
+  "子视图": [
+   "经营复盘(-)",
+   "月结账目(-)",
+   "经营牌照(-)",
+   "年度荣誉(-)",
+   "年度总结(-)",
+   "企业排行榜(-)",
+   "公司编年史(-)",
+   "经营总览(-)",
+   "财务报表(-)",
+   "市场报表(-)",
+   "生产报表(-)",
+   "人才报表(-)"
+  ],
+  "初始页": {
+   "controls": 14,
+   "tabButtons": 18,
+   "chars": 300,
+   "sections": 7,
+   "scrollH": 817
+  },
+  "子视图明细": [
+   {
+    "view": "经营复盘",
+    "controls": 14,
+    "tabButtons": 18,
+    "chars": 300,
+    "sections": 7,
+    "scrollH": 817
+   },
+   {
+    "view": "月结账目",
+    "controls": 8,
+    "tabButtons": 13,
+    "chars": 127,
+    "sections": 2,
+    "scrollH": 400
+   },
+   {
+    "view": "经营牌照",
+    "controls": 10,
+    "tabButtons": 13,
+    "chars": 412,
+    "sections": 5,
+    "scrollH": 567
+   },
+   {
+    "view": "年度荣誉",
+    "controls": 8,
+    "tabButtons": 13,
+    "chars": 142,
+    "sections": 2,
+    "scrollH": 400
+   },
+   {
+    "view": "年度总结",
+    "controls": 8,
+    "tabButtons": 13,
+    "chars": 145,
+    "sections": 2,
+    "scrollH": 400
+   },
+   {
+    "view": "企业排行榜",
+    "controls": 8,
+    "tabButtons": 13,
+    "chars": 593,
+    "sections": 8,
+    "scrollH": 1050
+   },
+   {
+    "view": "公司编年史",
+    "controls": 7,
+    "tabButtons": 13,
+    "chars": 194,
+    "sections": 4,
+    "scrollH": 489
+   }
+  ]
+ }
+}
