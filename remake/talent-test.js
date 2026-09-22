@@ -336,4 +336,42 @@ require('./history.js');require('./progression.js');
   assert.equal(s.rep,29,'离职必须有声望代价');
   assert(s.talent.history[0].text.includes('离职'),'离职要留在人事记录里');
 }
-console.log('TALENT SIM PASS · empty start / ordinary and specialist hire / payroll / training / transfer / promotion / dismissal / zone talent');
+// ===== #P4 骨干流失挂钩（2026-09-22）=====
+{
+  // 场景：2 月宽限期走完 → 骨干（研发部、ability>75）离职 → 在研项目冻结 2 月、mode 回 steady、导师中断
+  const s={cash:5000000,year:1985,month:1,months:1,rep:30,companyFinance:{safetyCash:0},talent:{employees:[]},operations:{products:[],project:null,mode:'rush',inventory:{}},market:{}};
+  global.TalentGame.ensure(s);global.OperationsGame.ensure(s);
+  // 造一个骨干（研发部 ability 85）+ 一个普通员工
+  s.talent.employees=[
+    {id:'E01',name:'骨干',dept:'研发部',role:'工程师',talent:'',ability:85,morale:25,salary:5000,level:1,arrears:0,quitRisk:0,history:[]},
+    {id:'E02',name:'普通',dept:'销售部',role:'销售专员',talent:'',ability:50,morale:90,salary:3000,level:1,arrears:0,quitRisk:0,history:[]}
+  ];
+  // 立项一个项目并分骨干进组
+  global.OperationsGame.startProduct(s,'冻结验证','software',{route:'balanced',audience:'business',platform:'desktop',theme:'documents'});
+  const p=s.operations.project;
+  p.teamAllocation={E01:1,E02:0};p.teamLeader='E01';p.progress=10;
+  // 骨干士气 25 < 30 连续 2 月触发离职
+  global.TalentGame.settleMonth(s);   // quitRisk=1
+  global.TalentGame.settleMonth(s);   // quitRisk=2 → 离职
+  assert(!s.talent.employees.some(e=>e.id==='E01'),'骨干应已离职');
+  assert.equal(Number(p.progressFreeze),2,'骨干离职应冻结在研项目 2 个月');
+  assert.equal(s.operations.mode,'steady','rush 模式应被强制回 steady');
+  assert.equal(Number(p.coachLapseMonths),2,'导师辅导应中断 2 个月');
+  // 冻结月：settleMonth 不推进度（钱照扣）
+  s.cash=5000000;
+  const before=p.progress;
+  global.OperationsGame.settleMonth(s);
+  assert.equal(p.progress,before,'冻结月进度不得增加');
+  assert.equal(Number(p.progressFreeze),1,'冻结计数递减到 1');
+  // 导师中断期：coaching 的能力增益归零
+  s.talent.employees.push({id:'E03',name:'新人',dept:'研发部',role:'工程师',talent:'',ability:60,morale:80,salary:4000,level:1,arrears:0,quitRisk:0,history:[]});
+  const impact=global.TalentGame.performanceImpact(s.talent.employees[s.talent.employees.length-1],'coaching',true);
+  assert.equal(impact.abilityGain,0,'中断期导师辅导能力增益应为 0');
+  assert.equal(impact.coachingBlocked,true,'应标记 coachingBlocked');
+  // 再过两月：冻结与中断都结束
+  global.OperationsGame.settleMonth(s);
+  assert.equal(Number(p.progressFreeze),0,'冻结应在 2 月后结束');
+  const impact2=global.TalentGame.performanceImpact(s.talent.employees[s.talent.employees.length-1],'coaching',false);
+  assert.equal(impact2.abilityGain,2,'中断结束后导师辅导恢复 +2');
+}
+console.log('TALENT SIM PASS · empty start / ordinary and specialist hire / payroll / training / transfer / promotion / dismissal / zone talent / backbone-attrition-freeze(P4)');

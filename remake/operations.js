@@ -490,6 +490,13 @@ function deferOrderPayment(state,id){var q=payablePreview(state,id,'defer'),purc
         var p=o.project;
         p.suspendedMonths=0;
         Cash.change(state, -((monthly.total)), "研发");p.invested+=monthly.total;
+        // #P4 骨干流失冻结：progressFreeze>0 时本月不推进度、不加维度（钱照扣——团队还在磨合）；
+        // coachLapseMonths 同步递减，导师辅导在 talent 层读取该字段决定增益是否归零。
+        if(Number(p.progressFreeze)>0){
+          p.progressFreeze=(Number(p.progressFreeze)||0)-1;
+          if(Number(p.coachLapseMonths)>0)p.coachLapseMonths=(Number(p.coachLapseMonths)||0)-1;
+          notices.push('《'+p.name+'》受骨干离职影响，本月进度冻结（剩余 '+Number(p.progressFreeze)+' 个月）');
+        } else {
         if(monthly.scope){p.scopeBudgetRemaining=Math.max(0,p.scopeBudgetRemaining-monthly.scope);p.scopeBudgetPaid+=monthly.scope;p.scopeInstallmentsLeft=Math.max(0,p.scopeInstallmentsLeft-1)}
         if(p.scopeDelayMonths>0){p.scopeDelayMonths--;notices.push('《'+p.name+'》完成'+p.featureScopeName+'范围扩展，本月不增加研发进度')}
         else{
@@ -504,6 +511,7 @@ function deferOrderPayment(state,id){var q=payablePreview(state,id,'defer'),purc
           p.defects=Math.max(0,p.defects+m.defects-Math.round(_wd*RESEARCH_DEFECT_CTRL_K));
           p.lastTeamEffect={date:state.year+'年'+state.month+'月',members:team.activeCount,fte:team.fte,factor:team.factor,average:team.average};
           if(p.progress>=40&&p.milestones.indexOf('prototype')<0){p.status='review';p.milestone='prototype';notices.push('《'+p.name+'》完成原型，需要你的选择')}else if(p.milestones.indexOf('prototype')>=0&&!p.marketShiftSeen&&p.progress>=48){p.status='review';p.milestone='marketShift';p.marketShiftSeen=true;notices.push('《'+p.name+'》遇到市场需求变化，需要调整研发方向')}else if(p.milestones.indexOf('marketShift')>=0&&!p.technicalIncidentSeen&&p.progress>=72){p.status='review';p.milestone='technicalIncident';p.technicalIncidentSeen=true;notices.push('《'+p.name+'》遇到研发技术瓶颈，需要决定处置方案')}else if(p.progress>=100){p.status='review';p.milestone='testing';notices.push('《'+p.name+'》进入测试验收，需要你的选择')}
+        }
         }
       }
     }

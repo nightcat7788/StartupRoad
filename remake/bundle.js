@@ -1013,6 +1013,13 @@ function deferOrderPayment(state,id){var q=payablePreview(state,id,'defer'),purc
         var p=o.project;
         p.suspendedMonths=0;
         Cash.change(state, -((monthly.total)), "研发");p.invested+=monthly.total;
+        // #P4 骨干流失冻结：progressFreeze>0 时本月不推进度、不加维度（钱照扣——团队还在磨合）；
+        // coachLapseMonths 同步递减，导师辅导在 talent 层读取该字段决定增益是否归零。
+        if(Number(p.progressFreeze)>0){
+          p.progressFreeze=(Number(p.progressFreeze)||0)-1;
+          if(Number(p.coachLapseMonths)>0)p.coachLapseMonths=(Number(p.coachLapseMonths)||0)-1;
+          notices.push('《'+p.name+'》受骨干离职影响，本月进度冻结（剩余 '+Number(p.progressFreeze)+' 个月）');
+        } else {
         if(monthly.scope){p.scopeBudgetRemaining=Math.max(0,p.scopeBudgetRemaining-monthly.scope);p.scopeBudgetPaid+=monthly.scope;p.scopeInstallmentsLeft=Math.max(0,p.scopeInstallmentsLeft-1)}
         if(p.scopeDelayMonths>0){p.scopeDelayMonths--;notices.push('《'+p.name+'》完成'+p.featureScopeName+'范围扩展，本月不增加研发进度')}
         else{
@@ -1027,6 +1034,7 @@ function deferOrderPayment(state,id){var q=payablePreview(state,id,'defer'),purc
           p.defects=Math.max(0,p.defects+m.defects-Math.round(_wd*RESEARCH_DEFECT_CTRL_K));
           p.lastTeamEffect={date:state.year+'年'+state.month+'月',members:team.activeCount,fte:team.fte,factor:team.factor,average:team.average};
           if(p.progress>=40&&p.milestones.indexOf('prototype')<0){p.status='review';p.milestone='prototype';notices.push('《'+p.name+'》完成原型，需要你的选择')}else if(p.milestones.indexOf('prototype')>=0&&!p.marketShiftSeen&&p.progress>=48){p.status='review';p.milestone='marketShift';p.marketShiftSeen=true;notices.push('《'+p.name+'》遇到市场需求变化，需要调整研发方向')}else if(p.milestones.indexOf('marketShift')>=0&&!p.technicalIncidentSeen&&p.progress>=72){p.status='review';p.milestone='technicalIncident';p.technicalIncidentSeen=true;notices.push('《'+p.name+'》遇到研发技术瓶颈，需要决定处置方案')}else if(p.progress>=100){p.status='review';p.milestone='testing';notices.push('《'+p.name+'》进入测试验收，需要你的选择')}
+        }
         }
       }
     }
@@ -1750,9 +1758,12 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
   function train(state,employeeId,courseId){ensure(state);var ceo=employeeId==='CEO',employee=ceo?state.talent.ceo:state.talent.employees.find(function(e){return e.id===employeeId}),course=courses[courseId];if(!employee||!course||ceo&&courseId!=='management')return {ok:false,message:'人员或课程不存在'};if(employee.ability>=100)return {ok:false,message:ceo?'CEO 管理能力已达到上限':'员工能力已达到上限，无法继续培训'};if(state.talent.training.some(function(x){return x.employeeId===employeeId}))return {ok:false,message:'该人员已有培训计划'};if(state.cash<course.cost)return {ok:false,message:'现金不足，无法安排培训'};Cash.change(state,-course.cost,'培训');state.talent.training.push({employeeId:employeeId,employeeName:employee.name,courseId:courseId,courseName:course.name,monthsLeft:course.months,totalMonths:course.months,gain:course.gain});state.talent.history.unshift({date:state.year+'年'+state.month+'月',text:employee.name+'开始'+course.name});return {ok:true,message:employee.name+'已参加'+course.name}}
   function performancePeriod(state){return state.year+'-Q'+Math.ceil(state.month/3)}
   function performanceCost(employee,planId){var p=performancePlans[planId];return p?(p.cost===undefined?Math.ceil(employee.salary*p.costRate/10)*10:p.cost):0}
-  function performanceImpact(employee,planId){var p=performancePlans[planId];if(!employee||!p)return null;var abilityGain=planId==='coaching'?coachAbilityGain(employee.ability):Math.max(0,Math.min(p.gain,100-employee.ability)),moraleGain=Math.max(0,Math.min(p.morale,100-employee.morale));return {cost:performanceCost(employee,planId),abilityGain:abilityGain,moraleGain:moraleGain,useful:planId==='review'||abilityGain+moraleGain>0}}
+  function performanceImpact(employee,planId,coachingBlockedNow){var p=performancePlans[planId];if(!employee||!p)return null;var abilityGain=planId==='coaching'?(coachingBlockedNow?0:coachAbilityGain(employee.ability)):Math.max(0,Math.min(p.gain,100-employee.ability)),moraleGain=Math.max(0,Math.min(p.morale,100-employee.morale));return {cost:performanceCost(employee,planId),abilityGain:abilityGain,moraleGain:moraleGain,useful:planId==='review'||abilityGain+moraleGain>0,coachingBlocked:planId==='coaching'&&!!coachingBlockedNow}}
   function performancePreview(state,employeeId){var t=ensure(state).talent,e=t.employees.find(function(x){return x.id===employeeId});if(!e)return null;var score=Math.max(0,Math.min(100,Math.round(e.ability*.65+e.morale*.25+Math.min(100,e.level*25)*.1))),rating=score>=90?'S':score>=80?'A':score>=70?'B':'C',period=performancePeriod(state);return {employee:e,score:score,rating:rating,period:period,reviewed:t.performanceHistory.some(function(x){return x.employeeId===employeeId&&x.period===period}),active:t.development.find(function(x){return x.employeeId===employeeId})||null}}
-  function applyPerformancePlan(state,employeeId,planId){var preview=performancePreview(state,employeeId),p=performancePlans[planId];if(!preview||!p)return {ok:false,message:'员工或发展方案不存在'};if(preview.reviewed)return {ok:false,message:'该员工本季度已完成绩效评估'};var impact=performanceImpact(preview.employee,planId),cost=impact.cost;if(!impact.useful)return {ok:false,message:'该方案当前没有额外收益，可选择常规评估或其他方案'};if(state.cash<cost)return {ok:false,message:'现金不足，无法执行发展方案'};if(cost)Cash.change(state,-cost,'人才发展');preview.employee.morale=Math.min(100,preview.employee.morale+impact.moraleGain);if(p.months)state.talent.development.push({employeeId:employeeId,employeeName:preview.employee.name,planId:planId,planName:p.name,monthsLeft:p.months,totalMonths:p.months,gain:p.gain});else preview.employee.ability=Math.min(100,preview.employee.ability+impact.abilityGain);var record={date:state.year+'年'+state.month+'月',employeeId:employeeId,employeeName:preview.employee.name,period:preview.period,score:preview.score,rating:preview.rating,planId:planId,planName:p.name,cost:cost};state.talent.performanceHistory.unshift(record);preview.employee.history.unshift(record.date+' '+preview.period+' 绩效 '+preview.rating+' · '+p.name);sync(state);return {ok:true,message:preview.employee.name+'完成绩效评估：'+preview.rating+'，已执行'+p.name}}
+  function applyPerformancePlan(state,employeeId,planId){var preview=performancePreview(state,employeeId),p=performancePlans[planId];if(!preview||!p)return {ok:false,message:'员工或发展方案不存在'};if(preview.reviewed)return {ok:false,message:'该员工本季度已完成绩效评估'};var impact=performanceImpact(preview.employee,planId,coachBlocked(state)),cost=impact.cost;if(!impact.useful)return {ok:false,message:impact.coachingBlocked?'导师辅导中断期（骨干离职影响），能力增益暂不可用':'该方案当前没有额外收益，可选择常规评估或其他方案'};if(state.cash<cost)return {ok:false,message:'现金不足，无法执行发展方案'};if(cost)Cash.change(state,-cost,'人才发展');preview.employee.morale=Math.min(100,preview.employee.morale+impact.moraleGain);if(p.months)state.talent.development.push({employeeId:employeeId,employeeName:preview.employee.name,planId:planId,planName:p.name,monthsLeft:p.months,totalMonths:p.months,gain:p.gain});else preview.employee.ability=Math.min(100,preview.employee.ability+impact.abilityGain);var record={date:state.year+'年'+state.month+'月',employeeId:employeeId,employeeName:preview.employee.name,period:preview.period,score:preview.score,rating:preview.rating,planId:planId,planName:p.name,cost:cost};state.talent.performanceHistory.unshift(record);preview.employee.history.unshift(record.date+' '+preview.period+' 绩效 '+preview.rating+' · '+p.name);sync(state);return {ok:true,message:preview.employee.name+'完成绩效评估：'+preview.rating+'，已执行'+p.name}}
+  // #P4 导师中断：骨干离职留下的 coachLapseMonths>0 期间，导师辅导方案的能力增益归零（士气照常）。
+  function coachingAvailable(state){var p=state.operations&&state.operations.project;return !p||!(Number(p.coachLapseMonths)>0)}
+  function coachBlocked(state){var p=state.operations&&state.operations.project;return !!(p&&Number(p.coachLapseMonths)>0)}
   function salaryPreview(state,id){var e=ensure(state).talent.employees.find(function(x){return x.id===id});if(!e)return null;var step=e.salary<1000?10:100,next=Math.ceil(e.salary*1.1/step)*step;return {employee:e,current:e.salary,next:next,monthlyDelta:next-e.salary,annualDelta:(next-e.salary)*12,moraleBefore:e.morale,moraleAfter:Math.min(100,e.morale+6)}}
   function promotionPreview(state,id){var e=ensure(state).talent.employees.find(function(x){return x.id===id});if(!e)return null;var need=65+e.level*8,step=e.salary<1000?10:100,nextSalary=Math.ceil(e.salary*1.15/step)*step,blocked=e.level>=3?'该员工已达到当前最高职级':e.ability<need?'能力尚未达到晋升要求':'';return {ok:!blocked,message:blocked,employee:e,need:need,nextLevel:e.level+1,nextSalary:nextSalary,monthlyDelta:nextSalary-e.salary,moraleBefore:e.morale,moraleAfter:Math.min(100,e.morale+10)}}
   function bonusPreview(state){var t=ensure(state).talent,cost=Math.max(10,Math.round(t.employees.reduce(function(n,e){return n+e.salary},0)*.5/10)*10),ok=t.employees.length>0&&state.cash>=cost;return {ok:ok,message:!t.employees.length?'当前没有在岗员工':state.cash<cost?'现金不足，无法发放奖金':'',employees:t.employees,cost:cost,cashBefore:state.cash,cashAfter:state.cash-cost,moraleGain:8}}
@@ -1785,6 +1796,23 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
       var names=left.map(function(e){return e.name}).join('、');
       t.history.unshift({date:state.year+'年'+state.month+'月',text:names+' 因长期士气过低离职'});
       notices.push(names+' 因长期士气过低离职；剩余团队士气 -2，公司声望 -'+left.length);
+      // #P4 流失挂钩：骨干离职直接冲击在研项目——进度冻结 2 月、模式强制回稳、导师辅导中断 2 月。
+      // 骨干 = 在研 teamLeader 或 能力>75 的研发部成员；识别放这里（talent 层），
+      // 但字段写在 operations.project 上（operations 层月结时消费），保持模块单向依赖。
+      var p=state.operations&&state.operations.project;
+      if(p&&window.OperationsGame){
+        var backbone=left.filter(function(e){
+          return e.dept==='研发部'&&(p.teamLeader===e.id||(Number(e.ability)||0)>75);
+        });
+        if(backbone.length){
+          p.progressFreeze=Math.max(Number(p.progressFreeze)||0,2);
+          state.operations.mode='steady';
+          p.coachLapseMonths=Math.max(Number(p.coachLapseMonths)||0,2);
+          var bn=backbone.map(function(e){return e.name}).join('、');
+          state.operations.history.unshift({date:state.year+'年'+state.month+'月',text:'骨干 '+bn+' 离职，《'+p.name+'》进度冻结 2 个月、研发模式回到稳健、导师辅导中断'});
+          notices.push('研发骨干 '+bn+' 离职：《'+p.name+'》进度冻结 2 个月，研发模式已回到稳健，导师辅导中断 2 个月');
+        }
+      }
       sync(state);
     }
     return notices;
