@@ -228,3 +228,14 @@
   .network-map-summary span { font-size: 10px; }
   .network-map-summary b { font-size: 12px; }
 }
+
+/* 老版参考 #2：本月市场信号卡（四格可视化） */
+.market-signal{grid-column:1/-1}
+.market-signal .ms-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}
+.market-signal .ms-cell{border:1px solid var(--line,#c9d2e0);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;background:var(--card,#fff)}
+.market-signal .ms-cell small{color:var(--muted,#5b6472);font-size:12px}
+.market-signal .ms-cell b{font-size:20px;line-height:1.2}
+.market-signal .ms-cell i{font-style:normal;color:var(--muted,#5b6472);font-size:12px}
+.market-signal .ms-cell.up b{color:var(--good,#1d9e5f)}
+.market-signal .ms-cell.down b{color:var(--bad,#d64545)}
+.market-signal .ms-cell.hot b{color:#e08600}
