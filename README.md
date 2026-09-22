@@ -72,7 +72,7 @@ node layout-width-test.js               # 11 宽度 × 6 页面无溢出
 ## 私有护栏（工作流内部）
 
 - `.workbuddy/memory/` —— 项目每日工作日志 + 长期 MEMORY.md（蒸馏后的项目关键事实）
-- 临时 harness 路径 `/tmp/p1-check.cjs` / `/tmp/p2-check.cjs` / `/tmp/p3-check.cjs` — 单方案快速回归
+- 自研三方案（P1 续作/移植、P2 维度点数、P3 模拟技术授权）回归已整合进 `remake/operations-test.js`（摘要行含 `research sequel-port(P1) / research dimensional-weights(P2) / research simulated-license(P3)`）
 
 ## 版本
 
