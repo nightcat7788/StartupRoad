@@ -28,8 +28,23 @@
   // 稳定型随机：同一个存档、同一个 key 永远同值，用于预览/重复渲染等幂等场景。
   // key 必须带上实体 id 与月份，保证不同对象、不同月份取值不同。
   function seeded(state,key,spread){var rng=ensure(state),h=mix(hashText(String(rng.seed)+'|'+String(key)));return h%(spread||100)}
+  // #8.3 可观测性：seeded 的旁路记录（不改变随机结果）。decisions 环形 500 条，
+  // 供长局 trace 定位"这一月为什么发生事故"——输入 months+key 可精确重放。
+  // 注意：只在生产代码的 7 个关键决策点调用，渲染层循环里禁止调用（会灌爆环形缓冲）。
+  var DECISION_LOG_LIMIT=500;
+  function recordDecision(state,key,spread){
+    var rng=ensure(state),h=mix(hashText(String(rng.seed)+'|'+String(key))),result=h%(spread||100);
+    if(!Array.isArray(state.rng.decisions))state.rng.decisions=[];
+    state.rng.decisions.unshift({month:Number(state&&state.months)||0,key:String(key),seed:rng.seed,roll:result,spread:spread||100});
+    if(state.rng.decisions.length>DECISION_LOG_LIMIT)state.rng.decisions=state.rng.decisions.slice(0,DECISION_LOG_LIMIT);
+    return result;
+  }
+  function replayDecision(state,months,key){
+    var rng=ensure(state),rows=state.rng.decisions||[],hit=rows.find(function(x){return x.month===months&&x.key===String(key)});
+    return hit||null;
+  }
   function reset(state){state.rng=create(state);return state.rng}
-  var api={ensure:ensure,create:create,next:next,roll:roll,chance:chance,seeded:seeded,reset:reset,hashText:hashText};
+  var api={ensure:ensure,create:create,next:next,roll:roll,chance:chance,seeded:seeded,reset:reset,hashText:hashText,recordDecision:recordDecision,replayDecision:replayDecision,decisionLogLimit:DECISION_LOG_LIMIT};
   window.GameRandom=api;
   if(typeof module==='object'&&module.exports)module.exports=api;
 })();

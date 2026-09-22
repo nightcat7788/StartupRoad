@@ -97,7 +97,7 @@
   function settleCommercialIncident(state,p){
     if(!p)return null;
     var chance=commercialIncidentChance(state,p);
-    var roll=Random?Random.seeded(state,'incident|'+p.id+'|'+state.months,1000):((state.months*13)%1000);
+    var roll=Random?Random.seeded(state,'incident|'+p.id+'|'+state.months,1000):((state.months*13)%1000);if(Random&&Random.recordDecision)Random.recordDecision(state,'incident|'+p.id+'|'+state.months,1000);
     var hit=roll<Math.round(chance*1000);
     var pick=Random?Random.seeded(state,'incident-kind|'+p.id+'|'+state.months,incidentKinds.length):((state.months)%incidentKinds.length);
     var def=incidentKinds[pick]||incidentKinds[0];
