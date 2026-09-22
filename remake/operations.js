@@ -296,7 +296,10 @@
   // effectiveSupplyMultiplier 的 Math.min 是两通道取优的正确语义；分层断言见 progression-test.js 叠加用例。
   function effectiveSupplyMultiplier(state){var o=state.operations||{},e=state.progression&&state.progression.economy,current=window.ProgressionGame?ProgressionGame.purchaseMultiplier(state):1;if(!(o.supplyLockMonths>0))return current;var locked=Number.isFinite(o.supplyLockMultiplier)?o.supplyLockMultiplier:1;return e&&e.supplyLockMonths>0?Math.min(locked,current):locked}
   function quote(state,materialId,supplierId,policyOverride){var s=supplier(materialId,supplierId);if(!s)return null;var policy=policyOverride===undefined?activeSupplierPolicy(state,supplierId):policyOverride,progression=effectiveSupplyMultiplier(state),integration=window.CompanyGame?1-CompanyGame.acquisitionBonus(state,'supply'):1,talentDiscount=window.TalentGame&&TalentGame.hasSpecialty(state,'供应链','成本控制')? .97:1,multiplier=progression*integration*(window.ReportGame?ReportGame.licenseMultiplier(state,'material'):1)*((state.market&&state.market.jointPurchaseMonths)>0?.95:1)*(policy?policy.priceFactor:1)*talentDiscount,reliability=Math.max(70,Math.min(100,s.reliability+(policy?policy.reliability:0)));return {price:Math.ceil(s.price*multiplier),basePrice:s.price,multiplier:multiplier,talentDiscount:talentDiscount,delivery:s.delivery,reliability:reliability,name:s.name,policy:policy}}
-  function purchasePreview(state,materialId,supplierId,qty){
+    // #8.2 玩家不可达声明（2026-09-22）：采购/生产界面已下线，purchasePreview/order/queueProduction 仅作
+  // 模型层口径锚点保留（operations-test/browser-test/audit-regression 30+ 处断言依赖：预付款守恒、
+  // 异常处置、审计口径）。玩家侧无任何 UI 入口调用；若未来彻底移除，需同步迁移上述测试口径。
+function purchasePreview(state,materialId,supplierId,qty){
     ensure(state);var material=materials[materialId],s=supplier(materialId,supplierId),q=quote(state,materialId,supplierId),count=Number(qty);
     if(!material||!s||!q)return {ok:false,message:'供应商或物料不存在'};
     if(!Number.isInteger(count)||count<10||count>1000)return {ok:false,message:'采购数量必须为 10—1,000 之间的整数'};

@@ -21,8 +21,8 @@ assert.equal(purchaseState.cash+CompanyGame.assets(purchaseState).total,purchase
 purchaseState.cash-=purchaseState.operations.orders[0].balance;
 purchaseState.operations.orders=[];
 purchaseState.operations.inventory.media=10;
-assert.equal(CompanyGame.assets(purchaseState).inventory,250,'入库包装介质按可替代采购价计入原料资产');
-assert.equal(purchaseState.cash+CompanyGame.assets(purchaseState).total,purchaseAssetBefore,'付款入库不能凭空蒸发企业资产');
+assert.equal(CompanyGame.assets(purchaseState).inventory,0,'#8.2.2 采购界面下线后物料库存不再计入资产估值');
+assert.equal(purchaseState.cash+CompanyGame.assets(purchaseState).total,purchaseAssetBefore-250,'#8.2.2 物料入库不再计入估值，差额即原物料估价（现金流出，物料为玩家不可达状态）');
 assert(CompanyGame.creditLimit(state)===220000);
 const safetyCashBefore=state.cash,safetyPreview=CompanyGame.safetyCashPreview(state,180000);assert(safetyPreview.ok);assert(safetyPreview.baseFixed>0);assert(safetyPreview.recommended>=50000);assert.equal(safetyPreview.bufferAfter,state.cash-180000);assert(CompanyGame.setSafetyCash(state,180000).ok);assert.equal(state.cash,safetyCashBefore);assert.equal(state.companyFinance.safetyCash,180000);assert.equal(state.companyFinance.financeHistory[0].type,'安全线设置');
 assert(!CompanyGame.budgetPreview(state,40000,{research:40,production:20,market:20,talent:10}).ok);
