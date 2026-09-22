@@ -239,3 +239,14 @@
 .market-signal .ms-cell.up b{color:var(--good,#1d9e5f)}
 .market-signal .ms-cell.down b{color:var(--bad,#d64545)}
 .market-signal .ms-cell.hot b{color:#e08600}
+
+/* 老版参考 #10：CEO 性别选择 chips */
+.start-gender{display:flex;align-items:center;gap:10px;margin:2px 0}
+.start-gender>label{font-size:13px;color:var(--muted,#5b6472);flex:none}
+.start-gender-chips{display:flex;gap:8px}
+.gender-chip{border:1.5px solid var(--line,#c9d2e0);border-radius:10px;background:var(--card,#fff);padding:7px 14px;font-family:inherit;cursor:pointer;font-size:14px}
+.gender-chip.selected{border-color:#2f6fed;background:#e8f0ff;font-weight:700}
+.start-gender{display:flex;align-items:center;gap:6px;margin:6px 0 2px}
+.start-gender>small{font-size:12px;color:var(--muted,#5b6472);flex:none}
+.gender-chip{border:1.5px solid var(--line,#c9d2e0);border-radius:8px;background:var(--card,#fff);padding:4px 12px;font-family:inherit;cursor:pointer;font-size:13px}
+.gender-chip.selected{border-color:#2f6fed;background:#e8f0ff;font-weight:700}

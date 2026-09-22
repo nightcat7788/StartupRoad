@@ -11,3 +11,12 @@
 .month-end-dialog .dialog-summary span:nth-child(3n){border-right:0}.month-end-breakdown{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin:0 0 16px}.month-end-breakdown span{padding:11px;border:1px solid var(--line);border-radius:7px;background:#f7fbff;color:var(--muted);font-size:9px}.month-end-breakdown b,.month-end-breakdown strong{display:block}.month-end-breakdown strong{margin-top:5px;color:#0755d2;font-size:14px}.month-end-heading{margin:0 0 7px;color:#0a3d90}.month-end-checks{display:grid;gap:6px;margin:0 0 14px;padding:0;list-style:none}.month-end-checks li{display:grid;grid-template-columns:26px 1fr;align-items:center;gap:8px;padding:8px 10px;border:1px solid #efc17d;border-radius:6px;background:#fff8ec;color:#95570b}.month-end-checks i{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:#ef8b18;color:#fff;font-style:normal;font-weight:900}.month-end-checks li.good{border-color:#a8dbca;background:#effaf6;color:#147b57}.month-end-checks li.good i{background:#17a873}.month-end-dialog>.map-tip{margin-bottom:15px}@media(max-width:760px){.month-end-breakdown{grid-template-columns:1fr 1fr}.month-end-breakdown span:last-child{grid-column:1/3}.month-end-dialog .product-release-title{grid-template-columns:42px minmax(0,1fr)}.month-end-dialog .product-release-title>strong{grid-column:1/3}}
 .stock-history-lock .empty-state button{min-height:44px;padding:0 20px}
 .dialog-actions button:disabled{border-color:#c5d0db;background:#e5eaf0;color:#63758b;cursor:not-allowed;box-shadow:none}
+/* 桌面端开始卡压缩：新增选择器（办公/性别）后保持 new-game 首屏可见 */
+@media(min-width:901px){
+  .start-benefits{grid-template-columns:repeat(3,1fr);gap:6px;margin:14px 0}
+  .start-benefits div{padding:8px}
+  .start-benefits small{margin:3px 0 0}
+  .start-hero{padding-bottom:12px}
+  .start-building{font-size:52px}
+  .start-intro{justify-content:center}
+}

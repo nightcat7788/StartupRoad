@@ -26,7 +26,7 @@
         <details class="start-origin-picker" id="start-origin-picker"><summary><span><b>选择创业者背景</b><small id="start-origin-current"></small></span><span class="start-origin-change">更换背景 <i aria-hidden="true">⌄</i></span></summary><div id="start-origin-options" class="start-origin-options"></div></details>
         <details class="start-origin-picker" id="start-office-picker"><summary><span><b>选择创业办公室</b><small id="start-office-current"></small></span><span class="start-origin-change">更换办公室 <i aria-hidden="true">⌄</i></span></summary><div id="start-office-options" class="start-origin-options"></div></details>
         <label>新公司名称<input id="company-input" maxlength="24" placeholder="例如：启示科技" autocomplete="off"></label>
-        <label>CEO 姓名<input id="ceo-input" maxlength="24" placeholder="填写你的姓名，留空使用“创业者”" autocomplete="off"></label>
+        <label>CEO 姓名<input id="ceo-input" maxlength="24" placeholder="填写你的姓名，留空使用“创业者”" autocomplete="off"></label><div class="start-gender" role="radiogroup" aria-label="CEO 性别"><small>性别</small><button type="button" class="gender-chip selected" id="gender-m" role="radio" aria-checked="true" onclick="GameRemake.setStartGender('男')">男</button><button type="button" class="gender-chip" id="gender-f" role="radio" aria-checked="false" onclick="GameRemake.setStartGender('女')">女</button></div>
         <button id="new-game" class="primary">在空存档开始新游戏</button>
         <button id="continue-game" class="secondary" hidden>继续上次经营</button>
         <button id="legend-gallery" class="secondary" hidden>查看传奇图鉴</button>

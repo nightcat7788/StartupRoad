@@ -428,4 +428,15 @@ assert.equal(mRateState.cash,mBefore+5000,'维护月实际入账租户租金应�
 const dState={year:2000,month:1,cash:100000,estate:{lots:[{id:'D-01',owner:'player',use:'retail',style:'glass',floors:1,condition:100,units:[]}]}};
 EstateGame.ensure(dState);EstateGame.settleMonth(dState);
 assert.equal(EstateGame.find(dState,'D-01').condition,98,'每月折旧应为 2（#24）');
+// #6 收购整个中关村彩蛋：全购触发一次，重复收购不再触发
+{
+  const s2={cash:999999999,year:2001,month:6,months:200,rep:60,company:'彩蛋公司',companyFinance:{safetyCash:0}};
+  EstateGame.ensure(s2);
+  s2.estate.lots.forEach(l=>{if(l.type!=='civic')l.owner='player'});
+  const msg=EstateGame.checkWholeStreet(s2);
+  assert(msg&&msg.includes('整条中关村'),'全购触发彩蛋');
+  assert(s2.estate.estateWon===true,'标记一次性置位');
+  assert(EstateGame.checkWholeStreet(s2)===null,'重复不再触发');
+}
+
 console.log('ESTATE SIM PASS · construction / completion results / floor expansion / floor use bonuses / per-floor listing / NPC contracts / expansion / asset maintenance / NPC offers / region relocation / zone unlock');

@@ -117,3 +117,13 @@
 .floor-use-dialog .dialog-warning{margin-bottom:14px}
 .rental-plan button:disabled{background:#e4eaf2;border-color:#cbd6e4;color:#657891;cursor:not-allowed}
 .rental-listing-dialog .floor-use-impact{background:#eef6ff;border-color:#bfd8f6;color:#365b85}
+
+/* 老版参考 #1：中关村街区导航卡 */
+.zgc-map{grid-column:1/-1}
+.zgc-map-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:8px}
+.zgc-spot{border:1px solid var(--line,#c9d2e0);border-left-width:4px;border-radius:10px;background:var(--card,#fff);padding:10px 12px;text-align:left;cursor:pointer;font-family:inherit;display:flex;flex-direction:column;gap:2px;min-height:56px}
+.zgc-spot:hover{border-color:#2f6fed;background:#f5f9ff}
+.zgc-spot b{font-size:14px}
+.zgc-spot small{color:var(--muted,#5b6472);font-size:12px}
+.zgc-spot.sw{border-left-color:#7c5cff}.zgc-spot.rnd{border-left-color:#2f6fed}.zgc-spot.sup{border-left-color:#e08600}
+.zgc-spot.hq{border-left-color:#1d9e5f}.zgc-spot.ch{border-left-color:#d64545}.zgc-spot.est{border-left-color:#0aa2c0}
