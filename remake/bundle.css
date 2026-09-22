@@ -367,6 +367,13 @@
 .agency-startup-cost{display:grid;grid-template-columns:1fr 1fr;gap:1px;margin:12px 0;background:var(--line)}.agency-startup-cost span{padding:10px;background:#f3f8fd;color:var(--muted);font-size:10px}.agency-startup-cost b{display:block;margin-top:4px;color:#0755d2;font-size:14px}
 @media(max-width:760px){.agency-startup-cost{grid-template-columns:1fr}}
 
+/* 自研发布揭晓：媒体评语 + 粉丝结算 */
+.media-voices .media-quotes{margin:8px 0;padding:0;list-style:none;display:grid;gap:6px}
+.media-voices .media-quotes li{padding:8px 10px;border-left:3px solid var(--blue,#2f6fed);border-radius:6px;background:#f5f9ff;color:#23324a;font-size:13px}
+.media-voices .fans-settle{margin-top:8px;display:flex;align-items:center;gap:8px}
+.media-voices .fans-settle b{font-size:20px;color:var(--blue,#2f6fed)}
+.media-voices .fans-settle small{color:var(--muted,#5b6472)}
+
 /* ===== market-overview.css ===== */
 .market-dashboard {
   grid-template-columns: minmax(0, 1fr) 300px;

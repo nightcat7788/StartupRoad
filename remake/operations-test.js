@@ -166,7 +166,7 @@ for(const awareness of [20,99,100])for(const fit of [95,149,150])for(const planI
   assert.equal(q.awarenessGain,q.awarenessAfter-awareness);assert.equal(q.fitGain,Math.min(150,fit+plan.fit)-fit);
   const result=OperationsGame.release(s,planId);assert(result.ok);
   assert.equal(s.cash,q.afterCash);assert.equal(s.market.awareness,q.awarenessAfter);assert.equal(result.product.marketFit,q.nextFit);
-  assert.equal(result.product.launchDemand,plan.demand);assert.equal(result.product.launchDemandMonths,2);assert.equal(result.product.inventory,0);
+  assert.equal(result.product.launchDemand,plan.demand);assert.equal(result.product.launchDemandMonths,4,'参考游戏开发物语：首发爆发窗扩到 4 个月线性衰减');assert.equal(result.product.inventory,0);
   assert.equal(result.result.awarenessBefore,q.awarenessBefore);assert.equal(result.result.awarenessAfter,q.awarenessAfter);
   const restored=JSON.parse(JSON.stringify(s));assert.equal(restored.operations.releaseResultQueue[0].awarenessAfter,q.awarenessAfter);
   const released=JSON.stringify(s);assert(!OperationsGame.release(s,planId).ok);assert.equal(JSON.stringify(s),released);
@@ -412,7 +412,7 @@ const product=state.operations.products[0];
 assert.equal(product.typeName,'多媒体电脑');assert.equal(product.startedYear,1996);assert.equal(product.releasedYear,1996);
 const releaseResult=OperationsGame.releaseResults(state)[0];assert.equal(releaseResult.productId,product.id);assert.equal(releaseResult.cashBefore,launchCash);assert.equal(releaseResult.cashAfter,launchCash-30000);assert.equal(releaseResult.awarenessBefore,10);assert.equal(releaseResult.awarenessAfter,16);assert.equal(releaseResult.inventory,0);const recoveredRelease=JSON.parse(JSON.stringify(state));OperationsGame.ensure(recoveredRelease);assert.equal(OperationsGame.releaseResults(recoveredRelease)[0].plan,'行业发布');
 assert(product.review.total>=reviewBefore);
-assert.equal(product.launchPlan,'行业发布');assert.equal(product.launchDemand,112);assert.equal(product.launchDemandMonths,2);assert.equal(product.conceptDemand,performanceConcept.demandMultiplier);assert.equal(product.featureScopeName,'稳定性强化');assert.equal(product.technicalIncidentChoice,'repair');assert.equal(product.marketDirection,'性能领先 × 专业用户');assert.equal(product.scopeBudget,12000);assert.equal(product.price,Math.round(performanceConcept.price*ProgressionGame.priceIndex(1996)/10)*10,'自研售价随年代指数上移');assert.equal(product.marketFit,launch.nextFit);assert.equal(state.market.awareness,16);assert.equal(state.cash,launchCash-30000);
+assert.equal(product.launchPlan,'行业发布');assert.equal(product.launchDemand,112);assert.equal(product.launchDemandMonths,4);assert.equal(product.conceptDemand,performanceConcept.demandMultiplier);assert.equal(product.featureScopeName,'稳定性强化');assert.equal(product.technicalIncidentChoice,'repair');assert.equal(product.marketDirection,'性能领先 × 专业用户');assert.equal(product.scopeBudget,12000);assert.equal(product.price,Math.round(performanceConcept.price*ProgressionGame.priceIndex(1996)/10)*10,'自研售价随年代指数上移');assert.equal(product.marketFit,launch.nextFit);assert.equal(state.market.awareness,16);assert.equal(state.cash,launchCash-30000);
 assert(OperationsGame.queueProduction(state,product.id,20).ok);
 OperationsGame.settleMonth(state);
 assert.equal(product.inventory,20);
