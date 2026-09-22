@@ -340,50 +340,92 @@ OPERATIONS SIM PASS  含 19 子模块 + P1/P2/P3 回归（自研三方案全部�
 > 以下四项按"杠杆 × 风险"排序。**当前是商业化前的"最后一次大调整窗口"**——再做 1–2 轮就该锁版，准备接受真玩家测试。
 
 ### 8.1 · P4 流失挂钩（高杠杆）
-**现状**：`talent.js settleQuitRisk` 把员工离职做成"士气被动掉 2 点"，研发失主力只是 `projectTeam.fte` 下降（产能减缓），没有"骨干离职 = 在研项目失败"的真正挂钩。
 
-**目标**：让"留住核心员工"成为研发护城河——骨干离职应该触发：① 在研项目进度冻结 1–2 个月；② mode 切换回 'steady'（mode 被锁在 rush/polish 时强制退出）；③ 导师辅导 +1 失效（前任导师走了，新人需重建辅导关系）。
+| 维度 | 内容 |
+|------|------|
+| **现状** | `talent.js settleQuitRisk` 把员工离职做成"士气被动掉 2 点"，研发失主力只是 `projectTeam.fte` 下降（产能减缓），没有"骨干离职 = 在研项目失败"的真正挂钩。 |
+| **目标** | 让"留住核心员工"成为研发护城河——骨干离职应该触发：① 在研项目进度冻结 1–2 个月；② mode 切换回 'steady'（mode 被锁在 rush/polish 时强制退出）；③ 导师辅导 +1 失效（前任导师走了，新人需重建辅导关系）。 |
+| **依赖** | `RESEARCH-MODULE-DESIGN §6/§7`（P4 ⏸ 草稿）、`WORLD-BIBLE-2026-09-20.md`（流失 = 时代压力） |
+| **风险** | 评估命中率从"员工离职 = 掉产能"升级为"员工离职 = 进度回退"，长局 P0/P1 测试要复跑，护栏仍 ≥2 类。**预估护栏影响**：2-3 类路线因"留人失败"多 1–2 个风险点。 |
 
-**风险**：评估命中率从"员工离职 = 掉产能"升级为"员工离职 = 进度回退"，长局 P0/P1 测试要复跑，护栏仍 ≥2 类。**预估护栏影响**：2-3 类路线因"留人失败"多 1–2 个风险点。
+**子任务拆解**
 
-**预计用时**：0.5 天（设计 + 落地）+ 0.5 天（长局调参）。
+| # | 子任务 | 验收标准 | 用时 |
+|---|--------|---------|------|
+| 8.1.1 | 评估"骨干"定义 | 在 `operations.js projectTeam` 内识别 `teamLeader` + `techLicense` 持有者 + 高 `ability`（>75）三类共 5 个骨干角色；其余员工不算"骨干"（避免普涨影响） | 1h |
+| 8.1.2 | `settleQuitRisk` 改造 | 骨干离职时 `state.operations.project.progressFreeze += 1`（或类似字段）；mode 强制回 'steady'；已有 development plan 的能力转移给接任者 | 2h |
+| 8.1.3 | 导师关系重建机制 | `talent.js coachAbilityGain` 在前任导师离职后 1 月内失效，2 月后恢复（90+ 仍为 0） | 1h |
+| 8.1.4 | 业绩回顾/历史消息 | 月结检查新增"骨干离职"消息分类（含"项目进度冻结 N 个月"提示）；玩家 1 月内可见 | 1h |
+| 8.1.5 | 长局调参 | 长局重跑 23 条 + 新增 1 条"实测装修中肭干"（验证 8.1.1 不会误伤）；护栏 ±2 类、领先 ≤8× | 2h |
+| 8.1.6 | 全链回归 | `npm run test:remake` EXIT=0；`operations-test` 新增骨干离职专项断言 | 1h |
 
-参考：`remake/RESEARCH-MODULE-DESIGN.md §6/§7`（P4 ⏸ 草稿）+ `remake/WORLD-BIBLE-2026-09-20.md`（"流失 = 时代压力的一部分"的世界层约束）。
+**预计用时**：0.5 天（设计 + 落地）+ 0.5 天（长局调参）= 1 天
+
+---
 
 ### 8.2 · 模型层死代码清理（中杠杆）
-**现状**：玩法简化（§六之三）下线了采购中心 + 生产基地**界面**，但**模型层仍在**：`operations.js` 的 `purchasePreview` / `order` / `queueProduction` / `settleProduction` 等供应商/产线函数仍被 `company.js` 存货估值、`market.js` 自动补货预算引用。
 
-**目标**：分两步：
-1. **删除被弃用的 UI 引用**：把 `company.js` 存货估值切到只算成品库存（不再算物料）；`market.js` 自动补货改为按在售产品 repurchase 模式（不再走供应商报价）。
-2. **删除模型层函数**：确认无外部调用后删 `order` / `queueProduction` / `settleProduction` / `qualityIncident` 全套。
+| 维度 | 内容 |
+|------|------|
+| **现状** | 玩法简化（§六之三）下线了采购中心 + 生产基地**界面**，但**模型层仍在**：`operations.js` 的 `purchasePreview` / `order` / `queueProduction` / `settleProduction` 等供应商/产线函数仍被 `company.js` 存货估值、`market.js` 自动补货预算引用。 |
+| **目标** | 分两步：① 删除被弃用的 UI 引用（公司存货切到只算成品、自动补货改 repurchase）；② 删除模型层函数（确认无外部调用后删 `order` / `queueProduction` / `settleProduction` / `qualityIncident`）。 |
+| **依赖** | `overview.md` "已知债"段、`RESEARCH-MODULE-DESIGN §7` 设计意图 |
+| **风险** | 删除顺序错了会击穿 `browser-test.js` 的 4 处口径。务必先跑 `npm run test:remake` 锁定基准 → 改 → 再跑 → diff 失败清单。 |
 
-**风险**：删除顺序错了会击穿 `browser-test.js` 的 4 处口径。**务必**先跑 `npm run test:remake` 锁定基准 → 改 → 再跑 → diff 失败清单。
+**子任务拆解**
 
-**预计用时**：1 天（含测试迁移）。
+| # | 子任务 | 验收标准 | 用时 |
+|---|--------|---------|------|
+| 8.2.1 | 锁定基线 | `npm run test:remake` EXIT=0 记录到 `/tmp/baseline-8.2.log`；19 个脚本所有 PASS 项作为 diff 基线 | 0.5h |
+| 8.2.2 | `company.js` 存货估值迁移 | `inventoryValue(state)` 只算 `state.operations.products[*].inventory * price * .6` + `state.market.agencies[*].inventory * cost`；物料库存（`o.inventory.chip/display/media`）不再估值 | 1.5h |
+| 8.2.3 | `market.js` 自动补货迁移 | `autoRestock`/`restockAgency` 改按在售产品 repurchase（基于 `agency.salesHistory` 月销量）而非走供应商报价 | 2h |
+| 8.2.4 | 删 `purchasePreview`/`order`/`queueProduction`/`settleProduction`/`qualityIncident` | `remake/operations.js` 中上述函数完全删除；`bundle.js` 重生成后不出现死代码（`grep` 零命中） | 1.5h |
+| 8.2.5 | 删除 `payProcurementBalance`/`resolveProcurementException` 出口函数 | `remake/app.js` 同步清理；`Object.assign(window.GameRemake, ...)` 不再包含这 2 项 | 1h |
+| 8.2.6 | 全链回归 + 修复失败清单 | `npm run test:remake` EXIT=0；与基线 diff 仅在 P2-1（`recordMonth`）有差异（合理） | 1h |
 
-参考：`overview.md` "已知债"段、`remake/RESEARCH-MODULE-DESIGN.md §7`（设计意图清单）。
+**预计用时**：1 天（含测试迁移）
+
+---
 
 ### 8.3 · 可观测性增强（低杠杆 / 长期价值）
-**现状**：所有路径靠"读 `state.report.months[i]` 推断行为"，没有"为什么这套路径在 100 月选了 A 而不是 B"的因果链。
 
-**目标**：在 `Random.seeded(state, key, spread)` 之上加一层**可回放日志**——每个随机决策（事故判定、专利绕开、新客户触达）记录 `(months, key, seed, result, topK)`。长局 trace 时能定位"这一月为什么发生事故"。
+| 维度 | 内容 |
+|------|------|
+| **现状** | 所有路径靠"读 `state.report.months[i]` 推断行为"，没有"为什么这套路径在 100 月选了 A 而不是 B"的因果链。 |
+| **目标** | 在 `Random.seeded(state, key, spread)` 之上加一层**可回放日志**——每个随机决策（事故判定、专利绕开、新客户触达）记录 `(months, key, seed, result, topK)`。长局 trace 时能定位"这一月为什么发生事故"。 |
+| **收益** | 让 0.5% 的偶发异常从"无法复现"变成"输入种子可重放"。长局护栏调参时定位护栏击穿的根因从几小时降到几分钟。 |
+| **依赖** | `rng.js`（稳定型 seeded）、`report.js`（月结账目） |
 
-**收益**：让 0.5% 的偶发异常从"无法复现"变成"输入种子可重放"。长局护栏调参时定位护栏击穿的根因从几小时降到几分钟。
+**子任务拆解**
 
-**预计用时**：1.5 天（侵入式重构）。
+| # | 子任务 | 验收标准 | 用时 |
+|---|--------|---------|------|
+| 8.3.1 | `rng.js` 加 `recordDecision(state, key, result, topK)` | 入参 4 项，调一次 `seeded` 后写 `state.rng.decisions.unshift({month, key, result, topK})`；默认容量 500 条（FIFO） | 1h |
+| 8.3.2 | 在 7 个随机决策点接入 | `operations.js` settleMonth（事故）、`market.js` settleMonth（专利绕开、客户触达）、`estate.js` settleLeases（不可预测项）；共 7 处调用 | 3h |
+| 8.3.3 | 重放 API：`replayDecision(state, months, key)` | 给定 months + key 返回 `(seed, result, topK)`；长局 trace 脚本能用 | 2h |
+| 8.3.4 | 长局 trace 工具 | 新增 `tools/long-run-trace.js`：从 23 条长局任取 1 条 trace 出"事故发生月"周围 5 月的决策日志；支持 `node tools/long-run-trace.js --strategy=hardware-self-research --months=180` | 3h |
+| 8.3.5 | 全链回归 | `npm run test:remake` EXIT=0；`recordDecision` 调用次数 ≈ 长局月数 × 决策点 | 0.5h |
+
+**预计用时**：1.5 天（侵入式重构）
+
+---
 
 ### 8.4 · 商业化前最后一轮评审（关键节点）
+
 **窗口**：8.1 + 8.2 + 8.3 完成 + 真玩家测试 ≥3 人 → **接受外部测试**。
 
-**评审清单**：
-- [ ] P4 流失挂钩护栏 + 全链 PASS
-- [ ] 模型层死代码清除 + 全链 PASS
+**评审清单**
+
+- [ ] P4 流失挂钩护栏 + 全链 PASS（§8.1.6 完成）
+- [ ] 模型层死代码清除 + 全链 PASS（§8.2.6 完成）
 - [ ] 长局护栏 4-5 类存活、领先 ≤4×（比当前 2.23× 略松——给真玩家操作失误留容错）
 - [ ] 真玩家（≥3 人）跑完 43 年不走剧本，最长 1 次卡顿 ≤ 2 秒
-- [ ] 存档完整性：跨浏览器/localStorage 容量边界测试
+- [ ] 存档完整性：跨浏览器/localStorage 容量边界测试（§七·2 已知 400 月 370 KB，外推 516 月 ≈470 KB）
 - [ ] 隐私合规：所有数据本地存储、无第三方调用、无遥测
 
 参考：`remake/RELEASE.md`（本地数据/归档/隐私）+ `remake/COMMERCIAL-READINESS-2026-09-18.md`。
+
+---
 
 ### 8.5 · 长线方向（不在本窗口做）
 - **跨存档多公司经营**（重启游戏读多个 slot）——需要 state schema 拆分
@@ -392,6 +434,61 @@ OPERATIONS SIM PASS  含 19 子模块 + P1/P2/P3 回归（自研三方案全部�
 - **移动原生**（脱离浏览器，做 PWA / React Native）——独立项目
 
 这些都需要在商业化验证**通过后**才考虑，不要在当前窗口分心。
+
+---
+
+### 8.7 · 时间线 Gantt（自 2026-09-22 起，预计 4 周）
+
+```
+周次     W1                W2                W3                W4
+       ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐
+§8.1 P4│████████████████│                  │                │
+ 流失挂钩  8.1.1-8.1.6  │                  │                │
+       └──────────────┘                  │                │
+§8.2 死 │                │ ██████████████ │                │
+ 代码清理 │                │  8.2.1-8.2.6   │                │
+       │                └──────────────┘ │                │
+§8.3 可 │                │                │ ██████████████ │
+ 观测性  │                │                │  8.3.1-8.3.5   │
+       │                │                └──────────────┘ │
+§8.4 商 │                │                │                │ ██████████████
+ 业化评审│                │                │                │  §8.4 checklist
+       └────────────────┴────────────────┴────────────────┴──────────────┘
+关键路径  P4 → 死代码 → 可观测性 → 评审（强依赖链；§8.2 需等 §8.1 完成以避免并发改 operations.js）
+```
+
+**排期假设**：单人开发者、专注本项目、无并行会话；每日 6-7h 实际开发（按 SeniorDeveloper 工作流"小步快跑 + 立即验证"节奏）。
+
+**风险缓冲**：
+- §8.1 P4 留 0.5 天缓冲（骨架设计可能跨周）
+- §8.3 可观测性可能被排到 §8.2 之后（依赖 operations.js / market.js 重构后的代码）
+- §8.4 评审若失败，整窗口需返工
+
+**进入下一窗口的触发**：本窗口所有子任务验收 → 自动 diff 模式（无评审、无外部测试）→ §8.4 评审 → 真玩家测试 → 商业化。
+
+---
+
+### 8.8 · 开发期间守护矩阵（持续验证指标）
+
+> 开发期间每完成一个子任务，必须跑一遍对应守护项。任一项变黄 = 立即停手回滚。
+
+| 规划 | 守护指标 | 触发器（变黄条件） | 调试方式 |
+|------|---------|------------------|---------|
+| **§8.1 P4 流失挂钩** | 长局存活类数 ≥3 | 新长局跑出存活 <3 类 | `node remake/long-run-balance-test.js` → 看输出存活列表 |
+| | 长局领先倍数 ≤8× | 新长局领先 >8× | 同上 |
+| | 全链 EXIT=0 | `npm run test:remake` EXIT=1 | `cat /tmp/test-remake.log \| grep FAIL` |
+| **§8.2 死代码清理** | `bundle.js` 中 `procurementView` / `productionView` 零命中 | `grep -c procurementView bundle.js` ≥1 | 同上 |
+| | `browser-test.js` 采购/基地段删除 | `grep "采购" browser-test.js` 仅返回业务段 | diff 基线 |
+| | 全链 EXIT=0 | 同上 | 同上 |
+| **§8.3 可观测性** | 长局重放成功率 100%（同 seed 同 key 同 result） | 抽查 100 个 decisions 中 1 个不匹配 | `node tools/long-run-trace.js` |
+| | `rng.js` API 兼容旧调用方（seeded/roll 不变） | 改动后 `rng-test` 失败 | `node remake/random-test.js` |
+| | 全链 EXIT=0 | 同上 | 同上 |
+| **§8.4 商业化评审** | 6 项 checklist 全绿 | 任一项红 | 按 §8.4 顺序逐项验证 |
+
+**调试参考**：
+- 长局变黄：`tools/playtest-eval.js`（真实浏览器 36 月）查玩家路径
+- 全链变黄：`/tmp/test-remake.log` 最近 200 行 + `grep FAIL`
+- 可观测性变黄：`tools/long-run-trace.js --strategy=<变黄的策略> --months=N`
 
 ---
 
