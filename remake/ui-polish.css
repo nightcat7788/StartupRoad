@@ -14,7 +14,7 @@
 .agency-search { flex:0 1 210px; min-width:165px; }
 .agency-search input { width:100%; min-height:42px; padding:0 12px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); }
 .agency-search input:focus-visible,.agency-workbench a:focus-visible,.agency-workbench button:focus-visible { outline:2px solid var(--blue); outline-offset:2px; }
-.agency-workbench .agency-offers { display:grid; grid-template-columns:1fr; gap:8px; padding:12px; }
+.agency-workbench .agency-offers { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; padding:12px; }
 .agency-workbench .agency-quote-row {
   display:grid; grid-template-columns:minmax(0,1fr) auto auto;
   align-items:center; gap:8px; width:100%; min-height:76px;
