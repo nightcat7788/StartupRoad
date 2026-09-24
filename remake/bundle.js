@@ -566,12 +566,24 @@
     {id:'portal',name:'门户网站建设',client:'华星集团',type:'互联网',from:1994,to:2008,need:76,months:4,cost:45000,reward:120000,risk:'较高',desc:'建设企业信息网站，完成栏目、页面和内容发布培训。'},
     {id:'lan',name:'企业局域网改造',client:'北辰商贸',type:'网络',from:1994,to:2008,need:68,months:3,cost:36000,reward:102000,risk:'中等',desc:'铺设办公网络并配置共享打印、文件权限与网络验收。'},
     {id:'desktop-care',name:'办公电脑维护',client:'京西事务所',type:'服务',from:1994,to:2008,need:46,months:3,cost:10000,reward:50000,risk:'较低',desc:'检修办公电脑、整理文档备份并完成基础软件维护。'},
+    // ── 时间线扩容（2026-09-24 史实锚定）：千年虫 / 政府上网 / 校园网 ──
+    {id:'y2k-fix',name:'千年虫系统修复',client:'华星集团财务部',type:'软件',from:1998,to:2000,need:62,months:3,cost:38000,reward:128000,risk:'较高',desc:'1999 年全球千年虫恐慌：排查财务与档案系统的两位年份缺陷，逐模块修复并演练灾备。'},
+    {id:'gov-online',name:'政府上网工程建站',client:'海淀街道办',type:'互联网',from:1999,to:2003,need:56,months:3,cost:30000,reward:96000,risk:'中等',desc:'1999 年政府上网工程启动：为街道办建设政务公开页，培训工作人员维护公告与信箱。'},
+    {id:'campus-net',name:'高校校园网布线',client:'海河大学网络中心',type:'网络',from:1997,to:2003,need:64,months:4,cost:52000,reward:158000,risk:'中等',desc:'宿舍楼与机房综合布线，配置拨号接入与邮件服务器，交付验收文档。'},
     {id:'mobile-order',name:'移动订货系统',client:'远成配送',type:'移动',from:2009,to:2014,need:78,months:4,cost:55000,reward:144000,risk:'较高',desc:'为外勤人员提供移动下单和订单同步，验证弱网络下的数据恢复。'},
     {id:'web-store',name:'网上商城建设',client:'星桥百货',type:'电商',from:2009,to:2014,need:70,months:3,cost:40000,reward:114000,risk:'中等',desc:'配置商品目录、购物流程和订单后台，完成商家操作培训。'},
     {id:'data-backup',name:'企业备份整理',client:'清源设计室',type:'服务',from:2009,to:2014,need:45,months:2,cost:12000,reward:40000,risk:'较低',desc:'梳理办公文件与设备，建立定期备份并演练数据恢复。'},
+    // ── 时间线扩容：团购建站 / 微信开发 / 智慧城市 ──
+    {id:'groupbuy-site',name:'团购网站搭建',client:'星桥百货电商部',type:'电商',from:2010,to:2013,need:68,months:3,cost:48000,reward:150000,risk:'较高',desc:'千团大战背景：搭建一日多团站点，对接支付与短信验证，交付运营后台。'},
+    {id:'wechat-app',name:'微信公众号开发',client:'远成配送市场部',type:'移动',from:2012,to:2016,need:66,months:3,cost:44000,reward:138000,risk:'中等',desc:'微信公众平台开放后：开发订餐与查询菜单，打通会员卡与客服消息接口。'},
+    {id:'smart-city',name:'智慧路灯试点',client:'城南物业管理处',type:'物联网',from:2013,to:2018,need:74,months:4,cost:62000,reward:172000,risk:'较高',desc:'智慧城市试点：园区路灯单灯控制与能耗采集，交付运维看板。'},
     {id:'iot-monitor',name:'园区设备监测',client:'城南物业',type:'物联网',from:2015,to:2022,need:80,months:4,cost:65000,reward:162000,risk:'较高',desc:'接入能耗与环境传感器，交付监测看板和异常告警流程。'},
     {id:'cloud-office',name:'云端协作迁移',client:'远成咨询',type:'云服务',from:2015,to:2022,need:72,months:3,cost:46000,reward:126000,risk:'中等',desc:'迁移团队文件，配置访问权限、协作空间和恢复演练。'},
     {id:'device-setup',name:'终端部署与培训',client:'邻里连锁',type:'服务',from:2015,to:2022,need:45,months:2,cost:14000,reward:44000,risk:'较低',desc:'部署门店终端、配置账号并培训员工完成日常业务操作。'},
+    // ── 时间线扩容：移动支付改造 / 短视频代运营 / 在线教育 ──
+    {id:'pay-upgrade',name:'门店扫码支付改造',client:'邻里连锁信息部',type:'支付',from:2015,to:2019,need:58,months:2,cost:36000,reward:112000,risk:'中等',desc:'移动支付普及潮：收银系统对接扫码与对账，培训店员处理退款差错。'},
+    {id:'video-ops',name:'短视频账号代运营',client:'星桥百货品牌部',type:'内容',from:2018,to:2022,need:64,months:3,cost:40000,reward:126000,risk:'较高',desc:'短视频红利期：规划内容日历、拍摄门店探店系列，交付粉丝运营方案。'},
+    {id:'online-edu',name:'在线课堂平台',client:'海河大学继续教育院',type:'教育',from:2020,to:2023,need:72,months:4,cost:68000,reward:188000,risk:'较高',desc:'停课不停学：搭建直播课堂与作业批改，压测并发并培训教师应急方案。'},
     {id:'knowledge-assistant',name:'企业知识助手',client:'北辰咨询',type:'智能应用',from:2023,to:null,need:82,months:4,cost:76000,reward:180000,risk:'较高',desc:'整理授权知识库，开发问答助手并验证出处、权限和错误回答。'},
     {id:'edge-inspection',name:'边缘视觉质检',client:'精工制造',type:'工业应用',from:2023,to:null,need:75,months:3,cost:54000,reward:138000,risk:'中等',desc:'部署产线视觉检测设备，完成样本标注、误报验证和人工复核流程。'},
     {id:'data-readiness',name:'企业数据整理',client:'新程服务社',type:'服务',from:2023,to:null,need:45,months:2,cost:16000,reward:48000,risk:'较低',desc:'清理重复资料、建立分类与访问权限，为后续系统升级准备数据。'}
@@ -1922,7 +1934,8 @@ function deferOrderPayment(state,id){var q=payablePreview(state,id,'defer'),purc
   function storeStrategyMultiplier(state,id){var plan=storeStrategies[id];if(!plan||!plan.multiplier)return plan?0:1;var decay=Math.min(storeStrategyStreakCap,storeStrategyStreak(state,id)-1)*storeStrategyDecay;return Math.max(plan.floor,Math.round((plan.multiplier-decay)*1000)/1000)}
   var dealerOffers={huayuan:{name:'华远科技',region:'华东地区',quota:8,rate:.78,term:12,minScore:20,minRep:0,minAwareness:0},jinghai:{name:'京海渠道',region:'华北地区',quota:12,rate:.74,term:12,minScore:24,minRep:15,minAwareness:0},nanfang:{name:'南方数码',region:'华南地区',quota:18,rate:.7,term:12,minScore:28,minRep:0,minAwareness:25},
     xinan:{name:'西南联合电子',region:'西南地区',quota:10,rate:.76,term:12,minScore:22,minRep:10,minAwareness:0,fromYear:1996},xibei:{name:'西北数码总代',region:'西北地区',quota:8,rate:.79,term:12,minScore:20,minRep:8,minAwareness:0,fromYear:1998},dongbei:{name:'东北科技渠道',region:'东北地区',quota:12,rate:.75,term:12,minScore:23,minRep:12,minAwareness:10,fromYear:2000},
-    online:{name:'在线分销联盟',region:'全国线上',quota:25,rate:.68,term:12,minScore:26,minRep:18,minAwareness:20,fromYear:2005},crossborder:{name:'海外代销联盟',region:'跨境渠道',quota:15,rate:.72,term:12,minScore:30,minRep:25,minAwareness:30,fromYear:2012}};
+    online:{name:'在线分销联盟',region:'全国线上',quota:25,rate:.68,term:12,minScore:26,minRep:18,minAwareness:20,fromYear:2005},crossborder:{name:'海外代销联盟',region:'跨境渠道',quota:15,rate:.72,term:12,minScore:30,minRep:25,minAwareness:30,fromYear:2012},
+    county:{name:'县域下沉联盟',region:'县乡市场',quota:20,rate:.75,term:12,minScore:24,minRep:15,minAwareness:12,fromYear:2019}};
   var campaignTargets={company:{name:'公司形象',desc:'提升长期品牌知名度'},product:{name:'特定产品',desc:'为指定产品获取客户订单'},reputation:{name:'声誉覆盖',desc:'强化客户关系；首售后可提升市场份额'},recruit:{name:'招聘启事',desc:'下月人才市场候选人整体更优质（能力 +4）'}},campaignChannels={newspaper:{name:'行业报刊',reach:1,conversion:.9,risk:'较低'},street:{name:'电子街户外',reach:1.25,conversion:.75,risk:'中等'},expo:{name:'技术展会',reach:.85,conversion:1.35,risk:'较低'}};
   var keyAccountPlans={quick:{name:'快速成交',rate:.9,chance:70,note:'价格更有竞争力，优先争取长期合作'},balanced:{name:'平衡利润',rate:1,chance:48,note:'兼顾利润与成交率，符合市场主流水平'},margin:{name:'高利润策略',rate:1.1,chance:28,note:'利润更高，但客户与 NPC 竞争压力更大'}},keyCustomers=['华东智联科技','北辰教育装备','京海政企服务','长城信息工程'];
   var patentModes={closed:{name:'停止新增授权',max:0,rate:.08,note:'只保护技术；已有合同继续履行。'},selective:{name:'精选授权',max:1,rate:.08,note:'最多授权 1 家 NPC，许可费率较高。'},open:{name:'开放授权',max:3,rate:.05,note:'最多覆盖 3 家 NPC，以规模换持续收入。'}};
@@ -3023,7 +3036,11 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
     payment:{name:'支付业务合作资质',year:2011,cost:120000,annual:10000,icon:'₿',effect:'线上订单回款周期缩短',multiplier:.95},
     cloud:{name:'云服务经营许可',year:2015,cost:100000,annual:10000,icon:'▤',effect:'云平台产品需求 +5%',multiplier:.95},
     dataprotec:{name:'数据合规认证',year:2020,cost:90000,annual:12000,icon:'▣',effect:'企业客户订单量 +3%',multiplier:.97},
-    overseas:{name:'出海合规备案',year:2018,cost:110000,annual:9000,icon:'↗',effect:'海外渠道回款 +8%',multiplier:.92}
+    overseas:{name:'出海合规备案',year:2018,cost:110000,annual:9000,icon:'↗',effect:'海外渠道回款 +8%',multiplier:.92},
+    // ── 时间线补位（2026-09-24）：2021-26 牌照真空——AI/算法/数据要素三张 ──
+    aireg:{name:'生成式 AI 备案',year:2023,cost:150000,annual:15000,icon:'✦',effect:'AI 类产品需求 +6%',multiplier:.94},
+    algorec:{name:'算法推荐备案',year:2022,cost:120000,annual:10000,icon:'◈',effect:'平台类订单 +4%',multiplier:.96},
+    dataex:{name:'数据交易会员',year:2024,cost:180000,annual:16000,icon:'⬡',effect:'数据合规订单 +5%',multiplier:.95}
   };
   var annualStrategies={
     steady:{name:'稳健扩张',icon:'↗',desc:'优化经营效率，在现有业务基础上稳步扩大规模。',effect:'未来 12 个月每月获得 ¥3,000 经营节余',risk:'低'},
@@ -3083,7 +3100,11 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
     if(product.platform==='cloud')bonus+=hasLicense(state,'cloud')?.05:0;
     if(product.platform==='web'||product.platform==='mobile')bonus+=hasLicense(state,'payment')?.03:0;
     if(product.audience==='business')bonus+=hasLicense(state,'dataprotec')?.03:0;
-    return 1+bonus;
+    // 时间线补位（2026-09-24）：AI 备案→AI 应用类、算法备案→平台类、数据会员→企业数据类
+    if(product.platform==='cloud'||String(product.name||'').indexOf('AI')>=0)bonus+=hasLicense(state,'aireg')?.06:0;
+    if(product.platform==='web'||product.platform==='mobile')bonus+=hasLicense(state,'algorec')?.04:0;
+    if(product.audience==='business')bonus+=hasLicense(state,'dataex')?.05:0;
+    return Math.min(1.25,1+bonus);
   }
   function settleLicenses(state){
     var r=ensure(state).report,count=r.licenses.length;

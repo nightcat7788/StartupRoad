@@ -12,12 +12,24 @@
     {id:'portal',name:'门户网站建设',client:'华星集团',type:'互联网',from:1994,to:2008,need:76,months:4,cost:45000,reward:120000,risk:'较高',desc:'建设企业信息网站，完成栏目、页面和内容发布培训。'},
     {id:'lan',name:'企业局域网改造',client:'北辰商贸',type:'网络',from:1994,to:2008,need:68,months:3,cost:36000,reward:102000,risk:'中等',desc:'铺设办公网络并配置共享打印、文件权限与网络验收。'},
     {id:'desktop-care',name:'办公电脑维护',client:'京西事务所',type:'服务',from:1994,to:2008,need:46,months:3,cost:10000,reward:50000,risk:'较低',desc:'检修办公电脑、整理文档备份并完成基础软件维护。'},
+    // ── 时间线扩容（2026-09-24 史实锚定）：千年虫 / 政府上网 / 校园网 ──
+    {id:'y2k-fix',name:'千年虫系统修复',client:'华星集团财务部',type:'软件',from:1998,to:2000,need:62,months:3,cost:38000,reward:128000,risk:'较高',desc:'1999 年全球千年虫恐慌：排查财务与档案系统的两位年份缺陷，逐模块修复并演练灾备。'},
+    {id:'gov-online',name:'政府上网工程建站',client:'海淀街道办',type:'互联网',from:1999,to:2003,need:56,months:3,cost:30000,reward:96000,risk:'中等',desc:'1999 年政府上网工程启动：为街道办建设政务公开页，培训工作人员维护公告与信箱。'},
+    {id:'campus-net',name:'高校校园网布线',client:'海河大学网络中心',type:'网络',from:1997,to:2003,need:64,months:4,cost:52000,reward:158000,risk:'中等',desc:'宿舍楼与机房综合布线，配置拨号接入与邮件服务器，交付验收文档。'},
     {id:'mobile-order',name:'移动订货系统',client:'远成配送',type:'移动',from:2009,to:2014,need:78,months:4,cost:55000,reward:144000,risk:'较高',desc:'为外勤人员提供移动下单和订单同步，验证弱网络下的数据恢复。'},
     {id:'web-store',name:'网上商城建设',client:'星桥百货',type:'电商',from:2009,to:2014,need:70,months:3,cost:40000,reward:114000,risk:'中等',desc:'配置商品目录、购物流程和订单后台，完成商家操作培训。'},
     {id:'data-backup',name:'企业备份整理',client:'清源设计室',type:'服务',from:2009,to:2014,need:45,months:2,cost:12000,reward:40000,risk:'较低',desc:'梳理办公文件与设备，建立定期备份并演练数据恢复。'},
+    // ── 时间线扩容：团购建站 / 微信开发 / 智慧城市 ──
+    {id:'groupbuy-site',name:'团购网站搭建',client:'星桥百货电商部',type:'电商',from:2010,to:2013,need:68,months:3,cost:48000,reward:150000,risk:'较高',desc:'千团大战背景：搭建一日多团站点，对接支付与短信验证，交付运营后台。'},
+    {id:'wechat-app',name:'微信公众号开发',client:'远成配送市场部',type:'移动',from:2012,to:2016,need:66,months:3,cost:44000,reward:138000,risk:'中等',desc:'微信公众平台开放后：开发订餐与查询菜单，打通会员卡与客服消息接口。'},
+    {id:'smart-city',name:'智慧路灯试点',client:'城南物业管理处',type:'物联网',from:2013,to:2018,need:74,months:4,cost:62000,reward:172000,risk:'较高',desc:'智慧城市试点：园区路灯单灯控制与能耗采集，交付运维看板。'},
     {id:'iot-monitor',name:'园区设备监测',client:'城南物业',type:'物联网',from:2015,to:2022,need:80,months:4,cost:65000,reward:162000,risk:'较高',desc:'接入能耗与环境传感器，交付监测看板和异常告警流程。'},
     {id:'cloud-office',name:'云端协作迁移',client:'远成咨询',type:'云服务',from:2015,to:2022,need:72,months:3,cost:46000,reward:126000,risk:'中等',desc:'迁移团队文件，配置访问权限、协作空间和恢复演练。'},
     {id:'device-setup',name:'终端部署与培训',client:'邻里连锁',type:'服务',from:2015,to:2022,need:45,months:2,cost:14000,reward:44000,risk:'较低',desc:'部署门店终端、配置账号并培训员工完成日常业务操作。'},
+    // ── 时间线扩容：移动支付改造 / 短视频代运营 / 在线教育 ──
+    {id:'pay-upgrade',name:'门店扫码支付改造',client:'邻里连锁信息部',type:'支付',from:2015,to:2019,need:58,months:2,cost:36000,reward:112000,risk:'中等',desc:'移动支付普及潮：收银系统对接扫码与对账，培训店员处理退款差错。'},
+    {id:'video-ops',name:'短视频账号代运营',client:'星桥百货品牌部',type:'内容',from:2018,to:2022,need:64,months:3,cost:40000,reward:126000,risk:'较高',desc:'短视频红利期：规划内容日历、拍摄门店探店系列，交付粉丝运营方案。'},
+    {id:'online-edu',name:'在线课堂平台',client:'海河大学继续教育院',type:'教育',from:2020,to:2023,need:72,months:4,cost:68000,reward:188000,risk:'较高',desc:'停课不停学：搭建直播课堂与作业批改，压测并发并培训教师应急方案。'},
     {id:'knowledge-assistant',name:'企业知识助手',client:'北辰咨询',type:'智能应用',from:2023,to:null,need:82,months:4,cost:76000,reward:180000,risk:'较高',desc:'整理授权知识库，开发问答助手并验证出处、权限和错误回答。'},
     {id:'edge-inspection',name:'边缘视觉质检',client:'精工制造',type:'工业应用',from:2023,to:null,need:75,months:3,cost:54000,reward:138000,risk:'中等',desc:'部署产线视觉检测设备，完成样本标注、误报验证和人工复核流程。'},
     {id:'data-readiness',name:'企业数据整理',client:'新程服务社',type:'服务',from:2023,to:null,need:45,months:2,cost:16000,reward:48000,risk:'较低',desc:'清理重复资料、建立分类与访问权限，为后续系统升级准备数据。'}

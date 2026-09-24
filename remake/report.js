@@ -10,7 +10,11 @@
     payment:{name:'支付业务合作资质',year:2011,cost:120000,annual:10000,icon:'₿',effect:'线上订单回款周期缩短',multiplier:.95},
     cloud:{name:'云服务经营许可',year:2015,cost:100000,annual:10000,icon:'▤',effect:'云平台产品需求 +5%',multiplier:.95},
     dataprotec:{name:'数据合规认证',year:2020,cost:90000,annual:12000,icon:'▣',effect:'企业客户订单量 +3%',multiplier:.97},
-    overseas:{name:'出海合规备案',year:2018,cost:110000,annual:9000,icon:'↗',effect:'海外渠道回款 +8%',multiplier:.92}
+    overseas:{name:'出海合规备案',year:2018,cost:110000,annual:9000,icon:'↗',effect:'海外渠道回款 +8%',multiplier:.92},
+    // ── 时间线补位（2026-09-24）：2021-26 牌照真空——AI/算法/数据要素三张 ──
+    aireg:{name:'生成式 AI 备案',year:2023,cost:150000,annual:15000,icon:'✦',effect:'AI 类产品需求 +6%',multiplier:.94},
+    algorec:{name:'算法推荐备案',year:2022,cost:120000,annual:10000,icon:'◈',effect:'平台类订单 +4%',multiplier:.96},
+    dataex:{name:'数据交易会员',year:2024,cost:180000,annual:16000,icon:'⬡',effect:'数据合规订单 +5%',multiplier:.95}
   };
   var annualStrategies={
     steady:{name:'稳健扩张',icon:'↗',desc:'优化经营效率，在现有业务基础上稳步扩大规模。',effect:'未来 12 个月每月获得 ¥3,000 经营节余',risk:'低'},
@@ -70,7 +74,11 @@
     if(product.platform==='cloud')bonus+=hasLicense(state,'cloud')?.05:0;
     if(product.platform==='web'||product.platform==='mobile')bonus+=hasLicense(state,'payment')?.03:0;
     if(product.audience==='business')bonus+=hasLicense(state,'dataprotec')?.03:0;
-    return 1+bonus;
+    // 时间线补位（2026-09-24）：AI 备案→AI 应用类、算法备案→平台类、数据会员→企业数据类
+    if(product.platform==='cloud'||String(product.name||'').indexOf('AI')>=0)bonus+=hasLicense(state,'aireg')?.06:0;
+    if(product.platform==='web'||product.platform==='mobile')bonus+=hasLicense(state,'algorec')?.04:0;
+    if(product.audience==='business')bonus+=hasLicense(state,'dataex')?.05:0;
+    return Math.min(1.25,1+bonus);
   }
   function settleLicenses(state){
     var r=ensure(state).report,count=r.licenses.length;
