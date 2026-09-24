@@ -106,4 +106,23 @@ for(const scenario of ['inflation','discounts','protected']){
   saved.months=q.expiresMonth;assert.equal(real.OperationsGame.quote(saved,materialId,supplier.id).policy,null);assert.equal(JSON.stringify(saved.operations.orders[0]),oldOrder);
  }
 }
-console.log('PROGRESSION SIM PASS · official price series / sourced historical events / founder origins / macro strategy / milestones / cash crisis / era ending / sandbox / supplier policy quotes');
+
+// ── 主动收官（2026-09-25）：2027 之后没有终点，玩家需要自己决定何时收官 ──
+{
+ const s=state();ProgressionGame.ensure(s);s.year=2005;s.month=6;s.months=258;s.market.share=25;s.operations.products=[{name:'汉卡'},{name:'杀毒软件'}];
+ const pv=ProgressionGame.scorePreview(s);
+ const r=ProgressionGame.retire(s);
+ assert.equal(r.outcome,'retire','主动收官的 outcome 应为 retire');
+ assert.equal(s.progression.ended,true,'收官后本局应标记为已结束');
+ assert.equal(r.score,pv.score,'收官评分必须与 scorePreview 同口径');
+ assert.equal(r.rank,pv.rank,'收官档位必须与 scorePreview 同口径');
+ assert.equal(r.months,258,'收官应记录经营月份');
+ assert.equal(r.products,2,'收官应记录自研产品数');
+ assert.equal(ProgressionGame.retire(s),null,'已经收官的局不能重复收官');
+ assert.equal(ProgressionGame.evaluate(s,[]),null,'收官后 evaluate 不应再触发终局');
+ assert.equal(ProgressionGame.continueSandbox(s),true,'收官局应可继续沙盒经营');
+ assert.equal(s.progression.ended,false,'继续经营后 ended 应复位');
+ assert.equal(s.progression.sandbox,true,'继续经营后应进入沙盒');
+ assert.equal(ProgressionGame.evaluate(s,[]),null,'沙盒中不再触发终局判定');
+}
+console.log('PROGRESSION SIM PASS · official price series / sourced historical events / founder origins / macro strategy / milestones / cash crisis / era ending / sandbox / supplier policy quotes / retire ending');

@@ -61,3 +61,4 @@
 .goal-progress small{color:var(--muted)}
 .margin-warning-banner{margin:10px 0;padding:10px 14px;border:1px solid #e8b44a;border-radius:8px;background:#fdf6e7;color:#8a5a08;font-weight:700}
 @media(max-width:760px){.annual-goal-panel .goal-form{grid-template-columns:1fr}.annual-goal-panel .goal-form button{min-height:44px}}
+.ep-retire{margin-top:12px;min-height:40px;padding:0 16px;border:1px solid var(--line);border-radius:6px;background:#fff;color:#244a80;font-weight:900;cursor:pointer}.ep-retire:hover{border-color:var(--blue);background:#f2f8ff}.ep-note{display:block;margin-top:8px;color:var(--muted);line-height:1.6}
