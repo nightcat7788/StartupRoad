@@ -479,6 +479,9 @@
 .season-tag.high{background:#e6f6ec;color:#0f6e3f}
 .season-tag.low{background:#fdecec;color:#a32d2d}
 
+.console-register{min-height:32px;margin-top:6px;padding:0 10px;border:1px solid #9dc4ee;border-radius:6px;background:#f2f8ff;color:#0755d2;font-size:10px;font-weight:900;cursor:pointer}
+.console-register:hover{background:#e3f0ff}
+
 /* ===== market-overview.css ===== */
 .market-dashboard {
   grid-template-columns: minmax(0, 1fr) 300px;

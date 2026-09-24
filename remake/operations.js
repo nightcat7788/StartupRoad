@@ -1003,6 +1003,49 @@ releaseResults(state).push({productId:product.id,name:product.name,type:product.
   function contactQualityCustomers(state){var q=qualityContactPreview(state);if(!q.ok)return q;Cash.change(state,-q.cost,'品质售后');q.incident.contacted=true;state.market.relations=q.after.relations;state.market.satisfaction=q.after.satisfaction;return {ok:true,message:'客户沟通完成，客户关系 +'+(q.after.relations-q.before.relations)+'，满意度 +'+(q.after.satisfaction-q.before.satisfaction),preview:q}}
   function qualityResolutionPreview(state,action){ensure(state);var o=state.operations,x=o.qualityIncident,p=x&&o.products.find(function(item){return item.id===x.productId}),odm=!!(x&&x.source==='odm'),plans={rework:{name:odm?'退回代工厂返修':'立即返工',result:odm?'退回返修':'返工复检',desc:odm?'退回不良品由代工厂修复后整批入库；代工批次不会提升产品品质。':'修复不良品后整批入库，产品品质小幅提升。'},scrap:{name:'报废并补产',result:'报废补产',desc:'替换全部不良品后整批入库，产品品质提升更多。'},release:{name:'风险放行',result:'风险放行',desc:'不追加成本立即入库，但会损害品质、声望与客户满意度。'}},plan=plans[action],costs=qualityCosts(state);if(!x||!p)return {ok:false,message:'当前没有待处理的质量异常'};if(!plan)return {ok:false,message:'质量处置方案不存在'};var cost=costs[action],before={cash:state.cash,inventory:p.inventory||0,score:p.score||0,defects:p.defects||0,rep:state.rep||0,satisfaction:state.market&&state.market.satisfaction||0},after={cash:state.cash-cost,inventory:before.inventory+x.qty,score:before.score,defects:before.defects,rep:before.rep,satisfaction:before.satisfaction};if(action==='rework'){after.defects=Math.max(0,after.defects-1);if(!odm)after.score=Math.min(100,after.score+1)}else if(action==='scrap')after.score=Math.min(100,after.score+2);else{after.defects+=2;after.score=Math.max(1,after.score-4);after.rep=Math.max(0,after.rep-2);after.satisfaction=Math.max(0,after.satisfaction-5)}return {ok:state.cash>=cost,message:state.cash>=cost?'可以执行':'现金不足，无法执行质量处置',action:action,name:plan.name,result:plan.result,desc:plan.desc,cost:cost,incident:x,product:p,before:before,after:after}}
   function resolveQualityIncident(state,action){var q=qualityResolutionPreview(state,action);if(!q.ok)return q;var o=state.operations,x=q.incident,p=q.product;Cash.change(state, (q.after.cash)-state.cash, "品质处理");p.inventory=q.after.inventory;p.score=q.after.score;p.defects=q.after.defects;state.rep=q.after.rep;if(state.market)state.market.satisfaction=q.after.satisfaction;o.productionHistory.unshift({id:x.id,date:state.year+'年'+state.month+'月',name:x.name,qty:x.qty,affected:x.affected,result:q.result,cost:q.cost});o.history.unshift({date:state.year+'年'+state.month+'月',text:x.id+' 完成质量处置：'+q.result});o.qualityIncident=null;return {ok:true,message:q.result+'完成，批次已入库',preview:q}}
+  // ── 自研主机生态（2026-09-25 落地，SELF-RESEARCH-REDESIGN §5 跨轨挂起项）──────
+  // 硬件轨做出自己的游戏主机（hardware-game 且 platform=console 类）→ 注册为"自有平台"；
+  // 游戏机游戏（game-gameconsole）立项时可绑定自有主机 → 销量反哺主机装机量 →
+  // 装机量给游戏需求乘数。闭环 = 先造机器、再给机器做游戏、游戏火机器更值钱。
+  // 约束遵守既有铁律：quote 纯读预览=执行同源；随机只用 hashText；不阻断发布。
+  function isOwnConsole(p){return !!p&&p.type==='hardware-game'&&p.ownConsole&&p.ownConsole.registered}
+  function ownConsoles(state){return ((state.operations||{}).products||[]).filter(isOwnConsole)}
+  // 主机装机量：绑定该主机的在售游戏累计销量 × 系数 + 主机自身销量。纯读派生，不入 state。
+  function consoleInstallBase(state,console){
+    var selfSales=(console.sold||0);
+    var attach=0;
+    ((state.operations||{}).products||[]).forEach(function(g){
+      if(g.type==='game-gameconsole'&&g.ecosystem&&g.ecosystem.kind==='own_console'&&g.ecosystem.id===console.id)attach+=(g.sold||0);
+    });
+    return Math.round(selfSales+attach*1.2);
+  }
+  // 平台助推系数：装机 0 → 1.0（还没人买机器，游戏没得卖——实际上架即常态）；
+  // 5000 台 → 1.15；2 万台 → 1.3；5 万+ → 1.45。给"先造机器后做游戏"的玩家真实回报。
+  function consoleAttachBoost(state,game){
+    var eco=game&&game.ecosystem;
+    if(!eco||eco.kind!=='own_console')return 1;
+    var con=((state.operations||{}).products||[]).find(function(p){return p.id===eco.id});
+    if(!isOwnConsole(con))return 1;
+    var base=consoleInstallBase(state,con);
+    return base>=50000?1.45:base>=20000?1.3:base>=5000?1.15:1;
+  }
+  // 注册自有主机：把已发布的 hardware-game 产品登记为平台（一次性、免费、不可撤销）。
+  function ownConsolePreview(state,productId){
+    ensure(state);var o=state.operations,p=(o.products||[]).find(function(x){return x.id===productId});
+    if(!p)return {ok:false,message:'产品不存在'};
+    if(p.type!=='hardware-game')return {ok:false,message:'只有游戏机硬件可以注册为自有主机平台'};
+    if(p.status==='retired')return {ok:false,message:'退市产品不能注册为平台'};
+    if(p.ownConsole&&p.ownConsole.registered)return {ok:false,message:'该主机已注册为自有平台'};
+    var attached=((o.products||[]).filter(function(g){return g.type==='game-gameconsole'&&g.ecosystem&&g.ecosystem.id===p.id})).length;
+    return {ok:true,message:'注册后游戏机游戏可绑定此主机，享受装机量需求加成',product:p,attachedGames:attached,installBase:consoleInstallBase(state,p)};
+  }
+  function registerOwnConsole(state,productId){
+    var q=ownConsolePreview(state,productId);
+    if(!q.ok)return q;
+    q.product.ownConsole={registered:true,since:state.year};
+    state.operations.history.unshift({date:state.year+'年'+state.month+'月',text:'《'+q.product.name+'》注册为自有主机平台，游戏机游戏可绑定发行'});
+    return {ok:true,message:'《'+q.product.name+'》已注册为自有主机平台',preview:q};
+  }
   // ── 复制发行（2026-09-25，用户设计诉求："软件库存应该非常多，硬件才需要代工生产"）──────
   // 软性产品（software / game）的本质是"写一份、卖很多份"：出货 = 复制介质 + 授权封装，
   // 无产线、无模具、当场入库。现实中对应压盘/预装/数字分发，游戏规则上对应：
@@ -1220,7 +1263,7 @@ function deferOrderPayment(state,id){var q=payablePreview(state,id,'defer'),purc
   // #P1 续作/移植：把门槛常量导出给视图层，避免 UI 候选列表与模型判定漂移。
   window.OperationsGame.sequelThresholds={minScore:SEQUEL_MIN_SCORE,minSold:SEQUEL_MIN_SOLD};
   window.OperationsGame.licenseThresholds={costFactor:LICENSE_COST_FACTOR,startProgress:LICENSE_START_PROGRESS,scoreCap:LICENSE_SCORE_CAP,royaltyRate:LICENSE_ROYALTY_RATE};
-  Object.assign(window.OperationsGame,{replicateQuote:replicateQuote,replicateProduct:replicateProduct,isSoftProduct:isSoftProduct,releaseResults:releaseResults,odmCapacity:odmCapacity,odmBaseCapacity:odmBaseCapacity,odmHardCapacity:odmHardCapacity,odmDefectRate:ODM_DEFECT_RATE,odmPremium:ODM_PREMIUM,odmPremiumUrgent:ODM_PREMIUM_URGENT,baseUnitCost:odmUnitCost,trackCopyCostFloor:trackCopyCostFloor,laborIndex:laborIndex,odmQuote:odmQuote,orderOdm:orderOdm,settleOdm:settleOdm,settleMonth:settleAll,licenseRoyaltyQuote:licenseRoyaltyQuote});
+  Object.assign(window.OperationsGame,{ownConsoles:ownConsoles,consoleInstallBase:consoleInstallBase,consoleAttachBoost:consoleAttachBoost,ownConsolePreview:ownConsolePreview,registerOwnConsole:registerOwnConsole,replicateQuote:replicateQuote,replicateProduct:replicateProduct,isSoftProduct:isSoftProduct,releaseResults:releaseResults,odmCapacity:odmCapacity,odmBaseCapacity:odmBaseCapacity,odmHardCapacity:odmHardCapacity,odmDefectRate:ODM_DEFECT_RATE,odmPremium:ODM_PREMIUM,odmPremiumUrgent:ODM_PREMIUM_URGENT,baseUnitCost:odmUnitCost,trackCopyCostFloor:trackCopyCostFloor,laborIndex:laborIndex,odmQuote:odmQuote,orderOdm:orderOdm,settleOdm:settleOdm,settleMonth:settleAll,licenseRoyaltyQuote:licenseRoyaltyQuote});
   // 阶段三 软件版本维护：纯函数式扩展，preview 与 settle 同口径
   Object.assign(window.OperationsGame,{maintainProductPreview:maintainProductPreview,maintainProduct:maintainProduct,maintenanceLimits:maintenanceLimits});
   // P3-2 游戏平台分成：平台费率表 + 查询函数（渠道销售结算挂 market.js recordChannelSale）

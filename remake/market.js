@@ -546,6 +546,8 @@ row.licensees=survivors;var mode=patentModes[row.strategy]||patentModes.closed;i
     var own=record&&record.id&&state.operations&&Array.isArray(state.operations.products)?state.operations.products.find(function(p){return p.id===record.id}):null;
     var m=state.market||{};
     var eco=1;if(own&&own.ecosystem&&own.ecosystem.kind==='npc_product')eco=ecosystemStatus(state,own).volume;
+    // 自研主机生态（2026-09-25）：绑定自有主机的游戏机游戏吃装机量加成（纯读派生，1.0—1.45）。
+    if(own&&own.type==='game-gameconsole'&&window.OperationsGame&&OperationsGame.consoleAttachBoost)eco*=OperationsGame.consoleAttachBoost(state,own);
     if(own&&window.ReportGame&&ReportGame.licenseDemandBonus)eco*=ReportGame.licenseDemandBonus(state,own);
     // 修复（2026-09-24 验收复审）：初版归因有三处口径错误——
     // ① total 漏乘 行业标准(standard) 与 竞争环境(competition)（虚低 ~10%）；

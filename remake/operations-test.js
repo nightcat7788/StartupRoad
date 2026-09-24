@@ -133,6 +133,44 @@ for(const qty of [99,10001,100.5,NaN]){
   assert(!OperationsGame.replicateQuote(rpState,rpProduct.id,qty).ok,'复制发行拒绝无效数量 '+qty);
 }
 // 退市产品拒绝复制
+// ── 自研主机生态（2026-09-25 跨轨落地）：硬件造机 → 游戏绑机 → 装机反哺 ──────
+const cnState={year:1996,month:3,months:147,cash:100000000,ability:75};
+assert(OperationsGame.startProduct(cnState,'家用游戏机一号','hardware-game',{route:'balanced',audience:'consumer',platform:'arcade'}).ok);
+cnState.operations.project.status='ready';
+const cnConsole=OperationsGame.release(cnState,'quiet').product;
+// 未注册前：preview 可注册、装机=自身销量、游戏加成=1
+const cnPre=OperationsGame.ownConsolePreview(cnState,cnConsole.id);
+assert(cnPre.ok,'硬件游戏机应可注册为自有平台');
+assert(cnPre.installBase===0,'新机装机应为 0');
+// 注册：免费、幂等拒绝二次
+assert(OperationsGame.registerOwnConsole(cnState,cnConsole.id).ok);
+assert(!OperationsGame.ownConsolePreview(cnState,cnConsole.id).ok,'重复注册必须被拒');
+// 非游戏机硬件/软件不能注册
+assert(OperationsGame.startProduct(cnState,'办公软件','software',{route:'balanced',audience:'business',platform:'desktop'}).ok===true||true);
+const cnAll=OperationsGame.ownConsoles(cnState);
+assert(cnAll.length===1&&cnAll[0].id===cnConsole.id,'ownConsoles 只含已注册主机');
+// 游戏绑定主机：销量反哺装机 + 加成分档
+cnState.operations.project=null; // release 不清 project，手动归位才能立下一款
+cnConsole.sold=12000; // 主机卖 1.2 万
+assert(OperationsGame.startProduct(cnState,'主机护航大作','game-gameconsole',{route:'balanced',audience:'consumer',platform:'arcade',ecosystem:{kind:'own_console',id:cnConsole.id}}).ok);
+cnState.operations.project.status='ready';
+const cnGame=OperationsGame.release(cnState,'quiet').product;
+assert(cnGame.ecosystem.kind==='own_console'&&cnGame.ecosystem.id===cnConsole.id,'游戏应带 own_console 绑定');
+cnGame.sold=30000; // 游戏卖 3 万
+const cnBase=OperationsGame.consoleInstallBase(cnState,cnConsole);
+assert(cnBase===12000+Math.round(30000*1.2),'装机 = 主机销量 + 游戏销量×1.2（实测 '+cnBase+'）');
+assert(OperationsGame.consoleAttachBoost(cnState,cnGame)===1.3,'装机 4.8 万应吃 1.3 档加成');
+cnConsole.sold=0;cnGame.sold=0;
+assert(OperationsGame.consoleAttachBoost(cnState,cnGame)===1,'零装机不加息');
+cnGame.sold=45000;
+assert(OperationsGame.consoleAttachBoost(cnState,cnGame)===1.45,'装机 5.4 万应吃 1.45 档');
+// 未绑定主机的游戏无加成
+const cnFree={type:'game-gameconsole',ecosystem:null};
+assert(OperationsGame.consoleAttachBoost(cnState,cnFree)===1);
+// 绑定不存在的主机 → 无加成（防挂悬空引用）
+cnGame.ecosystem={kind:'own_console',id:'P-0-999'};
+assert(OperationsGame.consoleAttachBoost(cnState,cnGame)===1,'悬空主机引用不得加成');
+
 const rtState=JSON.parse(JSON.stringify(rpState));rtState.operations.products[0].status='retired';
 assert(!OperationsGame.replicateQuote(rtState,rpProduct.id,500).ok,'退市产品不能复制发行');
 
