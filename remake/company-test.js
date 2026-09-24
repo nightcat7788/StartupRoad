@@ -563,7 +563,39 @@ for(const term of [6,12,24]){
   for(let i=1;i<term;i++){const before=s.companyFinance.loan.remaining;s.months++;CompanyGame.settleMonth(s);paidPrincipal+=before-(s.companyFinance.loan?s.companyFinance.loan.remaining:0)}
   assert.equal(paidPrincipal,100001);assert.equal(s.companyFinance.loan,null,'补齐欠款后按原期限准确结清，包括尾期舍入');
 }
-console.log('COMPANY SIM PASS · company profile / approval governance / cash forecast / budget / receivables / credit / wealth / acquisition / overseas partners / stock event / office lease and debt / dividend results / IPO and privatization governance / overdue loan accounting');
+
+// ── 大股东减持（2026-09-25）：唯一能把市值换成现金的动作，代价是控制权与信心 ──
+{
+ const s=JSON.parse(JSON.stringify(ipoState));
+ s.companyFinance.publicCompany=Object.assign({},s.companyFinance.publicCompany,{listedMonths:6,publicPct:30,founderPct:70,valuation:20000000,shares:100000,price:200,trust:70,capitalCooldown:0});
+ const cashBefore=s.cash,q=CompanyGame.publicActionPreview(s,'reduce');
+ assert.equal(q.name,'大股东减持','减持应有独立资本操作名');
+ assert.equal(q.amount,Math.round(20000000*.05*.9),'减持金额应按估值 5% 折价 10% 计算');
+ assert.equal(q.cashAfter,cashBefore+q.amount,'减持应带来现金流入');
+ assert.equal(q.founderPctAfter,65,'减持应让创始人持股下降 5%');
+ assert.equal(q.publicPctAfter,35,'减持应让公众持股上升 5%');
+ assert.equal(q.trustAfter,65,'减持应打击市场信心');
+ assert.ok(q.priceAfter<200,'减持应压低股价');
+ const r=CompanyGame.publicCompanyAction(s,'reduce');
+ assert(r.ok,'减持应可执行');
+ assert.equal(s.cash,q.cashAfter,'执行后现金必须与预览一致（preview=execute）');
+ assert.equal(s.companyFinance.publicCompany.founderPct,65,'执行后创始人持股写入状态');
+ assert.equal(s.companyFinance.publicCompany.price,q.priceAfter,'执行后股价写入状态');
+ assert.equal(s.companyFinance.publicCompany.valuation,Math.round(q.priceAfter*100000),'执行后市值按新股价重算');
+ assert.equal(s.companyFinance.publicCompany.capitalCooldown,12,'减持后进入资本操作冷却');
+ assert.equal(s.companyFinance.publicCompany.history[0].type,'减持','减持应写入披露记录');
+ assert(!CompanyGame.publicActionPreview(s,'reduce').ok,'冷却期内不得连续减持');
+ // 控制权底线：持股已低于 35% 时不得继续减持（否则玩家能一路减到 0 而没有对抗手段）
+ s.companyFinance.publicCompany.capitalCooldown=0;s.companyFinance.publicCompany.founderPct=34;
+ assert(!CompanyGame.publicActionPreview(s,'reduce').ok,'创始人持股低于 35% 时应禁止减持');
+ // 减到 40% 以下必须真的踩进敌意收购危险区——这是设计上的取舍点
+ s.companyFinance.publicCompany.founderPct=42;s.companyFinance.publicCompany.trust=40;
+ const q2=CompanyGame.publicActionPreview(s,'reduce');
+ assert.equal(q2.founderPctAfter,37,'允许玩家自担风险减持到危险区');
+ const r2=CompanyGame.publicCompanyAction(s,'reduce');
+ assert(r2.ok&&s.companyFinance.publicCompany.founderPct===37,'减持到 40% 以下应生效并触发后续敌意收购判定');
+}
+console.log('COMPANY SIM PASS · company profile / approval governance / cash forecast / budget / receivables / credit / wealth / acquisition / overseas partners / stock event / office lease and debt / dividend results / IPO and privatization governance / major shareholder reduction / overdue loan accounting');
 
 // ── P2 敌意收购（2026-09-24）──
 {
