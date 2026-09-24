@@ -86,7 +86,7 @@
     var total=(state&&state.history||[]).filter(function(x){return x.ok&&x.reward>0&&state.months-(x.monthsIndex||0)<=12}).reduce(function(n,x){return n+x.reward},0);
     return total>0?clientSum/total:0;
   }
-  function commercialProjectOffers(state){var factor=window.ProgressionGame&&ProgressionGame.priceIndex?ProgressionGame.priceIndex(state.year):1;return commercialProjects.filter(function(p){return state.year>=p.from&&(p.to==null||state.year<=p.to)}).map(function(p){var cost=Math.round(p.cost*factor/100)*100,raw=Math.round(p.reward*factor/100)*100,cap=Math.max(p.reward,Math.round(cost*projectMarginCap/100)*100),reward=Math.min(raw,cap),concentration=clientConcentration(state,p.client),concentrated=concentration>CONCENTRATION_THRESHOLD;if(concentrated)reward=Math.round(reward*CONCENTRATION_DISCOUNT/100)*100;return Object.assign({},p,{cost:cost,reward:reward,concentration:Math.round(concentration*100)/100,concentrated:concentrated,concentrationNote:concentrated?'近 12 月该客户占营收 '+Math.round(concentration*100)+'%，议价力下降，报价 ×0.85':''})})}
+  function commercialProjectOffers(state){var factor=window.ProgressionGame&&ProgressionGame.priceIndex?ProgressionGame.priceIndex(state.year):1;return commercialProjects.filter(function(p){return state.year>=p.from&&(p.to==null||state.year<=p.to)}).map(function(p){var _taken=projectTakenBy(state,p.id);var cost=Math.round(p.cost*factor/100)*100,raw=Math.round(p.reward*factor/100)*100,cap=Math.max(p.reward,Math.round(cost*projectMarginCap/100)*100),reward=Math.min(raw,cap),concentration=clientConcentration(state,p.client),concentrated=concentration>CONCENTRATION_THRESHOLD;if(concentrated)reward=Math.round(reward*CONCENTRATION_DISCOUNT/100)*100;return Object.assign({},p,{takenBy:_taken||null,cost:cost,reward:reward,concentration:Math.round(concentration*100)/100,concentrated:concentrated,concentrationNote:concentrated?'近 12 月该客户占营收 '+Math.round(concentration*100)+'%，议价力下降，报价 ×0.85':''})})}
   function commercialProjectBaseStep(state,p,efficiency){if(!p||!state.staff||state.ability<=0)return 0;var factor=Number(efficiency);if(!Number.isFinite(factor)||factor<=0)factor=1;return Math.max(0,Math.min(68,Math.ceil(100/Math.max(1,p.months)*state.ability/Math.max(1,p.need)*factor)))}
   function commercialProjectStep(state,p,efficiency){if(!p||!state.staff||state.ability<=0)return 0;var base=commercialProjectBaseStep(state,p,efficiency);return Math.min(Math.max(0,100-(Number(p.progress)||0)),base+(p.supportBoost||0))}
   function commercialProjectForecast(state,p,efficiency){var months=Math.max(0,Number.isFinite(Number(p&&p.monthsLeft))?Number(p.monthsLeft):Number(p&&p.months)||0),progress=Math.max(0,Number(p&&p.progress)||0),step=commercialProjectBaseStep(state,p,efficiency),normal=Math.min(100,progress+step*months),supportGain=Math.min(12,Math.max(0,100-progress-step));return {months:months,progressPerMonth:step,forecastPercent:normal,supportedForecastPercent:Math.min(100,normal+supportGain),onTime:normal>=100,supportCanFinish:normal+supportGain>=100}}
@@ -160,8 +160,20 @@
     }
     return {notices:notices,result:result};
   }
+  // ── 对抗①（2026-09-24）：NPC 抢项目 ──────────────────
+  // 项目市场从自助餐变竞争场：每项目每月 8%（hashText 确定性，SL 不可刷）被某 NPC
+  // 对手签走——本月不可接，下月自动回到市场（甲方新一轮采购）。
+  // 与大客户竞标零和不同：这里是"你犹豫的单被人拿了"的持续压力，逼玩家盯紧机会窗口。
+  var POACH_PROJECT_RATE=.08;
+  function projectTakenBy(state,id){
+    if(!state.market||!Array.isArray(state.market.competitors)||!state.market.competitors.length)return null;
+    var roll=GameRandom.hashText('proj-taken|'+id+'|'+state.months)%1000;
+    if(roll>=POACH_PROJECT_RATE*1000)return null;
+    var rival=state.market.competitors[GameRandom.hashText('proj-rival|'+id+'|'+state.months)%state.market.competitors.length];
+    return rival&&rival.name||'竞争对手';
+  }
   function commercialProjectPreview(state,id){
-    var p=commercialProjectOffers(state).find(function(x){return x.id===id}),message=!p?'该项目不在当前年代的需求范围':state.current?'需先完成当前项目':!state.staff?'先去人才中心招聘员工':state.ability<p.need?'团队平均能力 '+state.ability+' / '+p.need:state.cash<p.cost?'启动资金还差 ¥'+(p.cost-state.cash).toLocaleString():'',efficiency=window.CompanyGame&&CompanyGame.officeEfficiency?CompanyGame.officeEfficiency(state):1,forecast=p?commercialProjectForecast(state,p,efficiency):null;
+    var p=commercialProjectOffers(state).find(function(x){return x.id===id}),taken=p?projectTakenBy(state,id):null,message=!p?'该项目不在当前年代的需求范围':taken?'本月已被 '+taken+' 签下（下月甲方重新招标）':state.current?'需先完成当前项目':!state.staff?'先去人才中心招聘员工':state.ability<p.need?'团队平均能力 '+state.ability+' / '+p.need:state.cash<p.cost?'启动资金还差 ¥'+(p.cost-state.cash).toLocaleString():'',efficiency=window.CompanyGame&&CompanyGame.officeEfficiency?CompanyGame.officeEfficiency(state):1,forecast=p?commercialProjectForecast(state,p,efficiency):null;
     var forecastWarning=!message&&forecast&&!forecast.onTime?'按当前团队与办公效率预计完成 '+forecast.forecastPercent+'%，存在逾期风险；提升能力或安排外援后再承接更稳妥。':'';
     // 2026-09-24 修复：预计完成率 <85% 视为必违约合同，直接拦截承接（理性乙方不签必炸单）。
     // 由来：办公室租约到期后效率 0.82-0.85，低能力团队 2 月项目只推进 88% → 逾期 → 违约金 20% →
@@ -1173,7 +1185,7 @@ function deferOrderPayment(state,id){var q=payablePreview(state,id,'defer'),purc
   // 阶段三 软件版本维护：纯函数式扩展，preview 与 settle 同口径
   Object.assign(window.OperationsGame,{maintainProductPreview:maintainProductPreview,maintainProduct:maintainProduct,maintenanceLimits:maintenanceLimits});
   // P3-2 游戏平台分成：平台费率表 + 查询函数（渠道销售结算挂 market.js recordChannelSale）
-  Object.assign(window.OperationsGame,{platformCommissions:PLATFORM_COMMISSIONS,platformCommission:platformCommission});
+  Object.assign(window.OperationsGame,{platformCommissions:PLATFORM_COMMISSIONS,platformCommission:platformCommission,projectTakenBy:projectTakenBy});
   // P3-3 硬件首作试产认证：报价（seeded 良率幂等）+ 结算导出
   Object.assign(window.OperationsGame,{toolingQuote:toolingQuote,settleTooling:settleTooling,toolingBase:{fee:TOOLING_BASE_FEE,yieldMin:TOOLING_YIELD_MIN,yieldMax:TOOLING_YIELD_MAX}});
   // 三轨分化对外口径（2026-09-22）：赛道档案、赛道查询、产品生命周期读数。

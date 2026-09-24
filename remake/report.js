@@ -95,7 +95,24 @@
     return rows.sort(function(a,b){return b.asset-a.asset||b.share-a.share||b.awareness-a.awareness}).map(function(x,i){x.rank=i+1;return x});
   }
   function recordRanking(state,period){var r=ensure(state).report,rows=companyRanking(state),player=rows.find(function(x){return x.identity==='玩家'}),leader=rows[0],snapshot={year:period.year,month:period.month,label:period.year+'年'+period.month+'月',rank:player.rank,total:rows.length,asset:player.asset,leader:leader.name,leaderAsset:leader.asset};r.rankings.unshift(snapshot);r.rankings=r.rankings.slice(0,24);return snapshot}
+  // ── 情感①（2026-09-24）：公司周年里程碑 ──────────────────
+  // 43 年长局的仪式感锚点：满 10/20/30/40 周年时写入编年史 + 声望/士气加成。
+  // 创立年 = 1984（开局固定），state.months 与年份推进同步。
+  function settleAnniversary(state){
+    var r=ensure(state).report,years=state.months>=12?Math.floor(state.months/12):0;
+    var milestones=[10,20,30,40];
+    if(milestones.indexOf(years)<0)return [];
+    if(r.anniversaryDone&&r.anniversaryDone.indexOf(years)>=0)return [];
+    r.anniversaryDone=(r.anniversaryDone||[]).concat(years);
+    var rep=Math.min(3,1+Math.floor(years/20)),morale=Math.min(6,2+Math.floor(years/15));
+    state.rep=Math.min(100,(state.rep||0)+rep);
+    if(state.talent&&Array.isArray(state.talent.employees))state.talent.employees.forEach(function(e){e.morale=Math.min(100,(Number(e.morale)||0)+morale)});
+    var text=years+' 周年：从中关村一间门面走到今天，'+(state.staff||0)+' 名同事共同庆祝；声望 +'+rep+'、全员士气 +'+morale;
+    r.chronicle.unshift({date:state.year+'年'+state.month+'月',type:'公司',text:text});
+    return ['公司成立 '+years+' 周年！'+text];
+  }
   function recordMonth(state,period,ledger){
+    settleAnniversary(state); // 周年判定（通知由 app.js 消费返回值）——注意这里只做副作用
     settleAnnualStrategy(state);
     // P2 年度自设目标：月结时机自动结算（settleAnnualGoal 自带 12 月守卫，年中调用为空操作）
     settleAnnualGoal(state);
@@ -257,5 +274,5 @@
     if(d1<-.15&&d2<-.15)return {type:'margin-decline',text:'经营预警：近 3 个月毛利连续下滑超过 15%，建议核查成本结构与定价策略'};
     return null;
   }
-  window.ReportGame={licenseDefs:licenseDefs,annualStrategies:annualStrategies,ensure:ensure,hasLicense:hasLicense,buyLicense:buyLicense,licenseMultiplier:licenseMultiplier,licenseDemandBonus:licenseDemandBonus,settleLicenses:settleLicenses,companyRanking:companyRanking,recordRanking:recordRanking,recordMonth:recordMonth,trimLongRunHistory:trimLongRunHistory,generateAnnual:generateAnnual,annualStrategyPreview:annualStrategyPreview,chooseAnnualStrategy:chooseAnnualStrategy,settleAnnualStrategy:settleAnnualStrategy,latest:latest,setAnnualGoal:setAnnualGoal,annualGoalStatus:annualGoalStatus,settleAnnualGoal:settleAnnualGoal,marginAlert:marginAlert};
+  window.ReportGame={licenseDefs:licenseDefs,annualStrategies:annualStrategies,ensure:ensure,hasLicense:hasLicense,buyLicense:buyLicense,licenseMultiplier:licenseMultiplier,licenseDemandBonus:licenseDemandBonus,settleLicenses:settleLicenses,companyRanking:companyRanking,recordRanking:recordRanking,recordMonth:recordMonth,trimLongRunHistory:trimLongRunHistory,generateAnnual:generateAnnual,annualStrategyPreview:annualStrategyPreview,chooseAnnualStrategy:chooseAnnualStrategy,settleAnnualStrategy:settleAnnualStrategy,latest:latest,setAnnualGoal:setAnnualGoal,annualGoalStatus:annualGoalStatus,settleAnnualGoal:settleAnnualGoal,settleAnniversary:settleAnniversary,marginAlert:marginAlert};
 })();

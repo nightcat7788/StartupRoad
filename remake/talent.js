@@ -193,6 +193,17 @@
       if(state.month%3===1)notices.push('股权激励池 '+pool.toLocaleString()+' 元（'+holders.length+' 名持有人）')}
     t.equityPoolPaid=(t.equityPoolPaid||0)+pool;
   }
+  // ── 情感②（2026-09-24）：员工背景小传 ──────────────────
+  // 纯读派生（hashText 确定性）：名字→籍贯/前东家/入行故事，不占存档、不随读档漂移。
+  // 让花名册上的名字变成"人"——招聘决策从纯数值比较变成有温度的取舍。
+  var BIO_ORIGINS=['河北保定','山西太原','辽宁沈阳','江苏南京','浙江杭州','广东广州','四川成都','陕西西安','湖北武汉','湖南长沙','山东济南','福建厦门'];
+  var BIO_PAST=['国企技术员','中学电脑教师','电子市场柜哥','报社排版员','无线电修理学徒','纺织厂电工','图书管理员','邮局话务员','部队通信兵','供销社会计','个体组装机商','录像厅老板'];
+  var BIO_STORIES=['自学 BASIC 三年','拆过全村第一台电视','给县志画过排版','靠一本《无线电》入门','帮邻居修好过收音机上百台','在机房值过一千个夜班','抄过程序到软盘装满一书包','用工资买了第一台计算器','给学校攒过整间机房','在柜台前练出速算心算'];
+  function employeeBio(e){
+    if(!e||!e.name)return '';
+    var h=function(key,n){return GameRandom.hashText('bio|'+e.name+'|'+key)%n};
+    return BIO_ORIGINS[h('o',BIO_ORIGINS.length)]+'人，此前是'+BIO_PAST[h('p',BIO_PAST.length)]+'，'+BIO_STORIES[h('s',BIO_STORIES.length)]+'。';
+  }
   function tenureBonus(e,months){
     var hired=Number(e&&e.hiredMonth);
     if(!Number.isFinite(hired))return 0;
@@ -312,5 +323,5 @@
     return notices
   }
   window.TalentGame={quitThreshold:quitThreshold,quitGraceMonths:quitGraceMonths,courses:courses,performancePlans:performancePlans,departments:departments,ordinaryRoles:ordinaryRoles,rejectionReasons:rejectionReasons,ensure:ensure,capacity:capacity,payroll:payroll,hire:hire,ordinaryQuote:ordinaryQuote,hireOrdinary:hireOrdinary,refresh:refresh,renewAnnualMarket:renewAnnualMarket,nationalAnnualWage:nationalAnnualWage,salaryAtYear:salaryAtYear,train:train,performancePeriod:performancePeriod,performanceCost:performanceCost,performanceImpact:performanceImpact,performancePreview:performancePreview,applyPerformancePlan:applyPerformancePlan,salaryPreview:salaryPreview,promotionPreview:promotionPreview,bonusPreview:bonusPreview,raiseSalary:raiseSalary,promote:promote,bonus:bonus,transferPreview:transferPreview,transfer:transfer,dismissPreview:dismissPreview,dismiss:dismiss,settleMonth:settleMonth};
-  Object.assign(window.TalentGame,{arrears:arrears,payArrears:payArrears,leadershipBonus:leadershipBonus,improveAbility:improveAbility,recruitmentStatus:recruitmentStatus,candidateEliminationPreview:candidateEliminationPreview,eliminateCandidate:eliminateCandidate,hasSpecialty:hasSpecialty,quitRiskNote:quitRiskNote,settleQuitRisk:settleQuitRisk,retainPreview:retainPreview,retainEmployee:retainEmployee,synergyDelta:synergyDelta,tenureBonus:tenureBonus,effectiveAbility:effectiveAbility,settleSynergy:settleSynergy,settlePoach:settlePoach,equityStatus:equityStatus,grantEquity:grantEquity,settleEquity:settleEquity});
+  Object.assign(window.TalentGame,{arrears:arrears,payArrears:payArrears,leadershipBonus:leadershipBonus,improveAbility:improveAbility,recruitmentStatus:recruitmentStatus,candidateEliminationPreview:candidateEliminationPreview,eliminateCandidate:eliminateCandidate,hasSpecialty:hasSpecialty,quitRiskNote:quitRiskNote,settleQuitRisk:settleQuitRisk,retainPreview:retainPreview,retainEmployee:retainEmployee,synergyDelta:synergyDelta,tenureBonus:tenureBonus,effectiveAbility:effectiveAbility,settleSynergy:settleSynergy,settlePoach:settlePoach,equityStatus:equityStatus,grantEquity:grantEquity,employeeBio:employeeBio,settleEquity:settleEquity});
 })();
