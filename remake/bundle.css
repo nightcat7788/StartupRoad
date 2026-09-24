@@ -252,6 +252,53 @@
 @media(max-width:760px){.onboarding-reminder{display:grid;grid-template-columns:1fr auto}.onboarding-reminder b{grid-column:1;grid-row:2}.onboarding-reminder em{grid-column:1;grid-row:3;justify-self:start}.onboarding-reminder button{grid-column:2;grid-row:1/4;min-height:44px}}
 .commercial-support{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}.commercial-support small{font-size:12px;line-height:1.5;color:#537298}.commercial-support button{flex-shrink:0;min-height:44px;padding:8px 12px;border:1px solid #1261ef;border-radius:6px;background:#fff;color:#1261ef}.commercial-support button:disabled{border-color:#c4d2e2;color:#637992;background:#f4f7fb}.commercial-support-dialog>h2{padding-right:42px}.commercial-support-dialog>p{font-size:12px;line-height:1.6}.commercial-support-dialog .dialog-summary{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:760px){.commercial-support{align-items:flex-start;flex-direction:column}.commercial-support-dialog .dialog-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .sequel-preview{margin-top:10px}.sequel-card{padding:10px 12px;border:1px solid #b9d8f8;border-radius:7px;background:#f1f8ff;color:#174a8b}.sequel-card>b{display:block;font-size:12px;color:#0755d2}.sequel-card>small{display:block;margin-top:3px;color:#5a7aa6;font-size:10px;overflow-wrap:anywhere}.sequel-attrs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}.sequel-attrs span{padding:2px 7px;border:1px solid #cfe2f6;border-radius:11px;background:#fff;color:#1d4f93;font-size:10px;font-weight:800}.sequel-card>em{display:block;color:#0b7a4f;font-size:11px;font-style:normal;font-weight:800}
+/* 三轨分化 · 赛道卡（2026-09-22）：立项台说明"这条赛道是什么生意" */
+.concept-track{grid-column:1/-1;margin-top:10px;padding:10px 12px;border:1px dashed #9dc4ee;border-radius:7px;background:#fbfdff}
+.concept-track>span{display:inline-block;padding:2px 8px;border-radius:11px;background:#0d6fd1;color:#fff;font-size:9px;font-weight:900;letter-spacing:.5px}
+.concept-track>b{display:block;margin-top:6px;color:#073f96;font-size:13px;overflow-wrap:anywhere}
+.concept-track>small{display:block;margin-top:4px;color:#537298;font-size:11px;line-height:1.6}
+.concept-track-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.concept-track-meta span{padding:3px 7px;border:1px solid #d3e5f8;border-radius:11px;background:#fff;color:#225c9e;font-size:9px;font-weight:800}
+@media(max-width:760px){.concept-track-meta{flex-direction:column}.concept-track-meta span{text-align:left}}
+/* P2-3 经营资质卡 */
+.cert-card{display:flex;align-items:flex-start;gap:9px;margin-top:10px;padding:9px 11px;border:1px solid #f0c172;border-radius:7px;background:#fff9ed;color:#8a5b06}
+.cert-card>span{display:grid;place-items:center;flex-shrink:0;width:20px;height:20px;border-radius:50%;background:#d98a12;color:#fff;font-size:12px;font-weight:900}
+.cert-card>b{display:block;font-size:12px;color:#8a5b06}
+.cert-card>div>small{display:block;margin-top:3px;color:#9b6209;font-size:10px;line-height:1.6}
+.cert-card.owned{border-color:#7ed5b7;background:#f0fbf7;color:#0b7a4f}
+.cert-card.owned>span{background:#12a572}
+.cert-card.owned>b{color:#0b7a4f}
+.cert-card.owned>div>small{color:#3d8a6d}
+/* 研发月报（2026-09-23）：让十几个月的研发期每个月都有可读的反馈 */
+.research-digest{display:grid;gap:7px;margin-top:8px}
+.digest-row{padding:8px 10px;border:1px solid #d8e7f5;border-radius:7px;background:#fbfdff}
+.digest-row>span{display:block;color:#7d97b8;font-size:9px;font-weight:800;letter-spacing:.4px}
+.digest-row>b{display:block;margin-top:3px;color:#17456f;font-size:11px;font-weight:700;line-height:1.5;overflow-wrap:anywhere}
+.digest-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.digest-chips em{padding:2px 6px;border-radius:10px;background:#e3f1ff;color:#225c9e;font-size:9px;font-style:normal;font-weight:800}
+.digest-chips em:last-child{background:#eef2f7;color:#5a7aa6}
+.track-exp-tag{padding:1px 6px;border-radius:10px;background:#0d6fd1;color:#fff;font-size:9px;font-weight:900}
+/* 年度行业评选（2026-09-23） */
+.award-board{display:grid;gap:6px;margin-top:8px}
+.award-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 8px;padding:8px 10px;border:1px solid #e8d9a8;border-radius:7px;background:#fffdf5}
+.award-row>span{grid-row:1/3;align-self:center;color:#a8801a;font-size:12px;font-weight:900}
+.award-row>b{color:#17456f;font-size:11px;font-weight:800;overflow-wrap:anywhere}
+.award-row>em{color:#8a6d2f;font-size:9px;font-style:normal;font-weight:800}
+.award-row>em.best{color:#b8791b}
+/* 自研里程碑（2026-09-23）：与现金无关的第二条进度线 */
+.milestone-count{margin-left:6px;padding:1px 7px;border-radius:11px;background:#0d6fd1;color:#fff;font-size:9px;font-weight:900}
+.milestone-board{display:grid;gap:6px;margin-top:8px}
+.milestone-row{display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:#fbfdff}
+.milestone-row>i{color:#9fb6d3;font-size:12px;font-weight:900;font-style:normal}
+.milestone-row>b{display:block;color:#17456f;font-size:11px;font-weight:800;overflow-wrap:anywhere}
+.milestone-row>div>small{display:block;margin-top:2px;color:#7d97b8;font-size:9px;line-height:1.5}
+.milestone-row>em{color:#93a9c4;font-size:9px;font-style:normal;font-weight:800}
+.milestone-row.done{border-color:#7ed5b7;background:#f0fbf7}
+.milestone-row.done>i{color:#12a572}
+.milestone-row.done>b{color:#0b7a4f}
+.milestone-row.done>div>small{color:#3d8a6d}
+.milestone-row.done>em{color:#12a572}
+@media(max-width:760px){.milestone-row{grid-template-columns:16px minmax(0,1fr)}.milestone-row>em{grid-column:2;justify-self:start}}
 .research-weights{margin-top:10px;padding:12px 14px;border:1px solid var(--line);border-radius:7px;background:#fff;box-shadow:var(--shadow)}.research-weights .panel-title{margin:0 0 8px}.research-weights .panel-title h2{margin:0;font-size:14px;color:#0a3d90}.research-weights .panel-title a{font-size:11px;color:#54749d;font-weight:700}.weight-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}.weight-grid label{display:grid;grid-template-columns:90px 70px minmax(0,1fr);align-items:center;gap:6px;padding:5px 8px;border:1px solid var(--line);border-radius:5px;background:#f6faff;color:#0a3a8d;font-size:11px;font-weight:700}.weight-grid input[type=number]{min-height:34px;padding:0 8px;border:1px solid var(--line);border-radius:4px;background:#fff;color:#0a3a8d;font-weight:900;text-align:center}.weight-grid em{color:#54749d;font-style:normal;font-size:9px}.research-weights .map-tip{margin:6px 0 0;color:#5a7aa6;font-size:11px}.research-weights button.focus-keep{margin-top:8px;min-height:36px;padding:0 12px;border:1px solid var(--blue);border-radius:5px;background:#fff;color:var(--blue);font-weight:900;cursor:pointer}.license-checkbox{display:grid;grid-template-columns:18px 1fr;align-items:start;gap:8px;margin:12px 15px;padding:10px 12px;border:1px solid #d8c89e;border-radius:6px;background:#fff9f1;color:#7c5510;font-weight:900;cursor:pointer}.license-checkbox input[type=checkbox]{margin-top:3px;width:16px;height:16px;accent-color:#d9790f}.license-checkbox em{display:block;margin-top:4px;color:#9b6209;font-style:normal;font-size:9px;font-weight:700}.license-cost{display:inline-block;margin-left:6px;padding:2px 7px;border-radius:11px;background:#fff0c9;color:#9b6209;font-size:9px;font-weight:900}
 
 /* ===== decision-log.css ===== */
@@ -905,6 +952,13 @@
 .px-avatar i{display:block}
 .employee-selector .px-avatar{width:28px;height:32px}
 .candidate-card .px-avatar{width:40px;height:45px}
+/* P1 挖角要约警示 + 司龄标签（2026-09-24） */
+.poach-alert{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0;padding:8px 12px;border-radius:8px;font-size:12px}
+.poach-alert.poach{border:1px solid #d9822b;background:#fdf3e7;color:#8a5208}
+.poach-alert.quit{border:1px solid #c94040;background:#fdecec;color:#a32d2d}
+.poach-alert button{min-height:36px;padding:0 12px;border:1px solid currentColor;border-radius:6px;background:transparent;color:inherit;font-weight:700;cursor:pointer}
+.poach-alert.poach button{background:#8a5208;color:#fff}
+.tenure-tag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:8px;background:#e6f6ec;color:#0f6e3f;font-size:10px;font-weight:700}
 
 /* ===== payroll.css ===== */
 .talent-tabs{grid-template-columns:repeat(7,1fr)}
@@ -986,6 +1040,16 @@
 .ending-progress .ep-bar{height:10px;border-radius:6px;background:var(--line,#e3e9f2);overflow:hidden}
 .ending-progress .ep-bar i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,#2f6fed,#5f9bff)}
 .ending-progress .ep-row b{font-size:13px;text-align:right;color:var(--muted,#5b6472);font-weight:600}
+/* P2 报表互动化：年度自设目标面板 + 毛利预警横幅（2026-09-24） */
+.annual-goal-panel .goal-form{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center}
+.annual-goal-panel .goal-form select,.annual-goal-panel .goal-form input{min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink)}
+.goal-progress span{display:flex;justify-content:space-between;gap:10px;color:var(--muted)}
+.goal-progress b{color:var(--ink)}
+.goal-bar{height:8px;margin:8px 0 4px;border-radius:4px;background:#e8eef5;overflow:hidden}
+.goal-bar i{display:block;height:100%;background:var(--blue)}
+.goal-progress small{color:var(--muted)}
+.margin-warning-banner{margin:10px 0;padding:10px 14px;border:1px solid #e8b44a;border-radius:8px;background:#fdf6e7;color:#8a5a08;font-weight:700}
+@media(max-width:760px){.annual-goal-panel .goal-form{grid-template-columns:1fr}.annual-goal-panel .goal-form button{min-height:44px}}
 
 /* ===== annual-review.css ===== */
 .report-tabs{grid-template-columns:repeat(7,1fr)}
@@ -1012,6 +1076,8 @@
 @media(max-width:760px){.guide-routes{display:grid}.guide-routes button,.guide-current .system-primary{min-height:44px}}
 .guide-route-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.guide-route-card{display:grid;gap:5px;min-height:124px;padding:13px;border:1px solid var(--line);border-radius:8px;background:#fff;color:#174a8b;text-align:left;cursor:pointer}.guide-route-card:hover,.guide-route-card:focus-visible,.guide-route-card.recommended{border-color:var(--blue);background:#f2f8ff}.guide-route-card span{color:var(--blue);font-size:9px;font-weight:900}.guide-route-card b{font-size:14px}.guide-route-card small,.guide-route-card em{color:var(--muted);font-size:10px;line-height:1.4}.guide-route-card em{color:#08775a;font-style:normal;font-weight:900}.post-action-guide>p{color:var(--muted);line-height:1.6}.post-action-options{display:grid;gap:8px;margin:14px 0}.post-action-options button{display:grid;gap:4px;padding:12px;border:1px solid var(--line);border-radius:7px;background:#fff;color:#174a8b;text-align:left;cursor:pointer}.post-action-options button:hover,.post-action-options button:focus-visible,.post-action-options button.recommended{border-color:var(--blue);background:#f2f8ff}.post-action-options b{font-size:13px}.post-action-options small{color:var(--muted)}
 @media(max-width:760px){.guide-route-grid{grid-template-columns:1fr}.guide-route-card{min-height:96px}.post-action-options button{min-height:58px}}
+.guide-stage-bar{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:14px}.guide-stage{display:grid;gap:3px;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:#fff}.guide-stage i{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#e4f1ff;color:var(--blue);font-style:normal;font-weight:900}.guide-stage b{color:#0a3d90}.guide-stage small{color:var(--muted);font-size:10px}.guide-stage.done{border-color:#64c8a2;background:#effbf6}.guide-stage.done i{background:#64c8a2;color:#fff}.guide-stage.current{border-color:var(--blue);background:#f2f8ff}.guide-stage.current i{background:var(--blue);color:#fff}.guide-step u{display:block;margin-top:5px;color:var(--blue);font-size:10px;font-weight:900;text-decoration:none}.guide-step.done u{color:#08775a}
+@media(max-width:760px){.guide-stage-bar{grid-template-columns:1fr 1fr}.guide-stage{grid-template-columns:26px 1fr;align-items:center}}
 .guide-step em{display:block;margin-top:7px;color:#b06d0d;font-size:9px;font-style:normal;font-weight:900}.guide-rewards{grid-column:1/-1;margin-bottom:10px;padding:12px;border:1px solid #e8c678;border-radius:8px;background:#fffaf0}.guide-rewards header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}.guide-rewards h3{margin:0;color:#805b17}.guide-rewards header small,.guide-reward-card small{color:var(--muted);font-size:10px}.guide-rewards header strong{padding:5px 8px;border-radius:12px;background:#ffe8b4;color:#9b6209;font-size:9px}.guide-reward-card{display:grid;grid-template-columns:28px 1fr auto;align-items:center;gap:9px;padding:9px 10px;border-top:1px solid #f0d9a5}.guide-reward-card>span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#f2a623;color:#fff}.guide-reward-card b,.guide-reward-card small{display:block}.guide-reward-card b{color:#174a8b}.guide-reward-card button{min-height:40px}.guide-rewards.empty{display:flex;align-items:center;gap:9px;border-color:#b9d8f8;background:#f3f9ff}.guide-rewards.empty>span{color:#16855f;font-size:20px}.guide-rewards.empty b,.guide-rewards.empty small{display:block}.guide-rewards.empty b{color:#174a8b}.guide-reward-card .system-primary{padding:0 12px;border:1px solid var(--blue);border-radius:5px;background:var(--blue);color:#fff;font-weight:900;cursor:pointer}
 @media(max-width:760px){.guide-rewards header{align-items:flex-start;flex-direction:column}.guide-reward-card{grid-template-columns:28px 1fr}.guide-reward-card button{grid-column:2;width:100%;min-height:44px}.guide-rewards.empty{align-items:flex-start}}
 
@@ -1394,6 +1460,12 @@ body:has(#dialog-mask:not([hidden])) {
 .payroll-era-note a{color:var(--blue);font-weight:700}
 .focus-todos .panel-title button{min-height:44px;border:0;background:none;color:var(--blue);font-weight:800;cursor:pointer}
 @media(max-width:700px){.product-line-tools label{flex:1 1 100%;min-width:0}.auto-restock-table th,.auto-restock-table td{padding:8px 4px;font-size:13px}}
+/* P3 生态状态徽章（2026-09-24）：配套 NPC 在售 ×1.3 / 落后 ×1.1 / 退市 ×0.6 / 超前配套 ×1.3 */
+.eco-badge{display:inline-block;margin-top:3px;padding:2px 7px;border-radius:9px;font-size:10px;font-style:normal;font-weight:700}
+.eco-badge.npc_product_synced,.eco-badge.npc_product_ahead{background:#e6f6ec;color:#0f6e3f}
+.eco-badge.npc_product_delayed{background:#fdf3e0;color:#8a5a08}
+.eco-badge.npc_product_obsolete{background:#fbe9e9;color:#a32d2d}
+.eco-badge.npc_product_pending{background:#eef1f5;color:#5f6e7f}
 
 /* ===== legibility.css ===== */
 /* 移动端可读性兜底（自动生成，勿手改）
