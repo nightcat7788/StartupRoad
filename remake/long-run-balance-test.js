@@ -44,6 +44,9 @@ function manageOrders(s) {
 }
 function commercial(s) {
   if (!s.staff) TalentGame.hireOrdinary(s, '研发部');
+  // 理性玩家基本操作：办公室租约临期主动续租（到期后效率 0.82 会拖垮项目交付，见 2026-09-24 死亡螺旋诊断）
+  const office = s.companyFinance.office;
+  if (office && office.monthsLeft <= 1 && !office.pending) CompanyGame.renewOffice(s);
   if (s.current) return;
   const best = OperationsGame.commercialProjectOffers(s)
     .filter(p => OperationsGame.commercialProjectPreview(s, p.id).ok)
@@ -141,9 +144,58 @@ function researchBidder(s) {
   research(s, 'software');
 }
 function traderSwitch(s) {
-  if (s.months === 0 && s.market.agencies.some(a => a.id === 'keyboard'))
-    MarketGame.terminateAgency(s, 'keyboard');
+  // 渠道型出身不再自带键盘代理——开局空仓，靠 agency() 自动挑毛利最优代理产品
   agency(s);
+}
+// 「照着阶段目标链玩」的策略：验证 system.js 的四阶段目标不是写死的死目标。
+// 它必须真的能在 43 年内走完 16 项——否则"下一步"指引会在中途断掉，玩家又回到没有方向的状态。
+function goalChase(s) {
+  research(s, 'hardware');
+  let guard = 0;
+  while (s.talent.employees.length < 8 && s.cash > 1500000 && guard++ < 40) {
+    // 工位是硬约束：先从别的部门收回工位再招聘（对应"公司 / 办公空间 → 部门编制"）
+    let hired = false;
+    for (const dept of ['研发部', '销售部', '市场部', '行政部']) {
+      if (CompanyGame.officeSeatAvailability(s, dept) < 1) {
+        for (const other of ['行政部', '市场部', '销售部', '研发部'])
+          if (other !== dept && CompanyGame.adjustOfficeSeats(s, other, -1).ok) break;
+        CompanyGame.adjustOfficeSeats(s, dept, 1);
+      }
+      if (TalentGame.hireOrdinary(s, dept).ok) { hired = true; break; }
+    }
+    if (!hired) break;
+  }
+  if (!s.operations.monthlyFocus)
+    for (const id of ['sales', 'expansion', 'outreach', 'research', 'pricing', 'morale', 'supply', 'discount']) {
+      const p = OperationsGame.monthlyFocusPreview(s, id);
+      if (p && !p.blocked) { OperationsGame.chooseMonthlyFocus(s, id); break; }
+    }
+  if (s.market.store.level < 2 && !s.market.store.pendingLevel && s.cash > 600000) MarketGame.upgradeStore(s);
+  estate(s);
+  for (const id of Object.keys(EstateGame.zones)) {
+    const zone = EstateGame.zoneStatus(s, id);
+    if (zone && !zone.unlocked && zone.ok && s.cash > (zone.zone?.fee || 0) * 4) EstateGame.unlockZone(s, id);
+  }
+  let owned = s.estate.lots.filter(l => l.owner === 'player').length;
+  for (const lot of s.estate.lots) {
+    if (owned >= 3) break;
+    if (lot.owner !== 'none') continue;
+    if (s.cash > EstateGame.landPrice(lot, s.year) * 3 && EstateGame.buy(s, lot.id).ok) owned++;
+  }
+  for (const id of Object.keys(MarketGame.dealerOffers))
+    if (MarketGame.dealerEligibility(s, id).ok) { MarketGame.signDealer(s, id); break; }
+  // 领取已完成的成就与阶段奖励：声望是上市条件之一
+  for (const a of SystemGame.achievements(s)) if (a.complete && !a.claimed) SystemGame.claim(s, a.id);
+  for (const row of SystemGame.goals(s).stages)
+    for (const item of row.items) if (item.claimable) SystemGame.claimGoal(s, item.id);
+  if (!s.market.activeCampaign && s.market.awareness < 75 && s.cash > 300000) {
+    const channel = Object.keys(MarketGame.campaignChannels)
+      .sort((a, b) => MarketGame.campaignChannels[b].reach - MarketGame.campaignChannels[a].reach)[0];
+    MarketGame.startCampaign(s, 'company', '', channel, 60000);
+  }
+  if (!s.companyFinance.publicCompany && CompanyGame.ipoStatus(s).ok) CompanyGame.listCompany(s, 25);
+  manageOrders(s);
+  commercial(s);
 }
 function sample(label, policy, months, origin = 'returnee') {
   const s = fresh(origin), points = [], inflow = {}, outflow = {};
@@ -165,6 +217,10 @@ function sample(label, policy, months, origin = 'returnee') {
     rivalRevenue: s.market.competitors.reduce((n, c) => n + c.totalRevenue, 0),
     rivalShare: s.market.competitors.reduce((n, c) => n + c.share, 0),
     annualAwards: s.report.annual.reduce((n, row) => n + row.playerAwards, 0),
+    goalStage: SystemGame.goals(s).stage.id,
+    goalDone: SystemGame.goals(s).stages.map(r => r.done).join('/'),
+    goalCurrent: (SystemGame.goals(s).current || {}).id || null,
+    goalAllDone: SystemGame.goals(s).allDone,
     firstFailure: s.history.filter(x => !x.ok).at(-1) || null, inflow, outflow};
 }
 const months = Number(process.argv[2]) || 516;
@@ -190,20 +246,36 @@ const result = [
     .flatMap(origin => [
       sample('单品代理', agency, months, origin),
       sample('资深员工项目且暂停门店', expertLean, months, origin)
-    ])
+    ]),
+  sample('目标链全流程', goalChase, months)
 ];
 console.log(JSON.stringify(result, null, 2));
 
-// Balance guardrails. The current economy is still skewed toward commercial
-// contracts, so this does not assert a balanced game yet; it stops the skew from
-// getting worse and keeps the diagnosis visible in the automated run.
-const survived = result.filter(row => row.reached2027);
+// Balance guardrails.
+// 2026-09-24：门店租金水平校准（market.js STORE_RENT_SCALE=0.45）后，卖货路线不再结构性必死——
+// 存活从 4 种（代理 0/5、软件/游戏自研全灭）升到 10 种，其中实业路线 8 种
+// （代理 5/5、渠道开局、软件自研 ×3、游戏自研、硬件自研），新玩家默认出身 returnee 的核心路线全部可通关。
+// 仍偏弱的是商业项目（5 种出身只活 scholar 1 种：低能力接的项目毛利率仅 23%，规模也小），
+// 已诊断但未修——调它要同时看住已修好的代理/自研线，风险高于收益，见 RELEASE-READINESS-2026-09-23.md。
+// 护栏因此仍只守"不劣化"的下限，不声称经济已完全平衡。
+// "目标链全流程"是闭环探针而不是一条经营策略（它同时跑自研 + 地产 + 门店 + 渠道 + 广告 + 上市），
+// 领先倍数口径只统计单一策略路线，否则这个必然最强的人造路线会把上限断言带偏。
+const balanceRows = result.filter(row => row.route !== '目标链全流程');
+const survived = balanceRows.filter(row => row.reached2027);
 const survivingRoutes = new Set(survived.map(row => row.route));
-const lead = Math.max(...result.map(row => row.finalCash / Math.max(1, row.maxRivalAsset)));
-console.log('LONG RUN BALANCE · 存活路线 ' + survivingRoutes.size + ' 种 / 共 ' + result.length +
+const lead = Math.max(...balanceRows.map(row => row.finalCash / Math.max(1, row.maxRivalAsset)));
+console.log('LONG RUN BALANCE · 存活路线 ' + survivingRoutes.size + ' 种 / 共 ' + balanceRows.length +
   ' 条策略 · 领先对手资产倍数 ' + lead.toFixed(2) + '×');
-assert(survivingRoutes.size >= 2, '至少要有两条不同路线能跑完整个时代，当前只有：' + [...survivingRoutes].join('、'));
-// Today the best route already leads the strongest rival by ~6x. The design target is
-// roughly 2x, so this ceiling only guards against further drift; reach the target first.
+// 下限从 2 提到 8：校准后实测 10 种，把"实业路线大面积灭绝"设成硬失败，防止将来悄悄退回失衡。
+assert(survivingRoutes.size >= 8, '至少要有八条不同路线能跑完整个时代（实业路线不得大面积灭绝），当前只有：' + [...survivingRoutes].join('、'));
+// 最领先路线相对最强对手的资产优势：设计目标约 2×，当前 3.09×（实业路线活下来后自然抬升）。
+// 上限 8× 只防进一步漂移，不是达标线。
 const LEAD_CEILING = 8;
 assert(lead <= LEAD_CEILING, '单一路线相对最强对手的资产优势不得超过 ' + LEAD_CEILING + ' 倍，当前 ' + lead.toFixed(2) + '×');
+// 阶段目标链闭环：照着目标玩的玩家必须能在 43 年内走完四阶段 16 项。
+// 这条断言守的是"玩法闭环"而不是数值平衡——任何一项变成不可能完成的目标，都会在这里失败。
+const chase = result.find(row => row.route === '目标链全流程');
+assert(chase.reached2027, '目标链全流程路线应该能活到 2027 年，实际在第 ' + chase.months + ' 月结束');
+assert(chase.goalAllDone, '阶段目标链必须能在一次通关内全部完成，当前停在 ' + chase.goalStage +
+  '（各阶段完成 ' + chase.goalDone + '，未完成：' + chase.goalCurrent + '）');
+console.log('GOAL CHAIN · 四阶段 16 项全部走完 · 各阶段完成 ' + chase.goalDone);
