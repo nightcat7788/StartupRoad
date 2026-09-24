@@ -103,7 +103,7 @@ await c.eval(`GameRemake.reviewMonthlyFocusResult()`);
 for(const width of [390,320]){await size(width);assert(await c.eval(`(()=>{const panel=document.querySelector('.monthly-focus-result .focus-result-body section'),rows=[...panel.querySelectorAll('tbody tr')];return rows.length===5&&rows.every(row=>getComputedStyle(row).display==='grid'&&[...row.cells].every(cell=>cell.scrollWidth<=cell.clientWidth+1))&&panel.scrollWidth<=panel.clientWidth+1})()`),`strategy comparison remains readable without clipped values at ${width}px`)}
 assert(await c.eval(`(()=>{const dialog=document.querySelector('.dialog'),button=dialog.querySelector('.focus-result-actions button:last-child');dialog.scrollTop=dialog.scrollHeight;const outer=dialog.getBoundingClientRect(),action=button.getBoundingClientRect();return action.top>=outer.top&&action.bottom<=outer.bottom+1&&action.height>=44})()`),'strategy result actions remain reachable at 320px');
 await size(1280);await c.eval(`GameRemake.closeDialog()`);
-assert.equal(await c.eval(`GameRemake.state().cash`),projectStart-monthlyCost*4+98000-focusCost*4,'project flow changes real state and settles reward after payroll, office rent, focus costs and store rent (空店免租时门店租为 0)');
+assert.equal(await c.eval(`GameRemake.state().cash`),projectStart-monthlyCost*4+98000-focusCost*4-Math.round(98000*.03/10)*10,'project flow changes real state and settles reward after payroll, office rent, focus costs and store rent (空店免租时门店租为 0)');
 assert(await c.eval(`!GameRemake.state().current&&GameRemake.state().history[0].ok`));
 // P1-3 连续月结：稳定期一键推进；月份真实前进、现金逐月结算、停机时给出原因。
 {

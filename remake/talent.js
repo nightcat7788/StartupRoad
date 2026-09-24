@@ -116,6 +116,8 @@
     var comps=(state.market&&state.market.competitors)||[];
     var seed=(state.rng&&Number.isFinite(state.rng.seed))?state.rng.seed:0;
     t.employees.forEach(function(e){
+      // 股权激励免疫：已有要约也被保护（公司用真金白银留下了人）
+      if(e.equityGrant&&((e.equityGrant.immuneUntil||0)>(state.months||0))){e.poachOffer=0;return}
       if((Number(e.poachOffer)||0)>0){
         // 挖角要约：标记月 < 当前月（跨月未处理）→ 离职；本月刚标记 → 保留等待玩家加薪反制。
         // 同月重复调用（读档/重算）走 return 分支，不重复判定——幂等。
@@ -124,6 +126,8 @@
         }
         return;
       }
+      // 股权激励免疫期：不可被挖（真实：期权未归属不敢走）
+      if(e.equityGrant&&((e.equityGrant.immuneUntil||0)>(state.months||0)))return;
       if((Number(e.ability)||0)<POACH_ABILITY_MIN)return;
       var market=marketSalary(state,e);
       if(market&&e.salary>=market*(1-POACH_SALARY_GAP))return;
@@ -151,6 +155,44 @@
   }
   // 司龄沉淀：纯读派生。hire 时记录 hiredMonth（ensure 兜底补齐）。
   var TENURE_TIERS=[[120,5],[60,3],[24,2]];
+  // ── 现实对齐②（2026-09-24）：股权激励留骨干 ──────────────────
+  // 真实科技公司留人核心手段：给核心成员虚拟股权（简化为净利 1% 年化分红权）。
+  // 效果：士气 +15（一次性）、挖角免疫 12 个月（poachOffer 判定跳过）、离职风险清零。
+  // 代价：每月按上月净利 1% 计提激励池（无净利不计提）；离职时股权自动收回。
+  var EQUITY_SHARE=.01,EQUITY_MORALE=15,EQUITY_IMMUNE_MONTHS=12;
+  function equityStatus(state,id){
+    var t=ensure(state).talent,e=t.employees.find(function(x){return x.id===id});
+    if(!e)return null;
+    var eq=e.equityGrant;
+    var lastNet=((state.report&&state.report.months)||[])[0];
+    var pool=eq&&lastNet&&lastNet.net>0?Math.round(lastNet.net*EQUITY_SHARE/10)*10:0;
+    return {granted:!!eq,since:eq&&eq.since||null,immuneLeft:eq?Math.max(0,(eq.immuneUntil||0)-(state.months||0)):0,
+      pool:pool,share:EQUITY_SHARE*100,moraleBonus:EQUITY_MORALE,employee:e};
+  }
+  function grantEquity(state,id){
+    var t=ensure(state).talent,e=t.employees.find(function(x){return x.id===id});
+    if(!e)return {ok:false,message:'员工不存在'};
+    if(e.equityGrant)return {ok:false,message:e.name+'已持有股权激励'};
+    if((Number(e.ability)||0)<70)return {ok:false,message:'股权激励面向核心成员（能力 ≥70），'+e.name+'当前 '+e.ability};
+    e.equityGrant={since:state.year+'年'+state.month+'月',immuneUntil:(state.months||0)+EQUITY_IMMUNE_MONTHS};
+    e.morale=Math.min(100,e.morale+EQUITY_MORALE);
+    e.quitRisk=0;e.poachOffer=0;
+    t.history.unshift({date:state.year+'年'+state.month+'月',text:e.name+'获授虚拟股权（净利 1% 分红权），士气 +'+EQUITY_MORALE});
+    if(state.report&&Array.isArray(state.report.chronicle))state.report.chronicle.unshift({date:state.year+'年'+state.month+'月',type:'人才',text:'授予核心成员'+e.name+'虚拟股权，绑定未来三年发展'});
+    return {ok:true,message:e.name+'已获授股权激励：士气 +'+EQUITY_MORALE+'，12 个月内不被挖角，公司每月按净利 1% 计提激励'};
+  }
+  function settleEquity(state,notices){
+    var t=ensure(state).talent;
+    var holders=t.employees.filter(function(e){return e.equityGrant});
+    if(!holders.length)return;
+    var lastNet=((state.report&&state.report.months)||[])[0];
+    if(!lastNet||lastNet.net<=0)return;
+    var pool=Math.round(lastNet.net*EQUITY_SHARE*holders.length/10)*10;
+    if(pool<=0)return;
+    if(state.cash>=pool){Cash.change(state,-pool,'股权激励');
+      if(state.month%3===1)notices.push('股权激励池 '+pool.toLocaleString()+' 元（'+holders.length+' 名持有人）')}
+    t.equityPoolPaid=(t.equityPoolPaid||0)+pool;
+  }
   function tenureBonus(e,months){
     var hired=Number(e&&e.hiredMonth);
     if(!Number.isFinite(hired))return 0;
@@ -263,11 +305,12 @@
     t.development.forEach(function(plan){plan.monthsLeft--;if(plan.monthsLeft<=0){var e=t.employees.find(function(x){return x.id===plan.employeeId});if(e){var gained=Math.max(0,Math.min(plan.gain,100-e.ability));e.ability+=gained;e.history.unshift(state.year+'年'+state.month+'月 完成'+plan.planName);notices.push(e.name+'完成'+plan.planName+'，能力 +'+gained)}}});
     t.development=t.development.filter(function(x){return x.monthsLeft>0});
     if(t.dismissalShockMonths>0)t.dismissalShockMonths--;
+    settleEquity(state,notices);
     settlePoach(state).forEach(function(text){notices.push(text)});
     settleQuitRisk(state).forEach(function(text){notices.push(text)});
     sync(state);
     return notices
   }
   window.TalentGame={quitThreshold:quitThreshold,quitGraceMonths:quitGraceMonths,courses:courses,performancePlans:performancePlans,departments:departments,ordinaryRoles:ordinaryRoles,rejectionReasons:rejectionReasons,ensure:ensure,capacity:capacity,payroll:payroll,hire:hire,ordinaryQuote:ordinaryQuote,hireOrdinary:hireOrdinary,refresh:refresh,renewAnnualMarket:renewAnnualMarket,nationalAnnualWage:nationalAnnualWage,salaryAtYear:salaryAtYear,train:train,performancePeriod:performancePeriod,performanceCost:performanceCost,performanceImpact:performanceImpact,performancePreview:performancePreview,applyPerformancePlan:applyPerformancePlan,salaryPreview:salaryPreview,promotionPreview:promotionPreview,bonusPreview:bonusPreview,raiseSalary:raiseSalary,promote:promote,bonus:bonus,transferPreview:transferPreview,transfer:transfer,dismissPreview:dismissPreview,dismiss:dismiss,settleMonth:settleMonth};
-  Object.assign(window.TalentGame,{arrears:arrears,payArrears:payArrears,leadershipBonus:leadershipBonus,improveAbility:improveAbility,recruitmentStatus:recruitmentStatus,candidateEliminationPreview:candidateEliminationPreview,eliminateCandidate:eliminateCandidate,hasSpecialty:hasSpecialty,quitRiskNote:quitRiskNote,settleQuitRisk:settleQuitRisk,retainPreview:retainPreview,retainEmployee:retainEmployee,synergyDelta:synergyDelta,tenureBonus:tenureBonus,effectiveAbility:effectiveAbility,settleSynergy:settleSynergy,settlePoach:settlePoach});
+  Object.assign(window.TalentGame,{arrears:arrears,payArrears:payArrears,leadershipBonus:leadershipBonus,improveAbility:improveAbility,recruitmentStatus:recruitmentStatus,candidateEliminationPreview:candidateEliminationPreview,eliminateCandidate:eliminateCandidate,hasSpecialty:hasSpecialty,quitRiskNote:quitRiskNote,settleQuitRisk:settleQuitRisk,retainPreview:retainPreview,retainEmployee:retainEmployee,synergyDelta:synergyDelta,tenureBonus:tenureBonus,effectiveAbility:effectiveAbility,settleSynergy:settleSynergy,settlePoach:settlePoach,equityStatus:equityStatus,grantEquity:grantEquity,settleEquity:settleEquity});
 })();

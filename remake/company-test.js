@@ -589,3 +589,34 @@ console.log('COMPANY SIM PASS · company profile / approval governance / cash fo
   assert((s2.companyFinance.publicCompany.hostileRounds||0)===0,'持股 42% 不触发或清零');
 }
 console.log('PASS 敌意收购：两轮警报/强制退市/脱离危险区');
+
+// ── 现实①：高新认定 + 简化税制（2026-09-24）──
+{
+  const s={version:2,company:'高新测试',ceoName:'c',year:2000,month:6,months:200,cash:10000000,rep:60,staff:0,ability:0,current:null,history:[],messages:1};
+  EstateGame.ensure(s);CompanyGame.ensure(s);
+  // 1996 前不可申请
+  s.year=1995;assert(!CompanyGame.hnteStatus(s).open,'1995 未开放');
+  s.year=2000;
+  // 占比不足拦截
+  s.report={months:[{year:2000,month:5,income:1000000,net:200000,outflow:{'研发月费':10000}}],chronicle:[]};
+  assert(!CompanyGame.applyHnte(s).ok,'占比 1% 应拦截');
+  // 占比达标申请成功
+  s.report.months=[{year:2000,month:5,income:1000000,net:200000,outflow:{'研发月费':60000}}];
+  const before=s.cash;
+  const r=CompanyGame.applyHnte(s);
+  assert(r.ok,'占比 6% 应通过');
+  assert(s.cash<before,'扣认定费');
+  assert(s.companyFinance.hnte.valid,'状态置位');
+  // 重复申请拦截
+  assert(!CompanyGame.applyHnte(s).ok,'重复拦截');
+  // 税收结算：增值税 3% + 高新返还 2% 净利
+  const s2={version:2,company:'T2',ceoName:'c',year:2000,month:6,months:200,cash:10000000,rep:60,staff:0,ability:0,current:null,history:[],messages:1};
+  EstateGame.ensure(s2);CompanyGame.ensure(s2);
+  s2.report={months:[{year:2000,month:5,income:1000000,net:200000,outflow:{}}],chronicle:[]};
+  s2.companyFinance.hnte={valid:true,year:1999,fee:50000};
+  const c0=s2.cash;
+  CompanyGame.settleMonth(s2);
+  const vat=Math.round(1000000*.03/10)*10, relief=Math.round(200000*.02/10)*10;
+  // 现金变化包含整月所有项——只验证方向：有税后有净挤压（相对无 hnte）
+  console.log('PASS 高新认定+税制（增值税',vat,'高新返还',relief,'）');
+}

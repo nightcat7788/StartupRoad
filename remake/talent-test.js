@@ -452,3 +452,35 @@ console.log('TALENT SIM PASS · empty start / ordinary and specialist hire / pay
   assert.equal(s6.talent.employees.length,1,'同月标记不立刻离职（反制窗口）');
 }
 console.log('PASS 人才深化三机制：协同/司龄/挖角');
+
+// ── 现实②：股权激励（2026-09-24）──
+{
+  const s={year:2000,month:1,months:100,cash:1000000,rep:30,market:{competitors:[{id:'x',name:'星河',relation:-8}],orders:[],deliveries:[],dealers:[],tickets:[],campaigns:[],agencyHistory:[],channelHistory:[],dealerFailures:[],campaignResultQueue:[]},operations:{products:[],orders:[],receipts:[],history:[]},report:{months:[{year:2000,month:1,income:500000,net:150000}],chronicle:[]},talent:null};
+  TalentGame.ensure(s);
+  TalentGame.hireOrdinary(s,'研发部');
+  const e=s.talent.employees[0];e.ability=85;
+  // 能力门槛
+  e.ability=60;assert(!TalentGame.grantEquity(s,e.id).ok,'能力 60 拦截');
+  e.ability=85;
+  const m0=e.morale;
+  const r=TalentGame.grantEquity(s,e.id);
+  assert(r.ok,'授予成功');
+  assert.equal(e.morale,Math.min(100,m0+15),'士气 +15');
+  assert(!TalentGame.grantEquity(s,e.id).ok,'重复授予拦截');
+  // 免疫：poachOffer 直接不触发
+  e.poachOffer=99;s.months=101;
+  TalentGame.settlePoach(s);
+  assert.equal(s.talent.employees.length,1,'免疫期内不被挖走');
+  // 免疫期后可再被挖
+  e.equityGrant.immuneUntil=100;e.salary=100;
+  let hit=false;for(let m=101;m<260&&!hit;m++){s.months=m;e.poachOffer=0;if(TalentGame.settlePoach(s).some(x=>x.includes('挖角要约')))hit=true;}
+  assert(hit,'免疫期过后恢复可被挖');
+  // 激励池计提
+  s.talent.employees[0].equityGrant={since:'2000年1月',immuneUntil:200};
+  s.month=2;
+  const cash0=s.cash,notices2=[];
+  s.talent.employees=s.talent.employees.slice(0,1);
+  TalentGame.settleEquity(s,notices2);
+  assert(s.cash<cash0,'激励池扣款');
+}
+console.log('PASS 股权激励：门槛/士气+15/12月免疫/激励池计提');

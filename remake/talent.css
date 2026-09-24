@@ -84,3 +84,5 @@
 .poach-alert button{min-height:36px;padding:0 12px;border:1px solid currentColor;border-radius:6px;background:transparent;color:inherit;font-weight:700;cursor:pointer}
 .poach-alert.poach button{background:#8a5208;color:#fff}
 .tenure-tag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:8px;background:#e6f6ec;color:#0f6e3f;font-size:10px;font-weight:700}
+/* 现实②股权激励徽章（2026-09-24） */
+.equity-badge{display:inline-block;padding:4px 10px;border-radius:8px;background:#eef3ff;color:#2b4a9b;font-size:11px;font-weight:700}

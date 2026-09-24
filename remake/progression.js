@@ -96,7 +96,9 @@
     '1997-2':{id:'startup-standard',title:'中关村民营企业改制',desc:'一批街区企业完成股份制改造，经营信心增强，预计 12 个月大盘情绪 +2。',sourceType:'official',world:{sentiment:2,months:12}},
     '1998-3':{id:'it-market-south',title:'IT 卖场南迁扩容',desc:'大型电子卖场陆续开业，渠道容量扩大，预计 9 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:9}},
     '1998-8':{id:'flood-relief',title:'抗洪救灾募捐',desc:'企业社会责任窗口，捐赠可换取声誉，预计 3 个月大盘情绪 +1。',sourceType:'scenario',world:{sentiment:1,months:3},options:{
-      donate:{name:'捐资捐物',cost:12000,effect:'声望 +3、知名度 +2',effects:{rep:3,awareness:2}},
+'1998-9':{id:'zgc-computer-festival',title:'首届中关村电脑节开幕',desc:'1998 年 9 月首届中关村电脑节在海淀开幕，展销两旺引爆全城客流，预计 3 个月需求 +2。',sourceType:'official',world:{demand:2,months:3},options:{
+      exhibit:{name:'租展位参展',cost:30000,effect:'知名度 +8、声望 +2，借节展获客',effects:{rep:2,awareness:8}},
+      steady:{name:'观望不打烊',cost:0,effect:'承接节庆自然客流',effects:{}}}},      donate:{name:'捐资捐物',cost:12000,effect:'声望 +3、知名度 +2',effects:{rep:3,awareness:2}},
       steady:{name:'量力而行',cost:0,effect:'保留现金',effects:{}}}},
     '1999-1':{id:'gov-online',title:'政府上网工程启动',desc:'1999 年政府上网工程启动，政企采购放量，预计 15 个月需求 +2。',sourceType:'official',world:{demand:2,months:15}},
     '2000-2':{id:'dotcom-craze',title:'互联网创业潮顶点',desc:'门户网站与电商概念炙手可热，预计 9 个月需求 +2、大盘情绪 +2。',sourceType:'scenario',world:{demand:2,sentiment:2,months:9}},
