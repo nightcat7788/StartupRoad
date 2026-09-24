@@ -1,6 +1,12 @@
 // Derives a minimal mobile legibility floor: greedy set cover over candidate
 // selectors that provably never match text at or above the floor in any scanned state.
-const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawn}=require('node:child_process'),{pathToFileURL}=require('node:url');
+// 2026-09-22 修复：本文件扩展名是 .mjs（ES module），原来用 require 会直接
+// "ReferenceError: require is not defined in ES module scope"，工具整体不可用。改为 ESM 导入。
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {spawn} from 'node:child_process';
+import {pathToFileURL} from 'node:url';
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 class CDP{constructor(url){this.id=0;this.pending=new Map();this.ws=new WebSocket(url);this.ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id){const p=this.pending.get(m.id);if(p){this.pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result)}}}}
 open(){return new Promise((r,j)=>{this.ws.onopen=r;this.ws.onerror=j})}

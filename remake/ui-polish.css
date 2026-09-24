@@ -329,3 +329,9 @@ body:has(#dialog-mask:not([hidden])) {
 .payroll-era-note a{color:var(--blue);font-weight:700}
 .focus-todos .panel-title button{min-height:44px;border:0;background:none;color:var(--blue);font-weight:800;cursor:pointer}
 @media(max-width:700px){.product-line-tools label{flex:1 1 100%;min-width:0}.auto-restock-table th,.auto-restock-table td{padding:8px 4px;font-size:13px}}
+/* P3 生态状态徽章（2026-09-24）：配套 NPC 在售 ×1.3 / 落后 ×1.1 / 退市 ×0.6 / 超前配套 ×1.3 */
+.eco-badge{display:inline-block;margin-top:3px;padding:2px 7px;border-radius:9px;font-size:10px;font-style:normal;font-weight:700}
+.eco-badge.npc_product_synced,.eco-badge.npc_product_ahead{background:#e6f6ec;color:#0f6e3f}
+.eco-badge.npc_product_delayed{background:#fdf3e0;color:#8a5a08}
+.eco-badge.npc_product_obsolete{background:#fbe9e9;color:#a32d2d}
+.eco-badge.npc_product_pending{background:#eef1f5;color:#5f6e7f}

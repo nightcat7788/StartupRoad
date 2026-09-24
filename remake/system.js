@@ -26,22 +26,86 @@
   function ensure(state){if(!state.system)state.system={read:[],claimed:[],guideClaimed:[],settings:{density:'comfortable',motion:true},guideSeen:false};var x=state.system;if(!Array.isArray(x.read))x.read=[];if(!Array.isArray(x.claimed))x.claimed=[];if(!Array.isArray(x.guideClaimed))x.guideClaimed=[];if(!x.settings)x.settings={density:'comfortable',motion:true};return state}
   function achievements(state){ensure(state);return achievementDefs.map(function(a){return Object.assign({},a,{reward:eraCash(state,a.reward),complete:!!a.test(state),claimed:state.system.claimed.includes(a.id)})})}
   function claim(state,id){var a=achievements(state).find(function(x){return x.id===id});if(!a)return {ok:false,message:'成就不存在'};if(!a.complete)return {ok:false,message:'尚未满足成就条件'};if(a.claimed)return {ok:false,message:'奖励已经领取'};state.system.claimed.push(id);if(a.reward>0){Cash.change(state, a.reward, "成就奖励");}state.rep=Math.min(100,(state.rep||0)+1+(a.honor||0));if(a.fame&&state.market)state.market.awareness=Math.min(100,(state.market.awareness||0)+a.fame);return {ok:true,message:'领取 '+a.name+' 奖励：'+(a.reward>0?'¥'+a.reward.toLocaleString()+'、':'')+'声望 +'+(1+(a.honor||0))+(a.fame?'、知名度 +'+a.fame:'')}}
+  // ── 阶段目标链 ────────────────────────────────────────────────────────────
+  // 旧版只有 4 步起步目标，第 1 个月就能全部做完，之后 42 年没有任何"下一步"。
+  // 现按 创业起步 → 立足市场 → 规模扩张 → 行业领袖 四阶段推进：每阶段完成前始终给出当前目标。
+  // 设计约束：① 每项都要有"任一路线都能做"的替代条件（自研 or 代理 or 地产），否则纯代理/纯地产玩家会被永久卡住；
+  // ② 净资产门槛用固定名义值而非年代指数——实测 43 年长局的财富积累远慢于 CPI（代理路线第 20 年才 2.2M），
+  //    挂指数会让门槛在 2000 年后变成不可能完成的目标。档位由 long-run 长局探针校准，改前先跑护栏。
+  function netWorth(state){
+    var base=Number(state.cash)||0;
+    if(window.CompanyGame&&window.EstateGame&&window.OperationsGame){try{return base+CompanyGame.assets(state).total}catch(_){return base}}
+    return base;
+  }
+  function ownedLots(state){return (((state.estate||{}).lots)||[]).filter(function(l){return l.owner==='player'})}
+  function builtLots(state){return ownedLots(state).filter(function(l){return (l.floors||0)>=1})}
+  function activeProducts(state){return (((state.operations||{}).products)||[]).filter(function(p){return p.status==='active'})}
+  function activeAgencies(state){return (((state.market||{}).agencies)||[]).filter(function(a){return a.status!=='retired'})}
+  function overseasCount(state){var f=state.companyFinance||{};return ((f.overseasChannels)||[]).length+((f.overseasVentures)||[]).length}
+  function sellableCount(state){return activeProducts(state).length+activeAgencies(state).length}
+  function textOf(value,state){return typeof value==='function'?value(state):value}
+  function money0(n){return Math.round(Number(n)||0).toLocaleString()}
+  // 净资产三档（固定名义值）：开局 100 万，实测多数路线 5—7 年做到 150 万、20—30 年做到 400 万、
+  // 约半数存活路线在 43 年内跨过 1000 万。
+  var GOAL_NET_WORTH_1=1500000,GOAL_NET_WORTH_2=4000000,GOAL_NET_WORTH_3=10000000;
+  var goalStages=[
+    {id:'startup',name:'创业起步',note:'先把公司跑起来：有人手、有业务、有节奏。',items:[
+      {id:'team',name:'组建第一支团队',desc:'招聘至少 1 名员工；开局不会自动配备人手。',reward:3000,metric:function(s){return (s.staff||0)+' / 1 人'},test:function(s){return (s.staff||0)>0}},
+      {id:'business',name:'开展第一项业务',desc:'代理产品完成备货，或承接商业项目、启动自研。',reward:5000,test:function(s){var m=s.market||{},o=s.operations||{};return (m.agencies||[]).some(function(a){return a.inventory>0||a.sold>0})||!!s.current||(s.history||[]).some(function(x){return x.ok})||!!o.project||(o.products||[]).length>0}},
+      {id:'strategy',name:'确定月度重点',desc:'在月度经营台选择 1 项策略，确认成本与效果。',reward:8000,test:function(s){var o=s.operations||{};return !!o.lastFocusPeriod||(o.history||[]).some(function(x){return /^本月重点：/.test(x.text||'')})}},
+      {id:'month',name:'完成首次月结',desc:'先核对待办和现金预测，再推进到下个月。',reward:12000,metric:function(s){return '已结算 '+(s.months||0)+' 个月'},test:function(s){return (s.months||0)>0}}
+    ]},
+    {id:'growth',name:'立足市场',note:'把一次性生意变成可持续的主营业务与渠道。',items:[
+      {id:'main-product',name:'形成主营业务',desc:'发布 1 款自研产品，或让单款代理产品累计售出 200 件，或建成 1 栋自有楼宇。',reward:15000,
+        metric:function(s){return '自研 '+((s.operations||{}).products||[]).length+' 款 · 代理最高 '+Math.max(0,...((s.market||{}).agencies||[]).map(function(a){return a.sold||0}))+' 件 · 自有楼宇 '+builtLots(s).length+' 栋'},
+        test:function(s){return (((s.operations||{}).products)||[]).length>0||((s.market||{}).agencies||[]).some(function(a){return (a.sold||0)>=200})||builtLots(s).length>0}},
+      {id:'second-channel',name:'拓展第二条销售渠道',desc:'把直营门店扩建到 Lv.2，或签约 1 家经销商，或建立 1 条海外渠道。',reward:18000,
+        metric:function(s){var m=s.market||{};return '门店 Lv.'+(((m.store||{}).level)||1)+' · 经销 '+((m.dealers||[]).length)+' 家 · 海外 '+overseasCount(s)+' 条'},
+        test:function(s){var m=s.market||{};return (((m.store||{}).level)||0)>=2||((m.dealers||[]).length>0)||overseasCount(s)>0}},
+      {id:'team-scale',name:'团队扩张到 8 人',desc:'研发、销售与渠道都需要人手支撑。',reward:20000,metric:function(s){return (s.staff||0)+' / 8 人'},test:function(s){return (s.staff||0)>=8}},
+      {id:'net-worth-1',name:'净资产跨过首个台阶',desc:'现金、房产、存货与投资合计达到 '+money0(GOAL_NET_WORTH_1)+' 元。',reward:25000,
+        metric:function(s){return money0(netWorth(s))+' / '+money0(GOAL_NET_WORTH_1)+' 元'},test:function(s){return netWorth(s)>=GOAL_NET_WORTH_1}}
+    ]},
+    {id:'scale',name:'规模扩张',note:'用地产、渠道和产品矩阵把公司做成规模企业。',items:[
+      {id:'estate-1',name:'建成首栋自有楼宇',desc:'在园区买地并完成建设，把办公与经营放进自己的楼里。',reward:30000,metric:function(s){return builtLots(s).length+' / 1 栋 · 自有地块 '+ownedLots(s).length+' 处'},test:function(s){return builtLots(s).length>0}},
+      {id:'portfolio-2',name:'同时经营 2 条业务线',desc:'在售自研与代理产品合计 2 款以上，或自有地块达到 2 处。',reward:40000,
+        metric:function(s){return '在售 '+sellableCount(s)+' 款 · 自有地块 '+ownedLots(s).length+' 处'},test:function(s){return sellableCount(s)>=2||ownedLots(s).length>=2}},
+      {id:'market-15',name:'打进市场主流',desc:'市场份额达到 15%、品牌知名度达到 40，或在年度评选中获奖 1 次。',reward:35000,
+        metric:function(s){var m=s.market||{};return '份额 '+(m.share||0)+'%/15% · 知名度 '+(m.awareness||0)+'/40 · 获奖 '+((s.report||{}).annual||[]).reduce(function(n,x){return n+(x.playerAwards||0)},0)+' 次'},
+        test:function(s){var m=s.market||{};return (m.share||0)>=15||(m.awareness||0)>=40||((s.report||{}).annual||[]).some(function(x){return (x.playerAwards||0)>0})}},
+      {id:'net-worth-2',name:'净资产跨过规模线',desc:'现金、房产、存货与投资合计达到 '+money0(GOAL_NET_WORTH_2)+' 元。',reward:45000,
+        metric:function(s){return money0(netWorth(s))+' / '+money0(GOAL_NET_WORTH_2)+' 元'},test:function(s){return netWorth(s)>=GOAL_NET_WORTH_2}}
+    ]},
+    {id:'legacy',name:'行业领袖',note:'把规模变成行业地位：园区、资本市场与品牌。',items:[
+      {id:'park-3',name:'自有地块达到 3 处',desc:'连片持有园区地块，形成自有科技园区雏形。',reward:50000,metric:function(s){return ownedLots(s).length+' / 3 处'},test:function(s){return ownedLots(s).length>=3}},
+      {id:'ipo',name:'推动公司上市',desc:'满足上市条件后完成公开发行，并承担季度披露与资本治理。',reward:60000,metric:function(s){return ((s.companyFinance||{}).publicCompany)?'已上市':'未上市'},test:function(s){return !!(s.companyFinance||{}).publicCompany}},
+      {id:'brand-70',name:'品牌与份额双领先',desc:'品牌知名度达到 70，同时市场份额达到 25%。',reward:70000,metric:function(s){var m=s.market||{};return '知名度 '+(m.awareness||0)+'/70 · 份额 '+(m.share||0)+'%/25%'},test:function(s){var m=s.market||{};return (m.awareness||0)>=70&&(m.share||0)>=25}},
+      {id:'net-worth-3',name:'净资产跨过行业门槛',desc:'现金、房产、存货与投资合计达到 '+money0(GOAL_NET_WORTH_3)+' 元。',reward:80000,
+        metric:function(s){return money0(netWorth(s))+' / '+money0(GOAL_NET_WORTH_3)+' 元'},test:function(s){return netWorth(s)>=GOAL_NET_WORTH_3}}
+    ]}
+  ];
   function goals(state){
-    ensure(state);var market=state.market||{},operations=state.operations||{},agencies=market.agencies||[],history=operations.history||[];
-    var businessReady=agencies.some(function(a){return a.inventory>0||a.sold>0})||!!state.current||(state.history||[]).some(function(x){return x.ok})||!!operations.project||(operations.products||[]).length>0;
-    var items=[
-      {id:'team',name:'组建第一支团队',desc:'招聘至少 1 名员工；开局不会自动配备人手。',reward:3000,complete:state.staff>0},
-      {id:'business',name:'开展第一项业务',desc:'代理产品完成备货，或承接商业项目、启动自研。',reward:5000,complete:businessReady},
-      {id:'strategy',name:'确定月度重点',desc:'在月度经营台选择 1 项策略，确认成本与效果。',reward:8000,complete:!!operations.lastFocusPeriod||history.some(function(x){return /^本月重点：/.test(x.text||'')})},
-      {id:'month',name:'完成首次月结',desc:'先核对待办和现金预测，再推进到下个月。',reward:12000,complete:state.months>0}
-    ];
-    items.forEach(function(x){x.reward=eraCash(state,x.reward);x.claimed=state.system.guideClaimed.includes(x.id);x.claimable=x.complete&&!x.claimed});
-    var done=items.filter(function(x){return x.complete}).length,pendingRewards=items.filter(function(x){return x.claimable});
-    return {done:done,total:items.length,current:items.find(function(x){return !x.complete})||null,items:items,pendingRewards:pendingRewards}
+    ensure(state);var claimed=state.system.guideClaimed;
+    var rows=goalStages.map(function(stage){
+      var items=stage.items.map(function(it){
+        var complete=!!it.test(state);
+        return {id:it.id,name:it.name,desc:textOf(it.desc,state),reward:eraCash(state,it.reward),metric:it.metric?textOf(it.metric,state):'',complete:complete,claimed:claimed.indexOf(it.id)>=0,claimable:complete&&claimed.indexOf(it.id)<0};
+      });
+      return {id:stage.id,name:stage.name,note:stage.note,done:items.filter(function(x){return x.complete}).length,total:items.length,items:items};
+    });
+    var index=-1;rows.forEach(function(r,i){if(index<0&&r.done<r.total)index=i});
+    var active=index<0?rows.length-1:index,stage=rows[active];
+    var pendingRewards=[];rows.forEach(function(r){r.items.forEach(function(x){if(x.claimable)pendingRewards.push(x)})});
+    return {done:stage.done,total:stage.total,current:stage.items.filter(function(x){return !x.complete})[0]||null,items:stage.items,pendingRewards:pendingRewards,allDone:index<0,
+      stage:{id:stage.id,name:stage.name,note:stage.note,index:active+1,count:rows.length},stages:rows}
   }
   // P2-3 新手奖励结构化：现金奖励在百万级开局里没有体感，领取时追加可见的结构性反馈。
-  var guidePerks={team:{rep:2,label:'声望 +2（小有名气）'},business:{fame:3,label:'知名度 +3（首批客户注意到你）'},strategy:{rep:1,label:'声望 +1（经营有章法）'},month:{fame:2,label:'知名度 +2（平稳起步）'}};
-  function claimGoal(state,id){var item=goals(state).items.find(function(x){return x.id===id});if(!item)return {ok:false,message:'引导目标不存在'};if(!item.complete)return {ok:false,message:'完成目标后才能领取奖励'};if(item.claimed)return {ok:false,message:'该引导奖励已经领取'};state.system.guideClaimed.push(id);Cash.change(state,item.reward,'新手引导奖励');state.rep=Math.min(100,(state.rep||0)+1);var perk=guidePerks[id]||{},extra='';if(perk.rep){state.rep=Math.min(100,(state.rep||0)+perk.rep);extra+='、'+perk.label}if(perk.fame&&state.market){state.market.awareness=Math.min(100,(state.market.awareness||0)+perk.fame);extra+='、'+perk.label}return {ok:true,message:'领取 '+item.name+' 奖励 ¥'+item.reward.toLocaleString()+extra}}
+  var guidePerks={team:{rep:2,label:'声望 +2（小有名气）'},business:{fame:3,label:'知名度 +3（首批客户注意到你）'},strategy:{rep:1,label:'声望 +1（经营有章法）'},month:{fame:2,label:'知名度 +2（平稳起步）'},
+    'main-product':{rep:2,fame:3,label:'声望 +2、知名度 +3（主营业务成形）'},'second-channel':{fame:3,rep:1,label:'声望 +1、知名度 +3（渠道外扩）'},'team-scale':{rep:2,label:'声望 +2（团队成形）'},'net-worth-1':{rep:2,label:'声望 +2（资产上台阶）'},
+    'estate-1':{rep:3,label:'声望 +3（自有楼宇落成）'},'portfolio-2':{fame:3,rep:1,label:'声望 +1、知名度 +3（业务线扩张）'},'market-15':{fame:4,label:'知名度 +4（打进主流市场）'},'net-worth-2':{rep:2,label:'声望 +2（资产上规模）'},
+    'park-3':{rep:3,label:'声望 +3（园区连片）'},ipo:{rep:4,fame:4,label:'声望 +4、知名度 +4（登陆资本市场）'},'brand-70':{fame:5,label:'知名度 +5（行业知名）'},'net-worth-3':{rep:3,label:'声望 +3（行业资产规模）'}};
+  function findGoal(state,id){var found=null;goals(state).stages.forEach(function(r){r.items.forEach(function(x){if(x.id===id)found=x})});return found}
+  function claimGoal(state,id){var item=findGoal(state,id);if(!item)return {ok:false,message:'引导目标不存在'};if(!item.complete)return {ok:false,message:'完成目标后才能领取奖励'};if(item.claimed)return {ok:false,message:'该引导奖励已经领取'};state.system.guideClaimed.push(id);Cash.change(state,item.reward,'阶段目标奖励');state.rep=Math.min(100,(state.rep||0)+1);var perk=guidePerks[id]||{},gotRep=!!perk.rep,gotFame=!!(perk.fame&&state.market);if(gotRep)state.rep=Math.min(100,(state.rep||0)+perk.rep);if(gotFame)state.market.awareness=Math.min(100,(state.market.awareness||0)+perk.fame);return {ok:true,message:'领取 '+item.name+' 奖励 ¥'+item.reward.toLocaleString()+((gotRep||gotFame)?'、'+perk.label:'')}}
   function messages(state){
     ensure(state);var rows=[{id:'welcome',actionable:false,type:'系统',title:'欢迎开始创业',text:'先观察市场、配置团队，再选择采购、自研或商业项目。',target:'home'}],m=state.market||{},f=state.companyFinance||{},o=state.operations||{},event=state.progression&&state.progression.economy&&state.progression.economy.pending;
     (m.orders||[]).filter(function(x){return x.status==='open'}).slice(0,4).forEach(function(x){rows.push({id:'order-'+x.id,type:'市场',title:x.monthsLeft<=0?'订单即将逾期':'待交付客户订单',text:x.customer+'需要 '+x.productName+' × '+x.qty+'，剩余 '+Math.max(0,x.monthsLeft)+' 个月。',target:'market'})});
