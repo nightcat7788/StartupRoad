@@ -77,3 +77,10 @@
 .px-avatar i{display:block}
 .employee-selector .px-avatar{width:28px;height:32px}
 .candidate-card .px-avatar{width:40px;height:45px}
+/* P1 挖角要约警示 + 司龄标签（2026-09-24） */
+.poach-alert{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0;padding:8px 12px;border-radius:8px;font-size:12px}
+.poach-alert.poach{border:1px solid #d9822b;background:#fdf3e7;color:#8a5208}
+.poach-alert.quit{border:1px solid #c94040;background:#fdecec;color:#a32d2d}
+.poach-alert button{min-height:36px;padding:0 12px;border:1px solid currentColor;border-radius:6px;background:transparent;color:inherit;font-weight:700;cursor:pointer}
+.poach-alert.poach button{background:#8a5208;color:#fff}
+.tenure-tag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:8px;background:#e6f6ec;color:#0f6e3f;font-size:10px;font-weight:700}

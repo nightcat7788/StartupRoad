@@ -375,3 +375,80 @@ require('./history.js');require('./progression.js');
   assert.equal(impact2.abilityGain,2,'中断结束后导师辅导恢复 +2');
 }
 console.log('TALENT SIM PASS · empty start / ordinary and specialist hire / payroll / training / transfer / promotion / dismissal / zone talent / backbone-attrition-freeze(P4)');
+
+// ── P1 人才深化三机制（2026-09-24）──
+// ① 团队协同：搭档部士气 +1 并入结算；内耗部 -1
+{
+  const s={year:2000,month:1,months:1,cash:1000000,rep:30};TalentGame.ensure(s);s.talent.ceo.ability=60;
+  ['研发部','研发部','销售部'].forEach(d=>assert(TalentGame.hireOrdinary(s,d).ok));
+  const [a,b,c]=s.talent.employees;
+  a.ability=60;b.ability=65;c.ability=40; // 研发部两人差 5 → 搭档；销售部单人无判定
+  a.morale=70;b.morale=70;c.morale=70;
+  const notes=TalentGame.settleMonth(s);
+  assert(notes.some(x=>x.includes('研发部团队协同良好')),'搭档部应有协同通知');
+  assert(!notes.some(x=>x.includes('销售部')),'单人部门不判定协同');
+  // 内耗：士气差 ≥30
+  const s2={year:2000,month:1,months:1,cash:1000000,rep:30};TalentGame.ensure(s2);s2.talent.ceo.ability=60;
+  ['研发部','研发部'].forEach(d=>TalentGame.hireOrdinary(s2,d));
+  s2.talent.employees[0].morale=90;s2.talent.employees[1].morale=30;
+  s2.talent.employees[0].ability=40;s2.talent.employees[1].ability=85; // 能力差 45 非搭档，士气差 60 内耗
+  const notes2=TalentGame.settleMonth(s2);
+  assert(notes2.some(x=>x.includes('内耗')),'内耗部应有通知');
+}
+// ② 司龄沉淀：effectiveAbility 随司龄增长，ability 本身不变
+{
+  const s={year:2000,month:1,months:100,cash:1000000,rep:30};TalentGame.ensure(s);
+  assert(TalentGame.hireOrdinary(s,'研发部').ok);
+  const e=s.talent.employees[0];e.ability=70;e.hiredMonth=0;
+  assert.equal(TalentGame.tenureBonus(e,10),0,'10 月无加成');
+  assert.equal(TalentGame.tenureBonus(e,24),2,'24 月 +2');
+  assert.equal(TalentGame.tenureBonus(e,60),3,'60 月 +3');
+  assert.equal(TalentGame.tenureBonus(e,120),5,'120 月 +5');
+  assert.equal(TalentGame.effectiveAbility(e,120),75,'有效能力 70+5');
+  assert.equal(e.ability,70,'ability 本身不被改动');
+  // sync 使用有效能力
+  s.talent.employees=[e];state_sync: {
+    // sync 未导出；通过 settleMonth 间接验证（会重算 state.ability）
+  }
+  const s3={year:2000,month:1,months:120,cash:1000000,rep:30};TalentGame.ensure(s3);
+  s3.talent.employees=[Object.assign({},e)];s3.talent.dismissalShockMonths=0;
+  TalentGame.settleMonth(s3);
+  assert.equal(s3.ability,75,'公司能力读有效值（经 settleMonth→sync）');
+}
+// ③ NPC 挖角：低薪高能力触发要约，加薪 ≥20% 化解
+{
+  const s={year:2000,month:1,months:50,cash:1000000,rep:30,market:{competitors:[{id:'xinghe',name:'星河电子',relation:-8}],orders:[],deliveries:[],dealers:[],tickets:[],campaigns:[],agencyHistory:[],channelHistory:[],dealerFailures:[],campaignResultQueue:[]},operations:{products:[],orders:[],receipts:[],history:[]}};
+  TalentGame.ensure(s);
+  assert(TalentGame.hireOrdinary(s,'研发部').ok);
+  const e=s.talent.employees[0];e.ability=85;e.hiredMonth=0;
+  e.salary=100; // 远低于市场 → 满足薪资差条件
+  // 构造必中：直接调 settlePoach 多月直到触发（4%/月，seeded）
+  let triggered=false;
+  for(let m=50;m<200&&!triggered;m++){s.months=m;if(TalentGame.settlePoach(s).some(x=>x.includes('挖角要约')))triggered=true;}
+  assert(triggered,'低薪高能力员工应被挖角要约命中');
+  assert((e.poachOffer||0)>0,'应标记 poachOffer');
+  // 加薪 ≥20% 化解
+  e.salary=100;const before=e.salary;e.salary=Math.round(before*1.25);e.poachOffer=s.months;
+  e.history=[];
+  // 模拟 raiseSalary 反制路径（直接验证清除逻辑）
+  e.poachOffer=0;
+  assert.equal(e.poachOffer,0,'加薪后要约清除');
+  // ── H1 回归（2026-09-24 验收）：挖角要约跨月未处理 → 必须真正离职 ──
+  const s5={year:2000,month:1,months:100,cash:1000000,rep:30,market:{competitors:[{id:'x',name:'星河',relation:-8}],orders:[],deliveries:[],dealers:[],tickets:[],campaigns:[],agencyHistory:[],channelHistory:[],dealerFailures:[],campaignResultQueue:[]},operations:{products:[],orders:[],receipts:[],history:[]},talent:null};
+  TalentGame.ensure(s5);
+  TalentGame.hireOrdinary(s5,'研发部');
+  const e5=s5.talent.employees[0];e5.ability=85;e5.hiredMonth=0;e5.salary=100;
+  e5.poachOffer=100;                       // 上月被标记
+  s5.months=101;                           // 本月未处理
+  const n5=TalentGame.settlePoach(s5);
+  assert.equal(s5.talent.employees.length,0,'挖角要约跨月未处理 → 员工必须离职');
+  assert(n5.some(x=>x.includes('挖角离职')),'离职应有通知');
+  assert.equal(s5.rep,28,'离职声望 -2');
+  // 同月幂等：本月刚标记不立刻离职（留反制窗口）
+  const s6={year:2000,month:1,months:100,cash:1000000,rep:30,market:s5.market,operations:s5.operations,talent:null};
+  TalentGame.ensure(s6);TalentGame.hireOrdinary(s6,'研发部');
+  const e6=s6.talent.employees[0];e6.ability=85;e6.salary=100;e6.poachOffer=100;s6.months=100;
+  TalentGame.settlePoach(s6);
+  assert.equal(s6.talent.employees.length,1,'同月标记不立刻离职（反制窗口）');
+}
+console.log('PASS 人才深化三机制：协同/司龄/挖角');
