@@ -1,0 +1,172 @@
+// 布局病理巡检：专门抓 ui-sweep 抓不到、但玩家一眼就能看见的三类 CSS 病。
+//
+// 为什么单开一个工具：
+//   1) 竖排文本 —— 文本节点作为网格容器的直接子项，被自动排进 18px 首列，一个字一行。
+//      （2026-09-25 真实报障：自研立项的"技术授权"卡片就是这个，卡片还同时缺 grid-column 被挤进窄列）
+//   2) 复选框/单选被全局触控规则撑成大方块 —— 全局 min-height:44px 泄漏进小控件。
+//   3) 内容被 overflow:hidden 的父容器横向裁掉且无法滚动 —— 数据永远看不到。
+//
+// 这三类都不会触发 JS 异常、不会让页面变短、也不会产生横向溢出，
+// 所以 ui-sweep / layout-width-test / browser-test 全部会"通过"，只有人眼能发现。
+// 因此这里全部改成量化判定（几何 + computed style），不依赖看图。
+//
+// 用法：node tools/layout-pathology.mjs
+import {mkdtempSync, readFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join, resolve} from 'node:path';
+import {spawn} from 'node:child_process';
+import {pathToFileURL} from 'node:url';
+
+const root = resolve(import.meta.dirname, '..');
+const entry = pathToFileURL(join(root, 'remake', 'index.html')).href;
+const CHROME = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+const profile = mkdtempSync(join(tmpdir(), 'zgc-pathology-'));
+const browser = spawn(CHROME, ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu',
+  '--no-first-run', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'], {stdio: 'ignore'});
+
+let port;
+for (let i = 0; i < 150; i++) {
+  try { port = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]; break; } catch { await wait(80); }
+}
+if (!port) { console.error('无法启动 Chrome'); browser.kill(); process.exit(1); }
+
+const target = await (await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, {method: 'PUT'})).json();
+const ws = new WebSocket(target.webSocketDebuggerUrl);
+let id = 0;
+const pending = new Map();
+const pageErrors = [];
+ws.addEventListener('message', e => {
+  const m = JSON.parse(e.data);
+  if (m.id) { const p = pending.get(m.id); if (p) { pending.delete(m.id); m.error ? p.reject(Error(m.error.message)) : p.resolve(m.result); } }
+  else if (m.method === 'Runtime.exceptionThrown') pageErrors.push((m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text || '').split('\n')[0]);
+});
+await new Promise((r, j) => { ws.addEventListener('open', r); ws.addEventListener('error', j); });
+const send = (method, params = {}) => new Promise((r, j) => { const i = ++id; pending.set(i, {resolve: r, reject: j}); ws.send(JSON.stringify({id: i, method, params})); });
+const evaluate = async expr => {
+  const r = await send('Runtime.evaluate', {expression: expr, returnByValue: true, awaitPromise: true});
+  if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+  return r.result.value;
+};
+
+await send('Runtime.enable');
+await send('Page.enable');
+await send('Page.navigate', {url: entry});
+await wait(1000);
+await evaluate(`(()=>{document.getElementById('company-input').value='病理巡检';document.getElementById('ceo-input').value='林远';document.getElementById('new-game').click();return 1})()`);
+await wait(600);
+
+// 中局状态：空公司走的渲染分支和有数据完全不同，必须长出真实数据再巡检。
+await send('Emulation.setDeviceMetricsOverride', {width: 1280, height: 900, deviceScaleFactor: 1, mobile: false});
+await wait(200);
+await evaluate(`(async()=>{
+  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  const start=GameRemake.state().months;
+  for(let i=0;i<40;i++){
+    if(GameRemake.state().months-start>=96)break;
+    if(!GameRemake.runMonths(6))break;
+    await sleep(40);
+    let g=0;const m=document.getElementById('dialog-mask');
+    while(m&&!m.hidden&&g++<8){document.getElementById('dialog-close').click();await sleep(25)}
+  }
+  return 1})()`);
+await evaluate(`(()=>{
+  const s=GameRemake.state();
+  for(const dept of ['研发部','销售部','生产部'])try{TalentGame.hireOrdinary(s,dept)}catch(e){}
+  for(const [type,name] of [['software','巡检软件'],['hardware','巡检硬件'],['game','巡检游戏']]){
+    try{const st=OperationsGame.startProduct(s,name,type,{});
+      if(st.ok){s.operations.project.status='ready';s.operations.project.scopeBudgetRemaining=0;OperationsGame.release(s,'quiet')}}catch(e){}}
+  const first=(s.operations.products||[])[0];
+  if(first)try{OperationsGame.queueProduction(s,first.id,30)}catch(e){}
+  try{CompanyGame.addReceivable(s,{sourceId:'SWEEP',customer:'巡检客户',amount:120000,dueMonths:2,reliability:80})}catch(e){}
+  try{MarketGame.applyPatent(s)}catch(e){}
+  GameRemake.setOperationsView('console');
+  return 1})()`);
+
+// 判定全部量化。注意排除"视觉隐藏"容器：响应式表格把 thead 做成
+// position:absolute;width:1px;clip-path:inset(50%) 是标准无障碍写法，不是裁切病。
+const PROBE = `(()=>{
+  const hiddenAncestor=el=>{
+    for(let p=el.parentElement,i=0;p&&i<4;p=p.parentElement,i++){
+      const cs=getComputedStyle(p),r=p.getBoundingClientRect();
+      if(cs.clipPath&&cs.clipPath!=='none')return true;
+      if(cs.position==='absolute'&&r.width<=2&&r.height<=2)return true;
+      if(p.getAttribute('aria-hidden')==='true')return true;
+      if(cs.display==='none')return true;
+    }
+    return false;
+  };
+  const out={vertical:[],inflated:[],clipped:[]};
+  for(const el of document.querySelectorAll('#game *, .dialog *')){
+    const cs=getComputedStyle(el);
+    if(cs.display==='none'||cs.visibility==='hidden'||cs.opacity==='0')continue;
+    const r=el.getBoundingClientRect();
+    if(!r.width||!r.height)continue;
+    const hasChild=[...el.childNodes].some(n=>n.nodeType===1);
+    const txt=hasChild?'':(el.textContent||'').trim();
+    if(txt.length>=4&&r.width<34&&r.height>=r.width*2&&r.height>=44&&!hiddenAncestor(el))
+      out.vertical.push({cls:String(el.className||'').slice(0,32),txt:txt.slice(0,20),w:Math.round(r.width),h:Math.round(r.height),pcols:getComputedStyle(el.parentElement).gridTemplateColumns});
+    if(el.tagName==='INPUT'&&/checkbox|radio/.test(el.type)&&(r.height>26||r.width>26))
+      out.inflated.push({id:el.id,w:Math.round(r.width),h:Math.round(r.height)});
+    const p=el.parentElement;
+    if(p&&p!==document.body&&!hiddenAncestor(el)){
+      const pcs=getComputedStyle(p),pr=p.getBoundingClientRect();
+      if(/hidden|clip/.test(pcs.overflowX)&&/visible|hidden|clip/.test(pcs.overflowY)&&r.right>pr.right+2&&p.scrollWidth<=p.clientWidth+1)
+        out.clipped.push({cls:String(el.className||'').slice(0,32),tag:el.tagName.toLowerCase(),over:Math.round(r.right-pr.right)});
+    }
+  }
+  return JSON.stringify(out);})()`;
+
+const MODULES = [['home', '经营'], ['operations', '经营室'], ['market', '市场'], ['company', '公司'], ['talent', '人才'], ['report', '报表']];
+const problems = [];
+let checked = 0;
+
+async function sweep(width, label) {
+  await send('Emulation.setDeviceMetricsOverride', {width, height: 900, deviceScaleFactor: 1, mobile: width < 500});
+  await wait(250);
+  console.log(`\n[${label} · ${width}px]`);
+  for (const [page, pageLabel] of MODULES) {
+    await evaluate(`document.querySelector('#primary-nav button[data-page="${page}"]').click()`);
+    await wait(160);
+    const count = await evaluate(`document.querySelectorAll('.module-tabs button').length`);
+    if (!count) { await collect(pageLabel + '(无子视图)', width); continue; }
+    for (let i = 0; i < count; i++) {
+      const lab = await evaluate(`(()=>{const b=[...document.querySelectorAll('.module-tabs button')][${i}];if(!b)return '';b.click();return b.textContent.trim()})()`);
+      await wait(120);
+      await collect(`${pageLabel}/${lab}`, width);
+    }
+  }
+}
+
+async function collect(where, width) {
+  checked++;
+  const res = JSON.parse(await evaluate(PROBE));
+  const lines = [];
+  if (res.vertical.length) lines.push('竖排文本:' + JSON.stringify(res.vertical.slice(0, 3)));
+  if (res.inflated.length) lines.push('复选/单选被撑大:' + JSON.stringify(res.inflated.slice(0, 3)));
+  if (res.clipped.length) lines.push('不可滚动的横向裁切:' + JSON.stringify(res.clipped.slice(0, 3)));
+  if (!lines.length) return;
+  console.log(`  ✗ ${where.padEnd(18)} ${lines.join(' || ').slice(0, 240)}`);
+  problems.push(`${width}px ${where}: ${lines.join(' / ')}`);
+}
+
+try {
+  await sweep(1280, '中局');
+  await sweep(390, '中局');
+} catch (e) {
+  problems.push('巡检异常: ' + e.message.split('\n')[0]);
+}
+
+browser.kill();
+console.log('\n' + '='.repeat(56));
+if (pageErrors.length) {
+  console.log('页面级 JS 异常:');
+  for (const e of [...new Set(pageErrors)].slice(0, 5)) console.log('  ! ' + e);
+}
+if (problems.length) {
+  console.error(`LAYOUT PATHOLOGY FAIL (${problems.length})`);
+  for (const p of problems) console.error('  ✗ ' + p);
+  process.exit(1);
+}
+console.log(`LAYOUT PATHOLOGY PASS · ${checked} 个视图 × 2 宽度 · 无竖排文本 / 无被撑大的复选框 / 无不可滚动裁切`);

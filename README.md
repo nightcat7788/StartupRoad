@@ -5,7 +5,7 @@
 ## 状态（2026-09-25）
 
 - **长局护栏 14/24 存活 · 领先对手 4.32×**（≥2 / ≤8× 达标），四阶段 16 项目标链全部走完
-- **全链回归** `npm run test:remake` EXIT=0（24 脚本 · 约 2.5 分钟）；`npm run release:gate` EXIT=0
+- **全链回归** `npm run test:remake` EXIT=0（26 脚本 · 约 3 分钟）；`npm run release:gate` EXIT=0
 - 内容层已闭环：世界事件 84 条覆盖 43 年、牌照 12 / 经销商 8 / 收购 6 / 租户 10 / 广告渠道 9 / 课程 8 / 成就 19
 - 自研产品五轨化 + 生态配套（synced/ahead/delayed/obsolete/pending 五档需求系数）
 - **音效系统**：Web Audio 程序化合成 14 个音效，零音频素材
@@ -37,6 +37,7 @@ node remake/operations-test.js          # 模型层（17 子模块）
 node remake/long-run-balance-test.js    # 长局护栏（43 年 × 23 策略）
 node remake/operations-browser-test.js  # 浏览器测（43 子视图 · 26ms 切换）
 node layout-width-test.js               # 11 宽度 × 6 页面无溢出
+node tools/layout-pathology.mjs         # 76 视图 × 2 宽度：竖排文本 / 控件被撑大 / 不可滚动裁切
 ```
 
 ## 文档索引
@@ -66,7 +67,7 @@ node layout-width-test.js               # 11 宽度 × 6 页面无溢出
 ### 改源代码后必做
 1. `node tools/bundle-remake.mjs` — 重新合并 `bundle.css` / `bundle.js`（21 CSS + 13 JS）
    改 CSS 时顺序是 `tools/legibility-floor.mjs` → `bundle-remake.mjs` → 全链
-2. `npm run test:remake` — 全链回归（24 脚本）
+2. `npm run test:remake` — 全链回归（26 脚本）
 
 ### 长局护栏
 - `long-run-balance-test` ≥2 存活路线、领先对手资产倍数 ≤8×
@@ -77,6 +78,12 @@ node layout-width-test.js               # 11 宽度 × 6 页面无溢出
 ### 新增函数前先 grep 同名（app.js 专项）
 - 函数声明**后者胜出**；多个 `Object.assign(window.GameRemake,…)` 块之间同名键会互相覆盖
 - 曾因新增 `reviewRetire` 撞上"产品退市"同名函数，两边一起坏（按钮无反应且静默）
+
+### 网格容器的直接子项陷阱（CSS 专项）
+- 文本节点 / `<em>` / `<small>` 作为 grid 容器直接子项，会被自动排进**首列**（常是 18px 图标列）→ 竖排单字
+- 卡片类元素别忘了 `grid-column:1/-1`，否则被挤进窄列
+- 全局 `min-height:44px` 触控规则会泄漏进复选框 → 小控件显式 `min-height:0`
+- 这三类不报错、页面不溢出、UI 巡检也全绿，只有人眼能发现 → 由 `tools/layout-pathology.mjs` 量化守住
 
 ### 硬守护
 - `cash.js` 非有限数直接 throw，每回合 `opening + net - closing < .01`，账必平
