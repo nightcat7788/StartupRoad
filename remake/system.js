@@ -21,8 +21,17 @@
     {id:'portfolio',name:'产品矩阵',desc:'同时运营 2 款在售自研产品，形成互补产品线。',reward:3000,honor:2,fame:2,test:function(s){return ((s.operations||{}).products||[]).filter(function(x){return x.status==='active'}).length>=2}},
     {id:'breakthrough',name:'市场突破',desc:'品牌知名度达到 50，市场份额达到 20%。',reward:4000,honor:3,fame:0,test:function(s){return ((s.market||{}).awareness||0)>=50&&((s.market||{}).share||0)>=20}},
     {id:'network',name:'渠道布局',desc:'签订 2 家经销商或建立 1 条海外销售渠道。',reward:4500,honor:2,fame:0,test:function(s){return ((s.market||{}).dealers||[]).length>=2||(s.companyFinance&&((s.companyFinance.overseasChannels||[]).length+(s.companyFinance.overseasVentures||[]).length>0))}},
-    {id:'longevity',name:'持续经营',desc:'经营满 5 年，并完成过至少一次月结。',reward:5500,honor:3,fame:0,test:function(s){return (s.months||0)>=60&&((s.report||{}).months||[]).length>0}}
-  ];
+    {id:'longevity',name:'持续经营',desc:'经营满 5 年，并完成过至少一次月结。',reward:5500,honor:3,fame:0,test:function(s){return (s.months||0)>=60&&((s.report||{}).months||[]).length>0}},
+
+    // ── 成就扩容（2026-09-24）：11→18，覆盖新系统与叙事时刻 ──
+    {id:'hnte-cert',name:'高新技术企业',desc:'通过高新技术企业认定，研发型公司的身份认证。',reward:12000,honor:4,test:function(s){return !!(s.companyFinance&&s.companyFinance.hnte&&s.companyFinance.hnte.valid)}},
+    {id:'equity-first',name:'股权绑定',desc:'第一次授予核心成员虚拟股权——用未来留住现在。',reward:8000,honor:3,test:function(s){return ((s.talent||{}).employees||[]).some(function(e){return e.equityGrant})}},
+    {id:'poach-defend',name:'守土有责',desc:'在挖角要约期内成功加薪挽留核心成员。',reward:6000,honor:3,test:function(s){return JSON.stringify((s.talent||{}).history||[]).indexOf('加薪挽留成功')>=0}},
+    {id:'festival-exhibit',name:'电脑节参展商',desc:'在中关村电脑节租展位参展，站上时代舞台。',reward:9000,honor:4,test:function(s){return JSON.stringify((s.report||{}).chronicle||[]).indexOf('电脑节')>=0}},
+    {id:'y2k-hero',name:'千年虫幸存者',desc:'完成一次千年虫系统修复项目——世纪之交的关键一单。',reward:10000,honor:4,test:function(s){return ((s.history||[]).some(function(x){return x.name&&x.name.indexOf('千年虫')>=0}))}},
+    {id:'annual-goal',name:'说到做到',desc:'完成一次自设年度目标。',reward:5000,honor:3,test:function(s){var g=(s.report||{}).annualGoal;return !!(g&&g.settled&&s.report.months&&s.report.months.some(function(m){return m.year===g.year}))}},
+    {id:'anniversary-20',name:'二十年老店',desc:'公司成立 20 周年——中关村见证了你的名字。',reward:15000,honor:5,test:function(s){return ((s.report||{}).anniversaryDone||[]).indexOf(20)>=0}},
+    {id:'full-era',name:'完整时代',desc:'从 1984 一路经营到 2027 年——亲历整个信息时代。',reward:20000,honor:6,test:function(s){return (s.months||0)>=516}},  ];
   function ensure(state){if(!state.system)state.system={read:[],claimed:[],guideClaimed:[],settings:{density:'comfortable',motion:true},guideSeen:false};var x=state.system;if(!Array.isArray(x.read))x.read=[];if(!Array.isArray(x.claimed))x.claimed=[];if(!Array.isArray(x.guideClaimed))x.guideClaimed=[];if(!x.settings)x.settings={density:'comfortable',motion:true};return state}
   function achievements(state){ensure(state);return achievementDefs.map(function(a){return Object.assign({},a,{reward:eraCash(state,a.reward),complete:!!a.test(state),claimed:state.system.claimed.includes(a.id)})})}
   function claim(state,id){var a=achievements(state).find(function(x){return x.id===id});if(!a)return {ok:false,message:'成就不存在'};if(!a.complete)return {ok:false,message:'尚未满足成就条件'};if(a.claimed)return {ok:false,message:'奖励已经领取'};state.system.claimed.push(id);if(a.reward>0){Cash.change(state, a.reward, "成就奖励");}state.rep=Math.min(100,(state.rep||0)+1+(a.honor||0));if(a.fame&&state.market)state.market.awareness=Math.min(100,(state.market.awareness||0)+a.fame);return {ok:true,message:'领取 '+a.name+' 奖励：'+(a.reward>0?'¥'+a.reward.toLocaleString()+'、':'')+'声望 +'+(1+(a.honor||0))+(a.fame?'、知名度 +'+a.fame:'')}}
