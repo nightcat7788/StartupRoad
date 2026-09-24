@@ -142,6 +142,29 @@
   // 单一可调旋钮 STORE_RENT_FLOOR：1 = 回到固定月租，0.5 = 卖不动只付半租。
   var STORE_RENT_FLOOR=0.5;
   function storeAchievement(store){var v=Number(store&&store.lastAchievement);return Number.isFinite(v)?Math.max(0,Math.min(1,v)):0}
+  // 细节②（2026-09-24）：库存持有成本——囤货不再免费。
+  // 计提 = Σ(在库数量 × 单位成本) × 0.8%/月（仓储/资金占用/跌价代理）。
+  // quote 供月结预览与执行同口径调用（预览==执行铁律）；现金不足时豁免并提示清库存。
+  var INVENTORY_HOLDING_RATE=.008;
+  function inventoryHoldingQuote(state){
+    ensure(state);
+    var total=0;
+    catalog(state).forEach(function(p){
+      var rec=item(state,p.key);if(!rec||!rec.record)return;
+      var qty=Math.max(0,Number(rec.record.inventory)||0);
+      if(!qty)return;
+      var unit=p.source==='agency'?rec.record.cost:(window.OperationsGame&&OperationsGame.types&&OperationsGame.types[rec.record.type]?OperationsGame.baseUnitCost(state,rec.record):rec.record.cost||0);
+      total+=qty*unit;
+    });
+    var cost=Math.round(total*INVENTORY_HOLDING_RATE/10)*10;
+    return {inventoryValue:Math.round(total),rate:INVENTORY_HOLDING_RATE,cost:cost};
+  }
+  function settleInventoryHolding(state,notices){
+    var q=inventoryHoldingQuote(state);
+    if(q.cost<=0)return;
+    if(state.cash<q.cost){notices.push('库存持有费用不足支付（需 '+q.cost.toLocaleString()+'），本月豁免但需尽快清库存');return}
+    Cash.change(state,-q.cost,'库存持有');
+  }
   function storeRentDue(state,level){var m=state&&state.market,store=m&&m.store;if(!store)return 0;if(store.rentCreditMonths>0||storeStockOnHand(state)<=0)return 0;var lv=level==null?store.level:level,base=storeRent(lv,state.year);var value=base*(STORE_RENT_FLOOR+(1-STORE_RENT_FLOOR)*storeAchievement(store));return Math.round(value/10)*10}
   // 门店在库货量（**未**扣经销承诺）。零在库 = 货架全空，门店实际没有在营业，
   // 此时继续按整店收租等于隐形抽血（"营业却不补货"的空店每月纯负现金流）。
@@ -246,7 +269,13 @@ function recordProductSale(state,record,qty,revenue){if(!record||!qty)return;var
   function storeSalesTarget(state,capacity,factor,multiplier){var scale=window.HistoryGame&&HistoryGame.marketScale?HistoryGame.marketScale(state.year):1;return Math.max(0,Math.round(capacity*factor*multiplier*scale))}
   // 满意度必须真的进需求：它是门店策略的代价与收益载体，否则推广透支口碑只是一句空话。
   function satisfactionFactor(m){var value=Number(m&&m.satisfaction);if(!Number.isFinite(value))value=82;return Math.max(.9,Math.min(1.02,.9+value/1250))}
-  function storeDemandFactor(state,awareness){var m=state.market,leaseBoost=((state.estate&&state.estate.leases)||[]).filter(function(x){return x.type==='retail'&&!x.arrears}).length*.2,regionBoost=window.EstateGame&&EstateGame.regionEffects?EstateGame.regionEffects(state).sales:1;return Math.max(.5,Math.min(1.6,(55+awareness+Math.max(4,m.share))/100))*(1+leaseBoost)*regionBoost*channelTalentMultiplier(state)*monthlyDemandMultiplier(state)*satisfactionFactor(m)}
+  // 细节①（2026-09-24）：客户关系接入订单需求——关系是复购与转介绍的代理变量。
+  // 0 → ×0.90（陌生客户）；50 → ×1.025；100 → ×1.15（老客户带单）。
+  // 由来：relations 此前有 9 处写入点（订单补救/工单/经销/大客户/委托）却无任何经济消费——
+  // 玩家被扣了关系值却看不到代价，属性沦为幽灵。斜率对齐 satisfaction 的 0.9-1.02 档但上限更高
+  // （关系靠长期履约积累，理应比满意度回报更厚）。
+  function relationsFactor(m){var value=Number(m&&m.relations);if(!Number.isFinite(value))value=0;return Math.max(.9,Math.min(1.15,.9+value/667))}
+  function storeDemandFactor(state,awareness){var m=state.market,leaseBoost=((state.estate&&state.estate.leases)||[]).filter(function(x){return x.type==='retail'&&!x.arrears}).length*.2,regionBoost=window.EstateGame&&EstateGame.regionEffects?EstateGame.regionEffects(state).sales:1;return Math.max(.5,Math.min(1.6,(55+awareness+Math.max(4,m.share))/100))*(1+leaseBoost)*regionBoost*channelTalentMultiplier(state)*monthlyDemandMultiplier(state)*satisfactionFactor(m)*relationsFactor(m)}
   function storeDiagnosis(state,strategyId){
     ensure(state);
     var m=state.market,store=m.store,selected=strategyId||store.strategy,strategy=storeStrategies[selected]||storeStrategies.balanced;
@@ -270,7 +299,7 @@ function recordProductSale(state,record,qty,revenue){if(!record||!qty)return;var
     if(dealerShortfall)reason+=' 经销合同仍缺 '+dealerShortfall+' 件，月结可能断供。';
     if(rentDue>0)reason+=' 本月租金 ¥'+rentDue.toLocaleString()+'：月租 ¥'+storeRent(levelKey, state.year).toLocaleString()+' × 上月达成 '+Math.round(achievement*100)+'%，卖得越接近目标越接近全租，未动销时只付半租。';
     var message=!storeStrategies[selected]?'经营策略不存在':strategyId&&store.lastStrategyMonth===state.months?'本月已经执行过门店策略':state.cash<strategyCost?'现金不足，还缺 '+(strategyCost-state.cash).toLocaleString()+' 元':'';
-    return {strategyId:selected,strategy:strategy,traffic:traffic,sales:sales,revenue:revenue,conversion:conversion,inventory:inventory,reservedInventory:reservedInventory,dealerShortfall:dealerShortfall,coverageDays:coverage,awarenessAfter:awarenessAfter,satisfactionAfter:satisfactionAfter,cost:strategyCost,multiplier:strategyMultiplier,streak:storeStrategyStreak(state,selected),satisfactionDelta:fresh?strategy.satisfaction:0,cashAfterAction:cashAfterAction,cashAfter:cashAfterAction-(canOperate?rentDue:0)+revenue,safetyCash:state.companyFinance&&state.companyFinance.safetyCash||0,recommendation:recommendation,reason:reason,canOperate:canOperate,rentDue:rentDue,rentBase:storeRent(levelKey, state.year),rentAchievement:achievement,canRun:!message,message:message}
+    return {strategyId:selected,strategy:strategy,traffic:traffic,sales:sales,revenue:revenue,conversion:conversion,inventory:inventory,reservedInventory:reservedInventory,dealerShortfall:dealerShortfall,coverageDays:coverage,awarenessAfter:awarenessAfter,satisfactionAfter:satisfactionAfter,cost:strategyCost,multiplier:strategyMultiplier,streak:storeStrategyStreak(state,selected),satisfactionDelta:fresh?strategy.satisfaction:0,cashAfterAction:cashAfterAction,cashAfter:cashAfterAction-(canOperate?rentDue:0)+revenue-(state.cash>=inventoryHoldingQuote(state).cost?inventoryHoldingQuote(state).cost:0),safetyCash:state.companyFinance&&state.companyFinance.safetyCash||0,recommendation:recommendation,reason:reason,canOperate:canOperate,rentDue:rentDue,rentBase:storeRent(levelKey, state.year),rentAchievement:achievement,canRun:!message,message:message}
   }
   function upgradeStore(state){ensure(state);var store=state.market.store,next=store.level+1,plan=storeLevels[next];if(!plan)return {ok:false,message:'销售店已经达到最高等级'};if(store.pendingLevel)return {ok:false,message:'门店扩建正在进行'};var cost=storeRent(next, state.year)*2;if(state.cash<cost)return {ok:false,message:'现金不足，无法预付两个月租金'};Cash.change(state, -((cost)), "门店建设");store.pendingLevel=next;store.monthsLeft=1;store.rentCreditMonths=2;store.history.unshift({date:state.year+'年'+state.month+'月',text:'启动扩建至 '+plan.name});return {ok:true,message:'门店扩建已启动，下个月生效'}}
   function setStoreStrategy(state,id){ensure(state);var store=state.market.store,plan=storeStrategies[id];if(!plan)return {ok:false,message:'经营策略不存在'};if(store.lastStrategyMonth===state.months)return {ok:false,message:'本月已经执行过门店策略'};var cost=storeStrategyCost(state,id),multiplier=storeStrategyMultiplier(state,id),streak=storeStrategyStreak(state,id);if(state.cash<cost)return {ok:false,message:'现金不足，无法执行该策略'};Cash.change(state, -((cost)), "门店策略");store.strategy=id;store.strategyMonths=1;store.lastStrategyMonth=state.months;store.lastStrategy=id;store.strategyStreak=streak;store.strategyMultiplier=multiplier;store.strategyCost=cost;if(id==='promote')state.market.awareness=Math.min(100,state.market.awareness+5);state.market.satisfaction=Math.max(0,Math.min(100,(Number(state.market.satisfaction)||0)+plan.satisfaction));store.history.unshift({date:state.year+'年'+state.month+'月',text:'执行'+plan.name});return {ok:true,message:plan.name+'已生效，将影响下次月结'}}
@@ -494,6 +523,27 @@ row.licensees=survivors;var mode=patentModes[row.strategy]||patentModes.closed;i
       track:trackDisplay,trackName:prof.name,lifeMonths:prof.lifeMonths,decayPerMonth:decay,bonusMonths:bonus,
       maintenanceCount:Number(record.maintenanceCount)||0,maintenanceDemandBoost:Number(record.maintenanceDemandBoost)||0};
   }
+  // 细节③（2026-09-24）：销量归因——把黑盒需求公式拆给玩家看（纯读，UI 消费）。
+  // 返回各因子的当前值与乘数贡献，产品线页/调价弹窗可直接渲染。
+  function demandAttribution(state,record){
+    ensure(state);
+    var own=record&&record.id&&state.operations&&Array.isArray(state.operations.products)?state.operations.products.find(function(p){return p.id===record.id}):null;
+    var m=state.market||{};
+    var eco=1;if(own&&own.ecosystem&&own.ecosystem.kind==='npc_product')eco=ecosystemStatus(state,own).volume;
+    if(own&&window.ReportGame&&ReportGame.licenseDemandBonus)eco*=ReportGame.licenseDemandBonus(state,own);
+    return {
+      priceElasticity:priceDemand(state,record,record.price),
+      marketFit:Math.max(.75,Math.min(1.25,(record.marketFit||100)/100)),
+      concept:record.conceptDemand||1,
+      lifecycle:(record.releasedYear||record.released||record.relaunchedAt)?productLifecycle(state,record).factor:1,
+      ecosystem:Math.round(eco*1000)/1000,
+      satisfaction:satisfactionFactor(m),
+      relations:relationsFactor(m),
+      fans:fansDemandFactor(m),
+      launch:(record.launchDemandMonths>0?((record.launchDemand||100)/100)*(record.launchDemandMonths/(record.launchDemandTotalMonths||2)):1),
+      total:Math.round(productDemand(state,record)*(record.launchDemandMonths>0?((record.launchDemand||100)/100)*(record.launchDemandMonths/(record.launchDemandTotalMonths||2)):1)*1000)/1000
+    };
+  }
   function productDemand(state,record){var maintenanceBoost=record.maintenanceDemandBoost>0?(1+record.maintenanceDemandBoost):1;
     // 2026-09-24 生态销量系数（阶段 2 落地）：自研产品配套 NPC 平台/产品，按是否同代分档。
     // 配套目标消失（NPC 退市或玩家选了未来产品）→ ×1.0；同代 → ×1.3；落后 ≥2 代 → ×1.1；NPC 已退市 → ×0.6。
@@ -535,7 +585,7 @@ row.licensees=survivors;var mode=patentModes[row.strategy]||patentModes.closed;i
     m.tickets.forEach(function(t){if(t.status==='open'){t.monthsLeft--;if(t.monthsLeft<0){t.status='overdue';state.rep=Math.max(0,state.rep-1);m.relations--;m.satisfaction=Math.max(0,m.satisfaction-5);notices.push(t.customer+'售后工单已超期')}}});
     m.maintenanceJobs.forEach(function(job){job.monthsLeft--;if(job.monthsLeft<=0){var p=ownProduct(state,job.productId),plan=maintenancePlans[job.planId];if(p&&plan){var before={score:p.score,defects:p.defects,marketFit:p.marketFit},after=maintenanceEffect(p,plan);Object.assign(p,after);var result=plan.name+'完成：品质 +'+(after.score-before.score)+'，缺陷 '+(after.defects-before.defects)+'，契合 +'+(after.marketFit-before.marketFit);p.lifecycleHistory.unshift({date:state.year+'年'+state.month+'月',text:result});notices.push('《'+p.name+'》'+result)}}});
     m.maintenanceJobs=m.maintenanceJobs.filter(function(x){return x.monthsLeft>0});
-    settleCampaign(state,notices);settleChannels(state,notices);
+    settleCampaign(state,notices);settleInventoryHolding(state,notices);settleChannels(state,notices);
     if(m.dealerAwardMonths>0){m.relations=Math.min(100,m.relations+m.channelHistory.filter(function(x){return x.year===state.year&&x.month===state.month}).length);m.dealerAwardMonths--}
     var list=orderCatalog(state),open=m.orders.filter(function(o){return o.status==='open'}).length;
     if(list.length&&open<3){var product=list[state.months%list.length],record=item(state,product.key).record,demand=window.ProgressionGame?ProgressionGame.demandEffect(state):0,launch=record.launchDemandMonths>0?(record.launchDemand||100)/100:1,regionalReach=window.TalentGame&&TalentGame.hasSpecialty(state,'销售部','区域拓展')?1.1:1,qty=Math.max(1,Math.round((5+(state.months%3)*5+demand)*launch*productDemand(state,record)*npcDemandFactor(state)*regionalReach*monthlyDemandMultiplier(state)));var order={id:'SO-'+(state.months+1)+'-'+(m.orders.length+1),customer:customers[state.months%customers.length],productKey:product.key,productName:product.name,qty:qty,unitPrice:product.price,total:product.price*qty,monthsLeft:2,status:'open'};m.orders.unshift(order);notices.push('收到'+order.customer+'的新订单'+(regionalReach>1?'，区域拓展带来更大订单量':monthlyDemandMultiplier(state)>1?'，本月市场策略扩大了订单需求':''))}
@@ -543,7 +593,7 @@ row.licensees=survivors;var mode=patentModes[row.strategy]||patentModes.closed;i
     if(m.expansionMonths>0)m.expansionMonths--;
     return notices
   }
-  window.MarketGame={offers:offers,availableOffers:availableOffers,marketFans:marketFans,fanGain:fanGain,fanLoss:fanLoss,fansDemandFactor:fansDemandFactor,maintenancePlans:maintenancePlans,iterationPlans:iterationPlans,storeLevels:storeLevels,storeRent:storeRent,storeRentDue:storeRentDue,storeAchievement:storeAchievement,storeStockOnHand:storeStockOnHand,storeStrategies:storeStrategies,dealerOffers:dealerOffers,campaignTargets:campaignTargets,campaignChannels:campaignChannels,keyAccountPlans:keyAccountPlans,patentModes:patentModes,ECOSYSTEM_VOLUME:ECOSYSTEM_VOLUME,ecosystemStatus:ecosystemStatus,ecosystemOpportunities:ecosystemOpportunities,npcProductCatalog:npcProductCatalog,npcPublishedProducts:npcPublishedProducts,ensure:ensure,agencyStatus:agencyStatus,catalog:catalog,inventoryPlan:inventoryPlan,productLifecycle:productLifecycle,signAgency:signAgency,restockPreview:restockPreview,restock:restock,agencyRenewalOptions:agencyRenewalOptions,resolveAgencyRenewal:resolveAgencyRenewal,agencyExitQuote:agencyExitQuote,terminateAgency:terminateAgency,pricingImpact:pricingImpact,setPrice:setPrice,deliveryPreview:deliveryPreview,deliver:deliver,batchDeliveryPreview:batchDeliveryPreview,deliverBatch:deliverBatch,orderRecoveryPreview:orderRecoveryPreview,resolveOrderRecovery:resolveOrderRecovery,campaign:campaign,campaignPreview:campaignPreview,startCampaign:startCampaign,campaignActionPreview:campaignActionPreview,campaignAction:campaignAction,respond:respond,npcState:npcState,npcReleaseSchedule:npcReleaseSchedule,npcDemandFactor:npcDemandFactor,settleCompetitors:settleCompetitors,competitionActionPreview:competitionActionPreview,executeCompetitionAction:executeCompetitionAction,contactNpc:contactNpc,commissionOffers:commissionOffers,acceptCommission:acceptCommission,commissionCompletionPreview:commissionCompletionPreview,completeCommission:completeCommission,patentState:patentState,patentFee:patentFee,standardFee:standardFee,patentStatus:patentStatus,applyPatent:applyPatent,setPatentStrategy:setPatentStrategy,standardEligibility:standardEligibility,applyIndustryStandard:applyIndustryStandard,productStandardBonus:productStandardBonus,keyAccountState:keyAccountState,ensureKeyAccount:ensureKeyAccount,keyAccountPreview:keyAccountPreview,bidKeyAccount:bidKeyAccount,declineKeyAccount:declineKeyAccount,maintenancePreview:maintenancePreview,scheduleMaintenance:scheduleMaintenance,retire:retire,retiredStockQuote:retiredStockQuote,liquidateRetiredStock:liquidateRetiredStock,relaunch:relaunch,startIteration:startIteration,createTicket:createTicket,ticketPreview:ticketPreview,resolveTicket:resolveTicket,dealerRisk:dealerRisk,priceImpact:priceImpact,setOwnPrice:setOwnPrice,storeDiagnosis:storeDiagnosis,upgradeStore:upgradeStore,setStoreStrategy:setStoreStrategy,dealerEligibility:dealerEligibility,signDealer:signDealer,settleMonth:settleAll};
+  window.MarketGame={offers:offers,availableOffers:availableOffers,marketFans:marketFans,fanGain:fanGain,fanLoss:fanLoss,fansDemandFactor:fansDemandFactor,maintenancePlans:maintenancePlans,iterationPlans:iterationPlans,storeLevels:storeLevels,storeRent:storeRent,storeRentDue:storeRentDue,storeAchievement:storeAchievement,storeStockOnHand:storeStockOnHand,storeStrategies:storeStrategies,dealerOffers:dealerOffers,campaignTargets:campaignTargets,campaignChannels:campaignChannels,keyAccountPlans:keyAccountPlans,patentModes:patentModes,ECOSYSTEM_VOLUME:ECOSYSTEM_VOLUME,ecosystemStatus:ecosystemStatus,ecosystemOpportunities:ecosystemOpportunities,inventoryHoldingQuote:inventoryHoldingQuote,demandAttribution:demandAttribution,relationsFactor:relationsFactor,npcProductCatalog:npcProductCatalog,npcPublishedProducts:npcPublishedProducts,ensure:ensure,agencyStatus:agencyStatus,catalog:catalog,inventoryPlan:inventoryPlan,productLifecycle:productLifecycle,signAgency:signAgency,restockPreview:restockPreview,restock:restock,agencyRenewalOptions:agencyRenewalOptions,resolveAgencyRenewal:resolveAgencyRenewal,agencyExitQuote:agencyExitQuote,terminateAgency:terminateAgency,pricingImpact:pricingImpact,setPrice:setPrice,deliveryPreview:deliveryPreview,deliver:deliver,batchDeliveryPreview:batchDeliveryPreview,deliverBatch:deliverBatch,orderRecoveryPreview:orderRecoveryPreview,resolveOrderRecovery:resolveOrderRecovery,campaign:campaign,campaignPreview:campaignPreview,startCampaign:startCampaign,campaignActionPreview:campaignActionPreview,campaignAction:campaignAction,respond:respond,npcState:npcState,npcReleaseSchedule:npcReleaseSchedule,npcDemandFactor:npcDemandFactor,settleCompetitors:settleCompetitors,competitionActionPreview:competitionActionPreview,executeCompetitionAction:executeCompetitionAction,contactNpc:contactNpc,commissionOffers:commissionOffers,acceptCommission:acceptCommission,commissionCompletionPreview:commissionCompletionPreview,completeCommission:completeCommission,patentState:patentState,patentFee:patentFee,standardFee:standardFee,patentStatus:patentStatus,applyPatent:applyPatent,setPatentStrategy:setPatentStrategy,standardEligibility:standardEligibility,applyIndustryStandard:applyIndustryStandard,productStandardBonus:productStandardBonus,keyAccountState:keyAccountState,ensureKeyAccount:ensureKeyAccount,keyAccountPreview:keyAccountPreview,bidKeyAccount:bidKeyAccount,declineKeyAccount:declineKeyAccount,maintenancePreview:maintenancePreview,scheduleMaintenance:scheduleMaintenance,retire:retire,retiredStockQuote:retiredStockQuote,liquidateRetiredStock:liquidateRetiredStock,relaunch:relaunch,startIteration:startIteration,createTicket:createTicket,ticketPreview:ticketPreview,resolveTicket:resolveTicket,dealerRisk:dealerRisk,priceImpact:priceImpact,setOwnPrice:setOwnPrice,storeDiagnosis:storeDiagnosis,upgradeStore:upgradeStore,setStoreStrategy:setStoreStrategy,dealerEligibility:dealerEligibility,signDealer:signDealer,settleMonth:settleAll};
   window.MarketGame.item=item;
   Object.assign(window.MarketGame,{autoRestockPlan:autoRestockPlan,autoRestock:autoRestock,quickOrderPreview:quickOrderPreview,quickOrderFulfill:quickOrderFulfill});
   window.MarketGame.normalizeShares=normalizeShares;

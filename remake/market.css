@@ -83,3 +83,10 @@
 .media-voices .fans-settle{margin-top:8px;display:flex;align-items:center;gap:8px}
 .media-voices .fans-settle b{font-size:20px;color:var(--blue,#2f6fed)}
 .media-voices .fans-settle small{color:var(--muted,#5b6472)}
+/* 细节③：产品档案需求归因面板（2026-09-24） */
+.demand-attribution{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line,#d8dee6)}
+.demand-attribution h3{display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin:0 0 8px}
+.demand-attribution h3 small{color:var(--muted,#7a8699);font-weight:500}
+.attribution-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px}
+.attribution-grid span{display:flex;justify-content:space-between;gap:6px;padding:5px 8px;border-radius:6px;background:#f4f6f9;font-size:11px}
+.attribution-grid b{font-weight:700}

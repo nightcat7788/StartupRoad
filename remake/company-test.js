@@ -440,7 +440,7 @@ for(const plan of Object.keys(CompanyGame.officePlans)){
   const s={year:2000,month:1,months:1,cash:1000000,rep:100};
   CompanyGame.ensure(s);assert(CompanyGame.borrow(s,100000,6).ok);
   s.companyFinance.office.rentCreditMonths=24;s.cash=0;
-  const interest=Math.ceil(100000*.058/12);
+  const interest=Math.ceil(100000*.058*.9/12); // rep 100 优质客户利率 ×0.9（细节① 2026-09-24）
   for(let i=0;i<7;i++){s.months++;CompanyGame.settleMonth(s)}
   const loan=s.companyFinance.loan;
   assert.equal(loan.monthsLeft,0);assert.equal(loan.remaining,100000,'合同到期不能删除未还债务');
