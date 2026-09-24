@@ -531,17 +531,31 @@ row.licensees=survivors;var mode=patentModes[row.strategy]||patentModes.closed;i
     var m=state.market||{};
     var eco=1;if(own&&own.ecosystem&&own.ecosystem.kind==='npc_product')eco=ecosystemStatus(state,own).volume;
     if(own&&window.ReportGame&&ReportGame.licenseDemandBonus)eco*=ReportGame.licenseDemandBonus(state,own);
+    // 修复（2026-09-24 验收复审）：初版归因有三处口径错误——
+    // ① total 漏乘 行业标准(standard) 与 竞争环境(competition)（虚低 ~10%）；
+    // ② satisfaction/relations/fans 是**门店层**因子（storeDemandFactor 消费），
+    //    不在 productDemand/渠道销量公式里，却混进了产品层清单——玩家连乘对不上 total；
+    // ③ 漏展示 获奖(awardBoost) 与 维护(maintenanceBoost)。
+    // 现拆两层：product 层进 total；store 层仅展示（玩家在门店诊断里可见其合成）。
+    var launchFactor=record.launchDemandMonths>0?((record.launchDemand||100)/100)*(record.launchDemandMonths/(record.launchDemandTotalMonths||2)):1;
+    var award=(record.awardDemandMonths>0?1+(record.awardDemandBonus||0):1);
+    var maintenance=(record.maintenanceDemandBoost>0?1+(record.maintenanceDemandBoost||0):1);
     return {
       priceElasticity:priceDemand(state,record,record.price),
       marketFit:Math.max(.75,Math.min(1.25,(record.marketFit||100)/100)),
       concept:record.conceptDemand||1,
       lifecycle:(record.releasedYear||record.released||record.relaunchedAt)?productLifecycle(state,record).factor:1,
       ecosystem:Math.round(eco*1000)/1000,
-      satisfaction:satisfactionFactor(m),
-      relations:relationsFactor(m),
-      fans:fansDemandFactor(m),
-      launch:(record.launchDemandMonths>0?((record.launchDemand||100)/100)*(record.launchDemandMonths/(record.launchDemandTotalMonths||2)):1),
-      total:Math.round(productDemand(state,record)*(record.launchDemandMonths>0?((record.launchDemand||100)/100)*(record.launchDemandMonths/(record.launchDemandTotalMonths||2)):1)*1000)/1000
+      award:award,
+      maintenance:maintenance,
+      launch:Math.round(launchFactor*1000)/1000,
+      standard:1+productStandardBonus(state,record)/75,
+      competition:npcDemandFactor(state),
+      // 门店层（仅展示，不计入产品 total）：satisfaction/relations/fans
+      storeSatisfaction:satisfactionFactor(m),
+      storeRelations:relationsFactor(m),
+      storeFans:fansDemandFactor(m),
+      total:Math.round(priceDemand(state,record,record.price)*(record.conceptDemand||1)*Math.max(.75,Math.min(1.25,(record.marketFit||100)/100))*award*maintenance*((record.releasedYear||record.released||record.relaunchedAt)?productLifecycle(state,record).factor:1)*eco*launchFactor*(1+productStandardBonus(state,record)/75)*npcDemandFactor(state)*1000)/1000
     };
   }
   function productDemand(state,record){var maintenanceBoost=record.maintenanceDemandBoost>0?(1+record.maintenanceDemandBoost):1;
