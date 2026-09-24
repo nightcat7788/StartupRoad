@@ -2,12 +2,23 @@
 
 `Silicon Alley` 重制项目。HTML 单文件 + 模块化脚本目录，支持从 1984 年中关村创业到 2026 年的完整企业经营模拟。
 
-## 状态（2026-09-22 凌晨）
+## 状态（2026-09-25）
 
-- **P1 / P2 / P3 自研模块三方案全部落地**，长局护栏 4/23 存活 · 领先 2.23×（≥2 / ≤8× 达标）
-- **全链回归** `npm run test:remake` EXIT=0（19 脚本 · 约 2.5 分钟）
-- 死代码清理完毕（采购中心 / 生产基地 UI 已下线）
-- 真实数据校准至 2026-09-22，国家统计局公开口径
+- **长局护栏 14/24 存活 · 领先对手 4.32×**（≥2 / ≤8× 达标），四阶段 16 项目标链全部走完
+- **全链回归** `npm run test:remake` EXIT=0（24 脚本 · 约 2.5 分钟）；`npm run release:gate` EXIT=0
+- 内容层已闭环：世界事件 84 条覆盖 43 年、牌照 12 / 经销商 8 / 收购 6 / 租户 10 / 广告渠道 9 / 课程 8 / 成就 19
+- 自研产品五轨化 + 生态配套（synced/ahead/delayed/obsolete/pending 五档需求系数）
+- **音效系统**：Web Audio 程序化合成 14 个音效，零音频素材
+- **主动收官**：报表页可结束当前局生成生涯总结；2027 之后无终点，收官与否由玩家决定
+- **资本市场**：回购 / 增发 / 路演 / 大股东减持 / 私有化退市 / 敌意收购防御
+- 素材 47MB → 16MB；43 年长局存档 221KB、单月结算 0.4ms、零随机泄漏、零 TODO
+- 真实数据校准至 2026-09-25，国家统计局公开口径
+
+### 尚未完成
+
+- **真机验收（R11）**：需 5K Retina 真机 + 移动端 Safari / 微信内置浏览器人工跑，无法自动化。
+  音效听感也必须真机判断——自动化只能证明"有波形、不削波"。
+- 架构债（已评估、非阻断）：8 组循环依赖靠 `window.X` 晚绑定维系；`app.js` 与 `operations.js` 各约 1200+ 行合并热点。
 
 ## 快速开始
 
@@ -17,6 +28,9 @@ open remake/index.html
 
 # 跑全链回归
 npm run test:remake
+
+# 发布闸门（回归 + 43 年长局体检 + UI 全子视图双分辨率巡检）
+npm run release:gate
 
 # 单项测试
 node remake/operations-test.js          # 模型层（17 子模块）
@@ -50,13 +64,19 @@ node layout-width-test.js               # 11 宽度 × 6 页面无溢出
 ## 工程约定
 
 ### 改源代码后必做
-1. `node tools/bundle-remake.mjs` — 重新合并 `bundle.css` / `bundle.js`
-2. `npm run test:remake` — 全链回归（19 脚本）
+1. `node tools/bundle-remake.mjs` — 重新合并 `bundle.css` / `bundle.js`（21 CSS + 13 JS）
+   改 CSS 时顺序是 `tools/legibility-floor.mjs` → `bundle-remake.mjs` → 全链
+2. `npm run test:remake` — 全链回归（24 脚本）
 
 ### 长局护栏
 - `long-run-balance-test` ≥2 存活路线、领先对手资产倍数 ≤8×
-- 当前 **4/23 存活 · 2.23× 领先**
+- 当前 **14/24 存活 · 4.32× 领先**
 - 任何数值/机制改动后必须跑长局，确认护栏未击穿
+- 档位扫描很便宜（单跑约 1.4 秒）：改常量 → 跑 → 还原，勿凭感觉定参
+
+### 新增函数前先 grep 同名（app.js 专项）
+- 函数声明**后者胜出**；多个 `Object.assign(window.GameRemake,…)` 块之间同名键会互相覆盖
+- 曾因新增 `reviewRetire` 撞上"产品退市"同名函数，两边一起坏（按钮无反应且静默）
 
 ### 硬守护
 - `cash.js` 非有限数直接 throw，每回合 `opening + net - closing < .01`，账必平
@@ -72,9 +92,11 @@ node layout-width-test.js               # 11 宽度 × 6 页面无溢出
 ## 私有护栏（工作流内部）
 
 - `.workbuddy/memory/` —— 项目每日工作日志 + 长期 MEMORY.md（蒸馏后的项目关键事实）
-- 自研三方案（P1 续作/移植、P2 维度点数、P3 模拟技术授权）回归已整合进 `remake/operations-test.js`（摘要行含 `research sequel-port(P1) / research dimensional-weights(P2) / research simulated-license(P3)`）
+- 自研回归已整合进 `remake/operations-test.js`（摘要行含 `research sequel-port(P1) / research dimensional-weights(P2) / research simulated-license(P3) / three-track profiles / software version maintenance(P3-1) / hardware tooling cert(P3-3)`）
+- 自研已由三轨扩为五轨（software / hardware-pc / hardware-game / game-pc / game-gameconsole），老存档经 `LEGACY_TYPE` 迁移；`productLifecycle.track` 对外仍保持老 key，成就与榜单依赖它识别赛道
 
 ## 版本
 
-- 知识截止：2026-09-22
-- 工程基线：`bundle.js` sha256 与 12 脚本拼接后 sha 一致（`tools/bundle-remake.mjs --check`）
+- 知识截止：2026-09-25
+- 工程基线：`bundle.js` sha256 与 13 脚本拼接后 sha 一致（`tools/bundle-remake.mjs --check`）
+- 游戏时间轴：1984 年 1 月 — 2026 年 12 月为史实年代；跨过 2026 仅打里程碑，游戏继续（沙盒）
