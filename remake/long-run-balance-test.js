@@ -105,9 +105,14 @@ function research(s, type = 'software') {
     OperationsGame.startProduct(s, {software:'创业办公软件',hardware:'创业兼容电脑',game:'创业电子游戏'}[type],
       type, {route: 'balanced', audience: type === 'game' ? 'consumer' : 'business', platform: 'desktop'});
   if (s.operations.qualityIncident) OperationsGame.resolveQualityIncident(s, 'rework');
-  // 简化（2026-09-22）：采购中心与生产基地已下线，自研出货唯一路径是委托代工（ODM）。
+  // 2026-09-25：软性产品（软件/游戏）改走复制发行——即时入库；硬件仍走 ODM（2 个月船期）。
   const product = s.operations.products[0];
-  if (product && product.inventory < 35 && !(s.operations.odmOrders || []).some(o => o.productId === product.id)) {
+  if (product && OperationsGame.isSoftProduct(product.type)) {
+    if (product.inventory < 35) {
+      const quote = OperationsGame.replicateQuote(s, product.id, 200);
+      if (quote.ok && s.cash > quote.total + s.companyFinance.safetyCash) OperationsGame.replicateProduct(s, product.id, 200);
+    }
+  } else if (product && product.inventory < 35 && !(s.operations.odmOrders || []).some(o => o.productId === product.id)) {
     const quote = OperationsGame.odmQuote(s, product.id, 200);
     if (quote.ok && s.cash > quote.total + s.companyFinance.safetyCash) OperationsGame.orderOdm(s, product.id, 200);
   }

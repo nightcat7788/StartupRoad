@@ -903,7 +903,10 @@ function purchasePreview(state,materialId,supplierId,qty){
     message=p.status!=='ready'?'产品尚未达到发布条件':p.scopeBudgetRemaining>0?'功能范围预算尚未付清':(totalCost>0&&state.cash-totalCost<safety)?'发布后现金将低于安全线':'';
     return {ok:!message,message:message,project:p,plan:plan,review:review,score:Math.max(1,Math.round(review.total*2.5)),afterCash:state.cash-totalCost,safetyCash:safety,tooling:tooling,nextFit:nextFit,fitGain:nextFit-p.marketFit,awarenessBefore:awarenessBefore,awarenessAfter:awarenessAfter,awarenessGain:awarenessAfter-awarenessBefore}}
   function releaseResults(state){ensure(state);return state.operations.releaseResultQueue||(state.operations.releaseResultQueue=[])}
-  function release(state,planId){var q=releasePreview(state,planId);if(!q.ok)return q;var p=q.project,t=types[p.type],plan=q.plan,cashBefore=state.cash,awarenessBefore=q.awarenessBefore,_fitBonus=trackFitBonus(p),product={id:'P-'+(state.months+1),name:p.name,type:p.type,typeName:p.typeName||typeName(p.type,p.startedYear||state.year),theme:p.theme||'',themeName:p.themeName||'',startedYear:p.startedYear||state.year,releasedYear:state.year,route:p.route,audience:p.audience,platform:p.platform,conceptScore:p.conceptScore||0,conceptGrade:p.conceptGrade||'',conceptDemand:p.conceptDemand||1,generation:p.generation||1,parentId:p.parentId||null,status:'active',score:p.licenseInbound?Math.min(q.score,LICENSE_SCORE_CAP):q.score,review:q.review,price:Math.round(t.basePrice*(p.priceMultiplier||1)*eraIndex(state.year)/10)*10,inventory:0,sold:0,revenue:0,invested:p.invested+plan.cost,tech:p.tech,creative:p.creative,experience:p.experience,completeness:p.completeness,defects:p.defects,toolingYield:q.tooling&&q.tooling.applies?q.tooling.yieldRate:null,toolingDemandFactor:q.tooling&&q.tooling.applies?q.tooling.demandFactor:null,marketFit:Math.min(150,q.nextFit+_fitBonus),trackFitBonus:_fitBonus,trackKeyDim:trackProfile(p.type).keyDimName,marketDirection:p.marketDirection||'',featureScope:p.featureScope||'',featureScopeName:p.featureScopeName||'',technicalIncidentChoice:p.technicalIncidentChoice||'',scopeBudget:p.scopeBudget||0,extraTests:p.extraTests,launchPlan:plan.name,launchDemand:plan.demand,launchDemandMonths:4,launchDemandTotalMonths:4,salesHistory:[],lifecycleHistory:[],pricedYear:state.year,released:state.year+'年'+state.month+'月',licenseInbound:p.licenseInbound||null,ecosystem:p.ecosystem||{kind:'platform',id:'desktop',synced:true}};Cash.change(state, (q.afterCash)-state.cash, "产品发布");if(q.tooling&&q.tooling.ok)settleTooling(state,q.tooling);if(state.market)state.market.awareness=q.awarenessAfter;state.operations.products.unshift(product);// 参考游戏开发物语：发布即揭晓——粉丝结算 + 四家媒体评语（评语按四维短板生成，好作品该被看见）。
+  // 产品 ID 唯一化（2026-09-25 修）：旧式 'P-'+月份在同月发布第二款时会撞 ID
+  // （复制发行按 ID 定位产品会被同月前作劫持）。改为月份 + 累计发布序号。
+  function release(state,planId){var q=releasePreview(state,planId);if(!q.ok)return q;var p=q.project,t=types[p.type],plan=q.plan,cashBefore=state.cash,awarenessBefore=q.awarenessBefore,_fitBonus=trackFitBonus(p);state.operations.releaseSeq=(state.operations.releaseSeq||0)+1;
+    var product={id:'P-'+(state.months+1)+'-'+state.operations.releaseSeq,name:p.name,type:p.type,typeName:p.typeName||typeName(p.type,p.startedYear||state.year),theme:p.theme||'',themeName:p.themeName||'',startedYear:p.startedYear||state.year,releasedYear:state.year,route:p.route,audience:p.audience,platform:p.platform,conceptScore:p.conceptScore||0,conceptGrade:p.conceptGrade||'',conceptDemand:p.conceptDemand||1,generation:p.generation||1,parentId:p.parentId||null,status:'active',score:p.licenseInbound?Math.min(q.score,LICENSE_SCORE_CAP):q.score,review:q.review,price:Math.round(t.basePrice*(p.priceMultiplier||1)*eraIndex(state.year)/10)*10,inventory:0,sold:0,revenue:0,invested:p.invested+plan.cost,tech:p.tech,creative:p.creative,experience:p.experience,completeness:p.completeness,defects:p.defects,toolingYield:q.tooling&&q.tooling.applies?q.tooling.yieldRate:null,toolingDemandFactor:q.tooling&&q.tooling.applies?q.tooling.demandFactor:null,marketFit:Math.min(150,q.nextFit+_fitBonus),trackFitBonus:_fitBonus,trackKeyDim:trackProfile(p.type).keyDimName,marketDirection:p.marketDirection||'',featureScope:p.featureScope||'',featureScopeName:p.featureScopeName||'',technicalIncidentChoice:p.technicalIncidentChoice||'',scopeBudget:p.scopeBudget||0,extraTests:p.extraTests,launchPlan:plan.name,launchDemand:plan.demand,launchDemandMonths:4,launchDemandTotalMonths:4,salesHistory:[],lifecycleHistory:[],pricedYear:state.year,released:state.year+'年'+state.month+'月',licenseInbound:p.licenseInbound||null,ecosystem:p.ecosystem||{kind:'platform',id:'desktop',synced:true}};Cash.change(state, (q.afterCash)-state.cash, "产品发布");if(q.tooling&&q.tooling.ok)settleTooling(state,q.tooling);if(state.market)state.market.awareness=q.awarenessAfter;state.operations.products.unshift(product);// 参考游戏开发物语：发布即揭晓——粉丝结算 + 四家媒体评语（评语按四维短板生成，好作品该被看见）。
 var _mg=window.MarketGame,_fansBefore=_mg?_mg.marketFans(state.market):0,_gain=_mg?_mg.fanGain(product.score,q.awarenessAfter):0,_loss=_mg?_mg.fanLoss(product.score):0;
 if(_mg&&state.market){state.market.fans=Math.max(0,_fansBefore+_gain-_loss);product.fansAtRelease=_fansBefore;product.fansGain=_gain;product.fansLoss=_loss;}
 var _rv=q.review,_quotes=[];
@@ -938,6 +941,7 @@ releaseResults(state).push({productId:product.id,name:product.name,type:product.
   // 原来 1000 件起订会把早期小批量产品（尤其硬件，单件成本高）直接挡在门外——
   // 长局实测硬件自研线因此从第 516 月存活跌到第 82 月破产。降到 100 件，代工才覆盖全周期。
   var ODM_MIN_BATCH=100,ODM_MAX_BATCH=10000;
+  var SOFT_MIN_BATCH=100,SOFT_MAX_BATCH=10000;
   function odmCapacity(state){var o=ensureOdm(state);return Math.max(0,odmHardCapacity(state)-(o.odmPeriod===odmPeriod(state)?o.odmUsed:0))}
   // 人工是工资成本，必须和 payroll 一样随年代涨，否则售价挂 priceIndex 而成本冻结在 1984，
   // 后期毛利会趋近 100%（无本万利）。t.labor 是 1984 年名义人工额，乘以工资指数即可。
@@ -999,6 +1003,41 @@ releaseResults(state).push({productId:product.id,name:product.name,type:product.
   function contactQualityCustomers(state){var q=qualityContactPreview(state);if(!q.ok)return q;Cash.change(state,-q.cost,'品质售后');q.incident.contacted=true;state.market.relations=q.after.relations;state.market.satisfaction=q.after.satisfaction;return {ok:true,message:'客户沟通完成，客户关系 +'+(q.after.relations-q.before.relations)+'，满意度 +'+(q.after.satisfaction-q.before.satisfaction),preview:q}}
   function qualityResolutionPreview(state,action){ensure(state);var o=state.operations,x=o.qualityIncident,p=x&&o.products.find(function(item){return item.id===x.productId}),odm=!!(x&&x.source==='odm'),plans={rework:{name:odm?'退回代工厂返修':'立即返工',result:odm?'退回返修':'返工复检',desc:odm?'退回不良品由代工厂修复后整批入库；代工批次不会提升产品品质。':'修复不良品后整批入库，产品品质小幅提升。'},scrap:{name:'报废并补产',result:'报废补产',desc:'替换全部不良品后整批入库，产品品质提升更多。'},release:{name:'风险放行',result:'风险放行',desc:'不追加成本立即入库，但会损害品质、声望与客户满意度。'}},plan=plans[action],costs=qualityCosts(state);if(!x||!p)return {ok:false,message:'当前没有待处理的质量异常'};if(!plan)return {ok:false,message:'质量处置方案不存在'};var cost=costs[action],before={cash:state.cash,inventory:p.inventory||0,score:p.score||0,defects:p.defects||0,rep:state.rep||0,satisfaction:state.market&&state.market.satisfaction||0},after={cash:state.cash-cost,inventory:before.inventory+x.qty,score:before.score,defects:before.defects,rep:before.rep,satisfaction:before.satisfaction};if(action==='rework'){after.defects=Math.max(0,after.defects-1);if(!odm)after.score=Math.min(100,after.score+1)}else if(action==='scrap')after.score=Math.min(100,after.score+2);else{after.defects+=2;after.score=Math.max(1,after.score-4);after.rep=Math.max(0,after.rep-2);after.satisfaction=Math.max(0,after.satisfaction-5)}return {ok:state.cash>=cost,message:state.cash>=cost?'可以执行':'现金不足，无法执行质量处置',action:action,name:plan.name,result:plan.result,desc:plan.desc,cost:cost,incident:x,product:p,before:before,after:after}}
   function resolveQualityIncident(state,action){var q=qualityResolutionPreview(state,action);if(!q.ok)return q;var o=state.operations,x=q.incident,p=q.product;Cash.change(state, (q.after.cash)-state.cash, "品质处理");p.inventory=q.after.inventory;p.score=q.after.score;p.defects=q.after.defects;state.rep=q.after.rep;if(state.market)state.market.satisfaction=q.after.satisfaction;o.productionHistory.unshift({id:x.id,date:state.year+'年'+state.month+'月',name:x.name,qty:x.qty,affected:x.affected,result:q.result,cost:q.cost});o.history.unshift({date:state.year+'年'+state.month+'月',text:x.id+' 完成质量处置：'+q.result});o.qualityIncident=null;return {ok:true,message:q.result+'完成，批次已入库',preview:q}}
+  // ── 复制发行（2026-09-25，用户设计诉求："软件库存应该非常多，硬件才需要代工生产"）──────
+  // 软性产品（software / game）的本质是"写一份、卖很多份"：出货 = 复制介质 + 授权封装，
+  // 无产线、无模具、当场入库。现实中对应压盘/预装/数字分发，游戏规则上对应：
+  //   即时到货（不走 2 个月船期）、无 8% 报废（复制良率按 seeded 掷点，均值 2.5%）、
+  //   单件成本 = trackCopyCostFloor（复制成本率 × basePrice × eraIndex，与 ODM 下限同源）。
+  // 硬件（hardware-*）BOM 主导，继续走 ODM：2 个月交付 + 8% 固定报废 + 月额度。
+  // 金额口径遵守 preview=execute：replicateQuote 是唯一计价源，replicate 与弹窗都只调它。
+  function isSoftProduct(type){var prof=trackProfile(type);return !!(prof&&prof.copyCostRate)}
+  function replicateQuote(state,productId,qty){
+    var o=ensureOdm(state),p=o.products.find(function(x){return x.id===productId}),count=Number(qty);
+    if(!p)return {ok:false,message:'产品不存在'};
+    var soft=isSoftProduct(p.type);
+    if(!soft)return {ok:false,message:'硬件产品需走委托代工（ODM），复制发行仅支持软件与游戏'};
+    var unit=trackCopyCostFloor(state,p);
+    var total=unit*(Number.isFinite(count)&&count>0?count:0);
+    var safety=(state.companyFinance&&state.companyFinance.safetyCash)||0;
+    var min=SOFT_MIN_BATCH,max=SOFT_MAX_BATCH;
+    var message=!Number.isInteger(count)||count<min||count>max?'复制数量必须为 '+min.toLocaleString()+'—'+max.toLocaleString()+' 之间的整数':p.status==='retired'?'退市产品不能复制发行':state.cash-total<safety?'发行后现金将低于安全线':'订单可以提交';
+    return {ok:message==='订单可以提交',message:message,product:p,qty:count,unit:unit,total:total,afterCash:state.cash-total,safetyCash:safety,min:min,max:max,delivery:0,defectNote:'介质复制按批次掷点，平均损耗约 2.5%',soft:true};
+  }
+  function replicateProduct(state,productId,qty){
+    var q=replicateQuote(state,productId,qty);
+    if(!q.ok)return q;
+    var o=state.operations,p=q.product;
+    o.replicateSeq=(o.replicateSeq||0)+1;
+    var roll=Random?Random.seeded(state,'replicate|'+o.replicateSeq):0;
+    // 复制损耗：0% / 2% / 5% 三档（roll∈[0,100)），均值 2.33%，损失由我方承担——只影响入库数量。
+    var lossRate=roll<45?0:roll<85?2:5;
+    var scrap=Math.floor(q.qty*lossRate/100),net=q.qty-scrap;
+    Cash.change(state,q.afterCash-state.cash,'复制发行');
+    p.inventory+=net;
+    o.productionHistory.unshift({id:'RP-'+(state.months+1)+'-'+o.replicateSeq,date:state.year+'年'+state.month+'月',name:q.product.name,qty:net,affected:scrap,result:'复制发行',cost:q.total});
+    o.history.unshift({date:state.year+'年'+state.month+'月',text:'复制发行《'+p.name+'》 '+net+' 件'+(scrap?'（损耗 '+scrap+' 件）':'')});
+    return {ok:true,message:'已复制发行 '+net.toLocaleString()+' 件并即时入库'+(scrap?'（介质损耗 '+scrap+' 件，成本已含）':''),net:net,scrap:scrap,preview:q};
+  }
   function lineCost(state){ensure(state);return eraAmount(180000,state.year)*state.operations.lines}
   function expandLine(state){ensure(state);var o=state.operations,cost=lineCost(state);if(o.pendingLine)return {ok:false,message:'新生产线正在建设'};if(o.lines>=4)return {ok:false,message:'生产线已达到 4 条上限'};if(state.cash<cost)return {ok:false,message:'现金不足，无法扩建生产线'};Cash.change(state, -((cost)), "产线建设");o.pendingLine={monthsLeft:2,cost:cost,target:o.lines+1};o.history.unshift({date:state.year+'年'+state.month+'月',text:'启动第 '+(o.lines+1)+' 条生产线建设'});return {ok:true,message:'扩产工程已启动，2 个月后新增 300 件产能'}}
   function completeOrder(state,purchase){var o=state.operations;if(state.cash<purchase.balance){purchase.status='payment_due';return false}Cash.change(state, -((purchase.balance)), "物料采购");purchase.paid=purchase.total;purchase.balance=0;purchase.status='delivered';purchase.delivered=state.year+'年'+state.month+'月';o.inventory[purchase.materialId]+=purchase.qty;o.receipts.unshift({id:purchase.id,materialId:purchase.materialId,supplierId:purchase.supplierId,supplier:purchase.supplier,qty:purchase.qty,total:purchase.total,date:purchase.delivered,month:state.months,hadException:purchase.hadException});var stats=o.supplierStats[purchase.supplierId]||(o.supplierStats[purchase.supplierId]={orders:1,completed:0,onTime:0,exceptions:0});stats.completed++;if(!purchase.hadException)stats.onTime++;return true}
@@ -1181,7 +1220,7 @@ function deferOrderPayment(state,id){var q=payablePreview(state,id,'defer'),purc
   // #P1 续作/移植：把门槛常量导出给视图层，避免 UI 候选列表与模型判定漂移。
   window.OperationsGame.sequelThresholds={minScore:SEQUEL_MIN_SCORE,minSold:SEQUEL_MIN_SOLD};
   window.OperationsGame.licenseThresholds={costFactor:LICENSE_COST_FACTOR,startProgress:LICENSE_START_PROGRESS,scoreCap:LICENSE_SCORE_CAP,royaltyRate:LICENSE_ROYALTY_RATE};
-  Object.assign(window.OperationsGame,{releaseResults:releaseResults,odmCapacity:odmCapacity,odmBaseCapacity:odmBaseCapacity,odmHardCapacity:odmHardCapacity,odmDefectRate:ODM_DEFECT_RATE,odmPremium:ODM_PREMIUM,odmPremiumUrgent:ODM_PREMIUM_URGENT,baseUnitCost:odmUnitCost,trackCopyCostFloor:trackCopyCostFloor,laborIndex:laborIndex,odmQuote:odmQuote,orderOdm:orderOdm,settleOdm:settleOdm,settleMonth:settleAll,licenseRoyaltyQuote:licenseRoyaltyQuote});
+  Object.assign(window.OperationsGame,{replicateQuote:replicateQuote,replicateProduct:replicateProduct,isSoftProduct:isSoftProduct,releaseResults:releaseResults,odmCapacity:odmCapacity,odmBaseCapacity:odmBaseCapacity,odmHardCapacity:odmHardCapacity,odmDefectRate:ODM_DEFECT_RATE,odmPremium:ODM_PREMIUM,odmPremiumUrgent:ODM_PREMIUM_URGENT,baseUnitCost:odmUnitCost,trackCopyCostFloor:trackCopyCostFloor,laborIndex:laborIndex,odmQuote:odmQuote,orderOdm:orderOdm,settleOdm:settleOdm,settleMonth:settleAll,licenseRoyaltyQuote:licenseRoyaltyQuote});
   // 阶段三 软件版本维护：纯函数式扩展，preview 与 settle 同口径
   Object.assign(window.OperationsGame,{maintainProductPreview:maintainProductPreview,maintainProduct:maintainProduct,maintenanceLimits:maintenanceLimits});
   // P3-2 游戏平台分成：平台费率表 + 查询函数（渠道销售结算挂 market.js recordChannelSale）

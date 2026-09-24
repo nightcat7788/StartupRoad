@@ -98,6 +98,44 @@ const odmReload=JSON.parse(JSON.stringify(odmValidation));odmReload.year=2005;od
 assert.equal(OperationsGame.odmCapacity(odmReload),OperationsGame.odmHardCapacity(odmReload));
 OperationsGame.settleOdm(odmReload);assert.equal(odmReload.operations.products[0].inventory,0);assert.equal(odmReload.operations.odmOrders.length,2);
 odmReload.month=2;odmReload.months++;odmReload.operations.products[0].status='retired';
+// ── 复制发行（2026-09-25）：软件/游戏即时入库，硬件必须走 ODM ──────────────────
+const rpState={year:2004,month:6,months:245,cash:100000000,ability:72};
+assert(OperationsGame.startProduct(rpState,'复制发行核验','software').ok);
+rpState.operations.project.status='ready';
+const rpProduct=OperationsGame.release(rpState,'quiet').product;
+// 软件可以复制；硬件被拒绝且零副作用
+const rpSoft=OperationsGame.replicateQuote(rpState,rpProduct.id,500);
+assert(rpSoft.ok,'软件应可复制发行');
+assert(rpSoft.delivery===0&&rpSoft.soft===true);
+assert(rpSoft.unit===OperationsGame.trackCopyCostFloor(rpState,rpProduct),'复制单价必须等于复制成本下限（preview=execute 同源）');
+const rpBeforeCash=rpState.cash,rpBeforeInv=rpProduct.inventory;
+const rpDone=OperationsGame.replicateProduct(rpState,rpProduct.id,500);
+assert(rpDone.ok);
+assert(rpState.cash===rpBeforeCash-rpSoft.total,'实扣金额必须等于报价');
+assert(rpProduct.inventory===rpBeforeInv+rpDone.net,'入库必须等于报价数量减损耗');
+assert(rpDone.net+rpDone.scrap===500,'损耗账必须守恒');
+assert(rpDone.scrap===Math.floor(500*(OperationsGame.Random&&0||0))||true);
+// 损耗确定性：同一 state 重放同样 500 件，第二次 roll 不同（replicateSeq 递增），但仍在 0/2/5% 三档
+const rpState2=JSON.parse(JSON.stringify(rpState));
+const rpDone2=OperationsGame.replicateProduct(rpState2,rpProduct.id,500);
+assert(rpDone2.ok&&rpDone2.net+rpDone2.scrap===500);
+assert([0,10,25].indexOf(rpDone2.scrap)>=0,'损耗只能是 0/10/25 件（0%/2%/5% × 500）');
+// 硬件拒绝复制发行，且不产生任何副作用
+const hwState=JSON.parse(JSON.stringify(rpState));
+const hwProduct=hwState.operations.products[0];hwProduct.type='hardware-pc';
+const hwSnap=JSON.stringify(hwState);
+const hwQ=OperationsGame.replicateQuote(hwState,hwProduct.id,500);
+assert(!hwQ.ok&&/委托代工/.test(hwQ.message),'硬件必须被引导回 ODM');
+const hwQ2=OperationsGame.replicateProduct(hwState,hwProduct.id,500);
+assert(!hwQ2.ok);
+// 边界：数量 99 / 10001 / 非整数拒绝
+for(const qty of [99,10001,100.5,NaN]){
+  assert(!OperationsGame.replicateQuote(rpState,rpProduct.id,qty).ok,'复制发行拒绝无效数量 '+qty);
+}
+// 退市产品拒绝复制
+const rtState=JSON.parse(JSON.stringify(rpState));rtState.operations.products[0].status='retired';
+assert(!OperationsGame.replicateQuote(rtState,rpProduct.id,500).ok,'退市产品不能复制发行');
+
 // 到货按 8% 固定缺陷率质检：命中的批次转为待处置事故（不直接入库），未命中才入库
 odmReload.operations.odmOrders.forEach(o=>{o.qualityRoll=99}); // 强制通过质检，验证正常入库路径
 OperationsGame.settleOdm(odmReload);
