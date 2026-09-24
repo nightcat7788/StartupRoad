@@ -93,4 +93,51 @@
 @media(max-width:760px){.onboarding-reminder{display:grid;grid-template-columns:1fr auto}.onboarding-reminder b{grid-column:1;grid-row:2}.onboarding-reminder em{grid-column:1;grid-row:3;justify-self:start}.onboarding-reminder button{grid-column:2;grid-row:1/4;min-height:44px}}
 .commercial-support{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px}.commercial-support small{font-size:12px;line-height:1.5;color:#537298}.commercial-support button{flex-shrink:0;min-height:44px;padding:8px 12px;border:1px solid #1261ef;border-radius:6px;background:#fff;color:#1261ef}.commercial-support button:disabled{border-color:#c4d2e2;color:#637992;background:#f4f7fb}.commercial-support-dialog>h2{padding-right:42px}.commercial-support-dialog>p{font-size:12px;line-height:1.6}.commercial-support-dialog .dialog-summary{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:760px){.commercial-support{align-items:flex-start;flex-direction:column}.commercial-support-dialog .dialog-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .sequel-preview{margin-top:10px}.sequel-card{padding:10px 12px;border:1px solid #b9d8f8;border-radius:7px;background:#f1f8ff;color:#174a8b}.sequel-card>b{display:block;font-size:12px;color:#0755d2}.sequel-card>small{display:block;margin-top:3px;color:#5a7aa6;font-size:10px;overflow-wrap:anywhere}.sequel-attrs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}.sequel-attrs span{padding:2px 7px;border:1px solid #cfe2f6;border-radius:11px;background:#fff;color:#1d4f93;font-size:10px;font-weight:800}.sequel-card>em{display:block;color:#0b7a4f;font-size:11px;font-style:normal;font-weight:800}
+/* 三轨分化 · 赛道卡（2026-09-22）：立项台说明"这条赛道是什么生意" */
+.concept-track{grid-column:1/-1;margin-top:10px;padding:10px 12px;border:1px dashed #9dc4ee;border-radius:7px;background:#fbfdff}
+.concept-track>span{display:inline-block;padding:2px 8px;border-radius:11px;background:#0d6fd1;color:#fff;font-size:9px;font-weight:900;letter-spacing:.5px}
+.concept-track>b{display:block;margin-top:6px;color:#073f96;font-size:13px;overflow-wrap:anywhere}
+.concept-track>small{display:block;margin-top:4px;color:#537298;font-size:11px;line-height:1.6}
+.concept-track-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.concept-track-meta span{padding:3px 7px;border:1px solid #d3e5f8;border-radius:11px;background:#fff;color:#225c9e;font-size:9px;font-weight:800}
+@media(max-width:760px){.concept-track-meta{flex-direction:column}.concept-track-meta span{text-align:left}}
+/* P2-3 经营资质卡 */
+.cert-card{display:flex;align-items:flex-start;gap:9px;margin-top:10px;padding:9px 11px;border:1px solid #f0c172;border-radius:7px;background:#fff9ed;color:#8a5b06}
+.cert-card>span{display:grid;place-items:center;flex-shrink:0;width:20px;height:20px;border-radius:50%;background:#d98a12;color:#fff;font-size:12px;font-weight:900}
+.cert-card>b{display:block;font-size:12px;color:#8a5b06}
+.cert-card>div>small{display:block;margin-top:3px;color:#9b6209;font-size:10px;line-height:1.6}
+.cert-card.owned{border-color:#7ed5b7;background:#f0fbf7;color:#0b7a4f}
+.cert-card.owned>span{background:#12a572}
+.cert-card.owned>b{color:#0b7a4f}
+.cert-card.owned>div>small{color:#3d8a6d}
+/* 研发月报（2026-09-23）：让十几个月的研发期每个月都有可读的反馈 */
+.research-digest{display:grid;gap:7px;margin-top:8px}
+.digest-row{padding:8px 10px;border:1px solid #d8e7f5;border-radius:7px;background:#fbfdff}
+.digest-row>span{display:block;color:#7d97b8;font-size:9px;font-weight:800;letter-spacing:.4px}
+.digest-row>b{display:block;margin-top:3px;color:#17456f;font-size:11px;font-weight:700;line-height:1.5;overflow-wrap:anywhere}
+.digest-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.digest-chips em{padding:2px 6px;border-radius:10px;background:#e3f1ff;color:#225c9e;font-size:9px;font-style:normal;font-weight:800}
+.digest-chips em:last-child{background:#eef2f7;color:#5a7aa6}
+.track-exp-tag{padding:1px 6px;border-radius:10px;background:#0d6fd1;color:#fff;font-size:9px;font-weight:900}
+/* 年度行业评选（2026-09-23） */
+.award-board{display:grid;gap:6px;margin-top:8px}
+.award-row{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 8px;padding:8px 10px;border:1px solid #e8d9a8;border-radius:7px;background:#fffdf5}
+.award-row>span{grid-row:1/3;align-self:center;color:#a8801a;font-size:12px;font-weight:900}
+.award-row>b{color:#17456f;font-size:11px;font-weight:800;overflow-wrap:anywhere}
+.award-row>em{color:#8a6d2f;font-size:9px;font-style:normal;font-weight:800}
+.award-row>em.best{color:#b8791b}
+/* 自研里程碑（2026-09-23）：与现金无关的第二条进度线 */
+.milestone-count{margin-left:6px;padding:1px 7px;border-radius:11px;background:#0d6fd1;color:#fff;font-size:9px;font-weight:900}
+.milestone-board{display:grid;gap:6px;margin-top:8px}
+.milestone-row{display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:#fbfdff}
+.milestone-row>i{color:#9fb6d3;font-size:12px;font-weight:900;font-style:normal}
+.milestone-row>b{display:block;color:#17456f;font-size:11px;font-weight:800;overflow-wrap:anywhere}
+.milestone-row>div>small{display:block;margin-top:2px;color:#7d97b8;font-size:9px;line-height:1.5}
+.milestone-row>em{color:#93a9c4;font-size:9px;font-style:normal;font-weight:800}
+.milestone-row.done{border-color:#7ed5b7;background:#f0fbf7}
+.milestone-row.done>i{color:#12a572}
+.milestone-row.done>b{color:#0b7a4f}
+.milestone-row.done>div>small{color:#3d8a6d}
+.milestone-row.done>em{color:#12a572}
+@media(max-width:760px){.milestone-row{grid-template-columns:16px minmax(0,1fr)}.milestone-row>em{grid-column:2;justify-self:start}}
 .research-weights{margin-top:10px;padding:12px 14px;border:1px solid var(--line);border-radius:7px;background:#fff;box-shadow:var(--shadow)}.research-weights .panel-title{margin:0 0 8px}.research-weights .panel-title h2{margin:0;font-size:14px;color:#0a3d90}.research-weights .panel-title a{font-size:11px;color:#54749d;font-weight:700}.weight-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}.weight-grid label{display:grid;grid-template-columns:90px 70px minmax(0,1fr);align-items:center;gap:6px;padding:5px 8px;border:1px solid var(--line);border-radius:5px;background:#f6faff;color:#0a3a8d;font-size:11px;font-weight:700}.weight-grid input[type=number]{min-height:34px;padding:0 8px;border:1px solid var(--line);border-radius:4px;background:#fff;color:#0a3a8d;font-weight:900;text-align:center}.weight-grid em{color:#54749d;font-style:normal;font-size:9px}.research-weights .map-tip{margin:6px 0 0;color:#5a7aa6;font-size:11px}.research-weights button.focus-keep{margin-top:8px;min-height:36px;padding:0 12px;border:1px solid var(--blue);border-radius:5px;background:#fff;color:var(--blue);font-weight:900;cursor:pointer}.license-checkbox{display:grid;grid-template-columns:18px 1fr;align-items:start;gap:8px;margin:12px 15px;padding:10px 12px;border:1px solid #d8c89e;border-radius:6px;background:#fff9f1;color:#7c5510;font-weight:900;cursor:pointer}.license-checkbox input[type=checkbox]{margin-top:3px;width:16px;height:16px;accent-color:#d9790f}.license-checkbox em{display:block;margin-top:4px;color:#9b6209;font-style:normal;font-size:9px;font-weight:700}.license-cost{display:inline-block;margin-left:6px;padding:2px 7px;border-radius:11px;background:#fff0c9;color:#9b6209;font-size:9px;font-weight:900}

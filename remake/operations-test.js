@@ -164,8 +164,12 @@ for(const awareness of [20,99,100])for(const fit of [95,149,150])for(const planI
   assert(q.ok);assert.equal(JSON.stringify(s),before);
   assert.equal(q.awarenessBefore,awareness);assert.equal(q.awarenessAfter,Math.min(100,awareness+plan.awareness));
   assert.equal(q.awarenessGain,q.awarenessAfter-awareness);assert.equal(q.fitGain,Math.min(150,fit+plan.fit)-fit);
+  // P2-5：发布契合度 = 首发方案契合 + 赛道关键维度加成（发布后 project 会被清空，先取快照）
+  const fitBonus=OperationsGame.trackFitBonus(s.operations.project),fitKeyDim=OperationsGame.trackProfile(s.operations.project.type).keyDimName;
   const result=OperationsGame.release(s,planId);assert(result.ok);
-  assert.equal(s.cash,q.afterCash);assert.equal(s.market.awareness,q.awarenessAfter);assert.equal(result.product.marketFit,q.nextFit);
+  assert.equal(s.cash,q.afterCash);assert.equal(s.market.awareness,q.awarenessAfter);  assert.equal(result.product.marketFit,Math.min(150,q.nextFit+fitBonus));
+  assert.equal(result.product.trackKeyDim,fitKeyDim);
+  assert.equal(result.result.trackFit,fitBonus);
   assert.equal(result.product.launchDemand,plan.demand);assert.equal(result.product.launchDemandMonths,4,'参考游戏开发物语：首发爆发窗扩到 4 个月线性衰减');assert.equal(result.product.inventory,0);
   assert.equal(result.result.awarenessBefore,q.awarenessBefore);assert.equal(result.result.awarenessAfter,q.awarenessAfter);
   const restored=JSON.parse(JSON.stringify(s));assert.equal(restored.operations.releaseResultQueue[0].awarenessAfter,q.awarenessAfter);
@@ -205,7 +209,7 @@ assert(OperationsGame.resolvePrototypeGate(waitingState,'continue').ok);
 assert(OperationsGame.settleMonth(waitingState).some(x=>x.includes('等待产品功能取舍')));
 for(let year=1984;year<=2026;year++){
   const s={year,cash:500000,staff:1,ability:100,current:null},offers=OperationsGame.commercialProjectOffers(s);
-  assert.equal(offers.length,3,'three readable choices throughout the timeline');
+  assert(offers.length>=3,'at least three readable choices throughout the timeline'); // 2026-09-24 早期档位扩容后 3-5 个
   for(const p of offers){
     projectIds.add(p.id);
     assert(p.cost>0&&p.reward>p.cost&&p.months>=2&&p.months<=4);
@@ -219,7 +223,7 @@ for(let year=1984;year<=2026;year++){
     const snapshot=JSON.stringify(s);OperationsGame.commercialProjectPreview(s,p.id);assert.equal(JSON.stringify(s),snapshot);
   }
 }
-assert.equal(projectIds.size,15);
+assert(projectIds.size>=15); // 2026-09-24 早期档位扩容（training/typesetting）后 17 个
 {
   const early=OperationsGame.commercialProjectOffers({year:1984}).find(function(x){return x.id==='campus'});
   const late=OperationsGame.commercialProjectOffers({year:2026}).find(function(x){return x.id==='knowledge-assistant'});
@@ -271,7 +275,7 @@ for(const type of ['hardware','software','game'])for(const choice of ['light','s
   assert(q.ok);
   assert.equal(JSON.stringify(s),before,'preview cannot commit an effect or charge');
   if(type!=='game')assert(!/剧情|玩法|经营深度/.test(q.option.name+q.option.desc),'hardware/software cannot use game scope copy');
-  assert.equal(q.decision.category,{hardware:'硬件产品',software:'软件产品',game:'游戏产品'}[type]);
+  assert.equal(q.decision.category,{'hardware-pc':'PC 硬件产品','hardware-game':'游戏机硬件产品',software:'软件产品','game-pc':'PC 游戏产品','game-gameconsole':'游戏机游戏产品',hardware:'PC 硬件产品',game:'PC 游戏产品'}[type]);
   const cash=s.cash;
   assert(OperationsGame.resolveMilestone(s,choice).ok);
   const p=s.operations.project;
@@ -321,7 +325,7 @@ for(const type of Object.keys(shiftCases))for(const [index,audience] of ['busine
  if(choice==='portable')assert.equal(q.option.name,rule.name);if(choice==='hold')assert.equal(q.option.direction,p.marketDirection);
  const cash=s.cash;assert(OperationsGame.resolveMilestone(s,choice).ok);assert.equal(s.cash,cash-q.cost);assert.equal(p.marketFit,q.after.marketFit);assert.equal(p.defects,q.after.defects);assert.equal(p.marketDirection,q.option.direction);assert.equal(p.status,'developing');
  const saved=JSON.parse(JSON.stringify(s));OperationsGame.ensure(saved);assert.equal(saved.operations.project.marketDirection,q.option.direction);const savedBefore=JSON.stringify(saved);assert(!OperationsGame.resolveMilestone(saved,choice).ok);assert.equal(JSON.stringify(saved),savedBefore);
- saved.operations.project.status='ready';const released=OperationsGame.release(saved,'quiet');assert(released.ok);assert.equal(released.product.marketFit,q.after.marketFit);assert.equal(released.product.marketDirection,q.option.direction);
+ saved.operations.project.status='ready';const shiftFit=OperationsGame.trackFitBonus(saved.operations.project);const released=OperationsGame.release(saved,'quiet');assert(released.ok);assert.equal(released.product.marketFit,Math.min(150,q.after.marketFit+shiftFit),'P2-5：赛道关键维度加成并入发布契合度');assert.equal(released.product.marketDirection,q.option.direction);
 }
 // Late research stages have independent product-specific outcomes and survive release.
 const lateCases={
@@ -391,8 +395,12 @@ assert(OperationsGame.order(state,'media','changcheng',10).ok);const unpaidOrder
 state.cash=500000;assert(OperationsGame.order(state,'media','changcheng',10).ok);const prepaidOrder=state.operations.orders[0],prepaidBalance=prepaidOrder.balance,prepayPreview=OperationsGame.payablePreview(state,prepaidOrder.id,'pay');assert(prepayPreview.ok&&!prepayPreview.immediate);assert.equal(prepayPreview.inventoryAfter,prepayPreview.inventoryBefore);assert(OperationsGame.prepayOrderBalance(state,prepaidOrder.id).ok);assert.equal(prepaidOrder.balance,0);assert.equal(prepaidOrder.paid,prepaidOrder.total);assert(prepaidBalance>0);prepaidOrder.riskRoll=0;OperationsGame.settleMonth(state);assert.equal(state.operations.inventory.media,40);
 TalentGame.ensure(state);['C01','C02','C03','C04','C05'].forEach(function(id){assert(TalentGame.hire(state,id).ok)});// 1996 年的研发月费与立项费都挂年代指数，启动资金要按当年价位给足。
 const startCash=1200000;state.cash=startCash;
+const certPre=OperationsGame.certQuote(state,'hardware');assert.equal(certPre.from,1994);assert.equal(certPre.owned,false,'1996 年首次做硬件需办理资质');assert(certPre.fee>0);
 assert(OperationsGame.startProduct(state,'启示兼容机','hardware',{route:'performance',audience:'professional',platform:'desktop'}).ok);// 立项费随年代指数走，1996 年开工要按 1996 年的报价扣款（performanceConcept 取的是 1984 基准）。
-const performance1996=OperationsGame.conceptPreview('hardware',{route:'performance',audience:'professional',platform:'desktop'},1996);assert.equal(state.cash,startCash-performance1996.cost);assert.equal(state.operations.project.conceptGrade,performanceConcept.grade);assert.equal(state.operations.project.marketFit,performanceConcept.marketFit);assert.equal(state.operations.project.typeName,'多媒体电脑');assert.equal(state.operations.project.startedYear,1996);
+const performance1996=OperationsGame.conceptPreview('hardware',{route:'performance',audience:'professional',platform:'desktop'},1996);const cert1996=certPre;assert.equal(state.cash,startCash-performance1996.cost-cert1996.fee);// P2-3 首次进入硬件赛道需一次性买断「硬件生产资质」，费用并入立项总账。
+assert.equal(OperationsGame.certQuote(state,'hardware').owned,true,'立项时连带办理资质');
+assert.equal(OperationsGame.productStartPreview(state,'第二台兼容机','hardware',{route:'balanced',audience:'business',platform:'desktop'}).certFee,0,'已持有资质后立项不再收资质费');
+assert.equal(OperationsGame.acquireCertPreview(state,'hardware').ok,false,'不能重复办理同一资质');assert.equal(state.operations.project.conceptGrade,performanceConcept.grade);assert.equal(state.operations.project.marketFit,performanceConcept.marketFit);assert.equal(state.operations.project.typeName,'多媒体电脑');assert.equal(state.operations.project.startedYear,1996);
 for(let i=0;i<2;i++)OperationsGame.settleMonth(state);
 assert.equal(state.operations.project.milestone,'prototype');
 const prototypeGate=OperationsGame.prototypeGatePreview(state,'accelerate'),stoppedPrototype=JSON.parse(JSON.stringify(state)),acceleratedPrototype=JSON.parse(JSON.stringify(state));assert(prototypeGate.ok);assert(prototypeGate.readiness>=55);assert.equal(prototypeGate.afterCash,state.cash-30000);TalentGame.ensure(stoppedPrototype);const stoppedMorale=OperationsGame.projectTeam(stoppedPrototype).active[0].morale;assert(OperationsGame.resolvePrototypeGate(stoppedPrototype,'stop').ok);assert.equal(stoppedPrototype.operations.project,null);assert.equal(OperationsGame.projectTeam(stoppedPrototype).activeCount,0);assert(stoppedPrototype.talent.employees.some(function(e){return e.morale===stoppedMorale-4}));const acceleratedProgress=acceleratedPrototype.operations.project.progress;assert(OperationsGame.resolvePrototypeGate(acceleratedPrototype,'accelerate').ok);assert.equal(acceleratedPrototype.operations.project.progress,acceleratedProgress+15);assert.equal(acceleratedPrototype.operations.project.prototypeReview,'accelerate');assert(!OperationsGame.resolvePrototypeGate(acceleratedPrototype,'continue').ok);assert(OperationsGame.resolvePrototypeGate(state,'continue').ok);assert.equal(state.operations.project.prototypeReview,'continue');
@@ -407,12 +415,12 @@ const reviewBefore=OperationsGame.reviewScore(state.operations.project).total;
 const testPreview=OperationsGame.testPreview(state);assert(testPreview.ok);assert.equal(testPreview.nextTest,1);assert.equal(testPreview.afterCash,state.cash-6000);assert(testPreview.defectsAfter<=testPreview.defectsBefore);
 assert(OperationsGame.addTest(state).ok);
 assert(OperationsGame.reviewScore(state.operations.project).total>=reviewBefore);
-state.market.awareness=10;const launchCash=state.cash,launch=OperationsGame.releasePreview(state,'expo');assert(launch.ok);assert.equal(launch.afterCash,launchCash-30000);assert(OperationsGame.release(state,'expo').ok);
+state.market.awareness=10;const launchCash=state.cash,launch=OperationsGame.releasePreview(state,'expo');assert(launch.ok);const launchTooling=launch.tooling&&launch.tooling.applies?launch.tooling.fee:0;assert.equal(launch.afterCash,launchCash-30000-launchTooling);const launchFit=OperationsGame.trackFitBonus(state.operations.project);assert(OperationsGame.release(state,'expo').ok);
 const product=state.operations.products[0];
 assert.equal(product.typeName,'多媒体电脑');assert.equal(product.startedYear,1996);assert.equal(product.releasedYear,1996);
-const releaseResult=OperationsGame.releaseResults(state)[0];assert.equal(releaseResult.productId,product.id);assert.equal(releaseResult.cashBefore,launchCash);assert.equal(releaseResult.cashAfter,launchCash-30000);assert.equal(releaseResult.awarenessBefore,10);assert.equal(releaseResult.awarenessAfter,16);assert.equal(releaseResult.inventory,0);const recoveredRelease=JSON.parse(JSON.stringify(state));OperationsGame.ensure(recoveredRelease);assert.equal(OperationsGame.releaseResults(recoveredRelease)[0].plan,'行业发布');
+const releaseResult=OperationsGame.releaseResults(state)[0];assert.equal(releaseResult.productId,product.id);assert.equal(releaseResult.cashBefore,launchCash);assert.equal(releaseResult.cashAfter,launchCash-30000-launchTooling);assert.equal(releaseResult.awarenessBefore,10);assert.equal(releaseResult.awarenessAfter,16);assert.equal(releaseResult.inventory,0);const recoveredRelease=JSON.parse(JSON.stringify(state));OperationsGame.ensure(recoveredRelease);assert.equal(OperationsGame.releaseResults(recoveredRelease)[0].plan,'行业发布');
 assert(product.review.total>=reviewBefore);
-assert.equal(product.launchPlan,'行业发布');assert.equal(product.launchDemand,112);assert.equal(product.launchDemandMonths,4);assert.equal(product.conceptDemand,performanceConcept.demandMultiplier);assert.equal(product.featureScopeName,'稳定性强化');assert.equal(product.technicalIncidentChoice,'repair');assert.equal(product.marketDirection,'性能领先 × 专业用户');assert.equal(product.scopeBudget,12000);assert.equal(product.price,Math.round(performanceConcept.price*ProgressionGame.priceIndex(1996)/10)*10,'自研售价随年代指数上移');assert.equal(product.marketFit,launch.nextFit);assert.equal(state.market.awareness,16);assert.equal(state.cash,launchCash-30000);
+assert.equal(product.launchPlan,'行业发布');assert.equal(product.launchDemand,112);assert.equal(product.launchDemandMonths,4);assert.equal(product.conceptDemand,performanceConcept.demandMultiplier);assert.equal(product.featureScopeName,'稳定性强化');assert.equal(product.technicalIncidentChoice,'repair');assert.equal(product.marketDirection,'性能领先 × 专业用户');assert.equal(product.scopeBudget,12000);assert.equal(product.price,Math.round(performanceConcept.price*ProgressionGame.priceIndex(1996)/10)*10,'自研售价随年代指数上移');assert.equal(product.marketFit,Math.min(150,launch.nextFit+launchFit),'P2-5：赛道关键维度加成并入发布契合度');assert.equal(product.trackFitBonus,launchFit);assert.equal(product.trackKeyDim,OperationsGame.trackProfile(product.type).keyDimName);assert.equal(state.market.awareness,16);assert.equal(state.cash,launchCash-30000-launchTooling);
 assert(OperationsGame.queueProduction(state,product.id,20).ok);
 OperationsGame.settleMonth(state);
 assert.equal(product.inventory,20);
@@ -618,4 +626,378 @@ assert(resumeState.operations.project,'恢复后项目仍在进行');
   assert.equal(s.market.lastLicenseRoyalty,lastAmt,'全部退市时不更新 lastLicenseRoyalty');
 })();
 
-console.log('OPERATIONS SIM PASS · proposal research / project team allocation / prototype gate / feature scope / market shift / research incident / product concept fit / CPI procurement / inventory audit / supply lock / leased R&D boost / release strategy / quality incident / ODM production / capacity expansion / monthly focus / research suspend-auto-abandon(#25) / research sequel-port(P1) / research dimensional-weights(P2) / research simulated-license(P3)');
+// 2026-09-23 P0-1 修正：licenseRoyaltyQuote 必须与 settleMonth 同一口径 preview=execute，且为纯读。
+(function(){
+  const s={year:2000,month:6,months:198,cash:2000000,ability:70,staff:3,operations:{inventory:{},orders:[],products:[],mode:'steady'},market:{}};
+  OperationsGame.ensure(s);
+  s.talent={employees:[]};
+  // 多个产品混合：active 高 rate、retired 不计、未知 rate 不计、signedMonth 未来不计
+  s.operations.products=[
+    {id:'A',name:'A',type:'hardware',status:'active',revenue:1000000,licenseInbound:{rate:0.05,signedMonth:0}},
+    {id:'B',name:'B',type:'software',status:'retired',revenue:999999,licenseInbound:{rate:0.10,signedMonth:0}},
+    {id:'C',name:'C',type:'software',status:'active',revenue:200000,licenseInbound:{rate:0,signedMonth:0}},
+    {id:'D',name:'D',type:'software',status:'active',revenue:300000,licenseInbound:{rate:0.03,signedMonth:s.months+5}}
+  ];
+  // 只 A 触发 royalty = 1000000 × 0.05 = 50000；D 因 signedMonth 未到不计
+  assert.equal(OperationsGame.licenseRoyaltyQuote(s),50000,'preview 与 settle 计算口径一致（retired/0 rate/未来签约 均不计）');
+  // 纯读：不修改 state
+  const snapshot=JSON.stringify(s);
+  OperationsGame.licenseRoyaltyQuote(s);
+  assert.equal(JSON.stringify(s),snapshot,'licenseRoyaltyQuote 不修改 state');
+  // 多次调用幂等
+  assert.equal(OperationsGame.licenseRoyaltyQuote(s),50000);
+})();
+
+// P2-4 赛道经验 Lv.1–5：发布累计、垃圾作品不计入、契合度与立项费折扣生效、负责人成长有上限。
+(function(){
+  const limits=OperationsGame.trackExpLimits;
+  const s={year:1984,month:1,months:0,cash:2000000,ability:70,staff:3,operations:{inventory:{},orders:[],products:[],mode:'steady'}};
+  OperationsGame.ensure(s);
+  s.talent={employees:[{id:'E1',name:'负责人',dept:'研发部',ability:60,morale:80,loyalty:50,salary:3000}]};
+  assert.equal(OperationsGame.trackExpOf(s,'software').level,0);
+  const base=OperationsGame.conceptPreview('software',{route:'balanced',audience:'business',platform:'desktop'},1984,s);
+  // ① 低分作品（评审 < 40）不计入经验——防止靠垃圾作品刷级。
+  OperationsGame.awardTrackExp(s,{id:'P-LOW',type:'software',score:20},'E1');
+  assert.equal(OperationsGame.trackExpOf(s,'software').level,0,'低分作品不计入赛道经验');
+  assert.equal(OperationsGame.trackExpOf(s,'software').total,1,'总发布数仍记录');
+  // ② 达标作品累计等级
+  for(let i=0;i<3;i++)OperationsGame.awardTrackExp(s,{id:'P-OK'+i,type:'software',score:60},'E1');
+  assert.equal(OperationsGame.trackExpOf(s,'software').level,3);
+  assert.equal(OperationsGame.trackExpOf(s,'software').best,60);
+  // ③ 重复发布同一产品不重复计数
+  OperationsGame.awardTrackExp(s,{id:'P-OK0',type:'software',score:60},'E1');
+  assert.equal(OperationsGame.trackExpOf(s,'software').level,3,'同一产品重复发布不刷级');
+  // ④ 等级影响契合度与立项费（只做加法：契合度 +Lv、立项费 -3%/Lv）
+  const withExp=OperationsGame.conceptPreview('software',{route:'balanced',audience:'business',platform:'desktop'},1984,s);
+  assert.equal(withExp.score,base.score+3);
+  assert.equal(withExp.trackExp,3);
+  assert.equal(withExp.cost,Math.max(10,Math.round(base.cost*(1-3*limits.costDiscount)/10)*10));
+  // ⑤ 上限 Lv.5
+  for(let i=3;i<9;i++)OperationsGame.awardTrackExp(s,{id:'P-HI'+i,type:'software',score:80},'E1');
+  assert.equal(OperationsGame.trackExpOf(s,'software').level,limits.maxLevel,'经验封顶 Lv.'+limits.maxLevel);
+  // ⑥ 负责人成长不超过属性上限（100）
+  assert.equal(s.talent.employees[0].ability,Math.min(100,60+10*limits.leaderGain),'负责人每次上市成长 '+limits.leaderGain+' 点（含低分作品，上市本身就是经验）');
+  assert.ok(s.talent.employees[0].loyalty<=100);
+  // ⑦ 赛道隔离：软件经验不影响硬件
+  assert.equal(OperationsGame.trackExpLevel(s,'hardware'),0);
+})();
+
+// 研发月报 + 赛道经验提速（2026-09-23）：研发期每个月要有可读反馈；熟能生巧要体现在工期上。
+(function(){
+  function mk(){const s={year:1984,month:1,months:0,cash:500000,ability:70,staff:3,operations:{inventory:{},orders:[],products:[],mode:'steady'}};OperationsGame.ensure(s);s.talent={employees:[{id:'A',name:'甲',dept:'研发部',ability:70,morale:80,loyalty:50,salary:3000},{id:'B',name:'乙',dept:'研发部',ability:60,morale:70,loyalty:50,salary:2500}]};return s}
+  const plain=mk(),veteran=mk();
+  assert(OperationsGame.startProduct(plain,'月报甲','software').ok);
+  assert(OperationsGame.startProduct(veteran,'月报乙','software').ok);
+  for(let i=0;i<3;i++)OperationsGame.awardTrackExp(veteran,{id:'X'+i,type:'software',score:80});
+  assert.equal(OperationsGame.trackExpLevel(veteran,'software'),3);
+  OperationsGame.settleMonth(plain);OperationsGame.settleMonth(veteran);
+  const rp=plain.operations.project.reports,rv=veteran.operations.project.reports;
+  assert.equal(rp.length,1,'月结后写入一条研发月报');
+  assert.equal(rp[0].progress,plain.operations.project.progress,'月报进度增量与实际一致');
+  assert.ok(rp[0].cost>0,'月报记录本月研发支出');
+  assert.ok(rp[0].leader,'月报记录负责人');
+  assert.ok(rp[0].contributor,'月报记录主要贡献者');
+  assert.ok(['技术','创意','体验','完成度'].indexOf(rp[0].focus)>=0,'月报指出本月重点维度');
+  assert.equal(rv.length,1);
+  assert.ok(veteran.operations.project.progress>plain.operations.project.progress,'赛道经验 Lv.3 应提升研发速度');
+  for(let i=0;i<24;i++){if(!plain.operations.project)break;OperationsGame.settleMonth(plain)}
+  if(plain.operations.project)assert.ok(plain.operations.project.reports.length<=12,'月报最多保留 12 条，不撑爆存档');
+})();
+
+// 题材按年代释放（2026-09-23）：开局少而清楚，随时代逐步变多。
+(function(){
+  function mk(year){const s={year:year,month:1,months:(year-1984)*12,cash:900000,ability:70,staff:3,operations:{inventory:{},orders:[],products:[],mode:'steady'}};OperationsGame.ensure(s);s.talent={employees:[{id:'A',name:'甲',dept:'研发部',ability:70,morale:80,loyalty:50,salary:3000}]};return s}
+  const s84=mk(1984),s00=mk(2000),s26=mk(2026);
+  const t84=OperationsGame.themeProgress(s84,'software'),t00=OperationsGame.themeProgress(s00,'software'),t26=OperationsGame.themeProgress(s26,'software');
+  assert.equal(t84.open,3,'1984 年只有 3 个基础题材');
+  assert.ok(t00.open>t84.open,'2000 年题材多于 1984 年');
+  assert.ok(t26.open>t00.open,'2026 年题材多于 2000 年');
+  assert.equal(t26.open,t26.total,'2026 年全部解锁');
+  assert.ok(t84.next&&t84.next.from===1990,'进度提示指出下一个解锁题材的年份');
+  ['hardware','software','game'].forEach(function(t){assert.equal(OperationsGame.themeProgress(s26,t).total,8,t+' 应有 8 个题材')});
+  // 未解锁题材不能立项，且提示要给出年份
+  const blocked=OperationsGame.productStartPreview(s84,'早期移动端','software',{theme:'mobile'});
+  assert.equal(blocked.ok,false,'1984 年不能研发移动应用');
+  assert.ok(/需到 2009 年/.test(blocked.message),'提示解锁年份：'+blocked.message);
+  assert.equal(OperationsGame.productStartPreview(s26,'智能应用','software',{theme:'aiapp'}).ok,true,'2026 年可研发智能应用');
+  // 未解锁题材被静默回退到已解锁的，不崩溃
+  const q=OperationsGame.conceptPreview('software',{theme:'mobile'},1984,s84);
+  assert.notEqual(q.theme,'mobile','未解锁题材回退');
+  assert.ok(OperationsGame.themeUnlocked(s84,'software',q.theme).ok,'回退后一定是已解锁题材');
+  // 未登记的旧 key 视为解锁：老存档自建题材不会因为新增机制卡死
+  assert.ok(OperationsGame.themeUnlocked(s84,'software','legacyCustomTheme').ok);
+  // 可用列表里锁定项要带原因
+  const rows=OperationsGame.availableThemes(s84,'game');
+  assert.ok(rows.some(function(x){return !x.unlocked&&x.reason}),'锁定题材带解锁原因');
+  assert.ok(rows.some(function(x){return x.unlocked}),'至少有一个可用题材');
+})();
+
+// 年度行业评选（2026-09-23）：12 月月结评选，只给加法奖励，需求加成到期自动清零。
+(function(){
+  const limits=OperationsGame.awardLimits;
+  const s={year:1990,month:12,months:83,cash:900000,ability:70,staff:3,rep:20,
+    operations:{inventory:{},orders:[],products:[],mode:'steady'},market:{awareness:20,fans:0}};
+  OperationsGame.ensure(s);
+  // ① 当年发布但未达门槛 → 无人入选，且给出明确反馈
+  s.operations.products.push({id:'P-LOW',type:'software',name:'平庸之作',score:30,sold:0,releasedYear:1990,released:'1990年3月',status:'active',price:1000,inventory:0,lifecycleHistory:[]});
+  const notes=[];OperationsGame.settleAnnualAward(s,notes);
+  assert.equal(s.operations.awards.length,0,'未达门槛不获奖');
+  assert.ok(notes.some(function(n){return /没有自研产品达到参评门槛/.test(n)}),'给出无人入选反馈');
+  // ② 达标产品：年度最佳 + 分赛道优秀
+  s.operations.awards=[];notes.length=0;
+  s.operations.products.push({id:'P-BEST',type:'software',name:'年度佳作',score:80,sold:800,releasedYear:1990,released:'1990年5月',status:'active',price:1000,inventory:0,lifecycleHistory:[]});
+  s.operations.products.push({id:'P-HW',type:'hardware',name:'硬件佳作',score:70,sold:300,releasedYear:1990,released:'1990年7月',status:'active',price:3000,inventory:0,lifecycleHistory:[]});
+  s.operations.products.push({id:'P-OLD',type:'software',name:'去年旧作',score:95,sold:9000,releasedYear:1989,released:'1989年5月',status:'active',price:1000,inventory:0,lifecycleHistory:[]});
+  const repBefore=s.rep,awareBefore=s.market.awareness;
+  OperationsGame.settleAnnualAward(s,notes);
+  assert.equal(s.operations.awards.length,2,'最佳 1 名 + 分赛道优秀 1 名');
+  const best=s.operations.awards.filter(function(a){return a.tier==='best'})[0];
+  assert.equal(best.productId,'P-BEST','评分高者获年度最佳');
+  assert.equal(s.operations.products.filter(function(p){return p.id==='P-OLD'})[0].awardTier,undefined,'往年作品不参评');
+  assert.ok(s.rep>repBefore,'获奖提升声望');
+  assert.ok(s.market.awareness>awareBefore,'获奖提升知名度');
+  assert.equal(s.operations.products.filter(function(p){return p.id==='P-BEST'})[0].awardBoost,limits.bestBoost);
+  assert.equal(s.operations.products.filter(function(p){return p.id==='P-HW'})[0].awardBoost,limits.trackBoost);
+  // ③ 同一年不重复评选
+  notes.length=0;OperationsGame.settleAnnualAward(s,notes);
+  assert.equal(s.operations.awards.length,2,'同一年不重复评选');
+  // ④ 需求加成按月递减，到期清零（不残留永久 buff）
+  const pb=s.operations.products.filter(function(p){return p.id==='P-BEST'})[0];
+  for(let i=0;i<limits.months;i++)OperationsGame.settleMonth(s);
+  assert.equal(pb.awardMonths,0,'加成到期');
+  assert.equal(pb.awardBoost,1,'到期后需求加成清零');
+})();
+
+// P2-5 分轨关键维度加成（2026-09-23）：只奖励"长在自己赛道关键维度上"的作品。
+(function(){
+  const g=OperationsGame;
+  const mk=function(type,dim,val,other){const p={type:type,tech:other,creative:other,experience:other,completeness:other};p[dim]=val;return p};
+  assert.equal(g.trackProfile('software').keyDim,'experience');
+  assert.equal(g.trackProfile('hardware').keyDim,'tech');
+  assert.equal(g.trackProfile('game').keyDim,'creative');
+  // 四维均衡 → 不奖不罚（否则"全能堆料"就是无脑最优解）
+  assert.equal(g.trackFitBonus(mk('software','experience',50,50)),0,'四维均衡不奖惩');
+  // 关键维度突出 → 正加成，上限 +6
+  assert.equal(g.trackFitBonus(mk('software','experience',90,30)),6,'关键维度突出给满加成');
+  // 关键维度拖后腿 → 负加成，下限 -3（惩罚存在但不足以打死偏科作品）
+  assert.equal(g.trackFitBonus(mk('software','experience',10,90)),-3,'关键维度偏低按下限惩罚');
+  // 同一份四维，换赛道结论不同
+  const hybrid={type:'hardware',tech:90,creative:30,experience:30,completeness:30};
+  assert.equal(g.trackFitBonus(hybrid),6,'硬件赛道看技术');
+  hybrid.type='game';
+  assert.equal(g.trackFitBonus(hybrid),-3,'同一份四维在游戏赛道不占优');
+  // 缺字段不炸
+  assert.equal(g.trackFitBonus(null),0);
+  assert.equal(g.trackFitBonus({type:'software'}),0,'缺字段按 0 处理');
+  assert.equal(g.trackFitLimits.max,6);
+  assert.equal(g.trackFitLimits.min,-3);
+})();
+
+// 自研里程碑（2026-09-23）：与现金无关的第二条进度线，只记录不发钱。
+(function(){
+  const g=OperationsGame;
+  const s={year:1990,month:6,months:78,cash:900000,ability:70,rep:10,
+    operations:{inventory:{},orders:[],products:[],mode:'steady'},market:{awareness:20,fans:0}};
+  g.ensure(s);
+  const board0=g.studioMilestoneBoard(s);
+  assert.ok(board0.length>=6,'里程碑清单非空');
+  assert.ok(board0.every(function(m){return m.achieved===false}),'初始全部未达成');
+  // ① 首款发布
+  s.operations.products.push({id:'P-1',type:'software',name:'甲',score:60,sold:100,revenue:0,invested:50000,generation:1,status:'active'});
+  let got=g.settleStudioMilestones(s);
+  assert.ok(got.some(function(x){return x.id==='first_release'}),'发布首款达成');
+  // 幂等：已达成不重复发放
+  got=g.settleStudioMilestones(s);
+  assert.equal(got.length,0,'已达成不重复发放');
+  assert.equal(s.operations.studioMilestones.filter(function(x){return x.id==='first_release'}).length,1);
+  // ② 评审突破 70 + 首次研发回本
+  s.operations.products[0].score=75;s.operations.products[0].revenue=90000;
+  got=g.settleStudioMilestones(s);
+  assert.ok(got.some(function(x){return x.id==='first_score70'}),'评审 70 达成');
+  assert.ok(got.some(function(x){return x.id==='first_roi'}),'营收覆盖投入达成');
+  // ③ 三赛道通吃必须三条线各一款
+  s.operations.products.push({id:'P-2',type:'hardware',name:'乙',score:60,sold:0,revenue:0,invested:10000,generation:1,status:'active'});
+  g.settleStudioMilestones(s);
+  assert.ok(!g.studioMilestoneBoard(s).filter(function(m){return m.id==='cross_track'})[0].achieved,'仅两赛道不算通吃');
+  s.operations.products.push({id:'P-3',type:'game',name:'丙',score:60,sold:0,revenue:0,invested:10000,generation:3,status:'active'});
+  got=g.settleStudioMilestones(s);
+  assert.ok(got.some(function(x){return x.id==='cross_track'}),'三赛道通吃达成');
+  assert.ok(got.some(function(x){return x.id==='series3'}),'系列第三代达成');
+  // ④ 纯记录：不发钱、不动任何资产
+  assert.equal(s.cash,900000,'里程碑不发放现金');
+  // ⑤ 看板读数带达成日期
+  const board=g.studioMilestoneBoard(s);
+  const first=board.filter(function(m){return m.id==='first_release'})[0];
+  assert.ok(first.achieved&&first.date==='1990年6月','看板带达成日期');
+  assert.equal(first.year,1990);
+  assert.ok(board.filter(function(m){return m.achieved}).length>=5,'达成数累计');
+})();
+
+// P2-2 硬件售后计提（2026-09-23）：只有硬件"卖出去之后还要为返修付钱"，按近 12 个月在保销量计提。
+(function(){
+  const g=OperationsGame;
+  const s={year:1990,month:6,months:78,cash:900000,ability:70,rep:10,
+    operations:{inventory:{},orders:[],products:[],mode:'steady'},market:{awareness:20,fans:0}};
+  g.ensure(s);
+  const mkProd=(id,type,sold)=>({id:id,name:id,type:type,status:'active',price:3000,score:70,
+    salesHistory:sold?[{date:'1990年5月',qty:sold,revenue:sold*3000}]:[],lifecycleHistory:[],generation:1});
+  const hw=mkProd('P-HW','hardware',200),sw=mkProd('P-SW','software',200),gm=mkProd('P-GM','game',200);
+  s.operations.products.push(hw,sw,gm);
+  // ① 只有硬件计提，软件/游戏不计提（赛道档案 afterSalesRate=0）
+  assert.ok(g.afterSalesQuote(s,hw).cost>0,'硬件须计提售后');
+  assert.equal(g.afterSalesQuote(s,sw).cost,0,'软件无售后计提');
+  assert.equal(g.afterSalesQuote(s,gm).cost,0,'游戏无售后计提');
+  // ② 按在保销量 × 费率 × 单件成本，且无销量不收钱
+  const q=g.afterSalesQuote(s,hw),unit=g.baseUnitCost(s,hw);
+  assert.equal(q.covered,200);assert.equal(q.unit,unit);
+  assert.equal(q.cost,Math.round(200*g.trackProfiles.hardware.afterSalesRate*unit*g.afterSalesLimits.scale));
+  hw.salesHistory=[];assert.equal(g.afterSalesQuote(s,hw).cost,0,'没有在保销量不收钱');
+  hw.salesHistory=[{date:'1990年5月',qty:200,revenue:600000}];
+  // ③ 退市即停止计提，老产品不会一直吸血
+  hw.status='retired';assert.equal(g.afterSalesQuote(s,hw),null,'退市后停止计提');hw.status='active';
+  // ④ 月结真实扣钱、累计到产品与市场口径
+  const before=s.cash,notes=[];const res=g.settleAfterSales(s,notes);
+  assert.equal(res.total,q.cost);assert.equal(s.cash,before-q.cost,'售后必须真实扣现金');
+  assert.equal(hw.afterSalesPaid,q.cost);
+  assert.equal(s.market.afterSalesCost,q.cost);
+  assert.ok(notes.some(function(n){return /售后计提/.test(n)}),'月结须给出售后计提提示');
+  // ⑤ 幂等边界：同一产品在同月不会被重复计入（结算遍历产品一次）
+  assert.equal(g.settleAfterSales(s,[]).total,q.cost,'重算不翻倍');
+  assert.equal(s.cash,before-2*q.cost);
+  // ⑥ 保修窗口只取最近 12 个月（salesHistory 上限 24，超出部分不计入）
+  const many=[];for(let i=0;i<20;i++)many.push({date:'M'+i,qty:10,revenue:30000});
+  hw.salesHistory=many;
+  assert.equal(g.afterSalesQuote(s,hw).covered,120,'保修窗口只认最近 12 个月');
+})();
+
+// 阶段三 软件版本维护（2026-09-23 落地）：仅 software 赛道可维护，最多 3 次，
+// 效果 = 需求 +8% + 生命周期 +12 月；占研发团队一个月（禁止期间启动新项目）。
+(function(){
+  const mk=function(opts){
+    const s={year:opts.year||2000,month:opts.month||6,months:opts.months||198,cash:opts.cash||2000000,ability:opts.ability||70,staff:opts.staff||3,operations:{inventory:{},orders:[],products:opts.products||[],mode:'steady',history:[],project:opts.project||null},market:{}};
+    OperationsGame.ensure(s);
+    s.talent={employees:opts.employees||[{id:'E1',dept:'研发部',ability:60,morale:80,loyalty:50,salary:3000}]};
+    return s;
+  };
+  const limits=OperationsGame.maintenanceLimits();
+  assert.equal(limits.max,3,'维护次数上限 3');
+  assert.equal(limits.demandBoost,.08,'需求加成 8%');
+  assert.equal(limits.primeBonusMonths,12,'生命周期加成 12 月');
+  // ① software + active + 有研发 + 不占团队 + 现金够 → 可维护
+  const sw={id:'SW',name:'业务系统',type:'software',status:'active',score:80,released:'1990年1月',releasedYear:1990,lifecycleBonusMonths:0,maintenanceCount:0,invested:200000,revenue:0,sold:0,inventory:0};
+  const s=mk({products:[sw]});
+  const q=OperationsGame.maintainProductPreview(s,'SW');
+  assert(q.ok,'software 可维护');
+  assert(q.cost>0,'维护费大于 0');
+  assert.equal(q.used,0);
+  assert.equal(q.remaining,3);
+  // ② hardware / game 不可维护
+  const hw={id:'HW',name:'设备',type:'hardware',status:'active',lifecycleBonusMonths:0};
+  assert(!OperationsGame.maintainProductPreview(mk({products:[hw]}),'HW').ok,'hardware 不可维护');
+  const gm={id:'GM',name:'游戏',type:'game',status:'active',lifecycleBonusMonths:0};
+  assert(!OperationsGame.maintainProductPreview(mk({products:[gm]}),'GM').ok,'game 不可维护');
+  // ③ 退市不可维护
+  assert(!OperationsGame.maintainProductPreview(mk({products:[{...sw,status:'retired'}]}),'SW').ok,'退市不可维护');
+  // ④ 达到上限不可维护
+  assert(!OperationsGame.maintainProductPreview(mk({products:[{...sw,maintenanceCount:3}]}),'SW').ok,'3 次后不可维护');
+  // ⑤ 现金不够不可维护
+  assert(!OperationsGame.maintainProductPreview(mk({products:[sw],cash:100}),'SW').ok,'现金不足不可维护');
+  // ⑥ 团队正忙不可维护
+  const busyS=mk({products:[sw],project:{id:'RD-1',status:'developing'}});
+  assert(!OperationsGame.maintainProductPreview(busyS,'SW').ok,'团队忙不可维护');
+  // ⑦ 执行维护：扣现金 + lifecycleBonusMonths +=12 + maintenanceCount +=1 + 写 history
+  const cashBefore=s.cash;
+  const r=OperationsGame.maintainProduct(s,'SW');
+  assert(r.ok);
+  assert.equal(s.cash,cashBefore-q.cost,'维护费正确扣款');
+  assert.equal(sw.maintenanceCount,1,'维护次数 +1');
+  assert.equal(sw.lifecycleBonusMonths,12,'生命周期 +12 月');
+  assert.equal(sw.maintenanceDemandBoost,.08,'需求加成 8%');
+  assert(sw.maintenanceLast,'写明维护时间');
+  assert(s.operations.history[0].text.includes('版本维护'),'写历史');
+  // ⑧ maintenanceCount 计数正确
+  assert.equal(sw.maintenanceCount,1,'执行后 maintenanceCount=1');
+  // ⑨ 老字段 lifecycleBonusMonths（如被报告写入）+ 维护叠加：原 12 月 + 维护 12 月 = 24 月
+  sw.lifecycleBonusMonths=12;
+  OperationsGame.maintainProduct(s,'SW');
+  assert.equal(sw.lifecycleBonusMonths,24,'维护与口碑延寿可叠加');
+  // ⑩ 维护 3 次后达到上限
+  OperationsGame.maintainProduct(s,'SW');
+  assert.equal(sw.maintenanceCount,3);
+  assert(!OperationsGame.maintainProductPreview(s,'SW').ok,'3 次后不可维护');
+  // ⑩ 纯读性：preview 不修改 state
+  const sPure=mk({products:[{...sw,maintenanceCount:0}]});
+  const snap=JSON.stringify(sPure);
+  OperationsGame.maintainProductPreview(sPure,'SW');
+  assert.equal(JSON.stringify(sPure),snap,'maintainProductPreview 不修改 state');
+})();
+
+// P3-3 硬件首作试产认证（2026-09-23）：仅 hardware 首款适用；模具费挂 eraIndex；seeded 良率幂等（预览=执行）；
+// 第二款起不再收费；低良率给首发批次额外缺陷；软件/游戏完全豁免。
+(function(){
+  const base={fee:30000,yieldMin:.78,yieldMax:.97};
+  assert.equal(OperationsGame.toolingBase.fee,30000,'模具费 1984 基准 3 万');
+  // 构造 hardware ready 项目
+  const mkS=function(year,cash){const s={year:year,month:6,months:(year-1984)*12+5,cash:cash,ability:70,staff:3,operations:{inventory:{},orders:[],products:[],mode:'steady',history:[]},market:{},companyFinance:{safetyCash:50000,stocks:[],receivables:[]},cashbook:{opening:cash,balance:cash,pending:[]}};OperationsGame.ensure(s);s.talent={employees:[{id:'E1',dept:'研发部',ability:70,morale:80,loyalty:50,salary:3000}]};return s};
+  const startHw=function(s){assert(OperationsGame.startProduct(s,'试产硬件','hardware-pc',{platform:'desktop'}).ok);s.operations.project.status='ready';return s.operations.project};
+  // ① 首款 hardware 适用
+  const s=mkS(1984,5000000);const p=startHw(s);
+  const q1=OperationsGame.toolingQuote(s);
+  assert(q1.applies,'首款 hardware 需试产认证');
+  assert.equal(q1.fee,30000,'1984 模具费 3 万（eraIndex=1）');
+  assert(q1.ok);
+  // ② seeded 幂等：两次 quote 同值
+  const q2=OperationsGame.toolingQuote(s);
+  assert.equal(q1.yieldRate,q2.yieldRate,'seeded 良率预览幂等');
+  assert(q1.yieldRate>=base.yieldMin&&q1.yieldRate<=base.yieldMax,'良率在 [.78,.97]');
+  // ③ 挂年代：1994 模具费 > 1984
+  const s94=mkS(1994,5000000);startHw(s94);
+  const q94=OperationsGame.toolingQuote(s94);
+  assert(q94.fee>30000,'1994 模具费挂 eraIndex 上浮');
+  // ④ 现金不足：不阻断发布，降级借用通用产线（免模具费 + 需求系数 ×.95）
+  const sPoor=mkS(1984,40000);startHw(sPoor);
+  const qPoor=OperationsGame.toolingQuote(sPoor);
+  assert(qPoor.applies&&qPoor.ok,'现金不足不阻断发布');
+  assert(qPoor.borrowed,'标记借用通用产线');
+  assert.equal(qPoor.fee,0,'借用产线免模具费');
+  assert(qPoor.demandFactor<1,'借用产线需求系数下调');
+  // ⑤ release 全链：模具费一次结清（含在 afterCash 内，settleTooling 只落档案不二次扣）+ 良率写入产品档案 + toolingDone 置位
+  const cashBefore=s.cash;
+  const rel=OperationsGame.release(s,'quiet');
+  assert(rel.ok);
+  assert.equal(s.cash,cashBefore-q1.fee,'模具费一次结清（quiet 发布费 0）');
+  assert(s.operations.toolingDone,'toolingDone 置位');
+  const hw=s.operations.products[0];
+  assert.equal(hw.defects,p.defects,'发布不改 defects（良率走需求系数）');
+  assert.equal(hw.toolingYield,q1.yieldRate,'产品档案记录良率');
+  assert.equal(hw.toolingDemandFactor,q1.demandFactor,'产品档案记录首发需求系数');
+  assert(q1.demandFactor>=.87&&q1.demandFactor<=1,'需求系数在档位区间');
+  // ⑥ 第二款不再收费（立项费照扣，比较 release 前后差不含模具费）
+  assert(OperationsGame.startProduct(s,'二代硬件','hardware',{platform:'desktop'}).ok);
+  s.operations.project.status='ready';
+  const q3=OperationsGame.toolingQuote(s);
+  assert(!q3.applies,'第二款 hardware 免试产认证');
+  const cashBeforeRel2=s.cash;
+  OperationsGame.release(s,'quiet');
+  assert.equal(s.cash,cashBeforeRel2,'第二款发布不重复收模具费（quiet 发布费 0）');
+  // ⑦ software/game 豁免
+  const sw=mkS(1984,5000000);
+  assert(OperationsGame.startProduct(sw,'软件','software',{platform:'desktop'}).ok);
+  assert(!OperationsGame.toolingQuote(sw).applies,'software 豁免试产');
+})();
+console.log('OPERATIONS SIM PASS · proposal research / project team allocation / prototype gate / feature scope / market shift / research incident / product concept fit / CPI procurement / inventory audit / supply lock / leased R&D boost / release strategy / quality incident / ODM production / capacity expansion / monthly focus / research suspend-auto-abandon(#25) / research sequel-port(P1) / research dimensional-weights(P2) / research simulated-license(P3) / three-track profiles(cert/track-exp/era-themes/annual-award) / track key-dim fit(P2-5) / studio milestones / hardware after-sales(P2-2) / software version maintenance(P3-1) / hardware tooling cert(P3-3)');
+
+// ── P2 gamepub 分成减免（2026-09-24）──
+{
+  const s={version:2,company:'分成测试',ceoName:'c',year:2020,month:1,months:400,cash:9000000,rep:60,staff:0,ability:0,current:null,history:[],messages:1};
+  // 该测试文件不 require market/company（防断言漂移）；platformCommission 是纯函数，最小 ensure 即够
+  EstateGame.ensure(s);OperationsGame.ensure(s);ReportGame.ensure(s);
+  const game={id:'G1',type:'game',platform:'mobile'};
+  assert.equal(OperationsGame.platformCommission(s,game).rate,.30,'无备案 mobile 分成 30%');
+  ReportGame.buyLicense(s,'gamepub');
+  assert.equal(OperationsGame.platformCommission(s,game).rate,.27,'持游戏出版备案 → mobile 分成 27%');
+  assert.equal(OperationsGame.platformCommission(s,game).licenseDiscount,true,'返回持证标记');
+  const arcade={id:'G2',type:'game',platform:'arcade'};
+  assert.equal(OperationsGame.platformCommission(s,arcade).rate,.05,'arcade .08→.05');
+}
+console.log('PASS gamepub 游戏平台分成 -3pp');

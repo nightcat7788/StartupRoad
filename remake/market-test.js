@@ -320,7 +320,7 @@ const overdue=MarketGame.createTicket(state,product,'华北商贸');overdue.mont
 product.inventory=100;assert(MarketGame.dealerEligibility(state,'huayuan').ok);assert(MarketGame.signDealer(state,'huayuan').ok);const dealer=state.market.dealers[0],diagnosisSnapshot=JSON.stringify(state),balancedDiagnosis=MarketGame.storeDiagnosis(state,'balanced'),promoteDiagnosis=MarketGame.storeDiagnosis(state,'promote');assert.equal(JSON.stringify(state),diagnosisSnapshot);assert.equal(balancedDiagnosis.inventory,92);assert.equal(balancedDiagnosis.reservedInventory,8);assert(promoteDiagnosis.traffic>balancedDiagnosis.traffic&&promoteDiagnosis.sales>=balancedDiagnosis.sales);const fundedStoreCash=state.cash;state.cash=MarketGame.storeStrategyCost(state,'optimize')-1;const blockedStore=MarketGame.storeDiagnosis(state,'optimize');assert(!blockedStore.canRun&&blockedStore.cashAfterAction<0);assert.match(blockedStore.message,/现金不足/);assert(!MarketGame.setStoreStrategy(state,'optimize').ok);state.cash=fundedStoreCash;assert(MarketGame.setStoreStrategy(state,'promote').ok);assert(!MarketGame.setStoreStrategy(state,'optimize').ok);const cashBeforeChannels=state.cash;MarketGame.settleMonth(state);assert.equal(dealer.fulfilled,1);assert.equal(state.market.channelHistory.length,1);assert(dealer.sold>0&&state.cash>cashBeforeChannels-MarketGame.storeLevels[1].rent);assert.equal(state.market.store.strategy,'balanced');assert.equal(state.market.store.performanceHistory[0].strategy,'promote');assert(state.market.store.performanceHistory[0].traffic>0&&state.market.store.performanceHistory[0].conversion>=0);
 assert(Array.isArray(product.salesHistory)&&product.salesHistory.length>0);assert(product.salesHistory[0].qty>0&&product.salesHistory[0].revenue>0);
 assert.equal(state.market.channelHistory[0].productId,'P1','年度经销排名须能追溯实际履约产品');
-const cashBeforeUpgrade=state.cash;assert(MarketGame.upgradeStore(state).ok);assert.equal(state.cash,cashBeforeUpgrade-MarketGame.storeLevels[2].rent*2);MarketGame.settleMonth(state);assert.equal(state.market.store.level,2);assert.equal(state.market.store.pendingLevel,0);assert.equal(state.market.store.rentCreditMonths,1);
+const cashBeforeUpgrade=state.cash;assert(MarketGame.upgradeStore(state).ok);assert.equal(state.cash,cashBeforeUpgrade-MarketGame.storeRent(2,state.year)*2);MarketGame.settleMonth(state);assert.equal(state.market.store.level,2);assert.equal(state.market.store.pendingLevel,0);assert.equal(state.market.store.rentCreditMonths,1);
 const beforeRetire=JSON.stringify(state),retireBlocked=MarketGame.retire(state,'P1');assert(!retireBlocked.ok&&retireBlocked.message.includes('经销商履约中'));assert.equal(JSON.stringify(state),beforeRetire,'有效经销合同存在时退市不得改变产品或声望');dealer.monthsLeft=1;MarketGame.settleMonth(state);assert.equal(state.market.dealers.length,0,'合同自然到期后解除退市限制');
 assert(MarketGame.retire(state,'P1').ok);assert.equal(product.status,'retired');assert(!MarketGame.catalog(state).some(x=>x.id==='P1'));
 // 退市不等于凭空清掉已入库成品：显式保留库存，让这条用例只验证历史订单的交付记账，而不是月结恰好剩几件。
@@ -332,7 +332,8 @@ const stockExit={year:2004,month:1,months:241,cash:100000,rep:30,operations:{pro
 const legacyRetiredDealer={year:2004,month:1,months:241,cash:100000,rep:30,operations:{products:[{id:'LEGACY-RETIRED',name:'旧款渠道机',type:'hardware',status:'retired',price:1800,inventory:20,sold:0,revenue:0,lifecycleHistory:[]}]}};MarketGame.ensure(legacyRetiredDealer);CompanyGame.ensure(legacyRetiredDealer);legacyRetiredDealer.market.dealers.push({id:'legacy',name:'历史经销商',productId:'LEGACY-RETIRED',quota:8,rate:.8,monthsLeft:2,missed:0,fulfilled:0,sold:0,revenue:0,lastRevenue:0});assert.equal(MarketGame.storeDiagnosis(legacyRetiredDealer,'balanced').dealerShortfall,0);assert.equal(MarketGame.retiredStockQuote(legacyRetiredDealer,'LEGACY-RETIRED').quantity,12);MarketGame.settleMonth(legacyRetiredDealer);assert.equal(legacyRetiredDealer.market.dealers[0].fulfilled,1);assert.equal(legacyRetiredDealer.operations.products[0].inventory,12);assert.equal(legacyRetiredDealer.market.channelHistory[0].qty,8);assert.equal(legacyRetiredDealer.market.dealerFailures.length,0);
 product.route='performance';product.audience='professional';state.cash=200000;const cashBeforeIteration=state.cash;
 assert(MarketGame.startIteration(state,'P1','standard').ok);
-assert.equal(state.cash,cashBeforeIteration-MarketGame.iterationPlans.standard.cost);assert.equal(state.operations.project.invested,MarketGame.iterationPlans.standard.cost);assert.equal(state.operations.project.route,'performance');assert.equal(state.operations.project.parentId,'P1');assert.equal(state.operations.project.generation,2);
+const iterationCert=OperationsGame.certQuote(state,'software');// P2-3 首次迭代软件也必须买断经营资质
+assert.equal(state.cash,cashBeforeIteration-MarketGame.iterationPlans.standard.cost-iterationCert.fee);assert.equal(state.operations.project.invested,MarketGame.iterationPlans.standard.cost);assert.equal(state.operations.project.route,'performance');assert.equal(state.operations.project.parentId,'P1');assert.equal(state.operations.project.generation,2);
 assert(MarketGame.signDealer(state,'huayuan').ok);product.inventory=0;state.cash=1000000;for(let i=0;i<3;i++)MarketGame.settleMonth(state);assert.equal(state.market.dealers.length,0);assert.deepEqual(state.market.dealerFailures.slice(0,3).map(x=>x.consecutive),[3,2,1]);assert.equal(state.market.dealerFailures[0].terminated,true);const failedDealerSave=JSON.parse(JSON.stringify(state));MarketGame.ensure(failedDealerSave);assert.equal(failedDealerSave.market.dealerFailures.length,3);
 const saleProduct={id:'P2',name:'渠道测试机',type:'hardware',route:'balanced',audience:'business',platform:'desktop',status:'active',score:70,price:500,inventory:100,sold:0,revenue:0,defects:0,marketFit:100,lifecycleHistory:[]},baseSales={year:1984,month:1,months:1,cash:1000000,rep:30,operations:{products:[Object.assign({},saleProduct)]},estate:{leases:[]}},leasedSales={year:1984,month:1,months:1,cash:1000000,rep:30,operations:{products:[Object.assign({},saleProduct)]},estate:{leases:[{type:'retail',arrears:0}]}},launchSales={year:1984,month:1,months:1,cash:1000000,rep:30,operations:{products:[Object.assign({launchDemand:122,launchDemandMonths:2},saleProduct)]},estate:{leases:[]}},conceptSales={year:1984,month:1,months:1,cash:1000000,rep:30,operations:{products:[Object.assign({conceptDemand:1.18,marketFit:115},saleProduct)]},estate:{leases:[]}};
 MarketGame.ensure(baseSales);CompanyGame.ensure(baseSales);MarketGame.ensure(leasedSales);CompanyGame.ensure(leasedSales);MarketGame.ensure(launchSales);CompanyGame.ensure(launchSales);MarketGame.ensure(conceptSales);CompanyGame.ensure(conceptSales);// 用最大的门店容量做基数：1.18 倍的概念加成在小基数上会被取整抹平，那样测的是取整而不是机制。
@@ -532,11 +533,21 @@ assert.equal(traitRegion.market.orders[0].total,traitRegion.market.orders[0].qty
 assert(regionNotices.some(x=>x.includes('区域拓展带来更大订单量')));
 const lifecycleState={year:1987,month:2,months:38,cash:1000000,rep:30,operations:{products:[{id:'LIFE',name:'成熟期测试机',type:'hardware',status:'active',releasedYear:1984,released:'1984年1月',price:1680,inventory:1000,marketFit:100,conceptDemand:1,score:80,review:{total:32},lifecycleHistory:[]}]}};
 MarketGame.ensure(lifecycleState);const lifecycleProduct=lifecycleState.operations.products[0],oldLifecycle=MarketGame.productLifecycle(lifecycleState,lifecycleProduct),oldSales=MarketGame.storeDiagnosis(lifecycleState).sales;
-assert.equal(oldLifecycle.ageMonths,37);assert.equal(oldLifecycle.factor,.9);lifecycleProduct.lifecycleBonusMonths=12;assert.equal(MarketGame.productLifecycle(lifecycleState,lifecycleProduct).factor,1);assert(MarketGame.storeDiagnosis(lifecycleState).sales>oldSales,'口碑延寿需改善真实门店需求');
+// P2-1：硬件 37 月已进入衰减但很轻（黄金期 30 月 + .008/月），不再写死 .9 —— 该数值随赛道档位变动。
+assert.equal(oldLifecycle.ageMonths,37);assert.equal(oldLifecycle.track,'hardware');assert.equal(oldLifecycle.primeMonths,30);
+assert.ok(oldLifecycle.factor<.95&&oldLifecycle.factor>.9,'硬件长周期衰减应很轻，实测 '+oldLifecycle.factor);
+// 三轨差异才是本条要守护的性质：同一上市时间，软件 > 硬件 > 游戏
+const lifecycleAt=(type)=>{const st={year:1987,month:2,months:38,operations:{products:[{id:'LC-'+type,type:type,releasedYear:1984,released:'1984年1月'}]}};MarketGame.ensure(st);return MarketGame.productLifecycle(st,st.operations.products[0]).factor};
+const softFactor=lifecycleAt('software'),hwFactor=lifecycleAt('hardware'),gameFactor=lifecycleAt('game');
+assert.equal(softFactor,1,'软件 37 月仍在黄金期内（生命周期 96 月）');
+assert.ok(hwFactor<softFactor&&gameFactor<hwFactor,'同上市月数下需求衰减须为 软件 < 硬件 < 游戏，实测 '+[softFactor,hwFactor,gameFactor].join(' / '));
+// 老存档 / 无赛道档案的记录走 legacy 分支，行为与改前一致
+assert.equal(MarketGame.productLifecycle(lifecycleState,{releasedYear:1984,released:'1984年1月'}).factor,.9,'无赛道档案按旧曲线，避免老存档跳变');
+lifecycleProduct.lifecycleBonusMonths=12;assert.equal(MarketGame.productLifecycle(lifecycleState,lifecycleProduct).factor,1);assert(MarketGame.storeDiagnosis(lifecycleState).sales>oldSales,'口碑延寿需改善真实门店需求');
 assert(MarketGame.retire(lifecycleState,'LIFE').ok);assert(MarketGame.relaunch(lifecycleState,'LIFE').ok);assert.equal(lifecycleProduct.lifecycleBonusMonths,0);assert.equal(MarketGame.productLifecycle(lifecycleState,lifecycleProduct).factor,1,'重新上市应开始新的成熟期');
 const batchStock={year:1984,month:1,months:0,cash:100000,rep:20,ability:0};OperationsGame.ensure(batchStock);MarketGame.ensure(batchStock);CompanyGame.ensure(batchStock);TalentGame.ensure(batchStock);batchStock.companyFinance.safetyCash=20000;
 assert(MarketGame.signAgency(batchStock,'keyboard').ok);assert(MarketGame.signAgency(batchStock,'printer').ok);
-const batchPlan=MarketGame.autoRestockPlan(batchStock);assert(batchPlan.rows.length>0);assert.equal(batchPlan.reserve,20000+CompanyGame.forecast(batchStock).outgoing+MarketGame.storeLevels[batchStock.market.store.level].rent+OperationsGame.researchMonthlyQuote(batchStock).total);assert(batchPlan.cashAfter>=batchPlan.reserve);const beforeBatch=batchStock.cash,stockBefore=batchStock.market.agencies.reduce((n,x)=>n+x.inventory,0);assert(MarketGame.autoRestock(batchStock).ok);assert.equal(batchStock.cash,beforeBatch-batchPlan.total);assert.equal(batchStock.market.agencies.reduce((n,x)=>n+x.inventory,0),stockBefore+batchPlan.rows.reduce((n,x)=>n+x.qty,0));
+const batchPlan=MarketGame.autoRestockPlan(batchStock);assert(batchPlan.rows.length>0);assert.equal(batchPlan.reserve,20000+CompanyGame.forecast(batchStock).outgoing+MarketGame.storeRent(batchStock.market.store.level,batchStock.year)+OperationsGame.researchMonthlyQuote(batchStock).total);assert(batchPlan.cashAfter>=batchPlan.reserve);const beforeBatch=batchStock.cash,stockBefore=batchStock.market.agencies.reduce((n,x)=>n+x.inventory,0);assert(MarketGame.autoRestock(batchStock).ok);assert.equal(batchStock.cash,beforeBatch-batchPlan.total);assert.equal(batchStock.market.agencies.reduce((n,x)=>n+x.inventory,0),stockBefore+batchPlan.rows.reduce((n,x)=>n+x.qty,0));
 batchStock.cash=batchPlan.reserve+1;const lowBudget=MarketGame.autoRestockPlan(batchStock);assert.equal(lowBudget.rows.length,0);assert.equal(MarketGame.autoRestock(batchStock).ok,false);
 const focusMarketBase={year:1984,month:1,months:1,cash:1000000,rep:30,operations:{products:[Object.assign({},saleProduct,{inventory:1000})]},estate:{leases:[]}};
 OperationsGame.ensure(focusMarketBase);MarketGame.ensure(focusMarketBase);CompanyGame.ensure(focusMarketBase);TalentGame.ensure(focusMarketBase);
@@ -647,4 +658,52 @@ assert.equal(MarketGame.storeDiagnosis(salesFocus).sales,MarketGame.storeDiagnos
   const expectedValue=weak.chance/100*weak.compensation-weak.cost-(1-weak.chance/100)*weak.counterclaim;
   assert(expectedValue<200000,'证据充分时的期望收益也不应是无脑印钞：'+Math.round(expectedValue));
 }
-console.log('MARKET SIM PASS · product concept demand / agency renewal and exit / advertising / orders / NPC release schedule and pressure / NPC price and retirement / NPC lawsuit and intelligence / key account tender / store diagnosis and channels / leased retail boost / zone demand / NPC contacts and commissions / patents and standards / product lifecycle / sales specialties / safe batch restock');
+// 年度评选的需求加成必须真的进入销量口径，且到期后失效（2026-09-23）
+{
+  const s={year:1990,month:1,months:72,cash:1000000,rep:30,operations:{products:[]},estate:{leases:[]}};
+  MarketGame.ensure(s);CompanyGame.ensure(s);OperationsGame.ensure(s);
+  const base={id:'AW-1',type:'software',name:'获奖作',price:1000,inventory:500,launchDemand:100,launchDemandMonths:0,
+    score:80,marketFit:100,conceptDemand:1,sold:0,revenue:0,status:'active',lifecycleHistory:[]};
+  const qp=MarketGame.channelSaleQuote(s,base,200,.8,false,500,1000);
+  const qb=MarketGame.channelSaleQuote(s,Object.assign({},base,{id:'AW-2',awardBoost:1.12,awardMonths:12}),200,.8,false,500,1000);
+  assert.ok(qb.qty>=qp.qty,'获奖产品需求加成应进入销量口径（'+qp.qty+' → '+qb.qty+'）');
+  const qe=MarketGame.channelSaleQuote(s,Object.assign({},base,{id:'AW-3',awardBoost:1.12,awardMonths:0}),200,.8,false,500,1000);
+  assert.equal(qe.qty,qp.qty,'加成到期后不再生效，不残留永久 buff');
+}
+// P3-2 游戏平台分成（2026-09-23）：仅 game 轨渠道零售计提；desktop 0 / web .12 / mobile .30 / cloud .20；
+// B2B 订单（deliver）不走 recordChannelSale 天然豁免；分成不削销量只削收入。
+{
+  const mkGame=function(platform){return {id:'G1',name:'平台游戏',type:'game',status:'active',platform:platform,price:1000,inventory:100,sold:0,revenue:0,salesHistory:[],lifecycleHistory:[],conceptDemand:1,marketFit:100}};
+  const mkState=function(product){const s={year:2012,month:6,months:340,cash:1000000,rep:30,ability:70,operations:{products:[product],orders:[],inventory:{}},market:{share:10,totalRevenue:0,agencies:[],dealers:[]},estate:{lots:[],leases:[]},companyFinance:{stocks:[],receivables:[]},talent:{employees:[]},cashbook:{opening:1000000,balance:1000000,pending:[]},history:[]};MarketGame.ensure(s);CompanyGame.ensure(s);return s};
+  // 费率表
+  assert.deepEqual(OperationsGame.platformCommissions,{desktop:0,terminal:0,arcade:.08,web:.12,mobile:.30,cloud:.20},'平台费率表');
+  assert.equal(OperationsGame.platformCommission(null,null).applies,false,'空记录不计');
+  assert.equal(OperationsGame.platformCommission(mkState(mkGame('desktop')),mkGame('desktop')).rate,0,'desktop 自有渠道 0 分成');
+  assert.equal(OperationsGame.platformCommission(mkState(mkGame('mobile')),mkGame('mobile')).rate,.30,'mobile 应用商店 30%');
+  // game/mobile 渠道销售：收入全额入账 + 分成真扣现金 + 档案累计
+  const g=mkGame('mobile'),s=mkState(g),cashBefore=s.cash;
+  const sale=MarketGame.recordChannelSale(s,g,50,1,false,undefined,undefined);
+  assert(sale.qty>0,'mobile 游戏有销量');
+  const fee=Math.round(sale.revenue*.30);
+  assert.equal(sale.commission,fee,'分成金额 = 收入 × 30%');
+  assert.equal(s.cash,cashBefore+sale.revenue-fee,'现金 = 收入 − 平台分成');
+  assert.equal(g.platformCommissionPaid,fee,'产品档案累计分成');
+  assert.equal(s.market.platformCommissionTotal,fee,'市场档案累计分成');
+  assert.equal(s.market.platformCommissionByPlatform.mobile,fee,'按平台分桶累计');
+  // 软件/硬件豁免
+  const sw={id:'S1',type:'software',status:'active',platform:'web',price:1000,inventory:10,sold:0,revenue:0,salesHistory:[]},s2=mkState(sw);
+  const sale2=MarketGame.recordChannelSale(s2,sw,5,1,false,undefined,undefined);
+  assert(!sale2.commission,'software 即便 web 平台也不分成');
+  const hw={id:'H1',type:'hardware',status:'active',platform:'desktop',price:1000,inventory:10,sold:0,revenue:0,salesHistory:[]},s3=mkState(hw);
+  const sale3=MarketGame.recordChannelSale(s3,hw,5,1,false,undefined,undefined);
+  assert(!sale3.commission,'hardware 不分成');
+  // web 平台 12%
+  const gw=mkGame('web'),s4=mkState(gw);
+  const sale4=MarketGame.recordChannelSale(s4,gw,10,1,false,undefined,undefined);
+  assert.equal(sale4.commission,Math.round(sale4.revenue*.12),'web 平台 12% 分成');
+  // 纯读：channelSaleQuote 不扣钱
+  const s5=mkState(mkGame('mobile')),before5=JSON.stringify(s5.cash);
+  MarketGame.channelSaleQuote(s5,s5.operations.products[0],10,1,false,undefined,undefined);
+  assert.equal(JSON.stringify(s5.cash),before5,'预览不扣现金');
+}
+console.log('MARKET SIM PASS · product concept demand / agency renewal and exit / advertising / orders / NPC release schedule and pressure / NPC price and retirement / NPC lawsuit and intelligence / key account tender / store diagnosis and channels / leased retail boost / zone demand / NPC contacts and commissions / patents and standards / product lifecycle(P2-1 三轨衰减) / sales specialties / safe batch restock / game platform commission(P3-2)');
