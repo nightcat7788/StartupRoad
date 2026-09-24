@@ -64,7 +64,7 @@
   function bonusPreview(state){var t=ensure(state).talent,cost=Math.max(10,Math.round(t.employees.reduce(function(n,e){return n+e.salary},0)*.5/10)*10),ok=t.employees.length>0&&state.cash>=cost;return {ok:ok,message:!t.employees.length?'当前没有在岗员工':state.cash<cost?'现金不足，无法发放奖金':'',employees:t.employees,cost:cost,cashBefore:state.cash,cashAfter:state.cash-cost,moraleGain:8}}
   function raiseSalary(state,id){var p=salaryPreview(state,id);if(!p)return {ok:false,message:'员工不存在'};var before=p.employee.salary,hadPoach=(Number(p.employee.poachOffer)||0)>0;p.employee.salary=p.next;p.employee.morale=p.moraleAfter;
     // 挖角反制：当前薪资 ≥ 被挖前薪资 ×1.2 即视为有效挽留
-    if(hadPoach&&p.next>=before*(1+POACH_RAISE)-1){p.employee.poachOffer=0;p.employee.history.unshift(state.year+'年'+state.month+'月 加薪挽留成功');}
+    if(hadPoach&&p.next>=before*(1+POACH_RAISE)-1){p.employee.poachOffer=0;p.employee.history.unshift(state.year+'年'+state.month+'月 加薪挽留成功');if(state.report&&Array.isArray(state.report.chronicle))state.report.chronicle.unshift({date:state.year+'年'+state.month+'月',type:'人才',text:'加薪挽留成功，'+p.employee.name+'选择留在公司继续效力'});}
     p.employee.history.unshift(state.year+'年'+state.month+'月 调薪');return {ok:true,message:p.employee.name+'薪资已上调 10%'+(hadPoach&&!p.employee.poachOffer?'，挖角要约已化解':'')}}
   function promote(state,id){var p=promotionPreview(state,id);if(!p)return {ok:false,message:'员工不存在'};if(!p.ok)return {ok:false,message:p.message};p.employee.level=p.nextLevel;p.employee.role=departments[p.employee.dept][p.nextLevel-1];p.employee.salary=p.nextSalary;p.employee.morale=p.moraleAfter;p.employee.history.unshift(state.year+'年'+state.month+'月 晋升');return {ok:true,message:p.employee.name+'晋升成功'}}
   function bonus(state){var p=bonusPreview(state);if(!p.ok)return {ok:false,message:p.message};Cash.change(state, (p.cashAfter)-state.cash, "奖金");p.employees.forEach(function(e){e.morale=Math.min(100,e.morale+p.moraleGain)});return {ok:true,message:'团队奖金已发放，士气 +8'}}
@@ -135,6 +135,7 @@
         var poacher=hostile[roll%hostile.length];
         notices.push(poacher.name+'向'+e.name+'发出挖角要约（能力 '+e.ability+'）；一个月内加薪 ≥20% 可挽留');
         t.history.unshift({date:state.year+'年'+state.month+'月',text:poacher.name+'试图挖角'+e.name});
+        if(state.report&&Array.isArray(state.report.chronicle))state.report.chronicle.unshift({date:state.year+'年'+state.month+'月',type:'人才',text:poacher.name+'向研发骨干'+e.name+'发出挖角要约'});
       }
     });
     var left=t.employees.filter(function(e){return e._poachQuit});
@@ -143,6 +144,7 @@
       state.rep=Math.max(0,(state.rep||0)-2*left.length);
       var names=left.map(function(e){return e.name}).join('、');
       t.history.unshift({date:state.year+'年'+state.month+'月',text:names+' 被竞争对手挖角离职'});
+      if(state.report&&Array.isArray(state.report.chronicle))state.report.chronicle.unshift({date:state.year+'年'+state.month+'月',type:'人才',text:'核心成员'+names+'被竞争对手挖走，公司声望受损'});
       notices.push(names+' 被 NPC 竞争对手挖角离职；公司声望 -'+(2*left.length)+'。加薪挽留可避免骨干流失');
     }
     return notices;
