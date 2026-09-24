@@ -226,6 +226,34 @@ assert(CompanyGame.signOverseasChannel(ventureState,'mirai').ok);
 assert(CompanyGame.formOverseasVenture(ventureState,'mirai').ok);
 assert.equal(CompanyGame.assets(ventureState).investments,120000);
 const ventureCash=ventureState.cash;assert.equal(CompanyGame.settleOverseas(ventureState),6160);assert.equal(ventureState.cash,ventureCash+6160);
+// 2026-09-23 P0-2：overseasIncomeQuote / investmentIncomeQuote / stockDividendQuote 必须与 settle 同口径 preview=execute，且为纯读
+const overseasClone=JSON.parse(JSON.stringify(overseasState));
+const quoteOverseas=CompanyGame.overseasIncomeQuote(overseasClone);
+const settleOverseas=CompanyGame.settleOverseas(overseasClone);
+assert.equal(quoteOverseas,settleOverseas,'overseasIncomeQuote 与 settleOverseas 同口径');
+const overseasBefore=JSON.stringify(overseasState);
+CompanyGame.overseasIncomeQuote(overseasState);
+assert.equal(JSON.stringify(overseasState),overseasBefore,'overseasIncomeQuote 不修改 state');
+const investState={year:2001,month:1,months:200,cash:500000,rep:75,estate:{lots:[],leases:[]},operations:{products:[],orders:[]},market:{agencies:[]},talent:{employees:[]}};
+CompanyGame.ensure(investState);assert(CompanyGame.runDueDiligence(investState,'yuandong').ok);assert(CompanyGame.acquireCompany(investState,'yuandong').ok);
+for(let i=0;i<13;i++){investState.months++;CompanyGame.settleMonth(investState)}
+const investClone=JSON.parse(JSON.stringify(investState));
+const quoteInvest=CompanyGame.investmentIncomeQuote(investClone);
+CompanyGame.settleInvestments(investClone);
+const settleInvest=investClone.companyFinance.investmentIncome;
+assert.equal(quoteInvest,settleInvest,'investmentIncomeQuote 与 settleInvestments 同口径');
+const investBefore=JSON.stringify(investState);
+CompanyGame.investmentIncomeQuote(investState);
+assert.equal(JSON.stringify(investState),investBefore,'investmentIncomeQuote 不修改 state');
+const stkState={year:2001,month:3,months:204,cash:100000,rep:20,estate:{lots:[],leases:[]},operations:{products:[],orders:[]},market:{agencies:[]},talent:{employees:[]}};
+CompanyGame.ensure(stkState);stkState.companyFinance.stocks[0].holding=1000;
+const stkClone=JSON.parse(JSON.stringify(stkState));
+const quoteStk=CompanyGame.stockDividendQuote(stkClone).total;
+const settleStk=CompanyGame.settleStockDividends(stkClone);
+assert.equal(quoteStk,settleStk,'stockDividendQuote 与 settleStockDividends 同口径');
+const stkBefore=JSON.stringify(stkState);
+CompanyGame.stockDividendQuote(stkState);
+assert.equal(JSON.stringify(stkState),stkBefore,'stockDividendQuote 不修改 state');
 assert(!CompanyGame.exitOverseas(ventureState,'mirai','venture').ok);
 ventureState.companyFinance.overseasVentures[0].monthsHeld=24;
 const ventureExitCash=ventureState.cash;assert(CompanyGame.exitOverseas(ventureState,'mirai','venture').ok);
@@ -536,3 +564,28 @@ for(const term of [6,12,24]){
   assert.equal(paidPrincipal,100001);assert.equal(s.companyFinance.loan,null,'补齐欠款后按原期限准确结清，包括尾期舍入');
 }
 console.log('COMPANY SIM PASS · company profile / approval governance / cash forecast / budget / receivables / credit / wealth / acquisition / overseas partners / stock event / office lease and debt / dividend results / IPO and privatization governance / overdue loan accounting');
+
+// ── P2 敌意收购（2026-09-24）──
+{
+  const s={year:2000,month:1,months:1,cash:50000000,rep:80,history:[],report:{months:[{net:1000000}]},companyFinance:null};
+  require('./progression.js');ProgressionGame.ensure(s);CompanyGame.ensure(s);TalentGame&&0;
+  const f=s.companyFinance;
+  f.publicCompany={listedAt:'1999年1月',listedMonths:2,publicPct:65,founderPct:35,valuation:20000000,shares:100000,price:200,trust:30,maintenance:8000,dividendPolicy:0,capitalCooldown:0,warnings:0,history:[]};
+  // 第 1 次警报
+  let n1=CompanyGame.settlePublicCompany(s);
+  assert((f.publicCompany.hostileRounds||0)===1,'第一次警报');
+  assert(n1.some(x=>x.includes('敌意收购警报')),'应有警报通知');
+  // 第 2 次（+3 月）→ 强制收购退市
+  f.publicCompany.listedMonths=5;
+  let n2=CompanyGame.settlePublicCompany(s);
+  assert(!f.publicCompany,'应被强制退市');
+  assert(f.relistCooldown===24,'退市后 24 月冷却');
+  assert(f.financeHistory.some(x=>x.type==='资本'&&x.name==='敌意收购退市'),'应有收购记录');
+  // 脱离危险区路径：回购使 founderPct≥40 → 警报清零
+  const s2={year:2000,month:1,months:1,cash:50000000,rep:80,report:{months:[{net:1000000}]},companyFinance:null};
+  ProgressionGame.ensure(s2);CompanyGame.ensure(s2);
+  s2.companyFinance.publicCompany={listedAt:'1999年1月',listedMonths:2,publicPct:58,founderPct:42,valuation:20000000,shares:100000,price:200,trust:30,maintenance:8000,dividendPolicy:0,capitalCooldown:0,warnings:0,history:[]};
+  let n3=CompanyGame.settlePublicCompany(s2);
+  assert((s2.companyFinance.publicCompany.hostileRounds||0)===0,'持股 42% 不触发或清零');
+}
+console.log('PASS 敌意收购：两轮警报/强制退市/脱离危险区');

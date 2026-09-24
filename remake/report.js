@@ -4,7 +4,13 @@
   var licenseDefs={
     software:{name:'软件经营许可',year:1989,cost:30000,annual:5000,icon:'⌨',effect:'软件代理采购成本 -10%',multiplier:.9},
     hardware:{name:'硬件渠道资质',year:1994,cost:50000,annual:5000,icon:'▤',effect:'硬件代理采购成本 -8%',multiplier:.92},
-    import:{name:'进出口经营权',year:1996,cost:150000,annual:5000,icon:'◎',effect:'生产物料采购成本 -12%',multiplier:.88}
+    import:{name:'进出口经营权',year:1996,cost:150000,annual:5000,icon:'◎',effect:'生产物料采购成本 -12%',multiplier:.88},
+    telecom:{name:'电信增值业务许可',year:1998,cost:80000,annual:8000,icon:'☁',effect:'网络平台产品需求 +5%',multiplier:.95},
+    gamepub:{name:'游戏出版备案',year:2004,cost:60000,annual:6000,icon:'◉',effect:'游戏产品渠道分成 -3%',multiplier:.97},
+    payment:{name:'支付业务合作资质',year:2011,cost:120000,annual:10000,icon:'₿',effect:'线上订单回款周期缩短',multiplier:.95},
+    cloud:{name:'云服务经营许可',year:2015,cost:100000,annual:10000,icon:'▤',effect:'云平台产品需求 +5%',multiplier:.95},
+    dataprotec:{name:'数据合规认证',year:2020,cost:90000,annual:12000,icon:'▣',effect:'企业客户订单量 +3%',multiplier:.97},
+    overseas:{name:'出海合规备案',year:2018,cost:110000,annual:9000,icon:'↗',effect:'海外渠道回款 +8%',multiplier:.92}
   };
   var annualStrategies={
     steady:{name:'稳健扩张',icon:'↗',desc:'优化经营效率，在现有业务基础上稳步扩大规模。',effect:'未来 12 个月每月获得 ¥3,000 经营节余',risk:'低'},
@@ -54,6 +60,18 @@
     if(kind==='software')return hasLicense(state,'software')?licenseDefs.software.multiplier:1;
     return hasLicense(state,'hardware')?licenseDefs.hardware.multiplier:1;
   }
+  // P2 牌照效果接线（2026-09-24）：6 种新牌照的需求侧增益，纯读、按产品特征叠加。
+  // telecom→web 平台 +5%；cloud→云平台 +5%；payment→线上平台(web/mobile) +3%；
+  // dataprotec→企业客户 +3%。返回乘数（1.0—1.08），productDemand 统一消费。
+  function licenseDemandBonus(state,product){
+    if(!product||!window.ReportGame)return 1;
+    var bonus=0;
+    if(product.platform==='web')bonus+=hasLicense(state,'telecom')?.05:0;
+    if(product.platform==='cloud')bonus+=hasLicense(state,'cloud')?.05:0;
+    if(product.platform==='web'||product.platform==='mobile')bonus+=hasLicense(state,'payment')?.03:0;
+    if(product.audience==='business')bonus+=hasLicense(state,'dataprotec')?.03:0;
+    return 1+bonus;
+  }
   function settleLicenses(state){
     var r=ensure(state).report,count=r.licenses.length;
     if(state.month!==1||!count||r.lastLicenseAuditYear===state.year)return [];
@@ -71,6 +89,8 @@
   function recordRanking(state,period){var r=ensure(state).report,rows=companyRanking(state),player=rows.find(function(x){return x.identity==='玩家'}),leader=rows[0],snapshot={year:period.year,month:period.month,label:period.year+'年'+period.month+'月',rank:player.rank,total:rows.length,asset:player.asset,leader:leader.name,leaderAsset:leader.asset};r.rankings.unshift(snapshot);r.rankings=r.rankings.slice(0,24);return snapshot}
   function recordMonth(state,period,ledger){
     settleAnnualStrategy(state);
+    // P2 年度自设目标：月结时机自动结算（settleAnnualGoal 自带 12 月守卫，年中调用为空操作）
+    settleAnnualGoal(state);
     var r=ensure(state).report,month=Object.assign({year:period.year,month:period.month,label:period.year+'年'+period.month+'月',accounting:'actual-cash'},Cash.close(state));
     r.months.unshift(month);r.months=r.months.slice(0,60);r.lastCash=month.closing;recordRanking(state,period);trimLongRunHistory(state);
     if(period.month===12)generateAnnual(state,period.year);
@@ -183,5 +203,51 @@
     return [active.name+'：'+effect];
   }
   function latest(state){return ensure(state).report.months[0]||null}
-  window.ReportGame={licenseDefs:licenseDefs,annualStrategies:annualStrategies,ensure:ensure,hasLicense:hasLicense,buyLicense:buyLicense,licenseMultiplier:licenseMultiplier,settleLicenses:settleLicenses,companyRanking:companyRanking,recordRanking:recordRanking,recordMonth:recordMonth,trimLongRunHistory:trimLongRunHistory,generateAnnual:generateAnnual,annualStrategyPreview:annualStrategyPreview,chooseAnnualStrategy:chooseAnnualStrategy,settleAnnualStrategy:settleAnnualStrategy,latest:latest};
+  // ── P2 报表互动化（2026-09-24）──
+  // ① 年度自设目标：玩家设定次年营收/净利/份额目标，年末结算达成度给奖励（声望 + 现金加成挂 eraCash）。
+  // ② 毛利预警：连续 3 个月毛利环比下滑 >15% 时推送主动提示（纯读，写 messages 由 UI 层消费）。
+  function setAnnualGoal(state,kind,value){
+    var r=ensure(state).report;
+    if(['revenue','net','share'].indexOf(kind)<0)return {ok:false,message:'目标类型仅支持 revenue / net / share'};
+    var v=Number(value);
+    if(!Number.isFinite(v)||v<0)return {ok:false,message:'目标值必须为非负数'};
+    r.annualGoal={year:state.year+1,kind:kind,value:kind==='share'?Math.min(60,v):Math.round(v),setAt:state.year+'年'+state.month+'月'};
+    return {ok:true,message:(state.year+1)+' 年度目标已设定：'+({revenue:'营业收入',net:'净利润',share:'市场份额'}[kind])+' '+(kind==='share'?v+'%':'¥'+Math.round(v).toLocaleString())};
+  }
+  function annualGoalStatus(state){
+    var r=ensure(state).report,goal=r.annualGoal;
+    if(!goal)return null;
+    var year=goal.year,months=r.months.filter(function(m){return m.year===year});
+    if(!months.length)return {goal:goal,progress:0,actual:0,met:false,pending:true};
+    if(state.year<year)return {goal:goal,progress:Math.round(months.reduce(function(n,m){return n+m.income},0)/Math.max(1,goal.value)*100),actual:goal.kind==='share'?(state.market&&state.market.share||0):months.reduce(function(n,m){return n+(goal.kind==='net'?m.net:m.income)},0),met:false,pending:true};
+    var actual=goal.kind==='share'?((state.market&&state.market.share)||0):months.reduce(function(n,m){return n+(goal.kind==='net'?m.net:m.income)},0);
+    return {goal:goal,progress:Math.round(actual/Math.max(1,goal.value)*100),actual:actual,met:actual>=goal.value,pending:false};
+  }
+  function settleAnnualGoal(state){
+    var r=ensure(state).report,goal=r.annualGoal;
+    // 月份守卫：只在目标年 12 月结算——只看年份会在 3 月就按部分收入误判"未达成"并锁死 settled。
+    if(!goal||state.year<goal.year||state.month!==12)return [];
+    var status=annualGoalStatus(state);
+    if(status.pending||goal.settled)return [];
+    goal.settled=true;
+    if(status.met){
+      var reward=Math.max(3000,Math.min(15000,Math.round(5000*(1+(status.progress-100)/200))));
+      Cash.change(state, reward, "年度目标达成奖励");
+      state.rep=Math.min(100,(state.rep||0)+3);
+      r.chronicle.unshift({date:state.year+'年12月',type:'公司',text:'年度目标达成：'+({revenue:'营业收入',net:'净利润',share:'市场份额'}[goal.kind])+' 实际 '+Math.round(status.actual).toLocaleString()+(goal.kind==='share'?'%':' 元')+' / 目标 '+goal.value.toLocaleString()+(goal.kind==='share'?'%':' 元')});
+      return ['年度目标达成！'+({revenue:'营业收入',net:'净利润',share:'市场份额'}[goal.kind])+' '+Math.round(status.actual).toLocaleString()+(goal.kind==='share'?'%':' 元')+'（达成率 '+status.progress+'%）；获得奖励 ¥'+reward.toLocaleString()+'、声望 +3'];
+    }
+    state.rep=Math.max(0,(state.rep||0)-1);
+    return ['年度目标未达成：'+({revenue:'营业收入',net:'净利润',share:'市场份额'}[goal.kind])+' 实际 '+Math.round(status.actual).toLocaleString()+(goal.kind==='share'?'%':' 元')+' / 目标 '+goal.value.toLocaleString()+(goal.kind==='share'?'%':' 元')+'（达成率 '+status.progress+'%）；声望 -1'];
+  }
+  function marginAlert(state){
+    var r=ensure(state).report,months=r.months.slice(0,4);
+    if(months.length<4)return null;
+    // 近 3 个月毛利（income-支出代理）连续环比下滑 >15%
+    var margins=months.slice(0,4).map(function(m){return m.income-m.expense});
+    var d1=(margins[1]-margins[0])/Math.max(1,Math.abs(margins[0])),d2=(margins[2]-margins[1])/Math.max(1,Math.abs(margins[1]));
+    if(d1<-.15&&d2<-.15)return {type:'margin-decline',text:'经营预警：近 3 个月毛利连续下滑超过 15%，建议核查成本结构与定价策略'};
+    return null;
+  }
+  window.ReportGame={licenseDefs:licenseDefs,annualStrategies:annualStrategies,ensure:ensure,hasLicense:hasLicense,buyLicense:buyLicense,licenseMultiplier:licenseMultiplier,licenseDemandBonus:licenseDemandBonus,settleLicenses:settleLicenses,companyRanking:companyRanking,recordRanking:recordRanking,recordMonth:recordMonth,trimLongRunHistory:trimLongRunHistory,generateAnnual:generateAnnual,annualStrategyPreview:annualStrategyPreview,chooseAnnualStrategy:chooseAnnualStrategy,settleAnnualStrategy:settleAnnualStrategy,latest:latest,setAnnualGoal:setAnnualGoal,annualGoalStatus:annualGoalStatus,settleAnnualGoal:settleAnnualGoal,marginAlert:marginAlert};
 })();

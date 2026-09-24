@@ -128,3 +128,79 @@ const npcReputation=JSON.parse(JSON.stringify(reputationState));delete npcReputa
 const npcReputationAnnual=ReportGame.generateAnnual(npcReputation,1984);assert.equal(npcReputationAnnual.awards[3].winner.id,'NPC-REPUTATION');assert.equal(npcReputationAnnual.awards[3].effect,'销售期 +1 年 · NPC 品牌知名度 +2');assert.equal(npcReputation.market.npcReleases[0].lifecycleBonusYears,1);assert.equal(npcReputation.market.competitors[0].awareness,32);
 const savedNpcReputation=JSON.parse(JSON.stringify(npcReputation));delete savedNpcReputation.market.npcReleases[0].lifecycleBonusYears;ReportGame.ensure(savedNpcReputation);assert.equal(savedNpcReputation.market.npcReleases[0].lifecycleBonusYears,1,'old NPC award must restore its one-year sales extension');
 console.log('REPORT SIM PASS · cashflow / company ranking / licenses / annual products / best distributor / annual strategy / chronicle');
+
+// ── P2 报表互动化（2026-09-24）──
+{
+  // 沿用文件头的 vm 隔离 context（只有 ReportGame + Cash），不依赖其他模块。
+  const s={company:'目标测试',ceoName:'c',year:2000,month:1,months:13,cash:1000000,rep:30,market:{share:12},operations:{products:[]}};
+  ReportGame.ensure(s);
+  assert(ReportGame.setAnnualGoal(s,'revenue',500000).ok,'设定营收目标');
+  assert(!ReportGame.setAnnualGoal(s,'bad',1).ok,'非法类型拒绝');
+  assert(!ReportGame.setAnnualGoal(s,'revenue',-5).ok,'负值拒绝');
+  s.year=2001;s.months=25;
+  assert(ReportGame.annualGoalStatus(s).pending===true,'目标年进行中 pending');
+  s.year=2001;s.month=12;s.months=36;
+  s.report.months.unshift({year:2001,month:12,income:600000,expense:300000,net:300000});
+  const fin=ReportGame.annualGoalStatus(s);
+  assert(!fin.pending&&fin.met,'60 万收入达成 50 万目标');
+  const before=s.cash;
+  const notices=ReportGame.settleAnnualGoal(s);
+  assert(notices.some(x=>x.includes('达成')),'应有达成通知');
+  assert(s.cash>before,'应有现金奖励');
+  // 未达成路径
+  const s2={company:'T2',ceoName:'c',year:2000,month:1,months:13,cash:1000000,rep:30,market:{share:5},operations:{products:[]}};
+  ReportGame.ensure(s2);
+  ReportGame.setAnnualGoal(s2,'net',900000);
+  s2.year=2001;s2.month=12;s2.months=36;
+  s2.report.months.unshift({year:2001,month:12,income:100000,expense:80000,net:20000});
+  assert(ReportGame.settleAnnualGoal(s2).some(x=>x.includes('未达成')),'未达成应有通知');
+  // ── M1 回归（2026-09-24 验收）：年度目标只允许 12 月结算，年中不得提前判负 ──
+  const s5={company:'T5',ceoName:'c',year:2000,month:1,months:13,cash:1000000,rep:30,market:{share:5},operations:{products:[]}};
+  ReportGame.ensure(s5);
+  ReportGame.setAnnualGoal(s5,'revenue',100000);
+  s5.year=2001;s5.month=3;s5.months=27;               // 目标年 3 月
+  s5.report.months.unshift({year:2001,month:3,income:20000,expense:10000});
+  assert(ReportGame.settleAnnualGoal(s5).length===0,'3 月不得提前结算');
+  assert(!s5.report.annualGoal.settled,'settled 不得被提前置位');
+  s5.month=12;s5.months=36;                            // 12 月正常结算
+  s5.report.months.unshift({year:2001,month:12,income:150000,expense:50000});
+  const n5=ReportGame.settleAnnualGoal(s5);
+  assert(n5.some(x=>x.includes('达成')),'12 月按全年成绩结算：15 万收入应达成 10 万目标');
+  // 毛利预警：连续两月环比下滑 >15%
+  const s3={company:'T3',ceoName:'c',year:2000,month:4,months:4,cash:1000000,rep:30,market:{share:5},operations:{products:[]}};
+  ReportGame.ensure(s3);
+  s3.report.months=[{year:2000,month:4,income:100000,expense:50000},{year:2000,month:3,income:70000,expense:50000},{year:2000,month:2,income:50000,expense:40000},{year:2000,month:1,income:40000,expense:30000}];
+  const alert=ReportGame.marginAlert(s3);
+  assert(alert&&alert.type==='margin-decline','连续下滑应触发预警');
+  // 正常波动不触发
+  const s4={company:'T4',ceoName:'c',year:2000,month:4,months:4,cash:1000000,rep:30,market:{share:5},operations:{products:[]}};
+  ReportGame.ensure(s4);
+  s4.report.months=[{year:2000,month:4,income:100000,expense:50000},{year:2000,month:3,income:95000,expense:50000},{year:2000,month:2,income:92000,expense:40000},{year:2000,month:1,income:90000,expense:30000}];
+  assert(!ReportGame.marginAlert(s4),'正常波动不触发');
+}
+console.log('PASS 报表互动化：年度自设目标（达成/未达成）+ 毛利预警');
+
+// ── P2 牌照效果接线（2026-09-24）──
+{
+  const s={company:'牌照效果',ceoName:'c',year:2020,month:1,months:400,cash:5000000,rep:60,market:{share:10},operations:{products:[]}};
+  ReportGame.ensure(s);
+  const webProduct={id:'P-WEB',platform:'web',audience:'consumer'};
+  const cloudProduct={id:'P-CLOUD',platform:'cloud',audience:'business'};
+  const deskProduct={id:'P-DESK',platform:'desktop',audience:'business'};
+  // 无牌照基线
+  assert.equal(ReportGame.licenseDemandBonus(s,webProduct),1,'无牌照基线 1.0');
+  assert.equal(ReportGame.licenseDemandBonus(s,cloudProduct),1,'无牌照基线 1.0');
+  // 买 telecom → web +5%
+  ReportGame.buyLicense(s,'telecom');
+  assert.equal(ReportGame.licenseDemandBonus(s,webProduct),1.05,'telecom → web +5%');
+  assert.equal(ReportGame.licenseDemandBonus(s,deskProduct),1,'telecom 不影响 desktop');
+  // 买 cloud → cloud +5%；business + dataprotec 叠加
+  ReportGame.buyLicense(s,'cloud');
+  ReportGame.buyLicense(s,'dataprotec');
+  assert.equal(ReportGame.licenseDemandBonus(s,cloudProduct),1.08,'cloud+dataprotec(business) → cloud 1.05+0.03');
+  assert.equal(ReportGame.licenseDemandBonus(s,deskProduct),1.03,'dataprotec → business 产品 +3%');
+  // payment → 线上平台(web/mobile) 叠加
+  ReportGame.buyLicense(s,'payment');
+  assert.equal(ReportGame.licenseDemandBonus(s,webProduct),1.08,'telecom+payment → web 1.05+0.03');
+}
+console.log('PASS 牌照需求增益接线：telecom/cloud/payment/dataprotec 按平台与受众叠加');
