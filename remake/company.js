@@ -268,27 +268,30 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
     if(state.report&&Array.isArray(state.report.chronicle))state.report.chronicle.unshift({date:state.year+'年'+state.month+'月',type:'公司',text:'通过高新技术企业认定，享受所得税优惠'});
     return {ok:true,message:'高新技术企业认定通过：声望 +5，所得税减按 15%（月结净利 +2% 返还），每年 1 月年审'};
   }
+  function taxQuote(state){
+    var last=((state.report&&state.report.months)||[])[0];
+    if(!last)return {sales:0,vat:0,relief:0};
+    var TAXABLE=['项目回款','产品销售','应收回款','地产租金','物业租金','广告位净收款','渠道零售','专利收益','许可费'];
+    var sales=TAXABLE.reduce(function(n,key){return n+((last.inflow&&last.inflow[key])||0)},0);
+    var vat=Math.round(sales*TAX_VAT_RATE/10)*10;
+    var relief=(state.companyFinance&&state.companyFinance.hnte&&state.companyFinance.hnte.valid&&last.net>0)?Math.round(last.net*HNTE_INCOME_RELIEF/10)*10:0;
+    return {sales:sales,vat:vat,relief:relief};
+  }
   function settleTax(state,notices){
     ensure(state);
-    var months=((state.report&&state.report.months)||[]);
-    var last=months[0];
-    if(!last)return;
-    // 增值税：上月销售额（含项目回款+产品销售）×3%
-    var sales=(last.income||0);
-    var vat=Math.round(sales*TAX_VAT_RATE/10)*10;
-    if(vat>0&&state.cash>=vat)Cash.change(state,-vat,'增值税');
-    else if(vat>0)notices.push('增值税 '+vat.toLocaleString()+' 元暂欠（现金不足）');
+    var q=taxQuote(state),f=state.companyFinance,h=f.hnte;
+    if(!((state.report&&state.report.months)||[]).length)return;
+    // 增值税：只对「应税销售行为」征收（修复：初版用 income 全额，把银行放款/上市融资/
+    // 资产出售/成就奖励全算进税基——真实增值税不对融资与资产处置征收）。口径见 taxQuote。
+    if(q.vat>0&&state.cash>=q.vat)Cash.change(state,-q.vat,'增值税');
+    else if(q.vat>0)notices.push('增值税 '+q.vat.toLocaleString()+' 元暂欠（现金不足）');
     // 高新年审：每年 1 月复核研发占比，不达标即失效
-    var f=state.companyFinance,h=f.hnte;
     if(h&&h.valid&&state.month===1){
       if(rndSpendRatio(state)<HNTE_RND_RATIO){h.valid=false;notices.push('高新技术企业资格失效：研发占比降至 '+Math.round(rndSpendRatio(state)*1000)/10+'%（需 ≥5%）');}
       else if(state.cash>=Math.round(h.fee*.2)){Cash.change(state,-Math.round(h.fee*.2),'高新年审');notices.push('高新技术企业年审通过')}
     }
-    // 高新所得税返还：持证期间月结净利 +2%
-    if(h&&h.valid&&last.net>0){
-      var relief=Math.round(last.net*HNTE_INCOME_RELIEF/10)*10;
-      if(relief>0){Cash.change(state,relief,'高新税收优惠');}
-    }
+    // 高新所得税返还：持证期间月结净利 +2%（口径在 taxQuote）
+    if(q.relief>0)Cash.change(state,q.relief,'高新税收优惠');
   }
   function settleMonth(state){ensure(state);var f=state.companyFinance,notices=[];settleTax(state,notices);notices=notices.concat(settleOffice(state),settlePublicCompany(state),settleInvestments(state),settleGovernance(state));var property=propertyBill(state),leaseRent=((state.estate&&state.estate.leases)||[]).reduce(function(n,x){return n+x.rent},0),regionRent=window.EstateGame&&EstateGame.regionCost?EstateGame.regionCost(state):0,maintenance=property.current;if(f.relistCooldown>0)f.relistCooldown--;f.monthlyFixedCost=maintenance+officeRentBillable(state)+leaseRent+regionRent+(f.publicCompany?f.publicCompany.maintenance:0);f.receivables.forEach(function(item){if(item.status==='collected')return;if(item.status==='overdue'){item.overdueMonths++;return}item.dueMonths--;if(item.dueMonths>0)return;if(item.riskRoll>=item.reliability){item.status='overdue';item.overdueMonths=1;notices.push(item.customer+' 应收账款逾期 '+item.amount.toLocaleString()+' 元')}else{receive(state,item,item.amount,'按期回款');notices.push(item.customer+' 回款 '+item.amount.toLocaleString()+' 元')}});if(property.due){if(state.cash>=property.due){Cash.change(state,-property.due,"公司固定支出");f.propertyArrears=0;if(property.arrears)notices.push('物业欠费已补缴 '+property.arrears.toLocaleString()+' 元')}else{f.propertyArrears=property.due;state.rep=Math.max(0,state.rep-1);notices.push('物业维护费不足，公司声望 -1；累计欠费 '+property.due.toLocaleString()+' 元')}}
     if(f.loan){
@@ -322,5 +325,5 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
   window.CompanyGame.officePrepaidRefundDue=officePrepaidRefundDue;
   window.CompanyGame.officeMoveBlockReason=officeMoveBlockReason;
   var settleCompanyMonth=window.CompanyGame.settleMonth;
-  Object.assign(window.CompanyGame,{hnteStatus:hnteStatus,applyHnte:applyHnte},{stockTradePreview:stockTradePreview,stockTrend:stockTrend,settleStockDividends:settleStockDividends,overseasIncomeQuote:overseasIncomeQuote,investmentIncomeQuote:investmentIncomeQuote,stockDividendQuote:stockDividendQuote,settleMonth:function(state){var notices=settleCompanyMonth(state);stockStatus(state).available.forEach(function(s){recordStockPrice(state,s)});var dividend=settleStockDividends(state);if(dividend)notices.push('证券季度股息到账 '+dividend.toLocaleString()+' 元');return notices}});
+  Object.assign(window.CompanyGame,{hnteStatus:hnteStatus,applyHnte:applyHnte,taxQuote:taxQuote},{stockTradePreview:stockTradePreview,stockTrend:stockTrend,settleStockDividends:settleStockDividends,overseasIncomeQuote:overseasIncomeQuote,investmentIncomeQuote:investmentIncomeQuote,stockDividendQuote:stockDividendQuote,settleMonth:function(state){var notices=settleCompanyMonth(state);stockStatus(state).available.forEach(function(s){recordStockPrice(state,s)});var dividend=settleStockDividends(state);if(dividend)notices.push('证券季度股息到账 '+dividend.toLocaleString()+' 元');return notices}});
 })();

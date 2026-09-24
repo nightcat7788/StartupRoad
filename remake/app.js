@@ -1108,7 +1108,7 @@ function reviewPayableResolution(id,action){var q=OperationsGame.payablePreview(
     stockDividend=CompanyGame.stockDividendQuote?CompanyGame.stockDividendQuote(state).total:0,
     otherIncome=overseasIncome+investmentIncome+stockDividend,
     estateIncome=EstateGame.tenantIncome(state,true)+e.lots.reduce(function(n,l){return n+(l.owner==='player'?EstateGame.lotAdIncome(l):0)},0),
-    holding=MarketGame.inventoryHoldingQuote?MarketGame.inventoryHoldingQuote(state).cost:0,fixed=payroll+office+premises+region+loan+research+assets+listing+storeRent+afterSales+licenseRoyalty+holding,
+    holding=MarketGame.inventoryHoldingQuote?MarketGame.inventoryHoldingQuote(state).cost:0,tax=CompanyGame.taxQuote?CompanyGame.taxQuote(state).vat-CompanyGame.taxQuote(state).relief:0,fixed=payroll+office+premises+region+loan+research+assets+listing+storeRent+afterSales+licenseRoyalty+holding+Math.max(0,tax),
     nextMonth=state.month===12?1:state.month+1,nextYear=state.month===12?state.year+1:state.year,openOrders=m.orders.filter(function(x){return x.status==='open'||x.status==='overdue'}).length,procurement=(o.odmOrders||[]).filter(function(x){return (x.monthsLeft||0)>0}).length,checks=[],addedProperty=assets-CompanyGame.propertyBill(state).due;
     function addCheck(text,action,severity){checks.push({text:text,action:action||'',severity:severity||'notice'})}
     if(addedProperty>0)addCheck('本次预计竣工或加层，新增物业费 '+money(addedProperty)+' 已计入场地与物业支出');
