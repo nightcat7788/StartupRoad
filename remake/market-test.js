@@ -574,7 +574,7 @@ assert(MarketGame.storeDiagnosis(salesFocus).sales>MarketGame.storeDiagnosis(sal
 MarketGame.settleMonth(salesBaseline);MarketGame.settleMonth(salesFocus);
 assert(salesFocus.market.store.lastSales>salesBaseline.market.store.lastSales,'销售员工要提高实际直营销量');
 assert(salesFocus.market.orders[0].qty>salesBaseline.market.orders[0].qty,'销售员工要提高实际新订单需求');
-OperationsGame.completeMonthlyFocus(salesFocus);salesFocus.month++;salesFocus.months++;
+OperationsGame.completeMonthlyFocus(salesFocus);salesFocus.month++;salesFocus.months++;salesBaseline.month=salesFocus.month;salesBaseline.months=salesFocus.months; // 季节系数同月对齐（补① 2026-09-24）
 assert.equal(MarketGame.storeDiagnosis(salesFocus).sales,MarketGame.storeDiagnosis(salesBaseline).sales,'员工销售激励只持续本月');
 
 // 门店策略不能只有一个唯一最优解：成本随门店规模走，连续冲刺递减，满意度是真资源。

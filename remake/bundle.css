@@ -428,6 +428,10 @@
 .attribution-grid span{display:flex;justify-content:space-between;gap:6px;padding:5px 8px;border-radius:6px;background:#f4f6f9;font-size:11px}
 .attribution-grid b{font-weight:700}
 .attribution-store{margin-top:8px;font-size:11px;color:var(--muted,#7a8699);line-height:1.5}
+/* 补① 季节标签（2026-09-24） */
+.season-tag{display:inline-block;margin-right:6px;padding:2px 8px;border-radius:9px;font-size:10px;font-weight:700}
+.season-tag.high{background:#e6f6ec;color:#0f6e3f}
+.season-tag.low{background:#fdecec;color:#a32d2d}
 
 /* ===== market-overview.css ===== */
 .market-dashboard {
@@ -879,6 +883,12 @@
 @media(max-width:900px){.safety-cash-layout{grid-template-columns:1fr}}
 @media(max-width:760px){.safety-cash-hero{grid-template-columns:48px 1fr}.safety-cash-hero>span{width:46px;height:46px}.safety-cash-hero>strong{grid-column:2;justify-self:start}.safety-cash-kpis,.safety-cash-compare,.safety-calculation dl,.safety-bands{grid-template-columns:1fr 1fr}.safety-cash-kpis span:nth-child(even),.safety-cash-compare span:nth-child(even){border-right:0}.safety-calculation dl div:nth-child(odd){border-right:1px solid var(--line)}.safety-bands span:last-child{grid-column:1/3}.safety-cash-dialog>.dialog-actions{grid-template-columns:1fr}.safety-cash-dialog>.dialog-actions button{width:100%;min-height:44px}}
 .public-hero.regulatory-risk{border-color:#efb0b6;background:linear-gradient(90deg,#fff,#fff3f4)}.capital-actions>button:disabled{border-color:#c7d1dd;background:#edf1f5;color:#8996a6;cursor:not-allowed}.capital-actions>button:disabled small{color:#b13a42}
+/* 补③ 存单质押卡（2026-09-24） */
+.pledge-card .pledge-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.pledge-actions input{flex:1;min-width:140px;min-height:40px;padding:0 10px;border:1px solid var(--line);border-radius:6px}
+.pledge-actions button{min-height:44px;padding:0 14px;border:none;border-radius:8px;background:var(--blue,#2f6fed);color:#fff;font-weight:700;cursor:pointer}
+.pledge-actions button:disabled{background:#c6cedb}
+.team-building-card button.map-primary{margin-top:8px}
 
 /* ===== talent.css ===== */
 .talent-dashboard{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(280px,.55fr) minmax(280px,.55fr);gap:12px}.talent-kpis{grid-column:1/4;display:grid;grid-template-columns:repeat(5,1fr);border:1px solid var(--line);border-radius:9px;background:#fff;box-shadow:var(--shadow)}.talent-kpis>span{padding:15px 18px;border-right:1px solid var(--line);color:var(--muted);font-size:10px}.talent-kpis>span:last-child{border-right:0}.talent-kpis b,.talent-kpis small{display:block}.talent-kpis b{margin-top:5px;color:#0755d2;font-size:22px}.talent-kpis small{margin-top:4px}.talent-roster{grid-column:1}.person-dot{display:inline-grid;place-items:center;width:28px;height:28px;margin-right:7px;border-radius:50%;background:linear-gradient(145deg,#1b83f4,#80c9ff);color:#fff;font-size:11px;font-weight:900;vertical-align:middle}.mini-bar{display:inline-block;width:55px;height:6px;margin-left:7px;overflow:hidden;border-radius:4px;background:#e1eaf4}.mini-bar em{display:block;height:100%;background:var(--blue)}.morale{padding:3px 7px;border-radius:10px;background:#fff1dc;color:#aa680b}.morale.high{background:#e6f8f0;color:#11865e}.dept-ability{padding-bottom:12px}.dept-bars{display:grid;gap:12px;padding:14px}.dept-bars>div{display:grid;grid-template-columns:55px 1fr 30px;align-items:center;gap:8px;color:#536b8e;font-size:10px}.dept-bars i{height:8px;overflow:hidden;border-radius:5px;background:#e0eaf5}.dept-bars em{display:block;height:100%;background:linear-gradient(90deg,#0868ef,#39aef7)}.dept-bars b{color:#0755d2}.dept-ability .map-tip{margin:0 12px}.talent-actions>div:last-child{display:grid;gap:8px;padding:10px}.talent-actions button{min-height:58px;padding:10px;border:1px solid var(--line);border-radius:7px;background:#fff;color:#244a80;text-align:left;cursor:pointer}.talent-actions b,.talent-actions small{display:block}.talent-actions small{margin-top:4px;color:var(--muted);font-size:9px}.training-queue{grid-column:1/3}.training-row{display:grid;grid-template-columns:35px 1fr 70px;align-items:center;gap:7px;padding:10px 14px;border-bottom:1px solid #e5edf6}.training-row b,.training-row small{display:block}.training-row small{color:var(--muted);font-size:9px}.training-row>span:last-child{color:#0755d2;font-size:10px;font-weight:900}

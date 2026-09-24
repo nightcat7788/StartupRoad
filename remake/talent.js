@@ -210,6 +210,27 @@
     var h=function(key,n){return GameRandom.hashText('bio|'+e.name+'|'+key)%n};
     return BIO_ORIGINS[h('o',BIO_ORIGINS.length)]+'人，此前是'+BIO_PAST[h('p',BIO_PAST.length)]+'，'+BIO_STORIES[h('s',BIO_STORIES.length)]+'。';
   }
+  // ── 补②（2026-09-24）：员工团建 ──────────────────
+  // 士气系统的主动动作：此前士气只能被动等（月结/协同/股权），现在可以花钱主动组织。
+  // 成本 = 人均 120 元 × 在职人数（era 挂钩），全员士气 +10，冷却 2 个月（月月团建=灌水）。
+  var TEAM_BUILD_PER_HEAD=120,TEAM_BUILD_MORALE=10,TEAM_BUILD_COOLDOWN=2;
+  function teamBuildingPreview(state){
+    var t=ensure(state).talent,heads=t.employees.length;
+    if(!heads)return {ok:false,message:'还没有员工，先组建团队'};
+    var cost=Math.round(salaryAtYear(TEAM_BUILD_PER_HEAD,state.year)*heads);
+    var cooling=(t.lastTeamBuilding||-99)+TEAM_BUILD_COOLDOWN>(state.months||0);
+    return cooling?{ok:false,message:'上次团建刚结束不久（冷却 '+(t.lastTeamBuilding+TEAM_BUILD_COOLDOWN-(state.months||0))+' 月）'}:{ok:state.cash>=cost,message:state.cash<cost?'现金不足（需 '+cost.toLocaleString()+'）':'',cost:cost,heads:heads,moraleGain:TEAM_BUILD_MORALE};
+  }
+  function runTeamBuilding(state){
+    var q=teamBuildingPreview(state);
+    if(!q.ok)return q;
+    Cash.change(state,-q.cost,'团队建设');
+    var t=state.talent;
+    t.employees.forEach(function(e){e.morale=Math.min(100,(Number(e.morale)||0)+TEAM_BUILD_MORALE)});
+    t.lastTeamBuilding=state.months;
+    t.history.unshift({date:state.year+'年'+state.month+'月',text:'全员团建：士气 +'+TEAM_BUILD_MORALE});
+    return {ok:true,message:'团建完成：全员士气 +'+TEAM_BUILD_MORALE,cost:q.cost};
+  }
   function tenureBonus(e,months){
     var hired=Number(e&&e.hiredMonth);
     if(!Number.isFinite(hired))return 0;
@@ -329,5 +350,5 @@
     return notices
   }
   window.TalentGame={quitThreshold:quitThreshold,quitGraceMonths:quitGraceMonths,courses:courses,performancePlans:performancePlans,departments:departments,ordinaryRoles:ordinaryRoles,rejectionReasons:rejectionReasons,ensure:ensure,capacity:capacity,payroll:payroll,hire:hire,ordinaryQuote:ordinaryQuote,hireOrdinary:hireOrdinary,refresh:refresh,renewAnnualMarket:renewAnnualMarket,nationalAnnualWage:nationalAnnualWage,salaryAtYear:salaryAtYear,train:train,performancePeriod:performancePeriod,performanceCost:performanceCost,performanceImpact:performanceImpact,performancePreview:performancePreview,applyPerformancePlan:applyPerformancePlan,salaryPreview:salaryPreview,promotionPreview:promotionPreview,bonusPreview:bonusPreview,raiseSalary:raiseSalary,promote:promote,bonus:bonus,transferPreview:transferPreview,transfer:transfer,dismissPreview:dismissPreview,dismiss:dismiss,settleMonth:settleMonth};
-  Object.assign(window.TalentGame,{arrears:arrears,payArrears:payArrears,leadershipBonus:leadershipBonus,improveAbility:improveAbility,recruitmentStatus:recruitmentStatus,candidateEliminationPreview:candidateEliminationPreview,eliminateCandidate:eliminateCandidate,hasSpecialty:hasSpecialty,quitRiskNote:quitRiskNote,settleQuitRisk:settleQuitRisk,retainPreview:retainPreview,retainEmployee:retainEmployee,synergyDelta:synergyDelta,tenureBonus:tenureBonus,effectiveAbility:effectiveAbility,settleSynergy:settleSynergy,settlePoach:settlePoach,equityStatus:equityStatus,grantEquity:grantEquity,employeeBio:employeeBio,settleEquity:settleEquity});
+  Object.assign(window.TalentGame,{arrears:arrears,payArrears:payArrears,leadershipBonus:leadershipBonus,improveAbility:improveAbility,recruitmentStatus:recruitmentStatus,candidateEliminationPreview:candidateEliminationPreview,eliminateCandidate:eliminateCandidate,hasSpecialty:hasSpecialty,quitRiskNote:quitRiskNote,settleQuitRisk:settleQuitRisk,retainPreview:retainPreview,retainEmployee:retainEmployee,synergyDelta:synergyDelta,tenureBonus:tenureBonus,effectiveAbility:effectiveAbility,settleSynergy:settleSynergy,settlePoach:settlePoach,equityStatus:equityStatus,grantEquity:grantEquity,employeeBio:employeeBio,teamBuildingPreview:teamBuildingPreview,runTeamBuilding:runTeamBuilding,settleEquity:settleEquity});
 })();

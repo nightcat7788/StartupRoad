@@ -104,7 +104,32 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
     var finance=ensure(state).companyFinance,portfolio=finance.stocks.reduce(function(sum,s){return sum+s.holding*s.price},0),wealth=finance.wealthHoldings.reduce(function(sum,x){return sum+x.principal+x.accrued},0),investments=finance.equityInvestments.reduce(function(sum,x){return sum+x.currentValue},0)+finance.acquisitions.reduce(function(sum,x){return sum+x.bookValue},0)+finance.overseasChannels.reduce(function(sum,x){return sum+x.deposit},0)+finance.overseasVentures.reduce(function(sum,x){return sum+x.investment},0);
     return {property:Math.round(property),inventory:Math.round(inventory),prepayments:Math.round(prepayments),portfolio:Math.round(portfolio),wealth:Math.round(wealth),investments:Math.round(investments),total:Math.round(property+inventory+prepayments+portfolio+wealth+investments)}
   }
-  function creditLimit(state){var a=assets(state),loan=ensure(state).companyFinance.loan;return Math.max(100000,Math.floor((a.property*.6+(state.rep||0)*5000)/10000)*10000)-(loan?loan.remaining:0)}
+  function creditLimit(state){var a=assets(state),loan=ensure(state).companyFinance.loan,pledge=(ensure(state).companyFinance.pledgeDeposit||0);return Math.max(100000,Math.floor((a.property*.6+(state.rep||0)*5000+pledge*1.5)/10000)*10000)-(loan?loan.remaining:0)}
+  // ── 补③（2026-09-24）：存单质押提升授信 ──────────────────
+  // 资本薄玩家的活路：把现金存成银行质押存单，授信按 1.5 倍放大（银行认存单不认人）。
+  // 取回即降回（若当前贷款超出新授信，需先还款）。
+  function pledgePreview(state,amount){
+    var f=ensure(state).companyFinance,value=Math.floor(Number(amount));
+    if(!Number.isFinite(value)||value<50000)return {ok:false,message:'质押存单最低 5 万元'};
+    if(state.cash<value)return {ok:false,message:'现金不足'};
+    var before=creditLimit(state),after=Math.floor((assets(state).property*.6+(state.rep||0)*5000+(value+(f.pledgeDeposit||0))*1.5)/10000)*10000-(f.loan?f.loan.remaining:0);
+    return {ok:true,value:value,pledged:(f.pledgeDeposit||0)+value,creditBefore:before,creditAfter:after,gain:after-before};
+  }
+  function pledgeDeposit(state,amount){
+    var q=pledgePreview(state,amount);
+    if(!q.ok)return q;
+    Cash.change(state,-q.value,'质押存单');
+    state.companyFinance.pledgeDeposit=q.pledged;
+    return {ok:true,message:'已存入质押存单 '+q.value.toLocaleString()+' 元：可用授信提升至 '+q.creditAfter.toLocaleString()};
+  }
+  function pledgeWithdraw(state,amount){
+    var f=ensure(state).companyFinance,value=Math.floor(Number(amount));
+    if(!Number.isFinite(value)||value<=0||(f.pledgeDeposit||0)<value)return {ok:false,message:'存单余额不足'};
+    var after=Math.floor((assets(state).property*.6+(state.rep||0)*5000+((f.pledgeDeposit||0)-value)*1.5)/10000)*10000-(f.loan?f.loan.remaining:0);
+    if(after<0)return {ok:false,message:'取回将导致贷款超出授信，请先部分还款'};
+    f.pledgeDeposit-=value;Cash.change(state,value,'存单取回');
+    return {ok:true,message:'已取回存单 '+value.toLocaleString()+' 元，可用授信 '+after.toLocaleString()};
+  }
   function creditAssessment(state){var f=ensure(state).companyFinance,a=assets(state),debt=f.loan?f.loan.remaining:0,total=Math.max(100000,creditLimit(state)+debt),ratio=Math.round(debt/Math.max(1,a.total+debt)*100),score=Math.max(300,Math.min(850,560+(state.rep||0)*3+Math.min(90,f.creditHistory*8)-f.missedPayments*55-Math.round(ratio*.8))),grade=score>=760?'A+':score>=700?'A':score>=640?'B+':score>=580?'B':'C';return {score:score,grade:grade,debt:debt,debtRatio:ratio,totalLimit:total,available:creditLimit(state),cashCover:Math.round(state.cash/Math.max(1,f.monthlyFixedCost||80000)*10)/10,repayment:f.missedPayments?'存在逾期记录':'按期还款'}}
   function loanSchedule(state,count){
     var current=ensure(state).companyFinance.loan;if(!current)return [];
@@ -325,5 +350,5 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
   window.CompanyGame.officePrepaidRefundDue=officePrepaidRefundDue;
   window.CompanyGame.officeMoveBlockReason=officeMoveBlockReason;
   var settleCompanyMonth=window.CompanyGame.settleMonth;
-  Object.assign(window.CompanyGame,{hnteStatus:hnteStatus,applyHnte:applyHnte,taxQuote:taxQuote},{stockTradePreview:stockTradePreview,stockTrend:stockTrend,settleStockDividends:settleStockDividends,overseasIncomeQuote:overseasIncomeQuote,investmentIncomeQuote:investmentIncomeQuote,stockDividendQuote:stockDividendQuote,settleMonth:function(state){var notices=settleCompanyMonth(state);stockStatus(state).available.forEach(function(s){recordStockPrice(state,s)});var dividend=settleStockDividends(state);if(dividend)notices.push('证券季度股息到账 '+dividend.toLocaleString()+' 元');return notices}});
+  Object.assign(window.CompanyGame,{hnteStatus:hnteStatus,applyHnte:applyHnte,taxQuote:taxQuote,pledgePreview:pledgePreview,pledgeDeposit:pledgeDeposit,pledgeWithdraw:pledgeWithdraw},{stockTradePreview:stockTradePreview,stockTrend:stockTrend,settleStockDividends:settleStockDividends,overseasIncomeQuote:overseasIncomeQuote,investmentIncomeQuote:investmentIncomeQuote,stockDividendQuote:stockDividendQuote,settleMonth:function(state){var notices=settleCompanyMonth(state);stockStatus(state).available.forEach(function(s){recordStockPrice(state,s)});var dividend=settleStockDividends(state);if(dividend)notices.push('证券季度股息到账 '+dividend.toLocaleString()+' 元');return notices}});
 })();
