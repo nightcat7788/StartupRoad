@@ -141,3 +141,37 @@
 .milestone-row.done>em{color:#12a572}
 @media(max-width:760px){.milestone-row{grid-template-columns:16px minmax(0,1fr)}.milestone-row>em{grid-column:2;justify-self:start}}
 .research-weights{margin-top:10px;padding:12px 14px;border:1px solid var(--line);border-radius:7px;background:#fff;box-shadow:var(--shadow)}.research-weights .panel-title{margin:0 0 8px}.research-weights .panel-title h2{margin:0;font-size:14px;color:#0a3d90}.research-weights .panel-title a{font-size:11px;color:#54749d;font-weight:700}.weight-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}.weight-grid label{display:grid;grid-template-columns:90px 70px minmax(0,1fr);align-items:center;gap:6px;padding:5px 8px;border:1px solid var(--line);border-radius:5px;background:#f6faff;color:#0a3a8d;font-size:11px;font-weight:700}.weight-grid input[type=number]{min-height:34px;padding:0 8px;border:1px solid var(--line);border-radius:4px;background:#fff;color:#0a3a8d;font-weight:900;text-align:center}.weight-grid em{color:#54749d;font-style:normal;font-size:9px}.research-weights .map-tip{margin:6px 0 0;color:#5a7aa6;font-size:11px}.research-weights button.focus-keep{margin-top:8px;min-height:36px;padding:0 12px;border:1px solid var(--blue);border-radius:5px;background:#fff;color:var(--blue);font-weight:900;cursor:pointer}.license-checkbox{display:grid;grid-template-columns:18px 1fr;align-items:start;gap:8px;margin:12px 15px;padding:10px 12px;border:1px solid #d8c89e;border-radius:6px;background:#fff9f1;color:#7c5510;font-weight:900;cursor:pointer}.license-checkbox input[type=checkbox]{margin-top:3px;width:16px;height:16px;accent-color:#d9790f}.license-checkbox em{display:block;margin-top:4px;color:#9b6209;font-style:normal;font-size:9px;font-weight:700}.license-cost{display:inline-block;margin-left:6px;padding:2px 7px;border-radius:11px;background:#fff0c9;color:#9b6209;font-size:9px;font-weight:900}
+
+/* ── 经营台布局重排（2026-09-25）────────────────────────────────────────────
+   旧布局三个实测问题（1280px 中局截图，页面总高 2297px）：
+   1) .operations-tabs 写死 8 列但只有 5 个标签 → 右侧近半行留白；
+   2) .monthly-focus-grid 没 align-items:start → 左列（待办）被拉伸到与右列等高，
+      3 条待办下方留出数百像素空白；
+   3) 右列只有 310px 却要在里面排 2 列策略卡 → 卡片过窄、文字频繁折行，
+      8 张卡把页面拉到 2000px+，玩家要滚很久才能看到现金诊断与结算节点。
+   改法：策略区升为整行 4 列（它本来就是这一页的主角之一），
+   其余四块排成 2×2；用 display:contents 拆掉 aside.stack 的盒子让子面板
+   直接参与父网格，从而不动任何 HTML 结构与既有 class 名。 */
+.monthly-focus-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.monthly-focus-grid>.stack{display:contents}
+.monthly-focus-grid>.focus-todos{grid-column:1;grid-row:2;min-width:0}
+.monthly-focus-grid>.stack>.focus-strategies{grid-column:1/-1;grid-row:1}
+.monthly-focus-grid>.stack>.focus-cash{grid-column:2;grid-row:2}
+.monthly-focus-grid>.stack>.focus-rhythm{grid-column:1;grid-row:3}
+.monthly-focus-grid>.stack>.flow-next-events{grid-column:2;grid-row:3}
+.focus-strategies>div:not(.panel-title){grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:1050px){
+  .monthly-focus-grid{grid-template-columns:minmax(0,1fr)}
+  .monthly-focus-grid>.focus-todos,.monthly-focus-grid>.stack>.focus-strategies,.monthly-focus-grid>.stack>.focus-cash,.monthly-focus-grid>.stack>.focus-rhythm,.monthly-focus-grid>.stack>.flow-next-events{grid-column:auto;grid-row:auto}
+  .focus-strategies>div:not(.panel-title){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+  /* 窄屏列数统一在 ui-polish.css 里给（它以更晚的顺序覆盖这里），此处只管卡片 */
+  .focus-strategies>div:not(.panel-title){grid-template-columns:minmax(0,1fr)}
+}
+
+/* 研发停滞提示（2026-09-25）：项目卡在评审闸门时，页面上原来没有任何时间感——
+   中局实测有项目停滞 33 个月而界面毫无提示，玩家只会以为"研发就是慢"。
+   与"暂停"（红/橙，钱或人不够）区分：这个是蓝色，属于等待玩家做决策。 */
+.research-pause.stall{border-left-color:#2a77d2;background:#f2f8ff;color:#174585}
+.research-pause.stall:before{content:'⏸ '}

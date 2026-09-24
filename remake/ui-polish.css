@@ -335,3 +335,12 @@ body:has(#dialog-mask:not([hidden])) {
 .eco-badge.npc_product_delayed{background:#fdf3e0;color:#8a5a08}
 .eco-badge.npc_product_obsolete{background:#fbe9e9;color:#a32d2d}
 .eco-badge.npc_product_pending{background:#eef1f5;color:#5f6e7f}
+
+/* 经营室 5 个标签在窄屏排满一行（2026-09-25）：上面按通用规则落到 3 列，
+   5 个标签变成 3+2 并出现孤行；经营室只有 5 个标签，78px 宽足够放下 4 个汉字。 */
+@media (min-width: 361px) and (max-width: 760px) {
+  .module-tabs.operations-tabs { grid-template-columns:repeat(5,minmax(0,1fr)); }
+}
+@media (max-width: 360px) {
+  .module-tabs.operations-tabs { grid-template-columns:repeat(5,minmax(0,1fr)); }
+}

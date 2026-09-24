@@ -301,6 +301,40 @@
 @media(max-width:760px){.milestone-row{grid-template-columns:16px minmax(0,1fr)}.milestone-row>em{grid-column:2;justify-self:start}}
 .research-weights{margin-top:10px;padding:12px 14px;border:1px solid var(--line);border-radius:7px;background:#fff;box-shadow:var(--shadow)}.research-weights .panel-title{margin:0 0 8px}.research-weights .panel-title h2{margin:0;font-size:14px;color:#0a3d90}.research-weights .panel-title a{font-size:11px;color:#54749d;font-weight:700}.weight-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:8px 0}.weight-grid label{display:grid;grid-template-columns:90px 70px minmax(0,1fr);align-items:center;gap:6px;padding:5px 8px;border:1px solid var(--line);border-radius:5px;background:#f6faff;color:#0a3a8d;font-size:11px;font-weight:700}.weight-grid input[type=number]{min-height:34px;padding:0 8px;border:1px solid var(--line);border-radius:4px;background:#fff;color:#0a3a8d;font-weight:900;text-align:center}.weight-grid em{color:#54749d;font-style:normal;font-size:9px}.research-weights .map-tip{margin:6px 0 0;color:#5a7aa6;font-size:11px}.research-weights button.focus-keep{margin-top:8px;min-height:36px;padding:0 12px;border:1px solid var(--blue);border-radius:5px;background:#fff;color:var(--blue);font-weight:900;cursor:pointer}.license-checkbox{display:grid;grid-template-columns:18px 1fr;align-items:start;gap:8px;margin:12px 15px;padding:10px 12px;border:1px solid #d8c89e;border-radius:6px;background:#fff9f1;color:#7c5510;font-weight:900;cursor:pointer}.license-checkbox input[type=checkbox]{margin-top:3px;width:16px;height:16px;accent-color:#d9790f}.license-checkbox em{display:block;margin-top:4px;color:#9b6209;font-style:normal;font-size:9px;font-weight:700}.license-cost{display:inline-block;margin-left:6px;padding:2px 7px;border-radius:11px;background:#fff0c9;color:#9b6209;font-size:9px;font-weight:900}
 
+/* ── 经营台布局重排（2026-09-25）────────────────────────────────────────────
+   旧布局三个实测问题（1280px 中局截图，页面总高 2297px）：
+   1) .operations-tabs 写死 8 列但只有 5 个标签 → 右侧近半行留白；
+   2) .monthly-focus-grid 没 align-items:start → 左列（待办）被拉伸到与右列等高，
+      3 条待办下方留出数百像素空白；
+   3) 右列只有 310px 却要在里面排 2 列策略卡 → 卡片过窄、文字频繁折行，
+      8 张卡把页面拉到 2000px+，玩家要滚很久才能看到现金诊断与结算节点。
+   改法：策略区升为整行 4 列（它本来就是这一页的主角之一），
+   其余四块排成 2×2；用 display:contents 拆掉 aside.stack 的盒子让子面板
+   直接参与父网格，从而不动任何 HTML 结构与既有 class 名。 */
+.monthly-focus-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.monthly-focus-grid>.stack{display:contents}
+.monthly-focus-grid>.focus-todos{grid-column:1;grid-row:2;min-width:0}
+.monthly-focus-grid>.stack>.focus-strategies{grid-column:1/-1;grid-row:1}
+.monthly-focus-grid>.stack>.focus-cash{grid-column:2;grid-row:2}
+.monthly-focus-grid>.stack>.focus-rhythm{grid-column:1;grid-row:3}
+.monthly-focus-grid>.stack>.flow-next-events{grid-column:2;grid-row:3}
+.focus-strategies>div:not(.panel-title){grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:1050px){
+  .monthly-focus-grid{grid-template-columns:minmax(0,1fr)}
+  .monthly-focus-grid>.focus-todos,.monthly-focus-grid>.stack>.focus-strategies,.monthly-focus-grid>.stack>.focus-cash,.monthly-focus-grid>.stack>.focus-rhythm,.monthly-focus-grid>.stack>.flow-next-events{grid-column:auto;grid-row:auto}
+  .focus-strategies>div:not(.panel-title){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+  /* 窄屏列数统一在 ui-polish.css 里给（它以更晚的顺序覆盖这里），此处只管卡片 */
+  .focus-strategies>div:not(.panel-title){grid-template-columns:minmax(0,1fr)}
+}
+
+/* 研发停滞提示（2026-09-25）：项目卡在评审闸门时，页面上原来没有任何时间感——
+   中局实测有项目停滞 33 个月而界面毫无提示，玩家只会以为"研发就是慢"。
+   与"暂停"（红/橙，钱或人不够）区分：这个是蓝色，属于等待玩家做决策。 */
+.research-pause.stall{border-left-color:#2a77d2;background:#f2f8ff;color:#174585}
+.research-pause.stall:before{content:'⏸ '}
+
 /* ===== decision-log.css ===== */
 .operations-tabs{grid-template-columns:repeat(7,1fr)}
 .decision-log-page{display:grid;gap:12px}
@@ -327,12 +361,21 @@
 .decision-followup{display:grid;gap:4px;margin:12px 0;padding:10px;border-radius:6px;background:#edf6ff}.decision-followup b{color:#0755d2}.decision-followup small{color:#536b8c;line-height:1.5}
 @media(max-width:1050px){.decision-toolbar{grid-template-columns:1fr 1fr 140px auto}.decision-toolbar>div{grid-column:1/-1}.decision-log-layout{grid-template-columns:1fr}.decision-detail{order:-1}}
 @media(max-width:760px){.operations-tabs{grid-template-columns:repeat(7,minmax(108px,1fr));overflow-x:auto}.decision-toolbar{grid-template-columns:1fr 1fr}.decision-toolbar>div{grid-column:1/3}.decision-toolbar label:first-of-type{grid-column:1/3}.decision-toolbar>button{min-height:44px}.decision-list{overflow-x:auto}.decision-list-head,.decision-row{min-width:720px}.decision-detail>header{grid-template-columns:48px 1fr}.decision-detail>header>em{grid-column:1/3;width:max-content}.decision-detail .map-primary{min-height:44px}}
+.decision-row>time{display:grid;gap:3px}.decision-fold{justify-self:start;padding:2px 6px;border-radius:9px;background:#eef4fb;color:#41628c;font-size:10px;font-style:normal;font-weight:900}
 
 /* ===== flow-console.css ===== */
-.operations-tabs{grid-template-columns:repeat(8,1fr)}
+.operations-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}
 .flow-console{display:grid;gap:12px}.flow-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;overflow:hidden;border:1px solid var(--line);border-radius:9px;background:var(--line);box-shadow:var(--shadow)}.flow-kpis span{padding:13px 17px;background:#fff;color:var(--muted);font-size:10px}.flow-kpis b{display:block;margin-top:5px;color:#0755d2;font-size:19px}.flow-pipeline{overflow:hidden}.flow-pipeline>div:last-child{display:grid;grid-template-columns:repeat(6,1fr);gap:1px;padding:10px;background:#dbe8f5}.flow-stage{position:relative;display:grid;grid-template-columns:38px minmax(0,1fr);align-items:center;gap:8px;min-height:70px;padding:10px;border:0;background:#fff;color:#174585;text-align:left;cursor:pointer}.flow-stage:hover,.flow-stage:focus-visible{z-index:1;outline:2px solid var(--blue);outline-offset:-2px}.flow-stage i{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#e3f1ff;color:#075feb;font-style:normal;font-weight:900}.flow-stage b,.flow-stage small{display:block}.flow-stage small{margin-top:3px;color:var(--muted);font-size:8px}.flow-stage em{position:absolute;right:-6px;z-index:2;color:#2a77d2;font-size:24px;font-style:normal}.flow-console-grid{display:grid;grid-template-columns:minmax(0,1fr) 315px;gap:12px}.flow-task-panel{min-width:0}.flow-task-filters{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;padding:9px 11px;border-bottom:1px solid var(--line)}.flow-task-filters button{min-height:38px;border:1px solid transparent;border-radius:5px;background:#edf5fd;color:#41628c;font-weight:900;cursor:pointer}.flow-task-filters button.active{border-color:var(--blue);background:#e5f1ff;color:#0755d2}.flow-task-list{display:grid;gap:1px;padding:8px;background:#eef4fa}.flow-task{display:grid;grid-template-columns:52px minmax(0,1fr) 54px 88px;align-items:center;gap:9px;min-height:66px;padding:9px 10px;border-left:3px solid #e5a442;background:#fff}.flow-task.urgent{border-color:#e24a42}.flow-task.decision{border-color:#2881e8}.flow-task-level{padding:4px 5px;border-radius:11px;background:#fff0dc;color:#a55d09;font-size:8px;font-weight:900;text-align:center}.flow-task.urgent .flow-task-level{background:#ffe8e5;color:#c93730}.flow-task.decision .flow-task-level{background:#e3f1ff;color:#0755d2}.flow-task b,.flow-task small{display:block}.flow-task b{color:#123f83}.flow-task small{margin-top:4px;color:var(--muted);font-size:9px}.flow-task em{color:#617896;font-size:9px;font-style:normal;text-align:center}.flow-task button,.flow-console-actions button{min-height:38px;border:1px solid var(--blue);border-radius:5px;background:#fff;color:var(--blue);font-weight:900;cursor:pointer}.flow-task-empty{display:grid;place-items:center;min-height:245px;padding:26px;text-align:center}.flow-task-empty span{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:#ddf6ec;color:#0b9767;font-size:24px}.flow-task-empty h3{margin:10px 0 0;color:#124486}.flow-task-empty p{max-width:360px;margin:6px 0 0;color:var(--muted);line-height:1.55}.flow-console-side{display:grid;align-content:start;gap:12px}.flow-risk-summary>div:last-of-type{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;margin:10px;background:var(--line)}.flow-risk-summary span{padding:10px;background:#f7fbff;color:var(--muted);font-size:9px;text-align:center}.flow-risk-summary b{display:block;margin-top:4px;color:#0755d2;font-size:20px}.flow-risk-summary span.urgent b{color:var(--bad)}.flow-risk-summary p{margin:0 10px 12px;padding:9px;border-radius:6px;background:#f2f7fc;color:#57708f;font-size:9px}.flow-next-events ul{margin:0;padding:7px 11px 12px;list-style:none}.flow-next-events li{display:grid;grid-template-columns:1fr auto;gap:3px 8px;padding:9px 2px;border-bottom:1px solid #e2ebf5}.flow-next-events li:last-child{border-bottom:0}.flow-next-events span{color:#244c83;font-weight:900}.flow-next-events b{color:#0755d2}.flow-next-events time{grid-column:1/3;color:var(--muted);font-size:8px}.flow-console-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.flow-console-actions button{min-height:44px}.flow-console-actions button.primary{background:var(--blue);color:#fff}
 @media(max-width:1050px){.flow-console-grid{grid-template-columns:1fr}.flow-console-side{grid-template-columns:1fr 1fr}}
 @media(max-width:760px){.operations-tabs{grid-template-columns:repeat(8,minmax(108px,1fr));overflow-x:auto}.flow-kpis{grid-template-columns:1fr 1fr}.flow-pipeline>div:last-child{grid-template-columns:1fr 1fr}.flow-stage{min-height:64px}.flow-stage em{display:none}.flow-task-filters{display:flex;overflow-x:auto}.flow-task-filters button{min-width:76px;min-height:44px}.flow-task{grid-template-columns:50px minmax(0,1fr) 50px}.flow-task button{grid-column:2/4;min-height:44px}.flow-console-side{grid-template-columns:1fr}.flow-console-actions{grid-template-columns:1fr}.flow-console-actions button{min-height:44px}}
+
+/* 流程条状态（2026-09-25）：六格此前完全同色，看不出卡在哪一步。
+   blocked=这一环卡着要处理（评审闸门/待交付/无货可卖/月结有检查项），
+   active=这一环正在推进。色条沿用 .flow-task 的左边框配色语言。 */
+.flow-stage.blocked{box-shadow:inset 0 3px #e24a42}
+.flow-stage.blocked i{background:#fdeceb;color:#c93a33}
+.flow-stage.active{box-shadow:inset 0 3px #2a77d2}
+.flow-stage.active i{background:#e3f1ff;color:#075feb}
 
 /* ===== market.css ===== */
 .market-dashboard{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(360px,.9fr) 290px;gap:12px}.product-market{grid-column:1/2}.network-map{grid-column:2/4}.order-board{grid-column:1/3}.market-pulse{grid-column:3/4}.panel-title>button{min-height:35px;padding:0 12px;border:1px solid var(--blue);border-radius:5px;background:#fff;color:var(--blue);font-weight:900;cursor:pointer}.market-products{display:grid;gap:1px;padding:8px;background:#e5eef8}.market-product{display:grid;grid-template-columns:40px minmax(0,1fr) 100px 65px;align-items:center;gap:9px;padding:9px;background:#fff}.product-cube{display:grid;place-items:center;width:35px;height:35px;border-radius:7px;background:#e7f3ff;color:var(--blue);font-size:20px}.market-product b,.market-product small{display:block}.market-product small,.market-product>span{color:var(--muted);font-size:9px}.market-product>span b{margin-top:3px;color:#0a439f;font-size:13px}.network-legend{display:flex;gap:14px;color:var(--muted);font-size:9px}.network-legend span{display:flex;align-items:center;gap:5px}.network-legend span:before{width:8px;height:8px;border-radius:50%;background:#1377ee;content:''}.network-legend .future:before{border:1px solid #77b8f5;background:#d9ecff}.network-content{display:grid;grid-template-columns:minmax(0,1fr) 180px;border-top:1px solid var(--line)}.china-network{min-width:0;padding:8px;background:linear-gradient(135deg,#fbfdff,#f2f8fe)}.china-map-canvas{position:relative;width:min(100%,540px);aspect-ratio:3/2;margin:auto;background:url('assets/game-art/market-china-map.webp') center/contain no-repeat}.market-routes{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.market-routes line{stroke:#1682f3;stroke-width:.65;stroke-linecap:round;opacity:.74;vector-effect:non-scaling-stroke}.market-city{position:absolute;left:var(--x);top:var(--y);display:flex;align-items:center;gap:4px;padding:3px 6px;border:1px solid #9bcaf5;border-radius:12px;background:#fff;color:#0755d2;box-shadow:0 2px 8px rgba(5,60,140,.14);font-size:8px;font-style:normal;transform:translate(-50%,-50%);white-space:nowrap}.market-city>span{width:7px;height:7px;border:2px solid #fff;border-radius:50%;background:#147bf0;box-shadow:0 0 0 2px #147bf0}.market-city.hub{z-index:2;border-color:#075feb;background:#075feb;color:#fff;font-weight:900}.market-city.future{border-color:#c9dff4;background:#f8fbfe;color:#7089a7}.market-city.future>span{background:#c3ddf5;box-shadow:0 0 0 2px #8fc2f0}.network-map-summary{position:absolute;right:6%;bottom:4%;display:grid;grid-template-columns:1fr 62px;overflow:hidden;border:1px solid #b9d5ef;border-radius:6px;background:rgba(255,255,255,.94);box-shadow:0 3px 12px rgba(32,84,145,.12)}.network-map-summary span{padding:6px 9px;color:var(--muted);font-size:7px}.network-map-summary span+span{border-left:1px solid var(--line)}.network-map-summary b{display:block;margin-top:3px;color:#0755d2;font-size:9px}.market-network-info{padding:10px;border-left:1px solid var(--line);background:#fbfdff}.market-network-info h3{margin:0 0 5px;padding:0 0 9px;border-bottom:1px solid var(--line);color:#0a3d90;font-size:14px}.market-network-info dl{margin:0}.market-network-info dl div{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #e3edf7}.market-network-info dt{color:var(--muted);font-size:8px}.market-network-info dd{margin:0;color:#0755d2;font-size:10px;font-weight:900}.market-network-info button{width:100%;min-height:38px;margin-top:10px;border:1px solid var(--blue);border-radius:5px;background:#fff;color:#0755d2;font-weight:900;cursor:pointer}.order-previews{display:grid;gap:7px;padding:9px}.order-preview{display:grid;grid-template-columns:minmax(0,1fr) 110px 70px;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:6px}.order-preview b,.order-preview small{display:block}.order-preview small{margin-top:3px;color:var(--muted);font-size:9px}.order-preview>span{color:#0755d2;font-weight:900}.order-preview button{min-height:36px;border:1px solid var(--blue);border-radius:5px;background:#fff;color:var(--blue);font-weight:900}.market-pulse{padding-bottom:13px}.market-pulse dl{margin:5px 13px 13px}.market-pulse dl div{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid #e2ebf5}.market-pulse dt{color:var(--muted)}.market-pulse dd{margin:0;color:#0755d2;font-weight:900}.market-pulse .map-primary{width:calc(100% - 26px);margin:0 13px}
@@ -1489,6 +1532,15 @@ body:has(#dialog-mask:not([hidden])) {
 .eco-badge.npc_product_delayed{background:#fdf3e0;color:#8a5a08}
 .eco-badge.npc_product_obsolete{background:#fbe9e9;color:#a32d2d}
 .eco-badge.npc_product_pending{background:#eef1f5;color:#5f6e7f}
+
+/* 经营室 5 个标签在窄屏排满一行（2026-09-25）：上面按通用规则落到 3 列，
+   5 个标签变成 3+2 并出现孤行；经营室只有 5 个标签，78px 宽足够放下 4 个汉字。 */
+@media (min-width: 361px) and (max-width: 760px) {
+  .module-tabs.operations-tabs { grid-template-columns:repeat(5,minmax(0,1fr)); }
+}
+@media (max-width: 360px) {
+  .module-tabs.operations-tabs { grid-template-columns:repeat(5,minmax(0,1fr)); }
+}
 
 /* ===== legibility.css ===== */
 /* 移动端可读性兜底（自动生成，勿手改）
