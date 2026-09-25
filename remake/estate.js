@@ -117,6 +117,7 @@
     state.estate.region=regions[state.estate.region]?state.estate.region:'innovation';
     if(!Array.isArray(state.estate.regionHistory))state.estate.regionHistory=[];
     if(!Number.isFinite(state.estate.regionTransition))state.estate.regionTransition=0;
+    if(!Array.isArray(state.estate.branches))state.estate.branches=[];
     if(!Number.isSafeInteger(state.estate.regionArrears)||state.estate.regionArrears<0)state.estate.regionArrears=0;
     state.estate.leases.forEach(function(x){if(!Number.isFinite(x.monthsHeld))x.monthsHeld=0;if(!Number.isFinite(x.arrears))x.arrears=0});
     state.estate.lots.forEach(function(lot){var c=lot.construction;if(!Array.isArray(lot.ads))lot.ads=[];if(!Number.isFinite(lot.adRevenue))lot.adRevenue=0;if(lot.floors&&!Number.isFinite(lot.condition))lot.condition=100;if(!Number.isFinite(lot.yieldBonus))lot.yieldBonus=0;lot.floorUses=floorTypes(lot);lot.units=syncUnits(lot);lot.units.forEach(function(unit){var t=unit.tenant;if(unit.listing&&!Number.isFinite(unit.listing.monthsListed))unit.listing.monthsListed=0;if(t){if(!Number.isFinite(t.monthsHeld))t.monthsHeld=0;if(!Number.isFinite(t.totalEarned))t.totalEarned=0;if(!Number.isFinite(t.occupancy))t.occupancy=100;t.expansionHandled=!!t.expansionHandled}});if(c){c.originalCost=Number.isFinite(c.originalCost)?c.originalCost:c.cost;c.approvedCost=Number.isFinite(c.approvedCost)?c.approvedCost:c.cost;c.extraCost=Number.isFinite(c.extraCost)?c.extraCost:0;c.paused=!!c.paused;if(!Array.isArray(c.history))c.history=[]}});
@@ -186,6 +187,79 @@
     e.regionHistory.unshift({date:state.year+'年'+state.month+'月',name:status.region.name,cost:status.totalCost,moveCost:status.cost,arrearsPaid:status.arrears,from:oldRegion,previousArrearsMonths:oldArrears});
     if(state.report&&Array.isArray(state.report.chronicle))state.report.chronicle.unshift({date:state.year+'年'+state.month+'月',type:'区域',text:state.company+'迁入'+status.region.name});
     return {ok:true,message:'已迁入'+status.region.name+'，预计 3 个月完成经营适配'+(status.arrears?'；原区域欠费已结清':'')};
+  }
+  // 分部系统（2026-09-25）：总部之外可在其他区域设分部，把卖货/研发/生产拆到最合适的区域。
+  // 三型分部分别取目标区的单项系数——商务中心销售分部只吃 +15% 销售、不背研发 -5% 拖累，
+  // "分拆"才有真实博弈价值（否则永远不如整体搬迁）。
+  // 约束：每区域至多 1 个分部；全国至多 3 个；筹备 2 月后生效；同项加成叠加封顶 +25%。
+  var branchDefs={
+    sales:{name:'销售分部',effect:'sales',effectName:'直营销售',floorCost:180000,months:2},
+    research:{name:'研发分部',effect:'research',effectName:'研发效率',floorCost:220000,months:2},
+    production:{name:'生产分部',effect:'production',effectName:'生产成本',floorCost:150000,months:2}
+  };
+  var BRANCH_LIMIT=3, BRANCH_CAP=.25;
+  function branchPreview(state,regionId,kind){
+    var e=ensure(state).estate,region=regions[regionId],plan=branchDefs[kind],safety=(state.companyFinance&&state.companyFinance.safetyCash)||0;
+    if(!region||!plan)return {ok:false,message:'分部类型或区域不存在'};
+    if(state.year<region.year)return {ok:false,message:region.name+' '+region.year+' 年才开放'};
+    if(e.region===regionId)return {ok:false,message:'公司总部已在该区域，无需分部'};
+    if(e.branches.some(function(b){return b.region===regionId}))return {ok:false,message:'该区域已有分部'};
+    if(e.branches.length>=BRANCH_LIMIT)return {ok:false,message:'分部数量已达上限（'+BRANCH_LIMIT+' 个）'};
+    if(e.branches.some(function(b){return b.pending}))return {ok:false,message:'有分部正在筹备中'};
+    var cost=plan.floorCost,message=state.cash-cost<safety?'设立后现金将低于安全线':'';
+    return {ok:!message,message:message,region:region,kind:kind,plan:plan,cost:cost,rent:region.rent,
+      effectValue:region[plan.effect],
+      effectText:plan.effectName+(region[plan.effect]>=1?' +':' ')+Math.round((region[plan.effect]-1)*100)+'%',
+      afterCash:state.cash-cost,months:plan.months};
+  }
+  function openBranch(state,regionId,kind){
+    var q=branchPreview(state,regionId,kind);
+    if(!q.ok)return q;
+    var e=state.estate;
+    Cash.change(state,-q.cost,'设立分部');
+    e.branches.push({id:'BR-'+(e.branches.length+1),region:regionId,regionName:q.region.name,kind:kind,kindName:q.plan.name,pending:q.months,opened:null,rent:q.region.rent,established:state.year+'年'+state.month+'月'});
+    e.history.unshift({date:state.year+'年'+state.month+'月',text:'在'+q.region.name+'设立'+q.plan.name+'（筹备 '+q.months+' 个月）'});
+    return {ok:true,message:q.plan.name+'已落户'+q.region.name+'，筹备 '+q.months+' 个月后投入运营'};
+  }
+  function closeBranch(state,branchId){
+    var e=ensure(state).estate,b=e.branches.find(function(x){return x.id===branchId});
+    if(!b)return {ok:false,message:'分部不存在'};
+    e.branches=e.branches.filter(function(x){return x.id!==branchId});
+    e.history.unshift({date:state.year+'年'+state.month+'月',text:'关闭'+b.regionName+b.kindName});
+    return {ok:true,message:b.regionName+b.kindName+'已关闭'};
+  }
+  // 分部综合加成（纯读）：各项取所属区单项系数 - 1 的和，封顶 BRANCH_CAP。
+  function branchEffects(state){
+    var e=ensure(state).estate,out={sales:0,research:0,production:0};
+    e.branches.forEach(function(b){
+      if(b.pending)return;
+      var region=regions[b.region];
+      if(!region)return;
+      out[branchDefs[b.kind].effect]+=region[branchDefs[b.kind].effect]-1;
+    });
+    Object.keys(out).forEach(function(k){out[k]=Math.max(-BRANCH_CAP,Math.min(BRANCH_CAP,out[k]))});
+    return out;
+  }
+  function settleBranches(state){
+    var e=ensure(state).estate,notices=[];
+    e.branches.forEach(function(b){
+      if(b.pending){
+        b.pending--;
+        if(!b.pending){
+          b.opened=state.year+'年'+state.month+'月';
+          notices.push(b.regionName+b.kindName+'筹备完成，正式投入运营');
+          e.history.unshift({date:b.opened,text:b.regionName+b.kindName+'投入运营'});
+        }
+        return;
+      }
+      // 月租：现金不足自动欠租关停（不留死账）
+      if(b.rent&&state.cash>=b.rent)Cash.change(state,-b.rent,b.regionName+'分部租金');
+      else if(b.rent){
+        notices.push(b.regionName+b.kindName+'因欠租关闭');
+        e.branches=e.branches.filter(function(x){return x.id!==b.id});
+      }
+    });
+    return notices;
   }
   function settleRegion(state){
     var e=ensure(state).estate,region=regions[e.region],rent=regionCost(state),notices=[];
@@ -330,6 +404,6 @@
     var c=lot.construction,fc=lot.floorConstruction;
     return {building:!!(c&&!c.paused&&!c.change&&c.monthsLeft<=1),floor:!!(fc&&fc.monthsLeft<=1)};
   }
-  function settleMonth(state){var notices=settleRegion(state).concat(settleLeases(state),settleListings(state),settleTenants(state));ensure(state).estate.lots.forEach(function(lot){var completion=constructionCompletion(lot),c=lot.construction,fc=lot.floorConstruction,offline=!!lot.maintenance,rate=incomeRate(lot),before=lot.condition,valueBefore=value(lot,state.year),floorCompleted=false;if(c&&!c.paused&&!c.change){c.monthsLeft--;if(!c.changeResolved&&c.monthsLeft>0){c.change={reason:'地下管线与原勘察记录不符',contractor:'京华建设工程队',extraCost:Math.ceil(c.originalCost*.15/1000)*1000,delay:1,status:'pending'};c.history.unshift({date:state.year+'年'+state.month+'月',text:'发现地下管线异常，施工等待审批'});notices.push(lot.id+' 施工发现方案变更，已暂停等待审批')}else if(completion.building){lot.use=c.use;lot.style=c.style;lot.floors=1;lot.floorUses=floorTypes(lot);lot.units=syncUnits(lot);lot.units.forEach(function(unit){unit.selfUse=false});lot.condition=100;lot.yieldBonus=0;lot.name=uses[c.use].name;state.estate.completionQueue.push({kind:'building',lotId:lot.id,name:lot.name,style:lot.style,use:uses[lot.use].name,floorName:uses[lot.use].name,beforeFloors:0,afterFloors:lot.floors,cost:c.approvedCost,valueBefore:valueBefore,valueAfter:value(lot,state.year),effect:'空置待运营；以下为自用或签约后的效果：'+uses[lot.use].effect,date:state.year+'年'+state.month+'月'});delete lot.construction;state.estate.history.unshift({date:state.year+'年'+state.month+'月',text:lot.id+' '+lot.name+' 竣工'});notices.push(lot.id+' '+lot.name+'竣工')}}if(fc){fc.monthsLeft--;if(completion.floor){var oldFloors=lot.floors;lot.floors++;lot.floorUses=floorTypes(lot).slice(0,oldFloors);lot.floorUses.push(fc.type);lot.units=syncUnits(lot);lot.units[lot.units.length-1].selfUse=false;lot.condition=Math.round(((lot.condition||100)*oldFloors+100)/lot.floors);floorCompleted=true;state.estate.completionQueue.push({kind:'floor',lotId:lot.id,name:lot.name,style:lot.style,use:uses[lot.use].name,floorName:fc.name,beforeFloors:oldFloors,afterFloors:lot.floors,cost:fc.cost,valueBefore:valueBefore,valueAfter:value(lot,state.year),effect:'空置待运营；以下为自用或签约后的效果：'+floorDefs[fc.type].effect,date:state.year+'年'+state.month+'月'});state.estate.history.unshift({date:state.year+'年'+state.month+'月',text:lot.id+' 第 '+lot.floors+' 层 '+fc.name+' 竣工'});notices.push(lot.name+' 第 '+lot.floors+' 层 '+fc.name+'竣工');delete lot.floorConstruction}}if(offline){lot.maintenance.monthsLeft--;if(lot.maintenance.monthsLeft<=0){lot.condition=lot.maintenance.target;lot.yieldBonus=lot.maintenance.yieldBonus;var record=state.estate.maintenanceHistory.find(function(x){return x.id===lot.maintenance.historyId});if(record)record.result='完成 · 状态 '+lot.condition+'%';notices.push(lot.name+' '+lot.maintenance.name+'完成');delete lot.maintenance}}else if(lot.owner==='player'&&lot.floors&&!floorCompleted){lot.condition=Math.max(20,lot.condition-2);if(before>=70&&lot.condition<70)notices.push(lot.name+' 状态降至一般，经营收益开始衰减');if(before>=45&&lot.condition<45)notices.push(lot.name+' 状态较差，建议立即维护')}lot.ads=lot.ads.filter(function(ad){var net=adNet(ad,rate);Cash.change(state, net, "广告位净收款");ad.earned+=net;lot.adRevenue+=net;ad.monthsLeft--;if(ad.monthsLeft<=0){state.estate.history.unshift({date:state.year+'年'+state.month+'月',text:lot.id+' '+ad.name+'广告合同到期'});notices.push(ad.name+'广告合同到期');return false}return true})});return notices.concat(settleNpcOffer(state))}
-  window.EstateGame={checkWholeStreet:checkWholeStreet,landIndex:landIndex,rentIndex:rentIndex,landPrice:landPrice,buildCost:buildCost,floorRent:floorRent,leaseRent:leaseRent,leaseDeposit:leaseDeposit,adQuote:adQuote,constructionCompletion:constructionCompletion,tenantActive:tenantActive,residentNote:residentNote,uses:uses,styles:styles,regions:regions,zones:zones,floorDefs:floorDefs,leaseDefs:leaseDefs,tenantDefs:tenantDefs,rentalPlans:rentalPlans,maintenancePlans:maintenancePlans,adOffers:adOffers,npcBuyers:npcBuyers,ensure:ensure,find:find,floorTypes:floorTypes,floorCount:floorCount,rentableUnits:rentableUnits,unitAt:unitAt,floorUseQuote:floorUseQuote,setFloorSelfUse:setFloorSelfUse,officeCapacityBonus:officeCapacityBonus,researchBonus:researchBonus,regionStatus:regionStatus,regionEffects:regionEffects,regionCost:regionCost,regionBill:regionBill,payRegionArrears:payRegionArrears,zoneStatus:zoneStatus,zoneEffects:zoneEffects,unlockZone:unlockZone,moveRegion:moveRegion,tenantCategory:tenantCategory,incomeRate:incomeRate,value:value,lotIncome:lotIncome,lotTenantIncome:lotTenantIncome,lotAdIncome:lotAdIncome,adNet:adNet,marketRent:marketRent,floorQuote:floorQuote,buildFloor:buildFloor,rentalQuote:rentalQuote,listForRent:listForRent,cancelListing:cancelListing,maintenanceQuote:maintenanceQuote,scheduleAssetMaintenance:scheduleAssetMaintenance,acquisitionQuote:acquisitionQuote,inspectAsset:inspectAsset,acquireAsset:acquireAsset,saleQuote:saleQuote,sellAsset:sellAsset,currentNpcOffer:currentNpcOffer,createNpcOffer:createNpcOffer,resolveNpcOffer:resolveNpcOffer,tenantIncome:tenantIncome,resolveTenantExpansion:resolveTenantExpansion,leaseSummary:leaseSummary,leaseArrearsQuote:leaseArrearsQuote,payLeaseArrears:payLeaseArrears,leaseExitQuote:leaseExitQuote,leaseBonus:leaseBonus,rentProperty:rentProperty,exitLease:exitLease,buy:buy,build:build,changeOptions:changeOptions,resolveChange:resolveChange,resume:resume,rename:rename,adSlots:adSlots,leaseAd:leaseAd,settleMonth:settleMonth};
+  function settleMonth(state){var notices=settleRegion(state).concat(settleBranches(state),settleLeases(state),settleListings(state),settleTenants(state));ensure(state).estate.lots.forEach(function(lot){var completion=constructionCompletion(lot),c=lot.construction,fc=lot.floorConstruction,offline=!!lot.maintenance,rate=incomeRate(lot),before=lot.condition,valueBefore=value(lot,state.year),floorCompleted=false;if(c&&!c.paused&&!c.change){c.monthsLeft--;if(!c.changeResolved&&c.monthsLeft>0){c.change={reason:'地下管线与原勘察记录不符',contractor:'京华建设工程队',extraCost:Math.ceil(c.originalCost*.15/1000)*1000,delay:1,status:'pending'};c.history.unshift({date:state.year+'年'+state.month+'月',text:'发现地下管线异常，施工等待审批'});notices.push(lot.id+' 施工发现方案变更，已暂停等待审批')}else if(completion.building){lot.use=c.use;lot.style=c.style;lot.floors=1;lot.floorUses=floorTypes(lot);lot.units=syncUnits(lot);lot.units.forEach(function(unit){unit.selfUse=false});lot.condition=100;lot.yieldBonus=0;lot.name=uses[c.use].name;state.estate.completionQueue.push({kind:'building',lotId:lot.id,name:lot.name,style:lot.style,use:uses[lot.use].name,floorName:uses[lot.use].name,beforeFloors:0,afterFloors:lot.floors,cost:c.approvedCost,valueBefore:valueBefore,valueAfter:value(lot,state.year),effect:'空置待运营；以下为自用或签约后的效果：'+uses[lot.use].effect,date:state.year+'年'+state.month+'月'});delete lot.construction;state.estate.history.unshift({date:state.year+'年'+state.month+'月',text:lot.id+' '+lot.name+' 竣工'});notices.push(lot.id+' '+lot.name+'竣工')}}if(fc){fc.monthsLeft--;if(completion.floor){var oldFloors=lot.floors;lot.floors++;lot.floorUses=floorTypes(lot).slice(0,oldFloors);lot.floorUses.push(fc.type);lot.units=syncUnits(lot);lot.units[lot.units.length-1].selfUse=false;lot.condition=Math.round(((lot.condition||100)*oldFloors+100)/lot.floors);floorCompleted=true;state.estate.completionQueue.push({kind:'floor',lotId:lot.id,name:lot.name,style:lot.style,use:uses[lot.use].name,floorName:fc.name,beforeFloors:oldFloors,afterFloors:lot.floors,cost:fc.cost,valueBefore:valueBefore,valueAfter:value(lot,state.year),effect:'空置待运营；以下为自用或签约后的效果：'+floorDefs[fc.type].effect,date:state.year+'年'+state.month+'月'});state.estate.history.unshift({date:state.year+'年'+state.month+'月',text:lot.id+' 第 '+lot.floors+' 层 '+fc.name+' 竣工'});notices.push(lot.name+' 第 '+lot.floors+' 层 '+fc.name+'竣工');delete lot.floorConstruction}}if(offline){lot.maintenance.monthsLeft--;if(lot.maintenance.monthsLeft<=0){lot.condition=lot.maintenance.target;lot.yieldBonus=lot.maintenance.yieldBonus;var record=state.estate.maintenanceHistory.find(function(x){return x.id===lot.maintenance.historyId});if(record)record.result='完成 · 状态 '+lot.condition+'%';notices.push(lot.name+' '+lot.maintenance.name+'完成');delete lot.maintenance}}else if(lot.owner==='player'&&lot.floors&&!floorCompleted){lot.condition=Math.max(20,lot.condition-2);if(before>=70&&lot.condition<70)notices.push(lot.name+' 状态降至一般，经营收益开始衰减');if(before>=45&&lot.condition<45)notices.push(lot.name+' 状态较差，建议立即维护')}lot.ads=lot.ads.filter(function(ad){var net=adNet(ad,rate);Cash.change(state, net, "广告位净收款");ad.earned+=net;lot.adRevenue+=net;ad.monthsLeft--;if(ad.monthsLeft<=0){state.estate.history.unshift({date:state.year+'年'+state.month+'月',text:lot.id+' '+ad.name+'广告合同到期'});notices.push(ad.name+'广告合同到期');return false}return true})});return notices.concat(settleNpcOffer(state))}
+  window.EstateGame={regions:regions,branchDefs:branchDefs,branchPreview:branchPreview,openBranch:openBranch,closeBranch:closeBranch,branchEffects:branchEffects,BRANCH_LIMIT:BRANCH_LIMIT,BRANCH_CAP:BRANCH_CAP,checkWholeStreet:checkWholeStreet,landIndex:landIndex,rentIndex:rentIndex,landPrice:landPrice,buildCost:buildCost,floorRent:floorRent,leaseRent:leaseRent,leaseDeposit:leaseDeposit,adQuote:adQuote,constructionCompletion:constructionCompletion,tenantActive:tenantActive,residentNote:residentNote,uses:uses,styles:styles,regions:regions,zones:zones,floorDefs:floorDefs,leaseDefs:leaseDefs,tenantDefs:tenantDefs,rentalPlans:rentalPlans,maintenancePlans:maintenancePlans,adOffers:adOffers,npcBuyers:npcBuyers,ensure:ensure,find:find,floorTypes:floorTypes,floorCount:floorCount,rentableUnits:rentableUnits,unitAt:unitAt,floorUseQuote:floorUseQuote,setFloorSelfUse:setFloorSelfUse,officeCapacityBonus:officeCapacityBonus,researchBonus:researchBonus,regionStatus:regionStatus,regionEffects:regionEffects,regionCost:regionCost,regionBill:regionBill,payRegionArrears:payRegionArrears,zoneStatus:zoneStatus,zoneEffects:zoneEffects,unlockZone:unlockZone,moveRegion:moveRegion,tenantCategory:tenantCategory,incomeRate:incomeRate,value:value,lotIncome:lotIncome,lotTenantIncome:lotTenantIncome,lotAdIncome:lotAdIncome,adNet:adNet,marketRent:marketRent,floorQuote:floorQuote,buildFloor:buildFloor,rentalQuote:rentalQuote,listForRent:listForRent,cancelListing:cancelListing,maintenanceQuote:maintenanceQuote,scheduleAssetMaintenance:scheduleAssetMaintenance,acquisitionQuote:acquisitionQuote,inspectAsset:inspectAsset,acquireAsset:acquireAsset,saleQuote:saleQuote,sellAsset:sellAsset,currentNpcOffer:currentNpcOffer,createNpcOffer:createNpcOffer,resolveNpcOffer:resolveNpcOffer,tenantIncome:tenantIncome,resolveTenantExpansion:resolveTenantExpansion,leaseSummary:leaseSummary,leaseArrearsQuote:leaseArrearsQuote,payLeaseArrears:payLeaseArrears,leaseExitQuote:leaseExitQuote,leaseBonus:leaseBonus,rentProperty:rentProperty,exitLease:exitLease,buy:buy,build:build,changeOptions:changeOptions,resolveChange:resolveChange,resume:resume,rename:rename,adSlots:adSlots,leaseAd:leaseAd,settleMonth:settleMonth};
 })();

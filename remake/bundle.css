@@ -1261,6 +1261,21 @@ button:disabled{cursor:not-allowed}
 .agency-owned header h3 { margin:0 0 4px; font-size:17px; }
 .agency-owned header .status { flex:none; }
 .agency-owned-empty { grid-column:1/-1; margin:0; font-size:12px; line-height:1.55; }
+/* 区域分部面板（2026-09-25）：卖货/研发/生产拆到最合适的区域 */
+.branch-panel{margin-top:4px}
+.branch-list{display:grid;gap:6px;padding:10px 12px}
+.branch-row{display:flex;align-items:center;gap:12px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.branch-row>div{flex:1;min-width:0}
+.branch-row b{font-size:13px;color:#16305c}
+.branch-row small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.branch-close{flex:none}
+.branch-empty{padding:14px;font-size:12px;color:var(--muted);line-height:1.6}
+.branch-setup{display:flex;gap:8px;align-items:end;padding:10px 12px;border-top:1px solid var(--line);flex-wrap:wrap}
+.branch-setup label{display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted)}
+.branch-effects{display:flex;gap:14px;align-items:center;padding:9px 12px;border-top:1px solid var(--line);font-size:12px}
+.branch-effects span{color:var(--muted);font-size:11px}
+.branch-effects b{color:#1d6b3f;font-weight:700}
+
 /* 供应链危机横幅（2026-09-25）：分物料预警/进行中状态，与报价同源 */
 .supply-crisis-banner{grid-column:1/-1;display:grid;gap:6px;margin-bottom:4px}
 .supply-crisis-row{display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:#fff}
