@@ -52,6 +52,20 @@
 .agency-owned header h3 { margin:0 0 4px; font-size:17px; }
 .agency-owned header .status { flex:none; }
 .agency-owned-empty { grid-column:1/-1; margin:0; font-size:12px; line-height:1.55; }
+/* 到期待处理区（2026-09-25）：合同到期后从主列表移出，避免"过期合同一直挂在生效列表" */
+.agency-expired-zone{margin:0 12px 12px;padding:10px 12px 12px;border:1px dashed var(--line);border-radius:9px;background:repeating-linear-gradient(135deg,#fffaf3 0 10px,#fff 10px 20px)}
+.agency-expired-head{margin:0 0 10px;display:flex;flex-direction:column;gap:3px}
+.agency-expired-head span{font-size:12px;font-weight:900;color:#a1551a;letter-spacing:.5px}
+.agency-expired-head small{font-size:11px;color:#7a6a58;line-height:1.5}
+.agency-cleanup-quote{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 12px;font-size:12px;color:var(--muted)}
+.agency-cleanup-quote span{display:inline-flex;flex-direction:column;gap:2px;padding:7px 11px;border:1px solid var(--line);border-radius:7px;background:#fff}
+.agency-cleanup-quote b{font-size:13px;color:#16305c}
+.cleanup-plan{display:flex;flex-direction:column;gap:6px;padding:11px 12px;margin-bottom:9px;border:1px solid var(--line);border-left:3px solid #0b439a;border-radius:8px;background:#fff}
+.cleanup-plan-head{display:flex;align-items:start;justify-content:space-between;gap:10px}
+.cleanup-plan-head b{font-size:13px;color:#16305c}
+.cleanup-plan-head .amount{font-size:13px;font-weight:900;color:#a1551a;white-space:nowrap}
+.cleanup-plan small{font-size:11px;line-height:1.55;color:var(--muted)}
+
 .agency-workbench .agency-owned>div span { font-size:12px; }
 .agency-workbench .agency-owned p,.agency-workbench .agency-owned label { font-size:12px; line-height:1.5; }
 .agency-workbench .agency-owned>div { grid-template-columns:repeat(3,minmax(0,1fr)); }

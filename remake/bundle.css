@@ -1131,7 +1131,7 @@
 
 /* ===== annual-review.css ===== */
 .report-tabs{grid-template-columns:repeat(7,1fr)}
-.annual-review-page{display:grid;gap:12px}.annual-review-kpis{display:grid;grid-template-columns:repeat(4,1fr);overflow:hidden;border:1px solid var(--line);border-radius:9px;background:#fff;box-shadow:var(--shadow)}
+.annual-review-page{display:grid;gap:12px}.annual-review-industry{margin-bottom:14px;padding:14px 18px;border-left:4px solid #0b439a;background:linear-gradient(90deg,#f2f7ff 0%,#fff 60%);border-radius:6px;box-shadow:var(--shadow)}.annual-review-industry span{display:inline-block;padding:3px 11px;margin-bottom:7px;border-radius:12px;background:#0b439a;color:#fff;font-size:10px;font-weight:900;letter-spacing:1px}.annual-review-industry p{margin:0;color:#2a3e60;font-size:14px;font-weight:700;line-height:1.6} .annual-review-kpis{display:grid;grid-template-columns:repeat(4,1fr);overflow:hidden;border:1px solid var(--line);border-radius:9px;background:#fff;box-shadow:var(--shadow)}
 .annual-review-kpis>span{padding:15px 18px;border-right:1px solid var(--line);color:var(--muted);font-size:9px}.annual-review-kpis>span:last-child{border:0}.annual-review-kpis b,.annual-review-kpis small{display:block}.annual-review-kpis b{margin:5px 0;color:#0755d2;font-size:21px}
 .annual-review-layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(370px,.9fr);gap:12px;align-items:start}.annual-score,.annual-events,.annual-highlights,.annual-planning{padding:14px}
 .annual-score-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.annual-score-grid span{position:relative;display:grid;place-items:center;min-height:108px;padding:12px;border:1px solid #d7e6f5;border-radius:8px;background:linear-gradient(180deg,#f8fbff,#edf6ff);color:#58718f;font-size:9px;text-align:center}.annual-score-grid b{display:grid;place-items:center;width:56px;height:56px;margin-top:7px;border:7px solid #afd2f7;border-top-color:#0876ed;border-radius:50%;color:#0755d2;font-size:20px}
@@ -1261,6 +1261,20 @@ button:disabled{cursor:not-allowed}
 .agency-owned header h3 { margin:0 0 4px; font-size:17px; }
 .agency-owned header .status { flex:none; }
 .agency-owned-empty { grid-column:1/-1; margin:0; font-size:12px; line-height:1.55; }
+/* 到期待处理区（2026-09-25）：合同到期后从主列表移出，避免"过期合同一直挂在生效列表" */
+.agency-expired-zone{margin:0 12px 12px;padding:10px 12px 12px;border:1px dashed var(--line);border-radius:9px;background:repeating-linear-gradient(135deg,#fffaf3 0 10px,#fff 10px 20px)}
+.agency-expired-head{margin:0 0 10px;display:flex;flex-direction:column;gap:3px}
+.agency-expired-head span{font-size:12px;font-weight:900;color:#a1551a;letter-spacing:.5px}
+.agency-expired-head small{font-size:11px;color:#7a6a58;line-height:1.5}
+.agency-cleanup-quote{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 12px;font-size:12px;color:var(--muted)}
+.agency-cleanup-quote span{display:inline-flex;flex-direction:column;gap:2px;padding:7px 11px;border:1px solid var(--line);border-radius:7px;background:#fff}
+.agency-cleanup-quote b{font-size:13px;color:#16305c}
+.cleanup-plan{display:flex;flex-direction:column;gap:6px;padding:11px 12px;margin-bottom:9px;border:1px solid var(--line);border-left:3px solid #0b439a;border-radius:8px;background:#fff}
+.cleanup-plan-head{display:flex;align-items:start;justify-content:space-between;gap:10px}
+.cleanup-plan-head b{font-size:13px;color:#16305c}
+.cleanup-plan-head .amount{font-size:13px;font-weight:900;color:#a1551a;white-space:nowrap}
+.cleanup-plan small{font-size:11px;line-height:1.55;color:var(--muted)}
+
 .agency-workbench .agency-owned>div span { font-size:12px; }
 .agency-workbench .agency-owned p,.agency-workbench .agency-owned label { font-size:12px; line-height:1.5; }
 .agency-workbench .agency-owned>div { grid-template-columns:repeat(3,minmax(0,1fr)); }
