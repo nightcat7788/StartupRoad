@@ -556,7 +556,18 @@ function campaignView(){var m=state.market,c=m.activeCampaign;if(!c){var product
   // 这两个都不重开设置面板：重渲染会让正在拖的滑块跳回原位，用 toast 反馈即可。
   function setSoundEnabled(value){var v=window.SfxGame?SfxGame.setEnabled(value):false;toast(v?'音效已开启':'音效已关闭');return v}
   function setSoundVolume(value){var v=window.SfxGame?SfxGame.setVolume(value):0;if(v>0&&window.SfxGame)SfxGame.play('tap');return v}
-  function settingsCenter(){var s=state.system.settings,a=window.SfxGame?SfxGame.status():{on:false,volume:45,supported:false};return '<div class="settings-page"><div class="settings-layout"><section class="system-panel"><h3>界面与体验</h3><div class="setting-row"><span><b>界面密度</b><small>保持同一设计风格，仅调整信息间距。</small></span><div class="setting-options"><button class="'+(s.density==='comfortable'?'active':'')+'" onclick="GameRemake.setDensity(\'comfortable\')">舒适</button><button class="'+(s.density==='compact'?'active':'')+'" onclick="GameRemake.setDensity(\'compact\')">紧凑</button></div></div><div class="setting-row"><span><b>界面动效</b><small>关闭后减少非必要过渡动画。</small></span><label><input type="checkbox" '+(s.motion?'checked':'')+' onchange="GameRemake.setMotion(this.checked)"> 开启动效</label></div>'+soundRow(a)+'</section><aside class="system-panel local-save-note"><h3>本地存储说明</h3><p>游戏不会上传存档。切换存档前会先保存当前进度，删除后无法恢复。</p><b id="save-status">当前使用 · 存档 '+activeSlot+'</b></aside></div>'+saveManager()+'</div>'}
+  // 经营托管面板（2026-09-25）：43 年长局把机械操作交给"管理层"。
+  // 每条策略独立开关；托管动作全部写入月结通知（透明可审计）。
+  function automationPanel(){
+    if(!window.SystemGame||!SystemGame.automationConfig)return '';
+    var cfg=SystemGame.automationConfig(state),defs=SystemGame.automationDefaults;
+    var rows=Object.keys(defs).map(function(k){
+      var on=cfg[k]&&cfg[k].on;
+      return '<div class="setting-row automation-row"><span><b>'+defs[k].name+'</b><small>'+defs[k].desc+'</small></span><div class="setting-options"><button class="'+(on?'active':'')+'" onclick="GameRemake.setAutomation(\''+k+'\','+(!on?'true':'false')+')">'+(on?'已开启':'已关闭')+'</button></div></div>';
+    }).join('');
+    return '<section class="system-panel automation-panel"><h3>经营托管</h3><p class="automation-note">开启后由管理层在每月结算时自动处理日常事务，全部动作会写入月结通知。战略决策（立项/投产/收购）永远需要你亲自拍板。</p>'+rows+'</section>';
+  }
+  function settingsCenter(){var s=state.system.settings,a=window.SfxGame?SfxGame.status():{on:false,volume:45,supported:false};return '<div class="settings-page"><div class="settings-layout"><section class="system-panel"><h3>界面与体验</h3><div class="setting-row"><span><b>界面密度</b><small>保持同一设计风格，仅调整信息间距。</small></span><div class="setting-options"><button class="'+(s.density==='comfortable'?'active':'')+'" onclick="GameRemake.setDensity(\'comfortable\')">舒适</button><button class="'+(s.density==='compact'?'active':'')+'" onclick="GameRemake.setDensity(\'compact\')">紧凑</button></div></div><div class="setting-row"><span><b>界面动效</b><small>关闭后减少非必要过渡动画。</small></span><label><input type="checkbox" '+(s.motion?'checked':'')+' onchange="GameRemake.setMotion(this.checked)"> 开启动效</label></div>'+soundRow(a)+'</section>'+automationPanel()+'<aside class="system-panel local-save-note"><h3>本地存储说明</h3><p>游戏不会上传存档。切换存档前会先保存当前进度，删除后无法恢复。</p><b id="save-status">当前使用 · 存档 '+activeSlot+'</b></aside></div>'+saveManager()+'</div>'}
   function guideCenter(){
     var g=SystemGame.goals(state),current=g.current;
     var actions=current&&current.id==='business'?'<div class="guide-routes guide-route-grid"><button class="guide-route-card system-primary recommended" onclick="GameRemake.goToGoal(\'business-agency\')"><span>01 · 推荐起步</span><b>产品代理与备货</b><small>一次性代理费 + 首批库存</small><em>当月可销售 · 适合先建立现金流</em></button><button class="guide-route-card" onclick="GameRemake.goToGoal(\'business-project\')"><span>02 · 项目经营</span><b>承接商业项目</b><small>启动资金 + 团队能力</small><em>2—4 个月交付 · 回款与客户关系</em></button><button class="guide-route-card" onclick="GameRemake.goToGoal(\'business-research\')"><span>03 · 长期建设</span><b>启动自研</b><small>调研、研发与生产投入</small><em>周期较长 · 建立自己的产品线</em></button></div>':current?'<button class="system-primary" onclick="GameRemake.goToGoal(\''+current.id+'\')">'+(goalAction[current.id]||'前往办理')+'</button>':'';
@@ -581,6 +592,11 @@ function campaignView(){var m=state.market,c=m.activeCampaign;if(!c){var product
   function claimAchievement(id){var result=SystemGame.claim(state,id);if(result.ok){save();if(window.SfxGame)SfxGame.play('achieve')}render();openSystem('achievements');toast(result.message);return result.ok}
   function claimGuideReward(id){var result=SystemGame.claimGoal(state,id);if(result.ok){save();if(window.SfxGame)SfxGame.play('achieve')}render();openSystem('guide');toast(result.message);return result.ok}
   function applySettings(){if(!state)return;var s=SystemGame.ensure(state).system.settings;document.body.classList.toggle('compact-ui',s.density==='compact');document.body.classList.toggle('reduce-motion',!s.motion)}
+  function setAutomation(key,on){
+    var r=SystemGame.setAutomation(state,key,on==='true'||on===true);
+    if(r.ok){save();openSystem('settings')}
+    toast(r.message);return r.ok;
+  }
   function setDensity(value){var result=SystemGame.setSettings(state,value,state.system.settings.motion);if(result.ok){applySettings();save();openSystem('settings')}return result.ok}
   function setMotion(value){var result=SystemGame.setSettings(state,state.system.settings.density,value);if(result.ok){applySettings();save();openSystem('settings')}return result.ok}
   function saveNow(){save();toast('当前进度已保存');return true}
@@ -1291,6 +1307,7 @@ function reviewPayableResolution(id,action){var q=OperationsGame.payablePreview(
     if(focusNotice)notices.push(focusNotice);
     ReportGame.recordMonth(state,period);
     if(state.report.annual.length>annualCount)notices.push(period.year+' 年度评选结果已公布');
+    if(window.SystemGame&&SystemGame.runAutomation){try{SystemGame.runAutomation(state,notices)}catch(_){/* 托管失败绝不阻断月结 */}}
     SystemGame.recordNotices(state,notices);
     delete state.settlingMonth;state.month++;if(state.month>12){state.month=1;state.year++}
     var openingNotices=ReportGame.settleLicenses(state).concat(ProgressionGame.settleEconomy(state));
@@ -1382,7 +1399,7 @@ function reviewPayableResolution(id,action){var q=OperationsGame.payablePreview(
   Object.assign(window.GameRemake,{previewCompanyName:previewCompanyName,reviewCompanyName:reviewCompanyName,confirmCompanyName:confirmCompanyName});
   Object.assign(window.GameRemake,{selectGovernance:selectGovernance,reviewGovernance:reviewGovernance,confirmGovernance:confirmGovernance});
   Object.assign(window.GameRemake,{dismissPrivatizationResult:dismissPrivatizationResult});
-  Object.assign(window.GameRemake,{reviewBranchOpen:reviewBranchOpen,confirmBranchOpen:confirmBranchOpen,confirmBranchClose:confirmBranchClose,reviewAgencyInventoryCleanup:reviewAgencyInventoryCleanup,confirmAgencyInventoryCleanup:confirmAgencyInventoryCleanup,reviewNpcAgency:reviewNpcAgency,confirmNpcAgency:confirmNpcAgency,confirmNpcAgencyDecline:confirmNpcAgencyDecline,reviewOwnConsole:reviewOwnConsole,confirmOwnConsole:confirmOwnConsole,reviewOdmOrder:reviewOdmOrder,confirmOdmOrder:confirmOdmOrder,updateProductConcept:updateProductConcept,conceptAndSequel:conceptAndSequel,renderSequelPreview:renderSequelPreview,selectHistoryProduct:selectHistoryProduct,updateProjectWeights:updateProjectWeights,researchWeightsPanel:researchWeightsPanel});
+  Object.assign(window.GameRemake,{setAutomation:setAutomation,reviewBranchOpen:reviewBranchOpen,confirmBranchOpen:confirmBranchOpen,confirmBranchClose:confirmBranchClose,reviewAgencyInventoryCleanup:reviewAgencyInventoryCleanup,confirmAgencyInventoryCleanup:confirmAgencyInventoryCleanup,reviewNpcAgency:reviewNpcAgency,confirmNpcAgency:confirmNpcAgency,confirmNpcAgencyDecline:confirmNpcAgencyDecline,reviewOwnConsole:reviewOwnConsole,confirmOwnConsole:confirmOwnConsole,reviewOdmOrder:reviewOdmOrder,confirmOdmOrder:confirmOdmOrder,updateProductConcept:updateProductConcept,conceptAndSequel:conceptAndSequel,renderSequelPreview:renderSequelPreview,selectHistoryProduct:selectHistoryProduct,updateProjectWeights:updateProjectWeights,researchWeightsPanel:researchWeightsPanel});
   Object.assign(window.GameRemake,{reviewProductStart:reviewProductStart,confirmProductStart:confirmProductStart,reviewCancelProject:reviewCancelProject,confirmCancelProject:confirmCancelProject,setResearchAllocation:setResearchAllocation,reviewPrototypeGate:reviewPrototypeGate,confirmPrototypeGate:confirmPrototypeGate,reviewResearchDecision:reviewResearchDecision,confirmResearchDecision:confirmResearchDecision,reviewResearchTest:reviewResearchTest,confirmResearchTest:confirmResearchTest});
   Object.assign(window.GameRemake,{reviewProposalResearch:reviewProposalResearch,confirmProposalResearch:confirmProposalResearch});
   Object.assign(window.GameRemake,{selectSalesOrder:selectSalesOrder,quickOrderAction:quickOrderAction,reviewQuickOrderFulfill:reviewQuickOrderFulfill,confirmQuickOrderFulfill:confirmQuickOrderFulfill,reviewBatchDelivery:reviewBatchDelivery,batchDeliveryIds:batchDeliveryIds,confirmBatchDelivery:confirmBatchDelivery,reviewOrderRecovery:reviewOrderRecovery,confirmOrderRecovery:confirmOrderRecovery});

@@ -133,10 +133,101 @@
     rows=rows.concat((state.system.notifications||[]).map(function(x){return Object.assign({},x,{actionable:false})}));
     return rows.map(function(x){return Object.assign({},x,{actionable:x.actionable!==false,read:state.system.read.includes(x.id)})})
   }
+  // 经营托管（2026-09-25）：43 年长局的后期操作疲劳是真痛点——补货/交付/续租/月度重点
+  // 每月都要点。托管 = 玩家设定策略，月结自动执行，像把日常交给管理层。
+  // 设计铁律：①每条策略独立开关 ②执行失败静默跳过（绝不因托管卡死月结）
+  // ③只做"玩家每月必点的机械动作"，不做战略决策（投产/立项/收购不托管）
+  // ④执行的每一步写入 notices（托管透明，玩家可审计）。
+  var AUTOMATION_DEFAULTS={
+    restock:{name:'代理自动补货',desc:'库存低于安全线时按 autoRestockPlan 一键补货',on:false},
+    deliver:{name:'订单自动交付',desc:'有可交付订单时批量交付（deliverBatch）',on:false},
+    officeRenew:{name:'办公室自动续租',desc:'租约剩 ≤3 个月时自动续租（含欠租结清）',on:false},
+    monthlyFocus:{name:'月度重点自动执行',desc:'未手动选择时自动执行上月同款重点',on:false},
+    agencyRenew:{name:'代理合同自动续约',desc:'到期合约定价不变自动续约（涨价则挂起等人工）',on:false}
+  };
+  function automationConfig(state){
+    var s=ensure(state).system;
+    if(!s.automation)s.automation={};
+    Object.keys(AUTOMATION_DEFAULTS).forEach(function(k){
+      if(!s.automation[k])s.automation[k]={on:AUTOMATION_DEFAULTS[k].on};
+    });
+    return s.automation;
+  }
+  function setAutomation(state,key,on){
+    var cfg=automationConfig(state);
+    if(!AUTOMATION_DEFAULTS[key])return {ok:false,message:'未知的托管策略'};
+    cfg[key].on=!!on;
+    return {ok:true,message:AUTOMATION_DEFAULTS[key].name+(on?'已开启':'已关闭')};
+  }
+  // 月结托管执行器：在 recordNotices 之前跑（各模块已结算完，状态最新）。
+  function runAutomation(state,notices){
+    var cfg=automationConfig(state),log=[];
+    function note(text){log.push(text);if(notices)notices.push(text)}
+    // 1. 代理自动补货
+    if(cfg.restock.on&&window.MarketGame&&MarketGame.autoRestockPlan){
+      try{
+        var plan=MarketGame.autoRestockPlan(state);
+        if(plan&&plan.rows&&plan.rows.length){
+          var r=MarketGame.autoRestock(state);
+          if(r.ok)note('[托管] '+r.message);
+        }
+      }catch(e){}
+    }
+    // 2. 订单自动交付
+    if(cfg.deliver.on&&window.MarketGame&&MarketGame.deliverBatch){
+      try{
+        var ids=(state.market.orders||[]).filter(function(o){return o.status==='open'}).map(function(o){return o.id});
+        if(ids.length){
+          var d=MarketGame.deliverBatch(state,ids);
+          if(d&&d.ok)note('[托管] 已交付 '+ids.length+' 笔订单');
+        }
+      }catch(e){}
+    }
+    // 3. 办公室自动续租
+    if(cfg.officeRenew.on&&window.CompanyGame&&CompanyGame.renewOffice){
+      try{
+        var o=state.companyFinance&&state.companyFinance.office;
+        if(o&&o.monthsLeft<=1&&!o.pending){
+          var q=CompanyGame.officeRenewQuote(state);
+          if(q&&state.cash>=q.cost){
+            CompanyGame.renewOffice(state);
+            note('[托管] 办公室租约临近到期，已自动续租');
+          }
+        }
+      }catch(e){}
+    }
+    // 4. 月度重点自动执行（重复上月选择）
+    if(cfg.monthlyFocus.on&&window.OperationsGame&&OperationsGame.chooseMonthlyFocus){
+      try{
+        var period=state.year+'-'+state.month;
+        if(state.operations.lastFocusPeriod!==period&&!state.operations._focusBlocked){
+          var last=(state.operations.monthlyFocus&&state.operations.monthlyFocus.id)||'sales';
+          var r2=OperationsGame.chooseMonthlyFocus(state,last);
+          if(r2&&r2.ok)note('[托管] 已自动执行月度重点：'+(r2.name||last));
+        }
+      }catch(e){}
+    }
+    // 5. 代理合同自动续约（价格不变才续；涨价挂起）
+    if(cfg.agencyRenew.on&&window.MarketGame&&MarketGame.resolveAgencyRenewal){
+      try{
+        (state.market.agencies||[]).filter(function(a){return a.status==='renewal_due'}).forEach(function(a){
+          var opts=MarketGame.agencyRenewalOptions(state,a.id);
+          if(opts&&opts.options){
+            var keep=opts.options.find(function(x){return x.id==='renew'&&(!x.priceChange||x.priceChange<=0)});
+            if(keep){
+              var r3=MarketGame.resolveAgencyRenewal(state,a.id,'renew');
+              if(r3&&r3.ok)note('[托管] 《'+a.name+'》已按原价自动续约');
+            }else note('[托管] 《'+a.name+'》续约条款涨价，已挂起等待人工决策');
+          }
+        });
+      }catch(e){}
+    }
+    return log;
+  }
   function recordNotices(state,notices){var s=ensure(state).system;if(!Array.isArray(s.notifications))s.notifications=[];if(!Number.isFinite(s.noticeSeq))s.noticeSeq=0;notices.forEach(function(text){s.notifications.unshift({id:'notice-'+(++s.noticeSeq),type:'月结记录',title:state.year+'年'+state.month+'月经营动态',text:text,target:'report'})});s.notifications=s.notifications.slice(0,200);var retained=new Set(messages(state).map(function(x){return x.id}));s.read=s.read.filter(function(id){return retained.has(id)})}
   function markRead(state,id){ensure(state);if(!state.system.read.includes(id))state.system.read.push(id);return true}
   function markAllRead(state){messages(state).forEach(function(x){markRead(state,x.id)});return true}
   function unread(state){return messages(state).filter(function(x){return !x.read}).length}
   function setSettings(state,density,motion){ensure(state);if(!['comfortable','compact'].includes(density))return {ok:false,message:'界面密度设置无效'};state.system.settings={density:density,motion:!!motion};return {ok:true,message:'游戏设置已保存'}}
-  window.SystemGame={recordNotices:recordNotices,ensure:ensure,eraCash:eraCash,achievements:achievements,claim:claim,goals:goals,claimGoal:claimGoal,messages:messages,markRead:markRead,markAllRead:markAllRead,unread:unread,setSettings:setSettings};
+  window.SystemGame={automationDefaults:AUTOMATION_DEFAULTS,automationConfig:automationConfig,setAutomation:setAutomation,runAutomation:runAutomation,recordNotices:recordNotices,ensure:ensure,eraCash:eraCash,achievements:achievements,claim:claim,goals:goals,claimGoal:claimGoal,messages:messages,markRead:markRead,markAllRead:markAllRead,unread:unread,setSettings:setSettings};
 })();

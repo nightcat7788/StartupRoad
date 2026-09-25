@@ -1261,6 +1261,11 @@ button:disabled{cursor:not-allowed}
 .agency-owned header h3 { margin:0 0 4px; font-size:17px; }
 .agency-owned header .status { flex:none; }
 .agency-owned-empty { grid-column:1/-1; margin:0; font-size:12px; line-height:1.55; }
+/* 经营托管面板（2026-09-25）：长局机械操作交给管理层 */
+.automation-panel{grid-column:1/-1}
+.automation-note{font-size:11.5px;color:var(--muted);line-height:1.55;margin:0 0 10px}
+.automation-row .setting-options button{min-width:64px}
+
 /* 区域分部面板（2026-09-25）：卖货/研发/生产拆到最合适的区域 */
 .branch-panel{margin-top:4px}
 .branch-list{display:grid;gap:6px;padding:10px 12px}
