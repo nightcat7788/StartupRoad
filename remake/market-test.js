@@ -723,14 +723,18 @@ console.log('MARKET SIM PASS · product concept demand / agency renewal and exit
  const m=MarketGame.npcState(s);m.competitors[0].asset=600000;
  s.months-=(s.months%4);
  MarketGame.ensureNpcAgencyOffers(s);
- assert(s.market.npcAgencyOffers.length===1,'应生成一份 NPC 包销邀约');
+ assert(s.market.npcAgencyOffers.length===3,'评审 33+ 口碑级应有三家 NPC 竞争邀约（实测 '+s.market.npcAgencyOffers.length+'）');
+ const rates=s.market.npcAgencyOffers.map(o=>o.rate).sort();
+ assert(rates[0]>=.78&&rates[2]<=.82,'多家竞争费率应落在 .78-.82 台阶');
+ assert(s.market.npcAgencies.length===0,'未接受前不占合作位');
  const offer=s.market.npcAgencyOffers[0];
  // 预览：单价=零售×76%、月度与总量一致
  const q=MarketGame.npcAgencyOfferPreview(s,offer.id);
  assert(q.ok);assert(q.unit===Math.round(prod.price*offer.rate));
  assert(q.monthly===q.unit*q.quota&&q.total===q.monthly*q.months);
  // 婉拒后不能再接受
- assert(MarketGame.declineNpcAgency(s,offer.id).ok);
+ s.market.npcAgencyOffers.filter(o=>o.status==='pending').forEach(o=>MarketGame.declineNpcAgency(s,o.id));
+ assert(MarketGame.declineNpcAgency(s,offer.id).ok===false,'已处理的邀约不能再婉拒');
  assert(!MarketGame.acceptNpcAgency(s,offer.id).ok,'已处理的邀约不能再签');
  // 再造一份并接受
  s.months+=4;prod.inventory=5000;
@@ -751,6 +755,17 @@ console.log('MARKET SIM PASS · product concept demand / agency renewal and exit
  prod.inventory=0;
  MarketGame.settleMonth(s);MarketGame.settleMonth(s);MarketGame.settleMonth(s);
  assert(!s.market.npcAgencies.length,'断供 3 次必须解约');
+ // 中端口碑（28-32）：恰好两家竞争
+ {
+  const s3={year:2004,month:2,months:241,cash:5000000,ability:72,rep:20};
+  OperationsGame.startProduct(s3,'优秀档软件','software',{route:'balanced',audience:'business',platform:'desktop'});
+  s3.operations.project.status='ready';s3.operations.project.tech=73;s3.operations.project.creative=73;s3.operations.project.experience=73;s3.operations.project.completeness=73;
+  OperationsGame.release(s3,'quiet');
+  MarketGame.npcState(s3).competitors.forEach(c=>c.asset=600000);
+  s3.months-=(s3.months%4);
+  MarketGame.ensureNpcAgencyOffers(s3);
+  assert(s3.market.npcAgencyOffers.length===2,'评审 28-32 应有两家邀约（实测 '+s3.market.npcAgencyOffers.length+'）');
+ }
  // 低分产品不触发邀约
  const s2={year:2004,month:2,months:241,cash:5000000,ability:72,rep:20};
  assert(OperationsGame.startProduct(s2,'低分软件','software',{route:'balanced',audience:'business',platform:'desktop'}).ok);

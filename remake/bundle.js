@@ -2463,16 +2463,35 @@ row.licensees=survivors;var mode=patentModes[row.strategy]||patentModes.closed;i
     if(m.npcAgencyOfferMonth===state.months)return m.npcAgencyOffers;
     m.npcAgencyOfferMonth=state.months;
     if(state.months%4!==0)return m.npcAgencyOffers;
+    // 口碑分档（2026-09-25 用户诉求"口碑好应有更多 NPC 来代理"）：
+    // 评审分决定本轮最多几家 NPC 同时发邀约，以及批发费率台阶——
+    //   ≥33（口碑级）：最多 3 家，费率 .82/.80/.78（各家按资产出价，彼此竞价）
+    //   ≥28（优秀）：最多 2 家，.80/.78
+    //   ≥24（达标）：1 家，.76
+    // 多家邀约同一款产品时费率随竞争上浮，玩家可挑条件最好的一家。
+    var tiers=[[33,3],[28,2],[24,1]];
     var products=((state.operations||{}).products||[]).filter(function(p){return npcAgencyEligible(state,p)&&!m.npcAgencies.some(function(a){return a.productId===p.id&&a.monthsLeft>0})&&!m.npcAgencyOffers.some(function(o){return o.productId===p.id&&o.status==='pending'})});
     if(!products.length)return m.npcAgencyOffers;
+    products.sort(function(a,b){return (b.review&&b.review.total||0)-(a.review&&a.review.total||0)});
+    var product=products[0],review=product.review.total;
+    var tier=tiers.filter(function(x){return review>=x[0]})[0]||[24,1];
+    var maxNpc=tier[1];
     var candidates=m.competitors.filter(function(c){return c.status!=='exited'&&c.asset>=150000&&!m.npcAgencies.some(function(a){return a.npcId===c.id&&a.monthsLeft>0})});
     if(!candidates.length)return m.npcAgencyOffers;
     candidates.sort(function(a,b){return b.asset-a.asset});
-    products.sort(function(a,b){return (b.review&&b.review.total||0)-(a.review&&a.review.total||0)});
-    var product=products[0],npc=candidates[0];
-    m.npcAgencySeq++;
-    m.npcAgencyOffers.unshift({id:'NA-'+(state.months+1)+'-'+m.npcAgencySeq,npcId:npc.id,npcName:npc.name,productId:product.id,productName:product.name,review:product.review.total,quota:Math.max(6,Math.round(product.review.total/2+npc.awareness/10)),rate:NPC_AGENCY_RATE,months:12,estimate:Math.round(product.price*NPC_AGENCY_RATE*Math.max(6,Math.round(product.review.total/2+npc.awareness/10))*12),status:'pending',created:state.year+'年'+state.month+'月'});
-    m.npcAgencyOffers=m.npcAgencyOffers.slice(0,6);
+    // 同一家 NPC 不重复发同一产品；每轮最多 maxNpc 家（受候选数限制）
+    var issued=Math.min(maxNpc,candidates.length);
+    for(var k=0;k<issued;k++){
+      var npc=candidates[k];
+      // 费率台阶：基础 .76，第 k 家为证明实力加价 —— 0 家 .76 / 1 家 .78 / 2 家 .80；
+      // 口碑级（3 家）封顶 .82。多家竞争 = 玩家坐收竞价。
+      // 费率台阶（多家竞争时逐家抬价，第一家从 .78 起；单家维持 .76）：
+      var rates=[.78,.80,.82],rate=issued===1&&k===0?NPC_AGENCY_RATE:(rates[k]||.82);
+      var quota=Math.max(6,Math.round(review/2+npc.awareness/10));
+      m.npcAgencySeq++;
+      m.npcAgencyOffers.unshift({id:'NA-'+(state.months+1)+'-'+m.npcAgencySeq,npcId:npc.id,npcName:npc.name,productId:product.id,productName:product.name,review:review,quota:quota,rate:rate,months:12,estimate:Math.round(product.price*rate*quota*12),status:'pending',created:state.year+'年'+state.month+'月'});
+    }
+    m.npcAgencyOffers=m.npcAgencyOffers.slice(0,8);
     return m.npcAgencyOffers
   }
   function npcAgencyOfferPreview(state,offerId){
@@ -4350,7 +4369,7 @@ routes=[[60,40,50,53],[60,40,44,62],[60,40,66,61],[60,40,57,82]].map(function(x)
     var contracts=m.dealers.length?m.dealers.map(function(d){return '<article class="dealer-contract '+(d.missed?'warning':'')+'"><span class="status '+(d.missed?'warn':'good')+'">'+(d.missed?'供货预警':'合同履行中')+'</span><h3>'+safe(d.name)+'</h3><p>'+safe(d.region)+' · 绑定自研产品</p><div><span>每月提货<b>'+d.quota+' 件</b></span><span>剩余合同<b>'+d.monthsLeft+' 个月</b></span><span>履约月份<b>'+d.fulfilled+'</b></span><span>累计回款<b>'+money(d.revenue)+'</b></span></div><small>连续断供 '+d.missed+' / 3 次将自动解约</small></article>'}).join(''):'<div class="empty-mini">尚未签约经销商。发布自研产品并满足渠道要求后可接受邀约。</div>';
     var offers=Object.keys(MarketGame.dealerOffers).map(function(id){var x=MarketGame.dealerOffers[id],signed=m.dealers.some(function(d){return d.id===id}),check=signed?{ok:false,message:'合同生效中'}:MarketGame.dealerEligibility(state,id);return '<article class="dealer-offer"><span class="status '+(signed?'good':check.ok?'':'warn')+'">'+(signed?'已签约':check.ok?'可签约':'条件不足')+'</span><h3>'+safe(x.name)+'</h3><p>'+safe(x.region)+' · 合同期 '+x.term+' 个月</p><dl><div><dt>每月提货</dt><dd>'+x.quota+' 件</dd></div><div><dt>批发结算</dt><dd>'+Math.round(x.rate*100)+'%</dd></div><div><dt>产品评审</dt><dd>≥ '+x.minScore+'</dd></div></dl><button '+(!check.ok?'disabled':'')+' onclick="GameRemake.reviewDealer(\''+id+'\')">'+(signed?'合同生效中':check.ok?'查看邀约':'未满足：'+safe(check.message))+'</button></article>'}).join('');
     var npcAg=MarketGame.npcAgencyState(state),npcPending=npcAg.npcAgencyOffers.filter(function(o){return o.status==='pending'}),npcActive=npcAg.npcAgencies,npcBlock='<section class="panel npc-agency-panel"><div class="panel-title"><h2>竞争企业包销</h2><a>'+(npcPending.length?npcPending.length+' 份邀约待回复':'竞争企业会主动评估你的自研产品')+'</a></div>'+
-      (npcActive.length?npcActive.map(function(a){return '<article class="odm-row"><div><b>'+safe(a.npcName)+' 包销《'+safe(a.productName)+'》</b><small>每月提货 '+a.quota+' 件 · 批发价 '+money(a.unitPrice)+' · 剩余 '+a.monthsLeft+' 个月 · 上月回款 '+money(a.lastRevenue)+'</small></div><span class="status '+(a.missed?'warn':'good')+'">'+(a.missed?'断供 '+a.missed+'/3':'履约中')+'</span></article>'}).join(''):'<div class="empty-mini">暂无包销合作。自研产品评审分达到 24 后，经营良好的竞争企业会主动发来邀约。</div>')+
+      (npcActive.length?npcActive.map(function(a){return '<article class="odm-row"><div><b>'+safe(a.npcName)+' 包销《'+safe(a.productName)+'》</b><small>每月提货 '+a.quota+' 件 · 批发价 '+money(a.unitPrice)+' · 剩余 '+a.monthsLeft+' 个月 · 上月回款 '+money(a.lastRevenue)+'</small></div><span class="status '+(a.missed?'warn':'good')+'">'+(a.missed?'断供 '+a.missed+'/3':'履约中')+'</span></article>'}).join(''):'<div class="empty-mini">暂无包销合作。评审 ≥24 有 1 家 NPC 来谈；≥28 两家竞价；≥33 口碑级三家抢代理（批发价最高抬到 82%）。</div>')+
       (npcPending.length?npcPending.map(function(o){var q=MarketGame.npcAgencyOfferPreview(state,o.id);return '<article class="odm-row npc-offer"><div><b>'+safe(o.npcName)+' 想包销《'+safe(o.productName)+'》</b><small>评审 '+o.review+'/40 · 每月 '+o.quota+' 件 × '+Math.round(o.rate*100)+'% 批发价 × '+o.months+' 个月'+(q.ok?' · 预估月回款 '+money(q.monthly):'')+'</small></div><div class="odm-row-action"><button onclick="GameRemake.reviewNpcAgency(\''+o.id+'\')">查看邀约</button></div></article>'}).join(''):'')+
       '</section>';
     return '<div class="channel-layout"><div class="stack"><section class="panel store-panel"><div class="panel-title"><h2>直营销售店</h2><a>Lv.'+store.level+' · '+level.name+'</a></div><div class="store-hero"><div class="store-art"><span>'+safe(state.company)+'</span><b>'+level.name+'</b></div><div class="store-kpis"><span>店铺面积<b>'+level.area+' m²</b></span><span>月租金<b>'+money(MarketGame.storeRent(store.level, state.year))+(store.rentCreditMonths?' · 已预付 '+store.rentCreditMonths+' 月':'')+'</b></span><span>销售能力<b>'+level.capacity+' 件/月</b></span><span>上月直营<b>'+store.lastSales+' 件</b></span><span>上月回款<b>'+money(store.lastRevenue)+'</b></span><span>当前策略<b>'+MarketGame.storeStrategies[store.strategy].name+'</b></span></div></div><div class="store-trend"><header><b>近 6 个月销售趋势</b><small>实际月结数据</small></header><div>'+trend+'</div></div>'+(store.pendingLevel?'<div class="store-building"><b>门店扩建进行中</b><span>下个月升级至 '+MarketGame.storeLevels[store.pendingLevel].name+'</span></div>':next?'<button class="map-primary store-upgrade" onclick="GameRemake.reviewStoreUpgrade()">扩建至 '+next.name+' · 预付 '+money(MarketGame.storeRent(store.level+1, state.year)*2)+'</button>':'<div class="store-building complete"><b>门店已达到最高等级</b></div>')+'</section><section class="panel"><div class="panel-title"><h2>经销合同</h2><a>'+m.dealers.length+' 家合作中</a></div><div class="dealer-contracts">'+contracts+'</div></section>'+npcBlock+'</div><aside class="stack"><section class="panel store-diagnosis"><div class="panel-title"><h2>门店经营诊断</h2><a>'+((window.MarketGame&&MarketGame.seasonNote)?(MarketGame.seasonalFactor(state)>1?'<span class="season-tag high">旺季 '+MarketGame.seasonNote(state)+' ×'+MarketGame.seasonalFactor(state)+'</span>':MarketGame.seasonalFactor(state)<1?'<span class="season-tag low">淡季 '+MarketGame.seasonNote(state)+' ×'+MarketGame.seasonalFactor(state)+'</span>':''):'')+'每月可执行一次</a></div><div class="store-diagnosis-kpis"><span>预计客流<b>'+diagnosis.traffic+' 人</b></span><span>预计转化<b>'+diagnosis.conversion+'%</b></span><span>直营可售库存<b>'+diagnosis.inventory+' 件</b></span><span>库存覆盖<b class="'+(diagnosis.coverageDays>60?'bad-number':'')+'">'+diagnosis.coverageDays+' 天</b></span></div><div class="store-diagnosis-advice"><b>'+safe(MarketGame.storeStrategies[diagnosis.recommendation].name)+' · 建议</b><small>'+safe(diagnosis.reason)+'</small></div><div class="strategy-list">'+strategies+'</div></section><section class="panel"><div class="panel-title"><h2>经销邀约</h2><a>断供 3 次自动解约</a></div><div class="dealer-offers">'+offers+'</div></section></aside></div>'

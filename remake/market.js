@@ -617,16 +617,35 @@ row.licensees=survivors;var mode=patentModes[row.strategy]||patentModes.closed;i
     if(m.npcAgencyOfferMonth===state.months)return m.npcAgencyOffers;
     m.npcAgencyOfferMonth=state.months;
     if(state.months%4!==0)return m.npcAgencyOffers;
+    // 口碑分档（2026-09-25 用户诉求"口碑好应有更多 NPC 来代理"）：
+    // 评审分决定本轮最多几家 NPC 同时发邀约，以及批发费率台阶——
+    //   ≥33（口碑级）：最多 3 家，费率 .82/.80/.78（各家按资产出价，彼此竞价）
+    //   ≥28（优秀）：最多 2 家，.80/.78
+    //   ≥24（达标）：1 家，.76
+    // 多家邀约同一款产品时费率随竞争上浮，玩家可挑条件最好的一家。
+    var tiers=[[33,3],[28,2],[24,1]];
     var products=((state.operations||{}).products||[]).filter(function(p){return npcAgencyEligible(state,p)&&!m.npcAgencies.some(function(a){return a.productId===p.id&&a.monthsLeft>0})&&!m.npcAgencyOffers.some(function(o){return o.productId===p.id&&o.status==='pending'})});
     if(!products.length)return m.npcAgencyOffers;
+    products.sort(function(a,b){return (b.review&&b.review.total||0)-(a.review&&a.review.total||0)});
+    var product=products[0],review=product.review.total;
+    var tier=tiers.filter(function(x){return review>=x[0]})[0]||[24,1];
+    var maxNpc=tier[1];
     var candidates=m.competitors.filter(function(c){return c.status!=='exited'&&c.asset>=150000&&!m.npcAgencies.some(function(a){return a.npcId===c.id&&a.monthsLeft>0})});
     if(!candidates.length)return m.npcAgencyOffers;
     candidates.sort(function(a,b){return b.asset-a.asset});
-    products.sort(function(a,b){return (b.review&&b.review.total||0)-(a.review&&a.review.total||0)});
-    var product=products[0],npc=candidates[0];
-    m.npcAgencySeq++;
-    m.npcAgencyOffers.unshift({id:'NA-'+(state.months+1)+'-'+m.npcAgencySeq,npcId:npc.id,npcName:npc.name,productId:product.id,productName:product.name,review:product.review.total,quota:Math.max(6,Math.round(product.review.total/2+npc.awareness/10)),rate:NPC_AGENCY_RATE,months:12,estimate:Math.round(product.price*NPC_AGENCY_RATE*Math.max(6,Math.round(product.review.total/2+npc.awareness/10))*12),status:'pending',created:state.year+'年'+state.month+'月'});
-    m.npcAgencyOffers=m.npcAgencyOffers.slice(0,6);
+    // 同一家 NPC 不重复发同一产品；每轮最多 maxNpc 家（受候选数限制）
+    var issued=Math.min(maxNpc,candidates.length);
+    for(var k=0;k<issued;k++){
+      var npc=candidates[k];
+      // 费率台阶：基础 .76，第 k 家为证明实力加价 —— 0 家 .76 / 1 家 .78 / 2 家 .80；
+      // 口碑级（3 家）封顶 .82。多家竞争 = 玩家坐收竞价。
+      // 费率台阶（多家竞争时逐家抬价，第一家从 .78 起；单家维持 .76）：
+      var rates=[.78,.80,.82],rate=issued===1&&k===0?NPC_AGENCY_RATE:(rates[k]||.82);
+      var quota=Math.max(6,Math.round(review/2+npc.awareness/10));
+      m.npcAgencySeq++;
+      m.npcAgencyOffers.unshift({id:'NA-'+(state.months+1)+'-'+m.npcAgencySeq,npcId:npc.id,npcName:npc.name,productId:product.id,productName:product.name,review:review,quota:quota,rate:rate,months:12,estimate:Math.round(product.price*rate*quota*12),status:'pending',created:state.year+'年'+state.month+'月'});
+    }
+    m.npcAgencyOffers=m.npcAgencyOffers.slice(0,8);
     return m.npcAgencyOffers
   }
   function npcAgencyOfferPreview(state,offerId){
