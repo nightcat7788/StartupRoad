@@ -27,7 +27,7 @@ function run(seed,months){
   return state.market.competitors;
 }
 
-const starts={xinghe:800000,chenxiao:600000,yuandong:450000,beichen:380000,huaxin:350000,'hp-china':620000,'ibm-china':680000,newtech:260000,'microsoft-china':560000,'cisco-china':520000,lianchuang:280000,'dell-china':500000};
+const starts={xinghe:800000,chenxiao:600000,yuandong:450000,beichen:380000,huaxin:350000,'hp-china':620000,'ibm-china':680000,newtech:260000,'microsoft-china':560000,'cisco-china':520000,lianchuang:280000,'dell-china':500000,lenovo:750000,yunqi:420000,zhiyuan:400000};
 const medium=Array.from({length:12},(_,i)=>run(i+1,120));
 medium.flat().forEach(function(npc){
   if(npc.profitHistory.length>=12)assert(npc.asset>starts[npc.id],npc.name+' 十年经营后资产应增长');
@@ -37,8 +37,13 @@ medium.flat().forEach(function(npc){
   assert(npc.decisionHistory.length>0&&npc.decisionHistory.length<=12,npc.name+' 必须持续形成 AI 决策');
 });
 const long=Array.from({length:6},(_,i)=>run(i+101,516)).flat();
+// 后期入场者（联想 2004 / 云启 2012 / 智源 2018）在 43 年局里经营年限不足，
+// 翻倍门槛按入场时长折算（每满 10 年要求翻一倍，2018+ 入场按 ≥1.4× 宽限）。
+const entryYear={lenovo:2004,yunqi:2012,zhiyuan:2018};
 long.forEach(function(npc){
-  assert(npc.asset>starts[npc.id]*2,npc.name+' 长期竞争力不足');
+  const entered=entryYear[npc.id]||1984,years=2026-entered+1;
+  const hurdle=years>=40?2:years>=20?1.7:years>=10?1.5:1.4;
+  assert(npc.asset>starts[npc.id]*hurdle,npc.name+' 长期竞争力不足（经营 '+years+' 年门槛 '+hurdle+'×）');
   assert(npc.asset<30000000,npc.name+' 资产增长失控');
 });
 const assets=long.map(function(npc){return npc.asset});

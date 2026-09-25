@@ -35,8 +35,30 @@
     {id:'microsoft-china',name:'微软中国',identity:'外资企业',type:'foreign',origin:'美国',entryYear:1992,entryMonth:1,entryNote:'1992 年在北京设立代表处',field:'软件与平台',share:4,awareness:28,strategy:'平台生态',ai:'technology',relation:1,asset:560000,milestones:[{year:1995,month:1,text:'微软中国公司成立',asset:90000,awareness:4},{year:1998,month:1,text:'研究院节点开启',asset:80000,awareness:4},{year:2001,month:1,text:'亚洲研究院投入运营',asset:120000,awareness:6}]},
     {id:'cisco-china',name:'思科中国',identity:'外资企业',type:'foreign',origin:'美国',entryYear:1994,entryMonth:1,entryNote:'1994 年进入中国市场',field:'网络设备',share:4,awareness:24,strategy:'网络基础设施',ai:'technology',relation:0,asset:520000},
     {id:'lianchuang',name:'联创软件',identity:'本土企业',type:'domestic',entryYear:1996,entryMonth:1,entryNote:'新企业进入企业软件市场',field:'企业软件',share:3,awareness:19,strategy:'行业深耕',ai:'growth',relation:0,asset:280000},
-    {id:'dell-china',name:'戴尔中国',identity:'外资企业',type:'foreign',origin:'美国',entryYear:1998,entryMonth:1,entryNote:'1998 年进入中国市场',field:'电脑与服务器',share:4,awareness:22,strategy:'直销服务',ai:'growth',relation:0,asset:500000}
+    {id:'dell-china',name:'戴尔中国',identity:'外资企业',type:'foreign',origin:'美国',entryYear:1998,entryMonth:1,entryNote:'1998 年进入中国市场',field:'电脑与服务器',share:4,awareness:22,strategy:'直销服务',ai:'growth',relation:0,asset:500000},
+    {id:'lenovo',name:'联想集团',identity:'本土企业',type:'domestic',entryYear:2004,entryMonth:4,entryNote:'从中关村走向全球的本土 PC 巨头',field:'PC 与智能硬件',share:4,awareness:34,strategy:'全球品牌',ai:'growth',relation:3,asset:750000,milestones:[{year:2013,month:1,text:'成为全球个人电脑出货量第一',asset:150000,awareness:6}]},
+    {id:'yunqi',name:'云启科技',identity:'本土企业',type:'domestic',entryYear:2012,entryMonth:1,entryNote:'云计算浪潮中成立的新一代基础设施企业',field:'云计算服务',share:3,awareness:22,strategy:'平台生态',ai:'technology',relation:0,asset:420000},
+    {id:'zhiyuan',name:'智源数科',identity:'本土企业',type:'domestic',entryYear:2018,entryMonth:1,entryNote:'大数据与智能制造交叉领域的新锐企业',field:'数据与智能制造',share:3,awareness:20,strategy:'技术出海',ai:'technology',relation:0,asset:400000}
   ];
+  // NPC 剧本化命运（史实锚定）：43 年产业变迁里倒下的公司与被并购的品牌。
+  // 每条命运三段式：经营传闻（提前半年）→ 出售传闻（并购类）→ 终局（退出/被收购）。
+  // 份额守恒交给 normalizeShares；收购方承接 70% 份额（封顶 +4）与 25% 资产。
+  var competitorFates={
+    newtech:{rumorYear:1994,rumorMonth:4,exitYear:1994,exitMonth:10,kind:'exit',
+      rumorNote:'传闻：新科电脑在兼容机价格战中库存积压，现金流吃紧',
+      note:'新科电脑在兼容机价格战中失利，退出电脑零售市场'},
+    'ibm-china':{rumorYear:2004,rumorMonth:11,saleYear:2005,saleMonth:2,exitYear:2005,exitMonth:5,kind:'acquired',acquirerId:'lenovo',
+      rumorNote:'传闻：IBM 个人电脑业务面临全球战略调整',
+      saleNote:'重磅：IBM 确认就个人电脑业务出售与联想集团深入谈判',
+      note:'联想集团完成对 IBM 个人电脑业务的收购，IBM 品牌 PC 业务并入联想'},
+    huaxin:{rumorYear:2006,rumorMonth:2,exitYear:2006,exitMonth:8,kind:'exit',
+      rumorNote:'传闻：柜台批发模式受连锁卖场挤压，华新商贸寻求转型',
+      note:'华新商贸的柜台批发模式退出主流渠道'},
+    lianchuang:{rumorYear:2008,rumorMonth:9,saleYear:2009,saleMonth:1,exitYear:2009,exitMonth:3,kind:'acquired',acquirerId:'beichen',
+      rumorNote:'传闻：企业软件订单受金融危机拖累，联创软件寻求出售',
+      saleNote:'联创软件确认与北辰科技就并购展开谈判',
+      note:'北辰科技收购联创软件，补齐行业软件产品线'}
+  };
   var npcProducts={
     xinghe:[{name:'星河兼容机',type:'hardware-pc',from:1984},{name:'星河图形工作站',type:'hardware-pc',from:1989},{name:'星河多媒体电脑',type:'hardware-pc',from:1994},{name:'星河智能终端',type:'hardware-pc',from:2009},{name:'星河物联主机',type:'hardware-pc',from:2015},{name:'星河 AI 工作站',type:'hardware-pc',from:2023}],
     chenxiao:[{name:'晨光财务软件',type:'software',from:1984},{name:'晨光办公套件',type:'software',from:1990},{name:'晨光网络办公',type:'software',from:1994},{name:'晨光移动办公',type:'software',from:2009},{name:'晨光云协作',type:'software',from:2015},{name:'晨光智能助手',type:'software',from:2023}],
@@ -216,7 +238,30 @@
   // #11 专利不再是零风险必赚：许可方持续经营恶化会违约终止；授权满一定月份后可能被对手"绕开设计"提前终止。
   var PATENT_DEFAULT_GRACE=3, PATENT_AROUND_MIN=6;
   function patentAroundPerMille(npc){return 2+Math.round((npc.researchTech||0)/10)}
-  function ensure(state){if(!state.market)state.market={agencies:[],orders:[],deliveries:[],share:0,awareness:12,relations:0,monthlyRevenue:0,totalRevenue:0,competitors:competitors.map(function(x){return Object.assign({},x)}),event:null,history:[],maintenanceJobs:[],tickets:[],satisfaction:82,afterSalesCost:0,agencyHistory:[],fans:0,dealers:[],channelHistory:[],dealerFailures:[],activeCampaign:null,campaigns:[],campaignResultQueue:[],campaignSeq:0,lastCampaignMonth:-1,expansionMonths:0,store:{level:1,pendingLevel:0,monthsLeft:0,rentCreditMonths:0,strategy:'balanced',strategyMonths:0,lastStrategyMonth:-1,lastSales:0,lastRevenue:0,totalSales:0,totalRevenue:0,history:[],performanceHistory:[]}};var m=state.market;if(!Array.isArray(m.agencies))m.agencies=[];if(!Array.isArray(m.orders))m.orders=[];if(!Array.isArray(m.deliveries))m.deliveries=[];if(!Array.isArray(m.batchDeliveryHistory))m.batchDeliveryHistory=[];if(!Array.isArray(m.competitors))m.competitors=[];competitors.forEach(function(template){var current=m.competitors.find(function(c){return c.id===template.id});if(current)Object.keys(template).forEach(function(key){if(current[key]===undefined)current[key]=template[key]});else m.competitors.push(Object.assign({},template))});if(!Array.isArray(m.history))m.history=[];if(!Array.isArray(m.agencyHistory))m.agencyHistory=[];if(!Array.isArray(m.maintenanceJobs))m.maintenanceJobs=[];if(!Array.isArray(m.tickets))m.tickets=[];if(!Array.isArray(m.dealers))m.dealers=[];if(!Array.isArray(m.channelHistory))m.channelHistory=[];if(!Array.isArray(m.dealerFailures))m.dealerFailures=[];if(!Array.isArray(m.campaigns))m.campaigns=[];if(!Array.isArray(m.campaignResultQueue))m.campaignResultQueue=[];[m.activeCampaign].concat(m.campaigns).filter(function(c){return c&&typeof c==='object'}).forEach(function(c){if(!Number.isFinite(c.creativeCost)){c.creativeCost=c.optimized?5000:0;if(c.optimized)c.spent=Math.max(0,(Number(c.spent)||0)-5000)}});if(!Number.isFinite(m.campaignSeq))m.campaignSeq=0;if(!Number.isFinite(m.lastCampaignMonth))m.lastCampaignMonth=-1;if(!Number.isInteger(m.expansionMonths)||m.expansionMonths<0)m.expansionMonths=0;m.expansionMonths=Math.min(3,m.expansionMonths);if(!m.store)m.store={level:1,pendingLevel:0,monthsLeft:0,rentCreditMonths:0,strategy:'balanced',strategyMonths:0,lastStrategyMonth:-1,lastSales:0,lastRevenue:0,totalSales:0,totalRevenue:0,history:[],performanceHistory:[]};if(!Array.isArray(m.store.history))m.store.history=[];if(!Array.isArray(m.store.performanceHistory))m.store.performanceHistory=[];if(typeof m.store.lastStrategy!=='string')m.store.lastStrategy=m.store.strategy;if(!Number.isFinite(m.store.strategyStreak))m.store.strategyStreak=0;if(!Number.isFinite(m.store.strategyMultiplier))m.store.strategyMultiplier=(storeStrategies[m.store.strategy]||storeStrategies.balanced).multiplier;['level','pendingLevel','monthsLeft','rentCreditMonths','strategyMonths','lastStrategyMonth','lastSales','lastRevenue','totalSales','totalRevenue'].forEach(function(k){if(!Number.isFinite(m.store[k]))m.store[k]=k==='level'?1:k==='lastStrategyMonth'?-1:0});if(!storeStrategies[m.store.strategy])m.store.strategy='balanced';['share','awareness','relations','monthlyRevenue','totalRevenue','afterSalesCost'].forEach(function(k){if(!Number.isFinite(m[k]))m[k]=0});if(!Number.isFinite(m.satisfaction))m.satisfaction=82;m.agencies.forEach(function(a){if(a.country&&offers[a.id])a.supplier=offers[a.id].supplier;if(!a.status)a.status='active';if(!Number.isFinite(a.transitionMonths))a.transitionMonths=0;if(!Number.isFinite(a.renewals))a.renewals=0;if(!Array.isArray(a.salesHistory))a.salesHistory=[]});(((state.operations||{}).products)||[]).forEach(function(p){if(!p.status)p.status='active';if(!Number.isFinite(p.generation))p.generation=1;if(!Array.isArray(p.lifecycleHistory))p.lifecycleHistory=[];if(!Array.isArray(p.salesHistory))p.salesHistory=[]});if(!(m.totalRevenue>0)&&m.event&&!m.event.resolved)m.event=null;normalizeShares(m);return state}
+  function ensure(state){if(!state.market)state.market={agencies:[],orders:[],deliveries:[],share:0,awareness:12,relations:0,monthlyRevenue:0,totalRevenue:0,competitors:competitors.map(function(x){return Object.assign({},x)}),event:null,history:[],maintenanceJobs:[],tickets:[],satisfaction:82,afterSalesCost:0,agencyHistory:[],fans:0,dealers:[],channelHistory:[],dealerFailures:[],activeCampaign:null,campaigns:[],campaignResultQueue:[],campaignSeq:0,lastCampaignMonth:-1,expansionMonths:0,store:{level:1,pendingLevel:0,monthsLeft:0,rentCreditMonths:0,strategy:'balanced',strategyMonths:0,lastStrategyMonth:-1,lastSales:0,lastRevenue:0,totalSales:0,totalRevenue:0,history:[],performanceHistory:[]}};var m=state.market;if(!Array.isArray(m.agencies))m.agencies=[];if(!Array.isArray(m.orders))m.orders=[];if(!Array.isArray(m.deliveries))m.deliveries=[];if(!Array.isArray(m.batchDeliveryHistory))m.batchDeliveryHistory=[];if(!Array.isArray(m.competitors))m.competitors=[];competitors.forEach(function(template){
+  var current=m.competitors.find(function(c){return c.id===template.id});
+  if(current)Object.keys(template).forEach(function(key){if(current[key]===undefined)current[key]=template[key]});
+  else{
+    // 已退场（退出/被并购）的基础企业不得复活：fate 与 filter 移除后，这里曾是每月复活的源头。
+    if(!Array.isArray(m.competitorLifecycleHistory))m.competitorLifecycleHistory=[];
+    if(m.competitorLifecycleHistory.some(function(x){return (x.kind==='exit'||x.kind==='acquisition')&&x.id===template.id}))return;
+    m.competitors.push(Object.assign({},template))
+  }});if(!Array.isArray(m.history))m.history=[];if(!Array.isArray(m.agencyHistory))m.agencyHistory=[];if(!Array.isArray(m.maintenanceJobs))m.maintenanceJobs=[];if(!Array.isArray(m.tickets))m.tickets=[];if(!Array.isArray(m.dealers))m.dealers=[];if(!Array.isArray(m.channelHistory))m.channelHistory=[];if(!Array.isArray(m.dealerFailures))m.dealerFailures=[];if(!Array.isArray(m.campaigns))m.campaigns=[];if(!Array.isArray(m.campaignResultQueue))m.campaignResultQueue=[];[m.activeCampaign].concat(m.campaigns).filter(function(c){return c&&typeof c==='object'}).forEach(function(c){if(!Number.isFinite(c.creativeCost)){c.creativeCost=c.optimized?5000:0;if(c.optimized)c.spent=Math.max(0,(Number(c.spent)||0)-5000)}});if(!Number.isFinite(m.campaignSeq))m.campaignSeq=0;if(!Number.isFinite(m.lastCampaignMonth))m.lastCampaignMonth=-1;if(!Number.isInteger(m.expansionMonths)||m.expansionMonths<0)m.expansionMonths=0;m.expansionMonths=Math.min(3,m.expansionMonths);if(!m.store)m.store={level:1,pendingLevel:0,monthsLeft:0,rentCreditMonths:0,strategy:'balanced',strategyMonths:0,lastStrategyMonth:-1,lastSales:0,lastRevenue:0,totalSales:0,totalRevenue:0,history:[],performanceHistory:[]};if(!Array.isArray(m.store.history))m.store.history=[];if(!Array.isArray(m.store.performanceHistory))m.store.performanceHistory=[];if(typeof m.store.lastStrategy!=='string')m.store.lastStrategy=m.store.strategy;if(!Number.isFinite(m.store.strategyStreak))m.store.strategyStreak=0;if(!Number.isFinite(m.store.strategyMultiplier))m.store.strategyMultiplier=(storeStrategies[m.store.strategy]||storeStrategies.balanced).multiplier;['level','pendingLevel','monthsLeft','rentCreditMonths','strategyMonths','lastStrategyMonth','lastSales','lastRevenue','totalSales','totalRevenue'].forEach(function(k){if(!Number.isFinite(m.store[k]))m.store[k]=k==='level'?1:k==='lastStrategyMonth'?-1:0});if(!storeStrategies[m.store.strategy])m.store.strategy='balanced';['share','awareness','relations','monthlyRevenue','totalRevenue','afterSalesCost'].forEach(function(k){if(!Number.isFinite(m[k]))m[k]=0});if(!Number.isFinite(m.satisfaction))m.satisfaction=82;m.agencies.forEach(function(a){if(a.country&&offers[a.id])a.supplier=offers[a.id].supplier;if(!a.status)a.status='active';if(!Number.isFinite(a.transitionMonths))a.transitionMonths=0;if(!Number.isFinite(a.renewals))a.renewals=0;if(!Array.isArray(a.salesHistory))a.salesHistory=[]});(((state.operations||{}).products)||[]).forEach(function(p){if(!p.status)p.status='active';if(!Number.isFinite(p.generation))p.generation=1;if(!Array.isArray(p.lifecycleHistory))p.lifecycleHistory=[];if(!Array.isArray(p.salesHistory))p.salesHistory=[]});if(!(m.totalRevenue>0)&&m.event&&!m.event.resolved)m.event=null;
+    // 开局预置（一次性）：1984 年(含)前进驻市场的外资企业随新游戏直接在场（史实上早已入场），
+    // 其余入场者走月结路径拿通知。并购/退出过的不再重生。哨兵字段防止每月重跑。
+    if(!m.earlyEntrantsSeeded){
+      m.earlyEntrantsSeeded=true;
+      competitorEntrants.forEach(function(template){
+        if(competitorSerial(template.entryYear,template.entryMonth)>competitorSerial(1984,1)||competitorSerial(template.entryYear,template.entryMonth)>competitorSerial(state.year,state.month))return;
+        if(m.competitors.some(function(c){return c.id===template.id}))return;
+        if(!Array.isArray(m.competitorLifecycleHistory))m.competitorLifecycleHistory=[];
+        if(m.competitorLifecycleHistory.some(function(x){return (x.kind==='exit'||x.kind==='acquisition')&&x.id===template.id}))return;
+        var c=Object.assign({},template,{status:'active',enteredYear:template.entryYear,enteredMonth:template.entryMonth,distressMonths:0});
+        m.competitors.push(c);
+        m.competitorLifecycleHistory.unshift({date:state.year+'年'+state.month+'月',kind:'entry',name:c.name,identity:c.identity,entryYear:template.entryYear,entryNote:template.entryNote});
+      });
+    }
+    normalizeShares(m);return state}
   // 参考游戏开发物语：粉丝是"作品资产"——高分涨粉、低分掉粉、自然流失，
   // 粉丝基数抬升下一作的发售需求，形成"好作品→粉丝→更大首发"的飞轮。
   // 数值纪律：加成 1+min(1,fans/10000)（1 万粉封顶翻倍）；涨/掉粉挂发布评分；月流失 0.5%。全部待长局验证。
@@ -396,11 +441,15 @@ function recordProductSale(state,record,qty,revenue){if(!record||!qty)return;var
   function competitorSerial(year,month){return Number(year)*12+Number(month)}
   function syncCompetitorLifecycle(state,m,notices){
     if(!Array.isArray(m.competitorLifecycleHistory))m.competitorLifecycleHistory=[];
+    m.competitors.forEach(function(c){if(!c.status)c.status='active';if(!Number.isFinite(c.distressMonths))c.distressMonths=0});
+    // 事件（入场/里程碑/命运/困境演化）只在月结路径应用：notices 在手才能保证玩家看到，
+    // 渲染等只读路径只补结构默认字段，不推进世界——通知零丢失。
+    if(!notices)return;
     var now=competitorSerial(state.year,state.month);
     competitorEntrants.forEach(function(template){
       if(now<competitorSerial(template.entryYear,template.entryMonth))return;
       var current=m.competitors.find(function(c){return c.id===template.id});
-      if(!current&&m.competitorLifecycleHistory.some(function(x){return x.kind==='exit'&&x.id===template.id}))return;
+      if(!current&&m.competitorLifecycleHistory.some(function(x){return (x.kind==='exit'||x.kind==='acquisition')&&x.id===template.id}))return;
       if(!current){
         current=Object.assign({},template,{status:'active',enteredYear:template.entryYear,enteredMonth:template.entryMonth,distressMonths:0});
         m.competitors.push(current);
@@ -420,8 +469,54 @@ function recordProductSale(state,record,qty,revenue){if(!record||!qty)return;var
         if(notices)notices.push(current.name+'：'+milestone.text);
       });
     });
-    m.competitors.forEach(function(c){if(!c.status)c.status='active';if(!Number.isFinite(c.distressMonths))c.distressMonths=0});
-    m.competitors.slice().forEach(function(c){if(c.status==='exited')return;var distressed=c.asset<=0&&c.monthlyProfit<=0||(c.asset<100000&&c.monthlyProfit<0);c.distressMonths=distressed?c.distressMonths+1:0;if(c.distressMonths>=12){c.status='exited';c.exitMonth=state.months;c.share=0;m.competitorLifecycleHistory.unshift({id:c.id,date:state.year+'年'+state.month+'月',kind:'exit',name:c.name,identity:c.identity,text:'连续 12 个月无法维持经营，退出市场'});if(notices)notices.push(c.name+'连续经营困难，已退出市场')}});
+    // 剧本化命运（史实锚定）：传闻 → 出售传闻 → 退出/被并购，每段只播报一次。
+    m.competitors.slice().forEach(function(c){
+      if(c.status==='exited')return;
+      var fate=competitorFates[c.id];
+      if(!fate)return;
+      var date=state.year+'年'+state.month+'月';
+      if(now>=competitorSerial(fate.rumorYear,fate.rumorMonth)&&!c.fateRumor){c.fateRumor=true;m.competitorLifecycleHistory.unshift({id:c.id,date:date,kind:'rumor',name:c.name,identity:c.identity,text:fate.rumorNote});notices.push(fate.rumorNote)}
+      if(fate.saleNote&&now>=competitorSerial(fate.saleYear,fate.saleMonth)&&!c.fateSale){c.fateSale=true;m.competitorLifecycleHistory.unshift({id:c.id,date:date,kind:'sale-rumor',name:c.name,identity:c.identity,text:fate.saleNote});notices.push(fate.saleNote)}
+      if(now>=competitorSerial(fate.exitYear,fate.exitMonth)){
+        c.status='exited';c.exitMonth=state.months;
+        var acquirer=fate.kind==='acquired'?m.competitors.find(function(x){return x.id===fate.acquirerId&&x.status!=='exited'}):null;
+        if(acquirer){
+          acquirer.share=Math.min(35,Math.round((acquirer.share+Math.min(c.share*.7,4))*10)/10);
+          acquirer.awareness=Math.min(100,acquirer.awareness+3);
+          acquirer.asset+=Math.round(c.asset*.25);
+          m.competitorLifecycleHistory.unshift({id:c.id,acquirerId:fate.acquirerId,date:date,kind:'acquisition',name:c.name,identity:c.identity,text:fate.note});
+        }else{
+          m.competitorLifecycleHistory.unshift({id:c.id,date:date,kind:'exit',name:c.name,identity:c.identity,text:fate.note});
+        }
+        c.share=0;notices.push(fate.note);
+      }
+    });
+    // 涌现式困境演化（玩家用诉讼/竞争行动压垮 NPC 时触发的支线）：
+    // 传闻(3 月) → 出售传闻(6 月) → 被并购(8 月起 50% 判定)或破产退出(12 月)；走出困境则播报复苏。
+    // 计数按月幂等：npcState 每月被多次调用，同月不重复累加。
+    m.competitors.slice().forEach(function(c){
+      if(c.status==='exited')return;
+      var distressed=c.asset<=0&&c.monthlyProfit<=0||(c.asset<100000&&c.monthlyProfit<0),date=state.year+'年'+state.month+'月';
+      if(distressed&&c.distressMonth!==state.months){c.distressMonths=(c.distressMonths||0)+1;c.distressMonth=state.months}
+      if(!distressed){
+        if(c.distressMonths>=3){m.competitorLifecycleHistory.unshift({id:c.id,date:date,kind:'recovery',name:c.name,text:c.name+' 调整经营策略后走出经营低谷'});notices.push(c.name+'渡过经营低谷，恢复扩张')}
+        c.distressMonths=0;c.rumorLogged=false;c.distressSaleLogged=false;
+      }
+      if(c.distressMonths>=3&&!c.rumorLogged){c.rumorLogged=true;m.competitorLifecycleHistory.unshift({id:c.id,date:date,kind:'rumor',name:c.name,text:c.name+' 连续数月经营承压，业内传闻其现金流紧张'});notices.push('传闻：'+c.name+'连续数月经营承压，业内关注其现金流状况')}
+      if(c.distressMonths>=6&&c.asset<500000&&!c.distressSaleLogged){c.distressSaleLogged=true;m.competitorLifecycleHistory.unshift({id:c.id,date:date,kind:'sale-rumor',name:c.name,text:c.name+' 正在接触潜在买家，寻求整体出售'});notices.push('传闻：'+c.name+'正在接触潜在买家，寻求整体出售')}
+      if(c.distressMonths>=8&&!c.fateResolved){
+        var buyer=m.competitors.filter(function(x){return x.id!==c.id&&x.status!=='exited'&&!x.distressMonths}).sort(function(a,b){return b.asset-a.asset})[0];
+        if(buyer&&Random.seeded(state,'npc-ma|'+c.id+'|'+state.months,100)<50){
+          c.fateResolved=true;c.status='exited';c.exitMonth=state.months;c.share=0;
+          buyer.share=Math.min(35,Math.round((buyer.share+Math.min(c.share*.6,3))*10)/10);
+          buyer.awareness=Math.min(100,buyer.awareness+2);
+          buyer.asset+=Math.round(c.asset*.3);
+          m.competitorLifecycleHistory.unshift({id:c.id,acquirerId:buyer.id,date:date,kind:'acquisition',name:c.name,text:buyer.name+' 收购经营困难的 '+c.name+'，行业格局生变'});
+          notices.push(buyer.name+'收购了经营困难的'+c.name);
+        }
+      }
+      if(c.distressMonths>=12&&!c.fateResolved){c.fateResolved=true;c.status='exited';c.exitMonth=state.months;c.share=0;m.competitorLifecycleHistory.unshift({id:c.id,date:date,kind:'exit',name:c.name,identity:c.identity,text:'连续 12 个月无法维持经营，退出市场'});notices.push(c.name+'连续经营困难，已退出市场')}
+    });
     m.competitors=m.competitors.filter(function(c){return c.status!=='exited'});
     m.competitorLifecycleHistory=m.competitorLifecycleHistory.slice(0,120);
   }
@@ -475,7 +570,10 @@ function executeCompetitionAction(state,id,action){var m=npcState(state),preview
   }
   function settleCompetitors(state,notices){
     notices=notices||[];
-    var m=npcState(state),macro=window.ProgressionGame?ProgressionGame.demandEffect(state):0,models={balanced:{sales:1.08,price:1.05,margin:.20,overhead:3200},growth:{sales:1.08,price:1.08,margin:.22,overhead:2800},price:{sales:1.18,price:.9,margin:.18,overhead:1800},technology:{sales:1.02,price:1.16,margin:.24,overhead:3600}};
+    var m=npcState(state);
+    syncCompetitorLifecycle(state,m,notices);
+    m=npcState(state);
+    var macro=window.ProgressionGame?ProgressionGame.demandEffect(state):0,models={balanced:{sales:1.08,price:1.05,margin:.20,overhead:3200},growth:{sales:1.08,price:1.08,margin:.22,overhead:2800},price:{sales:1.18,price:.9,margin:.18,overhead:1800},technology:{sales:1.02,price:1.16,margin:.24,overhead:3600}};
     m.competitors.forEach(function(c,i){
       var fresh=!c.decision||state.months-c.decisionMonth>=3,decision=fresh?chooseNpcDecision(state,c,i):c.decision,model=models[c.ai]||models.balanced,age=Math.max(0,state.year-1984),demand=Math.max(.65,1+macro*.05),
         era=window.ProgressionGame?ProgressionGame.priceIndex(state.year):1;
