@@ -198,7 +198,18 @@
       else if(award.title==='最佳口碑奖'){if(source==='own'){record.maintenanceAwardDiscount=true;record.lifecycleBonusMonths=12}else if(source==='npc'){var owner=(state.market.competitors||[]).find(function(c){return c.id===record.npcId});if(owner)owner.awareness=Math.min(100,(owner.awareness||0)+2);record.lifecycleBonusYears=1;award.effect='销售期 +1 年 · NPC 品牌知名度 +2'}}
     });
     if(dealers[0].identity==='玩家'){repGain+=4;state.market.dealerAwardMonths=12}else if(dealers[0].identity!=='空缺'){var dealer=(state.market.competitors||[]).find(function(c){return c.name===dealers[0].name});if(dealer){dealer.awareness=Math.min(100,(dealer.awareness||0)+4);dealer.relation=Math.min(100,(dealer.relation||0)+4)}}
-    result.repGain=Math.max(0,Math.min(100,(state.rep||0)+repGain)-(state.rep||0));r.annual.unshift(result);r.lastAnnualYear=year;r.chronicle.unshift({date:year+'年12月',type:'年度',text:'年度评选揭晓，'+state.company+'获得 '+playerAwards+' 项荣誉'});if(result.repGain)state.rep+=result.repGain;
+    result.repGain=Math.max(0,Math.min(100,(state.rep||0)+repGain)-(state.rep||0));r.annual.unshift(result);r.lastAnnualYear=year;r.chronicle.unshift({date:year+'年12月',type:'年度',text:'年度评选揭晓，'+state.company+'获得 '+playerAwards+' 项荣誉'});// 年代短评（2026-09-25 设计完善）：年报不只是数字——给一句业界背景让玩家知道今年的大势
+var industryBrief=[
+ {from:1984,to:1990,line:'电脑走入机关单位与家庭，中关村电子一条街形成原始创新集群'},
+ {from:1991,to:1996,line:'中文处理与世界接轨，国产 PC 走入普及元年'},
+ {from:1997,to:2002,line:'互联网在中国落地，软件正版化与连锁卖场双轮驱动硬件升级'},
+ {from:2003,to:2009,line:'宽带铺开、网游与电商成为新增长极，价格战让单台毛利持续下行'},
+ {from:2010,to:2015,line:'智能手机普及，App 与云服务开启新一轮赢家通吃'},
+ {from:2016,to:2020,line:'消费升级与新零售重塑渠道，直播带货把流量重新切回个人'},
+ {from:2021,to:2026,line:'大模型与端云协同成新基础设施，传统软件行业被重新定价'}
+],era=industryBrief.filter(function(x){return year>=x.from&&year<=x.to})[0]||industryBrief[industryBrief.length-1];
+result.industryLine=era.line;
+if(result.repGain)state.rep+=result.repGain;
     return result;
   }
   function annualStrategyPreview(state,id,year){
