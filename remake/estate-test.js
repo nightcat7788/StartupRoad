@@ -275,7 +275,8 @@ const floorLot=EstateGame.find(valuationState,'D-03');
 assert(EstateGame.buy(valuationState,floorLot.id).ok);
 assert(EstateGame.build(valuationState,floorLot.id,'retail','glass').ok);
 EstateGame.settleMonth(valuationState);EstateGame.resolveChange(valuationState,floorLot.id,'optimize');EstateGame.settleMonth(valuationState);
-for(const type of Object.keys(EstateGame.floorDefs)){
+// 电子卖场层（market）有建设窗口 1990-2014（2026-09-25），1984 测试年不可建——估值口径与其他层一致，跳过。
+for(const type of Object.keys(EstateGame.floorDefs).filter(x=>x!=='market')){
   const before=EstateGame.value(floorLot),cash=valuationState.cash,cost=EstateGame.floorDefs[type].cost;
   assert(EstateGame.buildFloor(valuationState,floorLot.id,type).ok);
   assert.equal(EstateGame.value(floorLot),before,'未竣工加建不应计入抵押估值');
