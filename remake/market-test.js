@@ -707,3 +707,55 @@ assert.equal(MarketGame.storeDiagnosis(salesFocus).sales,MarketGame.storeDiagnos
   assert.equal(JSON.stringify(s5.cash),before5,'预览不扣现金');
 }
 console.log('MARKET SIM PASS · product concept demand / agency renewal and exit / advertising / orders / NPC release schedule and pressure / NPC price and retirement / NPC lawsuit and intelligence / key account tender / store diagnosis and channels / leased retail boost / zone demand / NPC contacts and commissions / patents and standards / product lifecycle(P2-1 三轨衰减) / sales specialties / safe batch restock / game platform commission(P3-2)');
+
+// ── NPC 包销自研产品（2026-09-25）：竞争企业反向经销玩家的货 ──────────────
+{
+ const s={year:2004,month:2,months:241,cash:5000000,ability:72,rep:20};
+ // 高分软件 + 复制发行备货
+ assert(OperationsGame.startProduct(s,'包销核验软件','software',{route:'balanced',audience:'business',platform:'desktop'}).ok);
+ s.operations.project.status='ready';
+ s.operations.project.tech=85;s.operations.project.creative=80;s.operations.project.experience=82;s.operations.project.completeness=84;
+ const rel=OperationsGame.release(s,'quiet');assert(rel.ok);
+ const prod=s.operations.products[0];
+ assert(prod.review.total>=24,'评审分需达 NPC 邀约线（实测 '+prod.review.total+'）');
+ OperationsGame.replicateProduct(s,prod.id,500);
+ // 抬一家 NPC 资产过线，对齐 months%4，生成邀约
+ const m=MarketGame.npcState(s);m.competitors[0].asset=600000;
+ s.months-=(s.months%4);
+ MarketGame.ensureNpcAgencyOffers(s);
+ assert(s.market.npcAgencyOffers.length===1,'应生成一份 NPC 包销邀约');
+ const offer=s.market.npcAgencyOffers[0];
+ // 预览：单价=零售×76%、月度与总量一致
+ const q=MarketGame.npcAgencyOfferPreview(s,offer.id);
+ assert(q.ok);assert(q.unit===Math.round(prod.price*offer.rate));
+ assert(q.monthly===q.unit*q.quota&&q.total===q.monthly*q.months);
+ // 婉拒后不能再接受
+ assert(MarketGame.declineNpcAgency(s,offer.id).ok);
+ assert(!MarketGame.acceptNpcAgency(s,offer.id).ok,'已处理的邀约不能再签');
+ // 再造一份并接受
+ s.months+=4;prod.inventory=5000;
+ MarketGame.ensureNpcAgencyOffers(s);
+ const offer2=s.market.npcAgencyOffers.find(o=>o.status==='pending');
+ assert(offer2,'四个月后应再来邀约');
+ assert(MarketGame.acceptNpcAgency(s,offer2.id).ok);
+ assert(s.market.npcAgencies.length===1);
+ // 月结提货：库存足 → 出货回款、月份递减；记录进 channelHistory
+ const ag=s.market.npcAgencies[0],monthsBefore=ag.monthsLeft,quotaBefore=ag.quota,cashB=s.cash,invB=prod.inventory;
+ MarketGame.settleMonth(s);
+ const ag2=s.market.npcAgencies[0];
+ assert(ag2&&ag2.monthsLeft===monthsBefore-1,'合作期应递减');
+ assert(ag2.sold===quotaBefore,'本月应足额提货 '+quotaBefore+' 件');
+ assert(invB-prod.inventory>=quotaBefore,'库存净减应至少覆盖提货量（直营同月也在消耗）');
+ assert(s.market.channelHistory.some(h=>h.npcAgency),'渠道流水应含 NPC 包销记录');
+ // 库存断供 3 次 → 解约
+ prod.inventory=0;
+ MarketGame.settleMonth(s);MarketGame.settleMonth(s);MarketGame.settleMonth(s);
+ assert(!s.market.npcAgencies.length,'断供 3 次必须解约');
+ // 低分产品不触发邀约
+ const s2={year:2004,month:2,months:241,cash:5000000,ability:72,rep:20};
+ assert(OperationsGame.startProduct(s2,'低分软件','software',{route:'balanced',audience:'business',platform:'desktop'}).ok);
+ s2.operations.project.status='ready';s2.operations.project.tech=40;s2.operations.project.creative=40;s2.operations.project.experience=40;s2.operations.project.completeness=40;
+ OperationsGame.release(s2,'quiet');
+ MarketGame.npcAgencyState(s2);MarketGame.ensureNpcAgencyOffers(s2);
+ assert(s2.market.npcAgencyOffers.length===0,'低分产品不应收到邀约');
+}
