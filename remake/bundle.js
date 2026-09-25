@@ -741,6 +741,54 @@
     display:{name:'显示模组',unit:'件',suppliers:[{id:'huaxing',name:'华星电子',price:620,reliability:98,delivery:1},{id:'lanhai',name:'蓝海电子',price:640,reliability:92,delivery:2}]},
     media:{name:'包装介质',unit:'套',suppliers:[{id:'changcheng',name:'长城机电',price:28,reliability:97,delivery:1},{id:'xinda',name:'信达实业',price:25,reliability:90,delivery:2}]}
   };
+  // 分物料供应危机（2026-09-25，史实锚定）：43 年里真实发生过的单品类供应冲击。
+  // 三通道：priceFactor 报价系数（该物料全供应商）/ deliveryPlus 交付延长 / reliabilityCut 异常率上升。
+  // 提前 warnMonths 个月发行业预警——囤货博弈的真实价值：预警期买入 = 按当前价锁定。
+  // 不豁免：供应锁价只锁 CPI（effectiveSupplyMultiplier），危机系数独立叠加，
+  // 理由与关税相同——结构性压力不该被"锁价"凭空消掉。
+  var supplyCrises=[
+    {id:'dram-1988',material:'chip',startYear:1988,startMonth:6,months:14,priceFactor:2.2,deliveryPlus:1,reliabilityCut:15,warnMonths:2,
+     title:'存储芯片合约价暴涨',story:'日本 DRAM 厂商收紧合约供应，内存价格一年内翻倍'},
+    {id:'display-1999',material:'display',startYear:1999,startMonth:7,months:4,priceFactor:1.5,deliveryPlus:2,reliabilityCut:20,warnMonths:1,
+     title:'显示模组供应紧张',story:'亚洲供应商产能调整，显示模组交付周期显著拉长'},
+    {id:'gfc-2008',material:'media',startYear:2008,startMonth:9,months:8,priceFactor:0.6,deliveryPlus:0,reliabilityCut:0,warnMonths:0,
+     title:'金融危机物料跌价',story:'全球需求骤降，包装介质等外围物料价格走低（利好）'},
+    {id:'hdd-2011',material:'chip',startYear:2011,startMonth:10,months:9,priceFactor:1.9,deliveryPlus:2,reliabilityCut:18,warnMonths:1,
+     title:'硬盘与主控芯片缺货',story:'东南亚洪灾冲击硬盘产能，主控芯片连带短缺'},
+    {id:'panel-2016',material:'display',startYear:2016,startMonth:3,months:11,priceFactor:1.7,deliveryPlus:1,reliabilityCut:10,warnMonths:2,
+     title:'面板价格上行周期',story:'面板厂产能整合，显示模组进入涨价周期'},
+    {id:'tariff-2018',material:'chip',startYear:2018,startMonth:7,months:14,priceFactor:1.4,deliveryPlus:1,reliabilityCut:8,warnMonths:2,
+     title:'进口元器件加价',story:'贸易摩擦推高进口芯片与元器件成本'},
+    {id:'chip-2020',material:'chip',startYear:2020,startMonth:9,months:16,priceFactor:2.0,deliveryPlus:2,reliabilityCut:22,warnMonths:2,
+     title:'全球缺芯潮',story:'汽车与消费电子抢产能，芯片交期一再延长'}
+  ];
+  function crisisSerial(year,month){return Number(year)*12+Number(month)-1}
+  // 当前生效的危机（含进行中与本月到期），纯读。
+  function activeSupplyCrisis(state,materialId){
+    var now=crisisSerial(state.year,state.month),list=[];
+    (supplyCrises||[]).forEach(function(c){
+      if(c.material!==materialId)return;
+      var start=crisisSerial(c.startYear,c.startMonth),end=start+c.months;
+      if(now>=start&&now<end)list.push(c);
+    });
+    return list;
+  }
+  // 预警中的危机（未生效但已进入预警窗口），纯读。
+  function warningSupplyCrisis(state,materialId){
+    var now=crisisSerial(state.year,state.month),list=[];
+    (supplyCrises||[]).forEach(function(c){
+      if(c.material!==materialId||!c.warnMonths)return;
+      var start=crisisSerial(c.startYear,c.startMonth);
+      if(now>=start-c.warnMonths&&now<start)list.push(c);
+    });
+    return list;
+  }
+  // 危机综合系数（quote 唯一出口用），纯读。
+  function supplyCrisisFactor(state,materialId){
+    var cs=activeSupplyCrisis(state,materialId),price=1,delivery=0,reliability=0;
+    cs.forEach(function(c){price*=c.priceFactor;delivery=Math.max(delivery,c.deliveryPlus);reliability=Math.max(reliability,c.reliabilityCut)});
+    return {crises:cs,priceFactor:price,deliveryPlus:delivery,reliabilityCut:reliability}
+  }
   // 五轨分化（2026-09-24）：按"形态 + 平台"细分，软件不拆；硬件拆 PC 硬件 / 游戏硬件；
   // 游戏拆 PC 游戏 / 游戏机游戏。`hardware` / `game` 两个旧 key 通过 alias 指向 PC 路径
   // （hydrate() 会把老存档的 type=hardware 映射到 hardware-pc，type=game 映射到 game-pc）。
@@ -1407,7 +1455,7 @@ var types={
   // ② operations.supplyLockMonths + supplyLockMultiplier——月度重点"供应锁价"（可带 <1 的优惠系数，与事件叠加时取更优）。
   // effectiveSupplyMultiplier 的 Math.min 是两通道取优的正确语义；分层断言见 progression-test.js 叠加用例。
   function effectiveSupplyMultiplier(state){var o=state.operations||{},e=state.progression&&state.progression.economy,current=window.ProgressionGame?ProgressionGame.purchaseMultiplier(state):1;if(!(o.supplyLockMonths>0))return current;var locked=Number.isFinite(o.supplyLockMultiplier)?o.supplyLockMultiplier:1;return e&&e.supplyLockMonths>0?Math.min(locked,current):locked}
-  function quote(state,materialId,supplierId,policyOverride){var s=supplier(materialId,supplierId);if(!s)return null;var policy=policyOverride===undefined?activeSupplierPolicy(state,supplierId):policyOverride,progression=effectiveSupplyMultiplier(state),integration=window.CompanyGame?1-CompanyGame.acquisitionBonus(state,'supply'):1,talentDiscount=window.TalentGame&&TalentGame.hasSpecialty(state,'供应链','成本控制')? .97:1,multiplier=progression*integration*(window.ReportGame?ReportGame.licenseMultiplier(state,'material'):1)*((state.market&&state.market.jointPurchaseMonths)>0?.95:1)*(policy?policy.priceFactor:1)*talentDiscount,reliability=Math.max(70,Math.min(100,s.reliability+(policy?policy.reliability:0)));return {price:Math.ceil(s.price*multiplier),basePrice:s.price,multiplier:multiplier,talentDiscount:talentDiscount,delivery:s.delivery,reliability:reliability,name:s.name,policy:policy}}
+  function quote(state,materialId,supplierId,policyOverride){var s=supplier(materialId,supplierId);if(!s)return null;var policy=policyOverride===undefined?activeSupplierPolicy(state,supplierId):policyOverride,progression=effectiveSupplyMultiplier(state),crisis=supplyCrisisFactor(state,materialId),integration=window.CompanyGame?1-CompanyGame.acquisitionBonus(state,'supply'):1,talentDiscount=window.TalentGame&&TalentGame.hasSpecialty(state,'供应链','成本控制')? .97:1,multiplier=progression*integration*(window.ReportGame?ReportGame.licenseMultiplier(state,'material'):1)*((state.market&&state.market.jointPurchaseMonths)>0?.95:1)*(policy?policy.priceFactor:1)*talentDiscount*crisis.priceFactor,reliability=Math.max(70,Math.min(100,s.reliability+(policy?policy.reliability:0)-crisis.reliabilityCut));return {price:Math.ceil(s.price*multiplier),basePrice:s.price,multiplier:multiplier,talentDiscount:talentDiscount,delivery:s.delivery+crisis.deliveryPlus,crisis:crisis.crises.length?{titles:crisis.crises.map(function(c){return c.title})}:null,reliability:reliability,name:s.name,policy:policy}}
     // #8.2 玩家不可达声明（2026-09-22）：采购/生产界面已下线，purchasePreview/order/queueProduction 仅作
   // 模型层口径锚点保留（operations-test/browser-test/audit-regression 30+ 处断言依赖：预付款守恒、
   // 异常处置、审计口径）。玩家侧无任何 UI 入口调用；若未来彻底移除，需同步迁移上述测试口径。
@@ -1524,7 +1572,9 @@ releaseResults(state).push({productId:product.id,name:product.name,type:product.
     return Math.round(t.basePrice*eraIndex(state&&state.year)*prof.copyCostRate);
   }
   function odmUnitCost(state,product){var t=types[product.type],cost=t.labor*laborIndex(state);Object.keys(t.bom).forEach(function(id){cost+=Math.min.apply(null,materials[id].suppliers.map(function(s){return quote(state,id,s.id).price}))*t.bom[id]});var floor=trackCopyCostFloor(state,product);return Math.round(Math.max(cost,floor))}
-  function odmQuote(state,productId,qty){var o=ensureOdm(state),p=o.products.find(function(x){return x.id===productId}),count=Number(qty),available=odmCapacity(state);if(!p)return {ok:false,message:'产品不存在'};var own=odmUnitCost(state,p),used=o.odmPeriod===odmPeriod(state)?o.odmUsed:0,urgent=used+count>odmBaseCapacity(state),premium=urgent?ODM_PREMIUM_URGENT:ODM_PREMIUM,unit=Math.ceil(own*premium),total=unit*(Number.isFinite(count)?count:0),safety=(state.companyFinance&&state.companyFinance.safetyCash)||0,message=!Number.isInteger(count)||count<ODM_MIN_BATCH||count>ODM_MAX_BATCH?'代工数量必须为 '+ODM_MIN_BATCH.toLocaleString()+'—'+ODM_MAX_BATCH.toLocaleString()+' 之间的整数':p.status==='retired'?'退市产品不能安排代工':o.qualityIncident?'请先处理当前待处置的质量异常':count>available?'本月 ODM 剩余额度不足（含加急额度）':state.cash-total<safety?'下单后现金将低于安全线':'订单可以提交';return {ok:message==='订单可以提交',message:message,product:p,qty:count,ownUnit:own,unit:unit,total:total,available:available,base:odmBaseCapacity(state),hard:odmHardCapacity(state),urgent:urgent,premium:premium,defectRate:ODM_DEFECT_RATE,urgentNote:urgent?'超出代工厂基础额度，整单按加急价 '+ODM_PREMIUM_URGENT+'× 计价':'',defectNote:'代工批次固定缺陷率 '+ODM_DEFECT_RATE+'%，且不随产品品质改善',afterCash:state.cash-total,safetyCash:safety,delivery:2}}
+  function odmQuote(state,productId,qty){var o=ensureOdm(state),p=o.products.find(function(x){return x.id===productId}),count=Number(qty),available=odmCapacity(state);if(!p)return {ok:false,message:'产品不存在'};var own=odmUnitCost(state,p),used=o.odmPeriod===odmPeriod(state)?o.odmUsed:0,urgent=used+count>odmBaseCapacity(state),premium=urgent?ODM_PREMIUM_URGENT:ODM_PREMIUM,unit=Math.ceil(own*premium),total=unit*(Number.isFinite(count)?count:0),safety=(state.companyFinance&&state.companyFinance.safetyCash)||0,message=!Number.isInteger(count)||count<ODM_MIN_BATCH||count>ODM_MAX_BATCH?'代工数量必须为 '+ODM_MIN_BATCH.toLocaleString()+'—'+ODM_MAX_BATCH.toLocaleString()+' 之间的整数':p.status==='retired'?'退市产品不能安排代工':o.qualityIncident?'请先处理当前待处置的质量异常':count>available?'本月 ODM 剩余额度不足（含加急额度）':state.cash-total<safety?'下单后现金将低于安全线':'订单可以提交';return {ok:message==='订单可以提交',message:message,product:p,qty:count,ownUnit:own,unit:unit,total:total,available:available,base:odmBaseCapacity(state),hard:odmHardCapacity(state),urgent:urgent,premium:premium,defectRate:ODM_DEFECT_RATE,urgentNote:urgent?'超出代工厂基础额度，整单按加急价 '+ODM_PREMIUM_URGENT+'× 计价':'',defectNote:'代工批次固定缺陷率 '+ODM_DEFECT_RATE+'%，且不随产品品质改善',afterCash:state.cash-total,safetyCash:safety,delivery:2+odmCrisisDelay(state,p)}}
+  // ODM 代工交付的危机延迟：产品 BOM 各物料中最大的 deliveryPlus（同月 quote 已带）。
+  function odmCrisisDelay(state,product){var t=types[product&&product.type];if(!t)return 0;var worst=0;Object.keys(t.bom).forEach(function(id){var f=supplyCrisisFactor(state,id);worst=Math.max(worst,f.deliveryPlus)});return worst}
   function orderOdm(state,productId,qty){var q=odmQuote(state,productId,qty);if(!q.ok)return q;var o=state.operations,period=odmPeriod(state);if(o.odmPeriod!==period){o.odmPeriod=period;o.odmUsed=0}Cash.change(state, (q.afterCash)-state.cash, "ODM代工");o.odmUsed+=q.qty;o.odmSeq++;o.odmOrders.push({id:'ODM-'+(state.months+1)+'-'+o.odmSeq,productId:q.product.id,name:q.product.name,qty:q.qty,unit:q.unit,total:q.total,monthsLeft:q.delivery,ordered:state.year+'年'+state.month+'月',status:'in_transit',source:'odm',defectRate:q.defectRate,qualityRoll:Random?Random.seeded(state,'odm|'+o.odmSeq):0});o.history.unshift({date:state.year+'年'+state.month+'月',text:'ODM 代工《'+q.product.name+'》 '+q.qty+' 件'});return {ok:true,message:'ODM 订单已确认，全额付款后 2 个月交付（到货将按 '+q.defectRate+'% 固定缺陷率质检）'}}
   // 代工批次到货同样要过质检：固定 8% 缺陷率、不可用研发品质压低，
   // 且处置时不能"返工提升品质"——货不是你做的，只能退回代工厂修复（评审 #10）。
@@ -1739,6 +1789,28 @@ function deferOrderPayment(state,id){var q=payablePreview(state,id,'defer'),purc
     if(notices)notices.push('本月自研售后计提 ¥'+total.toLocaleString()+'（在保 '+rows.reduce(function(n,x){return n+x.covered},0)+' 件）');
     return {total:total,rows:rows};
   }
+  // 供应危机月结播报（2026-09-25）：每条危机三个节点各播一次——
+  // 预警（生效前 warnMonths 个月）/ 开始 / 结束。哨兵集合存 o.crisisNotified，幂等。
+  function settleSupplyCrisis(state,notices){
+    var o=state.operations;
+    if(!Array.isArray(o.crisisNotified))o.crisisNotified=[];
+    var now=crisisSerial(state.year,state.month);
+    supplyCrises.forEach(function(c){
+      var key=c.id,start=crisisSerial(c.startYear,c.startMonth),end=start+c.months,mat=materials[c.material];
+      if(o.crisisNotified.indexOf(key+'-warn')<0&&c.warnMonths&&now>=start-c.warnMonths&&now<start){
+        o.crisisNotified.push(key+'-warn');
+        notices.push('【供应预警】'+(mat?mat.name:c.material)+'：'+c.title+' · '+c.story+' · 约 '+c.warnMonths+' 个月后传导至采购报价');
+      }
+      if(o.crisisNotified.indexOf(key+'-start')<0&&now>=start&&now<end){
+        o.crisisNotified.push(key+'-start');
+        notices.push('【供应危机】'+(mat?mat.name:c.material)+'报价进入'+(c.priceFactor>1?'上行':'调整')+'通道 · '+c.title+' · 预计持续 '+c.months+' 个月'+(c.priceFactor>1?' · 报价 ×'+c.priceFactor:''));
+      }
+      if(o.crisisNotified.indexOf(key+'-end')<0&&now>=end){
+        o.crisisNotified.push(key+'-end');
+        notices.push('【供应恢复】'+(mat?mat.name:c.material)+'供应恢复常态 · '+c.title+'影响结束');
+      }
+    });
+  }
   function settleMonth(state){
     ensure(state);
     repriceProducts(state);
@@ -1747,6 +1819,7 @@ function deferOrderPayment(state,id){var q=payablePreview(state,id,'defer'),purc
     var o=state.operations,notices=[],proposalNotice=settleProposalResearch(state),budget=window.CompanyGame?CompanyGame.budgetImpact(state):{research:0,production:0};
     settleAnnualAward(state,notices);
     settleAfterSales(state,notices);
+    settleSupplyCrisis(state,notices);
     if(proposalNotice)notices.push(proposalNotice);
     o.orders.forEach(function(purchase){if(purchase.status!=='in_transit')return;purchase.monthsLeft--;if(purchase.monthsLeft>0)return;if(!purchase.resolvedRisk&&purchase.riskRoll>=purchase.reliability){purchase.status='exception';purchase.hadException=true;purchase.issue=purchase.riskRoll%2?'交付延期':'供应缺货';var stats=o.supplierStats[purchase.supplierId];if(stats)stats.exceptions++;notices.push(purchase.id+' '+purchase.issue+'，需要处理');return}if(completeOrder(state,purchase))notices.push(materials[purchase.materialId].name+'到货 '+purchase.qty);else notices.push(purchase.id+' 到货待付尾款 ¥'+purchase.balance.toLocaleString())});
     o.orders=o.orders.filter(function(x){return x.status!=='delivered'});
@@ -1810,7 +1883,7 @@ function deferOrderPayment(state,id){var q=payablePreview(state,id,'defer'),purc
   }
   function licenseRoyaltyQuote(state){var o=state.operations||{},products=o.products||[];var total=0;products.forEach(function(p){if(!p||p.status==='retired'||!p.licenseInbound)return;var rate=Number(p.licenseInbound.rate);if(!Number.isFinite(rate)||rate<=0)return;var _rev=Number(p.revenue)||0,_monthsLeft=(state.months-Number(p.licenseInbound.signedMonth||state.months));if(_monthsLeft<0)return;var _royalty=Math.round(_rev*rate);if(_royalty<=0)return;total+=_royalty});return total}
   function settleAll(state){return settleMonth(state).concat(settleOdm(state))}
-  window.OperationsGame={commercialProjectStep:commercialProjectStep,commercialSupportPreview:commercialSupportPreview,arrangeCommercialSupport:arrangeCommercialSupport,commercialProjectOffers:commercialProjectOffers,commercialProjectPreview:commercialProjectPreview,materials:materials,types:types,themes:themes,modes:modes,launchPlans:launchPlans,proposalPlans:proposalPlans,featurePlans:featurePlans,prototypePlans:prototypePlans,decisionFor:decisionFor,routes:routes,audiences:audiences,platforms:platforms,typeName:typeName,availableTypes:availableTypes,availablePlatforms:availablePlatforms,nameAvailability:nameAvailability,conceptPreview:conceptPreview,proposalResearchPreview:proposalResearchPreview,startProposalResearch:startProposalResearch,settleProposalResearch:settleProposalResearch,productStartPreview:productStartPreview,decisions:decisions,focusPlans:focusPlans,salesTeamBoost:salesTeamBoost,supplierPlans:supplierPlans,ensure:ensure,quote:quote,effectiveSupplyMultiplier:effectiveSupplyMultiplier,purchasePreview:purchasePreview,order:order,inventoryAuditPreview:inventoryAuditPreview,confirmInventoryAudit:confirmInventoryAudit,supplierDirectory:supplierDirectory,supplierPerformance:supplierPerformance,supplierPolicyPreview:supplierPolicyPreview,applySupplierPolicy:applySupplierPolicy,orderExceptionPreview:orderExceptionPreview,resolveOrderException:resolveOrderException,payablePreview:payablePreview,payOrderBalance:payOrderBalance,prepayOrderBalance:prepayOrderBalance,deferOrderPayment:deferOrderPayment,monthlyFocusPreview:monthlyFocusPreview,chooseMonthlyFocus:chooseMonthlyFocus,completeMonthlyFocus:completeMonthlyFocus,startProduct:startProduct,cancelProject:cancelProject,projectTeam:projectTeam,setProjectAllocation:setProjectAllocation,setMode:setMode,setProjectWeights:setProjectWeights,defaultResearchWeights:defaultResearchWeights,researchWeightBudget:researchWeightBudget,prototypeGatePreview:prototypeGatePreview,resolvePrototypeGate:resolvePrototypeGate,milestonePreview:milestonePreview,resolveMilestone:resolveMilestone,reviewScore:reviewScore,researchMonthlyQuote:researchMonthlyQuote,testPreview:testPreview,addTest:addTest,releasePreview:releasePreview,release:release,productionQuote:productionQuote,queueProduction:queueProduction,qualityCosts:qualityCosts,qualityContactPreview:qualityContactPreview,qualityResolutionPreview:qualityResolutionPreview,contactQualityCustomers:contactQualityCustomers,resolveQualityIncident:resolveQualityIncident,lineCost:lineCost,expandLine:expandLine,settleMonth:settleMonth};
+  window.OperationsGame={supplyCrises:supplyCrises,activeSupplyCrisis:activeSupplyCrisis,warningSupplyCrisis:warningSupplyCrisis,supplyCrisisFactor:supplyCrisisFactor,commercialProjectStep:commercialProjectStep,commercialSupportPreview:commercialSupportPreview,arrangeCommercialSupport:arrangeCommercialSupport,commercialProjectOffers:commercialProjectOffers,commercialProjectPreview:commercialProjectPreview,materials:materials,types:types,themes:themes,modes:modes,launchPlans:launchPlans,proposalPlans:proposalPlans,featurePlans:featurePlans,prototypePlans:prototypePlans,decisionFor:decisionFor,routes:routes,audiences:audiences,platforms:platforms,typeName:typeName,availableTypes:availableTypes,availablePlatforms:availablePlatforms,nameAvailability:nameAvailability,conceptPreview:conceptPreview,proposalResearchPreview:proposalResearchPreview,startProposalResearch:startProposalResearch,settleProposalResearch:settleProposalResearch,productStartPreview:productStartPreview,decisions:decisions,focusPlans:focusPlans,salesTeamBoost:salesTeamBoost,supplierPlans:supplierPlans,ensure:ensure,quote:quote,effectiveSupplyMultiplier:effectiveSupplyMultiplier,purchasePreview:purchasePreview,order:order,inventoryAuditPreview:inventoryAuditPreview,confirmInventoryAudit:confirmInventoryAudit,supplierDirectory:supplierDirectory,supplierPerformance:supplierPerformance,supplierPolicyPreview:supplierPolicyPreview,applySupplierPolicy:applySupplierPolicy,orderExceptionPreview:orderExceptionPreview,resolveOrderException:resolveOrderException,payablePreview:payablePreview,payOrderBalance:payOrderBalance,prepayOrderBalance:prepayOrderBalance,deferOrderPayment:deferOrderPayment,monthlyFocusPreview:monthlyFocusPreview,chooseMonthlyFocus:chooseMonthlyFocus,completeMonthlyFocus:completeMonthlyFocus,startProduct:startProduct,cancelProject:cancelProject,projectTeam:projectTeam,setProjectAllocation:setProjectAllocation,setMode:setMode,setProjectWeights:setProjectWeights,defaultResearchWeights:defaultResearchWeights,researchWeightBudget:researchWeightBudget,prototypeGatePreview:prototypeGatePreview,resolvePrototypeGate:resolvePrototypeGate,milestonePreview:milestonePreview,resolveMilestone:resolveMilestone,reviewScore:reviewScore,researchMonthlyQuote:researchMonthlyQuote,testPreview:testPreview,addTest:addTest,releasePreview:releasePreview,release:release,productionQuote:productionQuote,queueProduction:queueProduction,qualityCosts:qualityCosts,qualityContactPreview:qualityContactPreview,qualityResolutionPreview:qualityResolutionPreview,contactQualityCustomers:contactQualityCustomers,resolveQualityIncident:resolveQualityIncident,lineCost:lineCost,expandLine:expandLine,settleMonth:settleMonth};
   window.OperationsGame.commercialProjectForecast=commercialProjectForecast;
   Object.assign(window.OperationsGame,{eraIndex:eraIndex,eraAmount:eraAmount,priceBand:priceBand,repriceProducts:repriceProducts});
   Object.assign(window.OperationsGame,{commercialIncidentPreview:commercialIncidentPreview,settleCommercialIncident:settleCommercialIncident,settleCommercialProject:settleCommercialProject,commercialOverduePenalty:commercialOverduePenalty,incidentRisk:incidentRisk});
@@ -4399,7 +4472,29 @@ ecoOptions='<option value="">通用平台 · 不享受生态加成（也无需�
   // 简化（2026-09-22）：自研产品只有一条出货路径——委托代工（ODM）。
   // 代工单价已含物料与人工（挂工资指数与年代指数），两个月交付，不占产线；
   // 采购中心与生产基地的界面入口已全部移除。
-  function odmPanel(){var o=state.operations,rows=(o.products||[]).filter(function(p){return p.status!=='retired'});if(!rows.length)return '';
+  // 供应链动态横幅（2026-09-25）：分物料危机的预警/进行中/即将结束三态，
+  // 数据来自 OperationsGame.supplyCrisisFactor（纯读，与 quote 同源——所见即所扣）。
+  function supplyChainBanner(){
+    if(!window.OperationsGame||!OperationsGame.supplyCrisisFactor)return '';
+    var mats=['chip','display','media'],names={chip:'芯片组',display:'显示模组',media:'包装介质'},items=[];
+    mats.forEach(function(id){
+      var act=OperationsGame.activeSupplyCrisis(state,id),warn=OperationsGame.warningSupplyCrisis(state,id);
+      act.forEach(function(c){
+        var serial=c.startYear*12+c.startMonth-1,now=state.year*12+state.month-1,left=serial+c.months-now;
+        items.push({tone:'active',icon:'危',name:names[id],line:c.title+' · 报价 ×'+c.priceFactor+(c.deliveryPlus?' · 交付 +'+c.deliveryPlus+' 月':'')+' · 剩余 '+left+' 个月',note:c.story});
+      });
+      warn.forEach(function(c){
+        items.push({tone:'warn',icon:'警',name:names[id],line:c.title+' · '+c.story,note:'尚未生效，现在备料按当前报价锁定'});
+      });
+    });
+    if(!items.length)return '';
+    return '<section class="supply-crisis-banner">'+items.map(function(x){
+      return '<div class="supply-crisis-row '+x.tone+'"><span class="crisis-icon">'+x.icon+'</span><div><b>'+safe(x.name)+'</b><small>'+safe(x.line)+'</small></div><em>'+safe(x.note)+'</em></div>';
+    }).join('')+'</section>';
+  }
+  function odmPanel(){var o=state.operations,rows=(o.products||[]).filter(function(p){return p.status!=='retired'});
+    var crisisBanner=supplyChainBanner();
+    if(!rows.length)return crisisBanner;
     var capacity=OperationsGame.odmCapacity(state),transit=(o.odmOrders||[]).reduce(function(n,x){return n+(x.qty||0)},0),soft=rows.filter(function(p){return OperationsGame.isSoftProduct(p.type)}),hard=rows.filter(function(p){return !OperationsGame.isSoftProduct(p.type)});
     // 2026-09-25：软性产品（软件/游戏）改走"复制发行"——即时入库；硬件保持 ODM 代工。
     var softBlock=soft.length?'<section class="panel odm-panel"><div class="panel-title"><h2>复制发行</h2><a>软件与游戏 · 当天入库</a></div>'+
@@ -4409,7 +4504,7 @@ ecoOptions='<option value="">通用平台 · 不享受生态加成（也无需�
       hard.map(function(p){var q=OperationsGame.odmQuote(state,p.id,1000);return '<article class="odm-row"><div><b>'+safe(p.name)+'</b><small>库存 '+p.inventory+' 件 · 代工单价 '+money(q.unit)+'（含物料与人工，两个月交付）</small></div><div class="odm-row-action"><input id="odm-'+p.id+'" type="number" min="100" max="10000" step="1" value="200" aria-label="'+safe(p.name)+'代工数量"><button onclick="GameRemake.reviewOdmOrder(\''+p.id+'\')">代工下单</button></div></article>'}).join('')+
       ((o.odmOrders||[]).length?'<div class="odm-transit">'+o.odmOrders.map(function(x){return '<div class="odm-order-row"><span class="status good">运输中</span><div><b>'+safe(x.name)+'</b><small>'+safe(x.id)+' · '+x.qty.toLocaleString()+' 件</small></div><strong>'+x.monthsLeft+' 个月<small>预计到货</small></strong></div>'}).join('')+'</div>':'')+
       '<div class="map-tip">'+(transit?('在途代工 '+transit+' 件，到货后自动入库。'):'代工订单不占产线，确认后不可撤销。')+'</div></section>':'';
-    return softBlock+hardBlock}
+    return crisisBanner+softBlock+hardBlock}
   function historyCycleView(){
 var e=state.progression.economy,purchaseImpact=Math.round((OperationsGame.effectiveSupplyMultiplier(state)-1)*1000)/10,p=e.pending,eventOptions=ProgressionGame.eventOptions(state),macro=ProgressionGame.macroOptions(state),used=e.strategyMonth===state.year+'-'+state.month,statusText={official:'国家统计局年度数据',proxy:'官方替代指标',provisional:'官方阶段数据',scenario:'经营情景值'}[e.cpiStatus]||'数据待核验';
     var event=p?'<section class="panel history-event"><header><div><span class="status warn">待决策 · '+p.year+'年'+p.month+'月</span><h2>'+safe(p.title)+'</h2><p>'+safe(p.desc)+'</p></div><b>'+(p.sourceType==='official'?'真实历史节点':'产业情景')+'</b></header><div class="history-choices">'+Object.keys(eventOptions).map(function(id){var x=eventOptions[id];return '<button '+(state.cash<x.cost?'disabled':'')+' onclick="GameRemake.reviewHistoryEvent(\''+id+'\')"><b>'+x.name+'</b><strong>'+money(x.cost)+'</strong><small>'+x.effect+'</small></button>'}).join('')+'</div><div class="map-tip">历史节点来自公开资料；经营选项和结果属于游戏模拟，只能确认一次。</div></section>':'<section class="panel history-event resolved"><header><div><span class="status good">本期已处理</span><h2>'+e.climate+'</h2><p>当前没有待处理的历史节点，可根据宏观指标调整本月经营。</p></div><b>经营正常</b></header></section>';

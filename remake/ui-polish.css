@@ -52,6 +52,18 @@
 .agency-owned header h3 { margin:0 0 4px; font-size:17px; }
 .agency-owned header .status { flex:none; }
 .agency-owned-empty { grid-column:1/-1; margin:0; font-size:12px; line-height:1.55; }
+/* 供应链危机横幅（2026-09-25）：分物料预警/进行中状态，与报价同源 */
+.supply-crisis-banner{grid-column:1/-1;display:grid;gap:6px;margin-bottom:4px}
+.supply-crisis-row{display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:#fff}
+.supply-crisis-row.active{border-left:3px solid #a13c3c;background:linear-gradient(90deg,#fdf3f3 0,#fff 55%)}
+.supply-crisis-row.warn{border-left:3px solid #a1551a;background:linear-gradient(90deg,#fdf8ef 0,#fff 55%)}
+.crisis-icon{flex:none;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;font-size:11px;font-weight:900}
+.supply-crisis-row.active .crisis-icon{background:#f7dede;color:#a13c3c}
+.supply-crisis-row.warn .crisis-icon{background:#faeeda;color:#a1551a}
+.supply-crisis-row b{font-size:12.5px;color:#16305c;margin-right:6px}
+.supply-crisis-row small{font-size:12px;color:var(--muted);display:inline}
+.supply-crisis-row em{font-style:normal;margin-left:auto;font-size:11px;color:#98a3b8;white-space:nowrap;max-width:34%;overflow:hidden;text-overflow:ellipsis}
+
 /* 行业动态时间线（2026-09-25）：NPC 入场/传闻/并购/退场的产业变迁记录 */
 .competition-lifecycle{grid-column:1/-1}
 .lifecycle-timeline{list-style:none;margin:0;padding:0;display:grid;gap:2px;max-height:340px;overflow:auto}

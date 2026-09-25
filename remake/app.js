@@ -132,7 +132,29 @@ ecoOptions='<option value="">通用平台 · 不享受生态加成（也无需�
   // 简化（2026-09-22）：自研产品只有一条出货路径——委托代工（ODM）。
   // 代工单价已含物料与人工（挂工资指数与年代指数），两个月交付，不占产线；
   // 采购中心与生产基地的界面入口已全部移除。
-  function odmPanel(){var o=state.operations,rows=(o.products||[]).filter(function(p){return p.status!=='retired'});if(!rows.length)return '';
+  // 供应链动态横幅（2026-09-25）：分物料危机的预警/进行中/即将结束三态，
+  // 数据来自 OperationsGame.supplyCrisisFactor（纯读，与 quote 同源——所见即所扣）。
+  function supplyChainBanner(){
+    if(!window.OperationsGame||!OperationsGame.supplyCrisisFactor)return '';
+    var mats=['chip','display','media'],names={chip:'芯片组',display:'显示模组',media:'包装介质'},items=[];
+    mats.forEach(function(id){
+      var act=OperationsGame.activeSupplyCrisis(state,id),warn=OperationsGame.warningSupplyCrisis(state,id);
+      act.forEach(function(c){
+        var serial=c.startYear*12+c.startMonth-1,now=state.year*12+state.month-1,left=serial+c.months-now;
+        items.push({tone:'active',icon:'危',name:names[id],line:c.title+' · 报价 ×'+c.priceFactor+(c.deliveryPlus?' · 交付 +'+c.deliveryPlus+' 月':'')+' · 剩余 '+left+' 个月',note:c.story});
+      });
+      warn.forEach(function(c){
+        items.push({tone:'warn',icon:'警',name:names[id],line:c.title+' · '+c.story,note:'尚未生效，现在备料按当前报价锁定'});
+      });
+    });
+    if(!items.length)return '';
+    return '<section class="supply-crisis-banner">'+items.map(function(x){
+      return '<div class="supply-crisis-row '+x.tone+'"><span class="crisis-icon">'+x.icon+'</span><div><b>'+safe(x.name)+'</b><small>'+safe(x.line)+'</small></div><em>'+safe(x.note)+'</em></div>';
+    }).join('')+'</section>';
+  }
+  function odmPanel(){var o=state.operations,rows=(o.products||[]).filter(function(p){return p.status!=='retired'});
+    var crisisBanner=supplyChainBanner();
+    if(!rows.length)return crisisBanner;
     var capacity=OperationsGame.odmCapacity(state),transit=(o.odmOrders||[]).reduce(function(n,x){return n+(x.qty||0)},0),soft=rows.filter(function(p){return OperationsGame.isSoftProduct(p.type)}),hard=rows.filter(function(p){return !OperationsGame.isSoftProduct(p.type)});
     // 2026-09-25：软性产品（软件/游戏）改走"复制发行"——即时入库；硬件保持 ODM 代工。
     var softBlock=soft.length?'<section class="panel odm-panel"><div class="panel-title"><h2>复制发行</h2><a>软件与游戏 · 当天入库</a></div>'+
@@ -142,7 +164,7 @@ ecoOptions='<option value="">通用平台 · 不享受生态加成（也无需�
       hard.map(function(p){var q=OperationsGame.odmQuote(state,p.id,1000);return '<article class="odm-row"><div><b>'+safe(p.name)+'</b><small>库存 '+p.inventory+' 件 · 代工单价 '+money(q.unit)+'（含物料与人工，两个月交付）</small></div><div class="odm-row-action"><input id="odm-'+p.id+'" type="number" min="100" max="10000" step="1" value="200" aria-label="'+safe(p.name)+'代工数量"><button onclick="GameRemake.reviewOdmOrder(\''+p.id+'\')">代工下单</button></div></article>'}).join('')+
       ((o.odmOrders||[]).length?'<div class="odm-transit">'+o.odmOrders.map(function(x){return '<div class="odm-order-row"><span class="status good">运输中</span><div><b>'+safe(x.name)+'</b><small>'+safe(x.id)+' · '+x.qty.toLocaleString()+' 件</small></div><strong>'+x.monthsLeft+' 个月<small>预计到货</small></strong></div>'}).join('')+'</div>':'')+
       '<div class="map-tip">'+(transit?('在途代工 '+transit+' 件，到货后自动入库。'):'代工订单不占产线，确认后不可撤销。')+'</div></section>':'';
-    return softBlock+hardBlock}
+    return crisisBanner+softBlock+hardBlock}
   function historyCycleView(){
 var e=state.progression.economy,purchaseImpact=Math.round((OperationsGame.effectiveSupplyMultiplier(state)-1)*1000)/10,p=e.pending,eventOptions=ProgressionGame.eventOptions(state),macro=ProgressionGame.macroOptions(state),used=e.strategyMonth===state.year+'-'+state.month,statusText={official:'国家统计局年度数据',proxy:'官方替代指标',provisional:'官方阶段数据',scenario:'经营情景值'}[e.cpiStatus]||'数据待核验';
     var event=p?'<section class="panel history-event"><header><div><span class="status warn">待决策 · '+p.year+'年'+p.month+'月</span><h2>'+safe(p.title)+'</h2><p>'+safe(p.desc)+'</p></div><b>'+(p.sourceType==='official'?'真实历史节点':'产业情景')+'</b></header><div class="history-choices">'+Object.keys(eventOptions).map(function(id){var x=eventOptions[id];return '<button '+(state.cash<x.cost?'disabled':'')+' onclick="GameRemake.reviewHistoryEvent(\''+id+'\')"><b>'+x.name+'</b><strong>'+money(x.cost)+'</strong><small>'+x.effect+'</small></button>'}).join('')+'</div><div class="map-tip">历史节点来自公开资料；经营选项和结果属于游戏模拟，只能确认一次。</div></section>':'<section class="panel history-event resolved"><header><div><span class="status good">本期已处理</span><h2>'+e.climate+'</h2><p>当前没有待处理的历史节点，可根据宏观指标调整本月经营。</p></div><b>经营正常</b></header></section>';
