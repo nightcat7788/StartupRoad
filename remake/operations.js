@@ -722,11 +722,29 @@ var types={
   // 未登记在表里的题材（旧存档自建的 key）一律视为已解锁，老档不会因新增机制卡死。
   var themeUnlocks={
     'hardware-pc':{office:{from:1984},creative:{from:1984},education:{from:1984},portable:{from:1994},netdevice:{from:1996},smartdevice:{from:2013},iotnode:{from:2015},aidevice:{from:2020}},
-    'hardware-game':{console:{from:1989},handheld:{from:2001},arcade:{from:1984},peripheral:{from:1990},vr:{from:2016},controller:{from:2012},developer:{from:1989},service:{from:2015}},
-    software:{documents:{from:1984},finance:{from:1984},design:{from:1984},industry:{from:1990},internet:{from:1996},mobile:{from:2009},cloud:{from:2013},aiapp:{from:2022}},
-    'game-pc':{strategy:{from:1984},action:{from:1984},puzzle:{from:1984},edutainment:{from:1988},rpg:{from:1994},online:{from:2001},handheld:{from:2008},esports:{from:2013}},
-    'game-gameconsole':{strategy:{from:1989},action:{from:1989},rpg:{from:1990},party:{from:1994},online:{from:2001},arcade:{from:1984},fighting:{from:1992},simulation:{from:1996}}
+    'hardware-game':{console:{from:1989},handheld:{from:2001},arcade:{from:1984,to:2001},peripheral:{from:1990},vr:{from:2016},controller:{from:2012},developer:{from:1989},service:{from:2015}},
+    software:{documents:{from:1984,to:2004},finance:{from:1984,to:2012},design:{from:1984,to:2005},industry:{from:1990},internet:{from:1996},mobile:{from:2009},cloud:{from:2013},aiapp:{from:2022}},
+    'game-pc':{strategy:{from:1984},action:{from:1984},puzzle:{from:1984},edutainment:{from:1988,to:1999},rpg:{from:1994},online:{from:2001,to:2013},handheld:{from:2008},esports:{from:2013}},
+    'game-gameconsole':{strategy:{from:1989},action:{from:1989},rpg:{from:1990},party:{from:1994},online:{from:2001,to:2013},arcade:{from:1984,to:2001},fighting:{from:1992},simulation:{from:1996}}
   };
+  // 时代淘汰（2026-09-25）：题材 to（退出年代）到期 = 市场不再需要这个品类。
+  // 史实锚定：DOS 文档软件让位办公套件（documents 2004）/ 单机财务被 SaaS 取代
+  // （finance 2012）/ 照排设计软件退场（design 2005）/ 街机衰亡（arcade 2001）/
+  // 学习机退场（edutainment 1999）/ 早期网游让位手游（online 2013）。
+  // 缺省 to = 长青题材（策略/动作/益智/RPG 等玩法类不随年代死）。
+  // 三段式：过时前 12 月「时代预警」→ 过时即「停产清库存」（不再补产/续经销，
+  // 仍可售既有库存）→ 连续 6 月零销量自动「时代退市」（无 rep 惩罚——
+  // 不是经营失误，是时代变了；与主动退市 rep-2 区分）。
+  function themeObsolete(state, product){
+    var table = themeUnlocks[product && product.type];
+    if(!table || !product || !product.theme) return null;
+    var row = table[product.theme];
+    if(!row || !row.to) return null;
+    // 已过时：驱动停产/退市；临近（前一年）：仅驱动预警。
+    if(state.year >= row.to) return { theme: product.theme, toYear: row.to, yearsLate: state.year - row.to, warning: false };
+    if(state.year === row.to - 1) return { theme: product.theme, toYear: row.to, yearsLate: 0, warning: true };
+    return null;
+  }
   // 老 key 别名——确保概念预览等机制兼容老存档的 type=hardware / type=game
   audienceFit.hardware=audienceFit['hardware-pc'];
   audienceFit.game=audienceFit['game-pc'];
@@ -1235,6 +1253,46 @@ function deferOrderPayment(state,id){var q=payablePreview(state,id,'defer'),purc
     if(notices)notices.push('本月自研售后计提 ¥'+total.toLocaleString()+'（在保 '+rows.reduce(function(n,x){return n+x.covered},0)+' 件）');
     return {total:total,rows:rows};
   }
+  // 时代淘汰月结（2026-09-25）：三段式推进——预警 / 停产 / 自动退市。
+  // 幂等：哨兵存 product.themeFlags；连续 6 月零销量才退市（清库存窗口）。
+  function settleThemeObsolescence(state, notices){
+    var o = state.operations;
+    (o.products || []).forEach(function(p){
+      if(p.status !== 'active' && p.status !== 'obsolete') return;
+      var ob = themeObsolete(state, p);
+      if(!ob) return;
+      // 预警：过时前一年提示一次（只提醒，不断产）
+      if(ob.warning){
+        if(!p.obsoleteWarned){
+          p.obsoleteWarned = true;
+          notices.push('【时代预警】《' + p.name + '》所属品类（' + (p.themeName || ob.theme) + '）将在 ' + ob.toYear + ' 年退出主流市场，请提前规划迭代');
+          p.lifecycleHistory.unshift({date: state.year + '年' + state.month + '月', text: '品类时代预警：' + ob.toYear + ' 年退出主流市场'});
+        }
+        return;
+      }
+      // 过时：进入停产清库存
+      if(p.status === 'active'){
+        p.status = 'obsolete';
+        p.obsoleteSince = state.months;
+        p.zeroSalesMonths = 0;
+        notices.push('【时代淘汰】《' + p.name + '》所属品类（' + (p.themeName || ob.theme) + '）已退出主流市场 · 停止补产与经销续约，库存仍可销售，清完即止');
+        p.lifecycleHistory.unshift({date: state.year + '年' + state.month + '月', text: '品类过时，停产清库存'});
+      }
+      // 自动退市：连续 6 月零销量
+      if(p.status === 'obsolete'){
+        var lastSale = (p.salesHistory || [])[0];
+        var soldThisMonth = lastSale && lastSale.date === state.year + '年' + state.month + '月' ? lastSale.qty : 0;
+        p.zeroSalesMonths = soldThisMonth > 0 ? 0 : (p.zeroSalesMonths || 0) + 1;
+        if(p.zeroSalesMonths >= 6){
+          p.status = 'retired';
+          p.retiredAt = state.year + '年' + state.month + '月';
+          p.retireReason = 'era';
+          p.lifecycleHistory.unshift({date: p.retiredAt, text: '时代退市：品类退出主流市场，连续半年零销量'});
+          notices.push('【时代退市】《' + p.name + '》正式退出历史舞台（时代变迁，无声誉影响）');
+        }
+      }
+    });
+  }
   // 供应危机月结播报（2026-09-25）：每条危机三个节点各播一次——
   // 预警（生效前 warnMonths 个月）/ 开始 / 结束。哨兵集合存 o.crisisNotified，幂等。
   function settleSupplyCrisis(state,notices){
@@ -1266,6 +1324,7 @@ function deferOrderPayment(state,id){var q=payablePreview(state,id,'defer'),purc
     settleAnnualAward(state,notices);
     settleAfterSales(state,notices);
     settleSupplyCrisis(state,notices);
+    settleThemeObsolescence(state,notices);
     if(proposalNotice)notices.push(proposalNotice);
     o.orders.forEach(function(purchase){if(purchase.status!=='in_transit')return;purchase.monthsLeft--;if(purchase.monthsLeft>0)return;if(!purchase.resolvedRisk&&purchase.riskRoll>=purchase.reliability){purchase.status='exception';purchase.hadException=true;purchase.issue=purchase.riskRoll%2?'交付延期':'供应缺货';var stats=o.supplierStats[purchase.supplierId];if(stats)stats.exceptions++;notices.push(purchase.id+' '+purchase.issue+'，需要处理');return}if(completeOrder(state,purchase))notices.push(materials[purchase.materialId].name+'到货 '+purchase.qty);else notices.push(purchase.id+' 到货待付尾款 ¥'+purchase.balance.toLocaleString())});
     o.orders=o.orders.filter(function(x){return x.status!=='delivered'});
@@ -1329,7 +1388,7 @@ function deferOrderPayment(state,id){var q=payablePreview(state,id,'defer'),purc
   }
   function licenseRoyaltyQuote(state){var o=state.operations||{},products=o.products||[];var total=0;products.forEach(function(p){if(!p||p.status==='retired'||!p.licenseInbound)return;var rate=Number(p.licenseInbound.rate);if(!Number.isFinite(rate)||rate<=0)return;var _rev=Number(p.revenue)||0,_monthsLeft=(state.months-Number(p.licenseInbound.signedMonth||state.months));if(_monthsLeft<0)return;var _royalty=Math.round(_rev*rate);if(_royalty<=0)return;total+=_royalty});return total}
   function settleAll(state){return settleMonth(state).concat(settleOdm(state))}
-  window.OperationsGame={supplyCrises:supplyCrises,activeSupplyCrisis:activeSupplyCrisis,warningSupplyCrisis:warningSupplyCrisis,supplyCrisisFactor:supplyCrisisFactor,commercialProjectStep:commercialProjectStep,commercialSupportPreview:commercialSupportPreview,arrangeCommercialSupport:arrangeCommercialSupport,commercialProjectOffers:commercialProjectOffers,commercialProjectPreview:commercialProjectPreview,materials:materials,types:types,themes:themes,modes:modes,launchPlans:launchPlans,proposalPlans:proposalPlans,featurePlans:featurePlans,prototypePlans:prototypePlans,decisionFor:decisionFor,routes:routes,audiences:audiences,platforms:platforms,typeName:typeName,availableTypes:availableTypes,availablePlatforms:availablePlatforms,nameAvailability:nameAvailability,conceptPreview:conceptPreview,proposalResearchPreview:proposalResearchPreview,startProposalResearch:startProposalResearch,settleProposalResearch:settleProposalResearch,productStartPreview:productStartPreview,decisions:decisions,focusPlans:focusPlans,salesTeamBoost:salesTeamBoost,supplierPlans:supplierPlans,ensure:ensure,quote:quote,effectiveSupplyMultiplier:effectiveSupplyMultiplier,purchasePreview:purchasePreview,order:order,inventoryAuditPreview:inventoryAuditPreview,confirmInventoryAudit:confirmInventoryAudit,supplierDirectory:supplierDirectory,supplierPerformance:supplierPerformance,supplierPolicyPreview:supplierPolicyPreview,applySupplierPolicy:applySupplierPolicy,orderExceptionPreview:orderExceptionPreview,resolveOrderException:resolveOrderException,payablePreview:payablePreview,payOrderBalance:payOrderBalance,prepayOrderBalance:prepayOrderBalance,deferOrderPayment:deferOrderPayment,monthlyFocusPreview:monthlyFocusPreview,chooseMonthlyFocus:chooseMonthlyFocus,completeMonthlyFocus:completeMonthlyFocus,startProduct:startProduct,cancelProject:cancelProject,projectTeam:projectTeam,setProjectAllocation:setProjectAllocation,setMode:setMode,setProjectWeights:setProjectWeights,defaultResearchWeights:defaultResearchWeights,researchWeightBudget:researchWeightBudget,prototypeGatePreview:prototypeGatePreview,resolvePrototypeGate:resolvePrototypeGate,milestonePreview:milestonePreview,resolveMilestone:resolveMilestone,reviewScore:reviewScore,researchMonthlyQuote:researchMonthlyQuote,testPreview:testPreview,addTest:addTest,releasePreview:releasePreview,release:release,productionQuote:productionQuote,queueProduction:queueProduction,qualityCosts:qualityCosts,qualityContactPreview:qualityContactPreview,qualityResolutionPreview:qualityResolutionPreview,contactQualityCustomers:contactQualityCustomers,resolveQualityIncident:resolveQualityIncident,lineCost:lineCost,expandLine:expandLine,settleMonth:settleMonth};
+  window.OperationsGame={themeObsolete:themeObsolete,themeUnlocks:themeUnlocks,supplyCrises:supplyCrises,activeSupplyCrisis:activeSupplyCrisis,warningSupplyCrisis:warningSupplyCrisis,supplyCrisisFactor:supplyCrisisFactor,commercialProjectStep:commercialProjectStep,commercialSupportPreview:commercialSupportPreview,arrangeCommercialSupport:arrangeCommercialSupport,commercialProjectOffers:commercialProjectOffers,commercialProjectPreview:commercialProjectPreview,materials:materials,types:types,themes:themes,modes:modes,launchPlans:launchPlans,proposalPlans:proposalPlans,featurePlans:featurePlans,prototypePlans:prototypePlans,decisionFor:decisionFor,routes:routes,audiences:audiences,platforms:platforms,typeName:typeName,availableTypes:availableTypes,availablePlatforms:availablePlatforms,nameAvailability:nameAvailability,conceptPreview:conceptPreview,proposalResearchPreview:proposalResearchPreview,startProposalResearch:startProposalResearch,settleProposalResearch:settleProposalResearch,productStartPreview:productStartPreview,decisions:decisions,focusPlans:focusPlans,salesTeamBoost:salesTeamBoost,supplierPlans:supplierPlans,ensure:ensure,quote:quote,effectiveSupplyMultiplier:effectiveSupplyMultiplier,purchasePreview:purchasePreview,order:order,inventoryAuditPreview:inventoryAuditPreview,confirmInventoryAudit:confirmInventoryAudit,supplierDirectory:supplierDirectory,supplierPerformance:supplierPerformance,supplierPolicyPreview:supplierPolicyPreview,applySupplierPolicy:applySupplierPolicy,orderExceptionPreview:orderExceptionPreview,resolveOrderException:resolveOrderException,payablePreview:payablePreview,payOrderBalance:payOrderBalance,prepayOrderBalance:prepayOrderBalance,deferOrderPayment:deferOrderPayment,monthlyFocusPreview:monthlyFocusPreview,chooseMonthlyFocus:chooseMonthlyFocus,completeMonthlyFocus:completeMonthlyFocus,startProduct:startProduct,cancelProject:cancelProject,projectTeam:projectTeam,setProjectAllocation:setProjectAllocation,setMode:setMode,setProjectWeights:setProjectWeights,defaultResearchWeights:defaultResearchWeights,researchWeightBudget:researchWeightBudget,prototypeGatePreview:prototypeGatePreview,resolvePrototypeGate:resolvePrototypeGate,milestonePreview:milestonePreview,resolveMilestone:resolveMilestone,reviewScore:reviewScore,researchMonthlyQuote:researchMonthlyQuote,testPreview:testPreview,addTest:addTest,releasePreview:releasePreview,release:release,productionQuote:productionQuote,queueProduction:queueProduction,qualityCosts:qualityCosts,qualityContactPreview:qualityContactPreview,qualityResolutionPreview:qualityResolutionPreview,contactQualityCustomers:contactQualityCustomers,resolveQualityIncident:resolveQualityIncident,lineCost:lineCost,expandLine:expandLine,settleMonth:settleMonth};
   window.OperationsGame.commercialProjectForecast=commercialProjectForecast;
   Object.assign(window.OperationsGame,{eraIndex:eraIndex,eraAmount:eraAmount,priceBand:priceBand,repriceProducts:repriceProducts});
   Object.assign(window.OperationsGame,{commercialIncidentPreview:commercialIncidentPreview,settleCommercialIncident:settleCommercialIncident,settleCommercialProject:settleCommercialProject,commercialOverduePenalty:commercialOverduePenalty,incidentRisk:incidentRisk});

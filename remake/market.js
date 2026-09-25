@@ -757,7 +757,10 @@ row.licensees=survivors;var mode=patentModes[row.strategy]||patentModes.closed;i
       // P2 牌照需求增益（2026-09-24）：telecom/cloud/payment/dataprotec 按产品平台与受众叠加
       if(own&&window.ReportGame&&ReportGame.licenseDemandBonus)ecoBoost*=ReportGame.licenseDemandBonus(state,own);
     }
-    return priceDemand(state,record,record.price)*(record.conceptDemand||1)*Math.max(.75,Math.min(1.25,(record.marketFit||100)/100))*(record.awardDemandMonths>0?1+(record.awardDemandBonus||0):1)*maintenanceBoost*(record.releasedYear||record.released||record.relaunchedAt?productLifecycle(state,record).factor:1)*ecoBoost;
+    // 时代淘汰（2026-09-25）：obsolete（品类过时停产清库存）需求 ×0.35——
+    // 品类被时代抛弃不是"卖得慢一点"，是没人再要；给清库存窗口但价格重锤。
+    var eraFactor=record.status==='obsolete'?0.35:1;
+    return priceDemand(state,record,record.price)*(record.conceptDemand||1)*Math.max(.75,Math.min(1.25,(record.marketFit||100)/100))*(record.awardDemandMonths>0?1+(record.awardDemandBonus||0):1)*maintenanceBoost*(record.releasedYear||record.released||record.relaunchedAt?productLifecycle(state,record).factor:1)*ecoBoost*eraFactor;
   }
   function dealerCommitment(state,product){return product.source==='own'?state.market.dealers.reduce(function(n,d){return n+(d.productId===product.id&&d.monthsLeft>0?Math.max(0,d.quota):0)},0):0}
   function dealerRisk(state,productId,after){var product=ownProduct(state,productId),reserved=product?dealerCommitment(state,{source:'own',id:productId}):0;return {reserved:reserved,addedShortfall:product?Math.max(0,Math.max(0,reserved-Math.max(0,after))-Math.max(0,reserved-product.inventory)):0}}
