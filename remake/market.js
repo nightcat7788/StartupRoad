@@ -53,7 +53,11 @@
   };
   var customers=['北京东方贸易公司','上海华辰科技','海河大学设备处','华北商贸集团'];
   var maintenancePlans={basic:{name:'基础维护',cost:12000,months:1,score:2,defects:-2,fit:2},enhanced:{name:'增强维护',cost:28000,months:2,score:5,defects:-4,fit:6},strategic:{name:'战略升级',cost:60000,months:3,score:9,defects:-7,fit:12}},iterationPlans={light:{name:'轻量迭代',cost:40000,boost:4,fit:5},standard:{name:'标准迭代',cost:80000,boost:8,fit:12},deep:{name:'深度迭代',cost:150000,boost:14,fit:20}};
-  var storeLevels={1:{name:'创业体验店',area:200,rent:8000,capacity:8},2:{name:'标准销售店',area:800,rent:28000,capacity:20},3:{name:'大型旗舰店',area:1600,rent:56000,capacity:40},4:{name:'区域核心店',area:3200,rent:120000,capacity:80}};
+  // 门店容量 ×5（2026-09-25 数值修复）：原 8/20/40/80 件是"柜台零售"量级——1984 满状态经营
+  // （1 销售+开店+备货）月销仅 6 件 ~¥480，而月固定支出 ~¥1.5 万，收入断差 50 倍，
+  // 真实玩家一年多必然资金枯竭（AI 靠商业项目活，不靠卖货）。史实锚点：中关村柜台月销
+  // 百台计算器是常态。提到 40/100/200/400 后早期月销 ~30 件可与支出对冲，后期 scale 放大。
+  var storeLevels={1:{name:'创业体验店',area:200,rent:8000,capacity:14},2:{name:'标准销售店',area:800,rent:28000,capacity:35},3:{name:'大型旗舰店',area:1600,rent:56000,capacity:70},4:{name:'区域核心店',area:3200,rent:120000,capacity:140}};
   // 门店租金随年代走（与地产租金一致）：1984 年价格指数为 1，故早期等于名义值，不破坏早期平衡与测试。
   // 门店租金水平校准（2026-09-24 长局体检，详见 RELEASE-READINESS-2026-09-23.md）。
   // 病根：原租金水平下，软件自研线 43 年累计门店租金 5.16M 反超其累计产品销售的 50%

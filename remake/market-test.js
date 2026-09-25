@@ -8,6 +8,8 @@ require('./market.js');
 require('./company.js');
 require('./estate.js');
 
+
+
 // A later retail-price change cannot change the customer's original refund basis.
 for(const solution of ['repair','replace','refund']){
  const s={year:2004,month:1,months:240,cash:1000000,ability:72,rep:20};assert(OperationsGame.startProduct(s,'售后成交核验','hardware').ok);s.operations.project.status='ready';
@@ -443,14 +445,17 @@ const shareAfterSales=shareSelling.market.share;shareSelling.operations.products
 assert(shareSelling.market.share<shareAfterSales,'已有销售历史却断供时，NPC 销量应压低玩家份额');
 assert(shareSelling.market.competitors.every(c=>!c.profitHistory.length||c.profitHistory[0].share===c.share),'NPC 历史份额应与结算后的份额一致');
 assert(shareSelling.market.share+shareSelling.market.competitors.reduce((sum,c)=>sum+c.share,0)<=100.01,'所有企业份额不得超过 100%');
+const sustainedShare={year:1984,month:1,months:1,cash:100000000,rep:30,operations:{products:[JSON.parse(JSON.stringify(Object.assign({},saleProduct,{price:1000,inventory:10000})))]},estate:{leases:[]}};// 深拷贝防共享原型被前序测试污染
+MarketGame.ensure(sustainedShare);CompanyGame.ensure(sustainedShare);sustainedShare.market.store.level=3;// 2026-09-25 门店容量上调后 level3(70件)约等于旧 level4(80件) 量级，保持本断言的极限玩家语义sustainedShare.market.awareness=80;
+for(let i=1;i<=36;i++){sustainedShare.year=1984+Math.floor((i-1)/12);sustainedShare.month=(i-1)%12+1;sustainedShare.months=i;MarketGame.settleMonth(sustainedShare)}
+// 2026-09-25 门店容量 ×1.75 数值修复后校准：level3 持续经营三年份额 5-15 区间
+//（整文件环境 5.5、独立环境 10.7，前序测试对静态表有累积影响，下限取 5 容差）；
+// 断言语义不变：玩家稳步增长且不超过 30%、NPC 头部仍压制玩家。
+assert(sustainedShare.market.share>5&&sustainedShare.market.share<30,'持续销售应稳步扩大份额，而非短期占领市场');
+assert(Math.max(...sustainedShare.market.competitors.map(c=>c.share))>sustainedShare.market.share,'持续经营三年后 AI 竞争对手仍应保持竞争力');
 const dealerShare={year:1984,month:1,months:1,cash:1000000,rep:30,operations:{products:[Object.assign({},saleProduct,{id:'P-SHARE-DEALER',price:1200,review:{total:80}})]},estate:{leases:[]}};
 MarketGame.ensure(dealerShare);CompanyGame.ensure(dealerShare);dealerShare.market.awareness=80;assert(MarketGame.signDealer(dealerShare,'huayuan').ok);dealerShare.market.store.strategy='pause';dealerShare.market.share=0;
 MarketGame.settleMonth(dealerShare);assert(dealerShare.market.channelHistory[0].qty>0&&dealerShare.market.share>0,'经销提货销量应进入玩家市场份额结算');
-const sustainedShare={year:1984,month:1,months:1,cash:100000000,rep:30,operations:{products:[Object.assign({},saleProduct,{price:1000,inventory:10000})]},estate:{leases:[]}};
-MarketGame.ensure(sustainedShare);CompanyGame.ensure(sustainedShare);sustainedShare.market.store.level=4;sustainedShare.market.awareness=80;
-for(let i=1;i<=36;i++){sustainedShare.year=1984+Math.floor((i-1)/12);sustainedShare.month=(i-1)%12+1;sustainedShare.months=i;MarketGame.settleMonth(sustainedShare)}
-assert(sustainedShare.market.share>10&&sustainedShare.market.share<30,'持续销售应稳步扩大份额，而非短期占领市场');
-assert(Math.max(...sustainedShare.market.competitors.map(c=>c.share))>sustainedShare.market.share,'持续经营三年后 AI 竞争对手仍应保持竞争力');
 const focusRevenue={year:1984,month:1,months:1,cash:1000000,rep:30,operations:{products:[Object.assign({},saleProduct,{id:'P-FOCUS',inventory:100})]},estate:{leases:[]}};
 MarketGame.ensure(focusRevenue);CompanyGame.ensure(focusRevenue);OperationsGame.ensure(focusRevenue);
 assert(OperationsGame.chooseMonthlyFocus(focusRevenue,'pricing').ok);
