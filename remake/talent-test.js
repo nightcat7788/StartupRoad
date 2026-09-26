@@ -569,3 +569,20 @@ console.log('PASS 股权激励：门槛/士气+15/12月免疫/激励池计提');
   }
 }
 console.log('PASS 绩效淘汰：连续 2 月 C 解除劳动合同 / 普通招募标定不误伤');
+
+// ── 老档缺 level 防线（2026-09-26 全面体检发现）──
+{
+  const s={year:2000,month:1,months:100,cash:100000,rep:30,
+    market:{competitors:[],orders:[],deliveries:[],dealers:[],tickets:[],campaigns:[],agencyHistory:[],channelHistory:[],dealerFailures:[],campaignResultQueue:[]},
+    operations:{products:[],orders:[],receipts:[],history:[]},
+    report:{months:[],chronicle:[]},talent:null};
+  TalentGame.ensure(s);
+  TalentGame.hireOrdinary(s,'研发部');
+  const e=s.talent.employees[0];
+  delete e.level; // 模拟老档缺失
+  TalentGame.ensure(s); // 月结/加载都会过 ensure
+  assert.equal(e.level,1,'ensure 应补齐缺失 level');
+  assert.ok(Number.isFinite(TalentGame.performanceScore(e)),'补齐后评分必须是有限数');
+  assert.equal(TalentGame.performanceRating(TalentGame.performanceScore(e)),'B','普通员工不得因缺字段判 C');
+}
+console.log('PASS 老档缺 level 防线：ensure 兜底 + 评分有限');

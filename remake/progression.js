@@ -151,7 +151,7 @@
   function climate(year){var era=climates.reduce(function(current,item){return year>=item.from?item:current},climates[0]),price=prices[year]||{value:0,metric:'经营情景值',period:year+'年',status:'scenario'};return {name:era.name,demand:era.demand,cpi:price.value,metric:price.metric||'全国居民消费价格',period:price.period||year+'年全年',status:price.status||'official'}}
   function priceIndex(year){var target=Math.max(1984,Math.min(2026,Number(year)||1984)),factor=1;for(var y=1985;y<=target;y++)factor*=1+(prices[y]?prices[y].value:0)/100;return Math.round(factor*1000)/1000}
   function triggerEvent(state){var p=state.progression,e=p.economy,event=events[state.year+'-'+state.month];if(!event||e.pending||e.seen.indexOf(event.id)>=0)return null;e.pending=Object.assign({year:state.year,month:state.month},event);e.seen.push(event.id);if(event.world){var w=event.world;e.worldEffects.push({id:event.id,title:event.title,demand:w.demand||0,sentiment:w.sentiment||0,purchase:w.purchase||0,monthsLeft:w.months||12})}return e.pending}
-  function ensure(state){if(!state.progression)state.progression={distressMonths:0,ended:false,sandbox:false,result:null,milestones:[]};var p=state.progression;if(!Array.isArray(p.milestones))p.milestones=[];if(!Number.isFinite(p.distressMonths))p.distressMonths=0;if(!p.economy)p.economy={pending:null,seen:[],history:[],strategyMonth:'',supplyLockMonths:0,moraleShieldMonths:0,worldEffects:[]};var e=p.economy,c=climate(state.year);if(!Array.isArray(e.seen))e.seen=[];if(!Array.isArray(e.history))e.history=[];if(!Array.isArray(e.worldEffects))e.worldEffects=[];if(!Number.isFinite(e.supplyLockMonths))e.supplyLockMonths=0;if(!Number.isFinite(e.moraleShieldMonths))e.moraleShieldMonths=0;e.climate=c.name;e.cpi=c.cpi;e.cpiMetric=c.metric;e.cpiPeriod=c.period;e.cpiStatus=c.status;e.demand=c.demand;e.purchaseImpact=e.supplyLockMonths?0:c.cpi;triggerEvent(state);return state}
+  function ensure(state){if(!state.progression)state.progression={distressMonths:0,ended:false,sandbox:false,result:null,milestones:[]};var p=state.progression;if(!Array.isArray(p.milestones))p.milestones=[];if(!Number.isFinite(p.distressMonths))p.distressMonths=0;if(!p.economy)p.economy={pending:null,seen:[],history:[],strategyMonth:'',supplyLockMonths:0,moraleShieldMonths:0,worldEffects:[]};var e=p.economy,c=climate(state.year);if(!Array.isArray(e.seen))e.seen=[];if(!Array.isArray(e.history))e.history=[];if(!Array.isArray(e.worldEffects))e.worldEffects=[];e.worldEffects=e.worldEffects.filter(function(w){return w&&typeof w==='object'&&Number.isFinite(w.monthsLeft)});if(!Number.isFinite(e.supplyLockMonths))e.supplyLockMonths=0;if(!Number.isFinite(e.moraleShieldMonths))e.moraleShieldMonths=0;e.climate=c.name;e.cpi=c.cpi;e.cpiMetric=c.metric;e.cpiPeriod=c.period;e.cpiStatus=c.status;e.demand=c.demand;e.purchaseImpact=e.supplyLockMonths?0:c.cpi;triggerEvent(state);return state}
   // 通用三项为默认应对；危机事件可在 events 表内定制 options。选项效果统一走 effects 词汇表：
   // supplyLock / moraleShield / rep / awareness / share（未销售不生效并明示）/ morale / mitigate。
   var defaultOptionDefs={
@@ -236,8 +236,8 @@
     // 1. 世界事件（当月触发 + 生效中的持续影响）
     var ev=events[period];
     if(ev&&p.economy&&p.economy.seen.indexOf(ev.id)>=0)items.push({cat:'世界事件',tone:ev.world?'impact':'info',text:ev.title+(ev.world?'（'+worldEffectSummary(ev.world)+' · '+ev.world.months+'个月）':'')});
-    (p.economy&&p.economy.worldEffects||[]).filter(function(w){return w.monthsLeft>0}).forEach(function(w){
-      if(!ev||w.title!==ev.title)items.push({cat:'持续影响',tone:'impact',text:w.title+' 剩余 '+w.monthsLeft+' 个月（'+worldEffectSummary(w)+'）'});
+    (p.economy&&p.economy.worldEffects||[]).filter(function(w){return w&&w.monthsLeft>0}).forEach(function(w){
+      if(!ev||w.title!==ev.title)items.push({cat:'持续影响',tone:'impact',text:(w.title||'未命名影响')+' 剩余 '+w.monthsLeft+' 个月（'+worldEffectSummary(w)+'）'});
     });
     // 2. 时代淘汰预警与到期（题材寿命）
     if(window.OperationsGame&&window.OperationsGame.availableThemes){

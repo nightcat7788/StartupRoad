@@ -161,3 +161,18 @@ console.log('PROGRESSION SIM PASS · official price series / sourced historical 
   assert.ok(!bodyOf(appSrc,'operationsConsoleView').includes('bulletinBoard()'),'经营台不应再渲染公告板');
 }
 console.log('PASS 公告板：世界影响按实际维度展示 · 位置在园区地图页');
+
+// ── 健壮性防线（2026-09-26 全面体检发现）：老档缺字段/脏数据不得崩──
+{
+  // worldEffects 脏元素：null / 缺 title / 缺 monthsLeft 都不进公告板
+  const s=state();ProgressionGame.ensure(s);
+  s.progression.economy.worldEffects.push(null,{title:'缺月数'},{monthsLeft:5},null);
+  const b=ProgressionGame.bulletin(s);
+  assert.ok(b.items.every(i=>!/undefined|NaN/.test(i.text)),'公告板脏数据不得渲染出 undefined/NaN');
+  assert.ok(b.items.some(i=>i.text.includes('未命名影响')&&i.text.includes('剩余 5 个月')),'缺 title 的有效影响应兜底显示');
+  assert.ok(!b.items.some(i=>i.text.includes('缺月数')),'缺 monthsLeft 的元素不得进列表');
+  // ensure 清洗：再次 ensure 后 null 元素被滤掉
+  ProgressionGame.ensure(s);
+  assert.ok(!s.progression.economy.worldEffects.some(w=>!w),'ensure 应清洗 null worldEffect');
+}
+console.log('PASS 健壮性：公告板脏数据防线');
