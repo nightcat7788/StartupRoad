@@ -84,6 +84,26 @@
 .bulletin-item.bulletin-good .bulletin-cat{background:#0f6e56}
 @media(max-width:900px){.bulletin-board{padding:12px 12px 10px}.bulletin-head h3{font-size:13px}.bulletin-text{white-space:normal}}
 
+/* 自研产品维护台（2026-09-26，用户反馈）：维护/迭代直达入口。行内布局——
+   左信息右操作，触控按钮 min-height 44px 走项目惯例；archive/迭代对退市
+   产品依然可用（续作/重新上市是产品线复活的正路）。 */
+.own-product-care{margin-bottom:12px}
+.care-list{display:grid;gap:6px;padding:4px 0}
+.care-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:#fbfdff}
+.care-row:hover{border-color:#9cc4ee}
+.care-info{min-width:0}
+.care-info b{display:block;color:#0a3d90;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.care-info small{display:block;margin-top:2px;color:var(--muted);font-size:10.5px}
+.care-row .status{flex:0 0 auto}
+.care-actions{display:flex;gap:5px}
+.care-btn{min-height:44px;padding:4px 12px;border:1px solid var(--blue);border-radius:6px;background:#fff;color:var(--blue);font-size:11.5px;font-weight:700;cursor:pointer}
+.care-btn:hover:not(:disabled){background:#edf6ff}
+.care-btn:disabled{border-color:#c9d3df;color:#98a6b8;background:#f0f3f7;cursor:default}
+.care-btn.secondary{border-color:#a9c4e4;color:#33578f}
+.care-more{width:calc(100% - 20px);margin:2px 10px 10px;min-height:36px;border:0;border-radius:6px;background:transparent;color:var(--blue);font-size:11.5px;font-weight:700;text-align:left;cursor:pointer}
+.care-more:hover{text-decoration:underline}
+@media(max-width:760px){.care-row{grid-template-columns:minmax(0,1fr) auto}.care-row .status{display:none}.care-actions{grid-column:1/-1;justify-content:flex-end}}
+
 /* 经营托管面板（2026-09-25）：长局机械操作交给管理层 */
 .automation-panel{grid-column:1/-1}
 .automation-note{font-size:11.5px;color:var(--muted);line-height:1.55;margin:0 0 10px}
