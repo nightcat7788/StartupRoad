@@ -9,7 +9,7 @@ for(const decision of [null,'invest','decline']){
   Object.assign(EstateGame.find(s,'A-03'),{name:'合同到期测试楼',use:'retail',style:'glass',floors:1});
   assert(EstateGame.listForRent(s,'A-03',1,'market').ok);
   EstateGame.unitAt(EstateGame.find(s,'A-03'),1).listing.chance=100;
-  EstateGame.settleMonth(s);assert.equal(s.cash,1000000,'签约月不提前收租');
+  EstateGame.settleMonth(s);assert.equal(s.cash,1000000,'签约月不提前收租');EstateGame.unitAt(EstateGame.find(s,'A-03'),1).tenant.noAutoRenew=true;EstateGame.unitAt(EstateGame.find(s,'A-03'),1).tenant.noClose=true;// 验证到期与扩租处理：豁免生态随机（自动续约/倒闭，2026-09-26 新机制）
   const duration=decision==='invest'?18:decision==='decline'?15:12;
   for(let i=1;i<=duration;i++){
     const lot=EstateGame.find(s,'A-03');lot.condition=100;s.months=i;
@@ -40,7 +40,7 @@ for(const remaining of [0,-1]){
 
 // Floor operation is exclusive: vacant, self-use, listed or rented.
 for(const mode of ['tenant','listing']){
-  const unit={floor:1};unit[mode]=mode==='tenant'?{name:'租户',rent:1800,monthsLeft:1,monthsHeld:4,expansionHandled:true}:{planId:'market',rent:1800,chance:0};
+  const unit={floor:1};unit[mode]=mode==='tenant'?{name:'租户',rent:1800,monthsLeft:1,monthsHeld:4,expansionHandled:true,noAutoRenew:true,noClose:true}:{planId:'market',rent:1800,chance:0};
   const s={year:2000,month:1,cash:1000000,estate:{lots:[{id:'A-03',owner:'player',use:'rnd',floors:1,floorUses:['mixed'],units:[unit]}]}};
   assert.equal(EstateGame.researchBonus(s),0,'出租或挂牌楼层不能重复提供自用研发加成');
   assert.equal(EstateGame.officeCapacityBonus(s),0,'出租或挂牌楼层不能重复提供公司工位');
