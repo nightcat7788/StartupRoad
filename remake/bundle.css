@@ -1274,20 +1274,24 @@ button:disabled{cursor:not-allowed}
 .agency-svc-empty,.agency-svc-full{font-size:12px;color:var(--muted);line-height:1.6;padding:4px 0}
 .agency-services-dialog h3{margin:14px 0 6px;font-size:13px;color:#16305c}
 
-/* 园区公告板（2026-09-26 挪入园区地图页并补样式——此前挂在经营台顶是裸 div，
-   一行行文字无卡片结构；挪进 .park-map-page（两列 grid）后必须 grid-column:1/-1
-   跨满整行，否则会被塞进 1fr 主列，把地图行挤变形、地点标签相互重叠）。 */
-.bulletin-board{grid-column:1/-1;display:flex;align-items:center;gap:14px;min-height:44px;padding:8px 14px;border:1px solid #bcd8ef;border-radius:7px;background:#f3f9ff}
-.bulletin-head{display:flex;align-items:center;gap:8px;white-space:nowrap;color:#07358a;font-weight:900;font-size:13px}
-.bulletin-count{color:#5274a6;font-size:11px;font-weight:700}
-.bulletin-list{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0;padding:0;list-style:none;min-width:0}
-.bulletin-item{display:flex;align-items:center;gap:6px;font-size:11px;color:#33507e;white-space:nowrap;max-width:100%}
-.bulletin-cat{padding:1px 7px;border-radius:9px;background:#0864df;color:#fff;font-size:10px;font-weight:900}
+/* 园区公告板（2026-09-26 挪入园区地图页；同日二次排版：玩家反馈"太挤"。
+   原单行 flex 把标题/计数/条目全塞一行，字号 11px 且间距 6px。改为两段式：
+   标题行独占（SVG 旗标 + 标题 + 计数徽章），条目流另起一行，12px 字号、
+   行距 10px、条目间距 20px。grid-column:1/-1 必须保留（两列 grid 跨行）。 */
+.bulletin-board{grid-column:1/-1;display:flex;flex-direction:column;gap:10px;padding:14px 16px 12px;border:1px solid #bcd8ef;border-radius:9px;background:#f3f9ff}
+.bulletin-head{display:flex;align-items:center;gap:10px}
+.bulletin-head-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:8px;background:#0864df;color:#fff;flex:0 0 auto}
+.bulletin-head-icon .estate-icon{width:19px;height:19px}
+.bulletin-head h3{margin:0;color:#07358a;font-size:14px;font-weight:900;letter-spacing:.3px}
+.bulletin-count{margin-left:auto;padding:2px 10px;border-radius:10px;background:#e3efff;color:#33578f;font-size:11px;font-weight:700;white-space:nowrap}
+.bulletin-list{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;margin:0;padding:0;list-style:none;min-width:0}
+.bulletin-item{display:flex;align-items:center;gap:8px;max-width:100%;min-height:22px}
+.bulletin-cat{padding:2px 9px;border-radius:10px;background:#0864df;color:#fff;font-size:11px;font-weight:900;white-space:nowrap;flex:0 0 auto}
+.bulletin-text{font-size:12px;line-height:1.5;color:#33507e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bulletin-item.bulletin-impact .bulletin-cat{background:#b3541e}
 .bulletin-item.bulletin-warn .bulletin-cat{background:#a32d2d}
 .bulletin-item.bulletin-good .bulletin-cat{background:#0f6e56}
-.bulletin-text{overflow:hidden;text-overflow:ellipsis}
-@media(max-width:900px){.bulletin-board{flex-direction:column;align-items:flex-start;gap:6px}.bulletin-list{flex-direction:column;align-items:flex-start;gap:4px}.bulletin-item{white-space:normal}}
+@media(max-width:900px){.bulletin-board{padding:12px 12px 10px}.bulletin-head h3{font-size:13px}.bulletin-text{white-space:normal}}
 
 /* 经营托管面板（2026-09-25）：长局机械操作交给管理层 */
 .automation-panel{grid-column:1/-1}

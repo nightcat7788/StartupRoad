@@ -136,7 +136,7 @@ function parseSave(raw){try{var v=raw&&JSON.parse(raw);if(v&&v.version===1){if(!
     var rows=b.items.slice(0,12).map(function(i){
       return '<li class="bulletin-item '+(tones[i.tone]||'')+'"><span class="bulletin-cat">'+safe(i.cat)+'</span><span class="bulletin-text">'+safe(i.text)+'</span></li>';
     }).join('');
-    return '<section class="bulletin-board" aria-label="当月动态公告板"><div class="bulletin-head"><h3>📣 '+b.year+' 年 '+b.month+' 月 · 园区公告板</h3><span class="bulletin-count">'+b.items.length+' 条动态</span></div><ul class="bulletin-list">'+rows+'</ul></section>';
+    return '<section class="bulletin-board" aria-label="当月动态公告板"><header class="bulletin-head"><span class="bulletin-head-icon">'+estateIcon('flag')+'</span><h3>'+b.year+' 年 '+b.month+' 月 · 园区公告板</h3><span class="bulletin-count">'+b.items.length+' 条动态</span></header><ul class="bulletin-list">'+rows+'</ul></section>';
   }
   function operationsConsoleView(){var o=state.operations,m=state.market,f=state.companyFinance,preview=monthEndPreview(),tasks=operationsRiskEntries(),filtered=tasks.filter(function(x){return operationsTaskFilter==='all'||x.category===operationsTaskFilter}),urgent=tasks.filter(function(x){return x.severity==='urgent'}).length,receivables=f.receivables.filter(function(x){return x.status!=='collected'}),sales=m.orders.filter(function(x){return x.status==='open'||x.status==='overdue'}),filters={all:'全部',operations:'经营',finance:'财务',procurement:'备货',research:'研发',talent:'团队'},labels={operations:'经营',finance:'财务',procurement:'备货',research:'研发',talent:'团队'},severity={urgent:'紧急',attention:'关注',decision:'待决策'},// 第五项是这一环的状态：blocked=卡着要处理 / active=进行中 / 空=常态。
 // 六格此前完全同色，玩家看不出自己卡在哪一步，只能逐格点进去找。
