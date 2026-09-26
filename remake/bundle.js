@@ -4402,7 +4402,11 @@ if(result.repGain)state.rep+=result.repGain;
     deliver:{name:'订单自动交付',desc:'有可交付订单时批量交付（deliverBatch）',on:false},
     officeRenew:{name:'办公室自动续租',desc:'租约剩 ≤3 个月时自动续租（含欠租结清）',on:false},
     monthlyFocus:{name:'月度重点自动执行',desc:'未手动选择时自动执行上月同款重点',on:false},
-    agencyRenew:{name:'代理合同自动续约',desc:'到期合约定价不变自动续约（涨价则挂起等人工）',on:false}
+    agencyRenew:{name:'代理合同自动续约',desc:'到期合约定价不变自动续约（涨价则挂起等人工）',on:false},
+    // 2026-09-26 第二批：甩卖窗口不等人 / 自研维护 / 过时清库
+    distressBuy:{name:'甩卖物业自动接盘',desc:'园区甩卖窗口内且现金充足时自动低价接盘（省 25-30%）',on:false},
+    maintain:{name:'自研产品自动维护',desc:'上市满 18 个月的自研产品自动安排版本维护（延长生命周期）',on:false},
+    scrapObsolete:{name:'过时库存自动清理',desc:'停产清库存期产品自动折价清仓（50%×售价）',on:false}
   };
   function automationConfig(state){
     var s=ensure(state).system;
@@ -4478,6 +4482,48 @@ if(result.repGain)state.rep+=result.repGain;
               if(r3&&r3.ok)note('[托管] 《'+a.name+'》已按原价自动续约');
             }else note('[托管] 《'+a.name+'》续约条款涨价，已挂起等待人工决策');
           }
+        });
+      }catch(e){}
+    }
+    // 6. 甩卖物业自动接盘（2026-09-26）：窗口不等人，现金充足才出手。
+    if(cfg.distressBuy.on&&window.EstateGame&&EstateGame.distressQuote){
+      try{
+        var lotIds=(state.estate&&state.estate.lots||[]).filter(function(l){return l.owner==='npc'}).map(function(l){return l.id});
+        lotIds.forEach(function(lid){
+          var q=EstateGame.distressQuote(state,lid);
+          if(q&&q.ok){
+            var safety=(state.companyFinance&&state.companyFinance.safetyCash)||0;
+            if(q.afterCash>=safety){
+              var r4=EstateGame.buyDistressedLot(state,lid);
+              if(r4.ok)note('[托管] '+r4.message);
+            }
+          }
+        });
+      }catch(e){}
+    }
+    // 7. 自研产品自动维护（2026-09-26）：上市满 18 月自动续命——版本维护是机械动作。
+    if(cfg.maintain.on&&window.OperationsGame&&OperationsGame.maintainProduct){
+      try{
+        ((state.operations&&state.operations.products)||[]).forEach(function(pr){
+          if(pr.status!=='active'||!pr.releasedYear)return;
+          var ageMonths=(state.year-pr.releasedYear)*12+state.month;
+          if(ageMonths>=18&&(pr.maintenanceCount||0)<3){
+            var r5=OperationsGame.maintainProduct(state,pr.id);
+            if(r5&&r5.ok)note('[托管] 《'+pr.name+'》自动版本维护：'+(r5.message||'').slice(0,30));
+          }
+        });
+      }catch(e){}
+    }
+    // 8. 过时库存自动清理（2026-09-26）：停产清库存期折价出清，别让库存躺着。
+    if(cfg.scrapObsolete.on&&window.MarketGame&&MarketGame.liquidateAgencyInventory){
+      try{
+        (state.market.agencies||[]).filter(function(a){return a.status==='obsolete'&&a.inventory>0}).forEach(function(a){
+          var r6=MarketGame.liquidateAgencyInventory(state,a.id,a.inventory);
+          if(r6&&r6.ok)note('[托管] '+r6.message);
+        });
+        ((state.operations&&state.operations.products)||[]).filter(function(pr){return pr.status==='obsolete'&&pr.inventory>0}).forEach(function(pr){
+          // 自研过时产品：无现成清仓函数——走库存清理检查的快速通道（liquidate 仅代理），
+          // 自研暂不托管（清仓涉及 trackCopy 资产核算，属战略决策边界）。
         });
       }catch(e){}
     }
