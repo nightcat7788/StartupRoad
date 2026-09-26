@@ -1078,4 +1078,42 @@ console.log('OPERATIONS SIM PASS · proposal research / project team allocation 
   const arcade={id:'G2',type:'game',platform:'arcade'};
   assert.equal(OperationsGame.platformCommission(s,arcade).rate,.05,'arcade .08→.05');
 }
+// ── 产品类别下拉不得出现重名选项（2026-09-26 修 bug）──
+// 背景：types 表末尾用普通赋值挂了 'hardware'/'game' 两个老 key 别名（供老存档
+// 运行时兜底读取）。普通赋值让它们变成可枚举属性，Object.keys(types) 由 5 涨到
+// 7，产品类别下拉里「兼容机硬件」「电脑游戏」各重复一次——两个选项 value 不同
+// 却指向同一份配置，玩家无从分辨。别名已改为不可枚举，此处守株。
+{
+  for (const year of [1984,1994,2009,2023]) {
+    const s={version:2,company:'类别表',ceoName:'c',year,month:1,months:(year-1984)*12,cash:500000,rep:50,current:null,history:[],messages:1};
+    EstateGame.ensure(s);OperationsGame.ensure(s);
+    const list=OperationsGame.availableTypes(s);
+    const names=list.map(x=>x.name);
+    const dup=names.filter((v,i)=>names.indexOf(v)!==i);
+    assert.equal(dup.length,0,year+' 年产品类别有重名选项：'+dup.join(','));
+    assert.equal(list.length,5,year+' 年产品类别应为 5 项，实为 '+list.length);
+    assert.deepEqual([...new Set(list.map(x=>x.id))].sort(),[...list.map(x=>x.id)].sort(),year+' 年类别 id 重复');
+  }
+  // 老 key 兜底读取仍须生效（不可枚举 ≠ 不可读）
+  const s2={version:2,company:'别名',ceoName:'c',year:1995,month:1,months:132,cash:500000,rep:50,current:null,history:[],messages:1};
+  EstateGame.ensure(s2);OperationsGame.ensure(s2);
+  assert.equal(OperationsGame.typeName('hardware',1995),'多媒体电脑','老 key hardware 兜底失效');
+  assert.equal(OperationsGame.typeName('game',1995),'光盘电脑游戏','老 key game 兜底失效');
+}
+console.log('PASS 产品类别下拉无重名 · 老 key 兜底仍生效');
+// themes / themeUnlocks 等表同样挂过 'hardware'/'game' 普通赋值别名（2026-09-26
+// 修 bug：可枚举别名会让题材表在枚举时算两遍）。此处守住"不再回归"。
+{
+  for (const table of ['themes','themeUnlocks']) {
+    const obj=OperationsGame[table];
+    assert.ok(obj,'OperationsGame.'+table+' 应导出');
+    assert.equal(Object.keys(obj).filter(function(k){return k==='hardware'||k==='game'}).length,0,table+' 仍暴露可枚举的老 key 别名');
+    assert.ok(obj.hardware&&obj.game,table+' 老 key 兜底读取失效');
+  }
+  assert.equal(Object.keys(OperationsGame.themes).length,5,'themes 应为 5 个规范键，实为 '+Object.keys(OperationsGame.themes).length);
+  assert.equal(OperationsGame.canonicalType('game'),'game-pc','canonicalType 未归一化 game');
+  assert.equal(OperationsGame.canonicalType('hardware'),'hardware-pc','canonicalType 未归一化 hardware');
+  assert.equal(OperationsGame.canonicalType('software'),'software','canonicalType 不应动规范键');
+}
+console.log('PASS 配置表无可枚举老 key · canonicalType 归一化正确');
 console.log('PASS gamepub 游戏平台分成 -3pp');

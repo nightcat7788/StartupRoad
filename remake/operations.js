@@ -249,8 +249,12 @@ var types={
   };
   // 老 key 别名（确保任何残留的 'hardware'/'game' 字符串都能读到正确配置）；
   // 注：products.type 字段迁移由 hydrate() 完成，这里只兜底运行时引用。
-  types.hardware=types['hardware-pc'];
-  types.game=types['game-pc'];
+  // 2026-09-26 修 bug：普通赋值会把这两个 key 变成可枚举属性，令
+  // Object.keys(types) 由 5 涨到 7 —— 产品类别下拉里「兼容机硬件」「电脑游戏」
+  // 各重复一次（两项 value 不同却指向同一配置，玩家无从分辨）。改为不可枚举：
+  // 读取兜底照旧生效，但不再进入任何基于 Object.keys 的枚举（下拉/选项表）。
+  if(!Object.getOwnPropertyDescriptor(types,'hardware'))Object.defineProperty(types,'hardware',{value:types['hardware-pc'],enumerable:false,writable:false,configurable:true});
+  if(!Object.getOwnPropertyDescriptor(types,'game'))Object.defineProperty(types,'game',{value:types['game-pc'],enumerable:false,writable:false,configurable:true});
   // 三轨分化（2026-09-22）：软件 / 硬件 / 游戏 不再只是"同一条研发管的三种皮肤"。
   // 资料依据：①老版本 数值设计文档-M0.11.md `selfCostRate` = 软件 .10 / 游戏 .15 / 游戏机 .42 / 硬件 .55；
   //          ②老版本 SELF_RESEARCH_PLAN.md §4「品类的重点差异」表（主要开发难点 / 主要商业约束）；
@@ -746,17 +750,17 @@ var types={
     if(state.year === row.to - 1) return { theme: product.theme, toYear: row.to, yearsLate: 0, warning: true };
     return null;
   }
-  // 老 key 别名——确保概念预览等机制兼容老存档的 type=hardware / type=game
-  audienceFit.hardware=audienceFit['hardware-pc'];
-  audienceFit.game=audienceFit['game-pc'];
-  platformFit.hardware=platformFit['hardware-pc'];
-  platformFit.game=platformFit['game-pc'];
-  themes.hardware=themes['hardware-pc'];
-  themes.game=themes['game-pc'];
-  themeFit.hardware=themeFit['hardware-pc'];
-  themeFit.game=themeFit['game-pc'];
-  themeUnlocks.hardware=themeUnlocks['hardware-pc'];
-  themeUnlocks.game=themeUnlocks['game-pc'];
+  // 老 key 别名——确保概念预览等机制兼容老存档的 type=hardware / type=game。
+  // 2026-09-26 修 bug：原先是普通赋值，五个别名键全部可枚举。themes 表一旦被
+  // 枚举（Object.keys(themes)）就会把「兼容机硬件」类题材/适配表算两遍；产品
+  // 类别下拉更因此直接重复。现在统一改为不可枚举：读取兜底照旧，但任何
+  // Object.keys 枚举都看不到它们。新增表请沿用 defineAlias 这个写法。
+  function defineAlias(table,legacy,canonical){Object.defineProperty(table,legacy,{value:table[canonical],enumerable:false,writable:false,configurable:true})}
+  defineAlias(audienceFit,'hardware','hardware-pc');defineAlias(audienceFit,'game','game-pc');
+  defineAlias(platformFit,'hardware','hardware-pc');defineAlias(platformFit,'game','game-pc');
+  defineAlias(themes,'hardware','hardware-pc');defineAlias(themes,'game','game-pc');
+  defineAlias(themeFit,'hardware','hardware-pc');defineAlias(themeFit,'game','game-pc');
+  defineAlias(themeUnlocks,'hardware','hardware-pc');defineAlias(themeUnlocks,'game','game-pc');
   function themeRule(type,key){return (themeUnlocks[type]||{})[key]||null}
   // 年代 + 进度双门槛判定。返回 {ok,reason,from,needReleased,released}。
   function themeUnlocked(state,type,key){
@@ -792,6 +796,11 @@ var types={
   function researchStage(year){var y=Number(year)||1984;return window.HistoryGame&&y<=2026?HistoryGame.currentTechnology(y).year:y}
   function typeName(type,year){var t=types[type];if(!t)return '';return t.eras.reduce(function(name,era){return Number(year)>=era.from?era.name:name},t.name)}
   function availableTypes(state){return Object.keys(types).map(function(id){return {id:id,name:typeName(id,state.year)}})}
+  // 老 key 归一化（2026-09-26）：历史产品数据仍用 'hardware'/'game' 老 key，
+  // 而 types 表的规范键是 'hardware-pc'/'game-pc'。别名只存在于不可枚举属性上
+  // （不再出现在下拉里），凡是"把历史产品的 type 回填进界面"的地方都必须先
+  // 过一遍这里的归一化，否则 select 赋一个不存在的 option 会静默失效。
+  function canonicalType(id){return id==='hardware'?'hardware-pc':id==='game'?'game-pc':id}
   function availablePlatforms(state){return Object.keys(platforms).filter(function(id){return state.year>=platformYears[id]}).map(function(id){return {id:id,name:platforms[id],from:platformYears[id]}})}
   function nameAvailability(name,year){var blocked=futureNameTerms.find(function(rule){return year<rule.from&&rule.pattern.test(name)});return blocked?{ok:false,message:'该产品名称所代表的技术需到 '+blocked.from+' 年后才可立项'}:{ok:true,message:''}}
   // 年代指数：自研链路的所有名义值（立项费、研发月费、产线投资、物料价、产品定价）统一挂到它上面。
@@ -1401,7 +1410,7 @@ function deferOrderPayment(state,id){var q=payablePreview(state,id,'defer'),purc
   }
   function licenseRoyaltyQuote(state){var o=state.operations||{},products=o.products||[];var total=0;products.forEach(function(p){if(!p||p.status==='retired'||!p.licenseInbound)return;var rate=Number(p.licenseInbound.rate);if(!Number.isFinite(rate)||rate<=0)return;var _rev=Number(p.revenue)||0,_monthsLeft=(state.months-Number(p.licenseInbound.signedMonth||state.months));if(_monthsLeft<0)return;var _royalty=Math.round(_rev*rate);if(_royalty<=0)return;total+=_royalty});return total}
   function settleAll(state){return settleMonth(state).concat(settleOdm(state))}
-  window.OperationsGame={themeObsolete:themeObsolete,themeUnlocks:themeUnlocks,supplyCrises:supplyCrises,activeSupplyCrisis:activeSupplyCrisis,warningSupplyCrisis:warningSupplyCrisis,supplyCrisisFactor:supplyCrisisFactor,commercialProjectStep:commercialProjectStep,commercialSupportPreview:commercialSupportPreview,arrangeCommercialSupport:arrangeCommercialSupport,commercialProjectOffers:commercialProjectOffers,commercialProjectPreview:commercialProjectPreview,materials:materials,types:types,themes:themes,modes:modes,launchPlans:launchPlans,proposalPlans:proposalPlans,featurePlans:featurePlans,prototypePlans:prototypePlans,decisionFor:decisionFor,routes:routes,audiences:audiences,platforms:platforms,typeName:typeName,availableTypes:availableTypes,availablePlatforms:availablePlatforms,nameAvailability:nameAvailability,conceptPreview:conceptPreview,proposalResearchPreview:proposalResearchPreview,startProposalResearch:startProposalResearch,settleProposalResearch:settleProposalResearch,productStartPreview:productStartPreview,decisions:decisions,focusPlans:focusPlans,salesTeamBoost:salesTeamBoost,supplierPlans:supplierPlans,ensure:ensure,quote:quote,effectiveSupplyMultiplier:effectiveSupplyMultiplier,purchasePreview:purchasePreview,order:order,inventoryAuditPreview:inventoryAuditPreview,confirmInventoryAudit:confirmInventoryAudit,supplierDirectory:supplierDirectory,supplierPerformance:supplierPerformance,supplierPolicyPreview:supplierPolicyPreview,applySupplierPolicy:applySupplierPolicy,orderExceptionPreview:orderExceptionPreview,resolveOrderException:resolveOrderException,payablePreview:payablePreview,payOrderBalance:payOrderBalance,prepayOrderBalance:prepayOrderBalance,deferOrderPayment:deferOrderPayment,monthlyFocusPreview:monthlyFocusPreview,chooseMonthlyFocus:chooseMonthlyFocus,completeMonthlyFocus:completeMonthlyFocus,startProduct:startProduct,cancelProject:cancelProject,projectTeam:projectTeam,setProjectAllocation:setProjectAllocation,setMode:setMode,setProjectWeights:setProjectWeights,defaultResearchWeights:defaultResearchWeights,researchWeightBudget:researchWeightBudget,prototypeGatePreview:prototypeGatePreview,resolvePrototypeGate:resolvePrototypeGate,milestonePreview:milestonePreview,resolveMilestone:resolveMilestone,reviewScore:reviewScore,researchMonthlyQuote:researchMonthlyQuote,testPreview:testPreview,addTest:addTest,releasePreview:releasePreview,release:release,productionQuote:productionQuote,queueProduction:queueProduction,qualityCosts:qualityCosts,qualityContactPreview:qualityContactPreview,qualityResolutionPreview:qualityResolutionPreview,contactQualityCustomers:contactQualityCustomers,resolveQualityIncident:resolveQualityIncident,lineCost:lineCost,expandLine:expandLine,settleMonth:settleMonth};
+  window.OperationsGame={themeObsolete:themeObsolete,themeUnlocks:themeUnlocks,supplyCrises:supplyCrises,activeSupplyCrisis:activeSupplyCrisis,warningSupplyCrisis:warningSupplyCrisis,supplyCrisisFactor:supplyCrisisFactor,commercialProjectStep:commercialProjectStep,commercialSupportPreview:commercialSupportPreview,arrangeCommercialSupport:arrangeCommercialSupport,commercialProjectOffers:commercialProjectOffers,commercialProjectPreview:commercialProjectPreview,materials:materials,types:types,themes:themes,modes:modes,launchPlans:launchPlans,proposalPlans:proposalPlans,featurePlans:featurePlans,prototypePlans:prototypePlans,decisionFor:decisionFor,routes:routes,audiences:audiences,platforms:platforms,typeName:typeName,canonicalType:canonicalType,availableTypes:availableTypes,availablePlatforms:availablePlatforms,nameAvailability:nameAvailability,conceptPreview:conceptPreview,proposalResearchPreview:proposalResearchPreview,startProposalResearch:startProposalResearch,settleProposalResearch:settleProposalResearch,productStartPreview:productStartPreview,decisions:decisions,focusPlans:focusPlans,salesTeamBoost:salesTeamBoost,supplierPlans:supplierPlans,ensure:ensure,quote:quote,effectiveSupplyMultiplier:effectiveSupplyMultiplier,purchasePreview:purchasePreview,order:order,inventoryAuditPreview:inventoryAuditPreview,confirmInventoryAudit:confirmInventoryAudit,supplierDirectory:supplierDirectory,supplierPerformance:supplierPerformance,supplierPolicyPreview:supplierPolicyPreview,applySupplierPolicy:applySupplierPolicy,orderExceptionPreview:orderExceptionPreview,resolveOrderException:resolveOrderException,payablePreview:payablePreview,payOrderBalance:payOrderBalance,prepayOrderBalance:prepayOrderBalance,deferOrderPayment:deferOrderPayment,monthlyFocusPreview:monthlyFocusPreview,chooseMonthlyFocus:chooseMonthlyFocus,completeMonthlyFocus:completeMonthlyFocus,startProduct:startProduct,cancelProject:cancelProject,projectTeam:projectTeam,setProjectAllocation:setProjectAllocation,setMode:setMode,setProjectWeights:setProjectWeights,defaultResearchWeights:defaultResearchWeights,researchWeightBudget:researchWeightBudget,prototypeGatePreview:prototypeGatePreview,resolvePrototypeGate:resolvePrototypeGate,milestonePreview:milestonePreview,resolveMilestone:resolveMilestone,reviewScore:reviewScore,researchMonthlyQuote:researchMonthlyQuote,testPreview:testPreview,addTest:addTest,releasePreview:releasePreview,release:release,productionQuote:productionQuote,queueProduction:queueProduction,qualityCosts:qualityCosts,qualityContactPreview:qualityContactPreview,qualityResolutionPreview:qualityResolutionPreview,contactQualityCustomers:contactQualityCustomers,resolveQualityIncident:resolveQualityIncident,lineCost:lineCost,expandLine:expandLine,settleMonth:settleMonth};
   window.OperationsGame.commercialProjectForecast=commercialProjectForecast;
   Object.assign(window.OperationsGame,{eraIndex:eraIndex,eraAmount:eraAmount,priceBand:priceBand,repriceProducts:repriceProducts});
   Object.assign(window.OperationsGame,{commercialIncidentPreview:commercialIncidentPreview,settleCommercialIncident:settleCommercialIncident,settleCommercialProject:settleCommercialProject,commercialOverduePenalty:commercialOverduePenalty,incidentRisk:incidentRisk});
