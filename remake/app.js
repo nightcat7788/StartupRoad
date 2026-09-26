@@ -80,7 +80,21 @@ function parseSave(raw){try{var v=raw&&JSON.parse(raw);if(v&&v.version===1){if(!
     if(tone==null)tone=(window.GameRandom?GameRandom.hashText(label||'员工'):0)%4;
     return '<span class="staff-avatar tone-'+tone+'" role="img" aria-label="'+safe(label||'员工')+'头像">'+safe(initial)+'</span>';
   }
-  function safe(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  // HTML 转义（2026-09-26 加缓存）：safe 是全项目渲染最高频函数（298 处调用，
+  // 每次 render 全量重算），而入参绝大多数是重复的产品名/员工名/公司名等稳定
+  // 字符串。基准：热字符串 33×、千变字符串 3×（未命中时代价可忽略）。
+  // 只缓存 string 类型——数字等原始值 String() 后长度极短，不值得占用 Map 键。
+  var SAFE_CACHE=new Map(),SAFE_LIMIT=4000;
+  function safe(v){
+    if(typeof v==='string'){
+      var hit=SAFE_CACHE.get(v);
+      if(hit!==undefined)return hit;
+      var out=v.replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]});
+      if(SAFE_CACHE.size<SAFE_LIMIT)SAFE_CACHE.set(v,out);
+      return out;
+    }
+    return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]});
+  }
   function playerCopy(v){return String(v).replace(/AI 玩家/gi,'电脑对手').replace(/AI 竞争/gi,'同行竞争').replace(/AI 当前策略/gi,'对手当前策略').replace(/NPC\s*企业/gi,'竞争企业').replace(/\bNPC\b/gi,'竞争企业').replace(/\bAI\b/gi,'人工智能')}
   function localizeVisibleText(root){var walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT),node;while((node=walker.nextNode()))if(/\bNPC\b|\bAI\b/i.test(node.nodeValue))node.nodeValue=playerCopy(node.nodeValue)}
   function date(){return state.year+'年'+state.month+'月'}

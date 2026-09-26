@@ -10,6 +10,7 @@ import {readFile, writeFile} from 'node:fs/promises';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
+import {gzipSync} from 'node:zlib';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const sourceDir=join(root,'remake');
@@ -96,8 +97,13 @@ async function build(){
   const next=rewrite(withoutCss,parseTags(withoutCss,scriptRe),js.list,`  <script src="${JS_BUNDLE}" data-sources="%SOURCES%"></script>\n`);
   await writeFile(join(sourceDir,CSS_BUNDLE),cssText);
   await writeFile(join(sourceDir,JS_BUNDLE),jsText);
+  // 预压缩产物（2026-09-26）：静态服务开 gzip_static 可直接回传，省运行时压缩；
+  // gzip 压缩级别取 zlib 默认（6），与常见 nginx 预期一致。file:// 直开不受影响。
+  await writeFile(join(sourceDir,CSS_BUNDLE+'.gz'),gzipSync(Buffer.from(cssText,'utf8')));
+  await writeFile(join(sourceDir,JS_BUNDLE+'.gz'),gzipSync(Buffer.from(jsText,'utf8')));
   await writeFile(entry,next);
-  console.log(`REMAKE BUNDLE PASS · ${css.list.length} 个样式表 → ${CSS_BUNDLE} · ${js.list.length} 个脚本 → ${JS_BUNDLE} · 首屏阻塞请求 ${css.list.length+js.list.length+1} → 3`);
+  const saved=Math.round((1-(gzipSync(Buffer.from(cssText,'utf8')).length+gzipSync(Buffer.from(jsText,'utf8')).length)/(cssText.length+jsText.length))*100);
+  console.log(`REMAKE BUNDLE PASS · ${css.list.length} 个样式表 → ${CSS_BUNDLE} · ${js.list.length} 个脚本 → ${JS_BUNDLE} · 首屏阻塞请求 ${css.list.length+js.list.length+1} → 3 · 预压缩 .gz 同步产出（传输省 ~${saved}%）`);
   return {changed:true,css:css.list.length,js:js.list.length};
 }
 
