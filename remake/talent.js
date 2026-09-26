@@ -45,10 +45,10 @@
   function arrears(state){var t=ensure(state).talent;return t.ceo.arrears+t.employees.reduce(function(n,e){return n+(e.arrears||0)},0)}
   function payArrears(state){var amount=arrears(state);if(!amount)return {ok:false,message:'当前没有欠薪'};if(state.cash<amount)return {ok:false,message:'现金不足以补发全部欠薪'};Cash.change(state,-amount,'工资补发');state.talent.ceo.arrears=0;state.talent.employees.forEach(function(e){e.arrears=0});state.talent.history.unshift({date:state.year+'年'+state.month+'月',text:'已补发欠薪 '+amount.toLocaleString()+' 元'});return {ok:true,message:'欠薪已全部补发'}}
   function improveAbility(state,amount,dept){ensure(state).talent.employees.filter(function(e){return !dept||e.dept===dept}).forEach(function(e){e.ability=Math.min(100,e.ability+amount)});sync(state);return state.ability}
-  function hire(state,id){ensure(state);var t=state.talent,c=t.candidates.find(function(x){return x.id===id});if(!c)return {ok:false,message:'候选人不存在'};if(t.employees.length>=capacity(state))return {ok:false,message:'办公工位不足，无法入职'};if(window.CompanyGame&&CompanyGame.officeSeatAvailability&&CompanyGame.officeSeatAvailability(state,c.dept)<=0)return {ok:false,message:c.dept+'没有已分配的空闲工位'};var fee=c.salary*2;if(state.cash<fee)return {ok:false,message:'现金不足，无法支付招聘与安置费用'};Cash.change(state, -((fee)), "招聘");t.employees.push({id:'E'+String(t.nextEmployeeId++).padStart(2,'0'),name:c.name,dept:c.dept,role:c.role,talent:c.talent,ability:c.ability,morale:c.morale,salary:c.salary,level:1,arrears:0,quitRisk:0,poachOffer:0,hiredMonth:state.months,history:[state.year+'年'+state.month+'月 入职']});t.candidates=t.candidates.filter(function(x){return x.id!==id});t.history.unshift({date:state.year+'年'+state.month+'月',text:c.name+'加入公司'});sync(state);return {ok:true,message:c.name+'已入职，招聘费用 ¥'+fee.toLocaleString()}}
+  function hire(state,id){ensure(state);var t=state.talent,c=t.candidates.find(function(x){return x.id===id});if(!c)return {ok:false,message:'候选人不存在'};if(t.employees.length>=capacity(state))return {ok:false,message:'办公工位不足，无法入职'};if(window.CompanyGame&&CompanyGame.officeSeatAvailability&&CompanyGame.officeSeatAvailability(state,c.dept)<=0)return {ok:false,message:c.dept+'没有已分配的空闲工位'};var fee=c.salary*2;if(state.cash<fee)return {ok:false,message:'现金不足，无法支付招聘与安置费用'};Cash.change(state, -((fee)), "招聘");t.employees.push({id:'E'+String(t.nextEmployeeId++).padStart(2,'0'),name:c.name,dept:c.dept,role:c.role,talent:c.talent,ability:c.ability,morale:c.morale,salary:c.salary,level:1,arrears:0,quitRisk:0,poachOffer:0,hiredMonth:state.months,traits:rollTraits(state,t.nextEmployeeId),history:[state.year+'年'+state.month+'月 入职']});t.candidates=t.candidates.filter(function(x){return x.id!==id});t.history.unshift({date:state.year+'年'+state.month+'月',text:c.name+'加入公司'});sync(state);return {ok:true,message:c.name+'已入职，招聘费用 ¥'+fee.toLocaleString()}}
   var candidateSurnames=['林','唐','韩','许','沈','蒋','顾','罗','叶','程'],candidateGiven=['宇','悦','峰','宁','岚','辰'];
   function ordinaryQuote(state,dept){var t=ensure(state).talent,role=ordinaryRoles[dept];if(!role)return {ok:false,message:'招聘岗位不存在'};var salary=salaryAtYear(role.salary,state.year),seat=window.CompanyGame&&CompanyGame.officeSeatAvailability?CompanyGame.officeSeatAvailability(state,dept):capacity(state)-t.employees.length,message=t.employees.length>=capacity(state)?'公司工位已满':seat<=0?dept+'没有已分配的空闲工位':state.cash<salary?'现金不足，无法支付入职费用':'';return {ok:!message,message:message,dept:dept,role:role.role,ability:role.ability,morale:role.morale,salary:salary,fee:salary,seat:Math.max(0,seat)}}
-  function hireOrdinary(state,dept){var q=ordinaryQuote(state,dept);if(!q.ok)return q;var t=state.talent,seq=t.nextEmployeeId,name=candidateSurnames[(seq-1)%candidateSurnames.length]+candidateGiven[((seq-1)*2)%candidateGiven.length],employee={id:'E'+String(t.nextEmployeeId++).padStart(2,'0'),name:name,dept:dept,role:q.role,ability:q.ability,morale:q.morale,salary:q.salary,level:1,arrears:0,quitRisk:0,poachOffer:0,hiredMonth:state.months,history:[state.year+'年'+state.month+'月 普通招聘入职']};Cash.change(state, -((q.fee)), "招聘");t.employees.push(employee);t.history.unshift({date:state.year+'年'+state.month+'月',text:name+'通过普通招聘加入公司'});sync(state);return {ok:true,message:name+'已入职，入职费用 ¥'+q.fee.toLocaleString(),employee:employee}}
+  function hireOrdinary(state,dept){var q=ordinaryQuote(state,dept);if(!q.ok)return q;var t=state.talent,seq=t.nextEmployeeId,name=candidateSurnames[(seq-1)%candidateSurnames.length]+candidateGiven[((seq-1)*2)%candidateGiven.length],employee={id:'E'+String(t.nextEmployeeId++).padStart(2,'0'),name:name,dept:dept,role:q.role,ability:q.ability,morale:q.morale,salary:q.salary,level:1,arrears:0,quitRisk:0,poachOffer:0,hiredMonth:state.months,traits:rollTraits(state,t.nextEmployeeId),history:[state.year+'年'+state.month+'月 普通招聘入职']};Cash.change(state, -((q.fee)), "招聘");t.employees.push(employee);t.history.unshift({date:state.year+'年'+state.month+'月',text:name+'通过普通招聘加入公司'});sync(state);return {ok:true,message:name+'已入职，入职费用 ¥'+q.fee.toLocaleString(),employee:employee}}
   function candidateBatch(state){var cycle=state.talent.refreshes;return candidatePool.map(function(c,i){return Object.assign(candidateForYear(c,state.year),{id:'C'+String(cycle).padStart(2,'0')+String(i+1).padStart(2,'0'),name:candidateSurnames[(cycle*3+i)%candidateSurnames.length]+candidateGiven[(cycle+i*2)%candidateGiven.length],ability:Math.max(55,Math.min(96,c.ability+((Random?Random.seeded(state,'candidate|'+cycle+'|'+i,7):((cycle+i)%7))-3)+(state.market&&state.market.recruitBoostNextCycle?4:0)))})})}
   function recruitmentStatus(state){var t=ensure(state).talent,cap=capacity(state),available=Math.max(0,cap-t.employees.length),minimum=t.candidates.length?Math.min.apply(Math,t.candidates.map(function(c){return c.salary*2})):0,mode=!available?'full':!t.candidates.length?'empty':state.cash<minimum?'cash':'ready',refreshCost=Math.round(salaryAtYear(50,state.year)*(window.EstateGame&&EstateGame.zoneEffects?EstateGame.zoneEffects(state).talentRefresh:1));return {mode:mode,capacity:cap,available:available,candidates:t.candidates.length,minimumFee:minimum,refreshCost:refreshCost}}
   function candidateScore(candidate){return Math.round(candidate.ability*.7+candidate.morale*.3)}
@@ -90,11 +90,57 @@
   // ③ 司龄沉淀：满 24/60/120 月分别 +2/+3/+5 有效能力（纯读派生 effectiveAbility，不改 ability 本身），
   //    离职即清零——老员工有真实价值。
   var SYNERGY_ABILITY_GAP=10,SYNERGY_MORALE_GAP=30,POACH_ABILITY_MIN=80,POACH_SALARY_GAP=.15,POACH_RAISE=.2;
+  // 员工个性（2026-09-26 现代规划第一层）：把员工从数值工人变成有性格的人。
+  // 每人入职掷 1-2 个 trait（seeded）；trait 影响：协同相容（搭档/内耗判定升级）、
+  // 士气基线、挖角抗性。纯增量字段，不动 ability/morale 老口径（30+ 测试耦合）。
+  var EMPLOYEE_TRAITS={
+    perfectionist:{name:'完美主义',desc:'交付品质高但节奏慢',synergyWith:['mentor','steady'],conflictWith:['impulsive'],moraleBase:0,diggingResist:.1},
+    mentor:{name:'乐于带人',desc:'团队黏合剂',synergyWith:['steady','eager','perfectionist'],conflictWith:[],moraleBase:2,diggingResist:.15},
+    eager:{name:'冲劲十足',desc:'上手快稳定性差',synergyWith:['mentor','impulsive'],conflictWith:['perfectionist'],moraleBase:1,diggingResist:0},
+    steady:{name:'沉稳可靠',desc:'波动小上限稳',synergyWith:['mentor','perfectionist'],conflictWith:['impulsive'],moraleBase:2,diggingResist:.1},
+    impulsive:{name:'急脾气',desc:'爆发力强易内耗',synergyWith:['eager'],conflictWith:['steady','perfectionist'],moraleBase:-1,diggingResist:0},
+    nightowl:{name:'夜猫子',desc:'独处效率高',synergyWith:[],conflictWith:['eager'],moraleBase:0,diggingResist:.05}
+  };
+  // 入职掷 trait（写路径专用；每员工 1-2 个，seeded）
+  function rollTraits(state,seq){
+    // 防御：裸 state / vm 沙箱（progression-test）下 Random 可能缺——退回无 trait（老存档兼容）。
+    if(!Random||!state||!Number.isFinite(state.months))return [];
+    var pool=Object.keys(EMPLOYEE_TRAITS),count=Random.seeded(state,'traits|'+seq+'|'+state.months,100)<30?2:1,traits=[];
+    for(var i=0;i<count;i++){
+      var pick=pool[Random.seeded(state,'trait-pick|'+seq+'|'+i+'|'+state.months,pool.length)];
+      if(traits.indexOf(pick)<0)traits.push(pick);
+    }
+    return traits;
+  }
+  // 个性相容（纯读）：a/b 返回 +1 相投 / -1 冲突 / 0 无感
+  function traitCompat(a,b){
+    var ta=a.traits||[],tb=b.traits||[];
+    for(var i=0;i<ta.length;i++){
+      var def=EMPLOYEE_TRAITS[ta[i]];
+      if(!def)continue;
+      for(var j=0;j<tb.length;j++){
+        if(def.synergyWith.indexOf(tb[j])>=0)return 1;
+        if(def.conflictWith.indexOf(tb[j])>=0)return -1;
+      }
+    }
+    return 0;
+  }
+  // 挖角抗性加成（纯读）：trait 自带 resist 之和
+  function traitDigResist(e){
+    return (e.traits||[]).reduce(function(n,k){return n+((EMPLOYEE_TRAITS[k]&&EMPLOYEE_TRAITS[k].diggingResist)||0)},0);
+  }
+  // 士气基线加成（纯读）
+  function traitMoraleBase(e){
+    return (e.traits||[]).reduce(function(n,k){return n+((EMPLOYEE_TRAITS[k]&&EMPLOYEE_TRAITS[k].moraleBase)||0)},0);
+  }
   function synergyDelta(deptList){
     // 返回 {pairs, conflicts}：同部门搭档对数与内耗对数
     var pairs=0,conflicts=0;
     for(var i=0;i<deptList.length;i++)for(var j=i+1;j<deptList.length;j++){
       var a=deptList[i],b=deptList[j];
+      var compat=traitCompat(a,b);
+      if(compat>0)pairs++;
+      else if(compat<0)conflicts++;
       if(Math.abs((a.ability||0)-(b.ability||0))<=SYNERGY_ABILITY_GAP)pairs++;
       if(Math.abs((a.morale||0)-(b.morale||0))>=SYNERGY_MORALE_GAP)conflicts++;
     }
@@ -314,7 +360,7 @@
         var syn=synergyByDept[e.dept]||{pairs:0,conflicts:0};
         var synDelta=0;
         if(syn.pairs&&!syn.conflicts)synDelta=1;else if(syn.conflicts&&!syn.pairs)synDelta=-1;
-        var base=e.morale+1+synDelta+leadershipBonus(t.ceo.ability)+developmentBonus-inflation;e.arrears=0;e.morale=Math.max(0,Math.min(100,base+budget.talent));var gain=e.morale-Math.max(0,Math.min(100,base));budgetGain+=gain;if(gain>0)budgetRecipients++;
+        var base=e.morale+1+synDelta+leadershipBonus(t.ceo.ability)+developmentBonus-inflation+traitMoraleBase(e);e.arrears=0;e.morale=Math.max(0,Math.min(100,base+budget.talent));var gain=e.morale-Math.max(0,Math.min(100,base));budgetGain+=gain;if(gain>0)budgetRecipients++;
         if(synDelta&&!synergyNoted[e.dept]){synergyNoted[e.dept]=1;notices.push(e.dept+(synDelta>0?'团队协同良好，士气 +1':'存在士气落差，团队内耗，士气 -1')+'（已并入士气结算）')}
       });
       if(budget.talent)notices.push(!t.employees.length?'人才专项预算未生效：当前没有员工':budgetGain>0?'人才专项预算：'+budgetRecipients+' 名员工获得额外加成，士气合计 +'+budgetGain+'（已计入上下限）':'人才专项预算未产生额外士气增益：受士气上下限约束');
@@ -349,6 +395,6 @@
     sync(state);
     return notices
   }
-  window.TalentGame={quitThreshold:quitThreshold,quitGraceMonths:quitGraceMonths,courses:courses,performancePlans:performancePlans,departments:departments,ordinaryRoles:ordinaryRoles,rejectionReasons:rejectionReasons,ensure:ensure,capacity:capacity,payroll:payroll,hire:hire,ordinaryQuote:ordinaryQuote,hireOrdinary:hireOrdinary,refresh:refresh,renewAnnualMarket:renewAnnualMarket,nationalAnnualWage:nationalAnnualWage,salaryAtYear:salaryAtYear,train:train,performancePeriod:performancePeriod,performanceCost:performanceCost,performanceImpact:performanceImpact,performancePreview:performancePreview,applyPerformancePlan:applyPerformancePlan,salaryPreview:salaryPreview,promotionPreview:promotionPreview,bonusPreview:bonusPreview,raiseSalary:raiseSalary,promote:promote,bonus:bonus,transferPreview:transferPreview,transfer:transfer,dismissPreview:dismissPreview,dismiss:dismiss,settleMonth:settleMonth};
+  window.TalentGame={EMPLOYEE_TRAITS:EMPLOYEE_TRAITS,traitCompat:traitCompat,traitDigResist:traitDigResist,traitMoraleBase:traitMoraleBase,quitThreshold:quitThreshold,quitGraceMonths:quitGraceMonths,courses:courses,performancePlans:performancePlans,departments:departments,ordinaryRoles:ordinaryRoles,rejectionReasons:rejectionReasons,ensure:ensure,capacity:capacity,payroll:payroll,hire:hire,ordinaryQuote:ordinaryQuote,hireOrdinary:hireOrdinary,refresh:refresh,renewAnnualMarket:renewAnnualMarket,nationalAnnualWage:nationalAnnualWage,salaryAtYear:salaryAtYear,train:train,performancePeriod:performancePeriod,performanceCost:performanceCost,performanceImpact:performanceImpact,performancePreview:performancePreview,applyPerformancePlan:applyPerformancePlan,salaryPreview:salaryPreview,promotionPreview:promotionPreview,bonusPreview:bonusPreview,raiseSalary:raiseSalary,promote:promote,bonus:bonus,transferPreview:transferPreview,transfer:transfer,dismissPreview:dismissPreview,dismiss:dismiss,settleMonth:settleMonth};
   Object.assign(window.TalentGame,{arrears:arrears,payArrears:payArrears,leadershipBonus:leadershipBonus,improveAbility:improveAbility,recruitmentStatus:recruitmentStatus,candidateEliminationPreview:candidateEliminationPreview,eliminateCandidate:eliminateCandidate,hasSpecialty:hasSpecialty,quitRiskNote:quitRiskNote,settleQuitRisk:settleQuitRisk,retainPreview:retainPreview,retainEmployee:retainEmployee,synergyDelta:synergyDelta,tenureBonus:tenureBonus,effectiveAbility:effectiveAbility,settleSynergy:settleSynergy,settlePoach:settlePoach,equityStatus:equityStatus,grantEquity:grantEquity,employeeBio:employeeBio,teamBuildingPreview:teamBuildingPreview,runTeamBuilding:runTeamBuilding,settleEquity:settleEquity});
 })();

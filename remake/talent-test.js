@@ -132,7 +132,8 @@ assert.equal(ceoResumed.ability,0);
 assert(TalentGame.hireOrdinary(ceoResumed,'研发部').ok);
 const ceoLedMorale=ceoResumed.talent.employees[0].morale;
 TalentGame.settleMonth(ceoResumed);
-assert.equal(ceoResumed.talent.employees[0].morale,ceoLedMorale+3);
+// 2026-09-26 员工个性：trait 士气基线（impulsive -1 等）并入结算，Δ=3+基线
+assert.equal(ceoResumed.talent.employees[0].morale,ceoLedMorale+3+TalentGame.traitMoraleBase(ceoResumed.talent.employees[0]));
 assert.equal(TalentGame.train(ceoResumed,'CEO','management').ok,true);
 ceoResumed.talent.ceo.ability=100;
 assert.equal(TalentGame.train(ceoResumed,'CEO','management').ok,false);
@@ -141,7 +142,7 @@ TalentGame.ensure(leadership);
 assert(TalentGame.hireOrdinary(leadership,'研发部').ok);
 const moraleBefore=leadership.talent.employees[0].morale;
 TalentGame.settleMonth(leadership);
-assert.equal(leadership.talent.employees[0].morale,moraleBefore+2);
+assert.equal(leadership.talent.employees[0].morale,moraleBefore+2+TalentGame.traitMoraleBase(leadership.talent.employees[0]));
 assert.equal(TalentGame.payroll(leadership),410);
 const maxedEmployee=leadership.talent.employees[0];maxedEmployee.ability=100;
 const cashBeforeMaxedTraining=leadership.cash;
@@ -259,7 +260,7 @@ assert(TalentGame.hire(developmentState,'C05').ok);
 assert(TalentGame.hireOrdinary(developmentState,'研发部').ok);
 const developedMorale=developmentState.talent.employees[1].morale;
 assert(TalentGame.settleMonth(developmentState).some(x=>x.includes('员工发展特长')));
-assert.equal(developmentState.talent.employees[1].morale,developedMorale+4);
+assert.equal(developmentState.talent.employees[1].morale,developedMorale+4+TalentGame.traitMoraleBase(developmentState.talent.employees[1]));
 developmentState.cash=0;
 const unpaidMorale=developmentState.talent.employees[1].morale;
 assert(!TalentGame.settleMonth(developmentState).some(x=>x.includes('员工发展特长')));
@@ -390,6 +391,7 @@ console.log('TALENT SIM PASS · empty start / ordinary and specialist hire / pay
   // 内耗：士气差 ≥30
   const s2={year:2000,month:1,months:1,cash:1000000,rep:30};TalentGame.ensure(s2);s2.talent.ceo.ability=60;
   ['研发部','研发部'].forEach(d=>TalentGame.hireOrdinary(s2,d));
+  s2.talent.employees.forEach(function(e){e.traits=['nightowl']});// 2026-09-26 固定无冲突个性：本测试验证数值内耗（能力/士气差），隔离 trait 相容干扰
   s2.talent.employees[0].morale=90;s2.talent.employees[1].morale=30;
   s2.talent.employees[0].ability=40;s2.talent.employees[1].ability=85; // 能力差 45 非搭档，士气差 60 内耗
   const notes2=TalentGame.settleMonth(s2);

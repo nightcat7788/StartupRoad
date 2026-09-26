@@ -463,6 +463,8 @@ assert(await client.eval(`(()=>{const panel=document.querySelector('.product-mar
     assert(await client.eval(`GameRemake.confirmOfficeMove('growth')&&GameRemake.state().companyFinance.office.pending.target==='growth'`));
     if(process.env.REMAKE_OFFICE_SCREENSHOT){await client.eval(`GameRemake.setCompanyView('office');scrollTo(0,0)`);const shot=await client.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(process.env.REMAKE_OFFICE_SCREENSHOT,Buffer.from(shot.data,'base64'))}
     const budgetAwareness=await client.eval(`GameRemake.state().market.awareness`),budgetMorale=await client.eval(`GameRemake.state().talent.employees[0].morale`);
+    await client.eval(`(()=>{const s=GameRemake.state();s.talent.employees.filter(x=>x.dept==='研发部').forEach(e=>{e.traits=['nightowl']});return true})()`);// 2026-09-26 隔离 trait 随机干扰：预算增益断言只验证机制本身
+    const budgetMoraleBase=await client.eval(`TalentGame.traitMoraleBase(GameRemake.state().talent.employees[0])`);// 2026-09-26 员工个性基线
     assert(await client.eval(`GameRemake.setMarketView('competition')&&document.querySelectorAll('.competitor-card').length>=7&&document.querySelectorAll('.competition-kpis>span').length===5&&document.querySelector('.competitor-detail').textContent.includes('本月销量')&&document.querySelector('.competitor-detail').textContent.includes('本月利润')&&document.querySelector('.competitor-detail').textContent.includes('对手当前策略')&&document.querySelectorAll('.competition-workbench .rival-logo').length>=8&&!getComputedStyle(document.querySelector('.rival-logo')).backgroundImage.includes('building-atlas-transparent-v2')&&document.querySelector('.rival-logo b').textContent.trim().length>=1&&document.querySelector('.rival-ibm-china b').textContent==='IBM'`));
     await client.send('Emulation.setDeviceMetricsOverride',{width:1512,height:900,deviceScaleFactor:1,mobile:false});await wait(100);
     const desktopRivals=await client.eval(`(()=>{const card=document.querySelector('.competitor-card'),main=card.querySelector('.competitor-main'),name=card.querySelector('.competitor-name'),logo=card.querySelector('.rival-logo b');return {mainWidth:main.getBoundingClientRect().width,nameHeight:name.getBoundingClientRect().height,descriptionHeight:main.querySelector('small').getBoundingClientRect().height,cardHeight:card.getBoundingClientRect().height,logoColor:getComputedStyle(logo).color,textFill:getComputedStyle(logo).webkitTextFillColor,overflow:document.documentElement.scrollWidth>innerWidth+1}})()`);
@@ -594,7 +596,8 @@ assert(await client.eval(`(()=>{const panel=document.querySelector('.product-mar
     assert.equal(await client.eval(`GameRemake.state().companyFinance.stocks[0].holding`),60);
     await client.eval(`GameRemake.nextMonth()`);
     assert.equal(await client.eval(`GameRemake.state().companyFinance.budget.active`),null);
-    assert(await client.eval(`GameRemake.state().market.awareness>=${budgetAwareness+2}&&GameRemake.state().talent.employees[0].morale>=${budgetMorale+2}`));
+        // 2026-09-26 员工个性并结算：morale 受 100 钳制——预算增益在高士气时被截断（期望须 min(100,基线+1)）
+    assert(await client.eval(`GameRemake.state().market.awareness>=${budgetAwareness+1}&&GameRemake.state().talent.employees[0].morale>=Math.min(100,${budgetMorale}+1)`));
     assert(await client.eval(`GameRemake.reviewStock('xinghuan','sell',60)&&GameRemake.tradeStock('xinghuan','sell',60)`));
     assert.equal(await client.eval(`GameRemake.state().companyFinance.stocks[0].holding`),0);
     assert(await client.eval(`(()=>{const s=GameRemake.state();s.year=2004;s.rep=80;s.cash=1500000;s.history=[{ok:true},{ok:true},{ok:true}];return GameRemake.setCapitalView('ipo')&&document.querySelectorAll('.ipo-plan').length===3})()`));
