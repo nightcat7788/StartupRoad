@@ -65,13 +65,15 @@ function fresh(year) {
   assert.ok(src.includes('traitMoraleBase(e)'), '士气结算挂 trait 基线');
   // 行为级：冲突组合的部门士气应低于相投组合（长跑对比）
   const sA = fresh(), sB = fresh();
-  // 直接构造两组部门
+  // 直接构造两组部门。level 必填——绩效评级按 level 计分，缺字段会算成
+  // NaN 一律判 C，两月后触发绩效淘汰把对照组的人清空，士气对比就归零了
+  // （2026-09-26 踩过）。真实员工一律 level:1，这里照抄。
   sA.talent.employees = [
-    {id: 'A1', name: '稳', dept: '研发部', role: '工程师', ability: 60, morale: 60, salary: 500, traits: ['steady'], arrears: 0},
-    {id: 'A2', name: '导', dept: '研发部', role: '工程师', ability: 60, morale: 60, salary: 500, traits: ['mentor'], arrears: 0}];
+    {id: 'A1', name: '稳', dept: '研发部', role: '工程师', ability: 60, morale: 60, salary: 500, level: 1, traits: ['steady'], arrears: 0},
+    {id: 'A2', name: '导', dept: '研发部', role: '工程师', ability: 60, morale: 60, salary: 500, level: 1, traits: ['mentor'], arrears: 0}];
   sB.talent.employees = [
-    {id: 'B1', name: '完', dept: '研发部', role: '工程师', ability: 60, morale: 60, salary: 500, traits: ['perfectionist'], arrears: 0},
-    {id: 'B2', name: '急', dept: '研发部', role: '工程师', ability: 60, morale: 60, salary: 500, traits: ['impulsive'], arrears: 0}];
+    {id: 'B1', name: '完', dept: '研发部', role: '工程师', ability: 60, morale: 60, salary: 500, level: 1, traits: ['perfectionist'], arrears: 0},
+    {id: 'B2', name: '急', dept: '研发部', role: '工程师', ability: 60, morale: 60, salary: 500, level: 1, traits: ['impulsive'], arrears: 0}];
   const run = s => { for (let i = 0; i < 12; i++) TalentGame.settleMonth(s); };
   run(sA); run(sB);
   const mA = sA.talent.employees.reduce((n, e) => n + e.morale, 0);

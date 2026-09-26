@@ -1261,6 +1261,14 @@ button:disabled{cursor:not-allowed}
 .agency-owned header h3 { margin:0 0 4px; font-size:17px; }
 .agency-owned header .status { flex:none; }
 .agency-owned-empty { grid-column:1/-1; margin:0; font-size:12px; line-height:1.55; }
+/* 绩效淘汰预警（2026-09-26）：连续 2 个月评级 C 将被解除劳动合同 */
+.performance-person.perf-at-risk{border-color:#e0b4b4;background:#fff6f6}
+/* grid-column:1/-1 必写：.performance-person 是 4 列网格，perf-exit 是它的
+   直接子项，不跨列就会被塞进 38px 首列变成竖排单字（2026-09-26 踩过）。 */
+.perf-exit{display:block;grid-column:1/-1;margin-top:2px;font-size:11px;line-height:1.35;color:#a3500b}
+.perf-exit-danger{color:#b3261e;font-weight:600}
+.performance-person.perf-at-risk .perf-exit-danger{color:#b3261e}
+
 /* 代理增值服务（2026-09-26）：代理生意的经营深度 */
 .agency-service-btn{margin:2px 0}
 .agency-svc-empty,.agency-svc-full{font-size:12px;color:var(--muted);line-height:1.6;padding:4px 0}

@@ -486,3 +486,86 @@ console.log('PASS 人才深化三机制：协同/司龄/挖角');
   assert(s.cash<cash0,'激励池扣款');
 }
 console.log('PASS 股权激励：门槛/士气+15/12月免疫/激励池计提');
+
+// ── 绩效淘汰：连续 2 个月评级 C，公司解除劳动合同（2026-09-26）──
+{
+  const mk = () => {
+    const s = {year: 2000, month: 1, months: 100, cash: 100000, rep: 30,
+      market: {competitors: [], orders: [], receipts: [], deliveries: [], dealers: [], tickets: [], campaigns: [], agencyHistory: [], channelHistory: [], dealerFailures: [], campaignResultQueue: []},
+      operations: {products: [], orders: [], receipts: [], history: []},
+      report: {months: [], chronicle: []}, talent: null};
+    TalentGame.ensure(s);
+    return s;
+  };
+  const mkLow = () => { const s = mk(); TalentGame.hireOrdinary(s, '研发部');
+    const e = s.talent.employees[0]; e.ability = 40; e.morale = 40; e.level = 1; return {s, e}; };
+
+  // 接入点：月结算必须真的调用它，否则面板显示倒计时却永不开除
+  const src = require('fs').readFileSync(require.resolve('./talent.js'), 'utf-8');
+  assert(/settleQuitRisk\(state\)\.forEach[\s\S]{0,200}settlePerformanceTrack\(state\)/.test(src), 'settleMonth 已接入绩效淘汰');
+  // 面板倒计时与月结算必须同源，不能各算一套
+  assert(src.includes('function performanceTrack(') && src.includes('e.lowPerfMonths||0'), '绩效追踪派生自 employee 计数');
+
+  // ① 标定护栏：普通招募线（ability 48~55 / morale 72~76 / lv1）必须判 B，绝不能被淘汰
+  {
+    const s = mk();
+    ['研发部', '销售部', '供应链', '管理部'].forEach(d => TalentGame.hireOrdinary(s, d));
+    const n0 = s.talent.employees.length;
+    assert.ok(n0 > 0, '招募成功');
+    s.talent.employees.forEach(e => assert.equal(
+      TalentGame.performanceRating(TalentGame.performanceScore(e)), 'B',
+      e.dept + ' 普通招募不该判 C（' + TalentGame.performanceScore(e) + ' 分）'));
+    for (let m = 0; m < 6; m++) TalentGame.settleMonth(s);
+    assert.equal(s.talent.employees.length, n0, '正常队伍 6 个月内不该被淘汰减员');
+  }
+
+  // ② 第 1 月只警告，第 2 月仍 C 才真正解除劳动合同
+  {
+    const {s, e} = mkLow();
+    const n0 = TalentGame.performanceTrack(e).months;
+    assert.equal(n0, 0, '入职当月无 C 记录');
+    assert.equal(TalentGame.performanceTrack(e).limit, 2, '淘汰阈值 2 个月');
+    assert.equal(TalentGame.performanceTrack(e).monthsLeft, 2, '倒计时 2 个月');
+    let notices = TalentGame.settlePerformanceTrack(s);
+    assert.equal(s.talent.employees.length, 1, '第 1 月不得开除');
+    assert.equal(e.lowPerfMonths, 1, '记录第 1 个 C');
+    assert(e.lowPerfWarned, '第 1 月已警告');
+    assert(notices.some(t => t.includes('解除劳动合同')), '警告文案已公示规则');
+    notices = TalentGame.settlePerformanceTrack(s);
+    assert.equal(s.talent.employees.length, 0, '第 2 月仍 C 已解除劳动合同');
+    assert(notices.some(t => t.includes('解除劳动合同')), '解除公告已产出');
+    assert(s.talent.dismissalShockMonths > 0, '解除带来招聘震慑');
+  }
+
+  // ③ 补救改善即清零：任何一个月拿到 B（含）以上，整条 C 记录作废
+  {
+    const {s, e} = mkLow();
+    TalentGame.settlePerformanceTrack(s);
+    assert.equal(e.lowPerfMonths, 1, '先记一个 C');
+    e.morale = 90;
+    TalentGame.settlePerformanceTrack(s);
+    assert.equal(e.lowPerfMonths, 0, '改善后计数清零');
+    assert.equal(e.lowPerfWarned, false, '警告一并撤销');
+    assert.equal(s.talent.employees.length, 1, '仍在职');
+  }
+
+  // ④ 阻塞时解除延后、不静默免罚，且只提示一次
+  {
+    const {s, e} = mkLow();
+    e.lowPerfMonths = 2; e.lowPerfBlocked = 0; s.cash = 0;
+    const notices = TalentGame.settlePerformanceTrack(s);
+    assert.equal(s.talent.employees.length, 1, '现金不足不解除');
+    assert(notices.some(t => t.includes('延后')), '明确告知解除延后，而非免罚');
+    assert.equal(e.lowPerfBlocked, 1, '阻塞已登记，避免每月重复提示');
+  }
+
+  // ⑤ 追踪是纯读：不写状态，预览面板可以随便调
+  {
+    const {s, e} = mkLow();
+    e.lowPerfMonths = 1; e.lowPerfWarned = true;
+    const snap = JSON.stringify({m: e.lowPerfMonths, w: e.lowPerfWarned, n: s.talent.employees.length});
+    TalentGame.performanceTrack(e); TalentGame.performanceTrack(e);
+    assert.equal(JSON.stringify({m: e.lowPerfMonths, w: e.lowPerfWarned, n: s.talent.employees.length}), snap, '纯读无副作用');
+  }
+}
+console.log('PASS 绩效淘汰：连续 2 月 C 解除劳动合同 / 普通招募标定不误伤');
