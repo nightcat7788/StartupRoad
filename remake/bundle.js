@@ -2538,7 +2538,85 @@ function deferOrderPayment(state,id){var q=payablePreview(state,id,'defer'),purc
   function orderCatalog(state){return catalog(state).filter(function(p){return p.source!=='agency'||p.status!=='phaseout'})}
   function item(state,key){var entry=catalog(state,true).find(function(x){return x.key===key});if(!entry)return null;entry.record=entry.source==='agency'?state.market.agencies.find(function(x){return x.id===entry.id}):state.operations.products.find(function(x){return x.id===entry.id});return entry}
   function signAgency(state,id){ensure(state);var offer=offers[id];if(!offer)return {ok:false,message:'代理产品不存在'};if(state.year<offer.from)return {ok:false,message:'该产品需到 '+offer.from+' 年后才进入市场'};if(offer.to&&state.year>=offer.to)return {ok:false,message:'该产品已退出主流代理市场'};if(state.market.agencies.some(function(x){return x.id===id}))return {ok:false,message:'该产品已经签约'};var agencyDiscount=Number(state.progression&&state.progression.origin&&state.progression.origin.agencyDiscount),fee=Math.round((offer.fee||0)*(agencyDiscount>0&&agencyDiscount<1?agencyDiscount:1));if(state.cash<fee)return {ok:false,message:'现金不足，无法支付代理费'};Cash.change(state, -(fee), "代理签约");state.market.agencies.push(Object.assign({id:id,inventory:0,monthsLeft:12,sold:0,revenue:0,status:'active',transitionMonths:0,renewals:0,signFee:fee},offer));state.market.history.unshift({date:state.year+'年'+state.month+'月',text:agencyDiscount>0&&agencyDiscount<1?'签约代理《'+offer.name+'》·享 '+Math.round((1-agencyDiscount)*100)+'% 渠道折扣':'签约代理《'+offer.name+'》'});return {ok:true,message:agencyDiscount>0&&agencyDiscount<1?'代理签约成功（渠道折扣 '+(Math.round((1-agencyDiscount)*100))+'%）·请先采购备货':'代理签约成功，请先采购备货'}}
-  function restockPreview(state,id,qty){ensure(state);var agency=state.market.agencies.find(function(x){return x.id===id}),count=Number(qty);if(!agency)return {ok:false,message:'尚未代理该产品'};var valid=Number.isInteger(count)&&count>=5&&count<=500,multiplier=window.ReportGame?ReportGame.licenseMultiplier(state,agency.type==='软件'?'software':'hardware'):1,total=valid?Math.ceil(agency.cost*count*multiplier):0,message=agencyUnavailable(state,agency)?'该品牌产品尚未进入本阶段的经销目录，不能继续备货':agencyExpired(state,agency)?'该产品已退出供货市场，不能继续备货':agency.status==='renewal_due'?'代理合同已到期，请先处理续约':agency.transitionMonths>0?'新代理渠道交接中，暂时无法备货':!valid?'备货数量需要在 5—500 之间':state.cash<total?'现金不足，无法备货':'';return {ok:!message,message:message,agency:agency,count:valid?count:0,multiplier:multiplier,total:total,inventoryBefore:agency.inventory,inventoryAfter:agency.inventory+(valid?count:0),cashBefore:state.cash,cashAfter:state.cash-total}}
+  // 代理增值服务（2026-09-26）：代理生意不能只是"进货-卖货"——真实代理商靠
+  // 培训/包装/售后/推广做出差异化。每产品最多 2 项（取舍），效果挂进现有
+  // 销量/定价/稳定性/满意度链路，全部纯读派生（preview=execute）。
+  var AGENCY_SERVICES={
+    training:{name:'技术培训',kind:'once',effectName:'月销加成',desc:'为销售团队做产品培训，该产品月销 +15%',salesBoost:.15},
+    packaging:{name:'本地分装',kind:'once',effectName:'采购折扣',desc:'建立本地分装与开箱定制，该产品进货价 -6%',costCut:.06},
+    support:{name:'快速售后',kind:'monthly',effectName:'稳定性+满意度',desc:'建立快速响应售后，稳定性 +10、客户满意度每月 +2',stabilityBoost:10,satisfactionBoost:2},
+    promo:{name:'联合推广',kind:'monthly',effectName:'知名度贡献',desc:'与供应商联合投放，公司知名度每月 +3',awarenessBoost:3}
+  };
+  function agencyServiceCost(state,serviceId){
+    var def=AGENCY_SERVICES[serviceId];
+    if(!def)return 0;
+    var base=def.kind==='once'?26000:6000;
+    // 挂年代指数（与其他模块 eraAmount 同口径）：晚期开通服务更贵。
+    return Math.max(10,Math.round(base*(window.ProgressionGame&&ProgressionGame.priceIndex?ProgressionGame.priceIndex(state.year):1)/10)*10);
+  }
+  // 代理服务状态（纯读汇总）
+  function agencyServices(state,id){
+    // 纯读：不调 ensure（ensure 会补 salesHistory 等默认字段，破坏预览只读断言）。
+    var a=state.market&&state.market.agencies.find(function(x){return x.id===id});
+    if(!a)return null;
+    var out={active:(a.services||[]).slice(),allowed:2,canAdd:(a.services||[]).length<2};
+    out.options=Object.keys(AGENCY_SERVICES).filter(function(k){return (a.services||[]).indexOf(k)<0});
+    return out;
+  }
+  function agencyServicePreview(state,id,serviceId){
+    var a=state.market.agencies.find(function(x){return x.id===id}),def=AGENCY_SERVICES[serviceId],svc=agencyServices(state,id);
+    if(!a||a.status!=='active')return {ok:false,message:'只有生效中的代理可以开通服务'};
+    if(!def)return {ok:false,message:'服务不存在'};
+    if(!svc.canAdd)return {ok:false,message:'每款代理最多开通 2 项服务'};
+    var cost=agencyServiceCost(state,serviceId),safety=(state.companyFinance&&state.companyFinance.safetyCash)||0;
+    return {ok:state.cash-cost>=safety,message:state.cash-cost<safety?'开通后现金将低于安全线':'',serviceId:serviceId,def:def,cost:cost,kind:def.kind,
+      monthlyCost:def.kind==='monthly'?Math.round(cost*.18):0,agency:a};
+  }
+  function openAgencyService(state,id,serviceId){
+    var q=agencyServicePreview(state,id,serviceId);
+    if(!q.ok)return q;
+    var a=q.agency;
+    a.services=a.services||[];
+    a.services.push(serviceId);
+    Cash.change(state,-q.cost,'代理增值服务');
+    state.market.history.unshift({date:state.year+'年'+state.month+'月',text:'《'+a.name+'》开通'+q.def.name});
+    return {ok:true,message:q.def.name+'已开通，'+q.def.desc};
+  }
+  // 服务月结（2026-09-26）：月度型服务收月费并结算效果（stability 是派生展示——
+  // 这里做真实效果：support 提满意度，promo 提知名度；月费不足自动关闭）。
+  function settleAgencyServices(state,notices){
+    var m=state.market;
+    (m.agencies||[]).forEach(function(a){
+      var svcs=a.services||[];
+      if(!svcs.length||a.status!=='active')return;
+      var monthlyIds=svcs.filter(function(k){return AGENCY_SERVICES[k]&&AGENCY_SERVICES[k].kind==='monthly'});
+      if(!monthlyIds.length)return;
+      var fee=monthlyIds.reduce(function(n,k){return n+Math.round(agencyServiceCost(state,k)*.18)},0);
+      if(state.cash<fee){
+        a.services=svcs.filter(function(k){return AGENCY_SERVICES[k].kind!=='monthly'});
+        notices.push('《'+a.name+'》月度服务因现金不足已停开');
+        return;
+      }
+      Cash.change(state,-fee,'代理服务月费');
+      monthlyIds.forEach(function(k){
+        var def=AGENCY_SERVICES[k];
+        if(k==='support'){
+          m.satisfaction=Math.min(100,(m.satisfaction||0)+def.satisfactionBoost);
+          a.serviceStability=def.stabilityBoost; // 派生展示用（读取处合并）
+        }
+        if(k==='promo')m.awareness=Math.min(100,(m.awareness||0)+def.awarenessBoost);
+      });
+    });
+  }
+  function closeAgencyService(state,id,serviceId){
+    var a=state.market.agencies.find(function(x){return x.id===id});
+    if(!a||!(a.services||[]).length)return {ok:false,message:'该代理没有可关闭的服务'};
+    var i=a.services.indexOf(serviceId);
+    if(i<0)return {ok:false,message:'该服务未开通'};
+    a.services.splice(i,1);
+    return {ok:true,message:AGENCY_SERVICES[serviceId].name+'已关闭'};
+  }
+  function restockPreview(state,id,qty){ensure(state);var agency=state.market.agencies.find(function(x){return x.id===id}),count=Number(qty);if(!agency)return {ok:false,message:'尚未代理该产品'};var valid=Number.isInteger(count)&&count>=5&&count<=500,multiplier=window.ReportGame?ReportGame.licenseMultiplier(state,agency.type==='软件'?'software':'hardware'):1,svcCut=(agency.services&&agency.services.indexOf('packaging')>=0)?.94:1,total=valid?Math.ceil(agency.cost*count*multiplier*svcCut):0,message=agencyUnavailable(state,agency)?'该品牌产品尚未进入本阶段的经销目录，不能继续备货':agencyExpired(state,agency)?'该产品已退出供货市场，不能继续备货':agency.status==='renewal_due'?'代理合同已到期，请先处理续约':agency.transitionMonths>0?'新代理渠道交接中，暂时无法备货':!valid?'备货数量需要在 5—500 之间':state.cash<total?'现金不足，无法备货':'';return {ok:!message,message:message,agency:agency,count:valid?count:0,multiplier:multiplier,total:total,inventoryBefore:agency.inventory,inventoryAfter:agency.inventory+(valid?count:0),cashBefore:state.cash,cashAfter:state.cash-total}}
   function restock(state,id,qty){var preview=restockPreview(state,id,qty);if(!preview.ok)return {ok:false,message:preview.message};Cash.change(state, (preview.cashAfter)-state.cash, "商品采购");preview.agency.inventory=preview.inventoryAfter;state.market.history.unshift({date:state.year+'年'+state.month+'月',text:'采购'+preview.agency.name+' '+preview.count+' 件'});return {ok:true,message:'备货完成，库存增加 '+preview.count+' 件'}}
   function agencyRenewalOptions(state,id){ensure(state);var a=state.market.agencies.find(function(x){return x.id===id&&x.status==='renewal_due'});if(!a||agencyUnavailable(state,a)||agencyExpired(state,a))return null;return {renew:{name:'续约合作',cost:Math.ceil(a.fee*.8),effect:'维持现有供货，稳定性 +2'},negotiate:{name:'谈判降价',cost:Math.ceil(a.fee*.5),effect:'进货价 -5%，稳定性 -6'},switch:{name:'更换代理',cost:Math.ceil(a.fee*.7),effect:'稳定性 +6，交接 2 个月'}}}
   function resolveAgencyRenewal(state,id,choice){ensure(state);var m=state.market,a=m.agencies.find(function(x){return x.id===id&&x.status==='renewal_due'}),options=agencyRenewalOptions(state,id),option=options&&options[choice];if(!a||!option)return {ok:false,message:'续约方案不存在或合同尚未到期'};if(state.cash<option.cost)return {ok:false,message:'现金不足，无法执行该续约方案'};Cash.change(state, -((option.cost)), "代理续约");if(choice==='renew'){a.stability=Math.min(100,a.stability+2);m.relations=Math.min(100,m.relations+2)}else if(choice==='negotiate'){a.cost=Math.max(1,Math.round(a.cost*.95));a.stability=Math.max(50,a.stability-6);m.relations=Math.max(-20,m.relations-1)}else{a.supplier=a.supplier==='远东电子'?'星辰渠道':'远东分销';a.cost=Math.round(a.cost*1.03);a.stability=Math.min(100,a.stability+6);a.transitionMonths=2}a.status='active';a.monthsLeft=12;a.renewals++;var record={date:state.year+'年'+state.month+'月',product:a.name,choice:option.name,cost:option.cost,effect:option.effect};m.agencyHistory.unshift(record);m.history.unshift({date:record.date,text:a.name+'：'+option.name});return {ok:true,message:option.name+'已确认，合同延长 12 个月'}}
@@ -3028,8 +3106,10 @@ row.licensees=survivors;var mode=patentModes[row.strategy]||patentModes.closed;i
     }
     // 时代淘汰（2026-09-25）：obsolete（品类过时停产清库存）需求 ×0.35——
     // 品类被时代抛弃不是"卖得慢一点"，是没人再要；给清库存窗口但价格重锤。
+    // 代理增值服务（2026-09-26）：training 月销 +15%——只对带该服务的代理产品生效。
+    var svcSales=(record.services&&record.services.indexOf('training')>=0)?1.15:1;
     var eraFactor=record.status==='obsolete'?0.35:1;
-    return priceDemand(state,record,record.price)*(record.conceptDemand||1)*Math.max(.75,Math.min(1.25,(record.marketFit||100)/100))*(record.awardDemandMonths>0?1+(record.awardDemandBonus||0):1)*maintenanceBoost*(record.releasedYear||record.released||record.relaunchedAt?productLifecycle(state,record).factor:1)*ecoBoost*eraFactor;
+    return priceDemand(state,record,record.price)*(record.conceptDemand||1)*Math.max(.75,Math.min(1.25,(record.marketFit||100)/100))*(record.awardDemandMonths>0?1+(record.awardDemandBonus||0):1)*maintenanceBoost*(record.releasedYear||record.released||record.relaunchedAt?productLifecycle(state,record).factor:1)*ecoBoost*eraFactor*svcSales;
   }
   function dealerCommitment(state,product){return product.source==='own'?state.market.dealers.reduce(function(n,d){return n+(d.productId===product.id&&d.monthsLeft>0?Math.max(0,d.quota):0)},0):0}
   function dealerRisk(state,productId,after){var product=ownProduct(state,productId),reserved=product?dealerCommitment(state,{source:'own',id:productId}):0;return {reserved:reserved,addedShortfall:product?Math.max(0,Math.max(0,reserved-Math.max(0,after))-Math.max(0,reserved-product.inventory)):0}}
@@ -3142,6 +3222,7 @@ row.licensees=survivors;var mode=patentModes[row.strategy]||patentModes.closed;i
     },0);
     if(budget.market){var awarenessBefore=m.awareness;m.awareness=Math.min(100,m.awareness+budget.market);var awarenessGain=m.awareness-awarenessBefore;notices.push(awarenessGain>0?'市场专项预算：知名度实际 +'+awarenessGain+(awarenessGain<budget.market?'（已按100上限截取）':''):'市场专项预算：知名度已达100，本期未增加')}
     settleAgencies(state,notices);
+    settleAgencyServices(state,notices);
     m.orders.forEach(function(o){if(o.status==='open'){o.monthsLeft--;if(o.monthsLeft<0){o.status='overdue';state.rep=Math.max(0,state.rep-1);m.relations=Math.max(-20,m.relations-2);notices.push(o.customer+'订单逾期')}}});
     m.tickets.forEach(function(t){if(t.status==='open'){t.monthsLeft--;if(t.monthsLeft<0){t.status='overdue';state.rep=Math.max(0,state.rep-1);m.relations--;m.satisfaction=Math.max(0,m.satisfaction-5);notices.push(t.customer+'售后工单已超期')}}});
     m.maintenanceJobs.forEach(function(job){job.monthsLeft--;if(job.monthsLeft<=0){var p=ownProduct(state,job.productId),plan=maintenancePlans[job.planId];if(p&&plan){var before={score:p.score,defects:p.defects,marketFit:p.marketFit},after=maintenanceEffect(p,plan);Object.assign(p,after);var result=plan.name+'完成：品质 +'+(after.score-before.score)+'，缺陷 '+(after.defects-before.defects)+'，契合 +'+(after.marketFit-before.marketFit);p.lifecycleHistory.unshift({date:state.year+'年'+state.month+'月',text:result});notices.push('《'+p.name+'》'+result)}}});
@@ -3154,7 +3235,7 @@ row.licensees=survivors;var mode=patentModes[row.strategy]||patentModes.closed;i
     if(m.expansionMonths>0)m.expansionMonths--;
     return notices
   }
-  window.MarketGame={agencyInventoryCleanupPreview:agencyInventoryCleanupPreview,liquidateAgencyInventory:liquidateAgencyInventory,wholesaleAgencyInventory:wholesaleAgencyInventory,scrapAgencyInventory:scrapAgencyInventory,ensureNpcAgencyOffers:ensureNpcAgencyOffers,npcAgencyOfferPreview:npcAgencyOfferPreview,acceptNpcAgency:acceptNpcAgency,declineNpcAgency:declineNpcAgency,npcAgencyState:npcAgencyState,offers:offers,availableOffers:availableOffers,marketFans:marketFans,fanGain:fanGain,fanLoss:fanLoss,fansDemandFactor:fansDemandFactor,maintenancePlans:maintenancePlans,iterationPlans:iterationPlans,storeLevels:storeLevels,storeRent:storeRent,storeRentDue:storeRentDue,storeAchievement:storeAchievement,storeStockOnHand:storeStockOnHand,storeStrategies:storeStrategies,dealerOffers:dealerOffers,campaignTargets:campaignTargets,campaignChannels:campaignChannels,keyAccountPlans:keyAccountPlans,patentModes:patentModes,ECOSYSTEM_VOLUME:ECOSYSTEM_VOLUME,ecosystemStatus:ecosystemStatus,ecosystemOpportunities:ecosystemOpportunities,inventoryHoldingQuote:inventoryHoldingQuote,demandAttribution:demandAttribution,seasonalFactor:seasonalFactor,seasonNote:seasonNote,relationsFactor:relationsFactor,npcProductCatalog:npcProductCatalog,npcPublishedProducts:npcPublishedProducts,ensure:ensure,agencyStatus:agencyStatus,catalog:catalog,inventoryPlan:inventoryPlan,productLifecycle:productLifecycle,signAgency:signAgency,restockPreview:restockPreview,restock:restock,agencyRenewalOptions:agencyRenewalOptions,resolveAgencyRenewal:resolveAgencyRenewal,agencyExitQuote:agencyExitQuote,terminateAgency:terminateAgency,pricingImpact:pricingImpact,setPrice:setPrice,deliveryPreview:deliveryPreview,deliver:deliver,batchDeliveryPreview:batchDeliveryPreview,deliverBatch:deliverBatch,orderRecoveryPreview:orderRecoveryPreview,resolveOrderRecovery:resolveOrderRecovery,campaign:campaign,campaignPreview:campaignPreview,startCampaign:startCampaign,campaignActionPreview:campaignActionPreview,campaignAction:campaignAction,respond:respond,npcState:npcState,npcReleaseSchedule:npcReleaseSchedule,npcDemandFactor:npcDemandFactor,settleCompetitors:settleCompetitors,competitionActionPreview:competitionActionPreview,executeCompetitionAction:executeCompetitionAction,contactNpc:contactNpc,commissionOffers:commissionOffers,acceptCommission:acceptCommission,commissionCompletionPreview:commissionCompletionPreview,completeCommission:completeCommission,patentState:patentState,patentFee:patentFee,standardFee:standardFee,patentStatus:patentStatus,applyPatent:applyPatent,setPatentStrategy:setPatentStrategy,standardEligibility:standardEligibility,applyIndustryStandard:applyIndustryStandard,productStandardBonus:productStandardBonus,keyAccountState:keyAccountState,ensureKeyAccount:ensureKeyAccount,keyAccountPreview:keyAccountPreview,bidKeyAccount:bidKeyAccount,declineKeyAccount:declineKeyAccount,maintenancePreview:maintenancePreview,scheduleMaintenance:scheduleMaintenance,retire:retire,retiredStockQuote:retiredStockQuote,liquidateRetiredStock:liquidateRetiredStock,relaunch:relaunch,startIteration:startIteration,createTicket:createTicket,ticketPreview:ticketPreview,resolveTicket:resolveTicket,dealerRisk:dealerRisk,priceImpact:priceImpact,setOwnPrice:setOwnPrice,storeDiagnosis:storeDiagnosis,upgradeStore:upgradeStore,setStoreStrategy:setStoreStrategy,dealerEligibility:dealerEligibility,signDealer:signDealer,settleMonth:settleAll};
+  window.MarketGame={AGENCY_SERVICES:AGENCY_SERVICES,agencyServices:agencyServices,agencyServicePreview:agencyServicePreview,openAgencyService:openAgencyService,closeAgencyService:closeAgencyService,agencyInventoryCleanupPreview:agencyInventoryCleanupPreview,liquidateAgencyInventory:liquidateAgencyInventory,wholesaleAgencyInventory:wholesaleAgencyInventory,scrapAgencyInventory:scrapAgencyInventory,ensureNpcAgencyOffers:ensureNpcAgencyOffers,npcAgencyOfferPreview:npcAgencyOfferPreview,acceptNpcAgency:acceptNpcAgency,declineNpcAgency:declineNpcAgency,npcAgencyState:npcAgencyState,offers:offers,availableOffers:availableOffers,marketFans:marketFans,fanGain:fanGain,fanLoss:fanLoss,fansDemandFactor:fansDemandFactor,maintenancePlans:maintenancePlans,iterationPlans:iterationPlans,storeLevels:storeLevels,storeRent:storeRent,storeRentDue:storeRentDue,storeAchievement:storeAchievement,storeStockOnHand:storeStockOnHand,storeStrategies:storeStrategies,dealerOffers:dealerOffers,campaignTargets:campaignTargets,campaignChannels:campaignChannels,keyAccountPlans:keyAccountPlans,patentModes:patentModes,ECOSYSTEM_VOLUME:ECOSYSTEM_VOLUME,ecosystemStatus:ecosystemStatus,ecosystemOpportunities:ecosystemOpportunities,inventoryHoldingQuote:inventoryHoldingQuote,demandAttribution:demandAttribution,seasonalFactor:seasonalFactor,seasonNote:seasonNote,relationsFactor:relationsFactor,npcProductCatalog:npcProductCatalog,npcPublishedProducts:npcPublishedProducts,ensure:ensure,agencyStatus:agencyStatus,catalog:catalog,inventoryPlan:inventoryPlan,productLifecycle:productLifecycle,signAgency:signAgency,restockPreview:restockPreview,restock:restock,agencyRenewalOptions:agencyRenewalOptions,resolveAgencyRenewal:resolveAgencyRenewal,agencyExitQuote:agencyExitQuote,terminateAgency:terminateAgency,pricingImpact:pricingImpact,setPrice:setPrice,deliveryPreview:deliveryPreview,deliver:deliver,batchDeliveryPreview:batchDeliveryPreview,deliverBatch:deliverBatch,orderRecoveryPreview:orderRecoveryPreview,resolveOrderRecovery:resolveOrderRecovery,campaign:campaign,campaignPreview:campaignPreview,startCampaign:startCampaign,campaignActionPreview:campaignActionPreview,campaignAction:campaignAction,respond:respond,npcState:npcState,npcReleaseSchedule:npcReleaseSchedule,npcDemandFactor:npcDemandFactor,settleCompetitors:settleCompetitors,competitionActionPreview:competitionActionPreview,executeCompetitionAction:executeCompetitionAction,contactNpc:contactNpc,commissionOffers:commissionOffers,acceptCommission:acceptCommission,commissionCompletionPreview:commissionCompletionPreview,completeCommission:completeCommission,patentState:patentState,patentFee:patentFee,standardFee:standardFee,patentStatus:patentStatus,applyPatent:applyPatent,setPatentStrategy:setPatentStrategy,standardEligibility:standardEligibility,applyIndustryStandard:applyIndustryStandard,productStandardBonus:productStandardBonus,keyAccountState:keyAccountState,ensureKeyAccount:ensureKeyAccount,keyAccountPreview:keyAccountPreview,bidKeyAccount:bidKeyAccount,declineKeyAccount:declineKeyAccount,maintenancePreview:maintenancePreview,scheduleMaintenance:scheduleMaintenance,retire:retire,retiredStockQuote:retiredStockQuote,liquidateRetiredStock:liquidateRetiredStock,relaunch:relaunch,startIteration:startIteration,createTicket:createTicket,ticketPreview:ticketPreview,resolveTicket:resolveTicket,dealerRisk:dealerRisk,priceImpact:priceImpact,setOwnPrice:setOwnPrice,storeDiagnosis:storeDiagnosis,upgradeStore:upgradeStore,setStoreStrategy:setStoreStrategy,dealerEligibility:dealerEligibility,signDealer:signDealer,settleMonth:settleAll};
   window.MarketGame.item=item;
   Object.assign(window.MarketGame,{autoRestockPlan:autoRestockPlan,autoRestock:autoRestock,quickOrderPreview:quickOrderPreview,quickOrderFulfill:quickOrderFulfill});
   window.MarketGame.normalizeShares=normalizeShares;
@@ -5047,7 +5128,8 @@ routes=[[60,40,50,53],[60,40,44,62],[60,40,66,61],[60,40,57,82]].map(function(x)
     var activeList=[],expiredList=[];
 (m.agencies||[]).forEach(function(a){
       var lifecycle=MarketGame.agencyStatus(state,a),waiting=lifecycle==='renewal_due',phaseout=lifecycle==='phaseout',retired=lifecycle==='retired',unreleased=!!MarketGame.offers[a.id]&&state.year<MarketGame.offers[a.id].from,transition=a.transitionMonths>0,action=retired?'<button disabled>已停止销售与备货</button>':phaseout?'<button disabled>停止进货 · 清售库存</button>':waiting?'<button class="warning-action" onclick="GameRemake.reviewAgencyRenewal(\''+a.id+'\')">处理续约决策</button>':transition?'<button disabled>渠道交接中 · '+a.transitionMonths+' 个月</button>':agencyRestockControls(a);
-      var agencyCard='<article id="agency-owned-'+a.id+'" class="agency-owned '+(waiting||phaseout||retired?'renewal-due':'')+'"><header><div><h3>'+safe(a.name)+'</h3><p>'+safe(a.supplier)+' · '+(retired?'停止销售 · 请清退库存':phaseout?'本年清售现有库存，不可续约':waiting?'等待续约决策':'剩余 '+a.monthsLeft+' 个月')+'</p></div><span class="status '+(waiting||phaseout||retired?'warn':'good')+'">'+(retired?'已退市':phaseout?'清库存':waiting?'合同到期':transition?'更换代理中':'合同生效')+'</span></header><div><span>现有库存<b>'+a.inventory+' 件</b></span><span>当前售价<b>'+money(a.price)+'</b></span><span>进货成本<b>'+money(a.cost)+'</b></span></div>'+action+(retired?'':'<a class="agency-price-link" href="#agency-pricing">评估销售定价 ↓</a>')+(phaseout&&Number(a.inventory||0)>0?'<button class="agency-exit warning-action" onclick="GameRemake.reviewAgencyInventoryCleanup(\''+a.id+'\')">清理库存</button>':'')+
+      var agencyCard='<article id="agency-owned-'+a.id+'" class="agency-owned '+(waiting||phaseout||retired?'renewal-due':'')+'"><header><div><h3>'+safe(a.name)+'</h3><p>'+safe(a.supplier)+' · '+(retired?'停止销售 · 请清退库存':phaseout?'本年清售现有库存，不可续约':waiting?'等待续约决策':'剩余 '+a.monthsLeft+' 个月')+'</p></div><span class="status '+(waiting||phaseout||retired?'warn':'good')+'">'+(retired?'已退市':phaseout?'清库存':waiting?'合同到期':transition?'更换代理中':'合同生效')+'</span></header><div><span>现有库存<b>'+a.inventory+' 件</b></span><span>当前售价<b>'+money(a.price)+'</b></span><span>进货成本<b>'+money(a.cost)+'</b></span></div>'+action+(retired?'':'<a class="agency-price-link" href="#agency-pricing">评估销售定价 ↓</a>')
+      +(lifecycle==='active'?'<button class="agency-service-btn" onclick="GameRemake.reviewAgencyServices(\''+a.id+'\')">增值服务'+((a.services||[]).length?' · '+a.services.length+' 项':'')+'</button>':'')+(phaseout&&Number(a.inventory||0)>0?'<button class="agency-exit warning-action" onclick="GameRemake.reviewAgencyInventoryCleanup(\''+a.id+'\')">清理库存</button>':'')+
       '<button class="agency-exit" onclick="GameRemake.reviewAgencyExit(\''+a.id+'\')">'+(phaseout?(Number(a.inventory||0)>0?'终止合同':'清退余货'):retired?'清退余货':'终止代理')+'</button></article>';
       (lifecycle==='active'?activeList:expiredList).push(agencyCard);
     });
@@ -5727,6 +5809,34 @@ function reviewPayableResolution(id,action){var q=OperationsGame.payablePreview(
   function confirmAgencyRenewal(id,choice){var selected=choice||(document.querySelector('input[name="agency-renewal"]:checked')||{}).value,result=MarketGame.resolveAgencyRenewal(state,id,selected);if(result.ok){state.messages++;save();closeDialog()}render();toast(result.message);return result.ok}
   // 代理库存清理弹窗（2026-09-25）：到期后库存必须有出路，不能"放着不管"。
   // 三方案一次性执行，差别在回收金额与副作用，玩家自己权衡。
+  // 代理增值服务弹窗（2026-09-26）：培训/分装/售后/推广——代理生意的经营深度。
+  function reviewAgencyServices(id){
+    var a=(state.market.agencies||[]).find(function(x){return x.id===id});
+    if(!a)return false;
+    var svc=MarketGame.agencyServices(state,id);
+    if(!svc){toast('代理不存在');return false}
+    var activeHtml=svc.active.length?svc.active.map(function(k){
+      var def=MarketGame.AGENCY_SERVICES[k];
+      return '<div class="cleanup-plan"><div class="cleanup-plan-head"><b>'+safe(def.name)+' · 已开通</b><span class="amount">'+(def.kind==='monthly'?'月费 '+money(Math.round(MarketGame.agencyServiceCost?0:0)):'一次性')+'</span></div><small>'+safe(def.desc)+'</small><button onclick="GameRemake.confirmAgencyServiceClose(\''+id+'\',\''+k+'\')">关闭</button></div>';
+    }).join(''):'<p class="agency-svc-empty">尚未开通服务。代理不只是进货卖货——培训团队、本地分装、快速售后、联合推广，每项都能做出差异化。</p>';
+    var optionsHtml=svc.canAdd?svc.options.map(function(k){
+      var q=MarketGame.agencyServicePreview(state,id,k);
+      var def=MarketGame.AGENCY_SERVICES[k];
+      return '<div class="cleanup-plan"><div class="cleanup-plan-head"><b>'+safe(def.name)+'</b><span class="amount">'+(q.ok?'费用 '+money(q.cost):q.message)+'</span></div><small>'+safe(def.desc)+(def.kind==='monthly'?'（月费 '+money(q.monthlyCost)+'/月）':'（一次性）')+'</small><button class="primary" '+(q.ok?'':'disabled')+' onclick="GameRemake.confirmAgencyServiceOpen(\''+id+'\',\''+k+'\')">开通</button></div>';
+    }).join(''):'<p class="agency-svc-full">已开通 2 项服务（上限）——想换服务请先关闭一项。</p>';
+    openDialog('<div class="dialog-content agency-services-dialog"><h2 id="dialog-title">增值服务 · '+safe(a.name)+'</h2><p>每款代理最多 2 项服务，做出你的差异化经营。</p>'+activeHtml+'<h3>可开通</h3>'+optionsHtml+'<div class="dialog-actions"><button onclick="GameRemake.closeDialog()">完成</button></div></div>',true);
+    return true;
+  }
+  function confirmAgencyServiceOpen(id,serviceId){
+    var r=MarketGame.openAgencyService(state,id,serviceId);
+    if(r.ok){state.messages++;save();closeDialog();render()}
+    toast(r.message);return r.ok;
+  }
+  function confirmAgencyServiceClose(id,serviceId){
+    var r=MarketGame.closeAgencyService(state,id,serviceId);
+    if(r.ok){save();closeDialog();render()}
+    toast(r.message);return r.ok;
+  }
   function reviewAgencyInventoryCleanup(id){
     var a=(state.market&&state.market.agencies||[]).find(function(x){return x.id===id});
     if(!a)return false;
@@ -6183,7 +6293,7 @@ function reviewPayableResolution(id,action){var q=OperationsGame.payablePreview(
   Object.assign(window.GameRemake,{previewCompanyName:previewCompanyName,reviewCompanyName:reviewCompanyName,confirmCompanyName:confirmCompanyName});
   Object.assign(window.GameRemake,{selectGovernance:selectGovernance,reviewGovernance:reviewGovernance,confirmGovernance:confirmGovernance});
   Object.assign(window.GameRemake,{dismissPrivatizationResult:dismissPrivatizationResult});
-  Object.assign(window.GameRemake,{setAutomation:setAutomation,reviewBranchOpen:reviewBranchOpen,confirmBranchOpen:confirmBranchOpen,confirmBranchClose:confirmBranchClose,reviewAgencyInventoryCleanup:reviewAgencyInventoryCleanup,confirmAgencyInventoryCleanup:confirmAgencyInventoryCleanup,reviewNpcAgency:reviewNpcAgency,confirmNpcAgency:confirmNpcAgency,confirmNpcAgencyDecline:confirmNpcAgencyDecline,reviewOwnConsole:reviewOwnConsole,confirmOwnConsole:confirmOwnConsole,reviewOdmOrder:reviewOdmOrder,confirmOdmOrder:confirmOdmOrder,updateProductConcept:updateProductConcept,conceptAndSequel:conceptAndSequel,renderSequelPreview:renderSequelPreview,selectHistoryProduct:selectHistoryProduct,updateProjectWeights:updateProjectWeights,researchWeightsPanel:researchWeightsPanel});
+  Object.assign(window.GameRemake,{reviewAgencyServices:reviewAgencyServices,confirmAgencyServiceOpen:confirmAgencyServiceOpen,confirmAgencyServiceClose:confirmAgencyServiceClose,setAutomation:setAutomation,reviewBranchOpen:reviewBranchOpen,confirmBranchOpen:confirmBranchOpen,confirmBranchClose:confirmBranchClose,reviewAgencyInventoryCleanup:reviewAgencyInventoryCleanup,confirmAgencyInventoryCleanup:confirmAgencyInventoryCleanup,reviewNpcAgency:reviewNpcAgency,confirmNpcAgency:confirmNpcAgency,confirmNpcAgencyDecline:confirmNpcAgencyDecline,reviewOwnConsole:reviewOwnConsole,confirmOwnConsole:confirmOwnConsole,reviewOdmOrder:reviewOdmOrder,confirmOdmOrder:confirmOdmOrder,updateProductConcept:updateProductConcept,conceptAndSequel:conceptAndSequel,renderSequelPreview:renderSequelPreview,selectHistoryProduct:selectHistoryProduct,updateProjectWeights:updateProjectWeights,researchWeightsPanel:researchWeightsPanel});
   Object.assign(window.GameRemake,{reviewProductStart:reviewProductStart,confirmProductStart:confirmProductStart,reviewCancelProject:reviewCancelProject,confirmCancelProject:confirmCancelProject,setResearchAllocation:setResearchAllocation,reviewPrototypeGate:reviewPrototypeGate,confirmPrototypeGate:confirmPrototypeGate,reviewResearchDecision:reviewResearchDecision,confirmResearchDecision:confirmResearchDecision,reviewResearchTest:reviewResearchTest,confirmResearchTest:confirmResearchTest});
   Object.assign(window.GameRemake,{reviewProposalResearch:reviewProposalResearch,confirmProposalResearch:confirmProposalResearch});
   Object.assign(window.GameRemake,{selectSalesOrder:selectSalesOrder,quickOrderAction:quickOrderAction,reviewQuickOrderFulfill:reviewQuickOrderFulfill,confirmQuickOrderFulfill:confirmQuickOrderFulfill,reviewBatchDelivery:reviewBatchDelivery,batchDeliveryIds:batchDeliveryIds,confirmBatchDelivery:confirmBatchDelivery,reviewOrderRecovery:reviewOrderRecovery,confirmOrderRecovery:confirmOrderRecovery});

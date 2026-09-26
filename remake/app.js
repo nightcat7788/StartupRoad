@@ -263,7 +263,8 @@ routes=[[60,40,50,53],[60,40,44,62],[60,40,66,61],[60,40,57,82]].map(function(x)
     var activeList=[],expiredList=[];
 (m.agencies||[]).forEach(function(a){
       var lifecycle=MarketGame.agencyStatus(state,a),waiting=lifecycle==='renewal_due',phaseout=lifecycle==='phaseout',retired=lifecycle==='retired',unreleased=!!MarketGame.offers[a.id]&&state.year<MarketGame.offers[a.id].from,transition=a.transitionMonths>0,action=retired?'<button disabled>已停止销售与备货</button>':phaseout?'<button disabled>停止进货 · 清售库存</button>':waiting?'<button class="warning-action" onclick="GameRemake.reviewAgencyRenewal(\''+a.id+'\')">处理续约决策</button>':transition?'<button disabled>渠道交接中 · '+a.transitionMonths+' 个月</button>':agencyRestockControls(a);
-      var agencyCard='<article id="agency-owned-'+a.id+'" class="agency-owned '+(waiting||phaseout||retired?'renewal-due':'')+'"><header><div><h3>'+safe(a.name)+'</h3><p>'+safe(a.supplier)+' · '+(retired?'停止销售 · 请清退库存':phaseout?'本年清售现有库存，不可续约':waiting?'等待续约决策':'剩余 '+a.monthsLeft+' 个月')+'</p></div><span class="status '+(waiting||phaseout||retired?'warn':'good')+'">'+(retired?'已退市':phaseout?'清库存':waiting?'合同到期':transition?'更换代理中':'合同生效')+'</span></header><div><span>现有库存<b>'+a.inventory+' 件</b></span><span>当前售价<b>'+money(a.price)+'</b></span><span>进货成本<b>'+money(a.cost)+'</b></span></div>'+action+(retired?'':'<a class="agency-price-link" href="#agency-pricing">评估销售定价 ↓</a>')+(phaseout&&Number(a.inventory||0)>0?'<button class="agency-exit warning-action" onclick="GameRemake.reviewAgencyInventoryCleanup(\''+a.id+'\')">清理库存</button>':'')+
+      var agencyCard='<article id="agency-owned-'+a.id+'" class="agency-owned '+(waiting||phaseout||retired?'renewal-due':'')+'"><header><div><h3>'+safe(a.name)+'</h3><p>'+safe(a.supplier)+' · '+(retired?'停止销售 · 请清退库存':phaseout?'本年清售现有库存，不可续约':waiting?'等待续约决策':'剩余 '+a.monthsLeft+' 个月')+'</p></div><span class="status '+(waiting||phaseout||retired?'warn':'good')+'">'+(retired?'已退市':phaseout?'清库存':waiting?'合同到期':transition?'更换代理中':'合同生效')+'</span></header><div><span>现有库存<b>'+a.inventory+' 件</b></span><span>当前售价<b>'+money(a.price)+'</b></span><span>进货成本<b>'+money(a.cost)+'</b></span></div>'+action+(retired?'':'<a class="agency-price-link" href="#agency-pricing">评估销售定价 ↓</a>')
+      +(lifecycle==='active'?'<button class="agency-service-btn" onclick="GameRemake.reviewAgencyServices(\''+a.id+'\')">增值服务'+((a.services||[]).length?' · '+a.services.length+' 项':'')+'</button>':'')+(phaseout&&Number(a.inventory||0)>0?'<button class="agency-exit warning-action" onclick="GameRemake.reviewAgencyInventoryCleanup(\''+a.id+'\')">清理库存</button>':'')+
       '<button class="agency-exit" onclick="GameRemake.reviewAgencyExit(\''+a.id+'\')">'+(phaseout?(Number(a.inventory||0)>0?'终止合同':'清退余货'):retired?'清退余货':'终止代理')+'</button></article>';
       (lifecycle==='active'?activeList:expiredList).push(agencyCard);
     });
@@ -943,6 +944,34 @@ function reviewPayableResolution(id,action){var q=OperationsGame.payablePreview(
   function confirmAgencyRenewal(id,choice){var selected=choice||(document.querySelector('input[name="agency-renewal"]:checked')||{}).value,result=MarketGame.resolveAgencyRenewal(state,id,selected);if(result.ok){state.messages++;save();closeDialog()}render();toast(result.message);return result.ok}
   // 代理库存清理弹窗（2026-09-25）：到期后库存必须有出路，不能"放着不管"。
   // 三方案一次性执行，差别在回收金额与副作用，玩家自己权衡。
+  // 代理增值服务弹窗（2026-09-26）：培训/分装/售后/推广——代理生意的经营深度。
+  function reviewAgencyServices(id){
+    var a=(state.market.agencies||[]).find(function(x){return x.id===id});
+    if(!a)return false;
+    var svc=MarketGame.agencyServices(state,id);
+    if(!svc){toast('代理不存在');return false}
+    var activeHtml=svc.active.length?svc.active.map(function(k){
+      var def=MarketGame.AGENCY_SERVICES[k];
+      return '<div class="cleanup-plan"><div class="cleanup-plan-head"><b>'+safe(def.name)+' · 已开通</b><span class="amount">'+(def.kind==='monthly'?'月费 '+money(Math.round(MarketGame.agencyServiceCost?0:0)):'一次性')+'</span></div><small>'+safe(def.desc)+'</small><button onclick="GameRemake.confirmAgencyServiceClose(\''+id+'\',\''+k+'\')">关闭</button></div>';
+    }).join(''):'<p class="agency-svc-empty">尚未开通服务。代理不只是进货卖货——培训团队、本地分装、快速售后、联合推广，每项都能做出差异化。</p>';
+    var optionsHtml=svc.canAdd?svc.options.map(function(k){
+      var q=MarketGame.agencyServicePreview(state,id,k);
+      var def=MarketGame.AGENCY_SERVICES[k];
+      return '<div class="cleanup-plan"><div class="cleanup-plan-head"><b>'+safe(def.name)+'</b><span class="amount">'+(q.ok?'费用 '+money(q.cost):q.message)+'</span></div><small>'+safe(def.desc)+(def.kind==='monthly'?'（月费 '+money(q.monthlyCost)+'/月）':'（一次性）')+'</small><button class="primary" '+(q.ok?'':'disabled')+' onclick="GameRemake.confirmAgencyServiceOpen(\''+id+'\',\''+k+'\')">开通</button></div>';
+    }).join(''):'<p class="agency-svc-full">已开通 2 项服务（上限）——想换服务请先关闭一项。</p>';
+    openDialog('<div class="dialog-content agency-services-dialog"><h2 id="dialog-title">增值服务 · '+safe(a.name)+'</h2><p>每款代理最多 2 项服务，做出你的差异化经营。</p>'+activeHtml+'<h3>可开通</h3>'+optionsHtml+'<div class="dialog-actions"><button onclick="GameRemake.closeDialog()">完成</button></div></div>',true);
+    return true;
+  }
+  function confirmAgencyServiceOpen(id,serviceId){
+    var r=MarketGame.openAgencyService(state,id,serviceId);
+    if(r.ok){state.messages++;save();closeDialog();render()}
+    toast(r.message);return r.ok;
+  }
+  function confirmAgencyServiceClose(id,serviceId){
+    var r=MarketGame.closeAgencyService(state,id,serviceId);
+    if(r.ok){save();closeDialog();render()}
+    toast(r.message);return r.ok;
+  }
   function reviewAgencyInventoryCleanup(id){
     var a=(state.market&&state.market.agencies||[]).find(function(x){return x.id===id});
     if(!a)return false;
@@ -1399,7 +1428,7 @@ function reviewPayableResolution(id,action){var q=OperationsGame.payablePreview(
   Object.assign(window.GameRemake,{previewCompanyName:previewCompanyName,reviewCompanyName:reviewCompanyName,confirmCompanyName:confirmCompanyName});
   Object.assign(window.GameRemake,{selectGovernance:selectGovernance,reviewGovernance:reviewGovernance,confirmGovernance:confirmGovernance});
   Object.assign(window.GameRemake,{dismissPrivatizationResult:dismissPrivatizationResult});
-  Object.assign(window.GameRemake,{setAutomation:setAutomation,reviewBranchOpen:reviewBranchOpen,confirmBranchOpen:confirmBranchOpen,confirmBranchClose:confirmBranchClose,reviewAgencyInventoryCleanup:reviewAgencyInventoryCleanup,confirmAgencyInventoryCleanup:confirmAgencyInventoryCleanup,reviewNpcAgency:reviewNpcAgency,confirmNpcAgency:confirmNpcAgency,confirmNpcAgencyDecline:confirmNpcAgencyDecline,reviewOwnConsole:reviewOwnConsole,confirmOwnConsole:confirmOwnConsole,reviewOdmOrder:reviewOdmOrder,confirmOdmOrder:confirmOdmOrder,updateProductConcept:updateProductConcept,conceptAndSequel:conceptAndSequel,renderSequelPreview:renderSequelPreview,selectHistoryProduct:selectHistoryProduct,updateProjectWeights:updateProjectWeights,researchWeightsPanel:researchWeightsPanel});
+  Object.assign(window.GameRemake,{reviewAgencyServices:reviewAgencyServices,confirmAgencyServiceOpen:confirmAgencyServiceOpen,confirmAgencyServiceClose:confirmAgencyServiceClose,setAutomation:setAutomation,reviewBranchOpen:reviewBranchOpen,confirmBranchOpen:confirmBranchOpen,confirmBranchClose:confirmBranchClose,reviewAgencyInventoryCleanup:reviewAgencyInventoryCleanup,confirmAgencyInventoryCleanup:confirmAgencyInventoryCleanup,reviewNpcAgency:reviewNpcAgency,confirmNpcAgency:confirmNpcAgency,confirmNpcAgencyDecline:confirmNpcAgencyDecline,reviewOwnConsole:reviewOwnConsole,confirmOwnConsole:confirmOwnConsole,reviewOdmOrder:reviewOdmOrder,confirmOdmOrder:confirmOdmOrder,updateProductConcept:updateProductConcept,conceptAndSequel:conceptAndSequel,renderSequelPreview:renderSequelPreview,selectHistoryProduct:selectHistoryProduct,updateProjectWeights:updateProjectWeights,researchWeightsPanel:researchWeightsPanel});
   Object.assign(window.GameRemake,{reviewProductStart:reviewProductStart,confirmProductStart:confirmProductStart,reviewCancelProject:reviewCancelProject,confirmCancelProject:confirmCancelProject,setResearchAllocation:setResearchAllocation,reviewPrototypeGate:reviewPrototypeGate,confirmPrototypeGate:confirmPrototypeGate,reviewResearchDecision:reviewResearchDecision,confirmResearchDecision:confirmResearchDecision,reviewResearchTest:reviewResearchTest,confirmResearchTest:confirmResearchTest});
   Object.assign(window.GameRemake,{reviewProposalResearch:reviewProposalResearch,confirmProposalResearch:confirmProposalResearch});
   Object.assign(window.GameRemake,{selectSalesOrder:selectSalesOrder,quickOrderAction:quickOrderAction,reviewQuickOrderFulfill:reviewQuickOrderFulfill,confirmQuickOrderFulfill:confirmQuickOrderFulfill,reviewBatchDelivery:reviewBatchDelivery,batchDeliveryIds:batchDeliveryIds,confirmBatchDelivery:confirmBatchDelivery,reviewOrderRecovery:reviewOrderRecovery,confirmOrderRecovery:confirmOrderRecovery});
