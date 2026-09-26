@@ -103,4 +103,12 @@ function advance(s, months) {
   assert.ok(!table['hardware-pc'].office.to, '办公硬件长青');
 }
 
+// ── 6. 过时产品停产闭环（2026-09-26 补）：ODM/复制/维护全部拦截 ──
+{
+  const s = fresh(2005, 1, {type: 'software', theme: 'documents', themeName: '文档处理', status: 'obsolete'});
+  assert.ok(!OperationsGame.odmQuote(s, 'P1', 100).ok, '过时产品不能 ODM 代工');
+  assert.ok(!OperationsGame.replicateQuote(s, 'P1', 100).ok, '过时产品不能复制发行');
+  assert.ok(!OperationsGame.maintainProductPreview(s, 'P1').ok, '过时产品不能版本维护');
+}
+
 console.log('era-obsolescence: OK · 题材 to 三段式 + 长青豁免 + 需求重锤 + 无惩罚退市');

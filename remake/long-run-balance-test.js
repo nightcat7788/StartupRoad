@@ -101,13 +101,21 @@ function research(s, type = 'software') {
     if (choice) OperationsGame.resolveMilestone(s, choice);
   }
   if (s.operations.project && s.operations.project.status === 'ready') OperationsGame.release(s, 'quiet');
-  if (!s.operations.project && s.operations.products.length === 0 && s.talent.employees.length)
+  const livingProducts = s.operations.products.filter(x => x.status === 'active' || x.status === 'obsolete');
+  if (!s.operations.project && livingProducts.length === 0 && s.talent.employees.length) {
+    // 2026-09-26：题材按年代适配——software 的 documents 2004 年过时（时代淘汰），
+    // 一款产品吃 43 年的策略在时代淘汰后必须迭代到当时代的长青题材（industry/mobile/cloud）。
+    const eraThemes = {
+      software: s.year < 1996 ? 'documents' : s.year < 2010 ? 'industry' : s.year < 2018 ? 'mobile' : 'cloud',
+      hardware: 'office', game: 'strategy'
+    };
     OperationsGame.startProduct(s, {software:'创业办公软件',hardware:'创业兼容电脑',game:'创业电子游戏'}[type],
-      type, {route: 'balanced', audience: type === 'game' ? 'consumer' : 'business', platform: 'desktop'});
+      type, {route: 'balanced', audience: type === 'game' ? 'consumer' : 'business', platform: 'desktop', theme: eraThemes[type]});
+  }
   if (s.operations.qualityIncident) OperationsGame.resolveQualityIncident(s, 'rework');
   // 2026-09-25：软性产品（软件/游戏）改走复制发行——即时入库；硬件仍走 ODM（2 个月船期）。
-  const product = s.operations.products[0];
-  if (product && OperationsGame.isSoftProduct(product.type)) {
+  const product = s.operations.products.filter(x => x.status === 'active')[0] || s.operations.products[0];
+  if (product && product.status === 'active' && OperationsGame.isSoftProduct(product.type)) {
     if (product.inventory < 35) {
       const quote = OperationsGame.replicateQuote(s, product.id, 200);
       if (quote.ok && s.cash > quote.total + s.companyFinance.safetyCash) OperationsGame.replicateProduct(s, product.id, 200);

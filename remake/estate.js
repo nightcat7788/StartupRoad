@@ -247,6 +247,13 @@
     var oldRegion=e.region,oldArrears=e.regionArrears;
     Cash.change(state,-status.arrears,'区域租金');Cash.change(state,-status.cost,'区域搬迁');
     e.region=id;e.regionArrears=0;e.regionTransition=3;
+    // 总部迁入分部所在区（2026-09-26 修复）：该区分部自动关闭——总部直接吃全区系数，
+    // 分部加成若保留会双重叠加。关闭不退设立费（沉没成本），只停月租。
+    var absorbed=(e.branches||[]).filter(function(b){return b.region===id});
+    if(absorbed.length){
+      e.branches=e.branches.filter(function(b){return b.region!==id});
+      e.history.unshift({date:state.year+'年'+state.month+'月',text:'总部迁入'+status.region.name+'，本地分部并入总部（停止月租）'});
+    }
     e.regionHistory.unshift({date:state.year+'年'+state.month+'月',name:status.region.name,cost:status.totalCost,moveCost:status.cost,arrearsPaid:status.arrears,from:oldRegion,previousArrearsMonths:oldArrears});
     if(state.report&&Array.isArray(state.report.chronicle))state.report.chronicle.unshift({date:state.year+'年'+state.month+'月',type:'区域',text:state.company+'迁入'+status.region.name});
     return {ok:true,message:'已迁入'+status.region.name+'，预计 3 个月完成经营适配'+(status.arrears?'；原区域欠费已结清':'')};
