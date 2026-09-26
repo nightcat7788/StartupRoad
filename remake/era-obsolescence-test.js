@@ -111,4 +111,30 @@ function advance(s, months) {
   assert.ok(!OperationsGame.maintainProductPreview(s, 'P1').ok, '过时产品不能版本维护');
 }
 
+// ── 7. 寿命信息前置（2026-09-26 补）：立项拦截 + 临期提示 ──
+{
+  // 已过时题材禁止立项
+  const s = fresh(2005, 1, {type: 'software', theme: 'documents'});
+  s.talent.employees = [
+    {id: 'E1', name: '工程师', dept: '研发部', role: '工程师', ability: 70, morale: 70, salary: 500, tenure: 10},
+    {id: 'E2', name: '工程师二', dept: '研发部', role: '工程师', ability: 65, morale: 70, salary: 480, tenure: 5}
+  ];
+  const blocked = OperationsGame.productStartPreview(s, '晚发产品', 'software', {theme: 'documents', platform: 'desktop'});
+  assert.ok(!blocked.ok && blocked.message.includes('退出主流市场'), '过时题材立项被拦截: ' + blocked.message);
+  // 长青题材不误拦
+  const ok = OperationsGame.productStartPreview(s, '行业软件', 'software', {theme: 'industry', platform: 'desktop'});
+  assert.ok(ok.ok, '长青题材正常立项');
+  // 临期（剩 ≤3 年）允许但列表有警示
+  const s2 = fresh(2002, 1, {type: 'software', theme: 'documents'});
+  s2.talent.employees = s.talent.employees;
+  const near = OperationsGame.productStartPreview(s2, '临期软件', 'software', {theme: 'documents', platform: 'desktop'});
+  assert.ok(near.ok, '临期题材允许立项（不误拦）');
+  const themes = OperationsGame.availableThemes(s2, 'software');
+  const doc = themes.find(x => x.id === 'documents');
+  assert.ok(doc.lifespanNote && doc.lifespanNote.includes('2 年'), '临期警示: ' + doc.lifespanNote);
+  // 已过时题材在列表中锁定
+  const dead = OperationsGame.availableThemes(s, 'software').find(x => x.id === 'documents');
+  assert.ok(!dead.unlocked && dead.lifespanNote.includes('不建议立项'), '过时题材列表锁定');
+}
+
 console.log('era-obsolescence: OK · 题材 to 三段式 + 长青豁免 + 需求重锤 + 无惩罚退市');

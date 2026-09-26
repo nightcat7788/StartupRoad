@@ -762,18 +762,24 @@ var types={
   function themeUnlocked(state,type,key){
     var rule=themeRule(type,key);
     // 拿不到年代信息的调用（旧的三参 conceptPreview、裸对象 state）一律不设限，保证向后兼容。
-    if(!rule||!Number.isFinite(Number(state&&state.year)))return {ok:true,reason:'',from:null,needReleased:0,released:0};
+    if(!rule||!Number.isFinite(Number(state&&state.year)))return {ok:true,reason:'',from:null,needReleased:0,released:0,to:rule?rule.to||null:null};
     var y=Number(state.year),products=(state&&state.operations&&Array.isArray(state.operations.products))?state.operations.products:[],
         released=products.filter(function(p){return p&&p.type===type}).length;
-    if(Number.isFinite(y)&&rule.from&&y<rule.from)return {ok:false,reason:'需到 '+rule.from+' 年后才可研发',from:rule.from,needReleased:rule.needReleased||0,released:released};
-    if(rule.needReleased&&released<rule.needReleased)return {ok:false,reason:'需先发布 '+rule.needReleased+' 款该赛道产品（当前 '+released+' 款）',from:rule.from||null,needReleased:rule.needReleased,released:released};
-    return {ok:true,reason:'',from:rule.from||null,needReleased:rule.needReleased||0,released:released};
+    if(Number.isFinite(y)&&rule.from&&y<rule.from)return {ok:false,reason:'需到 '+rule.from+' 年后才可研发',from:rule.from,needReleased:rule.needReleased||0,released:released,to:rule.to||null};
+    if(rule.needReleased&&released<rule.needReleased)return {ok:false,reason:'需先发布 '+rule.needReleased+' 款该赛道产品（当前 '+released+' 款）',from:rule.from||null,needReleased:rule.needReleased,released:released,to:rule.to||null};
+    // 时代淘汰前置拦截（2026-09-26）：题材已过时（含当年到期）不允许立项——
+    // 与其发布当月直接吃【时代淘汰】，不如在立项预检就挡住并说明原因。
+    if(rule.to&&y>=rule.to)return {ok:false,reason:'该品类已于 '+rule.to+' 年退出主流市场，不能立项（时代淘汰）',from:rule.from||null,needReleased:rule.needReleased||0,released:released,to:rule.to};
+    return {ok:true,reason:'',from:rule.from||null,needReleased:rule.needReleased||0,released:released,to:rule.to||null};
   }
   function availableThemes(state,type){
     var pool=themes[type]||{};
     return Object.keys(pool).map(function(key){
       var gate=themeUnlocked(state,type,key);
-      return {id:key,name:pool[key],unlocked:gate.ok,reason:gate.reason,from:gate.from,needReleased:gate.needReleased,released:gate.released};
+      return {id:key,name:pool[key],unlocked:gate.ok,reason:gate.reason,from:gate.from,needReleased:gate.needReleased,released:gate.released,to:gate.to||null,
+      // 寿命提示（2026-09-26）：立项时就要让玩家看见品类什么时候死——
+      // 已过时：不建议立项；剩余 ≤3 年：黄色临期警示；长青/远期：正常。
+      lifespanNote:(gate.to&&Number.isFinite(Number(state&&state.year)))?(state.year>=gate.to?'该品类已退出主流市场，不建议立项':(gate.to-state.year)<=3?'⚠ 距品类退出主流市场仅 '+(gate.to-state.year)+' 年（'+gate.to+' 年），注意产品生命周期规划':''):''};
     });
   }
   function themeProgress(state,type){
@@ -1270,6 +1276,12 @@ function deferOrderPayment(state,id){var q=payablePreview(state,id,'defer'),purc
           p.lifecycleHistory.unshift({date: state.year + '年' + state.month + '月', text: '品类时代预警：' + ob.toYear + ' 年退出主流市场'});
         }
         return;
+      }
+      // 发布即过时（2026-09-26 补）：立项时没看见寿命信息、发布时直接撞上淘汰的——
+      // 在淘汰通知前先补一条解释，让玩家明白发生了什么（不是 bug，是品类死了）。
+      if(p.status === 'active' && !p.obsoleteWarned && ob.yearsLate >= 1){
+        p.obsoleteWarned = true;
+        notices.push('【时代预警】《' + p.name + '》发布时所属品类（' + (p.themeName || ob.theme) + '）已于 ' + ob.toYear + ' 年退出主流市场——立项前可查看题材寿命提示');
       }
       // 过时：进入停产清库存
       if(p.status === 'active'){

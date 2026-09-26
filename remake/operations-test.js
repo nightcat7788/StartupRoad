@@ -787,8 +787,10 @@ assert(resumeState.operations.project,'恢复后项目仍在进行');
   const t84=OperationsGame.themeProgress(s84,'software'),t00=OperationsGame.themeProgress(s00,'software'),t26=OperationsGame.themeProgress(s26,'software');
   assert.equal(t84.open,3,'1984 年只有 3 个基础题材');
   assert.ok(t00.open>t84.open,'2000 年题材多于 1984 年');
-  assert.ok(t26.open>t00.open,'2026 年题材多于 2000 年');
-  assert.equal(t26.open,t26.total,'2026 年全部解锁');
+  // 2026-09-26 时代淘汰前置：已过时题材（documents/finance/design）不再可选，
+  // 但新题材（mobile/cloud/aiapp）补位——开放数不随时间减少，长青赛道始终有得选。
+  assert.ok(t26.open>=t00.open,'2026 年题材不少于 2000 年（open '+t26.open+' vs '+t00.open+'）');
+  assert.ok(t26.open>=t26.total-3,'2026 年除过时题材外全部可选（open='+t26.open+'/total='+t26.total+'）');
   assert.ok(t84.next&&t84.next.from===1990,'进度提示指出下一个解锁题材的年份');
   ['hardware','software','game'].forEach(function(t){assert.equal(OperationsGame.themeProgress(s26,t).total,8,t+' 应有 8 个题材')});
   // 未解锁题材不能立项，且提示要给出年份
