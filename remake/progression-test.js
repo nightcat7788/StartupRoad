@@ -126,3 +126,38 @@ for(const scenario of ['inflation','discounts','protected']){
  assert.equal(ProgressionGame.evaluate(s,[]),null,'沙盒中不再触发终局判定');
 }
 console.log('PROGRESSION SIM PASS · official price series / sourced historical events / founder origins / macro strategy / milestones / cash crisis / era ending / sandbox / supplier policy quotes / retire ending');
+
+// ── 公告板（2026-09-26 重设计）：世界影响按实际维度展示，杜绝"火爆（需求0）"──
+{
+  // vm 沙箱只加载了 progression.js，bulletin 内部对 MarketGame/OperationsGame/
+  // EstateGame 的引用都带 window.X 探测（不可用即跳过），这里造最小 state 即可。
+  const mk=()=>{const s=state();s.year=1990;s.month=6;s.months=78;
+    ProgressionGame.ensure(s);
+    s.progression.economy.worldEffects=[
+      {id:'k1',title:'散件市场火爆',demand:0,sentiment:0,purchase:2,monthsLeft:4},
+      {id:'k2',title:'全民电脑热',demand:3,sentiment:1,purchase:0,monthsLeft:2},
+      {id:'k3',title:'行业信心波动',demand:-1,sentiment:-2,purchase:1,monthsLeft:1}];
+    return s};
+  const texts=ProgressionGame.bulletin(mk()).items.filter(i=>i.cat==='持续影响').map(i=>i.text);
+  assert.equal(texts.length,3,'三条持续影响都应出现');
+  // purchase-only 事件必须展示采购维度，绝不能显示"需求0"
+  assert.ok(texts[0].includes('采购成本+2%'),'散件事件应显示采购成本：'+texts[0]);
+  assert.ok(!texts[0].includes('需求0'),'purchase-only 事件不得出现"需求0"：'+texts[0]);
+  // demand 事件不带零值维度
+  assert.ok(texts[1].includes('市场需求+3')&&texts[1].includes('行业情绪+1'),'demand+sentiment 事件两个维度都展示：'+texts[1]);
+  assert.ok(!texts[1].includes('采购成本'),'未涉及的维度不得出现：'+texts[1]);
+  // 负值也要带符号
+  assert.ok(texts[2].includes('市场需求-1')&&texts[2].includes('行业情绪-2'),'负值维度带符号：'+texts[2]);
+  // 纯读：公告板不写状态
+  const s=mk(),before=JSON.stringify(s.progression.economy.worldEffects);
+  ProgressionGame.bulletin(s);
+  assert.equal(JSON.stringify(s.progression.economy.worldEffects),before,'bulletin 纯读无副作用');
+  // 位置护栏（源码级）：parkMapOverview 函数体内调用 bulletinBoard()，而
+  // operationsConsoleView 的 return 语句里不得再拼 bulletinBoard()。
+  const appSrc=require('fs').readFileSync(require.resolve('./app.js'),'utf-8');
+  const bodyOf=(src,name)=>{const i=src.indexOf('function '+name);if(i<0)return '';const j=src.indexOf('\n  function ',i+1);return src.slice(i,j<0?src.length:j)};
+  const parkBody=bodyOf(appSrc,'parkMapOverview');
+  assert.ok(parkBody.includes('bulletinBoard()'),'园区地图页应渲染公告板');
+  assert.ok(!bodyOf(appSrc,'operationsConsoleView').includes('bulletinBoard()'),'经营台不应再渲染公告板');
+}
+console.log('PASS 公告板：世界影响按实际维度展示 · 位置在园区地图页');

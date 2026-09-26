@@ -218,6 +218,16 @@
   // 与破产终局的区别只是 reason/outcome，评分公式完全同一套，避免两套终局口径。
   function retire(state){var p=ensure(state).progression;if(p.ended)return null;return finish(state,'retire','创业者选择在这一刻收官，公司继续由时间书写')}
   function continueSandbox(state){var p=ensure(state).progression;if(!p.result||(p.result.outcome!=='win'&&p.result.outcome!=='retire'))return false;p.ended=false;p.sandbox=true;return true}
+  // 世界影响的展示口径（2026-09-26 重设计）：三个维度（需求/情绪/采购成本）只列
+  // 非零项，全零不出现。此前硬编码只显示需求维度，"散件市场火爆（需求0）"这种
+  // 自相矛盾的文案就是这么来的——事件明明动的是采购成本 +2%，需求维度本来就是 0。
+  function worldEffectSummary(w){
+    var parts=[];
+    if(w.demand)parts.push('市场需求'+(w.demand>0?'+':'')+w.demand);
+    if(w.sentiment)parts.push('行业情绪'+(w.sentiment>0?'+':'')+w.sentiment);
+    if(w.purchase)parts.push('采购成本+'+w.purchase+'%');
+    return parts.length?parts.join(' · '):'影响已基本消退';
+  }
   window.ProgressionGame={
   // 公告板（2026-09-26）：当月游戏动态总看板——纯读聚合，事件/产品/代理/园区/市场一屏尽览。
   bulletin(state){
@@ -225,12 +235,12 @@
     var period=state.year+'-'+state.month,items=[];
     // 1. 世界事件（当月触发 + 生效中的持续影响）
     var ev=events[period];
-    if(ev&&p.economy&&p.economy.seen.indexOf(ev.id)>=0)items.push({cat:'世界事件',tone:ev.world?'impact':'info',text:ev.title+(ev.world?'（需求'+(ev.world.demand>0?'+':'')+ev.world.demand+' · 情绪'+(ev.world.sentiment>0?'+':'')+(ev.world.sentiment||0)+' · '+ev.world.months+'个月）':'')});
+    if(ev&&p.economy&&p.economy.seen.indexOf(ev.id)>=0)items.push({cat:'世界事件',tone:ev.world?'impact':'info',text:ev.title+(ev.world?'（'+worldEffectSummary(ev.world)+' · '+ev.world.months+'个月）':'')});
     (p.economy&&p.economy.worldEffects||[]).filter(function(w){return w.monthsLeft>0}).forEach(function(w){
-      if(!ev||w.title!==ev.title)items.push({cat:'持续影响',tone:'impact',text:w.title+' 剩余 '+w.monthsLeft+' 个月（需求'+(w.demand>0?'+':'')+w.demand+'）'});
+      if(!ev||w.title!==ev.title)items.push({cat:'持续影响',tone:'impact',text:w.title+' 剩余 '+w.monthsLeft+' 个月（'+worldEffectSummary(w)+'）'});
     });
     // 2. 时代淘汰预警与到期（题材寿命）
-    if(window.OperationsGame&&OperationsGame.availableThemes){
+    if(window.OperationsGame&&window.OperationsGame.availableThemes){
       ['software','hardware-pc','game-pc'].forEach(function(track){
         (OperationsGame.availableThemes(state,track)||[]).forEach(function(th){
           if(th.unlocked&&th.lifespanNote)items.push({cat:'市场风向',tone:'warn',text:th.name+'：'+th.lifespanNote});
@@ -245,14 +255,14 @@
       items.push({cat:'合同到期',tone:'warn',text:'《'+a.name+'》代理合同到期待处理'});
     });
     // 4. 代理池动态：本年新上/退市
-    if(window.MarketGame&&MarketGame.availableOffers){
+    if(window.MarketGame&&window.MarketGame.availableOffers){
       var ids=(m.agencies||[]).map(function(a){return a.id});
       MarketGame.availableOffers(state).slice(0,20).forEach(function(off){
         if(off.from===state.year)items.push({cat:'新品招商',tone:'good',text:off.name+' 开放代理（'+off.type+'）'});
       });
     }
     // 5. 园区动态：甩卖窗口/租户/冠名
-    if(window.EstateGame&&EstateGame.lotFateWindow){
+    if(window.EstateGame&&window.EstateGame.lotFateWindow){
       (e.lots||[]).forEach(function(lot){
         var win=EstateGame.lotFateWindow(state,lot.id);
         if(win)items.push({cat:'园区动态',tone:'good',text:win.fate.title+' · 剩 '+win.monthsLeft+' 个月'});

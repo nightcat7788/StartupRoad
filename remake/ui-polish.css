@@ -65,6 +65,21 @@
 .agency-svc-empty,.agency-svc-full{font-size:12px;color:var(--muted);line-height:1.6;padding:4px 0}
 .agency-services-dialog h3{margin:14px 0 6px;font-size:13px;color:#16305c}
 
+/* 园区公告板（2026-09-26 挪入园区地图页并补样式——此前挂在经营台顶是裸 div，
+   一行行文字无卡片结构；挪进 .park-map-page（两列 grid）后必须 grid-column:1/-1
+   跨满整行，否则会被塞进 1fr 主列，把地图行挤变形、地点标签相互重叠）。 */
+.bulletin-board{grid-column:1/-1;display:flex;align-items:center;gap:14px;min-height:44px;padding:8px 14px;border:1px solid #bcd8ef;border-radius:7px;background:#f3f9ff}
+.bulletin-head{display:flex;align-items:center;gap:8px;white-space:nowrap;color:#07358a;font-weight:900;font-size:13px}
+.bulletin-count{color:#5274a6;font-size:11px;font-weight:700}
+.bulletin-list{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0;padding:0;list-style:none;min-width:0}
+.bulletin-item{display:flex;align-items:center;gap:6px;font-size:11px;color:#33507e;white-space:nowrap;max-width:100%}
+.bulletin-cat{padding:1px 7px;border-radius:9px;background:#0864df;color:#fff;font-size:10px;font-weight:900}
+.bulletin-item.bulletin-impact .bulletin-cat{background:#b3541e}
+.bulletin-item.bulletin-warn .bulletin-cat{background:#a32d2d}
+.bulletin-item.bulletin-good .bulletin-cat{background:#0f6e56}
+.bulletin-text{overflow:hidden;text-overflow:ellipsis}
+@media(max-width:900px){.bulletin-board{flex-direction:column;align-items:flex-start;gap:6px}.bulletin-list{flex-direction:column;align-items:flex-start;gap:4px}.bulletin-item{white-space:normal}}
+
 /* 经营托管面板（2026-09-25）：长局机械操作交给管理层 */
 .automation-panel{grid-column:1/-1}
 .automation-note{font-size:11.5px;color:var(--muted);line-height:1.55;margin:0 0 10px}
