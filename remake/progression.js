@@ -218,5 +218,54 @@
   // 与破产终局的区别只是 reason/outcome，评分公式完全同一套，避免两套终局口径。
   function retire(state){var p=ensure(state).progression;if(p.ended)return null;return finish(state,'retire','创业者选择在这一刻收官，公司继续由时间书写')}
   function continueSandbox(state){var p=ensure(state).progression;if(!p.result||(p.result.outcome!=='win'&&p.result.outcome!=='retire'))return false;p.ended=false;p.sandbox=true;return true}
-  window.ProgressionGame={origins:origins,dataSources:dataSources,origin:origin,applyOrigin:applyOrigin,ensure:ensure,scorePreview:scorePreview,scoreParts:scoreParts,climate:climate,priceIndex:priceIndex,eventOptions:eventOptions,resolveEvent:resolveEvent,macroOptions:macroOptions,applyMacro:applyMacro,settleEconomy:settleEconomy,purchaseMultiplier:purchaseMultiplier,demandEffect:demandEffect,marketSentiment:marketSentiment,moralePenalty:moralePenalty,updateMilestones:updateMilestones,totalAssets:totalAssets,evaluate:evaluate,retire:retire,continueSandbox:continueSandbox};
+  window.ProgressionGame={
+  // 公告板（2026-09-26）：当月游戏动态总看板——纯读聚合，事件/产品/代理/园区/市场一屏尽览。
+  bulletin(state){
+    var p=(state&&state.progression)||{},m=(state&&state.market)||{},o=(state&&state.operations)||{},e=(state&&state.estate)||{};
+    var period=state.year+'-'+state.month,items=[];
+    // 1. 世界事件（当月触发 + 生效中的持续影响）
+    var ev=events[period];
+    if(ev&&p.economy&&p.economy.seen.indexOf(ev.id)>=0)items.push({cat:'世界事件',tone:ev.world?'impact':'info',text:ev.title+(ev.world?'（需求'+(ev.world.demand>0?'+':'')+ev.world.demand+' · 情绪'+(ev.world.sentiment>0?'+':'')+(ev.world.sentiment||0)+' · '+ev.world.months+'个月）':'')});
+    (p.economy&&p.economy.worldEffects||[]).filter(function(w){return w.monthsLeft>0}).forEach(function(w){
+      if(!ev||w.title!==ev.title)items.push({cat:'持续影响',tone:'impact',text:w.title+' 剩余 '+w.monthsLeft+' 个月（需求'+(w.demand>0?'+':'')+w.demand+'）'});
+    });
+    // 2. 时代淘汰预警与到期（题材寿命）
+    if(window.OperationsGame&&OperationsGame.availableThemes){
+      ['software','hardware-pc','game-pc'].forEach(function(track){
+        (OperationsGame.availableThemes(state,track)||[]).forEach(function(th){
+          if(th.unlocked&&th.lifespanNote)items.push({cat:'市场风向',tone:'warn',text:th.name+'：'+th.lifespanNote});
+        });
+      });
+    }
+    // 3. 到期产品与合同（当月内到期）
+    (o.products||[]).filter(function(pr){return pr.status==='active'&&pr.releasedYear&&state.year-pr.releasedYear>=18}).slice(0,3).forEach(function(pr){
+      items.push({cat:'产品动态',tone:'info',text:'《'+pr.name+'》已上市 '+(state.year-pr.releasedYear)+' 年——考虑版本维护或迭代'});
+    });
+    (m.agencies||[]).filter(function(a){return a.status==='renewal_due'}).forEach(function(a){
+      items.push({cat:'合同到期',tone:'warn',text:'《'+a.name+'》代理合同到期待处理'});
+    });
+    // 4. 代理池动态：本年新上/退市
+    if(window.MarketGame&&MarketGame.availableOffers){
+      var ids=(m.agencies||[]).map(function(a){return a.id});
+      MarketGame.availableOffers(state).slice(0,20).forEach(function(off){
+        if(off.from===state.year)items.push({cat:'新品招商',tone:'good',text:off.name+' 开放代理（'+off.type+'）'});
+      });
+    }
+    // 5. 园区动态：甩卖窗口/租户/冠名
+    if(window.EstateGame&&EstateGame.lotFateWindow){
+      (e.lots||[]).forEach(function(lot){
+        var win=EstateGame.lotFateWindow(state,lot.id);
+        if(win)items.push({cat:'园区动态',tone:'good',text:win.fate.title+' · 剩 '+win.monthsLeft+' 个月'});
+      });
+    }
+    (e.tenantHistory||[]).slice(0,3).forEach(function(h){
+      if(h.date===state.year+'年'+state.month+'月')items.push({cat:'园区动态',tone:'info',text:h.type+'：'+h.name+'（'+h.building+'）'});
+    });
+    // 6. NPC 竞争对手动态
+    (m.competitors||[]).slice(0,8).forEach(function(c){
+      if(c.lastAction)items.push({cat:'同行动态',tone:'info',text:c.name+'：'+c.lastAction});
+    });
+    return {period:period,year:state.year,month:state.month,items:items};
+  },
+origins:origins,dataSources:dataSources,origin:origin,applyOrigin:applyOrigin,ensure:ensure,scorePreview:scorePreview,scoreParts:scoreParts,climate:climate,priceIndex:priceIndex,eventOptions:eventOptions,resolveEvent:resolveEvent,macroOptions:macroOptions,applyMacro:applyMacro,settleEconomy:settleEconomy,purchaseMultiplier:purchaseMultiplier,demandEffect:demandEffect,marketSentiment:marketSentiment,moralePenalty:moralePenalty,updateMilestones:updateMilestones,totalAssets:totalAssets,evaluate:evaluate,retire:retire,continueSandbox:continueSandbox};
 })();
