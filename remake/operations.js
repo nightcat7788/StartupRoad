@@ -707,16 +707,16 @@ var types={
   // 现在每条赛道 8 个题材，前 2 个开局可用，第 3 个沿用老版本 SELF_RESEARCH.md 第 1 条
   // 「第三个方向在完成一款同类作品后解锁」，其余按年代解锁。解锁表见 themeUnlocks。
   var themes={
-    'hardware-pc':{office:'办公终端',creative:'创作工作站',education:'教学设备',portable:'便携终端',netdevice:'网络接入设备',smartdevice:'智能硬件',aidevice:'端侧智能设备',iotnode:'物联终端'},
+    'hardware-pc':{office:'办公终端',creative:'创作工作站',education:'教学设备',portable:'便携终端',netdevice:'网络接入设备',smartdevice:'智能硬件',aidevice:'端侧智能设备',iotnode:'物联终端',learner:'学习机',dictionary:'电子词典'},
     'hardware-game':{console:'家用主机',handheld:'掌上游戏机',arcade:'街机主板',peripheral:'游戏外设',vr:'虚拟现实',controller:'体感外设',developer:'开发者套件',service:'云游戏设备'},
-    software:{documents:'文档处理',finance:'财务管理',design:'图形设计',industry:'行业应用',internet:'互联网服务',mobile:'移动应用',cloud:'云端服务',aiapp:'智能应用'},
+    software:{documents:'文档处理',finance:'财务管理',design:'图形设计',industry:'行业应用',internet:'互联网服务',mobile:'移动应用',cloud:'云端服务',aiapp:'智能应用',security:'安全杀毒',multimedia:'多媒体软件',eduware:'教育软件'},
     'game-pc':{strategy:'经营策略',action:'动作冒险',puzzle:'益智休闲',edutainment:'教育益智',rpg:'角色扮演',online:'网络游戏',handheld:'掌机游戏',esports:'竞技对战'},
     'game-gameconsole':{strategy:'主机策略',action:'主机动作',rpg:'主机角色扮演',party:'合家欢',online:'主机联网',arcade:'街机移植',fighting:'对战格斗',simulation:'模拟经营'}
   };
   var themeFit={
-    'hardware-pc':{office:{business:0,consumer:0,professional:0},creative:{business:-3,consumer:1,professional:7},education:{business:3,consumer:4,professional:-3},portable:{business:5,consumer:8,professional:1},netdevice:{business:8,consumer:2,professional:6},smartdevice:{business:2,consumer:9,professional:3},aidevice:{business:6,consumer:5,professional:9},iotnode:{business:9,consumer:1,professional:7}},
+    'hardware-pc':{office:{business:0,consumer:0,professional:0},creative:{business:-3,consumer:1,professional:7},education:{business:3,consumer:4,professional:-3},portable:{business:5,consumer:8,professional:1},netdevice:{business:8,consumer:2,professional:6},smartdevice:{business:2,consumer:9,professional:3},aidevice:{business:6,consumer:5,professional:9},iotnode:{business:9,consumer:1,professional:7},learner:{business:1,consumer:8,professional:-2},dictionary:{business:0,consumer:9,professional:-1}},
     'hardware-game':{console:{business:2,consumer:9,professional:1},handheld:{business:1,consumer:10,professional:0},arcade:{business:8,consumer:7,professional:0},peripheral:{business:2,consumer:7,professional:3},vr:{business:3,consumer:8,professional:4},controller:{business:2,consumer:8,professional:2},developer:{business:7,consumer:3,professional:6},service:{business:6,consumer:5,professional:3}},
-    software:{documents:{business:0,consumer:0,professional:0},finance:{business:6,consumer:-3,professional:2},design:{business:-2,consumer:1,professional:7},industry:{business:9,consumer:-5,professional:8},internet:{business:5,consumer:8,professional:2},mobile:{business:2,consumer:10,professional:1},cloud:{business:8,consumer:0,professional:6},aiapp:{business:7,consumer:6,professional:9}},
+    software:{documents:{business:0,consumer:0,professional:0},finance:{business:6,consumer:-3,professional:2},design:{business:-2,consumer:1,professional:7},industry:{business:9,consumer:-5,professional:8},internet:{business:5,consumer:8,professional:2},mobile:{business:2,consumer:10,professional:1},cloud:{business:8,consumer:0,professional:6},aiapp:{business:7,consumer:6,professional:9},security:{business:8,consumer:3,professional:7},multimedia:{business:2,consumer:9,professional:2},eduware:{business:3,consumer:6,professional:-2}},
     'game-pc':{strategy:{business:0,consumer:0,professional:0},action:{business:-6,consumer:7,professional:1},puzzle:{business:-4,consumer:8,professional:-2},edutainment:{business:4,consumer:6,professional:-4},rpg:{business:-5,consumer:6,professional:9},online:{business:-3,consumer:9,professional:4},handheld:{business:-6,consumer:10,professional:2},esports:{business:-2,consumer:7,professional:10}},
     'game-gameconsole':{strategy:{business:2,consumer:5,professional:0},action:{business:-2,consumer:9,professional:0},rpg:{business:-3,consumer:8,professional:6},party:{business:1,consumer:9,professional:-2},online:{business:-2,consumer:10,professional:3},arcade:{business:7,consumer:8,professional:0},fighting:{business:2,consumer:9,professional:0},simulation:{business:4,consumer:7,professional:3}}
   };
@@ -726,9 +726,9 @@ var types={
   // 开局第一款产品，而那正是玩家最需要选择权的时刻。这里改为纯年代释放。
   // 未登记在表里的题材（旧存档自建的 key）一律视为已解锁，老档不会因新增机制卡死。
   var themeUnlocks={
-    'hardware-pc':{office:{from:1984},creative:{from:1984},education:{from:1984},portable:{from:1994},netdevice:{from:1996},smartdevice:{from:2013},iotnode:{from:2015},aidevice:{from:2020}},
+    'hardware-pc':{office:{from:1984},creative:{from:1984},education:{from:1984},portable:{from:1994},netdevice:{from:1996},smartdevice:{from:2013},iotnode:{from:2015},aidevice:{from:2020},learner:{from:1986,to:2000},dictionary:{from:1988,to:2005}},
     'hardware-game':{console:{from:1989},handheld:{from:2001},arcade:{from:1984,to:2001},peripheral:{from:1990},vr:{from:2016},controller:{from:2012},developer:{from:1989},service:{from:2015}},
-    software:{documents:{from:1984,to:2004},finance:{from:1984,to:2012},design:{from:1984,to:2005},industry:{from:1990},internet:{from:1996},mobile:{from:2009},cloud:{from:2013},aiapp:{from:2022}},
+    software:{documents:{from:1984,to:2004},finance:{from:1984,to:2012},design:{from:1984,to:2005},industry:{from:1990},internet:{from:1996},mobile:{from:2009},cloud:{from:2013},aiapp:{from:2022},security:{from:1997},multimedia:{from:1995,to:2012},eduware:{from:1984,to:2003}},
     'game-pc':{strategy:{from:1984},action:{from:1984},puzzle:{from:1984},edutainment:{from:1988,to:1999},rpg:{from:1994},online:{from:2001,to:2013},handheld:{from:2008},esports:{from:2013}},
     'game-gameconsole':{strategy:{from:1989},action:{from:1989},rpg:{from:1990},party:{from:1994},online:{from:2001,to:2013},arcade:{from:1984,to:2001},fighting:{from:1992},simulation:{from:1996}}
   };

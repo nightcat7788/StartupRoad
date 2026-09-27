@@ -785,14 +785,23 @@ assert(resumeState.operations.project,'恢复后项目仍在进行');
   function mk(year){const s={year:year,month:1,months:(year-1984)*12,cash:900000,ability:70,staff:3,operations:{inventory:{},orders:[],products:[],mode:'steady'}};OperationsGame.ensure(s);s.talent={employees:[{id:'A',name:'甲',dept:'研发部',ability:70,morale:80,loyalty:50,salary:3000}]};return s}
   const s84=mk(1984),s00=mk(2000),s26=mk(2026);
   const t84=OperationsGame.themeProgress(s84,'software'),t00=OperationsGame.themeProgress(s00,'software'),t26=OperationsGame.themeProgress(s26,'software');
-  assert.equal(t84.open,3,'1984 年只有 3 个基础题材');
+  // 2026-09-27 题材数据补齐：software 起步期 +教育软件（CAI/打字，史实 1984 就有）
+  assert.equal(t84.open,4,'1984 年有 4 个基础题材（含教育软件）');
   assert.ok(t00.open>t84.open,'2000 年题材多于 1984 年');
   // 2026-09-26 时代淘汰前置：已过时题材（documents/finance/design）不再可选，
   // 但新题材（mobile/cloud/aiapp）补位——开放数不随时间减少，长青赛道始终有得选。
-  assert.ok(t26.open>=t00.open,'2026 年题材不少于 2000 年（open '+t26.open+' vs '+t00.open+'）');
-  assert.ok(t26.open>=t26.total-3,'2026 年除过时题材外全部可选（open='+t26.open+'/total='+t26.total+'）');
+  // 2026-09-27 题材补齐后中期是峰值（多媒体/教育软件等时代红利题材在 2000 前后最多），
+  // 后期回落但仍多于起步期——时代感来自「窗口移动」而非单调递增。
+  assert.ok(t26.open>t84.open,'2026 年题材多于 1984 年（open '+t26.open+' vs '+t84.open+'）');
+  assert.ok(t26.open>=6,'2026 年软件赛道仍至少 6 个题材，长青赛道不空窗（open '+t26.open+'）');
+  // 2026-09-27：题材池扩到 11，其中 5 个有时代窗口（documents/finance/design/multimedia/eduware），
+  // 2026 可选 6 = 11 - 5 个已过时——除过时题材外全部可选依然成立。
+  assert.ok(t26.open>=t26.total-5,'2026 年除过时题材外全部可选（open='+t26.open+'/total='+t26.total+'）');
   assert.ok(t84.next&&t84.next.from===1990,'进度提示指出下一个解锁题材的年份');
-  ['hardware','software','game'].forEach(function(t){assert.equal(OperationsGame.themeProgress(s26,t).total,8,t+' 应有 8 个题材')});
+  // 2026-09-27：software 11 / hardware-pc 10 / game-pc 8——各赛道题材数按补齐后的池子断言
+  assert.equal(OperationsGame.themeProgress(s26,'software').total,11,'software 应有 11 个题材');
+  assert.equal(OperationsGame.themeProgress(s26,'hardware-pc').total,10,'hardware-pc 应有 10 个题材');
+  assert.equal(OperationsGame.themeProgress(s26,'game-pc').total,8,'game-pc 应有 8 个题材');
   // 未解锁题材不能立项，且提示要给出年份
   const blocked=OperationsGame.productStartPreview(s84,'早期移动端','software',{theme:'mobile'});
   assert.equal(blocked.ok,false,'1984 年不能研发移动应用');
