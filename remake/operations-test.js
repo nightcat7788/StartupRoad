@@ -300,6 +300,9 @@ for(let year=1984;year<=2026;year++){
   }
 }
 assert(projectIds.size>=15); // 2026-09-24 早期档位扩容（training/typesetting）后 17 个
+// 2026-09-27 商业项目 2000s 补厚：2005-2009 中段原仅 3 个，补厚后应 ≥5
+assert(OperationsGame.commercialProjectOffers({year:2005}).length>=5,'2005 商业项目应已补厚至 ≥5 个（原仅 3 个）');
+assert(OperationsGame.commercialProjectOffers({year:2009}).length>=5,'2009 商业项目应已补厚至 ≥5 个（原仅 3 个）');
 {
   const early=OperationsGame.commercialProjectOffers({year:1984}).find(function(x){return x.id==='campus'});
   const late=OperationsGame.commercialProjectOffers({year:2026}).find(function(x){return x.id==='knowledge-assistant'});

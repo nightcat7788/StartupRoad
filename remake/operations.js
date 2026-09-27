@@ -16,6 +16,10 @@
     {id:'y2k-fix',name:'千年虫系统修复',client:'华星集团财务部',type:'软件',from:1998,to:2000,need:62,months:3,cost:38000,reward:128000,risk:'较高',desc:'1999 年全球千年虫恐慌：排查财务与档案系统的两位年份缺陷，逐模块修复并演练灾备。'},
     {id:'gov-online',name:'政府上网工程建站',client:'海淀街道办',type:'互联网',from:1999,to:2003,need:56,months:3,cost:30000,reward:96000,risk:'中等',desc:'1999 年政府上网工程启动：为街道办建设政务公开页，培训工作人员维护公告与信箱。'},
     {id:'campus-net',name:'高校校园网布线',client:'海河大学网络中心',type:'网络',from:1997,to:2003,need:64,months:4,cost:52000,reward:158000,risk:'中等',desc:'宿舍楼与机房综合布线，配置拨号接入与邮件服务器，交付验收文档。'},
+    // ── 时间线扩容（2026-09-27）：补厚 2005-2009 中段（原仅 3 个，明显薄于其他年代）──
+    {id:'cms',name:'企业内容管理建站',client:'华星集团市场部',type:'互联网',from:2004,to:2009,need:64,months:3,cost:42000,reward:126000,risk:'中等',desc:'门户落伍后企业转向自助更新，搭建内容管理系统让市场部独立发稿与归档。'},
+    {id:'smb-erp',name:'中小企业进销存',client:'邻里连锁总部',type:'软件',from:2005,to:2010,need:70,months:4,cost:50000,reward:150000,risk:'中等',desc:'连锁扩张需要统一库存与会员，部署进销存一体化并培训店长对账。'},
+    {id:'crm',name:'客户关系管理系统',client:'北辰商贸',type:'软件',from:2006,to:2010,need:66,months:3,cost:44000,reward:132000,risk:'中等',desc:'销售线索与售后分散，搭建 CRM 统一管理并对接呼叫中心与短信。'},
     {id:'mobile-order',name:'移动订货系统',client:'远成配送',type:'移动',from:2009,to:2014,need:78,months:4,cost:55000,reward:144000,risk:'较高',desc:'为外勤人员提供移动下单和订单同步，验证弱网络下的数据恢复。'},
     {id:'web-store',name:'网上商城建设',client:'星桥百货',type:'电商',from:2009,to:2014,need:70,months:3,cost:40000,reward:114000,risk:'中等',desc:'配置商品目录、购物流程和订单后台，完成商家操作培训。'},
     {id:'data-backup',name:'企业备份整理',client:'清源设计室',type:'服务',from:2009,to:2014,need:45,months:2,cost:12000,reward:40000,risk:'较低',desc:'梳理办公文件与设备，建立定期备份并演练数据恢复。'},
