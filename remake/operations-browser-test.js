@@ -401,6 +401,31 @@ assert(await client.eval(`(()=>{const panel=document.querySelector('.product-mar
     const staleAgencyUi=await client.eval(`(()=>{const s=GameRemake.state(),a=s.market.agencies.find(x=>x.id==='router'),status=a.status,to=a.to,campaign=s.market.activeCampaign;a.status='active';a.to=s.year;GameRemake.setMarketView('agency');const phase=document.querySelector('.agency-owned').textContent.includes('清库存')&&!document.querySelector('.agency-owned input');GameRemake.setMarketView('overview');const overview=[...document.querySelectorAll('.market-product')].some(x=>x.textContent.includes('局域网路由器')&&x.querySelector('.market-product-actions').textContent.includes('清库存'));GameRemake.setMarketView('lab');const line=[...document.querySelectorAll('.product-line-row')].some(x=>x.textContent.includes('局域网路由器')&&x.textContent.includes('清库存'));GameRemake.setMarketView('ads');const planner=!document.querySelector('#campaign-product').textContent.includes('局域网路由器');s.market.activeCampaign={id:'AD-OLD',target:'product',targetName:'特定产品',productKey:'a:router',productName:'局域网路由器',channel:'expo',channelName:'技术展会',budget:30000,spent:0,monthsLeft:1,totalMonths:2,impressions:0,leads:0,sales:0,awareness:0,efficiency:100,status:'active',boosted:false,optimized:false,attributedOrders:[]};GameRemake.setMarketView('ads');const warning=document.querySelector('.campaign-warning')?.textContent.includes('停止接单')&&[...document.querySelectorAll('.campaign-actions>button')].slice(0,2).every(x=>x.disabled);a.to=s.year-1;GameRemake.setMarketView('agency');const retired=document.querySelector('.agency-owned').textContent.includes('已退市'),pricingHidden=!document.querySelector('.pricing-panel');GameRemake.setMarketView('overview');const excluded=![...document.querySelectorAll('.market-product')].some(x=>x.textContent.includes('局域网路由器'));a.status=status;a.to=to;s.market.activeCampaign=campaign;GameRemake.setMarketView('agency');return {phase,overview,line,planner,warning,retired,pricingHidden,excluded}})()`);
     assert(Object.values(staleAgencyUi).every(Boolean),JSON.stringify(staleAgencyUi));
     assert(await client.eval(`(()=>{GameRemake.state().cash=500000;GameRemake.setMarketView('ads');const planner=document.querySelector('.campaign-planner'),preview=document.getElementById('campaign-preview-sales');const correct=planner.textContent.includes('预计商机')&&preview.textContent.includes('条')&&GameRemake.reviewCampaign()&&document.querySelector('.dialog-summary').textContent.includes('预计商机');GameRemake.closeDialog();return correct})()`),'品牌广告预览应展示商机而非不存在的订单');
+    // 投放台 UX 重构（2026-09-27）：渠道/预算卡片化 + 漏斗区间预览。锚点 select 保留供既有断言复用。
+    const adsUx=await client.eval(`(()=>{GameRemake.setMarketView('ads');
+      const cards=[...document.querySelectorAll('.channel-card')],budgets=[...document.querySelectorAll('.budget-card')];
+      const street=cards.find(c=>c.dataset.channelCard==='street');
+      if(street)street.click();
+      return {cards:cards.length,locked:cards.filter(c=>c.classList.contains('locked')).length,
+        selected:cards.filter(c=>c.classList.contains('selected')).map(c=>c.dataset.channelCard),
+        budgets:budgets.length,funnel:!!document.querySelector('.campaign-funnel-preview'),
+        hiddenSel:document.getElementById('campaign-channel').hidden,
+        selVal:document.getElementById('campaign-channel').value,
+        leadsTxt:document.getElementById('campaign-preview-leads').textContent,
+        swing:document.getElementById('campaign-notes-swing').textContent.trim().length>0,
+        overflow:document.documentElement.scrollWidth<=innerWidth+1,
+        expectLocked:cards.filter(c=>c.disabled).length}})()`);
+    await wait(150);
+    assert.equal(adsUx.cards,9,'渠道卡片应有 9 张（全年代），实际 '+adsUx.cards);
+    assert.ok(adsUx.locked>0&&adsUx.locked===adsUx.expectLocked,'未到开放年份的渠道应灰显且禁用（期望 '+adsUx.expectLocked+'）实际 '+adsUx.locked);
+    assert.equal(adsUx.selected.join(),'street','点卡片后 street 应为唯一选中');
+    assert.equal(adsUx.selVal,'street','隐藏 select 必须与卡片同步（preview=execute 锚点）');
+    assert.equal(adsUx.budgets,3,'预算卡片应有 3 档');
+    assert.equal(adsUx.funnel,true,'漏斗区间预览应存在');
+    assert.equal(adsUx.hiddenSel,true,'原生 select 应隐藏（保锚点防回归）');
+    assert.ok(/\d/.test(adsUx.leadsTxt),'线索预览应显示数字（区间或单值），实际 '+adsUx.leadsTxt);
+    assert.equal(adsUx.swing,true,'渠道波动提示应可见');
+    assert.equal(adsUx.overflow,true,'投放台不得横向溢出');
     assert(await client.eval(`(()=>{GameRemake.setMarketView('ads');document.getElementById('campaign-target').value='product';document.getElementById('campaign-product').value='a:router';document.getElementById('campaign-channel').value='expo';document.getElementById('campaign-budget').value='30000';return GameRemake.updateCampaignPreview()&&GameRemake.reviewCampaign()&&document.querySelector('.dialog-summary').textContent.includes('局域网路由器')})()`));
     assert(await client.eval(`GameRemake.confirmCampaign('product','a:router','expo',30000)&&GameRemake.state().market.activeCampaign.status==='active'`));
     const campaignFundedCash=await client.eval(`GameRemake.state().cash`);
