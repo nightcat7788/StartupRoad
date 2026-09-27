@@ -130,7 +130,7 @@
     if(debt)rows.unshift({id:'payroll-due-'+debt,type:'人才',title:'工资待补发 · 欠薪',text:'累计欠薪 '+debt.toLocaleString()+' 元，请到薪资预览补发。',target:'payroll'});
     (o.orders||[]).filter(function(x){return x.status==='payment_due'}).forEach(function(x){rows.push({id:'purchase-due-'+x.id,type:'采购',title:'采购到货等待尾款',text:'订单 '+x.id+' 需支付尾款后验收入库。',target:'procurement'})});
     (m.orders||[]).filter(function(x){return x.status==='overdue'}).forEach(function(x){rows.push({id:'overdue-'+x.id,type:'市场',title:'客户订单已经逾期',text:x.customer+' 的订单需要补救或协商。',target:'market'})});
-    rows=rows.concat((state.system.notifications||[]).map(function(x){return Object.assign({},x,{actionable:false})}));
+    rows=rows.concat((state.system.notifications||[]).slice(0,12).map(function(x){return Object.assign({},x,{actionable:false})}));
     return rows.map(function(x){return Object.assign({},x,{actionable:x.actionable!==false,read:state.system.read.includes(x.id)})})
   }
   // 经营托管（2026-09-25）：43 年长局的后期操作疲劳是真痛点——补货/交付/续租/月度重点
@@ -271,7 +271,7 @@
     }
     return log;
   }
-  function recordNotices(state,notices){var s=ensure(state).system;if(!Array.isArray(s.notifications))s.notifications=[];if(!Number.isFinite(s.noticeSeq))s.noticeSeq=0;notices.forEach(function(text){s.notifications.unshift({id:'notice-'+(++s.noticeSeq),type:'月结记录',title:state.year+'年'+state.month+'月经营动态',text:text,target:'report'})});s.notifications=s.notifications.slice(0,200);var retained=new Set(messages(state).map(function(x){return x.id}));s.read=s.read.filter(function(id){return retained.has(id)})}
+  function recordNotices(state,notices){var s=ensure(state).system;if(!Array.isArray(s.notifications))s.notifications=[];if(!Number.isFinite(s.noticeSeq))s.noticeSeq=0;notices.length&&s.notifications.unshift({id:'notice-'+(++s.noticeSeq),type:'月结记录',title:state.year+'年'+state.month+'月经营动态',text:notices.join('\n'),target:'report'});s.notifications=s.notifications.slice(0,200);var retained=new Set(messages(state).map(function(x){return x.id}));s.read=s.read.filter(function(id){return retained.has(id)})}
   function markRead(state,id){ensure(state);if(!state.system.read.includes(id))state.system.read.push(id);return true}
   function markAllRead(state){messages(state).forEach(function(x){markRead(state,x.id)});return true}
   function unread(state){return messages(state).filter(function(x){return !x.read}).length}

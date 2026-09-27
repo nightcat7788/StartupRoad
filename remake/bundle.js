@@ -4689,7 +4689,7 @@ if(result.repGain)state.rep+=result.repGain;
     if(debt)rows.unshift({id:'payroll-due-'+debt,type:'人才',title:'工资待补发 · 欠薪',text:'累计欠薪 '+debt.toLocaleString()+' 元，请到薪资预览补发。',target:'payroll'});
     (o.orders||[]).filter(function(x){return x.status==='payment_due'}).forEach(function(x){rows.push({id:'purchase-due-'+x.id,type:'采购',title:'采购到货等待尾款',text:'订单 '+x.id+' 需支付尾款后验收入库。',target:'procurement'})});
     (m.orders||[]).filter(function(x){return x.status==='overdue'}).forEach(function(x){rows.push({id:'overdue-'+x.id,type:'市场',title:'客户订单已经逾期',text:x.customer+' 的订单需要补救或协商。',target:'market'})});
-    rows=rows.concat((state.system.notifications||[]).map(function(x){return Object.assign({},x,{actionable:false})}));
+    rows=rows.concat((state.system.notifications||[]).slice(0,12).map(function(x){return Object.assign({},x,{actionable:false})}));
     return rows.map(function(x){return Object.assign({},x,{actionable:x.actionable!==false,read:state.system.read.includes(x.id)})})
   }
   // 经营托管（2026-09-25）：43 年长局的后期操作疲劳是真痛点——补货/交付/续租/月度重点
@@ -4830,7 +4830,7 @@ if(result.repGain)state.rep+=result.repGain;
     }
     return log;
   }
-  function recordNotices(state,notices){var s=ensure(state).system;if(!Array.isArray(s.notifications))s.notifications=[];if(!Number.isFinite(s.noticeSeq))s.noticeSeq=0;notices.forEach(function(text){s.notifications.unshift({id:'notice-'+(++s.noticeSeq),type:'月结记录',title:state.year+'年'+state.month+'月经营动态',text:text,target:'report'})});s.notifications=s.notifications.slice(0,200);var retained=new Set(messages(state).map(function(x){return x.id}));s.read=s.read.filter(function(id){return retained.has(id)})}
+  function recordNotices(state,notices){var s=ensure(state).system;if(!Array.isArray(s.notifications))s.notifications=[];if(!Number.isFinite(s.noticeSeq))s.noticeSeq=0;notices.length&&s.notifications.unshift({id:'notice-'+(++s.noticeSeq),type:'月结记录',title:state.year+'年'+state.month+'月经营动态',text:notices.join('\n'),target:'report'});s.notifications=s.notifications.slice(0,200);var retained=new Set(messages(state).map(function(x){return x.id}));s.read=s.read.filter(function(id){return retained.has(id)})}
   function markRead(state,id){ensure(state);if(!state.system.read.includes(id))state.system.read.push(id);return true}
   function markAllRead(state){messages(state).forEach(function(x){markRead(state,x.id)});return true}
   function unread(state){return messages(state).filter(function(x){return !x.read}).length}
@@ -6638,7 +6638,7 @@ return preview.ok}
     if(loan>0&&state.cash<(loan+Math.max(0,(f.loan?f.loan.nextPayment:0)-loan)))cashConditional.push({label:'贷款还款',amount:loan,note:'现金不足时可能少扣，并被记入欠款'});
     if(assets>0&&state.cash<assets)cashConditional.push({label:'物业账单',amount:assets,note:'现金不足时物业欠费累计、声望 -1'});
     if(storeRent>0&&state.cash<storeRent)cashConditional.push({label:'门店租金',amount:storeRent,note:'现金不足时本月停业、声誉下降，下月按未达成计租'});
-    cashConditional.forEach(function(c){addCheck(c.label+' '+money(c.amount)+' ⚠️ '+c.note,"GameRemake.startMonthEndTask('company','finance')",'risk')});var _off=f.office,_plan=CompanyGame.officePlans[_off.plan]||{},_own=!!_plan.own;if(!_own&&!_off.pending&&_off.monthsLeft>0&&(_off.monthsLeft===3||_off.monthsLeft===1))addCheck('总部租约还剩 '+_off.monthsLeft+' 个月，到期后公司进入无址经营（冻结招聘与新项目）',"GameRemake.setCompanyView('office')",'warn');if(!_own&&!_off.pending&&_off.monthsLeft<=0&&_off.arrears)addCheck('办公租约已到期且存在未付租金，公司处于无址经营状态：结清欠租、续租或迁入自有总部后才能扩张',"GameRemake.setCompanyView('office')",'risk');if(!_own&&!_off.pending&&_off.monthsLeft<=0&&!_off.arrears&&state.cash>=_plan.rent)addCheck('办公租约已到期：现按月续住，办公效率下降且每月公司声望 -1',"GameRemake.setCompanyView('office')",'warn');
+    cashConditional.forEach(function(c){addCheck(c.label+' '+money(c.amount)+' ⚠️ '+c.note,"GameRemake.startMonthEndTask('company','finance')",'risk')});var _off=f.office,_plan=CompanyGame.officePlans[_off.plan]||{},_own=!!_plan.own;if(!_own&&!_off.pending&&_off.monthsLeft>0&&(_off.monthsLeft===3||_off.monthsLeft===1))addCheck('总部租约还剩 '+_off.monthsLeft+' 个月，到期后公司进入无址经营（冻结招聘与新项目）',"GameRemake.setCompanyView('office')",'warn');if(!_own&&!_off.pending&&_off.monthsLeft<=0&&_off.arrears)addCheck('办公租约已到期且存在未付租金，公司处于无址经营状态：结清欠租、续租或迁入自有总部后才能扩张',"GameRemake.setCompanyView('office')",'risk');if(!_own&&!_off.pending&&_off.monthsLeft<=0&&!_off.arrears&&state.cash>=_plan.rent)addCheck('办公租约已到期：现按月续住，办公效率下降且每月公司声望 -1',"GameRemake.setCompanyView('office')",'warn');if(state.rep<10&&state.rep>=0)addCheck('公司声望已跌至 '+state.rep+'（低于 10）：续租办公、交付订单与广告投放都会恢复声望，再拖延将流失客户与机会',"GameRemake.setCompanyView('overview')",'risk');if(fixed>0&&state.cash+estateIncome+officeRefund+otherIncome-fixed<fixed*3)addCheck('现金跑道不足 3 个月：优先交付在手订单回款，或缩减研发与广告支出',"GameRemake.setCompanyView('bank')",'risk');
     // P1-2 现金跑道常驻读秒：净流出时明示"还能撑几个月"，防止"份额第一却在失血"的反馈错配。
     var monthlyDrift=fixed-estateIncome-officeRefund-otherIncome;
     if(monthlyDrift>0){var runwayMonths=Math.floor(state.cash/monthlyDrift);addCheck('本月净流出 '+money(monthlyDrift)+'，按此速度现金可支撑 '+runwayMonths+' 个月',"GameRemake.startMonthEndTask('company','finance')",runwayMonths<=6?'risk':'notice')}
