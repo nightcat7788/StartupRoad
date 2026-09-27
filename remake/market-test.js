@@ -806,6 +806,17 @@ console.log('MARKET SIM PASS · product concept demand / agency renewal and exit
   // B. 品类适配：同渠道下错配类型效果 -20%——hardware-game 在 newspaper 是 '-'（0.8）
   const qNews=MarketGame.campaignPreview(fitState,'product','o:FIT-P','newspaper',30000);
   assert.equal(qNews.fit,0.8,'hardware-game × 行业报刊应错配 0.8');
+
+  // 2026-09-27 渠道现实时间线补齐（+6：电视/寻呼/短信/论坛/博客/公众号，总 15）：
+  // 带窗口渠道到期必须下架；适配表全渠道登记（漏登记退化为中性）。
+  assert.equal(Object.keys(MarketGame.campaignChannels).length,15,'渠道总数应为 15（现实时间线）');
+  assert.equal(MarketGame.campaignChannels.pager.toYear,2001,'寻呼台 2001 年随 BP 机退场');
+  assert.equal(MarketGame.campaignChannels.forum.toYear,2012,'社区论坛 2012 年移动化后退场');
+  for(const id of Object.keys(MarketGame.campaignChannels)){
+    assert(MarketGame.CAMPAIGN_CHANNEL_FIT[id],id+' 必须登记品类适配表（否则永远中性）');
+  }
+  assert.equal(MarketGame.campaignChannelFit('product',{record:{type:'software'}},'forum'),1.2,'论坛×软件应顺风 1.2');
+  assert.equal(MarketGame.campaignChannelFit('product',{record:{type:'software'}},'sms'),0.8,'短信×企业软件应错配 0.8');
   assert.equal(qExpo.fit,1.2,'hardware-game × 技术展会应顺风 1.2');
   assert.match(qNews.fitNote,/错配/);
 

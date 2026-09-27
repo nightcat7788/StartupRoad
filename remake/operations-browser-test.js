@@ -416,7 +416,7 @@ assert(await client.eval(`(()=>{const panel=document.querySelector('.product-mar
         overflow:document.documentElement.scrollWidth<=innerWidth+1,
         expectLocked:cards.filter(c=>c.disabled).length}})()`);
     await wait(150);
-    assert.ok(adsUx.cards>=3&&adsUx.cards<9,'只渲染已开放渠道卡片（3-8 张），实际 '+adsUx.cards);
+    assert.ok(adsUx.cards>=3&&adsUx.cards<=11,'只渲染已开放且未退场的渠道卡片（3-11 张），实际 '+adsUx.cards);
     assert.equal(adsUx.locked,0,'未到开放年份的渠道不应渲染卡片（简化版，2026-09-27）');
     assert.equal(adsUx.selected.join(),'street','点卡片后 street 应为唯一选中');
     assert.equal(adsUx.selVal,'street','隐藏 select 必须与卡片同步（preview=execute 锚点）');

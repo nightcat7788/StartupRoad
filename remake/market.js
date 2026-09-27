@@ -218,7 +218,19 @@
     portal:{name:'门户网站横幅',reach:1.35,conversion:1.05,risk:'中等',fromYear:1999,note:'互联网泡沫期的流量入口'},
     search:{name:'搜索引擎竞价',reach:1.5,conversion:1.2,risk:'中等',fromYear:2005,note:'按点击付费，精准获客'},
     feed:{name:'信息流广告',reach:1.8,conversion:.85,risk:'中等',fromYear:2014,note:'移动时代大流量，转化偏泛'},
-    live:{name:'直播带货专场',reach:2.2,conversion:.7,risk:'较高',fromYear:2019,note:'瞬时爆发，退货与舆情风险并存'}};
+    live:{name:'直播带货专场',reach:2.2,conversion:.7,risk:'较高',fromYear:2019,note:'瞬时爆发，退货与舆情风险并存'},
+    tv:{name:'电视台黄金段',reach:2,conversion:.8,risk:'中等',fromYear:1991,toYear:2026,note:'标王时代：一条广告全国知晓，刊例昂贵'},
+    pager:{name:'寻呼台群发',reach:.8,conversion:1.25,risk:'中等',fromYear:1994,toYear:2001,note:'BP机时代的直复营销，用户新鲜感高'},
+    sms:{name:'短信群发',reach:2.1,conversion:.55,risk:'较高',fromYear:2001,toYear:2014,note:'量大便宜一响就删，投诉与骚扰并存'},
+    forum:{name:'社区论坛软文',reach:1,conversion:1.3,risk:'中等',fromYear:2002,toYear:2012,note:'天涯猫扑置顶与口碑帖，转化高但影响圈层有限'},
+    blog:{name:'名人博客软文',reach:.9,conversion:1.4,risk:'较低',fromYear:2006,toYear:2013,note:'博主背书信任度高，KOL 营销雏形'},
+    wechat:{name:'公众号投放',reach:1.4,conversion:1.25,risk:'较低',fromYear:2013,note:'自媒体红利期，精准且可信'}};
+  // 渠道时间线（现实世界中国广告史，2026-09-27 补齐）：
+  // 1984 报刊/户外/展会 → 1986 广播热线 → 1991 电视黄金段（标王）→ 1992 电视购物 →
+  // 1994 寻呼台群发（2001 随 BP 机退场）→ 1999 门户横幅 → 2001 短信群发（2014 监管退潮）→
+  // 2002 论坛软文（2012 移动化衰落）→ 2005 搜索竞价 → 2006 名人博客（2013 微博取代）→
+  // 2013 公众号 → 2014 信息流 → 2019 直播带货。带 toYear 的渠道到期下架，
+  // 判定与渠道开放（fromYear）同一条 productStartPreview 式链路。
   var keyAccountPlans={quick:{name:'快速成交',rate:.9,chance:70,note:'价格更有竞争力，优先争取长期合作'},balanced:{name:'平衡利润',rate:1,chance:48,note:'兼顾利润与成交率，符合市场主流水平'},margin:{name:'高利润策略',rate:1.1,chance:28,note:'利润更高，但客户与 NPC 竞争压力更大'}};// 大客户按年代轮换（2026-09-25 设计完善）：43 年用同一批客户名没有时代感——
   // 1984 的买主是机关/百货采购科，2000 后是门户网站/连锁卖场，2015 后是平台/智能制造。
   // 轮换规则：取 state.year 所处区间的名单，同一区间内仍按月轮换保持多样性。
@@ -464,6 +476,12 @@
     tvshop:   {software:'-', 'hardware-pc':'+', 'hardware-game':'=', 'game-pc':'=', 'game-gameconsole':'='},
     portal:   {software:'+', 'hardware-pc':'=', 'hardware-game':'-', 'game-pc':'+', 'game-gameconsole':'-'},
     search:   {software:'+', 'hardware-pc':'+', 'hardware-game':'=', 'game-pc':'+', 'game-gameconsole':'='},
+    tv:       {software:'=', 'hardware-pc':'+', 'hardware-game':'+', 'game-pc':'+', 'game-gameconsole':'+'},
+    pager:    {software:'+', 'hardware-pc':'+', 'hardware-game':'=', 'game-pc':'-', 'game-gameconsole':'-'},
+    sms:      {software:'-', 'hardware-pc':'+', 'hardware-game':'=', 'game-pc':'=', 'game-gameconsole':'='},
+    forum:    {software:'+', 'hardware-pc':'=', 'hardware-game':'=', 'game-pc':'+', 'game-gameconsole':'='},
+    blog:     {software:'+', 'hardware-pc':'=', 'hardware-game':'=', 'game-pc':'=', 'game-gameconsole':'='},
+    wechat:   {software:'+', 'hardware-pc':'=', 'hardware-game':'+', 'game-pc':'+', 'game-gameconsole':'+'},
     feed:     {software:'=', 'hardware-pc':'=', 'hardware-game':'=', 'game-pc':'+', 'game-gameconsole':'+'},
     live:     {software:'-', 'hardware-pc':'-', 'hardware-game':'=', 'game-pc':'+', 'game-gameconsole':'+'}
   };
@@ -507,7 +525,7 @@
         awareness=Math.max(1,Math.round(periodBudget/10000*channelPlan.reach*(target==='company'?2:1)*damp));
     return {impressions:impressions,leads:leads,sales:sales,awareness:awareness,swing:swing}
   }
-  function campaignPreview(state,target,productKey,channel,budget){ensure(state);var amount=Math.floor(Number(budget)),targetPlan=campaignTargets[target],channelPlan=campaignChannels[channel],product=productKey&&item(state,productKey);if(!targetPlan||!channelPlan)return {ok:false,message:'请选择有效的投放目标与渠道'};if(channelPlan.fromYear&&state.year<channelPlan.fromYear)return {ok:false,message:channelPlan.name+' '+channelPlan.fromYear+' 年后开放'};if(target==='product'&&(!product||product.status==='retired'||product.status==='phaseout'))return {ok:false,message:'特定产品投放需要选择仍可接新单的产品'};if([10000,30000,60000].indexOf(amount)<0)return {ok:false,message:'广告预算仅支持 1万、3万或6万元'};if(state.market.activeCampaign)return {ok:false,message:'已有广告活动正在进行'};if(state.market.lastCampaignMonth===state.months)return {ok:false,message:'本月已经发起过广告活动'};if(state.cash<amount)return {ok:false,message:'现金不足，无法支付广告预算'};
+  function campaignPreview(state,target,productKey,channel,budget){ensure(state);var amount=Math.floor(Number(budget)),targetPlan=campaignTargets[target],channelPlan=campaignChannels[channel],product=productKey&&item(state,productKey);if(!targetPlan||!channelPlan)return {ok:false,message:'请选择有效的投放目标与渠道'};if(channelPlan.fromYear&&state.year<channelPlan.fromYear)return {ok:false,message:channelPlan.name+' '+channelPlan.fromYear+' 年后开放'};if(channelPlan.toYear&&state.year>=channelPlan.toYear)return {ok:false,message:channelPlan.name+'已于 '+channelPlan.toYear+' 年退出市场（时代渠道下架），请选择当代渠道'};if(target==='product'&&(!product||product.status==='retired'||product.status==='phaseout'))return {ok:false,message:'特定产品投放需要选择仍可接新单的产品'};if([10000,30000,60000].indexOf(amount)<0)return {ok:false,message:'广告预算仅支持 1万、3万或6万元'};if(state.market.activeCampaign)return {ok:false,message:'已有广告活动正在进行'};if(state.market.lastCampaignMonth===state.months)return {ok:false,message:'本月已经发起过广告活动'};if(state.cash<amount)return {ok:false,message:'现金不足，无法支付广告预算'};
     var fit=campaignChannelFit(target,product,channel),fatigue=campaignFatigue(state,channel),
         expect=campaignCompute(state,'expect',target,product,channelPlan,amount/2,100,fit,fatigue),
         sw=campaignRiskSwing(channelPlan);
