@@ -345,6 +345,14 @@ assert(await client.eval(`(()=>{const panel=document.querySelector('.product-mar
       s.market.agencies=s.market.agencies.filter(x=>x.id!=='diag-retired');/* 还原：避免污染后续布局断言 */
       return out})()`);
     assert.equal(invDiag.hidden,true,'清零退市产品不得残留在库存明细（2026-09-27 处理完即消失）');
+    // 产品线页同口径：清零退市也不得残留（用户实测 IBM PC-AT 案，2026-09-27）
+    const labHide=await client.eval(`(()=>{const s=GameRemake.state();
+      s.market.agencies.push({id:'diag-retired',type:'个人电脑',name:'诊断用退市PC',supplier:'华星',status:'retired',monthsLeft:0,cost:5000,price:9000,inventory:0,sold:99,revenue:891000});
+      GameRemake.setMarketView('lab');
+      const hidden=!document.querySelector('#workspace').textContent.includes('诊断用退市PC');
+      s.market.agencies=s.market.agencies.filter(x=>x.id!=='diag-retired');/* 用后还原 */
+      return hidden})()`);
+    assert.equal(labHide,true,'清零退市产品不得残留在产品线页（IBM PC-AT 案）');
     assert.ok(invDiag.diag.includes('风险构成'),'库存诊断必须说明风险的具体构成');
     if(process.env.REMAKE_INVENTORY_PROMISE_MOBILE_SCREENSHOT){await client.eval(`document.querySelector('.inventory-commitment.short').scrollIntoView({block:'center'})`);const shot=await client.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(process.env.REMAKE_INVENTORY_PROMISE_MOBILE_SCREENSHOT,Buffer.from(shot.data,'base64'))}
     await client.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
