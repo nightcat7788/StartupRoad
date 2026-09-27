@@ -440,4 +440,20 @@ assert.equal(EstateGame.find(dState,'D-01').condition,98,'每月折旧应为 2�
   assert(EstateGame.checkWholeStreet(s2)===null,'重复不再触发');
 }
 
+// ── 区域扩展（2026-09-27）：5 区按史实年代解锁，unlockZone 通用化 ──
+{
+  assert.equal(Object.keys(EstateGame.zones).length,5,'园区应有 5 个区域（西区+东西南北+后厂村）');
+  assert.equal(EstateGame.zones.houchang.unlockYear,2017,'后厂村 2017 年（互联网大厂总部村史实）');
+  const zs=EstateGame.ensure({year:1990,month:1,months:72,cash:900000,rep:30,operations:{},talent:{employees:[]},market:null,companyFinance:null});
+  const early=EstateGame.zoneStatus(zs,'east');
+  assert(!early.ok&&/1992 年后/.test(early.message),'东区 1990 年必须被年代门槛拦截：'+early.message);
+  zs.year=1993;
+  assert(EstateGame.zoneStatus(zs,'east').ok,'东区 1993 年应可解锁');
+  const before=zs.estate.lots.length,cashBefore=zs.cash;
+  const r=EstateGame.unlockZone(zs,'east');
+  assert(r.ok&&zs.estate.lots.length===before+6,'解锁东区应入账 6 块地');
+  assert(zs.cash===cashBefore-EstateGame.zones.east.fee,'解锁扣费必须精确');
+  assert(!EstateGame.unlockZone(zs,'east').ok,'重复解锁必须被拒');
+}
+
 console.log('ESTATE SIM PASS · construction / completion results / floor expansion / floor use bonuses / per-floor listing / NPC contracts / expansion / asset maintenance / NPC offers / region relocation / zone unlock');

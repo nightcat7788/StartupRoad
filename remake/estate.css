@@ -127,3 +127,7 @@
 .zgc-spot small{color:var(--muted,#5b6472);font-size:12px}
 .zgc-spot.sw{border-left-color:#7c5cff}.zgc-spot.rnd{border-left-color:#2f6fed}.zgc-spot.sup{border-left-color:#e08600}
 .zgc-spot.hq{border-left-color:#1d9e5f}.zgc-spot.ch{border-left-color:#d64545}.zgc-spot.est{border-left-color:#0aa2c0}
+
+/* 区域扩展（2026-09-27）：5 区卡竖向堆叠；未到年代半透明 */
+.region-design .zone-development{margin-bottom:12px}
+.zone-development h2 em.status{margin-left:8px;font-size:11px;font-weight:400}

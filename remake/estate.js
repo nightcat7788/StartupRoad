@@ -16,7 +16,15 @@
     industry:{name:'D 产业区',short:'产业区',rent:6000,traffic:4300,competition:36,moveCost:120000,year:1984,research:1,sales:.85,production:.92,effect:'生产加工费 -8%，直营销售 -15%'},
     emerging:{name:'E 新兴开发区',short:'新兴开发区',rent:4000,traffic:3000,competition:18,moveCost:90000,year:1995,research:1.05,sales:.75,production:.95,effect:'研发效率 +5%，生产加工费 -5%'}
   };
-  var zones={west:{name:'中关村西区',fee:12000,reputation:10,lots:8,customerBonus:15,talentBonus:10,score:84}};
+  var zones={
+    west:{name:'中关村西区',fee:12000,reputation:10,lots:8,customerBonus:15,talentBonus:10,score:84},
+    // 区域扩展（2026-09-27，史实锚定）：园区随中关村真实开发节奏分区解锁，
+    // 后期地块更贵但增益更强——43 年长局的地产线有清晰的"下一区"盼头。
+    east:{name:'中关村东区',fee:45000,reputation:18,lots:6,customerBonus:22,talentBonus:14,score:87,unlockYear:1992,note:'电脑卖场带成型（中海园/硅谷电脑城），IT 零售黄金期'},
+    south:{name:'中关村南区',fee:120000,reputation:26,lots:6,customerBonus:28,talentBonus:18,score:90,unlockYear:2004,note:'中关村广场改造，商圈与写字楼升级'},
+    north:{name:'中关村北区',fee:280000,reputation:34,lots:5,customerBonus:32,talentBonus:26,score:93,unlockYear:2011,note:'创业大街与创投咖啡文化，创新企业聚集'},
+    houchang:{name:'西北旺后厂村',fee:600000,reputation:42,lots:5,customerBonus:35,talentBonus:34,score:96,unlockYear:2017,note:'互联网大厂总部村，科技园区标杆地段'}
+  };
   var leaseDefs={office:{name:'办公物业',deposit:500000,rent:8000,bonus:.1,effect:'项目管理效率 +10%',art:'office'},rnd:{name:'研发物业',deposit:600000,rent:12000,bonus:.15,effect:'自研开发速度 +15%',art:'rnd'},retail:{name:'销售物业',deposit:300000,rent:6000,bonus:.2,effect:'直营销售能力 +20%',art:'retail'}};
   var tenantDefs={
     retail:[{name:'华北电子体验店',rent:9000},{name:'燕山家电展销部',rent:8400},{name:'四海数码快修店',rent:7800,from:1994},{name:'未来智能体验馆',rent:11000,from:2010},{name:'新锐科技品牌店',rent:12000,from:2018}],
@@ -199,6 +207,36 @@
     {id:'C-01',name:'创业孵化楼',owner:'npc',ownerName:'希望电脑',use:'hq',style:'stone',floors:4,x:84,y:67},
     {id:'D-03',name:'D-03 空地',owner:'none',price:120000,use:null,style:null,floors:0,x:40,y:78}
   ]}
+function eastLots(){return [
+    {id:'E-01',name:'东区 E-01 卖场地块',owner:'none',price:260000,use:null,style:null,floors:0,x:8,y:38,zone:'east'},
+    {id:'E-02',name:'东区 E-02 卖场地块',owner:'none',price:280000,use:null,style:null,floors:0,x:24,y:36,zone:'east'},
+    {id:'E-03',name:'东区 E-03 写字楼地块',owner:'none',price:320000,use:null,style:null,floors:0,x:41,y:38,zone:'east'},
+    {id:'E-04',name:'东区 E-04 写字楼地块',owner:'none',price:360000,use:null,style:null,floors:0,x:59,y:36,zone:'east'},
+    {id:'E-05',name:'东区 E-05 商业地块',owner:'none',price:420000,use:null,style:null,floors:0,x:76,y:38,zone:'east'},
+    {id:'E-06',name:'东区 E-06 商业地块',owner:'none',price:480000,use:null,style:null,floors:0,x:92,y:36,zone:'east'}
+  ]}
+  function southLots(){return [
+    {id:'S-01',name:'南区 S-01 商圈地块',owner:'none',price:620000,use:null,style:null,floors:0,x:8,y:52,zone:'south'},
+    {id:'S-02',name:'南区 S-02 商圈地块',owner:'none',price:680000,use:null,style:null,floors:0,x:24,y:50,zone:'south'},
+    {id:'S-03',name:'南区 S-03 写字楼地块',owner:'none',price:760000,use:null,style:null,floors:0,x:41,y:52,zone:'south'},
+    {id:'S-04',name:'南区 S-04 写字楼地块',owner:'none',price:850000,use:null,style:null,floors:0,x:59,y:50,zone:'south'},
+    {id:'S-05',name:'南区 S-05 综合地块',owner:'none',price:950000,use:null,style:null,floors:0,x:76,y:52,zone:'south'},
+    {id:'S-06',name:'南区 S-06 综合地块',owner:'none',price:1050000,use:null,style:null,floors:0,x:92,y:50,zone:'south'}
+  ]}
+  function northLots(){return [
+    {id:'N-01',name:'北区 N-01 创业大街地块',owner:'none',price:1400000,use:null,style:null,floors:0,x:8,y:66,zone:'north'},
+    {id:'N-02',name:'北区 N-02 创业大街地块',owner:'none',price:1550000,use:null,style:null,floors:0,x:24,y:64,zone:'north'},
+    {id:'N-03',name:'北区 N-03 办公园区地块',owner:'none',price:1750000,use:null,style:null,floors:0,x:41,y:66,zone:'north'},
+    {id:'N-04',name:'北区 N-04 办公园区地块',owner:'none',price:1950000,use:null,style:null,floors:0,x:59,y:64,zone:'north'},
+    {id:'N-05',name:'北区 N-05 综合体地块',owner:'none',price:2200000,use:null,style:null,floors:0,x:76,y:66,zone:'north'}
+  ]}
+  function houchangLots(){return [
+    {id:'H-01',name:'后厂村 H-01 总部地块',owner:'none',price:3200000,use:null,style:null,floors:0,x:8,y:80,zone:'houchang'},
+    {id:'H-02',name:'后厂村 H-02 总部地块',owner:'none',price:3600000,use:null,style:null,floors:0,x:24,y:78,zone:'houchang'},
+    {id:'H-03',name:'后厂村 H-03 研发园区地块',owner:'none',price:4100000,use:null,style:null,floors:0,x:41,y:80,zone:'houchang'},
+    {id:'H-04',name:'后厂村 H-04 研发园区地块',owner:'none',price:4600000,use:null,style:null,floors:0,x:59,y:78,zone:'houchang'},
+    {id:'H-05',name:'后厂村 H-05 科技园标杆地块',owner:'none',price:5300000,use:null,style:null,floors:0,x:76,y:80,zone:'houchang'}
+  ]}
   function westLots(){return [
     {id:'W-01',name:'西区 W-01 空地',owner:'none',price:135000,use:null,style:null,floors:0,x:8,y:24,zone:'west'},
     {id:'W-02',name:'西区 W-02 空地',owner:'none',price:145000,use:null,style:null,floors:0,x:24,y:18,zone:'west'},
@@ -286,9 +324,10 @@
     e.transactions.unshift({date:state.year+'年'+state.month+'月',type:'补缴区域运营费',name:regions[e.region].name,amount:-bill.arrears});
     return {ok:true,message:'区域运营费欠款已结清，下月费用另计'};
   }
-  function zoneStatus(state,id){var e=ensure(state).estate,zone=zones[id],unlocked=e.unlockedZones.indexOf(id)>=0,safety=(state.companyFinance&&state.companyFinance.safetyCash)||0,pending=e.lots.some(function(lot){return lot.construction||lot.floorConstruction});if(!zone)return null;var afterCash=state.cash-zone.fee,message=unlocked?'区域已经解锁':afterCash<safety?'解锁后现金将低于安全线':state.rep<zone.reputation?'公司声望不足 '+zone.reputation:pending?'有地图建设项目正在进行':'';return {id:id,zone:zone,unlocked:unlocked,afterCash:afterCash,safetyCash:safety,pending:pending,ok:!message,message:message}}
+  function zoneStatus(state,id){var e=ensure(state).estate,zone=zones[id],unlocked=e.unlockedZones.indexOf(id)>=0,safety=(state.companyFinance&&state.companyFinance.safetyCash)||0,pending=e.lots.some(function(lot){return lot.construction||lot.floorConstruction});if(!zone)return null;var afterCash=state.cash-zone.fee,yearGate=zone.unlockYear&&state.year<zone.unlockYear,message=unlocked?'区域已经解锁':yearGate?zone.name+' '+zone.unlockYear+' 年后才开始开发':afterCash<safety?'解锁后现金将低于安全线':state.rep<zone.reputation?'公司声望不足 '+zone.reputation:pending?'有地图建设项目正在进行':'';return {id:id,zone:zone,unlocked:unlocked,afterCash:afterCash,safetyCash:safety,pending:pending,ok:!message,message:message}}
   function zoneEffects(state){var unlocked=ensure(state).estate.unlockedZones.indexOf('west')>=0;return {customer:unlocked?1.15:1,talentRefresh:unlocked?0.9:1}}
-  function unlockZone(state,id){var status=zoneStatus(state,id);if(!status)return {ok:false,message:'区域不存在'};if(!status.ok)return {ok:false,message:status.message};Cash.change(state, (status.afterCash)-state.cash, "园区开发");state.estate.unlockedZones.push(id);if(id==='west')westLots().forEach(function(lot){state.estate.lots.push(lot)});state.estate.transactions.unshift({date:state.year+'年'+state.month+'月',type:'区域解锁',name:status.zone.name,amount:-status.zone.fee});state.estate.history.unshift({date:state.year+'年'+state.month+'月',text:'解锁 '+status.zone.name});if(state.report&&Array.isArray(state.report.chronicle))state.report.chronicle.unshift({date:state.year+'年'+state.month+'月',type:'区域',text:state.company+'开放'+status.zone.name});return {ok:true,message:status.zone.name+'已解锁，新增 '+status.zone.lots+' 个可交易地块'}}
+  function unlockZone(state,id){var status=zoneStatus(state,id);if(!status)return {ok:false,message:'区域不存在'};if(!status.ok)return {ok:false,message:status.message};Cash.change(state, (status.afterCash)-state.cash, "园区开发");state.estate.unlockedZones.push(id);var zoneLots={west:westLots,east:eastLots,south:southLots,north:northLots,houchang:houchangLots};
+    if(zoneLots[id])zoneLots[id]().forEach(function(lot){state.estate.lots.push(lot)});state.estate.transactions.unshift({date:state.year+'年'+state.month+'月',type:'区域解锁',name:status.zone.name,amount:-status.zone.fee});state.estate.history.unshift({date:state.year+'年'+state.month+'月',text:'解锁 '+status.zone.name});if(state.report&&Array.isArray(state.report.chronicle))state.report.chronicle.unshift({date:state.year+'年'+state.month+'月',type:'区域',text:state.company+'开放'+status.zone.name});return {ok:true,message:status.zone.name+'已解锁，新增 '+status.zone.lots+' 个可交易地块'}}
   function moveRegion(state,id){
     var status=regionStatus(state,id),e=state.estate,safety=(state.companyFinance&&state.companyFinance.safetyCash)||0;
     if(!status)return {ok:false,message:'目标区域不存在'};
