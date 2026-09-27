@@ -9,9 +9,19 @@
     yuanyao:{name:'远景科技',field:'综合科技',price:10.24,dividend:.008,risk:'较低',fromYear:1990,fromMonth:12}
   };
   var budgetPresets={balanced:{name:'稳健经营',research:25,production:25,market:25,talent:25},research:{name:'研发优先',research:40,production:20,market:20,talent:20},expansion:{name:'市场扩张',research:20,production:25,market:40,talent:15}};
-  var officePlans={startup:{name:'创业办公室',seats:12,rent:8000,deposit:16000,moveCost:0},growth:{name:'成长办公中心',seats:24,rent:18000,deposit:36000,moveCost:40000},campus:{name:'创新总部',seats:40,rent:32000,deposit:64000,moveCost:90000}};
+  // owned 是"买楼—自用—迁入"闭环的第四档：此前 officePlans 只有三档租赁，自有楼宇
+  // 只能通过 officeCapacityBonus 加座位，永远无法替代租赁，租约到期时玩家无出路。
+  // seats=0 是刻意的：容量全部来自自有楼层（officeOwnSeats），officeCapacity 的
+  // base+hq 口径无需改动即可复用。rent/deposit=0，但搬迁费照收（物理搬家是真实成本，
+  // 且避免"买楼即免租"变成零成本白嫖）。
+  var officePlans={startup:{name:'创业办公室',seats:12,rent:8000,deposit:16000,moveCost:0},growth:{name:'成长办公中心',seats:24,rent:18000,deposit:36000,moveCost:40000},campus:{name:'创新总部',seats:40,rent:32000,deposit:64000,moveCost:90000},owned:{name:'自有总部',seats:0,rent:0,deposit:0,moveCost:60000,own:true,note:'迁入自有楼宇办公层，免月租与租赁押金'}};
   // 办公租金随年代走（与门店、地产租金一致）。
   function officeRent(plan,year){return Math.round(officePlans[plan].rent*(typeof ProgressionGame!=='undefined'&&ProgressionGame.priceIndex?ProgressionGame.priceIndex(year):1)/100)*100}
+  // 自有楼层能提供的工位数（办公层 10 / 综合层 4，仅计"公司自用"的楼层）。
+  // 与 estate.js officeCapacityBonus 同口径，保留内联兜底以便 Node 侧单测不加载 estate。
+  function officeOwnSeats(state){return window.EstateGame&&window.EstateGame.officeCapacityBonus?window.EstateGame.officeCapacityBonus(state):((state.estate&&state.estate.lots)||[]).filter(function(l){return l.owner==='player'&&l.floors&&l.use==='hq'}).reduce(function(n,l){return n+l.floors*6},0)}
+  // 解锁条件：至少有一层设为公司自用的办公/综合楼层。0 工位不允许迁入（否则会掉进 0 容量死局）。
+  function ownedOfficeUnlocked(state){return officeOwnSeats(state)>0}
   // 经济体系修复：办公月租挂工位占用率——满额 × (25% + 75% × 在职/工位)。
   // 病根：原 0 人也付满额房租（不经营基线月烧 9.7k 全是它），轻资产路线（代理/自研）
   // 毛利为正仍被固定成本压死；25% 底线堵"空壳免租永生"，75% 随占用浮动让成本随规模分摊。
@@ -48,12 +58,30 @@
 function resolveGovernance(state,id,choice){var preview=governancePreview(state,id),g=governance(state);if(!preview||['approve','reject'].indexOf(choice)<0)return {ok:false,message:'审批请求不存在或已经处理'};if(choice==='approve'&&state.cash<preview.request.amount)return {ok:false,message:'现金不足，无法批准该申请'};var request=preview.request,date=state.year+'年'+state.month+'月';if(choice==='approve'&&request.key==='research'&&state.talent&&!state.talent.employees.some(function(e){return e.dept==='研发部'}))return {ok:false,message:'请先招聘研发员工，再批准技术专项申请'};if(choice==='approve'){Cash.change(state, -((request.amount)), "审批支出");if(request.key==='research'){if(state.talent&&window.TalentGame)TalentGame.improveAbility(state,2,'研发部');else{var researchers=((state.talent&&state.talent.employees)||[]).filter(function(x){return x.dept==='研发部'});researchers.forEach(function(x){x.ability=Math.min(100,x.ability+2)});if(researchers.length)state.ability=Math.round(state.talent.employees.reduce(function(n,x){return n+x.ability},0)/state.talent.employees.length);else state.ability=Math.min(100,(state.ability||70)+2)}}else if(request.key==='procurement'){var inventory=(state.operations||(state.operations={})).inventory||(state.operations.inventory={chip:0,display:0,media:0});['chip','display','media'].forEach(function(key){inventory[key]=(inventory[key]||0)+15})}else if(request.key==='talent')((state.talent&&state.talent.employees)||[]).forEach(function(x){x.morale=Math.min(100,x.morale+4)});else if(request.key==='market'&&state.market){state.market.awareness=Math.min(100,(state.market.awareness||0)+5);state.market.relations=Math.min(100,(state.market.relations||0)+2)}}request.status=choice==='approve'?'approved':'rejected';request.decided=date;request.beforeCash=preview.beforeCash;request.afterCash=state.cash;g.pending=g.pending.filter(function(x){return x.id!==id});g.history.unshift(request);g.history=g.history.slice(0,30);g.processedThisMonth++;if(state.report&&Array.isArray(state.report.chronicle))state.report.chronicle.unshift({date:date,type:'治理',text:(choice==='approve'?'批准':'驳回')+request.title});return {ok:true,message:request.title+'已'+(choice==='approve'?'批准并执行':'驳回'),request:request}}
   function settleGovernance(state){var g=governance(state),notices=[];if(g.lastGeneratedMonth===state.months)return notices;g.lastGeneratedMonth=state.months;g.processedThisMonth=0;g.pending=g.pending.filter(function(request){request.expires--;if(request.expires>0)return true;request.status='expired';request.decided=state.year+'年'+state.month+'月';g.history.unshift(request);notices.push(request.title+'因超期未处理自动关闭');return false});if(g.pending.length<3){var keys=Object.keys(governanceDefs),pendingKeys=g.pending.map(function(x){return x.key}),used=pendingKeys.concat(g.history.map(function(x){return x.key})),key=keys.find(function(id){return used.indexOf(id)<0&&governanceEligible(state,id)})||keys.find(function(id){return pendingKeys.indexOf(id)<0&&governanceEligible(state,id)});if(key){g.seq++;g.pending.push(governanceRequest(state,key,g.seq));notices.push('收到新的公司审批请求：'+governanceDefs[key].title)}}g.history=g.history.slice(0,30);return notices}
   function office(state){return ensure(state).companyFinance.office}
-  function officeMoveBlockReason(state){var o=office(state),p=o.pending;if(!p)return '';var q=moveQuote(state,p.target);if(!q)return '目标办公方案失效，请取消搬迁';if(q.seats<((state.talent&&state.talent.employees)||[]).length)return '目标工位不足，请调整人员、自有总部容量或取消搬迁';return state.cash+p.oldDeposit+q.prepaidRefund<q.arrears?'原押金、可退预付租金与现金不足以结清旧欠租':''}
+  // 无址经营（2026-09-27）：租约到期后公司其实已经没有合法经营场所，但旧逻辑只降了
+  // 0.82 的效率——招聘、接新项目、立项自研全部照常，玩家拖着不续租几乎没有代价。
+  // 这里给出统一口径的纯读判定：无址经营 = 冻结一切扩张动作；
+  // 既有项目推进、研发、销售、门店不受影响（不追溯，否则等于公司停摆，会击穿长局护栏）。
+  // 自有总部（own）与搬迁进行中都不算无址。
+  //
+  // 判据是「到期 + 欠租」，不是「到期」本身（2026-09-27 护栏实测修正）：
+  // 只按"到期"冻结时，现金流紧张的自研路线会掉进
+  //   冻结 → 接不了项目/招不到人 → 更赚不到钱 → 更续不起租 → 永远冻结
+  // 的死亡螺旋，长局存活 14/24 → 11/24（死的是软件自研三条线，属误伤不是设计生效）。
+  // 仍在按月付租 = 业主默认按月续住，可以继续经营，代价是效率 0.82 + 每月声望 -1；
+  // 交不起租金才是真的没有经营场所，此时冻结扩张——语义和解法都清楚：把钱补上。
+  function officeLeaseBlocked(state){
+    var o=office(state),plan=officePlans[o.plan];
+    if(o.pending||!plan||plan.own||o.monthsLeft>0)return '';
+    if(!o.arrears)return '';
+    return '办公租约已到期且存在未付租金，公司处于无址经营状态：结清欠租、续租或迁入自有总部后才能扩张';
+  }
+  function officeMoveBlockReason(state){var o=office(state),p=o.pending;if(!p)return '';var q=moveQuote(state,p.target);if(!q)return '目标办公方案失效，请取消搬迁';if(q.locked)return q.locked+'，请取消搬迁';if(q.seats<((state.talent&&state.talent.employees)||[]).length)return '目标工位不足，请调整人员、自有总部容量或取消搬迁';return state.cash+p.oldDeposit+q.prepaidRefund<q.arrears?'原押金、可退预付租金与现金不足以结清旧欠租':''}
   function officeMoveReady(state){var p=office(state).pending;return !!(p&&p.monthsLeft<=1&&!officeMoveBlockReason(state))}
   function officePrepaidRefundDue(state){var o=office(state);return officeMoveReady(state)?moveQuote(state,o.pending.target).prepaidRefund:0}
   function officeRentDue(state){var o=office(state);return (o.arrears+(officeMoveReady(state)||o.rentCreditMonths>0?0:1))*officeRentBillable(state)}
   function officeDepositRefundDue(state){return officeMoveReady(state)?Math.max(0,Number(office(state).pending.oldDeposit)||0):0}
-  function officeCapacity(state){var base=officePlans[office(state).plan].seats,hq=window.EstateGame&&EstateGame.officeCapacityBonus?EstateGame.officeCapacityBonus(state):((state.estate&&state.estate.lots)||[]).filter(function(l){return l.owner==='player'&&l.floors&&l.use==='hq'}).reduce(function(n,l){return n+l.floors*6},0);return base+hq}
+  function officeCapacity(state){return officePlans[office(state).plan].seats+officeOwnSeats(state)}
   function officeSeatPlan(state){var o=office(state),capacity=officeCapacity(state),employees=(state.talent&&state.talent.employees)||[],used={},fresh=!o.seatAllocations,cycle=['研发部','销售部','研发部','供应链','销售部','管理部'];officeDepartments.forEach(function(dept){used[dept]=employees.filter(function(e){return e.dept===dept}).length});if(fresh){o.seatAllocations={};officeDepartments.forEach(function(dept){o.seatAllocations[dept]=used[dept]});for(var left=Math.max(0,capacity-employees.length),i=0;i<left;i++)o.seatAllocations[cycle[i%cycle.length]]++}officeDepartments.forEach(function(dept){o.seatAllocations[dept]=Math.max(used[dept],Math.floor(Number(o.seatAllocations[dept])||0))});var total=officeDepartments.reduce(function(n,dept){return n+o.seatAllocations[dept]},0);while(total>capacity){var changed=false;for(var j=officeDepartments.length-1;j>=0&&total>capacity;j--){var dept=officeDepartments[j];if(o.seatAllocations[dept]>used[dept]){o.seatAllocations[dept]--;total--;changed=true}}if(!changed)break}return {capacity:capacity,total:total,unassigned:Math.max(0,capacity-total),used:employees.length,rows:officeDepartments.map(function(dept){return {department:dept,used:used[dept],allocated:o.seatAllocations[dept],available:Math.max(0,o.seatAllocations[dept]-used[dept])}})}}
   function officeSeatAvailability(state,dept){var row=officeSeatPlan(state).rows.find(function(x){return x.department===dept});return row?row.available:0}
   function adjustOfficeSeats(state,dept,delta){var plan=officeSeatPlan(state),row=plan.rows.find(function(x){return x.department===dept}),change=Math.trunc(Number(delta));if(!row||Math.abs(change)!==1)return {ok:false,message:'部门或调整数量无效'};if(change<0&&row.allocated<=row.used)return {ok:false,message:dept+'没有可收回的空闲工位'};if(change>0&&!plan.unassigned)return {ok:false,message:'没有未分配工位，请先从其他部门收回'};office(state).seatAllocations[dept]+=change;return {ok:true,message:dept+(change>0?'增加':'收回')+' 1 个工位',plan:officeSeatPlan(state)}}
@@ -61,37 +89,47 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
   // 下限是可调旋钮：长局策略从不续租，失效是永久态，压到 0.70 会让商业项目推进掉档、
   // 逾期违约金连锁击穿现金流（实测存活 3→1、领先 1.87×→0.27×），故取 0.80。
   var OFFICE_EXPIRED_EFFICIENCY_FLOOR=.82;
-  function officeEfficiency(state){var o=office(state),bonus=((state.estate&&state.estate.leases)||[]).filter(function(x){return x.type==='office'&&!x.arrears}).length*.1,base=o.pending?.8:o.monthsLeft>0?1:Math.round(Math.max(OFFICE_EXPIRED_EFFICIENCY_FLOOR,.85-.05*Math.max(0,(Number(o.expiredMonths)||0)-1))*100)/100;return base*(1+bonus)}
-  function moveQuote(state,id){var target=officePlans[id],o=office(state),owned=officeCapacity(state)-officePlans[o.plan].seats,rent=officeRentBillable(state);if(!target)return null;return {target:id,cost:target.deposit+target.moveCost+o.arrears*rent,arrears:o.arrears*rent,deposit:target.deposit,moveCost:target.moveCost,refund:o.deposit,prepaidRefund:Math.max(0,o.rentCreditMonths-Math.max(0,(o.pending?o.pending.monthsLeft:2)-1))*rent,months:2,seats:target.seats+owned}}
-  function scheduleOfficeMove(state,id){var o=office(state),q=moveQuote(state,id);if(!q)return {ok:false,message:'办公方案不存在'};if(o.pending)return {ok:false,message:'总部搬迁正在进行'};if(id===o.plan)return {ok:false,message:'当前已在使用该办公方案'};if(q.seats<((state.talent&&state.talent.employees)||[]).length)return {ok:false,message:'目标工位不足，无法搬迁'};if(state.cash<q.cost)return {ok:false,message:'现金不足，无法支付欠租、押金与搬迁费用'};if(q.arrears)Cash.change(state,-q.arrears,"办公租赁");o.arrears=0;Cash.change(state,-(q.deposit+q.moveCost),"办公搬迁");o.pending={target:id,monthsLeft:q.months,total:q.deposit+q.moveCost,deposit:q.deposit,moveCost:q.moveCost,oldDeposit:o.deposit,started:state.year+'年'+state.month+'月'};o.history.unshift({date:o.pending.started,text:'启动搬迁至'+officePlans[id].name});return {ok:true,message:'总部搬迁已启动，预计 2 个月完成'}}
+  function officeEfficiency(state){var o=office(state),bonus=((state.estate&&state.estate.leases)||[]).filter(function(x){return x.type==='office'&&!x.arrears}).length*.1,base=o.pending?.8:(o.monthsLeft>0||officePlans[o.plan]&&officePlans[o.plan].own)?1:Math.round(Math.max(OFFICE_EXPIRED_EFFICIENCY_FLOOR,.85-.05*Math.max(0,(Number(o.expiredMonths)||0)-1))*100)/100;return base*(1+bonus)}
+  function moveQuote(state,id){var target=officePlans[id],o=office(state),owned=officeCapacity(state)-officePlans[o.plan].seats,rent=officeRentBillable(state);if(!target)return null;return {target:id,cost:target.deposit+target.moveCost+o.arrears*rent,arrears:o.arrears*rent,deposit:target.deposit,moveCost:target.moveCost,refund:o.deposit,prepaidRefund:Math.max(0,o.rentCreditMonths-Math.max(0,(o.pending?o.pending.monthsLeft:2)-1))*rent,months:2,seats:target.seats+owned,own:!!target.own,locked:!!target.own&&!ownedOfficeUnlocked(state)?'尚未持有设为公司自用的办公楼层（公司总部／办公层／综合层）':''}}
+  function scheduleOfficeMove(state,id){var o=office(state),q=moveQuote(state,id);if(!q)return {ok:false,message:'办公方案不存在'};if(q.locked)return {ok:false,message:q.locked};if(o.pending)return {ok:false,message:'总部搬迁正在进行'};if(id===o.plan)return {ok:false,message:'当前已在使用该办公方案'};if(q.seats<((state.talent&&state.talent.employees)||[]).length)return {ok:false,message:'目标工位不足，无法搬迁'};if(state.cash<q.cost)return {ok:false,message:'现金不足，无法支付欠租、押金与搬迁费用'};if(q.arrears)Cash.change(state,-q.arrears,"办公租赁");o.arrears=0;Cash.change(state,-(q.deposit+q.moveCost),"办公搬迁");o.pending={target:id,monthsLeft:q.months,total:q.deposit+q.moveCost,deposit:q.deposit,moveCost:q.moveCost,oldDeposit:o.deposit,started:state.year+'年'+state.month+'月'};o.history.unshift({date:o.pending.started,text:'启动搬迁至'+officePlans[id].name});return {ok:true,message:'总部搬迁已启动，预计 2 个月完成'}}
   function cancelOfficeMove(state){var o=office(state),p=o.pending;if(!p)return {ok:false,message:'当前没有进行中的搬迁'};var refund=p.deposit+Math.floor(p.moveCost*.5);Cash.change(state, refund, "办公退款");o.history.unshift({date:state.year+'年'+state.month+'月',text:'取消总部搬迁，退款 '+refund.toLocaleString()+' 元'});o.pending=null;return {ok:true,message:'搬迁已取消，退还目标押金及 50% 搬迁费'}}
-  function officeRenewQuote(state){var o=office(state),prepaid=officeRentBillable(state)*2,arrears=o.arrears*officeRentBillable(state);return {prepaid:prepaid,arrears:arrears,cost:prepaid+arrears}}
-  function renewOffice(state){var o=office(state),plan=officePlans[o.plan],q=officeRenewQuote(state);if(o.pending)return {ok:false,message:'总部搬迁期间不能续租原办公室'};if(o.monthsLeft>3)return {ok:false,message:'租约剩余超过 3 个月，暂不需要续租'};if(state.cash<q.cost)return {ok:false,message:'现金不足，无法补齐欠租并预付两个月租金'};if(q.arrears)Cash.change(state,-q.arrears,'办公租赁');Cash.change(state,-q.prepaid,'办公续租');o.arrears=0;o.monthsLeft+=12;o.rentCreditMonths+=2;o.expiryNotified=false;o.expiredMonths=0;o.history.unshift({date:state.year+'年'+state.month+'月',text:'续租'+plan.name+' 12 个月'+(q.arrears?'，补齐欠租 '+q.arrears.toLocaleString()+' 元':'')});return {ok:true,message:'续租完成，欠租已结清，租期延长 12 个月并预付前两个月租金'}}
+  function officeRenewQuote(state){var o=office(state),own=!!(officePlans[o.plan]&&officePlans[o.plan].own),rent=officeRentBillable(state),prepaid=own?0:rent*2,arrears=own?0:o.arrears*rent;return {prepaid:prepaid,arrears:arrears,cost:prepaid+arrears,own:own}}
+  function renewOffice(state){var o=office(state),plan=officePlans[o.plan],q=officeRenewQuote(state);if(o.pending)return {ok:false,message:'总部搬迁期间不能续租原办公室'};if(plan.own)return {ok:false,message:'自有总部无需续租'};if(o.monthsLeft>3)return {ok:false,message:'租约剩余超过 3 个月，暂不需要续租'};if(state.cash<q.cost)return {ok:false,message:'现金不足，无法补齐欠租并预付两个月租金'};if(q.arrears)Cash.change(state,-q.arrears,'办公租赁');Cash.change(state,-q.prepaid,'办公续租');o.arrears=0;o.monthsLeft+=12;o.rentCreditMonths+=2;o.expiryNotified=false;o.expiredMonths=0;o.history.unshift({date:state.year+'年'+state.month+'月',text:'续租'+plan.name+' 12 个月'+(q.arrears?'，补齐欠租 '+q.arrears.toLocaleString()+' 元':'')});return {ok:true,message:'续租完成，欠租已结清，租期延长 12 个月并预付前两个月租金'}}
   function settleOffice(state){
     var o=office(state),notices=[],plan=officePlans[o.plan],oldArrears=o.arrears;
     if(officeMoveReady(state)){
       var p=o.pending,prepaid=officePrepaidRefundDue(state);Cash.change(state,p.oldDeposit,'办公租赁');
       if(prepaid)Cash.change(state,prepaid,'办公预付退款');
       if(o.arrears)Cash.change(state,-o.arrears*officeRentBillable(state),'办公租赁');
-      o.arrears=0;o.plan=p.target;o.deposit=p.deposit;o.monthsLeft=12;o.rentCreditMonths=0;o.expiryNotified=false;o.expiredMonths=0;o.pending=null;
-      o.history.unshift({date:state.year+'年'+state.month+'月',text:'正式迁入'+officePlans[o.plan].name+(oldArrears?'，结清原办公室欠租':'')+(prepaid?'，退还未用预付租金 '+prepaid.toLocaleString()+' 元':'')});
+      o.arrears=0;o.plan=p.target;o.deposit=p.deposit;o.monthsLeft=officePlans[p.target]&&officePlans[p.target].own?0:12;o.rentCreditMonths=0;o.expiryNotified=false;o.expiredMonths=0;o.pending=null;
+      o.history.unshift({date:state.year+'年'+state.month+'月',text:'正式迁入'+officePlans[o.plan].name+(officePlans[o.plan]&&officePlans[o.plan].own?'（自有楼宇，此后免月租）':'')+(oldArrears?'，结清原办公室欠租':'')+(prepaid?'，退还未用预付租金 '+prepaid.toLocaleString()+' 元':'')});
       notices.push('总部搬迁完成，工位容量调整至 '+officeCapacity(state));
       return notices;
     }
     if(o.pending){if(o.pending.monthsLeft>1)o.pending.monthsLeft--;else notices.push(officeMoveBlockReason(state)+'；搬迁暂缓，原租约继续计租')}
     if(o.monthsLeft>0)o.monthsLeft--;
-    var dueMonths=o.arrears+(o.rentCreditMonths>0?0:1),rent=officeRentBillable(state),paidMonths=Math.min(dueMonths,Math.floor(Math.max(0,state.cash)/rent));
+    // 自有总部 rent=0：直接视为已付（0 元），不能走 Math.floor(cash/rent)——除零会在
+    // 现金为 0 时算出 NaN，进而把 arrears 写成 NaN 并触发声望惩罚。
+    var dueMonths=o.arrears+(o.rentCreditMonths>0?0:1),rent=officeRentBillable(state),paidMonths=rent>0?Math.min(dueMonths,Math.floor(Math.max(0,state.cash)/rent)):dueMonths;
     if(o.rentCreditMonths>0)o.rentCreditMonths--;
-    if(paidMonths)Cash.change(state,-paidMonths*rent,'办公租赁');
-    o.arrears=dueMonths-paidMonths;
+    if(paidMonths&&rent>0)Cash.change(state,-paidMonths*rent,'办公租赁');
+    o.arrears=rent>0?dueMonths-paidMonths:0;
     if(o.arrears){state.rep=Math.max(0,(state.rep||0)-1);notices.push(plan.name+'尚欠租金 '+(o.arrears*rent).toLocaleString()+' 元，公司声望 -1')}
     if(oldArrears&&!o.arrears)notices.push(plan.name+'历史欠租已补齐');
-    if(!o.monthsLeft&&!o.pending){
-      // #20 到期逐月加剧：累计失效月数，驱动 officeEfficiency 由 0.85 向 0.70 下滑，并给玩家可见提示。
+    // 到期前预警（2026-09-27）：旧逻辑在 monthsLeft 3/2/1 时完全没有提示，玩家是"到期了才知道"。
+    // monthsLeft 每月递减，所以 ==3 / ==1 各自只会命中一次，不会刷屏。
+    if(o.monthsLeft>0&&!o.pending&&!plan.own&&(o.monthsLeft===3||o.monthsLeft===1))
+      notices.push(plan.name+'租约还剩 '+o.monthsLeft+' 个月，到期后公司将进入无址经营（冻结招聘与新项目）');
+    if(!o.monthsLeft&&!o.pending&&!plan.own){
+      // #20 到期逐月加剧：累计失效月数，驱动 officeEfficiency 由 0.85 向下限下滑，并给玩家可见提示。
       o.expiredMonths=(Number(o.expiredMonths)||0)+1;
-      if(!o.expiryNotified){o.expiryNotified=true;notices.push(plan.name+'租约到期，请尽快续租')}
+      if(!o.expiryNotified){o.expiryNotified=true;notices.push(plan.name+'租约到期，公司进入无址经营：已冻结招聘、新商业项目与新自研立项'+(ownedOfficeUnlocked(state)?'，可迁入自有总部免租':'，或先在园区买楼自建总部'))}
       else if(o.expiredMonths===2)notices.push(plan.name+'办公效率因租约长期失效开始下滑');
       else if(o.expiredMonths>=3)notices.push(plan.name+'办公效率持续下滑（租约已失效 '+o.expiredMonths+' 个月）');
+      // 无址经营的持续代价：每月 -1 声望，堵住"拖着不续租零成本"。
+      // 与欠租惩罚同口径不叠加：欠租分支本已扣 -1 并推通知，这里再扣会同月双杀
+      // （2026-09-27 ocr 审查实测复现 rep 50→48）。每月声望惩罚上限保持 -1。
+      if(!o.arrears){state.rep=Math.max(0,(state.rep||0)-1);notices.push('无址经营使公司声望 -1（已 '+o.expiredMonths+' 个月）')}
     }
     return notices;
   }
@@ -352,6 +390,9 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
   window.CompanyGame.officeDepositRefundDue=officeDepositRefundDue;
   window.CompanyGame.officePrepaidRefundDue=officePrepaidRefundDue;
   window.CompanyGame.officeMoveBlockReason=officeMoveBlockReason;
+  window.CompanyGame.officeLeaseBlocked=officeLeaseBlocked;
+  window.CompanyGame.officeOwnSeats=officeOwnSeats;
+  window.CompanyGame.ownedOfficeUnlocked=ownedOfficeUnlocked;
   var settleCompanyMonth=window.CompanyGame.settleMonth;
   Object.assign(window.CompanyGame,{hnteStatus:hnteStatus,applyHnte:applyHnte,taxQuote:taxQuote,pledgePreview:pledgePreview,pledgeDeposit:pledgeDeposit,pledgeWithdraw:pledgeWithdraw},{stockTradePreview:stockTradePreview,stockTrend:stockTrend,settleStockDividends:settleStockDividends,overseasIncomeQuote:overseasIncomeQuote,investmentIncomeQuote:investmentIncomeQuote,stockDividendQuote:stockDividendQuote,settleMonth:function(state){var notices=settleCompanyMonth(state);stockStatus(state).available.forEach(function(s){recordStockPrice(state,s)});var dividend=settleStockDividends(state);if(dividend)notices.push('证券季度股息到账 '+dividend.toLocaleString()+' 元');return notices}});
 })();

@@ -84,25 +84,18 @@
 .bulletin-item.bulletin-good .bulletin-cat{background:#0f6e56}
 @media(max-width:900px){.bulletin-board{padding:12px 12px 10px}.bulletin-head h3{font-size:13px}.bulletin-text{white-space:normal}}
 
-/* 自研产品维护台（2026-09-26，用户反馈）：维护/迭代直达入口。行内布局——
-   左信息右操作，触控按钮 min-height 44px 走项目惯例；archive/迭代对退市
-   产品依然可用（续作/重新上市是产品线复活的正路）。 */
+/* 已上市自研产品直达（2026-09-27 改版）：整行就是一个按钮，点名字打开
+   市场→产品线→产品档案 模块。不再复制维护/迭代/档案按钮（那套操作已在档案里），
+   44px 触控下限走项目惯例。 */
 .own-product-care{margin-bottom:12px}
 .care-list{display:grid;gap:6px;padding:4px 0}
-.care-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:#fbfdff}
-.care-row:hover{border-color:#9cc4ee}
+.care-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;width:100%;min-height:44px;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:#fbfdff;font:inherit;text-align:left;cursor:pointer}
+.care-row:hover{border-color:#9cc4ee;background:#f4f9ff}
 .care-info{min-width:0}
 .care-info b{display:block;color:#0a3d90;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .care-info small{display:block;margin-top:2px;color:var(--muted);font-size:10.5px}
 .care-row .status{flex:0 0 auto}
-.care-actions{display:flex;gap:5px}
-.care-btn{min-height:44px;padding:4px 12px;border:1px solid var(--blue);border-radius:6px;background:#fff;color:var(--blue);font-size:11.5px;font-weight:700;cursor:pointer}
-.care-btn:hover:not(:disabled){background:#edf6ff}
-.care-btn:disabled{border-color:#c9d3df;color:#98a6b8;background:#f0f3f7;cursor:default}
-.care-btn.secondary{border-color:#a9c4e4;color:#33578f}
-.care-more{width:calc(100% - 20px);margin:2px 10px 10px;min-height:36px;border:0;border-radius:6px;background:transparent;color:var(--blue);font-size:11.5px;font-weight:700;text-align:left;cursor:pointer}
-.care-more:hover{text-decoration:underline}
-@media(max-width:760px){.care-row{grid-template-columns:minmax(0,1fr) auto}.care-row .status{display:none}.care-actions{grid-column:1/-1;justify-content:flex-end}}
+.care-tip{margin:2px 10px 10px;color:var(--muted);font-size:11px;line-height:1.5}
 
 /* 经营托管面板（2026-09-25）：长局机械操作交给管理层 */
 .automation-panel{grid-column:1/-1}
@@ -457,3 +450,65 @@ body:has(#dialog-mask:not([hidden])) {
 @media (max-width: 360px) {
   .module-tabs.operations-tabs { grid-template-columns:repeat(5,minmax(0,1fr)); }
 }
+
+/* 第四档「自有总部」加入后方案卡变 4 张（2026-09-27）：
+   原 3 列布局会留下 3+1 孤行，改为 2×2；窄屏回落单列。
+   CSS 覆盖必须落在本文件（bundle 顺序最后），否则会被 company.css 覆盖。 */
+.office-plans{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:560px){.office-plans{grid-template-columns:minmax(0,1fr)}}
+/* 尚未持有自用办公楼层时整档锁定：虚线 + 灰化，按钮由 JS 置 disabled */
+.office-plan.locked{background:#f7f8fa;border-style:dashed}
+.office-plan.locked h3{color:#5f6e7f}
+.office-plan.locked dl{opacity:.7}
+.office-plan-lock{display:block;margin-top:8px;color:#8a5a08;line-height:1.5}
+
+/* 无址经营横幅（2026-09-27）：办公租约到期后必须一眼看见，不能只靠月结消息里的一行。
+   结构：警示图标 + 标题/说明 + 续租按钮；窄屏折行，按钮最小 44px。 */
+.office-lease-alert{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;margin:10px 12px 12px;padding:10px 12px;border:1px solid #e2b3b3;border-left:4px solid #c0392b;border-radius:8px;background:#fdf3f3}
+.office-lease-alert>span{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#c0392b;color:#fff;font-weight:800;font-size:14px}
+.office-lease-alert b{display:block;color:#a32d2d;font-size:13px}
+/* 11px 会被 legibility 下限判为不可读（2026-09-27 浏览器验收实测 11 → 改 12） */
+.office-lease-alert small{display:block;margin-top:3px;color:#7d4a4a;font-size:12px;line-height:1.55}
+.office-lease-alert button{min-height:44px;padding:0 14px;border:1px solid #c0392b;border-radius:6px;background:#c0392b;color:#fff;font-size:12px;font-weight:700;cursor:pointer}
+.office-lease-alert button:hover{background:#a32d2d}
+.office-lease-alt{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px}
+.office-lease-alt a{color:#8a6508;font-size:12px;font-weight:700;min-height:44px;display:inline-flex;align-items:center;cursor:pointer;text-decoration:underline}
+@media(max-width:760px){.office-lease-alert{grid-template-columns:auto minmax(0,1fr)}.office-lease-alert button{grid-column:1/-1}}
+/* 到期但未欠租（按月续住）用警示黄，与"无址经营"的红色区分开 */
+.office-lease-alert.warn{border-color:#e6cf9a;border-left-color:#c8901e;background:#fdf8ec}
+.office-lease-alert.warn>span{background:#c8901e}
+.office-lease-alert.warn b{color:#8a5f0a}
+.office-lease-alert.warn small{color:#7a5c22}
+.office-lease-alert.warn button{border-color:#c8901e;background:#c8901e}
+.office-lease-alert.warn button:hover{background:#a87412}
+
+/* ── 广告系统 2.0（2026-09-27）：渠道匹配 / 投放疲劳徽标 ── */
+/* 预览面板里的两枚信息徽标：顺风=绿、错配/疲劳=红。字号 ≥12px（legibility 下限）。 */
+#workspace .campaign-preview span.campaign-fit{display:flex;flex-direction:column;gap:2px;padding:6px 10px;border-radius:6px;background:#f4f5f7;font-size:12px}
+#workspace .campaign-preview span.campaign-fit b{font-size:12px;color:#5a6472;font-weight:600}
+#workspace .campaign-preview span.campaign-fit.good{background:#eaf6ec}
+#workspace .campaign-preview span.campaign-fit.good b{color:#2c7a3d}
+#workspace .campaign-preview span.campaign-fit.bad{background:#fdf0f0}
+#workspace .campaign-preview span.campaign-fit.bad b{color:#b03a3a}
+
+/* ── 公告板同 cat 折叠（2026-09-27）：同类目 ≥3 条聚合为 1 个可展开条目 ──
+   旧版直接平铺，11 份同月到期合同会把两行挤满。折叠后默认 1 行，点击展开明细。
+   `#workspace` 前缀是为压过 legibility.css 里的 11px 兜底（legibility 排在 ui-polish 之后）。 */
+#workspace .bulletin-item.bulletin-group{max-width:100%}
+#workspace .bulletin-item.bulletin-group details summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;min-height:28px}
+#workspace .bulletin-item.bulletin-group details summary::-webkit-details-marker{display:none}
+#workspace .bulletin-item.bulletin-group details[open] summary{margin-bottom:6px}
+#workspace .bulletin-sublist{margin:4px 0 4px 32px;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;border-left:2px solid #d6e6f6;padding-left:10px}
+#workspace .bulletin-sublist li{font-size:12px;line-height:1.55;color:#33507e}
+#workspace .bulletin-item.bulletin-group .bulletin-text b{font-weight:900;color:#07358a}
+
+/* ── 定制广告投放（2026-09-27）：产品下拉搜索 + 渠道风险独立徽标 ──
+   产品 ≥4 个时显示搜索框（≥3 个 in 售 + placeholder option），
+   渠道风险徽标脱离文字主名，避免「行业报刊 · 风险较低」连写拥挤。 */
+#workspace .campaign-form input[type="search"]{display:block;width:100%;height:34px;margin:0 0 6px;padding:0 9px;border:1px solid var(--line);border-radius:5px;background:#fff;color:#0755d2;font-size:13px;font-weight:500}
+#workspace .campaign-form input[type="search"]::placeholder{color:#9aa7b3;font-weight:400}
+#workspace select#campaign-product option[hidden]{display:none}
+#workspace .campaign-ch-risk{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;font-size:10px;font-weight:700;color:#fff;vertical-align:middle;line-height:1.4}
+#workspace .campaign-ch-risk.risk-较低{background:#1f7a3f}
+#workspace .campaign-ch-risk.risk-中等{background:#c8901e}
+#workspace .campaign-ch-risk.risk-较高{background:#b53a3a}

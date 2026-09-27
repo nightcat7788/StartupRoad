@@ -193,9 +193,10 @@
         var o=state.companyFinance&&state.companyFinance.office;
         if(o&&o.monthsLeft<=1&&!o.pending){
           var q=CompanyGame.officeRenewQuote(state);
-          if(q&&state.cash>=q.cost){
-            CompanyGame.renewOffice(state);
-            note('[托管] 办公室租约临近到期，已自动续租');
+          // 自有总部免租无租约：q.own 时不续租，也不能谎报"已自动续租"。
+          if(q&&!q.own&&state.cash>=q.cost){
+            var rr=CompanyGame.renewOffice(state);
+            if(rr&&rr.ok)note('[托管] 办公室租约临近到期，已自动续租');
           }
         }
       }catch(e){}

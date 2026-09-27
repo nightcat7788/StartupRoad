@@ -145,6 +145,21 @@ class CDP{
     assert(await client.eval(`GameRemake.reviewEstateTransaction('A-01','sell')&&document.querySelector('.dialog-summary').textContent.includes('市场估值 80%')&&GameRemake.confirmEstateTransaction('A-01','sell')`));
     assert(await client.eval(`GameRemake.reviewEstateTransaction('D-03','land')&&GameRemake.confirmEstateTransaction('D-03','land')&&GameRemake.state().estate.lots.find(x=>x.id==='D-03').owner==='player'`));
     assert(await client.eval(`GameRemake.selectLot('A-02')&&document.querySelector('.acquisition-panel')&&GameRemake.state().estate.transactions.length>=4`));
+    // 园区公告板必须常驻园区模块（2026-09-27）：此前只挂在地图页，玩家点地块进「地产管理」
+    // 后整块消失；无动态的月份也不得整块隐藏，要明说"暂无动态"。
+    const bulletin=await client.eval(`(()=>{GameRemake.navigate('home');
+      const onMap=!!document.querySelector('.bulletin-board');
+      GameRemake.selectLot('A-02');
+      const el=document.querySelector('.bulletin-board');
+      const rect=el?el.getBoundingClientRect():null;
+      return {onMap:onMap,onEstate:!!el,count:el?el.querySelector('.bulletin-count').textContent:null,
+        rows:el?el.querySelectorAll('.bulletin-item').length:0,
+        w:rect?Math.round(rect.width):0,overflow:document.documentElement.scrollWidth<=innerWidth+1}})()`);
+    assert.equal(bulletin.onMap,true,'园区地图页应有公告板');
+    assert.equal(bulletin.onEstate,true,'点地块进地产管理后公告板仍应常驻（曾在这里整块消失）');
+    assert.ok(bulletin.rows>=1&&bulletin.count,'公告板在无动态时也要保留板块并说明状态');
+    assert.ok(bulletin.w>600,'公告板应占满内容区宽度，实际 '+bulletin.w);
+    assert.equal(bulletin.overflow,true,'公告板不得造成横向溢出');
     if(process.env.REMAKE_ESTATE_MARKET_SCREENSHOT){await client.eval(`document.getElementById('toast').classList.remove('on');scrollTo(0,0)`);const shot=await client.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(process.env.REMAKE_ESTATE_MARKET_SCREENSHOT,Buffer.from(shot.data,'base64'))}
     assert(await client.eval(`GameRemake.setOperationsView('history')&&document.querySelectorAll('.macro-card').length===3&&document.querySelectorAll('.history-choices button').length===3`));
     if(process.env.REMAKE_HISTORY_SCREENSHOT){await client.eval('scrollTo(0,0)');const shot=await client.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(process.env.REMAKE_HISTORY_SCREENSHOT,Buffer.from(shot.data,'base64'))}
@@ -393,7 +408,7 @@ assert(await client.eval(`(()=>{const panel=document.querySelector('.product-mar
     assert(campaignFunding.alert&&campaignFunding.blocked===2&&campaignFunding.stopEnabled&&campaignFunding.dialog&&campaignFunding.confirmDisabled&&campaignFunding.modelBlocked,JSON.stringify(campaignFunding));
     if(process.env.REMAKE_CAMPAIGN_FUNDING_SCREENSHOT){await client.eval(`document.getElementById('toast').classList.remove('on');scrollTo(0,0)`);const shot=await client.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(process.env.REMAKE_CAMPAIGN_FUNDING_SCREENSHOT,Buffer.from(shot.data,'base64'))}
     await client.eval(`GameRemake.state().cash=${campaignFundedCash};GameRemake.closeDialog();GameRemake.setMarketView('ads')`);
-    assert(await client.eval(`(()=>{if(!GameRemake.reviewCampaignAction('optimize')||!GameRemake.confirmCampaignAction('optimize'))return false;const c=GameRemake.state().market.activeCampaign;return c.optimized&&c.spent===0&&c.creativeCost===5000&&document.querySelector('.campaign-live').textContent.includes('素材费 ¥5,000')})()`),'素材优化费用必须独立于媒体消耗展示');
+    assert(await client.eval(`(()=>{if(!GameRemake.reviewCampaignAction('optimize')||!GameRemake.confirmCampaignAction('optimize'))return false;const c=GameRemake.state().market.activeCampaign,cost=MarketGame.campaignActionCost(GameRemake.state(),'optimize');return c.optimized&&c.spent===0&&c.creativeCost===cost&&document.querySelector('.campaign-live').textContent.includes('素材费 ¥'+cost.toLocaleString())})()`),'素材优化费用必须独立于媒体消耗展示（费用按年代指数，2026-09-27）');
     if(process.env.REMAKE_CAMPAIGN_SCREENSHOT){await client.eval(`GameRemake.setMarketView('ads');scrollTo(0,0)`);const shot=await client.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(process.env.REMAKE_CAMPAIGN_SCREENSHOT,Buffer.from(shot.data,'base64'))}
     assert(await client.eval(`(()=>{const s=GameRemake.state();s.market.activeCampaign.monthsLeft=1;MarketGame.settleMonth(s);GameRemake.saveNow();const c=s.market.campaigns[0];return s.market.campaignResultQueue.length===1&&GameRemake.openCampaignResult()&&document.querySelector('.campaign-result')&&document.querySelector('.campaign-result').textContent.includes('投放效果漏斗')&&document.querySelector('.campaign-result').textContent.includes('现金支出¥'+(c.budget+c.creativeCost).toLocaleString())})()`),'广告复盘现金支出应包含已付素材费');
     if(process.env.REMAKE_CAMPAIGN_RESULT_SCREENSHOT){await client.eval(`document.getElementById('toast').classList.remove('on');scrollTo(0,0)`);await wait(250);const shot=await client.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(process.env.REMAKE_CAMPAIGN_RESULT_SCREENSHOT,Buffer.from(shot.data,'base64'))}
@@ -459,7 +474,7 @@ assert(await client.eval(`(()=>{const panel=document.querySelector('.product-mar
     if(process.env.REMAKE_OFFICE_RENEWAL_BLOCKED_MOBILE_SCREENSHOT){await client.eval(`document.querySelector('.office-renewal-alert').scrollIntoView({block:'center'})`);const shot=await client.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(process.env.REMAKE_OFFICE_RENEWAL_BLOCKED_MOBILE_SCREENSHOT,Buffer.from(shot.data,'base64'))}
     assert(await client.eval(`(()=>{document.querySelector('.office-renewal-alert button').click();return document.querySelector('.bank-page')&&document.querySelector('#primary-nav button.active').dataset.page==='company'})()`));
     assert(await client.eval(`(()=>{const saved=${officeLeaseSnapshot},s=GameRemake.state(),o=s.companyFinance.office;s.cash=saved.cash;o.monthsLeft=saved.monthsLeft;o.arrears=saved.arrears;return true})()`));await client.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});await wait(150);
-    assert(await client.eval(`(()=>{const s=GameRemake.state();s.cash=500000;GameRemake.setCompanyView('office');const before=CompanyGame.officeSeatPlan(s);return document.querySelectorAll('.office-plan').length===3&&document.querySelectorAll('.seat-allocation-row').length===4&&before.unassigned===0&&GameRemake.adjustOfficeSeats('研发部',-1)&&CompanyGame.officeSeatPlan(s).unassigned===1&&GameRemake.adjustOfficeSeats('管理部',1)&&CompanyGame.officeSeatAvailability(s,'管理部')===1&&GameRemake.reviewOfficeMove('growth')&&document.querySelector('.dialog-summary').textContent.includes('搬迁后月租')})()`));
+    assert(await client.eval(`(()=>{const s=GameRemake.state();s.cash=500000;GameRemake.setCompanyView('office');const before=CompanyGame.officeSeatPlan(s);return document.querySelectorAll('.office-plan').length>=3&&document.querySelectorAll('.seat-allocation-row').length===4&&before.unassigned===0&&GameRemake.adjustOfficeSeats('研发部',-1)&&CompanyGame.officeSeatPlan(s).unassigned===1&&GameRemake.adjustOfficeSeats('管理部',1)&&CompanyGame.officeSeatAvailability(s,'管理部')===1&&GameRemake.reviewOfficeMove('growth')&&document.querySelector('.dialog-summary').textContent.includes('搬迁后月租')})()`));
     assert(await client.eval(`GameRemake.confirmOfficeMove('growth')&&GameRemake.state().companyFinance.office.pending.target==='growth'`));
     if(process.env.REMAKE_OFFICE_SCREENSHOT){await client.eval(`GameRemake.setCompanyView('office');scrollTo(0,0)`);const shot=await client.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(process.env.REMAKE_OFFICE_SCREENSHOT,Buffer.from(shot.data,'base64'))}
     const budgetAwareness=await client.eval(`GameRemake.state().market.awareness`),budgetMorale=await client.eval(`GameRemake.state().talent.employees[0].morale`);
@@ -777,6 +792,23 @@ assert(await client.eval(`(()=>{document.getElementById('product-line-search').v
     assert(await client.eval(`GameRemake.openPatentDesk(${JSON.stringify(id)})&&document.querySelector('.patent-license-row')`));
     if(process.env.REMAKE_PATENT_SCREENSHOT){await client.eval(`document.getElementById('toast').classList.remove('on')`);const shot=await client.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(process.env.REMAKE_PATENT_SCREENSHOT,Buffer.from(shot.data,'base64'))}
     assert(await client.eval(`GameRemake.reviewIndustryStandard(${JSON.stringify(id)})&&GameRemake.confirmIndustryStandard(${JSON.stringify(id)})&&GameRemake.state().market.patents[${JSON.stringify(id)}].standard`));
+    // 业务 › 自研产品 只保留"点名字打开产品档案"这一个入口，不再复制维护/迭代/档案按钮
+    // （2026-09-27：市场→产品线→产品档案 才是那套操作的唯一模块）。
+    const careEntry=await client.eval(`(()=>{GameRemake.setOperationsView('research');
+      const rows=[...document.querySelectorAll('.own-product-care .care-row')];
+      if(!rows.length)return {total:0};
+      rows[0].click();
+      return {total:rows.length,dossier:!!document.querySelector('.product-dossier'),
+        actions:!!document.querySelector('.product-next-actions'),
+        careBtn:document.querySelectorAll('.care-btn').length,
+        title:document.querySelector('.own-product-care h2')?.textContent||''};})()`);
+    await wait(120);
+    assert.ok(careEntry.total>=1,'业务自研页应有已上市产品直达列表');
+    assert.equal(careEntry.dossier,true,'点击产品名必须打开产品档案模块');
+    assert.equal(careEntry.actions,true,'打开的模块里应带「下一步经营」操作区');
+    assert.equal(careEntry.careBtn,0,'不再保留重复的维护/迭代/档案按钮');
+    assert.ok(!/维护台/.test(careEntry.title),'面板标题不应再叫产品线维护台：'+careEntry.title);
+    await client.eval(`GameRemake.closeDialog()`);
     assert(await client.eval(`GameRemake.reviewMaintenance(${JSON.stringify(id)})&&document.querySelectorAll('.lifecycle-options button').length===3`));
     assert(await client.eval(`GameRemake.scheduleMaintenance(${JSON.stringify(id)},'basic')`));
     await client.eval(`GameRemake.nextMonth()`);

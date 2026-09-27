@@ -366,7 +366,8 @@ for(const source of Object.keys(CompanyGame.officePlans))for(const credits of [0
   assert.equal(CompanyGame.officeDepositRefundDue(s)+CompanyGame.officePrepaidRefundDue(s),18500,'旧押金16000+未用预付2500（占用率口径）');
   CompanyGame.settleMonth(s);assert.equal(o.plan,'growth');assert.equal(o.arrears,0);assert.equal(s.cash,11000,'退款抵扣欠租后余额入账（占用率口径：16000+2500−3×2500）');
 }
-for(const plan of Object.keys(CompanyGame.officePlans)){
+// 自有总部（第四档）免租，欠租/续租口径不适用，本循环只覆盖三档租赁方案。
+for(const plan of Object.keys(CompanyGame.officePlans).filter(k=>!CompanyGame.officePlans[k].own)){
   const s={year:1984,month:1,cash:0,rep:20,estate:{lots:[]},talent:{employees:[]}};
   CompanyGame.ensure(s);const o=s.companyFinance.office;o.plan=plan;o.arrears=2;
   const billable=CompanyGame.officeRentBillable(s); // 0 人按 1 座计费的占用率月租

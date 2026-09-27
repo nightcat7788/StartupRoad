@@ -152,15 +152,17 @@ console.log('PROGRESSION SIM PASS · official price series / sourced historical 
   const s=mk(),before=JSON.stringify(s.progression.economy.worldEffects);
   ProgressionGame.bulletin(s);
   assert.equal(JSON.stringify(s.progression.economy.worldEffects),before,'bulletin 纯读无副作用');
-  // 位置护栏（源码级）：parkMapOverview 函数体内调用 bulletinBoard()，而
-  // operationsConsoleView 的 return 语句里不得再拼 bulletinBoard()。
+  // 位置护栏（源码级）：园区模块 home() 三个子视图共用公告板，而
+  // operationsConsoleView 里不得再拼 bulletinBoard()。
+  // 2026-09-27：早前只挂在 parkMapOverview，玩家点地块进「地产管理」后公告板就消失，
+  // 实测复现并改为提至 home() 顶层；这里同时断言地图页本身不再单独拼一份（避免重复渲染）。
   const appSrc=require('fs').readFileSync(require.resolve('./app.js'),'utf-8');
   const bodyOf=(src,name)=>{const i=src.indexOf('function '+name);if(i<0)return '';const j=src.indexOf('\n  function ',i+1);return src.slice(i,j<0?src.length:j)};
-  const parkBody=bodyOf(appSrc,'parkMapOverview');
-  assert.ok(parkBody.includes('bulletinBoard()'),'园区地图页应渲染公告板');
+  assert.ok(bodyOf(appSrc,'home').includes('bulletinBoard()'),'园区模块（含地产管理/区域机会）都应渲染公告板');
+  assert.ok(!bodyOf(appSrc,'parkMapOverview').includes('bulletinBoard()'),'公告板已提到 home() 顶层，地图页不得再拼一份');
   assert.ok(!bodyOf(appSrc,'operationsConsoleView').includes('bulletinBoard()'),'经营台不应再渲染公告板');
 }
-console.log('PASS 公告板：世界影响按实际维度展示 · 位置在园区地图页');
+console.log('PASS 公告板：世界影响按实际维度展示 · 常驻园区模块三个子视图');
 
 // ── 健壮性防线（2026-09-26 全面体检发现）：老档缺字段/脏数据不得崩──
 {

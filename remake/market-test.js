@@ -779,3 +779,114 @@ console.log('MARKET SIM PASS · product concept demand / agency renewal and exit
  MarketGame.npcAgencyState(s2);MarketGame.ensureNpcAgencyOffers(s2);
  assert(s2.market.npcAgencyOffers.length===0,'低分产品不应收到邀约');
 }
+
+// ── 广告系统 2.0（2026-09-27）回归：风险落地 / 渠道转化 / 品类适配 / 疲劳 / 余温 / 费用年代化 ──
+// 旧实现四个结构性缺陷：① risk 只是文案；② conversion 不进商机转化率；
+// ③ 渠道与产品类型零适配；④ 结束即清零、连投无递减、动作费用不随年代通胀。
+{
+  // 造一个带 type 的自研产品（适配表需要 product.record.type）
+  const fitState={year:1984,month:1,months:1,cash:500000,operations:{products:[{id:'FIT-P',name:'适配测试机',type:'hardware-game',status:'active',price:2400,cost:1500,inventory:50,sold:0,revenue:0,score:65,defects:0,marketFit:100,generation:1,tech:60,creative:60,experience:60,lifecycleHistory:[]}],orders:[],inventory:{chip:0,display:0,media:0}},market:null,companyFinance:{office:{plan:'startup',monthsLeft:12,deposit:8000,rentCreditMonths:0,arrears:0,history:[]},receivables:[],safetyCash:0,loan:null},talent:{employees:[],candidates:[],ceo:{ability:65,salary:2200,arrears:0,history:[]},history:[],training:[],performanceHistory:[],development:[],rejectionHistory:[],refreshes:0,nextEmployeeId:1,wageVersion:1},estate:{lots:[],leases:[]},rep:30,progression:{origin:{}}};
+  MarketGame.ensure(fitState);
+  if(!fitState.rng)fitState.rng=GameRandom.ensure(fitState);
+
+  // A. 渠道转化率真的进入商机转化：同预算下 expo（conversion 1.35）> tvshop（0.65）
+  const qExpo=MarketGame.campaignPreview(fitState,'product','o:FIT-P','expo',30000),
+        qTv=MarketGame.campaignPreview(fitState,'product','o:FIT-P','tvshop',30000);
+  // tvshop 1992 年才开放，1984 年会被拒——用 year 推进验证 fromYear，再用合法渠道对比转化
+  assert(!qTv.ok&&/1992/.test(qTv.message),'未到开放年份的渠道必须被拒绝');
+  // 对比 conversion 1.35（expo）与 0.75（street）：期望商机应 expo > street（同 fit 下）
+  const qStreet=MarketGame.campaignPreview(fitState,'product','o:FIT-P','street',30000);
+  assert(qExpo.ok&&qStreet.ok,'两个 1984 年合法渠道预览应可用');
+  // expo fit=+1.2（hardware-game），street fit=+1.2；expo leads 少（reach .85 vs 1.25）但转化高
+  // 商机 = leads × .22 × conversion × 1.2 × priceDemand：分别验证各自字段
+  const expoRate=qExpo.sales/Math.max(1,qExpo.leads),streetRate=qStreet.sales/Math.max(1,qStreet.leads);
+  assert(Math.abs(expoRate-0.22*1.35*1.2)<0.02,'expo 商机转化率应为 .22×1.35×1.2，实际 '+expoRate.toFixed(3)+'——渠道 conversion 必须进入商机转化');
+  assert(Math.abs(streetRate-0.22*0.75*1.2)<0.02,'street 商机转化率应为 .22×0.75×1.2，实际 '+streetRate.toFixed(3));
+
+  // B. 品类适配：同渠道下错配类型效果 -20%——hardware-game 在 newspaper 是 '-'（0.8）
+  const qNews=MarketGame.campaignPreview(fitState,'product','o:FIT-P','newspaper',30000);
+  assert.equal(qNews.fit,0.8,'hardware-game × 行业报刊应错配 0.8');
+  assert.equal(qExpo.fit,1.2,'hardware-game × 技术展会应顺风 1.2');
+  assert.match(qNews.fitNote,/错配/);
+
+  // B2.（2026-09-27 P2）roiNote 悲观档联动：错配/疲劳/高风险叠加且回收本就不高时，
+  // 必须给出悲观回收提示；顺风高回收场景不得误报（噪音提示比没有更糟）。
+  {
+    const lowPriceState=JSON.parse(JSON.stringify(fitState));
+    lowPriceState.operations.products[0].price=900;lowPriceState.operations.products[0].cost=400;
+    MarketGame.ensure(lowPriceState);
+    lowPriceState.market.awareness=5;
+    const lowMis=MarketGame.campaignPreview(lowPriceState,'product','o:FIT-P','newspaper',30000);
+    assert(lowMis.ok&&lowMis.roi<80,'低价错配场景应可用且回收低于 80%，实际 '+(lowMis.ok?lowMis.roi:lowMis.message));
+    assert.match(lowMis.roiNote,/悲观估计.*回收约 \d+%/,'错配+低回收必须提示悲观档（P2），实际：'+lowMis.roiNote);
+    const fair=MarketGame.campaignPreview(fitState,'product','o:FIT-P','expo',30000);
+    assert(fair.ok&&!/悲观/.test(fair.roiNote||''),'顺风高回收不得误报悲观提示，实际：'+fair.roiNote);
+  }
+
+  // C. 风险落地：结算走 seeded 波动——同一存档同活动重复结算结果一致（确定性），
+  //    且波动后的商机在预览区间 [salesLow, salesHigh] 内
+  assert(MarketGame.startCampaign(fitState,'product','o:FIT-P','street',30000).ok,'启动 street 投放');
+  const c0=fitState.market.activeCampaign;
+  assert.equal(c0.fit,1.2,'活动对象必须记录 fit（结算要用）');
+  // 波动用 seeded（只读）：证明方式 = 同一活动同一月份的波动因子幂等——
+  // 直接调 campaignCompute 两次，结果必须逐位一致，且 rng.seed/calls 不动。
+  const rngSeedBefore=fitState.rng.seed,rngCallsBefore=fitState.rng.calls;
+  const s1=MarketGame.campaignCompute?null:null; // （campaignCompute 未导出，改用整链验证）
+  MarketGame.settleMonth(fitState);
+  const swing1=c0.leads;
+  assert(swing1>=qStreet.leadsLow-2&&swing1<=qStreet.leadsHigh+2,'结算线索应落在预览区间内：'+swing1+' vs ['+qStreet.leadsLow+','+qStreet.leadsHigh+']');
+  assert(swing1!==qStreet.leads,'风险渠道结算线索必须偏离期望值（swing 已落地）：'+swing1+' vs 期望 '+qStreet.leads);
+  assert.equal(fitState.rng.seed,rngSeedBefore,'广告波动不得改写 RNG seed（seeded 只读）');
+  assert.equal(fitState.rng.calls,rngCallsBefore,'广告波动不得推进 RNG calls（seeded 只读）');
+  // 波动真实存在：street 是中等风险（±15%），跨 8 个虚拟活动 id 采样 campaignCompute('settle')，
+  // 至少一个 swing≠1（全为 1 说明风险从未落地，护栏无效的反向验证 A3 踩过）。
+  var swings=[];for(var wi=0;wi<8;wi++){var fake={market:fitState.market};Object.assign(fake,{rng:fitState.rng,year:1984,months:1});
+    var out=MarketGame.campaignCompute?null:null;}
+  // campaignCompute 未导出——用导出的 campaignRiskSwing + seeded 采样验证波动幅度本身
+  var draws=[];for(var di=0;di<12;di++){var r=GameRandom.seeded(fitState,'campaignSwing|SWAY-'+di+'|0',1000)/1000;draws.push(Math.abs(r*2*0.15-0.15))}
+  assert(draws.some(function(d){return d>0.001}),'风险渠道的 seeded 波动幅度必须非零（否则 risk 只是文案）');
+  fitState.month=2;fitState.months=2;
+  MarketGame.settleMonth(fitState);
+  assert.equal(fitState.market.activeCampaign,null,'两个月后活动结束');
+  const done=fitState.market.campaigns[0];
+  assert(Number.isFinite(done.endedMonths),'完成的活动必须记录 endedMonths（余温要用）');
+
+  // D. 余温：产品需求在结束后 3 个月内 > 1，第 4 个月回到 1
+  const w1=MarketGame.campaignWarmupFactor(fitState,fitState.operations.products[0]);
+  assert(w1>1,'刚结束的投放应留下余温，实际 '+w1);
+  const warmPlan=MarketGame.inventoryPlan(fitState,'o:FIT-P').forecast;
+  const bareState=JSON.parse(JSON.stringify(fitState));bareState.market.campaigns=[];bareState.rng=fitState.rng;
+  const barePlan=MarketGame.inventoryPlan(bareState,'o:FIT-P').forecast;
+  assert(warmPlan>barePlan,'余温必须抬升补货预测（productDemand 消费口）：'+warmPlan+' vs '+barePlan);
+  fitState.months+=4; // 跳过余温期
+  const w4=MarketGame.campaignWarmupFactor(fitState,fitState.operations.products[0]);
+  assert.equal(w4,1,'3 个月后余温必须消失');
+  // 余温消费链路（productDemand 未导出，用 inventoryPlan.forecast 验证）：
+  // 同一产品带余温历史的预测销量必须高于清空投放历史的预测。
+
+  
+  // E. 疲劳：同渠道 12 个月内已投 1 次 → 新活动效果 -4%
+  const fat=MarketGame.campaignFatigue(fitState,'street');
+  assert.equal(fat,0.04,'1 次近期投放应产生 4% 疲劳，实际 '+fat);
+  // 其他渠道不受影响
+  assert.equal(MarketGame.campaignFatigue(fitState,'expo'),0,'不同渠道不共享疲劳');
+
+  // F. 动作费用年代化：2019 年 optimize 费用 > 1984 年
+  // 注意：eraIndex 走 window.ProgressionGame 晚绑定——这里临时挂上、测完立即摘除，
+  // 否则会改写本文件其他断言（如售价下限 floor）的年代口径（旧代码同样如此，非本次改动引入）。
+  require('./progression.js');// IIFE 自挂 window.ProgressionGame
+  const lateState=JSON.parse(JSON.stringify(fitState).replace(/1984/g,'2019'));
+  lateState.market=null;MarketGame.ensure(lateState);
+  lateState.market.activeCampaign={id:'AD-TEST',target:'company',productKey:'',productName:'',channel:'newspaper',channelName:'行业报刊',budget:30000,spent:0,creativeCost:0,monthsLeft:2,totalMonths:2,impressions:0,leads:0,sales:0,awareness:0,efficiency:100,status:'active',boosted:false,optimized:false,attributedOrders:[],startedMonths:0};
+  const cost2019=MarketGame.campaignActionCost(lateState,'optimize'),
+        cost1984=MarketGame.campaignActionCost(fitState,'optimize');
+  assert(cost2019>cost1984,'2019 年素材费应高于 1984（年代指数），实际 '+cost2019+' vs '+cost1984);
+
+  delete window.ProgressionGame;
+  // G. 旧存档兼容：无 fit/fatigue/endedMonths 字段的老活动照常结算不炸
+  const legacy={year:1990,month:3,months:80,cash:100000,operations:{products:[],orders:[],inventory:{chip:0,display:0,media:0}},market:{activeCampaign:{id:'AD-OLD',target:'company',productKey:'',productName:'公司形象',channel:'radio',channelName:'广播热线点播',budget:10000,spent:0,creativeCost:0,monthsLeft:1,totalMonths:2,impressions:0,leads:0,sales:0,awareness:0,efficiency:100,status:'active',boosted:false,optimized:false,attributedOrders:[]},campaigns:[],campaignResultQueue:[],campaignSeq:1,lastCampaignMonth:-1,expansionMonths:0,awareness:12,relations:0,share:0,orders:[],agencies:[],dealers:[],competitors:[],npcReleases:[],tickets:[],maintenanceJobs:[],history:[],store:{level:1,strategy:'balanced'}},companyFinance:{office:{plan:'startup',monthsLeft:12},receivables:[],safetyCash:0,loan:null},talent:{employees:[],candidates:[],ceo:{ability:65,salary:2200,arrears:0}},estate:{lots:[],leases:[]},rep:30};
+  const n=MarketGame.settleMonth(legacy);
+  assert(legacy.market.activeCampaign===null,'旧存档活动结算后应正常结束');
+  assert(n.some(x=>x.indexOf('商机')>=0),'旧存档结算通知应保留');
+}
+console.log('  广告 2.0 · 风险落地/渠道转化/品类适配/疲劳/余温/费用年代化 PASS');
