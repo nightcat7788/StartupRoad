@@ -140,3 +140,7 @@
 .campaign-notes .warn{color:#965b0e;font-weight:700}
 #campaign-notes-roi{margin:7px 0 0;color:#527096;font-size:10px;line-height:1.5}
 @media(max-width:760px){.channel-grid,.budget-grid{grid-template-columns:1fr 1fr}.campaign-funnel-preview .cpf-bars>div{grid-template-columns:52px 1fr 76px}.campaign-funnel-preview .cpf-sub{grid-template-columns:1fr}}
+.ch-locked-note{grid-column:1/-1;color:var(--muted);font-size:10px;padding:2px 0}
+.campaign-guide details{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:#fff}
+.campaign-guide summary{cursor:pointer;color:#264d80;font-weight:700;font-size:11px}
+.campaign-guide details p{margin:6px 0 0}
