@@ -798,6 +798,33 @@ assert(resumeState.operations.project,'恢复后项目仍在进行');
   // 2026 可选 6 = 11 - 5 个已过时——除过时题材外全部可选依然成立。
   assert.ok(t26.open>=t26.total-5,'2026 年除过时题材外全部可选（open='+t26.open+'/total='+t26.total+'）');
   assert.ok(t84.next&&t84.next.from===1990,'进度提示指出下一个解锁题材的年份');
+  // 2026-09-27 补齐收尾：5 个新题材全生命周期 + 三表一致性防回归
+  (function(){
+    function mkYear(y){const st={year:y,month:1,months:(y-1984)*12,cash:900000,ability:70,staff:3,operations:{},talent:{employees:[{id:'A',name:'甲',dept:'研发部',ability:70,morale:80,loyalty:50,salary:3000}]},estate:{lots:[]},market:null};OperationsGame.ensure(st);return st}
+    const cases=[
+      {y:1987,tid:'hardware-pc',theme:'learner',label:'学习机'},
+      {y:1992,tid:'hardware-pc',theme:'dictionary',label:'电子词典'},
+      {y:1999,tid:'software',theme:'security',label:'安全杀毒'},
+      {y:1998,tid:'software',theme:'multimedia',label:'多媒体软件'},
+      {y:1990,tid:'software',theme:'eduware',label:'教育软件'}
+    ];
+    for(const c of cases){
+      const st=mkYear(c.y);
+      assert(OperationsGame.productStartPreview(st,c.label,c.tid,{theme:c.theme}).ok,c.label+'('+c.y+') 窗口内应可立项');
+      assert(OperationsGame.startProduct(st,c.label,c.tid,{theme:c.theme,audience:'consumer',platform:'desktop'}).ok,c.label+' 启动失败');
+      st.operations.project.progress=100;st.operations.project.status='ready';
+      OperationsGame.release(st,'quiet');
+      const prod=st.operations.products&&st.operations.products[0];
+      assert(prod&&Number.isFinite(prod.score)&&prod.themeName===c.label,c.label+' 全生命周期异常:'+(prod&&prod.themeName));
+    }
+    const dead=mkYear(2001);
+    assert(!OperationsGame.productStartPreview(dead,'复活学习机','hardware-pc',{theme:'learner'}).ok,'学习机 2001 年（窗口外）必须被拒——时代淘汰不回退');
+    // 三表一致性：themeProgress.total === themes 池数（缺 fit/unlock 登记会让 total 偏小）
+    for(const tid of Object.keys(OperationsGame.types)){
+      const st=mkYear(2026);
+      assert.equal(OperationsGame.themeProgress(st,tid).total,Object.keys(OperationsGame.themes[tid]).length,tid+' 题材池与进度表不一致（三表登记缺漏）');
+    }
+  })();
   // 2026-09-27：software 11 / hardware-pc 10 / game-pc 8——各赛道题材数按补齐后的池子断言
   assert.equal(OperationsGame.themeProgress(s26,'software').total,11,'software 应有 11 个题材');
   assert.equal(OperationsGame.themeProgress(s26,'hardware-pc').total,10,'hardware-pc 应有 10 个题材');
