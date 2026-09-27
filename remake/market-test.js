@@ -780,6 +780,25 @@ console.log('MARKET SIM PASS · product concept demand / agency renewal and exit
  assert(s2.market.npcAgencyOffers.length===0,'低分产品不应收到邀约');
 }
 
+// ── 代理→自研联动（2026-09-27）：同赛道代理认知反哺自研概念评分，纯读派生 ──
+{
+  const linkState={year:1995,month:1,months:132,cash:500000,operations:{},market:null,estate:{lots:[]},talent:{employees:[{dept:'研发部',ability:70}]}};
+  MarketGame.ensure(linkState);
+  const hwBefore=OperationsGame.conceptPreview('hardware-pc',{theme:'office',route:'balanced',audience:'business',platform:'desktop'},1995,linkState);
+  linkState.market.agencies=[
+    {id:'k1',type:'电脑配件',status:'active',monthsLeft:10,sold:50},
+    {id:'k2',type:'办公设备',status:'active',monthsLeft:10,sold:30},
+    {id:'k3',type:'电脑配件',status:'active',monthsLeft:10,sold:20},
+    {id:'k0',type:'电脑配件',status:'active',monthsLeft:10,sold:0}
+  ];
+  const hwAfter=OperationsGame.conceptPreview('hardware-pc',{theme:'office',route:'balanced',audience:'business',platform:'desktop'},1995,linkState);
+  assert.equal(hwAfter.insight,3,'3 条有销量的硬件代理应给 hardware-pc +3 认知（零销量不计）');
+  assert.equal(hwAfter.score-hwBefore.score,3,'代理认知必须真实进入概念评分');
+  assert.equal(OperationsGame.conceptPreview('software',{theme:'documents'},1995,linkState).insight,0,'硬件代理不得给软件赛道加成');
+  linkState.market.agencies.push({id:'k4',type:'个人电脑',sold:9},{id:'k5',type:'通信设备',sold:9},{id:'k6',type:'存储设备',sold:9});
+  assert.equal(OperationsGame.conceptPreview('hardware-pc',{},1995,linkState).insight,5,'代理认知上限 5（防代理大户碾压）');
+}
+
 // ── 广告系统 2.0（2026-09-27）回归：风险落地 / 渠道转化 / 品类适配 / 疲劳 / 余温 / 费用年代化 ──
 // 旧实现四个结构性缺陷：① risk 只是文案；② conversion 不进商机转化率；
 // ③ 渠道与产品类型零适配；④ 结束即清零、连投无递减、动作费用不随年代通胀。

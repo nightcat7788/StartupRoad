@@ -386,6 +386,26 @@ var types={
       costDiscount:Math.round(level*TRACK_EXP_COST_DISCOUNT*100)/100};
   }
   function trackExpLevel(state,type){return trackExpOf(state,type).level}
+
+  // 代理→自研联动（2026-09-27）：代理同赛道产品积累的行业认知反哺自研。
+  // 纯读派生：统计 state.market.agencies 中已完成交付（有销量）的同赛道代理，
+  // 每条 +1 分上限 +5（够指导决策但不替代研发经验）。映射按代理 type 品类归到 5 赛道。
+  var AGENCY_TRACK_MAP={};
+  [['software',['基础软件','办公软件','安全软件','企业软件','教育软件','互联网软件','移动软件','云服务','行业软件','金融科技','开发工具','生成式 AI']],
+   ['hardware-pc',['个人电脑','电脑配件','办公设备','办公电子','通信设备','通信终端','企业设备','存储设备','中文处理硬件','智能硬件','物联网','智能计算','机器人']],
+   ['hardware-game',['游戏主机']],
+   ['game-pc',['电子游戏']],
+   ['game-gameconsole',['电子游戏','游戏主机']]].forEach(function(pair){pair[1].forEach(function(t){AGENCY_TRACK_MAP[t]=AGENCY_TRACK_MAP[t]||[];AGENCY_TRACK_MAP[t].push(pair[0])})});
+  function agencyInsightLevel(state,type){
+    if(!state||!state.market||!Array.isArray(state.market.agencies))return 0;
+    var count=0;
+    state.market.agencies.forEach(function(a){
+      var offer=a;
+      var tracks=AGENCY_TRACK_MAP[a.type]||[];
+      if(tracks.indexOf(type)>=0&&(Number(a.sold)||0)>0)count++;
+    });
+    return Math.min(5,count);
+  }
   // 研发月报（2026-09-23）：研发期最长要熬十几个月，以前玩家每个月只能看到一根进度条涨，
   // 中间发生了什么全靠猜。月报把"这个月钱花在哪、哪一维涨了、谁的贡献最大"写成一条可读记录。
   // **纯记录层**：不改任何经济数值，只写 project.reports（最近 12 条，存档膨胀可控）。
@@ -808,7 +828,7 @@ var types={
   // 跨年代恒定，不再是"1984 年研发贵到离谱、2026 年又接近免费"。
   function eraIndex(year){return window.ProgressionGame&&ProgressionGame.priceIndex?ProgressionGame.priceIndex(year):1}
   function eraAmount(value,year){return Math.max(10,Math.round(Number(value)*eraIndex(year)/10)*10)}
-  function conceptPreview(type,options,year,state){var choice=options||{},route=routes[choice.route]?choice.route:'balanced',audience=audiences[choice.audience]?choice.audience:'business',requested=platforms[choice.platform]?choice.platform:'desktop',currentYear=Number(year)||1984,platform=currentYear>=platformYears[requested]?requested:'desktop',effect=routeEffects[route],t=types[type],theme=themes[type]&&themes[type][choice.theme]&&(function(){var g=themeUnlocked(state,type,choice.theme);return g.ok})()?choice.theme:(function(){var open=availableThemes(state,type).filter(function(x){return x.unlocked});return open.length?open[0].id:Object.keys(themes[type]||{})[0]})();if(!t)return null;var exp=(state&&Number.isFinite(Number(year)))?trackExpLevel(state,type):0,synergy=route==='performance'&&audience==='professional'||route==='value'&&audience==='consumer'?6:route==='balanced'?3:0,score=Math.max(30,Math.min(95,58+audienceFit[type][audience]+platformFit[type][platform]+themeFit[type][theme][audience]+synergy+exp)),grade=score>=85?'S':score>=75?'A':score>=62?'B':'C',labels={S:'黄金组合',A:'强势组合',B:'稳健组合',C:'小众组合'};return {type:type,typeName:typeName(type,currentYear),theme:theme,themeName:themes[type][theme],route:route,audience:audience,platform:platform,cost:Math.max(10,Math.round(eraAmount(30000+effect.cost,currentYear)*(1-exp*TRACK_EXP_COST_DISCOUNT)/10)*10),score:score,grade:grade,label:labels[grade],description:score>=75?themes[type][theme]+'面向'+audiences[audience]+'、'+platforms[platform]+'定位清晰，适合采用'+routes[route]+'。':'目标用户与平台适配偏弱，需要依靠研发决策和推广补足。',marketFit:Math.min(120,score+25),price:Math.round(t.basePrice*effect.price*eraIndex(currentYear)/10)*10,priceMultiplier:effect.price,trackExp:exp,demandMultiplier:Math.round(effect.demand*(.7+score/250)*100)/100,track:trackProfile(type),effects:{tech:effect.tech,creative:effect.creative,experience:effect.experience,completeness:effect.completeness,defects:effect.defects}}}
+  function conceptPreview(type,options,year,state){var choice=options||{},route=routes[choice.route]?choice.route:'balanced',audience=audiences[choice.audience]?choice.audience:'business',requested=platforms[choice.platform]?choice.platform:'desktop',currentYear=Number(year)||1984,platform=currentYear>=platformYears[requested]?requested:'desktop',effect=routeEffects[route],t=types[type],theme=themes[type]&&themes[type][choice.theme]&&(function(){var g=themeUnlocked(state,type,choice.theme);return g.ok})()?choice.theme:(function(){var open=availableThemes(state,type).filter(function(x){return x.unlocked});return open.length?open[0].id:Object.keys(themes[type]||{})[0]})();if(!t)return null;var exp=(state&&Number.isFinite(Number(year)))?trackExpLevel(state,type):0,synergy=route==='performance'&&audience==='professional'||route==='value'&&audience==='consumer'?6:route==='balanced'?3:0,insight=(state&&Number.isFinite(Number(year)))?agencyInsightLevel(state,type):0,score=Math.max(30,Math.min(95,58+audienceFit[type][audience]+platformFit[type][platform]+themeFit[type][theme][audience]+synergy+exp+insight)),grade=score>=85?'S':score>=75?'A':score>=62?'B':'C',labels={S:'黄金组合',A:'强势组合',B:'稳健组合',C:'小众组合'};return {type:type,typeName:typeName(type,currentYear),theme:theme,insight:insight,themeName:themes[type][theme],route:route,audience:audience,platform:platform,cost:Math.max(10,Math.round(eraAmount(30000+effect.cost,currentYear)*(1-exp*TRACK_EXP_COST_DISCOUNT)/10)*10),score:score,grade:grade,label:labels[grade],description:score>=75?themes[type][theme]+'面向'+audiences[audience]+'、'+platforms[platform]+'定位清晰，适合采用'+routes[route]+'。':'目标用户与平台适配偏弱，需要依靠研发决策和推广补足。',marketFit:Math.min(120,score+25),price:Math.round(t.basePrice*effect.price*eraIndex(currentYear)/10)*10,priceMultiplier:effect.price,trackExp:exp,demandMultiplier:Math.round(effect.demand*(.7+score/250)*100)/100,track:trackProfile(type),effects:{tech:effect.tech,creative:effect.creative,experience:effect.experience,completeness:effect.completeness,defects:effect.defects}}}
   // 五轨 decisions/marketShiftPlans/lateResearchPlans。
   // PC 路径（hardware-pc/game-pc）直接沿用老硬件/游戏数据；游戏硬件/游戏机游戏暂用相近数据，
   // 阶段 2 档位扫描后细调——游戏硬件与 PC 硬件语义相近（都是"硬件生产"），游戏机游戏与 PC 游戏也共用研发流程。

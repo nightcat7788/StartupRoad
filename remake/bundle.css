@@ -526,6 +526,11 @@
 .campaign-guide details{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:#fff}
 .campaign-guide summary{cursor:pointer;color:#264d80;font-weight:700;font-size:11px}
 .campaign-guide details p{margin:6px 0 0}
+.agency-plan-note{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:6px 0;padding:6px 9px;border:1px solid #dce8f5;border-radius:6px;background:#f8fbff}
+.agency-plan-note b{color:#264d80;font-size:11px}
+.agency-plan-note small{color:var(--muted);font-size:9px}
+.agency-plan-note em{font-style:normal;color:#965b0e;font-weight:700;font-size:10px;width:100%}
+.agency-plan-note.warn{border-color:#efc178;background:#fff8e9}
 
 /* ===== market-overview.css ===== */
 .market-dashboard {
