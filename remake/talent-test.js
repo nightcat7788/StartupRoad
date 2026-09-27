@@ -375,6 +375,27 @@ require('./history.js');require('./progression.js');
   const impact2=global.TalentGame.performanceImpact(s.talent.employees[s.talent.employees.length-1],'coaching',false);
   assert.equal(impact2.abilityGain,2,'中断结束后导师辅导恢复 +2');
 }
+// ── 时代特质与股权激励（2026-09-27）──
+{
+  // 特质池按年代进出：1985 含打字快手，1996 进网页开发者，2010 进移动开发，2020 进 AI 原住民
+  const s85=TalentGame.ensure({year:1985,month:1,months:12,cash:9e9,operations:{},talent:null,estate:{lots:[]},market:null,companyFinance:null});
+  const s85Pool=Object.keys(TalentGame.EMPLOYEE_TRAITS).filter(k=>{const tr=TalentGame.EMPLOYEE_TRAITS[k];return (!tr.fromYear||1985>=tr.fromYear)&&(!tr.toYear||1985<tr.toYear)});
+  assert(s85Pool.includes('typewriter')&&s85Pool.includes('repair'),'1985 池应含打字/修理');
+  assert(!s85Pool.includes('webdev')&&!s85Pool.includes('aifluent'),'1985 不应含 webdev/aifluent');
+  const s2025=TalentGame.ensure({year:2025,month:1,months:492,cash:9e9,operations:{},talent:null,estate:{lots:[]},market:null,companyFinance:null});
+  const s2025Pool=Object.keys(TalentGame.EMPLOYEE_TRAITS).filter(k=>{const tr=TalentGame.EMPLOYEE_TRAITS[k];return (!tr.fromYear||2025>=tr.fromYear)&&(!tr.toYear||2025<tr.toYear)});
+  assert(!s2025Pool.includes('typewriter')&&s2025Pool.includes('aifluent')&&s2025Pool.includes('mobile'),'2025 池应无打字快手、有 aifluent/mobile');
+  // 股权：1995 拒 / 2000 可授
+  const s95=TalentGame.ensure({year:1995,month:1,months:132,cash:100000,operations:{},talent:null,estate:{lots:[]},market:null,companyFinance:null});
+  TalentGame.hireOrdinary(s95,'研发部');const e95=s95.talent.employees[0];
+  assert(!TalentGame.grantEquity(s95,e95.id).ok,'1995 年股权激励不可用（能力门槛或年代门槛拦截）');
+  const s00=TalentGame.ensure({year:2000,month:1,months:192,cash:100000,operations:{},talent:null,estate:{lots:[]},market:null,companyFinance:null});
+  TalentGame.ensure({year:2000,month:1,months:192,cash:100000,operations:{},talent:null,estate:{lots:[]},market:null,companyFinance:null});TalentGame.hireOrdinary(s00,'研发部');TalentGame.hireOrdinary(s00,'研发部');const e00=s00.talent.employees[s00.talent.employees.length-1];s00.talent.employees[s00.talent.employees.indexOf(e00)].ability=80;
+  const g=TalentGame.grantEquity(s00,e00.id);
+  assert(g.ok&&e00.equityGrant,'授予后写有 equityGrant（虚拟股权）字段');
+  assert(!TalentGame.grantEquity(s00,e00.id).ok,'重复授予必须被拒');
+}
+
 console.log('TALENT SIM PASS · empty start / ordinary and specialist hire / payroll / training / transfer / promotion / dismissal / zone talent / backbone-attrition-freeze(P4)');
 
 // ── P1 人才深化三机制（2026-09-24）──

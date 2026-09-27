@@ -17,9 +17,10 @@ function fresh(year) {
 // ── 1. trait 表完备：6 种、相容矩阵对称合理 ──
 {
   const T = TalentGame.EMPLOYEE_TRAITS;
-  assert.equal(Object.keys(T).length, 6, '六种个性');
-  ['perfectionist', 'mentor', 'eager', 'steady', 'impulsive', 'nightowl'].forEach(k =>
-    assert.ok(T[k].name && T[k].desc, k + ' 定义完整'));
+  // 2026-09-27 时代特质加入：纯个性 6 个（永驻） + 时代特质按年代进出（当前 6 个全在）
+  const TRAITS_PURE = ['perfectionist','mentor','eager','steady','impulsive','nightowl'];
+  assert(TRAITS_PURE.every(k=>T[k]&&T[k].name&&T[k].desc),'六种纯个性定义完整');
+  Object.keys(T).forEach(k=>assert.ok(T[k].name&&T[k].desc,k+' 定义完整'));
   // 相容判定
   assert.equal(TalentGame.traitCompat({traits: ['perfectionist']}, {traits: ['steady']}), 1, '完美主义×沉稳 相投');
   assert.equal(TalentGame.traitCompat({traits: ['perfectionist']}, {traits: ['impulsive']}), -1, '完美主义×急脾气 冲突');

@@ -84,6 +84,32 @@
   function coachBlocked(state){var p=state.operations&&state.operations.project;return !!(p&&Number(p.coachLapseMonths)>0)}
   function salaryPreview(state,id){var e=ensure(state).talent.employees.find(function(x){return x.id===id});if(!e)return null;var step=e.salary<1000?10:100,next=Math.ceil(e.salary*1.1/step)*step;return {employee:e,current:e.salary,next:next,monthlyDelta:next-e.salary,annualDelta:(next-e.salary)*12,moraleBefore:e.morale,moraleAfter:Math.min(100,e.morale+6)}}
   function promotionPreview(state,id){var e=ensure(state).talent.employees.find(function(x){return x.id===id});if(!e)return null;var need=65+e.level*8,step=e.salary<1000?10:100,nextSalary=Math.ceil(e.salary*1.15/step)*step,blocked=e.level>=3?'该员工已达到当前最高职级':e.ability<need?'能力尚未达到晋升要求':'';return {ok:!blocked,message:blocked,employee:e,need:need,nextLevel:e.level+1,nextSalary:nextSalary,monthlyDelta:nextSalary-e.salary,moraleBefore:e.morale,moraleAfter:Math.min(100,e.morale+10)}}
+  // 股权激励（2026-09-27，1999+ 史实：期权潮传入中国）：把现金奖励的"一次性士气"
+  // 换成"长期绑定"——授予后该员工离职风险与挖角敏感度永久下降，代价是按月摊销的
+  // 股权成本（从净利润走，不扣现金——会计上计入激励费用）。非上市公司也可用
+  // （期权池模式），但 2005 年前成本效率低于年终奖（数值设计：早期 bonus 更划算）。
+  function equityPreview(state,employeeId){
+    var t=ensure(state).talent,e=t.employees.find(function(x){return x.id===employeeId});
+    if(!e)return {ok:false,message:'员工不存在'};
+    if(state.year<1999)return {ok:false,message:'股权激励 1999 年后才可用（期权模式随硅谷模式传入）'};
+    if(e.equity)return {ok:false,message:e.name+' 已持有股权'};
+    // 授予价值 = 12 个月工资的股权份额；月摊销 = 授予价值/36（3 年成熟）
+    var grant=Math.round(e.salary*12/100)*100,monthly=Math.round(grant/36/10)*10;
+    return {ok:state.cash>=0,message:'',employee:e,grant:grant,monthlyAmort:monthly,
+      cashBefore:state.cash,cashAfter:state.cash,
+      quitResist:.6,poachResist:.5,moraleGain:12,
+      effect:'离职风险 -60%、挖角敏感 -50%、士气 +12（授予时）',
+      note:'授予价值 '+grant.toLocaleString()+' 元（12 个月工资），按 36 个月成熟摊销，每月计入激励费用 '+monthly.toLocaleString()+' 元'};
+  }
+  function grantEquity(state,employeeId){
+    var q=equityPreview(state,employeeId);
+    if(!q.ok)return q;
+    q.employee.equity={granted:state.year+'年'+state.month+'月',grant:q.grant,remaining:36,monthly:q.monthlyAmort};
+    q.employee.morale=Math.min(100,(q.employee.morale||0)+q.moraleGain);
+    q.employee.poachOffer=0;
+    ensure(state).talent.history.unshift({date:state.year+'年'+state.month+'月',text:q.employee.name+' 获授股权（价值 '+q.grant.toLocaleString()+' 元，3 年成熟）'});
+    return {ok:true,message:q.employee.name+'股权激励已生效：'+q.effect};
+  }
   function bonusPreview(state){var t=ensure(state).talent,cost=Math.max(10,Math.round(t.employees.reduce(function(n,e){return n+e.salary},0)*.5/10)*10),ok=t.employees.length>0&&state.cash>=cost;return {ok:ok,message:!t.employees.length?'当前没有在岗员工':state.cash<cost?'现金不足，无法发放奖金':'',employees:t.employees,cost:cost,cashBefore:state.cash,cashAfter:state.cash-cost,moraleGain:8}}
   function raiseSalary(state,id){var p=salaryPreview(state,id);if(!p)return {ok:false,message:'员工不存在'};var before=p.employee.salary,hadPoach=(Number(p.employee.poachOffer)||0)>0;p.employee.salary=p.next;p.employee.morale=p.moraleAfter;
     // 挖角反制：当前薪资 ≥ 被挖前薪资 ×1.2 即视为有效挽留
@@ -112,6 +138,13 @@
   // 士气基线、挖角抗性。纯增量字段，不动 ability/morale 老口径（30+ 测试耦合）。
   var EMPLOYEE_TRAITS={
     perfectionist:{name:'完美主义',desc:'交付品质高但节奏慢',synergyWith:['mentor','steady'],conflictWith:['impulsive'],moraleBase:0,diggingResist:.1},
+    // 时代特质（2026-09-27）：随年代进出池——招聘市场永远反映当下技能结构。
+    typewriter:{name:'打字快手',desc:'字处理时代的效率标杆',synergyWith:['perfectionist'],conflictWith:[],moraleBase:1,diggingResist:.05,fromYear:1984,toYear:1996},
+    repair:{name:'修理行家',desc:'攒机维修一把好手',synergyWith:['eager'],conflictWith:[],moraleBase:0,diggingResist:.1,fromYear:1984,toYear:2006},
+    webdev:{name:'网页开发者',desc:'互联网泡沫期的稀缺手艺',synergyWith:['nightowl','eager'],conflictWith:[],moraleBase:1,diggingResist:.08,fromYear:1996,toYear:2014},
+    certified:{name:'认证达人',desc:'思科微软认证加持',synergyWith:['steady'],conflictWith:[],moraleBase:0,diggingResist:.12,fromYear:2001},
+    mobile:{name:'移动开发者',desc:'App 时代的多面手',synergyWith:['webdev','nightowl'],conflictWith:[],moraleBase:1,diggingResist:.08,fromYear:2010},
+    aifluent:{name:'AI 原住民',desc:'大模型用得炉火纯青',synergyWith:['nightowl'],conflictWith:[],moraleBase:2,diggingResist:.1,fromYear:2020},
     mentor:{name:'乐于带人',desc:'团队黏合剂',synergyWith:['steady','eager','perfectionist'],conflictWith:[],moraleBase:2,diggingResist:.15},
     eager:{name:'冲劲十足',desc:'上手快稳定性差',synergyWith:['mentor','impulsive'],conflictWith:['perfectionist'],moraleBase:1,diggingResist:0},
     steady:{name:'沉稳可靠',desc:'波动小上限稳',synergyWith:['mentor','perfectionist'],conflictWith:['impulsive'],moraleBase:2,diggingResist:.1},
@@ -122,7 +155,7 @@
   function rollTraits(state,seq){
     // 防御：裸 state / vm 沙箱（progression-test）下 Random 可能缺——退回无 trait（老存档兼容）。
     if(!Random||!state||!Number.isFinite(state.months))return [];
-    var pool=Object.keys(EMPLOYEE_TRAITS),count=Random.seeded(state,'traits|'+seq+'|'+state.months,100)<30?2:1,traits=[];
+    var pool=Object.keys(EMPLOYEE_TRAITS).filter(function(k){var tr=EMPLOYEE_TRAITS[k];return (!tr.fromYear||state.year>=tr.fromYear)&&(!tr.toYear||state.year<tr.toYear)}),count=Random.seeded(state,'traits|'+seq+'|'+state.months,100)<30?2:1,traits=[];
     for(var i=0;i<count;i++){
       var pick=pool[Random.seeded(state,'trait-pick|'+seq+'|'+i+'|'+state.months,pool.length)];
       if(traits.indexOf(pick)<0)traits.push(pick);
