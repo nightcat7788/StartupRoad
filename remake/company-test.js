@@ -219,6 +219,26 @@ assert.equal(CompanyGame.assets(overseasState).investments,60000);
 for(let i=0;i<6;i++)CompanyGame.settleOverseas(overseasState);
 const channelExitCash=overseasState.cash;
 assert(CompanyGame.exitOverseas(overseasState,'mirai','channel').ok);
+// ── 海外市场年代化（2026-09-27）：原 5 国全在 1984-1998，补 6 个 2000s 后市场 ──
+{
+  // 总计应含原 5 + 新 6 = 11 个市场
+  assert.equal(Object.keys(CompanyGame.overseasDefs).length,11,'海外市场总数应为 11（原 5 + 2000s 后 6）');
+  // 1998 年：新市场全部锁定
+  const s98={year:1998,month:1,months:1,cash:0,companyFinance:null};
+  CompanyGame.ensure(s98);
+  ['indus','samba','baltic','nile','savanna','global'].forEach(function(id){
+    assert(!CompanyGame.overseasStatus(s98,id).open,'1998 年后期市场 '+id+' 应未开放');
+  });
+  // 2001 年 indus 开放、global 仍锁
+  const s01={year:2001,month:1,months:1,cash:0,companyFinance:null};
+  CompanyGame.ensure(s01);
+  assert(CompanyGame.overseasStatus(s01,'indus').open,'2001 年印度软件市场应开放');
+  assert(!CompanyGame.overseasStatus(s01,'global').open,'2001 年全球数字出海应未开放');
+  // 2020 年全部开放
+  const s20={year:2020,month:1,months:1,cash:0,companyFinance:null};
+  CompanyGame.ensure(s20);
+  assert(Object.keys(CompanyGame.overseasDefs).every(function(id){return CompanyGame.overseasStatus(s20,id).open}),'2020 年所有海外市场应开放');
+}
 assert.equal(overseasState.cash,channelExitCash+48000);
 const ventureState={year:1984,month:1,months:1,cash:500000,rep:30,estate:{lots:[]},operations:{products:[],orders:[]},market:{agencies:[]},talent:{employees:[]}};
 CompanyGame.ensure(ventureState);ventureState.companyFinance.overseasRelations.mirai=45;
