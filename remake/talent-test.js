@@ -607,3 +607,50 @@ console.log('PASS 绩效淘汰：连续 2 月 C 解除劳动合同 / 普通招�
   assert.equal(TalentGame.performanceRating(TalentGame.performanceScore(e)),'B','普通员工不得因缺字段判 C');
 }
 console.log('PASS 老档缺 level 防线：ensure 兜底 + 评分有限');
+
+// ── 培训课程：年代门槛 + 基价不被 NaN 污染（2026-09-29）────────────────
+// P0 背景：alignEraCosts 原本用一张外部 {tech:700,…} 映射表取基价，1995 年后新增的
+// 每门课都不在表里 → salaryAtYear(undefined) → cost = NaN → train() 里
+// state.cash < NaN 恒为 false → Cash.change(-NaN) 抛「收付款金额无效」，点一次培训就崩。
+{
+  const probe={year:2024,month:1,months:0,cash:1000000,ceoName:'课程核验'};
+  TalentGame.ensure(probe);
+  const ids=Object.keys(TalentGame.courses);
+  ids.forEach(function(id){
+    const c=TalentGame.courses[id];
+    assert.ok(Number.isFinite(c.cost),'课程 '+id+' 的 cost 是 '+c.cost+'（基价映射表缺项会污染成 NaN）');
+    assert.ok(c.cost>0,'课程 '+id+' 的 cost 必须为正');
+    assert.ok(Number.isFinite(c.baseCost)&&c.baseCost>0,'课程 '+id+' 缺少有效基价');
+    assert.ok(Number.isFinite(c.fromYear),'课程 '+id+' 必须显式声明 fromYear（区分常设课与年代课）');
+  });
+  // 代际节点必须真的落在新课程上，而不是只在后半段有门槛。
+  const openAt=function(year){
+    const s={year:year,month:1,months:0,cash:1000000,ceoName:'课程核验'};
+    TalentGame.ensure(s);
+    return ids.filter(function(id){return year>=TalentGame.courses[id].fromYear});
+  };
+  assert.ok(!openAt(1993).includes('network'),'1993 年网络工程尚未开设');
+  assert.ok(openAt(1994).includes('network'),'1994 年中国接入国际互联网，网络工程应开课');
+  assert.ok(!openAt(2017).includes('security'),'2018 前无数据安全合规课程');
+  assert.ok(openAt(2018).includes('security'));
+  assert.ok(openAt(2023).includes('ai'),'2023 年起才有 AI 工具应用');
+  assert.equal(openAt(1984).length,4,'1984 年应只有 4 门常设基础课，实际 '+openAt(1984).length);
+  assert.equal(openAt(2023).length,ids.length,'2023 年全部课程应已解锁');
+  // 年代课必须真的能报名并扣款——这正是此前会抛异常的路径。
+  const pay={year:2024,month:1,months:0,cash:1000000,ceoName:'课程核验'};
+  TalentGame.ensure(pay);TalentGame.hireOrdinary(pay,'研发部');
+  const emp=pay.talent.employees[0],before=pay.cash;
+  assert(TalentGame.train(pay,emp.id,'ai').ok,'AI 工具应用应可报名');
+  assert.equal(pay.cash,before-TalentGame.courses.ai.cost,'培训必须按实际报价扣款');
+  assert.ok(Number.isFinite(pay.cash),'培训后现金必须是有限数');
+  // 门槛之外：年份不到必须被拒，且不能扣款。
+  const early={year:1990,month:1,months:0,cash:1000000,ceoName:'课程核验'};
+  TalentGame.ensure(early);TalentGame.hireOrdinary(early,'研发部');
+  const earlyEmp=early.talent.employees[0],earlyCash=early.cash;
+  const rejected=TalentGame.train(early,earlyEmp.id,'network');
+  assert.equal(rejected.ok,false,'1990 年不能报名网络工程');
+  assert.ok(/1994/.test(rejected.message),'拒绝原因要给出开课年份，实际：'+rejected.message);
+  assert.equal(early.cash,earlyCash);
+  assert.equal(early.talent.training.length,0);
+}
+console.log('PASS 培训课程：10 门全部有年代门槛与有效基价 / NaN 污染已修复 / 未开课年份拒绝报名');

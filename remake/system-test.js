@@ -14,6 +14,35 @@ assert(SystemGame.achievements(milestoneState).find(x=>x.id==='portfolio').compl
 assert(SystemGame.achievements(milestoneState).find(x=>x.id==='breakthrough').complete);
 assert(SystemGame.achievements(milestoneState).find(x=>x.id==='longevity').complete);
 milestoneState.market.dealers=[{id:'d1'},{id:'d2'}];assert(SystemGame.achievements(milestoneState).find(x=>x.id==='network').complete);
+// 年代限定成就：判定必须读"已发生的事实"，窗口外做同样的事不能补做。
+const eraState=JSON.parse(JSON.stringify(state));
+const eraDone=function(id,products){eraState.operations.products=products;return SystemGame.achievements(eraState).find(x=>x.id===id).complete};
+assert(!eraDone('era-web',[{platform:'web',releasedYear:2005}]),'窗口外发布的互联网产品不能补做「触网」');
+assert(!eraDone('era-web',[{platform:'desktop',releasedYear:1996}]),'平台对不上不能算「触网」');
+assert(eraDone('era-web',[{platform:'web',releasedYear:1996}]));
+assert(eraDone('era-web',[{platform:'desktop',releasedYear:1990},{platform:'web',releasedYear:1999}]));
+assert(!eraDone('era-mobile',[{platform:'mobile',releasedYear:2015}]),'4G 普及后发布移动端不算「移动元年」');
+assert(!eraDone('era-mobile',[{platform:'mobile',releasedYear:2008}]),'3G 发牌前发布移动端不算「移动元年」');
+assert(eraDone('era-mobile',[{platform:'mobile',releasedYear:2009}]));
+assert(!eraDone('era-cloud',[{platform:'cloud',releasedYear:2013}]),'云平台上线前发布不算「云上布局」');
+assert(eraDone('era-cloud',[{platform:'cloud',releasedYear:2017}]));
+assert(!eraDone('era-ai',[{platform:'cloud',releasedYear:2020}]));
+assert(eraDone('era-ai',[{platform:'cloud',releasedYear:2024}]));
+assert(!eraDone('era-ai',[{}]),'没有发布年份的老存档不能被误判为 AI 时代产品');
+const contrarianState=JSON.parse(JSON.stringify(state));
+const contrarianDone=function(history){contrarianState.progression={economy:{history:history}};return SystemGame.achievements(contrarianState).find(x=>x.id==='era-contrarian').complete};
+assert(!contrarianDone([{choice:'稳健观望'}]),'普通应对不算逆势者');
+assert(!contrarianDone([]));
+assert(contrarianDone([{choice:'稳健观望'},{choice:'逆势扩张'}]));
+assert(contrarianDone([{choice:'逆势投入'}]));
+// 成就表本身：id 唯一、每项都有名称与说明，且年代限定项确实在册。
+{
+  const defs=SystemGame.achievements(state),ids=defs.map(x=>x.id);
+  assert.equal(ids.length,new Set(ids).size,'成就 id 必须唯一：'+ids.filter((x,i)=>ids.indexOf(x)!==i).join(','));
+  defs.forEach(function(a){assert.ok(a.name&&a.desc,a.id+' 缺少名称或说明')});
+  ['era-web','era-mobile','era-cloud','era-ai','era-contrarian'].forEach(function(id){assert.ok(ids.includes(id),'缺少年代限定成就 '+id)});
+  assert.ok(defs.length>=23,'成就表应有 23 项以上，实际 '+defs.length);
+}
 const starter={cash:100000,rep:10,staff:0,months:0,history:[],market:{agencies:[]},operations:{products:[],project:null,history:[]}};
 assert.equal(SystemGame.goals(starter).current.id,'team','开局应先引导玩家招聘，而不是前往无法承接的项目');
 assert.equal(SystemGame.goals(starter).items[0].reward,3000);

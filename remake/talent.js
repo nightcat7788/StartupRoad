@@ -23,10 +23,12 @@
   function alignCandidateRoles(t){t.candidates.forEach(function(c){var index=/^C\d+$/.test(c.id)?Number(c.id.slice(-2))-1:-1,base=candidatePool[index];if(!base)return;var current=candidateForYear(base,t.candidateYear);c.role=current.role;c.talent=current.talent})}
   // 培训体系扩容（2026-09-24）：4→8 门，后 4 门按年代解锁（fromYear）。
   // 新课程偏"软技能/时代技能"：外语/数据分析/AI 工具补不同维度，moraleGain 让课程有情感差异。
-  var courses={tech:{name:'高级编程技术',cost:700,months:3,gain:12,dept:'研发部'},product:{name:'产品经理进阶',cost:600,months:3,gain:10,dept:'通用'},market:{name:'市场营销实战',cost:500,months:2,gain:9,dept:'销售部'},management:{name:'项目管理',cost:450,months:2,gain:8,dept:'通用'},
+  var courses={tech:{name:'高级编程技术',cost:700,months:3,gain:12,dept:'研发部',fromYear:1984},product:{name:'产品经理进阶',cost:600,months:3,gain:10,dept:'通用',fromYear:1984},market:{name:'市场营销实战',cost:500,months:2,gain:9,dept:'销售部',fromYear:1984},management:{name:'项目管理',cost:450,months:2,gain:8,dept:'通用',fromYear:1984},
+    network:{name:'网络工程实战',cost:780,months:3,gain:13,dept:'研发部',fromYear:1994,desc:'中国接入国际互联网后的第一波硬手艺'},
     foreign:{name:'外贸英语强化',cost:520,months:2,gain:8,dept:'通用',fromYear:1995,moraleGain:4,desc:'外贸放开后的沟通底气'},
     pmp:{name:'系统化项目管理',cost:800,months:3,gain:14,dept:'通用',fromYear:2000,desc:'PMP 体系引入中国'},
     data:{name:'数据分析实务',cost:750,months:2,gain:11,dept:'通用',fromYear:2012,moraleGain:3,desc:'大数据时代的通用语言'},
+    security:{name:'数据安全与合规',cost:820,months:2,gain:11,dept:'通用',fromYear:2018,moraleGain:2,desc:'个人信息保护与数据安全成为硬门槛'},
     ai:{name:'AI 工具应用',cost:900,months:1,gain:10,dept:'通用',fromYear:2023,moraleGain:5,desc:'大模型时代的效率革命'}};
   var performancePlans={review:{name:'常规评估',desc:'记录本季度绩效评级，不产生额外费用或属性提升。',cost:0,months:0,gain:0,morale:0},recognition:{name:'即时认可',desc:'发放半月薪奖金，快速提升士气。',costRate:.5,months:0,gain:0,morale:8},growth:{name:'重点发展',desc:'制定两个月成长计划，完成时最多提升能力 6。',cost:300,months:2,gain:6,morale:2},coaching:{name:'导师辅导',desc:'安排岗位导师，本月最多提升能力 2、士气 3。',cost:100,months:0,gain:2,morale:3}};
   // #15 导师辅导不再是"白送"能力：收益随当前能力递减，90+ 完全无效，75-89 仅 +1，<75 满 +2。稀缺性回归。
@@ -34,7 +36,12 @@
   var departments={研发部:['工程师','高级工程师','研发负责人'],销售部:['客户经理','销售经理','销售总监'],供应链:['供应链专员','采购经理','供应链总监'],管理部:['运营专员','运营主管','运营总监']};
   var ordinaryRoles={研发部:{role:'初级工程师',ability:55,morale:72,salary:190},销售部:{role:'销售专员',ability:52,morale:76,salary:180},供应链:{role:'采购助理',ability:50,morale:72,salary:170},管理部:{role:'行政专员',ability:48,morale:75,salary:160}};
   var rejectionReasons={fit:'薪资与岗位匹配度不足',ability:'能力不足',experience:'经验方向不符',closed:'暂不开放岗位'};
-  function alignEraCosts(year){Object.keys(courses).forEach(function(id){courses[id].cost=salaryAtYear({tech:700,product:600,market:500,management:450}[id],year)});performancePlans.growth.cost=salaryAtYear(300,year);performancePlans.coaching.cost=salaryAtYear(100,year)}
+  // P0 修复（2026-09-29）：原本按 {tech:700,…} 这张**外部**映射表取基价，
+  // 任何不在表里的课程（1995 之后新增的 6 门）都会走到 salaryAtYear(undefined, year) →
+  // cost = NaN → train() 的 state.cash<NaN 恒为 false，进而 Cash.change(-NaN) 抛
+  // 「收付款金额无效」：玩家点一下培训按钮整个页面就崩。
+  // 基价改由课程自身持有（首次调用时从 cost 快照），新增课程再也不需要同步第二张表。
+  function alignEraCosts(year){Object.keys(courses).forEach(function(id){var c=courses[id];if(!Number.isFinite(c.baseCost))c.baseCost=c.cost;c.cost=salaryAtYear(c.baseCost,year)});performancePlans.growth.cost=salaryAtYear(300,year);performancePlans.coaching.cost=salaryAtYear(100,year)}
   function migrateWages(state,t){if(t.wageVersion)return;var oldCandidates=[9800,7200,6000,6800,6200,7600],oldOrdinary={研发部:4800,销售部:4500,供应链:4300,管理部:4000};if(t.ceo&&t.ceo.salary>=1000)t.ceo.salary=Math.round(salaryAtYear(220,state.year)*t.ceo.salary/3000/10)*10;(t.candidates||[]).forEach(function(c){var i=Number(String(c.id).slice(-2))-1;if(candidatePool[i]&&c.salary===oldCandidates[i])c.salary=salaryAtYear(candidatePool[i].salary,state.year)});(t.employees||[]).forEach(function(e){var i=candidatePool.findIndex(function(c){return c.name===e.name}),old=i>=0?oldCandidates[i]:oldOrdinary[e.dept],base=i>=0?candidatePool[i].salary:(ordinaryRoles[e.dept]||{}).salary;if(old&&base&&e.salary>=old)e.salary=Math.round(salaryAtYear(base,state.year)*e.salary/old/10)*10});t.wageVersion=1;t.wageYear=state.year;(t.history||(t.history=[])).unshift({date:state.year+'年'+state.month+'月',text:'按历史阶段重新校准薪酬基准；原有晋升与调薪比例已保留'})}
   function employees(){return []}
   function ensure(state){if(!state.talent)state.talent={employees:employees(),candidates:candidatePool.map(function(x){return candidateForYear(x,state.year)}),training:[],history:[],performanceHistory:[],development:[],rejectionHistory:[],refreshes:0,candidateYear:state.year,nextEmployeeId:1,wageVersion:1,wageYear:state.year};var t=state.talent;migrateWages(state,t);alignEraCosts(state.year);if(!t.ceo)t.ceo={ability:65,salary:salaryAtYear(220,state.year),arrears:0};t.ceo.name=state.ceoName||'创业者';if(!Number.isFinite(t.ceo.ability)||t.ceo.ability<0||t.ceo.ability>100||!Number.isFinite(t.ceo.salary)||t.ceo.salary<0||!Number.isFinite(t.ceo.arrears)||t.ceo.arrears<0)throw Error('CEO 人事存档无效');if(!Array.isArray(t.ceo.history))t.ceo.history=[];if(!Array.isArray(t.employees))t.employees=employees();if(!Array.isArray(t.candidates))t.candidates=candidatePool.map(function(x){return candidateForYear(x,state.year)});if(!Number.isInteger(t.refreshes)||t.refreshes<0)t.refreshes=0;if(!Number.isInteger(t.candidateYear)||t.candidateYear<1984||t.candidateYear>state.year)t.candidateYear=1984;alignCandidateRoles(t);if(!Array.isArray(t.training))t.training=[];if(!Array.isArray(t.history))t.history=[];if(!Array.isArray(t.performanceHistory))t.performanceHistory=[];if(!Array.isArray(t.development))t.development=[];if(!Array.isArray(t.rejectionHistory))t.rejectionHistory=[];if(!Number.isFinite(t.dismissalShockMonths))t.dismissalShockMonths=0;t.employees.forEach(function(e){if(!Array.isArray(e.history))e.history=[];if(!Number.isFinite(e.lowPerfMonths))e.lowPerfMonths=0;if(!e.lowPerfWarned&&e.lowPerfWarned!==false)e.lowPerfWarned=false;if(!e.lowPerfBlocked&&e.lowPerfBlocked!==false)e.lowPerfBlocked=0;if(!Number.isFinite(e.level)||e.level<1)e.level=1;if(e.arrears===undefined)e.arrears=0;if(!Number.isFinite(e.quitRisk)||e.quitRisk<0)e.quitRisk=0;if(!Number.isFinite(e.arrears)||e.arrears<0)throw Error('欠薪存档无效');if(!Number.isFinite(e.hiredMonth))e.hiredMonth=0;if(!Number.isFinite(e.poachOffer))e.poachOffer=0});if(!Number.isFinite(t.nextEmployeeId))t.nextEmployeeId=t.employees.length+1;sync(state);return state}
@@ -176,9 +183,6 @@
     return 0;
   }
   // 挖角抗性加成（纯读）：trait 自带 resist 之和
-  function traitDigResist(e){
-    return (e.traits||[]).reduce(function(n,k){return n+((EMPLOYEE_TRAITS[k]&&EMPLOYEE_TRAITS[k].diggingResist)||0)},0);
-  }
   // 士气基线加成（纯读）
   function traitMoraleBase(e){
     return (e.traits||[]).reduce(function(n,k){return n+((EMPLOYEE_TRAITS[k]&&EMPLOYEE_TRAITS[k].moraleBase)||0)},0);
@@ -195,22 +199,6 @@
       if(Math.abs((a.morale||0)-(b.morale||0))>=SYNERGY_MORALE_GAP)conflicts++;
     }
     return {pairs:pairs,conflicts:conflicts};
-  }
-  function settleSynergy(state){
-    var t=ensure(state).talent,notices=[];
-    var byDept={};
-    t.employees.forEach(function(e){(byDept[e.dept]=byDept[e.dept]||[]).push(e)});
-    Object.keys(byDept).forEach(function(dept){
-      var d=synergyDelta(byDept[dept]);
-      if(d.pairs&&!d.conflicts){
-        byDept[dept].forEach(function(e){e.morale=Math.min(100,e.morale+1)});
-        if(byDept[dept].length>=2)notices.push(dept+'团队协同良好，士气 +1');
-      }else if(d.conflicts&&!d.pairs){
-        byDept[dept].forEach(function(e){e.morale=Math.max(0,e.morale-1)});
-        notices.push(dept+'存在士气落差，团队内耗，士气 -1');
-      }
-    });
-    return notices;
   }
   function marketSalary(state,e){return salaryAtYear(Math.round((e.salary||0)/(1+((e.level||1)-1)*.15)),state.year)}
   function settlePoach(state){
@@ -262,15 +250,6 @@
   // 效果：士气 +15（一次性）、挖角免疫 12 个月（poachOffer 判定跳过）、离职风险清零。
   // 代价：每月按上月净利 1% 计提激励池（无净利不计提）；离职时股权自动收回。
   var EQUITY_SHARE=.01,EQUITY_MORALE=15,EQUITY_IMMUNE_MONTHS=12;
-  function equityStatus(state,id){
-    var t=ensure(state).talent,e=t.employees.find(function(x){return x.id===id});
-    if(!e)return null;
-    var eq=e.equityGrant;
-    var lastNet=((state.report&&state.report.months)||[])[0];
-    var pool=eq&&lastNet&&lastNet.net>0?Math.round(lastNet.net*EQUITY_SHARE/10)*10:0;
-    return {granted:!!eq,since:eq&&eq.since||null,immuneLeft:eq?Math.max(0,(eq.immuneUntil||0)-(state.months||0)):0,
-      pool:pool,share:EQUITY_SHARE*100,moraleBonus:EQUITY_MORALE,employee:e};
-  }
   function grantEquity(state,id){
     var t=ensure(state).talent,e=t.employees.find(function(x){return x.id===id});
     if(!e)return {ok:false,message:'员工不存在'};
@@ -487,6 +466,6 @@
     sync(state);
     return notices
   }
-  window.TalentGame={EMPLOYEE_TRAITS:EMPLOYEE_TRAITS,traitCompat:traitCompat,traitDigResist:traitDigResist,traitMoraleBase:traitMoraleBase,quitThreshold:quitThreshold,quitGraceMonths:quitGraceMonths,courses:courses,performancePlans:performancePlans,departments:departments,ordinaryRoles:ordinaryRoles,rejectionReasons:rejectionReasons,ensure:ensure,capacity:capacity,payroll:payroll,hire:hire,ordinaryQuote:ordinaryQuote,hireOrdinary:hireOrdinary,refresh:refresh,renewAnnualMarket:renewAnnualMarket,nationalAnnualWage:nationalAnnualWage,salaryAtYear:salaryAtYear,train:train,performancePeriod:performancePeriod,performanceCost:performanceCost,performanceImpact:performanceImpact,performancePreview:performancePreview,applyPerformancePlan:applyPerformancePlan,salaryPreview:salaryPreview,promotionPreview:promotionPreview,bonusPreview:bonusPreview,raiseSalary:raiseSalary,promote:promote,bonus:bonus,transferPreview:transferPreview,transfer:transfer,dismissPreview:dismissPreview,dismiss:dismiss,settleMonth:settleMonth};
-  Object.assign(window.TalentGame,{arrears:arrears,payArrears:payArrears,leadershipBonus:leadershipBonus,improveAbility:improveAbility,recruitmentStatus:recruitmentStatus,candidateEliminationPreview:candidateEliminationPreview,eliminateCandidate:eliminateCandidate,hasSpecialty:hasSpecialty,performanceScore:performanceScore,performanceRating:performanceRating,performanceTrack:performanceTrack,perfExitMonths:PERF_EXIT_MONTHS,quitRiskNote:quitRiskNote,settlePerformanceTrack:settlePerformanceTrack,settleQuitRisk:settleQuitRisk,retainPreview:retainPreview,retainEmployee:retainEmployee,synergyDelta:synergyDelta,tenureBonus:tenureBonus,effectiveAbility:effectiveAbility,settleSynergy:settleSynergy,settlePoach:settlePoach,equityStatus:equityStatus,grantEquity:grantEquity,employeeBio:employeeBio,teamBuildingPreview:teamBuildingPreview,runTeamBuilding:runTeamBuilding,settleEquity:settleEquity});
+  window.TalentGame={EMPLOYEE_TRAITS:EMPLOYEE_TRAITS,traitCompat:traitCompat,traitMoraleBase:traitMoraleBase,quitThreshold:quitThreshold,quitGraceMonths:quitGraceMonths,courses:courses,performancePlans:performancePlans,departments:departments,ordinaryRoles:ordinaryRoles,rejectionReasons:rejectionReasons,ensure:ensure,capacity:capacity,payroll:payroll,hire:hire,ordinaryQuote:ordinaryQuote,hireOrdinary:hireOrdinary,refresh:refresh,renewAnnualMarket:renewAnnualMarket,nationalAnnualWage:nationalAnnualWage,salaryAtYear:salaryAtYear,train:train,performancePeriod:performancePeriod,performanceCost:performanceCost,performanceImpact:performanceImpact,performancePreview:performancePreview,applyPerformancePlan:applyPerformancePlan,salaryPreview:salaryPreview,promotionPreview:promotionPreview,bonusPreview:bonusPreview,raiseSalary:raiseSalary,promote:promote,bonus:bonus,transferPreview:transferPreview,transfer:transfer,dismissPreview:dismissPreview,dismiss:dismiss,settleMonth:settleMonth};
+  Object.assign(window.TalentGame,{arrears:arrears,payArrears:payArrears,leadershipBonus:leadershipBonus,improveAbility:improveAbility,recruitmentStatus:recruitmentStatus,candidateEliminationPreview:candidateEliminationPreview,eliminateCandidate:eliminateCandidate,hasSpecialty:hasSpecialty,performanceScore:performanceScore,performanceRating:performanceRating,performanceTrack:performanceTrack,perfExitMonths:PERF_EXIT_MONTHS,quitRiskNote:quitRiskNote,settlePerformanceTrack:settlePerformanceTrack,settleQuitRisk:settleQuitRisk,retainPreview:retainPreview,retainEmployee:retainEmployee,synergyDelta:synergyDelta,tenureBonus:tenureBonus,effectiveAbility:effectiveAbility,settlePoach:settlePoach,grantEquity:grantEquity,employeeBio:employeeBio,teamBuildingPreview:teamBuildingPreview,runTeamBuilding:runTeamBuilding,settleEquity:settleEquity});
 })();

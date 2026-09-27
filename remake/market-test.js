@@ -920,3 +920,72 @@ console.log('MARKET SIM PASS · product concept demand / agency renewal and exit
   assert(n.some(x=>x.indexOf('商机')>=0),'旧存档结算通知应保留');
 }
 console.log('  广告 2.0 · 风险落地/渠道转化/品类适配/疲劳/余温/费用年代化 PASS');
+
+// ── 自研产品改名 + 退市数据保留（2026-09-27）──
+{
+  const s={year:2001,month:1,months:(2001-1984)*12+1,cash:5000000,rep:50,ability:75};
+  for(const g of [EstateGame,OperationsGame,MarketGame,CompanyGame,TalentGame,ReportGame])g.ensure(s);
+  s.operations.products=[];s.operations.project=null;
+  s.talent.employees.push({id:'E01',name:'研发员',dept:'研发部',role:'工程师',ability:70,morale:80,salary:2000,level:1,arrears:0,history:[]});
+  s.market.store.level=2;
+  assert(OperationsGame.startProduct(s,'初代产品','software',{route:'balanced',audience:'business',platform:'desktop',theme:'documents'}).ok,'应能立项');
+  s.operations.project.status='ready';
+  const p=OperationsGame.release(s,'quiet').product;
+  assert(p,'发布应成功');
+  p.inventory=2000;
+  for(let i=0;i<5;i++)MarketGame.settleMonth(s);
+  const before={sold:p.sold,revenue:p.revenue,score:p.score};
+  assert(p.sold>0&&p.revenue>0,'真实门店销售应累计销量与营收（实为 '+p.sold+' / '+p.revenue+'）');
+  // 改名主路径
+  const r1=MarketGame.renameProduct(s,p.id,'二代升级版');
+  assert(r1.ok,'改名应成功');
+  assert.equal(p.name,'二代升级版','名称应更新');
+  assert(p.lifecycleHistory.some(function(x){return x.text.indexOf('更名')>=0}),'应记录更名历史');
+  // 改名校验
+  assert.equal(MarketGame.renameProduct(s,p.id,'').ok,false,'空名应拒绝');
+  assert.equal(MarketGame.renameProduct(s,p.id,'x'.repeat(25)).ok,false,'超长（25 字）应拒绝');
+  assert.equal(MarketGame.renameProduct(s,p.id,'二代升级版').ok,false,'同名应拒绝');
+  assert.equal(MarketGame.renameProduct(s,p.id,'  首尾空格  ').ok,true,'首尾空格应被规整');
+  assert.equal(p.name,'首尾空格','首尾空格应 trim 为有效名');
+  // 改名不动经营数据
+  assert.equal(p.sold,before.sold,'改名不影响累计销量');
+  assert.equal(p.revenue,before.revenue,'改名不影响累计营收');
+  // 退市后数据保留（核心回归：已退市档案不得是 0）
+  const ret=MarketGame.retire(s,p.id);
+  assert(ret.ok,'主动退市应成功');
+  assert.equal(p.status,'retired','状态应为 retired');
+  assert.equal(p.sold,before.sold,'退市保留累计销量');
+  assert.equal(p.revenue,before.revenue,'退市保留累计营收');
+  assert.equal(p.score,before.score,'退市保留口碑分');
+  // 退市后因无销量也不得把已有数据清零（反向：再查一次）
+  assert(p.sold>0&&p.revenue>0,'退市后档案仍可读到历史销量与营收');
+  // 未售出的退市产品 dossier 占位（纯读派生，不依赖浏览器）
+  const unsold={year:2001,month:1,months:(2001-1984)*12+1,cash:5000000,rep:50,ability:75};
+  for(const g of [EstateGame,OperationsGame,MarketGame,CompanyGame,TalentGame,ReportGame])g.ensure(unsold);
+  unsold.operations.products=[];unsold.operations.project=null;
+  unsold.talent.employees.push({id:'E01',name:'研发员',dept:'研发部',role:'工程师',ability:70,morale:80,salary:2000,level:1,arrears:0,history:[]});
+  unsold.market.store.level=1;
+  OperationsGame.startProduct(unsold,'未售样机','software',{route:'balanced',audience:'business',platform:'desktop',theme:'documents'});
+  unsold.operations.project.status='ready';
+  const up=OperationsGame.release(unsold,'quiet').product;up.inventory=10;
+  assert(MarketGame.retire(unsold,up.id).ok,'未售产品也能退市');
+  assert.equal(up.sold||0,0,'未售产品累计销量为 0（合法）');
+  assert.equal((up.review&&up.review.total)||0,up.review.total,'review 缺省时 dossier 读取不崩');
+}
+console.log('  自研产品改名 + 退市数据保留 PASS');
+
+
+// ── 门店形态年代换皮（2026-09-29）：纯展示层，四档形态随年代切换，数值不动 ──
+{
+  assert.equal(MarketGame.storeForm(1984).tag,'电子柜台');
+  assert.equal(MarketGame.storeForm(1993).tag,'电子柜台','1993 仍是柜台时代');
+  assert.equal(MarketGame.storeForm(1994).tag,'品牌专卖店','1994 品牌专卖起步');
+  assert.equal(MarketGame.storeForm(2008).tag,'体验店');
+  assert.equal(MarketGame.storeForm(2017).tag,'智慧门店');
+  assert.equal(MarketGame.storeForm(2026).tag,'智慧门店');
+  // 数值不动：等级数据与既有平衡完全一致
+  assert.deepEqual(Object.keys(MarketGame.storeLevels),['1','2','3','4']);
+  assert.equal(MarketGame.storeLevels[1].capacity,14);
+  assert.equal(MarketGame.storeLevels[4].rent,120000);
+}
+console.log('PASS 门店形态换皮：柜台→专卖店→体验店→智慧门店（1984/1994/2008/2017）· 等级数值不变');

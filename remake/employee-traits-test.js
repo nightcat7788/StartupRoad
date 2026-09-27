@@ -55,8 +55,11 @@ function fresh(year) {
   assert.equal(TalentGame.traitMoraleBase({traits: ['impulsive']}), -1, 'impulsive -1');
   assert.equal(TalentGame.traitMoraleBase({traits: ['mentor', 'steady']}), 4, '叠加');
   assert.equal(TalentGame.traitMoraleBase({}), 0, '老员工兼容');
-  assert.ok(Math.abs(TalentGame.traitDigResist({traits: ['mentor']}) - .15) < 1e-9);
-  assert.equal(TalentGame.traitDigResist({}), 0, '无 trait 零抗性');
+  // traitDigResist 包装器已删（2026-09-29 死代码清理）：直接校验特质表的抗挖掘字段，
+  // 该字段仍被挖角难度模型消费，表数据不能丢。
+  assert.ok(Math.abs((TalentGame.EMPLOYEE_TRAITS.mentor.diggingResist || 0) - .15) < 1e-9, 'mentor 抗挖掘 .15');
+  const resistKeys = Object.keys(TalentGame.EMPLOYEE_TRAITS).filter(k => (TalentGame.EMPLOYEE_TRAITS[k].diggingResist || 0) > 0);
+  assert.ok(resistKeys.length >= 3, '抗挖掘特质应至少 3 个: ' + resistKeys.join(','));
 }
 
 // ── 4. 协同升级：个性相投计入 pairs、冲突计入 conflicts（源码级+行为级）──
@@ -85,7 +88,7 @@ function fresh(year) {
 // ── 5. 挖角抗性接入（源码级）──
 {
   const src = require('fs').readFileSync(require.resolve('./talent.js'), 'utf-8');
-  assert.ok(src.includes('traitDigResist('), '挖角判定挂抗性派生');
+  assert.ok(src.includes('diggingResist'), '挖角判定挂抗性字段');
 }
 
 console.log('employee-traits: OK · 六种个性 + 相容矩阵 + 士气基线 + 挖角抗性 + 老档兼容');

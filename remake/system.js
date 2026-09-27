@@ -31,7 +31,20 @@
     {id:'y2k-hero',name:'千年虫幸存者',desc:'完成一次千年虫系统修复项目——世纪之交的关键一单。',reward:10000,honor:4,test:function(s){return ((s.history||[]).some(function(x){return x.name&&x.name.indexOf('千年虫')>=0}))}},
     {id:'annual-goal',name:'说到做到',desc:'完成一次自设年度目标。',reward:5000,honor:3,test:function(s){var g=(s.report||{}).annualGoal;return !!(g&&g.settled&&s.report.months&&s.report.months.some(function(m){return m.year===g.year}))}},
     {id:'anniversary-20',name:'二十年老店',desc:'公司成立 20 周年——中关村见证了你的名字。',reward:15000,honor:5,test:function(s){return ((s.report||{}).anniversaryDone||[]).indexOf(20)>=0}},
-    {id:'full-era',name:'完整时代',desc:'从 1984 一路经营到 2027 年——亲历整个信息时代。',reward:20000,honor:6,test:function(s){return (s.months||0)>=516}},  ];
+    {id:'full-era',name:'完整时代',desc:'从 1984 一路经营到 2027 年——亲历整个信息时代。',reward:20000,honor:6,test:function(s){return (s.months||0)>=516}},
+
+    // ── 年代限定成就（2026-09-29）：窗口错过不再来 ──────────────────────────
+    // 前 18 项成就任何时候都能补做，玩家没有"此刻不做就永远拿不到"的压力，
+    // 43 年的时间轴也就失去了节点感。这 5 项绑死技术代际窗口：
+    // web 平台 1994 开放（中国接入国际互联网）、mobile 2009（3G 发牌）、
+    // cloud 2015（云服务普及）、2023 起为生成式 AI 时代（游戏 2026 收官，天然是晚期限定）。
+    // 判定一律读"已发生的事实"（产品记录的 platform / releasedYear、事件史里的选项），
+    // 不读"当前年份"——否则成就会在窗口关闭后从已完成退回未完成，那不是限定，是惩罚。
+    {id:'era-web',name:'触网',desc:'在 1994—1999 年间发布一款互联网平台产品：中国接入国际互联网的头五年，错过不再来。',reward:9000,honor:4,fame:3,test:function(s){return ((s.operations||{}).products||[]).some(function(p){return p.platform==='web'&&p.releasedYear>=1994&&p.releasedYear<=1999})}},
+    {id:'era-mobile',name:'移动元年',desc:'在 2009—2013 年间发布一款移动平台产品：3G 发牌到 4G 普及之间的窗口期。',reward:10000,honor:4,fame:3,test:function(s){return ((s.operations||{}).products||[]).some(function(p){return p.platform==='mobile'&&p.releasedYear>=2009&&p.releasedYear<=2013})}},
+    {id:'era-cloud',name:'云上布局',desc:'在 2015—2019 年间发布一款云服务平台产品：把软件从光盘搬进数据中心。',reward:11000,honor:4,fame:3,test:function(s){return ((s.operations||{}).products||[]).some(function(p){return p.platform==='cloud'&&p.releasedYear>=2015&&p.releasedYear<=2019})}},
+    {id:'era-ai',name:'AI 浪潮',desc:'在 2023 年及以后发布一款自研产品：生成式 AI 时代仍在牌桌上。',reward:12000,honor:5,fame:4,test:function(s){return ((s.operations||{}).products||[]).some(function(p){return (p.releasedYear||0)>=2023})}},
+    {id:'era-contrarian',name:'逆势者',desc:'在历史危机事件中主动选择逆势投入或逆势扩张——别人收缩时你押注。',reward:10000,honor:5,test:function(s){return ((((s.progression||{}).economy)||{}).history||[]).some(function(h){return /逆势/.test(h.choice||'')})}},  ];
   function ensure(state){if(!state.system)state.system={read:[],claimed:[],guideClaimed:[],settings:{density:'comfortable',motion:true},guideSeen:false};var x=state.system;if(!Array.isArray(x.read))x.read=[];if(!Array.isArray(x.claimed))x.claimed=[];if(!Array.isArray(x.guideClaimed))x.guideClaimed=[];if(!x.settings)x.settings={density:'comfortable',motion:true};return state}
   function achievements(state){ensure(state);return achievementDefs.map(function(a){return Object.assign({},a,{reward:eraCash(state,a.reward),complete:!!a.test(state),claimed:state.system.claimed.includes(a.id)})})}
   function claim(state,id){var a=achievements(state).find(function(x){return x.id===id});if(!a)return {ok:false,message:'成就不存在'};if(!a.complete)return {ok:false,message:'尚未满足成就条件'};if(a.claimed)return {ok:false,message:'奖励已经领取'};state.system.claimed.push(id);if(a.reward>0){Cash.change(state, a.reward, "成就奖励");}state.rep=Math.min(100,(state.rep||0)+1+(a.honor||0));if(a.fame&&state.market)state.market.awareness=Math.min(100,(state.market.awareness||0)+a.fame);return {ok:true,message:'领取 '+a.name+' 奖励：'+(a.reward>0?'¥'+a.reward.toLocaleString()+'、':'')+'声望 +'+(1+(a.honor||0))+(a.fame?'、知名度 +'+a.fame:'')}}

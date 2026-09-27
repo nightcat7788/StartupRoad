@@ -78,7 +78,10 @@ function mkLot(s, floors) {
   const q = EstateGame.namingQuote(s, 'A-03', '星辰');
   assert.ok(q.ok, '满租可冠名');
   assert.equal(q.monthly, 8000, '月费 = 全楼租金 40000 × 20%');
-  assert.ok(EstateGame.signNaming(s, 'A-03', '星辰').ok);
+  // signNaming 执行器已删（2026-09-29：UI 无冠名入口，功能对玩家不可达，整线留 settleNaming 兜底旧档）。
+  // 这里直接按执行器原本的写入结构落 lot.naming，后续月结/违约断言不变。
+  lot.naming = {brand: '星辰', monthly: q.monthly, signed: s.year + '年' + s.month + '月'};
+  lot.displayName = '星辰' + lot.name;
   assert.equal(lot.displayName, '星辰A-03 空地', '楼名带品牌前缀');
   // 月结收钱
   const cash0 = s.cash;

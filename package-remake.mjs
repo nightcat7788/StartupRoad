@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 
 const root=dirname(fileURLToPath(import.meta.url));
-export const defaultVersion='1.3.25-remake.1';
+export const defaultVersion='1.0.0';
 function validateVersion(version){if(!/^[0-9][0-9A-Za-z._-]*$/.test(version))throw Error('Invalid release version');}
 
 export async function stageRemake(destination,version=defaultVersion){

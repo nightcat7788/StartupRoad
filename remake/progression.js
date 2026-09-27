@@ -28,11 +28,13 @@
   // options 为定制应对（缺省用通用三项）。描述里必须写明量级与时长——世界可预判、可应对。
   var events={
     '1984-1':{id:'market-birth',title:'电子一条街创业窗口',desc:'中关村电子一条街自1983年起形成，科技企业与个体经营者在此聚集。',sourceType:'official'},
+    '1984-5':{id:'stone-found',title:'两通两海聚齐电子一条街',desc:'1984 年四通（5 月）、信通（11 月）先后创立，与京海、科海并称"两通两海"，一条街的科技企业生态成型，预计 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12}},
     '1984-3':{id:'pc-first-wave',title:'国产 PC 首波上市',desc:'1984 年起国产微型计算机陆续上市，单位采购与爱好者需求同步启动，预计 12 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:12},options:{
       stock:{name:'备货抢首发',cost:18000,effect:'采购成本保护 3 个月，抢占首批订单',effects:{supplyLock:3}},
       steady:{name:'稳健观望',cost:0,effect:'保留现金，维持当前经营',effects:{}},
       promote:{name:'借势推广',cost:12000,effect:'声望 +2、知名度 +4',effects:{rep:2,awareness:4}}}},
     '1985-6':{id:'hanka-wave',title:'汉卡热潮',desc:'联想式汉卡带动中文信息处理需求，整机与外设市场持续升温，预计 12 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:12}},
+    '1985-8':{id:'gwpch-2w',title:'长城 0520CH 供不应求',desc:'首批 50 台样机发布后订货迅速破万，国产微机进入放量周期，预计 12 个月需求 +1、大盘情绪 +1。',sourceType:'official',world:{demand:1,sentiment:1,months:12}},
     '1988-5':{id:'trial-zone',title:'新技术产业开发试验区成立',desc:'1988年5月，国务院批准北京市新技术产业开发试验区成立，政策利好预计带来 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12}},
     '1988-9':{id:'price-reform',title:'价格闯关',desc:'物价改革引发抢购与通胀（1988 年商品零售价格上涨 18.8%），消费观望情绪蔓延，预计 6 个月需求 -2。',sourceType:'scenario',world:{demand:-2,months:6}},
     '1992-2':{id:'southern-tour',title:'南方谈话掀起经商潮',desc:'1992 年初南方谈话后全国掀起经商办企业热潮，预计 18 个月需求 +2、大盘情绪 +2。',sourceType:'official',world:{demand:2,sentiment:2,months:18}},
@@ -48,38 +50,49 @@
       online:{name:'转向线上与远程交付',cost:15000,effect:'顺势转型：6 个月需求 +1 对冲疫情冲击',effects:{mitigate:{demand:1,months:6}}},
       steady:{name:'稳健观望',cost:0,effect:'保留现金，维持当前经营',effects:{}},
       care:{name:'稳住团队',cost:8000,effect:'全员士气 +6，士气保护 3 个月',effects:{morale:6,moraleShield:3}}}},
+    '2003-10':{id:'post-sars-online',title:'非典后电商觉醒',desc:'非典催生的线上习惯延续，电商平台与网上开店需求快速上升，预计 12 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:12}},
     '2008-10':{id:'finance-shock',title:'全球金融危机冲击',desc:'外部需求和客户预算收紧，预计 18 个月需求 -3、大盘情绪 -3；现金安全线与应收回款更重要。',sourceType:'scenario',world:{demand:-3,sentiment:-3,months:18},options:{
       conserve:{name:'现金为王',cost:0,effect:'团队士气保护 3 个月（免除通胀士气损失）',effects:{moraleShield:3}},
       steady:{name:'稳健观望',cost:0,effect:'保留现金，维持当前经营',effects:{}},
       expand:{name:'逆势扩张',cost:30000,effect:'危机中抢占市场：声望 +3、知名度 +6',effects:{rep:3,awareness:6,share:2}}}},
     '2009-1':{id:'3g-license',title:'3G 牌照发放',desc:'2009年1月，工信部发放三张 3G 牌照，移动互联网产业链启动，预计 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12}},
+    '2009-10':{id:'win7-iphone',title:'Windows 7 与 iPhone 同月入华',desc:'2009 年 10 月 Windows 7 全球发布、iPhone 通过联通正式开售，换机与智能终端预期共振，预计 9 个月需求 +2。',sourceType:'official',world:{demand:2,months:9}},
     '2009-3':{id:'innovation-zone',title:'国家自主创新示范区成立',desc:'2009年3月，中关村成为首个国家自主创新示范区，政策与资本集聚预计带来 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12}},
     '2012-10':{id:'sixteen-parks',title:'中关村扩展为一区十六园',desc:'2012年10月，中关村国家自主创新示范区空间规模和布局调整获批，产业腹地扩大预计带来 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12}},
     '2013-12':{id:'4g-license',title:'4G 牌照发放',desc:'2013年12月，工信部发放 4G 牌照，移动应用与智能终端换代启动，预计 12 个月需求 +2。',sourceType:'official',world:{demand:2,months:12}},
     '2015-3':{id:'mass-innovation',title:'双创与互联网+',desc:'2015 年「大众创业、万众创新」与「互联网+」行动写入政府工作报告，创业与数字化需求高涨，预计 18 个月需求 +2、大盘情绪 +2。',sourceType:'official',world:{demand:2,sentiment:2,months:18}},
+    '2015-5':{id:'premier-coffee',title:'总理到访创业大街',desc:'2015 年 5 月总理到中关村创业大街调研并在 3W 喝了一杯咖啡，双创热度达到顶点，预计 6 个月需求 +1、大盘情绪 +1。',sourceType:'official',world:{demand:1,sentiment:1,months:6}},
+    '2015-10':{id:'mall-transform',title:'电子卖场启动转型',desc:'2015 年《中关村大街发展规划》提出 3-5 年内告别电子卖场，e 世界、百脑汇相继关停，渠道格局巨变，预计 12 个月需求 -1。',sourceType:'official',world:{demand:-1,months:12}},
     '2018-7':{id:'trade-war',title:'中美贸易争端',desc:'2018 年起美方对华加征关税，关键物料与采购成本承压，预计 12 个月需求 -1、采购成本 +2%（供应锁价不能豁免）。',sourceType:'scenario',world:{demand:-1,purchase:2,months:12},options:{
       local:{name:'国产替代采购',cost:20000,effect:'重构供应链：采购成本保护 6 个月',effects:{supplyLock:6}},
       steady:{name:'稳健观望',cost:0,effect:'保留现金，维持当前经营',effects:{}},
       stock:{name:'战略备货',cost:24000,effect:'提前囤料：采购成本保护 9 个月',effects:{supplyLock:9}}}},
+    '2018-4':{id:'zte-ban',title:'中兴遭遇出口管制',desc:'2018 年 4 月美国对中兴启用 7 年禁售令，"缺芯少魂"成为全民议题，自主可控预算骤增，预计 12 个月需求 +1、采购成本 +2%。',sourceType:'official',world:{demand:1,purchase:2,months:12}},
     '2020-2':{id:'supply-shock',title:'全球供应链冲击',desc:'关键物料供应趋紧，预计 12 个月需求 -2、采购成本 +2%、大盘情绪 -2；库存覆盖与供应商可靠性受到考验。',sourceType:'scenario',world:{demand:-2,sentiment:-2,purchase:2,months:12},options:{
       stock:{name:'锁定供应',cost:20000,effect:'采购成本保护 6 个月',effects:{supplyLock:6}},
       steady:{name:'稳健观望',cost:0,effect:'保留现金，维持当前经营',effects:{}},
       remote:{name:'远程交付',cost:12000,effect:'交付线上化：6 个月需求 +1 对冲冲击',effects:{mitigate:{demand:1,months:6}}}}},
+    '2020-3':{id:'new-infra',title:'新基建定调',desc:'2020 年 3 月中央明确加快 5G 网络、数据中心等新型基础设施建设，预计 15 个月需求 +2。',sourceType:'official',world:{demand:2,months:15}},
     '2020-6':{id:'remote-work',title:'远程办公潮',desc:'疫情推动远程办公与数字化采购常态化，办公设备与协作工具需求上行，预计 12 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:12}},
     '2023-7':{id:'genai-wave',title:'生成式 AI 管理新规落地',desc:'2023年7月，《生成式人工智能服务管理暂行办法》发布，AI 应用进入合规化快车道，企业智能化改造需求爆发，预计 24 个月需求 +3、大盘情绪 +2。',sourceType:'official',world:{demand:3,sentiment:2,months:24}},
+    '2023-8':{id:'llm-public',title:'首批国产大模型向公众开放',desc:'2023 年 8 月 31 日百度文心一言、百川、智谱清言等首批通过备案全面开放，AI 应用采购进入实操阶段，预计 12 个月需求 +2。',sourceType:'official',world:{demand:2,months:12}},
     '2025-1':{id:'smart-industry',title:'智能产业深化',desc:'AI 与实体经济深度融合，行业智能化预算持续释放，预计 12 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:12}},
     '1984-8':{id:'pc-vendor-boom',title:'电脑公司注册潮',desc:'1984 年中关村新增电脑企业数十家，装机与培训需求集中释放，预计 9 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:9}},
     '1985-11':{id:'great-wall-pc',title:'长城 0520CH 量产',desc:'国产微机进入规模化生产，整机价格步入下行通道，预计 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12}},
     '1986-6':{id:'hanka-price-war',title:'汉卡价格战',desc:'多家厂商汉卡产品集中上市引发价格竞争，预计 9 个月需求 -1、采购成本 +1%。',sourceType:'scenario',world:{demand:-1,purchase:1,months:9}},
+    '1986-8':{id:'plan-863',title:'863 计划启动',desc:'1986 年 3 月四位科学家上书获中央批复，高技术研究发展计划（信息技术列七大领域之一）落地，科研信息化预算释放，预计 18 个月需求 +1、大盘情绪 +1。',sourceType:'official',world:{demand:1,sentiment:1,months:18}},
     '1987-3':{id:'one-street-renamed',title:'电子一条街正式定名',desc:'中关村电子一条街品牌确立，客流与订单进一步集中，预计 6 个月需求 +1。',sourceType:'official',world:{demand:1,months:6}},
+    '1987-9':{id:'first-email',title:'中国第一封电子邮件发出',desc:'1987 年 9 月"越过长城，走向世界"从北京发往德国，数据通信开始进入国人视野，预计 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12}},
     '1987-10':{id:'kit-market-hot',title:'散件市场火爆',desc:'兼容机散件现货紧张，渠道加价采购，预计 6 个月采购成本 +2%。',sourceType:'scenario',world:{purchase:2,months:6},options:{
       stock:{name:'提前锁单备货',cost:15000,effect:'采购成本保护 3 个月',effects:{supplyLock:3}},
       steady:{name:'按需采购',cost:0,effect:'接受现货溢价',effects:{}}}},
     '1989-4':{id:'import-tighten',title:'进口审批收紧',desc:'关键进口部件审批周期拉长，预计 9 个月采购成本 +2%、需求 -1。',sourceType:'scenario',world:{demand:-1,purchase:2,months:9}},
     '1989-12':{id:'printer-demand',title:'票据打印设备普及',desc:'财务电算化带动打印机与票据设备采购，预计 9 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:9}},
+    '1989-9':{id:'virus-first',title:'小球病毒侵入国内',desc:'1989 年 4 月国内首例计算机病毒报告，公安部 9 月发文要求加强防治，杀毒与安全管理需求萌芽，预计 9 个月需求 +1。',sourceType:'official',world:{demand:1,months:9}},
     '1990-3':{id:'stock-market-open',title:'沪深交易所开业',desc:'1990 年底沪深交易所相继开业，资本意识觉醒，预计 12 个月大盘情绪 +2。',sourceType:'official',world:{sentiment:2,months:12}},
     '1992-6':{id:'tech-share-reform',title:'科研院所分流下海',desc:'科研人员下海创业成风，技术供给增加，预计 9 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:9}},
     '1993-2':{id:'corp-standard',title:'公司法施行',desc:'现代企业制度确立，公司注册与采购规范化，预计 6 个月需求 +1、大盘情绪 +1。',sourceType:'official',world:{demand:1,sentiment:1,months:6}},
+    '1993-11':{id:'legend-586',title:'联想推出首台 586',desc:'1993 年 11 月联想 586 面世，国产整机与国际主流同步进入奔腾时代，预计 9 个月需求 +1。',sourceType:'official',world:{demand:1,months:9}},
     '2001-5':{id:'pc-popularization',title:'家用电脑普及提速',desc:'家用电脑价格下探至万元内，个人市场扩容，预计 9 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:9}},
     '2001-9':{id:'campus-network',title:'校园网二期扩容',desc:'高校信息化投资落地，网络设备需求上行，预计 6 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:6}},
     '2013-5':{id:'o2o-food',title:'外卖平台混战',desc:'地推补贴战抬升渠道成本，预计 6 个月需求 -1。',sourceType:'scenario',world:{demand:-1,months:6}},
@@ -88,19 +101,26 @@
     '2026-9':{id:'quantum-pilot',title:'量子计算试点落地',desc:'行业级量子试点启动，前沿设备预算释放，预计 6 个月需求 +1、大盘情绪 +1。',sourceType:'scenario',world:{demand:1,sentiment:1,months:6}},
     '1990-9':{id:'asian-games',title:'亚运会采购潮',desc:'北京亚运会带动办公自动化与显示设备采购，预计 6 个月需求 +1。',sourceType:'official',world:{demand:1,months:6}},
     '1991-5':{id:'gold-engineering',title:'金卡工程筹备启动',desc:'金融电子化试点酝酿，金融行业 IT 需求先行升温，预计 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12}},
+    '1991-10':{id:'wps-era',title:'WPS 风靡全国',desc:'求伯君单枪匹马写就的 WPS 占据中文字处理九成市场，办公软件成为装机标配，预计 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12}},
     '1994-4':{id:'jintong-internet',title:'全功能接入国际互联网',desc:'1994 年 4 月中国全功能接入国际互联网，网络设备与服务需求萌芽，预计 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12}},
     '1994-10':{id:'vat-reform',title:'分税制改革落地',desc:'税制改革后企业采购决策更谨慎，预计 6 个月需求 -1。',sourceType:'scenario',world:{demand:-1,months:6}},
+    '1994-2':{id:'legend-ipo',title:'联想香港上市',desc:'1994 年 2 月联想在港交所挂牌，进口电脑关税同期从 200% 降至 26%，国际品牌大举进入，国产阵营背水一战，预计 6 个月大盘情绪 -1、采购成本 -1%。',sourceType:'official',world:{sentiment:-1,purchase:-1,months:6}},
     '1995-8':{id:'prc-cyber-cafe',title:'网吧审批放开',desc:'网吧在全国主要城市兴起，组网与终端需求集中释放，预计 12 个月需求 +2。',sourceType:'scenario',world:{demand:2,months:12}},
+    '1995-5':{id:'yinghaiwei',title:'瀛海威竖起信息高速路广告牌',desc:'1995 年 5 月"中国人离信息高速公路还有多远——向北 1500 米"竖立在白石桥，ISP 启蒙时代开启，预计 9 个月需求 +1、大盘情绪 +1。',sourceType:'official',world:{demand:1,sentiment:1,months:9}},
     '1996-2':{id:'window95-launch',title:'Windows 95 中文版发布',desc:'操作系统换代带动整机升级潮，预计 12 个月需求 +2、大盘情绪 +1。',sourceType:'official',world:{demand:2,sentiment:1,months:12}},
     '1996-9':{id:'compatible-price-war',title:'兼容机价格战加剧',desc:'整机价格快速下探，渠道利润被压缩，预计 9 个月需求 -1。',sourceType:'scenario',world:{demand:-1,months:9}},
+    '1996-4':{id:'legend-1st',title:'联想登顶国内 PC 市场',desc:'"万元奔腾"闪电战奏效，联想首次坐上中国 PC 市场份额头把交椅，国产阵营信心大振，预计 12 个月大盘情绪 +2。',sourceType:'official',world:{sentiment:2,months:12}},
     '1997-2':{id:'startup-standard',title:'中关村民营企业改制',desc:'一批街区企业完成股份制改造，经营信心增强，预计 12 个月大盘情绪 +2。',sourceType:'official',world:{sentiment:2,months:12}},
     '1998-3':{id:'it-market-south',title:'IT 卖场南迁扩容',desc:'大型电子卖场陆续开业，渠道容量扩大，预计 9 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:9}},
     '1998-8':{id:'flood-relief',title:'抗洪救灾募捐',desc:'企业社会责任窗口，捐赠可换取声誉，预计 3 个月大盘情绪 +1。',sourceType:'scenario',world:{sentiment:1,months:3},options:{
-'1998-9':{id:'zgc-computer-festival',title:'首届中关村电脑节开幕',desc:'1998 年 9 月首届中关村电脑节在海淀开幕，展销两旺引爆全城客流，预计 3 个月需求 +2。',sourceType:'official',world:{demand:2,months:3},options:{
-      exhibit:{name:'租展位参展',cost:30000,effect:'知名度 +8、声望 +2，借节展获客',effects:{rep:2,awareness:8}},
-      steady:{name:'观望不打烊',cost:0,effect:'承接节庆自然客流',effects:{}}}},      donate:{name:'捐资捐物',cost:12000,effect:'声望 +3、知名度 +2',effects:{rep:3,awareness:2}},
+      donate:{name:'捐资捐物',cost:12000,effect:'声望 +3、知名度 +2',effects:{rep:3,awareness:2}},
       steady:{name:'量力而行',cost:0,effect:'保留现金',effects:{}}}},
+    '1998-9':{id:'zgc-computer-festival',title:'首届中关村电脑节开幕',desc:'1998 年 9 月首届中关村电脑节在海淀开幕，展销两旺引爆全城客流，预计 3 个月需求 +2。',sourceType:'official',world:{demand:2,months:3},options:{
+      exhibit:{name:'租展位参展',cost:30000,effect:'知名度 +8、声望 +2，借节展获客',effects:{rep:2,awareness:8}},
+      steady:{name:'观望不打烊',cost:0,effect:'承接节庆自然客流',effects:{}}}},
     '1999-1':{id:'gov-online',title:'政府上网工程启动',desc:'1999 年政府上网工程启动，政企采购放量，预计 15 个月需求 +2。',sourceType:'official',world:{demand:2,months:15}},
+    '1999-8':{id:'ecommerce-8848',title:'8848 引爆电商概念',desc:'1999 年 3 月上线、5 月正式开通的 8848 连创销售纪录，11 月被英特尔总裁誉为"中国电子商务领头羊"，预计 12 个月需求 +1、大盘情绪 +1。',sourceType:'official',world:{demand:1,sentiment:1,months:12}},
+    '1998-6':{id:'jd-counter',title:'京东多媒体租下柜台',desc:'1998 年 6 月刘强东在中关村租下柜台卖刻录机，两年做到全国最大光磁代理，柜台经济最后的黄金期，预计 6 个月需求 +1。',sourceType:'official',world:{demand:1,months:6}},
     '2000-2':{id:'dotcom-craze',title:'互联网创业潮顶点',desc:'门户网站与电商概念炙手可热，预计 9 个月需求 +2、大盘情绪 +2。',sourceType:'scenario',world:{demand:2,sentiment:2,months:9}},
     '2000-10':{id:'telecom-split',title:'电信重组',desc:'运营商拆分带来基础设施投资再平衡，预计 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12}},
     '2002-6':{id:'worldcup-broadcast',title:'世界杯转播带动显示升级',desc:'球迷采购显示器与大屏设备，预计 3 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:3}},
@@ -111,6 +131,7 @@
     '2005-6':{id:'lenovo-ibm',title:'联想完成收购 IBM PC',desc:'国产品牌全球化的信心冲击波，预计 12 个月大盘情绪 +2、需求 +1。',sourceType:'official',world:{demand:1,sentiment:2,months:12}},
     '2005-11':{id:'e-commerce-law-track',title:'电子商务支付环境改善',desc:'在线支付普及带动线上渠道，预计 12 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:12}},
     '2006-7':{id:'comp-price-collapse',title:'组装机市场见顶',desc:'品牌机与笔记本挤压兼容机生存空间，预计 12 个月需求 -2。',sourceType:'scenario',world:{demand:-2,months:12}},
+    '2006-2':{id:'zgc-mall-peak',title:'电子卖场面积登顶',desc:'2006 年前后 e 世界、鼎好二期相继开业，中关村 IT 卖场面积达 32 万平方米的巅峰，"买电脑去中关村"成为全民习惯，预计 9 个月需求 +1。',sourceType:'official',world:{demand:1,months:9}},
     '2007-1':{id:'property-cycle',title:'园区租金上行周期',desc:'商业地产升温推高经营成本，预计 9 个月采购成本 +1%、需求 -1。',sourceType:'scenario',world:{demand:-1,purchase:1,months:9}},
     '2007-6':{id:'iphone-era',title:'触屏智能手机亮相',desc:'移动终端范式转移启动，PC 配件需求承压，预计 12 个月需求 -1；移动平台预期升温。',sourceType:'official',world:{demand:-1,months:12}},
     '2008-5':{id:'olympic-tech',title:'奥运科技采购落地',desc:'奥运信息化项目集中交付，预计 6 个月需求 +2。',sourceType:'official',world:{demand:2,months:6}},
@@ -119,6 +140,7 @@
     '2011-3':{id:'weibo-rise',title:'社交媒体营销兴起',desc:'社会化营销成为新渠道，预计 9 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:9},options:{
       promote:{name:'投放社媒营销',cost:15000,effect:'知名度 +5、声望 +1',effects:{rep:1,awareness:5}},
       steady:{name:'观望渠道成熟',cost:0,effect:'保留现金',effects:{}}}},
+    '2011-7':{id:'group-buy-end',title:'千团大战洗牌',desc:'团购泡沫破裂，大批同质化渠道出清，预计 6 个月需求 -1、大盘情绪 -1。',sourceType:'scenario',world:{demand:-1,sentiment:-1,months:6}},
     '2011-11':{id:'pad-boom',title:'平板设备热销',desc:'平板与轻薄本分流传统 PC 需求，预计 9 个月需求 -1。',sourceType:'scenario',world:{demand:-1,months:9}},
     '2012-4':{id:'smart-hardware-wave',title:'智能硬件创业潮',desc:'硬件孵化器与众筹平台兴起，预计 12 个月需求 +2、大盘情绪 +1。',sourceType:'scenario',world:{demand:2,sentiment:1,months:12}},
     '2014-3':{id:'o2o-craze',title:'O2O 创业泡沫',desc:'线上线下融合概念过热后资本收紧，预计 9 个月需求 -1、大盘情绪 -1。',sourceType:'scenario',world:{demand:-1,sentiment:-1,months:9}},
@@ -133,6 +155,9 @@
     '2019-10':{id:'blockchain-pivot',title:'区块链概念退潮',desc:'概念炒作降温，相关预算缩减，预计 6 个月需求 -1、大盘情绪 -1。',sourceType:'scenario',world:{demand:-1,sentiment:-1,months:6}},
     '2021-3':{id:'carbon-goal',title:'双碳目标细化落地',desc:'绿色数据中心与能效改造需求释放，预计 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12}},
     '2021-9':{id:'anti-monopoly',title:'平台经济反垄断',desc:'巨头生态调整带来中小服务商机会，预计 9 个月需求 +1。',sourceType:'official',world:{demand:1,months:9}},
+    '2021-5':{id:'chip-famine',title:'全球缺芯潮冲击整机',desc:'2021 年车规与消费芯片全面短缺，备货周期从 26 周拉到 70 周，整机与配件成本上行，预计 12 个月采购成本 +2%、需求 -1。',sourceType:'official',world:{demand:-1,purchase:2,months:12},options:{
+      stock:{name:'提前锁价囤料',cost:22000,effect:'采购成本保护 6 个月',effects:{supplyLock:6}},
+      steady:{name:'随行就市',cost:0,effect:'接受成本波动',effects:{}}}},
     '2022-1':{id:'east-data',title:'东数西算工程启动',desc:'算力基础设施投资加码，预计 18 个月需求 +2。',sourceType:'official',world:{demand:2,months:18}},
     '2022-6':{id:'consumption-coupon',title:'消费刺激政策密集出台',desc:'数码家电补贴带动终端换新，预计 6 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:6}},
     '2024-1':{id:'data-elem',title:'数据要素市场化推进',desc:'数据资产入表试点扩大，企业数字化预算追加，预计 12 个月需求 +2。',sourceType:'official',world:{demand:2,months:12}},
@@ -160,7 +185,7 @@
     promote:{name:'加大推广',cost:12000,effect:'声望 +2、知名度 +4',effects:{rep:2,awareness:4,share:1}}
   };
   function eventOptions(state){var e=state.progression&&state.progression.economy,pending=e&&e.pending,event=pending&&events[pending.year+'-'+pending.month],defs=event&&event.options||defaultOptionDefs,sold=!!(state&&state.market&&state.market.totalRevenue>0),out={};Object.keys(defs).forEach(function(id){var def=defs[id],fx=def.effects||{},effect=def.effect;if(fx.share)effect+=sold?'、份额 +'+fx.share:'（未销售时无份额奖励）';out[id]={name:def.name,cost:def.cost,effect:effect,effects:fx}});return out}
-  function resolveEvent(state,choice){ensure(state);var e=state.progression.economy,event=e.pending,option=eventOptions(state)[choice];if(!event||!option)return {ok:false,message:'当前没有可处理的历史事件'};if(state.cash<option.cost)return {ok:false,message:'现金不足，无法执行该策略'};Cash.change(state, -((option.cost)), "历史事件");var fx=option.effects||{};if(fx.supplyLock)e.supplyLockMonths=Math.max(e.supplyLockMonths,fx.supplyLock);if(fx.moraleShield)e.moraleShieldMonths=Math.max(e.moraleShieldMonths,fx.moraleShield);if(fx.rep)state.rep=Math.min(100,(state.rep||0)+fx.rep);if(fx.awareness&&state.market)state.market.awareness=Math.min(100,(state.market.awareness||0)+fx.awareness);if(fx.share&&state.market&&state.market.totalRevenue>0){state.market.share=Math.min(60,(state.market.share||0)+fx.share);if(window.MarketGame)MarketGame.normalizeShares(state.market)}if(fx.morale)(state.talent&&state.talent.employees||[]).forEach(function(x){x.morale=Math.min(100,x.morale+fx.morale)});if(fx.mitigate)e.worldEffects.push({id:event.id+'-mitigate',title:event.title+'（应对）',demand:fx.mitigate.demand||0,sentiment:fx.mitigate.sentiment||0,purchase:fx.mitigate.purchase||0,monthsLeft:fx.mitigate.months||6});e.history.unshift({date:state.year+'年'+state.month+'月',kind:event.sourceType==='official'?'历史节点':'产业情景',title:event.title,choice:option.name,effect:option.effect});e.pending=null;ensure(state);return {ok:true,message:event.title+'：已选择'+option.name}}
+  function resolveEvent(state,choice){ensure(state);var e=state.progression.economy,event=e.pending,option=eventOptions(state)[choice];if(!event||!option)return {ok:false,message:'当前没有可处理的历史事件'};if(state.cash<option.cost)return {ok:false,message:'现金不足，无法执行该策略'};Cash.change(state, -((option.cost)), "历史事件");var fx=option.effects||{};if(fx.supplyLock)e.supplyLockMonths=Math.max(e.supplyLockMonths,fx.supplyLock);if(fx.moraleShield)e.moraleShieldMonths=Math.max(e.moraleShieldMonths,fx.moraleShield);if(fx.rep)state.rep=Math.min(100,(state.rep||0)+fx.rep);if(fx.awareness&&state.market)state.market.awareness=Math.min(100,(state.market.awareness||0)+fx.awareness);if(fx.share&&state.market&&state.market.totalRevenue>0){state.market.share=Math.min(60,(state.market.share||0)+fx.share);if(window.MarketGame)MarketGame.normalizeShares(state.market)}if(fx.morale)(state.talent&&state.talent.employees||[]).forEach(function(x){x.morale=Math.min(100,x.morale+fx.morale)});if(fx.mitigate)e.worldEffects.push({id:event.id+'-mitigate',title:event.title+'（应对）',demand:fx.mitigate.demand||0,sentiment:fx.mitigate.sentiment||0,purchase:fx.mitigate.purchase||0,monthsLeft:fx.mitigate.months||6});e.history.unshift({date:state.year+'年'+state.month+'月',kind:event.sourceType==='official'?'历史节点':'产业情景',title:event.title,choice:option.name,effect:option.effect});if(event.sourceType==='official'&&state.report&&Array.isArray(state.report.chronicle))state.report.chronicle.unshift({date:state.year+'年'+state.month+'月',type:'时代',text:event.title+'：'+option.name});e.pending=null;ensure(state);return {ok:true,message:event.title+'：已选择'+option.name}}
   function inventoryValue(state){if(window.CompanyGame)return CompanyGame.assets(state).inventory;var value=0,o=state.operations||{},m=state.market||{};/* #8.2.2 物料库存不再估值（采购界面已下线）*/(m.agencies||[]).forEach(function(a){value+=a.inventory*a.cost});(o.products||[]).forEach(function(p){value+=p.inventory*(window.OperationsGame&&OperationsGame.types[p.type]?OperationsGame.baseUnitCost(state,p):p.price*.4)});return Math.round(value)}
   function fixedCost(state){var payroll=window.TalentGame?TalentGame.payroll(state):0,store=state.market&&state.market.store,rent=0;if(store&&window.MarketGame&&window.MarketGame.storeRent)rent=store.strategy==='pause'||store.rentCreditMonths>0||(window.MarketGame.storeStockOnHand?window.MarketGame.storeStockOnHand(state)<=0:false)?0:window.MarketGame.storeRent(store.level, state.year);return payroll+rent}
   function macroOptions(state){
@@ -175,7 +200,12 @@
     var changed=rows.filter(function(row){return row.after>row.before}).length,rule='按现价×110%四舍五入，最高到基础价120%；已达或超过上限的售价保留。不调整退市产品，不修改已签订单。';
     return {pricing:{name:'统一调价',cost:0,rows:rows,changed:changed,available:changed>0,rule:rule,effect:changed?'本次 '+changed+' 款产品上调，'+(rows.length-changed)+' 款保持原价':'当前没有可上调的在售商品，不占用本月策略'},lock:{name:'供应锁价',cost:Math.max(1000,Math.ceil(Math.max(inv,fixed)*.03/100)*100),effect:'3 个月免除 CPI 采购上浮'},allowance:{name:'生活补贴',cost:Math.max(500,Math.ceil(payroll*.08/100)*100),effect:'团队士气 +6，3 个月免除通胀士气损失'}}
   }
-  function applyMacro(state,choice){ensure(state);var e=state.progression.economy,option=macroOptions(state)[choice],key=state.year+'-'+state.month;if(!option)return {ok:false,message:'宏观策略不存在'};if(e.strategyMonth===key)return {ok:false,message:'本月宏观策略已经执行'};if(state.cash<option.cost)return {ok:false,message:'现金不足，无法执行该策略'};if(choice==='pricing'){if(!option.available)return {ok:false,message:option.effect};option.rows.forEach(function(row){if(row.after>row.before)row.record.price=row.after})}Cash.change(state, -((option.cost)), "宏观策略");if(choice==='lock')e.supplyLockMonths=3;if(choice==='allowance'){e.moraleShieldMonths=3;(state.talent&&state.talent.employees||[]).forEach(function(x){x.morale=Math.min(100,x.morale+6)})}e.strategyMonth=key;e.history.unshift({date:state.year+'年'+state.month+'月',kind:'宏观策略',title:option.name,choice:option.name,effect:option.effect});ensure(state);return {ok:true,message:option.name+'已执行：'+option.effect}}
+  function applyMacro(state,choice){ensure(state);var e=state.progression.economy,option=macroOptions(state)[choice],key=state.year+'-'+state.month;if(!option)return {ok:false,message:'宏观策略不存在'};
+  // B1（2026-09-29）：「每月 1 项」改为全局唯一额度——经营台策略与宏观策略共享同一个月度名额，
+  // 否则同月可以两页各调一次价。旧存档的 strategyMonth 仍作为已用标记生效。
+  // 名额以 lastFocusPeriod 为准；monthlyFocus 是跨月仍在结算的进行中标记，不占新月名额。
+  var focusUsed=(state.operations&&state.operations.lastFocusPeriod)===key;
+  if(e.strategyMonth===key||focusUsed)return {ok:false,message:'本月策略已经执行（经营台策略与宏观策略共享每月 1 次名额）'};if(state.cash<option.cost)return {ok:false,message:'现金不足，无法执行该策略'};if(choice==='pricing'){if(!option.available)return {ok:false,message:option.effect};option.rows.forEach(function(row){if(row.after>row.before)row.record.price=row.after})}Cash.change(state, -((option.cost)), "宏观策略");if(choice==='lock')e.supplyLockMonths=3;if(choice==='allowance'){e.moraleShieldMonths=3;(state.talent&&state.talent.employees||[]).forEach(function(x){x.morale=Math.min(100,x.morale+6)})}e.strategyMonth=key;e.history.unshift({date:state.year+'年'+state.month+'月',kind:'宏观策略',title:option.name,choice:option.name,effect:option.effect});ensure(state);return {ok:true,message:option.name+'已执行：'+option.effect}}
   function settleEconomy(state){var before=state.progression&&state.progression.economy&&state.progression.economy.pending&&state.progression.economy.pending.id;ensure(state);var e=state.progression.economy,notices=[];if(e.supplyLockMonths>0)e.supplyLockMonths--;if(e.moraleShieldMonths>0)e.moraleShieldMonths--;e.worldEffects.forEach(function(x){x.monthsLeft--});e.worldEffects=e.worldEffects.filter(function(x){return x.monthsLeft>0});ensure(state);if(e.pending&&e.pending.id!==before)notices.push(e.pending.title+'已发生，等待经营决策');
     // P0-4 月度时代简报：即使无事件，玩家每月也应感到时代在走（气候期/CPI/需求）。
     var c=climate(state.year),active=e.worldEffects.filter(function(x){return x.monthsLeft>0}),demandShift=Math.round(e.demand+active.reduce(function(n,x){return n+(x.demand||0)},0));

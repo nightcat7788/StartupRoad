@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>内容梳理 · 策划视角 · 2026-09-28</title>
+<style>
+  :root{--bg:#0f1216;--panel:#171c22;--panel2:#1d232b;--line:#2a323c;
+    --fg:#e6ebf1;--dim:#93a1b0;--faint:#6b7885;
+    --red:#ff6b6b;--amber:#ffb545;--green:#4fd18b;--blue:#5aa9ff;--violet:#b18cff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font:14px/1.75 -apple-system,"PingFang SC","Helvetica Neue",Arial,sans-serif;
+    padding:40px 32px 80px;max-width:1200px;margin:0 auto}
+  h1{font-size:25px;margin:0 0 6px}
+  .sub{color:var(--dim);font-size:13px;margin-bottom:26px}
+  h2{font-size:17px;margin:38px 0 12px;padding-left:11px;border-left:3px solid var(--blue)}
+  h3{font-size:14.5px;margin:22px 0 8px}
+  p{margin:8px 0}
+  code{background:#232b34;padding:1px 6px;border-radius:4px;font-size:12.5px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#9fd0ff}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:18px 0}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:13px 15px}
+  .kpi b{display:block;font-size:21px}
+  .kpi small{color:var(--faint);font-size:11.5px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:11px;padding:17px 19px;margin:13px 0}
+  .card.fixed{border-left:3px solid var(--green)}
+  .card.gap{border-left:3px solid var(--red)}
+  .card.mid{border-left:3px solid var(--amber)}
+  .card.keep{border-left:3px solid var(--blue)}
+  .tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:20px;border:1px solid var(--line);color:var(--dim);margin-right:6px;vertical-align:2px}
+  .tag.red{color:var(--red);border-color:#4a2626;background:#241718}
+  .tag.green{color:var(--green);border-color:#1d4534;background:#12241c}
+  .tag.amber{color:var(--amber);border-color:#4a3a1c;background:#241f14}
+  .tag.blue{color:var(--blue);border-color:#1e3a55;background:#141f2b}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:12.8px}
+  th,td{text-align:left;padding:6px 9px;border-bottom:1px solid #232a33}
+  th{color:var(--faint);font-weight:600;font-size:11.5px;letter-spacing:.4px}
+  td.n{text-align:right;font-variant-numeric:tabular-nums}
+  tr:hover td{background:#1b2129}
+  .good{color:var(--green);font-weight:600}
+  .bad{color:var(--red);font-weight:600}
+  .warn{color:var(--amber);font-weight:600}
+  .ev{color:var(--faint);font-size:12.5px;margin:7px 0 0;padding-left:14px;border-left:1px dashed #303945}
+  .ev b{color:var(--dim);font-weight:600}
+  ul{margin:8px 0;padding-left:20px}li{margin:4px 0}
+  hr{border:0;border-top:1px solid var(--line);margin:30px 0}
+  .bar{height:9px;background:#232a33;border-radius:5px;overflow:hidden;min-width:70px}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,#5aa9ff,#4fd18b)}
+  .bar.low i{background:linear-gradient(90deg,#ff6b6b,#ffb545)}
+</style>
+</head>
+<body>
+
+<h1>内容梳理 · 策划视角</h1>
+<div class="sub">中关村启示录 2 重制版 · 2026-09-28 · 方法：逐年（1984—2026，共 43 个采样点）真实调用生产 API 取候选池，而不是读源码猜</div>
+
+<div class="kpis">
+  <div class="kpi"><b>43 年</b><small>时间线跨度</small></div>
+  <div class="kpi"><b>106</b><small>历史事件（无空年）</small></div>
+  <div class="kpi"><b>78</b><small>代理产品目录</small></div>
+  <div class="kpi"><b>21</b><small>技术史节点</small></div>
+  <div class="kpi"><b>48</b><small>商业项目（补后）</small></div>
+  <div class="kpi"><b>16 项</b><small>四阶段目标链</small></div>
+</div>
+
+<h2>一、先说结论</h2>
+<div class="card keep">
+  <p>这游戏的<strong>骨架是完整的</strong>：43 年时间线、106 个史料事件（每年 2—4 条、无空年）、21 个技术史节点、78 款代理产品、四条可玩业务线（代理 / 自研 / 外包 / 地产）、16 项目标链。事件和技术的年代分布是健康的。</p>
+  <p>真正的问题不在"有没有内容"，而在<strong>内容的时间轴断在了后半程</strong>——玩家在收官年代能看到的东西比中期少一大截，而且<strong>连续多年不换血</strong>。三处硬缺口已修（下文第二节），另有三处建议项留给你定（第四节）。</p>
+</div>
+
+<h2>二、已修的三处硬缺口</h2>
+
+<div class="card gap">
+  <h3><span class="tag red">缺口 1</span>商业项目：收官年代断供 + 43 年里 20 年零更替</h3>
+  <table>
+    <thead><tr><th>指标</th><th style="text-align:right">修前</th><th style="text-align:right">修后</th></tr></thead>
+    <tbody>
+    <tr><td>2024 / 2025 / 2026 可接项目数</td><td class="n bad">3 / 3 / 3</td><td class="n good">9 / 9 / 10</td></tr>
+    <tr><td>与上年候选池完全相同的年份数</td><td class="n bad">20 / 42</td><td class="n good">0 / 42</td></tr>
+    <tr><td>1996 年（原最低谷）</td><td class="n bad">3</td><td class="n good">5</td></tr>
+    <tr><td>全年最低可接数</td><td class="n bad">0（2024—2026 理论上会归零）</td><td class="n good">5</td></tr>
+    <tr><td>项目库总量</td><td class="n">29</td><td class="n good">48</td></tr>
+    </tbody>
+  </table>
+  <div class="ev">
+    <b>最刺眼的一点：</b>1984—1993 整整十年，候选池是<strong>同一组 5 个项目</strong>。玩家在"电子一条街草创期"这个最有味道的年代，年年看到同一张机会榜。已用 5 个错开 <code>from/to</code> 的早期项目补成逐年换血。<br>
+    <b>新增 19 项</b>，全部史实锚定：工资人事微机管理(1985-88) / 科技情报检索(1986-90) / 机房供电环境改造(1987-91) / 桌面排版印刷(1988-92) / 单机财务上机辅导(1990-94) / 多媒体光盘课件(1995-2001) / 财务电算化(1996-2002) / 企业邮件域名(1999-2004) / 小型 ERP(2000-05) / 网站改版与搜索优化(2007-08) / IP 语音视频会议(2008-12) / 呼叫中心工单(2006-11) / 小程序商城(2016-21) / 远程办公部署(2020-23) / 私域会员运营(2020-24) / 企业数据治理(2021-26) / 园区能耗碳排(2021-) / 信创国产化迁移(2022-) / 大模型内容合规(2023-) / 智能体流程自动化(2024-) / 具身智能产线(2025-) / AI 治理与评测(2026-)。
+  </div>
+</div>
+
+<div class="card gap">
+  <h3><span class="tag red">缺口 2</span>竞争对手：2018 年后八年没有新企业进场</h3>
+  <div class="ev">
+    <b>修前：</b>入场表最后一家是 2018 年「智源数科」。而代理目录里已经有 2020 AI 推理设备、2024 AI PC / 空间计算、2025 AI 智能体 / 具身智能套件——<strong>有产品、没有对手</strong>。玩家在最后的 AI 年代仍然在跟 1984 年那批公司抢单，时代感断裂。<br>
+    <b>修后：</b>补 3 家 —— <code>lingxi</code> 羚犀智能（2020，智能硬件与无人机）/ <code>shenmo</code> 深模科技（2022，大模型与 AI 平台，带 2024 里程碑）/ <code>juzhen</code> 矩身机器人（2024，具身智能）。<br>
+    <b>顺带修了一个连带问题：</b>NPC 产品目录里 2012 年后入场的联想、云启、智源三家<strong>一条产品都没有</strong>（生态页里是"有名无实"）。已一并补齐，并给三家新企业配上产品线。NPC 产品目录 22 → 28 条。
+  </div>
+</div>
+
+<div class="card gap">
+  <h3><span class="tag red">缺口 3</span>经销商：最后一家是 2019 年</h3>
+  <div class="ev">
+    <b>修前：</b>9 家经销商，最新一家 2019「县域下沉联盟」，2020—2026 七年没有新渠道可谈。<br>
+    <b>修后：</b>补 2 家 —— 直播电商渠道联盟（2021，全国直播，配额 22）/ 海外社媒分销网络（2023，跨境社媒，配额 18）。
+  </div>
+</div>
+
+<h2>三、内容线年代覆盖体检表</h2>
+<table>
+<thead><tr><th>内容线</th><th>覆盖</th><th>1980s</th><th>1990s</th><th>2000s</th><th>2010s</th><th>2020s</th><th>判定</th></tr></thead>
+<tbody>
+<tr><td>历史事件</td><td>106 条</td><td class="n">4/3/2/3/2/3</td><td class="n">2/2/2/3/3/2/3/2/4/3</td><td class="n">3/3/2/2/3/2/2/2/2/3</td><td class="n">2/3/2/3/2/2/2/2/2/3</td><td class="n">3/3/2/2/2/2/2</td><td class="good">健康</td></tr>
+<tr><td>技术史节点</td><td>21 条</td><td class="n">2</td><td class="n">4</td><td class="n">4</td><td class="n">6</td><td class="n">5</td><td class="good">健康</td></tr>
+<tr><td>代理产品目录</td><td>78 款</td><td class="n">8→17</td><td class="n">16→28</td><td class="n">28→17</td><td class="n">17→23</td><td class="n">25→32</td><td class="good">健康</td></tr>
+<tr><td>自研产品主题</td><td>5 类型/6 平台</td><td class="n">12</td><td class="n">22→31</td><td class="n">28→30</td><td class="n">28→30</td><td class="n">32→33</td><td class="good">健康</td></tr>
+<tr><td>商业项目</td><td>48 项</td><td class="n bad">5→9</td><td class="n warn">5→9</td><td class="n">4→9</td><td class="n">5→7</td><td class="n good">8→10</td><td class="good">已修</td></tr>
+<tr><td>对手入场</td><td>13 家</td><td class="n">3</td><td class="n">5</td><td class="n">1</td><td class="n">2</td><td class="n good">3</td><td class="good">已修</td></tr>
+<tr><td>经销商</td><td>11 家</td><td class="n">3</td><td class="n">3</td><td class="n">1</td><td class="n">2</td><td class="n good">2</td><td class="good">已修</td></tr>
+<tr><td>经营牌照</td><td>12 项</td><td class="n">1</td><td class="n">4</td><td class="n">2</td><td class="n">3</td><td class="n">2</td><td class="good">健康</td></tr>
+<tr><td>培训课程</td><td>8 门</td><td colspan="5" style="text-align:center;color:var(--faint)">无年代闸门，全程可用（含 AI 工具应用）</td><td class="warn">见建议 3</td></tr>
+</tbody>
+</table>
+<div class="ev">格内数字为该年代各年的条目数（或区间）。「健康」= 无明显荒漠；「已修」= 本次补过。</div>
+
+<h2>四、三处建议你拍板（我没动）</h2>
+
+<div class="card mid">
+  <h3><span class="tag amber">建议 1</span>32 款代理产品 <code>to:null</code> 永不过期，老产品会一路卖到 2026</h3>
+  <div class="ev">
+    2026 年的经销目录里同时挂着「笔记本电脑（2000）」「多点触控智能手机（2007）」「平板电脑（2010）」。<br>
+    <b>两种解读，取决于你要什么：</b>如果这些条目代表<strong>品类</strong>（笔记本 / 手机 / 平板），那永不退市是对的，且售价会被 <code>eraIndex</code> 逐年重挂，年代感靠价格体现；如果代表<strong>具体型号</strong>，那 2007 年的"多点触控智能手机"在 2026 年还在卖就穿帮了。<br>
+    当前文案是具体产品名（"Apple iPhone 智能手机"），倾向于是后者。<b>若确认要改</b>，最小改动是给这批老款补 <code>to</code>（如笔记本 2000-2018 后由"轻薄本"接续），但这是 30+ 条内容级调整，需要你先定口径。
+  </div>
+</div>
+
+<div class="card mid">
+  <h3><span class="tag amber">建议 2</span>成就 13 项、年度奖项 4 项，后半程缺少新的里程碑</h3>
+  <div class="ev">
+    成就全部是"首次 / 累计"型（首次交付、十人团队、产品矩阵…），1980 年代就能拿完一半，2010 年之后基本没有新目标可追。<br>
+    <b>可选补法：</b>加 3—4 个年代锁成就（如"在 4G 商用年发布移动产品"、"在生成式 AI 开放年发布 AI 应用"、"经历一次产业洗牌仍存活"），让后期也有东西追。
+  </div>
+</div>
+
+<div class="card mid">
+  <h3><span class="tag amber">建议 3</span>培训课程与门店形态没有随年代演化</h3>
+  <div class="ev">
+    8 门课程从 1984 到 2026 全程同一套（虽然已有"AI 工具应用"）；门店 4 级（创业体验店→区域核心店）也是固定形态，1984 年和 2026 年长得一样。<br>
+    <b>可选补法：</b>课程按技术史节点解锁（如 1994 后才开"网络工程"、2022 后才开"大模型应用"）；门店形态随年代换皮（柜台→专卖店→体验店→无人店）。这属于"手感层"内容，不影响数值。
+  </div>
+</div>
+
+<div class="card keep">
+  <h3><span class="tag blue">另外</span>一个和昨天体检重叠的发现（未修，等你定）</h3>
+  <div class="ev">
+    物业租赁三档增益（办公 +10% / 研发 +15% / 销售 +20%）在 <code>company.js:100</code>、<code>market.js:624</code>、<code>operations.js:1409</code> 各内联实现一遍，<code>EstateGame.leaseBonus</code> 是第四份没人调用的副本，且 <code>leaseDefs.bonus</code> 里的系数改了不生效。正确处置是<strong>反向统一</strong>（三处改调 <code>leaseBonus</code>），不是删。
+  </div>
+</div>
+
+<hr>
+
+<div class="card fixed">
+  <h3><span class="tag green">护栏</span>新增 <code>remake/content-coverage-test.js</code>，已注册进 <code>test:remake</code></h3>
+  <p>锁住 6 条内容下限，任何一条内容增删导致年代荒漠都会立刻变红：</p>
+  <ul>
+    <li>每一年（1984—2026）可接商业项目 ≥ 4，且<strong>没有任何一年的候选池与上年完全相同</strong></li>
+    <li>收官三年（2024/2025/2026）每年 ≥ 8 项</li>
+    <li>项目字段完整，<code>risk</code> 只允许「较低/中等/较高」，能力门槛 40—85</li>
+    <li>每一年可代理产品 ≥ 8 款（<code>to:null</code> 按"永不过期"处理，不用源码解析）</li>
+    <li>对手入场覆盖到 2020 年代，且<strong>每个入场对手都必须有 NPC 产品</strong>（防止"有名无实"）</li>
+    <li>历史事件无空年</li>
+  </ul>
+  <div class="ev">
+    <b>反向验证已做：</b>把新增的 2026 项目 <code>ai-governance</code> 的 <code>from</code> 改成 2025 → 断言立刻变红（2026 与 2025 候选池相同）；还原后转绿。
+  </div>
+</div>
+
+</body>
+</html>

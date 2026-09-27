@@ -77,4 +77,17 @@ function fresh(year) {
   assert.equal(a.price, priceAfter, '代理定价不随年度 reprice 变动');
 }
 
-console.log('price-will: OK · 定价意志持久化 + 通胀温和 + 原机制不破坏 + 代理不受影响');
+// ── 6. 产品档案弹窗 setOwnPrice 同样回写 multiplier（2026-09-28 修复：双入口同口径）──
+{
+  const s = fresh(1995);
+  const p = s.operations.products[0];
+  assert.equal(MarketGame.setOwnPrice(s, 'P1', 1500).ok, true);
+  assert.ok(p.priceMultiplier < 1, '档案弹窗降价也回写 multiplier<1: ' + p.priceMultiplier);
+  assert.equal(p.pricedYear, 1995, '档案弹窗定价年同样锁定当年');
+  s.year = 1996; s.month = 1; s.months = 143;
+  s.settlingMonth = true; OperationsGame.settleMonth(s); delete s.settlingMonth;
+  assert.ok(p.price < 2000, '档案弹窗改价后次年不被弹回原价位: ' + p.price);
+  assert.ok(p.price >= 1500, '但仍随通胀温和上浮: ' + p.price);
+}
+
+console.log('price-will: OK · 定价意志持久化 + 通胀温和 + 原机制不破坏 + 代理不受影响 + 档案弹窗同口径');

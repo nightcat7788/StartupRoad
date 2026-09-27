@@ -249,7 +249,6 @@
   #workspace div.decision-log-layout footer,
   #workspace section.panel.cash-forecast em,
   #workspace div.office-plans b.status.good,
-  #workspace div.chronicle-list span.status,
   #workspace section.procurement-guide small,
   #workspace aside.panel.purchase-builder em,
   #workspace div.inventory-audit-entry small,
@@ -274,7 +273,6 @@
   #workspace div.seat-allocation-summary small,
   #workspace section.panel.office-history span,
   #workspace div.department-change.empty small,
-  #workspace article.chronicle-row span.status,
   #workspace section.panel.decision-list strong,
   #workspace section.panel.decision-list footer,
   #workspace div.company-name-top-preview small,
@@ -343,3 +341,13 @@
   #workspace section.procurement-guide li b,
   #workspace section.panel.history-source-note a {font-size:11px}
 }
+
+/* ── B2（2026-09-29）：资产管理主入口横幅 ──
+   两套地产 UI 的分工声明：园区工作区是唯一操作面，这里是全局组合视角。 */
+.asset-entry-banner{display:grid;grid-template-columns:34px 1fr auto;gap:12px;align-items:center;
+  background:var(--panel,#171c22);border:1px solid var(--line,#2a323c);border-radius:11px;
+  padding:12px 15px;margin:0 0 12px}
+.asset-entry-banner>span{font-size:18px;display:flex;align-items:center;justify-content:center}
+.asset-entry-banner small{display:block;color:var(--dim,#93a1b0);font-size:11.5px;line-height:1.5}
+.asset-entry-banner button{min-height:44px}
+@media(max-width:760px){.asset-entry-banner{grid-template-columns:1fr}.asset-entry-banner button{grid-column:1/-1}}
