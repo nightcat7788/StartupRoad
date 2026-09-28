@@ -6,7 +6,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
-import {pathToFileURL} from 'node:url';
+import {pathToFileURL,fileURLToPath} from 'node:url';
+// 2026-09-29：原来写死 /Users/nightcat/Downloads/zgc-2.0/remake/index.html，
+// 项目目录一改名（zgc-2.0 → zgcv2）工具就打不开页面。改为按本文件位置推导仓库根。
+const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const INDEX_HTML=path.join(ROOT,'remake','index.html');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 class CDP{constructor(url){this.id=0;this.pending=new Map();this.ws=new WebSocket(url);this.ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id){const p=this.pending.get(m.id);if(p){this.pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result)}}}}
 open(){return new Promise((r,j)=>{this.ws.onopen=r;this.ws.onerror=j})}
@@ -53,7 +57,7 @@ const COLLECT=`(()=>{
     const t=await(await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();
     c=new CDP(t.webSocketDebuggerUrl);await c.open();await c.send('Runtime.enable');await c.send('Page.enable');
     await c.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-    await c.send('Page.navigate',{url:pathToFileURL('/Users/nightcat/Downloads/zgc-2.0/remake/index.html').href});
+    await c.send('Page.navigate',{url:pathToFileURL(INDEX_HTML).href});
     await wait(700);
     await c.eval(`(()=>{document.getElementById('company-input').value='字号审查';document.getElementById('ceo-input').value='林远';document.getElementById('new-game').click()})()`);
     await wait(300);
