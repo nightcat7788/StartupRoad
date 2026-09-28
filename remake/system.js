@@ -73,14 +73,17 @@
   var goalStages=[
     {id:'startup',name:'创业起步',note:'先把公司跑起来：有人手、有业务、有节奏。',items:[
       {id:'team',name:'组建第一支团队',desc:'招聘至少 1 名员工；开局不会自动配备人手。',reward:3000,metric:function(s){return (s.staff||0)+' / 1 人'},test:function(s){return (s.staff||0)>0}},
-      {id:'business',name:'开展第一项业务',desc:'代理产品完成备货，或承接商业项目、启动自研。',reward:5000,test:function(s){var m=s.market||{},o=s.operations||{};return (m.agencies||[]).some(function(a){return a.inventory>0||a.sold>0})||!!s.current||(s.history||[]).some(function(x){return x.ok})||!!o.project||(o.products||[]).length>0}},
+      {id:'business',name:'完成首笔回款',desc:'代理产品完成备货并交付订单，或承接商业项目获得首笔回款；纯自研路线可先发布首款产品。',reward:5000,test:function(s){var m=s.market||{},o=s.operations||{};return (m.agencies||[]).some(function(a){return (a.sold||0)>0})||(s.history||[]).some(function(x){return x.ok&&/项目|交付/.test(x.text||'')})||(o.products||[]).length>0}},
       {id:'strategy',name:'确定月度重点',desc:'在月度经营台选择 1 项策略，确认成本与效果。',reward:8000,test:function(s){var o=s.operations||{};return !!o.lastFocusPeriod||(o.history||[]).some(function(x){return /^本月重点：/.test(x.text||'')})}},
       {id:'month',name:'完成首次月结',desc:'先核对待办和现金预测，再推进到下个月。',reward:12000,metric:function(s){return '已结算 '+(s.months||0)+' 个月'},test:function(s){return (s.months||0)>0}}
     ]},
-    {id:'growth',name:'立足市场',note:'把一次性生意变成可持续的主营业务与渠道。',items:[
-      {id:'main-product',name:'形成主营业务',desc:'发布 1 款自研产品，或让单款代理产品累计售出 200 件，或建成 1 栋自有楼宇。',reward:15000,
+    {id:'growth',name:'立足市场',note:'先用广告放大代理现金流，再把利润投入自研主营业务。',items:[
+      {id:'campaign-1',name:'投放第一轮产品广告',desc:'为已经有库存的代理产品投放一轮广告，结算曝光、商机与归因订单。',reward:10000,
+        metric:function(s){var rows=((s.market||{}).campaigns||[]);return '已完成 '+rows.filter(function(x){return x.status==='completed'}).length+' 轮广告'},
+        test:function(s){return ((s.market||{}).campaigns||[]).some(function(x){return x.status==='completed'})}},
+      {id:'main-product',name:'形成自研主营产品',desc:'完成一款自研产品并发布；长期纯代理路线可让单款代理累计售出 500 件，或建成 1 栋自有楼宇代替。',reward:15000,
         metric:function(s){return '自研 '+((s.operations||{}).products||[]).length+' 款 · 代理最高 '+Math.max(0,...((s.market||{}).agencies||[]).map(function(a){return a.sold||0}))+' 件 · 自有楼宇 '+builtLots(s).length+' 栋'},
-        test:function(s){return (((s.operations||{}).products)||[]).length>0||((s.market||{}).agencies||[]).some(function(a){return (a.sold||0)>=200})||builtLots(s).length>0}},
+        test:function(s){return (((s.operations||{}).products)||[]).length>0||((s.market||{}).agencies||[]).some(function(a){return (a.sold||0)>=500})||builtLots(s).length>0}},
       {id:'second-channel',name:'拓展第二条销售渠道',desc:'把直营门店扩建到 Lv.2，或签约 1 家经销商，或建立 1 条海外渠道。',reward:18000,
         metric:function(s){var m=s.market||{};return '门店 Lv.'+(((m.store||{}).level)||1)+' · 经销 '+((m.dealers||[]).length)+' 家 · 海外 '+overseasCount(s)+' 条'},
         test:function(s){var m=s.market||{};return (((m.store||{}).level)||0)>=2||((m.dealers||[]).length>0)||overseasCount(s)>0}},

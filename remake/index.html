@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#f4f9ff">
   <title>中关村启示录 2 · 全新重制版</title>
-  <link rel="stylesheet" href="bundle.css" data-sources="styles.css,origin.css,estate.css,operations.css,decision-log.css,flow-console.css,market.css,market-overview.css,npc.css,key-account.css,patent.css,company.css,talent.css,payroll.css,report.css,annual-review.css,system.css,progression.css,shell.css,ui-polish.css,legibility.css">
+  <meta name="description" content="中关村启示录 2：从电子一条街起步，经营产品、研发、供应链、人才与地产。">
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="bundle.css?v=900b2f185d" data-sources="styles.css,origin.css,estate.css,operations.css,decision-log.css,flow-console.css,market.css,market-overview.css,npc.css,key-account.css,patent.css,company.css,talent.css,payroll.css,report.css,annual-review.css,system.css,progression.css,shell.css,ui-polish.css,legibility.css">
   <style>
     .market-city{transform:translate(-10.5px,-50%)}
     @media(max-width:760px){.market-city{transform:translate(-8.5px,-50%)}}
@@ -22,7 +24,7 @@
     <main class="start-layout">
       <section class="start-card start-intro" aria-labelledby="start-title">
         <div class="start-hero"><span class="start-building">▦</span><div><h1 id="start-title">开始新的创业</h1><p>从一个想法开始，打造属于你的科技公司，在时代浪潮中留下自己的名字。</p></div></div>
-        <div class="start-benefits"><div><span>▣</span><b>单机模式</b><small>无需联网，随时继续创业经营。</small></div><div><span>▤</span><b>本地存档</b><small>三个独立存档位，可导出备份。</small></div><div><span>↗</span><b>完整经营历程</b><small>研发、生产、市场、人才与资本共同成长。</small></div></div>
+        <div class="start-benefits"><div><span>▣</span><b>单机模式</b><small>无需联网，随时继续创业经营。</small></div><div><span>▤</span><b>本地存档</b><small>三个独立存档位，可导出备份。</small></div><div><span>↗</span><b>完整经营历程</b><small>研发、发行、市场、人才与资本共同成长。</small></div></div>
         <details class="start-origin-picker" id="start-origin-picker"><summary><span><b>选择创业者背景</b><small id="start-origin-current"></small></span><span class="start-origin-change">更换背景 <i aria-hidden="true">⌄</i></span></summary><div id="start-origin-options" class="start-origin-options"></div></details>
         <details class="start-origin-picker" id="start-office-picker"><summary><span><b>选择创业办公室</b><small id="start-office-current"></small></span><span class="start-origin-change">更换办公室 <i aria-hidden="true">⌄</i></span></summary><div id="start-office-options" class="start-origin-options"></div></details>
         <label>新公司名称<input id="company-input" maxlength="24" placeholder="例如：启示科技" autocomplete="off"></label>
@@ -47,7 +49,7 @@
       <div class="company"><span class="company-icon">▦</span><div><b id="company-name"></b><small>创办于 <span id="founded-year">1984</span> 年 · 让科技改变现实</small></div></div>
       <div class="timeline" aria-label="游戏时间轴"><div class="timeline-label"><span>1984</span><strong id="date-label"></strong><span>2026</span></div><div id="timeline-track" class="timeline-track"></div></div>
       <div class="utilities">
-        <button data-tool="messages" aria-label="消息"><span class="utility-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></span><span class="utility-label">消息</span><i id="message-count">0</i></button>
+        <button data-tool="messages" aria-label="消息，未读 0 条"><span class="utility-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg></span><span class="utility-label">消息</span><i id="message-count">0</i></button>
         <button data-tool="settings" aria-label="设置"><span class="utility-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.08a1.7 1.7 0 0 0-1.03-1.56 1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3v-4h.08A1.7 1.7 0 0 0 4.64 8.94a1.7 1.7 0 0 0-.34-1.88L4.24 7l2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.57 1.7 1.7 0 0 0 10.03 3H10V3h4v.08A1.7 1.7 0 0 0 15.03 4.64a1.7 1.7 0 0 0 1.88-.34l.06-.06L19.8 7.07l-.06.06A1.7 1.7 0 0 0 19.4 9a1.7 1.7 0 0 0 1.56 1.03H21v4h-.08A1.7 1.7 0 0 0 19.4 15Z"/></svg></span><span class="utility-label">设置</span></button>
         <button data-tool="achievements" aria-label="成就"><span class="utility-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v4a4 4 0 0 1-8 0V4Zm4 8v5m-4 3h8m-6-3h4M8 6H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4"/></svg></span><span class="utility-label">成就</span></button>
         <button data-tool="help" aria-label="帮助"><span class="utility-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.7 9a2.5 2.5 0 1 1 3.85 2.1c-1.05.7-1.55 1.12-1.55 2.4M12 17h.01"/></svg></span><span class="utility-label">帮助</span></button>
@@ -77,6 +79,6 @@
     </section>
   </div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="bundle.js" data-sources="rng.js,cash.js,history.js,estate.js,operations.js,market.js,company.js,talent.js,report.js,system.js,progression.js,audio.js,app.js"></script>
+  <script src="bundle.js?v=f106e42cfc" data-sources="rng.js,cash.js,history.js,estate.js,operations.js,market.js,company.js,talent.js,report.js,system.js,progression.js,audio.js,app.js"></script>
 </body>
 </html>

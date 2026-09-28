@@ -14,15 +14,20 @@ export async function stageRemake(destination,version=defaultVersion){
   validateVersion(version);
   const source=join(root,'remake'),html=await readFile(join(source,'index.html'),'utf8');
   const files=['index.html',...new Set([...html.matchAll(/(?:src|href)="([^"#]+)"/g)].map(m=>m[1]))];
-  for(const file of files)if(!/^[a-zA-Z0-9._-]+\.(html|css|js)$/.test(file))throw Error('Unexpected entry dependency: '+file);
+  // data: 与 http(s): 外链不进包（favicon 占位 / 远程资源）；?v= 缓存参数剥离后再校验文件名。
+  const external=f=>/^(data|https?):/i.test(f);
+  for(const file of files)if(!external(file)&&!/^[a-zA-Z0-9._-]+\.(html|css|js)(\?.*)?$/.test(file))throw Error('Unexpected entry dependency: '+file);
+  const local=files.filter(f=>!external(f));
   await mkdir(destination); // Refuse to silently overwrite an existing release.
-  for(const file of files)await copyFile(join(source,file),join(destination,file));
+  const disk=f=>f.split('?')[0];
+  for(const file of local)await copyFile(join(source,disk(file)),join(destination,disk(file)));
   // Ship only the artwork the build actually references; the source assets folder
   // also holds unused drafts and superseded renders that players never download.
   const assets=new Set();
-  for(const file of files){
-    if(!/\.(css|js|html)$/.test(file))continue;
-    const text=await readFile(join(source,file),'utf8');
+  for(const file of local){
+    const name=disk(file);
+    if(!/\.(css|js|html)$/.test(name))continue;
+    const text=await readFile(join(source,name),'utf8');
     for(const match of text.matchAll(/assets\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*/g))assets.add(match[0]);
   }
   for(const relative of assets){

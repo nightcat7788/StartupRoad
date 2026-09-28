@@ -50,12 +50,13 @@ assert(!SystemGame.claimGoal(starter,'team').ok);
 starter.staff=1;assert.equal(SystemGame.goals(starter).current.id,'business');
 assert(SystemGame.claimGoal(starter,'team').ok);assert.equal(starter.cash,103000);assert.equal(starter.rep,13,'基础 +1 叠加 team 结构奖励声望 +2');
 assert(!SystemGame.claimGoal(starter,'team').ok);
-starter.market.agencies.push({id:'agency',inventory:0,sold:0});assert.equal(SystemGame.goals(starter).current.id,'business','仅签约未备货不能视作可售业务');
-starter.market.agencies[0].inventory=20;assert.equal(SystemGame.goals(starter).current.id,'strategy');
+starter.market.agencies.push({id:'agency',inventory:0,sold:0});assert.equal(SystemGame.goals(starter).current.id,'business','仅签约未售出不能视作完成首笔回款');
+starter.market.agencies[0].inventory=20;assert.equal(SystemGame.goals(starter).current.id,'business','备货未交付仍无回款，business 未完成');
+starter.market.agencies[0].sold=5;assert.equal(SystemGame.goals(starter).current.id,'strategy','首笔代理销售完成即视为首笔回款');
 starter.operations.lastFocusPeriod='1984-1';assert.equal(SystemGame.goals(starter).current.id,'month');
 // 起步 4 步做完之后必须继续给出下一阶段目标，否则第 1 个月之后 42 年没有"下一步"。
 starter.months=1;assert.equal(SystemGame.goals(starter).stage.id,'growth','起步完成后应推进到立足市场阶段');
-assert.equal(SystemGame.goals(starter).current.id,'main-product');
+assert.equal(SystemGame.goals(starter).current.id,'campaign-1','立足市场先引导投放第一轮广告');
 assert.equal(SystemGame.goals(starter).stage.count,4);
 assert(!SystemGame.goals(starter).allDone);
 state.operations.products.push({name:'启示终端'});assert.equal(SystemGame.goals(state).done,2);
@@ -66,7 +67,8 @@ SystemGame.ensure(chain);
 assert.equal(SystemGame.goals(chain).stage.id,'startup');
 chain.staff=8;chain.months=12;chain.operations.products=[{status:'active'}];
 assert.equal(SystemGame.goals(chain).stage.id,'growth','起步四项完成即进入立足市场');
-assert.equal(SystemGame.goals(chain).current.id,'second-channel');
+assert.equal(SystemGame.goals(chain).current.id,'campaign-1','广告目标在前，未投放时优先引导');
+chain.market.campaigns=[{status:'completed'}];
 chain.market.dealers=[{id:'d1'}];assert.equal(SystemGame.goals(chain).current.id,'net-worth-1');
 chain.cash=1500000;assert.equal(SystemGame.goals(chain).stage.id,'scale','立足市场四项完成即进入规模扩张');
 chain.estate.lots=[{owner:'player',floors:1},{owner:'player'}];
@@ -79,13 +81,16 @@ chain.companyFinance.publicCompany={publicPct:25};assert.equal(SystemGame.goals(
 chain.market.awareness=70;chain.market.share=25;assert.equal(SystemGame.goals(chain).current.id,'net-worth-3');
 chain.cash=10000000;assert(SystemGame.goals(chain).allDone,'全部阶段完成后应标记 allDone');
 // 每个目标都要有替代达成路径，避免纯代理 / 纯地产路线被永久卡住。
+// 2026-09-29 目标链改版（GPT onboarding 方案 + 闸门修正）：growth[0]=campaign-1（广告），
+// main-product 保留双替代：自研产品发布，或单款代理累计 500 件（纯代理路线的里程碑）。
 const alt={cash:100000,rep:10,staff:8,months:12,history:[],estate:{lots:[]},companyFinance:{overseasChannels:[],overseasVentures:[]},
-  market:{agencies:[{status:'active',sold:200}],dealers:[],store:{level:1},share:0,awareness:0},operations:{products:[],project:null,history:[],lastFocusPeriod:'1984-1'}};
+  market:{agencies:[{status:'active',sold:500}],campaigns:[{status:'completed'}],dealers:[],store:{level:1},share:0,awareness:0},operations:{products:[],project:null,history:[],lastFocusPeriod:'1984-1'}};
 SystemGame.ensure(alt);
-assert(SystemGame.goals(alt).stages[1].items[0].complete,'代理路线靠累计销量也算形成主营业务');
+assert(SystemGame.goals(alt).stages[1].items[0].complete,'纯代理路线做完广告也算立足市场首项');
+assert(SystemGame.goals(alt).stages[1].items.some(x=>x.id==='main-product'&&x.complete),'代理路线靠累计销量 500 件也算形成主营业务');
 alt.estate.lots=[{owner:'player',floors:1}];alt.market.agencies=[];
 SystemGame.ensure(alt);
-assert(SystemGame.goals(alt).stages[1].items[0].complete,'地产路线靠自有楼宇也算形成主营业务');
+assert(SystemGame.goals(alt).stages[1].items.some(x=>x.id==='main-product'&&x.complete),'地产路线靠自有楼宇也算形成主营业务');
 assert.equal(SystemGame.goals(chain).current,null);
 // 已跨阶段但漏领的奖励不能被吞掉：pendingRewards 必须跨全部阶段扫描，而不只看当前阶段。
 const totalGoals=SystemGame.goals(chain).stages.reduce((n,r)=>n+r.items.length,0);

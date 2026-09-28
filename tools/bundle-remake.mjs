@@ -27,8 +27,10 @@ function parseTags(html,pattern){
 }
 
 // 已合并的入口用 data-sources 记住源清单；未合并的入口直接按标签顺序取。
+// href 允许携带 ?v=… 缓存击穿参数（构建时写入内容 hash），解析源清单时剥离 query。
 function sourcesOf(tags,bundleName){
-  const bundled=tags.find(x=>x.href===bundleName);
+  const bare=x=>x.split('?')[0];
+  const bundled=tags.find(x=>bare(x.href)===bundleName);
   if(!bundled)return {list:tags.map(x=>x.href),bundled:null};
   const declared=(bundled.attrs.match(/data-sources="([^"]*)"/)||[])[1];
   if(!declared)throw Error(`${bundleName} 缺少 data-sources，无法确定源文件与顺序`);
@@ -82,6 +84,9 @@ async function build(){
 
   // 先删掉全部原始标签，再在第一个标签的位置插入合并后的单一引用；中间的内联 <style>
   // 原样保留并落在 bundle 之后，仍可覆盖全部样式表。
+  // 2026-09-29：href 携带 ?v=<内容 hash 前 10 位>——bundle 内容变化时浏览器缓存自动失效，
+  // 内容不变时保持稳定（同样的源构建出同样的参数，不破坏 --check 幂等）。
+  const cssVersion=sha(cssText).slice(0,10),jsVersion=sha(jsText).slice(0,10);
   const rewrite=(text,tags,list,tag)=>{
     let next='';
     let cursor=0;
@@ -93,8 +98,8 @@ async function build(){
     return next+text.slice(cursor);
   };
   // 每次重写都重新解析标签：删掉样式表后脚本标签的下标已经变了。
-  const withoutCss=rewrite(html,cssTags,css.list,`  <link rel="stylesheet" href="${CSS_BUNDLE}" data-sources="%SOURCES%">\n`);
-  const next=rewrite(withoutCss,parseTags(withoutCss,scriptRe),js.list,`  <script src="${JS_BUNDLE}" data-sources="%SOURCES%"></script>\n`);
+  const withoutCss=rewrite(html,cssTags,css.list,`  <link rel="stylesheet" href="${CSS_BUNDLE}?v=${cssVersion}" data-sources="%SOURCES%">\n`);
+  const next=rewrite(withoutCss,parseTags(withoutCss,scriptRe),js.list,`  <script src="${JS_BUNDLE}?v=${jsVersion}" data-sources="%SOURCES%"></script>\n`);
   await writeFile(join(sourceDir,CSS_BUNDLE),cssText);
   await writeFile(join(sourceDir,JS_BUNDLE),jsText);
   // 预压缩产物（2026-09-26）：静态服务开 gzip_static 可直接回传，省运行时压缩；

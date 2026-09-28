@@ -74,7 +74,8 @@ try{
   const staged=await readdir(destination);
 
   await step('入口与全部声明依赖均已打包',()=>{
-    for(const file of declared)assert(staged.includes(file),'missing staged dependency: '+file);
+    // data:/http(s): 外链不进包；?v= 缓存参数对比磁盘文件名。
+    for(const file of declared){if(/^(data|https?):/i.test(file))continue;assert(staged.includes(file.split('?')[0]),'missing staged dependency: '+file)}
   });
 
   await step('打包入口与重制版源逐字节一致',async()=>{

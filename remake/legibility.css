@@ -351,3 +351,17 @@
 .asset-entry-banner small{display:block;color:var(--dim,#93a1b0);font-size:11.5px;line-height:1.5}
 .asset-entry-banner button{min-height:44px}
 @media(max-width:760px){.asset-entry-banner{grid-template-columns:1fr}.asset-entry-banner button{grid-column:1/-1}}
+
+/* UI polish: keep the light management shell consistent across late-added panels. */
+:root{--panel:#fff;--card:#fff;--dim:var(--muted);--focus:#7dbbff}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+button:disabled{cursor:not-allowed}
+.asset-entry-banner{background:linear-gradient(135deg,#f2f8ff,#fff);border-color:var(--line);color:var(--ink);box-shadow:var(--shadow)}
+.asset-entry-banner b{color:var(--deep)}
+.asset-entry-banner small{color:var(--muted)}
+@media(max-width:760px){.asset-entry-banner{gap:8px;padding:14px}.asset-entry-banner button{width:100%}}
+
+/* Construction confirmation keeps the cash decision visible beside the plan. */
+.estate-build-confirm-status{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:-4px 0 16px;padding:10px 12px;border:1px solid #b8decf;border-radius:7px;background:#f0fbf6;color:#126b52}.estate-build-confirm-status b{font-size:12px}.estate-build-confirm-status span{color:#50766b;font-size:10px;text-align:right}.estate-build-confirm-status.unsafe{border-color:#f0c78d;background:#fff8eb;color:#9c5b14}.estate-build-confirm-status.unsafe span{color:#896b47}.estate-build-confirm .dialog-summary span:nth-child(5){grid-column:1/-1;border-top:1px solid var(--line)}
+.build-budget-status{margin:-5px 0 12px;padding:8px 10px;border:1px solid #f0c78d;border-radius:6px;background:#fff8eb;color:#9c5b14;font-size:10px;font-weight:900;line-height:1.45}.build-planner .map-primary:disabled{background:#d8e1ec;color:#7a8da6;cursor:not-allowed;box-shadow:none}.build-planner .map-primary>span{display:flex;align-items:center;justify-content:center;gap:7px}
+@media(max-width:760px){.estate-build-confirm-status{align-items:flex-start;flex-direction:column;gap:4px}.estate-build-confirm-status span{text-align:left}.estate-build-confirm .dialog-summary{grid-template-columns:1fr 1fr}.estate-build-confirm .dialog-summary span:nth-child(5){grid-column:1/-1}.estate-build-confirm .dialog-actions{display:grid;grid-template-columns:1fr}.estate-build-confirm .dialog-actions button{width:100%;min-height:46px}}
