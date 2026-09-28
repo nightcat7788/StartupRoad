@@ -2,3 +2,8 @@ node_modules/
 .workbuddy/
 *.log
 .DS_Store
+# 2026-09-29 项目迁到 zgcv2 后收进来的非源码目录（不进版本库）：
+# _assets = 美术母版 PNG；_release = 打包产物；_archive = 老版本 v1.3.25 历史归档
+_assets/
+_release/
+_archive/
