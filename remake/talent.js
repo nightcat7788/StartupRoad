@@ -44,7 +44,31 @@
   function alignEraCosts(year){Object.keys(courses).forEach(function(id){var c=courses[id];if(!Number.isFinite(c.baseCost))c.baseCost=c.cost;c.cost=salaryAtYear(c.baseCost,year)});performancePlans.growth.cost=salaryAtYear(300,year);performancePlans.coaching.cost=salaryAtYear(100,year)}
   function migrateWages(state,t){if(t.wageVersion)return;var oldCandidates=[9800,7200,6000,6800,6200,7600],oldOrdinary={研发部:4800,销售部:4500,供应链:4300,管理部:4000};if(t.ceo&&t.ceo.salary>=1000)t.ceo.salary=Math.round(salaryAtYear(220,state.year)*t.ceo.salary/3000/10)*10;(t.candidates||[]).forEach(function(c){var i=Number(String(c.id).slice(-2))-1;if(candidatePool[i]&&c.salary===oldCandidates[i])c.salary=salaryAtYear(candidatePool[i].salary,state.year)});(t.employees||[]).forEach(function(e){var i=candidatePool.findIndex(function(c){return c.name===e.name}),old=i>=0?oldCandidates[i]:oldOrdinary[e.dept],base=i>=0?candidatePool[i].salary:(ordinaryRoles[e.dept]||{}).salary;if(old&&base&&e.salary>=old)e.salary=Math.round(salaryAtYear(base,state.year)*e.salary/old/10)*10});t.wageVersion=1;t.wageYear=state.year;(t.history||(t.history=[])).unshift({date:state.year+'年'+state.month+'月',text:'按历史阶段重新校准薪酬基准；原有晋升与调薪比例已保留'})}
   function employees(){return []}
-  function ensure(state){if(!state.talent)state.talent={employees:employees(),candidates:candidatePool.map(function(x){return candidateForYear(x,state.year)}),training:[],history:[],performanceHistory:[],development:[],rejectionHistory:[],refreshes:0,candidateYear:state.year,nextEmployeeId:1,wageVersion:1,wageYear:state.year};var t=state.talent;migrateWages(state,t);alignEraCosts(state.year);if(!t.ceo)t.ceo={ability:65,salary:salaryAtYear(220,state.year),arrears:0};t.ceo.name=state.ceoName||'创业者';if(!Number.isFinite(t.ceo.ability)||t.ceo.ability<0||t.ceo.ability>100||!Number.isFinite(t.ceo.salary)||t.ceo.salary<0||!Number.isFinite(t.ceo.arrears)||t.ceo.arrears<0)throw Error('CEO 人事存档无效');if(!Array.isArray(t.ceo.history))t.ceo.history=[];if(!Array.isArray(t.employees))t.employees=employees();if(!Array.isArray(t.candidates))t.candidates=candidatePool.map(function(x){return candidateForYear(x,state.year)});if(!Number.isInteger(t.refreshes)||t.refreshes<0)t.refreshes=0;if(!Number.isInteger(t.candidateYear)||t.candidateYear<1984||t.candidateYear>state.year)t.candidateYear=1984;alignCandidateRoles(t);if(!Array.isArray(t.training))t.training=[];if(!Array.isArray(t.history))t.history=[];if(!Array.isArray(t.performanceHistory))t.performanceHistory=[];if(!Array.isArray(t.development))t.development=[];if(!Array.isArray(t.rejectionHistory))t.rejectionHistory=[];if(!Number.isFinite(t.dismissalShockMonths))t.dismissalShockMonths=0;t.employees.forEach(function(e){if(!Array.isArray(e.history))e.history=[];if(!Number.isFinite(e.lowPerfMonths))e.lowPerfMonths=0;if(!e.lowPerfWarned&&e.lowPerfWarned!==false)e.lowPerfWarned=false;if(!e.lowPerfBlocked&&e.lowPerfBlocked!==false)e.lowPerfBlocked=0;if(!Number.isFinite(e.level)||e.level<1)e.level=1;if(e.arrears===undefined)e.arrears=0;if(!Number.isFinite(e.quitRisk)||e.quitRisk<0)e.quitRisk=0;if(!Number.isFinite(e.arrears)||e.arrears<0)throw Error('欠薪存档无效');if(!Number.isFinite(e.hiredMonth))e.hiredMonth=0;if(!Number.isFinite(e.poachOffer))e.poachOffer=0});if(!Number.isFinite(t.nextEmployeeId))t.nextEmployeeId=t.employees.length+1;sync(state);return state}
+  function repairEmployeeIds(state){
+    var t=state.talent,used=new Set(),firstByOldId={},max=0;
+    t.employees.forEach(function(e){var match=/^E(\d+)$/.exec(e&&e.id||'');if(match)max=Math.max(max,Number(match[1]))});
+    var next=max+1;
+    t.employees.forEach(function(e){
+      if(!e)return;
+      if(typeof e.id==='string'&&!used.has(e.id)){used.add(e.id);if(firstByOldId[e.id]===undefined)firstByOldId[e.id]=e.id;return}
+      var old=e.id;
+      while(used.has('E'+String(next).padStart(2,'0')))next++;
+      e.id='E'+String(next).padStart(2,'0');used.add(e.id);next++;
+      if(typeof old==='string'&&firstByOldId[old]===undefined)firstByOldId[old]=e.id;
+    });
+    function remap(id){return typeof id==='string'&&firstByOldId[id]!==undefined?firstByOldId[id]:id}
+    ['training','development','performanceHistory'].forEach(function(key){(t[key]||[]).forEach(function(row){if(row&&row.employeeId!==undefined)row.employeeId=remap(row.employeeId)})});
+    var project=state.operations&&state.operations.project;
+    if(project){
+      if(project.teamLeader)project.teamLeader=remap(project.teamLeader);
+      if(project.teamAllocation&&typeof project.teamAllocation==='object'){
+        var allocation={};Object.keys(project.teamAllocation).forEach(function(id){allocation[remap(id)]=project.teamAllocation[id]});project.teamAllocation=allocation;
+      }
+    }
+    var saved=Number.isSafeInteger(t.nextEmployeeId)&&t.nextEmployeeId>0?t.nextEmployeeId:1;
+    t.nextEmployeeId=Math.max(saved,next);
+  }
+  function ensure(state){if(!state.talent)state.talent={employees:employees(),candidates:candidatePool.map(function(x){return candidateForYear(x,state.year)}),training:[],history:[],performanceHistory:[],development:[],rejectionHistory:[],refreshes:0,candidateYear:state.year,nextEmployeeId:1,wageVersion:1,wageYear:state.year};var t=state.talent;migrateWages(state,t);alignEraCosts(state.year);if(!t.ceo)t.ceo={ability:65,salary:salaryAtYear(220,state.year),arrears:0};t.ceo.name=state.ceoName||'创业者';if(!Number.isFinite(t.ceo.ability)||t.ceo.ability<0||t.ceo.ability>100||!Number.isFinite(t.ceo.salary)||t.ceo.salary<0||!Number.isFinite(t.ceo.arrears)||t.ceo.arrears<0)throw Error('CEO 人事存档无效');if(!Array.isArray(t.ceo.history))t.ceo.history=[];if(!Array.isArray(t.employees))t.employees=employees();if(!Array.isArray(t.candidates))t.candidates=candidatePool.map(function(x){return candidateForYear(x,state.year)});if(!Number.isInteger(t.refreshes)||t.refreshes<0)t.refreshes=0;if(!Number.isInteger(t.candidateYear)||t.candidateYear<1984||t.candidateYear>state.year)t.candidateYear=1984;alignCandidateRoles(t);if(!Array.isArray(t.training))t.training=[];if(!Array.isArray(t.history))t.history=[];if(!Array.isArray(t.performanceHistory))t.performanceHistory=[];if(!Array.isArray(t.development))t.development=[];if(!Array.isArray(t.rejectionHistory))t.rejectionHistory=[];if(!Number.isFinite(t.dismissalShockMonths))t.dismissalShockMonths=0;t.employees.forEach(function(e){if(!Array.isArray(e.history))e.history=[];if(!Number.isFinite(e.lowPerfMonths))e.lowPerfMonths=0;if(!e.lowPerfWarned&&e.lowPerfWarned!==false)e.lowPerfWarned=false;if(!e.lowPerfBlocked&&e.lowPerfBlocked!==false)e.lowPerfBlocked=0;if(!Number.isFinite(e.level)||e.level<1)e.level=1;if(e.arrears===undefined)e.arrears=0;if(!Number.isFinite(e.quitRisk)||e.quitRisk<0)e.quitRisk=0;if(!Number.isFinite(e.arrears)||e.arrears<0)throw Error('欠薪存档无效');if(!Number.isFinite(e.hiredMonth))e.hiredMonth=0;if(!Number.isFinite(e.poachOffer))e.poachOffer=0});repairEmployeeIds(state);sync(state);return state}
   function capacity(state){if(window.CompanyGame&&CompanyGame.officeCapacity)return CompanyGame.officeCapacity(state);var hq=((state.estate&&state.estate.lots)||[]).filter(function(l){return l.owner==='player'&&l.floors&&l.use==='hq'}).reduce(function(n,l){return n+l.floors},0);return 12+hq*6}
   function sync(state){var list=state.talent.employees,shock=state.talent.dismissalShockMonths>0?6:0;state.staff=list.length;state.ability=list.length?Math.max(0,Math.round(list.reduce(function(n,e){return n+effectiveAbility(e,state.months)},0)/list.length)-shock):0}
   function payroll(state){var t=ensure(state).talent;return t.ceo.salary+t.employees.reduce(function(n,e){return n+e.salary},0)}
@@ -91,6 +115,9 @@
   function coachBlocked(state){var p=state.operations&&state.operations.project;return !!(p&&Number(p.coachLapseMonths)>0)}
   function salaryPreview(state,id){var e=ensure(state).talent.employees.find(function(x){return x.id===id});if(!e)return null;var step=e.salary<1000?10:100,next=Math.ceil(e.salary*1.1/step)*step;return {employee:e,current:e.salary,next:next,monthlyDelta:next-e.salary,annualDelta:(next-e.salary)*12,moraleBefore:e.morale,moraleAfter:Math.min(100,e.morale+6)}}
   function promotionPreview(state,id){var e=ensure(state).talent.employees.find(function(x){return x.id===id});if(!e)return null;var need=65+e.level*8,step=e.salary<1000?10:100,nextSalary=Math.ceil(e.salary*1.15/step)*step,blocked=e.level>=3?'该员工已达到当前最高职级':e.ability<need?'能力尚未达到晋升要求':'';return {ok:!blocked,message:blocked,employee:e,need:need,nextLevel:e.level+1,nextSalary:nextSalary,monthlyDelta:nextSalary-e.salary,moraleBefore:e.morale,moraleAfter:Math.min(100,e.morale+10)}}
+  // 【已废弃 2026-11-19】本区 equityPreview(98) 与旧版 grantEquity(111) 已被 253 行新版
+  // （2026-09-24 现实对齐：能力≥70/士气+15/12月挖角免疫/净利1%分红）同名函数覆盖，永不执行。
+  // 仅留作历史参考，勿改此版——改动请落在 253 行的新版 grantEquity。
   // 股权激励（2026-09-27，1999+ 史实：期权潮传入中国）：把现金奖励的"一次性士气"
   // 换成"长期绑定"——授予后该员工离职风险与挖角敏感度永久下降，代价是按月摊销的
   // 股权成本（从净利润走，不扣现金——会计上计入激励费用）。非上市公司也可用
@@ -118,9 +145,9 @@
     return {ok:true,message:q.employee.name+'股权激励已生效：'+q.effect};
   }
   function bonusPreview(state){var t=ensure(state).talent,cost=Math.max(10,Math.round(t.employees.reduce(function(n,e){return n+e.salary},0)*.5/10)*10),ok=t.employees.length>0&&state.cash>=cost;return {ok:ok,message:!t.employees.length?'当前没有在岗员工':state.cash<cost?'现金不足，无法发放奖金':'',employees:t.employees,cost:cost,cashBefore:state.cash,cashAfter:state.cash-cost,moraleGain:8}}
-  function raiseSalary(state,id){var p=salaryPreview(state,id);if(!p)return {ok:false,message:'员工不存在'};var before=p.employee.salary,hadPoach=(Number(p.employee.poachOffer)||0)>0;p.employee.salary=p.next;p.employee.morale=p.moraleAfter;
+  function raiseSalary(state,id){var p=salaryPreview(state,id);if(!p)return {ok:false,message:'员工不存在'};var before=p.employee.salary,hadPoach=(Number(p.employee.poachOffer)||0)>0,poachBase=(Number(p.employee.poachBaseSalary)>0?Number(p.employee.poachBaseSalary):before);p.employee.salary=p.next;p.employee.morale=p.moraleAfter;
     // 挖角反制：当前薪资 ≥ 被挖前薪资 ×1.2 即视为有效挽留
-    if(hadPoach&&p.next>=before*(1+POACH_RAISE)-1){p.employee.poachOffer=0;p.employee.history.unshift(state.year+'年'+state.month+'月 加薪挽留成功');if(state.report&&Array.isArray(state.report.chronicle))state.report.chronicle.unshift({date:state.year+'年'+state.month+'月',type:'人才',text:'加薪挽留成功，'+p.employee.name+'选择留在公司继续效力'});}
+    if(hadPoach&&p.next>=poachBase*(1+POACH_RAISE)-1){p.employee.poachOffer=0;p.employee.history.unshift(state.year+'年'+state.month+'月 加薪挽留成功');if(state.report&&Array.isArray(state.report.chronicle))state.report.chronicle.unshift({date:state.year+'年'+state.month+'月',type:'人才',text:'加薪挽留成功，'+p.employee.name+'选择留在公司继续效力'});}
     p.employee.history.unshift(state.year+'年'+state.month+'月 调薪');return {ok:true,message:p.employee.name+'薪资已上调 10%'+(hadPoach&&!p.employee.poachOffer?'，挖角要约已化解':'')}}
   function promote(state,id){var p=promotionPreview(state,id);if(!p)return {ok:false,message:'员工不存在'};if(!p.ok)return {ok:false,message:p.message};p.employee.level=p.nextLevel;p.employee.role=departments[p.employee.dept][p.nextLevel-1];p.employee.salary=p.nextSalary;p.employee.morale=p.moraleAfter;p.employee.history.unshift(state.year+'年'+state.month+'月 晋升');return {ok:true,message:p.employee.name+'晋升成功'}}
   function bonus(state){var p=bonusPreview(state);if(!p.ok)return {ok:false,message:p.message};Cash.change(state, (p.cashAfter)-state.cash, "奖金");p.employees.forEach(function(e){e.morale=Math.min(100,e.morale+p.moraleGain)});return {ok:true,message:'团队奖金已发放，士气 +8'}}
@@ -129,7 +156,7 @@
   function transferPreview(state,id,dept){var t=ensure(state).talent,e=t.employees.find(function(x){return x.id===id}),roles=departments[dept],period=performancePeriod(state),cost=salaryAtYear(150,state.year);if(!e||!roles)return {ok:false,message:'员工或目标部门不存在'};var project=state.operations&&state.operations.project,blocked=e.role==='总经理'?'总经理承担公司经营职责，不能调岗':e.dept===dept?'员工已经在该部门':e.lastTransferPeriod===period?'该员工本季度已经调岗':project&&project.teamLeader===id?'在研项目负责人需先完成或终止项目':window.CompanyGame&&CompanyGame.officeSeatAvailability&&CompanyGame.officeSeatAvailability(state,dept)<=0?'目标部门没有已分配的空闲工位':state.cash<cost?'现金不足，无法办理调岗':'';var source=e.dept,sourceAfter=t.employees.filter(function(x){return x.id!==id}),targetAfter=t.employees.map(function(x){return x.id===id?Object.assign({},x,{dept:dept}):x});return {ok:!blocked,message:blocked,employee:e,period:period,cost:cost,beforeCash:state.cash,afterCash:state.cash-cost,source:source,target:dept,roleBefore:e.role,roleAfter:roles[Math.min(2,Math.max(0,e.level-1))],moraleBefore:e.morale,moraleAfter:Math.max(0,e.morale-4),sourceAbilityBefore:departmentAbility(t.employees,source),sourceAbilityAfter:departmentAbility(sourceAfter,source),targetAbilityBefore:departmentAbility(t.employees,dept),targetAbilityAfter:departmentAbility(targetAfter,dept)} }
   function transfer(state,id,dept){var p=transferPreview(state,id,dept);if(!p.ok)return {ok:false,message:p.message};var e=p.employee;Cash.change(state, (p.afterCash)-state.cash, "调岗");e.dept=p.target;e.role=p.roleAfter;e.morale=p.moraleAfter;e.lastTransferPeriod=p.period;e.history.unshift(state.year+'年'+state.month+'月 调岗至'+p.target+' · '+p.roleAfter);state.talent.history.unshift({date:state.year+'年'+state.month+'月',text:e.name+'由'+p.source+'调岗至'+p.target});sync(state);return {ok:true,message:e.name+'已调岗至'+p.target,preview:p}}
   function dismissPreview(state,id){var t=ensure(state).talent,e=t.employees.find(function(x){return x.id===id});if(!e)return {ok:false,message:'员工不存在'};var severance=Math.max(salaryAtYear(100,state.year),Math.ceil(e.salary*1.5/10)*10),blocked=e.role==='总经理'?'总经理承担公司经营职责，不能办理离职':state.operations&&state.operations.project&&state.operations.project.teamLeader===id?'在研项目负责人需先完成或终止项目':state.cash<severance+(e.arrears||0)?'现金不足，无法结清离职补偿与欠薪':'';return {ok:!blocked,message:blocked,employee:e,severance:severance,arrears:e.arrears||0,beforeCash:state.cash,afterCash:state.cash-severance-(e.arrears||0),staffBefore:t.employees.length,staffAfter:t.employees.length-1,payrollBefore:t.employees.reduce(function(n,x){return n+x.salary},0),payrollAfter:t.employees.reduce(function(n,x){return n+x.salary},0)-e.salary,moralePenalty:6,shockMonths:2}}
-  function dismiss(state,id){var preview=dismissPreview(state,id);if(!preview.ok)return {ok:false,message:preview.message};var t=state.talent,e=preview.employee;Cash.change(state,-preview.severance,'离职补偿');Cash.change(state,-preview.arrears,'工资补发');t.employees=t.employees.filter(function(x){return x.id!==id});t.employees.forEach(function(x){x.morale=Math.max(0,x.morale-preview.moralePenalty)});t.training=t.training.filter(function(x){return x.employeeId!==id});t.development=t.development.filter(function(x){return x.employeeId!==id});t.dismissalShockMonths=preview.shockMonths;t.history.unshift({date:state.year+'年'+state.month+'月',text:e.name+'办理离职，团队士气 -'+preview.moralePenalty});sync(state);return {ok:true,message:e.name+'已办理离职，补偿 '+preview.severance.toLocaleString()+' 元',preview:preview}}
+  function dismiss(state,id){var preview=dismissPreview(state,id);if(!preview.ok)return {ok:false,message:preview.message};var t=state.talent,e=preview.employee;Cash.change(state,-preview.severance,'离职补偿');Cash.change(state,-preview.arrears,'工资补发');t.employees=t.employees.filter(function(x){return x!==e});t.employees.forEach(function(x){x.morale=Math.max(0,x.morale-preview.moralePenalty)});t.training=t.training.filter(function(x){return x.employeeId!==id});t.development=t.development.filter(function(x){return x.employeeId!==id});t.dismissalShockMonths=preview.shockMonths;t.history.unshift({date:state.year+'年'+state.month+'月',text:e.name+'办理离职，团队士气 -'+preview.moralePenalty});sync(state);return {ok:true,message:e.name+'已办理离职，补偿 '+preview.severance.toLocaleString()+' 元',preview:preview}}
   // 长期低士气必须真的走人：负反馈回路闭合，同时给玩家一次明确的挽留决策（只在关键时刻出现）。
   var quitThreshold=30,quitGraceMonths=2,retainMorale=12,retainCostRate=.5;
   // ── P1 人才深化三机制（2026-09-24）────────────────────────────
@@ -225,7 +252,7 @@
       if(!hostile.length)return;
       var roll=Random.hashText(seed+'|poach|'+e.id+'|'+state.months)%100;
       if(roll<4){ // 每月 4% 基础概率
-        e.poachOffer=state.months;
+        e.poachOffer=state.months;e.poachBaseSalary=e.salary;
         var poacher=hostile[roll%hostile.length];
         notices.push(poacher.name+'向'+e.name+'发出挖角要约（能力 '+e.ability+'）；一个月内加薪 ≥20% 可挽留');
         t.history.unshift({date:state.year+'年'+state.month+'月',text:poacher.name+'试图挖角'+e.name});
@@ -254,6 +281,7 @@
     var t=ensure(state).talent,e=t.employees.find(function(x){return x.id===id});
     if(!e)return {ok:false,message:'员工不存在'};
     if(e.equityGrant)return {ok:false,message:e.name+'已持有股权激励'};
+    if(state.year<1999)return {ok:false,message:'股权激励 1999 年后才开放'};
     if((Number(e.ability)||0)<70)return {ok:false,message:'股权激励面向核心成员（能力 ≥70），'+e.name+'当前 '+e.ability};
     e.equityGrant={since:state.year+'年'+state.month+'月',immuneUntil:(state.months||0)+EQUITY_IMMUNE_MONTHS};
     e.morale=Math.min(100,e.morale+EQUITY_MORALE);
@@ -361,38 +389,13 @@
   // 全员士气 -6 + 2 个月招聘震慑），所以"留一个低绩效员工"是付费选择，不是免费拖着。
   // 现金或结构性阻塞（如该员工是在研项目负责人）时解除延后到下月，条件转销——
   // 不做"付不起就免罚"，也不做隐藏判负。
+  // 精简经营（2026-11-17）：手工绩效面板与连续 C 自动淘汰同时下线。
+  // 保留本函数作为旧存档/旧脚本兼容入口，只清理历史倒计时，不再解除任何员工。
+  // 员工成长统一走培训，离职只保留玩家主动办理与既有士气离职规则。
   function settlePerformanceTrack(state){
     ensure(state);
-    var t=state.talent,notices=[],exiting=[],delayed=[],warned=[];
-    t.employees.forEach(function(e){
-      var rating=performanceRating(performanceScore(e));
-      if(rating!=='C'){
-        // 改善即清零：任何一个月拿到 B（含）以上，整条 C 记录作废。
-        if(Number(e.lowPerfMonths)||e.lowPerfWarned){e.lowPerfMonths=0;e.lowPerfWarned=false;e.lowPerfBlocked=0}
-        return;
-      }
-      e.lowPerfMonths=(Number(e.lowPerfMonths)||0)+1;
-      if(e.lowPerfMonths<PERF_EXIT_MONTHS){
-        if(!e.lowPerfWarned){
-          e.lowPerfWarned=true;
-          warned.push(e.name+' 绩效评级 C（能力/士气综合 '+performanceScore(e)+' 分），本月已记录；下月仍为 C 将解除劳动合同');
-        }
-        return;
-      }
-      var pv=dismissPreview(state,e.id);
-      if(pv.ok){exiting.push(e);return}
-      if(!e.lowPerfBlocked){e.lowPerfBlocked=1;delayed.push({name:e.name,reason:pv.message})}
-    });
-    warned.forEach(function(text){notices.push(text)});
-    exiting.forEach(function(e){
-      var r=dismiss(state,e.id);
-      if(!r.ok)return;
-      e.lowPerfMonths=0;e.lowPerfWarned=false;e.lowPerfBlocked=0;
-      notices.push(e.name+' 连续 '+PERF_EXIT_MONTHS+' 个月绩效 C，公司解除劳动合同（补偿已支付，团队士气与招聘同步受冲击）');
-    });
-    delayed.forEach(function(d){notices.push(d.name+' 已达绩效淘汰条件，但 '+d.reason+'，解除延后至下月')});
-    if(exiting.length)sync(state);
-    return notices;
+    state.talent.employees.forEach(function(e){e.lowPerfMonths=0;e.lowPerfWarned=false;e.lowPerfBlocked=0});
+    return [];
   }
   function retainPreview(state,id){
     ensure(state);

@@ -1,7 +1,6 @@
-// 人才模块浏览器测试（2026-09-26）
-// 覆盖范围：绩效面板的淘汰倒计时渲染态。此前这一状态没有任何测试走到——
-// 名单平时是满员 B 档，perf-exit 元素根本不出现，grid 列陷阱也就长期隐身。
+// 核心经营减法回归（2026-11-17）：常规导航、目标链与旧档绩效清理。
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict'),{spawn}=require('node:child_process'),{pathToFileURL}=require('node:url');
+const chromePath=require('./chrome-path.cjs');
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 class CDP{
   constructor(url){this.id=0;this.pending=new Map();this.errors=[];this.ws=new WebSocket(url);this.ws.onmessage=event=>{const message=JSON.parse(event.data);if(message.id){const pending=this.pending.get(message.id);if(pending){this.pending.delete(message.id);message.error?pending.reject(Error(message.error.message)):pending.resolve(message.result)}}else if(message.method==='Runtime.exceptionThrown')this.errors.push(message.params.exceptionDetails.exception?.description||message.params.exceptionDetails.text)}}
@@ -10,8 +9,8 @@ class CDP{
   async eval(expression){const result=await this.send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});if(result.exceptionDetails)throw Error(result.exceptionDetails.exception?.description||result.exceptionDetails.text);return result.result.value}
 }
 (async()=>{
-  const profile=fs.mkdtempSync(path.join(os.tmpdir(),'zgc-talent-'));
-  const browser=spawn(process.env.CHROME_BIN||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
+  const profile=fs.mkdtempSync(path.join(os.tmpdir(),'zgc-simplified-'));
+  const browser=spawn(chromePath(),['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
   let client;
   try{
     let port;
@@ -21,53 +20,43 @@ class CDP{
     client=new CDP(target.webSocketDebuggerUrl);await client.open();await client.send('Runtime.enable');await client.send('Page.enable');
     await client.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await client.send('Page.navigate',{url:pathToFileURL(path.join(__dirname,'index.html')).href});await wait(500);
-    await client.eval(`document.getElementById('company-input').value='绩效浏览器测试';document.getElementById('new-game').click()`);
-    await client.eval(`GameRemake.openSystem('guide')`);
-    // 招一名员工并进入绩效面板，再压成真正的低绩效（评级 C）。计数只有和
-    // 真实评级一致才会被引擎采信——单独伪造 lowPerfMonths 是不生效的。
-    await client.eval(`(()=>{const s=GameRemake.state();window.TalentGame.hireOrdinary(s,'研发部');const e=s.talent.employees[0];e.ability=40;e.morale=40;e.level=1;GameRemake.setTalentView('performance');return document.querySelectorAll('.performance-person').length})()`);
-    assert.equal(await client.eval(`document.querySelectorAll('.performance-person').length`),1,'名单应渲染出一名员工');
-    assert.equal(await client.eval(`window.TalentGame.performanceRating(window.TalentGame.performanceScore(GameRemake.state().talent.employees[0]))`),'C','该员工应为 C 档');
+    await client.eval(`document.getElementById('company-input').value='精简经营测试';document.getElementById('new-game').click();GameRemake.closeDialog()`);
 
-    // ① 平时不该出现淘汰提示
-    assert.equal(await client.eval(`document.querySelectorAll('.perf-exit').length`),0,'非 C 档员工不显示倒计时');
+    const expected={
+      '.operations-tabs':['经营台','商业项目','自研产品','历史周期'],
+      '.market-tabs':['市场总览','产品代理','订单交付','渠道门店','产品线'],
+      '.company-tabs':['公司总览','公司档案','资产管理','库存明细','资金管理','办公空间','银行融资'],
+      '.talent-tabs':['人才总览','候选招聘','员工档案','培训计划'],
+      '.report-tabs':['经营复盘','经营牌照','年度总结','企业排行榜','公司编年史']
+    };
+    for(const [selector,labels] of Object.entries(expected)){
+      const route={'.operations-tabs':"GameRemake.setOperationsView('console')",'.market-tabs':"GameRemake.setMarketView('overview')",'.company-tabs':"GameRemake.setCompanyView('overview')",'.talent-tabs':"GameRemake.setTalentView('overview')",'.report-tabs':"GameRemake.setReportView('overview')"}[selector];
+      const actual=await client.eval(`(()=>{${route};return [...document.querySelectorAll('${selector} button')].map(x=>x.textContent.trim())})()`);
+      assert.deepEqual(actual,labels,selector+' 只保留核心入口');
+    }
 
-    // ② 连续 C 第 1 个月：出现倒计时，且必须横向铺满整行
-    const geo1=await client.eval(`(()=>{const e=GameRemake.state().talent.employees[0];e.lowPerfMonths=1;GameRemake.setTalentView('performance');const el=document.querySelector('.perf-exit');if(!el)return null;const r=el.getBoundingClientRect(),p=el.closest('.performance-person').getBoundingClientRect();return {w:r.width,h:r.height,pw:p.width,t:el.textContent,grid:getComputedStyle(el).gridColumnStart+'/'+getComputedStyle(el).gridColumnEnd}})()`);
-    assert(geo1,'进入连续 C 后应出现倒计时元素');
-    assert(geo1.t.includes('连续 C 第 1 个月'),'倒计时文案应显示已连续月数：'+geo1.t);
-    // 关键：网格直接子项陷阱——.performance-person 是 4 列网格，perf-exit 不跨列
-    // 就会被塞进 38px 首列变成竖排单字
-    assert(geo1.w>geo1.pw*0.6,'倒计时必须跨满整行宽度，实际 '+Math.round(geo1.w)+' / 卡片 '+Math.round(geo1.pw));
-    assert(geo1.h<30,'倒计时应是单行，实际高 '+Math.round(geo1.h));
-    assert(geo1.grid.startsWith('1'),'显式跨列 grid-column:1/-1，实际 '+geo1.grid);
+    assert(await client.eval(`(()=>{GameRemake.setMarketView('overview');return !document.querySelector('.market-overview, .market-dashboard')?.textContent.includes('制定广告方案')&&!document.querySelector('.market-product-actions')?.textContent.includes('广告')})()`),'市场总览不再引导广告');
+    assert(await client.eval(`(()=>{GameRemake.setTalentView('overview');return !document.querySelector('.talent-actions').textContent.includes('绩效')})()`),'人才总览不再引导手工绩效');
 
-    // ③ 第 2 个月：转为红色「已达淘汰条件」
-    const geo2=await client.eval(`(()=>{const e=GameRemake.state().talent.employees[0];e.lowPerfMonths=2;GameRemake.setTalentView('performance');const el=document.querySelector('.perf-exit-danger');if(!el)return null;const r=el.getBoundingClientRect(),p=el.closest('.performance-person').getBoundingClientRect();return {w:r.width,h:r.height,pw:p.width,t:el.textContent}})()`);
-    assert(geo2,'连续 2 个月应出现红色淘汰提示');
-    assert(geo2.t.includes('已达淘汰条件')&&geo2.t.includes('解除'),'文案应说明已达条件并下月解除：'+geo2.t);
-    assert(geo2.w>geo2.pw*0.6&&geo2.h<30,'红色提示同样不得被压进首列');
+    const goalIds=await client.eval(`SystemGame.goals(GameRemake.state()).stages.flatMap(x=>x.items.map(y=>y.id))`);
+    assert(goalIds.includes('orders-3')&&goalIds.includes('own-sales-1000'),'新目标必须进入主链');
+    assert(!goalIds.includes('campaign-1')&&!goalIds.includes('ipo'),'主链不得再要求广告或上市');
+    assert(await client.eval(`(()=>{GameRemake.goToGoal('orders-3');return document.querySelector('.market-tabs .active').textContent==='订单交付'&&!!document.querySelector('.delivery-page')})()`),'订单目标直达核心交付页');
+    assert(await client.eval(`(()=>{GameRemake.goToGoal('own-sales-1000');return document.querySelector('.operations-tabs .active').textContent==='自研产品'&&document.querySelector('#workspace h1').textContent==='自研产品'})()`),'自研目标直达核心研发页');
 
-    // ④ 风险名单底色
-    assert(await client.eval(`!!document.querySelector('.performance-person.perf-at-risk')`),'风险员工名单应有区分底色');
+    const legacy=await client.eval(`(()=>{const s=GameRemake.state();TalentGame.hireOrdinary(s,'研发部');const e=s.talent.employees[0],cash=s.cash;e.ability=40;e.morale=40;e.lowPerfMonths=2;e.lowPerfWarned=true;e.lowPerfBlocked=1;const notices=TalentGame.settlePerformanceTrack(s);return {count:s.talent.employees.length,cashSame:s.cash===cash,months:e.lowPerfMonths,warned:e.lowPerfWarned,blocked:e.lowPerfBlocked,notices}})()`);
+    assert.deepEqual(legacy,{count:1,cashSame:true,months:0,warned:false,blocked:0,notices:[]},'旧档绩效倒计时只清理，不开人不扣款');
 
-    // ⑤ 手机视口下同样不能竖排
-    await client.send('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-    await wait(120);
-    const geo3=await client.eval(`(()=>{const el=document.querySelector('.perf-exit');if(!el)return null;const r=el.getBoundingClientRect(),p=el.closest('.performance-person').getBoundingClientRect();return {w:r.width,h:r.height,pw:p.width}})()`);
-    assert(geo3,'手机视口下倒计时仍在');
-    assert(geo3.w>geo3.pw*0.6&&geo3.h<30,'手机视口倒计时不得竖排：宽 '+Math.round(geo3.w)+' 高 '+Math.round(geo3.h));
-
-    // ⑥ 结算真的会把人开掉（面板显示倒计时 ≠ 引擎真的执行）
-    await client.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
-    const result=await client.eval(`(()=>{const s=GameRemake.state();const before=s.talent.employees.length;window.TalentGame.settlePerformanceTrack(s);return {before:before,after:s.talent.employees.length}})()`);
-    assert.equal(result.after,result.before-1,'引擎确实执行了解除劳动合同');
-
-    // ⑦ 全程无脚本异常
+    for(const width of [1280,390]){
+      await client.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width===390});await wait(150);
+      const layout=await client.eval(`(()=>{GameRemake.setTalentView('overview');const buttons=[...document.querySelectorAll('.talent-tabs button')];return {overflow:document.documentElement.scrollWidth>innerWidth+1,minTarget:Math.min(...buttons.map(x=>x.getBoundingClientRect().height)),count:buttons.length}})()`);
+      assert(!layout.overflow&&layout.minTarget>=44&&layout.count===4,'精简人才导航在 '+width+'px 保持可用：'+JSON.stringify(layout));
+    }
+    if(process.env.REMAKE_SIMPLIFY_SCREENSHOT){await client.eval(`GameRemake.setOperationsView('console');scrollTo(0,0)`);const shot=await client.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(process.env.REMAKE_SIMPLIFY_SCREENSHOT,Buffer.from(shot.data,'base64'))}
     assert.equal(client.errors.length,0,'无未捕获异常：'+client.errors[0]);
-    console.log('TALENT BROWSER PASS · 绩效淘汰倒计时渲染 / 网格不竖排 / 双分辨率 / 引擎确实执行解除');
-  } finally {
+    console.log('SIMPLIFIED GAMEPLAY PASS · 10 个外围入口收拢 / 核心目标链 / 双宽度导航 / 旧档绩效安全清理');
+  }finally{
     try{await client.send('Browser.close')}catch{}
     browser.kill();
   }
-})();
+})().catch(error=>{console.error(error.stack);process.exitCode=1});

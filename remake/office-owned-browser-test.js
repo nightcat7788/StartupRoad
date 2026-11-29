@@ -2,6 +2,7 @@
 // 锁定期整档不可点 → 持楼后解锁 → 迁入确认弹窗 → 迁入后免租与租约面板换文案。
 // 顺带校验 4 张卡片在 2 列栅格下不重叠、触控高度 ≥44px。
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict'),{spawn}=require('node:child_process'),{pathToFileURL}=require('node:url');
+const chromePath=require('./chrome-path.cjs');
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 class CDP{
   constructor(url){this.id=0;this.pending=new Map();this.errors=[];this.ws=new WebSocket(url);this.ws.onmessage=event=>{const message=JSON.parse(event.data);if(message.id){const pending=this.pending.get(message.id);if(pending){this.pending.delete(message.id);message.error?pending.reject(Error(message.error.message)):pending.resolve(message.result)}}else if(message.method==='Runtime.exceptionThrown')this.errors.push(message.params.exceptionDetails.exception?.description||message.params.exceptionDetails.text)}}
@@ -12,7 +13,7 @@ class CDP{
 // 所有 Runtime.evaluate 都用 IIFE 包一层（裸表达式会静默不执行，2026-09-26 踩过）
 (async()=>{
   const profile=fs.mkdtempSync(path.join(os.tmpdir(),'zgc-office-owned-'));
-  const browser=spawn(process.env.CHROME_BIN||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
+  const browser=spawn(chromePath(),['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
   let client;
   try{
     let port;

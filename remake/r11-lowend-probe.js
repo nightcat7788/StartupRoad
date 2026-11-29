@@ -2,6 +2,7 @@
 // 模拟：CPU 4 倍节流 + 390×844 移动视口。测量：首启、建司、月结 x12、内存峰值、脚本异常数。
 // 用法：node r11-lowend-probe.js [--json]
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawn}=require('node:child_process'),{pathToFileURL}=require('node:url');
+const chromePath=require('./chrome-path.cjs');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const J=process.argv.includes('--json');
 const out={};
@@ -12,7 +13,7 @@ class CDP{constructor(url){this.id=0;this.pending=new Map();this.errors=[];this.
   async eval(expression){const r=await this.send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value}}
 (async()=>{
   const profile=fs.mkdtempSync(path.join(os.tmpdir(),'zgc-r11-'));
-  const browser=spawn(process.env.CHROME_BIN||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  const browser=spawn(chromePath(),
     ['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-first-run',
      '--remote-debugging-port=0','--user-data-dir='+profile,'--js-flags=--max-old-space-size=256','about:blank'],{stdio:'ignore'});
   let c;

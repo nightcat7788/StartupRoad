@@ -97,7 +97,9 @@
   };
 
   // 每种音效的最小间隔，防止长按/连点把同一音叠成噪音。
-  var THROTTLE={click:40,tap:40,alert:400,month:600};
+  // 节流间隔(ms)。注意：月结音效实际名为 monthUp/monthFlat/monthDown（见 87-89），
+  // 旧配置写 month:600 永不命中（THROTTLE['monthUp'] 为 undefined → 回落默认 120），已修正为逐名配置。
+  var THROTTLE={click:40,tap:40,alert:400,monthUp:600,monthFlat:600,monthDown:600};
   function play(name){
     if(!pref.on)return false;
     var voice=VOICES[name];

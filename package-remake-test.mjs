@@ -11,12 +11,13 @@ import {execFileSync, spawn} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 
 import {stageRemake, packageRemake} from './package-remake.mjs';
+import chromePath from './remake/chrome-path.cjs';
 
 // Minimal Chrome DevTools driver, kept local so the packaging gate stays self-contained.
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function launchBrowser(){
   const profile=await mkdtemp(join(tmpdir(),'zgc-package-browser-'));
-  const child=spawn(process.env.CHROME_BIN||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  const child=spawn(chromePath(),
     ['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
   const pages=[];
   const close=async()=>{
@@ -109,7 +110,7 @@ try{
     assert(assets.length>0,'assets must be packaged');
     for(const relative of assets){
       const entry=await stat(join(destination,'assets',relative));
-      if(entry.isFile())assert(manifest['assets/'+relative],'asset missing from manifest: '+relative);
+      if(entry.isFile())assert(manifest['assets/'+relative.replaceAll('\\','/')],'asset missing from manifest: '+relative);
     }
   });
 
@@ -174,7 +175,7 @@ try{
         document.getElementById('ceo-input').value='林远';
         document.getElementById('new-game').click();
         const slot=localStorage.getItem('zgc_remake_slot_1');
-        return {name:window.GameRemake.state()?.company,slot:slot?JSON.parse(slot).company:null};
+        return {name:window.GameRemake.state()?.company,slot:slot?window.GameRemake.decodeSlot(1).company:null};
       });
       assert.equal(saved.name,'发布验收科技','company must be created inside the package');
       assert.equal(saved.slot,'发布验收科技','company must be persisted to the packaged save slot');
@@ -184,7 +185,7 @@ try{
         const before=window.GameRemake.state().month;
         window.GameRemake.nextMonth();
         window.GameRemake.closeDialog();
-        return {before,after:window.GameRemake.state().month,slot:JSON.parse(localStorage.getItem('zgc_remake_slot_1')).month};
+        return {before,after:window.GameRemake.state().month,slot:window.GameRemake.decodeSlot(1).month};
       });
       assert.notEqual(result.after,result.before,'month must advance inside the package');
       assert.equal(result.slot,result.after,'advance must reach the packaged save slot');

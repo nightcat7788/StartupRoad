@@ -3,6 +3,7 @@
 // width, it walks every primary page and every in-page tab at every supported
 // viewport and refuses any horizontal overflow, clipped heading or undersized hit area.
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict'),{spawn}=require('node:child_process'),{pathToFileURL}=require('node:url');
+const chromePath=require('./remake/chrome-path.cjs');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const ENTRY=path.join(__dirname,'remake','index.html');
 const WIDTHS=[320,360,390,414,480,600,768,1024,1280,1440,1920];
@@ -20,7 +21,7 @@ class CDP{
 }
 (async()=>{
   const profile=fs.mkdtempSync(path.join(os.tmpdir(),'zgc-layout-'));
-  const browser=spawn(process.env.CHROME_BIN||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  const browser=spawn(chromePath(),
     ['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
   let c,checks=0;
   try{

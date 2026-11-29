@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
 import {pathToFileURL,fileURLToPath} from 'node:url';
+import chromePath from '../remake/chrome-path.cjs';
 // 2026-09-29：原来写死 /Users/nightcat/Downloads/zgc-2.0/remake/index.html，
 // 项目目录一改名（zgc-2.0 → zgcv2）工具就打不开页面。改为按本文件位置推导仓库根。
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
@@ -50,7 +51,7 @@ const COLLECT=`(()=>{
 })()`;
 (async()=>{
   const profile=fs.mkdtempSync(path.join(os.tmpdir(),'zgc-derive3-'));
-  const browser=spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
+  const browser=spawn(chromePath(),['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
   let c;
   try{
     let port;for(let i=0;i<100;i++){try{port=fs.readFileSync(path.join(profile,'DevToolsActivePort'),'utf8').split('\n')[0];if(port)break}catch{}await wait(80)}

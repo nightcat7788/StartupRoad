@@ -11,10 +11,11 @@ import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {spawn} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
+import chromePath from '../remake/chrome-path.cjs';
 
 const root = resolve(import.meta.dirname, '..');
 const entry = pathToFileURL(join(root, 'remake', 'index.html')).href;
-const CHROME = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = chromePath();
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 const profile = mkdtempSync(join(tmpdir(), 'zgc-loop-'));

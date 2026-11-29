@@ -133,17 +133,18 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
       o.expiredMonths=(Number(o.expiredMonths)||0)+1;
       if(!o.expiryNotified){o.expiryNotified=true;notices.push(plan.name+'租约到期，公司进入无址经营：已冻结招聘、新商业项目与新自研立项'+(ownedOfficeUnlocked(state)?'，可迁入自有总部免租':'，或先在园区买楼自建总部'))}
       else if(o.expiredMonths===2)notices.push(plan.name+'办公效率因租约长期失效开始下滑');
-      else if(o.expiredMonths>=3)notices.push(plan.name+'办公效率持续下滑（租约已失效 '+o.expiredMonths+' 个月）');
+      else if(o.expiredMonths>=3&&o.expiredMonths%3===0)notices.push(plan.name+'办公效率持续下滑（租约已失效 '+o.expiredMonths+' 个月）');
       // 无址经营的持续代价：每月 -1 声望，堵住"拖着不续租零成本"。
       // 与欠租惩罚同口径不叠加：欠租分支本已扣 -1 并推通知，这里再扣会同月双杀
       // （2026-09-27 ocr 审查实测复现 rep 50→48）。每月声望惩罚上限保持 -1。
-      if(!o.arrears){state.rep=Math.max(0,(state.rep||0)-1);notices.push('无址经营使公司声望 -1（已 '+o.expiredMonths+' 个月）')}
+      // 2026-09-29 审查修复：声望扣罚每月照扣，但通知只在第 1 月与 3 的倍数月推，避免月月刷屏。
+      if(!o.arrears){state.rep=Math.max(0,(state.rep||0)-1);if(o.expiredMonths===1||o.expiredMonths%3===0)notices.push('无址经营使公司声望 -1（已 '+o.expiredMonths+' 个月）')}
     }
     return notices;
   }
   function assets(state){
     var operations=state.operations||{},lots=((state.estate&&state.estate.lots)||[]).filter(function(l){return l.owner==='player'});
-    var property=lots.reduce(function(sum,l){return sum+EstateGame.value(l)},0);
+    var property=lots.reduce(function(sum,l){return sum+EstateGame.value(l,state.year)},0);
     // #8.2.2 采购界面下线后物料库存不再构成玩家可支配资产（无法再采购也无法消耗），存货估值只算成品与代理商品。
     var inventory=(operations.products||[]).reduce(function(sum,p){return sum+(p.inventory||0)*((window.OperationsGame&&OperationsGame.types[p.type])?OperationsGame.baseUnitCost(state,p):Math.round((p.price||0)*.6))},0)+((state.market&&state.market.agencies)||[]).reduce(function(sum,p){return sum+p.inventory*p.cost},0);
     var prepayments=(operations.orders||[]).reduce(function(sum,p){return sum+(p.status==='delivered'?0:Math.max(0,Number(p.paid)||0))},0);

@@ -1,5 +1,6 @@
 // 评测用试玩脚本：真实浏览器里建公司、截图关键界面、连跑 36 个月记录轨迹
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawn}=require('node:child_process'),{pathToFileURL}=require('node:url');
+const chromePath=require('../remake/chrome-path.cjs');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const OUT=path.join(__dirname,'..','qa-review-2026-09-22');
 fs.mkdirSync(OUT,{recursive:true});
@@ -11,7 +12,7 @@ async eval(expression){const r=await this.send('Runtime.evaluate',{expression,re
 if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value}
 async shot(name){const s=await this.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(OUT,name),Buffer.from(s.data,'base64'));return name}}
 (async()=>{
-const profile=fs.mkdtempSync(path.join(os.tmpdir(),'zgc-play-')),browser=spawn(process.env.CHROME_BIN||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
+const profile=fs.mkdtempSync(path.join(os.tmpdir(),'zgc-play-')),browser=spawn(chromePath(),['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
 let c;try{
 let port;for(let i=0;i<100;i++){try{port=fs.readFileSync(path.join(profile,'DevToolsActivePort'),'utf8').split('\n')[0];break}catch{}await wait(80)}
 const target=await(await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();

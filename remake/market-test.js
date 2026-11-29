@@ -105,17 +105,18 @@ const state={year:1984,month:1,months:1,cash:300000,rep:10,operations:{products:
 MarketGame.ensure(state);
 const overseasAgency={year:1984,month:1,months:1,cash:300000,rep:10,operations:{products:[]}};
 assert(!MarketGame.signAgency(overseasAgency,'appleIphone').ok,'海外产品不得早于市场开放年份签约');
-assert(!MarketGame.signAgency(overseasAgency,'sonyWalkman').ok,'1984 年不得直接签约尚未开放的品牌产品');
+assert(!MarketGame.signAgency(overseasAgency,'windows95').ok,'1984 年不得直接签约尚未开放的品牌产品');
 assert(MarketGame.signAgency(overseasAgency,'importedAudio').ok,'1984 年可通过外贸公司委托进口通用设备');
 assert(MarketGame.restock(overseasAgency,'importedAudio',10).ok,'委托进口产品可正常采购库存');
 assert.equal(overseasAgency.market.agencies[0].inventory,10);
-const legacyForeignAgency={year:1984,month:1,months:1,cash:300000,rep:10,operations:{products:[]},market:{agencies:[Object.assign({id:'sonyWalkman',inventory:10,monthsLeft:12,sold:0,revenue:0,status:'renewal_due'},HistoryGame.marketOffers().sonyWalkman,{supplier:'Sony · 日本'})]}};
+assert(MarketGame.signAgency(overseasAgency,'sonyWalkman').ok,'1979 年上市的 Walkman 在游戏开局已进入代理目录');
+const legacyForeignAgency={year:1984,month:1,months:1,cash:300000,rep:10,operations:{products:[]},market:{agencies:[Object.assign({id:'windows95',inventory:10,monthsLeft:12,sold:0,revenue:0,status:'renewal_due'},HistoryGame.marketOffers().windows95,{supplier:'Microsoft · 美国'})]}};
 MarketGame.ensure(legacyForeignAgency);
 assert.equal(legacyForeignAgency.market.agencies[0].supplier,'合规进口渠道（模拟）','旧档不能继续显示为品牌直营供货');
 assert.equal(MarketGame.agencyStatus(legacyForeignAgency,legacyForeignAgency.market.agencies[0]),'phaseout');
-assert(!MarketGame.restock(legacyForeignAgency,'sonyWalkman',10).ok,'旧档不能提前补货');
-assert.equal(MarketGame.agencyRenewalOptions(legacyForeignAgency,'sonyWalkman'),null,'旧档不能提前续约');
-legacyForeignAgency.market.orders.push({id:'SO-OLD',productKey:'a:sonyWalkman',qty:20,total:13600,status:'overdue',monthsLeft:0});
+assert(!MarketGame.restock(legacyForeignAgency,'windows95',10).ok,'旧档不能提前补货');
+assert.equal(MarketGame.agencyRenewalOptions(legacyForeignAgency,'windows95'),null,'旧档不能提前续约');
+legacyForeignAgency.market.orders.push({id:'SO-OLD',productKey:'a:windows95',qty:20,total:11600,status:'overdue',monthsLeft:0});
 assert(!MarketGame.orderRecoveryPreview(legacyForeignAgency,'SO-OLD','urgent').ok,'逾期订单也不能绕过年份限制采购');
 assert.equal(state.market.share,0,'尚未销售的新公司不应拥有市场份额');
 const preSale={year:1984,month:1,months:1,cash:300000,rep:10,operations:{products:[]}};
@@ -218,6 +219,7 @@ batchState.month=2;batchState.months++;
 MarketGame.settleMonth(batchState);
 assert.equal(batchState.market.monthlyRevenue,batchState.operations.products[0].salesHistory.find(x=>x.date==='2004年2月')?.revenue||0,'新月营收不能沿用上月交付收入');
 const recoveryState={year:2004,month:1,months:241,cash:170000,rep:30,operations:{products:[{id:'RECOVERY-P1',name:'显示器',type:'hardware',status:'active',price:800,inventory:12,sold:0,revenue:0,defects:0,marketFit:100,lifecycleHistory:[]}]}};MarketGame.ensure(recoveryState);CompanyGame.ensure(recoveryState);recoveryState.companyFinance.safetyCash=10000;recoveryState.market.relations=74;recoveryState.market.orders.push({id:'SO-RECOVERY',customer:'北辰办公用品店',productKey:'o:RECOVERY-P1',productName:'显示器',qty:40,unitPrice:800,total:32000,monthsLeft:-1,status:'overdue'});const recoverySnapshot=JSON.stringify(recoveryState),urgentRecovery=MarketGame.orderRecoveryPreview(recoveryState,'SO-RECOVERY','urgent');assert(urgentRecovery.ok&&urgentRecovery.shortage===28&&urgentRecovery.inventoryAfter===40&&urgentRecovery.relationAfter===75);assert.equal(JSON.stringify(recoveryState),recoverySnapshot);assert.equal(MarketGame.orderRecoveryPreview(recoveryState,'SO-RECOVERY','negotiate').statusAfter,'延期履约');assert.equal(MarketGame.orderRecoveryPreview(recoveryState,'SO-RECOVERY','cancel').relationAfter,66);const recoveryCash=recoveryState.cash;assert(MarketGame.resolveOrderRecovery(recoveryState,'SO-RECOVERY','urgent').ok);assert.equal(recoveryState.operations.products[0].inventory,40);assert.equal(recoveryState.cash,recoveryCash-urgentRecovery.cost);assert.equal(recoveryState.market.orders[0].status,'open');assert(MarketGame.deliveryPreview(recoveryState,'SO-RECOVERY').ok);const blockedRecovery=JSON.parse(recoverySnapshot);blockedRecovery.companyFinance.safetyCash=90000;const blockedSnapshot=JSON.stringify(blockedRecovery);assert(!MarketGame.orderRecoveryPreview(blockedRecovery,'SO-RECOVERY','urgent').ok);assert.equal(JSON.stringify(blockedRecovery),blockedSnapshot);
+assert(MarketGame.restock(state,'router',40).ok,'广告护栏要求先备货≥30 件');
 const campaignPreview=MarketGame.campaignPreview(state,'product','a:router','expo',30000);assert(campaignPreview.ok&&campaignPreview.sales>0);const campaignCash=state.cash;assert(MarketGame.startCampaign(state,'product','a:router','expo',30000).ok);assert.equal(state.cash,campaignCash-30000);assert(!MarketGame.startCampaign(state,'company','','newspaper',10000).ok);const campaignActionSnapshot=JSON.stringify(state),campaignActionPreview=MarketGame.campaignActionPreview(state,'optimize');assert(campaignActionPreview.ok&&campaignActionPreview.cost===5000&&campaignActionPreview.cashAfter===state.cash-5000);assert.equal(JSON.stringify(state),campaignActionSnapshot);const fundedCampaignCash=state.cash;state.cash=4999;assert.match(MarketGame.campaignActionPreview(state,'optimize').message,/现金不足/);assert(!MarketGame.campaignAction(state,'optimize').ok);state.cash=fundedCampaignCash;assert(MarketGame.campaignAction(state,'optimize').ok);MarketGame.settleMonth(state);assert(state.market.activeCampaign.impressions>0&&state.market.activeCampaign.attributedOrders.length===1);MarketGame.settleMonth(state);assert.equal(state.market.activeCampaign,null);assert.equal(state.market.campaigns[0].status,'completed');assert(state.market.orders.some(x=>x.campaignId===state.market.campaigns[0].id));assert.deepEqual(state.market.campaignResultQueue,[state.market.campaigns[0].id]);const campaignSave=JSON.parse(JSON.stringify(state));MarketGame.ensure(campaignSave);assert.deepEqual(campaignSave.market.campaignResultQueue,state.market.campaignResultQueue);
 const stoppedCampaign={year:1984,month:1,months:1,cash:100000,operations:{products:[]}};MarketGame.ensure(stoppedCampaign);assert(MarketGame.startCampaign(stoppedCampaign,'company','','newspaper',10000).ok);const stoppedId=stoppedCampaign.market.activeCampaign.id;assert(MarketGame.campaignAction(stoppedCampaign,'stop').ok);assert.equal(stoppedCampaign.market.campaigns[0].status,'stopped');assert.deepEqual(stoppedCampaign.market.campaignResultQueue,[stoppedId]);
 const brandCampaign={year:1984,month:1,months:1,cash:100000,operations:{products:[]}};MarketGame.ensure(brandCampaign);assert(MarketGame.startCampaign(brandCampaign,'company','','newspaper',10000).ok);MarketGame.settleMonth(brandCampaign);brandCampaign.month=2;brandCampaign.months=2;const brandNotices=MarketGame.settleMonth(brandCampaign),brandResult=brandCampaign.market.campaigns[0];assert(brandResult.sales>0&&brandResult.leads>brandResult.sales,'品牌广告产生商机而非直接订单');assert.deepEqual(brandResult.attributedOrders,[]);assert.equal(brandCampaign.market.orders.length,0);assert.equal(brandCampaign.market.totalRevenue,0);assert(brandNotices.some(x=>x.includes(brandResult.sales+' 条商机')));
@@ -685,6 +687,11 @@ assert.equal(MarketGame.storeDiagnosis(salesFocus).sales,MarketGame.storeDiagnos
   assert.equal(OperationsGame.platformCommission(null,null).applies,false,'空记录不计');
   assert.equal(OperationsGame.platformCommission(mkState(mkGame('desktop')),mkGame('desktop')).rate,0,'desktop 自有渠道 0 分成');
   assert.equal(OperationsGame.platformCommission(mkState(mkGame('mobile')),mkGame('mobile')).rate,.30,'mobile 应用商店 30%');
+  // 五轨回归（2026-11-19）：真实自研游戏产品 type 为 game-pc/game-gameconsole，
+  // 旧判据 record.type!=='game' 会把五轨全挡在门外 → 渠道平台分成完全漏算。锁死五轨同样计提。
+  assert.equal(OperationsGame.platformCommission(mkState(mkGame('mobile')),Object.assign(mkGame('mobile'),{type:'game-pc'})).rate,.30,'五轨 game-pc 同样计提 30%');
+  assert.equal(OperationsGame.platformCommission(mkState(mkGame('mobile')),Object.assign(mkGame('mobile'),{type:'game-gameconsole'})).rate,.30,'五轨 game-gameconsole 同样计提 30%');
+  assert.equal(OperationsGame.platformCommission(mkState(mkGame('web')),Object.assign(mkGame('web'),{type:'game-pc'})).rate,.12,'五轨 game-pc web 12%');
   // game/mobile 渠道销售：收入全额入账 + 分成真扣现金 + 档案累计
   const g=mkGame('mobile'),s=mkState(g),cashBefore=s.cash;
   const sale=MarketGame.recordChannelSale(s,g,50,1,false,undefined,undefined);
@@ -819,8 +826,8 @@ console.log('MARKET SIM PASS · product concept demand / agency renewal and exit
   // expo fit=+1.2（hardware-game），street fit=+1.2；expo leads 少（reach .85 vs 1.25）但转化高
   // 商机 = leads × .22 × conversion × 1.2 × priceDemand：分别验证各自字段
   const expoRate=qExpo.sales/Math.max(1,qExpo.leads),streetRate=qStreet.sales/Math.max(1,qStreet.leads);
-  assert(Math.abs(expoRate-0.22*1.35*1.2)<0.02,'expo 商机转化率应为 .22×1.35×1.2，实际 '+expoRate.toFixed(3)+'——渠道 conversion 必须进入商机转化');
-  assert(Math.abs(streetRate-0.22*0.75*1.2)<0.02,'street 商机转化率应为 .22×0.75×1.2，实际 '+streetRate.toFixed(3));
+  assert(Math.abs(expoRate-0.26*1.35*1.2)<0.02,'expo 商机转化率应为 .26×1.35×1.2，实际 '+expoRate.toFixed(3)+'——渠道 conversion 必须进入商机转化');
+  assert(Math.abs(streetRate-0.26*0.75*1.2)<0.02,'street 商机转化率应为 .26×0.75×1.2，实际 '+streetRate.toFixed(3));
 
   // B. 品类适配：同渠道下错配类型效果 -20%——hardware-game 在 newspaper 是 '-'（0.8）
   const qNews=MarketGame.campaignPreview(fitState,'product','o:FIT-P','newspaper',30000);
@@ -983,9 +990,11 @@ console.log('  自研产品改名 + 退市数据保留 PASS');
   assert.equal(MarketGame.storeForm(2008).tag,'体验店');
   assert.equal(MarketGame.storeForm(2017).tag,'智慧门店');
   assert.equal(MarketGame.storeForm(2026).tag,'智慧门店');
-  // 数值不动：等级数据与既有平衡完全一致
-  assert.deepEqual(Object.keys(MarketGame.storeLevels),['1','2','3','4']);
+  // 数值不动：1-4 级与既有平衡完全一致；5/6 为 2026-09-29 末期扩容（Lv5 全国旗舰城/Lv6 亚太体验中心）
+  assert.deepEqual(Object.keys(MarketGame.storeLevels),['1','2','3','4','5','6']);
   assert.equal(MarketGame.storeLevels[1].capacity,14);
   assert.equal(MarketGame.storeLevels[4].rent,120000);
+  assert.equal(MarketGame.storeLevels[5].capacity,240);
+  assert.equal(MarketGame.storeLevels[6].capacity,420);
 }
 console.log('PASS 门店形态换皮：柜台→专卖店→体验店→智慧门店（1984/1994/2008/2017）· 等级数值不变');

@@ -7,7 +7,7 @@
     import:{name:'进出口经营权',year:1996,cost:150000,annual:5000,icon:'◎',effect:'生产物料采购成本 -12%',multiplier:.88},
     telecom:{name:'电信增值业务许可',year:1998,cost:80000,annual:8000,icon:'☁',effect:'网络平台产品需求 +5%',multiplier:.95},
     gamepub:{name:'游戏出版备案',year:2004,cost:60000,annual:6000,icon:'◉',effect:'游戏产品渠道分成 -3%',multiplier:.97},
-    payment:{name:'支付业务合作资质',year:2011,cost:120000,annual:10000,icon:'₿',effect:'线上订单回款周期缩短',multiplier:.95},
+    payment:{name:'支付业务合作资质',year:2011,cost:120000,annual:10000,icon:'₿',effect:'线上平台产品需求 +3%',multiplier:.95},
     cloud:{name:'云服务经营许可',year:2015,cost:100000,annual:10000,icon:'▤',effect:'云平台产品需求 +5%',multiplier:.95},
     dataprotec:{name:'数据合规认证',year:2020,cost:90000,annual:12000,icon:'▣',effect:'企业客户订单量 +3%',multiplier:.97},
     overseas:{name:'出海合规备案',year:2018,cost:110000,annual:9000,icon:'↗',effect:'海外渠道回款 +8%',multiplier:.92},
@@ -35,7 +35,7 @@
     r.months.forEach(function(m){if(!m||typeof m!=='object')return;var parts=String(m.label||m.date||'').match(/(\d+)年(\d+)月/);if(parts&&!Number.isFinite(m.year))m.year=Number(parts[1]);if(parts&&!Number.isFinite(m.month))m.month=Number(parts[2]);if(!m.label&&Number.isFinite(m.year)&&Number.isFinite(m.month))m.label=m.year+'年'+m.month+'月'});
     r.annual.forEach(function(annual){if(!annual||!Array.isArray(annual.awards))return;annual.awards.forEach(function(award){
       var winner=award&&award.winner,best=award&&award.title==='年度最佳产品'&&award.effect==='声望 +5 · 需求 +20%（6个月）',breakthrough=award&&award.title==='市场突破奖'&&award.effect==='需求 +10%（3个月）';
-      if(winner&&winner.source==='own'&&award.title==='最佳口碑奖'){var own=(((state.operations||{}).products)||[]).find(function(p){return p.id===winner.id});if(own&&(!own.relaunchedAt||Number.parseInt(own.relaunchedAt,10)<=annual.year)){own.lifecycleBonusMonths=12;if(award.effect==='下次维护费 -10%（自研）')award.effect='成熟期 +1 年 · 下次维护费 -10%（自研）'}}
+      if(winner&&winner.source==='own'&&award.title==='最佳口碑奖'){var own=(((state.operations||{}).products)||[]).find(function(p){return p.id===winner.id});if(own&&(!own.relaunchedAt||Number.parseInt(own.relaunchedAt,10)<=annual.year)){own.lifecycleBonusMonths=Math.max(Number(own.lifecycleBonusMonths)||0,12);if(award.effect==='下次维护费 -10%（自研）')award.effect='成熟期 +1 年 · 下次维护费 -10%（自研）'}}
       if(winner&&winner.source==='npc'&&award.title==='最佳口碑奖'){var rival=((state.market&&state.market.npcReleases)||[]).find(function(p){return p.id===winner.id});if(rival){rival.lifecycleBonusYears=1;award.effect='销售期 +1 年 · NPC 品牌知名度 +2'}}
       if(!winner||winner.source!=='agency'||!best&&!breakthrough)return;
       var agency=((state.market&&state.market.agencies)||[]).find(function(p){return p.id===winner.id}),offer=window.MarketGame&&window.MarketGame.offers&&window.MarketGame.offers[winner.id];
@@ -55,6 +55,8 @@
     if(!def)return {ok:false,message:'经营牌照不存在'};
     if(hasLicense(state,id))return {ok:false,message:'该经营牌照已经持有'};
     if(state.year<def.year)return {ok:false,message:def.year+' 年后开放办理'};
+    // 2026-09-29 审查修复：UI 显示「已持牌照 X / 3」但此处没有上限校验，钱够可买满 12 张。补齐硬约束。
+    if(r.licenses.length>=4)return {ok:false,message:'牌照持有上限 4 张，办理新牌照前请先评估现有资质组合'};
     if(state.cash<def.cost)return {ok:false,message:'现金不足，无法办理经营牌照'};
     Cash.change(state, -((def.cost)), "经营牌照");r.licenses.push({id:id,bought:state.year+'年'+state.month+'月'});r.chronicle.unshift({date:state.year+'年'+state.month+'月',type:'牌照',text:'取得'+def.name});
     return {ok:true,message:def.name+'办理完成，长期经营加成已生效'};
@@ -83,7 +85,9 @@
   function settleLicenses(state){
     var r=ensure(state).report,count=r.licenses.length;
     if(state.month!==1||!count||r.lastLicenseAuditYear===state.year)return [];
-    var fee=count*5000,paid=state.cash>=fee,cashBefore=state.cash,repBefore=state.rep||0;r.lastLicenseAuditYear=state.year;
+    // 2026-09-29 审查修复：实收改按各牌照定义的 annual（与牌照卡片显示一致），
+    // 原先统一 count*5000 造成「卡片显示 ¥15000 实收 ¥5000」的数字谎言。
+    var fee=r.licenses.reduce(function(n,x){var def=licenseDefs&&licenseDefs[x.id];return n+(def&&Number.isFinite(def.annual)?def.annual:5000)},0),paid=state.cash>=fee,cashBefore=state.cash,repBefore=state.rep||0;r.lastLicenseAuditYear=state.year;
     if(paid)Cash.change(state, -((fee)), "牌照年检");else state.rep=Math.max(0,(state.rep||0)-3);
     r.licenseAudits.unshift({year:state.year,count:count,fee:fee,paid:paid,licenseIds:r.licenses.map(function(x){return x.id}),cashBefore:cashBefore,cashAfter:state.cash,repBefore:repBefore,repAfter:state.rep||0,presented:false});
     r.chronicle.unshift({date:state.year+'年1月',type:'牌照',text:'经营牌照年检'+(paid?'完成，缴费 '+fee.toLocaleString()+' 元':'未缴费，公司声望 -3')});
@@ -114,10 +118,11 @@
   function recordMonth(state,period,ledger){
     settleAnniversary(state); // 周年判定（通知由 app.js 消费返回值）——注意这里只做副作用
     settleAnnualStrategy(state);
-    // P2 年度自设目标：月结时机自动结算（settleAnnualGoal 自带 12 月守卫，年中调用为空操作）
-    settleAnnualGoal(state);
     var r=ensure(state).report,month=Object.assign({year:period.year,month:period.month,label:period.year+'年'+period.month+'月',accounting:'actual-cash'},Cash.close(state));
-    r.months.unshift(month);r.months=r.months.slice(0,60);r.lastCash=month.closing;recordRanking(state,period);trimLongRunHistory(state);
+    r.months.unshift(month);r.months=r.months.slice(0,60);
+    // P2 年度自设目标：12 月流水入账后结算，确保全年数据完整（年中调用为空操作）
+    settleAnnualGoal(state);
+    r.lastCash=month.closing;recordRanking(state,period);trimLongRunHistory(state);
     if(period.month===12)generateAnnual(state,period.year);
     return month;
   }
@@ -134,15 +139,26 @@
     if(state.report&&Array.isArray(state.report.chronicle)&&state.report.chronicle.length>CHRONICLE_LIMIT)state.report.chronicle=state.report.chronicle.slice(0,CHRONICLE_LIMIT);
     Object.keys(HISTORY_LIMITS).forEach(function(root){
       var bag=state[root],limits=HISTORY_LIMITS[root];if(!bag)return;
-      Object.keys(limits).forEach(function(key){if(Array.isArray(bag[key])&&bag[key].length>limits[key])bag[key]=bag[key].slice(0,limits[key])});
+      Object.keys(limits).forEach(function(key){
+        if(!Array.isArray(bag[key])||bag[key].length<=limits[key])return;
+        // 竞争者退出/收购/里程碑是防复活与防重复发放哨兵，只裁纯展示日志。
+        if(root==='market'&&key==='competitorLifecycleHistory'){var displaySeen=0;bag[key]=bag[key].filter(function(x){if(x&&(x.kind==='exit'||x.kind==='acquisition'||x.kind==='milestone'))return true;displaySeen++;return displaySeen<=limits[key]});return}
+        bag[key]=bag[key].slice(0,limits[key])
+      });
     });
     var market=state.market;
     if(market){
       // 真正的膨胀源：每条 NPC 发布记录自带 salesHistory 并按月增长，99 个月就已 122KB（约占存档 39%）。
       // 保留全部"已公布未发布"档期 + 最近 24 条已发布记录，每条的销售史留 12 个月，顺序不变。
       if(Array.isArray(market.npcReleases)){
-        var released=market.npcReleases.filter(function(x){return x.status!=='announced'}).length,seen=0;
-        market.npcReleases=market.npcReleases.filter(function(x){return x.status==='announced'||(++seen)>released-24});
+        // P0 修复（2026-11-19）：released(仍在经营)/announced(已公布档期)是功能数据，绝不裁剪——
+        // market.js 每月靠 released 记录算 NPC 生产/销售/库存，代理与评奖也引用；误删会让 NPC 突然无产品、玩家代理误判 phaseout。
+        // 只裁不再经营的 retired/acquired 历史（保留最近 24 条作展示），销售史仍各留 12 月控体积。
+        var retiredTotal=market.npcReleases.filter(function(x){return x.status==='retired'||x.status==='acquired'}).length,retiredSeen=0;
+        market.npcReleases=market.npcReleases.filter(function(x){
+          if(x.status==='released'||x.status==='announced')return true;
+          retiredSeen++;return retiredSeen>retiredTotal-24;
+        });
         market.npcReleases.forEach(function(x){if(Array.isArray(x.salesHistory)&&x.salesHistory.length>12)x.salesHistory=x.salesHistory.slice(0,12)});
       }
       if(Array.isArray(market.competitors))market.competitors.forEach(function(c){
@@ -246,13 +262,14 @@ if(result.repGain)state.rep+=result.repGain;
     var r=ensure(state).report;
     if(['revenue','net','share'].indexOf(kind)<0)return {ok:false,message:'目标类型仅支持 revenue / net / share'};
     var v=Number(value);
-    if(!Number.isFinite(v)||v<0)return {ok:false,message:'目标值必须为非负数'};
+    if(!Number.isFinite(v)||v<=0)return {ok:false,message:'目标值必须大于 0（空白或零目标不是有效经营目标）'};
     r.annualGoal={year:state.year+1,kind:kind,value:kind==='share'?Math.min(60,v):Math.round(v),setAt:state.year+'年'+state.month+'月'};
     return {ok:true,message:(state.year+1)+' 年度目标已设定：'+({revenue:'营业收入',net:'净利润',share:'市场份额'}[kind])+' '+(kind==='share'?v+'%':'¥'+Math.round(v).toLocaleString())};
   }
   function annualGoalStatus(state){
     var r=ensure(state).report,goal=r.annualGoal;
     if(!goal)return null;
+    if(goal.settled&&Number.isFinite(goal.actual))return {goal:goal,progress:Math.round(goal.actual/Math.max(1,goal.value)*100),actual:goal.actual,met:!!goal.met,pending:false};
     var year=goal.year,months=r.months.filter(function(m){return m.year===year});
     if(!months.length)return {goal:goal,progress:0,actual:0,met:false,pending:true};
     if(state.year<year)return {goal:goal,progress:Math.round(months.reduce(function(n,m){return n+m.income},0)/Math.max(1,goal.value)*100),actual:goal.kind==='share'?(state.market&&state.market.share||0):months.reduce(function(n,m){return n+(goal.kind==='net'?m.net:m.income)},0),met:false,pending:true};
@@ -265,7 +282,7 @@ if(result.repGain)state.rep+=result.repGain;
     if(!goal||state.year<goal.year||state.month!==12)return [];
     var status=annualGoalStatus(state);
     if(status.pending||goal.settled)return [];
-    goal.settled=true;
+    goal.settled=true;goal.actual=status.actual;goal.met=status.met;
     if(status.met){
       var reward=Math.max(3000,Math.min(15000,Math.round(5000*(1+(status.progress-100)/200))));
       Cash.change(state, reward, "年度目标达成奖励");

@@ -56,7 +56,10 @@ export async function packageRemake(version=defaultVersion,output=resolve(root,'
   const stage=await mkdtemp(join(tmpdir(),'zgc-remake-package-')),name='zhongguancun-remake-v'+version;
   try{
     await stageRemake(join(stage,name),version);
-    execFileSync('zip',['-qr',join(stage,'package.zip'),name],{cwd:stage});
+    if(process.platform==='win32'){
+      // Windows 默认没有 Info-ZIP；系统 bsdtar 可生成使用正斜杠的可移植 ZIP。
+      execFileSync(join(process.env.SystemRoot||'C:\\Windows','System32','tar.exe'),['-a','-cf',join(stage,'package.zip'),name],{cwd:stage});
+    }else execFileSync('zip',['-qr',join(stage,'package.zip'),name],{cwd:stage});
     await mkdir(output,{recursive:true});
     const archive=join(output,name+'.zip');
     await copyFile(join(stage,'package.zip'),archive,constants.COPYFILE_EXCL);

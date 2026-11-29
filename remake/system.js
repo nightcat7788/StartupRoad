@@ -27,8 +27,8 @@
     {id:'hnte-cert',name:'高新技术企业',desc:'通过高新技术企业认定，研发型公司的身份认证。',reward:12000,honor:4,test:function(s){return !!(s.companyFinance&&s.companyFinance.hnte&&s.companyFinance.hnte.valid)}},
     {id:'equity-first',name:'股权绑定',desc:'第一次授予核心成员虚拟股权——用未来留住现在。',reward:8000,honor:3,test:function(s){return ((s.talent||{}).employees||[]).some(function(e){return e.equityGrant})}},
     {id:'poach-defend',name:'守土有责',desc:'在挖角要约期内成功加薪挽留核心成员。',reward:6000,honor:3,test:function(s){return JSON.stringify((s.talent||{}).history||[]).indexOf('加薪挽留成功')>=0}},
-    {id:'festival-exhibit',name:'电脑节参展商',desc:'在中关村电脑节租展位参展，站上时代舞台。',reward:9000,honor:4,test:function(s){return JSON.stringify((s.report||{}).chronicle||[]).indexOf('电脑节')>=0}},
-    {id:'y2k-hero',name:'千年虫幸存者',desc:'完成一次千年虫系统修复项目——世纪之交的关键一单。',reward:10000,honor:4,test:function(s){return ((s.history||[]).some(function(x){return x.name&&x.name.indexOf('千年虫')>=0}))}},
+    {id:'festival-exhibit',name:'电脑节参展商',desc:'在中关村电脑节租展位参展，站上时代舞台。',reward:9000,honor:4,test:function(s){var f=(s.progression||{}).flags||{};if(f.festivalExhibit)return true;var _ch=JSON.stringify((s.report||{}).chronicle||[]);return _ch.indexOf('电脑节')>=0&&/参展|展位/.test(_ch)}},
+    {id:'y2k-hero',name:'千年虫幸存者',desc:'完成一次千年虫系统修复项目——世纪之交的关键一单。',reward:10000,honor:4,test:function(s){return ((s.history||[]).some(function(x){return x.ok&&x.name&&x.name.indexOf('千年虫')>=0}))}},
     {id:'annual-goal',name:'说到做到',desc:'完成一次自设年度目标。',reward:5000,honor:3,test:function(s){var g=(s.report||{}).annualGoal;return !!(g&&g.settled&&s.report.months&&s.report.months.some(function(m){return m.year===g.year}))}},
     {id:'anniversary-20',name:'二十年老店',desc:'公司成立 20 周年——中关村见证了你的名字。',reward:15000,honor:5,test:function(s){return ((s.report||{}).anniversaryDone||[]).indexOf(20)>=0}},
     {id:'full-era',name:'完整时代',desc:'从 1984 一路经营到 2027 年——亲历整个信息时代。',reward:20000,honor:6,test:function(s){return (s.months||0)>=516}},
@@ -56,7 +56,12 @@
   //    挂指数会让门槛在 2000 年后变成不可能完成的目标。档位由 long-run 长局探针校准，改前先跑护栏。
   function netWorth(state){
     var base=Number(state.cash)||0;
-    if(window.CompanyGame&&window.EstateGame&&window.OperationsGame){try{return base+CompanyGame.assets(state).total}catch(_){return base}}
+    if(window.CompanyGame&&window.EstateGame&&window.OperationsGame){try{
+      // 2026-11-19：净资产须扣负债（贷款/物业欠费/欠薪），与企业排名口径一致——否则借钱即可虚增净资产完成目标。
+      var a=CompanyGame.assets(state).total,cf=state.companyFinance||{},
+        debt=(cf.loan?cf.loan.remaining:0)+(cf.propertyArrears||0)+(window.TalentGame?TalentGame.arrears(state):0);
+      return base+a-debt;
+    }catch(_){return base}}
     return base;
   }
   function ownedLots(state){return (((state.estate||{}).lots)||[]).filter(function(l){return l.owner==='player'})}
@@ -73,14 +78,14 @@
   var goalStages=[
     {id:'startup',name:'创业起步',note:'先把公司跑起来：有人手、有业务、有节奏。',items:[
       {id:'team',name:'组建第一支团队',desc:'招聘至少 1 名员工；开局不会自动配备人手。',reward:3000,metric:function(s){return (s.staff||0)+' / 1 人'},test:function(s){return (s.staff||0)>0}},
-      {id:'business',name:'完成首笔回款',desc:'代理产品完成备货并交付订单，或承接商业项目获得首笔回款；纯自研路线可先发布首款产品。',reward:5000,test:function(s){var m=s.market||{},o=s.operations||{};return (m.agencies||[]).some(function(a){return (a.sold||0)>0})||(s.history||[]).some(function(x){return x.ok&&/项目|交付/.test(x.text||'')})||(o.products||[]).length>0}},
+      {id:'business',name:'完成首笔回款',desc:'代理产品完成备货并交付订单，或承接商业项目获得首笔回款；纯自研路线可先发布首款产品。',reward:5000,test:function(s){var m=s.market||{},o=s.operations||{};return (m.agencies||[]).some(function(a){return (a.sold||0)>0})||(s.history||[]).some(function(x){return x.ok})||(o.products||[]).length>0}},
       {id:'strategy',name:'确定月度重点',desc:'在月度经营台选择 1 项策略，确认成本与效果。',reward:8000,test:function(s){var o=s.operations||{};return !!o.lastFocusPeriod||(o.history||[]).some(function(x){return /^本月重点：/.test(x.text||'')})}},
       {id:'month',name:'完成首次月结',desc:'先核对待办和现金预测，再推进到下个月。',reward:12000,metric:function(s){return '已结算 '+(s.months||0)+' 个月'},test:function(s){return (s.months||0)>0}}
     ]},
-    {id:'growth',name:'立足市场',note:'先用广告放大代理现金流，再把利润投入自研主营业务。',items:[
-      {id:'campaign-1',name:'投放第一轮产品广告',desc:'为已经有库存的代理产品投放一轮广告，结算曝光、商机与归因订单。',reward:10000,
-        metric:function(s){var rows=((s.market||{}).campaigns||[]);return '已完成 '+rows.filter(function(x){return x.status==='completed'}).length+' 轮广告'},
-        test:function(s){return ((s.market||{}).campaigns||[]).some(function(x){return x.status==='completed'})}},
+    {id:'growth',name:'立足市场',note:'先用代理交付建立现金流，再把利润投入自研主营业务。',items:[
+      {id:'orders-3',name:'完成三笔客户订单',desc:'代理或自研产品累计交付 3 笔客户订单，熟悉备货、交付与回款循环。',reward:10000,
+        metric:function(s){return '已交付 '+(((s.market||{}).deliveries)||[]).length+' / 3 笔'},
+        test:function(s){return (((s.market||{}).deliveries)||[]).length>=3}},
       {id:'main-product',name:'形成自研主营产品',desc:'完成一款自研产品并发布；长期纯代理路线可让单款代理累计售出 500 件，或建成 1 栋自有楼宇代替。',reward:15000,
         metric:function(s){return '自研 '+((s.operations||{}).products||[]).length+' 款 · 代理最高 '+Math.max(0,...((s.market||{}).agencies||[]).map(function(a){return a.sold||0}))+' 件 · 自有楼宇 '+builtLots(s).length+' 栋'},
         test:function(s){return (((s.operations||{}).products)||[]).length>0||((s.market||{}).agencies||[]).some(function(a){return (a.sold||0)>=500})||builtLots(s).length>0}},
@@ -101,9 +106,9 @@
       {id:'net-worth-2',name:'净资产跨过规模线',desc:'现金、房产、存货与投资合计达到 '+money0(GOAL_NET_WORTH_2)+' 元。',reward:45000,
         metric:function(s){return money0(netWorth(s))+' / '+money0(GOAL_NET_WORTH_2)+' 元'},test:function(s){return netWorth(s)>=GOAL_NET_WORTH_2}}
     ]},
-    {id:'legacy',name:'行业领袖',note:'把规模变成行业地位：园区、资本市场与品牌。',items:[
+    {id:'legacy',name:'行业领袖',note:'把规模变成行业地位：园区、自研产品与品牌。',items:[
       {id:'park-3',name:'自有地块达到 3 处',desc:'连片持有园区地块，形成自有科技园区雏形。',reward:50000,metric:function(s){return ownedLots(s).length+' / 3 处'},test:function(s){return ownedLots(s).length>=3}},
-      {id:'ipo',name:'推动公司上市',desc:'满足上市条件后完成公开发行，并承担季度披露与资本治理。',reward:60000,metric:function(s){return ((s.companyFinance||{}).publicCompany)?'已上市':'未上市'},test:function(s){return !!(s.companyFinance||{}).publicCompany}},
+      {id:'own-sales-1000',name:'形成持续自研收益',desc:'自研产品累计售出 1000 件，用真实销量验证长期产品经营能力。',reward:60000,metric:function(s){var sold=(((s.operations||{}).products)||[]).reduce(function(n,p){return n+(Number(p.sold)||0)},0);return '自研累计售出 '+sold+' / 1000 件'},test:function(s){return (((s.operations||{}).products)||[]).reduce(function(n,p){return n+(Number(p.sold)||0)},0)>=1000}},
       {id:'brand-70',name:'品牌与份额双领先',desc:'品牌知名度达到 70，同时市场份额达到 25%。',reward:70000,metric:function(s){var m=s.market||{};return '知名度 '+(m.awareness||0)+'/70 · 份额 '+(m.share||0)+'%/25%'},test:function(s){var m=s.market||{};return (m.awareness||0)>=70&&(m.share||0)>=25}},
       {id:'net-worth-3',name:'净资产跨过行业门槛',desc:'现金、房产、存货与投资合计达到 '+money0(GOAL_NET_WORTH_3)+' 元。',reward:80000,
         metric:function(s){return money0(netWorth(s))+' / '+money0(GOAL_NET_WORTH_3)+' 元'},test:function(s){return netWorth(s)>=GOAL_NET_WORTH_3}}
@@ -128,16 +133,15 @@
   var guidePerks={team:{rep:2,label:'声望 +2（小有名气）'},business:{fame:3,label:'知名度 +3（首批客户注意到你）'},strategy:{rep:1,label:'声望 +1（经营有章法）'},month:{fame:2,label:'知名度 +2（平稳起步）'},
     'main-product':{rep:2,fame:3,label:'声望 +2、知名度 +3（主营业务成形）'},'second-channel':{fame:3,rep:1,label:'声望 +1、知名度 +3（渠道外扩）'},'team-scale':{rep:2,label:'声望 +2（团队成形）'},'net-worth-1':{rep:2,label:'声望 +2（资产上台阶）'},
     'estate-1':{rep:3,label:'声望 +3（自有楼宇落成）'},'portfolio-2':{fame:3,rep:1,label:'声望 +1、知名度 +3（业务线扩张）'},'market-15':{fame:4,label:'知名度 +4（打进主流市场）'},'net-worth-2':{rep:2,label:'声望 +2（资产上规模）'},
-    'park-3':{rep:3,label:'声望 +3（园区连片）'},ipo:{rep:4,fame:4,label:'声望 +4、知名度 +4（登陆资本市场）'},'brand-70':{fame:5,label:'知名度 +5（行业知名）'},'net-worth-3':{rep:3,label:'声望 +3（行业资产规模）'}};
+    'park-3':{rep:3,label:'声望 +3（园区连片）'},'own-sales-1000':{rep:4,fame:4,label:'声望 +4、知名度 +4（自研产品畅销）'},'brand-70':{fame:5,label:'知名度 +5（行业知名）'},'net-worth-3':{rep:3,label:'声望 +3（行业资产规模）'}};
   function findGoal(state,id){var found=null;goals(state).stages.forEach(function(r){r.items.forEach(function(x){if(x.id===id)found=x})});return found}
   function claimGoal(state,id){var item=findGoal(state,id);if(!item)return {ok:false,message:'引导目标不存在'};if(!item.complete)return {ok:false,message:'完成目标后才能领取奖励'};if(item.claimed)return {ok:false,message:'该引导奖励已经领取'};state.system.guideClaimed.push(id);Cash.change(state,item.reward,'阶段目标奖励');state.rep=Math.min(100,(state.rep||0)+1);var perk=guidePerks[id]||{},gotRep=!!perk.rep,gotFame=!!(perk.fame&&state.market);if(gotRep)state.rep=Math.min(100,(state.rep||0)+perk.rep);if(gotFame)state.market.awareness=Math.min(100,(state.market.awareness||0)+perk.fame);return {ok:true,message:'领取 '+item.name+' 奖励 ¥'+item.reward.toLocaleString()+((gotRep||gotFame)?'、'+perk.label:'')}}
   function messages(state){
     ensure(state);var rows=[{id:'welcome',actionable:false,type:'系统',title:'欢迎开始创业',text:'先观察市场、配置团队，再选择采购、自研或商业项目。',target:'home'}],m=state.market||{},f=state.companyFinance||{},o=state.operations||{},event=state.progression&&state.progression.economy&&state.progression.economy.pending;
     (m.orders||[]).filter(function(x){return x.status==='open'}).slice(0,4).forEach(function(x){rows.push({id:'order-'+x.id,type:'市场',title:x.monthsLeft<=0?'订单即将逾期':'待交付客户订单',text:x.customer+'需要 '+x.productName+' × '+x.qty+'，剩余 '+Math.max(0,x.monthsLeft)+' 个月。',target:'market'})});
-    if(m.event&&!m.event.resolved)rows.push({id:'competition-'+m.event.title,type:'竞争',title:m.event.title,text:m.event.impact+'，需要决定应对策略。',target:'market'});
+    // 精简模式不再生成竞争应对或权限审批待办；旧记录仍保留在存档中。
     if(f.propertyArrears>0)rows.push({id:'property-arrears-'+f.propertyArrears,type:'财务',title:'物业维护费待补缴',text:'累计欠费 '+f.propertyArrears.toLocaleString()+' 元，将在下次月结与当期费用一起扣除；出售楼宇不免除已有欠费。',target:'finance'});
     if(f.loan)rows.push({id:'loan-'+f.loan.amount+'-'+f.loan.monthsLeft+'-'+f.loan.nextPayment+'-'+(f.loan.principalArrears||0),actionable:!!(f.loan.principalArrears||f.loan.interestArrears),type:'财务',title:(f.loan.principalArrears||f.loan.interestArrears)?'贷款存在逾期':'贷款待还款',text:'下月应还 '+f.loan.nextPayment.toLocaleString()+' 元，剩余 '+f.loan.monthsLeft+' 期；已含欠息 '+(f.loan.interestArrears||0).toLocaleString()+' 元。',target:'bank'});
-    ((f.governance||{}).pending||[]).filter(function(x){return x.status==='pending'}).forEach(function(x){rows.push({id:'approval-'+x.id,type:'公司',title:'待审批 · '+x.title,text:x.department+'申请 '+x.amount.toLocaleString()+' 元，剩余 '+x.expires+' 个月。请审核后批准或拒绝。',target:'governance',referenceId:x.id})});
     var project=o.project,projectId=project&&(project.id||project.name+'-'+(project.startedYear||''));
     if(project&&project.status==='review'&&project.milestone){var gate=project.milestone==='prototype'&&!project.prototypeReview,decision=window.OperationsGame&&window.OperationsGame.decisionFor(project);rows.push({id:'research-'+projectId+'-'+project.milestone+(gate?'-gate':''),type:'研发',title:'等待决策 · '+(gate?'原型评审':decision?decision.title:'研发里程碑'),text:'《'+project.name+'》已暂停推进，请进入自研工作台比较方案后作出选择。',target:'research'})}
     if(project&&project.status==='ready')rows.push({id:project.id?'release-'+project.id:'release-'+project.name,type:'研发',title:'自研产品等待发布',text:'《'+project.name+'》已完成研发，请进行发布评审。',target:'research'});
@@ -196,11 +200,9 @@
     // 2. 订单自动交付
     if(cfg.deliver.on&&window.MarketGame&&MarketGame.deliverBatch){
       try{
-        var ids=(state.market.orders||[]).filter(function(o){return o.status==='open'}).map(function(o){return o.id});
-        if(ids.length){
-          var d=MarketGame.deliverBatch(state,ids);
-          if(d&&d.ok)note('[托管] 已交付 '+ids.length+' 笔订单');
-        }
+        var ids=(state.market.orders||[]).filter(function(o){if(o.status!=='open')return false;var p=MarketGame.item(state,o.productKey);return p&&p.record.inventory>=o.qty}).map(function(o){return o.id});
+        if(ids.length===1){var r=MarketGame.deliver(state,ids[0]);if(r&&r.ok)note('[托管] 已交付 1 笔订单')}
+        else if(ids.length>1){var d=MarketGame.deliverBatch(state,ids);if(d&&d.ok)note('[托管] 已交付 '+ids.length+' 笔订单')}
       }catch(e){}
     }
     // 3. 办公室自动续租
@@ -222,7 +224,7 @@
       try{
         var period=state.year+'-'+state.month;
         if(state.operations.lastFocusPeriod!==period&&!state.operations._focusBlocked){
-          var last=(state.operations.monthlyFocus&&state.operations.monthlyFocus.id)||'sales';
+          var last=((state.operations.monthlyFocusResult&&state.operations.monthlyFocusResult.id)||(state.operations.monthlyFocus&&state.operations.monthlyFocus.id))||'sales';
           var r2=OperationsGame.chooseMonthlyFocus(state,last);
           if(r2&&r2.ok)note('[托管] 已自动执行月度重点：'+(r2.name||last));
         }

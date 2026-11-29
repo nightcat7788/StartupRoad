@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const fs=require('node:fs'),os=require('node:os'),{spawn}=require('node:child_process');
+const chromePath=require('./chrome-path.cjs');
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 // Use the same native Chrome DevTools transport as the existing browser tests.
 class Page {
@@ -14,7 +15,7 @@ class Page {
 }
 async function launch(){
   const profile=fs.mkdtempSync(path.join(os.tmpdir(),'zgc-release-safety-')),pages=[];
-  const process=spawn(global.process.env.CHROME_BIN||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
+  const process=spawn(chromePath(),['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
   const close=async()=>{pages.forEach(p=>p.ws.close());if(process.exitCode===null){await new Promise(resolve=>{process.once('exit',resolve);process.kill()})}fs.rmSync(profile,{recursive:true,force:true})};
   try{let port;for(let i=0;i<100;i++){try{port=fs.readFileSync(path.join(profile,'DevToolsActivePort'),'utf8').split('\n')[0];if(port)break}catch{}await wait(80)}assert(port);return {close,async newPage(){const target=await(await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json(),page=new Page(target.webSocketDebuggerUrl);pages.push(page);await page.send('Page.enable');return page}}}catch(error){await close();throw error}
 }
@@ -40,7 +41,7 @@ async function launch(){
     await second.goto(page.url());
     await second.evaluate(() => {GameRemake.loadStartSlot(1);GameRemake.closeDialog();});
     await page.evaluate(() => {GameRemake.nextMonth();GameRemake.closeDialog();});
-    const conflict=await second.evaluate(() => {const ok=GameRemake.saveNow();return {ok,saved:JSON.parse(localStorage.getItem('zgc_remake_slot_1')).month,message:document.body.innerText}});
+    const conflict=await second.evaluate(() => {const ok=GameRemake.saveNow();return {ok,saved:GameRemake.decodeSlot(1).month,message:document.body.innerText}});
     assert.equal(conflict.ok,false,'stale window must not overwrite a newer save');
     assert.equal(conflict.saved,3);
     assert.match(conflict.message,/另一窗口|其他窗口/);
@@ -61,11 +62,25 @@ async function launch(){
     assert(settlementFailure,'partial subsystem settlement must roll back');
     await second.evaluate(() => {GameRemake.closeDialog();GameRemake.nextMonth();GameRemake.closeDialog();});
     assert.equal(await second.evaluate(() => GameRemake.state().month),4);
+    const slotRollback=await second.evaluate(() => {
+      const current=GameRemake.state().company;
+      GameRemake.state().company='目标公司';GameRemake.saveSlot(2);
+      GameRemake.state().company=current;GameRemake.saveSlot(1);
+      const unread=SystemGame.unread;
+      SystemGame.unread=function(){throw Error('test post-save render fault')};
+      try{GameRemake.loadSaveSlot(2)}finally{SystemGame.unread=unread}
+      GameRemake.closeDialog();
+      const memoryCompany=GameRemake.state().company,activeKey=localStorage.getItem('zgc_remake_active_slot_v1');
+      GameRemake.saveNow();
+      return {memoryCompany,activeKey,slot1:GameRemake.decodeSlot(1).company,slot2:GameRemake.decodeSlot(2).company};
+    });
+    assert.deepEqual(slotRollback,{memoryCompany:'发布安全测试',activeKey:'1',slot1:'发布安全测试',slot2:'目标公司'},'post-save render failure must restore the active slot before the next save');
+    await second.evaluate(() => GameRemake.closeDialog());
     const failedImport=await second.evaluate(async () => {
       const before=JSON.stringify(GameRemake.state()),set=Storage.prototype.setItem;
-      const incoming=JSON.parse(before);incoming.company='不应覆盖';
+      const incoming=GameRemake.decodeSlot(1);incoming.company='不应覆盖';
       Storage.prototype.setItem=function(k,v){if(k==='zgc_remake_slot_1')throw new DOMException('test quota','QuotaExceededError');return set.call(this,k,v)};
-      try{GameRemake.importSave(new File([JSON.stringify(incoming)],'backup.json',{type:'application/json'}),1);await new Promise(resolve=>setTimeout(resolve,120));return JSON.stringify(GameRemake.state())===before&&document.body.innerText.includes('保存失败')}
+      try{GameRemake.importSave(new File([GameRemake.encodeSlot(incoming)],'backup.json',{type:'application/json'}),1);await new Promise(resolve=>setTimeout(resolve,120));return JSON.stringify(GameRemake.state())===before&&document.body.innerText.includes('保存失败')}
       finally{Storage.prototype.setItem=set}
     });
     assert(failedImport,'failed asynchronous import must preserve current state and explain storage failure');
@@ -82,7 +97,40 @@ async function launch(){
       await second.evaluate(() => GameRemake.closeDialog());
     }
     const legacy=await browser.newPage();await legacy.goto(page.url());
-    assert(await legacy.evaluate(() => {const old=localStorage.getItem('zgc_remake_slot_1');localStorage.setItem('zgc_remake_v1',old);localStorage.removeItem('zgc_remake_slot_1');return GameRemake.loadStartSlot(1)&&GameRemake.saveNow()&&JSON.parse(localStorage.getItem('zgc_remake_slot_1')).company==='发布安全测试'}),'legacy single-slot saves still migrate to canonical storage');
-    console.log('RELEASE SAFETY PASS · quota rollback / retry / stale window / purchase rollback / settlement rollback / import / legacy migration / desktop+mobile');
+    assert(await legacy.evaluate(() => {const old=localStorage.getItem('zgc_remake_slot_1');localStorage.setItem('zgc_remake_v1',old);localStorage.removeItem('zgc_remake_slot_1');return GameRemake.loadStartSlot(1)&&GameRemake.saveNow()&&GameRemake.decodeSlot(1).company==='发布安全测试'}),'legacy single-slot saves still migrate to canonical storage');
+    await second.evaluate(() => localStorage.clear());
+    const capacityPage=await browser.newPage();await capacityPage.goto(page.url());
+    const capacity=await capacityPage.evaluate(async () => {
+      document.getElementById('company-input').value='容量测试';document.getElementById('new-game').click();GameRemake.closeDialog();
+      const s=GameRemake.state();
+      s.market.npcReleases=Array.from({length:639},(_,i)=>({
+        id:'NR-CAP-'+i,npcId:'rival-'+(i%8),npc:'星河电子',productName:'星河兼容个人电脑第'+i+'代',category:'个人电脑',archetypeId:'pc',productType:'hardware-pc',availableFrom:1984,
+        status:i<610?'released':i<634?'retired':'announced',releaseMonth:i,releasedYear:1984+Math.floor(i/24),quality:60+i%40,productStrategy:'technology',baseline:i%9===0,entryRelease:i%11===0,
+        inventory:100+i,inventoryCost:80000+i*10,lastPrice:1200+i,awardDemandMonths:i%7,lifecycleBonusYears:i%3===0?1:0,
+        reaction:i<394?{playerProductId:'P-'+i,playerProductName:'深度软件第'+i+'代',kind:'quality_response',npcId:'rival-'+(i%8)}:null,
+        salesHistory:Array.from({length:12},(_,j)=>({date:(2025+(j>8?1:0))+'年'+(j%12+1)+'月',qty:100+i+j,revenue:120000+i*100+j*90}))
+      }));
+      const npcBefore=JSON.stringify(s.market.npcReleases),rawChars=JSON.stringify(s).length;
+      GameRemake.saveSlot(1);const packedUnchanged=JSON.stringify(s.market.npcReleases)===npcBefore;
+      GameRemake.saveSlot(2);GameRemake.saveSlot(3);
+      const packedChars=[1,2,3].map(id=>localStorage.getItem('zgc_remake_slot_'+id).length);
+      GameRemake.loadSaveSlot(1);GameRemake.closeDialog();
+      const restored=GameRemake.state().market.npcReleases,roundTrip=restored.length===639&&restored[0].salesHistory.length===12&&restored[0].salesHistory[11].date==='2026年12月'&&restored[638].status==='announced';
+      let blob,create=URL.createObjectURL,revoke=URL.revokeObjectURL;
+      URL.createObjectURL=function(value){blob=value;return 'blob:capacity-test'};URL.revokeObjectURL=function(){};
+      try{GameRemake.exportSave(1)}finally{URL.createObjectURL=create;URL.revokeObjectURL=revoke}
+      const exported=await blob.text(),exportBytes=new Blob([exported]).size;
+      GameRemake.importSave(new File([exported],'capacity.json',{type:'application/json'}),2);await new Promise(resolve=>setTimeout(resolve,150));
+      GameRemake.loadSaveSlot(2);GameRemake.closeDialog();
+      const importRoundTrip=GameRemake.state().market.npcReleases.length===639&&GameRemake.state().market.npcReleases[0].salesHistory[11].date==='2026年12月';
+      return {rawChars,packedChars,packedTotal:packedChars.reduce((a,b)=>a+b,0),packedUnchanged,roundTrip,exportBytes,importRoundTrip};
+    });
+    assert(capacity.rawChars>=650000,'capacity fixture must include a realistic oversized NPC dataset: '+JSON.stringify(capacity));
+    assert(capacity.packedTotal<2400000,'three packed long-run saves must fit below the common localStorage character budget: '+JSON.stringify(capacity));
+    assert(capacity.packedUnchanged,'serializing must not mutate live NPC simulation data');
+    assert(capacity.roundTrip,'packed NPC releases and sales dates must round-trip losslessly');
+    assert(capacity.exportBytes<2097152,'the game must be able to re-import its own long-run export');
+    assert(capacity.importRoundTrip,'exported packed saves must import and restore all NPC records');
+    console.log('RELEASE SAFETY PASS · quota rollback / retry / stale window / purchase rollback / settlement rollback / post-save slot restore / import / legacy migration / three-slot capacity / export round-trip / desktop+mobile');
   } finally {await browser.close();}
 })().catch(error => {console.error(error);process.exitCode=1;});

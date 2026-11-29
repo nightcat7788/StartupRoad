@@ -456,6 +456,12 @@ console.log('TALENT SIM PASS · empty start / ordinary and specialist hire / pay
   // 模拟 raiseSalary 反制路径（直接验证清除逻辑）
   e.poachOffer=0;
   assert.equal(e.poachOffer,0,'加薪后要约清除');
+  // 挖角挽留真实路径回归（2026-11-19）：原测试手动清 poachOffer 恒真、未调 raiseSalary。真实路径应以要约时工资(poachBaseSalary)为基准。
+  e.salary=1000;e.poachOffer=s.months;e.poachBaseSalary=1000;
+  TalentGame.raiseSalary(s,e.id);
+  assert((e.poachOffer||0)>0,'一次 +10% 未达要约基准 20%，仍被挖');
+  TalentGame.raiseSalary(s,e.id);
+  assert.equal(e.poachOffer,0,'连续加薪达要约基准 20% 后应挽留成功');
   // ── H1 回归（2026-09-24 验收）：挖角要约跨月未处理 → 必须真正离职 ──
   const s5={year:2000,month:1,months:100,cash:1000000,rep:30,market:{competitors:[{id:'x',name:'星河',relation:-8}],orders:[],deliveries:[],dealers:[],tickets:[],campaigns:[],agencyHistory:[],channelHistory:[],dealerFailures:[],campaignResultQueue:[]},operations:{products:[],orders:[],receipts:[],history:[]},talent:null};
   TalentGame.ensure(s5);
@@ -508,7 +514,7 @@ console.log('PASS 人才深化三机制：协同/司龄/挖角');
 }
 console.log('PASS 股权激励：门槛/士气+15/12月免疫/激励池计提');
 
-// ── 绩效淘汰：连续 2 个月评级 C，公司解除劳动合同（2026-09-26）──
+// ── 精简经营：手工绩效与连续 C 自动淘汰下线（2026-11-17）──
 {
   const mk = () => {
     const s = {year: 2000, month: 1, months: 100, cash: 100000, rep: 30,
@@ -518,16 +524,8 @@ console.log('PASS 股权激励：门槛/士气+15/12月免疫/激励池计提');
     TalentGame.ensure(s);
     return s;
   };
-  const mkLow = () => { const s = mk(); TalentGame.hireOrdinary(s, '研发部');
-    const e = s.talent.employees[0]; e.ability = 40; e.morale = 40; e.level = 1; return {s, e}; };
 
-  // 接入点：月结算必须真的调用它，否则面板显示倒计时却永不开除
-  const src = require('fs').readFileSync(require.resolve('./talent.js'), 'utf-8');
-  assert(/settleQuitRisk\(state\)\.forEach[\s\S]{0,200}settlePerformanceTrack\(state\)/.test(src), 'settleMonth 已接入绩效淘汰');
-  // 面板倒计时与月结算必须同源，不能各算一套
-  assert(src.includes('function performanceTrack(') && src.includes('e.lowPerfMonths||0'), '绩效追踪派生自 employee 计数');
-
-  // ① 标定护栏：普通招募线（ability 48~55 / morale 72~76 / lv1）必须判 B，绝不能被淘汰
+  // 普通招募仍参与能力与士气结算，但评级不再构成隐藏解雇规则。
   {
     const s = mk();
     ['研发部', '销售部', '供应链', '管理部'].forEach(d => TalentGame.hireOrdinary(s, d));
@@ -537,59 +535,36 @@ console.log('PASS 股权激励：门槛/士气+15/12月免疫/激励池计提');
       TalentGame.performanceRating(TalentGame.performanceScore(e)), 'B',
       e.dept + ' 普通招募不该判 C（' + TalentGame.performanceScore(e) + ' 分）'));
     for (let m = 0; m < 6; m++) TalentGame.settleMonth(s);
-    assert.equal(s.talent.employees.length, n0, '正常队伍 6 个月内不该被淘汰减员');
+    assert.equal(s.talent.employees.length, n0, '正常队伍 6 个月内不该因绩效减员');
   }
 
-  // ② 第 1 月只警告，第 2 月仍 C 才真正解除劳动合同
+  // 即使旧存档已经到达淘汰阈值，也只能清理倒计时，不能扣补偿或移除员工。
   {
-    const {s, e} = mkLow();
-    const n0 = TalentGame.performanceTrack(e).months;
-    assert.equal(n0, 0, '入职当月无 C 记录');
-    assert.equal(TalentGame.performanceTrack(e).limit, 2, '淘汰阈值 2 个月');
-    assert.equal(TalentGame.performanceTrack(e).monthsLeft, 2, '倒计时 2 个月');
-    let notices = TalentGame.settlePerformanceTrack(s);
-    assert.equal(s.talent.employees.length, 1, '第 1 月不得开除');
-    assert.equal(e.lowPerfMonths, 1, '记录第 1 个 C');
-    assert(e.lowPerfWarned, '第 1 月已警告');
-    assert(notices.some(t => t.includes('解除劳动合同')), '警告文案已公示规则');
-    notices = TalentGame.settlePerformanceTrack(s);
-    assert.equal(s.talent.employees.length, 0, '第 2 月仍 C 已解除劳动合同');
-    assert(notices.some(t => t.includes('解除劳动合同')), '解除公告已产出');
-    assert(s.talent.dismissalShockMonths > 0, '解除带来招聘震慑');
-  }
-
-  // ③ 补救改善即清零：任何一个月拿到 B（含）以上，整条 C 记录作废
-  {
-    const {s, e} = mkLow();
-    TalentGame.settlePerformanceTrack(s);
-    assert.equal(e.lowPerfMonths, 1, '先记一个 C');
-    e.morale = 90;
-    TalentGame.settlePerformanceTrack(s);
-    assert.equal(e.lowPerfMonths, 0, '改善后计数清零');
-    assert.equal(e.lowPerfWarned, false, '警告一并撤销');
-    assert.equal(s.talent.employees.length, 1, '仍在职');
-  }
-
-  // ④ 阻塞时解除延后、不静默免罚，且只提示一次
-  {
-    const {s, e} = mkLow();
-    e.lowPerfMonths = 2; e.lowPerfBlocked = 0; s.cash = 0;
+    const s = mk(); TalentGame.hireOrdinary(s, '研发部');
+    const e = s.talent.employees[0], cash = s.cash;
+    e.ability = 40; e.morale = 40; e.level = 1;
+    e.lowPerfMonths = 2; e.lowPerfWarned = true; e.lowPerfBlocked = 1;
     const notices = TalentGame.settlePerformanceTrack(s);
-    assert.equal(s.talent.employees.length, 1, '现金不足不解除');
-    assert(notices.some(t => t.includes('延后')), '明确告知解除延后，而非免罚');
-    assert.equal(e.lowPerfBlocked, 1, '阻塞已登记，避免每月重复提示');
+    assert.equal(s.talent.employees.length, 1, '旧档 C 员工不得被自动解除');
+    assert.equal(s.cash, cash, '清理旧倒计时不得产生补偿扣款');
+    assert.equal(e.lowPerfMonths, 0, '旧档计数已清理');
+    assert.equal(e.lowPerfWarned, false, '旧档警告已清理');
+    assert.equal(e.lowPerfBlocked, 0, '旧档阻塞标记已清理');
+    assert.deepEqual(notices, [], '不再产生绩效淘汰公告');
+    TalentGame.settleMonth(s);
+    assert.equal(s.talent.employees.length, 1, '完整月结同样不得执行绩效淘汰');
   }
 
-  // ⑤ 追踪是纯读：不写状态，预览面板可以随便调
+  // 保留的旧派生函数仍为纯读，避免旧档案或脚本调用污染状态。
   {
-    const {s, e} = mkLow();
-    e.lowPerfMonths = 1; e.lowPerfWarned = true;
+    const s = mk(); TalentGame.hireOrdinary(s, '研发部');
+    const e = s.talent.employees[0]; e.lowPerfMonths = 1; e.lowPerfWarned = true;
     const snap = JSON.stringify({m: e.lowPerfMonths, w: e.lowPerfWarned, n: s.talent.employees.length});
     TalentGame.performanceTrack(e); TalentGame.performanceTrack(e);
     assert.equal(JSON.stringify({m: e.lowPerfMonths, w: e.lowPerfWarned, n: s.talent.employees.length}), snap, '纯读无副作用');
   }
 }
-console.log('PASS 绩效淘汰：连续 2 月 C 解除劳动合同 / 普通招募标定不误伤');
+console.log('PASS 精简人才：手工绩效入口下线 / 连续 C 不再自动解除 / 旧档倒计时安全清理');
 
 // ── 老档缺 level 防线（2026-09-26 全面体检发现）──
 {
@@ -654,3 +629,25 @@ console.log('PASS 老档缺 level 防线：ensure 兜底 + 评分有限');
   assert.equal(early.talent.training.length,0);
 }
 console.log('PASS 培训课程：10 门全部有年代门槛与有效基价 / NaN 污染已修复 / 未开课年份拒绝报名');
+
+// P0 旧档员工 ID：稀疏序列从最大编号恢复，重复 ID 及其业务引用确定性迁移。
+function legacyEmployee(id,name){return {id:id,name:name,dept:'研发部',role:'工程师',talent:'',ability:60,morale:80,salary:400,level:1,arrears:0,quitRisk:0,poachOffer:0,hiredMonth:0,history:[]}}
+{
+  const s={year:1984,month:1,months:0,cash:1000000,rep:10,estate:{lots:[]},talent:{employees:[legacyEmployee('E01','甲'),legacyEmployee('E03','丙')],candidates:[],training:[],development:[],performanceHistory:[],history:[]}};
+  TalentGame.ensure(s);
+  assert.equal(s.talent.nextEmployeeId,4,'E01/E03 旧档下一个编号必须是 E04');
+  assert(TalentGame.hireOrdinary(s,'研发部').ok);
+  assert.equal(s.talent.employees.at(-1).id,'E04','招聘不得与稀疏旧档撞号');
+}
+{
+  const s={year:1984,month:1,months:0,cash:1000000,rep:10,estate:{lots:[]},talent:{employees:[legacyEmployee('E01','甲'),legacyEmployee('E03','旧丙'),legacyEmployee('E03','重号丙')],candidates:[],training:[{employeeId:'E03',courseId:'tech'}],development:[{employeeId:'E03',planId:'growth'}],performanceHistory:[{employeeId:'E03',period:'1984Q1'}],history:[]},operations:{project:{teamLeader:'E03',teamAllocation:{E03:100}}}};
+  TalentGame.ensure(s);
+  assert.deepEqual(s.talent.employees.map(x=>x.id),['E01','E03','E04'],'已有重号必须确定性重编号');
+  assert.equal(s.operations.project.teamLeader,'E03','旧引用固定归属第一个原 ID，避免研发负责人漂移');
+  assert.deepEqual(s.operations.project.teamAllocation,{E03:100});
+  assert.equal(s.talent.training[0].employeeId,'E03');
+  assert.equal(s.talent.nextEmployeeId,5);
+  assert(TalentGame.dismiss(s,'E04').ok);
+  assert.deepEqual(s.talent.employees.map(x=>x.id),['E01','E03'],'解雇重编号员工不得误删同号旧员工');
+}
+console.log('PASS 旧档员工 ID：稀疏序列恢复 / 重号迁移 / 业务引用同步 / 单实体删除');

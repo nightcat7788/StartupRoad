@@ -27,11 +27,13 @@
   };
   var leaseDefs={office:{name:'办公物业',deposit:500000,rent:8000,bonus:.1,effect:'项目管理效率 +10%',art:'office'},rnd:{name:'研发物业',deposit:600000,rent:12000,bonus:.15,effect:'自研开发速度 +15%',art:'rnd'},retail:{name:'销售物业',deposit:300000,rent:6000,bonus:.2,effect:'直营销售能力 +20%',art:'retail'}};
   var tenantDefs={
-    retail:[{name:'华北电子体验店',rent:9000},{name:'燕山家电展销部',rent:8400},{name:'四海数码快修店',rent:7800,from:1994},{name:'未来智能体验馆',rent:11000,from:2010},{name:'新锐科技品牌店',rent:12000,from:2018}],
-    rnd:[{name:'清智软件工作室',rent:7000},{name:'海河芯片实验室',rent:7600},{name:'云图设计事务所',rent:8200,from:1998},{name:'星火教育培训中心',rent:8800,from:2005},{name:'极客联合办公空间',rent:9600,from:2015}]
+    retail:[{name:'华北电子体验店',rent:9000},{name:'燕山家电展销部',rent:8400},{name:'四海数码快修店',rent:7800,from:1994},{name:'中关村美食广场',rent:9500,from:1996},{name:'未来智能体验馆',rent:11000,from:2010},{name:'创业咖啡',rent:8200,from:2012},{name:'新锐科技品牌店',rent:12000,from:2018},{name:'智能潮品集合店',rent:13000,from:2020}],
+    rnd:[{name:'清智软件工作室',rent:7000},{name:'海河芯片实验室',rent:7600},{name:'云图设计事务所',rent:8200,from:1998},{name:'星火教育培训中心',rent:8800,from:2005},{name:'创客联合空间',rent:9200,from:2008},{name:'极客联合办公空间',rent:9600,from:2015},{name:'人工智能实验室',rent:11000,from:2016}]
   };
-  // 租户匹配带年代过滤：from 未到不出现（tenantActive 纯读，老存档无 from 视为一直可用）。
-  function tenantActive(def,year){return !def.from||Number(year)>=def.from}
+  // 租户匹配带年代过滤：from 未到不出现（tenantDefActive 纯读，老存档无 from 视为一直可用）。
+  // 注意：与 line471 的 tenantActive(tenant)（按合同 monthsLeft 判存活）是两个不同语义——
+  // 本函数判"租户定义 def 在该年代是否可出现"，彼判"租户实例合同是否仍有效"。同名会被函数提升覆盖，故改名。
+  function tenantDefActive(def,year){return !def.from||Number(year)>=def.from}
 
   // 租户生态（2026-09-26）：租户有生老病死——明星租户带客流、老租户租金成长、
   // 经营不善会倒闭空置、到期按粘性主动续约。全部 seeded 随机（预览=执行）。
@@ -88,7 +90,7 @@
   // 租物业这个决策在后期自动退化成无脑必选。与自持物业一致：签约时锁定，跨年代可比。
   function leaseRent(type,year){var def=leaseDefs[type];return def?Math.round(def.rent*rentIndex(year)/100)*100:0}
   function leaseDeposit(type,year){var def=leaseDefs[type];return def?Math.round(def.deposit*rentIndex(year)/100)*100:0}
-  var floorDefs={office:{name:'办公层',cost:120000,months:2,rent:0,capacity:10,research:0,effect:'新增 10 个办公工位'},retail:{name:'商业层',cost:110000,months:2,rent:3000,capacity:0,research:0,effect:'市场参考月租 +¥3,000'},rnd:{name:'研发层',cost:130000,months:2,rent:2800,capacity:0,research:.1,effect:'自研研发速度 +10%'},mixed:{name:'综合层',cost:140000,months:2,rent:1800,capacity:4,research:.05,effect:'新增 4 个工位，研发速度 +5%'}};
+  var floorDefs={office:{name:'办公层',cost:120000,months:2,rent:0,capacity:10,research:0,effect:'新增 10 个办公工位'},retail:{name:'商业层',cost:110000,months:2,rent:3000,capacity:0,research:0,effect:'市场参考月租 +¥3,000'},rnd:{name:'研发层',cost:130000,months:2,rent:2800,capacity:0,research:.12,effect:'自研研发速度 +12%'},mixed:{name:'综合层',cost:140000,months:2,rent:1800,capacity:4,research:.06,effect:'新增 4 个工位，研发速度 +6%'}};
 
   var maintenancePlans={routine:{name:'常规维护',effect:'资产状态恢复 30%',tone:'good'},upgrade:{name:'升级维护',effect:'状态恢复至 100%，永久收益 +10%',tone:'primary'},postpone:{name:'暂缓处理',effect:'状态额外下降 8%',tone:'warn'}};
   // 广告商按年代轮换（2026-09-26 楼宇广告招商）：43 年用同三家没有时代感——
@@ -247,6 +249,18 @@ function eastLots(){return [
     {id:'W-07',name:'西区 W-07 空地',owner:'none',price:195000,use:null,style:null,floors:0,x:12,y:84,zone:'west'},
     {id:'W-08',name:'西区 W-08 空地',owner:'none',price:210000,use:null,style:null,floors:0,x:88,y:84,zone:'west'}
   ]}
+  function repairBranchIds(e){
+    var used=new Set(),max=0;
+    e.branches.forEach(function(b){var match=/^BR-(\d+)$/.exec(b&&b.id||'');if(match)max=Math.max(max,Number(match[1]))});
+    var next=max+1;
+    e.branches.forEach(function(b){
+      if(!b||typeof b.id!=='string'||!used.has(b.id)){if(b)used.add(b.id);return}
+      while(used.has('BR-'+next))next++;
+      b.id='BR-'+next;used.add(b.id);next++;
+    });
+    var saved=Number.isSafeInteger(e.branchSeq)&&e.branchSeq>=0?e.branchSeq:0;
+    e.branchSeq=Math.max(saved,next-1);
+  }
   function ensure(state){
     if(!state.estate)state.estate={selected:'A-03',choiceUse:'retail',choiceStyle:'glass',lots:lots(),history:[]};
     if(!Array.isArray(state.estate.lots))state.estate.lots=lots();
@@ -270,6 +284,7 @@ function eastLots(){return [
     if(!Array.isArray(state.estate.regionHistory))state.estate.regionHistory=[];
     if(!Number.isFinite(state.estate.regionTransition))state.estate.regionTransition=0;
     if(!Array.isArray(state.estate.branches))state.estate.branches=[];
+    repairBranchIds(state.estate);
     if(!Number.isSafeInteger(state.estate.regionArrears)||state.estate.regionArrears<0)state.estate.regionArrears=0;
     state.estate.leases.forEach(function(x){if(!Number.isFinite(x.monthsHeld))x.monthsHeld=0;if(!Number.isFinite(x.arrears))x.arrears=0});
     state.estate.lots.forEach(function(lot){var c=lot.construction;if(!Array.isArray(lot.ads))lot.ads=[];if(!Number.isFinite(lot.adRevenue))lot.adRevenue=0;if(lot.floors&&!Number.isFinite(lot.condition))lot.condition=100;if(!Number.isFinite(lot.yieldBonus))lot.yieldBonus=0;lot.floorUses=floorTypes(lot);lot.units=syncUnits(lot);lot.units.forEach(function(unit){var t=unit.tenant;if(unit.listing&&!Number.isFinite(unit.listing.monthsListed))unit.listing.monthsListed=0;if(t){if(!Number.isFinite(t.monthsHeld))t.monthsHeld=0;if(!Number.isFinite(t.totalEarned))t.totalEarned=0;if(!Number.isFinite(t.occupancy))t.occupancy=100;t.expansionHandled=!!t.expansionHandled}});if(c){c.originalCost=Number.isFinite(c.originalCost)?c.originalCost:c.cost;c.approvedCost=Number.isFinite(c.approvedCost)?c.approvedCost:c.cost;c.extraCost=Number.isFinite(c.extraCost)?c.extraCost:0;c.paused=!!c.paused;if(!Array.isArray(c.history))c.history=[]}});
@@ -324,7 +339,7 @@ function eastLots(){return [
     return {ok:true,message:'区域运营费欠款已结清，下月费用另计'};
   }
   function zoneStatus(state,id){var e=ensure(state).estate,zone=zones[id],unlocked=e.unlockedZones.indexOf(id)>=0,safety=(state.companyFinance&&state.companyFinance.safetyCash)||0,pending=e.lots.some(function(lot){return lot.construction||lot.floorConstruction});if(!zone)return null;var afterCash=state.cash-zone.fee,yearGate=zone.unlockYear&&state.year<zone.unlockYear,message=unlocked?'区域已经解锁':yearGate?zone.name+' '+zone.unlockYear+' 年后才开始开发':afterCash<safety?'解锁后现金将低于安全线':state.rep<zone.reputation?'公司声望不足 '+zone.reputation:pending?'有地图建设项目正在进行':'';return {id:id,zone:zone,unlocked:unlocked,afterCash:afterCash,safetyCash:safety,pending:pending,ok:!message,message:message}}
-  function zoneEffects(state){var unlocked=ensure(state).estate.unlockedZones.indexOf('west')>=0;return {customer:unlocked?1.15:1,talentRefresh:unlocked?0.9:1}}
+  function zoneEffects(state){var e=ensure(state).estate,maxCustomer=0,maxTalent=0;e.unlockedZones.forEach(function(id){var z=zones[id];if(z){maxCustomer=Math.max(maxCustomer,z.customerBonus||0);maxTalent=Math.max(maxTalent,z.talentBonus||0)}});return {customer:1+maxCustomer/100,talentRefresh:1-maxTalent/100}}
   function unlockZone(state,id){var status=zoneStatus(state,id);if(!status)return {ok:false,message:'区域不存在'};if(!status.ok)return {ok:false,message:status.message};Cash.change(state, (status.afterCash)-state.cash, "园区开发");state.estate.unlockedZones.push(id);var zoneLots={west:westLots,east:eastLots,south:southLots,north:northLots,houchang:houchangLots};
     if(zoneLots[id])zoneLots[id]().forEach(function(lot){state.estate.lots.push(lot)});state.estate.transactions.unshift({date:state.year+'年'+state.month+'月',type:'区域解锁',name:status.zone.name,amount:-status.zone.fee});state.estate.history.unshift({date:state.year+'年'+state.month+'月',text:'解锁 '+status.zone.name});if(state.report&&Array.isArray(state.report.chronicle))state.report.chronicle.unshift({date:state.year+'年'+state.month+'月',type:'区域',text:state.company+'开放'+status.zone.name});return {ok:true,message:status.zone.name+'已解锁，新增 '+status.zone.lots+' 个可交易地块'}}
   function moveRegion(state,id){
@@ -376,14 +391,15 @@ function eastLots(){return [
     if(!q.ok)return q;
     var e=state.estate;
     Cash.change(state,-q.cost,'设立分部');
-    e.branches.push({id:'BR-'+(e.branches.length+1),region:regionId,regionName:q.region.name,kind:kind,kindName:q.plan.name,pending:q.months,opened:null,rent:q.region.rent,established:state.year+'年'+state.month+'月'});
+    e.branchSeq=(e.branchSeq||e.branches.length)+1;
+    e.branches.push({id:'BR-'+e.branchSeq,region:regionId,regionName:q.region.name,kind:kind,kindName:q.plan.name,pending:q.months,opened:null,rent:q.region.rent,established:state.year+'年'+state.month+'月'});
     e.history.unshift({date:state.year+'年'+state.month+'月',text:'在'+q.region.name+'设立'+q.plan.name+'（筹备 '+q.months+' 个月）'});
     return {ok:true,message:q.plan.name+'已落户'+q.region.name+'，筹备 '+q.months+' 个月后投入运营'};
   }
   function closeBranch(state,branchId){
     var e=ensure(state).estate,b=e.branches.find(function(x){return x.id===branchId});
     if(!b)return {ok:false,message:'分部不存在'};
-    e.branches=e.branches.filter(function(x){return x.id!==branchId});
+    e.branches=e.branches.filter(function(x){return x!==b});
     e.history.unshift({date:state.year+'年'+state.month+'月',text:'关闭'+b.regionName+b.kindName});
     return {ok:true,message:b.regionName+b.kindName+'已关闭'};
   }
@@ -483,7 +499,7 @@ function eastLots(){return [
   function rentalQuote(state,id,floor,planId){if(planId===undefined){planId=floor;floor=null}var lot=find(state,id),unit=lot&&rentalUnit(lot,floor),plan=rentalPlans[planId],market=unit?marketRent(state,lot,unit.floor):0;if(!lot||lot.owner!=='player'||!unit||!market||!plan)return null;return {floor:unit.floor,type:unit.type,planId:planId,name:plan.name,market:market,rent:Math.round(market*plan.ratio/100)*100,chance:plan.chance,note:plan.note}}
   function listForRent(state,id,floor,planId){if(planId===undefined){planId=floor;floor=null}var lot=find(state,id),quote=rentalQuote(state,id,floor,planId),unit=quote&&unitAt(lot,quote.floor);if(!quote||!unit)return {ok:false,message:'请选择可出租的商业层、研发层或综合层'};if(unit.tenant)return {ok:false,message:'该楼层已有租户'};if(lot.maintenance)return {ok:false,message:'维护中的楼宇不能挂牌'};var useQuote=unit.selfUse&&floorUseQuote(state,id,unit.floor,false);if(useQuote&&useQuote.blocked)return {ok:false,message:useQuote.blocked};unit.selfUse=false;unit.listing={planId:planId,rent:quote.rent,chance:quote.chance,monthsListed:0,listed:state.year+'年'+state.month+'月'};state.estate.tenantHistory.unshift({date:unit.listing.listed,type:'挂牌出租',name:lot.name+' · '+unit.floor+'F',building:quote.name,amount:0});return {ok:true,message:lot.name+' '+unit.floor+'F 已按 '+quote.name+' 挂牌'}}
   function cancelListing(state,id,floor){var lot=find(state,id),unit=lot&&(floor?unitAt(lot,floor):rentableUnits(lot).find(function(x){return x.listing}));if(!unit||!unit.listing)return {ok:false,message:'该楼层当前没有出租挂牌'};delete unit.listing;state.estate.tenantHistory.unshift({date:state.year+'年'+state.month+'月',type:'取消挂牌',name:lot.name+' · '+unit.floor+'F',building:'保持空置',amount:0});return {ok:true,message:lot.name+' '+unit.floor+'F 已取消挂牌'}}
-  function settleListings(state){var e=ensure(state).estate,notices=[];e.lots.forEach(function(lot){if(lot.owner!=='player'||lot.maintenance)return;rentableUnits(lot).forEach(function(unit){var listing=!unit.tenant&&unit.listing;if(!listing)return;listing.monthsListed++;var roll=Random?Random.seeded(state,'listing|'+lot.id+'|'+unit.floor+'|'+listing.monthsListed+'|'+state.months):(((state.months||0)*31+lot.id.charCodeAt(0)*7+Number(lot.id.slice(-2))*13+unit.floor*11+listing.monthsListed*17)%100),chance=Math.max(0,listing.chance-(lot.floorConstruction?10:0));if(roll>=chance)return;var _cat=tenantCategory(lot,unit.floor),defs=((tenantDefs[_cat]||tenantDefs.retail).filter(function(d){return tenantActive(d,state.year)}));if(!defs.length)defs=tenantDefs.retail;var def=defs[e.tenantSeq%defs.length];e.tenantSeq++;var starRoll=Random?Random.seeded(state,'tenant-star|'+e.tenantSeq+'|'+state.months,100):((e.tenantSeq*7)%100),star=starRoll<TENANT_STAR_RATE*100;
+  function settleListings(state){var e=ensure(state).estate,notices=[];e.lots.forEach(function(lot){if(lot.owner!=='player'||lot.maintenance)return;rentableUnits(lot).forEach(function(unit){var listing=!unit.tenant&&unit.listing;if(!listing)return;listing.monthsListed++;var roll=Random?Random.seeded(state,'listing|'+lot.id+'|'+unit.floor+'|'+listing.monthsListed+'|'+state.months):(((state.months||0)*31+lot.id.charCodeAt(0)*7+Number(lot.id.slice(-2))*13+unit.floor*11+listing.monthsListed*17)%100),chance=Math.max(0,listing.chance-(lot.floorConstruction?10:0));if(roll>=chance)return;var _cat=tenantCategory(lot,unit.floor),defs=((tenantDefs[_cat]||tenantDefs.retail).filter(function(d){return tenantDefActive(d,state.year)}));if(!defs.length)defs=tenantDefs.retail;var def=defs[e.tenantSeq%defs.length];e.tenantSeq++;var starRoll=Random?Random.seeded(state,'tenant-star|'+e.tenantSeq+'|'+state.months,100):((e.tenantSeq*7)%100),star=starRoll<TENANT_STAR_RATE*100;
         unit.tenant={id:'TENANT-'+e.tenantSeq,name:def.name,rent:listing.rent,monthsLeft:12,monthsHeld:0,occupancy:100,totalEarned:0,expansionHandled:false,rentStartsNext:true,star:star,baseRent:listing.rent};
         if(star){lot.trafficBonus=Math.min(.3,(lot.trafficBonus||0)+TENANT_STAR_TRAFFIC);notices.push(def.name+' 是小有名气的招牌店铺，为 '+lot.name+' 带来稳定客流')}delete unit.listing;e.tenantHistory.unshift({date:state.year+'年'+state.month+'月',type:'租户入驻',name:def.name,building:lot.name+' · '+unit.floor+'F',amount:0});notices.push(def.name+' 已签约入驻 '+lot.name+' '+unit.floor+'F')})});return notices}
   function resolveTenantExpansion(state,id,floor,choice,tenantId){if(choice===undefined){choice=floor;floor=null}var lot=find(state,id),unit=lot&&(floor?unitAt(lot,floor):rentableUnits(lot).find(function(x){return x.tenant&&x.tenant.expansion})),tenant=unit&&unit.tenant,request=tenant&&tenant.expansion;if(!lot||lot.owner!=='player'||!tenantActive(tenant)||!request||(tenantId!==undefined&&tenant.id!==tenantId)||['invest','decline'].indexOf(choice)<0)return {ok:false,message:'当前没有待处理的扩租申请'};var cost=tenant.rent*2,safety=(state.companyFinance&&state.companyFinance.safetyCash)||0,oldRent=tenant.rent;if(choice==='invest'){if(state.cash-cost<safety)return {ok:false,message:'改造后现金将低于安全线'};Cash.change(state, -((cost)), "租户扩建");tenant.rent=Math.round(oldRent*1.1/100)*100;tenant.monthsLeft+=6;state.rep=Math.min(100,(state.rep||0)+1)}else tenant.monthsLeft+=3;tenant.expansionHandled=true;delete tenant.expansion;state.estate.tenantHistory.unshift({date:state.year+'年'+state.month+'月',type:choice==='invest'?'批准扩租':'维持原租约',name:tenant.name,building:lot.name+' · '+unit.floor+'F',amount:choice==='invest'?-cost:0});return {ok:true,message:choice==='invest'?'扩租改造已批准，月租提升至 '+tenant.rent.toLocaleString()+' 元':'已维持原方案，租期延长 3 个月'}}

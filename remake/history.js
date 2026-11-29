@@ -96,19 +96,33 @@
     {id:'wifi7',name:'Wi-Fi 7 路由器',category:'网络设备',type:'hardware',platform:'terminal',from:2024,to:null,retail:999,rate:.56,desc:'面向新一代高吞吐低时延无线网络。'},
     {id:'spatial',name:'空间计算头显',category:'智能硬件',type:'hardware',platform:'terminal',from:2024,to:null,retail:2999,rate:.60,desc:'融合空间追踪、显示与交互。'},
     {id:'agentos',name:'AI 智能体平台',category:'生成式 AI',type:'software',platform:'cloud',from:2025,to:null,retail:2600,rate:.34,desc:'让模型调用工具并完成多步骤任务。'},
-    {id:'robotkit',name:'具身智能开发套件',category:'机器人',type:'hardware',platform:'terminal',from:2025,to:null,retail:9800,rate:.62,desc:'整合传感、控制与 AI 推理。'}
+    {id:'robotkit',name:'具身智能开发套件',category:'机器人',type:'hardware',platform:'terminal',from:2025,to:null,retail:9800,rate:.62,desc:'整合传感、控制与 AI 推理。'},
+    // 代理库断档补全：追加在末尾以保持既有产品的供应商分配稳定；可用性完全由 from/to 决定。
+    {id:'dtp',name:'桌面出版排版系统',category:'办公软件',type:'software',platform:'desktop',from:1990,to:2004,retail:1800,rate:.46,desc:'面向报刊、宣传册与商务文档的图文排版。'},
+    {id:'ups',name:'UPS 不间断电源',category:'电脑周边',type:'hardware',platform:'terminal',from:1990,to:null,retail:1250,rate:.60,desc:'为微机、服务器与网络设备提供断电保护。'},
+    {id:'dvd',name:'DVD 播放机',category:'影音设备',type:'hardware',platform:'terminal',from:1997,to:2009,retail:1500,rate:.60,desc:'面向家庭与商业展示的数字光盘影音设备。'},
+    {id:'mail',name:'企业邮件系统',category:'企业软件',type:'software',platform:'web',from:1997,to:2012,retail:2800,rate:.44,desc:'提供企业邮箱、通讯录与内部消息协作。'},
+    {id:'usb',name:'USB 接口扩展卡',category:'电脑配件',type:'hardware',platform:'desktop',from:1999,to:2010,retail:360,rate:.56,desc:'为早期兼容机补充 USB 外设连接能力。'},
+    {id:'pda',name:'PDA 掌上电脑',category:'移动终端',type:'hardware',platform:'mobile',from:1999,to:2012,retail:2200,rate:.61,desc:'用于日程、通讯录与移动办公的掌中终端。'},
+    {id:'blog',name:'博客发布系统',category:'互联网软件',type:'software',platform:'web',from:2004,to:2014,retail:1600,rate:.42,desc:'建设内容发布、评论与订阅驱动的博客站点。'},
+    {id:'dcamera',name:'便携式数码相机',category:'数码影像',type:'hardware',platform:'mobile',from:2004,to:2016,retail:2400,rate:.60,desc:'面向家庭、门店与内容制作的数字影像设备。'},
+    {id:'gps',name:'GPS 车载导航仪',category:'车载电子',type:'hardware',platform:'mobile',from:2006,to:2017,retail:1800,rate:.60,desc:'提供离线地图、路线规划与车载语音导航。'},
+    {id:'videoconf',name:'网络视频会议系统',category:'企业软件',type:'software',platform:'web',from:2006,to:2020,retail:4200,rate:.44,desc:'支持异地语音、视频与文档协同会议。'},
+    {id:'mobiledev',name:'移动应用开发工具',category:'开发工具',type:'software',platform:'mobile',from:2011,to:2022,retail:3800,rate:.42,desc:'用于移动应用构建、调试与版本发布。'},
+    {id:'tvbox',name:'智能电视盒子',category:'家庭影音',type:'hardware',platform:'terminal',from:2012,to:2024,retail:699,rate:.57,desc:'把网络视频与应用服务接入家庭电视。'}
   ];
   var supplierNames={hardware:['华星电子','长城机电','智联设备'],software:['晨光软件','远东数码','中科云联'],game:['银河互动','新星娱乐','启航游戏']};
-  // from 是游戏中的经销机会年份，不等于品牌在华设立公司或授予玩家官方代理权。
-  // 早期进口须经有经营权的外贸渠道；真实品牌只用于标识历史产品。
+  // from 是代理目录开放年份，to 是停止新签与供货的年份；to 当年清售，次年退出目录。
+  // 品牌产品按公开首发年份校准；1979 年首发的 Walkman 等早于游戏起点的产品从 1984 年起可代理。
+  // 早期进口须经有经营权的外贸渠道；真实品牌只用于标识历史产品，不代表授予玩家官方代理权。
   var overseasOffers={
-    importedAudio:{name:'进口便携录音设备',type:'消费电子',supplier:'外贸公司（委托进口）',country:'日本',from:1984,to:1996,fee:18000,cost:380,price:620,stability:82},
-    ibmPcAt:{name:'IBM PC-AT',type:'个人电脑',supplier:'合规进口渠道（模拟）',country:'美国',from:1985,to:1989,fee:50000,cost:6800,price:9200,stability:88},
-    sonyWalkman:{name:'Sony Walkman 随身听',type:'消费电子',supplier:'合规进口渠道（模拟）',country:'日本',from:1996,to:2000,fee:24000,cost:420,price:680,stability:91},
-    ibmThinkPad:{name:'IBM ThinkPad 笔记本',type:'个人电脑',supplier:'合规进口渠道（模拟）',country:'美国',from:1993,to:2005,fee:68000,cost:8500,price:11800,stability:87},
-    sonyPlayStation:{name:'Sony PlayStation 游戏机',type:'游戏主机',supplier:'合规进口渠道（模拟）',country:'日本',from:1995,to:2001,fee:48000,cost:1850,price:2600,stability:86},
-    windows95:{name:'Microsoft Windows 95',type:'办公软件',supplier:'合规进口渠道（模拟）',country:'美国',from:1996,to:2001,fee:32000,cost:360,price:580,stability:90},
-    appleIphone:{name:'Apple iPhone 智能手机',type:'移动终端',supplier:'合规进口渠道（模拟）',country:'美国',from:2009,to:null,fee:120000,cost:3700,price:5200,stability:84}
+    importedAudio:{name:'进口便携录音设备',type:'消费电子',supplier:'外贸公司（委托进口）',country:'日本',from:1984,to:1996,fee:18000,cost:380,price:620,stability:82,desc:'早期便携磁带与录音设备，通过外贸渠道进口。'},
+    ibmPcAt:{name:'IBM PC-AT',type:'个人电脑',supplier:'合规进口渠道（模拟）',country:'美国',from:1984,to:1989,fee:50000,cost:6800,price:9200,stability:88,desc:'1984 年发布的 286 个人电脑，面向办公与专业计算。'},
+    sonyWalkman:{name:'Sony Walkman 随身听',type:'消费电子',supplier:'合规进口渠道（模拟）',country:'日本',from:1984,to:2000,fee:24000,cost:420,price:680,stability:91,desc:'1979 年首发的便携磁带播放器；游戏开局时已上市。'},
+    ibmThinkPad:{name:'IBM ThinkPad 笔记本',type:'个人电脑',supplier:'合规进口渠道（模拟）',country:'美国',from:1992,to:2005,fee:68000,cost:8500,price:11800,stability:87,desc:'1992 年发布的商务笔记本系列，面向移动办公。'},
+    sonyPlayStation:{name:'Sony PlayStation 游戏机',type:'游戏主机',supplier:'合规进口渠道（模拟）',country:'日本',from:1994,to:2001,fee:48000,cost:1850,price:2600,stability:86,desc:'1994 年发布的初代光盘游戏主机。'},
+    windows95:{name:'Microsoft Windows 95',type:'办公软件',supplier:'合规进口渠道（模拟）',country:'美国',from:1995,to:2001,fee:32000,cost:360,price:580,stability:90,desc:'1995 年发布的桌面操作系统，2001 年结束支持。'},
+    appleIphone:{name:'Apple iPhone 智能手机',type:'移动终端',supplier:'合规进口渠道（模拟）',country:'美国',from:2007,to:null,fee:120000,cost:3700,price:5200,stability:84,desc:'2007 年发布的多点触控智能手机，融合通信与互联网服务。'}
   };
   var typeLabels={hardware:'硬件产品',software:'软件与服务',game:'游戏产品'};
   function product(id){return products.find(function(x){return x.id===id})||null}
@@ -121,9 +135,13 @@
   // 校准依据：商品零售价相对职工工资持续下降（1984 年一台兼容机约合 5.2 年人均工资，
   // 2020 年代同类产品不足 0.15 年），若销量容量固定不变，代理与自研路线的收入永远
   // 追不上同步上涨的人力成本。系数由长期经营诊断（43 年 / 23 条策略）校准。
-  var marketScaleAnchors=[[1984,1],[1990,1.12],[1995,1.28],[2000,1.48],[2005,1.72],[2010,2],[2015,2.28],[2020,2.52],[2026,2.68]];
+  // 2026-09-29 末期体验修复（方案 A，endgame 审查验证）：末段锚点上抬。
+  // 原 [2015,2.28],[2020,2.52],[2026,2.68] 与 priceIndex(5.97) 的比值从 2000 年起 26 年恒为 0.44，
+  // 末期 10 年 CAGR 仅 1.6%，纯守成无增长感。上抬后 2020s CAGR 2.4%→3.3%，
+  // 43 年全路线护栏实测 14/24 存活、领先 8.54×（<9 护栏）、goal chain 全过；2010 前不动，中期斜率影响 ≤3.5%。
+  var marketScaleAnchors=[[1984,1],[1990,1.12],[1995,1.28],[2000,1.48],[2005,1.72],[2010,2],[2015,2.36],[2020,2.90],[2026,3.20]];
   function marketScale(year){var y=Math.max(1984,Math.min(2026,Number(year)||1984));for(var i=1;i<marketScaleAnchors.length;i++){if(y<=marketScaleAnchors[i][0]){var a=marketScaleAnchors[i-1],b=marketScaleAnchors[i];return a[1]+(b[1]-a[1])*(y-a[0])/(b[0]-a[0])}}return marketScaleAnchors[marketScaleAnchors.length-1][1]}
-  function marketOffers(){var result=products.reduce(function(result,item,index){var suppliers=supplierNames[item.type],distributionLoad=item.type==='software'?.03:.04,rate=Math.min(.86,item.rate+distributionLoad),cost=Math.max(1,Math.round(item.retail*rate)),fee=Math.max(10000,Math.round(item.retail*(item.type==='software'?7:12)/1000)*1000);result[item.id]={name:item.name,type:item.category,supplier:suppliers[index%suppliers.length],from:item.from,to:item.to,fee:fee,cost:cost,price:item.retail,stability:82+(index%9),historyId:item.id};return result},{});return Object.assign(result,overseasOffers)}
-  function npcProduct(year,npcId,seed){var type=npcId==='chenxiao'?'software':npcId==='xinghe'||npcId==='beichen'?'hardware':null,pool=availableProducts(year).filter(function(x){return !type||x.type===type});if(!pool.length)return null;pool.sort(function(a,b){return b.from-a.from});var recent=pool.filter(function(x){return x.from>=Number(year)-4});pool=recent.length?recent:pool;var item=pool[Math.abs(Number(seed)||0)%pool.length],brands={xinghe:'星河',chenxiao:'晨光',yuandong:'远东',beichen:'北辰',huaxin:'华新'};return {id:item.id,name:(brands[npcId]||'新锐')+item.name,category:item.category,from:item.from}}
+  function marketOffers(){var result=products.reduce(function(result,item,index){var suppliers=supplierNames[item.type],distributionLoad=item.type==='software'?.03:.04,rate=Math.min(.86,item.rate+distributionLoad),cost=Math.max(1,Math.round(item.retail*rate)),fee=Math.max(10000,Math.round(item.retail*(item.type==='software'?7:12)/1000)*1000);result[item.id]={name:item.name,type:item.category,supplier:suppliers[index%suppliers.length],from:item.from,to:item.to,fee:fee,cost:cost,price:item.retail,stability:82+(index%9),historyId:item.id,desc:item.desc};return result},{});return Object.assign(result,overseasOffers)}
+  function npcProduct(year,npcId,seed,strategy,reference){var type=npcId==='chenxiao'?'software':npcId==='xinghe'||npcId==='beichen'?'hardware':null,pool=availableProducts(year).filter(function(x){return strategy==='platform'?x.type==='game':!type||x.type===type});if(reference&&strategy!=='platform'){var same=pool.filter(function(x){return x.category===reference.category});if(!same.length&&reference.productType){var type=reference.productType==='game-pc'||reference.productType==='game-gameconsole'?'game':reference.productType==='hardware-pc'?'hardware':reference.productType;same=pool.filter(function(x){return x.type===type&&(reference.productType!=='hardware-game'||x.category==='游戏主机')})}if(same.length)pool=same}if(!pool.length)return null;pool.sort(function(a,b){return b.from-a.from});var recent=pool.filter(function(x){return x.from>=Number(year)-4});pool=recent.length?recent:pool;var item=pool[Math.abs(Number(seed)||0)%pool.length],brands={xinghe:'星河',chenxiao:'晨光',yuandong:'远东',beichen:'北辰',huaxin:'华新'};return {id:item.id,name:(brands[npcId]||'新锐')+item.name,category:item.category,type:item.type,platform:item.platform,from:item.from}}
   window.HistoryGame={technologies:technologies,products:products,typeLabels:typeLabels,product:product,isAvailable:isAvailable,availableProducts:availableProducts,researchOptions:researchOptions,currentTechnology:currentTechnology,nextTechnology:nextTechnology,marketOffers:marketOffers,npcProduct:npcProduct,marketScale:marketScale};
 })();

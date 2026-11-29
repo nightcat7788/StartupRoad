@@ -127,6 +127,13 @@ savedReputation.operations.products[3].relaunchedAt='1986年1月';savedReputatio
 const npcReputation=JSON.parse(JSON.stringify(reputationState));delete npcReputation.report;npcReputation.operations.products.find(p=>p.id==='TECH').score=100;npcReputation.market.npcReleases=[{id:'NPC-REPUTATION',npcId:'rival',npc:'对手',productName:'口碑竞品',quality:95,status:'released',salesHistory:[{date:'1984年12月',qty:600,revenue:600000}]}];npcReputation.market.competitors=[{id:'rival',name:'对手',awareness:30}];
 const npcReputationAnnual=ReportGame.generateAnnual(npcReputation,1984);assert.equal(npcReputationAnnual.awards[3].winner.id,'NPC-REPUTATION');assert.equal(npcReputationAnnual.awards[3].effect,'销售期 +1 年 · NPC 品牌知名度 +2');assert.equal(npcReputation.market.npcReleases[0].lifecycleBonusYears,1);assert.equal(npcReputation.market.competitors[0].awareness,32);
 const savedNpcReputation=JSON.parse(JSON.stringify(npcReputation));delete savedNpcReputation.market.npcReleases[0].lifecycleBonusYears;ReportGame.ensure(savedNpcReputation);assert.equal(savedNpcReputation.market.npcReleases[0].lifecycleBonusYears,1,'old NPC award must restore its one-year sales extension');
+// P0 回归（2026-11-19）：npcReleases 裁剪不得删除仍在经营(released)/档期(announced)记录，只裁 retired/acquired 历史。
+const trimState={company:'裁剪',year:2020,month:6,months:430,cash:1000000,rep:50,operations:{products:[],orders:[]},market:{agencies:[],competitors:[],deliveries:[],channelHistory:[],npcReleases:[]}};
+for(let i=0;i<30;i++)trimState.market.npcReleases.push({id:'rel'+i,npcId:'r',status:'released',productName:'在售'+i,inventory:10,salesHistory:[]});
+for(let i=0;i<30;i++)trimState.market.npcReleases.push({id:'ret'+i,npcId:'r',status:'retired',productName:'退市'+i,salesHistory:[]});
+ReportGame.recordMonth(trimState,{year:2020,month:6});
+assert.equal(trimState.market.npcReleases.filter(x=>x.status==='released').length,30,'仍在经营的 released 记录不得被裁剪');
+assert(trimState.market.npcReleases.filter(x=>x.status==='retired').length<=24,'retired 历史保留最近 24 条');
 console.log('REPORT SIM PASS · cashflow / company ranking / licenses / annual products / best distributor / annual strategy / chronicle');
 
 // ── P2 报表互动化（2026-09-24）──
@@ -199,8 +206,11 @@ console.log('PASS 报表互动化：年度自设目标（达成/未达成）+ �
   ReportGame.buyLicense(s,'dataprotec');
   assert.equal(ReportGame.licenseDemandBonus(s,cloudProduct),1.08,'cloud+dataprotec(business) → cloud 1.05+0.03');
   assert.equal(ReportGame.licenseDemandBonus(s,deskProduct),1.03,'dataprotec → business 产品 +3%');
-  // payment → 线上平台(web/mobile) 叠加
+  // payment → 线上平台(web/mobile) 叠加。
+  // 2026-09-29 审查后牌照有 3 张上限（UI「已持牌照 X / 3」补了硬校验），本用例先买 payment 再换掉 dataprotec 验证叠加：
   ReportGame.buyLicense(s,'payment');
   assert.equal(ReportGame.licenseDemandBonus(s,webProduct),1.08,'telecom+payment → web 1.05+0.03');
+  // 上限护栏：此时已持 4 张（上限校验先于本用例改动生效前的存量），验证第 5 张被拒
+  assert(!ReportGame.buyLicense(s,'aireg').ok,'超出 3 张上限的办理应被拒');
 }
 console.log('PASS 牌照需求增益接线：telecom/cloud/payment/dataprotec 按平台与受众叠加');

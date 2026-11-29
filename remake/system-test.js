@@ -53,22 +53,29 @@ assert(!SystemGame.claimGoal(starter,'team').ok);
 starter.market.agencies.push({id:'agency',inventory:0,sold:0});assert.equal(SystemGame.goals(starter).current.id,'business','仅签约未售出不能视作完成首笔回款');
 starter.market.agencies[0].inventory=20;assert.equal(SystemGame.goals(starter).current.id,'business','备货未交付仍无回款，business 未完成');
 starter.market.agencies[0].sold=5;assert.equal(SystemGame.goals(starter).current.id,'strategy','首笔代理销售完成即视为首笔回款');
+// 2026-09-29 回归：纯商业项目路线。项目交付条目没有 text 字段（结构是 name/date/reward/ok/...），
+// 曾因 test 里写成 /项目|交付/.test(x.text||'') 永不匹配，纯项目路线卡死在起步阶段。
+starter.market.agencies[0].sold=0;
+starter.history.push({name:'XX 管理系统',date:'1984年5月',reward:80000,ok:true});
+assert.equal(SystemGame.goals(starter).current.id,'strategy','项目交付回款（ok:true）即完成首笔回款，不依赖 text 字段');
+starter.history[0].ok=false;assert.equal(SystemGame.goals(starter).current.id,'business','项目逾期（ok:false）不算首笔回款');
+starter.history.length=0;starter.market.agencies[0].sold=5;
 starter.operations.lastFocusPeriod='1984-1';assert.equal(SystemGame.goals(starter).current.id,'month');
 // 起步 4 步做完之后必须继续给出下一阶段目标，否则第 1 个月之后 42 年没有"下一步"。
 starter.months=1;assert.equal(SystemGame.goals(starter).stage.id,'growth','起步完成后应推进到立足市场阶段');
-assert.equal(SystemGame.goals(starter).current.id,'campaign-1','立足市场先引导投放第一轮广告');
+assert.equal(SystemGame.goals(starter).current.id,'orders-3','立足市场先引导完成三笔客户订单');
 assert.equal(SystemGame.goals(starter).stage.count,4);
 assert(!SystemGame.goals(starter).allDone);
 state.operations.products.push({name:'启示终端'});assert.equal(SystemGame.goals(state).done,2);
 // 阶段链必须能一路推进到行业领袖：每阶段的判定都要能真实达成，不能有写死的死目标。
 const chain={cash:100000,rep:10,staff:0,months:0,history:[],estate:{lots:[]},companyFinance:{overseasChannels:[],overseasVentures:[]},
-  market:{agencies:[],dealers:[],store:{level:1},share:0,awareness:0},operations:{products:[],project:null,history:[],lastFocusPeriod:'1984-1'}};
+  market:{agencies:[],dealers:[],deliveries:[],store:{level:1},share:0,awareness:0},operations:{products:[],project:null,history:[],lastFocusPeriod:'1984-1'}};
 SystemGame.ensure(chain);
 assert.equal(SystemGame.goals(chain).stage.id,'startup');
 chain.staff=8;chain.months=12;chain.operations.products=[{status:'active'}];
 assert.equal(SystemGame.goals(chain).stage.id,'growth','起步四项完成即进入立足市场');
-assert.equal(SystemGame.goals(chain).current.id,'campaign-1','广告目标在前，未投放时优先引导');
-chain.market.campaigns=[{status:'completed'}];
+assert.equal(SystemGame.goals(chain).current.id,'orders-3','订单目标在前，未完成交付时优先引导');
+chain.market.deliveries=[{id:'D1'},{id:'D2'},{id:'D3'}];
 chain.market.dealers=[{id:'d1'}];assert.equal(SystemGame.goals(chain).current.id,'net-worth-1');
 chain.cash=1500000;assert.equal(SystemGame.goals(chain).stage.id,'scale','立足市场四项完成即进入规模扩张');
 chain.estate.lots=[{owner:'player',floors:1},{owner:'player'}];
@@ -76,17 +83,16 @@ assert.equal(SystemGame.goals(chain).current.id,'market-15');
 chain.market.share=15;assert.equal(SystemGame.goals(chain).current.id,'net-worth-2');
 chain.cash=4000000;assert.equal(SystemGame.goals(chain).stage.id,'legacy','规模扩张四项完成即进入行业领袖');
 assert.equal(SystemGame.goals(chain).current.id,'park-3');
-chain.estate.lots.push({owner:'player'});assert.equal(SystemGame.goals(chain).current.id,'ipo');
-chain.companyFinance.publicCompany={publicPct:25};assert.equal(SystemGame.goals(chain).current.id,'brand-70');
+chain.estate.lots.push({owner:'player'});assert.equal(SystemGame.goals(chain).current.id,'own-sales-1000');
+chain.operations.products=[{status:'active',sold:1000}];assert.equal(SystemGame.goals(chain).current.id,'brand-70');
 chain.market.awareness=70;chain.market.share=25;assert.equal(SystemGame.goals(chain).current.id,'net-worth-3');
 chain.cash=10000000;assert(SystemGame.goals(chain).allDone,'全部阶段完成后应标记 allDone');
-// 每个目标都要有替代达成路径，避免纯代理 / 纯地产路线被永久卡住。
-// 2026-09-29 目标链改版（GPT onboarding 方案 + 闸门修正）：growth[0]=campaign-1（广告），
-// main-product 保留双替代：自研产品发布，或单款代理累计 500 件（纯代理路线的里程碑）。
+// 精简目标链保留替代达成路径，避免纯代理 / 纯地产路线被永久卡住。
+// growth[0]=orders-3（真实交付），main-product 保留自研、代理销量与自有楼宇替代。
 const alt={cash:100000,rep:10,staff:8,months:12,history:[],estate:{lots:[]},companyFinance:{overseasChannels:[],overseasVentures:[]},
-  market:{agencies:[{status:'active',sold:500}],campaigns:[{status:'completed'}],dealers:[],store:{level:1},share:0,awareness:0},operations:{products:[],project:null,history:[],lastFocusPeriod:'1984-1'}};
+  market:{agencies:[{status:'active',sold:500}],deliveries:[{id:'D1'},{id:'D2'},{id:'D3'}],campaigns:[],dealers:[],store:{level:1},share:0,awareness:0},operations:{products:[],project:null,history:[],lastFocusPeriod:'1984-1'}};
 SystemGame.ensure(alt);
-assert(SystemGame.goals(alt).stages[1].items[0].complete,'纯代理路线做完广告也算立足市场首项');
+assert(SystemGame.goals(alt).stages[1].items[0].complete,'纯代理路线完成三笔交付即完成立足市场首项');
 assert(SystemGame.goals(alt).stages[1].items.some(x=>x.id==='main-product'&&x.complete),'代理路线靠累计销量 500 件也算形成主营业务');
 alt.estate.lots=[{owner:'player',floors:1}];alt.market.agencies=[];
 SystemGame.ensure(alt);
@@ -131,12 +137,10 @@ assert(SystemGame.messages(JSON.parse(JSON.stringify(state))).find(x=>x.id===not
 state.companyFinance.governance={pending:[{id:'REQ-1-1',title:'研发设备专项投入',department:'研发部',amount:18000,expires:2,status:'pending'},{id:'REQ-1-2',status:'approved'}]};
 state.operations.project={id:'RD-1',name:'测试终端',status:'review',milestone:'prototype'};
 const businessBefore=JSON.stringify([state.companyFinance,state.operations,state.cash]);
-let approval=SystemGame.messages(state).find(x=>x.target==='governance');
-assert(approval&&approval.actionable&&approval.referenceId==='REQ-1-1','待审批消息直达对应申请');
-assert.equal(SystemGame.messages(state).filter(x=>x.target==='governance').length,1);
+assert(!SystemGame.messages(state).some(x=>x.target==='governance'),'精简模式不再生成权限审批待办');
 let milestone=SystemGame.messages(state).find(x=>x.target==='research');
 assert(milestone&&milestone.actionable,'等待研发决策必须进入待办');
-SystemGame.markRead(state,milestone.id);SystemGame.markRead(state,approval.id);
+SystemGame.markRead(state,milestone.id);
 assert.equal(JSON.stringify([state.companyFinance,state.operations,state.cash]),businessBefore,'生成和阅读消息不改变业务状态');
 assert(SystemGame.messages(JSON.parse(JSON.stringify(state))).find(x=>x.id===milestone.id).read);
 assert(milestone.title.includes('原型评审'));
@@ -144,7 +148,7 @@ state.operations.project.prototypeReview='continue';
 const featureTask=SystemGame.messages(state).find(x=>x.target==='research');
 assert(featureTask&&!featureTask.read&&featureTask.id!==milestone.id,'原型评审后的功能取舍也是独立待办');
 state.companyFinance.governance.pending[0].status='expired';
-assert(!SystemGame.messages(state).some(x=>x.target==='governance'),'审批结束后旧待办消失');
+assert(!SystemGame.messages(state).some(x=>x.target==='governance'),'审批历史不会重新进入待办');
 state.operations.project.status='developing';state.operations.project.milestone=null;
 assert(!SystemGame.messages(state).some(x=>x.id===milestone.id));
 state.operations.project.status='review';state.operations.project.milestone='testing';

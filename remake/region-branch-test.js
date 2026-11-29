@@ -102,4 +102,27 @@ function fresh(year) {
   assert.ok(!s.estate.branches.length, '欠租分部自动关停');
 }
 
-console.log('region-branch: OK · 单项增益 + 筹备期 + 限额 + 封顶 + 消费点联动 + 欠租关停');
+// ── 8. 旧档序列恢复与重复 ID 修复 ──
+{
+  const s=fresh(1990);
+  s.estate.branches=[{id:'BR-2',region:'business',regionName:'商务中心',kind:'sales',kindName:'销售分部',pending:0,rent:0}];
+  delete s.estate.branchSeq;
+  EstateGame.ensure(s);
+  assert(EstateGame.openBranch(s,'university','research').ok);
+  assert.deepEqual(s.estate.branches.map(x=>x.id),['BR-2','BR-3'],'稀疏旧档必须从最大编号继续，而非数组长度');
+  assert(EstateGame.closeBranch(s,'BR-2').ok);
+  assert.deepEqual(s.estate.branches.map(x=>x.id),['BR-3'],'关闭旧分部不得误删新分部');
+}
+{
+  const s=fresh(1990);
+  s.estate.branches=[
+    {id:'BR-2',region:'business',regionName:'商务中心',kind:'sales',kindName:'销售分部',pending:0,rent:0},
+    {id:'BR-2',region:'university',regionName:'高校区',kind:'research',kindName:'研发分部',pending:0,rent:0}
+  ];
+  EstateGame.ensure(s);
+  assert.equal(new Set(s.estate.branches.map(x=>x.id)).size,2,'已有重复 ID 必须在载入时修复');
+  assert(EstateGame.closeBranch(s,s.estate.branches[1].id).ok);
+  assert.equal(s.estate.branches.length,1,'关闭一个重复 ID 分部后必须保留另一个');
+}
+
+console.log('region-branch: OK · 单项增益 + 筹备期 + 限额 + 封顶 + 消费点联动 + 欠租关停 + 旧档 ID 防重');

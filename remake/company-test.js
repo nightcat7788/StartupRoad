@@ -7,6 +7,9 @@ require('./company.js');
 const state={year:1984,month:1,months:1,cash:300000,rep:20,estate:{lots:[{owner:'player',floors:1,use:'hq'}]},operations:{products:[],orders:[{balance:60000,monthsLeft:1}]},market:{agencies:[],relations:10},talent:{employees:[{salary:10000}]}};
 CompanyGame.ensure(state);
 assert.equal(CompanyGame.assets(state).property,202000);
+// 地产估值年代化回归（2026-11-19）：assets→estate.value 必须传 state.year，否则永远按 1984 地价（漏传曾致地产低估 8.5×）。
+const laterState=JSON.parse(JSON.stringify(state));laterState.year=2020;laterState.month=6;
+assert(CompanyGame.assets(laterState).property>202000,'2020 年地产估值应高于 1984 年（漏传年份会卡在 1984）');
 state.operations.products.push({id:'COST-CHECK',type:'hardware',price:3000,inventory:10});
 const inventoryCostValue=CompanyGame.assets(state).inventory;
 assert.equal(inventoryCostValue,10*(820+620+120));

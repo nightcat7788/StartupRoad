@@ -445,10 +445,10 @@ body:has(#dialog-mask:not([hidden])) {
 /* 经营室 5 个标签在窄屏排满一行（2026-09-25）：上面按通用规则落到 3 列，
    5 个标签变成 3+2 并出现孤行；经营室只有 5 个标签，78px 宽足够放下 4 个汉字。 */
 @media (min-width: 361px) and (max-width: 760px) {
-  .module-tabs.operations-tabs { grid-template-columns:repeat(5,minmax(0,1fr)); }
+  .module-tabs.operations-tabs { grid-template-columns:repeat(4,minmax(0,1fr)); }
 }
 @media (max-width: 360px) {
-  .module-tabs.operations-tabs { grid-template-columns:repeat(5,minmax(0,1fr)); }
+  .module-tabs.operations-tabs { grid-template-columns:repeat(4,minmax(0,1fr)); }
 }
 
 /* 第四档「自有总部」加入后方案卡变 4 张（2026-09-27）：
@@ -512,3 +512,101 @@ body:has(#dialog-mask:not([hidden])) {
 #workspace .campaign-ch-risk.risk-较低{background:#1f7a3f}
 #workspace .campaign-ch-risk.risk-中等{background:#c8901e}
 #workspace .campaign-ch-risk.risk-较高{background:#b53a3a}
+
+
+/* 自研四线分类：非游戏产品线不显示内容题材选择。 */
+.setup-fields label[hidden]{display:none!important}
+#product-content-field small{display:block;margin-top:4px;color:var(--muted);font-size:10px;line-height:1.5}
+
+
+/* NPC 自研产品合作：并入代理页，不增加独立导航。 */
+.npc-product-market{margin-top:12px}
+.npc-product-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px}
+.npc-product-offer{min-width:0;padding:12px;border:1px solid var(--line);border-radius:8px;background:#f7fbff}
+.npc-product-offer header{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.npc-product-offer header b,.npc-product-offer header small{display:block;overflow-wrap:anywhere}
+.npc-product-offer header small{margin-top:4px;color:var(--muted)}
+.npc-product-offer dl{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:12px 0}
+.npc-product-offer dl div{padding:7px;border-radius:5px;background:#fff}
+.npc-product-offer dt{color:var(--muted);font-size:10px}
+.npc-product-offer dd{margin:3px 0 0;color:var(--blue);font-weight:800}
+.npc-product-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.npc-product-actions button{min-height:44px;border:1px solid var(--blue);border-radius:6px;background:#fff;color:var(--blue);font-weight:800;cursor:pointer}
+.npc-product-actions button:last-child{background:var(--blue);color:#fff}
+.npc-product-actions button:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:760px){.npc-product-grid{grid-template-columns:minmax(0,1fr)}}
+
+
+/* 新版本反馈轮：产品角色 / 谱系 / 直接竞争，全部只读派生。 */
+.product-feedback-v2{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.product-feedback-v2 article{min-width:0;padding:13px;border:1px solid #c7def2;border-radius:8px;background:#f5faff}
+.product-feedback-v2 article small,.product-feedback-v2 article h3,.product-feedback-v2 article p{display:block}
+.product-feedback-v2 article small{color:var(--muted);font-size:10px}
+.product-feedback-v2 article h3{margin:5px 0;color:#08418f;font-size:15px;overflow-wrap:anywhere}
+.product-feedback-v2 article p{margin:5px 0;color:#526f91;font-size:11px;line-height:1.55}
+.product-feedback-v2 article b{display:block;color:#0755d2;font-size:11px;line-height:1.55}
+.product-feedback-v2 .product-role-warn,.product-feedback-v2 .product-competition-warn{border-color:#e7bd79;background:#fff9ed}
+.product-feedback-v2 .product-role-good,.product-feedback-v2 .product-competition-good{border-color:#a6d9c3;background:#f0faf5}
+.product-feedback-v2 .product-role-muted,.product-feedback-v2 .product-competition-muted{background:#f2f5f8}
+@media(max-width:900px){.product-feedback-v2{grid-template-columns:minmax(0,1fr)}}
+
+/* 内容轮：立项新鲜度、主机生态与非强制产品组合观察。 */
+.concept-preview>.product-freshness-v2{grid-column:1/-1}
+.product-freshness-v2{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-width:0;padding:10px 12px;border:1px solid #c7def2;border-radius:8px;background:#f5faff;line-height:1.5}
+.product-freshness-v2>b{flex:0 0 auto;padding:2px 8px;border-radius:10px;background:#e3efff;color:#0755d2;font-size:12px}
+.product-freshness-v2>span{flex:1 1 280px;min-width:0;color:#274b7f;font-size:12px;overflow-wrap:anywhere}
+.product-freshness-v2>small{flex:1 1 100%;color:var(--muted);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.product-start-dialog>.product-freshness-v2{margin:12px 0}
+
+.console-ecosystem-v2{min-width:0;padding:13px;border:1px solid #c7def2;border-radius:8px;background:#f5faff}
+.console-ecosystem-v2>header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;min-width:0}
+.console-ecosystem-v2>header>div{min-width:0}
+.console-ecosystem-v2>header small{color:var(--muted);font-size:12px}
+.console-ecosystem-v2>header h3{margin:4px 0 0;color:#08418f;font-size:16px;overflow-wrap:anywhere}
+.console-ecosystem-v2>header>span{flex:0 0 auto;padding:3px 9px;border-radius:11px;background:#e3efff;color:#0755d2;font-size:12px;font-weight:800}
+.console-ecosystem-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-top:12px}
+.console-ecosystem-metrics>span{min-width:0;padding:9px;border:1px solid #d7e5f3;border-radius:6px;background:#fff;color:var(--muted);font-size:12px}
+.console-ecosystem-metrics b{display:block;margin-top:4px;color:#0755d2;font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.console-ecosystem-reason{margin:10px 0 0;color:#526f91;font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.console-ecosystem-games{display:grid;gap:6px;margin:10px 0 0;padding:0;list-style:none}
+.console-ecosystem-games li{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;padding:8px 10px;border:1px solid #d7e5f3;border-radius:6px;background:#fff}
+.console-ecosystem-games li>div{min-width:0}
+.console-ecosystem-games b,.console-ecosystem-games small{display:block;overflow-wrap:anywhere}
+.console-ecosystem-games b{color:#174585;font-size:12px}
+.console-ecosystem-games small{margin-top:3px;color:var(--muted);font-size:12px;line-height:1.45}
+.console-ecosystem-games em{flex:0 0 auto;color:#526f91;font-size:12px;font-style:normal}
+.console-ecosystem-empty{margin:10px 0 0;padding:10px;border:1px dashed #d8bd84;border-radius:6px;background:#fff9ed;color:#8a5a08;font-size:12px;line-height:1.5}
+.console-ecosystem-v2>footer{margin-top:10px;padding-top:10px;border-top:1px solid #d7e5f3}
+.console-ecosystem-v2>footer>b{color:#08418f;font-size:12px}
+.console-ecosystem-v2>footer>p{margin:4px 0 0;color:#526f91;font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+
+.portfolio-guidance-v2{min-width:0;margin:0 0 12px}
+.portfolio-guidance-v2>div:last-child{display:grid;gap:8px;padding:12px}
+.portfolio-guidance-v2 article{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;min-width:0;padding:11px 12px;border:1px solid #c7def2;border-left:3px solid #75a9dd;border-radius:8px;background:#f5faff}
+.portfolio-guidance-v2 article>div{min-width:0}
+.portfolio-guidance-v2 h3{margin:0;color:#08418f;font-size:14px;overflow-wrap:anywhere}
+.portfolio-guidance-v2 p{margin:5px 0 0;color:#526f91;font-size:12px;line-height:1.55;overflow-wrap:anywhere}
+.portfolio-guidance-v2 button{min-width:112px;min-height:44px;padding:8px 14px;border:1px solid var(--blue);border-radius:6px;background:#fff;color:var(--blue);font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.portfolio-guidance-v2 button:hover{background:#eaf4ff}
+.portfolio-guidance-v2 button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.portfolio-guidance-v2 .portfolio-guidance-good{border-left-color:#54ad89;background:#f0faf5}
+.portfolio-guidance-v2 .portfolio-guidance-warn{border-left-color:#d59a3c;background:#fff9ed}
+.portfolio-guidance-v2 .portfolio-guidance-danger{border-left-color:#c46a6a;background:#fff5f5}
+@media(max-width:900px){.console-ecosystem-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){
+  .product-freshness-v2{align-items:flex-start}
+  .product-freshness-v2>span{flex-basis:100%}
+  .console-ecosystem-v2>header,.console-ecosystem-games li{display:grid;grid-template-columns:minmax(0,1fr)}
+  .console-ecosystem-v2>header>span,.console-ecosystem-games em{justify-self:start}
+  .console-ecosystem-metrics,.portfolio-guidance-v2 article{grid-template-columns:minmax(0,1fr)}
+  .portfolio-guidance-v2 button{width:100%;min-width:0;min-height:44px}
+}
+
+/* v1.1 竞争反应与产品换代 */
+.release-decision-reason{margin:10px 0;padding:10px 12px;border-radius:7px;background:#edf6ff;color:#315b89;font-size:12px;line-height:1.6}
+.release-decision-card>span{min-height:118px}
+.npc-product-reaction{display:block;margin-top:5px;color:#8b5b12;line-height:1.5}
+@media(max-width:760px){.release-decision-card>span{min-height:0}.release-decision-card{min-height:44px}}
+
+/* 发布弹窗为右上角关闭按钮预留空间，避免遮挡评审分。 */
+.product-release-title{padding-right:48px}

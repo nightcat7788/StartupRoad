@@ -3,6 +3,7 @@
 // 此前线上就是这个症状——年报"这一年"短评整段显示函数源码。本测试跑完整
 // 真实路径：新建公司（公司名+CEO 名都必须填）→ 12 月月结生成年报 → 打开年报页。
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict'),{spawn}=require('node:child_process'),{pathToFileURL}=require('node:url');
+const chromePath=require('./chrome-path.cjs');
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 class CDP{
   constructor(url){this.id=0;this.pending=new Map();this.errors=[];this.ws=new WebSocket(url);this.ws.onmessage=event=>{const message=JSON.parse(event.data);if(message.id){const pending=this.pending.get(message.id);if(pending){this.pending.delete(message.id);message.error?pending.reject(Error(message.error.message)):pending.resolve(message.result)}}else if(message.method==='Runtime.exceptionThrown')this.errors.push(message.params.exceptionDetails.exception?.description||message.params.exceptionDetails.text)}}
@@ -12,7 +13,7 @@ class CDP{
 }
 (async()=>{
   const profile=fs.mkdtempSync(path.join(os.tmpdir(),'zgc-annual-guard-'));
-  const browser=spawn(process.env.CHROME_BIN||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
+  const browser=spawn(chromePath(),['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
   let client;
   try{
     let port;

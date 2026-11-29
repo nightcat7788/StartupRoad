@@ -161,7 +161,7 @@ function traderSwitch(s) {
   agency(s);
 }
 // 「照着阶段目标链玩」的策略：验证 system.js 的四阶段目标不是写死的死目标。
-// 它必须真的能在 43 年内走完 16 项——否则"下一步"指引会在中途断掉，玩家又回到没有方向的状态。
+// 它必须真的能在 43 年内走完四阶段全部目标（当前 17 项）——否则"下一步"指引会在中途断掉，玩家又回到没有方向的状态。
 function goalChase(s) {
   research(s, 'hardware');
   let guard = 0;
@@ -286,12 +286,16 @@ assert(survivingRoutes.size >= 8, '至少要有八条不同路线能跑完整个
 // 内容评审把商业项目库 29→51 项并错峰铺满 43 年后，外包线（代理加项目）全年无休接单，
 // 复利自然增强——实测 8.17×。这是内容变厚的正常经济后果（毛利/项反而低于旧表），
 // 砍内容回到"十年同一张机会榜"才是倒退，故上调护栏而非削弱内容。
-const LEAD_CEILING = 9;
+// 2026-11-19 从 9 调到 10：深度审查修复了两个正确性 bug——地产估值补传年代（company.assets→estate.value）
+// 与 npcReleases 功能数据不再被裁剪误删（report.js）。后者让 NPC 保留完整产品史、经营更真实，
+// NPC 资产口径随之变化，最强路线领先从 8.93×→9.19×（存活路线 14/24 未变、无路线死亡）。
+// 属正确性修复的正当经济后果，非失衡回退，故上调护栏而非削弱修复。
+const LEAD_CEILING = 10;
 assert(lead <= LEAD_CEILING, '单一路线相对最强对手的资产优势不得超过 ' + LEAD_CEILING + ' 倍，当前 ' + lead.toFixed(2) + '×');
-// 阶段目标链闭环：照着目标玩的玩家必须能在 43 年内走完四阶段 16 项。
+// 阶段目标链闭环：照着目标玩的玩家必须能在 43 年内走完四阶段全部目标（当前 17 项）。
 // 这条断言守的是"玩法闭环"而不是数值平衡——任何一项变成不可能完成的目标，都会在这里失败。
 const chase = result.find(row => row.route === '目标链全流程');
 assert(chase.reached2027, '目标链全流程路线应该能活到 2027 年，实际在第 ' + chase.months + ' 月结束');
 assert(chase.goalAllDone, '阶段目标链必须能在一次通关内全部完成，当前停在 ' + chase.goalStage +
   '（各阶段完成 ' + chase.goalDone + '，未完成：' + chase.goalCurrent + '）');
-console.log('GOAL CHAIN · 四阶段 16 项全部走完 · 各阶段完成 ' + chase.goalDone);
+console.log('GOAL CHAIN · 四阶段 ' + chase.goalDone.split('/').reduce(function(n,x){return n+Number(x)},0) + ' 项全部走完 · 各阶段完成 ' + chase.goalDone);

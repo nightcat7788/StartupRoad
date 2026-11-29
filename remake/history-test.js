@@ -20,13 +20,33 @@ assert(HistoryGame.isAvailable(HistoryGame.product('agentos'),2025));
 assert(!HistoryGame.availableProducts(1984).some(function(x){return /3G|4G|5G|AI|智能手机|互联网/.test(x.name)}));
 assert(HistoryGame.researchOptions(2026).every(function(x){return HistoryGame.isAvailable(x,2026)}));
 assert.equal(Object.keys(HistoryGame.marketOffers()).length,HistoryGame.products.length+7);
+const agencyOffers=HistoryGame.marketOffers();
+const catalogAdditions={1990:['dtp','ups'],1997:['dvd','mail'],1999:['usb','pda'],2004:['blog','dcamera'],2006:['gps','videoconf'],2011:['mobiledev'],2012:['tvbox']};
+assert.equal(Object.keys(agencyOffers).length,92,'代理库应包含 85 款通用产品和 7 款进口产品');
+for(const [year,ids] of Object.entries(catalogAdditions))for(const id of ids){
+  assert(agencyOffers[id],id+' 应加入代理目录');
+  assert(MarketGame.availableOffers({year:Number(year)}).some(entry=>entry.id===id),id+' 应在 '+year+' 年补入代理目录');
+}
+for(const [id,offer] of Object.entries(agencyOffers)){
+  assert(typeof offer.desc==='string'&&offer.desc.length>=8,id+' 必须有面向玩家的产品简介');
+  assert(Number.isInteger(offer.from)&&offer.from>=1984,id+' 必须有有效的代理开放年份');
+  assert(offer.to==null||(Number.isInteger(offer.to)&&offer.to>offer.from),id+' 退市年份必须晚于开放年份');
+  for(let year=1984;year<=2026;year++){
+    const listed=MarketGame.availableOffers({year}).some(entry=>entry.id===id);
+    assert.equal(listed,HistoryGame.isAvailable(offer,year),id+' 在 '+year+' 年的代理可用性必须服从历史时间线');
+  }
+}
 assert(MarketGame.availableOffers({year:1984}).some(function(x){return x.id==='importedAudio'}));
-assert(!MarketGame.availableOffers({year:1984}).some(function(x){return x.id==='sonyWalkman'}));
-assert(!MarketGame.availableOffers({year:1984}).some(function(x){return x.id==='ibmPcAt'||x.id==='windows95'}));
-assert(MarketGame.availableOffers({year:1996}).some(function(x){return x.id==='windows95'||x.id==='sonyPlayStation'}));
+assert(MarketGame.availableOffers({year:1984}).some(function(x){return x.id==='sonyWalkman'}));
+assert(MarketGame.availableOffers({year:1984}).some(function(x){return x.id==='ibmPcAt'}));
+assert(!MarketGame.availableOffers({year:1984}).some(function(x){return x.id==='windows95'}));
+assert(MarketGame.availableOffers({year:1992}).some(function(x){return x.id==='ibmThinkPad'}));
+assert(MarketGame.availableOffers({year:1994}).some(function(x){return x.id==='sonyPlayStation'}));
+assert(MarketGame.availableOffers({year:1995}).some(function(x){return x.id==='windows95'}));
 assert(MarketGame.availableOffers({year:1996}).some(function(x){return x.id==='sonyWalkman'}));
 assert(!MarketGame.availableOffers({year:2005}).some(function(x){return x.id==='ibmThinkPad'}));
-assert(MarketGame.availableOffers({year:2009}).some(function(x){return x.id==='appleIphone'}));
+assert(MarketGame.availableOffers({year:2007}).some(function(x){return x.id==='appleIphone'}));
+assert(!MarketGame.availableOffers({year:2000}).some(function(x){return x.id==='sonyWalkman'}),'Walkman 应在 2000 年停止新签与供货');
 assert(HistoryGame.npcProduct(1984,'beichen',0).name.startsWith('北辰'));
 assert(HistoryGame.npcProduct(1984,'huaxin',0).name.startsWith('华新'));
 

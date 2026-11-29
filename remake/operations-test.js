@@ -319,6 +319,7 @@ assert(OperationsGame.commercialProjectOffers({year:2009}).length>=5,'2009 商�
  assert.equal(forecast.forecastPercent,100);
  assert.equal(forecast.onTime,true);
  require('./company.js');
+ s.companyFinance.safetyCash=0; // 本例只验证交付预测，不触发现金安全线预警。
  const preview=OperationsGame.commercialProjectPreview(s,'desktop-care');
  assert(preview.ok);
  assert(!preview.forecastRisk);
@@ -491,7 +492,7 @@ const acceptancePreview=OperationsGame.milestonePreview(state,'fix');assert(acce
 assert(OperationsGame.resolveMilestone(state,'fix').ok);
 assert.equal(state.operations.project.status,'ready');
 const reviewBefore=OperationsGame.reviewScore(state.operations.project).total;
-const testPreview=OperationsGame.testPreview(state);assert(testPreview.ok);assert.equal(testPreview.nextTest,1);assert.equal(testPreview.afterCash,state.cash-6000);assert(testPreview.defectsAfter<=testPreview.defectsBefore);
+const testPreview=OperationsGame.testPreview(state);assert(testPreview.ok);assert.equal(testPreview.nextTest,1);assert.equal(testPreview.afterCash,state.cash-testPreview.cost);assert(testPreview.defectsAfter<=testPreview.defectsBefore);
 assert(OperationsGame.addTest(state).ok);
 assert(OperationsGame.reviewScore(state.operations.project).total>=reviewBefore);
 state.market.awareness=10;const launchCash=state.cash,launch=OperationsGame.releasePreview(state,'expo');assert(launch.ok);const launchTooling=launch.tooling&&launch.tooling.applies?launch.tooling.fee:0;assert.equal(launch.afterCash,launchCash-30000-launchTooling);const launchFit=OperationsGame.trackFitBonus(state.operations.project);assert(OperationsGame.release(state,'expo').ok);
@@ -690,11 +691,11 @@ assert(resumeState.operations.project,'恢复后项目仍在进行');
   assert(s.operations.project.licenseInbound,'licenseInbound 已写入');
   assert.equal(s.operations.project.licenseInbound.rate,0.05,'licenseInbound.rate=0.05');
   assert(s.operations.project.milestones.indexOf('prototype')>=0,'授权产品 milestones 预跳');
-  // royalty 月结（用 direct 调 settleMonth 验证 history 写入；不比较 cash 总额，因 settleMonth 同时扣工资/研发）
-  s.operations.products.unshift({id:'P-200',name:'已授权产品',type:'software',status:'active',price:10000,inventory:100,sold:50,revenue:500000,invested:200000,tech:60,creative:60,experience:60,completeness:30,defects:5,score:70,marketFit:100,generation:1,parentId:null,conceptDemand:1,launchDemand:100,launchDemandMonths:0,salesHistory:[],lifecycleHistory:[],released:'2026年1月',licenseInbound:{fee:100000,rate:0.05,signedMonth:0,kind:'purchase'}});
+  // royalty 月结：500000 是当前月新增收入；历史累计收入不参与当月抽成。
+  s.operations.products.unshift({id:'P-200',name:'已授权产品',type:'software',status:'active',price:10000,inventory:100,sold:50,revenue:500000,invested:200000,tech:60,creative:60,experience:60,completeness:30,defects:5,score:70,marketFit:100,generation:1,parentId:null,conceptDemand:1,launchDemand:100,launchDemandMonths:0,salesHistory:[{date:'1985年1月',qty:50,revenue:500000}],lifecycleHistory:[],released:'2026年1月',licenseInbound:{fee:100000,rate:0.05,signedMonth:0,kind:'purchase'}});
   OperationsGame.settleMonth(s);
   assert(Array.isArray(s.market.licenseRoyaltyHistory),'licenseRoyaltyHistory 已初始化');
-  assert.equal(s.market.licenseRoyaltyHistory[0].amount,25000,'royalty = 500000 × 5% = 25000');
+  assert.equal(s.market.licenseRoyaltyHistory[0].amount,25000,'当月新增收入 500000 × 5% = 25000');
   assert.equal(s.market.lastLicenseRoyalty,25000,'lastLicenseRoyalty=25000');
   // 退市停止计费：把 active P-200 也标 retire，新加一笔 royalty 应为 0。
   s.operations.products.forEach(function(p){p.status='retired';});
@@ -712,7 +713,7 @@ assert(resumeState.operations.project,'恢复后项目仍在进行');
   s.talent={employees:[]};
   // 多个产品混合：active 高 rate、retired 不计、未知 rate 不计、signedMonth 未来不计
   s.operations.products=[
-    {id:'A',name:'A',type:'hardware',status:'active',revenue:1000000,licenseInbound:{rate:0.05,signedMonth:0}},
+    {id:'A',name:'A',type:'hardware',status:'active',revenue:1000000,salesHistory:[{date:'2000年6月',qty:100,revenue:1000000}],licenseInbound:{rate:0.05,signedMonth:0}},
     {id:'B',name:'B',type:'software',status:'retired',revenue:999999,licenseInbound:{rate:0.10,signedMonth:0}},
     {id:'C',name:'C',type:'software',status:'active',revenue:200000,licenseInbound:{rate:0,signedMonth:0}},
     {id:'D',name:'D',type:'software',status:'active',revenue:300000,licenseInbound:{rate:0.03,signedMonth:s.months+5}}
@@ -789,7 +790,7 @@ assert(resumeState.operations.project,'恢复后项目仍在进行');
   const s84=mk(1984),s00=mk(2000),s26=mk(2026);
   const t84=OperationsGame.themeProgress(s84,'software'),t00=OperationsGame.themeProgress(s00,'software'),t26=OperationsGame.themeProgress(s26,'software');
   // 2026-09-27 题材数据补齐：software 起步期 +教育软件（CAI/打字，史实 1984 就有）
-  assert.equal(t84.open,4,'1984 年有 4 个基础题材（含教育软件）');
+  assert.equal(t84.open,5,'1984 年有 5 个基础题材（含教育软件与系统工具）');
   assert.ok(t00.open>t84.open,'2000 年题材多于 1984 年');
   // 2026-09-26 时代淘汰前置：已过时题材（documents/finance/design）不再可选，
   // 但新题材（mobile/cloud/aiapp）补位——开放数不随时间减少，长青赛道始终有得选。
@@ -800,7 +801,7 @@ assert(resumeState.operations.project,'恢复后项目仍在进行');
   // 2026-09-27：题材池扩到 11，其中 5 个有时代窗口（documents/finance/design/multimedia/eduware），
   // 2026 可选 6 = 11 - 5 个已过时——除过时题材外全部可选依然成立。
   assert.ok(t26.open>=t26.total-5,'2026 年除过时题材外全部可选（open='+t26.open+'/total='+t26.total+'）');
-  assert.ok(t84.next&&t84.next.from===1990,'进度提示指出下一个解锁题材的年份');
+  assert.ok(t84.next&&t84.next.from===1986,'进度提示指出下一个解锁题材为 1986 年专家智能');
   // 2026-09-27 补齐收尾：5 个新题材全生命周期 + 三表一致性防回归
   (function(){
     function mkYear(y){const st={year:y,month:1,months:(y-1984)*12,cash:900000,ability:70,staff:3,operations:{},talent:{employees:[{id:'A',name:'甲',dept:'研发部',ability:70,morale:80,loyalty:50,salary:3000}]},estate:{lots:[]},market:null};OperationsGame.ensure(st);return st}
@@ -828,10 +829,10 @@ assert(resumeState.operations.project,'恢复后项目仍在进行');
       assert.equal(OperationsGame.themeProgress(st,tid).total,Object.keys(OperationsGame.themes[tid]).length,tid+' 题材池与进度表不一致（三表登记缺漏）');
     }
   })();
-  // 2026-09-27：software 11 / hardware-pc 10 / game-pc 8——各赛道题材数按补齐后的池子断言
-  assert.equal(OperationsGame.themeProgress(s26,'software').total,11,'software 应有 11 个题材');
-  assert.equal(OperationsGame.themeProgress(s26,'hardware-pc').total,10,'hardware-pc 应有 10 个题材');
-  assert.equal(OperationsGame.themeProgress(s26,'game-pc').total,8,'game-pc 应有 8 个题材');
+  // 2026-11-18：软件 / 硬件参考分类与游戏类型扩充。
+  assert.equal(OperationsGame.themeProgress(s26,'software').total,13,'software 应有 13 个题材');
+  assert.equal(OperationsGame.themeProgress(s26,'hardware-pc').total,15,'hardware-pc 应有 15 个题材');
+  assert.equal(OperationsGame.themeProgress(s26,'game-pc').total,16,'game-pc 应有 16 个题材');
   // 未解锁题材不能立项，且提示要给出年份
   const blocked=OperationsGame.productStartPreview(s84,'早期移动端','software',{theme:'mobile'});
   assert.equal(blocked.ok,false,'1984 年不能研发移动应用');
@@ -990,6 +991,7 @@ assert(resumeState.operations.project,'恢复后项目仍在进行');
 // 阶段三 软件版本维护（2026-09-23 落地）：仅 software 赛道可维护，最多 3 次，
 // 效果 = 需求 +8% + 生命周期 +12 月；占研发团队一个月（禁止期间启动新项目）。
 (function(){
+  require('./market.js');
   const mk=function(opts){
     const s={year:opts.year||2000,month:opts.month||6,months:opts.months||198,cash:opts.cash||2000000,ability:opts.ability||70,staff:opts.staff||3,operations:{inventory:{},orders:[],products:opts.products||[],mode:'steady',history:[],project:opts.project||null},market:{}};
     OperationsGame.ensure(s);
@@ -1023,31 +1025,33 @@ assert(resumeState.operations.project,'恢复后项目仍在进行');
   // ⑥ 团队正忙不可维护
   const busyS=mk({products:[sw],project:{id:'RD-1',status:'developing'}});
   assert(!OperationsGame.maintainProductPreview(busyS,'SW').ok,'团队忙不可维护');
-  // ⑦ 执行维护：扣现金 + lifecycleBonusMonths +=12 + maintenanceCount +=1 + 写 history
+  // ⑦ 版本维护先排期，扣款后立即占用任务；完成月结才写入效果
   const cashBefore=s.cash;
   const r=OperationsGame.maintainProduct(s,'SW');
   assert(r.ok);
   assert.equal(s.cash,cashBefore-q.cost,'维护费正确扣款');
-  assert.equal(sw.maintenanceCount,1,'维护次数 +1');
+  assert.equal(sw.maintenanceCount||0,0,'排期时不得提前增加维护次数');
+  assert.equal(s.market.maintenanceJobs[0].kind,'version');
+  MarketGame.settleMonth(s);
+  assert.equal(sw.maintenanceCount,1,'完成后维护次数 +1');
   assert.equal(sw.lifecycleBonusMonths,12,'生命周期 +12 月');
   assert.equal(sw.maintenanceDemandBoost,.08,'需求加成 8%');
   assert(sw.maintenanceLast,'写明维护时间');
   assert(s.operations.history[0].text.includes('版本维护'),'写历史');
-  // ⑧ maintenanceCount 计数正确
-  assert.equal(sw.maintenanceCount,1,'执行后 maintenanceCount=1');
-  // ⑨ 老字段 lifecycleBonusMonths（如被报告写入）+ 维护叠加：原 12 月 + 维护 12 月 = 24 月
+  // ⑨ 老字段 lifecycleBonusMonths 与维护叠加：原 12 月 + 维护 12 月 = 24 月
   sw.lifecycleBonusMonths=12;
-  OperationsGame.maintainProduct(s,'SW');
+  assert(OperationsGame.maintainProduct(s,'SW').ok);MarketGame.settleMonth(s);
   assert.equal(sw.lifecycleBonusMonths,24,'维护与口碑延寿可叠加');
   // ⑩ 维护 3 次后达到上限
-  OperationsGame.maintainProduct(s,'SW');
+  assert(OperationsGame.maintainProduct(s,'SW').ok);MarketGame.settleMonth(s);
   assert.equal(sw.maintenanceCount,3);
   assert(!OperationsGame.maintainProductPreview(s,'SW').ok,'3 次后不可维护');
-  // ⑩ 纯读性：preview 不修改 state
+  // ⑪ 纯读性：preview 不修改 state
   const sPure=mk({products:[{...sw,maintenanceCount:0}]});
   const snap=JSON.stringify(sPure);
   OperationsGame.maintainProductPreview(sPure,'SW');
   assert.equal(JSON.stringify(sPure),snap,'maintainProductPreview 不修改 state');
+  delete global.MarketGame;
 })();
 
 // P3-3 硬件首作试产认证（2026-09-23）：仅 hardware 首款适用；模具费挂 eraIndex；seeded 良率幂等（预览=执行）；
