@@ -65,10 +65,11 @@
    ];
   // 合同毛利率上限：承接商业项目的回款相对启动资金的倍数。原表普遍为 2.7—5.0 倍且几乎
   // 无失败风险，长期经营诊断显示这使商业项目成为唯一跑得赢固定成本的路线，故统一收敛。
-  // 下限取原始合同回款，保证 1984 基准年（priceIndex=1）的报价与原始合同表完全一致，
-  // 上限只压制随年代系数被推高的部分，不会改写开局经济。
   // 2026-09-29 审查修复：cap 按风险差异化（较低 2.5/中等 3.2/较高 4.0）。
   // 原单一 cap=3 使 1990 年全池 9 项目标回报倍数全部恰好 3.00，「选哪单」只剩 need/months 维度。
+  // 2026-11-29 修复评审 B-3：cap 不再与原始合同 reward 取 max——旧写法在 1984（priceIndex=1）
+  // 恒不生效，低风险档反成全池回报最高（打字排版 4.667×＞较高档上限），风险分档形同虚设。
+  // 代价：1984 部分合同回款被压进档位上限（开局经济收紧），以 long-run 护栏不劣于基线为准。
   var projectMarginCaps={'较低':2.5,'中等':3.2,'较高':4},projectMarginCap=3;
   // #25 研发挂起惩罚错位：自研项目连续停滞（无团队投入或现金不足）达到该月数自动烂尾。
   // 把惩罚对准"拖延"而非"止损"——已投入沉没、当前团队士气 -2（低于主动取消的 -4）、释放唯一研发槽。
@@ -108,8 +109,9 @@
   function normalizeResearchWeights(w,budget){var b=Math.max(1,budget||0),cap=Math.max(1,Math.ceil(b/2)),src=w&&typeof w==='object'?w:{},out={tech:0,creative:0,experience:0,completeness:0,defectCtrl:0};['tech','creative','experience','completeness','defectCtrl'].forEach(function(k){var raw=Number(src[k]);out[k]=Number.isFinite(raw)&&raw>0?Math.max(0,Math.min(cap,Math.round(raw))):0});var sum=out.tech+out.creative+out.experience+out.completeness;if(sum>b){var s=b/sum;['tech','creative','experience','completeness'].forEach(function(k){out[k]=Math.floor(out[k]*s)})}return out}
   // 单点预算：round(8 × fte)。用于 UI 提示与权重校验。
   function researchWeightBudget(fte){return Math.max(1,Math.round(8*(Number.isFinite(fte)?fte:0)))}
-  // P0-1 外包天花板：客户集中度惩罚。近 12 月同一客户回款占营收 >50% 后，该客户新合同报价 ×0.85
+  // P0-1 外包天花板：客户集中度惩罚。近 12 月同一客户回款占营收 >50% 后，该客户新合同报价 ×0.75
   //（"对方知道你离不开这一单"），把外包从永动机压回现金流缓冲垫。旋钮：CONCENTRATION_THRESHOLD / DISCOUNT。
+  // 2026-11-29 修复评审 P2-11：注释与 UI 文案原写 ×0.85，与实际常量 .75 不一致，统一为 ×0.75。
   var CONCENTRATION_WINDOW=12,CONCENTRATION_THRESHOLD=.5,CONCENTRATION_DISCOUNT=.75;
   function clientConcentration(state,client){
     var hist=(state&&state.history||[]).filter(function(x){return x.ok&&x.reward>0&&x.client===client&&state.months-(x.monthsIndex||0)<=CONCENTRATION_WINDOW});
@@ -117,7 +119,7 @@
     var total=(state&&state.history||[]).filter(function(x){return x.ok&&x.reward>0&&state.months-(x.monthsIndex||0)<=12}).reduce(function(n,x){return n+x.reward},0);
     return total>0?clientSum/total:0;
   }
-  function commercialProjectOffers(state){var factor=window.ProgressionGame&&ProgressionGame.priceIndex?ProgressionGame.priceIndex(state.year):1;return commercialProjects.filter(function(p){return state.year>=p.from&&(p.to==null||state.year<=p.to)}).map(function(p){var _taken=projectTakenBy(state,p.id);var cost=Math.round(p.cost*factor/100)*100,raw=Math.round(p.reward*factor/100)*100,cap=Math.max(p.reward,Math.round(cost*(projectMarginCaps[p.risk]||projectMarginCap)/100)*100),reward=Math.min(raw,cap),concentration=clientConcentration(state,p.client),concentrated=concentration>CONCENTRATION_THRESHOLD;if(concentrated)reward=Math.round(reward*CONCENTRATION_DISCOUNT/100)*100;return Object.assign({},p,{takenBy:_taken||null,cost:cost,reward:reward,concentration:Math.round(concentration*100)/100,concentrated:concentrated,concentrationNote:concentrated?'近 12 月该客户占营收 '+Math.round(concentration*100)+'%，议价力下降，报价 ×0.85':''})})}
+  function commercialProjectOffers(state){var factor=window.ProgressionGame&&ProgressionGame.priceIndex?ProgressionGame.priceIndex(state.year):1;return commercialProjects.filter(function(p){return state.year>=p.from&&(p.to==null||state.year<=p.to)}).map(function(p){var _taken=projectTakenBy(state,p.id);var cost=Math.round(p.cost*factor/100)*100,raw=Math.round(p.reward*factor/100)*100,cap=Math.round(cost*(projectMarginCaps[p.risk]||projectMarginCap)/100)*100,reward=Math.min(raw,cap),concentration=clientConcentration(state,p.client),concentrated=concentration>CONCENTRATION_THRESHOLD;if(concentrated)reward=Math.round(reward*CONCENTRATION_DISCOUNT/100)*100;return Object.assign({},p,{takenBy:_taken||null,cost:cost,reward:reward,concentration:Math.round(concentration*100)/100,concentrated:concentrated,concentrationNote:concentrated?'近 12 月该客户占营收 '+Math.round(concentration*100)+'%，议价力下降，报价 ×0.75':''})})}
   function commercialProjectBaseStep(state,p,efficiency){if(!p||!state.staff||state.ability<=0)return 0;var factor=Number(efficiency);if(!Number.isFinite(factor)||factor<=0)factor=1;return Math.max(0,Math.min(68,Math.ceil(100/Math.max(1,p.months)*state.ability/Math.max(1,p.need)*factor*Math.min(1.5,1+.08*(state.staff-1)))))}
   function commercialProjectStep(state,p,efficiency){if(!p||!state.staff||state.ability<=0)return 0;var base=commercialProjectBaseStep(state,p,efficiency);return Math.min(Math.max(0,100-(Number(p.progress)||0)),base+(p.supportBoost||0))}
   function commercialProjectForecast(state,p,efficiency){var months=Math.max(0,Number.isFinite(Number(p&&p.monthsLeft))?Number(p.monthsLeft):Number(p&&p.months)||0),progress=Math.max(0,Number(p&&p.progress)||0),step=commercialProjectBaseStep(state,p,efficiency),normal=Math.min(100,progress+step*months),supportGain=Math.min(12,Math.max(0,100-progress-step));return {months:months,progressPerMonth:step,forecastPercent:normal,supportedForecastPercent:Math.min(100,normal+supportGain),onTime:normal>=100,supportCanFinish:normal+supportGain>=100}}

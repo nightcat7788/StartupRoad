@@ -103,11 +103,13 @@ function fresh(year) {
 }
 
 // ── 8. 旧档序列恢复与重复 ID 修复 ──
+// D-1（2026-11-29）：repairBranchIds 已从 ensure() 移出，只在读档迁移入口（app.js hydrate）跑一次——
+// 这里显式调 EstateGame.repairIds(s.estate) 模拟 hydrate 时点。
 {
   const s=fresh(1990);
   s.estate.branches=[{id:'BR-2',region:'business',regionName:'商务中心',kind:'sales',kindName:'销售分部',pending:0,rent:0}];
   delete s.estate.branchSeq;
-  EstateGame.ensure(s);
+  EstateGame.ensure(s);EstateGame.repairIds(s.estate);
   assert(EstateGame.openBranch(s,'university','research').ok);
   assert.deepEqual(s.estate.branches.map(x=>x.id),['BR-2','BR-3'],'稀疏旧档必须从最大编号继续，而非数组长度');
   assert(EstateGame.closeBranch(s,'BR-2').ok);
@@ -119,7 +121,7 @@ function fresh(year) {
     {id:'BR-2',region:'business',regionName:'商务中心',kind:'sales',kindName:'销售分部',pending:0,rent:0},
     {id:'BR-2',region:'university',regionName:'高校区',kind:'research',kindName:'研发分部',pending:0,rent:0}
   ];
-  EstateGame.ensure(s);
+  EstateGame.ensure(s);EstateGame.repairIds(s.estate);
   assert.equal(new Set(s.estate.branches.map(x=>x.id)).size,2,'已有重复 ID 必须在载入时修复');
   assert(EstateGame.closeBranch(s,s.estate.branches[1].id).ok);
   assert.equal(s.estate.branches.length,1,'关闭一个重复 ID 分部后必须保留另一个');

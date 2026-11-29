@@ -631,17 +631,19 @@ console.log('PASS 老档缺 level 防线：ensure 兜底 + 评分有限');
 console.log('PASS 培训课程：10 门全部有年代门槛与有效基价 / NaN 污染已修复 / 未开课年份拒绝报名');
 
 // P0 旧档员工 ID：稀疏序列从最大编号恢复，重复 ID 及其业务引用确定性迁移。
+// D-1（2026-11-29）：repair 已从 ensure() 移出，只在读档迁移入口（app.js hydrate）跑一次——
+// 这里直接调 TalentGame.repairIds(s) 模拟 hydrate 时点；同时断言纯读预览不再改写 ID。
 function legacyEmployee(id,name){return {id:id,name:name,dept:'研发部',role:'工程师',talent:'',ability:60,morale:80,salary:400,level:1,arrears:0,quitRisk:0,poachOffer:0,hiredMonth:0,history:[]}}
 {
   const s={year:1984,month:1,months:0,cash:1000000,rep:10,estate:{lots:[]},talent:{employees:[legacyEmployee('E01','甲'),legacyEmployee('E03','丙')],candidates:[],training:[],development:[],performanceHistory:[],history:[]}};
-  TalentGame.ensure(s);
+  TalentGame.ensure(s);TalentGame.repairIds(s);
   assert.equal(s.talent.nextEmployeeId,4,'E01/E03 旧档下一个编号必须是 E04');
   assert(TalentGame.hireOrdinary(s,'研发部').ok);
   assert.equal(s.talent.employees.at(-1).id,'E04','招聘不得与稀疏旧档撞号');
 }
 {
   const s={year:1984,month:1,months:0,cash:1000000,rep:10,estate:{lots:[]},talent:{employees:[legacyEmployee('E01','甲'),legacyEmployee('E03','旧丙'),legacyEmployee('E03','重号丙')],candidates:[],training:[{employeeId:'E03',courseId:'tech'}],development:[{employeeId:'E03',planId:'growth'}],performanceHistory:[{employeeId:'E03',period:'1984Q1'}],history:[]},operations:{project:{teamLeader:'E03',teamAllocation:{E03:100}}}};
-  TalentGame.ensure(s);
+  TalentGame.ensure(s);TalentGame.repairIds(s);
   assert.deepEqual(s.talent.employees.map(x=>x.id),['E01','E03','E04'],'已有重号必须确定性重编号');
   assert.equal(s.operations.project.teamLeader,'E03','旧引用固定归属第一个原 ID，避免研发负责人漂移');
   assert.deepEqual(s.operations.project.teamAllocation,{E03:100});
@@ -651,3 +653,11 @@ function legacyEmployee(id,name){return {id:id,name:name,dept:'研发部',role:'
   assert.deepEqual(s.talent.employees.map(x=>x.id),['E01','E03'],'解雇重编号员工不得误删同号旧员工');
 }
 console.log('PASS 旧档员工 ID：稀疏序列恢复 / 重号迁移 / 业务引用同步 / 单实体删除');
+{
+  // D-1 回归（2026-11-29 修复评审）：repair 出 ensure() 后，纯读预览不得再改写员工 ID
+  const s={year:1984,month:1,months:0,cash:1000000,rep:10,estate:{lots:[]},talent:{employees:[legacyEmployee('E01','甲'),legacyEmployee('E03','旧丙'),legacyEmployee('E03','重号丙')],candidates:[],training:[{employeeId:'E03',courseId:'tech'}],development:[],performanceHistory:[],history:[]},operations:{project:{teamLeader:'E03',teamAllocation:{E03:100}}}};
+  TalentGame.ensure(s);
+  const before=JSON.stringify(s.talent.employees.map(x=>x.id))+JSON.stringify(s.talent.training);
+  TalentGame.payroll(s);TalentGame.arrears(s);TalentGame.retentionPreview&&TalentGame.retentionPreview(s,'E01');
+  assert.equal(JSON.stringify(s.talent.employees.map(x=>x.id))+JSON.stringify(s.talent.training),before,'纯读调用（payroll/arrears）不得触发 ID 重编号（D-1）');
+}

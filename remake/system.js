@@ -26,7 +26,10 @@
     // ── 成就扩容（2026-09-24）：11→18，覆盖新系统与叙事时刻 ──
     {id:'hnte-cert',name:'高新技术企业',desc:'通过高新技术企业认定，研发型公司的身份认证。',reward:12000,honor:4,test:function(s){return !!(s.companyFinance&&s.companyFinance.hnte&&s.companyFinance.hnte.valid)}},
     {id:'equity-first',name:'股权绑定',desc:'第一次授予核心成员虚拟股权——用未来留住现在。',reward:8000,honor:3,test:function(s){return ((s.talent||{}).employees||[]).some(function(e){return e.equityGrant})}},
-    {id:'poach-defend',name:'守土有责',desc:'在挖角要约期内成功加薪挽留核心成员。',reward:6000,honor:3,test:function(s){return JSON.stringify((s.talent||{}).history||[]).indexOf('加薪挽留成功')>=0}},
+    {id:'poach-defend',name:'守土有责',desc:'在挖角要约期内成功加薪挽留核心成员。',reward:6000,honor:3,
+      // P2-7（2026-11-29 修复评审）：加薪挽留（talent.js raiseSalary）写的是员工个人 history，
+      // 旧判定读 state.talent.history（只有士气型挽留「挽留沟通完成」写入）→ 永不触发。
+      test:function(s){return ((s.talent||{}).employees||[]).some(function(e){return JSON.stringify(e.history||[]).indexOf('加薪挽留成功')>=0})}},
     {id:'festival-exhibit',name:'电脑节参展商',desc:'在中关村电脑节租展位参展，站上时代舞台。',reward:9000,honor:4,test:function(s){var f=(s.progression||{}).flags||{};if(f.festivalExhibit)return true;var _ch=JSON.stringify((s.report||{}).chronicle||[]);return _ch.indexOf('电脑节')>=0&&/参展|展位/.test(_ch)}},
     {id:'y2k-hero',name:'千年虫幸存者',desc:'完成一次千年虫系统修复项目——世纪之交的关键一单。',reward:10000,honor:4,test:function(s){return ((s.history||[]).some(function(x){return x.ok&&x.name&&x.name.indexOf('千年虫')>=0}))}},
     {id:'annual-goal',name:'说到做到',desc:'完成一次自设年度目标。',reward:5000,honor:3,test:function(s){var g=(s.report||{}).annualGoal;return !!(g&&g.settled&&s.report.months&&s.report.months.some(function(m){return m.year===g.year}))}},
@@ -226,7 +229,11 @@
         if(state.operations.lastFocusPeriod!==period&&!state.operations._focusBlocked){
           var last=((state.operations.monthlyFocusResult&&state.operations.monthlyFocusResult.id)||(state.operations.monthlyFocus&&state.operations.monthlyFocus.id))||'sales';
           var r2=OperationsGame.chooseMonthlyFocus(state,last);
-          if(r2&&r2.ok)note('[托管] 已自动执行月度重点：'+(r2.name||last));
+          if(r2&&r2.ok){note('[托管] 已自动执行月度重点：'+(r2.name||last));delete state.operations._focusAutoNote}
+          // P2-5（2026-11-29 修复评审）：默认兜底 'sales' 需要「有销售部员工 + 可售库存 + 现金充足」，
+          // 缺一样就被 monthlyFocusPreview 拦截，而旧写法对拒绝完全静默——托管开着却什么都没发生。
+          // 按托管不变量④（notices 可审计）留痕；同一原因只提示一次，前置条件变化后再次提示。
+          else if(r2){var why=r2.message||'原因未知';if(state.operations._focusAutoNote!==why){state.operations._focusAutoNote=why;note('[托管] 月度重点未自动执行：'+why+'（可在经营台手动选择）')}}
         }
       }catch(e){}
     }

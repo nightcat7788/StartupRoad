@@ -307,9 +307,15 @@ assert(OperationsGame.commercialProjectOffers({year:2009}).length>=5,'2009 商�
   const early=OperationsGame.commercialProjectOffers({year:1984}).find(function(x){return x.id==='campus'});
   const late=OperationsGame.commercialProjectOffers({year:2026}).find(function(x){return x.id==='knowledge-assistant'});
   assert.equal(early.cost,32000);
-  assert.equal(early.reward,98000);
+  // 2026-11-29 修复评审 B-3：1984 报价不再豁免风险档上限（campus 较低档 32000×2.5=80000，原 98000=3.06× 超档）
+  assert.equal(early.reward,80000);
   assert(late.cost>76000&&late.reward>180000,'late-era project contracts follow the historical price index');
   assert.equal(OperationsGame.commercialProjectOffers({year:1984}).find(function(x){return x.id==='campus'}).cost,32000,'1984 baseline remains unchanged');
+  OperationsGame.commercialProjectOffers({year:1984}).forEach(function(x){
+    // 1984（priceIndex=1）也必须被风险档裁剪：较低 2.5 / 中等 3.2 / 较高 4.0（与 operations.js projectMarginCaps 同步）
+    const tierCap=Math.round(x.cost*(x.risk==='较低'?2.5:x.risk==='中等'?3.2:4)/100)*100;
+    assert(x.reward<=tierCap,'1984 合同 '+x.id+' 回款 '+x.reward+' 超过 '+x.risk+' 档上限 '+tierCap+'（评审 B-3）');
+  });
 }
 // Contract preview must expose the real completion forecast, including office efficiency.
 {

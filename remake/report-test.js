@@ -173,6 +173,39 @@ console.log('REPORT SIM PASS · cashflow / company ranking / licenses / annual p
   s5.report.months.unshift({year:2001,month:12,income:150000,expense:50000});
   const n5=ReportGame.settleAnnualGoal(s5);
   assert(n5.some(x=>x.includes('达成')),'12 月按全年成绩结算：15 万收入应达成 10 万目标');
+  // ── A-1/A-2/A-3 回归（2026-11-29 修复评审）──
+  {
+    const s6={company:'T6',ceoName:'c',year:2000,month:1,months:13,cash:1000000,rep:30,market:{share:5},operations:{products:[]}};
+    ReportGame.ensure(s6);
+    ReportGame.setAnnualGoal(s6,'revenue',100000);
+    const blocked=ReportGame.setAnnualGoal(s6,'revenue',999999);
+    assert(!blocked.ok&&blocked.message.includes('尚未结算'),'A-1：未结算目标必须拦截重设（否则构成免罚漏洞）');
+    assert.equal(s6.report.annualGoal.value,100000,'A-1：拦截后原目标保持不变');
+    s6.year=2001;s6.month=2;s6.months=26;
+    assert(ReportGame.annualGoalStatus(s6).pending===true,'A-2：目标年 2 月必须显示进行中，不得提前判负');
+    s6.month=12;s6.months=36;
+    s6.report.months.unshift({year:2001,month:12,income:150000,expense:50000});
+    assert(ReportGame.settleAnnualGoal(s6).some(x=>x.includes('达成')));
+    assert.equal(s6.report.annualGoal,null,'A-1：结算后当前目标应清空，面板不再永久停在旧判决');
+    assert.equal(s6.report.annualGoals.length,1,'A-1：结算目标应归档');
+    assert.equal(s6.report.annualGoals[0].met,true);
+    assert(ReportGame.setAnnualGoal(s6,'net',200000).ok,'A-1：结算后可再设下一年目标');
+  }
+  {
+    // A-3：结算移到 Cash.close 之前后，判定必须并入 12 月在途流水（防回退旧 P0-1「漏算 12 月」），
+    // 且奖励在 close 前进入 12 月 pending——close 后即落在目标年 12 月的账本行，不再被记到次年 1 月。
+    const s7={company:'T7',ceoName:'c',year:2000,month:12,months:24,cash:1000000,rep:30,market:{share:5},operations:{products:[]}};
+    ReportGame.ensure(s7);
+    ReportGame.setAnnualGoal(s7,'revenue',100000); // 2000 年 12 月设定 → 目标年 2001
+    s7.year=2001;s7.month=12;s7.months=36;
+    for(let m=1;m<=11;m++)s7.report.months.unshift({year:2001,month:m,income:8500,expense:3000,net:5500});
+    context.window.GameCash.change(s7,9000,'产品销售'); // 12 月在途：已入账 93500 单独不达标，并入在途 9000 → 102500 达成
+    const notices7=ReportGame.settleAnnualGoal(s7);
+    assert(notices7.some(x=>x.includes('达成')),'A-3：判定必须并入 12 月在途流水');
+    assert.equal(s7.report.annualGoals[0].actual,102500,'A-3：actual = 已入账 93500 + 在途 9000');
+    const pendingReward=s7.cashbook.pending.find(t=>t.category==='年度目标达成奖励');
+    assert(pendingReward&&pendingReward.date==='2001年12月','A-3：奖励必须记在目标年 12 月，close 后并入当月流水行');
+  }
   // 毛利预警：连续两月环比下滑 >15%
   const s3={company:'T3',ceoName:'c',year:2000,month:4,months:4,cash:1000000,rep:30,market:{share:5},operations:{products:[]}};
   ReportGame.ensure(s3);

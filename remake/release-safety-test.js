@@ -34,7 +34,7 @@ async function launch(){
     });
     assert(failure.rolledBack,'failed save must roll back the whole month');
     assert(failure.savedUnchanged);
-    assert.match(failure.message,/保存失败/);
+    assert.match(failure.message,/存档空间已满/,'2026-11-29 P2-13：配额错误应有专项标题「浏览器存档空间已满，本次进度未保存」');
     await page.evaluate(() => {GameRemake.closeDialog();GameRemake.nextMonth();GameRemake.closeDialog();});
     assert.equal(await page.evaluate(() => GameRemake.state().month),2,'retry must settle exactly once');
     const second=await browser.newPage();
@@ -80,7 +80,7 @@ async function launch(){
       const before=JSON.stringify(GameRemake.state()),set=Storage.prototype.setItem;
       const incoming=GameRemake.decodeSlot(1);incoming.company='不应覆盖';
       Storage.prototype.setItem=function(k,v){if(k==='zgc_remake_slot_1')throw new DOMException('test quota','QuotaExceededError');return set.call(this,k,v)};
-      try{GameRemake.importSave(new File([GameRemake.encodeSlot(incoming)],'backup.json',{type:'application/json'}),1);await new Promise(resolve=>setTimeout(resolve,120));return JSON.stringify(GameRemake.state())===before&&document.body.innerText.includes('保存失败')}
+      try{GameRemake.importSave(new File([GameRemake.encodeSlot(incoming)],'backup.json',{type:'application/json'}),1);await new Promise(resolve=>setTimeout(resolve,120));return JSON.stringify(GameRemake.state())===before&&document.body.innerText.includes('存档空间已满')}
       finally{Storage.prototype.setItem=set}
     });
     assert(failedImport,'failed asynchronous import must preserve current state and explain storage failure');

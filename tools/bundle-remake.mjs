@@ -32,6 +32,11 @@ function sourcesOf(tags,bundleName){
   const bare=x=>x.split('?')[0];
   const bundled=tags.find(x=>bare(x.href)===bundleName);
   if(!bundled)return {list:tags.map(x=>x.href),bundled:null};
+  // P2-8（2026-11-29 修复评审）：入口里出现 data-sources 之外的新引用必须直接报错——
+  // 旧写法 rewrite 会把不在清单里的标签整体删除且 bundle 不含它，新功能在发布版"彻底消失"
+  // 而构建仍打印 PASS，文件留在磁盘零引用。新增 css/js 后把它写进 bundle 标签的 data-sources 再构建。
+  const stray=tags.filter(x=>x!==bundled).map(x=>bare(x.href));
+  if(stray.length)throw Error(`${bundleName} 入口存在未合并的新引用：${stray.join('、')}。请把它加进 bundle 标签的 data-sources 清单后重新运行构建（发布版才会真正包含它）`);
   const declared=(bundled.attrs.match(/data-sources="([^"]*)"/)||[])[1];
   if(!declared)throw Error(`${bundleName} 缺少 data-sources，无法确定源文件与顺序`);
   const list=declared.split(',').map(x=>x.trim()).filter(Boolean);

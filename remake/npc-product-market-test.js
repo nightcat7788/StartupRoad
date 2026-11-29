@@ -47,6 +47,9 @@ function fixture(){
   assert.equal(s.cash,cash-q.price,'收购款只扣一次');assert.equal(npc.asset,asset+q.price-q.inventoryValue);
   assert.equal(p.status,'acquired');assert.equal(p.inventory,0);assert.equal(p.inventoryCost,0);
   assert.equal(result.product.inventory,100,'库存转入玩家产品');assert.equal(result.product.acquiredFrom,p.npcId);
+  assert.equal(result.product.sold,0);assert.equal(result.product.revenue,0);assert.equal(result.product.salesHistory.length,0,'收购不得搬运 NPC 历史销量（防白拿年度评选）');
+  assert.equal(result.product.pricedYear,1984,'收购价必须挂玩家侧口径并设 pricedYear（防次月重挂跳变）');
+  const acqBand=OperationsGame.priceBand(s,result.product.type);assert(result.product.price>=acqBand.floor&&result.product.price<=acqBand.ceiling,'收购挂牌价应落在玩家价格带内');
   assert(MarketGame.catalog(s,true).some(x=>x.source==='own'&&x.id===result.product.id),'收购产品进入玩家产品线');
   assert(s.market.npcProductAcquisitions.length===1);assert(s.report.chronicle[0].text.includes('收购'));
   const after=JSON.stringify(s);assert(!MarketGame.acquireNpcProduct(s,p.id).ok);assert.equal(JSON.stringify(s),after,'重复收购必须无副作用');

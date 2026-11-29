@@ -134,7 +134,18 @@ try{
   const output=join(stage,'out');
   const archive=await packageRemake(VERSION,output);
   const prefix='zhongguancun-remake-v'+VERSION+'/';
-  const listing=execFileSync('unzip',['-Z1',archive],{encoding:'utf8'}).trim().split('\n');
+  // P2-10（2026-11-29 修复评审）：解包校验改用与打包器一致的系统 bsdtar（Windows 为
+  // System32\tar.exe）——旧写法硬依赖外部 unzip（-Z1/-p），干净 Windows / CI 没有 unzip 直接 ENOENT。
+  // bsdtar 读 zip：`-tf` 列清单、`-xOf` 把单个成员写到 stdout；非 Windows 回退 Info-ZIP unzip。
+  const tarBin=process.platform==='win32'?join(process.env.SystemRoot||'C:\\Windows','System32','tar.exe'):'tar';
+  const listArchive=()=>process.platform==='win32'
+    // Windows bsdtar 行尾是 CRLF：按 /\r?\n/ 切分，避免每行残留 \r 破坏精确匹配
+    ?execFileSync(tarBin,['-tf',archive],{encoding:'utf8'}).trim().split(/\r?\n/).filter(Boolean)
+    :execFileSync('unzip',['-Z1',archive],{encoding:'utf8'}).trim().split(/\r?\n/).filter(Boolean);
+  const readMember=name=>process.platform==='win32'
+    ?execFileSync(tarBin,['-xOf',archive,name],{encoding:'utf8'})
+    :execFileSync('unzip',['-p',archive,name],{encoding:'utf8'});
+  const listing=listArchive();
 
   await step('压缩包内容完整且不含测试脚本',()=>{
     assert(listing.includes(prefix+'index.html'),'archive must contain the remake entry');
@@ -145,7 +156,7 @@ try{
   });
 
   await step('压缩包解出的入口确为游戏页面',()=>{
-    const extracted=execFileSync('unzip',['-p',archive,prefix+'index.html'],{encoding:'utf8'});
+    const extracted=readMember(prefix+'index.html');
     assert(extracted.includes('中关村启示录'),'extracted entry must be the game page');
     assert(extracted.includes('app.js'),'extracted entry must load the game bundle');
   });

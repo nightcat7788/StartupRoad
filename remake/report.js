@@ -31,6 +31,12 @@
     if(!Array.isArray(r.chronicle))r.chronicle=[];
     if(!Array.isArray(r.licenses))r.licenses=[];
     if(!Array.isArray(r.licenseAudits))r.licenseAudits=[];
+    if(!Array.isArray(r.annualGoals))r.annualGoals=[];
+    // P2-3（2026-11-29 修复评审）：annual/licenseAudits 只增不减——43 年长局实测 annual 43 条 36KB。
+    // UI 只消费 [0] 与按年 find（战略补选），12 年窗口足够；存量旧档在此统一收敛。
+    if(r.annual.length>12)r.annual=r.annual.slice(0,12);
+    if(r.licenseAudits.length>12)r.licenseAudits=r.licenseAudits.slice(0,12);
+    if(r.annualGoals.length>12)r.annualGoals=r.annualGoals.slice(0,12);
     if(!Array.isArray(r.strategyHistory))r.strategyHistory=[];
     r.months.forEach(function(m){if(!m||typeof m!=='object')return;var parts=String(m.label||m.date||'').match(/(\d+)年(\d+)月/);if(parts&&!Number.isFinite(m.year))m.year=Number(parts[1]);if(parts&&!Number.isFinite(m.month))m.month=Number(parts[2]);if(!m.label&&Number.isFinite(m.year)&&Number.isFinite(m.month))m.label=m.year+'年'+m.month+'月'});
     r.annual.forEach(function(annual){if(!annual||!Array.isArray(annual.awards))return;annual.awards.forEach(function(award){
@@ -90,6 +96,7 @@
     var fee=r.licenses.reduce(function(n,x){var def=licenseDefs&&licenseDefs[x.id];return n+(def&&Number.isFinite(def.annual)?def.annual:5000)},0),paid=state.cash>=fee,cashBefore=state.cash,repBefore=state.rep||0;r.lastLicenseAuditYear=state.year;
     if(paid)Cash.change(state, -((fee)), "牌照年检");else state.rep=Math.max(0,(state.rep||0)-3);
     r.licenseAudits.unshift({year:state.year,count:count,fee:fee,paid:paid,licenseIds:r.licenses.map(function(x){return x.id}),cashBefore:cashBefore,cashAfter:state.cash,repBefore:repBefore,repAfter:state.rep||0,presented:false});
+    if(r.licenseAudits.length>12)r.licenseAudits=r.licenseAudits.slice(0,12);
     r.chronicle.unshift({date:state.year+'年1月',type:'牌照',text:'经营牌照年检'+(paid?'完成，缴费 '+fee.toLocaleString()+' 元':'未缴费，公司声望 -3')});
     return [paid?'经营牌照年度年检完成，缴费 '+fee.toLocaleString()+' 元':'经营牌照年检资金不足，公司声望 -3'];
   }
@@ -118,10 +125,13 @@
   function recordMonth(state,period,ledger){
     settleAnniversary(state); // 周年判定（通知由 app.js 消费返回值）——注意这里只做副作用
     settleAnnualStrategy(state);
+    // A-3（2026-11-29 修复评审）：年度目标结算移回 Cash.close 之前——奖励必须落在目标年 12 月的
+    // 账本行与流水里。旧位置在 close 之后，奖励进 cashbook.pending 被记到次年 1 月的行（日期还写着 12 月），
+    // 目标年 12 月的月结行与年报营收同口径少算奖励。
+    // 判定口径同步并入 12 月在途流水（见 settleAnnualGoal），不回退旧 P0-1「漏算 12 月」。
+    settleAnnualGoal(state);
     var r=ensure(state).report,month=Object.assign({year:period.year,month:period.month,label:period.year+'年'+period.month+'月',accounting:'actual-cash'},Cash.close(state));
     r.months.unshift(month);r.months=r.months.slice(0,60);
-    // P2 年度自设目标：12 月流水入账后结算，确保全年数据完整（年中调用为空操作）
-    settleAnnualGoal(state);
     r.lastCash=month.closing;recordRanking(state,period);trimLongRunHistory(state);
     if(period.month===12)generateAnnual(state,period.year);
     return month;
@@ -214,7 +224,7 @@
       else if(award.title==='最佳口碑奖'){if(source==='own'){record.maintenanceAwardDiscount=true;record.lifecycleBonusMonths=12}else if(source==='npc'){var owner=(state.market.competitors||[]).find(function(c){return c.id===record.npcId});if(owner)owner.awareness=Math.min(100,(owner.awareness||0)+2);record.lifecycleBonusYears=1;award.effect='销售期 +1 年 · NPC 品牌知名度 +2'}}
     });
     if(dealers[0].identity==='玩家'){repGain+=4;state.market.dealerAwardMonths=12}else if(dealers[0].identity!=='空缺'){var dealer=(state.market.competitors||[]).find(function(c){return c.name===dealers[0].name});if(dealer){dealer.awareness=Math.min(100,(dealer.awareness||0)+4);dealer.relation=Math.min(100,(dealer.relation||0)+4)}}
-    result.repGain=Math.max(0,Math.min(100,(state.rep||0)+repGain)-(state.rep||0));r.annual.unshift(result);r.lastAnnualYear=year;r.chronicle.unshift({date:year+'年12月',type:'年度',text:'年度评选揭晓，'+state.company+'获得 '+playerAwards+' 项荣誉'});// 年代短评（2026-09-25 设计完善）：年报不只是数字——给一句业界背景让玩家知道今年的大势
+    result.repGain=Math.max(0,Math.min(100,(state.rep||0)+repGain)-(state.rep||0));r.annual.unshift(result);r.annual=r.annual.slice(0,12);r.lastAnnualYear=year;r.chronicle.unshift({date:year+'年12月',type:'年度',text:'年度评选揭晓，'+state.company+'获得 '+playerAwards+' 项荣誉'});// 年代短评（2026-09-25 设计完善）：年报不只是数字——给一句业界背景让玩家知道今年的大势
 var industryBrief=[
  {from:1984,to:1990,line:'电脑走入机关单位与家庭，中关村电子一条街形成原始创新集群'},
  {from:1991,to:1996,line:'中文处理与世界接轨，国产 PC 走入普及元年'},
@@ -261,8 +271,12 @@ if(result.repGain)state.rep+=result.repGain;
   function setAnnualGoal(state,kind,value){
     var r=ensure(state).report;
     if(['revenue','net','share'].indexOf(kind)<0)return {ok:false,message:'目标类型仅支持 revenue / net / share'};
+    // A-1（2026-11-29 修复评审）：未结算目标禁止覆盖——旧写法直接 r.annualGoal={...} 覆盖，
+    // 被顶掉的目标连同其结算一起消失（不扣声望、不发奖），构成免罚漏洞。
+    if(r.annualGoal&&!r.annualGoal.settled)return {ok:false,message:r.annualGoal.year+' 年度目标尚未结算，不能重设；当年 12 月结算后可再设下一年目标'};
     var v=Number(value);
     if(!Number.isFinite(v)||v<=0)return {ok:false,message:'目标值必须大于 0（空白或零目标不是有效经营目标）'};
+    if(r.annualGoal&&r.annualGoal.settled){r.annualGoals.unshift(Object.assign({},r.annualGoal));r.annualGoal=null}
     r.annualGoal={year:state.year+1,kind:kind,value:kind==='share'?Math.min(60,v):Math.round(v),setAt:state.year+'年'+state.month+'月'};
     return {ok:true,message:(state.year+1)+' 年度目标已设定：'+({revenue:'营业收入',net:'净利润',share:'市场份额'}[kind])+' '+(kind==='share'?v+'%':'¥'+Math.round(v).toLocaleString())};
   }
@@ -273,6 +287,9 @@ if(result.repGain)state.rep+=result.repGain;
     var year=goal.year,months=r.months.filter(function(m){return m.year===year});
     if(!months.length)return {goal:goal,progress:0,actual:0,met:false,pending:true};
     if(state.year<year)return {goal:goal,progress:Math.round(months.reduce(function(n,m){return n+m.income},0)/Math.max(1,goal.value)*100),actual:goal.kind==='share'?(state.market&&state.market.share||0):months.reduce(function(n,m){return n+(goal.kind==='net'?m.net:m.income)},0),met:false,pending:true};
+    // A-2（2026-11-29 修复评审）：目标年 1–11 月是「进行中」，不得按部分年收入提前判「未达成 · 声望 -1」
+    //（旧写法 state.year<year 为 false 即落到终判分支，1985 年 2 月就显示失败）。
+    if(state.year===year&&state.month!==12)return {goal:goal,progress:Math.round(months.reduce(function(n,m){return n+(goal.kind==='net'?m.net:m.income)},0)/Math.max(1,goal.value)*100),actual:goal.kind==='share'?(state.market&&state.market.share||0):months.reduce(function(n,m){return n+(goal.kind==='net'?m.net:m.income)},0),met:false,pending:true};
     var actual=goal.kind==='share'?((state.market&&state.market.share)||0):months.reduce(function(n,m){return n+(goal.kind==='net'?m.net:m.income)},0);
     return {goal:goal,progress:Math.round(actual/Math.max(1,goal.value)*100),actual:actual,met:actual>=goal.value,pending:false};
   }
@@ -282,7 +299,20 @@ if(result.repGain)state.rep+=result.repGain;
     if(!goal||state.year<goal.year||state.month!==12)return [];
     var status=annualGoalStatus(state);
     if(status.pending||goal.settled)return [];
+    // A-3（2026-11-29）：结算已移到 Cash.close 之前，此时 r.months 还没有 12 月行——
+    // 把 12 月在途流水（cashbook.pending）并入判定，否则回到旧 P0-1「漏算 12 月」。
+    // revenue 类只算流入（amount>0），net 类按净额；share 类无流水依赖，直接用当期份额。
+    if(goal.kind!=='share'&&state.cashbook&&Array.isArray(state.cashbook.pending)){
+      var inflight=state.cashbook.pending.reduce(function(n,t){return n+(goal.kind==='net'?t.amount:Math.max(0,t.amount))},0);
+      status.actual=Math.round(status.actual+inflight);
+      status.progress=Math.round(status.actual/Math.max(1,goal.value)*100);
+      status.met=status.actual>=goal.value;
+    }
     goal.settled=true;goal.actual=status.actual;goal.met=status.met;
+    goal.verdictAt=state.year+'年12月';
+    // A-1：结算后归档并清空当前项——面板不再永久停在旧判决，次年可再设新目标。
+    r.annualGoals.unshift(Object.assign({},goal));
+    r.annualGoal=null;
     if(status.met){
       var reward=Math.max(3000,Math.min(15000,Math.round(5000*(1+(status.progress-100)/200))));
       Cash.change(state, reward, "年度目标达成奖励");
