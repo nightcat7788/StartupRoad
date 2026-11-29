@@ -7,3 +7,20 @@ node_modules/
 _assets/
 _release/
 _archive/
+# 视频生成轮询临时目录与成片输出目录（不进版本库）
+.tmp/
+videos/
+# Godot 可重建导入缓存与项目内便携工具
+godot/.godot/
+.tools/
+# Godot 导出产物与回归 artifacts（可由 export_presets / run_all_regressions.py 重建）
+godot/builds/
+godot/artifacts/
+godot/tests/artifacts/
+# 2026-11-29 评审 P2-9：大体积目录与临时产物（一次 add -A 会吞 ~7.8GB）
+_incoming/
+release/
+qa-play-*/
+# 机器试玩临时状态与 ZCode 客户端工作区配置
+.tmp-playtest*.json
+.zcode/
