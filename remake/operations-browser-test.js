@@ -1,12 +1,7 @@
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict'),{spawn}=require('node:child_process'),{pathToFileURL}=require('node:url');
 const chromePath=require('./chrome-path.cjs');
+const {connect:__connect,done:__done}=require('./cdp-client.cjs');
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-class CDP{
-  constructor(url){this.id=0;this.pending=new Map();this.errors=[];this.ws=new WebSocket(url);this.ws.onmessage=event=>{const message=JSON.parse(event.data);if(message.id){const pending=this.pending.get(message.id);if(pending){this.pending.delete(message.id);message.error?pending.reject(Error(message.error.message)):pending.resolve(message.result)}}else if(message.method==='Runtime.exceptionThrown')this.errors.push(message.params.exceptionDetails.exception?.description||message.params.exceptionDetails.text)}}
-  open(){return new Promise((resolve,reject)=>{this.ws.onopen=resolve;this.ws.onerror=reject})}
-  send(method,params={}){return new Promise((resolve,reject)=>{const id=++this.id;this.pending.set(id,{resolve,reject});this.ws.send(JSON.stringify({id,method,params}))})}
-  async eval(expression){const result=await this.send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});if(result.exceptionDetails)throw Error(result.exceptionDetails.exception?.description||result.exceptionDetails.text);return result.result.value}
-}
 (async()=>{
   const profile=fs.mkdtempSync(path.join(os.tmpdir(),'zgc-operations-'));
   const browser=spawn(chromePath(),['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
@@ -16,7 +11,7 @@ class CDP{
     for(let i=0;i<100;i++){try{port=fs.readFileSync(path.join(profile,'DevToolsActivePort'),'utf8').split('\n')[0];if(port)break}catch{}await wait(80)}
     assert(port);
     const target=await(await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();
-    client=new CDP(target.webSocketDebuggerUrl);await client.open();await client.send('Runtime.enable');await client.send('Page.enable');
+    client=await __connect(target.webSocketDebuggerUrl);await client.send('Page.enable');
     await client.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await client.send('Page.navigate',{url:pathToFileURL(path.join(__dirname,'index.html')).href});await wait(500);
     await client.eval(`document.getElementById('company-input').value='启示科技';document.getElementById('new-game').click()`);
@@ -1274,6 +1269,6 @@ assert(await client.eval(`(()=>{const card=document.querySelector('.market-produ
     // 自研上市弹窗通过 × / closeDialog 关闭时必须自动消费 releaseResultQueue，防止多年后反复重弹（2026-11-30 修复）
     assert(await client.eval(`(()=>{const s=GameRemake.state();s.cash=500000;s.operations.project=null;s.operations.releaseResultQueue=[];if(!OperationsGame.startProduct(s,'关闭不重弹','software').ok)return false;s.operations.project.status='ready';if(!GameRemake.confirmProductRelease('quiet'))return false;const shown=!!document.querySelector('#dialog-body .product-release-result')&&OperationsGame.releaseResults(s).length===1;GameRemake.closeDialog();return shown&&OperationsGame.releaseResults(s).length===0&&document.getElementById('dialog-mask').hidden})()`),'通过 ×/closeDialog 关闭自研上市弹窗时应自动消费队列且不再重弹');
     assert.deepEqual(client.errors,[]);
-    console.log('OPERATIONS BROWSER PASS · AI/NPC competition / 11 view switches '+Math.round(competitionRenderMs)+'ms / company profile / approval governance / zone unlock / regional relocation / monthly focus / proposal research / project team allocation / prototype gate / feature scope / market shift / research incident / contract manufacturing / supply ledger / history cycle / licenses / report details / advertising / product line / NPC commission settlement and failure review / finance budget / dividend result resume / public capital results / rental listing / NPC tenant matching / tenant expansion / asset maintenance / floor expansion / construction result / NPC estate offers / product lifecycle(P2-1 衰减读数) / studio milestone board(P2-5 看板) / hardware after-sales(P2-2 档案与月结) / system tools / ending / console layout / pipeline states / decision folding / research stall / mobile');
+    await __done(client,'OPERATIONS BROWSER PASS · AI/NPC competition / 11 view switches '+Math.round(competitionRenderMs)+'ms / company profile / approval governance / zone unlock / regional relocation / monthly focus / proposal research / project team allocation / prototype gate / feature scope / market shift / research incident / contract manufacturing / supply ledger / history cycle / licenses / report details / advertising / product line / NPC commission settlement and failure review / finance budget / dividend result resume / public capital results / rental listing / NPC tenant matching / tenant expansion / asset maintenance / floor expansion / construction result / NPC estate offers / product lifecycle(P2-1 衰减读数) / studio milestone board(P2-5 看板) / hardware after-sales(P2-2 档案与月结) / system tools / ending / console layout / pipeline states / decision folding / research stall / mobile');
   }finally{if(client)client.ws.close();browser.kill('SIGTERM')}
 })().catch(error=>{console.error(error.stack);process.exitCode=1});

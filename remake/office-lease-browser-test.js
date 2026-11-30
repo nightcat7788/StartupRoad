@@ -5,13 +5,8 @@
 //   续租 → 横幅消失。并校验窄屏触控高度与无横向溢出。
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict'),{spawn}=require('node:child_process'),{pathToFileURL}=require('node:url');
 const chromePath=require('./chrome-path.cjs');
+const {connect:__connect,done:__done}=require('./cdp-client.cjs');
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-class CDP{
-  constructor(url){this.id=0;this.pending=new Map();this.errors=[];this.ws=new WebSocket(url);this.ws.onmessage=event=>{const message=JSON.parse(event.data);if(message.id){const pending=this.pending.get(message.id);if(pending){this.pending.delete(message.id);message.error?pending.reject(Error(message.error.message)):pending.resolve(message.result)}}else if(message.method==='Runtime.exceptionThrown')this.errors.push(message.params.exceptionDetails.exception?.description||message.params.exceptionDetails.text)}}
-  open(){return new Promise((resolve,reject)=>{this.ws.onopen=resolve;this.ws.onerror=reject})}
-  send(method,params={}){return new Promise((resolve,reject)=>{const id=++this.id;this.pending.set(id,{resolve,reject});this.ws.send(JSON.stringify({id,method:method,params:params}))})}
-  async eval(expression){const result=await this.send('Runtime.evaluate',{expression:expression,returnByValue:true,awaitPromise:true,userGesture:true});if(result.exceptionDetails)throw Error(result.exceptionDetails.exception?.description||result.exceptionDetails.text);return result.result.value}
-}
 // 所有 Runtime.evaluate 都用 IIFE 包一层（裸表达式会静默不执行，2026-09-26 踩过）
 (async()=>{
   const profile=fs.mkdtempSync(path.join(os.tmpdir(),'zgc-office-lease-'));
@@ -22,7 +17,7 @@ class CDP{
     for(let i=0;i<100;i++){try{port=fs.readFileSync(path.join(profile,'DevToolsActivePort'),'utf8').split('\n')[0];if(port)break}catch{}await wait(80)}
     assert(port);
     const target=await(await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();
-    client=new CDP(target.webSocketDebuggerUrl);await client.open();await client.send('Runtime.enable');await client.send('Page.enable');
+    client=await __connect(target.webSocketDebuggerUrl);await client.send('Page.enable');
     await client.send('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
     await client.send('Page.navigate',{url:pathToFileURL(path.join(__dirname,'index.html')).href});await wait(600);
     // 公司名与 CEO 名都必须填——只填公司名 start() 会静默拒绝，state 保持 null。
@@ -161,7 +156,7 @@ class CDP{
     assert.equal(mobile.overflow,true,'窄屏不应出现横向溢出');
 
     assert.equal(client.errors.length,0,'无未捕获异常：'+client.errors[0]);
-    console.log('OFFICE-LEASE BROWSER PASS · 剩3月提醒 / 按月续住琥珀横幅 / 欠租红色冻结 / 招聘暂停可跳转 / 续租恢复 / 窄屏 44px');
+    await __done(client,'OFFICE-LEASE BROWSER PASS · 剩3月提醒 / 按月续住琥珀横幅 / 欠租红色冻结 / 招聘暂停可跳转 / 续租恢复 / 窄屏 44px');
   } finally {
     try{await client.send('Browser.close')}catch{}
     browser.kill();

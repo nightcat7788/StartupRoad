@@ -19,9 +19,16 @@
   //（竞争事件永久挂起、大客户商机 100% 过期、审批队列无人处理），README 也在宣传这些系统。
   // 恢复后与 meta/标签字典/CSS 栅格（市场 9 / 公司 9 / 人才 7 / 报表 7 列）重新对齐；
   // 「导航减负」的意图日后用折叠/渐进披露重做，不再用「裁入口」实现。
-  // 2026-11-30 全面导航减法（40→26 子视图，全站各模块均 ≤5 栏，零玩法损失）：
-  // 业务 4（去决策日志）、市场 5（总览+产品线 / 代理+海外 / 订单+大客户 / 渠道+广告 / 竞争）、
-  // 公司 5（总览+资金 / 办公+资产 / 库存 / 银行 / 资本，去档案与审批）、人才 5（去薪资与绩效）、报表 4（复盘+账目 / 年报+荣誉 / 牌照 / 榜单+编年史）。
+  // 2026-11-30 全面导航减法（40→23 子视图，各模块 ≤5 栏）。页面去向（2026-11-30 审查 P1-B1 修正，
+  // 依据真浏览器遍历全部 23 个 tab 页 + 页内跳转的可达性盘点）：
+  //   内嵌进复合页（不需跳转）：产品线→市场总览；海外/大客户/广告→产品代理·订单交付·渠道门店；
+  //                          资金/资产→公司与资金·办公与资产；月结账目/年度荣誉/编年史→财务复盘·年度总结·榜单页。
+  //   经页内按钮可达（不在 tab 栏）：决策日志（经营台「查看决策日志」）、公司档案、产品线详情等。
+  //   整体下线·仅旧档兼容（渲染函数保留给旧档/脚本，不提供玩家入口）：
+  //     治理审批——settleGovernance 已从月结摘除，新档不再生成请求；旧档残留请求由 hydrate 读档时一次性关闭并记编年史。
+  //     薪资预览 / 绩效评估——手工绩效面板与自动淘汰 2026-11 已下线；薪资在月结自动结算，员工档案页可查可调。
+  //     若日后恢复任一页面，需同时恢复 tab、目标链登记（goalRoute）与回归测试。
+  // 业务 4、市场 5、公司 5、人才 5、报表 4。
   var coreViews={
     operations:['console','projects','research','history'],
     market:['overview','agency','orders','channels','competition'],
@@ -51,6 +58,16 @@ if(v.operations&&v.operations.project&&LEGACY_TYPE[v.operations.project.type])v.
 var hydrated=ProgressionGame.ensure(SystemGame.ensure(ReportGame.ensure(TalentGame.ensure(CompanyGame.ensure(MarketGame.ensure(OperationsGame.ensure(EstateGame.ensure(v))))))));
 if(window.TalentGame&&TalentGame.repairIds)TalentGame.repairIds(hydrated);
 if(window.EstateGame&&EstateGame.repairIds&&hydrated.estate)EstateGame.repairIds(hydrated.estate);
+// 导航减法（2026-11-30）配套迁移：治理审批已从月结摘除（settleGovernance 不再被调用），审批页也移出了导航。
+// 但旧存档里可能残留「待审批」请求——它们既不会过期（过期逻辑在 settleGovernance 里）也没有页面能处理，
+// 会永久悬挂。读档时一次性关闭并记入编年史与审批历史，保证可追溯。幂等：只在有残留时动作。
+var _g=hydrated.companyFinance&&hydrated.companyFinance.governance;
+if(_g&&Array.isArray(_g.pending)&&_g.pending.length){
+  var _closed=_g.pending.splice(0,_g.pending.length),_when=hydrated.year+'年'+hydrated.month+'月';
+  _closed.forEach(function(req){req.status='expired';req.decided=_when;_g.history.unshift(req)});
+  _g.history=_g.history.slice(0,30);
+  if(hydrated.report&&Array.isArray(hydrated.report.chronicle))hydrated.report.chronicle.unshift({date:_when,type:'公司',text:'审批流已随组织精简下线，'+_closed.length+' 项待审批申请自动关闭'});
+}
 return hydrated}
   function fresh(name,originId,ceoName){var next=hydrate({version:2,company:name,ceoName:ceoName,year:1984,month:1,months:0,cash:1000000,rep:10,staff:0,ability:0,current:null,history:[],messages:1});MarketGame.ensure(next).market.store.strategy='pause';return ProgressionGame.applyOrigin(next,originId)}
   function normalizeSlot(id){id=Number(id);return id>=1&&id<=3?Math.floor(id):1}
@@ -844,7 +861,7 @@ return '<div class="stack region-page region-design-page"><section class="panel 
   function monthEndReturnBanner(){if(!monthEndReturn)return '';return '<aside class="month-end-return" role="status"><span>月结审核</span><b>当前事项来自月结审核</b><small>处理完成后可返回继续检查，也可以暂时离开。</small><button class="primary" onclick="GameRemake.returnToMonthEnd()">返回月结审核 →</button></aside>'}
   function rememberMonthEndReturn(page,view){monthEndReturn={page:page,view:view};return true}
   function returnToMonthEnd(){monthEndReturn=null;return reviewMonthEnd()}
-  function render(){var m=active==='home'?homeMeta[homePage]:active==='operations'?operationMeta[opsView]:active==='market'&&marketPage==='competition'?npcMeta[npcPage]:active==='market'?marketMeta[marketPage]:active==='company'?companyMeta[companyPage]:active==='talent'?talentMeta[talentPage]:active==='report'?reportMeta[reportPage]:modules[active];applySettings();document.getElementById('company-name').textContent=state.company;document.getElementById('date-label').textContent=date();var unreadCount=SystemGame.unread(state),messageCount=document.getElementById('message-count'),messageButton=document.querySelector('[data-tool="messages"]');messageCount.textContent=unreadCount;messageCount.hidden=!unreadCount;messageButton.setAttribute('aria-label','消息，未读 '+unreadCount+' 条');timeline();document.querySelectorAll('#primary-nav button').forEach(function(b){b.classList.toggle('active',b.dataset.page===active);b.setAttribute('aria-current',b.dataset.page===active?'page':'false')});var content=active==='operations'?operations():active==='market'?market():active==='company'?company():active==='talent'?talent():active==='report'?report():home(),w=document.getElementById('workspace');w.className='workspace'+(active==='home'?' '+homePage+'-workspace':'');w.innerHTML=head(m)+monthEndReturnBanner()+content;mountResearchTeamBoard();mountPrototypeGate();mountBatchDeliveryAction();mountCandidateEliminationActions();updateProductConcept();upgradeIcons(w);localizeVisibleText(w);revealActiveSubnav();var stEl=document.getElementById('save-status');if(stEl&&state){var _burn=(TalentGame.payroll?TalentGame.payroll(state):0)+(CompanyGame.officePlan?CompanyGame.officePlan(state).rent:0),_runway=_burn>0?Math.floor(Math.max(0,state.cash)/_burn):99;stEl.classList.toggle('runway-warn',_runway<=3);stEl.textContent='存档 '+activeSlot+' · '+(_runway>36?'现金充裕':'现金约可支撑 '+_runway+' 个月')}}
+  function render(){var m=active==='home'?homeMeta[homePage]:active==='operations'?operationMeta[opsView]:active==='market'&&marketPage==='competition'?npcMeta[npcPage]:active==='market'?marketMeta[marketPage]:active==='company'?companyMeta[companyPage]:active==='talent'?talentMeta[talentPage]:active==='report'?reportMeta[reportPage]:modules[active];applySettings();document.getElementById('company-name').textContent=state.company;document.getElementById('date-label').textContent=date();var unreadCount=SystemGame.unread(state),messageCount=document.getElementById('message-count'),messageButton=document.querySelector('[data-tool="messages"]');messageCount.textContent=unreadCount;messageCount.hidden=!unreadCount;messageButton.setAttribute('aria-label','消息，未读 '+unreadCount+' 条');timeline();document.querySelectorAll('#primary-nav button').forEach(function(b){b.classList.toggle('active',b.dataset.page===active);b.setAttribute('aria-current',b.dataset.page===active?'page':'false')});var content=active==='operations'?operations():active==='market'?market():active==='company'?company():active==='talent'?talent():active==='report'?report():home(),w=document.getElementById('workspace');w.className='workspace'+(active==='home'?' '+homePage+'-workspace':'');w.innerHTML=head(m)+monthEndReturnBanner()+content;mountResearchTeamBoard();mountPrototypeGate();mountBatchDeliveryAction();mountCandidateEliminationActions();updateProductConcept();upgradeIcons(w);localizeVisibleText(w);revealActiveSubnav();var stEl=document.getElementById('save-status');if(stEl&&state){var _burn=(TalentGame.payroll?TalentGame.payroll(state):0)+(CompanyGame.officeRentBillable?CompanyGame.officeRentBillable(state):0),_runway=_burn>0?Math.floor(Math.max(0,state.cash)/_burn):99;stEl.classList.toggle('runway-warn',_runway<=3);stEl.textContent='存档 '+activeSlot+' · '+(_runway>36?'现金充裕':'现金约可支撑 '+_runway+' 个月')}}
   function clearToast(){var t=document.getElementById('toast');t.classList.remove('on');t.hidden=true;clearTimeout(toastTimer)}
   function focusWorkspace(keepPosition,detailTab){clearToast();var target=keepPosition&&document.querySelector(detailTab?'.report-detail-toolbar nav button.active':'.module-tabs button.active')||document.getElementById('workspace');target.focus({preventScroll:true});if(!keepPosition)scrollTo(0,0)}
   function activateView(page,keepPosition,detailTab){active=page;render();focusWorkspace(keepPosition,detailTab);return true}

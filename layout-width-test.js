@@ -4,21 +4,12 @@
 // viewport and refuses any horizontal overflow, clipped heading or undersized hit area.
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict'),{spawn}=require('node:child_process'),{pathToFileURL}=require('node:url');
 const chromePath=require('./remake/chrome-path.cjs');
+const {connect:__connect,done:__done}=require('./remake/cdp-client.cjs');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const ENTRY=path.join(__dirname,'remake','index.html');
 const WIDTHS=[320,360,390,414,480,600,768,1024,1280,1440,1920];
 const PAGES=['home','operations','market','company','talent','report'];
 const MIN_TAP=40;
-class CDP{
-  constructor(url){this.id=0;this.pending=new Map();this.errors=[];this.ws=new WebSocket(url);
-    this.ws.onmessage=e=>{const m=JSON.parse(e.data);
-      if(m.id){const p=this.pending.get(m.id);if(p){this.pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result)}}
-      else if(m.method==='Runtime.exceptionThrown')this.errors.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text)}}
-  open(){return new Promise((r,j)=>{this.ws.onopen=r;this.ws.onerror=j})}
-  send(method,params={}){return new Promise((r,j)=>{const id=++this.id;this.pending.set(id,{resolve:r,reject:j});this.ws.send(JSON.stringify({id,method,params}))})}
-  async eval(expression){const r=await this.send('Runtime.evaluate',{expression:'('+expression+')',returnByValue:true,awaitPromise:true,userGesture:true});
-    if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value}
-}
 (async()=>{
   const profile=fs.mkdtempSync(path.join(os.tmpdir(),'zgc-layout-'));
   const browser=spawn(chromePath(),
@@ -29,10 +20,7 @@ class CDP{
     for(let i=0;i<100;i++){try{port=fs.readFileSync(path.join(profile,'DevToolsActivePort'),'utf8').split('\n')[0];if(port)break}catch{}await wait(80)}
     assert(port,'Chrome DevTools port unavailable');
     const target=await(await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();
-    c=new CDP(target.webSocketDebuggerUrl);
-    await c.open();
-    await c.send('Runtime.enable');
-    await c.send('Page.enable');
+    c=await __connect(target.webSocketDebuggerUrl);await c.send('Page.enable');
     const size=async width=>{await c.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<=480});await wait(120)};
     await size(1280);
     await c.send('Page.navigate',{url:pathToFileURL(ENTRY).href});
@@ -101,7 +89,7 @@ class CDP{
       process.exitCode=1;
       return;
     }
-    console.log('LAYOUT WIDTH PASS · '+WIDTHS.length+' widths × '+PAGES.length+' pages · '+checks+' 组合无横向溢出、无裁切、无过小触控目标');
+    await __done(c,'LAYOUT WIDTH PASS · '+WIDTHS.length+' widths × '+PAGES.length+' pages · '+checks+' 组合无横向溢出、无裁切、无过小触控目标');
   }catch(error){
     console.error(error.stack||error.message);
     process.exitCode=1;

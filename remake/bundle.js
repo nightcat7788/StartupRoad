@@ -3322,7 +3322,29 @@ Object.keys(m.dealerYearly).forEach(function(y){if(Number(y)<state.year-2)delete
   function settleCampaign(state,notices){var m=state.market,c=m.activeCampaign;if(!c)return;var channel=campaignChannels[c.channel],product=c.target==='product'&&item(state,c.productKey),periodBudget=Math.max(1,Math.round((c.budget-c.spent)/Math.max(1,c.monthsLeft))),out=campaignCompute(state,'settle',c.target,product,channel,periodBudget,c.efficiency,c.fit||campaignChannelFit(c.target,product,c.channel),c.fatigue||0,c.id,c.totalMonths-c.monthsLeft),impressions=out.impressions,leads=out.leads,sales=c.target==='product'&&(!product||product.status==='phaseout'||product.status==='retired')?0:out.sales,awareness=out.awareness;c.spent=Math.min(c.budget,c.spent+periodBudget);c.impressions+=impressions;c.leads+=leads;c.sales+=sales;c.awareness+=awareness;c.monthsLeft--;m.awareness=Math.min(100,m.awareness+awareness);if(c.target==='reputation'){m.relations=Math.min(100,m.relations+1);setPlayerShare(state,Math.min(60,m.share+1))}if(c.target==='recruit')m.recruitBoostNextCycle=1;if(c.target==='product'&&!sales)notices.push('《'+c.productName+'》已停止新单，广告不再转化订单');if(product&&sales){var qty=Math.max(5,Math.min(30,Math.ceil(sales/5)*5)),order={id:'SO-AD-'+(state.months+1)+'-'+(m.orders.length+1),customer:customers[(state.months+c.sales)%customers.length],productKey:product.key,productName:product.name,qty:qty,unitPrice:product.price,total:product.price*qty,monthsLeft:2,status:'open',campaignId:c.id};m.orders.unshift(order);c.attributedOrders.unshift(order.id)}notices.push(c.id+' 投放产生 '+impressions.toLocaleString()+' 次曝光、'+leads+' 条线索'+(out.swing!==1?'（渠道波动 ×'+(Math.round(out.swing*100)/100)+'）':''));if(c.monthsLeft<=0){c.status='completed';c.ended=state.year+'年'+state.month+'月';c.endedMonths=state.months;m.campaigns.unshift(c);m.campaignResultQueue.push(c.id);m.activeCampaign=null;notices.push(c.id+' 广告活动完成，累计形成 '+c.sales+' 条商机'+(c.target==='product'&&c.sales>0?'，结束后 3 个月内该产品仍有需求余温':''))}}
   function campaign(state){return startCampaign(state,'company','','newspaper',10000)}
 
-  function respond(state,strategy){ensure(state);var event=state.market.event;if(!event||event.resolved)return {ok:false,message:'当前没有待处理竞争事件'};if(strategy==='ads'){if(state.cash<8000)return {ok:false,message:'现金不足，无法投放广告'};Cash.change(state, -((8000)), "竞争应对");state.market.awareness=Math.min(100,state.market.awareness+10);setPlayerShare(state,Math.min(60,state.market.share+2))}else if(strategy==='price'){catalog(state).forEach(function(p){p.record.price=Math.max(1,Math.round(p.record.price*.92))});setPlayerShare(state,Math.min(60,state.market.share+2))}else if(strategy!=='hold')return {ok:false,message:'竞争策略不存在'};event.resolved=true;event.strategy=strategy;return {ok:true,message:strategy==='ads'?'差异化广告已投放':strategy==='price'?'已执行阶段性降价':'保持价格，继续观察市场'}}
+  function respond(state,strategy){ensure(state);var event=state.market.event;if(!event||event.resolved)return {ok:false,message:'当前没有待处理竞争事件'};if(strategy==='ads'){if(state.cash<8000)return {ok:false,message:'现金不足，无法投放广告'};Cash.change(state, -((8000)), "竞争应对");state.market.awareness=Math.min(100,state.market.awareness+10);setPlayerShare(state,Math.min(60,state.market.share+2))}else if(strategy==='price'){
+    // 2026-11-30 修复审查 P1-A1：旧写法 catalog(state).forEach(p=>p.record.price=…) 必抛 TypeError——
+    // catalog() 返回项只有 key/id/source/name/price/inventory/status，没有 record。三选一里这个选项点了必崩，
+    // 异常被 runAction 吞掉后玩家只看到「操作失败，已恢复经营进度」，事件卡死无法以降价解决。
+    // 修法：用 item(state,p.key).record 取真实记录；自研品回写 priceMultiplier/pricedYear（同 setPrice），
+    // 否则次年 repriceProducts 会把这次降价弹回去。代理品不回写（reprice 不覆盖代理，走 cost 基准）。
+    var cut=0;
+    catalog(state).forEach(function(entry){
+      var product=item(state,entry.key),record=product&&product.record;if(!record||!Number.isFinite(record.price)||record.price<=0)return;
+      var next=Math.max(1,Math.round(record.price*.92));
+      // 代理品售价不得低于进货成本（否则每卖一件都在亏现金）
+      if(product.source==='agency'&&Number.isFinite(record.cost))next=Math.max(next,Math.round(record.cost));
+      if(next>=record.price)return;
+      record.price=next;cut++;
+      if(product.source==='own'){
+        var band=window.OperationsGame&&OperationsGame.priceBand?OperationsGame.priceBand(state,record.type):null,base=band?band.scaled:(window.OperationsGame&&OperationsGame.types[record.type]?OperationsGame.types[record.type].basePrice:0);
+        if(base>0)record.priceMultiplier=Math.round(next/base*1000)/1000;
+        record.pricedYear=state.year;
+      }
+    });
+    if(!cut)return {ok:false,message:'当前没有可降价的在售产品，请选择其他应对方式'};
+    setPlayerShare(state,Math.min(60,state.market.share+2));
+  }else if(strategy!=='hold')return {ok:false,message:'竞争策略不存在'};event.resolved=true;event.strategy=strategy;return {ok:true,message:strategy==='ads'?'差异化广告已投放':strategy==='price'?'已执行阶段性降价':'保持价格，继续观察市场'}}
   function ownProduct(state,id){return (((state.operations||{}).products)||[]).find(function(p){return p.id===id})}
 function recordProductSale(state,record,qty,revenue){if(!record||!qty)return;var rows=record.salesHistory||(record.salesHistory=[]),date=state.year+'年'+state.month+'月',row=rows.find(function(x){return x.date===date});if(row){row.qty+=qty;row.revenue+=revenue}else rows.unshift({date:date,qty:qty,revenue:revenue});record.salesHistory=rows.slice(0,24)}
   function inventoryPlan(state,key){ensure(state);var product=item(state,key);if(!product)return null;var record=product.record,sales=(record.salesHistory||[]).slice(0,6).reverse(),actual=sales.length?Math.round(sales.reduce(function(n,x){return n+x.qty},0)/sales.length):0,pressure=state.market.npcLaunchPressureMonths>0?Math.max(.7,1-(state.market.npcLaunchPressure||0)/100):1,baseline=Math.max(5,Math.round((Math.max(4,state.market.share)+state.market.awareness)/2*productDemand(state,record)*pressure)),forecast=Math.max(5,Math.round(actual?actual*.7+baseline*.3:baseline)),safetyStock=Math.ceil(forecast*.75/5)*5,reorderPoint=Math.ceil(forecast*1.5/5)*5,targetStock=Math.ceil(forecast*2/5)*5,unitCost=product.source==='agency'?record.cost:OperationsGame.baseUnitCost(state,record),openOrders=state.market.orders.filter(function(x){return x.productKey===key&&(x.status==='open'||x.status==='overdue')}),openQty=openOrders.reduce(function(n,x){return n+x.qty},0),dealerQty=dealerCommitment(state,product),committed=openQty+dealerQty,commitmentShortfall=Math.max(0,committed-record.inventory),freeStock=Math.max(0,record.inventory-committed),gap=Math.max(0,openQty+Math.max(targetStock,dealerQty)-record.inventory),recommended=gap?(product.source==='agency'?Math.min(500,Math.ceil(Math.max(5,gap)/5)*5):Math.min((state.operations&&state.operations.capacity)||300,Math.ceil(Math.max(10,gap)/10)*10)):0,coverage=Math.round(record.inventory/forecast*10)/10;return {product:product,record:record,sales:sales,actualAverage:actual,forecast:forecast,safetyStock:safetyStock,reorderPoint:reorderPoint,targetStock:targetStock,recommended:recommended,unitCost:unitCost,estimatedCost:recommended*unitCost,cashAfter:state.cash-recommended*unitCost,coverage:coverage,openOrders:openOrders.length,openQty:openQty,dealerQty:dealerQty,committed:committed,freeStock:freeStock,commitmentShortfall:commitmentShortfall,status:commitmentShortfall?'履约缺口':record.inventory<safetyStock?'紧急补货':record.inventory<reorderPoint?'库存偏低':'库存健康'}}
@@ -5258,7 +5280,10 @@ if(result.repGain)state.rep+=result.repGain;
       test:function(s){return ((s.talent||{}).employees||[]).some(function(e){return JSON.stringify(e.history||[]).indexOf('加薪挽留成功')>=0})}},
     {id:'festival-exhibit',name:'电脑节参展商',desc:'在中关村电脑节租展位参展，站上时代舞台。',reward:9000,honor:4,test:function(s){var f=(s.progression||{}).flags||{};if(f.festivalExhibit)return true;var _ch=JSON.stringify((s.report||{}).chronicle||[]);return _ch.indexOf('电脑节')>=0&&/参展|展位/.test(_ch)}},
     {id:'y2k-hero',name:'千年虫幸存者',desc:'完成一次千年虫系统修复项目——世纪之交的关键一单。',reward:10000,honor:4,test:function(s){return ((s.history||[]).some(function(x){return x.ok&&x.name&&x.name.indexOf('千年虫')>=0}))}},
-    {id:'annual-goal',name:'说到做到',desc:'完成一次自设年度目标。',reward:5000,honor:3,test:function(s){var g=(s.report||{}).annualGoal;return !!(g&&g.settled&&s.report.months&&s.report.months.some(function(m){return m.year===g.year}))}},
+    // 2026-11-30 修复审查 P1-A3：2026-11-29 的 A-1 把年度目标改成「结算后归档进 annualGoals[] 并把 annualGoal 置 null」，
+    // 但本判定仍读 report.annualGoal.settled → 结算后恒为空，成就永久不可达（上轮修复引入的回归）。
+    // 改读归档表；兼容还没归档的旧档（annualGoal.settled 仍为 true 的存档）。
+    {id:'annual-goal',name:'说到做到',desc:'完成一次自设年度目标。',reward:5000,honor:3,test:function(s){var r=s.report||{},archived=(r.annualGoals||[]).some(function(g){return g&&g.settled&&g.met!==false}),current=r.annualGoal&&r.annualGoal.settled&&r.annualGoal.met!==false?r.annualGoal:null;return archived||!!current}},
     {id:'anniversary-20',name:'二十年老店',desc:'公司成立 20 周年——中关村见证了你的名字。',reward:15000,honor:5,test:function(s){return ((s.report||{}).anniversaryDone||[]).indexOf(20)>=0}},
     {id:'full-era',name:'完整时代',desc:'从 1984 一路经营到 2027 年——亲历整个信息时代。',reward:20000,honor:6,test:function(s){return (s.months||0)>=516}},
 
@@ -6100,9 +6125,16 @@ origins:origins,dataSources:dataSources,origin:origin,applyOrigin:applyOrigin,en
   //（竞争事件永久挂起、大客户商机 100% 过期、审批队列无人处理），README 也在宣传这些系统。
   // 恢复后与 meta/标签字典/CSS 栅格（市场 9 / 公司 9 / 人才 7 / 报表 7 列）重新对齐；
   // 「导航减负」的意图日后用折叠/渐进披露重做，不再用「裁入口」实现。
-  // 2026-11-30 全面导航减法（40→26 子视图，全站各模块均 ≤5 栏，零玩法损失）：
-  // 业务 4（去决策日志）、市场 5（总览+产品线 / 代理+海外 / 订单+大客户 / 渠道+广告 / 竞争）、
-  // 公司 5（总览+资金 / 办公+资产 / 库存 / 银行 / 资本，去档案与审批）、人才 5（去薪资与绩效）、报表 4（复盘+账目 / 年报+荣誉 / 牌照 / 榜单+编年史）。
+  // 2026-11-30 全面导航减法（40→23 子视图，各模块 ≤5 栏）。页面去向（2026-11-30 审查 P1-B1 修正，
+  // 依据真浏览器遍历全部 23 个 tab 页 + 页内跳转的可达性盘点）：
+  //   内嵌进复合页（不需跳转）：产品线→市场总览；海外/大客户/广告→产品代理·订单交付·渠道门店；
+  //                          资金/资产→公司与资金·办公与资产；月结账目/年度荣誉/编年史→财务复盘·年度总结·榜单页。
+  //   经页内按钮可达（不在 tab 栏）：决策日志（经营台「查看决策日志」）、公司档案、产品线详情等。
+  //   整体下线·仅旧档兼容（渲染函数保留给旧档/脚本，不提供玩家入口）：
+  //     治理审批——settleGovernance 已从月结摘除，新档不再生成请求；旧档残留请求由 hydrate 读档时一次性关闭并记编年史。
+  //     薪资预览 / 绩效评估——手工绩效面板与自动淘汰 2026-11 已下线；薪资在月结自动结算，员工档案页可查可调。
+  //     若日后恢复任一页面，需同时恢复 tab、目标链登记（goalRoute）与回归测试。
+  // 业务 4、市场 5、公司 5、人才 5、报表 4。
   var coreViews={
     operations:['console','projects','research','history'],
     market:['overview','agency','orders','channels','competition'],
@@ -6132,6 +6164,16 @@ if(v.operations&&v.operations.project&&LEGACY_TYPE[v.operations.project.type])v.
 var hydrated=ProgressionGame.ensure(SystemGame.ensure(ReportGame.ensure(TalentGame.ensure(CompanyGame.ensure(MarketGame.ensure(OperationsGame.ensure(EstateGame.ensure(v))))))));
 if(window.TalentGame&&TalentGame.repairIds)TalentGame.repairIds(hydrated);
 if(window.EstateGame&&EstateGame.repairIds&&hydrated.estate)EstateGame.repairIds(hydrated.estate);
+// 导航减法（2026-11-30）配套迁移：治理审批已从月结摘除（settleGovernance 不再被调用），审批页也移出了导航。
+// 但旧存档里可能残留「待审批」请求——它们既不会过期（过期逻辑在 settleGovernance 里）也没有页面能处理，
+// 会永久悬挂。读档时一次性关闭并记入编年史与审批历史，保证可追溯。幂等：只在有残留时动作。
+var _g=hydrated.companyFinance&&hydrated.companyFinance.governance;
+if(_g&&Array.isArray(_g.pending)&&_g.pending.length){
+  var _closed=_g.pending.splice(0,_g.pending.length),_when=hydrated.year+'年'+hydrated.month+'月';
+  _closed.forEach(function(req){req.status='expired';req.decided=_when;_g.history.unshift(req)});
+  _g.history=_g.history.slice(0,30);
+  if(hydrated.report&&Array.isArray(hydrated.report.chronicle))hydrated.report.chronicle.unshift({date:_when,type:'公司',text:'审批流已随组织精简下线，'+_closed.length+' 项待审批申请自动关闭'});
+}
 return hydrated}
   function fresh(name,originId,ceoName){var next=hydrate({version:2,company:name,ceoName:ceoName,year:1984,month:1,months:0,cash:1000000,rep:10,staff:0,ability:0,current:null,history:[],messages:1});MarketGame.ensure(next).market.store.strategy='pause';return ProgressionGame.applyOrigin(next,originId)}
   function normalizeSlot(id){id=Number(id);return id>=1&&id<=3?Math.floor(id):1}
@@ -6925,7 +6967,7 @@ return '<div class="stack region-page region-design-page"><section class="panel 
   function monthEndReturnBanner(){if(!monthEndReturn)return '';return '<aside class="month-end-return" role="status"><span>月结审核</span><b>当前事项来自月结审核</b><small>处理完成后可返回继续检查，也可以暂时离开。</small><button class="primary" onclick="GameRemake.returnToMonthEnd()">返回月结审核 →</button></aside>'}
   function rememberMonthEndReturn(page,view){monthEndReturn={page:page,view:view};return true}
   function returnToMonthEnd(){monthEndReturn=null;return reviewMonthEnd()}
-  function render(){var m=active==='home'?homeMeta[homePage]:active==='operations'?operationMeta[opsView]:active==='market'&&marketPage==='competition'?npcMeta[npcPage]:active==='market'?marketMeta[marketPage]:active==='company'?companyMeta[companyPage]:active==='talent'?talentMeta[talentPage]:active==='report'?reportMeta[reportPage]:modules[active];applySettings();document.getElementById('company-name').textContent=state.company;document.getElementById('date-label').textContent=date();var unreadCount=SystemGame.unread(state),messageCount=document.getElementById('message-count'),messageButton=document.querySelector('[data-tool="messages"]');messageCount.textContent=unreadCount;messageCount.hidden=!unreadCount;messageButton.setAttribute('aria-label','消息，未读 '+unreadCount+' 条');timeline();document.querySelectorAll('#primary-nav button').forEach(function(b){b.classList.toggle('active',b.dataset.page===active);b.setAttribute('aria-current',b.dataset.page===active?'page':'false')});var content=active==='operations'?operations():active==='market'?market():active==='company'?company():active==='talent'?talent():active==='report'?report():home(),w=document.getElementById('workspace');w.className='workspace'+(active==='home'?' '+homePage+'-workspace':'');w.innerHTML=head(m)+monthEndReturnBanner()+content;mountResearchTeamBoard();mountPrototypeGate();mountBatchDeliveryAction();mountCandidateEliminationActions();updateProductConcept();upgradeIcons(w);localizeVisibleText(w);revealActiveSubnav();var stEl=document.getElementById('save-status');if(stEl&&state){var _burn=(TalentGame.payroll?TalentGame.payroll(state):0)+(CompanyGame.officePlan?CompanyGame.officePlan(state).rent:0),_runway=_burn>0?Math.floor(Math.max(0,state.cash)/_burn):99;stEl.classList.toggle('runway-warn',_runway<=3);stEl.textContent='存档 '+activeSlot+' · '+(_runway>36?'现金充裕':'现金约可支撑 '+_runway+' 个月')}}
+  function render(){var m=active==='home'?homeMeta[homePage]:active==='operations'?operationMeta[opsView]:active==='market'&&marketPage==='competition'?npcMeta[npcPage]:active==='market'?marketMeta[marketPage]:active==='company'?companyMeta[companyPage]:active==='talent'?talentMeta[talentPage]:active==='report'?reportMeta[reportPage]:modules[active];applySettings();document.getElementById('company-name').textContent=state.company;document.getElementById('date-label').textContent=date();var unreadCount=SystemGame.unread(state),messageCount=document.getElementById('message-count'),messageButton=document.querySelector('[data-tool="messages"]');messageCount.textContent=unreadCount;messageCount.hidden=!unreadCount;messageButton.setAttribute('aria-label','消息，未读 '+unreadCount+' 条');timeline();document.querySelectorAll('#primary-nav button').forEach(function(b){b.classList.toggle('active',b.dataset.page===active);b.setAttribute('aria-current',b.dataset.page===active?'page':'false')});var content=active==='operations'?operations():active==='market'?market():active==='company'?company():active==='talent'?talent():active==='report'?report():home(),w=document.getElementById('workspace');w.className='workspace'+(active==='home'?' '+homePage+'-workspace':'');w.innerHTML=head(m)+monthEndReturnBanner()+content;mountResearchTeamBoard();mountPrototypeGate();mountBatchDeliveryAction();mountCandidateEliminationActions();updateProductConcept();upgradeIcons(w);localizeVisibleText(w);revealActiveSubnav();var stEl=document.getElementById('save-status');if(stEl&&state){var _burn=(TalentGame.payroll?TalentGame.payroll(state):0)+(CompanyGame.officeRentBillable?CompanyGame.officeRentBillable(state):0),_runway=_burn>0?Math.floor(Math.max(0,state.cash)/_burn):99;stEl.classList.toggle('runway-warn',_runway<=3);stEl.textContent='存档 '+activeSlot+' · '+(_runway>36?'现金充裕':'现金约可支撑 '+_runway+' 个月')}}
   function clearToast(){var t=document.getElementById('toast');t.classList.remove('on');t.hidden=true;clearTimeout(toastTimer)}
   function focusWorkspace(keepPosition,detailTab){clearToast();var target=keepPosition&&document.querySelector(detailTab?'.report-detail-toolbar nav button.active':'.module-tabs button.active')||document.getElementById('workspace');target.focus({preventScroll:true});if(!keepPosition)scrollTo(0,0)}
   function activateView(page,keepPosition,detailTab){active=page;render();focusWorkspace(keepPosition,detailTab);return true}

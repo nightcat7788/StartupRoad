@@ -280,30 +280,49 @@ if(result.repGain)state.rep+=result.repGain;
     r.annualGoal={year:state.year+1,kind:kind,value:kind==='share'?Math.min(60,v):Math.round(v),setAt:state.year+'年'+state.month+'月'};
     return {ok:true,message:(state.year+1)+' 年度目标已设定：'+({revenue:'营业收入',net:'净利润',share:'市场份额'}[kind])+' '+(kind==='share'?v+'%':'¥'+Math.round(v).toLocaleString())};
   }
-  function annualGoalStatus(state){
+  // 年度目标的实际值（经营口径）：revenue=经营流入，net=经营净额，share=当期份额。
+  // 2026-11-30 修复审查 P1-A2：旧实现用 months[].income / .net——那是「全部现金流入」，
+  // 贷款 / 融资 / 卖楼 / 押金退回全算在内，零经营收入只靠借款就能把目标刷到 90%。
+  function annualGoalActual(state,goal,months){
+    if(goal.kind==='share')return (state.market&&state.market.share)||0;
+    // 单行的经营流入：新行自带字段 → 旧行按 inflow 分类现算 → 没有分类信息的行（极老档/测试夹具）回退 income。
+    // 回退是刻意的：缺分类信息时按 0 算会比旧口径更错（真实经营收入被当成没有）。
+    var opInc=function(m){if(Number.isFinite(m.operatingIncome))return m.operatingIncome;if(m.inflow&&typeof m.inflow==='object')return Cash.operatingIncomeOf(m.inflow);return Number(m.income)||0};
+    var opNet=function(m){if(Number.isFinite(m.operatingNet))return m.operatingNet;return opInc(m)-(Number(m.expense)||0)};
+    var sum=function(pick){return months.reduce(function(n,m){return n+pick(m)},0)};
+    return sum(goal.kind==='net'?opNet:opInc);
+  }
+  function annualGoalStatus(state,opts){
     var r=ensure(state).report,goal=r.annualGoal;
     if(!goal)return null;
     if(goal.settled&&Number.isFinite(goal.actual))return {goal:goal,progress:Math.round(goal.actual/Math.max(1,goal.value)*100),actual:goal.actual,met:!!goal.met,pending:false};
     var year=goal.year,months=r.months.filter(function(m){return m.year===year});
-    if(!months.length)return {goal:goal,progress:0,actual:0,met:false,pending:true};
-    if(state.year<year)return {goal:goal,progress:Math.round(months.reduce(function(n,m){return n+m.income},0)/Math.max(1,goal.value)*100),actual:goal.kind==='share'?(state.market&&state.market.share||0):months.reduce(function(n,m){return n+(goal.kind==='net'?m.net:m.income)},0),met:false,pending:true};
-    // A-2（2026-11-29 修复评审）：目标年 1–11 月是「进行中」，不得按部分年收入提前判「未达成 · 声望 -1」
-    //（旧写法 state.year<year 为 false 即落到终判分支，1985 年 2 月就显示失败）。
-    if(state.year===year&&state.month!==12)return {goal:goal,progress:Math.round(months.reduce(function(n,m){return n+(goal.kind==='net'?m.net:m.income)},0)/Math.max(1,goal.value)*100),actual:goal.kind==='share'?(state.market&&state.market.share||0):months.reduce(function(n,m){return n+(goal.kind==='net'?m.net:m.income)},0),met:false,pending:true};
-    var actual=goal.kind==='share'?((state.market&&state.market.share)||0):months.reduce(function(n,m){return n+(goal.kind==='net'?m.net:m.income)},0);
+    // settling=true：结算语境（settleAnnualGoal 在 Cash.close 之前调用，此时 12 月行尚未入账，不能因此判成进行中）
+    // 默认（展示语境）：目标年尚未开始，或 12 月月结还没做——提前终判会与随后的结算结果相反
+    var settling=!!(opts&&opts.settling);
+    var inProgress=state.year<year||(state.year===year&&!settling&&(state.month!==12||!months.some(function(m){return m.month===12})));
+    if(inProgress||(!months.length&&!settling)){
+      var soFar=annualGoalActual(state,goal,months);
+      return {goal:goal,progress:Math.round(soFar/Math.max(1,goal.value)*100),actual:soFar,met:false,pending:true};
+    }
+    var actual=annualGoalActual(state,goal,months);
     return {goal:goal,progress:Math.round(actual/Math.max(1,goal.value)*100),actual:actual,met:actual>=goal.value,pending:false};
   }
   function settleAnnualGoal(state){
     var r=ensure(state).report,goal=r.annualGoal;
     // 月份守卫：只在目标年 12 月结算——只看年份会在 3 月就按部分收入误判"未达成"并锁死 settled。
     if(!goal||state.year<goal.year||state.month!==12)return [];
-    var status=annualGoalStatus(state);
+    // 结算语境：此时 Cash.close 尚未执行、12 月行还没入账，必须走终判而非「进行中」
+    var status=annualGoalStatus(state,{settling:true});
     if(status.pending||goal.settled)return [];
     // A-3（2026-11-29）：结算已移到 Cash.close 之前，此时 r.months 还没有 12 月行——
-    // 把 12 月在途流水（cashbook.pending）并入判定，否则回到旧 P0-1「漏算 12 月」。
-    // revenue 类只算流入（amount>0），net 类按净额；share 类无流水依赖，直接用当期份额。
+    // 把 12 月在途流水并入判定，否则回到旧 P0-1「漏算 12 月」。
+    // P1-A2（2026-11-30）：在途也按经营口径——revenue 只计非经营的负数不算、非经营流入不计；net 取经营净额。
     if(goal.kind!=='share'&&state.cashbook&&Array.isArray(state.cashbook.pending)){
-      var inflight=state.cashbook.pending.reduce(function(n,t){return n+(goal.kind==='net'?t.amount:Math.max(0,t.amount))},0);
+      var inflight=state.cashbook.pending.reduce(function(n,t){
+        if(Cash.NON_OPERATING_INFLOW[t.category])return n;
+        return n+(goal.kind==='net'?t.amount:Math.max(0,t.amount));
+      },0);
       status.actual=Math.round(status.actual+inflight);
       status.progress=Math.round(status.actual/Math.max(1,goal.value)*100);
       status.met=status.actual>=goal.value;

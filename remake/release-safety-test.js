@@ -3,21 +3,14 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const fs=require('node:fs'),os=require('node:os'),{spawn}=require('node:child_process');
 const chromePath=require('./chrome-path.cjs');
+const {connect:__connect,done:__done}=require('./cdp-client.cjs');
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 // Use the same native Chrome DevTools transport as the existing browser tests.
-class Page {
-  constructor(url){this.id=0;this.pending=new Map();this.ws=new WebSocket(url);this.ready=new Promise((r,j)=>{this.ws.onopen=r;this.ws.onerror=j});this.ws.onmessage=e=>{const m=JSON.parse(e.data),p=this.pending.get(m.id);if(p){this.pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result)}}}
-  async send(method,params={}){await this.ready;return new Promise((resolve,reject)=>{const id=++this.id;this.pending.set(id,{resolve,reject});this.ws.send(JSON.stringify({id,method,params}))})}
-  async evaluate(fn){const r=await this.send('Runtime.evaluate',{expression:'('+fn.toString()+')()',returnByValue:true,awaitPromise:true,userGesture:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value}
-  async goto(url){this.address=url;await this.send('Page.navigate',{url});for(let i=0;i<80;i++){if(await this.evaluate(()=>!!window.GameRemake))return;await wait(50)}throw Error('Game did not load')}
-  url(){return this.address}
-  setViewport({width,height}){return this.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false})}
-}
 async function launch(){
   const profile=fs.mkdtempSync(path.join(os.tmpdir(),'zgc-release-safety-')),pages=[];
   const process=spawn(chromePath(),['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});
   const close=async()=>{pages.forEach(p=>p.ws.close());if(process.exitCode===null){await new Promise(resolve=>{process.once('exit',resolve);process.kill()})}fs.rmSync(profile,{recursive:true,force:true})};
-  try{let port;for(let i=0;i<100;i++){try{port=fs.readFileSync(path.join(profile,'DevToolsActivePort'),'utf8').split('\n')[0];if(port)break}catch{}await wait(80)}assert(port);return {close,async newPage(){const target=await(await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json(),page=new Page(target.webSocketDebuggerUrl);pages.push(page);await page.send('Page.enable');return page}}}catch(error){await close();throw error}
+  try{let port;for(let i=0;i<100;i++){try{port=fs.readFileSync(path.join(profile,'DevToolsActivePort'),'utf8').split('\n')[0];if(port)break}catch{}await wait(80)}assert(port);return {close,async newPage(){const target=await(await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json(),page=await __connect(target.webSocketDebuggerUrl);pages.push(page);await page.send('Page.enable');return page}}}catch(error){await close();throw error}
 }
 
 (async () => {
@@ -131,6 +124,6 @@ async function launch(){
     assert(capacity.roundTrip,'packed NPC releases and sales dates must round-trip losslessly');
     assert(capacity.exportBytes<2097152,'the game must be able to re-import its own long-run export');
     assert(capacity.importRoundTrip,'exported packed saves must import and restore all NPC records');
-    console.log('RELEASE SAFETY PASS · quota rollback / retry / stale window / purchase rollback / settlement rollback / post-save slot restore / import / legacy migration / three-slot capacity / export round-trip / desktop+mobile');
+    await __done(page,'RELEASE SAFETY PASS · quota rollback / retry / stale window / purchase rollback / settlement rollback / post-save slot restore / import / legacy migration / three-slot capacity / export round-trip / desktop+mobile');
   } finally {await browser.close();}
 })().catch(error => {console.error(error);process.exitCode=1;});

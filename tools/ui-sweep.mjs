@@ -42,8 +42,14 @@ ws.addEventListener('message', e => {
     pageErrors.push((m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text || '').split('\n')[0]);
   }
 });
+// P0（2026-11-30）：连接关闭时必须拒绝所有挂起请求，否则 Chrome 中途死亡会让进程以退出码 0 静默结束并报 PASS
+let wsClosed = false;
+ws.addEventListener('close', () => { wsClosed = true; for (const {reject} of pending.values()) reject(Error('Chrome 调试连接已关闭')); pending.clear(); });
 await new Promise((r, j) => { ws.addEventListener('open', r); ws.addEventListener('error', j); });
-const send = (method, params = {}) => new Promise((r, j) => { const i = ++id; pending.set(i, {resolve: r, reject: j}); ws.send(JSON.stringify({id: i, method, params})); });
+const send = (method, params = {}) => new Promise((r, j) => {
+  if (wsClosed || ws.readyState !== 1) return j(Error('Chrome 调试连接已关闭'));
+  const i = ++id; pending.set(i, {resolve: r, reject: j}); ws.send(JSON.stringify({id: i, method, params}));
+});
 const evaluate = async expr => {
   const r = await send('Runtime.evaluate', {expression: expr, returnByValue: true, awaitPromise: true});
   if (r.exceptionDetails) throw Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);

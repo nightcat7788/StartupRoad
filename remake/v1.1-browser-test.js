@@ -1,16 +1,11 @@
+const {connect:__connect,done:__done}=require('./cdp-client.cjs');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict'),{spawn}=require('node:child_process'),{pathToFileURL}=require('node:url');
 const chromePath=require('./chrome-path.cjs'),wait=ms=>new Promise(r=>setTimeout(r,ms));
-class CDP{
-  constructor(url){this.id=0;this.pending=new Map();this.errors=[];this.ws=new WebSocket(url);this.ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id){const p=this.pending.get(m.id);if(p){this.pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result)}}else if(m.method==='Runtime.exceptionThrown')this.errors.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text)}}
-  open(){return new Promise((r,j)=>{this.ws.onopen=r;this.ws.onerror=j})}
-  send(method,params={}){return new Promise((resolve,reject)=>{const id=++this.id;this.pending.set(id,{resolve,reject});this.ws.send(JSON.stringify({id,method,params}))})}
-  async eval(expression){const r=await this.send('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true,userGesture:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value}
-}
 (async()=>{
   const profile=fs.mkdtempSync(path.join(os.tmpdir(),'zgc-v11-')),browser=spawn(chromePath(),['--headless=new','--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-first-run','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'});let client;
   try{
     let port;for(let i=0;i<100;i++){try{port=fs.readFileSync(path.join(profile,'DevToolsActivePort'),'utf8').split('\n')[0];if(port)break}catch{}await wait(80)}assert(port);
-    const target=await(await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();client=new CDP(target.webSocketDebuggerUrl);await client.open();await client.send('Runtime.enable');await client.send('Page.enable');
+    const target=await(await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json();client=await __connect(target.webSocketDebuggerUrl);await client.send('Page.enable');
     await client.send('Emulation.setDeviceMetricsOverride',{width:1280,height:1000,deviceScaleFactor:1,mobile:false});
     await client.send('Page.navigate',{url:pathToFileURL(path.join(__dirname,'index.html')).href});await wait(500);
     await client.eval(`document.getElementById('company-input').value='v1.1 发布测试';document.getElementById('new-game').click();GameRemake.closeDialog()`);
@@ -32,6 +27,6 @@ class CDP{
     assert(reaction.ok,'代理卡片应解释 NPC 反应来源：'+JSON.stringify(reaction));
     assert(await client.eval(`(()=>{GameRemake.setOperationsView('research');const text=document.getElementById('product-ecosystem-input').textContent;return !text.includes('hardware-pc')&&!text.includes('software ·')})()`),'生态选项不得显示内部技术键');
     assert.deepEqual(client.errors,[],'v1.1 浏览器不得有脚本异常');
-    console.log('V1.1 BROWSER PASS · 竞品反应 / 档期实时预览 / 换代发布 / 前代交接 / 移动布局');
+    await __done(client,'V1.1 BROWSER PASS · 竞品反应 / 档期实时预览 / 换代发布 / 前代交接 / 移动布局');
   }finally{try{if(client)await client.send('Browser.close')}catch{}browser.kill()}
 })().catch(e=>{console.error(e.stack);process.exitCode=1});

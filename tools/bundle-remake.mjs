@@ -48,7 +48,9 @@ async function readSources(names){
   const parts=[];
   for(const name of names){
     if(!/^[a-zA-Z0-9._-]+\.(css|js)$/.test(name))throw Error('非法的合并源文件：'+name);
-    const text=await readFile(join(sourceDir,name),'utf8');
+    // 2026-11-30（审查 P1-C2）：读入即把 CRLF 规范化为 LF。否则 Windows 新 clone（autocrlf=true）
+    // 把源文件转成 CRLF 后，--check 与按 LF 构建的 bundle.* 逐字节比较必败，59 步链停在第 3 步。
+    const text=(await readFile(join(sourceDir,name),'utf8')).replace(/\r\n/g,'\n');
     parts.push({name,text});
   }
   return parts;
@@ -128,14 +130,21 @@ async function build(){
   const css=sourcesOf(cssTags,CSS_BUNDLE),js=sourcesOf(jsTags,JS_BUNDLE);
   const cssParts=await readSources(css.list),jsParts=await readSources(js.list);
   checkDuplicateGameRemakeKeys(jsParts);
+  // 资源预算（2026-11-30 修正）：原 6MB 预算只有把 11 张图有损压到 31.8–38.0dB（低于项目自己的 40dB 线）
+  // 才能过线，等于用门禁逼人降画质。现按 HEAD 原图实际水位 16.1MB 留 1MB 余量设 17MB——
+  // 目的是防「大素材回潮」，不是逼人压缩。要真正压小需用 Pillow 版 tools/optimize-assets.py（libwebp 编码器），
+  // Chrome canvas 编码器对这些高细节纹理图最高档也到不了 40dB（实测 7/10 张不达标）。
   const assetMB=(await assetsTotalBytes(join(sourceDir,'assets')))/1024/1024;
-  if(assetMB>6)throw Error(`remake/assets 体积 ${assetMB.toFixed(2)}MB 超过 6.00MB 预算，请运行 node tools/optimize-webp.mjs`);
+  const ASSET_BUDGET_MB=17;
+  if(assetMB>ASSET_BUDGET_MB)throw Error(`remake/assets 体积 ${assetMB.toFixed(2)}MB 超过 ${ASSET_BUDGET_MB}.00MB 预算（当前原图水位约 16.1MB）。请确认是否有大素材误入；如需压缩请用 node tools/optimize-webp.mjs（默认干跑，PSNR≥40dB 才写）。`);
   const cssText=joinCss(cssParts),jsText=joinJs(jsParts);
 
   if(process.argv.includes('--check')){
+    // 磁盘产物同样规范化，保证 --check 在 LF/CRLF 两种检出方式下结论一致
+    const readNormalized=name=>readFile(join(sourceDir,name),'utf8').then(t=>t.replace(/\r\n/g,'\n')).catch(()=>null);
     const onDisk={
-      [CSS_BUNDLE]:await readFile(join(sourceDir,CSS_BUNDLE),'utf8').catch(()=>null),
-      [JS_BUNDLE]:await readFile(join(sourceDir,JS_BUNDLE),'utf8').catch(()=>null)
+      [CSS_BUNDLE]:await readNormalized(CSS_BUNDLE),
+      [JS_BUNDLE]:await readNormalized(JS_BUNDLE)
     };
     for(const [name,text] of [[CSS_BUNDLE,cssText],[JS_BUNDLE,jsText]]){
       if(onDisk[name]===null)throw Error(`缺少合并产物 ${name}，请先运行 node tools/bundle-remake.mjs`);

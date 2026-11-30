@@ -38,9 +38,12 @@ async function launchBrowser(){
         if(m.id){const p=page.pending.get(m.id);if(p){page.pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result)}}
         else if(m.method==='Runtime.exceptionThrown')page.errors.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text);
       };
+      // P0（2026-11-30）：连接关闭时必须拒绝所有挂起请求，否则 Chrome 中途死亡会让进程以退出码 0 静默结束并报 PASS
+      page.closed=false;
+      page.ws.onclose=()=>{page.closed=true;for(const {reject} of page.pending.values())reject(Error('Chrome 调试连接已关闭'));page.pending.clear()};
       await page.ready;
       pages.push(page);
-      page.send=(method,params={})=>new Promise((resolve,reject)=>{const id=++page.id;page.pending.set(id,{resolve,reject});page.ws.send(JSON.stringify({id,method,params}))});
+      page.send=(method,params={})=>new Promise((resolve,reject)=>{if(page.closed||page.ws.readyState!==1)return reject(Error('Chrome 调试连接已关闭'));const id=++page.id;page.pending.set(id,{resolve,reject});page.ws.send(JSON.stringify({id,method,params}))});
       page.evaluate=async fn=>{
         const r=await page.send('Runtime.evaluate',{expression:'('+fn.toString()+')()',returnByValue:true,awaitPromise:true,userGesture:true});
         if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);

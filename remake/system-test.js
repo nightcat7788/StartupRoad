@@ -17,6 +17,18 @@ milestoneState.market.dealers=[{id:'d1'},{id:'d2'}];assert(SystemGame.achievemen
 // 年代限定成就：判定必须读"已发生的事实"，窗口外做同样的事不能补做。
 const eraState=JSON.parse(JSON.stringify(state));
 const eraDone=function(id,products){eraState.operations.products=products;return SystemGame.achievements(eraState).find(x=>x.id===id).complete};
+// ──「说到做到」成就读归档表（2026-11-30 修复审查 P1-A3）──
+// 2026-11-29 的 A-1 把年度目标改成结算后归档进 annualGoals[] 并把 annualGoal 置 null，
+// 旧判定读 report.annualGoal.settled → 结算后恒空，成就永久不可达（上轮修复引入的回归）。
+{
+  const goalDone=function(report){const s=JSON.parse(JSON.stringify(state));s.report=report;return SystemGame.achievements(s).find(x=>x.id==='annual-goal').complete};
+  assert.equal(goalDone({annual:[],annualGoal:null,annualGoals:[]}),false,'从未设过目标');
+  assert.equal(goalDone({annual:[],annualGoal:{year:1991,kind:'revenue',value:1000},annualGoals:[]}),false,'目标进行中（未结算）');
+  assert.equal(goalDone({annual:[],annualGoal:null,annualGoals:[{year:1991,kind:'revenue',value:1000,settled:true,met:true,actual:2400}]}),true,'达成并归档后必须可达成');
+  assert.equal(goalDone({annual:[],annualGoal:null,annualGoals:[{year:1991,kind:'revenue',value:9999,settled:true,met:false,actual:1}]}),false,'未达成不算');
+  assert.equal(goalDone({annual:[],annualGoal:{year:1991,kind:'revenue',value:1000,settled:true,met:true},annualGoals:[]}),true,'旧档：已结算但未归档的目标仍算');
+  assert.equal(goalDone({annual:[],annualGoal:null}),false,'老存档没有 annualGoals 字段不得抛错');
+}
 assert(!eraDone('era-web',[{platform:'web',releasedYear:2005}]),'窗口外发布的互联网产品不能补做「触网」');
 assert(!eraDone('era-web',[{platform:'desktop',releasedYear:1996}]),'平台对不上不能算「触网」');
 assert(eraDone('era-web',[{platform:'web',releasedYear:1996}]));

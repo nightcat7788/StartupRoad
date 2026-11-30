@@ -32,7 +32,10 @@
       test:function(s){return ((s.talent||{}).employees||[]).some(function(e){return JSON.stringify(e.history||[]).indexOf('加薪挽留成功')>=0})}},
     {id:'festival-exhibit',name:'电脑节参展商',desc:'在中关村电脑节租展位参展，站上时代舞台。',reward:9000,honor:4,test:function(s){var f=(s.progression||{}).flags||{};if(f.festivalExhibit)return true;var _ch=JSON.stringify((s.report||{}).chronicle||[]);return _ch.indexOf('电脑节')>=0&&/参展|展位/.test(_ch)}},
     {id:'y2k-hero',name:'千年虫幸存者',desc:'完成一次千年虫系统修复项目——世纪之交的关键一单。',reward:10000,honor:4,test:function(s){return ((s.history||[]).some(function(x){return x.ok&&x.name&&x.name.indexOf('千年虫')>=0}))}},
-    {id:'annual-goal',name:'说到做到',desc:'完成一次自设年度目标。',reward:5000,honor:3,test:function(s){var g=(s.report||{}).annualGoal;return !!(g&&g.settled&&s.report.months&&s.report.months.some(function(m){return m.year===g.year}))}},
+    // 2026-11-30 修复审查 P1-A3：2026-11-29 的 A-1 把年度目标改成「结算后归档进 annualGoals[] 并把 annualGoal 置 null」，
+    // 但本判定仍读 report.annualGoal.settled → 结算后恒为空，成就永久不可达（上轮修复引入的回归）。
+    // 改读归档表；兼容还没归档的旧档（annualGoal.settled 仍为 true 的存档）。
+    {id:'annual-goal',name:'说到做到',desc:'完成一次自设年度目标。',reward:5000,honor:3,test:function(s){var r=s.report||{},archived=(r.annualGoals||[]).some(function(g){return g&&g.settled&&g.met!==false}),current=r.annualGoal&&r.annualGoal.settled&&r.annualGoal.met!==false?r.annualGoal:null;return archived||!!current}},
     {id:'anniversary-20',name:'二十年老店',desc:'公司成立 20 周年——中关村见证了你的名字。',reward:15000,honor:5,test:function(s){return ((s.report||{}).anniversaryDone||[]).indexOf(20)>=0}},
     {id:'full-era',name:'完整时代',desc:'从 1984 一路经营到 2027 年——亲历整个信息时代。',reward:20000,honor:6,test:function(s){return (s.months||0)>=516}},
 

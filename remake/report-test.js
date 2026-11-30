@@ -220,6 +220,48 @@ console.log('REPORT SIM PASS · cashflow / company ranking / licenses / annual p
 }
 console.log('PASS 报表互动化：年度自设目标（达成/未达成）+ 毛利预警');
 
+// ── 经营口径（2026-11-30 修复审查 P1-A2）：年度目标不得把贷款/融资/卖楼算成营业收入 ──
+// 背景：months[].income 是「全部现金流入」。旧实现零经营收入只靠借款就能把目标刷到 90% 再白拿奖励。
+// 现在 Cash.close 同时产出 operatingIncome / operatingNet，年度目标按经营口径判定。
+{
+  const Cash= context.window.GameCash;
+  const mk=()=>{const s={company:'口径',ceoName:'c',year:1990,month:6,months:78,cash:1000000,rep:30,market:{share:5},operations:{products:[]}};ReportGame.ensure(s);return s};
+  // 与 app.js nextMonth 同序：流水 → recordMonth（内部 settleAnnualGoal → Cash.close）→ month++
+  const monthEnd=(s,flows)=>{for(const [a,c] of flows)Cash.change(s,a,c);ReportGame.recordMonth(s,{year:s.year,month:s.month});if(++s.month>12){s.month=1;s.year++}};
+  const toMonth=(s,y,m,flows)=>{while(s.year<y||(s.year===y&&s.month<m))monthEnd(s,flows)};
+  // ① 只靠贷款：不得达成
+  {const s=mk();ReportGame.setAnnualGoal(s,'revenue',1000000);toMonth(s,1991,12,[[-5000,'工资']]);Cash.change(s,900000,'银行放款');Cash.change(s,50000,'地产出售');monthEnd(s,[]);
+   const g=s.report.annualGoals[0];assert(g,'12 月应已结算');assert.equal(g.met,false,'零经营收入只靠贷款不得达成营业收入目标');assert.equal(g.actual,0,'贷款/卖楼不计入营业收入');}
+  // ② 真实经营收入：达成；同月贷款不计入
+  {const s=mk();ReportGame.setAnnualGoal(s,'revenue',1000000);toMonth(s,1991,12,[[80000,'产品销售'],[-20000,'工资']]);Cash.change(s,120000,'产品销售');Cash.change(s,900000,'银行放款');monthEnd(s,[]);
+   const g=s.report.annualGoals[0];assert.equal(g.met,true);assert.equal(g.actual,1000000,'实际=11×8万+12万，银行放款 90 万不计');}
+  // ③ 旧档行（无 operatingIncome 字段）按 inflow 现算
+  {const s=mk();ReportGame.setAnnualGoal(s,'revenue',500000);s.year=1991;s.month=12;
+   s.report.months=[{year:1991,month:6,income:400000,expense:0,net:400000,inflow:{银行放款:300000,产品销售:100000}}];
+   assert.equal(ReportGame.annualGoalStatus(s).actual,100000,'旧档行按 inflow 现算经营口径');}
+  // ④ 12 月月结前（展示语境）不提前终判
+  {const s=mk();ReportGame.setAnnualGoal(s,'revenue',100000);toMonth(s,1991,12,[[9000,'产品销售'],[-1000,'工资']]);
+   assert.equal(ReportGame.annualGoalStatus(s).pending,true,'12 月月结前应显示进行中，不得提前判失败');}
+  // ⑤ net 类：贷款不算收入，支出照算
+  {const s=mk();ReportGame.setAnnualGoal(s,'net',100000);toMonth(s,1991,12,[[20000,'项目回款'],[-8000,'办公租赁']]);Cash.change(s,500000,'银行放款');Cash.change(s,-8000,'办公租赁');monthEnd(s,[]);
+   const g=s.report.annualGoals[0];assert.equal(g.actual,11*12000-8000,'净利=经营流入−全部支出，贷款不计');assert.equal(g.met,true);}
+  // ⑥ share 类不受流水影响
+  {const s=mk();s.market.share=12;ReportGame.setAnnualGoal(s,'share',10);toMonth(s,1991,12,[[-5000,'工资']]);Cash.change(s,999999,'银行放款');monthEnd(s,[]);
+   const g=s.report.annualGoals[0];assert.equal(g.actual,12);assert.equal(g.met,true);}
+  // ⑦ 账本行新增字段 & income 原义不变（账必平等式不受影响）
+  {const s=mk();Cash.change(s,100000,'产品销售');Cash.change(s,400000,'银行放款');Cash.change(s,-30000,'工资');const row=Cash.close(s);
+   assert.equal(row.income,500000,'income 仍是全部流入（原义不变）');assert.equal(row.operatingIncome,100000);assert.equal(row.operatingNet,70000);
+   assert(Math.abs(row.opening+row.income-row.expense-row.closing)<.01,'账必平不受经营口径影响');}
+  // ⑧ 非经营清单完备性：清单里的名字不能与经营性类别重叠，且都是全仓真实存在的类别
+  {const NON=Cash.NON_OPERATING_INFLOW,fs=require('node:fs');
+   const src=['company','estate','market','operations','talent','report','system','progression'].map(f=>fs.readFileSync(__dirname+'/'+f+'.js','utf8')).join('\n');
+   const cats=new Set([...src.matchAll(/Cash\.change\(\s*state\s*,\s*[^,]+,\s*(['"])([^'"]+)\1\s*\)/g)].map(m=>m[2]));
+   const ghosts=Object.keys(NON).filter(k=>!cats.has(k));
+   assert.deepEqual(ghosts,[],'非经营清单里的类别必须在代码中真实存在（否则是拼写错误）：'+ghosts.join('、'));
+   for(const k of ['产品销售','项目回款','应收回款','地产租金','广告位净收款','海外收益','投资收益'])assert(!NON[k],k+' 是经营收入，不得列入非经营清单');}
+}
+console.log('PASS 经营口径：贷款/融资/卖楼不计入营业收入目标 · 旧档现算 · 12月不提前终判 · 清单完备');
+
 // ── P2 牌照效果接线（2026-09-24）──
 {
   const s={company:'牌照效果',ceoName:'c',year:2020,month:1,months:400,cash:5000000,rep:60,market:{share:10},operations:{products:[]}};

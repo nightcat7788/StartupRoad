@@ -1,0 +1,20 @@
+# 2026-11-30（审查 P1-C2）：统一换行符，保证 Windows 新 clone 上 `bundle-remake.mjs --check` 可过。
+# 起因：仓库没有 .gitattributes，本机 core.autocrlf=true。Windows 上 clone 会把源文件转成 CRLF，
+# 而 bundle.* 是按 LF 构建的，--check 逐字节比较必败，59 步链停在第 3 步。
+# 重新构建再提交又会让 index.html 的 ?v= 与 .gz 随构建者环境来回翻。
+* text=auto eol=lf
+
+# 二进制资源：禁止任何换行符转换
+*.webp binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.gz binary
+*.mp4 binary
+*.exe binary
+*.pck binary
+*.woff binary
+*.woff2 binary
+*.ttf binary

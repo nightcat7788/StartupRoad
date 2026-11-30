@@ -238,6 +238,52 @@ const lawsuit=MarketGame.competitionActionPreview(competitionState,'yuandong','l
 competitionState.months=4;const intelligence=MarketGame.competitionActionPreview(competitionState,'chenxiao','intelligence');assert(intelligence.ok&&intelligence.intelLevel>=2);assert(MarketGame.executeCompetitionAction(competitionState,'chenxiao','intelligence').ok);assert.equal(competitionState.market.competitionActionHistory.length,2);competitionState.months=5;assert.match(MarketGame.competitionActionPreview(competitionState,'yuandong','lawsuit').message,/12 个月/);
 assert(MarketGame.respond(state,'ads').ok);
 assert(state.market.event.resolved);
+// ── 竞争应对「跟随降价 / 保持价格」（2026-11-30 修复审查 P1-A1 回归）──
+// 旧实现 respond('price') 写成 catalog(state).forEach(p=>p.record.price=…)，而 catalog() 项没有 record，
+// 任何有在售产品的玩家点这个按钮必抛 TypeError，异常被 runAction 吞掉后事件卡死。此前只测了 'ads'。
+{
+  const mk=()=>{const s={year:1990,month:6,months:78,cash:5000000,rep:40,staff:2,ability:60,current:null,history:[],operations:{products:[]},report:{chronicle:[],months:[]}};for(const g of [EstateGame,OperationsGame,MarketGame,CompanyGame,TalentGame,ReportGame])g.ensure(s);MarketGame.signAgency(s,'calc');s.market.agencies[0].inventory=100;s.market.totalRevenue=50000;s.market.event={title:'星河渠道扩张',impact:'x',resolved:false,npcId:'xinghe',action:'growth'};return s};
+  const before=JSON.stringify(state);
+  // 代理品降价：不抛错、事件解决、售价 ×0.92、份额 +2
+  const a=mk(),p0=a.market.agencies[0].price,sh0=a.market.share;
+  const ra=MarketGame.respond(a,'price');
+  assert(ra.ok,ra.message);assert(a.market.event.resolved&&a.market.event.strategy==='price');
+  assert.equal(a.market.agencies[0].price,Math.round(p0*.92),'代理品售价应 ×0.92');
+  assert.equal(a.market.share,sh0+2,'跟随降价份额 +2');
+  // 代理品售价不得低于进货成本
+  const b=mk();b.market.agencies[0].price=b.market.agencies[0].cost;
+  const rb=MarketGame.respond(b,'price');
+  assert(!rb.ok&&/没有可降价/.test(rb.message),'售价已等于成本时不得亏本降价');
+  assert.equal(b.market.agencies[0].price,b.market.agencies[0].cost);assert(!b.market.event.resolved,'拒绝时事件保持待处理');
+  // 没有在售产品时给出明确提示而非崩溃
+  const c=mk();c.market.agencies=[];c.market.totalRevenue=50000;
+  const rc=MarketGame.respond(c,'price');
+  assert(!rc.ok&&/没有可降价/.test(rc.message));
+  // 「保持价格」：零费用、事件解决
+  const d=mk(),cash0=d.cash;
+  const rd=MarketGame.respond(d,'hold');
+  assert(rd.ok&&d.market.event.resolved&&d.market.event.strategy==='hold'&&d.cash===cash0,'保持价格零费用');
+  // 自研品降价后回写 priceMultiplier，跨年 reprice 不弹回（否则次年重挂会把降价抹掉）
+  // 用真实发布价：release() 的定价 = basePrice×eraIndex（即 priceBand.scaled），合成产品不能用随手写的数
+  const e=mk(),band=OperationsGame.priceBand(e,'software'),listPrice=Math.round(band.scaled/10)*10;
+  e.operations.products.push({id:'OWN-1',name:'自研软件',type:'software',status:'active',price:listPrice,priceMultiplier:1,inventory:50,score:70,defects:0,sold:0,revenue:0,salesHistory:[],lifecycleHistory:[],startedYear:1990,releasedYear:1990,released:'1990年1月',generation:1,tech:60,creative:60,experience:60,completeness:60,marketFit:100,launchDemandMonths:0,launchDemand:100,invested:50000,pricedYear:1990,route:'balanced',audience:'business',platform:'desktop',theme:'documents'});
+  e.market.agencies=[];
+  const re=MarketGame.respond(e,'price'),own=e.operations.products[0],cutPrice=Math.round(listPrice*.92);
+  assert(re.ok,re.message);assert.equal(own.price,cutPrice);
+  assert(Number.isFinite(own.priceMultiplier)&&own.priceMultiplier<1&&own.priceMultiplier>0.8,'自研品降价必须回写 priceMultiplier（= 新价 ÷ 价格带中位），实际 '+own.priceMultiplier);
+  assert.equal(own.pricedYear,1990);
+  // 真正跨年：推到 1991 年 1 月，eraIndex 变化后重挂仍应等于「降价意志 × 新年代指数」
+  e.year=1991;e.month=1;
+  OperationsGame.repriceProducts(e);
+  // priceBand.scaled = basePrice×eraIndex(year)，等价于 repriceProducts 的基准；不直接引用 ProgressionGame（本文件刻意不加载它）
+  const base1991=OperationsGame.priceBand(e,'software').scaled;
+  const expected=Math.round(base1991*own.priceMultiplier/10)*10;
+  assert.equal(own.price,expected,'跨年重挂应保留降价意志（multiplier '+own.priceMultiplier+'），实际 '+own.price+' 期望 '+expected);
+  assert.equal(own.pricedYear,1991,'重挂后 pricedYear 应更新');
+  // 重复应对被拒（事件已解决）
+  const again=MarketGame.respond(a,'price');assert(!again.ok,'事件解决后不得重复应对');
+  assert.equal(JSON.stringify(state),before,'以上探针全部用独立夹具，不得改动外层 state');
+}
 const npc=MarketGame.npcState(state),relation=npc.competitors[0].relation,cashBeforeContact=state.cash;
 const jointResult=MarketGame.contactNpc(state,'xinghe','joint');assert(jointResult.ok);assert.equal(jointResult.record.cashBefore,cashBeforeContact);assert.equal(jointResult.record.cashAfter,cashBeforeContact-1200);assert.equal(jointResult.record.relationBefore,relation);assert.equal(jointResult.record.relationAfter,relation+5);assert.equal(jointResult.record.discount,5);assert.equal(jointResult.record.months,2);assert.equal(npc.competitors[0].relation,relation+5);assert.equal(npc.jointPurchaseMonths,2);assert.equal(state.cash,cashBeforeContact-1200);assert(!MarketGame.contactNpc(state,'xinghe','visit').ok);
 assert(MarketGame.acceptCommission(state,'supply').ok);state.months=4;MarketGame.settleMonth(state);assert(state.market.activeCommission);state.months=5;MarketGame.settleMonth(state);assert.equal(state.market.activeCommission,null);assert.equal(state.market.commissionHistory[0].result,'失败');assert.equal(npc.competitors[0].relation,relation);assert.equal(state.market.commissionFailureQueue.length,1);assert.equal(state.market.commissionFailureQueue[0].shortfall,20);assert.equal(state.market.commissionFailureQueue[0].relationAfter,relation);const failedCommissionSave=JSON.parse(JSON.stringify(state));MarketGame.npcState(failedCommissionSave);assert.equal(failedCommissionSave.market.commissionFailureQueue[0].rewardLost,45000);state.market.commissionFailureQueue=[];
