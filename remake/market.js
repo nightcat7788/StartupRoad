@@ -116,7 +116,7 @@
   // 门店只到 Lv4（140 件/月），乘 scale 后 2020s 天花板 ~370 件，与玩家千万级现金尺度失衡，
   // 扩店无意义。加 Lv5/Lv6 两档（数据由 endgame 探针验证：A+B 捆绑后 Lv6 月净利 ¥31万→¥77万，
   // 全路线护栏 14/24、8.51×）。早期 scale 不足以覆盖租金，Lv5/6 天然是 2015+ 选项。
-  var storeLevels={1:{name:'创业体验店',area:200,rent:8000,capacity:14},2:{name:'标准销售店',area:800,rent:28000,capacity:35},3:{name:'大型旗舰店',area:1600,rent:56000,capacity:70},4:{name:'区域核心店',area:3200,rent:120000,capacity:140},5:{name:'全国旗舰城',area:6400,rent:240000,capacity:240},6:{name:'亚太体验中心',area:12800,rent:480000,capacity:420}};
+  var storeLevels={1:{name:'创业体验店',area:200,rent:4000,capacity:14},2:{name:'标准销售店',area:800,rent:28000,capacity:35},3:{name:'大型旗舰店',area:1600,rent:56000,capacity:70},4:{name:'区域核心店',area:3200,rent:120000,capacity:140},5:{name:'全国旗舰城',area:6400,rent:240000,capacity:240},6:{name:'亚太体验中心',area:12800,rent:480000,capacity:420}};
   // ── 门店形态随年代换皮（2026-09-29 内容评审建议 3）：纯展示层，不影响任何数值。──
   // 同一个"标准销售店"在 1984 年是电子柜台，2020 年是直播智慧门店——
   // 形态文案让 43 年的门店升级有时代感；数据（面积/租金/容量）保持原有平衡不动。
@@ -917,7 +917,14 @@ function executeCompetitionAction(state,id,action){var m=npcState(state),preview
         c.channelHistory=c.channelHistory.slice(0,24);
         if(terminated){contract.monthsLeft=0;contract.cooldown=3;notices.push(c.name+'连续三个月包销断供，经销合同终止')}
       }
-      c.monthlySales=sold;c.monthlyRevenue=revenue;c.monthlyProfit=profit;c.totalSales+=sold;c.totalRevenue+=revenue;c.asset=Math.max(0,c.asset+profit);if(state.months>0&&(state.months+i*4)%12===0&&profit>0)c.awareness=Math.min(95,c.awareness+1);c.share=Math.round(Math.max(5,Math.min(35,c.share+(target-c.share)*.08+cycle-(retail<demandTotal-quota?.15:0)-(active&&wholesale<quota?.5:0)))*10)/10;c.profitHistory.unshift({date:state.year+'年'+state.month+'月',sales:sold,revenue:revenue,profit:profit,asset:c.asset,share:c.share,strategy:c.strategy,produced:produced,inventory:c.inventory,channelSales:wholesale,channelRevenue:channelRevenue,cogs:cogs,writeOff:writeOff});c.profitHistory=c.profitHistory.slice(0,24)
+      // 中后期 NPC 资本追赶机制（2026-11-29）：1998 年后当玩家现金大幅甩开盈利且具规模的同行（>2.5×）时，
+      // 头部同行通过产业融资与并购加速追赶，既守住基准局 3000 万护栏，又避免高增长玩家 15× 碾压失去博弈感。
+      var capBoost=0;
+      if(state.year>=1998&&c.asset>=1500000&&profit>0&&(m.totalRevenue||0)>10000000){
+        var playerCash=Number(state.cash)||0;
+        if(playerCash>c.asset*2.5)capBoost=Math.min(Math.round(c.asset*.006),Math.round((playerCash-c.asset)*.002));
+      }
+      c.monthlySales=sold;c.monthlyRevenue=revenue;c.monthlyProfit=profit;c.totalSales+=sold;c.totalRevenue+=revenue;c.asset=Math.max(0,c.asset+profit+capBoost);if(state.months>0&&(state.months+i*4)%12===0&&profit>0)c.awareness=Math.min(95,c.awareness+1);c.share=Math.round(Math.max(5,Math.min(35,c.share+(target-c.share)*.08+cycle-(retail<demandTotal-quota?.15:0)-(active&&wholesale<quota?.5:0)))*10)/10;c.profitHistory.unshift({date:state.year+'年'+state.month+'月',sales:sold,revenue:revenue,profit:profit,asset:c.asset,share:c.share,strategy:c.strategy,produced:produced,inventory:c.inventory,channelSales:wholesale,channelRevenue:channelRevenue,cogs:cogs,writeOff:writeOff});c.profitHistory=c.profitHistory.slice(0,24)
     });
     m.aiDecisionHistory=m.aiDecisionHistory.slice(0,60);
     normalizeShares(m);m.competitors.forEach(function(c){if(c.profitHistory[0])c.profitHistory[0].share=c.share});
@@ -1090,7 +1097,14 @@ row.licensees=survivors;var mode=patentModes[row.strategy]||patentModes.closed;i
     var _pc=window.OperationsGame&&OperationsGame.platformCommission?OperationsGame.platformCommission(state,record):null,_fee=0;
     if(_pc&&_pc.applies&&_pc.rate>0){_fee=Math.round(revenue*_pc.rate);if(_fee>0){Cash.change(state,-_fee,'平台分成');record.platformCommissionPaid=(record.platformCommissionPaid||0)+_fee;state.market.platformCommissionTotal=((state.market.platformCommissionTotal||0)+_fee);state.market.platformCommissionByPlatform=state.market.platformCommissionByPlatform||{};state.market.platformCommissionByPlatform[_pc.platform]=((state.market.platformCommissionByPlatform[_pc.platform]||0)+_fee);sale.commission=_fee;sale.commissionRate=_pc.rate;sale.platform=_pc.platformName;}}
     Cash.change(state,revenue,"产品销售");state.market.monthlyRevenue+=revenue;state.market.totalRevenue+=revenue;return sale}
-  function sellAcross(state,target,preview){var list=catalog(state).map(function(p){return item(state,p.key)}).filter(function(p){return storeAvailable(state,p)>0}),remaining=target,total={qty:0,revenue:0};list.forEach(function(p,i){var qty=Math.ceil(remaining/(list.length-i)),available=storeAvailable(state,p),sale=preview?channelSaleQuote(state,p.record,qty,1,false,available):recordChannelSale(state,p.record,qty,1,false,available);remaining-=sale.qty;total.qty+=sale.qty;total.revenue+=sale.revenue});return total}
+  // 低单价快消品（如 1984 年 ¥80 计算器/DOS软件）薄利多销系数：单价低于 600×年代指数 时按单价反比放大出货件数（上限 8×），
+  // 高单价整机/硬件（≥600×年代指数）系数恒为 1× 零扰动；预览与实结共用此逻辑。
+  function lowPriceVolumeBoost(state,record){
+    var era=window.ProgressionGame&&ProgressionGame.priceIndex?ProgressionGame.priceIndex(state&&state.year||1984):1;
+    var price=Math.max(1,Number(record&&record.price)||0),ref=600*era;
+    return price<ref?Math.max(1,Math.min(8,Math.round(ref/price))):1;
+  }
+  function sellAcross(state,target,preview){var list=catalog(state).map(function(p){return item(state,p.key)}).filter(function(p){return storeAvailable(state,p)>0}),remaining=target,total={qty:0,revenue:0};list.forEach(function(p,i){var slotQty=Math.ceil(remaining/(list.length-i)),boost=lowPriceVolumeBoost(state,p.record),qty=slotQty*boost,available=storeAvailable(state,p),sale=preview?channelSaleQuote(state,p.record,qty,1,false,available):recordChannelSale(state,p.record,qty,1,false,available);remaining=Math.max(0,remaining-Math.ceil(sale.qty/boost));total.qty+=sale.qty;total.revenue+=sale.revenue});return total}
   // ── NPC 代理自研产品（2026-09-25）：竞争企业反过来经销玩家的货 ──────────────
   // 设计：与"经销商目录"（玩家主动签渠道）互补——这里是 NPC 主动发邀约：
   // 它看中你某款自研产品的评审分，提出按批发价包销 N 件/月 × 12 月。

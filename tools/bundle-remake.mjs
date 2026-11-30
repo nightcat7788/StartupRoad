@@ -6,7 +6,7 @@
 //
 // 幂等：合并后的入口标签带 data-sources，列出原始文件与顺序；再次运行读的就是这份清单，
 // 不会因为入口里已经只剩 bundle.* 而丢失源文件顺序。
-import {readFile, writeFile} from 'node:fs/promises';
+import {readdir, readFile, stat, writeFile} from 'node:fs/promises';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
@@ -66,13 +66,71 @@ function joinJs(parts){
 
 const sha=text=>createHash('sha256').update(text).digest('hex');
 
+// 工程守卫（2026-11-29）：
+// 1. 校验 app.js 中 window.GameRemake 顶层导出块与 Object.assign(window.GameRemake, ...) 无同名覆盖；
+// 2. 校验 remake/assets/ 总体积不突破 6MB 预算，防止大素材回潮。
+function checkDuplicateGameRemakeKeys(jsParts){
+  const seen=new Map();
+  const dups=[];
+  for(const part of jsParts){
+    const text=part.text;
+    const re=/(?:window\.GameRemake\s*=\s*\{|Object\.assign\(\s*window\.GameRemake\s*,\s*\{)/g;
+    let m;
+    while((m=re.exec(text))){
+      let depth=1,i=re.lastIndex;
+      while(i<text.length&&depth>0){
+        const ch=text[i];
+        if(ch==='{'||ch==='('||ch==='[')depth++;
+        else if(ch==='}'||ch===')'||ch===']')depth--;
+        i++;
+      }
+      const body=text.slice(re.lastIndex,i-1);
+      // 仅提取最外层 key（depth===0 的 key: 形式）
+      let d=0,tok='',inStr=false,q='';
+      for(let j=0;j<body.length;j++){
+        const c=body[j];
+        if(inStr){if(c==='\\'){j++;continue}if(c===q)inStr=false;continue}
+        if(c==="'"||c==='"'||c==='`'){inStr=true;q=c;continue}
+        if(c==='{'||c==='('||c==='['){d++;continue}
+        if(c==='}'||c===')'||c===']'){d--;continue}
+        if(d===0){
+          if(c===':'){
+            const key=tok.trim().replace(/^.*,\s*/,'').trim();
+            if(/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key)){
+              if(seen.has(key))dups.push(`${key}（${seen.get(key)} vs ${part.name}）`);
+              else seen.set(key,part.name);
+            }
+            tok='';
+          }else if(c===','){tok=''}
+          else tok+=c;
+        }
+      }
+    }
+  }
+  if(dups.length)throw Error(`window.GameRemake 存在重复导出键（后者会静默覆盖前者）：${dups.join('、')}`);
+}
+
+async function assetsTotalBytes(dir){
+  let total=0;
+  for(const ent of await readdir(dir,{withFileTypes:true})){
+    const p=join(dir,ent.name);
+    if(ent.isDirectory())total+=await assetsTotalBytes(p);
+    else total+=(await stat(p)).size;
+  }
+  return total;
+}
+
 async function build(){
   const html=await readFile(entry,'utf8');
   const cssTags=parseTags(html,linkRe),jsTags=parseTags(html,scriptRe);
   if(!cssTags.length)throw Error('index.html 里没有样式表引用');
   if(!jsTags.length)throw Error('index.html 里没有脚本引用');
   const css=sourcesOf(cssTags,CSS_BUNDLE),js=sourcesOf(jsTags,JS_BUNDLE);
-  const cssText=joinCss(await readSources(css.list)),jsText=joinJs(await readSources(js.list));
+  const cssParts=await readSources(css.list),jsParts=await readSources(js.list);
+  checkDuplicateGameRemakeKeys(jsParts);
+  const assetMB=(await assetsTotalBytes(join(sourceDir,'assets')))/1024/1024;
+  if(assetMB>6)throw Error(`remake/assets 体积 ${assetMB.toFixed(2)}MB 超过 6.00MB 预算，请运行 node tools/optimize-webp.mjs`);
+  const cssText=joinCss(cssParts),jsText=joinJs(jsParts);
 
   if(process.argv.includes('--check')){
     const onDisk={

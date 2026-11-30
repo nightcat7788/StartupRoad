@@ -17,7 +17,11 @@
   function salaryAtYear(base,year){return Math.max(10,Math.round(base*nationalAnnualWage(year)/961/10)*10)}
   var careerStages={
     C01:[{year:1994,role:'网络软件工程师',talent:'网络协议'},{year:2010,role:'云计算工程师',talent:'云服务架构'},{year:2022,role:'AI 算法工程师',talent:'模型研发'}],
-    C04:[{year:1993,role:'网站开发工程师',talent:'Web 应用开发'},{year:2009,role:'移动应用工程师',talent:'移动交互'},{year:2022,role:'AI 应用工程师',talent:'生成式 AI 应用'}]
+    C02:[{year:2000,role:'电商产品经理',talent:'线上转化'},{year:2012,role:'用户增长负责人',talent:'移动拉新'},{year:2023,role:'AI 商业化经理',talent:'智能体变现'}],
+    C03:[{year:2002,role:'外贸供应链专家',talent:'跨境采购'},{year:2018,role:'国产替代采购经理',talent:'核心料保供'}],
+    C04:[{year:1993,role:'网站开发工程师',talent:'Web 应用开发'},{year:2009,role:'移动应用工程师',talent:'移动交互'},{year:2022,role:'AI 应用工程师',talent:'生成式 AI 应用'}],
+    C05:[{year:2000,role:'组织发展经理',talent:'股权与激励'},{year:2015,role:'人才生态总监',talent:'高密团队治理'}],
+    C06:[{year:1998,role:'大区渠道总监',talent:'卖场与分销'},{year:2015,role:'全渠道运营总监',talent:'线上线下融合'}]
   };
   function candidateForYear(candidate,year){var current=Object.assign({},candidate);current.salary=salaryAtYear(candidate.salary,year);(careerStages[candidate.id]||[]).forEach(function(stage){if(year>=stage.year){current.role=stage.role;current.talent=stage.talent}});return current}
   function alignCandidateRoles(t){t.candidates.forEach(function(c){var index=/^C\d+$/.test(c.id)?Number(c.id.slice(-2))-1:-1,base=candidatePool[index];if(!base)return;var current=candidateForYear(base,t.candidateYear);c.role=current.role;c.talent=current.talent})}

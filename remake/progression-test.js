@@ -178,3 +178,42 @@ console.log('PASS 公告板：世界影响按实际维度展示 · 常驻园区�
   assert.ok(!s.progression.economy.worldEffects.some(w=>!w),'ensure 应清洗 null worldEffect');
 }
 console.log('PASS 健壮性：公告板脏数据防线');
+
+// ── 内容深化回归（事件年代化定价 / 5 条因果事件链 / 出身被动 / 五幕换幕 / 企业流派与传记）──
+{
+  const s84=state();s84.year=1984;s84.month=3;ProgressionGame.ensure(s84);
+  const s18=state();s18.year=2018;s18.month=7;ProgressionGame.ensure(s18);
+  assert.equal(ProgressionGame.eventOptions(s84).stock.cost,18000,'1984 年事件选项按 1x 基准价');
+  assert.ok(ProgressionGame.eventOptions(s18).local.cost>20000,'2018 年事件选项成本应随年代指数上移');
+
+  // 因果链 1：1987 散件锁单 -> 1989 进口审批收紧触发历史回响
+  const ch=state();ch.year=1987;ch.month=10;ch.cash=200000;ProgressionGame.ensure(ch);
+  assert.ok(ProgressionGame.resolveEvent(ch,'stock').ok);
+  assert.equal(ch.progression.flags.kitSupplyLocked,true,'前置抉择应写入稳定 flag');
+  const plain89=state();plain89.year=1989;plain89.month=4;ProgressionGame.ensure(plain89);
+  ch.year=1989;ch.month=4;ProgressionGame.ensure(ch);
+  const optChain=ProgressionGame.eventOptions(ch).local,optPlain=ProgressionGame.eventOptions(plain89).local;
+  assert.equal(optChain.chainHit,true,'1989 事件应命中 1987 因果链');
+  assert.ok(optChain.cost<optPlain.cost,'命中因果链应享费用折扣');
+  assert.ok(optChain.effect.includes('历史回响'),'文案应明示历史回响');
+  assert.ok(ProgressionGame.resolveEvent(ch,'local').ok);
+  assert.equal(ch.progression.economy.supplyLockMonths,6,'因果链锁价应延长至 6 个月');
+
+  // 出身被动：常败将军在危机期（demand<0）士气损失减半
+  const vet=state();vet.year=1988;vet.month=9;vet.talent={employees:[]};ProgressionGame.applyOrigin(vet,'veteran');
+  assert.equal(ProgressionGame.moralePenalty(vet),1,'1988 价格闯关 CPI 18.8% 原应扣 2，常败将军减半为 1');
+
+  // 五幕换幕通知
+  const actS=state();actS.year=1988;actS.month=1;ProgressionGame.ensure(actS);
+  const actNotices=ProgressionGame.settleEconomy(actS);
+  assert.ok(actNotices.some(n=>n.includes('时代换幕')&&n.includes('第二幕')),'1988 年 1 月应触发第二幕换幕播报');
+
+  // 企业流派与传记
+  const bioS=state();bioS.year=2026;bioS.month=12;bioS.months=516;bioS.market.share=48;bioS.companyFinance.publicCompany=true;
+  bioS.operations.products=[{name:'启示1',type:'software',score:88,sold:600},{name:'启示2',type:'software',score:82,sold:400},{name:'启示3',type:'hardware-pc',score:80,sold:300}];
+  ProgressionGame.ensure(bioS);
+  const r=ProgressionGame.retire(bioS);
+  assert.equal(r.archetype.id,'empire','三自研+上市+高份额应获得全生态科技帝国流派');
+  assert.ok(r.biography.includes('全生态科技帝国')&&r.biography.includes('启示1'),'企业传记应包含流派与代表作');
+}
+console.log('PASS 内容深化：年代化事件定价 / 因果链 / 出身被动 / 五幕换幕 / 流派传记');

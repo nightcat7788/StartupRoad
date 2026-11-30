@@ -22,19 +22,19 @@ class CDP{
     await client.send('Page.navigate',{url:pathToFileURL(path.join(__dirname,'index.html')).href});await wait(500);
     await client.eval(`document.getElementById('company-input').value='精简经营测试';document.getElementById('new-game').click();GameRemake.closeDialog()`);
 
-    // 2026-11-29 修复评审 C-2：恢复完整页集（12 个被裁页面重新进入 tab 栏）——
-    // 本清单从"精简经营 4/5/7/4/5"回到全页集 5/9/9/7/7；导航减负意图日后用折叠/渐进披露重做。
+    // 2026-11-30 玩法减法 A：下线 5 个低乐趣官僚/冗余页（决策日志/公司档案/权限审批/薪资预览/绩效评估），
+    // 并同步在 company.js 月结停用审批流自动派单；业务 4 / 市场 9 / 公司 7 / 人才 5 / 报表 7。
     const expected={
-      '.operations-tabs':['经营台','商业项目','自研产品','历史周期','决策日志'],
-      '.market-tabs':['市场总览','产品代理','海外市场','订单交付','大客户','渠道门店','广告投放','竞争态势','产品线'],
-      '.company-tabs':['公司总览','公司档案','权限审批','资产管理','库存明细','资金管理','办公空间','银行融资','资本中心'],
-      '.talent-tabs':['人才总览','候选招聘','员工档案','部门与工位','薪资预览','培训计划','绩效评估'],
-      '.report-tabs':['经营复盘','月结账目','经营牌照','年度荣誉','年度总结','企业排行榜','公司编年史']
+      '.operations-tabs':['经营台','商业项目','自研产品','历史周期'],
+      '.market-tabs':['市场总览','产品代理','订单交付','渠道门店','竞争态势'],
+      '.company-tabs':['公司与资金','办公与资产','库存明细','银行融资','资本中心'],
+      '.talent-tabs':['人才总览','候选招聘','员工档案','部门与工位','培训计划'],
+      '.report-tabs':['财务复盘','年度总结','经营牌照','榜单与编年史']
     };
     for(const [selector,labels] of Object.entries(expected)){
       const route={'.operations-tabs':"GameRemake.setOperationsView('console')",'.market-tabs':"GameRemake.setMarketView('overview')",'.company-tabs':"GameRemake.setCompanyView('overview')",'.talent-tabs':"GameRemake.setTalentView('overview')",'.report-tabs':"GameRemake.setReportView('overview')"}[selector];
       const actual=await client.eval(`(()=>{${route};return [...document.querySelectorAll('${selector} button')].map(x=>x.textContent.trim())})()`);
-      assert.deepEqual(actual,labels,selector+' 全页集入口（2026-11-29 恢复 12 页）');
+      assert.deepEqual(actual,labels,selector+' 减法 A 后导航入口');
     }
 
     assert(await client.eval(`(()=>{GameRemake.setMarketView('overview');return !document.querySelector('.market-overview, .market-dashboard')?.textContent.includes('制定广告方案')&&!document.querySelector('.market-product-actions')?.textContent.includes('广告')})()`),'市场总览不再引导广告');
@@ -52,7 +52,7 @@ class CDP{
     for(const width of [1280,390]){
       await client.send('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width===390});await wait(150);
       const layout=await client.eval(`(()=>{GameRemake.setTalentView('overview');const buttons=[...document.querySelectorAll('.talent-tabs button')];return {overflow:document.documentElement.scrollWidth>innerWidth+1,minTarget:Math.min(...buttons.map(x=>x.getBoundingClientRect().height)),count:buttons.length}})()`);
-      assert(!layout.overflow&&layout.minTarget>=44&&layout.count===7,'人才全页集导航在 '+width+'px 保持可用（2026-11-29 恢复 7 tab）：'+JSON.stringify(layout));
+      assert(!layout.overflow&&layout.minTarget>=44&&layout.count===5,'人才导航在 '+width+'px 保持可用（减法 A 保留 5 tab）：'+JSON.stringify(layout));
     }
     if(process.env.REMAKE_SIMPLIFY_SCREENSHOT){await client.eval(`GameRemake.setOperationsView('console');scrollTo(0,0)`);const shot=await client.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(process.env.REMAKE_SIMPLIFY_SCREENSHOT,Buffer.from(shot.data,'base64'))}
     assert.equal(client.errors.length,0,'无未捕获异常：'+client.errors[0]);

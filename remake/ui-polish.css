@@ -610,3 +610,16 @@ body:has(#dialog-mask:not([hidden])) {
 
 /* 发布弹窗为右上角关闭按钮预留空间，避免遮挡评审分。 */
 .product-release-title{padding-right:48px}
+.ending-bio{margin:8px 0 0;font-size:13px;line-height:1.6;opacity:.92}
+.commandbar .runway-warn{color:#b91c1c;font-weight:700}
+@media(min-width:1120px){
+  .market-tabs button,.company-tabs button,.talent-tabs button,.report-tabs button,.operations-tabs button{white-space:nowrap;font-size:12px;padding-left:6px;padding-right:6px}
+}
+@media(min-width:761px){
+  .operations-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .market-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .company-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .talent-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .report-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+.report-merged-block{margin-top:14px}

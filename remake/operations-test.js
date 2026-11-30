@@ -1167,3 +1167,36 @@ console.log('PASS 产品类别下拉无重名 · 老 key 兜底仍生效');
 }
 console.log('PASS 配置表无可枚举老 key · canonicalType 归一化正确');
 console.log('PASS gamepub 游戏平台分成 -3pp');
+
+// ── 自研回归补充（2026-11-30）：行业短评 / 产品名人堂 / 100% 里程碑即时衔接测试验收 ──
+{
+  const qTop=OperationsGame.productReviewQuote({name:'启示OS',score:88,review:{tech:10,creative:7,experience:8,completeness:9}});
+  const qMid=OperationsGame.productReviewQuote({name:'启示文档',score:76,review:{tech:7,creative:6,experience:9,completeness:7}});
+  const qLow=OperationsGame.productReviewQuote({name:'启示试作',score:55,review:{tech:5,creative:5,experience:5,completeness:5}});
+  assert.ok(qTop.includes('启示OS')&&qTop.includes('技术底子')&&qTop.includes('标杆'),'高分短评应包含最高维度与标杆评价');
+  assert.ok(qMid.includes('启示文档')&&qMid.includes('交互体验'),'中上短评应包含最高维度');
+  assert.ok(qLow.includes('启示试作')&&qLow.includes('实战研发经验'),'低分短评应给出务实复盘');
+
+  const hofState={operations:{products:[
+    {id:'p1',name:'普通作品',type:'software',score:65,sold:120,revenue:100000,releasedYear:1985},
+    {id:'p2',name:'口碑神作',type:'software',score:86,sold:200,revenue:400000,releasedYear:1986},
+    {id:'p3',name:'畅销经典',type:'game-pc',score:70,sold:680,revenue:800000,releasedYear:1988}
+  ]}};
+  const hof=OperationsGame.hallOfFame(hofState);
+  assert.equal(hof.length,2,'名人堂应只收录评分≥78或销量≥500的作品');
+  assert.equal(hof[0].id,'p2','名人堂应按评分降序排首位');
+  assert.equal(hof[1].id,'p3','畅销经典应入选名人堂');
+  assert.ok(hof[0].quote.includes('口碑神作'),'名人堂条目应附带行业短评');
+
+  // 100% 进度解决 technicalIncident 后立即进入 testing，不再白烧一个月研发费
+  const s100={version:2,company:'验收测试',ceoName:'x',year:1985,month:6,months:17,cash:500000,rep:40,staff:0,ability:0,current:null,history:[],messages:1};
+  EstateGame.ensure(s100);TalentGame.ensure(s100);assert.ok(TalentGame.hire(s100,'C01').ok);OperationsGame.ensure(s100);
+  assert.ok(OperationsGame.startProduct(s100,'即时验收品','software').ok);
+  const proj=s100.operations.project;
+  proj.progress=100;proj.status='review';proj.milestone='technicalIncident';proj.milestones=['prototype','marketShift'];
+  const nonRollback=Object.keys(OperationsGame.decisionFor(proj).options).find(k=>(OperationsGame.decisionFor(proj).options[k].effects.progress||0)>=0);
+  assert.ok(OperationsGame.resolveMilestone(s100,nonRollback).ok);
+  assert.equal(proj.status,'review','100% 进度解决技术瓶颈后应立即留在评审态');
+  assert.equal(proj.milestone,'testing','100% 进度解决技术瓶颈后应立即衔接测试验收');
+}
+console.log('PASS 自研深化：行业短评 / 产品名人堂 / 100% 即时衔接测试验收');
