@@ -77,10 +77,12 @@ class CDP {
 }
 
 // 建连：await open + Runtime.enable。连接失败直接抛，调用方 catch 后 exitCode=1。
+// 首次建连即启用退出码守卫：测试没走到 done() → 进程退出时 exitCode=1（见下方 installExitGuard）。
 async function connect(url) {
   const c = new CDP(url);
   await c.open();
   await c.send('Runtime.enable');
+  installExitGuard();
   return c;
 }
 
@@ -98,6 +100,33 @@ function checkPassed() {
     process.exitCode = 1;
   }
 }
-process.on('beforeExit', checkPassed);
+// 退出码检查只在「测试」里启用：首次调用 connect() 时注册（见上）。
+// 只 import 工具函数（cleanupProfile）的巡检脚本不调 connect，不会被这个钩子误判为「没走到 PASS」——
+// 2026-12-01 给 layout-pathology 加清理时就踩过：import 即注册 → 工具永远 EXIT=1。
+let exitGuardInstalled = false;
+function installExitGuard() {
+  if (exitGuardInstalled) return;
+  exitGuardInstalled = true;
+  process.on('beforeExit', checkPassed);
+}
 
-module.exports = {CDP, connect, done, CLOSED};
+// 清理 Chrome 临时 profile（2026-12-01，审查 P2）：16 个浏览器脚本此前从不删 profile，每跑一次全链泄留 13+ 个目录，
+// 实测 %TEMP% 累计 8.7GB。Windows 上 Chrome 退出后文件仍可能被占用片刻，rmSync 会 EBUSY——必须带重试。
+// 用法：在 finally 里 `cleanupProfile(profile)`；不抛错（清理失败只警告，不能让测试结果被污染）。
+function cleanupProfile(dir) {
+  if (!dir) return false;
+  const fs = require('node:fs');
+  for (let attempt = 0; attempt < 6; attempt++) {
+    try { fs.rmSync(dir, {recursive: true, force: true}); return true; }
+    catch (e) {
+      if (!/EBUSY|EPERM|ENOTEMPTY/.test(e.code || '')) { console.error('WARN 清理 Chrome profile 失败：' + e.message); return false; }
+      // 同步等待后重试：Chrome 进程退出需要一点时间
+      const until = Date.now() + 150;
+      while (Date.now() < until) { /* spin */ }
+    }
+  }
+  console.error('WARN 清理 Chrome profile 多次重试仍失败：' + dir);
+  return false;
+}
+
+module.exports = {CDP, connect, done, cleanupProfile, CLOSED};

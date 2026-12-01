@@ -17,6 +17,7 @@ import {join, resolve} from 'node:path';
 import {spawn} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import chromePath from '../remake/chrome-path.cjs';
+import {cleanupProfile} from '../remake/cdp-client.cjs';
 
 const root = resolve(import.meta.dirname, '..');
 const entry = pathToFileURL(join(root, 'remake', 'index.html')).href;
@@ -42,6 +43,9 @@ ws.addEventListener('message', e => {
   const m = JSON.parse(e.data);
   if (m.id) { const p = pending.get(m.id); if (p) { pending.delete(m.id); m.error ? p.reject(Error(m.error.message)) : p.resolve(m.result); } }
   else if (m.method === 'Runtime.exceptionThrown') pageErrors.push((m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text || '').split('\n')[0]);
+  // 2026-11-30：玩家可点的动作全部经 runAction 包装，异常被捕获后走 operationFailure → console.error，
+  // 不触发 Runtime.exceptionThrown。不收集它，巡检对所有「点击后崩溃」是盲的。
+  else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') pageErrors.push('console.error: ' + (m.params.args || []).map(a => a.value || a.description || '').join(' ').split('\n')[0].slice(0, 160));
 });
 // P0（2026-11-30）：连接关闭时必须拒绝所有挂起请求，否则 Chrome 中途死亡会让进程以退出码 0 静默结束并报 PASS
 let wsClosed = false;
@@ -134,13 +138,21 @@ async function sweep(width, label) {
   await wait(250);
   console.log(`\n[${label} · ${width}px]`);
   for (const [page, pageLabel] of MODULES) {
+    // 2026-11-30 修复审查 P1-C3：此前完全不看 pageErrors——页面渲染抛异常时，巡检的是一个没渲染出来的页面，
+    // 三类布局病自然都"没有"，于是报 PASS。现在每次切换都比对异常增量，计入 problems。
+    let errsBefore = pageErrors.length;
     await evaluate(`document.querySelector('#primary-nav button[data-page="${page}"]').click()`);
     await wait(160);
+    const navErrs = pageErrors.slice(errsBefore);
+    if (navErrs.length) { problems.push(`${label} ${width}px ${pageLabel}: 模块渲染抛异常 ${navErrs[0].slice(0, 110)}`); console.log(`  ✗ ${pageLabel.padEnd(4)} 渲染抛异常：${navErrs[0].slice(0, 100)}`); continue; }
     const count = await evaluate(`document.querySelectorAll('.module-tabs button').length`);
     if (!count) { await collect(pageLabel + '(无子视图)', width); continue; }
     for (let i = 0; i < count; i++) {
+      errsBefore = pageErrors.length;
       const lab = await evaluate(`(()=>{const b=[...document.querySelectorAll('.module-tabs button')][${i}];if(!b)return '';b.click();return b.textContent.trim()})()`);
       await wait(120);
+      const subErrs = pageErrors.slice(errsBefore);
+      if (subErrs.length) { problems.push(`${label} ${width}px ${pageLabel}/${lab}: 子视图渲染抛异常 ${subErrs[0].slice(0, 110)}`); console.log(`  ✗ ${pageLabel.padEnd(4)} ${String(lab).padEnd(9)} 渲染抛异常：${subErrs[0].slice(0, 90)}`); continue; }
       await collect(`${pageLabel}/${lab}`, width);
     }
   }
@@ -166,6 +178,7 @@ try {
 }
 
 browser.kill();
+cleanupProfile(profile);   // 2026-12-01：此前从不删 profile，是链内最后一个泄留点
 console.log('\n' + '='.repeat(56));
 if (pageErrors.length) {
   console.log('页面级 JS 异常:');

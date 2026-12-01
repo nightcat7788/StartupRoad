@@ -511,6 +511,27 @@ console.log('PASS 人才深化三机制：协同/司龄/挖角');
   s.talent.employees=s.talent.employees.slice(0,1);
   TalentGame.settleEquity(s,notices2);
   assert(s.cash<cash0,'激励池扣款');
+  // ── 股权池按经营净额 + 累计额只在实付时增加（2026-11-30 修复审查 P1-A2 / P2）──
+  {
+    // 本文件刻意只加载 company / talent / operations（见文件头），夹具只 ensure 已加载的模块；EQUITY_SHARE 是模块私有常量，不硬编码，按行为断言
+    const mk=()=>{const x={year:2000,month:2,months:102,cash:1000000,rep:30,market:{competitors:[],orders:[],deliveries:[],dealers:[],tickets:[],campaigns:[],agencyHistory:[],channelHistory:[]},operations:{products:[]},report:{months:[],chronicle:[]},talent:null};for(const g of [EstateGame,OperationsGame,CompanyGame,TalentGame])if(typeof g!=='undefined'&&g&&g.ensure)g.ensure(x);TalentGame.hireOrdinary(x,'研发部');x.talent.employees[0].equityGrant={since:'2000年1月',immuneUntil:200};return x};
+    // 旧口径：上月借 100 万 → net 999000 → 白得股权激励；新口径经营净额为负 → 不计提
+    const loan=mk();loan.report.months=[{year:2000,month:1,income:1000000,net:999000,expense:1000,inflow:{银行放款:1000000},outflow:{工资:1000}}];
+    const c0=loan.cash;TalentGame.settleEquity(loan,[]);
+    assert.equal(loan.cash,c0,'只靠贷款的月份不得计提股权池');assert.equal(loan.talent.equityPoolPaid,undefined,'未实付不得累计 equityPoolPaid');
+    // 真实经营净额 → 正常计提（行为断言：扣款额 = 经营净额 × 固定比例，且与「经营净额翻倍→扣款翻倍」一致）
+    const real=mk();real.report.months=[{year:2000,month:1,income:500000,net:150000,expense:350000,inflow:{产品销售:500000},outflow:{工资:350000}}];
+    const c1=real.cash,n1=[];TalentGame.settleEquity(real,n1);
+    const pool1=c1-real.cash;
+    assert(pool1>0&&pool1<150000,'按经营净额的正比例计提，实际扣款 '+pool1);assert.equal(real.talent.equityPoolPaid,pool1,'实付后累计');
+    const twice=mk();twice.report.months=[{year:2000,month:1,income:1000000,net:300000,expense:700000,inflow:{产品销售:1000000},outflow:{工资:700000}}];
+    const c1b=twice.cash;TalentGame.settleEquity(twice,[]);const pool2=c1b-twice.cash;
+    assert(Math.abs(pool2-2*pool1)<=10,'经营净额翻倍→股权池应翻倍（'+pool1+' → '+pool2+'）');
+    // 现金不足：不扣款、不累计
+    const poor=mk();poor.report.months=[{year:2000,month:1,income:500000,net:150000,expense:350000,inflow:{产品销售:500000},outflow:{工资:350000}}];poor.cash=10;
+    const c2=poor.cash;TalentGame.settleEquity(poor,[]);
+    assert.equal(poor.cash,c2,'现金不足不扣款');assert.equal(poor.talent.equityPoolPaid,undefined,'现金不足时不得累计 equityPoolPaid（旧 bug）');
+  }
 }
 console.log('PASS 股权激励：门槛/士气+15/12月免疫/激励池计提');
 

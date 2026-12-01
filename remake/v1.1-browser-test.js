@@ -1,4 +1,4 @@
-const {connect:__connect,done:__done}=require('./cdp-client.cjs');
+const {connect:__connect,done:__done,cleanupProfile:__cleanup}=require('./cdp-client.cjs');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict'),{spawn}=require('node:child_process'),{pathToFileURL}=require('node:url');
 const chromePath=require('./chrome-path.cjs'),wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
@@ -28,5 +28,5 @@ const chromePath=require('./chrome-path.cjs'),wait=ms=>new Promise(r=>setTimeout
     assert(await client.eval(`(()=>{GameRemake.setOperationsView('research');const text=document.getElementById('product-ecosystem-input').textContent;return !text.includes('hardware-pc')&&!text.includes('software ·')})()`),'生态选项不得显示内部技术键');
     assert.deepEqual(client.errors,[],'v1.1 浏览器不得有脚本异常');
     await __done(client,'V1.1 BROWSER PASS · 竞品反应 / 档期实时预览 / 换代发布 / 前代交接 / 移动布局');
-  }finally{try{if(client)await client.send('Browser.close')}catch{}browser.kill()}
+  }finally{try{if(client)await client.send('Browser.close')}catch{}browser.kill();__cleanup(profile)}
 })().catch(e=>{console.error(e.stack);process.exitCode=1});

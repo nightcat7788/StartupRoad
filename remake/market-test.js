@@ -284,6 +284,80 @@ assert(state.market.event.resolved);
   const again=MarketGame.respond(a,'price');assert(!again.ok,'事件解决后不得重复应对');
   assert.equal(JSON.stringify(state),before,'以上探针全部用独立夹具，不得改动外层 state');
 }
+// ── NPC 包销回款：预览 = 实结（2026-11-30 修复审查 P1-A5）──
+// 旧实现签约时存 unitPrice = q.unit（售价×rate），结算 channelSaleQuote 再乘一次 rate → 回款 = 售价×rate²，
+// 预览承诺 20746/月实结 17012（−18%）。经销商路径一直正确，本测试把两者对账。
+{
+  const mk=()=>{const s={year:1985,month:6,months:18,cash:5000000,rep:40,staff:2,ability:60,current:null,history:[],operations:{products:[{id:'OWN-A',name:'包销测试',type:'software',status:'active',price:1100,priceMultiplier:1,pricedYear:1985,inventory:500,score:70,defects:0,sold:0,revenue:0,salesHistory:[],lifecycleHistory:[],startedYear:1985,releasedYear:1985,released:'1985年1月',generation:1,tech:60,creative:60,experience:60,completeness:60,marketFit:100,invested:50000,route:'balanced',audience:'business',platform:'desktop',theme:'documents'}]},report:{chronicle:[],months:[]}};for(const g of [EstateGame,OperationsGame,MarketGame,CompanyGame,TalentGame,ReportGame])g.ensure(s);return s};
+  const s=mk(),m=s.market,product=s.operations.products[0];
+  // 直接构造一条待处理邀约（走真实的 acceptNpcAgency + 真实结算）
+  m.npcAgencyOffers=[{id:'NA-T-1',npcId:'chenxiao',npcName:'晨光软件',productId:'OWN-A',productName:'包销测试',review:80,quota:23,rate:0.82,months:12,estimate:0,status:'pending',created:'1985年6月'}];
+  const pv=MarketGame.npcAgencyOfferPreview(s,'NA-T-1');assert(pv.ok,pv.message);
+  assert.equal(pv.unit,Math.round(product.price*pv.offer.rate),'预览每件到手 = 售价×rate');
+  const accepted=MarketGame.acceptNpcAgency(s,'NA-T-1');assert(accepted.ok,accepted.message);
+  const ag=m.npcAgencies[0];
+  assert.equal(ag.unitPrice,product.price,'签约记录 unitPrice 必须是产品售价（结算时再乘一次 rate）');
+  // 结算一个月：实结 = 预览承诺
+  const sale=MarketGame.channelSaleQuote(s,product,ag.quota,ag.rate,true,undefined,ag.unitPrice);
+  assert.equal(sale.revenue,pv.monthly,'包销首月回款必须等于预览承诺（预览 '+pv.monthly+'，实结 '+sale.revenue+'）');
+  // 旧档迁移：修复前签约的记录 unitPrice = round(售价×rate)，经 npcAgencyState 迁回售价。
+  // 判定靠等式（unitPrice === round(price×rate)）而非无条件除——同一档里已是售价口径的记录不能被改坏。
+  const old=mk();old.market.npcAgencies=[{id:'NA-OLD',npcId:'chenxiao',productId:'OWN-A',quota:23,rate:0.82,unitPrice:902,monthsLeft:8,status:'active'},{id:'NA-NEW',npcId:'chenxiao',productId:'OWN-A',quota:23,rate:0.82,unitPrice:1100,monthsLeft:8,status:'active'},{id:'NA-GONE',npcId:'chenxiao',productId:'OWN-MISSING',quota:23,rate:0.82,unitPrice:902,monthsLeft:8,status:'active'}];
+  MarketGame.npcAgencyState(old);
+  assert.equal(old.market.npcAgencies[0].unitPrice,1100,'旧档：售价×rate 口径的记录应迁回售价');
+  assert.equal(old.market.npcAgencies[1].unitPrice,1100,'旧档：已是售价口径的记录不得被改');
+  assert.equal(old.market.npcAgencies[2].unitPrice,902,'旧档：产品已不存在的记录不动（无从核对）');
+  MarketGame.npcAgencyState(old);MarketGame.npcAgencyState(old);
+  assert.equal(old.market.npcAgencies[0].unitPrice,1100,'迁移必须幂等');
+  assert.equal(old.market.npcAgencies[1].unitPrice,1100,'重复迁移不得改坏新口径记录');
+}
+// ── NPC 世界线不依赖「只读函数的首次调用时机」（2026-11-30 修复审查「只读副作用」）──
+// 旧实现 npcState() 里懒初始化 npcReleases / 基础款，依赖首次调用时的 state.months：
+// 开局先开竞争页（month 0）与直接月结到 3 月才开（month 3），得到两条不同的 NPC 世界线，43 年结局随之不同。
+// 现在 NPC 世界在 MarketGame.ensure 末尾一次性初始化并落盘；npcState 只剩幂等默认值。
+{
+  // 本文件刻意不加载 progression.js（测试无年代指数时的回退路径）；夹具只 ensure 已加载的模块
+  const mk=()=>{const s={version:2,company:'x',ceoName:'c',year:1984,month:1,months:0,cash:1000000,rep:10,staff:0,ability:0,current:null,history:[],messages:1};for(const g of [EstateGame,OperationsGame,MarketGame,CompanyGame,TalentGame,ReportGame])g.ensure(s);return s};
+  // 新档：ensure 之后 NPC 世界即已就位，无需任何读取
+  const fresh0=mk();assert.ok(Array.isArray(fresh0.market.npcReleases)&&fresh0.market.npcReleases.length>0,'新档 ensure 后应已有 NPC 发布记录');assert.equal(fresh0.market.npcBaseSeeded,true,'基础款应在 ensure 时预置');
+  // 首读时机 0 / 3 / 9 月，推进到第 12 月后世界线必须一致
+  const path=(first)=>{const s=mk();s.months=first;MarketGame.npcDemandFactor(s);s.months=12;MarketGame.npcState(s);return JSON.stringify({ids:s.market.npcReleases.map(r=>r.id+'|'+r.status),rel:s.market.competitors.map(c=>c.relation),cm:s.market.contactMonths})};
+  const p0=path(0),p3=path(3),p9=path(9);
+  assert.equal(p3,p0,'首个月结前读不读竞争/NPC 页，NPC 世界线必须一致（3 月首读）');
+  assert.equal(p9,p0,'首个月结前读不读竞争/NPC 页，NPC 世界线必须一致（9 月首读）');
+  // npcState 剩余的写只是幂等默认值：首次调用后反复调用不再改 state
+  const s=mk();s.months=6;MarketGame.npcState(s);const snap=JSON.stringify(s);for(let i=0;i<5;i++)MarketGame.npcState(s);
+  assert.equal(JSON.stringify(s),snap,'npcState 首次调用后必须幂等（只补一次默认值）');
+}
+// ── relations 上限 + 时代淘汰余货出清路径（2026-11-30 修复审查 P2）──
+{
+  const mk=(y)=>{const s={version:2,company:'x',ceoName:'c',year:y,month:6,months:(y-1984)*12+6,cash:5000000,rep:40,staff:2,ability:60,current:null,history:[],messages:1};for(const g of [EstateGame,OperationsGame,MarketGame,CompanyGame,TalentGame,ReportGame])g.ensure(s);return s};
+  // relations：旧写法订单交付是全仓唯一一处裸 +=，99 交付 5 单会到 109，超出约定区间 [-20,100]
+  {const s=mk(1990);s.market.relations=99;assert(MarketGame.signAgency(s,'calc').ok);const a=s.market.agencies[0];a.inventory=1000;
+   for(let i=0;i<5;i++){s.market.orders.push({id:'REL-'+i,customer:'c',productKey:'a:'+a.id,productName:a.name,qty:1,unitPrice:a.price,total:a.price,monthsLeft:2,status:'open'});assert(MarketGame.deliver(s,'REL-'+i).ok)}
+   assert.equal(s.market.relations,100,'relations 不得超过 100（旧实现到 109）');}
+  // 时代淘汰品（obsolete）：旧实现 retire 只收 active、清退/重新上市只收 retired → 400 件余货三条路都走不通
+  {const s=mk(2004);s.operations.products.push({id:'OBS',name:'老软件',type:'software',status:'active',price:1200,priceMultiplier:1,pricedYear:2004,inventory:400,score:70,defects:0,sold:0,revenue:0,salesHistory:[],lifecycleHistory:[],startedYear:1998,releasedYear:1998,released:'1998年1月',generation:1,tech:60,creative:60,experience:60,completeness:60,marketFit:100,invested:50000,theme:'documents',route:'balanced',audience:'business',platform:'desktop'});
+   const p=s.operations.products[0];OperationsGame.settleMonth(s);assert.equal(p.status,'obsolete','夹具：documents 题材 2004 年应被时代淘汰');
+   const r=MarketGame.retire(s,p.id);assert(r.ok,'时代淘汰品必须可以主动退市：'+r.message);assert.equal(p.status,'retired');
+   const l=MarketGame.liquidateRetiredStock(s,p.id);assert(l.ok,'退市后余货必须可清退：'+l.message);assert.equal(p.inventory,0);
+   // 已是 retired 的再退市仍被拒（语义不变）
+   assert(!MarketGame.retire(s,p.id).ok,'已退市产品不得重复退市');}
+  // 紧急采购受 NPC 库存约束：旧实现只查「退出市场」与现金，代理品紧急采购可让库存凭空出现
+  {const setup=(npcInv)=>{const s={year:1984,month:1,months:1,cash:5000000,rep:40,operations:{products:[],orders:[],history:[]},report:{chronicle:[],months:[]}};CompanyGame.ensure(s);s.companyFinance.safetyCash=0;MarketGame.npcState(s);
+    const rel=s.market.npcReleases.find(x=>x.status==='released');rel.inventory=npcInv;rel.inventoryCost=npcInv*100;rel.quality=70;rel.lastPrice=1000;rel.archetypeId='pc';
+    assert(MarketGame.signNpcProductAgency(s,rel.id).ok,'夹具：NPC 代理签约应成功');const a=s.market.agencies[0];a.inventory=0;
+    s.market.orders.push({id:'URG',customer:'c',productKey:'a:'+a.id,productName:a.name,qty:20,unitPrice:a.price,total:a.price*20,monthsLeft:-1,status:'overdue'});return {s,a,rel}};
+   const none=setup(0);const q0=MarketGame.orderRecoveryPreview(none.s,'URG','urgent');
+   assert(!q0.ok&&/仅有 0 件/.test(q0.message),'NPC 无货时紧急采购必须被拒');assert(!MarketGame.resolveOrderRecovery(none.s,'URG','urgent').ok);assert.equal(none.a.inventory,0,'被拒时库存不得凭空增加');
+   const few=setup(15);assert(!MarketGame.orderRecoveryPreview(few.s,'URG','urgent').ok,'缺口大于对方库存时必须被拒');
+   const enough=setup(30);const q2=MarketGame.orderRecoveryPreview(enough.s,'URG','urgent');assert(q2.ok,q2.message);
+   assert(MarketGame.resolveOrderRecovery(enough.s,'URG','urgent').ok);assert.equal(enough.a.inventory,20,'缺口入库');assert.equal(enough.rel.inventory,10,'对方库存必须同步扣减 30→10（整存整取）');
+   // 普通经销品（无 NPC 库存概念）不受影响
+   const s=mk(1990);assert(MarketGame.signAgency(s,'calc').ok);const a=s.market.agencies[0];a.inventory=0;
+   s.market.orders.push({id:'URG2',customer:'c',productKey:'a:'+a.id,productName:a.name,qty:20,unitPrice:a.price,total:a.price*20,monthsLeft:-1,status:'overdue'});
+   assert(MarketGame.orderRecoveryPreview(s,'URG2','urgent').ok,'普通经销品的紧急采购不受 NPC 库存约束');}
+}
 const npc=MarketGame.npcState(state),relation=npc.competitors[0].relation,cashBeforeContact=state.cash;
 const jointResult=MarketGame.contactNpc(state,'xinghe','joint');assert(jointResult.ok);assert.equal(jointResult.record.cashBefore,cashBeforeContact);assert.equal(jointResult.record.cashAfter,cashBeforeContact-1200);assert.equal(jointResult.record.relationBefore,relation);assert.equal(jointResult.record.relationAfter,relation+5);assert.equal(jointResult.record.discount,5);assert.equal(jointResult.record.months,2);assert.equal(npc.competitors[0].relation,relation+5);assert.equal(npc.jointPurchaseMonths,2);assert.equal(state.cash,cashBeforeContact-1200);assert(!MarketGame.contactNpc(state,'xinghe','visit').ok);
 assert(MarketGame.acceptCommission(state,'supply').ok);state.months=4;MarketGame.settleMonth(state);assert(state.market.activeCommission);state.months=5;MarketGame.settleMonth(state);assert.equal(state.market.activeCommission,null);assert.equal(state.market.commissionHistory[0].result,'失败');assert.equal(npc.competitors[0].relation,relation);assert.equal(state.market.commissionFailureQueue.length,1);assert.equal(state.market.commissionFailureQueue[0].shortfall,20);assert.equal(state.market.commissionFailureQueue[0].relationAfter,relation);const failedCommissionSave=JSON.parse(JSON.stringify(state));MarketGame.npcState(failedCommissionSave);assert.equal(failedCommissionSave.market.commissionFailureQueue[0].rewardLost,45000);state.market.commissionFailureQueue=[];

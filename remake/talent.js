@@ -303,12 +303,18 @@
     var holders=t.employees.filter(function(e){return e.equityGrant});
     if(!holders.length)return;
     var lastNet=((state.report&&state.report.months)||[])[0];
-    if(!lastNet||lastNet.net<=0)return;
-    var pool=Math.round(lastNet.net*EQUITY_SHARE*holders.length/10)*10;
+    // P1-A2（2026-11-30）：股权池按「上月经营净额」计提——旧值用 last.net（全部现金净额），
+    // 上月借 100 万则 3 名持有人白得 3 万股权激励。经营净额 = 经营流入 − 全部支出；旧行现算。
+    if(!lastNet)return;
+    var opNet=Cash.rowOperating(lastNet).net;
+    if(opNet<=0)return;
+    var pool=Math.round(opNet*EQUITY_SHARE*holders.length/10)*10;
     if(pool<=0)return;
     if(state.cash>=pool){Cash.change(state,-pool,'股权激励');
-      if(state.month%3===1)notices.push('股权激励池 '+pool.toLocaleString()+' 元（'+holders.length+' 名持有人）')}
-    t.equityPoolPaid=(t.equityPoolPaid||0)+pool;
+      if(state.month%3===1)notices.push('股权激励池 '+pool.toLocaleString()+' 元（'+holders.length+' 名持有人）');
+      // P2：累计额只在实付时增加（旧写法现金不足跳过扣款却仍累计，账实不符）
+      t.equityPoolPaid=(t.equityPoolPaid||0)+pool;
+    }
   }
   // ── 情感②（2026-09-24）：员工背景小传 ──────────────────
   // 纯读派生（hashText 确定性）：名字→籍贯/前东家/入行故事，不占存档、不随读档漂移。

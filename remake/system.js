@@ -107,8 +107,8 @@
       {id:'portfolio-2',name:'同时经营 2 条业务线',desc:'在售自研与代理产品合计 2 款以上，或自有地块达到 2 处。',reward:40000,
         metric:function(s){return '在售 '+sellableCount(s)+' 款 · 自有地块 '+ownedLots(s).length+' 处'},test:function(s){return sellableCount(s)>=2||ownedLots(s).length>=2}},
       {id:'market-15',name:'打进市场主流',desc:'市场份额达到 15%、品牌知名度达到 40，或在年度评选中获奖 1 次。',reward:35000,
-        metric:function(s){var m=s.market||{};return '份额 '+(m.share||0)+'%/15% · 知名度 '+(m.awareness||0)+'/40 · 获奖 '+((s.report||{}).annual||[]).reduce(function(n,x){return n+(x.playerAwards||0)},0)+' 次'},
-        test:function(s){var m=s.market||{};return (m.share||0)>=15||(m.awareness||0)>=40||((s.report||{}).annual||[]).some(function(x){return (x.playerAwards||0)>0})}},
+        metric:function(s){var m=s.market||{};return '份额 '+(m.share||0)+'%/15% · 知名度 '+(m.awareness||0)+'/40 · 获奖 '+((window.ReportGame&&ReportGame.careerAwards?ReportGame.careerAwards(s):((s.report||{}).annual||[]).reduce(function(n,x){return n+(x.playerAwards||0)},0)))+' 次'},
+        test:function(s){var m=s.market||{};return (m.share||0)>=15||(m.awareness||0)>=40||((window.ReportGame&&ReportGame.careerAwards?ReportGame.careerAwards(s):((s.report||{}).annual||[]).reduce(function(n,x){return n+(x.playerAwards||0)},0)))>0}},
       {id:'net-worth-2',name:'净资产跨过规模线',desc:'现金、房产、存货与投资合计达到 '+money0(GOAL_NET_WORTH_2)+' 元。',reward:45000,
         metric:function(s){return money0(netWorth(s))+' / '+money0(GOAL_NET_WORTH_2)+' 元'},test:function(s){return netWorth(s)>=GOAL_NET_WORTH_2}}
     ]},

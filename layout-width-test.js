@@ -4,7 +4,7 @@
 // viewport and refuses any horizontal overflow, clipped heading or undersized hit area.
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict'),{spawn}=require('node:child_process'),{pathToFileURL}=require('node:url');
 const chromePath=require('./remake/chrome-path.cjs');
-const {connect:__connect,done:__done}=require('./remake/cdp-client.cjs');
+const {connect:__connect,done:__done,cleanupProfile:__cleanup}=require('./remake/cdp-client.cjs');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const ENTRY=path.join(__dirname,'remake','index.html');
 const WIDTHS=[320,360,390,414,480,600,768,1024,1280,1440,1920];
@@ -96,5 +96,5 @@ const MIN_TAP=40;
   }finally{
     if(c)c.ws.close();
     browser.kill('SIGTERM');
-  }
+    __cleanup(profile);  }
 })();

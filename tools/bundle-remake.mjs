@@ -10,7 +10,7 @@ import {readdir, readFile, stat, writeFile} from 'node:fs/promises';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
-import {gzipSync} from 'node:zlib';
+import {gzipSync,gunzipSync} from 'node:zlib';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const sourceDir=join(root,'remake');
@@ -150,7 +150,26 @@ async function build(){
       if(onDisk[name]===null)throw Error(`缺少合并产物 ${name}，请先运行 node tools/bundle-remake.mjs`);
       if(onDisk[name]!==text)throw Error(`${name} 与源文件不一致（源 sha256=${sha(text)}，产物 sha256=${sha(onDisk[name])}），请重新运行 node tools/bundle-remake.mjs`);
     }
-    console.log(`REMAKE BUNDLE CHECK PASS · ${css.list.length} 个样式表 → ${CSS_BUNDLE} · ${js.list.length} 个脚本 → ${JS_BUNDLE}`);
+    // 2026-11-30（审查 P2）：--check 此前不校验 .gz 与 ?v=——把 bundle.js.gz 截成 1000 字节或把 ?v= 改成 deadbeef 都报 PASS。
+    // .gz：解压后必须与源一致（服务器开 gzip_static 时直接回传，损坏 = 玩家下载到坏文件）。
+    for(const [name,text] of [[CSS_BUNDLE,cssText],[JS_BUNDLE,jsText]]){
+      const gzPath=join(sourceDir,name+'.gz');
+      const gz=await readFile(gzPath).catch(()=>null);
+      if(gz===null)throw Error(`缺少预压缩产物 ${name}.gz，请重新运行 node tools/bundle-remake.mjs`);
+      let inflated=null;
+      try{inflated=gunzipSync(gz).toString('utf8')}catch(_){inflated=null}
+      if(inflated===null||inflated!==text)throw Error(`${name}.gz 与源文件不一致（损坏或过期），请重新运行 node tools/bundle-remake.mjs`);
+    }
+    // ?v=：index.html 引用的缓存击穿参数必须等于当前内容的 hash 前 10 位（否则浏览器缓存不失效）。
+    {
+      const htmlNow=await readFile(entry,'utf8');
+      const expect={css:sha(cssText).slice(0,10),js:sha(jsText).slice(0,10)};
+      const vCss=(htmlNow.match(new RegExp(CSS_BUNDLE.replace('.','\\.')+'\\?v=([0-9a-f]+)'))||[])[1];
+      const vJs=(htmlNow.match(new RegExp(JS_BUNDLE.replace('.','\\.')+'\\?v=([0-9a-f]+)'))||[])[1];
+      if(vCss!==expect.css)throw Error(`index.html 的 ${CSS_BUNDLE}?v=${vCss} 与内容 hash ${expect.css} 不一致，请重新运行 node tools/bundle-remake.mjs`);
+      if(vJs!==expect.js)throw Error(`index.html 的 ${JS_BUNDLE}?v=${vJs} 与内容 hash ${expect.js} 不一致，请重新运行 node tools/bundle-remake.mjs`);
+    }
+    console.log(`REMAKE BUNDLE CHECK PASS · ${css.list.length} 个样式表 → ${CSS_BUNDLE} · ${js.list.length} 个脚本 → ${JS_BUNDLE} · .gz 与 ?v= 一致`);
     return {changed:false,css:css.list.length,js:js.list.length};
   }
 

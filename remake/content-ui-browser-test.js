@@ -1,4 +1,4 @@
-const {connect:__connect,done:__done}=require('./cdp-client.cjs');
+const {connect:__connect,done:__done,cleanupProfile:__cleanup}=require('./cdp-client.cjs');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict'),{spawn}=require('node:child_process'),{pathToFileURL}=require('node:url');
 const chromePath=require('./chrome-path.cjs'),wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
@@ -32,5 +32,5 @@ const chromePath=require('./chrome-path.cjs'),wait=ms=>new Promise(r=>setTimeout
     if(process.env.REMAKE_CONTENT_MOBILE_SCREENSHOT){await client.eval(`document.querySelector('.portfolio-guidance-v2').scrollIntoView({block:'start'});window.scrollBy(0,-130)`);await wait(80);const shot=await client.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(process.env.REMAKE_CONTENT_MOBILE_SCREENSHOT,Buffer.from(shot.data,'base64'))}
     assert.deepEqual(client.errors,[],'内容轮浏览器不得有脚本异常');
     await __done(client,'CONTENT UI BROWSER PASS · 新鲜感预览与确认 / 主机与游戏生态 / 非强制组合观察 / 移动布局');
-  }finally{try{if(client)await client.send('Browser.close')}catch{}browser.kill()}
+  }finally{try{if(client)await client.send('Browser.close')}catch{}browser.kill();__cleanup(profile)}
 })().catch(e=>{console.error(e.stack);process.exitCode=1});

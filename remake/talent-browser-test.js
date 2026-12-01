@@ -1,7 +1,7 @@
 // 核心经营减法回归（2026-11-17）：常规导航、目标链与旧档绩效清理。
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict'),{spawn}=require('node:child_process'),{pathToFileURL}=require('node:url');
 const chromePath=require('./chrome-path.cjs');
-const {connect:__connect,done:__done}=require('./cdp-client.cjs');
+const {connect:__connect,done:__done,cleanupProfile:__cleanup}=require('./cdp-client.cjs');
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 (async()=>{
   const profile=fs.mkdtempSync(path.join(os.tmpdir(),'zgc-simplified-'));
@@ -54,6 +54,6 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     await __done(client,'SIMPLIFIED GAMEPLAY PASS · 全页集入口恢复（2026-11-29 C-2）/ 核心目标链 / 双宽度导航 / 旧档绩效安全清理');
   }finally{
     try{await client.send('Browser.close')}catch{}
-    browser.kill();
+    browser.kill();__cleanup(profile);
   }
 })().catch(error=>{console.error(error.stack);process.exitCode=1});

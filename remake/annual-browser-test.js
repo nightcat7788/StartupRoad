@@ -4,7 +4,7 @@
 // 真实路径：新建公司（公司名+CEO 名都必须填）→ 12 月月结生成年报 → 打开年报页。
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict'),{spawn}=require('node:child_process'),{pathToFileURL}=require('node:url');
 const chromePath=require('./chrome-path.cjs');
-const {connect:__connect,done:__done}=require('./cdp-client.cjs');
+const {connect:__connect,done:__done,cleanupProfile:__cleanup}=require('./cdp-client.cjs');
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 (async()=>{
   const profile=fs.mkdtempSync(path.join(os.tmpdir(),'zgc-annual-guard-'));
@@ -46,6 +46,6 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
     await __done(client,'ANNUAL BROWSER PASS · 年报短评真实渲染 / 无函数源码泄漏 / KPI 完整');
   } finally {
     try{await client.send('Browser.close')}catch{}
-    browser.kill();
+    browser.kill();__cleanup(profile);
   }
 })();

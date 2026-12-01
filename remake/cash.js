@@ -14,6 +14,9 @@
   }
   function change(state,amount,category){
     if(!Number.isFinite(amount)||!Number.isFinite(state.cash)||!Number.isFinite(state.cash+amount))throw Error('收付款金额无效');
+    // 2026-11-30 修复审查 P2：类别必须在写入时就校验——否则无类别的流水会进存档，读档时 ensure() 才抛「现金流水存档无效」，
+    // 错误现场（哪个调用点漏传）已经丢失。这里直接拒绝，把错误定位在调用点。
+    if(typeof category!=='string'||!category)throw Error('Cash.change 缺少流水类别（amount='+amount+'）');
     var b=reconcile(state);
     if(amount){state.cash+=amount;b.balance=state.cash;b.pending.push({date:state.year+'年'+state.month+'月',amount:amount,category:category})}
     return state.cash;
@@ -52,6 +55,20 @@
     Object.keys(inflow).forEach(function(k){if(!NON_OPERATING_INFLOW[k])total+=Number(inflow[k])||0});
     return total;
   }
+  // 从单条账本行取经营口径（纯读）。三档回退，保证任何年代的存档与测试夹具都得到合理值：
+  //   ① 新行自带 operatingIncome / operatingNet 字段 → 直接用
+  //   ② 旧行有 inflow 分类 → 按非经营清单现算
+  //   ③ 行里没有分类信息（极老档 / 简化夹具）→ 回退到该行原本的 income / net
+  //      （缺分类时按 0 算会比旧口径更错：真实经营收入被当成没有）
+  function rowOperating(row){
+    if(!row)return {income:0,net:0};
+    if(Number.isFinite(row.operatingIncome)&&Number.isFinite(row.operatingNet))return {income:row.operatingIncome,net:row.operatingNet};
+    if(row.inflow&&typeof row.inflow==='object'){
+      var opInc=operatingIncomeOf(row.inflow);
+      return {income:opInc,net:opInc-(Number(row.expense)||0)};
+    }
+    return {income:Number(row.income)||0,net:Number(row.net)||0};
+  }
   // 任意状态的经营口径查询（纯读）：已入账月份 + 当月在途（cashbook.pending）。
   // monthRows: report.months；inflight: 是否把 cashbook.pending 的经营流入并入（年度目标 12 月结算前用）。
   function operatingIncome(state,opts){
@@ -66,6 +83,6 @@
     }
     return total;
   }
-  root.GameCash={ensure:ensure,change:change,close:close,operatingIncome:operatingIncome,operatingIncomeOf:operatingIncomeOf,NON_OPERATING_INFLOW:NON_OPERATING_INFLOW};
+  root.GameCash={ensure:ensure,change:change,close:close,operatingIncome:operatingIncome,operatingIncomeOf:operatingIncomeOf,rowOperating:rowOperating,NON_OPERATING_INFLOW:NON_OPERATING_INFLOW};
   if(typeof module==='object'&&module.exports)module.exports=root.GameCash;
 })(typeof window==='object'?window:globalThis);

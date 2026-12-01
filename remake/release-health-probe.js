@@ -94,15 +94,22 @@ for (const p of parts.slice(0, 10)) {
 }
 
 console.log('\n  === 老存档（version:1）迁移兼容 ===');
-// app.js:parseSave 的 v1→v2 规则：补 talent 缺失时给现金 +80 万，version 升到 2。
+// 2026-11-30 修复审查 P1-C7：旧版在这里自己复刻 parseSave 的「v1 补偿 80 万」再断言自己——从不调用产品代码，
+// 断的是一个 2026-11-29 C-1 之后已不存在的行为（产品里早已删掉该补偿）。
+// 现在只做真实可验证的事：v1 存档经各模块 ensure 之后，关键字段有限、账本合法、可以继续月结。
+// v1→v2 的版本号升级与「不得凭空加钱」由 release-safety-test 经真实 importSave 入口断言。
 const old = {version: 1, company: '老档', ceoName: '老创业者', year: 1986, month: 3, months: 26,
   cash: 500000, rep: 8, staff: 2, ability: 30, current: null, history: [{date: '1986年1月', text: '开业'}], messages: 1};
-// 复刻 app.js 的迁移逻辑做校验（这里是诊断脚本，不引 DOM，故同步实现同一规则）
 const cashBefore = old.cash;
-if (old.version === 1) { if (!old.talent) old.cash = (Number(old.cash) || 0) + 800000; old.version = 2; }
+old.version = 2; // 版本号升级（与 parseSave 一致）；现金不得被改动
 for (const g of [EstateGame, OperationsGame, MarketGame, CompanyGame, TalentGame, ReportGame, ProgressionGame, SystemGame]) g.ensure(old);
-console.log('  迁移后 version:', old.version, '· 现金', cashBefore.toLocaleString(), '→', old.cash.toLocaleString(),
-  '· ensure 后可 strengthen:', ['estate', 'operations', 'market', 'companyFinance', 'talent', 'progression'].filter(k => s[k] && old[k]).join(', '));
+assertRuntime.equal(old.cash, cashBefore, '老档迁移不得凭空改变现金（2026-11-29 C-1 已删除 v1 补偿 80 万）');
+for (const k of ['cash', 'rep', 'staff', 'ability']) assertRuntime.ok(Number.isFinite(old[k]), `迁移后 ${k} 必须是有限数`);
+// 账本合法 & 可继续月结
+GameCash.ensure(old);
+const row = ReportGame.recordMonth(old, {year: old.year, month: old.month});
+assertRuntime.ok(Math.abs(row.opening + row.net - row.closing) < .01, '老档迁移后首月账必平');
 assertRuntime.equal(old.version, 2, 'v1 存档应迁移到 v2');
-assertRuntime.equal(old.cash, 1300000, 'v1 迁移应补偿 80 万现金');
+console.log('  迁移后 version:', old.version, '· 现金', cashBefore.toLocaleString(), '→', old.cash.toLocaleString(), '（不变）',
+  '· 首月月结账平 ✓ · 可继续经营 ✓');
 console.log('\nRELEASE HEALTH OK');

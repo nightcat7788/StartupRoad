@@ -262,6 +262,40 @@ console.log('PASS 报表互动化：年度自设目标（达成/未达成）+ �
 }
 console.log('PASS 经营口径：贷款/融资/卖楼不计入营业收入目标 · 旧档现算 · 12月不提前终判 · 清单完备');
 
+// ── 累计荣誉不随 annual 封顶丢失 + 负债口径（2026-11-30 修复审查 P2）──
+{
+  const annualRow=(y,n)=>({year:y,awards:[],distributors:[{name:'x',identity:'空缺',sold:0,deliveries:0,coverage:0,stability:0,score:0}],playerAwards:n,revenue:0,net:0,presented:true});
+  // P2-b：旧档（无 careerAwards 字段）带 16 条 annual 首次进 ensure → 先回填累计数再裁剪
+  {const s={company:'荣誉',ceoName:'c',year:2026,month:1,cash:1000000,rep:50,operations:{products:[]},market:{competitors:[]},
+    report:{months:[],annual:Array.from({length:16},(_,i)=>annualRow(2004+i,1)),rankings:[],chronicle:[],lastCash:0,lastAnnualYear:null}};
+   ReportGame.ensure(s);
+   assert.equal(s.report.annual.length,12,'annual 仍按 12 条封顶（控体积）');
+   assert.equal(s.report.careerAwards,16,'累计荣誉必须在裁剪前回填，不能因封顶丢失');
+   assert.equal(ReportGame.careerAwards(s),16,'careerAwards() 纯读返回累计数');
+   // 新年度继续累加
+   s.operations.products=[{id:'P',name:'产品',type:'software',status:'active',score:95,defects:0,releasedYear:2026,salesHistory:[{date:'2026年6月',qty:500,revenue:500000},{date:'2026年7月',qty:500,revenue:500000},{date:'2026年8月',qty:500,revenue:500000}]}];
+   ReportGame.generateAnnual(s,2026);
+   assert.equal(s.report.careerAwards,17,'generateAnnual 必须累加 careerAwards（ensure 只在缺失时回填）');
+   assert.equal(s.report.annual.length,12,'新增年报后 annual 仍保持 12 条');
+   ReportGame.ensure(s);assert.equal(s.report.careerAwards,17,'重复 ensure 不得重算/丢失累计数');}
+  // P2-b：从未拿过奖的新档 → 0，且 annual 为空不抛错
+  {const s={company:'荣誉0',ceoName:'c',year:1990,month:1,cash:1000000,rep:50,operations:{products:[]},market:{competitors:[]}};ReportGame.ensure(s);
+   assert.equal(ReportGame.careerAwards(s),0);assert.equal(s.report.careerAwards,0);}
+  // P2-a：负债口径——办公欠租 / 区域欠费 / 租赁欠费 必须从净资产扣除；终局与排名同口径
+  {const s={company:'负债',ceoName:'c',year:1995,month:6,cash:1000000,rep:30,operations:{products:[]},market:{share:0,awareness:0,competitors:[{id:'r',name:'对手',asset:100}]},
+    companyFinance:{propertyArrears:1200,loan:null,office:{arrears:25000}},estate:{lots:[],regionArrears:24000,leases:[{id:'L',rent:0,arrears:32000}]},talent:{ceo:{arrears:410},employees:[{arrears:10}]}};
+   const debt=ReportGame.liabilities(s);
+   assert.equal(debt,25000+24000+32000+1200+410+10,'负债合计应含办公欠租+区域欠费+租赁欠费+物业欠费+CEO欠薪+员工欠薪');
+   const net=ReportGame.companyRanking(s).find(x=>x.identity==='玩家').asset;
+   assert.equal(net,1000000-debt,'净资产 = 现金 + 资产 − 负债（资产为 0）');
+   // 贷款：剩余本金 + 欠息
+   s.companyFinance.loan={remaining:80000,interestArrears:567};
+   assert.equal(ReportGame.liabilities(s),debt+80000+567,'贷款负债 = 剩余本金 + 欠息');
+   // 纯读
+   const snap=JSON.stringify(s);ReportGame.liabilities(s);ReportGame.companyRanking(s);assert.equal(JSON.stringify(s),snap,'liabilities/companyRanking 必须纯读');}
+}
+console.log('PASS 荣誉累计与负债口径：annual 封顶不丢累计荣誉 · 旧档回填 · 负债含三类欠费 · 排名=终局');
+
 // ── P2 牌照效果接线（2026-09-24）──
 {
   const s={company:'牌照效果',ceoName:'c',year:2020,month:1,months:400,cash:5000000,rep:60,market:{share:10},operations:{products:[]}};

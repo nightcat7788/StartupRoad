@@ -675,4 +675,41 @@ console.log('PASS 敌意收购：两轮警报/强制退市/脱离危险区');
   const vat=Math.round(1000000*.03/10)*10, relief=Math.round(200000*.02/10)*10;
   // 现金变化包含整月所有项——只验证方向：有税后有净挤压（相对无 hnte）
   console.log('PASS 高新认定+税制（增值税',vat,'高新返还',relief,'）');
+  // ── 高新返还按经营净额（2026-11-30 修复审查 P1-A2）──
+  // 旧实现 relief = last.net × 2%，而 net 是全部现金净额：上月借 100 万 → net 为正且巨大 → 下月白得 19,800。
+  {
+    const mk=()=>{const s={version:2,company:'T',ceoName:'c',year:2000,month:6,months:200,cash:10000000,rep:60,staff:0,ability:0,current:null,history:[],messages:1};EstateGame.ensure(s);CompanyGame.ensure(s);s.companyFinance.hnte={valid:true,year:1999,fee:50000};return s};
+    const loan=mk();loan.report={months:[{year:2000,month:5,income:1000000,net:990000,expense:10000,inflow:{银行放款:1000000},outflow:{办公租赁:10000}}],chronicle:[]};
+    assert.equal(CompanyGame.taxQuote(loan).relief,0,'只靠贷款的月份不得产生高新返还（经营净额为 −10000）');
+    const real=mk();real.report={months:[{year:2000,month:5,income:1000000,net:200000,expense:800000,inflow:{产品销售:1000000},outflow:{工资:800000}}],chronicle:[]};
+    assert.equal(CompanyGame.taxQuote(real).relief,Math.round(200000*.02/10)*10,'真实经营净额照常返还');
+    const mixed=mk();mixed.report={months:[{year:2000,month:5,income:1200000,net:400000,expense:800000,inflow:{产品销售:400000,银行放款:800000},outflow:{工资:800000}}],chronicle:[]};
+    assert.equal(CompanyGame.taxQuote(mixed).relief,0,'经营亏损时哪怕总 net 为正也不返还（经营净额 = 400000−800000 < 0）');
+    const legacy=mk();legacy.report={months:[{year:2000,month:5,income:500000,net:200000}],chronicle:[]};
+    assert.equal(CompanyGame.taxQuote(legacy).relief,Math.round(200000*.02/10)*10,'无分类信息的旧行回退到 net（不低于旧口径）');
+  }
+  // ── 增值税欠税结转（2026-11-30 修复审查 P2-c）──
+  // 旧写法：现金不足只发通知、欠税不入账、次月不再追——税单直接消失。
+  // 现在：欠税记 vatArrears，次月与当月税一并缴；仍不足继续累欠；taxQuote.due 为预览口径。
+  {
+    const mk=()=>{const s={version:2,company:'T',ceoName:'c',year:1995,month:6,months:138,cash:0,rep:30,staff:0,ability:60,current:null,history:[],messages:1};EstateGame.ensure(s);CompanyGame.ensure(s);s.companyFinance.office.plan='owned';s.companyFinance.office.arrears=0;s.estate.regionArrears=0;s.companyFinance.propertyArrears=0;s.history=[{date:'1995年1月',name:'已完成项目',ok:true,reward:1}];return s};  // 有完成项目：避免触发空转支出（本文件不加载 market.js），隔离税项变量
+    const sale=(rev)=>[{year:1995,month:5,label:'1995年5月',opening:0,closing:0,income:rev,expense:0,net:rev,operatingIncome:rev,operatingNet:rev,inflow:{产品销售:rev},outflow:{},transactions:[]}];
+    // 第 1 月：应缴 3000、现金 500 → 欠 3000（不扣款）
+    const s=mk();s.cash=500;s.report={months:sale(100000),chronicle:[]};
+    const vat=CompanyGame.taxQuote(s).vat;assert.equal(vat,3000);
+    CompanyGame.settleMonth(s,[]);assert.equal(s.companyFinance.vatArrears,vat,'现金不足的税必须记入欠税');assert.equal(s.cash,500,'不足时不扣款');
+    // 第 2 月：又有新税、现金仍不足 → 累欠
+    s.cash=1000;s.report={months:sale(100000),chronicle:[]};
+    assert.equal(CompanyGame.taxQuote(s).due,vat*2,'预览 due = 上月欠税 + 本月税');
+    CompanyGame.settleMonth(s,[]);assert.equal(s.companyFinance.vatArrears,vat*2,'欠税累转');
+    // 第 3 月：无新税、现金充足 → 一次补缴清零（只看税项流水，排除同月的其它扣费）
+    s.cash=100000;s.report={months:[{year:1995,month:7,label:'1995年7月',opening:0,closing:0,income:0,expense:0,net:0,inflow:{},outflow:{},transactions:[]}],chronicle:[]};
+    assert.equal(CompanyGame.taxQuote(s).due,vat*2,'无新税时 due = 结转欠税');
+    const taxPaid=()=>s.cashbook.pending.filter(t=>/^增值税/.test(t.category)).reduce((n,t)=>n-t.amount,0);
+    CompanyGame.settleMonth(s,[]);
+    assert.equal(taxPaid(),vat*2,'应恰好补缴全部欠税');assert.equal(s.companyFinance.vatArrears,0,'补缴后欠税清零');
+    // 正常足额缴纳不产生欠税
+    const ok=mk();ok.cash=100000;ok.report={months:sale(100000),chronicle:[]};CompanyGame.settleMonth(ok,[]);
+    assert.equal(ok.companyFinance.vatArrears,0);assert.equal(ok.cashbook.pending.filter(t=>t.category==='增值税').reduce((n,t)=>n-t.amount,0),vat);
+  }
 }

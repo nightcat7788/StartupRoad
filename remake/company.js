@@ -58,7 +58,7 @@
     var arrears=loan.principalArrears||0,principal=Math.min(loan.remaining,arrears+(loan.monthsLeft>1?loan.principalPart:loan.remaining)),interest=Math.ceil(loan.remaining*loan.rate/12)+(loan.interestArrears||0);
     return {principal:principal,interest:interest,total:principal+interest};
   }
-  function ensure(state){if(!state.companyFinance)state.companyFinance={loan:null,creditHistory:0,missedPayments:0,stocks:Object.keys(stockDefs).map(function(id){return Object.assign({id:id,holding:0,cost:0,change:0},stockDefs[id])}),trades:[],receivables:[],financeHistory:[],cashHistory:[],stockEvent:null,stockEvents:[],publicCompany:null,safetyCash:150000,monthlyFixedCost:0,budget:{active:null,last:null,history:[]}};var f=state.companyFinance;if(!Array.isArray(f.stocks))f.stocks=Object.keys(stockDefs).map(function(id){return Object.assign({id:id,holding:0,cost:0,change:0},stockDefs[id])});if(!Array.isArray(f.trades))f.trades=[];if(!Array.isArray(f.receivables))f.receivables=[];if(!Array.isArray(f.financeHistory))f.financeHistory=[];if(!Array.isArray(f.cashHistory))f.cashHistory=[];if(!Array.isArray(f.nameHistory))f.nameHistory=[];if(!f.governance)f.governance={pending:[],history:[],seq:0,lastGeneratedMonth:state.months||0,processedThisMonth:0};if(!Array.isArray(f.governance.pending))f.governance.pending=[];if(!Array.isArray(f.governance.history))f.governance.history=[];if(!Number.isFinite(f.governance.seq))f.governance.seq=0;if(!Number.isFinite(f.governance.lastGeneratedMonth))f.governance.lastGeneratedMonth=-1;if(!Number.isFinite(f.governance.processedThisMonth))f.governance.processedThisMonth=0;if(!Array.isArray(f.stockEvents))f.stockEvents=[];if(!Array.isArray(f.wealthHoldings))f.wealthHoldings=[];if(!Array.isArray(f.wealthHistory))f.wealthHistory=[];if(!Number.isFinite(f.wealthIncome))f.wealthIncome=0;if(!f.acquisitionDiligence||typeof f.acquisitionDiligence!=='object')f.acquisitionDiligence={};if(!Array.isArray(f.equityInvestments))f.equityInvestments=[];if(!Array.isArray(f.acquisitions))f.acquisitions=[];f.acquisitions.forEach(function(x){if(!integrationDefs[x.integrationRole])x.integrationRole=x.id==='chenxing'?'research':x.id==='hualian'?'supply':'market';if(!Array.isArray(x.integrationHistory))x.integrationHistory=[]});if(!Array.isArray(f.investmentHistory))f.investmentHistory=[];if(!Number.isFinite(f.investmentIncome))f.investmentIncome=0;if(!f.overseasRelations||typeof f.overseasRelations!=='object')f.overseasRelations={};if(!f.overseasVisits||typeof f.overseasVisits!=='object')f.overseasVisits={};if(!Array.isArray(f.overseasChannels))f.overseasChannels=[];if(!Array.isArray(f.overseasVentures))f.overseasVentures=[];if(!Array.isArray(f.overseasHistory))f.overseasHistory=[];if(!Number.isFinite(f.overseasIncome))f.overseasIncome=0;if(f.publicCompany&&!Array.isArray(f.publicCompany.history))f.publicCompany.history=[];if(!Array.isArray(f.publicSettlementQueue))f.publicSettlementQueue=[];if(!Number.isFinite(f.relistCooldown))f.relistCooldown=0;if(!f.budget)f.budget={active:null,last:null,history:[]};if(!Array.isArray(f.budget.history))f.budget.history=[];if(!f.office)f.office={plan:'startup',monthsLeft:12,deposit:officePlans.startup.deposit,rentCreditMonths:0,pending:null,arrears:0,expiryNotified:false,history:[]};if(!officePlans[f.office.plan])f.office.plan='startup';if(!Array.isArray(f.office.history))f.office.history=[];['monthsLeft','deposit','rentCreditMonths','arrears'].forEach(function(k){if(!Number.isSafeInteger(f.office[k])||f.office[k]<0)f.office[k]=0});if(!Number.isFinite(f.safetyCash))f.safetyCash=150000;if(!Number.isFinite(f.creditHistory))f.creditHistory=0;if(!Number.isFinite(f.missedPayments))f.missedPayments=0;if(!Number.isSafeInteger(f.propertyArrears)||f.propertyArrears<0)f.propertyArrears=0;if(f.loan){var loan=f.loan;['principalArrears','interestArrears'].forEach(function(k){if(!Number.isSafeInteger(loan[k])||loan[k]<0)loan[k]=0});loan.monthsLeft=Math.max(0,loan.monthsLeft);loan.principalArrears=Math.min(loan.remaining,loan.monthsLeft?loan.principalArrears:loan.remaining);loan.nextPayment=loan.payment=loanPayment(loan).total}return state}
+  function ensure(state){if(!state.companyFinance)state.companyFinance={loan:null,creditHistory:0,missedPayments:0,stocks:Object.keys(stockDefs).map(function(id){return Object.assign({id:id,holding:0,cost:0,change:0},stockDefs[id])}),trades:[],receivables:[],financeHistory:[],cashHistory:[],stockEvent:null,stockEvents:[],publicCompany:null,safetyCash:150000,monthlyFixedCost:0,budget:{active:null,last:null,history:[]}};var f=state.companyFinance;if(!Array.isArray(f.stocks))f.stocks=Object.keys(stockDefs).map(function(id){return Object.assign({id:id,holding:0,cost:0,change:0},stockDefs[id])});if(!Array.isArray(f.trades))f.trades=[];if(!Array.isArray(f.receivables))f.receivables=[];if(!Array.isArray(f.financeHistory))f.financeHistory=[];if(!Array.isArray(f.cashHistory))f.cashHistory=[];if(!Array.isArray(f.nameHistory))f.nameHistory=[];if(!f.governance)f.governance={pending:[],history:[],seq:0,lastGeneratedMonth:state.months||0,processedThisMonth:0};if(!Array.isArray(f.governance.pending))f.governance.pending=[];if(!Array.isArray(f.governance.history))f.governance.history=[];if(!Number.isFinite(f.governance.seq))f.governance.seq=0;if(!Number.isFinite(f.governance.lastGeneratedMonth))f.governance.lastGeneratedMonth=-1;if(!Number.isFinite(f.governance.processedThisMonth))f.governance.processedThisMonth=0;if(!Array.isArray(f.stockEvents))f.stockEvents=[];if(!Array.isArray(f.wealthHoldings))f.wealthHoldings=[];if(!Array.isArray(f.wealthHistory))f.wealthHistory=[];if(!Number.isFinite(f.wealthIncome))f.wealthIncome=0;if(!f.acquisitionDiligence||typeof f.acquisitionDiligence!=='object')f.acquisitionDiligence={};if(!Array.isArray(f.equityInvestments))f.equityInvestments=[];if(!Array.isArray(f.acquisitions))f.acquisitions=[];f.acquisitions.forEach(function(x){if(!integrationDefs[x.integrationRole])x.integrationRole=x.id==='chenxing'?'research':x.id==='hualian'?'supply':'market';if(!Array.isArray(x.integrationHistory))x.integrationHistory=[]});if(!Array.isArray(f.investmentHistory))f.investmentHistory=[];if(!Number.isFinite(f.investmentIncome))f.investmentIncome=0;if(!f.overseasRelations||typeof f.overseasRelations!=='object')f.overseasRelations={};if(!f.overseasVisits||typeof f.overseasVisits!=='object')f.overseasVisits={};if(!Array.isArray(f.overseasChannels))f.overseasChannels=[];if(!Array.isArray(f.overseasVentures))f.overseasVentures=[];if(!Array.isArray(f.overseasHistory))f.overseasHistory=[];if(!Number.isFinite(f.overseasIncome))f.overseasIncome=0;if(f.publicCompany&&!Array.isArray(f.publicCompany.history))f.publicCompany.history=[];if(!Array.isArray(f.publicSettlementQueue))f.publicSettlementQueue=[];if(!Number.isFinite(f.relistCooldown))f.relistCooldown=0;if(!f.budget)f.budget={active:null,last:null,history:[]};if(!Array.isArray(f.budget.history))f.budget.history=[];if(!f.office)f.office={plan:'startup',monthsLeft:12,deposit:officePlans.startup.deposit,rentCreditMonths:0,pending:null,arrears:0,expiryNotified:false,history:[]};if(!officePlans[f.office.plan])f.office.plan='startup';if(!Array.isArray(f.office.history))f.office.history=[];['monthsLeft','deposit','rentCreditMonths','arrears'].forEach(function(k){if(!Number.isSafeInteger(f.office[k])||f.office[k]<0)f.office[k]=0});if(!Number.isFinite(f.safetyCash))f.safetyCash=150000;if(!Number.isFinite(f.creditHistory))f.creditHistory=0;if(!Number.isFinite(f.missedPayments))f.missedPayments=0;if(!Number.isSafeInteger(f.propertyArrears)||f.propertyArrears<0)f.propertyArrears=0;if(!Number.isFinite(f.vatArrears)||f.vatArrears<0)f.vatArrears=0;if(f.loan){var loan=f.loan;['principalArrears','interestArrears'].forEach(function(k){if(!Number.isSafeInteger(loan[k])||loan[k]<0)loan[k]=0});loan.monthsLeft=Math.max(0,loan.monthsLeft);loan.principalArrears=Math.min(loan.remaining,loan.monthsLeft?loan.principalArrears:loan.remaining);loan.nextPayment=loan.payment=loanPayment(loan).total}return state}
   function companyNameStatus(state,name){var value=String(name||'').trim(),current=String(state.company||'').trim();if(value.length<2||value.length>24)return {ok:false,message:'公司名称需要 2—24 个字符',value:value};if(value.indexOf('中关村')>=0)return {ok:false,message:'公司名称不能包含“中关村”',value:value};if(value===current)return {ok:false,message:'新名称与当前公司名称相同',value:value};return {ok:true,message:'公司名称可以使用',value:value}}
   function renameCompany(state,name){var status=companyNameStatus(state,name);if(!status.ok)return status;ensure(state);var old=state.company,date=state.year+'年'+state.month+'月';state.company=status.value;state.companyFinance.nameHistory.unshift({date:date,from:old,to:status.value});state.companyFinance.nameHistory=state.companyFinance.nameHistory.slice(0,12);if(state.report&&Array.isArray(state.report.chronicle))state.report.chronicle.unshift({date:date,type:'公司',text:'公司由'+old+'更名为'+status.value});return {ok:true,message:'公司名称已修改为 '+status.value,value:status.value}}
   function governance(state){return ensure(state).companyFinance.governance}
@@ -131,7 +131,9 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
     if(!o.monthsLeft&&!o.pending&&!plan.own){
       // #20 到期逐月加剧：累计失效月数，驱动 officeEfficiency 由 0.85 向下限下滑，并给玩家可见提示。
       o.expiredMonths=(Number(o.expiredMonths)||0)+1;
-      if(!o.expiryNotified){o.expiryNotified=true;notices.push(plan.name+'租约到期，公司进入无址经营：已冻结招聘、新商业项目与新自研立项'+(ownedOfficeUnlocked(state)?'，可迁入自有总部免租':'，或先在园区买楼自建总部'))}
+      // P2（2026-11-30 修复审查）：通知必须与真实判据一致。冻结的条件是「到期 + 欠租」（officeLeaseBlocked），
+      // 而本分支只看到期——到期当月租金已付时，旧文案说「已冻结招聘」但实际没冻结，玩家被误导。
+      if(!o.expiryNotified){o.expiryNotified=true;notices.push(plan.name+'租约到期，公司进入无址经营：'+(o.arrears?'已欠租，冻结招聘、新商业项目与新自研立项':'按月续住中，办公效率下降、每月声望 -1；欠租后将冻结招聘与新项目')+(ownedOfficeUnlocked(state)?'，可迁入自有总部免租':'，或先在园区买楼自建总部'))}
       else if(o.expiredMonths===2)notices.push(plan.name+'办公效率因租约长期失效开始下滑');
       else if(o.expiredMonths>=3&&o.expiredMonths%3===0)notices.push(plan.name+'办公效率持续下滑（租约已失效 '+o.expiredMonths+' 个月）');
       // 无址经营的持续代价：每月 -1 声望，堵住"拖着不续租零成本"。
@@ -300,7 +302,9 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
   function overseasIncomeQuote(state){var f=(state.companyFinance||{});var income=0;
     // P2 出海合规备案（2026-09-24）：持证后海外回款 +8%
     var overseasBonus=(window.ReportGame&&ReportGame.hasLicense&&ReportGame.hasLicense(state,'overseas'))?1.08:1;
-    (f.overseasChannels||[]).forEach(function(x){income+=overseasMonthly(state,x.id)});(f.overseasVentures||[]).forEach(function(x){income+=Math.round(overseasMonthly(state,x.id)*2.2)});return Math.round(income*overseasBonus)}
+    // P1-A7（2026-11-30 修复审查）：归国投资者出身的「海外收益 +15%」此前只写不读——开局选择页承诺了却从不生效。
+    var originBonus=Number(state.progression&&state.progression.origin&&state.progression.origin.overseasBonus)||1;
+    (f.overseasChannels||[]).forEach(function(x){income+=overseasMonthly(state,x.id)});(f.overseasVentures||[]).forEach(function(x){income+=Math.round(overseasMonthly(state,x.id)*2.2)});return Math.round(income*overseasBonus*originBonus)}
   // ── 现实对齐①（2026-09-24）：简化税制 + 高新技术企业认定 ──────────────────
   // 真实公司两笔最大的"政府账"：
   // ① 增值税（简化）：月销售额 ×3% 计提（小规模纳税人档）——真实税负的代理值，
@@ -349,8 +353,13 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
     var TAXABLE=['项目回款','产品销售','应收回款','地产租金','物业租金','广告位净收款','渠道零售','专利收益','许可费'];
     var sales=TAXABLE.reduce(function(n,key){return n+((last.inflow&&last.inflow[key])||0)},0);
     var vat=Math.round(sales*TAX_VAT_RATE/10)*10;
-    var relief=(state.companyFinance&&state.companyFinance.hnte&&state.companyFinance.hnte.valid&&last.net>0)?Math.round(last.net*HNTE_INCOME_RELIEF/10)*10:0;
-    return {sales:sales,vat:vat,relief:relief};
+    // P1-A2（2026-11-30）：返还基数用「上月经营净额」而非 last.net——后者是全部现金净额，
+    // 上月借 100 万则 net 为正且巨大，下月白得 19,800 返还。经营净额 = 经营流入 − 全部支出；旧行现算。
+    var opNet=Cash.rowOperating(last).net;
+    var relief=(state.companyFinance&&state.companyFinance.hnte&&state.companyFinance.hnte.valid&&opNet>0)?Math.round(opNet*HNTE_INCOME_RELIEF/10)*10:0;
+    // P2-c：预览口径含结转的欠税，供月结预览使用（due = 本月 vat + 上月结转欠税）
+    var arrears=Number(state.companyFinance&&state.companyFinance.vatArrears)||0;
+    return {sales:sales,vat:vat,relief:relief,operatingNet:opNet,vatArrears:arrears,due:vat+arrears};
   }
   function settleTax(state,notices){
     ensure(state);
@@ -358,8 +367,12 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
     if(!((state.report&&state.report.months)||[]).length)return;
     // 增值税：只对「应税销售行为」征收（修复：初版用 income 全额，把银行放款/上市融资/
     // 资产出售/成就奖励全算进税基——真实增值税不对融资与资产处置征收）。口径见 taxQuote。
-    if(q.vat>0&&state.cash>=q.vat)Cash.change(state,-q.vat,'增值税');
-    else if(q.vat>0)notices.push('增值税 '+q.vat.toLocaleString()+' 元暂欠（现金不足）');
+    // P2-c（2026-11-30 修复审查）：旧写法现金不足时只发通知、欠税不入账、次月也不再追——税单直接消失。
+    // 现在欠税记入 vatArrears，次月与当月税一并缴纳；仍不足则继续累欠。预览（taxQuote.due）同口径。
+    var _arrear=Number(f.vatArrears)||0,_due=q.vat+_arrear;
+    if(_due>0&&state.cash>=_due){if(_arrear)Cash.change(state,-_arrear,'增值税补缴');if(q.vat)Cash.change(state,-q.vat,'增值税');f.vatArrears=0}
+    else if(_due>0){f.vatArrears=_due;notices.push('增值税 '+_due.toLocaleString()+' 元暂欠（现金不足，将结转下月一并缴纳）')}
+    else f.vatArrears=0;
     // 高新年审：每年 1 月复核研发占比，不达标即失效
     if(h&&h.valid&&state.month===1){
       if(rndSpendRatio(state)<HNTE_RND_RATIO){h.valid=false;notices.push('高新技术企业资格失效：研发占比降至 '+Math.round(rndSpendRatio(state)*1000)/10+'%（需 ≥5%）');}
@@ -368,14 +381,29 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
     // 高新所得税返还：持证期间月结净利 +2%（口径在 taxQuote）
     if(q.relief>0)Cash.change(state,q.relief,'高新税收优惠');
   }
+  // 空转支出报价（纯读；2026-11-30 修复审查 P1-A8 抽出）。
+  // 早期挂机压迫感（2026-11-29）：开局 12 个月宽限期后，若仍零营收、零完成项目、零自研且零自有楼宇，
+  // 产生月度「空转合规与场地维护费」，将纯挂机破产周期从 14 年压回 ~5-6 年；任何活跃经营路线零影响。
+  // P1-A8 修正：①旧判定漏了「在手商业项目」与「在手订单」——刚接了项目还没交付就被判无主营业务；
+  //            ②此前没有 quote、也不进月结预览，弹窗的「预计结算后现金」每月比实结多报。
+  function idleFeeQuote(state){
+    var months=state.months||0;
+    var active=(state.market&&state.market.totalRevenue>0)
+      ||(state.history||[]).some(function(x){return x&&x.ok})
+      ||!!(state.operations&&state.operations.project)
+      ||((state.operations&&state.operations.products&&state.operations.products.length)>0)
+      ||!!state.current                                   // 在手商业项目（进行中即视为活跃）
+      ||((state.market&&state.market.orders||[]).some(function(o){return o&&(o.status==='open'||o.status==='overdue')}))  // 在手订单
+      ||((state.estate&&state.estate.lots)||[]).some(function(l){return l&&l.owner==='player'&&l.floors>0});
+    if(months<12||active)return 0;
+    var era=window.ProgressionGame&&ProgressionGame.priceIndex?ProgressionGame.priceIndex(state.year):1;
+    return Math.round(9000*era/100)*100;
+  }
   function settleMonth(state){ensure(state);var f=state.companyFinance,notices=[];settleTax(state,notices);notices=notices.concat(settleOffice(state),settlePublicCompany(state),settleInvestments(state));var property=propertyBill(state),leaseRent=((state.estate&&state.estate.leases)||[]).reduce(function(n,x){return n+x.rent},0),regionRent=window.EstateGame&&EstateGame.regionCost?EstateGame.regionCost(state):0,maintenance=property.current;
-    // 早期挂机压迫感（2026-11-29）：开局 12 个月宽限期后，若仍零营收、零完成项目、零自研且零自有楼宇，
-    // 产生月度「空转合规与场地维护费」，将纯挂机破产周期从 14 年压回 ~5-6 年；任何活跃经营路线零影响。
-    var _idle=(state.months||0)>=12&&!((state.market&&state.market.totalRevenue)>0)&&!(state.history||[]).some(function(x){return x&&x.ok})&&!(state.operations&&(state.operations.project||(state.operations.products&&state.operations.products.length)))&&!((state.estate&&state.estate.lots)||[]).some(function(l){return l&&l.owner==='player'&&l.floors>0});
-    if(_idle&&state.cash>0){
-      var _era=window.ProgressionGame&&ProgressionGame.priceIndex?ProgressionGame.priceIndex(state.year):1,
-        _idleFee=Math.min(state.cash,Math.round(9000*_era/100)*100);
-      if(_idleFee>0){Cash.change(state,-_idleFee,'公司空转支出');notices.push('长期无主营业务产生空转合规与维持费 '+_idleFee.toLocaleString()+' 元')}
+    var _idleFee=idleFeeQuote(state);
+    if(_idleFee>0&&state.cash>0){
+      _idleFee=Math.min(state.cash,_idleFee);
+      Cash.change(state,-_idleFee,'公司空转支出');notices.push('长期无主营业务产生空转合规与维持费 '+_idleFee.toLocaleString()+' 元');
     }if(f.relistCooldown>0)f.relistCooldown--;f.monthlyFixedCost=maintenance+officeRentBillable(state)+leaseRent+regionRent+(f.publicCompany?f.publicCompany.maintenance:0);f.receivables.forEach(function(item){if(item.status==='collected')return;if(item.status==='overdue'){item.overdueMonths++;return}item.dueMonths--;if(item.dueMonths>0)return;if(item.riskRoll>=item.reliability){item.status='overdue';item.overdueMonths=1;notices.push(item.customer+' 应收账款逾期 '+item.amount.toLocaleString()+' 元')}else{receive(state,item,item.amount,'按期回款');notices.push(item.customer+' 回款 '+item.amount.toLocaleString()+' 元')}});if(property.due){if(state.cash>=property.due){Cash.change(state,-property.due,"公司固定支出");f.propertyArrears=0;if(property.arrears)notices.push('物业欠费已补缴 '+property.arrears.toLocaleString()+' 元')}else{f.propertyArrears=property.due;state.rep=Math.max(0,state.rep-1);notices.push('物业维护费不足，公司声望 -1；累计欠费 '+property.due.toLocaleString()+' 元')}}
     if(f.loan){
       var loan=f.loan,due=loanPayment(loan);
@@ -411,5 +439,5 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
   window.CompanyGame.officeOwnSeats=officeOwnSeats;
   window.CompanyGame.ownedOfficeUnlocked=ownedOfficeUnlocked;
   var settleCompanyMonth=window.CompanyGame.settleMonth;
-  Object.assign(window.CompanyGame,{hnteStatus:hnteStatus,applyHnte:applyHnte,taxQuote:taxQuote,pledgePreview:pledgePreview,pledgeDeposit:pledgeDeposit,pledgeWithdraw:pledgeWithdraw},{stockTradePreview:stockTradePreview,stockTrend:stockTrend,settleStockDividends:settleStockDividends,overseasIncomeQuote:overseasIncomeQuote,investmentIncomeQuote:investmentIncomeQuote,stockDividendQuote:stockDividendQuote,settleMonth:function(state){var notices=settleCompanyMonth(state);stockStatus(state).available.forEach(function(s){recordStockPrice(state,s)});var dividend=settleStockDividends(state);if(dividend)notices.push('证券季度股息到账 '+dividend.toLocaleString()+' 元');return notices}});
+  Object.assign(window.CompanyGame,{hnteStatus:hnteStatus,applyHnte:applyHnte,taxQuote:taxQuote,pledgePreview:pledgePreview,pledgeDeposit:pledgeDeposit,pledgeWithdraw:pledgeWithdraw,idleFeeQuote:idleFeeQuote},{stockTradePreview:stockTradePreview,stockTrend:stockTrend,settleStockDividends:settleStockDividends,overseasIncomeQuote:overseasIncomeQuote,investmentIncomeQuote:investmentIncomeQuote,stockDividendQuote:stockDividendQuote,settleMonth:function(state){var notices=settleCompanyMonth(state);stockStatus(state).available.forEach(function(s){recordStockPrice(state,s)});var dividend=settleStockDividends(state);if(dividend)notices.push('证券季度股息到账 '+dividend.toLocaleString()+' 元');return notices}});
 })();

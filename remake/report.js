@@ -34,7 +34,14 @@
     if(!Array.isArray(r.annualGoals))r.annualGoals=[];
     // P2-3（2026-11-29 修复评审）：annual/licenseAudits 只增不减——43 年长局实测 annual 43 条 36KB。
     // UI 只消费 [0] 与按年 find（战略补选），12 年窗口足够；存量旧档在此统一收敛。
-    if(r.annual.length>12)r.annual=r.annual.slice(0,12);
+    // P2-b（2026-11-30）：封顶只应影响「存档体积」，不应影响「累计荣誉数」——评分明细 / 终局 / 成就 / 流派 / 里程碑
+    // 都在数 annual 里的奖项，12 年前拿的奖被裁掉后「年度荣誉」计 0 分、终局荣誉数最多 12。
+    // 做法：另设不封顶的 r.careerAwards 累计器（generateAnnual 时累加；旧档在此按现存 annual 一次性回填后封顶）。
+    if(r.annual.length>12){
+      if(!Number.isFinite(r.careerAwards))r.careerAwards=r.annual.reduce(function(n,x){return n+(Number(x&&x.playerAwards)||0)},0);
+      r.annual=r.annual.slice(0,12);
+    }
+    if(!Number.isFinite(r.careerAwards))r.careerAwards=r.annual.reduce(function(n,x){return n+(Number(x&&x.playerAwards)||0)},0);
     if(r.licenseAudits.length>12)r.licenseAudits=r.licenseAudits.slice(0,12);
     if(r.annualGoals.length>12)r.annualGoals=r.annualGoals.slice(0,12);
     if(!Array.isArray(r.strategyHistory))r.strategyHistory=[];
@@ -100,8 +107,21 @@
     r.chronicle.unshift({date:state.year+'年1月',type:'牌照',text:'经营牌照年检'+(paid?'完成，缴费 '+fee.toLocaleString()+' 元':'未缴费，公司声望 -3')});
     return [paid?'经营牌照年度年检完成，缴费 '+fee.toLocaleString()+' 元':'经营牌照年检资金不足，公司声望 -3'];
   }
+  // 负债合计（纯读）：企业排名 / 终局净资产 / 净资产目标共用的唯一口径。
+  function liabilities(state){
+    var finance=state.companyFinance||{},talent=state.talent||{},estate=state.estate||{};
+    var leaseArrears=(estate.leases||[]).reduce(function(n,x){return n+(Number(x&&x.arrears)||0)},0);
+    return (Number(finance.propertyArrears)||0)+(finance.loan?(Number(finance.loan.remaining)||0)+(Number(finance.loan.interestArrears)||0):0)
+      +(Number(finance.office&&finance.office.arrears)||0)+(Number(estate.regionArrears)||0)+leaseArrears
+      +((Number(talent.ceo&&talent.ceo.arrears)||0)+((talent.employees)||[]).reduce(function(n,e){return n+(Number(e&&e.arrears)||0)},0));
+  }
   function companyRanking(state){
-    var m=state.market||{},finance=state.companyFinance||{},assets=window.CompanyGame&&window.CompanyGame.assets?window.CompanyGame.assets(state):{total:0},debt=(finance.propertyArrears||0)+(finance.loan?finance.loan.remaining+(finance.loan.interestArrears||0):0)+((state.talent&&state.talent.ceo&&state.talent.ceo.arrears)||0)+((state.talent&&state.talent.employees)||[]).reduce(function(n,e){return n+(e.arrears||0)},0),player={id:'player',name:state.company,identity:'玩家',asset:Math.max(0,Math.round((Number(state.cash)||0)+(assets.total||0)-debt)),share:Math.round(Number(m.share)||0),awareness:Math.round(Number(m.awareness)||0),relation:Math.round(Number(m.relations)||0)};
+    var m=state.market||{},finance=state.companyFinance||{},assets=window.CompanyGame&&window.CompanyGame.assets?window.CompanyGame.assets(state):{total:0},
+      // 负债口径（2026-11-30 修复审查 P2）：原扣除式漏了三笔欠费——办公欠租 office.arrears、区域欠费 regionArrears、租赁欠费 leases[].arrears，
+      // 三笔都是真实负债（月结会补扣、欠费月声望下降），漏扣会让企业净资产与排行榜被高估。
+      // 终局 totalAssets 直接复用本函数，修这一处即三处一致。
+      debt=liabilities(state),
+      player={id:'player',name:state.company,identity:'玩家',asset:Math.max(0,Math.round((Number(state.cash)||0)+(assets.total||0)-debt)),share:Math.round(Number(m.share)||0),awareness:Math.round(Number(m.awareness)||0),relation:Math.round(Number(m.relations)||0)};
     var rows=[player].concat((m.competitors||[]).map(function(c){return {id:c.id,name:c.name,identity:c.identity||'NPC 企业',asset:Math.max(0,Math.round(Number(c.asset)||0)),share:Math.round(Number(c.share)||0),awareness:Math.round(Number(c.awareness)||0),relation:Math.round(Number(c.relation)||0)}}));
     return rows.sort(function(a,b){return b.asset-a.asset||b.share-a.share||b.awareness-a.awareness}).map(function(x,i){x.rank=i+1;return x});
   }
@@ -208,7 +228,11 @@
   }
   function generateAnnual(state,year){
     var r=ensure(state).report,existing=r.annual.find(function(x){return x.year===year});if(existing){r.lastAnnualYear=year;return existing}
-    var awards=productAwards(state,year),dealers=distributorRanking(state,year),playerAwards=awards.filter(function(a){return a.winner.identity==='玩家'}).length+(dealers[0].identity==='玩家'?1:0),months=r.months.filter(function(m){return m.year===year}),repGain=0,result={year:year,awards:awards,distributors:dealers,playerAwards:playerAwards,revenue:months.reduce(function(n,m){return n+m.income},0),net:months.reduce(function(n,m){return n+m.net},0),presented:false};
+    var awards=productAwards(state,year),dealers=distributorRanking(state,year),playerAwards=awards.filter(function(a){return a.winner.identity==='玩家'}).length+(dealers[0].identity==='玩家'?1:0),months=r.months.filter(function(m){return m.year===year}),repGain=0;
+    // P1-A2（2026-11-30）：年报「年度营业收入」改用经营口径——旧值把贷款/融资/卖楼算进营收，借钱即"营收暴涨"。
+    // grossIncome 保留全部流入；net 仍是现金净额（与账必平一致）。
+    var _opInc=months.reduce(function(n,m){return n+Cash.rowOperating(m).income},0);
+    var result={year:year,awards:awards,distributors:dealers,playerAwards:playerAwards,revenue:_opInc,grossIncome:months.reduce(function(n,m){return n+m.income},0),net:months.reduce(function(n,m){return n+m.net},0),presented:false};
     awards.forEach(function(award){
       var winner=award.winner;if(!winner.id)return;
       var source=winner.source,record=source==='npc'?(state.market.npcReleases||[]).find(function(p){return p.id===winner.id}):source==='agency'?(state.market.agencies||[]).find(function(p){return p.id===winner.id}):(((state.operations||{}).products)||[]).find(function(p){return p.id===winner.id});
@@ -224,7 +248,7 @@
       else if(award.title==='最佳口碑奖'){if(source==='own'){record.maintenanceAwardDiscount=true;record.lifecycleBonusMonths=12}else if(source==='npc'){var owner=(state.market.competitors||[]).find(function(c){return c.id===record.npcId});if(owner)owner.awareness=Math.min(100,(owner.awareness||0)+2);record.lifecycleBonusYears=1;award.effect='销售期 +1 年 · NPC 品牌知名度 +2'}}
     });
     if(dealers[0].identity==='玩家'){repGain+=4;state.market.dealerAwardMonths=12}else if(dealers[0].identity!=='空缺'){var dealer=(state.market.competitors||[]).find(function(c){return c.name===dealers[0].name});if(dealer){dealer.awareness=Math.min(100,(dealer.awareness||0)+4);dealer.relation=Math.min(100,(dealer.relation||0)+4)}}
-    result.repGain=Math.max(0,Math.min(100,(state.rep||0)+repGain)-(state.rep||0));r.annual.unshift(result);r.annual=r.annual.slice(0,12);r.lastAnnualYear=year;r.chronicle.unshift({date:year+'年12月',type:'年度',text:'年度评选揭晓，'+state.company+'获得 '+playerAwards+' 项荣誉'});// 年代短评（2026-09-25 设计完善）：年报不只是数字——给一句业界背景让玩家知道今年的大势
+    result.repGain=Math.max(0,Math.min(100,(state.rep||0)+repGain)-(state.rep||0));if(!Number.isFinite(r.careerAwards))r.careerAwards=r.annual.reduce(function(n,x){return n+(Number(x&&x.playerAwards)||0)},0);r.careerAwards+=playerAwards;r.annual.unshift(result);r.annual=r.annual.slice(0,12);r.lastAnnualYear=year;r.chronicle.unshift({date:year+'年12月',type:'年度',text:'年度评选揭晓，'+state.company+'获得 '+playerAwards+' 项荣誉'});// 年代短评（2026-09-25 设计完善）：年报不只是数字——给一句业界背景让玩家知道今年的大势
 var industryBrief=[
  {from:1984,to:1990,line:'电脑走入机关单位与家庭，中关村电子一条街形成原始创新集群'},
  {from:1991,to:1996,line:'中文处理与世界接轨，国产 PC 走入普及元年'},
@@ -264,6 +288,8 @@ if(result.repGain)state.rep+=result.repGain;
     if(!active.monthsLeft){var record=r.strategyHistory.find(function(x){return x.year===active.sourceYear&&x.id===active.id&&x.status==='执行中'});if(record)record.status='已完成';r.lastStrategy=Object.assign({},active,{completed:state.year+'年'+state.month+'月'});r.strategy=null;effect+='；年度战略周期完成'}
     return [active.name+'：'+effect];
   }
+  // 累计年度荣誉数（纯读）：不受 annual 12 条封顶影响。评分明细 / 终局 / 成就 / 流派 / 里程碑统一读这里。
+  function careerAwards(state){var r=(state&&state.report)||{};return Number.isFinite(r.careerAwards)?r.careerAwards:(r.annual||[]).reduce(function(n,x){return n+(Number(x&&x.playerAwards)||0)},0)}
   function latest(state){return ensure(state).report.months[0]||null}
   // ── P2 报表互动化（2026-09-24）──
   // ① 年度自设目标：玩家设定次年营收/净利/份额目标，年末结算达成度给奖励（声望 + 现金加成挂 eraCash）。
@@ -285,12 +311,8 @@ if(result.repGain)state.rep+=result.repGain;
   // 贷款 / 融资 / 卖楼 / 押金退回全算在内，零经营收入只靠借款就能把目标刷到 90%。
   function annualGoalActual(state,goal,months){
     if(goal.kind==='share')return (state.market&&state.market.share)||0;
-    // 单行的经营流入：新行自带字段 → 旧行按 inflow 分类现算 → 没有分类信息的行（极老档/测试夹具）回退 income。
-    // 回退是刻意的：缺分类信息时按 0 算会比旧口径更错（真实经营收入被当成没有）。
-    var opInc=function(m){if(Number.isFinite(m.operatingIncome))return m.operatingIncome;if(m.inflow&&typeof m.inflow==='object')return Cash.operatingIncomeOf(m.inflow);return Number(m.income)||0};
-    var opNet=function(m){if(Number.isFinite(m.operatingNet))return m.operatingNet;return opInc(m)-(Number(m.expense)||0)};
-    var sum=function(pick){return months.reduce(function(n,m){return n+pick(m)},0)};
-    return sum(goal.kind==='net'?opNet:opInc);
+    var pick=goal.kind==='net'?'net':'income';
+    return months.reduce(function(n,m){return n+Cash.rowOperating(m)[pick]},0);
   }
   function annualGoalStatus(state,opts){
     var r=ensure(state).report,goal=r.annualGoal;
@@ -351,5 +373,5 @@ if(result.repGain)state.rep+=result.repGain;
     if(d1<-.15&&d2<-.15)return {type:'margin-decline',text:'经营预警：近 3 个月毛利连续下滑超过 15%，建议核查成本结构与定价策略'};
     return null;
   }
-  window.ReportGame={licenseDefs:licenseDefs,annualStrategies:annualStrategies,ensure:ensure,hasLicense:hasLicense,buyLicense:buyLicense,licenseMultiplier:licenseMultiplier,licenseDemandBonus:licenseDemandBonus,settleLicenses:settleLicenses,companyRanking:companyRanking,recordRanking:recordRanking,recordMonth:recordMonth,trimLongRunHistory:trimLongRunHistory,generateAnnual:generateAnnual,annualStrategyPreview:annualStrategyPreview,chooseAnnualStrategy:chooseAnnualStrategy,settleAnnualStrategy:settleAnnualStrategy,latest:latest,setAnnualGoal:setAnnualGoal,annualGoalStatus:annualGoalStatus,settleAnnualGoal:settleAnnualGoal,settleAnniversary:settleAnniversary,marginAlert:marginAlert};
+  window.ReportGame={licenseDefs:licenseDefs,annualStrategies:annualStrategies,ensure:ensure,hasLicense:hasLicense,buyLicense:buyLicense,licenseMultiplier:licenseMultiplier,licenseDemandBonus:licenseDemandBonus,settleLicenses:settleLicenses,liabilities:liabilities,careerAwards:careerAwards,companyRanking:companyRanking,recordRanking:recordRanking,recordMonth:recordMonth,trimLongRunHistory:trimLongRunHistory,generateAnnual:generateAnnual,annualStrategyPreview:annualStrategyPreview,chooseAnnualStrategy:chooseAnnualStrategy,settleAnnualStrategy:settleAnnualStrategy,latest:latest,setAnnualGoal:setAnnualGoal,annualGoalStatus:annualGoalStatus,settleAnnualGoal:settleAnnualGoal,settleAnniversary:settleAnniversary,marginAlert:marginAlert};
 })();

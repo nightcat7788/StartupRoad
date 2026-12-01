@@ -2,17 +2,18 @@
 
 `Silicon Alley` 重制项目。HTML 单文件 + 模块化脚本目录，支持从 1984 年中关村创业到 2026 年的完整企业经营模拟。
 
-## 状态（2026-09-25）
+## 状态（2026-12-01）
 
-- **长局护栏 14/24 存活 · 领先对手 4.32×**（≥2 / ≤8× 达标），四阶段 16 项目标链全部走完
-- **全链回归** `npm run test:remake` EXIT=0（26 脚本 · 约 3 分钟）；`npm run release:gate` EXIT=0
-- 内容层已闭环：世界事件 84 条覆盖 43 年、牌照 12 / 经销商 8 / 收购 6 / 租户 10 / 广告渠道 9 / 课程 8 / 成就 19
+- **长局护栏 14/24 存活 · 领先对手 2.34×**（≥8 存活 / ≤10× 达标），四阶段 17 项目标链全部走完
+- **全链回归** `npm run test:remake` EXIT=0（63 步 · 约 4.5 分钟）；`npm run release:gate` EXIT=0
+- 内容层已闭环：世界事件 106 条覆盖 43 年、牌照 13 / NPC 企业 18 / 商业项目 63 / 广告渠道 15 / 成就 23
 - 自研产品五轨化 + 生态配套（synced/ahead/delayed/obsolete/pending 五档需求系数）
 - **音效系统**：Web Audio 程序化合成 14 个音效，零音频素材
 - **主动收官**：报表页可结束当前局生成生涯总结；2027 之后无终点，收官与否由玩家决定
 - **资本市场**：回购 / 增发 / 路演 / 大股东减持 / 私有化退市 / 敌意收购防御
-- 素材 47MB → 16MB；43 年长局存档 221KB、单月结算 0.4ms、零随机泄漏、零 TODO
+- 素材 16MB；43 年长局存档 LZW 压缩 + 内容校验；零随机泄漏、零 TODO
 - 真实数据校准至 2026-09-25，国家统计局公开口径
+- **2026-12-01 质量轮**：三轮深度审查（`CODE-REVIEW-2026-11-30.md`）P0/P1 全清，测试链假通过根除，每条修复带变异验证
 
 ### 尚未完成
 
@@ -34,10 +35,15 @@ npm run release:gate
 
 # 单项测试
 node remake/operations-test.js          # 模型层（17 子模块）
-node remake/long-run-balance-test.js    # 长局护栏（43 年 × 23 策略）
-node remake/operations-browser-test.js  # 浏览器测（43 子视图 · 26ms 切换）
+node remake/long-run-balance-test.js    # 长局护栏（43 年 × 24 策略；基线 14/24 存活、领先 ≤10×）
+node remake/operations-browser-test.js  # 浏览器测（全子视图切换）
+node remake/navigation-browser-test.js  # 导航可达性（23 tab / 9 内嵌模块 / 页内按钮 / 下线视图无入口）
+node remake/save-codec-test.js          # 存档编解码（往返无损 / 内容校验 / 旧档兼容）
+node remake/origin-passive-test.js      # 出身被动接线（海外×1.15 / 立项9折 / 大客户+6）
+node remake/estate-p2-test.js           # 地产月结（甩卖报价 / 冠名罚金 / 分部时序 / 租入流水）
 node layout-width-test.js               # 11 宽度 × 6 页面无溢出
-node tools/layout-pathology.mjs         # 76 视图 × 2 宽度：竖排文本 / 控件被撑大 / 不可滚动裁切
+node tools/layout-pathology.mjs         # 全视图 × 2 宽度：竖排文本 / 控件被撑大 / 不可滚动裁切
+node tools/export-integrity-check.mjs   # 导出完整性（运行时无 undefined / 调用点全有导出）
 ```
 
 ## 文档索引
@@ -65,15 +71,26 @@ node tools/layout-pathology.mjs         # 76 视图 × 2 宽度：竖排文本 /
 ## 工程约定
 
 ### 改源代码后必做
-1. `node tools/bundle-remake.mjs` — 重新合并 `bundle.css` / `bundle.js`（21 CSS + 13 JS）
+1. `node tools/bundle-remake.mjs` — 重新合并 `bundle.css` / `bundle.js`（21 CSS + 14 JS）
    改 CSS 时顺序是 `tools/legibility-floor.mjs` → `bundle-remake.mjs` → 全链
-2. `npm run test:remake` — 全链回归（26 脚本）
+2. `node tools/export-integrity-check.mjs` — 导出完整性（秒级；抓未导出/未定义的导出与调用点）
+3. `npm run test:remake` — 全链回归（63 步）。**别用 `| tail` 接管道**（会掩盖退出码），重定向到文件再 `echo EXIT=$?`
 
 ### 长局护栏
-- `long-run-balance-test` ≥2 存活路线、领先对手资产倍数 ≤8×
-- 当前 **14/24 存活 · 4.32× 领先**
+- `long-run-balance-test` ≥8 存活路线、领先对手资产倍数 ≤10×
+- 当前 **14/24 存活 · 2.34× 领先**（2026-12-01；领先倍数由 market.js 的「NPC 资本追赶」机制压低，属设计）
 - 任何数值/机制改动后必须跑长局，确认护栏未击穿
 - 档位扫描很便宜（单跑约 1.4 秒）：改常量 → 跑 → 还原，勿凭感觉定参
+
+### 测试与工具铁律（2026-12-01 质量轮新增）
+- **浏览器测试统一用 `remake/cdp-client.cjs`**：`connect()` 建连、`done(client,'… PASS')` 收尾、`cleanupProfile(profile)` 清理。
+  禁止手写内联 CDP 客户端——旧写法在 Chrome 中途死亡时零断言却报 PASS（退出码 0）。
+  退出守卫在**首次 `connect()` 时启用**：没调 `done()` 的测试 EXIT=1。只用 `cleanupProfile` 的巡检脚本不调 `connect`，不受影响
+- **新增 UI 动作必须补「点按钮 → 断言状态与存档」的测试**；巡检工具必须同时收集 `console.error`
+  （玩家动作经 `runAction` 吞异常，不触发 `Runtime.exceptionThrown`）
+- **每条 bug 修复都要做变异验证**：撤掉修复 → 对应测试必须变红，否则测试是空的
+- **营业收入口径唯一来源 `Cash.rowOperating(month)`**：贷款/融资/卖楼不计入；新增非经营流入类别须登记
+  `GameCash.NON_OPERATING_INFLOW`（report-test 有完备性断言）
 
 ### 新增函数前先 grep 同名（app.js 专项）
 - 函数声明**后者胜出**；多个 `Object.assign(window.GameRemake,…)` 块之间同名键会互相覆盖

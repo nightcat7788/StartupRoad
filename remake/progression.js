@@ -287,7 +287,7 @@ if(event.id==='zgc-computer-festival'&&choice==='exhibit'){if(!state.progression
     if(state.estate.lots.some(function(x){return x.owner==='player'&&x.floors}))addMilestone(state,'building','建成首栋自有楼宇');
     if(state.operations.products.length)addMilestone(state,'product','首款自研产品上市');
     if(state.market.totalRevenue>=1000000)addMilestone(state,'revenue','累计销售收入突破百万元');
-    if(state.report.annual.some(function(x){return x.playerAwards>0}))addMilestone(state,'award','首次获得年度行业荣誉');
+    if((window.ReportGame&&ReportGame.careerAwards?ReportGame.careerAwards(state):state.report.annual.some(function(x){return x.playerAwards>0})))addMilestone(state,'award','首次获得年度行业荣誉');
     if(state.companyFinance&&state.companyFinance.publicCompany)addMilestone(state,'listed','完成公司上市');
   }
   function totalAssets(state){if(window.ReportGame&&ReportGame.companyRanking)return ReportGame.companyRanking(state).find(function(x){return x.identity==='玩家'}).asset;var property=state.estate.lots.filter(function(x){return x.owner==='player'}).reduce(function(n,x){return n+(x.floors?x.floors*360000:120000)},0),inventory=state.operations.products.reduce(function(n,x){return n+x.inventory*x.price*.6},0)+state.market.agencies.reduce(function(n,x){return n+x.inventory*x.cost},0),stocks=state.companyFinance.stocks.reduce(function(n,x){return n+x.holding*x.price},0);return Math.max(0,Math.round(state.cash+property+inventory+stocks))}
@@ -296,13 +296,17 @@ if(event.id==='zgc-computer-festival'&&choice==='exhibit'){if(!state.progression
   // 而这种打法在本公式下上限只有 50 分，永远拿不到任何称号——玩家若不知道，
   // 会在第 400 个月才发现自己一直在为错误的终局目标优化。
   var scoreTiers=[{rank:'时代领军者',min:85},{rank:'科技强企',min:70},{rank:'行业新锐',min:55},{rank:'创业幸存者',min:0}];
-  function scoreParts(state){var awards=((state.report||{}).annual||[]).reduce(function(n,x){return n+(x.playerAwards||0)},0),products=((state.operations||{}).products||[]).length;
+  function scoreParts(state){var awards=(window.ReportGame&&ReportGame.careerAwards?ReportGame.careerAwards(state):((state.report||{}).annual||[]).reduce(function(n,x){return n+(x.playerAwards||0)},0)),products=((state.operations||{}).products||[]).length;
     return [{name:'声望',value:Math.round((state.rep||0)*.3),max:30},{name:'能力',value:Math.round((state.ability||0)*.2),max:20},
       {name:'市场份额',value:Math.round(((state.market||{}).share||0)*.8),max:48},{name:'自研产品',value:Math.min(16,products*4),max:16},{name:'年度荣誉',value:Math.min(14,awards*3),max:14}]}
   function scorePreview(state){var parts=scoreParts(state),score=Math.max(0,Math.min(100,parts.reduce(function(n,x){return n+x.value},0))),tier=scoreTiers.find(function(t){return score>=t.min}),next=scoreTiers.filter(function(t){return t.min>score}).pop();
     return {score:score,rank:tier?tier.rank:'创业幸存者',nextRank:next?next.rank:null,gap:next?next.min-score:0,parts:parts}}
   function companyArchetype(state){
-    var prods=((state&&state.operations&&state.operations.products)||[]),listed=!!(state&&state.companyFinance&&state.companyFinance.publicCompany),share=(state&&state.market&&state.market.share)||0,lots=((state&&state.estate&&state.estate.lots)||[]).filter(function(l){return l&&l.owner==='player'&&l.floors>0}),completed=((state&&state.history)||[]).filter(function(x){return x&&x.ok}).length,assets=totalAssets(state),propVal=lots.reduce(function(n,l){return n+l.floors*360000},0);
+    var prods=((state&&state.operations&&state.operations.products)||[]),listed=!!(state&&state.companyFinance&&state.companyFinance.publicCompany),share=(state&&state.market&&state.market.share)||0,lots=((state&&state.estate&&state.estate.lots)||[]).filter(function(l){return l&&l.owner==='player'&&l.floors>0}),completed=((state&&state.history)||[]).filter(function(x){return x&&x.ok}).length,assets=totalAssets(state),
+    // P2（2026-11-30 修复审查）：地产占比原用名义值 Σ层数×360000，而 assets 随年代指数增长——
+    // 同样 3 块地各 4 层，名义占比从 1984 的 1.62 滑到 2026 的 0.29（<0.35 阈值），流派从 estate 变 pioneer。
+    // 改用 CompanyGame.assets 的真实地产估值（与净资产同口径）；公司层未加载时回退名义值。
+    propVal=(window.CompanyGame&&window.CompanyGame.assets?window.CompanyGame.assets(state).total:lots.reduce(function(a,l){return a+l.floors*360000},0));
     if(prods.length>=3&&listed&&share>=40)return {id:'empire',title:'全生态科技帝国',desc:'自研矩阵、资本市场与行业份额三线登顶，定义了一个时代。'};
     if(lots.length>=2&&assets>0&&propVal/assets>=.35)return {id:'estate',title:'中关村地产大亨',desc:'深耕园区土地与楼宇经营，以实业资产穿越数轮周期。'};
     if(prods.length){
@@ -325,7 +329,7 @@ if(event.id==='zgc-computer-festival'&&choice==='exhibit'){if(!state.progression
     if(flags.festivalExhibit)beats.push('亮相首届中关村电脑节');
     return (state.company||'本公司')+'以「'+orig+'」之姿起步，历经 '+(state.months||0)+' 个月经营，赢得「'+a.title+'」之誉。'+(topProd?'代表作《'+topProd.name+'》（评审 '+topProd.score+' 分）令人铭记；':'')+(beats.length?'关键节点上曾'+beats.slice(0,2).join('、')+'。':a.desc);
   }
-  function buildResult(state,outcome,reason){var p=ensure(state).progression,awards=state.report.annual.reduce(function(n,x){return n+x.playerAwards},0),assets=totalAssets(state),preview=scorePreview(state),score=preview.score,rank=preview.rank,arch=companyArchetype(state),bio=companyBiography(state,arch);return {outcome:outcome,reason:reason,year:state.year,month:state.month,months:state.months,score:score,rank:rank,archetype:arch,biography:bio,industryRank:Math.max(1,8-Math.floor(score/14)),cash:Math.round(state.cash),assets:assets,rep:state.rep,ability:state.ability,staff:state.staff,share:Math.round(state.market.share),products:state.operations.products.length,awards:awards,milestones:p.milestones.slice()}}
+  function buildResult(state,outcome,reason){var p=ensure(state).progression,awards=(window.ReportGame&&ReportGame.careerAwards?ReportGame.careerAwards(state):state.report.annual.reduce(function(n,x){return n+x.playerAwards},0)),assets=totalAssets(state),preview=scorePreview(state),score=preview.score,rank=preview.rank,arch=companyArchetype(state),bio=companyBiography(state,arch);return {outcome:outcome,reason:reason,year:state.year,month:state.month,months:state.months,score:score,rank:rank,archetype:arch,biography:bio,industryRank:Math.max(1,8-Math.floor(score/14)),cash:Math.round(state.cash),assets:assets,rep:state.rep,ability:state.ability,staff:state.staff,share:Math.round(state.market.share),products:state.operations.products.length,awards:awards,milestones:p.milestones.slice()}}
   function finish(state,outcome,reason){var p=ensure(state).progression;p.ended=true;p.result=buildResult(state,outcome,reason);return p.result}
   // #23 胜利条件过松 → 2026 不是终点：跨过 2026 不再终局胜利，改为一次性里程碑标记（result.outcome='win' + 通知），
   // 游戏继续跑（唯一真实终局只剩"连续3月违约破产"）。既化解"带亏也算赢"的虚胖，又与 continueSandbox 精神一致。
@@ -393,5 +397,5 @@ if(event.id==='zgc-computer-festival'&&choice==='exhibit'){if(!state.progression
     });
     return {period:period,year:state.year,month:state.month,items:items};
   },
-origins:origins,dataSources:dataSources,origin:origin,applyOrigin:applyOrigin,ensure:ensure,scorePreview:scorePreview,scoreParts:scoreParts,eraAct:eraAct,companyArchetype:companyArchetype,companyBiography:companyBiography,climate:climate,priceIndex:priceIndex,eventOptions:eventOptions,resolveEvent:resolveEvent,macroOptions:macroOptions,applyMacro:applyMacro,settleEconomy:settleEconomy,purchaseMultiplier:purchaseMultiplier,demandEffect:demandEffect,marketSentiment:marketSentiment,moralePenalty:moralePenalty,updateMilestones:updateMilestones,totalAssets:totalAssets,evaluate:evaluate,retire:retire,continueSandbox:continueSandbox};
+origins:origins,dataSources:dataSources,origin:origin,applyOrigin:applyOrigin,ensure:ensure,scorePreview:scorePreview,scoreParts:scoreParts,eraAct:eraAct,companyArchetype:companyArchetype,companyBiography:companyBiography,climate:climate,priceIndex:priceIndex,eventOptions:eventOptions,resolveEvent:resolveEvent,macroOptions:macroOptions,applyMacro:applyMacro,settleEconomy:settleEconomy,purchaseMultiplier:purchaseMultiplier,demandEffect:demandEffect,marketSentiment:marketSentiment,moralePenalty:moralePenalty,updateMilestones:updateMilestones,addMilestone:addMilestone,totalAssets:totalAssets,evaluate:evaluate,retire:retire,continueSandbox:continueSandbox};
 })();

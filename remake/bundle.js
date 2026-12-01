@@ -68,6 +68,9 @@
   }
   function change(state,amount,category){
     if(!Number.isFinite(amount)||!Number.isFinite(state.cash)||!Number.isFinite(state.cash+amount))throw Error('收付款金额无效');
+    // 2026-11-30 修复审查 P2：类别必须在写入时就校验——否则无类别的流水会进存档，读档时 ensure() 才抛「现金流水存档无效」，
+    // 错误现场（哪个调用点漏传）已经丢失。这里直接拒绝，把错误定位在调用点。
+    if(typeof category!=='string'||!category)throw Error('Cash.change 缺少流水类别（amount='+amount+'）');
     var b=reconcile(state);
     if(amount){state.cash+=amount;b.balance=state.cash;b.pending.push({date:state.year+'年'+state.month+'月',amount:amount,category:category})}
     return state.cash;
@@ -76,9 +79,65 @@
     var b=reconcile(state),rows=b.pending,summary={opening:b.opening,closing:state.cash,income:0,expense:0,inflow:Object.create(null),outflow:Object.create(null),transactions:rows};
     rows.forEach(function(t){var group=t.amount>0?summary.inflow:summary.outflow,key=t.amount>0?'income':'expense',amount=Math.abs(t.amount);group[t.category]=(group[t.category]||0)+amount;summary[key]+=amount});
     summary.net=summary.income-summary.expense;b.opening=state.cash;b.pending=[];
+    // 经营口径（2026-11-30 修复审查 P1-A2）：summary.income 是「全部现金流入」，含贷款/融资/卖楼/押金退回等。
+    // 把它当「营业收入」用会出错——零经营收入只靠借款就能把年度目标刷到 90%。
+    // 这里同时给出经营口径，供年度目标 / 年报 / 高新返还 / 股权池使用；income 保持原义不动（账必平的等式靠它）。
+    summary.operatingIncome=operatingIncomeOf(summary.inflow);
+    summary.operatingNet=summary.operatingIncome-summary.expense;
     return summary;
   }
-  root.GameCash={ensure:ensure,change:change,close:close};
+  // 非经营流入：融资、资产/股权处置、本金返还、资本操作、系统奖励、营业外。
+  // 用「黑名单」而非白名单：非经营流入是有限可枚举的，而未来新增的经营性收入不应被漏算。
+  // 口径依据 2026-11-30 对全仓 128 个 Cash 类别的逐一归类；新增非经营流入类别时必须登记到这里。
+  var NON_OPERATING_INFLOW={
+    // 融资
+    '银行放款':1,'上市融资':1,'私有化':1,
+    // 资产 / 股权处置与退出（收回的是投资本金与利得）
+    '地产出售':1,'企业出售':1,'股权退出':1,'海外退出':1,'敌意收购对价':1,
+    // 本金返还（押金 / 存单 / 预付款退回，当初流出时也不计费用）
+    '办公退款':1,'办公预付退款':1,'租赁退还':1,'代理退还':1,'存单取回':1,'理财赎回':1,
+    // 资本操作净额
+    '上市公司资本操作':1,'证券卖出':1,'证券买入':1,
+    // 系统奖励（玩法激励，非经营所得）
+    '成就奖励':1,'阶段目标奖励':1,'年度目标达成奖励':1,'经营节余':1,
+    // 营业外 / 财务性收益
+    '证券分红':1,'高新税收优惠':1
+  };
+  function operatingIncomeOf(inflow){
+    var total=0;
+    if(!inflow)return 0;
+    Object.keys(inflow).forEach(function(k){if(!NON_OPERATING_INFLOW[k])total+=Number(inflow[k])||0});
+    return total;
+  }
+  // 从单条账本行取经营口径（纯读）。三档回退，保证任何年代的存档与测试夹具都得到合理值：
+  //   ① 新行自带 operatingIncome / operatingNet 字段 → 直接用
+  //   ② 旧行有 inflow 分类 → 按非经营清单现算
+  //   ③ 行里没有分类信息（极老档 / 简化夹具）→ 回退到该行原本的 income / net
+  //      （缺分类时按 0 算会比旧口径更错：真实经营收入被当成没有）
+  function rowOperating(row){
+    if(!row)return {income:0,net:0};
+    if(Number.isFinite(row.operatingIncome)&&Number.isFinite(row.operatingNet))return {income:row.operatingIncome,net:row.operatingNet};
+    if(row.inflow&&typeof row.inflow==='object'){
+      var opInc=operatingIncomeOf(row.inflow);
+      return {income:opInc,net:opInc-(Number(row.expense)||0)};
+    }
+    return {income:Number(row.income)||0,net:Number(row.net)||0};
+  }
+  // 任意状态的经营口径查询（纯读）：已入账月份 + 当月在途（cashbook.pending）。
+  // monthRows: report.months；inflight: 是否把 cashbook.pending 的经营流入并入（年度目标 12 月结算前用）。
+  function operatingIncome(state,opts){
+    var rows=(state&&state.report&&state.report.months)||[],year=opts&&opts.year,inflight=!!(opts&&opts.inflight),total=0;
+    rows.forEach(function(m){
+      if(year!==undefined&&m.year!==year)return;
+      // 新账本行自带 operatingIncome；旧行（本字段加入前）按 inflow 现算，保证旧档口径一致
+      total+=Number.isFinite(m.operatingIncome)?m.operatingIncome:operatingIncomeOf(m.inflow);
+    });
+    if(inflight&&state.cashbook&&Array.isArray(state.cashbook.pending)){
+      state.cashbook.pending.forEach(function(t){if(t.amount>0&&!NON_OPERATING_INFLOW[t.category])total+=t.amount});
+    }
+    return total;
+  }
+  root.GameCash={ensure:ensure,change:change,close:close,operatingIncome:operatingIncome,operatingIncomeOf:operatingIncomeOf,rowOperating:rowOperating,NON_OPERATING_INFLOW:NON_OPERATING_INFLOW};
   if(typeof module==='object'&&module.exports)module.exports=root.GameCash;
 })(typeof window==='object'?window:globalThis);
 ;
@@ -129,13 +188,23 @@
     for(var i=0;i<decoded.length;i++)bytes[i]=decoded.charCodeAt(i);
     return bytes;
   }
+  // 内容校验（2026-11-30 修复审查 P2）：LZW 解码对单字符损坏有一定的「自愈」倾向——审查实测 4000 次单字符变异中
+  // 15 次解出一个语法合法但内容不同的对象，读档后表现为存档被悄悄改写。
+  // 信封里附带内容的 FNV-1a 校验值；deserialize 时校验，不匹配返回 null（走「存档损坏」路径而不是加载错数据）。
+  // 向后兼容：没有 zgcHash 字段的旧存档照常读取（只在字段存在时校验）。
+  // 与 rng.js 的 hashText 同算法，此处内联以保持本模块零依赖。
+  function contentHash(text){var h=2166136261;for(var i=0;i<text.length;i++){h^=text.charCodeAt(i);h=Math.imul(h,16777619)}return (h>>>0).toString(16)}
   function serialize(data){
-    var bytes=new TextEncoder().encode(JSON.stringify(data));
-    return {version:2,company:data.company,saveMeta:data.saveMeta,year:data.year,month:data.month,zgcEncoding:ENCODING,data:encodeBytes(bytes)};
+    var json=JSON.stringify(data),bytes=new TextEncoder().encode(json);
+    return {version:2,company:data.company,saveMeta:data.saveMeta,year:data.year,month:data.month,zgcEncoding:ENCODING,zgcHash:contentHash(json),data:encodeBytes(bytes)};
   }
   function deserialize(data){
     if(!data||data.zgcEncoding!==ENCODING||typeof data.data!=='string')return data;
-    try{return JSON.parse(new TextDecoder().decode(decodeBytes(data.data)))}catch(_){return null}
+    try{
+      var json=new TextDecoder().decode(decodeBytes(data.data));
+      if(typeof data.zgcHash==='string'&&contentHash(json)!==data.zgcHash)return null;
+      return JSON.parse(json);
+    }catch(_){return null}
   }
   window.SaveCodec={ENCODING:ENCODING,encodeBytes:encodeBytes,decodeBytes:decodeBytes,serialize:serialize,deserialize:deserialize};
 })();
@@ -470,8 +539,8 @@
   }
   // 甩卖价（窗口内）：acquisitionQuote 基础上去掉溢价再打折。
   function distressQuote(state,id){
-    var lot=find(state,id),win=lotFateWindow(state,id);
-    if(!lot||lot.owner!=='npc'||lot.ownerName==='园区物业运营方')return null;
+    var lot=find(state,id),win=lot&&lotFateWindow(state,id);
+    if(!lot||lot.owner!=='npc'||lot.ownerName==='园区物业运营方'||!win)return null;
     var base=acquisitionQuote(state,id);
     if(!base)return null;
     var price=Math.round(base.market*(1-win.fate.discount)/1000)*1000;
@@ -722,8 +791,11 @@ function eastLots(){return [
         }
         return;
       }
-      // 月租：现金不足自动欠租关停（不留死账）
-      if(b.rent&&state.cash>=b.rent)Cash.change(state,-b.rent,b.regionName+'分部租金');
+      // 月租：现金不足自动关停、不留死账（原设计，保持不变）。
+      // P2（2026-11-30 修复审查）修的是时序而非规则：本函数原先排在月结最前面，早于租金/广告/租户收入——
+      // 实测现金 5000 < 月租 8000 → 分部被关，而同月稍后到账的收入让结算后现金到 13900，15–22 万设立费白白沉没。
+      // 现在 settleMonth 把本函数挪到全部收入之后调用（见 settleMonth），分部付得起就留、付不起才关，规则不变。
+      if(b.rent&&state.cash>=b.rent){Cash.change(state,-b.rent,b.regionName+'分部租金');b.arrears=0;b.arrearMonths=0}
       else if(b.rent){
         notices.push(b.regionName+b.kindName+'因欠租关闭');
         e.branches=e.branches.filter(function(x){return x.id!==b.id});
@@ -864,7 +936,7 @@ function eastLots(){return [
   // 全部改调此函数，系数只存在于 leaseDefs[type].bonus。
   // 刻意不调 ensure()：本函数会被月结预览路径调用，补写默认字段会破坏纯读断言。
   function leaseBonus(state,type){var leases=(state&&state.estate&&state.estate.leases)||[];return leases.filter(function(x){return x.type===type&&!x.arrears}).length*(leaseDefs[type]?leaseDefs[type].bonus:0)}
-  function rentProperty(state,type){var e=ensure(state).estate,def=leaseDefs[type],safety=(state.companyFinance&&state.companyFinance.safetyCash)||0,count=e.leases.filter(function(x){return x.type===type}).length,deposit=leaseDeposit(type,state.year),rent=leaseRent(type,state.year);if(!def)return {ok:false,message:'租赁物业类型不存在'};if(e.leases.length>=3)return {ok:false,message:'物业租赁总数已达到 3 份上限'};if(count>=3)return {ok:false,message:'该类物业已达到 3 份上限'};if(state.cash-deposit<safety)return {ok:false,message:'支付押金后现金将低于安全线'};Cash.change(state, -((deposit)), "租赁押金");var item={id:'LEASE-'+(++e.leaseSeq),type:type,deposit:deposit,rent:rent,monthsHeld:0,arrears:0,started:state.year+'年'+state.month+'月'};e.leases.push(item);e.leaseHistory.unshift({date:item.started,type:'增租',name:def.name,amount:-def.deposit});return {ok:true,message:'已租入 '+def.name+'，下月起计入固定租金'}}
+  function rentProperty(state,type){var e=ensure(state).estate,def=leaseDefs[type],safety=(state.companyFinance&&state.companyFinance.safetyCash)||0,count=e.leases.filter(function(x){return x.type===type}).length,deposit=leaseDeposit(type,state.year),rent=leaseRent(type,state.year);if(!def)return {ok:false,message:'租赁物业类型不存在'};if(e.leases.length>=3)return {ok:false,message:'物业租赁总数已达到 3 份上限'};if(count>=3)return {ok:false,message:'该类物业已达到 3 份上限'};if(state.cash-deposit<safety)return {ok:false,message:'支付押金后现金将低于安全线'};Cash.change(state, -((deposit)), "租赁押金");var item={id:'LEASE-'+(++e.leaseSeq),type:type,deposit:deposit,rent:rent,monthsHeld:0,arrears:0,started:state.year+'年'+state.month+'月'};e.leases.push(item);e.leaseHistory.unshift({date:item.started,type:'增租',name:def.name,amount:-deposit});return {ok:true,message:'已租入 '+def.name+'，下月起计入固定租金'}}
   function exitLease(state,id){
     var q=leaseExitQuote(state,id);if(!q)return {ok:false,message:'租赁合同不存在'};
     if(q.blocked)return {ok:false,message:q.blocked};
@@ -925,10 +997,13 @@ function eastLots(){return [
       if(!lot.naming)return;
       var units=lot.units||[],tenanted=units.filter(function(u){return u.tenant});
       if(tenanted.length<units.length){
-        var penalty=lot.naming.monthly;
-        Cash.change(state,-penalty,'冠名违约金');
-        notices.push('「'+(lot.displayName||lot.name)+'」有租户退场，冠名违约终止（罚金 ¥'+penalty.toLocaleString()+'）');
-        state.estate.history.unshift({date:state.year+'年'+state.month+'月',text:lot.name+' 冠名终止（违约）'});
+        // P2（2026-11-30 修复审查）：罚金加现金校验——旧写法直接 Cash.change(-penalty)，现金 1000 也照扣 3800 → 现金转负，
+        // 同月后面的区域/租赁/分部结算全被记成欠费。付不起就记欠并扣声望，与项目其它「现金不足」分支同口径。
+        var penalty=lot.naming.monthly,paidNaming=state.cash>=penalty;
+        if(paidNaming)Cash.change(state,-penalty,'冠名违约金');
+        else{state.estate.namingArrears=(Number(state.estate.namingArrears)||0)+penalty;state.rep=Math.max(0,(state.rep||0)-1)}
+        notices.push('「'+(lot.displayName||lot.name)+'」有租户退场，冠名违约终止（罚金 ¥'+penalty.toLocaleString()+(paidNaming?'）':'，现金不足记欠，公司声望 -1）'));
+        state.estate.history.unshift({date:state.year+'年'+state.month+'月',text:lot.name+' 冠名终止（违约'+(paidNaming?'':'，罚金记欠')+'）'});
         delete lot.naming;delete lot.displayName;
         return;
       }
@@ -983,7 +1058,10 @@ function eastLots(){return [
     });
     return notices;
   }
-  function settleMonth(state){var notices=settleLotFates(state).concat(settleNaming(state),settleRegion(state),settleBranches(state),settleLeases(state),settleListings(state),settleTenants(state));ensure(state).estate.lots.forEach(function(lot){var completion=constructionCompletion(lot),c=lot.construction,fc=lot.floorConstruction,offline=!!lot.maintenance,rate=incomeRate(lot),before=lot.condition,valueBefore=value(lot,state.year),floorCompleted=false;if(c&&!c.paused&&!c.change){c.monthsLeft--;if(!c.changeResolved&&c.monthsLeft>0){c.change={reason:'地下管线与原勘察记录不符',contractor:'京华建设工程队',extraCost:Math.ceil(c.originalCost*.15/1000)*1000,delay:1,status:'pending'};c.history.unshift({date:state.year+'年'+state.month+'月',text:'发现地下管线异常，施工等待审批'});notices.push(lot.id+' 施工发现方案变更，已暂停等待审批')}else if(completion.building){lot.use=c.use;lot.style=c.style;lot.floors=1;lot.floorUses=floorTypes(lot);lot.units=syncUnits(lot);lot.units.forEach(function(unit){unit.selfUse=false});lot.condition=100;lot.yieldBonus=0;lot.name=uses[c.use].name;state.estate.completionQueue.push({kind:'building',lotId:lot.id,name:lot.name,style:lot.style,use:uses[lot.use].name,floorName:uses[lot.use].name,beforeFloors:0,afterFloors:lot.floors,cost:c.approvedCost,valueBefore:valueBefore,valueAfter:value(lot,state.year),effect:'空置待运营；以下为自用或签约后的效果：'+uses[lot.use].effect,date:state.year+'年'+state.month+'月'});delete lot.construction;state.estate.history.unshift({date:state.year+'年'+state.month+'月',text:lot.id+' '+lot.name+' 竣工'});notices.push(lot.id+' '+lot.name+'竣工')}}if(fc){fc.monthsLeft--;if(completion.floor){var oldFloors=lot.floors;lot.floors++;lot.floorUses=floorTypes(lot).slice(0,oldFloors);lot.floorUses.push(fc.type);lot.units=syncUnits(lot);lot.units[lot.units.length-1].selfUse=false;lot.condition=Math.round(((lot.condition||100)*oldFloors+100)/lot.floors);floorCompleted=true;state.estate.completionQueue.push({kind:'floor',lotId:lot.id,name:lot.name,style:lot.style,use:uses[lot.use].name,floorName:fc.name,beforeFloors:oldFloors,afterFloors:lot.floors,cost:fc.cost,valueBefore:valueBefore,valueAfter:value(lot,state.year),effect:'空置待运营；以下为自用或签约后的效果：'+floorDefs[fc.type].effect,date:state.year+'年'+state.month+'月'});state.estate.history.unshift({date:state.year+'年'+state.month+'月',text:lot.id+' 第 '+lot.floors+' 层 '+fc.name+' 竣工'});notices.push(lot.name+' 第 '+lot.floors+' 层 '+fc.name+'竣工');delete lot.floorConstruction}}if(offline){lot.maintenance.monthsLeft--;if(lot.maintenance.monthsLeft<=0){lot.condition=lot.maintenance.target;lot.yieldBonus=lot.maintenance.yieldBonus;var record=state.estate.maintenanceHistory.find(function(x){return x.id===lot.maintenance.historyId});if(record)record.result='完成 · 状态 '+lot.condition+'%';notices.push(lot.name+' '+lot.maintenance.name+'完成');delete lot.maintenance}}else if(lot.owner==='player'&&lot.floors&&!floorCompleted){lot.condition=Math.max(20,lot.condition-2);if(before>=70&&lot.condition<70)notices.push(lot.name+' 状态降至一般，经营收益开始衰减');if(before>=45&&lot.condition<45)notices.push(lot.name+' 状态较差，建议立即维护')}lot.ads=lot.ads.filter(function(ad){var net=adNet(ad,rate);Cash.change(state, net, "广告位净收款");ad.earned+=net;lot.adRevenue+=net;ad.monthsLeft--;if(ad.monthsLeft<=0){state.estate.history.unshift({date:state.year+'年'+state.month+'月',text:lot.id+' '+ad.name+'广告合同到期'});notices.push(ad.name+'广告合同到期');return false}return true})});return notices.concat(settleNpcOffer(state))}
+  // 分部结算挪到月结末尾（P2，2026-11-30）：原先排在所有收入之前，分部会在同月收入到账前就因「现金不足」被关停。
+  function settleMonth(state){var notices=settleLotFates(state).concat(settleNaming(state),settleRegion(state),settleLeases(state),settleListings(state),settleTenants(state));ensure(state).estate.lots.forEach(function(lot){var completion=constructionCompletion(lot),c=lot.construction,fc=lot.floorConstruction,offline=!!lot.maintenance,rate=incomeRate(lot),before=lot.condition,valueBefore=value(lot,state.year),floorCompleted=false;if(c&&!c.paused&&!c.change){c.monthsLeft--;if(!c.changeResolved&&c.monthsLeft>0){c.change={reason:'地下管线与原勘察记录不符',contractor:'京华建设工程队',extraCost:Math.ceil(c.originalCost*.15/1000)*1000,delay:1,status:'pending'};c.history.unshift({date:state.year+'年'+state.month+'月',text:'发现地下管线异常，施工等待审批'});notices.push(lot.id+' 施工发现方案变更，已暂停等待审批')}else if(completion.building){lot.use=c.use;lot.style=c.style;lot.floors=1;lot.floorUses=floorTypes(lot);lot.units=syncUnits(lot);lot.units.forEach(function(unit){unit.selfUse=false});lot.condition=100;lot.yieldBonus=0;lot.name=uses[c.use].name;state.estate.completionQueue.push({kind:'building',lotId:lot.id,name:lot.name,style:lot.style,use:uses[lot.use].name,floorName:uses[lot.use].name,beforeFloors:0,afterFloors:lot.floors,cost:c.approvedCost,valueBefore:valueBefore,valueAfter:value(lot,state.year),effect:'空置待运营；以下为自用或签约后的效果：'+uses[lot.use].effect,date:state.year+'年'+state.month+'月'});delete lot.construction;state.estate.history.unshift({date:state.year+'年'+state.month+'月',text:lot.id+' '+lot.name+' 竣工'});notices.push(lot.id+' '+lot.name+'竣工')}}if(fc){fc.monthsLeft--;if(completion.floor){var oldFloors=lot.floors;lot.floors++;lot.floorUses=floorTypes(lot).slice(0,oldFloors);lot.floorUses.push(fc.type);lot.units=syncUnits(lot);lot.units[lot.units.length-1].selfUse=false;lot.condition=Math.round(((lot.condition||100)*oldFloors+100)/lot.floors);floorCompleted=true;state.estate.completionQueue.push({kind:'floor',lotId:lot.id,name:lot.name,style:lot.style,use:uses[lot.use].name,floorName:fc.name,beforeFloors:oldFloors,afterFloors:lot.floors,cost:fc.cost,valueBefore:valueBefore,valueAfter:value(lot,state.year),effect:'空置待运营；以下为自用或签约后的效果：'+floorDefs[fc.type].effect,date:state.year+'年'+state.month+'月'});state.estate.history.unshift({date:state.year+'年'+state.month+'月',text:lot.id+' 第 '+lot.floors+' 层 '+fc.name+' 竣工'});notices.push(lot.name+' 第 '+lot.floors+' 层 '+fc.name+'竣工');delete lot.floorConstruction}}if(offline){lot.maintenance.monthsLeft--;if(lot.maintenance.monthsLeft<=0){lot.condition=lot.maintenance.target;lot.yieldBonus=lot.maintenance.yieldBonus;var record=state.estate.maintenanceHistory.find(function(x){return x.id===lot.maintenance.historyId});if(record)record.result='完成 · 状态 '+lot.condition+'%';notices.push(lot.name+' '+lot.maintenance.name+'完成');delete lot.maintenance}}else if(lot.owner==='player'&&lot.floors&&!floorCompleted){lot.condition=Math.max(20,lot.condition-2);if(before>=70&&lot.condition<70)notices.push(lot.name+' 状态降至一般，经营收益开始衰减');if(before>=45&&lot.condition<45)notices.push(lot.name+' 状态较差，建议立即维护')}lot.ads=lot.ads.filter(function(ad){var net=adNet(ad,rate);Cash.change(state, net, "广告位净收款");ad.earned+=net;lot.adRevenue+=net;ad.monthsLeft--;if(ad.monthsLeft<=0){state.estate.history.unshift({date:state.year+'年'+state.month+'月',text:lot.id+' '+ad.name+'广告合同到期'});notices.push(ad.name+'广告合同到期');return false}return true})});
+    // 全部收入到账后再结算分部月租：付得起就留，付不起才关（规则不变，只是不再被时序误伤）。
+    return notices.concat(settleBranches(state),settleNpcOffer(state))}
   window.EstateGame={adOfferList:adOfferList,adOfferEras:adOfferEras,namingQuote:namingQuote,tenantCloseChance:tenantCloseChance,tenantRenewChance:tenantRenewChance,isStarTenant:isStarTenant,lotFateWindow:lotFateWindow,distressQuote:distressQuote,buyDistressedLot:buyDistressedLot,regions:regions,branchDefs:branchDefs,branchPreview:branchPreview,openBranch:openBranch,closeBranch:closeBranch,branchEffects:branchEffects,BRANCH_LIMIT:BRANCH_LIMIT,BRANCH_CAP:BRANCH_CAP,checkWholeStreet:checkWholeStreet,landIndex:landIndex,rentIndex:rentIndex,landPrice:landPrice,buildCost:buildCost,floorRent:floorRent,leaseRent:leaseRent,leaseDeposit:leaseDeposit,adQuote:adQuote,constructionCompletion:constructionCompletion,tenantActive:tenantActive,residentNote:residentNote,uses:uses,styles:styles,regions:regions,zones:zones,floorDefs:floorDefs,leaseDefs:leaseDefs,tenantDefs:tenantDefs,rentalPlans:rentalPlans,maintenancePlans:maintenancePlans,adOffers:adOffers,npcBuyers:npcBuyers,ensure:ensure,find:find,repairIds:repairBranchIds,floorTypes:floorTypes,rentableUnits:rentableUnits,unitAt:unitAt,floorUseQuote:floorUseQuote,setFloorSelfUse:setFloorSelfUse,officeCapacityBonus:officeCapacityBonus,researchBonus:researchBonus,regionStatus:regionStatus,regionEffects:regionEffects,regionCost:regionCost,regionBill:regionBill,payRegionArrears:payRegionArrears,zoneStatus:zoneStatus,zoneEffects:zoneEffects,unlockZone:unlockZone,moveRegion:moveRegion,tenantCategory:tenantCategory,incomeRate:incomeRate,value:value,lotIncome:lotIncome,lotTenantIncome:lotTenantIncome,lotAdIncome:lotAdIncome,adNet:adNet,marketRent:marketRent,floorQuote:floorQuote,buildFloor:buildFloor,rentalQuote:rentalQuote,listForRent:listForRent,cancelListing:cancelListing,maintenanceQuote:maintenanceQuote,scheduleAssetMaintenance:scheduleAssetMaintenance,acquisitionQuote:acquisitionQuote,inspectAsset:inspectAsset,acquireAsset:acquireAsset,saleQuote:saleQuote,sellAsset:sellAsset,currentNpcOffer:currentNpcOffer,createNpcOffer:createNpcOffer,resolveNpcOffer:resolveNpcOffer,tenantIncome:tenantIncome,resolveTenantExpansion:resolveTenantExpansion,leaseSummary:leaseSummary,leaseArrearsQuote:leaseArrearsQuote,payLeaseArrears:payLeaseArrears,leaseExitQuote:leaseExitQuote,leaseBonus:leaseBonus,rentProperty:rentProperty,exitLease:exitLease,buy:buy,build:build,changeOptions:changeOptions,resolveChange:resolveChange,resume:resume,rename:rename,adSlots:adSlots,leaseAd:leaseAd,settleMonth:settleMonth};
 })();
 ;
@@ -2084,6 +2162,10 @@ function purchasePreview(state,materialId,supplierId,qty){
   function productStartPreview(state,name,type,options,investment){ensure(state);var clean=String(name||'').trim(),t=types[type]||(LEGACY_TYPE[type]&&types[LEGACY_TYPE[type]]),platform=options&&options.platform||'desktop',archetype=window.HistoryGame&&options&&options.archetypeId?HistoryGame.product(options.archetypeId):null,available=platforms[platform]&&state.year>=platformYears[platform],themeOk=(function(){if(!options||!options.theme)return true;if(!(themes[type]&&themes[type][options.theme]))return false;return themeUnlocked(state,type,options.theme).ok})(),themeGate=(options&&options.theme&&themes[type]&&themes[type][options.theme])?themeUnlocked(state,type,options.theme):null,archetypeOk=!archetype||HistoryGame.isAvailable(archetype,state.year),nameCheck=nameAvailability(clean,state.year),preview=t&&available?conceptPreview(type,options,state.year,state):null,cost=Number.isFinite(investment)?Math.max(0,Math.round(investment)):preview?preview.cost:0;var _seq=resolveSequel(state,options),_p=_seq.parent,_inh=_seq.inh,_isSeq=_seq.isSeq,_isPort=_seq.isPort;cost=Math.round(cost*_seq.costFactor);
   // #P3 模拟技术授权：勾选 purchaseLicense 后立项费再 ×1.5，现金不足时按"现金不足"提示。
   var _purchaseLicense=!!(options&&options.purchaseLicense);if(_purchaseLicense)cost=Math.round(cost*LICENSE_COST_FACTOR);
+  // P1-A7（2026-11-30 修复审查）：清华高材生出身的「研发立项 9 折」此前只写不读——开局选择页承诺了却从不生效。
+  // 只折基础立项费（含授权）；下一行的资质费是第三方收费，按其注释不打折。
+  var _originResearchDiscount=Number(state.progression&&state.progression.origin&&state.progression.origin.researchDiscount)||1;
+  if(_originResearchDiscount<1)cost=Math.round(cost*_originResearchDiscount);
   // P2-3 首次进入该赛道的一次性资质费并入立项总账（不打折、单独列一行给玩家看）。
   var _cert=certQuote(state,type),_certFee=(_cert&&!_cert.owned)?_cert.fee:0;cost=cost+_certFee;
   var safety=state.companyFinance&&state.companyFinance.safetyCash||0,teamCount=state.talent&&Array.isArray(state.talent.employees)?state.talent.employees.length:null,_leaseBlock=window.CompanyGame&&CompanyGame.officeLeaseBlocked?CompanyGame.officeLeaseBlocked(state):'',message=_p&&(_p.status==='retired'||((_p.score||0)<SEQUEL_MIN_SCORE&&(_p.sold||0)<SEQUEL_MIN_SOLD))?'所选产品未达续作门槛（评审≥'+SEQUEL_MIN_SCORE+' 或 累计销量≥'+SEQUEL_MIN_SOLD+'）':_p&&options&&options.kind==='port'&&platform===_p.platform?'移植需要选择与原产品不同的平台':_purchaseLicense&&(_p||(options&&options.kind==='sequel'||options.kind==='port'))?'购买授权不能与续作/移植同时使用':_leaseBlock?_leaseBlock:state.operations.project?'已有自研项目正在进行':state.operations.proposalResearch.active?'用户访谈尚未完成，请进入下个月查看结果后再立项':!t?'请选择产品类型':!themeOk?(themeGate&&themeGate.reason?themeGate.reason:'该产品类别不支持所选核心题材'):!platforms[platform]?'请选择目标平台':!available?platforms[platform]+'需到 '+platformYears[platform]+' 年后才可立项':!archetypeOk?'该时代产品当前尚未上市或已经退出主流市场':archetype&&(archetype.type!==type||archetype.platform!==platform)?'产品类别或平台与所选时代产品不一致':clean.length<2||clean.length>24?'产品名称需要 2—24 个字':!nameCheck.ok?nameCheck.message:teamCount===0?'当前没有可投入研发的员工':state.cash<cost?'现金不足，无法立项':'';return {ok:!message,message:message,name:clean,type:type,typeName:archetype?archetype.name:t&&typeName(type,state.year),archetype:archetype,preview:preview,cost:cost,monthlyCost:eraAmount(10000,state.year),afterCash:state.cash-cost,safetyCash:safety,belowSafety:state.cash-cost<safety,teamCount:teamCount,seq:_seq,inh:_inh,isSeq:_isSeq,isPort:_isPort,purchaseLicense:_purchaseLicense,licenseFee:_purchaseLicense?cost:0,cert:_cert,certFee:_certFee}}
@@ -2136,7 +2218,7 @@ function purchasePreview(state,materialId,supplierId,qty){
   // 产品 ID 唯一化（2026-09-25 修）：旧式 'P-'+月份在同月发布第二款时会撞 ID
   // （复制发行按 ID 定位产品会被同月前作劫持）。改为月份 + 累计发布序号。
   function release(state,planId,timingId,transitionId){var q=releasePreview(state,planId,timingId,transitionId);if(!q.ok)return q;var p=q.project,t=types[p.type],plan=q.plan,cashBefore=state.cash,awarenessBefore=q.awarenessBefore,_fitBonus=trackFitBonus(p);state.operations.releaseSeq=(state.operations.releaseSeq||0)+1;
-    var product={id:'P-'+(state.months+1)+'-'+state.operations.releaseSeq,name:p.name,type:p.type,typeName:p.typeName||typeName(p.type,p.startedYear||state.year),theme:p.theme||'',themeName:p.themeName||'',content:p.content||'',contentName:p.contentName||'',startedYear:p.startedYear||state.year,releasedYear:state.year,route:p.route,audience:p.audience,platform:p.platform,conceptScore:p.conceptScore||0,conceptGrade:p.conceptGrade||'',conceptDemand:p.conceptDemand||1,generation:p.generation||1,parentId:p.parentId||null,status:'active',score:p.licenseInbound?Math.min(q.score,LICENSE_SCORE_CAP):q.score,review:q.review,price:Math.round(t.basePrice*(p.priceMultiplier||1)*eraIndex(state.year)/10)*10,inventory:0,sold:0,revenue:0,invested:p.invested+plan.cost,tech:p.tech,creative:p.creative,experience:p.experience,completeness:p.completeness,defects:p.defects,techDebt:p.type==='software'?Math.min(40,Math.max(0,Number(p.defects)||0)*5):null,refactorCount:0,debtIncidentSeen:false,toolingYield:q.tooling&&q.tooling.applies?q.tooling.yieldRate:null,toolingDemandFactor:q.tooling&&q.tooling.applies?q.tooling.demandFactor:null,marketFit:Math.min(150,q.nextFit+_fitBonus),trackFitBonus:_fitBonus,trackKeyDim:trackProfile(p.type).keyDimName,marketDirection:p.marketDirection||'',featureScope:p.featureScope||'',featureScopeName:p.featureScopeName||'',technicalIncidentChoice:p.technicalIncidentChoice||'',scopeBudget:p.scopeBudget||0,extraTests:p.extraTests,launchPlan:plan.name,launchTiming:q.timing.id,launchTimingName:q.timing.name,transitionMode:q.transition.id,transitionName:q.transition.name,previousProductId:q.transition.previous?q.transition.previous.id:'',launchDemand:q.launchDemand,launchDemandMonths:4,launchDemandTotalMonths:4,salesHistory:[],lifecycleHistory:[],pricedYear:state.year,released:state.year+'年'+state.month+'月',licenseInbound:p.licenseInbound||null,ecosystem:p.ecosystem||{kind:'platform',id:'desktop',synced:true}};Cash.change(state, (q.afterCash)-state.cash, "产品发布");if(q.tooling&&q.tooling.ok)settleTooling(state,q.tooling);if(state.market)state.market.awareness=q.awarenessAfter;state.operations.products.unshift(product);if(q.transition.applicable&&q.transition.previous&&q.transition.parentDemand!==1){q.transition.previous.transitionDemandFactor=q.transition.parentDemand;q.transition.previous.lifecycleHistory=q.transition.previous.lifecycleHistory||[];q.transition.previous.lifecycleHistory.unshift({date:product.released,text:'《'+product.name+'》采用'+q.transition.name+'，前代需求 ×'+q.transition.parentDemand})}// 参考游戏开发物语：发布即揭晓——粉丝结算 + 四家媒体评语（评语按四维短板生成，好作品该被看见）。
+    var product={id:'P-'+(state.months+1)+'-'+state.operations.releaseSeq,name:p.name,type:p.type,typeName:p.typeName||typeName(p.type,p.startedYear||state.year),theme:p.theme||'',themeName:p.themeName||'',content:p.content||'',contentName:p.contentName||'',startedYear:p.startedYear||state.year,releasedYear:state.year,route:p.route,audience:p.audience,platform:p.platform,conceptScore:p.conceptScore||0,conceptGrade:p.conceptGrade||'',conceptDemand:p.conceptDemand||1,generation:p.generation||1,parentId:p.parentId||null,status:'active',score:p.licenseInbound?Math.min(q.score,LICENSE_SCORE_CAP):q.score,review:q.review,price:Math.round(t.basePrice*(p.priceMultiplier||1)*eraIndex(state.year)/10)*10,priceMultiplier:(p.priceMultiplier||1),inventory:0,sold:0,revenue:0,invested:p.invested+plan.cost,tech:p.tech,creative:p.creative,experience:p.experience,completeness:p.completeness,defects:p.defects,techDebt:p.type==='software'?Math.min(40,Math.max(0,Number(p.defects)||0)*5):null,refactorCount:0,debtIncidentSeen:false,toolingYield:q.tooling&&q.tooling.applies?q.tooling.yieldRate:null,toolingDemandFactor:q.tooling&&q.tooling.applies?q.tooling.demandFactor:null,marketFit:Math.min(150,q.nextFit+_fitBonus),trackFitBonus:_fitBonus,trackKeyDim:trackProfile(p.type).keyDimName,marketDirection:p.marketDirection||'',featureScope:p.featureScope||'',featureScopeName:p.featureScopeName||'',technicalIncidentChoice:p.technicalIncidentChoice||'',scopeBudget:p.scopeBudget||0,extraTests:p.extraTests,launchPlan:plan.name,launchTiming:q.timing.id,launchTimingName:q.timing.name,transitionMode:q.transition.id,transitionName:q.transition.name,previousProductId:q.transition.previous?q.transition.previous.id:'',launchDemand:q.launchDemand,launchDemandMonths:4,launchDemandTotalMonths:4,salesHistory:[],lifecycleHistory:[],pricedYear:state.year,released:state.year+'年'+state.month+'月',licenseInbound:p.licenseInbound||null,ecosystem:p.ecosystem||{kind:'platform',id:'desktop',synced:true}};Cash.change(state, (q.afterCash)-state.cash, "产品发布");if(q.tooling&&q.tooling.ok)settleTooling(state,q.tooling);if(state.market)state.market.awareness=q.awarenessAfter;state.operations.products.unshift(product);if(q.transition.applicable&&q.transition.previous&&q.transition.parentDemand!==1){q.transition.previous.transitionDemandFactor=q.transition.parentDemand;q.transition.previous.lifecycleHistory=q.transition.previous.lifecycleHistory||[];q.transition.previous.lifecycleHistory.unshift({date:product.released,text:'《'+product.name+'》采用'+q.transition.name+'，前代需求 ×'+q.transition.parentDemand})}// 参考游戏开发物语：发布即揭晓——粉丝结算 + 四家媒体评语（评语按四维短板生成，好作品该被看见）。
 var _mg=window.MarketGame,_fansBefore=_mg?_mg.marketFans(state.market):0,_gain=_mg?_mg.fanGain(product.score,q.awarenessAfter):0,_loss=_mg?_mg.fanLoss(product.score):0;
 if(_mg&&state.market){state.market.fans=Math.max(0,_fansBefore+_gain-_loss);product.fansAtRelease=_fansBefore;product.fansGain=_gain;product.fansLoss=_loss;}
 var _rv=q.review,_quotes=[];
@@ -2291,7 +2373,7 @@ releaseResults(state).push({productId:product.id,name:product.name,type:product.
   // ── 复制发行（2026-09-25，用户设计诉求："软件库存应该非常多，硬件才需要代工生产"）──────
   // 软性产品（software / game）的本质是"写一份、卖很多份"：出货 = 复制介质 + 授权封装，
   // 无产线、无模具、当场入库。现实中对应压盘/预装/数字分发，游戏规则上对应：
-  //   即时到货（不走 2 个月船期）、无 8% 报废（复制良率按 seeded 掷点，均值 2.5%）、
+  //   即时到货（不走 2 个月船期）、无 8% 报废（复制良率按 seeded 掷点，均值 1.55%）、
   //   单件成本 = trackCopyCostFloor（复制成本率 × basePrice × eraIndex，与 ODM 下限同源）。
   // 硬件（hardware-*）BOM 主导，继续走 ODM：2 个月交付 + 8% 固定报废 + 月额度。
   // 金额口径遵守 preview=execute：replicateQuote 是唯一计价源，replicate 与弹窗都只调它。
@@ -2356,7 +2438,7 @@ releaseResults(state).push({productId:product.id,name:product.name,type:product.
     var safety=(state.companyFinance&&state.companyFinance.safetyCash)||0;
     var min=SOFT_MIN_BATCH,max=SOFT_MAX_BATCH;
     var message=!Number.isInteger(count)||count<min||count>max?'复制数量必须为 '+min.toLocaleString()+'—'+max.toLocaleString()+' 之间的整数':p.status==='retired'?'退市产品不能复制发行':p.status==='obsolete'?'该产品已因品类过时停产清库存，不能再复制发行':state.cash-total<safety?'发行后现金将低于安全线':'订单可以提交';
-    return {ok:message==='订单可以提交',message:message,product:p,qty:count,unit:unit,total:total,afterCash:state.cash-total,safetyCash:safety,min:min,max:max,delivery:0,defectNote:'介质复制按批次掷点，平均损耗约 2.5%',soft:true};
+    return {ok:message==='订单可以提交',message:message,product:p,qty:count,unit:unit,total:total,afterCash:state.cash-total,safetyCash:safety,min:min,max:max,delivery:0,defectNote:'介质复制按批次掷点，平均损耗约 1.55%',soft:true};
   }
   function replicateProduct(state,productId,qty){
     var q=replicateQuote(state,productId,qty);
@@ -2364,7 +2446,8 @@ releaseResults(state).push({productId:product.id,name:product.name,type:product.
     var o=state.operations,p=q.product;
     o.replicateSeq=(o.replicateSeq||0)+1;
     var roll=Random?Random.seeded(state,'replicate|'+o.replicateSeq):0;
-    // 复制损耗：0% / 2% / 5% 三档（roll∈[0,100)），均值 2.33%，损失由我方承担——只影响入库数量。
+    // 复制损耗：0% / 2% / 5% 三档（roll<45 / <85 / 其余，即 45%/40%/15%），均值 = .40×2 + .15×5 = 1.55%，损失由我方承担——只影响入库数量。
+    // 2026-11-30 修复审查 P2：此处注释原写「均值 2.33%」、UI 文案写「约 2.5%」，都与公式不符，统一为 1.55%。
     var lossRate=roll<45?0:roll<85?2:5;
     var scrap=Math.floor(q.qty*lossRate/100),net=q.qty-scrap;
     Cash.change(state,q.afterCash-state.cash,'复制发行');
@@ -2454,7 +2537,15 @@ function deferOrderPayment(state,id){var q=payablePreview(state,id,'defer'),purc
     if(!product||product.status==='retired')return null;
     var prof=trackProfiles[product.type];
     if(!prof)return null;
-    var rows=(product.salesHistory||[]).slice(0,AFTERSALES_WINDOW),
+    // P1-A6（2026-11-30 修复审查）：旧写法 slice(0,12) 取的是「最近 12 条有销量的记录」而非「最近 12 个自然月」。
+    // salesHistory 只在有销量时新增行，停卖产品的前 12 条永远是旧记录 → 永续计提（实测 3 年前停卖仍计提 45216）。
+    // 改为按行 date 解析年月，只取 window 内的自然月；顺序无关，兼容乱序/缺字段的旧行。
+    var now=state.year*12+(state.month-1),rows=(product.salesHistory||[]).filter(function(x){
+      if(!x||!x.date)return false;
+      var m=/(\d{4})年(\d{1,2})月/.exec(String(x.date));if(!m)return false;
+      var age=now-(Number(m[1])*12+(Number(m[2])-1));
+      return age>=0&&age<AFTERSALES_WINDOW;
+    }),
         covered=rows.reduce(function(n,x){return n+(Number(x&&x.qty)||0)},0),
         rate=Number(prof.afterSalesRate)>0?prof.afterSalesRate:0,
         // 软件/游戏不返回 null：UI 需要能显示"本赛道无售后计提"，null 只留给"不适用"（退市 / 未知赛道）。
@@ -2996,7 +3087,14 @@ function deferOrderPayment(state,id){var q=payablePreview(state,id,'defer'),purc
   }});if(!Array.isArray(m.history))m.history=[];if(!Array.isArray(m.agencyHistory))m.agencyHistory=[];if(!Array.isArray(m.maintenanceJobs))m.maintenanceJobs=[];if(!Array.isArray(m.tickets))m.tickets=[];if(!Array.isArray(m.dealers))m.dealers=[];if(!Array.isArray(m.channelHistory))m.channelHistory=[];if(!m.dealerYearly||typeof m.dealerYearly!=='object')m.dealerYearly={};
 // 2026-11-29 修复评审 P2-12：dealerYearly 目前只写不读（年度排名读 channelHistory/dealerFailures），
 // 按年累积 43 年长局只增不减；保留最近 3 年，防存档膨胀。若未来接入年度报告再放宽。
-Object.keys(m.dealerYearly).forEach(function(y){if(Number(y)<state.year-2)delete m.dealerYearly[Number(y)]});if(!Array.isArray(m.dealerFailures))m.dealerFailures=[];if(!Array.isArray(m.campaigns))m.campaigns=[];if(!Array.isArray(m.campaignResultQueue))m.campaignResultQueue=[];[m.activeCampaign].concat(m.campaigns).filter(function(c){return c&&typeof c==='object'}).forEach(function(c){if(!Number.isFinite(c.creativeCost)){c.creativeCost=c.optimized?5000:0;if(c.optimized)c.spent=Math.max(0,(Number(c.spent)||0)-5000)}});if(!Number.isFinite(m.campaignSeq))m.campaignSeq=0;if(!Number.isFinite(m.lastCampaignMonth))m.lastCampaignMonth=-1;if(!Number.isInteger(m.expansionMonths)||m.expansionMonths<0)m.expansionMonths=0;m.expansionMonths=Math.min(3,m.expansionMonths);if(!m.store)m.store={level:1,pendingLevel:0,monthsLeft:0,rentCreditMonths:0,strategy:'balanced',strategyMonths:0,lastStrategyMonth:-1,lastSales:0,lastRevenue:0,totalSales:0,totalRevenue:0,history:[],performanceHistory:[]};if(!Array.isArray(m.store.history))m.store.history=[];if(!Array.isArray(m.store.performanceHistory))m.store.performanceHistory=[];if(typeof m.store.lastStrategy!=='string')m.store.lastStrategy=m.store.strategy;if(!Number.isFinite(m.store.strategyStreak))m.store.strategyStreak=0;if(!Number.isFinite(m.store.strategyMultiplier))m.store.strategyMultiplier=(storeStrategies[m.store.strategy]||storeStrategies.balanced).multiplier;['level','pendingLevel','monthsLeft','rentCreditMonths','strategyMonths','lastStrategyMonth','lastSales','lastRevenue','totalSales','totalRevenue'].forEach(function(k){if(!Number.isFinite(m.store[k]))m.store[k]=k==='level'?1:k==='lastStrategyMonth'?-1:0});if(!storeStrategies[m.store.strategy])m.store.strategy='balanced';['share','awareness','relations','monthlyRevenue','totalRevenue','afterSalesCost'].forEach(function(k){if(!Number.isFinite(m[k]))m[k]=0});if(!Number.isFinite(m.satisfaction))m.satisfaction=82;m.agencies.forEach(function(a){if(a.country&&offers[a.id])a.supplier=offers[a.id].supplier;if(!a.status)a.status='active';if(!Number.isFinite(a.transitionMonths))a.transitionMonths=0;if(!Number.isFinite(a.renewals))a.renewals=0;if(!Array.isArray(a.salesHistory))a.salesHistory=[]});(((state.operations||{}).products)||[]).forEach(function(p){if(!p.status)p.status='active';if(!Number.isFinite(p.generation))p.generation=1;if(!Array.isArray(p.lifecycleHistory))p.lifecycleHistory=[];if(!Array.isArray(p.salesHistory))p.salesHistory=[]});if(!(m.totalRevenue>0)&&m.event&&!m.event.resolved)m.event=null;
+Object.keys(m.dealerYearly).forEach(function(y){if(Number(y)<state.year-2)delete m.dealerYearly[Number(y)]});if(!Array.isArray(m.dealerFailures))m.dealerFailures=[];if(!Array.isArray(m.campaigns))m.campaigns=[];if(!Array.isArray(m.campaignResultQueue))m.campaignResultQueue=[];[m.activeCampaign].concat(m.campaigns).filter(function(c){return c&&typeof c==='object'}).forEach(function(c){if(!Number.isFinite(c.creativeCost)){c.creativeCost=c.optimized?5000:0;if(c.optimized)c.spent=Math.max(0,(Number(c.spent)||0)-5000)}});if(!Number.isFinite(m.campaignSeq))m.campaignSeq=0;if(!Number.isFinite(m.lastCampaignMonth))m.lastCampaignMonth=-1;if(!Number.isInteger(m.expansionMonths)||m.expansionMonths<0)m.expansionMonths=0;m.expansionMonths=Math.min(3,m.expansionMonths);if(!m.store)m.store={level:1,pendingLevel:0,monthsLeft:0,rentCreditMonths:0,strategy:'balanced',strategyMonths:0,lastStrategyMonth:-1,lastSales:0,lastRevenue:0,totalSales:0,totalRevenue:0,history:[],performanceHistory:[]};if(!Array.isArray(m.store.history))m.store.history=[];if(!Array.isArray(m.store.performanceHistory))m.store.performanceHistory=[];if(typeof m.store.lastStrategy!=='string')m.store.lastStrategy=m.store.strategy;if(!Number.isFinite(m.store.strategyStreak))m.store.strategyStreak=0;if(!Number.isFinite(m.store.strategyMultiplier))m.store.strategyMultiplier=(storeStrategies[m.store.strategy]||storeStrategies.balanced).multiplier;['level','pendingLevel','monthsLeft','rentCreditMonths','strategyMonths','lastStrategyMonth','lastSales','lastRevenue','totalSales','totalRevenue'].forEach(function(k){if(!Number.isFinite(m.store[k]))m.store[k]=k==='level'?1:k==='lastStrategyMonth'?-1:0});if(!storeStrategies[m.store.strategy])m.store.strategy='balanced';['share','awareness','relations','monthlyRevenue','totalRevenue','afterSalesCost'].forEach(function(k){if(!Number.isFinite(m[k]))m[k]=0});if(!Number.isFinite(m.satisfaction))m.satisfaction=82;m.agencies.forEach(function(a){if(a.country&&offers[a.id])a.supplier=offers[a.id].supplier;if(!a.status)a.status='active';if(!Number.isFinite(a.transitionMonths))a.transitionMonths=0;if(!Number.isFinite(a.renewals))a.renewals=0;if(!Array.isArray(a.salesHistory))a.salesHistory=[]});(((state.operations||{}).products)||[]).forEach(function(p){if(!p.status)p.status='active';if(!Number.isFinite(p.generation))p.generation=1;if(!Array.isArray(p.lifecycleHistory))p.lifecycleHistory=[];if(!Array.isArray(p.salesHistory))p.salesHistory=[];
+    // P1-A4 旧档回填（2026-11-30 修复审查）：release() 此前没把 project.priceMultiplier 复制到产品上，
+    // 修复前发布的自研产品没有该字段 → 次年 repriceProducts 用默认 1 把「性能领先 ×1.2 / 高性价比 ×0.85」弹回基准价。
+    // 按「发布价 ÷ 发布当年基准价」反推玩家当初的乘数；只回填缺失字段，不改已有值；基准价取不到则不动。
+    if(!Number.isFinite(p.priceMultiplier)&&p.status!=='retired'&&Number.isFinite(p.price)&&p.price>0&&window.OperationsGame&&OperationsGame.types&&OperationsGame.types[p.type]){
+      var _py=Number.isFinite(p.pricedYear)?p.pricedYear:(Number(p.releasedYear)||state.year),_base=OperationsGame.types[p.type].basePrice*(window.ProgressionGame&&ProgressionGame.priceIndex?ProgressionGame.priceIndex(_py):1);
+      if(_base>0){p.priceMultiplier=Math.round(p.price/_base*1000)/1000;if(!Number.isFinite(p.pricedYear))p.pricedYear=_py}
+    }});if(!(m.totalRevenue>0)&&m.event&&!m.event.resolved)m.event=null;
     // 开局预置（一次性）：1984 年(含)前进驻市场的外资企业随新游戏直接在场（史实上早已入场），
     // 其余入场者走月结路径拿通知。并购/退出过的不再重生。哨兵字段防止每月重跑。
     if(!m.earlyEntrantsSeeded){
@@ -3011,7 +3109,11 @@ Object.keys(m.dealerYearly).forEach(function(y){if(Number(y)<state.year-2)delete
         m.competitorLifecycleHistory.unshift({date:state.year+'年'+state.month+'月',kind:'entry',name:c.name,identity:c.identity,entryYear:template.entryYear,entryNote:template.entryNote});
       });
     }
-    normalizeShares(m);return state}
+    normalizeShares(m);
+    // 新档 NPC 世界初始化（与上方 earlyEntrantsSeeded 同模式：一次性、带落盘哨兵）。
+    // 原先写在 npcState() 里、依赖「首次调用时的 months」——只读函数有副作用，且玩家开过哪些页面会改变后续 43 年。
+    seedNpcWorld(state);
+    return state}
   // 参考游戏开发物语：粉丝是"作品资产"——高分涨粉、低分掉粉、自然流失，
   // 粉丝基数抬升下一作的发售需求，形成"好作品→粉丝→更大首发"的飞轮。
   // 数值纪律：加成 1+min(1,fans/10000)（1 万粉封顶翻倍）；涨/掉粉挂发布评分；月流失 0.5%。全部待长局验证。
@@ -3190,7 +3292,7 @@ Object.keys(m.dealerYearly).forEach(function(y){if(Number(y)<state.year-2)delete
     }
     return {ok:true,message:'产品售价已调整',impact:impact}}
   function deliveryPreview(state,id){ensure(state);var order=state.market.orders.find(function(x){return x.id===id&&(x.status==='open'||x.status==='overdue')}),product=order&&item(state,order.productKey);if(!order||!product)return {ok:false,message:'订单不存在或已处理'};var shortage=Math.max(0,order.qty-product.record.inventory),message=order.status==='overdue'?'订单已经逾期，需要先制定补救方案':shortage?'库存不足，还缺 '+shortage+' 件':'',after=Math.max(0,product.record.inventory-order.qty),risk=product.source==='own'?dealerRisk(state,product.id,after):{reserved:0,addedShortfall:0};return {ok:!message,message:message,order:order,product:product,inventoryBefore:product.record.inventory,inventoryAfter:after,shortage:shortage,dealerReserved:risk.reserved,dealerRiskIncrease:risk.addedShortfall,receivable:!!(window.CompanyGame&&CompanyGame.addReceivable),dueMonths:order.total>=100000?2:1,shareGain:1,relationGain:2}}
-  function deliver(state,id){var p=deliveryPreview(state,id);if(!p.ok)return {ok:false,message:p.message};var order=p.order,product=p.product;product.record.inventory=p.inventoryAfter;product.record.sold=(product.record.sold||0)+order.qty;product.record.revenue=(product.record.revenue||0)+order.total;recordProductSale(state,product.record,order.qty,order.total);state.market.monthlyRevenue+=order.total;state.market.totalRevenue+=order.total;setPlayerShare(state,Math.min(60,state.market.share+p.shareGain));state.market.relations+=p.relationGain;order.status='delivered';order.delivered=state.year+'年'+state.month+'月';state.market.deliveries.unshift(order);var deferred=p.receivable&&CompanyGame.addReceivable(state,{sourceId:order.id,customer:order.customer,amount:order.total,dueMonths:p.dueMonths,reliability:88+(state.market.relations%8)});if(!deferred)Cash.change(state, order.total, "产品销售");state.market.history.unshift({date:order.delivered,text:'交付'+order.customer+'订单，'+(deferred?'形成应收账款 ¥':'回款 ¥')+order.total.toLocaleString()});if(product.source==='own'&&product.record.defects>0&&(product.record.sold+state.months)%2===0)createTicket(state,product.record,order.customer,order);return {ok:true,message:'订单交付成功，'+(deferred?'应收账款 '+order.total.toLocaleString()+' 元':'回款 ¥'+order.total.toLocaleString())}}
+  function deliver(state,id){var p=deliveryPreview(state,id);if(!p.ok)return {ok:false,message:p.message};var order=p.order,product=p.product;product.record.inventory=p.inventoryAfter;product.record.sold=(product.record.sold||0)+order.qty;product.record.revenue=(product.record.revenue||0)+order.total;recordProductSale(state,product.record,order.qty,order.total);state.market.monthlyRevenue+=order.total;state.market.totalRevenue+=order.total;setPlayerShare(state,Math.min(60,state.market.share+p.shareGain));state.market.relations=Math.min(100,state.market.relations+p.relationGain);order.status='delivered';order.delivered=state.year+'年'+state.month+'月';state.market.deliveries.unshift(order);var deferred=p.receivable&&CompanyGame.addReceivable(state,{sourceId:order.id,customer:order.customer,amount:order.total,dueMonths:p.dueMonths,reliability:88+(state.market.relations%8)});if(!deferred)Cash.change(state, order.total, "产品销售");state.market.history.unshift({date:order.delivered,text:'交付'+order.customer+'订单，'+(deferred?'形成应收账款 ¥':'回款 ¥')+order.total.toLocaleString()});if(product.source==='own'&&product.record.defects>0&&(product.record.sold+state.months)%2===0)createTicket(state,product.record,order.customer,order);return {ok:true,message:'订单交付成功，'+(deferred?'应收账款 '+order.total.toLocaleString()+' 元':'回款 ¥'+order.total.toLocaleString())}}
   function quickOrderPreview(state,id){
     var delivery=deliveryPreview(state,id);
     if(!delivery.order)return {ok:false,message:delivery.message};
@@ -3202,8 +3304,13 @@ Object.keys(m.dealerYearly).forEach(function(y){if(Number(y)<state.year-2)delete
   function quickOrderFulfill(state,id){var q=quickOrderPreview(state,id);if(!q.ok)return q;var stocked=restock(state,q.product.id,q.qty);if(!stocked.ok)throw Error('快捷履约补货预览与执行不一致：'+stocked.message);var delivered=deliver(state,id);if(!delivered.ok)throw Error('快捷履约交付预览与执行不一致：'+delivered.message);return {ok:true,message:'已补货 '+q.qty+' 件并交付订单；'+delivered.message,preview:q}}
   function batchDeliveryPreview(state,ids){ensure(state);var requested=Array.from(new Set(Array.isArray(ids)?ids:[])),stock={},rows=[],invalid='';requested.forEach(function(id){var order=state.market.orders.find(function(x){return x.id===id&&(x.status==='open'||x.status==='overdue')}),product=order&&item(state,order.productKey);if(!order||!product){invalid=invalid||'所选订单不存在或已处理';return}if(order.status==='overdue'){invalid=invalid||'逾期订单需要先单独制定补救方案';return}if(!Object.prototype.hasOwnProperty.call(stock,order.productKey))stock[order.productKey]=product.record.inventory;var before=stock[order.productKey],after=before-order.qty,shortage=Math.max(0,-after),unitCost=product.source==='agency'?product.record.cost:OperationsGame.baseUnitCost(state,product.record);if(shortage)invalid=invalid||order.id+' 库存还缺 '+shortage+' 件';stock[order.productKey]=Math.max(0,after);rows.push({order:order,product:product,inventoryBefore:before,inventoryAfter:Math.max(0,after),shortage:shortage,cost:unitCost*order.qty})});var total=rows.reduce(function(sum,x){return sum+x.order.total},0),units=rows.reduce(function(sum,x){return sum+x.order.qty},0),cost=rows.reduce(function(sum,x){return sum+x.cost},0),dealerRiskIncrease=Object.keys(stock).reduce(function(n,key){var product=item(state,key);return n+(product&&product.source==='own'?dealerRisk(state,product.id,stock[key]).addedShortfall:0)},0),receivable=!!(window.CompanyGame&&CompanyGame.addReceivable),message=requested.length<2?'请至少选择 2 笔可交付订单':invalid;return {ok:!message,message:message,id:'SO-BATCH-'+state.year+String(state.month).padStart(2,'0')+'-'+(state.market.batchDeliveryHistory.length+1),rows:rows,count:rows.length,customers:new Set(rows.map(function(x){return x.order.customer})).size,units:units,total:total,cost:cost,profit:total-cost,dealerRiskIncrease:dealerRiskIncrease,receivable:receivable,cashBefore:state.cash,cashAfter:receivable?state.cash:state.cash+total,receivableAmount:receivable?total:0,relationsBefore:state.market.relations,relationsAfter:Math.min(100,state.market.relations+rows.length*2),shareBefore:state.market.share,shareAfter:Math.min(60,state.market.share+rows.length),repBefore:state.rep||0,repAfter:Math.min(100,(state.rep||0)+rows.length)}}
   function deliverBatch(state,ids){var q=batchDeliveryPreview(state,ids);if(!q.ok)return q;for(var i=0;i<q.rows.length;i++){var result=deliver(state,q.rows[i].order.id);if(!result.ok)return result}state.rep=q.repAfter;state.market.batchDeliveryHistory.unshift({id:q.id,date:state.year+'年'+state.month+'月',orders:q.rows.map(function(x){return x.order.id}),customers:q.customers,units:q.units,total:q.total,receivable:q.receivableAmount,profit:q.profit});state.market.history.unshift({date:state.year+'年'+state.month+'月',text:'完成批量交付 '+q.id+'，共 '+q.count+' 笔订单'});return {ok:true,message:'批量交付完成，'+q.count+' 笔订单已结算'+(q.receivable?'并形成应收账款':'并完成回款'),preview:q}}
-  function orderRecoveryPreview(state,id,action){ensure(state);var order=state.market.orders.find(function(x){return x.id===id&&(x.status==='open'||x.status==='overdue')}),product=order&&item(state,order.productKey),plans={urgent:{name:'紧急采购',relation:1,rep:1,status:'待履约'},negotiate:{name:'协商延期',relation:-2,rep:0,status:'延期履约'},cancel:{name:'取消订单',relation:-8,rep:-2,status:'已取消'}},plan=plans[action];if(!order||!product||!plan)return {ok:false,message:'订单或补救方案不存在'};var shortage=Math.max(0,order.qty-product.record.inventory),unitCost=product.source==='agency'?product.record.cost:OperationsGame.baseUnitCost(state,product.record),cost=action==='urgent'?Math.ceil(shortage*unitCost*1.1):action==='negotiate'?800:Math.max(2000,Math.round(order.total*.05/100)*100),safetyCash=state.companyFinance&&state.companyFinance.safetyCash||0,cashAfter=state.cash-cost,atRisk=order.status==='overdue'||order.monthsLeft<=0,message=!atRisk?'订单仍有正常交付时间，无需启动逾期补救':action==='urgent'&&!shortage?'库存已经充足，可直接交付或协商延期':action==='urgent'&&product.source==='agency'&&(agencyUnavailable(state,product.record)||agencyExpired(state,product.record))?'该产品已退出供货市场，无法紧急采购；请协商或取消订单':state.cash<cost?'现金不足，无法执行该补救方案':action==='urgent'&&cashAfter<safetyCash?'执行后现金将低于安全线 '+safetyCash.toLocaleString()+' 元':'';return {ok:!message,message:message,action:action,name:plan.name,order:order,product:product,shortage:shortage,unitCost:unitCost,cost:cost,cashBefore:state.cash,cashAfter:cashAfter,safetyCash:safetyCash,inventoryBefore:product.record.inventory,inventoryAfter:product.record.inventory+(action==='urgent'?shortage:0),relationBefore:state.market.relations,relationAfter:Math.max(-20,Math.min(100,state.market.relations+plan.relation)),relationDelta:plan.relation,repBefore:state.rep||0,repAfter:Math.max(0,Math.min(100,(state.rep||0)+plan.rep)),repDelta:plan.rep,statusAfter:plan.status,monthsAfter:action==='negotiate'?1:0}}
-  function resolveOrderRecovery(state,id,action){var q=orderRecoveryPreview(state,id,action);if(!q.ok)return q;Cash.change(state, (q.cashAfter)-state.cash, "订单补救");state.market.relations=q.relationAfter;state.rep=q.repAfter;if(action==='urgent'){q.product.record.inventory=q.inventoryAfter;q.order.status='open';q.order.monthsLeft=0}else if(action==='negotiate'){q.order.status='open';q.order.monthsLeft=1}else q.order.status='cancelled';q.order.recovery={date:state.year+'年'+state.month+'月',action:q.name,cost:q.cost};state.market.history.unshift({date:q.order.recovery.date,text:q.order.customer+'订单：'+q.name+'，支出 '+q.cost.toLocaleString()+' 元'});q.message=q.name+'已执行'+(action==='urgent'?'，库存已补齐，请确认交付':action==='negotiate'?'，交付期限延长 1 个月':'，订单已关闭');return q}
+  // 紧急采购的 NPC 库存约束（纯读；2026-11-30 修复审查 P2）。
+  // 旧实现只查「是否退出供货市场」与现金，不查对方实际库存——代理品的紧急采购可以让库存凭空出现。
+  // 与 restockPreview 同口径：NPC 代理产品（npcReleaseId）的可供货量 = 对方 released 记录的 inventory。
+  function urgentNpcRelease(state,record){if(!record||!record.npcReleaseId)return null;var rel=(state.market.npcReleases||[]).find(function(r){return r.id===record.npcReleaseId});return rel&&rel.status==='released'?rel:null}
+  function npcStockBlock(state,record,shortage){var rel=urgentNpcRelease(state,record);return rel&&shortage>rel.inventory?'对方当前仅有 '+rel.inventory+' 件可供货，无法紧急采购这么多；请协商或取消订单':''}
+  function orderRecoveryPreview(state,id,action){ensure(state);var order=state.market.orders.find(function(x){return x.id===id&&(x.status==='open'||x.status==='overdue')}),product=order&&item(state,order.productKey),plans={urgent:{name:'紧急采购',relation:1,rep:1,status:'待履约'},negotiate:{name:'协商延期',relation:-2,rep:0,status:'延期履约'},cancel:{name:'取消订单',relation:-8,rep:-2,status:'已取消'}},plan=plans[action];if(!order||!product||!plan)return {ok:false,message:'订单或补救方案不存在'};var shortage=Math.max(0,order.qty-product.record.inventory),unitCost=product.source==='agency'?product.record.cost:OperationsGame.baseUnitCost(state,product.record),cost=action==='urgent'?Math.ceil(shortage*unitCost*1.1):action==='negotiate'?800:Math.max(2000,Math.round(order.total*.05/100)*100),safetyCash=state.companyFinance&&state.companyFinance.safetyCash||0,cashAfter=state.cash-cost,atRisk=order.status==='overdue'||order.monthsLeft<=0,message=!atRisk?'订单仍有正常交付时间，无需启动逾期补救':action==='urgent'&&!shortage?'库存已经充足，可直接交付或协商延期':action==='urgent'&&product.source==='agency'&&(agencyUnavailable(state,product.record)||agencyExpired(state,product.record))?'该产品已退出供货市场，无法紧急采购；请协商或取消订单':action==='urgent'&&npcStockBlock(state,product.record,shortage)?npcStockBlock(state,product.record,shortage):state.cash<cost?'现金不足，无法执行该补救方案':action==='urgent'&&cashAfter<safetyCash?'执行后现金将低于安全线 '+safetyCash.toLocaleString()+' 元':'';return {ok:!message,message:message,action:action,name:plan.name,order:order,product:product,shortage:shortage,unitCost:unitCost,cost:cost,cashBefore:state.cash,cashAfter:cashAfter,safetyCash:safetyCash,inventoryBefore:product.record.inventory,inventoryAfter:product.record.inventory+(action==='urgent'?shortage:0),relationBefore:state.market.relations,relationAfter:Math.max(-20,Math.min(100,state.market.relations+plan.relation)),relationDelta:plan.relation,repBefore:state.rep||0,repAfter:Math.max(0,Math.min(100,(state.rep||0)+plan.rep)),repDelta:plan.rep,statusAfter:plan.status,monthsAfter:action==='negotiate'?1:0}}
+  function resolveOrderRecovery(state,id,action){var q=orderRecoveryPreview(state,id,action);if(!q.ok)return q;Cash.change(state, (q.cashAfter)-state.cash, "订单补救");state.market.relations=q.relationAfter;state.rep=q.repAfter;if(action==='urgent'){q.product.record.inventory=q.inventoryAfter;var _rel=urgentNpcRelease(state,q.product.record);if(_rel){_rel.inventory=Math.max(0,_rel.inventory-q.shortage);_rel.inventoryCost=Math.max(0,(Number(_rel.inventoryCost)||0)-Math.round(q.shortage*(q.unitCost||0)))}q.order.status='open';q.order.monthsLeft=0}else if(action==='negotiate'){q.order.status='open';q.order.monthsLeft=1}else q.order.status='cancelled';q.order.recovery={date:state.year+'年'+state.month+'月',action:q.name,cost:q.cost};state.market.history.unshift({date:q.order.recovery.date,text:q.order.customer+'订单：'+q.name+'，支出 '+q.cost.toLocaleString()+' 元'});q.message=q.name+'已执行'+(action==='urgent'?'，库存已补齐，请确认交付':action==='negotiate'?'，交付期限延长 1 个月':'，订单已关闭');return q}
 // ── 广告系统 2.0（2026-09-27 全面优化）──────────────────────────
   // 旧实现四个结构性缺陷（全部有实证）：
   // ① 渠道 risk（较低/中等/较高）只是文案，从不参与结算——电视购物标"风险较高"却零风险；
@@ -3353,7 +3460,7 @@ function recordProductSale(state,record,qty,revenue){if(!record||!qty)return;var
   function maintenanceEffect(p,plan){return {score:Math.max(p.score,Math.min(100,p.score+plan.score)),defects:Math.max(0,p.defects+plan.defects),marketFit:Math.max(p.marketFit,Math.min(130,p.marketFit+plan.fit))}}
   function maintenancePreview(state,id,planId){var p=ownProduct(state,id),plan=Object.prototype.hasOwnProperty.call(maintenancePlans,planId)&&maintenancePlans[planId];if(!p||!plan)return {ok:false,message:'产品或维护方案不存在'};var before={score:p.score,defects:p.defects,marketFit:p.marketFit},after=maintenanceEffect(p,plan),cost=p.maintenanceAwardDiscount?Math.ceil(plan.cost*.9):plan.cost,jobs=state.market&&state.market.maintenanceJobs||[],message=p.status&&p.status!=='active'?'退市产品不能安排维护':jobs.some(function(x){return x.productId===id})?'该产品已有维护任务':Object.keys(before).every(function(k){return before[k]===after[k]})?'当前指标无需维护，不收取费用':state.cash<cost?'现金不足，无法安排维护':'';return {ok:!message,message:message,product:p,plan:plan,cost:cost,afterCash:state.cash-cost,before:before,after:after}}
   function scheduleMaintenance(state,id,planId){var q=maintenancePreview(state,id,planId);if(!q.ok)return {ok:false,message:q.message};ensure(state);var p=q.product,plan=q.plan;Cash.change(state,-q.cost,"产品维护");p.maintenanceAwardDiscount=false;state.market.maintenanceJobs.push({productId:id,productName:p.name,planId:planId,monthsLeft:plan.months,totalMonths:plan.months});p.lifecycleHistory.unshift({date:state.year+'年'+state.month+'月',text:'安排'+plan.name});return {ok:true,message:plan.name+'已排期，预计 '+plan.months+' 个月完成'}}
-  function retire(state,id){ensure(state);var p=ownProduct(state,id);if(!p||p.status!=='active')return {ok:false,message:'产品不存在或已经退市'};var dealers=state.market.dealers.filter(function(d){return d.productId===id&&d.monthsLeft>0});if(dealers.length)return {ok:false,message:'仍有 '+dealers.length+' 家经销商履约中，请在合同到期后退市'};p.status='retired';p.retiredAt=state.year+'年'+state.month+'月';p.lifecycleHistory.unshift({date:p.retiredAt,text:'主动退市'});state.rep=Math.max(0,state.rep-2);state.market.history.unshift({date:p.retiredAt,text:'《'+p.name+'》主动退市'});return {ok:true,message:'产品已退市；库存和既有订单仍然保留'}}
+  function retire(state,id){ensure(state);var p=ownProduct(state,id);if(!p||(p.status!=='active'&&p.status!=='obsolete'))return {ok:false,message:'产品不存在或已经退市'};var dealers=state.market.dealers.filter(function(d){return d.productId===id&&d.monthsLeft>0});if(dealers.length)return {ok:false,message:'仍有 '+dealers.length+' 家经销商履约中，请在合同到期后退市'};p.status='retired';p.retiredAt=state.year+'年'+state.month+'月';p.lifecycleHistory.unshift({date:p.retiredAt,text:'主动退市'});state.rep=Math.max(0,state.rep-2);state.market.history.unshift({date:p.retiredAt,text:'《'+p.name+'》主动退市'});return {ok:true,message:'产品已退市；库存和既有订单仍然保留'}}
   function retiredStockQuote(state,id){ensure(state);var p=ownProduct(state,id);if(!p||p.status!=='retired')return {ok:false,message:'只有已退市自研产品可以清退余货'};var plan=inventoryPlan(state,'o:'+id),quantity=plan.freeStock;if(!quantity)return {ok:false,message:p.inventory?'现有库存已用于待交付订单或经销承诺，暂无可清退余货':'当前没有可清退的余货'};var unitRecovery=Math.max(1,Math.floor(plan.unitCost*.5));return {ok:true,product:p,quantity:quantity,reserved:plan.committed,unitCost:plan.unitCost,unitRecovery:unitRecovery,bookValue:quantity*plan.unitCost,recovery:quantity*unitRecovery,writeDown:quantity*(plan.unitCost-unitRecovery),inventoryAfter:p.inventory-quantity,cashAfter:state.cash+quantity*unitRecovery}}
   function liquidateRetiredStock(state,id){var quote=retiredStockQuote(state,id);if(!quote.ok)return quote;Cash.change(state,quote.recovery,'退市余货清退');quote.product.inventory=quote.inventoryAfter;var date=state.year+'年'+state.month+'月',note='折价清退余货 '+quote.quantity+' 件，回收 '+quote.recovery.toLocaleString()+' 元';(quote.product.lifecycleHistory||(quote.product.lifecycleHistory=[])).unshift({date:date,text:note});state.market.history.unshift({date:date,text:'《'+quote.product.name+'》'+note});return {ok:true,message:note,quote:quote}}
   function relaunch(state,id){ensure(state);var p=ownProduct(state,id),cost=30000;if(!p||p.status!=='retired')return {ok:false,message:'只有已退市产品可以重新上市'};if(state.cash<cost)return {ok:false,message:'现金不足，无法支付重新上市费用'};Cash.change(state, -((cost)), "产品迭代");p.status='active';p.relaunchedAt=state.year+'年'+state.month+'月';p.lifecycleBonusMonths=0;p.marketFit=Math.min(130,(p.marketFit||100)+8);p.lifecycleHistory.unshift({date:p.relaunchedAt,text:'重新上市'});state.market.history.unshift({date:p.relaunchedAt,text:'《'+p.name+'》重新上市'});return {ok:true,message:'产品已恢复上市销售，历史数据完整保留'}}
@@ -3511,6 +3618,28 @@ function recordProductSale(state,record,qty,revenue){if(!record||!qty)return;var
     m.competitors=m.competitors.filter(function(c){return c.status!=='exited'});
     m.competitorLifecycleHistory=m.competitorLifecycleHistory.slice(0,120);
   }
+// 新档 NPC 世界初始化（2026-11-30 修复审查「只读副作用」）。
+// 原先这两段懒初始化写在 npcState() 里、依赖「首次调用时的 state.months」：
+// 开局后先开竞争页（months=0）与直接月结到 3 月才开（months=3），会得到两个不同的 NPC 世界线——
+// 同一存档的重放结果取决于玩家开过哪些页面，违反「同存档可复现」与「preview 禁副作用」。
+// 现在挪到 MarketGame.ensure 末尾（新档创建 / 读档必经），用存档自身的 months 初始化一次并落盘，npcState 保持纯读。
+function seedNpcWorld(state){
+  var m=state.market;
+  if(!Array.isArray(m.npcReleases)){
+    var i=state.months%m.competitors.length,npc=m.competitors[i],product=npcProduct(state,npc,state.months,state.months+1);
+    m.npcReleases=[{id:'NR-'+npc.id+'-'+state.months,npcId:npc.id,npc:npc.name,productName:product.name,category:product.category,availableFrom:product.from,announcedMonth:state.months,targetMonth:state.months+1,status:'announced',updatedMonth:state.months,delayCount:0}]
+  }
+  if(!m.npcBaseSeeded){
+    if(state.months<=1)m.competitors.forEach(function(c,i){
+      if(m.npcReleases.some(function(x){return x.npcId===c.id&&x.status==='released'}))return;
+      var base=npcProduct(state,c,i,state.months);
+      m.npcReleases.push({id:'NR-BASE-'+c.id,npcId:c.id,npc:c.name,productName:base.name+'（基础款）',category:base.category,archetypeId:base.id||null,productType:base.type||'',availableFrom:base.from,status:'released',releaseMonth:0,releasedYear:1984,quality:Math.min(100,Math.round(60+c.awareness*.3+npcProductStrategy(c).quality)),productStrategy:npcProductStrategy(c).id,baseline:true,inventory:0,inventoryCost:0,salesHistory:[]})
+    });
+    m.npcBaseSeeded=true
+  }
+}
+function ensureNpcWorld(state){ensure(state);seedNpcWorld(state);return state.market}
+  // npcState：纯读。NPC 世界的初始化在 MarketGame.ensure 末尾（seedNpcWorld）一次性完成并落盘，本函数不再建世界。
   function npcState(state){ensure(state);var m=state.market;syncCompetitorLifecycle(state,m);if(!m.contactMonths)m.contactMonths={};if(!m.contestCooldowns||typeof m.contestCooldowns!=='object')m.contestCooldowns={};if(!Array.isArray(m.contactHistory))m.contactHistory=[];if(!Array.isArray(m.competitionActionHistory))m.competitionActionHistory=[];if(!Array.isArray(m.aiDecisionHistory))m.aiDecisionHistory=[];if(!Array.isArray(m.commissionHistory))m.commissionHistory=[];if(!Array.isArray(m.commissionFailureQueue))m.commissionFailureQueue=[];if(!Array.isArray(m.npcReleaseHistory))m.npcReleaseHistory=[];if(!Number.isFinite(m.lastCompetitionActionMonth))m.lastCompetitionActionMonth=-1;if(!Number.isFinite(m.lastCommissionMonth))m.lastCommissionMonth=-1;if(!Number.isFinite(m.jointPurchaseMonths))m.jointPurchaseMonths=0;if(!Number.isFinite(m.npcLaunchPressureMonths))m.npcLaunchPressureMonths=0;if(!Number.isFinite(m.npcLaunchPressure))m.npcLaunchPressure=0;m.competitors.forEach(function(c,i){if(!Number.isFinite(c.relation))c.relation=competitors[i]?competitors[i].relation:0;if(!Number.isFinite(c.asset))c.asset=competitors[i]?competitors[i].asset:300000;if(!Number.isFinite(c.techLicense))c.techLicense=0;if(!Number.isFinite(c.decisionMonth))c.decisionMonth=-3;if(!Array.isArray(c.decisionHistory))c.decisionHistory=[];['monthlySales','monthlyRevenue','monthlyProfit','totalSales','totalRevenue'].forEach(function(k){if(!Number.isFinite(c[k]))c[k]=0});if(!Array.isArray(c.profitHistory))c.profitHistory=[];if(!Number.isFinite(c.inventory))c.inventory=0;if(!Number.isFinite(c.inventoryCost))c.inventoryCost=0;if(!Array.isArray(c.channelHistory))c.channelHistory=[]});if(!Array.isArray(m.npcReleases)){var i=state.months%m.competitors.length,npc=m.competitors[i],product=npcProduct(state,npc,state.months,state.months+1);m.npcReleases=[{id:'NR-'+npc.id+'-'+state.months,npcId:npc.id,npc:npc.name,productName:product.name,category:product.category,availableFrom:product.from,announcedMonth:state.months,targetMonth:state.months+1,status:'announced',updatedMonth:state.months,delayCount:0}]}if(!m.npcBaseSeeded){if(state.months<=1)m.competitors.forEach(function(c,i){if(m.npcReleases.some(function(x){return x.npcId===c.id&&x.status==='released'}))return;var base=npcProduct(state,c,i,state.months);m.npcReleases.push({id:'NR-BASE-'+c.id,npcId:c.id,npc:c.name,productName:base.name+'（基础款）',category:base.category,archetypeId:base.id||null,productType:base.type||'',availableFrom:base.from,status:'released',releaseMonth:0,releasedYear:1984,quality:Math.min(100,Math.round(60+c.awareness*.3+npcProductStrategy(c).quality)),productStrategy:npcProductStrategy(c).id,baseline:true,inventory:0,inventoryCost:0,salesHistory:[]})});m.npcBaseSeeded=true}m.npcReleases.forEach(function(x){if(x.status!=='announced')return;var npc=m.competitors.find(function(c){return c.id===x.npcId}),known=(npcProducts[x.npcId]||[]).find(function(p){return p.name===x.productName});if(known&&known.from>yearAtMonth(state,x.targetMonth)){var replacement=npcProduct(state,npc,Math.max(0,x.announcedMonth),x.targetMonth);x.productName=replacement.name;x.category=replacement.category;x.availableFrom=replacement.from}var item=npcCatalogItem(x);if(item&&!HistoryGame.isAvailable(item,yearAtMonth(state,x.targetMonth))&&npc){var valid=npcProduct(state,npc,Math.max(0,x.announcedMonth||0),x.targetMonth);x.productName=valid.name;x.category=valid.category;x.availableFrom=valid.from;x.archetypeId=valid.id||null}});return m}
   function calendarLabel(state,month){var offset=(state.month-1)+(month-state.months),year=state.year+Math.floor(offset/12),value=(offset%12+12)%12+1;return year+'年'+value+'月'}
   function npcReleaseSchedule(state,monthsAhead){var m=npcState(state),count=Math.max(1,Math.floor(monthsAhead||3)),cells=[];for(var i=0;i<count;i++){var month=state.months+i,item=m.npcReleases.find(function(x){return x.status==='announced'&&x.targetMonth===month});cells.push({month:month,label:calendarLabel(state,month),current:i===0,item:item?Object.assign({},item):null})}var updates=m.npcReleases.map(function(x){return x.updatedMonth}).filter(function(month){return Number.isInteger(month)&&month>=0&&month<=state.months}),updated=updates.length?calendarLabel(state,Math.max.apply(null,updates)):'暂无记录';return {cells:cells,updated:updated,pressureMonths:m.npcLaunchPressureMonths,pressure:m.npcLaunchPressure}}
@@ -3654,6 +3783,9 @@ row.licensees.forEach(function(entry){
   if(!npc){survivors.push(entry);return}
   npc.techLicense=Math.max(npc.techLicense,row.standard?6:4);
   var age=state.months-(entry.signedMonth||state.months);
+  // 2026-11-30 审查备注：patentAroundPerMille 名义是千分比，但此处随机上限 100000 使实际月概率为 0.002%–0.012%
+  // （60 月×3 家累计 ≈0.36%）。按 ‰ 口径修正会变成累计 30%–89%，与「可能被绕开」的设计意图冲突，
+  // 属于需要产品拍板的数值决策，本次不动；仅补此注释说明现状，避免下一位维护者误以为是 bug。
   if(age>=PATENT_AROUND_MIN&&Random&&(Random&&Random.recordDecision?Random.recordDecision(state,'patentAround|'+id+'|'+entry.npcId+'|'+state.months,100000):Random.seeded(state,'patentAround|'+id+'|'+entry.npcId+'|'+state.months,100000))<patentAroundPerMille(npc)){
     notices.push(entry.name+'宣布已绕开《'+product.name+'》的核心设计，专利授权提前终止');
     return
@@ -3680,7 +3812,12 @@ row.licensees=survivors;var mode=patentModes[row.strategy]||patentModes.closed;i
     if(leaderPremium)ceiling=Math.round(ceiling*1.05/10)*10;
     m.keyAccountSeq++;m.lastTenderMonth=state.months;m.keyAccount={id:'KA-'+(state.months+1)+'-'+m.keyAccountSeq,customer:keyCustomerList(state.year)[state.months/3%keyCustomerList(state.year).length|0],industry:['企业数字化','教育信息化','政企服务','网络工程'][state.months/3%4|0],productKey:product.key,productName:product.name,qty:qty,ceiling:ceiling,unitCost:cost,monthsLeft:2,leaderPremium:leaderPremium,awardTrust:!!awardYear,roll:Random?(Random&&Random.recordDecision?Random.recordDecision(state,'tender|'+m.keyAccountSeq,100):Random.seeded(state,'tender|'+m.keyAccountSeq)):((state.months*37+m.keyAccountSeq*17)%100),npcBids:m.competitors.map(function(c,i){return {name:c.name,price:Math.round(ceiling*(.91+i*.05)),score:62+c.awareness/5-i*3}}),created:state.year+'年'+state.month+'月'};return m.keyAccount}
   function keyAccountPreview(state,planId){var m=keyAccountState(state),o=ensureKeyAccount(state),plan=keyAccountPlans[planId];if(!o||!plan)return null;var price=Math.round(o.ceiling*plan.rate),total=price*o.qty,margin=Math.round((price-o.unitCost)/price*100),chance=Math.max(15,Math.min(90,plan.chance+Math.floor(((state.rep||0)-10)/5)+Math.floor((m.awareness-12)/10)));return {id:planId,name:plan.name,note:plan.note,price:price,total:total,margin:margin,chance:chance,months:planId==='margin'?3:2,leaderPremium:o.leaderPremium||false,awardTrust:o.awardTrust||false}}
-  function bidKeyAccount(state,planId){var m=keyAccountState(state),o=m.keyAccount,preview=keyAccountPreview(state,planId);if(!o||!preview)return {ok:false,message:'当前没有可报价的大客户商机'};if(preview.margin<10)return {ok:false,message:'报价毛利率低于 10%，无法提交'};var product=o.productKey.indexOf('o:')===0?ownProduct(state,o.productKey.slice(2)):null,playerScore=62+preview.chance-48+(product&&product.score?Math.round((product.score-60)*.5):0)+productStandardBonus(state,product)+(o.awardTrust?8:0)+(100-o.roll)/10,topBid=o.npcBids.reduce(function(best,x){var npc=m.competitors.find(function(c){return c.name===x.name}),score=x.score+(npc?npc.techLicense:0);return !best||score>best.score?{name:x.name,score:score}:best},null),npcScore=topBid?topBid.score:0,winner=topBid?m.competitors.find(function(c){return c.name===topBid.name}):null,won=playerScore>=npcScore,record={date:state.year+'年'+state.month+'月',customer:o.customer,product:o.productName,plan:preview.name,price:preview.price,total:preview.total,result:won?'中标':'未中标',reason:won?'综合评分 '+Math.round(playerScore)+(o.awardTrust?'（含年度大奖信任 +8）':'')+'，领先 '+(winner?winner.name:'NPC')+' '+Math.round(npcScore):'综合评分 '+Math.round(playerScore)+'，低于 '+(winner?winner.name:'NPC')+' '+Math.round(npcScore)};m.keyAccountHistory.unshift(record);if(won){m.orders.unshift({id:'SO-'+o.id,customer:o.customer,productKey:o.productKey,productName:o.productName,qty:o.qty,unitPrice:preview.price,total:preview.total,monthsLeft:preview.months,status:'open',keyAccount:true});m.relations=Math.min(100,m.relations+2);m.awareness=Math.min(100,m.awareness+1);setPlayerShare(state,Math.min(60,m.share+2));if(winner)winner.share=Math.max(0,winner.share-.5)}else{m.relations=Math.max(-20,m.relations-1);if(winner){winner.asset=Math.round(winner.asset+preview.total*.15);winner.share=Math.min(35,winner.share+.5)}}if(winner)normalizeShares(m);m.keyAccount=null;return {ok:true,won:won,message:won?'报价中标，'+(winner?winner.name:'对手')+' 丢单，大客户订单已进入交付队列（份额 +2%）':'本轮未中标，'+(winner?winner.name:'对手')+' 拿走合同，谈判记录已归档'}}
+  function bidKeyAccount(state,planId){var m=keyAccountState(state),o=m.keyAccount,preview=keyAccountPreview(state,planId);if(!o||!preview)return {ok:false,message:'当前没有可报价的大客户商机'};if(preview.margin<10)return {ok:false,message:'报价毛利率低于 10%，无法提交'};var product= o.productKey.indexOf('o:')===0?ownProduct(state,o.productKey.slice(2)):null,
+      // P1-A7（2026-11-30 修复审查）：愤然辞职者出身的「大客户信任 +6」此前只写不读——开局选择页承诺了却从不生效。
+      // 与 awardTrust（年度大奖信任 +8）同口径，计入综合评分并在落败/中标原因里注明。
+      _originTrust=Math.round(Number(state.progression&&state.progression.origin&&state.progression.origin.keyAccountBonus)||0),
+      playerScore=62+preview.chance-48+(product&&product.score?Math.round((product.score-60)*.5):0)+productStandardBonus(state,product)+(o.awardTrust?8:0)+_originTrust+(100-o.roll)/10,
+      _trustNote=(o.awardTrust?'（含年度大奖信任 +8）':'')+(_originTrust>0?'（含行业人脉 +'+_originTrust+'）':''),topBid=o.npcBids.reduce(function(best,x){var npc=m.competitors.find(function(c){return c.name===x.name}),score=x.score+(npc?npc.techLicense:0);return !best||score>best.score?{name:x.name,score:score}:best},null),npcScore=topBid?topBid.score:0,winner=topBid?m.competitors.find(function(c){return c.name===topBid.name}):null,won=playerScore>=npcScore,record={date:state.year+'年'+state.month+'月',customer:o.customer,product:o.productName,plan:preview.name,price:preview.price,total:preview.total,result:won?'中标':'未中标',reason:won?'综合评分 '+Math.round(playerScore)+_trustNote+'，领先 '+(winner?winner.name:'NPC')+' '+Math.round(npcScore):'综合评分 '+Math.round(playerScore)+'，低于 '+(winner?winner.name:'NPC')+' '+Math.round(npcScore)};m.keyAccountHistory.unshift(record);if(won){m.orders.unshift({id:'SO-'+o.id,customer:o.customer,productKey:o.productKey,productName:o.productName,qty:o.qty,unitPrice:preview.price,total:preview.total,monthsLeft:preview.months,status:'open',keyAccount:true});m.relations=Math.min(100,m.relations+2);m.awareness=Math.min(100,m.awareness+1);setPlayerShare(state,Math.min(60,m.share+2));if(winner)winner.share=Math.max(0,winner.share-.5)}else{m.relations=Math.max(-20,m.relations-1);if(winner){winner.asset=Math.round(winner.asset+preview.total*.15);winner.share=Math.min(35,winner.share+.5)}}if(winner)normalizeShares(m);m.keyAccount=null;return {ok:true,won:won,message:won?'报价中标，'+(winner?winner.name:'对手')+' 丢单，大客户订单已进入交付队列（份额 +2%）':'本轮未中标，'+(winner?winner.name:'对手')+' 拿走合同，谈判记录已归档'}}
   function declineKeyAccount(state){var m=keyAccountState(state),o=m.keyAccount;if(!o)return {ok:false,message:'当前没有可放弃的商机'};m.keyAccountHistory.unshift({date:state.year+'年'+state.month+'月',customer:o.customer,product:o.productName,plan:'未报价',price:0,total:0,result:'已放弃',reason:'主动保留现金与库存'});m.keyAccount=null;return {ok:true,message:'已放弃本轮大客户商机'}}
   function settleKeyAccount(state,notices){var m=keyAccountState(state),o=m.keyAccount;if(o&&--o.monthsLeft<=0){m.keyAccountHistory.unshift({date:state.year+'年'+state.month+'月',customer:o.customer,product:o.productName,plan:'未报价',price:0,total:0,result:'已过期',reason:'报价窗口关闭'});m.keyAccount=null;notices.push(o.customer+'大客户商机已过期')}ensureKeyAccount(state)}
   function settleSalesShare(state){var m=state.market;if(!m.totalRevenue)return;var date=state.year+'年'+state.month+'月',records=m.agencies.concat(((state.operations||{}).products)||[]),player=records.reduce(function(sum,p){var row=(p.salesHistory||[]).find(function(x){return x.date===date});return sum+(row?row.revenue:0)},0),rivals=m.competitors.reduce(function(sum,c){return sum+(c.monthlyRevenue||0)},0);if(!player&&!rivals)return;var target=Math.min(60,player/(player+rivals)*100),change=player?Math.max(-.4,Math.min(.6,(target-m.share)*.04)):-Math.min(.4,Math.max(.1,m.share*.04));setPlayerShare(state,Math.round((m.share+change)*10)/10);m.competitors.forEach(function(c){if(c.profitHistory[0])c.profitHistory[0].share=c.share})}
@@ -3817,7 +3954,17 @@ row.licensees=survivors;var mode=patentModes[row.strategy]||patentModes.closed;i
   // 它看中你某款自研产品的评审分，提出按批发价包销 N 件/月 × 12 月。
   // 玩家可拒绝（嫌压价）或接受（稳定出货渠道）。走独立结算通道 npcAgency，
   // 不碰 dealers / setPlayerShare（份额守恒断言零接触）。
-  function npcAgencyState(state){var m=ensure(state).market;if(!Array.isArray(m.npcAgencies))m.npcAgencies=[];if(!Array.isArray(m.npcAgencyHistory))m.npcAgencyHistory=[];if(!Array.isArray(m.npcAgencyOffers))m.npcAgencyOffers=[];if(!Number.isFinite(m.npcAgencySeq))m.npcAgencySeq=0;return m}
+  function npcAgencyState(state){var m=ensure(state).market;if(!Array.isArray(m.npcAgencies))m.npcAgencies=[];if(!Array.isArray(m.npcAgencyHistory))m.npcAgencyHistory=[];if(!Array.isArray(m.npcAgencyOffers))m.npcAgencyOffers=[];if(!Number.isFinite(m.npcAgencySeq))m.npcAgencySeq=0;
+    // P1-A5 旧档迁移（2026-11-30 修复审查）：修复前签约的包销记录 unitPrice 存的是「售价×rate」（结算再乘一次 rate → 少付）。
+    // 判定依据：旧口径记录满足 unitPrice === round(产品售价×rate)（它来自预览的 q.unit），新口径记录 unitPrice === 产品售价。
+    // 只有满足旧口径等式的才除回售价——不能无条件除，否则新签的记录会被改坏。price 取不到时不动。
+    m.npcAgencies.forEach(function(a){
+      if(!a||a.status==='retired'||!Number.isFinite(a.unitPrice)||!Number.isFinite(a.rate)||a.rate<=0)return;
+      var product=ownProduct(state,a.productId),price=product?Number(product.price):NaN;
+      if(!Number.isFinite(price)||price<=0)return;
+      if(a.unitPrice!==price&&Math.abs(a.unitPrice-Math.round(price*a.rate))<=1)a.unitPrice=price;
+    });
+    return m}
   var NPC_AGENCY_RATE=.76,NPC_AGENCY_MIN_SCORE=24,NPC_AGENCY_MARGIN=.12;
   function npcAgencyEligible(state,product){return !!(product&&product.status!=='retired'&&(product.review&&product.review.total||0)>=NPC_AGENCY_MIN_SCORE)}
   // 邀约生成：每 4 个月一次，评估资产最雄厚的 1-2 家未合作 NPC 发起。
@@ -3872,7 +4019,10 @@ row.licensees=survivors;var mode=patentModes[row.strategy]||patentModes.closed;i
     if(!q.ok)return q;
     var m=state.market;
     q.offer.status='accepted';
-    m.npcAgencies.unshift({id:q.offer.id,npcId:q.offer.npcId,npcName:q.offer.npcName,productId:q.offer.productId,productName:q.offer.productName,quota:q.quota,rate:q.offer.rate,unitPrice:q.unit,monthsLeft:q.months,missed:0,fulfilled:0,sold:0,revenue:0,lastRevenue:0});
+    // P1-A5（2026-11-30 修复审查）：unitPrice 必须存「产品售价」而非预览的 q.unit（= 售价×rate）。
+    // 结算 channelSaleQuote 会再乘一次 rate，旧写法等于 售价×rate² —— 预览承诺 20746/月，实结 17012（少 18%）。
+    // 经销商路径（signDealer → d.unitPrice = price）一直是对的，这里对齐它。
+    m.npcAgencies.unshift({id:q.offer.id,npcId:q.offer.npcId,npcName:q.offer.npcName,productId:q.offer.productId,productName:q.offer.productName,quota:q.quota,rate:q.offer.rate,unitPrice:q.product.price,monthsLeft:q.months,missed:0,fulfilled:0,sold:0,revenue:0,lastRevenue:0});
     m.npcAgencyHistory.unshift({date:state.year+'年'+state.month+'月',npc:q.offer.npcName,product:q.offer.productName,action:'签约',quota:q.quota,rate:q.offer.rate});
     m.npcAgencyHistory=m.npcAgencyHistory.slice(0,24);
     return {ok:true,message:q.offer.npcName+' 开始包销《'+q.offer.productName+'》',preview:q}
@@ -3999,7 +4149,8 @@ row.licensees=survivors;var mode=patentModes[row.strategy]||patentModes.closed;i
   Object.assign(window.MarketGame,{storeDemandFactor:storeDemandFactor,storeForm:storeForm});
   // NPC 自研产品的反向代理与单产品收购。
   Object.assign(window.MarketGame,{npcProductAgencyOffers:npcProductAgencyOffers,npcProductAgencyPreview:npcProductAgencyPreview,signNpcProductAgency:signNpcProductAgency,npcProductAcquisitionPreview:npcProductAcquisitionPreview,acquireNpcProduct:acquireNpcProduct,npcProductStrategies:npcProductStrategies,npcProductStrategy:npcProductStrategy,npcReactionPreview:npcReactionPreview});
-  Object.assign(window.MarketGame,{agencyServiceCost:agencyServiceCost});
+  // 2026-11-30：contestCooldownMonths 此前未导出，app.js:1214 的争夺客户确认框直接显示「undefined 个月内不可再争夺」
+  Object.assign(window.MarketGame,{agencyServiceCost:agencyServiceCost,contestCooldownMonths:contestCooldownMonths});
 })();
 ;
 
@@ -4064,7 +4215,7 @@ row.licensees=survivors;var mode=patentModes[row.strategy]||patentModes.closed;i
     var arrears=loan.principalArrears||0,principal=Math.min(loan.remaining,arrears+(loan.monthsLeft>1?loan.principalPart:loan.remaining)),interest=Math.ceil(loan.remaining*loan.rate/12)+(loan.interestArrears||0);
     return {principal:principal,interest:interest,total:principal+interest};
   }
-  function ensure(state){if(!state.companyFinance)state.companyFinance={loan:null,creditHistory:0,missedPayments:0,stocks:Object.keys(stockDefs).map(function(id){return Object.assign({id:id,holding:0,cost:0,change:0},stockDefs[id])}),trades:[],receivables:[],financeHistory:[],cashHistory:[],stockEvent:null,stockEvents:[],publicCompany:null,safetyCash:150000,monthlyFixedCost:0,budget:{active:null,last:null,history:[]}};var f=state.companyFinance;if(!Array.isArray(f.stocks))f.stocks=Object.keys(stockDefs).map(function(id){return Object.assign({id:id,holding:0,cost:0,change:0},stockDefs[id])});if(!Array.isArray(f.trades))f.trades=[];if(!Array.isArray(f.receivables))f.receivables=[];if(!Array.isArray(f.financeHistory))f.financeHistory=[];if(!Array.isArray(f.cashHistory))f.cashHistory=[];if(!Array.isArray(f.nameHistory))f.nameHistory=[];if(!f.governance)f.governance={pending:[],history:[],seq:0,lastGeneratedMonth:state.months||0,processedThisMonth:0};if(!Array.isArray(f.governance.pending))f.governance.pending=[];if(!Array.isArray(f.governance.history))f.governance.history=[];if(!Number.isFinite(f.governance.seq))f.governance.seq=0;if(!Number.isFinite(f.governance.lastGeneratedMonth))f.governance.lastGeneratedMonth=-1;if(!Number.isFinite(f.governance.processedThisMonth))f.governance.processedThisMonth=0;if(!Array.isArray(f.stockEvents))f.stockEvents=[];if(!Array.isArray(f.wealthHoldings))f.wealthHoldings=[];if(!Array.isArray(f.wealthHistory))f.wealthHistory=[];if(!Number.isFinite(f.wealthIncome))f.wealthIncome=0;if(!f.acquisitionDiligence||typeof f.acquisitionDiligence!=='object')f.acquisitionDiligence={};if(!Array.isArray(f.equityInvestments))f.equityInvestments=[];if(!Array.isArray(f.acquisitions))f.acquisitions=[];f.acquisitions.forEach(function(x){if(!integrationDefs[x.integrationRole])x.integrationRole=x.id==='chenxing'?'research':x.id==='hualian'?'supply':'market';if(!Array.isArray(x.integrationHistory))x.integrationHistory=[]});if(!Array.isArray(f.investmentHistory))f.investmentHistory=[];if(!Number.isFinite(f.investmentIncome))f.investmentIncome=0;if(!f.overseasRelations||typeof f.overseasRelations!=='object')f.overseasRelations={};if(!f.overseasVisits||typeof f.overseasVisits!=='object')f.overseasVisits={};if(!Array.isArray(f.overseasChannels))f.overseasChannels=[];if(!Array.isArray(f.overseasVentures))f.overseasVentures=[];if(!Array.isArray(f.overseasHistory))f.overseasHistory=[];if(!Number.isFinite(f.overseasIncome))f.overseasIncome=0;if(f.publicCompany&&!Array.isArray(f.publicCompany.history))f.publicCompany.history=[];if(!Array.isArray(f.publicSettlementQueue))f.publicSettlementQueue=[];if(!Number.isFinite(f.relistCooldown))f.relistCooldown=0;if(!f.budget)f.budget={active:null,last:null,history:[]};if(!Array.isArray(f.budget.history))f.budget.history=[];if(!f.office)f.office={plan:'startup',monthsLeft:12,deposit:officePlans.startup.deposit,rentCreditMonths:0,pending:null,arrears:0,expiryNotified:false,history:[]};if(!officePlans[f.office.plan])f.office.plan='startup';if(!Array.isArray(f.office.history))f.office.history=[];['monthsLeft','deposit','rentCreditMonths','arrears'].forEach(function(k){if(!Number.isSafeInteger(f.office[k])||f.office[k]<0)f.office[k]=0});if(!Number.isFinite(f.safetyCash))f.safetyCash=150000;if(!Number.isFinite(f.creditHistory))f.creditHistory=0;if(!Number.isFinite(f.missedPayments))f.missedPayments=0;if(!Number.isSafeInteger(f.propertyArrears)||f.propertyArrears<0)f.propertyArrears=0;if(f.loan){var loan=f.loan;['principalArrears','interestArrears'].forEach(function(k){if(!Number.isSafeInteger(loan[k])||loan[k]<0)loan[k]=0});loan.monthsLeft=Math.max(0,loan.monthsLeft);loan.principalArrears=Math.min(loan.remaining,loan.monthsLeft?loan.principalArrears:loan.remaining);loan.nextPayment=loan.payment=loanPayment(loan).total}return state}
+  function ensure(state){if(!state.companyFinance)state.companyFinance={loan:null,creditHistory:0,missedPayments:0,stocks:Object.keys(stockDefs).map(function(id){return Object.assign({id:id,holding:0,cost:0,change:0},stockDefs[id])}),trades:[],receivables:[],financeHistory:[],cashHistory:[],stockEvent:null,stockEvents:[],publicCompany:null,safetyCash:150000,monthlyFixedCost:0,budget:{active:null,last:null,history:[]}};var f=state.companyFinance;if(!Array.isArray(f.stocks))f.stocks=Object.keys(stockDefs).map(function(id){return Object.assign({id:id,holding:0,cost:0,change:0},stockDefs[id])});if(!Array.isArray(f.trades))f.trades=[];if(!Array.isArray(f.receivables))f.receivables=[];if(!Array.isArray(f.financeHistory))f.financeHistory=[];if(!Array.isArray(f.cashHistory))f.cashHistory=[];if(!Array.isArray(f.nameHistory))f.nameHistory=[];if(!f.governance)f.governance={pending:[],history:[],seq:0,lastGeneratedMonth:state.months||0,processedThisMonth:0};if(!Array.isArray(f.governance.pending))f.governance.pending=[];if(!Array.isArray(f.governance.history))f.governance.history=[];if(!Number.isFinite(f.governance.seq))f.governance.seq=0;if(!Number.isFinite(f.governance.lastGeneratedMonth))f.governance.lastGeneratedMonth=-1;if(!Number.isFinite(f.governance.processedThisMonth))f.governance.processedThisMonth=0;if(!Array.isArray(f.stockEvents))f.stockEvents=[];if(!Array.isArray(f.wealthHoldings))f.wealthHoldings=[];if(!Array.isArray(f.wealthHistory))f.wealthHistory=[];if(!Number.isFinite(f.wealthIncome))f.wealthIncome=0;if(!f.acquisitionDiligence||typeof f.acquisitionDiligence!=='object')f.acquisitionDiligence={};if(!Array.isArray(f.equityInvestments))f.equityInvestments=[];if(!Array.isArray(f.acquisitions))f.acquisitions=[];f.acquisitions.forEach(function(x){if(!integrationDefs[x.integrationRole])x.integrationRole=x.id==='chenxing'?'research':x.id==='hualian'?'supply':'market';if(!Array.isArray(x.integrationHistory))x.integrationHistory=[]});if(!Array.isArray(f.investmentHistory))f.investmentHistory=[];if(!Number.isFinite(f.investmentIncome))f.investmentIncome=0;if(!f.overseasRelations||typeof f.overseasRelations!=='object')f.overseasRelations={};if(!f.overseasVisits||typeof f.overseasVisits!=='object')f.overseasVisits={};if(!Array.isArray(f.overseasChannels))f.overseasChannels=[];if(!Array.isArray(f.overseasVentures))f.overseasVentures=[];if(!Array.isArray(f.overseasHistory))f.overseasHistory=[];if(!Number.isFinite(f.overseasIncome))f.overseasIncome=0;if(f.publicCompany&&!Array.isArray(f.publicCompany.history))f.publicCompany.history=[];if(!Array.isArray(f.publicSettlementQueue))f.publicSettlementQueue=[];if(!Number.isFinite(f.relistCooldown))f.relistCooldown=0;if(!f.budget)f.budget={active:null,last:null,history:[]};if(!Array.isArray(f.budget.history))f.budget.history=[];if(!f.office)f.office={plan:'startup',monthsLeft:12,deposit:officePlans.startup.deposit,rentCreditMonths:0,pending:null,arrears:0,expiryNotified:false,history:[]};if(!officePlans[f.office.plan])f.office.plan='startup';if(!Array.isArray(f.office.history))f.office.history=[];['monthsLeft','deposit','rentCreditMonths','arrears'].forEach(function(k){if(!Number.isSafeInteger(f.office[k])||f.office[k]<0)f.office[k]=0});if(!Number.isFinite(f.safetyCash))f.safetyCash=150000;if(!Number.isFinite(f.creditHistory))f.creditHistory=0;if(!Number.isFinite(f.missedPayments))f.missedPayments=0;if(!Number.isSafeInteger(f.propertyArrears)||f.propertyArrears<0)f.propertyArrears=0;if(!Number.isFinite(f.vatArrears)||f.vatArrears<0)f.vatArrears=0;if(f.loan){var loan=f.loan;['principalArrears','interestArrears'].forEach(function(k){if(!Number.isSafeInteger(loan[k])||loan[k]<0)loan[k]=0});loan.monthsLeft=Math.max(0,loan.monthsLeft);loan.principalArrears=Math.min(loan.remaining,loan.monthsLeft?loan.principalArrears:loan.remaining);loan.nextPayment=loan.payment=loanPayment(loan).total}return state}
   function companyNameStatus(state,name){var value=String(name||'').trim(),current=String(state.company||'').trim();if(value.length<2||value.length>24)return {ok:false,message:'公司名称需要 2—24 个字符',value:value};if(value.indexOf('中关村')>=0)return {ok:false,message:'公司名称不能包含“中关村”',value:value};if(value===current)return {ok:false,message:'新名称与当前公司名称相同',value:value};return {ok:true,message:'公司名称可以使用',value:value}}
   function renameCompany(state,name){var status=companyNameStatus(state,name);if(!status.ok)return status;ensure(state);var old=state.company,date=state.year+'年'+state.month+'月';state.company=status.value;state.companyFinance.nameHistory.unshift({date:date,from:old,to:status.value});state.companyFinance.nameHistory=state.companyFinance.nameHistory.slice(0,12);if(state.report&&Array.isArray(state.report.chronicle))state.report.chronicle.unshift({date:date,type:'公司',text:'公司由'+old+'更名为'+status.value});return {ok:true,message:'公司名称已修改为 '+status.value,value:status.value}}
   function governance(state){return ensure(state).companyFinance.governance}
@@ -4137,7 +4288,9 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
     if(!o.monthsLeft&&!o.pending&&!plan.own){
       // #20 到期逐月加剧：累计失效月数，驱动 officeEfficiency 由 0.85 向下限下滑，并给玩家可见提示。
       o.expiredMonths=(Number(o.expiredMonths)||0)+1;
-      if(!o.expiryNotified){o.expiryNotified=true;notices.push(plan.name+'租约到期，公司进入无址经营：已冻结招聘、新商业项目与新自研立项'+(ownedOfficeUnlocked(state)?'，可迁入自有总部免租':'，或先在园区买楼自建总部'))}
+      // P2（2026-11-30 修复审查）：通知必须与真实判据一致。冻结的条件是「到期 + 欠租」（officeLeaseBlocked），
+      // 而本分支只看到期——到期当月租金已付时，旧文案说「已冻结招聘」但实际没冻结，玩家被误导。
+      if(!o.expiryNotified){o.expiryNotified=true;notices.push(plan.name+'租约到期，公司进入无址经营：'+(o.arrears?'已欠租，冻结招聘、新商业项目与新自研立项':'按月续住中，办公效率下降、每月声望 -1；欠租后将冻结招聘与新项目')+(ownedOfficeUnlocked(state)?'，可迁入自有总部免租':'，或先在园区买楼自建总部'))}
       else if(o.expiredMonths===2)notices.push(plan.name+'办公效率因租约长期失效开始下滑');
       else if(o.expiredMonths>=3&&o.expiredMonths%3===0)notices.push(plan.name+'办公效率持续下滑（租约已失效 '+o.expiredMonths+' 个月）');
       // 无址经营的持续代价：每月 -1 声望，堵住"拖着不续租零成本"。
@@ -4306,7 +4459,9 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
   function overseasIncomeQuote(state){var f=(state.companyFinance||{});var income=0;
     // P2 出海合规备案（2026-09-24）：持证后海外回款 +8%
     var overseasBonus=(window.ReportGame&&ReportGame.hasLicense&&ReportGame.hasLicense(state,'overseas'))?1.08:1;
-    (f.overseasChannels||[]).forEach(function(x){income+=overseasMonthly(state,x.id)});(f.overseasVentures||[]).forEach(function(x){income+=Math.round(overseasMonthly(state,x.id)*2.2)});return Math.round(income*overseasBonus)}
+    // P1-A7（2026-11-30 修复审查）：归国投资者出身的「海外收益 +15%」此前只写不读——开局选择页承诺了却从不生效。
+    var originBonus=Number(state.progression&&state.progression.origin&&state.progression.origin.overseasBonus)||1;
+    (f.overseasChannels||[]).forEach(function(x){income+=overseasMonthly(state,x.id)});(f.overseasVentures||[]).forEach(function(x){income+=Math.round(overseasMonthly(state,x.id)*2.2)});return Math.round(income*overseasBonus*originBonus)}
   // ── 现实对齐①（2026-09-24）：简化税制 + 高新技术企业认定 ──────────────────
   // 真实公司两笔最大的"政府账"：
   // ① 增值税（简化）：月销售额 ×3% 计提（小规模纳税人档）——真实税负的代理值，
@@ -4355,8 +4510,13 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
     var TAXABLE=['项目回款','产品销售','应收回款','地产租金','物业租金','广告位净收款','渠道零售','专利收益','许可费'];
     var sales=TAXABLE.reduce(function(n,key){return n+((last.inflow&&last.inflow[key])||0)},0);
     var vat=Math.round(sales*TAX_VAT_RATE/10)*10;
-    var relief=(state.companyFinance&&state.companyFinance.hnte&&state.companyFinance.hnte.valid&&last.net>0)?Math.round(last.net*HNTE_INCOME_RELIEF/10)*10:0;
-    return {sales:sales,vat:vat,relief:relief};
+    // P1-A2（2026-11-30）：返还基数用「上月经营净额」而非 last.net——后者是全部现金净额，
+    // 上月借 100 万则 net 为正且巨大，下月白得 19,800 返还。经营净额 = 经营流入 − 全部支出；旧行现算。
+    var opNet=Cash.rowOperating(last).net;
+    var relief=(state.companyFinance&&state.companyFinance.hnte&&state.companyFinance.hnte.valid&&opNet>0)?Math.round(opNet*HNTE_INCOME_RELIEF/10)*10:0;
+    // P2-c：预览口径含结转的欠税，供月结预览使用（due = 本月 vat + 上月结转欠税）
+    var arrears=Number(state.companyFinance&&state.companyFinance.vatArrears)||0;
+    return {sales:sales,vat:vat,relief:relief,operatingNet:opNet,vatArrears:arrears,due:vat+arrears};
   }
   function settleTax(state,notices){
     ensure(state);
@@ -4364,8 +4524,12 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
     if(!((state.report&&state.report.months)||[]).length)return;
     // 增值税：只对「应税销售行为」征收（修复：初版用 income 全额，把银行放款/上市融资/
     // 资产出售/成就奖励全算进税基——真实增值税不对融资与资产处置征收）。口径见 taxQuote。
-    if(q.vat>0&&state.cash>=q.vat)Cash.change(state,-q.vat,'增值税');
-    else if(q.vat>0)notices.push('增值税 '+q.vat.toLocaleString()+' 元暂欠（现金不足）');
+    // P2-c（2026-11-30 修复审查）：旧写法现金不足时只发通知、欠税不入账、次月也不再追——税单直接消失。
+    // 现在欠税记入 vatArrears，次月与当月税一并缴纳；仍不足则继续累欠。预览（taxQuote.due）同口径。
+    var _arrear=Number(f.vatArrears)||0,_due=q.vat+_arrear;
+    if(_due>0&&state.cash>=_due){if(_arrear)Cash.change(state,-_arrear,'增值税补缴');if(q.vat)Cash.change(state,-q.vat,'增值税');f.vatArrears=0}
+    else if(_due>0){f.vatArrears=_due;notices.push('增值税 '+_due.toLocaleString()+' 元暂欠（现金不足，将结转下月一并缴纳）')}
+    else f.vatArrears=0;
     // 高新年审：每年 1 月复核研发占比，不达标即失效
     if(h&&h.valid&&state.month===1){
       if(rndSpendRatio(state)<HNTE_RND_RATIO){h.valid=false;notices.push('高新技术企业资格失效：研发占比降至 '+Math.round(rndSpendRatio(state)*1000)/10+'%（需 ≥5%）');}
@@ -4374,14 +4538,29 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
     // 高新所得税返还：持证期间月结净利 +2%（口径在 taxQuote）
     if(q.relief>0)Cash.change(state,q.relief,'高新税收优惠');
   }
+  // 空转支出报价（纯读；2026-11-30 修复审查 P1-A8 抽出）。
+  // 早期挂机压迫感（2026-11-29）：开局 12 个月宽限期后，若仍零营收、零完成项目、零自研且零自有楼宇，
+  // 产生月度「空转合规与场地维护费」，将纯挂机破产周期从 14 年压回 ~5-6 年；任何活跃经营路线零影响。
+  // P1-A8 修正：①旧判定漏了「在手商业项目」与「在手订单」——刚接了项目还没交付就被判无主营业务；
+  //            ②此前没有 quote、也不进月结预览，弹窗的「预计结算后现金」每月比实结多报。
+  function idleFeeQuote(state){
+    var months=state.months||0;
+    var active=(state.market&&state.market.totalRevenue>0)
+      ||(state.history||[]).some(function(x){return x&&x.ok})
+      ||!!(state.operations&&state.operations.project)
+      ||((state.operations&&state.operations.products&&state.operations.products.length)>0)
+      ||!!state.current                                   // 在手商业项目（进行中即视为活跃）
+      ||((state.market&&state.market.orders||[]).some(function(o){return o&&(o.status==='open'||o.status==='overdue')}))  // 在手订单
+      ||((state.estate&&state.estate.lots)||[]).some(function(l){return l&&l.owner==='player'&&l.floors>0});
+    if(months<12||active)return 0;
+    var era=window.ProgressionGame&&ProgressionGame.priceIndex?ProgressionGame.priceIndex(state.year):1;
+    return Math.round(9000*era/100)*100;
+  }
   function settleMonth(state){ensure(state);var f=state.companyFinance,notices=[];settleTax(state,notices);notices=notices.concat(settleOffice(state),settlePublicCompany(state),settleInvestments(state));var property=propertyBill(state),leaseRent=((state.estate&&state.estate.leases)||[]).reduce(function(n,x){return n+x.rent},0),regionRent=window.EstateGame&&EstateGame.regionCost?EstateGame.regionCost(state):0,maintenance=property.current;
-    // 早期挂机压迫感（2026-11-29）：开局 12 个月宽限期后，若仍零营收、零完成项目、零自研且零自有楼宇，
-    // 产生月度「空转合规与场地维护费」，将纯挂机破产周期从 14 年压回 ~5-6 年；任何活跃经营路线零影响。
-    var _idle=(state.months||0)>=12&&!((state.market&&state.market.totalRevenue)>0)&&!(state.history||[]).some(function(x){return x&&x.ok})&&!(state.operations&&(state.operations.project||(state.operations.products&&state.operations.products.length)))&&!((state.estate&&state.estate.lots)||[]).some(function(l){return l&&l.owner==='player'&&l.floors>0});
-    if(_idle&&state.cash>0){
-      var _era=window.ProgressionGame&&ProgressionGame.priceIndex?ProgressionGame.priceIndex(state.year):1,
-        _idleFee=Math.min(state.cash,Math.round(9000*_era/100)*100);
-      if(_idleFee>0){Cash.change(state,-_idleFee,'公司空转支出');notices.push('长期无主营业务产生空转合规与维持费 '+_idleFee.toLocaleString()+' 元')}
+    var _idleFee=idleFeeQuote(state);
+    if(_idleFee>0&&state.cash>0){
+      _idleFee=Math.min(state.cash,_idleFee);
+      Cash.change(state,-_idleFee,'公司空转支出');notices.push('长期无主营业务产生空转合规与维持费 '+_idleFee.toLocaleString()+' 元');
     }if(f.relistCooldown>0)f.relistCooldown--;f.monthlyFixedCost=maintenance+officeRentBillable(state)+leaseRent+regionRent+(f.publicCompany?f.publicCompany.maintenance:0);f.receivables.forEach(function(item){if(item.status==='collected')return;if(item.status==='overdue'){item.overdueMonths++;return}item.dueMonths--;if(item.dueMonths>0)return;if(item.riskRoll>=item.reliability){item.status='overdue';item.overdueMonths=1;notices.push(item.customer+' 应收账款逾期 '+item.amount.toLocaleString()+' 元')}else{receive(state,item,item.amount,'按期回款');notices.push(item.customer+' 回款 '+item.amount.toLocaleString()+' 元')}});if(property.due){if(state.cash>=property.due){Cash.change(state,-property.due,"公司固定支出");f.propertyArrears=0;if(property.arrears)notices.push('物业欠费已补缴 '+property.arrears.toLocaleString()+' 元')}else{f.propertyArrears=property.due;state.rep=Math.max(0,state.rep-1);notices.push('物业维护费不足，公司声望 -1；累计欠费 '+property.due.toLocaleString()+' 元')}}
     if(f.loan){
       var loan=f.loan,due=loanPayment(loan);
@@ -4417,7 +4596,7 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
   window.CompanyGame.officeOwnSeats=officeOwnSeats;
   window.CompanyGame.ownedOfficeUnlocked=ownedOfficeUnlocked;
   var settleCompanyMonth=window.CompanyGame.settleMonth;
-  Object.assign(window.CompanyGame,{hnteStatus:hnteStatus,applyHnte:applyHnte,taxQuote:taxQuote,pledgePreview:pledgePreview,pledgeDeposit:pledgeDeposit,pledgeWithdraw:pledgeWithdraw},{stockTradePreview:stockTradePreview,stockTrend:stockTrend,settleStockDividends:settleStockDividends,overseasIncomeQuote:overseasIncomeQuote,investmentIncomeQuote:investmentIncomeQuote,stockDividendQuote:stockDividendQuote,settleMonth:function(state){var notices=settleCompanyMonth(state);stockStatus(state).available.forEach(function(s){recordStockPrice(state,s)});var dividend=settleStockDividends(state);if(dividend)notices.push('证券季度股息到账 '+dividend.toLocaleString()+' 元');return notices}});
+  Object.assign(window.CompanyGame,{hnteStatus:hnteStatus,applyHnte:applyHnte,taxQuote:taxQuote,pledgePreview:pledgePreview,pledgeDeposit:pledgeDeposit,pledgeWithdraw:pledgeWithdraw,idleFeeQuote:idleFeeQuote},{stockTradePreview:stockTradePreview,stockTrend:stockTrend,settleStockDividends:settleStockDividends,overseasIncomeQuote:overseasIncomeQuote,investmentIncomeQuote:investmentIncomeQuote,stockDividendQuote:stockDividendQuote,settleMonth:function(state){var notices=settleCompanyMonth(state);stockStatus(state).available.forEach(function(s){recordStockPrice(state,s)});var dividend=settleStockDividends(state);if(dividend)notices.push('证券季度股息到账 '+dividend.toLocaleString()+' 元');return notices}});
 })();
 ;
 
@@ -4727,12 +4906,18 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
     var holders=t.employees.filter(function(e){return e.equityGrant});
     if(!holders.length)return;
     var lastNet=((state.report&&state.report.months)||[])[0];
-    if(!lastNet||lastNet.net<=0)return;
-    var pool=Math.round(lastNet.net*EQUITY_SHARE*holders.length/10)*10;
+    // P1-A2（2026-11-30）：股权池按「上月经营净额」计提——旧值用 last.net（全部现金净额），
+    // 上月借 100 万则 3 名持有人白得 3 万股权激励。经营净额 = 经营流入 − 全部支出；旧行现算。
+    if(!lastNet)return;
+    var opNet=Cash.rowOperating(lastNet).net;
+    if(opNet<=0)return;
+    var pool=Math.round(opNet*EQUITY_SHARE*holders.length/10)*10;
     if(pool<=0)return;
     if(state.cash>=pool){Cash.change(state,-pool,'股权激励');
-      if(state.month%3===1)notices.push('股权激励池 '+pool.toLocaleString()+' 元（'+holders.length+' 名持有人）')}
-    t.equityPoolPaid=(t.equityPoolPaid||0)+pool;
+      if(state.month%3===1)notices.push('股权激励池 '+pool.toLocaleString()+' 元（'+holders.length+' 名持有人）');
+      // P2：累计额只在实付时增加（旧写法现金不足跳过扣款却仍累计，账实不符）
+      t.equityPoolPaid=(t.equityPoolPaid||0)+pool;
+    }
   }
   // ── 情感②（2026-09-24）：员工背景小传 ──────────────────
   // 纯读派生（hashText 确定性）：名字→籍贯/前东家/入行故事，不占存档、不随读档漂移。
@@ -4943,7 +5128,14 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
     if(!Array.isArray(r.annualGoals))r.annualGoals=[];
     // P2-3（2026-11-29 修复评审）：annual/licenseAudits 只增不减——43 年长局实测 annual 43 条 36KB。
     // UI 只消费 [0] 与按年 find（战略补选），12 年窗口足够；存量旧档在此统一收敛。
-    if(r.annual.length>12)r.annual=r.annual.slice(0,12);
+    // P2-b（2026-11-30）：封顶只应影响「存档体积」，不应影响「累计荣誉数」——评分明细 / 终局 / 成就 / 流派 / 里程碑
+    // 都在数 annual 里的奖项，12 年前拿的奖被裁掉后「年度荣誉」计 0 分、终局荣誉数最多 12。
+    // 做法：另设不封顶的 r.careerAwards 累计器（generateAnnual 时累加；旧档在此按现存 annual 一次性回填后封顶）。
+    if(r.annual.length>12){
+      if(!Number.isFinite(r.careerAwards))r.careerAwards=r.annual.reduce(function(n,x){return n+(Number(x&&x.playerAwards)||0)},0);
+      r.annual=r.annual.slice(0,12);
+    }
+    if(!Number.isFinite(r.careerAwards))r.careerAwards=r.annual.reduce(function(n,x){return n+(Number(x&&x.playerAwards)||0)},0);
     if(r.licenseAudits.length>12)r.licenseAudits=r.licenseAudits.slice(0,12);
     if(r.annualGoals.length>12)r.annualGoals=r.annualGoals.slice(0,12);
     if(!Array.isArray(r.strategyHistory))r.strategyHistory=[];
@@ -5009,8 +5201,21 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
     r.chronicle.unshift({date:state.year+'年1月',type:'牌照',text:'经营牌照年检'+(paid?'完成，缴费 '+fee.toLocaleString()+' 元':'未缴费，公司声望 -3')});
     return [paid?'经营牌照年度年检完成，缴费 '+fee.toLocaleString()+' 元':'经营牌照年检资金不足，公司声望 -3'];
   }
+  // 负债合计（纯读）：企业排名 / 终局净资产 / 净资产目标共用的唯一口径。
+  function liabilities(state){
+    var finance=state.companyFinance||{},talent=state.talent||{},estate=state.estate||{};
+    var leaseArrears=(estate.leases||[]).reduce(function(n,x){return n+(Number(x&&x.arrears)||0)},0);
+    return (Number(finance.propertyArrears)||0)+(finance.loan?(Number(finance.loan.remaining)||0)+(Number(finance.loan.interestArrears)||0):0)
+      +(Number(finance.office&&finance.office.arrears)||0)+(Number(estate.regionArrears)||0)+leaseArrears
+      +((Number(talent.ceo&&talent.ceo.arrears)||0)+((talent.employees)||[]).reduce(function(n,e){return n+(Number(e&&e.arrears)||0)},0));
+  }
   function companyRanking(state){
-    var m=state.market||{},finance=state.companyFinance||{},assets=window.CompanyGame&&window.CompanyGame.assets?window.CompanyGame.assets(state):{total:0},debt=(finance.propertyArrears||0)+(finance.loan?finance.loan.remaining+(finance.loan.interestArrears||0):0)+((state.talent&&state.talent.ceo&&state.talent.ceo.arrears)||0)+((state.talent&&state.talent.employees)||[]).reduce(function(n,e){return n+(e.arrears||0)},0),player={id:'player',name:state.company,identity:'玩家',asset:Math.max(0,Math.round((Number(state.cash)||0)+(assets.total||0)-debt)),share:Math.round(Number(m.share)||0),awareness:Math.round(Number(m.awareness)||0),relation:Math.round(Number(m.relations)||0)};
+    var m=state.market||{},finance=state.companyFinance||{},assets=window.CompanyGame&&window.CompanyGame.assets?window.CompanyGame.assets(state):{total:0},
+      // 负债口径（2026-11-30 修复审查 P2）：原扣除式漏了三笔欠费——办公欠租 office.arrears、区域欠费 regionArrears、租赁欠费 leases[].arrears，
+      // 三笔都是真实负债（月结会补扣、欠费月声望下降），漏扣会让企业净资产与排行榜被高估。
+      // 终局 totalAssets 直接复用本函数，修这一处即三处一致。
+      debt=liabilities(state),
+      player={id:'player',name:state.company,identity:'玩家',asset:Math.max(0,Math.round((Number(state.cash)||0)+(assets.total||0)-debt)),share:Math.round(Number(m.share)||0),awareness:Math.round(Number(m.awareness)||0),relation:Math.round(Number(m.relations)||0)};
     var rows=[player].concat((m.competitors||[]).map(function(c){return {id:c.id,name:c.name,identity:c.identity||'NPC 企业',asset:Math.max(0,Math.round(Number(c.asset)||0)),share:Math.round(Number(c.share)||0),awareness:Math.round(Number(c.awareness)||0),relation:Math.round(Number(c.relation)||0)}}));
     return rows.sort(function(a,b){return b.asset-a.asset||b.share-a.share||b.awareness-a.awareness}).map(function(x,i){x.rank=i+1;return x});
   }
@@ -5117,7 +5322,11 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
   }
   function generateAnnual(state,year){
     var r=ensure(state).report,existing=r.annual.find(function(x){return x.year===year});if(existing){r.lastAnnualYear=year;return existing}
-    var awards=productAwards(state,year),dealers=distributorRanking(state,year),playerAwards=awards.filter(function(a){return a.winner.identity==='玩家'}).length+(dealers[0].identity==='玩家'?1:0),months=r.months.filter(function(m){return m.year===year}),repGain=0,result={year:year,awards:awards,distributors:dealers,playerAwards:playerAwards,revenue:months.reduce(function(n,m){return n+m.income},0),net:months.reduce(function(n,m){return n+m.net},0),presented:false};
+    var awards=productAwards(state,year),dealers=distributorRanking(state,year),playerAwards=awards.filter(function(a){return a.winner.identity==='玩家'}).length+(dealers[0].identity==='玩家'?1:0),months=r.months.filter(function(m){return m.year===year}),repGain=0;
+    // P1-A2（2026-11-30）：年报「年度营业收入」改用经营口径——旧值把贷款/融资/卖楼算进营收，借钱即"营收暴涨"。
+    // grossIncome 保留全部流入；net 仍是现金净额（与账必平一致）。
+    var _opInc=months.reduce(function(n,m){return n+Cash.rowOperating(m).income},0);
+    var result={year:year,awards:awards,distributors:dealers,playerAwards:playerAwards,revenue:_opInc,grossIncome:months.reduce(function(n,m){return n+m.income},0),net:months.reduce(function(n,m){return n+m.net},0),presented:false};
     awards.forEach(function(award){
       var winner=award.winner;if(!winner.id)return;
       var source=winner.source,record=source==='npc'?(state.market.npcReleases||[]).find(function(p){return p.id===winner.id}):source==='agency'?(state.market.agencies||[]).find(function(p){return p.id===winner.id}):(((state.operations||{}).products)||[]).find(function(p){return p.id===winner.id});
@@ -5133,7 +5342,7 @@ function resolveGovernance(state,id,choice){var preview=governancePreview(state,
       else if(award.title==='最佳口碑奖'){if(source==='own'){record.maintenanceAwardDiscount=true;record.lifecycleBonusMonths=12}else if(source==='npc'){var owner=(state.market.competitors||[]).find(function(c){return c.id===record.npcId});if(owner)owner.awareness=Math.min(100,(owner.awareness||0)+2);record.lifecycleBonusYears=1;award.effect='销售期 +1 年 · NPC 品牌知名度 +2'}}
     });
     if(dealers[0].identity==='玩家'){repGain+=4;state.market.dealerAwardMonths=12}else if(dealers[0].identity!=='空缺'){var dealer=(state.market.competitors||[]).find(function(c){return c.name===dealers[0].name});if(dealer){dealer.awareness=Math.min(100,(dealer.awareness||0)+4);dealer.relation=Math.min(100,(dealer.relation||0)+4)}}
-    result.repGain=Math.max(0,Math.min(100,(state.rep||0)+repGain)-(state.rep||0));r.annual.unshift(result);r.annual=r.annual.slice(0,12);r.lastAnnualYear=year;r.chronicle.unshift({date:year+'年12月',type:'年度',text:'年度评选揭晓，'+state.company+'获得 '+playerAwards+' 项荣誉'});// 年代短评（2026-09-25 设计完善）：年报不只是数字——给一句业界背景让玩家知道今年的大势
+    result.repGain=Math.max(0,Math.min(100,(state.rep||0)+repGain)-(state.rep||0));if(!Number.isFinite(r.careerAwards))r.careerAwards=r.annual.reduce(function(n,x){return n+(Number(x&&x.playerAwards)||0)},0);r.careerAwards+=playerAwards;r.annual.unshift(result);r.annual=r.annual.slice(0,12);r.lastAnnualYear=year;r.chronicle.unshift({date:year+'年12月',type:'年度',text:'年度评选揭晓，'+state.company+'获得 '+playerAwards+' 项荣誉'});// 年代短评（2026-09-25 设计完善）：年报不只是数字——给一句业界背景让玩家知道今年的大势
 var industryBrief=[
  {from:1984,to:1990,line:'电脑走入机关单位与家庭，中关村电子一条街形成原始创新集群'},
  {from:1991,to:1996,line:'中文处理与世界接轨，国产 PC 走入普及元年'},
@@ -5173,6 +5382,8 @@ if(result.repGain)state.rep+=result.repGain;
     if(!active.monthsLeft){var record=r.strategyHistory.find(function(x){return x.year===active.sourceYear&&x.id===active.id&&x.status==='执行中'});if(record)record.status='已完成';r.lastStrategy=Object.assign({},active,{completed:state.year+'年'+state.month+'月'});r.strategy=null;effect+='；年度战略周期完成'}
     return [active.name+'：'+effect];
   }
+  // 累计年度荣誉数（纯读）：不受 annual 12 条封顶影响。评分明细 / 终局 / 成就 / 流派 / 里程碑统一读这里。
+  function careerAwards(state){var r=(state&&state.report)||{};return Number.isFinite(r.careerAwards)?r.careerAwards:(r.annual||[]).reduce(function(n,x){return n+(Number(x&&x.playerAwards)||0)},0)}
   function latest(state){return ensure(state).report.months[0]||null}
   // ── P2 报表互动化（2026-09-24）──
   // ① 年度自设目标：玩家设定次年营收/净利/份额目标，年末结算达成度给奖励（声望 + 现金加成挂 eraCash）。
@@ -5189,30 +5400,45 @@ if(result.repGain)state.rep+=result.repGain;
     r.annualGoal={year:state.year+1,kind:kind,value:kind==='share'?Math.min(60,v):Math.round(v),setAt:state.year+'年'+state.month+'月'};
     return {ok:true,message:(state.year+1)+' 年度目标已设定：'+({revenue:'营业收入',net:'净利润',share:'市场份额'}[kind])+' '+(kind==='share'?v+'%':'¥'+Math.round(v).toLocaleString())};
   }
-  function annualGoalStatus(state){
+  // 年度目标的实际值（经营口径）：revenue=经营流入，net=经营净额，share=当期份额。
+  // 2026-11-30 修复审查 P1-A2：旧实现用 months[].income / .net——那是「全部现金流入」，
+  // 贷款 / 融资 / 卖楼 / 押金退回全算在内，零经营收入只靠借款就能把目标刷到 90%。
+  function annualGoalActual(state,goal,months){
+    if(goal.kind==='share')return (state.market&&state.market.share)||0;
+    var pick=goal.kind==='net'?'net':'income';
+    return months.reduce(function(n,m){return n+Cash.rowOperating(m)[pick]},0);
+  }
+  function annualGoalStatus(state,opts){
     var r=ensure(state).report,goal=r.annualGoal;
     if(!goal)return null;
     if(goal.settled&&Number.isFinite(goal.actual))return {goal:goal,progress:Math.round(goal.actual/Math.max(1,goal.value)*100),actual:goal.actual,met:!!goal.met,pending:false};
     var year=goal.year,months=r.months.filter(function(m){return m.year===year});
-    if(!months.length)return {goal:goal,progress:0,actual:0,met:false,pending:true};
-    if(state.year<year)return {goal:goal,progress:Math.round(months.reduce(function(n,m){return n+m.income},0)/Math.max(1,goal.value)*100),actual:goal.kind==='share'?(state.market&&state.market.share||0):months.reduce(function(n,m){return n+(goal.kind==='net'?m.net:m.income)},0),met:false,pending:true};
-    // A-2（2026-11-29 修复评审）：目标年 1–11 月是「进行中」，不得按部分年收入提前判「未达成 · 声望 -1」
-    //（旧写法 state.year<year 为 false 即落到终判分支，1985 年 2 月就显示失败）。
-    if(state.year===year&&state.month!==12)return {goal:goal,progress:Math.round(months.reduce(function(n,m){return n+(goal.kind==='net'?m.net:m.income)},0)/Math.max(1,goal.value)*100),actual:goal.kind==='share'?(state.market&&state.market.share||0):months.reduce(function(n,m){return n+(goal.kind==='net'?m.net:m.income)},0),met:false,pending:true};
-    var actual=goal.kind==='share'?((state.market&&state.market.share)||0):months.reduce(function(n,m){return n+(goal.kind==='net'?m.net:m.income)},0);
+    // settling=true：结算语境（settleAnnualGoal 在 Cash.close 之前调用，此时 12 月行尚未入账，不能因此判成进行中）
+    // 默认（展示语境）：目标年尚未开始，或 12 月月结还没做——提前终判会与随后的结算结果相反
+    var settling=!!(opts&&opts.settling);
+    var inProgress=state.year<year||(state.year===year&&!settling&&(state.month!==12||!months.some(function(m){return m.month===12})));
+    if(inProgress||(!months.length&&!settling)){
+      var soFar=annualGoalActual(state,goal,months);
+      return {goal:goal,progress:Math.round(soFar/Math.max(1,goal.value)*100),actual:soFar,met:false,pending:true};
+    }
+    var actual=annualGoalActual(state,goal,months);
     return {goal:goal,progress:Math.round(actual/Math.max(1,goal.value)*100),actual:actual,met:actual>=goal.value,pending:false};
   }
   function settleAnnualGoal(state){
     var r=ensure(state).report,goal=r.annualGoal;
     // 月份守卫：只在目标年 12 月结算——只看年份会在 3 月就按部分收入误判"未达成"并锁死 settled。
     if(!goal||state.year<goal.year||state.month!==12)return [];
-    var status=annualGoalStatus(state);
+    // 结算语境：此时 Cash.close 尚未执行、12 月行还没入账，必须走终判而非「进行中」
+    var status=annualGoalStatus(state,{settling:true});
     if(status.pending||goal.settled)return [];
     // A-3（2026-11-29）：结算已移到 Cash.close 之前，此时 r.months 还没有 12 月行——
-    // 把 12 月在途流水（cashbook.pending）并入判定，否则回到旧 P0-1「漏算 12 月」。
-    // revenue 类只算流入（amount>0），net 类按净额；share 类无流水依赖，直接用当期份额。
+    // 把 12 月在途流水并入判定，否则回到旧 P0-1「漏算 12 月」。
+    // P1-A2（2026-11-30）：在途也按经营口径——revenue 只计非经营的负数不算、非经营流入不计；net 取经营净额。
     if(goal.kind!=='share'&&state.cashbook&&Array.isArray(state.cashbook.pending)){
-      var inflight=state.cashbook.pending.reduce(function(n,t){return n+(goal.kind==='net'?t.amount:Math.max(0,t.amount))},0);
+      var inflight=state.cashbook.pending.reduce(function(n,t){
+        if(Cash.NON_OPERATING_INFLOW[t.category])return n;
+        return n+(goal.kind==='net'?t.amount:Math.max(0,t.amount));
+      },0);
       status.actual=Math.round(status.actual+inflight);
       status.progress=Math.round(status.actual/Math.max(1,goal.value)*100);
       status.met=status.actual>=goal.value;
@@ -5241,7 +5467,7 @@ if(result.repGain)state.rep+=result.repGain;
     if(d1<-.15&&d2<-.15)return {type:'margin-decline',text:'经营预警：近 3 个月毛利连续下滑超过 15%，建议核查成本结构与定价策略'};
     return null;
   }
-  window.ReportGame={licenseDefs:licenseDefs,annualStrategies:annualStrategies,ensure:ensure,hasLicense:hasLicense,buyLicense:buyLicense,licenseMultiplier:licenseMultiplier,licenseDemandBonus:licenseDemandBonus,settleLicenses:settleLicenses,companyRanking:companyRanking,recordRanking:recordRanking,recordMonth:recordMonth,trimLongRunHistory:trimLongRunHistory,generateAnnual:generateAnnual,annualStrategyPreview:annualStrategyPreview,chooseAnnualStrategy:chooseAnnualStrategy,settleAnnualStrategy:settleAnnualStrategy,latest:latest,setAnnualGoal:setAnnualGoal,annualGoalStatus:annualGoalStatus,settleAnnualGoal:settleAnnualGoal,settleAnniversary:settleAnniversary,marginAlert:marginAlert};
+  window.ReportGame={licenseDefs:licenseDefs,annualStrategies:annualStrategies,ensure:ensure,hasLicense:hasLicense,buyLicense:buyLicense,licenseMultiplier:licenseMultiplier,licenseDemandBonus:licenseDemandBonus,settleLicenses:settleLicenses,liabilities:liabilities,careerAwards:careerAwards,companyRanking:companyRanking,recordRanking:recordRanking,recordMonth:recordMonth,trimLongRunHistory:trimLongRunHistory,generateAnnual:generateAnnual,annualStrategyPreview:annualStrategyPreview,chooseAnnualStrategy:chooseAnnualStrategy,settleAnnualStrategy:settleAnnualStrategy,latest:latest,setAnnualGoal:setAnnualGoal,annualGoalStatus:annualGoalStatus,settleAnnualGoal:settleAnnualGoal,settleAnniversary:settleAnniversary,marginAlert:marginAlert};
 })();
 ;
 
@@ -5355,8 +5581,8 @@ if(result.repGain)state.rep+=result.repGain;
       {id:'portfolio-2',name:'同时经营 2 条业务线',desc:'在售自研与代理产品合计 2 款以上，或自有地块达到 2 处。',reward:40000,
         metric:function(s){return '在售 '+sellableCount(s)+' 款 · 自有地块 '+ownedLots(s).length+' 处'},test:function(s){return sellableCount(s)>=2||ownedLots(s).length>=2}},
       {id:'market-15',name:'打进市场主流',desc:'市场份额达到 15%、品牌知名度达到 40，或在年度评选中获奖 1 次。',reward:35000,
-        metric:function(s){var m=s.market||{};return '份额 '+(m.share||0)+'%/15% · 知名度 '+(m.awareness||0)+'/40 · 获奖 '+((s.report||{}).annual||[]).reduce(function(n,x){return n+(x.playerAwards||0)},0)+' 次'},
-        test:function(s){var m=s.market||{};return (m.share||0)>=15||(m.awareness||0)>=40||((s.report||{}).annual||[]).some(function(x){return (x.playerAwards||0)>0})}},
+        metric:function(s){var m=s.market||{};return '份额 '+(m.share||0)+'%/15% · 知名度 '+(m.awareness||0)+'/40 · 获奖 '+((window.ReportGame&&ReportGame.careerAwards?ReportGame.careerAwards(s):((s.report||{}).annual||[]).reduce(function(n,x){return n+(x.playerAwards||0)},0)))+' 次'},
+        test:function(s){var m=s.market||{};return (m.share||0)>=15||(m.awareness||0)>=40||((window.ReportGame&&ReportGame.careerAwards?ReportGame.careerAwards(s):((s.report||{}).annual||[]).reduce(function(n,x){return n+(x.playerAwards||0)},0)))>0}},
       {id:'net-worth-2',name:'净资产跨过规模线',desc:'现金、房产、存货与投资合计达到 '+money0(GOAL_NET_WORTH_2)+' 元。',reward:45000,
         metric:function(s){return money0(netWorth(s))+' / '+money0(GOAL_NET_WORTH_2)+' 元'},test:function(s){return netWorth(s)>=GOAL_NET_WORTH_2}}
     ]},
@@ -5846,7 +6072,7 @@ if(event.id==='zgc-computer-festival'&&choice==='exhibit'){if(!state.progression
     if(state.estate.lots.some(function(x){return x.owner==='player'&&x.floors}))addMilestone(state,'building','建成首栋自有楼宇');
     if(state.operations.products.length)addMilestone(state,'product','首款自研产品上市');
     if(state.market.totalRevenue>=1000000)addMilestone(state,'revenue','累计销售收入突破百万元');
-    if(state.report.annual.some(function(x){return x.playerAwards>0}))addMilestone(state,'award','首次获得年度行业荣誉');
+    if((window.ReportGame&&ReportGame.careerAwards?ReportGame.careerAwards(state):state.report.annual.some(function(x){return x.playerAwards>0})))addMilestone(state,'award','首次获得年度行业荣誉');
     if(state.companyFinance&&state.companyFinance.publicCompany)addMilestone(state,'listed','完成公司上市');
   }
   function totalAssets(state){if(window.ReportGame&&ReportGame.companyRanking)return ReportGame.companyRanking(state).find(function(x){return x.identity==='玩家'}).asset;var property=state.estate.lots.filter(function(x){return x.owner==='player'}).reduce(function(n,x){return n+(x.floors?x.floors*360000:120000)},0),inventory=state.operations.products.reduce(function(n,x){return n+x.inventory*x.price*.6},0)+state.market.agencies.reduce(function(n,x){return n+x.inventory*x.cost},0),stocks=state.companyFinance.stocks.reduce(function(n,x){return n+x.holding*x.price},0);return Math.max(0,Math.round(state.cash+property+inventory+stocks))}
@@ -5855,13 +6081,17 @@ if(event.id==='zgc-computer-festival'&&choice==='exhibit'){if(!state.progression
   // 而这种打法在本公式下上限只有 50 分，永远拿不到任何称号——玩家若不知道，
   // 会在第 400 个月才发现自己一直在为错误的终局目标优化。
   var scoreTiers=[{rank:'时代领军者',min:85},{rank:'科技强企',min:70},{rank:'行业新锐',min:55},{rank:'创业幸存者',min:0}];
-  function scoreParts(state){var awards=((state.report||{}).annual||[]).reduce(function(n,x){return n+(x.playerAwards||0)},0),products=((state.operations||{}).products||[]).length;
+  function scoreParts(state){var awards=(window.ReportGame&&ReportGame.careerAwards?ReportGame.careerAwards(state):((state.report||{}).annual||[]).reduce(function(n,x){return n+(x.playerAwards||0)},0)),products=((state.operations||{}).products||[]).length;
     return [{name:'声望',value:Math.round((state.rep||0)*.3),max:30},{name:'能力',value:Math.round((state.ability||0)*.2),max:20},
       {name:'市场份额',value:Math.round(((state.market||{}).share||0)*.8),max:48},{name:'自研产品',value:Math.min(16,products*4),max:16},{name:'年度荣誉',value:Math.min(14,awards*3),max:14}]}
   function scorePreview(state){var parts=scoreParts(state),score=Math.max(0,Math.min(100,parts.reduce(function(n,x){return n+x.value},0))),tier=scoreTiers.find(function(t){return score>=t.min}),next=scoreTiers.filter(function(t){return t.min>score}).pop();
     return {score:score,rank:tier?tier.rank:'创业幸存者',nextRank:next?next.rank:null,gap:next?next.min-score:0,parts:parts}}
   function companyArchetype(state){
-    var prods=((state&&state.operations&&state.operations.products)||[]),listed=!!(state&&state.companyFinance&&state.companyFinance.publicCompany),share=(state&&state.market&&state.market.share)||0,lots=((state&&state.estate&&state.estate.lots)||[]).filter(function(l){return l&&l.owner==='player'&&l.floors>0}),completed=((state&&state.history)||[]).filter(function(x){return x&&x.ok}).length,assets=totalAssets(state),propVal=lots.reduce(function(n,l){return n+l.floors*360000},0);
+    var prods=((state&&state.operations&&state.operations.products)||[]),listed=!!(state&&state.companyFinance&&state.companyFinance.publicCompany),share=(state&&state.market&&state.market.share)||0,lots=((state&&state.estate&&state.estate.lots)||[]).filter(function(l){return l&&l.owner==='player'&&l.floors>0}),completed=((state&&state.history)||[]).filter(function(x){return x&&x.ok}).length,assets=totalAssets(state),
+    // P2（2026-11-30 修复审查）：地产占比原用名义值 Σ层数×360000，而 assets 随年代指数增长——
+    // 同样 3 块地各 4 层，名义占比从 1984 的 1.62 滑到 2026 的 0.29（<0.35 阈值），流派从 estate 变 pioneer。
+    // 改用 CompanyGame.assets 的真实地产估值（与净资产同口径）；公司层未加载时回退名义值。
+    propVal=(window.CompanyGame&&window.CompanyGame.assets?window.CompanyGame.assets(state).total:lots.reduce(function(a,l){return a+l.floors*360000},0));
     if(prods.length>=3&&listed&&share>=40)return {id:'empire',title:'全生态科技帝国',desc:'自研矩阵、资本市场与行业份额三线登顶，定义了一个时代。'};
     if(lots.length>=2&&assets>0&&propVal/assets>=.35)return {id:'estate',title:'中关村地产大亨',desc:'深耕园区土地与楼宇经营，以实业资产穿越数轮周期。'};
     if(prods.length){
@@ -5884,7 +6114,7 @@ if(event.id==='zgc-computer-festival'&&choice==='exhibit'){if(!state.progression
     if(flags.festivalExhibit)beats.push('亮相首届中关村电脑节');
     return (state.company||'本公司')+'以「'+orig+'」之姿起步，历经 '+(state.months||0)+' 个月经营，赢得「'+a.title+'」之誉。'+(topProd?'代表作《'+topProd.name+'》（评审 '+topProd.score+' 分）令人铭记；':'')+(beats.length?'关键节点上曾'+beats.slice(0,2).join('、')+'。':a.desc);
   }
-  function buildResult(state,outcome,reason){var p=ensure(state).progression,awards=state.report.annual.reduce(function(n,x){return n+x.playerAwards},0),assets=totalAssets(state),preview=scorePreview(state),score=preview.score,rank=preview.rank,arch=companyArchetype(state),bio=companyBiography(state,arch);return {outcome:outcome,reason:reason,year:state.year,month:state.month,months:state.months,score:score,rank:rank,archetype:arch,biography:bio,industryRank:Math.max(1,8-Math.floor(score/14)),cash:Math.round(state.cash),assets:assets,rep:state.rep,ability:state.ability,staff:state.staff,share:Math.round(state.market.share),products:state.operations.products.length,awards:awards,milestones:p.milestones.slice()}}
+  function buildResult(state,outcome,reason){var p=ensure(state).progression,awards=(window.ReportGame&&ReportGame.careerAwards?ReportGame.careerAwards(state):state.report.annual.reduce(function(n,x){return n+x.playerAwards},0)),assets=totalAssets(state),preview=scorePreview(state),score=preview.score,rank=preview.rank,arch=companyArchetype(state),bio=companyBiography(state,arch);return {outcome:outcome,reason:reason,year:state.year,month:state.month,months:state.months,score:score,rank:rank,archetype:arch,biography:bio,industryRank:Math.max(1,8-Math.floor(score/14)),cash:Math.round(state.cash),assets:assets,rep:state.rep,ability:state.ability,staff:state.staff,share:Math.round(state.market.share),products:state.operations.products.length,awards:awards,milestones:p.milestones.slice()}}
   function finish(state,outcome,reason){var p=ensure(state).progression;p.ended=true;p.result=buildResult(state,outcome,reason);return p.result}
   // #23 胜利条件过松 → 2026 不是终点：跨过 2026 不再终局胜利，改为一次性里程碑标记（result.outcome='win' + 通知），
   // 游戏继续跑（唯一真实终局只剩"连续3月违约破产"）。既化解"带亏也算赢"的虚胖，又与 continueSandbox 精神一致。
@@ -5952,7 +6182,7 @@ if(event.id==='zgc-computer-festival'&&choice==='exhibit'){if(!state.progression
     });
     return {period:period,year:state.year,month:state.month,items:items};
   },
-origins:origins,dataSources:dataSources,origin:origin,applyOrigin:applyOrigin,ensure:ensure,scorePreview:scorePreview,scoreParts:scoreParts,eraAct:eraAct,companyArchetype:companyArchetype,companyBiography:companyBiography,climate:climate,priceIndex:priceIndex,eventOptions:eventOptions,resolveEvent:resolveEvent,macroOptions:macroOptions,applyMacro:applyMacro,settleEconomy:settleEconomy,purchaseMultiplier:purchaseMultiplier,demandEffect:demandEffect,marketSentiment:marketSentiment,moralePenalty:moralePenalty,updateMilestones:updateMilestones,totalAssets:totalAssets,evaluate:evaluate,retire:retire,continueSandbox:continueSandbox};
+origins:origins,dataSources:dataSources,origin:origin,applyOrigin:applyOrigin,ensure:ensure,scorePreview:scorePreview,scoreParts:scoreParts,eraAct:eraAct,companyArchetype:companyArchetype,companyBiography:companyBiography,climate:climate,priceIndex:priceIndex,eventOptions:eventOptions,resolveEvent:resolveEvent,macroOptions:macroOptions,applyMacro:applyMacro,settleEconomy:settleEconomy,purchaseMultiplier:purchaseMultiplier,demandEffect:demandEffect,marketSentiment:marketSentiment,moralePenalty:moralePenalty,updateMilestones:updateMilestones,addMilestone:addMilestone,totalAssets:totalAssets,evaluate:evaluate,retire:retire,continueSandbox:continueSandbox};
 })();
 ;
 
@@ -7639,14 +7869,18 @@ return preview.ok}
     stockDividend=state.month%3===0&&CompanyGame.stockDividendQuote?CompanyGame.stockDividendQuote(state).total:0,
     otherIncome=overseasIncome+investmentIncome+stockDividend,
     estateIncome=EstateGame.tenantIncome(state,true)+e.lots.reduce(function(n,l){return n+(l.owner==='player'?EstateGame.lotAdIncome(l):0)},0),
-    holding=MarketGame.inventoryHoldingQuote?MarketGame.inventoryHoldingQuote(state).cost:0,tax=CompanyGame.taxQuote?CompanyGame.taxQuote(state).vat-CompanyGame.taxQuote(state).relief:0,fixed=payroll+office+premises+region+loan+research+assets+listing+storeRent+afterSales+licenseRoyalty+agencyServiceFee+holding+Math.max(0,tax),
+    holding=MarketGame.inventoryHoldingQuote?MarketGame.inventoryHoldingQuote(state).cost:0,_tax=CompanyGame.taxQuote?CompanyGame.taxQuote(state):null,tax=_tax?(_tax.due!==undefined?_tax.due-_tax.relief:_tax.vat-_tax.relief):0,fixed=payroll+office+premises+region+loan+research+assets+listing+storeRent+afterSales+licenseRoyalty+agencyServiceFee+holding+tax,
     nextMonth=state.month===12?1:state.month+1,nextYear=state.month===12?state.year+1:state.year,openOrders=m.orders.filter(function(x){return x.status==='open'||x.status==='overdue'}).length,procurement=(o.odmOrders||[]).filter(function(x){return (x.monthsLeft||0)>0}).length,checks=[],addedProperty=assets-CompanyGame.propertyBill(state).due;
     // C-3（2026-11-29 修复评审）：12 月预览必须含次年 1 月牌照年检——settleLicenses 在月结编排的
     // month++ 之后才执行，旧预览的 fixed 汇总完全不含它（实测 12 月预览比实结多 5000/牌照）。
     // 与 settleLicenses 同口径：各牌照 def.annual 求和（缺省 5000）；资金不足不扣费、声望 -3（现金条件型）。
     var licenseAudit=(nextMonth===1&&(state.report.licenses||[]).length&&state.report.lastLicenseAuditYear!==nextYear)?state.report.licenses.reduce(function(n,x){var d=ReportGame.licenseDefs&&ReportGame.licenseDefs[x.id];return n+(d&&Number.isFinite(d.annual)?d.annual:5000)},0):0;
-    fixed+=licenseAudit;
+    // P1-A8（2026-11-30 修复审查）：空转支出必须进预览——它是 settleMonth 里的真实扣费点，旧预览完全不含它，
+    // 纯挂机玩家看到的「预计结算后现金」每月比实结多一截。与 CompanyGame.idleFeeQuote 同口径（纯读）。
+    var idleFee=CompanyGame.idleFeeQuote?CompanyGame.idleFeeQuote(state):0;
+    fixed+=licenseAudit+idleFee;
     function addCheck(text,action,severity){checks.push({text:text,action:action||'',severity:severity||'notice'})}
+    if(idleFee>0)addCheck('长期无主营业务，本月将产生空转合规与维持费 '+money(idleFee),"GameRemake.startMonthEndTask('operations','console')",'warn');
     if(addedProperty>0)addCheck('本次预计竣工或加层，新增物业费 '+money(addedProperty)+' 已计入场地与物业支出');
     if(f.propertyArrears)addCheck('物业欠费 '+money(f.propertyArrears)+' 已计入场地与物业支出',"GameRemake.setCompanyView('finance')");
     if(f.office.pending&&f.office.pending.monthsLeft<=1&&CompanyGame.officeMoveBlockReason(state))addCheck('总部搬迁暂缓：'+CompanyGame.officeMoveBlockReason(state),"GameRemake.setCompanyView('office')");
@@ -7667,9 +7901,9 @@ return preview.ok}
     // P1-2 现金跑道常驻读秒：净流出时明示"还能撑几个月"，防止"份额第一却在失血"的反馈错配。
     var monthlyDrift=fixed-estateIncome-officeRefund-otherIncome;
     if(monthlyDrift>0){var runwayMonths=Math.floor(state.cash/monthlyDrift);addCheck('本月净流出 '+money(monthlyDrift)+'，按此速度现金可支撑 '+runwayMonths+' 个月',"GameRemake.startMonthEndTask('company','finance')",runwayMonths<=6?'risk':'notice')}
-    return {nextDate:nextYear+'年'+nextMonth+'月',payroll:payroll,property:office+premises+region+assets+storeRent,loan:loan,research:research,listing:listing,afterSales:afterSales,afterSalesUnits:afterSalesUnits,licenseRoyalty:licenseRoyalty,licenseAudit:licenseAudit,overseasIncome:overseasIncome,investmentIncome:investmentIncome,stockDividend:stockDividend,otherIncome:otherIncome,estateIncome:estateIncome,officeRefund:officeRefund,officePrepaidRefund:officePrepaidRefund,fixed:fixed,cashAfter:state.cash+estateIncome+officeRefund+otherIncome-fixed,openOrders:openOrders,procurement:procurement,checks:checks,warnings:checks.map(function(x){return x.text})}
+    return {nextDate:nextYear+'年'+nextMonth+'月',payroll:payroll,property:office+premises+region+assets+storeRent,loan:loan,research:research,listing:listing,afterSales:afterSales,afterSalesUnits:afterSalesUnits,licenseRoyalty:licenseRoyalty,licenseAudit:licenseAudit,idleFee:idleFee,overseasIncome:overseasIncome,investmentIncome:investmentIncome,stockDividend:stockDividend,otherIncome:otherIncome,estateIncome:estateIncome,officeRefund:officeRefund,officePrepaidRefund:officePrepaidRefund,fixed:fixed,cashAfter:state.cash+estateIncome+officeRefund+otherIncome-fixed,openOrders:openOrders,procurement:procurement,checks:checks,warnings:checks.map(function(x){return x.text})}
   }
-  function reviewMonthEnd(){if(state.progression.ended&&!state.progression.sandbox){openEnding();return false}monthEndReturn=null;var p=monthEndPreview(),checks=p.checks.length?p.checks.map(function(x){return '<li class="'+x.severity+'"><i>'+(x.severity==='risk'?'!':'·')+'</i>'+(x.action?'<button type="button" onclick="GameRemake.closeDialog();'+x.action+'"><span>'+safe(x.text)+'</span><strong>前往处理 →</strong></button>':'<span>'+safe(x.text)+'</span>')+'</li>'}).join(''):'<li class="good"><i>✓</i><span>没有需要优先处理的事项，可以安心结算。</span></li>',guidance=p.checks.length?'<div class="month-end-guidance"><b>这些是结算前提醒，不会阻止月结</b><span>可点击快捷处理；如果暂时不处理，也可以继续推进月份。现金安全线提醒建议优先处理。</span></div>':'<div class="month-end-guidance good"><b>本月经营状态清晰</b><span>没有待处理提醒，确认后将进入 '+p.nextDate+'。</span></div>';openDialog('<div class="dialog-content month-end-dialog"><div class="product-release-title"><span>月</span><div><h2 id="dialog-title">月度经营结算审核</h2><p>确认后时间推进至 '+p.nextDate+'，全公司业务按当前状态完成一次月结。</p></div><strong>'+state.month+'<small>当前月份</small></strong></div><div class="dialog-summary"><span>当前现金<b>'+money(state.cash)+'</b></span><span>确定性地产收入<b>'+money(p.estateIncome)+'</b></span>'+(p.officeRefund-p.officePrepaidRefund?'<span>旧办公押金返还<b>'+money(p.officeRefund-p.officePrepaidRefund)+'</b></span>':'')+(p.officePrepaidRefund?'<span>未用预付租金返还<b>'+money(p.officePrepaidRefund)+'</b></span>':'')+(p.overseasIncome>0?'<span>海外与合作回款<b>'+money(p.overseasIncome)+'</b></span>':'')+(p.investmentIncome>0?'<span>子公司回款<b>'+money(p.investmentIncome)+'</b></span>':'')+(p.stockDividend>0?'<span>证券季度股息<b>'+money(p.stockDividend)+'</b></span>':'')+'<span>预计固定支出<b>'+money(p.fixed)+'</b></span><span>预计结算后现金<b class="'+(p.cashAfter<0?'bad-number':'')+'">'+money(p.cashAfter)+'</b></span><span>待交付订单<b>'+p.openOrders+' 笔</b></span><span>执行中代工订单<b>'+p.procurement+' 笔</b></span></div><div class="month-end-breakdown"><span><b>人员工资</b><strong>'+money(p.payroll)+'</strong></span><span><b>场地与物业</b><strong>'+money(p.property)+'</strong></span><span><b>研发投入</b><strong>'+money(p.research)+'</strong></span><span><b>贷款还款</b><strong>'+money(p.loan)+'</strong></span><span><b>上市维护</b><strong>'+money(p.listing)+'</strong></span>'+(p.afterSales>0?'<span><b>自研售后</b><strong>'+money(p.afterSales)+'</strong></span>':'')+(p.licenseRoyalty>0?'<span><b>授权抽成</b><strong>'+money(p.licenseRoyalty)+'</strong></span>':'')+(p.licenseAudit>0?'<span><b>牌照年检</b><strong>'+money(p.licenseAudit)+'</strong></span>':'')+'</div><h3 class="month-end-heading">结算前提醒</h3>'+guidance+'<ul class="month-end-checks">'+checks+'</ul><div class="map-tip">市场销量、投资收益、随机事件和项目回款将在月结时按真实状态计算，因此最终现金可能与固定收支预测不同。</div><div class="dialog-actions"><button onclick="GameRemake.closeDialog()">返回继续经营</button><button onclick="GameRemake.runMonths(3)">连续推进 3 个月</button><button onclick="GameRemake.runMonths(6)">连续推进 6 个月</button><button class="primary" onclick="GameRemake.confirmMonthEnd()">'+(p.checks.length?'仍然结算并进入 ':'确认结算并进入 ')+p.nextDate+'</button></div></div>',true);return true}
+  function reviewMonthEnd(){if(state.progression.ended&&!state.progression.sandbox){openEnding();return false}monthEndReturn=null;var p=monthEndPreview(),checks=p.checks.length?p.checks.map(function(x){return '<li class="'+x.severity+'"><i>'+(x.severity==='risk'?'!':'·')+'</i>'+(x.action?'<button type="button" onclick="GameRemake.closeDialog();'+x.action+'"><span>'+safe(x.text)+'</span><strong>前往处理 →</strong></button>':'<span>'+safe(x.text)+'</span>')+'</li>'}).join(''):'<li class="good"><i>✓</i><span>没有需要优先处理的事项，可以安心结算。</span></li>',guidance=p.checks.length?'<div class="month-end-guidance"><b>这些是结算前提醒，不会阻止月结</b><span>可点击快捷处理；如果暂时不处理，也可以继续推进月份。现金安全线提醒建议优先处理。</span></div>':'<div class="month-end-guidance good"><b>本月经营状态清晰</b><span>没有待处理提醒，确认后将进入 '+p.nextDate+'。</span></div>';openDialog('<div class="dialog-content month-end-dialog"><div class="product-release-title"><span>月</span><div><h2 id="dialog-title">月度经营结算审核</h2><p>确认后时间推进至 '+p.nextDate+'，全公司业务按当前状态完成一次月结。</p></div><strong>'+state.month+'<small>当前月份</small></strong></div><div class="dialog-summary"><span>当前现金<b>'+money(state.cash)+'</b></span><span>确定性地产收入<b>'+money(p.estateIncome)+'</b></span>'+(p.officeRefund-p.officePrepaidRefund?'<span>旧办公押金返还<b>'+money(p.officeRefund-p.officePrepaidRefund)+'</b></span>':'')+(p.officePrepaidRefund?'<span>未用预付租金返还<b>'+money(p.officePrepaidRefund)+'</b></span>':'')+(p.overseasIncome>0?'<span>海外与合作回款<b>'+money(p.overseasIncome)+'</b></span>':'')+(p.investmentIncome>0?'<span>子公司回款<b>'+money(p.investmentIncome)+'</b></span>':'')+(p.stockDividend>0?'<span>证券季度股息<b>'+money(p.stockDividend)+'</b></span>':'')+'<span>预计固定支出<b>'+money(p.fixed)+'</b></span><span>预计结算后现金<b class="'+(p.cashAfter<0?'bad-number':'')+'">'+money(p.cashAfter)+'</b></span><span>待交付订单<b>'+p.openOrders+' 笔</b></span><span>执行中代工订单<b>'+p.procurement+' 笔</b></span></div><div class="month-end-breakdown"><span><b>人员工资</b><strong>'+money(p.payroll)+'</strong></span><span><b>场地与物业</b><strong>'+money(p.property)+'</strong></span><span><b>研发投入</b><strong>'+money(p.research)+'</strong></span><span><b>贷款还款</b><strong>'+money(p.loan)+'</strong></span><span><b>上市维护</b><strong>'+money(p.listing)+'</strong></span>'+(p.afterSales>0?'<span><b>自研售后</b><strong>'+money(p.afterSales)+'</strong></span>':'')+(p.licenseRoyalty>0?'<span><b>授权抽成</b><strong>'+money(p.licenseRoyalty)+'</strong></span>':'')+(p.licenseAudit>0?'<span><b>牌照年检</b><strong>'+money(p.licenseAudit)+'</strong></span>':'')+(p.idleFee>0?'<span><b>空转支出</b><strong>'+money(p.idleFee)+'</strong></span>':'')+'</div><h3 class="month-end-heading">结算前提醒</h3>'+guidance+'<ul class="month-end-checks">'+checks+'</ul><div class="map-tip">市场销量、投资收益、随机事件和项目回款将在月结时按真实状态计算，因此最终现金可能与固定收支预测不同。</div><div class="dialog-actions"><button onclick="GameRemake.closeDialog()">返回继续经营</button><button onclick="GameRemake.runMonths(3)">连续推进 3 个月</button><button onclick="GameRemake.runMonths(6)">连续推进 6 个月</button><button class="primary" onclick="GameRemake.confirmMonthEnd()">'+(p.checks.length?'仍然结算并进入 ':'确认结算并进入 ')+p.nextDate+'</button></div></div>',true);return true}
   function startMonthEndTask(page,view){rememberMonthEndReturn(page,view);if(page==='market')return setMarketView(view);if(page==='operations')return setOperationsView(view);if(page==='company')return setCompanyView(view);return false}
   function confirmMonthEnd(){monthEndReturn=null;closeDialog();return nextMonth()}
   // P1-3 连续月结：稳定期一键推进 N 个月。任何需要玩家看见的结果（结算回顾/竣工/分红/评选/牌照年检/

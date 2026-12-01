@@ -5,7 +5,7 @@
 //   续租 → 横幅消失。并校验窄屏触控高度与无横向溢出。
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict'),{spawn}=require('node:child_process'),{pathToFileURL}=require('node:url');
 const chromePath=require('./chrome-path.cjs');
-const {connect:__connect,done:__done}=require('./cdp-client.cjs');
+const {connect:__connect,done:__done,cleanupProfile:__cleanup}=require('./cdp-client.cjs');
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 // 所有 Runtime.evaluate 都用 IIFE 包一层（裸表达式会静默不执行，2026-09-26 踩过）
 (async()=>{
@@ -160,5 +160,5 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   } finally {
     try{await client.send('Browser.close')}catch{}
     browser.kill();
-  }
+    __cleanup(profile);  }
 })();

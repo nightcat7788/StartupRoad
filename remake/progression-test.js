@@ -216,4 +216,16 @@ console.log('PASS 健壮性：公告板脏数据防线');
   assert.equal(r.archetype.id,'empire','三自研+上市+高份额应获得全生态科技帝国流派');
   assert.ok(r.biography.includes('全生态科技帝国')&&r.biography.includes('启示1'),'企业传记应包含流派与代表作');
 }
-console.log('PASS 内容深化：年代化事件定价 / 因果链 / 出身被动 / 五幕换幕 / 流派传记');
+// ── 地产大亨流派不随年代漂移（2026-11-30 修复审查 P2）──
+// 旧实现地产占比用名义值 Σ层数×360000，而 assets 随年代指数增长：同样 3 块地各 4 层，
+// 名义占比 1984=1.62 → 2026=0.29（<0.35 阈值），流派从 estate 漂成 pioneer。
+// 本文件是 vm 隔离上下文（无 CompanyGame），走回退名义值分支：2026 年必须仍能判为 estate。
+{
+  const mk=(year)=>{const s=state();s.year=year;s.months=(year-1984)*12;s.cash=1000000;
+    s.estate.lots=[{id:'A',owner:'player',floors:4},{id:'B',owner:'player',floors:4},{id:'C',owner:'player',floors:4}];ProgressionGame.ensure(s);return s};
+  // 回退分支：totalAssets 也无 ReportGame，走名义估值 → 现金 + Σ(层数×360000)
+  for(const y of [1984,2000,2012,2026]){const s=mk(y);const a=ProgressionGame.companyArchetype(s);assert.equal(a.id,'estate',y+' 年 3 块地各 4 层应判为地产大亨（实际 '+a.id+'）')}
+  // 对照：无地产不应判成 estate
+  const none=mk(2026);none.estate.lots=[];assert.notEqual(ProgressionGame.companyArchetype(none).id,'estate','无地产不得判为地产大亨');
+}
+console.log('PASS 内容深化：年代化事件定价 / 因果链 / 出身被动 / 五幕换幕 / 流派传记 / 地产大亨不随年代漂移');

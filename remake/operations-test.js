@@ -988,10 +988,29 @@ assert(resumeState.operations.project,'恢复后项目仍在进行');
   // ⑤ 幂等边界：同一产品在同月不会被重复计入（结算遍历产品一次）
   assert.equal(g.settleAfterSales(s,[]).total,q.cost,'重算不翻倍');
   assert.equal(s.cash,before-2*q.cost);
-  // ⑥ 保修窗口只取最近 12 个月（salesHistory 上限 24，超出部分不计入）
-  const many=[];for(let i=0;i<20;i++)many.push({date:'M'+i,qty:10,revenue:30000});
-  hw.salesHistory=many;
-  assert.equal(g.afterSalesQuote(s,hw).covered,120,'保修窗口只认最近 12 个月');
+  // ⑥ 保修窗口只取最近 12 个「自然月」（2026-11-30 修复审查 P1-A6）
+  //    旧实现 slice(0,12) 取的是「最近 12 条有销量的记录」——停卖产品的前 12 条永远是旧记录，永续计提。
+  //    旧夹具用 'M'+i 这种非日期字符串，恰好绕过了真实日期，只验证了「最多 12 条」。现改用真实日期。
+  {const s2={year:2000,month:6,months:198,cash:1000000,rep:40,staff:2,ability:60,current:null,history:[],messages:[],operations:{inventory:{},orders:[],products:[],mode:'steady'},market:{awareness:20,fans:0}};g.ensure(s2);
+   const hw2={id:'HW-WIN',name:'窗口测试硬件',type:'hardware-pc',status:'active',score:70,defects:0,price:2000,inventory:0,sold:0,revenue:0,startedYear:1997,releasedYear:1997,released:'1997年1月',generation:1,tech:60,creative:60,experience:60,completeness:60,marketFit:100,invested:50000,pricedYear:2000,lifecycleHistory:[],salesHistory:[]};
+   s2.operations.products.push(hw2);
+   // (a) 每个月都有销量：窗口内 12 个月全部计入，窗口外（13 个月前及更早）不计
+   //     直接生成 1998-07 … 2000-06（24 个连续月，最新在前）；窗口 = 1999-07 … 2000-06
+   hw2.salesHistory=[];for(let i=0;i<24;i++){const t=2000*12+(6-1)-i,y=Math.floor(t/12),m=t%12+1;hw2.salesHistory.push({date:y+'年'+m+'月',qty:10,revenue:30000})}
+   assert.equal(hw2.salesHistory[0].date,'2000年6月');assert.equal(hw2.salesHistory[23].date,'1998年7月','夹具自检：24 个连续月');
+   const q2=g.afterSalesQuote(s2,hw2);
+   assert.equal(q2.covered,120,'保修窗口只认最近 12 个自然月：24 条连续月记录里只有 12 条在窗口内（实际 '+q2.covered+'）');
+   // (b) 停卖 3 年：salesHistory 前 12 条全是 1997 年的旧记录 → 不得计提
+   hw2.salesHistory=[];for(let i=0;i<12;i++)hw2.salesHistory.push({date:'1997年'+(i+1)+'月',qty:100,revenue:200000});
+   const q3=g.afterSalesQuote(s2,hw2);
+   assert.equal(q3.covered,0,'3 年前停卖的产品不得按旧记录永续计提（covered）');assert.equal(q3.cost,0,'3 年前停卖的产品不得按旧记录永续计提（cost）');
+   // (c) 记录顺序无关（salesHistory 是 unshift 倒序，但旧档可能乱序）
+   hw2.salesHistory=[{date:'2000年5月',qty:7,revenue:1},{date:'1997年1月',qty:999,revenue:1},{date:'2000年1月',qty:3,revenue:1}];
+   assert.equal(g.afterSalesQuote(s2,hw2).covered,10,'窗口判定按日期而非数组位置，顺序无关');
+   // (d) 未来月份不计入（防脏数据）
+   hw2.salesHistory=[{date:'2000年7月',qty:50,revenue:1},{date:'2000年6月',qty:5,revenue:1}];
+   assert.equal(g.afterSalesQuote(s2,hw2).covered,5,'未来月份的脏数据不计入保修窗口');
+  }
 })();
 
 // 阶段三 软件版本维护（2026-09-23 落地）：仅 software 赛道可维护，最多 3 次，

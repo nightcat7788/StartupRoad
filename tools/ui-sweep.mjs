@@ -12,6 +12,7 @@ import {join, resolve} from 'node:path';
 import {spawn} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import chromePath from '../remake/chrome-path.cjs';
+import {cleanupProfile} from '../remake/cdp-client.cjs';
 
 const root = resolve(import.meta.dirname, '..');
 const entry = pathToFileURL(join(root, 'remake', 'index.html')).href;
@@ -40,6 +41,10 @@ ws.addEventListener('message', e => {
     if (p) { pending.delete(m.id); m.error ? p.reject(Error(m.error.message)) : p.resolve(m.result); }
   } else if (m.method === 'Runtime.exceptionThrown') {
     pageErrors.push((m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text || '').split('\n')[0]);
+  } else if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') {
+    // 2026-11-30：玩家可点的动作全部经 runAction 包装，异常被捕获后走 operationFailure → console.error，
+    // 不会触发 Runtime.exceptionThrown。不收集 console.error 的话，巡检对所有「按钮点击后崩溃」天然是盲的。
+    pageErrors.push('console.error: ' + (m.params.args || []).map(a => a.value || a.description || '').join(' ').split('\n')[0].slice(0, 160));
   }
 });
 // P0（2026-11-30）：连接关闭时必须拒绝所有挂起请求，否则 Chrome 中途死亡会让进程以退出码 0 静默结束并报 PASS
@@ -89,6 +94,9 @@ async function sweep(width, label) {
   for (const [page, pageLabel] of MODULES) {
     // 主导航必须真的切换过去——不校验的话，脚本会一直停在同一个模块上“全部通过”，
     // 这正是 headless 巡检最容易出现的静默假通过。
+    // 2026-11-30 修复审查 P1-C3：主导航点击期间抛出的异常此前不计入 problems，只打印——
+    // 人才页渲染函数开头 throw 时仍报 UI SWEEP PASS，后面巡检的其实是上一个模块的 5 个 tab（画面没换）。
+    const errsBeforeNav = pageErrors.length;
     const navOk = await evaluate(`(()=>{
       const btn=document.querySelector('#primary-nav button[data-page="${page}"]');
       if(!btn)return JSON.stringify({ok:false,why:'主导航缺少 '+page});
@@ -98,10 +106,24 @@ async function sweep(width, label) {
     const nav = JSON.parse(navOk);
     if (!nav.ok) { problems.push(`${label} ${pageLabel}: ${nav.why}`); continue; }
     await wait(150);
+    const navErrs = pageErrors.slice(errsBeforeNav);
+    if (navErrs.length) {
+      problems.push(`${label} ${pageLabel}(${page}): 主导航切换时页面抛异常 ${navErrs[0].slice(0, 110)}`);
+      console.log(`  ✗ ${pageLabel.padEnd(4)} 主导航切换抛异常：${navErrs[0].slice(0, 100)}`);
+      continue;
+    }
     const activePage = await evaluate(`(document.querySelector('#primary-nav button.active')||{dataset:{}}).dataset.page||null`);
     if (activePage !== page) {
       problems.push(`${label} ${pageLabel}(${page}): 主导航切换未生效，当前仍停在 ${activePage}（巡检结果不可信）`);
       console.log(`  ✗ ${pageLabel.padEnd(4)} 主导航未切换到 ${page}，实际停在 ${activePage}`);
+      continue;
+    }
+    // 切换必须真的换了内容：只看 button.active 不够——render() 在抛异常前就已改了 class。
+    // 画面若停在上一模块，下面的子视图巡检会把别人的 tab 当成自己的。
+    const wsLen = await evaluate(`((document.getElementById('workspace')||{}).innerHTML||'').length`);
+    if (wsLen < 200) {
+      problems.push(`${label} ${pageLabel}(${page}): 切换后工作区几乎为空（${wsLen} 字符），页面可能渲染失败`);
+      console.log(`  ✗ ${pageLabel.padEnd(4)} 切换后工作区为空`);
       continue;
     }
     // 读该模块的子视图 tab：从 onclick 里取实参，比硬编码视图名更抗重构
@@ -218,6 +240,7 @@ if (pageErrors.length) {
 }
 
 browser.kill();
+cleanupProfile(profile);   // 2026-12-01：此前从不删 profile
 console.log('\n' + '='.repeat(56));
 if (problems.length) {
   console.error(`UI SWEEP FAIL (${problems.length})`);

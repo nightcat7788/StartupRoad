@@ -1,6 +1,6 @@
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict'),{spawn}=require('node:child_process'),{pathToFileURL}=require('node:url');
 const chromePath=require('./chrome-path.cjs');
-const {connect:__connect,done:__done}=require('./cdp-client.cjs');
+const {connect:__connect,done:__done,cleanupProfile:__cleanup}=require('./cdp-client.cjs');
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 (async()=>{
   const profile=fs.mkdtempSync(path.join(os.tmpdir(),'zgc-operations-'));
@@ -1270,5 +1270,5 @@ assert(await client.eval(`(()=>{const card=document.querySelector('.market-produ
     assert(await client.eval(`(()=>{const s=GameRemake.state();s.cash=500000;s.operations.project=null;s.operations.releaseResultQueue=[];if(!OperationsGame.startProduct(s,'关闭不重弹','software').ok)return false;s.operations.project.status='ready';if(!GameRemake.confirmProductRelease('quiet'))return false;const shown=!!document.querySelector('#dialog-body .product-release-result')&&OperationsGame.releaseResults(s).length===1;GameRemake.closeDialog();return shown&&OperationsGame.releaseResults(s).length===0&&document.getElementById('dialog-mask').hidden})()`),'通过 ×/closeDialog 关闭自研上市弹窗时应自动消费队列且不再重弹');
     assert.deepEqual(client.errors,[]);
     await __done(client,'OPERATIONS BROWSER PASS · AI/NPC competition / 11 view switches '+Math.round(competitionRenderMs)+'ms / company profile / approval governance / zone unlock / regional relocation / monthly focus / proposal research / project team allocation / prototype gate / feature scope / market shift / research incident / contract manufacturing / supply ledger / history cycle / licenses / report details / advertising / product line / NPC commission settlement and failure review / finance budget / dividend result resume / public capital results / rental listing / NPC tenant matching / tenant expansion / asset maintenance / floor expansion / construction result / NPC estate offers / product lifecycle(P2-1 衰减读数) / studio milestone board(P2-5 看板) / hardware after-sales(P2-2 档案与月结) / system tools / ending / console layout / pipeline states / decision folding / research stall / mobile');
-  }finally{if(client)client.ws.close();browser.kill('SIGTERM')}
+  }finally{if(client)client.ws.close();browser.kill('SIGTERM');__cleanup(profile)}
 })().catch(error=>{console.error(error.stack);process.exitCode=1});

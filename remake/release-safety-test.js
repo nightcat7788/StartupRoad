@@ -124,6 +124,79 @@ async function launch(){
     assert(capacity.roundTrip,'packed NPC releases and sales dates must round-trip losslessly');
     assert(capacity.exportBytes<2097152,'the game must be able to re-import its own long-run export');
     assert(capacity.importRoundTrip,'exported packed saves must import and restore all NPC records');
-    await __done(page,'RELEASE SAFETY PASS · quota rollback / retry / stale window / purchase rollback / settlement rollback / post-save slot restore / import / legacy migration / three-slot capacity / export round-trip / desktop+mobile');
+
+    // ── C-1 回归（2026-11-30；审查变异 M11：把这个修复改回去，整条链 59 步不变红）──
+    // 导入 version:1 的原始 JSON 存档，现金不得凭空 +80 万。走真实 importSave 入口。
+    const v1Page=await browser.newPage();await v1Page.goto(page.url());
+    const v1=await v1Page.evaluate(async () => {
+      const file=new File([JSON.stringify({version:1,company:'导入老档',ceoName:'老创业者',cash:1000,year:1990,month:1})],'v1.json',{type:'application/json'});
+      GameRemake.importSave(file,3);await new Promise(resolve=>setTimeout(resolve,120));
+      const saved=GameRemake.decodeSlot(3);
+      return {cash:saved&&saved.cash,version:saved&&saved.version,company:saved&&saved.company};
+    });
+    assert(v1.company==='导入老档','v1 存档应能导入: '+JSON.stringify(v1));
+    assert(v1.version===2,'v1 存档导入后应升级为 v2');
+    assert(v1.cash===1000,'C-1：导入 version:1 存档不得凭空 +80 万（期望 1000，实际 '+v1.cash+'）');
+    await v1Page.evaluate(() => localStorage.removeItem('zgc_remake_slot_3'));
+
+    // ── C-3 回归（2026-11-30；审查变异 M4：去掉 12 月年检预览，整条链 59 步不变红）──
+    // 12 月持牌时，月结预览的「预计结算后现金」必须等于真实结算后的现金（含次年 1 月牌照年检费）。
+    const decPage=await browser.newPage();await decPage.goto(page.url());
+    const dec=await decPage.evaluate(async () => {
+      document.getElementById('company-input').value='年检预览';document.getElementById('new-game').click();GameRemake.closeDialog();
+      const s=GameRemake.state();
+      s.year=1996;s.month=11;                                              // 'import' 牌照 1996 年开放
+      GameRemake.reviewLicense('import');GameRemake.confirmLicense('import');
+      const fee=ReportGame.licenseDefs.import.annual;
+      GameRemake.confirmMonthEnd();                                        // 11 月 → 12 月
+      const before=GameRemake.monthEndPreview();
+      GameRemake.reviewMonthEnd();
+      const dialogHasFee=document.getElementById('dialog-body').textContent.includes('牌照年检');
+      GameRemake.confirmMonthEnd();                                        // 12 月 → 次年 1 月（扣年检）
+      return {fee,previewAudit:before.licenseAudit,previewCash:before.cashAfter,actualCash:GameRemake.state().cash,nowMonth:GameRemake.state().month,dialogHasFee};
+    });
+    assert(dec.fee>0,'夹具应持有一张有年检费的牌照');
+    assert(dec.previewAudit===dec.fee,'C-3：12 月预览必须包含次年牌照年检 '+dec.fee+'（实际预览 '+dec.previewAudit+'）');
+    assert(dec.dialogHasFee,'C-3：月结弹窗应展示「牌照年检」行');
+    assert(dec.nowMonth===1,'月结后应进入次年 1 月');
+    assert(dec.previewCash===dec.actualCash,'C-3：12 月预览现金应等于实结（预览 '+dec.previewCash+'，实结 '+dec.actualCash+'，差 '+(dec.previewCash-dec.actualCash)+'）');
+
+    // ── A8 回归（2026-11-30 审查 P1-A8）：空转支出必须进月结预览；在手项目/订单不被误判为「无主营业务」──
+    // 用全新 profile 的独立浏览器：同一 profile 共享 localStorage，上文测试留下的存档会被自动读档进入游戏界面，开局点击不生效。
+    const idleBrowser=await launch();
+    let idle;
+    try{
+      const idlePage=await idleBrowser.newPage();await idlePage.goto(page.url());
+      idle=await idlePage.evaluate(async () => {
+      document.getElementById('company-input').value='空转预览';document.getElementById('new-game').click();GameRemake.closeDialog();
+      if(!GameRemake.state())return {fatal:'new-game did not start (state null)'};
+      // 不招人、不接项目：纯挂机 12 个月（宽限期）。中途的结算回顾弹窗不点任何按钮，跑完后统一 closeDialog——
+      // 点弹窗按钮（尤其 primary）可能触发「返回标题 / 结束本局」把 state 清空。
+      for(let i=0;i<12;i++)GameRemake.confirmMonthEnd();
+      for(let k=0;k<6;k++){if(!document.getElementById('dialog-mask').hidden)GameRemake.closeDialog()}
+      const s=GameRemake.state();
+      if(!s)return {fatal:'state is null after 12 idle months'};
+      const p=GameRemake.monthEndPreview();
+      GameRemake.reviewMonthEnd();
+      const dialogHasIdle=document.getElementById('dialog-body').textContent.includes('空转支出');
+      GameRemake.confirmMonthEnd();
+      for(let k=0;k<6;k++){if(!document.getElementById('dialog-mask').hidden)GameRemake.closeDialog()}
+      const after=GameRemake.state();if(!after)return {fatal:'state is null after settlement'};
+      const actual=after.cash;
+      // 有在手项目 / 在手订单时不得判空转
+      const s2=after;s2.current={id:'ledger',name:'在手项目',cost:30000,reward:90000,months:2,monthsLeft:2,progress:40,need:50};
+      const withProject=CompanyGame.idleFeeQuote(s2);
+      s2.current=null;s2.market.orders.push({id:'IDLE-O',status:'open',customer:'x',productKey:'',productName:'',qty:1,unitPrice:1,total:1,monthsLeft:1});
+      const withOrder=CompanyGame.idleFeeQuote(s2);
+      return {months:s.months,idleFee:p.idleFee,previewCash:p.cashAfter,actual,dialogHasIdle,withProject,withOrder};
+      });
+    } finally {await idleBrowser.close();}
+    assert(!idle.fatal,'A8 夹具：'+idle.fatal);
+    assert(idle.idleFee>0,'A8：纯挂机第 13 个月预览应含空转支出');
+    assert(idle.dialogHasIdle,'A8：月结弹窗应展示「空转支出」行');
+    assert(idle.previewCash===idle.actual,'A8：含空转支出的预览现金应等于实结（预览 '+idle.previewCash+'，实结 '+idle.actual+'）');
+    assert(idle.withProject===0,'A8：有在手商业项目时不得判为空转');
+    assert(idle.withOrder===0,'A8：有在手订单时不得判为空转');
+    await __done(page,'RELEASE SAFETY PASS · quota rollback / retry / stale window / purchase rollback / settlement rollback / post-save slot restore / import / legacy migration / three-slot capacity / export round-trip / desktop+mobile / v1-import-no-bonus(C-1) / december-license-audit-preview(C-3) / idle-fee-preview(A8)');
   } finally {await browser.close();}
 })().catch(error => {console.error(error);process.exitCode=1;});
