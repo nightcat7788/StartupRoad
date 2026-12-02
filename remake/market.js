@@ -116,7 +116,9 @@
   // 门店只到 Lv4（140 件/月），乘 scale 后 2020s 天花板 ~370 件，与玩家千万级现金尺度失衡，
   // 扩店无意义。加 Lv5/Lv6 两档（数据由 endgame 探针验证：A+B 捆绑后 Lv6 月净利 ¥31万→¥77万，
   // 全路线护栏 14/24、8.51×）。早期 scale 不足以覆盖租金，Lv5/6 天然是 2015+ 选项。
-  var storeLevels={1:{name:'创业体验店',area:200,rent:4000,capacity:14},2:{name:'标准销售店',area:800,rent:28000,capacity:35},3:{name:'大型旗舰店',area:1600,rent:56000,capacity:70},4:{name:'区域核心店',area:3200,rent:120000,capacity:140},5:{name:'全国旗舰城',area:6400,rent:240000,capacity:240},6:{name:'亚太体验中心',area:12800,rent:480000,capacity:420}};
+  // 2026-12-02 赚钱爽感调优：直营门店容量与客流基线整体抬升（租金不变），让开局卖货与自研爆款都能快速产生
+  // 明显正向利润与规模感，同时由 43 年 long-run-balance-test 护栏锁定不失衡。
+  var storeLevels={1:{name:'创业体验店',area:200,rent:4000,capacity:65},2:{name:'标准销售店',area:800,rent:28000,capacity:160},3:{name:'大型旗舰店',area:1600,rent:56000,capacity:320},4:{name:'区域核心店',area:3200,rent:120000,capacity:580},5:{name:'全国旗舰城',area:6400,rent:240000,capacity:920},6:{name:'亚太体验中心',area:12800,rent:480000,capacity:1450}};
   // ── 门店形态随年代换皮（2026-09-29 内容评审建议 3）：纯展示层，不影响任何数值。──
   // 同一个"标准销售店"在 1984 年是电子柜台，2020 年是直播智慧门店——
   // 形态文案让 43 年的门店升级有时代感；数据（面积/租金/容量）保持原有平衡不动。
@@ -880,7 +882,7 @@ function recordProductSale(state,record,qty,revenue){if(!record||!qty)return;var
   // 士气常态化进销量（2026-09-25 修复）：全员平均士气 50 为基准 ±10%——
   // 此前士气只在"销售重点"月生效（salesTeamBoost），平时涨薪/团建对卖货零反馈，激励形同摆设。
   function teamMoraleFactor(state){var employees=(state.talent&&state.talent.employees)||[];if(!employees.length)return 1;var avg=employees.reduce(function(n,e){return n+(e.morale||0)},0)/employees.length;return Math.max(.9,Math.min(1.1,1+(avg-50)/500))}
-  function storeDemandFactor(state,awareness){var m=state.market,leaseBoost=window.EstateGame&&EstateGame.leaseBonus?EstateGame.leaseBonus(state,'retail'):0,regionBoost=window.EstateGame&&EstateGame.regionEffects?EstateGame.regionEffects(state).sales:1,branchBoost=window.EstateGame&&EstateGame.branchEffects?1+EstateGame.branchEffects(state).sales:1;return Math.max(.5,Math.min(1.6,(55+awareness+Math.max(4,m.share))/100))*(1+leaseBoost)*regionBoost*branchBoost*teamMoraleFactor(state)*channelTalentMultiplier(state)*monthlyDemandMultiplier(state)*satisfactionFactor(m)*relationsFactor(m)}
+  function storeDemandFactor(state,awareness){var m=state.market,leaseBoost=window.EstateGame&&EstateGame.leaseBonus?EstateGame.leaseBonus(state,'retail'):0,regionBoost=window.EstateGame&&EstateGame.regionEffects?EstateGame.regionEffects(state).sales:1,branchBoost=window.EstateGame&&EstateGame.branchEffects?1+EstateGame.branchEffects(state).sales:1;return Math.max(.65,Math.min(1.9,(75+awareness+Math.max(4,m.share))/100))*(1+leaseBoost)*regionBoost*branchBoost*teamMoraleFactor(state)*channelTalentMultiplier(state)*monthlyDemandMultiplier(state)*satisfactionFactor(m)*relationsFactor(m)}
   function storeDiagnosis(state,strategyId){
     ensure(state);
     var m=state.market,store=m.store,selected=strategyId||store.strategy,strategy=storeStrategies[selected]||storeStrategies.balanced;
@@ -1182,7 +1184,7 @@ row.licensees.forEach(function(entry){
 });
 row.licensees=survivors;var mode=patentModes[row.strategy]||patentModes.closed;if(row.licensees.length<mode.max){var target=m.competitors.filter(function(c){return c.asset>Math.max(30000,product.price*20)&&!row.licensees.some(function(x){return x.npcId===c.id})}).sort(function(a,b){return b.asset-a.asset})[0];if(target){row.licensees.push({npcId:target.id,name:target.name,rate:mode.rate,signed:state.year+'年'+state.month+'月',signedMonth:state.months,paid:0,arrears:0,missedMonths:0});notices.push(target.name+'签约使用《'+product.name+'》专利')}}});Cash.change(state, total, "专利收益");m.monthlyRevenue+=total;m.totalRevenue+=total;m.lastPatentIncome=total;m.patentRoyaltyHistory=m.patentRoyaltyHistory.slice(0,120);if(total)notices.push('本月专利授权收入 '+total.toLocaleString()+' 元')}
   function keyAccountState(state){ensure(state);var m=state.market;if(!Array.isArray(m.keyAccountHistory))m.keyAccountHistory=[];if(!Number.isFinite(m.keyAccountSeq))m.keyAccountSeq=0;if(!Number.isFinite(m.lastTenderMonth))m.lastTenderMonth=-1;return m}
-  function ensureKeyAccount(state){var m=keyAccountState(state);if(m.keyAccount||m.lastTenderMonth===state.months||state.months%3!==0)return m.keyAccount;var products=orderCatalog(state);if(!products.length)return null;var product=products[0],entry=item(state,product.key),cost=product.source==='agency'?entry.record.cost:OperationsGame.baseUnitCost(state,entry.record),qty=20+(state.months%4)*10,ceiling=Math.max(product.price,Math.round(product.price*1.05));
+  function ensureKeyAccount(state){var m=keyAccountState(state);if(m.keyAccount||m.lastTenderMonth===state.months||state.months%3!==0)return m.keyAccount;var products=orderCatalog(state);if(!products.length)return null;var product=products[0],entry=item(state,product.key),cost=product.source==='agency'?entry.record.cost:OperationsGame.baseUnitCost(state,entry.record),qty=50+(state.months%4)*25,ceiling=Math.max(product.price,Math.round(product.price*1.12));
     // P1-2b 虚名变现：份额 ≥30%（行业领袖）报价上限 +5%；当年拿过年度大奖 → 中标评分 +8（采购信任）。
     // 两个加成都走"商机生成时快照"，预览与执行同源，SL 不可刷。
     var leaderPremium=m.share>=30,awardYear=state.report&&state.report.annual&&state.report.annual[0]&&state.report.annual[0].playerAwards>0&&state.report.annual[0].year===state.year;
@@ -1376,7 +1378,7 @@ row.licensees=survivors;var mode=patentModes[row.strategy]||patentModes.closed;i
       // 费率台阶（多家竞争时逐家抬价，第一家从 .78 起；单家维持 .76）：
       var rates=[.78,.80,.82],baseRate=issued===1&&k===0?NPC_AGENCY_RATE:(rates[k]||.82);
       var allyBonus=npcRelationTier(npc).packageBonus||0,rate=Math.min(.85,Math.round((baseRate+allyBonus)*100)/100);
-      var quota=Math.max(6,Math.round(review/2+npc.awareness/10));
+      var quota=Math.max(15,Math.round(review*1.35+npc.awareness/4));
       m.npcAgencySeq++;
       m.npcAgencyOffers.unshift({id:'NA-'+(state.months+1)+'-'+m.npcAgencySeq,npcId:npc.id,npcName:npc.name,productId:product.id,productName:product.name,review:review,quota:quota,rate:rate,months:12,estimate:Math.round(product.price*rate*quota*12),status:'pending',created:state.year+'年'+state.month+'月'});
     }
@@ -1507,7 +1509,7 @@ row.licensees=survivors;var mode=patentModes[row.strategy]||patentModes.closed;i
     var demoFitGain=demoItem?Math.min(150-(demoItem.marketFit||100),tier.id==='keynote'?10:tier.id==='hall'?7:4):0;
     var sellable=ownItems.concat(agencyItems).slice(0,2);
     var plannedOrders=sellable.map(function(c,idx){
-      var qty=Math.max(5,Math.min(40,Math.round((5+(c.kind==='own'?(c.score||60)/14:3))*tier.mult*buzz)));
+      var qty=Math.max(12,Math.min(90,Math.round((12+(c.kind==='own'?(c.score||60)/7:7))*tier.mult*buzz)));
       var cust=customers[(state.months+idx*2+st.year)%customers.length];
       return {productKey:c.key,productName:c.name,customer:cust,qty:qty,unitPrice:c.price,total:qty*c.price,kind:c.kind};
     });
@@ -1518,7 +1520,7 @@ row.licensees=survivors;var mode=patentModes[row.strategy]||patentModes.closed;i
       if(star&&star.review>=NPC_AGENCY_MIN_SCORE&&!agList.some(function(a){return a.productId===star.id&&a.monthsLeft>0})&&!agOffers.some(function(o){return o.productId===star.id&&o.status==='pending'})){
         var npc=(m.competitors||[]).filter(function(c){return c.status!=='exited'&&c.asset>=150000&&!agList.some(function(a){return a.npcId===c.id&&a.monthsLeft>0})}).sort(function(a,b){return b.asset-a.asset})[0];
         if(npc){
-          var rate=tier.id==='keynote'?.82:.78,quota=Math.max(6,Math.round(star.review/2+npc.awareness/10));
+          var rate=tier.id==='keynote'?.82:.78,quota=Math.max(15,Math.round(star.review*1.35+npc.awareness/4));
           sparkNpcOffer={npcId:npc.id,npcName:npc.name,productId:star.id,productName:star.name,review:star.review,quota:quota,rate:rate,months:12,estimate:Math.round(star.price*rate*quota*12)};
         }
       }
@@ -1655,7 +1657,7 @@ row.licensees=survivors;var mode=patentModes[row.strategy]||patentModes.closed;i
     if(window.OperationsGame&&OperationsGame.settleLicenseRoyalties)OperationsGame.settleLicenseRoyalties(state,notices);
     if(m.dealerAwardMonths>0){m.relations=Math.min(100,m.relations+m.channelHistory.filter(function(x){return x.year===state.year&&x.month===state.month}).length);m.dealerAwardMonths--}
     var list=orderCatalog(state),open=m.orders.filter(function(o){return o.status==='open'}).length;
-    if(list.length&&open<3){var product=list[state.months%list.length],record=item(state,product.key).record,demand=window.ProgressionGame?ProgressionGame.demandEffect(state):0,launch=record.launchDemandMonths>0?(record.launchDemand||100)/100:1,regionalReach=window.TalentGame&&TalentGame.hasSpecialty(state,'销售部','区域拓展')?1.1:1,qty=Math.max(1,Math.round((5+(state.months%3)*5+demand)*launch*productDemand(state,record)*npcDemandFactor(state)*regionalReach*monthlyDemandMultiplier(state)));var order={id:'SO-'+(state.months+1)+'-'+(m.orders.length+1),customer:customers[state.months%customers.length],productKey:product.key,productName:product.name,qty:qty,unitPrice:product.price,total:product.price*qty,monthsLeft:2,status:'open'};m.orders.unshift(order);notices.push('收到'+order.customer+'的新订单'+(regionalReach>1?'，区域拓展带来更大订单量':monthlyDemandMultiplier(state)>1?'，本月市场策略扩大了订单需求':''))}
+    if(list.length&&open<4){var product=list[state.months%list.length],record=item(state,product.key).record,demand=window.ProgressionGame?ProgressionGame.demandEffect(state):0,launch=record.launchDemandMonths>0?(record.launchDemand||100)/100:1,regionalReach=window.TalentGame&&TalentGame.hasSpecialty(state,'销售部','区域拓展')?1.1:1,qty=Math.max(1,Math.round((12+(state.months%3)*10+demand)*launch*productDemand(state,record)*npcDemandFactor(state)*regionalReach*monthlyDemandMultiplier(state)));var order={id:'SO-'+(state.months+1)+'-'+(m.orders.length+1),customer:customers[state.months%customers.length],productKey:product.key,productName:product.name,qty:qty,unitPrice:product.price,total:product.price*qty,monthsLeft:2,status:'open'};m.orders.unshift(order);notices.push('收到'+order.customer+'的新订单'+(regionalReach>1?'，区域拓展带来更大订单量':monthlyDemandMultiplier(state)>1?'，本月市场策略扩大了订单需求':''))}
     (((state.operations||{}).products)||[]).concat(m.agencies||[]).forEach(function(p){if(p.launchDemandMonths>0)p.launchDemandMonths--;if(p.awardDemandMonths>0)p.awardDemandMonths--});
     if(m.expansionMonths>0)m.expansionMonths--;
     return notices

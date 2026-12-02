@@ -188,7 +188,7 @@ assert(baseAdQuote.ok&&highAdQuote.ok&&highAdQuote.sales<baseAdQuote.sales,'涨�
 assert(MarketGame.startCampaign(priceAdBase,'product','o:PRICE-P','expo',30000).ok&&MarketGame.startCampaign(priceAdHigh,'product','o:PRICE-P','expo',30000).ok);
 MarketGame.settleMonth(priceAdBase);MarketGame.settleMonth(priceAdHigh);
 assert(priceAdHigh.market.activeCampaign.sales<priceAdBase.market.activeCampaign.sales,'产品广告实际转化应与调价预估一致');
-const agency=state.market.agencies[0],oldAgencyCost=agency.cost;agency.monthsLeft=1;
+const agency=state.market.agencies[0],oldAgencyCost=agency.cost;agency.monthsLeft=1;agency.inventory=120;
 MarketGame.settleMonth(state);
 const order=state.market.orders[0];
 assert(order&&order.status==='open');
@@ -205,7 +205,7 @@ assert(MarketGame.deliver(state,order.id).ok);
 assert.equal(agency.inventory,inventoryBeforeDelivery-order.qty);
 assert.equal(state.companyFinance.receivables.length,1);
 assert.equal(state.companyFinance.receivables[0].sourceId,order.id);
-assert(state.market.store.lastSales>0);assert.equal(state.market.agencies[0].inventory,20-state.market.store.lastSales-order.qty);
+assert(state.market.store.lastSales>0);assert.equal(state.market.agencies[0].inventory,120-state.market.store.lastSales-order.qty);
 assert(state.market.share>1,'完成首笔销售后市场份额应增长');
 assert.equal(state.market.relations,1);
 const quickState={year:1984,month:1,months:0,cash:500000,rep:20};MarketGame.ensure(quickState);CompanyGame.ensure(quickState);assert(MarketGame.signAgency(quickState,'xtparts').ok);quickState.market.orders.push({id:'SO-QUICK',customer:'华北商贸集团',productKey:'a:xtparts',productName:'XT/286 配件板卡',qty:5,unitPrice:900,total:4500,monthsLeft:1,status:'open'});MarketGame.ensure(quickState);const quickBefore=JSON.stringify(quickState),quickQuote=MarketGame.quickOrderPreview(quickState,'SO-QUICK');assert(quickQuote.ok&&quickQuote.qty===5&&quickQuote.quote.total>0);assert.equal(JSON.stringify(quickState),quickBefore,'快捷履约预览不能改变存档');const quickCash=quickState.cash;assert(MarketGame.quickOrderFulfill(quickState,'SO-QUICK').ok);assert.equal(quickState.cash,quickCash-quickQuote.quote.total,'交付货款不能提前记为现金');assert.equal(quickState.market.agencies[0].inventory,0);assert.equal(quickState.market.orders[0].status,'delivered');assert.equal(quickState.companyFinance.receivables[0].amount,4500);const quickDone=JSON.stringify(quickState);assert(!MarketGame.quickOrderFulfill(quickState,'SO-QUICK').ok);assert.equal(JSON.stringify(quickState),quickDone,'重复点击不能重复扣款或交付');const quickLowCash=JSON.parse(quickBefore);quickLowCash.cash=quickQuote.quote.total-1;const quickLowSnapshot=JSON.stringify(quickLowCash);assert(!MarketGame.quickOrderFulfill(quickLowCash,'SO-QUICK').ok);assert.equal(JSON.stringify(quickLowCash),quickLowSnapshot);const quickOverdue=JSON.parse(quickBefore);quickOverdue.market.orders[0].status='overdue';assert(!MarketGame.quickOrderPreview(quickOverdue,'SO-QUICK').ok);
@@ -458,15 +458,15 @@ product.route='performance';product.audience='professional';state.cash=200000;co
 assert(MarketGame.startIteration(state,'P1','standard').ok);
 const iterationCert=OperationsGame.certQuote(state,'software');// P2-3 首次迭代软件也必须买断经营资质
 assert.equal(state.cash,cashBeforeIteration-MarketGame.iterationPlans.standard.cost-iterationCert.fee);assert.equal(state.operations.project.invested,MarketGame.iterationPlans.standard.cost);assert.equal(state.operations.project.route,'performance');assert.equal(state.operations.project.parentId,'P1');assert.equal(state.operations.project.generation,2);
-assert(MarketGame.signDealer(state,'huayuan').ok);product.inventory=0;state.cash=1000000;for(let i=0;i<3;i++)MarketGame.settleMonth(state);assert.equal(state.market.dealers.length,0);assert.deepEqual(state.market.dealerFailures.slice(0,3).map(x=>x.consecutive),[3,2,1]);assert.equal(state.market.dealerFailures[0].terminated,true);const failedDealerSave=JSON.parse(JSON.stringify(state));MarketGame.ensure(failedDealerSave);assert.equal(failedDealerSave.market.dealerFailures.length,3);
-const saleProduct={id:'P2',name:'渠道测试机',type:'hardware',route:'balanced',audience:'business',platform:'desktop',status:'active',score:70,price:500,inventory:100,sold:0,revenue:0,defects:0,marketFit:100,lifecycleHistory:[]},baseSales={year:1984,month:1,months:1,cash:1000000,rep:30,operations:{products:[Object.assign({},saleProduct)]},estate:{leases:[]}},leasedSales={year:1984,month:1,months:1,cash:1000000,rep:30,operations:{products:[Object.assign({},saleProduct)]},estate:{leases:[{type:'retail',arrears:0}]}},launchSales={year:1984,month:1,months:1,cash:1000000,rep:30,operations:{products:[Object.assign({launchDemand:122,launchDemandMonths:2},saleProduct)]},estate:{leases:[]}},conceptSales={year:1984,month:1,months:1,cash:1000000,rep:30,operations:{products:[Object.assign({conceptDemand:1.18,marketFit:115},saleProduct)]},estate:{leases:[]}};
+assert(MarketGame.signDealer(state,'huayuan').ok);state.market.dealerFailures=[];product.inventory=0;state.cash=1000000;for(let i=0;i<3;i++)MarketGame.settleMonth(state);assert.equal(state.market.dealers.length,0);assert.deepEqual(state.market.dealerFailures.slice(0,3).map(x=>x.consecutive),[3,2,1]);assert.equal(state.market.dealerFailures[0].terminated,true);const failedDealerSave=JSON.parse(JSON.stringify(state));MarketGame.ensure(failedDealerSave);assert.equal(failedDealerSave.market.dealerFailures.length,3);
+const saleProduct={id:'P2',name:'渠道测试机',type:'hardware',route:'balanced',audience:'business',platform:'desktop',status:'active',score:70,price:500,inventory:1000,sold:0,revenue:0,defects:0,marketFit:100,lifecycleHistory:[]},baseSales={year:1984,month:1,months:1,cash:1000000,rep:30,operations:{products:[Object.assign({},saleProduct)]},estate:{leases:[]}},leasedSales={year:1984,month:1,months:1,cash:1000000,rep:30,operations:{products:[Object.assign({},saleProduct)]},estate:{leases:[{type:'retail',arrears:0}]}},launchSales={year:1984,month:1,months:1,cash:1000000,rep:30,operations:{products:[Object.assign({launchDemand:122,launchDemandMonths:2},saleProduct)]},estate:{leases:[]}},conceptSales={year:1984,month:1,months:1,cash:1000000,rep:30,operations:{products:[Object.assign({conceptDemand:1.18,marketFit:115},saleProduct)]},estate:{leases:[]}};
 MarketGame.ensure(baseSales);CompanyGame.ensure(baseSales);MarketGame.ensure(leasedSales);CompanyGame.ensure(leasedSales);MarketGame.ensure(launchSales);CompanyGame.ensure(launchSales);MarketGame.ensure(conceptSales);CompanyGame.ensure(conceptSales);// 用最大的门店容量做基数：1.18 倍的概念加成在小基数上会被取整抹平，那样测的是取整而不是机制。
 [baseSales,leasedSales,launchSales,conceptSales].forEach(function(s){s.market.store.level=4});MarketGame.settleMonth(baseSales);MarketGame.settleMonth(leasedSales);MarketGame.settleMonth(launchSales);MarketGame.settleMonth(conceptSales);assert(leasedSales.market.store.lastSales>baseSales.market.store.lastSales);assert(launchSales.market.store.lastSales>baseSales.market.store.lastSales);assert(conceptSales.market.store.lastSales>baseSales.market.store.lastSales);assert.equal(launchSales.operations.products[0].launchDemandMonths,1);
 const forecastState={year:1984,month:1,months:1,cash:1000000,rep:30,operations:{products:[Object.assign({},saleProduct),Object.assign({},saleProduct,{id:'P3',name:'第二款设备',price:750,conceptDemand:1.2})]},estate:{leases:[]}};
 MarketGame.ensure(forecastState);CompanyGame.ensure(forecastState);MarketGame.catalog(forecastState);
 const forecast=MarketGame.storeDiagnosis(forecastState),forecastSnapshot=JSON.stringify(forecastState),forecastActual=JSON.parse(forecastSnapshot);
 assert.equal(forecastState.cash,1000000,'门店诊断不得提前扣款');
-assert.deepEqual(forecastState.operations.products.map(p=>p.inventory),[100,100],'门店诊断不得提前销售库存');
+assert.deepEqual(forecastState.operations.products.map(p=>p.inventory),[1000,1000],'门店诊断不得提前销售库存');
 MarketGame.settleMonth(forecastActual);
 assert.equal(forecast.sales,forecastActual.market.store.lastSales);
 assert.equal(forecast.revenue,forecastActual.market.store.lastRevenue);
@@ -568,7 +568,8 @@ assert(shareSelling.market.share<shareAfterSales,'已有销售历史却断供时
 assert(shareSelling.market.competitors.every(c=>!c.profitHistory.length||c.profitHistory[0].share===c.share),'NPC 历史份额应与结算后的份额一致');
 assert(shareSelling.market.share+shareSelling.market.competitors.reduce((sum,c)=>sum+c.share,0)<=100.01,'所有企业份额不得超过 100%');
 const sustainedShare={year:1984,month:1,months:1,cash:100000000,rep:30,operations:{products:[JSON.parse(JSON.stringify(Object.assign({},saleProduct,{price:1000,inventory:10000})))]},estate:{leases:[]}};// 深拷贝防共享原型被前序测试污染
-MarketGame.ensure(sustainedShare);CompanyGame.ensure(sustainedShare);sustainedShare.market.store.level=3;// 2026-09-25 门店容量上调后 level3(70件)约等于旧 level4(80件) 量级，保持本断言的极限玩家语义sustainedShare.market.awareness=80;
+MarketGame.ensure(sustainedShare);CompanyGame.ensure(sustainedShare);sustainedShare.market.store.level=1;// 2026-12-02 门店容量扩容后 level1(65件) 对应原 level3(70件) 量级，保持本断言语义
+sustainedShare.market.awareness=80;
 for(let i=1;i<=36;i++){sustainedShare.year=1984+Math.floor((i-1)/12);sustainedShare.month=(i-1)%12+1;sustainedShare.months=i;MarketGame.settleMonth(sustainedShare)}
 // 2026-09-25 门店容量 ×1.75 数值修复后校准：level3 持续经营三年份额 5-15 区间
 //（整文件环境 5.5、独立环境 10.7，前序测试对静态表有累积影响，下限取 5 容差）；
@@ -1110,12 +1111,12 @@ console.log('  自研产品改名 + 退市数据保留 PASS');
   assert.equal(MarketGame.storeForm(2008).tag,'体验店');
   assert.equal(MarketGame.storeForm(2017).tag,'智慧门店');
   assert.equal(MarketGame.storeForm(2026).tag,'智慧门店');
-  // 数值不动：1-4 级与既有平衡完全一致；5/6 为 2026-09-29 末期扩容（Lv5 全国旗舰城/Lv6 亚太体验中心）
+  // 2026-12-02 赚钱爽感调优：直营门店容量 65/160/320/580/920/1450（租金不变）
   assert.deepEqual(Object.keys(MarketGame.storeLevels),['1','2','3','4','5','6']);
-  assert.equal(MarketGame.storeLevels[1].capacity,14);
+  assert.equal(MarketGame.storeLevels[1].capacity,65);
   assert.equal(MarketGame.storeLevels[4].rent,120000);
-  assert.equal(MarketGame.storeLevels[5].capacity,240);
-  assert.equal(MarketGame.storeLevels[6].capacity,420);
+  assert.equal(MarketGame.storeLevels[5].capacity,920);
+  assert.equal(MarketGame.storeLevels[6].capacity,1450);
 }
 console.log('PASS 门店形态换皮：柜台→专卖店→体验店→智慧门店（1984/1994/2008/2017）· 等级数值不变');
 
