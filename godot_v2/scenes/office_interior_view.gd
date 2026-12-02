@@ -158,11 +158,12 @@ func _draw() -> void:
 	if not state.active_projects.is_empty():
 		var proj: Dictionary = state.active_projects[0]
 		var pct: float = float(proj.get("progress", 0.0))
-		var pcard: Rect2 = Rect2(lab_r.end.x - 216, lab_r.position.y + 44, 202, 52)
+		var pcard: Rect2 = Rect2(lab_r.end.x - 224, lab_r.position.y + 44, 210, 52)
 		draw_style_box(ThemeFactory.make_box(Color(1, 1, 1, 0.94), ThemeFactory.COL_PRIMARY, 10, 1, 0, 0, 5), pcard)
-		draw_string(bold_font, pcard.position + Vector2(10, 20), "%s (%d%%)" % [String(proj["name"]).left(12), int(round(pct))], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_TEXT)
-		draw_rect(Rect2(pcard.position.x + 10, pcard.position.y + 30, 182, 10), Color("#E2E8F0"), true)
-		draw_rect(Rect2(pcard.position.x + 10, pcard.position.y + 30, 182.0 * clampf(pct / 100.0, 0.0, 1.0), 10), ThemeFactory.COL_PRIMARY, true)
+		var pname_s: String = _clip_to_width(bold_font, "%s (%d%%)" % [String(proj["name"]), int(round(pct))], 190.0, 11)
+		draw_string(bold_font, pcard.position + Vector2(10, 20), pname_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_TEXT)
+		draw_rect(Rect2(pcard.position.x + 10, pcard.position.y + 30, 190, 10), Color("#E2E8F0"), true)
+		draw_rect(Rect2(pcard.position.x + 10, pcard.position.y + 30, 190.0 * clampf(pct / 100.0, 0.0, 1.0), 10), ThemeFactory.COL_PRIMARY, true)
 
 	var lab_staff: Array = _staff_in_room("lab")
 	for i in range(mini(4, lab_staff.size())):
@@ -178,12 +179,13 @@ func _draw() -> void:
 
 	for i in range(mini(3, shelf.size())):
 		var it: Dictionary = shelf[i]
-		var pr: Rect2 = Rect2(sales_r.position.x + 14 + float(i) * 172, sales_r.position.y + 44, 164, 56)
+		var pr: Rect2 = Rect2(sales_r.position.x + 12 + float(i) * 184, sales_r.position.y + 44, 176, 56)
 		draw_style_box(ThemeFactory.make_box(Color(1, 1, 1, 0.94), ThemeFactory.COL_GREEN if bool(it["own"]) else ThemeFactory.COL_BORDER, 10, 1, 0, 0, 4), pr)
 		var ptex: Texture2D = ThemeFactory.get_product_tex(int(it["cat"]))
 		if ptex != null:
 			draw_texture_rect(ptex, Rect2(pr.position + Vector2(6, 6), Vector2(44, 44)), false)
-		draw_string(bold_font, pr.position + Vector2(54, 22), String(it["name"]).left(9), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_TEXT)
+		var disp_name: String = _clip_to_width(bold_font, String(it["name"]), pr.size.x - 62.0, 11)
+		draw_string(bold_font, pr.position + Vector2(54, 22), disp_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_TEXT)
 		draw_string(font, pr.position + Vector2(54, 41), "¥%d · 存%d" % [int(it["price"]), int(it["stock"])], HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_GREEN_DARK)
 
 	var sales_staff: Array = _staff_in_room("sales")
@@ -217,6 +219,15 @@ func _draw() -> void:
 		var fr: Rect2 = Rect2(fp.x - ts.x * 0.5 - 12, fp.y - ts.y - 5, ts.x + 24, ts.y + 12)
 		draw_style_box(ThemeFactory.make_box(Color(1, 1, 1, 0.96 * a), Color(col.r, col.g, col.b, a), 12, 2, 0, 0, 4), fr)
 		draw_string(bold_font, Vector2(fr.position.x + 12, fr.position.y + ts.y + 2), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(col.r, col.g, col.b, a))
+
+
+func _clip_to_width(f: Font, txt: String, max_w: float, fsize: int) -> String:
+	if f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x <= max_w:
+		return txt
+	var out: String = txt
+	while out.length() > 1 and f.get_string_size(out + "…", HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x > max_w:
+		out = out.left(out.length() - 1)
+	return out + "…"
 
 
 func _staff_in_room(room: String) -> Array:

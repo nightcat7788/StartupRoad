@@ -312,6 +312,42 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 	_assert(not audio.muted, "AudioSynth: toggle_bgm does not mute SFX")
 	audio.free()
 
+	# 6. 年代版本后缀校验 + 自研自动命名清理 + 商报头条多样性 + 一键补货并交付订单
+	var st_ux: GameState = TurnEngine.create_new_game(data, "speculator", "星火微机公司", 198499)
+	for rp in st_ux.rival_products:
+		var rnm: String = String(rp.get("name", ""))
+		_assert(rnm.find("/") == -1 and rnm.find("智算版") == -1 and rnm.find("云端版") == -1, "1984 rival product name era-authentic & clean: %s" % rnm)
+	var cands_ux: Array = TalentSim.available_candidates(st_ux, data)
+	TalentSim.hire_talent(st_ux, data, int(cands_ux[0]["id"]), "lab")
+	var pr_auto: Dictionary = OperationsSim.start_project(st_ux, data, 0, "", [4, 3, 3])
+	_assert(bool(pr_auto["ok"]), "Auto-named project starts cleanly")
+	var auto_nm: String = String((pr_auto["project"] as Dictionary).get("name", ""))
+	_assert(auto_nm.find("/") == -1 and auto_nm.find(" v") == -1, "Auto-named R&D product has clean title (%s)" % auto_nm)
+
+	MarketSim.sign_agency(st_ux, data, 58, 10)
+	st_ux.agencies[0]["stock"] = 3
+	st_ux.pending_orders.append({
+		"id": 999,
+		"kind": "tender",
+		"client_name": "部委测试采购办",
+		"product_key": "ag:58",
+		"product_name": String(st_ux.agencies[0]["name"]),
+		"qty": 25,
+		"unit_price": int(st_ux.agencies[0]["sell_price"]) + 100,
+		"expires_in": 2,
+	})
+	var cash_pre_ord: int = st_ux.cash
+	var rf_res: Dictionary = MarketSim.restock_and_fulfill_order(st_ux, 999)
+	_assert(bool(rf_res["ok"]) and st_ux.cash > cash_pre_ord and st_ux.pending_orders.is_empty(), "Order: restock_and_fulfill_order covers deficit and profits cleanly")
+
+	var headlines: Dictionary = {}
+	for _m in range(10):
+		if not st_ux.pending_era_event.is_empty():
+			ProgressionSim.apply_era_choice(st_ux, 0)
+		TurnEngine.advance_month(st_ux, data)
+		headlines[String(st_ux.newspapers[0].get("headline", ""))] = true
+	_assert(headlines.size() >= 6, "Newspaper: 10 months yield >= 6 distinct dynamic headlines (got %d)" % headlines.size())
+
 
 func _test_all_five_protagonists_43y_and_monte_carlo(data: DataLoader) -> void:
 	# 1. 全部 5 大主角完整 43 年（516 月）全周期运营验证

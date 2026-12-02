@@ -41,7 +41,8 @@ static func start_project(
 	var proj_name: String = custom_name.strip_edges()
 	if proj_name.is_empty():
 		var short_co: String = state.company_name.left(2)
-		proj_name = "%s %s v%d.0" % [short_co, String(cat.get("name", "自研产品")), next_ver]
+		var short_cat: String = String(cat.get("name", "自研产品")).split("/")[0].split("(")[0].strip_edges().left(4)
+		proj_name = "%s%s %d.0" % [short_co, short_cat, next_ver]
 
 	# 规范化三项玩家侧重分配（严格保证每维 1..8 且总和恒等于 10）
 	var f0: int = clampi(int(focus_alloc[0]) if focus_alloc.size() > 0 else 4, 1, 8)

@@ -3,7 +3,10 @@ extends RefCounted
 
 # 30 家中关村 AI 竞争对手自主演化（研发新品 + 动态争地 + 共享品类市占竞争）+ 《中关村商报》月刊编排
 
-const EDITION_TAGS: Array = ["标准版", "加强版", "专业版", "旗舰版", "企业版", "智算版"]
+# 按真实历史年代分池的产品版本后缀（杜绝 1980s 出现“智算版”等穿越词汇）
+const EDITION_TAGS_80S_90S: Array = ["标准版", "加强版", "专业版", "汉化版", "普及版", "豪华版"]
+const EDITION_TAGS_00S: Array = ["标准版", "专业版", "企业版", "旗舰版", "网络版", "黄金版"]
+const EDITION_TAGS_MODERN: Array = ["专业版", "旗舰版", "企业版", "云端版", "智算版", "AI Pro"]
 
 
 static func init_rivals(state: GameState, data: DataLoader) -> void:
@@ -160,6 +163,9 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 			"type": "rival_launch",
 			"room": "mgmt",
 			"title": "劲敌新品发布",
+			"rival_name": String(new_p["rival_name"]),
+			"product_name": String(new_p["name"]),
+			"category_name": String(cat.get("name", "科技")).split("/")[0],
 			"text": "%s 推出【%s】新品《%s》（评分 %d · 定价 ¥%d），正面切入赛道！" % [
 				String(new_p["rival_name"]),
 				String(cat.get("name", "科技")),
@@ -200,6 +206,8 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 				"type": "rival_site",
 				"room": "mgmt",
 				"title": "友商抢滩地标",
+				"rival_name": String(rich_rv["name"]),
+				"landmark_name": String(target_lm["name"]),
 				"text": "%s 宣布重金入驻【%s】，在中关村黄金地段布下新据点！" % [String(rich_rv["name"]), String(target_lm["name"])],
 			})
 
@@ -210,6 +218,8 @@ static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: D
 	var lead_story: String = ""
 	var rival_news: Array = []
 	var court_wire: Array = []
+	var featured_launch: Dictionary = {}
+	var featured_site: Dictionary = {}
 
 	for ev in events:
 		var et: String = String(ev.get("type", ""))
@@ -229,8 +239,27 @@ static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: D
 			lead_story = txt
 		elif et in ["rival_launch", "rival_site", "rival_news"]:
 			rival_news.append("%s：%s" % [ttl, txt])
+			if et == "rival_launch" and featured_launch.is_empty():
+				featured_launch = ev
+			elif et == "rival_site" and featured_site.is_empty():
+				featured_site = ev
 		elif et in ["lawsuit_alert", "spy_blocked", "spy_hit", "catalog_unlock", "tender_arrived"]:
 			court_wire.append("%s · %s" % [ttl, txt])
+
+	# 先计算当月股市龙虎榜，供平淡月生成鲜活股市明星头条
+	var stock_rows_pre: Array = []
+	for s in state.stocks:
+		var pr0: float = float(s.get("price", 10.0))
+		var prv0: float = maxf(0.01, float(s.get("prev_price", pr0)))
+		stock_rows_pre.append({
+			"code": String(s.get("code", "")),
+			"name": String(s.get("name", "")),
+			"price": pr0,
+			"change_pct": snappedf(((pr0 - prv0) / prv0) * 100.0, 0.1),
+		})
+	stock_rows_pre.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a.get("change_pct", 0.0)) > float(b.get("change_pct", 0.0))
+	)
 
 	if headline.is_empty():
 		var rev: int = int(mkt.get("revenue", 0))
@@ -240,12 +269,19 @@ static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: D
 		elif rev >= 150000:
 			headline = "%s 单月大卖 %s，领跑中关村核心商圈" % [state.company_name, ThemeFactory.fmt_compact_money(rev)]
 			lead_story = "据本报渠道监测，%s 本月共交付 %d 台/套产品，行业声望攀升至 %d，成为中关村最受瞩目的科技新星。" % [state.company_name, int(mkt.get("units", 0)), state.reputation]
-		elif not rival_news.is_empty():
-			headline = "中关村群雄逐鹿：多款科技新品密集发布"
-			lead_story = String(rival_news[0])
+		elif not featured_site.is_empty():
+			headline = "%s 重金抢滩【%s】，中关村写字楼再起争夺战" % [String(featured_site.get("rival_name", "头部友商")), String(featured_site.get("landmark_name", "核心地标"))]
+			lead_story = String(featured_site.get("text", ""))
+		elif not featured_launch.is_empty():
+			headline = "%s 发布《%s》，正面角逐%s赛道" % [String(featured_launch.get("rival_name", "友商")), String(featured_launch.get("product_name", "新品")), String(featured_launch.get("category_name", "科技"))]
+			lead_story = String(featured_launch.get("text", ""))
+		elif not stock_rows_pre.is_empty() and float(stock_rows_pre[0]["change_pct"]) >= 7.5:
+			var star: Dictionary = stock_rows_pre[0]
+			headline = "科创板焦点：%s 单月飙涨 +%.1f%% 引爆市场人气" % [String(star["name"]), float(star["change_pct"])]
+			lead_story = "本月【%s (%s)】收报 ¥%.2f，领涨中关村科创板块；目前共有 %d 款科技产品在中关村同台竞技。" % [String(star["name"]), String(star["code"]), float(star["price"]), state.rival_products.size()]
 		else:
-			headline = "%s 稳健拓荒：%s 市场格局速览" % [state.date_string(), state.era_label()]
-			lead_story = "本月共有 %d 款友商活跃产品在中关村同台竞技，%d 座地标写字楼已被科技名企抢滩入驻。" % [state.rival_products.size(), state.rival_sites.size() + state.owned_sites.size()]
+			headline = "%s 商圈观察：%d 款在售竞品与 %d 座地标格局速览" % [state.date_string(), state.rival_products.size(), state.rival_sites.size() + state.owned_sites.size()]
+			lead_story = "本月%s保持稳健运营，30 家中关村科技企业正围绕核心软硬件赛道与黄金写字楼展开新一轮角逐。" % state.company_name
 
 	# 组装本月热销与市占榜 Top 5（玩家产品与 AI 竞品同台排序）
 	var board: Array = []
@@ -372,7 +408,8 @@ static func _create_rival_product(
 	var cat_name: String = String(cat.get("name", "科技系统"))
 	var clean_cat: String = cat_name.split("/")[0].strip_edges().left(4)
 	var ver_num: int = 1 + (state.turn_index / 48) + rng.randi_range(0, 1)
-	var tag: String = String(EDITION_TAGS[rng.randi_range(0, EDITION_TAGS.size() - 1)])
+	var tag_pool: Array = EDITION_TAGS_80S_90S if state.year < 2000 else (EDITION_TAGS_00S if state.year < 2010 else EDITION_TAGS_MODERN)
+	var tag: String = String(tag_pool[rng.randi_range(0, tag_pool.size() - 1)])
 	var era_bonus: int = mini(18, state.turn_index / 28)
 	var rep_bonus: int = int(rv.get("reputation", 25)) / 5
 	var quality: int = clampi((52 if is_initial else 56) + era_bonus + rep_bonus + rng.randi_range(-6, 10), 46, 94)

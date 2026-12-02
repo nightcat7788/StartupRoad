@@ -185,7 +185,7 @@ class CashflowChart extends Control:
 		draw_rect(Rect2(pad_l + 82, 8, 10, 10), Color("#FCA5A5"), true)
 		draw_string(font, Vector2(pad_l + 97, 17), "固定支出", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_TEXT_SUB)
 		draw_line(Vector2(pad_l + 168, 13), Vector2(pad_l + 186, 13), ThemeFactory.COL_PRIMARY, 2.4)
-		draw_string(font, Vector2(pad_l + 192, 17), "净变动折线（低于零线标红）", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_TEXT_SUB)
+		draw_string(font, Vector2(pad_l + 192, 17), "净变动折线（含里程碑/理财，负值标红）", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_TEXT_SUB)
 
 		var n: int = slice.size()
 		var eff_slots: int = maxi(4, n)

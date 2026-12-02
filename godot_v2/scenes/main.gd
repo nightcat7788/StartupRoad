@@ -747,6 +747,7 @@ func _sync_all_views() -> void:
 
 func _refresh_guide_card() -> void:
 	for ch in _guide_box.get_children():
+		_guide_box.remove_child(ch)
 		ch.queue_free()
 	if _panels != null and _panels.visible:
 		_guide_card.visible = false

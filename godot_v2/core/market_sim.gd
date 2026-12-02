@@ -128,6 +128,60 @@ static func fulfill_order(state: GameState, order_id: int) -> Dictionary:
 	return {"ok": false, "msg": "订单已失效。"}
 
 
+static func order_fulfill_preview(state: GameState, od: Dictionary) -> Dictionary:
+	var pkey: String = String(od.get("product_key", ""))
+	var qty: int = int(od.get("qty", 0))
+	var unit_price: int = int(od.get("unit_price", 0))
+	var target: Dictionary = _find_product_by_key(state, pkey)
+	var stock: int = int(target.get("stock", 0)) if not target.is_empty() else 0
+	var deficit: int = maxi(0, qty - stock)
+	var restock_cost: int = 0
+	if deficit > 0 and not target.is_empty():
+		if pkey.begins_with("ag:"):
+			var uc: int = int(target.get("cost_price", 500))
+			var disc: float = 0.88 if deficit >= 100 else (0.94 if deficit >= 50 else 1.0)
+			restock_cost = int(round(float(uc * deficit) * disc))
+		else:
+			restock_cost = int(target.get("unit_cost", 120)) * deficit
+	var gross_rev: int = qty * unit_price
+	return {
+		"valid": not target.is_empty(),
+		"stock": stock,
+		"deficit": deficit,
+		"restock_cost": restock_cost,
+		"gross_rev": gross_rev,
+		"net_gain": gross_rev - restock_cost,
+	}
+
+
+static func restock_and_fulfill_order(state: GameState, order_id: int) -> Dictionary:
+	for i in range(state.pending_orders.size()):
+		var od: Dictionary = state.pending_orders[i]
+		if int(od.get("id", -1)) != order_id:
+			continue
+		var pv: Dictionary = order_fulfill_preview(state, od)
+		if not bool(pv["valid"]):
+			state.pending_orders.remove_at(i)
+			return {"ok": false, "msg": "对应产品已下架，订单已自动取消。"}
+		var deficit: int = int(pv["deficit"])
+		if deficit <= 0:
+			return fulfill_order(state, order_id)
+		var rcost: int = int(pv["restock_cost"])
+		if state.cash < rcost:
+			return {"ok": false, "msg": "补齐 %d 台缺口需垫付采购/生产费 ¥%d，现金不足。" % [deficit, rcost]}
+		var pkey: String = String(od.get("product_key", ""))
+		var target: Dictionary = _find_product_by_key(state, pkey)
+		state.cash -= rcost
+		target["stock"] = int(target.get("stock", 0)) + deficit
+		var f_res: Dictionary = fulfill_order(state, order_id)
+		if bool(f_res.get("ok", false)):
+			var rev: int = int(f_res.get("revenue", 0))
+			f_res["msg"] = "已紧急补齐 %d 台（成本 ¥%d）并完成交付，净入账 ¥%d！" % [deficit, rcost, rev - rcost]
+			f_res["net_gain"] = rev - rcost
+		return f_res
+	return {"ok": false, "msg": "订单已失效。"}
+
+
 static func _find_product_by_key(state: GameState, pkey: String) -> Dictionary:
 	if pkey.begins_with("ag:"):
 		var pid: int = int(pkey.substr(3))

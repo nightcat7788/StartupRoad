@@ -493,7 +493,7 @@ func _render_my_shelf() -> void:
 		ev.add_theme_constant_override("separation", 8)
 		empty_c.add_child(ev)
 		ev.add_child(UiWidgets.make_label("货架暂无在售商品", 16, ThemeFactory.COL_TEXT, true))
-		ev.add_child(UiWidgets.make_label("建议先到【68 款历史货架签约大厅】签下 1–2 款热销产品（如金山文稿 1.0、微机百宝箱 PCT），立刻开启月度现金流！", 13, ThemeFactory.COL_MUTED))
+		ev.add_child(UiWidgets.make_label("建议先到【100 款时代货架签约大厅】签下 1–2 款热销产品（如金山文稿 1.0、微机百宝箱 PCT），立刻开启月度现金流！", 13, ThemeFactory.COL_MUTED))
 		var go_b: Button = Button.new()
 		go_b.text = "前往 100 款货架签约大厅 →"
 		ThemeFactory.style_accent_button(go_b, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
@@ -633,13 +633,21 @@ func _render_orders_tab() -> void:
 		th.add_child(UiWidgets.make_badge("重点招标" if is_t else "机构大单", ThemeFactory.COL_AMBER if is_t else ThemeFactory.COL_PRIMARY, Color.WHITE))
 		th.add_child(UiWidgets.make_label("%s · 采购【%s】" % [String(od["client_name"]), String(od["product_name"])], 15, ThemeFactory.COL_TEXT, true))
 		var tot: int = int(od["qty"]) * int(od["unit_price"])
-		lv.add_child(UiWidgets.make_label("需求数量 %d 台  ·  结算单价 ¥%d  ·  总回款 %s  ·  有效期剩 %d 月" % [int(od["qty"]), int(od["unit_price"]), ThemeFactory.fmt_money(tot), int(od["expires_in"])], 12, ThemeFactory.COL_TEXT_SUB))
+		var pv: Dictionary = MarketSim.order_fulfill_preview(state, od)
+		var deficit: int = int(pv.get("deficit", 0))
+		var stock_info: String = "现货充足 (%d/%d)" % [int(pv.get("stock", 0)), int(od["qty"])] if deficit == 0 else "缺口 %d 台（紧急补货成本 %s）" % [deficit, ThemeFactory.fmt_compact_money(int(pv.get("restock_cost", 0)))]
+		lv.add_child(UiWidgets.make_label("需求 %d 台 · 单价 ¥%d · 总回款 %s · %s · 剩 %d 月" % [int(od["qty"]), int(od["unit_price"]), ThemeFactory.fmt_money(tot), stock_info, int(od["expires_in"])], 12, ThemeFactory.COL_TEXT_SUB))
 
 		var b_go: Button = Button.new()
-		b_go.text = "立即交付回款 %s" % ThemeFactory.fmt_compact_money(tot)
-		b_go.custom_minimum_size = Vector2(180, 42)
-		ThemeFactory.style_accent_button(b_go, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
-		b_go.pressed.connect(func() -> void: _notify(MarketSim.fulfill_order(state, oid)))
+		if deficit <= 0:
+			b_go.text = "立即交付回款 %s" % ThemeFactory.fmt_compact_money(tot)
+			ThemeFactory.style_accent_button(b_go, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
+			b_go.pressed.connect(func() -> void: _notify(MarketSim.fulfill_order(state, oid), "cash"))
+		else:
+			b_go.text = "补齐%d并交付 (净赚%s)" % [deficit, ThemeFactory.fmt_compact_money(int(pv.get("net_gain", 0)))]
+			ThemeFactory.style_accent_button(b_go, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
+			b_go.pressed.connect(func() -> void: _notify(MarketSim.restock_and_fulfill_order(state, oid), "cash"))
+		b_go.custom_minimum_size = Vector2(204, 42)
 		hb.add_child(b_go)
 
 
@@ -753,9 +761,7 @@ func _render_research_panel() -> void:
 			ThemeFactory.style_ghost_button(cb, ThemeFactory.COL_PRIMARY)
 		cb.pressed.connect(func() -> void:
 			_rd_selected_cat = cid
-			var dims_d: Array = c.get("dims", [])
-			if dims_d.size() == 3:
-				_rd_focus = [int(dims_d[0]["weight"]), int(dims_d[1]["weight"]), int(dims_d[2]["weight"])]
+			_rd_focus = [4, 3, 3]
 			refresh()
 		)
 		flow.add_child(cb)
