@@ -85,7 +85,14 @@ func _process(_delta: float) -> bool:
 		_main.call("_open_ui_panel", "market")
 	elif _frame == 124:
 		_save_shot("13_modern_2024_catalog.png")
-		print("[PASS] Captured all 13 real OpenGL V2 Complete screenshots cleanly.")
+		_main.get("_panels").call("close_panel")
+		var st4: GameState = _main.get("state")
+		st4.office_tier = 3
+		st4.ipo_completed = true
+		_main.call("_switch_main_view", "office")
+	elif _frame == 134:
+		_save_shot("14_office_tier3_penthouse.png")
+		print("[PASS] Captured all 14 real OpenGL V2 Art-Upgrade screenshots cleanly.")
 		quit(0)
 		return true
 	return false

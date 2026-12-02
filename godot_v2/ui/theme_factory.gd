@@ -66,8 +66,37 @@ static func _load_art(rel_path: String) -> Texture2D:
 	return null
 
 
-static func get_office_bg_tex() -> Texture2D:
+static func get_title_key_art_tex() -> Texture2D:
+	var tex: Texture2D = _load_art("title_key_art_v2.png")
+	if tex != null:
+		return tex
+	return _load_art("title-screen-key-art.webp")
+
+
+static func get_office_bg_tex(tier: int = 2) -> Texture2D:
+	if tier <= 1:
+		var t1: Texture2D = _load_art("office/office_tier1_bg.png")
+		if t1 != null:
+			return t1
+	elif tier >= 3:
+		var t3: Texture2D = _load_art("office/office_tier3_bg.png")
+		if t3 != null:
+			return t3
 	return _load_art("office/office_hq_bg.png")
+
+
+static func get_era_banner_tex(year: int) -> Texture2D:
+	if year < 1990:
+		return _load_art("banners/era_1980s.png")
+	if year < 2000:
+		return _load_art("banners/era_1990s.png")
+	if year < 2020:
+		return _load_art("banners/era_2000s.png")
+	return _load_art("banners/era_2020s.png")
+
+
+static func get_prop_tex(prop_name: String) -> Texture2D:
+	return _load_art("props/%s.png" % prop_name)
 
 
 static func get_product_tex(category_id: int) -> Texture2D:
@@ -99,36 +128,45 @@ static func get_staff_portrait(member: Dictionary) -> Texture2D:
 static func get_building_tex_for_landmark(lm: Dictionary) -> Texture2D:
 	var nm: String = String(lm.get("name", ""))
 	var bid: int = int(lm.get("block_id", 22))
+	var lid: int = int(lm.get("id", 0))
 	if "生产基地" in nm or "无线电" in nm or (bid >= 1 and bid <= 4):
 		return _load_art("buildings/bldg_factory.png")
+	if "科研" in nm or "学院" in nm or "中科" in nm:
+		return _load_art("buildings/bldg_university.png")
+	if "腾飞" in nm or "未来" in nm:
+		return _load_art("buildings/bldg_ai_campus.png")
+	if "国际" in nm:
+		return _load_art("buildings/bldg_twintower.png")
+	if "信息" in nm or "金融" in nm or "兴海" in nm:
+		return _load_art("buildings/bldg_bank_hq.png")
 	if "软件" in nm:
 		return _load_art("buildings/bldg_software.png")
-	if "科研" in nm:
-		return _load_art("buildings/bldg_lab.png")
-	if "国际" in nm or "腾飞" in nm:
-		return _load_art("buildings/bldg_twintower.png")
-	if "188" in nm or "TDK" in nm or "商厦" in nm:
+	if "中华" in nm or "188" in nm or "电子" in nm:
+		return _load_art("buildings/bldg_electronics_mart.png")
+	if "TDK" in nm or "商厦" in nm:
 		return _load_art("buildings/bldg_plaza.png")
 	if "刘氏" in nm or "大众" in nm or bid <= 15:
 		return _load_art("buildings/bldg_shop.png")
-	return _load_art("buildings/bldg_office.png")
+	var pool: Array = ["bldg_office", "bldg_bank_hq", "bldg_lab", "bldg_electronics_mart"]
+	return _load_art("buildings/%s.png" % String(pool[lid % pool.size()]))
 
 
-static func get_building_tex_for_block(bid: int) -> Texture2D:
+static func get_building_tex_for_block(bid: int, variant_seed: int = 0) -> Texture2D:
 	if bid == 59:
 		return _load_art("buildings/bldg_monument.png")
 	if bid >= 1 and bid <= 4:
 		return _load_art("buildings/bldg_factory.png")
 	if bid >= 11 and bid <= 15:
-		return _load_art("buildings/bldg_shop.png")
+		return _load_art("buildings/bldg_shop.png" if variant_seed % 3 != 0 else "buildings/bldg_electronics_mart.png")
 	if bid in [21, 22, 25]:
-		return _load_art("buildings/bldg_office.png")
+		var o_pool: Array = ["bldg_office", "bldg_bank_hq", "bldg_university"]
+		return _load_art("buildings/%s.png" % String(o_pool[variant_seed % o_pool.size()]))
 	if bid in [23, 27]:
-		return _load_art("buildings/bldg_software.png")
+		return _load_art("buildings/bldg_software.png" if variant_seed % 2 == 0 else "buildings/bldg_lab.png")
 	if bid in [24, 26]:
-		return _load_art("buildings/bldg_plaza.png")
+		return _load_art("buildings/bldg_plaza.png" if variant_seed % 2 == 0 else "buildings/bldg_electronics_mart.png")
 	if bid == 28:
-		return _load_art("buildings/bldg_twintower.png")
+		return _load_art("buildings/bldg_twintower.png" if variant_seed % 2 == 0 else "buildings/bldg_ai_campus.png")
 	return _load_art("buildings/bldg_lab.png")
 
 

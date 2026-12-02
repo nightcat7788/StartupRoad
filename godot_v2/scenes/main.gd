@@ -89,18 +89,19 @@ func _build_start_screen() -> void:
 	bg.color = Color("#0F172A")
 	_start_screen.add_child(bg)
 
-	if ResourceLoader.exists("res://assets/art/title-screen-key-art.webp"):
+	var key_tex: Texture2D = ThemeFactory.get_title_key_art_tex()
+	if key_tex != null:
 		var tex: TextureRect = TextureRect.new()
-		tex.texture = load("res://assets/art/title-screen-key-art.webp")
+		tex.texture = key_tex
 		tex.set_anchors_preset(Control.PRESET_FULL_RECT)
 		tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		tex.modulate = Color(1, 1, 1, 0.36)
+		tex.modulate = Color(1, 1, 1, 0.94)
 		_start_screen.add_child(tex)
 
 	var veil: ColorRect = ColorRect.new()
 	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
-	veil.color = Color(0.92, 0.96, 1.0, 0.72)
+	veil.color = Color(0.94, 0.97, 1.0, 0.28)
 	_start_screen.add_child(veil)
 
 	var center: CenterContainer = CenterContainer.new()

@@ -50,6 +50,45 @@ public static class ArtSlicer {
         }
     }
 
+    public static void SliceBanners(string srcPath, string outDir, string[] names, int cols, int rows, int insetPx, int outW, int outH) {
+        Directory.CreateDirectory(outDir);
+        using (var sheet = new Bitmap(srcPath)) {
+            int cw = sheet.Width / cols;
+            int ch = sheet.Height / rows;
+            int idx = 0;
+            for (int r = 0; r < rows; r++) {
+                for (int c = 0; c < cols; c++) {
+                    if (idx >= names.Length) return;
+                    int x = c * cw + insetPx;
+                    int y = r * ch + insetPx;
+                    int w = Math.Max(32, cw - insetPx * 2);
+                    int h = Math.Max(32, ch - insetPx * 2);
+                    // Center-crop to target aspect ratio cleanly
+                    float srcAspect = (float)w / (float)h;
+                    float dstAspect = (float)outW / (float)outH;
+                    int sx = x, sy = y, sw = w, sh = h;
+                    if (srcAspect > dstAspect) {
+                        sw = (int)Math.Round(h * dstAspect);
+                        sx = x + (w - sw) / 2;
+                    } else {
+                        sh = (int)Math.Round(w / dstAspect);
+                        sy = y + (h - sh) / 2;
+                    }
+                    using (var dst = new Bitmap(outW, outH, PixelFormat.Format32bppArgb)) {
+                        using (var g = Graphics.FromImage(dst)) {
+                            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                            g.SmoothingMode = SmoothingMode.HighQuality;
+                            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                            g.DrawImage(sheet, new Rectangle(0, 0, outW, outH), new Rectangle(sx, sy, sw, sh), GraphicsUnit.Pixel);
+                        }
+                        dst.Save(Path.Combine(outDir, names[idx] + ".png"), ImageFormat.Png);
+                    }
+                    idx++;
+                }
+            }
+        }
+    }
+
     public static void SlicePortraits(string srcPath, string outDir, string[] names, int cols, int rows, int insetPx, int outSize) {
         Directory.CreateDirectory(outDir);
         using (var sheet = new Bitmap(srcPath)) {
@@ -264,6 +303,55 @@ if (Test-Path $modernCatSrc) {
         (Join-Path $artRoot 'products'),
         @('cat_17', 'cat_18', 'cat_19', 'cat_20'),
         2, 2, 192, 192, 232, 24
+    )
+}
+
+# 7. 全新 16:9 主标题商业全景主视觉 (1366x768)
+$keyArtSrc = Join-Path $brain 'zgc_tycoon_key_art_polished_1796246585981.jpg'
+if (Test-Path $keyArtSrc) {
+    [ArtSlicer]::SaveFullPng($keyArtSrc, (Join-Path $artRoot 'title_key_art_v2.png'), 1366, 768)
+}
+
+# 8. 总部 Lv.1 创业起步间 + Lv.3 旗舰云端总部全景剖面 (1366x768)
+$tier1Src = Join-Path $brain 'zgc_tier1_startup_loft_1796246559940.jpg'
+if (Test-Path $tier1Src) {
+    [ArtSlicer]::SaveFullPng($tier1Src, (Join-Path $artRoot 'office\office_tier1_bg.png'), 1366, 768)
+}
+$tier3Src = Join-Path $brain 'tier3_flagship_penthouse_hq_1796246560233.jpg'
+if (Test-Path $tier3Src) {
+    [ArtSlicer]::SaveFullPng($tier3Src, (Join-Path $artRoot 'office\office_tier3_bg.png'), 1366, 768)
+}
+
+# 9. 4 栋新增特色 2.5D 地标建筑 (总建筑库扩充至 12 栋, 320x320 透明 PNG)
+$extraBldgSrc = Join-Path $brain 'zgc_buildings_2x2_sheet_1796246560009.jpg'
+if (Test-Path $extraBldgSrc) {
+    [ArtSlicer]::SliceGridTransparent(
+        $extraBldgSrc,
+        (Join-Path $artRoot 'buildings'),
+        @('bldg_university', 'bldg_electronics_mart', 'bldg_bank_hq', 'bldg_ai_campus'),
+        2, 2, 320, 320, 232, 24
+    )
+}
+
+# 10. 4 枚等轴测城市街景与公园道具 (192x192 透明 PNG)
+$propsSrc = Join-Path $brain 'city_props_2x2_sheet_1796246559651.jpg'
+if (Test-Path $propsSrc) {
+    [ArtSlicer]::SliceGridTransparent(
+        $propsSrc,
+        (Join-Path $artRoot 'props'),
+        @('prop_tree_green', 'prop_tree_ginkgo', 'prop_fountain', 'prop_shuttle'),
+        2, 2, 192, 192, 232, 24
+    )
+}
+
+# 11. 4 幅中关村历史纪元横向编辑插画横幅 (760x220)
+$bannersSrc = Join-Path $brain 'zgc_4_eras_2x2_banner_clean_1796246582768.jpg'
+if (Test-Path $bannersSrc) {
+    [ArtSlicer]::SliceBanners(
+        $bannersSrc,
+        (Join-Path $artRoot 'banners'),
+        @('era_1980s', 'era_1990s', 'era_2000s', 'era_2020s'),
+        2, 2, 12, 760, 220
     )
 }
 

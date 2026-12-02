@@ -277,16 +277,32 @@ func _pick_landmark(pos: Vector2) -> int:
 
 
 func _draw() -> void:
-	# 柔和日间天际渐变画布
+	# 柔和四季日间天际渐变画布（春明/夏翠/北京金秋/冬晴）
+	var m_cur: int = state.month if state != null else 3
+	var sky_top: Color = Color("#D5E9FA")
+	var sky_bot: Color = Color("#E8F5EE")
+	var grass_a: Color = Color("#CBE6CF")
+	var grass_b: Color = Color("#C2E0C7")
+	var is_autumn: bool = (m_cur >= 9 and m_cur <= 11)
+	if is_autumn:
+		sky_top = Color("#DCEAF7")
+		sky_bot = Color("#F5EFE0")
+		grass_a = Color("#D7E2BF")
+		grass_b = Color("#CFDBB5")
+	elif m_cur == 12 or m_cur <= 2:
+		sky_top = Color("#D6E5F3")
+		sky_bot = Color("#EBF2F7")
+		grass_a = Color("#D2E2DC")
+		grass_b = Color("#C9DBD4")
 	draw_colored_polygon(
 		PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]),
-		Color("#DCEBF7")
+		sky_top
 	)
 	var bands: int = 8
 	for b in range(bands):
 		var y0: float = size.y * float(b) / float(bands)
 		var h0: float = size.y / float(bands) + 1.0
-		var c: Color = Color("#D8EAF8").lerp(Color("#E9F4EE"), float(b) / float(bands))
+		var c: Color = sky_top.lerp(sky_bot, float(b) / float(bands))
 		draw_rect(Rect2(0, y0, size.x, h0), c, true)
 
 	if data == null or state == null or data.city_grid.is_empty():
@@ -323,44 +339,58 @@ func _draw() -> void:
 			var ctr: Vector2 = _iso_to_screen(_grid_to_iso(float(c), float(r)))
 			if ctr.x < -140.0 or ctr.x > size.x + 140.0 or ctr.y < -140.0 or ctr.y > size.y + 140.0:
 				continue
-			var tile_col: Color = Color("#CFE8D2") if (c + r) % 2 == 0 else Color("#C7E3CA")
+			var tile_col: Color = grass_a if (c + r) % 2 == 0 else grass_b
 			var stroke_col: Color = Color(1, 1, 1, 0.22)
 			if bid in [41, 42]:
-				tile_col = Color("#475569")
+				tile_col = Color("#4B596E")
 				stroke_col = Color("#64748B")
 			elif bid in [31, 33, 34, 35]:
-				tile_col = Color("#67C6F4") if (c + r) % 2 == 0 else Color("#5ABCEB")
-				stroke_col = Color(1, 1, 1, 0.28)
+				tile_col = Color("#60C2F2") if (c + r) % 2 == 0 else Color("#50B5E8")
+				stroke_col = Color(1, 1, 1, 0.30)
 			elif bid == 59:
-				tile_col = Color("#E8EEF5")
+				tile_col = Color("#EEF3F9")
 				stroke_col = Color("#CBD5E1")
 			elif bid >= 1 and bid <= 28:
-				tile_col = Color("#E6ECF2")
+				tile_col = Color("#E7EDF4")
 				stroke_col = Color("#CBD5E1")
 
 			_draw_iso_diamond(ctr, TILE_W * cam_zoom, TILE_H * cam_zoom, tile_col, stroke_col)
 
-			# 道路中心标线
+			# 道路中心双虚线与十字路口斑马线
 			if bid == 41 and cam_zoom >= 0.68:
-				draw_line(ctr - Vector2(7 * cam_zoom, -3.5 * cam_zoom), ctr + Vector2(7 * cam_zoom, -3.5 * cam_zoom), Color(1, 1, 1, 0.72), maxf(1.2, 1.5 * cam_zoom))
+				draw_line(ctr - Vector2(8 * cam_zoom, -4.0 * cam_zoom), ctr + Vector2(8 * cam_zoom, -4.0 * cam_zoom), Color(1, 0.96, 0.80, 0.78), maxf(1.2, 1.6 * cam_zoom))
+				if r in [10, 17, 24] and c == 4:
+					for zi in range(-1, 2):
+						var zoff: Vector2 = Vector2(float(zi) * 5.0 * cam_zoom, float(zi) * 2.5 * cam_zoom)
+						draw_line(ctr + zoff - Vector2(5 * cam_zoom, -2.5 * cam_zoom), ctr + zoff + Vector2(5 * cam_zoom, -2.5 * cam_zoom), Color(1, 1, 1, 0.72), maxf(1.2, 1.5 * cam_zoom))
 			elif bid == 42 and cam_zoom >= 0.68:
-				draw_line(ctr - Vector2(7 * cam_zoom, 3.5 * cam_zoom), ctr + Vector2(7 * cam_zoom, 3.5 * cam_zoom), Color(1, 1, 1, 0.72), maxf(1.2, 1.5 * cam_zoom))
+				draw_line(ctr - Vector2(8 * cam_zoom, 4.0 * cam_zoom), ctr + Vector2(8 * cam_zoom, 4.0 * cam_zoom), Color(1, 0.96, 0.80, 0.78), maxf(1.2, 1.6 * cam_zoom))
 			# 水面微光波纹
 			elif bid in [31, 33, 34, 35] and ((c + r) % 3 == 0):
 				var wave: float = sin(_anim_t * 2.2 + float(c + r)) * 2.5 * cam_zoom
-				draw_line(ctr + Vector2(-7 * cam_zoom + wave, 0), ctr + Vector2(5 * cam_zoom + wave, 0), Color(1, 1, 1, 0.55), maxf(1.0, 1.3 * cam_zoom))
+				draw_line(ctr + Vector2(-7 * cam_zoom + wave, 0), ctr + Vector2(5 * cam_zoom + wave, 0), Color(1, 1, 1, 0.58), maxf(1.0, 1.3 * cam_zoom))
 
-	# 动态车流光点
+	# 城市微缩插画巴士/通勤车流
+	var shuttle_tex: Texture2D = ThemeFactory.get_prop_tex("prop_shuttle")
 	for car in _cars:
 		var cc: float = float(car["lane"]) if String(car["axis"]) == "v" else float(car["pos"])
 		var rr: float = float(car["pos"]) if String(car["axis"]) == "v" else float(car["lane"])
 		var cp: Vector2 = _iso_to_screen(_grid_to_iso(cc, rr))
 		if cp.x < -30 or cp.x > size.x + 30 or cp.y < -30 or cp.y > size.y + 30:
 			continue
-		var r_car: float = maxf(2.4, 3.4 * cam_zoom)
-		draw_circle(cp + Vector2(1.5, 2.0), r_car, Color(0, 0, 0, 0.22))
-		draw_circle(cp, r_car, car["col"])
-		draw_circle(cp - Vector2(0.8, 0.8), r_car * 0.45, Color(1, 1, 1, 0.7))
+		if shuttle_tex != null and cam_zoom >= 0.72:
+			var v_sz: float = 22.0 * cam_zoom
+			draw_circle(cp + Vector2(1.5, 2.5), v_sz * 0.30, Color(0.06, 0.12, 0.22, 0.18))
+			var flip_x: bool = (String(car["axis"]) == "v" and float(car["dir"]) > 0.0) or (String(car["axis"]) == "h" and float(car["dir"]) < 0.0)
+			var vr: Rect2 = Rect2(cp.x - v_sz * 0.5, cp.y - v_sz * 0.65, -v_sz if flip_x else v_sz, v_sz)
+			if flip_x:
+				vr.position.x = cp.x + v_sz * 0.5
+			var tint_c: Color = Color.WHITE.lerp(car["col"], 0.24)
+			draw_texture_rect(shuttle_tex, vr, false, tint_c)
+		else:
+			var r_car: float = maxf(2.4, 3.4 * cam_zoom)
+			draw_circle(cp + Vector2(1.5, 2.0), r_car, Color(0, 0, 0, 0.22))
+			draw_circle(cp, r_car, car["col"])
 
 	# Pass 2: 建筑 + 行道树深度排序绘制
 	var draw_list: Array = []
@@ -378,12 +408,22 @@ func _draw() -> void:
 
 	draw_list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["depth"]) < float(b["depth"]))
 
+	var tree_green_tex: Texture2D = ThemeFactory.get_prop_tex("prop_tree_green")
+	var tree_ginkgo_tex: Texture2D = ThemeFactory.get_prop_tex("prop_tree_ginkgo")
+	var fountain_tex: Texture2D = ThemeFactory.get_prop_tex("prop_fountain")
 	var label_queue: Array = []
 	for item in draw_list:
 		if String(item["kind"]) == "tree":
 			var tp: Vector2 = _iso_to_screen(_grid_to_iso(float(item["c"]), float(item["r"])))
-			if tp.x > -40 and tp.x < size.x + 40 and tp.y > -40 and tp.y < size.y + 40:
-				_draw_tree(tp, float(item["sz"]) * cam_zoom)
+			if tp.x > -48 and tp.x < size.x + 48 and tp.y > -48 and tp.y < size.y + 48:
+				var use_ginkgo: bool = is_autumn or (int(round(float(item["depth"]))) % 4 == 0)
+				var t_tex: Texture2D = tree_ginkgo_tex if (use_ginkgo and tree_ginkgo_tex != null) else tree_green_tex
+				if t_tex != null:
+					var tsz_px: float = 34.0 * float(item["sz"]) * cam_zoom
+					draw_circle(tp + Vector2(2.0 * cam_zoom, 2.0 * cam_zoom), tsz_px * 0.28, Color(0.05, 0.14, 0.08, 0.16))
+					draw_texture_rect(t_tex, Rect2(tp.x - tsz_px * 0.5, tp.y - tsz_px * 0.84, tsz_px, tsz_px), false)
+				else:
+					_draw_tree(tp, float(item["sz"]) * cam_zoom)
 			continue
 
 		var c: int = int(item["c"])
@@ -417,13 +457,19 @@ func _draw() -> void:
 			_draw_iso_diamond(scr, fw * 1.32 * pulse, fh * 1.32 * pulse, Color(ring_col.r, ring_col.g, ring_col.b, 0.22), ring_col)
 
 		if bid >= 43 and bid != 59 and not is_lm:
-			# 路口/街角绿地花坛与景观树丛
-			_draw_iso_diamond(scr, fw * 0.85, fh * 0.85, Color("#E2E8F0"), Color("#CBD5E1"))
-			_draw_tree(scr + Vector2(-5 * cam_zoom, 2 * cam_zoom), 0.78 * cam_zoom)
-			_draw_tree(scr + Vector2(6 * cam_zoom, -1 * cam_zoom), 0.65 * cam_zoom)
+			# 街角现代喷泉小广场与银杏/绿树丛
+			_draw_iso_diamond(scr, fw * 0.92, fh * 0.92, Color("#EAF1F8"), Color("#CBD5E1"))
+			if fountain_tex != null and ((c + r) % 2 == 0):
+				var fsz: float = 42.0 * cam_zoom
+				draw_texture_rect(fountain_tex, Rect2(scr.x - fsz * 0.5, scr.y - fsz * 0.65, fsz, fsz), false)
+			elif tree_green_tex != null:
+				var csz: float = 34.0 * cam_zoom
+				draw_texture_rect(tree_ginkgo_tex if is_autumn else tree_green_tex, Rect2(scr.x - csz * 0.5, scr.y - csz * 0.82, csz, csz), false)
+			else:
+				_draw_tree(scr + Vector2(-5 * cam_zoom, 2 * cam_zoom), 0.78 * cam_zoom)
 			continue
 
-		var tex: Texture2D = ThemeFactory.get_building_tex_for_landmark(lm) if is_lm else ThemeFactory.get_building_tex_for_block(bid)
+		var tex: Texture2D = ThemeFactory.get_building_tex_for_landmark(lm) if is_lm else ThemeFactory.get_building_tex_for_block(bid, c * 7 + r * 13)
 		var sprite_sz: float = (180.0 if bid == 59 else (112.0 if maxi(bw, bh) >= 2 else 66.0)) * cam_zoom
 		if is_lm:
 			sprite_sz *= 1.12
@@ -449,6 +495,13 @@ func _draw() -> void:
 				"priority": 3 if (is_hov or is_sel) else (2 if not owned_site.is_empty() else 1),
 				"hovered": is_hov or is_sel,
 			})
+
+	# 极轻柔日光漂移云影（增添活世界商业质感）
+	for ci in range(3):
+		var cx: float = fmod(_anim_t * (10.0 + float(ci) * 3.5) + float(ci) * 480.0, size.x + 360.0) - 180.0
+		var cy: float = 120.0 + float(ci) * 210.0
+		draw_circle(Vector2(cx, cy), 110.0, Color(1.0, 1.0, 1.0, 0.045))
+		draw_circle(Vector2(cx + 68.0, cy + 12.0), 82.0, Color(1.0, 1.0, 1.0, 0.035))
 
 	# Pass 3: 防重叠圆角胶囊铭牌（己方 & 选中优先，避免文字打架）
 	label_queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["priority"]) > int(b["priority"]))
@@ -523,7 +576,7 @@ func _draw() -> void:
 	# Pass 5: 月度飘字胶囊（偏右错开总部铭牌并避开顶部 Toast 区域）
 	for fl in _floaters:
 		var prog: float = float(fl["age"]) / float(fl["ttl"])
-		var fp: Vector2 = _iso_to_screen(fl["iso"]) + Vector2(96.0, float(fl.get("dy", -90.0)) + 26.0 - prog * 30.0)
+		var fp: Vector2 = _iso_to_screen(fl["iso"]) + Vector2(128.0, float(fl.get("dy", -90.0)) + 26.0 - prog * 30.0)
 		fp.y = maxf(174.0, fp.y)
 		var col: Color = fl["color"]
 		var a: float = clampf(1.35 - prog * 1.25, 0.0, 1.0)

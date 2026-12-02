@@ -354,6 +354,21 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 	var ev: Dictionary = state.pending_era_event
 	if ev.is_empty():
 		return
+	var ev_year: int = int(ev.get("year", state.year))
+	var b_tex: Texture2D = ThemeFactory.get_era_banner_tex(ev_year)
+	if b_tex != null:
+		var art_frame: PanelContainer = PanelContainer.new()
+		art_frame.custom_minimum_size = Vector2(0, 148)
+		art_frame.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+		art_frame.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#0F172A"), ThemeFactory.COL_AMBER, 14, 2, 0, 0, 6))
+		box.add_child(art_frame)
+		var tr: TextureRect = TextureRect.new()
+		tr.texture = b_tex
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		art_frame.add_child(tr)
+
 	var banner: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_AMBER_SOFT)
 	box.add_child(banner)
 	var bv: VBoxContainer = VBoxContainer.new()
@@ -435,28 +450,43 @@ static func render_saves(box: VBoxContainer, state: GameState, on_save_slot: Cal
 # ==============================================================================
 static func render_ending(box: VBoxContainer, state: GameState, data: DataLoader, on_restart: Callable, on_continue: Callable) -> void:
 	var ev: Dictionary = ProgressionSim.evaluate_final_score(state, data)
-	var hero: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_AMBER_SOFT)
+	var sky_tex: Texture2D = ThemeFactory.get_title_key_art_tex()
+	if sky_tex != null:
+		var sky_card: PanelContainer = PanelContainer.new()
+		sky_card.custom_minimum_size = Vector2(0, 76)
+		sky_card.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+		sky_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#0F172A"), ThemeFactory.COL_AMBER, 14, 2, 0, 0, 5))
+		box.add_child(sky_card)
+		var str_r: TextureRect = TextureRect.new()
+		str_r.texture = sky_tex
+		str_r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		str_r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		str_r.set_anchors_preset(Control.PRESET_FULL_RECT)
+		sky_card.add_child(str_r)
+
+	var hero: PanelContainer = PanelContainer.new()
+	hero.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER, 14, 1, 14, 10, 4))
 	box.add_child(hero)
 	var hh: HBoxContainer = HBoxContainer.new()
-	hh.add_theme_constant_override("separation", 20)
+	hh.add_theme_constant_override("separation", 16)
 	hero.add_child(hh)
 
 	var gbox: PanelContainer = PanelContainer.new()
-	gbox.custom_minimum_size = Vector2(110, 110)
-	gbox.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_HOVER, Color.WHITE, 20, 3, 0, 0, 8))
+	gbox.custom_minimum_size = Vector2(86, 86)
+	gbox.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_HOVER, Color.WHITE, 18, 3, 0, 0, 6))
 	hh.add_child(gbox)
-	var gl: Label = UiWidgets.make_label(String(ev["grade"]), 42, Color.WHITE, true)
+	var gl: Label = UiWidgets.make_label(String(ev["grade"]), 36, Color.WHITE, true)
 	gl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	gl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	gbox.add_child(gl)
 
 	var tv: VBoxContainer = VBoxContainer.new()
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tv.add_theme_constant_override("separation", 6)
+	tv.add_theme_constant_override("separation", 4)
 	hh.add_child(tv)
-	tv.add_child(UiWidgets.make_label("%s · %s" % [state.company_name, String(ev["rank_title"])], 22, ThemeFactory.COL_TEXT, true))
-	tv.add_child(UiWidgets.make_label("经营历程：%s（共 %d 年） · 综合得分 %d / 100" % [state.date_string(), int(ev["years_played"]), int(ev["score"])], 13, ThemeFactory.COL_AMBER_HOVER, true))
-	var cl: Label = UiWidgets.make_label(String(ev["comment"]), 13, ThemeFactory.COL_TEXT_SUB)
+	tv.add_child(UiWidgets.make_label("%s · %s" % [state.company_name, String(ev["rank_title"])], 20, ThemeFactory.COL_TEXT, true))
+	tv.add_child(UiWidgets.make_label("经营历程：%s（共 %d 年） · 综合得分 %d / 100" % [state.date_string(), int(ev["years_played"]), int(ev["score"])], 12, ThemeFactory.COL_AMBER_HOVER, true))
+	var cl: Label = UiWidgets.make_label(String(ev["comment"]), 12, ThemeFactory.COL_TEXT_SUB)
 	cl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tv.add_child(cl)
 
@@ -468,16 +498,17 @@ static func render_ending(box: VBoxContainer, state: GameState, data: DataLoader
 	krow.add_child(UiWidgets.make_kpi_tile("自研上市产品", "%d 款" % int(ev["own_products"]), ThemeFactory.COL_PURPLE))
 	krow.add_child(UiWidgets.make_kpi_tile("成就里程碑", "%d / %d" % [int(ev["milestones_done"]), int(ev["milestones_total"])], ThemeFactory.COL_AMBER_HOVER))
 
-	# 成就勋章一览
+	# 成就勋章一览（紧凑行距确保底部按钮 100% 露出无需滚动）
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 8)
+	grid.add_theme_constant_override("v_separation", 5)
 	box.add_child(grid)
 	for ms in data.milestones:
 		var mid: String = String(ms["id"])
 		var done: bool = state.achieved_milestones.has(mid)
-		var mc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GREEN if done else ThemeFactory.COL_BORDER, ThemeFactory.COL_GREEN_SOFT if done else ThemeFactory.COL_SURFACE_ALT)
+		var mc: PanelContainer = PanelContainer.new()
+		mc.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_GREEN_SOFT if done else ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_GREEN if done else ThemeFactory.COL_BORDER, 10, 1, 10, 5, 1))
 		mc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(mc)
 		var mh: HBoxContainer = HBoxContainer.new()

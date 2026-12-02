@@ -100,9 +100,9 @@ func _draw() -> void:
 	var bold_font: Font = ThemeFactory.get_bold_font()
 	var tier: int = clampi(state.office_tier, 1, 3)
 
-	# 1. 高清 2.5D 现代科技公司全景剖面插画作为满屏主舞台
+	# 1. 高清 2.5D 现代科技公司全景剖面插画（随 Lv.1 创业起步间 → Lv.2 写字楼整层 → Lv.3 旗舰云端总部 进化！）
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#E6EFF7"), true)
-	var bg_tex: Texture2D = ThemeFactory.get_office_bg_tex()
+	var bg_tex: Texture2D = ThemeFactory.get_office_bg_tex(tier)
 	var bg_rect: Rect2 = Rect2(Vector2.ZERO, size)
 	if bg_tex != null:
 		var tw: float = float(bg_tex.get_width())
@@ -166,7 +166,7 @@ func _draw() -> void:
 
 	var lab_staff: Array = _staff_in_room("lab")
 	for i in range(mini(4, lab_staff.size())):
-		_draw_staff_portrait_badge(Vector2(lab_r.position.x + 250 + float(i) * 96, lab_r.end.y - 102), lab_staff[i], font, bold_font, "攻坚中" if not state.active_projects.is_empty() else "待命")
+		_draw_staff_portrait_badge(Vector2(lab_r.position.x + 275 + float(i) * 96, lab_r.end.y - 120), lab_staff[i], font, bold_font, "攻坚中" if not state.active_projects.is_empty() else "待命")
 
 	# 4. 销售展厅真实在售产品缩略图陈列 + 销售员工真人头像气泡
 	var sales_r: Rect2 = _zone_rects["sales"]
@@ -188,7 +188,7 @@ func _draw() -> void:
 
 	var sales_staff: Array = _staff_in_room("sales")
 	for i in range(mini(3, sales_staff.size())):
-		_draw_staff_portrait_badge(Vector2(sales_r.position.x + 168 + float(i) * 108, sales_r.end.y - 68), sales_staff[i], font, bold_font, "热销签单")
+		_draw_staff_portrait_badge(Vector2(sales_r.position.x + 216 + float(i) * 108, sales_r.end.y - 88), sales_staff[i], font, bold_font, "热销签单")
 
 	# 5. 人才区管理员工真人头像
 	var mgmt_r: Rect2 = _zone_rects["mgmt"]
@@ -196,12 +196,15 @@ func _draw() -> void:
 	for i in range(mini(3, mgmt_staff.size())):
 		_draw_staff_portrait_badge(Vector2(mgmt_r.position.x + 64 + float(i) * 96, mgmt_r.end.y - 54), mgmt_staff[i], font, bold_font, "战略统筹")
 
-	# 6. 总部等级小标
+	# 6. 总部等级视觉徽章（Lv.1 暖橙 / Lv.2 科技蓝 / Lv.3 旗舰金）
 	var tier_s: String = "Lv.%d %s" % [tier, "创业起步间" if tier == 1 else ("科技写字楼整层" if tier == 2 else "现代旗舰总部")]
+	var tier_c: Color = ThemeFactory.COL_AMBER_HOVER if tier == 1 else (ThemeFactory.COL_PRIMARY if tier == 2 else Color("#B45309"))
+	var tier_bg: Color = ThemeFactory.COL_AMBER_SOFT if tier == 3 else Color(1, 1, 1, 0.94)
 	var tsz: Vector2 = bold_font.get_string_size(tier_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
-	var tp: Rect2 = Rect2(18, 76, tsz.x + 22, 26)
-	draw_style_box(ThemeFactory.make_box(Color(1, 1, 1, 0.92), ThemeFactory.COL_BORDER_LIGHT, 13, 1, 0, 0, 4), tp)
-	draw_string(bold_font, tp.position + Vector2(11, 18), tier_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
+	var tp: Rect2 = Rect2(18, 76, tsz.x + 28, 28)
+	draw_style_box(ThemeFactory.make_box(tier_bg, tier_c, 14, 1, 0, 0, 4), tp)
+	draw_circle(tp.position + Vector2(12, 14), 4.0, tier_c)
+	draw_string(bold_font, tp.position + Vector2(21, 19), tier_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, tier_c)
 
 	# 7. 飘字演出胶囊
 	for fl in _floaters:

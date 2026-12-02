@@ -129,7 +129,7 @@ func _sync_overlay_geometry() -> void:
 	_modal_center.position = Vector2.ZERO
 	_modal_center.size = vp
 	if _current_panel == "era_event":
-		_modal_card.custom_minimum_size = Vector2(minf(760.0, vp.x - 120.0), minf(440.0, vp.y - 160.0))
+		_modal_card.custom_minimum_size = Vector2(minf(780.0, vp.x - 120.0), minf(560.0, vp.y - 100.0))
 	else:
 		_modal_card.custom_minimum_size = Vector2(minf(1040.0, vp.x - 80.0), minf(660.0, vp.y - 76.0))
 	var dw: float = minf(430.0, vp.x * 0.36)
