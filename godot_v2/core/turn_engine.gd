@@ -153,6 +153,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 			break
 
 	EstateSim.refresh_office_tier(state)
+	ProgressionSim.evaluate_annual_awards(state, data, events)
 	ProgressionSim.check_milestones(state, data, events)
 
 	var net_delta: int = state.cash - cash_before

@@ -227,6 +227,16 @@ func _process(_delta: float) -> bool:
 				_assert(int(st_np.rivals[0].get("relation", 0)) >= 30, "Rival Diplomacy modal: clicking befriend improves relation")
 			_send_key(KEY_ESCAPE)
 
+		# 验证 +3月 智能季推按钮存在并能正常连推（遇事自动停）
+		var m_before: int = st_np.turn_index
+		var qtr_b: Button = _find_button_by_substr(_main.get("_game_layer"), "+3月")
+		_assert(qtr_b != null, "Bottom Dock: +3M smart advance button exists")
+		if qtr_b != null:
+			qtr_b.pressed.emit()
+			_assert(st_np.turn_index > m_before and st_np.turn_index <= m_before + 3, "Bottom Dock: +3M advances 1..3 months cleanly")
+		if bool(_main.get("_panels").visible):
+			_send_key(KEY_ESCAPE)
+
 		var mute_b: Button = _main.get("_btn_mute")
 		_assert(mute_b != null and mute_b.text == "音效开", "Top HUD: mute button starts as '音效开'")
 		mute_b.pressed.emit()

@@ -45,16 +45,20 @@ func _ready() -> void:
 
 
 func _build_map_controls() -> void:
+	var bot_row: HBoxContainer = HBoxContainer.new()
+	bot_row.anchor_left = 0.0
+	bot_row.anchor_top = 1.0
+	bot_row.anchor_bottom = 1.0
+	bot_row.offset_left = 18
+	bot_row.offset_top = -126
+	bot_row.offset_bottom = -84
+	bot_row.add_theme_constant_override("separation", 10)
+	bot_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bot_row)
+
 	_ctrl_bar = PanelContainer.new()
-	_ctrl_bar.anchor_left = 0.0
-	_ctrl_bar.anchor_top = 1.0
-	_ctrl_bar.anchor_bottom = 1.0
-	_ctrl_bar.offset_left = 18
-	_ctrl_bar.offset_top = -126
-	_ctrl_bar.offset_right = 278
-	_ctrl_bar.offset_bottom = -84
 	_ctrl_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_GLASS, ThemeFactory.COL_BORDER_LIGHT, 12, 1, 10, 5, 6))
-	add_child(_ctrl_bar)
+	bot_row.add_child(_ctrl_bar)
 
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 6)
@@ -90,6 +94,22 @@ func _build_map_controls() -> void:
 		focus_on_grid(13.0, 14.0, true)
 	)
 	hb.add_child(b_reset)
+
+	# 自适应紧贴控制条右侧的三色地标图例微胶囊（同属 HBoxContainer，绝对零重叠）
+	var leg_bar: PanelContainer = PanelContainer.new()
+	leg_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	leg_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_GLASS, ThemeFactory.COL_BORDER_LIGHT, 12, 1, 12, 6, 4))
+	bot_row.add_child(leg_bar)
+	var lhb: HBoxContainer = HBoxContainer.new()
+	lhb.add_theme_constant_override("separation", 12)
+	lhb.alignment = BoxContainer.ALIGNMENT_CENTER
+	leg_bar.add_child(lhb)
+	for item in [
+		{"t": "● 我方据点", "c": ThemeFactory.COL_GREEN_DARK},
+		{"t": "● 自有产权", "c": ThemeFactory.COL_AMBER_HOVER},
+		{"t": "● 友商驻扎", "c": Color("#BE123C")},
+	]:
+		lhb.add_child(UiWidgets.make_label(String(item["t"]), 11, item["c"], true))
 
 
 func bind(p_data: DataLoader, p_state: GameState) -> void:
@@ -583,11 +603,12 @@ func _draw() -> void:
 		var cta_s: String = "点击管理已入驻据点 →" if not hown.is_empty() else ("劲敌驻扎：%s · 点击入驻/收购 →" % String(hrv.get("rival_name", "")) if not hrv.is_empty() else "点击查看入驻 / 买断方案 →")
 		draw_string(bold_font, card_r.position + Vector2(14, 88), cta_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#BE123C") if (hown.is_empty() and not hrv.is_empty()) else ThemeFactory.COL_PRIMARY)
 
-	# Pass 5: 月度飘字胶囊（偏右错开总部铭牌并避开顶部 Toast 区域）
-	for fl in _floaters:
+	# Pass 5: 月度飘字胶囊（按序号保留独立垂直通道，彻底消除顶部钳制叠加）
+	for fi in range(_floaters.size()):
+		var fl: Dictionary = _floaters[fi]
 		var prog: float = float(fl["age"]) / float(fl["ttl"])
-		var fp: Vector2 = _iso_to_screen(fl["iso"]) + Vector2(128.0, float(fl.get("dy", -90.0)) + 26.0 - prog * 30.0)
-		fp.y = maxf(174.0, fp.y)
+		var fp: Vector2 = _iso_to_screen(fl["iso"]) + Vector2(128.0, float(fl.get("dy", -90.0)) + 26.0 - prog * 26.0)
+		fp.y = maxf(168.0 + float(fi) * 34.0, fp.y)
 		var col: Color = fl["color"]
 		var a: float = clampf(1.35 - prog * 1.25, 0.0, 1.0)
 		var txt: String = String(fl["text"])

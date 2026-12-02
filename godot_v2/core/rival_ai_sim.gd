@@ -60,6 +60,51 @@ static func init_rivals(state: GameState, data: DataLoader) -> void:
 	publish_monthly_newspaper(state, data, {"revenue": 0, "units": 0}, init_events)
 
 
+static func company_rankings(state: GameState, data: DataLoader) -> Dictionary:
+	var list: Array = []
+	var player_nw: int = state.net_worth(data)
+	list.append({
+		"name": state.company_name,
+		"value": player_nw,
+		"reputation": state.reputation,
+		"is_player": true,
+		"style": "玩家企业",
+		"ipo": state.ipo_completed,
+	})
+	for rv in state.rivals:
+		var rv_val: int = int(rv.get("cash", 200000)) + int(rv.get("reputation", 25)) * 2200
+		list.append({
+			"name": String(rv.get("name", "友商")),
+			"value": rv_val,
+			"reputation": int(rv.get("reputation", 25)),
+			"is_player": false,
+			"style": String(rv.get("style", "稳健型")),
+			"ipo": rv_val >= 8000000,
+		})
+	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var va: int = int(a.get("value", 0))
+		var vb: int = int(b.get("value", 0))
+		if va != vb:
+			return va > vb
+		return int(a.get("reputation", 0)) > int(b.get("reputation", 0))
+	)
+	var player_rank: int = list.size()
+	var gap_to_next: int = 0
+	for i in range(list.size()):
+		if bool(list[i].get("is_player", false)):
+			player_rank = i + 1
+			if i > 0:
+				gap_to_next = maxi(0, int(list[i - 1]["value"]) - player_nw)
+			break
+	return {
+		"list": list,
+		"total": list.size(),
+		"player_rank": player_rank,
+		"gap_to_next": gap_to_next,
+		"leader_name": String(list[0]["name"]) if not list.is_empty() else state.company_name,
+	}
+
+
 static func get_rival_site(state: GameState, landmark_id: int) -> Dictionary:
 	return state.rival_sites.get(str(landmark_id), {})
 
@@ -227,6 +272,9 @@ static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: D
 		var ttl: String = String(ev.get("title", ""))
 		if et in ["era_complete", "bankrupt"]:
 			headline = ttl
+			lead_story = txt
+		elif et == "annual_award" and headline.is_empty():
+			headline = "%d 年度中关村科技峰会颁奖：%s 载誉而归！" % [state.year, state.company_name]
 			lead_story = txt
 		elif et == "milestone_reached" and headline.is_empty():
 			headline = "商业里程碑：%s" % ttl

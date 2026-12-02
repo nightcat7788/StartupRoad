@@ -286,7 +286,7 @@ func refresh() -> void:
 				func() -> void: close_panel()
 			)
 		"report":
-			_set_modal_header("经营月报、收支趋势与成就里程碑", "实时掌握月度现金流、固定成本结构、债务清偿与 10 级创业里程碑", "report")
+			_set_modal_header("总裁驾驶舱 · 财务趋势、全村 31 强与荣誉柜", "掌控月度现金流、中关村 31 家企业实时财富排名、年度科技峰会奖杯与 10 级里程碑", "report")
 			_render_report_panel()
 		"newspaper":
 			_set_modal_header("《中关村商报》月度商业头版与行业榜", "每月追踪 30 家友商新品研发、品类市占风云、地标争夺与科创股市龙虎榜（快捷键 N）", "news")
@@ -1063,13 +1063,17 @@ func _build_talent_card(m: Dictionary, is_hired: bool) -> PanelContainer:
 # 5. 经营月报与收支可视化图表
 # ==============================================================================
 func _render_report_panel() -> void:
+	var rk: Dictionary = RivalAiSim.company_rankings(state, data)
+	var my_rank: int = int(rk.get("player_rank", 31))
+	var tot_co: int = int(rk.get("total", 31))
+
 	var krow: HBoxContainer = HBoxContainer.new()
 	krow.add_theme_constant_override("separation", 12)
 	_modal_body.add_child(krow)
 	krow.add_child(UiWidgets.make_kpi_tile("可用现金", ThemeFactory.fmt_money(state.cash), ThemeFactory.COL_GREEN_DARK))
 	krow.add_child(UiWidgets.make_kpi_tile("公司净资产", ThemeFactory.fmt_money(state.net_worth(data)), ThemeFactory.COL_PRIMARY))
-	krow.add_child(UiWidgets.make_kpi_tile("累计总营收", ThemeFactory.fmt_money(state.total_revenue), ThemeFactory.COL_TEXT))
-	krow.add_child(UiWidgets.make_kpi_tile("剩余负债", ThemeFactory.fmt_money(state.debt), ThemeFactory.COL_RED_DARK if state.debt > 0 else ThemeFactory.COL_MUTED))
+	krow.add_child(UiWidgets.make_kpi_tile("中关村财富排名", "第 %d / %d 名" % [my_rank, tot_co], ThemeFactory.COL_AMBER_HOVER if my_rank <= 3 else ThemeFactory.COL_PURPLE))
+	krow.add_child(UiWidgets.make_kpi_tile("剩余负债 / 峰会荣誉", ThemeFactory.fmt_money(state.debt) if state.debt > 0 else "无债 · 获 %d 届大奖" % state.annual_awards.size(), ThemeFactory.COL_RED_DARK if state.debt > 0 else ThemeFactory.COL_GREEN_DARK))
 
 	if state.debt > 0:
 		var dcard: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_RED, ThemeFactory.COL_RED_SOFT)
@@ -1097,6 +1101,78 @@ func _render_report_panel() -> void:
 	var chart: UiWidgets.CashflowChart = UiWidgets.CashflowChart.new()
 	chart.set_history(state.history)
 	_modal_body.add_child(chart)
+
+	# 双列战略板块：左【中关村 31 强实时财富榜】 + 右【年度中关村科技峰会荣誉陈列柜】
+	var strat_h: HBoxContainer = HBoxContainer.new()
+	strat_h.add_theme_constant_override("separation", 12)
+	_modal_body.add_child(strat_h)
+
+	var rk_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_SURFACE)
+	rk_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	strat_h.add_child(rk_card)
+	var rkv: VBoxContainer = VBoxContainer.new()
+	rkv.add_theme_constant_override("separation", 5)
+	rk_card.add_child(rkv)
+	var gap_v: int = int(rk.get("gap_to_next", 0))
+	var gap_s: String = "稳居中关村榜首！" if my_rank == 1 else "距上一名仅差 %s" % ThemeFactory.fmt_compact_money(gap_v)
+	rkv.add_child(UiWidgets.make_section_header("中关村 31 强实时财富榜", "我方当前第 %d 名 · %s" % [my_rank, gap_s]))
+
+	var rk_list: Array = rk.get("list", [])
+	var shown_player: bool = false
+	for i in range(mini(5, rk_list.size())):
+		var co: Dictionary = rk_list[i]
+		var is_p: bool = bool(co.get("is_player", false))
+		if is_p:
+			shown_player = true
+		var rrow: PanelContainer = PanelContainer.new()
+		rrow.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_GREEN_SOFT if is_p else ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_GREEN if is_p else ThemeFactory.COL_BORDER_LIGHT, 8, 1, 10, 4))
+		rkv.add_child(rrow)
+		var rhb: HBoxContainer = HBoxContainer.new()
+		rhb.add_theme_constant_override("separation", 8)
+		rrow.add_child(rhb)
+		rhb.add_child(UiWidgets.make_badge("#%d" % (i + 1), ThemeFactory.COL_AMBER_SOFT if i < 3 else ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_AMBER_HOVER if i < 3 else ThemeFactory.COL_TEXT_SUB))
+		var cnl: Label = UiWidgets.make_label(String(co["name"]) + ("（本公司）" if is_p else ""), 12, ThemeFactory.COL_GREEN_DARK if is_p else ThemeFactory.COL_TEXT, is_p or i < 3)
+		cnl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rhb.add_child(cnl)
+		rhb.add_child(UiWidgets.make_label(ThemeFactory.fmt_compact_money(int(co["value"])), 12, ThemeFactory.COL_TEXT_SUB, true))
+	if not shown_player and my_rank <= rk_list.size():
+		var me_c: Dictionary = rk_list[my_rank - 1]
+		var me_row: PanelContainer = PanelContainer.new()
+		me_row.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY, 8, 1, 10, 4))
+		rkv.add_child(me_row)
+		var mhb: HBoxContainer = HBoxContainer.new()
+		mhb.add_theme_constant_override("separation", 8)
+		me_row.add_child(mhb)
+		mhb.add_child(UiWidgets.make_badge("#%d" % my_rank, ThemeFactory.COL_PRIMARY, Color.WHITE))
+		var mnl: Label = UiWidgets.make_label("%s（本公司）" % String(me_c["name"]), 12, ThemeFactory.COL_PRIMARY, true)
+		mnl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mhb.add_child(mnl)
+		mhb.add_child(UiWidgets.make_label(ThemeFactory.fmt_compact_money(int(me_c["value"])), 12, ThemeFactory.COL_PRIMARY, true))
+
+	var aw_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_AMBER_SOFT)
+	aw_card.custom_minimum_size = Vector2(400, 0)
+	strat_h.add_child(aw_card)
+	var awv: VBoxContainer = VBoxContainer.new()
+	awv.add_theme_constant_override("separation", 6)
+	aw_card.add_child(awv)
+	awv.add_child(UiWidgets.make_section_header("年度中关村科技峰会荣誉柜", "每年 12 月评选：最佳自研科技、最佳雇主与商业领航者大奖"))
+	if state.annual_awards.is_empty():
+		var tip_l: Label = UiWidgets.make_label("每年 12 月底召开中关村科技峰会！打造 75 分以上自研产品、保持 3 人以上高忠诚团队或冲进全村前 3 即可斩获奖杯与丰厚奖金。", 12, ThemeFactory.COL_TEXT_SUB)
+		tip_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		awv.add_child(tip_l)
+	else:
+		for ai in range(mini(4, state.annual_awards.size())):
+			var aw: Dictionary = state.annual_awards[ai]
+			var aw_r: PanelContainer = PanelContainer.new()
+			aw_r.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color.WHITE, ThemeFactory.COL_AMBER, 8, 1, 10, 5))
+			awv.add_child(aw_r)
+			var aw_vb: VBoxContainer = VBoxContainer.new()
+			aw_vb.add_theme_constant_override("separation", 2)
+			aw_r.add_child(aw_vb)
+			aw_vb.add_child(UiWidgets.make_label("%d 年度峰会 · 全村第 %d 名（奖金 %s）" % [int(aw["year"]), int(aw.get("rank", 1)), ThemeFactory.fmt_compact_money(int(aw.get("bonus_cash", 0)))], 12, ThemeFactory.COL_AMBER_HOVER, true))
+			var al: Label = UiWidgets.make_label(" · ".join(aw.get("awards", [])), 11, ThemeFactory.COL_TEXT_SUB)
+			al.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			aw_vb.add_child(al)
 
 	# 10 级创业里程碑与名人堂快捷入口
 	var ms_hdr: HBoxContainer = HBoxContainer.new()

@@ -17,6 +17,7 @@ var _panels: GamePanels = null
 var _audio: AudioSynth = null
 
 var _lbl_company: Label = null
+var _lbl_rank_badge: Label = null
 var _lbl_era: Label = null
 var _lbl_date: Label = null
 var _lbl_cash: Label = null
@@ -88,7 +89,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_switch_main_view("office" if active_view == "city" else "city")
 		get_viewport().set_input_as_handled()
 	elif kc == KEY_SPACE and not _panels.visible:
-		_on_advance_month()
+		if event.shift_pressed:
+			_on_advance_quarter()
+		else:
+			_on_advance_month()
 		get_viewport().set_input_as_handled()
 
 
@@ -354,15 +358,23 @@ func _build_game_layer() -> void:
 	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_margin.add_child(top_row)
 
-	# 左上：公司品牌胶囊
+	# 左上：公司品牌 + 实时全村财富排名胶囊
 	var brand_pill: PanelContainer = PanelContainer.new()
-	brand_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_GLASS, ThemeFactory.COL_BORDER_LIGHT, 14, 1, 16, 8, 8))
+	brand_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_GLASS, ThemeFactory.COL_BORDER_LIGHT, 14, 1, 14, 7, 8))
 	top_row.add_child(brand_pill)
 	var bv: VBoxContainer = VBoxContainer.new()
-	bv.add_theme_constant_override("separation", 0)
+	bv.add_theme_constant_override("separation", 1)
 	brand_pill.add_child(bv)
+	var b_top: HBoxContainer = HBoxContainer.new()
+	b_top.add_theme_constant_override("separation", 8)
+	bv.add_child(b_top)
 	_lbl_company = UiWidgets.make_label("华德科技公司", 15, ThemeFactory.COL_TEXT, true)
-	bv.add_child(_lbl_company)
+	b_top.add_child(_lbl_company)
+	var rk_wrap: PanelContainer = PanelContainer.new()
+	rk_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER, 9, 1, 7, 1))
+	b_top.add_child(rk_wrap)
+	_lbl_rank_badge = UiWidgets.make_label("#15/31", 11, ThemeFactory.COL_AMBER_HOVER, true)
+	rk_wrap.add_child(_lbl_rank_badge)
 	_lbl_era = UiWidgets.make_label("1984-1989 · 中关村起步", 11, ThemeFactory.COL_MUTED)
 	bv.add_child(_lbl_era)
 
@@ -407,10 +419,12 @@ func _build_game_layer() -> void:
 	sw_pill.add_child(swh)
 
 	_btn_city = UiWidgets.make_icon_button("中关村沙盘", "estate")
+	_btn_city.tooltip_text = "切换至中关村实景沙盘 (Tab)"
 	_btn_city.pressed.connect(func() -> void: _switch_main_view("city"))
 	swh.add_child(_btn_city)
 
 	_btn_office = UiWidgets.make_icon_button("公司实景", "dashboard")
+	_btn_office.tooltip_text = "切换至公司内部实景，点击员工头像可直接交谈 (Tab)"
 	_btn_office.pressed.connect(func() -> void: _switch_main_view("office"))
 	swh.add_child(_btn_office)
 
@@ -477,42 +491,50 @@ func _build_game_layer() -> void:
 	dhb.add_theme_constant_override("separation", 6)
 	dock.add_child(dhb)
 
-	_btn_market = UiWidgets.make_icon_button("代理订单", "market", 96)
+	_btn_market = UiWidgets.make_icon_button("代理订单", "market", 94)
+	_btn_market.tooltip_text = "在售货架、广宣投放、大客户招标与 100 款历史货架"
 	ThemeFactory.style_ghost_button(_btn_market, ThemeFactory.COL_GREEN_DARK, 10)
 	_btn_market.pressed.connect(func() -> void: _open_ui_panel("market"))
 	dhb.add_child(_btn_market)
 
-	_btn_research = UiWidgets.make_icon_button("三维研发", "research", 96)
+	_btn_research = UiWidgets.make_icon_button("三维研发", "research", 94)
+	_btn_research.tooltip_text = "20 大软硬件赛道实时市场容量与三维权重立项工坊"
 	ThemeFactory.style_ghost_button(_btn_research, ThemeFactory.COL_PRIMARY, 10)
 	_btn_research.pressed.connect(func() -> void: _open_ui_panel("research"))
 	dhb.add_child(_btn_research)
 
-	_btn_talent = UiWidgets.make_icon_button("传奇人才", "talent", 96)
+	_btn_talent = UiWidgets.make_icon_button("传奇人才", "talent", 94)
+	_btn_talent.tooltip_text = "团队管理、海淀招聘会与传奇名将招募/互动"
 	ThemeFactory.style_ghost_button(_btn_talent, ThemeFactory.COL_PURPLE, 10)
 	_btn_talent.pressed.connect(func() -> void: _open_ui_panel("talent"))
 	dhb.add_child(_btn_talent)
 
-	var b_est: Button = UiWidgets.make_icon_button("地标楼", "estate", 86)
+	var b_est: Button = UiWidgets.make_icon_button("地标楼", "estate", 84)
+	b_est.tooltip_text = "14 座中关村写字楼与生产基地工厂总览"
 	ThemeFactory.style_ghost_button(b_est, ThemeFactory.COL_TEAL, 10)
 	b_est.pressed.connect(func() -> void: _open_ui_panel("estate"))
 	dhb.add_child(b_est)
 
-	_btn_stocks = UiWidgets.make_icon_button("科创股市", "finance", 94)
+	_btn_stocks = UiWidgets.make_icon_button("科创股市", "finance", 92)
+	_btn_stocks.tooltip_text = "20 只行业联动科技股、银行信贷与敲钟 IPO"
 	ThemeFactory.style_ghost_button(_btn_stocks, ThemeFactory.COL_RED_DARK, 10)
 	_btn_stocks.pressed.connect(func() -> void: _open_ui_panel("stocks"))
 	dhb.add_child(_btn_stocks)
 
-	_btn_rivalry = UiWidgets.make_icon_button("商战法务", "projects", 94)
+	_btn_rivalry = UiWidgets.make_icon_button("商战法务", "projects", 92)
+	_btn_rivalry.tooltip_text = "商业情报、海淀法院诉讼与 30 家友商掌门谈判"
 	ThemeFactory.style_ghost_button(_btn_rivalry, ThemeFactory.COL_AMBER_HOVER, 10)
 	_btn_rivalry.pressed.connect(func() -> void: _open_ui_panel("rivalry"))
 	dhb.add_child(_btn_rivalry)
 
-	_btn_newspaper = UiWidgets.make_icon_button("中关村商报", "news", 104)
+	_btn_newspaper = UiWidgets.make_icon_button("中关村商报", "news", 100)
+	_btn_newspaper.tooltip_text = "每月《中关村商报》头条、热销榜与股市龙虎榜 (快捷键 N)"
 	ThemeFactory.style_ghost_button(_btn_newspaper, Color("#991B1B"), 10)
 	_btn_newspaper.pressed.connect(func() -> void: _open_ui_panel("newspaper"))
 	dhb.add_child(_btn_newspaper)
 
-	var b_rep: Button = UiWidgets.make_icon_button("月报成就", "report", 94)
+	var b_rep: Button = UiWidgets.make_icon_button("总裁看板", "report", 92)
+	b_rep.tooltip_text = "现金流趋势图、中关村 31 强排名、峰会荣誉柜与成就"
 	ThemeFactory.style_ghost_button(b_rep, ThemeFactory.COL_PRIMARY, 10)
 	b_rep.pressed.connect(func() -> void: _open_ui_panel("report"))
 	dhb.add_child(b_rep)
@@ -520,11 +542,20 @@ func _build_game_layer() -> void:
 	var vsep: VSeparator = VSeparator.new()
 	dhb.add_child(vsep)
 
-	var b_adv: Button = UiWidgets.make_icon_button("推进下一月", "advance", 142)
-	b_adv.custom_minimum_size = Vector2(146, 42)
+	var b_adv: Button = UiWidgets.make_icon_button("下一月", "advance", 104)
+	b_adv.custom_minimum_size = Vector2(106, 42)
+	b_adv.tooltip_text = "推进下 1 个经营月度 (快捷键 Space)"
 	ThemeFactory.style_accent_button(b_adv, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER, Color.WHITE, 12)
 	b_adv.pressed.connect(_on_advance_month)
 	dhb.add_child(b_adv)
+
+	var b_qtr: Button = Button.new()
+	b_qtr.text = "+3月"
+	b_qtr.custom_minimum_size = Vector2(54, 42)
+	b_qtr.tooltip_text = "智能连推 1 季度（遇时代抉择/NPC 汇报/新品上市自动暂停，Shift+Space）"
+	ThemeFactory.style_ghost_button(b_qtr, ThemeFactory.COL_AMBER_HOVER, 11)
+	b_qtr.pressed.connect(_on_advance_quarter)
+	dhb.add_child(b_qtr)
 
 	# 弹窗与抽屉管理层放在独立高优先级 CanvasLayer（彻底盖住 HUD、引导条与 Toast）
 	var modal_layer: CanvasLayer = CanvasLayer.new()
@@ -714,9 +745,70 @@ func _on_advance_month() -> void:
 
 	var sum: Dictionary = state.last_month_summary
 	var net_v: int = int(sum.get("net_delta", 0))
+	if net_v > 0 and _lbl_cash != null:
+		_lbl_cash.pivot_offset = _lbl_cash.size * 0.5
+		var ctw: Tween = _lbl_cash.create_tween()
+		ctw.tween_property(_lbl_cash, "scale", Vector2(1.08, 1.08), 0.10)
+		ctw.tween_property(_lbl_cash, "scale", Vector2(1.0, 1.0), 0.14)
 	var sign_s: String = "+" if net_v >= 0 else ""
 	_show_toast("%s 结算完成 · 营收 %s · 净变动 %s%s" % [
 		state.date_string(), ThemeFactory.fmt_money(int(sum.get("revenue", 0))), sign_s, ThemeFactory.fmt_money(net_v)
+	])
+
+
+func _on_advance_quarter() -> void:
+	if state == null:
+		return
+	var stepped: int = 0
+	var rev_sum: int = 0
+	var cash_start: int = state.cash
+	for _q in range(3):
+		if state.bankrupt or state.completed_43_years or state.retired:
+			_open_ui_panel("ending")
+			return
+		if not state.pending_era_event.is_empty():
+			_open_ui_panel("era_event")
+			return
+		if not state.pending_npc_event.is_empty():
+			_open_ui_panel("npc_event")
+			return
+		var evs: Array = TurnEngine.advance_month(state, data)
+		stepped += 1
+		rev_sum += int(state.last_month_summary.get("revenue", 0))
+		_sync_all_views()
+		_city_view.spawn_turn_floaters(evs)
+		_office_view.spawn_turn_floaters(evs)
+		var stop_now: bool = false
+		for ev in evs:
+			var et: String = String(ev.get("type", ""))
+			if et in ["research_completed", "annual_award", "milestone_reached", "era_complete", "bankrupt"]:
+				stop_now = true
+				break
+		if state.bankrupt or state.completed_43_years or state.retired:
+			if _audio != null:
+				_audio.play_sfx("fanfare" if state.completed_43_years else "alert")
+			_open_ui_panel("ending")
+			return
+		if not state.pending_era_event.is_empty():
+			if _audio != null:
+				_audio.play_sfx("fanfare")
+			_open_ui_panel("era_event")
+			return
+		if not state.pending_npc_event.is_empty():
+			if _audio != null:
+				_audio.play_sfx("advance")
+			_open_ui_panel("npc_event")
+			return
+		if stop_now:
+			if _audio != null:
+				_audio.play_sfx("fanfare")
+			_show_toast("季推在第 %d 月遇到重磅喜讯自动暂停（当前 %s）！" % [stepped, state.date_string()])
+			return
+	if _audio != null:
+		_audio.play_sfx("advance")
+	var q_net: int = state.cash - cash_start
+	_show_toast("季度连推 %d 个月完成（至 %s）· 累计营收 %s · 净变动 %s%s" % [
+		stepped, state.date_string(), ThemeFactory.fmt_compact_money(rev_sum), "+" if q_net >= 0 else "", ThemeFactory.fmt_compact_money(q_net)
 	])
 
 
@@ -724,6 +816,10 @@ func _sync_all_views() -> void:
 	if state == null:
 		return
 	_lbl_company.text = state.company_name
+	if _lbl_rank_badge != null:
+		var rk_hud: Dictionary = RivalAiSim.company_rankings(state, data)
+		var prk: int = int(rk_hud.get("player_rank", 31))
+		_lbl_rank_badge.text = "#1 榜首" if prk == 1 else "#%d/31" % prk
 	_lbl_era.text = state.era_label()
 	_lbl_date.text = state.date_string()
 	_lbl_cash.text = ThemeFactory.fmt_money(state.cash)

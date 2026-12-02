@@ -431,6 +431,20 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 	var ok_clash: Dictionary = NpcEventSim.interact_with_rival(st_int, rid0, "pressure_clash")
 	_assert(bool(ok_clash["ok"]) and int(st_int.rivals[0]["relation"]) < 30, "Rival CEO Diplomacy: pressure_clash drops relation cleanly")
 
+	# 9. 全村 31 强财富排名 & 12 月年度中关村峰会评奖
+	var rk_init: Dictionary = RivalAiSim.company_rankings(st_int, data)
+	_assert(int(rk_init["total"]) == 31 and int(rk_init["player_rank"]) >= 1 and int(rk_init["player_rank"]) <= 31, "Rankings: computes all 31 companies cleanly")
+	st_int.cash = 9000000
+	var rk_top: Dictionary = RivalAiSim.company_rankings(st_int, data)
+	_assert(int(rk_top["player_rank"]) == 1, "Rankings: high net worth reaches #1 in Zhongguancun")
+	st_int.month = 12
+	st_int.year = 1985
+	var aw_evs: Array = []
+	ProgressionSim.evaluate_annual_awards(st_int, data, aw_evs)
+	_assert(st_int.annual_awards.size() == 1 and not aw_evs.is_empty(), "Annual Awards: December summit grants honors & event")
+	ProgressionSim.evaluate_annual_awards(st_int, data, aw_evs)
+	_assert(st_int.annual_awards.size() == 1, "Annual Awards: idempotent per year (no duplicate award)")
+
 
 func _test_all_five_protagonists_43y_and_monte_carlo(data: DataLoader) -> void:
 	# 1. 全部 5 大主角完整 43 年（516 月）全周期运营验证

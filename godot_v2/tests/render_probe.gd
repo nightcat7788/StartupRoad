@@ -51,6 +51,8 @@ func _process(_delta: float) -> bool:
 		_main.call("_open_ui_panel", "research")
 	elif _frame == 44:
 		_save_shot("05_research_workshop.png")
+		var st_aw: GameState = _main.get("state")
+		st_aw.annual_awards = [{"year": 1984, "rank": 3, "bonus_cash": 55000, "awards": ["年度最佳自研科技奖（华德文字 1.0）", "中关村商业领航者"]}]
 		_main.call("_open_ui_panel", "report")
 	elif _frame == 54:
 		_save_shot("06_report_chart.png")

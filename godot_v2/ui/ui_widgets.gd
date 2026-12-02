@@ -128,7 +128,7 @@ class CashflowChart extends Control:
 	var history: Array = []
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(0, 224)
+		custom_minimum_size = Vector2(0, 182)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	func set_history(h: Array) -> void:
@@ -161,6 +161,7 @@ class CashflowChart extends Control:
 			max_v = maxf(max_v, float(int(rec.get("fixed_cost", 0))))
 			max_v = maxf(max_v, float(int(rec.get("net_delta", 0))))
 			min_v = minf(min_v, float(int(rec.get("net_delta", 0))))
+		max_v *= 1.12
 		if min_v < 0.0:
 			min_v = minf(min_v * 1.25, -max_v * 0.16)
 		var span: float = maxf(1.0, max_v - min_v)

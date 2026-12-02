@@ -97,6 +97,77 @@ static func check_milestones(state: GameState, data: DataLoader, events: Array) 
 			})
 
 
+static func evaluate_annual_awards(state: GameState, data: DataLoader, events: Array) -> void:
+	# 每年 12 月举办“中关村年度科技峰会评奖”，赋予长线经营极强仪式感与荣誉目标
+	if state.month != 12:
+		return
+	var yr: int = state.year
+	for existing in state.annual_awards:
+		if int(existing.get("year", 0)) == yr:
+			return
+
+	var won_titles: Array = []
+	var bonus_cash: int = 0
+	var bonus_rep: int = 0
+
+	# 1. 年度最佳自研科技奖
+	var best_own: Dictionary = {}
+	for op in state.own_products:
+		if int(op.get("weighted_score", 0)) >= 75 and int(op.get("weighted_score", 0)) > int(best_own.get("weighted_score", 0)):
+			best_own = op
+	if not best_own.is_empty():
+		won_titles.append("年度最佳自研科技奖（%s）" % String(best_own["name"]))
+		bonus_cash += 30000
+		bonus_rep += 4
+
+	# 2. 中关村最佳雇主奖
+	if state.staff.size() >= 3:
+		var loy_sum: int = 0
+		for m in state.staff:
+			loy_sum += int(m.get("loyalty", 75))
+		if float(loy_sum) / float(state.staff.size()) >= 80.0:
+			won_titles.append("中关村最佳雇主奖")
+			bonus_rep += 2
+			for m2 in state.staff:
+				m2["loyalty"] = mini(100, int(m2.get("loyalty", 75)) + 5)
+				m2["affection"] = mini(100, int(m2.get("affection", 40)) + 6)
+
+	# 3. 中关村商业领航者奖（跻身全村 31 强前三或已完成 IPO）
+	var rk: Dictionary = RivalAiSim.company_rankings(state, data)
+	var my_rank: int = int(rk.get("player_rank", 31))
+	if my_rank <= 3 or state.ipo_completed:
+		won_titles.append("中关村商业领航者（全村第 %d 名）" % my_rank)
+		bonus_cash += 25000
+		bonus_rep += 4
+	elif state.total_revenue >= 250000 and won_titles.is_empty():
+		won_titles.append("中关村年度新锐成长奖")
+		bonus_cash += 15000
+		bonus_rep += 2
+
+	if won_titles.is_empty():
+		return
+
+	state.cash += bonus_cash
+	state.reputation = mini(100, state.reputation + bonus_rep)
+	var rec: Dictionary = {
+		"year": yr,
+		"awards": won_titles,
+		"rank": my_rank,
+		"bonus_cash": bonus_cash,
+	}
+	state.annual_awards.insert(0, rec)
+	if state.annual_awards.size() > 20:
+		state.annual_awards.resize(20)
+
+	events.append({
+		"type": "annual_award",
+		"room": "boss",
+		"title": "%d 年度中关村峰会大奖" % yr,
+		"amount": bonus_cash,
+		"text": "荣膺【%s】！峰会颁发奖金 ¥%d、声望 +%d（当前全村排名第 %d 名）！" % ["、".join(won_titles), bonus_cash, bonus_rep, my_rank],
+	})
+
+
 static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictionary:
 	var nw: int = state.net_worth(data)
 	var score: int = 0
