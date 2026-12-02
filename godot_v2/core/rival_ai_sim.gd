@@ -1,0 +1,395 @@
+class_name RivalAiSim
+extends RefCounted
+
+# 30 家中关村 AI 竞争对手自主演化（研发新品 + 动态争地 + 共享品类市占竞争）+ 《中关村商报》月刊编排
+
+const EDITION_TAGS: Array = ["标准版", "加强版", "专业版", "旗舰版", "企业版", "智算版"]
+
+
+static func init_rivals(state: GameState, data: DataLoader) -> void:
+	state.rival_products.clear()
+	state.rival_sites.clear()
+	state.newspapers.clear()
+	state.newspaper_unread = true
+	if state.rivals.is_empty():
+		return
+
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = state.rng_seed + 198401
+
+	# 1. 开局 6 家领军友商入驻中关村核心地标（避开玩家初始起步楼 id=1）
+	var candidate_lms: Array = []
+	for lm in data.landmarks:
+		var lid: int = int(lm.get("id", -1))
+		if lid != 1:
+			candidate_lms.append(lm)
+	for i in range(mini(6, mini(state.rivals.size(), candidate_lms.size()))):
+		var rv: Dictionary = state.rivals[i]
+		var lm: Dictionary = candidate_lms[(i * 2) % candidate_lms.size()]
+		var lid_s: String = str(int(lm["id"]))
+		if not state.rival_sites.has(lid_s):
+			state.rival_sites[lid_s] = {
+				"rival_id": int(rv["id"]),
+				"rival_name": String(rv["name"]),
+				"landmark_id": int(lm["id"]),
+				"landmark_name": String(lm["name"]),
+				"since_date": state.date_string(),
+				"level": 1 + (i % 2),
+			}
+
+	# 2. 开局 6 款 1984 在售竞品构成真实中关村初创市场格局
+	var avail_cats: Array = OperationsSim.available_categories(state, data)
+	for i in range(mini(6, state.rivals.size())):
+		var rv2: Dictionary = state.rivals[i]
+		var cat: Dictionary = _pick_rival_category(rv2, avail_cats, rng)
+		if not cat.is_empty():
+			var prod: Dictionary = _create_rival_product(state, rv2, cat, rng, true)
+			state.rival_products.append(prod)
+
+	# 3. 发行创刊号《中关村商报 · 第 1 期 · 1984年01月》
+	var init_events: Array = [
+		{
+			"type": "rival_news",
+			"title": "电子一条街创刊号",
+			"text": "1984 年初春，%s 正式在中关村挂牌启航，与 30 家科技企业同台角逐中国信息技术大潮。" % state.company_name,
+		}
+	]
+	publish_monthly_newspaper(state, data, {"revenue": 0, "units": 0}, init_events)
+
+
+static func get_rival_site(state: GameState, landmark_id: int) -> Dictionary:
+	return state.rival_sites.get(str(landmark_id), {})
+
+
+static func category_competition_info(
+	state: GameState,
+	category_id: int,
+	player_quality: int,
+	player_price: int
+) -> Dictionary:
+	var rival_power_sum: float = 0.0
+	var top_rival_name: String = ""
+	var top_rival_prod: String = ""
+	var top_rival_power: float = 0.0
+	var count: int = 0
+
+	for rp in state.rival_products:
+		if int(rp.get("category_id", -1)) != category_id:
+			continue
+		count += 1
+		var rq: float = float(int(rp.get("quality", 60)))
+		var rp_price: float = maxf(100.0, float(int(rp.get("price", 800))))
+		var age_f: float = clampf(1.05 - float(int(rp.get("age_months", 0))) * 0.015, 0.45, 1.05)
+		var pwr: float = (rq / sqrt(rp_price / 600.0)) * age_f
+		rival_power_sum += pwr
+		if pwr > top_rival_power:
+			top_rival_power = pwr
+			top_rival_name = String(rp.get("rival_name", "友商"))
+			top_rival_prod = String(rp.get("name", "竞品"))
+
+	var p_price_f: float = maxf(100.0, float(player_price))
+	var player_power: float = (float(maxi(35, player_quality)) / sqrt(p_price_f / 600.0)) * 1.12
+	var total_power: float = player_power + rival_power_sum
+	var share_pct: int = clampi(int(round((player_power / maxf(1.0, total_power)) * 100.0)), 8, 96)
+
+	# 温和平衡的竞争系数（0.82 ~ 1.22）：奖励高分自研与合理定价，绝不破坏新玩家开局存活率
+	var comp_factor: float = 1.0
+	if count == 0:
+		comp_factor = 1.12
+	else:
+		var avg_rival: float = rival_power_sum / float(count)
+		var rel: float = player_power / maxf(1.0, avg_rival)
+		comp_factor = clampf(0.84 + (rel - 0.72) * 0.34, 0.82, 1.22)
+
+	return {
+		"comp_factor": comp_factor,
+		"share_pct": share_pct,
+		"rival_count": count,
+		"top_rival_name": top_rival_name,
+		"top_rival_prod": top_rival_prod,
+	}
+
+
+static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array) -> void:
+	if state.rivals.is_empty():
+		return
+
+	var avail_cats: Array = OperationsSim.available_categories(state, data)
+	var rival_by_id: Dictionary = {}
+	for rv in state.rivals:
+		rival_by_id[int(rv["id"])] = rv
+
+	# 1. 结算所有在售 AI 竞品的月度出货、营收与生命周期淘汰
+	var kept_prods: Array = []
+	for rp in state.rival_products:
+		rp["age_months"] = int(rp.get("age_months", 0)) + 1
+		var age: int = int(rp["age_months"])
+		var qual: int = int(rp.get("quality", 62))
+		var base_u: float = 28.0 + float(qual) * 0.85
+		var age_decay: float = clampf(1.12 - float(age) * 0.022, 0.25, 1.12)
+		var m_sales: int = maxi(6, int(round(base_u * age_decay * rng.randf_range(0.82, 1.24))))
+		rp["monthly_sales"] = m_sales
+		rp["total_sold"] = int(rp.get("total_sold", 0)) + m_sales
+		var rv_owner: Dictionary = rival_by_id.get(int(rp.get("rival_id", -1)), {})
+		if not rv_owner.is_empty():
+			var margin_rev: int = int(round(float(m_sales * int(rp.get("price", 800))) * 0.26))
+			rv_owner["cash"] = mini(250000000, int(rv_owner.get("cash", 200000)) + margin_rev)
+		if age <= 44:
+			kept_prods.append(rp)
+	state.rival_products = kept_prods
+
+	# 2. 全量 30 家公司基础月度经营波动
+	for rv in state.rivals:
+		var delta: int = rng.randi_range(-12000, 32000)
+		rv["cash"] = clampi(int(rv.get("cash", 200000)) + delta, 50000, 250000000)
+		if delta > 22000:
+			rv["reputation"] = mini(99, int(rv.get("reputation", 25)) + 1)
+
+	# 3. 自主新品研发与发布（保持全局 12~26 款活跃竞品）
+	var launches_this_month: int = 2 if state.rival_products.size() < 12 else (1 if (state.rival_products.size() < 24 and rng.randf() < 0.72) else 0)
+	for _l in range(launches_this_month):
+		if avail_cats.is_empty():
+			break
+		var rv_pick: Dictionary = state.rivals[rng.randi_range(0, state.rivals.size() - 1)]
+		var cat: Dictionary = _pick_rival_category(rv_pick, avail_cats, rng)
+		if cat.is_empty():
+			continue
+		var new_p: Dictionary = _create_rival_product(state, rv_pick, cat, rng, false)
+		state.rival_products.append(new_p)
+		events.append({
+			"type": "rival_launch",
+			"room": "mgmt",
+			"title": "劲敌新品发布",
+			"text": "%s 推出【%s】新品《%s》（评分 %d · 定价 ¥%d），正面切入赛道！" % [
+				String(new_p["rival_name"]),
+				String(cat.get("name", "科技")),
+				String(new_p["name"]),
+				int(new_p["quality"]),
+				int(new_p["price"]),
+			],
+		})
+
+	# 4. 动态地标争夺（每 3 个月挑选资金雄厚的友商入驻空地标或扩建）
+	if state.turn_index > 0 and state.turn_index % 3 == 0 and not data.landmarks.is_empty():
+		var player_owned_lms: Dictionary = {}
+		for ps in state.owned_sites:
+			if String(ps.get("mode", "")) == "owned":
+				player_owned_lms[int(ps.get("landmark_id", -1))] = true
+		var free_lms: Array = []
+		for lm in data.landmarks:
+			var lid: int = int(lm["id"])
+			if not player_owned_lms.has(lid) and not state.rival_sites.has(str(lid)) and EstateSim.get_site_by_landmark(state, lid).is_empty():
+				free_lms.append(lm)
+		if not free_lms.is_empty():
+			var rich_rv: Dictionary = state.rivals[rng.randi_range(0, state.rivals.size() - 1)]
+			for _t in range(4):
+				var cand_rv: Dictionary = state.rivals[rng.randi_range(0, state.rivals.size() - 1)]
+				if int(cand_rv.get("cash", 0)) > int(rich_rv.get("cash", 0)):
+					rich_rv = cand_rv
+			var target_lm: Dictionary = free_lms[rng.randi_range(0, free_lms.size() - 1)]
+			var tlid: int = int(target_lm["id"])
+			state.rival_sites[str(tlid)] = {
+				"rival_id": int(rich_rv["id"]),
+				"rival_name": String(rich_rv["name"]),
+				"landmark_id": tlid,
+				"landmark_name": String(target_lm["name"]),
+				"since_date": state.date_string(),
+				"level": 1,
+			}
+			events.append({
+				"type": "rival_site",
+				"room": "mgmt",
+				"title": "友商抢滩地标",
+				"text": "%s 宣布重金入驻【%s】，在中关村黄金地段布下新据点！" % [String(rich_rv["name"]), String(target_lm["name"])],
+			})
+
+
+static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: Dictionary, events: Array) -> Dictionary:
+	var issue_no: int = state.turn_index + 1
+	var headline: String = ""
+	var lead_story: String = ""
+	var rival_news: Array = []
+	var court_wire: Array = []
+
+	for ev in events:
+		var et: String = String(ev.get("type", ""))
+		var txt: String = String(ev.get("text", ""))
+		var ttl: String = String(ev.get("title", ""))
+		if et in ["era_complete", "bankrupt"]:
+			headline = ttl
+			lead_story = txt
+		elif et == "milestone_reached" and headline.is_empty():
+			headline = "商业里程碑：%s" % ttl
+			lead_story = txt
+		elif et == "era_event" and headline.is_empty():
+			headline = "时代风口：%s" % ttl
+			lead_story = txt
+		elif et == "research_completed" and headline.is_empty():
+			headline = "%s 重磅自研新品震撼上市！" % state.company_name
+			lead_story = txt
+		elif et in ["rival_launch", "rival_site", "rival_news"]:
+			rival_news.append("%s：%s" % [ttl, txt])
+		elif et in ["lawsuit_alert", "spy_blocked", "spy_hit", "catalog_unlock", "tender_arrived"]:
+			court_wire.append("%s · %s" % [ttl, txt])
+
+	if headline.is_empty():
+		var rev: int = int(mkt.get("revenue", 0))
+		if state.turn_index == 0:
+			headline = "1984 电子一条街启航：%s 挂牌中关村！" % state.company_name
+			lead_story = "随着国家信息技术浪潮兴起，海淀中关村汇聚三十余家创业劲旅。本报将每月为您追踪科技新品、写字楼布局与资本风云。"
+		elif rev >= 150000:
+			headline = "%s 单月大卖 %s，领跑中关村核心商圈" % [state.company_name, ThemeFactory.fmt_compact_money(rev)]
+			lead_story = "据本报渠道监测，%s 本月共交付 %d 台/套产品，行业声望攀升至 %d，成为中关村最受瞩目的科技新星。" % [state.company_name, int(mkt.get("units", 0)), state.reputation]
+		elif not rival_news.is_empty():
+			headline = "中关村群雄逐鹿：多款科技新品密集发布"
+			lead_story = String(rival_news[0])
+		else:
+			headline = "%s 稳健拓荒：%s 市场格局速览" % [state.date_string(), state.era_label()]
+			lead_story = "本月共有 %d 款友商活跃产品在中关村同台竞技，%d 座地标写字楼已被科技名企抢滩入驻。" % [state.rival_products.size(), state.rival_sites.size() + state.owned_sites.size()]
+
+	# 组装本月热销与市占榜 Top 5（玩家产品与 AI 竞品同台排序）
+	var board: Array = []
+	for op in state.own_products:
+		var cat_o: Dictionary = data.categories_by_id.get(int(op.get("category_id", 0)), {})
+		board.append({
+			"name": String(op.get("name", "")),
+			"company": state.company_name,
+			"category": String(cat_o.get("name", "自研")),
+			"sales": int(op.get("last_month_sold", maxi(1, int(op.get("total_sold", 0))))),
+			"price": int(op.get("sell_price", 0)),
+			"score": int(op.get("weighted_score", 70)),
+			"share_pct": int(op.get("market_share_pct", 35)),
+			"is_player": true,
+		})
+	for ag in state.agencies:
+		var cat_a: Dictionary = data.categories_by_id.get(int(ag.get("category_id", 0)), {})
+		board.append({
+			"name": String(ag.get("name", "")),
+			"company": "%s(代理)" % state.company_name,
+			"category": String(cat_a.get("name", "代理")),
+			"sales": int(ag.get("last_month_sold", maxi(1, int(ag.get("total_sold", 0))))),
+			"price": int(ag.get("sell_price", 0)),
+			"score": int(ag.get("quality", 55)),
+			"share_pct": int(ag.get("market_share_pct", 25)),
+			"is_player": true,
+		})
+	for rp in state.rival_products:
+		var cat_r: Dictionary = data.categories_by_id.get(int(rp.get("category_id", 0)), {})
+		board.append({
+			"name": String(rp.get("name", "")),
+			"company": String(rp.get("rival_name", "友商")),
+			"category": String(cat_r.get("name", "科技")),
+			"sales": int(rp.get("monthly_sales", 30)),
+			"price": int(rp.get("price", 800)),
+			"score": int(rp.get("quality", 62)),
+			"share_pct": 0,
+			"is_player": false,
+		})
+	board.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var sa: int = int(a.get("sales", 0))
+		var sb: int = int(b.get("sales", 0))
+		if sa != sb:
+			return sa > sb
+		return int(a.get("score", 0)) > int(b.get("score", 0))
+	)
+	if board.size() > 5:
+		board.resize(5)
+
+	# 组装科创股市龙虎榜（按真实 prev_price 涨跌幅排序：领涨 Top 2 + 领跌 Top 2）
+	var stock_rows: Array = []
+	for s in state.stocks:
+		var pr: float = float(s.get("price", 10.0))
+		var prv: float = maxf(0.01, float(s.get("prev_price", pr)))
+		var chg_pct: float = ((pr - prv) / prv) * 100.0
+		stock_rows.append({
+			"code": String(s.get("code", "")),
+			"name": String(s.get("name", "")),
+			"price": pr,
+			"change_pct": snappedf(chg_pct, 0.1),
+		})
+	stock_rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a.get("change_pct", 0.0)) > float(b.get("change_pct", 0.0))
+	)
+	var stock_board: Array = []
+	for i in range(mini(2, stock_rows.size())):
+		stock_board.append(stock_rows[i])
+	if stock_rows.size() >= 4:
+		for j in range(stock_rows.size() - 2, stock_rows.size()):
+			stock_board.append(stock_rows[j])
+
+	if rival_news.is_empty():
+		rival_news.append("本月 30 家中关村同业保持平稳出货，多家头部厂商正加紧筹备下一代软硬件产品。")
+	if court_wire.is_empty():
+		court_wire.append("海淀知识产权法庭本月运行平稳，建议高分自研企业及时开启企业法务防火墙。")
+
+	var edition: Dictionary = {
+		"issue_no": issue_no,
+		"year": state.year,
+		"date": state.date_string(),
+		"era": state.era_label(),
+		"headline": headline,
+		"lead_story": lead_story,
+		"market_board": board,
+		"stock_board": stock_board,
+		"rival_news": rival_news.slice(0, 3),
+		"court_wire": court_wire.slice(0, 3),
+		"rival_site_count": state.rival_sites.size(),
+		"rival_prod_count": state.rival_products.size(),
+	}
+	state.newspapers.insert(0, edition)
+	if state.newspapers.size() > 24:
+		state.newspapers.resize(24)
+	state.newspaper_unread = true
+	return edition
+
+
+static func _pick_rival_category(rv: Dictionary, avail_cats: Array, rng: RandomNumberGenerator) -> Dictionary:
+	if avail_cats.is_empty():
+		return {}
+	var pref: int = int(rv.get("tech_focus", -1))
+	for c in avail_cats:
+		if int(c.get("id", -2)) == pref and rng.randf() < 0.65:
+			return c
+	# 优先选择近 8 年解锁的新赛道，体现时代演进
+	var modern_pool: Array = []
+	for c in avail_cats:
+		if int(c.get("unlock_month", 0)) >= maxi(0, avail_cats.size() * 6 - 96):
+			modern_pool.append(c)
+	if not modern_pool.is_empty() and rng.randf() < 0.55:
+		return modern_pool[rng.randi_range(0, modern_pool.size() - 1)]
+	return avail_cats[rng.randi_range(0, avail_cats.size() - 1)]
+
+
+static func _create_rival_product(
+	state: GameState,
+	rv: Dictionary,
+	cat: Dictionary,
+	rng: RandomNumberGenerator,
+	is_initial: bool
+) -> Dictionary:
+	var rv_name: String = String(rv.get("name", "友商科技"))
+	var prefix: String = rv_name.left(2)
+	var cat_name: String = String(cat.get("name", "科技系统"))
+	var clean_cat: String = cat_name.split("/")[0].strip_edges().left(4)
+	var ver_num: int = 1 + (state.turn_index / 48) + rng.randi_range(0, 1)
+	var tag: String = String(EDITION_TAGS[rng.randi_range(0, EDITION_TAGS.size() - 1)])
+	var era_bonus: int = mini(18, state.turn_index / 28)
+	var rep_bonus: int = int(rv.get("reputation", 25)) / 5
+	var quality: int = clampi((52 if is_initial else 56) + era_bonus + rep_bonus + rng.randi_range(-6, 10), 46, 94)
+	var base_p: int = int(cat.get("base_unit_price", 800))
+	var price: int = maxi(260, int(round(float(base_p) * rng.randf_range(0.88, 1.24) / 10.0)) * 10)
+	var prod: Dictionary = {
+		"id": state.next_rival_prod_id,
+		"rival_id": int(rv.get("id", 0)),
+		"rival_name": rv_name,
+		"name": "%s%s %d.0 %s" % [prefix, clean_cat, ver_num, tag],
+		"category_id": int(cat.get("id", 0)),
+		"quality": quality,
+		"price": price,
+		"release_turn": state.turn_index,
+		"age_months": rng.randi_range(1, 6) if is_initial else 0,
+		"monthly_sales": rng.randi_range(35, 78),
+		"total_sold": rng.randi_range(80, 260) if is_initial else 0,
+	}
+	state.next_rival_prod_id += 1
+	return prod

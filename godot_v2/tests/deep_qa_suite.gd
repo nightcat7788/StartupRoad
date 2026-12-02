@@ -22,6 +22,7 @@ func _init() -> void:
 	_test_era_events_and_modern_unlocks(data)
 	_test_save_integrity_and_corruption(data)
 	_test_bankruptcy_and_ending_state_machine(data)
+	_test_rival_ai_newspaper_and_audio_extensions(data)
 	_test_all_five_protagonists_43y_and_monte_carlo(data)
 
 	print("DEEP_QA_RESULTS: passed=%d failed=%d" % [_passed, _failed])
@@ -258,6 +259,58 @@ func _test_bankruptcy_and_ending_state_machine(data: DataLoader) -> void:
 	_assert(st_fin.completed_43_years and st_fin.year == 2026 and st_fin.month == 12, "Ending: 2026-12 advance sets completed_43_years")
 	var evs_post: Array = TurnEngine.advance_month(st_fin, data)
 	_assert(evs_post.is_empty() and st_fin.turn_index == 516, "Ending: post-43y advance_month is strictly locked")
+
+
+func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
+	# 1. 30 家 AI 对手初始化：初始 6 地标 + 6 竞品 + 第 1 期创刊号《中关村商报》
+	var st: GameState = TurnEngine.create_new_game(data, "speculator", "华德创世纪", 202601)
+	_assert(st.rival_sites.size() == 6, "RivalAI init: 6 rival landmarks occupied at 1984-01")
+	_assert(st.rival_products.size() == 6, "RivalAI init: 6 rival products live at 1984-01")
+	_assert(st.newspapers.size() == 1 and int(st.newspapers[0]["issue_no"]) == 1, "Newspaper init: Issue #1 published at start")
+	_assert(st.newspaper_unread, "Newspaper init: unread badge active")
+
+	# 2. 买断劲敌驻扎地标：清空对手租约 + 额外声望 +3（总计 +11）
+	var occupied_lm_id: int = int(String(st.rival_sites.keys()[0]))
+	st.cash = 2000000
+	var rep_before: int = st.reputation
+	var buy_res: Dictionary = EstateSim.buy_landmark(st, data, occupied_lm_id, "hq")
+	_assert(bool(buy_res["ok"]), "RivalAI eviction: buying occupied landmark succeeds")
+	_assert(not st.rival_sites.has(str(occupied_lm_id)), "RivalAI eviction: rival removed from purchased landmark")
+	_assert(st.reputation == mini(100, rep_before + 11), "RivalAI eviction: grants +8 buy +3 eviction reputation")
+
+	# 3. 推进 30 个月，验证自主研发新品、市占竞争系数区间 [0.82, 1.22] 与商报 24 期封顶
+	for _i in range(30):
+		if not st.pending_era_event.is_empty():
+			ProgressionSim.apply_era_choice(st, 0)
+		TurnEngine.advance_month(st, data)
+	_assert(st.rival_products.size() >= 10, "RivalAI 30m: active rival catalog populated (%d)" % st.rival_products.size())
+	_assert(st.newspapers.size() == 24, "Newspaper 30m: capped cleanly at 24 archived editions")
+	_assert(int(st.newspapers[0]["issue_no"]) > int(st.newspapers[1]["issue_no"]), "Newspaper 30m: latest issue sorted first")
+	var comp: Dictionary = RivalAiSim.category_competition_info(st, 0, 82, 1200)
+	var cf: float = float(comp["comp_factor"])
+	_assert(cf >= 0.82 and cf <= 1.22, "RivalAI market share: comp_factor bounded in [0.82, 1.22]")
+	_assert(int(comp["share_pct"]) >= 8 and int(comp["share_pct"]) <= 96, "RivalAI market share: share_pct valid")
+
+	# 4. 存档往返保留 AI 竞品、占领地标与商报档案
+	var raw_d: Dictionary = st.to_dict()
+	var st_back: GameState = GameState.from_dict(raw_d)
+	_assert(st_back.rival_products.size() == st.rival_products.size(), "Save round-trip: rival_products preserved")
+	_assert(st_back.rival_sites.size() == st.rival_sites.size(), "Save round-trip: rival_sites preserved")
+	_assert(st_back.newspapers.size() == st.newspapers.size(), "Save round-trip: newspapers preserved")
+
+	# 5. 时代自适应 BGM 4 时代切换 + 独立开关验证（headless 零异常）
+	var audio: AudioSynth = AudioSynth.new()
+	audio.set_era_year(1985)
+	_assert(audio.current_era == "1980s", "AudioSynth: 1985 -> 1980s BGM")
+	audio.set_era_year(1995)
+	_assert(audio.current_era == "1990s", "AudioSynth: 1995 -> 1990s BGM")
+	audio.set_era_year(2008)
+	_assert(audio.current_era == "2000s", "AudioSynth: 2008 -> 2000s BGM")
+	audio.set_era_year(2024)
+	_assert(audio.current_era == "2020s", "AudioSynth: 2024 -> 2020s BGM")
+	_assert(audio.toggle_bgm() == true and audio.bgm_muted, "AudioSynth: toggle_bgm mutes BGM independently")
+	_assert(not audio.muted, "AudioSynth: toggle_bgm does not mute SFX")
+	audio.free()
 
 
 func _test_all_five_protagonists_43y_and_monte_carlo(data: DataLoader) -> void:

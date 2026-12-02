@@ -57,13 +57,20 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 	if not existing.is_empty() and String(existing.get("mode", "")) == "owned":
 		return {"ok": false, "msg": "您已拥有该大楼产权。"}
 	state.cash -= buy_price
+	var evicted_msg: String = ""
+	var lid_key: String = str(landmark_id)
+	if state.rival_sites.has(lid_key):
+		var ev_rv: Dictionary = state.rival_sites[lid_key]
+		state.rival_sites.erase(lid_key)
+		state.reputation = mini(100, state.reputation + 3)
+		evicted_msg = "，同步清空原入驻友商【%s】并额外获得声望 +3" % String(ev_rv.get("rival_name", "友商"))
 	if not existing.is_empty():
 		existing["mode"] = "owned"
 		existing["monthly_rent"] = 0
 		existing["level"] = maxi(2, int(existing.get("level", 1)))
 		state.reputation = mini(100, state.reputation + 8)
 		refresh_office_tier(state)
-		return {"ok": true, "msg": "成功买断 %s 产权，今后免缴月租，声望 +8！" % String(existing["name"]), "site": existing}
+		return {"ok": true, "msg": "成功买断 %s 产权，今后免缴月租，声望 +8%s！" % [String(existing["name"]), evicted_msg], "site": existing}
 	var site: Dictionary = {
 		"landmark_id": landmark_id,
 		"name": String(lm.get("name", "中关村大楼")),
@@ -80,7 +87,7 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 	state.owned_sites.append(site)
 	state.reputation = mini(100, state.reputation + 8)
 	refresh_office_tier(state)
-	return {"ok": true, "msg": "成功购置 %s，声望 +8！" % String(site["name"]), "site": site}
+	return {"ok": true, "msg": "成功购置 %s，声望 +8%s！" % [String(site["name"]), evicted_msg], "site": site}
 
 
 static func upgrade_site(state: GameState, landmark_id: int) -> Dictionary:

@@ -1,6 +1,7 @@
 extends Control
 
 const SAVE_PATH: String = "user://zgc_v2_slot1.json"
+const INTRO_FLAG_PATH: String = "user://zgc_v2_intro_seen.flag"
 
 var data: DataLoader = null
 var state: GameState = null
@@ -8,6 +9,7 @@ var active_view: String = "city"
 var selected_protagonist: String = "speculator"
 
 var _start_screen: Control = null
+var _intro_overlay: IntroScrollOverlay = null
 var _game_layer: Control = null
 var _city_view: CityMapView = null
 var _office_view: OfficeInteriorView = null
@@ -25,11 +27,13 @@ var _lbl_rep: Label = null
 var _btn_city: Button = null
 var _btn_office: Button = null
 var _btn_mute: Button = null
+var _btn_bgm: Button = null
 var _btn_market: Button = null
 var _btn_research: Button = null
 var _btn_talent: Button = null
 var _btn_stocks: Button = null
 var _btn_rivalry: Button = null
+var _btn_newspaper: Button = null
 
 var _guide_card: PanelContainer = null
 var _guide_box: VBoxContainer = null
@@ -48,8 +52,12 @@ func _ready() -> void:
 	add_child(_audio)
 	_build_game_layer()
 	_build_start_screen()
+	_build_intro_overlay()
 	_build_toast()
 	_show_start_screen()
+	if _should_auto_play_intro():
+		_mark_intro_seen()
+		_show_intro_scroll()
 
 
 func _process(delta: float) -> void:
@@ -62,11 +70,19 @@ func _process(delta: float) -> void:
 func _unhandled_key_input(event: InputEvent) -> void:
 	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
+	if _intro_overlay != null and _intro_overlay.visible:
+		return
 	if _start_screen != null and _start_screen.visible:
 		return
 	var kc: int = event.keycode
 	if kc == KEY_ESCAPE and _panels.visible:
 		_panels.close_panel()
+		get_viewport().set_input_as_handled()
+	elif kc == KEY_N:
+		if _panels.visible and _panels.get("_current_panel") == "newspaper":
+			_panels.close_panel()
+		elif not _panels.visible:
+			_open_ui_panel("newspaper")
 		get_viewport().set_input_as_handled()
 	elif kc == KEY_TAB and not _panels.visible:
 		_switch_main_view("office" if active_view == "city" else "city")
@@ -126,7 +142,16 @@ func _build_start_screen() -> void:
 	hdr.add_child(tb)
 	tb.add_child(UiWidgets.make_label("中关村启示录", 32, ThemeFactory.COL_TEXT, true))
 	tb.add_child(UiWidgets.make_label("1984 — 2026  ·  中关村实景沙盘与现代科技公司双主视图经营模拟", 13, ThemeFactory.COL_MUTED))
-	hdr.add_child(UiWidgets.make_badge("1984 典藏版", ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
+	var hdr_right: HBoxContainer = HBoxContainer.new()
+	hdr_right.add_theme_constant_override("separation", 10)
+	hdr.add_child(hdr_right)
+	var b_intro: Button = Button.new()
+	b_intro.text = "观赏开场画卷"
+	b_intro.custom_minimum_size = Vector2(124, 34)
+	ThemeFactory.style_ghost_button(b_intro, ThemeFactory.COL_AMBER_HOVER, 10)
+	b_intro.pressed.connect(_show_intro_scroll)
+	hdr_right.add_child(b_intro)
+	hdr_right.add_child(UiWidgets.make_badge("1984 典藏版", ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
 
 	# 5 张精致人设卡片
 	var row: HBoxContainer = HBoxContainer.new()
@@ -249,6 +274,43 @@ func _show_start_screen() -> void:
 	_game_layer.visible = false
 	if _btn_load_start != null:
 		_btn_load_start.visible = not _find_first_save_path().is_empty()
+	if _audio != null:
+		_audio.set_era_year(1984)
+
+
+func _build_intro_overlay() -> void:
+	var intro_layer: CanvasLayer = CanvasLayer.new()
+	intro_layer.layer = 20
+	add_child(intro_layer)
+	_intro_overlay = IntroScrollOverlay.new()
+	_intro_overlay.theme = theme
+	_intro_overlay.finished.connect(func() -> void:
+		_mark_intro_seen()
+		if state == null:
+			_show_start_screen()
+	)
+	intro_layer.add_child(_intro_overlay)
+
+
+func _show_intro_scroll() -> void:
+	if _intro_overlay != null:
+		_intro_overlay.start_playback(_audio)
+
+
+func _should_auto_play_intro() -> bool:
+	if DisplayServer.get_name() == "headless":
+		return false
+	for arg in OS.get_cmdline_args():
+		if String(arg) == "--script" or String(arg).ends_with(".gd"):
+			return false
+	return not FileAccess.file_exists(INTRO_FLAG_PATH)
+
+
+func _mark_intro_seen() -> void:
+	var f: FileAccess = FileAccess.open(INTRO_FLAG_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_string("1")
+		f.close()
 
 
 # ==============================================================================
@@ -361,6 +423,14 @@ func _build_game_layer() -> void:
 	ThemeFactory.style_ghost_button(b_save, ThemeFactory.COL_PRIMARY, 10)
 	b_save.pressed.connect(func() -> void: _open_ui_panel("saves"))
 	sv_h.add_child(b_save)
+	_btn_bgm = Button.new()
+	_btn_bgm.text = "音乐开"
+	ThemeFactory.style_ghost_button(_btn_bgm, ThemeFactory.COL_PRIMARY, 10)
+	_btn_bgm.pressed.connect(func() -> void:
+		var is_bm: bool = _audio.toggle_bgm()
+		_btn_bgm.text = "音乐关" if is_bm else "音乐开"
+	)
+	sv_h.add_child(_btn_bgm)
 	_btn_mute = Button.new()
 	_btn_mute.text = "音效开"
 	ThemeFactory.style_ghost_button(_btn_mute, ThemeFactory.COL_MUTED, 10)
@@ -406,37 +476,42 @@ func _build_game_layer() -> void:
 	dhb.add_theme_constant_override("separation", 6)
 	dock.add_child(dhb)
 
-	_btn_market = UiWidgets.make_icon_button("代理订单", "market", 104)
+	_btn_market = UiWidgets.make_icon_button("代理订单", "market", 96)
 	ThemeFactory.style_ghost_button(_btn_market, ThemeFactory.COL_GREEN_DARK, 10)
 	_btn_market.pressed.connect(func() -> void: _open_ui_panel("market"))
 	dhb.add_child(_btn_market)
 
-	_btn_research = UiWidgets.make_icon_button("三维研发", "research", 102)
+	_btn_research = UiWidgets.make_icon_button("三维研发", "research", 96)
 	ThemeFactory.style_ghost_button(_btn_research, ThemeFactory.COL_PRIMARY, 10)
 	_btn_research.pressed.connect(func() -> void: _open_ui_panel("research"))
 	dhb.add_child(_btn_research)
 
-	_btn_talent = UiWidgets.make_icon_button("传奇人才", "talent", 102)
+	_btn_talent = UiWidgets.make_icon_button("传奇人才", "talent", 96)
 	ThemeFactory.style_ghost_button(_btn_talent, ThemeFactory.COL_PURPLE, 10)
 	_btn_talent.pressed.connect(func() -> void: _open_ui_panel("talent"))
 	dhb.add_child(_btn_talent)
 
-	var b_est: Button = UiWidgets.make_icon_button("地标楼", "estate", 92)
+	var b_est: Button = UiWidgets.make_icon_button("地标楼", "estate", 86)
 	ThemeFactory.style_ghost_button(b_est, ThemeFactory.COL_TEAL, 10)
 	b_est.pressed.connect(func() -> void: _open_ui_panel("estate"))
 	dhb.add_child(b_est)
 
-	_btn_stocks = UiWidgets.make_icon_button("科创股市", "finance", 102)
+	_btn_stocks = UiWidgets.make_icon_button("科创股市", "finance", 94)
 	ThemeFactory.style_ghost_button(_btn_stocks, ThemeFactory.COL_RED_DARK, 10)
 	_btn_stocks.pressed.connect(func() -> void: _open_ui_panel("stocks"))
 	dhb.add_child(_btn_stocks)
 
-	_btn_rivalry = UiWidgets.make_icon_button("商战法务", "projects", 102)
+	_btn_rivalry = UiWidgets.make_icon_button("商战法务", "projects", 94)
 	ThemeFactory.style_ghost_button(_btn_rivalry, ThemeFactory.COL_AMBER_HOVER, 10)
 	_btn_rivalry.pressed.connect(func() -> void: _open_ui_panel("rivalry"))
 	dhb.add_child(_btn_rivalry)
 
-	var b_rep: Button = UiWidgets.make_icon_button("月报成就", "report", 100)
+	_btn_newspaper = UiWidgets.make_icon_button("中关村商报", "news", 104)
+	ThemeFactory.style_ghost_button(_btn_newspaper, Color("#991B1B"), 10)
+	_btn_newspaper.pressed.connect(func() -> void: _open_ui_panel("newspaper"))
+	dhb.add_child(_btn_newspaper)
+
+	var b_rep: Button = UiWidgets.make_icon_button("月报成就", "report", 94)
 	ThemeFactory.style_ghost_button(b_rep, ThemeFactory.COL_PRIMARY, 10)
 	b_rep.pressed.connect(func() -> void: _open_ui_panel("report"))
 	dhb.add_child(b_rep)
@@ -483,6 +558,8 @@ func _open_ui_panel(pid: String, arg: int = -1) -> void:
 	if _guide_card != null:
 		_guide_card.visible = false
 	_panels.open_panel(pid, arg)
+	if pid == "newspaper" and _btn_newspaper != null:
+		_btn_newspaper.text = "中关村商报"
 
 
 func _on_save_slot(slot: int) -> void:
@@ -658,6 +735,10 @@ func _sync_all_views() -> void:
 	_btn_talent.text = "传奇人才 (%d)" % state.staff.size()
 	if _btn_rivalry != null:
 		_btn_rivalry.text = "商战法务 (%d)" % state.active_lawsuits.size() if not state.active_lawsuits.is_empty() else "商战法务"
+	if _btn_newspaper != null:
+		_btn_newspaper.text = "商报 ●" if state.newspaper_unread else "中关村商报"
+	if _audio != null:
+		_audio.set_era_year(state.year)
 
 	_refresh_guide_card()
 	_city_view.queue_redraw()

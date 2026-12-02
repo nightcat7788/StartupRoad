@@ -189,17 +189,44 @@ func _process(_delta: float) -> bool:
 		return false
 
 	if _step == 21:
-		# 10. 音效静音切换 + 名人堂重新开局返回选人页
+		# 10. 《中关村商报》快捷键 N + 往期翻阅 + 音乐/音效独立切换 + 开场画卷重播 + 名人堂重开
+		_send_key(KEY_N)
+		_assert(bool(_main.get("_panels").visible) and String(_main.get("_panels").get("_current_panel")) == "newspaper", "Hotkey N opens Zhongguancun Gazette newspaper")
+		var st_np: GameState = _main.get("state")
+		_assert(not st_np.newspaper_unread, "Newspaper: opening clears unread indicator")
+		var prev_b: Button = _find_button_by_substr(_main.get("_panels"), "往期")
+		_assert(prev_b != null, "Newspaper: previous-issue button clickable when >1 issues exist")
+		if prev_b != null:
+			prev_b.pressed.emit()
+			_assert(int(_main.get("_panels").get("_newspaper_idx")) == 1, "Newspaper: clicking previous loads archive issue #1")
+		_send_key(KEY_N)
+		_assert(not bool(_main.get("_panels").visible), "Hotkey N toggles newspaper closed cleanly")
+
+		var bgm_b: Button = _main.get("_btn_bgm")
+		_assert(bgm_b != null and bgm_b.text == "音乐开", "Top HUD: BGM toggle starts as '音乐开'")
+		bgm_b.pressed.emit()
+		_assert(bgm_b.text == "音乐关", "Top HUD: BGM toggle switches to '音乐关'")
+
 		var mute_b: Button = _main.get("_btn_mute")
 		_assert(mute_b != null and mute_b.text == "音效开", "Top HUD: mute button starts as '音效开'")
 		mute_b.pressed.emit()
 		_assert(mute_b.text == "已静音", "Top HUD: mute button toggles to '已静音'")
+
 		_main.call("_open_ui_panel", "ending")
 		var restart_b: Button = _find_button_by_substr(_main.get("_panels"), "开启新一局")
 		_assert(restart_b != null, "Ending modal: find restart button")
 		if restart_b != null:
 			restart_b.pressed.emit()
 		_assert(bool(_main.get("_start_screen").visible), "Ending modal: restart returns cleanly to Start Screen")
+
+		# 验证开场历史画卷可重播并能通过按钮正常关闭
+		_main.call("_show_intro_scroll")
+		var intro_ov: Control = _main.get("_intro_overlay")
+		_assert(intro_ov != null and intro_ov.visible, "Intro Scroll Overlay: opens on demand")
+		intro_ov.call("jump_to_progress", 0.55)
+		intro_ov.call("_finish")
+		_assert(not intro_ov.visible, "Intro Scroll Overlay: closes cleanly on finish")
+
 		print("DEEP_UI_E2E_RESULTS: passed=%d failed=%d" % [_passed, _failed])
 		quit(0 if _failed == 0 else 1)
 		return true

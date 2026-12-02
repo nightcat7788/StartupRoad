@@ -29,6 +29,7 @@ var _rd_selected_cat: int = 0
 var _rd_focus: Array = [3, 3, 4]
 var _rd_name_edit: LineEdit = null
 var _selected_stock_id: int = 0
+var _newspaper_idx: int = 0
 
 
 func _ready() -> void:
@@ -146,6 +147,10 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 func open_panel(panel_id: String, arg: int = -1) -> void:
 	_current_panel = panel_id
 	_current_arg = arg
+	if panel_id == "newspaper":
+		_newspaper_idx = 0
+		if state != null:
+			state.newspaper_unread = false
 	visible = true
 	_sync_overlay_geometry()
 	var is_drawer: bool = (panel_id == "landmark")
@@ -253,6 +258,15 @@ func refresh() -> void:
 		"report":
 			_set_modal_header("经营月报、收支趋势与成就里程碑", "实时掌握月度现金流、固定成本结构、债务清偿与 10 级创业里程碑", "report")
 			_render_report_panel()
+		"newspaper":
+			_set_modal_header("《中关村商报》月度商业头版与行业榜", "每月追踪 30 家友商新品研发、品类市占风云、地标争夺与科创股市龙虎榜（快捷键 N）", "news")
+			V2Panels.render_newspaper(
+				_modal_body, state, data, _newspaper_idx,
+				func(next_idx: int) -> void:
+					_newspaper_idx = next_idx
+					sfx_requested.emit("click")
+					refresh()
+			)
 
 
 func _set_modal_header(title: String, sub: String, icon_name: String) -> void:
@@ -306,6 +320,19 @@ func _render_landmark_drawer(lm_id: int) -> void:
 	g.add_child(UiWidgets.make_kpi_tile("门店月销基线", "%d 台/月" % int(lm["store_capacity"]), ThemeFactory.COL_PRIMARY))
 	g.add_child(UiWidgets.make_kpi_tile("标准月租", ThemeFactory.fmt_money(int(lm["monthly_rent"])), ThemeFactory.COL_TEXT_SUB))
 	g.add_child(UiWidgets.make_kpi_tile("整栋买断价", ThemeFactory.fmt_compact_money(int(lm["buy_price"])), ThemeFactory.COL_AMBER_HOVER))
+
+	# 若有 30 家 AI 劲敌入驻该大楼，醒目展示商业竞争情报
+	var rv_site: Dictionary = RivalAiSim.get_rival_site(state, lm_id)
+	if not rv_site.is_empty():
+		var rv_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_RED, ThemeFactory.COL_RED_SOFT)
+		_drawer_body.add_child(rv_card)
+		var rvv: VBoxContainer = VBoxContainer.new()
+		rvv.add_theme_constant_override("separation", 3)
+		rv_card.add_child(rvv)
+		rvv.add_child(UiWidgets.make_label("劲敌驻扎 · %s" % String(rv_site.get("rival_name", "友商")), 13, ThemeFactory.COL_RED_DARK, true))
+		var rvd: Label = UiWidgets.make_label("该友商自 %s 起入驻此楼。您可租入同楼竞争，或整栋买断直接清空对手租约（额外声望 +3）！" % String(rv_site.get("since_date", "")), 11, ThemeFactory.COL_TEXT_SUB)
+		rvd.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rvv.add_child(rvd)
 
 	if site.is_empty():
 		_drawer_body.add_child(UiWidgets.make_label("选择入驻经营方案", 14, ThemeFactory.COL_TEXT, true))
@@ -508,6 +535,11 @@ func _render_my_shelf() -> void:
 		krow.add_child(UiWidgets.make_kpi_tile("现货库存", "%d 套" % int(op["stock"]), ThemeFactory.COL_PRIMARY if int(op["stock"]) > 20 else ThemeFactory.COL_RED_DARK))
 		krow.add_child(UiWidgets.make_kpi_tile("累计营收", ThemeFactory.fmt_compact_money(int(op["total_revenue"])), ThemeFactory.COL_GREEN_DARK))
 
+		var comp_o: Dictionary = RivalAiSim.category_competition_info(state, int(op.get("category_id", 0)), int(op.get("weighted_score", 68)), int(op.get("sell_price", 1000)))
+		var top_rn: String = String(comp_o.get("top_rival_name", ""))
+		var comp_txt: String = "品类市占 %d%% · 头号劲敌：%s" % [int(comp_o["share_pct"]), top_rn] if not top_rn.is_empty() else "品类市占 %d%% · 蓝海领跑（暂无同品类竞品）" % int(comp_o["share_pct"])
+		vb.add_child(UiWidgets.make_label(comp_txt, 11, ThemeFactory.COL_GREEN_DARK if int(comp_o["share_pct"]) >= 45 else ThemeFactory.COL_AMBER_HOVER, true))
+
 		var brow: HBoxContainer = HBoxContainer.new()
 		brow.add_theme_constant_override("separation", 8)
 		vb.add_child(brow)
@@ -550,6 +582,11 @@ func _render_my_shelf() -> void:
 		krow2.add_child(UiWidgets.make_kpi_tile("售价 / 进价", "¥%d / ¥%d" % [int(ag["sell_price"]), int(ag["cost_price"])], ThemeFactory.COL_TEXT))
 		krow2.add_child(UiWidgets.make_kpi_tile("现货库存", "%d 台" % int(ag["stock"]), ThemeFactory.COL_PRIMARY if int(ag["stock"]) > 20 else ThemeFactory.COL_RED_DARK))
 		krow2.add_child(UiWidgets.make_kpi_tile("累计营收", ThemeFactory.fmt_compact_money(int(ag["total_revenue"])), ThemeFactory.COL_GREEN_DARK))
+
+		var comp_a: Dictionary = RivalAiSim.category_competition_info(state, int(ag.get("category_id", 0)), int(ag.get("quality", 50)) + 22, int(ag.get("sell_price", 600)))
+		var top_rna: String = String(comp_a.get("top_rival_name", ""))
+		var comp_txta: String = "品类市占 %d%% · 同类劲敌：%s" % [int(comp_a["share_pct"]), top_rna] if not top_rna.is_empty() else "品类市占 %d%% · 蓝海渠道优势" % int(comp_a["share_pct"])
+		vb2.add_child(UiWidgets.make_label(comp_txta, 11, ThemeFactory.COL_PRIMARY if int(comp_a["share_pct"]) >= 40 else ThemeFactory.COL_MUTED))
 
 		var brow2: HBoxContainer = HBoxContainer.new()
 		brow2.add_theme_constant_override("separation", 8)

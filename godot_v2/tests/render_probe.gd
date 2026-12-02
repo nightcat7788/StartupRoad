@@ -92,7 +92,26 @@ func _process(_delta: float) -> bool:
 		_main.call("_switch_main_view", "office")
 	elif _frame == 134:
 		_save_shot("14_office_tier3_penthouse.png")
-		print("[PASS] Captured all 14 real OpenGL V2 Art-Upgrade screenshots cleanly.")
+		# 15. 开场 43 年历史横向长卷（跳转至 38% 黄金年代构图）
+		_main.call("_show_intro_scroll")
+		var intro_ov: Control = _main.get("_intro_overlay")
+		if intro_ov != null:
+			intro_ov.call("jump_to_progress", 0.38)
+	elif _frame == 142:
+		_save_shot("15_intro_scroll.png")
+		var intro_ov2: Control = _main.get("_intro_overlay")
+		if intro_ov2 != null:
+			intro_ov2.call("_finish")
+		# 16. 《中关村商报》完整月刊头版（先推进 1 月确保有鲜活战报）
+		_main.call("_open_ui_panel", "newspaper")
+	elif _frame == 150:
+		_save_shot("16_newspaper_gazette.png")
+		# 17. 我的在售货架（实测品类市占率与头号劲敌竞争条）
+		_main.get("_panels").set("_market_tab", 0)
+		_main.call("_open_ui_panel", "market")
+	elif _frame == 158:
+		_save_shot("17_shelf_market_share.png")
+		print("[PASS] Captured all 17 real OpenGL V2 A+B screenshots cleanly.")
 		quit(0)
 		return true
 	return false

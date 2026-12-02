@@ -29,6 +29,7 @@ var _pill_style_normal: StyleBoxFlat = null
 var _pill_style_hover: StyleBoxFlat = null
 var _pill_style_owned: StyleBoxFlat = null
 var _pill_style_gold: StyleBoxFlat = null
+var _pill_style_rival: StyleBoxFlat = null
 var _ctrl_bar: PanelContainer = null
 
 
@@ -39,6 +40,7 @@ func _ready() -> void:
 	_pill_style_hover = ThemeFactory.make_box(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER, 12, 1, 10, 4, 6)
 	_pill_style_owned = ThemeFactory.make_box(Color("#ECFDF5"), ThemeFactory.COL_GREEN_DARK, 12, 2, 10, 4, 5)
 	_pill_style_gold = ThemeFactory.make_box(Color("#FFFBEB"), ThemeFactory.COL_AMBER_HOVER, 12, 2, 10, 4, 5)
+	_pill_style_rival = ThemeFactory.make_box(Color("#FEF2F2"), Color("#E11D48"), 12, 1, 10, 4, 4)
 	_build_map_controls()
 
 
@@ -513,6 +515,8 @@ func _draw() -> void:
 		var hovered: bool = bool(lq["hovered"])
 		var prio: int = int(lq["priority"])
 		var title: String = String(lm.get("name", ""))
+		var lid_chk: int = int(lm.get("id", -1))
+		var rv_site: Dictionary = RivalAiSim.get_rival_site(state, lid_chk) if state != null else {}
 		var style: StyleBoxFlat = _pill_style_normal
 		var txt_col: Color = ThemeFactory.COL_TEXT
 		if hovered:
@@ -524,6 +528,11 @@ func _draw() -> void:
 			title = "%s · %s(%s)" % [title, role_s, tag]
 			style = _pill_style_gold if String(owned.get("mode", "")) == "owned" else _pill_style_owned
 			txt_col = ThemeFactory.COL_AMBER_HOVER if String(owned.get("mode", "")) == "owned" else ThemeFactory.COL_GREEN_DARK
+		elif not rv_site.is_empty():
+			var rv_short: String = String(rv_site.get("rival_name", "友商")).left(4)
+			title = "%s · %s" % [title, rv_short]
+			style = _pill_style_rival
+			txt_col = Color("#BE123C")
 
 		var fsize: int = 12 if cam_zoom >= 0.82 else 11
 		var use_font: Font = bold_font if prio >= 2 else font
@@ -547,7 +556,7 @@ func _draw() -> void:
 		placed_pills.append(pill)
 		draw_style_box(style, pill)
 		# 底部指向小三角
-		var ptr_col: Color = ThemeFactory.COL_PRIMARY if hovered else (ThemeFactory.COL_GREEN_DARK if not owned.is_empty() else Color("#94A3B8"))
+		var ptr_col: Color = ThemeFactory.COL_PRIMARY if hovered else (ThemeFactory.COL_GREEN_DARK if not owned.is_empty() else (Color("#E11D48") if not rv_site.is_empty() else Color("#94A3B8")))
 		draw_colored_polygon(PackedVector2Array([
 			Vector2(pos.x - 5.0, pill.end.y - 1.0),
 			Vector2(pos.x + 5.0, pill.end.y - 1.0),
@@ -570,8 +579,9 @@ func _draw() -> void:
 		draw_string(font, card_r.position + Vector2(14, 48), meta_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_MUTED)
 		var price_s: String = "月租 %s   |   买断 %s" % [ThemeFactory.fmt_money(int(hlm["monthly_rent"])), ThemeFactory.fmt_money(int(hlm["buy_price"]))]
 		draw_string(font, card_r.position + Vector2(14, 68), price_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
-		var cta_s: String = "点击管理已入驻据点 →" if not hown.is_empty() else "点击查看入驻 / 买断方案 →"
-		draw_string(bold_font, card_r.position + Vector2(14, 88), cta_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_PRIMARY)
+		var hrv: Dictionary = RivalAiSim.get_rival_site(state, _hovered_landmark_id) if state != null else {}
+		var cta_s: String = "点击管理已入驻据点 →" if not hown.is_empty() else ("劲敌驻扎：%s · 点击入驻/收购 →" % String(hrv.get("rival_name", "")) if not hrv.is_empty() else "点击查看入驻 / 买断方案 →")
+		draw_string(bold_font, card_r.position + Vector2(14, 88), cta_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#BE123C") if (hown.is_empty() and not hrv.is_empty()) else ThemeFactory.COL_PRIMARY)
 
 	# Pass 5: 月度飘字胶囊（偏右错开总部铭牌并避开顶部 Toast 区域）
 	for fl in _floaters:

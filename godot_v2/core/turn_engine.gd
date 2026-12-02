@@ -49,6 +49,7 @@ static func create_new_game(
 		})
 
 	StockSim.init_stocks(st, data)
+	RivalAiSim.init_rivals(st, data)
 	return st
 
 
@@ -106,9 +107,9 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		"text": "工资 ¥%d + 房租 ¥%d + 利息/法务 ¥%d = -¥%d" % [payroll, rent, interest + shield_cost, fixed_cost],
 	})
 
-	# 5. 员工忠诚度与竞品演进
+	# 5. 员工忠诚度与 30 家 AI 对手自主研发/争地演进
 	TalentSim.settle_monthly_loyalty(state, rng, events)
-	_step_rivals(state, data, rng, events)
+	RivalAiSim.step_monthly_rivals(state, data, rng, events)
 
 	# 6. 推进日期 & 检查新品货架解锁、时代大事件与 43 年圆满收官
 	state.turn_index += 1
@@ -173,6 +174,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	state.history.append(summary)
 	if state.history.size() > 120:
 		state.history.remove_at(0)
+	RivalAiSim.publish_monthly_newspaper(state, data, mkt, events)
 	return events
 
 

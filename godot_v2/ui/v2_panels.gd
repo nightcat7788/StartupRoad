@@ -534,3 +534,189 @@ static func render_ending(box: VBoxContainer, state: GameState, data: DataLoader
 	ThemeFactory.style_accent_button(br, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
 	br.pressed.connect(on_restart)
 	brow.add_child(br)
+
+
+# ==============================================================================
+# 6. 《中关村商报》复古现代月刊（致敬 1996 DOS NEWSPAPE 商业资讯中心）
+# ==============================================================================
+static func render_newspaper(
+	box: VBoxContainer,
+	state: GameState,
+	_data: DataLoader,
+	issue_idx: int,
+	on_select_issue: Callable
+) -> void:
+	if state.newspapers.is_empty():
+		var empty_c: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
+		box.add_child(empty_c)
+		empty_c.add_child(UiWidgets.make_label("暂无已发行报刊，推进首个经营月度后《中关村商报》将自动发刊！", 13, ThemeFactory.COL_MUTED))
+		return
+
+	var safe_idx: int = clampi(issue_idx, 0, state.newspapers.size() - 1)
+	var ed: Dictionary = state.newspapers[safe_idx]
+
+	# 复古新闻纸报头壳（象牙纸底 #FFFDF7 + 绯红刊号徽标 + 往期翻阅条，紧凑排版保证整版一屏不裁切）
+	var mast_card: PanelContainer = PanelContainer.new()
+	mast_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#FFFDF7"), Color("#1E293B"), 14, 2, 16, 9, 4))
+	box.add_child(mast_card)
+
+	var mv: VBoxContainer = VBoxContainer.new()
+	mv.add_theme_constant_override("separation", 5)
+	mast_card.add_child(mv)
+
+	var mtop: HBoxContainer = HBoxContainer.new()
+	mtop.add_theme_constant_override("separation", 10)
+	mv.add_child(mtop)
+
+	mtop.add_child(UiWidgets.make_badge("第 %03d 期" % int(ed.get("issue_no", 1)), Color("#991B1B"), Color.WHITE))
+	var mtitle: Label = UiWidgets.make_label("中 关 村 商 报  ·  ZHONGGUANCUN GAZETTE", 20, Color("#0F172A"), true)
+	mtitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mtop.add_child(mtitle)
+
+	var b_prev: Button = Button.new()
+	b_prev.text = "◀ 往期"
+	b_prev.disabled = safe_idx >= state.newspapers.size() - 1
+	ThemeFactory.style_ghost_button(b_prev, ThemeFactory.COL_TEXT_SUB, 8)
+	b_prev.pressed.connect(func() -> void: on_select_issue.call(safe_idx + 1))
+	mtop.add_child(b_prev)
+
+	var b_next: Button = Button.new()
+	b_next.text = "较新 ▶"
+	b_next.disabled = safe_idx <= 0
+	ThemeFactory.style_ghost_button(b_next, ThemeFactory.COL_PRIMARY, 8)
+	b_next.pressed.connect(func() -> void: on_select_issue.call(safe_idx - 1))
+	mtop.add_child(b_next)
+
+	var meta_row: HBoxContainer = HBoxContainer.new()
+	meta_row.add_theme_constant_override("separation", 16)
+	mv.add_child(meta_row)
+	meta_row.add_child(UiWidgets.make_label("出版日期：%s" % String(ed.get("date", state.date_string())), 12, Color("#475569"), true))
+	meta_row.add_child(UiWidgets.make_label("时代专栏：%s" % String(ed.get("era", state.era_label())), 12, Color("#64748B")))
+	var sp_m: Control = Control.new()
+	sp_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	meta_row.add_child(sp_m)
+	meta_row.add_child(UiWidgets.make_label("在售友商竞品 %d 款 · 友商据点 %d 处" % [int(ed.get("rival_prod_count", state.rival_products.size())), int(ed.get("rival_site_count", state.rival_sites.size()))], 12, Color("#991B1B"), true))
+
+	mv.add_child(HSeparator.new())
+
+	# 头版头条图文区
+	var lead_h: HBoxContainer = HBoxContainer.new()
+	lead_h.add_theme_constant_override("separation", 14)
+	mv.add_child(lead_h)
+
+	var lead_v: VBoxContainer = VBoxContainer.new()
+	lead_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lead_v.add_theme_constant_override("separation", 5)
+	lead_h.add_child(lead_v)
+	var h_lbl: Label = UiWidgets.make_label(String(ed.get("headline", "中关村商报快讯")), 19, Color("#7F1D1D"), true)
+	h_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lead_v.add_child(h_lbl)
+	var l_lbl: Label = UiWidgets.make_label(String(ed.get("lead_story", "")), 13, Color("#334155"))
+	l_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lead_v.add_child(l_lbl)
+
+	var ed_year: int = int(ed.get("year", int(String(ed.get("date", "1984")).left(4))))
+	var era_tex: Texture2D = ThemeFactory.get_era_banner_tex(ed_year)
+	if era_tex != null:
+		var pic_wrap: PanelContainer = PanelContainer.new()
+		pic_wrap.custom_minimum_size = Vector2(192, 68)
+		pic_wrap.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+		pic_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#E2E8F0"), Color("#CBD5E1"), 8, 1, 0, 0))
+		lead_h.add_child(pic_wrap)
+		var ptr: TextureRect = TextureRect.new()
+		ptr.texture = era_tex
+		ptr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ptr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		pic_wrap.add_child(ptr)
+
+	# 中栏双列：左【本月热销与市占风云榜】 + 右【科创股市龙虎榜 & 友商势力】
+	var mid_h: HBoxContainer = HBoxContainer.new()
+	mid_h.add_theme_constant_override("separation", 10)
+	box.add_child(mid_h)
+
+	var left_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY, Color("#FFFDF9"))
+	left_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid_h.add_child(left_card)
+	var lv: VBoxContainer = VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 4)
+	left_card.add_child(lv)
+	lv.add_child(UiWidgets.make_label("本月热销与市占风云榜（玩家 vs 30 家劲敌）", 13, ThemeFactory.COL_TEXT, true))
+
+	var mboard: Array = ed.get("market_board", [])
+	for i in range(mboard.size()):
+		var item: Dictionary = mboard[i]
+		var is_pl: bool = bool(item.get("is_player", false))
+		var row_c: PanelContainer = PanelContainer.new()
+		row_c.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_GREEN_SOFT if is_pl else ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_GREEN if is_pl else ThemeFactory.COL_BORDER_LIGHT, 8, 1, 9, 4))
+		lv.add_child(row_c)
+		var rh: HBoxContainer = HBoxContainer.new()
+		rh.add_theme_constant_override("separation", 8)
+		row_c.add_child(rh)
+		rh.add_child(UiWidgets.make_badge("#%d" % (i + 1), ThemeFactory.COL_AMBER_SOFT if i == 0 else ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_AMBER_HOVER if i == 0 else ThemeFactory.COL_TEXT_SUB))
+		var nl: Label = UiWidgets.make_label("%s（%s）" % [String(item.get("name", "")), String(item.get("company", ""))], 12, ThemeFactory.COL_GREEN_DARK if is_pl else ThemeFactory.COL_TEXT, true)
+		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rh.add_child(nl)
+		var share_str: String = " · 市占%d%%" % int(item.get("share_pct", 0)) if is_pl and int(item.get("share_pct", 0)) > 0 else ""
+		rh.add_child(UiWidgets.make_label("%d台 · ¥%d%s" % [int(item.get("sales", 0)), int(item.get("price", 0)), share_str], 11, ThemeFactory.COL_TEXT_SUB, is_pl))
+
+	var right_card: PanelContainer = UiWidgets.make_card(Color("#991B1B"), Color("#FFFDF9"))
+	right_card.custom_minimum_size = Vector2(360, 0)
+	mid_h.add_child(right_card)
+	var rv: VBoxContainer = VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 4)
+	right_card.add_child(rv)
+	rv.add_child(UiWidgets.make_label("科创股市龙虎榜（领涨 / 领跌）", 13, ThemeFactory.COL_TEXT, true))
+
+	var sboard: Array = ed.get("stock_board", [])
+	for sb in sboard:
+		var chg: float = float(sb.get("change_pct", 0.0))
+		var up: bool = chg >= 0.0
+		var sh: HBoxContainer = HBoxContainer.new()
+		rv.add_child(sh)
+		var sn: Label = UiWidgets.make_label("%s %s" % [String(sb.get("code", "")), String(sb.get("name", ""))], 12, ThemeFactory.COL_TEXT, true)
+		sn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sh.add_child(sn)
+		sh.add_child(UiWidgets.make_label("¥%.2f" % float(sb.get("price", 0.0)), 12, ThemeFactory.COL_TEXT_SUB))
+		sh.add_child(UiWidgets.make_badge("%s%.1f%%" % ["+" if up else "", chg], ThemeFactory.COL_RED_SOFT if up else ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_RED_DARK if up else ThemeFactory.COL_GREEN_DARK))
+
+	rv.add_child(HSeparator.new())
+	rv.add_child(UiWidgets.make_label("中关村友商实力三甲（现金榜）", 13, ThemeFactory.COL_TEXT, true))
+	var top_rvs: Array = state.rivals.duplicate()
+	top_rvs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("cash", 0)) > int(b.get("cash", 0)))
+	for ri in range(mini(3, top_rvs.size())):
+		var trv: Dictionary = top_rvs[ri]
+		var rvh: HBoxContainer = HBoxContainer.new()
+		rv.add_child(rvh)
+		var rvl: Label = UiWidgets.make_label("%d. %s" % [ri + 1, String(trv.get("name", ""))], 12, ThemeFactory.COL_TEXT_SUB, true)
+		rvl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rvh.add_child(rvl)
+		rvh.add_child(UiWidgets.make_label("现金 %s · 声望 %d" % [ThemeFactory.fmt_compact_money(int(trv.get("cash", 0))), int(trv.get("reputation", 25))], 11, ThemeFactory.COL_MUTED))
+
+	# 底栏双列：友商动态 + 法务电讯
+	var bot_h: HBoxContainer = HBoxContainer.new()
+	bot_h.add_theme_constant_override("separation", 12)
+	box.add_child(bot_h)
+
+	var rn_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_SURFACE_ALT)
+	rn_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bot_h.add_child(rn_card)
+	var rnv: VBoxContainer = VBoxContainer.new()
+	rnv.add_theme_constant_override("separation", 4)
+	rn_card.add_child(rnv)
+	rnv.add_child(UiWidgets.make_label("30 家劲敌新品与抢楼情报", 13, ThemeFactory.COL_TEXT, true))
+	for line in ed.get("rival_news", []):
+		var rl: Label = UiWidgets.make_label("• " + String(line), 12, ThemeFactory.COL_TEXT_SUB)
+		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rnv.add_child(rl)
+
+	var cw_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PURPLE, ThemeFactory.COL_SURFACE_ALT)
+	cw_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bot_h.add_child(cw_card)
+	var cwv: VBoxContainer = VBoxContainer.new()
+	cwv.add_theme_constant_override("separation", 4)
+	cw_card.add_child(cwv)
+	cwv.add_child(UiWidgets.make_label("海淀商业电讯与法务快报", 13, ThemeFactory.COL_TEXT, true))
+	for line2 in ed.get("court_wire", []):
+		var cl: Label = UiWidgets.make_label("• " + String(line2), 12, ThemeFactory.COL_TEXT_SUB)
+		cl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cwv.add_child(cl)

@@ -73,6 +73,13 @@ static func get_title_key_art_tex() -> Texture2D:
 	return _load_art("title-screen-key-art.webp")
 
 
+static func get_intro_scroll_tex() -> Texture2D:
+	var tex: Texture2D = _load_art("intro_scroll_v2.png")
+	if tex != null:
+		return tex
+	return get_title_key_art_tex()
+
+
 static func get_office_bg_tex(tier: int = 2) -> Texture2D:
 	if tier <= 1:
 		var t1: Texture2D = _load_art("office/office_tier1_bg.png")

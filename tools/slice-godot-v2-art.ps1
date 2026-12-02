@@ -306,10 +306,14 @@ if (Test-Path $modernCatSrc) {
     )
 }
 
-# 7. 全新 16:9 主标题商业全景主视觉 (1366x768)
+# 7. 全新 16:9 主标题商业全景主视觉 (1366x768) + 开场历史长卷 (1376x768)
 $keyArtSrc = Join-Path $brain 'zgc_tycoon_key_art_polished_1796246585981.jpg'
 if (Test-Path $keyArtSrc) {
     [ArtSlicer]::SaveFullPng($keyArtSrc, (Join-Path $artRoot 'title_key_art_v2.png'), 1366, 768)
+}
+$introScrollSrc = Join-Path $brain 'zhongguancun_43_year_chronicle_scroll_v3_1796247367435.jpg'
+if (Test-Path $introScrollSrc) {
+    [ArtSlicer]::SaveFullPng($introScrollSrc, (Join-Path $artRoot 'intro_scroll_v2.png'), 1376, 768)
 }
 
 # 8. 总部 Lv.1 创业起步间 + Lv.3 旗舰云端总部全景剖面 (1366x768)
