@@ -1,7 +1,7 @@
 class_name GameState
 extends RefCounted
 
-const SAVE_VERSION: int = 1
+const SAVE_VERSION: int = 2
 
 var year: int = 1984
 var month: int = 1
@@ -19,11 +19,14 @@ var debt_monthly_rate: float = 0.0
 var reputation: int = 14
 var rd_bonus: float = 0.0
 var sales_bonus: float = 0.0
-var office_tier: int = 1 # 1=初创隔间 2=成长写字楼 3=现代总部
+var temp_sales_boost: float = 0.0
+var temp_sales_months: int = 0
+var office_tier: int = 1
 
 var next_project_id: int = 1
 var next_product_id: int = 1
 var next_order_id: int = 1
+var next_lawsuit_id: int = 1
 
 var owned_sites: Array = []
 var staff: Array = []
@@ -37,9 +40,29 @@ var history: Array = []
 var last_turn_events: Array = []
 var last_month_summary: Dictionary = {}
 
+# V2 扩展：科创股市、IPO、商业间谍与法律诉讼、时代抉择事件、里程碑与终局
+var stocks: Array = []
+var stock_realized_profit: int = 0
+var ipo_completed: bool = false
+var ipo_valuation: int = 0
+
+var legal_shield_active: bool = false
+var intel_reports: Array = []
+var active_lawsuits: Array = []
+var poach_discount_ids: Dictionary = {}
+var spy_ops_done: int = 0
+var lawsuits_won: int = 0
+
+var pending_era_event: Dictionary = {}
+var triggered_event_ids: Dictionary = {}
+var achieved_milestones: Dictionary = {}
+
 var total_revenue: int = 0
 var total_profit: int = 0
+var peak_net_worth: int = 100000
 var bankrupt: bool = false
+var completed_43_years: bool = false
+var retired: bool = false
 
 
 func date_string() -> String:
@@ -53,15 +76,24 @@ func era_label() -> String:
 		return "1990-1995 · 汉卡、软硬件与奔腾浪潮"
 	if year < 2001:
 		return "1996-2000 · 国产软件与互联网前夜"
-	if year < 2011:
-		return "2001-2010 · 互联网与宽带爆发"
+	if year < 2008:
+		return "2001-2007 · 宽带门户与网游爆发"
+	if year < 2014:
+		return "2008-2013 · 智能手机与移动互联"
 	if year < 2020:
-		return "2011-2019 · 移动互联与云端生态"
-	return "2020-2026 · 智能算力与自主芯片"
+		return "2014-2019 · 云计算与自主生态"
+	return "2020-2026 · 大模型与智能算力纪元"
+
+
+func stock_portfolio_value() -> int:
+	var total: float = 0.0
+	for s in stocks:
+		total += float(int(s.get("held_shares", 0))) * float(s.get("price", 0.0))
+	return int(round(total))
 
 
 func net_worth(data: DataLoader) -> int:
-	var val: int = cash - debt
+	var val: int = cash - debt + stock_portfolio_value()
 	for s in owned_sites:
 		if String(s.get("mode", "rent")) == "owned":
 			var lm: Dictionary = data.landmarks_by_id.get(int(s.get("landmark_id", -1)), {})
@@ -90,10 +122,13 @@ func to_dict() -> Dictionary:
 		"reputation": reputation,
 		"rd_bonus": rd_bonus,
 		"sales_bonus": sales_bonus,
+		"temp_sales_boost": temp_sales_boost,
+		"temp_sales_months": temp_sales_months,
 		"office_tier": office_tier,
 		"next_project_id": next_project_id,
 		"next_product_id": next_product_id,
 		"next_order_id": next_order_id,
+		"next_lawsuit_id": next_lawsuit_id,
 		"owned_sites": owned_sites.duplicate(true),
 		"staff": staff.duplicate(true),
 		"hired_talent_ids": hired_talent_ids.duplicate(true),
@@ -105,9 +140,25 @@ func to_dict() -> Dictionary:
 		"history": history.duplicate(true),
 		"last_turn_events": last_turn_events.duplicate(true),
 		"last_month_summary": last_month_summary.duplicate(true),
+		"stocks": stocks.duplicate(true),
+		"stock_realized_profit": stock_realized_profit,
+		"ipo_completed": ipo_completed,
+		"ipo_valuation": ipo_valuation,
+		"legal_shield_active": legal_shield_active,
+		"intel_reports": intel_reports.duplicate(true),
+		"active_lawsuits": active_lawsuits.duplicate(true),
+		"poach_discount_ids": poach_discount_ids.duplicate(true),
+		"spy_ops_done": spy_ops_done,
+		"lawsuits_won": lawsuits_won,
+		"pending_era_event": pending_era_event.duplicate(true),
+		"triggered_event_ids": triggered_event_ids.duplicate(true),
+		"achieved_milestones": achieved_milestones.duplicate(true),
 		"total_revenue": total_revenue,
 		"total_profit": total_profit,
+		"peak_net_worth": peak_net_worth,
 		"bankrupt": bankrupt,
+		"completed_43_years": completed_43_years,
+		"retired": retired,
 	}
 
 
@@ -127,10 +178,13 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.reputation = int(d.get("reputation", 14))
 	st.rd_bonus = float(d.get("rd_bonus", 0.0))
 	st.sales_bonus = float(d.get("sales_bonus", 0.0))
+	st.temp_sales_boost = float(d.get("temp_sales_boost", 0.0))
+	st.temp_sales_months = int(d.get("temp_sales_months", 0))
 	st.office_tier = int(d.get("office_tier", 1))
 	st.next_project_id = int(d.get("next_project_id", 1))
 	st.next_product_id = int(d.get("next_product_id", 1))
 	st.next_order_id = int(d.get("next_order_id", 1))
+	st.next_lawsuit_id = int(d.get("next_lawsuit_id", 1))
 	st.owned_sites = (d.get("owned_sites", []) as Array).duplicate(true)
 	st.staff = (d.get("staff", []) as Array).duplicate(true)
 	st.hired_talent_ids = (d.get("hired_talent_ids", {}) as Dictionary).duplicate(true)
@@ -142,9 +196,25 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.history = (d.get("history", []) as Array).duplicate(true)
 	st.last_turn_events = (d.get("last_turn_events", []) as Array).duplicate(true)
 	st.last_month_summary = (d.get("last_month_summary", {}) as Dictionary).duplicate(true)
+	st.stocks = (d.get("stocks", []) as Array).duplicate(true)
+	st.stock_realized_profit = int(d.get("stock_realized_profit", 0))
+	st.ipo_completed = bool(d.get("ipo_completed", false))
+	st.ipo_valuation = int(d.get("ipo_valuation", 0))
+	st.legal_shield_active = bool(d.get("legal_shield_active", false))
+	st.intel_reports = (d.get("intel_reports", []) as Array).duplicate(true)
+	st.active_lawsuits = (d.get("active_lawsuits", []) as Array).duplicate(true)
+	st.poach_discount_ids = (d.get("poach_discount_ids", {}) as Dictionary).duplicate(true)
+	st.spy_ops_done = int(d.get("spy_ops_done", 0))
+	st.lawsuits_won = int(d.get("lawsuits_won", 0))
+	st.pending_era_event = (d.get("pending_era_event", {}) as Dictionary).duplicate(true)
+	st.triggered_event_ids = (d.get("triggered_event_ids", {}) as Dictionary).duplicate(true)
+	st.achieved_milestones = (d.get("achieved_milestones", {}) as Dictionary).duplicate(true)
 	st.total_revenue = int(d.get("total_revenue", 0))
 	st.total_profit = int(d.get("total_profit", 0))
+	st.peak_net_worth = int(d.get("peak_net_worth", st.cash))
 	st.bankrupt = bool(d.get("bankrupt", false))
+	st.completed_43_years = bool(d.get("completed_43_years", false))
+	st.retired = bool(d.get("retired", false))
 	return st
 
 
@@ -168,3 +238,18 @@ static func load_from_file(path: String) -> GameState:
 	if parsed is Dictionary:
 		return GameState.from_dict(parsed)
 	return null
+
+
+static func slot_meta(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {"exists": false}
+	var st: GameState = load_from_file(path)
+	if st == null:
+		return {"exists": false}
+	return {
+		"exists": true,
+		"company_name": st.company_name,
+		"date": st.date_string(),
+		"cash": st.cash,
+		"ipo": st.ipo_completed,
+	}

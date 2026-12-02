@@ -3,53 +3,167 @@ extends Control
 
 signal landmark_clicked(landmark_id: int)
 
-const TILE_W: float = 54.0
-const TILE_H: float = 28.0
+const TILE_W: float = 58.0
+const TILE_H: float = 30.0
 
 var data: DataLoader = null
 var state: GameState = null
 
 var cam_offset: Vector2 = Vector2.ZERO
-var cam_zoom: float = 1.05
+var _target_offset: Vector2 = Vector2.ZERO
+var _lerp_cam: bool = false
+var cam_zoom: float = 1.08
 var _dragging: bool = false
 var _drag_moved: bool = false
 var _last_mouse: Vector2 = Vector2.ZERO
 var _hovered_landmark_id: int = -1
-var _landmark_rects: Dictionary = {} # id -> Rect2 in screen space
-var _floaters: Array = [] # [{pos: Vector2, text: String, color: Color, age: float, ttl: float}]
+var _selected_landmark_id: int = -1
+var _landmark_rects: Dictionary = {}
+var _floaters: Array = []
+var _cars: Array = []
+var _trees: Array = []
 var _anim_t: float = 0.0
 var _centered_once: bool = false
+
+var _pill_style_normal: StyleBoxFlat = null
+var _pill_style_hover: StyleBoxFlat = null
+var _pill_style_owned: StyleBoxFlat = null
+var _pill_style_gold: StyleBoxFlat = null
+var _ctrl_bar: PanelContainer = null
 
 
 func _ready() -> void:
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_pill_style_normal = ThemeFactory.make_box(Color(1.0, 1.0, 1.0, 0.94), Color("#94A3B8"), 12, 1, 10, 4, 4)
+	_pill_style_hover = ThemeFactory.make_box(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER, 12, 1, 10, 4, 6)
+	_pill_style_owned = ThemeFactory.make_box(Color("#ECFDF5"), ThemeFactory.COL_GREEN_DARK, 12, 2, 10, 4, 5)
+	_pill_style_gold = ThemeFactory.make_box(Color("#FFFBEB"), ThemeFactory.COL_AMBER_HOVER, 12, 2, 10, 4, 5)
+	_build_map_controls()
+
+
+func _build_map_controls() -> void:
+	_ctrl_bar = PanelContainer.new()
+	_ctrl_bar.anchor_left = 0.0
+	_ctrl_bar.anchor_top = 1.0
+	_ctrl_bar.anchor_bottom = 1.0
+	_ctrl_bar.offset_left = 18
+	_ctrl_bar.offset_top = -126
+	_ctrl_bar.offset_right = 278
+	_ctrl_bar.offset_bottom = -84
+	_ctrl_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_GLASS, ThemeFactory.COL_BORDER_LIGHT, 12, 1, 10, 5, 6))
+	add_child(_ctrl_bar)
+
+	var hb: HBoxContainer = HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 6)
+	_ctrl_bar.add_child(hb)
+
+	var b_hq: Button = Button.new()
+	b_hq.text = "回总部"
+	b_hq.custom_minimum_size = Vector2(68, 28)
+	ThemeFactory.style_ghost_button(b_hq, ThemeFactory.COL_PRIMARY, 8)
+	b_hq.pressed.connect(func() -> void: center_on_player_hq(true))
+	hb.add_child(b_hq)
+
+	var b_in: Button = Button.new()
+	b_in.text = "放大 +"
+	b_in.custom_minimum_size = Vector2(58, 28)
+	ThemeFactory.style_ghost_button(b_in, ThemeFactory.COL_PRIMARY, 8)
+	b_in.pressed.connect(func() -> void: _zoom_at(size * 0.5, 1.18))
+	hb.add_child(b_in)
+
+	var b_out: Button = Button.new()
+	b_out.text = "缩小 -"
+	b_out.custom_minimum_size = Vector2(58, 28)
+	ThemeFactory.style_ghost_button(b_out, ThemeFactory.COL_PRIMARY, 8)
+	b_out.pressed.connect(func() -> void: _zoom_at(size * 0.5, 0.85))
+	hb.add_child(b_out)
+
+	var b_reset: Button = Button.new()
+	b_reset.text = "全景"
+	b_reset.custom_minimum_size = Vector2(46, 28)
+	ThemeFactory.style_ghost_button(b_reset, ThemeFactory.COL_TEAL, 8)
+	b_reset.pressed.connect(func() -> void:
+		cam_zoom = 0.78
+		focus_on_grid(13.0, 14.0, true)
+	)
+	hb.add_child(b_reset)
 
 
 func bind(p_data: DataLoader, p_state: GameState) -> void:
 	data = p_data
 	state = p_state
+	if _cars.is_empty():
+		_init_ambient_props()
 	if not _centered_once:
-		center_on_player_hq()
+		center_on_player_hq(false)
 		_centered_once = true
 	queue_redraw()
 
 
-func center_on_player_hq() -> void:
+func _init_ambient_props() -> void:
+	_cars.clear()
+	_trees.clear()
+	if data == null or data.city_grid.is_empty():
+		return
+	var car_cols: Array = [Color("#FFFFFF"), Color("#38BDF8"), Color("#F59E0B"), Color("#EF4444"), Color("#10B981")]
+	# 沿主干道（col=4 纵街, row=10/17/24 横街）生成微缩动态车流
+	for i in range(6):
+		_cars.append({"axis": "v", "lane": 4.0, "pos": float(i * 5) + 1.0, "dir": 1.0 if i % 2 == 0 else -1.0, "spd": 1.1 + float(i % 3) * 0.35, "col": car_cols[i % car_cols.size()]})
+	for row_l in [10.0, 17.0, 24.0]:
+		for j in range(4):
+			_cars.append({"axis": "h", "lane": row_l, "pos": float(j * 6) + 2.0, "dir": 1.0 if j % 2 == 0 else -1.0, "spd": 1.0 + float(j % 3) * 0.3, "col": car_cols[(j + int(row_l)) % car_cols.size()]})
+
+	# 在水系周边与空地上确定性撒布圆润商业插画风行道树
+	for r in range(data.city_rows):
+		var row_arr: Array = data.city_grid[r]
+		for c in range(data.city_cols):
+			var bid: int = int((row_arr[c] as Array)[0])
+			if bid == 32 and ((c * 17 + r * 31) % 13 == 0):
+				_trees.append({"c": float(c) + 0.12, "r": float(r) - 0.08, "sz": 0.85 + float((c + r) % 3) * 0.15, "depth": c + r})
+
+
+func set_selected_landmark(lm_id: int) -> void:
+	_selected_landmark_id = lm_id
+	if lm_id >= 0 and data != null and data.landmarks_by_id.has(lm_id):
+		var lm: Dictionary = data.landmarks_by_id[lm_id]
+		focus_on_grid(float(lm["col"]) + 1.5, float(lm["row"]), true)
+	queue_redraw()
+
+
+func center_on_player_hq(smooth: bool = false) -> void:
 	if data == null or state == null:
 		return
-	var target_c: float = 13.0
-	var target_r: float = 12.0
+	# 默认以中关村写字楼群核心偏居中取景，消除右侧大块留白
+	var tc: float = 13.5
+	var tr: float = 11.0
 	if not state.owned_sites.is_empty():
-		target_c = float(state.owned_sites[0].get("col", 13))
-		target_r = float(state.owned_sites[0].get("row", 12))
-	var iso: Vector2 = _grid_to_iso(target_c, target_r)
-	var view_sz: Vector2 = size if size.x > 100.0 else Vector2(1366.0, 700.0)
-	cam_offset = view_sz * 0.5 - iso * cam_zoom
+		tc = clampf(float(state.owned_sites[0].get("col", 13)) + 1.5, 9.0, 18.0)
+		tr = clampf(float(state.owned_sites[0].get("row", 11)) + 1.0, 8.0, 18.0)
+	cam_zoom = 1.18 if not smooth else cam_zoom
+	focus_on_grid(tc, tr, smooth)
+
+
+func focus_on_grid(col: float, row: float, smooth: bool = true) -> void:
+	var iso: Vector2 = _grid_to_iso(col, row)
+	var view_sz: Vector2 = size if size.x > 100.0 else Vector2(1366.0, 760.0)
+	var target: Vector2 = view_sz * 0.5 - iso * cam_zoom
+	if smooth:
+		_target_offset = target
+		_lerp_cam = true
+	else:
+		cam_offset = target
+		_lerp_cam = false
+	queue_redraw()
+
+
+func clear_floaters() -> void:
+	_floaters.clear()
 	queue_redraw()
 
 
 func spawn_turn_floaters(events: Array) -> void:
+	_floaters.clear()
 	if state == null or state.owned_sites.is_empty():
 		return
 	var hq: Dictionary = state.owned_sites[0]
@@ -59,20 +173,33 @@ func spawn_turn_floaters(events: Array) -> void:
 		var t: String = String(ev.get("type", ""))
 		if t == "store_sales":
 			var amt: int = int(ev.get("amount", 0))
-			_floaters.append({"iso": base_iso + Vector2(0, -65 - idx * 24), "text": "+%s 门店回款" % ThemeFactory.fmt_money(amt), "color": ThemeFactory.COL_GREEN_DARK, "age": 0.0, "ttl": 2.6})
+			_floaters.append({"iso": base_iso, "dy": -128.0 - float(idx) * 34.0, "text": "+%s 门店回款" % ThemeFactory.fmt_money(amt), "color": ThemeFactory.COL_GREEN_DARK, "age": 0.0, "ttl": 2.1})
 			idx += 1
 		elif t == "research_completed":
-			_floaters.append({"iso": base_iso + Vector2(18, -70 - idx * 24), "text": "★ %s" % String(ev.get("title", "新品上市")), "color": ThemeFactory.COL_PRIMARY, "age": 0.0, "ttl": 3.0})
+			_floaters.append({"iso": base_iso, "dy": -128.0 - float(idx) * 34.0, "text": "自研上市 · %s" % String(ev.get("title", "")), "color": ThemeFactory.COL_PRIMARY, "age": 0.0, "ttl": 2.4})
 			idx += 1
 		elif t == "fixed_expense":
 			var amt2: int = int(ev.get("amount", 0))
 			if amt2 < 0:
-				_floaters.append({"iso": base_iso + Vector2(-18, -55 - idx * 24), "text": "%s 固定支出" % ThemeFactory.fmt_money(amt2), "color": ThemeFactory.COL_RED, "age": 0.0, "ttl": 2.2})
+				_floaters.append({"iso": base_iso, "dy": -128.0 - float(idx) * 34.0, "text": "%s 固定支出" % ThemeFactory.fmt_money(amt2), "color": ThemeFactory.COL_RED_DARK, "age": 0.0, "ttl": 1.9})
 				idx += 1
 
 
 func _process(delta: float) -> void:
 	_anim_t += delta
+	if _lerp_cam:
+		cam_offset = cam_offset.lerp(_target_offset, minf(1.0, delta * 9.0))
+		if cam_offset.distance_to(_target_offset) < 1.0:
+			cam_offset = _target_offset
+			_lerp_cam = false
+	for car in _cars:
+		var p: float = float(car["pos"]) + float(car["dir"]) * float(car["spd"]) * delta
+		var lim: float = 31.0 if String(car["axis"]) == "v" else 25.0
+		if p > lim:
+			p = 0.2
+		elif p < 0.0:
+			p = lim - 0.2
+		car["pos"] = p
 	if not _floaters.is_empty():
 		var alive: Array = []
 		for f in _floaters:
@@ -80,6 +207,7 @@ func _process(delta: float) -> void:
 			if float(f["age"]) < float(f["ttl"]):
 				alive.append(f)
 		_floaters = alive
+	if visible:
 		queue_redraw()
 
 
@@ -100,10 +228,11 @@ func _gui_input(event: InputEvent) -> void:
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
 			_zoom_at(mb.position, 0.89)
 			accept_event()
-		elif mb.button_index == MOUSE_BUTTON_LEFT or mb.button_index == MOUSE_BUTTON_RIGHT or mb.button_index == MOUSE_BUTTON_MIDDLE:
+		elif mb.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
 			if mb.pressed:
 				_dragging = true
 				_drag_moved = false
+				_lerp_cam = false
 				_last_mouse = mb.position
 			else:
 				var was_click: bool = _dragging and not _drag_moved and mb.button_index == MOUSE_BUTTON_LEFT
@@ -111,14 +240,15 @@ func _gui_input(event: InputEvent) -> void:
 				if was_click:
 					var hit_id: int = _pick_landmark(mb.position)
 					if hit_id >= 0:
+						_selected_landmark_id = hit_id
 						landmark_clicked.emit(hit_id)
 	elif event is InputEventMouseMotion:
 		var mm: InputEventMouseMotion = event
 		if _dragging:
-			var delta_v: Vector2 = mm.position - _last_mouse
-			if delta_v.length() > 3.0:
+			var dv: Vector2 = mm.position - _last_mouse
+			if dv.length() > 3.0:
 				_drag_moved = true
-			cam_offset += delta_v
+			cam_offset += dv
 			_last_mouse = mm.position
 			queue_redraw()
 		else:
@@ -131,34 +261,42 @@ func _gui_input(event: InputEvent) -> void:
 
 func _zoom_at(screen_pos: Vector2, factor: float) -> void:
 	var old_z: float = cam_zoom
-	cam_zoom = clampf(cam_zoom * factor, 0.58, 2.2)
+	cam_zoom = clampf(cam_zoom * factor, 0.58, 2.1)
 	var world_pt: Vector2 = (screen_pos - cam_offset) / old_z
 	cam_offset = screen_pos - world_pt * cam_zoom
+	_lerp_cam = false
 	queue_redraw()
 
 
 func _pick_landmark(pos: Vector2) -> int:
 	var best_id: int = -1
 	for lid in _landmark_rects.keys():
-		var r: Rect2 = _landmark_rects[lid]
-		if r.has_point(pos):
+		if (_landmark_rects[lid] as Rect2).has_point(pos):
 			best_id = int(lid)
 	return best_id
 
 
 func _draw() -> void:
-	# 明快日间商业沙盘背景渐变
-	draw_rect(Rect2(Vector2.ZERO, size), Color("#DCE9F7"), true)
-	draw_rect(Rect2(Vector2(0, size.y * 0.55), Vector2(size.x, size.y * 0.45)), Color("#E8F2EC"), true)
+	# 柔和日间天际渐变画布
+	draw_colored_polygon(
+		PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)]),
+		Color("#DCEBF7")
+	)
+	var bands: int = 8
+	for b in range(bands):
+		var y0: float = size.y * float(b) / float(bands)
+		var h0: float = size.y / float(bands) + 1.0
+		var c: Color = Color("#D8EAF8").lerp(Color("#E9F4EE"), float(b) / float(bands))
+		draw_rect(Rect2(0, y0, size.x, h0), c, true)
 
 	if data == null or state == null or data.city_grid.is_empty():
 		return
 
 	var font: Font = ThemeFactory.get_cjk_font()
+	var bold_font: Font = ThemeFactory.get_bold_font()
 	var cols: int = data.city_cols
 	var rows: int = data.city_rows
 
-	# 建立地标位置索引与己方网点索引
 	var lm_by_origin: Dictionary = {}
 	for lm in data.landmarks:
 		lm_by_origin["%d,%d" % [int(lm["col"]), int(lm["row"])]] = lm
@@ -168,50 +306,86 @@ func _draw() -> void:
 
 	_landmark_rects.clear()
 
-	# Pass 1: 绘制 26×32 地面、道路、园林水系
+	# 城市地块底板（带柔和厚边阴影）
+	var p_top: Vector2 = _iso_to_screen(_grid_to_iso(-0.5, -0.5))
+	var p_right: Vector2 = _iso_to_screen(_grid_to_iso(float(cols) - 0.5, -0.5))
+	var p_bot: Vector2 = _iso_to_screen(_grid_to_iso(float(cols) - 0.5, float(rows) - 0.5))
+	var p_left: Vector2 = _iso_to_screen(_grid_to_iso(-0.5, float(rows) - 0.5))
+	var slab_d: Vector2 = Vector2(0, 14.0 * cam_zoom)
+	draw_colored_polygon(PackedVector2Array([p_left, p_bot, p_bot + slab_d, p_left + slab_d]), Color("#94B3A4"))
+	draw_colored_polygon(PackedVector2Array([p_bot, p_right, p_right + slab_d, p_bot + slab_d]), Color("#7B9E8E"))
+
+	# Pass 1: 地表、道路、水系波纹、广场
 	for r in range(rows):
 		var row_arr: Array = data.city_grid[r]
 		for c in range(cols):
-			var cell: Array = row_arr[c]
-			var bid: int = int(cell[0])
-			var center: Vector2 = _iso_to_screen(_grid_to_iso(float(c), float(r)))
-			if center.x < -120.0 or center.x > size.x + 120.0 or center.y < -120.0 or center.y > size.y + 120.0:
+			var bid: int = int((row_arr[c] as Array)[0])
+			var ctr: Vector2 = _iso_to_screen(_grid_to_iso(float(c), float(r)))
+			if ctr.x < -140.0 or ctr.x > size.x + 140.0 or ctr.y < -140.0 or ctr.y > size.y + 140.0:
 				continue
-			var tile_col: Color = Color("#D6EAD8") # 明快浅草地
+			var tile_col: Color = Color("#CFE8D2") if (c + r) % 2 == 0 else Color("#C7E3CA")
+			var stroke_col: Color = Color(1, 1, 1, 0.22)
 			if bid in [41, 42]:
-				tile_col = Color("#64748B") # 现代柏油主干道
+				tile_col = Color("#475569")
+				stroke_col = Color("#64748B")
 			elif bid in [31, 33, 34, 35]:
-				tile_col = Color("#7DD3FC") # 清透园林水系
+				tile_col = Color("#67C6F4") if (c + r) % 2 == 0 else Color("#5ABCEB")
+				stroke_col = Color(1, 1, 1, 0.28)
 			elif bid == 59:
-				tile_col = Color("#E2E8F0") # 海淀地标广场石砖
+				tile_col = Color("#E8EEF5")
+				stroke_col = Color("#CBD5E1")
 			elif bid >= 1 and bid <= 28:
-				tile_col = Color("#E5E7EB") # 建筑基座广场
-			elif (c + r) % 2 == 0:
-				tile_col = Color("#CEE6D1")
+				tile_col = Color("#E6ECF2")
+				stroke_col = Color("#CBD5E1")
 
-			_draw_iso_diamond(center, TILE_W * cam_zoom, TILE_H * cam_zoom, tile_col, Color(1, 1, 1, 0.25))
-			# 主干道中线
-			if bid in [41, 42] and cam_zoom >= 0.7:
-				draw_line(center - Vector2(6 * cam_zoom, 3 * cam_zoom), center + Vector2(6 * cam_zoom, 3 * cam_zoom), Color(1, 1, 1, 0.65), maxf(1.0, 1.4 * cam_zoom))
+			_draw_iso_diamond(ctr, TILE_W * cam_zoom, TILE_H * cam_zoom, tile_col, stroke_col)
 
-	# Pass 2: 按斜向深度排序绘制所有 2.5D 立体建筑（确保完美遮挡关系）
+			# 道路中心标线
+			if bid == 41 and cam_zoom >= 0.68:
+				draw_line(ctr - Vector2(7 * cam_zoom, -3.5 * cam_zoom), ctr + Vector2(7 * cam_zoom, -3.5 * cam_zoom), Color(1, 1, 1, 0.72), maxf(1.2, 1.5 * cam_zoom))
+			elif bid == 42 and cam_zoom >= 0.68:
+				draw_line(ctr - Vector2(7 * cam_zoom, 3.5 * cam_zoom), ctr + Vector2(7 * cam_zoom, 3.5 * cam_zoom), Color(1, 1, 1, 0.72), maxf(1.2, 1.5 * cam_zoom))
+			# 水面微光波纹
+			elif bid in [31, 33, 34, 35] and ((c + r) % 3 == 0):
+				var wave: float = sin(_anim_t * 2.2 + float(c + r)) * 2.5 * cam_zoom
+				draw_line(ctr + Vector2(-7 * cam_zoom + wave, 0), ctr + Vector2(5 * cam_zoom + wave, 0), Color(1, 1, 1, 0.55), maxf(1.0, 1.3 * cam_zoom))
+
+	# 动态车流光点
+	for car in _cars:
+		var cc: float = float(car["lane"]) if String(car["axis"]) == "v" else float(car["pos"])
+		var rr: float = float(car["pos"]) if String(car["axis"]) == "v" else float(car["lane"])
+		var cp: Vector2 = _iso_to_screen(_grid_to_iso(cc, rr))
+		if cp.x < -30 or cp.x > size.x + 30 or cp.y < -30 or cp.y > size.y + 30:
+			continue
+		var r_car: float = maxf(2.4, 3.4 * cam_zoom)
+		draw_circle(cp + Vector2(1.5, 2.0), r_car, Color(0, 0, 0, 0.22))
+		draw_circle(cp, r_car, car["col"])
+		draw_circle(cp - Vector2(0.8, 0.8), r_car * 0.45, Color(1, 1, 1, 0.7))
+
+	# Pass 2: 建筑 + 行道树深度排序绘制
 	var draw_list: Array = []
+	for tr_it in _trees:
+		draw_list.append({"kind": "tree", "c": tr_it["c"], "r": tr_it["r"], "sz": tr_it["sz"], "depth": float(tr_it["depth"])})
 	for r in range(rows):
 		var row_arr: Array = data.city_grid[r]
 		for c in range(cols):
 			var cell: Array = row_arr[c]
 			var bid: int = int(cell[0])
 			var sub: int = int(cell[1])
-			if sub != 0:
+			if sub != 0 or bid in [32, 41, 42, 31, 33, 34, 35]:
 				continue
-			if bid == 32 or bid in [41, 42, 31, 33, 34, 35]:
-				continue
-			draw_list.append({"c": c, "r": r, "bid": bid, "depth": c + r})
+			draw_list.append({"kind": "bldg", "c": c, "r": r, "bid": bid, "depth": float(c + r) + 0.2})
 
-	draw_list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["depth"]) < int(b["depth"]))
+	draw_list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["depth"]) < float(b["depth"]))
 
 	var label_queue: Array = []
 	for item in draw_list:
+		if String(item["kind"]) == "tree":
+			var tp: Vector2 = _iso_to_screen(_grid_to_iso(float(item["c"]), float(item["r"])))
+			if tp.x > -40 and tp.x < size.x + 40 and tp.y > -40 and tp.y < size.y + 40:
+				_draw_tree(tp, float(item["sz"]) * cam_zoom)
+			continue
+
 		var c: int = int(item["c"])
 		var r: int = int(item["r"])
 		var bid: int = int(item["bid"])
@@ -224,116 +398,195 @@ func _draw() -> void:
 		var is_lm: bool = not lm.is_empty()
 		var lm_id: int = int(lm.get("id", -1)) if is_lm else -1
 		var owned_site: Dictionary = owned_by_lm.get(lm_id, {}) if is_lm else {}
-		var is_hovered: bool = is_lm and lm_id == _hovered_landmark_id
+		var is_hov: bool = is_lm and lm_id == _hovered_landmark_id
+		var is_sel: bool = is_lm and lm_id == _selected_landmark_id
 
 		var base_c: float = float(c) + float(bw - 1) * 0.5
 		var base_r: float = float(r) + float(bh - 1) * 0.5
 		var scr: Vector2 = _iso_to_screen(_grid_to_iso(base_c, base_r))
-		if scr.x < -180.0 or scr.x > size.x + 180.0 or scr.y < -180.0 or scr.y > size.y + 180.0:
+		if scr.x < -200.0 or scr.x > size.x + 200.0 or scr.y < -200.0 or scr.y > size.y + 200.0:
 			continue
 
-		var footprint_w: float = TILE_W * float(maxi(bw, bh)) * 0.78 * cam_zoom
-		var footprint_h: float = TILE_H * float(maxi(bw, bh)) * 0.78 * cam_zoom
-		var height_px: float = (18.0 + float(floors) * 3.4) * cam_zoom
-		if bid == 59:
-			height_px = 54.0 * cam_zoom
+		var fw: float = TILE_W * float(maxi(bw, bh)) * 0.78 * cam_zoom
+		var fh: float = TILE_H * float(maxi(bw, bh)) * 0.78 * cam_zoom
 
-		var top_col: Color = Color("#F8FAFC")
-		var left_col: Color = Color("#93C5FD")
-		var right_col: Color = Color("#60A5FA")
-		if bid == 59:
-			top_col = Color("#FEF3C7")
-			left_col = Color("#F59E0B")
-			right_col = Color("#D97706")
-		elif bid >= 1 and bid <= 4:
-			top_col = Color("#E2E8F0")
-			left_col = Color("#94A3B8")
-			right_col = Color("#64748B")
-		elif not owned_site.is_empty():
-			top_col = Color("#D1FAE5")
-			left_col = Color("#10B981")
-			right_col = Color("#059669")
-		elif is_lm:
-			top_col = Color("#EFF6FF")
-			left_col = Color("#3B82F6")
-			right_col = Color("#1D4ED8")
-		elif bid >= 43:
-			top_col = Color("#F3E8FF")
-			left_col = Color("#A78BFA")
-			right_col = Color("#7C3AED")
+		# 己方据点脉冲光圈
+		if not owned_site.is_empty() or is_sel:
+			var pulse: float = 1.0 + sin(_anim_t * 3.5) * 0.06
+			var ring_col: Color = ThemeFactory.COL_AMBER if is_sel else ThemeFactory.COL_GREEN
+			_draw_iso_diamond(scr, fw * 1.32 * pulse, fh * 1.32 * pulse, Color(ring_col.r, ring_col.g, ring_col.b, 0.22), ring_col)
 
-		if is_hovered:
-			top_col = top_col.lightened(0.18)
-			left_col = left_col.lightened(0.16)
-			right_col = right_col.lightened(0.16)
+		if bid >= 43 and bid != 59 and not is_lm:
+			# 路口/街角绿地花坛与景观树丛
+			_draw_iso_diamond(scr, fw * 0.85, fh * 0.85, Color("#E2E8F0"), Color("#CBD5E1"))
+			_draw_tree(scr + Vector2(-5 * cam_zoom, 2 * cam_zoom), 0.78 * cam_zoom)
+			_draw_tree(scr + Vector2(6 * cam_zoom, -1 * cam_zoom), 0.65 * cam_zoom)
+			continue
 
-		_draw_iso_building(scr, footprint_w, footprint_h, height_px, top_col, left_col, right_col, is_hovered)
+		var tex: Texture2D = ThemeFactory.get_building_tex_for_landmark(lm) if is_lm else ThemeFactory.get_building_tex_for_block(bid)
+		var sprite_sz: float = (180.0 if bid == 59 else (112.0 if maxi(bw, bh) >= 2 else 66.0)) * cam_zoom
+		if is_lm:
+			sprite_sz *= 1.12
+		if tex != null:
+			# 柔影接地垫
+			draw_circle(scr + Vector2(3.0 * cam_zoom, 4.0 * cam_zoom), sprite_sz * 0.30, Color(0.06, 0.14, 0.24, 0.14))
+			var dst_r: Rect2 = Rect2(scr.x - sprite_sz * 0.5, scr.y - sprite_sz * 0.78 + fh * 0.32, sprite_sz, sprite_sz)
+			var mod_c: Color = Color(1.12, 1.12, 1.12, 1.0) if (is_hov or is_sel) else Color.WHITE
+			draw_texture_rect(tex, dst_r, false, mod_c)
+		else:
+			var h_px: float = (20.0 + float(floors) * 3.6) * cam_zoom
+			var pal: Dictionary = _building_palette(bid, is_lm, owned_site, is_hov or is_sel)
+			_draw_modern_building(scr, fw, fh, h_px, pal, floors, is_hov or is_sel)
 
 		if is_lm:
-			var hit_rect: Rect2 = Rect2(scr.x - footprint_w * 0.6, scr.y - height_px - 36.0 * cam_zoom, footprint_w * 1.2, height_px + footprint_h * 0.8 + 36.0 * cam_zoom)
+			var label_y: float = scr.y - sprite_sz * 0.74
+			var hit_rect: Rect2 = Rect2(scr.x - sprite_sz * 0.45, label_y - 26.0, sprite_sz * 0.9, sprite_sz * 0.85 + 26.0)
 			_landmark_rects[lm_id] = hit_rect
 			label_queue.append({
 				"lm": lm,
 				"owned": owned_site,
-				"pos": Vector2(scr.x, scr.y - height_px - 14.0 * cam_zoom),
-				"hovered": is_hovered,
+				"pos": Vector2(scr.x, label_y),
+				"priority": 3 if (is_hov or is_sel) else (2 if not owned_site.is_empty() else 1),
+				"hovered": is_hov or is_sel,
 			})
 
-	# Pass 3: 绘制 14 座地标写字楼悬浮名牌（总在最顶层防遮挡）
+	# Pass 3: 防重叠圆角胶囊铭牌（己方 & 选中优先，避免文字打架）
+	label_queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["priority"]) > int(b["priority"]))
+	var placed_pills: Array = []
 	for lq in label_queue:
 		var lm: Dictionary = lq["lm"]
 		var owned: Dictionary = lq["owned"]
 		var pos: Vector2 = lq["pos"]
 		var hovered: bool = bool(lq["hovered"])
+		var prio: int = int(lq["priority"])
 		var title: String = String(lm.get("name", ""))
-		var badge_col: Color = ThemeFactory.COL_PRIMARY
-		if not owned.is_empty():
+		var style: StyleBoxFlat = _pill_style_normal
+		var txt_col: Color = ThemeFactory.COL_TEXT
+		if hovered:
+			style = _pill_style_hover
+			txt_col = Color.WHITE
+		elif not owned.is_empty():
 			var role_s: String = String(EstateSim.ROLE_LABELS.get(String(owned.get("role", "hq")), "据点"))
 			var tag: String = "自有" if String(owned.get("mode", "")) == "owned" else "Lv.%d" % int(owned.get("level", 1))
-			title = "★ %s [%s·%s]" % [title, role_s, tag]
-			badge_col = ThemeFactory.COL_GREEN_DARK if String(owned.get("mode", "")) == "rent" else ThemeFactory.COL_AMBER_HOVER
-		elif hovered:
-			badge_col = ThemeFactory.COL_PRIMARY_HOVER
+			title = "%s · %s(%s)" % [title, role_s, tag]
+			style = _pill_style_gold if String(owned.get("mode", "")) == "owned" else _pill_style_owned
+			txt_col = ThemeFactory.COL_AMBER_HOVER if String(owned.get("mode", "")) == "owned" else ThemeFactory.COL_GREEN_DARK
 
-		var fsize: int = 12 if cam_zoom >= 0.85 else 10
-		var txt_sz: Vector2 = font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize)
-		var pill: Rect2 = Rect2(pos.x - txt_sz.x * 0.5 - 8.0, pos.y - txt_sz.y - 6.0, txt_sz.x + 16.0, txt_sz.y + 8.0)
-		draw_rect(pill, Color(1, 1, 1, 0.94) if not hovered else badge_col, true)
-		draw_rect(pill, badge_col, false, 1.8 if (hovered or not owned.is_empty()) else 1.0)
-		draw_string(font, Vector2(pill.position.x + 8.0, pill.position.y + txt_sz.y + 1.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, Color.WHITE if hovered else ThemeFactory.COL_TEXT)
-		# 扩展点击热区包含名牌
+		var fsize: int = 12 if cam_zoom >= 0.82 else 11
+		var use_font: Font = bold_font if prio >= 2 else font
+		var tsz: Vector2 = use_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize)
+		var pill: Rect2 = Rect2(pos.x - tsz.x * 0.5 - 10.0, pos.y - tsz.y - 9.0, tsz.x + 20.0, tsz.y + 10.0)
+		if pill.position.y < 114.0 or pill.end.y > size.y - 84.0:
+			continue
+
+		var overlaps: bool = false
+		if prio == 1:
+			for prev_r in placed_pills:
+				if (prev_r as Rect2).grow(4.0).intersects(pill):
+					overlaps = true
+					break
+		if overlaps and cam_zoom < 1.25:
+			# 简化为现代蓝色标点，悬停或放大即展开全名
+			draw_circle(pos + Vector2(0, -4), 6.0, ThemeFactory.COL_PRIMARY)
+			draw_circle(pos + Vector2(0, -4), 2.5, Color.WHITE)
+			continue
+
+		placed_pills.append(pill)
+		draw_style_box(style, pill)
+		# 底部指向小三角
+		var ptr_col: Color = ThemeFactory.COL_PRIMARY if hovered else (ThemeFactory.COL_GREEN_DARK if not owned.is_empty() else Color("#94A3B8"))
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(pos.x - 5.0, pill.end.y - 1.0),
+			Vector2(pos.x + 5.0, pill.end.y - 1.0),
+			Vector2(pos.x, pill.end.y + 5.0),
+		]), ptr_col)
+		draw_string(use_font, Vector2(pill.position.x + 10.0, pill.position.y + tsz.y + 1.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, txt_col)
+
 		var lid2: int = int(lm.get("id", -1))
 		if _landmark_rects.has(lid2):
 			_landmark_rects[lid2] = (_landmark_rects[lid2] as Rect2).merge(pill)
 
-	# Pass 4: 悬浮楼盘提示卡（左下角）
+	# Pass 4: 左下角悬浮悬停预览卡（在控制条上方）
 	if _hovered_landmark_id >= 0 and data.landmarks_by_id.has(_hovered_landmark_id):
 		var hlm: Dictionary = data.landmarks_by_id[_hovered_landmark_id]
 		var hown: Dictionary = owned_by_lm.get(_hovered_landmark_id, {})
-		var tip_rect: Rect2 = Rect2(18, size.y - 108, 360, 88)
-		draw_rect(tip_rect, Color(1, 1, 1, 0.95), true)
-		draw_rect(tip_rect, ThemeFactory.COL_PRIMARY, false, 2.0)
-		draw_string(font, tip_rect.position + Vector2(14, 24), "%s  (%d层 · 工位 %d)" % [String(hlm["name"]), int(hlm["floors"]), int(hlm["staff_capacity"])], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ThemeFactory.COL_TEXT)
-		var sub_line: String = "月租 %s  |  买断 %s  |  门店月销基线 %d台" % [ThemeFactory.fmt_money(int(hlm["monthly_rent"])), ThemeFactory.fmt_money(int(hlm["buy_price"])), int(hlm["store_capacity"])]
-		draw_string(font, tip_rect.position + Vector2(14, 48), sub_line, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_MUTED)
-		var hint_line: String = "点击管理已入驻网点（扩建/买断）" if not hown.is_empty() else "点击立即入驻租楼或买断产权"
-		draw_string(font, tip_rect.position + Vector2(14, 72), hint_line, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_PRIMARY)
+		var card_r: Rect2 = Rect2(18, size.y - 234, 332, 98)
+		draw_style_box(ThemeFactory.make_box(ThemeFactory.COL_SURFACE_GLASS, ThemeFactory.COL_PRIMARY, 14, 1, 14, 12, 8), card_r)
+		draw_string(bold_font, card_r.position + Vector2(14, 26), String(hlm["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ThemeFactory.COL_TEXT)
+		var meta_s: String = "%d层 · 工位 %d · 月销基线 %d台" % [int(hlm["floors"]), int(hlm["staff_capacity"]), int(hlm["store_capacity"])]
+		draw_string(font, card_r.position + Vector2(14, 48), meta_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_MUTED)
+		var price_s: String = "月租 %s   |   买断 %s" % [ThemeFactory.fmt_money(int(hlm["monthly_rent"])), ThemeFactory.fmt_money(int(hlm["buy_price"]))]
+		draw_string(font, card_r.position + Vector2(14, 68), price_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
+		var cta_s: String = "点击管理已入驻据点 →" if not hown.is_empty() else "点击查看入驻 / 买断方案 →"
+		draw_string(bold_font, card_r.position + Vector2(14, 88), cta_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_PRIMARY)
 
-	# Pass 5: 右下角操作提示
-	var ctrl_hint: String = "中关村 26×32 实景沙盘  |  滚轮缩放 · 拖拽平移 · 点击写字楼入驻/扩建"
-	var hsz: Vector2 = font.get_string_size(ctrl_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
-	var hrect: Rect2 = Rect2(size.x - hsz.x - 32, size.y - 36, hsz.x + 20, 26)
-	draw_rect(hrect, Color(1, 1, 1, 0.86), true)
-	draw_rect(hrect, ThemeFactory.COL_BORDER, false, 1.0)
-	draw_string(font, hrect.position + Vector2(10, 18), ctrl_hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_MUTED)
-
-	# Pass 6: 月度结算飘字
+	# Pass 5: 月度飘字胶囊（偏右错开总部铭牌并避开顶部 Toast 区域）
 	for fl in _floaters:
 		var prog: float = float(fl["age"]) / float(fl["ttl"])
-		var fp: Vector2 = _iso_to_screen(fl["iso"]) + Vector2(0, -prog * 44.0)
+		var fp: Vector2 = _iso_to_screen(fl["iso"]) + Vector2(96.0, float(fl.get("dy", -90.0)) + 26.0 - prog * 30.0)
+		fp.y = maxf(174.0, fp.y)
 		var col: Color = fl["color"]
-		col.a = clampf(1.3 - prog * 1.2, 0.0, 1.0)
-		draw_string(font, fp, String(fl["text"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, col)
+		var a: float = clampf(1.35 - prog * 1.25, 0.0, 1.0)
+		var txt: String = String(fl["text"])
+		var ts: Vector2 = bold_font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
+		var fr: Rect2 = Rect2(fp.x - ts.x * 0.5 - 12, fp.y - ts.y - 5, ts.x + 24, ts.y + 12)
+		draw_style_box(ThemeFactory.make_box(Color(1, 1, 1, 0.96 * a), Color(col.r, col.g, col.b, a), 12, 2, 0, 0, 4), fr)
+		draw_string(bold_font, Vector2(fr.position.x + 12, fr.position.y + ts.y + 2), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(col.r, col.g, col.b, a))
+
+
+func _building_palette(bid: int, is_lm: bool, owned_site: Dictionary, bright: bool) -> Dictionary:
+	var top_c: Color = Color("#F8FAFC")
+	var left_c: Color = Color("#CBD5E1")
+	var right_c: Color = Color("#94A3B8")
+	var win_c: Color = Color("#E0F2FE")
+	if not owned_site.is_empty():
+		var is_buy: bool = String(owned_site.get("mode", "")) == "owned"
+		top_c = Color("#FEF3C7") if is_buy else Color("#D1FAE5")
+		left_c = Color("#F59E0B") if is_buy else Color("#10B981")
+		right_c = Color("#D97706") if is_buy else Color("#047857")
+		win_c = Color("#FFFBEB") if is_buy else Color("#ECFDF5")
+	elif is_lm:
+		top_c = Color("#EFF6FF")
+		left_c = Color("#3B82F6")
+		right_c = Color("#1D4ED8")
+		win_c = Color("#DBEAFE")
+	elif bid >= 1 and bid <= 4:
+		top_c = Color("#F1F5F9")
+		left_c = Color("#94A3B8")
+		right_c = Color("#64748B")
+		win_c = Color("#CBD5E1")
+	elif bid >= 43:
+		top_c = Color("#F5F3FF")
+		left_c = Color("#A78BFA")
+		right_c = Color("#6D28D9")
+		win_c = Color("#EDE9FE")
+	if bright:
+		top_c = top_c.lightened(0.14)
+		left_c = left_c.lightened(0.14)
+		right_c = right_c.lightened(0.12)
+	return {"top": top_c, "left": left_c, "right": right_c, "win": win_c}
+
+
+func _draw_tree(p: Vector2, sc: float) -> void:
+	draw_circle(p + Vector2(2 * sc, 2 * sc), 7.5 * sc, Color(0.05, 0.14, 0.08, 0.18))
+	draw_line(p, p + Vector2(0, -6 * sc), Color("#78350F"), maxf(1.5, 2.2 * sc))
+	draw_circle(p + Vector2(0, -9 * sc), 7.5 * sc, Color("#22C55E").darkened(0.15))
+	draw_circle(p + Vector2(-2 * sc, -11.5 * sc), 5.2 * sc, Color("#4ADE80"))
+
+
+func _draw_monument_plaza(c: Vector2, fw: float, fh: float, sc: float) -> void:
+	_draw_iso_diamond(c, fw * 1.05, fh * 1.05, Color("#E2E8F0"), Color("#94A3B8"))
+	_draw_iso_diamond(c, fw * 0.72, fh * 0.72, Color("#EFF6FF"), ThemeFactory.COL_PRIMARY)
+	# 现代中关村双螺旋科技雕塑塔
+	var spire_h: float = 64.0 * sc
+	draw_colored_polygon(PackedVector2Array([
+		c + Vector2(-10 * sc, 2 * sc),
+		c + Vector2(10 * sc, 2 * sc),
+		c + Vector2(3 * sc, -spire_h),
+		c + Vector2(-3 * sc, -spire_h),
+	]), ThemeFactory.COL_AMBER)
+	draw_circle(c + Vector2(0, -spire_h - 4 * sc), 6.5 * sc, Color("#FEF3C7"))
+	draw_arc(c + Vector2(0, -spire_h * 0.55), 14.0 * sc, 0, TAU, 20, ThemeFactory.COL_PRIMARY, maxf(1.6, 2.2 * sc))
 
 
 func _draw_iso_diamond(c: Vector2, w: float, h: float, fill: Color, stroke: Color) -> void:
@@ -347,17 +600,17 @@ func _draw_iso_diamond(c: Vector2, w: float, h: float, fill: Color, stroke: Colo
 	draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), stroke, 1.0)
 
 
-func _draw_iso_building(c: Vector2, w: float, h: float, height: float, top_c: Color, left_c: Color, right_c: Color, highlight: bool) -> void:
+func _draw_modern_building(c: Vector2, w: float, h: float, height: float, pal: Dictionary, floors: int, highlight: bool) -> void:
 	var hw: float = w * 0.5
 	var hh: float = h * 0.5
-	# 地面柔影
-	var shadow_pts: PackedVector2Array = PackedVector2Array([
-		Vector2(c.x + 5, c.y - hh + 4),
-		Vector2(c.x + hw + 10, c.y + 4),
-		Vector2(c.x + 5, c.y + hh + 5),
-		Vector2(c.x - hw + 5, c.y + 4),
-	])
-	draw_colored_polygon(shadow_pts, Color(0.06, 0.12, 0.24, 0.14))
+	# 斜向软投影
+	var sh_shift: Vector2 = Vector2(height * 0.32 + 6.0, height * 0.14 + 4.0)
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(c.x, c.y - hh) + sh_shift * 0.3,
+		Vector2(c.x + hw, c.y) + sh_shift,
+		Vector2(c.x, c.y + hh) + sh_shift * 0.75,
+		Vector2(c.x - hw, c.y),
+	]), Color(0.06, 0.12, 0.24, 0.13))
 
 	var b_l: Vector2 = Vector2(c.x - hw, c.y)
 	var b_b: Vector2 = Vector2(c.x, c.y + hh)
@@ -368,18 +621,34 @@ func _draw_iso_building(c: Vector2, w: float, h: float, height: float, top_c: Co
 	var t_b: Vector2 = Vector2(c.x, c.y + hh - height)
 	var t_l: Vector2 = Vector2(c.x - hw, c.y - height)
 
+	var left_c: Color = pal["left"]
+	var right_c: Color = pal["right"]
+	var top_c: Color = pal["top"]
+	var win_c: Color = pal["win"]
+
+	# 左右主墙体 + 首层深色裙楼基座
 	draw_colored_polygon(PackedVector2Array([t_l, t_b, b_b, b_l]), left_c)
 	draw_colored_polygon(PackedVector2Array([t_b, t_r, b_r, b_b]), right_c)
-	draw_colored_polygon(PackedVector2Array([t_t, t_r, t_b, t_l]), top_c)
+	var base_h: float = minf(height * 0.22, 10.0 * cam_zoom)
+	draw_colored_polygon(PackedVector2Array([b_l - Vector2(0, base_h), b_b - Vector2(0, base_h), b_b, b_l]), left_c.darkened(0.22))
+	draw_colored_polygon(PackedVector2Array([b_b - Vector2(0, base_h), b_r - Vector2(0, base_h), b_r, b_b]), right_c.darkened(0.22))
 
-	# 现代玻璃窗格线条
-	var bands: int = clampi(int(height / 11.0), 1, 7)
-	for i in range(1, bands):
-		var frac: float = float(i) / float(bands)
+	# 立体窗格带（横向+竖向玻璃幕墙质感）
+	var rows_w: int = clampi(int(height / (9.5 * cam_zoom)), 1, 9)
+	for i in range(1, rows_w):
+		var frac: float = float(i) / float(rows_w)
 		var y_off: float = height * frac
-		draw_line(Vector2(t_l.x + 3, t_l.y + y_off), Vector2(t_b.x - 2, t_b.y + y_off), Color(1, 1, 1, 0.35), 1.0)
-		draw_line(Vector2(t_b.x + 2, t_b.y + y_off), Vector2(t_r.x - 3, t_r.y + y_off), Color(1, 1, 1, 0.22), 1.0)
+		draw_line(Vector2(t_l.x + 3, t_l.y + y_off), Vector2(t_b.x - 2, t_b.y + y_off), Color(win_c.r, win_c.g, win_c.b, 0.62), maxf(1.2, 2.0 * cam_zoom))
+		draw_line(Vector2(t_b.x + 2, t_b.y + y_off), Vector2(t_r.x - 3, t_r.y + y_off), Color(win_c.r, win_c.g, win_c.b, 0.36), maxf(1.2, 2.0 * cam_zoom))
 
-	var outline: Color = ThemeFactory.COL_AMBER if highlight else Color(0.1, 0.18, 0.32, 0.35)
-	var ow: float = 2.4 if highlight else 1.0
-	draw_polyline(PackedVector2Array([t_t, t_r, b_r, b_b, b_l, t_l, t_t]), outline, ow)
+	# 屋顶 + 女儿墙内框 + 天台设施
+	draw_colored_polygon(PackedVector2Array([t_t, t_r, t_b, t_l]), top_c)
+	var rc: Vector2 = Vector2(c.x, c.y - height)
+	_draw_iso_diamond(rc, w * 0.72, h * 0.72, top_c.darkened(0.06), Color(1, 1, 1, 0.6))
+	if floors >= 10:
+		# 天台小机房/玻璃顶盖
+		var cap_h: float = 5.0 * cam_zoom
+		_draw_iso_diamond(rc - Vector2(0, cap_h), w * 0.34, h * 0.34, top_c.lightened(0.08), right_c)
+
+	var out_c: Color = ThemeFactory.COL_AMBER if highlight else Color(0.08, 0.16, 0.3, 0.32)
+	draw_polyline(PackedVector2Array([t_t, t_r, b_r, b_b, b_l, t_l, t_t]), out_c, 2.5 if highlight else 1.0)

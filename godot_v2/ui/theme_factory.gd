@@ -1,22 +1,135 @@
 class_name ThemeFactory
 extends RefCounted
 
-const COL_BG: Color = Color("#EEF4FA")
+# 现代明快商业大亨配色系统（高对比度、暖白基底、克制强调色）
+const COL_BG: Color = Color("#EBF2F8")
 const COL_SURFACE: Color = Color("#FFFFFF")
+const COL_SURFACE_GLASS: Color = Color(1.0, 1.0, 1.0, 0.94)
 const COL_SURFACE_ALT: Color = Color("#F8FAFC")
+const COL_SURFACE_SOFT: Color = Color("#F1F5F9")
 const COL_BORDER: Color = Color("#CBD5E1")
+const COL_BORDER_LIGHT: Color = Color("#E2E8F0")
+
 const COL_PRIMARY: Color = Color("#2563EB")
 const COL_PRIMARY_HOVER: Color = Color("#1D4ED8")
+const COL_PRIMARY_SOFT: Color = Color("#EFF6FF")
+
 const COL_AMBER: Color = Color("#F59E0B")
 const COL_AMBER_HOVER: Color = Color("#D97706")
+const COL_AMBER_SOFT: Color = Color("#FFFBEB")
+
 const COL_GREEN: Color = Color("#10B981")
 const COL_GREEN_DARK: Color = Color("#059669")
+const COL_GREEN_SOFT: Color = Color("#ECFDF5")
+
 const COL_RED: Color = Color("#EF4444")
+const COL_RED_DARK: Color = Color("#DC2626")
+const COL_RED_SOFT: Color = Color("#FEF2F2")
+
 const COL_PURPLE: Color = Color("#7C3AED")
+const COL_PURPLE_SOFT: Color = Color("#F5F3FF")
+
+const COL_TEAL: Color = Color("#0D9488")
+const COL_DARK: Color = Color("#0F172A")
 const COL_TEXT: Color = Color("#0F172A")
-const COL_MUTED: Color = Color("#475569")
+const COL_TEXT_SUB: Color = Color("#334155")
+const COL_MUTED: Color = Color("#64748B")
 
 static var _cached_font: SystemFont = null
+static var _cached_bold_font: SystemFont = null
+static var _icon_cache: Dictionary = {}
+static var _art_cache: Dictionary = {}
+
+const FEMALE_STAFF_PORTRAITS: Array = [5, 6, 8, 10, 13, 15, 18]
+const MALE_STAFF_PORTRAITS: Array = [0, 1, 2, 3, 4, 7, 9, 11, 12, 14, 16, 17]
+const LEGEND_PORTRAIT_BY_NAME: Dictionary = {
+	"裘伯钧": 0,
+	"雷君": 1,
+	"柳志远": 2,
+	"倪光华": 3,
+	"万润涛": 4,
+	"段永基": 12,
+	"沈国钧": 14,
+	"王志东": 7,
+	"王先": 3,
+}
+
+
+static func _load_art(rel_path: String) -> Texture2D:
+	if _art_cache.has(rel_path):
+		return _art_cache[rel_path]
+	var full: String = "res://assets/art/" + rel_path
+	if ResourceLoader.exists(full):
+		var tex: Texture2D = load(full)
+		_art_cache[rel_path] = tex
+		return tex
+	return null
+
+
+static func get_office_bg_tex() -> Texture2D:
+	return _load_art("office/office_hq_bg.png")
+
+
+static func get_product_tex(category_id: int) -> Texture2D:
+	var cid: int = 15 if category_id == 14 else clampi(category_id, 0, 20)
+	var tex: Texture2D = _load_art("products/cat_%d.png" % cid)
+	if tex != null:
+		return tex
+	return _load_art("products/cat_0.png")
+
+
+static func get_protagonist_portrait(protag_id: String) -> Texture2D:
+	var tex: Texture2D = _load_art("portraits/protag_%s.png" % protag_id)
+	if tex != null:
+		return tex
+	return _load_art("portraits/protag_speculator.png")
+
+
+static func get_staff_portrait(member: Dictionary) -> Texture2D:
+	var nm: String = String(member.get("name", ""))
+	if LEGEND_PORTRAIT_BY_NAME.has(nm):
+		return _load_art("portraits/staff_%02d.png" % int(LEGEND_PORTRAIT_BY_NAME[nm]))
+	var tid: int = absi(int(member.get("id", 0)))
+	var gender: String = String(member.get("gender", "男"))
+	var pool: Array = FEMALE_STAFF_PORTRAITS if gender == "女" else MALE_STAFF_PORTRAITS
+	var pick: int = int(pool[tid % pool.size()])
+	return _load_art("portraits/staff_%02d.png" % pick)
+
+
+static func get_building_tex_for_landmark(lm: Dictionary) -> Texture2D:
+	var nm: String = String(lm.get("name", ""))
+	var bid: int = int(lm.get("block_id", 22))
+	if "生产基地" in nm or "无线电" in nm or (bid >= 1 and bid <= 4):
+		return _load_art("buildings/bldg_factory.png")
+	if "软件" in nm:
+		return _load_art("buildings/bldg_software.png")
+	if "科研" in nm:
+		return _load_art("buildings/bldg_lab.png")
+	if "国际" in nm or "腾飞" in nm:
+		return _load_art("buildings/bldg_twintower.png")
+	if "188" in nm or "TDK" in nm or "商厦" in nm:
+		return _load_art("buildings/bldg_plaza.png")
+	if "刘氏" in nm or "大众" in nm or bid <= 15:
+		return _load_art("buildings/bldg_shop.png")
+	return _load_art("buildings/bldg_office.png")
+
+
+static func get_building_tex_for_block(bid: int) -> Texture2D:
+	if bid == 59:
+		return _load_art("buildings/bldg_monument.png")
+	if bid >= 1 and bid <= 4:
+		return _load_art("buildings/bldg_factory.png")
+	if bid >= 11 and bid <= 15:
+		return _load_art("buildings/bldg_shop.png")
+	if bid in [21, 22, 25]:
+		return _load_art("buildings/bldg_office.png")
+	if bid in [23, 27]:
+		return _load_art("buildings/bldg_software.png")
+	if bid in [24, 26]:
+		return _load_art("buildings/bldg_plaza.png")
+	if bid == 28:
+		return _load_art("buildings/bldg_twintower.png")
+	return _load_art("buildings/bldg_lab.png")
 
 
 static func get_cjk_font() -> Font:
@@ -28,11 +141,40 @@ static func get_cjk_font() -> Font:
 			"PingFang SC",
 			"Noto Sans CJK SC",
 			"SimHei",
-			"Arial"
+			"Segoe UI",
+			"Arial",
 		])
+		_cached_font.font_weight = 400
 		_cached_font.antialiasing = TextServer.FONT_ANTIALIASING_LCD
 		_cached_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
 	return _cached_font
+
+
+static func get_bold_font() -> Font:
+	if _cached_bold_font == null:
+		_cached_bold_font = SystemFont.new()
+		_cached_bold_font.font_names = PackedStringArray([
+			"Microsoft YaHei UI",
+			"Microsoft YaHei",
+			"PingFang SC",
+			"Noto Sans CJK SC",
+			"SimHei",
+		])
+		_cached_bold_font.font_weight = 700
+		_cached_bold_font.antialiasing = TextServer.FONT_ANTIALIASING_LCD
+		_cached_bold_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+	return _cached_bold_font
+
+
+static func get_icon(icon_name: String) -> Texture2D:
+	if _icon_cache.has(icon_name):
+		return _icon_cache[icon_name]
+	var path: String = "res://assets/ui/%s.svg" % icon_name
+	if ResourceLoader.exists(path):
+		var tex: Texture2D = load(path)
+		_icon_cache[icon_name] = tex
+		return tex
+	return null
 
 
 static func build_app_theme() -> Theme:
@@ -43,20 +185,35 @@ static func build_app_theme() -> Theme:
 
 	th.set_color("font_color", "Label", COL_TEXT)
 	th.set_color("font_color", "Button", COL_TEXT)
-	th.set_color("font_hover_color", "Button", COL_TEXT)
-	th.set_color("font_pressed_color", "Button", COL_TEXT)
+	th.set_color("font_hover_color", "Button", COL_PRIMARY)
+	th.set_color("font_pressed_color", "Button", COL_PRIMARY_HOVER)
 	th.set_color("font_disabled_color", "Button", Color("#94A3B8"))
 	th.set_color("font_color", "LineEdit", COL_TEXT)
 	th.set_color("font_placeholder_color", "LineEdit", Color("#94A3B8"))
 	th.set_color("default_color", "RichTextLabel", COL_TEXT)
 
-	th.set_stylebox("normal", "Button", make_box(COL_SURFACE, COL_BORDER, 8, 1, 10, 6))
-	th.set_stylebox("hover", "Button", make_box(Color("#EFF6FF"), COL_PRIMARY, 8, 1, 10, 6))
-	th.set_stylebox("pressed", "Button", make_box(Color("#DBEAFE"), COL_PRIMARY_HOVER, 8, 1, 10, 6))
-	th.set_stylebox("disabled", "Button", make_box(Color("#F1F5F9"), Color("#E2E8F0"), 8, 1, 10, 6))
-	th.set_stylebox("panel", "PanelContainer", make_box(COL_SURFACE, COL_BORDER, 12, 1, 14, 12))
-	th.set_stylebox("normal", "LineEdit", make_box(COL_SURFACE, COL_BORDER, 8, 1, 10, 6))
-	th.set_stylebox("focus", "LineEdit", make_box(COL_SURFACE, COL_PRIMARY, 8, 2, 10, 6))
+	th.set_stylebox("normal", "Button", make_box(COL_SURFACE, COL_BORDER, 9, 1, 12, 7, 1))
+	th.set_stylebox("hover", "Button", make_box(COL_PRIMARY_SOFT, COL_PRIMARY, 9, 1, 12, 7, 2))
+	th.set_stylebox("pressed", "Button", make_box(Color("#DBEAFE"), COL_PRIMARY_HOVER, 9, 1, 12, 7, 0))
+	th.set_stylebox("disabled", "Button", make_box(COL_SURFACE_SOFT, COL_BORDER_LIGHT, 9, 1, 12, 7, 0))
+	th.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+
+	th.set_stylebox("panel", "PanelContainer", make_box(COL_SURFACE, COL_BORDER_LIGHT, 14, 1, 16, 14, 4))
+	th.set_stylebox("normal", "LineEdit", make_box(COL_SURFACE, COL_BORDER, 9, 1, 12, 8))
+	th.set_stylebox("focus", "LineEdit", make_box(COL_SURFACE, COL_PRIMARY, 9, 2, 12, 8))
+
+	# 现代扁平细滚动条
+	var sb_grab: StyleBoxFlat = make_box(Color("#CBD5E1"), Color(0, 0, 0, 0), 4, 0, 0, 0)
+	var sb_grab_h: StyleBoxFlat = make_box(Color("#94A3B8"), Color(0, 0, 0, 0), 4, 0, 0, 0)
+	var sb_track: StyleBoxFlat = make_box(Color(0.95, 0.96, 0.98, 0.5), Color(0, 0, 0, 0), 4, 0, 2, 2)
+	th.set_stylebox("grabber", "VScrollBar", sb_grab)
+	th.set_stylebox("grabber_highlight", "VScrollBar", sb_grab_h)
+	th.set_stylebox("grabber_pressed", "VScrollBar", sb_grab_h)
+	th.set_stylebox("scroll", "VScrollBar", sb_track)
+
+	# 进度条样式
+	th.set_stylebox("background", "ProgressBar", make_box(Color("#E2E8F0"), Color(0, 0, 0, 0), 6, 0, 0, 0))
+	th.set_stylebox("fill", "ProgressBar", make_box(COL_PRIMARY, Color(0, 0, 0, 0), 6, 0, 0, 0))
 	return th
 
 
@@ -79,20 +236,46 @@ static func make_box(
 	sb.content_margin_top = pad_y
 	sb.content_margin_bottom = pad_y
 	if shadow > 0:
-		sb.shadow_color = Color(0.06, 0.09, 0.16, 0.12)
+		sb.shadow_color = Color(0.06, 0.11, 0.22, 0.10)
 		sb.shadow_size = shadow
-		sb.shadow_offset = Vector2(0, 3)
+		sb.shadow_offset = Vector2(0, maxf(2.0, float(shadow) * 0.4))
 	return sb
 
 
-static func style_accent_button(btn: Button, bg: Color, hover: Color, text_col: Color = Color.WHITE) -> void:
-	btn.add_theme_stylebox_override("normal", make_box(bg, bg.darkened(0.1), 9, 1, 14, 8, 3))
-	btn.add_theme_stylebox_override("hover", make_box(hover, hover.darkened(0.12), 9, 1, 14, 8, 4))
-	btn.add_theme_stylebox_override("pressed", make_box(hover.darkened(0.12), hover.darkened(0.2), 9, 1, 14, 8, 1))
-	btn.add_theme_stylebox_override("disabled", make_box(Color("#CBD5E1"), Color("#CBD5E1"), 9, 0, 14, 8, 0))
+static func style_accent_button(btn: Button, bg: Color, hover: Color, text_col: Color = Color.WHITE, radius: int = 10) -> void:
+	btn.add_theme_stylebox_override("normal", make_box(bg, bg.darkened(0.08), radius, 1, 14, 8, 3))
+	btn.add_theme_stylebox_override("hover", make_box(hover, hover.darkened(0.12), radius, 1, 14, 8, 5))
+	btn.add_theme_stylebox_override("pressed", make_box(hover.darkened(0.14), hover.darkened(0.22), radius, 1, 14, 8, 1))
+	btn.add_theme_stylebox_override("disabled", make_box(Color("#CBD5E1"), Color("#CBD5E1"), radius, 0, 14, 8, 0))
 	btn.add_theme_color_override("font_color", text_col)
 	btn.add_theme_color_override("font_hover_color", text_col)
 	btn.add_theme_color_override("font_pressed_color", text_col)
+	btn.add_theme_color_override("icon_normal_color", text_col)
+	btn.add_theme_color_override("icon_hover_color", text_col)
+	btn.add_theme_color_override("icon_pressed_color", text_col)
+
+
+static func style_ghost_button(btn: Button, accent: Color = COL_PRIMARY, radius: int = 9) -> void:
+	btn.add_theme_stylebox_override("normal", make_box(COL_SURFACE, COL_BORDER, radius, 1, 12, 7, 1))
+	btn.add_theme_stylebox_override("hover", make_box(accent.lightened(0.9), accent, radius, 1, 12, 7, 2))
+	btn.add_theme_stylebox_override("pressed", make_box(accent.lightened(0.82), accent.darkened(0.1), radius, 1, 12, 7, 0))
+	btn.add_theme_color_override("font_color", COL_TEXT_SUB)
+	btn.add_theme_color_override("font_hover_color", accent)
+	btn.add_theme_color_override("icon_normal_color", COL_MUTED)
+	btn.add_theme_color_override("icon_hover_color", accent)
+
+
+static func style_pill_tab(btn: Button, active: bool) -> void:
+	if active:
+		style_accent_button(btn, COL_PRIMARY, COL_PRIMARY_HOVER, Color.WHITE, 18)
+	else:
+		btn.add_theme_stylebox_override("normal", make_box(Color(1, 1, 1, 0), Color(0, 0, 0, 0), 18, 0, 14, 7, 0))
+		btn.add_theme_stylebox_override("hover", make_box(COL_SURFACE_SOFT, Color(0, 0, 0, 0), 18, 0, 14, 7, 0))
+		btn.add_theme_stylebox_override("pressed", make_box(Color("#E2E8F0"), Color(0, 0, 0, 0), 18, 0, 14, 7, 0))
+		btn.add_theme_color_override("font_color", COL_MUTED)
+		btn.add_theme_color_override("font_hover_color", COL_TEXT)
+		btn.add_theme_color_override("icon_normal_color", COL_MUTED)
+		btn.add_theme_color_override("icon_hover_color", COL_TEXT)
 
 
 static func fmt_money(val: int) -> String:
@@ -107,3 +290,13 @@ static func fmt_money(val: int) -> String:
 		out = s[i] + out
 		cnt += 1
 	return "%s¥%s" % [sign_s, out]
+
+
+static func fmt_compact_money(val: int) -> String:
+	var sign_s: String = "-" if val < 0 else ""
+	var a: float = float(absi(val))
+	if a >= 100000000.0:
+		return "%s¥%.2f亿" % [sign_s, a / 100000000.0]
+	if a >= 100000.0:
+		return "%s¥%.1f万" % [sign_s, a / 10000.0]
+	return fmt_money(val)

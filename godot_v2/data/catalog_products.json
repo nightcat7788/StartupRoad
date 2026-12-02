@@ -18,7 +18,7 @@
       ],
       "quality": 26,
       "release_month": 0,
-      "retire_month": 48
+      "retire_month": 72
     },
     {
       "pid": 1,
@@ -38,7 +38,7 @@
       ],
       "quality": 28,
       "release_month": 0,
-      "retire_month": 48
+      "retire_month": 72
     },
     {
       "pid": 2,
@@ -58,7 +58,7 @@
       ],
       "quality": 39,
       "release_month": 7,
-      "retire_month": 55
+      "retire_month": 79
     },
     {
       "pid": 3,
@@ -78,7 +78,7 @@
       ],
       "quality": 41,
       "release_month": 10,
-      "retire_month": 58
+      "retire_month": 82
     },
     {
       "pid": 4,
@@ -98,7 +98,7 @@
       ],
       "quality": 45,
       "release_month": 17,
-      "retire_month": 65
+      "retire_month": 89
     },
     {
       "pid": 5,
@@ -118,7 +118,7 @@
       ],
       "quality": 48,
       "release_month": 26,
-      "retire_month": 74
+      "retire_month": 98
     },
     {
       "pid": 6,
@@ -138,7 +138,7 @@
       ],
       "quality": 53,
       "release_month": 30,
-      "retire_month": 78
+      "retire_month": 102
     },
     {
       "pid": 7,
@@ -158,7 +158,7 @@
       ],
       "quality": 56,
       "release_month": 35,
-      "retire_month": 83
+      "retire_month": 107
     },
     {
       "pid": 8,
@@ -178,7 +178,7 @@
       ],
       "quality": 26,
       "release_month": 0,
-      "retire_month": 48
+      "retire_month": 72
     },
     {
       "pid": 9,
@@ -198,7 +198,7 @@
       ],
       "quality": 29,
       "release_month": 0,
-      "retire_month": 48
+      "retire_month": 72
     },
     {
       "pid": 10,
@@ -218,7 +218,7 @@
       ],
       "quality": 33,
       "release_month": 6,
-      "retire_month": 54
+      "retire_month": 78
     },
     {
       "pid": 11,
@@ -238,7 +238,7 @@
       ],
       "quality": 41,
       "release_month": 11,
-      "retire_month": 59
+      "retire_month": 83
     },
     {
       "pid": 12,
@@ -258,7 +258,7 @@
       ],
       "quality": 43,
       "release_month": 14,
-      "retire_month": 62
+      "retire_month": 86
     },
     {
       "pid": 13,
@@ -278,7 +278,7 @@
       ],
       "quality": 51,
       "release_month": 25,
-      "retire_month": 73
+      "retire_month": 97
     },
     {
       "pid": 14,
@@ -298,7 +298,7 @@
       ],
       "quality": 30,
       "release_month": 0,
-      "retire_month": 48
+      "retire_month": 72
     },
     {
       "pid": 15,
@@ -318,7 +318,7 @@
       ],
       "quality": 32,
       "release_month": 4,
-      "retire_month": 52
+      "retire_month": 76
     },
     {
       "pid": 16,
@@ -338,7 +338,7 @@
       ],
       "quality": 44,
       "release_month": 18,
-      "retire_month": 66
+      "retire_month": 90
     },
     {
       "pid": 17,
@@ -358,7 +358,7 @@
       ],
       "quality": 20,
       "release_month": 0,
-      "retire_month": 48
+      "retire_month": 72
     },
     {
       "pid": 18,
@@ -378,7 +378,7 @@
       ],
       "quality": 26,
       "release_month": 2,
-      "retire_month": 50
+      "retire_month": 74
     },
     {
       "pid": 19,
@@ -398,7 +398,7 @@
       ],
       "quality": 29,
       "release_month": 5,
-      "retire_month": 53
+      "retire_month": 77
     },
     {
       "pid": 20,
@@ -418,7 +418,7 @@
       ],
       "quality": 44,
       "release_month": 14,
-      "retire_month": 62
+      "retire_month": 86
     },
     {
       "pid": 21,
@@ -438,7 +438,7 @@
       ],
       "quality": 24,
       "release_month": 4,
-      "retire_month": 52
+      "retire_month": 76
     },
     {
       "pid": 22,
@@ -458,7 +458,7 @@
       ],
       "quality": 29,
       "release_month": 9,
-      "retire_month": 57
+      "retire_month": 81
     },
     {
       "pid": 23,
@@ -478,7 +478,7 @@
       ],
       "quality": 32,
       "release_month": 18,
-      "retire_month": 66
+      "retire_month": 90
     },
     {
       "pid": 24,
@@ -498,7 +498,7 @@
       ],
       "quality": 21,
       "release_month": 6,
-      "retire_month": 54
+      "retire_month": 78
     },
     {
       "pid": 25,
@@ -518,7 +518,7 @@
       ],
       "quality": 24,
       "release_month": 10,
-      "retire_month": 58
+      "retire_month": 82
     },
     {
       "pid": 26,
@@ -538,7 +538,7 @@
       ],
       "quality": 37,
       "release_month": 16,
-      "retire_month": 64
+      "retire_month": 88
     },
     {
       "pid": 27,
@@ -558,7 +558,7 @@
       ],
       "quality": 57,
       "release_month": 32,
-      "retire_month": 80
+      "retire_month": 104
     },
     {
       "pid": 28,
@@ -578,7 +578,7 @@
       ],
       "quality": 23,
       "release_month": 0,
-      "retire_month": 48
+      "retire_month": 72
     },
     {
       "pid": 29,
@@ -598,7 +598,7 @@
       ],
       "quality": 42,
       "release_month": 13,
-      "retire_month": 61
+      "retire_month": 85
     },
     {
       "pid": 30,
@@ -618,7 +618,7 @@
       ],
       "quality": 45,
       "release_month": 27,
-      "retire_month": 75
+      "retire_month": 99
     },
     {
       "pid": 31,
@@ -638,7 +638,7 @@
       ],
       "quality": 32,
       "release_month": 0,
-      "retire_month": 48
+      "retire_month": 72
     },
     {
       "pid": 32,
@@ -658,7 +658,7 @@
       ],
       "quality": 31,
       "release_month": 0,
-      "retire_month": 48
+      "retire_month": 72
     },
     {
       "pid": 33,
@@ -678,7 +678,7 @@
       ],
       "quality": 45,
       "release_month": 10,
-      "retire_month": 58
+      "retire_month": 82
     },
     {
       "pid": 34,
@@ -698,7 +698,7 @@
       ],
       "quality": 47,
       "release_month": 12,
-      "retire_month": 60
+      "retire_month": 84
     },
     {
       "pid": 35,
@@ -718,7 +718,7 @@
       ],
       "quality": 54,
       "release_month": 23,
-      "retire_month": 71
+      "retire_month": 95
     },
     {
       "pid": 36,
@@ -738,7 +738,7 @@
       ],
       "quality": 59,
       "release_month": 34,
-      "retire_month": 82
+      "retire_month": 106
     },
     {
       "pid": 37,
@@ -758,7 +758,7 @@
       ],
       "quality": 68,
       "release_month": 51,
-      "retire_month": 99
+      "retire_month": 123
     },
     {
       "pid": 38,
@@ -778,7 +778,7 @@
       ],
       "quality": 30,
       "release_month": 0,
-      "retire_month": 48
+      "retire_month": 72
     },
     {
       "pid": 39,
@@ -798,7 +798,7 @@
       ],
       "quality": 42,
       "release_month": 12,
-      "retire_month": 60
+      "retire_month": 84
     },
     {
       "pid": 40,
@@ -818,7 +818,7 @@
       ],
       "quality": 38,
       "release_month": 13,
-      "retire_month": 61
+      "retire_month": 85
     },
     {
       "pid": 41,
@@ -838,7 +838,7 @@
       ],
       "quality": 55,
       "release_month": 30,
-      "retire_month": 78
+      "retire_month": 102
     },
     {
       "pid": 42,
@@ -858,7 +858,7 @@
       ],
       "quality": 57,
       "release_month": 32,
-      "retire_month": 80
+      "retire_month": 104
     },
     {
       "pid": 43,
@@ -878,7 +878,7 @@
       ],
       "quality": 58,
       "release_month": 34,
-      "retire_month": 82
+      "retire_month": 106
     },
     {
       "pid": 44,
@@ -898,7 +898,7 @@
       ],
       "quality": 60,
       "release_month": 44,
-      "retire_month": 92
+      "retire_month": 116
     },
     {
       "pid": 45,
@@ -918,7 +918,7 @@
       ],
       "quality": 63,
       "release_month": 47,
-      "retire_month": 95
+      "retire_month": 119
     },
     {
       "pid": 46,
@@ -938,7 +938,7 @@
       ],
       "quality": 64,
       "release_month": 48,
-      "retire_month": 96
+      "retire_month": 120
     },
     {
       "pid": 47,
@@ -958,7 +958,7 @@
       ],
       "quality": 65,
       "release_month": 50,
-      "retire_month": 98
+      "retire_month": 122
     },
     {
       "pid": 48,
@@ -978,7 +978,7 @@
       ],
       "quality": 69,
       "release_month": 60,
-      "retire_month": 108
+      "retire_month": 132
     },
     {
       "pid": 49,
@@ -998,7 +998,7 @@
       ],
       "quality": 33,
       "release_month": 2,
-      "retire_month": 50
+      "retire_month": 74
     },
     {
       "pid": 50,
@@ -1018,7 +1018,7 @@
       ],
       "quality": 33,
       "release_month": 10,
-      "retire_month": 58
+      "retire_month": 82
     },
     {
       "pid": 51,
@@ -1038,7 +1038,7 @@
       ],
       "quality": 42,
       "release_month": 19,
-      "retire_month": 67
+      "retire_month": 91
     },
     {
       "pid": 52,
@@ -1058,7 +1058,7 @@
       ],
       "quality": 48,
       "release_month": 24,
-      "retire_month": 72
+      "retire_month": 96
     },
     {
       "pid": 53,
@@ -1078,7 +1078,7 @@
       ],
       "quality": 56,
       "release_month": 35,
-      "retire_month": 83
+      "retire_month": 107
     },
     {
       "pid": 54,
@@ -1098,7 +1098,7 @@
       ],
       "quality": 60,
       "release_month": 47,
-      "retire_month": 95
+      "retire_month": 119
     },
     {
       "pid": 55,
@@ -1118,7 +1118,7 @@
       ],
       "quality": 22,
       "release_month": 0,
-      "retire_month": 48
+      "retire_month": 72
     },
     {
       "pid": 56,
@@ -1138,7 +1138,7 @@
       ],
       "quality": 23,
       "release_month": 0,
-      "retire_month": 48
+      "retire_month": 72
     },
     {
       "pid": 57,
@@ -1158,7 +1158,7 @@
       ],
       "quality": 24,
       "release_month": 0,
-      "retire_month": 48
+      "retire_month": 72
     },
     {
       "pid": 58,
@@ -1178,7 +1178,7 @@
       ],
       "quality": 35,
       "release_month": 0,
-      "retire_month": 48
+      "retire_month": 72
     },
     {
       "pid": 59,
@@ -1198,7 +1198,7 @@
       ],
       "quality": 18,
       "release_month": 0,
-      "retire_month": 48
+      "retire_month": 72
     },
     {
       "pid": 60,
@@ -1218,7 +1218,7 @@
       ],
       "quality": 23,
       "release_month": 0,
-      "retire_month": 48
+      "retire_month": 72
     },
     {
       "pid": 61,
@@ -1238,7 +1238,7 @@
       ],
       "quality": 19,
       "release_month": 0,
-      "retire_month": 48
+      "retire_month": 72
     },
     {
       "pid": 62,
@@ -1258,7 +1258,7 @@
       ],
       "quality": 18,
       "release_month": 0,
-      "retire_month": 48
+      "retire_month": 72
     },
     {
       "pid": 63,
@@ -1278,7 +1278,7 @@
       ],
       "quality": 23,
       "release_month": 0,
-      "retire_month": 48
+      "retire_month": 72
     },
     {
       "pid": 64,
@@ -1298,7 +1298,7 @@
       ],
       "quality": 25,
       "release_month": 0,
-      "retire_month": 48
+      "retire_month": 72
     },
     {
       "pid": 65,
@@ -1318,7 +1318,7 @@
       ],
       "quality": 36,
       "release_month": 0,
-      "retire_month": 48
+      "retire_month": 72
     },
     {
       "pid": 66,
@@ -1338,7 +1338,7 @@
       ],
       "quality": 22,
       "release_month": 0,
-      "retire_month": 48
+      "retire_month": 72
     },
     {
       "pid": 67,
@@ -1358,7 +1358,647 @@
       ],
       "quality": 25,
       "release_month": 0,
-      "retire_month": 48
+      "retire_month": 72
+    },
+    {
+      "pid": 68,
+      "code": "WPS97",
+      "name": "金山文稿 97 视窗版",
+      "vendor": "西山软件",
+      "category_id": 0,
+      "cost_price": 1280,
+      "wholesale_price": 1664,
+      "retail_price": 1920,
+      "max_price": 2560,
+      "sign_fee": 6000,
+      "stats": [
+        58,
+        62,
+        65
+      ],
+      "quality": 62,
+      "release_month": 156,
+      "retire_month": 228
+    },
+    {
+      "pid": 69,
+      "code": "SVGA2M",
+      "name": "彩翼 SVGA 2M 加速卡",
+      "vendor": "鸿宇显示",
+      "category_id": 9,
+      "cost_price": 1450,
+      "wholesale_price": 1885,
+      "retail_price": 2175,
+      "max_price": 2900,
+      "sign_fee": 6000,
+      "stats": [
+        54,
+        58,
+        56
+      ],
+      "quality": 56,
+      "release_month": 108,
+      "retire_month": 180
+    },
+    {
+      "pid": 70,
+      "code": "CD4X",
+      "name": "光速 4X 倍速光驱",
+      "vendor": "华存储",
+      "category_id": 13,
+      "cost_price": 1800,
+      "wholesale_price": 2340,
+      "retail_price": 2700,
+      "max_price": 3600,
+      "sign_fee": 6000,
+      "stats": [
+        56,
+        54,
+        55
+      ],
+      "quality": 55,
+      "release_month": 120,
+      "retire_month": 192
+    },
+    {
+      "pid": 71,
+      "code": "ISDN64",
+      "name": "捷通 ISDN 64K 专线猫",
+      "vendor": "海思特通讯",
+      "category_id": 12,
+      "cost_price": 2600,
+      "wholesale_price": 3380,
+      "retail_price": 3900,
+      "max_price": 5200,
+      "sign_fee": 8000,
+      "stats": [
+        62,
+        60,
+        58
+      ],
+      "quality": 60,
+      "release_month": 144,
+      "retire_month": 216
+    },
+    {
+      "pid": 72,
+      "code": "P2-350",
+      "name": "英特 奔腾 II-350",
+      "vendor": "英特微电子",
+      "category_id": 16,
+      "cost_price": 4800,
+      "wholesale_price": 6240,
+      "retail_price": 7200,
+      "max_price": 9600,
+      "sign_fee": 14500,
+      "stats": [
+        70,
+        68,
+        66
+      ],
+      "quality": 68,
+      "release_month": 168,
+      "retire_month": 240
+    },
+    {
+      "pid": 73,
+      "code": "TNT3D",
+      "name": "烈焰 3D 图形加速卡",
+      "vendor": "鸿宇显示",
+      "category_id": 9,
+      "cost_price": 2200,
+      "wholesale_price": 2860,
+      "retail_price": 3300,
+      "max_price": 4400,
+      "sign_fee": 6500,
+      "stats": [
+        68,
+        72,
+        70
+      ],
+      "quality": 70,
+      "release_month": 174,
+      "retire_month": 246
+    },
+    {
+      "pid": 74,
+      "code": "ERP99",
+      "name": "金算盘企业财务 ERP",
+      "vendor": "中科软件",
+      "category_id": 1,
+      "cost_price": 3400,
+      "wholesale_price": 4420,
+      "retail_price": 5100,
+      "max_price": 6800,
+      "sign_fee": 10000,
+      "stats": [
+        66,
+        70,
+        64
+      ],
+      "quality": 67,
+      "release_month": 180,
+      "retire_month": 276
+    },
+    {
+      "pid": 75,
+      "code": "JIANXIA",
+      "name": "剑侠情缘单机典藏版",
+      "vendor": "西山互动",
+      "category_id": 2,
+      "cost_price": 480,
+      "wholesale_price": 624,
+      "retail_price": 720,
+      "max_price": 960,
+      "sign_fee": 6000,
+      "stats": [
+        74,
+        72,
+        76
+      ],
+      "quality": 74,
+      "release_month": 162,
+      "retire_month": 240
+    },
+    {
+      "pid": 76,
+      "code": "ADSL-M",
+      "name": "迅驰 ADSL 宽带路由猫",
+      "vendor": "海思特通讯",
+      "category_id": 12,
+      "cost_price": 1150,
+      "wholesale_price": 1495,
+      "retail_price": 1725,
+      "max_price": 2300,
+      "sign_fee": 6000,
+      "stats": [
+        68,
+        70,
+        72
+      ],
+      "quality": 70,
+      "release_month": 192,
+      "retire_month": 288
+    },
+    {
+      "pid": 77,
+      "code": "IM2000",
+      "name": "企鹅即时通讯企业版",
+      "vendor": "南山互联",
+      "category_id": 17,
+      "cost_price": 1600,
+      "wholesale_price": 2080,
+      "retail_price": 2400,
+      "max_price": 3200,
+      "sign_fee": 6000,
+      "stats": [
+        72,
+        78,
+        70
+      ],
+      "quality": 73,
+      "release_month": 196,
+      "retire_month": 300
+    },
+    {
+      "pid": 78,
+      "code": "P4-2400",
+      "name": "英特 奔腾 4 处理器",
+      "vendor": "英特微电子",
+      "category_id": 16,
+      "cost_price": 3900,
+      "wholesale_price": 5070,
+      "retail_price": 5850,
+      "max_price": 7800,
+      "sign_fee": 11500,
+      "stats": [
+        76,
+        75,
+        74
+      ],
+      "quality": 75,
+      "release_month": 204,
+      "retire_month": 288
+    },
+    {
+      "pid": 79,
+      "code": "MP3-256",
+      "name": "爱国者随身数码 MP3",
+      "vendor": "海淀数码",
+      "category_id": 4,
+      "cost_price": 980,
+      "wholesale_price": 1274,
+      "retail_price": 1470,
+      "max_price": 1960,
+      "sign_fee": 6000,
+      "stats": [
+        70,
+        74,
+        72
+      ],
+      "quality": 72,
+      "release_month": 216,
+      "retire_month": 300
+    },
+    {
+      "pid": 80,
+      "code": "LCD17",
+      "name": "清影 17寸液晶显示器",
+      "vendor": "长成微机",
+      "category_id": 7,
+      "cost_price": 2800,
+      "wholesale_price": 3640,
+      "retail_price": 4200,
+      "max_price": 5600,
+      "sign_fee": 8500,
+      "stats": [
+        75,
+        76,
+        74
+      ],
+      "quality": 75,
+      "release_month": 228,
+      "retire_month": 324
+    },
+    {
+      "pid": 81,
+      "code": "MMO2004",
+      "name": "江湖风云大型网游包",
+      "vendor": "创世互动",
+      "category_id": 2,
+      "cost_price": 860,
+      "wholesale_price": 1118,
+      "retail_price": 1290,
+      "max_price": 1720,
+      "sign_fee": 6000,
+      "stats": [
+        78,
+        80,
+        79
+      ],
+      "quality": 79,
+      "release_month": 240,
+      "retire_month": 336
+    },
+    {
+      "pid": 82,
+      "code": "DUALCORE",
+      "name": "超微 速龙双核处理器",
+      "vendor": "超微半导体",
+      "category_id": 16,
+      "cost_price": 4200,
+      "wholesale_price": 5460,
+      "retail_price": 6300,
+      "max_price": 8400,
+      "sign_fee": 12500,
+      "stats": [
+        82,
+        80,
+        79
+      ],
+      "quality": 80,
+      "release_month": 258,
+      "retire_month": 348
+    },
+    {
+      "pid": 83,
+      "code": "PORTAL06",
+      "name": "中关村门户建站套件",
+      "vendor": "星浪互联",
+      "category_id": 17,
+      "cost_price": 2900,
+      "wholesale_price": 3770,
+      "retail_price": 4350,
+      "max_price": 5800,
+      "sign_fee": 8500,
+      "stats": [
+        78,
+        76,
+        77
+      ],
+      "quality": 77,
+      "release_month": 264,
+      "retire_month": 360
+    },
+    {
+      "pid": 84,
+      "code": "SMART-G1",
+      "name": "幻影触控智能手机 1代",
+      "vendor": "海淀无线",
+      "category_id": 18,
+      "cost_price": 3200,
+      "wholesale_price": 4160,
+      "retail_price": 4800,
+      "max_price": 6400,
+      "sign_fee": 9500,
+      "stats": [
+        78,
+        76,
+        80
+      ],
+      "quality": 78,
+      "release_month": 288,
+      "retire_month": 372
+    },
+    {
+      "pid": 85,
+      "code": "NETBOOK",
+      "name": "轻翼超极本移动办公机",
+      "vendor": "长成微机",
+      "category_id": 15,
+      "cost_price": 4400,
+      "wholesale_price": 5720,
+      "retail_price": 6600,
+      "max_price": 8800,
+      "sign_fee": 13000,
+      "stats": [
+        80,
+        82,
+        79
+      ],
+      "quality": 80,
+      "release_month": 300,
+      "retire_month": 384
+    },
+    {
+      "pid": 86,
+      "code": "MI-PHONE",
+      "name": "发烧国民智能手机 Pro",
+      "vendor": "新锐智造",
+      "category_id": 18,
+      "cost_price": 2100,
+      "wholesale_price": 2730,
+      "retail_price": 3150,
+      "max_price": 4200,
+      "sign_fee": 6500,
+      "stats": [
+        84,
+        83,
+        86
+      ],
+      "quality": 84,
+      "release_month": 324,
+      "retire_month": 408
+    },
+    {
+      "pid": 87,
+      "code": "PAD-HD",
+      "name": "悦读高清平板电脑",
+      "vendor": "海淀数码",
+      "category_id": 18,
+      "cost_price": 2800,
+      "wholesale_price": 3640,
+      "retail_price": 4200,
+      "max_price": 5600,
+      "sign_fee": 8500,
+      "stats": [
+        82,
+        80,
+        81
+      ],
+      "quality": 81,
+      "release_month": 330,
+      "retire_month": 420
+    },
+    {
+      "pid": 88,
+      "code": "MOBILE-G",
+      "name": "指尖传奇手游发行权",
+      "vendor": "西山互动",
+      "category_id": 2,
+      "cost_price": 1350,
+      "wholesale_price": 1755,
+      "retail_price": 2025,
+      "max_price": 2700,
+      "sign_fee": 6000,
+      "stats": [
+        84,
+        86,
+        85
+      ],
+      "quality": 85,
+      "release_month": 342,
+      "retire_month": 432
+    },
+    {
+      "pid": 89,
+      "code": "CLOUD-V1",
+      "name": "飞天企业云主机集群",
+      "vendor": "云起科技",
+      "category_id": 19,
+      "cost_price": 5400,
+      "wholesale_price": 7020,
+      "retail_price": 8100,
+      "max_price": 10800,
+      "sign_fee": 16000,
+      "stats": [
+        85,
+        84,
+        82
+      ],
+      "quality": 84,
+      "release_month": 354,
+      "retire_month": 468
+    },
+    {
+      "pid": 90,
+      "code": "4G-MATE",
+      "name": "昆仑 4G 全网通旗舰机",
+      "vendor": "昆仑终端",
+      "category_id": 18,
+      "cost_price": 3800,
+      "wholesale_price": 4940,
+      "retail_price": 5700,
+      "max_price": 7600,
+      "sign_fee": 11500,
+      "stats": [
+        88,
+        86,
+        87
+      ],
+      "quality": 87,
+      "release_month": 366,
+      "retire_month": 456
+    },
+    {
+      "pid": 91,
+      "code": "SSD-512",
+      "name": "闪速 NVMe 固态硬盘",
+      "vendor": "华存储",
+      "category_id": 8,
+      "cost_price": 1250,
+      "wholesale_price": 1625,
+      "retail_price": 1875,
+      "max_price": 2500,
+      "sign_fee": 6000,
+      "stats": [
+        86,
+        88,
+        85
+      ],
+      "quality": 86,
+      "release_month": 378,
+      "retire_month": 480
+    },
+    {
+      "pid": 92,
+      "code": "BIGDATA",
+      "name": "星河大数据风控中台",
+      "vendor": "云起科技",
+      "category_id": 19,
+      "cost_price": 6800,
+      "wholesale_price": 8840,
+      "retail_price": 10200,
+      "max_price": 13600,
+      "sign_fee": 20500,
+      "stats": [
+        88,
+        89,
+        86
+      ],
+      "quality": 88,
+      "release_month": 396,
+      "retire_month": 516
+    },
+    {
+      "pid": 93,
+      "code": "RTX-GPU",
+      "name": "光追旗舰图形计算卡",
+      "vendor": "鸿宇显示",
+      "category_id": 9,
+      "cost_price": 5600,
+      "wholesale_price": 7280,
+      "retail_price": 8400,
+      "max_price": 11200,
+      "sign_fee": 17000,
+      "stats": [
+        90,
+        92,
+        89
+      ],
+      "quality": 90,
+      "release_month": 408,
+      "retire_month": 516
+    },
+    {
+      "pid": 94,
+      "code": "5G-FLAG",
+      "name": "昆仑 5G 折叠旗舰手机",
+      "vendor": "昆仑终端",
+      "category_id": 18,
+      "cost_price": 6200,
+      "wholesale_price": 8060,
+      "retail_price": 9300,
+      "max_price": 12400,
+      "sign_fee": 18500,
+      "stats": [
+        92,
+        91,
+        90
+      ],
+      "quality": 91,
+      "release_month": 426,
+      "retire_month": 516
+    },
+    {
+      "pid": 95,
+      "code": "LOONG-CPU",
+      "name": "龙芯自主桌面处理器",
+      "vendor": "中科微电",
+      "category_id": 16,
+      "cost_price": 4900,
+      "wholesale_price": 6370,
+      "retail_price": 7350,
+      "max_price": 9800,
+      "sign_fee": 14500,
+      "stats": [
+        89,
+        90,
+        88
+      ],
+      "quality": 89,
+      "release_month": 438,
+      "retire_month": 516
+    },
+    {
+      "pid": 96,
+      "code": "CLOUD-AI",
+      "name": "智算弹性云训练平台",
+      "vendor": "云起科技",
+      "category_id": 19,
+      "cost_price": 8400,
+      "wholesale_price": 10920,
+      "retail_price": 12600,
+      "max_price": 16800,
+      "sign_fee": 25000,
+      "stats": [
+        92,
+        93,
+        91
+      ],
+      "quality": 92,
+      "release_month": 450,
+      "retire_month": 516
+    },
+    {
+      "pid": 97,
+      "code": "LLM-API",
+      "name": "千问通用大模型企业版",
+      "vendor": "海淀智谱",
+      "category_id": 20,
+      "cost_price": 7600,
+      "wholesale_price": 9880,
+      "retail_price": 11400,
+      "max_price": 15200,
+      "sign_fee": 23000,
+      "stats": [
+        94,
+        92,
+        93
+      ],
+      "quality": 93,
+      "release_month": 468,
+      "retire_month": 516
+    },
+    {
+      "pid": 98,
+      "code": "AI-GPU9",
+      "name": "昇腾级 AI 算力加速卡",
+      "vendor": "中科智算",
+      "category_id": 20,
+      "cost_price": 12800,
+      "wholesale_price": 16640,
+      "retail_price": 19200,
+      "max_price": 25600,
+      "sign_fee": 38500,
+      "stats": [
+        96,
+        94,
+        95
+      ],
+      "quality": 95,
+      "release_month": 480,
+      "retire_month": 516
+    },
+    {
+      "pid": 99,
+      "code": "AGENT-OS",
+      "name": "全栈自主 AI 智能体工作站",
+      "vendor": "中关村先锋",
+      "category_id": 20,
+      "cost_price": 14500,
+      "wholesale_price": 18850,
+      "retail_price": 21750,
+      "max_price": 29000,
+      "sign_fee": 43500,
+      "stats": [
+        98,
+        96,
+        97
+      ],
+      "quality": 97,
+      "release_month": 492,
+      "retire_month": 516
     }
   ]
 }

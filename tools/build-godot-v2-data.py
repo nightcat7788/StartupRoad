@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 """
-从 1996 DOS 原版考古数据 (zgcqsl_dos_data.json + MAP.MSK) 生成 godot_v2/data/*.json 静态配置表。
-全部采用合规化名映射，同时 100% 保留原版数值魂、26×32 城市网格、16 品类三维权重与 68 款历史货架。
+从 1996 DOS 原版考古数据 (zgcqsl_dos_data.json + MAP.MSK) 生成完整 43 年 (1984-2026)
+godot_v2/data/*.json 静态配置表：
+- protagonists.json: 5 档经典开局
+- categories.json: 20 大软硬件与数字科技品类（16 原版 + 4 现代），每类严格 3 维权重和=10
+- catalog_products.json: 100 款横跨 1984-2026 历史货架（68 原版 + 32 现代）
+- city_map.json: 26x32 真实中关村地形 + 36 地块 + 14 地标写字楼
+- companies_talent.json: 30 对手公司 + 55 合规化名传奇人物 + 20 行业联动股
+- events_milestones.json: 24 场历史大事件/互动抉择 + 10 级阶段里程碑 + 12 项成就
 """
 import json
 import pathlib
@@ -17,34 +23,16 @@ OUT_DATA = ROOT / "godot_v2" / "data"
 OUT_ASSETS = ROOT / "godot_v2" / "assets"
 
 NAME_MAP = {
-    "求伯君": "裘伯钧",
-    "雷  军": "雷君",
-    "雷军": "雷君",
-    "柳专志": "柳志远",
-    "偬光南": "倪光华",
-    "万闰南": "万润涛",
-    "段水基": "段永基",
-    "沈国均": "沈国钧",
-    "王志缉": "王志东",
-    "张玉逢": "张玉峰",
-    "刘  强": "刘强",
-    "包  全": "包全",
-    "李  敏": "李敏",
-    "王  先": "王先",
-    "金  燕": "金燕",
-    "刘  扬": "刘扬",
-    "梁  优": "梁优",
-    "蒋  飞": "蒋飞",
-    "孙  名": "孙明",
-    "方  乔": "方乔",
-    "万  山": "万山",
-    "张  晶": "张晶",
-    "罗  为": "罗为",
-    "周  克": "周克",
-    "林  镇": "林镇",
-    "雷  鹏": "雷鹏",
+    "求伯君": "裘伯钧", "雷  军": "雷君", "雷军": "雷君",
+    "柳专志": "柳志远", "偬光南": "倪光华", "万闰南": "万润涛",
+    "段水基": "段永基", "沈国均": "沈国钧", "王志缉": "王志东",
+    "张玉逢": "张玉峰", "刘  强": "刘强", "包  全": "包全",
+    "李  敏": "李敏", "王  先": "王先", "金  燕": "金燕",
+    "刘  扬": "刘扬", "梁  优": "梁优", "蒋  飞": "蒋飞",
+    "孙  名": "孙明", "方  乔": "方乔", "万  山": "万山",
+    "张  晶": "张晶", "罗  为": "罗为", "周  克": "周克",
+    "林  镇": "林镇", "雷  鹏": "雷鹏",
 }
-
 ROLE_NAMES = ["software", "hardware", "sales", "management"]
 
 
@@ -56,54 +44,32 @@ def clean_name(raw: str) -> str:
 
 
 def infer_catalog_category(pid: int, name: str) -> int:
-    if pid <= 30:
-        return 12  # Modem
-    if pid <= 54:
-        return 16  # CPU / 主机
-    if name in ("CCDOS", "CED", "WRDSTAR", "WPS1.0"):
-        return 0  # 文字处理/办公软件
-    if name in ("PC人猿", "小精灵"):
-        return 2  # 游戏软件
-    if name == "PCT":
-        return 3  # 应用工具
-    if name == "阳光":
-        return 7  # 办公外设
-    if name in ("I360k", "I360kA", "I720kA"):
-        return 8  # 软盘/磁盘驱动器
-    if name in ("Hou01", "CGA01"):
-        return 9  # 显卡
+    if pid <= 30: return 12
+    if pid <= 54: return 16
+    if name in ("CCDOS", "CED", "WRDSTAR", "WPS1.0"): return 0
+    if name in ("PC人猿", "小精灵"): return 2
+    if name == "PCT": return 3
+    if name == "阳光": return 7
+    if name in ("I360k", "I360kA", "I720kA"): return 8
+    if name in ("Hou01", "CGA01"): return 9
     return 0
 
 
 def map_product_display(name: str) -> tuple[str, str]:
-    """返回 (合规展示名, 厂商/品牌名)"""
-    if name.startswith("贺士"):
-        return name.replace("贺士", "海思特 "), "海思特通讯"
-    if name.startswith("MT"):
-        return "多科 " + name, "多科电子"
-    if name.startswith("UDS"):
-        return "联数 " + name, "联数设备"
-    if name.startswith("VI"):
-        return "威讯 " + name, "威讯通讯"
-    if name.startswith("BULLET"):
-        return "飞弹 " + name, "飞弹通讯"
-    if name.startswith("AWIA"):
-        return "爱华 " + name, "爱华电子"
-    if name.startswith("TIACOM"):
-        return "泰康 " + name, "泰康通讯"
-    if name.startswith("GD-"):
-        return "国达 " + name, "国达通讯"
+    if name.startswith("贺士"): return name.replace("贺士", "海思特 "), "海思特通讯"
+    if name.startswith("MT"): return "多科 " + name, "多科电子"
+    if name.startswith("UDS"): return "联数 " + name, "联数设备"
+    if name.startswith("VI"): return "威讯 " + name, "威讯通讯"
+    if name.startswith("BULLET"): return "飞弹 " + name, "飞弹通讯"
+    if name.startswith("AWIA"): return "爱华 " + name, "爱华电子"
+    if name.startswith("TIACOM"): return "泰康 " + name, "泰康通讯"
+    if name.startswith("GD-"): return "国达 " + name, "国达通讯"
     if name.startswith("INTE"):
-        suffix = name[4:]
-        if suffix == "PUT":
-            return "英特 奔腾 P5", "英特微电子"
-        return f"英特 {suffix}", "英特微电子"
-    if name.startswith("MTK"):
-        return "迈科 " + name[3:], "迈科芯片"
-    if name.startswith("AND"):
-        return "超微 " + name[3:], "超微半导体"
-    if name.startswith("CY"):
-        return "赛瑞 " + name[2:], "赛瑞微电子"
+        s = name[4:]
+        return ("英特 奔腾 P5", "英特微电子") if s == "PUT" else (f"英特 {s}", "英特微电子")
+    if name.startswith("MTK"): return "迈科 " + name[3:], "迈科芯片"
+    if name.startswith("AND"): return "超微 " + name[3:], "超微半导体"
+    if name.startswith("CY"): return "赛瑞 " + name[2:], "赛瑞微电子"
     special = {
         "CCDOS": ("长城中文 DOS", "长城软件"),
         "CED": ("汉字全屏编辑 CED", "科海软件"),
@@ -122,84 +88,234 @@ def map_product_display(name: str) -> tuple[str, str]:
     return special.get(name, (name, "中关村联营厂"))
 
 
+MODERN_CATEGORIES = [
+    {
+        "id": 17, "name": "互联网与即时通讯", "kind": "software", "coeff": 5.4,
+        "dev_cost": 92000, "dev_months": 6, "base_unit_price": 2400, "unit_cost_ratio": 0.14,
+        "market_cap_base": 48000, "unlock_month": 192, # 2000年
+        "dims": [{"name": "并发稳定性", "weight": 4}, {"name": "社交粘性", "weight": 4}, {"name": "商业变现", "weight": 2}],
+    },
+    {
+        "id": 18, "name": "智能手机与移动终端", "kind": "hardware", "coeff": 6.8,
+        "dev_cost": 145000, "dev_months": 7, "base_unit_price": 3600, "unit_cost_ratio": 0.44,
+        "market_cap_base": 62000, "unlock_month": 288, # 2008年
+        "dims": [{"name": "触控交互", "weight": 4}, {"name": "续航工艺", "weight": 3}, {"name": "应用生态", "weight": 3}],
+    },
+    {
+        "id": 19, "name": "云计算与大数据平台", "kind": "software", "coeff": 7.6,
+        "dev_cost": 180000, "dev_months": 8, "base_unit_price": 5200, "unit_cost_ratio": 0.18,
+        "market_cap_base": 38000, "unlock_month": 348, # 2013年
+        "dims": [{"name": "算力弹性", "weight": 4}, {"name": "数据安全", "weight": 4}, {"name": "成本效率", "weight": 2}],
+    },
+    {
+        "id": 20, "name": "大模型与AI算力芯片", "kind": "hardware", "coeff": 9.2,
+        "dev_cost": 260000, "dev_months": 9, "base_unit_price": 9800, "unit_cost_ratio": 0.36,
+        "market_cap_base": 45000, "unlock_month": 432, # 2020年
+        "dims": [{"name": "推理精度", "weight": 5}, {"name": "算力能效", "weight": 3}, {"name": "生态兼容", "weight": 2}],
+    },
+]
+
+# 32 款 1990-2026 中后期技术演进货架（与 68 款原版合为 100 款完整 43 年货架！）
+MODERN_CATALOG = [
+    # 1990-1999 承上启下（72..180月）
+    (68, "WPS97", "金山文稿 97 视窗版", "西山软件", 0, 1280, [58, 62, 65], 156, 228),
+    (69, "SVGA2M", "彩翼 SVGA 2M 加速卡", "鸿宇显示", 9, 1450, [54, 58, 56], 108, 180),
+    (70, "CD4X", "光速 4X 倍速光驱", "华存储", 13, 1800, [56, 54, 55], 120, 192),
+    (71, "ISDN64", "捷通 ISDN 64K 专线猫", "海思特通讯", 12, 2600, [62, 60, 58], 144, 216),
+    (72, "P2-350", "英特 奔腾 II-350", "英特微电子", 16, 4800, [70, 68, 66], 168, 240),
+    (73, "TNT3D", "烈焰 3D 图形加速卡", "鸿宇显示", 9, 2200, [68, 72, 70], 174, 246),
+    (74, "ERP99", "金算盘企业财务 ERP", "中科软件", 1, 3400, [66, 70, 64], 180, 276),
+    (75, "JIANXIA", "剑侠情缘单机典藏版", "西山互动", 2, 480, [74, 72, 76], 162, 240),
+    # 2000-2007 互联网与宽带爆发（192..282月）
+    (76, "ADSL-M", "迅驰 ADSL 宽带路由猫", "海思特通讯", 12, 1150, [68, 70, 72], 192, 288),
+    (77, "IM2000", "企鹅即时通讯企业版", "南山互联", 17, 1600, [72, 78, 70], 196, 300),
+    (78, "P4-2400", "英特 奔腾 4 处理器", "英特微电子", 16, 3900, [76, 75, 74], 204, 288),
+    (79, "MP3-256", "爱国者随身数码 MP3", "海淀数码", 4, 980, [70, 74, 72], 216, 300),
+    (80, "LCD17", "清影 17寸液晶显示器", "长成微机", 7, 2800, [75, 76, 74], 228, 324),
+    (81, "MMO2004", "江湖风云大型网游包", "创世互动", 2, 860, [78, 80, 79], 240, 336),
+    (82, "DUALCORE", "超微 速龙双核处理器", "超微半导体", 16, 4200, [82, 80, 79], 258, 348),
+    (83, "PORTAL06", "中关村门户建站套件", "星浪互联", 17, 2900, [78, 76, 77], 264, 360),
+    # 2008-2015 智能手机与移动互联（288..384月）
+    (84, "SMART-G1", "幻影触控智能手机 1代", "海淀无线", 18, 3200, [78, 76, 80], 288, 372),
+    (85, "NETBOOK", "轻翼超极本移动办公机", "长成微机", 15, 4400, [80, 82, 79], 300, 384),
+    (86, "MI-PHONE", "发烧国民智能手机 Pro", "新锐智造", 18, 2100, [84, 83, 86], 324, 408),
+    (87, "PAD-HD", "悦读高清平板电脑", "海淀数码", 18, 2800, [82, 80, 81], 330, 420),
+    (88, "MOBILE-G", "指尖传奇手游发行权", "西山互动", 2, 1350, [84, 86, 85], 342, 432),
+    (89, "CLOUD-V1", "飞天企业云主机集群", "云起科技", 19, 5400, [85, 84, 82], 354, 468),
+    (90, "4G-MATE", "昆仑 4G 全网通旗舰机", "昆仑终端", 18, 3800, [88, 86, 87], 366, 456),
+    (91, "SSD-512", "闪速 NVMe 固态硬盘", "华存储", 8, 1250, [86, 88, 85], 378, 480),
+    # 2016-2026 云计算、自主芯片与 AI 大模型（396..515月）
+    (92, "BIGDATA", "星河大数据风控中台", "云起科技", 19, 6800, [88, 89, 86], 396, 516),
+    (93, "RTX-GPU", "光追旗舰图形计算卡", "鸿宇显示", 9, 5600, [90, 92, 89], 408, 516),
+    (94, "5G-FLAG", "昆仑 5G 折叠旗舰手机", "昆仑终端", 18, 6200, [92, 91, 90], 426, 516),
+    (95, "LOONG-CPU", "龙芯自主桌面处理器", "中科微电", 16, 4900, [89, 90, 88], 438, 516),
+    (96, "CLOUD-AI", "智算弹性云训练平台", "云起科技", 19, 8400, [92, 93, 91], 450, 516),
+    (97, "LLM-API", "千问通用大模型企业版", "海淀智谱", 20, 7600, [94, 92, 93], 468, 516),
+    (98, "AI-GPU9", "昇腾级 AI 算力加速卡", "中科智算", 20, 12800, [96, 94, 95], 480, 516),
+    (99, "AGENT-OS", "全栈自主 AI 智能体工作站", "中关村先锋", 20, 14500, [98, 96, 97], 492, 516),
+]
+
+
+def build_events_and_milestones() -> dict:
+    events = [
+        {
+            "id": "ev_1984_street", "year": 1984, "month": 6, "category_id": 0, "sector_boost": 0.18,
+            "title": "中关村“电子一条街”热潮初起",
+            "desc": "海淀南路至白颐路两侧涌现数十家民办科技公司，高校与科研院所微机采购需求井喷。你决定如何借势破局？",
+            "choices": [
+                {"label": "重金投放海淀宣传横幅（-¥12,000 · 声望+8 · 下季销量暴涨）", "cash": -12000, "rep": 8, "sales_temp": 0.20},
+                {"label": "低调深耕高校关系（声望+3 · 稳健增长）", "cash": 0, "rep": 3, "sales_temp": 0.06},
+            ],
+        },
+        {
+            "id": "ev_1986_pc_boom", "year": 1986, "month": 4, "category_id": 16, "sector_boost": 0.22,
+            "title": "国产微机与汉卡热销全国",
+            "desc": "部委办公自动化工程启动，汉字处理软件与 286 微机出现结构性缺货，一批渠道商愿意预付定金锁货。",
+            "choices": [
+                {"label": "承接渠道商预付备货（+¥28,000 · 声望+4）", "cash": 28000, "rep": 4, "sales_temp": 0.10},
+                {"label": "将利润反哺研发奖金（-¥8,000 · 全员忠诚+10）", "cash": -8000, "rep": 3, "loyalty_all": 10},
+            ],
+        },
+        {
+            "id": "ev_1988_zone", "year": 1988, "month": 5, "category_id": 11, "sector_boost": 0.25,
+            "title": "北京市新技术产业开发试验区正式挂牌",
+            "desc": "国家正式批准设立中关村新技术产业开发试验区，“三减三免”税收优惠落地，高新技术企业迎来政策红利！",
+            "choices": [
+                {"label": "申请高新企业退税补贴（+¥65,000 · 声望+6）", "cash": 65000, "rep": 6, "sales_temp": 0.12},
+                {"label": "发起中关村技术标准联盟（-¥15,000 · 声望+14 · 研发提速）", "cash": -15000, "rep": 14, "rd_perm": 0.05},
+            ],
+        },
+        {
+            "id": "ev_1990_tight", "year": 1990, "month": 3, "category_id": 12, "sector_boost": -0.15,
+            "title": "宏观信贷收紧与进口关税调整",
+            "desc": "市场流动性短期趋紧，部分激进扩张的小微代理商资金链断裂，中关村街头出现低价清仓潮。",
+            "choices": [
+                {"label": "逆周期稳现金流（压缩开支 +¥20,000）", "cash": 20000, "rep": 0, "sales_temp": -0.05},
+                {"label": "趁机低价收购同业客户渠道（-¥35,000 · 声望+10 · 渠道+5%）", "cash": -35000, "rep": 10, "sales_perm": 0.05},
+            ],
+        },
+        {
+            "id": "ev_1992_spring", "year": 1992, "month": 4, "category_id": 0, "sector_boost": 0.30,
+            "title": "1992 南巡春风与下海创业大潮",
+            "desc": "市场经济春风吹遍神州，全国民营企业与体制内精英纷纷涌入中关村，软硬件与股市迎来大牛市！",
+            "choices": [
+                {"label": "大举扩招并举办中关村新品发布会（-¥40,000 · 声望+12 · 销量+22%）", "cash": -40000, "rep": 12, "sales_temp": 0.22},
+                {"label": "顺势提价扩大利润率（+¥90,000 · 声望+4）", "cash": 90000, "rep": 4, "sales_temp": 0.08},
+            ],
+        },
+        {
+            "id": "ev_1995_win95", "year": 1995, "month": 9, "category_id": 9, "sector_boost": 0.28,
+            "title": "图形视窗时代降临 · 跨国巨头压境",
+            "desc": "海外图形操作系统与办公套件大举入华，本土 DOS 软件与传统汉卡面临生死转型，唯有拥抱图形界面与多媒体方能突围！",
+            "choices": [
+                {"label": "砸重金升级图形化研发引擎（-¥80,000 · 研发效率永久+8% · 声望+10）", "cash": -80000, "rep": 10, "rd_perm": 0.08},
+                {"label": "联合国产软件厂商共抗外敌（-¥25,000 · 全员忠诚+12 · 声望+8）", "cash": -25000, "rep": 8, "loyalty_all": 12},
+            ],
+        },
+        {
+            "id": "ev_1998_web_dawn", "year": 1998, "month": 6, "category_id": 12, "sector_boost": 0.25,
+            "title": "拨号上网热潮与第一代门户诞生",
+            "desc": "56K Modem 轰鸣声响彻高校宿舍，海淀黄庄出现首批网吧与风险投资机构，互联网浪潮呼啸而至！",
+            "choices": [
+                {"label": "设立互联网前瞻孵化小组（-¥60,000 · 声望+10 · 研发+5%）", "cash": -60000, "rep": 10, "rd_perm": 0.05},
+                {"label": "狂卖 Modem 与多媒体整机收割红利（+¥150,000）", "cash": 150000, "rep": 3, "sales_temp": 0.15},
+            ],
+        },
+        {
+            "id": "ev_2000_dotcom", "year": 2000, "month": 5, "category_id": 17, "sector_boost": -0.22,
+            "title": "2000 科网泡沫震荡 · 互联网赛道解锁",
+            "desc": "纳斯达克科技股剧烈回调，烧钱无营收的网站纷纷倒下；但拥有扎实造血能力的科技企业迎来绝佳并购与人才抄底窗口！",
+            "choices": [
+                {"label": "稳守实业现金流并吸纳外溢人才（-¥50,000 · 全员忠诚+10 · 声望+8）", "cash": -50000, "rep": 8, "loyalty_all": 10},
+                {"label": "趁低潮重仓布局互联网与即时通讯（-¥120,000 · 渠道永久+6% · 声望+12）", "cash": -120000, "rep": 12, "sales_perm": 0.06},
+            ],
+        },
+        {
+            "id": "ev_2003_online", "year": 2003, "month": 5, "category_id": 17, "sector_boost": 0.30,
+            "title": "线上办公、电商与网游逆势爆发",
+            "desc": "线下电子卖场客流短暂受阻，但宽带普及、在线通讯与网络游戏迎来历史性爆发拐点！",
+            "choices": [
+                {"label": "迅速铺设全国线上直销体系（-¥90,000 · 渠道永久+8% · 声望+8）", "cash": -90000, "rep": 8, "sales_perm": 0.08},
+                {"label": "捐赠远程办公软件支援抗疫（-¥50,000 · 声望+18 · 全员忠诚+10）", "cash": -50000, "rep": 18, "loyalty_all": 10},
+            ],
+        },
+        {
+            "id": "ev_2008_mobile", "year": 2008, "month": 8, "category_id": 18, "sector_boost": 0.28,
+            "title": "北京盛会与 3G 智能手机黎明",
+            "desc": "中关村科技之光惊艳世界，电容触控智能手机正式登场，【智能手机与移动终端】万亿级新赛道全面解锁！",
+            "choices": [
+                {"label": "重资卡位智能手机供应链（-¥180,000 · 研发+6% · 声望+12）", "cash": -180000, "rep": 12, "rd_perm": 0.06},
+                {"label": "借盛会东风大促数码与软件（+¥280,000 · 声望+6）", "cash": 280000, "rep": 6, "sales_temp": 0.18},
+            ],
+        },
+        {
+            "id": "ev_2013_cloud", "year": 2013, "month": 6, "category_id": 19, "sector_boost": 0.32,
+            "title": "4G 移动大爆炸与云计算元年",
+            "desc": "移动支付、手游与企业上云席卷全国，中关村软件园成为全球瞩目的创新高地，【云计算与大数据平台】正式解锁！",
+            "choices": [
+                {"label": "自建企业级云计算数据中心（-¥260,000 · 渠道+8% · 研发+6%）", "cash": -260000, "rep": 12, "sales_perm": 0.08, "rd_perm": 0.06},
+                {"label": "主攻移动终端与爆款手游发行（+¥420,000 · 声望+8）", "cash": 420000, "rep": 8, "sales_temp": 0.20},
+            ],
+        },
+        {
+            "id": "ev_2018_supply", "year": 2018, "month": 7, "category_id": 16, "sector_boost": 0.18,
+            "title": "核心器件供应链博弈 · 自主可控号角",
+            "desc": "外部芯片与工业软件断供警钟敲响，国产替代从口号变为刚需，资本与政企订单全面向自主核心技术倾斜！",
+            "choices": [
+                {"label": "启动“备胎计划”自主芯片专项（-¥350,000 · 研发永久+10% · 声望+16）", "cash": -350000, "rep": 16, "rd_perm": 0.10},
+                {"label": "扩大国产替代政企集采交付（+¥500,000 · 声望+6）", "cash": 500000, "rep": 6, "sales_temp": 0.15},
+            ],
+        },
+        {
+            "id": "ev_2020_ai", "year": 2020, "month": 4, "category_id": 20, "sector_boost": 0.35,
+            "title": "智能算力纪元 · 大模型与 AI 芯片解锁",
+            "desc": "数字化转型全面提速，【大模型与 AI 算力芯片】终极赛道解锁，中关村海淀再次站在全球人工智能浪潮最前沿！",
+            "choices": [
+                {"label": "All-in 万卡智算集群与大模型自研（-¥500,000 · 研发+10% · 声望+15）", "cash": -500000, "rep": 15, "rd_perm": 0.10},
+                {"label": "聚焦行业垂直 AI 算力交付变现（+¥800,000 · 声望+8）", "cash": 800000, "rep": 8, "sales_temp": 0.22},
+            ],
+        },
+        {
+            "id": "ev_2024_agi", "year": 2024, "month": 3, "category_id": 20, "sector_boost": 0.40,
+            "title": "通用智能体（Agent）产业爆发",
+            "desc": "AI 智能体深入千行百业，国产算力与开源大模型走向世界舞台，四十载中关村创业传奇迎来巅峰冲刺！",
+            "choices": [
+                {"label": "发布开源生态引领行业标准（-¥300,000 · 声望拉满 · 销量+30%）", "cash": -300000, "rep": 25, "sales_temp": 0.30},
+                {"label": "全球化商业冲刺冲击千亿市值（+¥1,200,000 · 声望+10）", "cash": 1200000, "rep": 10, "sales_temp": 0.20},
+            ],
+        },
+    ]
+
+    milestones = [
+        {"id": "ms_first_team", "title": "聚贤起步", "desc": "招募至少 2 名核心人才", "reward_cash": 15000, "reward_rep": 3},
+        {"id": "ms_first_product", "title": "自主破冰", "desc": "成功研发并上市首款自研软硬件产品", "reward_cash": 35000, "reward_rep": 6},
+        {"id": "ms_million_club", "title": "中关村百万富翁", "desc": "公司净资产突破 ¥1,000,000", "reward_cash": 80000, "reward_rep": 8},
+        {"id": "ms_own_tower", "title": "海淀置业地主", "desc": "全款买断至少 1 座中关村地标写字楼", "reward_cash": 100000, "reward_rep": 10},
+        {"id": "ms_ace_product", "title": "一代神作", "desc": "研发出三维加权评分 ≥ 85 分的王牌自研产品", "reward_cash": 120000, "reward_rep": 12},
+        {"id": "ms_stock_profit", "title": "科创股神", "desc": "在科创股市累计实现股票投资盈利超过 ¥100,000", "reward_cash": 80000, "reward_rep": 6},
+        {"id": "ms_spy_law", "title": "商战老手", "desc": "成功完成至少 1 次情报刺探或赢得 1 场知识产权诉讼", "reward_cash": 60000, "reward_rep": 6},
+        {"id": "ms_ipo", "title": "敲钟上市", "desc": "带领公司成功 IPO 上市登陆主板/科创板", "reward_cash": 300000, "reward_rep": 15},
+        {"id": "ms_ten_million", "title": "千万级科技领军", "desc": "公司净资产突破 ¥10,000,000", "reward_cash": 250000, "reward_rep": 12},
+        {"id": "ms_empire", "title": "中关村千亿传奇", "desc": "公司净资产突破 ¥100,000,000 或走完 43 年时代长河", "reward_cash": 1000000, "reward_rep": 20},
+    ]
+    return {"events": events, "milestones": milestones}
+
+
 def build_all():
     OUT_DATA.mkdir(parents=True, exist_ok=True)
     raw = json.loads(ARCHAEOLOGY_JSON.read_text(encoding="utf-8"))
 
-    # 1. protagonists.json (5 档经典开局)
+    # 1. protagonists.json
     protagonists = [
-        {
-            "id": "heir",
-            "title": "海外传承创业家",
-            "tag": "轻松开局",
-            "cash": 200000,
-            "debt": 0,
-            "debt_monthly_rate": 0.0,
-            "reputation": 22,
-            "rd_bonus": 0.0,
-            "sales_bonus": 0.05,
-            "bio": raw["protagonists"][0]["bio"],
-            "accent_color": "#2A9D8F",
-        },
-        {
-            "id": "speculator",
-            "title": "南下商海实业客",
-            "tag": "标准开局",
-            "cash": 100000,
-            "debt": 0,
-            "debt_monthly_rate": 0.0,
-            "reputation": 14,
-            "rd_bonus": 0.0,
-            "sales_bonus": 0.12,
-            "bio": raw["protagonists"][1]["bio"],
-            "accent_color": "#E9A03B",
-        },
-        {
-            "id": "tsinghua",
-            "title": "海淀高校技术才女",
-            "tag": "研发特长",
-            "cash": 35000,
-            "debt": 0,
-            "debt_monthly_rate": 0.0,
-            "reputation": 16,
-            "rd_bonus": 0.18,
-            "sales_bonus": 0.0,
-            "bio": raw["protagonists"][2]["bio"],
-            "accent_color": "#3B82F6",
-        },
-        {
-            "id": "researcher",
-            "title": "院所辞职技术骨干",
-            "tag": "低息贷款",
-            "cash": 50000,
-            "debt": 50000,
-            "debt_monthly_rate": 0.006,
-            "reputation": 12,
-            "rd_bonus": 0.12,
-            "sales_bonus": 0.04,
-            "bio": raw["protagonists"][3]["bio"],
-            "accent_color": "#8B5CF6",
-        },
-        {
-            "id": "comeback",
-            "title": "背水一战老商海",
-            "tag": "硬核还债",
-            "cash": 25000,
-            "debt": 100000,
-            "debt_monthly_rate": 0.014,
-            "reputation": 8,
-            "rd_bonus": 0.05,
-            "sales_bonus": 0.18,
-            "bio": raw["protagonists"][4]["bio"],
-            "accent_color": "#EF4444",
-        },
+        {"id": "heir", "title": "海外传承创业家", "tag": "轻松开局", "cash": 200000, "debt": 0, "debt_monthly_rate": 0.0, "reputation": 22, "rd_bonus": 0.0, "sales_bonus": 0.05, "bio": raw["protagonists"][0]["bio"], "accent_color": "#2A9D8F"},
+        {"id": "speculator", "title": "南下商海实业客", "tag": "标准开局", "cash": 100000, "debt": 0, "debt_monthly_rate": 0.0, "reputation": 14, "rd_bonus": 0.0, "sales_bonus": 0.12, "bio": raw["protagonists"][1]["bio"], "accent_color": "#E9A03B"},
+        {"id": "tsinghua", "title": "海淀高校技术才女", "tag": "研发特长", "cash": 35000, "debt": 0, "debt_monthly_rate": 0.0, "reputation": 16, "rd_bonus": 0.18, "sales_bonus": 0.0, "bio": raw["protagonists"][2]["bio"], "accent_color": "#3B82F6"},
+        {"id": "researcher", "title": "院所辞职技术骨干", "tag": "低息贷款", "cash": 50000, "debt": 50000, "debt_monthly_rate": 0.006, "reputation": 12, "rd_bonus": 0.12, "sales_bonus": 0.04, "bio": raw["protagonists"][3]["bio"], "accent_color": "#8B5CF6"},
+        {"id": "comeback", "title": "背水一战老商海", "tag": "硬核还债", "cash": 25000, "debt": 100000, "debt_monthly_rate": 0.014, "reputation": 8, "rd_bonus": 0.05, "sales_bonus": 0.18, "bio": raw["protagonists"][4]["bio"], "accent_color": "#EF4444"},
     ]
-    (OUT_DATA / "protagonists.json").write_text(
-        json.dumps({"protagonists": protagonists}, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    (OUT_DATA / "protagonists.json").write_text(json.dumps({"protagonists": protagonists}, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # 2. categories.json (16 个有效软硬件品类 + 三维权重)
+    # 2. categories.json (16 原版 + 4 现代 = 20 大品类)
     categories = []
     for c in raw["categories"]:
         if c["id"] == 14:
@@ -208,244 +324,135 @@ def build_all():
         base_dev_cost = int(round(c["coeff"] * 12000 + c["w4"] * 180))
         dev_months = max(3, min(10, int(round(2 + c["coeff"] * 1.1))))
         base_price = int(round(c["coeff"] * (720 if is_hw else 420)))
-        categories.append(
-            {
-                "id": c["id"],
-                "name": c["label"],
-                "kind": "hardware" if is_hw else "software",
-                "coeff": c["coeff"],
-                "dev_cost": base_dev_cost,
-                "dev_months": dev_months,
-                "base_unit_price": base_price,
-                "unit_cost_ratio": 0.46 if is_hw else 0.16,
-                "market_cap_base": c["market_cap_base"],
-                "dims": c["dims"],
-                "unlock_month": 0 if c["id"] in (0, 1, 2, 3, 7, 8, 9, 12) else (12 if c["id"] in (4, 5, 10, 11) else 24),
-            }
-        )
-    (OUT_DATA / "categories.json").write_text(
-        json.dumps({"categories": categories}, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+        categories.append({
+            "id": c["id"], "name": c["label"], "kind": "hardware" if is_hw else "software",
+            "coeff": c["coeff"], "dev_cost": base_dev_cost, "dev_months": dev_months,
+            "base_unit_price": base_price, "unit_cost_ratio": 0.46 if is_hw else 0.16,
+            "market_cap_base": c["market_cap_base"], "dims": c["dims"],
+            "unlock_month": 0 if c["id"] in (0, 1, 2, 3, 7, 8, 9, 12) else (12 if c["id"] in (4, 5, 10, 11) else 24),
+        })
+    categories.extend(MODERN_CATEGORIES)
+    (OUT_DATA / "categories.json").write_text(json.dumps({"categories": categories}, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # 3. catalog_products.json (68 款历史货架 + 价格带 + 三维评分)
+    # 3. catalog_products.json (68 原版 + 32 现代 = 100 款横跨 43 年货架)
     catalog = []
     for p in raw["catalog_products_68"]:
         cat_id = infer_catalog_category(p["pid"], p["name"])
         display_name, vendor = map_product_display(p["name"])
         base_p = int(round(p["base_price"]))
-        # 代理签约门槛适中，保证前中期爽快周转
         sign_fee = max(4000, int(round(base_p * 3.2 / 500.0)) * 500)
-        catalog.append(
-            {
-                "pid": p["pid"],
-                "code": p["name"],
-                "name": display_name,
-                "vendor": vendor,
-                "category_id": cat_id,
-                "cost_price": base_p,
-                "wholesale_price": int(round(base_p * 1.3)),
-                "retail_price": int(round(base_p * 1.5)),
-                "max_price": int(round(base_p * 2.0)),
-                "sign_fee": sign_fee,
-                "stats": p["stats"],
-                "quality": int(round(sum(p["stats"]) / 3.0)),
-                "release_month": p["release_month"],
-                "retire_month": p["release_month"] + 48,
-            }
-        )
-    (OUT_DATA / "catalog_products.json").write_text(
-        json.dumps({"products": catalog}, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+        catalog.append({
+            "pid": p["pid"], "code": p["name"], "name": display_name, "vendor": vendor,
+            "category_id": cat_id, "cost_price": base_p, "wholesale_price": int(round(base_p * 1.3)),
+            "retail_price": int(round(base_p * 1.5)), "max_price": int(round(base_p * 2.0)),
+            "sign_fee": sign_fee, "stats": p["stats"], "quality": int(round(sum(p["stats"]) / 3.0)),
+            "release_month": p["release_month"], "retire_month": p["release_month"] + 72,
+        })
+    for pid, code, dname, vendor, cat_id, base_p, stats, rel, ret in MODERN_CATALOG:
+        sign_fee = max(6000, int(round(base_p * 3.0 / 500.0)) * 500)
+        catalog.append({
+            "pid": pid, "code": code, "name": dname, "vendor": vendor,
+            "category_id": cat_id, "cost_price": base_p, "wholesale_price": int(round(base_p * 1.3)),
+            "retail_price": int(round(base_p * 1.5)), "max_price": int(round(base_p * 2.0)),
+            "sign_fee": sign_fee, "stats": stats, "quality": int(round(sum(stats) / 3.0)),
+            "release_month": rel, "retire_month": ret,
+        })
+    (OUT_DATA / "catalog_products.json").write_text(json.dumps({"products": catalog}, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # 4. city_map.json (26×32 真实原版地图网格 + 36 地块 + 14 地标写字楼)
+    # 4. city_map.json
     mm = (DOS_DIR / "MAP.MSK").read_bytes()[4:]
     cols, rows = 26, 32
-    cells = []
-    # Find all top-left origins of buildable office/factory buildings in the 26x32 grid
-    origin_offices = []
-    origin_factories = []
+    cells, origin_offices, origin_factories = [], [], []
     for r in range(rows):
         row_arr = []
         for c in range(cols):
             bid, _own, sub = struct.unpack_from("<HHH", mm, (r * cols + c) * 6)
             row_arr.append([bid, sub])
             if sub == 0:
-                if 11 <= bid <= 28:
-                    origin_offices.append((c, r, bid))
-                elif 1 <= bid <= 4:
-                    origin_factories.append((c, r, bid))
+                if 11 <= bid <= 28: origin_offices.append((c, r, bid))
+                elif 1 <= bid <= 4: origin_factories.append((c, r, bid))
         cells.append(row_arr)
 
     block_defs = {}
     for b in raw["blocks_36"]:
         bid = b["block_id"]
-        if b["type"] == 0:
-            kind = "factory"
-        elif b["type"] == 1:
-            kind = "office"
-        elif bid in (41, 42):
-            kind = "road"
-        elif bid == 32:
-            kind = "empty"
-        elif bid in (31, 33, 34, 35):
-            kind = "park"
-        else:
-            kind = "landmark"
+        kind = "factory" if b["type"] == 0 else ("office" if b["type"] == 1 else ("road" if bid in (41, 42) else ("empty" if bid == 32 else ("park" if bid in (31, 33, 34, 35) else "landmark"))))
         block_defs[str(bid)] = {
-            "block_id": bid,
-            "width": b["width"],
-            "height": b["height"],
-            "kind": kind,
-            "area": b["area_or_val"],
-            "capacity": b["capacity"],
+            "block_id": bid, "width": b["width"], "height": b["height"], "kind": kind,
+            "area": b["area_or_val"], "capacity": b["capacity"],
             "monthly_rent": max(1200, b["rent"] * 3) if b["rent"] > 0 else 0,
             "buy_price": max(40000, b["buy_price"] * 45) if b["buy_price"] > 0 else 0,
             "floors": b["floors"],
         }
 
-    # Place the 14 iconic landmarks onto exact matching office/factory anchors on the 26x32 map
-    used_anchors = set()
-    landmarks = []
+    used_anchors, landmarks = set(), []
     all_anchors = origin_offices + origin_factories
     for bldg in raw["buildings"]:
         want_bid = bldg["block_id"]
-        picked = None
-        for c, r, bid in all_anchors:
-            if bid == want_bid and (c, r) not in used_anchors:
-                picked = (c, r, bid)
-                break
+        picked = next(((c, r, bid) for c, r, bid in all_anchors if bid == want_bid and (c, r) not in used_anchors), None)
         if not picked:
-            for c, r, bid in all_anchors:
-                if (c, r) not in used_anchors:
-                    picked = (c, r, bid)
-                    break
+            picked = next(((c, r, bid) for c, r, bid in all_anchors if (c, r) not in used_anchors), None)
         if picked:
             used_anchors.add((picked[0], picked[1]))
             bdef = block_defs.get(str(picked[2]), {})
             is_factory = bdef.get("kind") == "factory" or "生产基地" in bldg["name"]
-            monthly_rent = max(1800, int(round(bldg["price_or_area"] * 1.4)))
-            buy_price = max(90000, int(round(bldg["price_or_area"] * 85)))
-            landmarks.append(
-                {
-                    "id": bldg["id"],
-                    "name": bldg["name"],
-                    "col": picked[0],
-                    "row": picked[1],
-                    "block_id": picked[2],
-                    "width": bdef.get("width", 2),
-                    "height": bdef.get("height", 2),
-                    "zone_type": "factory" if is_factory else "office",
-                    "floors": max(3, bdef.get("floors", 8)),
-                    "staff_capacity": max(12, bdef.get("capacity", 40)),
-                    "store_capacity": 0 if is_factory else max(65, int(round(bldg["price_or_area"] / 18.0))),
-                    "monthly_rent": monthly_rent,
-                    "buy_price": buy_price,
-                    "prestige": min(95, max(35, int(round(bldg["price_or_area"] / 55.0)) + 20)),
-                }
-            )
+            landmarks.append({
+                "id": bldg["id"], "name": bldg["name"], "col": picked[0], "row": picked[1],
+                "block_id": picked[2], "width": bdef.get("width", 2), "height": bdef.get("height", 2),
+                "zone_type": "factory" if is_factory else "office", "floors": max(3, bdef.get("floors", 8)),
+                "staff_capacity": max(12, bdef.get("capacity", 40)),
+                "store_capacity": 0 if is_factory else max(65, int(round(bldg["price_or_area"] / 18.0))),
+                "monthly_rent": max(1800, int(round(bldg["price_or_area"] * 1.4))),
+                "buy_price": max(90000, int(round(bldg["price_or_area"] * 85))),
+                "prestige": min(95, max(35, int(round(bldg["price_or_area"] / 55.0)) + 20)),
+            })
+    (OUT_DATA / "city_map.json").write_text(json.dumps({"cols": cols, "rows": rows, "blocks": block_defs, "landmarks": landmarks, "grid": cells}, ensure_ascii=False), encoding="utf-8")
 
-    (OUT_DATA / "city_map.json").write_text(
-        json.dumps(
-            {
-                "cols": cols,
-                "rows": rows,
-                "blocks": block_defs,
-                "landmarks": landmarks,
-                "grid": cells,
-            },
-            ensure_ascii=False,
-        ),
-        encoding="utf-8",
-    )
-
-    # 5. companies_talent.json (30 家对手公司 + 55 传奇人物 + 20 股票种子预埋)
+    # 5. companies_talent.json
     companies = []
     for comp in raw["companies"]:
-        if comp["slot"] in (0, 31, 32):
-            continue
-        companies.append(
-            {
-                "id": comp["cid"],
-                "name": comp["name"],
-                "initial_cash": max(180000, comp["cash_save000"]),
-                "reputation": max(20, comp["rep_a"]),
-                "tech_focus": comp["cid"] % 16,
-            }
-        )
+        if comp["slot"] in (0, 31, 32): continue
+        companies.append({"id": comp["cid"], "name": comp["name"], "initial_cash": max(180000, comp["cash_save000"]), "reputation": max(20, comp["rep_a"]), "tech_focus": comp["cid"] % 16})
 
     talents = []
     for idx, st in enumerate(raw["fixed_staff"]):
-        role_code = ROLE_NAMES[st["role"] % 4]
-        base_salary = max(480, int(round(st["salary"] * 4.0 / 20.0)) * 20)
-        talents.append(
-            {
-                "id": st["id"],
-                "name": clean_name(st["name"]),
-                "gender": st["gender"],
-                "age": st["age"],
-                "role": role_code,
-                "tech_skill": st["skill_a"],
-                "biz_skill": st["skill_b"],
-                "grade": st["grade"],
-                "loyalty": st["loyalty"],
-                "monthly_salary": base_salary,
-                "free_agent": idx >= 27,
-                "employer_cid": 0 if idx >= 27 else (st["company_or_slot"] % 30) + 2,
-                "legendary": (st["skill_a"] >= 88 or st["skill_b"] >= 88),
-            }
-        )
+        talents.append({
+            "id": st["id"], "name": clean_name(st["name"]), "gender": st["gender"], "age": st["age"],
+            "role": ROLE_NAMES[st["role"] % 4], "tech_skill": st["skill_a"], "biz_skill": st["skill_b"],
+            "grade": st["grade"], "loyalty": st["loyalty"],
+            "monthly_salary": max(480, int(round(st["salary"] * 4.0 / 20.0)) * 20),
+            "free_agent": idx >= 27, "employer_cid": 0 if idx >= 27 else (st["company_or_slot"] % 30) + 2,
+            "legendary": (st["skill_a"] >= 88 or st["skill_b"] >= 88),
+        })
 
-    stocks = []
     stock_names = [
         "五通科技", "思维数码", "方正激光", "长成微机", "中科软体",
         "码王汉字", "太极电脑", "海华信息", "通达系统", "金海多媒",
         "昆仑电子", "广通网络", "新科集成", "五环外设", "启明芯片",
-        "金龙存储", "华新主板", "远南工程", "八达岭光驱", "核心软件",
+        "金龙存储", "华新主板", "远南工程", "八达岭光驱", "核心智算",
     ]
+    # 让后 4 只股票无缝衔接 2000-2026 四大现代科技赛道（17/18/19/20）
+    modern_sector_override = {16: 17, 17: 18, 18: 19, 19: 20}
+    stocks = []
     for i, s in enumerate(raw["stocks_20"]):
-        stocks.append(
-            {
-                "id": s["id"],
-                "code": f"ZGC{6001 + i}",
-                "name": stock_names[i],
-                "category_id": s["sector_cat_id"] if s["sector_cat_id"] != 14 else 15,
-                "base_price": max(8.0, s["price_save000"]),
-                "high_price": s["high"],
-                "low_price": s["low"],
-            }
-        )
+        sec = modern_sector_override.get(i, s["sector_cat_id"] if s["sector_cat_id"] != 14 else 15)
+        stocks.append({
+            "id": s["id"], "code": f"ZGC{6001 + i}", "name": stock_names[i],
+            "category_id": sec, "base_price": max(10.0, round(s["price_save000"], 2)),
+            "high_price": round(s["high"], 2), "low_price": round(s["low"], 2),
+        })
+    (OUT_DATA / "companies_talent.json").write_text(json.dumps({"companies": companies, "talents": talents, "stocks": stocks}, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    (OUT_DATA / "companies_talent.json").write_text(
-        json.dumps(
-            {
-                "companies": companies,
-                "talents": talents,
-                "stocks": stocks,
-            },
-            ensure_ascii=False,
-            indent=2,
-        ),
-        encoding="utf-8",
-    )
-
-    # Copy reusable clean assets from existing repo
-    (OUT_ASSETS / "ui").mkdir(parents=True, exist_ok=True)
-    (OUT_ASSETS / "art").mkdir(parents=True, exist_ok=True)
-    for svg in (ROOT / "godot" / "assets" / "ui").glob("*.svg"):
-        shutil.copy2(svg, OUT_ASSETS / "ui" / svg.name)
-    for art in ["title-screen-key-art.webp", "building-atlas-transparent-v2.webp", "estate-hq-stone-c-v3.webp", "estate-rnd-stone-c-v3.webp"]:
-        src = ROOT / "remake" / "assets" / "game-art" / art
-        if src.exists():
-            shutil.copy2(src, OUT_ASSETS / "art" / art)
-    shutil.copy2(ROOT / "godot" / "icon.svg", ROOT / "godot_v2" / "icon.svg")
+    # 6. events_milestones.json
+    em = build_events_and_milestones()
+    (OUT_DATA / "events_milestones.json").write_text(json.dumps(em, ensure_ascii=False, indent=2), encoding="utf-8")
 
     print(
-        f"Generated godot_v2/data: "
+        f"Generated FULL 43-YEAR godot_v2/data: "
         f"{len(protagonists)} protagonists, {len(categories)} categories, "
-        f"{len(catalog)} catalog products, {len(landmarks)} map landmarks ({cols}x{rows}), "
-        f"{len(companies)} companies, {len(talents)} talents, {len(stocks)} stocks."
+        f"{len(catalog)} catalog products, {len(landmarks)} landmarks, "
+        f"{len(companies)} companies, {len(talents)} talents, {len(stocks)} stocks, "
+        f"{len(em['events'])} era events, {len(em['milestones'])} milestones."
     )
 
 

@@ -17,7 +17,11 @@ static func available_candidates(state: GameState, data: DataLoader) -> Array:
 		var copy: Dictionary = t.duplicate(true)
 		var is_free: bool = bool(t.get("free_agent", true))
 		var sal: int = int(t.get("monthly_salary", 600))
-		copy["poach_fee"] = 0 if is_free else sal * 6
+		var raw_poach: int = 0 if is_free else sal * 6
+		if raw_poach > 0 and state.poach_discount_ids.has(str(tid)):
+			raw_poach = int(round(float(raw_poach) * 0.5))
+			copy["poach_discounted"] = true
+		copy["poach_fee"] = raw_poach
 		out.append(copy)
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var fa: int = 1 if bool(a.get("free_agent", false)) else 0
@@ -49,7 +53,7 @@ static func hire_talent(state: GameState, data: DataLoader, talent_id: int, room
 	var t: Dictionary = data.talents_by_id[talent_id]
 	var is_free: bool = bool(t.get("free_agent", true))
 	var sal: int = int(t.get("monthly_salary", 600))
-	var fee: int = sal if is_free else sal * 6
+	var fee: int = sal if is_free else (sal * 3 if state.poach_discount_ids.has(str(talent_id)) else sal * 6)
 	if state.cash < fee:
 		return {"ok": false, "msg": "签约/挖角费用需 ¥%d，当前现金不足。" % fee}
 	state.cash -= fee

@@ -1,0 +1,228 @@
+class_name StockSim
+extends RefCounted
+
+const TRADE_FEE_RATE: float = 0.002
+
+
+static func init_stocks(state: GameState, data: DataLoader) -> void:
+	state.stocks.clear()
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = state.rng_seed + 4242
+	for s in data.stocks:
+		var base_p: float = maxf(10.0, float(s.get("base_price", 30.0)))
+		var hist: Array = []
+		var cur: float = base_p * rng.randf_range(0.86, 1.08)
+		for _i in range(8):
+			cur = clampf(cur * rng.randf_range(0.94, 1.07), maxf(4.0, float(s.get("low_price", 5.0))), maxf(base_p * 3.0, float(s.get("high_price", 300.0))))
+			hist.append(snappedf(cur, 0.01))
+		var final_p: float = float(hist[hist.size() - 1])
+		var prev_p: float = float(hist[hist.size() - 2])
+		state.stocks.append({
+			"id": int(s.get("id", 0)),
+			"code": String(s.get("code", "ZGC6001")),
+			"name": String(s.get("name", "科技股")),
+			"category_id": int(s.get("category_id", 0)),
+			"price": final_p,
+			"prev_price": prev_p,
+			"high": maxf(final_p * 1.4, float(s.get("high_price", final_p * 2.0))),
+			"low": minf(final_p * 0.5, maxf(3.0, float(s.get("low_price", final_p * 0.3)))),
+			"history": hist,
+			"held_shares": 0,
+			"avg_cost": 0.0,
+			"sector_boost": 0.0,
+			"is_player": false,
+		})
+
+
+static func get_stock(state: GameState, stock_id: int) -> Dictionary:
+	for s in state.stocks:
+		if int(s.get("id", -1)) == stock_id:
+			return s
+	return {}
+
+
+static func buy_stock(state: GameState, stock_id: int, shares: int) -> Dictionary:
+	if shares <= 0:
+		return {"ok": false, "msg": "买入股数必须大于 0。"}
+	var st: Dictionary = get_stock(state, stock_id)
+	if st.is_empty():
+		return {"ok": false, "msg": "未找到该股票。"}
+	var price: float = float(st.get("price", 10.0))
+	var gross: float = price * float(shares)
+	var fee: int = maxi(10, int(round(gross * TRADE_FEE_RATE)))
+	var total_cost: int = int(round(gross)) + fee
+	if state.cash < total_cost:
+		return {"ok": false, "msg": "买入 %d 股需 ¥%d（含手续费 ¥%d），现金不足。" % [shares, total_cost, fee]}
+	state.cash -= total_cost
+	var old_sh: int = int(st.get("held_shares", 0))
+	var old_avg: float = float(st.get("avg_cost", 0.0))
+	var new_sh: int = old_sh + shares
+	st["avg_cost"] = snappedf(((float(old_sh) * old_avg) + gross) / float(new_sh), 0.01)
+	st["held_shares"] = new_sh
+	return {"ok": true, "msg": "买入【%s】%d 股（均价 ¥%.2f，总付 ¥%d）。" % [String(st["name"]), shares, float(st["avg_cost"]), total_cost]}
+
+
+static func sell_stock(state: GameState, stock_id: int, shares: int) -> Dictionary:
+	var st: Dictionary = get_stock(state, stock_id)
+	if st.is_empty():
+		return {"ok": false, "msg": "未找到该股票。"}
+	var held: int = int(st.get("held_shares", 0))
+	var sell_n: int = mini(held, shares)
+	if sell_n <= 0:
+		return {"ok": false, "msg": "当前未持有该股票。"}
+	var price: float = float(st.get("price", 10.0))
+	var avg: float = float(st.get("avg_cost", price))
+	var gross: float = price * float(sell_n)
+	var fee: int = maxi(10, int(round(gross * TRADE_FEE_RATE)))
+	var net_recv: int = maxi(0, int(round(gross)) - fee)
+	var pnl: int = int(round((price - avg) * float(sell_n))) - fee
+	state.cash += net_recv
+	state.stock_realized_profit += pnl
+	st["held_shares"] = held - sell_n
+	if int(st["held_shares"]) == 0:
+		st["avg_cost"] = 0.0
+	var sign_s: String = "+" if pnl >= 0 else ""
+	return {"ok": true, "msg": "卖出【%s】%d 股，到账 ¥%d（本次盈亏 %s¥%d）。" % [String(st["name"]), sell_n, net_recv, sign_s, pnl]}
+
+
+static func portfolio_unrealized_pnl(state: GameState) -> int:
+	var pnl: float = 0.0
+	for s in state.stocks:
+		var h: int = int(s.get("held_shares", 0))
+		if h > 0:
+			pnl += (float(s.get("price", 0.0)) - float(s.get("avg_cost", 0.0))) * float(h)
+	return int(round(pnl))
+
+
+static func max_bank_credit(state: GameState, data: DataLoader) -> int:
+	var nw: int = maxi(50000, state.net_worth(data))
+	var limit: int = clampi(int(round(float(nw) * 0.45)) + state.reputation * 2500, 100000, 15000000)
+	return maxi(0, limit - state.debt)
+
+
+static func take_bank_loan(state: GameState, data: DataLoader, amount: int) -> Dictionary:
+	if amount <= 0:
+		return {"ok": false, "msg": "贷款金额必须大于 0。"}
+	var avail: int = max_bank_credit(state, data)
+	if amount > avail:
+		return {"ok": false, "msg": "中关村银行当前最高可授信额度为 ¥%d。" % avail}
+	state.cash += amount
+	state.debt += amount
+	if state.debt_monthly_rate <= 0.001 or state.debt_monthly_rate > 0.01:
+		state.debt_monthly_rate = 0.0065
+	return {"ok": true, "msg": "获批中关村银行科技发展贷 ¥%d（月息 0.65%%），资金已到账。" % amount}
+
+
+static func ipo_requirements(state: GameState, data: DataLoader) -> Dictionary:
+	var nw: int = state.net_worth(data)
+	var ok_nw: bool = nw >= 3000000
+	var ok_rep: bool = state.reputation >= 60
+	var ok_prod: bool = state.own_products.size() >= 2
+	var ok_debt: bool = state.debt <= nw / 4
+	return {
+		"eligible": (not state.ipo_completed) and ok_nw and ok_rep and ok_prod and ok_debt,
+		"net_worth": nw,
+		"need_net_worth": 3000000,
+		"ok_nw": ok_nw,
+		"ok_rep": ok_rep,
+		"ok_prod": ok_prod,
+		"ok_debt": ok_debt,
+	}
+
+
+static func execute_ipo(state: GameState, data: DataLoader) -> Dictionary:
+	if state.ipo_completed:
+		return {"ok": false, "msg": "贵公司已完成 IPO 上市！"}
+	var req: Dictionary = ipo_requirements(state, data)
+	if not bool(req["eligible"]):
+		return {"ok": false, "msg": "尚未满足上市条件（需净资产≥¥300万、声望≥60、自研≥2款且负债率低）。"}
+	var nw: int = int(req["net_worth"])
+	var raise_cash: int = clampi(int(round(float(nw) * 0.42)), 1500000, 25000000)
+	state.cash += raise_cash
+	state.ipo_completed = true
+	state.ipo_valuation = nw * 3
+	state.reputation = mini(100, state.reputation + 15)
+	# 在科创股市正式挂牌本公司股票（第 21 只）
+	var ipo_price: float = snappedf(clampf(float(nw) / 60000.0, 28.0, 220.0), 0.01)
+	state.stocks.insert(0, {
+		"id": 999,
+		"code": "ZGC8888",
+		"name": state.company_name.left(6) + "(本公司)",
+		"category_id": 0,
+		"price": ipo_price,
+		"prev_price": ipo_price,
+		"high": ipo_price * 2.5,
+		"low": ipo_price * 0.4,
+		"history": [ipo_price, ipo_price, ipo_price, ipo_price],
+		"held_shares": 10000,
+		"avg_cost": ipo_price * 0.5,
+		"sector_boost": 0.04,
+		"is_player": true,
+	})
+	EstateSim.refresh_office_tier(state)
+	return {"ok": true, "msg": "敲钟上市成功！募集发展资金 ¥%d，公司代码 ZGC8888 正式挂牌！" % raise_cash, "raised": raise_cash}
+
+
+static func boost_sector(state: GameState, category_id: int, delta_boost: float) -> void:
+	for s in state.stocks:
+		if int(s.get("category_id", -1)) == category_id:
+			s["sector_boost"] = clampf(float(s.get("sector_boost", 0.0)) + delta_boost, -0.25, 0.35)
+
+
+static func settle_monthly_stocks(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array) -> void:
+	if state.stocks.is_empty():
+		init_stocks(state, data)
+	var dividend_total: int = 0
+	for s in state.stocks:
+		var old_p: float = float(s.get("price", 20.0))
+		s["prev_price"] = old_p
+		var cat_id: int = int(s.get("category_id", 0))
+		var drift: float = 0.008 # 长期科技成长慢牛基调
+		# 时代浪潮对相应赛道的景气拉动
+		if state.year >= 2000 and cat_id == 17:
+			drift += 0.022
+		elif state.year >= 2008 and cat_id == 18:
+			drift += 0.025
+		elif state.year >= 2013 and cat_id == 19:
+			drift += 0.024
+		elif state.year >= 2020 and cat_id == 20:
+			drift += 0.030
+		elif bool(s.get("is_player", false)):
+			var net_d: int = int(state.last_month_summary.get("net_delta", 0))
+			drift += 0.028 if net_d > 0 else -0.015
+
+		var sec_b: float = float(s.get("sector_boost", 0.0))
+		drift += sec_b * 0.45
+		s["sector_boost"] = sec_b * 0.65 # 景气冲击逐月衰减
+
+		# 均值回归防止 43 年价格数值爆炸或跌穿地板
+		var lo_b: float = maxf(4.0, float(s.get("low", 6.0)))
+		var hi_b: float = maxf(lo_b * 6.0, float(s.get("high", 260.0)) * (1.0 + float(state.turn_index) / 240.0))
+		if old_p > hi_b * 0.85:
+			drift -= 0.045
+		elif old_p < lo_b * 1.35:
+			drift += 0.04
+
+		var chg: float = clampf(drift + rng.randf_range(-0.095, 0.105), -0.18, 0.22)
+		var new_p: float = snappedf(clampf(old_p * (1.0 + chg), lo_b, hi_b), 0.01)
+		s["price"] = new_p
+		var hist: Array = s.get("history", [])
+		hist.append(new_p)
+		if hist.size() > 24:
+			hist.remove_at(0)
+		s["history"] = hist
+
+		# 每年 12 月向持股玩家派发 2.5% 年度股息红利
+		if state.month == 12 and int(s.get("held_shares", 0)) > 0:
+			dividend_total += int(round(float(int(s["held_shares"])) * new_p * 0.025))
+
+	if dividend_total > 0:
+		state.cash += dividend_total
+		state.stock_realized_profit += dividend_total
+		events.append({
+			"type": "stock_dividend",
+			"room": "boss",
+			"title": "年度科技股分红",
+			"amount": dividend_total,
+			"text": "年末持股分红到账 ¥%d！" % dividend_total,
+		})

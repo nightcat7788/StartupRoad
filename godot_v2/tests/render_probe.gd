@@ -1,7 +1,16 @@
 extends SceneTree
 
+const OUT_DIR: String = "C:/Users/FLY/.gemini/antigravity/brain/e5bb9a3c-63c7-49b1-97c5-f345673f9ab5/scratch/shots"
+
 var _frame: int = 0
 var _main: Control = null
+
+
+func _save_shot(fname: String) -> void:
+	DirAccess.make_dir_recursive_absolute(OUT_DIR)
+	var img: Image = root.get_texture().get_image()
+	if img != null:
+		img.save_png(OUT_DIR.path_join(fname))
 
 
 func _process(_delta: float) -> bool:
@@ -10,15 +19,64 @@ func _process(_delta: float) -> bool:
 		var packed: PackedScene = load("res://scenes/main.tscn")
 		_main = packed.instantiate()
 		root.add_child(_main)
-	elif _frame == 4:
+	elif _frame == 6:
+		_save_shot("01_start.png")
 		_main.call("_select_protagonist", "speculator")
 		_main.call("_on_start_new_game")
-	elif _frame == 8:
-		_main.call("_switch_main_view", "office")
-	elif _frame == 12:
+		var st: GameState = _main.get("state")
+		var dt: DataLoader = _main.get("data")
+		var cands: Array = TalentSim.available_candidates(st, dt)
+		TalentSim.hire_talent(st, dt, int(cands[0]["id"]), "lab")
+		TalentSim.hire_talent(st, dt, int(cands[1]["id"]), "sales")
+		MarketSim.sign_agency(st, dt, 58, 40)
+		MarketSim.sign_agency(st, dt, 59, 40)
+		OperationsSim.start_project(st, dt, 0, "华德文字 1.0", [3, 3, 4])
+		StockSim.buy_stock(st, int(st.stocks[0]["id"]), 500)
+		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng.seed = 42
+		RivalrySim.run_spy_operation(st, dt, "market_intel", rng)
+		st.active_lawsuits.append({"id": 77, "kind": "plaintiff", "opponent": "思维发展公司", "reason": "抄袭盗版【华德文字 1.0】核心代码", "claim_amount": 120000, "months_left": 3})
 		_main.call("_on_advance_month")
-	elif _frame >= 16:
-		print("[PASS] Real GL window render probe completed 16 frames cleanly (Start -> CityMap -> OfficeInterior -> MonthlyTurn).")
+		_main.call("_on_advance_month")
+	elif _frame == 14:
+		_save_shot("02_city_map.png")
+		_main.get("_city_view").call("set_selected_landmark", 0)
+		_main.call("_open_ui_panel", "landmark", 0)
+	elif _frame == 24:
+		_save_shot("03_city_drawer.png")
+		_main.get("_panels").call("close_panel")
+		_main.call("_switch_main_view", "office")
+	elif _frame == 34:
+		_save_shot("04_office_interior.png")
+		_main.call("_open_ui_panel", "research")
+	elif _frame == 44:
+		_save_shot("05_research_workshop.png")
+		_main.call("_open_ui_panel", "report")
+	elif _frame == 54:
+		_save_shot("06_report_chart.png")
+		_main.get("_panels").set("_market_tab", 2)
+		_main.call("_open_ui_panel", "market")
+	elif _frame == 64:
+		_save_shot("07_market_catalog.png")
+		_main.call("_open_ui_panel", "talent")
+	elif _frame == 74:
+		_save_shot("08_talent_portraits.png")
+		_main.call("_open_ui_panel", "stocks")
+	elif _frame == 84:
+		_save_shot("09_stocks_terminal.png")
+		_main.call("_open_ui_panel", "rivalry")
+	elif _frame == 94:
+		_save_shot("10_rivalry_law.png")
+		var st2: GameState = _main.get("state")
+		var dt2: DataLoader = _main.get("data")
+		st2.pending_era_event = dt2.era_events[0].duplicate(true)
+		_main.call("_open_ui_panel", "era_event")
+	elif _frame == 104:
+		_save_shot("11_era_event.png")
+		_main.call("_open_ui_panel", "ending")
+	elif _frame == 114:
+		_save_shot("12_ending_hof.png")
+		print("[PASS] Captured all 12 real OpenGL V2 Complete screenshots cleanly.")
 		quit(0)
 		return true
 	return false

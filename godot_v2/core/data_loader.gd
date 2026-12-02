@@ -22,6 +22,9 @@ var talents: Array = []
 var talents_by_id: Dictionary = {}
 var stocks: Array = []
 
+var era_events: Array = []
+var milestones: Array = []
+
 
 static func load_all(base_dir: String = "res://data") -> DataLoader:
 	var loader: DataLoader = DataLoader.new()
@@ -55,6 +58,10 @@ static func load_all(base_dir: String = "res://data") -> DataLoader:
 	for item in loader.talents:
 		loader.talents_by_id[int(item.get("id", -1))] = item
 	loader.stocks = ct_json.get("stocks", [])
+
+	var em_json: Dictionary = _read_json(base_dir.path_join("events_milestones.json"))
+	loader.era_events = em_json.get("events", [])
+	loader.milestones = em_json.get("milestones", [])
 	return loader
 
 

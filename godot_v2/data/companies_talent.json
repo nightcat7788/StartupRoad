@@ -1187,7 +1187,7 @@
       "id": 16,
       "code": "ZGC6017",
       "name": "华新主板",
-      "category_id": 7,
+      "category_id": 17,
       "base_price": 46.93,
       "high_price": 80.2,
       "low_price": 8.02
@@ -1196,7 +1196,7 @@
       "id": 17,
       "code": "ZGC6018",
       "name": "远南工程",
-      "category_id": 2,
+      "category_id": 18,
       "base_price": 173.6,
       "high_price": 350.2,
       "low_price": 35.2
@@ -1205,7 +1205,7 @@
       "id": 18,
       "code": "ZGC6019",
       "name": "八达岭光驱",
-      "category_id": 1,
+      "category_id": 19,
       "base_price": 63.03,
       "high_price": 210.0,
       "low_price": 21.0
@@ -1213,8 +1213,8 @@
     {
       "id": 19,
       "code": "ZGC6020",
-      "name": "核心软件",
-      "category_id": 2,
+      "name": "核心智算",
+      "category_id": 20,
       "base_price": 145.37,
       "high_price": 160.0,
       "low_price": 16.0

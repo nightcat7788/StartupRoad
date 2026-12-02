@@ -20,8 +20,9 @@ static func create_new_game(
 	st.reputation = int(p.get("reputation", 14))
 	st.rd_bonus = float(p.get("rd_bonus", 0.0))
 	st.sales_bonus = float(p.get("sales_bonus", 0.0))
+	st.peak_net_worth = st.cash - st.debt
 
-	# 开局默认在中关村租下起步初创点（刘氏写字楼或第 1 座地标楼，免押金赠送首月）
+	# 开局默认在中关村租下起步初创点
 	var starter_lm: Dictionary = data.landmarks_by_id.get(1, data.landmarks[0] if not data.landmarks.is_empty() else {})
 	if not starter_lm.is_empty():
 		st.owned_sites.append({
@@ -38,7 +39,6 @@ static func create_new_game(
 			"rd_speed_bonus": 0.05,
 		})
 
-	# 初始化 30 家中关村竞品状态
 	for c in data.companies:
 		st.rivals.append({
 			"id": int(c.get("id", 0)),
@@ -47,6 +47,8 @@ static func create_new_game(
 			"reputation": int(c.get("reputation", 25)),
 			"tech_focus": int(c.get("tech_focus", 0)),
 		})
+
+	StockSim.init_stocks(st, data)
 	return st
 
 
@@ -64,7 +66,7 @@ static func repay_debt(state: GameState, amount: int) -> Dictionary:
 
 
 static func advance_month(state: GameState, data: DataLoader) -> Array:
-	if state.bankrupt:
+	if state.bankrupt or state.completed_43_years or state.retired:
 		return []
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = state.rng_seed + state.turn_index * 7919 + 17
@@ -72,37 +74,60 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	var cash_before: int = state.cash
 	var events: Array = []
 
-	# 1. 市场销售与订单生成
+	# 1. 市场销售与订单生成（含时代/情报临时景气加成）
 	var mkt: Dictionary = MarketSim.settle_monthly_market(state, data, rng, events)
+	if state.temp_sales_months > 0:
+		state.temp_sales_months -= 1
+		if state.temp_sales_months <= 0:
+			state.temp_sales_boost = 0.0
 
 	# 2. 研发项目推进与新品上市
 	OperationsSim.settle_monthly_research(state, data, rng, events)
 
-	# 3. 固定运营支出（工资 + 写字楼月租 + 债务利息）
+	# 3. 科创股市波动与年终分红
+	StockSim.settle_monthly_stocks(state, data, rng, events)
+
+	# 4. 固定运营支出（工资 + 写字楼月租 + 债务利息 + 法务防火墙）
 	var payroll: int = TalentSim.total_monthly_payroll(state)
 	var rent: int = EstateSim.total_monthly_rent(state)
 	var interest: int = int(round(float(state.debt) * state.debt_monthly_rate)) if state.debt > 0 else 0
 	var fixed_cost: int = payroll + rent + interest
 	state.cash -= fixed_cost
 
+	var shield_cost: int = RivalrySim.settle_monthly_rivalry(state, rng, events)
+	fixed_cost += shield_cost
+
 	events.append({
 		"type": "fixed_expense",
 		"room": "finance",
 		"title": "月度固定支出",
 		"amount": -fixed_cost,
-		"text": "工资 ¥%d + 房租 ¥%d + 利息 ¥%d = -¥%d" % [payroll, rent, interest, fixed_cost],
+		"text": "工资 ¥%d + 房租 ¥%d + 利息/法务 ¥%d = -¥%d" % [payroll, rent, interest + shield_cost, fixed_cost],
 	})
 
-	# 4. 员工忠诚度与竞品演进
+	# 5. 员工忠诚度与竞品演进
 	TalentSim.settle_monthly_loyalty(state, rng, events)
 	_step_rivals(state, data, rng, events)
 
-	# 5. 推进日期 & 检查新品货架解锁提示
+	# 6. 推进日期 & 检查新品货架解锁、时代大事件与 43 年圆满收官
 	state.turn_index += 1
 	state.month += 1
 	if state.month > 12:
 		state.month = 1
 		state.year += 1
+
+	if state.year > 2026:
+		state.year = 2026
+		state.month = 12
+		state.completed_43_years = true
+		events.append({
+			"type": "era_complete",
+			"room": "boss",
+			"title": "四十三载中关村传奇圆满收官！",
+			"text": "1984—2026 完整四十三载中国科技史已走完，请查收名人堂终局评价！",
+		})
+	else:
+		ProgressionSim.check_era_events(state, data, events)
 
 	for p in data.catalog_products:
 		if int(p.get("release_month", -1)) == state.turn_index:
@@ -110,21 +135,22 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 				"type": "catalog_unlock",
 				"room": "sales",
 				"title": "时代新品上架",
-				"text": "新硬件/软件【%s】（进货价 ¥%d）已登陆中关村货架！" % [String(p.get("name", "")), int(p.get("cost_price", 0))],
+				"text": "新产品【%s】（进货价 ¥%d）已登陆中关村货架！" % [String(p.get("name", "")), int(p.get("cost_price", 0))],
 			})
 			break
 
 	EstateSim.refresh_office_tier(state)
+	ProgressionSim.check_milestones(state, data, events)
 
 	var net_delta: int = state.cash - cash_before
 	state.total_profit += net_delta
-	if state.cash < -120000:
+	if state.cash < -200000 and state.stock_portfolio_value() < 100000:
 		state.bankrupt = true
 		events.append({
 			"type": "bankrupt",
 			"room": "boss",
 			"title": "资金链断裂",
-			"text": "公司现金跌破 ¥-120,000，中关村创业遗憾告终。",
+			"text": "公司现金跌破 ¥-200,000，中关村创业遗憾告终。",
 		})
 
 	var summary: Dictionary = {
@@ -134,7 +160,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		"units": int(mkt.get("units", 0)),
 		"payroll": payroll,
 		"rent": rent,
-		"interest": interest,
+		"interest": interest + shield_cost,
 		"fixed_cost": fixed_cost,
 		"net_delta": net_delta,
 		"cash_end": state.cash,
@@ -154,9 +180,9 @@ static func _step_rivals(state: GameState, data: DataLoader, rng: RandomNumberGe
 		return
 	var active_idx: int = rng.randi_range(0, state.rivals.size() - 1)
 	var rv: Dictionary = state.rivals[active_idx]
-	var delta: int = rng.randi_range(-15000, 42000)
+	var delta: int = rng.randi_range(-15000, 48000)
 	rv["cash"] = maxi(50000, int(rv.get("cash", 200000)) + delta)
-	if state.turn_index % 4 == 0 and delta > 20000:
+	if state.turn_index % 6 == 0 and delta > 25000:
 		var cat: Dictionary = data.categories_by_id.get(int(rv.get("tech_focus", 0)), {})
 		events.append({
 			"type": "rival_news",
