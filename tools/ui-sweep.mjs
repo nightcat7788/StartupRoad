@@ -180,7 +180,9 @@ try {
   console.log('\n>>> 推进到中局状态');
   await send('Emulation.setDeviceMetricsOverride', {width: 1280, height: 900, deviceScaleFactor: 1, mobile: false});
   await wait(200);
-  const TARGET_MONTHS = 96;
+  // 纯空转基线在第 75 个月会资金耗尽破产（见 long-run-balance-test）；推进 48 个月（4 年进入 1988 中局）
+  // 既可让年代/报表/年度评选充分长出历史记录，又保留充足现金供下方真实业务 API 造出员工与三轨在售产品。
+  const TARGET_MONTHS = 48;
   const advanced = await evaluate(`(async()=>{
     const sleep=ms=>new Promise(r=>setTimeout(r,ms));
     const start=GameRemake.state().months;

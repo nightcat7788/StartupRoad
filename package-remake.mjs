@@ -47,7 +47,9 @@ export async function stageRemake(destination,version=defaultVersion){
     }
   }
   await scan(destination);
-  await writeFile(join(destination,'release-info.json'),JSON.stringify({version,source:'remake',entry:'index.html',files:hashes},null,2)+'\n');
+  let commit=null;
+  try{commit=execFileSync('git',['rev-parse','--short','HEAD'],{cwd:root,encoding:'utf8'}).trim()||null}catch(_){}
+  await writeFile(join(destination,'release-info.json'),JSON.stringify({version,commit,source:'remake',entry:'index.html',files:hashes},null,2)+'\n');
   return destination;
 }
 

@@ -623,3 +623,202 @@ body:has(#dialog-mask:not([hidden])) {
   .report-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 .report-merged-block{margin-top:14px}
+.era-act-pill{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;background:#e6f1ff;color:#0a4ca8;font-size:12px;font-weight:700;white-space:nowrap}
+.origin-perk-banner{margin:0 0 10px;padding:8px 12px;border:1px solid #bfd8f5;border-left:3px solid #1668d4;border-radius:7px;background:#f2f8ff;color:#123d73;font-size:12px;line-height:1.5}
+.hof-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;padding:12px}
+.hof-card{padding:11px 12px;border:1px solid #d7e4f2;border-radius:8px;background:#f9fcff}
+.hof-card header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;align-items:baseline}
+.hof-card header b{color:#0a3d90;font-size:14px}
+.hof-card header span{color:var(--muted);font-size:12px}
+.hof-stats{display:flex;flex-wrap:wrap;gap:10px;margin:7px 0;font-size:12px;color:#4a6585}
+.hof-stats b{color:#0b2f66}
+.hof-card p{margin:0;color:#355070;font-size:12px;line-height:1.55}
+.dossier-review-quote{margin:8px 0 0;padding:6px 10px;border-left:3px solid #1668d4;background:#f3f8ff;border-radius:4px;color:#1b4275;font-size:12px;line-height:1.5}
+.btn-safe-deliver{margin-left:auto;padding:5px 11px;border:1px solid #0e5cc2;border-radius:6px;background:#1668d4;color:#fff;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.btn-safe-deliver:hover{background:#0e56b5}
+/* 五幕年代视觉微调（2026-12-01）：随 1984–2026 年代切换顶栏与时代徽章强调色，保持高对比度可读性 */
+body[data-era-act="1"]{--era-accent:#8f5a20;--era-pill-bg:#fff4e2;--era-pill-fg:#78450f}
+body[data-era-act="2"]{--era-accent:#0f6a8b;--era-pill-bg:#e6f6fc;--era-pill-fg:#0b526d}
+body[data-era-act="3"]{--era-accent:#1668d4;--era-pill-bg:#e6f1ff;--era-pill-fg:#0a4ca8}
+body[data-era-act="4"]{--era-accent:#16794b;--era-pill-bg:#e7f7ef;--era-pill-fg:#0d5c38}
+body[data-era-act="5"]{--era-accent:#5246c9;--era-pill-bg:#eeecff;--era-pill-fg:#392ea3}
+body[data-era-act] .topbar{border-bottom:2px solid var(--era-accent,#1668d4)}
+body[data-era-act] .era-act-pill{background:var(--era-pill-bg,#e6f1ff);color:var(--era-pill-fg,#0a4ca8)}
+body[data-era-act] .timeline-track .current{background:var(--era-accent,#1668d4)}
+/* 实机巡检细节打磨（2026-12-01）：防止开局存档卡标签断字、设置音频行换行不齐、托管按钮错行 */
+.start-slot-copy dl dt{white-space:nowrap;flex-shrink:0}
+.automation-actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
+.automation-actions button{width:auto;min-height:40px;padding:0 14px}
+@media(min-width:761px){
+  .setting-sound{flex-wrap:nowrap;flex-shrink:0}
+  .sound-slider{min-width:170px}
+}
+/* 自研深化（2026-12-01）：项目主创条 / 赛道专属研发动态 / 灵感爆发 / 时代标杆研发图鉴 */
+.codex-entry-btn{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;margin:0 0 12px;padding:10px 13px;border:1px solid #d7b25a;border-radius:8px;background:linear-gradient(90deg,#fffaf0,#fff3d6);color:#7a4e05;font-weight:900;cursor:pointer}
+.codex-entry-btn:hover{border-color:#be8e25;background:#ffefc7}
+.codex-entry-btn b{padding:2px 8px;border-radius:999px;background:#f7df9d;color:#663e00;font-size:12px}
+.codex-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;max-height:58vh;overflow:auto;padding:4px 2px}
+.codex-card{padding:11px 12px;border:1px solid #d5e2f0;border-radius:8px;background:#f8fbff}
+.codex-card.discovered{border-color:#d8b35e;background:#fffbf0}
+.codex-card.locked{opacity:.72}
+.codex-card header{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.codex-card header b{color:#174a8b;font-size:13px}
+.codex-card.discovered header b{color:#8a5600}
+.codex-card header span{color:var(--muted);font-size:11px;white-space:nowrap}
+.codex-formula{margin:6px 0;font-size:12px;font-weight:700;color:#2c5686}
+.codex-card p{margin:0;font-size:12px;color:#4a6585;line-height:1.5}
+.combo-hit-banner{grid-column:1/-1;display:flex;align-items:flex-start;gap:10px;margin-top:8px;padding:10px 12px;border:1px dashed #d6a43a;border-radius:8px;background:#fffaf0;color:#7a4e05}
+.combo-hit-banner.discovered{border-style:solid;border-color:#cf9a29;background:linear-gradient(90deg,#fff7df,#fffdf5)}
+.combo-hit-banner>span{font-size:18px;line-height:1.2;color:#c98a00}
+.combo-hit-banner b{display:block;font-size:13px;color:#784a00}
+.combo-hit-banner small{display:block;margin-top:2px;font-size:12px;color:#6c5328;line-height:1.45}
+.project-leader-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:12px 0;padding:11px 13px;border:1px solid #c9ddf2;border-radius:8px;background:#f5faff}
+.project-leader-bar.tier-perfect{border-color:#69b997;background:#effbf5}
+.project-leader-bar.tier-strong{border-color:#7fb2eb;background:#f0f7ff}
+.project-leader-bar>div{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-width:0}
+.leader-pill{padding:2px 8px;border-radius:999px;background:#dcecff;color:#0a4ca8;font-size:11px;font-weight:900}
+.project-leader-bar.tier-perfect .leader-pill{background:#d4f4e4;color:#086c45}
+.project-leader-bar b{color:#0a3d90;font-size:14px}
+.project-leader-bar small{color:#486587;font-size:12px}
+.leader-switch-label{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:#244a80}
+.leader-switch-label select{min-height:36px;max-width:260px;padding:4px 8px;border:1px solid #a9c7e8;border-radius:6px;background:#fff;color:#0a3d90;font-size:12px}
+.studio-event-card{margin:12px 0;padding:13px;border:1px solid #e6b85c;border-left:4px solid #d98e16;border-radius:8px;background:#fffcf4}
+.studio-event-card header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-bottom:6px}
+.studio-event-card h3{margin:0;color:#7a4700;font-size:15px}
+.studio-event-card header small{margin-left:auto;color:#7d6640;font-size:11px}
+.studio-event-card p{margin:0 0 10px;color:#4f412a;font-size:13px;line-height:1.55}
+.studio-event-opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.studio-event-opt{display:grid;gap:4px;min-height:64px;padding:10px 12px;border:1px solid #d6b672;border-radius:7px;background:#fff;text-align:left;cursor:pointer}
+.studio-event-opt:hover:not(:disabled){border-color:#1668d4;background:#f4f9ff}
+.studio-event-opt:disabled{opacity:.55;cursor:not-allowed}
+.studio-event-opt b{color:#0a3d90;font-size:13px}
+.studio-event-opt small{color:#556e8c;font-size:12px;line-height:1.4}
+.studio-event-opt em{font-style:normal;color:#995c00;font-size:11px;font-weight:700}
+.digest-row.eureka{border-color:#e5c063;background:#fffbf0}
+.eureka-chip{background:#ffefc2!important;color:#804b00!important;font-weight:900}
+.agency-owned-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.btn-agency-restock-all{min-height:38px;padding:0 13px;border:1px solid #0e5cc2;border-radius:6px;background:#1668d4;color:#fff;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.btn-agency-restock-all:hover{background:#0e56b5}
+.ceo-salary-presets{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0}
+.ceo-preset-btn{display:grid;gap:3px;min-height:52px;padding:8px 6px;border:1px solid #c3d7ee;border-radius:7px;background:#f7fbff;color:#1b4d8e;text-align:center;cursor:pointer}
+.ceo-preset-btn b{font-size:12px;line-height:1.25}
+.ceo-preset-btn small{font-size:11px;color:#557296;font-weight:700}
+.ceo-preset-btn:hover{border-color:var(--blue);background:#eef6ff}
+.ceo-preset-btn.active{border-color:var(--blue);background:#1668d4;color:#fff}
+.ceo-preset-btn.active small{color:#dceeff}
+.ceo-salary-input-row{grid-template-columns:1fr;margin:10px 0 14px}
+.ceo-salary-dialog .dialog-warning{margin-bottom:14px}
+.delivery-list-panel .panel-title{flex-wrap:wrap;gap:6px 8px}
+.btn-restock-deliver{min-height:34px;padding:0 11px;border:1px solid #0e5cc2;border-radius:6px;background:#1668d4;color:#fff;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.btn-restock-deliver:hover{background:#0e56b5}
+.restock-deliver-table{margin:10px 0}
+.restock-deliver-skipped{margin:10px 0;padding:10px 12px;border:1px solid #e5cfa0;border-radius:7px;background:#fffaf0;color:#6e4b08;font-size:12px}
+.restock-deliver-skipped b{display:block;margin-bottom:4px}
+.restock-deliver-skipped ul{margin:0;padding-left:18px;display:grid;gap:3px}
+.ceo-profile{grid-template-columns:54px minmax(130px,1fr) minmax(300px,1.4fr) minmax(215px,.95fr)}
+.ceo-dev-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.ceo-dev-actions .ceo-salary-btn{border-color:#98bce6;background:#fff;color:var(--blue);white-space:nowrap;padding:6px 11px}
+.ceo-dev-actions .ceo-salary-btn:hover{border-color:var(--blue);background:#f0f7ff}
+.ceo-profile dl div{min-width:0}
+.ceo-exec-tag{display:block;margin-top:2px;font-size:11px;font-weight:700;color:#119668}
+.own-price-presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:12px 0}
+.own-price-dialog .dialog-warning{margin:8px 0 12px}
+.expo-banner-card{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:14px 16px;background:linear-gradient(105deg,#f3f8ff,#fff 70%)}
+.expo-banner-card.open{border-color:#69a9f0;background:linear-gradient(105deg,#e9f4ff,#fffaf0 80%)}
+.expo-banner-card header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:4px}
+.expo-banner-card h3{margin:0;font-size:16px;color:#0a3a8d}
+.expo-banner-card p{margin:0;font-size:12px;color:#4a6585;line-height:1.5}
+.expo-banner-actions button{min-height:42px;padding:0 16px;white-space:nowrap}
+.expo-dialog-head{margin-bottom:12px}
+.expo-dialog-head h2{margin:6px 0 4px}
+.expo-dialog-head p{margin:0;color:var(--muted);font-size:12px}
+.expo-tier-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.expo-tier-card{display:grid;gap:4px;padding:12px;border:1px solid #c5daf0;border-radius:8px;background:#f7fbff;text-align:left;cursor:pointer}
+.expo-tier-card b{font-size:14px;color:#0a3d90}
+.expo-tier-card strong{font-size:17px;color:#1668d4}
+.expo-tier-card small{font-size:12px;color:#3c5c84;font-weight:700}
+.expo-tier-card em{font-style:normal;font-size:11px;color:#5c7491;line-height:1.4}
+.expo-tier-card.active{border-color:#1668d4;background:#eaf3ff;box-shadow:0 0 0 2px rgba(22,104,212,.16)}
+.expo-products-section{margin:12px 0}
+.expo-products-section h3{margin:0 0 8px;font-size:13px;color:#174a8b}
+.expo-product-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+.expo-product-card{display:flex;align-items:flex-start;gap:8px;padding:9px 10px;border:1px solid #d0e0f2;border-radius:7px;background:#fff;cursor:pointer}
+.expo-product-card.selected{border-color:#1668d4;background:#f0f7ff}
+.expo-product-card input{margin-top:3px}
+.expo-product-card span{display:grid;gap:3px;min-width:0}
+.expo-product-card b{font-size:13px;color:#0a3a8d}
+.expo-product-card small{font-size:11px;color:#557090}
+.expo-bonus-list{margin:10px 0;padding:10px 12px;border:1px solid #bcd8f5;border-radius:7px;background:#f3f8ff;font-size:12px;color:#15437c}
+.expo-bonus-list b{display:block;margin-bottom:4px}
+.expo-bonus-list ul,.expo-history-box ul,.expo-result-orders ul{margin:0;padding-left:18px;display:grid;gap:4px}
+.expo-history-box{margin:12px 0;padding:10px 12px;border:1px solid var(--line);border-radius:7px;background:#fbfdff;font-size:12px}
+.expo-history-box h3{margin:0 0 6px;font-size:12px;color:#395a84}
+.expo-history-box li{display:flex;flex-wrap:wrap;gap:6px 10px;list-style:none}
+.expo-history-box ul{padding-left:0}
+.expo-result-orders{padding:12px 14px}
+.expo-result-orders ul{font-size:13px;color:#1e3f6e}
+.agency-cat-bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 14px;border-bottom:1px solid var(--line);background:#f9fcff}
+.agency-cat-chip{min-height:32px;padding:0 11px;border:1px solid #c7dbf0;border-radius:999px;background:#fff;color:#2b5386;font-size:12px;font-weight:700;cursor:pointer}
+.agency-cat-chip:hover{border-color:var(--blue);background:#f0f7ff}
+.agency-cat-chip.active{border-color:var(--blue);background:var(--blue);color:#fff}
+.agency-new-tag{display:inline-block;margin-left:4px;padding:1px 6px;border-radius:999px;background:#fff2cc;color:#8a5200;font-size:10px;font-style:normal;font-weight:900;vertical-align:1px}
+.agency-tier-strip{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin:0 0 8px;padding:6px 9px;border:1px solid #d5e4f5;border-radius:6px;background:#f7fbff;font-size:11px;color:#3d5d84}
+.agency-tier-strip.tier-2{border-color:#84b8ee;background:#edf6ff}
+.agency-tier-strip.tier-3{border-color:#d8b257;background:#fffaf0;color:#7a4e05}
+.agency-tier-strip b{color:#0a3d90;font-size:12px}
+.agency-tier-strip.tier-3 b{color:#8a5600}
+.agency-tier-strip small{width:100%;color:#667f9e;font-size:11px}
+.rival-tier-perk{display:block;margin-top:3px;font-size:11px;color:#2e5d96;line-height:1.4}
+.rival-deep-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.rival-deep-actions button{display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:8px;min-height:48px;padding:8px 10px;border:1px solid #c5daf0;border-radius:7px;background:#f7fbff;text-align:left;cursor:pointer}
+.rival-deep-actions button.ready:hover{border-color:#0f7a53;background:#effbf5}
+.rival-deep-actions button.locked{opacity:.78}
+.rival-deep-actions span{display:grid;place-items:center;width:30px;height:30px;border-radius:7px;background:#e6f6ef;color:#0f7a53;font-weight:900;font-size:13px}
+.rival-deep-actions b{display:grid;gap:2px;font-size:13px;color:#0a3d90}
+.rival-deep-actions small{font-size:11px;font-weight:600;color:#557090}
+.rival-deep-actions em{font-style:normal;font-size:11px;font-weight:700;color:#0f7a53;white-space:nowrap}
+.rival-deep-actions button.locked em{color:#6f849f}
+@media(max-width:760px){
+  .own-price-presets{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .expo-tier-grid{grid-template-columns:1fr}
+  .expo-banner-actions{width:100%}
+  .expo-banner-actions button{width:100%}
+  .agency-cat-chip{min-height:38px}
+  .rival-deep-actions{grid-template-columns:1fr}
+}
+.media-voices .fans-settle span{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px}
+.topbar>.company{min-width:0;padding:0 14px}
+.topbar>.company>div{min-width:0}
+.topbar>.company b{font-size:18px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topbar>.company small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.delivery-detail dl dt{white-space:nowrap}
+.restock-deliver-dialog .dialog-summary{overflow:hidden}
+/* 2026-12-02 1年实机试玩 UI 细节修复：报表周期下拉框居中、订单金额与状态徽章防挤压、阶段目标推荐卡对比度、批量续约操作栏 */
+.report-detail-toolbar label{white-space:nowrap;flex-shrink:0}
+.report-detail-toolbar select{height:38px;min-height:38px;line-height:36px;padding:0 26px 0 10px;box-sizing:border-box;font-size:12px}
+.delivery-order-row{grid-template-columns:26px minmax(96px,1fr) minmax(118px,1.2fr) minmax(94px,auto) auto;gap:10px}
+.batch-order-card{grid-template-columns:26px minmax(96px,1fr) minmax(120px,1.2fr) minmax(94px,auto) auto;gap:10px}
+.delivery-order-row strong,.batch-order-card strong{white-space:nowrap;font-variant-numeric:tabular-nums;text-align:right}
+.delivery-order-row .status,.batch-order-card .status{white-space:nowrap;justify-self:end}
+.guide-route-card.system-primary.recommended{border:2px solid var(--blue);background:linear-gradient(180deg,#eff7ff,#e3f1ff);color:#0a3b8e}
+.guide-route-card.system-primary.recommended span{color:#075feb}
+.guide-route-card.system-primary.recommended b{color:#082f74}
+.guide-route-card.system-primary.recommended small{color:#35598a}
+.guide-route-card.system-primary.recommended em{color:#0a4db8}
+.agency-expiry-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.agency-expiry-actions button.primary{border:0;background:var(--blue);color:#fff}
+@media(max-width:1100px){
+  .ceo-profile{grid-template-columns:54px minmax(0,1fr)}
+}
+@media(max-width:760px){
+  .studio-event-opts{grid-template-columns:1fr}
+  .leader-switch-label{width:100%}
+  .leader-switch-label select{flex:1;max-width:none;min-height:44px}
+  .agency-owned-actions{width:100%}
+  .agency-owned-actions button{flex:1;min-height:44px}
+  .agency-expiry-actions{width:100%}
+  .agency-expiry-actions button{flex:1;min-height:40px}
+  .report-detail-toolbar select{height:42px;min-height:42px;line-height:40px}
+  .ceo-salary-presets{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .delivery-list-panel .panel-title button{min-height:40px}
+}

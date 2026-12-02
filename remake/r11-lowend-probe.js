@@ -3,6 +3,7 @@
 // 用法：node r11-lowend-probe.js [--json]
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawn}=require('node:child_process'),{pathToFileURL}=require('node:url');
 const chromePath=require('./chrome-path.cjs');
+const {cleanupProfile}=require('./cdp-client.cjs');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const J=process.argv.includes('--json');
 const out={};
@@ -65,5 +66,6 @@ class CDP{constructor(url){this.id=0;this.pending=new Map();this.errors=[];this.
   }finally{
     try{c&&c.ws.close()}catch{}
     browser.kill();
+    await cleanupProfile(profile);
   }
 })().catch(e=>{if(J){out.fatal=String(e);console.log(JSON.stringify(out))}else{console.error('FATAL',e);process.exit(1)}});

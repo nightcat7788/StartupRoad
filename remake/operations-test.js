@@ -876,7 +876,9 @@ assert(resumeState.operations.project,'恢复后项目仍在进行');
   OperationsGame.settleAnnualAward(s,notes);
   assert.equal(s.operations.awards.length,2,'最佳 1 名 + 分赛道优秀 1 名');
   const best=s.operations.awards.filter(function(a){return a.tier==='best'})[0];
-  assert.equal(best.productId,'P-BEST','评分高者获年度最佳');
+  assert.equal(best.productId,'P-BEST','评分高者获年度最佳自研');
+  assert.ok(notes.some(function(n){return /年度自研评优/.test(n)&&/年度最佳自研产品/.test(n)}),'自研评优文案应与全行业年度最佳产品区分');
+  assert.equal(s.operations.products.filter(function(p){return p.id==='P-BEST'})[0].awardLabel,'1990 年度最佳自研产品');
   assert.equal(s.operations.products.filter(function(p){return p.id==='P-OLD'})[0].awardTier,undefined,'往年作品不参评');
   assert.ok(s.rep>repBefore,'获奖提升声望');
   assert.ok(s.market.awareness>awareBefore,'获奖提升知名度');
@@ -1219,3 +1221,92 @@ console.log('PASS gamepub 游戏平台分成 -3pp');
   assert.equal(proj.milestone,'testing','100% 进度解决技术瓶颈后应立即衔接测试验收');
 }
 console.log('PASS 自研深化：行业短评 / 产品名人堂 / 100% 即时衔接测试验收');
+
+// V2 授权抽成增量补结测试（2026-12-01）：渠道/门店销量在 MarketGame.settleMonth 入账后，
+// 补调 settleLicenseRoyalties 只扣增量、绝不重复扣费。
+{
+  const s={year:1992,month:6,months:101,cash:500000,rep:30,staff:1,ability:60,
+    operations:{products:[{id:'LIC1',name:'授权软件',type:'software',status:'active',price:1000,inventory:20,sold:10,revenue:10000,
+      licenseInbound:{rate:.05,signedMonth:95},salesHistory:[{date:'1992年6月',qty:10,revenue:10000}]}]},
+    market:{licenseRoyaltyHistory:[]}};
+  OperationsGame.ensure(s);
+  const cash0=s.cash;
+  assert.equal(OperationsGame.licenseRoyaltyQuote(s),500,'初结前应预估 10000×5%=500');
+  const d1=OperationsGame.settleLicenseRoyalties(s,[]);
+  assert.equal(d1,500,'首轮结算扣除 500');
+  assert.equal(s.cash,cash0-500);
+  // 同月重复调用不重复扣费
+  assert.equal(OperationsGame.settleLicenseRoyalties(s,[]),0,'同月无新增收入时补结必须为 0');
+  assert.equal(s.cash,cash0-500);
+  // 模拟 MarketGame.settleChannels 本月追加 20000 门店收入
+  s.operations.products[0].salesHistory.push({date:'1992年6月',qty:20,revenue:20000});
+  assert.equal(OperationsGame.licenseRoyaltyQuote(s),1000,'增量预览只算新增的 20000×5%=1000');
+  const d2=OperationsGame.settleLicenseRoyalties(s,[]);
+  assert.equal(d2,1000,'补结只扣增量 1000，总计 1500 = 30000×5%');
+  assert.equal(s.cash,cash0-1500);
+  assert.equal(s.market.licenseRoyaltyHistory.length,1,'同月合并为一条授权抽成账目');
+  assert.equal(s.market.licenseRoyaltyHistory[0].amount,1500,'当月汇总抽成为 1500');
+}
+console.log('PASS V2 授权抽成：支持月内渠道销量增量补结且防重复扣费');
+
+// V2.1 自研内容深化测试（2026-12-01）：主创任命与专长倍率 / 18 组时代标杆图鉴 / 赛道专属研发动态 / 灵感爆发
+{
+  // 1) 主创任命与专长倍率
+  const ls={version:2,company:'科研所测试',ceoName:'林远',year:1985,month:3,months:14,cash:600000,rep:30,staff:0,ability:0,current:null,history:[],messages:0};
+  EstateGame.ensure(ls);TalentGame.ensure(ls);OperationsGame.ensure(ls);
+  assert.ok(TalentGame.hire(ls,'C04').ok); // 中文办公软件研发专才
+  assert.ok(TalentGame.hireOrdinary(ls,'销售部').ok);
+  const specEmp=ls.talent.employees.find(e=>e.talent==='中文办公软件');
+  const salesEmp=ls.talent.employees.find(e=>e.dept==='销售部');
+  const synPerfect=OperationsGame.leaderSynergy(specEmp,{type:'software',platform:'desktop',theme:'documents'});
+  const synBase=OperationsGame.leaderSynergy(salesEmp,{type:'software',platform:'desktop',theme:'documents'});
+  assert.equal(synPerfect.tier,'perfect','专长匹配的研发部主创应为 perfect 档');
+  assert.ok(synPerfect.speedBoost>=0.16&&synPerfect.speedBoost<=0.25,'专长主创速度加成应在 16%-25%');
+  assert.equal(synBase.tier,'base','跨部门非专长主创应走基础带队不卡死');
+  // 立项指定销售为主创 → 研发期切换为专长主创，leaderBoost 立刻生效
+  assert.ok(OperationsGame.startProduct(ls,'中关村文字王','software',{theme:'documents',platform:'desktop',audience:'business',leaderId:salesEmp.id}).ok);
+  assert.equal(ls.operations.project.teamLeader,salesEmp.id,'立项应采纳指定主创');
+  assert.equal(OperationsGame.projectTeam(ls).leaderBoost.tier,'base');
+  assert.ok(OperationsGame.setProjectLeader(ls,specEmp.id).ok,'研发期应允许更换主创');
+  assert.equal(ls.operations.project.teamLeader,specEmp.id);
+  assert.equal(OperationsGame.projectTeam(ls).leaderBoost.tier,'perfect');
+
+  // 2) 18 组时代标杆配方与研发图鉴点亮
+  assert.equal(OperationsGame.benchmarkCombos.length,18,'应内置 18 组中关村时代标杆配方');
+  const cpHit=OperationsGame.conceptPreview('software',{theme:'documents',platform:'desktop',audience:'business'},1985,ls);
+  assert.ok(cpHit.combo&&cpHit.combo.id==='zgc_wps_office','文档处理+桌面应命中桌面文字处理标杆');
+  assert.equal(cpHit.combo.discovered,false,'首次发布前图鉴尚未点亮');
+  assert.equal(cpHit.combo.displayName,'待验证的时代标杆构想');
+  ls.operations.project.status='ready';ls.operations.project.progress=100;
+  const repBefore=ls.rep;
+  const rel=OperationsGame.release(ls,'quiet');
+  assert.ok(rel.ok);
+  assert.ok(ls.operations.discoveredCombos.includes('zgc_wps_office'),'发布后应永久点亮图鉴');
+  assert.equal(ls.rep,repBefore+2,'首次点亮标杆图鉴声望 +2');
+  const cpAfter=OperationsGame.conceptPreview('software',{theme:'documents',platform:'desktop',audience:'business'},1985,ls);
+  assert.equal(cpAfter.combo.discovered,true,'再次立项同配方应直接揭示真名');
+  assert.equal(cpAfter.combo.displayName,'桌面文字处理标杆');
+  const codex=OperationsGame.comboCodex(ls);
+  assert.equal(codex.filter(x=>x.discovered).length,1,'图鉴应记录已点亮 1 / 18');
+
+  // 3) 赛道专属研发动态：柔和二选一 + 忽略后次月自动按稳健项收尾不卡死
+  const es={version:2,company:'动态事件测试',ceoName:'林远',year:1985,month:3,months:14,cash:600000,rep:30,staff:0,ability:0,current:null,history:[],messages:0};
+  EstateGame.ensure(es);TalentGame.ensure(es);OperationsGame.ensure(es);
+  assert.ok(TalentGame.hire(es,'C04').ok);
+  assert.ok(OperationsGame.startProduct(es,'兼容机一号','hardware-pc',{theme:'office',platform:'desktop',audience:'business'}).ok);
+  // 验证手动响应二选一扣费与属性加成
+  const hwTpl=OperationsGame.studioEventDefs.hardware[0];
+  es.operations.project.studioEvent={id:hwTpl.id,title:hwTpl.title,desc:hwTpl.desc,options:hwTpl.options.map(o=>Object.assign({},o)),triggeredMonth:es.months};
+  const techBefore=es.operations.project.tech,cashBefore=es.cash;
+  const rEv=OperationsGame.resolveStudioEvent(es,0);
+  assert.ok(rEv.ok);
+  assert.equal(es.operations.project.studioEvent,null,'处理后应清空当前动态');
+  assert.ok(es.operations.project.tech>techBefore,'选择攻关方案应提升技术');
+  assert.ok(es.cash<cashBefore,'付费方案应真实扣款');
+  // 验证忽略动态不阻断月结，次月自动按稳健默认项收尾
+  es.operations.project.studioEvent={id:hwTpl.id,title:hwTpl.title,desc:hwTpl.desc,options:hwTpl.options.map(o=>Object.assign({},o)),triggeredMonth:es.months};
+  es.months++;es.month++;
+  OperationsGame.settleMonth(es);
+  assert.equal(es.operations.project.studioEvent,null,'跨月未处理的研发动态应自动按默认稳健项收尾不卡死');
+}
+console.log('PASS V2.1 自研内容深化：主创任命与专长倍率 / 18 组时代标杆图鉴 / 赛道专属动态与不阻塞月结');

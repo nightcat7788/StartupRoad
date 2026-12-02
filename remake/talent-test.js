@@ -682,3 +682,36 @@ console.log('PASS 旧档员工 ID：稀疏序列恢复 / 重号迁移 / 业务�
   TalentGame.payroll(s);TalentGame.arrears(s);TalentGame.retentionPreview&&TalentGame.retentionPreview(s,'E01');
   assert.equal(JSON.stringify(s.talent.employees.map(x=>x.id))+JSON.stringify(s.talent.training),before,'纯读调用（payroll/arrears）不得触发 ID 重编号（D-1）');
 }
+// CEO 月薪自主调节（0.5×—5× 基准、高管激励 +1 士气、跨年按比例联动）
+{
+  const s={year:1994,month:6,months:125,cash:200000,rep:30,estate:{lots:[]},talent:null};
+  TalentGame.ensure(s);
+  const b94=TalentGame.ceoSalaryBounds(s);
+  assert.equal(b94.baseline,TalentGame.salaryAtYear(220,1994),'1994 年 CEO 基准应与年度薪酬模型一致');
+  assert.equal(b94.execThreshold,b94.baseline*2,'高管激励门槛应为 2× 基准');
+  assert.equal(b94.max,b94.baseline*5,'上限应为 5× 基准');
+  assert(!TalentGame.ceoSalaryPreview(s,b94.min-10).ok,'低于 0.5× 下限应被拒绝');
+  assert(!TalentGame.ceoSalaryPreview(s,b94.max+10).ok,'高于 5× 上限应被拒绝');
+  assert(!TalentGame.ceoSalaryPreview(s,s.talent.ceo.salary).ok,'与当前相同月薪应提示不变');
+  const snapBefore=JSON.stringify(s);
+  const prevExec=TalentGame.ceoSalaryPreview(s,b94.execThreshold);
+  assert(prevExec.ok&&prevExec.moraleBonusAfter===1&&prevExec.ratio===2,'2× 预览应显示高管激励 +1');
+  assert.equal(JSON.stringify(s),snapBefore,'ceoSalaryPreview 必须纯只读无副作用');
+  // 对比实验：同初始状态，1× 基准 vs 2× 高管薪酬，正常发薪后士气应相差 +1
+  assert(TalentGame.hireOrdinary(s,'研发部').ok);
+  s.talent.employees[0].morale=70;s.talent.employees[0].traits=[];
+  const sExec=JSON.parse(JSON.stringify(s));
+  const res=TalentGame.setCeoSalary(sExec,b94.execThreshold);
+  assert(res.ok&&sExec.talent.ceo.salary===b94.execThreshold,'setCeoSalary 应更新 CEO 月薪');
+  assert.equal(TalentGame.payroll(sExec),sExec.talent.ceo.salary+sExec.talent.employees[0].salary,'payroll 应立即反映新 CEO 月薪');
+  const notesBase=TalentGame.settleMonth(s);
+  const notesExec=TalentGame.settleMonth(sExec);
+  assert(!notesBase.some(x=>x.includes('CEO 高管薪酬激励')),'默认 1× 基准不应触发高管激励');
+  assert(notesExec.some(x=>x.includes('CEO 高管薪酬激励')),'2× 高管薪酬应输出士气激励通知');
+  assert.equal(sExec.talent.employees[0].morale,s.talent.employees[0].morale+1,'2× 高管薪酬正常发薪应使员工士气多 +1');
+  // 跨年联动：1995 年 renewAnnualMarket 应继续按同比放大已调高的 CEO 月薪
+  sExec.year=1995;sExec.month=1;
+  TalentGame.renewAnnualMarket(sExec);
+  assert(sExec.talent.ceo.salary>=TalentGame.ceoSalaryBounds(sExec).execThreshold,'跨年薪酬更新后 2× 高管水平应保持在 2× 以上');
+  console.log('PASS CEO 月薪自主调节：0.5×—5× 区间 / 预览纯只读 / 2× 高管士气 +1 / 跨年同比联动');
+}

@@ -74,3 +74,26 @@ assert.equal(r.on,true,'#22 reset 应恢复默认开启');
 assert.equal(r.volume,45,'#23 reset 应恢复默认音量');
 
 console.log('AUDIO TEST PASS · 23 项（默认态 / 持久化 / 边界钳制 / 脏数据 / 降级静默 / 音效表完整性）');
+
+// 8) V2 五幕氛围 BGM + 新增换幕/名人堂音效
+{
+  const store2={};
+  const sfx2=load(store2);
+  assert.equal(sfx2.status().bgmOn,false,'#24 BGM 默认关闭');
+  assert.equal(sfx2.status().bgmVolume,30,'#25 BGM 默认音量 30%');
+  assert.equal(sfx2.setBgmEnabled(true),true,'#26 开启 BGM 应返回 true');
+  assert.equal(sfx2.setBgmVolume(180),100,'#27 BGM 音量上限钳到 100');
+  assert.equal(sfx2.setBgmVolume(-10),0,'#28 BGM 音量下限钳到 0');
+  assert.equal(sfx2.setBgmVolume(42),42,'#29 BGM 音量正常设置');
+  assert.equal(sfx2.setEraAct(4),4,'#30 时代幕数可切换到 4');
+  assert.equal(sfx2.setEraAct(99),4,'#31 非法幕数被忽略');
+  const reloaded=load(store2);
+  assert.equal(reloaded.status().bgmOn,true,'#32 BGM 开关跨刷新持久化');
+  assert.equal(reloaded.status().bgmVolume,42,'#33 BGM 音量跨刷新持久化');
+  const v2=reloaded.voices();
+  assert.ok(v2.includes('actChange')&&v2.includes('hallOfFame'),'#34 应包含换幕与名人堂音效');
+  const rr=reloaded.reset();
+  assert.equal(rr.bgmOn,false,'#35 reset 恢复 BGM 默认关闭');
+  assert.equal(rr.bgmVolume,30,'#36 reset 恢复 BGM 默认音量 30%');
+}
+console.log('AUDIO V2 PASS · 五幕氛围 BGM 状态/持久化/钳制 + 换幕/名人堂音效');

@@ -156,7 +156,8 @@ console.log('PROGRESSION SIM PASS · official price series / sourced historical 
   // operationsConsoleView 里不得再拼 bulletinBoard()。
   // 2026-09-27：早前只挂在 parkMapOverview，玩家点地块进「地产管理」后公告板就消失，
   // 实测复现并改为提至 home() 顶层；这里同时断言地图页本身不再单独拼一份（避免重复渲染）。
-  const appSrc=require('fs').readFileSync(require.resolve('./app.js'),'utf-8');
+  const fsMod=require('fs'),pathMod=require('path'),uiDir=pathMod.join(__dirname,'ui');
+  const appSrc=fsMod.readdirSync(uiDir).filter(f=>f.endsWith('.js')).sort().map(f=>fsMod.readFileSync(pathMod.join(uiDir,f),'utf-8')).join('\n');
   const bodyOf=(src,name)=>{const i=src.indexOf('function '+name);if(i<0)return '';const j=src.indexOf('\n  function ',i+1);return src.slice(i,j<0?src.length:j)};
   assert.ok(bodyOf(appSrc,'home').includes('bulletinBoard()'),'园区模块（含地产管理/区域机会）都应渲染公告板');
   assert.ok(!bodyOf(appSrc,'parkMapOverview').includes('bulletinBoard()'),'公告板已提到 home() 顶层，地图页不得再拼一份');
@@ -229,3 +230,37 @@ console.log('PASS 健壮性：公告板脏数据防线');
   const none=mk(2026);none.estate.lots=[];assert.notEqual(ProgressionGame.companyArchetype(none).id,'estate','无地产不得判为地产大亨');
 }
 console.log('PASS 内容深化：年代化事件定价 / 因果链 / 出身被动 / 五幕换幕 / 流派传记 / 地产大亨不随年代漂移');
+
+// V2 深化测试（2026-12-01）：第四/五幕定制事件覆盖 + 补齐全部 5 条新增历史回响因果链
+{
+  const mkEvt=(year,month,flags)=>{const s={year,month,months:(year-1984)*12+month-1,cash:2000000,rep:40,market:{awareness:30,share:10,totalRevenue:100000},progression:{flags:Object.assign({},flags)}};ProgressionGame.ensure(s);return s};
+  const chains=[
+    [2005,6,'wtoExport','global'],
+    [2009,1,'internetPioneer','mobile3g'],
+    [2009,3,'plan863','apply'],
+    [2012,4,'smartTerminal','crowd'],
+    [2014,9,'wtoExport','roadshow'],
+    [2024,1,'dataComply','dataAsset'],
+    [2024,6,'smartTerminal','edgeAi']
+  ];
+  chains.forEach(([y,m,flag,optKey])=>{
+    const plain=mkEvt(y,m,{});
+    const chained=mkEvt(y,m,{[flag]:true});
+    const oPlain=ProgressionGame.eventOptions(plain)[optKey];
+    const oChain=ProgressionGame.eventOptions(chained)[optKey];
+    assert.ok(oPlain&&oChain,`${y}-${m} 应有定制选项 ${optKey}`);
+    assert.equal(oPlain.chainHit,false,`${y}-${m} 无前置标记时不触发回响`);
+    assert.equal(oChain.chainHit,true,`${y}-${m} 携带 ${flag} 应触发历史回响`);
+    assert.ok(oChain.cost<oPlain.cost,`${y}-${m} 历史回响成本应低于普通成本`);
+    assert.ok(oChain.effect.includes('历史回响'),`${y}-${m} 文案应包含【历史回响】提示`);
+    assert.ok(ProgressionGame.eventOptions(plain).steady,`${y}-${m} 必须保留稳健观望选项`);
+  });
+  // 检查 2009-10 与 2017-5 能正确写入新因果标记
+  const s09=mkEvt(2009,10,{});
+  assert.ok(ProgressionGame.resolveEvent(s09,'terminal').ok);
+  assert.equal(s09.progression.flags.smartTerminal,true,'2009-10 应写入 smartTerminal 标记');
+  const s17=mkEvt(2017,5,{});
+  assert.ok(ProgressionGame.resolveEvent(s17,'comply').ok);
+  assert.equal(s17.progression.flags.dataComply,true,'2017-5 应写入 dataComply 标记');
+}
+console.log('PASS V2 事件深度：第四/五幕定制事件与全量 10 条历史回响因果链');

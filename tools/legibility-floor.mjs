@@ -135,7 +135,8 @@ const COLLECT=`(()=>{
       chosen.push(sel);
     }
     console.log('精简后规则数: '+chosen.length+' （覆盖 '+covered.size+' 处违规文本）');
-    fs.writeFileSync('/tmp/legibility.json',JSON.stringify(chosen,null,1));
+    const legibilityOut=path.join(os.tmpdir(),'legibility.json');
+    fs.writeFileSync(legibilityOut,JSON.stringify(chosen,null,1));
     console.log(chosen.slice(0,60).join('\n'));
   }catch(e){console.error('ERR '+e.stack)}finally{if(c)c.ws.close();browser.kill('SIGTERM')}
 })();

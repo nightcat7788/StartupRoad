@@ -161,7 +161,7 @@ try{
   await step('压缩包解出的入口确为游戏页面',()=>{
     const extracted=readMember(prefix+'index.html');
     assert(extracted.includes('中关村启示录'),'extracted entry must be the game page');
-    assert(extracted.includes('app.js'),'extracted entry must load the game bundle');
+    assert(extracted.includes('bundle.js')&&extracted.includes('ui/shell.js'),'extracted entry must load the game bundle');
   });
 }finally{
   await rm(stage,{recursive:true,force:true});

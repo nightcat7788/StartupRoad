@@ -29,8 +29,9 @@ const sourceDir=join(root,'remake');
 const require=createRequire(import.meta.url);
 
 // 全部进入 bundle 的模块（与 index.html 的 data-sources 一致）
-const ALL_MODULES=['rng.js','cash.js','save-codec.js','history.js','progression.js','report.js','talent.js','company.js','estate.js','operations.js','market.js','system.js','audio.js','app.js'];
-const UI_MODULES=new Set(['app.js']);
+const UI_MODULE_LIST=['ui/core.js','ui/operations.js','ui/market.js','ui/company.js','ui/talent.js','ui/report.js','ui/estate.js','ui/shell.js'];
+const ALL_MODULES=['rng.js','cash.js','save-codec.js','history.js','progression.js','report.js','talent.js','company.js','estate.js','operations.js','market.js','system.js','audio.js',...UI_MODULE_LIST];
+const UI_MODULES=new Set(UI_MODULE_LIST);
 const RUNTIME_MODULES=ALL_MODULES.filter(n=>!UI_MODULES.has(n));
 // 导出命名空间的命名模式：XxxGame / GameCash / GameRandom / SaveCodec / SfxGame
 const NS_RE=/^(?:[A-Za-z]+Game|SaveCodec|GameRandom|GameCash|SfxGame)$/;
@@ -131,37 +132,42 @@ function loadRuntime(){
   return exportedByNs;
 }
 
-// ---- ② app.js 静态：导出块引用的标识符必须有声明；同时收集 GameRemake 导出键 ----
+// ---- ② UI 模块静态：导出块引用的标识符必须在共享 IIFE 的 UI 模块集合中有声明；同时收集 GameRemake 导出键 ----
 async function checkAppExports(exportedByNs){
-  const src=await readFile(join(sourceDir,'app.js'),'utf8');
-  // 声明集合（保守：任何位置的 function NAME( / var|let|const NAME）
+  const uiSources=[];
   const declared=new Set();
-  for(const m of src.matchAll(/\bfunction\s+([A-Za-z_$][\w$]*)\s*\(/g))declared.add(m[1]);
-  for(const m of src.matchAll(/\b(?:var|let|const)\s+([A-Za-z_$][\w$]*)/g))declared.add(m[1]);
-  for(const m of src.matchAll(/,\s*([A-Za-z_$][\w$]*)\s*=/g))declared.add(m[1]); // var a=1,b=2 的 b
+  for(const name of UI_MODULE_LIST){
+    const src=await readFile(join(sourceDir,name),'utf8');
+    uiSources.push({name,src});
+    for(const m of src.matchAll(/\bfunction\s+([A-Za-z_$][\w$]*)\s*\(/g))declared.add(m[1]);
+    for(const m of src.matchAll(/\b(?:var|let|const)\s+([A-Za-z_$][\w$]*)/g))declared.add(m[1]);
+    for(const m of src.matchAll(/,\s*([A-Za-z_$][\w$]*)\s*=/g))declared.add(m[1]); // var a=1,b=2 的 b
+  }
   const exported=exportedByNs.get('GameRemake')||new Set();
   let checked=0;
-  // 写法一/二：window.GameRemake={…} / Object.assign(window.GameRemake,{…})
-  const re=/(?:window\.GameRemake\s*=\s*|Object\.assign\(\s*window\.GameRemake\s*,\s*)\{/g;
-  let m;
-  while((m=re.exec(src))){
-    const open=m.index+m[0].length-1;
-    const close=matchBrace(src,open,'(');
-    if(close<0){fail(`app.js: 第 ${src.slice(0,m.index).split('\n').length} 行的 GameRemake 导出块花括号不配对（解析失败，无法校验该块）`);continue}
-    for(const {key,value} of parseMembers(src,open,close)){
-      exported.add(key);checked++;
-      if(declared.has(value)||/^(?:function|true|false|null|undefined|\d)/.test(value))continue;
-      fail(`app.js 导出 \`${key}\` 引用了未声明的标识符 \`${value}\`（第 ${src.slice(0,m.index).split('\n').length} 行附近的导出块）—— bundle 加载会抛 ReferenceError、整页空白`);
+  for(const {name,src} of uiSources){
+    // 写法一/二：window.GameRemake={…} / Object.assign(window.GameRemake,{…})
+    const re=/(?:window\.GameRemake\s*=\s*|Object\.assign\(\s*window\.GameRemake\s*,\s*)\{/g;
+    let m;
+    while((m=re.exec(src))){
+      const open=m.index+m[0].length-1;
+      const close=matchBrace(src,open,'(');
+      if(close<0){fail(`${name}: 第 ${src.slice(0,m.index).split('\n').length} 行的 GameRemake 导出块花括号不配对（解析失败，无法校验该块）`);continue}
+      for(const {key,value} of parseMembers(src,open,close)){
+        exported.add(key);checked++;
+        if(declared.has(value)||/^(?:function|true|false|null|undefined|\d)/.test(value))continue;
+        fail(`${name} 导出 \`${key}\` 引用了未声明的标识符 \`${value}\`（第 ${src.slice(0,m.index).split('\n').length} 行附近的导出块）—— bundle 加载会抛 ReferenceError、整页空白`);
+      }
+    }
+    // 写法三：window.GameRemake.NAME = VALUE;
+    for(const p of src.matchAll(/window\.GameRemake\.([A-Za-z_$][\w$]*)\s*=\s*([A-Za-z_$][\w$]*)\s*;/g)){
+      exported.add(p[1]);checked++;
+      if(!declared.has(p[2]))fail(name+' 逐键导出 `'+p[1]+'` 引用了未声明的标识符 `'+p[2]+'`（第 '+src.slice(0,p.index).split('\n').length+' 行）');
     }
   }
-  // 写法三：window.GameRemake.NAME = VALUE;
-  for(const p of src.matchAll(/window\.GameRemake\.([A-Za-z_$][\w$]*)\s*=\s*([A-Za-z_$][\w$]*)\s*;/g)){
-    exported.add(p[1]);checked++;
-    if(!declared.has(p[2]))fail('app.js 逐键导出 `'+p[1]+'` 引用了未声明的标识符 `'+p[2]+'`（第 '+src.slice(0,p.index).split('\n').length+' 行）');
-  }
-  if(!checked)fail('未能从 app.js 解析出任何 GameRemake 导出，检查器失效');
+  if(!checked)fail('未能从 ui/*.js 解析出任何 GameRemake 导出，检查器失效');
   exportedByNs.set('GameRemake',exported);
-  console.log(`  · app.js 静态：导出成员 ${checked} 项 / 引用全部有声明`);
+  console.log(`  · UI 模块静态（${UI_MODULE_LIST.length} 文件）：导出成员 ${checked} 项 / 引用全部有声明`);
 }
 
 // ---- ③ 调用点：全部模块 + index.html 里的 `Ns.member` 引用必须在真实导出表里 ----
@@ -180,7 +186,7 @@ async function checkCallSites(exportedByNs){
       const lineStart=src.lastIndexOf('\n',m.index)+1;if(src.slice(lineStart,m.index).trimStart().startsWith('//'))continue;
       seen.add(tag);
       const line=src.slice(0,m.index).split('\n').length;
-      fail(`${name} 第 ${line} 行引用了未导出的 \`${tag}\` —— ${name==='app.js'||name==='index.html'?'点击该处会抛 TypeError（或被 runAction 吞掉后表现为按钮无反应）':'模型层模块间调用，运行时会抛 TypeError'}`);
+      fail(`${name} 第 ${line} 行引用了未导出的 \`${tag}\` —— ${UI_MODULES.has(name)||name==='index.html'?'点击该处会抛 TypeError（或被 runAction 吞掉后表现为按钮无反应）':'模型层模块间调用，运行时会抛 TypeError'}`);
       missing++;
     }
   }

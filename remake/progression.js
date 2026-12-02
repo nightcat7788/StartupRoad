@@ -80,9 +80,15 @@
       conserve:{name:'现金为王',cost:0,effect:'团队士气保护 3 个月（免除通胀士气损失）',effects:{moraleShield:3}},
       steady:{name:'稳健观望',cost:0,effect:'保留现金，维持当前经营',effects:{}},
       expand:{name:'逆势扩张',cost:30000,effect:'危机中抢占市场：声望 +3、知名度 +6',effects:{rep:3,awareness:6,share:2}}}},
-    '2009-1':{id:'3g-license',title:'3G 牌照发放',desc:'2009年1月，工信部发放三张 3G 牌照，移动互联网产业链启动，预计 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12}},
-    '2009-10':{id:'win7-iphone',title:'Windows 7 与 iPhone 同月入华',desc:'2009 年 10 月 Windows 7 全球发布、iPhone 通过联通正式开售，换机与智能终端预期共振，预计 9 个月需求 +2。',sourceType:'official',world:{demand:2,months:9}},
-    '2009-3':{id:'innovation-zone',title:'国家自主创新示范区成立',desc:'2009年3月，中关村成为首个国家自主创新示范区，政策与资本集聚预计带来 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12}},
+    '2009-1':{id:'3g-license',title:'3G 牌照发放',desc:'2009年1月，工信部发放三张 3G 牌照，移动互联网产业链启动，预计 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12},options:{
+      mobile3g:{name:'对接运营商与移动终端',cost:16000,effect:'切入 3G 产业链：知名度 +5、声望 +2',effects:{rep:2,awareness:5,share:1},chainFlag:'internetPioneer',chainNote:'1994 年起深耕网络业务，3G 对接费用减半且声望额外 +2',chainDiscount:.5,chainEffects:{rep:2,awareness:2}},
+      steady:{name:'稳健观望',cost:0,effect:'观察资费与终端普及节奏',effects:{}}}},
+    '2009-10':{id:'win7-iphone',title:'Windows 7 与 iPhone 同月入华',desc:'2009 年 10 月 Windows 7 全球发布、iPhone 通过联通正式开售，换机与智能终端预期共振，预计 9 个月需求 +2。',sourceType:'official',world:{demand:2,months:9},options:{
+      terminal:{name:'顺势发力智能终端与系统适配',cost:16000,effect:'抢抓换机窗口：知名度 +6、声望 +2',effects:{rep:2,awareness:6,share:1,setFlag:'smartTerminal'}},
+      steady:{name:'稳健观望',cost:0,effect:'按既有产品线承接自然换机',effects:{}}}},
+    '2009-3':{id:'innovation-zone',title:'国家自主创新示范区成立',desc:'2009年3月，中关村成为首个国家自主创新示范区，政策与资本集聚预计带来 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12},options:{
+      apply:{name:'申报示范区重点项目',cost:14000,effect:'强化自主创新背书：声望 +4、知名度 +3',effects:{rep:4,awareness:3},chainFlag:'plan863',chainNote:'863 计划时期积累的科研院所渊源见效，费用减半且声望额外 +2',chainDiscount:.5,chainEffects:{rep:2,awareness:3}},
+      steady:{name:'稳健观望',cost:0,effect:'按原计划推进主营业务',effects:{}}}},
     '2012-10':{id:'sixteen-parks',title:'中关村扩展为一区十六园',desc:'2012年10月，中关村国家自主创新示范区空间规模和布局调整获批，产业腹地扩大预计带来 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12}},
     '2013-12':{id:'4g-license',title:'4G 牌照发放',desc:'2013年12月，工信部发放 4G 牌照，移动应用与智能终端换代启动，预计 12 个月需求 +2。',sourceType:'official',world:{demand:2,months:12},options:{
       app:{name:'发力移动终端与生态',cost:16000,effect:'抢占 4G 换代窗口：知名度 +6、声望 +2',effects:{rep:2,awareness:6,share:1},chainFlag:'mobileEarly',chainNote:'2007 年提前启动移动预研，费用减半且声望额外 +2',chainDiscount:.5,chainEffects:{rep:2,share:1}},
@@ -104,7 +110,9 @@
       stock:{name:'锁定供应',cost:20000,effect:'采购成本保护 6 个月',effects:{supplyLock:6}},
       steady:{name:'稳健观望',cost:0,effect:'保留现金，维持当前经营',effects:{}},
       remote:{name:'远程交付',cost:12000,effect:'交付线上化：6 个月需求 +1 对冲冲击',effects:{mitigate:{demand:1,months:6}}}}},
-    '2020-3':{id:'new-infra',title:'新基建定调',desc:'2020 年 3 月中央明确加快 5G 网络、数据中心等新型基础设施建设，预计 15 个月需求 +2。',sourceType:'official',world:{demand:2,months:15}},
+    '2020-3':{id:'new-infra',title:'新基建定调',desc:'2020 年 3 月中央明确加快 5G 网络、数据中心等新型基础设施建设，预计 15 个月需求 +2。',sourceType:'official',world:{demand:2,months:15},options:{
+      infra:{name:'切入政企数字化与算力配套',cost:18000,effect:'承接新基建预算：声望 +3、知名度 +5',effects:{rep:3,awareness:5,share:1}},
+      steady:{name:'稳健观望',cost:0,effect:'聚焦既有客户群稳步出货',effects:{}}}},
     '2020-6':{id:'remote-work',title:'远程办公潮',desc:'疫情推动远程办公与数字化采购常态化，办公设备与协作工具需求上行，预计 12 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:12}},
     '2023-7':{id:'genai-wave',title:'生成式 AI 管理新规落地',desc:'2023年7月，《生成式人工智能服务管理暂行办法》发布，AI 应用进入合规化快车道，企业智能化改造需求爆发，预计 24 个月需求 +3、大盘情绪 +2。',sourceType:'official',world:{demand:3,sentiment:2,months:24},options:{
       genai:{name:'全线接入合规大模型应用',cost:18000,effect:'抢占智能应用潮头：声望 +3、知名度 +6',effects:{rep:3,awareness:6,share:1},chainFlag:'aiEarly',chainNote:'2017 年提前布局智能研发，厚积薄发额外获益',chainDiscount:.5,chainEffects:{rep:3,share:1}},
@@ -174,7 +182,9 @@
     '2004-3':{id:'3c-cert',title:'3C 认证全面实施',desc:'强制认证抬高中小厂商合规成本，预计 6 个月需求 -1、采购成本 +1%。',sourceType:'official',world:{demand:-1,purchase:1,months:6}},
     '2004-8':{id:'new-netcafe-rule',title:'网吧管理新规',desc:'网吧牌照收紧，终端换代需求短期受抑，预计 6 个月需求 -1。',sourceType:'official',world:{demand:-1,months:6}},
     '2004-12':{id:'cuntdown-wto',title:'入世三年过渡期收官',desc:'进口 IT 产品关税进一步下调，渠道价格竞争加剧，预计 9 个月采购成本 -1%、需求 +1。',sourceType:'official',world:{demand:1,purchase:-1,months:9}},
-    '2005-6':{id:'lenovo-ibm',title:'联想完成收购 IBM PC',desc:'国产品牌全球化的信心冲击波，预计 12 个月大盘情绪 +2、需求 +1。',sourceType:'official',world:{demand:1,sentiment:2,months:12}},
+    '2005-6':{id:'lenovo-ibm',title:'联想完成收购 IBM PC',desc:'国产品牌全球化的信心冲击波，预计 12 个月大盘情绪 +2、需求 +1。',sourceType:'official',world:{demand:1,sentiment:2,months:12},options:{
+      global:{name:'借国产品牌东风拓展大客户',cost:15000,effect:'提升行业信任度：声望 +3、知名度 +4',effects:{rep:3,awareness:4,share:1},chainFlag:'wtoExport',chainNote:'入世初期即完成国际标准认证，费用减半且声望额外 +2',chainDiscount:.5,chainEffects:{rep:2,awareness:2}},
+      steady:{name:'稳健观望',cost:0,effect:'保持既有渠道与定价节奏',effects:{}}}},
     '2005-11':{id:'e-commerce-law-track',title:'电子商务支付环境改善',desc:'在线支付普及带动线上渠道，预计 12 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:12}},
     '2006-7':{id:'comp-price-collapse',title:'组装机市场见顶',desc:'品牌机与笔记本挤压兼容机生存空间，预计 12 个月需求 -2。',sourceType:'scenario',world:{demand:-2,months:12}},
     '2006-2':{id:'zgc-mall-peak',title:'电子卖场面积登顶',desc:'2006 年前后 e 世界、鼎好二期相继开业，中关村 IT 卖场面积达 32 万平方米的巅峰，"买电脑去中关村"成为全民习惯，预计 9 个月需求 +1。',sourceType:'official',world:{demand:1,months:9}},
@@ -183,19 +193,36 @@
       mobile:{name:'启动移动交互预研',cost:15000,effect:'提前卡位移动浪潮：声望 +3、知名度 +3',effects:{rep:3,awareness:3,setFlag:'mobileEarly'}},
       steady:{name:'稳健观望',cost:0,effect:'继续专注 PC 业务',effects:{}}}},
     '2008-5':{id:'olympic-tech',title:'奥运科技采购落地',desc:'奥运信息化项目集中交付，预计 6 个月需求 +2。',sourceType:'official',world:{demand:2,months:6}},
-    '2010-2':{id:'3g-scale',title:'3G 用户规模化',desc:'移动互联网用户破亿，移动应用与终端配件需求上行，预计 12 个月需求 +2。',sourceType:'scenario',world:{demand:2,months:12}},
-    '2010-9':{id:'groupbuy-war',title:'团购大战开打',desc:'千团大战抬高线上获客成本，预计 6 个月需求 -1。',sourceType:'scenario',world:{demand:-1,months:6}},
+    '2010-2':{id:'3g-scale',title:'3G 用户规模化',desc:'移动互联网用户破亿，移动应用与终端配件需求上行，预计 12 个月需求 +2。',sourceType:'scenario',world:{demand:2,months:12},options:{
+      scale:{name:'扩充移动应用与配套供货',cost:14000,effect:'顺势放量：知名度 +5、声望 +1',effects:{rep:1,awareness:5,share:1}},
+      steady:{name:'稳健观望',cost:0,effect:'保持现有库存节奏',effects:{}}}},
+    '2010-9':{id:'groupbuy-war',title:'团购大战开打',desc:'千团大战抬高线上获客成本，预计 6 个月需求 -1。',sourceType:'scenario',world:{demand:-1,months:6},options:{
+      retain:{name:'深耕老客口碑避开烧钱战',cost:8000,effect:'保护利润与团队：士气 +5、士气保护 3 个月',effects:{morale:5,moraleShield:3}},
+      steady:{name:'稳健观望',cost:0,effect:'保留现金，静观渠道洗牌',effects:{}}}},
     '2011-3':{id:'weibo-rise',title:'社交媒体营销兴起',desc:'社会化营销成为新渠道，预计 9 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:9},options:{
       promote:{name:'投放社媒营销',cost:15000,effect:'知名度 +5、声望 +1',effects:{rep:1,awareness:5}},
       steady:{name:'观望渠道成熟',cost:0,effect:'保留现金',effects:{}}}},
     '2011-7':{id:'group-buy-end',title:'千团大战洗牌',desc:'团购泡沫破裂，大批同质化渠道出清，预计 6 个月需求 -1、大盘情绪 -1。',sourceType:'scenario',world:{demand:-1,sentiment:-1,months:6}},
-    '2011-11':{id:'pad-boom',title:'平板设备热销',desc:'平板与轻薄本分流传统 PC 需求，预计 9 个月需求 -1。',sourceType:'scenario',world:{demand:-1,months:9}},
-    '2012-4':{id:'smart-hardware-wave',title:'智能硬件创业潮',desc:'硬件孵化器与众筹平台兴起，预计 12 个月需求 +2、大盘情绪 +1。',sourceType:'scenario',world:{demand:2,sentiment:1,months:12}},
-    '2014-3':{id:'o2o-craze',title:'O2O 创业泡沫',desc:'线上线下融合概念过热后资本收紧，预计 9 个月需求 -1、大盘情绪 -1。',sourceType:'scenario',world:{demand:-1,sentiment:-1,months:9}},
-    '2014-9':{id:'alibaba-ipo',title:'科技公司境外上市潮',desc:'标杆企业上市提振行业信心，预计 9 个月大盘情绪 +2。',sourceType:'official',world:{sentiment:2,months:9}},
-    '2016-3':{id:'alphago-moment',title:'深度学习进入大众视野',desc:'人机大战带动 AI 概念关注，预计 12 个月大盘情绪 +2、需求 +1。',sourceType:'official',world:{demand:1,sentiment:2,months:12}},
+    '2011-11':{id:'pad-boom',title:'平板设备热销',desc:'平板与轻薄本分流传统 PC 需求，预计 9 个月需求 -1。',sourceType:'scenario',world:{demand:-1,months:9},options:{
+      pivot:{name:'优化便携体验与跨屏服务',cost:14000,effect:'对冲传统 PC 分流：6 个月需求 +1、知名度 +4',effects:{awareness:4,mitigate:{demand:1,months:6}}},
+      steady:{name:'稳健观望',cost:0,effect:'稳住既有 PC 与政企存量客户',effects:{}}}},
+    '2012-4':{id:'smart-hardware-wave',title:'智能硬件创业潮',desc:'硬件孵化器与众筹平台兴起，预计 12 个月需求 +2、大盘情绪 +1。',sourceType:'scenario',world:{demand:2,sentiment:1,months:12},options:{
+      crowd:{name:'推出智能硬件新品与众筹预热',cost:15000,effect:'抢占话题热度：知名度 +6、声望 +2',effects:{rep:2,awareness:6,share:1},chainFlag:'smartTerminal',chainNote:'2009 年智能终端换机期积累的研发与渠道基础见效，费用减半且声望额外 +2',chainDiscount:.5,chainEffects:{rep:2,awareness:3}},
+      steady:{name:'稳健观望',cost:0,effect:'观察供应链成熟度再跟进',effects:{}}}},
+    '2014-3':{id:'o2o-craze',title:'O2O 创业泡沫',desc:'线上线下融合概念过热后资本收紧，预计 9 个月需求 -1、大盘情绪 -1。',sourceType:'scenario',world:{demand:-1,sentiment:-1,months:9},options:{
+      discipline:{name:'严控补贴留足过冬现金',cost:0,effect:'拒绝盲目烧钱：士气保护 3 个月',effects:{moraleShield:3}},
+      service:{name:'精耕服务体验稳住复购',cost:10000,effect:'口碑突围：声望 +2、士气 +4',effects:{rep:2,morale:4}},
+      steady:{name:'稳健观望',cost:0,effect:'维持既有业务节奏',effects:{}}}},
+    '2014-9':{id:'alibaba-ipo',title:'科技公司境外上市潮',desc:'标杆企业上市提振行业信心，预计 9 个月大盘情绪 +2。',sourceType:'official',world:{sentiment:2,months:9},options:{
+      roadshow:{name:'对接资本市场与行业论坛',cost:15000,effect:'扩大行业影响力：声望 +3、知名度 +5',effects:{rep:3,awareness:5},chainFlag:'wtoExport',chainNote:'长期海外规范经营赢得资本青睐，费用减半且声望额外 +2',chainDiscount:.5,chainEffects:{rep:2,awareness:3}},
+      steady:{name:'稳健观望',cost:0,effect:'专注主业现金流',effects:{}}}},
+    '2016-3':{id:'alphago-moment',title:'深度学习进入大众视野',desc:'人机大战带动 AI 概念关注，预计 12 个月大盘情绪 +2、需求 +1。',sourceType:'official',world:{demand:1,sentiment:2,months:12},options:{
+      study:{name:'设立机器学习专项研讨组',cost:12000,effect:'储备前沿认知：声望 +2、士气 +5',effects:{rep:2,morale:5}},
+      steady:{name:'稳健观望',cost:0,effect:'关注实用化落地节奏',effects:{}}}},
     '2016-8':{id:'live-commerce',title:'直播与内容电商兴起',desc:'新渠道分流传统零售，预计 9 个月需求 -1。',sourceType:'scenario',world:{demand:-1,months:9}},
-    '2017-5':{id:'cyber-law',title:'网络安全法实施',desc:'合规需求转化为安全产品采购，预计 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12}},
+    '2017-5':{id:'cyber-law',title:'网络安全法实施',desc:'合规需求转化为安全产品采购，预计 12 个月需求 +1。',sourceType:'official',world:{demand:1,months:12},options:{
+      comply:{name:'率先通过安全合规体系认证',cost:14000,effect:'树立政企合规口碑：声望 +3、知名度 +3',effects:{rep:3,awareness:3,setFlag:'dataComply'}},
+      steady:{name:'稳健观望',cost:0,effect:'按基础合规要求推进',effects:{}}}},
     '2017-12':{id:'ai-plan',title:'新一代人工智能规划发布',desc:'国家级 AI 战略带动产业链预期，预计 18 个月需求 +2、大盘情绪 +2。',sourceType:'official',world:{demand:2,sentiment:2,months:18},options:{
       aiPrep:{name:'提前布局智能研发',cost:16000,effect:'沉淀算法与数据能力：声望 +3、知名度 +4',effects:{rep:3,awareness:4,setFlag:'aiEarly'}},
       steady:{name:'稳健观望',cost:0,effect:'等待商业化路径明朗',effects:{}}}},
@@ -208,10 +235,16 @@
     '2021-5':{id:'chip-famine',title:'全球缺芯潮冲击整机',desc:'2021 年车规与消费芯片全面短缺，备货周期从 26 周拉到 70 周，整机与配件成本上行，预计 12 个月采购成本 +2%、需求 -1。',sourceType:'official',world:{demand:-1,purchase:2,months:12},options:{
       stock:{name:'提前锁价囤料',cost:22000,effect:'采购成本保护 6 个月',effects:{supplyLock:6},chainFlag:'localSupply',chainNote:'2018 年国产替代供应链发力，锁价费用减半且延至 9 个月',chainDiscount:.5,chainEffects:{supplyLock:9}},
       steady:{name:'随行就市',cost:0,effect:'接受成本波动',effects:{}}}},
-    '2022-1':{id:'east-data',title:'东数西算工程启动',desc:'算力基础设施投资加码，预计 18 个月需求 +2。',sourceType:'official',world:{demand:2,months:18}},
+    '2022-1':{id:'east-data',title:'东数西算工程启动',desc:'算力基础设施投资加码，预计 18 个月需求 +2。',sourceType:'official',world:{demand:2,months:18},options:{
+      compute:{name:'布局算力中心与政企集成方案',cost:18000,effect:'切入算力大单窗口：声望 +3、知名度 +5',effects:{rep:3,awareness:5,share:1}},
+      steady:{name:'稳健观望',cost:0,effect:'服务好既有区域客户',effects:{}}}},
     '2022-6':{id:'consumption-coupon',title:'消费刺激政策密集出台',desc:'数码家电补贴带动终端换新，预计 6 个月需求 +1。',sourceType:'scenario',world:{demand:1,months:6}},
-    '2024-1':{id:'data-elem',title:'数据要素市场化推进',desc:'数据资产入表试点扩大，企业数字化预算追加，预计 12 个月需求 +2。',sourceType:'official',world:{demand:2,months:12}},
-    '2024-6':{id:'ai-devices',title:'AI 终端集中上市',desc:'AI PC 与 AI 手机密集发布，换机预期升温，预计 12 个月需求 +2、大盘情绪 +1。',sourceType:'scenario',world:{demand:2,sentiment:1,months:12}},
+    '2024-1':{id:'data-elem',title:'数据要素市场化推进',desc:'数据资产入表试点扩大，企业数字化预算追加，预计 12 个月需求 +2。',sourceType:'official',world:{demand:2,months:12},options:{
+      dataAsset:{name:'推出数据治理与合规入表方案',cost:16000,effect:'承接企业数字化预算：声望 +3、知名度 +5',effects:{rep:3,awareness:5,share:1},chainFlag:'dataComply',chainNote:'2017 年起持续构建安全合规体系，费用减半且声望额外 +2',chainDiscount:.5,chainEffects:{rep:2,share:1}},
+      steady:{name:'稳健观望',cost:0,effect:'等待细则进一步落地',effects:{}}}},
+    '2024-6':{id:'ai-devices',title:'AI 终端集中上市',desc:'AI PC 与 AI 手机密集发布，换机预期升温，预计 12 个月需求 +2、大盘情绪 +1。',sourceType:'scenario',world:{demand:2,sentiment:1,months:12},options:{
+      edgeAi:{name:'推出端侧智能体验与换机促销',cost:18000,effect:'把握智能换机潮：知名度 +6、声望 +2',effects:{rep:2,awareness:6,share:1},chainFlag:'smartTerminal',chainNote:'从智能终端浪潮沉淀至今的交互与渠道优势显现，费用减半且知名度额外 +3',chainDiscount:.5,chainEffects:{awareness:3,share:1}},
+      steady:{name:'稳健观望',cost:0,effect:'保持既有产品线稳健出货',effects:{}}}},
     '2026-3':{id:'agent-economy',title:'智能体应用规模化',desc:'AI 智能体进入企业日常流程，软件与集成需求共振，预计 12 个月需求 +2、大盘情绪 +1。',sourceType:'scenario',world:{demand:2,sentiment:1,months:12}}
   };
   var origins={
@@ -235,7 +268,7 @@
     promote:{name:'加大推广',cost:12000,effect:'声望 +2、知名度 +4',effects:{rep:2,awareness:4,share:1}}
   };
   function eventOptions(state){var e=state.progression&&state.progression.economy,pending=e&&e.pending,event=pending&&events[pending.year+'-'+pending.month],defs=event&&event.options||defaultOptionDefs,sold=!!(state&&state.market&&state.market.totalRevenue>0),flags=(state&&state.progression&&state.progression.flags)||{},eraScale=Math.max(1,Math.min(3,Math.sqrt(priceIndex(state&&state.year||1984)))),out={};Object.keys(defs).forEach(function(id){var def=defs[id],chainHit=!!(def.chainFlag&&flags[def.chainFlag]),fx=Object.assign({},def.effects||{}),effect=def.effect,baseCost=def.cost?Math.round(def.cost*eraScale/100)*100:0;if(chainHit){if(def.chainDiscount)baseCost=Math.round(baseCost*def.chainDiscount/100)*100;if(def.chainEffects)Object.keys(def.chainEffects).forEach(function(k){if(k==='supplyLock'||k==='moraleShield')fx[k]=Math.max(fx[k]||0,def.chainEffects[k]);else fx[k]=(fx[k]||0)+def.chainEffects[k]});if(def.chainNote)effect+=' · 【历史回响】'+def.chainNote}if(fx.share)effect+=sold?'、份额 +'+fx.share:'（未销售时无份额奖励）';out[id]={name:def.name,cost:baseCost,effect:effect,effects:fx,chainHit:chainHit}});return out}
-  function resolveEvent(state,choice){ensure(state);var e=state.progression.economy,event=e.pending,option=eventOptions(state)[choice];if(!event||!option)return {ok:false,message:'当前没有可处理的历史事件'};if(state.cash<option.cost)return {ok:false,message:'现金不足，无法执行该策略'};Cash.change(state, -((option.cost)), "历史事件");var fx=option.effects||{};if(fx.supplyLock)e.supplyLockMonths=Math.max(e.supplyLockMonths,fx.supplyLock);if(fx.moraleShield)e.moraleShieldMonths=Math.max(e.moraleShieldMonths,fx.moraleShield);if(fx.rep)state.rep=Math.min(100,(state.rep||0)+fx.rep);if(fx.awareness&&state.market)state.market.awareness=Math.min(100,(state.market.awareness||0)+fx.awareness);if(fx.share&&state.market&&state.market.totalRevenue>0){state.market.share=Math.min(60,(state.market.share||0)+fx.share);if(window.MarketGame)MarketGame.normalizeShares(state.market)}if(fx.morale)(state.talent&&state.talent.employees||[]).forEach(function(x){x.morale=Math.min(100,x.morale+fx.morale)});if(fx.mitigate)e.worldEffects.push({id:event.id+'-mitigate',title:event.title+'（应对）',demand:fx.mitigate.demand||0,sentiment:fx.mitigate.sentiment||0,purchase:fx.mitigate.purchase||0,monthsLeft:fx.mitigate.months||6});if(fx.setFlag){if(!state.progression.flags)state.progression.flags={};state.progression.flags[fx.setFlag]=true}e.history.unshift({date:state.year+'年'+state.month+'月',kind:event.sourceType==='official'?'历史节点':'产业情景',title:event.title,choice:option.name,effect:option.effect});if(event.sourceType==='official'&&state.report&&Array.isArray(state.report.chronicle))state.report.chronicle.unshift({date:state.year+'年'+state.month+'月',type:'时代',text:event.title+'：'+option.name});
+  function resolveEvent(state,choice){ensure(state);var e=state.progression.economy,event=e.pending,option=eventOptions(state)[choice];if(!event||!option)return {ok:false,message:'当前没有可处理的历史事件'};if(state.cash<option.cost)return {ok:false,message:'现金不足，无法执行该策略'};Cash.change(state, -((option.cost)), "历史事件");var fx=option.effects||{};if(fx.supplyLock)e.supplyLockMonths=Math.max(e.supplyLockMonths,fx.supplyLock);if(fx.moraleShield)e.moraleShieldMonths=Math.max(e.moraleShieldMonths,fx.moraleShield);if(fx.rep)state.rep=Math.min(100,(state.rep||0)+fx.rep);if(fx.awareness&&state.market)state.market.awareness=Math.min(100,(state.market.awareness||0)+fx.awareness);if(fx.share&&state.market&&state.market.totalRevenue>0){state.market.share=Math.min(60,(state.market.share||0)+fx.share);if(window.MarketGame&&window.MarketGame.normalizeShares)window.MarketGame.normalizeShares(state.market)}if(fx.morale)(state.talent&&state.talent.employees||[]).forEach(function(x){x.morale=Math.min(100,x.morale+fx.morale)});if(fx.mitigate)e.worldEffects.push({id:event.id+'-mitigate',title:event.title+'（应对）',demand:fx.mitigate.demand||0,sentiment:fx.mitigate.sentiment||0,purchase:fx.mitigate.purchase||0,monthsLeft:fx.mitigate.months||6});if(fx.setFlag){if(!state.progression.flags)state.progression.flags={};state.progression.flags[fx.setFlag]=true}e.history.unshift({date:state.year+'年'+state.month+'月',kind:event.sourceType==='official'?'历史节点':'产业情景',title:event.title,choice:option.name,effect:option.effect});if(event.sourceType==='official'&&state.report&&Array.isArray(state.report.chronicle))state.report.chronicle.unshift({date:state.year+'年'+state.month+'月',type:'时代',text:event.title+'：'+option.name});
 // 成就哨兵：chronicle 会被 report.js trimLongRunHistory 裁到 120 条，长局里 1998 年参展记录必然被裁，
 // festival-exhibit 成就会从已完成倒退（违反 system.js「限定成就不倒退」原则）。改读稳定 flags。
 if(event.id==='zgc-computer-festival'&&choice==='exhibit'){if(!state.progression.flags)state.progression.flags={};state.progression.flags.festivalExhibit=true}e.pending=null;ensure(state);return {ok:true,message:event.title+'：已选择'+option.name}}
@@ -374,10 +407,22 @@ if(event.id==='zgc-computer-festival'&&choice==='exhibit'){if(!state.progression
     (m.agencies||[]).filter(function(a){return a.status==='renewal_due'}).forEach(function(a){
       items.push({cat:'合同到期',tone:'warn',text:'《'+a.name+'》代理合同到期待处理'});
     });
+    // 3b. 自研运营提醒：NPC 包销邀约与待处理售后工单
+    var npcPending=(m.npcAgencyOffers||[]).filter(function(x){return x.status==='pending'});
+    if(npcPending.length){
+      var bestOffer=npcPending.slice().sort(function(a,b){return (b.rate||0)-(a.rate||0)})[0];
+      items.push({cat:'包销邀约',tone:'good',text:npcPending.length+' 家竞争企业有意包销《'+bestOffer.productName+'》，最高出价 '+Math.round((bestOffer.rate||0)*100)+'% 批发价'});
+    }
+    var openTickets=(m.tickets||[]).filter(function(t){return t.status!=='resolved'});
+    if(openTickets.length)items.push({cat:'售后提醒',tone:'warn',text:'当前有 '+openTickets.length+' 笔自研产品售后工单待处理，及时处理可保护满意度'});
+    if(window.MarketGame&&window.MarketGame.expoStatus){
+      var expo=window.MarketGame.expoStatus(state);
+      if(expo&&expo.open)items.push({cat:'年度展会',tone:'good',text:state.year+' 年「'+expo.meta.name+'」（'+expo.meta.venue+'）现已开放报名，可携自研/在研新品参展引流'});
+    }
     // 4. 代理池动态：本年新上/退市
     if(window.MarketGame&&window.MarketGame.availableOffers){
       var ids=(m.agencies||[]).map(function(a){return a.id});
-      MarketGame.availableOffers(state).slice(0,20).forEach(function(off){
+      window.MarketGame.availableOffers(state).slice(0,20).forEach(function(off){
         if(off.from===state.year)items.push({cat:'新品招商',tone:'good',text:off.name+' 开放代理（'+off.type+'）'});
       });
     }

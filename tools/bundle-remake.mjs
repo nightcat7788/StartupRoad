@@ -47,7 +47,7 @@ function sourcesOf(tags,bundleName){
 async function readSources(names){
   const parts=[];
   for(const name of names){
-    if(!/^[a-zA-Z0-9._-]+\.(css|js)$/.test(name))throw Error('非法的合并源文件：'+name);
+    if(!/^(?:ui\/)?[a-zA-Z0-9._-]+\.(css|js)$/.test(name))throw Error('非法的合并源文件：'+name);
     // 2026-11-30（审查 P1-C2）：读入即把 CRLF 规范化为 LF。否则 Windows 新 clone（autocrlf=true）
     // 把源文件转成 CRLF 后，--check 与按 LF 构建的 bundle.* 逐字节比较必败，59 步链停在第 3 步。
     const text=(await readFile(join(sourceDir,name),'utf8')).replace(/\r\n/g,'\n');
@@ -60,25 +60,40 @@ function joinCss(parts){
   return parts.map(p=>`/* ===== ${p.name} ===== */\n${p.text.replace(/\s*$/,'')}\n`).join('\n');
 }
 
-// 每个源文件都以 `})();` 收尾，直接拼接仍是合法脚本；额外补一个空语句防止某天某个文件
-// 结尾少了分号而把下一个 IIFE 当成函数调用。
+// 模型层源文件各自以 `})();` 收尾，直接拼接并补空语句；ui/*.js 拆分为按领域划分的独立源码文件，
+// 在构建阶段自动合并入同一 IIFE 共享闭包，既保持单文件语法校验通过，又不产生额外运行时开销。
 function joinJs(parts){
-  return parts.map(p=>`/* ===== ${p.name} ===== */\n${p.text.replace(/\s*$/,'')}\n;\n`).join('\n');
+  const out=[];
+  for(let i=0;i<parts.length;){
+    if(parts[i].name.startsWith('ui/')){
+      const group=[];
+      while(i<parts.length&&parts[i].name.startsWith('ui/'))group.push(parts[i++]);
+      const inner=group.map(p=>`  /* ===== ${p.name} ===== */\n${p.text.replace(/\s*$/,'')}`).join('\n\n');
+      out.push(`/* ===== ui bundle (${group.map(p=>p.name).join(', ')}) ===== */\n(function(){\n  'use strict';\n${inner}\n})();\n;\n`);
+    }else{
+      const p=parts[i++];
+      out.push(`/* ===== ${p.name} ===== */\n${p.text.replace(/\s*$/,'')}\n;\n`);
+    }
+  }
+  return out.join('\n');
 }
 
 const sha=text=>createHash('sha256').update(text).digest('hex');
 
-// 工程守卫（2026-11-29）：
-// 1. 校验 app.js 中 window.GameRemake 顶层导出块与 Object.assign(window.GameRemake, ...) 无同名覆盖；
-// 2. 校验 remake/assets/ 总体积不突破 6MB 预算，防止大素材回潮。
+// 工程守卫（2026-11-29 / 2026-12-01 扩展至全命名空间）：
+// 1. 校验全部 window.<Namespace> 顶层导出块与 Object.assign(window.<Namespace>, ...) 无同名静默覆盖；
+// 2. 校验 remake/assets/ 总体积不突破 17MB 预算，防止大素材回潮。
 function checkDuplicateGameRemakeKeys(jsParts){
-  const seen=new Map();
+  const seenByNs=new Map();
   const dups=[];
   for(const part of jsParts){
     const text=part.text;
-    const re=/(?:window\.GameRemake\s*=\s*\{|Object\.assign\(\s*window\.GameRemake\s*,\s*\{)/g;
+    const re=/(?:window\.([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*\{|Object\.assign\(\s*window\.([A-Za-z_$][A-Za-z0-9_$]*)\s*,\s*\{)/g;
     let m;
     while((m=re.exec(text))){
+      const ns=m[1]||m[2];
+      if(!seenByNs.has(ns))seenByNs.set(ns,new Map());
+      const seen=seenByNs.get(ns);
       let depth=1,i=re.lastIndex;
       while(i<text.length&&depth>0){
         const ch=text[i];
@@ -93,13 +108,13 @@ function checkDuplicateGameRemakeKeys(jsParts){
         const c=body[j];
         if(inStr){if(c==='\\'){j++;continue}if(c===q)inStr=false;continue}
         if(c==="'"||c==='"'||c==='`'){inStr=true;q=c;continue}
-        if(c==='{'||c==='('||c==='['){d++;continue}
-        if(c==='}'||c===')'||c===']'){d--;continue}
+        if(c==='{'||chOpen(c)){d++;continue}
+        if(c==='}'||chClose(c)){d--;continue}
         if(d===0){
           if(c===':'){
             const key=tok.trim().replace(/^.*,\s*/,'').trim();
             if(/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key)){
-              if(seen.has(key))dups.push(`${key}（${seen.get(key)} vs ${part.name}）`);
+              if(seen.has(key))dups.push(`${ns}.${key}（${seen.get(key)} vs ${part.name}）`);
               else seen.set(key,part.name);
             }
             tok='';
@@ -109,8 +124,10 @@ function checkDuplicateGameRemakeKeys(jsParts){
       }
     }
   }
-  if(dups.length)throw Error(`window.GameRemake 存在重复导出键（后者会静默覆盖前者）：${dups.join('、')}`);
+  if(dups.length)throw Error(`window.* 命名空间存在重复导出键（后者会静默覆盖前者）：${dups.join('、')}`);
 }
+function chOpen(c){return c==='('||c==='['}
+function chClose(c){return c===')'||c===']'}
 
 async function assetsTotalBytes(dir){
   let total=0;
@@ -130,13 +147,11 @@ async function build(){
   const css=sourcesOf(cssTags,CSS_BUNDLE),js=sourcesOf(jsTags,JS_BUNDLE);
   const cssParts=await readSources(css.list),jsParts=await readSources(js.list);
   checkDuplicateGameRemakeKeys(jsParts);
-  // 资源预算（2026-11-30 修正）：原 6MB 预算只有把 11 张图有损压到 31.8–38.0dB（低于项目自己的 40dB 线）
-  // 才能过线，等于用门禁逼人降画质。现按 HEAD 原图实际水位 16.1MB 留 1MB 余量设 17MB——
-  // 目的是防「大素材回潮」，不是逼人压缩。要真正压小需用 Pillow 版 tools/optimize-assets.py（libwebp 编码器），
-  // Chrome canvas 编码器对这些高细节纹理图最高档也到不了 40dB（实测 7/10 张不达标）。
+  // 资源预算（2026-12-02 瘦身后收紧）：全部引用素材经高质量有损 WebP 压缩与清理后约 2.9 MB，
+  // 设 6 MB 预算（留足余量给后续新增场景），防止无损大图或未清理原型图回潮。
   const assetMB=(await assetsTotalBytes(join(sourceDir,'assets')))/1024/1024;
-  const ASSET_BUDGET_MB=17;
-  if(assetMB>ASSET_BUDGET_MB)throw Error(`remake/assets 体积 ${assetMB.toFixed(2)}MB 超过 ${ASSET_BUDGET_MB}.00MB 预算（当前原图水位约 16.1MB）。请确认是否有大素材误入；如需压缩请用 node tools/optimize-webp.mjs（默认干跑，PSNR≥40dB 才写）。`);
+  const ASSET_BUDGET_MB=6;
+  if(assetMB>ASSET_BUDGET_MB)throw Error(`remake/assets 体积 ${assetMB.toFixed(2)}MB 超过 ${ASSET_BUDGET_MB}.00MB 预算（当前瘦身后水位约 2.9MB）。请确认是否有无损大图或废图误入。`);
   const cssText=joinCss(cssParts),jsText=joinJs(jsParts);
 
   if(process.argv.includes('--check')){

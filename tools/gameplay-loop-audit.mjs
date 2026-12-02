@@ -134,6 +134,7 @@ for (const [page, label] of MODULES) {
   }
 }
 
-writeFileSync('/tmp/loop-audit.json', JSON.stringify(report, null, 2));
-console.log('\n明细已写入 /tmp/loop-audit.json');
+const auditOut=join(tmpdir(),'loop-audit.json');
+writeFileSync(auditOut, JSON.stringify(report, null, 2));
+console.log('\n明细已写入 '+auditOut);
 browser.kill();

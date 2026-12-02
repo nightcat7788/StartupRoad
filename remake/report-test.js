@@ -128,12 +128,13 @@ const npcReputation=JSON.parse(JSON.stringify(reputationState));delete npcReputa
 const npcReputationAnnual=ReportGame.generateAnnual(npcReputation,1984);assert.equal(npcReputationAnnual.awards[3].winner.id,'NPC-REPUTATION');assert.equal(npcReputationAnnual.awards[3].effect,'销售期 +1 年 · NPC 品牌知名度 +2');assert.equal(npcReputation.market.npcReleases[0].lifecycleBonusYears,1);assert.equal(npcReputation.market.competitors[0].awareness,32);
 const savedNpcReputation=JSON.parse(JSON.stringify(npcReputation));delete savedNpcReputation.market.npcReleases[0].lifecycleBonusYears;ReportGame.ensure(savedNpcReputation);assert.equal(savedNpcReputation.market.npcReleases[0].lifecycleBonusYears,1,'old NPC award must restore its one-year sales extension');
 // P0 回归（2026-11-19）：npcReleases 裁剪不得删除仍在经营(released)/档期(announced)记录，只裁 retired/acquired 历史。
-const trimState={company:'裁剪',year:2020,month:6,months:430,cash:1000000,rep:50,operations:{products:[],orders:[]},market:{agencies:[],competitors:[],deliveries:[],channelHistory:[],npcReleases:[]}};
+const trimState={company:'裁剪',year:2020,month:6,months:430,cash:1000000,rep:50,operations:{products:[],orders:[]},market:{agencies:[],competitors:[{id:'r',name:'对手',dealerYearly:{2010:{qty:10},2017:{qty:20},2018:{qty:30},2019:{qty:40},2020:{qty:50}}}],deliveries:[],channelHistory:[],npcReleases:[]}};
 for(let i=0;i<30;i++)trimState.market.npcReleases.push({id:'rel'+i,npcId:'r',status:'released',productName:'在售'+i,inventory:10,salesHistory:[]});
 for(let i=0;i<30;i++)trimState.market.npcReleases.push({id:'ret'+i,npcId:'r',status:'retired',productName:'退市'+i,salesHistory:[]});
 ReportGame.recordMonth(trimState,{year:2020,month:6});
 assert.equal(trimState.market.npcReleases.filter(x=>x.status==='released').length,30,'仍在经营的 released 记录不得被裁剪');
 assert(trimState.market.npcReleases.filter(x=>x.status==='retired').length<=24,'retired 历史保留最近 24 条');
+assert.deepEqual(Object.keys(trimState.market.competitors[0].dealerYearly).sort(),['2018','2019','2020'],'竞争者 dealerYearly 只保留近 3 年，防止 43 年存档膨胀');
 console.log('REPORT SIM PASS · cashflow / company ranking / licenses / annual products / best distributor / annual strategy / chronicle');
 
 // ── P2 报表互动化（2026-09-24）──

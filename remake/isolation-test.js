@@ -16,6 +16,6 @@ for(const name of [
   'game-art/building-atlas-transparent-v2.webp',
   'game-art/estate-district-map-v2.webp','game-art/district-map-master.webp',
   'game-art/electronics-street-operations.webp','game-art/market-china-map.webp',
-  'game-art/title-screen-key-art.webp','scenes/company-assets-campus.webp'
+  'game-art/title-screen-key-art.webp'
 ])assert(fs.existsSync(path.join(root,'assets',name)),`缺少重制版独立视觉素材：${name}`);
 console.log('REMAKE ISOLATION PASS · standalone assets / exact six-nav / no legacy UI references');

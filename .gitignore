@@ -24,3 +24,5 @@ qa-play-*/
 # 机器试玩临时状态与 ZCode 客户端工作区配置
 .tmp-playtest*.json
 .zcode/
+# Android WebView 离线同步产物（由 npm run sync:android 从 remake/ 确定性重建）
+android/app/src/main/assets/

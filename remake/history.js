@@ -116,13 +116,13 @@
   // 品牌产品按公开首发年份校准；1979 年首发的 Walkman 等早于游戏起点的产品从 1984 年起可代理。
   // 早期进口须经有经营权的外贸渠道；真实品牌只用于标识历史产品，不代表授予玩家官方代理权。
   var overseasOffers={
-    importedAudio:{name:'进口便携录音设备',type:'消费电子',supplier:'外贸公司（委托进口）',country:'日本',from:1984,to:1996,fee:18000,cost:380,price:620,stability:82,desc:'早期便携磁带与录音设备，通过外贸渠道进口。'},
-    ibmPcAt:{name:'IBM PC-AT',type:'个人电脑',supplier:'合规进口渠道（模拟）',country:'美国',from:1984,to:1989,fee:50000,cost:6800,price:9200,stability:88,desc:'1984 年发布的 286 个人电脑，面向办公与专业计算。'},
-    sonyWalkman:{name:'Sony Walkman 随身听',type:'消费电子',supplier:'合规进口渠道（模拟）',country:'日本',from:1984,to:2000,fee:24000,cost:420,price:680,stability:91,desc:'1979 年首发的便携磁带播放器；游戏开局时已上市。'},
-    ibmThinkPad:{name:'IBM ThinkPad 笔记本',type:'个人电脑',supplier:'合规进口渠道（模拟）',country:'美国',from:1992,to:2005,fee:68000,cost:8500,price:11800,stability:87,desc:'1992 年发布的商务笔记本系列，面向移动办公。'},
-    sonyPlayStation:{name:'Sony PlayStation 游戏机',type:'游戏主机',supplier:'合规进口渠道（模拟）',country:'日本',from:1994,to:2001,fee:48000,cost:1850,price:2600,stability:86,desc:'1994 年发布的初代光盘游戏主机。'},
-    windows95:{name:'Microsoft Windows 95',type:'办公软件',supplier:'合规进口渠道（模拟）',country:'美国',from:1995,to:2001,fee:32000,cost:360,price:580,stability:90,desc:'1995 年发布的桌面操作系统，2001 年结束支持。'},
-    appleIphone:{name:'Apple iPhone 智能手机',type:'移动终端',supplier:'合规进口渠道（模拟）',country:'美国',from:2007,to:null,fee:120000,cost:3700,price:5200,stability:84,desc:'2007 年发布的多点触控智能手机，融合通信与互联网服务。'}
+    importedAudio:{name:'进口便携录音设备',type:'消费电子',supplier:'外贸公司（委托进口）',country:'日本',from:1984,to:1996,fee:12000,cost:330,price:620,stability:82,desc:'早期便携磁带与录音设备，通过外贸渠道进口。'},
+    ibmPcAt:{name:'IBM PC-AT',type:'个人电脑',supplier:'合规进口渠道（模拟）',country:'美国',from:1984,to:1989,fee:34000,cost:5800,price:9200,stability:88,desc:'1984 年发布的 286 个人电脑，面向办公与专业计算。'},
+    sonyWalkman:{name:'Sony Walkman 随身听',type:'消费电子',supplier:'合规进口渠道（模拟）',country:'日本',from:1984,to:2000,fee:15000,cost:360,price:680,stability:91,desc:'1979 年首发的便携磁带播放器；游戏开局时已上市。'},
+    ibmThinkPad:{name:'IBM ThinkPad 笔记本',type:'个人电脑',supplier:'合规进口渠道（模拟）',country:'美国',from:1992,to:2005,fee:45000,cost:7300,price:11800,stability:87,desc:'1992 年发布的商务笔记本系列，面向移动办公。'},
+    sonyPlayStation:{name:'Sony PlayStation 游戏机',type:'游戏主机',supplier:'合规进口渠道（模拟）',country:'日本',from:1994,to:2001,fee:30000,cost:1580,price:2600,stability:86,desc:'1994 年发布的初代光盘游戏主机。'},
+    windows95:{name:'Microsoft Windows 95',type:'办公软件',supplier:'合规进口渠道（模拟）',country:'美国',from:1995,to:2001,fee:20000,cost:310,price:580,stability:90,desc:'1995 年发布的桌面操作系统，2001 年结束支持。'},
+    appleIphone:{name:'Apple iPhone 智能手机',type:'移动终端',supplier:'合规进口渠道（模拟）',country:'美国',from:2007,to:null,fee:78000,cost:3200,price:5200,stability:84,desc:'2007 年发布的多点触控智能手机，融合通信与互联网服务。'}
   };
   var typeLabels={hardware:'硬件产品',software:'软件与服务',game:'游戏产品'};
   function product(id){return products.find(function(x){return x.id===id})||null}
@@ -141,7 +141,9 @@
   // 43 年全路线护栏实测 14/24 存活、领先 8.54×（<9 护栏）、goal chain 全过；2010 前不动，中期斜率影响 ≤3.5%。
   var marketScaleAnchors=[[1984,1],[1990,1.12],[1995,1.28],[2000,1.48],[2005,1.72],[2010,2],[2015,2.36],[2020,2.90],[2026,3.20]];
   function marketScale(year){var y=Math.max(1984,Math.min(2026,Number(year)||1984));for(var i=1;i<marketScaleAnchors.length;i++){if(y<=marketScaleAnchors[i][0]){var a=marketScaleAnchors[i-1],b=marketScaleAnchors[i];return a[1]+(b[1]-a[1])*(y-a[0])/(b[0]-a[0])}}return marketScaleAnchors[marketScaleAnchors.length-1][1]}
-  function marketOffers(){var result=products.reduce(function(result,item,index){var suppliers=supplierNames[item.type],distributionLoad=item.type==='software'?.03:.04,rate=Math.min(.86,item.rate+distributionLoad),cost=Math.max(1,Math.round(item.retail*rate)),fee=Math.max(10000,Math.round(item.retail*(item.type==='software'?7:12)/1000)*1000);result[item.id]={name:item.name,type:item.category,supplier:suppliers[index%suppliers.length],from:item.from,to:item.to,fee:fee,cost:cost,price:item.retail,stability:82+(index%9),historyId:item.id,desc:item.desc};return result},{});return Object.assign(result,overseasOffers)}
+  // 2026-12-02 代理现金流调优：降低签约门槛（最低 ¥5,000、系数降 ~40%）并给予直供拿货折扣（毛利率抬升约 +9~10pp），
+  // 让开局与中前期代理路线能形成正向周转，同时保留「代理稳健走量、自研高利爆发」的阶梯定位。
+  function marketOffers(){var result=products.reduce(function(result,item,index){var suppliers=supplierNames[item.type],directDiscount=item.type==='software'?.05:.06,rate=Math.max(.36,Math.min(.72,item.rate-directDiscount)),cost=Math.max(1,Math.round(item.retail*rate)),fee=Math.max(5000,Math.round(item.retail*(item.type==='software'?4:7)/1000)*1000);result[item.id]={name:item.name,type:item.category,supplier:suppliers[index%suppliers.length],from:item.from,to:item.to,fee:fee,cost:cost,price:item.retail,stability:82+(index%9),historyId:item.id,desc:item.desc};return result},{});return Object.assign(result,overseasOffers)}
   function npcProduct(year,npcId,seed,strategy,reference){var type=npcId==='chenxiao'?'software':npcId==='xinghe'||npcId==='beichen'?'hardware':null,pool=availableProducts(year).filter(function(x){return strategy==='platform'?x.type==='game':!type||x.type===type});if(reference&&strategy!=='platform'){var same=pool.filter(function(x){return x.category===reference.category});if(!same.length&&reference.productType){var type=reference.productType==='game-pc'||reference.productType==='game-gameconsole'?'game':reference.productType==='hardware-pc'?'hardware':reference.productType;same=pool.filter(function(x){return x.type===type&&(reference.productType!=='hardware-game'||x.category==='游戏主机')})}if(same.length)pool=same}if(!pool.length)return null;pool.sort(function(a,b){return b.from-a.from});var recent=pool.filter(function(x){return x.from>=Number(year)-4});pool=recent.length?recent:pool;var item=pool[Math.abs(Number(seed)||0)%pool.length],brands={xinghe:'星河',chenxiao:'晨光',yuandong:'远东',beichen:'北辰',huaxin:'华新'};return {id:item.id,name:(brands[npcId]||'新锐')+item.name,category:item.category,type:item.type,platform:item.platform,from:item.from}}
   window.HistoryGame={technologies:technologies,products:products,typeLabels:typeLabels,product:product,isAvailable:isAvailable,availableProducts:availableProducts,researchOptions:researchOptions,currentTechnology:currentTechnology,nextTechnology:nextTechnology,marketOffers:marketOffers,npcProduct:npcProduct,marketScale:marketScale};
 })();

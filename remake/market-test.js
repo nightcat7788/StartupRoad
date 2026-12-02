@@ -1118,3 +1118,178 @@ console.log('  自研产品改名 + 退市数据保留 PASS');
   assert.equal(MarketGame.storeLevels[6].capacity,420);
 }
 console.log('PASS 门店形态换皮：柜台→专卖店→体验店→智慧门店（1984/1994/2008/2017）· 等级数值不变');
+
+// V2 深化与 11-30 尾部修复测试（2026-12-01）
+{
+  // 1) patentAroundPerMille 千分比范围 4–12‰（0.4%–1.2%/月）
+  assert.equal(MarketGame.patentAroundPerMille({researchTech:0}),4,'零研发技术对手月绕开千分比为 4‰');
+  assert.equal(MarketGame.patentAroundPerMille({researchTech:48}),8,'中研发技术对手月绕开千分比为 8‰');
+  assert.equal(MarketGame.patentAroundPerMille({researchTech:200}),12,'高研发技术对手月绕开千分比封顶 12‰');
+
+  // 2) 一键安全交付：交付可安全履约订单，自动跳过缺货、逾期与触发经销断供风险的订单
+  const safeSt={year:1985,month:3,months:14,cash:500000,rep:20,operations:{products:[{id:'OWN1',name:'测试微机',type:'hardware-pc',status:'active',price:2000,inventory:25,sold:0,revenue:0,defects:0,salesHistory:[],lifecycleHistory:[]}]},market:{agencies:[{id:'AG1',name:'代理外设',type:'硬件',cost:500,price:1000,inventory:12,monthsLeft:10,sold:0,revenue:0,salesHistory:[],status:'active'}],dealers:[{id:'D1',name:'华北经销',productId:'OWN1',quota:15,monthsLeft:6,missed:0,fulfilled:0,revenue:0}],orders:[
+    {id:'SO-OK-1',customer:'甲公司',productKey:'a:AG1',productName:'代理外设',qty:6,unitPrice:1000,total:6000,monthsLeft:1,status:'open'},
+    {id:'SO-OK-2',customer:'乙公司',productKey:'o:OWN1',productName:'测试微机',qty:10,unitPrice:2000,total:20000,monthsLeft:1,status:'open'},
+    {id:'SO-RISK',customer:'丙公司',productKey:'o:OWN1',productName:'测试微机',qty:8,unitPrice:2000,total:16000,monthsLeft:2,status:'open'},
+    {id:'SO-SHORT',customer:'丁公司',productKey:'a:AG1',productName:'代理外设',qty:20,unitPrice:1000,total:20000,monthsLeft:2,status:'open'},
+    {id:'SO-OVER',customer:'戊公司',productKey:'a:AG1',productName:'代理外设',qty:2,unitPrice:1000,total:2000,monthsLeft:0,status:'overdue'}
+  ]}};
+  MarketGame.ensure(safeSt);CompanyGame.ensure(safeSt);
+  const plan=MarketGame.safeDeliveryPreview(safeSt);
+  assert.equal(plan.ok,true);
+  assert.deepEqual(plan.ids.sort(),['SO-OK-1','SO-OK-2'],'只选中库存足且不破经销底线的未逾期单');
+  assert.equal(plan.skipped,2,'跳过 1 笔经销风险单 + 1 笔缺货单（逾期单不入候选）');
+  const res=MarketGame.deliverAllSafe(safeSt);
+  assert.equal(res.ok,true);assert.equal(res.count,2);
+  assert.equal(safeSt.operations.products[0].inventory,15,'自研库存保留经销 15 件底线');
+  assert.equal(safeSt.market.orders.find(o=>o.id==='SO-RISK').status,'open','触碰经销风险单不得被自动交付');
+  assert.equal(safeSt.market.orders.find(o=>o.id==='SO-OVER').status,'overdue','逾期单不得被自动交付');
+
+  // 3) 外资 NPC 无图鉴回退定价不得掉到 ¥900，需符合外资高端价位
+  const fSt={year:1994,month:5,months:124,cash:1000000,rep:30,operations:{products:[]}};
+  MarketGame.npcState(fSt);
+  const foreignNpc=fSt.market.competitors.find(c=>c.type==='foreign');
+  assert.ok(foreignNpc,'1994 年应有外资竞争者');
+  fSt.market.npcReleases=[{id:'F-CUSTOM',npcId:foreignNpc.id,npc:foreignNpc.name,productName:'外资企业级服务器',category:'系统',status:'released',releaseMonth:120,releasedYear:1994,inventory:50,inventoryCost:50000,salesHistory:[]}];
+  foreignNpc.stockModel='per-product';foreignNpc.asset=5000000;
+  MarketGame.settleMonth(fSt);
+  const fRel=fSt.market.npcReleases.find(r=>r.id==='F-CUSTOM');
+  assert.ok(fRel.lastPrice>=3000,'外资无图鉴产品单价不得回退到 ¥900 低价：实际 '+fRel.lastPrice);
+
+  // 4) NPC 产品收购预览展示接手挂牌价 + 零销量收购品不得拿年度评选奖
+  const acqSt={year:1990,month:12,months:83,cash:2000000,rep:40,operations:{products:[]}};
+  MarketGame.npcState(acqSt);CompanyGame.ensure(acqSt);OperationsGame.ensure(acqSt);
+  acqSt.companyFinance.safetyCash=0;
+  const acqNpc=acqSt.market.competitors[0];
+  const targetRel={id:'NR-ACQ-TEST',npcId:acqNpc.id,npc:acqNpc.name,productName:'竞品办公软件',category:'办公软件',productType:'software',status:'released',releaseMonth:75,releasedYear:1990,quality:85,lastPrice:99,inventory:15,inventoryCost:9000,salesHistory:[]};
+  acqSt.market.npcReleases.push(targetRel);
+  const acqPrev=MarketGame.npcProductAcquisitionPreview(acqSt,targetRel.id);
+  assert.equal(acqPrev.ok,true);assert.ok(Number.isFinite(acqPrev.retailPrice)&&acqPrev.retailPrice>0,'收购预览必须给出接手挂牌价');
+  const acqDone=MarketGame.acquireNpcProduct(acqSt,targetRel.id);
+  assert.equal(acqDone.ok,true);
+  assert.equal(acqDone.product.price,acqPrev.retailPrice,'收购落地挂牌价必须与预览严格一致');
+  assert.equal(OperationsGame.awardPreview(acqSt,1990).eligible,false,'0 销量收购品不得直接凭原评分入选年度评选');
+  acqDone.product.sold=10;
+  assert.equal(OperationsGame.awardPreview(acqSt,1990).eligible,true,'收购品在玩家手里产生真实销量后才可参评');
+
+  // 5) 超过 6 年、零库存、非前二主力的程序化 NPC 产品自动退市，防止 43 年存档无限膨胀
+  const prSt={year:2005,month:6,months:257,cash:1000000,rep:30,operations:{products:[]}};
+  MarketGame.npcState(prSt);
+  const dom=prSt.market.competitors[0];dom.stockModel='per-product';dom.asset=5000000;
+  prSt.market.npcReleases=[
+    {id:'P-NEW1',npcId:dom.id,npc:dom.name,productName:'新品甲',status:'released',releaseMonth:250,releasedYear:2004,inventory:10,inventoryCost:5000,salesHistory:[]},
+    {id:'P-NEW2',npcId:dom.id,npc:dom.name,productName:'新品乙',status:'released',releaseMonth:240,releasedYear:2004,inventory:10,inventoryCost:5000,salesHistory:[]},
+    {id:'P-ANCIENT',npcId:dom.id,npc:dom.name,productName:'远古无库存旧品',status:'released',releaseMonth:50,releasedYear:1988,inventory:0,inventoryCost:0,salesHistory:[]}
+  ];
+  MarketGame.settleMonth(prSt);
+  assert.equal(prSt.market.npcReleases.find(r=>r.id==='P-ANCIENT').status,'retired','超 6 年且零库存的非主力程序化 NPC 产品应自动退市');
+
+  // 6) 一键补货并交付：聚合多笔同代理品缺口、遵守安全线、自动跳过自研缺货/逾期/超预算单、预览与执行严格一致
+  const rdSt={year:1985,month:4,months:15,cash:200000,rep:25,operations:{products:[{id:'OWN2',name:'缺货自研机',type:'hardware-pc',status:'active',price:3000,inventory:2,sold:0,revenue:0,defects:0,salesHistory:[],lifecycleHistory:[]}]},market:{agencies:[{id:'AG2',name:'热销外设',type:'硬件',cost:500,price:1000,inventory:0,monthsLeft:10,sold:0,revenue:0,salesHistory:[],status:'active',from:1984,to:1990}],orders:[
+    {id:'SO-RD-1',customer:'客户甲',productKey:'a:AG2',productName:'热销外设',qty:3,unitPrice:1000,total:3000,monthsLeft:1,status:'open'},
+    {id:'SO-RD-2',customer:'客户乙',productKey:'a:AG2',productName:'热销外设',qty:4,unitPrice:1000,total:4000,monthsLeft:2,status:'open'},
+    {id:'SO-RD-OWN',customer:'客户丙',productKey:'o:OWN2',productName:'缺货自研机',qty:10,unitPrice:3000,total:30000,monthsLeft:2,status:'open'},
+    {id:'SO-RD-OVER',customer:'客户丁',productKey:'a:AG2',productName:'热销外设',qty:5,unitPrice:1000,total:5000,monthsLeft:0,status:'overdue'}
+  ]}};
+  MarketGame.ensure(rdSt);CompanyGame.ensure(rdSt);rdSt.companyFinance.safetyCash=10000;
+  const rdSnap=JSON.stringify(rdSt);
+  const rdPlan=MarketGame.restockAndDeliverPlan(rdSt);
+  assert.equal(JSON.stringify(rdSt),rdSnap,'restockAndDeliverPlan 必须纯只读无副作用');
+  assert.equal(rdPlan.ok,true);
+  assert.equal(rdPlan.restocks.length,1,'同代理品多笔订单应聚合成 1 笔采购');
+  assert.equal(rdPlan.restocks[0].qty,7,'3+4=7 件缺口聚合采购 7 件而非 5+5=10 件');
+  assert.equal(rdPlan.count,2,'应交付 2 笔代理订单');
+  assert.equal(rdPlan.skipped.length,2,'应跳过 1 笔自研缺货单 + 1 笔逾期单');
+  const cashBeforeRd=rdSt.cash,recBeforeRd=rdSt.companyFinance.receivables.length;
+  const rdRes=MarketGame.restockAndDeliverAll(rdSt);
+  assert.equal(rdRes.ok,true);
+  assert.equal(rdSt.cash,cashBeforeRd-rdPlan.restockCost,'扣款必须与预览采购总支出严格一致');
+  assert.equal(rdSt.market.agencies[0].inventory,rdPlan.restocks[0].inventoryAfter,'交付后余量必须与预览严格一致');
+  assert.equal(rdSt.companyFinance.receivables.length,recBeforeRd+2,'2 笔订单应形成 2 笔应收');
+  assert.equal(rdSt.market.orders.find(o=>o.id==='SO-RD-OWN').status,'open','自研缺货单不得被自动交付');
+  assert.equal(rdSt.market.orders.find(o=>o.id==='SO-RD-OVER').status,'overdue','逾期单不得被自动交付');
+  // 安全线拦截：现金等于安全线时不得自动采购
+  const tightSt=JSON.parse(rdSnap);tightSt.companyFinance.safetyCash=tightSt.cash;
+  const tightPlan=MarketGame.restockAndDeliverPlan(tightSt);
+  assert.equal(tightPlan.ok,false,'触碰现金安全线时不得允许一键补货交付');
+  assert.equal(tightPlan.shortAgencyOrders,2,'应准确统计缺货代理订单数以便界面解释原因');
+
+  // 7) 年度科技展会（V2.3）：9—10 月开放 / 五幕展名 / Demo 契合度加成 / 现场订单 / NPC 包销邀约 / 预览=执行 / 同年防重
+  const exSt={year:1996,month:5,months:148,cash:500000,rep:30,company:'中关村演示科技',operations:{products:[{id:'EX-OWN',name:'飞跃字处理',type:'software',typeName:'办公软件',status:'active',price:1200,score:86,review:{total:34},inventory:50,sold:10,revenue:12000,defects:1,marketFit:105,salesHistory:[],lifecycleHistory:[]}],project:{id:'EX-PROJ',name:'飞跃2.0',type:'software',progress:60,marketFit:100,status:'developing'}},market:{awareness:20,relations:15,fans:10}};
+  MarketGame.ensure(exSt);CompanyGame.ensure(exSt);
+  assert.equal(MarketGame.expoStatus(exSt).open,false,'非 9—10 月不应开放展会报名');
+  assert.equal(MarketGame.attendExpo(exSt,'standard',['o:EX-OWN']).ok,false,'非展季不得参展');
+  exSt.month=9;exSt.months=152;
+  const exInfo=MarketGame.expoStatus(exSt);
+  assert.equal(exInfo.open,true,'9 月应开放展会报名');
+  assert.equal(exInfo.meta.name,'中关村电脑节','1996 年应匹配第二幕中关村电脑节');
+  assert(exInfo.candidates.some(c=>c.key==='proj:current'),'进度 ≥40% 的在研项目应可作为 Demo 参展');
+  const exSnap=JSON.stringify(exSt);
+  const exPrev=MarketGame.expoPreview(exSt,'hall',['o:EX-OWN','proj:current']);
+  assert.equal(JSON.stringify(exSt),exSnap,'expoPreview 必须纯只读无副作用');
+  assert.equal(exPrev.ok,true);
+  assert(exPrev.demoFitGain>0,'携带在研 Demo 应预览契合度加成');
+  assert(exPrev.plannedOrders.length>=1,'携带在售自研品应预览现场展会订单');
+  assert(exPrev.sparkNpcOffer,'特装展馆携高分自研品应预览吸引 NPC 包销邀约');
+  const cashBeforeEx=exSt.cash,fansBeforeEx=exSt.market.fans,fitBeforeEx=exSt.operations.project.marketFit;
+  const exDone=MarketGame.attendExpo(exSt,'hall',['o:EX-OWN','proj:current']);
+  assert.equal(exDone.ok,true);
+  assert.equal(exSt.cash,cashBeforeEx-exPrev.cost,'参展扣款必须与预览一致');
+  assert.equal(exSt.market.fans,fansBeforeEx+exPrev.fansGain,'粉丝增量必须与预览一致');
+  assert.equal(exSt.operations.project.marketFit,fitBeforeEx+exPrev.demoFitGain,'在研 Demo 契合度加成必须落地');
+  assert(exSt.market.orders.some(o=>o.id.startsWith('SO-EXPO-1996-')),'展会现场订单必须入队');
+  assert(exSt.market.npcAgencyOffers.some(o=>o.id.startsWith('NA-EXPO-1996-')&&o.status==='pending'),'展会触发的 NPC 包销邀约必须入队');
+  exSt.month=10;
+  assert.equal(MarketGame.expoStatus(exSt).open,false,'同年 10 月不得重复参展');
+  exSt.year=1997;exSt.month=9;
+  assert.equal(MarketGame.expoStatus(exSt).open,true,'次年 9 月应重新开放参展');
+
+  // 8) 代理商分级成长 + 联合采购代理折扣 + NPC 关系梯队 + 技术交流与联名共推（V2.4）
+  const agSt={year:1994,month:6,months:125,cash:500000,rep:35,operations:{products:[],project:{id:'P-TECH',name:'联创研发',type:'software',progress:45,tech:50,defects:4,marketFit:100,status:'developing'}},market:{awareness:25,relations:20}};
+  MarketGame.ensure(agSt);CompanyGame.ensure(agSt);
+  const offerId=MarketGame.availableOffers(agSt)[0].id;
+  assert(MarketGame.signAgency(agSt,offerId).ok);
+  const ag=agSt.market.agencies[0];
+  assert.equal(MarketGame.agencyTier(ag).level,1,'初始应为标准代理');
+  const baseRestock=MarketGame.restockPreview(agSt,ag.id,20).total;
+  ag.sold=80;
+  assert.equal(MarketGame.agencyTier(ag).level,2,'累计 80 件应升为核心代理');
+  const coreRestock=MarketGame.restockPreview(agSt,ag.id,20).total;
+  assert(coreRestock<baseRestock,'核心代理进货价应低于标准代理');
+  ag.sold=250;
+  assert.equal(MarketGame.agencyTier(ag).level,3,'累计 250 件应升为区域总代');
+  const masterRestock=MarketGame.restockPreview(agSt,ag.id,20).total;
+  assert(masterRestock<coreRestock,'区域总代进货价应进一步降低');
+  agSt.market.jointPurchaseMonths=2;
+  const jointRestock=MarketGame.restockPreview(agSt,ag.id,20).total;
+  assert(jointRestock<masterRestock,'NPC 联合采购应真实降低代理进货成本 5%');
+  // NPC 关系梯队与深度合作（技术交流 + 联名共推）
+  const npc=agSt.market.competitors[0];
+  npc.relation=50;
+  assert.equal(MarketGame.npcRelationTier(npc).id,'strategic','关系 ≥50 应为战略同盟');
+  const deepSnap=JSON.stringify(agSt);
+  const tePrev=MarketGame.npcDeepActionPreview(agSt,npc.id,'techExchange');
+  assert.equal(JSON.stringify(agSt),deepSnap,'npcDeepActionPreview 必须纯只读无副作用');
+  assert(tePrev.ok);
+  const teRes=MarketGame.executeNpcDeepAction(agSt,npc.id,'techExchange');
+  assert(teRes.ok&&agSt.operations.project.tech===53&&agSt.operations.project.progress===51&&agSt.operations.project.defects===3,'技术交流应真实提升在研技术/进度并降缺陷');
+  assert(!MarketGame.npcDeepActionPreview(agSt,npc.id,'techExchange').ok,'同一 NPC 技术交流应进入 6 个月冷却');
+  const cmPrev=MarketGame.npcDeepActionPreview(agSt,npc.id,'coMarketing');
+  assert(cmPrev.ok&&cmPrev.orderPlan,'友好盟友且有在售品时应可开展联名共推');
+  const cmRes=MarketGame.executeNpcDeepAction(agSt,npc.id,'coMarketing');
+  assert(cmRes.ok&&agSt.market.orders.some(o=>o.id.startsWith('SO-ALLY-1994-')),'联名共推应生成盟友引荐订单');
+  // 一键批量续约到期代理合同
+  const brSt={year:1985,month:1,months:12,cash:200000,rep:20,operations:{products:[]}};
+  MarketGame.ensure(brSt);
+  assert(MarketGame.signAgency(brSt,'keyboard').ok&&MarketGame.signAgency(brSt,'printer').ok);
+  brSt.market.agencies.forEach(a=>{a.status='renewal_due';a.monthsLeft=0});
+  const brSnap=JSON.stringify(brSt);
+  const brPrev=MarketGame.batchRenewPreview(brSt);
+  assert.equal(JSON.stringify(brSt),brSnap,'batchRenewPreview 必须纯只读无副作用');
+  assert(brPrev.ok&&brPrev.rows.length===2&&brPrev.total===Math.ceil(MarketGame.offers.keyboard.fee*.45)+Math.ceil(MarketGame.offers.printer.fee*.45),'批量续约预览应精确汇总全部到期合同');
+  const cashBeforeBr=brSt.cash;
+  const brRes=MarketGame.batchRenewAgencies(brSt);
+  assert(brRes.ok&&brRes.count===2&&brSt.cash===cashBeforeBr-brPrev.total,'一键续约应原子续约全部到期合同并精确扣款');
+  assert(brSt.market.agencies.every(a=>a.status==='active'&&a.monthsLeft===12&&a.renewals===1),'续约后全部合同应恢复生效且延长 12 个月');
+}
+console.log('PASS V2 市场与尾部修复：专利绕开‰校准 / 一键安全交付 / 一键补货并交付 / 一键批量续约 / 年度科技展会 / 代理分级与NPC深度合作 / 外资定价 / 收购挂牌与评奖 / 远古NPC退市');

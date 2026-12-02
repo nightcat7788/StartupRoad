@@ -167,6 +167,7 @@
   function trimLongRunHistory(state){
     if(!state)return;
     if(state.report&&Array.isArray(state.report.chronicle)&&state.report.chronicle.length>CHRONICLE_LIMIT)state.report.chronicle=state.report.chronicle.slice(0,CHRONICLE_LIMIT);
+    if(state.talent&&state.talent.ceo&&Array.isArray(state.talent.ceo.history)&&state.talent.ceo.history.length>60)state.talent.ceo.history=state.talent.ceo.history.slice(0,60);
     Object.keys(HISTORY_LIMITS).forEach(function(root){
       var bag=state[root],limits=HISTORY_LIMITS[root];if(!bag)return;
       Object.keys(limits).forEach(function(key){
@@ -195,7 +196,19 @@
         if(Array.isArray(c.profitHistory)&&c.profitHistory.length>60)c.profitHistory=c.profitHistory.slice(0,60);
         if(Array.isArray(c.decisionHistory)&&c.decisionHistory.length>24)c.decisionHistory=c.decisionHistory.slice(0,24);
         if(Array.isArray(c.channelHistory)&&c.channelHistory.length>24)c.channelHistory=c.channelHistory.slice(0,24);
+        if(c.dealerYearly&&typeof c.dealerYearly==='object'){
+          var cut=(Number(state.year)||1984)-2;
+          Object.keys(c.dealerYearly).forEach(function(y){if(Number(y)<cut)delete c.dealerYearly[y]});
+        }
       });
+      if(Array.isArray(market.deliveries)&&market.deliveries.length>60)market.deliveries=market.deliveries.slice(0,60);
+      if(Array.isArray(market.orders)){
+        var doneOrders=0;
+        market.orders=market.orders.filter(function(o){
+          if(!o||o.status==='open'||o.status==='overdue')return true;
+          doneOrders++;return doneOrders<=40;
+        });
+      }
       if(Array.isArray(market.aiDecisionHistory)&&market.aiDecisionHistory.length>60)market.aiDecisionHistory=market.aiDecisionHistory.slice(0,60);
     }
     var operations=state.operations;
