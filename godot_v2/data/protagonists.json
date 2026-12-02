@@ -1,0 +1,69 @@
+{
+  "protagonists": [
+    {
+      "id": "heir",
+      "title": "海外传承创业家",
+      "tag": "轻松开局",
+      "cash": 200000,
+      "debt": 0,
+      "debt_monthly_rate": 0.0,
+      "reputation": 22,
+      "rd_bonus": 0.0,
+      "sales_bonus": 0.05,
+      "bio": "优秀男性的代表，自身事业有成，后又继承了海外遗产，十分富有，因看好当时中国的计算机产业，所以在中关村投资20万元办企业。",
+      "accent_color": "#2A9D8F"
+    },
+    {
+      "id": "speculator",
+      "title": "南下商海实业客",
+      "tag": "标准开局",
+      "cash": 100000,
+      "debt": 0,
+      "debt_monthly_rate": 0.0,
+      "reputation": 14,
+      "rd_bonus": 0.0,
+      "sales_bonus": 0.12,
+      "bio": "中国新一代产业投机者，继其在广东的投机成功后，又想在中关村的高科技产业上也捞一把因而投入资金十万元在此办企业。",
+      "accent_color": "#E9A03B"
+    },
+    {
+      "id": "tsinghua",
+      "title": "海淀高校技术才女",
+      "tag": "研发特长",
+      "cash": 35000,
+      "debt": 0,
+      "debt_monthly_rate": 0.0,
+      "reputation": 16,
+      "rd_bonus": 0.18,
+      "sales_bonus": 0.0,
+      "bio": "新思想女性，清华计算机专业高材生，毕业后被分配到中央部委工作，因觉得在机关里无法发挥自己的特长，而毅然携三万投身到中关村科技开发热潮中去。",
+      "accent_color": "#3B82F6"
+    },
+    {
+      "id": "researcher",
+      "title": "院所辞职技术骨干",
+      "tag": "低息贷款",
+      "cash": 50000,
+      "debt": 50000,
+      "debt_monthly_rate": 0.006,
+      "reputation": 12,
+      "rd_bonus": 0.12,
+      "sales_bonus": 0.04,
+      "bio": "狂傲男士，实则是北京一科研所的普通员工，但其素来有远大抱负，一次在与所长的争吵中愤然辞职，托熟人向银行贷款五万元，向中关村科技市场进军。",
+      "accent_color": "#8B5CF6"
+    },
+    {
+      "id": "comeback",
+      "title": "背水一战老商海",
+      "tag": "硬核还债",
+      "cash": 25000,
+      "debt": 100000,
+      "debt_monthly_rate": 0.014,
+      "reputation": 8,
+      "rd_bonus": 0.05,
+      "sales_bonus": 0.18,
+      "bio": "不成功的男士，生意场上的常败将军，在屡败屡战的失利后，欠下十万元的巨额债务，借得高利贷款二万元，准备在中关村放手大搏，期待反败为胜。",
+      "accent_color": "#EF4444"
+    }
+  ]
+}

@@ -1,0 +1,420 @@
+{
+  "categories": [
+    {
+      "id": 0,
+      "name": "文字处理/办公软件",
+      "kind": "software",
+      "coeff": 1.4,
+      "dev_cost": 22200,
+      "dev_months": 4,
+      "base_unit_price": 588,
+      "unit_cost_ratio": 0.16,
+      "market_cap_base": 20000,
+      "dims": [
+        {
+          "name": "界面直观度",
+          "weight": 3
+        },
+        {
+          "name": "功能多样度",
+          "weight": 3
+        },
+        {
+          "name": "字体美观度",
+          "weight": 4
+        }
+      ],
+      "unlock_month": 0
+    },
+    {
+      "id": 1,
+      "name": "财务管理软件",
+      "kind": "software",
+      "coeff": 1.6,
+      "dev_cost": 26400,
+      "dev_months": 4,
+      "base_unit_price": 672,
+      "unit_cost_ratio": 0.16,
+      "market_cap_base": 18000,
+      "dims": [
+        {
+          "name": "帐目通用度",
+          "weight": 4
+        },
+        {
+          "name": "数据保密度",
+          "weight": 4
+        },
+        {
+          "name": "联网可靠度",
+          "weight": 2
+        }
+      ],
+      "unlock_month": 0
+    },
+    {
+      "id": 2,
+      "name": "游戏软件",
+      "kind": "software",
+      "coeff": 2.1,
+      "dev_cost": 36000,
+      "dev_months": 4,
+      "base_unit_price": 882,
+      "unit_cost_ratio": 0.16,
+      "market_cap_base": 20000,
+      "dims": [
+        {
+          "name": "剧本内容",
+          "weight": 4
+        },
+        {
+          "name": "易操作性",
+          "weight": 3
+        },
+        {
+          "name": "美术音效",
+          "weight": 3
+        }
+      ],
+      "unlock_month": 0
+    },
+    {
+      "id": 3,
+      "name": "应用工具软件",
+      "kind": "software",
+      "coeff": 2.3,
+      "dev_cost": 42000,
+      "dev_months": 5,
+      "base_unit_price": 966,
+      "unit_cost_ratio": 0.16,
+      "market_cap_base": 30000,
+      "dims": [
+        {
+          "name": "应用范围",
+          "weight": 6
+        },
+        {
+          "name": "界面亲和度",
+          "weight": 2
+        },
+        {
+          "name": "易操作性",
+          "weight": 2
+        }
+      ],
+      "unlock_month": 0
+    },
+    {
+      "id": 4,
+      "name": "多媒体/教育软件",
+      "kind": "software",
+      "coeff": 3.1,
+      "dev_cost": 53400,
+      "dev_months": 5,
+      "base_unit_price": 1302,
+      "unit_cost_ratio": 0.16,
+      "market_cap_base": 5000,
+      "dims": [
+        {
+          "name": "题材深度",
+          "weight": 4
+        },
+        {
+          "name": "美术效果",
+          "weight": 3
+        },
+        {
+          "name": "音乐效果",
+          "weight": 3
+        }
+      ],
+      "unlock_month": 12
+    },
+    {
+      "id": 5,
+      "name": "工业程控/系统软件",
+      "kind": "software",
+      "coeff": 3.3,
+      "dev_cost": 57600,
+      "dev_months": 6,
+      "base_unit_price": 1386,
+      "unit_cost_ratio": 0.16,
+      "market_cap_base": 3000,
+      "dims": [
+        {
+          "name": "代码简洁度",
+          "weight": 5
+        },
+        {
+          "name": "程序可靠性",
+          "weight": 3
+        },
+        {
+          "name": "环境无关性",
+          "weight": 2
+        }
+      ],
+      "unlock_month": 12
+    },
+    {
+      "id": 6,
+      "name": "专家AI智能软件",
+      "kind": "software",
+      "coeff": 4.1,
+      "dev_cost": 70800,
+      "dev_months": 7,
+      "base_unit_price": 1722,
+      "unit_cost_ratio": 0.16,
+      "market_cap_base": 1000,
+      "dims": [
+        {
+          "name": "AI智能度",
+          "weight": 6
+        },
+        {
+          "name": "适用范围",
+          "weight": 2
+        },
+        {
+          "name": "资料齐全度",
+          "weight": 2
+        }
+      ],
+      "unlock_month": 24
+    },
+    {
+      "id": 7,
+      "name": "外设/打印/机械硬件",
+      "kind": "hardware",
+      "coeff": 3.1,
+      "dev_cost": 48000,
+      "dev_months": 5,
+      "base_unit_price": 2232,
+      "unit_cost_ratio": 0.46,
+      "market_cap_base": 15000,
+      "dims": [
+        {
+          "name": "机械稳定性",
+          "weight": 4
+        },
+        {
+          "name": "外形美观度",
+          "weight": 4
+        },
+        {
+          "name": "通用性",
+          "weight": 2
+        }
+      ],
+      "unlock_month": 0
+    },
+    {
+      "id": 8,
+      "name": "软盘/磁盘驱动器",
+      "kind": "hardware",
+      "coeff": 3.3,
+      "dev_cost": 50400,
+      "dev_months": 6,
+      "base_unit_price": 2376,
+      "unit_cost_ratio": 0.46,
+      "market_cap_base": 13000,
+      "dims": [
+        {
+          "name": "存储容量",
+          "weight": 4
+        },
+        {
+          "name": "读写可靠度",
+          "weight": 3
+        },
+        {
+          "name": "寻道准确度",
+          "weight": 3
+        }
+      ],
+      "unlock_month": 0
+    },
+    {
+      "id": 9,
+      "name": "显示卡/图形卡",
+      "kind": "hardware",
+      "coeff": 3.6,
+      "dev_cost": 57600,
+      "dev_months": 6,
+      "base_unit_price": 2592,
+      "unit_cost_ratio": 0.46,
+      "market_cap_base": 10000,
+      "dims": [
+        {
+          "name": "兼容性",
+          "weight": 2
+        },
+        {
+          "name": "图形加速性",
+          "weight": 5
+        },
+        {
+          "name": "色彩解晰率",
+          "weight": 3
+        }
+      ],
+      "unlock_month": 0
+    },
+    {
+      "id": 10,
+      "name": "通讯/声网卡",
+      "kind": "hardware",
+      "coeff": 3.8,
+      "dev_cost": 60000,
+      "dev_months": 6,
+      "base_unit_price": 2736,
+      "unit_cost_ratio": 0.46,
+      "market_cap_base": 8000,
+      "dims": [
+        {
+          "name": "兼容性",
+          "weight": 3
+        },
+        {
+          "name": "传输速率",
+          "weight": 4
+        },
+        {
+          "name": "数据可靠性",
+          "weight": 3
+        }
+      ],
+      "unlock_month": 12
+    },
+    {
+      "id": 11,
+      "name": "汉卡/排版卡",
+      "kind": "hardware",
+      "coeff": 4.1,
+      "dev_cost": 67200,
+      "dev_months": 7,
+      "base_unit_price": 2952,
+      "unit_cost_ratio": 0.46,
+      "market_cap_base": 4000,
+      "dims": [
+        {
+          "name": "字库容量",
+          "weight": 2
+        },
+        {
+          "name": "字体美观性",
+          "weight": 3
+        },
+        {
+          "name": "排版速率",
+          "weight": 5
+        }
+      ],
+      "unlock_month": 12
+    },
+    {
+      "id": 12,
+      "name": "调制解调器(Modem)",
+      "kind": "hardware",
+      "coeff": 4.3,
+      "dev_cost": 69600,
+      "dev_months": 7,
+      "base_unit_price": 3096,
+      "unit_cost_ratio": 0.46,
+      "market_cap_base": 2000,
+      "dims": [
+        {
+          "name": "传输速率",
+          "weight": 4
+        },
+        {
+          "name": "数据压缩率",
+          "weight": 3
+        },
+        {
+          "name": "资料排错率",
+          "weight": 3
+        }
+      ],
+      "unlock_month": 0
+    },
+    {
+      "id": 13,
+      "name": "光驱/大容量存储",
+      "kind": "hardware",
+      "coeff": 5.1,
+      "dev_cost": 82800,
+      "dev_months": 8,
+      "base_unit_price": 3672,
+      "unit_cost_ratio": 0.46,
+      "market_cap_base": 6000,
+      "dims": [
+        {
+          "name": "存储容量",
+          "weight": 5
+        },
+        {
+          "name": "数据可靠性",
+          "weight": 2
+        },
+        {
+          "name": "读写速度",
+          "weight": 3
+        }
+      ],
+      "unlock_month": 24
+    },
+    {
+      "id": 15,
+      "name": "主板",
+      "kind": "hardware",
+      "coeff": 6.5,
+      "dev_cost": 103200,
+      "dev_months": 9,
+      "base_unit_price": 4680,
+      "unit_cost_ratio": 0.46,
+      "market_cap_base": 7000,
+      "dims": [
+        {
+          "name": "兼容性",
+          "weight": 4
+        },
+        {
+          "name": "BIOS通用性",
+          "weight": 4
+        },
+        {
+          "name": "可扩充性",
+          "weight": 2
+        }
+      ],
+      "unlock_month": 24
+    },
+    {
+      "id": 16,
+      "name": "CPU芯片/主机",
+      "kind": "hardware",
+      "coeff": 6.7,
+      "dev_cost": 105600,
+      "dev_months": 9,
+      "base_unit_price": 4824,
+      "unit_cost_ratio": 0.46,
+      "market_cap_base": 4000,
+      "dims": [
+        {
+          "name": "处理速度",
+          "weight": 4
+        },
+        {
+          "name": "运算准确性",
+          "weight": 4
+        },
+        {
+          "name": "体积优化性",
+          "weight": 2
+        }
+      ],
+      "unlock_month": 24
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+; 中关村启示录 · Godot 4.3 原生图形化重构版 (V2)
+config_version=5
+
+[application]
+
+config/name="中关村启示录 · 原生图形版"
+config/description="融合 1996 DOS 经典内核与现代双主视图的国产科技商业模拟经营游戏"
+run/main_scene="res://scenes/main.tscn"
+config/features=PackedStringArray("4.3", "GL Compatibility")
+config/icon="res://icon.svg"
+
+[display]
+
+window/size/viewport_width=1366
+window/size/viewport_height=820
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=0
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+textures/canvas_textures/default_texture_filter=1
+anti_aliasing/quality/msaa_2d=0
+
+[debug]
+
+gdscript/warnings/untyped_declaration=1

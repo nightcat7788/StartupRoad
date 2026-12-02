@@ -1,0 +1,151 @@
+class_name EstateSim
+extends RefCounted
+
+const ROLE_LABELS: Dictionary = {
+	"hq": "公司总部",
+	"store": "专卖门店",
+	"lab": "研发实验室",
+	"factory": "生产基地",
+}
+
+
+static func get_site_by_landmark(state: GameState, landmark_id: int) -> Dictionary:
+	for s in state.owned_sites:
+		if int(s.get("landmark_id", -1)) == landmark_id:
+			return s
+	return {}
+
+
+static func lease_landmark(state: GameState, data: DataLoader, landmark_id: int, role: String = "store") -> Dictionary:
+	if not data.landmarks_by_id.has(landmark_id):
+		return {"ok": false, "msg": "未找到该中关村写字楼。"}
+	if not get_site_by_landmark(state, landmark_id).is_empty():
+		return {"ok": false, "msg": "您已入驻该大楼，可直接扩建或买断。"}
+	var lm: Dictionary = data.landmarks_by_id[landmark_id]
+	var monthly_rent: int = int(lm.get("monthly_rent", 2400))
+	var deposit: int = monthly_rent * 2
+	if state.cash < deposit:
+		return {"ok": false, "msg": "现金不足，入驻押金与首月租金需 ¥%d。" % deposit}
+	state.cash -= deposit
+	var site: Dictionary = {
+		"landmark_id": landmark_id,
+		"name": String(lm.get("name", "中关村写字楼")),
+		"col": int(lm.get("col", 10)),
+		"row": int(lm.get("row", 10)),
+		"mode": "rent",
+		"role": role,
+		"level": 1,
+		"monthly_rent": monthly_rent,
+		"staff_capacity": int(lm.get("staff_capacity", 16)),
+		"store_capacity": int(lm.get("store_capacity", 90)) if role == "store" else (65 if role == "hq" else 0),
+		"rd_speed_bonus": 0.16 if role == "lab" else 0.0,
+	}
+	state.owned_sites.append(site)
+	state.reputation = mini(100, state.reputation + 2)
+	refresh_office_tier(state)
+	return {"ok": true, "msg": "成功租入 %s（%s），支付押金及首月租金 ¥%d。" % [site["name"], ROLE_LABELS.get(role, role), deposit], "site": site}
+
+
+static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, role: String = "hq") -> Dictionary:
+	if not data.landmarks_by_id.has(landmark_id):
+		return {"ok": false, "msg": "未找到该中关村大楼。"}
+	var lm: Dictionary = data.landmarks_by_id[landmark_id]
+	var buy_price: int = int(lm.get("buy_price", 180000))
+	if state.cash < buy_price:
+		return {"ok": false, "msg": "现金不足，购置该大楼需要 ¥%d。" % buy_price}
+	var existing: Dictionary = get_site_by_landmark(state, landmark_id)
+	if not existing.is_empty() and String(existing.get("mode", "")) == "owned":
+		return {"ok": false, "msg": "您已拥有该大楼产权。"}
+	state.cash -= buy_price
+	if not existing.is_empty():
+		existing["mode"] = "owned"
+		existing["monthly_rent"] = 0
+		existing["level"] = maxi(2, int(existing.get("level", 1)))
+		state.reputation = mini(100, state.reputation + 8)
+		refresh_office_tier(state)
+		return {"ok": true, "msg": "成功买断 %s 产权，今后免缴月租，声望 +8！" % String(existing["name"]), "site": existing}
+	var site: Dictionary = {
+		"landmark_id": landmark_id,
+		"name": String(lm.get("name", "中关村大楼")),
+		"col": int(lm.get("col", 10)),
+		"row": int(lm.get("row", 10)),
+		"mode": "owned",
+		"role": role,
+		"level": 2,
+		"monthly_rent": 0,
+		"staff_capacity": int(lm.get("staff_capacity", 24)) + 8,
+		"store_capacity": int(lm.get("store_capacity", 120)) if role == "store" else (95 if role == "hq" else 0),
+		"rd_speed_bonus": 0.25 if role == "lab" else 0.08,
+	}
+	state.owned_sites.append(site)
+	state.reputation = mini(100, state.reputation + 8)
+	refresh_office_tier(state)
+	return {"ok": true, "msg": "成功购置 %s，声望 +8！" % String(site["name"]), "site": site}
+
+
+static func upgrade_site(state: GameState, landmark_id: int) -> Dictionary:
+	var site: Dictionary = get_site_by_landmark(state, landmark_id)
+	if site.is_empty():
+		return {"ok": false, "msg": "尚未入驻该大楼。"}
+	var cur_lvl: int = int(site.get("level", 1))
+	if cur_lvl >= 5:
+		return {"ok": false, "msg": "该网点已达到最高 5 级规模。"}
+	var cost: int = 18000 * cur_lvl
+	if state.cash < cost:
+		return {"ok": false, "msg": "扩建装修费用需 ¥%d，现金不足。" % cost}
+	state.cash -= cost
+	site["level"] = cur_lvl + 1
+	site["staff_capacity"] = int(site.get("staff_capacity", 16)) + 8
+	var role: String = String(site.get("role", "hq"))
+	if role == "store" or role == "hq":
+		site["store_capacity"] = int(site.get("store_capacity", 65)) + (85 if role == "store" else 45)
+	if role == "lab":
+		site["rd_speed_bonus"] = float(site.get("rd_speed_bonus", 0.16)) + 0.12
+	if String(site.get("mode", "rent")) == "rent":
+		site["monthly_rent"] = int(round(float(site.get("monthly_rent", 2000)) * 1.25))
+	state.reputation = mini(100, state.reputation + 2)
+	refresh_office_tier(state)
+	return {"ok": true, "msg": "%s 已扩建至 Lv.%d，产能与工位全面提升！" % [String(site["name"]), int(site["level"])]}
+
+
+static func total_monthly_rent(state: GameState) -> int:
+	var total: int = 0
+	for s in state.owned_sites:
+		if String(s.get("mode", "rent")) == "rent":
+			total += int(s.get("monthly_rent", 0))
+	return total
+
+
+static func total_staff_capacity(state: GameState) -> int:
+	var cap: int = 6
+	for s in state.owned_sites:
+		cap += int(s.get("staff_capacity", 0))
+	return cap
+
+
+static func total_store_capacity(state: GameState) -> int:
+	var cap: int = 0
+	for s in state.owned_sites:
+		cap += int(s.get("store_capacity", 0))
+	return maxi(65, cap)
+
+
+static func total_rd_bonus(state: GameState) -> float:
+	var bonus: float = state.rd_bonus
+	for s in state.owned_sites:
+		bonus += float(s.get("rd_speed_bonus", 0.0))
+	return bonus
+
+
+static func refresh_office_tier(state: GameState) -> void:
+	var has_owned: bool = false
+	for s in state.owned_sites:
+		if String(s.get("mode", "")) == "owned":
+			has_owned = true
+			break
+	if has_owned or state.owned_sites.size() >= 3 or state.cash >= 1000000:
+		state.office_tier = 3
+	elif state.owned_sites.size() >= 2 or state.staff.size() >= 5 or state.cash >= 300000:
+		state.office_tier = 2
+	else:
+		state.office_tier = 1

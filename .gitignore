@@ -12,6 +12,8 @@ _archive/
 videos/
 # Godot 可重建导入缓存与项目内便携工具
 godot/.godot/
+godot_v2/.godot/
+godot_v2/builds/
 .tools/
 # Godot 导出产物与回归 artifacts（可由 export_presets / run_all_regressions.py 重建）
 godot/builds/

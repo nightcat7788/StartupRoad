@@ -1,0 +1,1364 @@
+{
+  "products": [
+    {
+      "pid": 0,
+      "code": "贺士OPT-12",
+      "name": "海思特 OPT-12",
+      "vendor": "海思特通讯",
+      "category_id": 12,
+      "cost_price": 2700,
+      "wholesale_price": 3510,
+      "retail_price": 4050,
+      "max_price": 5400,
+      "sign_fee": 8500,
+      "stats": [
+        20,
+        26,
+        31
+      ],
+      "quality": 26,
+      "release_month": 0,
+      "retire_month": 48
+    },
+    {
+      "pid": 1,
+      "code": "贺士OPT-12A",
+      "name": "海思特 OPT-12A",
+      "vendor": "海思特通讯",
+      "category_id": 12,
+      "cost_price": 2850,
+      "wholesale_price": 3705,
+      "retail_price": 4275,
+      "max_price": 5700,
+      "sign_fee": 9000,
+      "stats": [
+        22,
+        26,
+        35
+      ],
+      "quality": 28,
+      "release_month": 0,
+      "retire_month": 48
+    },
+    {
+      "pid": 2,
+      "code": "贺士OPT-24",
+      "name": "海思特 OPT-24",
+      "vendor": "海思特通讯",
+      "category_id": 12,
+      "cost_price": 3700,
+      "wholesale_price": 4810,
+      "retail_price": 5550,
+      "max_price": 7400,
+      "sign_fee": 12000,
+      "stats": [
+        36,
+        43,
+        39
+      ],
+      "quality": 39,
+      "release_month": 7,
+      "retire_month": 55
+    },
+    {
+      "pid": 3,
+      "code": "贺士OPT-24A",
+      "name": "海思特 OPT-24A",
+      "vendor": "海思特通讯",
+      "category_id": 12,
+      "cost_price": 4000,
+      "wholesale_price": 5200,
+      "retail_price": 6000,
+      "max_price": 8000,
+      "sign_fee": 13000,
+      "stats": [
+        40,
+        44,
+        40
+      ],
+      "quality": 41,
+      "release_month": 10,
+      "retire_month": 58
+    },
+    {
+      "pid": 4,
+      "code": "贺士OPT-24B",
+      "name": "海思特 OPT-24B",
+      "vendor": "海思特通讯",
+      "category_id": 12,
+      "cost_price": 4200,
+      "wholesale_price": 5460,
+      "retail_price": 6300,
+      "max_price": 8400,
+      "sign_fee": 13500,
+      "stats": [
+        45,
+        46,
+        44
+      ],
+      "quality": 45,
+      "release_month": 17,
+      "retire_month": 65
+    },
+    {
+      "pid": 5,
+      "code": "贺士OPT-3A",
+      "name": "海思特 OPT-3A",
+      "vendor": "海思特通讯",
+      "category_id": 12,
+      "cost_price": 4000,
+      "wholesale_price": 5200,
+      "retail_price": 6000,
+      "max_price": 8000,
+      "sign_fee": 13000,
+      "stats": [
+        50,
+        47,
+        46
+      ],
+      "quality": 48,
+      "release_month": 26,
+      "retire_month": 74
+    },
+    {
+      "pid": 6,
+      "code": "贺士OPT-96",
+      "name": "海思特 OPT-96",
+      "vendor": "海思特通讯",
+      "category_id": 12,
+      "cost_price": 4400,
+      "wholesale_price": 5720,
+      "retail_price": 6600,
+      "max_price": 8800,
+      "sign_fee": 14000,
+      "stats": [
+        55,
+        53,
+        50
+      ],
+      "quality": 53,
+      "release_month": 30,
+      "retire_month": 78
+    },
+    {
+      "pid": 7,
+      "code": "贺士OPT-12AQ",
+      "name": "海思特 OPT-12AQ",
+      "vendor": "海思特通讯",
+      "category_id": 12,
+      "cost_price": 5000,
+      "wholesale_price": 6500,
+      "retail_price": 7500,
+      "max_price": 10000,
+      "sign_fee": 16000,
+      "stats": [
+        60,
+        55,
+        54
+      ],
+      "quality": 56,
+      "release_month": 35,
+      "retire_month": 83
+    },
+    {
+      "pid": 8,
+      "code": "MT1112",
+      "name": "多科 MT1112",
+      "vendor": "多科电子",
+      "category_id": 12,
+      "cost_price": 2600,
+      "wholesale_price": 3380,
+      "retail_price": 3900,
+      "max_price": 5200,
+      "sign_fee": 8500,
+      "stats": [
+        27,
+        24,
+        28
+      ],
+      "quality": 26,
+      "release_month": 0,
+      "retire_month": 48
+    },
+    {
+      "pid": 9,
+      "code": "MT1112S",
+      "name": "多科 MT1112S",
+      "vendor": "多科电子",
+      "category_id": 12,
+      "cost_price": 3000,
+      "wholesale_price": 3900,
+      "retail_price": 4500,
+      "max_price": 6000,
+      "sign_fee": 9500,
+      "stats": [
+        29,
+        29,
+        30
+      ],
+      "quality": 29,
+      "release_month": 0,
+      "retire_month": 48
+    },
+    {
+      "pid": 10,
+      "code": "MT1212",
+      "name": "多科 MT1212",
+      "vendor": "多科电子",
+      "category_id": 12,
+      "cost_price": 3500,
+      "wholesale_price": 4550,
+      "retail_price": 5250,
+      "max_price": 7000,
+      "sign_fee": 11000,
+      "stats": [
+        32,
+        33,
+        35
+      ],
+      "quality": 33,
+      "release_month": 6,
+      "retire_month": 54
+    },
+    {
+      "pid": 11,
+      "code": "MT1124",
+      "name": "多科 MT1124",
+      "vendor": "多科电子",
+      "category_id": 12,
+      "cost_price": 3900,
+      "wholesale_price": 5070,
+      "retail_price": 5850,
+      "max_price": 7800,
+      "sign_fee": 12500,
+      "stats": [
+        40,
+        43,
+        41
+      ],
+      "quality": 41,
+      "release_month": 11,
+      "retire_month": 59
+    },
+    {
+      "pid": 12,
+      "code": "MT1124S",
+      "name": "多科 MT1124S",
+      "vendor": "多科电子",
+      "category_id": 12,
+      "cost_price": 4050,
+      "wholesale_price": 5265,
+      "retail_price": 6075,
+      "max_price": 8100,
+      "sign_fee": 13000,
+      "stats": [
+        44,
+        40,
+        46
+      ],
+      "quality": 43,
+      "release_month": 14,
+      "retire_month": 62
+    },
+    {
+      "pid": 13,
+      "code": "MT1196",
+      "name": "多科 MT1196",
+      "vendor": "多科电子",
+      "category_id": 12,
+      "cost_price": 4300,
+      "wholesale_price": 5590,
+      "retail_price": 6450,
+      "max_price": 8600,
+      "sign_fee": 14000,
+      "stats": [
+        50,
+        52,
+        50
+      ],
+      "quality": 51,
+      "release_month": 25,
+      "retire_month": 73
+    },
+    {
+      "pid": 14,
+      "code": "UDS-12",
+      "name": "联数 UDS-12",
+      "vendor": "联数设备",
+      "category_id": 12,
+      "cost_price": 3100,
+      "wholesale_price": 4030,
+      "retail_price": 4650,
+      "max_price": 6200,
+      "sign_fee": 10000,
+      "stats": [
+        27,
+        32,
+        30
+      ],
+      "quality": 30,
+      "release_month": 0,
+      "retire_month": 48
+    },
+    {
+      "pid": 15,
+      "code": "UDS-SUP12",
+      "name": "联数 UDS-SUP12",
+      "vendor": "联数设备",
+      "category_id": 12,
+      "cost_price": 3300,
+      "wholesale_price": 4290,
+      "retail_price": 4950,
+      "max_price": 6600,
+      "sign_fee": 10500,
+      "stats": [
+        30,
+        32,
+        34
+      ],
+      "quality": 32,
+      "release_month": 4,
+      "retire_month": 52
+    },
+    {
+      "pid": 16,
+      "code": "UDS-SUP24",
+      "name": "联数 UDS-SUP24",
+      "vendor": "联数设备",
+      "category_id": 12,
+      "cost_price": 4200,
+      "wholesale_price": 5460,
+      "retail_price": 6300,
+      "max_price": 8400,
+      "sign_fee": 13500,
+      "stats": [
+        41,
+        44,
+        47
+      ],
+      "quality": 44,
+      "release_month": 18,
+      "retire_month": 66
+    },
+    {
+      "pid": 17,
+      "code": "VI1200",
+      "name": "威讯 VI1200",
+      "vendor": "威讯通讯",
+      "category_id": 12,
+      "cost_price": 2100,
+      "wholesale_price": 2730,
+      "retail_price": 3150,
+      "max_price": 4200,
+      "sign_fee": 6500,
+      "stats": [
+        20,
+        17,
+        23
+      ],
+      "quality": 20,
+      "release_month": 0,
+      "retire_month": 48
+    },
+    {
+      "pid": 18,
+      "code": "VI120A",
+      "name": "威讯 VI120A",
+      "vendor": "威讯通讯",
+      "category_id": 12,
+      "cost_price": 2400,
+      "wholesale_price": 3120,
+      "retail_price": 3600,
+      "max_price": 4800,
+      "sign_fee": 7500,
+      "stats": [
+        27,
+        22,
+        29
+      ],
+      "quality": 26,
+      "release_month": 2,
+      "retire_month": 50
+    },
+    {
+      "pid": 19,
+      "code": "BULLET12",
+      "name": "飞弹 BULLET12",
+      "vendor": "飞弹通讯",
+      "category_id": 12,
+      "cost_price": 3000,
+      "wholesale_price": 3900,
+      "retail_price": 4500,
+      "max_price": 6000,
+      "sign_fee": 9500,
+      "stats": [
+        26,
+        29,
+        31
+      ],
+      "quality": 29,
+      "release_month": 5,
+      "retire_month": 53
+    },
+    {
+      "pid": 20,
+      "code": "BULLET24",
+      "name": "飞弹 BULLET24",
+      "vendor": "飞弹通讯",
+      "category_id": 12,
+      "cost_price": 4400,
+      "wholesale_price": 5720,
+      "retail_price": 6600,
+      "max_price": 8800,
+      "sign_fee": 14000,
+      "stats": [
+        47,
+        44,
+        42
+      ],
+      "quality": 44,
+      "release_month": 14,
+      "retire_month": 62
+    },
+    {
+      "pid": 21,
+      "code": "AWIA1200",
+      "name": "爱华 AWIA1200",
+      "vendor": "爱华电子",
+      "category_id": 12,
+      "cost_price": 2500,
+      "wholesale_price": 3250,
+      "retail_price": 3750,
+      "max_price": 5000,
+      "sign_fee": 8000,
+      "stats": [
+        22,
+        23,
+        26
+      ],
+      "quality": 24,
+      "release_month": 4,
+      "retire_month": 52
+    },
+    {
+      "pid": 22,
+      "code": "AWIA120S",
+      "name": "爱华 AWIA120S",
+      "vendor": "爱华电子",
+      "category_id": 12,
+      "cost_price": 3000,
+      "wholesale_price": 3900,
+      "retail_price": 4500,
+      "max_price": 6000,
+      "sign_fee": 9500,
+      "stats": [
+        27,
+        30,
+        29
+      ],
+      "quality": 29,
+      "release_month": 9,
+      "retire_month": 57
+    },
+    {
+      "pid": 23,
+      "code": "AWIA2400",
+      "name": "爱华 AWIA2400",
+      "vendor": "爱华电子",
+      "category_id": 12,
+      "cost_price": 3600,
+      "wholesale_price": 4680,
+      "retail_price": 5400,
+      "max_price": 7200,
+      "sign_fee": 11500,
+      "stats": [
+        33,
+        30,
+        34
+      ],
+      "quality": 32,
+      "release_month": 18,
+      "retire_month": 66
+    },
+    {
+      "pid": 24,
+      "code": "TIACOM12",
+      "name": "泰康 TIACOM12",
+      "vendor": "泰康通讯",
+      "category_id": 12,
+      "cost_price": 2100,
+      "wholesale_price": 2730,
+      "retail_price": 3150,
+      "max_price": 4200,
+      "sign_fee": 6500,
+      "stats": [
+        20,
+        21,
+        21
+      ],
+      "quality": 21,
+      "release_month": 6,
+      "retire_month": 54
+    },
+    {
+      "pid": 25,
+      "code": "TIACOM13",
+      "name": "泰康 TIACOM13",
+      "vendor": "泰康通讯",
+      "category_id": 12,
+      "cost_price": 2200,
+      "wholesale_price": 2860,
+      "retail_price": 3300,
+      "max_price": 4400,
+      "sign_fee": 7000,
+      "stats": [
+        24,
+        22,
+        25
+      ],
+      "quality": 24,
+      "release_month": 10,
+      "retire_month": 58
+    },
+    {
+      "pid": 26,
+      "code": "TIACOM24",
+      "name": "泰康 TIACOM24",
+      "vendor": "泰康通讯",
+      "category_id": 12,
+      "cost_price": 3400,
+      "wholesale_price": 4420,
+      "retail_price": 5100,
+      "max_price": 6800,
+      "sign_fee": 11000,
+      "stats": [
+        40,
+        33,
+        38
+      ],
+      "quality": 37,
+      "release_month": 16,
+      "retire_month": 64
+    },
+    {
+      "pid": 27,
+      "code": "TIACOM96",
+      "name": "泰康 TIACOM96",
+      "vendor": "泰康通讯",
+      "category_id": 12,
+      "cost_price": 4000,
+      "wholesale_price": 5200,
+      "retail_price": 6000,
+      "max_price": 8000,
+      "sign_fee": 13000,
+      "stats": [
+        54,
+        57,
+        59
+      ],
+      "quality": 57,
+      "release_month": 32,
+      "retire_month": 80
+    },
+    {
+      "pid": 28,
+      "code": "GD-12",
+      "name": "国达 GD-12",
+      "vendor": "国达通讯",
+      "category_id": 12,
+      "cost_price": 2600,
+      "wholesale_price": 3380,
+      "retail_price": 3900,
+      "max_price": 5200,
+      "sign_fee": 8500,
+      "stats": [
+        22,
+        25,
+        21
+      ],
+      "quality": 23,
+      "release_month": 0,
+      "retire_month": 48
+    },
+    {
+      "pid": 29,
+      "code": "GD-24",
+      "name": "国达 GD-24",
+      "vendor": "国达通讯",
+      "category_id": 12,
+      "cost_price": 3800,
+      "wholesale_price": 4940,
+      "retail_price": 5700,
+      "max_price": 7600,
+      "sign_fee": 12000,
+      "stats": [
+        36,
+        46,
+        43
+      ],
+      "quality": 42,
+      "release_month": 13,
+      "retire_month": 61
+    },
+    {
+      "pid": 30,
+      "code": "GD-96",
+      "name": "国达 GD-96",
+      "vendor": "国达通讯",
+      "category_id": 12,
+      "cost_price": 4500,
+      "wholesale_price": 5850,
+      "retail_price": 6750,
+      "max_price": 9000,
+      "sign_fee": 14500,
+      "stats": [
+        40,
+        46,
+        49
+      ],
+      "quality": 45,
+      "release_month": 27,
+      "retire_month": 75
+    },
+    {
+      "pid": 31,
+      "code": "INTE8088",
+      "name": "英特 8088",
+      "vendor": "英特微电子",
+      "category_id": 16,
+      "cost_price": 5000,
+      "wholesale_price": 6500,
+      "retail_price": 7500,
+      "max_price": 10000,
+      "sign_fee": 16000,
+      "stats": [
+        35,
+        30,
+        31
+      ],
+      "quality": 32,
+      "release_month": 0,
+      "retire_month": 48
+    },
+    {
+      "pid": 32,
+      "code": "INTE8086",
+      "name": "英特 8086",
+      "vendor": "英特微电子",
+      "category_id": 16,
+      "cost_price": 4900,
+      "wholesale_price": 6370,
+      "retail_price": 7350,
+      "max_price": 9800,
+      "sign_fee": 15500,
+      "stats": [
+        37,
+        29,
+        28
+      ],
+      "quality": 31,
+      "release_month": 0,
+      "retire_month": 48
+    },
+    {
+      "pid": 33,
+      "code": "INTE286",
+      "name": "英特 286",
+      "vendor": "英特微电子",
+      "category_id": 16,
+      "cost_price": 7000,
+      "wholesale_price": 9100,
+      "retail_price": 10500,
+      "max_price": 14000,
+      "sign_fee": 22500,
+      "stats": [
+        47,
+        51,
+        36
+      ],
+      "quality": 45,
+      "release_month": 10,
+      "retire_month": 58
+    },
+    {
+      "pid": 34,
+      "code": "INTE286A",
+      "name": "英特 286A",
+      "vendor": "英特微电子",
+      "category_id": 16,
+      "cost_price": 7200,
+      "wholesale_price": 9360,
+      "retail_price": 10800,
+      "max_price": 14400,
+      "sign_fee": 23000,
+      "stats": [
+        50,
+        49,
+        43
+      ],
+      "quality": 47,
+      "release_month": 12,
+      "retire_month": 60
+    },
+    {
+      "pid": 35,
+      "code": "INTE386",
+      "name": "英特 386",
+      "vendor": "英特微电子",
+      "category_id": 16,
+      "cost_price": 6000,
+      "wholesale_price": 7800,
+      "retail_price": 9000,
+      "max_price": 12000,
+      "sign_fee": 19000,
+      "stats": [
+        61,
+        53,
+        49
+      ],
+      "quality": 54,
+      "release_month": 23,
+      "retire_month": 71
+    },
+    {
+      "pid": 36,
+      "code": "INTE486",
+      "name": "英特 486",
+      "vendor": "英特微电子",
+      "category_id": 16,
+      "cost_price": 7000,
+      "wholesale_price": 9100,
+      "retail_price": 10500,
+      "max_price": 14000,
+      "sign_fee": 22500,
+      "stats": [
+        62,
+        59,
+        55
+      ],
+      "quality": 59,
+      "release_month": 34,
+      "retire_month": 82
+    },
+    {
+      "pid": 37,
+      "code": "INTEPUT",
+      "name": "英特 奔腾 P5",
+      "vendor": "英特微电子",
+      "category_id": 16,
+      "cost_price": 9000,
+      "wholesale_price": 11700,
+      "retail_price": 13500,
+      "max_price": 18000,
+      "sign_fee": 29000,
+      "stats": [
+        72,
+        65,
+        66
+      ],
+      "quality": 68,
+      "release_month": 51,
+      "retire_month": 99
+    },
+    {
+      "pid": 38,
+      "code": "MTK88",
+      "name": "多科 MTK88",
+      "vendor": "多科电子",
+      "category_id": 16,
+      "cost_price": 4700,
+      "wholesale_price": 6110,
+      "retail_price": 7050,
+      "max_price": 9400,
+      "sign_fee": 15000,
+      "stats": [
+        30,
+        29,
+        31
+      ],
+      "quality": 30,
+      "release_month": 0,
+      "retire_month": 48
+    },
+    {
+      "pid": 39,
+      "code": "MTK86",
+      "name": "多科 MTK86",
+      "vendor": "多科电子",
+      "category_id": 16,
+      "cost_price": 6300,
+      "wholesale_price": 8190,
+      "retail_price": 9450,
+      "max_price": 12600,
+      "sign_fee": 20000,
+      "stats": [
+        42,
+        40,
+        44
+      ],
+      "quality": 42,
+      "release_month": 12,
+      "retire_month": 60
+    },
+    {
+      "pid": 40,
+      "code": "AND286",
+      "name": "超微 286",
+      "vendor": "超微半导体",
+      "category_id": 16,
+      "cost_price": 5000,
+      "wholesale_price": 6500,
+      "retail_price": 7500,
+      "max_price": 10000,
+      "sign_fee": 16000,
+      "stats": [
+        34,
+        42,
+        39
+      ],
+      "quality": 38,
+      "release_month": 13,
+      "retire_month": 61
+    },
+    {
+      "pid": 41,
+      "code": "AND386A",
+      "name": "超微 386A",
+      "vendor": "超微半导体",
+      "category_id": 16,
+      "cost_price": 5300,
+      "wholesale_price": 6890,
+      "retail_price": 7950,
+      "max_price": 10600,
+      "sign_fee": 17000,
+      "stats": [
+        55,
+        57,
+        53
+      ],
+      "quality": 55,
+      "release_month": 30,
+      "retire_month": 78
+    },
+    {
+      "pid": 42,
+      "code": "AND386B",
+      "name": "超微 386B",
+      "vendor": "超微半导体",
+      "category_id": 16,
+      "cost_price": 5400,
+      "wholesale_price": 7020,
+      "retail_price": 8100,
+      "max_price": 10800,
+      "sign_fee": 17500,
+      "stats": [
+        59,
+        58,
+        55
+      ],
+      "quality": 57,
+      "release_month": 32,
+      "retire_month": 80
+    },
+    {
+      "pid": 43,
+      "code": "AND386C",
+      "name": "超微 386C",
+      "vendor": "超微半导体",
+      "category_id": 16,
+      "cost_price": 5600,
+      "wholesale_price": 7280,
+      "retail_price": 8400,
+      "max_price": 11200,
+      "sign_fee": 18000,
+      "stats": [
+        60,
+        58,
+        57
+      ],
+      "quality": 58,
+      "release_month": 34,
+      "retire_month": 82
+    },
+    {
+      "pid": 44,
+      "code": "AND486",
+      "name": "超微 486",
+      "vendor": "超微半导体",
+      "category_id": 16,
+      "cost_price": 6200,
+      "wholesale_price": 8060,
+      "retail_price": 9300,
+      "max_price": 12400,
+      "sign_fee": 20000,
+      "stats": [
+        60,
+        60,
+        60
+      ],
+      "quality": 60,
+      "release_month": 44,
+      "retire_month": 92
+    },
+    {
+      "pid": 45,
+      "code": "AND486A",
+      "name": "超微 486A",
+      "vendor": "超微半导体",
+      "category_id": 16,
+      "cost_price": 6430,
+      "wholesale_price": 8359,
+      "retail_price": 9645,
+      "max_price": 12860,
+      "sign_fee": 20500,
+      "stats": [
+        62,
+        64,
+        64
+      ],
+      "quality": 63,
+      "release_month": 47,
+      "retire_month": 95
+    },
+    {
+      "pid": 46,
+      "code": "AND486SA",
+      "name": "超微 486SA",
+      "vendor": "超微半导体",
+      "category_id": 16,
+      "cost_price": 5400,
+      "wholesale_price": 7020,
+      "retail_price": 8100,
+      "max_price": 10800,
+      "sign_fee": 17500,
+      "stats": [
+        63,
+        64,
+        65
+      ],
+      "quality": 64,
+      "release_month": 48,
+      "retire_month": 96
+    },
+    {
+      "pid": 47,
+      "code": "AND486SB",
+      "name": "超微 486SB",
+      "vendor": "超微半导体",
+      "category_id": 16,
+      "cost_price": 6700,
+      "wholesale_price": 8710,
+      "retail_price": 10050,
+      "max_price": 13400,
+      "sign_fee": 21500,
+      "stats": [
+        64,
+        66,
+        66
+      ],
+      "quality": 65,
+      "release_month": 50,
+      "retire_month": 98
+    },
+    {
+      "pid": 48,
+      "code": "AND586",
+      "name": "超微 586",
+      "vendor": "超微半导体",
+      "category_id": 16,
+      "cost_price": 8100,
+      "wholesale_price": 10530,
+      "retail_price": 12150,
+      "max_price": 16200,
+      "sign_fee": 26000,
+      "stats": [
+        70,
+        69,
+        68
+      ],
+      "quality": 69,
+      "release_month": 60,
+      "retire_month": 108
+    },
+    {
+      "pid": 49,
+      "code": "CY8088",
+      "name": "赛瑞 8088",
+      "vendor": "赛瑞微电子",
+      "category_id": 16,
+      "cost_price": 4000,
+      "wholesale_price": 5200,
+      "retail_price": 6000,
+      "max_price": 8000,
+      "sign_fee": 13000,
+      "stats": [
+        36,
+        31,
+        31
+      ],
+      "quality": 33,
+      "release_month": 2,
+      "retire_month": 50
+    },
+    {
+      "pid": 50,
+      "code": "CY8086",
+      "name": "赛瑞 8086",
+      "vendor": "赛瑞微电子",
+      "category_id": 16,
+      "cost_price": 4300,
+      "wholesale_price": 5590,
+      "retail_price": 6450,
+      "max_price": 8600,
+      "sign_fee": 14000,
+      "stats": [
+        39,
+        29,
+        30
+      ],
+      "quality": 33,
+      "release_month": 10,
+      "retire_month": 58
+    },
+    {
+      "pid": 51,
+      "code": "CY286",
+      "name": "赛瑞 286",
+      "vendor": "赛瑞微电子",
+      "category_id": 16,
+      "cost_price": 6000,
+      "wholesale_price": 7800,
+      "retail_price": 9000,
+      "max_price": 12000,
+      "sign_fee": 19000,
+      "stats": [
+        43,
+        50,
+        32
+      ],
+      "quality": 42,
+      "release_month": 19,
+      "retire_month": 67
+    },
+    {
+      "pid": 52,
+      "code": "CY286AS",
+      "name": "赛瑞 286AS",
+      "vendor": "赛瑞微电子",
+      "category_id": 16,
+      "cost_price": 6400,
+      "wholesale_price": 8320,
+      "retail_price": 9600,
+      "max_price": 12800,
+      "sign_fee": 20500,
+      "stats": [
+        51,
+        49,
+        45
+      ],
+      "quality": 48,
+      "release_month": 24,
+      "retire_month": 72
+    },
+    {
+      "pid": 53,
+      "code": "CY386",
+      "name": "赛瑞 386",
+      "vendor": "赛瑞微电子",
+      "category_id": 16,
+      "cost_price": 5300,
+      "wholesale_price": 6890,
+      "retail_price": 7950,
+      "max_price": 10600,
+      "sign_fee": 17000,
+      "stats": [
+        63,
+        56,
+        50
+      ],
+      "quality": 56,
+      "release_month": 35,
+      "retire_month": 83
+    },
+    {
+      "pid": 54,
+      "code": "CY486",
+      "name": "赛瑞 486",
+      "vendor": "赛瑞微电子",
+      "category_id": 16,
+      "cost_price": 6450,
+      "wholesale_price": 8385,
+      "retail_price": 9675,
+      "max_price": 12900,
+      "sign_fee": 20500,
+      "stats": [
+        60,
+        63,
+        57
+      ],
+      "quality": 60,
+      "release_month": 47,
+      "retire_month": 95
+    },
+    {
+      "pid": 55,
+      "code": "CCDOS",
+      "name": "长城中文 DOS",
+      "vendor": "长城软件",
+      "category_id": 0,
+      "cost_price": 600,
+      "wholesale_price": 780,
+      "retail_price": 900,
+      "max_price": 1200,
+      "sign_fee": 4000,
+      "stats": [
+        19,
+        24,
+        22
+      ],
+      "quality": 22,
+      "release_month": 0,
+      "retire_month": 48
+    },
+    {
+      "pid": 56,
+      "code": "CED",
+      "name": "汉字全屏编辑 CED",
+      "vendor": "科海软件",
+      "category_id": 0,
+      "cost_price": 900,
+      "wholesale_price": 1170,
+      "retail_price": 1350,
+      "max_price": 1800,
+      "sign_fee": 4000,
+      "stats": [
+        20,
+        25,
+        23
+      ],
+      "quality": 23,
+      "release_month": 0,
+      "retire_month": 48
+    },
+    {
+      "pid": 57,
+      "code": "WRDSTAR",
+      "name": "字星 WordStar",
+      "vendor": "星微软件",
+      "category_id": 0,
+      "cost_price": 1300,
+      "wholesale_price": 1690,
+      "retail_price": 1950,
+      "max_price": 2600,
+      "sign_fee": 4000,
+      "stats": [
+        20,
+        20,
+        31
+      ],
+      "quality": 24,
+      "release_month": 0,
+      "retire_month": 48
+    },
+    {
+      "pid": 58,
+      "code": "WPS1.0",
+      "name": "金山文稿 1.0",
+      "vendor": "西山软件",
+      "category_id": 0,
+      "cost_price": 1000,
+      "wholesale_price": 1300,
+      "retail_price": 1500,
+      "max_price": 2000,
+      "sign_fee": 4000,
+      "stats": [
+        31,
+        35,
+        40
+      ],
+      "quality": 35,
+      "release_month": 0,
+      "retire_month": 48
+    },
+    {
+      "pid": 59,
+      "code": "PC人猿",
+      "name": "PC 人猿历险",
+      "vendor": "创世游戏",
+      "category_id": 2,
+      "cost_price": 300,
+      "wholesale_price": 390,
+      "retail_price": 450,
+      "max_price": 600,
+      "sign_fee": 4000,
+      "stats": [
+        14,
+        21,
+        19
+      ],
+      "quality": 18,
+      "release_month": 0,
+      "retire_month": 48
+    },
+    {
+      "pid": 60,
+      "code": "小精灵",
+      "name": "电子小精灵",
+      "vendor": "创世游戏",
+      "category_id": 2,
+      "cost_price": 400,
+      "wholesale_price": 520,
+      "retail_price": 600,
+      "max_price": 800,
+      "sign_fee": 4000,
+      "stats": [
+        19,
+        24,
+        26
+      ],
+      "quality": 23,
+      "release_month": 0,
+      "retire_month": 48
+    },
+    {
+      "pid": 61,
+      "code": "PCT",
+      "name": "微机百宝箱 PCT",
+      "vendor": "中科工具",
+      "category_id": 3,
+      "cost_price": 900,
+      "wholesale_price": 1170,
+      "retail_price": 1350,
+      "max_price": 1800,
+      "sign_fee": 4000,
+      "stats": [
+        15,
+        20,
+        23
+      ],
+      "quality": 19,
+      "release_month": 0,
+      "retire_month": 48
+    },
+    {
+      "pid": 62,
+      "code": "阳光",
+      "name": "阳光针式打印机",
+      "vendor": "阳光外设",
+      "category_id": 7,
+      "cost_price": 900,
+      "wholesale_price": 1170,
+      "retail_price": 1350,
+      "max_price": 1800,
+      "sign_fee": 4000,
+      "stats": [
+        20,
+        15,
+        19
+      ],
+      "quality": 18,
+      "release_month": 0,
+      "retire_month": 48
+    },
+    {
+      "pid": 63,
+      "code": "I360k",
+      "name": "I-360K 软驱",
+      "vendor": "华存储",
+      "category_id": 8,
+      "cost_price": 800,
+      "wholesale_price": 1040,
+      "retail_price": 1200,
+      "max_price": 1600,
+      "sign_fee": 4000,
+      "stats": [
+        19,
+        23,
+        28
+      ],
+      "quality": 23,
+      "release_month": 0,
+      "retire_month": 48
+    },
+    {
+      "pid": 64,
+      "code": "I360kA",
+      "name": "I-360KA 增强软驱",
+      "vendor": "华存储",
+      "category_id": 8,
+      "cost_price": 900,
+      "wholesale_price": 1170,
+      "retail_price": 1350,
+      "max_price": 1800,
+      "sign_fee": 4000,
+      "stats": [
+        21,
+        24,
+        30
+      ],
+      "quality": 25,
+      "release_month": 0,
+      "retire_month": 48
+    },
+    {
+      "pid": 65,
+      "code": "I720kA",
+      "name": "I-720KA 高密软驱",
+      "vendor": "华存储",
+      "category_id": 8,
+      "cost_price": 1000,
+      "wholesale_price": 1300,
+      "retail_price": 1500,
+      "max_price": 2000,
+      "sign_fee": 4000,
+      "stats": [
+        33,
+        35,
+        40
+      ],
+      "quality": 36,
+      "release_month": 0,
+      "retire_month": 48
+    },
+    {
+      "pid": 66,
+      "code": "Hou01",
+      "name": "鸿宇单显适配卡",
+      "vendor": "鸿宇显示",
+      "category_id": 9,
+      "cost_price": 980,
+      "wholesale_price": 1274,
+      "retail_price": 1470,
+      "max_price": 1960,
+      "sign_fee": 4000,
+      "stats": [
+        19,
+        22,
+        24
+      ],
+      "quality": 22,
+      "release_month": 0,
+      "retire_month": 48
+    },
+    {
+      "pid": 67,
+      "code": "CGA01",
+      "name": "彩图 CGA-01 显卡",
+      "vendor": "鸿宇显示",
+      "category_id": 9,
+      "cost_price": 1000,
+      "wholesale_price": 1300,
+      "retail_price": 1500,
+      "max_price": 2000,
+      "sign_fee": 4000,
+      "stats": [
+        21,
+        24,
+        29
+      ],
+      "quality": 25,
+      "release_month": 0,
+      "retire_month": 48
+    }
+  ]
+}

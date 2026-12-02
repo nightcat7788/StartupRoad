@@ -1,0 +1,289 @@
+class_name MarketSim
+extends RefCounted
+
+
+static func available_catalog(state: GameState, data: DataLoader) -> Array:
+	var signed: Dictionary = {}
+	for ag in state.agencies:
+		signed[int(ag.get("pid", -1))] = true
+	var out: Array = []
+	for p in data.catalog_products:
+		var rel: int = int(p.get("release_month", 0))
+		var ret: int = int(p.get("retire_month", 60))
+		if rel <= state.turn_index and state.turn_index <= ret + 24:
+			var copy: Dictionary = p.duplicate(true)
+			copy["is_signed"] = signed.has(int(p.get("pid", -1)))
+			out.append(copy)
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ra: int = int(a.get("release_month", 0))
+		var rb: int = int(b.get("release_month", 0))
+		if ra != rb:
+			return ra > rb
+		return int(a.get("quality", 0)) > int(b.get("quality", 0))
+	)
+	return out
+
+
+static func sign_agency(state: GameState, data: DataLoader, pid: int, initial_qty: int = 25) -> Dictionary:
+	if not data.catalog_by_pid.has(pid):
+		return {"ok": false, "msg": "货架中不存在该商品。"}
+	for ag in state.agencies:
+		if int(ag.get("pid", -1)) == pid:
+			return {"ok": false, "msg": "您已代理该产品，可直接进货或调价。"}
+	if state.agencies.size() >= 6:
+		return {"ok": false, "msg": "同时代理产品上限为 6 款，请聚焦畅销品。"}
+	var p: Dictionary = data.catalog_by_pid[pid]
+	var sign_fee: int = int(p.get("sign_fee", 5000))
+	var cost_price: int = int(p.get("cost_price", 600))
+	var qty: int = maxi(10, initial_qty)
+	var total_cost: int = sign_fee + cost_price * qty
+	if state.cash < total_cost:
+		return {"ok": false, "msg": "签约费 ¥%d + 首批 %d 台进货共需 ¥%d，现金不足。" % [sign_fee, qty, total_cost]}
+	state.cash -= total_cost
+	var ag_rec: Dictionary = {
+		"pid": pid,
+		"name": String(p.get("name", "代理产品")),
+		"vendor": String(p.get("vendor", "")),
+		"category_id": int(p.get("category_id", 0)),
+		"cost_price": cost_price,
+		"wholesale_price": int(p.get("wholesale_price", int(round(cost_price * 1.3)))),
+		"sell_price": int(p.get("retail_price", int(round(cost_price * 1.5)))),
+		"max_price": int(p.get("max_price", cost_price * 2)),
+		"stock": qty,
+		"quality": int(p.get("quality", 25)),
+		"months_left": 12,
+		"total_sold": 0,
+		"total_revenue": 0,
+	}
+	state.agencies.append(ag_rec)
+	state.reputation = mini(100, state.reputation + 1)
+	return {"ok": true, "msg": "签约代理【%s】并进货 %d 台（总计支出 ¥%d）。" % [String(ag_rec["name"]), qty, total_cost], "agency": ag_rec}
+
+
+static func restock_agency(state: GameState, pid: int, qty: int) -> Dictionary:
+	if qty <= 0:
+		return {"ok": false, "msg": "进货数量必须大于 0。"}
+	for ag in state.agencies:
+		if int(ag.get("pid", -1)) == pid:
+			var unit_c: int = int(ag.get("cost_price", 500))
+			# 批量进货折扣（>=50台 94折，>=100台 88折）
+			var disc: float = 0.88 if qty >= 100 else (0.94 if qty >= 50 else 1.0)
+			var total_c: int = int(round(float(unit_c * qty) * disc))
+			if state.cash < total_c:
+				return {"ok": false, "msg": "进货 %d 台需 ¥%d，当前现金不足。" % [qty, total_c]}
+			state.cash -= total_c
+			ag["stock"] = int(ag.get("stock", 0)) + qty
+			return {"ok": true, "msg": "【%s】补货 %d 台（实付 ¥%d），当前库存 %d。" % [String(ag["name"]), qty, total_c, int(ag["stock"])]}
+	return {"ok": false, "msg": "尚未代理该产品。"}
+
+
+static func set_agency_price(state: GameState, pid: int, new_price: int) -> Dictionary:
+	for ag in state.agencies:
+		if int(ag.get("pid", -1)) == pid:
+			var lo: int = int(ag.get("cost_price", 500)) + 20
+			var hi: int = int(ag.get("max_price", lo * 2))
+			var clamped: int = clampi(new_price, lo, hi)
+			ag["sell_price"] = clamped
+			return {"ok": true, "msg": "【%s】零售价已调整为 ¥%d。" % [String(ag["name"]), clamped]}
+	return {"ok": false, "msg": "未找到该代理产品。"}
+
+
+static func renew_agency(state: GameState, data: DataLoader, pid: int) -> Dictionary:
+	for ag in state.agencies:
+		if int(ag.get("pid", -1)) == pid:
+			var base_p: Dictionary = data.catalog_by_pid.get(pid, {})
+			var fee: int = int(round(float(base_p.get("sign_fee", 4000)) * 0.45))
+			if state.cash < fee:
+				return {"ok": false, "msg": "续约费需 ¥%d，现金不足。" % fee}
+			state.cash -= fee
+			ag["months_left"] = int(ag.get("months_left", 0)) + 12
+			return {"ok": true, "msg": "【%s】已续约 12 个月（费用 ¥%d）。" % [String(ag["name"]), fee]}
+	return {"ok": false, "msg": "未找到该代理产品。"}
+
+
+static func fulfill_order(state: GameState, order_id: int) -> Dictionary:
+	for i in range(state.pending_orders.size()):
+		var od: Dictionary = state.pending_orders[i]
+		if int(od.get("id", -1)) != order_id:
+			continue
+		var pkey: String = String(od.get("product_key", ""))
+		var qty: int = int(od.get("qty", 0))
+		var unit_price: int = int(od.get("unit_price", 0))
+		var target: Dictionary = _find_product_by_key(state, pkey)
+		if target.is_empty():
+			return {"ok": false, "msg": "对应产品已下架，无法履约。"}
+		var stock: int = int(target.get("stock", 0))
+		if stock < qty:
+			return {"ok": false, "msg": "库存不足（需 %d / 现存 %d），请先补货再履约！" % [qty, stock]}
+		target["stock"] = stock - qty
+		var rev: int = qty * unit_price
+		target["total_sold"] = int(target.get("total_sold", 0)) + qty
+		target["total_revenue"] = int(target.get("total_revenue", 0)) + rev
+		state.cash += rev
+		state.total_revenue += rev
+		state.reputation = mini(100, state.reputation + (3 if String(od.get("kind", "")) == "tender" else 1))
+		state.pending_orders.remove_at(i)
+		return {"ok": true, "msg": "成功交付 %s【%s】×%d，立即回款 ¥%d！" % [String(od["client_name"]), String(od["product_name"]), qty, rev], "revenue": rev}
+	return {"ok": false, "msg": "订单已失效。"}
+
+
+static func _find_product_by_key(state: GameState, pkey: String) -> Dictionary:
+	if pkey.begins_with("ag:"):
+		var pid: int = int(pkey.substr(3))
+		for ag in state.agencies:
+			if int(ag.get("pid", -1)) == pid:
+				return ag
+	elif pkey.begins_with("own:"):
+		var oid: int = int(pkey.substr(4))
+		for op in state.own_products:
+			if int(op.get("id", -1)) == oid:
+				return op
+	return {}
+
+
+static func settle_monthly_market(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array) -> Dictionary:
+	var store_cap: int = EstateSim.total_store_capacity(state)
+	var sales_info: Dictionary = TalentSim.room_power(state, "sales")
+	var sales_mult: float = 1.0 + state.sales_bonus + minf(0.45, float(int(sales_info.get("count", 0))) * 0.12) + (float(state.reputation) / 220.0)
+
+	var sellable_count: int = 0
+	for ag in state.agencies:
+		if int(ag.get("stock", 0)) > 0:
+			sellable_count += 1
+	for op in state.own_products:
+		if int(op.get("stock", 0)) > 0:
+			sellable_count += 1
+
+	var month_rev: int = 0
+	var month_units: int = 0
+	var per_sku_cap: float = float(store_cap) / float(maxi(1, sellable_count))
+
+	# 1. 代理产品门店自动出货（继承高周转高爽感节奏）
+	var kept_agencies: Array = []
+	for ag in state.agencies:
+		var stock: int = int(ag.get("stock", 0))
+		if stock > 0:
+			var retail_ref: float = maxf(1.0, float(ag.get("cost_price", 500)) * 1.5)
+			var price_ratio: float = float(ag.get("sell_price", int(retail_ref))) / retail_ref
+			var price_factor: float = clampf(1.45 - (price_ratio - 0.8) * 1.1, 0.25, 1.55)
+			var demand_f: float = clampf(0.68 * sales_mult * price_factor * rng.randf_range(0.92, 1.12), 0.25, 1.9)
+			var sold: int = mini(stock, maxi(1, int(round(per_sku_cap * demand_f))))
+			var rev: int = sold * int(ag.get("sell_price", 600))
+			ag["stock"] = stock - sold
+			ag["total_sold"] = int(ag.get("total_sold", 0)) + sold
+			ag["total_revenue"] = int(ag.get("total_revenue", 0)) + rev
+			month_rev += rev
+			month_units += sold
+		var left: int = int(ag.get("months_left", 12)) - 1
+		ag["months_left"] = left
+		if left <= 0:
+			events.append({
+				"type": "agency_expired",
+				"room": "sales",
+				"title": "代理合同到期",
+				"text": "【%s】代理期满，已自动终止合作。" % String(ag.get("name", "")),
+			})
+		else:
+			if left == 2:
+				events.append({
+					"type": "agency_warning",
+					"room": "sales",
+					"title": "代理即将到期",
+					"text": "【%s】仅剩 2 个月代理期，请及时续约。" % String(ag.get("name", "")),
+				})
+			kept_agencies.append(ag)
+	state.agencies = kept_agencies
+
+	# 2. 自研产品门店自动出货（更高毛利与三维品质加成）
+	for op in state.own_products:
+		op["age_months"] = int(op.get("age_months", 0)) + 1
+		var stock: int = int(op.get("stock", 0))
+		if stock <= 0:
+			continue
+		var score_f: float = 0.7 + float(int(op.get("weighted_score", 65))) / 85.0
+		var age_decay: float = clampf(1.08 - float(int(op.get("age_months", 0))) * 0.015, 0.42, 1.08)
+		var demand_f: float = clampf(0.76 * sales_mult * score_f * age_decay * rng.randf_range(0.94, 1.15), 0.35, 2.2)
+		var sold: int = mini(stock, maxi(1, int(round(per_sku_cap * demand_f))))
+		var rev: int = sold * int(op.get("sell_price", 1000))
+		op["stock"] = stock - sold
+		op["total_sold"] = int(op.get("total_sold", 0)) + sold
+		op["total_revenue"] = int(op.get("total_revenue", 0)) + rev
+		month_rev += rev
+		month_units += sold
+
+	if month_rev > 0:
+		state.cash += month_rev
+		state.total_revenue += month_rev
+		events.append({
+			"type": "store_sales",
+			"room": "sales",
+			"title": "门店月度回款",
+			"amount": month_rev,
+			"units": month_units,
+			"text": "本月门店共售出 %d 台/套，入账 ¥%d！" % [month_units, month_rev],
+		})
+
+	# 3. 清理过期订单并生成新的普单 / 大客户招标单
+	var active_orders: Array = []
+	for od in state.pending_orders:
+		var exp_in: int = int(od.get("expires_in", 1)) - 1
+		if exp_in > 0:
+			od["expires_in"] = exp_in
+			active_orders.append(od)
+	state.pending_orders = active_orders
+
+	_spawn_monthly_orders(state, rng, events)
+	return {"revenue": month_rev, "units": month_units}
+
+
+static func _spawn_monthly_orders(state: GameState, rng: RandomNumberGenerator, events: Array) -> void:
+	var pool: Array = []
+	for ag in state.agencies:
+		pool.append({"key": "ag:%d" % int(ag["pid"]), "name": String(ag["name"]), "price": int(ag["sell_price"])})
+	for op in state.own_products:
+		pool.append({"key": "own:%d" % int(op["id"]), "name": String(op["name"]), "price": int(op["sell_price"])})
+	if pool.is_empty():
+		return
+
+	var clients: Array = ["海淀高校采购办", "中关村企服中心", "京西机电研究所", "华北金融信息部", "北京设计院", "燕山石化信息处"]
+	# 普通大宗单（最多保持 4 单）
+	if state.pending_orders.size() < 4:
+		var item: Dictionary = pool[rng.randi_range(0, pool.size() - 1)]
+		var qty: int = 12 + (state.turn_index % 3) * 10
+		var price: int = int(round(float(item["price"]) * rng.randf_range(0.96, 1.05)))
+		var od: Dictionary = {
+			"id": state.next_order_id,
+			"kind": "order",
+			"client_name": String(clients[rng.randi_range(0, clients.size() - 1)]),
+			"product_key": String(item["key"]),
+			"product_name": String(item["name"]),
+			"qty": qty,
+			"unit_price": price,
+			"expires_in": 2,
+		}
+		state.next_order_id += 1
+		state.pending_orders.append(od)
+
+	# 每隔 2 个月出一个大客户招标单（50-125 台，最高 1.12x 溢价）
+	if state.turn_index % 2 == 1 and state.pending_orders.size() < 4:
+		var item2: Dictionary = pool[rng.randi_range(0, pool.size() - 1)]
+		var qty2: int = 50 + (state.turn_index % 4) * 25
+		var price2: int = int(round(float(item2["price"]) * rng.randf_range(1.04, 1.12)))
+		var tender: Dictionary = {
+			"id": state.next_order_id,
+			"kind": "tender",
+			"client_name": "重点部委集中招标",
+			"product_key": String(item2["key"]),
+			"product_name": String(item2["name"]),
+			"qty": qty2,
+			"unit_price": price2,
+			"expires_in": 2,
+		}
+		state.next_order_id += 1
+		state.pending_orders.append(tender)
+		events.append({
+			"type": "tender_arrived",
+			"room": "mgmt",
+			"title": "大客户招标邀请",
+			"text": "收到【%s】×%d 台重点招标（单价 ¥%d）！" % [String(tender["product_name"]), qty2, price2],
+		})

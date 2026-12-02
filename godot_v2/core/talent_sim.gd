@@ -1,0 +1,153 @@
+class_name TalentSim
+extends RefCounted
+
+const ROOM_LABELS: Dictionary = {
+	"lab": "研发实验室",
+	"sales": "销售展厅",
+	"mgmt": "战略管理部",
+}
+
+
+static func available_candidates(state: GameState, data: DataLoader) -> Array:
+	var out: Array = []
+	for t in data.talents:
+		var tid: int = int(t.get("id", -1))
+		if state.hired_talent_ids.has(str(tid)):
+			continue
+		var copy: Dictionary = t.duplicate(true)
+		var is_free: bool = bool(t.get("free_agent", true))
+		var sal: int = int(t.get("monthly_salary", 600))
+		copy["poach_fee"] = 0 if is_free else sal * 6
+		out.append(copy)
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var fa: int = 1 if bool(a.get("free_agent", false)) else 0
+		var fb: int = 1 if bool(b.get("free_agent", false)) else 0
+		if fa != fb:
+			return fa > fb
+		return (int(a.get("tech_skill", 0)) + int(a.get("biz_skill", 0))) > (int(b.get("tech_skill", 0)) + int(b.get("biz_skill", 0)))
+	)
+	return out
+
+
+static func default_room_for_role(role: String) -> String:
+	if role == "software" or role == "hardware":
+		return "lab"
+	if role == "sales":
+		return "sales"
+	return "mgmt"
+
+
+static func hire_talent(state: GameState, data: DataLoader, talent_id: int, room: String = "") -> Dictionary:
+	if state.hired_talent_ids.has(str(talent_id)):
+		return {"ok": false, "msg": "该人才已在您麾下效力。"}
+	if not data.talents_by_id.has(talent_id):
+		return {"ok": false, "msg": "人才库中未找到此人。"}
+	var cap: int = EstateSim.total_staff_capacity(state)
+	if state.staff.size() >= cap:
+		return {"ok": false, "msg": "办公工位已满（%d/%d），请先在大地图租楼或扩建。" % [state.staff.size(), cap]}
+
+	var t: Dictionary = data.talents_by_id[talent_id]
+	var is_free: bool = bool(t.get("free_agent", true))
+	var sal: int = int(t.get("monthly_salary", 600))
+	var fee: int = sal if is_free else sal * 6
+	if state.cash < fee:
+		return {"ok": false, "msg": "签约/挖角费用需 ¥%d，当前现金不足。" % fee}
+	state.cash -= fee
+	var assigned_room: String = room if not room.is_empty() else default_room_for_role(String(t.get("role", "software")))
+	var member: Dictionary = {
+		"id": talent_id,
+		"name": String(t.get("name", "工程师")),
+		"gender": String(t.get("gender", "男")),
+		"age": int(t.get("age", 26)),
+		"role": String(t.get("role", "software")),
+		"room": assigned_room,
+		"tech_skill": int(t.get("tech_skill", 70)),
+		"biz_skill": int(t.get("biz_skill", 70)),
+		"loyalty": int(t.get("loyalty", 75)),
+		"monthly_salary": sal,
+		"legendary": bool(t.get("legendary", false)),
+	}
+	state.staff.append(member)
+	state.hired_talent_ids[str(talent_id)] = true
+	if bool(member["legendary"]):
+		state.reputation = mini(100, state.reputation + 3)
+	EstateSim.refresh_office_tier(state)
+	var verb: String = "成功招募" if is_free else "成功高薪挖角"
+	return {"ok": true, "msg": "%s %s 加入%s（支付签约费 ¥%d）。" % [verb, String(member["name"]), ROOM_LABELS.get(assigned_room, assigned_room), fee], "member": member}
+
+
+static func raise_salary(state: GameState, talent_id: int, pct: float = 0.2) -> Dictionary:
+	for m in state.staff:
+		if int(m.get("id", -1)) == talent_id:
+			var old_s: int = int(m.get("monthly_salary", 600))
+			var new_s: int = maxi(old_s + 100, int(round(float(old_s) * (1.0 + pct))))
+			m["monthly_salary"] = new_s
+			m["loyalty"] = mini(100, int(m.get("loyalty", 70)) + 14)
+			return {"ok": true, "msg": "已为 %s 调薪至 ¥%d/月，忠诚度提升至 %d。" % [String(m["name"]), new_s, int(m["loyalty"])]}
+	return {"ok": false, "msg": "未找到该员工。"}
+
+
+static func reassign_room(state: GameState, talent_id: int, new_room: String) -> Dictionary:
+	for m in state.staff:
+		if int(m.get("id", -1)) == talent_id:
+			m["room"] = new_room
+			return {"ok": true, "msg": "%s 已调岗至 %s。" % [String(m["name"]), ROOM_LABELS.get(new_room, new_room)]}
+	return {"ok": false, "msg": "未找到该员工。"}
+
+
+static func fire_talent(state: GameState, talent_id: int) -> Dictionary:
+	for i in range(state.staff.size()):
+		if int(state.staff[i].get("id", -1)) == talent_id:
+			var nm: String = String(state.staff[i].get("name", ""))
+			state.staff.remove_at(i)
+			state.hired_talent_ids.erase(str(talent_id))
+			return {"ok": true, "msg": "已解聘 %s。" % nm}
+	return {"ok": false, "msg": "未找到该员工。"}
+
+
+static func total_monthly_payroll(state: GameState) -> int:
+	var total: int = 0
+	for m in state.staff:
+		total += int(m.get("monthly_salary", 0))
+	return total
+
+
+static func room_power(state: GameState, room: String) -> Dictionary:
+	var count: int = 0
+	var tech_sum: int = 0
+	var biz_sum: int = 0
+	for m in state.staff:
+		if String(m.get("room", "")) == room:
+			count += 1
+			tech_sum += int(m.get("tech_skill", 60))
+			biz_sum += int(m.get("biz_skill", 60))
+	return {
+		"count": count,
+		"tech_sum": tech_sum,
+		"biz_sum": biz_sum,
+		"avg_tech": (float(tech_sum) / float(count)) if count > 0 else 55.0,
+		"avg_biz": (float(biz_sum) / float(count)) if count > 0 else 55.0,
+	}
+
+
+static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator, events: Array) -> void:
+	var leavers: Array = []
+	for m in state.staff:
+		var loy: int = int(m.get("loyalty", 75))
+		var is_leg: bool = bool(m.get("legendary", false))
+		# 传奇高能人才（如忠诚度偏低的雷君/王志东）若不关注容易被对手盯上
+		var drift: int = -1 if (is_leg and loy < 85) else (1 if state.cash > 250000 else 0)
+		if state.cash < 0:
+			drift -= 5
+		loy = clampi(loy + drift, 10, 100)
+		m["loyalty"] = loy
+		if loy < 48 and rng.randf() < (0.18 if is_leg else 0.10):
+			leavers.append(int(m.get("id", -1)))
+			events.append({
+				"type": "staff_left",
+				"room": String(m.get("room", "lab")),
+				"title": "人才流失警报",
+				"text": "%s 因忠诚度偏低（%d）被中关村竞品高薪挖走！" % [String(m.get("name", "")), loy],
+			})
+	for tid in leavers:
+		fire_talent(state, tid)
