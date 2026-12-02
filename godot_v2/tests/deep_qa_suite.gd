@@ -344,9 +344,58 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 	for _m in range(10):
 		if not st_ux.pending_era_event.is_empty():
 			ProgressionSim.apply_era_choice(st_ux, 0)
+		if not st_ux.pending_npc_event.is_empty():
+			NpcEventSim.apply_npc_choice(st_ux, 0)
 		TurnEngine.advance_month(st_ux, data)
 		headlines[String(st_ux.newspapers[0].get("headline", ""))] = true
 	_assert(headlines.size() >= 6, "Newspaper: 10 months yield >= 6 distinct dynamic headlines (got %d)" % headlines.size())
+
+	# 7. DOS 深度经济（全国实时容量、生产基地工厂降本、3 档广宣）与 NPC 体系（招聘会、夜校进修、职场事件、友商茶话会）
+	var st_dos: GameState = TurnEngine.create_new_game(data, "speculator", "中关村复古验证", 19960530)
+	st_dos.cash = 400000
+	_assert(st_dos.category_markets.size() >= 16, "DOS MarketCap: initialized >= 16 category market capacities")
+	_assert(st_dos.generic_candidates.size() == 4, "DOS Generic Pool: 4 high-loyalty low-salary candidates available at start")
+	var gen0: Dictionary = st_dos.generic_candidates[0]
+	var gh_res: Dictionary = NpcEventSim.hire_generic_candidate(st_dos, int(gen0["id"]), "lab")
+	_assert(bool(gh_res["ok"]) and st_dos.staff.size() == 1, "DOS Generic Pool: hire generic candidate cleanly")
+	var tech_pre: int = int(st_dos.staff[0]["tech_skill"])
+	var tr_res: Dictionary = NpcEventSim.train_staff(st_dos, int(st_dos.staff[0]["id"]))
+	_assert(bool(tr_res["ok"]) and int(st_dos.staff[0]["tech_skill"]) == mini(99, tech_pre + 4), "DOS Training: night-school training boosts skill +4")
+	var tr_dup: Dictionary = NpcEventSim.train_staff(st_dos, int(st_dos.staff[0]["id"]))
+	_assert(not bool(tr_dup["ok"]), "DOS Training: prevents duplicate training in same month")
+
+	# 租入生产基地/工厂 -> 硬件制造成本显著下降
+	var fac_res: Dictionary = EstateSim.lease_landmark(st_dos, data, 3, "factory")
+	_assert(bool(fac_res["ok"]) and EstateSim.total_factory_capacity(st_dos) >= 360, "DOS Factory: leasing factory grants >= 360 capacity")
+	_assert(EstateSim.hardware_cost_multiplier(st_dos) < 0.90, "DOS Factory: hardware cost multiplier discounted (< 0.90)")
+
+	# 广宣 3 档切换与月度广告费汇总
+	MarketSim.sign_agency(st_dos, data, 58, 25)
+	var ad_res: Dictionary = MarketSim.set_product_ad_tier(st_dos, "ag:58", 2)
+	_assert(bool(ad_res["ok"]) and MarketSim.total_monthly_ad_spend(st_dos) == 12000, "DOS Advertising: tier-2 ad spend = ¥12,000/month")
+
+	# 友商茶话会外交改善关系
+	var rv0_id: int = int(st_dos.rivals[0]["id"])
+	var bf_res: Dictionary = RivalrySim.befriend_rival(st_dos, rv0_id)
+	_assert(bool(bf_res["ok"]) and int(st_dos.rivals[0]["relation"]) >= 30, "DOS Diplomacy: befriend_rival improves relation to >= +30")
+
+	# 推进 10 个月验证全国市场容量演进 & NPC 职场互动对话事件触发与决策
+	var cap0_before: int = int((st_dos.category_markets["0"] as Dictionary)["capacity"])
+	var npc_triggered: bool = false
+	for _k in range(10):
+		if not st_dos.pending_era_event.is_empty():
+			ProgressionSim.apply_era_choice(st_dos, 0)
+		if not st_dos.pending_npc_event.is_empty():
+			npc_triggered = true
+			var np_r: Dictionary = NpcEventSim.apply_npc_choice(st_dos, 0)
+			_assert(bool(np_r["ok"]) and st_dos.pending_npc_event.is_empty(), "DOS NPC Event: applying choice resolves cleanly")
+		TurnEngine.advance_month(st_dos, data)
+	if not st_dos.pending_npc_event.is_empty():
+		npc_triggered = true
+		NpcEventSim.apply_npc_choice(st_dos, 0)
+	var cap0_after: int = int((st_dos.category_markets["0"] as Dictionary)["capacity"])
+	_assert(cap0_after > cap0_before, "DOS MarketCap: category 0 national capacity grows over 10 months (%d -> %d)" % [cap0_before, cap0_after])
+	_assert(npc_triggered and st_dos.npc_events_resolved >= 1, "DOS NPC Event: triggers and resolves at least 1 interactive staff dialogue")
 
 
 func _test_all_five_protagonists_43y_and_monte_carlo(data: DataLoader) -> void:
@@ -412,6 +461,10 @@ func _run_ai_43y(data: DataLoader, protag_id: String, seed_val: int, mode: Strin
 			if st.cash < 150000 and chs.size() > 1 and int(chs[1].get("cash", 0)) > int(chs[0].get("cash", 0)):
 				pick_i = 1
 			ProgressionSim.apply_era_choice(st, pick_i)
+		if not st.pending_npc_event.is_empty():
+			var res_np: Dictionary = NpcEventSim.apply_npc_choice(st, 0)
+			if not bool(res_np.get("ok", false)):
+				NpcEventSim.apply_npc_choice(st, 1)
 
 		# 积极履约订单
 		for od in st.pending_orders.duplicate():

@@ -2,6 +2,43 @@ class_name RivalrySim
 extends RefCounted
 
 const SHIELD_MONTHLY_FEE: int = 8000
+const BEFRIEND_COST: int = 10000
+
+
+static func adjust_rival_relation(state: GameState, rival_id: int, delta: int) -> void:
+	for rv in state.rivals:
+		if int(rv.get("id", -1)) == rival_id:
+			rv["relation"] = clampi(int(rv.get("relation", 0)) + delta, -100, 100)
+			return
+
+
+static func relation_label(rel: int) -> String:
+	if rel >= 40:
+		return "战略盟友"
+	if rel >= 15:
+		return "行业友好"
+	if rel <= -30:
+		return "激烈敌对"
+	if rel <= -10:
+		return "竞争摩擦"
+	return "中立观望"
+
+
+static func befriend_rival(state: GameState, rival_id: int) -> Dictionary:
+	if state.cash < BEFRIEND_COST:
+		return {"ok": false, "msg": "举办中关村行业茶话会与拜访公关需 ¥%d，现金不足。" % BEFRIEND_COST}
+	for rv in state.rivals:
+		if int(rv.get("id", -1)) != rival_id:
+			continue
+		if int(rv.get("relation", 0)) >= 80:
+			return {"ok": false, "msg": "与【%s】已是铁杆战略盟友，无需重复公关。" % String(rv["name"])}
+		state.cash -= BEFRIEND_COST
+		var next_rel: int = clampi(int(rv.get("relation", 0)) + 32, -100, 100)
+		rv["relation"] = next_rel
+		state.reputation = mini(100, state.reputation + 2)
+		var rsign: String = "+" if next_rel > 0 else ""
+		return {"ok": true, "msg": "与【%s】掌门把酒言欢！双方关系提升至 %s%d（%s），大幅降低商战摩擦，声望 +2！" % [String(rv["name"]), rsign, next_rel, relation_label(next_rel)]}
+	return {"ok": false, "msg": "未找到该友商。"}
 
 
 static func toggle_legal_shield(state: GameState) -> Dictionary:
@@ -155,15 +192,21 @@ static func settle_monthly_rivalry(state: GameState, rng: RandomNumberGenerator,
 				"text": "%s 涉嫌抄袭【%s】，可在【商战法务】起诉索赔 ¥%d！" % [rv_name, String(top_p["name"]), claim_v],
 			})
 
-	# 偶发友商商业间谍试探
-	if state.turn_index >= 6 and rng.randf() < 0.05:
+	# 偶发友商商业间谍试探（与敌对友商数量联动；战略盟友不会对你下手）
+	var hostile_rivals: Array = []
+	for rv in state.rivals:
+		if int(rv.get("relation", 0)) <= -25:
+			hostile_rivals.append(rv)
+	var spy_chance: float = 0.05 + minf(0.06, float(hostile_rivals.size()) * 0.015)
+	if state.turn_index >= 6 and rng.randf() < spy_chance:
+		var attacker_name: String = String(hostile_rivals[rng.randi_range(0, hostile_rivals.size() - 1)]["name"]) if not hostile_rivals.is_empty() else "中关村竞争对手"
 		if state.legal_shield_active:
 			state.cash += 18000
-			events.append({"type": "spy_blocked", "room": "mgmt", "title": "拦截商业间谍", "text": "企业法务防火墙截获友商窃密企图，反获赔偿 ¥18,000！"})
+			events.append({"type": "spy_blocked", "room": "mgmt", "title": "拦截商业间谍", "text": "企业法务防火墙截获%s窃密企图，反获赔偿 ¥18,000！" % attacker_name})
 		elif not state.active_projects.is_empty():
 			var pr: Dictionary = state.active_projects[0]
 			pr["progress"] = maxf(5.0, float(pr.get("progress", 20.0)) - 12.0)
-			events.append({"type": "spy_hit", "room": "lab", "title": "遭商业间谍渗透", "text": "研发室资料疑似泄密，【%s】进度受挫 -12%%（建议开启法务防火墙）。" % String(pr["name"])})
+			events.append({"type": "spy_hit", "room": "lab", "title": "遭商业间谍渗透", "text": "%s 暗中渗透研发室，【%s】进度受挫 -12%%（建议开启法务防火墙或缓和关系）。" % [attacker_name, String(pr["name"])]})
 
 	return shield_cost
 

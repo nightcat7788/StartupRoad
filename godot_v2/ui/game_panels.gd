@@ -115,7 +115,7 @@ func _ready() -> void:
 
 	_drawer_body = VBoxContainer.new()
 	_drawer_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_drawer_body.add_theme_constant_override("separation", 10)
+	_drawer_body.add_theme_constant_override("separation", 7)
 	d_scroll.add_child(_drawer_body)
 
 
@@ -131,6 +131,8 @@ func _sync_overlay_geometry() -> void:
 	_modal_center.size = vp
 	if _current_panel == "era_event":
 		_modal_card.custom_minimum_size = Vector2(minf(780.0, vp.x - 120.0), minf(560.0, vp.y - 100.0))
+	elif _current_panel == "npc_event":
+		_modal_card.custom_minimum_size = Vector2(minf(760.0, vp.x - 120.0), minf(396.0, vp.y - 160.0))
 	else:
 		_modal_card.custom_minimum_size = Vector2(minf(1040.0, vp.x - 80.0), minf(660.0, vp.y - 76.0))
 	var dw: float = minf(430.0, vp.x * 0.36)
@@ -240,6 +242,19 @@ func refresh() -> void:
 					close_panel()
 					state_changed.emit(String(res.get("msg", "")))
 			)
+		"npc_event":
+			_set_modal_header("办公室敲门汇报 · 团队互动决策", "倾听中关村核心骨干的诉求与献策，稳住军心或抓住一线商机", "talent")
+			V2Panels.render_npc_event(
+				_modal_body, state,
+				func(ci: int) -> void:
+					var res: Dictionary = NpcEventSim.apply_npc_choice(state, ci)
+					if bool(res.get("ok", false)):
+						sfx_requested.emit("fanfare")
+						close_panel()
+						state_changed.emit(String(res.get("msg", "")))
+					else:
+						_notify(res, "alert")
+			)
 		"saves":
 			_set_modal_header("多槽位本地存档与功成身退", "随时切换 3 个独立经营帝国存档，或提前进入中关村名人堂终局评价", "save")
 			V2Panels.render_saves(
@@ -301,8 +316,8 @@ func _render_landmark_drawer(lm_id: int) -> void:
 	var btex: Texture2D = ThemeFactory.get_building_tex_for_landmark(lm)
 	if btex != null:
 		var art_wrap: PanelContainer = PanelContainer.new()
-		art_wrap.custom_minimum_size = Vector2(0, 156)
-		art_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#EBF4FD"), ThemeFactory.COL_BORDER_LIGHT, 12, 1, 8, 8))
+		art_wrap.custom_minimum_size = Vector2(0, 122)
+		art_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#EBF4FD"), ThemeFactory.COL_BORDER_LIGHT, 12, 1, 6, 6))
 		_drawer_body.add_child(art_wrap)
 		var tr: TextureRect = TextureRect.new()
 		tr.texture = btex
@@ -337,19 +352,25 @@ func _render_landmark_drawer(lm_id: int) -> void:
 	if site.is_empty():
 		_drawer_body.add_child(UiWidgets.make_label("选择入驻经营方案", 14, ThemeFactory.COL_TEXT, true))
 		var b_store: Button = UiWidgets.make_icon_button("租入开设【专卖门店】（首付 %s）" % ThemeFactory.fmt_money(int(lm["monthly_rent"]) * 2), "market")
-		b_store.custom_minimum_size = Vector2(0, 44)
+		b_store.custom_minimum_size = Vector2(0, 38)
 		ThemeFactory.style_accent_button(b_store, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
 		b_store.pressed.connect(func() -> void: _notify(EstateSim.lease_landmark(state, data, lm_id, "store")))
 		_drawer_body.add_child(b_store)
 
 		var b_lab: Button = UiWidgets.make_icon_button("租入开设【研发实验室】（研发提速 +16%）", "research")
-		b_lab.custom_minimum_size = Vector2(0, 44)
+		b_lab.custom_minimum_size = Vector2(0, 38)
 		ThemeFactory.style_accent_button(b_lab, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
 		b_lab.pressed.connect(func() -> void: _notify(EstateSim.lease_landmark(state, data, lm_id, "lab")))
 		_drawer_body.add_child(b_lab)
 
+		var b_fac: Button = UiWidgets.make_icon_button("租入开设【生产基地/工厂】（硬件降本 -15%+）", "projects")
+		b_fac.custom_minimum_size = Vector2(0, 38)
+		ThemeFactory.style_accent_button(b_fac, ThemeFactory.COL_TEAL, ThemeFactory.COL_TEAL.lightened(0.1))
+		b_fac.pressed.connect(func() -> void: _notify(EstateSim.lease_landmark(state, data, lm_id, "factory")))
+		_drawer_body.add_child(b_fac)
+
 		var b_buy: Button = UiWidgets.make_icon_button("整栋买断产权（%s · 永久免租）" % ThemeFactory.fmt_compact_money(int(lm["buy_price"])), "estate")
-		b_buy.custom_minimum_size = Vector2(0, 44)
+		b_buy.custom_minimum_size = Vector2(0, 38)
 		ThemeFactory.style_accent_button(b_buy, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
 		b_buy.pressed.connect(func() -> void: _notify(EstateSim.buy_landmark(state, data, lm_id, "hq")))
 		_drawer_body.add_child(b_buy)
@@ -557,6 +578,25 @@ func _render_my_shelf() -> void:
 		b_dn.pressed.connect(func() -> void: _notify(OperationsSim.set_own_product_price(state, oid, int(round(float(op["sell_price"]) * 0.95)))))
 		brow.add_child(b_dn)
 
+		# 月度广宣档位切换（自然口碑 / 报刊广宣 / 央视大牌推广）
+		var ad_row: HBoxContainer = HBoxContainer.new()
+		ad_row.add_theme_constant_override("separation", 6)
+		vb.add_child(ad_row)
+		ad_row.add_child(UiWidgets.make_label("广宣：", 11, ThemeFactory.COL_MUTED, true))
+		var cur_ad: int = int(op.get("ad_tier", 0))
+		var ad_labels: Array = ["无广宣", "报刊¥4千(+18%)", "大牌¥1.2万(+36%)"]
+		for ti in range(3):
+			var ab: Button = Button.new()
+			ab.text = String(ad_labels[ti])
+			ab.custom_minimum_size = Vector2(0, 26)
+			if cur_ad == ti:
+				ThemeFactory.style_accent_button(ab, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER, Color.WHITE, 7)
+			else:
+				ThemeFactory.style_ghost_button(ab, ThemeFactory.COL_MUTED, 7)
+			var ti_cap: int = ti
+			ab.pressed.connect(func() -> void: _notify(MarketSim.set_product_ad_tier(state, "own:%d" % oid, ti_cap)))
+			ad_row.add_child(ab)
+
 	for ag in state.agencies:
 		var pid: int = int(ag["pid"])
 		var card2: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_SURFACE)
@@ -606,6 +646,24 @@ func _render_my_shelf() -> void:
 			ThemeFactory.style_accent_button(br, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
 			br.pressed.connect(func() -> void: _notify(MarketSim.renew_agency(state, data, pid)))
 			brow2.add_child(br)
+
+		var ad_row2: HBoxContainer = HBoxContainer.new()
+		ad_row2.add_theme_constant_override("separation", 6)
+		vb2.add_child(ad_row2)
+		ad_row2.add_child(UiWidgets.make_label("广宣：", 11, ThemeFactory.COL_MUTED, true))
+		var cur_ad2: int = int(ag.get("ad_tier", 0))
+		var ad_labels2: Array = ["无广宣", "报刊¥4千(+18%)", "大牌¥1.2万(+36%)"]
+		for ti2 in range(3):
+			var ab2: Button = Button.new()
+			ab2.text = String(ad_labels2[ti2])
+			ab2.custom_minimum_size = Vector2(0, 26)
+			if cur_ad2 == ti2:
+				ThemeFactory.style_accent_button(ab2, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER, Color.WHITE, 7)
+			else:
+				ThemeFactory.style_ghost_button(ab2, ThemeFactory.COL_MUTED, 7)
+			var ti2_cap: int = ti2
+			ab2.pressed.connect(func() -> void: _notify(MarketSim.set_product_ad_tier(state, "ag:%d" % pid, ti2_cap)))
+			ad_row2.add_child(ab2)
 
 
 func _render_orders_tab() -> void:
@@ -776,7 +834,8 @@ func _render_research_panel() -> void:
 		stat_bar_row.add_child(UiWidgets.make_kpi_tile("立项预算", ThemeFactory.fmt_money(int(sel_cat["dev_cost"])), ThemeFactory.COL_AMBER_HOVER))
 		stat_bar_row.add_child(UiWidgets.make_kpi_tile("预计周期", "%d 个月" % int(sel_cat["dev_months"]), ThemeFactory.COL_TEXT))
 		stat_bar_row.add_child(UiWidgets.make_kpi_tile("基准定价", "¥%d" % int(sel_cat["base_unit_price"]), ThemeFactory.COL_GREEN_DARK))
-		stat_bar_row.add_child(UiWidgets.make_kpi_tile("全国年基准容量", "%d 套" % int(sel_cat["market_cap_base"]), ThemeFactory.COL_PRIMARY))
+		var mkt_ci: Dictionary = MarketSim.category_market_info(state, data, int(sel_cat["id"]))
+		stat_bar_row.add_child(UiWidgets.make_kpi_tile("全国实时容量", "%d 套 · %s" % [int(mkt_ci["capacity"]), String(mkt_ci["badge"])], ThemeFactory.COL_PRIMARY))
 
 		# 3 项可调研发侧重行
 		var dim_cols: Array = [ThemeFactory.COL_PRIMARY, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_PURPLE]
@@ -881,6 +940,17 @@ func _render_talent_panel() -> void:
 		for m in state.staff:
 			g1.add_child(_build_talent_card(m, true))
 
+	# 本月海淀人才招聘会（还原 DOS 52 人 LOW 高忠诚低月薪实用骨干池）
+	if not state.generic_candidates.is_empty():
+		_modal_body.add_child(UiWidgets.make_section_header("本月海淀人才招聘会（高忠诚 · 低月薪实用骨干）", "每月自动刷新 4 名高校应届与中关村实干老兵，性价比极高、绝不轻易跳槽"))
+		var g_gen: GridContainer = GridContainer.new()
+		g_gen.columns = 2
+		g_gen.add_theme_constant_override("h_separation", 12)
+		g_gen.add_theme_constant_override("v_separation", 10)
+		_modal_body.add_child(g_gen)
+		for gc in state.generic_candidates:
+			g_gen.add_child(_build_talent_card(gc, false))
+
 	_modal_body.add_child(UiWidgets.make_section_header("中关村传奇人才榜", "在野名人可直接签约入职；友商在职高管需支付 6 倍月薪挖角费"))
 	var g2: GridContainer = GridContainer.new()
 	g2.columns = 2
@@ -916,8 +986,9 @@ func _build_talent_card(m: Dictionary, is_hired: bool) -> PanelContainer:
 	nb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(nb)
 	nb.add_child(UiWidgets.make_label("%s（%d岁）" % [String(m["name"]), int(m.get("age", 28))], 15, ThemeFactory.COL_TEXT, true))
-	var sub_txt: String = String(TalentSim.ROOM_LABELS.get(String(m.get("room", "lab")), "研发室")) if is_hired else ("在野名将 · 可直招" if bool(m.get("free_agent", true)) else "友商在职 · 需挖角")
+	var sub_txt: String = String(TalentSim.ROOM_LABELS.get(String(m.get("room", "lab")), "研发室")) if is_hired else ("招聘会直招 · 高忠诚" if bool(m.get("is_generic", false)) else ("在野名将 · 可直招" if bool(m.get("free_agent", true)) else "友商在职 · 需挖角"))
 	nb.add_child(UiWidgets.make_label("%s · 月薪 ¥%d" % [sub_txt, int(m.get("monthly_salary", 600))], 12, ThemeFactory.COL_MUTED))
+	nb.add_child(UiWidgets.make_label(NpcEventSim.personality_tag(m), 11, ThemeFactory.COL_PRIMARY if not is_leg else ThemeFactory.COL_AMBER_HOVER, true))
 
 	if is_leg:
 		top.add_child(UiWidgets.make_badge("传奇名将", ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
@@ -931,27 +1002,33 @@ func _build_talent_card(m: Dictionary, is_hired: bool) -> PanelContainer:
 	vb.add_child(brow)
 	if is_hired:
 		var b_r: Button = Button.new()
-		b_r.text = "加薪稳军心 (+14忠诚)"
+		b_r.text = "加薪 (+14忠)"
 		ThemeFactory.style_accent_button(b_r, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
 		b_r.pressed.connect(func() -> void: _notify(TalentSim.raise_salary(state, tid, 0.2)))
 		brow.add_child(b_r)
+		var b_tr: Button = Button.new()
+		b_tr.text = "夜校进修 ¥3.5千"
+		ThemeFactory.style_ghost_button(b_tr, ThemeFactory.COL_PRIMARY)
+		b_tr.pressed.connect(func() -> void: _notify(NpcEventSim.train_staff(state, tid), "fanfare"))
+		brow.add_child(b_tr)
 		var nxt_r: String = "sales" if String(m.get("room", "lab")) == "lab" else "lab"
 		var b_m: Button = Button.new()
 		b_m.text = "调往" + String(TalentSim.ROOM_LABELS[nxt_r])
 		b_m.pressed.connect(func() -> void: _notify(TalentSim.reassign_room(state, tid, nxt_r)))
 		brow.add_child(b_m)
 	else:
+		var is_gen: bool = bool(m.get("is_generic", false))
 		var is_free: bool = bool(m.get("free_agent", true))
-		var fee: int = int(m.get("monthly_salary", 600)) if is_free else int(m.get("poach_fee", 3600))
+		var fee: int = int(m.get("monthly_salary", 600)) if (is_free or is_gen) else int(m.get("poach_fee", 3600))
 		var b_lab: Button = Button.new()
 		b_lab.text = "招入研发 (%s)" % ThemeFactory.fmt_compact_money(fee)
 		ThemeFactory.style_accent_button(b_lab, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
-		b_lab.pressed.connect(func() -> void: _notify(TalentSim.hire_talent(state, data, tid, "lab")))
+		b_lab.pressed.connect(func() -> void: _notify(NpcEventSim.hire_generic_candidate(state, tid, "lab") if is_gen else TalentSim.hire_talent(state, data, tid, "lab")))
 		brow.add_child(b_lab)
 		var b_sal: Button = Button.new()
 		b_sal.text = "招入销售"
 		ThemeFactory.style_accent_button(b_sal, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
-		b_sal.pressed.connect(func() -> void: _notify(TalentSim.hire_talent(state, data, tid, "sales")))
+		b_sal.pressed.connect(func() -> void: _notify(NpcEventSim.hire_generic_candidate(state, tid, "sales") if is_gen else TalentSim.hire_talent(state, data, tid, "sales")))
 		brow.add_child(b_sal)
 	return card
 

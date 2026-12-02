@@ -39,6 +39,7 @@ static func lease_landmark(state: GameState, data: DataLoader, landmark_id: int,
 		"staff_capacity": int(lm.get("staff_capacity", 16)),
 		"store_capacity": int(lm.get("store_capacity", 90)) if role == "store" else (65 if role == "hq" else 0),
 		"rd_speed_bonus": 0.16 if role == "lab" else 0.0,
+		"factory_capacity": maxi(360, int(lm.get("store_capacity", 90)) * 4) if role == "factory" else 0,
 	}
 	state.owned_sites.append(site)
 	state.reputation = mini(100, state.reputation + 2)
@@ -62,8 +63,9 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 	if state.rival_sites.has(lid_key):
 		var ev_rv: Dictionary = state.rival_sites[lid_key]
 		state.rival_sites.erase(lid_key)
+		RivalrySim.adjust_rival_relation(state, int(ev_rv.get("rival_id", -1)), -25)
 		state.reputation = mini(100, state.reputation + 3)
-		evicted_msg = "，同步清空原入驻友商【%s】并额外获得声望 +3" % String(ev_rv.get("rival_name", "友商"))
+		evicted_msg = "，同步清空原入驻友商【%s】（双方关系 -25）并额外获得声望 +3" % String(ev_rv.get("rival_name", "友商"))
 	if not existing.is_empty():
 		existing["mode"] = "owned"
 		existing["monthly_rent"] = 0
@@ -83,6 +85,7 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 		"staff_capacity": int(lm.get("staff_capacity", 24)) + 8,
 		"store_capacity": int(lm.get("store_capacity", 120)) if role == "store" else (95 if role == "hq" else 0),
 		"rd_speed_bonus": 0.25 if role == "lab" else 0.08,
+		"factory_capacity": maxi(500, int(lm.get("store_capacity", 120)) * 5) if role == "factory" else 120,
 	}
 	state.owned_sites.append(site)
 	state.reputation = mini(100, state.reputation + 8)
@@ -108,6 +111,8 @@ static func upgrade_site(state: GameState, landmark_id: int) -> Dictionary:
 		site["store_capacity"] = int(site.get("store_capacity", 65)) + (85 if role == "store" else 45)
 	if role == "lab":
 		site["rd_speed_bonus"] = float(site.get("rd_speed_bonus", 0.16)) + 0.12
+	if role == "factory":
+		site["factory_capacity"] = int(site.get("factory_capacity", 360)) + 260
 	if String(site.get("mode", "rent")) == "rent":
 		site["monthly_rent"] = int(round(float(site.get("monthly_rent", 2000)) * 1.25))
 	state.reputation = mini(100, state.reputation + 2)
@@ -142,6 +147,21 @@ static func total_rd_bonus(state: GameState) -> float:
 	for s in state.owned_sites:
 		bonus += float(s.get("rd_speed_bonus", 0.0))
 	return bonus
+
+
+static func total_factory_capacity(state: GameState) -> int:
+	var cap: int = 0
+	for s in state.owned_sites:
+		cap += int(s.get("factory_capacity", 0))
+	return cap
+
+
+static func hardware_cost_multiplier(state: GameState) -> float:
+	var fcap: int = total_factory_capacity(state)
+	if fcap <= 0:
+		return 1.0
+	# 拥有自有生产基地可显著降低硬件生产成本（最高 -28%，还原 DOS 建厂降本增效核心经济循环）
+	return clampf(0.85 - float(fcap) / 6000.0, 0.72, 0.85)
 
 
 static func refresh_office_tier(state: GameState) -> void:

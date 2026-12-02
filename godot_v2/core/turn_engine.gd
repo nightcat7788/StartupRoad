@@ -39,17 +39,25 @@ static func create_new_game(
 			"rd_speed_bonus": 0.05,
 		})
 
-	for c in data.companies:
+	var styles: Array = ["扩张型", "研发型", "价格战型", "稳健型"]
+	for i in range(data.companies.size()):
+		var c: Dictionary = data.companies[i]
 		st.rivals.append({
 			"id": int(c.get("id", 0)),
 			"name": String(c.get("name", "")),
 			"cash": int(c.get("initial_cash", 200000)),
 			"reputation": int(c.get("reputation", 25)),
 			"tech_focus": int(c.get("tech_focus", 0)),
+			"style": String(styles[i % styles.size()]),
+			"relation": 0,
 		})
 
+	MarketSim.init_category_markets(st, data)
 	StockSim.init_stocks(st, data)
 	RivalAiSim.init_rivals(st, data)
+	var init_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	init_rng.seed = seed_val + 909
+	NpcEventSim.refresh_generic_candidates(st, init_rng)
 	return st
 
 
@@ -89,11 +97,12 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	# 3. 科创股市波动与年终分红
 	StockSim.settle_monthly_stocks(state, data, rng, events)
 
-	# 4. 固定运营支出（工资 + 写字楼月租 + 债务利息 + 法务防火墙）
+	# 4. 固定运营支出（工资 + 写字楼月租 + 产品广告费 + 债务利息 + 法务防火墙）
 	var payroll: int = TalentSim.total_monthly_payroll(state)
 	var rent: int = EstateSim.total_monthly_rent(state)
+	var ad_spend: int = MarketSim.total_monthly_ad_spend(state)
 	var interest: int = int(round(float(state.debt) * state.debt_monthly_rate)) if state.debt > 0 else 0
-	var fixed_cost: int = payroll + rent + interest
+	var fixed_cost: int = payroll + rent + ad_spend + interest
 	state.cash -= fixed_cost
 
 	var shield_cost: int = RivalrySim.settle_monthly_rivalry(state, rng, events)
@@ -104,11 +113,13 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		"room": "finance",
 		"title": "月度固定支出",
 		"amount": -fixed_cost,
-		"text": "工资 ¥%d + 房租 ¥%d + 利息/法务 ¥%d = -¥%d" % [payroll, rent, interest + shield_cost, fixed_cost],
+		"text": "工资 ¥%d + 房租 ¥%d + 广宣 ¥%d + 利息/法务 ¥%d = -¥%d" % [payroll, rent, ad_spend, interest + shield_cost, fixed_cost],
 	})
 
-	# 5. 员工忠诚度与 30 家 AI 对手自主研发/争地演进
+	# 5. 全国 20 品类市场容量演进、员工忠诚/成长/NPC 互动、30 家 AI 竞品与抢地演进
+	MarketSim.step_category_markets(state, data, rng)
 	TalentSim.settle_monthly_loyalty(state, rng, events)
+	NpcEventSim.step_monthly_growth_and_events(state, rng, events)
 	RivalAiSim.step_monthly_rivals(state, data, rng, events)
 
 	# 6. 推进日期 & 检查新品货架解锁、时代大事件与 43 年圆满收官

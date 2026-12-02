@@ -682,6 +682,9 @@ func _on_advance_month() -> void:
 	if not state.pending_era_event.is_empty():
 		_open_ui_panel("era_event")
 		return
+	if not state.pending_npc_event.is_empty():
+		_open_ui_panel("npc_event")
+		return
 	var events: Array = TurnEngine.advance_month(state, data)
 	_sync_all_views()
 	_city_view.spawn_turn_floaters(events)
@@ -703,6 +706,9 @@ func _on_advance_month() -> void:
 		return
 	if not state.pending_era_event.is_empty():
 		_open_ui_panel("era_event")
+		return
+	if not state.pending_npc_event.is_empty():
+		_open_ui_panel("npc_event")
 		return
 
 	var sum: Dictionary = state.last_month_summary

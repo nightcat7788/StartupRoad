@@ -340,11 +340,50 @@ static func render_rivalry(
 	# 近期情报记录
 	if not state.intel_reports.is_empty():
 		box.add_child(UiWidgets.make_section_header("近期商业密报", ""))
-		for i in range(mini(4, state.intel_reports.size())):
+		for i in range(mini(3, state.intel_reports.size())):
 			var rep: Dictionary = state.intel_reports[i]
 			var rc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
 			box.add_child(rc)
 			rc.add_child(UiWidgets.make_label("[%s] %s" % [String(rep["kind"]), String(rep["text"])], 12, ThemeFactory.COL_TEXT_SUB))
+
+	# 30 家中关村友商掌门外交区（还原原版同业竞合与行业茶话会）
+	box.add_child(UiWidgets.make_section_header("中关村头部友商外交（茶话会缓和关系）", "买断清空对手楼宇会令关系恶化并增加偷袭风险；举办茶话会结盟可稳固口碑、减少摩擦"))
+	var dip_grid: GridContainer = GridContainer.new()
+	dip_grid.columns = 2
+	dip_grid.add_theme_constant_override("h_separation", 10)
+	dip_grid.add_theme_constant_override("v_separation", 8)
+	box.add_child(dip_grid)
+	var top_dip: Array = state.rivals.duplicate()
+	top_dip.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("cash", 0)) > int(b.get("cash", 0)))
+	for ri in range(mini(6, top_dip.size())):
+		var rv: Dictionary = top_dip[ri]
+		var rvid: int = int(rv.get("id", -1))
+		var rel: int = int(rv.get("relation", 0))
+		var rel_lbl: String = RivalrySim.relation_label(rel)
+		var rel_col: Color = ThemeFactory.COL_GREEN_DARK if rel >= 15 else (ThemeFactory.COL_RED_DARK if rel <= -10 else ThemeFactory.COL_MUTED)
+		var dc: PanelContainer = UiWidgets.make_card(rel_col, ThemeFactory.COL_SURFACE)
+		dc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		dip_grid.add_child(dc)
+		var dh: HBoxContainer = HBoxContainer.new()
+		dh.add_theme_constant_override("separation", 8)
+		dc.add_child(dh)
+		var dv: VBoxContainer = VBoxContainer.new()
+		dv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		dv.add_theme_constant_override("separation", 2)
+		dh.add_child(dv)
+		var nt: HBoxContainer = HBoxContainer.new()
+		nt.add_theme_constant_override("separation", 6)
+		dv.add_child(nt)
+		nt.add_child(UiWidgets.make_label(String(rv.get("name", "")), 13, ThemeFactory.COL_TEXT, true))
+		nt.add_child(UiWidgets.make_badge(String(rv.get("style", "稳健型")), ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_TEXT_SUB))
+		var rsign_u: String = "+" if rel > 0 else ""
+		dv.add_child(UiWidgets.make_label("现金 %s · 关系 %s%d（%s）" % [ThemeFactory.fmt_compact_money(int(rv.get("cash", 0))), rsign_u, rel, rel_lbl], 11, rel_col, true))
+		var b_bf: Button = Button.new()
+		b_bf.text = "已结盟" if rel >= 80 else "茶话会 ¥1万"
+		b_bf.disabled = rel >= 80
+		ThemeFactory.style_ghost_button(b_bf, ThemeFactory.COL_GREEN_DARK if rel < 80 else ThemeFactory.COL_MUTED, 8)
+		b_bf.pressed.connect(func() -> void: on_action.call(RivalrySim.befriend_rival(state, rvid), "fanfare"))
+		dh.add_child(b_bf)
 
 
 # ==============================================================================
@@ -720,3 +759,73 @@ static func render_newspaper(
 		var cl: Label = UiWidgets.make_label("• " + String(line2), 12, ThemeFactory.COL_TEXT_SUB)
 		cl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cwv.add_child(cl)
+
+
+# ==============================================================================
+# 7. NPC 员工主动敲门汇报对话抉择弹窗（致敬 1996 DOS 人物个性互动）
+# ==============================================================================
+static func render_npc_event(box: VBoxContainer, state: GameState, on_choose: Callable) -> void:
+	var ev: Dictionary = state.pending_npc_event
+	if ev.is_empty():
+		return
+	var member: Dictionary = ev.get("staff_member", {})
+	var is_crisis: bool = String(ev.get("kind", "")) == "poach_crisis"
+	var accent: Color = ThemeFactory.COL_RED if is_crisis else ThemeFactory.COL_PRIMARY
+
+	var hero_card: PanelContainer = UiWidgets.make_card(accent, ThemeFactory.COL_RED_SOFT if is_crisis else ThemeFactory.COL_PRIMARY_SOFT)
+	box.add_child(hero_card)
+	var hh: HBoxContainer = HBoxContainer.new()
+	hh.add_theme_constant_override("separation", 16)
+	hero_card.add_child(hh)
+
+	hh.add_child(UiWidgets.make_portrait_box(ThemeFactory.get_staff_portrait(member), 84, accent, 16))
+
+	var hv: VBoxContainer = VBoxContainer.new()
+	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hv.add_theme_constant_override("separation", 6)
+	hh.add_child(hv)
+
+	var tr_h: HBoxContainer = HBoxContainer.new()
+	tr_h.add_theme_constant_override("separation", 8)
+	hv.add_child(tr_h)
+	tr_h.add_child(UiWidgets.make_label(String(ev.get("title", "员工汇报")), 17, ThemeFactory.COL_TEXT, true))
+	tr_h.add_child(UiWidgets.make_badge(NpcEventSim.personality_tag(member), ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
+
+	var dlg: Label = UiWidgets.make_label(String(ev.get("dialogue", "")), 14, ThemeFactory.COL_TEXT_SUB)
+	dlg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hv.add_child(dlg)
+
+	hv.add_child(UiWidgets.make_label("当前面板：技术 %d · 商务 %d · 忠诚 %d · 月薪 ¥%d" % [
+		int(member.get("tech_skill", 65)),
+		int(member.get("biz_skill", 65)),
+		int(member.get("loyalty", 75)),
+		int(member.get("monthly_salary", 600)),
+	], 12, ThemeFactory.COL_MUTED, true))
+
+	var choices: Array = ev.get("choices", [])
+	for i in range(choices.size()):
+		var ch: Dictionary = choices[i]
+		var cc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GREEN if i == 0 else ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE)
+		box.add_child(cc)
+		var ch_h: HBoxContainer = HBoxContainer.new()
+		ch_h.add_theme_constant_override("separation", 12)
+		cc.add_child(ch_h)
+		var cv: VBoxContainer = VBoxContainer.new()
+		cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cv.add_theme_constant_override("separation", 3)
+		ch_h.add_child(cv)
+		cv.add_child(UiWidgets.make_label(String(ch.get("label", "方案")), 14, ThemeFactory.COL_TEXT, true))
+		var cd: Label = UiWidgets.make_label(String(ch.get("desc", "")), 12, ThemeFactory.COL_MUTED)
+		cd.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cv.add_child(cd)
+
+		var btn: Button = Button.new()
+		btn.text = "拍板执行"
+		btn.custom_minimum_size = Vector2(116, 40)
+		if i == 0:
+			ThemeFactory.style_accent_button(btn, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
+		else:
+			ThemeFactory.style_ghost_button(btn, ThemeFactory.COL_TEXT_SUB)
+		var ci: int = i
+		btn.pressed.connect(func() -> void: on_choose.call(ci))
+		ch_h.add_child(btn)

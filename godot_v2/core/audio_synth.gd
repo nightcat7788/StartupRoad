@@ -1,24 +1,17 @@
 class_name AudioSynth
 extends Node
 
-# 零外部音频文件依赖的商业大亨双通道引擎：交互 SFX + 4 时代自适应程序化 BGM
+# 零外部音频文件依赖、零每帧 CPU 占用的全内存 16-bit PCM AudioStreamWAV 商业大亨双通道音效与 4 时代自适应 BGM 引擎
+const SAMPLE_RATE: int = 22050
+
 var muted: bool = false
 var bgm_muted: bool = false
 var current_era: String = "1980s"
 
-var _player: AudioStreamPlayer = null
-var _gen: AudioStreamGenerator = null
-var _playback: AudioStreamGeneratorPlayback = null
-
+var _sfx_player: AudioStreamPlayer = null
 var _bgm_player: AudioStreamPlayer = null
-var _bgm_gen: AudioStreamGenerator = null
-var _bgm_playback: AudioStreamGeneratorPlayback = null
-
-var _bgm_phase: float = 0.0
-var _bgm_bass_phase: float = 0.0
-var _bgm_pad_phase: float = 0.0
-var _bgm_step_t: float = 0.0
-var _bgm_step_idx: int = 0
+var _sfx_cache: Dictionary = {}
+var _bgm_cache: Dictionary = {}
 
 # 四大时代原创五声/科技旋律循环（Hz）
 const ERA_THEMES: Dictionary = {
@@ -52,23 +45,14 @@ const ERA_THEMES: Dictionary = {
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	_player = AudioStreamPlayer.new()
-	_gen = AudioStreamGenerator.new()
-	_gen.mix_rate = 22050.0
-	_gen.buffer_length = 0.28
-	_player.stream = _gen
-	_player.volume_db = -10.0
-	add_child(_player)
+	_sfx_player = AudioStreamPlayer.new()
+	_sfx_player.volume_db = -10.0
+	add_child(_sfx_player)
 
 	_bgm_player = AudioStreamPlayer.new()
-	_bgm_gen = AudioStreamGenerator.new()
-	_bgm_gen.mix_rate = 22050.0
-	_bgm_gen.buffer_length = 0.35
-	_bgm_player.stream = _bgm_gen
-	_bgm_player.volume_db = -19.5
+	_bgm_player.volume_db = -20.0
 	add_child(_bgm_player)
-	_bgm_player.play()
-	_bgm_playback = _bgm_player.get_stream_playback() as AudioStreamGeneratorPlayback
+	_sync_bgm_playback()
 
 
 func _exit_tree() -> void:
@@ -81,33 +65,12 @@ func _notification(what: int) -> void:
 
 
 func _shutdown_audio() -> void:
-	_playback = null
-	_bgm_playback = null
 	if _bgm_player != null:
-		if _bgm_player.playing:
-			_bgm_player.stop()
+		_bgm_player.stop()
 		_bgm_player.stream = null
-	if _player != null:
-		if _player.playing:
-			_player.stop()
-		_player.stream = null
-
-
-func _process(_delta: float) -> void:
-	if DisplayServer.get_name() == "headless" or _bgm_player == null:
-		return
-	if muted or bgm_muted:
-		if _bgm_player.playing:
-			_bgm_player.stop()
-		return
-	if not _bgm_player.playing:
-		_bgm_player.play()
-		_bgm_playback = _bgm_player.get_stream_playback() as AudioStreamGeneratorPlayback
-	if _bgm_playback == null:
-		_bgm_playback = _bgm_player.get_stream_playback() as AudioStreamGeneratorPlayback
-	if _bgm_playback == null:
-		return
-	_fill_bgm_buffer()
+	if _sfx_player != null:
+		_sfx_player.stop()
+		_sfx_player.stream = null
 
 
 func set_era_year(year: int) -> void:
@@ -120,8 +83,7 @@ func set_era_year(year: int) -> void:
 		next_era = "1990s"
 	if next_era != current_era:
 		current_era = next_era
-		_bgm_step_idx = 0
-		_bgm_step_t = 0.0
+		_sync_bgm_playback(true)
 
 
 func era_music_label() -> String:
@@ -138,93 +100,139 @@ func era_music_label() -> String:
 
 func toggle_mute() -> bool:
 	muted = not muted
+	_sync_bgm_playback()
 	return muted
 
 
 func toggle_bgm() -> bool:
 	bgm_muted = not bgm_muted
+	_sync_bgm_playback()
 	return bgm_muted
 
 
 func play_sfx(kind: String) -> void:
-	if muted or _player == null or DisplayServer.get_name() == "headless":
+	if muted or _sfx_player == null or DisplayServer.get_name() == "headless":
 		return
-	if not _player.playing:
-		_player.play()
-	_playback = _player.get_stream_playback() as AudioStreamGeneratorPlayback
-	if _playback == null:
+	var stream: AudioStreamWAV = _get_sfx_wav(kind)
+	if stream == null:
 		return
+	_sfx_player.stream = stream
+	_sfx_player.play()
+
+
+func _sync_bgm_playback(force_switch: bool = false) -> void:
+	if DisplayServer.get_name() == "headless" or _bgm_player == null:
+		return
+	if muted or bgm_muted:
+		if _bgm_player.playing:
+			_bgm_player.stop()
+		return
+	if force_switch or _bgm_player.stream == null:
+		_bgm_player.stream = _get_bgm_wav(current_era)
+		_bgm_player.play()
+	elif not _bgm_player.playing:
+		_bgm_player.play()
+
+
+func _get_sfx_wav(kind: String) -> AudioStreamWAV:
+	if _sfx_cache.has(kind):
+		return _sfx_cache[kind]
+	var notes: Array = []
 	match kind:
 		"click":
-			_emit_tones([[660.0, 0.035, 0.25]])
+			notes = [[660.0, 0.035, 0.28]]
 		"cash":
-			_emit_tones([[784.0, 0.055, 0.30], [1046.5, 0.085, 0.32]])
+			notes = [[784.0, 0.055, 0.32], [1046.5, 0.085, 0.34]]
 		"fanfare":
-			_emit_tones([[523.25, 0.06, 0.28], [659.25, 0.06, 0.28], [783.99, 0.06, 0.30], [1046.5, 0.10, 0.32]])
+			notes = [[523.25, 0.06, 0.30], [659.25, 0.06, 0.30], [783.99, 0.06, 0.32], [1046.5, 0.11, 0.34]]
 		"advance":
-			_emit_tones([[440.0, 0.045, 0.22], [587.33, 0.06, 0.24]])
+			notes = [[440.0, 0.045, 0.25], [587.33, 0.065, 0.27]]
 		"alert":
-			_emit_tones([[330.0, 0.07, 0.30], [261.63, 0.09, 0.28]])
+			notes = [[330.0, 0.07, 0.32], [261.63, 0.09, 0.30]]
+		_:
+			return null
 
-
-func _emit_tones(notes: Array) -> void:
-	var sr: float = _gen.mix_rate
-	for note in notes:
-		var freq: float = float(note[0])
-		var dur: float = float(note[1])
-		var amp: float = float(note[2])
-		var frames: int = mini(int(sr * dur), _playback.get_frames_available())
+	var total_frames: int = 0
+	for n in notes:
+		total_frames += maxi(1, int(round(float(SAMPLE_RATE) * float(n[1]))))
+	var pcm: PackedByteArray = PackedByteArray()
+	pcm.resize(total_frames * 2)
+	var write_idx: int = 0
+	for n in notes:
+		var freq: float = float(n[0])
+		var frames: int = maxi(1, int(round(float(SAMPLE_RATE) * float(n[1]))))
+		var amp: float = float(n[2])
 		for i in range(frames):
-			var t: float = float(i) / sr
-			var env: float = clampf(1.0 - (float(i) / float(maxi(1, frames))), 0.0, 1.0)
-			var sample: float = sin(TAU * freq * t) * amp * env
-			_playback.push_frame(Vector2(sample, sample))
+			var t: float = float(i) / float(SAMPLE_RATE)
+			var env: float = clampf(1.0 - (float(i) / float(frames)), 0.0, 1.0)
+			var s: int = clampi(int(round(sin(TAU * freq * t) * amp * env * 32767.0)), -32768, 32767)
+			pcm.encode_s16(write_idx * 2, s)
+			write_idx += 1
+
+	var wav: AudioStreamWAV = AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = SAMPLE_RATE
+	wav.stereo = false
+	wav.data = pcm
+	_sfx_cache[kind] = wav
+	return wav
 
 
-func _fill_bgm_buffer() -> void:
-	var avail: int = _bgm_playback.get_frames_available()
-	if avail <= 0:
-		return
-	var to_fill: int = mini(avail, 1024)
-	var sr: float = _bgm_gen.mix_rate
-	var dt: float = 1.0 / sr
-	var theme_cfg: Dictionary = ERA_THEMES.get(current_era, ERA_THEMES["1980s"])
-	var step_dur: float = float(theme_cfg["step_dur"])
-	var wave: String = String(theme_cfg["wave"])
-	var mel_arr: Array = theme_cfg["melody"]
-	var bass_arr: Array = theme_cfg["bass"]
-	var mel_len: int = mel_arr.size()
+func _get_bgm_wav(era_key: String) -> AudioStreamWAV:
+	if _bgm_cache.has(era_key):
+		return _bgm_cache[era_key]
+	var cfg: Dictionary = ERA_THEMES.get(era_key, ERA_THEMES["1980s"])
+	var step_dur: float = float(cfg["step_dur"])
+	var wave: String = String(cfg["wave"])
+	var mel_arr: Array = cfg["melody"]
+	var bass_arr: Array = cfg["bass"]
+	var steps: int = mel_arr.size()
+	var step_frames: int = maxi(1, int(round(float(SAMPLE_RATE) * step_dur)))
+	var total_frames: int = steps * step_frames
+	var dt: float = 1.0 / float(SAMPLE_RATE)
 
-	for _i in range(to_fill):
-		var m_freq: float = float(mel_arr[_bgm_step_idx % mel_len])
-		var b_freq: float = float(bass_arr[_bgm_step_idx % mel_len])
-		var frac: float = clampf(_bgm_step_t / step_dur, 0.0, 1.0)
-		var env: float = minf(frac * 18.0, 1.0) * pow(1.0 - frac, 1.25)
+	var pcm: PackedByteArray = PackedByteArray()
+	pcm.resize(total_frames * 2)
+	var m_phase: float = 0.0
+	var b_phase: float = 0.0
+	var p_phase: float = 0.0
+	var idx: int = 0
+	for s_i in range(steps):
+		var m_freq: float = float(mel_arr[s_i])
+		var b_freq: float = float(bass_arr[s_i])
+		for i in range(step_frames):
+			var frac: float = float(i) / float(step_frames)
+			var env: float = minf(frac * 18.0, 1.0) * pow(1.0 - frac, 1.25)
+			m_phase = fmod(m_phase + m_freq * dt, 1.0)
+			b_phase = fmod(b_phase + b_freq * dt, 1.0)
+			p_phase = fmod(p_phase + (b_freq * 1.5) * dt, 1.0)
 
-		_bgm_phase = fmod(_bgm_phase + m_freq * dt, 1.0)
-		_bgm_bass_phase = fmod(_bgm_bass_phase + b_freq * dt, 1.0)
-		_bgm_pad_phase = fmod(_bgm_pad_phase + (b_freq * 1.5) * dt, 1.0)
+			var lead: float = 0.0
+			match wave:
+				"epiano":
+					lead = (sin(TAU * m_phase) * 0.72 + sin(TAU * m_phase * 2.0) * 0.22 + sin(TAU * m_phase * 3.0) * 0.06) * env
+				"retro_fm":
+					var tri: float = 4.0 * absf(m_phase - 0.5) - 1.0
+					lead = (tri * 0.65 + sin(TAU * m_phase * 2.0) * 0.35) * env
+				"urban_pulse":
+					var pulse: float = 0.6 if m_phase < 0.35 else -0.6
+					lead = (sin(TAU * m_phase) * 0.70 + pulse * 0.30) * env
+				_:
+					lead = (sin(TAU * m_phase) * 0.65 + sin(TAU * m_phase * 1.5) * 0.20 + sin(TAU * m_phase * 2.0) * 0.15) * (env * 0.85 + 0.15)
 
-		var lead: float = 0.0
-		match wave:
-			"epiano":
-				lead = (sin(TAU * _bgm_phase) * 0.72 + sin(TAU * _bgm_phase * 2.0) * 0.22 + sin(TAU * _bgm_phase * 3.0) * 0.06) * env
-			"retro_fm":
-				var tri: float = 4.0 * absf(_bgm_phase - 0.5) - 1.0
-				lead = (tri * 0.65 + sin(TAU * _bgm_phase * 2.0) * 0.35) * env
-			"urban_pulse":
-				var pulse: float = 0.6 if _bgm_phase < 0.35 else -0.6
-				lead = (sin(TAU * _bgm_phase) * 0.70 + pulse * 0.30) * env
-			_:
-				lead = (sin(TAU * _bgm_phase) * 0.65 + sin(TAU * _bgm_phase * 1.5) * 0.20 + sin(TAU * _bgm_phase * 2.0) * 0.15) * (env * 0.85 + 0.15)
+			var bass: float = sin(TAU * b_phase) * 0.24
+			var pad: float = sin(TAU * p_phase) * 0.09
+			var mix: float = clampf(lead * 0.30 + bass + pad, -0.75, 0.75)
+			pcm.encode_s16(idx * 2, clampi(int(round(mix * 32767.0)), -32768, 32767))
+			idx += 1
 
-		var bass: float = sin(TAU * _bgm_bass_phase) * 0.24
-		var pad: float = sin(TAU * _bgm_pad_phase) * 0.09
-		var mix_l: float = clampf(lead * 0.32 + bass + pad, -0.75, 0.75)
-		var mix_r: float = clampf(lead * 0.29 + bass + pad * 1.15, -0.75, 0.75)
-		_bgm_playback.push_frame(Vector2(mix_l, mix_r))
-
-		_bgm_step_t += dt
-		if _bgm_step_t >= step_dur:
-			_bgm_step_t -= step_dur
-			_bgm_step_idx = (_bgm_step_idx + 1) % mel_len
+	var wav: AudioStreamWAV = AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = SAMPLE_RATE
+	wav.stereo = false
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = total_frames
+	wav.data = pcm
+	_bgm_cache[era_key] = wav
+	return wav

@@ -2,6 +2,93 @@ class_name MarketSim
 extends RefCounted
 
 
+const AD_TIERS: Array = [
+	{"name": "自然口碑", "cost": 0, "boost": 1.00},
+	{"name": "报刊广宣", "cost": 4000, "boost": 1.18},
+	{"name": "大牌电视推广", "cost": 12000, "boost": 1.36},
+]
+
+
+static func init_category_markets(state: GameState, data: DataLoader) -> void:
+	state.category_markets.clear()
+	for c in data.categories:
+		var cid: int = int(c.get("id", 0))
+		var base_cap: int = maxi(1000, int(c.get("market_cap_base", 10000)))
+		state.category_markets[str(cid)] = {
+			"capacity": base_cap,
+			"base": base_cap,
+			"trend_pct": 2.4,
+		}
+
+
+static func step_category_markets(state: GameState, data: DataLoader, rng: RandomNumberGenerator) -> void:
+	if state.category_markets.is_empty():
+		init_category_markets(state, data)
+	for c in data.categories:
+		var cid: int = int(c.get("id", 0))
+		var key: String = str(cid)
+		var rec: Dictionary = state.category_markets.get(key, {"capacity": int(c.get("market_cap_base", 10000)), "base": int(c.get("market_cap_base", 10000)), "trend_pct": 2.0})
+		var unlock_m: int = int(c.get("unlock_month", 0))
+		var base_cap: int = maxi(1000, int(rec.get("base", 10000)))
+		var cur_cap: int = maxi(500, int(rec.get("capacity", base_cap)))
+		var age_m: int = state.turn_index - unlock_m
+		var drift: float = 0.0
+		if age_m < 0:
+			drift = 0.005
+		elif age_m < 96:
+			# 上升成长期（还原 DOS 1983-1998 跨月市场容量持续扩张）
+			drift = rng.randf_range(0.012, 0.036)
+		elif age_m < 240:
+			# 成熟震荡期
+			drift = rng.randf_range(-0.010, 0.018)
+		else:
+			# 老品类迭代分化期（传统软盘/Modem温和回落，核心软件/芯片保持韧性）
+			var is_legacy_hw: bool = cid in [8, 11, 12, 13]
+			drift = rng.randf_range(-0.022, 0.004) if is_legacy_hw else rng.randf_range(-0.008, 0.014)
+		var next_cap: int = clampi(int(round(float(cur_cap) * (1.0 + drift))), int(round(float(base_cap) * 0.45)), base_cap * 12)
+		rec["capacity"] = next_cap
+		rec["trend_pct"] = snappedf(drift * 100.0, 0.1)
+		state.category_markets[key] = rec
+
+
+static func category_market_info(state: GameState, data: DataLoader, category_id: int) -> Dictionary:
+	var rec: Dictionary = state.category_markets.get(str(category_id), {})
+	if rec.is_empty():
+		var c: Dictionary = data.categories_by_id.get(category_id, {})
+		var b: int = maxi(1000, int(c.get("market_cap_base", 10000)))
+		return {"capacity": b, "base": b, "trend_pct": 2.0, "mult": 1.0, "badge": "稳健"}
+	var cap: int = int(rec.get("capacity", 10000))
+	var base: int = maxi(1000, int(rec.get("base", 10000)))
+	var tr: float = float(rec.get("trend_pct", 0.0))
+	var ratio: float = float(cap) / float(base)
+	var mult: float = clampf(0.92 + log(maxf(0.45, ratio)) * 0.11 + tr * 0.015, 0.88, 1.18)
+	var badge: String = "↑景气爆增" if tr >= 2.2 else ("↓代际退潮" if tr <= -0.8 else "→稳步扩张")
+	return {"capacity": cap, "base": base, "trend_pct": tr, "mult": mult, "badge": badge}
+
+
+static func set_product_ad_tier(state: GameState, product_key: String, tier: int) -> Dictionary:
+	var target: Dictionary = _find_product_by_key(state, product_key)
+	if target.is_empty():
+		return {"ok": false, "msg": "未找到该在售产品。"}
+	var clamped: int = clampi(tier, 0, AD_TIERS.size() - 1)
+	target["ad_tier"] = clamped
+	var info: Dictionary = AD_TIERS[clamped]
+	var cost: int = int(info["cost"])
+	var pct: int = int(round((float(info["boost"]) - 1.0) * 100.0))
+	return {"ok": true, "msg": "【%s】已设为「%s」（月费 ¥%d，销量与市占 +%d%%）。" % [String(target.get("name", "")), String(info["name"]), cost, pct]}
+
+
+static func total_monthly_ad_spend(state: GameState) -> int:
+	var total: int = 0
+	for ag in state.agencies:
+		var t: int = clampi(int(ag.get("ad_tier", 0)), 0, AD_TIERS.size() - 1)
+		total += int(AD_TIERS[t]["cost"])
+	for op in state.own_products:
+		var t2: int = clampi(int(op.get("ad_tier", 0)), 0, AD_TIERS.size() - 1)
+		total += int(AD_TIERS[t2]["cost"])
+	return total
+
+
 static func available_catalog(state: GameState, data: DataLoader) -> Array:
 	var signed: Dictionary = {}
 	for ag in state.agencies:
@@ -221,9 +308,12 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			var retail_ref: float = maxf(1.0, float(ag.get("cost_price", 500)) * 1.5)
 			var price_ratio: float = float(ag.get("sell_price", int(retail_ref))) / retail_ref
 			var price_factor: float = clampf(1.45 - (price_ratio - 0.8) * 1.1, 0.25, 1.55)
-			var comp: Dictionary = RivalAiSim.category_competition_info(state, int(ag.get("category_id", 0)), int(ag.get("quality", 50)) + 22, int(ag.get("sell_price", 600)))
+			var ad_t: int = clampi(int(ag.get("ad_tier", 0)), 0, AD_TIERS.size() - 1)
+			var ad_boost: float = float(AD_TIERS[ad_t]["boost"])
+			var mkt_f: float = float(category_market_info(state, data, int(ag.get("category_id", 0)))["mult"])
+			var comp: Dictionary = RivalAiSim.category_competition_info(state, int(ag.get("category_id", 0)), int(round(float(int(ag.get("quality", 50)) + 22) * ad_boost)), int(ag.get("sell_price", 600)))
 			var comp_f: float = float(comp.get("comp_factor", 1.0))
-			var demand_f: float = clampf(0.68 * sales_mult * price_factor * comp_f * rng.randf_range(0.92, 1.12), 0.25, 1.95)
+			var demand_f: float = clampf(0.68 * sales_mult * price_factor * comp_f * mkt_f * ad_boost * rng.randf_range(0.92, 1.12), 0.25, 2.25)
 			var sold: int = mini(stock, maxi(1, int(round(per_sku_cap * demand_f))))
 			var rev: int = sold * int(ag.get("sell_price", 600))
 			ag["stock"] = stock - sold
@@ -267,9 +357,14 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 		var base_ref: float = maxf(1.0, float(op.get("base_price", op.get("sell_price", 1000))))
 		var price_ratio: float = float(op.get("sell_price", int(base_ref))) / base_ref
 		var price_factor: float = clampf(1.38 - (price_ratio - 0.85) * 0.95, 0.22, 1.55)
-		var comp_o: Dictionary = RivalAiSim.category_competition_info(state, int(op.get("category_id", 0)), int(op.get("weighted_score", 68)), int(op.get("sell_price", 1000)))
+		var ad_to: int = clampi(int(op.get("ad_tier", 0)), 0, AD_TIERS.size() - 1)
+		var ad_boosto: float = float(AD_TIERS[ad_to]["boost"])
+		if ad_to >= 2 and state.reputation < 90:
+			state.reputation = mini(90, state.reputation + 1)
+		var mkt_fo: float = float(category_market_info(state, data, int(op.get("category_id", 0)))["mult"])
+		var comp_o: Dictionary = RivalAiSim.category_competition_info(state, int(op.get("category_id", 0)), int(round(float(int(op.get("weighted_score", 68))) * ad_boosto)), int(op.get("sell_price", 1000)))
 		var comp_of: float = float(comp_o.get("comp_factor", 1.0))
-		var demand_f: float = clampf(0.76 * sales_mult * score_f * age_decay * price_factor * comp_of * rng.randf_range(0.94, 1.15), 0.18, 2.35)
+		var demand_f: float = clampf(0.76 * sales_mult * score_f * age_decay * price_factor * comp_of * mkt_fo * ad_boosto * rng.randf_range(0.94, 1.15), 0.18, 2.70)
 		var sold: int = mini(stock, maxi(1, int(round(per_sku_cap * demand_f))))
 		var rev: int = sold * int(op.get("sell_price", 1000))
 		op["stock"] = stock - sold

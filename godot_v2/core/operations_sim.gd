@@ -175,12 +175,20 @@ static func restock_own_product(state: GameState, prod_id: int, qty: int) -> Dic
 		return {"ok": false, "msg": "生产/复制数量必须大于 0。"}
 	for p in state.own_products:
 		if int(p.get("id", -1)) == prod_id:
-			var cost: int = int(p.get("unit_cost", 100)) * qty
+			var is_hw: bool = String(p.get("kind", "software")) == "hardware"
+			var fcap: int = EstateSim.total_factory_capacity(state)
+			var eff_qty: int = qty
+			if is_hw and fcap <= 0 and qty > 120:
+				eff_qty = 120
+			var disc: float = EstateSim.hardware_cost_multiplier(state) if is_hw else 1.0
+			var unit_c: int = maxi(40, int(round(float(int(p.get("unit_cost", 100))) * disc)))
+			var cost: int = unit_c * eff_qty
 			if state.cash < cost:
 				return {"ok": false, "msg": "生产/压盘成本需 ¥%d，现金不足。" % cost}
 			state.cash -= cost
-			p["stock"] = int(p.get("stock", 0)) + qty
-			return {"ok": true, "msg": "【%s】补货 %d 套（成本 ¥%d），当前库存 %d。" % [String(p["name"]), qty, cost, int(p["stock"])]}
+			p["stock"] = int(p.get("stock", 0)) + eff_qty
+			var extra_tip: String = "（自有工厂降本 -%d%%）" % int(round((1.0 - disc) * 100.0)) if (is_hw and disc < 0.99) else ("（外协代工单批上限 120，建工厂可降本提产）" if (is_hw and fcap <= 0 and qty > 120) else "")
+			return {"ok": true, "msg": "【%s】补货 %d 套（单价 ¥%d，总成本 ¥%d）%s，当前库存 %d。" % [String(p["name"]), eff_qty, unit_c, cost, extra_tip, int(p["stock"])]}
 	return {"ok": false, "msg": "未找到该自研产品。"}
 
 

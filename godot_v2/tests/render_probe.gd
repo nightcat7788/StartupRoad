@@ -111,7 +111,25 @@ func _process(_delta: float) -> bool:
 		_main.call("_open_ui_panel", "market")
 	elif _frame == 158:
 		_save_shot("17_shelf_market_share.png")
-		print("[PASS] Captured all 17 real OpenGL V2 A+B screenshots cleanly.")
+		# 18. NPC 员工主动敲门汇报职场对话弹窗（展示高清大肖像 + 个性标签 + 老板决策）
+		var st5: GameState = _main.get("state")
+		var mem0: Dictionary = st5.staff[0] if not st5.staff.is_empty() else {"id": 1, "name": "雷君", "gender": "男", "tech_skill": 93, "biz_skill": 89, "loyalty": 62, "monthly_salary": 720, "legendary": true}
+		st5.pending_npc_event = {
+			"kind": "poach_crisis",
+			"staff_id": int(mem0.get("id", 1)),
+			"staff_name": String(mem0.get("name", "雷君")),
+			"staff_member": mem0.duplicate(true),
+			"title": "【核心人才告急】%s 遭五通科技公司重金挖角！" % String(mem0.get("name", "雷君")),
+			"dialogue": "“老板，五通科技刚刚私下找到我，开出翻倍月薪邀请我过去带队。我心里其实还想留在 %s 干一番大事业，您看……”" % st5.company_name,
+			"choices": [
+				{"label": "立刻加薪 +20% 并发留任奖金（¥4,000）", "desc": "支付 ¥4,000 奖金并涨薪，忠诚度大涨 +22，彻底打消跳槽念头。", "action": "retain_paid", "cost": 4000},
+				{"label": "谈创业愿景与未来股权（不花现金）", "desc": "以情动人：声望高时可省钱稳住（忠诚 +6），但若忠诚过低可能当场离职！", "action": "retain_talk", "cost": 0},
+			],
+		}
+		_main.call("_open_ui_panel", "npc_event")
+	elif _frame == 166:
+		_save_shot("18_npc_dialogue_event.png")
+		print("[PASS] Captured all 18 real OpenGL V2 DOS-Expanded screenshots cleanly.")
 		quit(0)
 		return true
 	return false

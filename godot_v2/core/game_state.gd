@@ -28,6 +28,7 @@ var next_product_id: int = 1
 var next_order_id: int = 1
 var next_lawsuit_id: int = 1
 var next_rival_prod_id: int = 1
+var next_generic_talent_id: int = 10001
 
 var owned_sites: Array = []
 var staff: Array = []
@@ -39,6 +40,10 @@ var pending_orders: Array = []
 var rivals: Array = []
 var rival_products: Array = []
 var rival_sites: Dictionary = {}
+var category_markets: Dictionary = {}
+var generic_candidates: Array = []
+var pending_npc_event: Dictionary = {}
+var npc_events_resolved: int = 0
 var newspapers: Array = []
 var newspaper_unread: bool = false
 var history: Array = []
@@ -135,6 +140,7 @@ func to_dict() -> Dictionary:
 		"next_order_id": next_order_id,
 		"next_lawsuit_id": next_lawsuit_id,
 		"next_rival_prod_id": next_rival_prod_id,
+		"next_generic_talent_id": next_generic_talent_id,
 		"owned_sites": owned_sites.duplicate(true),
 		"staff": staff.duplicate(true),
 		"hired_talent_ids": hired_talent_ids.duplicate(true),
@@ -145,6 +151,10 @@ func to_dict() -> Dictionary:
 		"rivals": rivals.duplicate(true),
 		"rival_products": rival_products.duplicate(true),
 		"rival_sites": rival_sites.duplicate(true),
+		"category_markets": category_markets.duplicate(true),
+		"generic_candidates": generic_candidates.duplicate(true),
+		"pending_npc_event": pending_npc_event.duplicate(true),
+		"npc_events_resolved": npc_events_resolved,
 		"newspapers": newspapers.duplicate(true),
 		"newspaper_unread": newspaper_unread,
 		"history": history.duplicate(true),
@@ -196,6 +206,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.next_order_id = int(d.get("next_order_id", 1))
 	st.next_lawsuit_id = int(d.get("next_lawsuit_id", 1))
 	st.next_rival_prod_id = int(d.get("next_rival_prod_id", 1))
+	st.next_generic_talent_id = int(d.get("next_generic_talent_id", 10001))
 	st.owned_sites = (d.get("owned_sites", []) as Array).duplicate(true)
 	st.staff = (d.get("staff", []) as Array).duplicate(true)
 	st.hired_talent_ids = (d.get("hired_talent_ids", {}) as Dictionary).duplicate(true)
@@ -206,6 +217,10 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.rivals = (d.get("rivals", []) as Array).duplicate(true)
 	st.rival_products = (d.get("rival_products", []) as Array).duplicate(true)
 	st.rival_sites = (d.get("rival_sites", {}) as Dictionary).duplicate(true)
+	st.category_markets = (d.get("category_markets", {}) as Dictionary).duplicate(true)
+	st.generic_candidates = (d.get("generic_candidates", []) as Array).duplicate(true)
+	st.pending_npc_event = (d.get("pending_npc_event", {}) as Dictionary).duplicate(true)
+	st.npc_events_resolved = int(d.get("npc_events_resolved", 0))
 	st.newspapers = (d.get("newspapers", []) as Array).duplicate(true)
 	st.newspaper_unread = bool(d.get("newspaper_unread", false))
 	st.history = (d.get("history", []) as Array).duplicate(true)

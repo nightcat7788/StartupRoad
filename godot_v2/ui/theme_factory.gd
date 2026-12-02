@@ -42,6 +42,7 @@ static var _art_cache: Dictionary = {}
 
 const FEMALE_STAFF_PORTRAITS: Array = [5, 6, 8, 10, 13, 15, 18]
 const MALE_STAFF_PORTRAITS: Array = [0, 1, 2, 3, 4, 7, 9, 11, 12, 14, 16, 17]
+const MALE_YOUNG_PORTRAITS: Array = [0, 1, 7, 9, 11, 16, 17]
 const LEGEND_PORTRAIT_BY_NAME: Dictionary = {
 	"裘伯钧": 0,
 	"雷君": 1,
@@ -127,7 +128,8 @@ static func get_staff_portrait(member: Dictionary) -> Texture2D:
 		return _load_art("portraits/staff_%02d.png" % int(LEGEND_PORTRAIT_BY_NAME[nm]))
 	var tid: int = absi(int(member.get("id", 0)))
 	var gender: String = String(member.get("gender", "男"))
-	var pool: Array = FEMALE_STAFF_PORTRAITS if gender == "女" else MALE_STAFF_PORTRAITS
+	var age: int = int(member.get("age", 28))
+	var pool: Array = FEMALE_STAFF_PORTRAITS if gender == "女" else (MALE_YOUNG_PORTRAITS if age <= 34 else MALE_STAFF_PORTRAITS)
 	var pick: int = int(pool[tid % pool.size()])
 	return _load_art("portraits/staff_%02d.png" % pick)
 
