@@ -129,7 +129,19 @@ func _process(_delta: float) -> bool:
 		_main.call("_open_ui_panel", "npc_event")
 	elif _frame == 166:
 		_save_shot("18_npc_dialogue_event.png")
-		print("[PASS] Captured all 18 real OpenGL V2 DOS-Expanded screenshots cleanly.")
+		# 19. 办公室一对一与员工交谈互动面板
+		var st6: GameState = _main.get("state")
+		var tid_show: int = int(st6.staff[0]["id"]) if not st6.staff.is_empty() else 0
+		_main.call("_open_ui_panel", "staff_chat", tid_show)
+	elif _frame == 174:
+		_save_shot("19_staff_chat_interaction.png")
+		# 20. 登门拜访中关村友商掌门商业谈判面板
+		var st7: GameState = _main.get("state")
+		var rid_show: int = int(st7.rivals[0]["id"]) if not st7.rivals.is_empty() else 0
+		_main.call("_open_ui_panel", "rival_interact", rid_show)
+	elif _frame == 182:
+		_save_shot("20_rival_ceo_diplomacy.png")
+		print("[PASS] Captured all 20 real OpenGL V2 Full-NPC screenshots cleanly.")
 		quit(0)
 		return true
 	return false

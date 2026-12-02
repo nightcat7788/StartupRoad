@@ -207,6 +207,26 @@ func _process(_delta: float) -> bool:
 		bgm_b.pressed.emit()
 		_assert(bgm_b.text == "音乐关", "Top HUD: BGM toggle switches to '音乐关'")
 
+		# 实测 NPC 员工一对一交谈面板 + 友商掌门谈判面板真实按钮点击
+		if not st_np.staff.is_empty():
+			var tid0: int = int(st_np.staff[0]["id"])
+			_main.call("_open_ui_panel", "staff_chat", tid0)
+			var talk_b: Button = _find_button_by_substr(_main.get("_panels"), "促膝长谈")
+			_assert(talk_b != null, "Staff Chat modal: find heart_talk button")
+			if talk_b != null:
+				talk_b.pressed.emit()
+				_assert(int(st_np.staff[0].get("affection", 40)) >= 50, "Staff Chat modal: clicking heart_talk increases affection")
+			_send_key(KEY_ESCAPE)
+		if not st_np.rivals.is_empty():
+			var rid0: int = int(st_np.rivals[0]["id"])
+			_main.call("_open_ui_panel", "rival_interact", rid0)
+			var bf_b: Button = _find_button_by_substr(_main.get("_panels"), "设宴结盟")
+			_assert(bf_b != null, "Rival Diplomacy modal: find befriend button")
+			if bf_b != null:
+				bf_b.pressed.emit()
+				_assert(int(st_np.rivals[0].get("relation", 0)) >= 30, "Rival Diplomacy modal: clicking befriend improves relation")
+			_send_key(KEY_ESCAPE)
+
 		var mute_b: Button = _main.get("_btn_mute")
 		_assert(mute_b != null and mute_b.text == "音效开", "Top HUD: mute button starts as '音效开'")
 		mute_b.pressed.emit()

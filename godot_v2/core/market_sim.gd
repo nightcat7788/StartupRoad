@@ -286,7 +286,8 @@ static func _find_product_by_key(state: GameState, pkey: String) -> Dictionary:
 static func settle_monthly_market(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array) -> Dictionary:
 	var store_cap: int = EstateSim.total_store_capacity(state)
 	var sales_info: Dictionary = TalentSim.room_power(state, "sales")
-	var sales_mult: float = 1.0 + state.sales_bonus + state.temp_sales_boost + minf(0.45, float(int(sales_info.get("count", 0))) * 0.12) + (float(state.reputation) / 220.0)
+	var partner_sales: float = minf(0.24, float(NpcEventSim.partner_bonus_count(state, "sales")) * 0.08)
+	var sales_mult: float = 1.0 + state.sales_bonus + state.temp_sales_boost + partner_sales + minf(0.45, float(int(sales_info.get("count", 0))) * 0.12) + (float(state.reputation) / 220.0)
 
 	var sellable_count: int = 0
 	for ag in state.agencies:

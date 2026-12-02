@@ -397,6 +397,40 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 	_assert(cap0_after > cap0_before, "DOS MarketCap: category 0 national capacity grows over 10 months (%d -> %d)" % [cap0_before, cap0_after])
 	_assert(npc_triggered and st_dos.npc_events_resolved >= 1, "DOS NPC Event: triggers and resolves at least 1 interactive staff dialogue")
 
+	# 8. 主动 NPC 双向互动回归：员工一对一交谈 + 创业合伙人羁绊 + 友商掌门 4 项谈判
+	var st_int: GameState = TurnEngine.create_new_game(data, "speculator", "互动测试科技", 202688)
+	st_int.cash = 500000
+	var rng_i: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_i.seed = 777
+	var cands_i: Array = TalentSim.available_candidates(st_int, data)
+	TalentSim.hire_talent(st_int, data, int(cands_i[0]["id"]), "lab")
+	var sid0: int = int(st_int.staff[0]["id"])
+	OperationsSim.start_project(st_int, data, 0, "互动文字 1.0", [3, 3, 4])
+
+	var chat1: Dictionary = NpcEventSim.interact_with_staff(st_int, sid0, "dinner_bonus", rng_i)
+	_assert(bool(chat1["ok"]) and int(st_int.staff[0]["affection"]) == 58, "NPC 1-on-1: dinner_bonus raises affection 40 -> 58")
+	var chat_dup: Dictionary = NpcEventSim.interact_with_staff(st_int, sid0, "heart_talk", rng_i)
+	_assert(not bool(chat_dup["ok"]), "NPC 1-on-1: monthly cooldown blocks spam in same month")
+	st_int.turn_index += 1
+	var chat2: Dictionary = NpcEventSim.interact_with_staff(st_int, sid0, "assign_mission", rng_i)
+	_assert(bool(chat2["ok"]) and float(st_int.active_projects[0]["progress"]) >= 11.0, "NPC 1-on-1: assign_mission boosts active R&D progress +11%")
+	st_int.turn_index += 1
+	NpcEventSim.interact_with_staff(st_int, sid0, "dinner_bonus", rng_i)
+	_assert(NpcEventSim.partner_bonus_count(st_int, "lab") == 1, "NPC Partner Bond: affection >= 80 unlocks Founding Partner +8% lab aura")
+
+	# 友商掌门谈判：未结盟前禁止联促/专利授权 -> 设宴结盟 -> 合法购得专利加速研发
+	var rid0: int = int(st_int.rivals[0]["id"])
+	var fail_promo: Dictionary = NpcEventSim.interact_with_rival(st_int, rid0, "joint_promo")
+	_assert(not bool(fail_promo["ok"]), "Rival CEO Diplomacy: joint_promo gated behind relation >= 20")
+	var ok_bf: Dictionary = NpcEventSim.interact_with_rival(st_int, rid0, "befriend")
+	_assert(bool(ok_bf["ok"]) and int(st_int.rivals[0]["relation"]) >= 30, "Rival CEO Diplomacy: befriend unlocks allied tier")
+	st_int.turn_index += 2
+	var ok_lic: Dictionary = NpcEventSim.interact_with_rival(st_int, rid0, "patent_license")
+	_assert(bool(ok_lic["ok"]) and float(st_int.active_projects[0]["progress"]) >= 35.0, "Rival CEO Diplomacy: legal patent_license boosts R&D +24% cleanly")
+	st_int.turn_index += 2
+	var ok_clash: Dictionary = NpcEventSim.interact_with_rival(st_int, rid0, "pressure_clash")
+	_assert(bool(ok_clash["ok"]) and int(st_int.rivals[0]["relation"]) < 30, "Rival CEO Diplomacy: pressure_clash drops relation cleanly")
+
 
 func _test_all_five_protagonists_43y_and_monte_carlo(data: DataLoader) -> void:
 	# 1. 全部 5 大主角完整 43 年（516 月）全周期运营验证

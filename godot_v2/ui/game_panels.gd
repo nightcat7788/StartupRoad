@@ -133,6 +133,8 @@ func _sync_overlay_geometry() -> void:
 		_modal_card.custom_minimum_size = Vector2(minf(780.0, vp.x - 120.0), minf(560.0, vp.y - 100.0))
 	elif _current_panel == "npc_event":
 		_modal_card.custom_minimum_size = Vector2(minf(760.0, vp.x - 120.0), minf(396.0, vp.y - 160.0))
+	elif _current_panel == "staff_chat" or _current_panel == "rival_interact":
+		_modal_card.custom_minimum_size = Vector2(minf(820.0, vp.x - 100.0), minf(520.0, vp.y - 110.0))
 	else:
 		_modal_card.custom_minimum_size = Vector2(minf(1040.0, vp.x - 80.0), minf(660.0, vp.y - 76.0))
 	var dw: float = minf(430.0, vp.x * 0.36)
@@ -227,9 +229,22 @@ func refresh() -> void:
 				func(res: Dictionary, sk: String) -> void: _notify(res, sk)
 			)
 		"rivalry":
-			_set_modal_header("商业情报（SPY）与海淀法务诉讼（LAW）", "市场刺探、技术逆向情报、猎头渗透与知识产权维权诉讼，开启防火墙抵御对手偷袭", "projects")
+			_set_modal_header("商业情报（SPY）、海淀法务诉讼与友商谈判", "黑白双路径商战：既可情报刺探与维权诉讼，也可登门拜访 30 家掌门谈联促与专利授权", "projects")
 			V2Panels.render_rivalry(
 				_modal_body, state, data,
+				func(res: Dictionary, sk: String) -> void: _notify(res, sk),
+				func(rvid: int) -> void: open_panel("rival_interact", rvid)
+			)
+		"staff_chat":
+			_set_modal_header("办公室一对一交谈 · 员工羁绊与任务委派", "与麾下干将谈心、发红包、委派专项攻坚或夜校进修，默契满 80 晋升【创业合伙人】", "talent")
+			V2Panels.render_staff_chat(
+				_modal_body, state, _current_arg,
+				func(res: Dictionary, sk: String) -> void: _notify(res, sk)
+			)
+		"rival_interact":
+			_set_modal_header("中关村掌门登门会谈 · 商业外交谈判", "与友商掌门面对面博弈：设宴结盟、渠道联促、合法专利授权或公开叫板", "projects")
+			V2Panels.render_rival_interact(
+				_modal_body, state, _current_arg,
 				func(res: Dictionary, sk: String) -> void: _notify(res, sk)
 			)
 		"era_event":
@@ -336,18 +351,29 @@ func _render_landmark_drawer(lm_id: int) -> void:
 	g.add_child(UiWidgets.make_kpi_tile("标准月租", ThemeFactory.fmt_money(int(lm["monthly_rent"])), ThemeFactory.COL_TEXT_SUB))
 	g.add_child(UiWidgets.make_kpi_tile("整栋买断价", ThemeFactory.fmt_compact_money(int(lm["buy_price"])), ThemeFactory.COL_AMBER_HOVER))
 
-	# 若有 30 家 AI 劲敌入驻该大楼，醒目展示商业竞争情报
+	# 若有 30 家 AI 劲敌入驻该大楼，醒目展示商业竞争情报并提供一键登门拜访掌门入口
 	var rv_site: Dictionary = RivalAiSim.get_rival_site(state, lm_id)
 	if not rv_site.is_empty():
 		var rv_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_RED, ThemeFactory.COL_RED_SOFT)
 		_drawer_body.add_child(rv_card)
+		var rvh: HBoxContainer = HBoxContainer.new()
+		rvh.add_theme_constant_override("separation", 8)
+		rv_card.add_child(rvh)
 		var rvv: VBoxContainer = VBoxContainer.new()
-		rvv.add_theme_constant_override("separation", 3)
-		rv_card.add_child(rvv)
+		rvv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rvv.add_theme_constant_override("separation", 2)
+		rvh.add_child(rvv)
 		rvv.add_child(UiWidgets.make_label("劲敌驻扎 · %s" % String(rv_site.get("rival_name", "友商")), 13, ThemeFactory.COL_RED_DARK, true))
-		var rvd: Label = UiWidgets.make_label("该友商自 %s 起入驻此楼。您可租入同楼竞争，或整栋买断直接清空对手租约（额外声望 +3）！" % String(rv_site.get("since_date", "")), 11, ThemeFactory.COL_TEXT_SUB)
+		var rvd: Label = UiWidgets.make_label("自 %s 入驻 · 买断可清空对手（额外声望+3）" % String(rv_site.get("since_date", "")), 11, ThemeFactory.COL_TEXT_SUB)
 		rvd.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		rvv.add_child(rvd)
+		var b_vis: Button = Button.new()
+		b_vis.text = "拜访掌门"
+		b_vis.custom_minimum_size = Vector2(78, 30)
+		ThemeFactory.style_accent_button(b_vis, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_RED, Color.WHITE, 8)
+		var rvid_cap: int = int(rv_site.get("rival_id", -1))
+		b_vis.pressed.connect(func() -> void: open_panel("rival_interact", rvid_cap))
+		rvh.add_child(b_vis)
 
 	if site.is_empty():
 		_drawer_body.add_child(UiWidgets.make_label("选择入驻经营方案", 14, ThemeFactory.COL_TEXT, true))
@@ -1001,16 +1027,16 @@ func _build_talent_card(m: Dictionary, is_hired: bool) -> PanelContainer:
 	brow.add_theme_constant_override("separation", 8)
 	vb.add_child(brow)
 	if is_hired:
+		var b_chat: Button = Button.new()
+		b_chat.text = "交谈互动"
+		ThemeFactory.style_accent_button(b_chat, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
+		b_chat.pressed.connect(func() -> void: open_panel("staff_chat", tid))
+		brow.add_child(b_chat)
 		var b_r: Button = Button.new()
 		b_r.text = "加薪 (+14忠)"
 		ThemeFactory.style_accent_button(b_r, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
 		b_r.pressed.connect(func() -> void: _notify(TalentSim.raise_salary(state, tid, 0.2)))
 		brow.add_child(b_r)
-		var b_tr: Button = Button.new()
-		b_tr.text = "夜校进修 ¥3.5千"
-		ThemeFactory.style_ghost_button(b_tr, ThemeFactory.COL_PRIMARY)
-		b_tr.pressed.connect(func() -> void: _notify(NpcEventSim.train_staff(state, tid), "fanfare"))
-		brow.add_child(b_tr)
 		var nxt_r: String = "sales" if String(m.get("room", "lab")) == "lab" else "lab"
 		var b_m: Button = Button.new()
 		b_m.text = "调往" + String(TalentSim.ROOM_LABELS[nxt_r])

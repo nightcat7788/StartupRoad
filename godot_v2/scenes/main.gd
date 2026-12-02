@@ -334,6 +334,7 @@ func _build_game_layer() -> void:
 	_office_view = OfficeInteriorView.new()
 	_office_view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_office_view.zone_clicked.connect(_on_office_zone_clicked)
+	_office_view.staff_clicked.connect(func(tid: int) -> void: _open_ui_panel("staff_chat", tid))
 	_game_layer.add_child(_office_view)
 
 	# 顶部悬浮磨砂 HUD 栏

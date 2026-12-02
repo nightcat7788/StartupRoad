@@ -238,7 +238,8 @@ static func render_rivalry(
 	box: VBoxContainer,
 	state: GameState,
 	data: DataLoader,
-	on_action: Callable
+	on_action: Callable,
+	on_visit_rival: Callable = Callable()
 ) -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = state.rng_seed + state.turn_index * 3571 + state.spy_ops_done * 97 + Time.get_ticks_msec()
@@ -379,10 +380,14 @@ static func render_rivalry(
 		var rsign_u: String = "+" if rel > 0 else ""
 		dv.add_child(UiWidgets.make_label("现金 %s · 关系 %s%d（%s）" % [ThemeFactory.fmt_compact_money(int(rv.get("cash", 0))), rsign_u, rel, rel_lbl], 11, rel_col, true))
 		var b_bf: Button = Button.new()
-		b_bf.text = "已结盟" if rel >= 80 else "茶话会 ¥1万"
-		b_bf.disabled = rel >= 80
-		ThemeFactory.style_ghost_button(b_bf, ThemeFactory.COL_GREEN_DARK if rel < 80 else ThemeFactory.COL_MUTED, 8)
-		b_bf.pressed.connect(func() -> void: on_action.call(RivalrySim.befriend_rival(state, rvid), "fanfare"))
+		b_bf.text = "登门谈判 →"
+		ThemeFactory.style_accent_button(b_bf, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER, Color.WHITE, 8)
+		b_bf.pressed.connect(func() -> void:
+			if on_visit_rival.is_valid():
+				on_visit_rival.call(rvid)
+			else:
+				on_action.call(RivalrySim.befriend_rival(state, rvid), "fanfare")
+		)
 		dh.add_child(b_bf)
 
 
@@ -829,3 +834,194 @@ static func render_npc_event(box: VBoxContainer, state: GameState, on_choose: Ca
 		var ci: int = i
 		btn.pressed.connect(func() -> void: on_choose.call(ci))
 		ch_h.add_child(btn)
+
+
+# ==============================================================================
+# 8. 办公室一对一员工交谈与羁绊培养面板（点击实景员工头像或人才卡直达）
+# ==============================================================================
+static func render_staff_chat(
+	box: VBoxContainer,
+	state: GameState,
+	talent_id: int,
+	on_action: Callable
+) -> void:
+	var member: Dictionary = {}
+	for m in state.staff:
+		if int(m.get("id", -1)) == talent_id:
+			member = m
+			break
+	if member.is_empty():
+		box.add_child(UiWidgets.make_label("该员工当前不在办公室。", 13, ThemeFactory.COL_MUTED))
+		return
+
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = state.rng_seed + state.turn_index * 131 + talent_id * 17 + Time.get_ticks_msec()
+
+	var aff: int = int(member.get("affection", 40))
+	var is_partner: bool = aff >= 80
+	var chatted: bool = int(member.get("last_chat_turn", -99)) == state.turn_index
+	var room_s: String = String(member.get("room", "lab"))
+	var accent: Color = ThemeFactory.COL_AMBER if is_partner else ThemeFactory.COL_PRIMARY
+
+	var hero: PanelContainer = UiWidgets.make_card(accent, ThemeFactory.COL_AMBER_SOFT if is_partner else ThemeFactory.COL_PRIMARY_SOFT)
+	box.add_child(hero)
+	var hh: HBoxContainer = HBoxContainer.new()
+	hh.add_theme_constant_override("separation", 16)
+	hero.add_child(hh)
+	hh.add_child(UiWidgets.make_portrait_box(ThemeFactory.get_staff_portrait(member), 84, accent, 16))
+
+	var hv: VBoxContainer = VBoxContainer.new()
+	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hv.add_theme_constant_override("separation", 5)
+	hh.add_child(hv)
+
+	var nh: HBoxContainer = HBoxContainer.new()
+	nh.add_theme_constant_override("separation", 8)
+	hv.add_child(nh)
+	nh.add_child(UiWidgets.make_label("%s · %s" % [String(member["name"]), String(TalentSim.ROOM_LABELS.get(room_s, "研发室"))], 18, ThemeFactory.COL_TEXT, true))
+	nh.add_child(UiWidgets.make_badge(NpcEventSim.personality_tag(member), Color.WHITE, accent.darkened(0.15)))
+	if is_partner:
+		nh.add_child(UiWidgets.make_badge("★ 创业合伙人 (+8%常驻)", ThemeFactory.COL_AMBER_HOVER, Color.WHITE))
+
+	var dlg: Label = UiWidgets.make_label(NpcEventSim.staff_dialogue_line(state, member), 13, ThemeFactory.COL_TEXT_SUB)
+	dlg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hv.add_child(dlg)
+
+	var stat_h: HBoxContainer = HBoxContainer.new()
+	stat_h.add_theme_constant_override("separation", 14)
+	hv.add_child(stat_h)
+	stat_h.add_child(UiWidgets.make_label("技术 %d · 商务 %d · 忠诚 %d · 默契 %d/100" % [
+		int(member.get("tech_skill", 65)), int(member.get("biz_skill", 65)), int(member.get("loyalty", 75)), aff
+	], 12, ThemeFactory.COL_TEXT, true))
+	var sp_s: Control = Control.new()
+	sp_s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stat_h.add_child(sp_s)
+	stat_h.add_child(UiWidgets.make_label("本月已互动（下月刷新）" if chatted else "本月可进行 1 次深度互动", 11, ThemeFactory.COL_MUTED if chatted else ThemeFactory.COL_GREEN_DARK, true))
+
+	# 2x2 老板主动互动选项卡片（一屏全览无滚动）
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	box.add_child(grid)
+
+	var mission_desc: String = "批 ¥1,500 攻坚补贴：主力研发进度立刻 +11% 且技术 +1！" if room_s == "lab" else ("批 ¥1,500 跑单费：立刻带回 1 张 1.12× 溢价大客户订单！" if room_s == "sales" else "批 ¥1,500 内务统筹费：全员忠诚 +3、公司声望 +2！")
+	var acts: Array = [
+		{"id": "heart_talk", "title": "深入谈心 · 共话蓝图", "cost": "免费", "desc": "倾听员工心声，忠诚 +6~10、默契 +12，有概率激发额外研发/口碑灵感。", "btn": "促膝长谈", "col": ThemeFactory.COL_PRIMARY, "lock": chatted},
+		{"id": "dinner_bonus", "title": "海淀涮羊肉 + 绩效红包", "cost": "¥2,000", "desc": "拉近干群关系最快途径：忠诚大涨 +16、默契 +18，加速解锁创业合伙人！", "btn": "请客发红包", "col": ThemeFactory.COL_AMBER_HOVER, "lock": chatted},
+		{"id": "assign_mission", "title": "委派专项攻坚任务", "cost": "¥1,500", "desc": mission_desc, "btn": "下达攻坚令", "col": ThemeFactory.COL_GREEN_DARK, "lock": chatted},
+		{"id": "train", "title": "中关村夜校专项进修", "cost": "¥3,500", "desc": "系统化进修提升专业能力 +4、忠诚 +6（独立于本月谈话次数）。", "btn": "安排进修", "col": ThemeFactory.COL_PURPLE, "lock": int(member.get("last_trained_turn", -99)) == state.turn_index},
+	]
+	for ac in acts:
+		var cc: PanelContainer = UiWidgets.make_card(ac["col"], ThemeFactory.COL_SURFACE)
+		cc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(cc)
+		var cv: VBoxContainer = VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 6)
+		cc.add_child(cv)
+		var th: HBoxContainer = HBoxContainer.new()
+		cv.add_child(th)
+		var tl: Label = UiWidgets.make_label(String(ac["title"]), 14, ThemeFactory.COL_TEXT, true)
+		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		th.add_child(tl)
+		th.add_child(UiWidgets.make_badge(String(ac["cost"]), ThemeFactory.COL_SURFACE_SOFT, ac["col"]))
+		var dl: Label = UiWidgets.make_label(String(ac["desc"]), 12, ThemeFactory.COL_MUTED)
+		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dl.custom_minimum_size = Vector2(0, 34)
+		cv.add_child(dl)
+		var b: Button = Button.new()
+		b.text = "本月已完成" if bool(ac["lock"]) else String(ac["btn"])
+		b.disabled = bool(ac["lock"])
+		if not b.disabled:
+			ThemeFactory.style_accent_button(b, ac["col"], (ac["col"] as Color).lightened(0.1))
+		var aid: String = String(ac["id"])
+		b.pressed.connect(func() -> void: on_action.call(NpcEventSim.interact_with_staff(state, talent_id, aid, rng), "fanfare"))
+		cv.add_child(b)
+
+
+# ==============================================================================
+# 9. 中关村友商掌门登门谈判面板（黑白双路径商业外交）
+# ==============================================================================
+static func render_rival_interact(
+	box: VBoxContainer,
+	state: GameState,
+	rival_id: int,
+	on_action: Callable
+) -> void:
+	var rv: Dictionary = {}
+	for r in state.rivals:
+		if int(r.get("id", -1)) == rival_id:
+			rv = r
+			break
+	if rv.is_empty():
+		box.add_child(UiWidgets.make_label("未找到该中关村企业掌门。", 13, ThemeFactory.COL_MUTED))
+		return
+
+	var rel: int = int(rv.get("relation", 0))
+	var rel_lbl: String = RivalrySim.relation_label(rel)
+	var rel_col: Color = ThemeFactory.COL_GREEN_DARK if rel >= 15 else (ThemeFactory.COL_RED_DARK if rel <= -10 else ThemeFactory.COL_PRIMARY)
+	var ceo_name: String = NpcEventSim.rival_ceo_name(rv)
+	var rsign: String = "+" if rel > 0 else ""
+
+	var hero: PanelContainer = UiWidgets.make_card(rel_col, ThemeFactory.COL_GREEN_SOFT if rel >= 15 else (ThemeFactory.COL_RED_SOFT if rel <= -10 else ThemeFactory.COL_SURFACE_ALT))
+	box.add_child(hero)
+	var hh: HBoxContainer = HBoxContainer.new()
+	hh.add_theme_constant_override("separation", 16)
+	hero.add_child(hh)
+	hh.add_child(UiWidgets.make_portrait_box(ThemeFactory.get_staff_portrait(NpcEventSim.rival_ceo_portrait_member(rv)), 84, rel_col, 16))
+
+	var hv: VBoxContainer = VBoxContainer.new()
+	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hv.add_theme_constant_override("separation", 5)
+	hh.add_child(hv)
+
+	var nh: HBoxContainer = HBoxContainer.new()
+	nh.add_theme_constant_override("separation", 8)
+	hv.add_child(nh)
+	nh.add_child(UiWidgets.make_label("%s · %s" % [String(rv["name"]), ceo_name], 18, ThemeFactory.COL_TEXT, true))
+	nh.add_child(UiWidgets.make_badge(String(rv.get("style", "稳健型")), ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_TEXT_SUB))
+	nh.add_child(UiWidgets.make_badge("关系 %s%d · %s" % [rsign, rel, rel_lbl], rel_col, Color.WHITE))
+
+	var dlg: Label = UiWidgets.make_label(NpcEventSim.rival_dialogue_line(state, rv), 13, ThemeFactory.COL_TEXT_SUB)
+	dlg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hv.add_child(dlg)
+
+	hv.add_child(UiWidgets.make_label("对方实力：现金 %s · 声望 %d（关系 ≥ +40 晋升战略盟友，互不发起商战偷袭）" % [
+		ThemeFactory.fmt_compact_money(int(rv.get("cash", 200000))), int(rv.get("reputation", 25))
+	], 12, ThemeFactory.COL_MUTED, true))
+
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	box.add_child(grid)
+
+	var r_acts: Array = [
+		{"id": "befriend", "title": "海淀茶话会 · 把酒结盟", "cost": "¥10,000", "desc": "诚意拜访改善关系 +32、公司声望 +2，是打通渠道联促与专利合作的前提。", "btn": "设宴结盟", "col": ThemeFactory.COL_GREEN_DARK},
+		{"id": "joint_promo", "title": "渠道互换 · 联合促销", "cost": "¥6,000 (需关系≥20)", "desc": "共享双方中关村专卖客流：未来 2 个月全渠道销量 +15%，关系再 +8！", "btn": "签署联促", "col": ThemeFactory.COL_PRIMARY},
+		{"id": "patent_license", "title": "合法技术专利授权", "cost": "¥18,000 (需关系≥10)", "desc": "走白道合法购买底层专利：主力在研项目进度立刻 +24%，零诉讼风险！", "btn": "洽购专利", "col": ThemeFactory.COL_PURPLE},
+		{"id": "pressure_clash", "title": "媒体喊话 · 正面叫板", "cost": "免费 (关系-22)", "desc": "实力占优时震慑对手夺取声望 +3；若对手更强则可能反遭舆论反噬。", "btn": "公开叫板", "col": ThemeFactory.COL_RED_DARK},
+	]
+	for ra in r_acts:
+		var rc: PanelContainer = UiWidgets.make_card(ra["col"], ThemeFactory.COL_SURFACE)
+		rc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(rc)
+		var rvv: VBoxContainer = VBoxContainer.new()
+		rvv.add_theme_constant_override("separation", 6)
+		rc.add_child(rvv)
+		var rth: HBoxContainer = HBoxContainer.new()
+		rvv.add_child(rth)
+		var rtl: Label = UiWidgets.make_label(String(ra["title"]), 14, ThemeFactory.COL_TEXT, true)
+		rtl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rth.add_child(rtl)
+		rth.add_child(UiWidgets.make_badge(String(ra["cost"]), ThemeFactory.COL_SURFACE_SOFT, ra["col"]))
+		var rdl: Label = UiWidgets.make_label(String(ra["desc"]), 12, ThemeFactory.COL_MUTED)
+		rdl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rdl.custom_minimum_size = Vector2(0, 34)
+		rvv.add_child(rdl)
+		var rb: Button = Button.new()
+		rb.text = String(ra["btn"])
+		ThemeFactory.style_accent_button(rb, ra["col"], (ra["col"] as Color).lightened(0.1))
+		var raid: String = String(ra["id"])
+		rb.pressed.connect(func() -> void: on_action.call(NpcEventSim.interact_with_rival(state, rival_id, raid), "fanfare"))
+		rvv.add_child(rb)

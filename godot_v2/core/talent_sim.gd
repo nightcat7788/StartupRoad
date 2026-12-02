@@ -142,8 +142,9 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 	for m in state.staff:
 		var loy: int = int(m.get("loyalty", 75))
 		var is_leg: bool = bool(m.get("legendary", false))
-		# 传奇高能人才（如忠诚度偏低的雷君/王志东）若不关注容易被对手盯上
-		var drift: int = -1 if (is_leg and loy < 85) else (1 if state.cash > 250000 else 0)
+		# 传奇高能人才（如忠诚度偏低的雷君/王志东）若不关注容易被对手盯上；已成创业合伙人(affection>=80)绝不流失！
+		var aff: int = int(m.get("affection", 40))
+		var drift: int = 0 if aff >= 80 else (-1 if (is_leg and loy < 85) else (1 if state.cash > 250000 else 0))
 		if state.cash < 0:
 			drift -= 5
 		loy = clampi(loy + drift, 10, 100)

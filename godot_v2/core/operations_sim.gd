@@ -71,7 +71,8 @@ static func settle_monthly_research(state: GameState, data: DataLoader, rng: Ran
 	var lab_info: Dictionary = TalentSim.room_power(state, "lab")
 	var lab_count: int = int(lab_info.get("count", 0))
 	var avg_tech: float = float(lab_info.get("avg_tech", 55.0))
-	var speed_mult: float = 0.72 + (avg_tech / 110.0) + minf(0.45, float(lab_count - 1) * 0.14) + EstateSim.total_rd_bonus(state)
+	var partner_rd: float = minf(0.24, float(NpcEventSim.partner_bonus_count(state, "lab")) * 0.08)
+	var speed_mult: float = 0.72 + (avg_tech / 110.0) + minf(0.45, float(lab_count - 1) * 0.14) + EstateSim.total_rd_bonus(state) + partner_rd
 	var share_div: float = 1.0 + float(state.active_projects.size() - 1) * 0.35
 	var monthly_gain: float = maxf(0.45, speed_mult / share_div)
 
