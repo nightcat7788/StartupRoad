@@ -111,7 +111,8 @@ static func fulfill_order(state: GameState, order_id: int) -> Dictionary:
 		var unit_price: int = int(od.get("unit_price", 0))
 		var target: Dictionary = _find_product_by_key(state, pkey)
 		if target.is_empty():
-			return {"ok": false, "msg": "对应产品已下架，无法履约。"}
+			state.pending_orders.remove_at(i)
+			return {"ok": false, "msg": "对应产品已下架，订单已自动取消。"}
 		var stock: int = int(target.get("stock", 0))
 		if stock < qty:
 			return {"ok": false, "msg": "库存不足（需 %d / 现存 %d），请先补货再履约！" % [qty, stock]}
@@ -202,7 +203,10 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			continue
 		var score_f: float = 0.7 + float(int(op.get("weighted_score", 65))) / 85.0
 		var age_decay: float = clampf(1.08 - float(int(op.get("age_months", 0))) * 0.015, 0.42, 1.08)
-		var demand_f: float = clampf(0.76 * sales_mult * score_f * age_decay * rng.randf_range(0.94, 1.15), 0.35, 2.2)
+		var base_ref: float = maxf(1.0, float(op.get("base_price", op.get("sell_price", 1000))))
+		var price_ratio: float = float(op.get("sell_price", int(base_ref))) / base_ref
+		var price_factor: float = clampf(1.38 - (price_ratio - 0.85) * 0.95, 0.22, 1.55)
+		var demand_f: float = clampf(0.76 * sales_mult * score_f * age_decay * price_factor * rng.randf_range(0.94, 1.15), 0.18, 2.2)
 		var sold: int = mini(stock, maxi(1, int(round(per_sku_cap * demand_f))))
 		var rev: int = sold * int(op.get("sell_price", 1000))
 		op["stock"] = stock - sold
@@ -223,11 +227,11 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			"text": "本月门店共售出 %d 台/套，入账 ¥%d！" % [month_units, month_rev],
 		})
 
-	# 3. 清理过期订单并生成新的普单 / 大客户招标单
+	# 3. 清理过期及关联产品已下架的僵尸订单，并生成新的普单 / 大客户招标单
 	var active_orders: Array = []
 	for od in state.pending_orders:
 		var exp_in: int = int(od.get("expires_in", 1)) - 1
-		if exp_in > 0:
+		if exp_in > 0 and not _find_product_by_key(state, String(od.get("product_key", ""))).is_empty():
 			od["expires_in"] = exp_in
 			active_orders.append(od)
 	state.pending_orders = active_orders

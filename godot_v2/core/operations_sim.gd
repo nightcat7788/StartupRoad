@@ -43,10 +43,10 @@ static func start_project(
 		var short_co: String = state.company_name.left(2)
 		proj_name = "%s %s v%d.0" % [short_co, String(cat.get("name", "自研产品")), next_ver]
 
-	# 规范化三项玩家侧重分配（总和 10）
+	# 规范化三项玩家侧重分配（严格保证每维 1..8 且总和恒等于 10）
 	var f0: int = clampi(int(focus_alloc[0]) if focus_alloc.size() > 0 else 4, 1, 8)
-	var f1: int = clampi(int(focus_alloc[1]) if focus_alloc.size() > 1 else 3, 1, 8)
-	var f2: int = maxi(1, 10 - f0 - f1)
+	var f1: int = clampi(int(focus_alloc[1]) if focus_alloc.size() > 1 else 3, 1, 9 - f0)
+	var f2: int = 10 - f0 - f1
 
 	var proj: Dictionary = {
 		"id": state.next_project_id,
@@ -158,6 +158,7 @@ static func _finalize_product(
 		"dim_scores": dim_scores,
 		"weighted_score": weighted_score,
 		"unit_cost": unit_cost,
+		"base_price": sell_price,
 		"sell_price": sell_price,
 		"stock": init_stock,
 		"age_months": 0,
@@ -186,7 +187,9 @@ static func set_own_product_price(state: GameState, prod_id: int, new_price: int
 	for p in state.own_products:
 		if int(p.get("id", -1)) == prod_id:
 			var min_p: int = int(p.get("unit_cost", 100)) + 40
-			var clamped: int = maxi(min_p, new_price)
+			var ref_p: int = int(p.get("base_price", p.get("sell_price", 1000)))
+			var max_p: int = maxi(min_p + 200, int(round(float(ref_p) * 2.5)))
+			var clamped: int = clampi(new_price, min_p, max_p)
 			p["sell_price"] = clamped
-			return {"ok": true, "msg": "【%s】零售价已调整为 ¥%d。" % [String(p["name"]), clamped]}
+			return {"ok": true, "msg": "【%s】零售价已调整为 ¥%d（合理区间 ¥%d–¥%d）。" % [String(p["name"]), clamped, min_p, max_p]}
 	return {"ok": false, "msg": "未找到该自研产品。"}

@@ -233,10 +233,11 @@ static func load_from_file(path: String) -> GameState:
 	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		return null
-	var parsed: Variant = JSON.parse_string(f.get_as_text())
+	var raw_txt: String = f.get_as_text()
 	f.close()
-	if parsed is Dictionary:
-		return GameState.from_dict(parsed)
+	var json: JSON = JSON.new()
+	if json.parse(raw_txt) == OK and json.data is Dictionary:
+		return GameState.from_dict(json.data as Dictionary)
 	return null
 
 

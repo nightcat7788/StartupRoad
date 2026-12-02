@@ -1,0 +1,215 @@
+extends SceneTree
+
+var _step: int = 0
+var _main: Control = null
+var _passed: int = 0
+var _failed: int = 0
+
+
+func _assert(cond: bool, label: String) -> void:
+	if cond:
+		_passed += 1
+	else:
+		_failed += 1
+		printerr("[UI E2E FAIL] %s" % label)
+
+
+func _find_button_by_substr(root_node: Node, substr: String) -> Button:
+	if root_node is Button:
+		var b: Button = root_node
+		if b.visible and not b.disabled and b.text.find(substr) != -1:
+			return b
+	for ch in root_node.get_children():
+		var found: Button = _find_button_by_substr(ch, substr)
+		if found != null:
+			return found
+	return null
+
+
+func _send_key(keycode: Key) -> void:
+	var ev: InputEventKey = InputEventKey.new()
+	ev.keycode = keycode
+	ev.pressed = true
+	ev.echo = false
+	_main.call("_unhandled_key_input", ev)
+
+
+func _process(_delta: float) -> bool:
+	_step += 1
+	if _step == 1:
+		print("=== ZGC V2 Deep GUI End-to-End Interactive Suite ===")
+		var packed: PackedScene = load("res://scenes/main.tscn")
+		_main = packed.instantiate()
+		root.add_child(_main)
+		return false
+
+	if _step == 3:
+		# 1. 选人界面：点击真实开始按钮进入 1984
+		_main.call("_select_protagonist", "heir")
+		var start_btn: Button = _find_button_by_substr(_main, "踏入 1984")
+		_assert(start_btn != null, "Start screen: find '踏入 1984' button")
+		if start_btn != null:
+			start_btn.pressed.emit()
+		var st: GameState = _main.get("state")
+		_assert(st != null and st.protagonist_id == "heir" and st.cash == 200000, "Start screen: heir start initializes ¥200,000")
+		return false
+
+	if _step == 5:
+		# 2. 真实快捷键 Tab 切换双主视图 + 内景热区点击
+		_assert(String(_main.get("active_view")) == "city", "Initial view is city map")
+		_send_key(KEY_TAB)
+		_assert(String(_main.get("active_view")) == "office", "Hotkey Tab switches to office interior view")
+		_main.call("_on_office_zone_clicked", "mgmt")
+		_assert(bool(_main.get("_panels").visible), "Office zone 'mgmt' click opens Talent modal")
+		# 点击真实按钮招募首位研发人才
+		var hire_b: Button = _find_button_by_substr(_main.get("_panels"), "招入研发")
+		_assert(hire_b != null, "Talent modal: find '招入研发' button")
+		if hire_b != null:
+			hire_b.pressed.emit()
+		var st: GameState = _main.get("state")
+		_assert(st.staff.size() == 1, "Talent modal: clicking '招入研发' hires 1 lab talent")
+		_send_key(KEY_ESCAPE)
+		_assert(not bool(_main.get("_panels").visible), "Hotkey Esc closes modal cleanly")
+		return false
+
+	if _step == 7:
+		# 3. 代理订单面板：切换货架 Tab 并点击真实签约按钮
+		_main.call("_open_ui_panel", "market")
+		var tab_cat: Button = _find_button_by_substr(_main.get("_panels"), "时代货架")
+		_assert(tab_cat != null, "Market modal: find catalog tab button")
+		if tab_cat != null:
+			tab_cat.pressed.emit()
+		var sign_b: Button = _find_button_by_substr(_main.get("_panels"), "签约+首进")
+		_assert(sign_b != null, "Market catalog: find '签约+首进' button")
+		if sign_b != null:
+			sign_b.pressed.emit()
+		var st: GameState = _main.get("state")
+		_assert(st.agencies.size() == 1, "Market catalog: clicking '签约+首进' adds 1 agency")
+		_send_key(KEY_ESCAPE)
+		return false
+
+	if _step == 9:
+		# 4. 三维研发面板：点击立项按钮启动自研项目
+		_main.call("_open_ui_panel", "research")
+		var launch_b: Button = _find_button_by_substr(_main.get("_panels"), "立项启动研发")
+		_assert(launch_b != null, "Research modal: find '立项启动研发' button")
+		if launch_b != null:
+			launch_b.pressed.emit()
+		var st: GameState = _main.get("state")
+		_assert(st.active_projects.size() == 1, "Research modal: clicking launch creates 1 active R&D project")
+		_send_key(KEY_ESCAPE)
+		return false
+
+	if _step == 11:
+		# 5. 科创股市面板：点击买入 100 股 + 科技贷 + 卖出 100 股
+		_main.call("_open_ui_panel", "stocks")
+		var buy_b: Button = _find_button_by_substr(_main.get("_panels"), "买入 100 股")
+		_assert(buy_b != null, "Stocks modal: find '买入 100 股' button")
+		if buy_b != null:
+			buy_b.pressed.emit()
+		var st: GameState = _main.get("state")
+		_assert(st.stock_portfolio_value() > 0, "Stocks modal: buying 100 shares increases portfolio value")
+		var sell_b: Button = _find_button_by_substr(_main.get("_panels"), "卖出 100 股")
+		_assert(sell_b != null, "Stocks modal: '卖出 100 股' enabled after purchase")
+		if sell_b != null:
+			sell_b.pressed.emit()
+		_assert(st.stock_portfolio_value() == 0, "Stocks modal: selling 100 shares clears position")
+		var loan_b: Button = _find_button_by_substr(_main.get("_panels"), "科技贷")
+		_assert(loan_b != null, "Stocks modal: find bank loan button")
+		if loan_b != null:
+			loan_b.pressed.emit()
+		_assert(st.debt == 100000, "Stocks modal: bank loan button grants ¥100,000 debt")
+		_send_key(KEY_ESCAPE)
+		return false
+
+	if _step == 13:
+		# 6. 商战法务面板：点击开启防火墙 + 执行市场刺探
+		_main.call("_open_ui_panel", "rivalry")
+		var sh_b: Button = _find_button_by_substr(_main.get("_panels"), "开启防火墙")
+		_assert(sh_b != null, "Rivalry modal: find '开启防火墙' button")
+		if sh_b != null:
+			sh_b.pressed.emit()
+		var spy_b: Button = _find_button_by_substr(_main.get("_panels"), "执行市场刺探")
+		_assert(spy_b != null, "Rivalry modal: find '执行市场刺探' button")
+		if spy_b != null:
+			spy_b.pressed.emit()
+		var st: GameState = _main.get("state")
+		_assert(st.legal_shield_active and st.spy_ops_done == 1, "Rivalry modal: shield active and spy op executed")
+		_send_key(KEY_ESCAPE)
+		return false
+
+	if _step == 15:
+		# 7. 地标抽屉：点击租入地标楼
+		_main.call("_open_ui_panel", "landmark", 3)
+		var lease_b: Button = _find_button_by_substr(_main.get("_panels"), "租入")
+		_assert(lease_b != null, "Landmark drawer: find lease button")
+		if lease_b != null:
+			lease_b.pressed.emit()
+		var st: GameState = _main.get("state")
+		_assert(st.owned_sites.size() == 2, "Landmark drawer: clicking lease adds 2nd site")
+		_send_key(KEY_ESCAPE)
+		return false
+
+	if _step == 17:
+		# 8. 快捷键 Space 连续推进到 1984年06月 自动弹出时代号外，并点击首个抉择按钮！
+		for _i in range(5):
+			_send_key(KEY_SPACE)
+		var st: GameState = _main.get("state")
+		_assert(st.year == 1984 and st.month == 6, "Hotkey Space advances to 1984-06 (got %s)" % st.date_string())
+		_assert(bool(_main.get("_panels").visible) and not st.pending_era_event.is_empty(), "1984-06 auto-opens Era Event modal")
+		var ch_b: Button = _find_button_by_substr(_main.get("_panels"), "横幅")
+		_assert(ch_b != null, "Era Event modal: find choice button")
+		if ch_b != null:
+			ch_b.pressed.emit()
+		_assert(st.pending_era_event.is_empty() and not bool(_main.get("_panels").visible), "Era Event modal: clicking choice resolves and closes modal")
+		return false
+
+	if _step == 19:
+		# 9. 3 槽位存档面板：保存至槽 3 -> 推进 1 月 -> 读回槽 3 验证日期回滚！
+		_main.call("_open_ui_panel", "saves")
+		var save_btns: Array = []
+		_collect_buttons(_main.get("_panels"), "保存到此槽", save_btns)
+		_assert(save_btns.size() == 3, "Saves modal: renders 3 save slot buttons")
+		if save_btns.size() == 3:
+			(save_btns[2] as Button).pressed.emit()
+		_send_key(KEY_ESCAPE)
+		_send_key(KEY_SPACE)
+		var st_adv: GameState = _main.get("state")
+		_assert(st_adv.month == 7, "Advanced to month 7 before reload")
+		_main.call("_open_ui_panel", "saves")
+		var load_btns: Array = []
+		_collect_buttons(_main.get("_panels"), "载入存档", load_btns)
+		_assert(load_btns.size() >= 1, "Saves modal: slot 3 load button enabled after save")
+		if load_btns.size() >= 1:
+			(load_btns[load_btns.size() - 1] as Button).pressed.emit()
+		var st_rel: GameState = _main.get("state")
+		_assert(st_rel.month == 6, "Saves modal: loading slot 3 restores month 6 cleanly")
+		# 清理测试槽 3 文件
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://zgc_v2_slot3.json"))
+		return false
+
+	if _step == 21:
+		# 10. 音效静音切换 + 名人堂重新开局返回选人页
+		var mute_b: Button = _main.get("_btn_mute")
+		_assert(mute_b != null and mute_b.text == "音效开", "Top HUD: mute button starts as '音效开'")
+		mute_b.pressed.emit()
+		_assert(mute_b.text == "已静音", "Top HUD: mute button toggles to '已静音'")
+		_main.call("_open_ui_panel", "ending")
+		var restart_b: Button = _find_button_by_substr(_main.get("_panels"), "开启新一局")
+		_assert(restart_b != null, "Ending modal: find restart button")
+		if restart_b != null:
+			restart_b.pressed.emit()
+		_assert(bool(_main.get("_start_screen").visible), "Ending modal: restart returns cleanly to Start Screen")
+		print("DEEP_UI_E2E_RESULTS: passed=%d failed=%d" % [_passed, _failed])
+		quit(0 if _failed == 0 else 1)
+		return true
+	return false
+
+
+func _collect_buttons(root_node: Node, substr: String, out: Array) -> void:
+	if root_node is Button:
+		var b: Button = root_node
+		if b.visible and not b.disabled and b.text.find(substr) != -1:
+			out.append(b)
+	for ch in root_node.get_children():
+		_collect_buttons(ch, substr, out)

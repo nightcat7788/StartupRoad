@@ -37,6 +37,7 @@ var _toast_panel: PanelContainer = null
 var _toast_lbl: Label = null
 var _toast_timer: float = 0.0
 var _company_input: LineEdit = null
+var _btn_load_start: Button = null
 var _protag_cards: Dictionary = {}
 
 
@@ -207,12 +208,11 @@ func _build_start_screen() -> void:
 	sp2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bot.add_child(sp2)
 
-	if FileAccess.file_exists(SAVE_PATH):
-		var b_load: Button = UiWidgets.make_icon_button("继续上次存档", "save", 156)
-		b_load.custom_minimum_size = Vector2(156, 46)
-		ThemeFactory.style_ghost_button(b_load, ThemeFactory.COL_PRIMARY, 11)
-		b_load.pressed.connect(_on_load_game)
-		bot.add_child(b_load)
+	_btn_load_start = UiWidgets.make_icon_button("继续上次存档", "save", 156)
+	_btn_load_start.custom_minimum_size = Vector2(156, 46)
+	ThemeFactory.style_ghost_button(_btn_load_start, ThemeFactory.COL_PRIMARY, 11)
+	_btn_load_start.pressed.connect(_on_load_game)
+	bot.add_child(_btn_load_start)
 
 	var b_start: Button = UiWidgets.make_icon_button("踏入 1984 中关村", "advance", 220)
 	b_start.custom_minimum_size = Vector2(220, 46)
@@ -235,9 +235,19 @@ func _select_protagonist(pid: String) -> void:
 			card.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_BORDER_LIGHT, 16, 1, 16, 14, 2))
 
 
+func _find_first_save_path() -> String:
+	for slot in range(1, 4):
+		var p: String = "user://zgc_v2_slot%d.json" % slot
+		if bool(GameState.slot_meta(p).get("exists", false)):
+			return p
+	return ""
+
+
 func _show_start_screen() -> void:
 	_start_screen.visible = true
 	_game_layer.visible = false
+	if _btn_load_start != null:
+		_btn_load_start.visible = not _find_first_save_path().is_empty()
 
 
 # ==============================================================================
@@ -525,11 +535,14 @@ func _on_start_new_game() -> void:
 	var cname: String = _company_input.text.strip_edges() if _company_input != null else "华德科技公司"
 	state = TurnEngine.create_new_game(data, selected_protagonist, cname, Time.get_ticks_msec())
 	_enter_game()
-	_show_toast("欢迎来到 1984 中关村！跟着右上角创业引导快速迈出第一步。")
+	_show_toast("欢迎来到 1984 中关村！跟着上方创业引导快速迈出第一步。")
 
 
 func _on_load_game() -> void:
-	var loaded: GameState = GameState.load_from_file(SAVE_PATH)
+	var target_path: String = _find_first_save_path()
+	if target_path.is_empty():
+		target_path = SAVE_PATH
+	var loaded: GameState = GameState.load_from_file(target_path)
 	if loaded == null:
 		_show_toast("未找到有效存档。")
 		return
@@ -585,7 +598,7 @@ func _on_office_zone_clicked(zone_id: String) -> void:
 func _on_advance_month() -> void:
 	if state == null:
 		return
-	if state.bankrupt or state.completed_43_years:
+	if state.bankrupt or state.completed_43_years or state.retired:
 		_open_ui_panel("ending")
 		return
 	if not state.pending_era_event.is_empty():
@@ -607,7 +620,7 @@ func _on_advance_month() -> void:
 	if _audio != null:
 		_audio.play_sfx("fanfare" if has_fanfare else ("alert" if has_alert else "advance"))
 
-	if state.bankrupt or state.completed_43_years:
+	if state.bankrupt or state.completed_43_years or state.retired:
 		_open_ui_panel("ending")
 		return
 	if not state.pending_era_event.is_empty():

@@ -1,0 +1,408 @@
+extends SceneTree
+
+var _passed: int = 0
+var _failed: int = 0
+var _failures: Array = []
+
+
+func _assert(cond: bool, label: String) -> void:
+	if cond:
+		_passed += 1
+	else:
+		_failed += 1
+		_failures.append(label)
+		printerr("[FAIL] %s" % label)
+
+
+func _init() -> void:
+	print("=== ZGC V2 Deep QA: Adversarial, Boundary, Exploit, Save & 5-Protag Monte Carlo Suite ===")
+	var data: DataLoader = DataLoader.load_all("res://data")
+
+	_test_exploit_and_boundary_guards(data)
+	_test_era_events_and_modern_unlocks(data)
+	_test_save_integrity_and_corruption(data)
+	_test_bankruptcy_and_ending_state_machine(data)
+	_test_all_five_protagonists_43y_and_monte_carlo(data)
+
+	print("DEEP_QA_RESULTS: passed=%d failed=%d" % [_passed, _failed])
+	quit(0 if _failed == 0 else 1)
+
+
+func _test_exploit_and_boundary_guards(data: DataLoader) -> void:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 2026
+
+	# 1. 诉讼现金不足点开庭：绝对不能免费删掉被告传票！
+	var st_law: GameState = TurnEngine.create_new_game(data, "speculator", "法务边界测试", 101)
+	st_law.cash = 5000 # 低于 ¥12,000 律师费
+	st_law.active_lawsuits.append({
+		"id": 99,
+		"kind": "defense",
+		"opponent": "劲敌科技",
+		"reason": "商业秘密纠纷",
+		"claim_amount": 80000,
+		"months_left": 2,
+	})
+	var res_lit: Dictionary = RivalrySim.resolve_lawsuit(st_law, 99, "litigate", rng)
+	_assert(not bool(res_lit["ok"]), "Exploit Guard: litigate with insufficient cash must fail")
+	_assert(st_law.active_lawsuits.size() == 1, "Exploit Guard: failed litigate MUST NOT delete defense lawsuit!")
+
+	# 诉讼超期未应诉应自动强制判赔并清理
+	var evs_exp: Array = []
+	st_law.active_lawsuits[0]["months_left"] = 1
+	var cash_pre: int = st_law.cash
+	RivalrySim.settle_monthly_rivalry(st_law, rng, evs_exp)
+	_assert(st_law.active_lawsuits.is_empty(), "Boundary: expired defense lawsuit is cleared after auto-judgment")
+	_assert(st_law.cash == cash_pre - 80000, "Boundary: expired defense lawsuit deducts claim penalty")
+
+	# 2. 高利贷主角借银行科技贷：绝对不能洗白原有高利贷月息！
+	var st_cb: GameState = TurnEngine.create_new_game(data, "comeback", "高利贷防洗白测试", 202)
+	var orig_rate: float = st_cb.debt_monthly_rate
+	_assert(orig_rate >= 0.013, "Comeback starts with high-interest loanshark rate (>=1.3%/mo)")
+	var loan_res: Dictionary = StockSim.take_bank_loan(st_cb, data, 50000)
+	if bool(loan_res["ok"]):
+		_assert(st_cb.debt_monthly_rate > 0.010, "Exploit Guard: bank loan must blend weighted rate, not wash loanshark rate to 0.65% (got %.4f)" % st_cb.debt_monthly_rate)
+	# 全额清债后利率应归零
+	st_cb.cash += st_cb.debt + 50000
+	var rep_all: Dictionary = TurnEngine.repay_debt(st_cb, st_cb.debt)
+	_assert(bool(rep_all["ok"]) and st_cb.debt == 0, "Debt full repayment succeeds")
+	_assert(st_cb.debt_monthly_rate <= 0.0001, "Boundary: full debt payoff resets debt_monthly_rate to 0.0 (got %.4f)" % st_cb.debt_monthly_rate)
+
+	# 3. 股票边界：负股数、0 股、超买、超卖、不存在 ID、重复 IPO、超额借贷
+	var st_stk: GameState = TurnEngine.create_new_game(data, "heir", "股市边界测试", 303)
+	var sid: int = int(st_stk.stocks[0]["id"])
+	_assert(not bool(StockSim.buy_stock(st_stk, sid, 0)["ok"]), "Stock: reject 0 share buy")
+	_assert(not bool(StockSim.buy_stock(st_stk, sid, -100)["ok"]), "Stock: reject negative share buy")
+	_assert(not bool(StockSim.buy_stock(st_stk, 999999, 100)["ok"]), "Stock: reject invalid stock id")
+	_assert(not bool(StockSim.buy_stock(st_stk, sid, 9999999)["ok"]), "Stock: reject unaffordable buy")
+	_assert(bool(StockSim.buy_stock(st_stk, sid, 100)["ok"]), "Stock: valid 100 share buy")
+	_assert(not bool(StockSim.sell_stock(st_stk, sid, -50)["ok"]), "Stock: reject negative share sell")
+	_assert(not bool(StockSim.sell_stock(st_stk, sid, 0)["ok"]), "Stock: reject 0 share sell")
+	var s_over: Dictionary = StockSim.sell_stock(st_stk, sid, 9999)
+	_assert(bool(s_over["ok"]) and int(StockSim.get_stock(st_stk, sid)["held_shares"]) == 0, "Stock: over-sell clamps cleanly to held shares")
+	_assert(not bool(StockSim.sell_stock(st_stk, sid, 10)["ok"]), "Stock: cannot sell when 0 held")
+	var max_cr: int = StockSim.max_bank_credit(st_stk, data)
+	_assert(not bool(StockSim.take_bank_loan(st_stk, data, max_cr + 10000)["ok"]), "Bank: reject loan exceeding credit limit")
+	_assert(not bool(StockSim.take_bank_loan(st_stk, data, -5000)["ok"]), "Bank: reject negative loan")
+
+	# 4. 三维研发侧重归一化严格等于 10 且每维 >= 1
+	var st_rd: GameState = TurnEngine.create_new_game(data, "tsinghua", "研发边界测试", 404)
+	st_rd.cash = 150000
+	var cands: Array = TalentSim.available_candidates(st_rd, data)
+	TalentSim.hire_talent(st_rd, data, int(cands[0]["id"]), "lab")
+	var r1: Dictionary = OperationsSim.start_project(st_rd, data, 0, "极端权重测试", [8, 8, 1])
+	_assert(bool(r1["ok"]), "R&D starts with extreme focus input")
+	var f1: Array = r1["project"]["focus"]
+	_assert(int(f1[0]) + int(f1[1]) + int(f1[2]) == 10 and int(f1[0]) >= 1 and int(f1[1]) >= 1 and int(f1[2]) >= 1, "Boundary: R&D focus [8,8,1] MUST normalize strictly to sum=10 (got %s)" % str(f1))
+	var r2: Dictionary = OperationsSim.start_project(st_rd, data, 1, "负权重测试", [-5, 99, -2])
+	_assert(bool(r2["ok"]), "R&D starts second project with negative/overflow focus input")
+	var f2: Array = r2["project"]["focus"]
+	_assert(int(f2[0]) + int(f2[1]) + int(f2[2]) == 10 and int(f2[0]) >= 1 and int(f2[1]) >= 1 and int(f2[2]) >= 1, "Boundary: R&D focus [-5,99,-2] MUST normalize strictly to sum=10 (got %s)" % str(f2))
+	# 未解锁现代品类在 1984 年不可立项
+	_assert(not bool(OperationsSim.start_project(st_rd, data, 20, "穿越AI芯片", [4, 3, 3])["ok"]), "Boundary: cannot start locked 2020 AI category in 1984")
+
+	# 5. 自研产品价格上限与价格弹性测试（杜绝 ¥99,999,999 无限刷钱漏洞）
+	for _m in range(10):
+		TurnEngine.advance_month(st_rd, data)
+		if not st_rd.own_products.is_empty():
+			break
+	_assert(not st_rd.own_products.is_empty(), "R&D completes first own product for pricing test")
+	if not st_rd.own_products.is_empty():
+		var op: Dictionary = st_rd.own_products[0]
+		var base_p: int = int(op["sell_price"])
+		OperationsSim.set_own_product_price(st_rd, int(op["id"]), 99999999)
+		_assert(int(op["sell_price"]) <= base_p * 3, "Exploit Guard: own product sell_price MUST be capped (got %d vs base %d)" % [int(op["sell_price"]), base_p])
+
+		# 对比正常定价 vs 2.4x 暴利定价的月销量：暴利定价销量必须明显低于正常定价！
+		var st_low: GameState = GameState.from_dict(st_rd.to_dict())
+		var st_high: GameState = GameState.from_dict(st_rd.to_dict())
+		st_low.own_products[0]["stock"] = 300
+		st_high.own_products[0]["stock"] = 300
+		OperationsSim.set_own_product_price(st_low, int(op["id"]), base_p)
+		OperationsSim.set_own_product_price(st_high, int(op["id"]), int(round(float(base_p) * 2.4)))
+		var rng_a: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng_a.seed = 777
+		var rng_b: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng_b.seed = 777
+		var m_low: Dictionary = MarketSim.settle_monthly_market(st_low, data, rng_a, [])
+		var m_high: Dictionary = MarketSim.settle_monthly_market(st_high, data, rng_b, [])
+		_assert(int(m_high["units"]) < int(m_low["units"]), "Exploit Guard: high own-product price MUST reduce demand units (%d vs %d)" % [int(m_high["units"]), int(m_low["units"])])
+
+	# 6. 传奇人才反复解聘重雇刷声望漏洞防护
+	var st_rep: GameState = TurnEngine.create_new_game(data, "heir", "声望防刷测试", 505)
+	var free_leg_id: int = -1
+	for c in TalentSim.available_candidates(st_rep, data):
+		if bool(c.get("free_agent", false)) and bool(c.get("legendary", false)):
+			free_leg_id = int(c["id"])
+			break
+	_assert(free_leg_id >= 0, "Found free legendary candidate for rep-farm check")
+	if free_leg_id >= 0:
+		var rep0: int = st_rep.reputation
+		TalentSim.hire_talent(st_rep, data, free_leg_id, "lab")
+		var rep1: int = st_rep.reputation
+		_assert(rep1 == mini(100, rep0 + 3), "Hiring legendary grants +3 rep initially")
+		for _k in range(5):
+			TalentSim.fire_talent(st_rep, free_leg_id)
+			TalentSim.hire_talent(st_rep, data, free_leg_id, "lab")
+		_assert(st_rep.reputation <= rep1, "Exploit Guard: fire+rehire legendary loop MUST NOT farm reputation (rep=%d vs initial=%d)" % [st_rep.reputation, rep1])
+
+	# 7. 代理到期自动清理对应僵尸订单
+	var st_ag: GameState = TurnEngine.create_new_game(data, "speculator", "代理订单清理测试", 606)
+	MarketSim.sign_agency(st_ag, data, 58, 20)
+	st_ag.agencies[0]["months_left"] = 1
+	st_ag.pending_orders.append({
+		"id": 999,
+		"kind": "order",
+		"client_name": "测试客户",
+		"product_key": "ag:58",
+		"product_name": "过期代理测试",
+		"qty": 10,
+		"unit_price": 1000,
+		"expires_in": 3,
+	})
+	TurnEngine.advance_month(st_ag, data)
+	var has_orphan: bool = false
+	for od in st_ag.pending_orders:
+		if String(od.get("product_key", "")) == "ag:58":
+			has_orphan = true
+	_assert(not has_orphan, "Boundary: expired agency MUST purge orphan pending_orders referencing ag:58")
+
+
+func _test_era_events_and_modern_unlocks(data: DataLoader) -> void:
+	_assert(data.era_events.size() == 14, "Data: 14 historical era events loaded")
+	for ev in data.era_events:
+		var chs: Array = ev.get("choices", [])
+		_assert(chs.size() >= 2, "Era event %s has >=2 choices" % String(ev.get("id", "")))
+		for ci in range(chs.size()):
+			var st: GameState = TurnEngine.create_new_game(data, "heir", "事件验证", 707)
+			st.pending_era_event = ev.duplicate(true)
+			var res: Dictionary = ProgressionSim.apply_era_choice(st, ci)
+			_assert(bool(res["ok"]) and st.pending_era_event.is_empty(), "Era event %s choice %d applies cleanly" % [String(ev.get("id", "")), ci])
+
+	# 2024 年所有 4 个现代科技品类均应解锁且有有效产品贴图
+	var st_mod: GameState = TurnEngine.create_new_game(data, "speculator", "现代解锁验证", 808)
+	st_mod.year = 2024
+	st_mod.month = 6
+	st_mod.turn_index = (2024 - 1984) * 12 + 5
+	var avail_cats: Array = OperationsSim.available_categories(st_mod, data)
+	_assert(avail_cats.size() == 20, "2024 unlocks all 20 tech categories (got %d)" % avail_cats.size())
+	var avail_cat_prods: Array = MarketSim.available_catalog(st_mod, data)
+	var has_ai_prod: bool = false
+	for p in avail_cat_prods:
+		if int(p.get("category_id", -1)) == 20:
+			has_ai_prod = true
+	_assert(has_ai_prod, "2024 catalog contains unlocked AI Compute (cat 20) products")
+	for cid in [17, 18, 19, 20]:
+		_assert(ResourceLoader.exists("res://assets/art/products/cat_%d.png" % cid), "Modern product art cat_%d.png exists" % cid)
+
+
+func _test_save_integrity_and_corruption(data: DataLoader) -> void:
+	var st: GameState = TurnEngine.create_new_game(data, "tsinghua", "全字段存档帝国", 909)
+	st.cash = 4567890
+	st.debt = 123456
+	st.debt_monthly_rate = 0.0123
+	st.reputation = 78
+	st.legal_shield_active = true
+	st.spy_ops_done = 4
+	st.lawsuits_won = 2
+	st.poach_discount_ids["12"] = true
+	st.intel_reports.append({"date": "1985年03月", "kind": "测试", "text": "密报内容"})
+	st.active_lawsuits.append({"id": 5, "kind": "plaintiff", "opponent": "友商A", "reason": "抄袭", "claim_amount": 90000, "months_left": 2})
+	st.pending_era_event = data.era_events[0].duplicate(true)
+	StockSim.buy_stock(st, int(st.stocks[0]["id"]), 300)
+
+	var tmp_p: String = "user://zgc_v2_deep_test_save.json"
+	_assert(st.save_to_file(tmp_p), "Save: write deep state to disk")
+	var meta: Dictionary = GameState.slot_meta(tmp_p)
+	_assert(bool(meta["exists"]) and String(meta["company_name"]) == "全字段存档帝国", "Save: slot_meta parses saved file")
+	var loaded: GameState = GameState.load_from_file(tmp_p)
+	_assert(loaded != null, "Save: load_from_file returns valid GameState")
+	if loaded != null:
+		_assert(loaded.cash == st.cash and loaded.debt == st.debt and is_equal_approx(loaded.debt_monthly_rate, st.debt_monthly_rate), "Save: financial fields exact round-trip")
+		_assert(loaded.legal_shield_active == true and loaded.spy_ops_done == 4 and loaded.lawsuits_won == 2, "Save: rivalry fields exact round-trip")
+		_assert(loaded.poach_discount_ids.has("12") and loaded.active_lawsuits.size() == 1 and loaded.intel_reports.size() == 1, "Save: collections exact round-trip")
+		_assert(not loaded.pending_era_event.is_empty(), "Save: pending_era_event preserved across save/load")
+		_assert(int(StockSim.get_stock(loaded, int(st.stocks[0]["id"]))["held_shares"]) == 300, "Save: stock holdings preserved")
+
+	# 损坏 JSON / 空文件 / 不存在路径鲁棒性
+	var bad_p: String = "user://zgc_v2_corrupt_test.json"
+	var f: FileAccess = FileAccess.open(bad_p, FileAccess.WRITE)
+	f.store_string("{corrupt_json:::[1,2")
+	f.close()
+	_assert(GameState.load_from_file(bad_p) == null, "Corruption: broken JSON returns null safely")
+	_assert(not bool(GameState.slot_meta(bad_p)["exists"]), "Corruption: slot_meta reports exists=false on broken JSON")
+	_assert(GameState.load_from_file("user://non_existent_zgc_slot_999.json") == null, "Corruption: missing file returns null safely")
+
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_p))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(bad_p))
+
+
+func _test_bankruptcy_and_ending_state_machine(data: DataLoader) -> void:
+	# 破产路线：高利贷主角彻底躺平不赚钱，验证必然触发破产并停机评 D
+	var st_bk: GameState = TurnEngine.create_new_game(data, "comeback", "破产压力测试", 1010)
+	st_bk.cash = -198000
+	TurnEngine.advance_month(st_bk, data)
+	_assert(st_bk.bankrupt, "Bankruptcy: triggers cleanly when cash < -200k and low stock portfolio")
+	var ev_end: Dictionary = ProgressionSim.evaluate_final_score(st_bk, data)
+	_assert(String(ev_end["grade"]) == "D", "Bankruptcy: final Hall of Fame grade is D")
+	var t_before: int = st_bk.turn_index
+	var evs_after: Array = TurnEngine.advance_month(st_bk, data)
+	_assert(evs_after.is_empty() and st_bk.turn_index == t_before, "Bankruptcy: further advance_month is strictly locked")
+
+	# 43 年终局锁止测试
+	var st_fin: GameState = TurnEngine.create_new_game(data, "heir", "终局锁止测试", 1111)
+	st_fin.year = 2026
+	st_fin.month = 12
+	st_fin.turn_index = 515
+	TurnEngine.advance_month(st_fin, data)
+	_assert(st_fin.completed_43_years and st_fin.year == 2026 and st_fin.month == 12, "Ending: 2026-12 advance sets completed_43_years")
+	var evs_post: Array = TurnEngine.advance_month(st_fin, data)
+	_assert(evs_post.is_empty() and st_fin.turn_index == 516, "Ending: post-43y advance_month is strictly locked")
+
+
+func _test_all_five_protagonists_43y_and_monte_carlo(data: DataLoader) -> void:
+	# 1. 全部 5 大主角完整 43 年（516 月）全周期运营验证
+	for p in data.protagonists:
+		var pid: String = String(p["id"])
+		var st: GameState = _run_ai_43y(data, pid, 2000 + pid.hash() % 1000, "balanced")
+		var eval: Dictionary = ProgressionSim.evaluate_final_score(st, data)
+		print("[5-Protag 43Y: %-10s] End=%s Bankrupt=%s NW=%s IPO=%s Own=%d MS=%d/10 Grade=%s" % [
+			pid, st.date_string(), str(st.bankrupt), ThemeFactory.fmt_compact_money(int(eval["net_worth"])),
+			str(st.ipo_completed), st.own_products.size(), st.achieved_milestones.size(), String(eval["grade"])
+		])
+		_assert(st.completed_43_years and not st.bankrupt, "5-Protag 43Y (%s): completes 43 years cleanly without bankruptcy" % pid)
+		_assert(st.ipo_completed, "5-Protag 43Y (%s): achieves IPO" % pid)
+		_assert(st.achieved_milestones.size() >= 8, "5-Protag 43Y (%s): unlocks >= 8/10 milestones" % pid)
+		_assert(st.history.size() <= 120, "5-Protag 43Y (%s): history capped <= 120 (no memory leak)" % pid)
+		for s in st.stocks:
+			_assert(float(s["price"]) >= 4.0 and not is_nan(float(s["price"])), "Stock price invariant holds at 2026 (%s)" % String(s["code"]))
+
+	# 2. 纯炒股/资本运作路线（低自研，靠股市+代理）
+	var st_stk_route: GameState = _run_ai_43y(data, "heir", 3333, "stock_trader")
+	var ev_sr: Dictionary = ProgressionSim.evaluate_final_score(st_stk_route, data)
+	print("[Strategy: stock_trader] End=%s Bankrupt=%s NW=%s StockProfit=%s Grade=%s" % [
+		st_stk_route.date_string(), str(st_stk_route.bankrupt), ThemeFactory.fmt_compact_money(int(ev_sr["net_worth"])),
+		ThemeFactory.fmt_compact_money(st_stk_route.stock_realized_profit), String(ev_sr["grade"])
+	])
+	_assert(st_stk_route.completed_43_years and not st_stk_route.bankrupt, "Stock-trader strategy survives all 43 years cleanly")
+
+	# 3. 15 组随机种子蒙特卡洛稳定性扫描（每组 10 年 = 120 月，共 1,800 个模拟月）
+	var mc_bankrupt: int = 0
+	var mc_nan: int = 0
+	for seed_i in range(15):
+		var p_idx: int = seed_i % data.protagonists.size()
+		var pid: String = String(data.protagonists[p_idx]["id"])
+		var st_m: GameState = _run_ai_43y(data, pid, 5000 + seed_i * 97, "balanced", 120)
+		if st_m.bankrupt:
+			mc_bankrupt += 1
+		for s in st_m.stocks:
+			if is_nan(float(s["price"])) or float(s["price"]) <= 0.0:
+				mc_nan += 1
+	print("[Monte Carlo 15x10Y = 1,800 months] bankrupt=%d nan_prices=%d" % [mc_bankrupt, mc_nan])
+	_assert(mc_bankrupt == 0 and mc_nan == 0, "Monte Carlo 15-seed sweep: 0 unexpected bankruptcies and 0 NaN prices")
+
+
+func _run_ai_43y(data: DataLoader, protag_id: String, seed_val: int, mode: String, max_months: int = 516) -> GameState:
+	var st: GameState = TurnEngine.create_new_game(data, protag_id, "AI测试_" + protag_id, seed_val)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = seed_val + 88
+
+	# 开局合理配置（高利贷线精打细算先代理回血再还高利贷）
+	var cands: Array = TalentSim.available_candidates(st, data)
+	if cands.size() >= 1:
+		TalentSim.hire_talent(st, data, int(cands[0]["id"]), "lab")
+	if st.cash >= 60000 and cands.size() >= 2:
+		TalentSim.hire_talent(st, data, int(cands[1]["id"]), "sales")
+
+	for _m in range(max_months):
+		if st.bankrupt or st.completed_43_years:
+			break
+		if not st.pending_era_event.is_empty():
+			var chs: Array = st.pending_era_event.get("choices", [])
+			var pick_i: int = 0
+			if st.cash < 150000 and chs.size() > 1 and int(chs[1].get("cash", 0)) > int(chs[0].get("cash", 0)):
+				pick_i = 1
+			ProgressionSim.apply_era_choice(st, pick_i)
+
+		# 积极履约订单
+		for od in st.pending_orders.duplicate():
+			MarketSim.fulfill_order(st, int(od["id"]))
+
+		# 确保至少有 2 款代理造血（低资金主角灵活小批进货快速滚雪球）
+		if st.agencies.size() < 2 and st.cash >= 10000:
+			var cat_p: Array = MarketSim.available_catalog(st, data)
+			var init_q: int = 12 if st.cash < 45000 else 20
+			var buf: int = 2500 if st.cash < 45000 else 10000
+			for p in cat_p:
+				if not bool(p.get("is_signed", false)):
+					var need: int = int(p.get("sign_fee", 4000)) + int(p.get("cost_price", 500)) * init_q
+					if st.cash >= need + buf:
+						MarketSim.sign_agency(st, data, int(p["pid"]), init_q)
+						break
+		for ag in st.agencies:
+			var rq: int = 15 if st.cash < 45000 else 40
+			var rbuf: int = 3000 if st.cash < 45000 else 15000
+			if int(ag["stock"]) < 30 and st.cash > int(ag["cost_price"]) * rq + rbuf:
+				MarketSim.restock_agency(st, int(ag["pid"]), rq)
+			if int(ag["months_left"]) <= 2 and st.cash > 12000:
+				MarketSim.renew_agency(st, data, int(ag["pid"]))
+
+		# 优先偿还高息负债
+		if st.debt > 0 and st.cash > 90000:
+			TurnEngine.repay_debt(st, mini(st.debt, st.cash - 60000))
+
+		# 自研策略
+		if mode != "stock_trader":
+			if st.active_projects.is_empty() and st.own_products.size() < 12 and st.cash >= 60000:
+				var cats: Array = OperationsSim.available_categories(st, data)
+				if not cats.is_empty():
+					var pick_cat: Dictionary = cats[st.own_products.size() % cats.size()]
+					if st.cash >= int(pick_cat.get("dev_cost", 20000)) + 25000:
+						var dims: Array = pick_cat.get("dims", [])
+						var alloc: Array = [int(dims[0]["weight"]), int(dims[1]["weight"]), int(dims[2]["weight"])] if dims.size() >= 3 else [4, 3, 3]
+						OperationsSim.start_project(st, data, int(pick_cat["id"]), "", alloc)
+			for op in st.own_products:
+				if int(op["stock"]) < 50 and st.cash > int(op["unit_cost"]) * 80 + 30000:
+					OperationsSim.restock_own_product(st, int(op["id"]), 80)
+
+		# 忠城度维护与人才扩张
+		for mb in st.staff:
+			if int(mb["loyalty"]) < 58 and st.cash > 40000:
+				TalentSim.raise_salary(st, int(mb["id"]), 0.2)
+		if st.staff.size() < 4 and st.cash > 120000:
+			var cs: Array = TalentSim.available_candidates(st, data)
+			if not cs.is_empty():
+				TalentSim.hire_talent(st, data, int(cs[0]["id"]), "lab" if st.staff.size() % 2 == 0 else "sales")
+
+		# 房产与 IPO
+		if st.owned_sites.size() < 2 and st.cash > 150000:
+			EstateSim.lease_landmark(st, data, 3, "store")
+		if st.cash > 420000:
+			var has_own: bool = false
+			for s in st.owned_sites:
+				if String(s["mode"]) == "owned":
+					has_own = true
+			if not has_own:
+				EstateSim.buy_landmark(st, data, 1, "hq")
+		if not st.ipo_completed and bool(StockSim.ipo_requirements(st, data)["eligible"]):
+			StockSim.execute_ipo(st, data)
+
+		# 股市买卖
+		if st.turn_index % 6 == 0 and st.cash > 180000:
+			var s_pick: Dictionary = st.stocks[st.turn_index % st.stocks.size()]
+			StockSim.buy_stock(st, int(s_pick["id"]), 400)
+		for sk in st.stocks:
+			var h: int = int(sk["held_shares"])
+			if h > 0 and float(sk["price"]) > float(sk["avg_cost"]) * 1.25 and not bool(sk.get("is_player", false)):
+				StockSim.sell_stock(st, int(sk["id"]), h)
+
+		# 商战与法务
+		if not st.legal_shield_active and st.cash > 250000:
+			RivalrySim.toggle_legal_shield(st)
+		if st.spy_ops_done == 0 and st.cash > 60000:
+			RivalrySim.run_spy_operation(st, data, "market_intel", rng)
+		for lw in st.active_lawsuits.duplicate():
+			RivalrySim.resolve_lawsuit(st, int(lw["id"]), "litigate" if st.cash >= 20000 else "settle", rng)
+
+		TurnEngine.advance_month(st, data)
+	return st

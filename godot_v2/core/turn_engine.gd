@@ -61,6 +61,7 @@ static func repay_debt(state: GameState, amount: int) -> Dictionary:
 	state.cash -= pay
 	state.debt -= pay
 	if state.debt == 0:
+		state.debt_monthly_rate = 0.0
 		state.reputation = mini(100, state.reputation + 5)
 	return {"ok": true, "msg": "成功偿还债务 ¥%d，剩余负债 ¥%d。" % [pay, state.debt]}
 

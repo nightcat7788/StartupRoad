@@ -468,7 +468,7 @@ func _render_my_shelf() -> void:
 		ev.add_child(UiWidgets.make_label("货架暂无在售商品", 16, ThemeFactory.COL_TEXT, true))
 		ev.add_child(UiWidgets.make_label("建议先到【68 款历史货架签约大厅】签下 1–2 款热销产品（如金山文稿 1.0、微机百宝箱 PCT），立刻开启月度现金流！", 13, ThemeFactory.COL_MUTED))
 		var go_b: Button = Button.new()
-		go_b.text = "前往 68 款货架签约大厅 →"
+		go_b.text = "前往 100 款货架签约大厅 →"
 		ThemeFactory.style_accent_button(go_b, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
 		go_b.pressed.connect(func() -> void:
 			_market_tab = 2
@@ -640,7 +640,7 @@ func _render_catalog_tab() -> void:
 		var nl: Label = UiWidgets.make_label(String(p["name"]), 15, ThemeFactory.COL_TEXT, true)
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top.add_child(nl)
-		var short_cat: String = String(cat.get("name", "科技")).split("/")[0].split("(")[0]
+		var short_cat: String = "磁盘存储" if int(p["category_id"]) == 6 else String(cat.get("name", "科技")).split("/")[0].split("(")[0]
 		top.add_child(UiWidgets.make_badge(short_cat, ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY))
 
 		vb.add_child(UiWidgets.make_label("厂商：%s  ·  三维评分 %d / %d / %d" % [String(p["vendor"]), int(st_arr[0]), int(st_arr[1]), int(st_arr[2])], 12, ThemeFactory.COL_MUTED))
@@ -651,12 +651,13 @@ func _render_catalog_tab() -> void:
 		var price_l: Label = UiWidgets.make_label("进价 ¥%d → 零售 ¥%d  (签约 %s)" % [int(p["cost_price"]), int(p["retail_price"]), ThemeFactory.fmt_compact_money(int(p["sign_fee"]))], 12, ThemeFactory.COL_TEXT_SUB, true)
 		price_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		bot.add_child(price_l)
+		var init_qty: int = 15 if state.cash < 45000 else 30
 		var btn: Button = Button.new()
-		btn.text = "已代理" if signed else "签约+首进30台"
+		btn.text = "已代理" if signed else "签约+首进%d台" % init_qty
 		btn.disabled = signed
 		if not signed:
 			ThemeFactory.style_accent_button(btn, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
-			btn.pressed.connect(func() -> void: _notify(MarketSim.sign_agency(state, data, pid, 30)))
+			btn.pressed.connect(func() -> void: _notify(MarketSim.sign_agency(state, data, pid, init_qty)))
 		bot.add_child(btn)
 
 
@@ -930,14 +931,19 @@ func _render_report_panel() -> void:
 		var dhb: HBoxContainer = HBoxContainer.new()
 		dhb.add_theme_constant_override("separation", 10)
 		dcard.add_child(dhb)
-		var dl: Label = UiWidgets.make_label("当前月利率 %.1f%%，每月利息支出 %s，提前清债可获声望 +5！" % [state.debt_monthly_rate * 100.0, ThemeFactory.fmt_money(int(round(float(state.debt) * state.debt_monthly_rate)))], 13, ThemeFactory.COL_RED_DARK, true)
+		var dl: Label = UiWidgets.make_label("当前月利率 %.2f%%，每月利息支出 %s，提前清债可获声望 +5！" % [state.debt_monthly_rate * 100.0, ThemeFactory.fmt_money(int(round(float(state.debt) * state.debt_monthly_rate)))], 13, ThemeFactory.COL_RED_DARK, true)
 		dl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		dhb.add_child(dl)
-		for amt in [10000, 50000, state.debt]:
+		var repay_opts: Array = []
+		for cand_amt in [10000, 50000]:
+			if cand_amt < state.debt:
+				repay_opts.append({"amt": cand_amt, "label": "还款 %s" % ThemeFactory.fmt_compact_money(cand_amt)})
+		repay_opts.append({"amt": state.debt, "label": "全额清债 (%s)" % ThemeFactory.fmt_compact_money(state.debt)})
+		for ro in repay_opts:
 			var rb: Button = Button.new()
-			rb.text = "还款 %s" % ThemeFactory.fmt_compact_money(mini(amt, state.debt))
+			rb.text = String(ro["label"])
 			ThemeFactory.style_accent_button(rb, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_RED)
-			var pv: int = amt
+			var pv: int = int(ro["amt"])
 			rb.pressed.connect(func() -> void: _notify(TurnEngine.repay_debt(state, pv)))
 			dhb.add_child(rb)
 

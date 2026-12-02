@@ -103,8 +103,11 @@ static func fire_talent(state: GameState, talent_id: int) -> Dictionary:
 	for i in range(state.staff.size()):
 		if int(state.staff[i].get("id", -1)) == talent_id:
 			var nm: String = String(state.staff[i].get("name", ""))
+			var is_leg: bool = bool(state.staff[i].get("legendary", false))
 			state.staff.remove_at(i)
 			state.hired_talent_ids.erase(str(talent_id))
+			if is_leg:
+				state.reputation = maxi(0, state.reputation - 3)
 			return {"ok": true, "msg": "已解聘 %s。" % nm}
 	return {"ok": false, "msg": "未找到该员工。"}
 

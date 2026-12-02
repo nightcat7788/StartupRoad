@@ -63,6 +63,8 @@ static func buy_stock(state: GameState, stock_id: int, shares: int) -> Dictionar
 
 
 static func sell_stock(state: GameState, stock_id: int, shares: int) -> Dictionary:
+	if shares <= 0:
+		return {"ok": false, "msg": "卖出股数必须大于 0。"}
 	var st: Dictionary = get_stock(state, stock_id)
 	if st.is_empty():
 		return {"ok": false, "msg": "未找到该股票。"}
@@ -106,11 +108,15 @@ static func take_bank_loan(state: GameState, data: DataLoader, amount: int) -> D
 	var avail: int = max_bank_credit(state, data)
 	if amount > avail:
 		return {"ok": false, "msg": "中关村银行当前最高可授信额度为 ¥%d。" % avail}
+	var old_debt: int = state.debt
+	var old_rate: float = state.debt_monthly_rate
 	state.cash += amount
-	state.debt += amount
-	if state.debt_monthly_rate <= 0.001 or state.debt_monthly_rate > 0.01:
+	state.debt = old_debt + amount
+	if old_debt > 0 and old_rate > 0.0001:
+		state.debt_monthly_rate = (float(old_debt) * old_rate + float(amount) * 0.0065) / float(state.debt)
+	else:
 		state.debt_monthly_rate = 0.0065
-	return {"ok": true, "msg": "获批中关村银行科技发展贷 ¥%d（月息 0.65%%），资金已到账。" % amount}
+	return {"ok": true, "msg": "获批中关村银行科技发展贷 ¥%d（新综合月息 %.2f%%），资金已到账。" % [amount, state.debt_monthly_rate * 100.0]}
 
 
 static func ipo_requirements(state: GameState, data: DataLoader) -> Dictionary:

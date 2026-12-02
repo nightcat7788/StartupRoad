@@ -76,7 +76,16 @@ func _process(_delta: float) -> bool:
 		_main.call("_open_ui_panel", "ending")
 	elif _frame == 114:
 		_save_shot("12_ending_hof.png")
-		print("[PASS] Captured all 12 real OpenGL V2 Complete screenshots cleanly.")
+		# 额外抓取 2024 现代算力时代货架（实测 cat_17..20 现代科技图标在真实 UI 中的渲染！）
+		var st3: GameState = _main.get("state")
+		st3.year = 2024
+		st3.month = 6
+		st3.turn_index = (2024 - 1984) * 12 + 5
+		_main.get("_panels").set("_market_tab", 2)
+		_main.call("_open_ui_panel", "market")
+	elif _frame == 124:
+		_save_shot("13_modern_2024_catalog.png")
+		print("[PASS] Captured all 13 real OpenGL V2 Complete screenshots cleanly.")
 		quit(0)
 		return true
 	return false

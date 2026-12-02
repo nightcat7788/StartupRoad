@@ -82,9 +82,9 @@ static func resolve_lawsuit(state: GameState, lawsuit_id: int, strategy: String,
 		var kind: String = String(lw.get("kind", "plaintiff")) # plaintiff=我方维权起诉, defense=我方应诉
 		var claim: int = int(lw.get("claim_amount", 50000))
 		var opp: String = String(lw.get("opponent", "友商"))
-		state.active_lawsuits.remove_at(i)
 
 		if strategy == "settle":
+			state.active_lawsuits.remove_at(i)
 			if kind == "plaintiff":
 				var got: int = int(round(float(claim) * 0.48))
 				state.cash += got
@@ -96,10 +96,11 @@ static func resolve_lawsuit(state: GameState, lawsuit_id: int, strategy: String,
 				state.cash -= pay
 				return {"ok": true, "msg": "与 %s 达成庭外和解，赔付 ¥%d 结案止损。" % [opp, pay]}
 
-		# 聘请金牌律师强硬开庭
+		# 聘请金牌律师强硬开庭（必须先校验现金，禁止现金不足时删案！）
 		var lawyer_fee: int = 12000
 		if state.cash < lawyer_fee:
 			return {"ok": false, "msg": "聘请金牌律师团诉讼费需 ¥%d，现金不足。" % lawyer_fee}
+		state.active_lawsuits.remove_at(i)
 		state.cash -= lawyer_fee
 		var win_rate: float = 0.62 + (0.22 if state.legal_shield_active else 0.0) + clampf(float(state.reputation) / 400.0, 0.0, 0.14)
 		var won: bool = rng.randf() < win_rate
