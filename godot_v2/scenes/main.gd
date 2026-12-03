@@ -938,6 +938,8 @@ func _on_office_zone_clicked(zone_id: String) -> void:
 			_open_ui_panel("talent")
 		"boss":
 			_open_ui_panel("report")
+		"estate":
+			_open_ui_panel("estate")
 		"city_table":
 			_switch_main_view("city")
 
@@ -1119,6 +1121,7 @@ func _sync_all_views() -> void:
 
 	_refresh_guide_card()
 	_city_view.queue_redraw()
+	_office_view.refresh_drawer()
 	_office_view.queue_redraw()
 
 

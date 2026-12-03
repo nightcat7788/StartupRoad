@@ -979,16 +979,29 @@ static func render_staff_chat(
 	dlg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hv.add_child(dlg)
 
+	var loy_v: int = int(member.get("loyalty", 75))
 	var stat_h: HBoxContainer = HBoxContainer.new()
 	stat_h.add_theme_constant_override("separation", 14)
 	hv.add_child(stat_h)
-	stat_h.add_child(UiWidgets.make_label("技术 %d · 商务 %d · 忠诚 %d · 默契 %d/100" % [
-		int(member.get("tech_skill", 65)), int(member.get("biz_skill", 65)), int(member.get("loyalty", 75)), aff
+	stat_h.add_child(UiWidgets.make_label("技术 %d · 商务 %d" % [
+		int(member.get("tech_skill", 65)), int(member.get("biz_skill", 65))
 	], 12, ThemeFactory.COL_TEXT, true))
 	var sp_s: Control = Control.new()
 	sp_s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	stat_h.add_child(sp_s)
 	stat_h.add_child(UiWidgets.make_label("本月已互动（下月刷新）" if chatted else "本月可进行 1 次深度互动", 11, ThemeFactory.COL_MUTED if chatted else ThemeFactory.COL_GREEN_DARK, true))
+
+	# 忠诚度 & 默契度可视化进度条（清晰呈现 80 默契晋升创业合伙人目标）
+	var bars_h: HBoxContainer = HBoxContainer.new()
+	bars_h.add_theme_constant_override("separation", 16)
+	hv.add_child(bars_h)
+	var loy_bar: HBoxContainer = UiWidgets.make_stat_bar("忠诚度", loy_v, 100, ThemeFactory.COL_GREEN_DARK if loy_v >= 75 else (ThemeFactory.COL_AMBER_HOVER if loy_v >= 55 else ThemeFactory.COL_RED_DARK))
+	loy_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bars_h.add_child(loy_bar)
+	var aff_lbl: String = "合伙默契" if not is_partner else "合伙人★"
+	var aff_bar: HBoxContainer = UiWidgets.make_stat_bar(aff_lbl, aff, 80 if not is_partner else 100, ThemeFactory.COL_AMBER_HOVER if is_partner else ThemeFactory.COL_PRIMARY)
+	aff_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bars_h.add_child(aff_bar)
 
 	# 2x2 老板主动互动选项卡片（一屏全览无滚动）
 	var grid: GridContainer = GridContainer.new()
