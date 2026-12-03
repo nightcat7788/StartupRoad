@@ -129,7 +129,7 @@ static func get_prop_tex(prop_name: String) -> Texture2D:
 
 
 static func get_office_char_tex(char_key: String) -> Texture2D:
-	return _load_art("characters/%s.svg" % char_key)
+	return _load_art("characters/%s.png" % char_key)
 
 
 static func get_product_tex(category_id: int) -> Texture2D:

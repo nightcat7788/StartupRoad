@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://6ur53411hsbo"
-path="res://.godot/imported/char_guest_m.svg-3ba4f44fdaf8c334ed0f8d891812af9d.ctex"
+uid="uid://5jrpqc5i4l5m"
+path="res://.godot/imported/char_boss.png-36c6fc928f9cceeac67c0b03113a201f.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/art/characters/char_guest_m.svg"
-dest_files=["res://.godot/imported/char_guest_m.svg-3ba4f44fdaf8c334ed0f8d891812af9d.ctex"]
+source_file="res://assets/art/characters/char_boss.png"
+dest_files=["res://.godot/imported/char_boss.png-36c6fc928f9cceeac67c0b03113a201f.ctex"]
 
 [params]
 
@@ -32,6 +32,3 @@ process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
 detect_3d/compress_to=1
-svg/scale=1.0
-editor/scale_with_editor_scale=false
-editor/convert_colors_with_editor_theme=false

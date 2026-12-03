@@ -457,6 +457,7 @@ func _build_game_layer() -> void:
 	_office_view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_office_view.zone_clicked.connect(_on_office_zone_clicked)
 	_office_view.staff_clicked.connect(func(tid: int) -> void: _open_ui_panel("staff_chat", tid))
+	_office_view.staff_reassigned.connect(_on_office_staff_reassigned)
 	_game_layer.add_child(_office_view)
 
 	# 顶部悬浮行政级深海蓝金磨砂 HUD 栏
@@ -919,13 +920,22 @@ func _switch_main_view(v: String) -> void:
 	_city_view.visible = (v == "city")
 	_office_view.visible = (v == "office")
 	if _guide_wrap != null:
-		_guide_wrap.anchor_right = 0.67 if v == "office" else 1.0
+		_guide_wrap.anchor_right = 1.0
 	_refresh_hub_pills()
 	var target_ctrl: Control = _city_view if v == "city" else _office_view
 	target_ctrl.modulate.a = 0.0
 	var tw: Tween = target_ctrl.create_tween()
 	tw.tween_property(target_ctrl, "modulate:a", 1.0, 0.16)
 	_sync_all_views()
+
+
+func _on_office_staff_reassigned(tid: int, new_room: String) -> void:
+	if state == null:
+		return
+	var res: Dictionary = TalentSim.reassign_room(state, tid, new_room)
+	if bool(res.get("ok", false)):
+		_show_toast(String(res.get("msg", "调岗完成")))
+		_sync_all_views()
 
 
 func _on_office_zone_clicked(zone_id: String) -> void:
