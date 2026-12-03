@@ -3,10 +3,38 @@ extends RefCounted
 
 const ROLE_LABELS: Dictionary = {
 	"hq": "公司总部",
-	"store": "专卖门店",
-	"lab": "研发实验室",
-	"factory": "生产基地",
+	"store": "专卖卖场",
+	"lab": "研发中心",
+	"factory": "生产工厂",
 }
+
+
+static func sites_by_role(state: GameState, role: String) -> Array:
+	var out: Array = []
+	for s in state.owned_sites:
+		if String(s.get("role", "")) == role:
+			out.append(s)
+	return out
+
+
+static func max_rd_projects(state: GameState) -> int:
+	# 起步总部自带 1 间初创研发室；在中关村地图建【研发中心】扩充并行立项槽位（最高 4 项）
+	var slots: int = 1
+	for s in state.owned_sites:
+		if String(s.get("role", "")) == "lab":
+			slots += 1
+			if String(s.get("mode", "")) == "owned" or int(s.get("level", 1)) >= 3:
+				slots += 1
+	return clampi(slots, 1, 4)
+
+
+static func max_agency_slots(state: GameState) -> int:
+	# 起步总部展柜支持 4 款代理；在中关村地图开【专卖卖场】扩充货架柜位（最高 10 款）
+	var slots: int = 4
+	for s in state.owned_sites:
+		if String(s.get("role", "")) == "store":
+			slots += 2
+	return clampi(slots, 4, 10)
 
 
 static func get_site_by_landmark(state: GameState, landmark_id: int) -> Dictionary:

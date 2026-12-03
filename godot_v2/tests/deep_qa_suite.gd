@@ -95,6 +95,9 @@ func _test_exploit_and_boundary_guards(data: DataLoader) -> void:
 	_assert(bool(r1["ok"]), "R&D starts with extreme focus input")
 	var f1: Array = r1["project"]["focus"]
 	_assert(int(f1[0]) + int(f1[1]) + int(f1[2]) == 10 and int(f1[0]) >= 1 and int(f1[1]) >= 1 and int(f1[2]) >= 1, "Boundary: R&D focus [8,8,1] MUST normalize strictly to sum=10 (got %s)" % str(f1))
+	var r2_blocked: Dictionary = OperationsSim.start_project(st_rd, data, 1, "超槽测试", [4, 3, 3])
+	_assert(not bool(r2_blocked["ok"]), "Hub Rule: HQ alone caps parallel R&D at 1 slot until R&D Center is leased")
+	EstateSim.lease_landmark(st_rd, data, 2, "lab")
 	var r2: Dictionary = OperationsSim.start_project(st_rd, data, 1, "负权重测试", [-5, 99, -2])
 	_assert(bool(r2["ok"]), "R&D starts second project with negative/overflow focus input")
 	var f2: Array = r2["project"]["focus"]
@@ -491,6 +494,22 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 	st_cat.agencies.clear()
 	var sign_ret: Dictionary = MarketSim.sign_agency(st_cat, data, 58, 10)
 	_assert(not bool(sign_ret["ok"]), "Catalog Retirement: signing retired product is blocked")
+
+	# 12. 五大场所（卖场/研发中心/工厂）与工厂 OEM 硬件代工赚钱闭环
+	var st_fac: GameState = TurnEngine.create_new_game(data, "speculator", "华德制造集团", 198488)
+	st_fac.cash = 300000
+	_assert(st_fac.oem_contracts.size() == 3, "Factory OEM: 3 era hardware OEM contracts spawned at start")
+	var oem0_id: int = int(st_fac.oem_contracts[0]["id"])
+	var fail_oem: Dictionary = FactorySim.accept_oem_contract(st_fac, oem0_id)
+	_assert(not bool(fail_oem["ok"]), "Factory OEM: cannot accept OEM contract without owning/leasing a factory")
+	var lease_f: Dictionary = EstateSim.lease_landmark(st_fac, data, 3, "factory")
+	_assert(bool(lease_f["ok"]) and FactorySim.available_capacity(st_fac) >= 360, "Factory Hub: leasing factory unlocks >= 360 monthly capacity")
+	var cash_pre_oem: int = st_fac.cash
+	var ok_oem: Dictionary = FactorySim.accept_oem_contract(st_fac, oem0_id)
+	_assert(bool(ok_oem["ok"]) and st_fac.cash > cash_pre_oem and st_fac.total_oem_profit > 0 and st_fac.factory_used_this_month > 0, "Factory OEM: accepting contract earns profit and consumes monthly capacity")
+	_assert(EstateSim.max_agency_slots(st_fac) == 4, "Mall Hub: starter HQ provides 4 agency slots")
+	EstateSim.lease_landmark(st_fac, data, 0, "store")
+	_assert(EstateSim.max_agency_slots(st_fac) == 6, "Mall Hub: leasing dedicated store expands agency slots 4 -> 6")
 
 
 func _test_all_five_protagonists_43y_and_monte_carlo(data: DataLoader) -> void:

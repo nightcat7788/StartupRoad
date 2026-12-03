@@ -1025,3 +1025,170 @@ static func render_rival_interact(
 		var raid: String = String(ra["id"])
 		rb.pressed.connect(func() -> void: on_action.call(NpcEventSim.interact_with_rival(state, rival_id, raid), "fanfare"))
 		rvv.add_child(rb)
+
+
+# ==============================================================================
+# 10. 生产工厂 · 自有硬件量产车间与中关村硬件 OEM 代工中心
+# ==============================================================================
+static func render_factory(
+	box: VBoxContainer,
+	state: GameState,
+	_data: DataLoader,
+	on_action: Callable,
+	on_goto_map: Callable
+) -> void:
+	var factories: Array = EstateSim.sites_by_role(state, "factory")
+	var total_cap: int = EstateSim.total_factory_capacity(state)
+	var avail_cap: int = FactorySim.available_capacity(state)
+	var hw_mult: float = EstateSim.hardware_cost_multiplier(state)
+	var disc_pct: int = int(round((1.0 - hw_mult) * 100.0))
+
+	var krow: HBoxContainer = HBoxContainer.new()
+	krow.add_theme_constant_override("separation", 10)
+	box.add_child(krow)
+	krow.add_child(UiWidgets.make_kpi_tile("自有生产工厂", "%d 座生产基地" % factories.size(), ThemeFactory.COL_TEAL if not factories.is_empty() else ThemeFactory.COL_MUTED))
+	krow.add_child(UiWidgets.make_kpi_tile("本月空闲 / 总产能", "%d / %d 台" % [avail_cap, total_cap], ThemeFactory.COL_PRIMARY if avail_cap > 0 else ThemeFactory.COL_AMBER_HOVER))
+	krow.add_child(UiWidgets.make_kpi_tile("自有硬件制造成本", "直降 -%d%%" % disc_pct if disc_pct > 0 else "外协代工 1.0×", ThemeFactory.COL_GREEN_DARK if disc_pct > 0 else ThemeFactory.COL_TEXT_SUB))
+	krow.add_child(UiWidgets.make_kpi_tile("累计 OEM 代工净利", ThemeFactory.fmt_compact_money(state.total_oem_profit), ThemeFactory.COL_AMBER_HOVER))
+
+	# 工厂产线状态条或建厂引导
+	if total_cap <= 0:
+		var cta_c: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_TEAL, ThemeFactory.COL_PRIMARY_SOFT)
+		box.add_child(cta_c)
+		var ch: HBoxContainer = HBoxContainer.new()
+		ch.add_theme_constant_override("separation", 12)
+		cta_c.add_child(ch)
+		var cv: VBoxContainer = VBoxContainer.new()
+		cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cv.add_theme_constant_override("separation", 3)
+		ch.add_child(cv)
+		cv.add_child(UiWidgets.make_label("尚未在中关村开设自有【生产工厂】", 15, ThemeFactory.COL_TEXT, true))
+		var cd: Label = UiWidgets.make_label("前往【地图】点击任意写字楼或工业生产基地选择“开设生产工厂”，即可解锁高额月产能、自有硬件直降 -15%~-28% 成本，并直接承接下方高利润硬件 OEM 代工订单！", 12, ThemeFactory.COL_TEXT_SUB)
+		cd.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cv.add_child(cd)
+		var b_map: Button = UiWidgets.make_icon_button("去地图选址建厂 →", "estate", 168)
+		b_map.custom_minimum_size = Vector2(168, 42)
+		ThemeFactory.style_accent_button(b_map, ThemeFactory.COL_TEAL, ThemeFactory.COL_TEAL.lightened(0.1))
+		b_map.pressed.connect(on_goto_map)
+		ch.add_child(b_map)
+	else:
+		var cap_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_TEAL, ThemeFactory.COL_SURFACE_ALT)
+		box.add_child(cap_card)
+		var cap_v: VBoxContainer = VBoxContainer.new()
+		cap_v.add_theme_constant_override("separation", 6)
+		cap_card.add_child(cap_v)
+		var ch2: HBoxContainer = HBoxContainer.new()
+		cap_v.add_child(ch2)
+		var f_names: Array = []
+		for f in factories:
+			f_names.append("%s(Lv.%d)" % [String(f["name"]), int(f["level"])])
+		var flbl: Label = UiWidgets.make_label("在产基地：%s" % (" · ".join(f_names) if not f_names.is_empty() else "自有买断大楼附带产线"), 13, ThemeFactory.COL_TEXT, true)
+		flbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ch2.add_child(flbl)
+		var b_more: Button = Button.new()
+		b_more.text = "地图扩建工厂 →"
+		ThemeFactory.style_ghost_button(b_more, ThemeFactory.COL_TEAL, 8)
+		b_more.pressed.connect(on_goto_map)
+		ch2.add_child(b_more)
+		var util_pb: ProgressBar = ProgressBar.new()
+		util_pb.max_value = float(maxi(1, total_cap))
+		util_pb.value = float(state.factory_used_this_month)
+		util_pb.show_percentage = false
+		util_pb.custom_minimum_size = Vector2(0, 10)
+		util_pb.add_theme_stylebox_override("fill", ThemeFactory.make_box(ThemeFactory.COL_TEAL, Color(0, 0, 0, 0), 5, 0, 0, 0))
+		cap_v.add_child(util_pb)
+
+	# 双列核心车间：左【中关村硬件 OEM 代工委托大厅】 + 右【自有硬件量产排产】
+	var split: HBoxContainer = HBoxContainer.new()
+	split.add_theme_constant_override("separation", 12)
+	box.add_child(split)
+
+	var left_v: VBoxContainer = VBoxContainer.new()
+	left_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_v.add_theme_constant_override("separation", 8)
+	split.add_child(left_v)
+	left_v.add_child(UiWidgets.make_section_header("中关村硬件 OEM 代工订单（每月刷新）", "消耗当月工厂空闲产能为友商与院所代工硬件，直接赚取丰厚纯利润与声望"))
+
+	if state.oem_contracts.is_empty():
+		var e_oem: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
+		left_v.add_child(e_oem)
+		e_oem.add_child(UiWidgets.make_label("本月硬件代工委托已全部承接完毕，推进下一月将刷新全新 OEM 订单！", 12, ThemeFactory.COL_MUTED))
+	else:
+		for c in state.oem_contracts:
+			var cid_o: int = int(c["id"])
+			var units: int = int(c["units"])
+			var prof: int = int(c["total_profit"])
+			var oc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_SURFACE)
+			left_v.add_child(oc)
+			var oh: HBoxContainer = HBoxContainer.new()
+			oh.add_theme_constant_override("separation", 10)
+			oc.add_child(oh)
+			oh.add_child(UiWidgets.make_product_thumb(int(c.get("category_id", 15)), 48, ThemeFactory.COL_AMBER_SOFT))
+			var ov: VBoxContainer = VBoxContainer.new()
+			ov.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			ov.add_theme_constant_override("separation", 3)
+			oh.add_child(ov)
+			ov.add_child(UiWidgets.make_label(String(c["item_name"]), 14, ThemeFactory.COL_TEXT, true))
+			ov.add_child(UiWidgets.make_label("委托方：%s · 需产能 %d 台 · ¥%d/台" % [String(c["client_name"]), units, int(c["fee_per_unit"])], 11, ThemeFactory.COL_MUTED))
+			ov.add_child(UiWidgets.make_label("净赚加工费 %s · 声望 +%d" % [ThemeFactory.fmt_money(prof), int(c["rep_gain"])], 12, ThemeFactory.COL_GREEN_DARK, true))
+			var b_acc: Button = Button.new()
+			b_acc.text = "接单赚 %s" % ThemeFactory.fmt_compact_money(prof)
+			b_acc.custom_minimum_size = Vector2(126, 38)
+			if total_cap > 0 and avail_cap >= units:
+				ThemeFactory.style_accent_button(b_acc, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
+			else:
+				ThemeFactory.style_ghost_button(b_acc, ThemeFactory.COL_MUTED)
+			b_acc.pressed.connect(func() -> void: on_action.call(FactorySim.accept_oem_contract(state, cid_o), "cash"))
+			oh.add_child(b_acc)
+
+	var right_v: VBoxContainer = VBoxContainer.new()
+	right_v.custom_minimum_size = Vector2(400, 0)
+	right_v.add_theme_constant_override("separation", 8)
+	split.add_child(right_v)
+	right_v.add_child(UiWidgets.make_section_header("自有硬件产品排产车间", "将【研发中心】自研的硬件新品送入自有工厂低成本批量生产"))
+
+	var hw_prods: Array = []
+	for op in state.own_products:
+		if String(op.get("kind", "software")) == "hardware":
+			hw_prods.append(op)
+	if hw_prods.is_empty():
+		var e_hw: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
+		right_v.add_child(e_hw)
+		var ehv: VBoxContainer = VBoxContainer.new()
+		ehv.add_theme_constant_override("separation", 4)
+		e_hw.add_child(ehv)
+		ehv.add_child(UiWidgets.make_label("暂无自有硬件自研产品", 13, ThemeFactory.COL_TEXT, true))
+		var ehd: Label = UiWidgets.make_label("前往【研发中心】立项硬件赛道（如软盘驱动器、显卡、汉卡、主板、CPU 或 AI 算力卡）上市后，即可在此由自有工厂低成本量产，同时可先承接左侧 OEM 硬件代工稳定盈利！", 12, ThemeFactory.COL_MUTED)
+		ehd.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ehv.add_child(ehd)
+	else:
+		for hp in hw_prods:
+			var hpid: int = int(hp["id"])
+			var eff_c: int = maxi(40, int(round(float(int(hp.get("unit_cost", 200))) * hw_mult)))
+			var hc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_SURFACE)
+			right_v.add_child(hc)
+			var hv: VBoxContainer = VBoxContainer.new()
+			hv.add_theme_constant_override("separation", 6)
+			hc.add_child(hv)
+			var hh: HBoxContainer = HBoxContainer.new()
+			hh.add_theme_constant_override("separation", 8)
+			hv.add_child(hh)
+			hh.add_child(UiWidgets.make_product_thumb(int(hp.get("category_id", 15)), 42, ThemeFactory.COL_PRIMARY_SOFT))
+			var htv: VBoxContainer = VBoxContainer.new()
+			htv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			hh.add_child(htv)
+			htv.add_child(UiWidgets.make_label("%s（%d分）" % [String(hp["name"]), int(hp["weighted_score"])], 13, ThemeFactory.COL_TEXT, true))
+			htv.add_child(UiWidgets.make_label("库存 %d · 工厂单价 ¥%d → 售价 ¥%d" % [int(hp["stock"]), eff_c, int(hp["sell_price"])], 11, ThemeFactory.COL_MUTED))
+			var hbr: HBoxContainer = HBoxContainer.new()
+			hbr.add_theme_constant_override("separation", 8)
+			hv.add_child(hbr)
+			var b120: Button = Button.new()
+			b120.text = "工厂排产 +120"
+			ThemeFactory.style_accent_button(b120, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
+			b120.pressed.connect(func() -> void: on_action.call(FactorySim.produce_own_hardware(state, hpid, 120), "cash"))
+			hbr.add_child(b120)
+			var b240: Button = Button.new()
+			b240.text = "批量排产 +240"
+			ThemeFactory.style_ghost_button(b240, ThemeFactory.COL_TEAL)
+			b240.pressed.connect(func() -> void: on_action.call(FactorySim.produce_own_hardware(state, hpid, 240), "cash"))
+			hbr.add_child(b240)

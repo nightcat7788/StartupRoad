@@ -143,7 +143,15 @@ func _process(_delta: float) -> bool:
 		_main.call("_open_ui_panel", "rival_interact", rid_show)
 	elif _frame == 182:
 		_save_shot("20_rival_ceo_diplomacy.png")
-		print("[PASS] Captured all 20 real OpenGL V2 Full-NPC screenshots cleanly.")
+		# 21. 生产工厂 · 自有硬件量产与 OEM 硬件代工中心（先租 1 座生产工厂以展示完整产线+接单态）
+		var st8: GameState = _main.get("state")
+		var dt8: DataLoader = _main.get("data")
+		st8.cash = maxi(st8.cash, 200000)
+		EstateSim.lease_landmark(st8, dt8, 3, "factory")
+		_main.call("_open_ui_panel", "factory")
+	elif _frame == 190:
+		_save_shot("21_factory_oem_hub.png")
+		print("[PASS] Captured all 21 real OpenGL V2 5-Hub screenshots cleanly.")
 		quit(0)
 		return true
 	return false

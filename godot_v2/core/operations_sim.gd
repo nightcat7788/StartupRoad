@@ -22,8 +22,9 @@ static func start_project(
 	var cat: Dictionary = data.categories_by_id[category_id]
 	if int(cat.get("unlock_month", 0)) > state.turn_index:
 		return {"ok": false, "msg": "该品类尚未解锁（需第 %d 月）。" % int(cat.get("unlock_month", 0))}
-	if state.active_projects.size() >= 3:
-		return {"ok": false, "msg": "同时在研项目最多 3 个，请先完成现有立项。"}
+	var max_slots: int = EstateSim.max_rd_projects(state)
+	if state.active_projects.size() >= max_slots:
+		return {"ok": false, "msg": "当前研发中心并行槽位已满（%d/%d），请前往【地图】租建独立【研发中心】扩充实验室！" % [state.active_projects.size(), max_slots]}
 	var lab_info: Dictionary = TalentSim.room_power(state, "lab")
 	if int(lab_info.get("count", 0)) <= 0:
 		return {"ok": false, "msg": "研发实验室暂无技术人员，请先在人才市场招募研发人才！"}

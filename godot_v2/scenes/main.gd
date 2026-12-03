@@ -31,6 +31,7 @@ var _btn_mute: Button = null
 var _btn_bgm: Button = null
 var _btn_market: Button = null
 var _btn_research: Button = null
+var _btn_factory: Button = null
 var _btn_talent: Button = null
 var _btn_stocks: Button = null
 var _btn_rivalry: Button = null
@@ -87,6 +88,25 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif kc == KEY_TAB and not _panels.visible:
 		_switch_main_view("office" if active_view == "city" else "city")
+		get_viewport().set_input_as_handled()
+	elif kc == KEY_1:
+		if _panels.visible:
+			_panels.close_panel()
+		_switch_main_view("city")
+		get_viewport().set_input_as_handled()
+	elif kc == KEY_2:
+		if _panels.visible:
+			_panels.close_panel()
+		_switch_main_view("office")
+		get_viewport().set_input_as_handled()
+	elif kc == KEY_3:
+		_open_ui_panel("market")
+		get_viewport().set_input_as_handled()
+	elif kc == KEY_4:
+		_open_ui_panel("research")
+		get_viewport().set_input_as_handled()
+	elif kc == KEY_5:
+		_open_ui_panel("factory")
 		get_viewport().set_input_as_handled()
 	elif kc == KEY_SPACE and not _panels.visible:
 		if event.shift_pressed:
@@ -384,7 +404,7 @@ func _build_game_layer() -> void:
 	stat_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_GLASS, ThemeFactory.COL_BORDER_LIGHT, 14, 1, 18, 8, 8))
 	top_row.add_child(stat_pill)
 	var shb: HBoxContainer = HBoxContainer.new()
-	shb.add_theme_constant_override("separation", 22)
+	shb.add_theme_constant_override("separation", 14)
 	shb.alignment = BoxContainer.ALIGNMENT_CENTER
 	stat_pill.add_child(shb)
 
@@ -410,23 +430,46 @@ func _build_game_layer() -> void:
 	_lbl_rep = UiWidgets.make_label("声望 14 · Lv.1总部", 13, ThemeFactory.COL_TEXT_SUB, true)
 	shb.add_child(_lbl_rep)
 
-	# 右上：双主视图热切换胶囊 + 存档
+	# 右上：五大实业核心场所主导航（地图 · 公司 · 卖场 · 研发中心 · 工厂，快捷键 1–5）
 	var sw_pill: PanelContainer = PanelContainer.new()
 	sw_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_GLASS, ThemeFactory.COL_BORDER_LIGHT, 22, 1, 6, 5, 8))
 	top_row.add_child(sw_pill)
 	var swh: HBoxContainer = HBoxContainer.new()
-	swh.add_theme_constant_override("separation", 4)
+	swh.add_theme_constant_override("separation", 3)
 	sw_pill.add_child(swh)
 
-	_btn_city = UiWidgets.make_icon_button("中关村沙盘", "estate")
-	_btn_city.tooltip_text = "切换至中关村实景沙盘 (Tab)"
-	_btn_city.pressed.connect(func() -> void: _switch_main_view("city"))
+	_btn_city = UiWidgets.make_icon_button("地图", "estate")
+	_btn_city.tooltip_text = "中关村实景大地图：选址租买卖场、研发中心与工厂 (1 / Tab)"
+	_btn_city.pressed.connect(func() -> void:
+		if _panels.visible:
+			_panels.close_panel()
+		_switch_main_view("city")
+	)
 	swh.add_child(_btn_city)
 
-	_btn_office = UiWidgets.make_icon_button("公司实景", "dashboard")
-	_btn_office.tooltip_text = "切换至公司内部实景，点击员工头像可直接交谈 (Tab)"
-	_btn_office.pressed.connect(func() -> void: _switch_main_view("office"))
+	_btn_office = UiWidgets.make_icon_button("公司", "dashboard")
+	_btn_office.tooltip_text = "公司总部实景：点击员工头像一对一交谈派任务 (2 / Tab)"
+	_btn_office.pressed.connect(func() -> void:
+		if _panels.visible:
+			_panels.close_panel()
+		_switch_main_view("office")
+	)
 	swh.add_child(_btn_office)
+
+	_btn_market = UiWidgets.make_icon_button("卖场", "market")
+	_btn_market.tooltip_text = "中关村卖场商城：在售货架、广宣投放、招标大单与代理大厅 (3)"
+	_btn_market.pressed.connect(func() -> void: _open_ui_panel("market"))
+	swh.add_child(_btn_market)
+
+	_btn_research = UiWidgets.make_icon_button("研发中心", "research")
+	_btn_research.tooltip_text = "自研产品研发中心：并行研发槽位与三维权重工坊 (4)"
+	_btn_research.pressed.connect(func() -> void: _open_ui_panel("research"))
+	swh.add_child(_btn_research)
+
+	_btn_factory = UiWidgets.make_icon_button("工厂", "factory")
+	_btn_factory.tooltip_text = "生产工厂：自有硬件低成本量产与承接中关村 OEM 硬件代工赚钱 (5)"
+	_btn_factory.pressed.connect(func() -> void: _open_ui_panel("factory"))
+	swh.add_child(_btn_factory)
 
 	var save_pill: PanelContainer = PanelContainer.new()
 	save_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_GLASS, ThemeFactory.COL_BORDER_LIGHT, 14, 1, 6, 5, 8))
@@ -491,49 +534,37 @@ func _build_game_layer() -> void:
 	dhb.add_theme_constant_override("separation", 6)
 	dock.add_child(dhb)
 
-	_btn_market = UiWidgets.make_icon_button("代理订单", "market", 94)
-	_btn_market.tooltip_text = "在售货架、广宣投放、大客户招标与 100 款历史货架"
-	ThemeFactory.style_ghost_button(_btn_market, ThemeFactory.COL_GREEN_DARK, 10)
-	_btn_market.pressed.connect(func() -> void: _open_ui_panel("market"))
-	dhb.add_child(_btn_market)
+	var b_est: Button = UiWidgets.make_icon_button("地标房产", "estate", 96)
+	b_est.tooltip_text = "14 座中关村写字楼、卖场、研发中心与工厂分布总览"
+	ThemeFactory.style_ghost_button(b_est, ThemeFactory.COL_TEAL, 10)
+	b_est.pressed.connect(func() -> void: _open_ui_panel("estate"))
+	dhb.add_child(b_est)
 
-	_btn_research = UiWidgets.make_icon_button("三维研发", "research", 94)
-	_btn_research.tooltip_text = "20 大软硬件赛道实时市场容量与三维权重立项工坊"
-	ThemeFactory.style_ghost_button(_btn_research, ThemeFactory.COL_PRIMARY, 10)
-	_btn_research.pressed.connect(func() -> void: _open_ui_panel("research"))
-	dhb.add_child(_btn_research)
-
-	_btn_talent = UiWidgets.make_icon_button("传奇人才", "talent", 94)
+	_btn_talent = UiWidgets.make_icon_button("传奇人才", "talent", 98)
 	_btn_talent.tooltip_text = "团队管理、海淀招聘会与传奇名将招募/互动"
 	ThemeFactory.style_ghost_button(_btn_talent, ThemeFactory.COL_PURPLE, 10)
 	_btn_talent.pressed.connect(func() -> void: _open_ui_panel("talent"))
 	dhb.add_child(_btn_talent)
 
-	var b_est: Button = UiWidgets.make_icon_button("地标楼", "estate", 84)
-	b_est.tooltip_text = "14 座中关村写字楼与生产基地工厂总览"
-	ThemeFactory.style_ghost_button(b_est, ThemeFactory.COL_TEAL, 10)
-	b_est.pressed.connect(func() -> void: _open_ui_panel("estate"))
-	dhb.add_child(b_est)
-
-	_btn_stocks = UiWidgets.make_icon_button("科创股市", "finance", 92)
+	_btn_stocks = UiWidgets.make_icon_button("科创股市", "finance", 96)
 	_btn_stocks.tooltip_text = "20 只行业联动科技股、银行信贷与敲钟 IPO"
 	ThemeFactory.style_ghost_button(_btn_stocks, ThemeFactory.COL_RED_DARK, 10)
 	_btn_stocks.pressed.connect(func() -> void: _open_ui_panel("stocks"))
 	dhb.add_child(_btn_stocks)
 
-	_btn_rivalry = UiWidgets.make_icon_button("商战法务", "projects", 92)
+	_btn_rivalry = UiWidgets.make_icon_button("商战法务", "projects", 96)
 	_btn_rivalry.tooltip_text = "商业情报、海淀法院诉讼与 30 家友商掌门谈判"
 	ThemeFactory.style_ghost_button(_btn_rivalry, ThemeFactory.COL_AMBER_HOVER, 10)
 	_btn_rivalry.pressed.connect(func() -> void: _open_ui_panel("rivalry"))
 	dhb.add_child(_btn_rivalry)
 
-	_btn_newspaper = UiWidgets.make_icon_button("中关村商报", "news", 100)
+	_btn_newspaper = UiWidgets.make_icon_button("中关村商报", "news", 104)
 	_btn_newspaper.tooltip_text = "每月《中关村商报》头条、热销榜与股市龙虎榜 (快捷键 N)"
 	ThemeFactory.style_ghost_button(_btn_newspaper, Color("#991B1B"), 10)
 	_btn_newspaper.pressed.connect(func() -> void: _open_ui_panel("newspaper"))
 	dhb.add_child(_btn_newspaper)
 
-	var b_rep: Button = UiWidgets.make_icon_button("总裁看板", "report", 92)
+	var b_rep: Button = UiWidgets.make_icon_button("总裁看板", "report", 96)
 	b_rep.tooltip_text = "现金流趋势图、中关村 31 强排名、峰会荣誉柜与成就"
 	ThemeFactory.style_ghost_button(b_rep, ThemeFactory.COL_PRIMARY, 10)
 	b_rep.pressed.connect(func() -> void: _open_ui_panel("report"))
@@ -577,6 +608,7 @@ func _build_game_layer() -> void:
 	)
 	_panels.panel_closed.connect(func() -> void:
 		_city_view.set_selected_landmark(-1)
+		_refresh_hub_pills()
 		_refresh_guide_card()
 	)
 	modal_layer.add_child(_panels)
@@ -590,8 +622,18 @@ func _open_ui_panel(pid: String, arg: int = -1) -> void:
 	if _guide_card != null:
 		_guide_card.visible = false
 	_panels.open_panel(pid, arg)
+	_refresh_hub_pills()
 	if pid == "newspaper" and _btn_newspaper != null:
 		_btn_newspaper.text = "中关村商报"
+
+
+func _refresh_hub_pills() -> void:
+	var cur_p: String = String(_panels.get("_current_panel")) if (_panels != null and _panels.visible) else ""
+	ThemeFactory.style_pill_tab(_btn_city, cur_p.is_empty() and active_view == "city")
+	ThemeFactory.style_pill_tab(_btn_office, cur_p.is_empty() and active_view == "office")
+	ThemeFactory.style_pill_tab(_btn_market, cur_p == "market")
+	ThemeFactory.style_pill_tab(_btn_research, cur_p == "research")
+	ThemeFactory.style_pill_tab(_btn_factory, cur_p == "factory")
 
 
 func _on_save_slot(slot: int) -> void:
@@ -682,8 +724,7 @@ func _switch_main_view(v: String) -> void:
 	_office_view.clear_floaters()
 	_city_view.visible = (v == "city")
 	_office_view.visible = (v == "office")
-	ThemeFactory.style_pill_tab(_btn_city, v == "city")
-	ThemeFactory.style_pill_tab(_btn_office, v == "office")
+	_refresh_hub_pills()
 	var target_ctrl: Control = _city_view if v == "city" else _office_view
 	target_ctrl.modulate.a = 0.0
 	var tw: Tween = target_ctrl.create_tween()
@@ -833,13 +874,17 @@ func _sync_all_views() -> void:
 	_lbl_debt.text = ThemeFactory.fmt_compact_money(state.debt)
 	_lbl_rep.text = "声望 %d · %s" % [state.reputation, "已上市" if state.ipo_completed else "Lv.%d总部" % state.office_tier]
 
-	_btn_market.text = "代理订单 (%d)" % state.pending_orders.size() if not state.pending_orders.is_empty() else "代理订单"
-	_btn_research.text = "三维研发 (%d)" % state.active_projects.size() if not state.active_projects.is_empty() else "三维研发"
+	_btn_market.text = "卖场(%d)" % state.pending_orders.size() if not state.pending_orders.is_empty() else "卖场"
+	_btn_research.text = "研发(%d)" % state.active_projects.size() if not state.active_projects.is_empty() else "研发中心"
+	if _btn_factory != null:
+		var fcap_now: int = EstateSim.total_factory_capacity(state)
+		_btn_factory.text = "工厂(%d)" % state.oem_contracts.size() if (fcap_now > 0 and not state.oem_contracts.is_empty()) else "工厂"
 	_btn_talent.text = "传奇人才 (%d)" % state.staff.size()
 	if _btn_rivalry != null:
 		_btn_rivalry.text = "商战法务 (%d)" % state.active_lawsuits.size() if not state.active_lawsuits.is_empty() else "商战法务"
 	if _btn_newspaper != null:
 		_btn_newspaper.text = "商报 ●" if state.newspaper_unread else "中关村商报"
+	_refresh_hub_pills()
 	if _audio != null:
 		_audio.set_era_year(state.year)
 

@@ -144,8 +144,9 @@ static func sign_agency(state: GameState, data: DataLoader, pid: int, initial_qt
 	for ag in state.agencies:
 		if int(ag.get("pid", -1)) == pid:
 			return {"ok": false, "msg": "您已代理该产品，可直接进货或调价。"}
-	if state.agencies.size() >= 6:
-		return {"ok": false, "msg": "同时代理产品上限为 6 款，请聚焦畅销品。"}
+	var max_ag: int = EstateSim.max_agency_slots(state)
+	if state.agencies.size() >= max_ag:
+		return {"ok": false, "msg": "当前卖场代理柜位已满（%d/%d），请前往【地图】开设更多【专卖卖场】扩充货架！" % [state.agencies.size(), max_ag]}
 	var sign_fee: int = int(p.get("sign_fee", 5000))
 	var cost_price: int = int(p.get("cost_price", 600))
 	var qty: int = maxi(10, initial_qty)

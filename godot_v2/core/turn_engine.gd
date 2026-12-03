@@ -58,6 +58,7 @@ static func create_new_game(
 	var init_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	init_rng.seed = seed_val + 909
 	NpcEventSim.refresh_generic_candidates(st, init_rng)
+	FactorySim.spawn_monthly_oem_contracts(st, data, init_rng)
 	return st
 
 
@@ -116,7 +117,9 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		"text": "工资 ¥%d + 房租 ¥%d + 广宣 ¥%d + 利息/法务 ¥%d = -¥%d" % [payroll, rent, ad_spend, interest + shield_cost, fixed_cost],
 	})
 
-	# 5. 全国 20 品类市场容量演进、员工忠诚/成长/NPC 互动、30 家 AI 竞品与抢地演进
+	# 5. 全国 20 品类市场容量演进、工厂产能复位与新月 OEM 代工池刷新、员工与 AI 演进
+	state.factory_used_this_month = 0
+	FactorySim.spawn_monthly_oem_contracts(state, data, rng)
 	MarketSim.step_category_markets(state, data, rng)
 	TalentSim.settle_monthly_loyalty(state, rng, events)
 	NpcEventSim.step_monthly_growth_and_events(state, rng, events)

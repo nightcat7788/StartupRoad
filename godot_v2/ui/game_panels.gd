@@ -210,11 +210,18 @@ func refresh() -> void:
 			_set_modal_header("中关村地产与 14 座地标写字楼", "租入高流量写字楼扩大销售容量，或买断整栋大楼永久免月租并大幅提升声望", "estate")
 			_render_estate_overview()
 		"market":
-			_set_modal_header("代理货架、在售管理与大客户招标", "签约横跨 1984–2026 的 100 款时代货架（1.0× 进价 / 1.5× 零售），承接高校与部委大单", "market")
+			_set_modal_header("中关村卖场 · 商城货架、广宣与代理签约大厅", "卖场规模决定月零售吞吐量与代理柜位上限 · 按年份陆续解锁 100 款时代货架、到点自动退市", "market")
 			_render_market_panel()
 		"research":
-			_set_modal_header("研发实验室 · 20 品类三维权重工坊", "匹配原版 1996 与现代赛道三维权重（总和=10）打造高分王牌自研产品", "research")
+			_set_modal_header("研发中心 · 20 品类三维权重立项工坊", "自研产品依托研发中心并行槽位与团队实力 · 租建独立研发中心可扩充至 4 条并行研发线", "research")
 			_render_research_panel()
+		"factory":
+			_set_modal_header("生产工厂 · 硬件制造基地与 OEM 代工中心", "自有工厂可大幅降低硬件制造成本（-15%~-28%），并承接中关村硬件代工（OEM）订单创收", "factory")
+			V2Panels.render_factory(
+				_modal_body, state, data,
+				func(res: Dictionary, sk: String) -> void: _notify(res, sk),
+				func() -> void: close_panel()
+			)
 		"talent":
 			_set_modal_header("中关村传奇人才市场与团队管理", "直招在野名将或高薪挖角友商核心，留意低忠诚神将及时加薪稳军心", "talent")
 			_render_talent_panel()
@@ -377,19 +384,19 @@ func _render_landmark_drawer(lm_id: int) -> void:
 
 	if site.is_empty():
 		_drawer_body.add_child(UiWidgets.make_label("选择入驻经营方案", 14, ThemeFactory.COL_TEXT, true))
-		var b_store: Button = UiWidgets.make_icon_button("租入开设【专卖门店】（首付 %s）" % ThemeFactory.fmt_money(int(lm["monthly_rent"]) * 2), "market")
+		var b_store: Button = UiWidgets.make_icon_button("租入开设【专卖卖场】（货架+2 · 首付 %s）" % ThemeFactory.fmt_money(int(lm["monthly_rent"]) * 2), "market")
 		b_store.custom_minimum_size = Vector2(0, 38)
 		ThemeFactory.style_accent_button(b_store, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
 		b_store.pressed.connect(func() -> void: _notify(EstateSim.lease_landmark(state, data, lm_id, "store")))
 		_drawer_body.add_child(b_store)
 
-		var b_lab: Button = UiWidgets.make_icon_button("租入开设【研发实验室】（研发提速 +16%）", "research")
+		var b_lab: Button = UiWidgets.make_icon_button("租入开设【研发中心】（并行槽位+1 · 提速+16%）", "research")
 		b_lab.custom_minimum_size = Vector2(0, 38)
 		ThemeFactory.style_accent_button(b_lab, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
 		b_lab.pressed.connect(func() -> void: _notify(EstateSim.lease_landmark(state, data, lm_id, "lab")))
 		_drawer_body.add_child(b_lab)
 
-		var b_fac: Button = UiWidgets.make_icon_button("租入开设【生产基地/工厂】（硬件降本 -15%+）", "projects")
+		var b_fac: Button = UiWidgets.make_icon_button("租入开设【生产工厂】（硬件降本 & 接OEM代工）", "factory")
 		b_fac.custom_minimum_size = Vector2(0, 38)
 		ThemeFactory.style_accent_button(b_fac, ThemeFactory.COL_TEAL, ThemeFactory.COL_TEAL.lightened(0.1))
 		b_fac.pressed.connect(func() -> void: _notify(EstateSim.lease_landmark(state, data, lm_id, "factory")))
@@ -501,6 +508,26 @@ func _render_estate_overview() -> void:
 # 2. 代理市场、货架与订单面板（双栏现代卡片）
 # ==============================================================================
 func _render_market_panel() -> void:
+	# 卖场场所规模与柜位状态条
+	var stores: Array = EstateSim.sites_by_role(state, "store")
+	var mall_bar: PanelContainer = PanelContainer.new()
+	mall_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN.lightened(0.35), 10, 1, 12, 6))
+	_modal_body.add_child(mall_bar)
+	var mhb: HBoxContainer = HBoxContainer.new()
+	mhb.add_theme_constant_override("separation", 12)
+	mall_bar.add_child(mhb)
+	var ml_info: Label = UiWidgets.make_label("卖场规模：%d 座专卖卖场（含总部展柜） · 月零售吞吐 %d 台 · 代理柜位 %d / %d 款" % [
+		stores.size(), EstateSim.total_store_capacity(state), state.agencies.size(), EstateSim.max_agency_slots(state)
+	], 12, ThemeFactory.COL_GREEN_DARK, true)
+	ml_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mhb.add_child(ml_info)
+	var b_add_mall: Button = Button.new()
+	b_add_mall.text = "地图扩建卖场 →"
+	b_add_mall.custom_minimum_size = Vector2(116, 26)
+	ThemeFactory.style_ghost_button(b_add_mall, ThemeFactory.COL_GREEN_DARK, 8)
+	b_add_mall.pressed.connect(func() -> void: close_panel())
+	mhb.add_child(b_add_mall)
+
 	var tab_bar: PanelContainer = PanelContainer.new()
 	tab_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_BORDER_LIGHT, 20, 1, 6, 4))
 	_modal_body.add_child(tab_bar)
@@ -807,10 +834,12 @@ func _render_research_panel() -> void:
 	var krow: HBoxContainer = HBoxContainer.new()
 	krow.add_theme_constant_override("separation", 12)
 	_modal_body.add_child(krow)
-	krow.add_child(UiWidgets.make_kpi_tile("研发室团队", "%d 名工程师" % int(lab["count"]), ThemeFactory.COL_PRIMARY))
-	krow.add_child(UiWidgets.make_kpi_tile("平均技术实力", "%.0f 分" % float(lab["avg_tech"]), ThemeFactory.COL_TEXT))
+	var labs: Array = EstateSim.sites_by_role(state, "lab")
+	var max_rd: int = EstateSim.max_rd_projects(state)
+	krow.add_child(UiWidgets.make_kpi_tile("研发中心据点", "%d 座独立中心" % labs.size() if not labs.is_empty() else "总部初创研发间", ThemeFactory.COL_TEAL if not labs.is_empty() else ThemeFactory.COL_MUTED))
+	krow.add_child(UiWidgets.make_kpi_tile("研发团队 / 均分", "%d 人 · %.0f 分" % [int(lab["count"]), float(lab["avg_tech"])], ThemeFactory.COL_PRIMARY))
 	krow.add_child(UiWidgets.make_kpi_tile("研发提速加成", "+%d%%" % int(round(EstateSim.total_rd_bonus(state) * 100.0)), ThemeFactory.COL_GREEN_DARK))
-	krow.add_child(UiWidgets.make_kpi_tile("在研队列", "%d / 3 项" % state.active_projects.size(), ThemeFactory.COL_PURPLE))
+	krow.add_child(UiWidgets.make_kpi_tile("并行研发槽位", "%d / %d 项" % [state.active_projects.size(), max_rd], ThemeFactory.COL_PURPLE))
 
 	for proj in state.active_projects:
 		var pc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_SOFT)

@@ -29,6 +29,7 @@ var next_order_id: int = 1
 var next_lawsuit_id: int = 1
 var next_rival_prod_id: int = 1
 var next_generic_talent_id: int = 10001
+var next_oem_id: int = 1
 
 var owned_sites: Array = []
 var staff: Array = []
@@ -46,6 +47,9 @@ var pending_npc_event: Dictionary = {}
 var npc_events_resolved: int = 0
 var newspapers: Array = []
 var newspaper_unread: bool = false
+var oem_contracts: Array = []
+var factory_used_this_month: int = 0
+var total_oem_profit: int = 0
 var history: Array = []
 var last_turn_events: Array = []
 var last_month_summary: Dictionary = {}
@@ -142,6 +146,7 @@ func to_dict() -> Dictionary:
 		"next_lawsuit_id": next_lawsuit_id,
 		"next_rival_prod_id": next_rival_prod_id,
 		"next_generic_talent_id": next_generic_talent_id,
+		"next_oem_id": next_oem_id,
 		"owned_sites": owned_sites.duplicate(true),
 		"staff": staff.duplicate(true),
 		"hired_talent_ids": hired_talent_ids.duplicate(true),
@@ -158,6 +163,9 @@ func to_dict() -> Dictionary:
 		"npc_events_resolved": npc_events_resolved,
 		"newspapers": newspapers.duplicate(true),
 		"newspaper_unread": newspaper_unread,
+		"oem_contracts": oem_contracts.duplicate(true),
+		"factory_used_this_month": factory_used_this_month,
+		"total_oem_profit": total_oem_profit,
 		"history": history.duplicate(true),
 		"last_turn_events": last_turn_events.duplicate(true),
 		"last_month_summary": last_month_summary.duplicate(true),
@@ -209,6 +217,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.next_lawsuit_id = int(d.get("next_lawsuit_id", 1))
 	st.next_rival_prod_id = int(d.get("next_rival_prod_id", 1))
 	st.next_generic_talent_id = int(d.get("next_generic_talent_id", 10001))
+	st.next_oem_id = int(d.get("next_oem_id", 1))
 	st.owned_sites = (d.get("owned_sites", []) as Array).duplicate(true)
 	st.staff = (d.get("staff", []) as Array).duplicate(true)
 	st.hired_talent_ids = (d.get("hired_talent_ids", {}) as Dictionary).duplicate(true)
@@ -225,6 +234,9 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.npc_events_resolved = int(d.get("npc_events_resolved", 0))
 	st.newspapers = (d.get("newspapers", []) as Array).duplicate(true)
 	st.newspaper_unread = bool(d.get("newspaper_unread", false))
+	st.oem_contracts = (d.get("oem_contracts", []) as Array).duplicate(true)
+	st.factory_used_this_month = int(d.get("factory_used_this_month", 0))
+	st.total_oem_profit = int(d.get("total_oem_profit", 0))
 	st.history = (d.get("history", []) as Array).duplicate(true)
 	st.last_turn_events = (d.get("last_turn_events", []) as Array).duplicate(true)
 	st.last_month_summary = (d.get("last_month_summary", {}) as Dictionary).duplicate(true)

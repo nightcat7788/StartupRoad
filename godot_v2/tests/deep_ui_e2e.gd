@@ -227,6 +227,12 @@ func _process(_delta: float) -> bool:
 				_assert(int(st_np.rivals[0].get("relation", 0)) >= 30, "Rival Diplomacy modal: clicking befriend improves relation")
 			_send_key(KEY_ESCAPE)
 
+		# 验证顶部五大场所快捷键 5 打开工厂面板并能切回 1 地图
+		_send_key(KEY_5)
+		_assert(bool(_main.get("_panels").visible) and String(_main.get("_panels").get("_current_panel")) == "factory", "Top 5-Hub: key 5 opens Factory OEM panel")
+		_send_key(KEY_1)
+		_assert(not bool(_main.get("_panels").visible) and String(_main.get("active_view")) == "city", "Top 5-Hub: key 1 returns cleanly to City Map")
+
 		# 验证 +3月 智能季推按钮存在并能正常连推（遇事自动停）
 		var m_before: int = st_np.turn_index
 		var qtr_b: Button = _find_button_by_substr(_main.get("_game_layer"), "+3月")
