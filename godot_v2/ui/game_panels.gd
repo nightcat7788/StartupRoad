@@ -28,6 +28,7 @@ var _current_panel: String = ""
 var _current_arg: int = -1
 var _market_tab: int = 0
 var _talent_tab: int = 1
+var _rivalry_tab: int = 0
 var _rd_selected_cat: int = 0
 var _rd_focus: Array = [3, 3, 4]
 var _rd_name_edit: LineEdit = null
@@ -273,7 +274,12 @@ func refresh() -> void:
 			V2Panels.render_rivalry(
 				_modal_body, state, data,
 				func(res: Dictionary, sk: String) -> void: _notify(res, sk),
-				func(rvid: int) -> void: open_panel("rival_interact", rvid)
+				func(rvid: int) -> void: open_panel("rival_interact", rvid),
+				_rivalry_tab,
+				func(tidx: int) -> void:
+					_rivalry_tab = tidx
+					sfx_requested.emit("click")
+					refresh()
 			)
 		"staff_chat":
 			_set_modal_header("办公室一对一交谈 · 员工羁绊与任务委派", "与麾下干将谈心、发红包、委派专项攻坚或夜校进修，默契满 80 晋升【创业合伙人】", "talent")
@@ -817,8 +823,9 @@ func _render_my_shelf() -> void:
 
 		var comp_o: Dictionary = RivalAiSim.category_competition_info(state, int(op.get("category_id", 0)), int(op.get("weighted_score", 68)), int(op.get("sell_price", 1000)))
 		var top_rn: String = String(comp_o.get("top_rival_name", ""))
-		var comp_txt: String = "品类市占 %d%% · 头号劲敌：%s" % [int(comp_o["share_pct"]), top_rn] if not top_rn.is_empty() else "品类市占 %d%% · 蓝海领跑（暂无同品类竞品）" % int(comp_o["share_pct"])
-		vb.add_child(UiWidgets.make_label(comp_txt, 11, ThemeFactory.COL_GREEN_DARK if int(comp_o["share_pct"]) >= 45 else ThemeFactory.COL_AMBER_HOVER, true))
+		var sh_o: int = int(comp_o["share_pct"])
+		var riv_sh_o: int = 0 if top_rn.is_empty() else clampi(int(round(float(100 - sh_o) * 0.52)), 8, 100 - sh_o)
+		vb.add_child(UiWidgets.MarketShareBar.new(sh_o, riv_sh_o, top_rn))
 
 		var brow: HBoxContainer = HBoxContainer.new()
 		brow.add_theme_constant_override("separation", 6)
@@ -906,27 +913,37 @@ func _render_my_shelf() -> void:
 
 		var comp_a: Dictionary = RivalAiSim.category_competition_info(state, int(ag.get("category_id", 0)), int(ag.get("quality", 50)) + 22, int(ag.get("sell_price", 600)))
 		var top_rna: String = String(comp_a.get("top_rival_name", ""))
-		var comp_txta: String = "品类市占 %d%% · 同类劲敌：%s" % [int(comp_a["share_pct"]), top_rna] if not top_rna.is_empty() else "品类市占 %d%% · 蓝海渠道优势" % int(comp_a["share_pct"])
-		vb2.add_child(UiWidgets.make_label(comp_txta, 11, ThemeFactory.COL_PRIMARY if int(comp_a["share_pct"]) >= 40 else ThemeFactory.COL_MUTED))
+		var sh_a: int = int(comp_a["share_pct"])
+		var riv_sh_a: int = 0 if top_rna.is_empty() else clampi(int(round(float(100 - sh_a) * 0.52)), 8, 100 - sh_a)
+		vb2.add_child(UiWidgets.MarketShareBar.new(sh_a, riv_sh_a, top_rna))
 
 		var brow2: HBoxContainer = HBoxContainer.new()
 		brow2.add_theme_constant_override("separation", 8)
 		vb2.add_child(brow2)
-		var b50: Button = Button.new()
-		b50.text = "补货 +50 (94折)"
-		ThemeFactory.style_accent_button(b50, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
-		b50.pressed.connect(func() -> void: _notify(MarketSim.restock_agency(state, pid, 50)))
-		brow2.add_child(b50)
-		var b100: Button = Button.new()
-		b100.text = "补货 +100 (88折)"
-		b100.pressed.connect(func() -> void: _notify(MarketSim.restock_agency(state, pid, 100)))
-		brow2.add_child(b100)
-		if ml <= 4 and not is_ret_ag:
-			var br: Button = Button.new()
-			br.text = "续约"
-			ThemeFactory.style_accent_button(br, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
-			br.pressed.connect(func() -> void: _notify(MarketSim.renew_agency(state, data, pid)))
-			brow2.add_child(br)
+		if is_ret_ag:
+			var b_clr: Button = Button.new()
+			b_clr.text = "厂商已停产 · 售完自动清仓（剩 %d 台）" % int(ag["stock"])
+			b_clr.disabled = true
+			b_clr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b_clr.add_theme_stylebox_override("disabled", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER, 9, 1, 10, 6))
+			b_clr.add_theme_color_override("font_disabled_color", ThemeFactory.COL_AMBER_HOVER)
+			brow2.add_child(b_clr)
+		else:
+			var b50: Button = Button.new()
+			b50.text = "补货 +50 (94折)"
+			ThemeFactory.style_accent_button(b50, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
+			b50.pressed.connect(func() -> void: _notify(MarketSim.restock_agency(state, pid, 50)))
+			brow2.add_child(b50)
+			var b100: Button = Button.new()
+			b100.text = "补货 +100 (88折)"
+			b100.pressed.connect(func() -> void: _notify(MarketSim.restock_agency(state, pid, 100)))
+			brow2.add_child(b100)
+			if ml <= 4:
+				var br: Button = Button.new()
+				br.text = "续约"
+				ThemeFactory.style_accent_button(br, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
+				br.pressed.connect(func() -> void: _notify(MarketSim.renew_agency(state, data, pid)))
+				brow2.add_child(br)
 
 		var ad_row2: HBoxContainer = HBoxContainer.new()
 		ad_row2.add_theme_constant_override("separation", 6)
@@ -945,6 +962,38 @@ func _render_my_shelf() -> void:
 			var ti2_cap: int = ti2
 			ab2.pressed.connect(func() -> void: _notify(MarketSim.set_product_ad_tier(state, "ag:%d" % pid, ti2_cap)))
 			ad_row2.add_child(ab2)
+
+	# 底部「卖场经营总览」暗金摘要条（消除商品较少时的下半屏空旷感）
+	var tot_stock: int = 0
+	var tot_ad_cost: int = 0
+	var tot_rev_all: int = 0
+	var ad_costs: Array = [0, 4000, 12000]
+	for op_s in state.own_products:
+		tot_stock += int(op_s.get("stock", 0))
+		tot_rev_all += int(op_s.get("total_revenue", 0))
+		tot_ad_cost += int(ad_costs[clampi(int(op_s.get("ad_tier", 0)), 0, 2)])
+	for ag_s in state.agencies:
+		tot_stock += int(ag_s.get("stock", 0))
+		tot_rev_all += int(ag_s.get("total_revenue", 0))
+		tot_ad_cost += int(ad_costs[clampi(int(ag_s.get("ad_tier", 0)), 0, 2)])
+	var sum_p: PanelContainer = PanelContainer.new()
+	sum_p.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#111E36"), ThemeFactory.COL_HUD_GOLD_BORDER, 12, 1, 16, 11, 5))
+	_modal_body.add_child(sum_p)
+	var sh_sum: HBoxContainer = HBoxContainer.new()
+	sh_sum.add_theme_constant_override("separation", 18)
+	sum_p.add_child(sh_sum)
+	for sm in [
+		{"t": "在售商品总数", "v": "%d 款（自研%d · 代理%d）" % [state.own_products.size() + state.agencies.size(), state.own_products.size(), state.agencies.size()], "c": Color("#F8FAFC")},
+		{"t": "卖场总现货", "v": "%d 台/套" % tot_stock, "c": Color("#60A5FA")},
+		{"t": "月广宣投入", "v": ThemeFactory.fmt_compact_money(tot_ad_cost), "c": ThemeFactory.COL_GOLD_LIGHT},
+		{"t": "在售累计营收", "v": ThemeFactory.fmt_compact_money(tot_rev_all), "c": Color("#34D399")},
+	]:
+		var sv_m: VBoxContainer = VBoxContainer.new()
+		sv_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sv_m.add_theme_constant_override("separation", 2)
+		sh_sum.add_child(sv_m)
+		sv_m.add_child(UiWidgets.make_label(String(sm["t"]), 10, Color("#94A3B8"), true))
+		sv_m.add_child(UiWidgets.make_label(String(sm["v"]), 14, sm["c"], true))
 
 
 func _render_orders_tab() -> void:
@@ -1032,7 +1081,15 @@ func _render_catalog_tab() -> void:
 		var rel_yr: int = int(p.get("release_year", 1984 + int(p.get("release_month", 0)) / 12))
 		var m_ret: int = int(p.get("months_to_retire", maxi(1, int(p.get("retire_month", 48)) - state.turn_index)))
 		var ret_txt: String = "即将淘汰 · 剩%d月" % m_ret if m_ret <= 6 else ("剩%d年%d月退市" % [m_ret / 12, m_ret % 12] if m_ret >= 12 else "剩%d月退市" % m_ret)
-		vb.add_child(UiWidgets.make_label("厂商：%s · %d年上市 · %s · 评分 %d/%d/%d" % [String(p["vendor"]), rel_yr, ret_txt, int(st_arr[0]), int(st_arr[1]), int(st_arr[2])], 12, ThemeFactory.COL_RED_DARK if m_ret <= 6 else ThemeFactory.COL_MUTED, m_ret <= 6))
+		var meta_h: HBoxContainer = HBoxContainer.new()
+		meta_h.add_theme_constant_override("separation", 5)
+		vb.add_child(meta_h)
+		var ml_cat: Label = UiWidgets.make_label("%s · %d年 · %s" % [String(p["vendor"]), rel_yr, ret_txt], 11, ThemeFactory.COL_RED_DARK if m_ret <= 6 else ThemeFactory.COL_MUTED, m_ret <= 6)
+		ml_cat.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		meta_h.add_child(ml_cat)
+		meta_h.add_child(UiWidgets.make_badge("观%d" % int(st_arr[0]), ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY))
+		meta_h.add_child(UiWidgets.make_badge("能%d" % int(st_arr[1]), ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
+		meta_h.add_child(UiWidgets.make_badge("质%d" % int(st_arr[2]), Color("#F3E8FF"), ThemeFactory.COL_PURPLE))
 
 		var bot: HBoxContainer = HBoxContainer.new()
 		bot.add_theme_constant_override("separation", 8)
@@ -1088,7 +1145,7 @@ func _render_research_panel() -> void:
 	var craft: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GREEN, ThemeFactory.COL_SURFACE)
 	_modal_body.add_child(craft)
 	var cv: VBoxContainer = VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 6)
+	cv.add_theme_constant_override("separation", 4)
 	craft.add_child(cv)
 	cv.add_child(UiWidgets.make_section_header("新产品立项工坊（当前年代已解锁 %d / %d 大软硬件赛道）" % [avail_cats.size(), data.categories.size()], "先选择赛道，再调配三项研发投入点数（总和固定 10 点），越贴近市场权重则上市品质越高"))
 
@@ -1125,25 +1182,38 @@ func _render_research_panel() -> void:
 		var mkt_ci: Dictionary = MarketSim.category_market_info(state, data, int(sel_cat["id"]))
 		stat_bar_row.add_child(UiWidgets.make_kpi_tile("全国实时容量", "%d 套 · %s" % [int(mkt_ci["capacity"]), String(mkt_ci["badge"])], ThemeFactory.COL_PRIMARY))
 
-		# 3 项可调研发侧重行
+		# 3 项可调研发侧重行 + 右侧实时三轴雷达图（商业级研发工坊视觉核心！）
 		var dim_cols: Array = [ThemeFactory.COL_PRIMARY, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_PURPLE]
 		var diff_sum: int = 0
+		var radar_names: Array = []
+		var radar_targets: Array = []
+		var rd_split: HBoxContainer = HBoxContainer.new()
+		rd_split.add_theme_constant_override("separation", 14)
+		cv.add_child(rd_split)
+		var sliders_v: VBoxContainer = VBoxContainer.new()
+		sliders_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sliders_v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		sliders_v.add_theme_constant_override("separation", 5)
+		rd_split.add_child(sliders_v)
+
 		for i in range(mini(3, dims.size())):
 			var d_it: Dictionary = dims[i]
 			var mw: int = int(d_it["weight"])
 			var my_f: int = int(_rd_focus[i])
 			diff_sum += absi(my_f - mw)
+			radar_names.append(String(d_it["name"]))
+			radar_targets.append(mw)
 
 			var dr: HBoxContainer = HBoxContainer.new()
 			dr.add_theme_constant_override("separation", 10)
-			cv.add_child(dr)
+			sliders_v.add_child(dr)
 			var dl: Label = UiWidgets.make_label("%s（市场权重 %d）" % [String(d_it["name"]), mw], 13, ThemeFactory.COL_TEXT, true)
-			dl.custom_minimum_size = Vector2(190, 0)
+			dl.custom_minimum_size = Vector2(182, 0)
 			dr.add_child(dl)
 
 			var b_m: Button = Button.new()
 			b_m.text = "−"
-			b_m.custom_minimum_size = Vector2(36, 28)
+			b_m.custom_minimum_size = Vector2(34, 28)
 			b_m.add_theme_font_size_override("font_size", 16)
 			b_m.add_theme_font_override("font", ThemeFactory.get_bold_font())
 			b_m.add_theme_stylebox_override("normal", ThemeFactory.make_bevel_box(ThemeFactory.COL_SURFACE, ThemeFactory.COL_BORDER, 8, 2, 6, 2, 1))
@@ -1166,7 +1236,7 @@ func _render_research_panel() -> void:
 
 			var b_p: Button = Button.new()
 			b_p.text = "+"
-			b_p.custom_minimum_size = Vector2(36, 28)
+			b_p.custom_minimum_size = Vector2(34, 28)
 			b_p.add_theme_font_size_override("font_size", 16)
 			b_p.add_theme_font_override("font", ThemeFactory.get_bold_font())
 			b_p.add_theme_stylebox_override("normal", ThemeFactory.make_bevel_box(ThemeFactory.COL_SURFACE, ThemeFactory.COL_BORDER, 8, 2, 6, 2, 1))
@@ -1177,8 +1247,11 @@ func _render_research_panel() -> void:
 			dr.add_child(b_p)
 
 			var vl: Label = UiWidgets.make_label("投入 %d / 10" % my_f, 12, dim_cols[i], true)
-			vl.custom_minimum_size = Vector2(76, 0)
+			vl.custom_minimum_size = Vector2(72, 0)
 			dr.add_child(vl)
+
+		var radar: UiWidgets.SpecRadarChart = UiWidgets.SpecRadarChart.new(radar_names, radar_targets, _rd_focus)
+		rd_split.add_child(radar)
 
 		var grade_s: String = "S 级 · 完美契合市场需求" if diff_sum == 0 else ("A 级 · 精准切入" if diff_sum <= 2 else "B 级 · 偏离主流卖点")
 		var grade_c: Color = ThemeFactory.COL_GREEN_DARK if diff_sum <= 2 else ThemeFactory.COL_AMBER_HOVER
@@ -1243,10 +1316,13 @@ func _render_talent_panel() -> void:
 	krow.add_child(UiWidgets.make_kpi_tile("研发室人数", "%d 人" % int(TalentSim.room_power(state, "lab")["count"]), ThemeFactory.COL_TEXT))
 	krow.add_child(UiWidgets.make_kpi_tile("销售部人数", "%d 人" % int(TalentSim.room_power(state, "sales")["count"]), ThemeFactory.COL_GREEN_DARK))
 
-	# 三分流页签：在职团队 | 海淀人才市场（直招普通人才）| 友商名将录（各公司传奇大佬·挖角）
+	# 三分流页签（带统一圆角槽底，与卖场视觉同源）
+	var tab_wrap: PanelContainer = PanelContainer.new()
+	tab_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_BORDER_LIGHT, 20, 1, 6, 4))
+	_modal_body.add_child(tab_wrap)
 	var tabs: HBoxContainer = HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 8)
-	_modal_body.add_child(tabs)
+	tabs.add_theme_constant_override("separation", 6)
+	tab_wrap.add_child(tabs)
 	var tab_defs: Array = [
 		{"idx": 0, "lbl": "在职核心团队 (%d)" % state.staff.size()},
 		{"idx": 1, "lbl": "海淀人才市场 · 直招 (%d)" % (state.generic_candidates.size() + mkt_cands.size())},
@@ -1334,7 +1410,7 @@ func _render_talent_panel() -> void:
 		# 友商名将录：所有在职传奇人物（均标注各自所在真实公司 + 声望门槛 + 挖角掉好感）
 		var up_tal: Dictionary = TalentSim.upcoming_talents_info(state, data)
 		var up_cnt: int = int(up_tal.get("count", 0))
-		var leg_sub: String = "声望 ≥ %d（或商战【猎头渗透】免门槛享 5 折）可付 8 倍月薪违约金挖角，挖走后与对方公司关系 -18%s" % [
+		var leg_sub: String = "声望 ≥ %d（或商战【猎头渗透】免门槛享 5 折）可付 8 倍月薪违约金挖角，挖走后与对方公司关系 −18%s" % [
 			TalentSim.POACH_MIN_REP,
 			" · 未来仍有 %d 位名将从 %d 年起陆续履新" % [up_cnt, int(up_tal.get("next_year", state.year + 1))] if up_cnt > 0 else ""
 		]
@@ -1347,7 +1423,7 @@ func _render_talent_panel() -> void:
 			var g2: GridContainer = GridContainer.new()
 			g2.columns = 2
 			g2.add_theme_constant_override("h_separation", 12)
-			g2.add_theme_constant_override("v_separation", 12)
+			g2.add_theme_constant_override("v_separation", 8)
 			_modal_body.add_child(g2)
 			for i in range(mini(16, leg_cands.size())):
 				g2.add_child(_build_talent_card(leg_cands[i], false))
@@ -1362,15 +1438,15 @@ func _build_talent_card(m: Dictionary, is_hired: bool) -> PanelContainer:
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 7)
+	vb.add_theme_constant_override("separation", 5)
 	card.add_child(vb)
 
 	var top: HBoxContainer = HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
 	vb.add_child(top)
 
-	# 高清人物商业肖像头像（56×56 圆角）
-	var av: PanelContainer = UiWidgets.make_portrait_box(ThemeFactory.get_staff_portrait(m), 56, accent, 14)
+	# 高清人物商业肖像头像（50×50 圆角，确保 768p 首屏 4 张卡按钮 100% 露出）
+	var av: PanelContainer = UiWidgets.make_portrait_box(ThemeFactory.get_staff_portrait(m), 50, accent, 12)
 	top.add_child(av)
 
 	var nb: VBoxContainer = VBoxContainer.new()
@@ -1425,20 +1501,28 @@ func _build_talent_card(m: Dictionary, is_hired: bool) -> PanelContainer:
 		var min_r: int = int(m.get("min_rep", 0))
 		var rep_locked: bool = (not is_free and not is_gen and state.reputation < min_r)
 		var verb_s: String = "招入" if (is_free or is_gen) else "挖入"
-		var b_lab: Button = Button.new()
-		b_lab.text = ("需声望%d/猎头渗透" % min_r) if rep_locked else "%s研发 (%s)" % [verb_s, ThemeFactory.fmt_compact_money(fee)]
-		b_lab.disabled = rep_locked
-		if not rep_locked:
+		if rep_locked:
+			var lock_b: Button = Button.new()
+			lock_b.text = "声望 %d/%d 解锁挖角 · 或先【猎头渗透】" % [state.reputation, min_r]
+			lock_b.disabled = true
+			lock_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			lock_b.custom_minimum_size = Vector2(0, 30)
+			lock_b.add_theme_stylebox_override("disabled", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER, 9, 1, 10, 4))
+			lock_b.add_theme_color_override("font_disabled_color", ThemeFactory.COL_AMBER_HOVER)
+			brow.add_child(lock_b)
+		else:
+			var b_lab: Button = Button.new()
+			b_lab.text = "%s研发 (%s)" % [verb_s, ThemeFactory.fmt_compact_money(fee)]
+			b_lab.custom_minimum_size = Vector2(0, 30)
 			ThemeFactory.style_accent_button(b_lab, ThemeFactory.COL_AMBER_HOVER if not is_free else ThemeFactory.COL_PRIMARY, ThemeFactory.COL_AMBER if not is_free else ThemeFactory.COL_PRIMARY_HOVER)
-		b_lab.pressed.connect(func() -> void: _notify(NpcEventSim.hire_generic_candidate(state, tid, "lab") if is_gen else TalentSim.hire_talent(state, data, tid, "lab")))
-		brow.add_child(b_lab)
-		var b_sal: Button = Button.new()
-		b_sal.text = "%s销售" % verb_s
-		b_sal.disabled = rep_locked
-		if not rep_locked:
+			b_lab.pressed.connect(func() -> void: _notify(NpcEventSim.hire_generic_candidate(state, tid, "lab") if is_gen else TalentSim.hire_talent(state, data, tid, "lab")))
+			brow.add_child(b_lab)
+			var b_sal: Button = Button.new()
+			b_sal.text = "%s销售" % verb_s
+			b_sal.custom_minimum_size = Vector2(0, 30)
 			ThemeFactory.style_accent_button(b_sal, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
-		b_sal.pressed.connect(func() -> void: _notify(NpcEventSim.hire_generic_candidate(state, tid, "sales") if is_gen else TalentSim.hire_talent(state, data, tid, "sales")))
-		brow.add_child(b_sal)
+			b_sal.pressed.connect(func() -> void: _notify(NpcEventSim.hire_generic_candidate(state, tid, "sales") if is_gen else TalentSim.hire_talent(state, data, tid, "sales")))
+			brow.add_child(b_sal)
 	return card
 
 
@@ -1540,23 +1624,50 @@ func _render_report_panel() -> void:
 	awv.add_theme_constant_override("separation", 6)
 	aw_card.add_child(awv)
 	awv.add_child(UiWidgets.make_section_header("年度中关村科技峰会荣誉柜", "每年 12 月评选：最佳自研科技、最佳雇主与商业领航者大奖"))
-	if state.annual_awards.is_empty():
-		var tip_l: Label = UiWidgets.make_label("每年 12 月底召开中关村科技峰会！打造 75 分以上自研产品、保持 3 人以上高忠诚团队或冲进全村前 3 即可斩获奖杯与丰厚奖金。", 12, ThemeFactory.COL_TEXT_SUB)
-		tip_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		awv.add_child(tip_l)
-	else:
-		for ai in range(mini(4, state.annual_awards.size())):
-			var aw: Dictionary = state.annual_awards[ai]
-			var aw_r: PanelContainer = PanelContainer.new()
-			aw_r.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color.WHITE, ThemeFactory.COL_AMBER, 8, 1, 10, 5))
-			awv.add_child(aw_r)
-			var aw_vb: VBoxContainer = VBoxContainer.new()
-			aw_vb.add_theme_constant_override("separation", 2)
-			aw_r.add_child(aw_vb)
-			aw_vb.add_child(UiWidgets.make_label("%d 年度峰会 · 全村第 %d 名（奖金 %s）" % [int(aw["year"]), int(aw.get("rank", 1)), ThemeFactory.fmt_compact_money(int(aw.get("bonus_cash", 0)))], 12, ThemeFactory.COL_AMBER_HOVER, true))
-			var al: Label = UiWidgets.make_label(" · ".join(aw.get("awards", [])), 11, ThemeFactory.COL_TEXT_SUB)
-			al.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			aw_vb.add_child(al)
+	for ai in range(mini(2, state.annual_awards.size())):
+		var aw: Dictionary = state.annual_awards[ai]
+		var aw_r: PanelContainer = PanelContainer.new()
+		aw_r.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color.WHITE, ThemeFactory.COL_AMBER, 8, 1, 10, 5))
+		awv.add_child(aw_r)
+		var aw_vb: VBoxContainer = VBoxContainer.new()
+		aw_vb.add_theme_constant_override("separation", 2)
+		aw_r.add_child(aw_vb)
+		aw_vb.add_child(UiWidgets.make_label("%d 年度峰会 · 全村第 %d 名（奖金 %s）" % [int(aw["year"]), int(aw.get("rank", 1)), ThemeFactory.fmt_compact_money(int(aw.get("bonus_cash", 0)))], 12, ThemeFactory.COL_AMBER_HOVER, true))
+		var al: Label = UiWidgets.make_label(" · ".join(aw.get("awards", [])), 11, ThemeFactory.COL_TEXT_SUB)
+		al.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		aw_vb.add_child(al)
+
+	if state.annual_awards.size() < 3:
+		var best_own_sc: int = 0
+		for op_sc in state.own_products:
+			best_own_sc = maxi(best_own_sc, int(op_sc.get("weighted_score", 0)))
+		var avg_loy_r: int = 0
+		for st_r in state.staff:
+			avg_loy_r += int(st_r.get("loyalty", 75))
+		if not state.staff.is_empty():
+			avg_loy_r = int(round(float(avg_loy_r) / float(state.staff.size())))
+		var goal_specs: Array = [
+			{"t": "最佳自研科技奖", "req": "自研产品 ≥ 75 分", "cur": "最高 %d/75" % best_own_sc, "ok": best_own_sc >= 75},
+			{"t": "中关村最佳雇主奖", "req": "团队 ≥ 3 人且均忠 ≥ 80", "cur": "%d/3人 · 均忠%d" % [state.staff.size(), avg_loy_r], "ok": state.staff.size() >= 3 and avg_loy_r >= 80},
+			{"t": "商业领航者大奖", "req": "年末净资产冲进全村前 3", "cur": "全村第 %d 名" % my_rank, "ok": my_rank <= 3},
+		]
+		var show_lim: int = 3 - mini(1, state.annual_awards.size())
+		for gi_a in range(mini(show_lim, goal_specs.size())):
+			var tr_spec: Dictionary = goal_specs[gi_a]
+			var tok: bool = bool(tr_spec["ok"])
+			var tc: PanelContainer = PanelContainer.new()
+			tc.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#FFFDF7") if tok else Color(1, 1, 1, 0.72), ThemeFactory.COL_GOLD if tok else ThemeFactory.COL_CARD_BORDER, 9, 1, 10, 5))
+			awv.add_child(tc)
+			var th_a: HBoxContainer = HBoxContainer.new()
+			th_a.add_theme_constant_override("separation", 8)
+			tc.add_child(th_a)
+			var tv_a: VBoxContainer = VBoxContainer.new()
+			tv_a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			tv_a.add_theme_constant_override("separation", 1)
+			th_a.add_child(tv_a)
+			tv_a.add_child(UiWidgets.make_label(("★ " if tok else "☆ ") + String(tr_spec["t"]), 12, ThemeFactory.COL_AMBER_HOVER if tok else ThemeFactory.COL_TEXT, true))
+			tv_a.add_child(UiWidgets.make_label(String(tr_spec["req"]), 10, ThemeFactory.COL_MUTED))
+			th_a.add_child(UiWidgets.make_badge("12月可获奖" if tok else String(tr_spec["cur"]), ThemeFactory.COL_GREEN_SOFT if tok else ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_GREEN_DARK if tok else ThemeFactory.COL_TEXT_SUB))
 
 	# 10 级创业里程碑与名人堂快捷入口
 	var ms_hdr: HBoxContainer = HBoxContainer.new()

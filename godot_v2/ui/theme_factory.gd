@@ -238,9 +238,10 @@ static func get_cjk_font() -> Font:
 			"Segoe UI",
 			"Arial",
 		])
-		_cached_font.font_weight = 400
-		_cached_font.antialiasing = TextServer.FONT_ANTIALIASING_LCD
-		_cached_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+		_cached_font.font_weight = 500
+		_cached_font.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+		_cached_font.hinting = TextServer.HINTING_LIGHT
+		_cached_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
 	return _cached_font
 
 
@@ -255,8 +256,9 @@ static func get_bold_font() -> Font:
 			"SimHei",
 		])
 		_cached_bold_font.font_weight = 700
-		_cached_bold_font.antialiasing = TextServer.FONT_ANTIALIASING_LCD
-		_cached_bold_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_AUTO
+		_cached_bold_font.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+		_cached_bold_font.hinting = TextServer.HINTING_LIGHT
+		_cached_bold_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
 	return _cached_bold_font
 
 
@@ -429,7 +431,7 @@ static func style_pill_tab(btn: Button, active: bool) -> void:
 
 
 static func fmt_money(val: int) -> String:
-	var sign_s: String = "-" if val < 0 else ""
+	var sign_s: String = "−" if val < 0 else ""
 	var abs_v: int = absi(val)
 	var s: String = str(abs_v)
 	var out: String = ""
@@ -443,7 +445,7 @@ static func fmt_money(val: int) -> String:
 
 
 static func fmt_compact_money(val: int) -> String:
-	var sign_s: String = "-" if val < 0 else ""
+	var sign_s: String = "−" if val < 0 else ""
 	var a: float = float(absi(val))
 	if a >= 100000000.0:
 		return "%s¥%.2f亿" % [sign_s, a / 100000000.0]

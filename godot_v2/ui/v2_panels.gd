@@ -2,12 +2,12 @@ class_name V2Panels
 extends RefCounted
 
 
-# 实时单股 24 个月走势折线图控件
+# 实时单股 24 个月深海蓝彭博/沪深科创终端走势图（含持仓均价金虚线与时间轴）
 class StockSparkChart extends Control:
 	var stock: Dictionary = {}
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(0, 178)
+		custom_minimum_size = Vector2(0, 194)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	func set_stock(s: Dictionary) -> void:
@@ -17,8 +17,7 @@ class StockSparkChart extends Control:
 	func _draw() -> void:
 		var font: Font = ThemeFactory.get_cjk_font()
 		var bold_f: Font = ThemeFactory.get_bold_font()
-		draw_rect(Rect2(Vector2.ZERO, size), ThemeFactory.COL_SURFACE_ALT, true)
-		draw_rect(Rect2(Vector2.ZERO, size), ThemeFactory.COL_BORDER_LIGHT, false, 1.0)
+		draw_style_box(ThemeFactory.make_box(Color("#0F1A2E"), ThemeFactory.COL_HUD_GOLD_BORDER, 12, 1, 0, 0), Rect2(Vector2.ZERO, size))
 		if stock.is_empty():
 			return
 		var hist: Array = stock.get("history", [])
@@ -26,14 +25,16 @@ class StockSparkChart extends Control:
 			return
 		var cur_p: float = float(stock.get("price", 0.0))
 		var prev_p: float = float(stock.get("prev_price", cur_p))
+		var held_n: int = int(stock.get("held_shares", 0))
+		var avg_cost: float = float(stock.get("avg_cost", 0.0))
 		var is_up: bool = cur_p >= prev_p
-		# 中国股市惯例：红涨绿跌
-		var line_col: Color = ThemeFactory.COL_RED_DARK if is_up else ThemeFactory.COL_GREEN_DARK
+		# 中国股市惯例：红涨绿跌（深底高对比霓虹柔色）
+		var line_col: Color = Color("#F87171") if is_up else Color("#34D399")
 
-		var pad_l: float = 54.0
-		var pad_r: float = 18.0
-		var pad_t: float = 28.0
-		var pad_b: float = 22.0
+		var pad_l: float = 56.0
+		var pad_r: float = 16.0
+		var pad_t: float = 34.0
+		var pad_b: float = 24.0
 		var pw: float = maxf(80.0, size.x - pad_l - pad_r)
 		var ph: float = maxf(50.0, size.y - pad_t - pad_b)
 
@@ -42,14 +43,23 @@ class StockSparkChart extends Control:
 		for v in hist:
 			lo = minf(lo, float(v))
 			hi = maxf(hi, float(v))
-		var span: float = maxf(2.0, (hi - lo) * 1.25)
-		var base_lo: float = maxf(0.0, lo - span * 0.12)
+		if held_n > 0 and avg_cost > 0.0:
+			lo = minf(lo, avg_cost)
+			hi = maxf(hi, avg_cost)
+		var span: float = maxf(2.0, (hi - lo) * 1.28)
+		var base_lo: float = maxf(0.0, lo - span * 0.14)
 
 		for g in range(4):
 			var f: float = float(g) / 3.0
 			var gy: float = pad_t + ph * (1.0 - f)
-			draw_line(Vector2(pad_l, gy), Vector2(pad_l + pw, gy), Color("#E2E8F0"), 1.0)
-			draw_string(font, Vector2(6, gy + 4), "¥%.1f" % (base_lo + span * f), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_MUTED)
+			draw_line(Vector2(pad_l, gy), Vector2(pad_l + pw, gy), Color(1.0, 1.0, 1.0, 0.09), 1.0)
+			draw_string(font, Vector2(8, gy + 4), "¥%.1f" % (base_lo + span * f), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#94A3B8"))
+
+		# 持仓均价鎏金虚线
+		if held_n > 0 and avg_cost > 0.0:
+			var ay: float = pad_t + ph * (1.0 - clampf((avg_cost - base_lo) / span, 0.0, 1.0))
+			draw_dashed_line(Vector2(pad_l, ay), Vector2(pad_l + pw, ay), ThemeFactory.COL_GOLD_LIGHT, 1.4, 5.0)
+			draw_string(bold_f, Vector2(pad_l + 4, ay - 4), "均价 ¥%.2f" % avg_cost, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_GOLD_LIGHT)
 
 		var pts: PackedVector2Array = PackedVector2Array()
 		var n: int = hist.size()
@@ -58,19 +68,31 @@ class StockSparkChart extends Control:
 			var py: float = pad_t + ph * (1.0 - clampf((float(hist[i]) - base_lo) / span, 0.0, 1.0))
 			pts.append(Vector2(px, py))
 
-		# 柔和面积填充
 		var poly: PackedVector2Array = PackedVector2Array(pts)
 		poly.append(Vector2(pts[pts.size() - 1].x, pad_t + ph))
 		poly.append(Vector2(pts[0].x, pad_t + ph))
-		draw_colored_polygon(poly, Color(line_col.r, line_col.g, line_col.b, 0.12))
-		draw_polyline(pts, line_col, 2.4, true)
+		draw_colored_polygon(poly, Color(line_col.r, line_col.g, line_col.b, 0.18))
+		draw_polyline(pts, line_col, 2.5, true)
 		var last_pt: Vector2 = pts[pts.size() - 1]
-		draw_circle(last_pt, 4.5, line_col)
-		draw_circle(last_pt, 2.0, Color.WHITE)
+		draw_circle(last_pt, 5.0, Color(line_col.r, line_col.g, line_col.b, 0.35))
+		draw_circle(last_pt, 3.6, line_col)
+		draw_circle(last_pt, 1.6, Color.WHITE)
 
+		# X 轴时间刻度
+		var months_back: int = maxi(1, n - 1)
+		draw_string(font, Vector2(pad_l, size.y - 7), "−%d月" % months_back, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#64748B"))
+		if months_back >= 4:
+			var mid_s: String = "−%d月" % (months_back / 2)
+			draw_string(font, Vector2(pad_l + pw * 0.5 - 14.0, size.y - 7), mid_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#64748B"))
+		draw_string(bold_f, Vector2(pad_l + pw - 22.0, size.y - 7), "本月", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#CBD5E1"))
+
+		# 顶部行情抬头
 		var pct: float = ((cur_p - prev_p) / maxf(0.01, prev_p)) * 100.0
-		var hdr_s: String = "%s (%s)  现价 ¥%.2f  (%s%.1f%%)" % [String(stock["name"]), String(stock["code"]), cur_p, "+" if pct >= 0.0 else "", pct]
-		draw_string(bold_f, Vector2(pad_l, 18), hdr_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, line_col)
+		var sign_p: String = "+" if pct >= 0.0 else "−"
+		draw_string(bold_f, Vector2(12, 21), "%s  %s" % [String(stock["name"]), String(stock["code"])], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#F8FAFC"))
+		var price_s: String = "¥%.2f  %s%.1f%%" % [cur_p, sign_p, absf(pct)]
+		var pr_w: float = bold_f.get_string_size(price_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		draw_string(bold_f, Vector2(size.x - pr_w - 14.0, 21), price_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, line_col)
 
 
 # ==============================================================================
@@ -151,22 +173,32 @@ static func render_stocks(
 	# IPO 敲钟上市 + 银行科技贷横条
 	var ipo_req: Dictionary = StockSim.ipo_requirements(state, data)
 	var ipo_open: bool = bool(ipo_req.get("open", false))
-	var cap_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER if bool(ipo_req["eligible"]) or state.ipo_completed else ThemeFactory.COL_PRIMARY, ThemeFactory.COL_AMBER_SOFT if state.ipo_completed else ThemeFactory.COL_SURFACE_ALT)
+	var cap_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER if bool(ipo_req["eligible"]) or state.ipo_completed else ThemeFactory.COL_PRIMARY, ThemeFactory.COL_AMBER_SOFT if state.ipo_completed else ThemeFactory.COL_SURFACE)
 	box.add_child(cap_card)
 	var chb: HBoxContainer = HBoxContainer.new()
-	chb.add_theme_constant_override("separation", 10)
+	chb.add_theme_constant_override("separation", 8)
 	cap_card.add_child(chb)
 
-	var ipo_txt: String = "公司已成功 IPO 挂牌（ZGC8888），估值 %s！" % ThemeFactory.fmt_compact_money(state.ipo_valuation) if state.ipo_completed else (
-		"IPO 上市门槛：净资产≥¥300万(%s) · 声望≥60(%s) · 自研≥2款(%s)" % [
-			"达成" if bool(ipo_req["ok_nw"]) else "未达",
-			"达成" if bool(ipo_req["ok_rep"]) else "未达",
-			"达成" if bool(ipo_req["ok_prod"]) else "未达",
-		] if ipo_open else "企业 IPO 上市通道将于 1992年04月 南巡股份制改造浪潮后正式开放"
-	)
-	var ilbl: Label = UiWidgets.make_label(ipo_txt, 12, ThemeFactory.COL_TEXT, true)
-	ilbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	chb.add_child(ilbl)
+	if state.ipo_completed:
+		var ilbl: Label = UiWidgets.make_label("★ 公司已成功 IPO 挂牌（ZGC8888），估值 %s" % ThemeFactory.fmt_compact_money(state.ipo_valuation), 13, ThemeFactory.COL_AMBER_HOVER, true)
+		ilbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chb.add_child(ilbl)
+	elif ipo_open:
+		chb.add_child(UiWidgets.make_label("IPO 门槛：", 12, ThemeFactory.COL_TEXT, true))
+		for req_it in [
+			{"t": "净资产≥¥300万", "ok": bool(ipo_req["ok_nw"])},
+			{"t": "声望≥60", "ok": bool(ipo_req["ok_rep"])},
+			{"t": "自研≥2款", "ok": bool(ipo_req["ok_prod"])},
+		]:
+			var rok: bool = bool(req_it["ok"])
+			chb.add_child(UiWidgets.make_badge(("✓ " if rok else "○ ") + String(req_it["t"]), ThemeFactory.COL_GREEN_SOFT if rok else ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_GREEN_DARK if rok else ThemeFactory.COL_MUTED))
+		var sp_ipo: Control = Control.new()
+		sp_ipo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chb.add_child(sp_ipo)
+	else:
+		var ilbl2: Label = UiWidgets.make_label("企业 IPO 上市通道将于 1992年04月 南巡股份制改造浪潮后正式开放", 12, ThemeFactory.COL_TEXT_SUB, true)
+		ilbl2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chb.add_child(ilbl2)
 
 	if not state.ipo_completed and ipo_open:
 		var b_ipo: Button = Button.new()
@@ -203,23 +235,59 @@ static func render_stocks(
 		var cur_p: float = float(s["price"])
 		var prev_p: float = float(s["prev_price"])
 		var pct: float = ((cur_p - prev_p) / maxf(0.01, prev_p)) * 100.0
+		var is_up_row: bool = pct >= 0.0
 		var held: int = int(s.get("held_shares", 0))
 		var is_sel: bool = (sid == selected_stock_id)
 		var cat: Dictionary = data.categories_by_id.get(int(s.get("category_id", 0)), {})
 		var short_c: String = String(cat.get("name", "科技")).split("/")[0].split("(")[0]
 
-		var btn: Button = Button.new()
-		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		btn.text = "%s  %-6s  [%s]  ¥%.2f (%s%.1f%%)%s" % [
-			String(s["code"]), String(s["name"]), short_c, cur_p, "+" if pct >= 0.0 else "", pct,
-			"  · 持%d股" % held if held > 0 else ""
-		]
-		if is_sel:
-			ThemeFactory.style_accent_button(btn, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
-		else:
-			ThemeFactory.style_ghost_button(btn, ThemeFactory.COL_RED_DARK if pct >= 0.0 else ThemeFactory.COL_GREEN_DARK, 8)
-		btn.pressed.connect(func() -> void: on_select.call(sid))
-		left_v.add_child(btn)
+		var row_p: PanelContainer = PanelContainer.new()
+		row_p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var rbg: Color = Color("#111E36") if is_sel else ThemeFactory.COL_SURFACE
+		var rbd: Color = ThemeFactory.COL_GOLD if is_sel else ThemeFactory.COL_CARD_BORDER
+		row_p.add_theme_stylebox_override("panel", ThemeFactory.make_box(rbg, rbd, 10, 1, 11, 7, 3 if is_sel else 1))
+		row_p.gui_input.connect(func(ev: InputEvent) -> void:
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				on_select.call(sid)
+		)
+		left_v.add_child(row_p)
+
+		var rh: HBoxContainer = HBoxContainer.new()
+		rh.add_theme_constant_override("separation", 8)
+		rh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row_p.add_child(rh)
+
+		var code_l: Label = UiWidgets.make_label(String(s["code"]), 11, ThemeFactory.COL_GOLD_LIGHT if is_sel else ThemeFactory.COL_MUTED, true)
+		code_l.custom_minimum_size = Vector2(62, 0)
+		code_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rh.add_child(code_l)
+
+		var nm_l: Label = UiWidgets.make_label(String(s["name"]), 13, Color.WHITE if is_sel else ThemeFactory.COL_TEXT, true)
+		nm_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nm_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rh.add_child(nm_l)
+
+		var cat_b: PanelContainer = UiWidgets.make_badge(short_c, Color(1, 1, 1, 0.12) if is_sel else ThemeFactory.COL_SURFACE_SOFT, Color("#CBD5E1") if is_sel else ThemeFactory.COL_MUTED)
+		cat_b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rh.add_child(cat_b)
+
+		if held > 0:
+			var hb_tag: PanelContainer = UiWidgets.make_badge("持%d股" % held, ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER)
+			hb_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			rh.add_child(hb_tag)
+
+		var pr_l: Label = UiWidgets.make_label("¥%.2f" % cur_p, 13, Color.WHITE if is_sel else ThemeFactory.COL_TEXT, true)
+		pr_l.custom_minimum_size = Vector2(62, 0)
+		pr_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		pr_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rh.add_child(pr_l)
+
+		var pct_s: String = "%s%.1f%%" % ["+" if is_up_row else "−", absf(pct)]
+		var pct_bg: Color = Color("#DC2626") if is_up_row else Color("#059669")
+		var pct_badge: PanelContainer = UiWidgets.make_badge(pct_s, pct_bg, Color.WHITE)
+		pct_badge.custom_minimum_size = Vector2(58, 0)
+		pct_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		rh.add_child(pct_badge)
 
 	var nxt_unlisted: Dictionary = StockSim.next_unlisted_stock(state)
 	if not nxt_unlisted.is_empty():
@@ -299,7 +367,9 @@ static func render_rivalry(
 	state: GameState,
 	data: DataLoader,
 	on_action: Callable,
-	on_visit_rival: Callable = Callable()
+	on_visit_rival: Callable = Callable(),
+	rivalry_tab: int = 0,
+	on_tab: Callable = Callable()
 ) -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = state.rng_seed + state.turn_index * 3571 + state.spy_ops_done * 97 + Time.get_ticks_msec()
@@ -311,74 +381,121 @@ static func render_rivalry(
 	krow.add_child(UiWidgets.make_kpi_tile("法务防火墙", ("已开启 (防窃密)" if state.legal_shield_active else "未开启") if law_open else "1987年03月解锁", ThemeFactory.COL_GREEN_DARK if state.legal_shield_active else ThemeFactory.COL_MUTED))
 	krow.add_child(UiWidgets.make_kpi_tile("待处理诉讼", "%d 起案件" % state.active_lawsuits.size(), ThemeFactory.COL_RED_DARK if not state.active_lawsuits.is_empty() else ThemeFactory.COL_TEXT))
 	krow.add_child(UiWidgets.make_kpi_tile("累计情报行动", "%d 次" % state.spy_ops_done, ThemeFactory.COL_PURPLE))
-	krow.add_child(UiWidgets.make_kpi_tile("当前活跃友商", "%d 家" % RivalAiSim.active_rivals(state).size(), ThemeFactory.COL_AMBER_HOVER))
+	var active_rv_cnt: int = RivalAiSim.active_rivals(state).size()
+	krow.add_child(UiWidgets.make_kpi_tile("当前活跃友商", "%d 家" % active_rv_cnt, ThemeFactory.COL_AMBER_HOVER))
 
-	if law_open:
-		# 防火墙开关条
-		var sh_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GREEN if state.legal_shield_active else ThemeFactory.COL_BORDER, ThemeFactory.COL_GREEN_SOFT if state.legal_shield_active else ThemeFactory.COL_SURFACE_ALT)
-		box.add_child(sh_card)
-		var shb: HBoxContainer = HBoxContainer.new()
-		shb.add_theme_constant_override("separation", 12)
-		sh_card.add_child(shb)
-		var shl: Label = UiWidgets.make_label("企业反间谍与知识产权防火墙（月费 ¥8,000）：拦截敌对窃密反获赔偿、诉讼胜率 +22%", 13, ThemeFactory.COL_TEXT, true)
-		shl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		shb.add_child(shl)
-		var b_sh: Button = Button.new()
-		b_sh.text = "关闭防火墙" if state.legal_shield_active else "开启防火墙"
-		if state.legal_shield_active:
-			ThemeFactory.style_ghost_button(b_sh, ThemeFactory.COL_RED_DARK)
+	# 顶部双页签分流胶囊：彻底杜绝 768p 下底部外交栏被腰斩截断！
+	var tab_bar: PanelContainer = PanelContainer.new()
+	tab_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_BORDER_LIGHT, 20, 1, 6, 4))
+	box.add_child(tab_bar)
+	var thb: HBoxContainer = HBoxContainer.new()
+	thb.add_theme_constant_override("separation", 6)
+	tab_bar.add_child(thb)
+	for td in [
+		{"idx": 0, "lbl": "商业情报与商战 (SPY)"},
+		{"idx": 1, "lbl": "友商掌门外交与法务 (%d家 · %d案)" % [active_rv_cnt, state.active_lawsuits.size()]},
+	]:
+		var tb: Button = Button.new()
+		tb.text = String(td["lbl"])
+		var tidx: int = int(td["idx"])
+		ThemeFactory.style_pill_tab(tb, rivalry_tab == tidx)
+		tb.pressed.connect(func() -> void:
+			if on_tab.is_valid():
+				on_tab.call(tidx)
+		)
+		thb.add_child(tb)
+
+	if rivalry_tab == 0:
+		if law_open:
+			var sh_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GREEN if state.legal_shield_active else ThemeFactory.COL_BORDER, ThemeFactory.COL_GREEN_SOFT if state.legal_shield_active else ThemeFactory.COL_SURFACE)
+			box.add_child(sh_card)
+			var shb: HBoxContainer = HBoxContainer.new()
+			shb.add_theme_constant_override("separation", 12)
+			sh_card.add_child(shb)
+			var shl: Label = UiWidgets.make_label("企业反间谍与知识产权防火墙（月费 ¥8,000）：拦截敌对窃密反获赔偿、诉讼胜率 +22%", 13, ThemeFactory.COL_TEXT, true)
+			shl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			shb.add_child(shl)
+			var b_sh: Button = Button.new()
+			b_sh.text = "关闭防火墙" if state.legal_shield_active else "开启防火墙"
+			if state.legal_shield_active:
+				ThemeFactory.style_ghost_button(b_sh, ThemeFactory.COL_RED_DARK)
+			else:
+				ThemeFactory.style_accent_button(b_sh, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
+			b_sh.pressed.connect(func() -> void: on_action.call(RivalrySim.toggle_legal_shield(state), "click"))
+			shb.add_child(b_sh)
 		else:
-			ThemeFactory.style_accent_button(b_sh, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
-		b_sh.pressed.connect(func() -> void: on_action.call(RivalrySim.toggle_legal_shield(state), "click"))
-		shb.add_child(b_sh)
-	else:
-		var pre_law: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_AMBER_SOFT)
-		box.add_child(pre_law)
-		var pl_lbl: Label = UiWidgets.make_label("⚖️ 1987年03月【中关村版权暗战】预告：当前处于良性竞合期，仅开放市场刺探与掌门外交；1987年03月起将解锁企业法务防火墙、技术逆向渗透与海淀法院侵权诉讼！", 12, ThemeFactory.COL_TEXT_SUB, true)
-		pl_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		pre_law.add_child(pl_lbl)
+			var pre_law: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_AMBER_SOFT)
+			box.add_child(pre_law)
+			var pl_lbl: Label = UiWidgets.make_label("1987年03月【中关村版权暗战】预告：当前处于良性竞合期，仅开放市场刺探与掌门外交；1987年03月起将解锁法务防火墙、技术逆向渗透与海淀法院侵权诉讼！", 12, ThemeFactory.COL_TEXT_SUB, true)
+			pl_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			pre_law.add_child(pl_lbl)
 
-	# 商业情报行动卡片（1987年03月前仅展示合法市场刺探，不一次性甩出暗战工具）
-	box.add_child(UiWidgets.make_section_header("商业情报与商战行动（SPY）", "善用市场刺探掌握风口；1987年版权暗战开启后可启用技术逆向与猎头渗透"))
-	var ops_row: HBoxContainer = HBoxContainer.new()
-	ops_row.add_theme_constant_override("separation", 12)
-	box.add_child(ops_row)
+		box.add_child(UiWidgets.make_section_header("商业情报与商战行动（SPY）", "善用市场刺探掌握风口；1987年版权暗战开启后可启用技术逆向与猎头渗透"))
+		var ops_row: HBoxContainer = HBoxContainer.new()
+		ops_row.add_theme_constant_override("separation", 12)
+		box.add_child(ops_row)
 
-	var spy_defs: Array = [
-		{"id": "market_intel", "title": "市场景气刺探", "cost": "¥8,000", "desc": "探明下季热门科技赛道，同步拉升相关板块与己方 3 个月渠道销量 +14%。", "btn": "执行市场刺探", "col": ThemeFactory.COL_PRIMARY},
-	]
-	if law_open:
-		spy_defs.append({"id": "tech_espionage", "title": "技术逆向情报", "cost": "¥24,000", "desc": "为主力在研项目注入架构参考，进度立刻 +28%（低概率暴露引发声望与诉讼风险）。", "btn": "执行技术刺探", "col": ThemeFactory.COL_PURPLE})
-		spy_defs.append({"id": "poach_infiltrate", "title": "友商高管渗透", "cost": "¥16,000", "desc": "私下接洽友商核心高管，将其在人才市场的挖角签约费直接打 5 折！", "btn": "执行猎头渗透", "col": ThemeFactory.COL_AMBER_HOVER})
-	for sd in spy_defs:
-		var sc: PanelContainer = UiWidgets.make_card(sd["col"], ThemeFactory.COL_SURFACE)
-		sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		ops_row.add_child(sc)
-		var sv: VBoxContainer = VBoxContainer.new()
-		sv.add_theme_constant_override("separation", 8)
-		sc.add_child(sv)
-		var th: HBoxContainer = HBoxContainer.new()
-		sv.add_child(th)
-		var tl: Label = UiWidgets.make_label(String(sd["title"]), 15, ThemeFactory.COL_TEXT, true)
-		tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		th.add_child(tl)
-		th.add_child(UiWidgets.make_badge(String(sd["cost"]), ThemeFactory.COL_SURFACE_SOFT, sd["col"]))
-		var dl: Label = UiWidgets.make_label(String(sd["desc"]), 12, ThemeFactory.COL_MUTED)
-		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		dl.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		sv.add_child(dl)
-		var sb: Button = Button.new()
-		sb.text = String(sd["btn"])
-		ThemeFactory.style_accent_button(sb, sd["col"], (sd["col"] as Color).lightened(0.1))
-		var op_id: String = String(sd["id"])
-		sb.pressed.connect(func() -> void: on_action.call(RivalrySim.run_spy_operation(state, data, op_id, rng), "alert"))
-		sv.add_child(sb)
+		var spy_defs: Array = [
+			{"id": "market_intel", "title": "市场景气刺探", "cost": "¥8,000", "risk": "合法 · 零风险", "desc": "探明下季热门科技赛道，同步拉升相关板块与己方 3 个月渠道销量 +14%。", "btn": "执行市场刺探", "col": ThemeFactory.COL_PRIMARY},
+		]
+		if law_open:
+			spy_defs.append({"id": "tech_espionage", "title": "技术逆向情报", "cost": "¥24,000", "risk": "中风险 · 进度+28%", "desc": "为主力在研项目注入架构参考，进度立刻 +28%（低概率暴露引发声望与诉讼风险）。", "btn": "执行技术刺探", "col": ThemeFactory.COL_PURPLE})
+			spy_defs.append({"id": "poach_infiltrate", "title": "友商高管渗透", "cost": "¥16,000", "risk": "低风险 · 挖角5折", "desc": "私下接洽友商核心高管，将其在人才市场的挖角签约费直接打 5 折并免声望门槛！", "btn": "执行猎头渗透", "col": ThemeFactory.COL_AMBER_HOVER})
+		for sd in spy_defs:
+			var sc: PanelContainer = UiWidgets.make_card(sd["col"], ThemeFactory.COL_SURFACE)
+			sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			ops_row.add_child(sc)
+			var sv: VBoxContainer = VBoxContainer.new()
+			sv.add_theme_constant_override("separation", 8)
+			sc.add_child(sv)
+			var th: HBoxContainer = HBoxContainer.new()
+			sv.add_child(th)
+			var tl: Label = UiWidgets.make_label(String(sd["title"]), 15, ThemeFactory.COL_TEXT, true)
+			tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			th.add_child(tl)
+			th.add_child(UiWidgets.make_badge(String(sd["cost"]), ThemeFactory.COL_SURFACE_SOFT, sd["col"]))
+			var r_badge: PanelContainer = UiWidgets.make_badge(String(sd["risk"]), (sd["col"] as Color).lightened(0.86), sd["col"])
+			r_badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			sv.add_child(r_badge)
+			var dl: Label = UiWidgets.make_label(String(sd["desc"]), 12, ThemeFactory.COL_MUTED)
+			dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			dl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			sv.add_child(dl)
+			var sb: Button = Button.new()
+			sb.text = String(sd["btn"])
+			sb.custom_minimum_size = Vector2(0, 36)
+			ThemeFactory.style_accent_button(sb, sd["col"], (sd["col"] as Color).lightened(0.1))
+			var op_id: String = String(sd["id"])
+			sb.pressed.connect(func() -> void: on_action.call(RivalrySim.run_spy_operation(state, data, op_id, rng), "alert"))
+			sv.add_child(sb)
 
-	# 法律诉讼区（LAW，仅在 1987年03月 解锁后展示）
+		# 机密情报简报栏（深底精致密报风格）
+		box.add_child(UiWidgets.make_section_header("机密情报简报", "近期情报行动回传与竞争动向摘要"))
+		if state.intel_reports.is_empty():
+			var emp_i: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE)
+			box.add_child(emp_i)
+			emp_i.add_child(UiWidgets.make_label("暂无回传密报。点击上方「执行市场刺探」即可获知下季领涨赛道并激活 3 个月全渠道销量增益。", 12, ThemeFactory.COL_MUTED))
+		else:
+			for i in range(mini(4, state.intel_reports.size())):
+				var rep: Dictionary = state.intel_reports[i]
+				var rc: PanelContainer = PanelContainer.new()
+				rc.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#111E36"), ThemeFactory.COL_HUD_GOLD_BORDER, 10, 1, 14, 9, 4))
+				box.add_child(rc)
+				var rh_i: HBoxContainer = HBoxContainer.new()
+				rh_i.add_theme_constant_override("separation", 10)
+				rc.add_child(rh_i)
+				rh_i.add_child(UiWidgets.make_badge(String(rep["kind"]), Color(0.85, 0.61, 0.17, 0.25), ThemeFactory.COL_GOLD_LIGHT))
+				var rl_i: Label = UiWidgets.make_label(String(rep["text"]), 12, Color("#F1F5F9"))
+				rl_i.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				rl_i.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				rh_i.add_child(rl_i)
+		return
+
+	# 页签 2：海淀法院诉讼（LAW）+ 活跃友商掌门外交
 	if law_open:
 		box.add_child(UiWidgets.make_section_header("海淀法院 · 知识产权与商战诉讼（LAW）", "高分自研产品若遭友商山寨可起诉索赔；若收到传票请在期限内应诉"))
 		if state.active_lawsuits.is_empty():
-			var lc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
+			var lc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE)
 			box.add_child(lc)
 			lc.add_child(UiWidgets.make_label("当前无待决法律纠纷。研发出 72 分以上爆款产品后，如遇友商盗版侵权可在此发起维权索赔。", 12, ThemeFactory.COL_MUTED))
 		else:
@@ -408,25 +525,15 @@ static func render_rivalry(
 				b_set.pressed.connect(func() -> void: on_action.call(RivalrySim.resolve_lawsuit(state, lwid, "settle", rng), "cash"))
 				lhb.add_child(b_set)
 
-	# 近期情报记录
-	if not state.intel_reports.is_empty():
-		box.add_child(UiWidgets.make_section_header("近期商业密报", ""))
-		for i in range(mini(3, state.intel_reports.size())):
-			var rep: Dictionary = state.intel_reports[i]
-			var rc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
-			box.add_child(rc)
-			rc.add_child(UiWidgets.make_label("[%s] %s" % [String(rep["kind"]), String(rep["text"])], 12, ThemeFactory.COL_TEXT_SUB))
-
-	# 当前年代活跃友商掌门外交区
 	var top_dip: Array = RivalAiSim.active_rivals(state)
-	box.add_child(UiWidgets.make_section_header("中关村头部友商外交（当前活跃 %d 家）" % top_dip.size(), "买断清空对手楼宇会令关系恶化并增加偷袭风险；举办茶话会结盟可稳固口碑、减少摩擦"))
+	box.add_child(UiWidgets.make_section_header("中关村头部友商掌门外交（当前活跃 %d 家）" % top_dip.size(), "举办茶话会结盟可打通渠道联促与合法专利授权，避免敌对偷袭"))
 	var dip_grid: GridContainer = GridContainer.new()
 	dip_grid.columns = 2
 	dip_grid.add_theme_constant_override("h_separation", 10)
 	dip_grid.add_theme_constant_override("v_separation", 8)
 	box.add_child(dip_grid)
 	top_dip.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("cash", 0)) > int(b.get("cash", 0)))
-	for ri in range(mini(6, top_dip.size())):
+	for ri in range(mini(8, top_dip.size())):
 		var rv: Dictionary = top_dip[ri]
 		var rvid: int = int(rv.get("id", -1))
 		var rel: int = int(rv.get("relation", 0))
@@ -447,8 +554,8 @@ static func render_rivalry(
 		dv.add_child(nt)
 		nt.add_child(UiWidgets.make_label(String(rv.get("name", "")), 13, ThemeFactory.COL_TEXT, true))
 		nt.add_child(UiWidgets.make_badge(String(rv.get("style", "稳健型")), ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_TEXT_SUB))
-		var rsign_u: String = "+" if rel > 0 else ""
-		dv.add_child(UiWidgets.make_label("现金 %s · 关系 %s%d（%s）" % [ThemeFactory.fmt_compact_money(int(rv.get("cash", 0))), rsign_u, rel, rel_lbl], 11, rel_col, true))
+		var rsign_u: String = "+" if rel > 0 else ("−" if rel < 0 else "")
+		dv.add_child(UiWidgets.make_label("现金 %s · 关系 %s%d（%s）" % [ThemeFactory.fmt_compact_money(int(rv.get("cash", 0))), rsign_u, absi(rel), rel_lbl], 11, rel_col, true))
 		var b_bf: Button = Button.new()
 		b_bf.text = "登门谈判 →"
 		ThemeFactory.style_accent_button(b_bf, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER, Color.WHITE, 8)
@@ -472,7 +579,7 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 	var b_tex: Texture2D = ThemeFactory.get_era_banner_tex(ev_year)
 	if b_tex != null:
 		var art_frame: PanelContainer = PanelContainer.new()
-		art_frame.custom_minimum_size = Vector2(0, 148)
+		art_frame.custom_minimum_size = Vector2(0, 112)
 		art_frame.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 		art_frame.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#0F172A"), ThemeFactory.COL_AMBER, 14, 2, 0, 0, 6))
 		box.add_child(art_frame)
@@ -486,27 +593,70 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 	var banner: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_AMBER_SOFT)
 	box.add_child(banner)
 	var bv: VBoxContainer = VBoxContainer.new()
-	bv.add_theme_constant_override("separation", 8)
+	bv.add_theme_constant_override("separation", 5)
 	banner.add_child(bv)
 	var era_badge: PanelContainer = UiWidgets.make_badge("%d年%02d月 · 中关村时代号外" % [int(ev.get("year", state.year)), int(ev.get("month", state.month))], ThemeFactory.COL_AMBER, Color.WHITE)
 	era_badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	bv.add_child(era_badge)
-	bv.add_child(UiWidgets.make_label(String(ev.get("title", "")), 22, ThemeFactory.COL_TEXT, true))
-	var dl: Label = UiWidgets.make_label(String(ev.get("desc", "")), 14, ThemeFactory.COL_TEXT_SUB)
+	bv.add_child(UiWidgets.make_label(String(ev.get("title", "")), 19, ThemeFactory.COL_TEXT, true))
+	var dl: Label = UiWidgets.make_label(String(ev.get("desc", "")), 13, ThemeFactory.COL_TEXT_SUB)
 	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bv.add_child(dl)
 
-	box.add_child(UiWidgets.make_label("请选择贵公司的时代应对战略：", 14, ThemeFactory.COL_TEXT, true))
+	box.add_child(UiWidgets.make_label("请选择贵公司的时代应对战略：", 13, ThemeFactory.COL_TEXT, true))
 	var choices: Array = ev.get("choices", [])
 	for i in range(choices.size()):
 		var ch: Dictionary = choices[i]
+		var raw_lbl: String = String(ch.get("label", "确定")).replace("-¥", "−¥").replace("- ", "−")
+		var accent_c: Color = ThemeFactory.COL_PRIMARY if i == 0 else ThemeFactory.COL_GREEN_DARK
+		var main_title: String = raw_lbl
+		var effect_chips: Array = []
+		var lp: int = raw_lbl.find("（")
+		var rp: int = raw_lbl.rfind("）")
+		if lp < 0:
+			lp = raw_lbl.find("(")
+			rp = raw_lbl.rfind(")")
+		if lp > 0 and rp > lp:
+			main_title = raw_lbl.left(lp).strip_edges()
+			var inner_s: String = raw_lbl.substr(lp + 1, rp - lp - 1)
+			# 严禁按英文逗号分割（会拆断 ¥6,000 千分位！），仅按中文逗号/顿号/中点/分号分割
+			for tok in inner_s.replace("，", "·").replace("、", "·").replace("；", "·").replace(", ", "·").split("·"):
+				var ts: String = tok.strip_edges()
+				if not ts.is_empty():
+					effect_chips.append(ts)
+
+		var dec_card: PanelContainer = UiWidgets.make_card(accent_c, ThemeFactory.COL_SURFACE)
+		box.add_child(dec_card)
+		var dh: HBoxContainer = HBoxContainer.new()
+		dh.add_theme_constant_override("separation", 12)
+		dec_card.add_child(dh)
+
+		var dv: VBoxContainer = VBoxContainer.new()
+		dv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		dv.add_theme_constant_override("separation", 5)
+		dh.add_child(dv)
+		dv.add_child(UiWidgets.make_label(main_title, 14, ThemeFactory.COL_TEXT, true))
+		if not effect_chips.is_empty():
+			var chip_h: HFlowContainer = HFlowContainer.new()
+			chip_h.add_theme_constant_override("h_separation", 6)
+			chip_h.add_theme_constant_override("v_separation", 4)
+			dv.add_child(chip_h)
+			for cs in effect_chips:
+				var c_str: String = String(cs)
+				var is_cost: bool = c_str.contains("−") or c_str.contains("-")
+				var bg_c: Color = ThemeFactory.COL_RED_SOFT if is_cost else (ThemeFactory.COL_AMBER_SOFT if c_str.contains("声望") else ThemeFactory.COL_PRIMARY_SOFT)
+				var fg_c: Color = ThemeFactory.COL_RED_DARK if is_cost else (ThemeFactory.COL_AMBER_HOVER if c_str.contains("声望") else ThemeFactory.COL_PRIMARY)
+				chip_h.add_child(UiWidgets.make_badge(c_str, bg_c, fg_c))
+
 		var cb: Button = Button.new()
-		cb.text = String(ch.get("label", "确定"))
-		cb.custom_minimum_size = Vector2(0, 50)
-		ThemeFactory.style_accent_button(cb, ThemeFactory.COL_PRIMARY if i == 0 else ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_PRIMARY_HOVER if i == 0 else ThemeFactory.COL_GREEN, Color.WHITE, 12)
+		cb.text = "拍板执行 →"
+		cb.custom_minimum_size = Vector2(124, 38)
+		cb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ThemeFactory.style_accent_button(cb, accent_c, accent_c.lightened(0.1), Color.WHITE, 10)
+		UiWidgets.attach_button_juice(cb)
 		var ci: int = i
 		cb.pressed.connect(func() -> void: on_choose.call(ci))
-		box.add_child(cb)
+		dh.add_child(cb)
 
 
 # ==============================================================================
@@ -888,9 +1038,13 @@ static func render_npc_event(box: VBoxContainer, state: GameState, on_choose: Ca
 	tr_h.add_child(UiWidgets.make_label(String(ev.get("title", "员工汇报")), 17, ThemeFactory.COL_TEXT, true))
 	tr_h.add_child(UiWidgets.make_badge(NpcEventSim.personality_tag(member), ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
 
-	var dlg: Label = UiWidgets.make_label(String(ev.get("dialogue", "")), 14, ThemeFactory.COL_TEXT_SUB)
+	var dlg_box: PanelContainer = PanelContainer.new()
+	dlg_box.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#FFFDF7"), ThemeFactory.COL_CARD_BORDER, 10, 1, 12, 7))
+	hv.add_child(dlg_box)
+	var dlg_s: String = String(ev.get("dialogue", "")).strip_edges().trim_prefix("\"").trim_suffix("\"").trim_prefix("“").trim_suffix("”")
+	var dlg: Label = UiWidgets.make_label("「%s」" % dlg_s, 14, ThemeFactory.COL_TEXT)
 	dlg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hv.add_child(dlg)
+	dlg_box.add_child(dlg)
 
 	hv.add_child(UiWidgets.make_label("当前面板：技术 %d · 商务 %d · 忠诚 %d · 月薪 ¥%d" % [
 		int(member.get("tech_skill", 65)),
@@ -1072,54 +1226,61 @@ static func render_rival_interact(
 	var hero: PanelContainer = UiWidgets.make_card(rel_col, ThemeFactory.COL_GREEN_SOFT if rel >= 15 else (ThemeFactory.COL_RED_SOFT if rel <= -10 else ThemeFactory.COL_SURFACE_ALT))
 	box.add_child(hero)
 	var hh: HBoxContainer = HBoxContainer.new()
-	hh.add_theme_constant_override("separation", 16)
+	hh.add_theme_constant_override("separation", 14)
 	hero.add_child(hh)
-	hh.add_child(UiWidgets.make_portrait_box(ThemeFactory.get_staff_portrait(NpcEventSim.rival_ceo_portrait_member(rv)), 84, rel_col, 16))
+	hh.add_child(UiWidgets.make_portrait_box(ThemeFactory.get_staff_portrait(NpcEventSim.rival_ceo_portrait_member(rv)), 72, rel_col, 14))
 
 	var hv: VBoxContainer = VBoxContainer.new()
 	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hv.add_theme_constant_override("separation", 5)
+	hv.add_theme_constant_override("separation", 4)
 	hh.add_child(hv)
 
 	var nh: HBoxContainer = HBoxContainer.new()
 	nh.add_theme_constant_override("separation", 8)
 	hv.add_child(nh)
-	nh.add_child(UiWidgets.make_label("%s · %s" % [String(rv["name"]), ceo_name], 18, ThemeFactory.COL_TEXT, true))
+	nh.add_child(UiWidgets.make_label("%s · %s" % [String(rv["name"]), ceo_name], 17, ThemeFactory.COL_TEXT, true))
 	nh.add_child(UiWidgets.make_badge(String(rv.get("style", "稳健型")), ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_TEXT_SUB))
 	nh.add_child(UiWidgets.make_badge("关系 %s%d · %s" % [rsign, rel, rel_lbl], rel_col, Color.WHITE))
 
-	var dlg: Label = UiWidgets.make_label(NpcEventSim.rival_dialogue_line(state, rv), 13, ThemeFactory.COL_TEXT_SUB)
+	var dlg_box2: PanelContainer = PanelContainer.new()
+	dlg_box2.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#FFFDF7"), ThemeFactory.COL_CARD_BORDER, 9, 1, 10, 5))
+	hv.add_child(dlg_box2)
+	var dlg2_s: String = NpcEventSim.rival_dialogue_line(state, rv).strip_edges().trim_prefix("\"").trim_suffix("\"").trim_prefix("“").trim_suffix("”")
+	var dlg: Label = UiWidgets.make_label("「%s」" % dlg2_s, 12, ThemeFactory.COL_TEXT)
 	dlg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hv.add_child(dlg)
+	dlg_box2.add_child(dlg)
 
-	hv.add_child(UiWidgets.make_label("对方实力：现金 %s · 声望 %d（关系 ≥ +40 晋升战略盟友，互不发起商战偷袭）" % [
-		ThemeFactory.fmt_compact_money(int(rv.get("cash", 200000))), int(rv.get("reputation", 25))
-	], 12, ThemeFactory.COL_MUTED, true))
+	hv.add_child(UiWidgets.RelationSpectrumBar.new(rel))
+
 	var rv_legs: Array = TalentSim.legends_for_company(state, data, rival_id)
+	var leg_suffix: String = ""
 	if not rv_legs.is_empty():
 		var leg_names: Array = []
 		for lg in rv_legs:
 			leg_names.append("%s（%s）" % [String(lg["name"]), String(lg.get("employer_title", "核心高管"))])
-		hv.add_child(UiWidgets.make_label("麾下现役传奇名将：" + "、".join(leg_names), 12, ThemeFactory.COL_AMBER_HOVER, true))
+		leg_suffix = "  ·  麾下名将：" + "、".join(leg_names)
+	hv.add_child(UiWidgets.make_label("现金 %s · 声望 %d%s" % [
+		ThemeFactory.fmt_compact_money(int(rv.get("cash", 200000))), int(rv.get("reputation", 25)), leg_suffix
+	], 11, ThemeFactory.COL_AMBER_HOVER if not leg_suffix.is_empty() else ThemeFactory.COL_MUTED, true))
 
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
+	grid.add_theme_constant_override("v_separation", 8)
 	box.add_child(grid)
 
 	var r_acts: Array = [
 		{"id": "befriend", "title": "海淀茶话会 · 把酒结盟", "cost": "¥10,000", "desc": "诚意拜访改善关系 +32、公司声望 +2，是打通渠道联促与专利合作的前提。", "btn": "设宴结盟", "col": ThemeFactory.COL_GREEN_DARK},
 		{"id": "joint_promo", "title": "渠道互换 · 联合促销", "cost": "¥6,000 (需关系≥20)", "desc": "共享双方中关村专卖客流：未来 2 个月全渠道销量 +15%，关系再 +8！", "btn": "签署联促", "col": ThemeFactory.COL_PRIMARY},
 		{"id": "patent_license", "title": "合法技术专利授权", "cost": "¥18,000 (需关系≥10)", "desc": "走白道合法购买底层专利：主力在研项目进度立刻 +24%，零诉讼风险！", "btn": "洽购专利", "col": ThemeFactory.COL_PURPLE},
-		{"id": "pressure_clash", "title": "媒体喊话 · 正面叫板", "cost": "免费 (关系-22)", "desc": "实力占优时震慑对手夺取声望 +3；若对手更强则可能反遭舆论反噬。", "btn": "公开叫板", "col": ThemeFactory.COL_RED_DARK},
+		{"id": "pressure_clash", "title": "媒体喊话 · 正面叫板", "cost": "免费 (关系−22)", "desc": "实力占优时震慑对手夺取声望 +3；若对手更强则可能反遭舆论反噬。", "btn": "公开叫板", "col": ThemeFactory.COL_RED_DARK},
 	]
 	for ra in r_acts:
 		var rc: PanelContainer = UiWidgets.make_card(ra["col"], ThemeFactory.COL_SURFACE)
 		rc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(rc)
 		var rvv: VBoxContainer = VBoxContainer.new()
-		rvv.add_theme_constant_override("separation", 6)
+		rvv.add_theme_constant_override("separation", 4)
 		rc.add_child(rvv)
 		var rth: HBoxContainer = HBoxContainer.new()
 		rvv.add_child(rth)
@@ -1127,12 +1288,13 @@ static func render_rival_interact(
 		rtl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rth.add_child(rtl)
 		rth.add_child(UiWidgets.make_badge(String(ra["cost"]), ThemeFactory.COL_SURFACE_SOFT, ra["col"]))
-		var rdl: Label = UiWidgets.make_label(String(ra["desc"]), 12, ThemeFactory.COL_MUTED)
+		var rdl: Label = UiWidgets.make_label(String(ra["desc"]), 11, ThemeFactory.COL_MUTED)
 		rdl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		rdl.custom_minimum_size = Vector2(0, 34)
+		rdl.custom_minimum_size = Vector2(0, 28)
 		rvv.add_child(rdl)
 		var rb: Button = Button.new()
 		rb.text = String(ra["btn"])
+		rb.custom_minimum_size = Vector2(0, 32)
 		ThemeFactory.style_accent_button(rb, ra["col"], (ra["col"] as Color).lightened(0.1))
 		var raid: String = String(ra["id"])
 		rb.pressed.connect(func() -> void: on_action.call(NpcEventSim.interact_with_rival(state, rival_id, raid), "fanfare"))

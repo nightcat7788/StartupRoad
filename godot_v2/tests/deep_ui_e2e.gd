@@ -171,7 +171,7 @@ func _process(_delta: float) -> bool:
 		var st: GameState = _main.get("state")
 		_assert(st.year == 1984 and st.month == 4, "Hotkey Space advances to 1984-04 (got %s)" % st.date_string())
 		_assert(bool(_main.get("_panels").visible) and not st.pending_era_event.is_empty(), "1984-04 auto-opens Era Event modal")
-		var ch_b: Button = _find_button_by_substr(_main.get("_panels"), "开发机")
+		var ch_b: Button = _find_button_by_substr(_main.get("_panels"), "拍板执行")
 		_assert(ch_b != null, "Era Event modal: find choice button")
 		if ch_b != null:
 			ch_b.pressed.emit()

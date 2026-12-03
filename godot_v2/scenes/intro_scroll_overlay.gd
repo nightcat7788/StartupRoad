@@ -130,7 +130,7 @@ func _build_ui() -> void:
 	add_child(bot_m)
 
 	var card: PanelContainer = PanelContainer.new()
-	card.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.99, 0.995, 1.0, 0.95), ThemeFactory.COL_AMBER, 18, 2, 24, 16, 16))
+	card.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.93), ThemeFactory.COL_HUD_GOLD_BORDER, 18, 2, 24, 16, 18))
 	bot_m.add_child(card)
 
 	var cv: VBoxContainer = VBoxContainer.new()
@@ -142,12 +142,12 @@ func _build_ui() -> void:
 	cv.add_child(ch_row)
 
 	var badge_pc: PanelContainer = PanelContainer.new()
-	badge_pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER, 10, 1, 12, 4))
+	badge_pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.85, 0.61, 0.17, 0.22), ThemeFactory.COL_GOLD_LIGHT, 10, 1, 12, 4))
 	ch_row.add_child(badge_pc)
-	_era_badge = UiWidgets.make_label("1984 — 1989", 13, ThemeFactory.COL_AMBER_HOVER, true)
+	_era_badge = UiWidgets.make_label("1984 — 1989", 13, ThemeFactory.COL_GOLD_LIGHT, true)
 	badge_pc.add_child(_era_badge)
 
-	_chap_title = UiWidgets.make_label("电子一条街晨曦", 20, ThemeFactory.COL_TEXT, true)
+	_chap_title = UiWidgets.make_label("电子一条街晨曦", 20, Color("#F8FAFC"), true)
 	_chap_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ch_row.add_child(_chap_title)
 
@@ -162,7 +162,7 @@ func _build_ui() -> void:
 		ch_row.add_child(sb)
 		_step_btns.append(sb)
 
-	_chap_body = UiWidgets.make_label("", 15, ThemeFactory.COL_TEXT_SUB)
+	_chap_body = UiWidgets.make_label("", 15, Color("#E2E8F0"))
 	_chap_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_chap_body.custom_minimum_size = Vector2(0, 44)
 	cv.add_child(_chap_body)
@@ -176,13 +176,18 @@ func _build_ui() -> void:
 	_prog_bar.value = 0.0
 	_prog_bar.show_percentage = false
 	_prog_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_prog_bar.custom_minimum_size = Vector2(0, 10)
-	_prog_bar.add_theme_stylebox_override("fill", ThemeFactory.make_box(ThemeFactory.COL_PRIMARY, Color(0, 0, 0, 0), 5, 0, 0, 0))
+	_prog_bar.custom_minimum_size = Vector2(0, 8)
+	_prog_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var pb_bg: StyleBoxFlat = StyleBoxFlat.new()
+	pb_bg.bg_color = Color(1, 1, 1, 0.14)
+	pb_bg.set_corner_radius_all(4)
+	_prog_bar.add_theme_stylebox_override("background", pb_bg)
+	_prog_bar.add_theme_stylebox_override("fill", ThemeFactory.make_box(ThemeFactory.COL_GOLD_LIGHT, Color(0, 0, 0, 0), 4, 0, 0, 0))
 	foot.add_child(_prog_bar)
 
 	var b_enter: Button = UiWidgets.make_icon_button("踏入 1984 选人界面", "advance", 196)
 	b_enter.custom_minimum_size = Vector2(196, 38)
-	ThemeFactory.style_accent_button(b_enter, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER, Color.WHITE, 10)
+	ThemeFactory.style_accent_button(b_enter, ThemeFactory.COL_GOLD, ThemeFactory.COL_GOLD_LIGHT, Color("#0F172A"), 10)
 	b_enter.pressed.connect(_finish)
 	foot.add_child(b_enter)
 
@@ -238,9 +243,9 @@ func _sync_layout(progress: float) -> void:
 		for i in range(_step_btns.size()):
 			var sb: Button = _step_btns[i]
 			if i == chap_idx:
-				ThemeFactory.style_accent_button(sb, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER, Color.WHITE, 8)
+				ThemeFactory.style_accent_button(sb, ThemeFactory.COL_GOLD, ThemeFactory.COL_GOLD_LIGHT, Color("#0F172A"), 8)
 			else:
-				ThemeFactory.style_ghost_button(sb, ThemeFactory.COL_MUTED, 8)
+				ThemeFactory.style_accent_button(sb, Color(1, 1, 1, 0.10), Color(1, 1, 1, 0.22), Color("#CBD5E1"), 8)
 
 
 func _gui_input(event: InputEvent) -> void:

@@ -205,9 +205,22 @@ class CashflowChart extends Control:
 			max_v = maxf(max_v, float(int(rec.get("fixed_cost", 0))))
 			max_v = maxf(max_v, float(int(rec.get("net_delta", 0))))
 			min_v = minf(min_v, float(int(rec.get("net_delta", 0))))
-		max_v *= 1.12
+		# 整洁商业刻度取整（¥1万 / ¥2.5万 / ¥5万 / ¥10万 阶梯）
+		var raw_span: float = maxf(10000.0, max_v * 1.15)
+		var step_u: float = 5000.0
+		if raw_span > 2000000.0:
+			step_u = 500000.0
+		elif raw_span > 500000.0:
+			step_u = 100000.0
+		elif raw_span > 160000.0:
+			step_u = 50000.0
+		elif raw_span > 60000.0:
+			step_u = 25000.0
+		elif raw_span > 25000.0:
+			step_u = 10000.0
+		max_v = ceilf(raw_span / step_u) * step_u
 		if min_v < 0.0:
-			min_v = minf(min_v * 1.25, -max_v * 0.16)
+			min_v = -ceilf(absf(min_v * 1.2) / step_u) * step_u
 		var span: float = maxf(1.0, max_v - min_v)
 		var zero_y: float = pad_t + plot_h * (max_v / span)
 
@@ -257,9 +270,161 @@ class CashflowChart extends Control:
 			draw_string(font, Vector2(cx - 12, size.y - 10), dstr, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_MUTED)
 
 		if line_pts.size() >= 2:
-			draw_polyline(line_pts, ThemeFactory.COL_PRIMARY, 2.4, true)
+			# 柔和半透面积填充增强商业折线层次
+			var fill_poly: PackedVector2Array = PackedVector2Array(line_pts)
+			fill_poly.append(Vector2(line_pts[line_pts.size() - 1].x, zero_y))
+			fill_poly.append(Vector2(line_pts[0].x, zero_y))
+			draw_colored_polygon(fill_poly, Color(ThemeFactory.COL_PRIMARY.r, ThemeFactory.COL_PRIMARY.g, ThemeFactory.COL_PRIMARY.b, 0.10))
+			draw_polyline(line_pts, ThemeFactory.COL_PRIMARY, 2.6, true)
 		for i in range(line_pts.size()):
 			var pt: Vector2 = line_pts[i]
 			var pc: Color = ThemeFactory.COL_RED_DARK if bool(line_neg[i]) else ThemeFactory.COL_PRIMARY
-			draw_circle(pt, 4.2, pc)
+			draw_circle(pt, 4.4, pc)
 			draw_circle(pt, 2.0, Color.WHITE)
+
+
+# 品类市场份额三段可视化占比条（我方蓝 vs 头号劲敌红 vs 其余灰）
+class MarketShareBar extends Control:
+	var player_pct: int = 35
+	var rival_pct: int = 25
+	var rival_name: String = ""
+
+	func _init(p_pct: int = 35, r_pct: int = 25, r_name: String = "") -> void:
+		player_pct = clampi(p_pct, 0, 100)
+		rival_pct = clampi(r_pct, 0, maxi(0, 100 - player_pct))
+		rival_name = r_name
+		custom_minimum_size = Vector2(0, 32)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	func _draw() -> void:
+		var bold_f: Font = ThemeFactory.get_bold_font()
+		var cjk_f: Font = ThemeFactory.get_cjk_font()
+		var top_txt: String = "我方市占 %d%%" % player_pct
+		var p_col: Color = ThemeFactory.COL_GREEN_DARK if player_pct >= 45 else ThemeFactory.COL_PRIMARY
+		draw_string(bold_f, Vector2(0, 12), top_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, p_col)
+		var right_txt: String = "劲敌：%s (%d%%)" % [rival_name, rival_pct] if not rival_name.is_empty() else "蓝海赛道 · 暂无强劲同品"
+		var rw: float = cjk_f.get_string_size(right_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		draw_string(cjk_f, Vector2(maxf(92.0, size.x - rw), 12), right_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_RED_DARK if not rival_name.is_empty() else ThemeFactory.COL_TEAL)
+
+		var bar_y: float = 18.0
+		var bar_h: float = 9.0
+		var bw: float = maxf(40.0, size.x)
+		draw_style_box(ThemeFactory.make_box(Color("#E5E0D5"), Color(0, 0, 0, 0), 4, 0, 0, 0), Rect2(0, bar_y, bw, bar_h))
+		var pw: float = bw * (float(player_pct) / 100.0)
+		if pw > 2.0:
+			draw_style_box(ThemeFactory.make_box(p_col, Color(0, 0, 0, 0), 4, 0, 0, 0), Rect2(0, bar_y, pw, bar_h))
+		var rw_bar: float = bw * (float(rival_pct) / 100.0)
+		if rw_bar > 2.0:
+			draw_rect(Rect2(pw + 1.5, bar_y, minf(rw_bar, maxf(0.0, bw - pw - 1.5)), bar_h), Color("#DC2626"), true)
+
+
+# 研发三轴侧重雷达图（我方蓝色多边形 vs 市场偏好虚线金框）
+class SpecRadarChart extends Control:
+	var dim_names: Array = ["维度一", "维度二", "维度三"]
+	var target_w: Array = [4, 3, 3]
+	var player_w: Array = [4, 3, 3]
+
+	func _init(names: Array = [], targets: Array = [], player: Array = []) -> void:
+		if names.size() >= 3:
+			dim_names = names
+		if targets.size() >= 3:
+			target_w = targets
+		if player.size() >= 3:
+			player_w = player
+		custom_minimum_size = Vector2(184, 108)
+
+	func _draw() -> void:
+		var bold_f: Font = ThemeFactory.get_bold_font()
+		var cjk_f: Font = ThemeFactory.get_cjk_font()
+		draw_style_box(ThemeFactory.make_box(Color("#0F1A2E"), ThemeFactory.COL_HUD_GOLD_BORDER, 11, 1, 0, 0), Rect2(Vector2.ZERO, size))
+		var ctr: Vector2 = Vector2(size.x * 0.5, size.y * 0.54)
+		var rad: float = minf(size.x * 0.28, size.y * 0.34)
+		var angs: Array = [-PI * 0.5, PI * 0.1667, PI * 0.8333]
+
+		# 同心网格三角
+		for ring in [0.35, 0.68, 1.0]:
+			var rpts: PackedVector2Array = PackedVector2Array()
+			for a in angs:
+				rpts.append(ctr + Vector2(cos(a), sin(a)) * (rad * float(ring)))
+			rpts.append(rpts[0])
+			draw_polyline(rpts, Color(1, 1, 1, 0.14 if ring < 1.0 else 0.28), 1.0, true)
+		for a in angs:
+			draw_line(ctr, ctr + Vector2(cos(a), sin(a)) * rad, Color(1, 1, 1, 0.16), 1.0)
+
+		# 市场目标权重（鎏金虚线三角）
+		var tpts: PackedVector2Array = PackedVector2Array()
+		var ppts: PackedVector2Array = PackedVector2Array()
+		for i in range(3):
+			var a: float = float(angs[i])
+			var tf: float = clampf(float(target_w[i]) / 7.5, 0.18, 1.0)
+			var pf: float = clampf(float(player_w[i]) / 7.5, 0.18, 1.0)
+			tpts.append(ctr + Vector2(cos(a), sin(a)) * (rad * tf))
+			ppts.append(ctr + Vector2(cos(a), sin(a)) * (rad * pf))
+		draw_colored_polygon(tpts, Color(0.95, 0.76, 0.32, 0.12))
+		for i in range(3):
+			draw_dashed_line(tpts[i], tpts[(i + 1) % 3], ThemeFactory.COL_GOLD_LIGHT, 1.6, 4.0)
+
+		# 玩家当前投入（科技蓝实心三角 + 节点）
+		draw_colored_polygon(ppts, Color(0.23, 0.51, 0.96, 0.34))
+		var pclosed: PackedVector2Array = PackedVector2Array(ppts)
+		pclosed.append(ppts[0])
+		draw_polyline(pclosed, Color("#60A5FA"), 2.2, true)
+		for pt in ppts:
+			draw_circle(pt, 3.4, Color("#60A5FA"))
+			draw_circle(pt, 1.5, Color.WHITE)
+
+		# 顶点轴标签与底部左右分置图例（绝不与顶标签碰撞）
+		var l_top: String = String(dim_names[0]).left(4)
+		var l_br: String = String(dim_names[1]).left(4)
+		var l_bl: String = String(dim_names[2]).left(4)
+		var w0: float = bold_f.get_string_size(l_top, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		draw_string(bold_f, Vector2(ctr.x - w0 * 0.5, ctr.y - rad - 5.0), l_top, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#F8FAFC"))
+		draw_string(bold_f, Vector2(ctr.x + rad * 0.58, ctr.y + rad * 0.70), l_br, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#CBD5E1"))
+		var w2: float = bold_f.get_string_size(l_bl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		draw_string(bold_f, Vector2(ctr.x - rad * 0.58 - w2, ctr.y + rad * 0.70), l_bl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#CBD5E1"))
+		draw_string(cjk_f, Vector2(8, size.y - 6), "蓝:投入", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#60A5FA"))
+		var lg_r: String = "金虚:市场"
+		var lg_rw: float = cjk_f.get_string_size(lg_r, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
+		draw_string(cjk_f, Vector2(size.x - lg_rw - 8, size.y - 6), lg_r, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ThemeFactory.COL_GOLD_LIGHT)
+
+
+# 友商外交关系阶梯光谱条（敌对 -60 ← 中立 0 → 战略盟友 +40）
+class RelationSpectrumBar extends Control:
+	var relation: int = 0
+
+	func _init(rel_v: int = 0) -> void:
+		relation = clampi(rel_v, -60, 60)
+		custom_minimum_size = Vector2(0, 28)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	func _draw() -> void:
+		var cjk_f: Font = ThemeFactory.get_cjk_font()
+		var bold_f: Font = ThemeFactory.get_bold_font()
+		var bw: float = maxf(120.0, size.x)
+		var by: float = 7.0
+		var bh: float = 7.0
+		# 三段色带：敌对红 / 中立暖灰 / 盟友翠绿
+		draw_style_box(ThemeFactory.make_box(Color("#E5E0D5"), Color(0, 0, 0, 0), 4, 0, 0, 0), Rect2(0, by, bw, bh))
+		draw_rect(Rect2(0, by, bw * 0.42, bh), Color(0.86, 0.15, 0.15, 0.28), true)
+		draw_rect(Rect2(bw * 0.58, by, bw * 0.42, bh), Color(0.06, 0.72, 0.50, 0.28), true)
+		# 中立 0 刻度与盟友 +40 门槛线
+		var x_zero: float = bw * 0.5
+		var x_ally: float = bw * (100.0 / 120.0)
+		draw_line(Vector2(x_zero, by - 3), Vector2(x_zero, by + bh + 3), Color("#64748B"), 1.5)
+		draw_line(Vector2(x_ally, by - 3), Vector2(x_ally, by + bh + 3), ThemeFactory.COL_GOLD, 1.8)
+		# 当前关系指示点
+		var frac: float = clampf(float(relation + 60) / 120.0, 0.03, 0.97)
+		var mx: float = bw * frac
+		var mcol: Color = ThemeFactory.COL_GREEN_DARK if relation >= 15 else (ThemeFactory.COL_RED_DARK if relation <= -10 else ThemeFactory.COL_PRIMARY)
+		if relation >= 0:
+			draw_rect(Rect2(x_zero, by, mx - x_zero, bh), mcol, true)
+		else:
+			draw_rect(Rect2(mx, by, x_zero - mx, bh), mcol, true)
+		draw_circle(Vector2(mx, by + bh * 0.5), 5.5, mcol)
+		draw_circle(Vector2(mx, by + bh * 0.5), 2.2, Color.WHITE)
+		# 底部刻度文案
+		draw_string(cjk_f, Vector2(0, 26), "敌对 (−60)", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_RED_DARK)
+		var mw0: float = cjk_f.get_string_size("中立 (0)", HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		draw_string(cjk_f, Vector2(x_zero - mw0 * 0.5, 26), "中立 (0)", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_MUTED)
+		var mwa: float = bold_f.get_string_size("战略盟友 (+40★)", HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		draw_string(bold_f, Vector2(bw - mwa, 26), "战略盟友 (+40★)", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_GREEN_DARK)
