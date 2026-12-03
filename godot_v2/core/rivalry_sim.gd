@@ -42,6 +42,8 @@ static func befriend_rival(state: GameState, rival_id: int) -> Dictionary:
 
 
 static func toggle_legal_shield(state: GameState) -> Dictionary:
+	if not ProgressionSim.is_unlocked(state, "espionage_law"):
+		return {"ok": false, "msg": "知识产权法务防火墙将于 1987年03月【中关村版权暗战】后正式开放。"}
 	state.legal_shield_active = not state.legal_shield_active
 	if state.legal_shield_active:
 		return {"ok": true, "msg": "已开启企业反间谍与法务防火墙（月维护费 ¥%d，大幅防御窃密与诉讼）。" % SHIELD_MONTHLY_FEE}
@@ -50,6 +52,8 @@ static func toggle_legal_shield(state: GameState) -> Dictionary:
 
 static func run_spy_operation(state: GameState, data: DataLoader, op_type: String, rng: RandomNumberGenerator) -> Dictionary:
 	if op_type == "market_intel":
+		if not ProgressionSim.is_unlocked(state, "rivalry"):
+			return {"ok": false, "msg": "行业情报渠道将于 1985年04月【海淀企业家茶话会】后开放。"}
 		var cost: int = 8000
 		if state.cash < cost:
 			return {"ok": false, "msg": "商业情报刺探需 ¥%d，现金不足。" % cost}
@@ -67,6 +71,8 @@ static func run_spy_operation(state: GameState, data: DataLoader, op_type: Strin
 		return {"ok": true, "msg": rep_txt}
 
 	if op_type == "tech_espionage":
+		if not ProgressionSim.is_unlocked(state, "espionage_law"):
+			return {"ok": false, "msg": "技术逆向情报将于 1987年03月【中关村版权暗战】后解锁。"}
 		if state.active_projects.is_empty():
 			return {"ok": false, "msg": "当前无在研项目，无法定向注入逆向技术情报。"}
 		var cost2: int = 24000
@@ -88,13 +94,15 @@ static func run_spy_operation(state: GameState, data: DataLoader, op_type: Strin
 		return {"ok": true, "msg": txt2}
 
 	if op_type == "poach_infiltrate":
+		if not ProgressionSim.is_unlocked(state, "espionage_law"):
+			return {"ok": false, "msg": "友商高管猎头渗透将于 1987年03月【中关村版权暗战】后解锁。"}
 		var cost3: int = 16000
 		if state.cash < cost3:
 			return {"ok": false, "msg": "定向挖角渗透需 ¥%d，现金不足。" % cost3}
 		var locked: Array = []
 		for t in data.talents:
 			var tid: int = int(t["id"])
-			if not bool(t.get("free_agent", true)) and not state.hired_talent_ids.has(str(tid)) and not state.poach_discount_ids.has(str(tid)):
+			if int(t.get("appear_year", 1984)) <= state.year and not bool(t.get("free_agent", true)) and not state.hired_talent_ids.has(str(tid)) and not state.poach_discount_ids.has(str(tid)):
 				locked.append(t)
 		if locked.is_empty():
 			return {"ok": false, "msg": "暂无可渗透的友商在职高管。"}
@@ -178,11 +186,15 @@ static func settle_monthly_rivalry(state: GameState, rng: RandomNumberGenerator,
 			kept.append(lw)
 	state.active_lawsuits = kept
 
+	if not ProgressionSim.is_unlocked(state, "espionage_law"):
+		return shield_cost
+
 	# 偶发知识产权维权商机（我方有高分自研产品时，友商盗版山寨 -> 起诉赢大钱！）
+	var active_rvs: Array = RivalAiSim.active_rivals(state)
 	if state.active_lawsuits.size() < 2 and not state.own_products.is_empty() and rng.randf() < 0.08:
 		var top_p: Dictionary = state.own_products[rng.randi_range(0, state.own_products.size() - 1)]
 		if int(top_p.get("weighted_score", 0)) >= 72:
-			var rv_name: String = String(state.rivals[rng.randi_range(0, state.rivals.size() - 1)]["name"]) if not state.rivals.is_empty() else "中关村某科技公司"
+			var rv_name: String = String(active_rvs[rng.randi_range(0, active_rvs.size() - 1)]["name"]) if not active_rvs.is_empty() else "中关村某科技公司"
 			var claim_v: int = maxi(45000, int(top_p.get("sell_price", 800)) * 55)
 			_spawn_lawsuit(state, "plaintiff", rv_name, "抄袭盗版【%s】核心代码/设计" % String(top_p["name"]), claim_v)
 			events.append({
@@ -194,7 +206,7 @@ static func settle_monthly_rivalry(state: GameState, rng: RandomNumberGenerator,
 
 	# 偶发友商商业间谍试探（与敌对友商数量联动；战略盟友不会对你下手）
 	var hostile_rivals: Array = []
-	for rv in state.rivals:
+	for rv in active_rvs:
 		if int(rv.get("relation", 0)) <= -25:
 			hostile_rivals.append(rv)
 	var spy_chance: float = 0.05 + minf(0.06, float(hostile_rivals.size()) * 0.015)

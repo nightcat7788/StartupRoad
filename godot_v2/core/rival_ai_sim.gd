@@ -9,25 +9,34 @@ const EDITION_TAGS_00S: Array = ["标准版", "专业版", "企业版", "旗舰�
 const EDITION_TAGS_MODERN: Array = ["专业版", "旗舰版", "企业版", "云端版", "智算版", "AI Pro"]
 
 
+static func active_rivals(state: GameState) -> Array:
+	var out: Array = []
+	for rv in state.rivals:
+		if int(rv.get("found_year", 1984)) <= state.year:
+			out.append(rv)
+	return out
+
+
 static func init_rivals(state: GameState, data: DataLoader) -> void:
 	state.rival_products.clear()
 	state.rival_sites.clear()
 	state.newspapers.clear()
 	state.newspaper_unread = true
-	if state.rivals.is_empty():
+	var active_rvs: Array = active_rivals(state)
+	if active_rvs.is_empty():
 		return
 
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = state.rng_seed + 198401
 
-	# 1. 开局 6 家领军友商入驻中关村核心地标（避开玩家初始起步楼 id=1）
+	# 1. 1984 开局仅 3 家初代领军友商入驻已竣工的早期地标（避开玩家起步楼 id=1，绝不占领未来尚未竣工的大楼）
 	var candidate_lms: Array = []
 	for lm in data.landmarks:
 		var lid: int = int(lm.get("id", -1))
-		if lid != 1:
+		if lid != 1 and EstateSim.is_landmark_open(lm, state.year):
 			candidate_lms.append(lm)
-	for i in range(mini(6, mini(state.rivals.size(), candidate_lms.size()))):
-		var rv: Dictionary = state.rivals[i]
+	for i in range(mini(3, mini(active_rvs.size(), candidate_lms.size()))):
+		var rv: Dictionary = active_rvs[i]
 		var lm: Dictionary = candidate_lms[(i * 2) % candidate_lms.size()]
 		var lid_s: String = str(int(lm["id"]))
 		if not state.rival_sites.has(lid_s):
@@ -37,13 +46,13 @@ static func init_rivals(state: GameState, data: DataLoader) -> void:
 				"landmark_id": int(lm["id"]),
 				"landmark_name": String(lm["name"]),
 				"since_date": state.date_string(),
-				"level": 1 + (i % 2),
+				"level": 1,
 			}
 
-	# 2. 开局 6 款 1984 在售竞品构成真实中关村初创市场格局
+	# 2. 开局 4 款 1984 在售竞品构成初代中关村创业格局（随年代再逐步扩张）
 	var avail_cats: Array = OperationsSim.available_categories(state, data)
-	for i in range(mini(6, state.rivals.size())):
-		var rv2: Dictionary = state.rivals[i]
+	for i in range(mini(4, active_rvs.size())):
+		var rv2: Dictionary = active_rvs[i]
 		var cat: Dictionary = _pick_rival_category(rv2, avail_cats, rng)
 		if not cat.is_empty():
 			var prod: Dictionary = _create_rival_product(state, rv2, cat, rng, true)
@@ -54,7 +63,7 @@ static func init_rivals(state: GameState, data: DataLoader) -> void:
 		{
 			"type": "rival_news",
 			"title": "电子一条街创刊号",
-			"text": "1984 年初春，%s 正式在中关村挂牌启航，与 30 家科技企业同台角逐中国信息技术大潮。" % state.company_name,
+			"text": "1984 年初春，%s 正式在中关村挂牌启航，与首批 %d 家科技创业企业同台角逐中国信息技术大潮。" % [state.company_name, active_rvs.size()],
 		}
 	]
 	publish_monthly_newspaper(state, data, {"revenue": 0, "units": 0}, init_events)
@@ -71,7 +80,7 @@ static func company_rankings(state: GameState, data: DataLoader) -> Dictionary:
 		"style": "玩家企业",
 		"ipo": state.ipo_completed,
 	})
-	for rv in state.rivals:
+	for rv in active_rivals(state):
 		var rv_val: int = int(rv.get("cash", 200000)) + int(rv.get("reputation", 25)) * 2200
 		list.append({
 			"name": String(rv.get("name", "友商")),
@@ -159,12 +168,13 @@ static func category_competition_info(
 
 
 static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array) -> void:
-	if state.rivals.is_empty():
+	var active_rvs: Array = active_rivals(state)
+	if active_rvs.is_empty():
 		return
 
 	var avail_cats: Array = OperationsSim.available_categories(state, data)
 	var rival_by_id: Dictionary = {}
-	for rv in state.rivals:
+	for rv in active_rvs:
 		rival_by_id[int(rv["id"])] = rv
 
 	# 1. 结算所有在售 AI 竞品的月度出货、营收与生命周期淘汰
@@ -186,19 +196,21 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 			kept_prods.append(rp)
 	state.rival_products = kept_prods
 
-	# 2. 全量 30 家公司基础月度经营波动
-	for rv in state.rivals:
+	# 2. 已成立活跃公司基础月度经营波动
+	for rv in active_rvs:
 		var delta: int = rng.randi_range(-12000, 32000)
 		rv["cash"] = clampi(int(rv.get("cash", 200000)) + delta, 50000, 250000000)
 		if delta > 22000:
 			rv["reputation"] = mini(99, int(rv.get("reputation", 25)) + 1)
 
-	# 3. 自主新品研发与发布（保持全局 12~26 款活跃竞品）
-	var launches_this_month: int = 2 if state.rival_products.size() < 12 else (1 if (state.rival_products.size() < 24 and rng.randf() < 0.72) else 0)
+	# 3. 自主新品研发与发布（规模随已成立公司数量自然增长）
+	var target_min: int = mini(12, 4 + active_rvs.size() / 3)
+	var target_max: int = mini(24, 8 + active_rvs.size() / 2)
+	var launches_this_month: int = 2 if state.rival_products.size() < target_min else (1 if (state.rival_products.size() < target_max and rng.randf() < 0.70) else 0)
 	for _l in range(launches_this_month):
 		if avail_cats.is_empty():
 			break
-		var rv_pick: Dictionary = state.rivals[rng.randi_range(0, state.rivals.size() - 1)]
+		var rv_pick: Dictionary = active_rvs[rng.randi_range(0, active_rvs.size() - 1)]
 		var cat: Dictionary = _pick_rival_category(rv_pick, avail_cats, rng)
 		if cat.is_empty():
 			continue
@@ -220,8 +232,8 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 			],
 		})
 
-	# 4. 动态地标争夺（每 3 个月挑选资金雄厚的友商入驻空地标或扩建）
-	if state.turn_index > 0 and state.turn_index % 3 == 0 and not data.landmarks.is_empty():
+	# 4. 动态地标争夺（仅抢驻已竣工的空地标）
+	if state.turn_index > 0 and state.turn_index % 4 == 0 and not data.landmarks.is_empty():
 		var player_owned_lms: Dictionary = {}
 		for ps in state.owned_sites:
 			if String(ps.get("mode", "")) == "owned":
@@ -229,12 +241,12 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 		var free_lms: Array = []
 		for lm in data.landmarks:
 			var lid: int = int(lm["id"])
-			if not player_owned_lms.has(lid) and not state.rival_sites.has(str(lid)) and EstateSim.get_site_by_landmark(state, lid).is_empty():
+			if EstateSim.is_landmark_open(lm, state.year) and not player_owned_lms.has(lid) and not state.rival_sites.has(str(lid)) and EstateSim.get_site_by_landmark(state, lid).is_empty():
 				free_lms.append(lm)
 		if not free_lms.is_empty():
-			var rich_rv: Dictionary = state.rivals[rng.randi_range(0, state.rivals.size() - 1)]
+			var rich_rv: Dictionary = active_rvs[rng.randi_range(0, active_rvs.size() - 1)]
 			for _t in range(4):
-				var cand_rv: Dictionary = state.rivals[rng.randi_range(0, state.rivals.size() - 1)]
+				var cand_rv: Dictionary = active_rvs[rng.randi_range(0, active_rvs.size() - 1)]
 				if int(cand_rv.get("cash", 0)) > int(rich_rv.get("cash", 0)):
 					rich_rv = cand_rv
 			var target_lm: Dictionary = free_lms[rng.randi_range(0, free_lms.size() - 1)]
@@ -285,18 +297,18 @@ static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: D
 		elif et == "research_completed" and headline.is_empty():
 			headline = "%s 重磅自研新品震撼上市！" % state.company_name
 			lead_story = txt
-		elif et in ["rival_launch", "rival_site", "rival_news"]:
+		elif et in ["rival_launch", "rival_site", "rival_news", "landmark_opened", "rival_founded", "talent_arrived"]:
 			rival_news.append("%s：%s" % [ttl, txt])
 			if et == "rival_launch" and featured_launch.is_empty():
 				featured_launch = ev
 			elif et == "rival_site" and featured_site.is_empty():
 				featured_site = ev
-		elif et in ["lawsuit_alert", "spy_blocked", "spy_hit", "catalog_unlock", "tender_arrived"]:
+		elif et in ["lawsuit_alert", "spy_blocked", "spy_hit", "catalog_unlock", "tender_arrived", "feature_unlocked", "category_unlocked", "stock_ipo"]:
 			court_wire.append("%s · %s" % [ttl, txt])
 
-	# 先计算当月股市龙虎榜，供平淡月生成鲜活股市明星头条
+	# 先计算当月已挂牌股市龙虎榜（1990年12月开市前为空，绝不穿越）
 	var stock_rows_pre: Array = []
-	for s in state.stocks:
+	for s in StockSim.listed_stocks(state):
 		var pr0: float = float(s.get("price", 10.0))
 		var prv0: float = maxf(0.01, float(s.get("prev_price", pr0)))
 		stock_rows_pre.append({
@@ -309,11 +321,12 @@ static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: D
 		return float(a.get("change_pct", 0.0)) > float(b.get("change_pct", 0.0))
 	)
 
+	var active_cnt: int = active_rivals(state).size()
 	if headline.is_empty():
 		var rev: int = int(mkt.get("revenue", 0))
 		if state.turn_index == 0:
 			headline = "1984 电子一条街启航：%s 挂牌中关村！" % state.company_name
-			lead_story = "随着国家信息技术浪潮兴起，海淀中关村汇聚三十余家创业劲旅。本报将每月为您追踪科技新品、写字楼布局与资本风云。"
+			lead_story = "随着国家信息技术浪潮初起，海淀中关村首批 %d 家创业企业相继挂牌。本报将每月追踪新品上市、新地标竣工与时代风云。" % (active_cnt + 1)
 		elif rev >= 150000:
 			headline = "%s 单月大卖 %s，领跑中关村核心商圈" % [state.company_name, ThemeFactory.fmt_compact_money(rev)]
 			lead_story = "据本报渠道监测，%s 本月共交付 %d 台/套产品，行业声望攀升至 %d，成为中关村最受瞩目的科技新星。" % [state.company_name, int(mkt.get("units", 0)), state.reputation]
@@ -329,7 +342,7 @@ static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: D
 			lead_story = "本月【%s (%s)】收报 ¥%.2f，领涨中关村科创板块；目前共有 %d 款科技产品在中关村同台竞技。" % [String(star["name"]), String(star["code"]), float(star["price"]), state.rival_products.size()]
 		else:
 			headline = "%s 商圈观察：%d 款在售竞品与 %d 座地标格局速览" % [state.date_string(), state.rival_products.size(), state.rival_sites.size() + state.owned_sites.size()]
-			lead_story = "本月%s保持稳健运营，30 家中关村科技企业正围绕核心软硬件赛道与黄金写字楼展开新一轮角逐。" % state.company_name
+			lead_story = "本月%s保持稳健运营，中关村 %d 家活跃科技企业正围绕核心软硬件赛道展开新一轮角逐。" % [state.company_name, active_cnt + 1]
 
 	# 组装本月热销与市占榜 Top 5（玩家产品与 AI 竞品同台排序）
 	var board: Array = []
@@ -379,9 +392,9 @@ static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: D
 	if board.size() > 5:
 		board.resize(5)
 
-	# 组装科创股市龙虎榜（按真实 prev_price 涨跌幅排序：领涨 Top 2 + 领跌 Top 2）
+	# 组装科创股市龙虎榜（仅已挂牌股票，1990年12月开市前为空）
 	var stock_rows: Array = []
-	for s in state.stocks:
+	for s in StockSim.listed_stocks(state):
 		var pr: float = float(s.get("price", 10.0))
 		var prv: float = maxf(0.01, float(s.get("prev_price", pr)))
 		var chg_pct: float = ((pr - prv) / prv) * 100.0
@@ -402,7 +415,7 @@ static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: D
 			stock_board.append(stock_rows[j])
 
 	if rival_news.is_empty():
-		rival_news.append("本月 30 家中关村同业保持平稳出货，多家头部厂商正加紧筹备下一代软硬件产品。")
+		rival_news.append("本月 %d 家活跃中关村同业保持平稳出货，多家头部厂商正加紧筹备下一代软硬件产品。" % active_cnt)
 	if court_wire.is_empty():
 		court_wire.append("海淀知识产权法庭本月运行平稳，建议高分自研企业及时开启企业法务防火墙。")
 

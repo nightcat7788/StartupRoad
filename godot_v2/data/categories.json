@@ -76,7 +76,7 @@
           "weight": 3
         }
       ],
-      "unlock_month": 0
+      "unlock_month": 24
     },
     {
       "id": 3,
@@ -102,7 +102,7 @@
           "weight": 2
         }
       ],
-      "unlock_month": 0
+      "unlock_month": 12
     },
     {
       "id": 4,
@@ -128,7 +128,7 @@
           "weight": 3
         }
       ],
-      "unlock_month": 12
+      "unlock_month": 72
     },
     {
       "id": 5,
@@ -154,7 +154,7 @@
           "weight": 2
         }
       ],
-      "unlock_month": 12
+      "unlock_month": 48
     },
     {
       "id": 6,
@@ -180,7 +180,7 @@
           "weight": 2
         }
       ],
-      "unlock_month": 24
+      "unlock_month": 120
     },
     {
       "id": 7,
@@ -232,7 +232,7 @@
           "weight": 3
         }
       ],
-      "unlock_month": 0
+      "unlock_month": 12
     },
     {
       "id": 9,
@@ -258,7 +258,7 @@
           "weight": 3
         }
       ],
-      "unlock_month": 0
+      "unlock_month": 24
     },
     {
       "id": 10,
@@ -284,7 +284,7 @@
           "weight": 3
         }
       ],
-      "unlock_month": 12
+      "unlock_month": 48
     },
     {
       "id": 11,
@@ -310,7 +310,7 @@
           "weight": 5
         }
       ],
-      "unlock_month": 12
+      "unlock_month": 24
     },
     {
       "id": 12,
@@ -336,7 +336,7 @@
           "weight": 3
         }
       ],
-      "unlock_month": 0
+      "unlock_month": 72
     },
     {
       "id": 13,
@@ -362,7 +362,7 @@
           "weight": 3
         }
       ],
-      "unlock_month": 24
+      "unlock_month": 96
     },
     {
       "id": 15,
@@ -388,7 +388,7 @@
           "weight": 2
         }
       ],
-      "unlock_month": 24
+      "unlock_month": 96
     },
     {
       "id": 16,
@@ -414,7 +414,7 @@
           "weight": 2
         }
       ],
-      "unlock_month": 24
+      "unlock_month": 120
     },
     {
       "id": 17,

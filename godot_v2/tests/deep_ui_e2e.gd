@@ -101,40 +101,54 @@ func _process(_delta: float) -> bool:
 		return false
 
 	if _step == 11:
-		# 5. 科创股市面板：点击买入 100 股 + 科技贷 + 卖出 100 股
-		_main.call("_open_ui_panel", "stocks")
-		var buy_b: Button = _find_button_by_substr(_main.get("_panels"), "买入 100 股")
-		_assert(buy_b != null, "Stocks modal: find '买入 100 股' button")
-		if buy_b != null:
-			buy_b.pressed.emit()
+		# 5. 银行信贷(1984) -> 1991 科创股市开市交易联动测试
 		var st: GameState = _main.get("state")
-		_assert(st.stock_portfolio_value() > 0, "Stocks modal: buying 100 shares increases portfolio value")
-		var sell_b: Button = _find_button_by_substr(_main.get("_panels"), "卖出 100 股")
-		_assert(sell_b != null, "Stocks modal: '卖出 100 股' enabled after purchase")
-		if sell_b != null:
-			sell_b.pressed.emit()
-		_assert(st.stock_portfolio_value() == 0, "Stocks modal: selling 100 shares clears position")
-		var loan_b: Button = _find_button_by_substr(_main.get("_panels"), "科技贷")
-		_assert(loan_b != null, "Stocks modal: find bank loan button")
+		_assert(not bool(_main.get("_btn_factory").visible) and not bool(_main.get("_btn_rivalry").visible), "Progressive HUD: 1984-01 hides Factory & Rivalry buttons initially")
+		_assert(String(_main.get("_btn_stocks").text) == "银行信贷", "Progressive HUD: 1984-01 shows '银行信贷' before 1990-12 exchange")
+		_main.call("_open_ui_panel", "stocks")
+		var loan_b: Button = _find_button_by_substr(_main.get("_panels"), "科技贷 +¥10")
+		_assert(loan_b != null, "Bank modal (1984): find ¥100k loan button")
 		if loan_b != null:
 			loan_b.pressed.emit()
-		_assert(st.debt == 100000, "Stocks modal: bank loan button grants ¥100,000 debt")
+		_assert(st.debt == 100000, "Bank modal (1984): bank loan button grants ¥100,000 debt")
+		_send_key(KEY_ESCAPE)
+
+		# 切换至 1991-01 验证开市后的科创股市买卖 UI
+		st.year = 1991
+		st.month = 1
+		_main.call("_open_ui_panel", "stocks")
+		var buy_b: Button = _find_button_by_substr(_main.get("_panels"), "买入 100 股")
+		_assert(buy_b != null, "Stocks modal (1991): find '买入 100 股' button")
+		if buy_b != null:
+			buy_b.pressed.emit()
+		_assert(st.stock_portfolio_value() > 0, "Stocks modal (1991): buying 100 shares increases portfolio value")
+		var sell_b: Button = _find_button_by_substr(_main.get("_panels"), "卖出 100 股")
+		_assert(sell_b != null, "Stocks modal (1991): '卖出 100 股' enabled after purchase")
+		if sell_b != null:
+			sell_b.pressed.emit()
+		_assert(st.stock_portfolio_value() == 0, "Stocks modal (1991): selling 100 shares clears position")
+		st.year = 1984
+		st.month = 1
 		_send_key(KEY_ESCAPE)
 		return false
 
 	if _step == 13:
-		# 6. 商战法务面板：点击开启防火墙 + 执行市场刺探
+		# 6. 商战法务面板（1987-06 版权暗战解锁后）：点击开启防火墙 + 执行市场刺探
+		var st: GameState = _main.get("state")
+		st.year = 1987
+		st.month = 6
 		_main.call("_open_ui_panel", "rivalry")
 		var sh_b: Button = _find_button_by_substr(_main.get("_panels"), "开启防火墙")
-		_assert(sh_b != null, "Rivalry modal: find '开启防火墙' button")
+		_assert(sh_b != null, "Rivalry modal (1987): find '开启防火墙' button")
 		if sh_b != null:
 			sh_b.pressed.emit()
 		var spy_b: Button = _find_button_by_substr(_main.get("_panels"), "执行市场刺探")
-		_assert(spy_b != null, "Rivalry modal: find '执行市场刺探' button")
+		_assert(spy_b != null, "Rivalry modal (1987): find '执行市场刺探' button")
 		if spy_b != null:
 			spy_b.pressed.emit()
-		var st: GameState = _main.get("state")
-		_assert(st.legal_shield_active and st.spy_ops_done == 1, "Rivalry modal: shield active and spy op executed")
+		_assert(st.legal_shield_active and st.spy_ops_done == 1, "Rivalry modal (1987): shield active and spy op executed")
+		st.year = 1984
+		st.month = 1
 		_send_key(KEY_ESCAPE)
 		return false
 
@@ -151,13 +165,13 @@ func _process(_delta: float) -> bool:
 		return false
 
 	if _step == 17:
-		# 8. 快捷键 Space 连续推进到 1984年06月 自动弹出时代号外，并点击首个抉择按钮！
-		for _i in range(5):
+		# 8. 快捷键 Space 连续推进 3 月至 1984年04月 自动弹出首个时代号外（自主研发浪潮），点击抉择按钮！
+		for _i in range(3):
 			_send_key(KEY_SPACE)
 		var st: GameState = _main.get("state")
-		_assert(st.year == 1984 and st.month == 6, "Hotkey Space advances to 1984-06 (got %s)" % st.date_string())
-		_assert(bool(_main.get("_panels").visible) and not st.pending_era_event.is_empty(), "1984-06 auto-opens Era Event modal")
-		var ch_b: Button = _find_button_by_substr(_main.get("_panels"), "横幅")
+		_assert(st.year == 1984 and st.month == 4, "Hotkey Space advances to 1984-04 (got %s)" % st.date_string())
+		_assert(bool(_main.get("_panels").visible) and not st.pending_era_event.is_empty(), "1984-04 auto-opens Era Event modal")
+		var ch_b: Button = _find_button_by_substr(_main.get("_panels"), "开发机")
 		_assert(ch_b != null, "Era Event modal: find choice button")
 		if ch_b != null:
 			ch_b.pressed.emit()
@@ -175,7 +189,7 @@ func _process(_delta: float) -> bool:
 		_send_key(KEY_ESCAPE)
 		_send_key(KEY_SPACE)
 		var st_adv: GameState = _main.get("state")
-		_assert(st_adv.month == 7, "Advanced to month 7 before reload")
+		_assert(st_adv.month == 5, "Advanced to month 5 before reload")
 		_main.call("_open_ui_panel", "saves")
 		var load_btns: Array = []
 		_collect_buttons(_main.get("_panels"), "载入存档", load_btns)
@@ -183,7 +197,7 @@ func _process(_delta: float) -> bool:
 		if load_btns.size() >= 1:
 			(load_btns[load_btns.size() - 1] as Button).pressed.emit()
 		var st_rel: GameState = _main.get("state")
-		_assert(st_rel.month == 6, "Saves modal: loading slot 3 restores month 6 cleanly")
+		_assert(st_rel.month == 4, "Saves modal: loading slot 3 restores month 4 cleanly")
 		# 清理测试槽 3 文件
 		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://zgc_v2_slot3.json"))
 		return false
@@ -227,9 +241,13 @@ func _process(_delta: float) -> bool:
 				_assert(int(st_np.rivals[0].get("relation", 0)) >= 30, "Rival Diplomacy modal: clicking befriend improves relation")
 			_send_key(KEY_ESCAPE)
 
-		# 验证顶部五大场所快捷键 5 打开工厂面板并能切回 1 地图
+		# 验证工厂解锁前 KEY_5 被安全拦回，解锁后 KEY_5 正常打开工厂并能切回 1 地图
 		_send_key(KEY_5)
-		_assert(bool(_main.get("_panels").visible) and String(_main.get("_panels").get("_current_panel")) == "factory", "Top 5-Hub: key 5 opens Factory OEM panel")
+		_assert(not bool(_main.get("_panels").visible), "Progressive Guard: key 5 does not open locked Factory in 1984")
+		ProgressionSim.unlock_feature(st_np, "factory")
+		_main.call("_sync_all_views")
+		_send_key(KEY_5)
+		_assert(bool(_main.get("_panels").visible) and String(_main.get("_panels").get("_current_panel")) == "factory", "Top 5-Hub: key 5 opens Factory OEM panel once unlocked")
 		_send_key(KEY_1)
 		_assert(not bool(_main.get("_panels").visible) and String(_main.get("active_view")) == "city", "Top 5-Hub: key 1 returns cleanly to City Map")
 
@@ -240,6 +258,8 @@ func _process(_delta: float) -> bool:
 		if qtr_b != null:
 			qtr_b.pressed.emit()
 			_assert(st_np.turn_index > m_before and st_np.turn_index <= m_before + 3, "Bottom Dock: +3M advances 1..3 months cleanly")
+		if not st_np.pending_era_event.is_empty():
+			ProgressionSim.apply_era_choice(st_np, 0)
 		if bool(_main.get("_panels").visible):
 			_send_key(KEY_ESCAPE)
 

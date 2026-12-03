@@ -2,6 +2,72 @@ class_name ProgressionSim
 extends RefCounted
 
 
+const FEATURE_META: Dictionary = {
+	"research": {"name": "研发中心", "hint": "1984年04月 或 招募首位研发人才后解锁"},
+	"rivalry": {"name": "商战外交", "hint": "1985年04月 或 声望达到 24 / 首款自研上市后解锁"},
+	"factory": {"name": "生产工厂", "hint": "1986年01月 或 立项首款硬件 / 租建工业基地后解锁"},
+	"espionage_law": {"name": "商战暗战与法务", "hint": "1987年03月【中关村版权暗战】事件后解锁"},
+	"stock_market": {"name": "科创股市", "hint": "1990年12月【沪深交易所鸣锣开市】后解锁"},
+	"ipo": {"name": "企业 IPO 上市", "hint": "1992年04月【南巡春风与股份制改造】后解锁"},
+}
+
+
+static func is_unlocked(state: GameState, feat: String) -> bool:
+	if state == null:
+		return false
+	if state.unlocked_features.has(feat):
+		return true
+	match feat:
+		"research":
+			if state.turn_index >= 3 or state.year > 1984 or (state.year == 1984 and state.month >= 4):
+				return true
+			if not state.active_projects.is_empty() or not state.own_products.is_empty():
+				return true
+			for m in state.staff:
+				if String(m.get("room", "")) == "lab":
+					return true
+			return false
+		"rivalry":
+			return state.year > 1985 or (state.year == 1985 and state.month >= 4) or state.reputation >= 24 or state.total_own_products_launched >= 1
+		"factory":
+			if state.year >= 1986 or EstateSim.total_factory_capacity(state) > 0:
+				return true
+			return false
+		"espionage_law":
+			return state.year > 1987 or (state.year == 1987 and state.month >= 3)
+		"stock_market":
+			return state.year > 1990 or (state.year == 1990 and state.month >= 12)
+		"ipo":
+			return state.year > 1992 or (state.year == 1992 and state.month >= 4)
+	return true
+
+
+static func unlock_feature(state: GameState, feat: String) -> bool:
+	if state == null or feat.is_empty():
+		return false
+	if state.unlocked_features.has(feat):
+		return false
+	state.unlocked_features[feat] = state.date_string()
+	return true
+
+
+static func sync_feature_unlocks(state: GameState, events: Array) -> Array:
+	var newly: Array = []
+	for feat in ["research", "rivalry", "factory", "espionage_law", "stock_market", "ipo"]:
+		if not state.unlocked_features.has(feat) and is_unlocked(state, feat):
+			state.unlocked_features[feat] = state.date_string()
+			newly.append(feat)
+			var fm: Dictionary = FEATURE_META.get(feat, {})
+			events.append({
+				"type": "feature_unlocked",
+				"room": "boss",
+				"feature": feat,
+				"title": "新系统解锁 · %s" % String(fm.get("name", feat)),
+				"text": "随着时代演进与公司成长，【%s】现已正式开放！" % String(fm.get("name", feat)),
+			})
+	return newly
+
+
 static func check_era_events(state: GameState, data: DataLoader, events: Array) -> void:
 	if not state.pending_era_event.is_empty():
 		return
@@ -12,6 +78,9 @@ static func check_era_events(state: GameState, data: DataLoader, events: Array) 
 		if int(ev.get("year", 0)) == state.year and int(ev.get("month", 0)) == state.month:
 			state.triggered_event_ids[eid] = true
 			state.pending_era_event = ev.duplicate(true)
+			var ufeat: String = String(ev.get("unlock_feature", ""))
+			if not ufeat.is_empty():
+				unlock_feature(state, ufeat)
 			var cat_id: int = int(ev.get("category_id", 0))
 			var boost: float = float(ev.get("sector_boost", 0.0))
 			if absf(boost) > 0.01:

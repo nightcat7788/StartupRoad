@@ -223,10 +223,16 @@ func refresh() -> void:
 				func() -> void: close_panel()
 			)
 		"talent":
-			_set_modal_header("中关村传奇人才市场与团队管理", "直招在野名将或高薪挖角友商核心，留意低忠诚神将及时加薪稳军心", "talent")
+			var up_t_hdr: Dictionary = TalentSim.upcoming_talents_info(state, data)
+			var up_t_cnt: int = int(up_t_hdr.get("count", 0))
+			var tal_hdr_sub: String = "海淀招聘会每月刷新实用骨干 · 未来仍有 %d 位中关村传奇人物将从 %d 年起陆续登场" % [up_t_cnt, int(up_t_hdr.get("next_year", state.year + 1))] if up_t_cnt > 0 else "直招在野名将或高薪挖角友商核心，留意低忠诚神将及时加薪稳军心"
+			_set_modal_header("中关村人才招聘与团队管理" if state.year < 1988 else "中关村传奇人才市场与团队管理", tal_hdr_sub, "talent")
 			_render_talent_panel()
 		"stocks":
-			_set_modal_header("中关村科创股市、银行信贷与 IPO 上市", "20 只行业联动科技股随时代浪潮波动 · 达成门槛可敲钟 IPO 上市并挂牌本公司股票", "finance")
+			if StockSim.is_market_open(state):
+				_set_modal_header("中关村科创股市、银行信贷与 IPO 上市", "科技股按年代陆续 IPO 挂牌 · 1992年南巡后达成门槛可敲钟上市并挂牌本公司股票", "finance")
+			else:
+				_set_modal_header("中关村银行信贷中心（沪深股市筹建中）", "当前开放低息科技发展贷与提前还贷 · 1990年12月 沪深交易所开市后升级为科创股市", "finance")
 			V2Panels.render_stocks(
 				_modal_body, state, data, _selected_stock_id,
 				func(sid: int) -> void:
@@ -236,7 +242,10 @@ func refresh() -> void:
 				func(res: Dictionary, sk: String) -> void: _notify(res, sk)
 			)
 		"rivalry":
-			_set_modal_header("商业情报（SPY）、海淀法务诉讼与友商谈判", "黑白双路径商战：既可情报刺探与维权诉讼，也可登门拜访 30 家掌门谈联促与专利授权", "projects")
+			if ProgressionSim.is_unlocked(state, "espionage_law"):
+				_set_modal_header("商业情报（SPY）、海淀法务诉讼与友商谈判", "黑白双路径商战：既可情报刺探与维权诉讼，也可登门拜访活跃友商掌门谈合作", "projects")
+			else:
+				_set_modal_header("中关村行业商战外交与市场情报", "拜访活跃友商掌门结盟联促或刺探市场景气 · 1987年03月 解锁法务防火墙与知识产权诉讼", "projects")
 			V2Panels.render_rivalry(
 				_modal_body, state, data,
 				func(res: Dictionary, sk: String) -> void: _notify(res, sk),
@@ -390,7 +399,17 @@ func _render_landmark_drawer(lm_id: int) -> void:
 		b_vis.pressed.connect(func() -> void: open_panel("rival_interact", rvid_cap))
 		rvh.add_child(b_vis)
 
-	if site.is_empty():
+	if not EstateSim.is_landmark_open(lm, state.year):
+		var c_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_AMBER_SOFT)
+		_drawer_body.add_child(c_card)
+		var cv_u: VBoxContainer = VBoxContainer.new()
+		cv_u.add_theme_constant_override("separation", 4)
+		c_card.add_child(cv_u)
+		cv_u.add_child(UiWidgets.make_label("规划建设中 · 预计 %d 年竣工招商" % int(lm.get("open_year", 1987)), 14, ThemeFactory.COL_AMBER_HOVER, true))
+		var cd_u: Label = UiWidgets.make_label("海淀中关村随年代分批开发，该地标将在 %d 年正式落成开放租售，届时《中关村商报》将第一时间播报！" % int(lm.get("open_year", 1987)), 12, ThemeFactory.COL_TEXT_SUB)
+		cd_u.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cv_u.add_child(cd_u)
+	elif site.is_empty():
 		var allowed_r: Array = EstateSim.allowed_roles_for_landmark(lm)
 		_drawer_body.add_child(UiWidgets.make_label("选择符合规划的入驻方案（%s）" % zlabel, 13, ThemeFactory.COL_TEXT, true))
 		if allowed_r.has("store"):
@@ -448,10 +467,18 @@ func _render_landmark_drawer(lm_id: int) -> void:
 
 
 func _render_estate_overview() -> void:
+	var open_lms: Array = []
+	var future_lms: Array = []
+	for lm in data.landmarks:
+		if EstateSim.is_landmark_open(lm, state.year):
+			open_lms.append(lm)
+		else:
+			future_lms.append(lm)
+
 	var kpi_row: HBoxContainer = HBoxContainer.new()
 	kpi_row.add_theme_constant_override("separation", 12)
 	_modal_body.add_child(kpi_row)
-	kpi_row.add_child(UiWidgets.make_kpi_tile("已入驻据点", "%d / 14 座" % state.owned_sites.size(), ThemeFactory.COL_PRIMARY))
+	kpi_row.add_child(UiWidgets.make_kpi_tile("已入驻 / 已竣工", "%d / %d 座" % [state.owned_sites.size(), open_lms.size()], ThemeFactory.COL_PRIMARY))
 	kpi_row.add_child(UiWidgets.make_kpi_tile("总办公工位", "%d / %d 人" % [state.staff.size(), EstateSim.total_staff_capacity(state)], ThemeFactory.COL_TEXT))
 	kpi_row.add_child(UiWidgets.make_kpi_tile("门店月销总容量", "%d 台/月" % EstateSim.total_store_capacity(state), ThemeFactory.COL_GREEN_DARK))
 	kpi_row.add_child(UiWidgets.make_kpi_tile("月度写字楼租金", ThemeFactory.fmt_money(EstateSim.total_monthly_rent(state)), ThemeFactory.COL_AMBER_HOVER))
@@ -462,7 +489,7 @@ func _render_estate_overview() -> void:
 	grid.add_theme_constant_override("v_separation", 12)
 	_modal_body.add_child(grid)
 
-	for lm in data.landmarks:
+	for lm in open_lms:
 		var lm_id: int = int(lm["id"])
 		var owned: Dictionary = EstateSim.get_site_by_landmark(state, lm_id)
 		var is_in: bool = not owned.is_empty()
@@ -499,10 +526,12 @@ func _render_estate_overview() -> void:
 		if is_in:
 			top.add_child(UiWidgets.make_badge("Lv.%d · 已入驻" % int(owned["level"]), ThemeFactory.COL_GREEN, Color.WHITE))
 		else:
-			top.add_child(UiWidgets.make_badge("%d层" % int(lm["floors"]), ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY))
+			top.add_child(UiWidgets.make_badge("%s · %d层" % [String(lm.get("zone_label", "商办")), int(lm["floors"])], ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY))
 
-		vb.add_child(UiWidgets.make_label("工位 %d · 月销基线 %d台 · 月租 %s · 买断 %s" % [
-			int(lm["staff_capacity"]), int(lm["store_capacity"]), ThemeFactory.fmt_money(int(lm["monthly_rent"])), ThemeFactory.fmt_compact_money(int(lm["buy_price"]))
+		var cur_r2: int = EstateSim.current_rent(lm, state.year)
+		var cur_b2: int = EstateSim.current_buy_price(lm, state.year)
+		vb.add_child(UiWidgets.make_label("工位 %d · %d年月租 %s · 买断 %s" % [
+			int(lm["staff_capacity"]), state.year, ThemeFactory.fmt_money(cur_r2), ThemeFactory.fmt_compact_money(cur_b2)
 		], 12, ThemeFactory.COL_MUTED))
 
 		var act: HBoxContainer = HBoxContainer.new()
@@ -515,6 +544,17 @@ func _render_estate_overview() -> void:
 			ThemeFactory.style_ghost_button(btn, ThemeFactory.COL_PRIMARY)
 		btn.pressed.connect(func() -> void: open_panel("landmark", lm_id))
 		act.add_child(btn)
+
+	if not future_lms.is_empty():
+		future_lms.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("open_year", 1990)) < int(b.get("open_year", 1990)))
+		var f_parts: Array = []
+		for flm in future_lms:
+			f_parts.append("%d年 %s(%s)" % [int(flm.get("open_year", 1990)), String(flm.get("name", "")), String(flm.get("zone_label", "写字楼")).left(4)])
+		var fc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
+		_modal_body.add_child(fc)
+		var flbl: Label = UiWidgets.make_label("中关村规划在建地标（随年代陆续竣工）：" + "  ·  ".join(f_parts), 12, ThemeFactory.COL_MUTED)
+		flbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		fc.add_child(flbl)
 
 
 # ==============================================================================
@@ -1002,6 +1042,17 @@ func _render_research_panel() -> void:
 		)
 		launch_row.add_child(go_btn)
 
+	var up_cats: Array = OperationsSim.upcoming_categories(state, data, 4)
+	if not up_cats.is_empty():
+		var up_parts: Array = []
+		for uc in up_cats:
+			up_parts.append("%d年%02d月 解锁【%s】" % [int(uc["unlock_year"]), int(uc["unlock_m"]), String(uc["name"]).split("/")[0]])
+		var uc_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
+		_modal_body.add_child(uc_card)
+		var ulbl: Label = UiWidgets.make_label("未来技术演进预告：" + "  ·  ".join(up_parts), 12, ThemeFactory.COL_MUTED)
+		ulbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		uc_card.add_child(ulbl)
+
 
 func _adjust_focus(idx: int, delta_v: int) -> void:
 	var nxt: int = clampi(int(_rd_focus[idx]) + delta_v, 1, 8)
@@ -1054,7 +1105,10 @@ func _render_talent_panel() -> void:
 		for gc in state.generic_candidates:
 			g_gen.add_child(_build_talent_card(gc, false))
 
-	_modal_body.add_child(UiWidgets.make_section_header("中关村传奇人才榜", "在野名人可直接签约入职；友商在职高管需支付 6 倍月薪挖角费"))
+	var up_tal: Dictionary = TalentSim.upcoming_talents_info(state, data)
+	var up_cnt: int = int(up_tal.get("count", 0))
+	var tal_sub: String = "在野名人可直接签约；友商高管需 6 倍月薪挖角 · 未来仍有 %d 位传奇精英将从 %d 年起陆续登场！" % [up_cnt, int(up_tal.get("next_year", state.year + 1))] if up_cnt > 0 else "全 55 位中关村传奇人物均已登场 · 留意高能神将忠诚度及时加薪稳军心"
+	_modal_body.add_child(UiWidgets.make_section_header("中关村传奇人才榜（当前年代已登场）", tal_sub))
 	var g2: GridContainer = GridContainer.new()
 	g2.columns = 2
 	g2.add_theme_constant_override("h_separation", 12)

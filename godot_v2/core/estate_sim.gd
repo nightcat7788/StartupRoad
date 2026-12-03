@@ -74,6 +74,10 @@ static func current_rent(lm: Dictionary, year: int) -> int:
 	return int(round(float(base_r) * mult / 100.0)) * 100
 
 
+static func is_landmark_open(lm: Dictionary, year: int) -> bool:
+	return year >= int(lm.get("open_year", 1984))
+
+
 static func get_site_by_landmark(state: GameState, landmark_id: int) -> Dictionary:
 	for s in state.owned_sites:
 		if int(s.get("landmark_id", -1)) == landmark_id:
@@ -87,6 +91,8 @@ static func lease_landmark(state: GameState, data: DataLoader, landmark_id: int,
 	if not get_site_by_landmark(state, landmark_id).is_empty():
 		return {"ok": false, "msg": "您已入驻该大楼，可直接扩建或买断。"}
 	var lm: Dictionary = data.landmarks_by_id[landmark_id]
+	if not is_landmark_open(lm, state.year):
+		return {"ok": false, "msg": "【%s】目前仍在规划建设中（预计 %d 年竣工招商），敬请期待！" % [String(lm.get("name", "")), int(lm.get("open_year", 1987))]}
 	var allowed: Array = allowed_roles_for_landmark(lm)
 	if not allowed.has(role):
 		var zlbl: String = String(lm.get("zone_label", ZONE_LABELS.get(String(lm.get("zone_type", "mixed")), "写字楼")))
@@ -112,6 +118,10 @@ static func lease_landmark(state: GameState, data: DataLoader, landmark_id: int,
 		"factory_capacity": maxi(420, base_fcap) if role == "factory" else 0,
 	}
 	state.owned_sites.append(site)
+	if role == "factory":
+		ProgressionSim.unlock_feature(state, "factory")
+	elif role == "lab":
+		ProgressionSim.unlock_feature(state, "research")
 	state.reputation = mini(100, state.reputation + 2)
 	refresh_office_tier(state)
 	return {"ok": true, "msg": "成功租入 %s（%s），支付押金及首月租金 ¥%d。" % [site["name"], ROLE_LABELS.get(role, role), deposit], "site": site}
@@ -121,6 +131,8 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 	if not data.landmarks_by_id.has(landmark_id):
 		return {"ok": false, "msg": "未找到该中关村大楼。"}
 	var lm: Dictionary = data.landmarks_by_id[landmark_id]
+	if not is_landmark_open(lm, state.year):
+		return {"ok": false, "msg": "【%s】目前仍在规划建设中（预计 %d 年竣工招商），暂不可购置！" % [String(lm.get("name", "")), int(lm.get("open_year", 1987))]}
 	var eff_role: String = role
 	var allowed_b: Array = allowed_roles_for_landmark(lm)
 	if not allowed_b.has(eff_role):
@@ -163,6 +175,10 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 		"factory_capacity": maxi(560, int(round(float(base_fc) * 1.25))) if eff_role == "factory" else 0,
 	}
 	state.owned_sites.append(site)
+	if eff_role == "factory":
+		ProgressionSim.unlock_feature(state, "factory")
+	elif eff_role == "lab":
+		ProgressionSim.unlock_feature(state, "research")
 	state.reputation = mini(100, state.reputation + 8)
 	refresh_office_tier(state)
 	return {"ok": true, "msg": "成功购置 %s，声望 +8%s！" % [String(site["name"]), evicted_msg], "site": site}

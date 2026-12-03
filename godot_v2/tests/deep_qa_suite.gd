@@ -69,9 +69,16 @@ func _test_exploit_and_boundary_guards(data: DataLoader) -> void:
 	_assert(bool(rep_all["ok"]) and st_cb.debt == 0, "Debt full repayment succeeds")
 	_assert(st_cb.debt_monthly_rate <= 0.0001, "Boundary: full debt payoff resets debt_monthly_rate to 0.0 (got %.4f)" % st_cb.debt_monthly_rate)
 
-	# 3. 股票边界：负股数、0 股、超买、超卖、不存在 ID、重复 IPO、超额借贷
+	# 3. 股票边界：1984 严禁交易；1991 开市后测负股数、0 股、超买、超卖、未上市新股拦截、不存在 ID、超额借贷
 	var st_stk: GameState = TurnEngine.create_new_game(data, "heir", "股市边界测试", 303)
 	var sid: int = int(st_stk.stocks[0]["id"])
+	_assert(not StockSim.is_market_open(st_stk), "Progressive Lock: 1984-01 stock market closed before 1990-12")
+	_assert(not bool(StockSim.buy_stock(st_stk, sid, 100)["ok"]), "Progressive Lock: reject stock buy in 1984")
+	st_stk.year = 1991
+	st_stk.month = 1
+	st_stk.turn_index = 84
+	_assert(StockSim.is_market_open(st_stk) and StockSim.listed_stocks(st_stk).size() == 6, "Progressive Unlock: 1991-01 lists first 6 stocks")
+	_assert(not bool(StockSim.buy_stock(st_stk, int(st_stk.stocks[19]["id"]), 100)["ok"]), "Progressive Lock: 2020 AI stock blocked in 1991")
 	_assert(not bool(StockSim.buy_stock(st_stk, sid, 0)["ok"]), "Stock: reject 0 share buy")
 	_assert(not bool(StockSim.buy_stock(st_stk, sid, -100)["ok"]), "Stock: reject negative share buy")
 	_assert(not bool(StockSim.buy_stock(st_stk, 999999, 100)["ok"]), "Stock: reject invalid stock id")
@@ -173,7 +180,7 @@ func _test_exploit_and_boundary_guards(data: DataLoader) -> void:
 
 
 func _test_era_events_and_modern_unlocks(data: DataLoader) -> void:
-	_assert(data.era_events.size() == 14, "Data: 14 historical era events loaded")
+	_assert(data.era_events.size() == 19, "Data: 19 historical era events loaded")
 	for ev in data.era_events:
 		var chs: Array = ev.get("choices", [])
 		_assert(chs.size() >= 2, "Era event %s has >=2 choices" % String(ev.get("id", "")))
@@ -213,6 +220,9 @@ func _test_save_integrity_and_corruption(data: DataLoader) -> void:
 	st.intel_reports.append({"date": "1985年03月", "kind": "测试", "text": "密报内容"})
 	st.active_lawsuits.append({"id": 5, "kind": "plaintiff", "opponent": "友商A", "reason": "抄袭", "claim_amount": 90000, "months_left": 2})
 	st.pending_era_event = data.era_events[0].duplicate(true)
+	st.year = 1991
+	st.month = 2
+	ProgressionSim.unlock_feature(st, "stock_market")
 	StockSim.buy_stock(st, int(st.stocks[0]["id"]), 300)
 
 	var tmp_p: String = "user://zgc_v2_deep_test_save.json"
@@ -265,12 +275,29 @@ func _test_bankruptcy_and_ending_state_machine(data: DataLoader) -> void:
 
 
 func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
-	# 1. 30 家 AI 对手初始化：初始 6 地标 + 6 竞品 + 第 1 期创刊号《中关村商报》
+	# 1. 渐进 AI 对手初始化：1984-01 先放 8 家初代公司、3 座早期地标 + 4 款初代竞品 + 第 1 期创刊号
 	var st: GameState = TurnEngine.create_new_game(data, "speculator", "华德创世纪", 202601)
-	_assert(st.rival_sites.size() == 6, "RivalAI init: 6 rival landmarks occupied at 1984-01")
-	_assert(st.rival_products.size() == 6, "RivalAI init: 6 rival products live at 1984-01")
+	_assert(RivalAiSim.active_rivals(st).size() == 8, "RivalAI init: 8 founding rival companies active at 1984-01")
+	_assert(st.rival_sites.size() == 3, "RivalAI init: 3 early rival landmarks occupied at 1984-01")
+	_assert(st.rival_products.size() == 4, "RivalAI init: 4 rival products live at 1984-01")
 	_assert(st.newspapers.size() == 1 and int(st.newspapers[0]["issue_no"]) == 1, "Newspaper init: Issue #1 published at start")
 	_assert(st.newspaper_unread, "Newspaper init: unread badge active")
+
+	# 1b. 完整渐进解锁时间轴校验（地标分期竣工、人才逐年登场、赛道分代开放、1990开市/1992 IPO）
+	_assert(not ProgressionSim.is_unlocked(st, "research") and not ProgressionSim.is_unlocked(st, "factory") and not ProgressionSim.is_unlocked(st, "rivalry"), "Progressive Init: R&D, Factory & Rivalry start hidden in 1984-01")
+	_assert(OperationsSim.available_categories(st, data).size() == 3, "Progressive Init: only 3 classic categories unlocked at 1984-01")
+	_assert(TalentSim.available_candidates(st, data).size() == 10, "Progressive Init: only 10 founding talents present at 1984-01")
+	_assert(not bool(EstateSim.lease_landmark(st, data, 12, "store")["ok"]), "Progressive Init: 1996 TDK Plaza blocked in 1984")
+	var st_tl: GameState = TurnEngine.create_new_game(data, "heir", "时间轴验证", 198499)
+	st_tl.year = 1987
+	st_tl.month = 3
+	_assert(ProgressionSim.is_unlocked(st_tl, "factory") and ProgressionSim.is_unlocked(st_tl, "espionage_law") and not ProgressionSim.is_unlocked(st_tl, "stock_market"), "Progressive 1987: Factory & IP Law unlocked, stocks still closed")
+	st_tl.year = 1992
+	st_tl.month = 5
+	_assert(StockSim.is_market_open(st_tl) and StockSim.is_ipo_open(st_tl) and StockSim.listed_stocks(st_tl).size() == 11, "Progressive 1992-05: Stock Market + IPO unlocked with 11 listed stocks")
+	st_tl.year = 2020
+	st_tl.month = 6
+	_assert(StockSim.listed_stocks(st_tl).size() == 20 and EstateSim.is_landmark_open(data.landmarks_by_id[12], st_tl.year), "Progressive 2020: all 20 stocks listed and all 14 landmarks built")
 
 	# 2. 买断劲敌驻扎地标：清空对手租约 + 额外声望 +3（总计 +11）
 	var occupied_lm_id: int = int(String(st.rival_sites.keys()[0]))
@@ -438,9 +465,13 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 	var ok_clash: Dictionary = NpcEventSim.interact_with_rival(st_int, rid0, "pressure_clash")
 	_assert(bool(ok_clash["ok"]) and int(st_int.rivals[0]["relation"]) < 30, "Rival CEO Diplomacy: pressure_clash drops relation cleanly")
 
-	# 9. 全村 31 强财富排名 & 12 月年度中关村峰会评奖
+	# 9. 渐进全村财富排名（1984 年 9 强 -> 1999 年 31 强）& 12 月年度中关村峰会评奖
 	var rk_init: Dictionary = RivalAiSim.company_rankings(st_int, data)
-	_assert(int(rk_init["total"]) == 31 and int(rk_init["player_rank"]) >= 1 and int(rk_init["player_rank"]) <= 31, "Rankings: computes all 31 companies cleanly")
+	_assert(int(rk_init["total"]) == 9 and int(rk_init["player_rank"]) >= 1 and int(rk_init["player_rank"]) <= 9, "Rankings: 1984-01 starts cleanly with 9 companies (8 rivals + player)")
+	st_int.year = 1999
+	var rk_full: Dictionary = RivalAiSim.company_rankings(st_int, data)
+	_assert(int(rk_full["total"]) == 31, "Rankings: by 1999 expands cleanly to all 31 companies")
+	st_int.year = 1984
 	st_int.cash = 9000000
 	var rk_top: Dictionary = RivalAiSim.company_rankings(st_int, data)
 	_assert(int(rk_top["player_rank"]) == 1, "Rankings: high net worth reaches #1 in Zhongguancun")

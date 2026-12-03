@@ -23,6 +23,9 @@ func _process(_delta: float) -> bool:
 		_save_shot("01_start.png")
 		_main.call("_select_protagonist", "speculator")
 		_main.call("_on_start_new_game")
+	elif _frame == 14:
+		# 02 抓取最纯粹的 1984-01 清爽起步大地图（仅 3 入口 + 银行信贷 + 6 座已竣工老楼 + #9/9）
+		_save_shot("02_city_map.png")
 		var st: GameState = _main.get("state")
 		var dt: DataLoader = _main.get("data")
 		var cands: Array = TalentSim.available_candidates(st, dt)
@@ -31,15 +34,8 @@ func _process(_delta: float) -> bool:
 		MarketSim.sign_agency(st, dt, 58, 40)
 		MarketSim.sign_agency(st, dt, 59, 40)
 		OperationsSim.start_project(st, dt, 0, "华德文字 1.0", [3, 3, 4])
-		StockSim.buy_stock(st, int(st.stocks[0]["id"]), 500)
-		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-		rng.seed = 42
-		RivalrySim.run_spy_operation(st, dt, "market_intel", rng)
-		st.active_lawsuits.append({"id": 77, "kind": "plaintiff", "opponent": "思维发展公司", "reason": "抄袭盗版【华德文字 1.0】核心代码", "claim_amount": 120000, "months_left": 3})
 		_main.call("_on_advance_month")
 		_main.call("_on_advance_month")
-	elif _frame == 14:
-		_save_shot("02_city_map.png")
 		_main.get("_city_view").call("set_selected_landmark", 0)
 		_main.call("_open_ui_panel", "landmark", 0)
 	elif _frame == 24:
@@ -63,9 +59,20 @@ func _process(_delta: float) -> bool:
 		_main.call("_open_ui_panel", "talent")
 	elif _frame == 74:
 		_save_shot("08_talent_portraits.png")
+		# 09 展示 1984 银行信贷中心（股市筹建中历史预告），或 1991 开市后股市终端；这里展示 1991 刚开市首批 6 股 + IPO 预告
+		var st_s: GameState = _main.get("state")
+		st_s.year = 1991
+		st_s.month = 1
+		StockSim.buy_stock(st_s, int(st_s.stocks[0]["id"]), 500)
 		_main.call("_open_ui_panel", "stocks")
 	elif _frame == 84:
 		_save_shot("09_stocks_terminal.png")
+		var st_r: GameState = _main.get("state")
+		var dt_r: DataLoader = _main.get("data")
+		var rng_r: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng_r.seed = 42
+		RivalrySim.run_spy_operation(st_r, dt_r, "market_intel", rng_r)
+		st_r.active_lawsuits.append({"id": 77, "kind": "plaintiff", "opponent": "思维发展公司", "reason": "抄袭盗版【华德文字 1.0】核心代码", "claim_amount": 120000, "months_left": 3})
 		_main.call("_open_ui_panel", "rivalry")
 	elif _frame == 94:
 		_save_shot("10_rivalry_law.png")

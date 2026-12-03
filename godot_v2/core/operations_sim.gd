@@ -10,6 +10,25 @@ static func available_categories(state: GameState, data: DataLoader) -> Array:
 	return out
 
 
+static func upcoming_categories(state: GameState, data: DataLoader, limit: int = 4) -> Array:
+	var locked: Array = []
+	for c in data.categories:
+		var um: int = int(c.get("unlock_month", 0))
+		if um > state.turn_index:
+			locked.append({
+				"id": int(c.get("id", 0)),
+				"name": String(c.get("name", "")),
+				"kind": String(c.get("kind", "software")),
+				"unlock_month": um,
+				"unlock_year": 1984 + (um / 12),
+				"unlock_m": (um % 12) + 1,
+			})
+	locked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["unlock_month"]) < int(b["unlock_month"]))
+	if locked.size() > limit:
+		locked.resize(limit)
+	return locked
+
+
 static func start_project(
 	state: GameState,
 	data: DataLoader,
@@ -63,7 +82,11 @@ static func start_project(
 	}
 	state.next_project_id += 1
 	state.active_projects.append(proj)
-	return {"ok": true, "msg": "已立项自研【%s】，投入研发经费 ¥%d，预计 %d 个月完成。" % [proj_name, dev_cost, int(proj["total_months"])], "project": proj}
+	ProgressionSim.unlock_feature(state, "research")
+	var fac_hint: String = ""
+	if String(cat.get("kind", "software")) == "hardware" and ProgressionSim.unlock_feature(state, "factory"):
+		fac_hint = " 硬件赛道同步解锁顶部【工厂】！"
+	return {"ok": true, "msg": "已立项自研【%s】，投入研发经费 ¥%d，预计 %d 个月完成。%s" % [proj_name, dev_cost, int(proj["total_months"]), fac_hint], "project": proj}
 
 
 static func settle_monthly_research(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array) -> void:

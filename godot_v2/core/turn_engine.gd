@@ -48,6 +48,7 @@ static func create_new_game(
 			"cash": int(c.get("initial_cash", 200000)),
 			"reputation": int(c.get("reputation", 25)),
 			"tech_focus": int(c.get("tech_focus", 0)),
+			"found_year": int(c.get("found_year", 1984)),
 			"style": String(styles[i % styles.size()]),
 			"relation": 0,
 		})
@@ -144,6 +145,61 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		})
 	else:
 		ProgressionSim.check_era_events(state, data, events)
+		ProgressionSim.sync_feature_unlocks(state, events)
+
+		# 时代渐进播报：新地标竣工、新友商创立、传奇人物登场、新研发赛道与新股 IPO 挂牌
+		if state.month == 1:
+			for lm in data.landmarks:
+				if int(lm.get("open_year", 1984)) == state.year:
+					events.append({
+						"type": "landmark_opened",
+						"room": "mgmt",
+						"title": "中关村新地标竣工",
+						"text": "【%s】（%s · %d层）今日正式落成招商，可前往大地图查看！" % [String(lm.get("name", "")), String(lm.get("zone_label", "写字楼")), int(lm.get("floors", 12))],
+					})
+			var new_rvs: Array = []
+			for rv in state.rivals:
+				if int(rv.get("found_year", 1984)) == state.year:
+					new_rvs.append(String(rv.get("name", "")))
+			if not new_rvs.is_empty():
+				events.append({
+					"type": "rival_founded",
+					"room": "mgmt",
+					"title": "新锐企业挂牌中关村",
+					"text": "%d 年新年，%s 等 %d 家科技企业在中关村正式挂牌成立，竞争格局进一步扩大！" % [state.year, "、".join(new_rvs.slice(0, 3)), new_rvs.size()],
+				})
+			var leg_arrived: int = 0
+			for t in data.talents:
+				if int(t.get("appear_year", 1984)) == state.year and bool(t.get("legendary", false)) and leg_arrived < 2:
+					events.append({
+						"type": "talent_arrived",
+						"room": "mgmt",
+						"title": "中关村新星登场",
+						"text": "传奇人物【%s】（%s）来到海淀中关村，已现身人才市场！" % [String(t.get("name", "")), "在野可直招" if bool(t.get("free_agent", true)) else "就职于友商"],
+					})
+					leg_arrived += 1
+
+		for cat in data.categories:
+			if int(cat.get("unlock_month", 0)) == state.turn_index and state.turn_index > 0:
+				events.append({
+					"type": "category_unlocked",
+					"room": "lab",
+					"title": "新研发赛道解锁",
+					"text": "技术代际突破！【%s】现已开放自主研发立项！" % String(cat.get("name", "")),
+				})
+
+		if StockSim.is_market_open(state) and state.year >= 1992:
+			var new_ipos: Array = []
+			for s in state.stocks:
+				if not bool(s.get("is_player", false)) and int(s.get("list_year", 1990)) == state.year and int(s.get("list_month", 12)) == state.month:
+					new_ipos.append(String(s.get("name", "")))
+			if not new_ipos.is_empty():
+				events.append({
+					"type": "stock_ipo",
+					"room": "boss",
+					"title": "科创板新股挂牌",
+					"text": "%s 等 %d 只科技新股今日鸣锣上市，可在【科创股市】申购交易！" % ["、".join(new_ipos.slice(0, 3)), new_ipos.size()],
+				})
 
 	var unlock_notified: int = 0
 	var retire_notified: int = 0

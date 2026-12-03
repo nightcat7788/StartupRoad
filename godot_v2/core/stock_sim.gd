@@ -31,7 +31,48 @@ static func init_stocks(state: GameState, data: DataLoader) -> void:
 			"avg_cost": 0.0,
 			"sector_boost": 0.0,
 			"is_player": false,
+			"list_year": int(s.get("list_year", 1990)),
+			"list_month": int(s.get("list_month", 12)),
 		})
+
+
+static func is_market_open(state: GameState) -> bool:
+	return ProgressionSim.is_unlocked(state, "stock_market")
+
+
+static func is_ipo_open(state: GameState) -> bool:
+	return ProgressionSim.is_unlocked(state, "ipo")
+
+
+static func is_stock_listed(state: GameState, s: Dictionary) -> bool:
+	if bool(s.get("is_player", false)):
+		return true
+	if not is_market_open(state):
+		return false
+	var ly: int = int(s.get("list_year", 1990))
+	var lm: int = int(s.get("list_month", 12))
+	return state.year > ly or (state.year == ly and state.month >= lm)
+
+
+static func listed_stocks(state: GameState) -> Array:
+	var out: Array = []
+	for s in state.stocks:
+		if is_stock_listed(state, s):
+			out.append(s)
+	return out
+
+
+static func next_unlisted_stock(state: GameState) -> Dictionary:
+	var best: Dictionary = {}
+	var best_key: int = 999999
+	for s in state.stocks:
+		if is_stock_listed(state, s):
+			continue
+		var k: int = int(s.get("list_year", 1990)) * 12 + int(s.get("list_month", 12))
+		if k < best_key:
+			best_key = k
+			best = s
+	return best
 
 
 static func get_stock(state: GameState, stock_id: int) -> Dictionary:
@@ -42,11 +83,15 @@ static func get_stock(state: GameState, stock_id: int) -> Dictionary:
 
 
 static func buy_stock(state: GameState, stock_id: int, shares: int) -> Dictionary:
+	if not is_market_open(state):
+		return {"ok": false, "msg": "沪深证券交易所尚未开市（预计 1990年12月 鸣锣开业），当前仅开放中关村银行信贷。"}
 	if shares <= 0:
 		return {"ok": false, "msg": "买入股数必须大于 0。"}
 	var st: Dictionary = get_stock(state, stock_id)
 	if st.is_empty():
 		return {"ok": false, "msg": "未找到该股票。"}
+	if not is_stock_listed(state, st):
+		return {"ok": false, "msg": "【%s】尚未挂牌上市（预计 %d年%02d月 IPO）。" % [String(st.get("name", "")), int(st.get("list_year", 1992)), int(st.get("list_month", 1))]}
 	var price: float = float(st.get("price", 10.0))
 	var gross: float = price * float(shares)
 	var fee: int = maxi(10, int(round(gross * TRADE_FEE_RATE)))
@@ -63,6 +108,8 @@ static func buy_stock(state: GameState, stock_id: int, shares: int) -> Dictionar
 
 
 static func sell_stock(state: GameState, stock_id: int, shares: int) -> Dictionary:
+	if not is_market_open(state):
+		return {"ok": false, "msg": "沪深证券交易所尚未开市，当前无法交易股票。"}
 	if shares <= 0:
 		return {"ok": false, "msg": "卖出股数必须大于 0。"}
 	var st: Dictionary = get_stock(state, stock_id)
@@ -121,12 +168,14 @@ static func take_bank_loan(state: GameState, data: DataLoader, amount: int) -> D
 
 static func ipo_requirements(state: GameState, data: DataLoader) -> Dictionary:
 	var nw: int = state.net_worth(data)
+	var ipo_open: bool = is_ipo_open(state)
 	var ok_nw: bool = nw >= 3000000
 	var ok_rep: bool = state.reputation >= 60
-	var ok_prod: bool = state.own_products.size() >= 2
+	var ok_prod: bool = maxi(state.own_products.size(), state.total_own_products_launched) >= 2
 	var ok_debt: bool = state.debt <= nw / 4
 	return {
-		"eligible": (not state.ipo_completed) and ok_nw and ok_rep and ok_prod and ok_debt,
+		"open": ipo_open,
+		"eligible": ipo_open and (not state.ipo_completed) and ok_nw and ok_rep and ok_prod and ok_debt,
 		"net_worth": nw,
 		"need_net_worth": 3000000,
 		"ok_nw": ok_nw,
@@ -137,6 +186,8 @@ static func ipo_requirements(state: GameState, data: DataLoader) -> Dictionary:
 
 
 static func execute_ipo(state: GameState, data: DataLoader) -> Dictionary:
+	if not is_ipo_open(state):
+		return {"ok": false, "msg": "股份制企业 IPO 通道将于 1992年04月 南巡改革浪潮后正式开放！"}
 	if state.ipo_completed:
 		return {"ok": false, "msg": "贵公司已完成 IPO 上市！"}
 	var req: Dictionary = ipo_requirements(state, data)
@@ -178,8 +229,12 @@ static func boost_sector(state: GameState, category_id: int, delta_boost: float)
 static func settle_monthly_stocks(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array) -> void:
 	if state.stocks.is_empty():
 		init_stocks(state, data)
+	if not is_market_open(state):
+		return
 	var dividend_total: int = 0
 	for s in state.stocks:
+		if not is_stock_listed(state, s):
+			continue
 		var old_p: float = float(s.get("price", 20.0))
 		s["prev_price"] = old_p
 		var cat_id: int = int(s.get("category_id", 0))

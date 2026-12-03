@@ -69,6 +69,7 @@ var lawsuits_won: int = 0
 
 var pending_era_event: Dictionary = {}
 var triggered_event_ids: Dictionary = {}
+var unlocked_features: Dictionary = {}
 var achieved_milestones: Dictionary = {}
 var annual_awards: Array = []
 
@@ -182,6 +183,7 @@ func to_dict() -> Dictionary:
 		"lawsuits_won": lawsuits_won,
 		"pending_era_event": pending_era_event.duplicate(true),
 		"triggered_event_ids": triggered_event_ids.duplicate(true),
+		"unlocked_features": unlocked_features.duplicate(true),
 		"achieved_milestones": achieved_milestones.duplicate(true),
 		"annual_awards": annual_awards.duplicate(true),
 		"total_revenue": total_revenue,
@@ -254,6 +256,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.lawsuits_won = int(d.get("lawsuits_won", 0))
 	st.pending_era_event = (d.get("pending_era_event", {}) as Dictionary).duplicate(true)
 	st.triggered_event_ids = (d.get("triggered_event_ids", {}) as Dictionary).duplicate(true)
+	st.unlocked_features = (d.get("unlocked_features", {}) as Dictionary).duplicate(true)
 	st.achieved_milestones = (d.get("achieved_milestones", {}) as Dictionary).duplicate(true)
 	st.annual_awards = (d.get("annual_awards", []) as Array).duplicate(true)
 	st.total_revenue = int(d.get("total_revenue", 0))

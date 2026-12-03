@@ -579,15 +579,16 @@ func _draw() -> void:
 				_draw_tree(scr + Vector2(-5 * cam_zoom, 2 * cam_zoom), 0.78 * cam_zoom)
 			continue
 
+		var lm_open: bool = (not is_lm) or state == null or EstateSim.is_landmark_open(lm, state.year)
 		var tex: Texture2D = ThemeFactory.get_building_tex_for_landmark(lm) if is_lm else ThemeFactory.get_building_tex_for_block(bid, c * 7 + r * 13)
 		var sprite_sz: float = (180.0 if bid == 59 else (112.0 if maxi(bw, bh) >= 2 else 66.0)) * cam_zoom
 		if is_lm:
 			sprite_sz *= 1.12
 		if tex != null:
 			# 柔影接地垫
-			draw_circle(scr + Vector2(3.0 * cam_zoom, 4.0 * cam_zoom), sprite_sz * 0.30, Color(0.06, 0.14, 0.24, 0.14))
+			draw_circle(scr + Vector2(3.0 * cam_zoom, 4.0 * cam_zoom), sprite_sz * 0.30, Color(0.06, 0.14, 0.24, 0.14 if lm_open else 0.06))
 			var dst_r: Rect2 = Rect2(scr.x - sprite_sz * 0.5, scr.y - sprite_sz * 0.78 + fh * 0.32, sprite_sz, sprite_sz)
-			var mod_c: Color = Color(1.12, 1.12, 1.12, 1.0) if (is_hov or is_sel) else Color.WHITE
+			var mod_c: Color = Color(0.78, 0.84, 0.90, 0.56) if not lm_open else (Color(1.12, 1.12, 1.12, 1.0) if (is_hov or is_sel) else Color.WHITE)
 			draw_texture_rect(tex, dst_r, false, mod_c)
 		else:
 			var h_px: float = (20.0 + float(floors) * 3.6) * cam_zoom
@@ -598,13 +599,15 @@ func _draw() -> void:
 			var label_y: float = scr.y - sprite_sz * 0.74
 			var hit_rect: Rect2 = Rect2(scr.x - sprite_sz * 0.45, label_y - 26.0, sprite_sz * 0.9, sprite_sz * 0.85 + 26.0)
 			_landmark_rects[lm_id] = hit_rect
-			label_queue.append({
-				"lm": lm,
-				"owned": owned_site,
-				"pos": Vector2(scr.x, label_y),
-				"priority": 3 if (is_hov or is_sel) else (2 if not owned_site.is_empty() else 1),
-				"hovered": is_hov or is_sel,
-			})
+			if lm_open or is_hov or is_sel:
+				label_queue.append({
+					"lm": lm,
+					"owned": owned_site,
+					"open": lm_open,
+					"pos": Vector2(scr.x, label_y),
+					"priority": 3 if (is_hov or is_sel) else (2 if not owned_site.is_empty() else 1),
+					"hovered": is_hov or is_sel,
+				})
 
 	# 极轻柔日光漂移云影（增添活世界商业质感）
 	for ci in range(3):
@@ -623,6 +626,8 @@ func _draw() -> void:
 		var hovered: bool = bool(lq["hovered"])
 		var prio: int = int(lq["priority"])
 		var title: String = String(lm.get("name", ""))
+		if not bool(lq.get("open", true)):
+			title = "%s（%d年竣工）" % [title, int(lm.get("open_year", 1987))]
 		var lid_chk: int = int(lm.get("id", -1))
 		var rv_site: Dictionary = RivalAiSim.get_rival_site(state, lid_chk) if state != null else {}
 		var style: StyleBoxFlat = _pill_style_normal
@@ -687,11 +692,16 @@ func _draw() -> void:
 		var cap_meta: String = "工厂产能 %d台/月" % int(hlm.get("factory_capacity", 480)) if String(hlm.get("zone_type", "")) == "factory" else ("月销基线 %d台" % int(hlm["store_capacity"]) if int(hlm["store_capacity"]) > 0 else "科研办公专精")
 		var meta_s: String = "%s · %d层 · %s" % [zlbl_h, int(hlm["floors"]), cap_meta]
 		draw_string(font, card_r.position + Vector2(14, 48), meta_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_MUTED)
-		var price_s: String = "%d年市价：月租 %s  |  买断 %s" % [state.year, ThemeFactory.fmt_money(EstateSim.current_rent(hlm, state.year)), ThemeFactory.fmt_compact_money(EstateSim.current_buy_price(hlm, state.year))]
-		draw_string(font, card_r.position + Vector2(14, 68), price_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
-		var hrv: Dictionary = RivalAiSim.get_rival_site(state, _hovered_landmark_id) if state != null else {}
-		var cta_s: String = "点击管理已入驻据点 →" if not hown.is_empty() else ("劲敌驻扎：%s · 点击入驻/收购 →" % String(hrv.get("rival_name", "")) if not hrv.is_empty() else "点击查看入驻 / 买断方案 →")
-		draw_string(bold_font, card_r.position + Vector2(14, 88), cta_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#BE123C") if (hown.is_empty() and not hrv.is_empty()) else ThemeFactory.COL_PRIMARY)
+		var h_open: bool = state == null or EstateSim.is_landmark_open(hlm, state.year)
+		if not h_open:
+			draw_string(font, card_r.position + Vector2(14, 68), "规划在建阶段 · 预计 %d 年正式竣工招商" % int(hlm.get("open_year", 1987)), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_AMBER_HOVER)
+			draw_string(bold_font, card_r.position + Vector2(14, 88), "点击查看规划信息 →", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_MUTED)
+		else:
+			var price_s: String = "%d年市价：月租 %s  |  买断 %s" % [state.year, ThemeFactory.fmt_money(EstateSim.current_rent(hlm, state.year)), ThemeFactory.fmt_compact_money(EstateSim.current_buy_price(hlm, state.year))]
+			draw_string(font, card_r.position + Vector2(14, 68), price_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
+			var hrv: Dictionary = RivalAiSim.get_rival_site(state, _hovered_landmark_id) if state != null else {}
+			var cta_s: String = "点击管理已入驻据点 →" if not hown.is_empty() else ("劲敌驻扎：%s · 点击入驻/收购 →" % String(hrv.get("rival_name", "")) if not hrv.is_empty() else "点击查看入驻 / 买断方案 →")
+			draw_string(bold_font, card_r.position + Vector2(14, 88), cta_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#BE123C") if (hown.is_empty() and not hrv.is_empty()) else ThemeFactory.COL_PRIMARY)
 
 	# Pass 5: 月度飘字胶囊（按序号保留独立垂直通道，彻底消除顶部钳制叠加）
 	for fi in range(_floaters.size()):

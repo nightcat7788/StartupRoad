@@ -21,21 +21,29 @@ func _init() -> void:
 	_assert(data.landmarks.size() == 14, "Expected 14 landmarks")
 	_assert(data.talents.size() == 55, "Expected 55 talents")
 	_assert(data.stocks.size() == 20, "Expected 20 industry stocks")
-	_assert(data.era_events.size() == 14, "Expected 14 era events")
+	_assert(data.era_events.size() == 19, "Expected 19 era events")
 	_assert(data.milestones.size() == 10, "Expected 10 milestones")
 
-	# 1. Stock trading, bank credit, rivalry spy/lawsuit, era events & V2 save/load roundtrip
+	# 1. Progressive 1984 locks + post-unlock stock trading, bank credit, rivalry spy/lawsuit, era events & V2 save/load roundtrip
 	var st: GameState = TurnEngine.create_new_game(data, "speculator", "中关村先锋", 2026)
 	_assert(st.stocks.size() == 20, "GameState should initialize 20 stocks")
-	var b_res: Dictionary = StockSim.buy_stock(st, int(st.stocks[0]["id"]), 200)
-	_assert(bool(b_res["ok"]) and int(st.stocks[0]["held_shares"]) == 200, "Buy stock failed")
-	var s_res: Dictionary = StockSim.sell_stock(st, int(st.stocks[0]["id"]), 100)
-	_assert(bool(s_res["ok"]) and int(st.stocks[0]["held_shares"]) == 100, "Sell stock failed")
+	_assert(not bool(StockSim.buy_stock(st, int(st.stocks[0]["id"]), 100)["ok"]), "1984-01 stock exchange must be closed")
+	_assert(not bool(RivalrySim.toggle_legal_shield(st)["ok"]), "1984-01 IP legal shield must be locked")
 
 	var loan_res: Dictionary = StockSim.take_bank_loan(st, data, 50000)
 	_assert(bool(loan_res["ok"]) and st.debt == 50000, "Bank loan failed")
 	var rep_res: Dictionary = TurnEngine.repay_debt(st, 20000)
 	_assert(bool(rep_res["ok"]) and st.debt == 30000, "Repay debt failed")
+
+	# 推进到 1991 年（沪深交易所开市 & 版权暗战法务已解锁）测试股市与商战法务全流程
+	st.year = 1991
+	st.month = 1
+	st.turn_index = 84
+	ProgressionSim.sync_feature_unlocks(st, [])
+	var b_res: Dictionary = StockSim.buy_stock(st, int(st.stocks[0]["id"]), 200)
+	_assert(bool(b_res["ok"]) and int(st.stocks[0]["held_shares"]) == 200, "Buy stock failed")
+	var s_res: Dictionary = StockSim.sell_stock(st, int(st.stocks[0]["id"]), 100)
+	_assert(bool(s_res["ok"]) and int(st.stocks[0]["held_shares"]) == 100, "Sell stock failed")
 
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 777
@@ -79,7 +87,7 @@ func _init() -> void:
 		_assert(sim_st.ipo_completed, "Route %s should reach IPO within 43 years" % String(rt["name"]))
 		_assert(total_own_p >= 6, "Route %s should develop multiple products across eras (got %d)" % [String(rt["name"]), total_own_p])
 		_assert(sim_st.achieved_milestones.size() >= 7, "Route %s should unlock >=7 milestones (got %d)" % [String(rt["name"]), sim_st.achieved_milestones.size()])
-		_assert(sim_st.triggered_event_ids.size() == 14, "Route %s should experience all 14 era events (got %d)" % [String(rt["name"]), sim_st.triggered_event_ids.size()])
+		_assert(sim_st.triggered_event_ids.size() == 19, "Route %s should experience all 19 era events (got %d)" % [String(rt["name"]), sim_st.triggered_event_ids.size()])
 
 	print("RESULTS: passed=%d failed=%d" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)

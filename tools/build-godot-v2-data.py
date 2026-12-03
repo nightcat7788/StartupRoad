@@ -159,6 +159,16 @@ MODERN_CATALOG = [
 def build_events_and_milestones() -> dict:
     events = [
         {
+            "id": "ev_1984_rd_wave", "year": 1984, "month": 4, "category_id": 0, "sector_boost": 0.10,
+            "unlock_feature": "research",
+            "title": "中关村自主研发浪潮 · 研发中心启幕",
+            "desc": "单靠倒卖代理终究受制于人！高校院所的青年程序员纷纷在中关村支起机房写代码，你的团队正式具备自主立项能力，顶部【研发中心】全面解锁！",
+            "choices": [
+                {"label": "购置 286 开发机与编译手册（-¥6,000 · 研发效率永久+4% · 声望+4）", "cash": -6000, "rep": 4, "rd_perm": 0.04},
+                {"label": "借用高校机房起步节省现金（+¥5,000 · 声望+2）", "cash": 5000, "rep": 2, "sales_temp": 0.05},
+            ],
+        },
+        {
             "id": "ev_1984_street", "year": 1984, "month": 6, "category_id": 0, "sector_boost": 0.18,
             "title": "中关村“电子一条街”热潮初起",
             "desc": "海淀南路至白颐路两侧涌现数十家民办科技公司，高校与科研院所微机采购需求井喷。你决定如何借势破局？",
@@ -168,12 +178,42 @@ def build_events_and_milestones() -> dict:
             ],
         },
         {
-            "id": "ev_1986_pc_boom", "year": 1986, "month": 4, "category_id": 16, "sector_boost": 0.22,
+            "id": "ev_1985_salon", "year": 1985, "month": 4, "category_id": 3, "sector_boost": 0.12,
+            "unlock_feature": "rivalry",
+            "title": "海淀企业家茶话会 · 行业竞合启幕",
+            "desc": "随着中关村企业陆续崛起，友商之间的渠道碰撞与行业合作日渐频繁。底部【商战外交】正式开放，可登门拜访友商掌门结盟或刺探市场景气！",
+            "choices": [
+                {"label": "做东举办中关村同业联谊会（-¥8,000 · 声望+6 · 渠道永久+3%）", "cash": -8000, "rep": 6, "sales_perm": 0.03},
+                {"label": "专注自家柜台稳抓回款（+¥12,000 · 声望+2）", "cash": 12000, "rep": 2, "sales_temp": 0.08},
+            ],
+        },
+        {
+            "id": "ev_1986_factory_zone", "year": 1986, "month": 1, "category_id": 7, "sector_boost": 0.14,
+            "unlock_feature": "factory",
+            "title": "海淀电子产业基地招商 · 生产工厂解锁",
+            "desc": "中关村周边电子组装与板卡配套日趋成熟，顶部【生产工厂】正式开放！租建工业制造基地不仅可让自研硬件降本量产，还能承接中关村 OEM 代工赚取实业现金流！",
+            "choices": [
+                {"label": "申请海淀实业技改贴息补贴（+¥18,000 · 声望+4）", "cash": 18000, "rep": 4, "sales_temp": 0.06},
+                {"label": "提前采购 SMT 焊接测试仪（-¥10,000 · 研发永久+4% · 声望+6）", "cash": -10000, "rep": 6, "rd_perm": 0.04},
+            ],
+        },
+        {
+            "id": "ev_1986_pc_boom", "year": 1986, "month": 4, "category_id": 11, "sector_boost": 0.22,
             "title": "国产微机与汉卡热销全国",
             "desc": "部委办公自动化工程启动，汉字处理软件与 286 微机出现结构性缺货，一批渠道商愿意预付定金锁货。",
             "choices": [
                 {"label": "承接渠道商预付备货（+¥28,000 · 声望+4）", "cash": 28000, "rep": 4, "sales_temp": 0.10},
                 {"label": "将利润反哺研发奖金（-¥8,000 · 全员忠诚+10）", "cash": -8000, "rep": 3, "loyalty_all": 10},
+            ],
+        },
+        {
+            "id": "ev_1987_ip_war", "year": 1987, "month": 3, "category_id": 2, "sector_boost": -0.06,
+            "unlock_feature": "espionage_law",
+            "title": "中关村版权暗战与知识产权法务潮",
+            "desc": "随着软硬件销量井喷，盗版软盘、挖角窃密与恶性竞争开始在海淀抬头！底部正式升级为【商战法务】，解锁企业反间谍防火墙、定向猎头渗透与海淀法院维权诉讼！",
+            "choices": [
+                {"label": "聘请海淀律所起草保密制度（-¥12,000 · 声望+8 · 全员忠诚+6）", "cash": -12000, "rep": 8, "loyalty_all": 6},
+                {"label": "以战养战强化市场情报网（-¥8,000 · 声望+4 · 下季销量+10%）", "cash": -8000, "rep": 4, "sales_temp": 0.10},
             ],
         },
         {
@@ -195,9 +235,20 @@ def build_events_and_milestones() -> dict:
             ],
         },
         {
+            "id": "ev_1990_stock_exchange", "year": 1990, "month": 12, "category_id": 0, "sector_boost": 0.22,
+            "unlock_feature": "stock_market",
+            "title": "沪深证券交易所鸣锣开市 · 科创股市解锁",
+            "desc": "1990 年底上海与深圳证券交易所先后正式鸣锣开业！底部【银行信贷】华丽升级为【科创股市】，首批 6 只中关村科技股正式挂牌交易，后续将随年代持续扩容！",
+            "choices": [
+                {"label": "设立企业证券投资专户研究行情（-¥10,000 · 声望+6）", "cash": -10000, "rep": 6, "sales_temp": 0.08},
+                {"label": "坚守主业实干观望资本风云（+¥20,000 · 全员忠诚+6）", "cash": 20000, "rep": 3, "loyalty_all": 6},
+            ],
+        },
+        {
             "id": "ev_1992_spring", "year": 1992, "month": 4, "category_id": 0, "sector_boost": 0.30,
-            "title": "1992 南巡春风与下海创业大潮",
-            "desc": "市场经济春风吹遍神州，全国民营企业与体制内精英纷纷涌入中关村，软硬件与股市迎来大牛市！",
+            "unlock_feature": "ipo",
+            "title": "1992 南巡春风与股份制上市浪潮",
+            "desc": "市场经济春风吹遍神州，全国民营企业与体制内精英纷纷涌入中关村！股份制改造全面提速，【企业敲钟 IPO 上市】通道正式开放！",
             "choices": [
                 {"label": "大举扩招并举办中关村新品发布会（-¥40,000 · 声望+12 · 销量+22%）", "cash": -40000, "rep": 12, "sales_temp": 0.22},
                 {"label": "顺势提价扩大利润率（+¥90,000 · 声望+4）", "cash": 90000, "rep": 4, "sales_temp": 0.08},
@@ -315,7 +366,25 @@ def build_all():
     ]
     (OUT_DATA / "protagonists.json").write_text(json.dumps({"protagonists": protagonists}, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # 2. categories.json (16 原版 + 4 现代 = 20 大品类)
+    # 2. categories.json (16 原版 + 4 现代 = 20 大品类，按历史代际逐步开放，1984-01 仅开放 3 个经典起步赛道)
+    CATEGORY_UNLOCK_MONTH = {
+        0: 0,    # 1984-01 文字处理/办公软件
+        1: 0,    # 1984-01 财务管理软件
+        7: 0,    # 1984-01 外设/打印/机械硬件
+        3: 12,   # 1985-01 应用工具软件
+        8: 12,   # 1985-01 软盘/磁盘驱动器
+        2: 24,   # 1986-01 游戏软件
+        9: 24,   # 1986-01 显示卡/图形卡
+        11: 24,  # 1986-01 汉卡/排版卡
+        5: 48,   # 1988-01 工业程控/系统软件
+        10: 48,  # 1988-01 通讯/声网卡
+        4: 72,   # 1990-01 多媒体/教育软件
+        12: 72,  # 1990-01 调制解调器(Modem)
+        13: 96,  # 1992-01 光驱/大容量存储
+        15: 96,  # 1992-01 主板
+        6: 120,  # 1994-01 专家AI智能软件
+        16: 120, # 1994-01 CPU芯片/主机
+    }
     categories = []
     for c in raw["categories"]:
         if c["id"] == 14:
@@ -329,7 +398,7 @@ def build_all():
             "coeff": c["coeff"], "dev_cost": base_dev_cost, "dev_months": dev_months,
             "base_unit_price": base_price, "unit_cost_ratio": 0.46 if is_hw else 0.16,
             "market_cap_base": c["market_cap_base"], "dims": c["dims"],
-            "unlock_month": 0 if c["id"] in (0, 1, 2, 3, 7, 8, 9, 12) else (12 if c["id"] in (4, 5, 10, 11) else 24),
+            "unlock_month": CATEGORY_UNLOCK_MONTH.get(c["id"], 24),
         })
     categories.extend(MODERN_CATEGORIES)
     (OUT_DATA / "categories.json").write_text(json.dumps({"categories": categories}, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -399,30 +468,31 @@ def build_all():
             "floors": b["floors"],
         }
 
-    # 为 14 座经典地标赋予严格符合现实逻辑的土地用途规划、楼层与租金/买断价梯度
+    # 为 14 座经典地标赋予严格符合现实逻辑的土地用途规划、楼层、租金/买断价梯度与分期竣工年份
     # zone_type: "factory"(工业制造基地) | "mall"(商业卖场用地) | "rd_office"(科研办公写字楼) | "mixed"(综合商办)
+    # 1984开局 6 座老楼 -> 1987(+2) -> 1990(+2) -> 1993(+2) -> 1996(+2)，还原中关村城市天际线渐进拔地而起
     LANDMARK_SPECS = {
-        0:  ("mall",      "商业卖场用地", 12, 4600, 380000, 240, 48),  # 中华商业楼
-        1:  ("mixed",     "综合商办写字楼", 8,  1800, 160000, 85,  24),  # 刘氏写字楼（起步初创点）
-        2:  ("factory",   "工业制造基地", 4,  2600, 210000, 0,   42),  # 华成无线电产业基地
-        3:  ("rd_office", "科研办公写字楼", 18, 4200, 360000, 0,   95),  # 中国软件大厦
-        4:  ("mixed",     "综合商办写字楼", 20, 5200, 460000, 195, 100), # 长成企业大厦
-        5:  ("mixed",     "综合商办写字楼", 14, 3400, 290000, 145, 72),  # 中关村鹏程写字楼
-        6:  ("mall",      "商业卖场用地", 17, 5800, 510000, 285, 85),  # 中关村188大楼
-        7:  ("mall",      "商业卖场用地", 24, 6800, 620000, 320, 120), # 综合商厦
-        8:  ("mixed",     "综合商办写字楼", 16, 4000, 340000, 165, 80),  # 大众楼
-        9:  ("rd_office", "科研办公写字楼", 22, 4800, 420000, 0,   125), # 科研综合楼
-        10: ("mixed",     "综合商办写字楼", 22, 6200, 560000, 230, 110), # 国际大厦
-        11: ("mall",      "商业卖场用地", 25, 7200, 660000, 340, 125), # 腾飞广场
-        12: ("mall",      "商业卖场用地", 26, 7600, 700000, 360, 130), # TDK广场
-        13: ("factory",   "工业制造基地", 5,  3800, 300000, 0,   60),  # 华峰生产基地
+        0:  ("mall",      "商业卖场用地", 12, 4600, 380000, 240, 48,  1984), # 中华商业楼
+        1:  ("mixed",     "综合商办写字楼", 8,  1800, 160000, 85,  24,  1984), # 刘氏写字楼（起步初创点）
+        2:  ("factory",   "工业制造基地", 4,  2600, 210000, 0,   42,  1984), # 华成无线电产业基地
+        3:  ("rd_office", "科研办公写字楼", 18, 4200, 360000, 0,   95,  1984), # 中国软件大厦
+        4:  ("mixed",     "综合商办写字楼", 20, 5200, 460000, 195, 100, 1987), # 长成企业大厦
+        5:  ("mixed",     "综合商办写字楼", 14, 3400, 290000, 145, 72,  1984), # 中关村鹏程写字楼
+        6:  ("mall",      "商业卖场用地", 17, 5800, 510000, 285, 85,  1990), # 中关村188大楼
+        7:  ("mall",      "商业卖场用地", 24, 6800, 620000, 320, 120, 1993), # 综合商厦
+        8:  ("mixed",     "综合商办写字楼", 16, 4000, 340000, 165, 80,  1984), # 大众楼
+        9:  ("rd_office", "科研办公写字楼", 22, 4800, 420000, 0,   125, 1987), # 科研综合楼
+        10: ("mixed",     "综合商办写字楼", 22, 6200, 560000, 230, 110, 1993), # 国际大厦
+        11: ("mall",      "商业卖场用地", 25, 7200, 660000, 340, 125, 1996), # 腾飞广场
+        12: ("mall",      "商业卖场用地", 26, 7600, 700000, 360, 130, 1996), # TDK广场
+        13: ("factory",   "工业制造基地", 5,  3800, 300000, 0,   60,  1990), # 华峰生产基地
     }
 
     used_anchors, landmarks = set(), []
     for bldg in raw["buildings"]:
         lid = bldg["id"]
-        spec = LANDMARK_SPECS.get(lid, ("mixed", "综合商办写字楼", 12, 3200, 280000, 140, 60))
-        ztype, zlabel, flr, mrent, bprice, scap, stcap = spec
+        spec = LANDMARK_SPECS.get(lid, ("mixed", "综合商办写字楼", 12, 3200, 280000, 140, 60, 1984))
+        ztype, zlabel, flr, mrent, bprice, scap, stcap, oyear = spec
         want_bid = bldg["block_id"]
         pref_pool = origin_factories if ztype == "factory" else origin_offices
         picked = next(((c, r, bid) for c, r, bid in pref_pool if bid == want_bid and (c, r) not in used_anchors), None)
@@ -440,43 +510,90 @@ def build_all():
                 "block_id": picked[2], "width": bdef.get("width", 2), "height": bdef.get("height", 2),
                 "zone_type": ztype, "zone_label": zlabel, "floors": flr,
                 "staff_capacity": stcap, "store_capacity": scap, "factory_capacity": f_cap,
-                "monthly_rent": mrent, "buy_price": bprice,
+                "monthly_rent": mrent, "buy_price": bprice, "open_year": oyear,
                 "prestige": min(96, 35 + flr * 2),
             })
     (OUT_DATA / "city_map.json").write_text(json.dumps({"cols": cols, "rows": rows, "blocks": block_defs, "landmarks": landmarks, "grid": cells}, ensure_ascii=False), encoding="utf-8")
 
-    # 5. companies_talent.json
+    # 5. companies_talent.json（对手分批创立、人才按真实辈分逐年登场、股票 1990 年底起分批 IPO 挂牌）
     companies = []
+    comp_idx = 0
     for comp in raw["companies"]:
         if comp["slot"] in (0, 31, 32): continue
-        companies.append({"id": comp["cid"], "name": comp["name"], "initial_cash": max(180000, comp["cash_save000"]), "reputation": max(20, comp["rep_a"]), "tech_focus": comp["cid"] % 16})
+        # 前 8 家初代元老 1984 开局即营业，其余 22 家在 1986-1998 随浪潮分批创立
+        if comp_idx < 8:
+            fyear = 1984
+        elif comp_idx < 14:
+            fyear = 1986 + (comp_idx - 8) // 2
+        elif comp_idx < 22:
+            fyear = 1989 + (comp_idx - 14) // 2
+        else:
+            fyear = 1993 + (comp_idx - 22) // 2
+        companies.append({
+            "id": comp["cid"], "name": comp["name"], "initial_cash": max(180000, comp["cash_save000"]),
+            "reputation": max(20, comp["rep_a"]), "tech_focus": comp["cid"] % 16, "found_year": fyear,
+        })
+        comp_idx += 1
 
+    # 1984 首发仅放 10 位首批人物（6 位在野 + 4 位四通/联想初代元老），其余 45 位按历史年代(1985-2006)陆续登场
+    TALENT_APPEAR_OVERRIDES = {
+        27: 1984, 30: 1984, 31: 1984, 33: 1984, 46: 1984, 53: 1984, # 6 位 1984 首发在野
+        4: 1984,  5: 1984,  8: 1984,  9: 1984,                      # 4 位 1984 初代中关村元老(在职)
+        11: 1985, 6: 1986,  10: 1986,                               # 80 年代中坚泰斗
+        28: 1988,                                                   # 裘伯钧 1988 年携 WPS 之势登场
+        24: 1990,                                                   # 王志东 1990 年登场
+        29: 1992,                                                   # 雷君 1992 年南巡毕业登场
+    }
     talents = []
+    extra_free_n = 0
+    extra_locked_n = 0
     for idx, st in enumerate(raw["fixed_staff"]):
+        tid = st["id"]
+        is_free = idx >= 27
+        if tid in TALENT_APPEAR_OVERRIDES:
+            ayear = TALENT_APPEAR_OVERRIDES[tid]
+        elif is_free:
+            # 剩余 22 位在野名将均匀分布在 1985–2006（每 1 年持续输送新鲜血液衔接 62 岁退休）
+            ayear = 1985 + extra_free_n
+            extra_free_n += 1
+        else:
+            # 剩余 20 位在职高管分布在 1985–2000
+            ayear = 1985 + int(round(extra_locked_n * 0.8))
+            extra_locked_n += 1
         talents.append({
-            "id": st["id"], "name": clean_name(st["name"]), "gender": st["gender"], "age": st["age"],
+            "id": tid, "name": clean_name(st["name"]), "gender": st["gender"], "age": st["age"],
             "role": ROLE_NAMES[st["role"] % 4], "tech_skill": st["skill_a"], "biz_skill": st["skill_b"],
             "grade": st["grade"], "loyalty": st["loyalty"],
             "monthly_salary": max(480, int(round(st["salary"] * 4.0 / 20.0)) * 20),
-            "free_agent": idx >= 27, "employer_cid": 0 if idx >= 27 else (st["company_or_slot"] % 30) + 2,
+            "free_agent": is_free, "employer_cid": 0 if is_free else (st["company_or_slot"] % 30) + 2,
             "legendary": (st["skill_a"] >= 88 or st["skill_b"] >= 88),
+            "appear_year": ayear,
         })
 
     stock_names = [
         "五通科技", "思维数码", "方正激光", "长成微机", "中科软体",
         "码王汉字", "太极电脑", "海华信息", "通达系统", "金海多媒",
         "昆仑电子", "广通网络", "新科集成", "五环外设", "启明芯片",
-        "金龙存储", "华新主板", "远南工程", "八达岭光驱", "核心智算",
+        "金龙存储", "华新互联", "远南移动", "八达岭云", "核心智算",
+    ]
+    # 沪深交易所 1990年12月开市首批 6 股 -> 1992-05(+5股) -> 1996-06(+5股) -> 2000/2008/2013/2020(+4现代股)
+    stock_listing = [
+        (1990, 12), (1990, 12), (1990, 12), (1990, 12), (1990, 12), (1990, 12),
+        (1992, 5),  (1992, 5),  (1992, 5),  (1992, 5),  (1992, 5),
+        (1996, 6),  (1996, 6),  (1996, 6),  (1996, 6),  (1996, 6),
+        (2000, 5),  (2008, 8),  (2013, 6),  (2020, 4),
     ]
     # 让后 4 只股票无缝衔接 2000-2026 四大现代科技赛道（17/18/19/20）
     modern_sector_override = {16: 17, 17: 18, 18: 19, 19: 20}
     stocks = []
     for i, s in enumerate(raw["stocks_20"]):
         sec = modern_sector_override.get(i, s["sector_cat_id"] if s["sector_cat_id"] != 14 else 15)
+        ly, lm = stock_listing[i]
         stocks.append({
             "id": s["id"], "code": f"ZGC{6001 + i}", "name": stock_names[i],
             "category_id": sec, "base_price": max(10.0, round(s["price_save000"], 2)),
             "high_price": round(s["high"], 2), "low_price": round(s["low"], 2),
+            "list_year": ly, "list_month": lm,
         })
     (OUT_DATA / "companies_talent.json").write_text(json.dumps({"companies": companies, "talents": talents, "stocks": stocks}, ensure_ascii=False, indent=2), encoding="utf-8")
 

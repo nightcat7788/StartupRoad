@@ -14,6 +14,8 @@ static func available_candidates(state: GameState, data: DataLoader) -> Array:
 		var tid: int = int(t.get("id", -1))
 		if state.hired_talent_ids.has(str(tid)):
 			continue
+		if int(t.get("appear_year", 1984)) > state.year:
+			continue
 		var copy: Dictionary = t.duplicate(true)
 		var is_free: bool = bool(t.get("free_agent", true))
 		var sal: int = int(t.get("monthly_salary", 600))
@@ -31,6 +33,22 @@ static func available_candidates(state: GameState, data: DataLoader) -> Array:
 		return (int(a.get("tech_skill", 0)) + int(a.get("biz_skill", 0))) > (int(b.get("tech_skill", 0)) + int(b.get("biz_skill", 0)))
 	)
 	return out
+
+
+static func upcoming_talents_info(state: GameState, data: DataLoader) -> Dictionary:
+	var cnt: int = 0
+	var next_y: int = 9999
+	var next_leg: String = ""
+	for t in data.talents:
+		var ay: int = int(t.get("appear_year", 1984))
+		if ay > state.year:
+			cnt += 1
+			if ay < next_y:
+				next_y = ay
+				next_leg = String(t.get("name", ""))
+			elif ay == next_y and bool(t.get("legendary", false)):
+				next_leg = String(t.get("name", ""))
+	return {"count": cnt, "next_year": next_y if cnt > 0 else 0, "next_name": next_leg}
 
 
 static func default_room_for_role(role: String) -> String:
@@ -51,6 +69,8 @@ static func hire_talent(state: GameState, data: DataLoader, talent_id: int, room
 		return {"ok": false, "msg": "办公工位已满（%d/%d），请先在大地图租楼或扩建。" % [state.staff.size(), cap]}
 
 	var t: Dictionary = data.talents_by_id[talent_id]
+	if int(t.get("appear_year", 1984)) > state.year:
+		return {"ok": false, "msg": "%s 尚未踏入中关村（预计 %d 年登场）。" % [String(t.get("name", "")), int(t.get("appear_year", 1985))]}
 	var is_free: bool = bool(t.get("free_agent", true))
 	var sal: int = int(t.get("monthly_salary", 600))
 	var fee: int = sal if is_free else (sal * 3 if state.poach_discount_ids.has(str(talent_id)) else sal * 6)
@@ -73,11 +93,14 @@ static func hire_talent(state: GameState, data: DataLoader, talent_id: int, room
 	}
 	state.staff.append(member)
 	state.hired_talent_ids[str(talent_id)] = true
+	var rd_hint: String = ""
+	if assigned_room == "lab" and ProgressionSim.unlock_feature(state, "research"):
+		rd_hint = " 顶部【研发中心】同步解锁！"
 	if bool(member["legendary"]):
 		state.reputation = mini(100, state.reputation + 3)
 	EstateSim.refresh_office_tier(state)
 	var verb: String = "成功招募" if is_free else "成功高薪挖角"
-	return {"ok": true, "msg": "%s %s 加入%s（支付签约费 ¥%d）。" % [verb, String(member["name"]), ROOM_LABELS.get(assigned_room, assigned_room), fee], "member": member}
+	return {"ok": true, "msg": "%s %s 加入%s（支付签约费 ¥%d）。%s" % [verb, String(member["name"]), ROOM_LABELS.get(assigned_room, assigned_room), fee, rd_hint], "member": member}
 
 
 static func raise_salary(state: GameState, talent_id: int, pct: float = 0.2) -> Dictionary:

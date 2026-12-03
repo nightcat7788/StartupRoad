@@ -103,10 +103,16 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_open_ui_panel("market")
 		get_viewport().set_input_as_handled()
 	elif kc == KEY_4:
-		_open_ui_panel("research")
+		if state != null and ProgressionSim.is_unlocked(state, "research"):
+			_open_ui_panel("research")
+		else:
+			_show_toast("【研发中心】尚未解锁：招募首位研发人才或推进至 1984年04月 自动开启！")
 		get_viewport().set_input_as_handled()
 	elif kc == KEY_5:
-		_open_ui_panel("factory")
+		if state != null and ProgressionSim.is_unlocked(state, "factory"):
+			_open_ui_panel("factory")
+		else:
+			_show_toast("【生产工厂】尚未解锁：1986年01月产业基地招商或立项首款硬件后开启！")
 		get_viewport().set_input_as_handled()
 	elif kc == KEY_SPACE and not _panels.visible:
 		if event.shift_pressed:
@@ -735,7 +741,10 @@ func _switch_main_view(v: String) -> void:
 func _on_office_zone_clicked(zone_id: String) -> void:
 	match zone_id:
 		"lab":
-			_open_ui_panel("research")
+			if state != null and ProgressionSim.is_unlocked(state, "research"):
+				_open_ui_panel("research")
+			else:
+				_show_toast("【研发中心】尚未开放：请先在【人才招聘】招募研发员或推进至 1984年04月！")
 		"sales":
 			_open_ui_panel("market")
 		"mgmt":
@@ -767,7 +776,7 @@ func _on_advance_month() -> void:
 	var has_alert: bool = false
 	for ev in events:
 		var et: String = String(ev.get("type", ""))
-		if et in ["research_completed", "milestone_reached", "era_complete"]:
+		if et in ["research_completed", "milestone_reached", "era_complete", "feature_unlocked"]:
 			has_fanfare = true
 		elif et in ["lawsuit_alert", "spy_hit", "staff_left", "bankrupt"]:
 			has_alert = true
@@ -822,7 +831,7 @@ func _on_advance_quarter() -> void:
 		var stop_now: bool = false
 		for ev in evs:
 			var et: String = String(ev.get("type", ""))
-			if et in ["research_completed", "annual_award", "milestone_reached", "era_complete", "bankrupt"]:
+			if et in ["research_completed", "annual_award", "milestone_reached", "era_complete", "bankrupt", "feature_unlocked"]:
 				stop_now = true
 				break
 		if state.bankrupt or state.completed_43_years or state.retired:
@@ -859,8 +868,9 @@ func _sync_all_views() -> void:
 	_lbl_company.text = state.company_name
 	if _lbl_rank_badge != null:
 		var rk_hud: Dictionary = RivalAiSim.company_rankings(state, data)
-		var prk: int = int(rk_hud.get("player_rank", 31))
-		_lbl_rank_badge.text = "#1 榜首" if prk == 1 else "#%d/31" % prk
+		var prk: int = int(rk_hud.get("player_rank", 9))
+		var tot_co: int = int(rk_hud.get("total", 9))
+		_lbl_rank_badge.text = "#1 榜首" if prk == 1 else "#%d/%d" % [prk, tot_co]
 	_lbl_era.text = state.era_label()
 	_lbl_date.text = state.date_string()
 	_lbl_cash.text = ThemeFactory.fmt_money(state.cash)
@@ -874,14 +884,30 @@ func _sync_all_views() -> void:
 	_lbl_debt.text = ThemeFactory.fmt_compact_money(state.debt)
 	_lbl_rep.text = "声望 %d · %s" % [state.reputation, "已上市" if state.ipo_completed else "Lv.%d总部" % state.office_tier]
 
+	var rd_open: bool = ProgressionSim.is_unlocked(state, "research")
+	var fac_open: bool = ProgressionSim.is_unlocked(state, "factory")
+	var riv_open: bool = ProgressionSim.is_unlocked(state, "rivalry")
+	var law_open: bool = ProgressionSim.is_unlocked(state, "espionage_law")
+	var stk_open: bool = StockSim.is_market_open(state)
+
 	_btn_market.text = "卖场(%d)" % state.pending_orders.size() if not state.pending_orders.is_empty() else "卖场"
-	_btn_research.text = "研发(%d)" % state.active_projects.size() if not state.active_projects.is_empty() else "研发中心"
+	if _btn_research != null:
+		_btn_research.visible = rd_open
+		_btn_research.text = "研发(%d)" % state.active_projects.size() if not state.active_projects.is_empty() else "研发中心"
 	if _btn_factory != null:
+		_btn_factory.visible = fac_open
 		var fcap_now: int = EstateSim.total_factory_capacity(state)
 		_btn_factory.text = "工厂(%d)" % state.oem_contracts.size() if (fcap_now > 0 and not state.oem_contracts.is_empty()) else "工厂"
-	_btn_talent.text = "传奇人才 (%d)" % state.staff.size()
+	_btn_talent.text = ("人才招聘 (%d)" if state.year < 1988 else "传奇人才 (%d)") % state.staff.size()
+	if _btn_stocks != null:
+		_btn_stocks.text = "科创股市" if stk_open else "银行信贷"
+		_btn_stocks.tooltip_text = "行业联动科技股、银行信贷与敲钟 IPO" if stk_open else "中关村银行科技贷与还贷（沪深交易所 1990年12月 开市）"
 	if _btn_rivalry != null:
-		_btn_rivalry.text = "商战法务 (%d)" % state.active_lawsuits.size() if not state.active_lawsuits.is_empty() else "商战法务"
+		_btn_rivalry.visible = riv_open
+		if law_open:
+			_btn_rivalry.text = "商战法务 (%d)" % state.active_lawsuits.size() if not state.active_lawsuits.is_empty() else "商战法务"
+		else:
+			_btn_rivalry.text = "商战外交"
 	if _btn_newspaper != null:
 		_btn_newspaper.text = "商报 ●" if state.newspaper_unread else "中关村商报"
 	_refresh_hub_pills()
@@ -901,9 +927,9 @@ func _refresh_guide_card() -> void:
 		_guide_card.visible = false
 		return
 	var steps: Array = [
-		{"done": state.staff.size() >= 1, "label": "招募首位传奇研发/销售人才", "panel": "talent"},
-		{"done": state.agencies.size() >= 1, "label": "签约首款中关村代理爆款", "panel": "market"},
-		{"done": (state.active_projects.size() + state.own_products.size()) >= 1, "label": "立项首款三维权重自研新品", "panel": "research"},
+		{"done": state.staff.size() >= 1, "label": "招募首位研发/销售人才（招募研发员即开启研发中心）", "panel": "talent"},
+		{"done": state.agencies.size() >= 1, "label": "去卖场签约首款 1984 代理爆款攒第一桶金", "panel": "market"},
+		{"done": (state.active_projects.size() + state.own_products.size()) >= 1, "label": "立项首款自主研发软硬件新品", "panel": "research" if ProgressionSim.is_unlocked(state, "research") else "talent"},
 		{"done": state.owned_sites.size() >= 2, "label": "在中关村大地图扩租第 2 座地标楼", "panel": "estate"},
 	]
 	var done_cnt: int = 0
