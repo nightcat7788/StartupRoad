@@ -231,7 +231,7 @@ func refresh() -> void:
 
 	match _current_panel:
 		"estate":
-			_set_modal_header("中关村地产与 14 座地标写字楼", "租入高流量写字楼扩大销售容量，或买断整栋大楼永久免月租并大幅提升声望", "estate")
+			_set_modal_header("中关村地产与储备空地总览（14 地标 + 8 空地）", "租入/买断成熟写字楼，或在中关村 36×36 科创城拍下储备空地囤地升值、自主开工自建总部/卖场/研发中心/工厂", "estate")
 			_render_estate_overview()
 		"market":
 			_set_modal_header("中关村卖场 · 商城货架、广宣与代理签约大厅", "卖场规模决定月零售吞吐量与代理柜位上限 · 按年份陆续解锁 100 款时代货架、到点自动退市", "market")
@@ -430,17 +430,21 @@ func _render_landmark_drawer(lm_id: int) -> void:
 	b_cls.pressed.connect(close_panel)
 	top_h.add_child(b_cls)
 
-	# 嵌入该地标专属高清 2.5D 大厦商业插画
-	var btex: Texture2D = ThemeFactory.get_building_tex_for_landmark(lm)
+	# 嵌入该地标专属高清 2.5D 大厦商业插画（储备空地展示规划效果图或建成实景）
+	var is_vac: bool = EstateSim.is_vacant_plot(lm)
+	var built_r: String = String(site.get("role", "")) if (not site.is_empty() and String(site.get("mode", "")) == "owned") else ""
+	var btex: Texture2D = ThemeFactory.get_building_tex_for_landmark(lm, built_r)
 	if btex != null:
 		var art_wrap: PanelContainer = PanelContainer.new()
-		art_wrap.custom_minimum_size = Vector2(0, 122)
-		art_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#EBF4FD"), ThemeFactory.COL_BORDER_LIGHT, 12, 1, 6, 6))
+		art_wrap.custom_minimum_size = Vector2(0, 118)
+		art_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#ECF7EE") if (is_vac and built_r.is_empty()) else Color("#EBF4FD"), ThemeFactory.COL_BORDER_LIGHT, 12, 1, 6, 6))
 		_drawer_body.add_child(art_wrap)
 		var tr: TextureRect = TextureRect.new()
 		tr.texture = btex
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		if is_vac and built_r.is_empty():
+			tr.modulate = Color(1.0, 1.0, 1.0, 0.78)
 		art_wrap.add_child(tr)
 
 	# 2×2 KPI 数据格
@@ -451,14 +455,24 @@ func _render_landmark_drawer(lm_id: int) -> void:
 	_drawer_body.add_child(g)
 	var cur_r: int = EstateSim.current_rent(lm, state.year)
 	var cur_b: int = EstateSim.current_buy_price(lm, state.year)
+	var cur_bc: int = EstateSim.current_build_cost(lm, state.year)
 	var is_fac_zone: bool = ztype == "factory"
-	g.add_child(UiWidgets.make_kpi_tile("建筑层高 / 工位", "%d 层 · %d 人" % [int(lm["floors"]), int(lm["staff_capacity"])], ThemeFactory.COL_TEXT))
-	if is_fac_zone:
-		g.add_child(UiWidgets.make_kpi_tile("工厂月产能基线", "%d 台/月" % int(lm.get("factory_capacity", 480)), ThemeFactory.COL_TEAL))
+	if is_vac:
+		g.add_child(UiWidgets.make_kpi_tile("规划容积 / 工位", "可建 %d 层 · %d 人" % [int(lm["floors"]), int(lm["staff_capacity"])], ThemeFactory.COL_TEXT))
+		if is_fac_zone:
+			g.add_child(UiWidgets.make_kpi_tile("自建工厂产能", "%d 台/月" % int(lm.get("factory_capacity", 760)), ThemeFactory.COL_TEAL))
+		else:
+			g.add_child(UiWidgets.make_kpi_tile("自建卖场基线", "%d 台/月" % int(lm["store_capacity"]) if int(lm["store_capacity"]) > 0 else "专精研发中心", ThemeFactory.COL_PRIMARY))
+		g.add_child(UiWidgets.make_kpi_tile("%d年土地拍价" % state.year, ThemeFactory.fmt_compact_money(cur_b), ThemeFactory.COL_AMBER_HOVER))
+		g.add_child(UiWidgets.make_kpi_tile("%d年建楼造价" % state.year, ThemeFactory.fmt_compact_money(cur_bc), ThemeFactory.COL_GREEN_DARK))
 	else:
-		g.add_child(UiWidgets.make_kpi_tile("卖场月销基线", "%d 台/月" % int(lm["store_capacity"]) if int(lm["store_capacity"]) > 0 else "纯科研办公楼", ThemeFactory.COL_PRIMARY))
-	g.add_child(UiWidgets.make_kpi_tile("%d年标准月租" % state.year, ThemeFactory.fmt_money(cur_r), ThemeFactory.COL_TEXT_SUB))
-	g.add_child(UiWidgets.make_kpi_tile("%d年整栋市价" % state.year, ThemeFactory.fmt_compact_money(cur_b), ThemeFactory.COL_AMBER_HOVER))
+		g.add_child(UiWidgets.make_kpi_tile("建筑层高 / 工位", "%d 层 · %d 人" % [int(lm["floors"]), int(lm["staff_capacity"])], ThemeFactory.COL_TEXT))
+		if is_fac_zone:
+			g.add_child(UiWidgets.make_kpi_tile("工厂月产能基线", "%d 台/月" % int(lm.get("factory_capacity", 480)), ThemeFactory.COL_TEAL))
+		else:
+			g.add_child(UiWidgets.make_kpi_tile("卖场月销基线", "%d 台/月" % int(lm["store_capacity"]) if int(lm["store_capacity"]) > 0 else "纯科研办公楼", ThemeFactory.COL_PRIMARY))
+		g.add_child(UiWidgets.make_kpi_tile("%d年标准月租" % state.year, ThemeFactory.fmt_money(cur_r), ThemeFactory.COL_TEXT_SUB))
+		g.add_child(UiWidgets.make_kpi_tile("%d年整栋市价" % state.year, ThemeFactory.fmt_compact_money(cur_b), ThemeFactory.COL_AMBER_HOVER))
 
 	# 若有 30 家 AI 劲敌入驻该大楼，醒目展示商业竞争情报并提供一键登门拜访掌门入口
 	var rv_site: Dictionary = RivalAiSim.get_rival_site(state, lm_id)
@@ -490,10 +504,40 @@ func _render_landmark_drawer(lm_id: int) -> void:
 		var cv_u: VBoxContainer = VBoxContainer.new()
 		cv_u.add_theme_constant_override("separation", 4)
 		c_card.add_child(cv_u)
-		cv_u.add_child(UiWidgets.make_label("规划建设中 · 预计 %d 年竣工招商" % int(lm.get("open_year", 1987)), 14, ThemeFactory.COL_AMBER_HOVER, true))
-		var cd_u: Label = UiWidgets.make_label("海淀中关村随年代分批开发，该地标将在 %d 年正式落成开放租售，届时《中关村商报》将第一时间播报！" % int(lm.get("open_year", 1987)), 12, ThemeFactory.COL_TEXT_SUB)
+		cv_u.add_child(UiWidgets.make_label(("土地储备规划中 · 预计 %d 年挂牌拍卖" if is_vac else "规划建设中 · 预计 %d 年竣工招商") % int(lm.get("open_year", 1987)), 14, ThemeFactory.COL_AMBER_HOVER, true))
+		var cd_u: Label = UiWidgets.make_label("海淀中关村随年代分批开发，该%s将在 %d 年正式开放，届时可抢先拍地或入驻！" % ["地块" if is_vac else "地标", int(lm.get("open_year", 1987))], 12, ThemeFactory.COL_TEXT_SUB)
 		cd_u.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cv_u.add_child(cd_u)
+	elif is_vac and (site.is_empty() or String(site.get("mode", "")) == "land_only"):
+		var owns_land: bool = not site.is_empty()
+		var allowed_v: Array = EstateSim.allowed_roles_for_landmark(lm)
+		if owns_land:
+			var l_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GREEN, ThemeFactory.COL_GREEN_SOFT)
+			_drawer_body.add_child(l_card)
+			var lv_o: VBoxContainer = VBoxContainer.new()
+			l_card.add_child(lv_o)
+			lv_o.add_child(UiWidgets.make_label("已拍下该储备空地产权（免月租 · 逐年升值）", 14, ThemeFactory.COL_GREEN_DARK, true))
+			lv_o.add_child(UiWidgets.make_label("当前地价估值 %s · 随时可支付造价 %s 开工自建大楼！" % [ThemeFactory.fmt_compact_money(cur_b), ThemeFactory.fmt_compact_money(cur_bc)], 12, ThemeFactory.COL_TEXT_SUB))
+		else:
+			var b_land: Button = UiWidgets.make_icon_button("先拍下空地产权囤地升值（%s · 声望+4）" % ThemeFactory.fmt_compact_money(cur_b), "estate")
+			b_land.custom_minimum_size = Vector2(0, 42)
+			ThemeFactory.style_accent_button(b_land, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
+			b_land.pressed.connect(func() -> void: _notify(EstateSim.buy_vacant_land(state, data, lm_id), "cash"))
+			_drawer_body.add_child(b_land)
+
+		var cost_dev: int = cur_bc if owns_land else (cur_b + cur_bc)
+		var act_prefix: String = "立即开工自建" if owns_land else "拍地并自建"
+		_drawer_body.add_child(UiWidgets.make_label("%s符合规划的自有大楼（总计 %s · 永久免租）：" % [act_prefix, ThemeFactory.fmt_compact_money(cost_dev)], 12, ThemeFactory.COL_TEXT, true))
+		for r_opt in allowed_v:
+			var r_key: String = String(r_opt)
+			var r_lbl: String = String(EstateSim.ROLE_LABELS.get(r_key, "旗舰大楼"))
+			var r_icon: String = "market" if r_key == "store" else ("research" if r_key == "lab" else ("factory" if r_key == "factory" else "estate"))
+			var r_col: Color = ThemeFactory.COL_GREEN_DARK if r_key == "store" else (ThemeFactory.COL_PRIMARY if r_key == "lab" else (ThemeFactory.COL_TEAL if r_key == "factory" else Color("#B45309")))
+			var b_dev: Button = UiWidgets.make_icon_button("%s【%s】（%s）" % [act_prefix, r_lbl, ThemeFactory.fmt_compact_money(cost_dev)], r_icon)
+			b_dev.custom_minimum_size = Vector2(0, 40)
+			ThemeFactory.style_accent_button(b_dev, r_col, r_col.lightened(0.1))
+			b_dev.pressed.connect(func() -> void: _notify(EstateSim.develop_vacant_land(state, data, lm_id, r_key), "fanfare"))
+			_drawer_body.add_child(b_dev)
 	elif site.is_empty():
 		var allowed_r: Array = EstateSim.allowed_roles_for_landmark(lm)
 		_drawer_body.add_child(UiWidgets.make_label("选择符合规划的入驻方案（%s）" % zlabel, 13, ThemeFactory.COL_TEXT, true))
@@ -578,7 +622,11 @@ func _render_estate_overview() -> void:
 		var lm_id: int = int(lm["id"])
 		var owned: Dictionary = EstateSim.get_site_by_landmark(state, lm_id)
 		var is_in: bool = not owned.is_empty()
-		var card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GREEN if is_in else ThemeFactory.COL_PRIMARY, ThemeFactory.COL_GREEN_SOFT if is_in else ThemeFactory.COL_SURFACE)
+		var is_vac2: bool = EstateSim.is_vacant_plot(lm)
+		var is_land_only: bool = is_in and String(owned.get("mode", "")) == "land_only"
+		var card_acc: Color = ThemeFactory.COL_GREEN if is_in else (ThemeFactory.COL_AMBER if is_vac2 else ThemeFactory.COL_PRIMARY)
+		var card_bg: Color = ThemeFactory.COL_GREEN_SOFT if is_in else (ThemeFactory.COL_AMBER_SOFT if is_vac2 else ThemeFactory.COL_SURFACE)
+		var card: PanelContainer = UiWidgets.make_card(card_acc, card_bg)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(card)
 		var row_wrap: HBoxContainer = HBoxContainer.new()
@@ -587,14 +635,16 @@ func _render_estate_overview() -> void:
 
 		var b_thumb: PanelContainer = PanelContainer.new()
 		b_thumb.custom_minimum_size = Vector2(68, 68)
-		b_thumb.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#EFF6FF"), ThemeFactory.COL_BORDER_LIGHT, 10, 1, 4, 4))
-		var b_tex: Texture2D = ThemeFactory.get_building_tex_for_landmark(lm)
+		b_thumb.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#ECF7EE") if is_vac2 else Color("#EFF6FF"), ThemeFactory.COL_BORDER_LIGHT, 10, 1, 4, 4))
+		var b_tex: Texture2D = ThemeFactory.get_building_tex_for_landmark(lm, String(owned.get("role", "")) if (is_in and not is_land_only) else "")
 		if b_tex != null:
 			var b_tr: TextureRect = TextureRect.new()
 			b_tr.texture = b_tex
 			b_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			b_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			b_tr.custom_minimum_size = Vector2(60, 60)
+			if is_vac2 and (not is_in or is_land_only):
+				b_tr.modulate = Color(1.0, 1.0, 1.0, 0.72)
 			b_thumb.add_child(b_tr)
 		row_wrap.add_child(b_thumb)
 
@@ -608,23 +658,34 @@ func _render_estate_overview() -> void:
 		var nl: Label = UiWidgets.make_label(String(lm["name"]), 15, ThemeFactory.COL_TEXT, true)
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top.add_child(nl)
-		if is_in:
-			top.add_child(UiWidgets.make_badge("Lv.%d · 已入驻" % int(owned["level"]), ThemeFactory.COL_GREEN, Color.WHITE))
+		if is_land_only:
+			top.add_child(UiWidgets.make_badge("我方囤地 · 待建", ThemeFactory.COL_AMBER_HOVER, Color.WHITE))
+		elif is_in:
+			top.add_child(UiWidgets.make_badge("Lv.%d · %s" % [int(owned["level"]), "自建产权" if is_vac2 else "已入驻"], ThemeFactory.COL_GREEN, Color.WHITE))
+		elif is_vac2:
+			top.add_child(UiWidgets.make_badge("待拍空地 · %s" % String(lm.get("zone_label", "储备地")), ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
 		else:
 			top.add_child(UiWidgets.make_badge("%s · %d层" % [String(lm.get("zone_label", "商办")), int(lm["floors"])], ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY))
 
 		var cur_r2: int = EstateSim.current_rent(lm, state.year)
 		var cur_b2: int = EstateSim.current_buy_price(lm, state.year)
-		vb.add_child(UiWidgets.make_label("工位 %d · %d年月租 %s · 买断 %s" % [
-			int(lm["staff_capacity"]), state.year, ThemeFactory.fmt_money(cur_r2), ThemeFactory.fmt_compact_money(cur_b2)
-		], 12, ThemeFactory.COL_MUTED))
+		if is_vac2:
+			vb.add_child(UiWidgets.make_label("可建 %d 层 · 拍地价 %s · 建楼造价 %s" % [
+				int(lm["floors"]), ThemeFactory.fmt_compact_money(cur_b2), ThemeFactory.fmt_compact_money(EstateSim.current_build_cost(lm, state.year))
+			], 12, ThemeFactory.COL_MUTED))
+		else:
+			vb.add_child(UiWidgets.make_label("工位 %d · %d年月租 %s · 买断 %s" % [
+				int(lm["staff_capacity"]), state.year, ThemeFactory.fmt_money(cur_r2), ThemeFactory.fmt_compact_money(cur_b2)
+			], 12, ThemeFactory.COL_MUTED))
 
 		var act: HBoxContainer = HBoxContainer.new()
 		vb.add_child(act)
 		var btn: Button = Button.new()
-		btn.text = "管理 / 扩建" if is_in else "查看入驻方案"
+		btn.text = "开工建楼" if is_land_only else ("管理 / 扩建" if is_in else ("拍地 / 自建大楼" if is_vac2 else "查看入驻方案"))
 		if is_in:
 			ThemeFactory.style_accent_button(btn, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
+		elif is_vac2:
+			ThemeFactory.style_accent_button(btn, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
 		else:
 			ThemeFactory.style_ghost_button(btn, ThemeFactory.COL_PRIMARY)
 		btn.pressed.connect(func() -> void: open_panel("landmark", lm_id))

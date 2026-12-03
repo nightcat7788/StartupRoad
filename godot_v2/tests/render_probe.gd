@@ -159,15 +159,19 @@ func _process(_delta: float) -> bool:
 		_main.call("_open_ui_panel", "factory")
 	elif _frame == 190:
 		_save_shot("21_factory_oem_hub.png")
-		# 22. 1998 年全城 14 地标全部竣工的 24x24 四大功能区全景天际线
+		# 22. 1998 年全城 14 地标 + 8 块可拍空地（含 1 块我方囤地 + 1 座空地自建大厦）的 36x36 中关村科创城全景天际线
 		_main.get("_panels").call("close_panel")
 		var st9: GameState = _main.get("state")
+		var dt9: DataLoader = _main.get("data")
 		st9.year = 1998
 		st9.month = 6
+		st9.cash = maxi(st9.cash, 1800000)
+		EstateSim.buy_vacant_land(st9, dt9, 14)
+		EstateSim.develop_vacant_land(st9, dt9, 15, "lab")
 		_main.call("_switch_main_view", "city")
 		var cv9: Control = _main.get("_city_view")
-		cv9.set("cam_zoom", 0.80)
-		cv9.call("focus_on_grid", 11.3, 11.4, false)
+		cv9.set("cam_zoom", 0.56)
+		cv9.call("focus_on_grid", 17.5, 17.5, false)
 	elif _frame == 198:
 		_save_shot("22_city_map_1998_full.png")
 		print("[PASS] Captured all 22 real OpenGL V2 5-Hub screenshots cleanly.")

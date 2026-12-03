@@ -6,6 +6,7 @@ const ROLE_LABELS: Dictionary = {
 	"store": "专卖卖场",
 	"lab": "研发中心",
 	"factory": "生产工厂",
+	"land": "储备空地",
 }
 
 
@@ -74,6 +75,16 @@ static func current_rent(lm: Dictionary, year: int) -> int:
 	return int(round(float(base_r) * mult / 100.0)) * 100
 
 
+static func is_vacant_plot(lm: Dictionary) -> bool:
+	return bool(lm.get("is_vacant_plot", false))
+
+
+static func current_build_cost(lm: Dictionary, year: int) -> int:
+	var base_bc: int = int(lm.get("build_cost", 80000))
+	var mult: float = 1.0 + clampf(float(maxi(0, year - 1984)) / 28.0, 0.0, 1.4)
+	return int(round(float(base_bc) * mult / 1000.0)) * 1000
+
+
 static func is_landmark_open(lm: Dictionary, year: int) -> bool:
 	return year >= int(lm.get("open_year", 1984))
 
@@ -91,6 +102,8 @@ static func lease_landmark(state: GameState, data: DataLoader, landmark_id: int,
 	if not get_site_by_landmark(state, landmark_id).is_empty():
 		return {"ok": false, "msg": "您已入驻该大楼，可直接扩建或买断。"}
 	var lm: Dictionary = data.landmarks_by_id[landmark_id]
+	if is_vacant_plot(lm):
+		return {"ok": false, "msg": "【%s】为待拍储备空地，不可租赁，请直接拍下土地产权囤地或开工自建大楼！" % String(lm.get("name", ""))}
 	if not is_landmark_open(lm, state.year):
 		return {"ok": false, "msg": "【%s】目前仍在规划建设中（预计 %d 年竣工招商），敬请期待！" % [String(lm.get("name", "")), int(lm.get("open_year", 1987))]}
 	var allowed: Array = allowed_roles_for_landmark(lm)
@@ -184,10 +197,114 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 	return {"ok": true, "msg": "成功购置 %s，声望 +8%s！" % [String(site["name"]), evicted_msg], "site": site}
 
 
+static func buy_vacant_land(state: GameState, data: DataLoader, landmark_id: int) -> Dictionary:
+	if not data.landmarks_by_id.has(landmark_id):
+		return {"ok": false, "msg": "未找到该储备地块。"}
+	var lm: Dictionary = data.landmarks_by_id[landmark_id]
+	if not is_vacant_plot(lm):
+		return {"ok": false, "msg": "该地标为现成大厦，请使用买断或租赁功能。"}
+	if not is_landmark_open(lm, state.year):
+		return {"ok": false, "msg": "【%s】将于 %d 年正式挂牌出让，敬请期待！" % [String(lm.get("name", "")), int(lm.get("open_year", 1986))]}
+	if not get_site_by_landmark(state, landmark_id).is_empty():
+		return {"ok": false, "msg": "您已拥有该地块产权，可直接开工自建大楼！"}
+	var land_price: int = current_buy_price(lm, state.year)
+	if state.cash < land_price:
+		return {"ok": false, "msg": "现金不足，%d 年拍下【%s】需 ¥%d。" % [state.year, String(lm.get("name", "")), land_price]}
+	state.cash -= land_price
+	var site: Dictionary = {
+		"landmark_id": landmark_id,
+		"name": String(lm.get("name", "中关村储备地")),
+		"col": int(lm.get("col", 10)),
+		"row": int(lm.get("row", 10)),
+		"mode": "land_only",
+		"role": "land",
+		"level": 0,
+		"monthly_rent": 0,
+		"staff_capacity": 0,
+		"store_capacity": 0,
+		"rd_speed_bonus": 0.0,
+		"factory_capacity": 0,
+		"is_vacant_plot": true,
+	}
+	state.owned_sites.append(site)
+	state.reputation = mini(100, state.reputation + 4)
+	refresh_office_tier(state)
+	return {"ok": true, "msg": "成功拍下【%s】土地产权（%s，免月租且逐年升值），声望 +4！随时可开工建楼。" % [site["name"], ThemeFactory.fmt_compact_money(land_price)], "site": site}
+
+
+static func develop_vacant_land(state: GameState, data: DataLoader, landmark_id: int, role: String = "hq") -> Dictionary:
+	if not data.landmarks_by_id.has(landmark_id):
+		return {"ok": false, "msg": "未找到该储备地块。"}
+	var lm: Dictionary = data.landmarks_by_id[landmark_id]
+	if not is_vacant_plot(lm):
+		return buy_landmark(state, data, landmark_id, role)
+	if not is_landmark_open(lm, state.year):
+		return {"ok": false, "msg": "【%s】将于 %d 年正式挂牌出让！" % [String(lm.get("name", "")), int(lm.get("open_year", 1986))]}
+	var allowed: Array = allowed_roles_for_landmark(lm)
+	var eff_role: String = role if allowed.has(role) else (String(allowed[0]) if not allowed.is_empty() else "hq")
+	var existing: Dictionary = get_site_by_landmark(state, landmark_id)
+	if not existing.is_empty() and String(existing.get("mode", "")) == "owned":
+		return {"ok": false, "msg": "该地块已完成自建大楼，可直接升级扩建。"}
+
+	var build_cost: int = current_build_cost(lm, state.year)
+	var land_price: int = 0 if not existing.is_empty() else current_buy_price(lm, state.year)
+	var total_cost: int = land_price + build_cost
+	if state.cash < total_cost:
+		return {"ok": false, "msg": "资金不足，需 %s（%s）。" % [ThemeFactory.fmt_compact_money(total_cost), "施工造价" if land_price == 0 else "拍地+建楼"]}
+	state.cash -= total_cost
+
+	var base_fc: int = int(lm.get("factory_capacity", 0))
+	var built_staff: int = int(lm.get("staff_capacity", 90)) + 10
+	var built_store: int = int(lm.get("store_capacity", 220)) if eff_role == "store" else (120 if eff_role == "hq" else 0)
+	var built_rd: float = 0.28 if eff_role == "lab" else 0.10
+	var built_fac: int = maxi(640, base_fc) if eff_role == "factory" else 0
+	var role_title: String = String(ROLE_LABELS.get(eff_role, "大厦"))
+	var built_name: String = "%s·%s" % [String(lm.get("name", "自建地标")).replace("储备地", "").replace("空地", "").replace("地王", "未来城"), role_title]
+
+	if not existing.is_empty():
+		existing["name"] = built_name
+		existing["mode"] = "owned"
+		existing["role"] = eff_role
+		existing["level"] = 2
+		existing["monthly_rent"] = 0
+		existing["staff_capacity"] = built_staff
+		existing["store_capacity"] = built_store
+		existing["rd_speed_bonus"] = built_rd
+		existing["factory_capacity"] = built_fac
+	else:
+		existing = {
+			"landmark_id": landmark_id,
+			"name": built_name,
+			"col": int(lm.get("col", 10)),
+			"row": int(lm.get("row", 10)),
+			"mode": "owned",
+			"role": eff_role,
+			"level": 2,
+			"monthly_rent": 0,
+			"staff_capacity": built_staff,
+			"store_capacity": built_store,
+			"rd_speed_bonus": built_rd,
+			"factory_capacity": built_fac,
+			"is_vacant_plot": true,
+		}
+		state.owned_sites.append(existing)
+
+	if eff_role == "factory":
+		ProgressionSim.unlock_feature(state, "factory")
+	elif eff_role == "lab":
+		ProgressionSim.unlock_feature(state, "research")
+	var rep_gain: int = 6 if land_price == 0 else 10
+	state.reputation = mini(100, state.reputation + rep_gain)
+	refresh_office_tier(state)
+	return {"ok": true, "msg": "盛大竣工！已在【%s】建成自有【%s】（花费 %s，永久免租，声望 +%d）！" % [String(lm.get("name", "")), built_name, ThemeFactory.fmt_compact_money(total_cost), rep_gain], "site": existing}
+
+
 static func upgrade_site(state: GameState, landmark_id: int) -> Dictionary:
 	var site: Dictionary = get_site_by_landmark(state, landmark_id)
 	if site.is_empty():
 		return {"ok": false, "msg": "尚未入驻该大楼。"}
+	if String(site.get("mode", "")) == "land_only":
+		return {"ok": false, "msg": "该地块尚未开工建楼，请先选择建筑用途开工建设！"}
 	var cur_lvl: int = int(site.get("level", 1))
 	if cur_lvl >= 5:
 		return {"ok": false, "msg": "该网点已达到最高 5 级规模。"}

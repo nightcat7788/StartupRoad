@@ -18,7 +18,8 @@ func _init() -> void:
 	_assert(data.protagonists.size() == 5, "Expected 5 protagonists")
 	_assert(data.categories.size() == 20, "Expected 20 categories (16 classic + 4 modern), got %d" % data.categories.size())
 	_assert(data.catalog_products.size() == 100, "Expected 100 catalog products, got %d" % data.catalog_products.size())
-	_assert(data.landmarks.size() == 14, "Expected 14 landmarks")
+	_assert(data.landmarks.size() == 22, "Expected 22 landmarks (14 towers + 8 vacant land plots)")
+	_assert(data.city_cols == 36 and data.city_rows == 36, "Expected 36x36 Zhongguancun metropolis grid")
 	_assert(data.talents.size() == 55, "Expected 55 talents")
 	_assert(data.stocks.size() == 20, "Expected 20 industry stocks")
 	_assert(data.era_events.size() == 19, "Expected 19 era events")
@@ -34,6 +35,19 @@ func _init() -> void:
 	_assert(bool(loan_res["ok"]) and st.debt == 50000, "Bank loan failed")
 	var rep_res: Dictionary = TurnEngine.repay_debt(st, 20000)
 	_assert(bool(rep_res["ok"]) and st.debt == 30000, "Repay debt failed")
+
+	# 1b. 测试可拍购储备空地：禁止租赁 -> 拍下空地囤地(免月租+计入净资产) -> 自主选型开工自建大楼
+	st.cash = 350000
+	var lease_vac: Dictionary = EstateSim.lease_landmark(st, data, 14, "store")
+	_assert(not bool(lease_vac["ok"]), "Vacant land plot must not be leasable")
+	var buy_land_r: Dictionary = EstateSim.buy_vacant_land(st, data, 14)
+	_assert(bool(buy_land_r["ok"]), "Buy vacant land plot 14 failed: %s" % String(buy_land_r.get("msg", "")))
+	var land_s: Dictionary = EstateSim.get_site_by_landmark(st, 14)
+	_assert(String(land_s.get("mode", "")) == "land_only" and int(land_s.get("monthly_rent", -1)) == 0, "Bought vacant land must be land_only with 0 rent")
+	var dev_r: Dictionary = EstateSim.develop_vacant_land(st, data, 14, "lab")
+	_assert(bool(dev_r["ok"]), "Develop vacant land plot 14 into lab failed: %s" % String(dev_r.get("msg", "")))
+	var built_s: Dictionary = EstateSim.get_site_by_landmark(st, 14)
+	_assert(String(built_s.get("mode", "")) == "owned" and String(built_s.get("role", "")) == "lab" and int(built_s.get("staff_capacity", 0)) >= 80, "Developed plot must become owned lab with full capacity")
 
 	# 推进到 1991 年（沪深交易所开市 & 版权暗战法务已解锁）测试股市与商战法务全流程
 	st.year = 1991

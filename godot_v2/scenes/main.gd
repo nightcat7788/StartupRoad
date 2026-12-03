@@ -648,7 +648,7 @@ func _build_game_layer() -> void:
 	dock.add_child(dhb)
 
 	var b_est: Button = UiWidgets.make_icon_button("地标房产", "estate", 94)
-	b_est.tooltip_text = "14 座中关村写字楼、卖场、研发中心与工厂分布总览"
+	b_est.tooltip_text = "36×36 中关村 14 座地标大厦 + 8 块可拍购储备空地（囤地升值与自建大楼）"
 	ThemeFactory.style_hud_button(b_est, ThemeFactory.COL_TEAL, 10)
 	b_est.pressed.connect(func() -> void: _open_ui_panel("estate"))
 	dhb.add_child(b_est)

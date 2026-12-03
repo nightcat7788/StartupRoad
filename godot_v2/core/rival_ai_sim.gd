@@ -33,7 +33,7 @@ static func init_rivals(state: GameState, data: DataLoader) -> void:
 	var candidate_lms: Array = []
 	for lm in data.landmarks:
 		var lid: int = int(lm.get("id", -1))
-		if lid != 1 and EstateSim.is_landmark_open(lm, state.year):
+		if lid != 1 and not EstateSim.is_vacant_plot(lm) and EstateSim.is_landmark_open(lm, state.year):
 			candidate_lms.append(lm)
 	for i in range(mini(3, mini(active_rvs.size(), candidate_lms.size()))):
 		var rv: Dictionary = active_rvs[i]
@@ -241,7 +241,7 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 		var free_lms: Array = []
 		for lm in data.landmarks:
 			var lid: int = int(lm["id"])
-			if EstateSim.is_landmark_open(lm, state.year) and not player_owned_lms.has(lid) and not state.rival_sites.has(str(lid)) and EstateSim.get_site_by_landmark(state, lid).is_empty():
+			if not EstateSim.is_vacant_plot(lm) and EstateSim.is_landmark_open(lm, state.year) and not player_owned_lms.has(lid) and not state.rival_sites.has(str(lid)) and EstateSim.get_site_by_landmark(state, lid).is_empty():
 				free_lms.append(lm)
 		if not free_lms.is_empty():
 			var rich_rv: Dictionary = active_rvs[rng.randi_range(0, active_rvs.size() - 1)]

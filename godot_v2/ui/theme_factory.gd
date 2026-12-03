@@ -155,8 +155,22 @@ static func get_staff_portrait(member: Dictionary) -> Texture2D:
 	return _load_art("portraits/staff_%02d.png" % pick)
 
 
-static func get_building_tex_for_landmark(lm: Dictionary) -> Texture2D:
+static func get_building_tex_for_landmark(lm: Dictionary, built_role: String = "") -> Texture2D:
 	var lid: int = int(lm.get("id", 0))
+	if bool(lm.get("is_vacant_plot", false)):
+		var r_eff: String = built_role
+		if r_eff.is_empty():
+			var zt: String = String(lm.get("zone_type", "mixed"))
+			r_eff = "factory" if zt == "factory" else ("lab" if zt == "rd_office" else ("store" if zt == "mall" else "hq"))
+		match r_eff:
+			"factory":
+				return _load_art("buildings/bldg_v2_factory_campus.png")
+			"lab":
+				return _load_art("buildings/bldg_v2_rd_tower.png")
+			"store":
+				return _load_art("buildings/bldg_v2_mall_flagship.png")
+			_:
+				return _load_art("buildings/bldg_ai_campus.png" if lid % 2 == 1 else "buildings/bldg_twintower.png")
 	match lid:
 		0:
 			return _load_art("buildings/bldg_v2_mall_flagship.png")   # 中华商业楼 (12F 商业卖场)

@@ -108,23 +108,24 @@ func _build_map_controls() -> void:
 	ThemeFactory.style_hud_button(b_reset, ThemeFactory.COL_TEAL, 8)
 	UiWidgets.attach_button_juice(b_reset)
 	b_reset.pressed.connect(func() -> void:
-		cam_zoom = 0.80
-		focus_on_grid(11.3, 11.4, true)
+		cam_zoom = 0.56
+		focus_on_grid(17.5, 17.5, true)
 	)
 	hb.add_child(b_reset)
 
-	# 自适应紧贴控制条右侧的三色地标图例微胶囊（同属深海蓝金体系，绝对零重叠）
+	# 自适应紧贴控制条右侧的四色地标图例微胶囊（含可拍购储备空地图例）
 	var leg_bar: PanelContainer = PanelContainer.new()
 	leg_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	leg_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_HUD_BORDER, 12, 1, 12, 6, 8))
 	bot_row.add_child(leg_bar)
 	var lhb: HBoxContainer = HBoxContainer.new()
-	lhb.add_theme_constant_override("separation", 12)
+	lhb.add_theme_constant_override("separation", 11)
 	lhb.alignment = BoxContainer.ALIGNMENT_CENTER
 	leg_bar.add_child(lhb)
 	for item in [
 		{"t": "● 我方据点", "c": Color("#34D399")},
 		{"t": "● 自有产权", "c": Color("#FBBF24")},
+		{"t": "● 待拍空地", "c": Color("#A3E635")},
 		{"t": "● 友商驻扎", "c": Color("#FB7185")},
 	]:
 		lhb.add_child(UiWidgets.make_label(String(item["t"]), 11, item["c"], true))
@@ -206,10 +207,10 @@ func _init_ambient_props() -> void:
 		if comp.size() > main_comp.size():
 			main_comp = comp
 
-	# 沿主干环路均匀投放 12 辆守交规、靠右行驶的 2.5D 立体车流
+	# 沿 36×36 四纵四横主干环路均匀投放 20 辆守交规、靠右行驶的 2.5D 立体车流
 	var car_cols: Array = [Color("#FFFFFF"), Color("#38BDF8"), Color("#F59E0B"), Color("#EF4444"), Color("#10B981")]
 	if main_comp.size() >= 4:
-		var count: int = mini(12, main_comp.size() / 6)
+		var count: int = mini(20, main_comp.size() / 9)
 		var stride: int = maxi(1, main_comp.size() / maxi(1, count))
 		for i in range(count):
 			var start_cell: Vector2i = main_comp[(i * stride) % main_comp.size()]
@@ -228,7 +229,7 @@ func _init_ambient_props() -> void:
 
 		# 1984–90s 极具北京中关村时代记忆的「飞鸽/永久自行车潮」（紧贴非机动车道靠右缓行）
 		var jacket_cols: Array = [Color("#1E3A5F"), Color("#2F5D50"), Color("#E2E8F0"), Color("#B91C1C"), Color("#D97706"), Color("#334155")]
-		var b_count: int = mini(16, main_comp.size() / 5)
+		var b_count: int = mini(24, main_comp.size() / 8)
 		var b_stride: int = maxi(1, main_comp.size() / maxi(1, b_count))
 		for bi in range(b_count):
 			var b_start: Vector2i = main_comp[(bi * b_stride + 3) % main_comp.size()]
@@ -243,12 +244,12 @@ func _init_ambient_props() -> void:
 				"col": jacket_cols[bi % jacket_cols.size()],
 			})
 
-	# 2. 在双螺旋广场、卖场步行区、双公园湖畔布置悠闲漫步的行人
+	# 2. 在双螺旋广场、卖场步行区、三处湖泊公园布置悠闲漫步的行人
 	var ped_zones: Array = [
-		Vector2(9.4, 12.6), Vector2(10.2, 12.4), Vector2(10.0, 13.2), Vector2(9.6, 13.4),
-		Vector2(12.4, 13.6), Vector2(15.6, 14.2), Vector2(12.6, 16.4), Vector2(16.2, 16.2),
-		Vector2(18.6, 13.8), Vector2(15.4, 8.6), Vector2(3.8, 4.4), Vector2(19.2, 3.8),
-		Vector2(6.4, 8.4), Vector2(10.3, 10.2),
+		Vector2(11.3, 14.5), Vector2(12.2, 14.4), Vector2(12.0, 15.2), Vector2(11.5, 15.4),
+		Vector2(14.5, 16.0), Vector2(18.0, 16.2), Vector2(14.6, 22.0), Vector2(22.2, 17.0),
+		Vector2(22.4, 24.5), Vector2(17.5, 8.6), Vector2(4.2, 4.4), Vector2(30.4, 4.2),
+		Vector2(8.4, 9.4), Vector2(12.4, 12.2), Vector2(30.4, 30.8), Vector2(16.8, 29.6),
 	]
 	var ped_cols: Array = [Color("#2563EB"), Color("#DC2626"), Color("#0F766E"), Color("#D97706"), Color("#475569"), Color("#7C3AED")]
 	for pi in range(ped_zones.size()):
@@ -261,19 +262,19 @@ func _init_ambient_props() -> void:
 			"col": ped_cols[pi % ped_cols.size()],
 		})
 
-	# 3. 沿主干大道人行道边点缀雅致路灯（仅在非建筑临街点，绝不遮挡地标）
-	for c_l in [5, 11, 17]:
-		for r_l in [3, 9, 15, 20]:
+	# 3. 沿 36×36 四纵四横主干大道人行道边点缀雅致路灯
+	for c_l in [5, 13, 21, 29]:
+		for r_l in [3, 10, 18, 26, 32]:
 			var lamp_cell: Vector2i = Vector2i(c_l - 1, r_l)
 			if not _road_cells.has(lamp_cell) and not _water_cells.has(lamp_cell):
 				_lamps.append({"c": float(c_l) - 0.56, "r": float(r_l) + 0.15, "depth": float(c_l + r_l) - 0.35})
-	for r_l2 in [5, 11, 17]:
-		for c_l2 in [3, 9, 15, 20]:
+	for r_l2 in [5, 13, 21, 29]:
+		for c_l2 in [3, 10, 18, 26, 32]:
 			var lamp_cell2: Vector2i = Vector2i(c_l2, r_l2 - 1)
 			if not _road_cells.has(lamp_cell2) and not _water_cells.has(lamp_cell2):
 				_lamps.append({"c": float(c_l2) + 0.15, "r": float(r_l2) - 0.56, "depth": float(c_l2 + r_l2) - 0.35})
 
-	# 4. 在外环生态绿化带、双湖泊周边与街角空地雅致点缀行道树（绝不遮挡地标与道路）
+	# 4. 在外环生态绿化带、三处湖泊公园与街角空地雅致点缀行道树（绝不遮挡地标与道路）
 	for r in range(data.city_rows):
 		var row_arr: Array = data.city_grid[r]
 		for c in range(data.city_cols):
@@ -281,11 +282,11 @@ func _init_ambient_props() -> void:
 			if bid != 32:
 				continue
 			# 双螺旋广场周边留出整洁广场空间
-			if c >= 9 and c <= 10 and r >= 12 and r <= 13:
+			if c >= 11 and c <= 12 and r >= 14 and r <= 15:
 				continue
 			var is_border: bool = (c == 0 or c == data.city_cols - 1 or r == 0 or r == data.city_rows - 1)
-			var is_lake_park: bool = (r <= 4 and (c <= 4 or c >= 18))
-			if (is_border and ((c + r) % 2 == 0)) or (is_lake_park and ((c + r) % 2 == 1)) or ((c * 19 + r * 29) % 11 == 0):
+			var is_lake_park: bool = (r <= 4 and (c <= 4 or c >= 29)) or (r >= 30 and c >= 30)
+			if (is_border and ((c + r) % 2 == 0)) or (is_lake_park and ((c + r) % 2 == 1)) or ((c * 19 + r * 29) % 13 == 0):
 				_trees.append({"c": float(c) + 0.06, "r": float(r) - 0.04, "sz": 0.80 + float((c + r) % 3) * 0.12, "depth": float(c + r)})
 
 
@@ -300,13 +301,13 @@ func set_selected_landmark(lm_id: int) -> void:
 func center_on_player_hq(smooth: bool = false) -> void:
 	if data == null or state == null:
 		return
-	# 默认取景中关村中心黄金十字口与四大分区交汇处（开局一屏尽览起步总部、双螺旋广场、商业区与工业/科研边缘）
-	var tc: float = 10.6
-	var tr: float = 11.2
+	# 默认取景 36×36 中关村核心黄金十字口（开局一屏尽览起步总部、双螺旋广场、中华商业楼、中国软件大厦与海淀北路待拍空地）
+	var tc: float = 11.6
+	var tr: float = 12.2
 	if smooth and not state.owned_sites.is_empty():
-		tc = clampf(float(state.owned_sites[0].get("col", 7)) + 1.5, 6.0, 17.0)
-		tr = clampf(float(state.owned_sites[0].get("row", 7)) + 1.5, 6.0, 17.0)
-	cam_zoom = 0.86 if not smooth else maxf(cam_zoom, 0.92)
+		tc = clampf(float(state.owned_sites[0].get("col", 7)) + 2.2, 6.0, 29.0)
+		tr = clampf(float(state.owned_sites[0].get("row", 7)) + 2.2, 6.0, 29.0)
+	cam_zoom = 0.82 if not smooth else maxf(cam_zoom, 0.88)
 	focus_on_grid(tc, tr, smooth)
 
 
@@ -479,7 +480,7 @@ func _gui_input(event: InputEvent) -> void:
 
 func _zoom_at(screen_pos: Vector2, factor: float) -> void:
 	var old_z: float = cam_zoom
-	cam_zoom = clampf(cam_zoom * factor, 0.58, 2.1)
+	cam_zoom = clampf(cam_zoom * factor, 0.42, 2.1)
 	var world_pt: Vector2 = (screen_pos - cam_offset) / old_z
 	cam_offset = screen_pos - world_pt * cam_zoom
 	_lerp_cam = false
@@ -598,7 +599,7 @@ func _draw() -> void:
 			var cell_v: Vector2i = Vector2i(c, r)
 			var is_road_tile: bool = _road_cells.has(cell_v)
 			var is_water_tile: bool = _water_cells.has(cell_v)
-			var is_monument_plaza: bool = (c >= 9 and c <= 10 and r >= 12 and r <= 13)
+			var is_monument_plaza: bool = (c >= 11 and c <= 12 and r >= 14 and r <= 15)
 
 			var tile_col: Color = grass_a if (c + r) % 2 == 0 else grass_b
 			var stroke_col: Color = Color(1, 1, 1, 0.04)
@@ -615,7 +616,11 @@ func _draw() -> void:
 				# 中关村双螺旋核心市民广场（暖白花岗岩）
 				tile_col = Color("#F5EFE2") if (c + r) % 2 == 0 else Color("#EDE5D5")
 				stroke_col = Color(0.76, 0.70, 0.58, 0.22)
-			elif bid in [1, 2, 3, 4, 63] or (c >= 2 and c <= 4 and r >= 12 and r <= 21 and bid != 32):
+			elif bid == 65:
+				# 可拍购储备空地：平整微暖草坪待开发地块
+				tile_col = Color("#D6E7C3") if (c + r) % 2 == 0 else Color("#CEE1B9")
+				stroke_col = Color(0.55, 0.68, 0.42, 0.28)
+			elif bid in [1, 2, 3, 4, 63] or (c >= 2 and c <= 4 and r >= 14 and r <= 33 and bid != 32):
 				# 西区工业制造基地：浅混凝土工业硬化坪
 				tile_col = Color("#D8E0E8")
 				stroke_col = Color(0.68, 0.74, 0.80, 0.20)
@@ -631,10 +636,10 @@ func _draw() -> void:
 				# 中央海淀商办大道：现代浅灰花岗岩广场
 				tile_col = Color("#E9EEF4")
 				stroke_col = Color(0.76, 0.81, 0.86, 0.22)
-			elif c >= 12 and c <= 21 and r >= 12 and r <= 21:
+			elif c >= 14 and c <= 28 and r >= 14 and r <= 28:
 				# 东南电子卖场街区底色微暖（区隔于绿地公园）
 				tile_col = Color("#DCE4C9") if (c + r) % 2 == 0 else Color("#D6DFC2")
-			elif c >= 2 and c <= 4 and r >= 12 and r <= 21:
+			elif c >= 2 and c <= 4 and r >= 14 and r <= 33:
 				# 西区工业区草坪偏冷静石板绿
 				tile_col = Color("#C4D6CC") if (c + r) % 2 == 0 else Color("#BED1C6")
 
@@ -700,8 +705,8 @@ func _draw() -> void:
 	# 双生态湖泊专属园林小品（东北未名学府湖木拱桥 + 西北海淀公园水榭湖亭）
 	_draw_lake_landmarks()
 
-	# 双螺旋核心市民广场地面同心石环纹样（环绕 9,12）
-	var mp_ctr: Vector2 = _iso_to_screen(_grid_to_iso(9.2, 12.2))
+	# 双螺旋核心市民广场地面同心石环纹样（环绕 11,14）
+	var mp_ctr: Vector2 = _iso_to_screen(_grid_to_iso(11.2, 14.2))
 	_draw_iso_diamond(mp_ctr, tw_z * 1.85, th_z * 1.85, Color(0.97, 0.94, 0.88, 0.55), Color("#C9963B", 0.55))
 	_draw_iso_diamond(mp_ctr, tw_z * 1.15, th_z * 1.15, Color(0.90, 0.94, 0.98, 0.75), ThemeFactory.COL_PRIMARY.lightened(0.30))
 
@@ -845,6 +850,25 @@ func _draw() -> void:
 			continue
 
 		var lm_open: bool = (not is_lm) or state == null or EstateSim.is_landmark_open(lm, state.year)
+		var is_vac_plot: bool = is_lm and EstateSim.is_vacant_plot(lm)
+		var vac_built: bool = is_vac_plot and (not owned_site.is_empty()) and String(owned_site.get("mode", "")) == "owned"
+		if is_vac_plot and not vac_built:
+			# 可拍购储备空地（未拍：带测绘界桩与待拍告示牌；已拍囤地：绿金私产围栏+我方旗帜）
+			_draw_vacant_plot(base_c, base_r, lm, owned_site, lm_open, is_hov or is_sel)
+			var hit_v: Rect2 = Rect2(scr.x - fw * 0.85, scr.y - 38.0 * cam_zoom, fw * 1.70, fh * 1.50 + 38.0 * cam_zoom)
+			_landmark_rects[lm_id] = hit_v
+			if lm_open or is_hov or is_sel:
+				label_queue.append({
+					"lm": lm,
+					"owned": owned_site,
+					"open": lm_open,
+					"vacant": true,
+					"pos": Vector2(scr.x, scr.y - 26.0 * cam_zoom),
+					"priority": 3 if (is_hov or is_sel) else (2 if not owned_site.is_empty() else 1),
+					"hovered": is_hov or is_sel,
+				})
+			continue
+
 		if is_lm and not lm_open:
 			# 未竣工未来地标：绘制真实 2.5D 规划施工工地（围挡 + 混凝土基座 + 黄色塔吊）而非幽灵成品楼！
 			_draw_construction_site(base_c, base_r, is_hov or is_sel)
@@ -861,7 +885,8 @@ func _draw() -> void:
 				})
 			continue
 
-		var tex: Texture2D = ThemeFactory.get_building_tex_for_landmark(lm) if is_lm else ThemeFactory.get_building_tex_for_block(bid, c * 7 + r * 13)
+		var built_r_key: String = String(owned_site.get("role", "")) if vac_built else ""
+		var tex: Texture2D = ThemeFactory.get_building_tex_for_landmark(lm, built_r_key) if is_lm else ThemeFactory.get_building_tex_for_block(bid, c * 7 + r * 13)
 		var floor_scale: float = clampf(0.84 + float(int(lm.get("floors", 12))) * 0.014, 0.88, 1.22) if is_lm else 1.0
 		var sprite_sz: float = (118.0 if bid == 59 else (136.0 * floor_scale if is_lm else 66.0)) * cam_zoom
 		if tex != null:
@@ -911,13 +936,14 @@ func _draw() -> void:
 				"hovered": is_hov or is_sel,
 			})
 
-	# 城市四大功能区路标水印（沿外围绿化带/湖畔大道摆放，与所有 14 座地标铭牌 100% 零重叠）
-	if cam_zoom >= 0.55:
+	# 36×36 中关村五大片区路标水印（沿外围绿化带/湖畔大道摆放，与全部 22 处地标/空地铭牌零重叠）
+	if cam_zoom >= 0.44:
 		var districts: Array = [
-			{"c": -0.2, "r": 17.5, "txt": "西区 · 工业制造基地", "col": ThemeFactory.COL_TEAL},
-			{"c": 20.2, "r": 3.0, "txt": "东北 · 学院路科研园", "col": ThemeFactory.COL_PRIMARY},
-			{"c": 2.0, "r": 1.6, "txt": "海淀商办大道", "col": ThemeFactory.COL_TEXT_SUB},
-			{"c": 22.4, "r": 16.5, "txt": "东南 · 核心电子卖场", "col": ThemeFactory.COL_AMBER_HOVER},
+			{"c": -0.3, "r": 21.5, "txt": "西区 · 工业制造基地", "col": ThemeFactory.COL_TEAL},
+			{"c": 29.0, "r": 2.5, "txt": "东北 · 学院路科研园", "col": ThemeFactory.COL_PRIMARY},
+			{"c": 1.2, "r": 5.2, "txt": "中轴 · 海淀商办大道", "col": ThemeFactory.COL_TEXT_SUB},
+			{"c": 34.4, "r": 21.0, "txt": "东南 · 核心电子卖场", "col": ThemeFactory.COL_AMBER_HOVER},
+			{"c": 18.0, "r": 35.0, "txt": "南区 · 中关村科创拓展带（储备空地）", "col": ThemeFactory.COL_GREEN_DARK},
 		]
 		for dist_it in districts:
 			var dp: Vector2 = _iso_to_screen(_grid_to_iso(float(dist_it["c"]), float(dist_it["r"])))
@@ -946,11 +972,12 @@ func _draw() -> void:
 		var pos: Vector2 = lq["pos"]
 		var hovered: bool = bool(lq["hovered"])
 		var prio: int = int(lq["priority"])
+		var is_vac_lbl: bool = bool(lq.get("vacant", false))
 		var full_name: String = String(lm.get("name", ""))
 		var short_name: String = _short_landmark_name(full_name)
 		var title: String = full_name if hovered else short_name
 		if not bool(lq.get("open", true)):
-			title = "%s（%d年竣工）" % [full_name, int(lm.get("open_year", 1987))]
+			title = "%s（%d年%s）" % [full_name, int(lm.get("open_year", 1987)), "挂牌" if is_vac_lbl else "竣工"]
 		var lid_chk: int = int(lm.get("id", -1))
 		var rv_site: Dictionary = RivalAiSim.get_rival_site(state, lid_chk) if state != null else {}
 		var style: StyleBoxFlat = _pill_style_muted
@@ -961,13 +988,25 @@ func _draw() -> void:
 			txt_col = Color.WHITE
 			ptr_col = ThemeFactory.COL_GOLD_LIGHT
 		elif not owned.is_empty():
-			var role_s: String = String(EstateSim.ROLE_LABELS.get(String(owned.get("role", "hq")), "据点")).replace("生产", "").replace("研发中心", "研发")
-			var is_own_buy: bool = String(owned.get("mode", "")) == "owned"
-			var tag: String = "自有" if is_own_buy else "Lv.%d" % int(owned.get("level", 1))
-			title = "%s · %s(%s)" % [short_name, role_s, tag]
-			style = _pill_style_gold if is_own_buy else _pill_style_owned
-			txt_col = ThemeFactory.COL_GOLD_LIGHT if is_own_buy else Color("#A7F3D0")
-			ptr_col = ThemeFactory.COL_GOLD if is_own_buy else Color("#34D399")
+			var is_land_only: bool = String(owned.get("mode", "")) == "land_only"
+			if is_land_only:
+				title = "%s · 囤地(待建)" % short_name
+				style = _pill_style_gold
+				txt_col = ThemeFactory.COL_GOLD_LIGHT
+				ptr_col = ThemeFactory.COL_GOLD
+			else:
+				var role_s: String = String(EstateSim.ROLE_LABELS.get(String(owned.get("role", "hq")), "据点")).replace("生产", "").replace("研发中心", "研发")
+				var is_own_buy: bool = String(owned.get("mode", "")) == "owned"
+				var tag: String = "自建" if (is_own_buy and EstateSim.is_vacant_plot(lm)) else ("自有" if is_own_buy else "Lv.%d" % int(owned.get("level", 1)))
+				title = "%s · %s(%s)" % [short_name, role_s, tag]
+				style = _pill_style_gold if is_own_buy else _pill_style_owned
+				txt_col = ThemeFactory.COL_GOLD_LIGHT if is_own_buy else Color("#A7F3D0")
+				ptr_col = ThemeFactory.COL_GOLD if is_own_buy else Color("#34D399")
+		elif is_vac_lbl and bool(lq.get("open", true)):
+			title = "%s · 待拍" % short_name
+			style = ThemeFactory.make_box(Color(0.11, 0.19, 0.12, 0.84), Color("#A3E635"), 10, 1, 8, 3, 3)
+			txt_col = Color("#D9F99D")
+			ptr_col = Color("#A3E635")
 		elif not rv_site.is_empty():
 			var rv_raw: String = String(rv_site.get("rival_name", "友商"))
 			var rv_short: String = rv_raw.left(2) if rv_raw.length() >= 4 else rv_raw
@@ -981,7 +1020,7 @@ func _draw() -> void:
 		var tsz: Vector2 = use_font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize)
 		var pad_h: float = 9.0 if (hovered or prio >= 2) else 7.5
 		var pill: Rect2 = Rect2(pos.x - tsz.x * 0.5 - pad_h, pos.y - tsz.y - 8.0, tsz.x + pad_h * 2.0, tsz.y + 8.0)
-		if pill.position.y < 112.0 or pill.end.y > size.y - 84.0:
+		if pill.position.y < 76.0 or pill.end.y > size.y - 84.0:
 			continue
 
 		var overlaps: bool = false
@@ -1139,13 +1178,29 @@ func _short_landmark_name(full_name: String) -> String:
 			return "中关村188"
 		"华峰生产基地":
 			return "华峰基地"
+		"海淀北路储备地":
+			return "海淀北路地"
+		"学院路科研储备地":
+			return "学院路科研地"
+		"西区制造园储备地":
+			return "西区制造地"
+		"中关村东路商业空地":
+			return "中关村东路地"
+		"知春路南区储备地":
+			return "知春路南地"
+		"上地信息产业储备地":
+			return "上地产业地"
+		"五道口科创空地":
+			return "五道口科创地"
+		"中关村未来城地王":
+			return "未来城地王"
 	return full_name
 
 
 func _draw_lake_landmarks() -> void:
-	# 1. 东北角未名学府湖：古韵红栏木拱桥（连接 (19.6, 2.3) -> (20.9, 2.8)）
-	var br_a: Vector2 = _iso_to_screen(_grid_to_iso(19.6, 2.3))
-	var br_b: Vector2 = _iso_to_screen(_grid_to_iso(20.9, 2.8))
+	# 1. 东北角未名学府湖（30..33, 2..4）：古韵红栏木拱桥
+	var br_a: Vector2 = _iso_to_screen(_grid_to_iso(31.1, 2.4))
+	var br_b: Vector2 = _iso_to_screen(_grid_to_iso(32.7, 3.0))
 	var br_m: Vector2 = br_a.lerp(br_b, 0.5) + Vector2(0.0, -7.5 * cam_zoom)
 	if br_m.x > -60.0 and br_m.x < size.x + 60.0 and br_m.y > -60.0 and br_m.y < size.y + 60.0:
 		var bridge_pts: PackedVector2Array = PackedVector2Array([br_a, br_m, br_b])
@@ -1153,16 +1208,14 @@ func _draw_lake_landmarks() -> void:
 		draw_polyline(bridge_pts, Color("#B48352"), maxf(3.2, 5.6 * cam_zoom))
 		draw_polyline(PackedVector2Array([br_a + Vector2(0, -3.5 * cam_zoom), br_m + Vector2(0, -4.0 * cam_zoom), br_b + Vector2(0, -3.5 * cam_zoom)]), Color("#991B1B"), maxf(1.2, 1.8 * cam_zoom))
 
-	# 2. 西北角海淀公园湖：传统朱柱湖心亭与亲水木栈台（坐落于 2.6, 2.6）
-	var pv: Vector2 = _iso_to_screen(_grid_to_iso(2.6, 2.6))
+	# 2. 西北角海淀公园大湖（2..4, 2..4）：传统朱柱湖心亭与亲水木栈台
+	var pv: Vector2 = _iso_to_screen(_grid_to_iso(3.0, 2.9))
 	if pv.x > -60.0 and pv.x < size.x + 60.0 and pv.y > -60.0 and pv.y < size.y + 60.0:
 		var sc: float = cam_zoom
 		draw_circle(pv + Vector2(4 * sc, 4 * sc), 11.5 * sc, Color(0.05, 0.14, 0.22, 0.22))
 		_draw_iso_diamond(pv, 24.0 * sc, 13.0 * sc, Color("#D6C3A5"), Color("#8C7355"))
-		# 四根朱红小柱
 		for dx in [-6.5, 6.5]:
 			draw_line(pv + Vector2(dx * sc, -1.0 * sc), pv + Vector2(dx * sc, -10.5 * sc), Color("#991B1B"), maxf(1.2, 1.7 * sc))
-		# 琉璃绿攒尖亭顶
 		draw_colored_polygon(PackedVector2Array([
 			pv + Vector2(-12.5 * sc, -9.5 * sc),
 			pv + Vector2(12.5 * sc, -9.5 * sc),
@@ -1174,6 +1227,36 @@ func _draw_lake_landmarks() -> void:
 			pv + Vector2(0.0, -21.0 * sc),
 		]), Color("#145344"))
 		draw_circle(pv + Vector2(0.0, -21.5 * sc), 1.8 * sc, ThemeFactory.COL_GOLD_LIGHT)
+
+
+func _draw_vacant_plot(base_c: float, base_r: float, _lm: Dictionary, owned_site: Dictionary, is_open: bool, highlight: bool) -> void:
+	# 2.5D 可拍购储备空地（四角落测绘界桩 + 围栏石基 + 立体「待拍/我方囤地」地产告示牌）
+	var ctr: Vector2 = _iso_to_screen(_grid_to_iso(base_c, base_r))
+	var fw: float = TILE_W * 1.70 * cam_zoom
+	var fh: float = TILE_H * 1.70 * cam_zoom
+	var owns_land: bool = not owned_site.is_empty()
+	var fill_c: Color = Color("#DDF2D5") if owns_land else (Color("#E4EED4") if is_open else Color("#D9E2D2"))
+	var rim_c: Color = ThemeFactory.COL_PRIMARY if highlight else (ThemeFactory.COL_GOLD if owns_land else (Color("#84CC16") if is_open else Color("#94A3B8")))
+	_draw_iso_diamond(ctr, fw, fh, fill_c, rim_c)
+	_draw_iso_diamond(ctr, fw * 0.82, fh * 0.82, fill_c.darkened(0.04), Color(rim_c.r, rim_c.g, rim_c.b, 0.45))
+
+	# 4 根角落测绘界桩
+	var sc: float = cam_zoom
+	for corner in [Vector2(-0.62, -0.62), Vector2(0.62, -0.62), Vector2(0.62, 0.62), Vector2(-0.62, 0.62)]:
+		var cp: Vector2 = _iso_to_screen(_grid_to_iso(base_c + corner.x, base_r + corner.y))
+		draw_line(cp, cp + Vector2(0, -7.5 * sc), Color("#F8FAFC"), maxf(1.4, 2.0 * sc))
+		draw_circle(cp + Vector2(0, -8.0 * sc), maxf(1.5, 2.1 * sc), rim_c)
+
+	# 地块中央立体地产拍卖/私产告示牌
+	var sp: Vector2 = _iso_to_screen(_grid_to_iso(base_c + 0.10, base_r + 0.12))
+	draw_line(sp + Vector2(-5.5 * sc, 0), sp + Vector2(-5.5 * sc, -13.0 * sc), Color("#475569"), maxf(1.2, 1.8 * sc))
+	draw_line(sp + Vector2(5.5 * sc, 0), sp + Vector2(5.5 * sc, -13.0 * sc), Color("#475569"), maxf(1.2, 1.8 * sc))
+	var board_r: Rect2 = Rect2(sp.x - 13.0 * sc, sp.y - 22.0 * sc, 26.0 * sc, 11.5 * sc)
+	var board_bg: Color = Color("#B45309") if owns_land else (Color("#166534") if is_open else Color("#475569"))
+	draw_rect(board_r, board_bg, true)
+	draw_rect(board_r, rim_c, false, maxf(1.0, 1.4 * sc))
+	draw_line(board_r.position + Vector2(4.0 * sc, 4.0 * sc), board_r.position + Vector2(22.0 * sc, 4.0 * sc), Color("#FEF3C7"), maxf(1.2, 1.8 * sc))
+	draw_line(board_r.position + Vector2(6.0 * sc, 8.0 * sc), board_r.position + Vector2(20.0 * sc, 8.0 * sc), Color("#D9F99D"), maxf(1.0, 1.4 * sc))
 
 
 func _draw_iso_bicycle(p: Vector2, step_i: Vector2i, jacket_col: Color) -> void:
