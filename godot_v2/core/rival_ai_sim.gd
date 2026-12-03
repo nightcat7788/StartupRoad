@@ -29,15 +29,15 @@ static func init_rivals(state: GameState, data: DataLoader) -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = state.rng_seed + 198401
 
-	# 1. 1984 开局仅 3 家初代领军友商入驻已竣工的早期地标（避开玩家起步楼 id=1，绝不占领未来尚未竣工的大楼）
+	# 1. 1984 开局 3 家初代领军友商入驻早期写字楼（为玩家保留起步楼 id=1、首座卖场 id=0 与首座工厂 id=2）
 	var candidate_lms: Array = []
 	for lm in data.landmarks:
 		var lid: int = int(lm.get("id", -1))
-		if lid != 1 and not EstateSim.is_vacant_plot(lm) and EstateSim.is_landmark_open(lm, state.year):
+		if lid not in [0, 1, 2] and not EstateSim.is_vacant_plot(lm) and EstateSim.is_landmark_open(lm, state.year):
 			candidate_lms.append(lm)
 	for i in range(mini(3, mini(active_rvs.size(), candidate_lms.size()))):
 		var rv: Dictionary = active_rvs[i]
-		var lm: Dictionary = candidate_lms[(i * 2) % candidate_lms.size()]
+		var lm: Dictionary = candidate_lms[i % candidate_lms.size()]
 		var lid_s: String = str(int(lm["id"]))
 		if not state.rival_sites.has(lid_s):
 			state.rival_sites[lid_s] = {
@@ -53,7 +53,7 @@ static func init_rivals(state: GameState, data: DataLoader) -> void:
 	var avail_cats: Array = OperationsSim.available_categories(state, data)
 	for i in range(mini(4, active_rvs.size())):
 		var rv2: Dictionary = active_rvs[i]
-		var cat: Dictionary = _pick_rival_category(rv2, avail_cats, rng)
+		var cat: Dictionary = _pick_rival_category(rv2, avail_cats, rng, state.turn_index)
 		if not cat.is_empty():
 			var prod: Dictionary = _create_rival_product(state, rv2, cat, rng, true)
 			state.rival_products.append(prod)
@@ -211,7 +211,7 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 		if avail_cats.is_empty():
 			break
 		var rv_pick: Dictionary = active_rvs[rng.randi_range(0, active_rvs.size() - 1)]
-		var cat: Dictionary = _pick_rival_category(rv_pick, avail_cats, rng)
+		var cat: Dictionary = _pick_rival_category(rv_pick, avail_cats, rng, state.turn_index)
 		if cat.is_empty():
 			continue
 		var new_p: Dictionary = _create_rival_product(state, rv_pick, cat, rng, false)
@@ -440,7 +440,7 @@ static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: D
 	return edition
 
 
-static func _pick_rival_category(rv: Dictionary, avail_cats: Array, rng: RandomNumberGenerator) -> Dictionary:
+static func _pick_rival_category(rv: Dictionary, avail_cats: Array, rng: RandomNumberGenerator, turn_idx: int = 0) -> Dictionary:
 	if avail_cats.is_empty():
 		return {}
 	var pref: int = int(rv.get("tech_focus", -1))
@@ -450,7 +450,7 @@ static func _pick_rival_category(rv: Dictionary, avail_cats: Array, rng: RandomN
 	# 优先选择近 8 年解锁的新赛道，体现时代演进
 	var modern_pool: Array = []
 	for c in avail_cats:
-		if int(c.get("unlock_month", 0)) >= maxi(0, avail_cats.size() * 6 - 96):
+		if int(c.get("unlock_month", 0)) >= maxi(0, turn_idx - 96):
 			modern_pool.append(c)
 	if not modern_pool.is_empty() and rng.randf() < 0.55:
 		return modern_pool[rng.randi_range(0, modern_pool.size() - 1)]

@@ -19,6 +19,7 @@ var _modal_icon_wrap: PanelContainer = null
 var _modal_icon: TextureRect = null
 var _modal_title: Label = null
 var _modal_sub: Label = null
+var _close_btn: Button = null
 var _modal_body: VBoxContainer = null
 
 var _drawer_card: PanelContainer = null
@@ -32,8 +33,10 @@ var _rivalry_tab: int = 0
 var _rd_selected_cat: int = 0
 var _rd_focus: Array = [3, 3, 4]
 var _rd_name_edit: LineEdit = null
+var _rd_name_draft: String = ""
 var _selected_stock_id: int = 0
 var _newspaper_idx: int = 0
+var _opened_msec: int = 0
 
 
 func _ready() -> void:
@@ -90,14 +93,14 @@ func _ready() -> void:
 	_modal_sub = UiWidgets.make_label("", 12, Color("#CBD5E1"))
 	title_box.add_child(_modal_sub)
 
-	var close_btn: Button = Button.new()
-	close_btn.text = "关闭 (Esc)"
-	close_btn.custom_minimum_size = Vector2(102, 35)
-	close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ThemeFactory.style_close_dark_button(close_btn)
-	UiWidgets.attach_button_juice(close_btn)
-	close_btn.pressed.connect(close_panel)
-	hdr.add_child(close_btn)
+	_close_btn = Button.new()
+	_close_btn.text = "关闭 (Esc)"
+	_close_btn.custom_minimum_size = Vector2(102, 35)
+	_close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ThemeFactory.style_close_dark_button(_close_btn)
+	UiWidgets.attach_button_juice(_close_btn)
+	_close_btn.pressed.connect(func() -> void: close_panel())
+	hdr.add_child(_close_btn)
 
 	var body_margin: MarginContainer = MarginContainer.new()
 	body_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -133,6 +136,11 @@ func _ready() -> void:
 	_drawer_body.add_theme_constant_override("separation", 7)
 	d_scroll.add_child(_drawer_body)
 
+	get_viewport().size_changed.connect(func() -> void:
+		if visible:
+			_sync_overlay_geometry()
+	)
+
 
 func _sync_overlay_geometry() -> void:
 	var vp: Vector2 = get_viewport_rect().size
@@ -161,11 +169,31 @@ func _sync_overlay_geometry() -> void:
 func bind(p_data: DataLoader, p_state: GameState) -> void:
 	data = p_data
 	state = p_state
+	_current_panel = ""
+	_current_arg = -1
+	_market_tab = 0
+	_talent_tab = 1
+	_rivalry_tab = 0
+	_rd_selected_cat = 0
+	_rd_focus = [4, 3, 3]
+	_rd_name_draft = ""
+	_selected_stock_id = 0
+	_newspaper_idx = 0
+	visible = false
+
+
+func is_mandatory_panel() -> bool:
+	if _current_panel == "era_event" or _current_panel == "npc_event":
+		return true
+	if _current_panel == "ending" and state != null and (state.bankrupt or state.completed_43_years or state.retired):
+		return true
+	return false
 
 
 func open_panel(panel_id: String, arg: int = -1) -> void:
 	_current_panel = panel_id
 	_current_arg = arg
+	_opened_msec = Time.get_ticks_msec()
 	if panel_id == "newspaper":
 		_newspaper_idx = 0
 		if state != null:
@@ -181,6 +209,8 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 		elif state != null and state.agencies.is_empty() and state.own_products.is_empty():
 			_market_tab = 2
 	visible = true
+	if _close_btn != null:
+		_close_btn.visible = not is_mandatory_panel()
 	_sync_overlay_geometry()
 	var is_drawer: bool = (panel_id == "landmark")
 	_backdrop.color = Color(0.05, 0.09, 0.17, 0.18 if is_drawer else 0.54)
@@ -198,7 +228,9 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 		UiWidgets.animate_fade_in(_modal_card)
 
 
-func close_panel() -> void:
+func close_panel(force: bool = false) -> void:
+	if not force and is_mandatory_panel():
+		return
 	visible = false
 	_current_panel = ""
 	panel_closed.emit()
@@ -206,6 +238,8 @@ func close_panel() -> void:
 
 func _on_backdrop_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		if is_mandatory_panel() or (Time.get_ticks_msec() - _opened_msec) < 320:
+			return
 		close_panel()
 
 
@@ -223,11 +257,13 @@ func refresh() -> void:
 		return
 	if _current_panel == "landmark":
 		for ch in _drawer_body.get_children():
+			_drawer_body.remove_child(ch)
 			ch.queue_free()
 		_render_landmark_drawer(_current_arg)
 		return
 
 	for ch in _modal_body.get_children():
+		_modal_body.remove_child(ch)
 		ch.queue_free()
 
 	match _current_panel:
@@ -299,9 +335,12 @@ func refresh() -> void:
 				_modal_body, state,
 				func(ci: int) -> void:
 					var res: Dictionary = ProgressionSim.apply_era_choice(state, ci)
-					sfx_requested.emit("fanfare")
-					close_panel()
-					state_changed.emit(String(res.get("msg", "")))
+					if bool(res.get("ok", false)):
+						sfx_requested.emit("fanfare")
+						close_panel(true)
+						state_changed.emit(String(res.get("msg", "")))
+					else:
+						_notify(res, "alert")
 			)
 		"npc_event":
 			_set_modal_header("办公室敲门汇报 · 团队互动决策", "倾听中关村核心骨干的诉求与献策，稳住军心或抓住一线商机", "talent")
@@ -311,7 +350,7 @@ func refresh() -> void:
 					var res: Dictionary = NpcEventSim.apply_npc_choice(state, ci)
 					if bool(res.get("ok", false)):
 						sfx_requested.emit("fanfare")
-						close_panel()
+						close_panel(true)
 						state_changed.emit(String(res.get("msg", "")))
 					else:
 						_notify(res, "alert")
@@ -463,7 +502,8 @@ func _render_landmark_drawer(lm_id: int) -> void:
 	var cur_b: int = EstateSim.current_buy_price(lm, state.year)
 	var cur_bc: int = EstateSim.current_build_cost(lm, state.year)
 	var is_fac_zone: bool = ztype == "factory"
-	if is_vac:
+	var is_vac_unbuilt: bool = is_vac and (site.is_empty() or String(site.get("mode", "")) == "land_only")
+	if is_vac_unbuilt:
 		g.add_child(UiWidgets.make_kpi_tile("规划容积 / 工位", "可建 %d 层 · %d 人" % [int(lm["floors"]), int(lm["staff_capacity"])], ThemeFactory.COL_TEXT))
 		if is_fac_zone:
 			g.add_child(UiWidgets.make_kpi_tile("自建工厂产能", "%d 台/月" % int(lm.get("factory_capacity", 760)), ThemeFactory.COL_TEAL))
@@ -472,13 +512,13 @@ func _render_landmark_drawer(lm_id: int) -> void:
 		g.add_child(UiWidgets.make_kpi_tile("%d年土地拍价" % state.year, ThemeFactory.fmt_compact_money(cur_b), ThemeFactory.COL_AMBER_HOVER))
 		g.add_child(UiWidgets.make_kpi_tile("%d年建楼造价" % state.year, ThemeFactory.fmt_compact_money(cur_bc), ThemeFactory.COL_GREEN_DARK))
 	else:
-		g.add_child(UiWidgets.make_kpi_tile("建筑层高 / 工位", "%d 层 · %d 人" % [int(lm["floors"]), int(lm["staff_capacity"])], ThemeFactory.COL_TEXT))
+		g.add_child(UiWidgets.make_kpi_tile("建筑层高 / 工位", "%d 层 · %d 人" % [int(lm["floors"]), int(site.get("staff_capacity", lm["staff_capacity"])) if not site.is_empty() else int(lm["staff_capacity"])], ThemeFactory.COL_TEXT))
 		if is_fac_zone:
-			g.add_child(UiWidgets.make_kpi_tile("工厂月产能基线", "%d 台/月" % int(lm.get("factory_capacity", 480)), ThemeFactory.COL_TEAL))
+			g.add_child(UiWidgets.make_kpi_tile("工厂月产能", "%d 台/月" % int(site.get("factory_capacity", lm.get("factory_capacity", 480))), ThemeFactory.COL_TEAL))
 		else:
 			g.add_child(UiWidgets.make_kpi_tile("卖场月销基线", "%d 台/月" % int(lm["store_capacity"]) if int(lm["store_capacity"]) > 0 else "纯科研办公楼", ThemeFactory.COL_PRIMARY))
-		g.add_child(UiWidgets.make_kpi_tile("%d年标准月租" % state.year, ThemeFactory.fmt_money(cur_r), ThemeFactory.COL_TEXT_SUB))
-		g.add_child(UiWidgets.make_kpi_tile("%d年整栋市价" % state.year, ThemeFactory.fmt_compact_money(cur_b), ThemeFactory.COL_AMBER_HOVER))
+		g.add_child(UiWidgets.make_kpi_tile("%d年标准月租" % state.year, "自有免租" if (is_vac or String(site.get("mode", "")) == "owned") else ThemeFactory.fmt_money(cur_r), ThemeFactory.COL_TEXT_SUB))
+		g.add_child(UiWidgets.make_kpi_tile("%d年估值市价" % state.year, ThemeFactory.fmt_compact_money(cur_b + (cur_bc if is_vac else 0)), ThemeFactory.COL_AMBER_HOVER))
 
 	# 若有 30 家 AI 劲敌入驻该大楼，醒目展示商业竞争情报并提供一键登门拜访掌门入口
 	var rv_site: Dictionary = RivalAiSim.get_rival_site(state, lm_id)
@@ -522,8 +562,12 @@ func _render_landmark_drawer(lm_id: int) -> void:
 			_drawer_body.add_child(l_card)
 			var lv_o: VBoxContainer = VBoxContainer.new()
 			l_card.add_child(lv_o)
-			lv_o.add_child(UiWidgets.make_label("已拍下该储备空地产权（免月租 · 逐年升值）", 14, ThemeFactory.COL_GREEN_DARK, true))
-			lv_o.add_child(UiWidgets.make_label("当前地价估值 %s · 随时可支付造价 %s 开工自建大楼！" % [ThemeFactory.fmt_compact_money(cur_b), ThemeFactory.fmt_compact_money(cur_bc)], 12, ThemeFactory.COL_TEXT_SUB))
+			var lt1: Label = UiWidgets.make_label("已拍下该储备空地产权（免月租 · 逐年升值）", 14, ThemeFactory.COL_GREEN_DARK, true)
+			lt1.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			lv_o.add_child(lt1)
+			var lt2: Label = UiWidgets.make_label("当前地价估值 %s · 随时可支付造价 %s 开工自建大楼！" % [ThemeFactory.fmt_compact_money(cur_b), ThemeFactory.fmt_compact_money(cur_bc)], 12, ThemeFactory.COL_TEXT_SUB)
+			lt2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			lv_o.add_child(lt2)
 		else:
 			var b_land: Button = UiWidgets.make_icon_button("先拍下空地产权囤地升值（%s · 声望+4）" % ThemeFactory.fmt_compact_money(cur_b), "estate")
 			b_land.custom_minimum_size = Vector2(0, 42)
@@ -546,29 +590,33 @@ func _render_landmark_drawer(lm_id: int) -> void:
 			_drawer_body.add_child(b_dev)
 	elif site.is_empty():
 		var allowed_r: Array = EstateSim.allowed_roles_for_landmark(lm)
-		_drawer_body.add_child(UiWidgets.make_label("选择符合规划的入驻方案（%s）" % zlabel, 13, ThemeFactory.COL_TEXT, true))
-		if allowed_r.has("store"):
+		var is_rv_occ: bool = not rv_site.is_empty()
+		var hdr_s_d: String = "该楼由友商整租中（仅支持整栋买断清空）" if is_rv_occ else "选择符合规划的入驻方案（%s）" % zlabel
+		var hdr_l_d: Label = UiWidgets.make_label(hdr_s_d, 13, ThemeFactory.COL_RED_DARK if is_rv_occ else ThemeFactory.COL_TEXT, true)
+		hdr_l_d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_drawer_body.add_child(hdr_l_d)
+		if not is_rv_occ and allowed_r.has("store"):
 			var b_store: Button = UiWidgets.make_icon_button("租入开设【专卖卖场】（货架+2 · 首付 %s）" % ThemeFactory.fmt_money(cur_r * 2), "market")
 			b_store.custom_minimum_size = Vector2(0, 40)
 			ThemeFactory.style_accent_button(b_store, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
 			b_store.pressed.connect(func() -> void: _notify(EstateSim.lease_landmark(state, data, lm_id, "store")))
 			_drawer_body.add_child(b_store)
 
-		if allowed_r.has("lab"):
+		if not is_rv_occ and allowed_r.has("lab"):
 			var b_lab: Button = UiWidgets.make_icon_button("租入开设【研发中心】（并行槽位+1 · 提速+%d%%）" % (20 if ztype == "rd_office" else 16), "research")
 			b_lab.custom_minimum_size = Vector2(0, 40)
 			ThemeFactory.style_accent_button(b_lab, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
 			b_lab.pressed.connect(func() -> void: _notify(EstateSim.lease_landmark(state, data, lm_id, "lab")))
 			_drawer_body.add_child(b_lab)
 
-		if allowed_r.has("factory"):
+		if not is_rv_occ and allowed_r.has("factory"):
 			var b_fac: Button = UiWidgets.make_icon_button("租入开设【生产工厂】（月产能 %d · 降本&OEM）" % int(lm.get("factory_capacity", 480)), "factory")
 			b_fac.custom_minimum_size = Vector2(0, 40)
 			ThemeFactory.style_accent_button(b_fac, ThemeFactory.COL_TEAL, ThemeFactory.COL_TEAL.lightened(0.1))
 			b_fac.pressed.connect(func() -> void: _notify(EstateSim.lease_landmark(state, data, lm_id, "factory")))
 			_drawer_body.add_child(b_fac)
 
-		var buy_role: String = "factory" if is_fac_zone else ("lab" if ztype == "rd_office" else "hq")
+		var buy_role: String = "factory" if is_fac_zone else ("lab" if ztype == "rd_office" else ("store" if ztype == "mall" else "hq"))
 		var b_buy: Button = UiWidgets.make_icon_button("整栋买断产权（%s · 随年代升值免租）" % ThemeFactory.fmt_compact_money(cur_b), "estate")
 		b_buy.custom_minimum_size = Vector2(0, 40)
 		ThemeFactory.style_accent_button(b_buy, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
@@ -583,11 +631,12 @@ func _render_landmark_drawer(lm_id: int) -> void:
 		sv.add_child(UiWidgets.make_label("已入驻 · %s · Lv.%d" % [String(EstateSim.ROLE_LABELS.get(String(site["role"]), "据点")), int(site["level"])], 15, ThemeFactory.COL_GREEN_DARK, true))
 		sv.add_child(UiWidgets.make_label("自有产权（免缴月租）" if is_own else "在租中 · 当前月租 %s" % ThemeFactory.fmt_money(int(site["monthly_rent"])), 12, ThemeFactory.COL_TEXT_SUB))
 
-		var up_cost: int = 18000 * int(site["level"])
+		var cur_lv: int = int(site["level"])
+		var up_cost: int = 18000 * cur_lv
 		var b_up: Button = Button.new()
-		b_up.text = "扩建升级至 Lv.%d（费用 %s）" % [int(site["level"]) + 1, ThemeFactory.fmt_money(up_cost)]
+		b_up.text = "已达最高等级 Lv.5" if cur_lv >= 5 else "扩建升级至 Lv.%d（费用 %s）" % [cur_lv + 1, ThemeFactory.fmt_money(up_cost)]
 		b_up.custom_minimum_size = Vector2(0, 44)
-		b_up.disabled = int(site["level"]) >= 5
+		b_up.disabled = cur_lv >= 5
 		ThemeFactory.style_accent_button(b_up, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
 		b_up.pressed.connect(func() -> void: _notify(EstateSim.upgrade_site(state, lm_id)))
 		_drawer_body.add_child(b_up)
@@ -675,10 +724,14 @@ func _render_estate_overview() -> void:
 
 		var cur_r2: int = EstateSim.current_rent(lm, state.year)
 		var cur_b2: int = EstateSim.current_buy_price(lm, state.year)
-		if is_vac2:
+		if is_vac2 and (not is_in or is_land_only):
 			vb.add_child(UiWidgets.make_label("可建 %d 层 · 拍地价 %s · 建楼造价 %s" % [
 				int(lm["floors"]), ThemeFactory.fmt_compact_money(cur_b2), ThemeFactory.fmt_compact_money(EstateSim.current_build_cost(lm, state.year))
 			], 12, ThemeFactory.COL_MUTED))
+		elif is_vac2 and is_in:
+			vb.add_child(UiWidgets.make_label("已自建 %d 层 · 工位 %d · 自有免租 · 估值 %s" % [
+				int(lm["floors"]), int(owned.get("staff_capacity", lm["staff_capacity"])), ThemeFactory.fmt_compact_money(cur_b2 + EstateSim.current_build_cost(lm, state.year))
+			], 12, ThemeFactory.COL_GREEN_DARK))
 		else:
 			vb.add_child(UiWidgets.make_label("工位 %d · %d年月租 %s · 买断 %s" % [
 				int(lm["staff_capacity"]), state.year, ThemeFactory.fmt_money(cur_r2), ThemeFactory.fmt_compact_money(cur_b2)
@@ -1263,15 +1316,20 @@ func _render_research_panel() -> void:
 		launch_row.add_theme_constant_override("separation", 12)
 		cv.add_child(launch_row)
 		_rd_name_edit = LineEdit.new()
+		_rd_name_edit.text = _rd_name_draft
 		_rd_name_edit.placeholder_text = "输入自定义新品名称（留空则自动按公司名+版本命名）"
 		_rd_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_rd_name_edit.text_changed.connect(func(nt: String) -> void: _rd_name_draft = nt)
 		launch_row.add_child(_rd_name_edit)
 
 		var go_btn: Button = UiWidgets.make_icon_button("立项启动研发（%s）" % ThemeFactory.fmt_money(int(sel_cat["dev_cost"])), "research", 210)
 		ThemeFactory.style_accent_button(go_btn, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
 		go_btn.pressed.connect(func() -> void:
-			var nm: String = _rd_name_edit.text if _rd_name_edit != null else ""
-			_notify(OperationsSim.start_project(state, data, int(sel_cat["id"]), nm, _rd_focus))
+			var nm: String = _rd_name_edit.text if _rd_name_edit != null else _rd_name_draft
+			var res_rd: Dictionary = OperationsSim.start_project(state, data, int(sel_cat["id"]), nm, _rd_focus)
+			if bool(res_rd.get("ok", false)):
+				_rd_name_draft = ""
+			_notify(res_rd)
 		)
 		launch_row.add_child(go_btn)
 

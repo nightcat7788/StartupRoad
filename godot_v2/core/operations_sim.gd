@@ -53,11 +53,17 @@ static func start_project(
 		return {"ok": false, "msg": "立项研发经费需 ¥%d，现金不足。" % dev_cost}
 	state.cash -= dev_cost
 
-	# 计算同一品类的迭代版本号
-	var next_ver: int = 1
+	# 计算同一品类的迭代版本号（同时扫描在售、在研及历史最高版本，杜绝并发同名 1.0 或下架丢迭代分）
+	var cat_k: String = str(category_id)
+	var prev_max_v: int = int(state.category_max_version.get(cat_k, 0))
+	var next_ver: int = prev_max_v + 1
 	for p in state.own_products:
 		if int(p.get("category_id", -1)) == category_id:
 			next_ver = maxi(next_ver, int(p.get("version", 1)) + 1)
+	for ap in state.active_projects:
+		if int(ap.get("category_id", -1)) == category_id:
+			next_ver = maxi(next_ver, int(ap.get("version", 1)) + 1)
+	state.category_max_version[cat_k] = next_ver
 	var proj_name: String = custom_name.strip_edges()
 	if proj_name.is_empty():
 		var short_co: String = state.company_name.left(2)
@@ -204,8 +210,15 @@ static func restock_own_product(state: GameState, prod_id: int, qty: int) -> Dic
 			var is_hw: bool = String(p.get("kind", "software")) == "hardware"
 			var fcap: int = EstateSim.total_factory_capacity(state)
 			var eff_qty: int = qty
-			if is_hw and fcap <= 0 and qty > 80:
-				eff_qty = 80
+			if is_hw and fcap <= 0:
+				var out_rem: int = maxi(0, 120 - state.outsource_used_this_month)
+				if out_rem <= 0:
+					return {"ok": false, "msg": "本月无厂外协加工配额（120台/月）已用尽，请下月再补或租建自有工厂！"}
+				eff_qty = mini(eff_qty, mini(80, out_rem))
+			elif is_hw and fcap > 0:
+				var fac_rem: int = FactorySim.available_capacity(state)
+				if fac_rem < eff_qty:
+					return {"ok": false, "msg": "本月自有工厂剩余产能不足（需 %d / 剩 %d 台），请调小批量或扩建工厂。" % [eff_qty, fac_rem]}
 			# 合理化软硬件生产成本：软件压盘按 1.0x；硬件无自有工厂走外协需加价 +20%，有自有工厂直降 -15%~-28%！
 			var mult: float = (EstateSim.hardware_cost_multiplier(state) if fcap > 0 else 1.20) if is_hw else 1.0
 			var unit_c: int = maxi(40, int(round(float(int(p.get("unit_cost", 100))) * mult)))
@@ -213,6 +226,10 @@ static func restock_own_product(state: GameState, prod_id: int, qty: int) -> Dic
 			if state.cash < cost:
 				return {"ok": false, "msg": "生产/压盘成本需 ¥%d，现金不足。" % cost}
 			state.cash -= cost
+			if is_hw and fcap <= 0:
+				state.outsource_used_this_month += eff_qty
+			elif is_hw and fcap > 0:
+				state.factory_used_this_month += eff_qty
 			p["stock"] = int(p.get("stock", 0)) + eff_qty
 			var extra_tip: String = "（自有工厂降本 -%d%%）" % int(round((1.0 - mult) * 100.0)) if (is_hw and fcap > 0) else ("（外协加价 +20%% 且单批上限 80，建工厂更省钱）" if (is_hw and fcap <= 0) else "")
 			return {"ok": true, "msg": "【%s】补货 %d 套（单价 ¥%d，总成本 ¥%d）%s，当前库存 %d。" % [String(p["name"]), eff_qty, unit_c, cost, extra_tip, int(p["stock"])]}

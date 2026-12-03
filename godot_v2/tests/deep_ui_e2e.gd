@@ -153,8 +153,8 @@ func _process(_delta: float) -> bool:
 		return false
 
 	if _step == 15:
-		# 7. 地标抽屉：点击租入地标楼
-		_main.call("_open_ui_panel", "landmark", 3)
+		# 7. 地标抽屉：点击租入空置地标楼（中华商业楼 id=0）
+		_main.call("_open_ui_panel", "landmark", 0)
 		var lease_b: Button = _find_button_by_substr(_main.get("_panels"), "租入")
 		_assert(lease_b != null, "Landmark drawer: find lease button")
 		if lease_b != null:
@@ -266,7 +266,7 @@ func _process(_delta: float) -> bool:
 		var mute_b: Button = _main.get("_btn_mute")
 		_assert(mute_b != null and mute_b.text == "音效开", "Top HUD: mute button starts as '音效开'")
 		mute_b.pressed.emit()
-		_assert(mute_b.text == "已静音", "Top HUD: mute button toggles to '已静音'")
+		_assert(mute_b.text == "音效关", "Top HUD: mute button toggles to '音效关'")
 
 		_main.call("_open_ui_panel", "ending")
 		var restart_b: Button = _find_button_by_substr(_main.get("_panels"), "开启新一局")

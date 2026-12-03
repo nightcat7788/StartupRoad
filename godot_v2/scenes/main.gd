@@ -89,10 +89,17 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if _start_screen != null and _start_screen.visible:
 		return
+	var foc: Control = get_viewport().gui_get_focus_owner()
+	if foc is LineEdit or foc is TextEdit:
+		return
 	var kc: int = event.keycode
+	var is_mand: bool = _panels != null and _panels.visible and _panels.is_mandatory_panel()
 	if kc == KEY_ESCAPE and _panels.visible:
-		_panels.close_panel()
+		if not is_mand:
+			_panels.close_panel()
 		get_viewport().set_input_as_handled()
+	elif is_mand:
+		return
 	elif kc == KEY_N:
 		if _panels.visible and _panels.get("_current_panel") == "newspaper":
 			_panels.close_panel()
@@ -415,6 +422,8 @@ func _build_intro_overlay() -> void:
 
 
 func _show_intro_scroll() -> void:
+	if _company_input != null and _company_input.has_focus():
+		_company_input.release_focus()
 	if _intro_overlay != null:
 		_intro_overlay.start_playback(_audio)
 
@@ -608,8 +617,8 @@ func _build_game_layer() -> void:
 	ThemeFactory.style_hud_button(_btn_mute, ThemeFactory.COL_TEAL, 9)
 	UiWidgets.attach_button_juice(_btn_mute)
 	_btn_mute.pressed.connect(func() -> void:
-		var is_m: bool = _audio.toggle_mute()
-		_btn_mute.text = "已静音" if is_m else "音效开"
+		var is_sm: bool = _audio.toggle_sfx()
+		_btn_mute.text = "音效关" if is_sm else "音效开"
 	)
 	sv_h.add_child(_btn_mute)
 
@@ -697,6 +706,7 @@ func _build_game_layer() -> void:
 	b_adv.custom_minimum_size = Vector2(114, 42)
 	b_adv.add_theme_font_size_override("font_size", 15)
 	b_adv.add_theme_font_override("font", ThemeFactory.get_bold_font())
+	b_adv.focus_mode = Control.FOCUS_NONE
 	b_adv.tooltip_text = "推进下 1 个经营月度 (快捷键 Space)"
 	ThemeFactory.style_accent_button(b_adv, Color("#D97706"), Color("#F59E0B"), Color.WHITE, 10)
 	b_adv.pressed.connect(_on_advance_month)
@@ -704,6 +714,7 @@ func _build_game_layer() -> void:
 
 	var b_qtr: Button = Button.new()
 	b_qtr.text = "+3月"
+	b_qtr.focus_mode = Control.FOCUS_NONE
 	b_qtr.custom_minimum_size = Vector2(56, 42)
 	b_qtr.add_theme_font_size_override("font_size", 13)
 	b_qtr.add_theme_font_override("font", ThemeFactory.get_bold_font())
@@ -729,7 +740,7 @@ func _build_game_layer() -> void:
 	_panels.save_slot_requested.connect(_on_save_slot)
 	_panels.load_slot_requested.connect(_on_load_slot)
 	_panels.restart_requested.connect(func() -> void:
-		_panels.close_panel()
+		_panels.close_panel(true)
 		_show_start_screen()
 	)
 	_panels.panel_closed.connect(func() -> void:
@@ -780,35 +791,51 @@ func _on_load_slot(slot: int) -> void:
 		_audio.play_sfx("alert")
 		return
 	state = loaded
-	_panels.close_panel()
+	_panels.close_panel(true)
 	_enter_game()
 	_audio.play_sfx("fanfare")
 	_show_toast("已载入存档槽 %d：%s · %s" % [slot, state.company_name, state.date_string()])
 
 
 func _build_toast() -> void:
+	# 独立最高层 CanvasLayer（layer=16 > modal_layer=10），确保弹窗内外的所有操作反馈与报错 100% 可见！
+	var t_layer: CanvasLayer = CanvasLayer.new()
+	t_layer.layer = 16
+	add_child(t_layer)
+
+	var t_wrap: CenterContainer = CenterContainer.new()
+	t_wrap.anchor_left = 0.0
+	t_wrap.anchor_right = 1.0
+	t_wrap.anchor_top = 0.0
+	t_wrap.offset_top = 12
+	t_wrap.offset_bottom = 52
+	t_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t_layer.add_child(t_wrap)
+
 	_toast_panel = PanelContainer.new()
 	_toast_panel.visible = false
-	_toast_panel.anchor_left = 0.5
-	_toast_panel.anchor_right = 0.5
-	_toast_panel.anchor_top = 0.0
-	_toast_panel.offset_left = -280
-	_toast_panel.offset_right = 280
-	_toast_panel.offset_top = 122
-	_toast_panel.offset_bottom = 160
-	_toast_panel.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_DARK, ThemeFactory.COL_PRIMARY, 20, 1, 18, 8, 10))
+	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_toast_panel.custom_minimum_size = Vector2(360, 0)
+	_toast_panel.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.96), ThemeFactory.COL_GOLD_LIGHT, 20, 1, 20, 8, 14))
 	_toast_lbl = UiWidgets.make_label("", 13, Color.WHITE, true)
 	_toast_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_panel.add_child(_toast_lbl)
-	add_child(_toast_panel)
+	t_wrap.add_child(_toast_panel)
 
 
 func _show_toast(msg: String) -> void:
-	if _panels != null and _panels.visible:
+	if msg.strip_edges().is_empty():
 		return
+	var wrap: Control = _toast_panel.get_parent() as Control
+	if wrap != null:
+		var in_modal: bool = _panels != null and _panels.visible
+		var top_y: float = 12.0 if in_modal else (184.0 if (_banner_panel != null and _banner_panel.visible) else 116.0)
+		wrap.offset_top = top_y
+		wrap.offset_bottom = top_y + 42.0
 	_toast_lbl.text = msg
 	_toast_panel.visible = true
-	_toast_timer = 2.8
+	_toast_timer = 3.0
 	UiWidgets.animate_fade_in(_toast_panel)
 
 
@@ -860,6 +887,8 @@ func _animate_cash_display(target_cash: int, instant: bool = false) -> void:
 	if _lbl_cash == null:
 		return
 	if instant or not _cash_initialized or DisplayServer.get_name() == "headless":
+		if _cash_tween != null and _cash_tween.is_valid():
+			_cash_tween.kill()
 		_displayed_cash = target_cash
 		_cash_initialized = true
 		_lbl_cash.text = ThemeFactory.fmt_money(_displayed_cash)
@@ -893,6 +922,8 @@ func _on_load_game() -> void:
 		_show_toast("未找到有效存档。")
 		return
 	state = loaded
+	if _panels != null:
+		_panels.close_panel(true)
 	_enter_game()
 	_show_toast("已载入存档：%s · %s" % [state.company_name, state.date_string()])
 
@@ -905,6 +936,8 @@ func _on_save_game() -> void:
 func _enter_game() -> void:
 	_start_screen.visible = false
 	_game_layer.visible = true
+	if _cash_tween != null and _cash_tween.is_valid():
+		_cash_tween.kill()
 	_cash_initialized = false
 	_city_view.bind(data, state)
 	_office_view.bind(data, state)
@@ -1051,10 +1084,12 @@ func _on_advance_quarter() -> void:
 		_city_view.spawn_turn_floaters(evs)
 		_office_view.spawn_turn_floaters(evs)
 		var stop_now: bool = false
+		var stop_ev: Dictionary = {}
 		for ev in evs:
 			var et: String = String(ev.get("type", ""))
 			if et in ["research_completed", "annual_award", "milestone_reached", "era_complete", "bankrupt", "feature_unlocked"]:
 				stop_now = true
+				stop_ev = ev
 				break
 		if state.bankrupt or state.completed_43_years or state.retired:
 			if _audio != null:
@@ -1074,6 +1109,8 @@ func _on_advance_quarter() -> void:
 		if stop_now:
 			if _audio != null:
 				_audio.play_sfx("fanfare")
+			if not stop_ev.is_empty():
+				_show_milestone_banner(String(stop_ev.get("title", "经营喜讯")), String(stop_ev.get("text", "")))
 			_show_toast("季推在第 %d 月遇到重磅喜讯自动暂停（当前 %s）！" % [stepped, state.date_string()])
 			return
 	if _audio != null:

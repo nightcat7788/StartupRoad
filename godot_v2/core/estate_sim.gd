@@ -101,6 +101,10 @@ static func lease_landmark(state: GameState, data: DataLoader, landmark_id: int,
 		return {"ok": false, "msg": "未找到该中关村写字楼。"}
 	if not get_site_by_landmark(state, landmark_id).is_empty():
 		return {"ok": false, "msg": "您已入驻该大楼，可直接扩建或买断。"}
+	var lid_k_l: String = str(landmark_id)
+	if state.rival_sites.has(lid_k_l):
+		var occ_nm: String = String((state.rival_sites[lid_k_l] as Dictionary).get("rival_name", "友商"))
+		return {"ok": false, "msg": "该楼目前由【%s】整租使用中，无法租赁；如需进驻请直接买断产权清空对方！" % occ_nm}
 	var lm: Dictionary = data.landmarks_by_id[landmark_id]
 	if is_vacant_plot(lm):
 		return {"ok": false, "msg": "【%s】为待拍储备空地，不可租赁，请直接拍下土地产权囤地或开工自建大楼！" % String(lm.get("name", ""))}
@@ -144,6 +148,8 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 	if not data.landmarks_by_id.has(landmark_id):
 		return {"ok": false, "msg": "未找到该中关村大楼。"}
 	var lm: Dictionary = data.landmarks_by_id[landmark_id]
+	if is_vacant_plot(lm):
+		return {"ok": false, "msg": "【%s】属于待拍储备空地，请使用【拍地囤地】或【拍地并开工自建】。" % String(lm.get("name", ""))}
 	if not is_landmark_open(lm, state.year):
 		return {"ok": false, "msg": "【%s】目前仍在规划建设中（预计 %d 年竣工招商），暂不可购置！" % [String(lm.get("name", "")), int(lm.get("open_year", 1987))]}
 	var eff_role: String = role
@@ -166,12 +172,22 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 		state.reputation = mini(100, state.reputation + 3)
 		evicted_msg = "，同步清空原入驻友商【%s】（双方关系 -25）并额外获得声望 +3" % String(ev_rv.get("rival_name", "友商"))
 	if not existing.is_empty():
+		var was_lv: int = int(existing.get("level", 1))
 		existing["mode"] = "owned"
 		existing["monthly_rent"] = 0
-		existing["level"] = maxi(2, int(existing.get("level", 1)))
+		if was_lv < 2:
+			existing["level"] = 2
+			existing["staff_capacity"] = int(existing.get("staff_capacity", 16)) + 8
+			var ex_r: String = String(existing.get("role", "hq"))
+			if ex_r == "store" or ex_r == "hq":
+				existing["store_capacity"] = int(existing.get("store_capacity", 60)) + 30
+			elif ex_r == "lab":
+				existing["rd_speed_bonus"] = float(existing.get("rd_speed_bonus", 0.16)) + 0.08
+			elif ex_r == "factory":
+				existing["factory_capacity"] = int(round(float(int(existing.get("factory_capacity", 420))) * 1.25))
 		state.reputation = mini(100, state.reputation + 8)
 		refresh_office_tier(state)
-		return {"ok": true, "msg": "成功买断 %s 产权，今后免缴月租，声望 +8%s！" % [String(existing["name"]), evicted_msg], "site": existing}
+		return {"ok": true, "msg": "成功买断 %s 产权，今后免缴月租并升级至 Lv.%d，声望 +8%s！" % [String(existing["name"]), int(existing["level"]), evicted_msg], "site": existing}
 	var base_fc: int = int(lm.get("factory_capacity", 0))
 	var site: Dictionary = {
 		"landmark_id": landmark_id,
@@ -374,13 +390,16 @@ static func hardware_cost_multiplier(state: GameState) -> float:
 
 static func refresh_office_tier(state: GameState) -> void:
 	var has_owned: bool = false
+	var built_cnt: int = 0
 	for s in state.owned_sites:
-		if String(s.get("mode", "")) == "owned":
+		var m_s: String = String(s.get("mode", ""))
+		if m_s != "land_only":
+			built_cnt += 1
+		if m_s == "owned":
 			has_owned = true
-			break
-	if has_owned or state.owned_sites.size() >= 3 or state.cash >= 1000000:
+	if has_owned or built_cnt >= 3 or state.cash >= 1000000:
 		state.office_tier = 3
-	elif state.owned_sites.size() >= 2 or state.staff.size() >= 5 or state.cash >= 300000:
+	elif built_cnt >= 2 or state.staff.size() >= 5 or state.cash >= 300000:
 		state.office_tier = 2
 	else:
 		state.office_tier = 1

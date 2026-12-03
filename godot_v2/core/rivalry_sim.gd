@@ -30,6 +30,8 @@ static func befriend_rival(state: GameState, rival_id: int) -> Dictionary:
 	for rv in state.rivals:
 		if int(rv.get("id", -1)) != rival_id:
 			continue
+		if int(rv.get("found_year", 1984)) > state.year:
+			return {"ok": false, "msg": "该企业尚未成立，暂不可拜访。"}
 		if int(rv.get("relation", 0)) >= 80:
 			return {"ok": false, "msg": "与【%s】已是铁杆战略盟友，无需重复公关。" % String(rv["name"])}
 		state.cash -= BEFRIEND_COST
@@ -51,6 +53,8 @@ static func toggle_legal_shield(state: GameState) -> Dictionary:
 
 
 static func run_spy_operation(state: GameState, data: DataLoader, op_type: String, rng: RandomNumberGenerator) -> Dictionary:
+	if int(state.spy_last_turn_by_op.get(op_type, -99)) == state.turn_index:
+		return {"ok": false, "msg": "本月已执行过该商战情报行动，请推进下月后再派人手！"}
 	if op_type == "market_intel":
 		if not ProgressionSim.is_unlocked(state, "rivalry"):
 			return {"ok": false, "msg": "行业情报渠道将于 1985年04月【海淀企业家茶话会】后开放。"}
@@ -59,6 +63,7 @@ static func run_spy_operation(state: GameState, data: DataLoader, op_type: Strin
 			return {"ok": false, "msg": "商业情报刺探需 ¥%d，现金不足。" % cost}
 		state.cash -= cost
 		state.spy_ops_done += 1
+		state.spy_last_turn_by_op[op_type] = state.turn_index
 		var cats: Array = OperationsSim.available_categories(state, data)
 		var pick: Dictionary = cats[rng.randi_range(0, cats.size() - 1)] if not cats.is_empty() else {"id": 0, "name": "办公软件"}
 		StockSim.boost_sector(state, int(pick["id"]), 0.14)
@@ -80,6 +85,7 @@ static func run_spy_operation(state: GameState, data: DataLoader, op_type: Strin
 			return {"ok": false, "msg": "逆向技术情报行动需 ¥%d，现金不足。" % cost2}
 		state.cash -= cost2
 		state.spy_ops_done += 1
+		state.spy_last_turn_by_op[op_type] = state.turn_index
 		var proj: Dictionary = state.active_projects[0]
 		proj["progress"] = minf(98.0, float(proj.get("progress", 0.0)) + 28.0)
 		var caught_prob: float = 0.12 if state.legal_shield_active else 0.24
@@ -108,6 +114,7 @@ static func run_spy_operation(state: GameState, data: DataLoader, op_type: Strin
 			return {"ok": false, "msg": "暂无可渗透的友商在职高管。"}
 		state.cash -= cost3
 		state.spy_ops_done += 1
+		state.spy_last_turn_by_op[op_type] = state.turn_index
 		var target: Dictionary = locked[rng.randi_range(0, mini(5, locked.size() - 1))]
 		state.poach_discount_ids[str(int(target["id"]))] = true
 		var txt3: String = "%s 猎头线报：已成功接洽友商高管【%s】，其挖角签约费直降 50%%！" % [state.date_string(), String(target["name"])]
@@ -195,7 +202,8 @@ static func settle_monthly_rivalry(state: GameState, rng: RandomNumberGenerator,
 		var top_p: Dictionary = state.own_products[rng.randi_range(0, state.own_products.size() - 1)]
 		if int(top_p.get("weighted_score", 0)) >= 72:
 			var rv_name: String = String(active_rvs[rng.randi_range(0, active_rvs.size() - 1)]["name"]) if not active_rvs.is_empty() else "中关村某科技公司"
-			var claim_v: int = maxi(45000, int(top_p.get("sell_price", 800)) * 55)
+			var fair_law_p: int = mini(int(top_p.get("sell_price", 800)), int(round(float(int(top_p.get("base_price", top_p.get("sell_price", 800)))) * 1.35)))
+			var claim_v: int = maxi(45000, fair_law_p * 55)
 			_spawn_lawsuit(state, "plaintiff", rv_name, "抄袭盗版【%s】核心代码/设计" % String(top_p["name"]), claim_v)
 			events.append({
 				"type": "lawsuit_alert",

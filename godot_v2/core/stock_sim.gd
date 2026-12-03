@@ -104,6 +104,7 @@ static func buy_stock(state: GameState, stock_id: int, shares: int) -> Dictionar
 	var new_sh: int = old_sh + shares
 	st["avg_cost"] = snappedf(((float(old_sh) * old_avg) + gross) / float(new_sh), 0.01)
 	st["held_shares"] = new_sh
+	st["last_buy_turn"] = state.turn_index
 	return {"ok": true, "msg": "买入【%s】%d 股（均价 ¥%.2f，总付 ¥%d）。" % [String(st["name"]), shares, float(st["avg_cost"]), total_cost]}
 
 
@@ -212,7 +213,8 @@ static func execute_ipo(state: GameState, data: DataLoader) -> Dictionary:
 		"low": ipo_price * 0.4,
 		"history": [ipo_price, ipo_price, ipo_price, ipo_price],
 		"held_shares": 10000,
-		"avg_cost": ipo_price * 0.5,
+		"avg_cost": ipo_price,
+		"last_buy_turn": state.turn_index,
 		"sector_boost": 0.04,
 		"is_player": true,
 	})
@@ -273,9 +275,10 @@ static func settle_monthly_stocks(state: GameState, data: DataLoader, rng: Rando
 			hist.remove_at(0)
 		s["history"] = hist
 
-		# 每年 12 月向持股玩家派发 2.5% 年度股息红利
-		if state.month == 12 and int(s.get("held_shares", 0)) > 0:
+		# 每年 12 月向持股满 1 月以上的玩家派发 2.5% 年度股息并小幅除权（杜绝 12 月借贷吃息套利）
+		if state.month == 12 and int(s.get("held_shares", 0)) > 0 and int(s.get("last_buy_turn", -99)) < state.turn_index:
 			dividend_total += int(round(float(int(s["held_shares"])) * new_p * 0.025))
+			s["price"] = snappedf(maxf(lo_b, new_p * 0.985), 0.01)
 
 	if dividend_total > 0:
 		state.cash += dividend_total

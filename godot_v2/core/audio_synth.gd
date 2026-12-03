@@ -5,8 +5,10 @@ extends Node
 const SAMPLE_RATE: int = 22050
 
 var muted: bool = false
+var sfx_muted: bool = false
 var bgm_muted: bool = false
 var current_era: String = "1980s"
+var _loaded_bgm_era: String = ""
 
 var _sfx_players: Array = []
 var _sfx_cursor: int = 0
@@ -114,6 +116,11 @@ func toggle_mute() -> bool:
 	return muted
 
 
+func toggle_sfx() -> bool:
+	sfx_muted = not sfx_muted
+	return sfx_muted
+
+
 func toggle_bgm() -> bool:
 	bgm_muted = not bgm_muted
 	_sync_bgm_playback()
@@ -121,7 +128,7 @@ func toggle_bgm() -> bool:
 
 
 func play_sfx(kind: String) -> void:
-	if muted or _sfx_players.is_empty() or DisplayServer.get_name() == "headless":
+	if muted or sfx_muted or _sfx_players.is_empty() or DisplayServer.get_name() == "headless":
 		return
 	var stream: AudioStreamWAV = _get_sfx_wav(kind)
 	if stream == null:
@@ -159,8 +166,9 @@ func _sync_bgm_playback(force_switch: bool = false) -> void:
 		if _bgm_player.playing:
 			_bgm_player.stop()
 		return
-	if force_switch or _bgm_player.stream == null:
+	if force_switch or _bgm_player.stream == null or _loaded_bgm_era != current_era:
 		_bgm_player.stream = _get_bgm_wav(current_era)
+		_loaded_bgm_era = current_era
 		_bgm_player.play()
 	elif not _bgm_player.playing:
 		_bgm_player.play()

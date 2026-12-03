@@ -179,6 +179,8 @@ static func restock_agency(state: GameState, pid: int, qty: int) -> Dictionary:
 		return {"ok": false, "msg": "进货数量必须大于 0。"}
 	for ag in state.agencies:
 		if int(ag.get("pid", -1)) == pid:
+			if bool(ag.get("retired", false)):
+				return {"ok": false, "msg": "【%s】已停产进入清仓期，厂商不再供货，请改签新一代产品。" % String(ag.get("name", ""))}
 			var unit_c: int = int(ag.get("cost_price", 500))
 			# 批量进货折扣（>=50台 94折，>=100台 88折）
 			var disc: float = 0.88 if qty >= 100 else (0.94 if qty >= 50 else 1.0)
@@ -259,10 +261,15 @@ static func order_fulfill_preview(state: GameState, od: Dictionary) -> Dictionar
 			var disc: float = 0.88 if deficit >= 100 else (0.94 if deficit >= 50 else 1.0)
 			restock_cost = int(round(float(uc * deficit) * disc))
 		else:
-			restock_cost = int(target.get("unit_cost", 120)) * deficit
+			var is_hw_o: bool = String(target.get("kind", "software")) == "hardware"
+			var fcap_o: int = EstateSim.total_factory_capacity(state)
+			var mult_o: float = (EstateSim.hardware_cost_multiplier(state) if fcap_o > 0 else 1.20) if is_hw_o else 1.0
+			var uc_o: int = maxi(40, int(round(float(int(target.get("unit_cost", 120))) * mult_o)))
+			restock_cost = uc_o * deficit
 	var gross_rev: int = qty * unit_price
 	return {
 		"valid": not target.is_empty(),
+		"retired_block": pkey.begins_with("ag:") and bool(target.get("retired", false)) and deficit > 0,
 		"stock": stock,
 		"deficit": deficit,
 		"restock_cost": restock_cost,
@@ -283,12 +290,20 @@ static func restock_and_fulfill_order(state: GameState, order_id: int) -> Dictio
 		var deficit: int = int(pv["deficit"])
 		if deficit <= 0:
 			return fulfill_order(state, order_id)
+		if bool(pv.get("retired_block", false)):
+			return {"ok": false, "msg": "该代理产品已停产无法继续补货，仅能以现有库存履约。"}
+		var pkey: String = String(od.get("product_key", ""))
+		var target: Dictionary = _find_product_by_key(state, pkey)
+		var is_hw_r: bool = (not pkey.begins_with("ag:")) and String(target.get("kind", "software")) == "hardware"
+		var fcap_r: int = EstateSim.total_factory_capacity(state)
+		if is_hw_r and fcap_r > 0 and FactorySim.available_capacity(state) < deficit:
+			return {"ok": false, "msg": "本月工厂空闲产能不足以补齐 %d 台硬件缺口（剩余 %d 台）。" % [deficit, FactorySim.available_capacity(state)]}
 		var rcost: int = int(pv["restock_cost"])
 		if state.cash < rcost:
 			return {"ok": false, "msg": "补齐 %d 台缺口需垫付采购/生产费 ¥%d，现金不足。" % [deficit, rcost]}
-		var pkey: String = String(od.get("product_key", ""))
-		var target: Dictionary = _find_product_by_key(state, pkey)
 		state.cash -= rcost
+		if is_hw_r and fcap_r > 0:
+			state.factory_used_this_month += deficit
 		target["stock"] = int(target.get("stock", 0)) + deficit
 		var f_res: Dictionary = fulfill_order(state, order_id)
 		if bool(f_res.get("ok", false)):
@@ -468,9 +483,17 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 static func _spawn_monthly_orders(state: GameState, rng: RandomNumberGenerator, events: Array) -> void:
 	var pool: Array = []
 	for ag in state.agencies:
-		pool.append({"key": "ag:%d" % int(ag["pid"]), "name": String(ag["name"]), "price": int(ag["sell_price"])})
+		if bool(ag.get("retired", false)):
+			continue
+		var fair_ag: int = mini(int(ag["sell_price"]), int(round(float(int(ag.get("retail_price", ag["sell_price"]))) * 1.25)))
+		pool.append({"key": "ag:%d" % int(ag["pid"]), "name": String(ag["name"]), "price": fair_ag})
 	for op in state.own_products:
-		pool.append({"key": "own:%d" % int(op["id"]), "name": String(op["name"]), "price": int(op["sell_price"])})
+		if bool(op.get("obsolete", false)):
+			continue
+		var base_op: int = int(op.get("base_price", op["sell_price"]))
+		# 机构招标单价受市场公允价上限约束（最高 1.35× base_price），杜绝临时拉满 2.5× 抬价套利
+		var fair_op: int = mini(int(op["sell_price"]), int(round(float(base_op) * 1.35)))
+		pool.append({"key": "own:%d" % int(op["id"]), "name": String(op["name"]), "price": fair_op})
 	if pool.is_empty():
 		return
 

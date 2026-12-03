@@ -177,9 +177,15 @@ static func interact_with_staff(state: GameState, talent_id: int, action: String
 				# 若有在售产品，立刻带回一张专属溢价大客户订单；否则给 2 月销量加成
 				var pool: Array = []
 				for op in state.own_products:
-					pool.append({"key": "own:%d" % int(op["id"]), "name": String(op["name"]), "price": int(op["sell_price"])})
+					if bool(op.get("obsolete", false)):
+						continue
+					var fair_op: int = mini(int(op["sell_price"]), int(round(float(int(op.get("base_price", op["sell_price"]))) * 1.35)))
+					pool.append({"key": "own:%d" % int(op["id"]), "name": String(op["name"]), "price": fair_op})
 				for ag in state.agencies:
-					pool.append({"key": "ag:%d" % int(ag["pid"]), "name": String(ag["name"]), "price": int(ag["sell_price"])})
+					if bool(ag.get("retired", false)):
+						continue
+					var fair_ag: int = mini(int(ag["sell_price"]), int(round(float(int(ag.get("retail_price", ag["sell_price"]))) * 1.25)))
+					pool.append({"key": "ag:%d" % int(ag["pid"]), "name": String(ag["name"]), "price": fair_ag})
 				if not pool.is_empty() and state.pending_orders.size() < 5:
 					var pick: Dictionary = pool[rng.randi_range(0, pool.size() - 1)]
 					var o_qty: int = 24 + rng.randi_range(0, 16)
@@ -218,6 +224,8 @@ static func interact_with_rival(state: GameState, rival_id: int, action: String)
 			break
 	if rv.is_empty():
 		return {"ok": false, "msg": "未找到该友商公司。"}
+	if int(rv.get("found_year", 1984)) > state.year:
+		return {"ok": false, "msg": "该企业尚未成立，暂不可登门会谈。"}
 
 	var rname: String = String(rv.get("name", "友商"))
 	var ceo: String = rival_ceo_name(rv)
@@ -497,7 +505,8 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 
 	var tid: int = int(target_m.get("id", -1))
 	var tname: String = String(target_m.get("name", "核心员工"))
-	var rv_name: String = String(state.rivals[rng.randi_range(0, state.rivals.size() - 1)]["name"]) if not state.rivals.is_empty() else "中关村友商"
+	var act_rvs_n: Array = RivalAiSim.active_rivals(state)
+	var rv_name: String = String(act_rvs_n[rng.randi_range(0, act_rvs_n.size() - 1)]["name"]) if not act_rvs_n.is_empty() else "中关村友商"
 
 	match ev_kind:
 		"poach_crisis":
@@ -592,6 +601,12 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 						"action": "personal_care",
 						"cost": 800,
 					},
+					{
+						"label": "口头表彰团队并承诺年底分红（免费）",
+						"desc": "零现金支出，%s 忠诚度 +3，稳健过冬。" % tname,
+						"action": "encourage_free",
+						"cost": 0,
+					},
 				],
 			}
 
@@ -624,6 +639,12 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 		if int(m.get("id", -1)) == tid:
 			member = m
 			break
+
+	var needs_staff: bool = tid >= 0 and action in ["retain_paid", "retain_talk", "personal_care", "encourage_free"]
+	if needs_staff and member.is_empty():
+		state.pending_npc_event = {}
+		state.npc_events_resolved += 1
+		return {"ok": true, "msg": "%s 已离职，该汇报事项已自动结案（未扣费）。" % tname}
 
 	state.cash -= cost
 	state.pending_npc_event = {}
@@ -705,6 +726,10 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 		"visitor_decline":
 			state.reputation = mini(100, state.reputation + 1)
 			return {"ok": true, "msg": "礼貌送别访客，专注主业稳健前行（声望 +1）。"}
+		"encourage_free":
+			if not member.is_empty():
+				member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 3)
+			return {"ok": true, "msg": "口头肯定了 %s 的贡献并许诺年底激励（零支出，忠诚 +3）。" % tname}
 		_:
 			if not member.is_empty():
 				member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 10)

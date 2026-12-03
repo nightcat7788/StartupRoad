@@ -31,6 +31,12 @@ var _staff_rail: HBoxContainer = null
 var _staff_popover: PanelContainer = null
 var _popover_body: VBoxContainer = null
 
+var _draw_room_box: StyleBoxFlat = null
+var _draw_pin_box: StyleBoxFlat = null
+var _draw_name_box: StyleBoxFlat = null
+var _draw_alert_box: StyleBoxFlat = null
+var _draw_hover_box: StyleBoxFlat = null
+
 static var _circle_portrait_cache: Dictionary = {}
 static var _ring_portrait_cache: Dictionary = {}
 
@@ -90,6 +96,19 @@ const TIER_LAYOUTS: Dictionary = {
 func _ready() -> void:
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_draw_room_box = ThemeFactory.make_box(Color(1, 1, 1, 0.1), Color.WHITE, 14, 2, 0, 0)
+	_draw_pin_box = ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.84), ThemeFactory.COL_HUD_GOLD_BORDER, 12, 1, 0, 0, 5)
+	_draw_name_box = ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.88), ThemeFactory.COL_HUD_GOLD_BORDER, 8, 1, 0, 0, 3)
+	_draw_alert_box = ThemeFactory.make_box(Color("#991B1B"), Color("#F87171"), 8, 1, 0, 0, 3)
+	_draw_hover_box = ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.95), ThemeFactory.COL_GOLD_LIGHT, 12, 1, 0, 0, 10)
+	mouse_exited.connect(func() -> void:
+		if not _hovered_zone.is_empty() or _hovered_staff_id >= 0 or not _hovered_ambient.is_empty():
+			_hovered_zone = ""
+			_hovered_staff_id = -1
+			_hovered_ambient = {}
+			mouse_default_cursor_shape = Control.CURSOR_ARROW
+			queue_redraw()
+	)
 	_build_hq_badge()
 	_build_staff_dock_and_popover()
 
@@ -223,6 +242,10 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	data = p_data
 	state = p_state
 	_selected_staff_id = -1
+	_hovered_staff_id = -1
+	_hovered_zone = ""
+	_hovered_ambient = {}
+	_floaters.clear()
 	refresh_drawer()
 	queue_redraw()
 
@@ -262,6 +285,7 @@ func _rebuild_staff_rail() -> void:
 	if _staff_rail == null:
 		return
 	for ch in _staff_rail.get_children():
+		_staff_rail.remove_child(ch)
 		ch.queue_free()
 
 	for m in state.staff:
@@ -330,7 +354,7 @@ func _rebuild_staff_rail() -> void:
 
 	# 动态收敛左下胶囊宽度（最多展示 6 个头像不溢出，超出自动横向滚动）
 	var slots: int = state.staff.size() + 1
-	var target_w: float = clampf(float(slots) * 62.0 + 26.0, 140.0, 412.0)
+	var target_w: float = clampf(float(slots) * 62.0 + 26.0, 204.0, 412.0)
 	_staff_dock.offset_right = 14.0 + target_w
 
 
@@ -338,6 +362,7 @@ func _rebuild_staff_popover() -> void:
 	if _staff_popover == null or _popover_body == null:
 		return
 	for ch in _popover_body.get_children():
+		_popover_body.remove_child(ch)
 		ch.queue_free()
 
 	if _selected_staff_id < 0:
@@ -474,6 +499,8 @@ func _zone_center(room_key: String) -> Vector2:
 
 
 func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
 	_anim_t += delta
 	if not _floaters.is_empty():
 		var alive: Array = []
@@ -631,7 +658,9 @@ func _draw() -> void:
 		var zc: Color = zone_meta[zid]["c"]
 		var hov: bool = (_hovered_zone == String(zid))
 		if hov:
-			draw_style_box(ThemeFactory.make_box(Color(zc.r, zc.g, zc.b, 0.10), Color(zc.r, zc.g, zc.b, 0.72), 14, 2, 0, 0), zr)
+			_draw_room_box.bg_color = Color(zc.r, zc.g, zc.b, 0.10)
+			_draw_room_box.border_color = Color(zc.r, zc.g, zc.b, 0.72)
+			draw_style_box(_draw_room_box, zr)
 
 	# 3. 收集全部 5.5 头身 3/4 轴测写实人物，严格按脚部 Y 轴深度排序绘制（零遮挡错乱！）
 	var actors: Array = []
@@ -761,7 +790,9 @@ func _draw() -> void:
 		var lw: float = bold_font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 		var chip: Rect2 = Rect2(pin_c.x - (lw + 26.0) * 0.5, pin_c.y - 12.0, lw + 26.0, 24.0)
 		_zone_pins[zid] = chip
-		draw_style_box(ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.92 if hov else 0.80), zc if hov else Color(zc.r, zc.g, zc.b, 0.62), 12, 1, 0, 0, 5), chip)
+		_draw_pin_box.bg_color = Color(0.067, 0.114, 0.200, 0.92 if hov else 0.80)
+		_draw_pin_box.border_color = zc if hov else Color(zc.r, zc.g, zc.b, 0.62)
+		draw_style_box(_draw_pin_box, chip)
 		draw_circle(chip.position + Vector2(11.0, 12.0), 3.2, zc)
 		draw_string(bold_font, chip.position + Vector2(19.0, 16.0), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE if hov else Color("#F1F5F9"))
 
@@ -811,7 +842,7 @@ func _draw_staff_actor(feet: Vector2, ch_h: float, member: Dictionary, pose: Str
 		var tag: String = "忠诚告警!"
 		var bw: float = bold_font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 		var br: Rect2 = Rect2(feet.x - bw * 0.5 - 6.0, body_r.position.y - 22.0, bw + 12.0, 17.0)
-		draw_style_box(ThemeFactory.make_box(Color("#991B1B"), Color("#F87171"), 8, 1, 0, 0, 3), br)
+		draw_style_box(_draw_alert_box, br)
 		draw_string(bold_font, br.position + Vector2(6.0, 12.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)
 
 	var nr: Rect2 = _draw_mini_nameplate(feet, String(member.get("name", "")), ring_c, loy, bold_font)
@@ -873,7 +904,8 @@ func _draw_mini_nameplate(feet_pos: Vector2, nm: String, border_c: Color, loy: i
 	var nw: float = maxf(44.0, bold_font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x)
 	var h_box: float = 20.0 if has_bar else 17.0
 	var nr: Rect2 = Rect2(feet_pos.x - nw * 0.5 - 8.0, feet_pos.y + 5.0, nw + 16.0, h_box)
-	draw_style_box(ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.88), border_c, 8, 1, 0, 0, 3), nr)
+	_draw_name_box.border_color = border_c
+	draw_style_box(_draw_name_box, nr)
 	var real_w: float = bold_font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 	draw_string(bold_font, Vector2(nr.position.x + (nr.size.x - real_w) * 0.5, nr.position.y + 12.0), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#F8FAFC"))
 	if has_bar:
@@ -890,7 +922,7 @@ func _draw_staff_hover_card(anchor_top: Vector2, member: Dictionary, bold_font: 
 	var cx: float = clampf(anchor_top.x - card_w * 0.5, 16.0, maxf(16.0, size.x - card_w - 16.0))
 	var cy: float = maxf(82.0, anchor_top.y - card_h - 6.0)
 	var r: Rect2 = Rect2(cx, cy, card_w, card_h)
-	draw_style_box(ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.95), ThemeFactory.COL_GOLD_LIGHT, 12, 1, 0, 0, 10), r)
+	draw_style_box(_draw_hover_box, r)
 	var ctex: Texture2D = _get_circle_portrait(ThemeFactory.get_staff_portrait(member))
 	if ctex != null:
 		draw_texture_rect(ctex, Rect2(r.position + Vector2(8.0, 8.0), Vector2(36.0, 36.0)), false)
@@ -931,13 +963,15 @@ static func _get_circle_portrait(tex: Texture2D) -> Texture2D:
 	return out_tex
 
 
-static func _get_ringed_portrait(tex: Texture2D, loyalty: int, room_col: Color, selected: bool) -> Texture2D:
+static func _get_ringed_portrait(tex: Texture2D, loyalty: int, _room_col: Color, selected: bool) -> Texture2D:
 	if tex == null:
 		return null
 	var loy_b: int = clampi(int(round(float(loyalty) / 5.0)) * 5, 0, 100)
-	var ckey: String = "%d_%d_%s_%s" % [tex.get_rid().get_id(), loy_b, room_col.to_html(false), "1" if selected else "0"]
+	var ckey: String = "%d_%d_%s" % [tex.get_rid().get_id(), loy_b, "1" if selected else "0"]
 	if _ring_portrait_cache.has(ckey):
 		return _ring_portrait_cache[ckey]
+	if _ring_portrait_cache.size() > 160:
+		_ring_portrait_cache.clear()
 	var src: Image = tex.get_image()
 	if src == null:
 		return tex
@@ -954,9 +988,9 @@ static func _get_ringed_portrait(tex: Texture2D, loyalty: int, room_col: Color, 
 	var r_outer: float = half - 1.5
 	var r_ring_in: float = half - 7.5
 	var r_img: float = half - 9.5
-	var loy_col: Color = Color("#34D399") if loyalty >= 75 else (Color("#FBBF24") if loyalty >= 55 else Color("#F87171"))
+	var loy_col: Color = Color("#34D399") if loy_b >= 75 else (Color("#FBBF24") if loy_b >= 55 else Color("#F87171"))
 	var ring_col: Color = ThemeFactory.COL_GOLD_LIGHT if selected else loy_col
-	var frac: float = clampf(float(loyalty) / 100.0, 0.06, 1.0)
+	var frac: float = clampf(float(loy_b) / 100.0, 0.06, 1.0)
 	var off: int = (sz - inner_sz) / 2
 
 	for y in range(sz):

@@ -41,6 +41,10 @@ var _pill_style_hover: StyleBoxFlat = null
 var _pill_style_owned: StyleBoxFlat = null
 var _pill_style_gold: StyleBoxFlat = null
 var _pill_style_rival: StyleBoxFlat = null
+var _pill_style_vacant: StyleBoxFlat = null
+var _district_pill_style: StyleBoxFlat = null
+var _hover_card_style: StyleBoxFlat = null
+var _last_era_stage: int = -1
 var _ctrl_bar: PanelContainer = null
 
 
@@ -53,6 +57,16 @@ func _ready() -> void:
 	_pill_style_owned = ThemeFactory.make_box(Color("#0D3B2E"), Color("#34D399"), 11, 2, 9, 3, 5)
 	_pill_style_gold = ThemeFactory.make_box(Color("#3B2508"), ThemeFactory.COL_GOLD, 11, 2, 9, 3, 5)
 	_pill_style_rival = ThemeFactory.make_box(Color("#4C1020"), Color("#FB7185"), 11, 1, 9, 3, 4)
+	_pill_style_vacant = ThemeFactory.make_box(Color(0.11, 0.19, 0.12, 0.84), Color("#A3E635"), 10, 1, 8, 3, 3)
+	_district_pill_style = ThemeFactory.make_box(Color(1.0, 1.0, 1.0, 0.78), Color(0.45, 0.55, 0.70, 0.45), 9, 1, 0, 0)
+	_hover_card_style = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_GLASS, ThemeFactory.COL_PRIMARY, 14, 1, 14, 12, 8)
+	mouse_exited.connect(func() -> void:
+		_dragging = false
+		if _hovered_landmark_id >= 0:
+			_hovered_landmark_id = -1
+			mouse_default_cursor_shape = Control.CURSOR_ARROW
+			queue_redraw()
+	)
 	_build_map_controls()
 
 
@@ -144,11 +158,17 @@ func _build_map_controls() -> void:
 func bind(p_data: DataLoader, p_state: GameState) -> void:
 	data = p_data
 	state = p_state
+	_selected_landmark_id = -1
+	_hovered_landmark_id = -1
+	_dragging = false
+	_floaters.clear()
+	_particles.clear()
+	_last_era_stage = -1
+	cam_zoom = 0.88
 	if _cars.is_empty():
 		_init_ambient_props()
-	if not _centered_once:
-		center_on_player_hq(false)
-		_centered_once = true
+	center_on_player_hq(false)
+	_centered_once = true
 	queue_redraw()
 
 
@@ -405,6 +425,8 @@ func spawn_turn_floaters(events: Array) -> void:
 
 
 func _process(delta: float) -> void:
+	if not is_visible_in_tree():
+		return
 	_anim_t += delta
 	if _lerp_cam:
 		cam_offset = cam_offset.lerp(_target_offset, minf(1.0, delta * 9.0))
@@ -531,7 +553,8 @@ func _draw() -> void:
 	var m_cur: int = state.month if state != null else 3
 	var yr_cur: int = state.year if state != null else 1984
 	var u_stage: int = _urban_stage(yr_cur)
-	if _era_stage_lbl != null:
+	if _era_stage_lbl != null and u_stage != _last_era_stage:
+		_last_era_stage = u_stage
 		_era_stage_lbl.text = _urban_stage_label(u_stage)
 	var sky_top: Color = Color("#C6E2FA")
 	var sky_bot: Color = Color("#EBF5EE")
@@ -1043,7 +1066,8 @@ func _draw() -> void:
 			var dcol: Color = dist_it["col"]
 			var dsz: Vector2 = bold_font.get_string_size(dt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
 			var dr_pill: Rect2 = Rect2(dp.x - dsz.x * 0.5 - 8.0, dp.y - dsz.y * 0.5 - 3.0, dsz.x + 16.0, dsz.y + 6.0)
-			draw_style_box(ThemeFactory.make_box(Color(1.0, 1.0, 1.0, 0.78), Color(dcol.r, dcol.g, dcol.b, 0.45), 9, 1, 0, 0), dr_pill)
+			_district_pill_style.border_color = Color(dcol.r, dcol.g, dcol.b, 0.45)
+			draw_style_box(_district_pill_style, dr_pill)
 			draw_string(bold_font, Vector2(dr_pill.position.x + 8.0, dr_pill.position.y + dsz.y + 1.0), dt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, dcol)
 
 	# 极轻柔日光漂移云影（增添活世界商业质感）
@@ -1094,7 +1118,7 @@ func _draw() -> void:
 				ptr_col = ThemeFactory.COL_GOLD if is_own_buy else Color("#34D399")
 		elif is_vac_lbl and bool(lq.get("open", true)):
 			title = "%s · 待拍" % short_name
-			style = ThemeFactory.make_box(Color(0.11, 0.19, 0.12, 0.84), Color("#A3E635"), 10, 1, 8, 3, 3)
+			style = _pill_style_vacant
 			txt_col = Color("#D9F99D")
 			ptr_col = Color("#A3E635")
 		elif not rv_site.is_empty():
@@ -1139,22 +1163,31 @@ func _draw() -> void:
 	if _hovered_landmark_id >= 0 and data.landmarks_by_id.has(_hovered_landmark_id):
 		var hlm: Dictionary = data.landmarks_by_id[_hovered_landmark_id]
 		var hown: Dictionary = owned_by_lm.get(_hovered_landmark_id, {})
-		var card_r: Rect2 = Rect2(18, size.y - 234, 332, 98)
-		draw_style_box(ThemeFactory.make_box(ThemeFactory.COL_SURFACE_GLASS, ThemeFactory.COL_PRIMARY, 14, 1, 14, 12, 8), card_r)
+		var card_r: Rect2 = Rect2(18, size.y - 234, 344, 98)
+		draw_style_box(_hover_card_style, card_r)
 		draw_string(bold_font, card_r.position + Vector2(14, 26), String(hlm["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ThemeFactory.COL_TEXT)
+		var is_vac_h: bool = EstateSim.is_vacant_plot(hlm)
 		var zlbl_h: String = String(hlm.get("zone_label", "商办大楼"))
 		var cap_meta: String = "工厂产能 %d台/月" % int(hlm.get("factory_capacity", 480)) if String(hlm.get("zone_type", "")) == "factory" else ("月销基线 %d台" % int(hlm["store_capacity"]) if int(hlm["store_capacity"]) > 0 else "科研办公专精")
-		var meta_s: String = "%s · %d层 · %s" % [zlbl_h, int(hlm["floors"]), cap_meta]
+		var meta_s: String = "%s · %s%d层 · %s" % [zlbl_h, "可建" if is_vac_h else "", int(hlm["floors"]), cap_meta]
 		draw_string(font, card_r.position + Vector2(14, 48), meta_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_MUTED)
 		var h_open: bool = state == null or EstateSim.is_landmark_open(hlm, state.year)
 		if not h_open:
-			draw_string(font, card_r.position + Vector2(14, 68), "规划在建阶段 · 预计 %d 年正式竣工招商" % int(hlm.get("open_year", 1987)), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_AMBER_HOVER)
+			draw_string(font, card_r.position + Vector2(14, 68), "规划阶段 · 预计 %d 年正式%s" % [int(hlm.get("open_year", 1987)), "挂牌拍卖" if is_vac_h else "竣工招商"], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_AMBER_HOVER)
 			draw_string(bold_font, card_r.position + Vector2(14, 88), "点击查看规划信息 →", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_MUTED)
+		elif is_vac_h:
+			var l_p: int = EstateSim.current_buy_price(hlm, state.year)
+			var b_c: int = EstateSim.current_build_cost(hlm, state.year)
+			var is_built_h: bool = (not hown.is_empty()) and String(hown.get("mode", "")) == "owned"
+			var price_v: String = "自建自有产权 · 估值 %s" % ThemeFactory.fmt_compact_money(l_p + b_c) if is_built_h else "%d年拍地 %s  |  建楼造价 %s" % [state.year, ThemeFactory.fmt_compact_money(l_p), ThemeFactory.fmt_compact_money(b_c)]
+			draw_string(font, card_r.position + Vector2(14, 68), price_v, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
+			var cta_v: String = "点击管理自建大楼 →" if is_built_h else ("已囤地 · 点击开工自建大楼 →" if not hown.is_empty() else "点击拍地囤地 / 开工自建 →")
+			draw_string(bold_font, card_r.position + Vector2(14, 88), cta_v, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_GREEN_DARK if not hown.is_empty() else ThemeFactory.COL_AMBER_HOVER)
 		else:
-			var price_s: String = "%d年市价：月租 %s  |  买断 %s" % [state.year, ThemeFactory.fmt_money(EstateSim.current_rent(hlm, state.year)), ThemeFactory.fmt_compact_money(EstateSim.current_buy_price(hlm, state.year))]
+			var price_s: String = "%d年：月租 %s | 买断 %s" % [state.year, ThemeFactory.fmt_compact_money(EstateSim.current_rent(hlm, state.year)), ThemeFactory.fmt_compact_money(EstateSim.current_buy_price(hlm, state.year))]
 			draw_string(font, card_r.position + Vector2(14, 68), price_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
 			var hrv: Dictionary = RivalAiSim.get_rival_site(state, _hovered_landmark_id) if state != null else {}
-			var cta_s: String = "点击管理已入驻据点 →" if not hown.is_empty() else ("劲敌驻扎：%s · 点击入驻/收购 →" % String(hrv.get("rival_name", "")) if not hrv.is_empty() else "点击查看入驻 / 买断方案 →")
+			var cta_s: String = "点击管理已入驻据点 →" if not hown.is_empty() else ("劲敌驻扎：%s · 点击买断清空 →" % String(hrv.get("rival_name", "")) if not hrv.is_empty() else "点击查看入驻 / 买断方案 →")
 			draw_string(bold_font, card_r.position + Vector2(14, 88), cta_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#BE123C") if (hown.is_empty() and not hrv.is_empty()) else ThemeFactory.COL_PRIMARY)
 
 	# Pass 5b: 庆典与升级粒子烟花（零场景树节点开销，柔和重力抛物线）

@@ -49,7 +49,11 @@ var newspapers: Array = []
 var newspaper_unread: bool = false
 var oem_contracts: Array = []
 var factory_used_this_month: int = 0
+var outsource_used_this_month: int = 0
 var total_oem_profit: int = 0
+var last_debt_rep_year: int = 0
+var spy_last_turn_by_op: Dictionary = {}
+var category_max_version: Dictionary = {}
 var history: Array = []
 var last_turn_events: Array = []
 var last_month_summary: Dictionary = {}
@@ -173,7 +177,11 @@ func to_dict() -> Dictionary:
 		"newspaper_unread": newspaper_unread,
 		"oem_contracts": oem_contracts.duplicate(true),
 		"factory_used_this_month": factory_used_this_month,
+		"outsource_used_this_month": outsource_used_this_month,
 		"total_oem_profit": total_oem_profit,
+		"last_debt_rep_year": last_debt_rep_year,
+		"spy_last_turn_by_op": spy_last_turn_by_op,
+		"category_max_version": category_max_version,
 		"history": history.duplicate(true),
 		"last_turn_events": last_turn_events.duplicate(true),
 		"last_month_summary": last_month_summary.duplicate(true),
@@ -246,7 +254,13 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.newspaper_unread = bool(d.get("newspaper_unread", false))
 	st.oem_contracts = (d.get("oem_contracts", []) as Array).duplicate(true)
 	st.factory_used_this_month = int(d.get("factory_used_this_month", 0))
+	st.outsource_used_this_month = int(d.get("outsource_used_this_month", 0))
 	st.total_oem_profit = int(d.get("total_oem_profit", 0))
+	st.last_debt_rep_year = int(d.get("last_debt_rep_year", 0))
+	var spy_raw: Variant = d.get("spy_last_turn_by_op", {})
+	st.spy_last_turn_by_op = (spy_raw as Dictionary).duplicate(true) if spy_raw is Dictionary else {}
+	var ver_raw: Variant = d.get("category_max_version", {})
+	st.category_max_version = (ver_raw as Dictionary).duplicate(true) if ver_raw is Dictionary else {}
 	st.history = (d.get("history", []) as Array).duplicate(true)
 	st.last_turn_events = (d.get("last_turn_events", []) as Array).duplicate(true)
 	st.last_month_summary = (d.get("last_month_summary", {}) as Dictionary).duplicate(true)

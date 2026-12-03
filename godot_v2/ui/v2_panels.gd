@@ -5,8 +5,10 @@ extends RefCounted
 # 实时单股 24 个月深海蓝彭博/沪深科创终端走势图（含持仓均价金虚线与时间轴）
 class StockSparkChart extends Control:
 	var stock: Dictionary = {}
+	var _bg_box: StyleBoxFlat = null
 
 	func _init() -> void:
+		_bg_box = ThemeFactory.make_box(Color("#0F1A2E"), ThemeFactory.COL_HUD_GOLD_BORDER, 12, 1, 0, 0)
 		custom_minimum_size = Vector2(0, 194)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
@@ -17,7 +19,7 @@ class StockSparkChart extends Control:
 	func _draw() -> void:
 		var font: Font = ThemeFactory.get_cjk_font()
 		var bold_f: Font = ThemeFactory.get_bold_font()
-		draw_style_box(ThemeFactory.make_box(Color("#0F1A2E"), ThemeFactory.COL_HUD_GOLD_BORDER, 12, 1, 0, 0), Rect2(Vector2.ZERO, size))
+		draw_style_box(_bg_box, Rect2(Vector2.ZERO, size))
 		if stock.is_empty():
 			return
 		var hist: Array = stock.get("history", [])
@@ -1445,12 +1447,9 @@ static func render_factory(
 		efv.add_theme_constant_override("separation", 7)
 		eff_c.add_child(efv)
 		efv.add_child(UiWidgets.make_label("工厂效能与硬件制造成本阶梯", 14, ThemeFactory.COL_TEXT, true))
-		var eng_cnt: int = 0
-		for st_m in state.staff:
-			if String(st_m.get("role", "")) == "rd":
-				eng_cnt += 1
+		var eng_cnt: int = int(TalentSim.room_power(state, "lab").get("count", 0))
 		var tier_rows: Array = [
-			{"name": "无自有工厂（外协代工）", "rate": "1.00× 原价", "active": disc_pct == 0},
+			{"name": "无自有工厂（外协代工）", "rate": "1.20× 外协加价 (+20%)", "active": disc_pct == 0},
 			{"name": "1 座中关村工业基地", "rate": "0.85× 直降 15%", "active": disc_pct > 0 and disc_pct < 24},
 			{"name": "双基地 / 高阶升级产线", "rate": "0.72× 直降 28%", "active": disc_pct >= 24},
 		]

@@ -43,8 +43,9 @@ static func spawn_monthly_oem_contracts(state: GameState, _data: DataLoader, rng
 		used_idx[pi] = true
 		var tmpl: Dictionary = pool[pi]
 		var client: String = "海淀机电研究所"
-		if not state.rivals.is_empty():
-			client = String(state.rivals[rng.randi_range(0, state.rivals.size() - 1)]["name"])
+		var act_rvs: Array = RivalAiSim.active_rivals(state)
+		if not act_rvs.is_empty():
+			client = String(act_rvs[rng.randi_range(0, act_rvs.size() - 1)]["name"])
 		var units: int = int(round(float(int(tmpl["units"])) * rng.randf_range(0.85, 1.25) / 10.0)) * 10
 		var gross_fee: int = int(round(float(int(tmpl["fee"])) * rng.randf_range(0.92, 1.16)))
 		var gross_total: int = units * gross_fee
@@ -104,10 +105,9 @@ static func produce_own_hardware(state: GameState, prod_id: int, qty: int) -> Di
 	for p in state.own_products:
 		if int(p.get("id", -1)) != prod_id:
 			continue
+		if String(p.get("kind", "software")) != "hardware":
+			return {"ok": false, "msg": "【%s】属于软件产品，请在【卖场】直接压盘分发，无需占用硬件工厂产线。" % String(p.get("name", ""))}
 		if total_cap > 0 and avail < qty:
 			return {"ok": false, "msg": "本月自有工厂剩余产能不足（需 %d / 剩 %d 台），可调小批量或扩建工厂。" % [qty, avail]}
-		var res: Dictionary = OperationsSim.restock_own_product(state, prod_id, qty)
-		if bool(res.get("ok", false)) and total_cap > 0:
-			state.factory_used_this_month += qty
-		return res
+		return OperationsSim.restock_own_product(state, prod_id, qty)
 	return {"ok": false, "msg": "未找到该自研产品。"}

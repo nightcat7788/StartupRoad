@@ -524,6 +524,16 @@ def build_all():
         13: (2,  23, 3,  "factory",   "工业制造基地", "industrial_zone",  5, 3800, 300000, 0,   60,  1990), # 华峰生产基地
     }
 
+    for lid, spec in LANDMARK_MASTER.items():
+        lc, lr, lbid, ztype, zlabel, dist, flr, mrent, bprice, scap, stcap, oyear = spec
+        if str(lbid) not in block_defs:
+            block_defs[str(lbid)] = {
+                "block_id": lbid, "width": 2, "height": 2,
+                "kind": "factory" if ztype == "factory" else "office",
+                "area": 4, "capacity": stcap,
+                "monthly_rent": mrent, "buy_price": bprice, "floors": flr,
+            }
+
     landmarks = []
     occupied_lm_cells = set()
     for bldg in raw["buildings"]:
@@ -606,9 +616,12 @@ def build_all():
             fyear = 1989 + (comp_idx - 14) // 2
         else:
             fyear = 1993 + (comp_idx - 22) // 2
+        tf_id = comp["cid"] % 16
+        if tf_id == 14:
+            tf_id = 15
         companies.append({
             "id": comp["cid"], "name": comp["name"], "initial_cash": max(180000, comp["cash_save000"]),
-            "reputation": max(20, comp["rep_a"]), "tech_focus": comp["cid"] % 16, "found_year": fyear,
+            "reputation": max(20, comp["rep_a"]), "tech_focus": tf_id, "found_year": fyear,
         })
         comp_idx += 1
 
@@ -683,10 +696,10 @@ def build_all():
         })
 
     stock_names = [
-        "五通科技", "思维数码", "方正激光", "长成微机", "中科软体",
-        "码王汉字", "太极电脑", "海华信息", "通达系统", "金海多媒",
-        "昆仑电子", "广通网络", "新科集成", "五环外设", "启明芯片",
-        "金龙存储", "华新互联", "远南移动", "八达岭云", "核心智算",
+        "五通科技", "思维数码", "方正激光", "海科微机", "中科软体",
+        "大北汉字", "太极电脑", "海华信息", "通信系统", "新希多媒",
+        "码王电子", "广通网络", "长成微机", "五环外设", "启明芯片",
+        "金海存储", "华新互联", "远南移动", "八达岭云", "核心智算",
     ]
     # 沪深交易所 1990年12月开市首批 6 股 -> 1992-05(+5股) -> 1996-06(+5股) -> 2000/2008/2013/2020(+4现代股)
     stock_listing = [
@@ -701,10 +714,12 @@ def build_all():
     for i, s in enumerate(raw["stocks_20"]):
         sec = modern_sector_override.get(i, s["sector_cat_id"] if s["sector_cat_id"] != 14 else 15)
         ly, lm = stock_listing[i]
+        bp = max(10.0, round(s["price_save000"], 2))
+        hp = max(round(s["high"], 2), round(bp * 2.2, 2))
         stocks.append({
             "id": s["id"], "code": f"ZGC{6001 + i}", "name": stock_names[i],
-            "category_id": sec, "base_price": max(10.0, round(s["price_save000"], 2)),
-            "high_price": round(s["high"], 2), "low_price": round(s["low"], 2),
+            "category_id": sec, "base_price": bp,
+            "high_price": hp, "low_price": round(s["low"], 2),
             "list_year": ly, "list_month": lm,
         })
     (OUT_DATA / "companies_talent.json").write_text(json.dumps({"companies": companies, "talents": talents, "stocks": stocks}, ensure_ascii=False, indent=2), encoding="utf-8")

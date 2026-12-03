@@ -288,11 +288,15 @@ class MarketShareBar extends Control:
 	var player_pct: int = 35
 	var rival_pct: int = 25
 	var rival_name: String = ""
+	var _bg_box: StyleBoxFlat = null
+	var _fg_box: StyleBoxFlat = null
 
 	func _init(p_pct: int = 35, r_pct: int = 25, r_name: String = "") -> void:
 		player_pct = clampi(p_pct, 0, 100)
 		rival_pct = clampi(r_pct, 0, maxi(0, 100 - player_pct))
 		rival_name = r_name
+		_bg_box = ThemeFactory.make_box(Color("#E5E0D5"), Color(0, 0, 0, 0), 4, 0, 0, 0)
+		_fg_box = ThemeFactory.make_box(ThemeFactory.COL_GREEN_DARK if player_pct >= 45 else ThemeFactory.COL_PRIMARY, Color(0, 0, 0, 0), 4, 0, 0, 0)
 		custom_minimum_size = Vector2(0, 32)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
@@ -309,10 +313,10 @@ class MarketShareBar extends Control:
 		var bar_y: float = 18.0
 		var bar_h: float = 9.0
 		var bw: float = maxf(40.0, size.x)
-		draw_style_box(ThemeFactory.make_box(Color("#E5E0D5"), Color(0, 0, 0, 0), 4, 0, 0, 0), Rect2(0, bar_y, bw, bar_h))
+		draw_style_box(_bg_box, Rect2(0, bar_y, bw, bar_h))
 		var pw: float = bw * (float(player_pct) / 100.0)
 		if pw > 2.0:
-			draw_style_box(ThemeFactory.make_box(p_col, Color(0, 0, 0, 0), 4, 0, 0, 0), Rect2(0, bar_y, pw, bar_h))
+			draw_style_box(_fg_box, Rect2(0, bar_y, pw, bar_h))
 		var rw_bar: float = bw * (float(rival_pct) / 100.0)
 		if rw_bar > 2.0:
 			draw_rect(Rect2(pw + 1.5, bar_y, minf(rw_bar, maxf(0.0, bw - pw - 1.5)), bar_h), Color("#DC2626"), true)
@@ -323,6 +327,7 @@ class SpecRadarChart extends Control:
 	var dim_names: Array = ["维度一", "维度二", "维度三"]
 	var target_w: Array = [4, 3, 3]
 	var player_w: Array = [4, 3, 3]
+	var _bg_box: StyleBoxFlat = null
 
 	func _init(names: Array = [], targets: Array = [], player: Array = []) -> void:
 		if names.size() >= 3:
@@ -331,12 +336,13 @@ class SpecRadarChart extends Control:
 			target_w = targets
 		if player.size() >= 3:
 			player_w = player
+		_bg_box = ThemeFactory.make_box(Color("#0F1A2E"), ThemeFactory.COL_HUD_GOLD_BORDER, 11, 1, 0, 0)
 		custom_minimum_size = Vector2(184, 108)
 
 	func _draw() -> void:
 		var bold_f: Font = ThemeFactory.get_bold_font()
 		var cjk_f: Font = ThemeFactory.get_cjk_font()
-		draw_style_box(ThemeFactory.make_box(Color("#0F1A2E"), ThemeFactory.COL_HUD_GOLD_BORDER, 11, 1, 0, 0), Rect2(Vector2.ZERO, size))
+		draw_style_box(_bg_box, Rect2(Vector2.ZERO, size))
 		var ctr: Vector2 = Vector2(size.x * 0.5, size.y * 0.54)
 		var rad: float = minf(size.x * 0.28, size.y * 0.34)
 		var angs: Array = [-PI * 0.5, PI * 0.1667, PI * 0.8333]
@@ -391,9 +397,11 @@ class SpecRadarChart extends Control:
 # 友商外交关系阶梯光谱条（敌对 -60 ← 中立 0 → 战略盟友 +40）
 class RelationSpectrumBar extends Control:
 	var relation: int = 0
+	var _bg_box: StyleBoxFlat = null
 
 	func _init(rel_v: int = 0) -> void:
 		relation = clampi(rel_v, -60, 60)
+		_bg_box = ThemeFactory.make_box(Color("#E5E0D5"), Color(0, 0, 0, 0), 4, 0, 0, 0)
 		custom_minimum_size = Vector2(0, 28)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
@@ -404,7 +412,7 @@ class RelationSpectrumBar extends Control:
 		var by: float = 7.0
 		var bh: float = 7.0
 		# 三段色带：敌对红 / 中立暖灰 / 盟友翠绿
-		draw_style_box(ThemeFactory.make_box(Color("#E5E0D5"), Color(0, 0, 0, 0), 4, 0, 0, 0), Rect2(0, by, bw, bh))
+		draw_style_box(_bg_box, Rect2(0, by, bw, bh))
 		draw_rect(Rect2(0, by, bw * 0.42, bh), Color(0.86, 0.15, 0.15, 0.28), true)
 		draw_rect(Rect2(bw * 0.58, by, bw * 0.42, bh), Color(0.06, 0.72, 0.50, 0.28), true)
 		# 中立 0 刻度与盟友 +40 门槛线

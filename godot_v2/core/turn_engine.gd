@@ -69,12 +69,18 @@ static func repay_debt(state: GameState, amount: int) -> Dictionary:
 	var pay: int = mini(state.debt, mini(amount, state.cash))
 	if pay <= 0:
 		return {"ok": false, "msg": "现金不足，暂无法还款。"}
+	var was_debt: int = state.debt
 	state.cash -= pay
 	state.debt -= pay
+	var rep_note: String = ""
 	if state.debt == 0:
 		state.debt_monthly_rate = 0.0
-		state.reputation = mini(100, state.reputation + 5)
-	return {"ok": true, "msg": "成功偿还债务 ¥%d，剩余负债 ¥%d。" % [pay, state.debt]}
+		# 防借贷-秒还无限刷声望：每年最多触发 1 次清债声望奖，且须清偿实质债务
+		if state.last_debt_rep_year != state.year and was_debt >= 10000:
+			state.last_debt_rep_year = state.year
+			state.reputation = mini(100, state.reputation + 5)
+			rep_note = "（信用清零，行业声望 +5！）"
+	return {"ok": true, "msg": "成功偿还债务 ¥%d，剩余负债 ¥%d。%s" % [pay, state.debt, rep_note]}
 
 
 static func advance_month(state: GameState, data: DataLoader) -> Array:
@@ -118,15 +124,15 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		"text": "工资 ¥%d + 房租 ¥%d + 广宣 ¥%d + 利息/法务 ¥%d = -¥%d" % [payroll, rent, ad_spend, interest + shield_cost, fixed_cost],
 	})
 
-	# 5. 全国 20 品类市场容量演进、工厂产能复位与新月 OEM 代工池刷新、员工与 AI 演进
+	# 5. 全国 20 品类市场容量演进、工厂/外协产能复位与新月 OEM 代工池刷新、员工与 AI 演进
 	state.factory_used_this_month = 0
+	state.outsource_used_this_month = 0
 	FactorySim.spawn_monthly_oem_contracts(state, data, rng)
 	MarketSim.step_category_markets(state, data, rng)
 	TalentSim.settle_monthly_loyalty(state, rng, events)
-	NpcEventSim.step_monthly_growth_and_events(state, rng, events)
 	RivalAiSim.step_monthly_rivals(state, data, rng, events)
 
-	# 6. 推进日期 & 检查新品货架解锁、时代大事件与 43 年圆满收官
+	# 6. 推进日期 & 先检时代大事件再检 NPC 敲门汇报（杜绝同回合两类强制弹窗叠加）
 	state.turn_index += 1
 	state.month += 1
 	if state.month > 12:
@@ -146,6 +152,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	else:
 		ProgressionSim.check_era_events(state, data, events)
 		ProgressionSim.sync_feature_unlocks(state, events)
+		NpcEventSim.step_monthly_growth_and_events(state, rng, events)
 
 		# 时代渐进播报：新地标竣工、新友商创立、传奇人物登场、新研发赛道与新股 IPO 挂牌
 		if state.month == 1:

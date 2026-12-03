@@ -101,7 +101,7 @@
       "name": "码王电脑公司",
       "initial_cash": 550000,
       "reputation": 20,
-      "tech_focus": 14,
+      "tech_focus": 15,
       "found_year": 1988
     },
     {
@@ -229,7 +229,7 @@
       "name": "昆仑山电子公司",
       "initial_cash": 700000,
       "reputation": 33,
-      "tech_focus": 14,
+      "tech_focus": 15,
       "found_year": 1996
     },
     {
@@ -1251,7 +1251,7 @@
       "name": "思维数码",
       "category_id": 3,
       "base_price": 32.0,
-      "high_price": 32.0,
+      "high_price": 70.4,
       "low_price": 3.2,
       "list_year": 1990,
       "list_month": 12
@@ -1262,7 +1262,7 @@
       "name": "方正激光",
       "category_id": 12,
       "base_price": 17.96,
-      "high_price": 25.6,
+      "high_price": 39.51,
       "low_price": 2.56,
       "list_year": 1990,
       "list_month": 12
@@ -1270,7 +1270,7 @@
     {
       "id": 3,
       "code": "ZGC6004",
-      "name": "长成微机",
+      "name": "海科微机",
       "category_id": 0,
       "base_price": 113.91,
       "high_price": 800.0,
@@ -1292,7 +1292,7 @@
     {
       "id": 5,
       "code": "ZGC6006",
-      "name": "码王汉字",
+      "name": "大北汉字",
       "category_id": 0,
       "base_price": 89.25,
       "high_price": 623.0,
@@ -1317,7 +1317,7 @@
       "name": "海华信息",
       "category_id": 1,
       "base_price": 75.04,
-      "high_price": 80.0,
+      "high_price": 165.09,
       "low_price": 8.0,
       "list_year": 1992,
       "list_month": 5
@@ -1325,7 +1325,7 @@
     {
       "id": 8,
       "code": "ZGC6009",
-      "name": "通达系统",
+      "name": "通信系统",
       "category_id": 11,
       "base_price": 76.48,
       "high_price": 310.2,
@@ -1336,7 +1336,7 @@
     {
       "id": 9,
       "code": "ZGC6010",
-      "name": "金海多媒",
+      "name": "新希多媒",
       "category_id": 0,
       "base_price": 59.21,
       "high_price": 200.1,
@@ -1347,7 +1347,7 @@
     {
       "id": 10,
       "code": "ZGC6011",
-      "name": "昆仑电子",
+      "name": "码王电子",
       "category_id": 15,
       "base_price": 14.71,
       "high_price": 76.0,
@@ -1361,7 +1361,7 @@
       "name": "广通网络",
       "category_id": 1,
       "base_price": 512.7,
-      "high_price": 570.0,
+      "high_price": 1127.94,
       "low_price": 57.0,
       "list_year": 1996,
       "list_month": 6
@@ -1369,10 +1369,10 @@
     {
       "id": 12,
       "code": "ZGC6013",
-      "name": "新科集成",
+      "name": "长成微机",
       "category_id": 15,
       "base_price": 80.59,
-      "high_price": 163.0,
+      "high_price": 177.3,
       "low_price": 16.3,
       "list_year": 1996,
       "list_month": 6
@@ -1402,10 +1402,10 @@
     {
       "id": 15,
       "code": "ZGC6016",
-      "name": "金龙存储",
+      "name": "金海存储",
       "category_id": 1,
       "base_price": 30.1,
-      "high_price": 30.1,
+      "high_price": 66.22,
       "low_price": 3.01,
       "list_year": 1996,
       "list_month": 6
@@ -1416,7 +1416,7 @@
       "name": "华新互联",
       "category_id": 17,
       "base_price": 46.93,
-      "high_price": 80.2,
+      "high_price": 103.25,
       "low_price": 8.02,
       "list_year": 2000,
       "list_month": 5
@@ -1427,7 +1427,7 @@
       "name": "远南移动",
       "category_id": 18,
       "base_price": 173.6,
-      "high_price": 350.2,
+      "high_price": 381.92,
       "low_price": 35.2,
       "list_year": 2008,
       "list_month": 8
@@ -1449,7 +1449,7 @@
       "name": "核心智算",
       "category_id": 20,
       "base_price": 145.37,
-      "high_price": 160.0,
+      "high_price": 319.81,
       "low_price": 16.0,
       "list_year": 2020,
       "list_month": 4

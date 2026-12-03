@@ -65,8 +65,60 @@ func _init() -> void:
 	_assert(bool(sh_res["ok"]) and st.legal_shield_active, "Toggle legal shield failed")
 	var spy_m: Dictionary = RivalrySim.run_spy_operation(st, data, "market_intel", rng)
 	_assert(bool(spy_m["ok"]) and st.spy_ops_done == 1, "Market intel spy op failed")
+	var spy_m_dup: Dictionary = RivalrySim.run_spy_operation(st, data, "market_intel", rng)
+	_assert(not bool(spy_m_dup["ok"]), "Same-turn spy op cooldown must block duplicate spam")
 	var spy_p: Dictionary = RivalrySim.run_spy_operation(st, data, "poach_infiltrate", rng)
 	_assert(bool(spy_p["ok"]) and not st.poach_discount_ids.is_empty(), "Poach infiltrate failed")
+
+	# Audit Regression Suite: Data integrity, exploit guards, deadlock guard & dual-occupancy guard
+	_assert(data.block_defs.has("16") and data.block_defs.has("17") and int(data.block_defs["17"]["floors"]) == 17, "Missing block_defs 16/17 for 大众楼 & 中关村188大楼")
+	var bad_tf: bool = false
+	for co_d in data.companies:
+		if int(co_d.get("tech_focus", 0)) == 14:
+			bad_tf = true
+	_assert(not bad_tf, "Companies must not reference nonexistent tech_focus 14")
+
+	var st_aud: GameState = TurnEngine.create_new_game(data, "speculator", "合规测试", 2026)
+	# 1. Loan/repay infinite reputation exploit blocked
+	var rep0: int = st_aud.reputation
+	StockSim.take_bank_loan(st_aud, data, 50000)
+	TurnEngine.repay_debt(st_aud, 50000)
+	var rep1: int = st_aud.reputation
+	StockSim.take_bank_loan(st_aud, data, 50000)
+	TurnEngine.repay_debt(st_aud, 50000)
+	_assert(rep1 == rep0 + 5 and st_aud.reputation == rep1, "Loan/repay loop must only grant +5 rep once per year")
+
+	# 2. Leasing rival-occupied landmark blocked; buy_landmark on vacant plot blocked
+	var rv_lid: int = int(st_aud.rival_sites.keys()[0]) if not st_aud.rival_sites.is_empty() else 3
+	st_aud.cash = 500000
+	_assert(not bool(EstateSim.lease_landmark(st_aud, data, rv_lid, "lab")["ok"]), "Must block leasing rival-occupied landmark")
+	_assert(not bool(EstateSim.buy_landmark(st_aud, data, 14, "hq")["ok"]), "buy_landmark must reject vacant plot")
+
+	# 3. Undeveloped land_only plot does NOT upgrade HQ tier
+	st_aud.cash = 200000
+	EstateSim.buy_vacant_land(st_aud, data, 14)
+	_assert(st_aud.office_tier == 1, "Undeveloped land_only plot must not upgrade HQ tier")
+
+	# 4. Retired agency restock blocked
+	var avail0: Array = MarketSim.available_catalog(st_aud, data)
+	var pid0: int = int(avail0[0]["pid"]) if not avail0.is_empty() else 0
+	var s_ag: Dictionary = MarketSim.sign_agency(st_aud, data, pid0, 10)
+	_assert(bool(s_ag["ok"]) and not st_aud.agencies.is_empty(), "Sign starter agency failed")
+	st_aud.agencies[0]["retired"] = true
+	_assert(not bool(MarketSim.restock_agency(st_aud, pid0, 50)["ok"]), "Retired agency must not allow restock")
+
+	# 5. Zero-cost morale_proposal choice prevents <¥800 deadlock
+	st_aud.cash = 100
+	st_aud.pending_npc_event = {
+		"kind": "morale_proposal", "staff_id": -1, "staff_name": "测试员",
+		"choices": [
+			{"label": "沙龙", "action": "team_salon", "cost": 3000},
+			{"label": "慰问", "action": "personal_care", "cost": 800},
+			{"label": "免费表彰", "action": "encourage_free", "cost": 0},
+		],
+	}
+	var free_npc: Dictionary = NpcEventSim.apply_npc_choice(st_aud, 2)
+	_assert(bool(free_npc["ok"]) and st_aud.pending_npc_event.is_empty(), "morale_proposal zero-cost choice must resolve cleanly at low cash")
 
 	# Verify lawsuit resolution
 	st.active_lawsuits.append({"id": 99, "kind": "plaintiff", "opponent": "山寨公司", "reason": "抄袭代码", "claim_amount": 80000, "months_left": 2})
