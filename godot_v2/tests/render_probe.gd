@@ -174,7 +174,17 @@ func _process(_delta: float) -> bool:
 		cv9.call("focus_on_grid", 17.5, 17.5, false)
 	elif _frame == 198:
 		_save_shot("22_city_map_1998_full.png")
-		print("[PASS] Captured all 22 real OpenGL V2 5-Hub screenshots cleanly.")
+		# 23. 2022 年 AI 科创未来城全景（验证 43 年城市动态演进：高架地铁 4 号线、玻璃塔楼群、流光天际线）
+		var st10: GameState = _main.get("state")
+		st10.year = 2022
+		st10.month = 6
+		_main.call("_sync_all_views")
+		var cv10: Control = _main.get("_city_view")
+		cv10.set("cam_zoom", 0.56)
+		cv10.call("focus_on_grid", 17.5, 17.5, false)
+	elif _frame == 206:
+		_save_shot("23_city_map_2022_future.png")
+		print("[PASS] Captured all 23 real OpenGL V2 5-Hub screenshots cleanly.")
 		quit(0)
 		return true
 	return false
