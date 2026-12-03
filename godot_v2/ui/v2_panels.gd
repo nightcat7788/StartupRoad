@@ -1019,6 +1019,7 @@ static func render_staff_chat(
 static func render_rival_interact(
 	box: VBoxContainer,
 	state: GameState,
+	data: DataLoader,
 	rival_id: int,
 	on_action: Callable
 ) -> void:
@@ -1063,6 +1064,12 @@ static func render_rival_interact(
 	hv.add_child(UiWidgets.make_label("对方实力：现金 %s · 声望 %d（关系 ≥ +40 晋升战略盟友，互不发起商战偷袭）" % [
 		ThemeFactory.fmt_compact_money(int(rv.get("cash", 200000))), int(rv.get("reputation", 25))
 	], 12, ThemeFactory.COL_MUTED, true))
+	var rv_legs: Array = TalentSim.legends_for_company(state, data, rival_id)
+	if not rv_legs.is_empty():
+		var leg_names: Array = []
+		for lg in rv_legs:
+			leg_names.append("%s（%s）" % [String(lg["name"]), String(lg.get("employer_title", "核心高管"))])
+		hv.add_child(UiWidgets.make_label("麾下现役传奇名将：" + "、".join(leg_names), 12, ThemeFactory.COL_AMBER_HOVER, true))
 
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = 2

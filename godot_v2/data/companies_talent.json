@@ -253,8 +253,10 @@
       "grade": 2,
       "loyalty": 75,
       "monthly_salary": 580,
-      "free_agent": false,
-      "employer_cid": 19,
+      "free_agent": true,
+      "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "自由职业专才",
       "legendary": false,
       "appear_year": 1985
     },
@@ -269,10 +271,12 @@
       "grade": 0,
       "loyalty": 85,
       "monthly_salary": 840,
-      "free_agent": false,
-      "employer_cid": 19,
+      "free_agent": true,
+      "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "自由职业专才",
       "legendary": false,
-      "appear_year": 1986
+      "appear_year": 1987
     },
     {
       "id": 2,
@@ -287,8 +291,10 @@
       "monthly_salary": 980,
       "free_agent": false,
       "employer_cid": 19,
+      "employer_name": "金龙计算机应用公司",
+      "employer_title": "首席软件架构师",
       "legendary": true,
-      "appear_year": 1987
+      "appear_year": 1990
     },
     {
       "id": 3,
@@ -303,8 +309,10 @@
       "monthly_salary": 1020,
       "free_agent": false,
       "employer_cid": 27,
+      "employer_name": "中关村新科公司",
+      "employer_title": "硬件工程总监",
       "legendary": true,
-      "appear_year": 1987
+      "appear_year": 1994
     },
     {
       "id": 4,
@@ -318,7 +326,9 @@
       "loyalty": 99,
       "monthly_salary": 760,
       "free_agent": false,
-      "employer_cid": 28,
+      "employer_cid": 2,
+      "employer_name": "五通科技公司",
+      "employer_title": "联合创始人 · 副总裁",
       "legendary": true,
       "appear_year": 1984
     },
@@ -334,7 +344,9 @@
       "loyalty": 90,
       "monthly_salary": 780,
       "free_agent": false,
-      "employer_cid": 29,
+      "employer_cid": 2,
+      "employer_name": "五通科技公司",
+      "employer_title": "常务副总裁",
       "legendary": true,
       "appear_year": 1984
     },
@@ -350,7 +362,9 @@
       "loyalty": 89,
       "monthly_salary": 800,
       "free_agent": false,
-      "employer_cid": 30,
+      "employer_cid": 7,
+      "employer_name": "海科计算机公司",
+      "employer_title": "常务董事",
       "legendary": true,
       "appear_year": 1986
     },
@@ -367,8 +381,10 @@
       "monthly_salary": 820,
       "free_agent": false,
       "employer_cid": 31,
+      "employer_name": "金海公司",
+      "employer_title": "首席软件架构师",
       "legendary": true,
-      "appear_year": 1988
+      "appear_year": 1996
     },
     {
       "id": 8,
@@ -382,8 +398,10 @@
       "loyalty": 95,
       "monthly_salary": 800,
       "free_agent": false,
-      "employer_cid": 2,
-      "legendary": false,
+      "employer_cid": 3,
+      "employer_name": "思维发展公司",
+      "employer_title": "创始人 · 总经理",
+      "legendary": true,
       "appear_year": 1984
     },
     {
@@ -398,7 +416,9 @@
       "loyalty": 80,
       "monthly_salary": 720,
       "free_agent": false,
-      "employer_cid": 23,
+      "employer_cid": 3,
+      "employer_name": "思维发展公司",
+      "employer_title": "总工程师",
       "legendary": true,
       "appear_year": 1984
     },
@@ -414,7 +434,9 @@
       "loyalty": 88,
       "monthly_salary": 800,
       "free_agent": false,
-      "employer_cid": 24,
+      "employer_cid": 8,
+      "employer_name": "海华开发公司",
+      "employer_title": "高级副总裁",
       "legendary": true,
       "appear_year": 1986
     },
@@ -430,7 +452,9 @@
       "loyalty": 90,
       "monthly_salary": 800,
       "free_agent": false,
-      "employer_cid": 11,
+      "employer_cid": 4,
+      "employer_name": "方正园公司",
+      "employer_title": "首席科学家",
       "legendary": true,
       "appear_year": 1985
     },
@@ -447,8 +471,10 @@
       "monthly_salary": 600,
       "free_agent": false,
       "employer_cid": 12,
+      "employer_name": "中科院软体公司",
+      "employer_title": "全国渠道总监",
       "legendary": true,
-      "appear_year": 1989
+      "appear_year": 1987
     },
     {
       "id": 13,
@@ -463,8 +489,10 @@
       "monthly_salary": 560,
       "free_agent": false,
       "employer_cid": 7,
+      "employer_name": "海科计算机公司",
+      "employer_title": "首席软件架构师",
       "legendary": true,
-      "appear_year": 1990
+      "appear_year": 1988
     },
     {
       "id": 14,
@@ -479,8 +507,10 @@
       "monthly_salary": 920,
       "free_agent": false,
       "employer_cid": 8,
+      "employer_name": "海华开发公司",
+      "employer_title": "硬件工程总监",
       "legendary": true,
-      "appear_year": 1991
+      "appear_year": 1989
     },
     {
       "id": 15,
@@ -493,10 +523,12 @@
       "grade": 1,
       "loyalty": 96,
       "monthly_salary": 700,
-      "free_agent": false,
-      "employer_cid": 9,
+      "free_agent": true,
+      "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "自由职业专才",
       "legendary": false,
-      "appear_year": 1991
+      "appear_year": 1989
     },
     {
       "id": 16,
@@ -511,8 +543,10 @@
       "monthly_salary": 660,
       "free_agent": false,
       "employer_cid": 19,
+      "employer_name": "金龙计算机应用公司",
+      "employer_title": "硬件工程总监",
       "legendary": true,
-      "appear_year": 1992
+      "appear_year": 1990
     },
     {
       "id": 17,
@@ -527,8 +561,10 @@
       "monthly_salary": 540,
       "free_agent": false,
       "employer_cid": 10,
+      "employer_name": "钟声新技术公司",
+      "employer_title": "硬件工程总监",
       "legendary": true,
-      "appear_year": 1993
+      "appear_year": 1990
     },
     {
       "id": 18,
@@ -543,8 +579,10 @@
       "monthly_salary": 820,
       "free_agent": false,
       "employer_cid": 13,
+      "employer_name": "国际工程软件公司",
+      "employer_title": "全国渠道总监",
       "legendary": true,
-      "appear_year": 1994
+      "appear_year": 1991
     },
     {
       "id": 19,
@@ -557,10 +595,12 @@
       "grade": 1,
       "loyalty": 80,
       "monthly_salary": 600,
-      "free_agent": false,
-      "employer_cid": 20,
+      "free_agent": true,
+      "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "自由职业专才",
       "legendary": false,
-      "appear_year": 1995
+      "appear_year": 1991
     },
     {
       "id": 20,
@@ -573,10 +613,12 @@
       "grade": 1,
       "loyalty": 90,
       "monthly_salary": 680,
-      "free_agent": false,
-      "employer_cid": 14,
+      "free_agent": true,
+      "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "自由职业专才",
       "legendary": false,
-      "appear_year": 1995
+      "appear_year": 1993
     },
     {
       "id": 21,
@@ -591,8 +633,10 @@
       "monthly_salary": 560,
       "free_agent": false,
       "employer_cid": 13,
+      "employer_name": "国际工程软件公司",
+      "employer_title": "首席软件架构师",
       "legendary": true,
-      "appear_year": 1996
+      "appear_year": 1991
     },
     {
       "id": 22,
@@ -605,10 +649,12 @@
       "grade": 1,
       "loyalty": 91,
       "monthly_salary": 480,
-      "free_agent": false,
-      "employer_cid": 3,
+      "free_agent": true,
+      "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "自由职业专才",
       "legendary": false,
-      "appear_year": 1997
+      "appear_year": 1995
     },
     {
       "id": 23,
@@ -623,8 +669,10 @@
       "monthly_salary": 660,
       "free_agent": false,
       "employer_cid": 16,
+      "employer_name": "中国计算机服务公司北京",
+      "employer_title": "首席软件架构师",
       "legendary": true,
-      "appear_year": 1998
+      "appear_year": 1992
     },
     {
       "id": 24,
@@ -638,7 +686,9 @@
       "loyalty": 50,
       "monthly_salary": 680,
       "free_agent": false,
-      "employer_cid": 21,
+      "employer_cid": 9,
+      "employer_name": "新希望电脑公司",
+      "employer_title": "首席架构师",
       "legendary": true,
       "appear_year": 1990
     },
@@ -653,10 +703,12 @@
       "grade": 1,
       "loyalty": 92,
       "monthly_salary": 480,
-      "free_agent": false,
-      "employer_cid": 12,
+      "free_agent": true,
+      "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "自由职业专才",
       "legendary": false,
-      "appear_year": 1999
+      "appear_year": 1997
     },
     {
       "id": 26,
@@ -671,8 +723,10 @@
       "monthly_salary": 620,
       "free_agent": false,
       "employer_cid": 4,
+      "employer_name": "方正园公司",
+      "employer_title": "首席软件架构师",
       "legendary": true,
-      "appear_year": 1999
+      "appear_year": 1993
     },
     {
       "id": 27,
@@ -685,8 +739,10 @@
       "grade": 3,
       "loyalty": 70,
       "monthly_salary": 700,
-      "free_agent": true,
-      "employer_cid": 0,
+      "free_agent": false,
+      "employer_cid": 5,
+      "employer_name": "大北方电脑公司",
+      "employer_title": "技术总监",
       "legendary": true,
       "appear_year": 1984
     },
@@ -701,8 +757,10 @@
       "grade": 3,
       "loyalty": 94,
       "monthly_salary": 760,
-      "free_agent": true,
-      "employer_cid": 0,
+      "free_agent": false,
+      "employer_cid": 11,
+      "employer_name": "中科软件公司",
+      "employer_title": "总设计师",
       "legendary": true,
       "appear_year": 1988
     },
@@ -717,8 +775,10 @@
       "grade": 1,
       "loyalty": 62,
       "monthly_salary": 680,
-      "free_agent": true,
-      "employer_cid": 0,
+      "free_agent": false,
+      "employer_cid": 11,
+      "employer_name": "中科软件公司",
+      "employer_title": "研发总监",
       "legendary": true,
       "appear_year": 1992
     },
@@ -735,6 +795,8 @@
       "monthly_salary": 840,
       "free_agent": true,
       "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "自由职业专才",
       "legendary": false,
       "appear_year": 1984
     },
@@ -751,6 +813,8 @@
       "monthly_salary": 840,
       "free_agent": true,
       "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "自由职业专才",
       "legendary": false,
       "appear_year": 1984
     },
@@ -765,10 +829,12 @@
       "grade": 3,
       "loyalty": 86,
       "monthly_salary": 1040,
-      "free_agent": true,
-      "employer_cid": 0,
+      "free_agent": false,
+      "employer_cid": 6,
+      "employer_name": "通信电脑公司",
+      "employer_title": "首席软件架构师",
       "legendary": true,
-      "appear_year": 1985
+      "appear_year": 1993
     },
     {
       "id": 33,
@@ -783,6 +849,8 @@
       "monthly_salary": 640,
       "free_agent": true,
       "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "自由职业专才",
       "legendary": false,
       "appear_year": 1984
     },
@@ -797,10 +865,12 @@
       "grade": 1,
       "loyalty": 84,
       "monthly_salary": 800,
-      "free_agent": true,
-      "employer_cid": 0,
+      "free_agent": false,
+      "employer_cid": 3,
+      "employer_name": "思维发展公司",
+      "employer_title": "执行副总裁",
       "legendary": true,
-      "appear_year": 1986
+      "appear_year": 1994
     },
     {
       "id": 35,
@@ -813,10 +883,12 @@
       "grade": 2,
       "loyalty": 74,
       "monthly_salary": 740,
-      "free_agent": true,
-      "employer_cid": 0,
+      "free_agent": false,
+      "employer_cid": 7,
+      "employer_name": "海科计算机公司",
+      "employer_title": "全国渠道总监",
       "legendary": true,
-      "appear_year": 1987
+      "appear_year": 1995
     },
     {
       "id": 36,
@@ -829,10 +901,12 @@
       "grade": 0,
       "loyalty": 90,
       "monthly_salary": 760,
-      "free_agent": true,
-      "employer_cid": 0,
+      "free_agent": false,
+      "employer_cid": 8,
+      "employer_name": "海华开发公司",
+      "employer_title": "执行副总裁",
       "legendary": true,
-      "appear_year": 1988
+      "appear_year": 1995
     },
     {
       "id": 37,
@@ -847,8 +921,10 @@
       "monthly_salary": 740,
       "free_agent": true,
       "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "自由职业专才",
       "legendary": false,
-      "appear_year": 1989
+      "appear_year": 1999
     },
     {
       "id": 38,
@@ -861,10 +937,12 @@
       "grade": 1,
       "loyalty": 85,
       "monthly_salary": 780,
-      "free_agent": true,
-      "employer_cid": 0,
+      "free_agent": false,
+      "employer_cid": 10,
+      "employer_name": "钟声新技术公司",
+      "employer_title": "执行副总裁",
       "legendary": true,
-      "appear_year": 1990
+      "appear_year": 1996
     },
     {
       "id": 39,
@@ -877,10 +955,12 @@
       "grade": 2,
       "loyalty": 76,
       "monthly_salary": 680,
-      "free_agent": true,
-      "employer_cid": 0,
+      "free_agent": false,
+      "employer_cid": 17,
+      "employer_name": "九洲城计算机公司",
+      "employer_title": "全国渠道总监",
       "legendary": true,
-      "appear_year": 1991
+      "appear_year": 1997
     },
     {
       "id": 40,
@@ -893,10 +973,12 @@
       "grade": 3,
       "loyalty": 74,
       "monthly_salary": 780,
-      "free_agent": true,
-      "employer_cid": 0,
+      "free_agent": false,
+      "employer_cid": 18,
+      "employer_name": "启明星微机开发公司",
+      "employer_title": "执行副总裁",
       "legendary": true,
-      "appear_year": 1992
+      "appear_year": 1998
     },
     {
       "id": 41,
@@ -911,8 +993,10 @@
       "monthly_salary": 700,
       "free_agent": true,
       "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "自由职业专才",
       "legendary": false,
-      "appear_year": 1993
+      "appear_year": 2001
     },
     {
       "id": 42,
@@ -925,10 +1009,12 @@
       "grade": 1,
       "loyalty": 65,
       "monthly_salary": 640,
-      "free_agent": true,
-      "employer_cid": 0,
+      "free_agent": false,
+      "employer_cid": 26,
+      "employer_name": "五环计算机公司",
+      "employer_title": "全国渠道总监",
       "legendary": true,
-      "appear_year": 1994
+      "appear_year": 1998
     },
     {
       "id": 43,
@@ -943,8 +1029,10 @@
       "monthly_salary": 680,
       "free_agent": true,
       "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "自由职业专才",
       "legendary": false,
-      "appear_year": 1995
+      "appear_year": 2003
     },
     {
       "id": 44,
@@ -959,8 +1047,10 @@
       "monthly_salary": 760,
       "free_agent": true,
       "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "自由职业专才",
       "legendary": false,
-      "appear_year": 1996
+      "appear_year": 2005
     },
     {
       "id": 45,
@@ -973,10 +1063,12 @@
       "grade": 3,
       "loyalty": 63,
       "monthly_salary": 520,
-      "free_agent": true,
-      "employer_cid": 0,
+      "free_agent": false,
+      "employer_cid": 11,
+      "employer_name": "中科软件公司",
+      "employer_title": "执行副总裁",
       "legendary": true,
-      "appear_year": 1997
+      "appear_year": 1999
     },
     {
       "id": 46,
@@ -989,8 +1081,10 @@
       "grade": 2,
       "loyalty": 84,
       "monthly_salary": 560,
-      "free_agent": true,
-      "employer_cid": 0,
+      "free_agent": false,
+      "employer_cid": 6,
+      "employer_name": "通信电脑公司",
+      "employer_title": "硬件总师",
       "legendary": true,
       "appear_year": 1984
     },
@@ -1007,8 +1101,10 @@
       "monthly_salary": 620,
       "free_agent": true,
       "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "自由职业专才",
       "legendary": false,
-      "appear_year": 1998
+      "appear_year": 2007
     },
     {
       "id": 48,
@@ -1023,8 +1119,10 @@
       "monthly_salary": 520,
       "free_agent": true,
       "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "自由职业专才",
       "legendary": false,
-      "appear_year": 1999
+      "appear_year": 2009
     },
     {
       "id": 49,
@@ -1037,8 +1135,10 @@
       "grade": 1,
       "loyalty": 70,
       "monthly_salary": 500,
-      "free_agent": true,
-      "employer_cid": 0,
+      "free_agent": false,
+      "employer_cid": 17,
+      "employer_name": "九洲城计算机公司",
+      "employer_title": "硬件工程总监",
       "legendary": true,
       "appear_year": 2000
     },
@@ -1053,10 +1153,12 @@
       "grade": 3,
       "loyalty": 83,
       "monthly_salary": 540,
-      "free_agent": true,
-      "employer_cid": 0,
+      "free_agent": false,
+      "employer_cid": 18,
+      "employer_name": "启明星微机开发公司",
+      "employer_title": "全国渠道总监",
       "legendary": true,
-      "appear_year": 2001
+      "appear_year": 2000
     },
     {
       "id": 51,
@@ -1071,8 +1173,10 @@
       "monthly_salary": 560,
       "free_agent": true,
       "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "自由职业专才",
       "legendary": false,
-      "appear_year": 2002
+      "appear_year": 1984
     },
     {
       "id": 52,
@@ -1087,8 +1191,10 @@
       "monthly_salary": 540,
       "free_agent": true,
       "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "自由职业专才",
       "legendary": false,
-      "appear_year": 2003
+      "appear_year": 1984
     },
     {
       "id": 53,
@@ -1103,6 +1209,8 @@
       "monthly_salary": 480,
       "free_agent": true,
       "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "自由职业专才",
       "legendary": false,
       "appear_year": 1984
     },
@@ -1119,8 +1227,10 @@
       "monthly_salary": 520,
       "free_agent": true,
       "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "自由职业专才",
       "legendary": false,
-      "appear_year": 2004
+      "appear_year": 2011
     }
   ],
   "stocks": [

@@ -174,8 +174,8 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 					events.append({
 						"type": "talent_arrived",
 						"room": "mgmt",
-						"title": "中关村新星登场",
-						"text": "传奇人物【%s】（%s）来到海淀中关村，已现身人才市场！" % [String(t.get("name", "")), "在野可直招" if bool(t.get("free_agent", true)) else "就职于友商"],
+						"title": "中关村名将履新",
+						"text": "传奇人物【%s】正式出任【%s】%s，已录入中关村友商名将录！" % [String(t.get("name", "")), String(t.get("employer_name", "中关村科技公司")), String(t.get("employer_title", "核心高管"))],
 					})
 					leg_arrived += 1
 

@@ -535,39 +535,74 @@ def build_all():
         })
         comp_idx += 1
 
-    # 1984 首发仅放 10 位首批人物（6 位在野 + 4 位四通/联想初代元老），其余 45 位按历史年代(1985-2006)陆续登场
-    TALENT_APPEAR_OVERRIDES = {
-        27: 1984, 30: 1984, 31: 1984, 33: 1984, 46: 1984, 53: 1984, # 6 位 1984 首发在野
-        4: 1984,  5: 1984,  8: 1984,  9: 1984,                      # 4 位 1984 初代中关村元老(在职)
-        11: 1985, 6: 1986,  10: 1986,                               # 80 年代中坚泰斗
-        28: 1988,                                                   # 裘伯钧 1988 年携 WPS 之势登场
-        24: 1990,                                                   # 王志东 1990 年登场
-        29: 1992,                                                   # 雷君 1992 年南巡毕业登场
+    # 1984 首发仅放首批活跃人物：普通在野专才进海淀人才市场，传奇名将全部归属各自真实中关村公司（必须通过猎头/高薪挖角！）
+    comp_by_id = {c["id"]: c for c in companies}
+    # 经典历史人物 -> 真实归属中关村公司映射（cid 对应 companies 中的真实公司 ID）
+    LEGEND_EMPLOYER_MAP = {
+        4:  (2,  "联合创始人 · 副总裁",   1984), # 万润涛 -> 五通科技公司
+        5:  (2,  "常务副总裁",           1984), # 段永基 -> 五通科技公司
+        8:  (3,  "创始人 · 总经理",       1984), # 柳志远 -> 思维发展公司
+        9:  (3,  "总工程师",             1984), # 倪光华 -> 思维发展公司
+        11: (4,  "首席科学家",           1985), # 王先   -> 方正园公司
+        27: (5,  "技术总监",             1984), # 吴晓君 -> 大北方电脑公司
+        46: (6,  "硬件总师",             1984), # 周克   -> 通信电脑公司
+        6:  (7,  "常务董事",             1986), # 沈国钧 -> 海科计算机公司
+        10: (8,  "高级副总裁",           1986), # 张玉峰 -> 海华开发公司
+        24: (9,  "首席架构师",           1990), # 王志东 -> 新希望电脑公司
+        28: (11, "总设计师",             1988), # 裘伯钧 -> 中科软件公司
+        29: (11, "研发总监",             1992), # 雷君   -> 中科软件公司
     }
+    ROLE_TITLES = {
+        "software": "首席软件架构师",
+        "hardware": "硬件工程总监",
+        "sales": "全国渠道总监",
+        "management": "执行副总裁",
+    }
+    # 1984 首发海淀人才市场普通在野专才（覆盖软件/硬件/销售/管理，绝不含传奇大佬）
+    STARTER_MARKET_IDS = {30, 31, 33, 51, 52, 53}
     talents = []
-    extra_free_n = 0
-    extra_locked_n = 0
+    extra_market_n = 0
+    extra_legend_n = 0
     for idx, st in enumerate(raw["fixed_staff"]):
         tid = st["id"]
-        is_free = idx >= 27
-        if tid in TALENT_APPEAR_OVERRIDES:
-            ayear = TALENT_APPEAR_OVERRIDES[tid]
-        elif is_free:
-            # 剩余 22 位在野名将均匀分布在 1985–2006（每 1 年持续输送新鲜血液衔接 62 岁退休）
-            ayear = 1985 + extra_free_n
-            extra_free_n += 1
+        role_s = ROLE_NAMES[st["role"] % 4]
+        # 柳志远(8)等历史名人也强制标记为传奇名将；所有传奇人物必定供职于自己的公司，不在人才市场！
+        is_leg = (st["skill_a"] >= 88 or st["skill_b"] >= 88 or tid in LEGEND_EMPLOYER_MAP)
+        if is_leg:
+            is_free = False
+            if tid in LEGEND_EMPLOYER_MAP:
+                emp_cid, emp_title, ayear = LEGEND_EMPLOYER_MAP[tid]
+            else:
+                # 分配给对应年代的真实中关村公司，并保证登场年份 >= 所在公司创立年份
+                raw_cid = (st["company_or_slot"] % len(companies)) + 2
+                if raw_cid not in comp_by_id:
+                    raw_cid = companies[idx % len(companies)]["id"]
+                emp_cid = raw_cid
+                emp_title = ROLE_TITLES.get(role_s, "核心合伙人")
+                ayear = max(comp_by_id[emp_cid]["found_year"], 1985 + int(round(extra_legend_n * 0.7)))
+                extra_legend_n += 1
+            emp_comp = comp_by_id.get(emp_cid, companies[0])
+            emp_cid = emp_comp["id"]
+            emp_name = emp_comp["name"]
+            ayear = max(ayear, emp_comp["found_year"])
         else:
-            # 剩余 20 位在职高管分布在 1985–2000
-            ayear = 1985 + int(round(extra_locked_n * 0.8))
-            extra_locked_n += 1
+            # 普通专才全部进入海淀人才市场（分年代登场），绝不混入传奇人物
+            is_free = True
+            emp_cid = 0
+            emp_name = ""
+            emp_title = "自由职业专才"
+            if tid in STARTER_MARKET_IDS:
+                ayear = 1984
+            else:
+                ayear = 1985 + extra_market_n * 2
+                extra_market_n += 1
         talents.append({
             "id": tid, "name": clean_name(st["name"]), "gender": st["gender"], "age": st["age"],
-            "role": ROLE_NAMES[st["role"] % 4], "tech_skill": st["skill_a"], "biz_skill": st["skill_b"],
+            "role": role_s, "tech_skill": st["skill_a"], "biz_skill": st["skill_b"],
             "grade": st["grade"], "loyalty": st["loyalty"],
             "monthly_salary": max(480, int(round(st["salary"] * 4.0 / 20.0)) * 20),
-            "free_agent": is_free, "employer_cid": 0 if is_free else (st["company_or_slot"] % 30) + 2,
-            "legendary": (st["skill_a"] >= 88 or st["skill_b"] >= 88),
-            "appear_year": ayear,
+            "free_agent": is_free, "employer_cid": emp_cid, "employer_name": emp_name,
+            "employer_title": emp_title, "legendary": is_leg, "appear_year": ayear,
         })
 
     stock_names = [

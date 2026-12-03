@@ -25,6 +25,7 @@ var _drawer_body: VBoxContainer = null
 var _current_panel: String = ""
 var _current_arg: int = -1
 var _market_tab: int = 0
+var _talent_tab: int = 1
 var _rd_selected_cat: int = 0
 var _rd_focus: Array = [3, 3, 4]
 var _rd_name_edit: LineEdit = null
@@ -155,6 +156,11 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 		_newspaper_idx = 0
 		if state != null:
 			state.newspaper_unread = false
+	elif panel_id == "talent":
+		if arg >= 0 and arg <= 2:
+			_talent_tab = arg
+		elif state != null and state.staff.is_empty():
+			_talent_tab = 1
 	visible = true
 	_sync_overlay_geometry()
 	var is_drawer: bool = (panel_id == "landmark")
@@ -225,8 +231,8 @@ func refresh() -> void:
 		"talent":
 			var up_t_hdr: Dictionary = TalentSim.upcoming_talents_info(state, data)
 			var up_t_cnt: int = int(up_t_hdr.get("count", 0))
-			var tal_hdr_sub: String = "海淀招聘会每月刷新实用骨干 · 未来仍有 %d 位中关村传奇人物将从 %d 年起陆续登场" % [up_t_cnt, int(up_t_hdr.get("next_year", state.year + 1))] if up_t_cnt > 0 else "直招在野名将或高薪挖角友商核心，留意低忠诚神将及时加薪稳军心"
-			_set_modal_header("中关村人才招聘与团队管理" if state.year < 1988 else "中关村传奇人才市场与团队管理", tal_hdr_sub, "talent")
+			var tal_hdr_sub: String = "普通人才在【海淀人才市场】直招 · 传奇人物皆供职于各自公司，须在【友商名将录】重金挖角（未来仍有 %d 位陆续登场）" % up_t_cnt if up_t_cnt > 0 else "普通人才在【海淀人才市场】直招 · 传奇人物皆供职于各自中关村公司，须在【友商名将录】高薪挖角"
+			_set_modal_header("中关村人才招聘与友商名将录", tal_hdr_sub, "talent")
 			_render_talent_panel()
 		"stocks":
 			if StockSim.is_market_open(state):
@@ -260,7 +266,7 @@ func refresh() -> void:
 		"rival_interact":
 			_set_modal_header("中关村掌门登门会谈 · 商业外交谈判", "与友商掌门面对面博弈：设宴结盟、渠道联促、合法专利授权或公开叫板", "projects")
 			V2Panels.render_rival_interact(
-				_modal_body, state, _current_arg,
+				_modal_body, state, data, _current_arg,
 				func(res: Dictionary, sk: String) -> void: _notify(res, sk)
 			)
 		"era_event":
@@ -1072,6 +1078,9 @@ func _adjust_focus(idx: int, delta_v: int) -> void:
 # 4. 传奇人才市场（双栏精致人物档案卡）
 # ==============================================================================
 func _render_talent_panel() -> void:
+	var mkt_cands: Array = TalentSim.market_candidates(state, data)
+	var leg_cands: Array = TalentSim.rival_legends(state, data)
+
 	var krow: HBoxContainer = HBoxContainer.new()
 	krow.add_theme_constant_override("separation", 12)
 	_modal_body.add_child(krow)
@@ -1080,43 +1089,114 @@ func _render_talent_panel() -> void:
 	krow.add_child(UiWidgets.make_kpi_tile("研发室人数", "%d 人" % int(TalentSim.room_power(state, "lab")["count"]), ThemeFactory.COL_TEXT))
 	krow.add_child(UiWidgets.make_kpi_tile("销售部人数", "%d 人" % int(TalentSim.room_power(state, "sales")["count"]), ThemeFactory.COL_GREEN_DARK))
 
-	_modal_body.add_child(UiWidgets.make_section_header("在职核心团队", "忠诚度低于 60 的传奇高能人才容易被中关村友商盯上，建议及时加薪留人"))
-	if state.staff.is_empty():
-		var e: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
-		_modal_body.add_child(e)
-		e.add_child(UiWidgets.make_label("当前尚未招募员工，请从下方中关村名人库签下首批研发与销售核心！", 13, ThemeFactory.COL_MUTED))
+	# 三分流页签：在职团队 | 海淀人才市场（直招普通人才）| 友商名将录（各公司传奇大佬·挖角）
+	var tabs: HBoxContainer = HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	_modal_body.add_child(tabs)
+	var tab_defs: Array = [
+		{"idx": 0, "lbl": "在职核心团队 (%d)" % state.staff.size()},
+		{"idx": 1, "lbl": "海淀人才市场 · 直招 (%d)" % (state.generic_candidates.size() + mkt_cands.size())},
+		{"idx": 2, "lbl": "友商名将录 · 挖角 (%d)" % leg_cands.size()},
+	]
+	for td in tab_defs:
+		var tb: Button = Button.new()
+		tb.text = String(td["lbl"])
+		var tidx: int = int(td["idx"])
+		ThemeFactory.style_pill_tab(tb, _talent_tab == tidx)
+		tb.pressed.connect(func() -> void:
+			_talent_tab = tidx
+			sfx_requested.emit("click")
+			refresh()
+		)
+		tabs.add_child(tb)
+
+	if _talent_tab == 0:
+		_modal_body.add_child(UiWidgets.make_section_header("在职核心团队", "忠诚度低于 60 的高能人才容易被友商反挖，建议定期谈心或加薪；年满 62 岁将光荣退休"))
+		if state.staff.is_empty():
+			var e: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
+			_modal_body.add_child(e)
+			var eh: HBoxContainer = HBoxContainer.new()
+			eh.add_theme_constant_override("separation", 12)
+			e.add_child(eh)
+			var el: Label = UiWidgets.make_label("当前尚未招募员工，请先前往【海淀人才市场】签下首批研发与销售骨干！", 13, ThemeFactory.COL_MUTED)
+			el.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			eh.add_child(el)
+			var b_go_m: Button = Button.new()
+			b_go_m.text = "前往海淀人才市场 →"
+			ThemeFactory.style_accent_button(b_go_m, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
+			b_go_m.pressed.connect(func() -> void:
+				_talent_tab = 1
+				refresh()
+			)
+			eh.add_child(b_go_m)
+		else:
+			var g1: GridContainer = GridContainer.new()
+			g1.columns = 2
+			g1.add_theme_constant_override("h_separation", 12)
+			g1.add_theme_constant_override("v_separation", 12)
+			_modal_body.add_child(g1)
+			for m in state.staff:
+				g1.add_child(_build_talent_card(m, true))
+	elif _talent_tab == 1:
+		# 海淀人才市场：只放普通招聘会 + 非传奇自由专才（绝不出现传奇大佬！）
+		if not state.generic_candidates.is_empty():
+			_modal_body.add_child(UiWidgets.make_section_header("本月海淀人才招聘会（高忠诚 · 低月薪实用骨干）", "每月自动刷新 4 名高校应届与中关村实干老兵，性价比极高、绝不轻易跳槽"))
+			var g_gen: GridContainer = GridContainer.new()
+			g_gen.columns = 2
+			g_gen.add_theme_constant_override("h_separation", 12)
+			g_gen.add_theme_constant_override("v_separation", 10)
+			_modal_body.add_child(g_gen)
+			for gc in state.generic_candidates:
+				g_gen.add_child(_build_talent_card(gc, false))
+
+		if not mkt_cands.is_empty():
+			_modal_body.add_child(UiWidgets.make_section_header("中关村在野专才（直接签约）", "具备较强实战经验的自由工程师与销售专才，支付 1 倍月薪即可直接入职"))
+			var g_mk: GridContainer = GridContainer.new()
+			g_mk.columns = 2
+			g_mk.add_theme_constant_override("h_separation", 12)
+			g_mk.add_theme_constant_override("v_separation", 10)
+			_modal_body.add_child(g_mk)
+			for i in range(mini(10, mkt_cands.size())):
+				g_mk.add_child(_build_talent_card(mkt_cands[i], false))
+
+		var tip_c: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_AMBER_SOFT)
+		_modal_body.add_child(tip_c)
+		var tip_h: HBoxContainer = HBoxContainer.new()
+		tip_h.add_theme_constant_override("separation", 10)
+		tip_c.add_child(tip_h)
+		var tip_l: Label = UiWidgets.make_label("中关村传奇人物（如万润涛、柳志远、倪光华、王先、裘伯钧、雷君等）皆供职于各自科技公司，不在普通人才市场！", 12, ThemeFactory.COL_TEXT_SUB, true)
+		tip_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tip_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tip_h.add_child(tip_l)
+		var b_go_l: Button = Button.new()
+		b_go_l.text = "查看友商名将录 (%d) →" % leg_cands.size()
+		ThemeFactory.style_accent_button(b_go_l, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
+		b_go_l.pressed.connect(func() -> void:
+			_talent_tab = 2
+			refresh()
+		)
+		tip_h.add_child(b_go_l)
 	else:
-		var g1: GridContainer = GridContainer.new()
-		g1.columns = 2
-		g1.add_theme_constant_override("h_separation", 12)
-		g1.add_theme_constant_override("v_separation", 12)
-		_modal_body.add_child(g1)
-		for m in state.staff:
-			g1.add_child(_build_talent_card(m, true))
-
-	# 本月海淀人才招聘会（还原 DOS 52 人 LOW 高忠诚低月薪实用骨干池）
-	if not state.generic_candidates.is_empty():
-		_modal_body.add_child(UiWidgets.make_section_header("本月海淀人才招聘会（高忠诚 · 低月薪实用骨干）", "每月自动刷新 4 名高校应届与中关村实干老兵，性价比极高、绝不轻易跳槽"))
-		var g_gen: GridContainer = GridContainer.new()
-		g_gen.columns = 2
-		g_gen.add_theme_constant_override("h_separation", 12)
-		g_gen.add_theme_constant_override("v_separation", 10)
-		_modal_body.add_child(g_gen)
-		for gc in state.generic_candidates:
-			g_gen.add_child(_build_talent_card(gc, false))
-
-	var up_tal: Dictionary = TalentSim.upcoming_talents_info(state, data)
-	var up_cnt: int = int(up_tal.get("count", 0))
-	var tal_sub: String = "在野名人可直接签约；友商高管需 6 倍月薪挖角 · 未来仍有 %d 位传奇精英将从 %d 年起陆续登场！" % [up_cnt, int(up_tal.get("next_year", state.year + 1))] if up_cnt > 0 else "全 55 位中关村传奇人物均已登场 · 留意高能神将忠诚度及时加薪稳军心"
-	_modal_body.add_child(UiWidgets.make_section_header("中关村传奇人才榜（当前年代已登场）", tal_sub))
-	var g2: GridContainer = GridContainer.new()
-	g2.columns = 2
-	g2.add_theme_constant_override("h_separation", 12)
-	g2.add_theme_constant_override("v_separation", 12)
-	_modal_body.add_child(g2)
-	var cands: Array = TalentSim.available_candidates(state, data)
-	for i in range(mini(16, cands.size())):
-		g2.add_child(_build_talent_card(cands[i], false))
+		# 友商名将录：所有在职传奇人物（均标注各自所在真实公司 + 声望门槛 + 挖角掉好感）
+		var up_tal: Dictionary = TalentSim.upcoming_talents_info(state, data)
+		var up_cnt: int = int(up_tal.get("count", 0))
+		var leg_sub: String = "声望 ≥ %d（或商战【猎头渗透】免门槛享 5 折）可付 8 倍月薪违约金挖角，挖走后与对方公司关系 -18%s" % [
+			TalentSim.POACH_MIN_REP,
+			" · 未来仍有 %d 位名将从 %d 年起陆续履新" % [up_cnt, int(up_tal.get("next_year", state.year + 1))] if up_cnt > 0 else ""
+		]
+		_modal_body.add_child(UiWidgets.make_section_header("中关村友商在职传奇名将录（共 %d 位现役）" % leg_cands.size(), leg_sub))
+		if leg_cands.is_empty():
+			var ec: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
+			_modal_body.add_child(ec)
+			ec.add_child(UiWidgets.make_label("当前年代所有已履新传奇名将均已为您效力！", 13, ThemeFactory.COL_MUTED))
+		else:
+			var g2: GridContainer = GridContainer.new()
+			g2.columns = 2
+			g2.add_theme_constant_override("h_separation", 12)
+			g2.add_theme_constant_override("v_separation", 12)
+			_modal_body.add_child(g2)
+			for i in range(mini(16, leg_cands.size())):
+				g2.add_child(_build_talent_card(leg_cands[i], false))
 
 
 func _build_talent_card(m: Dictionary, is_hired: bool) -> PanelContainer:
@@ -1143,12 +1223,23 @@ func _build_talent_card(m: Dictionary, is_hired: bool) -> PanelContainer:
 	nb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(nb)
 	nb.add_child(UiWidgets.make_label("%s（%d岁）" % [String(m["name"]), int(m.get("age", 28))], 15, ThemeFactory.COL_TEXT, true))
-	var sub_txt: String = String(TalentSim.ROOM_LABELS.get(String(m.get("room", "lab")), "研发室")) if is_hired else ("招聘会直招 · 高忠诚" if bool(m.get("is_generic", false)) else ("在野名将 · 可直招" if bool(m.get("free_agent", true)) else "友商在职 · 需挖角"))
-	nb.add_child(UiWidgets.make_label("%s · 月薪 ¥%d" % [sub_txt, int(m.get("monthly_salary", 600))], 12, ThemeFactory.COL_MUTED))
+	var emp_nm: String = String(m.get("employer_name", ""))
+	var emp_tl: String = String(m.get("employer_title", "核心高管"))
+	var sub_txt: String = String(TalentSim.ROOM_LABELS.get(String(m.get("room", "lab")), "研发室")) if is_hired else (
+		"招聘会直招 · 高忠诚" if bool(m.get("is_generic", false)) else (
+			"在野专才 · 可直招" if bool(m.get("free_agent", true)) else "现任：%s · %s" % [emp_nm if not emp_nm.is_empty() else "中关村友商", emp_tl]
+		)
+	)
+	nb.add_child(UiWidgets.make_label("%s · 月薪 ¥%d" % [sub_txt, int(m.get("monthly_salary", 600))], 12, ThemeFactory.COL_RED_DARK if (not is_hired and not bool(m.get("free_agent", true))) else ThemeFactory.COL_MUTED, not is_hired and not bool(m.get("free_agent", true))))
 	nb.add_child(UiWidgets.make_label(NpcEventSim.personality_tag(m), 11, ThemeFactory.COL_PRIMARY if not is_leg else ThemeFactory.COL_AMBER_HOVER, true))
 
 	if is_leg:
-		top.add_child(UiWidgets.make_badge("传奇名将", ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
+		if not is_hired and bool(m.get("poach_discounted", false)):
+			top.add_child(UiWidgets.make_badge("5折渗透", ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
+		elif not is_hired and not emp_nm.is_empty():
+			top.add_child(UiWidgets.make_badge("友商名将", ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_RED_DARK))
+		else:
+			top.add_child(UiWidgets.make_badge("传奇名将", ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
 
 	vb.add_child(UiWidgets.make_stat_bar("技术研发", int(m.get("tech_skill", 70)), 100, ThemeFactory.COL_PRIMARY))
 	vb.add_child(UiWidgets.make_stat_bar("商务营销", int(m.get("biz_skill", 70)), 100, ThemeFactory.COL_GREEN_DARK))
@@ -1176,15 +1267,22 @@ func _build_talent_card(m: Dictionary, is_hired: bool) -> PanelContainer:
 	else:
 		var is_gen: bool = bool(m.get("is_generic", false))
 		var is_free: bool = bool(m.get("free_agent", true))
-		var fee: int = int(m.get("monthly_salary", 600)) if (is_free or is_gen) else int(m.get("poach_fee", 3600))
+		var fee: int = int(m.get("monthly_salary", 600)) if (is_free or is_gen) else int(m.get("poach_fee", 4800))
+		var min_r: int = int(m.get("min_rep", 0))
+		var rep_locked: bool = (not is_free and not is_gen and state.reputation < min_r)
+		var verb_s: String = "招入" if (is_free or is_gen) else "挖入"
 		var b_lab: Button = Button.new()
-		b_lab.text = "招入研发 (%s)" % ThemeFactory.fmt_compact_money(fee)
-		ThemeFactory.style_accent_button(b_lab, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
+		b_lab.text = ("需声望%d/猎头渗透" % min_r) if rep_locked else "%s研发 (%s)" % [verb_s, ThemeFactory.fmt_compact_money(fee)]
+		b_lab.disabled = rep_locked
+		if not rep_locked:
+			ThemeFactory.style_accent_button(b_lab, ThemeFactory.COL_AMBER_HOVER if not is_free else ThemeFactory.COL_PRIMARY, ThemeFactory.COL_AMBER if not is_free else ThemeFactory.COL_PRIMARY_HOVER)
 		b_lab.pressed.connect(func() -> void: _notify(NpcEventSim.hire_generic_candidate(state, tid, "lab") if is_gen else TalentSim.hire_talent(state, data, tid, "lab")))
 		brow.add_child(b_lab)
 		var b_sal: Button = Button.new()
-		b_sal.text = "招入销售"
-		ThemeFactory.style_accent_button(b_sal, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
+		b_sal.text = "%s销售" % verb_s
+		b_sal.disabled = rep_locked
+		if not rep_locked:
+			ThemeFactory.style_accent_button(b_sal, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
 		b_sal.pressed.connect(func() -> void: _notify(NpcEventSim.hire_generic_candidate(state, tid, "sales") if is_gen else TalentSim.hire_talent(state, data, tid, "sales")))
 		brow.add_child(b_sal)
 	return card

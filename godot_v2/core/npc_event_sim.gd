@@ -370,8 +370,11 @@ static func hire_generic_candidate(state: GameState, cand_id: int, room: String 
 		}
 		state.staff.append(member)
 		state.generic_candidates.remove_at(i)
+		var rd_hint: String = ""
+		if room == "lab" and ProgressionSim.unlock_feature(state, "research"):
+			rd_hint = " 顶部【研发中心】同步解锁！"
 		EstateSim.refresh_office_tier(state)
-		return {"ok": true, "msg": "招聘会录用 %s（月薪 ¥%d · 忠诚 %d）加入%s！" % [String(member["name"]), sal, int(member["loyalty"]), String(TalentSim.ROOM_LABELS.get(room, room))], "member": member}
+		return {"ok": true, "msg": "招聘会录用 %s（月薪 ¥%d · 忠诚 %d）加入%s！%s" % [String(member["name"]), sal, int(member["loyalty"]), String(TalentSim.ROOM_LABELS.get(room, room)), rd_hint], "member": member}
 	return {"ok": false, "msg": "该应聘者已离场。"}
 
 

@@ -56,7 +56,8 @@ func _process(_delta: float) -> bool:
 		_main.call("_open_ui_panel", "market")
 	elif _frame == 64:
 		_save_shot("07_market_catalog.png")
-		_main.call("_open_ui_panel", "talent")
+		# 08 展示【友商名将录 · 挖角】页签（清晰展示每位传奇大佬供职于各自真实公司，不在普通人才市场）
+		_main.call("_open_ui_panel", "talent", 2)
 	elif _frame == 74:
 		_save_shot("08_talent_portraits.png")
 		# 09 展示 1984 银行信贷中心（股市筹建中历史预告），或 1991 开市后股市终端；这里展示 1991 刚开市首批 6 股 + IPO 预告

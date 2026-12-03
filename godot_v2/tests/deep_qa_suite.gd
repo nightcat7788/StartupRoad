@@ -139,23 +139,36 @@ func _test_exploit_and_boundary_guards(data: DataLoader) -> void:
 		var m_high: Dictionary = MarketSim.settle_monthly_market(st_high, data, rng_b, [])
 		_assert(int(m_high["units"]) < int(m_low["units"]), "Exploit Guard: high own-product price MUST reduce demand units (%d vs %d)" % [int(m_high["units"]), int(m_low["units"])])
 
-	# 6. 传奇人才反复解聘重雇刷声望漏洞防护
-	var st_rep: GameState = TurnEngine.create_new_game(data, "heir", "声望防刷测试", 505)
-	var free_leg_id: int = -1
-	for c in TalentSim.available_candidates(st_rep, data):
-		if bool(c.get("free_agent", false)) and bool(c.get("legendary", false)):
-			free_leg_id = int(c["id"])
-			break
-	_assert(free_leg_id >= 0, "Found free legendary candidate for rep-farm check")
-	if free_leg_id >= 0:
-		var rep0: int = st_rep.reputation
-		TalentSim.hire_talent(st_rep, data, free_leg_id, "lab")
-		var rep1: int = st_rep.reputation
-		_assert(rep1 == mini(100, rep0 + 3), "Hiring legendary grants +3 rep initially")
-		for _k in range(5):
-			TalentSim.fire_talent(st_rep, free_leg_id)
-			TalentSim.hire_talent(st_rep, data, free_leg_id, "lab")
-		_assert(st_rep.reputation <= rep1, "Exploit Guard: fire+rehire legendary loop MUST NOT farm reputation (rep=%d vs initial=%d)" % [st_rep.reputation, rep1])
+	# 6. 传奇人才必须归属各自公司（绝不在人才市场）+ 声望门槛 + 挖角扣友商关系 + 反复解聘防刷声望漏洞防护
+	var st_rep: GameState = TurnEngine.create_new_game(data, "speculator", "声望防刷测试", 505)
+	var mkt_list: Array = TalentSim.market_candidates(st_rep, data)
+	var has_leg_in_mkt: bool = false
+	for mc in mkt_list:
+		if bool(mc.get("legendary", false)):
+			has_leg_in_mkt = true
+	_assert(not has_leg_in_mkt and mkt_list.size() >= 4, "Company Legends Rule: ZERO legendary figures appear in ordinary Talent Market")
+	var rival_legs: Array = TalentSim.rival_legends(st_rep, data)
+	_assert(not rival_legs.is_empty() and not String(rival_legs[0].get("employer_name", "")).is_empty(), "Company Legends Rule: legends belong to real Zhongguancun companies")
+	var leg0_id: int = int(rival_legs[0]["id"])
+	var leg0_cid: int = int(rival_legs[0]["employer_cid"])
+	# 开局声望 14 < 20，未经猎头渗透不可直接挖角大厂传奇
+	_assert(not bool(TalentSim.hire_talent(st_rep, data, leg0_id, "lab")["ok"]), "Company Legends Guard: low rep (14 < 20) cannot poach company legend without headhunter spy")
+	st_rep.reputation = 25
+	st_rep.cash = 200000
+	var rep0: int = st_rep.reputation
+	var poach_ok: Dictionary = TalentSim.hire_talent(st_rep, data, leg0_id, "lab")
+	_assert(bool(poach_ok["ok"]), "Company Legends: high rep (25) can poach rival company legend")
+	var rep1: int = st_rep.reputation
+	_assert(rep1 == mini(100, rep0 + 3), "Hiring legendary grants +3 rep initially")
+	var emp_rel_after: int = 0
+	for rv_chk in st_rep.rivals:
+		if int(rv_chk.get("id", -1)) == leg0_cid:
+			emp_rel_after = int(rv_chk.get("relation", 0))
+	_assert(emp_rel_after <= -18, "Company Legends Diplomacy: poaching drops employer company relation by -18 (got %d)" % emp_rel_after)
+	for _k in range(5):
+		TalentSim.fire_talent(st_rep, leg0_id)
+		TalentSim.hire_talent(st_rep, data, leg0_id, "lab")
+	_assert(st_rep.reputation <= rep1, "Exploit Guard: fire+rehire legendary loop MUST NOT farm reputation (rep=%d vs initial=%d)" % [st_rep.reputation, rep1])
 
 	# 7. 代理到期自动清理对应僵尸订单
 	var st_ag: GameState = TurnEngine.create_new_game(data, "speculator", "代理订单清理测试", 606)
@@ -286,7 +299,7 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 	# 1b. 完整渐进解锁时间轴校验（地标分期竣工、人才逐年登场、赛道分代开放、1990开市/1992 IPO）
 	_assert(not ProgressionSim.is_unlocked(st, "research") and not ProgressionSim.is_unlocked(st, "factory") and not ProgressionSim.is_unlocked(st, "rivalry"), "Progressive Init: R&D, Factory & Rivalry start hidden in 1984-01")
 	_assert(OperationsSim.available_categories(st, data).size() == 3, "Progressive Init: only 3 classic categories unlocked at 1984-01")
-	_assert(TalentSim.available_candidates(st, data).size() == 10, "Progressive Init: only 10 founding talents present at 1984-01")
+	_assert(TalentSim.market_candidates(st, data).size() == 6 and TalentSim.rival_legends(st, data).size() == 6, "Progressive Init: 1984-01 has 6 market specialists & 6 company-employed founding legends")
 	_assert(not bool(EstateSim.lease_landmark(st, data, 12, "store")["ok"]), "Progressive Init: 1996 TDK Plaza blocked in 1984")
 	var st_tl: GameState = TurnEngine.create_new_game(data, "heir", "时间轴验证", 198499)
 	st_tl.year = 1987
