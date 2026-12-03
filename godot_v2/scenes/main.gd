@@ -380,7 +380,7 @@ func _build_game_layer() -> void:
 	_game_layer.add_child(top_margin)
 
 	var top_row: HBoxContainer = HBoxContainer.new()
-	top_row.add_theme_constant_override("separation", 12)
+	top_row.add_theme_constant_override("separation", 8)
 	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_margin.add_child(top_row)
 
@@ -410,7 +410,7 @@ func _build_game_layer() -> void:
 	stat_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_GLASS, ThemeFactory.COL_BORDER_LIGHT, 14, 1, 18, 8, 8))
 	top_row.add_child(stat_pill)
 	var shb: HBoxContainer = HBoxContainer.new()
-	shb.add_theme_constant_override("separation", 14)
+	shb.add_theme_constant_override("separation", 10)
 	shb.alignment = BoxContainer.ALIGNMENT_CENTER
 	stat_pill.add_child(shb)
 
@@ -441,7 +441,7 @@ func _build_game_layer() -> void:
 	sw_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_GLASS, ThemeFactory.COL_BORDER_LIGHT, 22, 1, 6, 5, 8))
 	top_row.add_child(sw_pill)
 	var swh: HBoxContainer = HBoxContainer.new()
-	swh.add_theme_constant_override("separation", 3)
+	swh.add_theme_constant_override("separation", 2)
 	sw_pill.add_child(swh)
 
 	_btn_city = UiWidgets.make_icon_button("地图", "estate")
@@ -890,7 +890,8 @@ func _sync_all_views() -> void:
 	var law_open: bool = ProgressionSim.is_unlocked(state, "espionage_law")
 	var stk_open: bool = StockSim.is_market_open(state)
 
-	_btn_market.text = "卖场代理(%d)" % state.pending_orders.size() if not state.pending_orders.is_empty() else "卖场代理"
+	var mkt_lbl: String = "卖场" if fac_open else "卖场·代理"
+	_btn_market.text = "卖场(%d)" % state.pending_orders.size() if not state.pending_orders.is_empty() else mkt_lbl
 	if _btn_research != null:
 		_btn_research.visible = rd_open
 		_btn_research.text = "研发(%d)" % state.active_projects.size() if not state.active_projects.is_empty() else "研发中心"

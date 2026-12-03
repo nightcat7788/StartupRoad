@@ -442,77 +442,128 @@ def build_all():
         })
     (OUT_DATA / "catalog_products.json").write_text(json.dumps({"products": catalog}, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # 4. city_map.json
-    mm = (DOS_DIR / "MAP.MSK").read_bytes()[4:]
-    cols, rows = 26, 32
-    cells, origin_offices, origin_factories = [], [], []
-    for r in range(rows):
-        row_arr = []
-        for c in range(cols):
-            bid, _own, sub = struct.unpack_from("<HHH", mm, (r * cols + c) * 6)
-            row_arr.append([bid, sub])
-            if sub == 0:
-                if 11 <= bid <= 28: origin_offices.append((c, r, bid))
-                elif 1 <= bid <= 4: origin_factories.append((c, r, bid))
-        cells.append(row_arr)
+    # 4. city_map.json —— 全新重构 24×24 中关村 2.0 科学规划沙盘（四大功能区 + 零死胡同主干环路 + 14 座独立临街大地标）
+    cols, rows = 24, 24
+    # bid 编码约定：
+    # 32=绿地草坪, 31=生态湖泊水面, 41=南北向柏油大道, 42=东西向柏油大道, 53=十字/T字斑马线路口,
+    # 59=中关村双螺旋标志雕塑广场, 61=商办低矮配套街区, 62=高校/科研园区低层建筑, 63=工业仓储配套低层, 64=商业小铺与步行广场
+    # 1..4=工业基地地标, 11..28=写字楼/卖场/科研地标
+    cells = [[[32, 0] for _ in range(cols)] for _ in range(rows)]
+
+    # 4a. 三纵三横核心主干道（col 5, 11, 17 & row 5, 11, 17）+ 环区连通辅路，组成零死胡同闭环路网
+    v_roads = {5, 11, 17}
+    h_roads = {5, 11, 17}
+    for r in range(1, rows - 1):
+        for c in v_roads:
+            cells[r][c] = [41, 0]
+    for c in range(1, cols - 1):
+        for r in h_roads:
+            cells[r][c] = [42, 0]
+    # 外环连通线段（连接 5..17，彻底消除死胡同让车流顺畅循环）
+    for c in range(5, 18):
+        cells[1][c] = [42, 0]
+        cells[22][c] = [42, 0]
+    for r in range(5, 18):
+        cells[r][1] = [41, 0]
+        cells[r][22] = [41, 0]
+    # 所有道路交汇点设为斑马线路口 (53)
+    for r in range(1, rows - 1):
+        for c in range(1, cols - 1):
+            if cells[r][c][0] in (41, 42):
+                has_v = (r > 0 and cells[r - 1][c][0] in (41, 42, 53)) or (r < rows - 1 and cells[r + 1][c][0] in (41, 42, 53))
+                has_h = (c > 0 and cells[r][c - 1][0] in (41, 42, 53)) or (c < cols - 1 and cells[r][c + 1][0] in (41, 42, 53))
+                if has_v and has_h:
+                    cells[r][c] = [53, 0]
+
+    # 4b. 两处生态水系公园：西北角海淀公园湖区 & 东北角未名学府湖区
+    for r in range(1, 5):
+        for c in range(1, 5):
+            if (c, r) in ((2, 2), (3, 2), (2, 3), (3, 3), (3, 4)):
+                cells[r][c] = [31, 0]
+    for r in range(1, 5):
+        for c in range(18, 23):
+            if (c, r) in ((19, 2), (20, 2), (21, 2), (20, 3), (21, 3)):
+                cells[r][c] = [31, 0]
+
+    # 4c. 标志性中关村「生命」双螺旋雕塑广场（位于中关村大街×白颐南路黄金路口东北角 10,16，前景开阔 100% 无遮挡！）
+    cells[16][10] = [59, 0]
 
     block_defs = {}
     for b in raw["blocks_36"]:
         bid = b["block_id"]
-        kind = "factory" if b["type"] == 0 else ("office" if b["type"] == 1 else ("road" if bid in (41, 42) else ("empty" if bid == 32 else ("park" if bid in (31, 33, 34, 35) else "landmark"))))
+        kind = "factory" if b["type"] == 0 else ("office" if b["type"] == 1 else ("road" if bid in (41, 42, 53) else ("empty" if bid == 32 else ("park" if bid in (31, 33, 34, 35) else "landmark"))))
         block_defs[str(bid)] = {
-            "block_id": bid, "width": b["width"], "height": b["height"], "kind": kind,
+            "block_id": bid, "width": 2 if (1 <= bid <= 28) else b["width"], "height": 2 if (1 <= bid <= 28) else b["height"], "kind": kind,
             "area": b["area_or_val"], "capacity": b["capacity"],
             "monthly_rent": max(1200, b["rent"] * 3) if b["rent"] > 0 else 0,
             "buy_price": max(40000, b["buy_price"] * 45) if b["buy_price"] > 0 else 0,
             "floors": b["floors"],
         }
+    for ctx_bid, ctx_kind in [(61, "context_cbd"), (62, "context_rd"), (63, "context_factory"), (64, "context_mall")]:
+        block_defs[str(ctx_bid)] = {"block_id": ctx_bid, "width": 1, "height": 1, "kind": ctx_kind, "area": 1, "capacity": 0, "monthly_rent": 0, "buy_price": 0, "floors": 3}
 
-    # 为 14 座经典地标赋予严格符合现实逻辑的土地用途规划、楼层、租金/买断价梯度与分期竣工年份
-    # zone_type: "factory"(工业制造基地) | "mall"(商业卖场用地) | "rd_office"(科研办公写字楼) | "mixed"(综合商办)
-    # 1984开局 6 座老楼 -> 1987(+2) -> 1990(+2) -> 1993(+2) -> 1996(+2)，还原中关村城市天际线渐进拔地而起
-    LANDMARK_SPECS = {
-        0:  ("mall",      "商业卖场用地", 12, 4600, 380000, 240, 48,  1984), # 中华商业楼
-        1:  ("mixed",     "综合商办写字楼", 8,  1800, 160000, 85,  24,  1984), # 刘氏写字楼（起步初创点）
-        2:  ("factory",   "工业制造基地", 4,  2600, 210000, 0,   42,  1984), # 华成无线电产业基地
-        3:  ("rd_office", "科研办公写字楼", 18, 4200, 360000, 0,   95,  1984), # 中国软件大厦
-        4:  ("mixed",     "综合商办写字楼", 20, 5200, 460000, 195, 100, 1987), # 长成企业大厦
-        5:  ("mixed",     "综合商办写字楼", 14, 3400, 290000, 145, 72,  1984), # 中关村鹏程写字楼
-        6:  ("mall",      "商业卖场用地", 17, 5800, 510000, 285, 85,  1990), # 中关村188大楼
-        7:  ("mall",      "商业卖场用地", 24, 6800, 620000, 320, 120, 1993), # 综合商厦
-        8:  ("mixed",     "综合商办写字楼", 16, 4000, 340000, 165, 80,  1984), # 大众楼
-        9:  ("rd_office", "科研办公写字楼", 22, 4800, 420000, 0,   125, 1987), # 科研综合楼
-        10: ("mixed",     "综合商办写字楼", 22, 6200, 560000, 230, 110, 1993), # 国际大厦
-        11: ("mall",      "商业卖场用地", 25, 7200, 660000, 340, 125, 1996), # 腾飞广场
-        12: ("mall",      "商业卖场用地", 26, 7600, 700000, 360, 130, 1996), # TDK广场
-        13: ("factory",   "工业制造基地", 5,  3800, 300000, 0,   60,  1990), # 华峰生产基地
+    # 14 座经典地标精准落位于四大功能超级街区（每座占独立临街 2×2 大地块，任意两座间距 ≥6 格，绝无遮挡！）
+    # (col, row, bid, zone_type, zone_label, district, floors, mrent, bprice, scap, stcap, open_year)
+    LANDMARK_MASTER = {
+        # 🛍️ 东南核心商业卖场区（中关村电子卖场金三角）
+        0:  (13, 13, 14, "mall",      "商业卖场用地", "mall_zone",       12, 4600, 380000, 240, 48,  1984), # 中华商业楼
+        6:  (13, 19, 17, "mall",      "商业卖场用地", "mall_zone",       17, 5800, 510000, 285, 85,  1990), # 中关村188大楼
+        7:  (19, 13, 24, "mall",      "商业卖场用地", "mall_zone",       24, 6800, 620000, 320, 120, 1993), # 综合商厦
+        11: (19, 19, 26, "mall",      "商业卖场用地", "mall_zone",       25, 7200, 660000, 340, 125, 1996), # 腾飞广场
+        12: (13, 7,  28, "mall",      "商业卖场用地", "mall_zone",       26, 7600, 700000, 360, 130, 1996), # TDK广场
+        # 🔬 东北学院路科研软件园区（毗邻高校与未名湖）
+        3:  (13, 2,  22, "rd_office", "科研办公写字楼", "rd_zone",        18, 4200, 360000, 0,   95,  1984), # 中国软件大厦
+        9:  (19, 7,  23, "rd_office", "科研办公写字楼", "rd_zone",        22, 4800, 420000, 0,   125, 1987), # 科研综合楼
+        # 🏢 中央海淀创业商办大道（居中辐射全城）
+        1:  (7,  7,  12, "mixed",     "综合商办写字楼", "cbd_zone",        8, 1800, 160000, 85,  24,  1984), # 刘氏写字楼（起步 HQ）
+        5:  (7,  13, 15, "mixed",     "综合商办写字楼", "cbd_zone",       14, 3400, 290000, 145, 72,  1984), # 中关村鹏程写字楼
+        8:  (7,  19, 16, "mixed",     "综合商办写字楼", "cbd_zone",       16, 4000, 340000, 165, 80,  1984), # 大众楼
+        4:  (7,  2,  21, "mixed",     "综合商办写字楼", "cbd_zone",       20, 5200, 460000, 195, 100, 1987), # 长成企业大厦
+        10: (2,  7,  25, "mixed",     "综合商办写字楼", "cbd_zone",       22, 6200, 560000, 230, 110, 1993), # 国际大厦
+        # 🏭 西侧海淀电子工业制造基地（与商业/科研区严格隔离）
+        2:  (2,  13, 2,  "factory",   "工业制造基地", "industrial_zone",  4, 2600, 210000, 0,   42,  1984), # 华成无线电产业基地
+        13: (2,  19, 3,  "factory",   "工业制造基地", "industrial_zone",  5, 3800, 300000, 0,   60,  1990), # 华峰生产基地
     }
 
-    used_anchors, landmarks = set(), []
+    landmarks = []
+    occupied_lm_cells = set()
     for bldg in raw["buildings"]:
         lid = bldg["id"]
-        spec = LANDMARK_SPECS.get(lid, ("mixed", "综合商办写字楼", 12, 3200, 280000, 140, 60, 1984))
-        ztype, zlabel, flr, mrent, bprice, scap, stcap, oyear = spec
-        want_bid = bldg["block_id"]
-        pref_pool = origin_factories if ztype == "factory" else origin_offices
-        picked = next(((c, r, bid) for c, r, bid in pref_pool if bid == want_bid and (c, r) not in used_anchors), None)
-        if not picked:
-            picked = next(((c, r, bid) for c, r, bid in pref_pool if (c, r) not in used_anchors), None)
-        if not picked:
-            all_anchors = origin_offices + origin_factories
-            picked = next(((c, r, bid) for c, r, bid in all_anchors if (c, r) not in used_anchors), None)
-        if picked:
-            used_anchors.add((picked[0], picked[1]))
-            bdef = block_defs.get(str(picked[2]), {})
-            f_cap = (480 if lid == 2 else 680) if ztype == "factory" else 0
-            landmarks.append({
-                "id": lid, "name": bldg["name"], "col": picked[0], "row": picked[1],
-                "block_id": picked[2], "width": bdef.get("width", 2), "height": bdef.get("height", 2),
-                "zone_type": ztype, "zone_label": zlabel, "floors": flr,
-                "staff_capacity": stcap, "store_capacity": scap, "factory_capacity": f_cap,
-                "monthly_rent": mrent, "buy_price": bprice, "open_year": oyear,
-                "prestige": min(96, 35 + flr * 2),
-            })
+        spec = LANDMARK_MASTER.get(lid)
+        if not spec:
+            continue
+        lc, lr, lbid, ztype, zlabel, dist, flr, mrent, bprice, scap, stcap, oyear = spec
+        # 写入 2×2 地标占位（左上角 sub=0，其余 3 格 sub=1）
+        for dr in range(2):
+            for dc in range(2):
+                cells[lr + dr][lc + dc] = [lbid, 0 if (dr == 0 and dc == 0) else 1]
+                occupied_lm_cells.add((lc + dc, lr + dr))
+        f_cap = (480 if lid == 2 else 680) if ztype == "factory" else 0
+        landmarks.append({
+            "id": lid, "name": bldg["name"], "col": lc, "row": lr,
+            "block_id": lbid, "width": 2, "height": 2,
+            "zone_type": ztype, "zone_label": zlabel, "district": dist, "floors": flr,
+            "staff_capacity": stcap, "store_capacity": scap, "factory_capacity": f_cap,
+            "monthly_rent": mrent, "buy_price": bprice, "open_year": oyear,
+            "prestige": min(96, 35 + flr * 2),
+        })
+
+    # 4d. 在各超级街区的非地标空闲格点缀雅致低矮街区配套建筑（绝不放置假摩天楼混淆视听！）
+    # 每个街区留出临街绿化带与小广场，仅在指定位置放 1×1 低层街区建筑
+    CONTEXT_SLOTS = [
+        # 西区工业配套低层厂房/仓库 (63)
+        (2, 16, 63), (4, 15, 63), (2, 22, 63), (4, 21, 63),
+        # 海淀商办大道低层社区/院落 (61)
+        (9, 4, 61), (6, 9, 61), (9, 15, 61), (6, 16, 61), (9, 21, 61), (2, 10, 61),
+        # 学院路科研园低层实验楼/图书馆 (62)
+        (16, 3, 62), (18, 9, 62), (21, 9, 62), (19, 4, 62),
+        # 东南商业卖场区临街数码小铺 (64)
+        (16, 9, 64), (16, 15, 64), (12, 15, 64), (21, 15, 64), (16, 21, 64), (21, 21, 64),
+    ]
+    for cc, cr, cbid in CONTEXT_SLOTS:
+        if 0 <= cc < cols and 0 <= cr < rows and cells[cr][cc][0] == 32 and (cc, cr) not in occupied_lm_cells:
+            cells[cr][cc] = [cbid, 0]
+
     (OUT_DATA / "city_map.json").write_text(json.dumps({"cols": cols, "rows": rows, "blocks": block_defs, "landmarks": landmarks, "grid": cells}, ensure_ascii=False), encoding="utf-8")
 
     # 5. companies_talent.json（对手分批创立、人才按真实辈分逐年登场、股票 1990 年底起分批 IPO 挂牌）

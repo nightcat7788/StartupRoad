@@ -159,7 +159,18 @@ func _process(_delta: float) -> bool:
 		_main.call("_open_ui_panel", "factory")
 	elif _frame == 190:
 		_save_shot("21_factory_oem_hub.png")
-		print("[PASS] Captured all 21 real OpenGL V2 5-Hub screenshots cleanly.")
+		# 22. 1998 年全城 14 地标全部竣工的 24x24 四大功能区全景天际线
+		_main.get("_panels").call("close_panel")
+		var st9: GameState = _main.get("state")
+		st9.year = 1998
+		st9.month = 6
+		_main.call("_switch_main_view", "city")
+		var cv9: Control = _main.get("_city_view")
+		cv9.set("cam_zoom", 0.72)
+		cv9.call("focus_on_grid", 11.5, 11.5, false)
+	elif _frame == 198:
+		_save_shot("22_city_map_1998_full.png")
+		print("[PASS] Captured all 22 real OpenGL V2 5-Hub screenshots cleanly.")
 		quit(0)
 		return true
 	return false

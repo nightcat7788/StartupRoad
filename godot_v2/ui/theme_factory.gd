@@ -135,29 +135,37 @@ static func get_staff_portrait(member: Dictionary) -> Texture2D:
 
 
 static func get_building_tex_for_landmark(lm: Dictionary) -> Texture2D:
-	var nm: String = String(lm.get("name", ""))
-	var bid: int = int(lm.get("block_id", 22))
 	var lid: int = int(lm.get("id", 0))
-	if "生产基地" in nm or "无线电" in nm or (bid >= 1 and bid <= 4):
-		return _load_art("buildings/bldg_factory.png")
-	if "科研" in nm or "学院" in nm or "中科" in nm:
-		return _load_art("buildings/bldg_university.png")
-	if "腾飞" in nm or "未来" in nm:
-		return _load_art("buildings/bldg_ai_campus.png")
-	if "国际" in nm:
-		return _load_art("buildings/bldg_twintower.png")
-	if "信息" in nm or "金融" in nm or "兴海" in nm:
-		return _load_art("buildings/bldg_bank_hq.png")
-	if "软件" in nm:
-		return _load_art("buildings/bldg_software.png")
-	if "中华" in nm or "188" in nm or "电子" in nm:
-		return _load_art("buildings/bldg_electronics_mart.png")
-	if "TDK" in nm or "商厦" in nm:
-		return _load_art("buildings/bldg_plaza.png")
-	if "刘氏" in nm or "大众" in nm or bid <= 15:
-		return _load_art("buildings/bldg_shop.png")
-	var pool: Array = ["bldg_office", "bldg_bank_hq", "bldg_lab", "bldg_electronics_mart"]
-	return _load_art("buildings/%s.png" % String(pool[lid % pool.size()]))
+	match lid:
+		0:
+			return _load_art("buildings/bldg_v2_mall_flagship.png")   # 中华商业楼 (12F 商业卖场)
+		1:
+			return _load_art("buildings/bldg_v2_startup_hq.png")      # 刘氏写字楼 (8F 1984起步总部)
+		2:
+			return _load_art("buildings/bldg_v2_factory_campus.png")  # 华成无线电产业基地 (4F 电子工厂)
+		3:
+			return _load_art("buildings/bldg_v2_rd_tower.png")        # 中国软件大厦 (18F 科研软件园)
+		4:
+			return _load_art("buildings/bldg_bank_hq.png")            # 长成企业大厦 (20F 企业总部)
+		5:
+			return _load_art("buildings/bldg_office.png")             # 中关村鹏程写字楼 (14F 商办)
+		6:
+			return _load_art("buildings/bldg_electronics_mart.png")   # 中关村188大楼 (17F 电子卖场)
+		7:
+			return _load_art("buildings/bldg_plaza.png")              # 综合商厦 (24F 大型电子商城)
+		8:
+			return _load_art("buildings/bldg_shop.png")               # 大众楼 (16F 综合商办)
+		9:
+			return _load_art("buildings/bldg_university.png")         # 科研综合楼 (22F 科研院所)
+		10:
+			return _load_art("buildings/bldg_twintower.png")          # 国际大厦 (22F 涉外甲级总部)
+		11:
+			return _load_art("buildings/bldg_ai_campus.png")          # 腾飞广场 (25F 旗舰商业综合体)
+		12:
+			return _load_art("buildings/bldg_plaza.png")              # TDK广场 (26F 核心主轴地标)
+		13:
+			return _load_art("buildings/bldg_factory.png")            # 华峰生产基地 (5F 大型制造基地)
+	return _load_art("buildings/bldg_v2_startup_hq.png")
 
 
 static func get_building_tex_for_block(bid: int, variant_seed: int = 0) -> Texture2D:
