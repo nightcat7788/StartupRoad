@@ -44,7 +44,35 @@ static func make_icon_button(label_text: String, icon_name: String, min_w: float
 	if tex != null:
 		b.icon = tex
 		b.add_theme_constant_override("h_separation", 7)
+	attach_button_juice(b)
 	return b
+
+
+static func attach_button_juice(b: Button) -> void:
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.mouse_entered.connect(func() -> void:
+		if b.disabled:
+			return
+		b.pivot_offset = b.size * 0.5
+		var tw: Tween = b.create_tween()
+		tw.tween_property(b, "scale", Vector2(GameFeelConfig.BUTTON_HOVER_SCALE, GameFeelConfig.BUTTON_HOVER_SCALE), 0.09).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	)
+	b.mouse_exited.connect(func() -> void:
+		b.pivot_offset = b.size * 0.5
+		var tw: Tween = b.create_tween()
+		tw.tween_property(b, "scale", Vector2.ONE, 0.10).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	)
+	b.button_down.connect(func() -> void:
+		if b.disabled:
+			return
+		b.pivot_offset = b.size * 0.5
+		b.scale = Vector2(GameFeelConfig.BUTTON_PRESS_SCALE, GameFeelConfig.BUTTON_PRESS_SCALE)
+	)
+	b.button_up.connect(func() -> void:
+		b.pivot_offset = b.size * 0.5
+		var tw: Tween = b.create_tween()
+		tw.tween_property(b, "scale", Vector2.ONE, 0.11).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	)
 
 
 static func make_section_header(title: String, subtitle: String = "") -> VBoxContainer:
@@ -119,8 +147,11 @@ static func make_product_thumb(category_id: int, sz: int = 58, bg: Color = Theme
 
 static func animate_fade_in(ctrl: Control) -> void:
 	ctrl.modulate.a = 0.0
-	var tw: Tween = ctrl.create_tween()
-	tw.tween_property(ctrl, "modulate:a", 1.0, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	ctrl.pivot_offset = ctrl.size * 0.5
+	ctrl.scale = Vector2(GameFeelConfig.MODAL_START_SCALE, GameFeelConfig.MODAL_START_SCALE)
+	var tw: Tween = ctrl.create_tween().set_parallel(true)
+	tw.tween_property(ctrl, "modulate:a", 1.0, GameFeelConfig.MODAL_POP_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ctrl, "scale", Vector2.ONE, GameFeelConfig.MODAL_POP_DURATION).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 # 12 个月收支与净变动可视化柱状+折线图表（完整支持正负零基线）

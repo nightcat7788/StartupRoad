@@ -147,8 +147,9 @@ func _draw() -> void:
 	}
 
 	# 悬停房间高亮发光描边（平时保持通透展示精美原画！）
+	var rd_open: bool = ProgressionSim.is_unlocked(state, "research")
 	var zone_meta: Dictionary = {
-		"lab": {"title": "研发实验室", "accent": ThemeFactory.COL_PRIMARY, "sub": "在研 %d 项 · %d 工程师" % [state.active_projects.size(), _staff_in_room("lab").size()]},
+		"lab": {"title": "研发实验室", "accent": ThemeFactory.COL_PRIMARY if rd_open else ThemeFactory.COL_MUTED, "sub": ("在研 %d 项 · %d 工程师" % [state.active_projects.size(), _staff_in_room("lab").size()]) if rd_open else "待筹建 · 招研发员或4月解锁"},
 		"sales": {"title": "销售展厅与专卖柜", "accent": ThemeFactory.COL_GREEN_DARK, "sub": "在售 %d 款 · 待签单 %d" % [state.agencies.size() + state.own_products.size(), state.pending_orders.size()]},
 		"mgmt": {"title": "人才协同区", "accent": ThemeFactory.COL_PURPLE, "sub": "团队 %d / %d 工位" % [state.staff.size(), EstateSim.total_staff_capacity(state)]},
 		"boss": {"title": "总裁室与财务", "accent": ThemeFactory.COL_AMBER_HOVER, "sub": "净资产 %s" % ThemeFactory.fmt_compact_money(state.net_worth(data))},
@@ -184,7 +185,9 @@ func _draw() -> void:
 
 	var lab_staff: Array = _staff_in_room("lab")
 	for i in range(mini(4, lab_staff.size())):
-		_draw_staff_portrait_badge(Vector2(lab_r.position.x + 275 + float(i) * 96, lab_r.end.y - 120), lab_staff[i], font, bold_font, "攻坚中" if not state.active_projects.is_empty() else "待命")
+		var ls_m: Dictionary = lab_staff[i]
+		var ls_txt: String = "★ 合伙人攻坚" if (int(ls_m.get("affection", 40)) >= 80 and not state.active_projects.is_empty()) else (("架构攻坚" if i % 2 == 0 else "模块调试") if not state.active_projects.is_empty() else "待命进修")
+		_draw_staff_portrait_badge(Vector2(lab_r.position.x + 275 + float(i) * 96, lab_r.end.y - 120), ls_m, font, bold_font, ls_txt)
 
 	# 4. 销售展厅真实在售产品缩略图陈列 + 销售员工真人头像气泡
 	var sales_r: Rect2 = _zone_rects["sales"]
@@ -207,7 +210,9 @@ func _draw() -> void:
 
 	var sales_staff: Array = _staff_in_room("sales")
 	for i in range(mini(3, sales_staff.size())):
-		_draw_staff_portrait_badge(Vector2(sales_r.position.x + 216 + float(i) * 108, sales_r.end.y - 88), sales_staff[i], font, bold_font, "热销签单")
+		var ss_m: Dictionary = sales_staff[i]
+		var ss_txt: String = "大单洽谈!" if not state.pending_orders.is_empty() else ("★ 渠道合伙人" if int(ss_m.get("affection", 40)) >= 80 else "柜台热销")
+		_draw_staff_portrait_badge(Vector2(sales_r.position.x + 216 + float(i) * 108, sales_r.end.y - 88), ss_m, font, bold_font, ss_txt)
 
 	# 5. 人才区管理员工真人头像
 	var mgmt_r: Rect2 = _zone_rects["mgmt"]
@@ -265,8 +270,11 @@ func _draw_staff_portrait_badge(pos: Vector2, member: Dictionary, font: Font, bo
 	var loy: int = int(member.get("loyalty", 80))
 	var border_c: Color = ThemeFactory.COL_AMBER if is_hov else (ThemeFactory.COL_RED if loy < 60 else (ThemeFactory.COL_AMBER if (is_leg or is_partner) else ThemeFactory.COL_PRIMARY))
 
-	# 高清人物肖像徽章（46×46，支持点击直接一对一交谈）
+	# 高清人物肖像徽章（46×46，支持点击直接一对一交谈；悬停附加呼吸外光环提示可交互）
 	var av_r: Rect2 = Rect2(p.x - 23, p.y - 23, 46, 46)
+	if is_hov:
+		var glow_r: float = 28.0 + sin(_anim_t * 6.0) * 2.0
+		draw_circle(p, glow_r, Color(ThemeFactory.COL_AMBER.r, ThemeFactory.COL_AMBER.g, ThemeFactory.COL_AMBER.b, 0.24))
 	draw_style_box(ThemeFactory.make_box(Color.WHITE, border_c, 12, 3 if is_hov else 2, 0, 0, 8 if is_hov else 6), av_r.grow(2.0))
 	var tex: Texture2D = ThemeFactory.get_staff_portrait(member)
 	if tex != null:

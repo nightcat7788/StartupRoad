@@ -20,6 +20,7 @@ var _hovered_landmark_id: int = -1
 var _selected_landmark_id: int = -1
 var _landmark_rects: Dictionary = {}
 var _floaters: Array = []
+var _particles: Array = []
 var _cars: Array = []
 var _road_cells: Dictionary = {}
 var _road_adj: Dictionary = {}
@@ -254,7 +255,23 @@ func focus_on_grid(col: float, row: float, smooth: bool = true) -> void:
 
 func clear_floaters() -> void:
 	_floaters.clear()
+	_particles.clear()
 	queue_redraw()
+
+
+func spawn_burst_at_iso(iso_pos: Vector2, col: Color, count: int = GameFeelConfig.MAP_BURST_MEDIUM) -> void:
+	for i in range(count):
+		var ang: float = (TAU * float(i) / float(maxi(1, count))) + _car_rng.randf_range(-0.22, 0.22)
+		var spd: float = _car_rng.randf_range(38.0, 96.0)
+		_particles.append({
+			"iso": iso_pos,
+			"off": Vector2(0.0, -48.0),
+			"vel": Vector2(cos(ang) * spd, sin(ang) * spd * 0.55 - _car_rng.randf_range(28.0, 62.0)),
+			"col": col.lightened(_car_rng.randf_range(0.0, 0.28)),
+			"sz": _car_rng.randf_range(2.2, 4.2),
+			"age": 0.0,
+			"ttl": _car_rng.randf_range(0.55, 0.95),
+		})
 
 
 func spawn_turn_floaters(events: Array) -> void:
@@ -262,17 +279,22 @@ func spawn_turn_floaters(events: Array) -> void:
 	if state == null or state.owned_sites.is_empty():
 		return
 	var hq: Dictionary = state.owned_sites[0]
-	var base_iso: Vector2 = _grid_to_iso(float(hq.get("col", 13)), float(hq.get("row", 12)))
+	var base_iso: Vector2 = _grid_to_iso(float(hq.get("col", 7)) + 0.5, float(hq.get("row", 7)) + 0.5)
 	var idx: int = 0
 	for ev in events:
 		var t: String = String(ev.get("type", ""))
 		if t == "store_sales":
 			var amt: int = int(ev.get("amount", 0))
 			_floaters.append({"iso": base_iso, "dy": -128.0 - float(idx) * 34.0, "text": "+%s 门店回款" % ThemeFactory.fmt_money(amt), "color": ThemeFactory.COL_GREEN_DARK, "age": 0.0, "ttl": 2.1})
+			if amt >= 35000:
+				spawn_burst_at_iso(base_iso, ThemeFactory.COL_GREEN, GameFeelConfig.MAP_BURST_SMALL)
 			idx += 1
 		elif t == "research_completed":
 			_floaters.append({"iso": base_iso, "dy": -128.0 - float(idx) * 34.0, "text": "自研上市 · %s" % String(ev.get("title", "")), "color": ThemeFactory.COL_PRIMARY, "age": 0.0, "ttl": 2.4})
+			spawn_burst_at_iso(base_iso, ThemeFactory.COL_PRIMARY, GameFeelConfig.MAP_BURST_MEDIUM)
 			idx += 1
+		elif t in ["milestone_reached", "feature_unlocked", "annual_award"]:
+			spawn_burst_at_iso(base_iso, ThemeFactory.COL_AMBER, GameFeelConfig.MAP_BURST_HEAVY)
 		elif t == "fixed_expense":
 			var amt2: int = int(ev.get("amount", 0))
 			if amt2 < 0:
@@ -317,6 +339,16 @@ func _process(delta: float) -> void:
 			if float(f["age"]) < float(f["ttl"]):
 				alive.append(f)
 		_floaters = alive
+	if not _particles.is_empty():
+		var alive_p: Array = []
+		for pt in _particles:
+			pt["age"] = float(pt["age"]) + delta
+			if float(pt["age"]) < float(pt["ttl"]):
+				var vel: Vector2 = pt["vel"]
+				pt["off"] = (pt["off"] as Vector2) + vel * delta
+				pt["vel"] = vel + Vector2(0.0, 140.0) * delta
+				alive_p.append(pt)
+		_particles = alive_p
 	if visible:
 		queue_redraw()
 
@@ -614,10 +646,11 @@ func _draw() -> void:
 		var floor_scale: float = clampf(0.84 + float(int(lm.get("floors", 12))) * 0.014, 0.88, 1.22) if is_lm else 1.0
 		var sprite_sz: float = (132.0 if bid == 59 else (136.0 * floor_scale if is_lm else 66.0)) * cam_zoom
 		if tex != null:
-			# 柔影接地垫
-			draw_circle(scr + Vector2(3.0 * cam_zoom, 5.0 * cam_zoom), sprite_sz * 0.30, Color(0.06, 0.14, 0.24, 0.15))
-			var dst_r: Rect2 = Rect2(scr.x - sprite_sz * 0.5, scr.y - sprite_sz * 0.78 + fh * 0.30, sprite_sz, sprite_sz)
-			var mod_c: Color = Color(1.12, 1.12, 1.12, 1.0) if (is_hov or is_sel) else Color.WHITE
+			# 柔影接地垫 + 悬停微抬升手感反馈（per game-feel-craft）
+			var lift_y: float = -GameFeelConfig.MAP_HOVER_LIFT_PX * cam_zoom if (is_lm and (is_hov or is_sel)) else 0.0
+			draw_circle(scr + Vector2(3.0 * cam_zoom, 5.0 * cam_zoom), sprite_sz * 0.30, Color(0.06, 0.14, 0.24, 0.18 if (is_hov or is_sel) else 0.15))
+			var dst_r: Rect2 = Rect2(scr.x - sprite_sz * 0.5, scr.y - sprite_sz * 0.78 + fh * 0.30 + lift_y, sprite_sz, sprite_sz)
+			var mod_c: Color = Color(1.10, 1.10, 1.10, 1.0) if (is_hov or is_sel) else Color.WHITE
 			draw_texture_rect(tex, dst_r, false, mod_c)
 		else:
 			var h_px: float = (20.0 + float(floors) * 3.6) * cam_zoom
@@ -749,6 +782,13 @@ func _draw() -> void:
 			var hrv: Dictionary = RivalAiSim.get_rival_site(state, _hovered_landmark_id) if state != null else {}
 			var cta_s: String = "点击管理已入驻据点 →" if not hown.is_empty() else ("劲敌驻扎：%s · 点击入驻/收购 →" % String(hrv.get("rival_name", "")) if not hrv.is_empty() else "点击查看入驻 / 买断方案 →")
 			draw_string(bold_font, card_r.position + Vector2(14, 88), cta_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#BE123C") if (hown.is_empty() and not hrv.is_empty()) else ThemeFactory.COL_PRIMARY)
+
+	# Pass 5b: 庆典与升级粒子烟花（零场景树节点开销，柔和重力抛物线）
+	for pt in _particles:
+		var pa: float = clampf(1.0 - float(pt["age"]) / maxf(0.01, float(pt["ttl"])), 0.0, 1.0)
+		var pp: Vector2 = _iso_to_screen(pt["iso"]) + (pt["off"] as Vector2) * cam_zoom
+		var pc: Color = pt["col"]
+		draw_circle(pp, float(pt["sz"]) * cam_zoom * (0.6 + pa * 0.6), Color(pc.r, pc.g, pc.b, pa))
 
 	# Pass 5: 月度飘字胶囊（按序号保留独立垂直通道，彻底消除顶部钳制叠加）
 	for fi in range(_floaters.size()):
@@ -883,11 +923,12 @@ func _draw_construction_site(base_c: float, base_r: float, highlight: bool) -> v
 	_draw_iso_diamond(ctr, fw * 0.84, fh * 0.84, Color("#E5DDD0"), Color("#CBD5E1"))
 	# 混凝土基座
 	_draw_iso_box(base_c, base_r, 0.56, 0.56, 0.0, 4.5 * cam_zoom, Color("#CBD5E1"), Color("#94A3B8"), Color("#64748B"))
-	# 黄色迷你施工塔吊（立柱 + 吊臂 + 配重 + 吊钩）
+	# 黄色迷你施工塔吊（立柱 + 缓慢旋转摆动的吊臂 + 配重 + 吊钩）
+	var sway: float = sin(_anim_t * 0.75 + base_c * 0.7 + base_r * 0.5)
 	var mast_b: Vector2 = _iso_to_screen(_grid_to_iso(base_c - 0.18, base_r - 0.18)) + Vector2(0.0, -4.5 * cam_zoom)
 	var mast_t: Vector2 = mast_b + Vector2(0.0, -34.0 * cam_zoom)
-	var jib_f: Vector2 = mast_t + Vector2(28.0 * cam_zoom, 8.0 * cam_zoom)
-	var jib_b: Vector2 = mast_t + Vector2(-12.0 * cam_zoom, -3.5 * cam_zoom)
+	var jib_f: Vector2 = mast_t + Vector2((26.0 + sway * 5.0) * cam_zoom, (7.0 - sway * 3.0) * cam_zoom)
+	var jib_b: Vector2 = mast_t + Vector2((-11.0 - sway * 2.0) * cam_zoom, (-3.0 + sway * 1.2) * cam_zoom)
 	var crane_col: Color = Color("#F59E0B")
 	var crane_dark: Color = Color("#B45309")
 	draw_line(mast_b, mast_t, crane_dark, maxf(2.0, 3.0 * cam_zoom))

@@ -42,6 +42,13 @@ var _guide_box: VBoxContainer = null
 var _toast_panel: PanelContainer = null
 var _toast_lbl: Label = null
 var _toast_timer: float = 0.0
+var _banner_panel: PanelContainer = null
+var _banner_title: Label = null
+var _banner_sub: Label = null
+var _banner_timer: float = 0.0
+var _displayed_cash: int = 0
+var _cash_initialized: bool = false
+var _cash_tween: Tween = null
 var _company_input: LineEdit = null
 var _btn_load_start: Button = null
 var _protag_cards: Dictionary = {}
@@ -56,6 +63,7 @@ func _ready() -> void:
 	_build_start_screen()
 	_build_intro_overlay()
 	_build_toast()
+	_build_milestone_banner()
 	_show_start_screen()
 	if _should_auto_play_intro():
 		_mark_intro_seen()
@@ -67,6 +75,10 @@ func _process(delta: float) -> void:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0 and _toast_panel != null:
 			_toast_panel.visible = false
+	if _banner_timer > 0.0:
+		_banner_timer -= delta
+		if _banner_timer <= 0.0 and _banner_panel != null:
+			_banner_panel.visible = false
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -689,6 +701,71 @@ func _show_toast(msg: String) -> void:
 	UiWidgets.animate_fade_in(_toast_panel)
 
 
+func _build_milestone_banner() -> void:
+	var b_layer: CanvasLayer = CanvasLayer.new()
+	b_layer.layer = 15
+	add_child(b_layer)
+
+	var wrap: CenterContainer = CenterContainer.new()
+	wrap.anchor_left = 0.0
+	wrap.anchor_right = 1.0
+	wrap.anchor_top = 0.0
+	wrap.offset_top = 114
+	wrap.offset_bottom = 178
+	wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b_layer.add_child(wrap)
+
+	_banner_panel = PanelContainer.new()
+	_banner_panel.visible = false
+	_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banner_panel.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.08, 0.13, 0.24, 0.94), ThemeFactory.COL_AMBER, 16, 2, 22, 10, 14))
+	wrap.add_child(_banner_panel)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 2)
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banner_panel.add_child(vb)
+
+	_banner_title = UiWidgets.make_label("", 15, Color("#FDE68A"), true)
+	_banner_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(_banner_title)
+	_banner_sub = UiWidgets.make_label("", 12, Color("#E2E8F0"))
+	_banner_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(_banner_sub)
+
+
+func _show_milestone_banner(title_txt: String, sub_txt: String) -> void:
+	if _banner_panel == null or (_panels != null and _panels.visible):
+		return
+	_banner_title.text = "★ " + title_txt
+	_banner_sub.text = sub_txt
+	_banner_panel.visible = true
+	_banner_timer = GameFeelConfig.MILESTONE_BANNER_DURATION
+	UiWidgets.animate_fade_in(_banner_panel)
+
+
+func _animate_cash_display(target_cash: int, instant: bool = false) -> void:
+	if _lbl_cash == null:
+		return
+	if instant or not _cash_initialized or DisplayServer.get_name() == "headless":
+		_displayed_cash = target_cash
+		_cash_initialized = true
+		_lbl_cash.text = ThemeFactory.fmt_money(_displayed_cash)
+		return
+	if _displayed_cash == target_cash:
+		return
+	if _cash_tween != null and _cash_tween.is_valid():
+		_cash_tween.kill()
+	var start_v: int = _displayed_cash
+	_cash_tween = create_tween()
+	_cash_tween.tween_method(func(v: int) -> void:
+		_displayed_cash = v
+		if _lbl_cash != null:
+			_lbl_cash.text = ThemeFactory.fmt_money(v)
+	, start_v, target_cash, GameFeelConfig.CASH_ROLL_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
 func _on_start_new_game() -> void:
 	var cname: String = _company_input.text.strip_edges() if _company_input != null else "华德科技公司"
 	state = TurnEngine.create_new_game(data, selected_protagonist, cname, Time.get_ticks_msec())
@@ -717,6 +794,7 @@ func _on_save_game() -> void:
 func _enter_game() -> void:
 	_start_screen.visible = false
 	_game_layer.visible = true
+	_cash_initialized = false
 	_city_view.bind(data, state)
 	_office_view.bind(data, state)
 	_panels.bind(data, state)
@@ -772,16 +850,29 @@ func _on_advance_month() -> void:
 	_city_view.spawn_turn_floaters(events)
 	_office_view.spawn_turn_floaters(events)
 
+	var has_unlock: bool = false
 	var has_fanfare: bool = false
 	var has_alert: bool = false
+	var banner_ev: Dictionary = {}
 	for ev in events:
 		var et: String = String(ev.get("type", ""))
-		if et in ["research_completed", "milestone_reached", "era_complete", "feature_unlocked"]:
+		if et in ["feature_unlocked", "landmark_opened"]:
+			has_unlock = true
+			if banner_ev.is_empty():
+				banner_ev = ev
+		elif et in ["research_completed", "milestone_reached", "era_complete", "annual_award"]:
 			has_fanfare = true
+			if banner_ev.is_empty():
+				banner_ev = ev
 		elif et in ["lawsuit_alert", "spy_hit", "staff_left", "bankrupt"]:
 			has_alert = true
 	if _audio != null:
-		_audio.play_sfx("fanfare" if has_fanfare else ("alert" if has_alert else "advance"))
+		_audio.play_sfx("unlock" if has_unlock else ("fanfare" if has_fanfare else ("alert" if has_alert else "advance")))
+	if _lbl_date != null:
+		_lbl_date.pivot_offset = _lbl_date.size * 0.5
+		var dtw: Tween = _lbl_date.create_tween()
+		dtw.tween_property(_lbl_date, "scale", Vector2(1.06, 1.06), 0.08)
+		dtw.tween_property(_lbl_date, "scale", Vector2.ONE, 0.12)
 
 	if state.bankrupt or state.completed_43_years or state.retired:
 		_open_ui_panel("ending")
@@ -792,6 +883,8 @@ func _on_advance_month() -> void:
 	if not state.pending_npc_event.is_empty():
 		_open_ui_panel("npc_event")
 		return
+	if not banner_ev.is_empty():
+		_show_milestone_banner(String(banner_ev.get("title", "重大喜讯")), String(banner_ev.get("text", "")))
 
 	var sum: Dictionary = state.last_month_summary
 	var net_v: int = int(sum.get("net_delta", 0))
@@ -873,7 +966,7 @@ func _sync_all_views() -> void:
 		_lbl_rank_badge.text = "#1 榜首" if prk == 1 else "#%d/%d" % [prk, tot_co]
 	_lbl_era.text = state.era_label()
 	_lbl_date.text = state.date_string()
-	_lbl_cash.text = ThemeFactory.fmt_money(state.cash)
+	_animate_cash_display(state.cash)
 	if not state.last_month_summary.is_empty():
 		var nd: int = int(state.last_month_summary.get("net_delta", 0))
 		_lbl_net_delta.text = "(%s%s)" % ["+" if nd >= 0 else "", ThemeFactory.fmt_compact_money(nd)]

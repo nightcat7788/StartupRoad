@@ -8,10 +8,13 @@ var muted: bool = false
 var bgm_muted: bool = false
 var current_era: String = "1980s"
 
-var _sfx_player: AudioStreamPlayer = null
+var _sfx_players: Array = []
+var _sfx_cursor: int = 0
 var _bgm_player: AudioStreamPlayer = null
+var _bgm_duck_tween: Tween = null
 var _sfx_cache: Dictionary = {}
 var _bgm_cache: Dictionary = {}
+var _sfx_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 # 四大时代原创五声/科技旋律循环（Hz）
 const ERA_THEMES: Dictionary = {
@@ -45,12 +48,15 @@ const ERA_THEMES: Dictionary = {
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	_sfx_player = AudioStreamPlayer.new()
-	_sfx_player.volume_db = -10.0
-	add_child(_sfx_player)
+	_sfx_rng.randomize()
+	for _i in range(2):
+		var sp: AudioStreamPlayer = AudioStreamPlayer.new()
+		sp.volume_db = GameFeelConfig.SFX_BASE_DB
+		add_child(sp)
+		_sfx_players.append(sp)
 
 	_bgm_player = AudioStreamPlayer.new()
-	_bgm_player.volume_db = -20.0
+	_bgm_player.volume_db = GameFeelConfig.BGM_BASE_DB
 	add_child(_bgm_player)
 	_sync_bgm_playback()
 
@@ -65,12 +71,16 @@ func _notification(what: int) -> void:
 
 
 func _shutdown_audio() -> void:
+	if _bgm_duck_tween != null and _bgm_duck_tween.is_valid():
+		_bgm_duck_tween.kill()
 	if _bgm_player != null:
 		_bgm_player.stop()
 		_bgm_player.stream = null
-	if _sfx_player != null:
-		_sfx_player.stop()
-		_sfx_player.stream = null
+	for sp in _sfx_players:
+		var p: AudioStreamPlayer = sp
+		if p != null:
+			p.stop()
+			p.stream = null
 
 
 func set_era_year(year: int) -> void:
@@ -111,13 +121,35 @@ func toggle_bgm() -> bool:
 
 
 func play_sfx(kind: String) -> void:
-	if muted or _sfx_player == null or DisplayServer.get_name() == "headless":
+	if muted or _sfx_players.is_empty() or DisplayServer.get_name() == "headless":
 		return
 	var stream: AudioStreamWAV = _get_sfx_wav(kind)
 	if stream == null:
 		return
-	_sfx_player.stream = stream
-	_sfx_player.play()
+	var sp: AudioStreamPlayer = _sfx_players[_sfx_cursor % _sfx_players.size()]
+	_sfx_cursor += 1
+	sp.stream = stream
+	# 轻度音高随机扰动让高频点击/结算听感自然不机械
+	if kind in ["click", "cash", "advance", "hover"]:
+		sp.pitch_scale = 1.0 + _sfx_rng.randf_range(-GameFeelConfig.SFX_PITCH_JITTER, GameFeelConfig.SFX_PITCH_JITTER)
+	else:
+		sp.pitch_scale = 1.0
+	sp.volume_db = GameFeelConfig.SFX_BASE_DB - (6.0 if kind == "hover" else 0.0)
+	sp.play()
+	# 重磅喜讯/解锁/警报时动态压低 BGM（Ducking -5.5dB），确保提示音清脆突出
+	if kind in ["fanfare", "unlock", "alert"]:
+		_duck_bgm()
+
+
+func _duck_bgm() -> void:
+	if _bgm_player == null or not _bgm_player.playing:
+		return
+	if _bgm_duck_tween != null and _bgm_duck_tween.is_valid():
+		_bgm_duck_tween.kill()
+	_bgm_player.volume_db = GameFeelConfig.BGM_DUCK_DB
+	_bgm_duck_tween = create_tween()
+	_bgm_duck_tween.tween_interval(GameFeelConfig.BGM_DUCK_HOLD_SEC)
+	_bgm_duck_tween.tween_property(_bgm_player, "volume_db", GameFeelConfig.BGM_BASE_DB, GameFeelConfig.BGM_DUCK_RESTORE_SEC)
 
 
 func _sync_bgm_playback(force_switch: bool = false) -> void:
@@ -140,15 +172,19 @@ func _get_sfx_wav(kind: String) -> AudioStreamWAV:
 	var notes: Array = []
 	match kind:
 		"click":
-			notes = [[660.0, 0.035, 0.28]]
+			notes = [[680.0, 0.032, 0.26]]
+		"hover":
+			notes = [[920.0, 0.018, 0.14]]
 		"cash":
-			notes = [[784.0, 0.055, 0.32], [1046.5, 0.085, 0.34]]
+			notes = [[784.0, 0.050, 0.30], [1046.5, 0.090, 0.34]]
+		"unlock":
+			notes = [[523.25, 0.055, 0.28], [659.25, 0.055, 0.30], [783.99, 0.055, 0.32], [987.77, 0.065, 0.32], [1174.66, 0.14, 0.36]]
 		"fanfare":
-			notes = [[523.25, 0.06, 0.30], [659.25, 0.06, 0.30], [783.99, 0.06, 0.32], [1046.5, 0.11, 0.34]]
+			notes = [[523.25, 0.06, 0.30], [659.25, 0.06, 0.30], [783.99, 0.06, 0.32], [1046.5, 0.12, 0.35]]
 		"advance":
-			notes = [[440.0, 0.045, 0.25], [587.33, 0.065, 0.27]]
+			notes = [[440.0, 0.042, 0.24], [587.33, 0.065, 0.27]]
 		"alert":
-			notes = [[330.0, 0.07, 0.32], [261.63, 0.09, 0.30]]
+			notes = [[330.0, 0.07, 0.32], [261.63, 0.095, 0.30]]
 		_:
 			return null
 
@@ -164,8 +200,11 @@ func _get_sfx_wav(kind: String) -> AudioStreamWAV:
 		var amp: float = float(n[2])
 		for i in range(frames):
 			var t: float = float(i) / float(SAMPLE_RATE)
-			var env: float = clampf(1.0 - (float(i) / float(frames)), 0.0, 1.0)
-			var s: int = clampi(int(round(sin(TAU * freq * t) * amp * env * 32767.0)), -32768, 32767)
+			var frac: float = float(i) / float(frames)
+			var env: float = minf(frac * 24.0, 1.0) * pow(1.0 - frac, 1.35)
+			# 叠加基频 + 柔和二次/三次泛音，告别生硬单调正弦滴答
+			var wave_v: float = sin(TAU * freq * t) * 0.76 + sin(TAU * freq * 2.0 * t) * 0.18 + sin(TAU * freq * 3.0 * t) * 0.06
+			var s: int = clampi(int(round(wave_v * amp * env * 32767.0)), -32768, 32767)
 			pcm.encode_s16(write_idx * 2, s)
 			write_idx += 1
 
