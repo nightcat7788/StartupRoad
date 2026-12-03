@@ -166,8 +166,8 @@ func _process(_delta: float) -> bool:
 		st9.month = 6
 		_main.call("_switch_main_view", "city")
 		var cv9: Control = _main.get("_city_view")
-		cv9.set("cam_zoom", 0.72)
-		cv9.call("focus_on_grid", 11.5, 11.5, false)
+		cv9.set("cam_zoom", 0.80)
+		cv9.call("focus_on_grid", 11.3, 11.4, false)
 	elif _frame == 198:
 		_save_shot("22_city_map_1998_full.png")
 		print("[PASS] Captured all 22 real OpenGL V2 5-Hub screenshots cleanly.")

@@ -183,7 +183,7 @@ static func get_building_tex_for_landmark(lm: Dictionary) -> Texture2D:
 		11:
 			return _load_art("buildings/bldg_ai_campus.png")          # 腾飞广场 (25F 旗舰商业综合体)
 		12:
-			return _load_art("buildings/bldg_plaza.png")              # TDK广场 (26F 核心主轴地标)
+			return _load_art("buildings/bldg_software.png")           # TDK广场 (26F 现代玻璃幕墙核心地标，与综合商厦区分)
 		13:
 			return _load_art("buildings/bldg_factory.png")            # 华峰生产基地 (5F 大型制造基地)
 	return _load_art("buildings/bldg_v2_startup_hq.png")
