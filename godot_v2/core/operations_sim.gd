@@ -88,6 +88,7 @@ static func settle_monthly_research(state: GameState, data: DataLoader, rng: Ran
 		if float(proj["progress"]) >= 100.0:
 			var launched: Dictionary = _finalize_product(state, data, proj, avg_tech, lab_count, rng)
 			state.own_products.append(launched)
+			state.total_own_products_launched += 1
 			state.reputation = mini(100, state.reputation + 5)
 			events.append({
 				"type": "research_completed",
@@ -180,17 +181,27 @@ static func restock_own_product(state: GameState, prod_id: int, qty: int) -> Dic
 			var is_hw: bool = String(p.get("kind", "software")) == "hardware"
 			var fcap: int = EstateSim.total_factory_capacity(state)
 			var eff_qty: int = qty
-			if is_hw and fcap <= 0 and qty > 120:
-				eff_qty = 120
-			var disc: float = EstateSim.hardware_cost_multiplier(state) if is_hw else 1.0
-			var unit_c: int = maxi(40, int(round(float(int(p.get("unit_cost", 100))) * disc)))
+			if is_hw and fcap <= 0 and qty > 80:
+				eff_qty = 80
+			# 合理化软硬件生产成本：软件压盘按 1.0x；硬件无自有工厂走外协需加价 +20%，有自有工厂直降 -15%~-28%！
+			var mult: float = (EstateSim.hardware_cost_multiplier(state) if fcap > 0 else 1.20) if is_hw else 1.0
+			var unit_c: int = maxi(40, int(round(float(int(p.get("unit_cost", 100))) * mult)))
 			var cost: int = unit_c * eff_qty
 			if state.cash < cost:
 				return {"ok": false, "msg": "生产/压盘成本需 ¥%d，现金不足。" % cost}
 			state.cash -= cost
 			p["stock"] = int(p.get("stock", 0)) + eff_qty
-			var extra_tip: String = "（自有工厂降本 -%d%%）" % int(round((1.0 - disc) * 100.0)) if (is_hw and disc < 0.99) else ("（外协代工单批上限 120，建工厂可降本提产）" if (is_hw and fcap <= 0 and qty > 120) else "")
+			var extra_tip: String = "（自有工厂降本 -%d%%）" % int(round((1.0 - mult) * 100.0)) if (is_hw and fcap > 0) else ("（外协加价 +20%% 且单批上限 80，建工厂更省钱）" if (is_hw and fcap <= 0) else "")
 			return {"ok": true, "msg": "【%s】补货 %d 套（单价 ¥%d，总成本 ¥%d）%s，当前库存 %d。" % [String(p["name"]), eff_qty, unit_c, cost, extra_tip, int(p["stock"])]}
+	return {"ok": false, "msg": "未找到该自研产品。"}
+
+
+static func retire_own_product(state: GameState, prod_id: int) -> Dictionary:
+	for i in range(state.own_products.size()):
+		if int(state.own_products[i].get("id", -1)) == prod_id:
+			var nm: String = String(state.own_products[i].get("name", "自研产品"))
+			state.own_products.remove_at(i)
+			return {"ok": true, "msg": "已将老一代自研产品【%s】主动下架停产，腾出货架聚焦新品。" % nm}
 	return {"ok": false, "msg": "未找到该自研产品。"}
 
 

@@ -367,9 +367,13 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 	var tr_dup: Dictionary = NpcEventSim.train_staff(st_dos, int(st_dos.staff[0]["id"]))
 	_assert(not bool(tr_dup["ok"]), "DOS Training: prevents duplicate training in same month")
 
-	# 租入生产基地/工厂 -> 硬件制造成本显著下降
-	var fac_res: Dictionary = EstateSim.lease_landmark(st_dos, data, 3, "factory")
-	_assert(bool(fac_res["ok"]) and EstateSim.total_factory_capacity(st_dos) >= 360, "DOS Factory: leasing factory grants >= 360 capacity")
+	# 租入生产基地/工厂（id=2 华成无线电产业基地） -> 硬件制造成本显著下降；商业楼严禁开工厂
+	var bad_fac: Dictionary = EstateSim.lease_landmark(st_dos, data, 0, "factory")
+	_assert(not bool(bad_fac["ok"]), "Zoning Guard: commercial mall cannot be leased as factory")
+	var bad_mall: Dictionary = EstateSim.lease_landmark(st_dos, data, 2, "store")
+	_assert(not bool(bad_mall["ok"]), "Zoning Guard: industrial factory base cannot be leased as retail mall")
+	var fac_res: Dictionary = EstateSim.lease_landmark(st_dos, data, 2, "factory")
+	_assert(bool(fac_res["ok"]) and EstateSim.total_factory_capacity(st_dos) >= 420, "DOS Factory: leasing industrial base grants >= 420 capacity")
 	_assert(EstateSim.hardware_cost_multiplier(st_dos) < 0.90, "DOS Factory: hardware cost multiplier discounted (< 0.90)")
 
 	# 广宣 3 档切换与月度广告费汇总
@@ -495,21 +499,38 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 	var sign_ret: Dictionary = MarketSim.sign_agency(st_cat, data, 58, 10)
 	_assert(not bool(sign_ret["ok"]), "Catalog Retirement: signing retired product is blocked")
 
-	# 12. 五大场所（卖场/研发中心/工厂）与工厂 OEM 硬件代工赚钱闭环
+	# 12. 五大场所（卖场/研发中心/工厂）、土地用途规划、OEM 品控门槛、房产升值与员工退休
 	var st_fac: GameState = TurnEngine.create_new_game(data, "speculator", "华德制造集团", 198488)
 	st_fac.cash = 300000
 	_assert(st_fac.oem_contracts.size() == 3, "Factory OEM: 3 era hardware OEM contracts spawned at start")
 	var oem0_id: int = int(st_fac.oem_contracts[0]["id"])
 	var fail_oem: Dictionary = FactorySim.accept_oem_contract(st_fac, oem0_id)
 	_assert(not bool(fail_oem["ok"]), "Factory OEM: cannot accept OEM contract without owning/leasing a factory")
-	var lease_f: Dictionary = EstateSim.lease_landmark(st_fac, data, 3, "factory")
-	_assert(bool(lease_f["ok"]) and FactorySim.available_capacity(st_fac) >= 360, "Factory Hub: leasing factory unlocks >= 360 monthly capacity")
+	var lease_f: Dictionary = EstateSim.lease_landmark(st_fac, data, 2, "factory")
+	_assert(bool(lease_f["ok"]) and FactorySim.available_capacity(st_fac) >= 420, "Factory Hub: leasing industrial base unlocks >= 420 monthly capacity")
+	var no_eng_oem: Dictionary = FactorySim.accept_oem_contract(st_fac, oem0_id)
+	_assert(not bool(no_eng_oem["ok"]), "Factory OEM Realism: requires >= 1 lab technician for quality control")
+	var fcands: Array = TalentSim.available_candidates(st_fac, data)
+	TalentSim.hire_talent(st_fac, data, int(fcands[0]["id"]), "lab")
 	var cash_pre_oem: int = st_fac.cash
 	var ok_oem: Dictionary = FactorySim.accept_oem_contract(st_fac, oem0_id)
-	_assert(bool(ok_oem["ok"]) and st_fac.cash > cash_pre_oem and st_fac.total_oem_profit > 0 and st_fac.factory_used_this_month > 0, "Factory OEM: accepting contract earns profit and consumes monthly capacity")
+	_assert(bool(ok_oem["ok"]) and st_fac.cash > cash_pre_oem and st_fac.total_oem_profit > 0 and st_fac.factory_used_this_month > 0, "Factory OEM: accepting contract with engineer earns net profit & consumes capacity")
 	_assert(EstateSim.max_agency_slots(st_fac) == 4, "Mall Hub: starter HQ provides 4 agency slots")
 	EstateSim.lease_landmark(st_fac, data, 0, "store")
 	_assert(EstateSim.max_agency_slots(st_fac) == 6, "Mall Hub: leasing dedicated store expands agency slots 4 -> 6")
+
+	# 验证中关村地产随年代合理升值 & 员工 62 岁功勋退休
+	var lm0: Dictionary = data.landmarks_by_id[0]
+	_assert(EstateSim.current_buy_price(lm0, 2024) > EstateSim.current_buy_price(lm0, 1984) * 3, "Realism: Zhongguancun property appreciates significantly from 1984 to 2024")
+	st_fac.staff[0]["age"] = 61
+	st_fac.month = 1
+	st_fac.turn_index = 12
+	var rep_pre_ret: int = st_fac.reputation
+	var ret_evs: Array = []
+	var ret_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	ret_rng.seed = 42
+	TalentSim.settle_monthly_loyalty(st_fac, ret_rng, ret_evs)
+	_assert(st_fac.staff.is_empty() and st_fac.reputation == mini(100, rep_pre_ret + 4), "Realism: 62yo veteran retires honorably with +4 reputation")
 
 
 func _test_all_five_protagonists_43y_and_monte_carlo(data: DataLoader) -> void:

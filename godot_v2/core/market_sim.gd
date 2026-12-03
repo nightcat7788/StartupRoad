@@ -387,35 +387,58 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			kept_agencies.append(ag)
 	state.agencies = kept_agencies
 
-	# 2. 自研产品门店自动出货（更高毛利与三维品质加成）
+	# 2. 自研产品门店自动出货（真实科技生命周期：软件 66 月 / 硬件 60 月，过时衰退并最终随技术换代自然退市）
+	var kept_own: Array = []
 	for op in state.own_products:
-		op["age_months"] = int(op.get("age_months", 0)) + 1
+		var age_m: int = int(op.get("age_months", 0)) + 1
+		op["age_months"] = age_m
+		var max_life: int = 60 if String(op.get("kind", "software")) == "hardware" else 66
+		var is_obsolete: bool = age_m >= max_life - 12
+		op["obsolete"] = is_obsolete
 		var stock: int = int(op.get("stock", 0))
-		if stock <= 0:
-			continue
-		var score_f: float = 0.7 + float(int(op.get("weighted_score", 65))) / 85.0
-		var age_decay: float = clampf(1.08 - float(int(op.get("age_months", 0))) * 0.015, 0.42, 1.08)
-		var base_ref: float = maxf(1.0, float(op.get("base_price", op.get("sell_price", 1000))))
-		var price_ratio: float = float(op.get("sell_price", int(base_ref))) / base_ref
-		var price_factor: float = clampf(1.38 - (price_ratio - 0.85) * 0.95, 0.22, 1.55)
-		var ad_to: int = clampi(int(op.get("ad_tier", 0)), 0, AD_TIERS.size() - 1)
-		var ad_boosto: float = float(AD_TIERS[ad_to]["boost"])
-		if ad_to >= 2 and state.reputation < 90:
-			state.reputation = mini(90, state.reputation + 1)
-		var mkt_fo: float = float(category_market_info(state, data, int(op.get("category_id", 0)))["mult"])
-		var comp_o: Dictionary = RivalAiSim.category_competition_info(state, int(op.get("category_id", 0)), int(round(float(int(op.get("weighted_score", 68))) * ad_boosto)), int(op.get("sell_price", 1000)))
-		var comp_of: float = float(comp_o.get("comp_factor", 1.0))
-		var demand_f: float = clampf(0.76 * sales_mult * score_f * age_decay * price_factor * comp_of * mkt_fo * ad_boosto * rng.randf_range(0.94, 1.15), 0.18, 2.70)
-		var sold: int = mini(stock, maxi(1, int(round(per_sku_cap * demand_f))))
-		var rev: int = sold * int(op.get("sell_price", 1000))
-		op["stock"] = stock - sold
-		op["last_month_sold"] = sold
-		op["market_share_pct"] = int(comp_o.get("share_pct", 40))
-		op["top_rival"] = String(comp_o.get("top_rival_name", ""))
-		op["total_sold"] = int(op.get("total_sold", 0)) + sold
-		op["total_revenue"] = int(op.get("total_revenue", 0)) + rev
-		month_rev += rev
-		month_units += sold
+		if stock > 0:
+			var score_f: float = 0.7 + float(int(op.get("weighted_score", 65))) / 85.0
+			var age_decay: float = 1.05
+			if age_m <= 24:
+				age_decay = 1.05
+			elif age_m <= 48:
+				age_decay = clampf(1.05 - float(age_m - 24) * 0.020, 0.55, 1.05)
+			else:
+				age_decay = clampf(0.55 - float(age_m - 48) * 0.022, 0.14, 0.55)
+			var base_ref: float = maxf(1.0, float(op.get("base_price", op.get("sell_price", 1000))))
+			var price_ratio: float = float(op.get("sell_price", int(base_ref))) / base_ref
+			var price_factor: float = clampf(1.38 - (price_ratio - 0.85) * 0.95, 0.22, 1.55)
+			var ad_to: int = clampi(int(op.get("ad_tier", 0)), 0, AD_TIERS.size() - 1)
+			var ad_boosto: float = float(AD_TIERS[ad_to]["boost"])
+			if ad_to >= 2 and state.reputation < 90:
+				state.reputation = mini(90, state.reputation + 1)
+			var mkt_fo: float = float(category_market_info(state, data, int(op.get("category_id", 0)))["mult"])
+			var comp_o: Dictionary = RivalAiSim.category_competition_info(state, int(op.get("category_id", 0)), int(round(float(int(op.get("weighted_score", 68))) * ad_boosto)), int(op.get("sell_price", 1000)))
+			var comp_of: float = float(comp_o.get("comp_factor", 1.0))
+			var demand_f: float = clampf(0.76 * sales_mult * score_f * age_decay * price_factor * comp_of * mkt_fo * ad_boosto * rng.randf_range(0.94, 1.15), 0.12, 2.70)
+			var sold: int = mini(stock, maxi(1, int(round(per_sku_cap * demand_f))))
+			var rev: int = sold * int(op.get("sell_price", 1000))
+			op["stock"] = stock - sold
+			op["last_month_sold"] = sold
+			op["market_share_pct"] = int(comp_o.get("share_pct", 40))
+			op["top_rival"] = String(comp_o.get("top_rival_name", ""))
+			op["total_sold"] = int(op.get("total_sold", 0)) + sold
+			op["total_revenue"] = int(op.get("total_revenue", 0)) + rev
+			month_rev += rev
+			month_units += sold
+		else:
+			op["last_month_sold"] = 0
+		# 超出生命周期且库存卖完（或超过寿命+12月）正式停产退市，彻底杜绝 1984 DOS 产品卖到 2026 年
+		if (age_m >= max_life and int(op.get("stock", 0)) <= 0) or age_m >= max_life + 12:
+			events.append({
+				"type": "own_product_retired",
+				"room": "sales",
+				"title": "自研老品功成退市",
+				"text": "自研产品【%s】历经 %d 个月市场洗礼已随技术换代正式停产退市，建议在研发中心推出迭代新品！" % [String(op.get("name", "")), age_m],
+			})
+		else:
+			kept_own.append(op)
+	state.own_products = kept_own
 
 	if month_rev > 0:
 		state.cash += month_rev

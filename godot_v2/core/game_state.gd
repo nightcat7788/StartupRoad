@@ -74,6 +74,7 @@ var annual_awards: Array = []
 
 var total_revenue: int = 0
 var total_profit: int = 0
+var total_own_products_launched: int = 0
 var peak_net_worth: int = 100000
 var bankrupt: bool = false
 var completed_43_years: bool = false
@@ -112,7 +113,7 @@ func net_worth(data: DataLoader) -> int:
 	for s in owned_sites:
 		if String(s.get("mode", "rent")) == "owned":
 			var lm: Dictionary = data.landmarks_by_id.get(int(s.get("landmark_id", -1)), {})
-			val += int(lm.get("buy_price", 80000))
+			val += EstateSim.current_buy_price(lm, year) if not lm.is_empty() else 160000
 	for ag in agencies:
 		val += int(ag.get("stock", 0)) * int(ag.get("cost_price", 0))
 	for p in own_products:
@@ -185,6 +186,7 @@ func to_dict() -> Dictionary:
 		"annual_awards": annual_awards.duplicate(true),
 		"total_revenue": total_revenue,
 		"total_profit": total_profit,
+		"total_own_products_launched": total_own_products_launched,
 		"peak_net_worth": peak_net_worth,
 		"bankrupt": bankrupt,
 		"completed_43_years": completed_43_years,
@@ -256,6 +258,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.annual_awards = (d.get("annual_awards", []) as Array).duplicate(true)
 	st.total_revenue = int(d.get("total_revenue", 0))
 	st.total_profit = int(d.get("total_profit", 0))
+	st.total_own_products_launched = int(d.get("total_own_products_launched", st.own_products.size()))
 	st.peak_net_worth = int(d.get("peak_net_worth", st.cash))
 	st.bankrupt = bool(d.get("bankrupt", false))
 	st.completed_43_years = bool(d.get("completed_43_years", false))

@@ -399,26 +399,49 @@ def build_all():
             "floors": b["floors"],
         }
 
+    # 为 14 座经典地标赋予严格符合现实逻辑的土地用途规划、楼层与租金/买断价梯度
+    # zone_type: "factory"(工业制造基地) | "mall"(商业卖场用地) | "rd_office"(科研办公写字楼) | "mixed"(综合商办)
+    LANDMARK_SPECS = {
+        0:  ("mall",      "商业卖场用地", 12, 4600, 380000, 240, 48),  # 中华商业楼
+        1:  ("mixed",     "综合商办写字楼", 8,  1800, 160000, 85,  24),  # 刘氏写字楼（起步初创点）
+        2:  ("factory",   "工业制造基地", 4,  2600, 210000, 0,   42),  # 华成无线电产业基地
+        3:  ("rd_office", "科研办公写字楼", 18, 4200, 360000, 0,   95),  # 中国软件大厦
+        4:  ("mixed",     "综合商办写字楼", 20, 5200, 460000, 195, 100), # 长成企业大厦
+        5:  ("mixed",     "综合商办写字楼", 14, 3400, 290000, 145, 72),  # 中关村鹏程写字楼
+        6:  ("mall",      "商业卖场用地", 17, 5800, 510000, 285, 85),  # 中关村188大楼
+        7:  ("mall",      "商业卖场用地", 24, 6800, 620000, 320, 120), # 综合商厦
+        8:  ("mixed",     "综合商办写字楼", 16, 4000, 340000, 165, 80),  # 大众楼
+        9:  ("rd_office", "科研办公写字楼", 22, 4800, 420000, 0,   125), # 科研综合楼
+        10: ("mixed",     "综合商办写字楼", 22, 6200, 560000, 230, 110), # 国际大厦
+        11: ("mall",      "商业卖场用地", 25, 7200, 660000, 340, 125), # 腾飞广场
+        12: ("mall",      "商业卖场用地", 26, 7600, 700000, 360, 130), # TDK广场
+        13: ("factory",   "工业制造基地", 5,  3800, 300000, 0,   60),  # 华峰生产基地
+    }
+
     used_anchors, landmarks = set(), []
-    all_anchors = origin_offices + origin_factories
     for bldg in raw["buildings"]:
+        lid = bldg["id"]
+        spec = LANDMARK_SPECS.get(lid, ("mixed", "综合商办写字楼", 12, 3200, 280000, 140, 60))
+        ztype, zlabel, flr, mrent, bprice, scap, stcap = spec
         want_bid = bldg["block_id"]
-        picked = next(((c, r, bid) for c, r, bid in all_anchors if bid == want_bid and (c, r) not in used_anchors), None)
+        pref_pool = origin_factories if ztype == "factory" else origin_offices
+        picked = next(((c, r, bid) for c, r, bid in pref_pool if bid == want_bid and (c, r) not in used_anchors), None)
         if not picked:
+            picked = next(((c, r, bid) for c, r, bid in pref_pool if (c, r) not in used_anchors), None)
+        if not picked:
+            all_anchors = origin_offices + origin_factories
             picked = next(((c, r, bid) for c, r, bid in all_anchors if (c, r) not in used_anchors), None)
         if picked:
             used_anchors.add((picked[0], picked[1]))
             bdef = block_defs.get(str(picked[2]), {})
-            is_factory = bdef.get("kind") == "factory" or "生产基地" in bldg["name"]
+            f_cap = (480 if lid == 2 else 680) if ztype == "factory" else 0
             landmarks.append({
-                "id": bldg["id"], "name": bldg["name"], "col": picked[0], "row": picked[1],
+                "id": lid, "name": bldg["name"], "col": picked[0], "row": picked[1],
                 "block_id": picked[2], "width": bdef.get("width", 2), "height": bdef.get("height", 2),
-                "zone_type": "factory" if is_factory else "office", "floors": max(3, bdef.get("floors", 8)),
-                "staff_capacity": max(12, bdef.get("capacity", 40)),
-                "store_capacity": 0 if is_factory else max(65, int(round(bldg["price_or_area"] / 18.0))),
-                "monthly_rent": max(1800, int(round(bldg["price_or_area"] * 1.4))),
-                "buy_price": max(90000, int(round(bldg["price_or_area"] * 85))),
-                "prestige": min(95, max(35, int(round(bldg["price_or_area"] / 55.0)) + 20)),
+                "zone_type": ztype, "zone_label": zlabel, "floors": flr,
+                "staff_capacity": stcap, "store_capacity": scap, "factory_capacity": f_cap,
+                "monthly_rent": mrent, "buy_price": bprice,
+                "prestige": min(96, 35 + flr * 2),
             })
     (OUT_DATA / "city_map.json").write_text(json.dumps({"cols": cols, "rows": rows, "blocks": block_defs, "landmarks": landmarks, "grid": cells}, ensure_ascii=False), encoding="utf-8")
 

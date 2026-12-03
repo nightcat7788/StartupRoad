@@ -683,9 +683,11 @@ func _draw() -> void:
 		var card_r: Rect2 = Rect2(18, size.y - 234, 332, 98)
 		draw_style_box(ThemeFactory.make_box(ThemeFactory.COL_SURFACE_GLASS, ThemeFactory.COL_PRIMARY, 14, 1, 14, 12, 8), card_r)
 		draw_string(bold_font, card_r.position + Vector2(14, 26), String(hlm["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, ThemeFactory.COL_TEXT)
-		var meta_s: String = "%d层 · 工位 %d · 月销基线 %d台" % [int(hlm["floors"]), int(hlm["staff_capacity"]), int(hlm["store_capacity"])]
+		var zlbl_h: String = String(hlm.get("zone_label", "商办大楼"))
+		var cap_meta: String = "工厂产能 %d台/月" % int(hlm.get("factory_capacity", 480)) if String(hlm.get("zone_type", "")) == "factory" else ("月销基线 %d台" % int(hlm["store_capacity"]) if int(hlm["store_capacity"]) > 0 else "科研办公专精")
+		var meta_s: String = "%s · %d层 · %s" % [zlbl_h, int(hlm["floors"]), cap_meta]
 		draw_string(font, card_r.position + Vector2(14, 48), meta_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_MUTED)
-		var price_s: String = "月租 %s   |   买断 %s" % [ThemeFactory.fmt_money(int(hlm["monthly_rent"])), ThemeFactory.fmt_money(int(hlm["buy_price"]))]
+		var price_s: String = "%d年市价：月租 %s  |  买断 %s" % [state.year, ThemeFactory.fmt_money(EstateSim.current_rent(hlm, state.year)), ThemeFactory.fmt_compact_money(EstateSim.current_buy_price(hlm, state.year))]
 		draw_string(font, card_r.position + Vector2(14, 68), price_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
 		var hrv: Dictionary = RivalAiSim.get_rival_site(state, _hovered_landmark_id) if state != null else {}
 		var cta_s: String = "点击管理已入驻据点 →" if not hown.is_empty() else ("劲敌驻扎：%s · 点击入驻/收购 →" % String(hrv.get("rival_name", "")) if not hrv.is_empty() else "点击查看入驻 / 买断方案 →")

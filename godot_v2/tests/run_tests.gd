@@ -68,15 +68,16 @@ func _init() -> void:
 	for rt in routes:
 		var sim_st: GameState = _run_43_year_route(data, String(rt["id"]), int(rt["seed"]))
 		var ev_final: Dictionary = ProgressionSim.evaluate_final_score(sim_st, data)
-		print("[43Y Route: %s] End=%s Completed43Y=%s Bankrupt=%s Cash=%s NetWorth=%s OwnProd=%d IPO=%s Milestones=%d/10 Grade=%s" % [
+		var total_own_p: int = maxi(sim_st.own_products.size(), sim_st.total_own_products_launched)
+		print("[43Y Route: %s] End=%s Completed43Y=%s Bankrupt=%s Cash=%s NetWorth=%s OwnProd=%d(Live=%d) IPO=%s Milestones=%d/10 Grade=%s" % [
 			String(rt["name"]), sim_st.date_string(), str(sim_st.completed_43_years), str(sim_st.bankrupt),
 			ThemeFactory.fmt_compact_money(sim_st.cash), ThemeFactory.fmt_compact_money(sim_st.net_worth(data)),
-			sim_st.own_products.size(), str(sim_st.ipo_completed), sim_st.achieved_milestones.size(), String(ev_final["grade"])
+			total_own_p, sim_st.own_products.size(), str(sim_st.ipo_completed), sim_st.achieved_milestones.size(), String(ev_final["grade"])
 		])
 		_assert(not sim_st.bankrupt, "Route %s went bankrupt!" % String(rt["name"]))
 		_assert(sim_st.completed_43_years, "Route %s did not complete 43 years!" % String(rt["name"]))
 		_assert(sim_st.ipo_completed, "Route %s should reach IPO within 43 years" % String(rt["name"]))
-		_assert(sim_st.own_products.size() >= 6, "Route %s should develop multiple products across eras" % String(rt["name"]))
+		_assert(total_own_p >= 6, "Route %s should develop multiple products across eras (got %d)" % [String(rt["name"]), total_own_p])
 		_assert(sim_st.achieved_milestones.size() >= 7, "Route %s should unlock >=7 milestones (got %d)" % [String(rt["name"]), sim_st.achieved_milestones.size()])
 		_assert(sim_st.triggered_event_ids.size() == 14, "Route %s should experience all 14 era events (got %d)" % [String(rt["name"]), sim_st.triggered_event_ids.size()])
 

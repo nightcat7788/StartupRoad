@@ -173,7 +173,8 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 	var score: int = 0
 	score += mini(45, int(round(log(maxf(10000.0, float(maxi(10000, nw)))) / log(10.0) * 5.0)))
 	score += state.achieved_milestones.size() * 4
-	score += mini(15, state.own_products.size() * 2)
+	var total_own_hist: int = maxi(state.own_products.size(), state.total_own_products_launched)
+	score += mini(15, total_own_hist * 2)
 	score += 12 if state.ipo_completed else 0
 	score += mini(10, int(round(float(state.reputation) * 0.1)))
 
@@ -213,7 +214,7 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 		"net_worth": nw,
 		"peak_net_worth": maxi(nw, state.peak_net_worth),
 		"total_revenue": state.total_revenue,
-		"own_products": state.own_products.size(),
+		"own_products": total_own_hist,
 		"milestones_done": state.achieved_milestones.size(),
 		"milestones_total": data.milestones.size(),
 		"ipo": state.ipo_completed,

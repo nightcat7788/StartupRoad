@@ -46,15 +46,19 @@ static func spawn_monthly_oem_contracts(state: GameState, _data: DataLoader, rng
 		if not state.rivals.is_empty():
 			client = String(state.rivals[rng.randi_range(0, state.rivals.size() - 1)]["name"])
 		var units: int = int(round(float(int(tmpl["units"])) * rng.randf_range(0.85, 1.25) / 10.0)) * 10
-		var fee: int = int(round(float(int(tmpl["fee"])) * rng.randf_range(0.92, 1.16)))
-		var profit: int = units * fee
+		var gross_fee: int = int(round(float(int(tmpl["fee"])) * rng.randf_range(0.92, 1.16)))
+		var gross_total: int = units * gross_fee
+		var mat_cost: int = int(round(float(gross_total) * 0.55))
+		var profit: int = maxi(2000, gross_total - mat_cost)
 		state.oem_contracts.append({
 			"id": state.next_oem_id,
 			"client_name": client,
 			"item_name": String(tmpl["name"]),
 			"category_id": int(tmpl["cat"]),
 			"units": units,
-			"fee_per_unit": fee,
+			"fee_per_unit": gross_fee,
+			"gross_total": gross_total,
+			"material_cost": mat_cost,
 			"total_profit": profit,
 			"rep_gain": 2 if units >= 220 else 1,
 		})
@@ -64,7 +68,10 @@ static func spawn_monthly_oem_contracts(state: GameState, _data: DataLoader, rng
 static func accept_oem_contract(state: GameState, contract_id: int) -> Dictionary:
 	var total_cap: int = EstateSim.total_factory_capacity(state)
 	if total_cap <= 0:
-		return {"ok": false, "msg": "您尚未在中关村开设【生产工厂】，请先在【地图】选址建厂后再承接硬件代工！"}
+		return {"ok": false, "msg": "您尚未在中关村工业制造基地开设【生产工厂】，请先在【地图】租建工厂！"}
+	var lab_info: Dictionary = TalentSim.room_power(state, "lab")
+	if int(lab_info.get("count", 0)) <= 0:
+		return {"ok": false, "msg": "硬件 OEM 代工至少需要 1 名工程技术人员（研发室）把关品控与工艺，请先招募技术人员！"}
 	for i in range(state.oem_contracts.size()):
 		var c: Dictionary = state.oem_contracts[i]
 		if int(c.get("id", -1)) != contract_id:

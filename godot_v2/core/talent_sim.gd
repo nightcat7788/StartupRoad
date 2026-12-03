@@ -139,7 +139,21 @@ static func room_power(state: GameState, room: String) -> Dictionary:
 
 static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator, events: Array) -> void:
 	var leavers: Array = []
+	var retirees: Array = []
+	var is_new_year: bool = (state.month == 1 and state.turn_index > 0)
 	for m in state.staff:
+		if is_new_year:
+			m["age"] = int(m.get("age", 28)) + 1
+			if int(m["age"]) >= 62:
+				retirees.append(int(m.get("id", -1)))
+				state.reputation = mini(100, state.reputation + 4)
+				events.append({
+					"type": "staff_retired",
+					"room": String(m.get("room", "mgmt")),
+					"title": "功勋元老光荣退休",
+					"text": "%s 年满 %d 岁功成身退、光荣退休！多年来为 %s 培养了大批新人，行业声望 +4。" % [String(m.get("name", "")), int(m["age"]), state.company_name],
+				})
+				continue
 		var loy: int = int(m.get("loyalty", 75))
 		var is_leg: bool = bool(m.get("legendary", false))
 		# 传奇高能人才（如忠诚度偏低的雷君/王志东）若不关注容易被对手盯上；已成创业合伙人(affection>=80)绝不流失！
@@ -157,5 +171,10 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 				"title": "人才流失警报",
 				"text": "%s 因忠诚度偏低（%d）被中关村竞品高薪挖走！" % [String(m.get("name", "")), loy],
 			})
+	for rtid in retirees:
+		for i in range(state.staff.size() - 1, -1, -1):
+			if int(state.staff[i].get("id", -1)) == rtid:
+				state.staff.remove_at(i)
+				break
 	for tid in leavers:
 		fire_talent(state, tid)
