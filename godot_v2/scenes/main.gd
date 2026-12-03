@@ -37,6 +37,7 @@ var _btn_stocks: Button = null
 var _btn_rivalry: Button = null
 var _btn_newspaper: Button = null
 
+var _guide_wrap: CenterContainer = null
 var _guide_card: PanelContainer = null
 var _guide_box: VBoxContainer = null
 var _toast_panel: PanelContainer = null
@@ -611,19 +612,19 @@ func _build_game_layer() -> void:
 	)
 	sv_h.add_child(_btn_mute)
 
-	# 顶部居中极简单行“创业引导胶囊”（深海金边玻璃，与顶栏浑然一体，弹窗自动隐藏）
-	var guide_wrap: CenterContainer = CenterContainer.new()
-	guide_wrap.anchor_left = 0.0
-	guide_wrap.anchor_right = 1.0
-	guide_wrap.anchor_top = 0.0
-	guide_wrap.offset_top = 74
-	guide_wrap.offset_bottom = 110
-	guide_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_game_layer.add_child(guide_wrap)
+	# 顶部居中极简单行“创业引导胶囊”（公司视图下自动居中于左侧 66% 实景舞台，永不压盖右侧总部中枢）
+	_guide_wrap = CenterContainer.new()
+	_guide_wrap.anchor_left = 0.0
+	_guide_wrap.anchor_right = 1.0
+	_guide_wrap.anchor_top = 0.0
+	_guide_wrap.offset_top = 74
+	_guide_wrap.offset_bottom = 110
+	_guide_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_game_layer.add_child(_guide_wrap)
 
 	_guide_card = PanelContainer.new()
 	_guide_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.88), ThemeFactory.COL_HUD_GOLD_BORDER, 18, 1, 14, 5, 8))
-	guide_wrap.add_child(_guide_card)
+	_guide_wrap.add_child(_guide_card)
 
 	_guide_box = VBoxContainer.new()
 	_guide_card.add_child(_guide_box)
@@ -917,6 +918,8 @@ func _switch_main_view(v: String) -> void:
 	_office_view.clear_floaters()
 	_city_view.visible = (v == "city")
 	_office_view.visible = (v == "office")
+	if _guide_wrap != null:
+		_guide_wrap.anchor_right = 0.67 if v == "office" else 1.0
 	_refresh_hub_pills()
 	var target_ctrl: Control = _city_view if v == "city" else _office_view
 	target_ctrl.modulate.a = 0.0
@@ -940,6 +943,11 @@ func _on_office_zone_clicked(zone_id: String) -> void:
 			_open_ui_panel("report")
 		"estate":
 			_open_ui_panel("estate")
+		"factory_or_map":
+			if state != null and ProgressionSim.is_unlocked(state, "factory"):
+				_open_ui_panel("factory")
+			else:
+				_switch_main_view("city")
 		"city_table":
 			_switch_main_view("city")
 
