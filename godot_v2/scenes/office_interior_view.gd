@@ -511,31 +511,88 @@ func _draw() -> void:
 		draw_circle(chip.position + Vector2(10.0, 11.0), 3.2, zc)
 		draw_string(bold_font, chip.position + Vector2(18.0, 15.0), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE if hov else Color("#E2E8F0"))
 
-	# 3. 办公室工位上的圆形肖像员工勋章（呼吸微动 + 忠诚微条 + 悬停交谈气泡）
+	# 3. 办公室鲜活手绘赛璐璐 2.5D 全身动画人物（按 Lv.1 / Lv.2 / Lv.3 精确校准空地站位，零踩家具/展柜/沙盘！）
 	var lab_r: Rect2 = _zone_rects["lab"]
 	var lab_staff: Array = _staff_in_room("lab")
-	for i in range(mini(4, lab_staff.size())):
+	var lab_slots: Array = [
+		Vector2(0.34, 0.68), Vector2(0.64, 0.62), Vector2(0.22, 0.80), Vector2(0.76, 0.78),
+	] if tier == 1 else [
+		Vector2(0.30, 0.62), Vector2(0.62, 0.58), Vector2(0.46, 0.78), Vector2(0.76, 0.74),
+	]
+	for i in range(mini(lab_slots.size(), lab_staff.size())):
 		var m_l: Dictionary = lab_staff[i]
+		var sp_l: Vector2 = lab_slots[i]
+		var lx: float = lab_r.position.x + lab_r.size.x * sp_l.x
+		var ly: float = lab_r.position.y + lab_r.size.y * sp_l.y
 		var st_l: String = "架构攻坚" if not state.active_projects.is_empty() else "进修待命"
-		var lx: float = lab_r.position.x + 86.0 + float(i % 2) * 136.0 + float(i / 2) * 44.0
-		var ly: float = lab_r.position.y + 106.0 + float(i / 2) * 86.0
-		_draw_staff_medallion(Vector2(lx, ly), m_l, bold_font, st_l, Color("#60A5FA"))
+		_draw_staff_character(Vector2(lx, ly), m_l, bold_font, st_l, "typing" if not state.active_projects.is_empty() else "idle", Color("#60A5FA"))
 
 	var sales_r: Rect2 = _zone_rects["sales"]
 	var sales_staff: Array = _staff_in_room("sales")
-	for i in range(mini(3, sales_staff.size())):
+	var sales_slots: Array = [
+		Vector2(0.32, 0.74), Vector2(0.52, 0.78), Vector2(0.24, 0.84),
+	] if tier == 1 else [
+		Vector2(0.48, 0.72), Vector2(0.64, 0.80), Vector2(0.38, 0.84),
+	]
+	for i in range(mini(sales_slots.size(), sales_staff.size())):
 		var m_s: Dictionary = sales_staff[i]
-		var st_s: String = "大单洽谈!" if not state.pending_orders.is_empty() else "柜台热销"
-		var sx_p: float = sales_r.position.x + 92.0 + float(i) * 118.0
-		var sy_p: float = sales_r.position.y + 128.0 + (26.0 if i % 2 == 1 else 0.0)
-		_draw_staff_medallion(Vector2(sx_p, sy_p), m_s, bold_font, st_s, Color("#34D399"))
+		var sp_s: Vector2 = sales_slots[i]
+		var sx_p: float = sales_r.position.x + sales_r.size.x * sp_s.x
+		var sy_p: float = sales_r.position.y + sales_r.size.y * sp_s.y
+		var st_s: String = "大单洽谈!" if not state.pending_orders.is_empty() else "推介新品"
+		_draw_staff_character(Vector2(sx_p, sy_p), m_s, bold_font, st_s, "pitch", Color("#34D399"))
+
+	# 展厅看货顾客（严格限定在右侧开阔木地板/大理石通道缓步看货，绝不踩展柜或与销售重叠）
+	var cust_anchors: Array = [
+		Vector2(0.62, 0.76), Vector2(0.79, 0.72),
+	] if tier == 1 else [
+		Vector2(0.68, 0.66), Vector2(0.79, 0.76),
+	]
+	var cust_keys: Array = ["char_guest_m", "char_guest_f"]
+	for ci in range(cust_anchors.size()):
+		var base_c: Vector2 = cust_anchors[ci]
+		var wt: float = _anim_t * (0.55 + float(ci) * 0.14) + float(ci) * 2.2
+		var cpos: Vector2 = Vector2(
+			sales_r.position.x + sales_r.size.x * base_c.x + sin(wt) * 10.0,
+			sales_r.position.y + sales_r.size.y * base_c.y + cos(wt * 0.8) * 5.0
+		)
+		_draw_sprite_person(cpos, cust_keys[ci], "walk", cos(wt) >= 0.0, _anim_t + float(ci) * 1.7, false, false)
 
 	var mgmt_r: Rect2 = _zone_rects["mgmt"]
 	var mgmt_staff: Array = _staff_in_room("mgmt")
 	for i in range(mini(3, mgmt_staff.size())):
-		var mx_p: float = mgmt_r.position.x + 68.0 + float(i) * 84.0
-		var my_p: float = mgmt_r.end.y - 54.0
-		_draw_staff_medallion(Vector2(mx_p, my_p), mgmt_staff[i], bold_font, "统筹协调", Color("#A78BFA"))
+		var mwt: float = _anim_t * 0.45 + float(i) * 1.9
+		var mx_p: float = mgmt_r.position.x + mgmt_r.size.x * (0.34 + float(i) * 0.24) + sin(mwt) * 8.0
+		var my_p: float = mgmt_r.position.y + mgmt_r.size.y * 0.58
+		_draw_staff_character(Vector2(mx_p, my_p), mgmt_staff[i], bold_font, "统筹协调", "walk", Color("#A78BFA"))
+	# 协作区行政前台（落位开阔通道，避开餐椅与盆栽）
+	if mgmt_staff.is_empty() and (tier >= 2 or state.staff.size() >= 2):
+		var a_base: Vector2 = Vector2(0.62, 0.56) if tier == 1 else Vector2(0.66, 0.54)
+		var a_pos: Vector2 = Vector2(mgmt_r.position.x + mgmt_r.size.x * a_base.x + sin(_anim_t * 0.45) * 8.0, mgmt_r.position.y + mgmt_r.size.y * a_base.y)
+		_draw_sprite_person(a_pos, "char_admin_f", "walk", cos(_anim_t * 0.45) >= 0.0, _anim_t + 0.8, false, false)
+		_draw_mini_nameplate(a_pos, "行政前台", Color("#A78BFA"), -1, bold_font)
+
+	# 总裁室：玩家老板本人（严格落位总裁皮椅/办公桌旁开阔地面，绝不踩办公桌！）
+	var boss_r: Rect2 = _zone_rects["boss"]
+	var boss_base: Vector2 = Vector2(0.72, 0.54) if tier == 1 else Vector2(0.74, 0.58)
+	var boss_pos: Vector2 = Vector2(boss_r.position.x + boss_r.size.x * boss_base.x, boss_r.position.y + boss_r.size.y * boss_base.y)
+	_draw_sprite_person(boss_pos, "char_boss", "idle", false, _anim_t, true, false)
+	_draw_mini_nameplate(boss_pos, "总裁 · 本人", ThemeFactory.COL_GOLD, -1, bold_font)
+
+	# 中关村沙盘桌旁：规划顾问（严格站在沙盘桌左侧开阔地面，绝不踩全息建筑模型！）
+	var tbl_r: Rect2 = _zone_rects["city_table"]
+	var adv_base: Vector2 = Vector2(0.24, 0.70) if tier == 1 else Vector2(0.20, 0.74)
+	var adv_pos: Vector2 = Vector2(tbl_r.position.x + tbl_r.size.x * adv_base.x, tbl_r.position.y + tbl_r.size.y * adv_base.y)
+	_draw_sprite_person(adv_pos, "char_advisor", "pitch", true, _anim_t + 1.3, false, false)
+	_draw_mini_nameplate(adv_pos, "规划顾问", Color("#2DD4BF"), -1, bold_font)
+
+	# 悬停在职员工时，在最上层叠加精致圆形头像交互预览浮卡
+	if _hovered_staff_id >= 0:
+		for m_hov in state.staff:
+			if int(m_hov.get("id", -1)) == _hovered_staff_id and _staff_rects.has(_hovered_staff_id):
+				var hr: Rect2 = _staff_rects[_hovered_staff_id]
+				_draw_staff_hover_card(Vector2(hr.get_center().x, hr.position.y - 6.0), m_hov, bold_font)
+				break
 
 	# 4. 飘字演出胶囊
 	for fl in _floaters:
@@ -550,52 +607,105 @@ func _draw() -> void:
 		draw_string(bold_font, Vector2(fr.position.x + 12, fr.position.y + ts.y + 2), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(col.r, col.g, col.b, a))
 
 
-func _draw_staff_medallion(pos: Vector2, member: Dictionary, bold_font: Font, status_txt: String, dept_col: Color) -> void:
+func _draw_staff_character(pos: Vector2, member: Dictionary, bold_font: Font, status_txt: String, pose: String, dept_col: Color) -> void:
 	var tid: int = int(member.get("id", 0))
 	var is_hov: bool = (_hovered_staff_id == tid)
-	var bob: float = sin(_anim_t * 2.8 + float(tid) * 1.3) * 1.8
-	var p: Vector2 = pos + Vector2(0, bob - (4.0 if is_hov else 0.0))
 	var is_leg: bool = bool(member.get("legendary", false))
 	var is_partner: bool = int(member.get("affection", 40)) >= 80
+	var is_female: bool = String(member.get("gender", "男")) == "女"
+	var room_k: String = String(member.get("room", "lab"))
 	var loy: int = clampi(int(member.get("loyalty", 80)), 0, 100)
-	var loy_col: Color = Color("#34D399") if loy >= 80 else (Color("#FBBF24") if loy >= 60 else Color("#F87171"))
 	var ring_c: Color = ThemeFactory.COL_GOLD_LIGHT if is_hov else (Color("#F87171") if loy < 60 else (ThemeFactory.COL_GOLD if (is_leg or is_partner) else dept_col))
 
-	draw_circle(pos + Vector2(0.0, 25.0), 17.0, Color(0.04, 0.08, 0.16, 0.28))
+	# 悬停脚下鎏金选中圈
 	if is_hov:
-		var glow_r: float = 30.0 + sin(_anim_t * 6.0) * 2.0
-		draw_circle(p, glow_r, Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, 0.28))
+		var pulse_r: float = 24.0 + sin(_anim_t * 6.0) * 2.0
+		draw_arc(pos + Vector2(0, 2.0), pulse_r, 0.0, TAU, 32, ThemeFactory.COL_GOLD_LIGHT, 2.4, true)
+		draw_circle(pos + Vector2(0, 2.0), pulse_r - 2.0, Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, 0.18))
 
-	draw_circle(p, 26.5, Color(0.067, 0.114, 0.200, 0.94))
-	draw_arc(p, 26.0, 0.0, TAU, 36, ring_c, 3.0 if is_hov else 2.2, true)
+	var char_key: String = "char_rd_f" if (room_k == "lab" and is_female) else ("char_rd_m" if room_k == "lab" else ("char_admin_f" if (room_k == "mgmt" or is_female) else "char_sales_m"))
+	_draw_sprite_person(pos, char_key, pose, (tid % 2 == 0), _anim_t + float(tid) * 1.1, is_leg or is_partner, is_hov)
+
+	# 顶部轻盈状态微泡
+	if not is_hov:
+		var tag: String = "忠诚告警!" if loy < 60 else ("★ " + status_txt if is_partner else status_txt)
+		var bw: float = bold_font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		var br: Rect2 = Rect2(pos.x - bw * 0.5 - 6.0, pos.y - 84.0, bw + 12.0, 16.0)
+		var b_bg: Color = Color("#991B1B") if loy < 60 else Color(1.0, 0.99, 0.95, 0.94)
+		var b_fg: Color = Color.WHITE if loy < 60 else Color("#1E293B")
+		draw_style_box(ThemeFactory.make_box(b_bg, Color("#F87171") if loy < 60 else Color("#D6CBB8"), 8, 1, 0, 0, 3), br)
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(pos.x - 3.5, br.end.y - 0.5),
+			Vector2(pos.x + 3.5, br.end.y - 0.5),
+			Vector2(pos.x, br.end.y + 3.5),
+		]), b_bg)
+		draw_string(bold_font, br.position + Vector2(6.0, 11.5), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, b_fg)
+
+	# 脚下精致姓名牌 + 3px 实时忠诚度微条
+	var nr: Rect2 = _draw_mini_nameplate(pos, String(member.get("name", "")), ring_c, loy, bold_font)
+	_staff_rects[tid] = Rect2(pos.x - 28.0, pos.y - 72.0, 56.0, 76.0).merge(nr)
+
+
+func _draw_sprite_person(feet: Vector2, char_key: String, pose: String, flip_h: bool, t: float, is_vip: bool, is_hov: bool) -> void:
+	# 手绘赛璐璐透明矢量精灵渲染 + 柔和接地投影 + 呼吸/行走律动
+	var bob: float = -absf(sin(t * 5.2)) * 2.8 if pose == "walk" else sin(t * 3.0) * 1.2
+	var hover_lift: float = -4.0 if is_hov else 0.0
+	var sw: float = 58.0
+	var sh: float = 72.0
+	var sway_x: float = sin(t * 5.2) * 1.2 if pose == "walk" else 0.0
+
+	# 柔和椭圆接地投影
+	draw_colored_polygon(PackedVector2Array([
+		feet + Vector2(-18.0, 0.5),
+		feet + Vector2(-10.0, 5.5),
+		feet + Vector2(10.0, 5.5),
+		feet + Vector2(18.0, 0.5),
+		feet + Vector2(10.0, -3.5),
+		feet + Vector2(-10.0, -3.5),
+	]), Color(0.05, 0.09, 0.17, 0.28))
+
+	var tex: Texture2D = ThemeFactory.get_office_char_tex(char_key)
+	if tex != null:
+		var dst: Rect2 = Rect2(feet.x - sw * 0.5 + sway_x, feet.y - sh + 5.0 + bob + hover_lift, sw, sh)
+		var mod_c: Color = Color(1.08, 1.08, 1.08, 1.0) if is_hov else Color.WHITE
+		if flip_h:
+			draw_texture_rect(tex, Rect2(dst.position.x + dst.size.x, dst.position.y, -dst.size.x, dst.size.y), false, mod_c)
+		else:
+			draw_texture_rect(tex, dst, false, mod_c)
+	if is_vip:
+		var star_p: Vector2 = feet + Vector2(14.0, -sh + 12.0 + bob + hover_lift)
+		draw_circle(star_p, 5.0, ThemeFactory.COL_GOLD)
+		draw_circle(star_p, 2.2, Color("#FFFBEB"))
+
+
+func _draw_mini_nameplate(feet_pos: Vector2, nm: String, border_c: Color, loy: int, bold_font: Font) -> Rect2:
+	var has_bar: bool = loy >= 0
+	var nw: float = maxf(46.0, bold_font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x)
+	var h_box: float = 20.0 if has_bar else 17.0
+	var nr: Rect2 = Rect2(feet_pos.x - nw * 0.5 - 8.0, feet_pos.y + 6.0, nw + 16.0, h_box)
+	draw_style_box(ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.90), border_c, 8, 1, 0, 0, 3), nr)
+	var real_w: float = bold_font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+	draw_string(bold_font, Vector2(nr.position.x + (nr.size.x - real_w) * 0.5, nr.position.y + 12.0), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#F8FAFC"))
+	if has_bar:
+		var loy_col: Color = Color("#34D399") if loy >= 80 else (Color("#FBBF24") if loy >= 60 else Color("#F87171"))
+		var bw: float = nr.size.x - 14.0
+		draw_rect(Rect2(nr.position.x + 7.0, nr.position.y + 15.5, bw, 2.5), Color(1, 1, 1, 0.18), true)
+		draw_rect(Rect2(nr.position.x + 7.0, nr.position.y + 15.5, maxf(4.0, bw * float(loy) / 100.0), 2.5), loy_col, true)
+	return nr
+
+
+func _draw_staff_hover_card(anchor_top: Vector2, member: Dictionary, bold_font: Font) -> void:
+	var card_w: float = 166.0
+	var card_h: float = 52.0
+	var cx: float = clampf(anchor_top.x - card_w * 0.5, 16.0, maxf(16.0, size.x - SIDEBAR_W - SIDEBAR_MARGIN * 2.0 - card_w - 8.0))
+	var cy: float = maxf(114.0, anchor_top.y - card_h - 6.0)
+	var r: Rect2 = Rect2(cx, cy, card_w, card_h)
+	draw_style_box(ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.96), ThemeFactory.COL_GOLD, 12, 2, 0, 0, 10), r)
 	var ctex: Texture2D = _get_circle_portrait(ThemeFactory.get_staff_portrait(member))
 	if ctex != null:
-		draw_texture_rect(ctex, Rect2(p.x - 24.0, p.y - 24.0, 48.0, 48.0), false)
-	if is_partner:
-		draw_circle(p + Vector2(18.0, -18.0), 6.5, ThemeFactory.COL_GOLD)
-		draw_circle(p + Vector2(18.0, -18.0), 2.8, Color("#FFFBEB"))
-
-	# 悬停或告警/状态小微泡
-	var tag: String = "点击交谈 →" if is_hov else ("忠诚告警!" if loy < 60 else status_txt)
-	var bw: float = bold_font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-	var br: Rect2 = Rect2(p.x - bw * 0.5 - 7.0, p.y - 47.0, bw + 14.0, 17.0)
-	var b_bg: Color = Color("#D97706") if is_hov else (Color("#991B1B") if loy < 60 else Color("#FFFBF2"))
-	var b_fg: Color = Color.WHITE if (is_hov or loy < 60) else Color("#1E293B")
-	draw_style_box(ThemeFactory.make_box(b_bg, ThemeFactory.COL_GOLD_LIGHT if is_hov else Color("#D6CBB8"), 8, 1, 0, 0, 3), br)
-	draw_string(bold_font, br.position + Vector2(7.0, 12.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, b_fg)
-
-	# 底部深海蓝姓名牌 + 3px 忠诚微条
-	var nm: String = String(member.get("name", ""))
-	var nw: float = maxf(46.0, bold_font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x)
-	var nr: Rect2 = Rect2(pos.x - nw * 0.5 - 8.0, pos.y + 26.0, nw + 16.0, 21.0)
-	draw_style_box(ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.92), ring_c, 8, 1, 0, 0, 4), nr)
-	var nm_w_real: float = bold_font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-	draw_string(bold_font, Vector2(nr.position.x + (nr.size.x - nm_w_real) * 0.5, nr.position.y + 12.5), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#F8FAFC"))
-	var lbar_w: float = nr.size.x - 14.0
-	draw_rect(Rect2(nr.position.x + 7.0, nr.position.y + 16.0, lbar_w, 2.8), Color(1, 1, 1, 0.18), true)
-	draw_rect(Rect2(nr.position.x + 7.0, nr.position.y + 16.0, maxf(4.0, lbar_w * float(loy) / 100.0), 2.8), loy_col, true)
-
-	_staff_rects[tid] = Rect2(p.x - 28.0, p.y - 28.0, 56.0, 56.0).merge(nr)
+		draw_texture_rect(ctex, Rect2(r.position + Vector2(8.0, 8.0), Vector2(36.0, 36.0)), false)
+	draw_string(bold_font, r.position + Vector2(52.0, 22.0), String(member.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#F8FAFC"))
+	draw_string(bold_font, r.position + Vector2(52.0, 39.0), "点击一对一交谈 →", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_GOLD_LIGHT)
 
 
 static func _get_circle_portrait(tex: Texture2D) -> Texture2D:

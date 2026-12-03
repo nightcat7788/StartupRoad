@@ -128,6 +128,10 @@ static func get_prop_tex(prop_name: String) -> Texture2D:
 	return _load_art("props/%s.png" % prop_name)
 
 
+static func get_office_char_tex(char_key: String) -> Texture2D:
+	return _load_art("characters/%s.svg" % char_key)
+
+
 static func get_product_tex(category_id: int) -> Texture2D:
 	var cid: int = 15 if category_id == 14 else clampi(category_id, 0, 20)
 	var tex: Texture2D = _load_art("products/cat_%d.png" % cid)
