@@ -445,6 +445,24 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 	ProgressionSim.evaluate_annual_awards(st_int, data, aw_evs)
 	_assert(st_int.annual_awards.size() == 1, "Annual Awards: idempotent per year (no duplicate award)")
 
+	# 10. 城市沙盘车流路网严密性测试：240 帧（16秒）全部车辆 100% 严格位于真实道路格内，绝不穿楼下湖
+	var map_v: CityMapView = CityMapView.new()
+	map_v.data = data
+	map_v.state = st_int
+	map_v._init_ambient_props()
+	_assert(map_v._road_cells.size() >= 120 and map_v._cars.size() >= 6, "CityMap Traffic: real road graph & vehicles initialized")
+	var offroad_hits: int = 0
+	for _f in range(240):
+		map_v._process(0.066)
+		for car in map_v._cars:
+			var c1: Vector2i = car["cur"]
+			var c2: Vector2i = car["nxt"]
+			var dist: int = absi(c1.x - c2.x) + absi(c1.y - c2.y)
+			if not map_v._road_cells.has(c1) or not map_v._road_cells.has(c2) or dist != 1:
+				offroad_hits += 1
+	_assert(offroad_hits == 0, "CityMap Traffic: 0 off-road / teleport / building-clipping frames across 240 ticks")
+	map_v.free()
+
 
 func _test_all_five_protagonists_43y_and_monte_carlo(data: DataLoader) -> void:
 	# 1. 全部 5 大主角完整 43 年（516 月）全周期运营验证

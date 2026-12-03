@@ -21,6 +21,9 @@ var _selected_landmark_id: int = -1
 var _landmark_rects: Dictionary = {}
 var _floaters: Array = []
 var _cars: Array = []
+var _road_cells: Dictionary = {}
+var _road_adj: Dictionary = {}
+var _car_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _trees: Array = []
 var _anim_t: float = 0.0
 var _centered_once: bool = false
@@ -126,17 +129,82 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 func _init_ambient_props() -> void:
 	_cars.clear()
 	_trees.clear()
+	_road_cells.clear()
+	_road_adj.clear()
 	if data == null or data.city_grid.is_empty():
 		return
-	var car_cols: Array = [Color("#FFFFFF"), Color("#38BDF8"), Color("#F59E0B"), Color("#EF4444"), Color("#10B981")]
-	# 沿主干道（col=4 纵街, row=10/17/24 横街）生成微缩动态车流
-	for i in range(6):
-		_cars.append({"axis": "v", "lane": 4.0, "pos": float(i * 5) + 1.0, "dir": 1.0 if i % 2 == 0 else -1.0, "spd": 1.1 + float(i % 3) * 0.35, "col": car_cols[i % car_cols.size()]})
-	for row_l in [10.0, 17.0, 24.0]:
-		for j in range(4):
-			_cars.append({"axis": "h", "lane": row_l, "pos": float(j * 6) + 2.0, "dir": 1.0 if j % 2 == 0 else -1.0, "spd": 1.0 + float(j % 3) * 0.3, "col": car_cols[(j + int(row_l)) % car_cols.size()]})
+	_car_rng.seed = 19840530
 
-	# 在水系周边与空地上确定性撒布圆润商业插画风行道树
+	# 1. 从真实 city_grid 提取所有合法柏油马路与十字/T字路口（彻底杜绝车辆压草坪、下湖、穿楼）
+	var raw_roads: Dictionary = {}
+	for r in range(data.city_rows):
+		var row_arr: Array = data.city_grid[r]
+		for c in range(data.city_cols):
+			var bid: int = int((row_arr[c] as Array)[0])
+			if bid in [41, 42, 43, 49, 50, 53]:
+				raw_roads[Vector2i(c, r)] = bid
+
+	var dirs: Array = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	for cell in raw_roads.keys():
+		var bid: int = int(raw_roads[cell])
+		if bid in [41, 42]:
+			_road_cells[cell] = true
+		else:
+			var road_nbs: int = 0
+			for d in dirs:
+				var nb: Vector2i = (cell as Vector2i) + (d as Vector2i)
+				if raw_roads.has(nb) and int(raw_roads[nb]) in [41, 42, 53]:
+					road_nbs += 1
+			if road_nbs >= 2:
+				_road_cells[cell] = true
+
+	# 构建连通邻接图并提取最大连通主干道网（128 格完整中关村井字大道）
+	for cell in _road_cells.keys():
+		var nbs: Array = []
+		for d in dirs:
+			var nb: Vector2i = (cell as Vector2i) + (d as Vector2i)
+			if _road_cells.has(nb):
+				nbs.append(nb)
+		_road_adj[cell] = nbs
+
+	var visited: Dictionary = {}
+	var main_comp: Array = []
+	for cell in _road_cells.keys():
+		if visited.has(cell):
+			continue
+		var q: Array = [cell]
+		visited[cell] = true
+		var comp: Array = []
+		while not q.is_empty():
+			var cur_c: Vector2i = q.pop_front()
+			comp.append(cur_c)
+			for nb in _road_adj.get(cur_c, []):
+				if not visited.has(nb):
+					visited[nb] = true
+					q.append(nb)
+		if comp.size() > main_comp.size():
+			main_comp = comp
+
+	# 沿主干道路网均匀投放 10 辆守交规、靠右行驶的微缩通勤车流
+	var car_cols: Array = [Color("#FFFFFF"), Color("#38BDF8"), Color("#F59E0B"), Color("#EF4444"), Color("#10B981")]
+	if main_comp.size() >= 4:
+		var count: int = mini(10, main_comp.size() / 6)
+		var stride: int = maxi(1, main_comp.size() / maxi(1, count))
+		for i in range(count):
+			var start_cell: Vector2i = main_comp[(i * stride) % main_comp.size()]
+			var nbs: Array = _road_adj.get(start_cell, [])
+			if nbs.is_empty():
+				continue
+			var next_cell: Vector2i = nbs[i % nbs.size()]
+			_cars.append({
+				"cur": start_cell,
+				"nxt": next_cell,
+				"t": fmod(float(i) * 0.27, 0.9),
+				"spd": 1.05 + float(i % 4) * 0.18,
+				"col": car_cols[i % car_cols.size()],
+			})
+
+	# 2. 在水系周边与空地上确定性撒布圆润商业插画风行道树
 	for r in range(data.city_rows):
 		var row_arr: Array = data.city_grid[r]
 		for c in range(data.city_cols):
@@ -215,13 +283,28 @@ func _process(delta: float) -> void:
 			cam_offset = _target_offset
 			_lerp_cam = false
 	for car in _cars:
-		var p: float = float(car["pos"]) + float(car["dir"]) * float(car["spd"]) * delta
-		var lim: float = 31.0 if String(car["axis"]) == "v" else 25.0
-		if p > lim:
-			p = 0.2
-		elif p < 0.0:
-			p = lim - 0.2
-		car["pos"] = p
+		var t_next: float = float(car["t"]) + float(car["spd"]) * delta
+		while t_next >= 1.0:
+			t_next -= 1.0
+			var prev_cell: Vector2i = car["cur"]
+			var cur_cell: Vector2i = car["nxt"]
+			var nbs: Array = _road_adj.get(cur_cell, [])
+			if nbs.is_empty():
+				break
+			var forward: Array = []
+			for nb in nbs:
+				if (nb as Vector2i) != prev_cell:
+					forward.append(nb)
+			var chosen: Vector2i = prev_cell
+			if not forward.is_empty():
+				var straight_cell: Vector2i = cur_cell + (cur_cell - prev_cell)
+				if forward.has(straight_cell) and (forward.size() == 1 or _car_rng.randf() < 0.72):
+					chosen = straight_cell
+				else:
+					chosen = forward[_car_rng.randi_range(0, forward.size() - 1)]
+			car["cur"] = cur_cell
+			car["nxt"] = chosen
+		car["t"] = t_next
 	if not _floaters.is_empty():
 		var alive: Array = []
 		for f in _floaters:
@@ -363,10 +446,11 @@ func _draw() -> void:
 				continue
 			var tile_col: Color = grass_a if (c + r) % 2 == 0 else grass_b
 			var stroke_col: Color = Color(1, 1, 1, 0.22)
-			if bid in [41, 42]:
+			var is_road_tile: bool = _road_cells.has(Vector2i(c, r))
+			if is_road_tile:
 				tile_col = Color("#4B596E")
 				stroke_col = Color("#64748B")
-			elif bid in [31, 33, 34, 35]:
+			elif bid in [31, 33, 34, 35, 44, 47, 51, 52] or (bid >= 43 and bid <= 53):
 				tile_col = Color("#60C2F2") if (c + r) % 2 == 0 else Color("#50B5E8")
 				stroke_col = Color(1, 1, 1, 0.30)
 			elif bid == 59:
@@ -378,37 +462,41 @@ func _draw() -> void:
 
 			_draw_iso_diamond(ctr, TILE_W * cam_zoom, TILE_H * cam_zoom, tile_col, stroke_col)
 
-			# 道路中心双虚线与十字路口斑马线
+			# 道路中心双虚线与十字/T字路口斑马线
 			if bid == 41 and cam_zoom >= 0.68:
 				draw_line(ctr - Vector2(8 * cam_zoom, -4.0 * cam_zoom), ctr + Vector2(8 * cam_zoom, -4.0 * cam_zoom), Color(1, 0.96, 0.80, 0.78), maxf(1.2, 1.6 * cam_zoom))
-				if r in [10, 17, 24] and c == 4:
-					for zi in range(-1, 2):
-						var zoff: Vector2 = Vector2(float(zi) * 5.0 * cam_zoom, float(zi) * 2.5 * cam_zoom)
-						draw_line(ctr + zoff - Vector2(5 * cam_zoom, -2.5 * cam_zoom), ctr + zoff + Vector2(5 * cam_zoom, -2.5 * cam_zoom), Color(1, 1, 1, 0.72), maxf(1.2, 1.5 * cam_zoom))
 			elif bid == 42 and cam_zoom >= 0.68:
 				draw_line(ctr - Vector2(8 * cam_zoom, 4.0 * cam_zoom), ctr + Vector2(8 * cam_zoom, 4.0 * cam_zoom), Color(1, 0.96, 0.80, 0.78), maxf(1.2, 1.6 * cam_zoom))
+			elif is_road_tile and bid in [49, 50, 53] and cam_zoom >= 0.68:
+				for zi in range(-1, 2):
+					var zoff: Vector2 = Vector2(float(zi) * 5.0 * cam_zoom, float(zi) * 2.5 * cam_zoom)
+					draw_line(ctr + zoff - Vector2(5 * cam_zoom, -2.5 * cam_zoom), ctr + zoff + Vector2(5 * cam_zoom, -2.5 * cam_zoom), Color(1, 1, 1, 0.72), maxf(1.2, 1.5 * cam_zoom))
 			# 水面微光波纹
 			elif bid in [31, 33, 34, 35] and ((c + r) % 3 == 0):
 				var wave: float = sin(_anim_t * 2.2 + float(c + r)) * 2.5 * cam_zoom
 				draw_line(ctr + Vector2(-7 * cam_zoom + wave, 0), ctr + Vector2(5 * cam_zoom + wave, 0), Color(1, 1, 1, 0.58), maxf(1.0, 1.3 * cam_zoom))
 
-	# 城市微缩插画巴士/通勤车流
+	# 城市微缩插画巴士/通勤车流（严格沿真实沥青路网 + 右侧靠边分道 + 准确车头朝向）
 	var shuttle_tex: Texture2D = ThemeFactory.get_prop_tex("prop_shuttle")
 	for car in _cars:
-		var cc: float = float(car["lane"]) if String(car["axis"]) == "v" else float(car["pos"])
-		var rr: float = float(car["pos"]) if String(car["axis"]) == "v" else float(car["lane"])
-		var cp: Vector2 = _iso_to_screen(_grid_to_iso(cc, rr))
+		var c_from: Vector2i = car["cur"]
+		var c_to: Vector2i = car["nxt"]
+		var p_from: Vector2 = _iso_to_screen(_grid_to_iso(float(c_from.x), float(c_from.y)))
+		var p_to: Vector2 = _iso_to_screen(_grid_to_iso(float(c_to.x), float(c_to.y)))
+		var dir_v: Vector2 = (p_to - p_from).normalized()
+		# 屏幕坐标右侧法线（中国靠右通行，双向车流整齐错身不对撞）
+		var right_n: Vector2 = Vector2(-dir_v.y, dir_v.x)
+		var cp: Vector2 = p_from.lerp(p_to, float(car["t"])) + right_n * (4.5 * cam_zoom)
 		if cp.x < -30 or cp.x > size.x + 30 or cp.y < -30 or cp.y > size.y + 30:
 			continue
 		if shuttle_tex != null and cam_zoom >= 0.72:
-			var v_sz: float = 22.0 * cam_zoom
-			draw_circle(cp + Vector2(1.5, 2.5), v_sz * 0.30, Color(0.06, 0.12, 0.22, 0.18))
-			var flip_x: bool = (String(car["axis"]) == "v" and float(car["dir"]) > 0.0) or (String(car["axis"]) == "h" and float(car["dir"]) < 0.0)
-			var vr: Rect2 = Rect2(cp.x - v_sz * 0.5, cp.y - v_sz * 0.65, -v_sz if flip_x else v_sz, v_sz)
-			if flip_x:
-				vr.position.x = cp.x + v_sz * 0.5
+			var v_sz: float = 21.0 * cam_zoom
+			draw_circle(cp + Vector2(1.5, 2.5), v_sz * 0.28, Color(0.06, 0.12, 0.22, 0.18))
+			var flip_x: bool = dir_v.x < 0.0
 			var tint_c: Color = Color.WHITE.lerp(car["col"], 0.24)
-			draw_texture_rect(shuttle_tex, vr, false, tint_c)
+			draw_set_transform(cp, 0.0, Vector2(-1.0 if flip_x else 1.0, 1.0))
+			draw_texture_rect(shuttle_tex, Rect2(-v_sz * 0.5, -v_sz * 0.65, v_sz, v_sz), false, tint_c)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		else:
 			var r_car: float = maxf(2.4, 3.4 * cam_zoom)
 			draw_circle(cp + Vector2(1.5, 2.0), r_car, Color(0, 0, 0, 0.22))
@@ -424,7 +512,7 @@ func _draw() -> void:
 			var cell: Array = row_arr[c]
 			var bid: int = int(cell[0])
 			var sub: int = int(cell[1])
-			if sub != 0 or bid in [32, 41, 42, 31, 33, 34, 35]:
+			if sub != 0 or bid in [32, 31, 33, 34, 35] or (bid >= 41 and bid <= 53):
 				continue
 			draw_list.append({"kind": "bldg", "c": c, "r": r, "bid": bid, "depth": float(c + r) + 0.2})
 
