@@ -462,8 +462,8 @@ func _build_game_layer() -> void:
 	)
 	swh.add_child(_btn_office)
 
-	_btn_market = UiWidgets.make_icon_button("卖场", "market")
-	_btn_market.tooltip_text = "中关村卖场商城：在售货架、广宣投放、招标大单与代理大厅 (3)"
+	_btn_market = UiWidgets.make_icon_button("卖场代理", "market")
+	_btn_market.tooltip_text = "中关村卖场与代理签约大厅：签约时代代理产品、在售货架、广宣与招标大单 (快捷键 3)"
 	_btn_market.pressed.connect(func() -> void: _open_ui_panel("market"))
 	swh.add_child(_btn_market)
 
@@ -890,7 +890,7 @@ func _sync_all_views() -> void:
 	var law_open: bool = ProgressionSim.is_unlocked(state, "espionage_law")
 	var stk_open: bool = StockSim.is_market_open(state)
 
-	_btn_market.text = "卖场(%d)" % state.pending_orders.size() if not state.pending_orders.is_empty() else "卖场"
+	_btn_market.text = "卖场代理(%d)" % state.pending_orders.size() if not state.pending_orders.is_empty() else "卖场代理"
 	if _btn_research != null:
 		_btn_research.visible = rd_open
 		_btn_research.text = "研发(%d)" % state.active_projects.size() if not state.active_projects.is_empty() else "研发中心"

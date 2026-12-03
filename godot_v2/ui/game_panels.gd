@@ -161,6 +161,11 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 			_talent_tab = arg
 		elif state != null and state.staff.is_empty():
 			_talent_tab = 1
+	elif panel_id == "market":
+		if arg >= 0 and arg <= 2:
+			_market_tab = arg
+		elif state != null and state.agencies.is_empty() and state.own_products.is_empty():
+			_market_tab = 2
 	visible = true
 	_sync_overlay_geometry()
 	var is_drawer: bool = (panel_id == "landmark")
@@ -594,10 +599,11 @@ func _render_market_panel() -> void:
 	thb.add_theme_constant_override("separation", 6)
 	tab_bar.add_child(thb)
 
+	var avail_cat_cnt: int = MarketSim.available_catalog(state, data).size()
 	var tabs: Array = [
 		"我的在售货架 (%d)" % (state.agencies.size() + state.own_products.size()),
 		"待履约订单与招标 (%d)" % state.pending_orders.size(),
-		"100 款时代货架签约大厅"
+		"时代货架 · 代理签约 (%d)" % avail_cat_cnt
 	]
 	for i in range(tabs.size()):
 		var tb: Button = Button.new()
