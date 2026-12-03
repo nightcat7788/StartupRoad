@@ -20,15 +20,23 @@ static func make_badge(text: String, bg: Color, fg: Color) -> PanelContainer:
 	return pc
 
 
-static func make_kpi_tile(title: String, value: String, accent: Color = ThemeFactory.COL_TEXT, bg: Color = ThemeFactory.COL_SURFACE_ALT) -> PanelContainer:
+static func make_kpi_tile(title: String, value: String, accent: Color = ThemeFactory.COL_TEXT, bg: Color = ThemeFactory.COL_SURFACE) -> PanelContainer:
 	var pc: PanelContainer = PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(bg, ThemeFactory.COL_BORDER_LIGHT, 10, 1, 12, 7))
+	pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(bg, ThemeFactory.COL_CARD_BORDER, 11, 1, 14, 10, 3))
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 2)
+	vb.add_theme_constant_override("separation", 4)
 	pc.add_child(vb)
-	vb.add_child(make_label(title, 11, ThemeFactory.COL_MUTED))
-	vb.add_child(make_label(value, 15, accent, true))
+	var bar_hb: HBoxContainer = HBoxContainer.new()
+	bar_hb.add_theme_constant_override("separation", 6)
+	vb.add_child(bar_hb)
+	var dot: ColorRect = ColorRect.new()
+	dot.color = accent
+	dot.custom_minimum_size = Vector2(18, 3)
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar_hb.add_child(dot)
+	bar_hb.add_child(make_label(title, 11, ThemeFactory.COL_MUTED, true))
+	vb.add_child(make_label(value, 19, accent, true))
 	return pc
 
 
@@ -77,8 +85,8 @@ static func attach_button_juice(b: Button) -> void:
 
 static func make_section_header(title: String, subtitle: String = "") -> VBoxContainer:
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 2)
-	vb.add_child(make_label(title, 15, ThemeFactory.COL_TEXT, true))
+	vb.add_theme_constant_override("separation", 3)
+	vb.add_child(make_label(title, 16, ThemeFactory.COL_TEXT, true))
 	if not subtitle.is_empty():
 		vb.add_child(make_label(subtitle, 12, ThemeFactory.COL_MUTED))
 	return vb
@@ -107,10 +115,15 @@ static func make_stat_bar(label_text: String, val: int, max_val: int, bar_col: C
 
 static func make_card(accent_left: Color = Color(0, 0, 0, 0), bg: Color = ThemeFactory.COL_SURFACE) -> PanelContainer:
 	var pc: PanelContainer = PanelContainer.new()
-	var sb: StyleBoxFlat = ThemeFactory.make_box(bg, ThemeFactory.COL_BORDER_LIGHT, 12, 1, 14, 10, 2)
+	var sb: StyleBoxFlat = ThemeFactory.make_box(bg, ThemeFactory.COL_CARD_BORDER, 12, 1, 15, 11, 4)
 	if accent_left.a > 0.01:
+		sb.border_width_top = 0
+		sb.border_width_right = 0
+		sb.border_width_bottom = 0
 		sb.border_width_left = 4
 		sb.border_color = accent_left
+		sb.shadow_size = 5
+		sb.shadow_color = Color(0.08, 0.11, 0.19, 0.10)
 	pc.add_theme_stylebox_override("panel", sb)
 	return pc
 
@@ -159,7 +172,7 @@ class CashflowChart extends Control:
 	var history: Array = []
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(0, 182)
+		custom_minimum_size = Vector2(0, 150)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	func set_history(h: Array) -> void:
@@ -169,7 +182,7 @@ class CashflowChart extends Control:
 	func _draw() -> void:
 		var font: Font = ThemeFactory.get_cjk_font()
 		draw_rect(Rect2(Vector2.ZERO, size), ThemeFactory.COL_SURFACE_ALT, true)
-		draw_rect(Rect2(Vector2.ZERO, size), ThemeFactory.COL_BORDER_LIGHT, false, 1.0)
+		draw_rect(Rect2(Vector2.ZERO, size), ThemeFactory.COL_CARD_BORDER, false, 1.0)
 
 		if history.is_empty():
 			var msg: String = "推进首月结算后，此处自动绘制近 12 个月营收、支出与净现金流趋势图"

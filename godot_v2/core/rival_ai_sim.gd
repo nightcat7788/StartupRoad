@@ -470,7 +470,20 @@ static func _create_rival_product(
 	var clean_cat: String = cat_name.split("/")[0].strip_edges().left(4)
 	var ver_num: int = 1 + (state.turn_index / 48) + rng.randi_range(0, 1)
 	var tag_pool: Array = EDITION_TAGS_80S_90S if state.year < 2000 else (EDITION_TAGS_00S if state.year < 2010 else EDITION_TAGS_MODERN)
-	var tag: String = String(tag_pool[rng.randi_range(0, tag_pool.size() - 1)])
+	var tag_idx: int = rng.randi_range(0, tag_pool.size() - 1)
+	var existing_names: Dictionary = {}
+	for ep in state.rival_products:
+		existing_names[String(ep.get("name", ""))] = true
+	var prod_name: String = ""
+	for attempt in range(tag_pool.size() * 3):
+		var cand_tag: String = String(tag_pool[(tag_idx + attempt) % tag_pool.size()])
+		var cand_ver: int = ver_num + int(attempt / tag_pool.size())
+		var cand_name: String = "%s%s %d.0 %s" % [prefix, clean_cat, cand_ver, cand_tag]
+		if not existing_names.has(cand_name):
+			prod_name = cand_name
+			break
+	if prod_name.is_empty():
+		prod_name = "%s%s %d.0 #%d" % [prefix, clean_cat, ver_num, state.next_rival_prod_id]
 	var era_bonus: int = mini(18, state.turn_index / 28)
 	var rep_bonus: int = int(rv.get("reputation", 25)) / 5
 	var quality: int = clampi((52 if is_initial else 56) + era_bonus + rep_bonus + rng.randi_range(-6, 10), 46, 94)
@@ -480,7 +493,7 @@ static func _create_rival_product(
 		"id": state.next_rival_prod_id,
 		"rival_id": int(rv.get("id", 0)),
 		"rival_name": rv_name,
-		"name": "%s%s %d.0 %s" % [prefix, clean_cat, ver_num, tag],
+		"name": prod_name,
 		"category_id": int(cat.get("id", 0)),
 		"quality": quality,
 		"price": price,

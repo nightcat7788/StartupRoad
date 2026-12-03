@@ -14,6 +14,8 @@ var state: GameState = null
 var _backdrop: ColorRect = null
 var _modal_center: CenterContainer = null
 var _modal_card: PanelContainer = null
+var _modal_hdr_panel: PanelContainer = null
+var _modal_icon_wrap: PanelContainer = null
 var _modal_icon: TextureRect = null
 var _modal_title: Label = null
 var _modal_sub: Label = null
@@ -52,61 +54,72 @@ func _ready() -> void:
 
 	_modal_card = PanelContainer.new()
 	_modal_card.custom_minimum_size = Vector2(1020, 620)
-	_modal_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE, ThemeFactory.COL_BORDER_LIGHT, 18, 1, 22, 18, 22))
+	_modal_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_MODAL_CANVAS, ThemeFactory.COL_BORDER, 18, 1, 0, 0, 26))
 	_modal_center.add_child(_modal_card)
 
 	var rv: VBoxContainer = VBoxContainer.new()
-	rv.add_theme_constant_override("separation", 10)
+	rv.add_theme_constant_override("separation", 0)
 	_modal_card.add_child(rv)
 
-	var hdr: HBoxContainer = HBoxContainer.new()
-	hdr.add_theme_constant_override("separation", 12)
-	rv.add_child(hdr)
+	# 商业级分模块深色行政抬头带（顶部圆角贴合外框 + 底部 2px 鎏金/主题色强调线）
+	_modal_hdr_panel = PanelContainer.new()
+	rv.add_child(_modal_hdr_panel)
 
-	var icon_wrap: PanelContainer = PanelContainer.new()
-	icon_wrap.custom_minimum_size = Vector2(38, 38)
-	icon_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_PRIMARY_SOFT, Color(0, 0, 0, 0), 10, 0, 8, 8))
-	hdr.add_child(icon_wrap)
+	var hdr: HBoxContainer = HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 13)
+	_modal_hdr_panel.add_child(hdr)
+
+	_modal_icon_wrap = PanelContainer.new()
+	_modal_icon_wrap.custom_minimum_size = Vector2(40, 40)
+	_modal_icon_wrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hdr.add_child(_modal_icon_wrap)
 	_modal_icon = TextureRect.new()
 	_modal_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_modal_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_modal_icon.custom_minimum_size = Vector2(20, 20)
-	_modal_icon.modulate = ThemeFactory.COL_PRIMARY
-	icon_wrap.add_child(_modal_icon)
+	_modal_icon.custom_minimum_size = Vector2(21, 21)
+	_modal_icon_wrap.add_child(_modal_icon)
 
 	var title_box: VBoxContainer = VBoxContainer.new()
 	title_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_box.add_theme_constant_override("separation", 1)
+	title_box.add_theme_constant_override("separation", 2)
 	hdr.add_child(title_box)
 
-	_modal_title = UiWidgets.make_label("", 19, ThemeFactory.COL_TEXT, true)
+	_modal_title = UiWidgets.make_label("", 19, Color("#F8FAFC"), true)
 	title_box.add_child(_modal_title)
-	_modal_sub = UiWidgets.make_label("", 12, ThemeFactory.COL_MUTED)
+	_modal_sub = UiWidgets.make_label("", 12, Color("#CBD5E1"))
 	title_box.add_child(_modal_sub)
 
 	var close_btn: Button = Button.new()
 	close_btn.text = "关闭 (Esc)"
-	close_btn.custom_minimum_size = Vector2(96, 34)
-	ThemeFactory.style_ghost_button(close_btn, ThemeFactory.COL_MUTED, 9)
+	close_btn.custom_minimum_size = Vector2(102, 35)
+	close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ThemeFactory.style_close_dark_button(close_btn)
+	UiWidgets.attach_button_juice(close_btn)
 	close_btn.pressed.connect(close_panel)
 	hdr.add_child(close_btn)
 
-	rv.add_child(HSeparator.new())
+	var body_margin: MarginContainer = MarginContainer.new()
+	body_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body_margin.add_theme_constant_override("margin_left", 20)
+	body_margin.add_theme_constant_override("margin_right", 16)
+	body_margin.add_theme_constant_override("margin_top", 14)
+	body_margin.add_theme_constant_override("margin_bottom", 18)
+	rv.add_child(body_margin)
 
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	rv.add_child(scroll)
+	body_margin.add_child(scroll)
 
 	_modal_body = VBoxContainer.new()
 	_modal_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_modal_body.add_theme_constant_override("separation", 10)
+	_modal_body.add_theme_constant_override("separation", 11)
 	scroll.add_child(_modal_body)
 
-	# 右侧滑出式地标写字楼详情抽屉（不遮挡左侧中关村沙盘！）
+	# 右侧滑出式地标写字楼详情抽屉（暖白建筑底色 + 深色顶帽，不遮挡左侧中关村沙盘）
 	_drawer_card = PanelContainer.new()
 	_drawer_card.visible = false
-	_drawer_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_GLASS, ThemeFactory.COL_BORDER, 18, 1, 20, 18, 18))
+	_drawer_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_MODAL_CANVAS, ThemeFactory.COL_HUD_BORDER, 18, 1, 16, 14, 22))
 	add_child(_drawer_card)
 
 	var d_scroll: ScrollContainer = ScrollContainer.new()
@@ -313,10 +326,13 @@ func refresh() -> void:
 				func() -> void: close_panel()
 			)
 		"report":
-			_set_modal_header("总裁驾驶舱 · 财务趋势、全村 31 强与荣誉柜", "掌控月度现金流、中关村 31 家企业实时财富排名、年度科技峰会奖杯与 10 级里程碑", "report")
+			var rk_rep: Dictionary = RivalAiSim.company_rankings(state, data)
+			var tot_rep: int = int(rk_rep.get("total", 9))
+			_set_modal_header("总裁驾驶舱 · 财务趋势、全村 %d 强与荣誉柜" % tot_rep, "掌控月度现金流、中关村 %d 家活跃企业实时财富排名、年度科技峰会奖杯与 10 级里程碑" % tot_rep, "report")
 			_render_report_panel()
 		"newspaper":
-			_set_modal_header("《中关村商报》月度商业头版与行业榜", "每月追踪 30 家友商新品研发、品类市占风云、地标争夺与科创股市龙虎榜（快捷键 N）", "news")
+			var act_rv_n: int = RivalAiSim.active_rivals(state).size()
+			_set_modal_header("《中关村商报》月度商业头版与行业榜", "每月追踪 %d 家活跃友商新品研发、品类市占风云、地标争夺与科创股市龙虎榜（快捷键 N）" % act_rv_n, "news")
 			V2Panels.render_newspaper(
 				_modal_body, state, data, _newspaper_idx,
 				func(next_idx: int) -> void:
@@ -331,6 +347,53 @@ func _set_modal_header(title: String, sub: String, icon_name: String) -> void:
 	_modal_sub.text = sub
 	_modal_icon.texture = ThemeFactory.get_icon(icon_name)
 
+	var hdr_bg: Color = Color("#111E36")
+	var hdr_acc: Color = ThemeFactory.COL_GOLD
+	var canvas_bg: Color = ThemeFactory.COL_MODAL_CANVAS
+	match _current_panel:
+		"research":
+			hdr_bg = Color("#102447")
+			hdr_acc = Color("#60A5FA")
+		"market":
+			hdr_bg = Color("#0D2B25")
+			hdr_acc = Color("#34D399")
+		"factory":
+			hdr_bg = Color("#0F2830")
+			hdr_acc = Color("#2DD4BF")
+		"talent", "staff_chat", "npc_event":
+			hdr_bg = Color("#20143A")
+			hdr_acc = Color("#A78BFA")
+		"stocks":
+			hdr_bg = Color("#2D1219")
+			hdr_acc = Color("#FBBF24")
+		"rivalry", "rival_interact":
+			hdr_bg = Color("#2B1C0E")
+			hdr_acc = Color("#F59E0B")
+		"newspaper":
+			hdr_bg = Color("#581317")
+			hdr_acc = ThemeFactory.COL_GOLD
+			canvas_bg = ThemeFactory.COL_NEWSPRINT
+		"report", "ending":
+			hdr_bg = Color("#0F1D35")
+			hdr_acc = ThemeFactory.COL_GOLD
+
+	_modal_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(canvas_bg, ThemeFactory.COL_BORDER, 18, 1, 0, 0, 26))
+	var hsb: StyleBoxFlat = StyleBoxFlat.new()
+	hsb.bg_color = hdr_bg
+	hsb.border_color = hdr_acc
+	hsb.border_width_bottom = 2
+	hsb.corner_radius_top_left = 17
+	hsb.corner_radius_top_right = 17
+	hsb.corner_radius_bottom_left = 0
+	hsb.corner_radius_bottom_right = 0
+	hsb.content_margin_left = 22
+	hsb.content_margin_right = 20
+	hsb.content_margin_top = 13
+	hsb.content_margin_bottom = 13
+	_modal_hdr_panel.add_theme_stylebox_override("panel", hsb)
+	_modal_icon_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(hdr_acc.r, hdr_acc.g, hdr_acc.b, 0.20), Color(hdr_acc.r, hdr_acc.g, hdr_acc.b, 0.55), 11, 1, 9, 9))
+	_modal_icon.modulate = hdr_acc.lightened(0.28)
+
 
 # ==============================================================================
 # 1. 右侧滑出式写字楼商业抽屉
@@ -340,19 +403,30 @@ func _render_landmark_drawer(lm_id: int) -> void:
 	if lm.is_empty():
 		return
 	var site: Dictionary = EstateSim.get_site_by_landmark(state, lm_id)
-
-	var top_h: HBoxContainer = HBoxContainer.new()
-	_drawer_body.add_child(top_h)
-	var t_box: VBoxContainer = VBoxContainer.new()
-	t_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_h.add_child(t_box)
 	var ztype: String = String(lm.get("zone_type", "mixed"))
 	var zlabel: String = String(lm.get("zone_label", EstateSim.ZONE_LABELS.get(ztype, "综合商办写字楼")))
-	t_box.add_child(UiWidgets.make_label(String(lm["name"]), 20, ThemeFactory.COL_TEXT, true))
-	t_box.add_child(UiWidgets.make_label("%s · 坐标 (%d, %d)" % [zlabel, int(lm["col"]), int(lm["row"])], 12, ThemeFactory.COL_PRIMARY if ztype != "factory" else ThemeFactory.COL_TEAL, true))
+
+	var cap: PanelContainer = PanelContainer.new()
+	var cap_acc: Color = Color("#2DD4BF") if ztype == "factory" else ThemeFactory.COL_GOLD
+	var cap_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#111E36"), cap_acc, 13, 1, 14, 11, 4)
+	cap_sb.border_width_bottom = 2
+	cap.add_theme_stylebox_override("panel", cap_sb)
+	_drawer_body.add_child(cap)
+
+	var top_h: HBoxContainer = HBoxContainer.new()
+	top_h.add_theme_constant_override("separation", 8)
+	cap.add_child(top_h)
+	var t_box: VBoxContainer = VBoxContainer.new()
+	t_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t_box.add_theme_constant_override("separation", 2)
+	top_h.add_child(t_box)
+	t_box.add_child(UiWidgets.make_label(String(lm["name"]), 19, Color("#F8FAFC"), true))
+	t_box.add_child(UiWidgets.make_label("%s · 坐标 (%d, %d)" % [zlabel, int(lm["col"]), int(lm["row"])], 12, cap_acc, true))
 	var b_cls: Button = Button.new()
 	b_cls.text = "关闭"
-	ThemeFactory.style_ghost_button(b_cls, ThemeFactory.COL_MUTED)
+	b_cls.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ThemeFactory.style_close_dark_button(b_cls)
+	UiWidgets.attach_button_juice(b_cls)
 	b_cls.pressed.connect(close_panel)
 	top_h.add_child(b_cls)
 
@@ -953,7 +1027,7 @@ func _render_research_panel() -> void:
 	var craft: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GREEN, ThemeFactory.COL_SURFACE)
 	_modal_body.add_child(craft)
 	var cv: VBoxContainer = VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 8)
+	cv.add_theme_constant_override("separation", 6)
 	craft.add_child(cv)
 	cv.add_child(UiWidgets.make_section_header("新产品立项工坊（当前年代已解锁 %d / %d 大软硬件赛道）" % [avail_cats.size(), data.categories.size()], "先选择赛道，再调配三项研发投入点数（总和固定 10 点），越贴近市场权重则上市品质越高"))
 
@@ -983,7 +1057,7 @@ func _render_research_panel() -> void:
 		var stat_bar_row: HBoxContainer = HBoxContainer.new()
 		stat_bar_row.add_theme_constant_override("separation", 10)
 		cv.add_child(stat_bar_row)
-		stat_bar_row.add_child(UiWidgets.make_product_thumb(int(sel_cat["id"]), 64, ThemeFactory.COL_PRIMARY_SOFT))
+		stat_bar_row.add_child(UiWidgets.make_product_thumb(int(sel_cat["id"]), 56, ThemeFactory.COL_PRIMARY_SOFT))
 		stat_bar_row.add_child(UiWidgets.make_kpi_tile("立项预算", ThemeFactory.fmt_money(int(sel_cat["dev_cost"])), ThemeFactory.COL_AMBER_HOVER))
 		stat_bar_row.add_child(UiWidgets.make_kpi_tile("预计周期", "%d 个月" % int(sel_cat["dev_months"]), ThemeFactory.COL_TEXT))
 		stat_bar_row.add_child(UiWidgets.make_kpi_tile("基准定价", "¥%d" % int(sel_cat["base_unit_price"]), ThemeFactory.COL_GREEN_DARK))
@@ -1007,7 +1081,13 @@ func _render_research_panel() -> void:
 			dr.add_child(dl)
 
 			var b_m: Button = Button.new()
-			b_m.text = " - "
+			b_m.text = "−"
+			b_m.custom_minimum_size = Vector2(36, 28)
+			b_m.add_theme_font_size_override("font_size", 16)
+			b_m.add_theme_font_override("font", ThemeFactory.get_bold_font())
+			b_m.add_theme_stylebox_override("normal", ThemeFactory.make_bevel_box(ThemeFactory.COL_SURFACE, ThemeFactory.COL_BORDER, 8, 2, 6, 2, 1))
+			b_m.add_theme_stylebox_override("hover", ThemeFactory.make_bevel_box(ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY, 8, 2, 6, 2, 2))
+			b_m.add_theme_color_override("font_color", ThemeFactory.COL_TEXT)
 			b_m.disabled = my_f <= 1
 			var di: int = i
 			b_m.pressed.connect(func() -> void: _adjust_focus(di, -1))
@@ -1019,11 +1099,18 @@ func _render_research_panel() -> void:
 			bar.show_percentage = false
 			bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			bar.custom_minimum_size = Vector2(0, 14)
+			bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			bar.add_theme_stylebox_override("fill", ThemeFactory.make_box(dim_cols[i], Color(0, 0, 0, 0), 6, 0, 0, 0))
 			dr.add_child(bar)
 
 			var b_p: Button = Button.new()
-			b_p.text = " + "
+			b_p.text = "+"
+			b_p.custom_minimum_size = Vector2(36, 28)
+			b_p.add_theme_font_size_override("font_size", 16)
+			b_p.add_theme_font_override("font", ThemeFactory.get_bold_font())
+			b_p.add_theme_stylebox_override("normal", ThemeFactory.make_bevel_box(ThemeFactory.COL_SURFACE, ThemeFactory.COL_BORDER, 8, 2, 6, 2, 1))
+			b_p.add_theme_stylebox_override("hover", ThemeFactory.make_bevel_box(ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY, 8, 2, 6, 2, 2))
+			b_p.add_theme_color_override("font_color", ThemeFactory.COL_TEXT)
 			b_p.disabled = my_f >= 8
 			b_p.pressed.connect(func() -> void: _adjust_focus(di, 1))
 			dr.add_child(b_p)
@@ -1349,8 +1436,9 @@ func _render_report_panel() -> void:
 	rkv.add_theme_constant_override("separation", 5)
 	rk_card.add_child(rkv)
 	var gap_v: int = int(rk.get("gap_to_next", 0))
+	var tot_co_rep: int = int(rk.get("total", rk.get("list", []).size()))
 	var gap_s: String = "稳居中关村榜首！" if my_rank == 1 else "距上一名仅差 %s" % ThemeFactory.fmt_compact_money(gap_v)
-	rkv.add_child(UiWidgets.make_section_header("中关村 31 强实时财富榜", "我方当前第 %d 名 · %s" % [my_rank, gap_s]))
+	rkv.add_child(UiWidgets.make_section_header("中关村全村 %d 强实时财富榜" % tot_co_rep, "我方当前第 %d 名 · %s" % [my_rank, gap_s]))
 
 	var rk_list: Array = rk.get("list", [])
 	var shown_player: bool = false

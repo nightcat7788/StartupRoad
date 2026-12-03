@@ -61,7 +61,7 @@ func _build_map_controls() -> void:
 	add_child(bot_row)
 
 	_ctrl_bar = PanelContainer.new()
-	_ctrl_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_GLASS, ThemeFactory.COL_BORDER_LIGHT, 12, 1, 10, 5, 6))
+	_ctrl_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_HUD_BORDER, 12, 1, 9, 5, 10))
 	bot_row.add_child(_ctrl_bar)
 
 	var hb: HBoxContainer = HBoxContainer.new()
@@ -70,48 +70,56 @@ func _build_map_controls() -> void:
 
 	var b_hq: Button = Button.new()
 	b_hq.text = "回总部"
-	b_hq.custom_minimum_size = Vector2(68, 28)
-	ThemeFactory.style_ghost_button(b_hq, ThemeFactory.COL_PRIMARY, 8)
+	b_hq.custom_minimum_size = Vector2(66, 28)
+	b_hq.add_theme_font_size_override("font_size", 12)
+	ThemeFactory.style_hud_button(b_hq, ThemeFactory.COL_GOLD, 8)
+	UiWidgets.attach_button_juice(b_hq)
 	b_hq.pressed.connect(func() -> void: center_on_player_hq(true))
 	hb.add_child(b_hq)
 
 	var b_in: Button = Button.new()
 	b_in.text = "放大 +"
-	b_in.custom_minimum_size = Vector2(58, 28)
-	ThemeFactory.style_ghost_button(b_in, ThemeFactory.COL_PRIMARY, 8)
+	b_in.custom_minimum_size = Vector2(68, 28)
+	b_in.add_theme_font_size_override("font_size", 12)
+	ThemeFactory.style_hud_button(b_in, ThemeFactory.COL_PRIMARY, 8)
+	UiWidgets.attach_button_juice(b_in)
 	b_in.pressed.connect(func() -> void: _zoom_at(size * 0.5, 1.18))
 	hb.add_child(b_in)
 
 	var b_out: Button = Button.new()
-	b_out.text = "缩小 -"
-	b_out.custom_minimum_size = Vector2(58, 28)
-	ThemeFactory.style_ghost_button(b_out, ThemeFactory.COL_PRIMARY, 8)
+	b_out.text = "缩小 −"
+	b_out.custom_minimum_size = Vector2(68, 28)
+	b_out.add_theme_font_size_override("font_size", 12)
+	ThemeFactory.style_hud_button(b_out, ThemeFactory.COL_PRIMARY, 8)
+	UiWidgets.attach_button_juice(b_out)
 	b_out.pressed.connect(func() -> void: _zoom_at(size * 0.5, 0.85))
 	hb.add_child(b_out)
 
 	var b_reset: Button = Button.new()
 	b_reset.text = "全景"
 	b_reset.custom_minimum_size = Vector2(46, 28)
-	ThemeFactory.style_ghost_button(b_reset, ThemeFactory.COL_TEAL, 8)
+	b_reset.add_theme_font_size_override("font_size", 12)
+	ThemeFactory.style_hud_button(b_reset, ThemeFactory.COL_TEAL, 8)
+	UiWidgets.attach_button_juice(b_reset)
 	b_reset.pressed.connect(func() -> void:
 		cam_zoom = 0.72
 		focus_on_grid(11.5, 11.5, true)
 	)
 	hb.add_child(b_reset)
 
-	# 自适应紧贴控制条右侧的三色地标图例微胶囊（同属 HBoxContainer，绝对零重叠）
+	# 自适应紧贴控制条右侧的三色地标图例微胶囊（同属深海蓝金体系，绝对零重叠）
 	var leg_bar: PanelContainer = PanelContainer.new()
 	leg_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	leg_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_GLASS, ThemeFactory.COL_BORDER_LIGHT, 12, 1, 12, 6, 4))
+	leg_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_HUD_BORDER, 12, 1, 12, 6, 8))
 	bot_row.add_child(leg_bar)
 	var lhb: HBoxContainer = HBoxContainer.new()
 	lhb.add_theme_constant_override("separation", 12)
 	lhb.alignment = BoxContainer.ALIGNMENT_CENTER
 	leg_bar.add_child(lhb)
 	for item in [
-		{"t": "● 我方据点", "c": ThemeFactory.COL_GREEN_DARK},
-		{"t": "● 自有产权", "c": ThemeFactory.COL_AMBER_HOVER},
-		{"t": "● 友商驻扎", "c": Color("#BE123C")},
+		{"t": "● 我方据点", "c": Color("#34D399")},
+		{"t": "● 自有产权", "c": Color("#FBBF24")},
+		{"t": "● 友商驻扎", "c": Color("#FB7185")},
 	]:
 		lhb.add_child(UiWidgets.make_label(String(item["t"]), 11, item["c"], true))
 
