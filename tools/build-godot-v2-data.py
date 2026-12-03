@@ -334,19 +334,33 @@ def build_all():
     categories.extend(MODERN_CATEGORIES)
     (OUT_DATA / "categories.json").write_text(json.dumps({"categories": categories}, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # 3. catalog_products.json (68 原版 + 32 现代 = 100 款横跨 43 年货架)
+    # 3. catalog_products.json (68 原版 + 32 现代 = 100 款横跨 43 年按年份渐进释放与准时淘汰货架)
+    # 1984-01 首发仅开放 6 款最具代表性的起步经典（绝不一股脑全部堆出），其余 62 款按技术代际均匀铺开至 1996 年
+    STARTER_PIDS_1984 = {31, 55, 58, 59, 61, 63}
+    dos_list = list(raw["catalog_products_68"])
+    non_starters = [p for p in dos_list if p["pid"] not in STARTER_PIDS_1984]
+    non_starters.sort(key=lambda x: (x["release_month"], sum(x["stats"]), x["pid"]))
+    rel_map = {}
+    for pid_s in STARTER_PIDS_1984:
+        rel_map[pid_s] = 0
+    for idx_ns, p_ns in enumerate(non_starters):
+        # 从第 2 月（1984-03）起平均每 ~2.3 个月陆续释放 1 款，横跨 1984–1996（月 2..146），衔接 1993–2025 现代货架
+        rel_map[p_ns["pid"]] = 2 + int(round(idx_ns * (144.0 / max(1, len(non_starters) - 1))))
+
     catalog = []
-    for p in raw["catalog_products_68"]:
+    for p in dos_list:
         cat_id = infer_catalog_category(p["pid"], p["name"])
         display_name, vendor = map_product_display(p["name"])
         base_p = int(round(p["base_price"]))
         sign_fee = max(4000, int(round(base_p * 3.2 / 500.0)) * 500)
+        rel_m = rel_map[p["pid"]]
+        lifespan = 48 if p["pid"] in STARTER_PIDS_1984 else (42 + (p["pid"] % 3) * 6)
         catalog.append({
             "pid": p["pid"], "code": p["name"], "name": display_name, "vendor": vendor,
             "category_id": cat_id, "cost_price": base_p, "wholesale_price": int(round(base_p * 1.3)),
             "retail_price": int(round(base_p * 1.5)), "max_price": int(round(base_p * 2.0)),
             "sign_fee": sign_fee, "stats": p["stats"], "quality": int(round(sum(p["stats"]) / 3.0)),
-            "release_month": p["release_month"], "retire_month": p["release_month"] + 72,
+            "release_month": rel_m, "retire_month": rel_m + lifespan,
         })
     for pid, code, dname, vendor, cat_id, base_p, stats, rel, ret in MODERN_CATALOG:
         sign_fee = max(6000, int(round(base_p * 3.0 / 500.0)) * 500)

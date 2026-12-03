@@ -142,15 +142,25 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	else:
 		ProgressionSim.check_era_events(state, data, events)
 
+	var unlock_notified: int = 0
+	var retire_notified: int = 0
 	for p in data.catalog_products:
-		if int(p.get("release_month", -1)) == state.turn_index:
+		if int(p.get("release_month", -1)) == state.turn_index and unlock_notified < 2:
 			events.append({
 				"type": "catalog_unlock",
 				"room": "sales",
 				"title": "时代新品上架",
-				"text": "新产品【%s】（进货价 ¥%d）已登陆中关村货架！" % [String(p.get("name", "")), int(p.get("cost_price", 0))],
+				"text": "新产品【%s】（进货价 ¥%d）已登陆中关村代理大厅！" % [String(p.get("name", "")), int(p.get("cost_price", 0))],
 			})
-			break
+			unlock_notified += 1
+		elif int(p.get("retire_month", -1)) == state.turn_index and retire_notified < 1:
+			events.append({
+				"type": "catalog_retired",
+				"room": "sales",
+				"title": "老品停产退市",
+				"text": "【%s】因技术更新换代已从代理大厅正式停产下架。" % String(p.get("name", "")),
+			})
+			retire_notified += 1
 
 	EstateSim.refresh_office_tier(state)
 	ProgressionSim.evaluate_annual_awards(state, data, events)

@@ -463,6 +463,35 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 	_assert(offroad_hits == 0, "CityMap Traffic: 0 off-road / teleport / building-clipping frames across 240 ticks")
 	map_v.free()
 
+	# 11. 代理货架按年份逐步释放 & 到点严格淘汰下架不再显示
+	var st_cat: GameState = TurnEngine.create_new_game(data, "speculator", "货架周期验证", 198401)
+	var c_t0: Array = MarketSim.available_catalog(st_cat, data)
+	_assert(c_t0.size() == 6, "Catalog Pacing: 1984-01 starts cleanly with 6 curated products (got %d)" % c_t0.size())
+	var upc0: Dictionary = MarketSim.next_upcoming_product(st_cat, data)
+	_assert(not upc0.is_empty() and int(upc0["release_month"]) > 0, "Catalog Pacing: reports next upcoming release cleanly")
+	var pre_sign: Dictionary = MarketSim.sign_agency(st_cat, data, int(upc0["pid"]), 10)
+	_assert(not bool(pre_sign["ok"]), "Catalog Guard: cannot sign unreleased future product")
+
+	st_cat.turn_index = 12 # 1985-01
+	var c_t12: Array = MarketSim.available_catalog(st_cat, data)
+	_assert(c_t12.size() > c_t0.size(), "Catalog Pacing: more products unlock gradually by 1985 (%d -> %d)" % [c_t0.size(), c_t12.size()])
+
+	# 推进到 1988-02 (turn_index=49)，1984 首发 pid=58 (retire_month=48) 必须彻底从大厅消失且禁签禁续约！
+	st_cat.turn_index = 0
+	MarketSim.sign_agency(st_cat, data, 58, 10)
+	st_cat.turn_index = 49
+	var c_t49: Array = MarketSim.available_catalog(st_cat, data)
+	var found_58: bool = false
+	for cp in c_t49:
+		if int(cp["pid"]) == 58:
+			found_58 = true
+	_assert(not found_58, "Catalog Retirement: retired pid=58 disappears completely from catalog hall")
+	var ren_ret: Dictionary = MarketSim.renew_agency(st_cat, data, 58)
+	_assert(not bool(ren_ret["ok"]), "Catalog Retirement: renewing retired agency is blocked")
+	st_cat.agencies.clear()
+	var sign_ret: Dictionary = MarketSim.sign_agency(st_cat, data, 58, 10)
+	_assert(not bool(sign_ret["ok"]), "Catalog Retirement: signing retired product is blocked")
+
 
 func _test_all_five_protagonists_43y_and_monte_carlo(data: DataLoader) -> void:
 	# 1. 全部 5 大主角完整 43 年（516 月）全周期运营验证

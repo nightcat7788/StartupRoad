@@ -640,7 +640,11 @@ func _render_my_shelf() -> void:
 		nl2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top2.add_child(nl2)
 		var ml: int = int(ag["months_left"])
-		top2.add_child(UiWidgets.make_badge("代理 · 剩%d月" % ml, ThemeFactory.COL_AMBER_SOFT if ml <= 3 else ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_AMBER_HOVER if ml <= 3 else ThemeFactory.COL_PRIMARY))
+		var is_ret_ag: bool = bool(ag.get("retired", false)) or state.turn_index >= int((data.catalog_by_pid.get(pid, {}) as Dictionary).get("retire_month", 9999))
+		if is_ret_ag:
+			top2.add_child(UiWidgets.make_badge("已停产 · 剩%d月清仓" % ml, ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_RED_DARK))
+		else:
+			top2.add_child(UiWidgets.make_badge("代理 · 剩%d月" % ml, ThemeFactory.COL_AMBER_SOFT if ml <= 3 else ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_AMBER_HOVER if ml <= 3 else ThemeFactory.COL_PRIMARY))
 
 		var krow2: HBoxContainer = HBoxContainer.new()
 		krow2.add_theme_constant_override("separation", 8)
@@ -666,7 +670,7 @@ func _render_my_shelf() -> void:
 		b100.text = "补货 +100 (88折)"
 		b100.pressed.connect(func() -> void: _notify(MarketSim.restock_agency(state, pid, 100)))
 		brow2.add_child(b100)
-		if ml <= 4:
+		if ml <= 4 and not is_ret_ag:
 			var br: Button = Button.new()
 			br.text = "续约"
 			ThemeFactory.style_accent_button(br, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
@@ -737,7 +741,9 @@ func _render_orders_tab() -> void:
 
 func _render_catalog_tab() -> void:
 	var avail: Array = MarketSim.available_catalog(state, data)
-	_modal_body.add_child(UiWidgets.make_label("当前年代（%s）开放 %d 款软硬件货架 · 严格延续 1996 原版 1.0× 进价 / 1.5× 标准零售定价" % [state.date_string(), avail.size()], 12, ThemeFactory.COL_MUTED))
+	var upc: Dictionary = MarketSim.next_upcoming_product(state, data)
+	var upc_str: String = " · 下款新品预告：%d年%02d月【%s】" % [int(upc["year"]), int(upc["month"]), String(upc["name"])] if not upc.is_empty() else " · 已解锁全部 43 年时代货架"
+	_modal_body.add_child(UiWidgets.make_label("%s 当季开放 %d 款在售代理（按年份陆续释放，到达淘汰期自动停产下架）%s" % [state.date_string(), avail.size(), upc_str], 12, ThemeFactory.COL_MUTED, true))
 
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = 2
@@ -772,7 +778,10 @@ func _render_catalog_tab() -> void:
 		var short_cat: String = "磁盘存储" if int(p["category_id"]) == 6 else String(cat.get("name", "科技")).split("/")[0].split("(")[0]
 		top.add_child(UiWidgets.make_badge(short_cat, ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY))
 
-		vb.add_child(UiWidgets.make_label("厂商：%s  ·  三维评分 %d / %d / %d" % [String(p["vendor"]), int(st_arr[0]), int(st_arr[1]), int(st_arr[2])], 12, ThemeFactory.COL_MUTED))
+		var rel_yr: int = int(p.get("release_year", 1984 + int(p.get("release_month", 0)) / 12))
+		var m_ret: int = int(p.get("months_to_retire", maxi(1, int(p.get("retire_month", 48)) - state.turn_index)))
+		var ret_txt: String = "即将淘汰 · 剩%d月" % m_ret if m_ret <= 6 else ("剩%d年%d月退市" % [m_ret / 12, m_ret % 12] if m_ret >= 12 else "剩%d月退市" % m_ret)
+		vb.add_child(UiWidgets.make_label("厂商：%s · %d年上市 · %s · 评分 %d/%d/%d" % [String(p["vendor"]), rel_yr, ret_txt, int(st_arr[0]), int(st_arr[1]), int(st_arr[2])], 12, ThemeFactory.COL_RED_DARK if m_ret <= 6 else ThemeFactory.COL_MUTED, m_ret <= 6))
 
 		var bot: HBoxContainer = HBoxContainer.new()
 		bot.add_theme_constant_override("separation", 8)

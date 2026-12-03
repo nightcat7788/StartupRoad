@@ -96,10 +96,13 @@ static func available_catalog(state: GameState, data: DataLoader) -> Array:
 	var out: Array = []
 	for p in data.catalog_products:
 		var rel: int = int(p.get("release_month", 0))
-		var ret: int = int(p.get("retire_month", 60))
-		if rel <= state.turn_index and state.turn_index <= ret + 24:
+		var ret: int = int(p.get("retire_month", 48))
+		# 严格按上市时间逐步释放，到达淘汰时间立刻下架不再显示！
+		if rel <= state.turn_index and state.turn_index < ret:
 			var copy: Dictionary = p.duplicate(true)
 			copy["is_signed"] = signed.has(int(p.get("pid", -1)))
+			copy["months_to_retire"] = ret - state.turn_index
+			copy["release_year"] = 1984 + (rel / 12)
 			out.append(copy)
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var ra: int = int(a.get("release_month", 0))
@@ -111,15 +114,38 @@ static func available_catalog(state: GameState, data: DataLoader) -> Array:
 	return out
 
 
+static func next_upcoming_product(state: GameState, data: DataLoader) -> Dictionary:
+	var best: Dictionary = {}
+	var best_rel: int = 999999
+	for p in data.catalog_products:
+		var rel: int = int(p.get("release_month", 0))
+		if rel > state.turn_index and rel < best_rel:
+			best_rel = rel
+			best = {
+				"pid": int(p.get("pid", -1)),
+				"name": String(p.get("name", "")),
+				"release_month": rel,
+				"year": 1984 + (rel / 12),
+				"month": (rel % 12) + 1,
+			}
+	return best
+
+
 static func sign_agency(state: GameState, data: DataLoader, pid: int, initial_qty: int = 25) -> Dictionary:
 	if not data.catalog_by_pid.has(pid):
 		return {"ok": false, "msg": "货架中不存在该商品。"}
+	var p: Dictionary = data.catalog_by_pid[pid]
+	var rel: int = int(p.get("release_month", 0))
+	var ret: int = int(p.get("retire_month", 48))
+	if state.turn_index < rel:
+		return {"ok": false, "msg": "【%s】尚未到上市年代（预计 %d年%02d月发布）。" % [String(p.get("name", "")), 1984 + (rel / 12), (rel % 12) + 1]}
+	if state.turn_index >= ret:
+		return {"ok": false, "msg": "【%s】已随技术换代停产淘汰下架，无法新签代理。" % String(p.get("name", ""))}
 	for ag in state.agencies:
 		if int(ag.get("pid", -1)) == pid:
 			return {"ok": false, "msg": "您已代理该产品，可直接进货或调价。"}
 	if state.agencies.size() >= 6:
 		return {"ok": false, "msg": "同时代理产品上限为 6 款，请聚焦畅销品。"}
-	var p: Dictionary = data.catalog_by_pid[pid]
 	var sign_fee: int = int(p.get("sign_fee", 5000))
 	var cost_price: int = int(p.get("cost_price", 600))
 	var qty: int = maxi(10, initial_qty)
@@ -179,6 +205,9 @@ static func renew_agency(state: GameState, data: DataLoader, pid: int) -> Dictio
 	for ag in state.agencies:
 		if int(ag.get("pid", -1)) == pid:
 			var base_p: Dictionary = data.catalog_by_pid.get(pid, {})
+			var ret: int = int(base_p.get("retire_month", 9999))
+			if state.turn_index >= ret:
+				return {"ok": false, "msg": "【%s】已到达技术淘汰期正式停产，无法继续续约，建议改签新一代产品！" % String(ag.get("name", ""))}
 			var fee: int = int(round(float(base_p.get("sign_fee", 4000)) * 0.45))
 			if state.cash < fee:
 				return {"ok": false, "msg": "续约费需 ¥%d，现金不足。" % fee}
@@ -301,9 +330,13 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 	var month_units: int = 0
 	var per_sku_cap: float = float(store_cap) / float(maxi(1, sellable_count))
 
-	# 1. 代理产品门店自动出货（继承高周转高爽感节奏）
+	# 1. 代理产品门店自动出货（继承高周转高爽感节奏，到退市淘汰期自动进入清仓并下架）
 	var kept_agencies: Array = []
 	for ag in state.agencies:
+		var base_cat_p: Dictionary = data.catalog_by_pid.get(int(ag.get("pid", -1)), {})
+		var ret_m: int = int(base_cat_p.get("retire_month", 9999))
+		var is_retired_era: bool = state.turn_index >= ret_m
+		ag["retired"] = is_retired_era
 		var stock: int = int(ag.get("stock", 0))
 		if stock > 0:
 			var retail_ref: float = maxf(1.0, float(ag.get("cost_price", 500)) * 1.5)
@@ -314,7 +347,8 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			var mkt_f: float = float(category_market_info(state, data, int(ag.get("category_id", 0)))["mult"])
 			var comp: Dictionary = RivalAiSim.category_competition_info(state, int(ag.get("category_id", 0)), int(round(float(int(ag.get("quality", 50)) + 22) * ad_boost)), int(ag.get("sell_price", 600)))
 			var comp_f: float = float(comp.get("comp_factor", 1.0))
-			var demand_f: float = clampf(0.68 * sales_mult * price_factor * comp_f * mkt_f * ad_boost * rng.randf_range(0.92, 1.12), 0.25, 2.25)
+			var retire_decay: float = 0.45 if is_retired_era else 1.0
+			var demand_f: float = clampf(0.68 * sales_mult * price_factor * comp_f * mkt_f * ad_boost * retire_decay * rng.randf_range(0.92, 1.12), 0.15, 2.25)
 			var sold: int = mini(stock, maxi(1, int(round(per_sku_cap * demand_f))))
 			var rev: int = sold * int(ag.get("sell_price", 600))
 			ag["stock"] = stock - sold
@@ -328,21 +362,26 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 		else:
 			ag["last_month_sold"] = 0
 		var left: int = int(ag.get("months_left", 12)) - 1
+		if is_retired_era:
+			# 到达技术淘汰期：最多只留 2 个月清仓期，且库存清空即立刻下架退场
+			left = mini(left, 2)
+			if int(ag.get("stock", 0)) <= 0:
+				left = 0
 		ag["months_left"] = left
 		if left <= 0:
 			events.append({
-				"type": "agency_expired",
+				"type": "agency_retired" if is_retired_era else "agency_expired",
 				"room": "sales",
-				"title": "代理合同到期",
-				"text": "【%s】代理期满，已自动终止合作。" % String(ag.get("name", "")),
+				"title": "时代淘汰下架" if is_retired_era else "代理合同到期",
+				"text": "【%s】已随技术换代正式停产淘汰，现已从货架下架。" % String(ag.get("name", "")) if is_retired_era else "【%s】代理期满，已自动终止合作。" % String(ag.get("name", "")),
 			})
 		else:
 			if left == 2:
 				events.append({
 					"type": "agency_warning",
 					"room": "sales",
-					"title": "代理即将到期",
-					"text": "【%s】仅剩 2 个月代理期，请及时续约。" % String(ag.get("name", "")),
+					"title": "停产清仓预警" if is_retired_era else "代理即将到期",
+					"text": "【%s】已停产淘汰，剩余 2 个月清仓后自动下架。" % String(ag.get("name", "")) if is_retired_era else "【%s】仅剩 2 个月代理期，请及时续约。" % String(ag.get("name", "")),
 				})
 			kept_agencies.append(ag)
 	state.agencies = kept_agencies
