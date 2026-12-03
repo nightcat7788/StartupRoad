@@ -200,8 +200,9 @@ func _init_ambient_props() -> void:
 				"cur": start_cell,
 				"nxt": next_cell,
 				"t": fmod(float(i) * 0.27, 0.9),
-				"spd": 1.05 + float(i % 4) * 0.18,
+				"spd": 0.95 + float(i % 4) * 0.16,
 				"col": car_cols[i % car_cols.size()],
+				"is_bus": (i % 3 == 0),
 			})
 
 	# 2. 在水系周边与空地上确定性撒布圆润商业插画风行道树
@@ -476,31 +477,22 @@ func _draw() -> void:
 				var wave: float = sin(_anim_t * 2.2 + float(c + r)) * 2.5 * cam_zoom
 				draw_line(ctr + Vector2(-7 * cam_zoom + wave, 0), ctr + Vector2(5 * cam_zoom + wave, 0), Color(1, 1, 1, 0.58), maxf(1.0, 1.3 * cam_zoom))
 
-	# 城市微缩插画巴士/通勤车流（严格沿真实沥青路网 + 右侧靠边分道 + 准确车头朝向）
-	var shuttle_tex: Texture2D = ThemeFactory.get_prop_tex("prop_shuttle")
+	# 城市 2.5D 立体等距车流（严格沿真实沥青四向路网 + 等距右侧靠边分道 + 车头/风挡/车灯 100% 对齐行驶方向）
 	for car in _cars:
 		var c_from: Vector2i = car["cur"]
 		var c_to: Vector2i = car["nxt"]
-		var p_from: Vector2 = _iso_to_screen(_grid_to_iso(float(c_from.x), float(c_from.y)))
-		var p_to: Vector2 = _iso_to_screen(_grid_to_iso(float(c_to.x), float(c_to.y)))
-		var dir_v: Vector2 = (p_to - p_from).normalized()
-		# 屏幕坐标右侧法线（中国靠右通行，双向车流整齐错身不对撞）
-		var right_n: Vector2 = Vector2(-dir_v.y, dir_v.x)
-		var cp: Vector2 = p_from.lerp(p_to, float(car["t"])) + right_n * (4.5 * cam_zoom)
-		if cp.x < -30 or cp.x > size.x + 30 or cp.y < -30 or cp.y > size.y + 30:
+		var step_i: Vector2i = c_to - c_from
+		if step_i == Vector2i.ZERO:
 			continue
-		if shuttle_tex != null and cam_zoom >= 0.72:
-			var v_sz: float = 21.0 * cam_zoom
-			draw_circle(cp + Vector2(1.5, 2.5), v_sz * 0.28, Color(0.06, 0.12, 0.22, 0.18))
-			var flip_x: bool = dir_v.x < 0.0
-			var tint_c: Color = Color.WHITE.lerp(car["col"], 0.24)
-			draw_set_transform(cp, 0.0, Vector2(-1.0 if flip_x else 1.0, 1.0))
-			draw_texture_rect(shuttle_tex, Rect2(-v_sz * 0.5, -v_sz * 0.65, v_sz, v_sz), false, tint_c)
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		else:
-			var r_car: float = maxf(2.4, 3.4 * cam_zoom)
-			draw_circle(cp + Vector2(1.5, 2.0), r_car, Color(0, 0, 0, 0.22))
-			draw_circle(cp, r_car, car["col"])
+		var frac: float = float(car["t"])
+		# 网格空间右侧法线（中国靠右通行，严格与等距道路边缘平行）
+		var right_g: Vector2 = Vector2(-float(step_i.y), float(step_i.x))
+		var gc: float = lerpf(float(c_from.x), float(c_to.x), frac) + right_g.x * 0.17
+		var gr: float = lerpf(float(c_from.y), float(c_to.y), frac) + right_g.y * 0.17
+		var cp: Vector2 = _iso_to_screen(_grid_to_iso(gc, gr))
+		if cp.x < -40.0 or cp.x > size.x + 40.0 or cp.y < -40.0 or cp.y > size.y + 40.0:
+			continue
+		_draw_iso_car(gc, gr, step_i, car["col"], bool(car.get("is_bus", false)))
 
 	# Pass 2: 建筑 + 行道树深度排序绘制
 	var draw_list: Array = []
@@ -716,6 +708,85 @@ func _draw() -> void:
 		var fr: Rect2 = Rect2(fp.x - ts.x * 0.5 - 12, fp.y - ts.y - 5, ts.x + 24, ts.y + 12)
 		draw_style_box(ThemeFactory.make_box(Color(1, 1, 1, 0.96 * a), Color(col.r, col.g, col.b, a), 12, 2, 0, 0, 4), fr)
 		draw_string(bold_font, Vector2(fr.position.x + 12, fr.position.y + ts.y + 2), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(col.r, col.g, col.b, a))
+
+
+func _draw_iso_box(gc: float, gr: float, hc: float, hr: float, z0: float, z1: float, top_c: Color, right_c: Color, left_c: Color, outline_c: Color = Color(0, 0, 0, 0)) -> void:
+	var n0: Vector2 = _iso_to_screen(_grid_to_iso(gc - hc, gr - hr)) + Vector2(0.0, -z0)
+	var e0: Vector2 = _iso_to_screen(_grid_to_iso(gc + hc, gr - hr)) + Vector2(0.0, -z0)
+	var s0: Vector2 = _iso_to_screen(_grid_to_iso(gc + hc, gr + hr)) + Vector2(0.0, -z0)
+	var w0: Vector2 = _iso_to_screen(_grid_to_iso(gc - hc, gr + hr)) + Vector2(0.0, -z0)
+	var dz: Vector2 = Vector2(0.0, -(z1 - z0))
+	var n1: Vector2 = n0 + dz
+	var e1: Vector2 = e0 + dz
+	var s1: Vector2 = s0 + dz
+	var w1: Vector2 = w0 + dz
+	# 右侧面 (+c 朝向右下屏幕) 与 左侧面 (+r 朝向左下屏幕) 与 顶面
+	draw_colored_polygon(PackedVector2Array([e0, s0, s1, e1]), right_c)
+	draw_colored_polygon(PackedVector2Array([w0, s0, s1, w1]), left_c)
+	draw_colored_polygon(PackedVector2Array([n1, e1, s1, w1]), top_c)
+	if outline_c.a > 0.01:
+		draw_polyline(PackedVector2Array([n1, e1, s1, w1, n1]), outline_c, 1.0, true)
+
+
+func _draw_iso_car(gc: float, gr: float, step_i: Vector2i, col: Color, is_bus: bool) -> void:
+	var along_c: bool = step_i.x != 0
+	var half_l: float = 0.29 if is_bus else 0.23
+	var half_w: float = 0.13 if is_bus else 0.115
+	var hc: float = half_l if along_c else half_w
+	var hr: float = half_w if along_c else half_l
+
+	# 1. 贴地柔影（与车身同向拉长，绝不穿帮）
+	var sh_n: Vector2 = _iso_to_screen(_grid_to_iso(gc - hc * 1.08, gr - hr * 1.08)) + Vector2(1.5 * cam_zoom, 2.0 * cam_zoom)
+	var sh_e: Vector2 = _iso_to_screen(_grid_to_iso(gc + hc * 1.08, gr - hr * 1.08)) + Vector2(1.5 * cam_zoom, 2.0 * cam_zoom)
+	var sh_s: Vector2 = _iso_to_screen(_grid_to_iso(gc + hc * 1.08, gr + hr * 1.08)) + Vector2(1.5 * cam_zoom, 2.0 * cam_zoom)
+	var sh_w: Vector2 = _iso_to_screen(_grid_to_iso(gc - hc * 1.08, gr + hr * 1.08)) + Vector2(1.5 * cam_zoom, 2.0 * cam_zoom)
+	draw_colored_polygon(PackedVector2Array([sh_n, sh_e, sh_s, sh_w]), Color(0.05, 0.10, 0.18, 0.26))
+
+	# 2. 下层车身主箱体（四向精准对齐道路轴线）
+	var h_body: float = (6.6 if is_bus else 3.8) * cam_zoom
+	var body_top: Color = col.lightened(0.14)
+	var body_r: Color = col.darkened(0.18)
+	var body_l: Color = col.darkened(0.32)
+	_draw_iso_box(gc, gr, hc, hr, 0.8 * cam_zoom, h_body, body_top, body_r, body_l, Color(0.08, 0.14, 0.24, 0.35))
+
+	# 3. 驾驶舱/风挡与车顶（轿车带引擎盖阶梯，中巴带蓝黑全景车窗带）
+	var win_col: Color = Color("#1E3A5F")
+	var win_hi: Color = Color("#38BDF8")
+	if is_bus:
+		var w_z0: float = 3.6 * cam_zoom
+		var w_z1: float = 5.7 * cam_zoom
+		_draw_iso_box(gc, gr, hc * 0.94, hr * 0.94, w_z0, w_z1, body_top, win_col, win_col.darkened(0.18))
+		# 车顶空调小包
+		_draw_iso_box(gc, gr, hc * 0.45, hr * 0.55, h_body, h_body + 1.4 * cam_zoom, Color("#E2E8F0"), Color("#CBD5E1"), Color("#94A3B8"))
+	else:
+		# 驾驶舱略向车尾偏移，留出前方引擎盖，车头方向一目了然
+		var cab_gc: float = gc - float(step_i.x) * 0.03
+		var cab_gr: float = gr - float(step_i.y) * 0.03
+		var cab_hc: float = (half_l * 0.54) if along_c else (half_w * 0.84)
+		var cab_hr: float = (half_w * 0.84) if along_c else (half_l * 0.54)
+		var h_cab: float = h_body + 3.0 * cam_zoom
+		_draw_iso_box(cab_gc, cab_gr, cab_hc, cab_hr, h_body, h_cab, body_top.lightened(0.08), win_col, win_col.darkened(0.16), Color(0.10, 0.18, 0.30, 0.35))
+		# 前风挡亮蓝反光条（严格位于 +step_i 车头侧）
+		var wf_c: float = cab_gc + float(step_i.x) * (half_l * 0.50)
+		var wf_r: float = cab_gr + float(step_i.y) * (half_l * 0.50)
+		var wf_p1: Vector2 = _iso_to_screen(_grid_to_iso(wf_c - (0.0 if along_c else half_w * 0.62), wf_r - (half_w * 0.62 if along_c else 0.0))) + Vector2(0.0, -(h_body + 1.8 * cam_zoom))
+		var wf_p2: Vector2 = _iso_to_screen(_grid_to_iso(wf_c + (0.0 if along_c else half_w * 0.62), wf_r + (half_w * 0.62 if along_c else 0.0))) + Vector2(0.0, -(h_body + 1.8 * cam_zoom))
+		draw_line(wf_p1, wf_p2, win_hi, maxf(1.2, 1.8 * cam_zoom))
+
+	# 4. 车头暖白大灯（+step_i）与车尾红灯（-step_i）
+	var light_r: float = maxf(1.2, 1.6 * cam_zoom)
+	var lz: float = (2.4 if is_bus else 2.0) * cam_zoom
+	var fc_base: float = gc + float(step_i.x) * half_l
+	var fr_base: float = gr + float(step_i.y) * half_l
+	var bc_base: float = gc - float(step_i.x) * half_l
+	var br_base: float = gr - float(step_i.y) * half_l
+	var lat_c: float = 0.0 if along_c else half_w * 0.55
+	var lat_r: float = half_w * 0.55 if along_c else 0.0
+	for sgn in [-1.0, 1.0]:
+		var hl: Vector2 = _iso_to_screen(_grid_to_iso(fc_base + lat_c * sgn, fr_base + lat_r * sgn)) + Vector2(0.0, -lz)
+		var tl: Vector2 = _iso_to_screen(_grid_to_iso(bc_base + lat_c * sgn, br_base + lat_r * sgn)) + Vector2(0.0, -lz)
+		draw_circle(hl, light_r, Color("#FEF08A"))
+		draw_circle(tl, light_r * 0.88, Color("#EF4444"))
 
 
 func _building_palette(bid: int, is_lm: bool, owned_site: Dictionary, bright: bool) -> Dictionary:
