@@ -784,13 +784,22 @@ func _draw() -> void:
 					var zoff: Vector2 = Vector2(float(zi) * 5.0 * cam_zoom, float(zi) * 2.5 * cam_zoom)
 					draw_line(ctr + zoff - Vector2(5.0 * cam_zoom, -2.5 * cam_zoom), ctr + zoff + Vector2(5.0 * cam_zoom, -2.5 * cam_zoom), Color(1, 1, 1, 0.74), maxf(1.2, 1.5 * cam_zoom))
 
-	# 双生态湖泊专属园林小品（东北未名学府湖木拱桥 + 西北海淀公园水榭湖亭）
+	# 双生态湖泊专属园林小品（东北未名学府湖木拱桥/垂柳/游船 + 西北海淀公园水榭湖亭）
 	_draw_lake_landmarks()
 
-	# 双螺旋核心市民广场地面同心石环纹样（环绕 11,14；2018+ AI 时代亮起科技光环）
+	# 街区功能性地面织理（随年代演化的车棚/停车场/充电桩、工业货场、学院路篮球场与红柱校门）
+	_draw_block_micro_lots(u_stage)
+
+	# 双螺旋核心市民广场地面同心石环纹样 + 四角北京花坛（环绕 11,14；2018+ AI 时代亮起科技光环）
 	var mp_ctr: Vector2 = _iso_to_screen(_grid_to_iso(11.2, 14.2))
 	_draw_iso_diamond(mp_ctr, tw_z * 1.85, th_z * 1.85, Color(0.97, 0.94, 0.88, 0.55), Color("#38BDF8", 0.65) if u_stage >= 4 else Color("#C9963B", 0.55))
 	_draw_iso_diamond(mp_ctr, tw_z * 1.15, th_z * 1.15, Color(0.86, 0.96, 1.0, 0.85) if u_stage >= 4 else Color(0.90, 0.94, 0.98, 0.75), Color("#0EA5E9") if u_stage >= 4 else ThemeFactory.COL_PRIMARY.lightened(0.30))
+	if cam_zoom >= 0.58:
+		for fl_off in [Vector2(-0.78, -0.78), Vector2(0.78, -0.78), Vector2(0.78, 0.78), Vector2(-0.78, 0.78)]:
+			var fp_m: Vector2 = _iso_to_screen(_grid_to_iso(11.2 + fl_off.x, 14.2 + fl_off.y))
+			_draw_iso_diamond(fp_m, 12.0 * cam_zoom, 6.2 * cam_zoom, Color("#D6CBB8"), Color("#94A3B8"))
+			draw_circle(fp_m + Vector2(0, -1.2 * cam_zoom), 2.8 * cam_zoom, Color("#DC2626"))
+			draw_circle(fp_m + Vector2(1.4 * cam_zoom, -1.6 * cam_zoom), 1.6 * cam_zoom, Color("#FBBF24"))
 
 	# 城市 2.5D 立体等距车流 + 时代演化的北京自行车潮 + 广场湖畔行人
 	var bike_limit: int = _bikes.size() if u_stage == 0 else (mini(18, _bikes.size()) if u_stage == 1 else (mini(10, _bikes.size()) if u_stage <= 3 else mini(6, _bikes.size())))
@@ -1021,12 +1030,17 @@ func _draw() -> void:
 			var dst_r: Rect2 = Rect2(scr.x - sprite_sz * 0.5, scr.y - sprite_sz * 0.78 + fh * 0.30 + lift_y, sprite_sz, sprite_sz)
 			var mod_c: Color = Color(1.10, 1.10, 1.10, 1.0) if (is_hov or is_sel) else Color.WHITE
 			draw_texture_rect(tex, dst_r, false, mod_c)
-			# 2005+ 现代高层大厦天台微光航标灯
+			# 2005+ 现代高层大厦天台微光航标灯 & 1998+ 电子卖场顶部流光霓虹条
 			if is_lm and yr_cur >= 2005 and int(lm.get("floors", 10)) >= 18:
 				var led_p: float = 0.55 + 0.45 * sin(_anim_t * 3.2 + float(lm_id))
 				var top_pt: Vector2 = Vector2(scr.x, dst_r.position.y + sprite_sz * 0.12)
 				draw_circle(top_pt, 3.0 * cam_zoom, Color(0.22, 0.74, 0.97, 0.35 * led_p))
 				draw_circle(top_pt, 1.4 * cam_zoom, Color(0.95, 0.98, 1.0, 0.9 * led_p))
+			if is_lm and yr_cur >= 1998 and String(lm.get("zone_type", "")) == "mall" and cam_zoom >= 0.52:
+				var m_pulse: float = 0.65 + 0.35 * sin(_anim_t * 2.4 + float(lm_id) * 1.3)
+				var sign_y: float = dst_r.position.y + sprite_sz * 0.28
+				var sign_c: Color = Color(0.22, 0.74, 0.97, 0.85 * m_pulse) if yr_cur >= 2016 else Color(0.98, 0.75, 0.14, 0.85 * m_pulse)
+				draw_line(Vector2(scr.x - 14.0 * cam_zoom, sign_y), Vector2(scr.x + 14.0 * cam_zoom, sign_y), sign_c, maxf(1.5, 2.2 * cam_zoom))
 		else:
 			var h_px: float = (20.0 + float(floors) * 3.6) * cam_zoom
 			var pal: Dictionary = _building_palette(bid, is_lm, owned_site, is_hov or is_sel)
@@ -1045,16 +1059,19 @@ func _draw() -> void:
 				"hovered": is_hov or is_sel,
 			})
 
-	# 2009+ 北京地铁 4 号线 / 中关村高架轨交走廊与穿梭银青列车（真实历史里程碑！）
+	# 标志性北京中关村街景：绿底白字主干道龙门架路牌、十字路口红绿灯与红白公交站亭
+	_draw_beijing_streetscape(u_stage, bold_font)
+
+	# 2009+ 北京地铁 4 号线 / 中关村高架轨交走廊、玻璃拱顶高架站与穿梭银青列车（真实历史里程碑！）
 	if yr_cur >= 2009:
-		_draw_elevated_metro(u_stage)
+		_draw_elevated_metro(u_stage, bold_font)
 
 	# 36×36 中关村五大片区路标水印（沿外围绿化带/湖畔大道摆放，与全部 22 处地标/空地铭牌零重叠）
 	if cam_zoom >= 0.44:
 		var districts: Array = [
 			{"c": -0.3, "r": 21.5, "txt": "西区 · 工业制造基地", "col": ThemeFactory.COL_TEAL},
 			{"c": 29.0, "r": 2.5, "txt": "东北 · 学院路科研园", "col": ThemeFactory.COL_PRIMARY},
-			{"c": 0.4, "r": 1.8, "txt": "中轴 · 海淀商办大道", "col": ThemeFactory.COL_TEXT_SUB},
+			{"c": 2.8, "r": 0.2, "txt": "中轴 · 海淀商办大道", "col": ThemeFactory.COL_TEXT_SUB},
 			{"c": 34.4, "r": 21.0, "txt": "东南 · 核心电子卖场", "col": ThemeFactory.COL_AMBER_HOVER},
 			{"c": 18.0, "r": 35.0, "txt": "南区 · 中关村科创拓展带（储备空地）", "col": ThemeFactory.COL_GREEN_DARK},
 		]
@@ -1070,12 +1087,13 @@ func _draw() -> void:
 			draw_style_box(_district_pill_style, dr_pill)
 			draw_string(bold_font, Vector2(dr_pill.position.x + 8.0, dr_pill.position.y + dsz.y + 1.0), dt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, dcol)
 
-	# 极轻柔日光漂移云影（增添活世界商业质感）
+	# 极轻柔日光漂移云影 + 盘旋的北京白鸽群（增添鲜活城市气息）
 	for ci in range(3):
 		var cx: float = fmod(_anim_t * (10.0 + float(ci) * 3.5) + float(ci) * 480.0, size.x + 360.0) - 180.0
 		var cy: float = 120.0 + float(ci) * 210.0
 		draw_circle(Vector2(cx, cy), 110.0, Color(1.0, 1.0, 1.0, 0.045))
 		draw_circle(Vector2(cx + 68.0, cy + 12.0), 82.0, Color(1.0, 1.0, 1.0, 0.035))
+	_draw_pigeon_flocks()
 
 	# Pass 3: 两级清爽地标铭牌体系（己方/友商/悬停用高辨识深色行政标牌 + 短名；未入驻中立地标用低干扰半透深蓝微签）
 	label_queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["priority"]) > int(b["priority"]))
@@ -1144,8 +1162,6 @@ func _draw() -> void:
 					overlaps = true
 					break
 		if overlaps and cam_zoom < 1.25:
-			draw_circle(pos + Vector2(0, -4), 5.5, Color("#1E293B"))
-			draw_circle(pos + Vector2(0, -4), 2.8, ThemeFactory.COL_GOLD_LIGHT)
 			continue
 
 		placed_pills.append(pill)
@@ -1321,20 +1337,20 @@ func _short_landmark_name(full_name: String) -> String:
 
 
 func _draw_lake_landmarks() -> void:
-	# 1. 东北角未名学府湖（30..33, 2..4）：古韵红栏木拱桥
+	var sc: float = cam_zoom
+	# 1. 东北角未名学府湖（30..33, 2..4）：古韵红栏木拱桥 + 游船涟漪 + 岸边垂柳与木椅
 	var br_a: Vector2 = _iso_to_screen(_grid_to_iso(31.1, 2.4))
 	var br_b: Vector2 = _iso_to_screen(_grid_to_iso(32.7, 3.0))
-	var br_m: Vector2 = br_a.lerp(br_b, 0.5) + Vector2(0.0, -7.5 * cam_zoom)
+	var br_m: Vector2 = br_a.lerp(br_b, 0.5) + Vector2(0.0, -7.5 * sc)
 	if br_m.x > -60.0 and br_m.x < size.x + 60.0 and br_m.y > -60.0 and br_m.y < size.y + 60.0:
 		var bridge_pts: PackedVector2Array = PackedVector2Array([br_a, br_m, br_b])
-		draw_polyline(PackedVector2Array([br_a + Vector2(0, 3 * cam_zoom), br_m + Vector2(0, 4 * cam_zoom), br_b + Vector2(0, 3 * cam_zoom)]), Color(0.06, 0.16, 0.24, 0.28), maxf(3.0, 5.2 * cam_zoom))
-		draw_polyline(bridge_pts, Color("#B48352"), maxf(3.2, 5.6 * cam_zoom))
-		draw_polyline(PackedVector2Array([br_a + Vector2(0, -3.5 * cam_zoom), br_m + Vector2(0, -4.0 * cam_zoom), br_b + Vector2(0, -3.5 * cam_zoom)]), Color("#991B1B"), maxf(1.2, 1.8 * cam_zoom))
+		draw_polyline(PackedVector2Array([br_a + Vector2(0, 3 * sc), br_m + Vector2(0, 4 * sc), br_b + Vector2(0, 3 * sc)]), Color(0.06, 0.16, 0.24, 0.28), maxf(3.0, 5.2 * sc))
+		draw_polyline(bridge_pts, Color("#B48352"), maxf(3.2, 5.6 * sc))
+		draw_polyline(PackedVector2Array([br_a + Vector2(0, -3.5 * sc), br_m + Vector2(0, -4.0 * sc), br_b + Vector2(0, -3.5 * sc)]), Color("#991B1B"), maxf(1.2, 1.8 * sc))
 
 	# 2. 西北角海淀公园大湖（2..4, 2..4）：传统朱柱湖心亭与亲水木栈台
 	var pv: Vector2 = _iso_to_screen(_grid_to_iso(3.0, 2.9))
 	if pv.x > -60.0 and pv.x < size.x + 60.0 and pv.y > -60.0 and pv.y < size.y + 60.0:
-		var sc: float = cam_zoom
 		draw_circle(pv + Vector2(4 * sc, 4 * sc), 11.5 * sc, Color(0.05, 0.14, 0.22, 0.22))
 		_draw_iso_diamond(pv, 24.0 * sc, 13.0 * sc, Color("#D6C3A5"), Color("#8C7355"))
 		for dx in [-6.5, 6.5]:
@@ -1350,6 +1366,181 @@ func _draw_lake_landmarks() -> void:
 			pv + Vector2(0.0, -21.0 * sc),
 		]), Color("#145344"))
 		draw_circle(pv + Vector2(0.0, -21.5 * sc), 1.8 * sc, ThemeFactory.COL_GOLD_LIGHT)
+
+	# 3. 湖面缓行白色游船与柔和 V 形水波（海淀公园大湖 & 未名学府湖）
+	for boat_cfg in [
+		{"c": 3.55 + sin(_anim_t * 0.35) * 0.45, "r": 3.75 + cos(_anim_t * 0.28) * 0.35, "dir": cos(_anim_t * 0.35)},
+		{"c": 32.1 + cos(_anim_t * 0.31) * 0.45, "r": 3.55 + sin(_anim_t * 0.25) * 0.32, "dir": -sin(_anim_t * 0.31)},
+	]:
+		var bp: Vector2 = _iso_to_screen(_grid_to_iso(float(boat_cfg["c"]), float(boat_cfg["r"])))
+		if bp.x > -30.0 and bp.x < size.x + 30.0 and bp.y > -30.0 and bp.y < size.y + 30.0:
+			var sgn: float = 1.0 if float(boat_cfg["dir"]) >= 0.0 else -1.0
+			draw_line(bp, bp + Vector2(-sgn * 7.5 * sc, -2.5 * sc), Color(1, 1, 1, 0.45), maxf(1.0, 1.2 * sc))
+			draw_line(bp, bp + Vector2(-sgn * 7.5 * sc, 2.5 * sc), Color(1, 1, 1, 0.45), maxf(1.0, 1.2 * sc))
+			draw_line(bp + Vector2(-3.5 * sc, 0), bp + Vector2(3.5 * sc, 0), Color("#F8FAFC"), maxf(2.0, 3.0 * sc))
+			draw_line(bp + Vector2(-2.2 * sc, -1.2 * sc), bp + Vector2(2.2 * sc, -1.2 * sc), Color("#DC2626"), maxf(1.0, 1.4 * sc))
+
+	# 4. 湖畔垂柳与亲水木椅（软化水岸与草坪过渡）
+	if sc >= 0.55:
+		for wp_cfg in [Vector2(4.45, 3.2), Vector2(2.15, 4.4), Vector2(30.2, 3.6), Vector2(33.3, 4.1), Vector2(30.8, 32.4)]:
+			var wp: Vector2 = _iso_to_screen(_grid_to_iso(wp_cfg.x, wp_cfg.y))
+			if wp.x < -30.0 or wp.x > size.x + 30.0 or wp.y < -30.0 or wp.y > size.y + 30.0:
+				continue
+			draw_circle(wp + Vector2(2.0 * sc, 2.0 * sc), 6.2 * sc, Color(0.05, 0.14, 0.08, 0.18))
+			draw_line(wp, wp + Vector2(0, -8.5 * sc), Color("#6B4F35"), maxf(1.4, 2.0 * sc))
+			draw_circle(wp + Vector2(0, -10.5 * sc), 6.8 * sc, Color("#4D7C0F", 0.85))
+			draw_circle(wp + Vector2(-2.2 * sc, -12.0 * sc), 4.6 * sc, Color("#84CC16", 0.88))
+			# 细垂柳枝丝
+			for lx in [-3.8, -1.2, 1.5, 3.8]:
+				var sway_l: float = sin(_anim_t * 1.8 + wp_cfg.x + lx) * 1.0 * sc
+				draw_line(wp + Vector2(lx * sc, -9.0 * sc), wp + Vector2(lx * sc + sway_l, -2.5 * sc), Color("#A3E635", 0.72), maxf(0.8, 1.1 * sc))
+		# 湖畔木质长椅
+		for bch in [Vector2(4.65, 2.3), Vector2(30.4, 2.3), Vector2(31.6, 30.6)]:
+			var bcp: Vector2 = _iso_to_screen(_grid_to_iso(bch.x, bch.y))
+			if bcp.x > -20.0 and bcp.x < size.x + 20.0 and bcp.y > -20.0 and bcp.y < size.y + 20.0:
+				draw_line(bcp + Vector2(-4.5 * sc, 0), bcp + Vector2(4.5 * sc, -2.2 * sc), Color("#92400E"), maxf(1.8, 2.6 * sc))
+
+
+func _draw_block_micro_lots(u_stage: int) -> void:
+	var sc: float = cam_zoom
+	if sc < 0.45:
+		return
+	# 1. 地标旁时代演化配套场院（80s 蓝色单车棚 -> 90s-10s 划线停车场 -> 2020s 新能源超充站）
+	var lot_spots: Array = [
+		Vector2(9.6, 7.6), Vector2(9.6, 15.6), Vector2(17.6, 15.6),
+		Vector2(17.6, 23.6), Vector2(25.6, 15.6), Vector2(17.6, 2.6),
+	]
+	for ls in lot_spots:
+		var lp: Vector2 = _iso_to_screen(_grid_to_iso(ls.x, ls.y))
+		if lp.x < -70.0 or lp.x > size.x + 70.0 or lp.y < -70.0 or lp.y > size.y + 70.0:
+			continue
+		var pw: float = TILE_W * 1.15 * sc
+		var ph: float = TILE_H * 1.15 * sc
+		if u_stage == 0:
+			# 1984-89 北京经典蓝铁皮顶单位自行车棚
+			_draw_iso_diamond(lp, pw, ph, Color("#D6D3CD"), Color("#A8A29E"))
+			_draw_iso_box(ls.x, ls.y, 0.36, 0.24, 5.2 * sc, 7.2 * sc, Color("#2563EB"), Color("#1D4ED8"), Color("#1E40AF"))
+			for post_o in [Vector2(-0.32, -0.20), Vector2(0.32, -0.20), Vector2(0.32, 0.20), Vector2(-0.32, 0.20)]:
+				var pp: Vector2 = _iso_to_screen(_grid_to_iso(ls.x + post_o.x, ls.y + post_o.y))
+				draw_line(pp, pp + Vector2(0, -5.6 * sc), Color("#64748B"), maxf(1.0, 1.4 * sc))
+		else:
+			# 1990+ 柏油划线停车场（2018+ 升级青色超充桩与新能源车）
+			_draw_iso_diamond(lp, pw, ph, Color("#475569") if u_stage >= 4 else Color("#64748B"), Color("#38BDF8", 0.55) if u_stage >= 4 else Color("#CBD5E1", 0.70))
+			if sc >= 0.58:
+				for si in [-0.22, 0.0, 0.22]:
+					var pa: Vector2 = _iso_to_screen(_grid_to_iso(ls.x + si, ls.y - 0.32))
+					var pb: Vector2 = _iso_to_screen(_grid_to_iso(ls.x + si, ls.y + 0.14))
+					draw_line(pa, pb, Color(1, 1, 1, 0.55), maxf(0.9, 1.1 * sc))
+				var p_cols: Array = [Color("#F8FAFC"), Color("#38BDF8"), Color("#34D399")] if u_stage >= 4 else [Color("#E2E8F0"), Color("#DC2626"), Color("#2563EB")]
+				for ci_p in range(2):
+					var c_off: float = -0.11 + float(ci_p) * 0.24
+					_draw_iso_box(ls.x + c_off, ls.y - 0.06, 0.09, 0.14, 0.0, 3.6 * sc, p_cols[ci_p], (p_cols[ci_p] as Color).darkened(0.18), (p_cols[ci_p] as Color).darkened(0.32))
+				if u_stage >= 4:
+					var chg_p: Vector2 = _iso_to_screen(_grid_to_iso(ls.x - 0.34, ls.y - 0.34))
+					draw_line(chg_p, chg_p + Vector2(0, -6.0 * sc), Color("#0EA5E9"), maxf(1.4, 2.0 * sc))
+					draw_circle(chg_p + Vector2(0, -6.4 * sc), maxf(1.4, 1.8 * sc), Color("#7DD3FC"))
+
+	# 2. 西区工业制造基地装卸货场 + 集装箱（华成 & 华峰南侧）
+	for iy in [Vector2(3.4, 17.6), Vector2(3.4, 25.6)]:
+		var ip: Vector2 = _iso_to_screen(_grid_to_iso(iy.x, iy.y))
+		if ip.x < -70.0 or ip.x > size.x + 70.0 or ip.y < -70.0 or ip.y > size.y + 70.0:
+			continue
+		_draw_iso_diamond(ip, TILE_W * 1.18 * sc, TILE_H * 1.18 * sc, Color("#CBD5E1"), Color("#EAB308", 0.78))
+		_draw_iso_box(iy.x - 0.18, iy.y - 0.10, 0.14, 0.26, 0.0, 6.2 * sc, Color("#2563EB"), Color("#1D4ED8"), Color("#1E3A8A"))
+		_draw_iso_box(iy.x + 0.16, iy.y + 0.08, 0.14, 0.24, 0.0, 5.8 * sc, Color("#C2410C"), Color("#9A3412"), Color("#7C2D12"))
+
+	# 3. 东北学院路科研园：迷你高校篮球场 (26.2, 8.2) + 传统红柱校门 (18.0, 5.45)
+	var bc_p: Vector2 = _iso_to_screen(_grid_to_iso(26.2, 8.2))
+	if bc_p.x > -70.0 and bc_p.x < size.x + 70.0 and bc_p.y > -70.0 and bc_p.y < size.y + 70.0:
+		_draw_iso_diamond(bc_p, TILE_W * 1.24 * sc, TILE_H * 1.24 * sc, Color("#15803D"), Color("#F8FAFC"))
+		_draw_iso_diamond(bc_p, TILE_W * 0.96 * sc, TILE_H * 0.96 * sc, Color("#2563EB", 0.85), Color("#F8FAFC"))
+		var b_mid1: Vector2 = _iso_to_screen(_grid_to_iso(26.2, 7.75))
+		var b_mid2: Vector2 = _iso_to_screen(_grid_to_iso(26.2, 8.65))
+		draw_line(b_mid1, b_mid2, Color("#F8FAFC", 0.85), maxf(1.0, 1.3 * sc))
+		draw_circle(bc_p, 3.2 * sc, Color("#F59E0B", 0.82))
+
+	var gate_p: Vector2 = _iso_to_screen(_grid_to_iso(18.0, 5.52))
+	if gate_p.x > -60.0 and gate_p.x < size.x + 60.0 and gate_p.y > -60.0 and gate_p.y < size.y + 60.0:
+		var gp_l: Vector2 = _iso_to_screen(_grid_to_iso(17.55, 5.52))
+		var gp_r: Vector2 = _iso_to_screen(_grid_to_iso(18.45, 5.52))
+		var gh: float = 15.0 * sc
+		draw_line(gp_l, gp_l + Vector2(0, -gh), Color("#991B1B"), maxf(2.0, 2.8 * sc))
+		draw_line(gp_r, gp_r + Vector2(0, -gh), Color("#991B1B"), maxf(2.0, 2.8 * sc))
+		draw_line(gp_l + Vector2(0, -gh), gp_r + Vector2(0, -gh), Color("#1E6F5C"), maxf(3.0, 4.4 * sc))
+		draw_line(gp_l + Vector2(-2.0 * sc, -gh - 2.2 * sc), gp_r + Vector2(2.0 * sc, -gh - 2.2 * sc), Color("#145344"), maxf(2.2, 3.2 * sc))
+		var g_mid: Vector2 = gp_l.lerp(gp_r, 0.5) + Vector2(0, -gh + 1.5 * sc)
+		draw_rect(Rect2(g_mid.x - 5.5 * sc, g_mid.y - 2.0 * sc, 11.0 * sc, 4.2 * sc), Color("#B45309"), true)
+
+
+func _draw_beijing_streetscape(u_stage: int, bold_font: Font) -> void:
+	var sc: float = cam_zoom
+	if sc < 0.48:
+		return
+	# 1. 标志性北京绿底白字主干道龙门架路牌（中关村大街 / 知春路 / 学院路）
+	var gantries: Array = [
+		{"c1": 12.45, "r1": 8.4, "c2": 13.55, "r2": 8.4, "txt": "中关村大街"},
+		{"c1": 10.2, "r1": 20.45, "c2": 10.2, "r2": 21.55, "txt": "知春路"},
+		{"c1": 20.45, "r1": 11.4, "c2": 21.55, "r2": 11.4, "txt": "学院路"},
+	]
+	for g in gantries:
+		var p1: Vector2 = _iso_to_screen(_grid_to_iso(float(g["c1"]), float(g["r1"])))
+		var p2: Vector2 = _iso_to_screen(_grid_to_iso(float(g["c2"]), float(g["r2"])))
+		var mid: Vector2 = p1.lerp(p2, 0.5)
+		if mid.x < -80.0 or mid.x > size.x + 80.0 or mid.y < -80.0 or mid.y > size.y + 80.0:
+			continue
+		var gh: float = 20.0 * sc
+		draw_line(p1, p1 + Vector2(0, -gh), Color("#64748B"), maxf(1.5, 2.2 * sc))
+		draw_line(p2, p2 + Vector2(0, -gh), Color("#64748B"), maxf(1.5, 2.2 * sc))
+		draw_line(p1 + Vector2(0, -gh), p2 + Vector2(0, -gh), Color("#94A3B8"), maxf(1.6, 2.4 * sc))
+		var gt: String = String(g["txt"])
+		var fsz: int = clampi(int(round(10.5 * sc)), 8, 12)
+		var tsz: Vector2 = bold_font.get_string_size(gt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz)
+		var board_r: Rect2 = Rect2(mid.x - tsz.x * 0.5 - 5.0, mid.y - gh - tsz.y * 0.5 - 3.5, tsz.x + 10.0, tsz.y + 5.0)
+		draw_rect(board_r, Color("#047857"), true)
+		draw_rect(board_r, Color("#F8FAFC"), false, maxf(1.0, 1.3 * sc))
+		if sc >= 0.54:
+			draw_string(bold_font, Vector2(board_r.position.x + 5.0, board_r.position.y + tsz.y + 0.5), gt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color.WHITE)
+
+	# 2. 十字路口双色红绿灯（随时间交替跳动）
+	if sc >= 0.62:
+		var phase_ns: bool = fmod(_anim_t, 6.0) < 3.0
+		for ix in [Vector2(5, 13), Vector2(13, 13), Vector2(21, 13), Vector2(13, 21), Vector2(21, 21)]:
+			var sp_n: Vector2 = _iso_to_screen(_grid_to_iso(ix.x - 0.45, ix.y - 0.45))
+			if sp_n.x < -20.0 or sp_n.x > size.x + 20.0 or sp_n.y < -20.0 or sp_n.y > size.y + 20.0:
+				continue
+			draw_line(sp_n, sp_n + Vector2(0, -13.0 * sc), Color("#334155"), maxf(1.2, 1.6 * sc))
+			draw_rect(Rect2(sp_n.x - 2.2 * sc, sp_n.y - 16.5 * sc, 4.4 * sc, 5.2 * sc), Color("#0F172A"), true)
+			draw_circle(sp_n + Vector2(0, -14.8 * sc), maxf(1.1, 1.4 * sc), Color("#22C55E") if phase_ns else Color("#EF4444"))
+
+	# 3. 北京经典红白公交站亭与候车乘客
+	if sc >= 0.58:
+		for bs in [Vector2(5.48, 10.6), Vector2(13.48, 18.0), Vector2(21.48, 18.0), Vector2(18.0, 5.48)]:
+			var bp: Vector2 = _iso_to_screen(_grid_to_iso(bs.x, bs.y))
+			if bp.x < -40.0 or bp.x > size.x + 40.0 or bp.y < -40.0 or bp.y > size.y + 40.0:
+				continue
+			var sh_col: Color = Color("#0EA5E9") if u_stage >= 4 else Color("#DC2626")
+			draw_line(bp + Vector2(-5.5 * sc, 0), bp + Vector2(-5.5 * sc, -9.5 * sc), Color("#475569"), maxf(1.1, 1.5 * sc))
+			draw_line(bp + Vector2(5.5 * sc, -2.0 * sc), bp + Vector2(5.5 * sc, -11.5 * sc), Color("#475569"), maxf(1.1, 1.5 * sc))
+			draw_line(bp + Vector2(-7.0 * sc, -9.5 * sc), bp + Vector2(7.0 * sc, -11.8 * sc), sh_col, maxf(2.2, 3.2 * sc))
+			draw_line(bp + Vector2(-5.0 * sc, -5.0 * sc), bp + Vector2(5.0 * sc, -6.8 * sc), Color(0.88, 0.95, 1.0, 0.55), maxf(2.0, 2.8 * sc))
+			_draw_pedestrian(bp + Vector2(-1.8 * sc, 1.0 * sc), Color("#1E3A5F"), 0.0)
+			_draw_pedestrian(bp + Vector2(2.6 * sc, 0.2 * sc), Color("#B45309"), 0.0)
+
+
+func _draw_pigeon_flocks() -> void:
+	# 盘旋于中关村晴空的 2 群北京白鸽（柔和 V 字队形 + 地面微影）
+	var sc: float = cam_zoom
+	for fi in range(2):
+		var fx: float = fmod(_anim_t * (22.0 + float(fi) * 7.0) + float(fi) * 620.0, size.x + 180.0) - 90.0
+		var fy: float = 155.0 + float(fi) * 195.0 + sin(_anim_t * 0.9 + float(fi) * 2.0) * 24.0
+		var flap: float = sin(_anim_t * 11.0 + float(fi) * 1.5) * 2.2 * sc
+		for bi in range(4):
+			var bx: float = fx - float(bi) * 9.5 * sc
+			var by: float = fy + float(bi % 2) * 5.0 * sc - float(bi) * 1.8 * sc
+			var bp: Vector2 = Vector2(bx, by)
+			draw_line(bp + Vector2(-3.0 * sc, flap), bp, Color(1, 1, 1, 0.85), maxf(1.0, 1.3 * sc))
+			draw_line(bp, bp + Vector2(3.0 * sc, flap), Color(1, 1, 1, 0.85), maxf(1.0, 1.3 * sc))
+			draw_circle(bp + Vector2(10.0 * sc, 28.0 * sc), maxf(1.0, 1.5 * sc), Color(0.05, 0.10, 0.18, 0.10))
 
 
 func _draw_vacant_plot(base_c: float, base_r: float, _lm: Dictionary, owned_site: Dictionary, is_open: bool, highlight: bool) -> void:
@@ -1448,8 +1639,8 @@ func _draw_mini_scaffold(gc: float, gr: float) -> void:
 	_draw_iso_box(gc, gr, 0.22, 0.20, 2.2 * cam_zoom, h_sc, Color(0.95, 0.72, 0.22, 0.42), Color(0.85, 0.55, 0.12, 0.50), Color(0.72, 0.44, 0.08, 0.55), Color("#F59E0B"))
 
 
-func _draw_elevated_metro(u_stage: int) -> void:
-	# 2009+ 北京地铁 4 号线中关村北/东外环高架轻轨与动态 3 节编组列车（不遮挡城内任何地标）
+func _draw_elevated_metro(u_stage: int, bold_font: Font) -> void:
+	# 2009+ 北京地铁 4 号线中关村北/东外环高架轻轨、玻璃拱顶高架站与动态 3 节编组列车
 	var sc: float = cam_zoom
 	var rail_z: float = 14.0 * sc
 	var deck_c: Color = Color("#CBD5E1")
@@ -1461,10 +1652,22 @@ func _draw_elevated_metro(u_stage: int) -> void:
 	var n_b: Vector2 = _iso_to_screen(_grid_to_iso(29.0, 0.25)) + Vector2(0, -rail_z)
 	for pc in [6.0, 11.0, 16.0, 21.0, 26.0]:
 		var pb_bot: Vector2 = _iso_to_screen(_grid_to_iso(pc, 0.25))
+		draw_circle(pb_bot + Vector2(2.0 * sc, 1.5 * sc), 3.6 * sc, Color(0.05, 0.10, 0.18, 0.22))
 		draw_line(pb_bot, pb_bot + Vector2(0, -rail_z), pier_c, maxf(1.8, 2.6 * sc))
 	draw_line(n_a + Vector2(0, 3.0 * sc), n_b + Vector2(0, 3.0 * sc), Color(0.05, 0.11, 0.20, 0.18), maxf(3.0, 5.0 * sc))
 	draw_line(n_a, n_b, deck_c, maxf(3.2, 5.2 * sc))
 	draw_line(n_a + Vector2(0, -1.6 * sc), n_b + Vector2(0, -1.6 * sc), line_c, maxf(1.2, 1.8 * sc))
+
+	# 玻璃拱顶高架站 1：中关村站 (14.2, 0.25)
+	_draw_iso_box(14.2, 0.25, 1.35, 0.42, rail_z - 1.0 * sc, rail_z + 10.5 * sc, Color(0.38, 0.80, 0.96, 0.78), Color(0.14, 0.56, 0.78, 0.85), Color(0.08, 0.42, 0.62, 0.88), Color("#E0F2FE", 0.85))
+	var st1_p: Vector2 = _iso_to_screen(_grid_to_iso(14.2, 0.25)) + Vector2(0, -rail_z - 14.0 * sc)
+	if sc >= 0.48:
+		var st1_s: String = "M4 中关村站"
+		var st1_w: float = bold_font.get_string_size(st1_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		var st1_r: Rect2 = Rect2(st1_p.x - st1_w * 0.5 - 6.0, st1_p.y - 12.0, st1_w + 12.0, 16.0)
+		draw_rect(st1_r, Color("#0C4A6E", 0.90), true)
+		draw_rect(st1_r, Color("#38BDF8"), false, 1.0)
+		draw_string(bold_font, st1_r.position + Vector2(6.0, 11.5), st1_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#E0F2FE"))
 
 	# 动态穿梭 3 节编组地铁列车（沿北线平稳往返）
 	var train_u: float = 0.5 + 0.44 * sin(_anim_t * 0.26)
@@ -1478,10 +1681,22 @@ func _draw_elevated_metro(u_stage: int) -> void:
 	var e_b: Vector2 = _iso_to_screen(_grid_to_iso(34.75, 29.0)) + Vector2(0, -rail_z)
 	for pr in [6.0, 11.0, 16.0, 21.0, 26.0]:
 		var pe_bot: Vector2 = _iso_to_screen(_grid_to_iso(34.75, pr))
+		draw_circle(pe_bot + Vector2(2.0 * sc, 1.5 * sc), 3.6 * sc, Color(0.05, 0.10, 0.18, 0.22))
 		draw_line(pe_bot, pe_bot + Vector2(0, -rail_z), pier_c, maxf(1.8, 2.6 * sc))
 	draw_line(e_a + Vector2(0, 3.0 * sc), e_b + Vector2(0, 3.0 * sc), Color(0.05, 0.11, 0.20, 0.18), maxf(3.0, 5.0 * sc))
 	draw_line(e_a, e_b, deck_c, maxf(3.2, 5.2 * sc))
 	draw_line(e_a + Vector2(0, -1.6 * sc), e_b + Vector2(0, -1.6 * sc), line_c, maxf(1.2, 1.8 * sc))
+
+	# 玻璃拱顶高架站 2：海淀黄庄站 (34.75, 17.0)
+	_draw_iso_box(34.75, 17.0, 0.42, 1.35, rail_z - 1.0 * sc, rail_z + 10.5 * sc, Color(0.38, 0.80, 0.96, 0.78), Color(0.14, 0.56, 0.78, 0.85), Color(0.08, 0.42, 0.62, 0.88), Color("#E0F2FE", 0.85))
+	var st2_p: Vector2 = _iso_to_screen(_grid_to_iso(34.75, 17.0)) + Vector2(0, -rail_z - 14.0 * sc)
+	if sc >= 0.48:
+		var st2_s: String = "M4 海淀黄庄"
+		var st2_w: float = bold_font.get_string_size(st2_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+		var st2_r: Rect2 = Rect2(st2_p.x - st2_w * 0.5 - 6.0, st2_p.y - 12.0, st2_w + 12.0, 16.0)
+		draw_rect(st2_r, Color("#0C4A6E", 0.90), true)
+		draw_rect(st2_r, Color("#38BDF8"), false, 1.0)
+		draw_string(bold_font, st2_r.position + Vector2(6.0, 11.5), st2_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#E0F2FE"))
 
 	var train2_u: float = 0.5 + 0.44 * cos(_anim_t * 0.22 + 1.2)
 	var train2_r: float = lerpf(6.5, 27.5, train2_u)
@@ -1589,9 +1804,33 @@ func _draw_context_block(gc: float, gr: float, bid: int, u_stage: int = 1) -> vo
 			draw_line(top_e, top_s, Color(led_c.r, led_c.g, led_c.b, 0.82), maxf(1.1, 1.6 * cam_zoom))
 			draw_line(top_w, top_s, Color(led_c.r, led_c.g, led_c.b, 0.65), maxf(1.1, 1.6 * cam_zoom))
 
-	# 附楼与屋顶设施
-	_draw_iso_box(gc + 0.16, gr + 0.15, 0.22, 0.22, 0.0, h1 * 0.68, top_c, r_c.darkened(0.06), l_c.darkened(0.06), Color(0.12, 0.18, 0.28, 0.18))
-	if u_stage >= 1:
+	# 附楼与屋顶设施（按确定性形态区分：80s 四合院朱红院门/筒子楼 | 90s 水箱雨棚 | 2020s 太阳能板/绿植屋顶/停机坪）
+	var variant: int = absi(int(round(gc * 7.0 + gr * 13.0))) % 3
+	if u_stage == 0 and variant == 0:
+		# 1980s 北京灰砖四合院围墙与朱红院门
+		_draw_iso_box(gc + 0.18, gr + 0.16, 0.24, 0.22, 0.0, 4.4 * cam_zoom, Color("#94A3B8"), Color("#CBD5E1"), Color("#9CA3AF"), Color("#475569", 0.45))
+		var gate_c: Vector2 = _iso_to_screen(_grid_to_iso(gc + 0.36, gr + 0.16)) + Vector2(0, -2.0 * cam_zoom)
+		draw_rect(Rect2(gate_c.x - 2.2 * cam_zoom, gate_c.y - 2.6 * cam_zoom, 4.4 * cam_zoom, 4.6 * cam_zoom), Color("#B91C1C"), true)
+	else:
+		_draw_iso_box(gc + 0.16, gr + 0.15, 0.22, 0.22, 0.0, h1 * (0.82 if variant == 1 else 0.64), top_c, r_c.darkened(0.06), l_c.darkened(0.06), Color(0.12, 0.18, 0.28, 0.18))
+	if u_stage == 1 and variant == 1:
+		# 90年代屋顶银色水箱
+		_draw_iso_box(gc - 0.10, gr - 0.08, 0.08, 0.08, h1, h1 + 3.4 * cam_zoom, Color("#E2E8F0"), Color("#CBD5E1"), Color("#94A3B8"))
+	elif u_stage >= 4:
+		if variant == 1:
+			# 2020s 屋顶深蓝光伏太阳能板阵列
+			_draw_iso_box(gc - 0.10, gr - 0.08, 0.18, 0.14, h1, h1 + 1.6 * cam_zoom, Color("#1D4ED8"), Color("#1E40AF"), Color("#1E3A8A"), Color("#93C5FD", 0.7))
+		elif variant == 2 and bid in [61, 62]:
+			# 2020s 高端科创楼顶停机坪 H 标识
+			var hp_c: Vector2 = _iso_to_screen(_grid_to_iso(gc - 0.10, gr - 0.08)) + Vector2(0, -h1)
+			draw_circle(hp_c, 4.6 * cam_zoom, Color("#334155"))
+			draw_arc(hp_c, 3.8 * cam_zoom, 0.0, TAU, 16, Color("#FDE047"), maxf(1.0, 1.3 * cam_zoom), true)
+			draw_line(hp_c + Vector2(-1.4 * cam_zoom, -1.8 * cam_zoom), hp_c + Vector2(-1.4 * cam_zoom, 1.8 * cam_zoom), Color("#FDE047"), maxf(1.0, 1.2 * cam_zoom))
+			draw_line(hp_c + Vector2(1.4 * cam_zoom, -1.8 * cam_zoom), hp_c + Vector2(1.4 * cam_zoom, 1.8 * cam_zoom), Color("#FDE047"), maxf(1.0, 1.2 * cam_zoom))
+			draw_line(hp_c + Vector2(-1.4 * cam_zoom, 0), hp_c + Vector2(1.4 * cam_zoom, 0), Color("#FDE047"), maxf(1.0, 1.2 * cam_zoom))
+		else:
+			_draw_iso_box(gc - 0.12, gr - 0.08, 0.10, 0.09, h1, h1 + 2.8 * cam_zoom, Color("#38BDF8"), Color("#0284C7"), Color("#0369A1"))
+	elif u_stage >= 2:
 		_draw_iso_box(gc - 0.12, gr - 0.08, 0.09, 0.08, h1, h1 + 2.8 * cam_zoom, Color("#E2E8F0"), Color("#CBD5E1"), Color("#94A3B8"))
 
 
