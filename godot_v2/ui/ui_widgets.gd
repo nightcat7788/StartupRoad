@@ -436,3 +436,214 @@ class RelationSpectrumBar extends Control:
 		draw_string(cjk_f, Vector2(x_zero - mw0 * 0.5, 26), "中立 (0)", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_MUTED)
 		var mwa: float = bold_f.get_string_size("战略盟友 (+40★)", HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 		draw_string(bold_f, Vector2(bw - mwa, 26), "战略盟友 (+40★)", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_GREEN_DARK)
+
+
+static func make_scroll_fade_overlay(canvas_col: Color, fade_h: float = 24.0) -> TextureRect:
+	var grad: Gradient = Gradient.new()
+	grad.colors = PackedColorArray([
+		Color(canvas_col.r, canvas_col.g, canvas_col.b, 0.0),
+		Color(canvas_col.r, canvas_col.g, canvas_col.b, 0.72),
+		Color(canvas_col.r, canvas_col.g, canvas_col.b, 0.98),
+	])
+	grad.offsets = PackedFloat32Array([0.0, 0.58, 1.0])
+	var gtex: GradientTexture2D = GradientTexture2D.new()
+	gtex.gradient = grad
+	gtex.fill_from = Vector2(0.5, 0.0)
+	gtex.fill_to = Vector2(0.5, 1.0)
+	var tr: TextureRect = TextureRect.new()
+	tr.texture = gtex
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tr.anchor_left = 0.0
+	tr.anchor_right = 1.0
+	tr.anchor_top = 1.0
+	tr.anchor_bottom = 1.0
+	tr.offset_top = -fade_h
+	tr.offset_bottom = 0.0
+	return tr
+
+
+static func attach_hud_badge_dot(btn: Button, dot_col: Color = Color("#EF4444")) -> PanelContainer:
+	var dot: PanelContainer = PanelContainer.new()
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dot.anchor_left = 1.0
+	dot.anchor_right = 1.0
+	dot.anchor_top = 0.0
+	dot.anchor_bottom = 0.0
+	dot.offset_left = -10.0
+	dot.offset_top = 2.0
+	dot.offset_right = -1.0
+	dot.offset_bottom = 11.0
+	dot.add_theme_stylebox_override("panel", ThemeFactory.make_box(dot_col, Color("#0F1A2E"), 6, 1, 0, 0, 2))
+	dot.visible = false
+	btn.add_child(dot)
+	return dot
+
+
+# 带金色里程碑刻度线的专业进度条（用于员工 80 默契晋升创业合伙人等门槛展示）
+class MilestoneBar extends Control:
+	var label_text: String = ""
+	var val: int = 0
+	var max_val: int = 100
+	var milestone_val: int = 80
+	var milestone_tag: String = "★80合伙人"
+	var bar_col: Color = ThemeFactory.COL_PRIMARY
+	var _track_sb: StyleBoxFlat = null
+	var _fill_sb: StyleBoxFlat = null
+
+	func _init(p_label: String, p_val: int, p_max: int, p_ms: int, p_tag: String, p_col: Color) -> void:
+		label_text = p_label
+		val = clampi(p_val, 0, p_max)
+		max_val = maxi(1, p_max)
+		milestone_val = clampi(p_ms, 1, max_val)
+		milestone_tag = p_tag
+		bar_col = p_col
+		_track_sb = ThemeFactory.make_box(Color("#E5DDD0"), Color(0, 0, 0, 0), 5, 0, 0, 0)
+		_fill_sb = ThemeFactory.make_box(bar_col, Color(0, 0, 0, 0), 5, 0, 0, 0)
+		custom_minimum_size = Vector2(0, 24)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	func _draw() -> void:
+		var cjk_f: Font = ThemeFactory.get_cjk_font()
+		var bold_f: Font = ThemeFactory.get_bold_font()
+		var lw: float = 68.0
+		var rw: float = 42.0
+		var bx: float = lw
+		var bw: float = maxf(60.0, size.x - lw - rw)
+		var by: float = 11.0
+		var bh: float = 9.0
+		draw_string(cjk_f, Vector2(0, by + 8), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
+		draw_style_box(_track_sb, Rect2(bx, by, bw, bh))
+		var fw: float = bw * (float(val) / float(max_val))
+		if fw > 2.0:
+			draw_style_box(_fill_sb, Rect2(bx, by, fw, bh))
+		var mx: float = bx + bw * (float(milestone_val) / float(max_val))
+		var reached: bool = val >= milestone_val
+		var mcol: Color = ThemeFactory.COL_GOLD if reached else ThemeFactory.COL_AMBER_HOVER
+		draw_line(Vector2(mx, by - 3.0), Vector2(mx, by + bh + 2.0), mcol, 2.0)
+		draw_circle(Vector2(mx, by - 3.0), 2.3, mcol)
+		var tw: float = bold_f.get_string_size(milestone_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
+		var tx: float = clampf(mx - tw * 0.5, bx, bx + bw - tw)
+		draw_string(bold_f, Vector2(tx, 9.0), milestone_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, mcol)
+		var vs: String = "%d/%d" % [val, milestone_val] if not reached else "%d★" % val
+		var vw: float = bold_f.get_string_size(vs, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		draw_string(bold_f, Vector2(size.x - vw, by + 8), vs, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, bar_col.darkened(0.1))
+
+
+# 地标抽屉专用：带建筑蓝图底纹、地段星级与规划标签的商业建筑预览舞台
+class BlueprintPreviewStage extends Control:
+	var btex: Texture2D = null
+	var zone_text: String = ""
+	var zone_col: Color = ThemeFactory.COL_PRIMARY
+	var star_text: String = "★★★ 核心旺铺"
+	var is_vacant_unbuilt: bool = false
+	var _bg_sb: StyleBoxFlat = null
+	var _badge_l_sb: StyleBoxFlat = null
+	var _badge_r_sb: StyleBoxFlat = null
+
+	func _init(p_tex: Texture2D, p_zone: String, p_zcol: Color, p_stars: String, p_vac: bool) -> void:
+		btex = p_tex
+		zone_text = p_zone
+		zone_col = p_zcol
+		star_text = p_stars
+		is_vacant_unbuilt = p_vac
+		var base_bg: Color = Color("#E8F5EC") if is_vacant_unbuilt else Color("#E9F2FB")
+		_bg_sb = ThemeFactory.make_box(base_bg, Color("#CBD9EA") if not is_vacant_unbuilt else Color("#B8DFC6"), 12, 1, 0, 0)
+		_badge_l_sb = ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.88), zone_col, 9, 1, 0, 0)
+		_badge_r_sb = ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.88), ThemeFactory.COL_GOLD, 9, 1, 0, 0)
+		custom_minimum_size = Vector2(0, 126)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	func _draw() -> void:
+		var bold_f: Font = ThemeFactory.get_bold_font()
+		var rect: Rect2 = Rect2(Vector2.ZERO, size)
+		draw_style_box(_bg_sb, rect)
+		# 精致建筑蓝图坐标网格底纹
+		var grid_col: Color = Color(0.18, 0.42, 0.34, 0.10) if is_vacant_unbuilt else Color(0.18, 0.36, 0.62, 0.09)
+		var step: float = 20.0
+		var gx: float = step
+		while gx < size.x - 4.0:
+			draw_line(Vector2(gx, 4.0), Vector2(gx, size.y - 4.0), grid_col, 1.0)
+			gx += step
+		var gy: float = step
+		while gy < size.y - 4.0:
+			draw_line(Vector2(4.0, gy), Vector2(size.x - 4.0, gy), grid_col, 1.0)
+			gy += step
+		# 柔和暖阳地基椭圆投影
+		var cx: float = size.x * 0.5
+		var base_y: float = size.y - 18.0
+		draw_set_transform(Vector2(cx, base_y), 0.0, Vector2(1.0, 0.24))
+		draw_circle(Vector2.ZERO, 66.0, Color(0.08, 0.16, 0.28, 0.12))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		# 居中高清 2.5D 大厦插画
+		if btex != null:
+			var tsz: Vector2 = btex.get_size()
+			var max_h: float = size.y - 16.0
+			var max_w: float = size.x * 0.66
+			var sc: float = minf(max_h / maxf(1.0, tsz.y), max_w / maxf(1.0, tsz.x))
+			var dw: float = tsz.x * sc
+			var dh: float = tsz.y * sc
+			var dst: Rect2 = Rect2(cx - dw * 0.5, size.y - dh - 9.0, dw, dh)
+			draw_texture_rect(btex, dst, false, Color(1, 1, 1, 0.80 if is_vacant_unbuilt else 1.0))
+		# 左上角规划分区徽章
+		var lw: float = bold_f.get_string_size(zone_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 16.0
+		draw_style_box(_badge_l_sb, Rect2(8.0, 8.0, lw, 20.0))
+		draw_string(bold_f, Vector2(16.0, 22.0), zone_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#F8FAFC"))
+		# 右下角地段评级徽章
+		var rw: float = bold_f.get_string_size(star_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 16.0
+		draw_style_box(_badge_r_sb, Rect2(size.x - rw - 8.0, size.y - 28.0, rw, 20.0))
+		draw_string(bold_f, Vector2(size.x - rw, size.y - 14.0), star_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_GOLD_LIGHT)
+
+
+# 生产工厂月产能实时监控条（带内嵌文字与 OEM 悬停产能预演色段）
+class FactoryCapacityBar extends Control:
+	var used_units: int = 0
+	var total_units: int = 480
+	var preview_units: int = 0
+	var _track_sb: StyleBoxFlat = null
+	var _used_sb: StyleBoxFlat = null
+	var _prev_sb: StyleBoxFlat = null
+
+	func _init(p_used: int, p_total: int) -> void:
+		used_units = maxi(0, p_used)
+		total_units = maxi(1, p_total)
+		_track_sb = ThemeFactory.make_box(Color("#E6EFEF"), Color("#B8D6D4"), 8, 1, 0, 0)
+		_used_sb = ThemeFactory.make_box(ThemeFactory.COL_TEAL, Color(0, 0, 0, 0), 7, 0, 0, 0)
+		_prev_sb = ThemeFactory.make_box(Color(0.96, 0.62, 0.04, 0.58), Color(0.85, 0.47, 0.02, 0.9), 7, 1, 0, 0)
+		custom_minimum_size = Vector2(0, 26)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	func set_preview_units(p_units: int) -> void:
+		preview_units = maxi(0, p_units)
+		queue_redraw()
+
+	func _draw() -> void:
+		var bold_f: Font = ThemeFactory.get_bold_font()
+		var rect: Rect2 = Rect2(Vector2.ZERO, size)
+		draw_style_box(_track_sb, rect)
+		# 4 段 25% 工业刻度线
+		for qi in range(1, 4):
+			var qx: float = size.x * (float(qi) * 0.25)
+			draw_line(Vector2(qx, 3.0), Vector2(qx, size.y - 3.0), Color(0.05, 0.58, 0.53, 0.18), 1.0)
+		var used_w: float = size.x * clampf(float(used_units) / float(total_units), 0.0, 1.0)
+		if used_w > 2.0:
+			draw_style_box(_used_sb, Rect2(1.0, 1.0, maxf(6.0, used_w - 2.0), size.y - 2.0))
+		if preview_units > 0:
+			var avail_u: int = maxi(0, total_units - used_units)
+			var prev_u: int = mini(preview_units, avail_u)
+			if prev_u > 0:
+				var pw: float = size.x * clampf(float(prev_u) / float(total_units), 0.0, 1.0)
+				draw_style_box(_prev_sb, Rect2(used_w + 1.0, 2.0, maxf(4.0, pw - 2.0), size.y - 4.0))
+		var free_u: int = maxi(0, total_units - used_units)
+		var txt: String = ""
+		if preview_units > 0:
+			var after_u: int = free_u - preview_units
+			txt = "预演接单占用 %d 台 · 接单后剩余 %d / %d 台" % [preview_units, maxi(0, after_u), total_units] if after_u >= 0 else "产能不足（需 %d 台 · 仅剩 %d 台）" % [preview_units, free_u]
+		elif used_units == 0:
+			txt = "本月空闲产能 %d / %d 台 · 产线就绪随时可接单" % [free_u, total_units]
+		else:
+			txt = "已排产 %d / %d 台（利用率 %d%%）· 剩余空闲 %d 台" % [used_units, total_units, int(round(float(used_units) * 100.0 / float(total_units))), free_u]
+		var tw: float = bold_f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		var tcol: Color = Color.WHITE if (used_w > size.x * 0.56) else Color("#115E59")
+		draw_string(bold_f, Vector2((size.x - tw) * 0.5, size.y * 0.5 + 4.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, tcol)

@@ -21,6 +21,7 @@ var _modal_title: Label = null
 var _modal_sub: Label = null
 var _close_btn: Button = null
 var _modal_body: VBoxContainer = null
+var _modal_fade_overlay: TextureRect = null
 
 var _drawer_card: PanelContainer = null
 var _drawer_body: VBoxContainer = null
@@ -94,11 +95,29 @@ func _ready() -> void:
 	title_box.add_child(_modal_sub)
 
 	_close_btn = Button.new()
-	_close_btn.text = "关闭 (Esc)"
-	_close_btn.custom_minimum_size = Vector2(102, 35)
+	_close_btn.text = ""
+	_close_btn.tooltip_text = "关闭当前窗口 (Esc)"
+	_close_btn.custom_minimum_size = Vector2(96, 36)
 	_close_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	ThemeFactory.style_close_dark_button(_close_btn)
 	UiWidgets.attach_button_juice(_close_btn)
+	var cls_hb: HBoxContainer = HBoxContainer.new()
+	cls_hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cls_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	cls_hb.add_theme_constant_override("separation", 6)
+	cls_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_close_btn.add_child(cls_hb)
+	var cls_x: Label = UiWidgets.make_label("✕", 14, Color("#F8FAFC"), true)
+	cls_x.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cls_hb.add_child(cls_x)
+	var esc_cap: PanelContainer = PanelContainer.new()
+	esc_cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	esc_cap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	esc_cap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(1.0, 1.0, 1.0, 0.14), Color(1.0, 1.0, 1.0, 0.34), 5, 1, 6, 1))
+	var esc_lbl: Label = UiWidgets.make_label("ESC", 10, Color("#E2E8F0"), true)
+	esc_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	esc_cap.add_child(esc_lbl)
+	cls_hb.add_child(esc_cap)
 	_close_btn.pressed.connect(func() -> void: close_panel())
 	hdr.add_child(_close_btn)
 
@@ -107,18 +126,27 @@ func _ready() -> void:
 	body_margin.add_theme_constant_override("margin_left", 20)
 	body_margin.add_theme_constant_override("margin_right", 16)
 	body_margin.add_theme_constant_override("margin_top", 14)
-	body_margin.add_theme_constant_override("margin_bottom", 18)
+	body_margin.add_theme_constant_override("margin_bottom", 14)
 	rv.add_child(body_margin)
 
+	var scroll_wrap: Control = Control.new()
+	scroll_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body_margin.add_child(scroll_wrap)
+
 	var scroll: ScrollContainer = ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	body_margin.add_child(scroll)
+	scroll_wrap.add_child(scroll)
 
 	_modal_body = VBoxContainer.new()
 	_modal_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_modal_body.add_theme_constant_override("separation", 11)
 	scroll.add_child(_modal_body)
+
+	# 列表底缘柔和渐隐遮罩（消除长列表最后一张卡片生硬腰斩感）
+	_modal_fade_overlay = UiWidgets.make_scroll_fade_overlay(ThemeFactory.COL_MODAL_CANVAS, 22.0)
+	scroll_wrap.add_child(_modal_fade_overlay)
 
 	# 右侧滑出式地标写字楼详情抽屉（暖白建筑底色 + 深色顶帽，不遮挡左侧中关村沙盘）
 	_drawer_card = PanelContainer.new()
@@ -281,7 +309,8 @@ func refresh() -> void:
 			V2Panels.render_factory(
 				_modal_body, state, data,
 				func(res: Dictionary, sk: String) -> void: _notify(res, sk),
-				func() -> void: close_panel()
+				func() -> void: close_panel(),
+				func() -> void: open_panel("research")
 			)
 		"talent":
 			var up_t_hdr: Dictionary = TalentSim.upcoming_talents_info(state, data)
@@ -438,6 +467,14 @@ func _set_modal_header(title: String, sub: String, icon_name: String) -> void:
 	_modal_hdr_panel.add_theme_stylebox_override("panel", hsb)
 	_modal_icon_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(hdr_acc.r, hdr_acc.g, hdr_acc.b, 0.20), Color(hdr_acc.r, hdr_acc.g, hdr_acc.b, 0.55), 11, 1, 9, 9))
 	_modal_icon.modulate = hdr_acc.lightened(0.28)
+	if _modal_fade_overlay != null:
+		var gtex_f: GradientTexture2D = _modal_fade_overlay.texture as GradientTexture2D
+		if gtex_f != null and gtex_f.gradient != null:
+			gtex_f.gradient.colors = PackedColorArray([
+				Color(canvas_bg.r, canvas_bg.g, canvas_bg.b, 0.0),
+				Color(canvas_bg.r, canvas_bg.g, canvas_bg.b, 0.72),
+				Color(canvas_bg.r, canvas_bg.g, canvas_bg.b, 0.98),
+			])
 
 
 # ==============================================================================
@@ -475,22 +512,17 @@ func _render_landmark_drawer(lm_id: int) -> void:
 	b_cls.pressed.connect(close_panel)
 	top_h.add_child(b_cls)
 
-	# 嵌入该地标专属高清 2.5D 大厦商业插画（储备空地展示规划效果图或建成实景）
+	# 嵌入带蓝图网格、分区标识与地段星级的 2.5D 大厦商业预览舞台
 	var is_vac: bool = EstateSim.is_vacant_plot(lm)
 	var built_r: String = String(site.get("role", "")) if (not site.is_empty() and String(site.get("mode", "")) == "owned") else ""
+	var is_vac_unbuilt_p: bool = is_vac and built_r.is_empty()
 	var btex: Texture2D = ThemeFactory.get_building_tex_for_landmark(lm, built_r)
 	if btex != null:
-		var art_wrap: PanelContainer = PanelContainer.new()
-		art_wrap.custom_minimum_size = Vector2(0, 118)
-		art_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#ECF7EE") if (is_vac and built_r.is_empty()) else Color("#EBF4FD"), ThemeFactory.COL_BORDER_LIGHT, 12, 1, 6, 6))
-		_drawer_body.add_child(art_wrap)
-		var tr: TextureRect = TextureRect.new()
-		tr.texture = btex
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		if is_vac and built_r.is_empty():
-			tr.modulate = Color(1.0, 1.0, 1.0, 0.78)
-		art_wrap.add_child(tr)
+		var fl_cnt: int = int(lm.get("floors", 8))
+		var star_lbl: String = "★★★★★ 地标之王" if fl_cnt >= 22 else ("★★★★ 黄金地段" if (fl_cnt >= 14 or is_vac) else "★★★ 核心旺铺")
+		var z_short: String = "储备空地 · 可自建" if is_vac_unbuilt_p else ("工业制造基地" if ztype == "factory" else ("科研软件园" if ztype == "rd_office" else ("商业卖场旺铺" if ztype == "mall" else "综合商办核心")))
+		var stage: UiWidgets.BlueprintPreviewStage = UiWidgets.BlueprintPreviewStage.new(btex, z_short, cap_acc, star_lbl, is_vac_unbuilt_p)
+		_drawer_body.add_child(stage)
 
 	# 2×2 KPI 数据格
 	var g: GridContainer = GridContainer.new()
@@ -519,6 +551,20 @@ func _render_landmark_drawer(lm_id: int) -> void:
 			g.add_child(UiWidgets.make_kpi_tile("卖场月销基线", "%d 台/月" % int(lm["store_capacity"]) if int(lm["store_capacity"]) > 0 else "纯科研办公楼", ThemeFactory.COL_PRIMARY))
 		g.add_child(UiWidgets.make_kpi_tile("%d年标准月租" % state.year, "自有免租" if (is_vac or String(site.get("mode", "")) == "owned") else ThemeFactory.fmt_money(cur_r), ThemeFactory.COL_TEXT_SUB))
 		g.add_child(UiWidgets.make_kpi_tile("%d年估值市价" % state.year, ThemeFactory.fmt_compact_money(cur_b + (cur_bc if is_vac else 0)), ThemeFactory.COL_AMBER_HOVER))
+
+	# 商业投资测算条（直观呈现买断回本周期与中关村地价升值红利）
+	var roi_strip: PanelContainer = PanelContainer.new()
+	roi_strip.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#FAF5E8"), Color("#E6D2A2"), 9, 1, 11, 6))
+	_drawer_body.add_child(roi_strip)
+	var roi_txt: String = ""
+	if is_vac_unbuilt:
+		roi_txt = "投资测算：拍地囤地零月租 · 随年代升值约 +15%~22%/年 · 随时自建永久免租"
+	else:
+		var pb_mo: int = int(ceil(float(cur_b) / float(maxi(1, cur_r))))
+		roi_txt = "投资测算：买断约 %d 个月租金回本 · 随中关村发展年化升值约 +12%%~18%%" % pb_mo
+	var roi_l: Label = UiWidgets.make_label(roi_txt, 11, Color("#854D0E"), true)
+	roi_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	roi_strip.add_child(roi_l)
 
 	# 若有 30 家 AI 劲敌入驻该大楼，醒目展示商业竞争情报并提供一键登门拜访掌门入口
 	var rv_site: Dictionary = RivalAiSim.get_rival_site(state, lm_id)
@@ -802,7 +848,7 @@ func _render_market_panel() -> void:
 	for i in range(tabs.size()):
 		var tb: Button = Button.new()
 		tb.text = String(tabs[i])
-		ThemeFactory.style_pill_tab(tb, _market_tab == i)
+		ThemeFactory.style_pill_tab(tb, _market_tab == i, Color("#0F766E"))
 		var idx: int = i
 		tb.pressed.connect(func() -> void:
 			_market_tab = idx
@@ -1145,17 +1191,28 @@ func _render_catalog_tab() -> void:
 		meta_h.add_child(UiWidgets.make_badge("质%d" % int(st_arr[2]), Color("#F3E8FF"), ThemeFactory.COL_PURPLE))
 
 		var bot: HBoxContainer = HBoxContainer.new()
-		bot.add_theme_constant_override("separation", 8)
+		bot.add_theme_constant_override("separation", 6)
 		vb.add_child(bot)
-		var price_l: Label = UiWidgets.make_label("进价 ¥%d → 零售 ¥%d  (签约 %s)" % [int(p["cost_price"]), int(p["retail_price"]), ThemeFactory.fmt_compact_money(int(p["sign_fee"]))], 12, ThemeFactory.COL_TEXT_SUB, true)
-		price_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bot.add_child(price_l)
+		var c_pr: int = int(p["cost_price"])
+		var r_pr: int = int(p["retail_price"])
+		var margin_u: int = maxi(0, r_pr - c_pr)
+		var price_col: VBoxContainer = VBoxContainer.new()
+		price_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		price_col.add_theme_constant_override("separation", 2)
+		bot.add_child(price_col)
+		var p_top: HBoxContainer = HBoxContainer.new()
+		p_top.add_theme_constant_override("separation", 6)
+		price_col.add_child(p_top)
+		p_top.add_child(UiWidgets.make_label("进 ¥%d → 售 ¥%d" % [c_pr, r_pr], 12, ThemeFactory.COL_TEXT, true))
+		p_top.add_child(UiWidgets.make_badge("毛利 +%s/台" % ThemeFactory.fmt_compact_money(margin_u), ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
+		price_col.add_child(UiWidgets.make_label("代理签约费 %s" % ThemeFactory.fmt_compact_money(int(p["sign_fee"])), 11, ThemeFactory.COL_MUTED))
 		var init_qty: int = 15 if state.cash < 45000 else 30
 		var btn: Button = Button.new()
 		btn.text = "已代理" if signed else "签约+首进%d台" % init_qty
+		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		btn.disabled = signed
 		if not signed:
-			ThemeFactory.style_accent_button(btn, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
+			ThemeFactory.style_accent_button(btn, Color("#0F766E"), Color("#0D9488"))
 			btn.pressed.connect(func() -> void: _notify(MarketSim.sign_agency(state, data, pid, init_qty)))
 		bot.add_child(btn)
 
@@ -1390,7 +1447,7 @@ func _render_talent_panel() -> void:
 		var tb: Button = Button.new()
 		tb.text = String(td["lbl"])
 		var tidx: int = int(td["idx"])
-		ThemeFactory.style_pill_tab(tb, _talent_tab == tidx)
+		ThemeFactory.style_pill_tab(tb, _talent_tab == tidx, Color("#6D28D9"))
 		tb.pressed.connect(func() -> void:
 			_talent_tab = tidx
 			sfx_requested.emit("click")

@@ -380,60 +380,81 @@ static func style_ghost_button(btn: Button, accent: Color = COL_PRIMARY, radius:
 	btn.add_theme_color_override("icon_hover_color", accent)
 
 
-static func style_hud_button(btn: Button, accent: Color = COL_GOLD, radius: int = 10) -> void:
-	btn.add_theme_stylebox_override("normal", make_bevel_box(COL_HUD_SURFACE, COL_HUD_BORDER, radius, 2, 11, 7, 2))
-	btn.add_theme_stylebox_override("hover", make_bevel_box(COL_HUD_SURFACE_HOVER, accent, radius, 2, 11, 7, 4))
-	btn.add_theme_stylebox_override("pressed", make_bevel_box(COL_HUD_BG, accent.darkened(0.12), radius, 1, 11, 8, 0))
-	btn.add_theme_stylebox_override("disabled", make_box(Color(0.12, 0.17, 0.27, 0.55), Color(0.35, 0.42, 0.55, 0.35), radius, 1, 11, 7, 0))
-	btn.add_theme_color_override("font_color", COL_HUD_TEXT)
+static func style_outlined_button(btn: Button, accent: Color = COL_PRIMARY, radius: int = 10) -> void:
+	btn.add_theme_stylebox_override("normal", make_bevel_box(accent.lightened(0.93), accent.lightened(0.18), radius, 2, 13, 7, 1))
+	btn.add_theme_stylebox_override("hover", make_bevel_box(accent.lightened(0.84), accent, radius, 2, 13, 7, 2))
+	btn.add_theme_stylebox_override("pressed", make_bevel_box(accent.lightened(0.76), accent.darkened(0.12), radius, 1, 13, 8, 0))
+	btn.add_theme_stylebox_override("disabled", make_box(COL_SURFACE_SOFT, COL_BORDER_LIGHT, radius, 1, 13, 7, 0))
+	btn.add_theme_color_override("font_color", accent.darkened(0.16))
+	btn.add_theme_color_override("font_hover_color", accent.darkened(0.26))
+	btn.add_theme_color_override("font_pressed_color", accent.darkened(0.32))
+	btn.add_theme_color_override("font_disabled_color", Color("#64748B"))
+	btn.add_theme_color_override("icon_normal_color", accent.darkened(0.12))
+	btn.add_theme_color_override("icon_hover_color", accent.darkened(0.24))
+
+
+static func style_hud_button(btn: Button, accent: Color = COL_GOLD, radius: int = 10, pad_x: int = 11, pad_y: int = 7) -> void:
+	btn.add_theme_stylebox_override("normal", make_bevel_box(Color(0.140, 0.215, 0.348, 0.93), Color("#3D5880"), radius, 2, pad_x, pad_y, 2))
+	btn.add_theme_stylebox_override("hover", make_bevel_box(COL_HUD_SURFACE_HOVER, accent, radius, 2, pad_x, pad_y, 4))
+	btn.add_theme_stylebox_override("pressed", make_bevel_box(COL_HUD_BG, accent.darkened(0.12), radius, 1, pad_x, pad_y + 1, 0))
+	btn.add_theme_stylebox_override("disabled", make_box(Color(0.12, 0.17, 0.27, 0.55), Color(0.35, 0.42, 0.55, 0.35), radius, 1, pad_x, pad_y, 0))
+	btn.add_theme_color_override("font_color", Color("#EEF4FB"))
 	btn.add_theme_color_override("font_hover_color", Color.WHITE)
 	btn.add_theme_color_override("font_pressed_color", COL_GOLD_LIGHT)
 	btn.add_theme_color_override("font_disabled_color", Color("#64748B"))
-	btn.add_theme_color_override("icon_normal_color", accent.lightened(0.32))
+	btn.add_theme_color_override("icon_normal_color", accent.lightened(0.42))
 	btn.add_theme_color_override("icon_hover_color", Color.WHITE)
 	btn.add_theme_color_override("icon_pressed_color", COL_GOLD_LIGHT)
 
 
 static func style_hud_pill_tab(btn: Button, active: bool) -> void:
 	if active:
-		btn.add_theme_stylebox_override("normal", make_bevel_box(COL_PRIMARY, COL_PRIMARY_HOVER.darkened(0.22), 17, 3, 12, 6, 4))
-		btn.add_theme_stylebox_override("hover", make_bevel_box(COL_PRIMARY.lightened(0.08), COL_PRIMARY_HOVER, 17, 3, 12, 6, 5))
-		btn.add_theme_stylebox_override("pressed", make_bevel_box(COL_PRIMARY_HOVER, COL_PRIMARY_HOVER.darkened(0.25), 17, 1, 12, 7, 1))
-		btn.add_theme_color_override("font_color", Color.WHITE)
+		var sb_n: StyleBoxFlat = make_box(Color("#1A355B"), COL_GOLD, 16, 1, 12, 6, 4)
+		sb_n.border_width_bottom = 3
+		sb_n.shadow_color = Color(0.85, 0.61, 0.17, 0.24)
+		var sb_h: StyleBoxFlat = make_box(Color("#224372"), COL_GOLD_LIGHT, 16, 1, 12, 6, 5)
+		sb_h.border_width_bottom = 3
+		sb_h.shadow_color = Color(0.85, 0.61, 0.17, 0.30)
+		var sb_p: StyleBoxFlat = make_box(Color("#132847"), COL_GOLD, 16, 1, 12, 7, 1)
+		sb_p.border_width_bottom = 2
+		btn.add_theme_stylebox_override("normal", sb_n)
+		btn.add_theme_stylebox_override("hover", sb_h)
+		btn.add_theme_stylebox_override("pressed", sb_p)
+		btn.add_theme_color_override("font_color", Color("#FFFBEB"))
 		btn.add_theme_color_override("font_hover_color", Color.WHITE)
-		btn.add_theme_color_override("font_pressed_color", Color.WHITE)
-		btn.add_theme_color_override("icon_normal_color", Color.WHITE)
+		btn.add_theme_color_override("font_pressed_color", COL_GOLD_LIGHT)
+		btn.add_theme_color_override("icon_normal_color", COL_GOLD_LIGHT)
 		btn.add_theme_color_override("icon_hover_color", Color.WHITE)
 	else:
-		btn.add_theme_stylebox_override("normal", make_box(Color(1, 1, 1, 0), Color(0, 0, 0, 0), 17, 0, 11, 6, 0))
-		btn.add_theme_stylebox_override("hover", make_box(COL_HUD_SURFACE_HOVER, COL_HUD_BORDER, 17, 1, 11, 6, 0))
-		btn.add_theme_stylebox_override("pressed", make_box(COL_HUD_SURFACE, COL_HUD_BORDER, 17, 1, 11, 6, 0))
-		btn.add_theme_color_override("font_color", Color("#CBD5E1"))
+		btn.add_theme_stylebox_override("normal", make_box(Color(1, 1, 1, 0), Color(0, 0, 0, 0), 16, 0, 11, 6, 0))
+		btn.add_theme_stylebox_override("hover", make_box(COL_HUD_SURFACE_HOVER, COL_HUD_BORDER, 16, 1, 11, 6, 0))
+		btn.add_theme_stylebox_override("pressed", make_box(COL_HUD_SURFACE, COL_HUD_BORDER, 16, 1, 11, 6, 0))
+		btn.add_theme_color_override("font_color", Color("#D8E4F2"))
 		btn.add_theme_color_override("font_hover_color", Color.WHITE)
-		btn.add_theme_color_override("icon_normal_color", Color("#94A8C6"))
-		btn.add_theme_color_override("icon_hover_color", Color.WHITE)
+		btn.add_theme_color_override("icon_normal_color", Color("#A7BCD6"))
+		btn.add_theme_color_override("icon_hover_color", COL_GOLD_LIGHT)
 
 
 static func style_close_dark_button(btn: Button) -> void:
-	btn.add_theme_stylebox_override("normal", make_bevel_box(Color(1.0, 1.0, 1.0, 0.11), Color(1.0, 1.0, 1.0, 0.24), 10, 2, 13, 6, 0))
-	btn.add_theme_stylebox_override("hover", make_bevel_box(Color("#B91C1C"), Color("#7F1D1D"), 10, 2, 13, 6, 3))
-	btn.add_theme_stylebox_override("pressed", make_bevel_box(Color("#991B1B"), Color("#7F1D1D"), 10, 1, 13, 7, 0))
+	btn.add_theme_stylebox_override("normal", make_bevel_box(Color(1.0, 1.0, 1.0, 0.10), Color(1.0, 1.0, 1.0, 0.28), 10, 2, 12, 6, 0))
+	btn.add_theme_stylebox_override("hover", make_bevel_box(Color("#B91C1C"), Color("#FCA5A5"), 10, 2, 12, 6, 3))
+	btn.add_theme_stylebox_override("pressed", make_bevel_box(Color("#991B1B"), Color("#7F1D1D"), 10, 1, 12, 7, 0))
 	btn.add_theme_color_override("font_color", Color("#F8FAFC"))
 	btn.add_theme_color_override("font_hover_color", Color.WHITE)
 	btn.add_theme_color_override("font_pressed_color", Color.WHITE)
 
 
-static func style_pill_tab(btn: Button, active: bool) -> void:
+static func style_pill_tab(btn: Button, active: bool, accent: Color = COL_PRIMARY) -> void:
 	if active:
-		style_accent_button(btn, COL_PRIMARY, COL_PRIMARY_HOVER, Color.WHITE, 18)
+		style_accent_button(btn, accent, accent.lightened(0.08), Color.WHITE, 18)
 	else:
 		btn.add_theme_stylebox_override("normal", make_box(COL_SURFACE_SOFT, COL_BORDER_LIGHT, 18, 1, 14, 7, 0))
-		btn.add_theme_stylebox_override("hover", make_box(COL_SURFACE, COL_BORDER, 18, 1, 14, 7, 1))
-		btn.add_theme_stylebox_override("pressed", make_box(Color("#E2E8F0"), COL_BORDER, 18, 1, 14, 7, 0))
+		btn.add_theme_stylebox_override("hover", make_box(COL_SURFACE, accent.lightened(0.35), 18, 1, 14, 7, 1))
+		btn.add_theme_stylebox_override("pressed", make_box(accent.lightened(0.86), accent, 18, 1, 14, 7, 0))
 		btn.add_theme_color_override("font_color", COL_TEXT_SUB)
-		btn.add_theme_color_override("font_hover_color", COL_TEXT)
+		btn.add_theme_color_override("font_hover_color", accent.darkened(0.12))
 		btn.add_theme_color_override("icon_normal_color", COL_MUTED)
-		btn.add_theme_color_override("icon_hover_color", COL_TEXT)
+		btn.add_theme_color_override("icon_hover_color", accent)
 
 
 static func fmt_money(val: int) -> String:
