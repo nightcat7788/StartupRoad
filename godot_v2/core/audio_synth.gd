@@ -420,7 +420,8 @@ func _get_sfx_wav(kind: String) -> AudioStreamWAV:
 
 static func synth_bgm_wav(era_key: String) -> AudioStreamWAV:
 	# 纯函数：按 SECTION_ORDER 拼接 4 段 × 16 步，逐样本合成 16-bit 单声道 PCM。
-	# 所有声部在每个 step 的首尾幅度均为 0，因此 step 边界与循环接缝都不会产生咔哒声。
+	# lead/bass/pad 在每个 step 的首尾幅度归零；鼓声部为有意为之的硬起音（step 首样本不归零）。
+	# 循环接缝处（尾→首）因此只剩鼓的起音，首样本量级约 430（≈1.3% FS，1980s 实测），无持续的音高/和声跳变。
 	var cfg: Dictionary = ERA_THEMES.get(era_key, ERA_THEMES["1980s"])
 	var step_dur: float = float(cfg["step_dur"])
 	var wave: String = String(cfg["wave"])
