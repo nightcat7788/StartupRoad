@@ -50,12 +50,12 @@ if ($Configuration -eq 'Release') {
     $preset = 'Windows Desktop'
     $exportFlag = '--export-release'
     $outDir = Join-Path $projectDir 'builds\win64'
-    $outExe = Join-Path $outDir 'ZGC_Chronicles_v2.exe'
+    $outExe = Join-Path $outDir 'StartupRoad.exe'
 } else {
     $preset = 'Windows Desktop (Debug Console)'
     $exportFlag = '--export-debug'
     $outDir = Join-Path $projectDir 'builds\win64_debug'
-    $outExe = Join-Path $outDir 'ZGC_Chronicles_v2_debug.exe'
+    $outExe = Join-Path $outDir 'StartupRoad_debug.exe'
 }
 
 New-Item -ItemType Directory -Path $outDir -Force | Out-Null
@@ -73,9 +73,9 @@ if (-not (Test-Path $outExe)) {
 
 # Read single-source product metadata as UTF-8 from project.godot (safe under PowerShell 5.1 without BOM)
 $projText = [System.IO.File]::ReadAllText((Join-Path $projectDir 'project.godot'), [System.Text.Encoding]::UTF8)
-$appName = 'ZGC Chronicles'
+$appName = 'Startup Road'
 $appVersion = '2.0.0'
-$appDesc = 'Zhongguancun Tech Business Simulation (1984-2026)'
+$appDesc = 'Startup Road (1984-2026 Tech Business Simulation)'
 if ($projText -match 'config/name="([^"]+)"') { $appName = $Matches[1] }
 if ($projText -match 'config/version="([^"]+)"') { $appVersion = $Matches[1] }
 if ($projText -match 'config/description="([^"]+)"') { $appDesc = $Matches[1] }
@@ -97,8 +97,8 @@ if ($rcedit -and (Test-Path $icoPath)) {
         --set-product-version $peVersion `
         --set-version-string "ProductName" $appName `
         --set-version-string "FileDescription" $appDesc `
-        --set-version-string "CompanyName" "Zhongguancun V2 Studio" `
-        --set-version-string "LegalCopyright" "Copyright (c) 2026 Zhongguancun V2 Studio"
+        --set-version-string "CompanyName" "Startup Road Studio" `
+        --set-version-string "LegalCopyright" "Copyright (c) 2026 Startup Road Studio"
     if ($LASTEXITCODE -ne 0) {
         Write-Warning "rcedit exited with code $LASTEXITCODE"
     }
@@ -111,7 +111,7 @@ Write-Host ">>> Build artifacts:" -ForegroundColor Green
 Get-ChildItem $outDir | Select-Object Name, @{Name='MB';Expression={[Math]::Round($_.Length / 1MB, 2)}} | Format-Table -AutoSize
 
 if ($CreateZip) {
-    $zipName = if ($Configuration -eq 'Release') { "ZGC_Chronicles_v$appVersion`_win64.zip" } else { "ZGC_Chronicles_v$appVersion`_win64_debug.zip" }
+    $zipName = if ($Configuration -eq 'Release') { "StartupRoad_v$appVersion`_win64.zip" } else { "StartupRoad_v$appVersion`_win64_debug.zip" }
     $zipPath = Join-Path (Split-Path -Parent $outDir) $zipName
     if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
     Write-Host ">>> Creating distribution archive -> $zipPath ..." -ForegroundColor Cyan

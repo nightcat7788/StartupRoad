@@ -1,11 +1,11 @@
-; 中关村启示录 · Godot 4.3 原生图形化重构版 (V2)
+; 创业之路 · Godot 4.3 原生图形化商业模拟经营游戏
 config_version=5
 
 [application]
 
-config/name="中关村启示录 · 原生图形版"
+config/name="创业之路"
 config/version="2.0.0"
-config/description="跨越 1984-2026 四十三载中关村科技浪潮的原生双主视图商业模拟经营游戏"
+config/description="跨越 1984-2026 四十三载中关村科技浪潮的双主视图商业模拟经营游戏"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 boot_splash/bg_color=Color(0.0588235, 0.133333, 0.239216, 1)

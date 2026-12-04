@@ -1,7 +1,7 @@
 class_name IntroScrollOverlay
 extends Control
 
-# 致敬 1996 DOS《中关村启示录》INTRO.PIC + INTRO.TXT 的开场横向全景历史长卷
+# 开场横向全景历史长卷（1984-2026 四十三载科技创业编年）
 signal finished()
 
 const TOTAL_DURATION: float = 20.0
@@ -28,7 +28,7 @@ const CHAPTERS: Array = [
 	{
 		"era": "2014 — 2026",
 		"title": "大模型与智能算力科学城",
-		"body": "四十三载风雨兼程。此刻，时间拨回 1984 年 1 月——请写下你的公司名字，书写属于你的中关村启示录！",
+		"body": "四十三载风雨兼程。此刻，时间拨回 1984 年 1 月——请写下你的公司名字，踏上属于你的创业之路！",
 		"year": 2022,
 	},
 ]
@@ -107,8 +107,8 @@ func _build_ui() -> void:
 	title_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_v.add_theme_constant_override("separation", 2)
 	thb.add_child(title_v)
-	title_v.add_child(UiWidgets.make_label("中关村启示录 · 1984—2026 四十三载创业编年史", 22, Color.WHITE, true))
-	title_v.add_child(UiWidgets.make_label("致敬 1996 经典开场长卷 · 原创时代自适应配乐伴随历史演进", 12, Color("#CBD5E1")))
+	title_v.add_child(UiWidgets.make_label("创业之路 · 1984—2026 四十三载科技创业长卷", 22, Color.WHITE, true))
+	title_v.add_child(UiWidgets.make_label("全景时代画卷与自适应编年配乐 · 见证四代信息产业浪潮", 12, Color("#CBD5E1")))
 
 	var b_skip_top: Button = Button.new()
 	b_skip_top.text = "跳过开场 (Esc)"

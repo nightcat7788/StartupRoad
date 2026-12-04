@@ -236,7 +236,7 @@ func _build_start_screen() -> void:
 	var title_row: HBoxContainer = HBoxContainer.new()
 	title_row.add_theme_constant_override("separation", 12)
 	tb.add_child(title_row)
-	title_row.add_child(UiWidgets.make_label("中关村启示录", 38, Color("#FFF9E8"), true))
+	title_row.add_child(UiWidgets.make_label("创业之路", 38, Color("#FFF9E8"), true))
 	# 复古朱红印章质感方章
 	var ed_seal: PanelContainer = PanelContainer.new()
 	ed_seal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
