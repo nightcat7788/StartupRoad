@@ -72,6 +72,30 @@ func _run_static_checks() -> void:
 		_assert(uniq.size() >= 3, "编曲 %s: 四段 melody 至少 3 种不同（实际 %d）" % [String(era), uniq.size()])
 		_assert(AudioSynth.DRUM_KITS.has(String(cfg.get("drum_kit", ""))), "编曲 %s: drum_kit 必须在 DRUM_KITS 中" % String(era))
 
+	# —— 循环接缝与电平 ——
+	for era in ERAS:
+		var wav: AudioStreamWAV = AudioSynth.synth_bgm_wav(String(era))
+		var pcm: PackedByteArray = wav.data
+		var frames: int = pcm.size() / 2
+		var cfg: Dictionary = AudioSynth.ERA_THEMES[String(era)]
+		var step_frames: int = maxi(1, int(round(22050.0 * float(cfg["step_dur"]))))
+		_assert(frames == 64 * step_frames, "接缝 %s: 总帧数应为 64 步 × %d（实际 %d）" % [String(era), step_frames, frames])
+		_assert(wav.mix_rate == 22050 and not wav.stereo, "格式 %s: 应保持 22050Hz 单声道" % String(era))
+		_assert(wav.format == AudioStreamWAV.FORMAT_16_BITS, "格式 %s: 应保持 16-bit" % String(era))
+		_assert(wav.loop_mode == AudioStreamWAV.LOOP_FORWARD and wav.loop_end == frames, "接缝 %s: 循环区间应覆盖全曲" % String(era))
+		# 循环尾样本与每个 step 的末样本必须归零：这样下一步的鼓起音才是"从静音起音"，
+		# 而不是从非零电平跳变（那才是咔哒声）。step 的**首**样本不要求归零 —— 鼓的起音本就该在 step 开头。
+		var tail: int = absi(pcm.decode_s16((frames - 1) * 2))
+		_assert(tail <= 64, "接缝 %s: 循环尾样本幅度应 ≤64（实际 %d）" % [String(era), tail])
+		var worst_end: int = 0
+		for s_i in range(64):
+			worst_end = maxi(worst_end, absi(pcm.decode_s16((s_i * step_frames + step_frames - 1) * 2)))
+		_assert(worst_end <= 64, "接缝 %s: 每个 step 末样本幅度应 ≤64（实际 %d）" % [String(era), worst_end])
+		var peak: int = _peak_abs(pcm)
+		# 这里只挡硬削波。内部 ±0.75 限幅（天花板 24575 = 0.75 × 32767）是否被触发，
+		# 由 Task 7 在做响度校准时一并断言与修正 —— 修它需要重新平衡各声部，属于校准工作。
+		_assert(peak < 32767, "电平 %s: 不得硬削波（峰值 %d）" % [String(era), peak])
+
 
 func _run_runtime_checks() -> void:
 	# headless 下默认不创建播放器（保持现有行为）

@@ -420,7 +420,7 @@ func _get_sfx_wav(kind: String) -> AudioStreamWAV:
 
 static func synth_bgm_wav(era_key: String) -> AudioStreamWAV:
 	# 纯函数：按 SECTION_ORDER 拼接 4 段 × 16 步，逐样本合成 16-bit 单声道 PCM。
-	# lead/bass/pad 在每个 step 的首尾幅度归零；鼓声部为有意为之的硬起音（step 首样本不归零）。
+	# lead/bass/pad 在每个 step 的首尾幅度归零（2020s 的氛围延音项由 edge 梯形窗在 step 边缘收敛到 0）；鼓声部为有意为之的硬起音（step 首样本不归零）。
 	# 循环接缝处（尾→首）因此只剩鼓的起音，首样本量级约 430（≈1.3% FS，1980s 实测），无持续的音高/和声跳变。
 	var cfg: Dictionary = ERA_THEMES.get(era_key, ERA_THEMES["1980s"])
 	var step_dur: float = float(cfg["step_dur"])
@@ -477,7 +477,8 @@ static func synth_bgm_wav(era_key: String) -> AudioStreamWAV:
 						var pulse: float = 0.6 if m_phase < 0.35 else -0.6
 						lead = (sin(TAU * m_phase) * 0.70 + pulse * 0.30) * env
 					_:
-						lead = (sin(TAU * m_phase) * 0.65 + sin(TAU * m_phase * 1.5) * 0.20 + sin(TAU * m_phase * 2.0) * 0.15) * (env * 0.85 + 0.15)
+						var edge: float = minf(frac * 16.0, 1.0) * minf((1.0 - frac) * 16.0, 1.0)
+						lead = (sin(TAU * m_phase) * 0.65 + sin(TAU * m_phase * 1.5) * 0.20 + sin(TAU * m_phase * 2.0) * 0.15) * (env * 0.85 + 0.15 * edge)
 
 				var bass: float = sin(TAU * b_phase) * 0.24 * b_env
 				# pad：根音 + 纯五度构成和弦（替代原来的单一 1.5 倍频）
