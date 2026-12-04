@@ -31,7 +31,6 @@ var _staff_rail: HBoxContainer = null
 var _staff_popover: PanelContainer = null
 var _popover_body: VBoxContainer = null
 
-var _draw_room_box: StyleBoxFlat = null
 var _draw_pin_box: StyleBoxFlat = null
 var _draw_name_box: StyleBoxFlat = null
 var _draw_alert_box: StyleBoxFlat = null
@@ -96,7 +95,6 @@ const TIER_LAYOUTS: Dictionary = {
 func _ready() -> void:
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	_draw_room_box = ThemeFactory.make_box(Color(1, 1, 1, 0.1), Color.WHITE, 14, 2, 0, 0)
 	_draw_pin_box = ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.84), ThemeFactory.COL_HUD_GOLD_BORDER, 12, 1, 0, 0, 5)
 	_draw_name_box = ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.88), ThemeFactory.COL_HUD_GOLD_BORDER, 8, 1, 0, 0, 3)
 	_draw_alert_box = ThemeFactory.make_box(Color("#991B1B"), Color("#F87171"), 8, 1, 0, 0, 3)
@@ -651,16 +649,10 @@ func _draw() -> void:
 		"city_table": {"t": "中关村沙盘", "c": Color("#2DD4BF")},
 	}
 
+	# 仅记录不可见房间点击热区，绝不在 2.5D 斜角建筑上叠加突兀平面矩形框
 	for zid in rooms_cfg.keys():
 		var rcfg: Dictionary = rooms_cfg[zid]
-		var zr: Rect2 = _norm_rect(bg_rect, rcfg["rect"])
-		_zone_rects[zid] = zr
-		var zc: Color = zone_meta[zid]["c"]
-		var hov: bool = (_hovered_zone == String(zid))
-		if hov:
-			_draw_room_box.bg_color = Color(zc.r, zc.g, zc.b, 0.10)
-			_draw_room_box.border_color = Color(zc.r, zc.g, zc.b, 0.72)
-			draw_style_box(_draw_room_box, zr)
+		_zone_rects[zid] = _norm_rect(bg_rect, rcfg["rect"])
 
 	# 3. 收集全部 5.5 头身 3/4 轴测写实人物，严格按脚部 Y 轴深度排序绘制（零遮挡错乱！）
 	var actors: Array = []
@@ -780,21 +772,36 @@ func _draw() -> void:
 			var r_amb: Rect2 = _draw_painterly_person(feet, ch_h, String(act["char_key"]), String(act["pose"]), bool(act["flip_h"]), _anim_t + float(act["phase"]), bool(act["vip"]), false, false)
 			_ambient_rects.append({"rect": r_amb, "feet": feet, "label": String(act["label"]), "vip": bool(act["vip"])})
 
-	# 4. 房间空间微标置顶绘制（绝不被角色头顶压住）
+	# 4. 房间空间微标置顶绘制（悬停时仅通过空间胶囊微抬升与发光反馈，彻底无平面大框）
 	for zid in rooms_cfg.keys():
 		var rcfg: Dictionary = rooms_cfg[zid]
 		var pin_c: Vector2 = _norm_pt(bg_rect, rcfg["pin"])
 		var zc: Color = zone_meta[zid]["c"]
 		var hov: bool = (_hovered_zone == String(zid))
+		var lift_y: float = -3.0 if hov else 0.0
 		var lbl: String = String(zone_meta[zid]["t"]) + (" →" if hov else "")
 		var lw: float = bold_font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-		var chip: Rect2 = Rect2(pin_c.x - (lw + 26.0) * 0.5, pin_c.y - 12.0, lw + 26.0, 24.0)
+		var pad_extra: float = 30.0 if hov else 26.0
+		var chip_h: float = 26.0 if hov else 24.0
+		var chip: Rect2 = Rect2(pin_c.x - (lw + pad_extra) * 0.5, pin_c.y - chip_h * 0.5 + lift_y, lw + pad_extra, chip_h)
 		_zone_pins[zid] = chip
-		_draw_pin_box.bg_color = Color(0.067, 0.114, 0.200, 0.92 if hov else 0.80)
-		_draw_pin_box.border_color = zc if hov else Color(zc.r, zc.g, zc.b, 0.62)
+		_draw_pin_box.bg_color = Color(0.067, 0.114, 0.200, 0.96 if hov else 0.80)
+		_draw_pin_box.border_color = zc.lightened(0.18) if hov else Color(zc.r, zc.g, zc.b, 0.56)
+		_draw_pin_box.set_border_width_all(2 if hov else 1)
+		_draw_pin_box.shadow_color = Color(zc.r, zc.g, zc.b, 0.34) if hov else Color(0.05, 0.09, 0.17, 0.22)
+		_draw_pin_box.shadow_size = 9 if hov else 4
 		draw_style_box(_draw_pin_box, chip)
-		draw_circle(chip.position + Vector2(11.0, 12.0), 3.2, zc)
-		draw_string(bold_font, chip.position + Vector2(19.0, 16.0), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE if hov else Color("#F1F5F9"))
+		if hov:
+			var tip_cx: float = chip.get_center().x
+			var tip_y: float = chip.end.y
+			draw_colored_polygon(PackedVector2Array([
+				Vector2(tip_cx - 5.0, tip_y - 1.0),
+				Vector2(tip_cx + 5.0, tip_y - 1.0),
+				Vector2(tip_cx, tip_y + 5.0),
+			]), zc.lightened(0.18))
+		var dot_r: float = (3.8 + sin(_anim_t * 6.0) * 0.5) if hov else 3.2
+		draw_circle(chip.position + Vector2(12.0, chip_h * 0.5), dot_r, zc.lightened(0.15) if hov else zc)
+		draw_string(bold_font, chip.position + Vector2(21.0, chip_h * 0.5 + 4.0), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE if hov else Color("#F1F5F9"))
 
 	# 5. 悬停环境角色时才浮现轻盈身份标签（常态保持画布纯粹干净）
 	if not _hovered_ambient.is_empty():
