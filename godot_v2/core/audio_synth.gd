@@ -318,7 +318,7 @@ func play_sfx(kind: String) -> void:
 	else:
 		sp.pitch_scale = 1.0
 	sp.volume_db = _effective_sfx_db(kind == "hover")
-	sp.play()
+	_sfx_play_if_device(sp)
 	# 重磅喜讯/解锁/警报时动态压低 BGM（Ducking -5.5dB），确保提示音清脆突出
 	if kind in ["fanfare", "unlock", "alert"]:
 		_duck_bgm()
@@ -335,13 +335,25 @@ func _duck_bgm() -> void:
 	_bgm_duck_tween.tween_property(_bgm_player, "volume_db", _effective_bgm_db(), GameFeelConfig.BGM_DUCK_RESTORE_SEC)
 
 
-# 只有存在真实音频设备时才启动播放：headless 下没有输出设备，play() 创建的
-# AudioStreamPlayback 在进程退出时无法回收（Godot 会打印 "ObjectDB instances leaked" 警告）。
-# headless 测试模式下只挂流、不出声；真实运行时行为不变。
-func _bgm_play() -> void:
-	if _bgm_player == null or DisplayServer.get_name() == "headless":
+# 是否存在真实音频输出设备。headless 下没有输出设备，play() 创建的 AudioStreamPlayback
+# 在进程退出时无法回收（Godot 会打印 "ObjectDB instances leaked" 警告）。
+# 与 _audio_enabled() 分工：_audio_enabled() 决定"能否创建播放器与合成"，本函数决定"能否启动播放"。
+func _has_audio_device() -> bool:
+	return DisplayServer.get_name() != "headless"
+
+
+# 仅在有真实音频设备时才启动 BGM 播放（headless 下为空操作，只挂流、不出声）。
+func _bgm_play_if_device() -> void:
+	if _bgm_player == null or not _has_audio_device():
 		return
 	_bgm_player.play()
+
+
+# 仅在有真实音频设备时才启动音效播放（headless 下为空操作，只挂流、不出声）。
+func _sfx_play_if_device(sp: AudioStreamPlayer) -> void:
+	if not _has_audio_device():
+		return
+	sp.play()
 
 
 func _sync_bgm_playback(force_switch: bool = false) -> void:
@@ -355,11 +367,11 @@ func _sync_bgm_playback(force_switch: bool = false) -> void:
 		if _bgm_cache.has(current_era):
 			_bgm_player.stream = _bgm_cache[current_era]
 			_loaded_bgm_era = current_era
-			_bgm_play()
+			_bgm_play_if_device()
 		else:
 			_request_bgm_async(current_era)
 	elif not _bgm_player.playing:
-		_bgm_play()
+		_bgm_play_if_device()
 
 
 func _request_bgm_async(era_key: String) -> void:
@@ -384,7 +396,7 @@ func _on_bgm_ready(era_key: String, wav: AudioStreamWAV) -> void:
 	if not muted and not bgm_muted and _bgm_player != null and current_era == era_key and _loaded_bgm_era != era_key:
 		_bgm_player.stream = wav
 		_loaded_bgm_era = era_key
-		_bgm_play()
+		_bgm_play_if_device()
 
 
 func _get_sfx_wav(kind: String) -> AudioStreamWAV:
