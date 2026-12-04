@@ -1091,11 +1091,6 @@ func _on_load_game() -> void:
 	_show_toast("已载入存档：%s · %s" % [state.company_name, state.date_string()])
 
 
-func _on_save_game() -> void:
-	if state != null and state.save_to_file(SAVE_PATH):
-		_show_toast("当前经营进度已安全保存。")
-
-
 func _enter_game() -> void:
 	_start_screen.visible = false
 	_game_layer.visible = true

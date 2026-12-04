@@ -46,6 +46,7 @@ var _district_pill_style: StyleBoxFlat = null
 var _hover_card_style: StyleBoxFlat = null
 var _last_era_stage: int = -1
 var _ctrl_bar: PanelContainer = null
+var _floater_box: StyleBoxFlat = null
 
 
 func _ready() -> void:
@@ -60,6 +61,7 @@ func _ready() -> void:
 	_pill_style_vacant = ThemeFactory.make_box(Color(0.11, 0.19, 0.12, 0.84), Color("#A3E635"), 10, 1, 8, 3, 3)
 	_district_pill_style = ThemeFactory.make_box(Color(1.0, 1.0, 1.0, 0.78), Color(0.45, 0.55, 0.70, 0.45), 9, 1, 0, 0)
 	_hover_card_style = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_GLASS, ThemeFactory.COL_PRIMARY, 14, 1, 14, 12, 8)
+	_floater_box = ThemeFactory.make_box(Color(1, 1, 1, 0.96), ThemeFactory.COL_PRIMARY, 12, 2, 0, 0, 4)
 	mouse_exited.connect(func() -> void:
 		_dragging = false
 		if _hovered_landmark_id >= 0:
@@ -1224,7 +1226,9 @@ func _draw() -> void:
 		var txt: String = String(fl["text"])
 		var ts: Vector2 = bold_font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
 		var fr: Rect2 = Rect2(fp.x - ts.x * 0.5 - 12, fp.y - ts.y - 5, ts.x + 24, ts.y + 12)
-		draw_style_box(ThemeFactory.make_box(Color(1, 1, 1, 0.96 * a), Color(col.r, col.g, col.b, a), 12, 2, 0, 0, 4), fr)
+		_floater_box.bg_color = Color(1, 1, 1, 0.96 * a)
+		_floater_box.border_color = Color(col.r, col.g, col.b, a)
+		draw_style_box(_floater_box, fr)
 		draw_string(bold_font, Vector2(fr.position.x + 12, fr.position.y + ts.y + 2), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(col.r, col.g, col.b, a))
 
 
@@ -1905,21 +1909,6 @@ func _draw_tree(p: Vector2, sc: float) -> void:
 	draw_line(p, p + Vector2(0, -6 * sc), Color("#78350F"), maxf(1.5, 2.2 * sc))
 	draw_circle(p + Vector2(0, -9 * sc), 7.5 * sc, Color("#22C55E").darkened(0.15))
 	draw_circle(p + Vector2(-2 * sc, -11.5 * sc), 5.2 * sc, Color("#4ADE80"))
-
-
-func _draw_monument_plaza(c: Vector2, fw: float, fh: float, sc: float) -> void:
-	_draw_iso_diamond(c, fw * 1.05, fh * 1.05, Color("#E2E8F0"), Color("#94A3B8"))
-	_draw_iso_diamond(c, fw * 0.72, fh * 0.72, Color("#EFF6FF"), ThemeFactory.COL_PRIMARY)
-	# 现代中关村双螺旋科技雕塑塔
-	var spire_h: float = 64.0 * sc
-	draw_colored_polygon(PackedVector2Array([
-		c + Vector2(-10 * sc, 2 * sc),
-		c + Vector2(10 * sc, 2 * sc),
-		c + Vector2(3 * sc, -spire_h),
-		c + Vector2(-3 * sc, -spire_h),
-	]), ThemeFactory.COL_AMBER)
-	draw_circle(c + Vector2(0, -spire_h - 4 * sc), 6.5 * sc, Color("#FEF3C7"))
-	draw_arc(c + Vector2(0, -spire_h * 0.55), 14.0 * sc, 0, TAU, 20, ThemeFactory.COL_PRIMARY, maxf(1.6, 2.2 * sc))
 
 
 func _draw_iso_diamond(c: Vector2, w: float, h: float, fill: Color, stroke: Color) -> void:

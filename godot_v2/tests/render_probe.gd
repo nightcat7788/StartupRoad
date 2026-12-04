@@ -1,16 +1,23 @@
 extends SceneTree
 
-const OUT_DIR: String = "C:/Users/FLY/.gemini/antigravity/brain/e5bb9a3c-63c7-49b1-97c5-f345673f9ab5/scratch/shots"
-
+var _out_dir: String = ""
 var _frame: int = 0
 var _main: Control = null
 
 
+func _get_out_dir() -> String:
+	if _out_dir.is_empty():
+		var env_dir: String = OS.get_environment("ZGC_SHOT_DIR").strip_edges()
+		_out_dir = env_dir if not env_dir.is_empty() else ProjectSettings.globalize_path("user://shots")
+	return _out_dir
+
+
 func _save_shot(fname: String) -> void:
-	DirAccess.make_dir_recursive_absolute(OUT_DIR)
+	var out_dir: String = _get_out_dir()
+	DirAccess.make_dir_recursive_absolute(out_dir)
 	var img: Image = root.get_texture().get_image()
 	if img != null:
-		img.save_png(OUT_DIR.path_join(fname))
+		img.save_png(out_dir.path_join(fname))
 
 
 func _process(_delta: float) -> bool:

@@ -98,24 +98,6 @@ func set_era_year(year: int) -> void:
 		_sync_bgm_playback(true)
 
 
-func era_music_label() -> String:
-	match current_era:
-		"1980s":
-			return "80s 创业钢琴"
-		"1990s":
-			return "90s 电子合成"
-		"2000s":
-			return "00s 都市脉冲"
-		_:
-			return "20s 算力氛围"
-
-
-func toggle_mute() -> bool:
-	muted = not muted
-	_sync_bgm_playback()
-	return muted
-
-
 func toggle_sfx() -> bool:
 	sfx_muted = not sfx_muted
 	return sfx_muted

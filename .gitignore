@@ -1,30 +1,10 @@
-node_modules/
-.workbuddy/
 *.log
 .DS_Store
-# 2026-09-29 项目迁到 zgcv2 后收进来的非源码目录（不进版本库）：
-# _assets = 美术母版 PNG；_release = 打包产物；_archive = 老版本 v1.3.25 历史归档
-_assets/
-_release/
-_archive/
-# 视频生成轮询临时目录与成片输出目录（不进版本库）
+.workbuddy/
+.zcode/
 .tmp/
-videos/
-# Godot 可重建导入缓存与项目内便携工具
-godot/.godot/
+
+# Godot 4 可重建导入缓存、导出产物与本地便携引擎
 godot_v2/.godot/
 godot_v2/builds/
 .tools/
-# Godot 导出产物与回归 artifacts（可由 export_presets / run_all_regressions.py 重建）
-godot/builds/
-godot/artifacts/
-godot/tests/artifacts/
-# 2026-11-29 评审 P2-9：大体积目录与临时产物（一次 add -A 会吞 ~7.8GB）
-_incoming/
-release/
-qa-play-*/
-# 机器试玩临时状态与 ZCode 客户端工作区配置
-.tmp-playtest*.json
-.zcode/
-# Android WebView 离线同步产物（由 npm run sync:android 从 remake/ 确定性重建）
-android/app/src/main/assets/

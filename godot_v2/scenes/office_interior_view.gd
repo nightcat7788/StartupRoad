@@ -35,6 +35,7 @@ var _draw_pin_box: StyleBoxFlat = null
 var _draw_name_box: StyleBoxFlat = null
 var _draw_alert_box: StyleBoxFlat = null
 var _draw_hover_box: StyleBoxFlat = null
+var _draw_floater_box: StyleBoxFlat = null
 
 static var _circle_portrait_cache: Dictionary = {}
 static var _ring_portrait_cache: Dictionary = {}
@@ -99,6 +100,7 @@ func _ready() -> void:
 	_draw_name_box = ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.88), ThemeFactory.COL_HUD_GOLD_BORDER, 8, 1, 0, 0, 3)
 	_draw_alert_box = ThemeFactory.make_box(Color("#991B1B"), Color("#F87171"), 8, 1, 0, 0, 3)
 	_draw_hover_box = ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.95), ThemeFactory.COL_GOLD_LIGHT, 12, 1, 0, 0, 10)
+	_draw_floater_box = ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.94), ThemeFactory.COL_GOLD, 12, 2, 0, 0, 6)
 	mouse_exited.connect(func() -> void:
 		if not _hovered_zone.is_empty() or _hovered_staff_id >= 0 or not _hovered_ambient.is_empty():
 			_hovered_zone = ""
@@ -826,7 +828,9 @@ func _draw() -> void:
 		var txt: String = String(fl["text"])
 		var ts: Vector2 = bold_font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
 		var fr: Rect2 = Rect2(fp.x - ts.x * 0.5 - 12, fp.y - ts.y - 5, ts.x + 24, ts.y + 12)
-		draw_style_box(ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.94 * a), Color(col.r, col.g, col.b, a), 12, 2, 0, 0, 6), fr)
+		_draw_floater_box.bg_color = Color(0.067, 0.114, 0.200, 0.94 * a)
+		_draw_floater_box.border_color = Color(col.r, col.g, col.b, a)
+		draw_style_box(_draw_floater_box, fr)
 		draw_string(bold_font, Vector2(fr.position.x + 12, fr.position.y + ts.y + 2), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(col.r, col.g, col.b, a))
 
 

@@ -264,20 +264,3 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		state.history.remove_at(0)
 	RivalAiSim.publish_monthly_newspaper(state, data, mkt, events)
 	return events
-
-
-static func _step_rivals(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array) -> void:
-	if state.rivals.is_empty():
-		return
-	var active_idx: int = rng.randi_range(0, state.rivals.size() - 1)
-	var rv: Dictionary = state.rivals[active_idx]
-	var delta: int = rng.randi_range(-15000, 48000)
-	rv["cash"] = maxi(50000, int(rv.get("cash", 200000)) + delta)
-	if state.turn_index % 6 == 0 and delta > 25000:
-		var cat: Dictionary = data.categories_by_id.get(int(rv.get("tech_focus", 0)), {})
-		events.append({
-			"type": "rival_news",
-			"room": "mgmt",
-			"title": "中关村商报快讯",
-			"text": "%s 在【%s】赛道持续放量，引发市场热议。" % [String(rv.get("name", "友商")), String(cat.get("name", "科技产品"))],
-		})
