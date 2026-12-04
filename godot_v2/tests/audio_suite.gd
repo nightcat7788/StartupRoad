@@ -148,6 +148,18 @@ func _run_static_checks() -> void:
 		avg_r /= float(maxi(1, rest_e.size()))
 		_assert(avg_k >= avg_r * 2.0, "鼓点 %s: 底鼓 step 低频能量应 ≥ 非底鼓 step 的 2 倍（%.4f vs %.4f）" % [String(era), avg_k, avg_r])
 
+	# —— 响度对齐：新编曲 RMS 需落在旧 BGM 的 ±2dB 内 ——
+	for era in ERAS:
+		var wav: AudioStreamWAV = AudioSynth.synth_bgm_wav(String(era))
+		var rms: float = _rms_db(wav.data)
+		var base: float = float(LEGACY_BGM_RMS_DB.get(String(era), 0.0))
+		_assert(base != 0.0, "响度 %s: LEGACY_BGM_RMS_DB 必须已在 Task 1 填入" % String(era))
+		_assert(absf(rms - base) <= 2.0, "响度 %s: 新 RMS %.1f dB 应在旧值 %.1f dB 的 ±2dB 内" % [String(era), rms, base])
+		# 24575 = 0.75 × 32767 是 synth_bgm_wav 内部 clampf(±0.75) 的天花板；
+		# 峰值恰好等于它说明混音正在被限幅（失真），因此要求严格小于。
+		var peak: int = _peak_abs(wav.data)
+		_assert(peak < 24575, "限幅 %s: 混音不得触发内部 ±0.75 限幅（峰值 %d）" % [String(era), peak])
+
 
 func _run_runtime_checks() -> void:
 	var cache: Dictionary = _audio.get("_bgm_cache")
@@ -183,8 +195,11 @@ func _run_runtime_checks() -> void:
 
 
 func _sample_fade_curve() -> void:
-	# 淡入过程中逐帧采样，验证**实际播放的斜坡**就是 fade_gain 曲线：
-	# 各自归一化到基准后，新曲增益 + 旧曲增益 == 1（线性 dB 斜坡不满足此式，会被判红）
+	# 淡入过程中逐帧采样，验证**实际播放的斜坡**就是 fade_gain 曲线。
+	# 用截断感知的参考比对：给定淡入侧实测增益 g_in，淡出侧应等于
+	# AudioSynth._gain_to_db(_curve_base_out, 1.0 - g_in)。
+	# （旧的「归一化后 g_in + g_out == 1」在淡出基线很低、_gain_to_db 截断到 -80 dB 时会假失败。）
+	# 线性 dB 斜坡不满足此式，仍会被判红。
 	if not _curve_enabled:
 		return
 	var player: AudioStreamPlayer = _audio.get("_bgm_player")
@@ -196,11 +211,11 @@ func _sample_fade_curve() -> void:
 	if in_db <= -79.9 or in_db >= _curve_base_in - 0.01:
 		return
 	var g_in: float = pow(10.0, (in_db - _curve_base_in) / 20.0)
-	var g_out: float = pow(10.0, (player.volume_db - _curve_base_out) / 20.0)
+	var ref_out_db: float = AudioSynth._gain_to_db(_curve_base_out, 1.0 - g_in)
 	_curve_samples += 1
-	if not _curve_failed and absf(g_in + g_out - 1.0) > 0.01:
+	if not _curve_failed and absf(player.volume_db - ref_out_db) > 0.5:
 		_curve_failed = true
-		_assert(false, "淡入: 实际斜坡不是 fade_gain 曲线（归一化增益和 %.4f，应为 1）" % (g_in + g_out))
+		_assert(false, "淡入: 淡出斜坡与 fade_gain 参考曲线不符（实测 %.2f dB，参考 %.2f dB）" % [player.volume_db, ref_out_db])
 
 
 func _on_bgm_fade_finished() -> void:
