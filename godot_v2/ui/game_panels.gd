@@ -7,6 +7,7 @@ signal sfx_requested(kind: String)
 signal save_slot_requested(slot: int)
 signal load_slot_requested(slot: int)
 signal restart_requested()
+signal map_landmark_requested(landmark_id: int, hint_msg: String)
 
 var data: DataLoader = null
 var state: GameState = null
@@ -271,6 +272,50 @@ func _on_backdrop_input(ev: InputEvent) -> void:
 		close_panel()
 
 
+func _goto_map_for_role(role: String) -> void:
+	if data == null or state == null:
+		map_landmark_requested.emit(-1, "")
+		return
+	var role_lbl: String = String(EstateSim.ROLE_LABELS.get(role, "地标据点"))
+	var pick_lease: Dictionary = {}
+	var pick_upgrade: Dictionary = {}
+	var pick_vacant: Dictionary = {}
+	var pick_any: Dictionary = {}
+	for lm in data.landmarks:
+		if not EstateSim.is_landmark_open(lm, state.year):
+			continue
+		var allowed: Array = EstateSim.allowed_roles_for_landmark(lm)
+		if not allowed.has(role):
+			continue
+		var lid: int = int(lm["id"])
+		var site: Dictionary = EstateSim.get_site_by_landmark(state, lid)
+		var is_vac: bool = EstateSim.is_vacant_plot(lm)
+		var rv_occ: bool = not RivalAiSim.get_rival_site(state, lid).is_empty()
+		if site.is_empty() and not is_vac and not rv_occ:
+			if pick_lease.is_empty():
+				pick_lease = lm
+		elif not site.is_empty() and String(site.get("role", "")) == role and String(site.get("mode", "")) != "land_only" and int(site.get("level", 1)) < 5:
+			if pick_upgrade.is_empty():
+				pick_upgrade = lm
+		elif is_vac and (site.is_empty() or String(site.get("mode", "")) == "land_only"):
+			if pick_vacant.is_empty():
+				pick_vacant = lm
+		elif pick_any.is_empty():
+			pick_any = lm
+
+	sfx_requested.emit("click")
+	if not pick_lease.is_empty():
+		map_landmark_requested.emit(int(pick_lease["id"]), "已定位可租入开设【%s】的地标：%s（亦可在左侧地图点选其他地标）" % [role_lbl, String(pick_lease["name"])])
+	elif not pick_upgrade.is_empty():
+		map_landmark_requested.emit(int(pick_upgrade["id"]), "已定位自有【%s】%s，可直接点击扩建升级！" % [role_lbl, String(pick_upgrade["name"])])
+	elif not pick_vacant.is_empty():
+		map_landmark_requested.emit(int(pick_vacant["id"]), "已定位可自建【%s】的储备空地：%s！" % [role_lbl, String(pick_vacant["name"])])
+	elif not pick_any.is_empty():
+		map_landmark_requested.emit(int(pick_any["id"]), "已定位【%s】地标：%s（可在左侧地图查看全部地块）" % [role_lbl, String(pick_any["name"])])
+	else:
+		map_landmark_requested.emit(-1, "已切回中关村大地图，可点选任意写字楼或空地扩建【%s】。" % role_lbl)
+
+
 func _notify(res: Dictionary, sfx_kind: String = "click") -> void:
 	if bool(res.get("ok", false)):
 		sfx_requested.emit(sfx_kind)
@@ -309,7 +354,7 @@ func refresh() -> void:
 			V2Panels.render_factory(
 				_modal_body, state, data,
 				func(res: Dictionary, sk: String) -> void: _notify(res, sk),
-				func() -> void: close_panel(),
+				func() -> void: _goto_map_for_role("factory"),
 				func() -> void: open_panel("research")
 			)
 		"talent":
@@ -793,7 +838,7 @@ func _render_estate_overview() -> void:
 			ThemeFactory.style_accent_button(btn, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
 		else:
 			ThemeFactory.style_ghost_button(btn, ThemeFactory.COL_PRIMARY)
-		btn.pressed.connect(func() -> void: open_panel("landmark", lm_id))
+		btn.pressed.connect(func() -> void: map_landmark_requested.emit(lm_id, ""))
 		act.add_child(btn)
 
 	if not future_lms.is_empty():
@@ -827,9 +872,10 @@ func _render_market_panel() -> void:
 	mhb.add_child(ml_info)
 	var b_add_mall: Button = Button.new()
 	b_add_mall.text = "地图扩建卖场 →"
-	b_add_mall.custom_minimum_size = Vector2(116, 26)
+	b_add_mall.custom_minimum_size = Vector2(124, 28)
 	ThemeFactory.style_ghost_button(b_add_mall, ThemeFactory.COL_GREEN_DARK, 8)
-	b_add_mall.pressed.connect(func() -> void: close_panel())
+	UiWidgets.attach_button_juice(b_add_mall)
+	b_add_mall.pressed.connect(func() -> void: _goto_map_for_role("store"))
 	mhb.add_child(b_add_mall)
 
 	var tab_bar: PanelContainer = PanelContainer.new()

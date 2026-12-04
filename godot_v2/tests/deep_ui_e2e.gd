@@ -248,6 +248,25 @@ func _process(_delta: float) -> bool:
 		_main.call("_sync_all_views")
 		_send_key(KEY_5)
 		_assert(bool(_main.get("_panels").visible) and String(_main.get("_panels").get("_current_panel")) == "factory", "Top 5-Hub: key 5 opens Factory OEM panel once unlocked")
+		# 验证公司视角下点击“地图扩建卖场 →”与“去地图选址建厂 →”能真正切回地图并聚焦对应可扩建地标抽屉
+		_send_key(KEY_ESCAPE)
+		_main.call("_switch_main_view", "office")
+		_main.call("_open_ui_panel", "market")
+		var expand_mall_b: Button = _find_button_by_substr(_main.get("_panels"), "地图扩建卖场")
+		_assert(expand_mall_b != null, "Market modal: find expand mall button")
+		if expand_mall_b != null:
+			expand_mall_b.pressed.emit()
+			_assert(String(_main.get("active_view")) == "city", "Expand Mall: switches from office view back to City Map")
+			_assert(bool(_main.get("_panels").visible) and String(_main.get("_panels").get("_current_panel")) == "landmark" and int(_main.get("_panels").get("_current_arg")) >= 0, "Expand Mall: focuses and opens actionable mall landmark drawer")
+		_send_key(KEY_ESCAPE)
+		_main.call("_switch_main_view", "office")
+		_main.call("_open_ui_panel", "factory")
+		var expand_fac_b: Button = _find_button_by_substr(_main.get("_panels"), "地图")
+		_assert(expand_fac_b != null, "Factory modal: find goto-map factory button")
+		if expand_fac_b != null:
+			expand_fac_b.pressed.emit()
+			_assert(String(_main.get("active_view")) == "city", "Expand Factory: switches from office view back to City Map")
+			_assert(bool(_main.get("_panels").visible) and String(_main.get("_panels").get("_current_panel")) == "landmark" and int(_main.get("_panels").get("_current_arg")) >= 0, "Expand Factory: focuses and opens actionable factory landmark drawer")
 		_send_key(KEY_1)
 		_assert(not bool(_main.get("_panels").visible) and String(_main.get("active_view")) == "city", "Top 5-Hub: key 1 returns cleanly to City Map")
 

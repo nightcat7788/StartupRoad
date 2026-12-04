@@ -1434,6 +1434,7 @@ static func render_factory(
 		var b_more: Button = Button.new()
 		b_more.text = "地图扩建工厂 →"
 		ThemeFactory.style_ghost_button(b_more, ThemeFactory.COL_TEAL, 8)
+		UiWidgets.attach_button_juice(b_more)
 		b_more.pressed.connect(on_goto_map)
 		ch2.add_child(b_more)
 		cap_bar = UiWidgets.FactoryCapacityBar.new(state.factory_used_this_month, total_cap)

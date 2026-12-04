@@ -893,6 +893,16 @@ func _build_game_layer() -> void:
 		_panels.close_panel(true)
 		_show_start_screen()
 	)
+	_panels.map_landmark_requested.connect(func(lm_id: int, hint_msg: String) -> void:
+		_switch_main_view("city")
+		if lm_id >= 0:
+			_city_view.set_selected_landmark(lm_id)
+			_open_ui_panel("landmark", lm_id)
+		else:
+			_panels.close_panel()
+		if not hint_msg.is_empty():
+			_show_toast(hint_msg)
+	)
 	_panels.panel_closed.connect(func() -> void:
 		_city_view.set_selected_landmark(-1)
 		_refresh_hub_pills()
