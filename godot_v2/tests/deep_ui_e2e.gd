@@ -58,6 +58,21 @@ func _find_label_by_substr(root_node: Node, substr: String) -> Label:
 	return null
 
 
+func _has_visible_content(root_node: Node) -> bool:
+	# 引导卡「可见」不等于「有内容」：内容盒被清空 + 完成卡已释放时，玩家看到的是一张空卡。
+	# 这里只认真实可见（is_visible_in_tree）且带文字的子节点。
+	if root_node is CanvasItem and not (root_node as CanvasItem).is_visible_in_tree():
+		return false
+	if root_node is Label and not (root_node as Label).text.strip_edges().is_empty():
+		return true
+	if root_node is Button and not (root_node as Button).text.strip_edges().is_empty():
+		return true
+	for ch in root_node.get_children():
+		if _has_visible_content(ch):
+			return true
+	return false
+
+
 func _pulse_is_alive(b: Button) -> bool:
 	# 引导脉冲必须真的在缩放：手动推进脉冲 tween，观察 scale 偏离 1.0。
 	# 只检查 has_meta("guide_pulsed") 是查不出死动画的（把 tween 行删掉照样通过）。
@@ -444,6 +459,13 @@ func _process(_delta: float) -> bool:
 		_assert(hint_lbl != null, "Guide: 完成反馈卡预告下一个时代事件弹窗")
 		_assert(bool(_main.get("_guide_card").visible), "Guide: 完成反馈卡可见")
 
+		# 终审 F3：上面两条断言会靠一个「已排队删除、随时会消失」的旧节点通过。
+		# 这里直接查节点本身：必须真实存在、未被排队删除、且在树内可见。
+		var done_card: PanelContainer = _main.get("_onboarding_done_card")
+		_assert(done_card != null and is_instance_valid(done_card) and not done_card.is_queued_for_deletion(), "Guide: 完成反馈卡节点真实存在（未被排队删除）")
+		_assert(done_card != null and done_card.is_visible_in_tree(), "Guide: 完成反馈卡在树内可见")
+		_assert(_has_visible_content(_main.get("_guide_card")), "Guide: 引导卡可见时必须有可见内容（不是空卡）")
+
 		_completed_steps += 1
 		return false
 
@@ -571,9 +593,33 @@ func _process(_delta: float) -> bool:
 		_completed_steps += 1
 		return false
 
-	if _step == 31:
-		_assert(_completed_steps == 14, "P0-1 Step Sentinel: all 14 E2E steps completed without silent skip (%d/14)" % _completed_steps)
-		print("DEEP_UI_E2E_SENTINEL: steps=%d/14" % _completed_steps)
+	if _step == 33:
+		# 15. 第二局：一次性标志必须随新开局重置，完成反馈卡要能再次出现
+		var st_n: GameState = null
+		_main.call("_on_start_new_game")
+		st_n = _main.get("state")
+		if bool(_main.get("_panels").visible):
+			_main.get("_panels").call("close_panel", true)
+		var toast_n: Control = _main.get("_toast_panel")
+		if toast_n != null:
+			toast_n.visible = false
+		st_n.staff.append({"id": 1, "name": "测试员", "room": "lab", "loyalty": 80, "monthly_salary": 600})
+		st_n.agencies.append({"pid": 58, "name": "测试代理", "stock": 10, "months_left": 12, "cost_price": 500, "sell_price": 750, "max_price": 1000, "category_id": 0, "quality": 50})
+		st_n.active_projects.append({"id": 1, "name": "测试项目", "category_id": 0, "progress": 10.0, "focus": [4, 3, 3]})
+		while st_n.owned_sites.size() < 2:
+			st_n.owned_sites.append({"landmark_id": st_n.owned_sites.size(), "name": "测试楼", "mode": "rent", "role": "store", "level": 1, "staff_capacity": 16, "store_capacity": 90, "monthly_rent": 2000})
+		_main.call("_sync_all_views")
+		_main.call("_refresh_guide_card")
+		var done_n: Label = _find_label_by_substr(_main, "起步完成")
+		_assert(done_n != null, "Guide: 第二局完成 4 步后完成反馈卡再次出现")
+		var hint_n: Label = _find_label_by_substr(_main, "时代事件弹窗")
+		_assert(hint_n != null, "Guide: 第二局完成反馈卡仍预告时代事件弹窗")
+		_completed_steps += 1
+		return false
+
+	if _step == 35:
+		_assert(_completed_steps == 15, "P0-1 Step Sentinel: all 15 E2E steps completed without silent skip (%d/15)" % _completed_steps)
+		print("DEEP_UI_E2E_SENTINEL: steps=%d/15" % _completed_steps)
 		print("DEEP_UI_E2E_RESULTS: passed=%d failed=%d" % [_passed, _failed])
 		print("[SUITE_COMPLETE]")
 		quit(0 if _failed == 0 else 1)

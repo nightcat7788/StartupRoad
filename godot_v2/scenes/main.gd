@@ -1128,6 +1128,13 @@ func _animate_cash_display(target_cash: int, instant: bool = false) -> void:
 func _on_start_new_game() -> void:
 	var cname: String = _company_input.text.strip_edges() if _company_input != null else "华德科技公司"
 	state = TurnEngine.create_new_game(data, selected_protagonist, cname, Time.get_ticks_msec())
+	# 新开局必须重置引导的一次性状态，否则第二局完成 4 步后完成反馈卡再也不会出现
+	_onboarding_done_shown = false
+	_onboarding_done_hidden = false
+	if _onboarding_done_card != null and is_instance_valid(_onboarding_done_card):
+		_onboarding_done_card.queue_free()
+	_onboarding_done_card = null
+	_guide_first_pulse_done = false
 	_enter_game()
 	_show_toast("欢迎来到 1984 中关村！跟着上方创业引导快速迈出第一步。")
 
@@ -1483,9 +1490,12 @@ func _guide_goto(goto_mode: String, panel_id: String, panel_arg: int) -> void:
 func _show_onboarding_done_card() -> void:
 	# 4 步全部完成后的一次性反馈：确认起步完成，并预告下一个强制弹窗，避免新手被突然打断
 	if _onboarding_done_shown:
-		# 已经显示过：3 秒展示窗口内的刷新不该把反馈卡重新藏回去（过了窗口就不再显示）
-		if not _onboarding_done_hidden:
+		# 已经显示过：3 秒展示窗口内的刷新不该把反馈卡重新藏回去；
+		# 但完成卡节点若已被回退逻辑释放，就绝不能把引导卡设为可见（否则玩家看到一张空卡）
+		if not _onboarding_done_hidden and _onboarding_done_card != null and is_instance_valid(_onboarding_done_card):
 			_guide_card.visible = true
+		else:
+			_guide_card.visible = false
 		return
 	_onboarding_done_shown = true
 	_onboarding_done_hidden = false
