@@ -12,9 +12,17 @@
 
 ## 目录结构
 
-- `godot_v2/`：游戏主工程（`project.godot`、`core/` 模拟引擎、`scenes/` 城市与总部舞台、`ui/` 商业界面组件、`data/` 静态配置、`assets/` 美术与图标、`tests/` 自动化测试）
+- `godot_v2/`：游戏主工程（`project.godot`、`export_presets.cfg`、`build_release.ps1`、`core/` 模拟引擎、`scenes/` 城市与总部舞台、`ui/` 商业界面组件、`data/` 静态配置、`assets/` 美术与品牌图标、`tests/` 自动化测试）
 - `tools/`：静态数据与图集生成脚本（`build-godot-v2-data.py`、`slice-godot-v2-art.ps1`）
-- `.tools/`：本地便携版 Godot 4.3 运行时（不进 Git）
+- `.tools/`：本地便携版 Godot 4.3 运行时、4.3.stable Windows 导出模板与 `rcedit`（不进 Git）
+
+## 一键打包 Windows 独立发行包
+
+内置打包前全量测试校验、Godot 4.3 Release 导出、自定义 `.ico` 与 PE 版本信息压印及 ZIP 归档（输出位于 `godot_v2/builds/`，已配置 `.gitignore`）：
+
+```powershell
+.\godot_v2\build_release.ps1 -Configuration Release -CreateZip
+```
 
 ## 自动化测试
 
@@ -30,13 +38,13 @@
 # 单元测试与 43 年多路线平衡（56 项）
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/run_tests.gd
 
-# 深度对抗、边界、存档与 5 主角蒙特卡洛（328 项）
+# 深度对抗、边界、存档与 5 主角蒙特卡洛（347 项）
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/deep_qa_suite.gd
 
 # UI 生命周期冒烟测试
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/ui_smoke_test.gd
 
-# 深度 GUI 端到端交互测试（62 项）
+# 深度 GUI 端到端交互测试（65 项）
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/deep_ui_e2e.gd
 
 # OpenGL 3.3 全 23 场景实机截屏采集（可通过环境变量 ZGC_SHOT_DIR 指定输出目录）
