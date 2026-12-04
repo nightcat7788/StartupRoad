@@ -58,9 +58,31 @@ func _find_label_by_substr(root_node: Node, substr: String) -> Label:
 	return null
 
 
+func _find_live_label_by_substr(root_node: Node, substr: String) -> Label:
+	# 只接受「整条祖先链都没有被排队删除」的标签。
+	# 完成反馈卡是 queue_free 释放的：同帧内旧标签仍挂在树上、visible 仍为 true，
+	# 靠它通过断言等于靠一具僵尸节点通过（复评插桩实测 label_ancestor_queued=true）。
+	# 递归时祖先一旦被排队删除就整棵子树跳过，所以祖先链天然被覆盖。
+	if root_node.is_queued_for_deletion():
+		return null
+	if root_node is Label:
+		var l: Label = root_node
+		if l.visible and l.text.find(substr) != -1:
+			return l
+	for ch in root_node.get_children():
+		var found: Label = _find_live_label_by_substr(ch, substr)
+		if found != null:
+			return found
+	return null
+
+
 func _has_visible_content(root_node: Node) -> bool:
 	# 引导卡「可见」不等于「有内容」：内容盒被清空 + 完成卡已释放时，玩家看到的是一张空卡。
 	# 这里只认真实可见（is_visible_in_tree）且带文字的子节点。
+	# 已排队删除的节点必须跳过：queue_free 要到帧末才真正从树上摘掉，
+	# 同帧内它仍然「可见」、仍然带文字，会把一张已经被释放的完成卡误判成有内容。
+	if root_node.is_queued_for_deletion():
+		return false
 	if root_node is CanvasItem and not (root_node as CanvasItem).is_visible_in_tree():
 		return false
 	if root_node is Label and not (root_node as Label).text.strip_edges().is_empty():
@@ -453,9 +475,12 @@ func _process(_delta: float) -> bool:
 		st_d.owned_sites.append({"landmark_id": 2, "name": "华成无线电产业基地", "mode": "rent", "role": "factory", "level": 1, "staff_capacity": 16, "factory_capacity": 480, "monthly_rent": 3000})
 		_main.call("_sync_all_views")
 		_main.call("_refresh_guide_card")
-		var done_lbl: Label = _find_label_by_substr(_main, "起步完成")
+		# 复评 F3（修复第 2 轮）：这两条断言原来会靠一具「已排队删除」的僵尸标签通过
+		# （插桩实测 label_ancestor_queued=true），所以改用 _find_live_label_by_substr：
+		# 祖先链里只要有排队删除的节点，就不接受那个标签。
+		var done_lbl: Label = _find_live_label_by_substr(_main, "起步完成")
 		_assert(done_lbl != null, "Guide: 4 步完成后显示「起步完成」反馈卡")
-		var hint_lbl: Label = _find_label_by_substr(_main, "时代事件弹窗")
+		var hint_lbl: Label = _find_live_label_by_substr(_main, "时代事件弹窗")
 		_assert(hint_lbl != null, "Guide: 完成反馈卡预告下一个时代事件弹窗")
 		_assert(bool(_main.get("_guide_card").visible), "Guide: 完成反馈卡可见")
 
@@ -464,7 +489,10 @@ func _process(_delta: float) -> bool:
 		var done_card: PanelContainer = _main.get("_onboarding_done_card")
 		_assert(done_card != null and is_instance_valid(done_card) and not done_card.is_queued_for_deletion(), "Guide: 完成反馈卡节点真实存在（未被排队删除）")
 		_assert(done_card != null and done_card.is_visible_in_tree(), "Guide: 完成反馈卡在树内可见")
-		_assert(_has_visible_content(_main.get("_guide_card")), "Guide: 引导卡可见时必须有可见内容（不是空卡）")
+		# 「卡被藏起来」和「卡是空卡」在 _has_visible_content 里都返回 false，
+		# 所以必须先看可见性：卡不可见是合法状态，卡可见就必须真的有内容。
+		var gc_done: Control = _main.get("_guide_card")
+		_assert(not bool(gc_done.visible) or _has_visible_content(gc_done), "Guide: 引导卡可见时必须有可见内容（不是空卡）")
 
 		_completed_steps += 1
 		return false
@@ -593,6 +621,68 @@ func _process(_delta: float) -> bool:
 		_completed_steps += 1
 		return false
 
+	if _step == 31:
+		# 16. F2 回归场景（复评「修复第 2 轮」新增）：引导回退 → 在完成卡 3 秒窗口内再完成 4 步，
+		#    引导卡要么不可见、要么有可见内容，绝不出现「空卡」。
+		#
+		# 场景为什么能杀死 M2 变异（把 main.gd 早退分支的守卫改回无条件 `_guide_card.visible = true`）：
+		#   回退时 _refresh_guide_card 释放了完成反馈卡（_onboarding_done_card 置空），
+		#   再完成 4 步时 _show_onboarding_done_card 走「已经显示过」的早退分支：
+		#   正确实现必须把引导卡藏起来（内容盒此刻已被清空 → 点亮就是一张空卡），
+		#   M2 会无条件点亮引导卡 → 空卡 → 本块变红。
+		# 时序确定化：整个场景在同一次 _process 调用里跑完（tween 只在帧间推进，
+		# 完成卡的 3 秒到点回调不可能插进来），并用一次显式的 _on_start_new_game 复位一次性标志，
+		# 所以「仍在 3 秒展示窗口内」是确定的，不依赖 headless 墙钟。
+		var st_f2: GameState = null
+		_main.call("_on_start_new_game")
+		st_f2 = _main.get("state")
+		if bool(_main.get("_panels").visible):
+			_main.get("_panels").call("close_panel", true)
+		var toast_f2: Control = _main.get("_toast_panel")
+		if toast_f2 != null:
+			toast_f2.visible = false
+		# ① 4 步全部完成 → 完成反馈卡第一次出现
+		st_f2.staff.append({"id": 1, "name": "测试员", "room": "lab", "loyalty": 80, "monthly_salary": 600})
+		st_f2.agencies.append({"pid": 58, "name": "测试代理", "stock": 10, "months_left": 12, "cost_price": 500, "sell_price": 750, "max_price": 1000, "category_id": 0, "quality": 50})
+		st_f2.active_projects.append({"id": 1, "name": "测试项目", "category_id": 0, "progress": 10.0, "focus": [4, 3, 3]})
+		# 新开局自带 1 座起步楼，第 4 步的判定是 owned_sites.size() >= 2，所以补到 2 座即为「4 步全完成」
+		while st_f2.owned_sites.size() < 2:
+			st_f2.owned_sites.append({"landmark_id": 100 + st_f2.owned_sites.size(), "name": "测试楼", "mode": "rent", "role": "store", "level": 1, "staff_capacity": 16, "store_capacity": 90, "monthly_rent": 2000})
+		_main.call("_sync_all_views")
+		_main.call("_refresh_guide_card")
+		_assert(bool(_main.get("_onboarding_done_shown")), "Guide F2: 完成反馈卡确实显示过一次（一次性标志置位）")
+		var done_card_f2: PanelContainer = _main.get("_onboarding_done_card")
+		_assert(done_card_f2 != null and is_instance_valid(done_card_f2) and not done_card_f2.is_queued_for_deletion(), "Guide F2: 完成反馈卡节点真实存在（未被排队删除）")
+		# ② 引导回退：退到只剩 1 座楼 → 第 4 步重新变未完成 → 过期的完成反馈卡被释放
+		while st_f2.owned_sites.size() > 1:
+			st_f2.owned_sites.pop_back()
+		_main.call("_sync_all_views")
+		_main.call("_refresh_guide_card")
+		_assert(bool(_main.get("_guide_card").visible), "Guide F2: 回退后引导卡恢复可见")
+		_assert(bool(_main.get("_guide_box").visible), "Guide F2: 回退后引导内容盒恢复可见")
+		_assert(_main.get("_onboarding_done_card") == null, "Guide F2: 回退后过期的完成反馈卡被释放")
+		# ③ 仍处在完成卡的 3 秒展示窗口内（显式断言把时序钉死，不等墙钟）
+		_assert(not bool(_main.get("_onboarding_done_hidden")), "Guide F2: 完成卡仍在 3 秒展示窗口内（到点回调未触发）")
+		# ④ 在窗口内再完成 4 步 → 早退分支：引导卡要么被藏起来，要么真有内容，绝不是空卡
+		while st_f2.owned_sites.size() < 2:
+			st_f2.owned_sites.append({"landmark_id": 100 + st_f2.owned_sites.size(), "name": "测试楼", "mode": "rent", "role": "store", "level": 1, "staff_capacity": 16, "store_capacity": 90, "monthly_rent": 2000})
+		_main.call("_sync_all_views")
+		_main.call("_refresh_guide_card")
+		var gc_f2: Control = _main.get("_guide_card")
+		var gb_f2: Control = _main.get("_guide_box")
+		_assert(gb_f2 != null and gb_f2.get_child_count() == 0, "Guide F2: 再完成 4 步后引导内容盒已被清空（此刻引导卡若可见就是空卡）")
+		_assert(not bool(gc_f2.visible) or _has_visible_content(gc_f2), "Guide F2: 回退后再完成 4 步，引导卡要么不可见、要么有可见内容（绝不出现空卡）")
+		# ⑤ 完成卡的 3 秒窗口到期（显式调用到点回调，不用墙钟）后再刷新一次：
+		#    完成卡已被回退释放 + 窗口已过，早退分支的另一条腿同样不许把引导卡点亮成空卡
+		var has_hide_done_f2: bool = _main.has_method("_hide_done_card_if_still_done")
+		_assert(has_hide_done_f2, "Guide F2: main 仍提供 _hide_done_card_if_still_done（完成卡到点回调入口未被删）")
+		if has_hide_done_f2:
+			_main.call("_hide_done_card_if_still_done")
+		_main.call("_refresh_guide_card")
+		_assert(not bool(gc_f2.visible) or _has_visible_content(gc_f2), "Guide F2: 完成卡窗口到期后再刷新，引导卡要么不可见、要么有可见内容（绝不出现空卡）")
+		_completed_steps += 1
+		return false
+
 	if _step == 33:
 		# 15. 第二局：一次性标志必须随新开局重置，完成反馈卡要能再次出现
 		var st_n: GameState = null
@@ -610,16 +700,17 @@ func _process(_delta: float) -> bool:
 			st_n.owned_sites.append({"landmark_id": st_n.owned_sites.size(), "name": "测试楼", "mode": "rent", "role": "store", "level": 1, "staff_capacity": 16, "store_capacity": 90, "monthly_rent": 2000})
 		_main.call("_sync_all_views")
 		_main.call("_refresh_guide_card")
-		var done_n: Label = _find_label_by_substr(_main, "起步完成")
+		# 复评 F3（修复第 2 轮）：同第 21 步，完成卡的标签断言不接受祖先链里有排队删除节点的标签。
+		var done_n: Label = _find_live_label_by_substr(_main, "起步完成")
 		_assert(done_n != null, "Guide: 第二局完成 4 步后完成反馈卡再次出现")
-		var hint_n: Label = _find_label_by_substr(_main, "时代事件弹窗")
+		var hint_n: Label = _find_live_label_by_substr(_main, "时代事件弹窗")
 		_assert(hint_n != null, "Guide: 第二局完成反馈卡仍预告时代事件弹窗")
 		_completed_steps += 1
 		return false
 
 	if _step == 35:
-		_assert(_completed_steps == 15, "P0-1 Step Sentinel: all 15 E2E steps completed without silent skip (%d/15)" % _completed_steps)
-		print("DEEP_UI_E2E_SENTINEL: steps=%d/15" % _completed_steps)
+		_assert(_completed_steps == 16, "P0-1 Step Sentinel: all 16 E2E steps completed without silent skip (%d/16)" % _completed_steps)
+		print("DEEP_UI_E2E_SENTINEL: steps=%d/16" % _completed_steps)
 		print("DEEP_UI_E2E_RESULTS: passed=%d failed=%d" % [_passed, _failed])
 		print("[SUITE_COMPLETE]")
 		quit(0 if _failed == 0 else 1)
