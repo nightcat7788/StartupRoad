@@ -432,7 +432,50 @@ func _process(_delta: float) -> bool:
 		_assert(bool(_main.get("_guide_card").visible), "Guide: 完成反馈卡可见")
 
 		_completed_steps += 1
-		_assert(_completed_steps == 11, "P0-1 Step Sentinel: all 11 E2E steps completed without silent skip (%d/11)" % _completed_steps)
+		return false
+
+	if _step == 23:
+		# 11. 新手引导第 4 步「立即前往」应切到城市地图并聚焦可租地标抽屉
+		var st_g: GameState = _main.get("state")
+		if bool(_main.get("_panels").visible):
+			_main.get("_panels").call("close_panel", true)
+		# 引导卡在弹窗/吐司可见时会跳过重建，先收干净才能拿到真实的新手引导卡
+		var toast_c: Control = _main.get("_toast_panel")
+		if toast_c != null:
+			toast_c.visible = false
+		st_g.year = 1984
+		st_g.month = 1
+		st_g.staff.clear()
+		st_g.agencies.clear()
+		st_g.active_projects.clear()
+		st_g.own_products.clear()
+		st_g.owned_sites.clear()
+		st_g.staff.append({"id": 1, "name": "测试员", "room": "lab", "loyalty": 80, "monthly_salary": 600})
+		st_g.agencies.append({"pid": 58, "name": "测试代理", "stock": 10, "months_left": 12, "cost_price": 500, "sell_price": 750, "max_price": 1000, "category_id": 0, "quality": 50})
+		st_g.active_projects.append({"id": 1, "name": "测试项目", "category_id": 0, "progress": 10.0, "focus": [4, 3, 3]})
+		st_g.owned_sites.append({"landmark_id": 0, "name": "中华商业楼", "mode": "rent", "role": "store", "level": 1, "staff_capacity": 16, "store_capacity": 90, "monthly_rent": 2000})
+		_main.call("_sync_all_views")
+		_main.call("_refresh_guide_card")
+		var goal_lbl: Label = _find_label_by_substr(_main.get("_guide_card"), "扩租第 2 座")
+		_assert(goal_lbl != null, "Guide: 第 4 步引导卡显示「扩租第 2 座」目标")
+		var go_b: Button = _find_button_by_substr(_main, "立即前往")
+		_assert(go_b != null, "Guide: 第 4 步引导卡有「立即前往」按钮")
+		# 先切到办公视图：这样「切到城市地图」这条断言才真的可证伪（而不是碰巧本来就在地图视图）
+		_main.call("_switch_main_view", "office")
+		if go_b != null:
+			go_b.pressed.emit()
+		_assert(String(_main.get("active_view")) == "city", "Guide: 第 4 步「立即前往」切到城市地图")
+		_assert(bool(_main.get("_panels").visible) and String(_main.get("_panels").get("_current_panel")) == "landmark", "Guide: 第 4 步打开可租地标抽屉")
+		var arg_lm: int = int(_main.get("_panels").get("_current_arg"))
+		var owned_ids: Array = []
+		for s_it in st_g.owned_sites:
+			owned_ids.append(int(s_it.get("landmark_id", -1)))
+		_assert(arg_lm >= 0 and not owned_ids.has(arg_lm), "Guide: 地标抽屉指向一个玩家尚未拥有的可租地标")
+		_completed_steps += 1
+		return false
+
+	if _step == 25:
+		_assert(_completed_steps == 12, "P0-1 Step Sentinel: all 12 E2E steps completed without silent skip (%d/12)" % _completed_steps)
 		print("DEEP_UI_E2E_RESULTS: passed=%d failed=%d" % [_passed, _failed])
 		print("[SUITE_COMPLETE]")
 		quit(0 if _failed == 0 else 1)

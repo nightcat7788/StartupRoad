@@ -61,7 +61,8 @@ func set_guide_goal(label: String, panel_id: String, target_key: String) -> void
 
 
 func request_map_for_role(role: String, lease_only: bool = false) -> void:
-	pass
+	# 公开入口：供新手引导第 4 步直接走地图跳转（复用 _goto_map_for_role 的候选选取链路）
+	_goto_map_for_role(role, lease_only)
 
 
 # 面板顶部「当前目标」细条：显示当前这一步要做什么（仅当所在面板就是该步目标面板时渲染）
@@ -342,7 +343,7 @@ func _on_backdrop_input(ev: InputEvent) -> void:
 		close_panel()
 
 
-func _goto_map_for_role(role: String) -> void:
+func _goto_map_for_role(role: String, lease_only: bool = false) -> void:
 	if data == null or state == null:
 		map_landmark_requested.emit(-1, "")
 		return
@@ -376,6 +377,9 @@ func _goto_map_for_role(role: String) -> void:
 	sfx_requested.emit("click")
 	if not pick_lease.is_empty():
 		map_landmark_requested.emit(int(pick_lease["id"]), "已定位可租入开设【%s】的地标：%s（亦可在左侧地图点选其他地标）" % [role_lbl, String(pick_lease["name"])])
+	elif lease_only:
+		# 只认可租候选时（如新手引导第 4 步「扩租第 2 座」）：没有可租楼就别把玩家领到自己的楼上
+		map_landmark_requested.emit(-1, "已切回中关村大地图，可点选任意写字楼或空地开设【%s】。" % role_lbl)
 	elif not pick_upgrade.is_empty():
 		map_landmark_requested.emit(int(pick_upgrade["id"]), "已定位自有【%s】%s，可直接点击扩建升级！" % [role_lbl, String(pick_upgrade["name"])])
 	elif not pick_vacant.is_empty():
