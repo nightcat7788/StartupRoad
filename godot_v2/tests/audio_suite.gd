@@ -92,9 +92,10 @@ func _run_static_checks() -> void:
 			worst_end = maxi(worst_end, absi(pcm.decode_s16((s_i * step_frames + step_frames - 1) * 2)))
 		_assert(worst_end <= 64, "接缝 %s: 每个 step 末样本幅度应 ≤64（实际 %d）" % [String(era), worst_end])
 		var peak: int = _peak_abs(pcm)
-		# 这里只挡硬削波。内部 ±0.75 限幅（天花板 24575 = 0.75 × 32767）是否被触发，
-		# 由 Task 7 在做响度校准时一并断言与修正 —— 修它需要重新平衡各声部，属于校准工作。
-		_assert(peak < 32767, "电平 %s: 不得硬削波（峰值 %d）" % [String(era), peak])
+		# 电平区间：既不能是静音（> 1000），也不能超过编码上限（≤ 24575 = 0.75 × 32767）。
+		# 严格的"不得触发内部限幅"（peak < 24575）由 Task 7 在响度校准时断言与修正 ——
+		# 修它需要重新平衡各声部，属于校准工作。
+		_assert(peak > 1000 and peak <= 24575, "电平 %s: 峰值应在 (1000, 24575] 内（实际 %d）" % [String(era), peak])
 
 
 func _run_runtime_checks() -> void:
