@@ -47,6 +47,10 @@ var _hover_card_style: StyleBoxFlat = null
 var _last_era_stage: int = -1
 var _ctrl_bar: PanelContainer = null
 var _floater_box: StyleBoxFlat = null
+var _static_bldg_cells: Array = []
+var _redraw_accum: float = 0.0
+var _diamond_pts: PackedVector2Array = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+var _diamond_ring: PackedVector2Array = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 
 
 func _ready() -> void:
@@ -342,6 +346,18 @@ func _init_ambient_props() -> void:
 						"depth": float(c + r) + 0.18,
 					})
 
+	# 6. 预缓存静态建筑格列表，避免 _draw() 每帧遍历 1296 格重复筛选
+	_static_bldg_cells.clear()
+	for r_sb in range(data.city_rows):
+		var row_sb: Array = data.city_grid[r_sb]
+		for c_sb in range(data.city_cols):
+			var cell_sb: Array = row_sb[c_sb]
+			var bid_sb: int = int(cell_sb[0])
+			var sub_sb: int = int(cell_sb[1])
+			if sub_sb != 0 or bid_sb in [32, 31, 33, 34, 35] or (bid_sb >= 41 and bid_sb <= 53):
+				continue
+			_static_bldg_cells.append({"kind": "bldg", "c": c_sb, "r": r_sb, "bid": bid_sb, "depth": float(c_sb + r_sb) + 0.2})
+
 
 func set_selected_landmark(lm_id: int) -> void:
 	_selected_landmark_id = lm_id
@@ -457,7 +473,15 @@ func _process(delta: float) -> void:
 				alive_p.append(pt)
 		_particles = alive_p
 	if visible:
-		queue_redraw()
+		var high_freq: bool = _dragging or _lerp_cam or (not _floaters.is_empty()) or (not _particles.is_empty())
+		if high_freq:
+			_redraw_accum = 0.0
+			queue_redraw()
+		else:
+			_redraw_accum += delta
+			if _redraw_accum >= 0.033:
+				_redraw_accum = 0.0
+				queue_redraw()
 
 
 func _step_road_agent(agent: Dictionary, delta: float) -> void:
@@ -851,32 +875,38 @@ func _draw() -> void:
 			if pp_s.x >= -20.0 and pp_s.x <= size.x + 20.0 and pp_s.y >= -20.0 and pp_s.y <= size.y + 20.0:
 				_draw_pedestrian(pp_s, ped["col"], absf(sin(wt * 4.5)))
 
-	# Pass 2: 建筑 + 随年代自然生长的街区建筑 + 路灯 + 行道树深度排序绘制
+	# Pass 2: 建筑 + 随年代自然生长的街区建筑 + 路灯 + 行道树（先视口剔除再排序，大幅削减每帧 CPU 开销）
 	var draw_list: Array = []
+	var vx_min: float = -140.0
+	var vx_max: float = size.x + 140.0
+	var vy_min: float = -160.0
+	var vy_max: float = size.y + 180.0
 	for tr_it in _trees:
-		draw_list.append({"kind": "tree", "c": tr_it["c"], "r": tr_it["r"], "sz": tr_it["sz"], "depth": float(tr_it["depth"])})
-	for lp_it in _lamps:
-		draw_list.append({"kind": "lamp", "c": lp_it["c"], "r": lp_it["r"], "depth": float(lp_it["depth"])})
+		var tp_c: Vector2 = _iso_to_screen(_grid_to_iso(float(tr_it["c"]), float(tr_it["r"])))
+		if tp_c.x > -48.0 and tp_c.x < size.x + 48.0 and tp_c.y > -48.0 and tp_c.y < size.y + 48.0:
+			draw_list.append({"kind": "tree", "c": tr_it["c"], "r": tr_it["r"], "sz": tr_it["sz"], "depth": float(tr_it["depth"])})
+	if cam_zoom >= 0.68:
+		for lp_it in _lamps:
+			var lp_c: Vector2 = _iso_to_screen(_grid_to_iso(float(lp_it["c"]), float(lp_it["r"])))
+			if lp_c.x > -24.0 and lp_c.x < size.x + 24.0 and lp_c.y > -24.0 and lp_c.y < size.y + 24.0:
+				draw_list.append({"kind": "lamp", "c": lp_it["c"], "r": lp_it["r"], "depth": float(lp_it["depth"])})
 	for ug in _urban_growth_sites:
 		var syr: int = int(ug["spawn_year"])
 		if yr_cur >= syr - 1:
-			draw_list.append({
-				"kind": "growth_bldg" if yr_cur >= syr else "growth_scaffold",
-				"c": ug["c"],
-				"r": ug["r"],
-				"bid": ug["bid"],
-				"spawn_year": syr,
-				"depth": float(ug["depth"]),
-			})
-	for r in range(rows):
-		var row_arr: Array = data.city_grid[r]
-		for c in range(cols):
-			var cell: Array = row_arr[c]
-			var bid: int = int(cell[0])
-			var sub: int = int(cell[1])
-			if sub != 0 or bid in [32, 31, 33, 34, 35] or (bid >= 41 and bid <= 53):
-				continue
-			draw_list.append({"kind": "bldg", "c": c, "r": r, "bid": bid, "depth": float(c + r) + 0.2})
+			var ug_c: Vector2 = _iso_to_screen(_grid_to_iso(float(ug["c"]), float(ug["r"])))
+			if ug_c.x > -100.0 and ug_c.x < size.x + 100.0 and ug_c.y > -100.0 and ug_c.y < size.y + 100.0:
+				draw_list.append({
+					"kind": "growth_bldg" if yr_cur >= syr else "growth_scaffold",
+					"c": ug["c"],
+					"r": ug["r"],
+					"bid": ug["bid"],
+					"spawn_year": syr,
+					"depth": float(ug["depth"]),
+				})
+	for sb_it in _static_bldg_cells:
+		var sb_p: Vector2 = _iso_to_screen(_grid_to_iso(float(sb_it["c"]), float(sb_it["r"])))
+		if sb_p.x > vx_min and sb_p.x < vx_max and sb_p.y > vy_min and sb_p.y < vy_max:
+			draw_list.append(sb_it)
 
 	draw_list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["depth"]) < float(b["depth"]))
 
@@ -1912,15 +1942,22 @@ func _draw_tree(p: Vector2, sc: float) -> void:
 
 
 func _draw_iso_diamond(c: Vector2, w: float, h: float, fill: Color, stroke: Color) -> void:
-	var pts: PackedVector2Array = PackedVector2Array([
-		Vector2(c.x, c.y - h * 0.5),
-		Vector2(c.x + w * 0.5, c.y),
-		Vector2(c.x, c.y + h * 0.5),
-		Vector2(c.x - w * 0.5, c.y),
-	])
-	draw_colored_polygon(pts, fill)
+	var p0: Vector2 = Vector2(c.x, c.y - h * 0.5)
+	var p1: Vector2 = Vector2(c.x + w * 0.5, c.y)
+	var p2: Vector2 = Vector2(c.x, c.y + h * 0.5)
+	var p3: Vector2 = Vector2(c.x - w * 0.5, c.y)
+	_diamond_pts[0] = p0
+	_diamond_pts[1] = p1
+	_diamond_pts[2] = p2
+	_diamond_pts[3] = p3
+	draw_colored_polygon(_diamond_pts, fill)
 	if stroke.a > 0.005:
-		draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), stroke, 1.0)
+		_diamond_ring[0] = p0
+		_diamond_ring[1] = p1
+		_diamond_ring[2] = p2
+		_diamond_ring[3] = p3
+		_diamond_ring[4] = p0
+		draw_polyline(_diamond_ring, stroke, 1.0)
 
 
 func _draw_modern_building(c: Vector2, w: float, h: float, height: float, pal: Dictionary, floors: int, highlight: bool) -> void:

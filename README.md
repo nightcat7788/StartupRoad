@@ -18,6 +18,14 @@
 
 ## 自动化测试
 
+一键运行全部 4 套测试（内置超时防挂死、完成哨兵 `[SUITE_COMPLETE]` 与脚本报错强校验）：
+
+```powershell
+.\godot_v2\run_all_tests.ps1
+```
+
+单独运行单项套件：
+
 ```powershell
 # 单元测试与 43 年多路线平衡（56 项）
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/run_tests.gd

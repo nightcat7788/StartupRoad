@@ -16,6 +16,8 @@ var _bgm_player: AudioStreamPlayer = null
 var _bgm_duck_tween: Tween = null
 var _sfx_cache: Dictionary = {}
 var _bgm_cache: Dictionary = {}
+var _bgm_tasks: Dictionary = {}
+var _shutting_down: bool = false
 var _sfx_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 # 四大时代原创五声/科技旋律循环（Hz）
@@ -73,6 +75,12 @@ func _notification(what: int) -> void:
 
 
 func _shutdown_audio() -> void:
+	_shutting_down = true
+	for era_k in _bgm_tasks.keys():
+		var tid: int = int(_bgm_tasks[era_k])
+		if tid >= 0:
+			WorkerThreadPool.wait_for_task_completion(tid)
+	_bgm_tasks.clear()
 	if _bgm_duck_tween != null and _bgm_duck_tween.is_valid():
 		_bgm_duck_tween.kill()
 	if _bgm_player != null:
@@ -142,17 +150,45 @@ func _duck_bgm() -> void:
 
 
 func _sync_bgm_playback(force_switch: bool = false) -> void:
-	if DisplayServer.get_name() == "headless" or _bgm_player == null:
+	if DisplayServer.get_name() == "headless" or _bgm_player == null or _shutting_down:
 		return
 	if muted or bgm_muted:
 		if _bgm_player.playing:
 			_bgm_player.stop()
 		return
 	if force_switch or _bgm_player.stream == null or _loaded_bgm_era != current_era:
-		_bgm_player.stream = _get_bgm_wav(current_era)
-		_loaded_bgm_era = current_era
-		_bgm_player.play()
+		if _bgm_cache.has(current_era):
+			_bgm_player.stream = _bgm_cache[current_era]
+			_loaded_bgm_era = current_era
+			_bgm_player.play()
+		else:
+			_request_bgm_async(current_era)
 	elif not _bgm_player.playing:
+		_bgm_player.play()
+
+
+func _request_bgm_async(era_key: String) -> void:
+	if _shutting_down or _bgm_cache.has(era_key) or _bgm_tasks.has(era_key):
+		return
+	var tid: int = WorkerThreadPool.add_task(func() -> void:
+		var wav: AudioStreamWAV = _build_bgm_wav(era_key)
+		call_deferred("_on_bgm_ready", era_key, wav)
+	)
+	_bgm_tasks[era_key] = tid
+
+
+func _on_bgm_ready(era_key: String, wav: AudioStreamWAV) -> void:
+	if _bgm_tasks.has(era_key):
+		var tid: int = int(_bgm_tasks[era_key])
+		_bgm_tasks.erase(era_key)
+		if tid >= 0:
+			WorkerThreadPool.wait_for_task_completion(tid)
+	if _shutting_down or wav == null:
+		return
+	_bgm_cache[era_key] = wav
+	if not muted and not bgm_muted and _bgm_player != null and current_era == era_key and _loaded_bgm_era != era_key:
+		_bgm_player.stream = wav
+		_loaded_bgm_era = era_key
 		_bgm_player.play()
 
 
@@ -207,9 +243,7 @@ func _get_sfx_wav(kind: String) -> AudioStreamWAV:
 	return wav
 
 
-func _get_bgm_wav(era_key: String) -> AudioStreamWAV:
-	if _bgm_cache.has(era_key):
-		return _bgm_cache[era_key]
+func _build_bgm_wav(era_key: String) -> AudioStreamWAV:
 	var cfg: Dictionary = ERA_THEMES.get(era_key, ERA_THEMES["1980s"])
 	var step_dur: float = float(cfg["step_dur"])
 	var wave: String = String(cfg["wave"])
@@ -263,5 +297,4 @@ func _get_bgm_wav(era_key: String) -> AudioStreamWAV:
 	wav.loop_begin = 0
 	wav.loop_end = total_frames
 	wav.data = pcm
-	_bgm_cache[era_key] = wav
 	return wav

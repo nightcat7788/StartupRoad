@@ -216,22 +216,28 @@ static func render_stocks(
 	b_loan.pressed.connect(func() -> void: on_action.call(StockSim.take_bank_loan(state, data, 100000), "cash"))
 	chb.add_child(b_loan)
 
-	# 主体双栏：左已挂牌行情列表 + 右 走势图与交易下单
+	# 主体双栏：左可滚动全量挂牌行情列表（支持全部 20+ 只个股含本公司 IPO） + 右 走势图与交易下单
 	var split: HBoxContainer = HBoxContainer.new()
 	split.add_theme_constant_override("separation", 14)
 	box.add_child(split)
 
+	var left_scroll: ScrollContainer = ScrollContainer.new()
+	left_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_scroll.custom_minimum_size = Vector2(0, 344)
+	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	split.add_child(left_scroll)
+
 	var left_v: VBoxContainer = VBoxContainer.new()
 	left_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_v.add_theme_constant_override("separation", 6)
-	split.add_child(left_v)
+	left_scroll.add_child(left_v)
 
 	var sel_stock: Dictionary = StockSim.get_stock(state, selected_stock_id)
 	if sel_stock.is_empty() or not StockSim.is_stock_listed(state, sel_stock):
 		sel_stock = listed[0] if not listed.is_empty() else state.stocks[0]
 		selected_stock_id = int(sel_stock["id"])
 
-	for i in range(mini(12, listed.size())):
+	for i in range(listed.size()):
 		var s: Dictionary = listed[i]
 		var sid: int = int(s["id"])
 		var cur_p: float = float(s["price"])
@@ -650,12 +656,22 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 				var fg_c: Color = ThemeFactory.COL_RED_DARK if is_cost else (ThemeFactory.COL_AMBER_HOVER if c_str.contains("声望") else ThemeFactory.COL_PRIMARY)
 				chip_h.add_child(UiWidgets.make_badge(c_str, bg_c, fg_c))
 
+		var aff_era: Dictionary = ProgressionSim.era_choice_affordability(state, choices, i)
+		var can_pick: bool = bool(aff_era.get("allowed", true))
+		var em_debt: int = int(aff_era.get("emergency_debt", 0))
+		if not can_pick:
+			dv.add_child(UiWidgets.make_label("⚠ " + String(aff_era.get("reason", "现金不足")), 11, ThemeFactory.COL_RED_DARK, true))
+		elif em_debt > 0:
+			dv.add_child(UiWidgets.make_label("当前现金 %s（不足部分自动转过桥贷 %s，避免破产）" % [ThemeFactory.fmt_compact_money(state.cash), ThemeFactory.fmt_compact_money(em_debt)], 11, ThemeFactory.COL_AMBER_HOVER, true))
+
 		var cb: Button = Button.new()
-		cb.text = "拍板执行 →"
+		cb.text = "现金不足" if not can_pick else "拍板执行 →"
+		cb.disabled = not can_pick
 		cb.custom_minimum_size = Vector2(124, 38)
 		cb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		ThemeFactory.style_accent_button(cb, accent_c, accent_c.lightened(0.1), Color.WHITE, 10)
-		UiWidgets.attach_button_juice(cb)
+		if can_pick:
+			UiWidgets.attach_button_juice(cb)
 		var ci: int = i
 		cb.pressed.connect(func() -> void: on_choose.call(ci))
 		dh.add_child(cb)

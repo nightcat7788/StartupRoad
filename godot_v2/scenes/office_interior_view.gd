@@ -39,13 +39,14 @@ var _draw_floater_box: StyleBoxFlat = null
 
 static var _circle_portrait_cache: Dictionary = {}
 static var _ring_portrait_cache: Dictionary = {}
+static var _ring_portrait_lru: Array[String] = []
 
-# 三档总部 16:9 完整无裁切底图的精确归一化坐标（0..1，按门框 21% 高度校准空地站位）
+# 三档总部 16:9 完整无裁切底图的精确归一化坐标（房间热区严禁跨层重叠，防止点击错开）
 const TIER_LAYOUTS: Dictionary = {
 	1: {
 		"rooms": {
-			"lab": {"rect": Rect2(0.04, 0.06, 0.45, 0.46), "pin": Vector2(0.32, 0.17)},
-			"sales": {"rect": Rect2(0.51, 0.06, 0.45, 0.49), "pin": Vector2(0.62, 0.17)},
+			"lab": {"rect": Rect2(0.04, 0.06, 0.45, 0.42), "pin": Vector2(0.32, 0.17)},
+			"sales": {"rect": Rect2(0.51, 0.06, 0.45, 0.42), "pin": Vector2(0.62, 0.17)},
 			"mgmt": {"rect": Rect2(0.04, 0.48, 0.33, 0.46), "pin": Vector2(0.14, 0.54)},
 			"boss": {"rect": Rect2(0.37, 0.48, 0.30, 0.46), "pin": Vector2(0.50, 0.51)},
 			"city_table": {"rect": Rect2(0.67, 0.48, 0.29, 0.46), "pin": Vector2(0.80, 0.51)},
@@ -60,11 +61,11 @@ const TIER_LAYOUTS: Dictionary = {
 	},
 	2: {
 		"rooms": {
-			"lab": {"rect": Rect2(0.04, 0.08, 0.46, 0.50), "pin": Vector2(0.32, 0.17)},
-			"sales": {"rect": Rect2(0.50, 0.10, 0.45, 0.50), "pin": Vector2(0.64, 0.17)},
-			"mgmt": {"rect": Rect2(0.03, 0.52, 0.38, 0.42), "pin": Vector2(0.15, 0.53)},
+			"lab": {"rect": Rect2(0.04, 0.08, 0.46, 0.43), "pin": Vector2(0.32, 0.17)},
+			"sales": {"rect": Rect2(0.50, 0.10, 0.45, 0.41), "pin": Vector2(0.64, 0.17)},
+			"mgmt": {"rect": Rect2(0.03, 0.51, 0.38, 0.43), "pin": Vector2(0.15, 0.53)},
 			"boss": {"rect": Rect2(0.41, 0.51, 0.31, 0.43), "pin": Vector2(0.58, 0.52)},
-			"city_table": {"rect": Rect2(0.72, 0.54, 0.26, 0.42), "pin": Vector2(0.84, 0.58)},
+			"city_table": {"rect": Rect2(0.72, 0.51, 0.26, 0.45), "pin": Vector2(0.84, 0.58)},
 		},
 		"lab_slots": [Vector2(0.37, 0.43), Vector2(0.38, 0.34), Vector2(0.22, 0.50), Vector2(0.29, 0.46)],
 		"sales_slots": [Vector2(0.54, 0.50), Vector2(0.79, 0.50), Vector2(0.66, 0.48)],
@@ -76,10 +77,10 @@ const TIER_LAYOUTS: Dictionary = {
 	},
 	3: {
 		"rooms": {
-			"lab": {"rect": Rect2(0.03, 0.06, 0.48, 0.42), "pin": Vector2(0.32, 0.16)},
-			"sales": {"rect": Rect2(0.51, 0.08, 0.45, 0.48), "pin": Vector2(0.64, 0.17)},
+			"lab": {"rect": Rect2(0.03, 0.06, 0.48, 0.40), "pin": Vector2(0.32, 0.16)},
+			"sales": {"rect": Rect2(0.51, 0.08, 0.45, 0.39), "pin": Vector2(0.64, 0.17)},
 			"mgmt": {"rect": Rect2(0.03, 0.46, 0.36, 0.48), "pin": Vector2(0.15, 0.49)},
-			"boss": {"rect": Rect2(0.39, 0.47, 0.28, 0.47), "pin": Vector2(0.49, 0.49)},
+			"boss": {"rect": Rect2(0.39, 0.47, 0.29, 0.47), "pin": Vector2(0.49, 0.49)},
 			"city_table": {"rect": Rect2(0.68, 0.47, 0.29, 0.48), "pin": Vector2(0.81, 0.50)},
 		},
 		"lab_slots": [Vector2(0.34, 0.38), Vector2(0.22, 0.37), Vector2(0.11, 0.44), Vector2(0.41, 0.39)],
@@ -980,9 +981,18 @@ static func _get_ringed_portrait(tex: Texture2D, loyalty: int, _room_col: Color,
 	var loy_b: int = clampi(int(round(float(loyalty) / 5.0)) * 5, 0, 100)
 	var ckey: String = "%d_%d_%s" % [tex.get_rid().get_id(), loy_b, "1" if selected else "0"]
 	if _ring_portrait_cache.has(ckey):
+		var old_idx: int = _ring_portrait_lru.find(ckey)
+		if old_idx >= 0:
+			_ring_portrait_lru.remove_at(old_idx)
+		_ring_portrait_lru.append(ckey)
 		return _ring_portrait_cache[ckey]
-	if _ring_portrait_cache.size() > 160:
-		_ring_portrait_cache.clear()
+	# LRU 渐进逐出（每次仅淘汰最久未用 16 项），彻底消除整表清空导致的 80ms 卡顿
+	if _ring_portrait_cache.size() >= 160:
+		var evict_n: int = mini(16, _ring_portrait_lru.size())
+		for _ei in range(evict_n):
+			var oldest_k: String = _ring_portrait_lru[0]
+			_ring_portrait_lru.remove_at(0)
+			_ring_portrait_cache.erase(oldest_k)
 	var src: Image = tex.get_image()
 	if src == null:
 		return tex
@@ -1026,6 +1036,7 @@ static func _get_ringed_portrait(tex: Texture2D, loyalty: int, _room_col: Color,
 				out.set_pixel(x, y, Color(col.r, col.g, col.b, col.a * aa))
 	var out_tex: ImageTexture = ImageTexture.create_from_image(out)
 	_ring_portrait_cache[ckey] = out_tex
+	_ring_portrait_lru.append(ckey)
 	return out_tex
 
 

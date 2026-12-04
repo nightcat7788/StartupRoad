@@ -447,7 +447,7 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 				"title": "【外部访客】《中关村商报》林总编登门邀约专访",
 				"dialogue": "“%s 老板您好！咱们报社下期想做一期中关村明星创业者头版人物专访，只要分摊 ¥5,000 版面与拍摄费，定能让贵司名扬海淀！”" % state.company_name,
 				"choices": [
-					{"label": "接受头版深度专访（¥5,000）", "desc": "行业声望大涨 +6，未来 2 个月全渠道销量 +12%%！", "action": "visitor_media_yes", "cost": 5000},
+					{"label": "接受头版深度专访（¥5,000）", "desc": "行业声望大涨 +6，未来 2 个月全渠道销量 +12%！", "action": "visitor_media_yes", "cost": 5000},
 					{"label": "谢绝采访，埋头做产品（¥0）", "desc": "零支出保持低调，团队专注口碑 +1。", "action": "visitor_decline", "cost": 0},
 				],
 			}
@@ -463,7 +463,7 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 				"dialogue": "“%s 自主研发势头不错！海淀区今年有高新技术企业专项扶持资金，您看是直接申领 ¥25,000 现金补贴，还是对接高校专家帮在研项目提速？”" % state.company_name,
 				"choices": [
 					{"label": "申领海淀高新扶持补贴（+¥25,000）", "desc": "财政扶持款 ¥25,000 立即到账，声望 +2！", "action": "visitor_grant_cash", "cost": 0},
-					{"label": "引入中科院专家联合攻关（研发 +18%%）", "desc": "主力在研项目进度 +18%%（若无在研则获 ¥15,000 预研金），声望 +3！", "action": "visitor_grant_rd", "cost": 0},
+					{"label": "引入中科院专家联合攻关（研发 +18%）", "desc": "主力在研项目进度 +18%（若无在研则获 ¥15,000 预研金），声望 +3！", "action": "visitor_grant_rd", "cost": 0},
 				],
 			}
 			events.append({"type": "npc_event", "room": "lab", "title": String(state.pending_npc_event["title"]), "text": "海淀科委陈顾问带来高新扶持政策！"})

@@ -160,10 +160,13 @@ static func hire_talent(state: GameState, data: DataLoader, talent_id: int, room
 static func raise_salary(state: GameState, talent_id: int, pct: float = 0.2) -> Dictionary:
 	for m in state.staff:
 		if int(m.get("id", -1)) == talent_id:
+			if int(m.get("last_raise_turn", -99)) == state.turn_index:
+				return {"ok": false, "msg": "%s 本月已调过薪，请下月再议。" % String(m["name"])}
 			var old_s: int = int(m.get("monthly_salary", 600))
 			var new_s: int = maxi(old_s + 100, int(round(float(old_s) * (1.0 + pct))))
 			m["monthly_salary"] = new_s
 			m["loyalty"] = mini(100, int(m.get("loyalty", 70)) + 14)
+			m["last_raise_turn"] = state.turn_index
 			return {"ok": true, "msg": "已为 %s 调薪至 ¥%d/月，忠诚度提升至 %d。" % [String(m["name"]), new_s, int(m["loyalty"])]}
 	return {"ok": false, "msg": "未找到该员工。"}
 
@@ -171,7 +174,12 @@ static func raise_salary(state: GameState, talent_id: int, pct: float = 0.2) -> 
 static func reassign_room(state: GameState, talent_id: int, new_room: String) -> Dictionary:
 	for m in state.staff:
 		if int(m.get("id", -1)) == talent_id:
+			if String(m.get("room", "")) == new_room:
+				return {"ok": false, "msg": "%s 当前已在 %s。" % [String(m["name"]), ROOM_LABELS.get(new_room, new_room)]}
+			if int(m.get("last_reassign_turn", -99)) == state.turn_index:
+				return {"ok": false, "msg": "%s 本月已调动过岗位，请下月再调整。" % String(m["name"])}
 			m["room"] = new_room
+			m["last_reassign_turn"] = state.turn_index
 			return {"ok": true, "msg": "%s 已调岗至 %s。" % [String(m["name"]), ROOM_LABELS.get(new_room, new_room)]}
 	return {"ok": false, "msg": "未找到该员工。"}
 

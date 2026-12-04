@@ -94,30 +94,72 @@ static func check_era_events(state: GameState, data: DataLoader, events: Array) 
 			break
 
 
+static func era_choice_affordability(state: GameState, choices: Array, choice_idx: int) -> Dictionary:
+	if choice_idx < 0 or choice_idx >= choices.size():
+		return {"allowed": false, "emergency_debt": 0, "reason": "无效抉择项"}
+	var ch: Dictionary = choices[choice_idx]
+	var c_delta: int = int(ch.get("cash", 0))
+	if c_delta >= 0:
+		return {"allowed": true, "emergency_debt": 0, "reason": ""}
+	var need: int = -c_delta
+	var min_need: int = need
+	for other in choices:
+		var oc: int = int((other as Dictionary).get("cash", 0))
+		min_need = mini(min_need, maxi(0, -oc))
+	if state.cash >= need:
+		return {"allowed": true, "emergency_debt": 0, "reason": ""}
+	if need > min_need:
+		return {
+			"allowed": false,
+			"emergency_debt": 0,
+			"reason": "现金不足（需 %s · 当前 %s），请改选低成本方案" % [ThemeFactory.fmt_compact_money(need), ThemeFactory.fmt_compact_money(state.cash)],
+		}
+	# 若所有选项均需支出且现金均不足：允许最低成本保底方案，缺口自动转为应急过桥贷款以防强制弹窗死锁或直接破产
+	var safe_floor: int = -120000
+	var max_cash_pay: int = maxi(0, state.cash - safe_floor)
+	var bridge: int = maxi(0, need - max_cash_pay)
+	return {"allowed": true, "emergency_debt": bridge, "reason": ""}
+
+
 static func apply_era_choice(state: GameState, choice_idx: int) -> Dictionary:
 	if state.pending_era_event.is_empty():
 		return {"ok": false, "msg": "当前无待处理的时代事件。"}
 	var choices: Array = state.pending_era_event.get("choices", [])
 	if choice_idx < 0 or choice_idx >= choices.size():
 		return {"ok": false, "msg": "无效的抉择项。"}
+	var aff: Dictionary = era_choice_affordability(state, choices, choice_idx)
+	if not bool(aff.get("allowed", false)):
+		return {"ok": false, "msg": String(aff.get("reason", "当前现金不足，无法执行该高成本战略！"))}
 	var ch: Dictionary = choices[choice_idx]
 	var title: String = String(state.pending_era_event.get("title", "时代事件"))
 	var c_delta: int = int(ch.get("cash", 0))
 	var r_delta: int = int(ch.get("rep", 0))
-	state.cash += c_delta
+	var bridge_debt: int = int(aff.get("emergency_debt", 0))
+	if bridge_debt > 0:
+		state.cash += c_delta + bridge_debt
+		state.debt += bridge_debt
+	else:
+		state.cash += c_delta
 	state.reputation = clampi(state.reputation + r_delta, 0, 100)
 	if float(ch.get("rd_perm", 0.0)) > 0.0:
 		state.rd_bonus += float(ch["rd_perm"])
 	if float(ch.get("sales_perm", 0.0)) > 0.0:
 		state.sales_bonus += float(ch["sales_perm"])
 	if absf(float(ch.get("sales_temp", 0.0))) > 0.001:
-		state.temp_sales_boost = float(ch["sales_temp"])
-		state.temp_sales_months = 4
+		var st_v: float = float(ch["sales_temp"])
+		if st_v > 0.0:
+			state.temp_sales_boost = maxf(state.temp_sales_boost, st_v)
+			state.temp_sales_months = maxi(state.temp_sales_months, 4)
+		else:
+			state.temp_sales_boost = st_v
+			state.temp_sales_months = 4
 	if int(ch.get("loyalty_all", 0)) != 0:
 		var dl: int = int(ch["loyalty_all"])
 		for m in state.staff:
 			m["loyalty"] = clampi(int(m.get("loyalty", 75)) + dl, 10, 100)
 	state.pending_era_event = {}
+	if bridge_debt > 0:
+		return {"ok": true, "msg": "【%s】已启动应急过桥贷 %s 渡过资金缺口，决策落地生效！" % [title, ThemeFactory.fmt_compact_money(bridge_debt)]}
 	return {"ok": true, "msg": "【%s】战略决策已落地生效！" % title}
 
 
@@ -240,11 +282,12 @@ static func evaluate_annual_awards(state: GameState, data: DataLoader, events: A
 static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictionary:
 	var nw: int = state.net_worth(data)
 	var score: int = 0
-	score += mini(45, int(round(log(maxf(10000.0, float(maxi(10000, nw)))) / log(10.0) * 5.0)))
-	score += state.achieved_milestones.size() * 4
+	# 平衡四大维度权重：净资产(38) + 里程碑(30) + 自研实业(20) + IPO(10) + 声望(10)，杜绝零自研也能轻松 SSS
+	score += mini(38, int(round(log(maxf(10000.0, float(maxi(10000, nw)))) / log(10.0) * 4.4)))
+	score += mini(30, state.achieved_milestones.size() * 3)
 	var total_own_hist: int = maxi(state.own_products.size(), state.total_own_products_launched)
-	score += mini(15, total_own_hist * 2)
-	score += 12 if state.ipo_completed else 0
+	score += mini(20, total_own_hist * 3)
+	score += 10 if state.ipo_completed else 0
 	score += mini(10, int(round(float(state.reputation) * 0.1)))
 
 	var grade: String = "C"
@@ -287,5 +330,5 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 		"milestones_done": state.achieved_milestones.size(),
 		"milestones_total": data.milestones.size(),
 		"ipo": state.ipo_completed,
-		"years_played": maxi(1, int(floor(float(state.turn_index) / 12.0)) + 1),
+		"years_played": clampi(state.year - 1984 + (1 if state.month >= 12 else 0), 1, 43),
 	}

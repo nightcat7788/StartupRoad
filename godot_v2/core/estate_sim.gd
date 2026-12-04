@@ -115,9 +115,10 @@ static func lease_landmark(state: GameState, data: DataLoader, landmark_id: int,
 		var zlbl: String = String(lm.get("zone_label", ZONE_LABELS.get(String(lm.get("zone_type", "mixed")), "写字楼")))
 		return {"ok": false, "msg": "【%s】属于「%s」，按海淀规划不可开设【%s】！" % [String(lm.get("name", "")), zlbl, String(ROLE_LABELS.get(role, role))]}
 	var monthly_rent: int = current_rent(lm, state.year)
-	var deposit: int = monthly_rent * 2
+	# 仅预收 1 个月可退押金，首月租金统一交由月末固定支出结算，避免签约当月被重复扣租
+	var deposit: int = monthly_rent
 	if state.cash < deposit:
-		return {"ok": false, "msg": "现金不足，入驻押金与首月租金需 ¥%d。" % deposit}
+		return {"ok": false, "msg": "现金不足，入驻押金需 ¥%d。" % deposit}
 	state.cash -= deposit
 	var base_fcap: int = int(lm.get("factory_capacity", 0))
 	var site: Dictionary = {
@@ -129,6 +130,7 @@ static func lease_landmark(state: GameState, data: DataLoader, landmark_id: int,
 		"role": role,
 		"level": 1,
 		"monthly_rent": monthly_rent,
+		"deposit": deposit,
 		"staff_capacity": int(lm.get("staff_capacity", 16)),
 		"store_capacity": int(lm.get("store_capacity", 90)) if role == "store" else (65 if role == "hq" else 0),
 		"rd_speed_bonus": (0.20 if String(lm.get("zone_type", "")) == "rd_office" else 0.16) if role == "lab" else 0.0,
@@ -141,7 +143,7 @@ static func lease_landmark(state: GameState, data: DataLoader, landmark_id: int,
 		ProgressionSim.unlock_feature(state, "research")
 	state.reputation = mini(100, state.reputation + 2)
 	refresh_office_tier(state)
-	return {"ok": true, "msg": "成功租入 %s（%s），支付押金及首月租金 ¥%d。" % [site["name"], ROLE_LABELS.get(role, role), deposit], "site": site}
+	return {"ok": true, "msg": "成功租入 %s（%s），支付可退押金 ¥%d（月租 ¥%d 将于月末结算）。" % [site["name"], ROLE_LABELS.get(role, role), deposit, monthly_rent], "site": site}
 
 
 static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, role: String = "hq") -> Dictionary:
@@ -315,6 +317,10 @@ static func develop_vacant_land(state: GameState, data: DataLoader, landmark_id:
 	return {"ok": true, "msg": "盛大竣工！已在【%s】建成自有【%s】（花费 %s，永久免租，声望 +%d）！" % [String(lm.get("name", "")), built_name, ThemeFactory.fmt_compact_money(total_cost), rep_gain], "site": existing}
 
 
+static func current_upgrade_cost(state: GameState, cur_lvl: int) -> int:
+	return int(round(float(18000 * maxi(1, cur_lvl)) * era_property_multiplier(state.year) / 1000.0)) * 1000
+
+
 static func upgrade_site(state: GameState, landmark_id: int) -> Dictionary:
 	var site: Dictionary = get_site_by_landmark(state, landmark_id)
 	if site.is_empty():
@@ -324,7 +330,7 @@ static func upgrade_site(state: GameState, landmark_id: int) -> Dictionary:
 	var cur_lvl: int = int(site.get("level", 1))
 	if cur_lvl >= 5:
 		return {"ok": false, "msg": "该网点已达到最高 5 级规模。"}
-	var cost: int = 18000 * cur_lvl
+	var cost: int = current_upgrade_cost(state, cur_lvl)
 	if state.cash < cost:
 		return {"ok": false, "msg": "扩建装修费用需 ¥%d，现金不足。" % cost}
 	state.cash -= cost
@@ -342,6 +348,29 @@ static func upgrade_site(state: GameState, landmark_id: int) -> Dictionary:
 	state.reputation = mini(100, state.reputation + 2)
 	refresh_office_tier(state)
 	return {"ok": true, "msg": "%s 已扩建至 Lv.%d，产能与工位全面提升！" % [String(site["name"]), int(site["level"])]}
+
+
+static func terminate_lease(state: GameState, landmark_id: int) -> Dictionary:
+	if state.owned_sites.size() <= 1:
+		return {"ok": false, "msg": "这是公司唯一的总部办公据点，无法退租。"}
+	for i in range(state.owned_sites.size()):
+		var s: Dictionary = state.owned_sites[i]
+		if int(s.get("landmark_id", -1)) != landmark_id:
+			continue
+		if String(s.get("mode", "rent")) != "rent":
+			return {"ok": false, "msg": "该大楼为自有产权，无需退租。"}
+		if String(s.get("role", "")) == "hq" and i == 0:
+			return {"ok": false, "msg": "公司总部主址不可直接退租。"}
+		var cap_after: int = total_staff_capacity(state) - int(s.get("staff_capacity", 0))
+		if state.staff.size() > cap_after:
+			return {"ok": false, "msg": "退租后剩余工位（%d）不足以容纳现有 %d 名员工，请先扩建其他据点或精简团队。" % [cap_after, state.staff.size()]}
+		var refund: int = int(s.get("deposit", int(s.get("monthly_rent", 0))))
+		var nm: String = String(s.get("name", "写字楼"))
+		state.owned_sites.remove_at(i)
+		state.cash += refund
+		refresh_office_tier(state)
+		return {"ok": true, "msg": "已办结【%s】退租解约，退还押金 ¥%d，月度固定租金压力已减轻。" % [nm, refund]}
+	return {"ok": false, "msg": "未找到该在租写字楼。"}
 
 
 static func total_monthly_rent(state: GameState) -> int:

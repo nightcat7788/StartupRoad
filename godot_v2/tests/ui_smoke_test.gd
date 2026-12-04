@@ -1,6 +1,7 @@
 extends SceneTree
 
 var _step: int = 0
+var _completed_steps: int = 0
 var _main: Control = null
 
 
@@ -15,6 +16,7 @@ func _process(_delta: float) -> bool:
 			return true
 		_main = packed.instantiate()
 		root.add_child(_main)
+		_completed_steps += 1
 		return false
 
 	if _step == 1:
@@ -27,13 +29,15 @@ func _process(_delta: float) -> bool:
 		_main.call("_open_ui_panel", "landmark", 0)
 		_main.get("_panels").call("close_panel")
 		_main.call("_on_advance_month")
+		_completed_steps += 1
 		return false
 
 	var st: GameState = _main.get("state")
-	if st == null or st.turn_index != 1:
-		printerr("[FAIL] Expected turn_index == 1 after advance")
+	if _completed_steps != 2 or st == null or st.turn_index != 1:
+		printerr("[FAIL] Expected completed_steps==2 and turn_index==1 (got steps=%d)" % _completed_steps)
 		quit(1)
 		return true
 	print("[PASS] All 10 UI panels, dual-view switch, audio init, and monthly advance verified! Date=%s Cash=%d" % [st.date_string(), st.cash])
+	print("[SUITE_COMPLETE]")
 	quit(0)
 	return true

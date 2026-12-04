@@ -296,14 +296,23 @@ static func restock_and_fulfill_order(state: GameState, order_id: int) -> Dictio
 		var target: Dictionary = _find_product_by_key(state, pkey)
 		var is_hw_r: bool = (not pkey.begins_with("ag:")) and String(target.get("kind", "software")) == "hardware"
 		var fcap_r: int = EstateSim.total_factory_capacity(state)
-		if is_hw_r and fcap_r > 0 and FactorySim.available_capacity(state) < deficit:
-			return {"ok": false, "msg": "本月工厂空闲产能不足以补齐 %d 台硬件缺口（剩余 %d 台）。" % [deficit, FactorySim.available_capacity(state)]}
+		if is_hw_r:
+			if fcap_r > 0:
+				if FactorySim.available_capacity(state) < deficit:
+					return {"ok": false, "msg": "本月工厂空闲产能不足以补齐 %d 台硬件缺口（剩余 %d 台）。" % [deficit, FactorySim.available_capacity(state)]}
+			else:
+				var out_rem: int = maxi(0, 120 - state.outsource_used_this_month)
+				if deficit > 80 or deficit > out_rem:
+					return {"ok": false, "msg": "无自有工厂时硬件外协单批上限 80 台、本月剩余配额 %d/120 台（本单缺口 %d 台），请先建自有工厂或分批备货！" % [out_rem, deficit]}
 		var rcost: int = int(pv["restock_cost"])
 		if state.cash < rcost:
 			return {"ok": false, "msg": "补齐 %d 台缺口需垫付采购/生产费 ¥%d，现金不足。" % [deficit, rcost]}
 		state.cash -= rcost
-		if is_hw_r and fcap_r > 0:
-			state.factory_used_this_month += deficit
+		if is_hw_r:
+			if fcap_r > 0:
+				state.factory_used_this_month += deficit
+			else:
+				state.outsource_used_this_month += deficit
 		target["stock"] = int(target.get("stock", 0)) + deficit
 		var f_res: Dictionary = fulfill_order(state, order_id)
 		if bool(f_res.get("ok", false)):

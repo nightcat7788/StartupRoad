@@ -1,6 +1,7 @@
 extends SceneTree
 
 var _step: int = 0
+var _completed_steps: int = 0
 var _main: Control = null
 var _passed: int = 0
 var _failed: int = 0
@@ -41,6 +42,7 @@ func _process(_delta: float) -> bool:
 		var packed: PackedScene = load("res://scenes/main.tscn")
 		_main = packed.instantiate()
 		root.add_child(_main)
+		_completed_steps += 1
 		return false
 
 	if _step == 3:
@@ -52,6 +54,7 @@ func _process(_delta: float) -> bool:
 			start_btn.pressed.emit()
 		var st: GameState = _main.get("state")
 		_assert(st != null and st.protagonist_id == "heir" and st.cash == 200000, "Start screen: heir start initializes ¥200,000")
+		_completed_steps += 1
 		return false
 
 	if _step == 5:
@@ -70,6 +73,7 @@ func _process(_delta: float) -> bool:
 		_assert(st.staff.size() == 1, "Talent modal: clicking '招入研发' hires 1 lab talent")
 		_send_key(KEY_ESCAPE)
 		_assert(not bool(_main.get("_panels").visible), "Hotkey Esc closes modal cleanly")
+		_completed_steps += 1
 		return false
 
 	if _step == 7:
@@ -86,6 +90,7 @@ func _process(_delta: float) -> bool:
 		var st: GameState = _main.get("state")
 		_assert(st.agencies.size() == 1, "Market catalog: clicking '签约+首进' adds 1 agency")
 		_send_key(KEY_ESCAPE)
+		_completed_steps += 1
 		return false
 
 	if _step == 9:
@@ -98,6 +103,7 @@ func _process(_delta: float) -> bool:
 		var st: GameState = _main.get("state")
 		_assert(st.active_projects.size() == 1, "Research modal: clicking launch creates 1 active R&D project")
 		_send_key(KEY_ESCAPE)
+		_completed_steps += 1
 		return false
 
 	if _step == 11:
@@ -130,6 +136,7 @@ func _process(_delta: float) -> bool:
 		st.year = 1984
 		st.month = 1
 		_send_key(KEY_ESCAPE)
+		_completed_steps += 1
 		return false
 
 	if _step == 13:
@@ -150,6 +157,7 @@ func _process(_delta: float) -> bool:
 		st.year = 1984
 		st.month = 1
 		_send_key(KEY_ESCAPE)
+		_completed_steps += 1
 		return false
 
 	if _step == 15:
@@ -162,6 +170,7 @@ func _process(_delta: float) -> bool:
 		var st: GameState = _main.get("state")
 		_assert(st.owned_sites.size() == 2, "Landmark drawer: clicking lease adds 2nd site")
 		_send_key(KEY_ESCAPE)
+		_completed_steps += 1
 		return false
 
 	if _step == 17:
@@ -176,10 +185,14 @@ func _process(_delta: float) -> bool:
 		if ch_b != null:
 			ch_b.pressed.emit()
 		_assert(st.pending_era_event.is_empty() and not bool(_main.get("_panels").visible), "Era Event modal: clicking choice resolves and closes modal")
+		_completed_steps += 1
 		return false
 
 	if _step == 19:
-		# 9. 3 槽位存档面板：保存至槽 3 -> 推进 1 月 -> 读回槽 3 验证日期回滚！
+		# 9. 3 槽位存档面板（先备份玩家槽 3 存档，测完无损还原，绝不覆盖销毁真实存档！）
+		var slot3_abs: String = ProjectSettings.globalize_path("user://zgc_v2_slot3.json")
+		var had_slot3: bool = FileAccess.file_exists(slot3_abs)
+		var slot3_backup: PackedByteArray = FileAccess.get_file_as_bytes(slot3_abs) if had_slot3 else PackedByteArray()
 		_main.call("_open_ui_panel", "saves")
 		var save_btns: Array = []
 		_collect_buttons(_main.get("_panels"), "保存到此槽", save_btns)
@@ -198,8 +211,14 @@ func _process(_delta: float) -> bool:
 			(load_btns[load_btns.size() - 1] as Button).pressed.emit()
 		var st_rel: GameState = _main.get("state")
 		_assert(st_rel.month == 4, "Saves modal: loading slot 3 restores month 4 cleanly")
-		# 清理测试槽 3 文件
-		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://zgc_v2_slot3.json"))
+		if had_slot3:
+			var wf: FileAccess = FileAccess.open(slot3_abs, FileAccess.WRITE)
+			if wf != null:
+				wf.store_buffer(slot3_backup)
+				wf.close()
+		else:
+			DirAccess.remove_absolute(slot3_abs)
+		_completed_steps += 1
 		return false
 
 	if _step == 21:
@@ -302,10 +321,32 @@ func _process(_delta: float) -> bool:
 		intro_ov.call("_finish")
 		_assert(not intro_ov.visible, "Intro Scroll Overlay: closes cleanly on finish")
 
+		# P1-10：验证 2024 年 20 只已挂牌科创股全部渲染且无 12 只硬截断
+		_main.call("_on_start_new_game")
+		var st_20: GameState = _main.get("state")
+		st_20.year = 2024
+		st_20.month = 6
+		_main.call("_open_ui_panel", "stocks")
+		var stock_lbls: int = _count_labels_with_substr(_main.get("_panels"), "ZGC60")
+		_assert(stock_lbls >= 20, "P1-10 Stocks Terminal: renders all 20 listed stocks without 12-row truncation (got %d)" % stock_lbls)
+		_send_key(KEY_ESCAPE)
+
+		_completed_steps += 1
+		_assert(_completed_steps == 11, "P0-1 Step Sentinel: all 11 E2E steps completed without silent skip (%d/11)" % _completed_steps)
 		print("DEEP_UI_E2E_RESULTS: passed=%d failed=%d" % [_passed, _failed])
+		print("[SUITE_COMPLETE]")
 		quit(0 if _failed == 0 else 1)
 		return true
 	return false
+
+
+func _count_labels_with_substr(root_node: Node, substr: String) -> int:
+	var c: int = 0
+	if root_node is Label and (root_node as Label).text.find(substr) != -1:
+		c += 1
+	for ch in root_node.get_children():
+		c += _count_labels_with_substr(ch, substr)
+	return c
 
 
 func _collect_buttons(root_node: Node, substr: String, out: Array) -> void:

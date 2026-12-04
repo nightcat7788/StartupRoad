@@ -156,6 +156,7 @@ func _init() -> void:
 		_assert(sim_st.triggered_event_ids.size() == 19, "Route %s should experience all 19 era events (got %d)" % [String(rt["name"]), sim_st.triggered_event_ids.size()])
 
 	print("RESULTS: passed=%d failed=%d" % [_passed, _failed])
+	print("[SUITE_COMPLETE]")
 	quit(0 if _failed == 0 else 1)
 
 

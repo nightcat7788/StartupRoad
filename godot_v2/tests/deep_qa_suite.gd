@@ -26,6 +26,7 @@ func _init() -> void:
 	_test_all_five_protagonists_43y_and_monte_carlo(data)
 
 	print("DEEP_QA_RESULTS: passed=%d failed=%d" % [_passed, _failed])
+	print("[SUITE_COMPLETE]")
 	quit(0 if _failed == 0 else 1)
 
 
@@ -199,9 +200,33 @@ func _test_era_events_and_modern_unlocks(data: DataLoader) -> void:
 		_assert(chs.size() >= 2, "Era event %s has >=2 choices" % String(ev.get("id", "")))
 		for ci in range(chs.size()):
 			var st: GameState = TurnEngine.create_new_game(data, "heir", "事件验证", 707)
+			st.cash = 1000000
 			st.pending_era_event = ev.duplicate(true)
 			var res: Dictionary = ProgressionSim.apply_era_choice(st, ci)
 			_assert(bool(res["ok"]) and st.pending_era_event.is_empty(), "Era event %s choice %d applies cleanly" % [String(ev.get("id", "")), ci])
+
+	# P1-2：时代抉择支付能力校验（现金不足拦截高耗资选项；若全项均负则保底应急过桥贷避免强制破产死锁）
+	var ev_ai: Dictionary = {}
+	var ev_ip: Dictionary = {}
+	for ev2 in data.era_events:
+		if String(ev2.get("id", "")) == "ev_2020_ai":
+			ev_ai = ev2
+		elif String(ev2.get("id", "")) == "ev_1987_ip_war":
+			ev_ip = ev2
+	if not ev_ai.is_empty():
+		var st_low: GameState = TurnEngine.create_new_game(data, "speculator", "支付校验", 709)
+		st_low.cash = 100000
+		st_low.pending_era_event = ev_ai.duplicate(true)
+		var r_block: Dictionary = ProgressionSim.apply_era_choice(st_low, 0)
+		_assert(not bool(r_block["ok"]) and not st_low.pending_era_event.is_empty(), "P1-2 Era Guard: blocks unaffordable -500k choice when cheaper option exists")
+		var r_safe: Dictionary = ProgressionSim.apply_era_choice(st_low, 1)
+		_assert(bool(r_safe["ok"]) and st_low.pending_era_event.is_empty(), "P1-2 Era Guard: allows affordable alternative choice cleanly")
+	if not ev_ip.is_empty():
+		var st_em: GameState = TurnEngine.create_new_game(data, "comeback", "过桥保底", 710)
+		st_em.cash = -150000
+		st_em.pending_era_event = ev_ip.duplicate(true)
+		var r_em: Dictionary = ProgressionSim.apply_era_choice(st_em, 1)
+		_assert(bool(r_em["ok"]) and st_em.cash >= -160000 and st_em.debt > 0, "P1-2 Era Guard: cheapest mandatory choice bridges shortfall without instant bankruptcy")
 
 	# 2024 年所有 4 个现代科技品类均应解锁且有有效产品贴图
 	var st_mod: GameState = TurnEngine.create_new_game(data, "speculator", "现代解锁验证", 808)
@@ -496,23 +521,89 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 	ProgressionSim.evaluate_annual_awards(st_int, data, aw_evs)
 	_assert(st_int.annual_awards.size() == 1, "Annual Awards: idempotent per year (no duplicate award)")
 
-	# 10. 城市沙盘车流路网严密性测试：240 帧（16秒）全部车辆 100% 严格位于真实道路格内，绝不穿楼下湖
+	# 10. 城市沙盘车流路网严密性测试（直接驱动 _step_road_agent 240 帧并强校验位移，杜绝空跑假通过！）
 	var map_v: CityMapView = CityMapView.new()
 	map_v.data = data
 	map_v.state = st_int
 	map_v._init_ambient_props()
 	_assert(map_v._road_cells.size() >= 120 and map_v._cars.size() >= 6, "CityMap Traffic: real road graph & vehicles initialized")
+	var init_pos_sig: Array = []
+	for c0 in map_v._cars:
+		init_pos_sig.append({"cur": c0["cur"], "t": float(c0["t"])})
 	var offroad_hits: int = 0
 	for _f in range(240):
-		map_v._process(0.066)
 		for car in map_v._cars:
+			map_v._step_road_agent(car, 0.066)
 			var c1: Vector2i = car["cur"]
 			var c2: Vector2i = car["nxt"]
 			var dist: int = absi(c1.x - c2.x) + absi(c1.y - c2.y)
 			if not map_v._road_cells.has(c1) or not map_v._road_cells.has(c2) or dist != 1:
 				offroad_hits += 1
+	var moved_cars: int = 0
+	for ci_m in range(map_v._cars.size()):
+		var c_now: Dictionary = map_v._cars[ci_m]
+		var c_old: Dictionary = init_pos_sig[ci_m]
+		if c_now["cur"] != c_old["cur"] or absf(float(c_now["t"]) - float(c_old["t"])) > 0.01:
+			moved_cars += 1
+	_assert(moved_cars >= 6, "P0-1 CityMap Traffic: vehicles actually moved across 240 ticks (moved=%d)" % moved_cars)
 	_assert(offroad_hits == 0, "CityMap Traffic: 0 off-road / teleport / building-clipping frames across 240 ticks")
 	map_v.free()
+
+	# 10b. P1 经济与规则专项回归（硬件订单外协配额 / 扩建年代指数 / 调薪调岗冷却 / 退租解约与押金 / 负面策略破产与评级区分度）
+	var st_p1: GameState = TurnEngine.create_new_game(data, "heir", "P1回归测试", 909)
+	st_p1.cash = 500000
+	st_p1.own_products.append({"id": 9901, "name": "自研测试显卡", "category_id": 9, "kind": "hardware", "stock": 0, "unit_cost": 400, "sell_price": 1200, "base_price": 1200, "weighted_score": 82})
+	st_p1.pending_orders.append({"id": 8801, "product_key": "own:9901", "product_name": "自研测试显卡", "qty": 100, "unit_price": 1250, "total_price": 125000, "client_name": "测试采购方", "expires_turn": 10})
+	var r_hw_big: Dictionary = MarketSim.restock_and_fulfill_order(st_p1, 8801)
+	_assert(not bool(r_hw_big["ok"]), "P1-1 Hardware Order Guard: blocks >80-unit outsource restock without own factory")
+	st_p1.pending_orders.append({"id": 8802, "product_key": "own:9901", "product_name": "自研测试显卡", "qty": 60, "unit_price": 1250, "total_price": 75000, "client_name": "测试采购方2", "expires_turn": 10})
+	var r_hw_ok: Dictionary = MarketSim.restock_and_fulfill_order(st_p1, 8802)
+	_assert(bool(r_hw_ok["ok"]) and st_p1.outsource_used_this_month == 60, "P1-1 Hardware Order Guard: tracks 60-unit outsource usage cleanly")
+
+	st_p1.year = 1984
+	var up_1984: int = EstateSim.current_upgrade_cost(st_p1, 1)
+	st_p1.year = 2024
+	var up_2024: int = EstateSim.current_upgrade_cost(st_p1, 1)
+	_assert(up_2024 >= up_1984 * 4, "P1-3 Estate Upgrade: 2024 upgrade cost scales with era multiplier (%d vs %d)" % [up_2024, up_1984])
+	st_p1.year = 1984
+
+	var cash_pre_lease: int = st_p1.cash
+	var rent_lm0: int = EstateSim.current_rent(data.landmarks_by_id[0], 1984)
+	var ls_ok: Dictionary = EstateSim.lease_landmark(st_p1, data, 0, "store")
+	_assert(bool(ls_ok["ok"]) and (cash_pre_lease - st_p1.cash) == rent_lm0, "P1-9 Lease Deposit: upfront charge equals 1x refundable deposit (no double month-1 rent)")
+	var cash_pre_term: int = st_p1.cash
+	var tm_ok: Dictionary = EstateSim.terminate_lease(st_p1, 0)
+	_assert(bool(tm_ok["ok"]) and st_p1.cash == cash_pre_term + rent_lm0 and EstateSim.get_site_by_landmark(st_p1, 0).is_empty(), "P1-9 Terminate Lease: releases rented site and refunds deposit")
+
+	var hired_p1: Dictionary = TalentSim.hire_talent(st_p1, data, int(TalentSim.market_candidates(st_p1, data)[0]["id"]), "lab")
+	if bool(hired_p1.get("ok", false)):
+		var tid_p1: int = int((hired_p1["member"] as Dictionary)["id"])
+		_assert(bool(TalentSim.raise_salary(st_p1, tid_p1, 0.2)["ok"]), "P1-4 Raise Salary: first raise in month succeeds")
+		_assert(not bool(TalentSim.raise_salary(st_p1, tid_p1, 0.2)["ok"]), "P1-4 Raise Salary: second raise in same month blocked")
+		_assert(bool(TalentSim.reassign_room(st_p1, tid_p1, "sales")["ok"]), "P1-4 Reassign Room: first move in month succeeds")
+		_assert(not bool(TalentSim.reassign_room(st_p1, tid_p1, "lab")["ok"]), "P1-4 Reassign Room: second move in same month blocked")
+
+	# P1-8 反向难度护栏：不招人、不代理、不自研、盲目扩租的高负债错误策略必须在 36 月内破产；且零自研高净值不可轻易拿 SSS
+	var st_bad: GameState = TurnEngine.create_new_game(data, "comeback", "躺平破产验证", 911)
+	EstateSim.lease_landmark(st_bad, data, 0, "store")
+	EstateSim.lease_landmark(st_bad, data, 2, "factory")
+	for _bm in range(36):
+		if st_bad.bankrupt:
+			break
+		if not st_bad.pending_era_event.is_empty():
+			ProgressionSim.apply_era_choice(st_bad, 1)
+		if not st_bad.pending_npc_event.is_empty():
+			NpcEventSim.apply_npc_choice(st_bad, 0)
+		TurnEngine.advance_month(st_bad, data)
+	_assert(st_bad.bankrupt, "P1-8 Negative Guardrail: passive over-leveraged strategy goes bankrupt within 36 months")
+	var st_no_rd: GameState = TurnEngine.create_new_game(data, "heir", "零自研评级校验", 912)
+	st_no_rd.cash = 240000000
+	st_no_rd.ipo_completed = true
+	st_no_rd.reputation = 95
+	for mi in range(10):
+		st_no_rd.achieved_milestones["m_%d" % mi] = true
+	var ev_no_rd: Dictionary = ProgressionSim.evaluate_final_score(st_no_rd, data)
+	_assert(String(ev_no_rd["grade"]) != "SSS", "P1-8 Rating Distinction: 0 own products cannot coast to SSS (got %s score=%d)" % [String(ev_no_rd["grade"]), int(ev_no_rd["score"])])
 
 	# 11. 代理货架按年份逐步释放 & 到点严格淘汰下架不再显示
 	var st_cat: GameState = TurnEngine.create_new_game(data, "speculator", "货架周期验证", 198401)

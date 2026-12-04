@@ -459,6 +459,9 @@ func refresh() -> void:
 					sfx_requested.emit("click")
 					refresh()
 			)
+		_:
+			push_error("GamePanels.refresh: unknown panel_id '%s'" % _current_panel)
+			close_panel(true)
 
 
 func _set_modal_header(title: String, sub: String, icon_name: String) -> void:
@@ -687,21 +690,21 @@ func _render_landmark_drawer(lm_id: int) -> void:
 		hdr_l_d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_drawer_body.add_child(hdr_l_d)
 		if not is_rv_occ and allowed_r.has("store"):
-			var b_store: Button = UiWidgets.make_icon_button("租入开设【专卖卖场】（货架+2 · 首付 %s）" % ThemeFactory.fmt_money(cur_r * 2), "market")
+			var b_store: Button = UiWidgets.make_icon_button("租入开设【专卖卖场】（货架+2 · 押金 %s）" % ThemeFactory.fmt_money(cur_r), "market")
 			b_store.custom_minimum_size = Vector2(0, 40)
 			ThemeFactory.style_accent_button(b_store, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
 			b_store.pressed.connect(func() -> void: _notify(EstateSim.lease_landmark(state, data, lm_id, "store")))
 			_drawer_body.add_child(b_store)
 
 		if not is_rv_occ and allowed_r.has("lab"):
-			var b_lab: Button = UiWidgets.make_icon_button("租入开设【研发中心】（并行槽位+1 · 提速+%d%%）" % (20 if ztype == "rd_office" else 16), "research")
+			var b_lab: Button = UiWidgets.make_icon_button("租入开设【研发中心】（并行槽位+1 · 押金 %s）" % ThemeFactory.fmt_money(cur_r), "research")
 			b_lab.custom_minimum_size = Vector2(0, 40)
 			ThemeFactory.style_accent_button(b_lab, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
 			b_lab.pressed.connect(func() -> void: _notify(EstateSim.lease_landmark(state, data, lm_id, "lab")))
 			_drawer_body.add_child(b_lab)
 
 		if not is_rv_occ and allowed_r.has("factory"):
-			var b_fac: Button = UiWidgets.make_icon_button("租入开设【生产工厂】（月产能 %d · 降本&OEM）" % int(lm.get("factory_capacity", 480)), "factory")
+			var b_fac: Button = UiWidgets.make_icon_button("租入开设【生产工厂】（月产能 %d · 押金 %s）" % [int(lm.get("factory_capacity", 480)), ThemeFactory.fmt_money(cur_r)], "factory")
 			b_fac.custom_minimum_size = Vector2(0, 40)
 			ThemeFactory.style_accent_button(b_fac, ThemeFactory.COL_TEAL, ThemeFactory.COL_TEAL.lightened(0.1))
 			b_fac.pressed.connect(func() -> void: _notify(EstateSim.lease_landmark(state, data, lm_id, "factory")))
@@ -723,7 +726,7 @@ func _render_landmark_drawer(lm_id: int) -> void:
 		sv.add_child(UiWidgets.make_label("自有产权（免缴月租）" if is_own else "在租中 · 当前月租 %s" % ThemeFactory.fmt_money(int(site["monthly_rent"])), 12, ThemeFactory.COL_TEXT_SUB))
 
 		var cur_lv: int = int(site["level"])
-		var up_cost: int = 18000 * cur_lv
+		var up_cost: int = EstateSim.current_upgrade_cost(state, cur_lv)
 		var b_up: Button = Button.new()
 		b_up.text = "已达最高等级 Lv.5" if cur_lv >= 5 else "扩建升级至 Lv.%d（费用 %s）" % [cur_lv + 1, ThemeFactory.fmt_money(up_cost)]
 		b_up.custom_minimum_size = Vector2(0, 44)
@@ -739,6 +742,15 @@ func _render_landmark_drawer(lm_id: int) -> void:
 			ThemeFactory.style_accent_button(b_buy2, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
 			b_buy2.pressed.connect(func() -> void: _notify(EstateSim.buy_landmark(state, data, lm_id, String(site["role"]))))
 			_drawer_body.add_child(b_buy2)
+			if state.owned_sites.size() > 1 and not (String(site.get("role", "")) == "hq" and int(state.owned_sites[0].get("landmark_id", -1)) == lm_id):
+				var dep_ref: int = int(site.get("deposit", int(site.get("monthly_rent", 0))))
+				var b_term: Button = Button.new()
+				b_term.text = "退租解约（退还押金 %s）" % ThemeFactory.fmt_money(dep_ref)
+				b_term.custom_minimum_size = Vector2(0, 34)
+				ThemeFactory.style_ghost_button(b_term, ThemeFactory.COL_RED_DARK, 9)
+				UiWidgets.attach_button_juice(b_term)
+				b_term.pressed.connect(func() -> void: _notify(EstateSim.terminate_lease(state, lm_id), "cash"))
+				_drawer_body.add_child(b_term)
 
 
 func _render_estate_overview() -> void:
@@ -1645,14 +1657,18 @@ func _build_talent_card(m: Dictionary, is_hired: bool) -> PanelContainer:
 		ThemeFactory.style_accent_button(b_chat, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
 		b_chat.pressed.connect(func() -> void: open_panel("staff_chat", tid))
 		brow.add_child(b_chat)
+		var raised_now: bool = int(m.get("last_raise_turn", -99)) == state.turn_index
 		var b_r: Button = Button.new()
-		b_r.text = "加薪 (+14忠)"
+		b_r.text = "本月已调薪" if raised_now else "加薪 (+14忠)"
+		b_r.disabled = raised_now
 		ThemeFactory.style_accent_button(b_r, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
 		b_r.pressed.connect(func() -> void: _notify(TalentSim.raise_salary(state, tid, 0.2)))
 		brow.add_child(b_r)
 		var nxt_r: String = "sales" if String(m.get("room", "lab")) == "lab" else "lab"
+		var moved_now: bool = int(m.get("last_reassign_turn", -99)) == state.turn_index
 		var b_m: Button = Button.new()
-		b_m.text = "调往" + String(TalentSim.ROOM_LABELS[nxt_r])
+		b_m.text = "本月已调岗" if moved_now else ("调往" + String(TalentSim.ROOM_LABELS[nxt_r]))
+		b_m.disabled = moved_now
 		b_m.pressed.connect(func() -> void: _notify(TalentSim.reassign_room(state, tid, nxt_r)))
 		brow.add_child(b_m)
 	else:
