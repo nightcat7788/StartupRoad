@@ -35,6 +35,16 @@ func _send_key(keycode: Key) -> void:
 	_main.call("_unhandled_key_input", ev)
 
 
+func _find_node_with_meta(root_node: Node, meta_key: String) -> Node:
+	if root_node.has_meta(meta_key):
+		return root_node
+	for ch in root_node.get_children():
+		var found: Node = _find_node_with_meta(ch, meta_key)
+		if found != null:
+			return found
+	return null
+
+
 func _process(_delta: float) -> bool:
 	_step += 1
 	if _step == 1:
@@ -64,6 +74,8 @@ func _process(_delta: float) -> bool:
 		_assert(String(_main.get("active_view")) == "office", "Hotkey Tab switches to office interior view")
 		_main.call("_on_office_zone_clicked", "mgmt")
 		_assert(bool(_main.get("_panels").visible), "Office zone 'mgmt' click opens Talent modal")
+		var goal_strip: Node = _find_node_with_meta(_main.get("_panels"), "guide_goal_strip")
+		_assert(goal_strip != null, "Guide: 人才面板顶部渲染「当前目标」细条")
 		# 点击真实按钮招募首位研发人才
 		var hire_b: Button = _find_button_by_substr(_main.get("_panels"), "招入研发")
 		_assert(hire_b != null, "Talent modal: find '招入研发' button")
@@ -71,6 +83,9 @@ func _process(_delta: float) -> bool:
 			hire_b.pressed.emit()
 		var st: GameState = _main.get("state")
 		_assert(st.staff.size() == 1, "Talent modal: clicking '招入研发' hires 1 lab talent")
+		# 做完第 1 步后目标立刻推进到第 2 步（卖场签约），人才面板不得再显示过期细条
+		var stale_strip: Node = _find_node_with_meta(_main.get("_panels"), "guide_goal_strip")
+		_assert(stale_strip == null, "Guide: 面板打开期间做完一步后不再显示过期的「当前目标」细条")
 		_send_key(KEY_ESCAPE)
 		_assert(not bool(_main.get("_panels").visible), "Hotkey Esc closes modal cleanly")
 		_completed_steps += 1
@@ -163,6 +178,8 @@ func _process(_delta: float) -> bool:
 	if _step == 15:
 		# 7. 地标抽屉：点击租入空置地标楼（中华商业楼 id=0）
 		_main.call("_open_ui_panel", "landmark", 0)
+		var drawer_strip: Node = _find_node_with_meta(_main.get("_panels"), "guide_goal_strip")
+		_assert(drawer_strip != null, "Guide: 地标抽屉顶部渲染「当前目标」细条")
 		var lease_b: Button = _find_button_by_substr(_main.get("_panels"), "租入")
 		_assert(lease_b != null, "Landmark drawer: find lease button")
 		if lease_b != null:

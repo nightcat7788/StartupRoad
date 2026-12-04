@@ -1413,15 +1413,17 @@ func _refresh_guide_card() -> void:
 	for ch in _guide_box.get_children():
 		_guide_box.remove_child(ch)
 		ch.queue_free()
-	if (_panels != null and _panels.visible) or (_toast_panel != null and _toast_panel.visible):
-		_guide_card.visible = false
-		return
 	if state == null:
 		_guide_card.visible = false
 		return
+	# 「当前目标」细条会渲染在面板内部，因此必须先更新目标，再按可见性规则决定引导卡去留，
+	# 否则面板开着时做完一步，目标仍停留在旧的那一步。
 	var next_step: Dictionary = GuideSteps.next_step(state)
 	if _panels != null:
 		_panels.set_guide_goal(String(next_step.get("label", "")), String(next_step.get("panel", "")), String(next_step.get("target_key", "")))
+	if (_panels != null and _panels.visible) or (_toast_panel != null and _toast_panel.visible):
+		_guide_card.visible = false
+		return
 	_guide_card.visible = not next_step.is_empty()
 	if next_step.is_empty():
 		return

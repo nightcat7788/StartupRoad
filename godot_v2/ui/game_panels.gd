@@ -21,16 +21,6 @@ var _guide_goal_panel: String = ""
 var _guide_target_key: String = ""
 var _guide_pulsed_key: String = ""
 
-
-func set_guide_goal(label: String, panel_id: String, target_key: String) -> void:
-	_guide_goal_label = label
-	_guide_goal_panel = panel_id
-	_guide_target_key = target_key
-
-
-func request_map_for_role(role: String, lease_only: bool = false) -> void:
-	pass
-
 var _backdrop: ColorRect = null
 var _modal_center: CenterContainer = null
 var _modal_card: PanelContainer = null
@@ -58,6 +48,55 @@ var _rd_name_draft: String = ""
 var _selected_stock_id: int = 0
 var _newspaper_idx: int = 0
 var _opened_msec: int = 0
+
+
+func set_guide_goal(label: String, panel_id: String, target_key: String) -> void:
+	_guide_goal_label = label
+	_guide_goal_panel = panel_id
+	_guide_target_key = target_key
+	_sync_guide_goal_strip()
+
+
+func request_map_for_role(role: String, lease_only: bool = false) -> void:
+	pass
+
+
+# 面板顶部「当前目标」细条：显示当前这一步要做什么（仅当所在面板就是该步目标面板时渲染）
+func _build_guide_goal_strip() -> Control:
+	var box: PanelContainer = PanelContainer.new()
+	box.set_meta("guide_goal_strip", true)
+	box.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER, 10, 1, 12, 6))
+	var hb: HBoxContainer = HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	box.add_child(hb)
+	hb.add_child(UiWidgets.make_badge("当前目标", ThemeFactory.COL_AMBER, Color.WHITE))
+	var lbl: Label = UiWidgets.make_label(_guide_goal_label, 12, ThemeFactory.COL_TEXT, true)
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.add_child(lbl)
+	return box
+
+
+# 目标在面板打开期间也可能变化（做完一步后下一步立刻接上），这里原地重画细条避免残留旧目标
+func _sync_guide_goal_strip() -> void:
+	if not visible:
+		return
+	var host: VBoxContainer = null
+	if _current_panel == "landmark":
+		host = _drawer_body
+	else:
+		host = _modal_body
+	if host == null:
+		return
+	for ch in host.get_children():
+		if ch.has_meta("guide_goal_strip"):
+			host.remove_child(ch)
+			ch.queue_free()
+	if _guide_goal_label.is_empty() or _guide_goal_panel != _current_panel:
+		return
+	var strip: Control = _build_guide_goal_strip()
+	host.add_child(strip)
+	host.move_child(strip, 0)
 
 
 func _ready() -> void:
@@ -372,12 +411,17 @@ func refresh() -> void:
 		for ch in _drawer_body.get_children():
 			_drawer_body.remove_child(ch)
 			ch.queue_free()
+		if not _guide_goal_label.is_empty() and _guide_goal_panel == "landmark":
+			_drawer_body.add_child(_build_guide_goal_strip())
 		_render_landmark_drawer(_current_arg)
 		return
 
 	for ch in _modal_body.get_children():
 		_modal_body.remove_child(ch)
 		ch.queue_free()
+
+	if not _guide_goal_label.is_empty() and _guide_goal_panel == _current_panel:
+		_modal_body.add_child(_build_guide_goal_strip())
 
 	match _current_panel:
 		"estate":
