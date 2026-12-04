@@ -39,5 +39,7 @@ func _init() -> void:
 			String(era), path, "OK" if ok else "FAIL",
 			wav.data.size() / 2, float(wav.data.size() / 2) / float(wav.mix_rate)
 		])
-	print("[SUITE_COMPLETE]")
+	# 导出脚本不是测试套件：用 [EXPORT_COMPLETE] 而不是 [SUITE_COMPLETE]，
+	# 免得它被误加进 runner 的套件列表后冒充测试通过。
+	print("[EXPORT_COMPLETE]")
 	quit(0)

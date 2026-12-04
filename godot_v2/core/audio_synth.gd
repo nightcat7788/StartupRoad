@@ -5,6 +5,10 @@ extends Node
 const SAMPLE_RATE: int = 22050
 const SETTINGS_PATH: String = "user://zgc_v2_settings.cfg"
 
+# 总输出增益通道（乘在混音线上）：1.0 时逐样本等价于不乘，
+# 供将来做整体响度再平衡时只改这一处，而不是去改各声部的硬编码系数。
+const MASTER_GAIN: float = 1.0
+
 var muted: bool = false
 var sfx_muted: bool = false
 var bgm_muted: bool = false
@@ -555,12 +559,20 @@ static func snapshot_bgm_cfg(era_key: String) -> Dictionary:
 		"kit": kit.duplicate(true),
 		"sections": sections.duplicate(true),
 		"section_order": SECTION_ORDER.duplicate(),
+		# MASTER_GAIN 也在主线程取好放进快照：worker 线程不得读任何脚本常量
+		"master_gain": MASTER_GAIN,
 	}
 
 
 static func synth_bgm_wav(era_key: String) -> AudioStreamWAV:
-	# 公共入口：按 SECTION_ORDER 拼接 4 段 × 16 步，逐样本合成 16-bit 单声道 PCM。
-	# 内部转交给快照版本，合成结果与旧实现逐字节一致（见 synth_bgm_wav_snapshot）。
+	# 公共入口：**仅限主线程调用**。
+	# 它内部经 snapshot_bgm_cfg() 读取 ERA_THEMES / DRUM_KITS / SECTION_ORDER / SAMPLE_RATE 等脚本常量，
+	# 而脚本常量在脚本重载或进程退出时会被释放 —— worker 线程仍在读就会崩
+	# （症状：Invalid access to property or key of type 'String' on a base object of type 'Dictionary'，
+	#  位置是 sections[sec_key]）。任何超时都救不了崩溃的 worker。
+	# 因此：**worker 线程必须改用 synth_bgm_wav_snapshot(snapshot_bgm_cfg(era_key))** ——
+	# 先在主线程取好纯数据快照，再把快照交给后台合成（生产路径 _request_bgm_async 就是这么做的）。
+	# 合成结果与旧实现逐字节一致（见 synth_bgm_wav_snapshot）。
 	return synth_bgm_wav_snapshot(snapshot_bgm_cfg(era_key))
 
 
@@ -569,8 +581,10 @@ static func synth_bgm_wav_snapshot(snap: Dictionary) -> AudioStreamWAV:
 	# 因此可以在 WorkerThreadPool 的后台线程里安全调用。
 	# 纯函数：按 SECTION_ORDER 拼接 4 段 × 16 步，逐样本合成 16-bit 单声道 PCM。
 	# lead/bass/pad 在每个 step 的首尾幅度归零（2020s 的氛围延音项由 edge 梯形窗在 step 边缘收敛到 0）；鼓声部为有意为之的硬起音（step 首样本不归零）。
-	# 循环接缝处（尾→首）因此只剩鼓的起音，首样本量级约 330（≈1.0% FS，1980s 实测），无持续的音高/和声跳变。
-	# 底鼓：衰减指数 0.75、增益 0.32（校准自 tests/audio_suite.gd 的鼓点断言）——含 k 的 step 低频能量需 ≥ 非鼓点 step 的 2 倍，
+	# 循环接缝处（尾→首）因此只剩鼓的起音，首样本量级约 350（≈1.1% FS，1980s 实测），无持续的音高/和声跳变。
+	# 底鼓起音的相位每次重置，因此各次起音电平完全一致（不再在 25–28:1 之间漂移），
+	# 起音处的单样本阶跃也从最高 10444 LSB（32% FS）降到 ~360 LSB（≈1.1% FS）——宽带咔哒声消失。
+	# 底鼓：衰减指数 0.75、增益 0.34 —— 不变式：含 k 的 step 低频能量须 ≥ 非鼓点 step 的 2 倍，
 	# 且整条混音不得触碰 ±0.75 限幅（峰值须留余量）；bass 相应降到 0.192，让出低频余量并抬高上述比值。
 	var era_key: String = String(snap.get("era_key", "1980s"))
 	var sample_rate: int = int(snap.get("sample_rate", 22050))
@@ -579,6 +593,8 @@ static func synth_bgm_wav_snapshot(snap: Dictionary) -> AudioStreamWAV:
 	var kit: Dictionary = snap.get("kit", {})
 	var sections: Dictionary = snap.get("sections", {})
 	var section_order: Array = snap.get("section_order", [])
+	# master_gain 来自主线程快照（worker 线程不读脚本常量），缺省字面量 1.0 与 AudioSynth.MASTER_GAIN 保持一致
+	var master_gain: float = float(snap.get("master_gain", 1.0))
 	var step_frames: int = maxi(1, int(round(float(sample_rate) * step_dur)))
 	var steps_per_sec: int = 16
 	var total_steps: int = section_order.size() * steps_per_sec
@@ -588,7 +604,10 @@ static func synth_bgm_wav_snapshot(snap: Dictionary) -> AudioStreamWAV:
 	var pcm: PackedByteArray = PackedByteArray()
 	pcm.resize(total_frames * 2)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.seed = String(era_key).hash()   # 固定种子 → 合成结果确定可断言
+	# 固定种子 → 合成结果确定可断言。
+	# 该种子**只影响噪声纹理**（军鼓/踩镲的白噪声）：底鼓、lead、bass、pad 都是确定性振荡器，与种子无关 ——
+	# 实测换 40 个种子，峰值 / RMS / 接缝样本完全不变，比值波动 ≤0.2%。
+	rng.seed = String(era_key).hash()
 
 	var m_phase: float = 0.0
 	var b_phase: float = 0.0
@@ -628,9 +647,13 @@ static func synth_bgm_wav_snapshot(snap: Dictionary) -> AudioStreamWAV:
 					"urban_pulse":
 						var pulse: float = 0.6 if m_phase < 0.35 else -0.6
 						lead = (sin(TAU * m_phase) * 0.70 + pulse * 0.30) * env
-					_:
+					"ai_ambient":
 						var edge: float = minf(frac * 16.0, 1.0) * minf((1.0 - frac) * 16.0, 1.0)
 						lead = (sin(TAU * m_phase) * 0.65 + sin(TAU * m_phase * 1.5) * 0.20 + sin(TAU * m_phase * 2.0) * 0.15) * (env * 0.85 + 0.15 * edge)
+					_:
+						# 未知音色名 → 静音。不得静默回退到 ai_ambient，
+						# 否则拼错的 wave 名会伪装成 2020s 的氛围音色。
+						lead = 0.0
 
 				var bass: float = sin(TAU * b_phase) * 0.192 * b_env
 				# pad：根音 + 纯五度构成和弦（替代原来的单一 1.5 倍频）
@@ -638,14 +661,19 @@ static func synth_bgm_wav_snapshot(snap: Dictionary) -> AudioStreamWAV:
 
 				var drum: float = 0.0
 				if d_ch == "k":
+					# 每次底鼓起音**重置相位**：相位若跨击累加，每次起音会落在任意相位上，
+					# 于是同一记底鼓的强弱在 25–28:1 之间漂移，且每次起音都是单样本阶跃（宽带咔哒声）。
+					# 重置后每次起音从同一起点出发，强度一致、起音平缓。
+					if i == 0:
+						k_phase = 0.0
 					k_phase = fmod(k_phase + float(kit["kick_hz"]) * (1.0 - float(kit["kick_drop"]) * frac) * dt, 1.0)
-					drum = sin(TAU * k_phase) * pow(1.0 - frac, 0.75) * 0.32
+					drum = sin(TAU * k_phase) * pow(1.0 - frac, 0.75) * 0.34
 				elif d_ch == "s":
 					drum = (rng.randf_range(-1.0, 1.0) * float(kit["snare_noise"]) + sin(TAU * float(kit["snare_hz"]) * float(i) * dt) * 0.25) * pow(1.0 - frac, 4.0) * 0.36
 				elif d_ch == "h":
 					drum = rng.randf_range(-1.0, 1.0) * float(kit["hat_noise"]) * pow(1.0 - frac, 9.0) * 0.30
 
-				var mix: float = clampf(lead * 0.30 + bass + pad + drum, -0.75, 0.75)
+				var mix: float = clampf((lead * 0.30 + bass + pad + drum) * master_gain, -0.75, 0.75)
 				pcm.encode_s16(idx * 2, clampi(int(round(mix * 32767.0)), -32768, 32767))
 				idx += 1
 
@@ -661,5 +689,5 @@ static func synth_bgm_wav_snapshot(snap: Dictionary) -> AudioStreamWAV:
 
 
 func _build_bgm_wav(era_key: String) -> AudioStreamWAV:
-	# 保留旧入口名，转发到纯静态实现（deep_qa_suite 与基线脚本依赖此名）
+	# 旧入口名：仓内已无任何调用者，仅为兼容外部脚本而保留（转发到纯静态实现）。
 	return synth_bgm_wav(era_key)

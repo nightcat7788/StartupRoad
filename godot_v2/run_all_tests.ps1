@@ -28,8 +28,13 @@ foreach ($s in $suites) {
     $text = ($out | Out-String)
     $hasSentinel = $text.Contains('[SUITE_COMPLETE]')
     $hasScriptErr = $text.Contains('SCRIPT ERROR') -or $text.Contains('Parse Error')
-    if ($code -ne 0 -or -not $hasSentinel -or $hasScriptErr) {
-        Write-Host "[FAIL] $($s.Name) (exit=$code sentinel=$hasSentinel scriptErr=$hasScriptErr)" -ForegroundColor Red
+    # A bare play() under headless creates an AudioStreamPlayback that cannot be reclaimed;
+    # Godot then reports "ObjectDB instances leaked at exit". Such a leak does not turn the
+    # suite red by itself, but it means the playback path was never really exercised --
+    # treat it like a script error: presence == failure.
+    $hasLeak = $text.Contains('ObjectDB instances leaked')
+    if ($code -ne 0 -or -not $hasSentinel -or $hasScriptErr -or $hasLeak) {
+        Write-Host "[FAIL] $($s.Name) (exit=$code sentinel=$hasSentinel scriptErr=$hasScriptErr leak=$hasLeak)" -ForegroundColor Red
         Write-Host $text
         $allOk = $false
     } else {

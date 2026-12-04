@@ -86,9 +86,12 @@ func _run_static_checks() -> void:
 		var pcm: PackedByteArray = wav.data
 		var frames: int = pcm.size() / 2
 		var cfg: Dictionary = AudioSynth.ERA_THEMES[String(era)]
-		var step_frames: int = maxi(1, int(round(22050.0 * float(cfg["step_dur"]))))
-		_assert(frames == 64 * step_frames, "接缝 %s: 总帧数应为 64 步 × %d（实际 %d）" % [String(era), step_frames, frames])
-		_assert(wav.mix_rate == 22050 and not wav.stereo, "格式 %s: 应保持 22050Hz 单声道" % String(era))
+		# step_frames 必须与合成器用**同一个表达式**算（GDScript 的 round() 是四舍五入到远离零的一侧，
+		# 2000s / 2020s 的 step 长度因此是奇数），否则断言会与实现错位
+		var step_frames: int = maxi(1, int(round(float(AudioSynth.SAMPLE_RATE) * float(cfg["step_dur"]))))
+		var total_steps: int = AudioSynth.SECTION_ORDER.size() * 16
+		_assert(frames == total_steps * step_frames, "接缝 %s: 总帧数应为 %d 步 × %d（实际 %d）" % [String(era), total_steps, step_frames, frames])
+		_assert(wav.mix_rate == AudioSynth.SAMPLE_RATE and not wav.stereo, "格式 %s: 应保持 %dHz 单声道" % [String(era), AudioSynth.SAMPLE_RATE])
 		_assert(wav.format == AudioStreamWAV.FORMAT_16_BITS, "格式 %s: 应保持 16-bit" % String(era))
 		_assert(wav.loop_mode == AudioStreamWAV.LOOP_FORWARD and wav.loop_end == frames, "接缝 %s: 循环区间应覆盖全曲" % String(era))
 		# 循环尾样本与每个 step 的末样本必须归零：这样下一步的鼓起音才是"从静音起音"，
@@ -96,11 +99,12 @@ func _run_static_checks() -> void:
 		var tail: int = absi(pcm.decode_s16((frames - 1) * 2))
 		_assert(tail <= 64, "接缝 %s: 循环尾样本幅度应 ≤64（实际 %d）" % [String(era), tail])
 		var worst_end: int = 0
-		for s_i in range(64):
+		for s_i in range(total_steps):
 			worst_end = maxi(worst_end, absi(pcm.decode_s16((s_i * step_frames + step_frames - 1) * 2)))
 		_assert(worst_end <= 64, "接缝 %s: 每个 step 末样本幅度应 ≤64（实际 %d）" % [String(era), worst_end])
 		var peak: int = _peak_abs(pcm)
-		# 电平区间：既不能是静音（> 1000），也不能超过编码上限（≤ 24575 = 0.75 × 32767）。
+		# 电平区间：既不能是静音（> 1000），也不得触碰内部 ±0.75 混音限幅天花板
+		# （≤ 24575 = 0.75 × 32767；PCM 编码上限是 ±32767，24575 不是编码上限）。
 		# 严格的"不得触发内部限幅"（peak < 24575）由 Task 7 在响度校准时断言与修正 ——
 		# 修它需要重新平衡各声部，属于校准工作。
 		_assert(peak > 1000 and peak <= 24575, "电平 %s: 峰值应在 (1000, 24575] 内（实际 %d）" % [String(era), peak])
@@ -110,7 +114,7 @@ func _run_static_checks() -> void:
 		var wav: AudioStreamWAV = AudioSynth.synth_bgm_wav(String(era))
 		var pcm: PackedByteArray = wav.data
 		var cfg: Dictionary = AudioSynth.ERA_THEMES[String(era)]
-		var step_frames: int = maxi(1, int(round(22050.0 * float(cfg["step_dur"]))))
+		var step_frames: int = maxi(1, int(round(float(AudioSynth.SAMPLE_RATE) * float(cfg["step_dur"]))))
 		var kick_e: Array = []
 		var rest_e: Array = []
 		var step_i: int = 0
@@ -169,6 +173,17 @@ func _run_runtime_checks() -> void:
 	_assert(_audio.get("_bgm_player") != null, "预热: 主 BGM player 应已创建")
 	_assert(_audio.get("_bgm_player_next") != null, "淡入: 第二个 BGM player 应已创建")
 
+	# —— SFX 播放路径 ——
+	# headless 下没有输出设备，play() 创建的 AudioStreamPlayback 无法回收（ObjectDB instances leaked at exit），
+	# 因此播放必须走 _sfx_play_if_device 守卫。这条断言把 SFX 路径纳入回归保护：
+	# 守卫被摘掉时套件靠 runner 的 ObjectDB 泄漏检查变红。
+	_audio.play_sfx("click")
+	var sfx_cache: Dictionary = _audio.get("_sfx_cache")
+	_assert(sfx_cache.has("click"), "SFX: play_sfx(\"click\") 应合成并缓存 click 音效流")
+	var sfx_players: Array = _audio.get("_sfx_players")
+	_assert(not sfx_players.is_empty() and (sfx_players[0] as AudioStreamPlayer).stream != null,
+		"SFX: click 音效流应已挂到 SFX player 上（且播放必须经过 _sfx_play_if_device 守卫）")
+
 	# —— 交叉淡入 ——
 	_assert(absf(AudioSynth.BGM_CROSSFADE_SEC - 1.2) < 0.001, "淡入: 时长应为 1.2 秒")
 	_assert(absf(AudioSynth.fade_gain(0.0)) < 0.001, "淡入: t=0 增益应为 0")
@@ -182,6 +197,9 @@ func _run_runtime_checks() -> void:
 	_curve_base_out = float((_audio.get("_bgm_player") as AudioStreamPlayer).volume_db)
 	_curve_base_in = _audio._effective_bgm_db()
 	_curve_enabled = _curve_base_in > -79.0
+	# 曲线采样**必须**开着：套件已把 bgm_volume 固定为 0.80，若它被关掉说明又读到了外部设置，
+	# 此时下面的斜率断言会被整段跳过 —— 宁可判红，也不允许静默跳过。
+	_assert(_curve_enabled, "淡入: 曲线采样必须启用（套件固定 bgm_volume=0.80，实际目标音量 %.1f dB）" % _curve_base_in)
 	_audio.set_era_year(1984)
 	_audio.set_era_year(1995)
 	_assert(_audio.current_era == "1990s", "淡入: 1995 应切到 1990s")
@@ -226,6 +244,10 @@ func _on_bgm_fade_finished() -> void:
 	var player: AudioStreamPlayer = _audio.get("_bgm_player")
 	var player_next: AudioStreamPlayer = _audio.get("_bgm_player_next")
 	_assert(player != null and player.stream != null, "淡入: 结束后主 player 应持有新曲")
+	# 主 player 拿到的必须**就是新时代的那条流**：只看 stream != null 无法区分"拿到了新曲"与"拿到了旧曲"
+	var expected: AudioStreamWAV = (_audio.get("_bgm_cache") as Dictionary).get(_audio.current_era, null) as AudioStreamWAV
+	_assert(expected != null and player.stream == expected,
+		"淡入: 结束后主 player 应持有当前时代（%s）的流" % _audio.current_era)
 	_assert(player_next != null and player_next.stream == null, "淡入: 结束后待命 player 应已清空")
 	_assert(_audio.get("_loaded_bgm_era") == _audio.current_era, "淡入: 结束后已加载时代应与当前时代一致")
 	if _curve_enabled:
@@ -248,6 +270,21 @@ func _process(_delta: float) -> bool:
 		_audio = AudioSynth.new()
 		_audio.allow_headless_audio = true
 		root.add_child(_audio)
+		# 套件必须与开发者本机的 user://zgc_v2_settings.cfg 完全无关：
+		# AudioSynth._ready 会读取真实存档 —— 存档里的 bgm_muted=true 会让交叉淡入 tween 根本不创建（套件变红），
+		# bgm_volume<=0.005 会让 _effective_bgm_db() 返回 -80，曲线采样被整段跳过（套件假绿）。
+		# 因此这里显式覆盖成确定的测试设置，并把播放器音量按覆盖后的设置重新算一遍。
+		_audio.muted = false
+		_audio.bgm_muted = false
+		_audio.bgm_volume = 0.80
+		_audio.sfx_muted = false
+		_audio.sfx_volume = 0.85
+		var bgm_player: AudioStreamPlayer = _audio.get("_bgm_player")
+		if bgm_player != null:
+			bgm_player.volume_db = _audio._effective_bgm_db()
+		for sp in _audio.get("_sfx_players"):
+			(sp as AudioStreamPlayer).volume_db = _audio._effective_sfx_db(false)
+		_audio._sync_bgm_playback()
 		_prewarm_t0 = Time.get_ticks_msec()
 		return false
 	var cache: Dictionary = _audio.get("_bgm_cache")
