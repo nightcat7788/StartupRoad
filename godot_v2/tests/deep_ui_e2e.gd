@@ -114,12 +114,13 @@ func _process(_delta: float) -> bool:
 		_assert(hire_b != null and hire_b.has_meta("guide_pulsed"), "Guide: 招人目标按钮被脉冲高亮")
 		_assert(hire_b != null and int(hire_b.get_meta("guide_pulse_count", 0)) == 1, "Guide: 招人目标按钮只脉冲一次")
 		_assert(_pulse_is_alive(hire_b), "Guide: 招人目标按钮的脉冲真的在缩放（不是只打个标记的死动画）")
-		# 脉冲锚点探针：按钮刚入树时容器还没布局，锚点要等一次布局后才落在正中
+		# 脉冲锚点探针：复刻真实钩子顺序（先脉冲、按钮还没入树，再 add_child），
+		# 否则旧写法会拿到已经布局好的尺寸，断言就抓不到「锚点停在左上角」这个真实缺陷
 		if _pulse_probe == null:
 			_pulse_probe = Button.new()
 			_pulse_probe.custom_minimum_size = Vector2(160, 30)
-			_main.get("_guide_wrap").add_child(_pulse_probe)
 			UiWidgets.pulse_highlight(_pulse_probe)
+			_main.get("_guide_wrap").add_child(_pulse_probe)
 		if hire_b != null:
 			hire_b.pressed.emit()
 		var st: GameState = _main.get("state")
@@ -168,10 +169,12 @@ func _process(_delta: float) -> bool:
 		_assert(launch_b != null and int(launch_b.get_meta("guide_pulse_count", 0)) == 1, "Guide: 立项启动目标按钮只脉冲一次")
 		if launch_b != null:
 			# 悬停/按压动画必须先杀掉引导脉冲 tween，否则两个 tween 同时写 scale，按压动画会被覆盖
-			var pulse_tw: Tween = launch_b.get_meta("guide_pulse_tween")
-			_assert(pulse_tw.is_running(), "Guide: 引导脉冲 tween 在运行中")
+			var pulse_tw: Tween = null
+			if launch_b.has_meta("guide_pulse_tween"):
+				pulse_tw = launch_b.get_meta("guide_pulse_tween")
+			_assert(pulse_tw != null and pulse_tw.is_running(), "Guide: 引导脉冲 tween 在运行中")
 			launch_b.mouse_entered.emit()
-			_assert(not pulse_tw.is_running(), "Guide: 悬停动画会取消引导脉冲 tween（不再互相覆盖）")
+			_assert(pulse_tw != null and not pulse_tw.is_running(), "Guide: 悬停动画会取消引导脉冲 tween（不再互相覆盖）")
 			launch_b.pressed.emit()
 		var st: GameState = _main.get("state")
 		_assert(st.active_projects.size() == 1, "Research modal: clicking launch creates 1 active R&D project")
