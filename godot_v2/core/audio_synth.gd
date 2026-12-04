@@ -421,7 +421,8 @@ func _get_sfx_wav(kind: String) -> AudioStreamWAV:
 static func synth_bgm_wav(era_key: String) -> AudioStreamWAV:
 	# 纯函数：按 SECTION_ORDER 拼接 4 段 × 16 步，逐样本合成 16-bit 单声道 PCM。
 	# lead/bass/pad 在每个 step 的首尾幅度归零（2020s 的氛围延音项由 edge 梯形窗在 step 边缘收敛到 0）；鼓声部为有意为之的硬起音（step 首样本不归零）。
-	# 循环接缝处（尾→首）因此只剩鼓的起音，首样本量级约 430（≈1.3% FS，1980s 实测），无持续的音高/和声跳变。
+	# 循环接缝处（尾→首）因此只剩鼓的起音，首样本量级约 700（≈2.1% FS，1980s 实测），无持续的音高/和声跳变。
+	# 底鼓增益 0.68（校准自 tests/audio_suite.gd 的鼓点断言）：含 k 的 step 低频能量需 ≥ 非鼓点 step 的 2 倍。
 	var cfg: Dictionary = ERA_THEMES.get(era_key, ERA_THEMES["1980s"])
 	var step_dur: float = float(cfg["step_dur"])
 	var wave: String = String(cfg["wave"])
@@ -487,7 +488,7 @@ static func synth_bgm_wav(era_key: String) -> AudioStreamWAV:
 				var drum: float = 0.0
 				if d_ch == "k":
 					k_phase = fmod(k_phase + float(kit["kick_hz"]) * (1.0 - float(kit["kick_drop"]) * frac) * dt, 1.0)
-					drum = sin(TAU * k_phase) * pow(1.0 - frac, 3.0) * 0.42
+					drum = sin(TAU * k_phase) * pow(1.0 - frac, 3.0) * 0.68
 				elif d_ch == "s":
 					drum = (rng.randf_range(-1.0, 1.0) * float(kit["snare_noise"]) + sin(TAU * float(kit["snare_hz"]) * float(i) * dt) * 0.25) * pow(1.0 - frac, 4.0) * 0.36
 				elif d_ch == "h":

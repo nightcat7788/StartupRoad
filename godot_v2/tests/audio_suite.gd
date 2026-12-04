@@ -97,6 +97,49 @@ func _run_static_checks() -> void:
 		# 修它需要重新平衡各声部，属于校准工作。
 		_assert(peak > 1000 and peak <= 24575, "电平 %s: 峰值应在 (1000, 24575] 内（实际 %d）" % [String(era), peak])
 
+	# —— 鼓点落在拍点上：含 k 的 step 低频能量应显著高于不含 k 的 step ——
+	for era in ERAS:
+		var wav: AudioStreamWAV = AudioSynth.synth_bgm_wav(String(era))
+		var pcm: PackedByteArray = wav.data
+		var cfg: Dictionary = AudioSynth.ERA_THEMES[String(era)]
+		var step_frames: int = maxi(1, int(round(22050.0 * float(cfg["step_dur"]))))
+		var kick_e: Array = []
+		var rest_e: Array = []
+		var step_i: int = 0
+		var alpha: float = 0.042
+		for sec_key in AudioSynth.SECTION_ORDER:
+			var drums: String = String((cfg["sections"][sec_key] as Dictionary)["drums"])
+			for s_i in range(16):
+				var e: float = 0.0
+				var base: int = step_i * step_frames
+				var lp: float = 0.0
+				for i in range(step_frames):
+					var x: float = float(pcm.decode_s16((base + i) * 2)) / 32767.0
+					lp = lp + alpha * (x - lp)
+					e += lp * lp
+				if drums.substr(s_i, 1) == "k":
+					kick_e.append(e)
+				else:
+					rest_e.append(e)
+				step_i += 1
+		# 底鼓 step 数必须等于鼓谱里 k 的总数（当前 1980s=8 / 1990s=11 / 2000s=8 / 2020s=4）
+		var expect_k: int = 0
+		for sec_key in AudioSynth.SECTION_ORDER:
+			var d_str: String = String((cfg["sections"][sec_key] as Dictionary)["drums"])
+			for ch_i in range(d_str.length()):
+				if d_str.substr(ch_i, 1) == "k":
+					expect_k += 1
+		_assert(kick_e.size() == expect_k and expect_k >= 4, "鼓点 %s: 底鼓 step 数应等于鼓谱中的 k 数（谱面 %d，实际 %d）" % [String(era), expect_k, kick_e.size()])
+		var avg_k: float = 0.0
+		for v in kick_e:
+			avg_k += float(v)
+		avg_k /= float(maxi(1, kick_e.size()))
+		var avg_r: float = 0.0
+		for v in rest_e:
+			avg_r += float(v)
+		avg_r /= float(maxi(1, rest_e.size()))
+		_assert(avg_k >= avg_r * 2.0, "鼓点 %s: 底鼓 step 低频能量应 ≥ 非底鼓 step 的 2 倍（%.4f vs %.4f）" % [String(era), avg_k, avg_r])
+
 
 func _run_runtime_checks() -> void:
 	# headless 下默认不创建播放器（保持现有行为）
