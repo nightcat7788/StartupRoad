@@ -100,6 +100,15 @@ func _process(_delta: float) -> bool:
 		_assert(gw != null and (gw.offset_bottom - gw.offset_top) >= 90.0, "Guide: 引导卡槽位高度 ≥90px（3 行卡片不溢出压住地图标签）")
 		var gc_sb: StyleBox = gc.get_theme_stylebox("panel")
 		_assert(gc_sb is StyleBoxFlat and (gc_sb as StyleBoxFlat).bg_color.a >= 0.95, "Guide: 引导卡底色不透明度 ≥0.95（地图标签不透字）")
+		# 下面三条锁「效果」而不是只锁数值：槽位顶边、样式身份、底色本身。
+		# 只锁数值的话，把卡片撑大 / 顶到屏幕顶 / 删掉 stylebox override 都不会响。
+		_assert(gw.offset_top >= 70.0, "Guide: 引导卡槽位顶边不低于 y=70（不压顶部 HUD）")
+		_assert(gc.has_theme_stylebox_override("panel"), "Guide: 引导卡保留自定义 panel 样式（未回退到主题默认）")
+		var want_bg: Color = Color(0.067, 0.114, 0.200, 0.97)
+		var got_bg: Color = (gc_sb as StyleBoxFlat).bg_color
+		# Godot 4.3 的 Color 没有 distance_to()，这里手算 RGB 欧氏距离
+		var bg_dist: float = Vector3(got_bg.r - want_bg.r, got_bg.g - want_bg.g, got_bg.b - want_bg.b).length()
+		_assert(bg_dist <= 0.05, "Guide: 引导卡底色仍是深海军蓝（未回退成主题白底）")
 		_completed_steps += 1
 		return false
 
@@ -515,6 +524,17 @@ func _process(_delta: float) -> bool:
 
 	if _step == 29:
 		# 14. lease_only 兜底：占满所有可租楼时，只回地图，绝不把玩家领到自己的楼上
+		# 几何断言放在这里：第 27 步重建的引导卡已经过两帧布局，尺寸是最终值
+		var gc_g: Control = _main.get("_guide_card")
+		# 槽位的像素预算是在「窗口模式」的字体度量下定的；headless 下 SystemFont 拿不到真实垂直度量
+		# （同一行 33px vs 窗口 15px），引导卡在 headless 被撑到 142px、真实游戏里只有 83px。
+		# 所以这里不比较绝对像素，而比较「卡片高度 vs 内容自然高度」：两边用同一套字体度量，
+		# 与运行环境无关；只有把卡片硬撑高（custom_minimum_size=520×200）才会红。
+		var gb_g: Control = _main.get("_guide_box")
+		var sb_g: StyleBox = gc_g.get_theme_stylebox("panel")
+		var content_h: float = gb_g.get_combined_minimum_size().y + sb_g.get_margin(SIDE_TOP) + sb_g.get_margin(SIDE_BOTTOM)
+		_assert(gc_g.size.y <= content_h + 0.5, "Guide: 引导卡高度不超过内容自然高度（没被撑成大黑块压住地图标签行）")
+		_assert(gc_g.get_global_rect().position.y >= 70.0, "Guide: 引导卡实际顶边不低于 y=70（不压顶部 HUD）")
 		var st_l: GameState = _main.get("state")
 		var data_l: DataLoader = _main.get("data")
 		if bool(_main.get("_panels").visible):
