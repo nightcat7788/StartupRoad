@@ -479,7 +479,67 @@ func _process(_delta: float) -> bool:
 		return false
 
 	if _step == 25:
-		_assert(_completed_steps == 12, "P0-1 Step Sentinel: all 12 E2E steps completed without silent skip (%d/12)" % _completed_steps)
+		# 结构占位步：把旧的哨兵块换成普通收尾，真正的断言在 27 / 29，哨兵在 31
+		return false
+
+	if _step == 27:
+		# 13. 引导回退：完成过 4 步后某一步重新变未完成（退租 / 解聘），引导卡必须恢复可点
+		var st_r: GameState = _main.get("state")
+		if bool(_main.get("_panels").visible):
+			_main.get("_panels").call("close_panel", true)
+		var toast_r: Control = _main.get("_toast_panel")
+		if toast_r != null:
+			toast_r.visible = false
+		if not bool(_main.get("_onboarding_done_shown")):
+			# 确保完成反馈卡真的显示过一次，否则测不到粘性隐藏
+			while st_r.owned_sites.size() < 2:
+				st_r.owned_sites.append({"landmark_id": st_r.owned_sites.size(), "name": "测试楼", "mode": "rent", "role": "store", "level": 1, "staff_capacity": 16, "store_capacity": 90, "monthly_rent": 2000})
+			_main.call("_sync_all_views")
+			_main.call("_refresh_guide_card")
+		# 模拟退租：owned_sites 回到 1 座 → 第 4 步重新未完成
+		while st_r.owned_sites.size() > 1:
+			st_r.owned_sites.pop_back()
+		_main.call("_sync_all_views")
+		_main.call("_refresh_guide_card")
+		_assert(bool(_main.get("_guide_card").visible), "Guide: 引导回退后引导卡可见")
+		_assert(bool(_main.get("_guide_box").visible), "Guide: 引导回退后引导内容盒恢复可见")
+		var go_r: Button = _find_button_by_substr(_main, "立即前往")
+		_assert(go_r != null and go_r.is_visible_in_tree(), "Guide: 引导回退后「立即前往」真实可点（在树内可见）")
+		_assert(_main.get("_onboarding_done_card") == null, "Guide: 引导回退后清掉过期的完成反馈卡")
+		# 完成卡的 3 秒到点回调：直接调用它，验证它不会把回退后的引导卡藏掉
+		# （真实运行里它由 tween 在 3 秒后触发，headless 下墙钟不可靠，所以这里显式调用）
+		_main.call("_hide_done_card_if_still_done")
+		_assert(bool(_main.get("_guide_card").visible), "Guide: 完成卡的到点回调不会把回退后的引导卡藏掉")
+		_completed_steps += 1
+		return false
+
+	if _step == 29:
+		# 14. lease_only 兜底：占满所有可租楼时，只回地图，绝不把玩家领到自己的楼上
+		var st_l: GameState = _main.get("state")
+		var data_l: DataLoader = _main.get("data")
+		if bool(_main.get("_panels").visible):
+			_main.get("_panels").call("close_panel", true)
+		st_l.owned_sites.clear()
+		for lm in data_l.landmarks:
+			if not EstateSim.is_landmark_open(lm, st_l.year):
+				continue
+			if not EstateSim.allowed_roles_for_landmark(lm).has("store"):
+				continue
+			if EstateSim.is_vacant_plot(lm):
+				continue
+			st_l.owned_sites.append({"landmark_id": int(lm["id"]), "name": String(lm["name"]), "mode": "rent", "role": "store", "level": 1, "staff_capacity": 16, "store_capacity": 90, "monthly_rent": 2000})
+		_main.call("_sync_all_views")
+		_main.call("_switch_main_view", "office")
+		_main.get("_panels").call("request_map_for_role", "store", true)
+		_assert(String(_main.get("active_view")) == "city", "Guide: 无可租楼时 lease_only 仍切回城市地图")
+		_assert(not bool(_main.get("_panels").visible), "Guide: 无可租楼时不开地标抽屉（绝不落到玩家自己的楼）")
+		var toast_l: Control = _main.get("_toast_panel")
+		_assert(toast_l != null and toast_l.visible, "Guide: 无可租楼时给出地图提示吐司")
+		_completed_steps += 1
+		return false
+
+	if _step == 31:
+		_assert(_completed_steps == 14, "P0-1 Step Sentinel: all 14 E2E steps completed without silent skip (%d/14)" % _completed_steps)
 		print("DEEP_UI_E2E_RESULTS: passed=%d failed=%d" % [_passed, _failed])
 		print("[SUITE_COMPLETE]")
 		quit(0 if _failed == 0 else 1)

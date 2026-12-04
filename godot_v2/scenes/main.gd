@@ -1441,6 +1441,13 @@ func _refresh_guide_card() -> void:
 		_show_onboarding_done_card()
 		return
 
+	# 引导回退（退租 / 解聘后某一步重新变成未完成）：内容盒必须恢复可见，并清掉已过期的完成反馈卡，
+	# 否则引导卡会显示出来却是空的、「立即前往」点不到。
+	_guide_box.visible = true
+	if _onboarding_done_card != null and is_instance_valid(_onboarding_done_card):
+		_onboarding_done_card.queue_free()
+		_onboarding_done_card = null
+
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	_guide_box.add_child(row)
@@ -1502,7 +1509,12 @@ func _show_onboarding_done_card() -> void:
 	_guide_card.visible = true
 	var tw: Tween = create_tween()
 	tw.tween_interval(3.0)
-	tw.tween_callback(func() -> void:
-		_onboarding_done_hidden = true
+	tw.tween_callback(_hide_done_card_if_still_done)
+
+
+func _hide_done_card_if_still_done() -> void:
+	# 完成反馈卡的 3 秒窗口到点：只有在仍然「4 步全部完成」时才把引导卡藏掉。
+	# 若这期间发生了引导回退（退租 / 解聘），引导卡必须留着，否则「立即前往」又点不到。
+	_onboarding_done_hidden = true
+	if state != null and GuideSteps.next_step(state).is_empty():
 		_guide_card.visible = false
-	)
