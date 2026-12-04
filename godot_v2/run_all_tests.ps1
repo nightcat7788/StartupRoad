@@ -16,7 +16,8 @@ $suites = @(
     @{ Name = 'run_tests';      Script = 'res://tests/run_tests.gd';      Timeout = $TimeoutSec },
     @{ Name = 'deep_qa_suite';  Script = 'res://tests/deep_qa_suite.gd';  Timeout = [Math]::Max($TimeoutSec, 45) },
     @{ Name = 'ui_smoke_test';  Script = 'res://tests/ui_smoke_test.gd';  Timeout = $TimeoutSec },
-    @{ Name = 'deep_ui_e2e';    Script = 'res://tests/deep_ui_e2e.gd';    Timeout = $TimeoutSec }
+    @{ Name = 'deep_ui_e2e';    Script = 'res://tests/deep_ui_e2e.gd';    Timeout = $TimeoutSec },
+    @{ Name = 'audio_suite';    Script = 'res://tests/audio_suite.gd';    Timeout = $TimeoutSec }
 )
 
 $allOk = $true
@@ -40,5 +41,5 @@ foreach ($s in $suites) {
 if (-not $allOk) {
     exit 1
 }
-Write-Host "ALL 4 GODOT V2 TEST SUITES VERIFIED CLEANLY." -ForegroundColor Cyan
+Write-Host "ALL 5 GODOT V2 TEST SUITES VERIFIED CLEANLY." -ForegroundColor Cyan
 exit 0
