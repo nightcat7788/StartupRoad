@@ -517,7 +517,12 @@ func _process(_delta: float) -> bool:
 		_assert(_main.get("_onboarding_done_card") == null, "Guide: 引导回退后清掉过期的完成反馈卡")
 		# 完成卡的 3 秒到点回调：直接调用它，验证它不会把回退后的引导卡藏掉
 		# （真实运行里它由 tween 在 3 秒后触发，headless 下墙钟不可靠，所以这里显式调用）
-		_main.call("_hide_done_card_if_still_done")
+		# 先确认方法还在：直接 call() 一个不存在的方法会抛 SCRIPT ERROR 并中断本步后续断言，
+		# 只剩哨兵一条红、诊断信息全丢（Task 8 评审建议）。
+		var has_hide_done: bool = _main.has_method("_hide_done_card_if_still_done")
+		_assert(has_hide_done, "Guide: main 仍提供 _hide_done_card_if_still_done（完成卡到点回调入口未被删）")
+		if has_hide_done:
+			_main.call("_hide_done_card_if_still_done")
 		_assert(bool(_main.get("_guide_card").visible), "Guide: 完成卡的到点回调不会把回退后的引导卡藏掉")
 		_completed_steps += 1
 		return false
@@ -533,7 +538,15 @@ func _process(_delta: float) -> bool:
 		var gb_g: Control = _main.get("_guide_box")
 		var sb_g: StyleBox = gc_g.get_theme_stylebox("panel")
 		var content_h: float = gb_g.get_combined_minimum_size().y + sb_g.get_margin(SIDE_TOP) + sb_g.get_margin(SIDE_BOTTOM)
-		_assert(gc_g.size.y <= content_h + 0.5, "Guide: 引导卡高度不超过内容自然高度（没被撑成大黑块压住地图标签行）")
+		# 前置：引导卡此刻必须真的可见，否则下面两条几何断言会在「卡片被藏起来」时空洞通过。
+		_assert(gc_g != null and gc_g.visible and gc_g.is_visible_in_tree(), "Guide: 几何断言前引导卡确实可见（避免卡片被藏时空洞通过）")
+		# 内容自然高度里已经含了 padding，所以这一条只挡 custom_minimum_size 型硬撑高，
+		# 挡不住「加大 pad_y 把卡撑高」——那种撑高靠下一条的 padding 预算拦。
+		_assert(gc_g.size.y <= content_h + 0.5, "Guide: 引导卡高度不超过内容自然高度（没有被 custom_minimum_size 硬撑高）")
+		# padding 预算：与字体度量无关，纯查样式盒的上下内边距合计。
+		# 引导卡槽位只有 74→168 共 94px，padding 撑大就会把卡底推下去压住地图顶部标签行。
+		var pad_v: float = sb_g.get_margin(SIDE_TOP) + sb_g.get_margin(SIDE_BOTTOM)
+		_assert(pad_v <= 12.0, "Guide: 引导卡 panel 样式的上下内边距合计 ≤12px（padding 不会把卡撑高压住地图标签）")
 		_assert(gc_g.get_global_rect().position.y >= 70.0, "Guide: 引导卡实际顶边不低于 y=70（不压顶部 HUD）")
 		var st_l: GameState = _main.get("state")
 		var data_l: DataLoader = _main.get("data")
@@ -560,6 +573,7 @@ func _process(_delta: float) -> bool:
 
 	if _step == 31:
 		_assert(_completed_steps == 14, "P0-1 Step Sentinel: all 14 E2E steps completed without silent skip (%d/14)" % _completed_steps)
+		print("DEEP_UI_E2E_SENTINEL: steps=%d/14" % _completed_steps)
 		print("DEEP_UI_E2E_RESULTS: passed=%d failed=%d" % [_passed, _failed])
 		print("[SUITE_COMPLETE]")
 		quit(0 if _failed == 0 else 1)
