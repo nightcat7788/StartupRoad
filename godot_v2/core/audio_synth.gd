@@ -26,6 +26,8 @@ func _audio_enabled() -> bool:
 var _sfx_players: Array = []
 var _sfx_cursor: int = 0
 var _bgm_player: AudioStreamPlayer = null
+var _bgm_player_next: AudioStreamPlayer = null
+var _bgm_fade_tween: Tween = null
 var _bgm_duck_tween: Tween = null
 var _sfx_cache: Dictionary = {}
 var _bgm_cache: Dictionary = {}
@@ -35,6 +37,13 @@ var _sfx_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 # 四段编曲顺序：A(现有主题) → A2(变奏) → B(对比段) → A3(主题回归)
 const SECTION_ORDER: Array = ["A", "A2", "B", "A3"]
+
+# 时代切换交叉淡入时长（秒）
+const BGM_CROSSFADE_SEC: float = 1.2
+
+
+static func fade_gain(t: float) -> float:
+	return clampf(t, 0.0, 1.0)
 
 # 鼓组音色参数（每时代一套；k=底鼓 s=军鼓 h=踩镲）
 const DRUM_KITS: Dictionary = {
@@ -171,6 +180,10 @@ func _ready() -> void:
 	_bgm_player = AudioStreamPlayer.new()
 	_bgm_player.volume_db = _effective_bgm_db()
 	add_child(_bgm_player)
+	# 第二个 player 用于时代切换的交叉淡入（先静音待命）
+	_bgm_player_next = AudioStreamPlayer.new()
+	_bgm_player_next.volume_db = -80.0
+	add_child(_bgm_player_next)
 	# 启动预热全部时代 BGM（后台线程），时代切换时无需等待合成
 	for era_key in ERA_THEMES.keys():
 		_request_bgm_async(String(era_key))
@@ -216,6 +229,15 @@ func _effective_sfx_db(is_hover: bool) -> float:
 
 func set_bgm_volume(v: float) -> void:
 	bgm_volume = clampf(v, 0.0, 1.0)
+	# 打断正在进行的淡入：结束 tween、停掉待命 player，只调整当前 player 的音量
+	if _bgm_fade_tween != null and _bgm_fade_tween.is_valid():
+		_bgm_fade_tween.kill()
+		# kill() 不会让 is_valid() 变 false，必须显式置空，否则 _duck_bgm() 会永久跳过 duck
+		_bgm_fade_tween = null
+		# 淡入被打断：清掉已加载标记，让下一次同步重新淡入当前时代曲目
+		_loaded_bgm_era = ""
+	if _bgm_player_next != null:
+		_bgm_player_next.stop()
 	if _bgm_player != null:
 		_bgm_player.volume_db = _effective_bgm_db()
 	if DisplayServer.get_name() != "headless":
@@ -265,9 +287,15 @@ func _shutdown_audio() -> void:
 	_bgm_tasks.clear()
 	if _bgm_duck_tween != null and _bgm_duck_tween.is_valid():
 		_bgm_duck_tween.kill()
+	if _bgm_fade_tween != null and _bgm_fade_tween.is_valid():
+		_bgm_fade_tween.kill()
+		_bgm_fade_tween = null
 	if _bgm_player != null:
 		_bgm_player.stop()
 		_bgm_player.stream = null
+	if _bgm_player_next != null:
+		_bgm_player_next.stop()
+		_bgm_player_next.stream = null
 	for sp in _sfx_players:
 		var p: AudioStreamPlayer = sp
 		if p != null:
@@ -297,7 +325,11 @@ func toggle_sfx() -> bool:
 
 func toggle_bgm() -> bool:
 	bgm_muted = not bgm_muted
-	_sync_bgm_playback()
+	if bgm_muted:
+		# 静音分支：两个 BGM player 都停，并 kill 淡入 tween
+		_stop_bgm_players()
+	else:
+		_sync_bgm_playback()
 	if DisplayServer.get_name() != "headless":
 		save_settings()
 	return bgm_muted
@@ -325,6 +357,9 @@ func play_sfx(kind: String) -> void:
 
 
 func _duck_bgm() -> void:
+	# 淡入进行中不 duck：避免与淡入 tween 抢 volume_db
+	if _bgm_fade_tween != null and _bgm_fade_tween.is_valid():
+		return
 	if _bgm_player == null or not _bgm_player.playing:
 		return
 	if _bgm_duck_tween != null and _bgm_duck_tween.is_valid():
@@ -343,10 +378,10 @@ func _has_audio_device() -> bool:
 
 
 # 仅在有真实音频设备时才启动 BGM 播放（headless 下为空操作，只挂流、不出声）。
-func _bgm_play_if_device() -> void:
-	if _bgm_player == null or not _has_audio_device():
+func _bgm_play_if_device(p: AudioStreamPlayer) -> void:
+	if p == null or not _has_audio_device():
 		return
-	_bgm_player.play()
+	p.play()
 
 
 # 仅在有真实音频设备时才启动音效播放（headless 下为空操作，只挂流、不出声）。
@@ -360,18 +395,56 @@ func _sync_bgm_playback(force_switch: bool = false) -> void:
 	if not _audio_enabled() or _bgm_player == null or _shutting_down:
 		return
 	if muted or bgm_muted:
-		if _bgm_player.playing:
-			_bgm_player.stop()
+		_stop_bgm_players()
 		return
 	if force_switch or _bgm_player.stream == null or _loaded_bgm_era != current_era:
 		if _bgm_cache.has(current_era):
-			_bgm_player.stream = _bgm_cache[current_era]
-			_loaded_bgm_era = current_era
-			_bgm_play_if_device()
+			_crossfade_to(current_era)
 		else:
 			_request_bgm_async(current_era)
 	elif not _bgm_player.playing:
-		_bgm_play_if_device()
+		_bgm_play_if_device(_bgm_player)
+
+
+# 时代切换的交叉淡入：用第二个 player 淡入新曲、当前曲淡出，完成后交换引用
+func _crossfade_to(era_key: String) -> void:
+	# 用第二个 player 淡入新曲、当前曲淡出，完成后交换引用
+	if _bgm_player == null or _bgm_player_next == null or not _bgm_cache.has(era_key):
+		return
+	if _bgm_fade_tween != null and _bgm_fade_tween.is_valid():
+		_bgm_fade_tween.kill()
+	if _bgm_duck_tween != null and _bgm_duck_tween.is_valid():
+		_bgm_duck_tween.kill()
+	var target_db: float = _effective_bgm_db()
+	_bgm_player_next.stream = _bgm_cache[era_key]
+	_bgm_player_next.volume_db = -80.0
+	_bgm_play_if_device(_bgm_player_next)
+	_loaded_bgm_era = era_key
+	_bgm_fade_tween = create_tween().set_parallel(true)
+	_bgm_fade_tween.tween_property(_bgm_player_next, "volume_db", target_db, BGM_CROSSFADE_SEC)
+	_bgm_fade_tween.tween_property(_bgm_player, "volume_db", -80.0, BGM_CROSSFADE_SEC)
+	_bgm_fade_tween.chain().tween_callback(func() -> void:
+		_bgm_player.stop()
+		_bgm_player.stream = null
+		var tmp: AudioStreamPlayer = _bgm_player
+		_bgm_player = _bgm_player_next
+		_bgm_player_next = tmp
+		_bgm_player.volume_db = _effective_bgm_db()
+	)
+
+
+# 停止两个 BGM player 并结束淡入 tween（静音 / 打断淡入时统一走这里）
+func _stop_bgm_players() -> void:
+	if _bgm_fade_tween != null and _bgm_fade_tween.is_valid():
+		_bgm_fade_tween.kill()
+		# kill() 不会让 is_valid() 变 false，必须显式置空，否则 _duck_bgm() 会永久跳过 duck
+		_bgm_fade_tween = null
+		# 淡入被打断：清掉已加载标记，让解静音后的同步重新淡入当前时代曲目
+		_loaded_bgm_era = ""
+	if _bgm_player != null:
+		_bgm_player.stop()
+	if _bgm_player_next != null:
+		_bgm_player_next.stop()
 
 
 func _request_bgm_async(era_key: String) -> void:
@@ -394,9 +467,7 @@ func _on_bgm_ready(era_key: String, wav: AudioStreamWAV) -> void:
 		return
 	_bgm_cache[era_key] = wav
 	if not muted and not bgm_muted and _bgm_player != null and current_era == era_key and _loaded_bgm_era != era_key:
-		_bgm_player.stream = wav
-		_loaded_bgm_era = era_key
-		_bgm_play_if_device()
+		_crossfade_to(era_key)
 
 
 func _get_sfx_wav(kind: String) -> AudioStreamWAV:

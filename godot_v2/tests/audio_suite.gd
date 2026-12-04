@@ -10,7 +10,7 @@ var _passed: int = 0
 var _failed: int = 0
 var _step: int = 0
 var _audio: AudioSynth = null
-var _waited: int = 0
+var _prewarm_t0: int = 0
 
 
 func _assert(cond: bool, label: String) -> void:
@@ -147,6 +147,21 @@ func _run_runtime_checks() -> void:
 	for era in ERAS:
 		_assert(cache.has(String(era)), "预热: 缓存应含 %s" % String(era))
 	_assert(_audio.get("_bgm_player") != null, "预热: 主 BGM player 应已创建")
+	_assert(_audio.get("_bgm_player_next") != null, "淡入: 第二个 BGM player 应已创建")
+
+	# —— 交叉淡入 ——
+	_assert(absf(AudioSynth.BGM_CROSSFADE_SEC - 1.2) < 0.001, "淡入: 时长应为 1.2 秒")
+	_assert(absf(AudioSynth.fade_gain(0.0)) < 0.001, "淡入: t=0 增益应为 0")
+	_assert(absf(AudioSynth.fade_gain(1.0) - 1.0) < 0.001, "淡入: t=1 增益应为 1")
+	var mono_ok: bool = true
+	for i in range(1, 20):
+		if AudioSynth.fade_gain(float(i) / 20.0) < AudioSynth.fade_gain(float(i - 1) / 20.0):
+			mono_ok = false
+	_assert(mono_ok, "淡入: 增益曲线必须单调递增")
+	_audio.set_era_year(1984)
+	_audio.set_era_year(1995)
+	_assert(_audio.current_era == "1990s", "淡入: 1995 应切到 1990s")
+	_assert(_audio.get("_bgm_fade_tween") != null, "淡入: 切换后应存在淡入 tween")
 
 
 func _finish() -> void:
@@ -164,15 +179,16 @@ func _process(_delta: float) -> bool:
 		_audio = AudioSynth.new()
 		_audio.allow_headless_audio = true
 		root.add_child(_audio)
+		_prewarm_t0 = Time.get_ticks_msec()
 		return false
-	_waited += 1
 	var cache: Dictionary = _audio.get("_bgm_cache")
 	if cache.size() >= 4:
 		_run_runtime_checks()
 		_finish()
 		return true
-	if _waited > 600:
-		_assert(false, "预热: 600 帧内未完成 4 个时代 BGM 合成")
+	# 墙钟期限而非帧数：帧率随机器负载波动，帧数上限会在负载高时假失败
+	if Time.get_ticks_msec() - _prewarm_t0 > 15000:
+		_assert(false, "预热: 15 秒内未完成 4 个时代 BGM 合成")
 		_finish()
 		return true
 	return false
