@@ -16,6 +16,21 @@ var data: DataLoader = null
 var state: GameState = null
 var audio: AudioSynth = null
 
+var _guide_goal_label: String = ""
+var _guide_goal_panel: String = ""
+var _guide_target_key: String = ""
+var _guide_pulsed_key: String = ""
+
+
+func set_guide_goal(label: String, panel_id: String, target_key: String) -> void:
+	_guide_goal_label = label
+	_guide_goal_panel = panel_id
+	_guide_target_key = target_key
+
+
+func request_map_for_role(role: String, lease_only: bool = false) -> void:
+	pass
+
 var _backdrop: ColorRect = null
 var _modal_center: CenterContainer = null
 var _modal_card: PanelContainer = null

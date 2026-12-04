@@ -1416,19 +1416,12 @@ func _refresh_guide_card() -> void:
 	if (_panels != null and _panels.visible) or (_toast_panel != null and _toast_panel.visible):
 		_guide_card.visible = false
 		return
-	var steps: Array = [
-		{"done": state.staff.size() >= 1, "label": "招募首位研发/销售人才（招募研发员即开启研发中心）", "panel": "talent"},
-		{"done": state.agencies.size() >= 1, "label": "去卖场签约首款 1984 代理爆款攒第一桶金", "panel": "market"},
-		{"done": (state.active_projects.size() + state.own_products.size()) >= 1, "label": "立项首款自主研发软硬件新品", "panel": "research" if ProgressionSim.is_unlocked(state, "research") else "talent"},
-		{"done": state.owned_sites.size() >= 2, "label": "在中关村大地图扩租第 2 座地标楼", "panel": "estate"},
-	]
-	var done_cnt: int = 0
-	var next_step: Dictionary = {}
-	for st in steps:
-		if bool(st["done"]):
-			done_cnt += 1
-		elif next_step.is_empty():
-			next_step = st
+	if state == null:
+		_guide_card.visible = false
+		return
+	var next_step: Dictionary = GuideSteps.next_step(state)
+	if _panels != null:
+		_panels.set_guide_goal(String(next_step.get("label", "")), String(next_step.get("panel", "")), String(next_step.get("target_key", "")))
 	_guide_card.visible = not next_step.is_empty()
 	if next_step.is_empty():
 		return
@@ -1436,13 +1429,30 @@ func _refresh_guide_card() -> void:
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	_guide_box.add_child(row)
-	row.add_child(UiWidgets.make_badge("起步进度 %d/4" % done_cnt, Color(0.85, 0.61, 0.17, 0.25), ThemeFactory.COL_GOLD_LIGHT))
-	row.add_child(UiWidgets.make_label("下一步建议：%s" % String(next_step["label"]), 12, Color("#F1F5F9"), true))
+	row.add_child(UiWidgets.make_badge("起步进度 %d/4" % GuideSteps.done_count(state), Color(0.85, 0.61, 0.17, 0.25), ThemeFactory.COL_GOLD_LIGHT))
+	row.add_child(UiWidgets.make_label("下一步：%s" % String(next_step["label"]), 12, Color("#F1F5F9"), true))
 	var go_b: Button = Button.new()
 	go_b.text = "立即前往 →"
 	go_b.custom_minimum_size = Vector2(94, 26)
 	ThemeFactory.style_accent_button(go_b, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER, Color.WHITE, 12)
 	UiWidgets.attach_button_juice(go_b)
+	var g_mode: String = String(next_step["goto"])
 	var p_open: String = String(next_step["panel"])
-	go_b.pressed.connect(func() -> void: _open_ui_panel(p_open))
+	var p_arg: int = int(next_step["panel_arg"])
+	go_b.pressed.connect(func() -> void: _guide_goto(g_mode, p_open, p_arg))
 	row.add_child(go_b)
+
+	var why_lbl: Label = UiWidgets.make_label("为什么：%s" % String(next_step["why"]), 11, Color("#CBD5E1"))
+	why_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_guide_box.add_child(why_lbl)
+	var then_lbl: Label = UiWidgets.make_label("做完会怎样：%s" % String(next_step["then"]), 11, Color("#94A3B8"))
+	then_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_guide_box.add_child(then_lbl)
+
+
+func _guide_goto(goto_mode: String, panel_id: String, panel_arg: int) -> void:
+	if goto_mode == "map":
+		if _panels != null:
+			_panels.request_map_for_role("store", true)
+		return
+	_open_ui_panel(panel_id, panel_arg)

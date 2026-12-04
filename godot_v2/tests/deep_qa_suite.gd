@@ -23,6 +23,7 @@ func _init() -> void:
 	_test_save_integrity_and_corruption(data)
 	_test_bankruptcy_and_ending_state_machine(data)
 	_test_rival_ai_newspaper_and_audio_extensions(data)
+	_test_guide_steps(data)
 	_test_all_five_protagonists_43y_and_monte_carlo(data)
 
 	print("DEEP_QA_RESULTS: passed=%d failed=%d" % [_passed, _failed])
@@ -836,3 +837,36 @@ func _run_ai_43y(data: DataLoader, protag_id: String, seed_val: int, mode: Strin
 
 		TurnEngine.advance_month(st, data)
 	return st
+
+
+func _test_guide_steps(data: DataLoader) -> void:
+	var st: GameState = TurnEngine.create_new_game(data, "speculator", "引导测试", 4242)
+	var steps: Array = GuideSteps.steps(st)
+	_assert(steps.size() == 4, "GuideSteps: 4 个起步步骤")
+	for s in steps:
+		var k: String = String(s.get("key", ""))
+		_assert(not String(s.get("why", "")).is_empty(), "GuideSteps: 步骤 %s 必须有 why" % k)
+		_assert(not String(s.get("then", "")).is_empty(), "GuideSteps: 步骤 %s 必须有 then" % k)
+		_assert(not String(s.get("target_key", "")).is_empty(), "GuideSteps: 步骤 %s 必须有 target_key" % k)
+		_assert(not String(s.get("goto", "")).is_empty(), "GuideSteps: 步骤 %s 必须有 goto" % k)
+	_assert(GuideSteps.done_count(st) == 0, "GuideSteps: 开局 0 步完成")
+	var nxt: Dictionary = GuideSteps.next_step(st)
+	_assert(String(nxt.get("key", "")) == "hire", "GuideSteps: 开局下一步是招人")
+	_assert(String(nxt.get("panel", "")) == "talent" and int(nxt.get("panel_arg", -1)) == 1, "GuideSteps: 招人步指向人才市场页签")
+	# 第 3 步：研发中心未解锁时必须改文案并改指人才面板
+	_assert(String(steps[2]["label"]) == "先招一名研发员以开启研发中心", "GuideSteps: 未解锁时第 3 步文案改为先招研发员")
+	_assert(String(steps[2]["panel"]) == "talent", "GuideSteps: 未解锁时第 3 步指向人才面板")
+	ProgressionSim.unlock_feature(st, "research")
+	var steps2: Array = GuideSteps.steps(st)
+	_assert(String(steps2[2]["label"]) == "立项首款自主研发软硬件新品", "GuideSteps: 解锁后第 3 步文案恢复为立项")
+	_assert(String(steps2[2]["panel"]) == "research", "GuideSteps: 解锁后第 3 步指向研发面板")
+	# 第 4 步走地图跳转，目标面板是地标抽屉
+	_assert(String(steps2[3]["goto"]) == "map" and String(steps2[3]["panel"]) == "landmark", "GuideSteps: 第 4 步走地图跳转且目标为地标抽屉")
+	_assert(String(steps2[3]["target_key"]) == "lease_site", "GuideSteps: 第 4 步高亮目标为租入按钮")
+	# 全部完成
+	st.staff.append({"id": 1})
+	st.agencies.append({"pid": 58})
+	st.active_projects.append({"id": 1})
+	st.owned_sites.append({"landmark_id": 0})
+	st.owned_sites.append({"landmark_id": 2})
+	_assert(GuideSteps.done_count(st) == 4 and GuideSteps.next_step(st).is_empty(), "GuideSteps: 4 步完成后 next_step 为空")
