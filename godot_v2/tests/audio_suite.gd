@@ -142,8 +142,11 @@ func _run_static_checks() -> void:
 
 
 func _run_runtime_checks() -> void:
-	# headless 下默认不创建播放器（保持现有行为）
-	_assert(_audio.get("_bgm_player") == null, "headless 默认不应创建 BGM player")
+	var cache: Dictionary = _audio.get("_bgm_cache")
+	_assert(cache.size() == 4, "预热: 4 个时代 BGM 都应已缓存（实际 %d）" % cache.size())
+	for era in ERAS:
+		_assert(cache.has(String(era)), "预热: 缓存应含 %s" % String(era))
+	_assert(_audio.get("_bgm_player") != null, "预热: 主 BGM player 应已创建")
 
 
 func _finish() -> void:
@@ -159,10 +162,17 @@ func _process(_delta: float) -> bool:
 		return false
 	if _step == 2:
 		_audio = AudioSynth.new()
+		_audio.allow_headless_audio = true
 		root.add_child(_audio)
 		return false
-	if _step == 3:
+	_waited += 1
+	var cache: Dictionary = _audio.get("_bgm_cache")
+	if cache.size() >= 4:
 		_run_runtime_checks()
+		_finish()
+		return true
+	if _waited > 600:
+		_assert(false, "预热: 600 帧内未完成 4 个时代 BGM 合成")
 		_finish()
 		return true
 	return false

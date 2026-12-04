@@ -15,6 +15,14 @@ var fullscreen_enabled: bool = false
 var current_era: String = "1980s"
 var _loaded_bgm_era: String = ""
 
+# 测试用：允许在 headless 下创建播放器与合成 BGM（默认关闭，运行时始终走真实音频）
+var allow_headless_audio: bool = false
+
+
+func _audio_enabled() -> bool:
+	return allow_headless_audio or DisplayServer.get_name() != "headless"
+
+
 var _sfx_players: Array = []
 var _sfx_cursor: int = 0
 var _bgm_player: AudioStreamPlayer = null
@@ -150,7 +158,7 @@ const ERA_THEMES: Dictionary = {
 
 
 func _ready() -> void:
-	if DisplayServer.get_name() == "headless":
+	if not _audio_enabled():
 		return
 	load_settings()
 	_sfx_rng.randomize()
@@ -163,6 +171,9 @@ func _ready() -> void:
 	_bgm_player = AudioStreamPlayer.new()
 	_bgm_player.volume_db = _effective_bgm_db()
 	add_child(_bgm_player)
+	# 启动预热全部时代 BGM（后台线程），时代切换时无需等待合成
+	for era_key in ERA_THEMES.keys():
+		_request_bgm_async(String(era_key))
 	_sync_bgm_playback()
 
 
@@ -293,7 +304,7 @@ func toggle_bgm() -> bool:
 
 
 func play_sfx(kind: String) -> void:
-	if muted or sfx_muted or _sfx_players.is_empty() or DisplayServer.get_name() == "headless":
+	if muted or sfx_muted or _sfx_players.is_empty() or not _audio_enabled():
 		return
 	var stream: AudioStreamWAV = _get_sfx_wav(kind)
 	if stream == null:
@@ -324,8 +335,17 @@ func _duck_bgm() -> void:
 	_bgm_duck_tween.tween_property(_bgm_player, "volume_db", _effective_bgm_db(), GameFeelConfig.BGM_DUCK_RESTORE_SEC)
 
 
+# 只有存在真实音频设备时才启动播放：headless 下没有输出设备，play() 创建的
+# AudioStreamPlayback 在进程退出时无法回收（Godot 会打印 "ObjectDB instances leaked" 警告）。
+# headless 测试模式下只挂流、不出声；真实运行时行为不变。
+func _bgm_play() -> void:
+	if _bgm_player == null or DisplayServer.get_name() == "headless":
+		return
+	_bgm_player.play()
+
+
 func _sync_bgm_playback(force_switch: bool = false) -> void:
-	if DisplayServer.get_name() == "headless" or _bgm_player == null or _shutting_down:
+	if not _audio_enabled() or _bgm_player == null or _shutting_down:
 		return
 	if muted or bgm_muted:
 		if _bgm_player.playing:
@@ -335,11 +355,11 @@ func _sync_bgm_playback(force_switch: bool = false) -> void:
 		if _bgm_cache.has(current_era):
 			_bgm_player.stream = _bgm_cache[current_era]
 			_loaded_bgm_era = current_era
-			_bgm_player.play()
+			_bgm_play()
 		else:
 			_request_bgm_async(current_era)
 	elif not _bgm_player.playing:
-		_bgm_player.play()
+		_bgm_play()
 
 
 func _request_bgm_async(era_key: String) -> void:
@@ -364,7 +384,7 @@ func _on_bgm_ready(era_key: String, wav: AudioStreamWAV) -> void:
 	if not muted and not bgm_muted and _bgm_player != null and current_era == era_key and _loaded_bgm_era != era_key:
 		_bgm_player.stream = wav
 		_loaded_bgm_era = era_key
-		_bgm_player.play()
+		_bgm_play()
 
 
 func _get_sfx_wav(kind: String) -> AudioStreamWAV:
