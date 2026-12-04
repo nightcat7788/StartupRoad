@@ -20,6 +20,29 @@ func _save_shot(fname: String) -> void:
 		img.save_png(out_dir.path_join(fname))
 
 
+func _find_button_by_substr(root_node: Node, substr: String) -> Button:
+	if root_node is Button:
+		var b: Button = root_node
+		if b.visible and not b.disabled and b.text.find(substr) != -1:
+			return b
+	for ch in root_node.get_children():
+		var found: Button = _find_button_by_substr(ch, substr)
+		if found != null:
+			return found
+	return null
+
+
+func _freeze_pulse_at_peak(b: Button) -> void:
+	# 把引导脉冲定格在峰值（1.06 倍，锚点在正中）：截图要稳定看到脉冲痕迹，不受机器帧率影响
+	if b == null or not b.has_meta("guide_pulse_tween"):
+		return
+	var tw: Tween = b.get_meta("guide_pulse_tween")
+	if not tw.is_running():
+		return
+	tw.pause()
+	b.scale = Vector2(1.06, 1.06)
+
+
 func _process(_delta: float) -> bool:
 	_frame += 1
 	if _frame == 1:
@@ -30,6 +53,24 @@ func _process(_delta: float) -> bool:
 		_save_shot("01_start.png")
 		_main.call("_select_protagonist", "speculator")
 		_main.call("_on_start_new_game")
+	elif _frame == 7:
+		# 01b 开局引导卡三段式（先隐藏开场 toast，否则引导卡按互斥规则不可见）
+		# 注：截图取的是上一帧的渲染结果，所以状态要提前一帧布置
+		var tp: Control = _main.get("_toast_panel")
+		if tp != null:
+			tp.visible = false
+		_main.call("_refresh_guide_card")
+	elif _frame == 8:
+		_save_shot("01b_guide_card.png")
+	elif _frame == 10:
+		_main.call("_open_ui_panel", "talent", 1)
+	elif _frame == 11:
+		# 把引导脉冲定格在峰值，截图才能稳定看到脉冲痕迹（不依赖机器帧率）
+		_freeze_pulse_at_peak(_find_button_by_substr(_main.get("_panels"), "招入研发"))
+	elif _frame == 12:
+		# 01c 面板顶部「当前目标」细条 + 目标按钮脉冲高亮
+		_save_shot("01c_guide_goal_strip.png")
+		_main.get("_panels").call("close_panel", true)
 	elif _frame == 14:
 		# 02 抓取最纯粹的 1984-01 清爽起步大地图（仅 3 入口 + 银行信贷 + 6 座已竣工老楼 + #9/9）
 		_save_shot("02_city_map.png")
@@ -45,6 +86,12 @@ func _process(_delta: float) -> bool:
 		_main.call("_on_advance_month")
 		_main.get("_city_view").call("set_selected_landmark", 0)
 		_main.call("_open_ui_panel", "landmark", 0)
+	elif _frame == 19:
+		# 租入按钮的引导脉冲同样定格在峰值
+		_freeze_pulse_at_peak(_find_button_by_substr(_main.get("_panels"), "租入"))
+	elif _frame == 20:
+		# 03b 地标抽屉内的「当前目标」细条 + 租入按钮脉冲（第 14 帧已打开 id=0 抽屉）
+		_save_shot("03b_guide_lease_pulse.png")
 	elif _frame == 24:
 		_save_shot("03_city_drawer.png")
 		_main.get("_panels").call("close_panel")
@@ -189,6 +236,22 @@ func _process(_delta: float) -> bool:
 		var cv10: Control = _main.get("_city_view")
 		cv10.set("cam_zoom", 0.56)
 		cv10.call("focus_on_grid", 17.5, 17.5, false)
+	elif _frame == 199:
+		# 24 起步完成反馈卡（强制把 4 步全部置为完成，状态提前一帧布置：截图取上一帧渲染）
+		var st_done: GameState = _main.get("state")
+		if st_done.staff.is_empty():
+			st_done.staff.append({"id": 1, "name": "测试员", "room": "lab", "loyalty": 80, "monthly_salary": 600})
+		if st_done.agencies.is_empty():
+			st_done.agencies.append({"pid": 58, "name": "测试代理", "stock": 10, "months_left": 12, "cost_price": 500, "sell_price": 750, "max_price": 1000, "category_id": 0, "quality": 50})
+		if st_done.active_projects.is_empty() and st_done.own_products.is_empty():
+			st_done.active_projects.append({"id": 1, "name": "测试项目", "category_id": 0, "progress": 10.0, "focus": [4, 3, 3]})
+		while st_done.owned_sites.size() < 2:
+			st_done.owned_sites.append({"landmark_id": st_done.owned_sites.size(), "name": "测试楼", "mode": "rent", "role": "store", "level": 1, "staff_capacity": 16, "store_capacity": 90, "monthly_rent": 2000})
+		_main.set("_onboarding_done_shown", false)
+		_main.call("_refresh_guide_card")
+	elif _frame == 200:
+		_save_shot("24_guide_done_card.png")
+		_main.get("_guide_card").visible = false
 	elif _frame == 206:
 		_save_shot("23_city_map_2022_future.png")
 		print("[PASS] Captured all 23 real OpenGL V2 5-Hub screenshots cleanly.")

@@ -56,6 +56,10 @@ const PRESET_COMPANY_NAMES: Array = [
 var _guide_wrap: CenterContainer = null
 var _guide_card: PanelContainer = null
 var _guide_box: VBoxContainer = null
+var _onboarding_done_shown: bool = false
+var _onboarding_done_hidden: bool = false
+var _onboarding_done_card: PanelContainer = null
+var _guide_first_pulse_done: bool = false
 var _toast_panel: PanelContainer = null
 var _toast_lbl: Label = null
 var _toast_timer: float = 0.0
@@ -791,6 +795,7 @@ func _build_game_layer() -> void:
 	_game_layer.add_child(_guide_wrap)
 
 	_guide_card = PanelContainer.new()
+	_guide_card.custom_minimum_size = Vector2(520, 0)
 	_guide_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.88), ThemeFactory.COL_HUD_GOLD_BORDER, 18, 1, 14, 5, 8))
 	_guide_wrap.add_child(_guide_card)
 
@@ -1425,7 +1430,15 @@ func _refresh_guide_card() -> void:
 		_guide_card.visible = false
 		return
 	_guide_card.visible = not next_step.is_empty()
+	if not _guide_first_pulse_done and not next_step.is_empty():
+		_guide_first_pulse_done = true
+		# 引导卡刚入树时容器还没布局，锚点要等一次布局后再定，否则放大从左上角生长
+		UiWidgets.set_center_pivot(_guide_card)
+		var ptw: Tween = create_tween()
+		ptw.tween_property(_guide_card, "scale", Vector2(1.05, 1.05), 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		ptw.tween_property(_guide_card, "scale", Vector2.ONE, 0.26).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	if next_step.is_empty():
+		_show_onboarding_done_card()
 		return
 
 	var row: HBoxContainer = HBoxContainer.new()
@@ -1458,3 +1471,38 @@ func _guide_goto(goto_mode: String, panel_id: String, panel_arg: int) -> void:
 			_panels.request_map_for_role("store", true)
 		return
 	_open_ui_panel(panel_id, panel_arg)
+
+
+func _show_onboarding_done_card() -> void:
+	# 4 步全部完成后的一次性反馈：确认起步完成，并预告下一个强制弹窗，避免新手被突然打断
+	if _onboarding_done_shown:
+		# 已经显示过：3 秒展示窗口内的刷新不该把反馈卡重新藏回去（过了窗口就不再显示）
+		if not _onboarding_done_hidden:
+			_guide_card.visible = true
+		return
+	_onboarding_done_shown = true
+	_onboarding_done_hidden = false
+	if _onboarding_done_card != null and is_instance_valid(_onboarding_done_card):
+		_onboarding_done_card.queue_free()
+	var box: PanelContainer = PanelContainer.new()
+	box.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.92), ThemeFactory.COL_HUD_GOLD_BORDER, 14, 1, 14, 8))
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 4)
+	box.add_child(vb)
+	vb.add_child(UiWidgets.make_label("✓ 起步完成", 14, ThemeFactory.COL_GOLD_LIGHT, true))
+	var hint: Label = UiWidgets.make_label("1984 年 4 月会有一次时代事件弹窗，需要你二选一。", 12, Color("#CBD5E1"))
+	# 这里刻意不开启 autowrap：控件刚建好时宽度还是 0，自动换行会把最小高度算成几十行，
+	# 把完成反馈卡拉成一个巨大的空盒子（一行文案放得下 520px 宽的引导卡）
+	vb.add_child(hint)
+	# 完成反馈卡挂在引导卡上而不是引导内容盒里：引导内容每次刷新都会重建，
+	# 挂进去会被一起清掉，反馈卡就一闪而过。
+	_guide_card.add_child(box)
+	_onboarding_done_card = box
+	_guide_box.visible = false
+	_guide_card.visible = true
+	var tw: Tween = create_tween()
+	tw.tween_interval(3.0)
+	tw.tween_callback(func() -> void:
+		_onboarding_done_hidden = true
+		_guide_card.visible = false
+	)

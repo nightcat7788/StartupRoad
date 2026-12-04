@@ -1,6 +1,42 @@
 class_name UiWidgets
 extends RefCounted
 
+# 缩放动画句柄挂在控件的 meta 上：Godot 不会自动取消上一个 tween，
+# 引导脉冲与按钮自身的悬停/按压动画会互相覆盖，所以起新动画前先杀掉上一个。
+const SCALE_TWEEN_META: String = "ui_scale_tween"
+
+
+static func _kill_scale_tween(b: Control) -> void:
+	if not b.has_meta(SCALE_TWEEN_META):
+		return
+	var prev: Variant = b.get_meta(SCALE_TWEEN_META)
+	if prev is Tween:
+		var ptw: Tween = prev
+		if ptw.is_valid():
+			ptw.kill()
+	b.remove_meta(SCALE_TWEEN_META)
+
+
+static func _start_scale_tween(b: Control) -> Tween:
+	# 起新缩放动画前先杀掉上一个，避免两个 tween 同时写 scale 互相打架
+	_kill_scale_tween(b)
+	var tw: Tween = b.create_tween()
+	b.set_meta(SCALE_TWEEN_META, tw)
+	return tw
+
+
+static func set_center_pivot(c: Control) -> void:
+	# 缩放动画的锚点要落在控件正中；控件刚入树时容器还没布局（size 为 0），
+	# 这时定锚点会让缩放朝右下方生长，所以等布局（resized 回调）后再定，
+	# 并且后续尺寸变化时继续跟随，避免锚点停在旧尺寸的正中。
+	if c.size.x > 0.0 and c.size.y > 0.0:
+		c.pivot_offset = c.size * 0.5
+		return
+	c.resized.connect(func() -> void:
+		if is_instance_valid(c):
+			c.pivot_offset = c.size * 0.5
+	)
+
 
 static func make_label(text: String, size: int = 14, col: Color = ThemeFactory.COL_TEXT, bold: bool = false) -> Label:
 	var l: Label = Label.new()
@@ -62,23 +98,26 @@ static func attach_button_juice(b: Button) -> void:
 		if b.disabled:
 			return
 		b.pivot_offset = b.size * 0.5
-		var tw: Tween = b.create_tween()
+		var tw: Tween = _start_scale_tween(b)
 		tw.tween_property(b, "scale", Vector2(GameFeelConfig.BUTTON_HOVER_SCALE, GameFeelConfig.BUTTON_HOVER_SCALE), 0.09).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	)
 	b.mouse_exited.connect(func() -> void:
 		b.pivot_offset = b.size * 0.5
-		var tw: Tween = b.create_tween()
+		var tw: Tween = _start_scale_tween(b)
 		tw.tween_property(b, "scale", Vector2.ONE, 0.10).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	)
 	b.button_down.connect(func() -> void:
 		if b.disabled:
 			return
 		b.pivot_offset = b.size * 0.5
+		# 按压是直接写 scale，先杀掉还在跑的缩放动画（引导脉冲/悬停），
+		# 否则 Godot 不会取消旧 tween，按压动画会被脉冲动画覆盖回去
+		_kill_scale_tween(b)
 		b.scale = Vector2(GameFeelConfig.BUTTON_PRESS_SCALE, GameFeelConfig.BUTTON_PRESS_SCALE)
 	)
 	b.button_up.connect(func() -> void:
 		b.pivot_offset = b.size * 0.5
-		var tw: Tween = b.create_tween()
+		var tw: Tween = _start_scale_tween(b)
 		tw.tween_property(b, "scale", Vector2.ONE, 0.11).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	)
 
@@ -86,8 +125,12 @@ static func attach_button_juice(b: Button) -> void:
 static func pulse_highlight(b: Button) -> void:
 	# 引导目标按钮的一次性脉冲：打 meta 供测试断言，再做两次缩放脉冲把视线拉过去
 	b.set_meta("guide_pulsed", true)
-	b.pivot_offset = b.size * 0.5
-	var tw: Tween = b.create_tween()
+	# 脉冲计数与 tween 句柄：测试要能区分「脉冲真的在动」与「只打了个标记」
+	b.set_meta("guide_pulse_count", int(b.get_meta("guide_pulse_count", 0)) + 1)
+	# 锚点等一次布局后再定（控件入树前 size 为 0，此时定锚点会停在左上角）
+	set_center_pivot(b)
+	var tw: Tween = _start_scale_tween(b)
+	b.set_meta("guide_pulse_tween", tw)
 	tw.tween_property(b, "scale", Vector2(1.06, 1.06), 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tw.tween_property(b, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	tw.tween_property(b, "scale", Vector2(1.06, 1.06), 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)

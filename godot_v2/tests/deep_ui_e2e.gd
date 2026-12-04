@@ -5,6 +5,7 @@ var _completed_steps: int = 0
 var _main: Control = null
 var _passed: int = 0
 var _failed: int = 0
+var _pulse_probe: Button = null
 
 
 func _assert(cond: bool, label: String) -> void:
@@ -45,6 +46,35 @@ func _find_node_with_meta(root_node: Node, meta_key: String) -> Node:
 	return null
 
 
+func _find_label_by_substr(root_node: Node, substr: String) -> Label:
+	if root_node is Label:
+		var l: Label = root_node
+		if l.visible and l.text.find(substr) != -1:
+			return l
+	for ch in root_node.get_children():
+		var found: Label = _find_label_by_substr(ch, substr)
+		if found != null:
+			return found
+	return null
+
+
+func _pulse_is_alive(b: Button) -> bool:
+	# 引导脉冲必须真的在缩放：手动推进脉冲 tween，观察 scale 偏离 1.0。
+	# 只检查 has_meta("guide_pulsed") 是查不出死动画的（把 tween 行删掉照样通过）。
+	if b == null:
+		return false
+	if not b.has_meta("guide_pulse_tween"):
+		return false
+	var tw: Variant = b.get_meta("guide_pulse_tween")
+	if not (tw is Tween):
+		return false
+	var tween_ref: Tween = tw
+	if not tween_ref.is_running():
+		return false
+	tween_ref.custom_step(0.08)
+	return b.scale.x > 1.01
+
+
 func _process(_delta: float) -> bool:
 	_step += 1
 	if _step == 1:
@@ -64,6 +94,8 @@ func _process(_delta: float) -> bool:
 			start_btn.pressed.emit()
 		var st: GameState = _main.get("state")
 		_assert(st != null and st.protagonist_id == "heir" and st.cash == 200000, "Start screen: heir start initializes ¥200,000")
+		var gc: Control = _main.get("_guide_card")
+		_assert(gc != null and gc.custom_minimum_size.x >= 520.0, "Guide: 引导卡最小宽度 ≥520（放大以便首屏聚焦）")
 		_completed_steps += 1
 		return false
 
@@ -80,6 +112,14 @@ func _process(_delta: float) -> bool:
 		var hire_b: Button = _find_button_by_substr(_main.get("_panels"), "招入研发")
 		_assert(hire_b != null, "Talent modal: find '招入研发' button")
 		_assert(hire_b != null and hire_b.has_meta("guide_pulsed"), "Guide: 招人目标按钮被脉冲高亮")
+		_assert(hire_b != null and int(hire_b.get_meta("guide_pulse_count", 0)) == 1, "Guide: 招人目标按钮只脉冲一次")
+		_assert(_pulse_is_alive(hire_b), "Guide: 招人目标按钮的脉冲真的在缩放（不是只打个标记的死动画）")
+		# 脉冲锚点探针：按钮刚入树时容器还没布局，锚点要等一次布局后才落在正中
+		if _pulse_probe == null:
+			_pulse_probe = Button.new()
+			_pulse_probe.custom_minimum_size = Vector2(160, 30)
+			_main.get("_guide_wrap").add_child(_pulse_probe)
+			UiWidgets.pulse_highlight(_pulse_probe)
 		if hire_b != null:
 			hire_b.pressed.emit()
 		var st: GameState = _main.get("state")
@@ -94,13 +134,23 @@ func _process(_delta: float) -> bool:
 
 	if _step == 7:
 		# 3. 代理订单面板：切换货架 Tab 并点击真实签约按钮
+		# 脉冲锚点探针此时已完成一次布局：锚点必须落在按钮正中，不能停在左上角
+		_assert(_pulse_probe != null and is_instance_valid(_pulse_probe) and _pulse_probe.size.x > 0.0 and _pulse_probe.pivot_offset.is_equal_approx(_pulse_probe.size * 0.5), "Guide: 脉冲缩放锚点在按钮正中（不是左上角）")
+		if _pulse_probe != null and is_instance_valid(_pulse_probe):
+			_pulse_probe.queue_free()
+			_pulse_probe = null
 		_main.call("_open_ui_panel", "market")
+		# 第 2 步目标是「代理签约」：打开时代货架时签约按钮应被脉冲高亮
+		var sign_first: Button = _find_button_by_substr(_main.get("_panels"), "签约+首进")
+		_assert(sign_first != null and sign_first.has_meta("guide_pulsed"), "Guide: 代理签约目标按钮被脉冲高亮")
+		_assert(sign_first != null and int(sign_first.get_meta("guide_pulse_count", 0)) == 1, "Guide: 代理签约目标按钮只脉冲一次")
 		var tab_cat: Button = _find_button_by_substr(_main.get("_panels"), "时代货架")
 		_assert(tab_cat != null, "Market modal: find catalog tab button")
 		if tab_cat != null:
 			tab_cat.pressed.emit()
 		var sign_b: Button = _find_button_by_substr(_main.get("_panels"), "签约+首进")
 		_assert(sign_b != null, "Market catalog: find '签约+首进' button")
+		_assert(sign_b != null and not sign_b.has_meta("guide_pulsed"), "Guide: 同一次打开内重渲染不再脉冲")
 		if sign_b != null:
 			sign_b.pressed.emit()
 		var st: GameState = _main.get("state")
@@ -114,7 +164,14 @@ func _process(_delta: float) -> bool:
 		_main.call("_open_ui_panel", "research")
 		var launch_b: Button = _find_button_by_substr(_main.get("_panels"), "立项启动研发")
 		_assert(launch_b != null, "Research modal: find '立项启动研发' button")
+		_assert(launch_b != null and launch_b.has_meta("guide_pulsed"), "Guide: 立项启动目标按钮被脉冲高亮")
+		_assert(launch_b != null and int(launch_b.get_meta("guide_pulse_count", 0)) == 1, "Guide: 立项启动目标按钮只脉冲一次")
 		if launch_b != null:
+			# 悬停/按压动画必须先杀掉引导脉冲 tween，否则两个 tween 同时写 scale，按压动画会被覆盖
+			var pulse_tw: Tween = launch_b.get_meta("guide_pulse_tween")
+			_assert(pulse_tw.is_running(), "Guide: 引导脉冲 tween 在运行中")
+			launch_b.mouse_entered.emit()
+			_assert(not pulse_tw.is_running(), "Guide: 悬停动画会取消引导脉冲 tween（不再互相覆盖）")
 			launch_b.pressed.emit()
 		var st: GameState = _main.get("state")
 		_assert(st.active_projects.size() == 1, "Research modal: clicking launch creates 1 active R&D project")
@@ -183,6 +240,8 @@ func _process(_delta: float) -> bool:
 		_assert(drawer_strip != null, "Guide: 地标抽屉顶部渲染「当前目标」细条")
 		var lease_b: Button = _find_button_by_substr(_main.get("_panels"), "租入")
 		_assert(lease_b != null, "Landmark drawer: find lease button")
+		_assert(lease_b != null and lease_b.has_meta("guide_pulsed"), "Guide: 租入地标目标按钮被脉冲高亮")
+		_assert(lease_b != null and int(lease_b.get_meta("guide_pulse_count", 0)) == 1, "Guide: 租入地标目标按钮只脉冲一次")
 		if lease_b != null:
 			lease_b.pressed.emit()
 		var st: GameState = _main.get("state")
@@ -354,6 +413,20 @@ func _process(_delta: float) -> bool:
 		var fs_toggle: Button = _find_button_by_substr(_main.get("_panels"), "模式")
 		_assert(bool(_main.get("_panels").visible) and fs_toggle != null, "Release Check: Settings modal opens with fullscreen toggle & controls")
 		_send_key(KEY_ESCAPE)
+
+		# 引导 4 步全部完成后应显示「✓ 起步完成」反馈卡与时代事件预告
+		var st_d: GameState = _main.get("state")
+		st_d.staff.append({"id": 1, "name": "测试员", "room": "lab", "loyalty": 80, "monthly_salary": 600})
+		st_d.agencies.append({"pid": 58, "name": "测试代理", "stock": 10, "months_left": 12, "cost_price": 500, "sell_price": 750, "max_price": 1000, "category_id": 0, "quality": 50})
+		st_d.active_projects.append({"id": 1, "name": "测试项目", "category_id": 0, "progress": 10.0, "focus": [4, 3, 3]})
+		st_d.owned_sites.append({"landmark_id": 2, "name": "华成无线电产业基地", "mode": "rent", "role": "factory", "level": 1, "staff_capacity": 16, "factory_capacity": 480, "monthly_rent": 3000})
+		_main.call("_sync_all_views")
+		_main.call("_refresh_guide_card")
+		var done_lbl: Label = _find_label_by_substr(_main, "起步完成")
+		_assert(done_lbl != null, "Guide: 4 步完成后显示「起步完成」反馈卡")
+		var hint_lbl: Label = _find_label_by_substr(_main, "时代事件弹窗")
+		_assert(hint_lbl != null, "Guide: 完成反馈卡预告下一个时代事件弹窗")
+		_assert(bool(_main.get("_guide_card").visible), "Guide: 完成反馈卡可见")
 
 		_completed_steps += 1
 		_assert(_completed_steps == 11, "P0-1 Step Sentinel: all 11 E2E steps completed without silent skip (%d/11)" % _completed_steps)
