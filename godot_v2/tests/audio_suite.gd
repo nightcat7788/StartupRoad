@@ -41,14 +41,36 @@ func _peak_abs(pcm: PackedByteArray) -> int:
 
 
 func _run_static_checks() -> void:
-	# 旧实现基线：4 个时代都能合成、格式正确，并打印 RMS 供填入 LEGACY_BGM_RMS_DB
-	var audio: AudioSynth = AudioSynth.new()
+	# —— 编曲结构：4 段 × 16 步，A 段与旧主题一致 ——
+	var legacy_a: Dictionary = {
+		"1980s": [261.63, 293.66, 329.63, 392.00, 440.00, 392.00, 329.63, 293.66, 261.63, 329.63, 392.00, 523.25, 440.00, 392.00, 329.63, 261.63],
+		"1990s": [392.00, 440.00, 493.88, 587.33, 659.25, 587.33, 493.88, 440.00, 392.00, 493.88, 587.33, 783.99, 659.25, 587.33, 493.88, 392.00],
+		"2000s": [293.66, 369.99, 440.00, 587.33, 493.88, 440.00, 369.99, 329.63, 293.66, 440.00, 493.88, 587.33, 659.25, 587.33, 440.00, 369.99],
+		"2020s": [440.00, 523.25, 659.25, 783.99, 659.25, 523.25, 493.88, 392.00, 329.63, 440.00, 523.25, 659.25, 587.33, 523.25, 493.88, 440.00],
+	}
 	for era in ERAS:
-		var wav: AudioStreamWAV = audio._build_bgm_wav(String(era))
-		print("LEGACY_RMS_DB %s=%.1f frames=%d" % [String(era), _rms_db(wav.data), wav.data.size() / 2])
-		_assert(wav.mix_rate == 22050 and not wav.stereo, "基线 %s: 应为 22050Hz 单声道" % String(era))
-		_assert(wav.data.size() > 0 and wav.data.size() % 2 == 0, "基线 %s: PCM 长度应非空且为偶数" % String(era))
-	audio.free()
+		var cfg: Dictionary = AudioSynth.ERA_THEMES[String(era)]
+		var secs: Dictionary = cfg.get("sections", {})
+		_assert(secs.size() == 4, "编曲 %s: 必须有 4 个段落" % String(era))
+		for sk in AudioSynth.SECTION_ORDER:
+			_assert(secs.has(sk), "编曲 %s: 缺少段落 %s" % [String(era), String(sk)])
+			if not secs.has(sk):
+				continue
+			var sec: Dictionary = secs[sk]
+			_assert((sec["melody"] as Array).size() == 16, "编曲 %s/%s: melody 必须 16 步" % [String(era), String(sk)])
+			_assert((sec["bass"] as Array).size() == 16, "编曲 %s/%s: bass 必须 16 步" % [String(era), String(sk)])
+			_assert(String(sec["drums"]).length() == 16, "编曲 %s/%s: drums 必须 16 字符" % [String(era), String(sk)])
+		var a_mel: Array = (secs["A"] as Dictionary)["melody"]
+		var same: bool = a_mel.size() == 16
+		for i in range(mini(16, a_mel.size())):
+			if absf(float(a_mel[i]) - float(legacy_a[String(era)][i])) > 0.01:
+				same = false
+		_assert(same, "编曲 %s: A 段必须与旧 16 步主题一致" % String(era))
+		var uniq: Dictionary = {}
+		for sk in AudioSynth.SECTION_ORDER:
+			uniq[str((secs[sk] as Dictionary)["melody"])] = true
+		_assert(uniq.size() >= 3, "编曲 %s: 四段 melody 至少 3 种不同（实际 %d）" % [String(era), uniq.size()])
+		_assert(AudioSynth.DRUM_KITS.has(String(cfg.get("drum_kit", ""))), "编曲 %s: drum_kit 必须在 DRUM_KITS 中" % String(era))
 
 
 func _run_runtime_checks() -> void:

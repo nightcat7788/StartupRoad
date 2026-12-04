@@ -25,31 +25,126 @@ var _bgm_tasks: Dictionary = {}
 var _shutting_down: bool = false
 var _sfx_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
-# 四大时代原创五声/科技旋律循环（Hz）
+# 四段编曲顺序：A(现有主题) → A2(变奏) → B(对比段) → A3(主题回归)
+const SECTION_ORDER: Array = ["A", "A2", "B", "A3"]
+
+# 鼓组音色参数（每时代一套；k=底鼓 s=军鼓 h=踩镲）
+const DRUM_KITS: Dictionary = {
+	"chip":    {"kick_hz": 110.0, "kick_drop": 0.55, "snare_hz": 190.0, "snare_noise": 0.55, "hat_noise": 0.22},
+	"fm":      {"kick_hz": 125.0, "kick_drop": 0.50, "snare_hz": 210.0, "snare_noise": 0.50, "hat_noise": 0.25},
+	"electro": {"kick_hz": 140.0, "kick_drop": 0.45, "snare_hz": 230.0, "snare_noise": 0.45, "hat_noise": 0.28},
+	"ambient": {"kick_hz": 90.0,  "kick_drop": 0.35, "snare_hz": 170.0, "snare_noise": 0.30, "hat_noise": 0.16},
+}
+
+# 四大时代原创编曲（Hz）。drums 每步 1 字符：k=底鼓 s=军鼓 h=踩镲 .=休止
 const ERA_THEMES: Dictionary = {
 	"1980s": {
 		"step_dur": 0.32,
 		"wave": "epiano",
-		"melody": [261.63, 293.66, 329.63, 392.00, 440.00, 392.00, 329.63, 293.66, 261.63, 329.63, 392.00, 523.25, 440.00, 392.00, 329.63, 261.63],
-		"bass": [130.81, 130.81, 164.81, 164.81, 174.61, 174.61, 196.00, 196.00, 130.81, 130.81, 146.83, 146.83, 196.00, 196.00, 130.81, 130.81],
+		"drum_kit": "chip",
+		"sections": {
+			"A": {
+				"melody": [261.63, 293.66, 329.63, 392.00, 440.00, 392.00, 329.63, 293.66, 261.63, 329.63, 392.00, 523.25, 440.00, 392.00, 329.63, 261.63],
+				"bass": [130.81, 130.81, 164.81, 164.81, 174.61, 174.61, 196.00, 196.00, 130.81, 130.81, 146.83, 146.83, 196.00, 196.00, 130.81, 130.81],
+				"drums": "k.h.s.h.k.h.s.h.",
+			},
+			"A2": {
+				"melody": [392.00, 440.00, 523.25, 587.33, 659.25, 587.33, 523.25, 440.00, 392.00, 440.00, 523.25, 659.25, 587.33, 523.25, 440.00, 392.00],
+				"bass": [130.81, 130.81, 164.81, 164.81, 174.61, 174.61, 196.00, 196.00, 130.81, 130.81, 146.83, 146.83, 196.00, 196.00, 130.81, 130.81],
+				"drums": "k.h.s.h.k.h.s.hh",
+			},
+			"B": {
+				"melody": [440.00, 392.00, 329.63, 293.66, 349.23, 329.63, 293.66, 261.63, 392.00, 349.23, 329.63, 293.66, 261.63, 293.66, 329.63, 392.00],
+				"bass": [110.00, 110.00, 110.00, 110.00, 87.31, 87.31, 87.31, 87.31, 98.00, 98.00, 98.00, 98.00, 130.81, 130.81, 130.81, 130.81],
+				"drums": "k.h.s.h.k.h.s.h.",
+			},
+			"A3": {
+				"melody": [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 440.00, 392.00, 329.63, 392.00, 440.00, 523.25, 587.33, 523.25, 440.00, 523.25],
+				"bass": [130.81, 130.81, 164.81, 164.81, 174.61, 174.61, 196.00, 196.00, 130.81, 130.81, 146.83, 146.83, 196.00, 196.00, 130.81, 130.81],
+				"drums": "k.h.s.h.k.h.s.hh",
+			},
+		},
 	},
 	"1990s": {
 		"step_dur": 0.27,
 		"wave": "retro_fm",
-		"melody": [392.00, 440.00, 493.88, 587.33, 659.25, 587.33, 493.88, 440.00, 392.00, 493.88, 587.33, 783.99, 659.25, 587.33, 493.88, 392.00],
-		"bass": [196.00, 196.00, 146.83, 146.83, 164.81, 164.81, 130.81, 146.83, 196.00, 196.00, 146.83, 146.83, 130.81, 146.83, 196.00, 196.00],
+		"drum_kit": "fm",
+		"sections": {
+			"A": {
+				"melody": [392.00, 440.00, 493.88, 587.33, 659.25, 587.33, 493.88, 440.00, 392.00, 493.88, 587.33, 783.99, 659.25, 587.33, 493.88, 392.00],
+				"bass": [196.00, 196.00, 146.83, 146.83, 164.81, 164.81, 130.81, 146.83, 196.00, 196.00, 146.83, 146.83, 130.81, 146.83, 196.00, 196.00],
+				"drums": "k.h.s.h.k.k.s.h.",
+			},
+			"A2": {
+				"melody": [587.33, 659.25, 783.99, 880.00, 987.77, 880.00, 783.99, 659.25, 587.33, 659.25, 783.99, 987.77, 880.00, 783.99, 659.25, 587.33],
+				"bass": [196.00, 196.00, 146.83, 146.83, 164.81, 164.81, 130.81, 146.83, 196.00, 196.00, 146.83, 146.83, 130.81, 146.83, 196.00, 196.00],
+				"drums": "k.h.s.h.k.k.s.hh",
+			},
+			"B": {
+				"melody": [493.88, 587.33, 659.25, 587.33, 440.00, 493.88, 587.33, 493.88, 392.00, 440.00, 493.88, 587.33, 659.25, 587.33, 493.88, 440.00],
+				"bass": [146.83, 146.83, 146.83, 146.83, 110.00, 110.00, 110.00, 110.00, 130.81, 130.81, 130.81, 130.81, 146.83, 146.83, 146.83, 146.83],
+				"drums": "k.h.s.h.k.h.s.h.",
+			},
+			"A3": {
+				"melody": [392.00, 493.88, 587.33, 783.99, 659.25, 587.33, 493.88, 587.33, 783.99, 880.00, 783.99, 659.25, 587.33, 493.88, 440.00, 392.00],
+				"bass": [196.00, 196.00, 146.83, 146.83, 164.81, 164.81, 130.81, 146.83, 196.00, 196.00, 146.83, 146.83, 130.81, 146.83, 196.00, 196.00],
+				"drums": "k.h.s.h.k.k.s.hh",
+			},
+		},
 	},
 	"2000s": {
 		"step_dur": 0.25,
 		"wave": "urban_pulse",
-		"melody": [293.66, 369.99, 440.00, 587.33, 493.88, 440.00, 369.99, 329.63, 293.66, 440.00, 493.88, 587.33, 659.25, 587.33, 440.00, 369.99],
-		"bass": [146.83, 146.83, 110.00, 110.00, 123.47, 123.47, 98.00, 110.00, 146.83, 146.83, 110.00, 110.00, 98.00, 110.00, 146.83, 146.83],
+		"drum_kit": "electro",
+		"sections": {
+			"A": {
+				"melody": [293.66, 369.99, 440.00, 587.33, 493.88, 440.00, 369.99, 329.63, 293.66, 440.00, 493.88, 587.33, 659.25, 587.33, 440.00, 369.99],
+				"bass": [146.83, 146.83, 110.00, 110.00, 123.47, 123.47, 98.00, 110.00, 146.83, 146.83, 110.00, 110.00, 98.00, 110.00, 146.83, 146.83],
+				"drums": "k.h.s.h.k.h.s.hh",
+			},
+			"A2": {
+				"melody": [587.33, 659.25, 739.99, 880.00, 739.99, 659.25, 587.33, 493.88, 587.33, 739.99, 880.00, 987.77, 880.00, 739.99, 659.25, 587.33],
+				"bass": [146.83, 146.83, 110.00, 110.00, 123.47, 123.47, 98.00, 110.00, 146.83, 146.83, 110.00, 110.00, 98.00, 110.00, 146.83, 146.83],
+				"drums": "k.h.s.h.k.h.s.hh",
+			},
+			"B": {
+				"melody": [440.00, 493.88, 587.33, 493.88, 369.99, 440.00, 493.88, 440.00, 329.63, 369.99, 440.00, 587.33, 493.88, 440.00, 369.99, 329.63],
+				"bass": [110.00, 110.00, 110.00, 110.00, 123.47, 123.47, 123.47, 123.47, 98.00, 98.00, 98.00, 98.00, 146.83, 146.83, 146.83, 146.83],
+				"drums": "k.h.s.h.k.h.s.h.",
+			},
+			"A3": {
+				"melody": [293.66, 369.99, 440.00, 587.33, 739.99, 587.33, 493.88, 440.00, 369.99, 440.00, 493.88, 587.33, 739.99, 659.25, 587.33, 440.00],
+				"bass": [146.83, 146.83, 110.00, 110.00, 123.47, 123.47, 98.00, 110.00, 146.83, 146.83, 110.00, 110.00, 98.00, 110.00, 146.83, 146.83],
+				"drums": "k.h.s.h.k.hhs.hh",
+			},
+		},
 	},
 	"2020s": {
 		"step_dur": 0.29,
 		"wave": "ai_ambient",
-		"melody": [440.00, 523.25, 659.25, 783.99, 659.25, 523.25, 493.88, 392.00, 329.63, 440.00, 523.25, 659.25, 587.33, 523.25, 493.88, 440.00],
-		"bass": [110.00, 110.00, 130.81, 130.81, 146.83, 146.83, 164.81, 164.81, 110.00, 110.00, 130.81, 130.81, 98.00, 98.00, 110.00, 110.00],
+		"drum_kit": "ambient",
+		"sections": {
+			"A": {
+				"melody": [440.00, 523.25, 659.25, 783.99, 659.25, 523.25, 493.88, 392.00, 329.63, 440.00, 523.25, 659.25, 587.33, 523.25, 493.88, 440.00],
+				"bass": [110.00, 110.00, 130.81, 130.81, 146.83, 146.83, 164.81, 164.81, 110.00, 110.00, 130.81, 130.81, 98.00, 98.00, 110.00, 110.00],
+				"drums": "k...h...s...h...",
+			},
+			"A2": {
+				"melody": [659.25, 783.99, 880.00, 1046.50, 880.00, 783.99, 659.25, 523.25, 659.25, 783.99, 880.00, 987.77, 880.00, 783.99, 659.25, 523.25],
+				"bass": [110.00, 110.00, 130.81, 130.81, 146.83, 146.83, 164.81, 164.81, 110.00, 110.00, 130.81, 130.81, 98.00, 98.00, 110.00, 110.00],
+				"drums": "k...h...s...h.h.",
+			},
+			"B": {
+				"melody": [523.25, 493.88, 440.00, 392.00, 349.23, 392.00, 440.00, 493.88, 523.25, 587.33, 659.25, 587.33, 523.25, 493.88, 440.00, 392.00],
+				"bass": [130.81, 130.81, 130.81, 130.81, 87.31, 87.31, 87.31, 87.31, 110.00, 110.00, 110.00, 110.00, 98.00, 98.00, 98.00, 98.00],
+				"drums": "k...h...s...h...",
+			},
+			"A3": {
+				"melody": [440.00, 523.25, 659.25, 783.99, 880.00, 783.99, 659.25, 523.25, 493.88, 523.25, 659.25, 783.99, 659.25, 587.33, 523.25, 440.00],
+				"bass": [110.00, 110.00, 130.81, 130.81, 146.83, 146.83, 164.81, 164.81, 110.00, 110.00, 130.81, 130.81, 98.00, 98.00, 110.00, 110.00],
+				"drums": "k...h...s...h.h.",
+			},
+		},
 	},
 }
 
@@ -323,51 +418,82 @@ func _get_sfx_wav(kind: String) -> AudioStreamWAV:
 	return wav
 
 
-func _build_bgm_wav(era_key: String) -> AudioStreamWAV:
+static func synth_bgm_wav(era_key: String) -> AudioStreamWAV:
+	# 纯函数：按 SECTION_ORDER 拼接 4 段 × 16 步，逐样本合成 16-bit 单声道 PCM。
+	# 所有声部在每个 step 的首尾幅度均为 0，因此 step 边界与循环接缝都不会产生咔哒声。
 	var cfg: Dictionary = ERA_THEMES.get(era_key, ERA_THEMES["1980s"])
 	var step_dur: float = float(cfg["step_dur"])
 	var wave: String = String(cfg["wave"])
-	var mel_arr: Array = cfg["melody"]
-	var bass_arr: Array = cfg["bass"]
-	var steps: int = mel_arr.size()
+	var kit: Dictionary = DRUM_KITS.get(String(cfg.get("drum_kit", "chip")), DRUM_KITS["chip"])
+	var sections: Dictionary = cfg["sections"]
 	var step_frames: int = maxi(1, int(round(float(SAMPLE_RATE) * step_dur)))
-	var total_frames: int = steps * step_frames
+	var steps_per_sec: int = 16
+	var total_steps: int = SECTION_ORDER.size() * steps_per_sec
+	var total_frames: int = total_steps * step_frames
 	var dt: float = 1.0 / float(SAMPLE_RATE)
 
 	var pcm: PackedByteArray = PackedByteArray()
 	pcm.resize(total_frames * 2)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = String(era_key).hash()   # 固定种子 → 合成结果确定可断言
+
 	var m_phase: float = 0.0
 	var b_phase: float = 0.0
-	var p_phase: float = 0.0
+	var p_phase: float = 0.0   # pad 根音（bass 高八度）
+	var q_phase: float = 0.0   # pad 纯五度（bass 高十二度）
+	var k_phase: float = 0.0
 	var idx: int = 0
-	for s_i in range(steps):
-		var m_freq: float = float(mel_arr[s_i])
-		var b_freq: float = float(bass_arr[s_i])
-		for i in range(step_frames):
-			var frac: float = float(i) / float(step_frames)
-			var env: float = minf(frac * 18.0, 1.0) * pow(1.0 - frac, 1.25)
-			m_phase = fmod(m_phase + m_freq * dt, 1.0)
-			b_phase = fmod(b_phase + b_freq * dt, 1.0)
-			p_phase = fmod(p_phase + (b_freq * 1.5) * dt, 1.0)
+	for sec_key in SECTION_ORDER:
+		var sec: Dictionary = sections[sec_key]
+		var mel_arr: Array = sec["melody"]
+		var bass_arr: Array = sec["bass"]
+		var drums: String = String(sec["drums"])
+		for s_i in range(steps_per_sec):
+			var m_freq: float = float(mel_arr[s_i])
+			var b_freq: float = float(bass_arr[s_i])
+			var d_ch: String = drums.substr(s_i, 1)
+			for i in range(step_frames):
+				var frac: float = float(i) / float(step_frames)
+				# lead：快起慢落（保留原包络）
+				var env: float = minf(frac * 18.0, 1.0) * pow(1.0 - frac, 1.25)
+				# bass / pad：梯形包络，首尾归零
+				var b_env: float = minf(frac * 12.0, 1.0) * minf((1.0 - frac) * 12.0, 1.0)
+				var p_env: float = minf(frac * 6.0, 1.0) * minf((1.0 - frac) * 6.0, 1.0)
 
-			var lead: float = 0.0
-			match wave:
-				"epiano":
-					lead = (sin(TAU * m_phase) * 0.72 + sin(TAU * m_phase * 2.0) * 0.22 + sin(TAU * m_phase * 3.0) * 0.06) * env
-				"retro_fm":
-					var tri: float = 4.0 * absf(m_phase - 0.5) - 1.0
-					lead = (tri * 0.65 + sin(TAU * m_phase * 2.0) * 0.35) * env
-				"urban_pulse":
-					var pulse: float = 0.6 if m_phase < 0.35 else -0.6
-					lead = (sin(TAU * m_phase) * 0.70 + pulse * 0.30) * env
-				_:
-					lead = (sin(TAU * m_phase) * 0.65 + sin(TAU * m_phase * 1.5) * 0.20 + sin(TAU * m_phase * 2.0) * 0.15) * (env * 0.85 + 0.15)
+				m_phase = fmod(m_phase + m_freq * dt, 1.0)
+				b_phase = fmod(b_phase + b_freq * dt, 1.0)
+				p_phase = fmod(p_phase + (b_freq * 2.0) * dt, 1.0)
+				q_phase = fmod(q_phase + (b_freq * 3.0) * dt, 1.0)
 
-			var bass: float = sin(TAU * b_phase) * 0.24
-			var pad: float = sin(TAU * p_phase) * 0.09
-			var mix: float = clampf(lead * 0.30 + bass + pad, -0.75, 0.75)
-			pcm.encode_s16(idx * 2, clampi(int(round(mix * 32767.0)), -32768, 32767))
-			idx += 1
+				var lead: float = 0.0
+				match wave:
+					"epiano":
+						lead = (sin(TAU * m_phase) * 0.72 + sin(TAU * m_phase * 2.0) * 0.22 + sin(TAU * m_phase * 3.0) * 0.06) * env
+					"retro_fm":
+						var tri: float = 4.0 * absf(m_phase - 0.5) - 1.0
+						lead = (tri * 0.65 + sin(TAU * m_phase * 2.0) * 0.35) * env
+					"urban_pulse":
+						var pulse: float = 0.6 if m_phase < 0.35 else -0.6
+						lead = (sin(TAU * m_phase) * 0.70 + pulse * 0.30) * env
+					_:
+						lead = (sin(TAU * m_phase) * 0.65 + sin(TAU * m_phase * 1.5) * 0.20 + sin(TAU * m_phase * 2.0) * 0.15) * (env * 0.85 + 0.15)
+
+				var bass: float = sin(TAU * b_phase) * 0.24 * b_env
+				# pad：根音 + 纯五度构成和弦（替代原来的单一 1.5 倍频）
+				var pad: float = (sin(TAU * p_phase) * 0.06 + sin(TAU * q_phase) * 0.045) * p_env
+
+				var drum: float = 0.0
+				if d_ch == "k":
+					k_phase = fmod(k_phase + float(kit["kick_hz"]) * (1.0 - float(kit["kick_drop"]) * frac) * dt, 1.0)
+					drum = sin(TAU * k_phase) * pow(1.0 - frac, 3.0) * 0.42
+				elif d_ch == "s":
+					drum = (rng.randf_range(-1.0, 1.0) * float(kit["snare_noise"]) + sin(TAU * float(kit["snare_hz"]) * float(i) * dt) * 0.25) * pow(1.0 - frac, 4.0) * 0.36
+				elif d_ch == "h":
+					drum = rng.randf_range(-1.0, 1.0) * float(kit["hat_noise"]) * pow(1.0 - frac, 9.0) * 0.30
+
+				var mix: float = clampf(lead * 0.30 + bass + pad + drum, -0.75, 0.75)
+				pcm.encode_s16(idx * 2, clampi(int(round(mix * 32767.0)), -32768, 32767))
+				idx += 1
 
 	var wav: AudioStreamWAV = AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
@@ -378,3 +504,8 @@ func _build_bgm_wav(era_key: String) -> AudioStreamWAV:
 	wav.loop_end = total_frames
 	wav.data = pcm
 	return wav
+
+
+func _build_bgm_wav(era_key: String) -> AudioStreamWAV:
+	# 保留旧入口名，转发到纯静态实现（deep_qa_suite 与基线脚本依赖此名）
+	return synth_bgm_wav(era_key)
