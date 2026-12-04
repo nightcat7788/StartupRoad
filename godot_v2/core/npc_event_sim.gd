@@ -308,6 +308,22 @@ static func refresh_generic_candidates(state: GameState, rng: RandomNumberGenera
 	for item in GENERIC_POOL_NAMES:
 		if not hired_names.has(String(item["name"])):
 			pool.append(item)
+	# 若基础 16 人名单已被招满或不足 4 人，自动补充海淀应届/社招新人确保招聘会常青不枯竭
+	if pool.size() < 4:
+		var surnames: Array = ["陈", "赵", "周", "徐", "孙", "杨", "黄", "林", "吴", "何", "宋", "高", "梁", "郑", "韩", "冯"]
+		var given_m: Array = ["志远", "明哲", "文博", "晓峰", "思远", "启明", "俊杰", "文轩", "致远", "宇航"]
+		var given_f: Array = ["海燕", "婉清", "佳宁", "思敏", "雨欣", "若琳", "晓雯", "知秋"]
+		var gen_try: int = 0
+		while pool.size() < 6 and gen_try < 36:
+			gen_try += 1
+			var is_f: bool = (rng.randi_range(0, 2) == 0)
+			var sn: String = String(surnames[rng.randi_range(0, surnames.size() - 1)])
+			var gn: String = String(given_f[rng.randi_range(0, given_f.size() - 1)]) if is_f else String(given_m[rng.randi_range(0, given_m.size() - 1)])
+			var full_n: String = sn + gn
+			if hired_names.has(full_n):
+				continue
+			hired_names[full_n] = true
+			pool.append({"name": full_n, "gender": "女" if is_f else "男", "trait": "海淀高校应届高潜才俊"})
 	if pool.is_empty():
 		state.generic_candidates = []
 		return

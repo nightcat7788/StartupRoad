@@ -270,11 +270,25 @@ class CashflowChart extends Control:
 			draw_string(font, Vector2(cx - 12, size.y - 10), dstr, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_MUTED)
 
 		if line_pts.size() >= 2:
-			# 柔和半透面积填充增强商业折线层次
-			var fill_poly: PackedVector2Array = PackedVector2Array(line_pts)
-			fill_poly.append(Vector2(line_pts[line_pts.size() - 1].x, zero_y))
-			fill_poly.append(Vector2(line_pts[0].x, zero_y))
-			draw_colored_polygon(fill_poly, Color(ThemeFactory.COL_PRIMARY.r, ThemeFactory.COL_PRIMARY.g, ThemeFactory.COL_PRIMARY.b, 0.10))
+			# 逐段凸多边形面积填充（跨零自动拆分，彻底杜绝自交多边形三角剖分报错）
+			var fill_c: Color = Color(ThemeFactory.COL_PRIMARY.r, ThemeFactory.COL_PRIMARY.g, ThemeFactory.COL_PRIMARY.b, 0.10)
+			for si in range(line_pts.size() - 1):
+				var p0: Vector2 = line_pts[si]
+				var p1: Vector2 = line_pts[si + 1]
+				if absf(p1.x - p0.x) < 0.5:
+					continue
+				var d0: float = p0.y - zero_y
+				var d1: float = p1.y - zero_y
+				if d0 * d1 < 0.0:
+					var t_z: float = absf(d0) / maxf(0.001, absf(d0) + absf(d1))
+					var xz: float = lerpf(p0.x, p1.x, t_z)
+					var pz: Vector2 = Vector2(xz, zero_y)
+					if absf(d0) > 0.5 and absf(xz - p0.x) > 0.5:
+						draw_colored_polygon(PackedVector2Array([p0, pz, Vector2(p0.x, zero_y)]), fill_c)
+					if absf(d1) > 0.5 and absf(p1.x - xz) > 0.5:
+						draw_colored_polygon(PackedVector2Array([pz, p1, Vector2(p1.x, zero_y)]), fill_c)
+				elif absf(d0) > 0.5 or absf(d1) > 0.5:
+					draw_colored_polygon(PackedVector2Array([p0, p1, Vector2(p1.x, zero_y), Vector2(p0.x, zero_y)]), fill_c)
 			draw_polyline(line_pts, ThemeFactory.COL_PRIMARY, 2.6, true)
 		for i in range(line_pts.size()):
 			var pt: Vector2 = line_pts[i]

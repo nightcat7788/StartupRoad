@@ -48,6 +48,7 @@ var _last_era_stage: int = -1
 var _ctrl_bar: PanelContainer = null
 var _floater_box: StyleBoxFlat = null
 var _static_bldg_cells: Array = []
+var _last_focus_grid: Vector2 = Vector2(11.6, 12.2)
 var _redraw_accum: float = 0.0
 var _diamond_pts: PackedVector2Array = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 var _diamond_ring: PackedVector2Array = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
@@ -72,6 +73,10 @@ func _ready() -> void:
 			_hovered_landmark_id = -1
 			mouse_default_cursor_shape = Control.CURSOR_ARROW
 			queue_redraw()
+	)
+	get_viewport().size_changed.connect(func() -> void:
+		if data != null and state != null:
+			call_deferred("focus_on_grid", _last_focus_grid.x, _last_focus_grid.y, false)
 	)
 	_build_map_controls()
 
@@ -381,8 +386,9 @@ func center_on_player_hq(smooth: bool = false) -> void:
 
 
 func focus_on_grid(col: float, row: float, smooth: bool = true) -> void:
+	_last_focus_grid = Vector2(col, row)
 	var iso: Vector2 = _grid_to_iso(col, row)
-	var view_sz: Vector2 = size if size.x > 100.0 else Vector2(1366.0, 760.0)
+	var view_sz: Vector2 = size if size.x > 100.0 else Vector2(1366.0, 820.0)
 	var target: Vector2 = view_sz * 0.5 - iso * cam_zoom
 	if smooth:
 		_target_offset = target
@@ -1343,14 +1349,14 @@ func _draw_iso_car(gc: float, gr: float, step_i: Vector2i, col: Color, is_bus: b
 
 func _short_landmark_name(full_name: String) -> String:
 	match full_name:
-		"华成无线电产业基地":
-			return "华成工业基地"
-		"中关村鹏程写字楼":
-			return "鹏程写字楼"
-		"中关村188大楼":
-			return "中关村188"
-		"华峰生产基地":
-			return "华峰基地"
+		"海淀创业小楼":
+			return "海淀创业楼"
+		"西郊微电子工场":
+			return "西郊电子厂"
+		"永丰精密制造园":
+			return "永丰制造园"
+		"学院路创新中心":
+			return "学院创新楼"
 		"海淀北路储备地":
 			return "海淀北路地"
 		"学院路科研储备地":
@@ -1361,6 +1367,8 @@ func _short_landmark_name(full_name: String) -> String:
 			return "中关村东路地"
 		"知春路南区储备地":
 			return "知春路南地"
+		"上地产业园储备地":
+			return "上地产业地"
 		"上地信息产业储备地":
 			return "上地产业地"
 		"五道口科创空地":

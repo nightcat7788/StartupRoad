@@ -161,6 +161,7 @@ static func sign_agency(state: GameState, data: DataLoader, pid: int, initial_qt
 		"category_id": int(p.get("category_id", 0)),
 		"cost_price": cost_price,
 		"wholesale_price": int(p.get("wholesale_price", int(round(cost_price * 1.3)))),
+		"retail_price": int(p.get("retail_price", int(round(cost_price * 1.5)))),
 		"sell_price": int(p.get("retail_price", int(round(cost_price * 1.5)))),
 		"max_price": int(p.get("max_price", cost_price * 2)),
 		"stock": qty,
@@ -370,7 +371,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			var ad_t: int = clampi(int(ag.get("ad_tier", 0)), 0, AD_TIERS.size() - 1)
 			var ad_boost: float = float(AD_TIERS[ad_t]["boost"])
 			var mkt_f: float = float(category_market_info(state, data, int(ag.get("category_id", 0)))["mult"])
-			var comp: Dictionary = RivalAiSim.category_competition_info(state, int(ag.get("category_id", 0)), int(round(float(int(ag.get("quality", 50)) + 22) * ad_boost)), int(ag.get("sell_price", 600)))
+			var comp: Dictionary = RivalAiSim.category_competition_info(state, int(ag.get("category_id", 0)), int(ag.get("quality", 50)) + 22, int(ag.get("sell_price", 600)))
 			var comp_f: float = float(comp.get("comp_factor", 1.0))
 			var retire_decay: float = 0.45 if is_retired_era else 1.0
 			var demand_f: float = clampf(0.68 * sales_mult * price_factor * comp_f * mkt_f * ad_boost * retire_decay * rng.randf_range(0.92, 1.12), 0.15, 2.25)
@@ -437,7 +438,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			if ad_to >= 2 and state.reputation < 90:
 				state.reputation = mini(90, state.reputation + 1)
 			var mkt_fo: float = float(category_market_info(state, data, int(op.get("category_id", 0)))["mult"])
-			var comp_o: Dictionary = RivalAiSim.category_competition_info(state, int(op.get("category_id", 0)), int(round(float(int(op.get("weighted_score", 68))) * ad_boosto)), int(op.get("sell_price", 1000)))
+			var comp_o: Dictionary = RivalAiSim.category_competition_info(state, int(op.get("category_id", 0)), int(op.get("weighted_score", 68)), int(op.get("sell_price", 1000)))
 			var comp_of: float = float(comp_o.get("comp_factor", 1.0))
 			var demand_f: float = clampf(0.76 * sales_mult * score_f * age_decay * price_factor * comp_of * mkt_fo * ad_boosto * rng.randf_range(0.94, 1.15), 0.12, 2.70)
 			var sold: int = mini(stock, maxi(1, int(round(per_sku_cap * demand_f))))

@@ -878,11 +878,13 @@ func _draw_painterly_person(feet: Vector2, sh: float, char_key: String, pose: St
 		var rx: float = sw * 0.44 + sin(_anim_t * 5.0) * 1.8
 		var ry: float = rx * 0.38
 		var pts: PackedVector2Array = PackedVector2Array()
-		for k in range(25):
+		for k in range(24):
 			var ang: float = float(k) / 24.0 * TAU
 			pts.append(feet + Vector2(cos(ang) * rx, sin(ang) * ry + 1.0))
 		draw_colored_polygon(pts, Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, 0.22))
-		draw_polyline(pts, ThemeFactory.COL_GOLD_LIGHT, 2.0, true)
+		var ring_pts: PackedVector2Array = PackedVector2Array(pts)
+		ring_pts.append(pts[0])
+		draw_polyline(ring_pts, ThemeFactory.COL_GOLD_LIGHT, 2.0, true)
 
 	# 柔和暖褐接地椭圆阴影（跟随脚步 sway_x，绝不与鞋底分离）
 	var foot_pt: Vector2 = feet + Vector2(sway_x, 1.5)

@@ -131,6 +131,8 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	MarketSim.step_category_markets(state, data, rng)
 	TalentSim.settle_monthly_loyalty(state, rng, events)
 	RivalAiSim.step_monthly_rivals(state, data, rng, events)
+	# 年度科技峰会评奖在 12 月结算末尾触发（确保 12 月上市新品也能参与当年度评奖）
+	ProgressionSim.evaluate_annual_awards(state, data, events)
 
 	# 6. 推进日期 & 先检时代大事件再检 NPC 敲门汇报（杜绝同回合两类强制弹窗叠加）
 	state.turn_index += 1
@@ -229,18 +231,17 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 			retire_notified += 1
 
 	EstateSim.refresh_office_tier(state)
-	ProgressionSim.evaluate_annual_awards(state, data, events)
 	ProgressionSim.check_milestones(state, data, events)
 
 	var net_delta: int = state.cash - cash_before
 	state.total_profit += net_delta
-	if state.cash < -200000 and state.stock_portfolio_value() < 100000:
+	if state.cash < -200000 and (state.cash + state.stock_portfolio_value()) < -100000:
 		state.bankrupt = true
 		events.append({
 			"type": "bankrupt",
 			"room": "boss",
 			"title": "资金链断裂",
-			"text": "公司现金跌破 ¥-200,000，中关村创业遗憾告终。",
+			"text": "公司流动资金严重资不抵债（现金跌破 −¥200,000 且股票可变现市值无法覆盖缺口），中关村创业遗憾告终。",
 		})
 
 	var summary: Dictionary = {

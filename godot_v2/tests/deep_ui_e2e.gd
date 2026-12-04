@@ -331,6 +331,12 @@ func _process(_delta: float) -> bool:
 		_assert(stock_lbls >= 20, "P1-10 Stocks Terminal: renders all 20 listed stocks without 12-row truncation (got %d)" % stock_lbls)
 		_send_key(KEY_ESCAPE)
 
+		# 商业设置面板校验：打开系统设置并可关闭
+		_main.call("_open_ui_panel", "settings")
+		var fs_toggle: Button = _find_button_by_substr(_main.get("_panels"), "模式")
+		_assert(bool(_main.get("_panels").visible) and fs_toggle != null, "Release Check: Settings modal opens with fullscreen toggle & controls")
+		_send_key(KEY_ESCAPE)
+
 		_completed_steps += 1
 		_assert(_completed_steps == 11, "P0-1 Step Sentinel: all 11 E2E steps completed without silent skip (%d/11)" % _completed_steps)
 		print("DEEP_UI_E2E_RESULTS: passed=%d failed=%d" % [_passed, _failed])

@@ -3,10 +3,15 @@ extends Node
 
 # 零外部音频文件依赖、零每帧 CPU 占用的全内存 16-bit PCM AudioStreamWAV 商业大亨双通道音效与 4 时代自适应 BGM 引擎
 const SAMPLE_RATE: int = 22050
+const SETTINGS_PATH: String = "user://zgc_v2_settings.cfg"
 
 var muted: bool = false
 var sfx_muted: bool = false
 var bgm_muted: bool = false
+var bgm_volume: float = 0.80
+var sfx_volume: float = 0.85
+var auto_save_enabled: bool = true
+var fullscreen_enabled: bool = false
 var current_era: String = "1980s"
 var _loaded_bgm_era: String = ""
 
@@ -52,17 +57,88 @@ const ERA_THEMES: Dictionary = {
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
+	load_settings()
 	_sfx_rng.randomize()
 	for _i in range(2):
 		var sp: AudioStreamPlayer = AudioStreamPlayer.new()
-		sp.volume_db = GameFeelConfig.SFX_BASE_DB
+		sp.volume_db = _effective_sfx_db(false)
 		add_child(sp)
 		_sfx_players.append(sp)
 
 	_bgm_player = AudioStreamPlayer.new()
-	_bgm_player.volume_db = GameFeelConfig.BGM_BASE_DB
+	_bgm_player.volume_db = _effective_bgm_db()
 	add_child(_bgm_player)
 	_sync_bgm_playback()
+
+
+func load_settings(cfg_path: String = SETTINGS_PATH) -> void:
+	var cfg: ConfigFile = ConfigFile.new()
+	if cfg.load(cfg_path) != OK:
+		return
+	bgm_muted = bool(cfg.get_value("audio", "bgm_muted", false))
+	sfx_muted = bool(cfg.get_value("audio", "sfx_muted", false))
+	bgm_volume = clampf(float(cfg.get_value("audio", "bgm_volume", 0.80)), 0.0, 1.0)
+	sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", 0.85)), 0.0, 1.0)
+	auto_save_enabled = bool(cfg.get_value("gameplay", "auto_save_enabled", true))
+	fullscreen_enabled = bool(cfg.get_value("display", "fullscreen", false))
+	if DisplayServer.get_name() != "headless":
+		_apply_window_mode()
+
+
+func save_settings(cfg_path: String = SETTINGS_PATH) -> void:
+	var cfg: ConfigFile = ConfigFile.new()
+	cfg.set_value("audio", "bgm_muted", bgm_muted)
+	cfg.set_value("audio", "sfx_muted", sfx_muted)
+	cfg.set_value("audio", "bgm_volume", bgm_volume)
+	cfg.set_value("audio", "sfx_volume", sfx_volume)
+	cfg.set_value("gameplay", "auto_save_enabled", auto_save_enabled)
+	cfg.set_value("display", "fullscreen", fullscreen_enabled)
+	cfg.save(cfg_path)
+
+
+func _effective_bgm_db() -> float:
+	if bgm_volume <= 0.005:
+		return -80.0
+	return GameFeelConfig.BGM_BASE_DB + linear_to_db(bgm_volume / 0.80)
+
+
+func _effective_sfx_db(is_hover: bool) -> float:
+	if sfx_volume <= 0.005:
+		return -80.0
+	return GameFeelConfig.SFX_BASE_DB + linear_to_db(sfx_volume / 0.85) - (6.0 if is_hover else 0.0)
+
+
+func set_bgm_volume(v: float) -> void:
+	bgm_volume = clampf(v, 0.0, 1.0)
+	if _bgm_player != null:
+		_bgm_player.volume_db = _effective_bgm_db()
+	if DisplayServer.get_name() != "headless":
+		save_settings()
+
+
+func set_sfx_volume(v: float) -> void:
+	sfx_volume = clampf(v, 0.0, 1.0)
+	if DisplayServer.get_name() != "headless":
+		save_settings()
+
+
+func set_auto_save(enabled: bool) -> void:
+	auto_save_enabled = enabled
+	if DisplayServer.get_name() != "headless":
+		save_settings()
+
+
+func set_fullscreen(enabled: bool) -> void:
+	fullscreen_enabled = enabled
+	if DisplayServer.get_name() != "headless":
+		_apply_window_mode()
+		save_settings()
+
+
+func _apply_window_mode() -> void:
+	var mode: DisplayServer.WindowMode = DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen_enabled else DisplayServer.WINDOW_MODE_WINDOWED
+	if DisplayServer.window_get_mode() != mode:
+		DisplayServer.window_set_mode(mode)
 
 
 func _exit_tree() -> void:
@@ -108,12 +184,16 @@ func set_era_year(year: int) -> void:
 
 func toggle_sfx() -> bool:
 	sfx_muted = not sfx_muted
+	if DisplayServer.get_name() != "headless":
+		save_settings()
 	return sfx_muted
 
 
 func toggle_bgm() -> bool:
 	bgm_muted = not bgm_muted
 	_sync_bgm_playback()
+	if DisplayServer.get_name() != "headless":
+		save_settings()
 	return bgm_muted
 
 
@@ -131,7 +211,7 @@ func play_sfx(kind: String) -> void:
 		sp.pitch_scale = 1.0 + _sfx_rng.randf_range(-GameFeelConfig.SFX_PITCH_JITTER, GameFeelConfig.SFX_PITCH_JITTER)
 	else:
 		sp.pitch_scale = 1.0
-	sp.volume_db = GameFeelConfig.SFX_BASE_DB - (6.0 if kind == "hover" else 0.0)
+	sp.volume_db = _effective_sfx_db(kind == "hover")
 	sp.play()
 	# 重磅喜讯/解锁/警报时动态压低 BGM（Ducking -5.5dB），确保提示音清脆突出
 	if kind in ["fanfare", "unlock", "alert"]:
@@ -143,10 +223,10 @@ func _duck_bgm() -> void:
 		return
 	if _bgm_duck_tween != null and _bgm_duck_tween.is_valid():
 		_bgm_duck_tween.kill()
-	_bgm_player.volume_db = GameFeelConfig.BGM_DUCK_DB
+	_bgm_player.volume_db = _effective_bgm_db() - 5.5
 	_bgm_duck_tween = create_tween()
 	_bgm_duck_tween.tween_interval(GameFeelConfig.BGM_DUCK_HOLD_SEC)
-	_bgm_duck_tween.tween_property(_bgm_player, "volume_db", GameFeelConfig.BGM_BASE_DB, GameFeelConfig.BGM_DUCK_RESTORE_SEC)
+	_bgm_duck_tween.tween_property(_bgm_player, "volume_db", _effective_bgm_db(), GameFeelConfig.BGM_DUCK_RESTORE_SEC)
 
 
 func _sync_bgm_playback(force_switch: bool = false) -> void:

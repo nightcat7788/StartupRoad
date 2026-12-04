@@ -81,6 +81,9 @@ func _ready() -> void:
 	_build_intro_overlay()
 	_build_toast()
 	_build_milestone_banner()
+	_sync_audio_hud_buttons()
+	if not data.is_valid():
+		_show_toast("核心数据表加载异常（缺失或损坏 %d 项），请检查 godot_v2/data/ 文件完整性！" % data.load_errors.size())
 	_show_start_screen()
 	if _should_auto_play_intro():
 		_mark_intro_seen()
@@ -252,11 +255,27 @@ func _build_start_screen() -> void:
 	hdr.add_child(hdr_right)
 	var b_intro: Button = Button.new()
 	b_intro.text = "观赏开场画卷"
-	b_intro.custom_minimum_size = Vector2(132, 38)
+	b_intro.custom_minimum_size = Vector2(126, 38)
 	ThemeFactory.style_hud_button(b_intro, ThemeFactory.COL_GOLD, 11)
 	UiWidgets.attach_button_juice(b_intro)
 	b_intro.pressed.connect(_show_intro_scroll)
 	hdr_right.add_child(b_intro)
+
+	var b_cfg_s: Button = Button.new()
+	b_cfg_s.text = "系统设置"
+	b_cfg_s.custom_minimum_size = Vector2(92, 38)
+	ThemeFactory.style_hud_button(b_cfg_s, ThemeFactory.COL_PRIMARY, 11)
+	UiWidgets.attach_button_juice(b_cfg_s)
+	b_cfg_s.pressed.connect(func() -> void: _open_ui_panel("settings"))
+	hdr_right.add_child(b_cfg_s)
+
+	var b_quit_s: Button = Button.new()
+	b_quit_s.text = "退出"
+	b_quit_s.custom_minimum_size = Vector2(68, 38)
+	ThemeFactory.style_hud_button(b_quit_s, ThemeFactory.COL_RED, 11)
+	UiWidgets.attach_button_juice(b_quit_s)
+	b_quit_s.pressed.connect(func() -> void: get_tree().quit())
+	hdr_right.add_child(b_quit_s)
 
 	# 中部留白呼吸带，充分展示背景建筑与天空画卷
 	var sky_window: Control = Control.new()
@@ -456,6 +475,8 @@ func _select_protagonist(pid: String) -> void:
 
 
 func _find_first_save_path() -> String:
+	if bool(GameState.slot_meta(GameState.AUTOSAVE_PATH).get("exists", false)):
+		return GameState.AUTOSAVE_PATH
 	for slot in range(1, 4):
 		var p: String = "user://zgc_v2_slot%d.json" % slot
 		if bool(GameState.slot_meta(p).get("exists", false)):
@@ -727,13 +748,21 @@ func _build_game_layer() -> void:
 	var b_save: Button = UiWidgets.make_icon_button("存档", "save")
 	b_save.add_theme_font_size_override("font_size", 11)
 	b_save.add_theme_constant_override("h_separation", 4)
-	ThemeFactory.style_hud_button(b_save, ThemeFactory.COL_GOLD, 9, 8, 6)
+	ThemeFactory.style_hud_button(b_save, ThemeFactory.COL_GOLD, 9, 7, 6)
 	b_save.pressed.connect(func() -> void: _open_ui_panel("saves"))
 	sv_h.add_child(b_save)
+	var b_set: Button = Button.new()
+	b_set.text = "设置"
+	b_set.tooltip_text = "系统设置：全屏显示、独立音量滑块、自动存档与退出游戏"
+	b_set.add_theme_font_size_override("font_size", 11)
+	ThemeFactory.style_hud_button(b_set, ThemeFactory.COL_GOLD_LIGHT, 9, 7, 6)
+	UiWidgets.attach_button_juice(b_set)
+	b_set.pressed.connect(func() -> void: _open_ui_panel("settings"))
+	sv_h.add_child(b_set)
 	_btn_bgm = Button.new()
 	_btn_bgm.text = "音乐开"
 	_btn_bgm.add_theme_font_size_override("font_size", 11)
-	ThemeFactory.style_hud_button(_btn_bgm, ThemeFactory.COL_PRIMARY, 9, 7, 6)
+	ThemeFactory.style_hud_button(_btn_bgm, ThemeFactory.COL_PRIMARY, 9, 6, 6)
 	UiWidgets.attach_button_juice(_btn_bgm)
 	_btn_bgm.pressed.connect(func() -> void:
 		var is_bm: bool = _audio.toggle_bgm()
@@ -743,7 +772,7 @@ func _build_game_layer() -> void:
 	_btn_mute = Button.new()
 	_btn_mute.text = "音效开"
 	_btn_mute.add_theme_font_size_override("font_size", 11)
-	ThemeFactory.style_hud_button(_btn_mute, ThemeFactory.COL_TEAL, 9, 7, 6)
+	ThemeFactory.style_hud_button(_btn_mute, ThemeFactory.COL_TEAL, 9, 6, 6)
 	UiWidgets.attach_button_juice(_btn_mute)
 	_btn_mute.pressed.connect(func() -> void:
 		var is_sm: bool = _audio.toggle_sfx()
@@ -881,6 +910,7 @@ func _build_game_layer() -> void:
 	add_child(modal_layer)
 	_panels = GamePanels.new()
 	_panels.theme = theme
+	_panels.audio = _audio
 	_panels.state_changed.connect(func(msg: String) -> void:
 		_sync_all_views()
 		if not msg.is_empty():
@@ -889,6 +919,9 @@ func _build_game_layer() -> void:
 	_panels.sfx_requested.connect(func(sk: String) -> void: _audio.play_sfx(sk))
 	_panels.save_slot_requested.connect(_on_save_slot)
 	_panels.load_slot_requested.connect(_on_load_slot)
+	_panels.settings_changed.connect(_sync_audio_hud_buttons)
+	_panels.replay_intro_requested.connect(_show_intro_scroll)
+	_panels.quit_app_requested.connect(func() -> void: get_tree().quit())
 	_panels.restart_requested.connect(func() -> void:
 		_panels.close_panel(true)
 		_show_start_screen()
@@ -936,6 +969,22 @@ func _refresh_hub_pills() -> void:
 	ThemeFactory.style_hud_pill_tab(_btn_factory, cur_p == "factory")
 
 
+func _sync_audio_hud_buttons() -> void:
+	if _audio == null:
+		return
+	if _btn_bgm != null:
+		_btn_bgm.text = "音乐关" if _audio.bgm_muted else "音乐开"
+	if _btn_mute != null:
+		_btn_mute.text = "音效关" if _audio.sfx_muted else "音效开"
+
+
+func _maybe_autosave() -> void:
+	if state == null or state.bankrupt or _audio == null or not _audio.auto_save_enabled:
+		return
+	if state.month == 1 and state.turn_index > 0:
+		state.save_to_file(GameState.AUTOSAVE_PATH)
+
+
 func _on_save_slot(slot: int) -> void:
 	var path: String = "user://zgc_v2_slot%d.json" % slot
 	if state != null and state.save_to_file(path):
@@ -945,16 +994,18 @@ func _on_save_slot(slot: int) -> void:
 
 
 func _on_load_slot(slot: int) -> void:
-	var path: String = "user://zgc_v2_slot%d.json" % slot
+	var path: String = GameState.AUTOSAVE_PATH if slot == 0 else ("user://zgc_v2_slot%d.json" % slot)
 	var loaded: GameState = GameState.load_from_file(path)
 	if loaded == null:
 		_audio.play_sfx("alert")
+		_show_toast("该存档文件无效或版本不兼容，无法载入。")
 		return
 	state = loaded
 	_panels.close_panel(true)
 	_enter_game()
 	_audio.play_sfx("fanfare")
-	_show_toast("已载入存档槽 %d：%s · %s" % [slot, state.company_name, state.date_string()])
+	var label_s: String = "自动存档" if slot == 0 else ("存档槽 %d" % slot)
+	_show_toast("已载入%s：%s · %s" % [label_s, state.company_name, state.date_string()])
 
 
 func _build_toast() -> void:
@@ -1166,6 +1217,7 @@ func _on_advance_month() -> void:
 		_open_ui_panel("npc_event")
 		return
 	var events: Array = TurnEngine.advance_month(state, data)
+	_maybe_autosave()
 	_sync_all_views()
 	_city_view.spawn_turn_floaters(events)
 	_office_view.spawn_turn_floaters(events)
@@ -1236,6 +1288,7 @@ func _on_advance_quarter() -> void:
 			_open_ui_panel("npc_event")
 			return
 		var evs: Array = TurnEngine.advance_month(state, data)
+		_maybe_autosave()
 		stepped += 1
 		rev_sum += int(state.last_month_summary.get("revenue", 0))
 		_sync_all_views()

@@ -5,9 +5,9 @@ godot_v2/data/*.json 静态配置表：
 - protagonists.json: 5 档经典开局
 - categories.json: 20 大软硬件与数字科技品类（16 原版 + 4 现代），每类严格 3 维权重和=10
 - catalog_products.json: 100 款横跨 1984-2026 历史货架（68 原版 + 32 现代）
-- city_map.json: 26x32 真实中关村地形 + 36 地块 + 14 地标写字楼
+- city_map.json: 36x36 中关村科创城地形 + 14 座原创商业地标 + 8 块可拍储备空地
 - companies_talent.json: 30 对手公司 + 55 合规化名传奇人物 + 20 行业联动股
-- events_milestones.json: 24 场历史大事件/互动抉择 + 10 级阶段里程碑 + 12 项成就
+- events_milestones.json: 19 场历史大事件/互动抉择 + 10 级阶段里程碑
 """
 import json
 import pathlib
@@ -71,10 +71,10 @@ def map_product_display(name: str) -> tuple[str, str]:
     if name.startswith("AND"): return "超微 " + name[3:], "超微半导体"
     if name.startswith("CY"): return "赛瑞 " + name[2:], "赛瑞微电子"
     special = {
-        "CCDOS": ("长城中文 DOS", "长城软件"),
+        "CCDOS": ("长城中文系统", "长城软件"),
         "CED": ("汉字全屏编辑 CED", "科海软件"),
-        "WRDSTAR": ("字星 WordStar", "星微软件"),
-        "WPS1.0": ("金山文稿 1.0", "西山软件"),
+        "WRDSTAR": ("字星文稿系统", "星微软件"),
+        "WPS1.0": ("西山文稿 1.0", "西山软件"),
         "PC人猿": ("PC 人猿历险", "创世游戏"),
         "小精灵": ("电子小精灵", "创世游戏"),
         "PCT": ("微机百宝箱 PCT", "中科工具"),
@@ -118,7 +118,7 @@ MODERN_CATEGORIES = [
 # 32 款 1990-2026 中后期技术演进货架（与 68 款原版合为 100 款完整 43 年货架！）
 MODERN_CATALOG = [
     # 1990-1999 承上启下（72..180月）
-    (68, "WPS97", "金山文稿 97 视窗版", "西山软件", 0, 1280, [58, 62, 65], 156, 228),
+    (68, "XSWP97", "西山文稿 97 桌面版", "西山软件", 0, 1280, [58, 62, 65], 156, 228),
     (69, "SVGA2M", "彩翼 SVGA 2M 加速卡", "鸿宇显示", 9, 1450, [54, 58, 56], 108, 180),
     (70, "CD4X", "光速 4X 倍速光驱", "华存储", 13, 1800, [56, 54, 55], 120, 192),
     (71, "ISDN64", "捷通 ISDN 64K 专线猫", "海思特通讯", 12, 2600, [62, 60, 58], 144, 216),
@@ -151,7 +151,7 @@ MODERN_CATALOG = [
     (95, "LOONG-CPU", "龙芯自主桌面处理器", "中科微电", 16, 4900, [89, 90, 88], 438, 516),
     (96, "CLOUD-AI", "智算弹性云训练平台", "云起科技", 19, 8400, [92, 93, 91], 450, 516),
     (97, "LLM-API", "千问通用大模型企业版", "海淀智谱", 20, 7600, [94, 92, 93], 468, 516),
-    (98, "AI-GPU9", "昇腾级 AI 算力加速卡", "中科智算", 20, 12800, [96, 94, 95], 480, 516),
+    (98, "AI-GPU9", "星辰级 AI 算力加速卡", "中科智算", 20, 12800, [96, 94, 95], 480, 516),
     (99, "AGENT-OS", "全栈自主 AI 智能体工作站", "中关村先锋", 20, 14500, [98, 96, 97], 492, 516),
 ]
 
@@ -417,6 +417,7 @@ def build_all():
         rel_map[p_ns["pid"]] = 2 + int(round(idx_ns * (144.0 / max(1, len(non_starters) - 1))))
 
     catalog = []
+    code_sanitize = {"CCDOS": "ZGDOS", "WRDSTAR": "WORDX", "WPS1.0": "XSWP1"}
     for p in dos_list:
         cat_id = infer_catalog_category(p["pid"], p["name"])
         display_name, vendor = map_product_display(p["name"])
@@ -425,7 +426,7 @@ def build_all():
         rel_m = rel_map[p["pid"]]
         lifespan = 48 if p["pid"] in STARTER_PIDS_1984 else (42 + (p["pid"] % 3) * 6)
         catalog.append({
-            "pid": p["pid"], "code": p["name"], "name": display_name, "vendor": vendor,
+            "pid": p["pid"], "code": code_sanitize.get(p["name"], p["name"]), "name": display_name, "vendor": vendor,
             "category_id": cat_id, "cost_price": base_p, "wholesale_price": int(round(base_p * 1.3)),
             "retail_price": int(round(base_p * 1.5)), "max_price": int(round(base_p * 2.0)),
             "sign_fee": sign_fee, "stats": p["stats"], "quality": int(round(sum(p["stats"]) / 3.0)),
@@ -502,26 +503,44 @@ def build_all():
     block_defs["65"] = {"block_id": 65, "width": 2, "height": 2, "kind": "vacant_plot", "area": 4, "capacity": 0, "monthly_rent": 0, "buy_price": 95000, "floors": 0}
 
     # 14 座经典地标精准落位于 36×36 科创城核心片区（每座占独立临街 2×2 大地块，间距 ≥7-8 格，宏大舒展零遮挡）
+    # 原创商业级中关村 14 座地标大厦命名表（全面脱离 1996 DOS 老版楼名）
+    ORIGINAL_LANDMARK_NAMES = {
+        0:  "硅街电子城",
+        1:  "海淀创业小楼",
+        2:  "西郊微电子工场",
+        3:  "燕园智研大厦",
+        4:  "昆仑实业大厦",
+        5:  "知春商办中心",
+        6:  "星火数码广场",
+        7:  "京华科技商厦",
+        8:  "海淀科贸大楼",
+        9:  "学院路创新中心",
+        10: "环宇科创中心",
+        11: "凌云商业广场",
+        12: "天枢科技广场",
+        13: "永丰精密制造园",
+    }
+
     # (col, row, bid, zone_type, zone_label, district, floors, mrent, bprice, scap, stcap, open_year)
     LANDMARK_MASTER = {
         # 🛍️ 东南核心商业电子卖场金三角
-        0:  (15, 15, 14, "mall",      "商业卖场用地", "mall_zone",       12, 4600, 380000, 240, 48,  1984), # 中华商业楼
-        6:  (15, 23, 17, "mall",      "商业卖场用地", "mall_zone",       17, 5800, 510000, 285, 85,  1990), # 中关村188大楼
-        7:  (23, 15, 24, "mall",      "商业卖场用地", "mall_zone",       24, 6800, 620000, 320, 120, 1993), # 综合商厦
-        11: (23, 23, 26, "mall",      "商业卖场用地", "mall_zone",       25, 7200, 660000, 340, 125, 1996), # 腾飞广场
-        12: (15, 7,  28, "mall",      "商业卖场用地", "mall_zone",       26, 7600, 700000, 360, 130, 1996), # TDK广场
+        0:  (15, 15, 14, "mall",      "商业卖场用地", "mall_zone",       12, 4600, 380000, 240, 48,  1984), # 硅街电子城
+        6:  (15, 23, 17, "mall",      "商业卖场用地", "mall_zone",       17, 5800, 510000, 285, 85,  1990), # 星火数码广场
+        7:  (23, 15, 24, "mall",      "商业卖场用地", "mall_zone",       24, 6800, 620000, 320, 120, 1993), # 京华科技商厦
+        11: (23, 23, 26, "mall",      "商业卖场用地", "mall_zone",       25, 7200, 660000, 340, 125, 1996), # 凌云商业广场
+        12: (15, 7,  28, "mall",      "商业卖场用地", "mall_zone",       26, 7600, 700000, 360, 130, 1996), # 天枢科技广场
         # 🔬 东北学院路高校科研软件园（毗邻高校与未名湖）
-        3:  (15, 2,  22, "rd_office", "科研办公写字楼", "rd_zone",        18, 4200, 360000, 0,   95,  1984), # 中国软件大厦
-        9:  (23, 7,  23, "rd_office", "科研办公写字楼", "rd_zone",        22, 4800, 420000, 0,   125, 1987), # 科研综合楼
+        3:  (15, 2,  22, "rd_office", "科研办公写字楼", "rd_zone",        18, 4200, 360000, 0,   95,  1984), # 燕园智研大厦
+        9:  (23, 7,  23, "rd_office", "科研办公写字楼", "rd_zone",        22, 4800, 420000, 0,   125, 1987), # 学院路创新中心
         # 🏢 中央海淀创业商办大道（居中辐射全城）
-        1:  (7,  7,  12, "mixed",     "综合商办写字楼", "cbd_zone",        8, 1800, 160000, 85,  24,  1984), # 刘氏写字楼（起步 HQ）
-        5:  (7,  15, 15, "mixed",     "综合商办写字楼", "cbd_zone",       14, 3400, 290000, 145, 72,  1984), # 中关村鹏程写字楼
-        8:  (7,  23, 16, "mixed",     "综合商办写字楼", "cbd_zone",       16, 4000, 340000, 165, 80,  1984), # 大众楼
-        4:  (7,  2,  21, "mixed",     "综合商办写字楼", "cbd_zone",       20, 5200, 460000, 195, 100, 1987), # 长成企业大厦
-        10: (2,  7,  25, "mixed",     "综合商办写字楼", "cbd_zone",       22, 6200, 560000, 230, 110, 1993), # 国际大厦
+        1:  (7,  7,  12, "mixed",     "综合商办写字楼", "cbd_zone",        8, 1800, 160000, 85,  24,  1984), # 海淀创业小楼（起步 HQ）
+        5:  (7,  15, 15, "mixed",     "综合商办写字楼", "cbd_zone",       14, 3400, 290000, 145, 72,  1984), # 知春商办中心
+        8:  (7,  23, 16, "mixed",     "综合商办写字楼", "cbd_zone",       16, 4000, 340000, 165, 80,  1984), # 海淀科贸大楼
+        4:  (7,  2,  21, "mixed",     "综合商办写字楼", "cbd_zone",       20, 5200, 460000, 195, 100, 1987), # 昆仑实业大厦
+        10: (2,  7,  25, "mixed",     "综合商办写字楼", "cbd_zone",       22, 6200, 560000, 230, 110, 1993), # 环宇科创中心
         # 🏭 西侧海淀电子工业制造基地（与商业/科研区严格隔离）
-        2:  (2,  15, 2,  "factory",   "工业制造基地", "industrial_zone",  4, 2600, 210000, 0,   42,  1984), # 华成无线电产业基地
-        13: (2,  23, 3,  "factory",   "工业制造基地", "industrial_zone",  5, 3800, 300000, 0,   60,  1990), # 华峰生产基地
+        2:  (2,  15, 2,  "factory",   "工业制造基地", "industrial_zone",  4, 2600, 210000, 0,   42,  1984), # 西郊微电子工场
+        13: (2,  23, 3,  "factory",   "工业制造基地", "industrial_zone",  5, 3800, 300000, 0,   60,  1990), # 永丰精密制造园
     }
 
     for lid, spec in LANDMARK_MASTER.items():
@@ -549,7 +568,7 @@ def build_all():
                 occupied_lm_cells.add((lc + dc, lr + dr))
         f_cap = (480 if lid == 2 else 680) if ztype == "factory" else 0
         landmarks.append({
-            "id": lid, "name": bldg["name"], "col": lc, "row": lr,
+            "id": lid, "name": ORIGINAL_LANDMARK_NAMES.get(lid, bldg["name"]), "col": lc, "row": lr,
             "block_id": lbid, "width": 2, "height": 2,
             "zone_type": ztype, "zone_label": zlabel, "district": dist, "floors": flr,
             "staff_capacity": stcap, "store_capacity": scap, "factory_capacity": f_cap,
@@ -603,6 +622,7 @@ def build_all():
     (OUT_DATA / "city_map.json").write_text(json.dumps({"cols": cols, "rows": rows, "blocks": block_defs, "landmarks": landmarks, "grid": cells}, ensure_ascii=False), encoding="utf-8")
 
     # 5. companies_talent.json（对手分批创立、人才按真实辈分逐年登场、股票 1990 年底起分批 IPO 挂牌）
+    comp_name_override = {"方正园公司": "博雅照排公司"}
     companies = []
     comp_idx = 0
     for comp in raw["companies"]:
@@ -620,7 +640,7 @@ def build_all():
         if tf_id == 14:
             tf_id = 15
         companies.append({
-            "id": comp["cid"], "name": comp["name"], "initial_cash": max(180000, comp["cash_save000"]),
+            "id": comp["cid"], "name": comp_name_override.get(comp["name"], comp["name"]), "initial_cash": max(180000, comp["cash_save000"]),
             "reputation": max(20, comp["rep_a"]), "tech_focus": tf_id, "found_year": fyear,
         })
         comp_idx += 1
@@ -696,7 +716,7 @@ def build_all():
         })
 
     stock_names = [
-        "五通科技", "思维数码", "方正激光", "海科微机", "中科软体",
+        "五通科技", "思维数码", "博雅激光", "海科微机", "中科软体",
         "大北汉字", "太极电脑", "海华信息", "通信系统", "新希多媒",
         "码王电子", "广通网络", "长成微机", "五环外设", "启明芯片",
         "金海存储", "华新互联", "远南移动", "八达岭云", "核心智算",

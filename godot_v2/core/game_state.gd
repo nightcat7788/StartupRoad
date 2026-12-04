@@ -2,6 +2,7 @@ class_name GameState
 extends RefCounted
 
 const SAVE_VERSION: int = 2
+const AUTOSAVE_PATH: String = "user://zgc_v2_autosave.json"
 
 var year: int = 1984
 var month: int = 1
@@ -211,6 +212,10 @@ func to_dict() -> Dictionary:
 
 
 static func from_dict(d: Dictionary) -> GameState:
+	var sv: int = int(d.get("save_version", 1))
+	if sv > SAVE_VERSION:
+		push_error("GameState: save_version %d is newer than supported version %d" % [sv, SAVE_VERSION])
+		return null
 	var st: GameState = GameState.new()
 	st.year = int(d.get("year", 1984))
 	st.month = int(d.get("month", 1))

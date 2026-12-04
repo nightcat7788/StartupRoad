@@ -605,6 +605,24 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 	var ev_no_rd: Dictionary = ProgressionSim.evaluate_final_score(st_no_rd, data)
 	_assert(String(ev_no_rd["grade"]) != "SSS", "P1-8 Rating Distinction: 0 own products cannot coast to SSS (got %s score=%d)" % [String(ev_no_rd["grade"]), int(ev_no_rd["score"])])
 
+	# 商业发布校验：全新原创地标名、DataLoader.is_valid()、未来 save_version 拦截、ConfigFile 持久化往返
+	_assert(data.is_valid(), "Release Check: DataLoader.is_valid() passes on all 6 JSON tables")
+	_assert(String(data.landmarks_by_id[0]["name"]) == "硅街电子城" and String(data.landmarks_by_id[1]["name"]) == "海淀创业小楼", "Release Check: landmarks renamed away from 1996 DOS originals")
+	var fut_st: GameState = GameState.from_dict({"save_version": 99, "year": 2030})
+	_assert(fut_st == null, "Release Check: GameState.from_dict rejects unsupported future save_version")
+	var tmp_cfg: String = "user://zgc_v2_test_cfg_tmp.cfg"
+	var a_cfg: AudioSynth = AudioSynth.new()
+	a_cfg.bgm_muted = true
+	a_cfg.bgm_volume = 0.45
+	a_cfg.auto_save_enabled = false
+	a_cfg.save_settings(tmp_cfg)
+	var a_cfg2: AudioSynth = AudioSynth.new()
+	a_cfg2.load_settings(tmp_cfg)
+	_assert(a_cfg2.bgm_muted and absf(a_cfg2.bgm_volume - 0.45) < 0.01 and not a_cfg2.auto_save_enabled, "Release Check: AudioSynth ConfigFile round-trip persists mute, volume, and auto_save")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_cfg))
+	a_cfg.free()
+	a_cfg2.free()
+
 	# 11. 代理货架按年份逐步释放 & 到点严格淘汰下架不再显示
 	var st_cat: GameState = TurnEngine.create_new_game(data, "speculator", "货架周期验证", 198401)
 	var c_t0: Array = MarketSim.available_catalog(st_cat, data)

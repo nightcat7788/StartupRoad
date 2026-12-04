@@ -1102,8 +1102,8 @@
     },
     {
       "pid": 55,
-      "code": "CCDOS",
-      "name": "长城中文 DOS",
+      "code": "ZGDOS",
+      "name": "长城中文系统",
       "vendor": "长城软件",
       "category_id": 0,
       "cost_price": 600,
@@ -1142,8 +1142,8 @@
     },
     {
       "pid": 57,
-      "code": "WRDSTAR",
-      "name": "字星 WordStar",
+      "code": "WORDX",
+      "name": "字星文稿系统",
       "vendor": "星微软件",
       "category_id": 0,
       "cost_price": 1300,
@@ -1162,8 +1162,8 @@
     },
     {
       "pid": 58,
-      "code": "WPS1.0",
-      "name": "金山文稿 1.0",
+      "code": "XSWP1",
+      "name": "西山文稿 1.0",
       "vendor": "西山软件",
       "category_id": 0,
       "cost_price": 1000,
@@ -1362,8 +1362,8 @@
     },
     {
       "pid": 68,
-      "code": "WPS97",
-      "name": "金山文稿 97 视窗版",
+      "code": "XSWP97",
+      "name": "西山文稿 97 桌面版",
       "vendor": "西山软件",
       "category_id": 0,
       "cost_price": 1280,
@@ -1963,7 +1963,7 @@
     {
       "pid": 98,
       "code": "AI-GPU9",
-      "name": "昇腾级 AI 算力加速卡",
+      "name": "星辰级 AI 算力加速卡",
       "vendor": "中科智算",
       "category_id": 20,
       "cost_price": 12800,

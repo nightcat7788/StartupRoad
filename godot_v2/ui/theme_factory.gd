@@ -177,33 +177,33 @@ static func get_building_tex_for_landmark(lm: Dictionary, built_role: String = "
 				return _load_art("buildings/bldg_ai_campus.png" if lid % 2 == 1 else "buildings/bldg_twintower.png")
 	match lid:
 		0:
-			return _load_art("buildings/bldg_v2_mall_flagship.png")   # 中华商业楼 (12F 商业卖场)
+			return _load_art("buildings/bldg_v2_mall_flagship.png")   # 硅街电子城 (12F 商业卖场)
 		1:
-			return _load_art("buildings/bldg_v2_startup_hq.png")      # 刘氏写字楼 (8F 1984起步总部)
+			return _load_art("buildings/bldg_v2_startup_hq.png")      # 海淀创业小楼 (8F 1984起步总部)
 		2:
-			return _load_art("buildings/bldg_v2_factory_campus.png")  # 华成无线电产业基地 (4F 电子工厂)
+			return _load_art("buildings/bldg_v2_factory_campus.png")  # 西郊微电子工场 (4F 电子工厂)
 		3:
-			return _load_art("buildings/bldg_v2_rd_tower.png")        # 中国软件大厦 (18F 科研软件园)
+			return _load_art("buildings/bldg_v2_rd_tower.png")        # 燕园智研大厦 (18F 科研软件园)
 		4:
-			return _load_art("buildings/bldg_bank_hq.png")            # 长成企业大厦 (20F 企业总部)
+			return _load_art("buildings/bldg_bank_hq.png")            # 昆仑实业大厦 (20F 企业总部)
 		5:
-			return _load_art("buildings/bldg_office.png")             # 中关村鹏程写字楼 (14F 商办)
+			return _load_art("buildings/bldg_office.png")             # 知春商办中心 (14F 商办)
 		6:
-			return _load_art("buildings/bldg_electronics_mart.png")   # 中关村188大楼 (17F 电子卖场)
+			return _load_art("buildings/bldg_electronics_mart.png")   # 星火数码广场 (17F 电子卖场)
 		7:
-			return _load_art("buildings/bldg_plaza.png")              # 综合商厦 (24F 大型电子商城)
+			return _load_art("buildings/bldg_plaza.png")              # 京华科技商厦 (24F 大型电子商城)
 		8:
-			return _load_art("buildings/bldg_shop.png")               # 大众楼 (16F 综合商办)
+			return _load_art("buildings/bldg_shop.png")               # 海淀科贸大楼 (16F 综合商办)
 		9:
-			return _load_art("buildings/bldg_university.png")         # 科研综合楼 (22F 科研院所)
+			return _load_art("buildings/bldg_university.png")         # 学院路创新中心 (22F 科研院所)
 		10:
-			return _load_art("buildings/bldg_twintower.png")          # 国际大厦 (22F 涉外甲级总部)
+			return _load_art("buildings/bldg_twintower.png")          # 环宇科创中心 (22F 涉外甲级总部)
 		11:
-			return _load_art("buildings/bldg_ai_campus.png")          # 腾飞广场 (25F 旗舰商业综合体)
+			return _load_art("buildings/bldg_ai_campus.png")          # 凌云商业广场 (25F 旗舰商业综合体)
 		12:
-			return _load_art("buildings/bldg_software.png")           # TDK广场 (26F 现代玻璃幕墙核心地标，与综合商厦区分)
+			return _load_art("buildings/bldg_software.png")           # 天枢科技广场 (26F 现代玻璃幕墙旗舰地标)
 		13:
-			return _load_art("buildings/bldg_factory.png")            # 华峰生产基地 (5F 大型制造基地)
+			return _load_art("buildings/bldg_factory.png")            # 永丰精密制造园 (5F 大型制造基地)
 	return _load_art("buildings/bldg_v2_startup_hq.png")
 
 

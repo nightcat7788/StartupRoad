@@ -8,9 +8,13 @@ signal save_slot_requested(slot: int)
 signal load_slot_requested(slot: int)
 signal restart_requested()
 signal map_landmark_requested(landmark_id: int, hint_msg: String)
+signal settings_changed()
+signal replay_intro_requested()
+signal quit_app_requested()
 
 var data: DataLoader = null
 var state: GameState = null
+var audio: AudioSynth = null
 
 var _backdrop: ColorRect = null
 var _modal_center: CenterContainer = null
@@ -326,7 +330,28 @@ func _notify(res: Dictionary, sfx_kind: String = "click") -> void:
 
 
 func refresh() -> void:
-	if not visible or data == null or state == null:
+	if not visible:
+		return
+	if _current_panel == "settings":
+		for ch_s in _modal_body.get_children():
+			_modal_body.remove_child(ch_s)
+			ch_s.queue_free()
+		_set_modal_header("系统设置 · 显示、音频与自动存档", "个性化配置窗口显示、独立音量与自动存档策略，修改立即生效并持久化保存", "dashboard")
+		V2Panels.render_settings(
+			_modal_body, audio, state != null,
+			func() -> void:
+				settings_changed.emit()
+				refresh(),
+			func() -> void:
+				close_panel(true)
+				replay_intro_requested.emit(),
+			func() -> void:
+				restart_requested.emit(),
+			func() -> void:
+				quit_app_requested.emit()
+		)
+		return
+	if data == null or state == null:
 		return
 	if _current_panel == "landmark":
 		for ch in _drawer_body.get_children():

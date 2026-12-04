@@ -70,10 +70,15 @@ class StockSparkChart extends Control:
 			var py: float = pad_t + ph * (1.0 - clampf((float(hist[i]) - base_lo) / span, 0.0, 1.0))
 			pts.append(Vector2(px, py))
 
-		var poly: PackedVector2Array = PackedVector2Array(pts)
-		poly.append(Vector2(pts[pts.size() - 1].x, pad_t + ph))
-		poly.append(Vector2(pts[0].x, pad_t + ph))
-		draw_colored_polygon(poly, Color(line_col.r, line_col.g, line_col.b, 0.18))
+		var bot_y: float = pad_t + ph
+		var area_c: Color = Color(line_col.r, line_col.g, line_col.b, 0.18)
+		for si in range(pts.size() - 1):
+			var p0: Vector2 = pts[si]
+			var p1: Vector2 = pts[si + 1]
+			if absf(p1.x - p0.x) < 0.5:
+				continue
+			if (bot_y - p0.y) > 0.5 or (bot_y - p1.y) > 0.5:
+				draw_colored_polygon(PackedVector2Array([p0, p1, Vector2(p1.x, bot_y), Vector2(p0.x, bot_y)]), area_c)
 		draw_polyline(pts, line_col, 2.5, true)
 		var last_pt: Vector2 = pts[pts.size() - 1]
 		draw_circle(last_pt, 5.0, Color(line_col.r, line_col.g, line_col.b, 0.35))
@@ -380,7 +385,7 @@ static func render_rivalry(
 	on_tab: Callable = Callable()
 ) -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.seed = state.rng_seed + state.turn_index * 3571 + state.spy_ops_done * 97 + Time.get_ticks_msec()
+	rng.seed = state.rng_seed + state.turn_index * 3571 + state.spy_ops_done * 97 + state.lawsuits_won * 53
 
 	var law_open: bool = ProgressionSim.is_unlocked(state, "espionage_law")
 	var krow: HBoxContainer = HBoxContainer.new()
@@ -681,7 +686,29 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 # 4. 3 槽位读/存档管理 + 功成身退入口
 # ==============================================================================
 static func render_saves(box: VBoxContainer, state: GameState, on_save_slot: Callable, on_load_slot: Callable, on_retire: Callable) -> void:
-	box.add_child(UiWidgets.make_section_header("多槽位本地存档管理", "支持 3 个独立商业帝国存档，所有进度安全保存于本地 JSON 文件"))
+	box.add_child(UiWidgets.make_section_header("多槽位本地存档与自动备份", "支持自动年度存档 + 3 个独立手动存档槽，均安全保存于本地 JSON"))
+
+	# 顶部自动存档专属卡（slot=0 -> user://zgc_v2_autosave.json）
+	var auto_meta: Dictionary = GameState.slot_meta(GameState.AUTOSAVE_PATH)
+	var auto_ok: bool = bool(auto_meta.get("exists", false))
+	var auto_c: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GOLD if auto_ok else ThemeFactory.COL_BORDER, ThemeFactory.COL_AMBER_SOFT if auto_ok else ThemeFactory.COL_SURFACE_ALT)
+	box.add_child(auto_c)
+	var ahb: HBoxContainer = HBoxContainer.new()
+	ahb.add_theme_constant_override("separation", 12)
+	auto_c.add_child(ahb)
+	var av: VBoxContainer = VBoxContainer.new()
+	av.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ahb.add_child(av)
+	av.add_child(UiWidgets.make_label("自动存档 · %s" % (String(auto_meta.get("company_name", "年度自动备份")) if auto_ok else "尚无自动存档"), 15, ThemeFactory.COL_TEXT, true))
+	var asub: String = "%s  ·  现金 %s%s（每年 1 月自动刷新）" % [String(auto_meta.get("date", "")), ThemeFactory.fmt_money(int(auto_meta.get("cash", 0))), "  ·  已IPO" if bool(auto_meta.get("ipo", false)) else ""] if auto_ok else "开启自动存档后，推进至每年 1 月将自动备份防丢档"
+	av.add_child(UiWidgets.make_label(asub, 12, ThemeFactory.COL_MUTED))
+	var b_auto: Button = Button.new()
+	b_auto.text = "载入自动存档"
+	b_auto.disabled = not auto_ok
+	ThemeFactory.style_accent_button(b_auto, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
+	b_auto.pressed.connect(func() -> void: on_load_slot.call(0))
+	ahb.add_child(b_auto)
+
 	for slot in range(1, 4):
 		var path: String = "user://zgc_v2_slot%d.json" % slot
 		var meta: Dictionary = GameState.slot_meta(path)
@@ -725,6 +752,182 @@ static func render_saves(box: VBoxContainer, state: GameState, on_save_slot: Cal
 	ThemeFactory.style_accent_button(b_ret, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
 	b_ret.pressed.connect(on_retire)
 	ehb.add_child(b_ret)
+
+
+# ==============================================================================
+# 4b. 商业级系统设置面板（全屏/窗口、BGM/SFX 独立音量滑块、自动存档与安全退出）
+# ==============================================================================
+static func render_settings(
+	box: VBoxContainer,
+	audio: AudioSynth,
+	in_game: bool,
+	on_sync_hud: Callable,
+	on_replay_intro: Callable,
+	on_return_title: Callable,
+	on_quit_app: Callable
+) -> void:
+	box.add_child(UiWidgets.make_section_header("系统设置与本地偏好", "所有显示、音频与自动存档偏好实时持久化至本地配置文件，重启自动生效"))
+
+	var disp_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_SURFACE)
+	box.add_child(disp_card)
+	var dv: VBoxContainer = VBoxContainer.new()
+	dv.add_theme_constant_override("separation", 10)
+	disp_card.add_child(dv)
+	dv.add_child(UiWidgets.make_label("显示与防丢档", 15, ThemeFactory.COL_TEXT, true))
+
+	var row_fs: HBoxContainer = HBoxContainer.new()
+	row_fs.add_theme_constant_override("separation", 12)
+	dv.add_child(row_fs)
+	var l_fs: Label = UiWidgets.make_label("窗口显示模式（支持 1080p / 2K / 4K 实时自适应缩放）", 13, ThemeFactory.COL_TEXT_SUB)
+	l_fs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row_fs.add_child(l_fs)
+	var is_fs: bool = audio != null and audio.fullscreen_enabled
+	var b_fs: Button = Button.new()
+	b_fs.text = "当前：全屏模式（切换窗口）" if is_fs else "当前：窗口模式（切换全屏）"
+	b_fs.custom_minimum_size = Vector2(210, 34)
+	ThemeFactory.style_accent_button(b_fs, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
+	b_fs.pressed.connect(func() -> void:
+		if audio != null:
+			audio.set_fullscreen(not audio.fullscreen_enabled)
+		on_sync_hud.call()
+	)
+	row_fs.add_child(b_fs)
+
+	var row_as: HBoxContainer = HBoxContainer.new()
+	row_as.add_theme_constant_override("separation", 12)
+	dv.add_child(row_as)
+	var l_as: Label = UiWidgets.make_label("年度自动存档（每年 1 月自动备份至【自动存档】防意外丢档）", 13, ThemeFactory.COL_TEXT_SUB)
+	l_as.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row_as.add_child(l_as)
+	var is_as: bool = audio == null or audio.auto_save_enabled
+	var b_as: Button = Button.new()
+	b_as.text = "自动存档：已开启" if is_as else "自动存档：已关闭"
+	b_as.custom_minimum_size = Vector2(160, 34)
+	if is_as:
+		ThemeFactory.style_accent_button(b_as, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
+	else:
+		ThemeFactory.style_ghost_button(b_as, ThemeFactory.COL_MUTED)
+	b_as.pressed.connect(func() -> void:
+		if audio != null:
+			audio.set_auto_save(not audio.auto_save_enabled)
+		on_sync_hud.call()
+	)
+	row_as.add_child(b_as)
+
+	var aud_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GOLD, ThemeFactory.COL_SURFACE)
+	box.add_child(aud_card)
+	var av: VBoxContainer = VBoxContainer.new()
+	av.add_theme_constant_override("separation", 10)
+	aud_card.add_child(av)
+	av.add_child(UiWidgets.make_label("音频与独立音量控制", 15, ThemeFactory.COL_TEXT, true))
+
+	# BGM 开关与音量滑块
+	var r_bgm: HBoxContainer = HBoxContainer.new()
+	r_bgm.add_theme_constant_override("separation", 10)
+	av.add_child(r_bgm)
+	var bm_lbl: Label = UiWidgets.make_label("背景音乐（BGM）", 13, ThemeFactory.COL_TEXT_SUB, true)
+	bm_lbl.custom_minimum_size = Vector2(126, 0)
+	r_bgm.add_child(bm_lbl)
+	var b_bm: Button = Button.new()
+	var bm_off: bool = audio != null and audio.bgm_muted
+	b_bm.text = "已静音" if bm_off else "开启中"
+	b_bm.custom_minimum_size = Vector2(88, 32)
+	if bm_off:
+		ThemeFactory.style_ghost_button(b_bm, ThemeFactory.COL_RED_DARK)
+	else:
+		ThemeFactory.style_accent_button(b_bm, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
+	b_bm.pressed.connect(func() -> void:
+		if audio != null:
+			audio.toggle_bgm()
+		on_sync_hud.call()
+	)
+	r_bgm.add_child(b_bm)
+	var s_bgm: HSlider = HSlider.new()
+	s_bgm.min_value = 0.0
+	s_bgm.max_value = 100.0
+	s_bgm.step = 5.0
+	s_bgm.value = round((audio.bgm_volume if audio != null else 0.8) * 100.0)
+	s_bgm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s_bgm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r_bgm.add_child(s_bgm)
+	var v_bgm: Label = UiWidgets.make_label("%d%%" % int(s_bgm.value), 12, ThemeFactory.COL_TEXT, true)
+	v_bgm.custom_minimum_size = Vector2(44, 0)
+	v_bgm.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	r_bgm.add_child(v_bgm)
+	s_bgm.value_changed.connect(func(val: float) -> void:
+		v_bgm.text = "%d%%" % int(val)
+		if audio != null:
+			audio.set_bgm_volume(val / 100.0)
+	)
+
+	# SFX 开关与音量滑块
+	var r_sfx: HBoxContainer = HBoxContainer.new()
+	r_sfx.add_theme_constant_override("separation", 10)
+	av.add_child(r_sfx)
+	var sx_lbl: Label = UiWidgets.make_label("交互音效（SFX）", 13, ThemeFactory.COL_TEXT_SUB, true)
+	sx_lbl.custom_minimum_size = Vector2(126, 0)
+	r_sfx.add_child(sx_lbl)
+	var b_sx: Button = Button.new()
+	var sx_off: bool = audio != null and audio.sfx_muted
+	b_sx.text = "已静音" if sx_off else "开启中"
+	b_sx.custom_minimum_size = Vector2(88, 32)
+	if sx_off:
+		ThemeFactory.style_ghost_button(b_sx, ThemeFactory.COL_RED_DARK)
+	else:
+		ThemeFactory.style_accent_button(b_sx, ThemeFactory.COL_TEAL, ThemeFactory.COL_TEAL.lightened(0.1))
+	b_sx.pressed.connect(func() -> void:
+		if audio != null:
+			audio.toggle_sfx()
+		on_sync_hud.call()
+	)
+	r_sfx.add_child(b_sx)
+	var s_sfx: HSlider = HSlider.new()
+	s_sfx.min_value = 0.0
+	s_sfx.max_value = 100.0
+	s_sfx.step = 5.0
+	s_sfx.value = round((audio.sfx_volume if audio != null else 0.85) * 100.0)
+	s_sfx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s_sfx.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r_sfx.add_child(s_sfx)
+	var v_sfx: Label = UiWidgets.make_label("%d%%" % int(s_sfx.value), 12, ThemeFactory.COL_TEXT, true)
+	v_sfx.custom_minimum_size = Vector2(44, 0)
+	v_sfx.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	r_sfx.add_child(v_sfx)
+	s_sfx.value_changed.connect(func(val: float) -> void:
+		v_sfx.text = "%d%%" % int(val)
+		if audio != null:
+			audio.set_sfx_volume(val / 100.0)
+			audio.play_sfx("click")
+	)
+
+	# 快捷系统操作
+	var act_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
+	box.add_child(act_card)
+	var act_h: HBoxContainer = HBoxContainer.new()
+	act_h.add_theme_constant_override("separation", 10)
+	act_card.add_child(act_h)
+	var b_intro2: Button = Button.new()
+	b_intro2.text = "重播开场历史画卷"
+	b_intro2.custom_minimum_size = Vector2(150, 38)
+	ThemeFactory.style_ghost_button(b_intro2, ThemeFactory.COL_GOLD_DARK)
+	b_intro2.pressed.connect(on_replay_intro)
+	act_h.add_child(b_intro2)
+	if in_game:
+		var b_title: Button = Button.new()
+		b_title.text = "返回标题界面"
+		b_title.custom_minimum_size = Vector2(140, 38)
+		ThemeFactory.style_ghost_button(b_title, ThemeFactory.COL_PRIMARY)
+		b_title.pressed.connect(on_return_title)
+		act_h.add_child(b_title)
+	var sp_q: Control = Control.new()
+	sp_q.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	act_h.add_child(sp_q)
+	var b_quit: Button = Button.new()
+	b_quit.text = "退出游戏到桌面"
+	b_quit.custom_minimum_size = Vector2(150, 38)
+	ThemeFactory.style_accent_button(b_quit, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_RED)
+	b_quit.pressed.connect(on_quit_app)
+	act_h.add_child(b_quit)
 
 
 # ==============================================================================
@@ -1176,7 +1379,7 @@ static func render_staff_chat(
 		return
 
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.seed = state.rng_seed + state.turn_index * 131 + talent_id * 17 + Time.get_ticks_msec()
+	rng.seed = state.rng_seed + state.turn_index * 131 + talent_id * 17 + int(member.get("affection", 40)) * 7
 
 	var aff: int = int(member.get("affection", 40))
 	var is_partner: bool = aff >= 80

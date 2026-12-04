@@ -18,7 +18,7 @@
     },
     {
       "id": 4,
-      "name": "方正园公司",
+      "name": "博雅照排公司",
       "initial_cash": 899430,
       "reputation": 80,
       "tech_focus": 4,
@@ -453,7 +453,7 @@
       "monthly_salary": 800,
       "free_agent": false,
       "employer_cid": 4,
-      "employer_name": "方正园公司",
+      "employer_name": "博雅照排公司",
       "employer_title": "首席科学家",
       "legendary": true,
       "appear_year": 1985
@@ -723,7 +723,7 @@
       "monthly_salary": 620,
       "free_agent": false,
       "employer_cid": 4,
-      "employer_name": "方正园公司",
+      "employer_name": "博雅照排公司",
       "employer_title": "首席软件架构师",
       "legendary": true,
       "appear_year": 1993
@@ -1259,7 +1259,7 @@
     {
       "id": 2,
       "code": "ZGC6003",
-      "name": "方正激光",
+      "name": "博雅激光",
       "category_id": 12,
       "base_price": 17.96,
       "high_price": 39.51,
