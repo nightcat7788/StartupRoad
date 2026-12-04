@@ -45,6 +45,14 @@ const BGM_CROSSFADE_SEC: float = 1.2
 static func fade_gain(t: float) -> float:
 	return clampf(t, 0.0, 1.0)
 
+
+# 线性幅度增益 → 播放器音量（dB）：linear_to_db 让斜坡在**幅度**上线性，而不是在 dB 上线性。
+# 增益 0 对应 -80 dB 静音（播放器可表示的最低有效音量）。
+static func _gain_to_db(base_db: float, gain: float) -> float:
+	if gain <= 0.0:
+		return -80.0
+	return maxf(base_db + linear_to_db(gain), -80.0)
+
 # 鼓组音色参数（每时代一套；k=底鼓 s=军鼓 h=踩镲）
 const DRUM_KITS: Dictionary = {
 	"chip":    {"kick_hz": 110.0, "kick_drop": 0.55, "snare_hz": 190.0, "snare_noise": 0.55, "hat_noise": 0.22},
@@ -416,13 +424,20 @@ func _crossfade_to(era_key: String) -> void:
 	if _bgm_duck_tween != null and _bgm_duck_tween.is_valid():
 		_bgm_duck_tween.kill()
 	var target_db: float = _effective_bgm_db()
+	# 淡出以当前实际音量为基准，避免打断 duck 后音量跳变
+	var out_base_db: float = _bgm_player.volume_db
 	_bgm_player_next.stream = _bgm_cache[era_key]
 	_bgm_player_next.volume_db = -80.0
 	_bgm_play_if_device(_bgm_player_next)
 	_loaded_bgm_era = era_key
+	# 淡入淡出都走 fade_gain()：测试断言的曲线就是实际播放的曲线（幅度线性，dB 由 linear_to_db 换算）
+	var fade_in := func(t: float) -> void:
+		_bgm_player_next.volume_db = _gain_to_db(target_db, fade_gain(t))
+	var fade_out := func(t: float) -> void:
+		_bgm_player.volume_db = _gain_to_db(out_base_db, 1.0 - fade_gain(t))
 	_bgm_fade_tween = create_tween().set_parallel(true)
-	_bgm_fade_tween.tween_property(_bgm_player_next, "volume_db", target_db, BGM_CROSSFADE_SEC)
-	_bgm_fade_tween.tween_property(_bgm_player, "volume_db", -80.0, BGM_CROSSFADE_SEC)
+	_bgm_fade_tween.tween_method(fade_in, 0.0, 1.0, BGM_CROSSFADE_SEC)
+	_bgm_fade_tween.tween_method(fade_out, 0.0, 1.0, BGM_CROSSFADE_SEC)
 	_bgm_fade_tween.chain().tween_callback(func() -> void:
 		_bgm_player.stop()
 		_bgm_player.stream = null
@@ -450,8 +465,10 @@ func _stop_bgm_players() -> void:
 func _request_bgm_async(era_key: String) -> void:
 	if _shutting_down or _bgm_cache.has(era_key) or _bgm_tasks.has(era_key):
 		return
+	# 配置在**主线程**快照成纯数据后再派发：worker 线程不再读取任何脚本常量
+	var snap: Dictionary = snapshot_bgm_cfg(era_key)
 	var tid: int = WorkerThreadPool.add_task(func() -> void:
-		var wav: AudioStreamWAV = _build_bgm_wav(era_key)
+		var wav: AudioStreamWAV = synth_bgm_wav_snapshot(snap)
 		call_deferred("_on_bgm_ready", era_key, wav)
 	)
 	_bgm_tasks[era_key] = tid
@@ -521,22 +538,52 @@ func _get_sfx_wav(kind: String) -> AudioStreamWAV:
 	return wav
 
 
+# 主线程快照：把合成所需的配置**深拷贝**成纯数据。
+# 预热 worker 线程只拿这份快照，绝不读取 ERA_THEMES / DRUM_KITS / SECTION_ORDER / SAMPLE_RATE
+# 这些脚本常量——脚本常量在脚本重载或进程退出时会被释放，worker 仍在读就会崩
+# （症状：Invalid access to property or key of type 'String' on a base object of type 'Dictionary'，
+#  位置是 sections[sec_key]）。任何超时都救不了崩溃的 worker，所以必须从根上断开常量读取。
+static func snapshot_bgm_cfg(era_key: String) -> Dictionary:
+	var cfg: Dictionary = ERA_THEMES.get(era_key, ERA_THEMES["1980s"])
+	var sections: Dictionary = cfg.get("sections", {})
+	var kit: Dictionary = DRUM_KITS.get(String(cfg.get("drum_kit", "chip")), DRUM_KITS["chip"])
+	return {
+		"era_key": era_key,
+		"sample_rate": SAMPLE_RATE,
+		"step_dur": float(cfg.get("step_dur", 0.32)),
+		"wave": String(cfg.get("wave", "epiano")),
+		"kit": kit.duplicate(true),
+		"sections": sections.duplicate(true),
+		"section_order": SECTION_ORDER.duplicate(),
+	}
+
+
 static func synth_bgm_wav(era_key: String) -> AudioStreamWAV:
+	# 公共入口：按 SECTION_ORDER 拼接 4 段 × 16 步，逐样本合成 16-bit 单声道 PCM。
+	# 内部转交给快照版本，合成结果与旧实现逐字节一致（见 synth_bgm_wav_snapshot）。
+	return synth_bgm_wav_snapshot(snapshot_bgm_cfg(era_key))
+
+
+static func synth_bgm_wav_snapshot(snap: Dictionary) -> AudioStreamWAV:
+	# 纯合成实现：只读传入的快照（纯数据），**不触碰任何脚本常量**，
+	# 因此可以在 WorkerThreadPool 的后台线程里安全调用。
 	# 纯函数：按 SECTION_ORDER 拼接 4 段 × 16 步，逐样本合成 16-bit 单声道 PCM。
 	# lead/bass/pad 在每个 step 的首尾幅度归零（2020s 的氛围延音项由 edge 梯形窗在 step 边缘收敛到 0）；鼓声部为有意为之的硬起音（step 首样本不归零）。
 	# 循环接缝处（尾→首）因此只剩鼓的起音，首样本量级约 330（≈1.0% FS，1980s 实测），无持续的音高/和声跳变。
 	# 底鼓：衰减指数 0.75、增益 0.32（校准自 tests/audio_suite.gd 的鼓点断言）——含 k 的 step 低频能量需 ≥ 非鼓点 step 的 2 倍，
 	# 且整条混音不得触碰 ±0.75 限幅（峰值须留余量）；bass 相应降到 0.192，让出低频余量并抬高上述比值。
-	var cfg: Dictionary = ERA_THEMES.get(era_key, ERA_THEMES["1980s"])
-	var step_dur: float = float(cfg["step_dur"])
-	var wave: String = String(cfg["wave"])
-	var kit: Dictionary = DRUM_KITS.get(String(cfg.get("drum_kit", "chip")), DRUM_KITS["chip"])
-	var sections: Dictionary = cfg["sections"]
-	var step_frames: int = maxi(1, int(round(float(SAMPLE_RATE) * step_dur)))
+	var era_key: String = String(snap.get("era_key", "1980s"))
+	var sample_rate: int = int(snap.get("sample_rate", 22050))
+	var step_dur: float = float(snap.get("step_dur", 0.32))
+	var wave: String = String(snap.get("wave", "epiano"))
+	var kit: Dictionary = snap.get("kit", {})
+	var sections: Dictionary = snap.get("sections", {})
+	var section_order: Array = snap.get("section_order", [])
+	var step_frames: int = maxi(1, int(round(float(sample_rate) * step_dur)))
 	var steps_per_sec: int = 16
-	var total_steps: int = SECTION_ORDER.size() * steps_per_sec
+	var total_steps: int = section_order.size() * steps_per_sec
 	var total_frames: int = total_steps * step_frames
-	var dt: float = 1.0 / float(SAMPLE_RATE)
+	var dt: float = 1.0 / float(sample_rate)
 
 	var pcm: PackedByteArray = PackedByteArray()
 	pcm.resize(total_frames * 2)
@@ -549,7 +596,7 @@ static func synth_bgm_wav(era_key: String) -> AudioStreamWAV:
 	var q_phase: float = 0.0   # pad 纯五度（bass 高十二度）
 	var k_phase: float = 0.0
 	var idx: int = 0
-	for sec_key in SECTION_ORDER:
+	for sec_key in section_order:
 		var sec: Dictionary = sections[sec_key]
 		var mel_arr: Array = sec["melody"]
 		var bass_arr: Array = sec["bass"]
@@ -604,7 +651,7 @@ static func synth_bgm_wav(era_key: String) -> AudioStreamWAV:
 
 	var wav: AudioStreamWAV = AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = SAMPLE_RATE
+	wav.mix_rate = sample_rate
 	wav.stereo = false
 	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	wav.loop_begin = 0

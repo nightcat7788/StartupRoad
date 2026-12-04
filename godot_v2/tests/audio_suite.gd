@@ -11,6 +11,14 @@ var _failed: int = 0
 var _step: int = 0
 var _audio: AudioSynth = null
 var _prewarm_t0: int = 0
+var _runtime_started: bool = false
+var _fade_done: bool = false
+var _fade_deadline_ms: int = 0
+var _curve_enabled: bool = false
+var _curve_failed: bool = false
+var _curve_samples: int = 0
+var _curve_base_in: float = -80.0
+var _curve_base_out: float = -80.0
 
 
 func _assert(cond: bool, label: String) -> void:
@@ -158,10 +166,56 @@ func _run_runtime_checks() -> void:
 		if AudioSynth.fade_gain(float(i) / 20.0) < AudioSynth.fade_gain(float(i - 1) / 20.0):
 			mono_ok = false
 	_assert(mono_ok, "淡入: 增益曲线必须单调递增")
+	# 淡入斜坡的基准：淡出起点（切换前主 player 的音量）与淡入终点（目标音量）
+	_curve_base_out = float((_audio.get("_bgm_player") as AudioStreamPlayer).volume_db)
+	_curve_base_in = _audio._effective_bgm_db()
+	_curve_enabled = _curve_base_in > -79.0
 	_audio.set_era_year(1984)
 	_audio.set_era_year(1995)
 	_assert(_audio.current_era == "1990s", "淡入: 1995 应切到 1990s")
-	_assert(_audio.get("_bgm_fade_tween") != null, "淡入: 切换后应存在淡入 tween")
+	var tween: Tween = _audio.get("_bgm_fade_tween")
+	_assert(tween != null, "淡入: 切换后应存在淡入 tween")
+	# 终态断言必须等淡入**真正结束**（1.2 秒）之后才能做，因此挂在 tween 的 finished 信号上；
+	# 不用 await 是因为 SceneTree._process 不能是协程（协程返回值会被当成 true 直接退树）。
+	_fade_deadline_ms = Time.get_ticks_msec() + 5000
+	if tween != null:
+		tween.finished.connect(_on_bgm_fade_finished)
+
+
+func _sample_fade_curve() -> void:
+	# 淡入过程中逐帧采样，验证**实际播放的斜坡**就是 fade_gain 曲线：
+	# 各自归一化到基准后，新曲增益 + 旧曲增益 == 1（线性 dB 斜坡不满足此式，会被判红）
+	if not _curve_enabled:
+		return
+	var player: AudioStreamPlayer = _audio.get("_bgm_player")
+	var player_next: AudioStreamPlayer = _audio.get("_bgm_player_next")
+	if player == null or player_next == null:
+		return
+	var in_db: float = player_next.volume_db
+	# 只有待命 player 音量严格处于 -80 与目标音量之间时，才是淡入过程中
+	if in_db <= -79.9 or in_db >= _curve_base_in - 0.01:
+		return
+	var g_in: float = pow(10.0, (in_db - _curve_base_in) / 20.0)
+	var g_out: float = pow(10.0, (player.volume_db - _curve_base_out) / 20.0)
+	_curve_samples += 1
+	if not _curve_failed and absf(g_in + g_out - 1.0) > 0.01:
+		_curve_failed = true
+		_assert(false, "淡入: 实际斜坡不是 fade_gain 曲线（归一化增益和 %.4f，应为 1）" % (g_in + g_out))
+
+
+func _on_bgm_fade_finished() -> void:
+	# 淡入结束后的终态：新曲已换到主 player 上，待命 player 已清空，时代标记与当前时代一致
+	if _fade_done:
+		return
+	_fade_done = true
+	var player: AudioStreamPlayer = _audio.get("_bgm_player")
+	var player_next: AudioStreamPlayer = _audio.get("_bgm_player_next")
+	_assert(player != null and player.stream != null, "淡入: 结束后主 player 应持有新曲")
+	_assert(player_next != null and player_next.stream == null, "淡入: 结束后待命 player 应已清空")
+	_assert(_audio.get("_loaded_bgm_era") == _audio.current_era, "淡入: 结束后已加载时代应与当前时代一致")
+	if _curve_enabled:
+		_assert(_curve_samples > 0, "淡入: 未能在淡入过程中采样到斜率")
+	_finish()
 
 
 func _finish() -> void:
@@ -183,9 +237,18 @@ func _process(_delta: float) -> bool:
 		return false
 	var cache: Dictionary = _audio.get("_bgm_cache")
 	if cache.size() >= 4:
-		_run_runtime_checks()
-		_finish()
-		return true
+		if not _runtime_started:
+			_runtime_started = true
+			_run_runtime_checks()
+		else:
+			_sample_fade_curve()
+			if not _fade_done and Time.get_ticks_msec() > _fade_deadline_ms:
+				# 兜底：淡入 tween 未在期限内结束（例如被 kill），不无限挂起
+				_assert(false, "淡入: tween 未在 5 秒内结束")
+				_fade_done = true
+				_finish()
+				return true
+		return false
 	# 墙钟期限而非帧数：帧率随机器负载波动，帧数上限会在负载高时假失败
 	if Time.get_ticks_msec() - _prewarm_t0 > 15000:
 		_assert(false, "预热: 15 秒内未完成 4 个时代 BGM 合成")
