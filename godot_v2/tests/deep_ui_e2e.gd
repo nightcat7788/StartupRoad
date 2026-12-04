@@ -79,6 +79,7 @@ func _process(_delta: float) -> bool:
 		# 点击真实按钮招募首位研发人才
 		var hire_b: Button = _find_button_by_substr(_main.get("_panels"), "招入研发")
 		_assert(hire_b != null, "Talent modal: find '招入研发' button")
+		_assert(hire_b != null and hire_b.has_meta("guide_pulsed"), "Guide: 招人目标按钮被脉冲高亮")
 		if hire_b != null:
 			hire_b.pressed.emit()
 		var st: GameState = _main.get("state")

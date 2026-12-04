@@ -51,6 +51,9 @@ var _opened_msec: int = 0
 
 
 func set_guide_goal(label: String, panel_id: String, target_key: String) -> void:
+	# 目标未变则原地不动：避免每次状态变更都拆掉重建细条节点（节点身份丢失会打断其上挂着的动画）
+	if label == _guide_goal_label and panel_id == _guide_goal_panel and target_key == _guide_target_key:
+		return
 	_guide_goal_label = label
 	_guide_goal_panel = panel_id
 	_guide_target_key = target_key
@@ -75,6 +78,14 @@ func _build_guide_goal_strip() -> Control:
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(lbl)
 	return box
+
+
+func _guide_pulse(b: Button, key: String) -> void:
+	# 只在 key 与当前引导目标一致、且本次打开面板尚未脉冲过时触发
+	if key.is_empty() or key != _guide_target_key or _guide_pulsed_key == key:
+		return
+	_guide_pulsed_key = key
+	UiWidgets.pulse_highlight(b)
 
 
 # 目标在面板打开期间也可能变化（做完一步后下一步立刻接上），这里原地重画细条避免残留旧目标
@@ -280,6 +291,7 @@ func is_mandatory_panel() -> bool:
 func open_panel(panel_id: String, arg: int = -1) -> void:
 	_current_panel = panel_id
 	_current_arg = arg
+	_guide_pulsed_key = ""
 	_opened_msec = Time.get_ticks_msec()
 	if panel_id == "newspaper":
 		_newspaper_idx = 0
@@ -777,6 +789,7 @@ func _render_landmark_drawer(lm_id: int) -> void:
 			var b_store: Button = UiWidgets.make_icon_button("租入开设【专卖卖场】（货架+2 · 押金 %s）" % ThemeFactory.fmt_money(cur_r), "market")
 			b_store.custom_minimum_size = Vector2(0, 40)
 			ThemeFactory.style_accent_button(b_store, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
+			_guide_pulse(b_store, "lease_site")
 			b_store.pressed.connect(func() -> void: _notify(EstateSim.lease_landmark(state, data, lm_id, "store")))
 			_drawer_body.add_child(b_store)
 
@@ -784,6 +797,7 @@ func _render_landmark_drawer(lm_id: int) -> void:
 			var b_lab: Button = UiWidgets.make_icon_button("租入开设【研发中心】（并行槽位+1 · 押金 %s）" % ThemeFactory.fmt_money(cur_r), "research")
 			b_lab.custom_minimum_size = Vector2(0, 40)
 			ThemeFactory.style_accent_button(b_lab, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
+			_guide_pulse(b_lab, "lease_site")
 			b_lab.pressed.connect(func() -> void: _notify(EstateSim.lease_landmark(state, data, lm_id, "lab")))
 			_drawer_body.add_child(b_lab)
 
@@ -791,6 +805,7 @@ func _render_landmark_drawer(lm_id: int) -> void:
 			var b_fac: Button = UiWidgets.make_icon_button("租入开设【生产工厂】（月产能 %d · 押金 %s）" % [int(lm.get("factory_capacity", 480)), ThemeFactory.fmt_money(cur_r)], "factory")
 			b_fac.custom_minimum_size = Vector2(0, 40)
 			ThemeFactory.style_accent_button(b_fac, ThemeFactory.COL_TEAL, ThemeFactory.COL_TEAL.lightened(0.1))
+			_guide_pulse(b_fac, "lease_site")
 			b_fac.pressed.connect(func() -> void: _notify(EstateSim.lease_landmark(state, data, lm_id, "factory")))
 			_drawer_body.add_child(b_fac)
 
@@ -1353,6 +1368,7 @@ func _render_catalog_tab() -> void:
 		btn.text = "已代理" if signed else "签约+首进%d台" % init_qty
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		btn.disabled = signed
+		_guide_pulse(btn, "sign_agency")
 		if not signed:
 			ThemeFactory.style_accent_button(btn, Color("#0F766E"), Color("#0D9488"))
 			btn.pressed.connect(func() -> void: _notify(MarketSim.sign_agency(state, data, pid, init_qty)))
@@ -1523,6 +1539,7 @@ func _render_research_panel() -> void:
 
 		var go_btn: Button = UiWidgets.make_icon_button("立项启动研发（%s）" % ThemeFactory.fmt_money(int(sel_cat["dev_cost"])), "research", 210)
 		ThemeFactory.style_accent_button(go_btn, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
+		_guide_pulse(go_btn, "start_project")
 		go_btn.pressed.connect(func() -> void:
 			var nm: String = _rd_name_edit.text if _rd_name_edit != null else _rd_name_draft
 			var res_rd: Dictionary = OperationsSim.start_project(state, data, int(sel_cat["id"]), nm, _rd_focus)
@@ -1777,6 +1794,7 @@ func _build_talent_card(m: Dictionary, is_hired: bool) -> PanelContainer:
 			b_lab.custom_minimum_size = Vector2(0, 30)
 			ThemeFactory.style_accent_button(b_lab, ThemeFactory.COL_AMBER_HOVER if not is_free else ThemeFactory.COL_PRIMARY, ThemeFactory.COL_AMBER if not is_free else ThemeFactory.COL_PRIMARY_HOVER)
 			b_lab.pressed.connect(func() -> void: _notify(NpcEventSim.hire_generic_candidate(state, tid, "lab") if is_gen else TalentSim.hire_talent(state, data, tid, "lab")))
+			_guide_pulse(b_lab, "hire_lab")
 			brow.add_child(b_lab)
 			var b_sal: Button = Button.new()
 			b_sal.text = "%s销售" % verb_s
