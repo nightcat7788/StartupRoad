@@ -790,13 +790,13 @@ func _build_game_layer() -> void:
 	_guide_wrap.anchor_right = 1.0
 	_guide_wrap.anchor_top = 0.0
 	_guide_wrap.offset_top = 74
-	_guide_wrap.offset_bottom = 110
+	_guide_wrap.offset_bottom = 168
 	_guide_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_game_layer.add_child(_guide_wrap)
 
 	_guide_card = PanelContainer.new()
 	_guide_card.custom_minimum_size = Vector2(520, 0)
-	_guide_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.88), ThemeFactory.COL_HUD_GOLD_BORDER, 18, 1, 14, 5, 8))
+	_guide_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.97), ThemeFactory.COL_HUD_GOLD_BORDER, 18, 1, 14, 5, 8))
 	_guide_wrap.add_child(_guide_card)
 
 	_guide_box = VBoxContainer.new()

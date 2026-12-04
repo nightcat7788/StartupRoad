@@ -61,6 +61,9 @@ func _process(_delta: float) -> bool:
 			tp.visible = false
 		_main.call("_refresh_guide_card")
 	elif _frame == 8:
+		var gc_r: Control = _main.get("_guide_card")
+		var gw_r: Control = _main.get("_guide_wrap")
+		print("[GUIDE_GEOM] card=", gc_r.get_global_rect(), " slot=", gw_r.get_global_rect(), " card_h=", gc_r.size.y, " slot_h=", gw_r.size.y)
 		_save_shot("01b_guide_card.png")
 	elif _frame == 10:
 		_main.call("_open_ui_panel", "talent", 1)

@@ -96,6 +96,10 @@ func _process(_delta: float) -> bool:
 		_assert(st != null and st.protagonist_id == "heir" and st.cash == 200000, "Start screen: heir start initializes ¥200,000")
 		var gc: Control = _main.get("_guide_card")
 		_assert(gc != null and gc.custom_minimum_size.x >= 520.0, "Guide: 引导卡最小宽度 ≥520（放大以便首屏聚焦）")
+		var gw: Control = _main.get("_guide_wrap")
+		_assert(gw != null and (gw.offset_bottom - gw.offset_top) >= 90.0, "Guide: 引导卡槽位高度 ≥90px（3 行卡片不溢出压住地图标签）")
+		var gc_sb: StyleBox = gc.get_theme_stylebox("panel")
+		_assert(gc_sb is StyleBoxFlat and (gc_sb as StyleBoxFlat).bg_color.a >= 0.95, "Guide: 引导卡底色不透明度 ≥0.95（地图标签不透字）")
 		_completed_steps += 1
 		return false
 
