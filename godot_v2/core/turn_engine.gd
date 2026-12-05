@@ -28,6 +28,7 @@ static func create_new_game(
 		st.owned_sites.append({
 			"landmark_id": int(starter_lm.get("id", 1)),
 			"name": String(starter_lm.get("name", "中关村起步楼")),
+			"zone_type": String(starter_lm.get("zone_type", "mixed")),
 			"col": int(starter_lm.get("col", 14)),
 			"row": int(starter_lm.get("row", 8)),
 			"mode": "rent",
@@ -84,7 +85,7 @@ static func repay_debt(state: GameState, amount: int) -> Dictionary:
 
 
 static func advance_month(state: GameState, data: DataLoader) -> Array:
-	if state.bankrupt or state.completed_43_years or state.retired:
+	if state.bankrupt or state.completed_43_years:
 		return []
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = state.rng_seed + state.turn_index * 7919 + 17
@@ -105,10 +106,16 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	# 3. 科创股市波动与年终分红
 	StockSim.settle_monthly_stocks(state, data, rng, events)
 
-	# 4. 固定运营支出（工资 + 写字楼月租 + 产品广告费 + 债务利息 + 法务防火墙）
+	# 4. 固定运营支出（工资 + 写字楼月租 + 产品广告费 + 债务利息 + 法务防火墙；战略管理部与管理设施折减固定租金与运营杂费）
 	var payroll: int = TalentSim.total_monthly_payroll(state)
-	var rent: int = EstateSim.total_monthly_rent(state)
-	var ad_spend: int = MarketSim.total_monthly_ad_spend(state)
+	var raw_rent: int = EstateSim.total_monthly_rent(state)
+	var raw_ad_spend: int = MarketSim.total_monthly_ad_spend(state)
+	var mgmt_b: Dictionary = TalentSim.mgmt_bonus_summary(state)
+	var fac_b: Dictionary = EstateSim.facility_bonuses(state)
+	var ops_disc: float = clampf(float(mgmt_b.get("cost_discount", 0.0)) + float(fac_b.get("fixed_cost_discount", 0.0)), 0.0, 0.25)
+	var rent: int = int(round(float(raw_rent) * (1.0 - ops_disc)))
+	var ad_spend: int = int(round(float(raw_ad_spend) * (1.0 - ops_disc)))
+	var cost_saved: int = (raw_rent - rent) + (raw_ad_spend - ad_spend)
 	var interest: int = int(round(float(state.debt) * state.debt_monthly_rate)) if state.debt > 0 else 0
 	var fixed_cost: int = payroll + rent + ad_spend + interest
 	state.cash -= fixed_cost
@@ -116,12 +123,14 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	var shield_cost: int = RivalrySim.settle_monthly_rivalry(state, rng, events)
 	fixed_cost += shield_cost
 
+	var save_note: String = "（管理部/设施降本省 ¥%d）" % cost_saved if cost_saved > 0 else ""
 	events.append({
 		"type": "fixed_expense",
 		"room": "finance",
 		"title": "月度固定支出",
 		"amount": -fixed_cost,
-		"text": "工资 ¥%d + 房租 ¥%d + 广宣 ¥%d + 利息/法务 ¥%d = -¥%d" % [payroll, rent, ad_spend, interest + shield_cost, fixed_cost],
+		"cost_saved": cost_saved,
+		"text": "工资 ¥%d + 房租 ¥%d + 广宣 ¥%d + 利息/法务 ¥%d = -¥%d%s" % [payroll, rent, ad_spend, interest + shield_cost, fixed_cost, save_note],
 	})
 
 	# 5. 全国 20 品类市场容量演进、工厂/外协产能复位与新月 OEM 代工池刷新、员工与 AI 演进
@@ -156,8 +165,29 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		ProgressionSim.sync_feature_unlocks(state, events)
 		NpcEventSim.step_monthly_growth_and_events(state, rng, events)
 
-		# 时代渐进播报：新地标竣工、新友商创立、传奇人物登场、新研发赛道与新股 IPO 挂牌
+		# 时代渐进播报：新地标竣工、商圈红利迁移专题、新友商创立、传奇人物登场、新研发赛道与新股 IPO 挂牌
 		if state.month == 1:
+			if state.year == 1996:
+				events.append({
+					"type": "district_hotspot",
+					"room": "mgmt",
+					"title": "学院路科研园步入软硬件自主研发潮",
+					"text": "1996 年起，中关村重心由单一电子卖场向自主研发跃迁！【学院路科研园】进入 1996–2012 黄金红利期，单座自研品质加成跃升至 +5！",
+				})
+			elif state.year == 2001:
+				events.append({
+					"type": "district_hotspot",
+					"room": "mgmt",
+					"title": "中央商办大道迎来互联网与资本热潮",
+					"text": "2001 年起，【中央商办大道】步入 2001–2016 黄金红利期，入驻企业享政企大单溢价 +6%、银行授信额度 +15%！",
+				})
+			elif state.year == 2013:
+				events.append({
+					"type": "district_hotspot",
+					"room": "mgmt",
+					"title": "西区制造基地步入智能硬件与算力制造期",
+					"text": "2013 年起，【西区制造基地】步入 2013–2026 黄金红利期，自有硬件工厂月产能额外提升 +18%！",
+				})
 			for lm in data.landmarks:
 				if int(lm.get("open_year", 1984)) == state.year:
 					events.append({
@@ -210,25 +240,48 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 					"text": "%s 等 %d 只科技新股今日鸣锣上市，可在【科创股市】申购交易！" % ["、".join(new_ipos.slice(0, 3)), new_ipos.size()],
 				})
 
-	var unlock_notified: int = 0
-	var retire_notified: int = 0
+	var unlocked_items: Array = []
+	var retired_names: Array = []
 	for p in data.catalog_products:
-		if int(p.get("release_month", -1)) == state.turn_index and unlock_notified < 2:
-			events.append({
-				"type": "catalog_unlock",
-				"room": "sales",
-				"title": "时代新品上架",
-				"text": "新产品【%s】（进货价 ¥%d）已登陆中关村代理大厅！" % [String(p.get("name", "")), int(p.get("cost_price", 0))],
-			})
-			unlock_notified += 1
-		elif int(p.get("retire_month", -1)) == state.turn_index and retire_notified < 1:
-			events.append({
-				"type": "catalog_retired",
-				"room": "sales",
-				"title": "老品停产退市",
-				"text": "【%s】因技术更新换代已从代理大厅正式停产下架。" % String(p.get("name", "")),
-			})
-			retire_notified += 1
+		if int(p.get("release_month", -1)) == state.turn_index:
+			unlocked_items.append(p)
+		elif int(p.get("retire_month", -1)) == state.turn_index:
+			retired_names.append(String(p.get("name", "")))
+	if unlocked_items.size() == 1:
+		var p0: Dictionary = unlocked_items[0]
+		events.append({
+			"type": "catalog_unlock",
+			"room": "sales",
+			"title": "时代新品上架",
+			"text": "新产品【%s】（进货价 ¥%d）已登陆中关村代理大厅！" % [String(p0.get("name", "")), int(p0.get("cost_price", 0))],
+		})
+	elif unlocked_items.size() > 1:
+		var u_names: Array = []
+		for ui in range(mini(3, unlocked_items.size())):
+			u_names.append("【%s】" % String(unlocked_items[ui].get("name", "")))
+		events.append({
+			"type": "catalog_unlock",
+			"room": "sales",
+			"title": "时代新品批量上架",
+			"text": "本月 %s 等 %d 款时代新品已登陆中关村代理大厅！" % ["、".join(u_names), unlocked_items.size()],
+		})
+	if retired_names.size() == 1:
+		events.append({
+			"type": "catalog_retired",
+			"room": "sales",
+			"title": "老品停产退市",
+			"text": "【%s】因技术更新换代已从代理大厅正式停产下架。" % String(retired_names[0]),
+		})
+	elif retired_names.size() > 1:
+		var r_names: Array = []
+		for ri in range(mini(3, retired_names.size())):
+			r_names.append("【%s】" % String(retired_names[ri]))
+		events.append({
+			"type": "catalog_retired",
+			"room": "sales",
+			"title": "多款老品停产退市",
+			"text": "本月 %s 等 %d 款老品因技术更新换代已从代理大厅停产下架。" % ["、".join(r_names), retired_names.size()],
+		})
 
 	EstateSim.refresh_office_tier(state)
 	ProgressionSim.check_milestones(state, data, events)
@@ -249,8 +302,10 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		"turn": state.turn_index,
 		"revenue": int(mkt.get("revenue", 0)),
 		"units": int(mkt.get("units", 0)),
+		"overflow_pct": int(mkt.get("overflow_pct", 0)),
 		"payroll": payroll,
 		"rent": rent,
+		"cost_saved": cost_saved,
 		"interest": interest + shield_cost,
 		"fixed_cost": fixed_cost,
 		"net_delta": net_delta,

@@ -102,7 +102,7 @@ static func buy_stock(state: GameState, stock_id: int, shares: int) -> Dictionar
 	var old_sh: int = int(st.get("held_shares", 0))
 	var old_avg: float = float(st.get("avg_cost", 0.0))
 	var new_sh: int = old_sh + shares
-	st["avg_cost"] = snappedf(((float(old_sh) * old_avg) + gross) / float(new_sh), 0.01)
+	st["avg_cost"] = snappedf(((float(old_sh) * old_avg) + float(total_cost)) / float(new_sh), 0.01)
 	st["held_shares"] = new_sh
 	st["last_buy_turn"] = state.turn_index
 	return {"ok": true, "msg": "买入【%s】%d 股（均价 ¥%.2f，总付 ¥%d）。" % [String(st["name"]), shares, float(st["avg_cost"]), total_cost]}
@@ -146,7 +146,9 @@ static func portfolio_unrealized_pnl(state: GameState) -> int:
 
 static func max_bank_credit(state: GameState, data: DataLoader) -> int:
 	var nw: int = maxi(50000, state.net_worth(data))
-	var limit: int = clampi(int(round(float(nw) * 0.45)) + state.reputation * 2500, 100000, 15000000)
+	var base_limit: float = float(clampi(int(round(float(nw) * 0.45)) + state.reputation * 2500, 100000, 15000000))
+	var credit_mult: float = 1.0 + float(TalentSim.mgmt_bonus_summary(state).get("credit_bonus", 0.0)) + float(EstateSim.district_bonus_summary(state, data).get("office_credit_bonus", 0.0))
+	var limit: int = clampi(int(round(base_limit * credit_mult)), 100000, 20000000)
 	return maxi(0, limit - state.debt)
 
 

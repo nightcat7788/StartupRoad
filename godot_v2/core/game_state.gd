@@ -84,7 +84,12 @@ var total_own_products_launched: int = 0
 var peak_net_worth: int = 100000
 var bankrupt: bool = false
 var completed_43_years: bool = false
-var retired: bool = false
+
+# Stage 3 (v2.3) 扩展：三部门设施、战略并购、卖场客流溢出统计
+var office_facilities: Dictionary = {"lab": 0, "sales": 0, "mgmt": 0}
+var acquired_rival_ids: Dictionary = {}
+var ma_deals_done: int = 0
+var last_store_overflow_pct: int = 0
 
 
 func date_string() -> String:
@@ -207,7 +212,10 @@ func to_dict() -> Dictionary:
 		"peak_net_worth": peak_net_worth,
 		"bankrupt": bankrupt,
 		"completed_43_years": completed_43_years,
-		"retired": retired,
+		"office_facilities": office_facilities.duplicate(true),
+		"acquired_rival_ids": acquired_rival_ids.duplicate(true),
+		"ma_deals_done": ma_deals_done,
+		"last_store_overflow_pct": last_store_overflow_pct,
 	}
 
 
@@ -290,7 +298,20 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.peak_net_worth = int(d.get("peak_net_worth", st.cash))
 	st.bankrupt = bool(d.get("bankrupt", false))
 	st.completed_43_years = bool(d.get("completed_43_years", false))
-	st.retired = bool(d.get("retired", false))
+	var fac_raw: Variant = d.get("office_facilities", {"lab": 0, "sales": 0, "mgmt": 0})
+	if fac_raw is Dictionary:
+		var fd: Dictionary = fac_raw as Dictionary
+		st.office_facilities = {
+			"lab": clampi(int(fd.get("lab", 0)), 0, 3),
+			"sales": clampi(int(fd.get("sales", 0)), 0, 3),
+			"mgmt": clampi(int(fd.get("mgmt", 0)), 0, 3),
+		}
+	else:
+		st.office_facilities = {"lab": 0, "sales": 0, "mgmt": 0}
+	var acq_raw: Variant = d.get("acquired_rival_ids", {})
+	st.acquired_rival_ids = (acq_raw as Dictionary).duplicate(true) if acq_raw is Dictionary else {}
+	st.ma_deals_done = int(d.get("ma_deals_done", 0))
+	st.last_store_overflow_pct = int(d.get("last_store_overflow_pct", 0))
 	return st
 
 

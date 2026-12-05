@@ -241,3 +241,245 @@ static func _spawn_lawsuit(state: GameState, kind: String, opponent: String, rea
 		"months_left": 3,
 	})
 	state.next_lawsuit_id += 1
+
+
+static func is_rival_acquired(state: GameState, rival_id: int) -> bool:
+	return state.acquired_rival_ids.has(str(rival_id))
+
+
+static func can_acquire_rivals(state: GameState) -> bool:
+	return state.year >= 1992 or state.ipo_completed or state.reputation >= 45
+
+
+static func ma_buyout_preview(state: GameState, data: DataLoader, rival_id: int) -> Dictionary:
+	var rv: Dictionary = {}
+	for r in state.rivals:
+		if int(r.get("id", -1)) == rival_id:
+			rv = r
+			break
+	if rv.is_empty():
+		return {"ok": false, "msg": "未找到该友商公司。"}
+	if is_rival_acquired(state, rival_id):
+		return {"ok": false, "msg": "【%s】已被贵司完成战略并购。" % String(rv.get("name", "友商"))}
+	if int(rv.get("found_year", 1984)) > state.year:
+		return {"ok": false, "msg": "该企业尚未成立，暂不可并购。"}
+
+	var rv_cash: int = int(rv.get("cash", 200000))
+	var rv_rep: int = int(rv.get("reputation", 25))
+	var rel: int = int(rv.get("relation", 0))
+	var base_val: int = maxi(250000, rv_cash + rv_rep * 3000)
+	var premium: float = 1.35
+	var tier_label: String = "公允溢价（1.35×）"
+	if rv_cash < 300000 or rv_rep < 25:
+		premium = 1.15
+		tier_label = "失血抄底（1.15×）"
+	elif rv_cash >= 900000 or rv_rep >= 65:
+		premium = 1.55
+		tier_label = "强势溢价（1.55×）"
+	if rel >= 40:
+		premium = maxf(1.08, premium - 0.08)
+		tier_label += " · 盟友折让"
+
+	var buyout_price: int = int(round(float(base_val) * premium / 10000.0)) * 10000
+	var finance_cash: int = int(round(float(buyout_price) * 0.60))
+	var finance_loan: int = buyout_price - finance_cash
+
+	var site_previews: Array = []
+	for lid_k in state.rival_sites.keys():
+		var rs: Dictionary = state.rival_sites[lid_k]
+		if int(rs.get("rival_id", -1)) == rival_id:
+			var lid: int = int(rs.get("landmark_id", int(lid_k)))
+			if EstateSim.get_site_by_landmark(state, lid).is_empty():
+				site_previews.append({"landmark_id": lid, "name": String(rs.get("landmark_name", "写字楼"))})
+			if site_previews.size() >= 2:
+				break
+
+	var rv_prods: int = 0
+	for rp in state.rival_products:
+		if int(rp.get("rival_id", -1)) == rival_id:
+			rv_prods += 1
+	var rd_boost: float = clampf(0.02 + float(rv_prods) * 0.01, 0.02, 0.05)
+
+	var leg_previews: Array = []
+	var legs: Array = TalentSim.legends_for_company(state, data, rival_id)
+	for i in range(mini(2, legs.size())):
+		leg_previews.append({
+			"id": int(legs[i].get("id", -1)),
+			"name": String(legs[i].get("name", "")),
+			"role": String(legs[i].get("role", "software")),
+		})
+
+	return {
+		"ok": true,
+		"can_acquire": can_acquire_rivals(state),
+		"rival_id": rival_id,
+		"rival_name": String(rv.get("name", "友商")),
+		"ceo_name": NpcEventSim.rival_ceo_name(rv),
+		"valuation": base_val,
+		"premium": premium,
+		"tier_label": tier_label,
+		"buyout_price": buyout_price,
+		"can_finance": state.ipo_completed,
+		"finance_cash": finance_cash,
+		"finance_loan": finance_loan,
+		"sites": site_previews,
+		"rd_boost": rd_boost,
+		"legends": leg_previews,
+	}
+
+
+static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use_financing: bool = false) -> Dictionary:
+	if not can_acquire_rivals(state):
+		return {"ok": false, "msg": "战略并购需进入 1992 年后、或已完成 IPO 上市、或行业声望达到 45！"}
+	var pv: Dictionary = ma_buyout_preview(state, data, rival_id)
+	if not bool(pv.get("ok", false)):
+		return pv
+	if use_financing and not state.ipo_completed:
+		return {"ok": false, "msg": "「60% 现金 + 40% 并购贷」仅在公司完成 IPO 上市后开放！"}
+
+	var buyout_price: int = int(pv["buyout_price"])
+	var pay_cash: int = int(pv["finance_cash"]) if use_financing else buyout_price
+	var add_loan: int = int(pv["finance_loan"]) if use_financing else 0
+	if state.cash < pay_cash:
+		return {"ok": false, "msg": "并购交割需支付现金 ¥%d，当前流动资金不足。" % pay_cash}
+
+	state.cash -= pay_cash
+	if add_loan > 0:
+		var old_d: int = state.debt
+		var old_r: float = state.debt_monthly_rate
+		state.debt = old_d + add_loan
+		if old_d > 0 and old_r > 0.0001:
+			state.debt_monthly_rate = (float(old_d) * old_r + float(add_loan) * 0.0055) / float(state.debt)
+		else:
+			state.debt_monthly_rate = 0.0055
+
+	var rname: String = String(pv["rival_name"])
+	var ceo_name: String = String(pv["ceo_name"])
+	state.acquired_rival_ids[str(rival_id)] = true
+	state.ma_deals_done += 1
+	for r in state.rivals:
+		if int(r.get("id", -1)) == rival_id:
+			r["acquired"] = true
+			break
+
+	# 1. 最多 2 处友商地标产权划转至我方
+	var transferred_sites: Array = []
+	for lid_k in state.rival_sites.keys().duplicate():
+		var rs: Dictionary = state.rival_sites[lid_k]
+		if int(rs.get("rival_id", -1)) != rival_id:
+			continue
+		var lid: int = int(rs.get("landmark_id", int(lid_k)))
+		state.rival_sites.erase(lid_k)
+		if transferred_sites.size() < 2 and EstateSim.get_site_by_landmark(state, lid).is_empty() and data.landmarks_by_id.has(lid):
+			var lm: Dictionary = data.landmarks_by_id[lid]
+			var allowed: Array = EstateSim.allowed_roles_for_landmark(lm)
+			var eff_role: String = String(allowed[0]) if not allowed.is_empty() else "hq"
+			var base_fc: int = int(lm.get("factory_capacity", 0))
+			state.owned_sites.append({
+				"landmark_id": lid,
+				"name": String(lm.get("name", "中关村大楼")),
+				"zone_type": String(lm.get("zone_type", "mixed")),
+				"col": int(lm.get("col", 10)),
+				"row": int(lm.get("row", 10)),
+				"mode": "owned",
+				"role": eff_role,
+				"level": 2,
+				"monthly_rent": 0,
+				"staff_capacity": int(lm.get("staff_capacity", 24)) + 8,
+				"store_capacity": int(lm.get("store_capacity", 120)) if eff_role == "store" else (95 if eff_role == "hq" else 0),
+				"rd_speed_bonus": 0.25 if eff_role == "lab" else 0.08,
+				"factory_capacity": maxi(560, int(round(float(base_fc) * 1.25))) if eff_role == "factory" else 0,
+			})
+			transferred_sites.append(String(lm.get("name", "写字楼")))
+
+	# 2. 清空被并购友商竞品，并将专利沉淀为封顶研发经验加成
+	var kept_rp: Array = []
+	for rp in state.rival_products:
+		if int(rp.get("rival_id", -1)) != rival_id:
+			kept_rp.append(rp)
+	state.rival_products = kept_rp
+	var rd_boost: float = float(pv["rd_boost"])
+	var prev_rd: float = state.rd_bonus
+	state.rd_bonus = minf(0.45, state.rd_bonus + rd_boost)
+	var actual_rd_gain: float = maxf(0.0, state.rd_bonus - prev_rd)
+
+	# 3. 留任或半价解锁最多 2 名原友商传奇名将
+	EstateSim.refresh_office_tier(state)
+	var recruited_names: Array = []
+	var unlocked_names: Array = []
+	var legs_raw: Array = TalentSim.legends_for_company(state, data, rival_id)
+	for i in range(mini(2, legs_raw.size())):
+		var lt: Dictionary = legs_raw[i]
+		var tid: int = int(lt.get("id", -1))
+		if state.hired_talent_ids.has(str(tid)):
+			continue
+		if state.staff.size() < EstateSim.total_staff_capacity(state):
+			var assigned_r: String = TalentSim.default_room_for_role(String(lt.get("role", "software")))
+			state.staff.append({
+				"id": tid,
+				"name": String(lt.get("name", "名将")),
+				"gender": String(lt.get("gender", "男")),
+				"age": int(lt.get("age", 30)),
+				"role": String(lt.get("role", "software")),
+				"room": assigned_r,
+				"tech_skill": int(lt.get("tech_skill", 85)),
+				"biz_skill": int(lt.get("biz_skill", 80)),
+				"loyalty": 82,
+				"affection": 50,
+				"monthly_salary": int(lt.get("monthly_salary", 800)),
+				"legendary": true,
+				"former_company": rname,
+			})
+			state.hired_talent_ids[str(tid)] = true
+			recruited_names.append(String(lt.get("name", "")))
+		else:
+			state.poach_discount_ids[str(tid)] = true
+			unlocked_names.append(String(lt.get("name", "")))
+
+	state.reputation = mini(100, state.reputation + 6)
+	EstateSim.refresh_office_tier(state)
+
+	# 4. 刊发《中关村商报》并购号外头版
+	var ma_headline: String = "【并购号外】%s 斥资 %s 完成对【%s】战略并购！" % [state.company_name, ThemeFactory.fmt_compact_money(buyout_price), rname]
+	var asset_parts: Array = []
+	if not transferred_sites.is_empty():
+		asset_parts.append("划转地标【%s】" % "、".join(transferred_sites))
+	if actual_rd_gain > 0.001:
+		asset_parts.append("专利研发沉淀 +%d%%" % int(round(actual_rd_gain * 100.0)))
+	if not recruited_names.is_empty():
+		asset_parts.append("传奇名将 %s 留任加盟" % "、".join(recruited_names))
+	elif not unlocked_names.is_empty():
+		asset_parts.append("名将 %s 享半价邀约通道" % "、".join(unlocked_names))
+	var asset_desc: String = "，".join(asset_parts) if not asset_parts.is_empty() else "全面整合其渠道与技术资产"
+	var ma_story: String = "中关村再现重磅资本整合！%s 正式将【%s】收入囊中（%s）。原掌门 %s 表示：“中关村讲究大势所趋，交到 %s 手里，这块牌子能走得更远。”" % [
+		state.company_name, rname, asset_desc, ceo_name, state.company_name
+	]
+	var ma_edition: Dictionary = {
+		"issue_no": state.turn_index + 1,
+		"year": state.year,
+		"date": state.date_string(),
+		"era": state.era_label(),
+		"headline": ma_headline,
+		"lead_story": ma_story,
+		"market_board": [],
+		"stock_board": [],
+		"rival_news": ["战略并购落地：%s 已并入 %s 科技版图，行业声望 +6。" % [rname, state.company_name]],
+		"court_wire": ["海淀工商与证券监管部门已核准本次并购产权交割。"],
+		"rival_site_count": state.rival_sites.size(),
+		"rival_prod_count": state.rival_products.size(),
+	}
+	state.newspapers.insert(0, ma_edition)
+	if state.newspapers.size() > 24:
+		state.newspapers.resize(24)
+	state.newspaper_unread = true
+
+	var fin_note: String = "（60% 现金 + 40% 并购贷）" if use_financing else "（全现金交割）"
+	return {
+		"ok": true,
+		"msg": "战略并购【%s】圆满交割%s！%s，声望 +6！" % [rname, fin_note, asset_desc],
+		"buyout_price": buyout_price,
+		"acquired_sites": transferred_sites,
+		"recruited_legends": recruited_names,
+		"unlocked_legends": unlocked_names,
+		"rd_boost": actual_rd_gain,
+	}
