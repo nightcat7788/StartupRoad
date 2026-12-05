@@ -41,6 +41,7 @@ var _current_arg: int = -1
 var _market_tab: int = 0
 var _talent_tab: int = 1
 var _rivalry_tab: int = 0
+var _hof_tab: int = 0
 var _rd_selected_cat: int = 0
 var _rd_focus: Array = [3, 3, 4]
 var _rd_name_edit: LineEdit = null
@@ -273,6 +274,7 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	_market_tab = 0
 	_talent_tab = 1
 	_rivalry_tab = 0
+	_hof_tab = 0
 	_rd_selected_cat = 0
 	_rd_focus = [4, 3, 3]
 	_rd_name_draft = ""
@@ -308,6 +310,9 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 			_market_tab = arg
 		elif state != null and state.agencies.is_empty() and state.own_products.is_empty():
 			_market_tab = 2
+	elif panel_id == "hall_of_fame":
+		if arg >= 0 and arg <= 1:
+			_hof_tab = arg
 	visible = true
 	if _close_btn != null:
 		_close_btn.visible = not is_mandatory_panel()
@@ -416,8 +421,29 @@ func refresh() -> void:
 			func() -> void:
 				restart_requested.emit(),
 			func() -> void:
-				quit_app_requested.emit()
+				quit_app_requested.emit(),
+			func() -> void:
+				open_panel("hall_of_fame", 0),
+			func() -> void:
+				open_panel("credits")
 		)
+		return
+	if _current_panel == "hall_of_fame":
+		UiWidgets.clear_children_safe(_modal_body)
+		_set_modal_header("中关村创业名人堂 · 商业成就与历代荣耀榜", "跨存档永久记录 16 项商业成就与历代 Top 10 企业家荣耀战绩", "report")
+		HallOfFamePanel.render_hall_of_fame(
+			_modal_body,
+			_hof_tab,
+			func(idx: int) -> void:
+				_hof_tab = idx
+				sfx_requested.emit("click")
+				refresh()
+		)
+		return
+	if _current_panel == "credits":
+		UiWidgets.clear_children_safe(_modal_body)
+		_set_modal_header("关于《创业之路》 · 制作致谢与合规声明", "Godot 4.3 开源组件致谢、自适应配乐系统、AI 辅助创作透明披露与原创致敬声明", "news")
+		HallOfFamePanel.render_credits(_modal_body)
 		return
 	if data == null or state == null:
 		return

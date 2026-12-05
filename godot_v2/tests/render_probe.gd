@@ -3,6 +3,8 @@ extends SceneTree
 var _out_dir: String = ""
 var _frame: int = 0
 var _main: Control = null
+var _layout_checks: int = 0
+var _layout_violations: Array[String] = []
 
 
 func _get_out_dir() -> String:
@@ -43,6 +45,78 @@ func _freeze_pulse_at_peak(b: Button) -> void:
 	b.scale = Vector2(1.06, 1.06)
 
 
+func _viewport_size() -> Vector2:
+	return root.get_visible_rect().size
+
+
+func _check_control_bounds(tag: String, ctrl: Control) -> void:
+	if ctrl == null or not ctrl.is_visible_in_tree():
+		return
+	var vp: Vector2 = _viewport_size()
+	var r: Rect2 = ctrl.get_global_rect()
+	_layout_checks += 1
+	var bad_neg: bool = r.position.x < -0.5 or r.position.y < -0.5
+	var bad_over: bool = r.end.x > vp.x + 0.5 or r.end.y > vp.y + 0.5
+	var bad_empty: bool = r.size.x <= 0.0 or r.size.y <= 0.0
+	if bad_neg or bad_over or bad_empty:
+		var msg: String = "%s rect=%s end=%s vp=%s" % [tag, str(r), str(r.end), str(vp)]
+		_layout_violations.append(msg)
+		printerr("[LAYOUT_VIOLATION] " + msg)
+
+
+func _get_top_hud_bar() -> Control:
+	if _main == null:
+		return null
+	var btn_city: Control = _main.get("_btn_city")
+	if btn_city == null:
+		return null
+	var p1: Node = btn_city.get_parent()
+	var p2: Node = p1.get_parent() if p1 != null else null
+	var p3: Node = p2.get_parent() if p2 != null else null
+	return p3 as Control
+
+
+func _get_bottom_dock_bar() -> Control:
+	if _main == null:
+		return null
+	var btn_tal: Control = _main.get("_btn_talent")
+	if btn_tal == null:
+		return null
+	var p1: Node = btn_tal.get_parent()
+	var p2: Node = p1.get_parent() if p1 != null else null
+	var p3: Node = p2.get_parent() if p2 != null else null
+	return p3 as Control
+
+
+func _check_hud_and_dock(stage_tag: String) -> void:
+	var top_bar: Control = _get_top_hud_bar()
+	_check_control_bounds("top_hud:%s" % stage_tag, top_bar)
+	if top_bar != null:
+		for ci in range(top_bar.get_child_count()):
+			var ch: Control = top_bar.get_child(ci) as Control
+			if ch != null and ch.is_visible_in_tree():
+				_check_control_bounds("top_hud_child_%d:%s" % [ci, stage_tag], ch)
+	var dock_bar: Control = _get_bottom_dock_bar()
+	_check_control_bounds("bottom_dock:%s" % stage_tag, dock_bar)
+	if dock_bar != null:
+		for ci in range(dock_bar.get_child_count()):
+			var ch: Control = dock_bar.get_child(ci) as Control
+			if ch != null and ch.is_visible_in_tree():
+				_check_control_bounds("bottom_dock_child_%d:%s" % [ci, stage_tag], ch)
+
+
+func _check_open_panel(panel_tag: String) -> void:
+	var panels: Control = _main.get("_panels")
+	if panels == null:
+		return
+	var mc: Control = panels.get("_modal_card")
+	if mc != null and mc.is_visible_in_tree():
+		_check_control_bounds("modal_card:%s" % panel_tag, mc)
+	var dc: Control = panels.get("_drawer_card")
+	if dc != null and dc.is_visible_in_tree():
+		_check_control_bounds("drawer_card:%s" % panel_tag, dc)
+
+
 func _process(_delta: float) -> bool:
 	_frame += 1
 	if _frame == 1:
@@ -64,6 +138,8 @@ func _process(_delta: float) -> bool:
 		var gc_r: Control = _main.get("_guide_card")
 		var gw_r: Control = _main.get("_guide_wrap")
 		print("[GUIDE_GEOM] card=", gc_r.get_global_rect(), " slot=", gw_r.get_global_rect(), " card_h=", gc_r.size.y, " slot_h=", gw_r.size.y)
+		_check_hud_and_dock("start_1984")
+		_check_control_bounds("guide_card:start_1984", gc_r)
 		_save_shot("01b_guide_card.png")
 	elif _frame == 10:
 		_main.call("_open_ui_panel", "talent", 1)
@@ -72,6 +148,7 @@ func _process(_delta: float) -> bool:
 		_freeze_pulse_at_peak(_find_button_by_substr(_main.get("_panels"), "招入研发"))
 	elif _frame == 12:
 		# 01c 面板顶部「当前目标」细条 + 目标按钮脉冲高亮
+		_check_open_panel("talent")
 		_save_shot("01c_guide_goal_strip.png")
 		_main.get("_panels").call("close_panel", true)
 	elif _frame == 14:
@@ -96,6 +173,7 @@ func _process(_delta: float) -> bool:
 		# 03b 地标抽屉内的「当前目标」细条 + 租入按钮脉冲（第 14 帧已打开 id=0 抽屉）
 		_save_shot("03b_guide_lease_pulse.png")
 	elif _frame == 24:
+		_check_open_panel("landmark_drawer")
 		_save_shot("03_city_drawer.png")
 		_main.get("_panels").call("close_panel")
 		_main.call("_switch_main_view", "office")
@@ -103,15 +181,18 @@ func _process(_delta: float) -> bool:
 		_save_shot("04_office_interior.png")
 		_main.call("_open_ui_panel", "research")
 	elif _frame == 44:
+		_check_open_panel("research")
 		_save_shot("05_research_workshop.png")
 		var st_aw: GameState = _main.get("state")
 		st_aw.annual_awards = [{"year": 1984, "rank": 3, "bonus_cash": 55000, "awards": ["年度最佳自研科技奖（华德文字 1.0）", "中关村商业领航者"]}]
 		_main.call("_open_ui_panel", "report")
 	elif _frame == 54:
+		_check_open_panel("report")
 		_save_shot("06_report_chart.png")
 		_main.get("_panels").set("_market_tab", 2)
 		_main.call("_open_ui_panel", "market")
 	elif _frame == 64:
+		_check_open_panel("market")
 		_save_shot("07_market_catalog.png")
 		# 08 展示【友商名将录 · 挖角】页签（清晰展示每位传奇大佬供职于各自真实公司，不在普通人才市场）
 		_main.call("_open_ui_panel", "talent", 2)
@@ -124,6 +205,7 @@ func _process(_delta: float) -> bool:
 		StockSim.buy_stock(st_s, int(st_s.stocks[0]["id"]), 500)
 		_main.call("_open_ui_panel", "stocks")
 	elif _frame == 84:
+		_check_open_panel("stocks")
 		_save_shot("09_stocks_terminal.png")
 		var st_r: GameState = _main.get("state")
 		var dt_r: DataLoader = _main.get("data")
@@ -139,9 +221,11 @@ func _process(_delta: float) -> bool:
 		st2.pending_era_event = dt2.era_events[0].duplicate(true)
 		_main.call("_open_ui_panel", "era_event")
 	elif _frame == 104:
+		_check_open_panel("era_event")
 		_save_shot("11_era_event.png")
 		_main.call("_open_ui_panel", "ending")
 	elif _frame == 114:
+		_check_open_panel("ending")
 		_save_shot("12_ending_hof.png")
 		# 额外抓取 2024 现代算力时代货架（实测 cat_17..20 现代科技图标在真实 UI 中的渲染！）
 		var st3: GameState = _main.get("state")
@@ -172,6 +256,7 @@ func _process(_delta: float) -> bool:
 		# 16. 《中关村商报》完整月刊头版（先推进 1 月确保有鲜活战报）
 		_main.call("_open_ui_panel", "newspaper")
 	elif _frame == 150:
+		_check_open_panel("newspaper")
 		_save_shot("16_newspaper_gazette.png")
 		# 17. 我的在售货架（实测品类市占率与头号劲敌竞争条）
 		_main.get("_panels").set("_market_tab", 0)
@@ -215,6 +300,7 @@ func _process(_delta: float) -> bool:
 		EstateSim.lease_landmark(st8, dt8, 2, "factory")
 		_main.call("_open_ui_panel", "factory")
 	elif _frame == 190:
+		_check_open_panel("factory")
 		_save_shot("21_factory_oem_hub.png")
 		# 22. 1998 年全城 14 地标 + 8 块可拍空地（含 1 块我方囤地 + 1 座空地自建大厦）的 36x36 中关村科创城全景天际线
 		_main.get("_panels").call("close_panel")
@@ -291,8 +377,14 @@ func _process(_delta: float) -> bool:
 					int(os_s.get("static_redraw_requests")),
 					_frame,
 				])
+		_check_hud_and_dock("late_2022")
 		_save_shot("23_city_map_2022_future.png")
+		var vp_final: Vector2 = _viewport_size()
+		if _layout_violations.is_empty():
+			print("[LAYOUT_OK] res=%dx%d checks=%d" % [int(round(vp_final.x)), int(round(vp_final.y)), _layout_checks])
+		else:
+			printerr("[LAYOUT_FAIL] res=%dx%d checks=%d violations=%d" % [int(round(vp_final.x)), int(round(vp_final.y)), _layout_checks, _layout_violations.size()])
 		print("[PASS] Captured all 23 real OpenGL V2 5-Hub screenshots cleanly.")
-		quit(0)
+		quit(0 if _layout_violations.is_empty() else 1)
 		return true
 	return false

@@ -3,21 +3,35 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
-$godot = Join-Path $PSScriptRoot '..\.tools\godot\Godot_v4.3-stable_win64_console.exe'
-if (-not (Test-Path $godot)) {
-    $godot = Join-Path $PSScriptRoot '..\.tools\godot\Godot_v4.3-stable_win64.exe'
+$godotCandidates = @()
+if ($env:GODOT_BIN) {
+    $godotCandidates += $env:GODOT_BIN
 }
-if (-not (Test-Path $godot)) {
-    Write-Error "Godot 4.3 executable not found under ..\.tools\godot\"
+$godotCandidates += @(
+    (Join-Path $PSScriptRoot '..\.tools\godot\Godot_v4.3-stable_win64_console.exe'),
+    (Join-Path $PSScriptRoot '..\.tools\godot\Godot_v4.3-stable_win64.exe'),
+    'C:\YQwork\zgcv2\.tools\godot\Godot_v4.3-stable_win64_console.exe',
+    'C:\YQwork\zgcv2\.tools\godot\Godot_v4.3-stable_win64.exe'
+)
+$godot = $null
+foreach ($cand in $godotCandidates) {
+    if ($cand -and (Test-Path $cand)) {
+        $godot = $cand
+        break
+    }
+}
+if (-not $godot) {
+    Write-Error "Godot 4.3 executable not found (checked GODOT_BIN, ..\.tools\godot\, and C:\YQwork\zgcv2\.tools\godot\)"
     exit 1
 }
 
 $suites = @(
-    @{ Name = 'run_tests';      Script = 'res://tests/run_tests.gd';      Timeout = $TimeoutSec },
-    @{ Name = 'deep_qa_suite';  Script = 'res://tests/deep_qa_suite.gd';  Timeout = [Math]::Max($TimeoutSec, 45) },
-    @{ Name = 'ui_smoke_test';  Script = 'res://tests/ui_smoke_test.gd';  Timeout = $TimeoutSec },
-    @{ Name = 'deep_ui_e2e';    Script = 'res://tests/deep_ui_e2e.gd';    Timeout = $TimeoutSec },
-    @{ Name = 'audio_suite';    Script = 'res://tests/audio_suite.gd';    Timeout = $TimeoutSec }
+    @{ Name = 'run_tests';        Script = 'res://tests/run_tests.gd';        Timeout = $TimeoutSec },
+    @{ Name = 'deep_qa_suite';    Script = 'res://tests/deep_qa_suite.gd';    Timeout = [Math]::Max($TimeoutSec, 45) },
+    @{ Name = 'ui_smoke_test';    Script = 'res://tests/ui_smoke_test.gd';    Timeout = $TimeoutSec },
+    @{ Name = 'deep_ui_e2e';      Script = 'res://tests/deep_ui_e2e.gd';      Timeout = $TimeoutSec },
+    @{ Name = 'audio_suite';      Script = 'res://tests/audio_suite.gd';      Timeout = $TimeoutSec },
+    @{ Name = 'stage2_anim_test'; Script = 'res://tests/stage2_anim_test.gd'; Timeout = $TimeoutSec }
 )
 
 $allOk = $true
@@ -46,5 +60,5 @@ foreach ($s in $suites) {
 if (-not $allOk) {
     exit 1
 }
-Write-Host "ALL 5 GODOT V2 TEST SUITES VERIFIED CLEANLY." -ForegroundColor Cyan
+Write-Host "ALL $($suites.Count) GODOT V2 TEST SUITES VERIFIED CLEANLY." -ForegroundColor Cyan
 exit 0

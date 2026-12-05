@@ -764,7 +764,9 @@ static func render_settings(
 	on_sync_hud: Callable,
 	on_replay_intro: Callable,
 	on_return_title: Callable,
-	on_quit_app: Callable
+	on_quit_app: Callable,
+	on_open_hof: Callable = Callable(),
+	on_open_credits: Callable = Callable()
 ) -> void:
 	box.add_child(UiWidgets.make_section_header("系统设置与本地偏好", "所有显示、音频与自动存档偏好实时持久化至本地配置文件，重启自动生效"))
 
@@ -908,14 +910,28 @@ static func render_settings(
 	act_card.add_child(act_h)
 	var b_intro2: Button = Button.new()
 	b_intro2.text = "重播开场历史画卷"
-	b_intro2.custom_minimum_size = Vector2(150, 38)
+	b_intro2.custom_minimum_size = Vector2(142, 38)
 	ThemeFactory.style_ghost_button(b_intro2, ThemeFactory.COL_GOLD_DARK)
 	b_intro2.pressed.connect(on_replay_intro)
 	act_h.add_child(b_intro2)
+	if on_open_hof.is_valid():
+		var b_hof2: Button = Button.new()
+		b_hof2.text = "创业名人堂"
+		b_hof2.custom_minimum_size = Vector2(106, 38)
+		ThemeFactory.style_ghost_button(b_hof2, ThemeFactory.COL_GOLD_DARK)
+		b_hof2.pressed.connect(on_open_hof)
+		act_h.add_child(b_hof2)
+	if on_open_credits.is_valid():
+		var b_cred2: Button = Button.new()
+		b_cred2.text = "关于致谢"
+		b_cred2.custom_minimum_size = Vector2(92, 38)
+		ThemeFactory.style_ghost_button(b_cred2, ThemeFactory.COL_PRIMARY)
+		b_cred2.pressed.connect(on_open_credits)
+		act_h.add_child(b_cred2)
 	if in_game:
 		var b_title: Button = Button.new()
 		b_title.text = "返回标题界面"
-		b_title.custom_minimum_size = Vector2(140, 38)
+		b_title.custom_minimum_size = Vector2(124, 38)
 		ThemeFactory.style_ghost_button(b_title, ThemeFactory.COL_PRIMARY)
 		b_title.pressed.connect(on_return_title)
 		act_h.add_child(b_title)
@@ -924,7 +940,7 @@ static func render_settings(
 	act_h.add_child(sp_q)
 	var b_quit: Button = Button.new()
 	b_quit.text = "退出游戏到桌面"
-	b_quit.custom_minimum_size = Vector2(150, 38)
+	b_quit.custom_minimum_size = Vector2(138, 38)
 	ThemeFactory.style_accent_button(b_quit, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_RED)
 	b_quit.pressed.connect(on_quit_app)
 	act_h.add_child(b_quit)

@@ -411,13 +411,13 @@ static func style_hud_button(btn: Button, accent: Color = COL_GOLD, radius: int 
 static func style_hud_pill_tab(btn: Button, active: bool) -> void:
 	btn.focus_mode = Control.FOCUS_NONE
 	if active:
-		var sb_n: StyleBoxFlat = make_box(Color("#1A355B"), COL_GOLD, 16, 1, 12, 6, 4)
+		var sb_n: StyleBoxFlat = make_box(Color("#1A355B"), COL_GOLD, 16, 1, 9, 6, 4)
 		sb_n.border_width_bottom = 3
 		sb_n.shadow_color = Color(0.85, 0.61, 0.17, 0.24)
-		var sb_h: StyleBoxFlat = make_box(Color("#224372"), COL_GOLD_LIGHT, 16, 1, 12, 6, 5)
+		var sb_h: StyleBoxFlat = make_box(Color("#224372"), COL_GOLD_LIGHT, 16, 1, 9, 6, 5)
 		sb_h.border_width_bottom = 3
 		sb_h.shadow_color = Color(0.85, 0.61, 0.17, 0.30)
-		var sb_p: StyleBoxFlat = make_box(Color("#132847"), COL_GOLD, 16, 1, 12, 7, 1)
+		var sb_p: StyleBoxFlat = make_box(Color("#132847"), COL_GOLD, 16, 1, 9, 7, 1)
 		sb_p.border_width_bottom = 2
 		btn.add_theme_stylebox_override("normal", sb_n)
 		btn.add_theme_stylebox_override("hover", sb_h)
@@ -428,9 +428,9 @@ static func style_hud_pill_tab(btn: Button, active: bool) -> void:
 		btn.add_theme_color_override("icon_normal_color", COL_GOLD_LIGHT)
 		btn.add_theme_color_override("icon_hover_color", Color.WHITE)
 	else:
-		btn.add_theme_stylebox_override("normal", make_box(Color(1, 1, 1, 0), Color(0, 0, 0, 0), 16, 0, 11, 6, 0))
-		btn.add_theme_stylebox_override("hover", make_box(COL_HUD_SURFACE_HOVER, COL_HUD_BORDER, 16, 1, 11, 6, 0))
-		btn.add_theme_stylebox_override("pressed", make_box(COL_HUD_SURFACE, COL_HUD_BORDER, 16, 1, 11, 6, 0))
+		btn.add_theme_stylebox_override("normal", make_box(Color(1, 1, 1, 0), Color(0, 0, 0, 0), 16, 0, 8, 6, 0))
+		btn.add_theme_stylebox_override("hover", make_box(COL_HUD_SURFACE_HOVER, COL_HUD_BORDER, 16, 1, 8, 6, 0))
+		btn.add_theme_stylebox_override("pressed", make_box(COL_HUD_SURFACE, COL_HUD_BORDER, 16, 1, 8, 6, 0))
 		btn.add_theme_color_override("font_color", Color("#D8E4F2"))
 		btn.add_theme_color_override("font_hover_color", Color.WHITE)
 		btn.add_theme_color_override("icon_normal_color", Color("#A7BCD6"))

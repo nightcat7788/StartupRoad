@@ -268,6 +268,22 @@ func _build_start_screen() -> void:
 	b_intro.pressed.connect(_show_intro_scroll)
 	hdr_right.add_child(b_intro)
 
+	var b_hof_s: Button = Button.new()
+	b_hof_s.text = "创业名人堂"
+	b_hof_s.custom_minimum_size = Vector2(104, 38)
+	ThemeFactory.style_hud_button(b_hof_s, ThemeFactory.COL_GOLD_LIGHT, 11)
+	UiWidgets.attach_button_juice(b_hof_s)
+	b_hof_s.pressed.connect(func() -> void: _open_ui_panel("hall_of_fame", 0))
+	hdr_right.add_child(b_hof_s)
+
+	var b_cred_s: Button = Button.new()
+	b_cred_s.text = "关于致谢"
+	b_cred_s.custom_minimum_size = Vector2(88, 38)
+	ThemeFactory.style_hud_button(b_cred_s, ThemeFactory.COL_PRIMARY, 11)
+	UiWidgets.attach_button_juice(b_cred_s)
+	b_cred_s.pressed.connect(func() -> void: _open_ui_panel("credits"))
+	hdr_right.add_child(b_cred_s)
+
 	var b_cfg_s: Button = Button.new()
 	b_cfg_s.text = "系统设置"
 	b_cfg_s.custom_minimum_size = Vector2(92, 38)
@@ -568,20 +584,20 @@ func _build_game_layer() -> void:
 	top_margin.anchor_right = 1.0
 	top_margin.anchor_top = 0.0
 	top_margin.offset_bottom = 68
-	top_margin.add_theme_constant_override("margin_left", 12)
-	top_margin.add_theme_constant_override("margin_right", 12)
+	top_margin.add_theme_constant_override("margin_left", 8)
+	top_margin.add_theme_constant_override("margin_right", 8)
 	top_margin.add_theme_constant_override("margin_top", 10)
 	top_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_game_layer.add_child(top_margin)
 
 	var top_row: HBoxContainer = HBoxContainer.new()
-	top_row.add_theme_constant_override("separation", 7)
+	top_row.add_theme_constant_override("separation", 5)
 	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_margin.add_child(top_row)
 
 	# 左上：公司品牌 + 鎏金实时全村财富排名胶囊
 	var brand_pill: PanelContainer = PanelContainer.new()
-	brand_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_HUD_GOLD_BORDER, 14, 1, 13, 6, 10))
+	brand_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_HUD_GOLD_BORDER, 14, 1, 10, 6, 10))
 	top_row.add_child(brand_pill)
 	var bv: VBoxContainer = VBoxContainer.new()
 	bv.add_theme_constant_override("separation", 1)
@@ -602,18 +618,18 @@ func _build_game_layer() -> void:
 	# 居中：三段式精密时代财务仪表盘（日历+年进度 | 现金+变动胶囊 | 声望+总部等级）
 	var stat_pill: PanelContainer = PanelContainer.new()
 	stat_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var sp_sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, Color("#3B557C"), 14, 1, 16, 6, 10)
+	var sp_sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, Color("#3B557C"), 14, 1, 10, 6, 10)
 	sp_sb.border_width_bottom = 2
 	stat_pill.add_theme_stylebox_override("panel", sp_sb)
 	top_row.add_child(stat_pill)
 	var shb: HBoxContainer = HBoxContainer.new()
-	shb.add_theme_constant_override("separation", 14)
+	shb.add_theme_constant_override("separation", 8)
 	shb.alignment = BoxContainer.ALIGNMENT_CENTER
 	stat_pill.add_child(shb)
 
 	# 段1：时代日历与年度进度微条
 	var seg_date: HBoxContainer = HBoxContainer.new()
-	seg_date.add_theme_constant_override("separation", 7)
+	seg_date.add_theme_constant_override("separation", 5)
 	shb.add_child(seg_date)
 	var ic_date: TextureRect = TextureRect.new()
 	ic_date.texture = ThemeFactory.get_icon("advance")
@@ -646,7 +662,7 @@ func _build_game_layer() -> void:
 
 	# 段2：流动资金 + 月度盈亏徽标胶囊 + 负债提示
 	var cash_hb: HBoxContainer = HBoxContainer.new()
-	cash_hb.add_theme_constant_override("separation", 6)
+	cash_hb.add_theme_constant_override("separation", 4)
 	shb.add_child(cash_hb)
 	var ic_cash: TextureRect = TextureRect.new()
 	ic_cash.texture = ThemeFactory.get_icon("finance")
@@ -657,7 +673,7 @@ func _build_game_layer() -> void:
 	ic_cash.modulate = Color("#34D399")
 	cash_hb.add_child(ic_cash)
 	cash_hb.add_child(UiWidgets.make_label("现金", 11, Color("#C6D5E8")))
-	_lbl_cash = UiWidgets.make_label("¥100,000", 20, Color("#34D399"), true)
+	_lbl_cash = UiWidgets.make_label("¥100,000", 18, Color("#34D399"), true)
 	cash_hb.add_child(_lbl_cash)
 	_net_delta_pill = PanelContainer.new()
 	_net_delta_pill.visible = false
@@ -682,7 +698,7 @@ func _build_game_layer() -> void:
 
 	# 段3：行业声望与总部阶位
 	var rep_hb: HBoxContainer = HBoxContainer.new()
-	rep_hb.add_theme_constant_override("separation", 6)
+	rep_hb.add_theme_constant_override("separation", 4)
 	shb.add_child(rep_hb)
 	var ic_rep: TextureRect = TextureRect.new()
 	ic_rep.texture = ThemeFactory.get_icon("report")
@@ -697,7 +713,7 @@ func _build_game_layer() -> void:
 
 	# 右上：五大实业核心场所主导航（地图 · 公司 · 卖场 · 研发中心 · 工厂，快捷键 1–5）
 	var sw_pill: PanelContainer = PanelContainer.new()
-	sw_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_HUD_BORDER, 21, 1, 5, 4, 10))
+	sw_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_HUD_BORDER, 21, 1, 4, 4, 10))
 	top_row.add_child(sw_pill)
 	var swh: HBoxContainer = HBoxContainer.new()
 	swh.add_theme_constant_override("separation", 2)
@@ -1391,7 +1407,8 @@ func _sync_all_views() -> void:
 	_btn_market.text = "卖场(%d)" % state.pending_orders.size() if not state.pending_orders.is_empty() else mkt_lbl
 	if _btn_research != null:
 		_btn_research.visible = rd_open
-		_btn_research.text = "研发(%d)" % state.active_projects.size() if not state.active_projects.is_empty() else "研发中心"
+		var rd_lbl: String = "研发" if fac_open else "研发中心"
+		_btn_research.text = "研发(%d)" % state.active_projects.size() if not state.active_projects.is_empty() else rd_lbl
 	if _btn_factory != null:
 		_btn_factory.visible = fac_open
 		var fcap_now: int = EstateSim.total_factory_capacity(state)
