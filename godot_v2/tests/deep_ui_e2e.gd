@@ -302,6 +302,40 @@ func _process(_delta: float) -> bool:
 		city_v.call("_process", 0.0)
 		city_v.call("_process", 0.0)
 		_assert(city_v.get("_buildings_rebake_pending") != true, "RenderLayer: 还原月份后不留待重烘标志")
+		# Task 6：总部内景静态层（底色 / 背景贴图 / 顶部底部柔光带）
+		# 总部没有相机变换（全文件无 zoom / offset / scale），静态层用单位变换，
+		# 绘制坐标与拆分前的父层逐像素一致，截图理论上应 0 px 差异。
+		var off_v: Control = _main.get("_office_view")
+		var sl: Control = null
+		if off_v != null:
+			sl = off_v.get("_static_layer")
+		_assert(sl != null, "RenderLayer: 总部内景有静态层子节点")
+		if sl != null:
+			# 尺寸同步：Control 的 size 就是 Godot 的视口剔除矩形，静态层零尺寸退化
+			# → 背景贴图被整层剔除（城市地图在负相机偏移下整张地图消失的同一个坑）。
+			_assert(off_v.size.x > 0.0 and off_v.size.y > 0.0, "RenderLayer: 总部视图已布局出非零尺寸")
+			off_v.call("_sync_static_layer")
+			_assert(sl.size == off_v.size, "RenderLayer: 总部静态层尺寸与父视图同步（不得零尺寸退化）")
+			_assert(sl.size.x > 0.0 and sl.size.y > 0.0, "RenderLayer: 总部静态层矩形非退化（不得缩成原点一个点）")
+			# 静态层必须画在父层动态内容之后（背景贴图不能盖住人物）
+			_assert(bool(sl.get("show_behind_parent")), "RenderLayer: 总部静态层绘制在父层动态内容之后")
+			# 静态层必须最先入树，否则左上徽章 / 左下头像条会被它盖住
+			var off_kids: Array = off_v.get_children()
+			_assert(off_kids.size() > 0 and off_kids[0] == sl, "RenderLayer: 总部静态层最先入树（控件条不被覆盖）")
+			# 缓存键未变时不重绘：用「重绘请求计数」而不是 static_draw_count
+			#（headless 下 queue_redraw() 不会再触发 _draw()，只看绘制计数完全失明）。
+			off_v.call("_sync_static_layer")
+			var off_req0: int = int(sl.get("static_redraw_requests"))
+			off_v.call("_sync_static_layer")
+			_assert(int(sl.get("static_redraw_requests")) == off_req0, "RenderLayer: 总部静态层在缓存键未变时不重绘")
+			# 缓存键随总部档位（背景贴图档位）变化而失效
+			var off_key0: String = String(sl.call("_static_cache_key"))
+			var off_st: GameState = off_v.get("state")
+			var off_tier: int = int(off_st.office_tier)
+			off_st.office_tier = clampi(off_tier + 1, 1, 3)
+			var off_key1: String = String(sl.call("_static_cache_key"))
+			off_st.office_tier = off_tier
+			_assert(off_key0 != off_key1, "RenderLayer: 总部档位变化使静态层缓存键失效")
 		_completed_steps += 1
 		return false
 

@@ -5,6 +5,69 @@ signal zone_clicked(zone_id: String)
 signal staff_clicked(talent_id: int)
 signal staff_reassigned(talent_id: int, new_room: String)
 
+
+# ---------------------------------------------------------------- 总部静态层（底色 / 背景贴图 / 柔光带）
+#
+# 总部内景没有相机变换（全文件无 zoom / offset / scale，只有 draw_set_transform 的人物镜像），
+# 所以静态层用「单位变换」：绘制坐标与拆分前的父层逐像素一致，截图理论上应拿到 0 px 差异。
+#
+# 与城市地图 CityMapLayer 的区别：总部没有世界坐标、没有相机、没有那套缓存键体系，
+# 因此不复用 CityMapLayer（它假设 owner_view 有 cam_offset / cam_zoom / _frame_index），
+# 只借用同名同义的计数器（static_draw_count / draw_usec），供 Task 7 的 [RENDER_STATS] 读取。
+class OfficeStaticLayer extends Control:
+	var owner_view: OfficeInteriorView = null
+	# 静态层「请求重绘」计数：headless 下 queue_redraw() 不会再触发 _draw()，
+	# 只看 static_draw_count 分不出「没请求重绘」和「请求了但 headless 没画」（城市地图踩过的坑）。
+	var static_draw_count: int = 0
+	var dynamic_draw_count: int = 0
+	var draw_usec: int = 0
+	var static_redraw_requests: int = 0
+	var _last_key: String = ""
+
+	func _init(p_owner: OfficeInteriorView = null) -> void:
+		owner_view = p_owner
+		# 分层节点绝不能吃掉父节点的点击（房间热区 / 员工点选）
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _static_cache_key() -> String:
+		# 缓存键 = 背景贴图档位 + 窗口尺寸（总部没有相机变换，相机参数不进键）
+		if owner_view == null:
+			return "none"
+		return owner_view._static_cache_key()
+
+	func request_redraw_if_key_changed() -> void:
+		var k: String = _static_cache_key()
+		if k == _last_key:
+			return
+		_last_key = k
+		static_redraw_requests += 1
+		queue_redraw()
+
+	func _draw() -> void:
+		var t0: int = Time.get_ticks_usec()
+		static_draw_count += 1
+		_draw_static_body()
+		draw_usec += Time.get_ticks_usec() - t0
+
+	func _draw_static_body() -> void:
+		if owner_view == null or owner_view.state == null:
+			return
+		var s: Vector2 = size
+		var tier: int = clampi(owner_view.state.office_tier, 1, 3)
+		# 1. 100% 全宽无裁切 2.5D 现代科技公司全景剖面舞台
+		draw_rect(Rect2(Vector2.ZERO, s), Color("#101A2C"), true)
+		var bg_tex: Texture2D = ThemeFactory.get_office_bg_tex(tier)
+		if bg_tex != null:
+			# 背景贴图矩形必须与父层算出的完全一致（否则人物落点会与背景错位）
+			draw_texture_rect(bg_tex, owner_view._compute_bg_rect(s, tier), false, Color.WHITE)
+		# 顶部与底部柔和暗蓝柔光过渡带（无缝衔接顶部 HUD 与底部操作栏）
+		for gi in range(6):
+			var frac_t: float = 1.0 - float(gi) / 6.0
+			draw_rect(Rect2(0, float(gi) * 13.0, s.x, 14.0), Color(0.05, 0.09, 0.17, 0.42 * frac_t), true)
+			var frac_b: float = float(gi + 1) / 6.0
+			draw_rect(Rect2(0, s.y - 84.0 + float(gi) * 14.0, s.x, 15.0), Color(0.05, 0.09, 0.17, 0.46 * frac_b), true)
+
+
 var data: DataLoader = null
 var state: GameState = null
 
@@ -18,6 +81,10 @@ var _hovered_ambient: Dictionary = {}
 var _selected_staff_id: int = -1
 var _anim_t: float = 0.0
 var _floaters: Array = []
+
+# 总部内景静态层（底色 + 背景贴图 + 顶部/底部柔光带）：只随「档位 + 窗口尺寸」变化重绘。
+# 父层保留全部动态绘制（人物 / 空间胶囊 / 悬停卡 / 飘字 / 选中地环）。
+var _static_layer: OfficeStaticLayer = null
 
 # 全新深海蓝金半透玻璃悬浮 HUD 控件（彻底告别突兀大白板侧栏）
 var _hq_badge: PanelContainer = null
@@ -110,8 +177,74 @@ func _ready() -> void:
 			mouse_default_cursor_shape = Control.CURSOR_ARROW
 			queue_redraw()
 	)
+	# 静态层必须最先入树：后建的徽章 / 头像条才会画在它之上（否则控件条被背景贴图盖住）
+	_build_static_layer()
 	_build_hq_badge()
 	_build_staff_dock_and_popover()
+
+
+# ---------------------------------------------------------------- 静态层（拆分与同步）
+
+func _build_static_layer() -> void:
+	_static_layer = OfficeStaticLayer.new(self)
+	# 静态层必须画在父层「后面」：父层仍负责全部动态绘制（人物 / 空间胶囊 / 飘字 / 地环），
+	# 而 Godot 的绘制顺序是「父节点先画自己、再画子节点」——子节点默认盖在父层之上，
+	# 背景贴图会把人物整片盖掉。show_behind_parent 让静态层画到父层之后。
+	# 注意：实测不能用 z_index=-1 —— 同一画布里 z<0 的图层会被主场景背景整个盖掉。
+	_static_layer.show_behind_parent = true
+	add_child(_static_layer)
+	_apply_static_layer_rect()
+
+
+func _apply_static_layer_rect() -> void:
+	# 静态层必须与父视图同尺寸：Control 的 size 就是它的视口剔除矩形
+	#（Godot 4.3 scene/gui/control.cpp 在 NOTIFICATION_DRAW 里把 Rect2(0,0,size)
+	#  推给渲染器当剔除矩形）。零尺寸 → 剔除矩形退化成「图层原点一个点」
+	#  → 背景贴图被整层剔除（城市地图在负相机偏移下整张地图消失的同一个坑）。
+	# 用锚点 + 零偏移让它天然跟随父视图尺寸（窗口尺寸变化时 Godot 自己重算），
+	# _sync_static_layer() 每帧再兜底校正一次。
+	if _static_layer == null:
+		return
+	_static_layer.anchor_left = 0.0
+	_static_layer.anchor_top = 0.0
+	_static_layer.anchor_right = 1.0
+	_static_layer.anchor_bottom = 1.0
+	_static_layer.offset_left = 0.0
+	_static_layer.offset_top = 0.0
+	_static_layer.offset_right = 0.0
+	_static_layer.offset_bottom = 0.0
+
+
+func _static_cache_key() -> String:
+	# 缓存键 = 背景贴图档位 + 窗口尺寸（总部没有相机变换，相机参数不进键）
+	var tier: int = 1
+	if state != null:
+		tier = clampi(state.office_tier, 1, 3)
+	return "o:%d:%dx%d" % [tier, int(size.x), int(size.y)]
+
+
+func _sync_static_layer() -> void:
+	if _static_layer == null:
+		return
+	# ① 尺寸同步：窗口尺寸变化时静态层必须跟着改尺寸，否则背景贴图被剔除或画错区域
+	if _static_layer.size != size:
+		_apply_static_layer_rect()
+	# ② 缓存键：档位 + 窗口尺寸；键不变则静态层零重绘
+	_static_layer.request_redraw_if_key_changed()
+
+
+func _compute_bg_rect(view_size: Vector2, tier: int) -> Rect2:
+	# 背景贴图按「覆盖式」缩放并居中。静态层与父层必须用同一份算法，
+	# 否则人物的落点会与背景贴图错位。
+	var bg_tex: Texture2D = ThemeFactory.get_office_bg_tex(tier)
+	if bg_tex == null:
+		return Rect2(Vector2.ZERO, view_size)
+	var tw: float = float(bg_tex.get_width())
+	var th: float = float(bg_tex.get_height())
+	var sc: float = maxf(view_size.x / tw, view_size.y / th)
+	var dw: float = tw * sc
+	var dh: float = th * sc
+	return Rect2((view_size.x - dw) * 0.5, (view_size.y - dh) * 0.5, dw, dh)
 
 
 func _make_glass_box(radius: int = 12, border_col: Color = ThemeFactory.COL_HUD_GOLD_BORDER, pad_x: int = 12, pad_y: int = 9, bg_a: float = 0.90) -> StyleBoxFlat:
@@ -252,6 +385,8 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 
 
 func refresh_drawer() -> void:
+	# 总部档位（背景贴图档位）可能刚变：立刻让静态层缓存键失效
+	_sync_static_layer()
 	if state == null or data == null or _hq_badge == null:
 		return
 	var tier: int = clampi(state.office_tier, 1, 3)
@@ -500,6 +635,9 @@ func _zone_center(room_key: String) -> Vector2:
 
 
 func _process(delta: float) -> void:
+	# 静态层尺寸 / 缓存键同步（放在可见性判断之前：窗口尺寸变化时静态层必须跟着改尺寸，
+	# 否则父视图被隐藏期间改窗口大小，回到总部时背景贴图会被剔除）
+	_sync_static_layer()
 	if not is_visible_in_tree():
 		return
 	_anim_t += delta
@@ -604,25 +742,10 @@ func _draw() -> void:
 	_zone_rects.clear()
 	_zone_pins.clear()
 
-	# 1. 100% 全宽无裁切 2.5D 现代科技公司全景剖面舞台
-	draw_rect(Rect2(Vector2.ZERO, size), Color("#101A2C"), true)
-	var bg_tex: Texture2D = ThemeFactory.get_office_bg_tex(tier)
-	var bg_rect: Rect2 = Rect2(Vector2.ZERO, size)
-	if bg_tex != null:
-		var tw: float = float(bg_tex.get_width())
-		var th: float = float(bg_tex.get_height())
-		var sc: float = maxf(size.x / tw, size.y / th)
-		var dw: float = tw * sc
-		var dh: float = th * sc
-		bg_rect = Rect2((size.x - dw) * 0.5, (size.y - dh) * 0.5, dw, dh)
-		draw_texture_rect(bg_tex, bg_rect, false, Color.WHITE)
-
-	# 顶部与底部柔和暗蓝柔光过渡带（无缝衔接顶部 HUD 与底部操作栏）
-	for gi in range(6):
-		var frac_t: float = 1.0 - float(gi) / 6.0
-		draw_rect(Rect2(0, float(gi) * 13.0, size.x, 14.0), Color(0.05, 0.09, 0.17, 0.42 * frac_t), true)
-		var frac_b: float = float(gi + 1) / 6.0
-		draw_rect(Rect2(0, size.y - 84.0 + float(gi) * 14.0, size.x, 15.0), Color(0.05, 0.09, 0.17, 0.46 * frac_b), true)
+	# 1. 静态内容（底色 / 背景贴图 / 顶部底部柔光带）已搬到静态层 _static_layer，
+	#    父层只保留全部动态绘制（人物 / 空间胶囊 / 悬停卡 / 忠诚红泡 / 飘字 / 选中地环）。
+	#    背景贴图矩形仍要在父层算一遍：人物的落点依赖它。
+	var bg_rect: Rect2 = _compute_bg_rect(size, tier)
 
 	# 2. 按三档底图精确校准的 5 大房间热区与原生空间胶囊标签
 	var rooms_cfg: Dictionary = layout["rooms"]
