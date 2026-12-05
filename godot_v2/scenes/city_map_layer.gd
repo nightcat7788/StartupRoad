@@ -40,6 +40,12 @@ var pulse_ring_count: int = 0
 var last_pulse_scale: float = -1.0
 # 最近一次绘制脉冲圈时用的动画时钟：用于验证呼吸相位逐帧推进（动画没被冻结）。
 var last_pulse_anim_t: float = -1.0
+# 批次 3 动效观测计数：车辆刹车灯绘制计数、本帧刹车灯数量、夜间路灯光晕数量、天空主色
+var brake_light_draw_count: int = 0
+var last_frame_brake_lights: int = 0
+var lamp_glow_draw_count: int = 0
+var last_sky_top_color: Color = Color.WHITE
+var last_sky_bot_color: Color = Color.WHITE
 
 var _last_key: String = ""
 var _last_epoch: String = ""
@@ -240,6 +246,16 @@ func _draw_sky() -> void:
 	elif yr_cur >= 2005:
 		sky_top = sky_top.lerp(Color("#B8DCFA"), 0.25)
 
+	# 昼夜平滑插值（night: 0 = 正午, 1 = 午夜；黄昏/黎明叠微暖霞光）
+	var night: float = owner_view.get_night_intensity()
+	var twilight: float = 4.0 * night * (1.0 - night)
+	var night_top: Color = Color("#0D182E")
+	var night_bot: Color = Color("#1E3150")
+	sky_top = sky_top.lerp(night_top, night)
+	sky_bot = sky_bot.lerp(night_bot, night).lerp(Color("#E89262"), twilight * 0.18)
+	last_sky_top_color = sky_top
+	last_sky_bot_color = sky_bot
+
 	var bands: int = 20
 	for b in range(bands):
 		var y0: float = size.y * float(b) / float(bands)
@@ -247,11 +263,18 @@ func _draw_sky() -> void:
 		var c: Color = sky_top.lerp(sky_bot, float(b) / float(bands - 1))
 		draw_rect(Rect2(0, y0, size.x, h0), c, true)
 
-	# 顶部右上柔和日光光晕 + 北京西山/香山远黛剪影（赋予商业沙盘纵深感）
+	# 顶部右上柔和日光/月光光晕 + 北京西山/香山远黛剪影（赋予商业沙盘纵深感）
 	var sun_pos: Vector2 = Vector2(size.x * 0.84, size.y * 0.14)
-	draw_circle(sun_pos, 220.0, Color(1.0, 0.97, 0.86, 0.16 if yr_cur < 1990 else 0.10))
-	draw_circle(sun_pos, 120.0, Color(1.0, 0.98, 0.90, 0.14))
+	var day_w: float = 1.0 - night
+	if day_w > 0.02:
+		draw_circle(sun_pos, 220.0, Color(1.0, 0.97, 0.86, (0.16 if yr_cur < 1990 else 0.10) * day_w))
+		draw_circle(sun_pos, 120.0, Color(1.0, 0.98, 0.90, 0.14 * day_w))
+	if night > 0.05:
+		var moon_pos: Vector2 = Vector2(size.x * 0.18, size.y * 0.15)
+		draw_circle(moon_pos, 140.0, Color(0.74, 0.84, 1.0, 0.11 * night))
+		draw_circle(moon_pos, 48.0, Color(0.90, 0.95, 1.0, 0.18 * night))
 	var hill_y: float = size.y * 0.30
+	var hill_col: Color = Color(0.56, 0.72, 0.84, 0.14).lerp(Color(0.08, 0.14, 0.26, 0.28), night)
 	draw_colored_polygon(PackedVector2Array([
 		Vector2(0, hill_y + 90.0),
 		Vector2(0, hill_y + 18.0),
@@ -262,7 +285,7 @@ func _draw_sky() -> void:
 		Vector2(size.x * 0.80, hill_y - 24.0),
 		Vector2(size.x, hill_y + 10.0),
 		Vector2(size.x, hill_y + 90.0),
-	]), Color(0.56, 0.72, 0.84, 0.14))
+	]), hill_col)
 
 
 # ---------------------------------------------------------------- 静态地面层（世界坐标）
@@ -674,6 +697,8 @@ func _draw_buildings_pass2() -> void:
 	# 动态发光点队列（楼顶 LED 航标灯 / 电子卖场霓虹流光条）：静态层算出锚点，
 	# 动态顶层每帧画（会呼吸闪烁），静态层不再把动画冻结在烘焙帧里。
 	var glow_queue: Array = []
+	# 路灯灯头队列（层本地坐标 + 是否现代灯）：夜间光晕走动态顶层，静态层不因昼夜重绘。
+	var lamp_queue: Array = []
 
 	var draw_list: Array = []
 	for tr_it in owner_view._trees:
@@ -710,7 +735,13 @@ func _draw_buildings_pass2() -> void:
 			_draw_context_block(float(item["c"]), float(item["r"]), int(item["bid"]), mini(4, maxi(1, u_stage + (1 if age_bonus >= 2 and u_stage < 4 else 0))))
 			continue
 		if ikind == "lamp":
-			_draw_street_lamp(_world_local(float(item["c"]), float(item["r"])), yr_cur >= 2000)
+			var lp_pos: Vector2 = _world_local(float(item["c"]), float(item["r"]))
+			var is_mod_lamp: bool = yr_cur >= 2000
+			_draw_street_lamp(lp_pos, is_mod_lamp)
+			lamp_queue.append({
+				"pos": lp_pos + Vector2(3.5 * cam_zoom, -16.8 * cam_zoom),
+				"is_modern": is_mod_lamp,
+			})
 			continue
 		if ikind == "tree":
 			var tp: Vector2 = _world_local(float(item["c"]), float(item["r"]))
@@ -873,8 +904,9 @@ func _draw_buildings_pass2() -> void:
 
 	# 铭牌队列交给动态顶层绘制（顶层每帧重绘，悬停高亮与友商名次才不会陈旧）
 	owner_view._building_label_queue = label_queue
-	# 发光点队列（楼顶 LED / 霓虹条）同样交给动态顶层每帧画
+	# 发光点队列（楼顶 LED / 霓虹条）与路灯灯位队列同样交给动态顶层每帧画
 	owner_view._building_glow_queue = glow_queue
+	owner_view._street_lamp_queue = lamp_queue
 
 
 func _draw_streetscape_static() -> void:
@@ -1021,8 +1053,14 @@ func _draw_top_layer() -> void:
 	_draw_cloud_shadows()
 	_draw_pigeon_flocks()
 
-	# 楼顶 LED 航标灯 / 霓虹流光条（会呼吸闪烁 → 动态层）与悬停提亮抬升叠加
+	# 夜间轻柔冷蓝氛围罩（仅在夜间绘制，白天零开销，静态层不重绘）
+	var night_amt: float = owner_view.get_night_intensity()
+	if night_amt >= 0.02:
+		draw_rect(Rect2(Vector2.ZERO, owner_view.size), Color(0.04, 0.08, 0.18, 0.20 * night_amt), true)
+
+	# 楼顶 LED 航标灯 / 霓虹流光条、夜间路灯光晕与悬停提亮抬升叠加
 	_draw_building_glow_overlays()
+	_draw_street_lamp_glows()
 	_draw_hover_overlay()
 
 	# Pass 3 铭牌 → Pass 4 悬停预览卡 → Pass 5 粒子与飘字
@@ -1038,6 +1076,7 @@ func _draw_road_agents() -> void:
 	var _anim_t: float = owner_view._anim_t
 	var st: GameState = owner_view.state
 	var u_stage: int = owner_view._urban_stage(int(st.year) if st != null else 1984)
+	last_frame_brake_lights = 0
 	var bike_limit: int = owner_view._bikes.size() if u_stage == 0 else (mini(18, owner_view._bikes.size()) if u_stage == 1 else (mini(10, owner_view._bikes.size()) if u_stage <= 3 else mini(6, owner_view._bikes.size())))
 	for bi in range(bike_limit):
 		var bk: Dictionary = owner_view._bikes[bi]
@@ -1046,12 +1085,13 @@ func _draw_road_agents() -> void:
 		var b_step: Vector2i = b_to - b_from
 		if b_step == Vector2i.ZERO:
 			continue
-		var b_right: Vector2 = Vector2(-float(b_step.y), float(b_step.x))
-		var bgc: float = lerpf(float(b_from.x), float(b_to.x), float(bk["t"])) + b_right.x * 0.35
-		var bgr: float = lerpf(float(b_from.y), float(b_to.y), float(bk["t"])) + b_right.y * 0.35
-		var bp: Vector2 = owner_view._iso_to_screen(_grid_to_iso(bgc, bgr))
+		var b_pose: Dictionary = owner_view.sample_road_agent_pose(bk, 0.35)
+		var b_pos: Vector2 = b_pose["pos"]
+		var b_dir: Vector2 = b_pose["dir"]
+		var b_ang: float = float(bk.get("angle", atan2(b_dir.y, b_dir.x)))
+		var bp: Vector2 = owner_view._iso_to_screen(_grid_to_iso(b_pos.x, b_pos.y))
 		if bp.x >= -30.0 and bp.x <= size.x + 30.0 and bp.y >= -30.0 and bp.y <= size.y + 30.0:
-			_draw_iso_bicycle(bp, b_step, bk["col"])
+			_draw_iso_bicycle(bp, Vector2(cos(b_ang), sin(b_ang)), bk["col"])
 
 	# 车辆数量与涂装随年代演化：80年代黄面的/军绿 → 90年代夏利红出租 → 2000+多彩私家车 → 2018+新能源白银青车流
 	var car_limit: int = mini(8, owner_view._cars.size()) if u_stage == 0 else (mini(14, owner_view._cars.size()) if u_stage == 1 else owner_view._cars.size())
@@ -1063,16 +1103,15 @@ func _draw_road_agents() -> void:
 		var step_i: Vector2i = c_to - c_from
 		if step_i == Vector2i.ZERO:
 			continue
-		var frac: float = float(car["t"])
-		# 网格空间右侧法线（中国靠右通行，严格与等距道路边缘平行）
-		var right_g: Vector2 = Vector2(-float(step_i.y), float(step_i.x))
-		var gc: float = lerpf(float(c_from.x), float(c_to.x), frac) + right_g.x * 0.16
-		var gr: float = lerpf(float(c_from.y), float(c_to.y), frac) + right_g.y * 0.16
-		var cp: Vector2 = owner_view._iso_to_screen(_grid_to_iso(gc, gr))
+		var c_pose: Dictionary = owner_view.sample_road_agent_pose(car, 0.16)
+		var c_pos: Vector2 = c_pose["pos"]
+		var c_dir: Vector2 = c_pose["dir"]
+		var c_ang: float = float(car.get("angle", atan2(c_dir.y, c_dir.x)))
+		var cp: Vector2 = owner_view._iso_to_screen(_grid_to_iso(c_pos.x, c_pos.y))
 		if cp.x < -40.0 or cp.x > size.x + 40.0 or cp.y < -40.0 or cp.y > size.y + 40.0:
 			continue
 		var car_c: Color = era_car_pal[ci_car % era_car_pal.size()]
-		_draw_iso_car(gc, gr, step_i, car_c, bool(car.get("is_bus", false)))
+		_draw_iso_car(c_pos.x, c_pos.y, c_ang, car_c, bool(car.get("is_bus", false)), bool(car.get("braking", false)))
 
 	if cam_zoom >= 0.68:
 		for ped in owner_view._pedestrians:
@@ -1379,27 +1418,70 @@ func _draw_iso_box(gc: float, gr: float, hc: float, hr: float, z0: float, z1: fl
 		draw_polyline(PackedVector2Array([n1, e1, s1, w1, n1]), outline_c, 1.0, true)
 
 
-func _draw_iso_car(gc: float, gr: float, step_i: Vector2i, col: Color, is_bus: bool) -> void:
+func _draw_iso_oriented_box(gc: float, gr: float, fwd: Vector2, right: Vector2, half_l: float, half_w: float, z0: float, z1: float, top_c: Color, right_c: Color, left_c: Color, outline_c: Color = Color(0, 0, 0, 0)) -> void:
+	draw_call_count += 1
+	var ctr: Vector2 = Vector2(gc, gr)
+	var df: Vector2 = fwd * half_l
+	var dr: Vector2 = right * half_w
+	# 屏幕顺时针顺序：bl → fl → fr → br（等距投影保定向，任意航向角均顺时针）
+	var c0: Vector2 = ctr - df - dr
+	var c1: Vector2 = ctr + df - dr
+	var c2: Vector2 = ctr + df + dr
+	var c3: Vector2 = ctr - df + dr
+	var z_base: Vector2 = Vector2(0.0, -z0)
+	var dz: Vector2 = Vector2(0.0, -(z1 - z0))
+	var b0: Vector2 = owner_view._iso_to_screen(_grid_to_iso(c0.x, c0.y)) + z_base
+	var b1: Vector2 = owner_view._iso_to_screen(_grid_to_iso(c1.x, c1.y)) + z_base
+	var b2: Vector2 = owner_view._iso_to_screen(_grid_to_iso(c2.x, c2.y)) + z_base
+	var b3: Vector2 = owner_view._iso_to_screen(_grid_to_iso(c3.x, c3.y)) + z_base
+	var t0: Vector2 = b0 + dz
+	var t1: Vector2 = b1 + dz
+	var t2: Vector2 = b2 + dz
+	var t3: Vector2 = b3 + dz
+	var base_pts: Array = [b0, b1, b2, b3]
+	var top_pts: Array = [t0, t1, t2, t3]
+	for ei in range(4):
+		var a_b: Vector2 = base_pts[ei]
+		var b_b: Vector2 = base_pts[(ei + 1) % 4]
+		if (b_b.x - a_b.x) < -0.01:
+			var a_t: Vector2 = top_pts[ei]
+			var b_t: Vector2 = top_pts[(ei + 1) % 4]
+			var face_col: Color = right_c if (b_b.y - a_b.y) >= 0.0 else left_c
+			draw_colored_polygon(PackedVector2Array([a_b, b_b, b_t, a_t]), face_col)
+	draw_colored_polygon(PackedVector2Array([t0, t1, t2, t3]), top_c)
+	if outline_c.a > 0.01:
+		draw_polyline(PackedVector2Array([t0, t1, t2, t3, t0]), outline_c, 1.0, true)
+
+
+func _draw_iso_car(gc: float, gr: float, angle: float, col: Color, is_bus: bool, is_braking: bool = false) -> void:
 	var cam_zoom: float = owner_view.cam_zoom
-	var along_c: bool = step_i.x != 0
+	var fwd: Vector2 = Vector2(cos(angle), sin(angle))
+	var right: Vector2 = Vector2(-fwd.y, fwd.x)
 	var half_l: float = 0.29 if is_bus else 0.23
 	var half_w: float = 0.13 if is_bus else 0.115
-	var hc: float = half_l if along_c else half_w
-	var hr: float = half_w if along_c else half_l
+	var ctr: Vector2 = Vector2(gc, gr)
 
-	# 1. 贴地柔影（与车身同向拉长，绝不穿帮）
-	var sh_n: Vector2 = owner_view._iso_to_screen(_grid_to_iso(gc - hc * 1.08, gr - hr * 1.08)) + Vector2(1.5 * cam_zoom, 2.0 * cam_zoom)
-	var sh_e: Vector2 = owner_view._iso_to_screen(_grid_to_iso(gc + hc * 1.08, gr - hr * 1.08)) + Vector2(1.5 * cam_zoom, 2.0 * cam_zoom)
-	var sh_s: Vector2 = owner_view._iso_to_screen(_grid_to_iso(gc + hc * 1.08, gr + hr * 1.08)) + Vector2(1.5 * cam_zoom, 2.0 * cam_zoom)
-	var sh_w: Vector2 = owner_view._iso_to_screen(_grid_to_iso(gc - hc * 1.08, gr + hr * 1.08)) + Vector2(1.5 * cam_zoom, 2.0 * cam_zoom)
-	draw_colored_polygon(PackedVector2Array([sh_n, sh_e, sh_s, sh_w]), Color(0.05, 0.10, 0.18, 0.26))
+	# 1. 贴地柔影（随平滑航向角旋转，绝不穿帮）
+	var sh_df: Vector2 = fwd * (half_l * 1.08)
+	var sh_dr: Vector2 = right * (half_w * 1.08)
+	var sh_off: Vector2 = Vector2(1.5 * cam_zoom, 2.0 * cam_zoom)
+	var s0: Vector2 = ctr - sh_df - sh_dr
+	var s1: Vector2 = ctr + sh_df - sh_dr
+	var s2: Vector2 = ctr + sh_df + sh_dr
+	var s3: Vector2 = ctr - sh_df + sh_dr
+	draw_colored_polygon(PackedVector2Array([
+		owner_view._iso_to_screen(_grid_to_iso(s0.x, s0.y)) + sh_off,
+		owner_view._iso_to_screen(_grid_to_iso(s1.x, s1.y)) + sh_off,
+		owner_view._iso_to_screen(_grid_to_iso(s2.x, s2.y)) + sh_off,
+		owner_view._iso_to_screen(_grid_to_iso(s3.x, s3.y)) + sh_off,
+	]), Color(0.05, 0.10, 0.18, 0.26))
 
-	# 2. 下层车身主箱体（四向精准对齐道路轴线）
+	# 2. 下层车身主箱体（随航向角平滑旋转）
 	var h_body: float = (6.6 if is_bus else 3.8) * cam_zoom
 	var body_top: Color = col.lightened(0.14)
 	var body_r: Color = col.darkened(0.18)
 	var body_l: Color = col.darkened(0.32)
-	_draw_iso_box(gc, gr, hc, hr, 0.8 * cam_zoom, h_body, body_top, body_r, body_l, Color(0.08, 0.14, 0.24, 0.35))
+	_draw_iso_oriented_box(gc, gr, fwd, right, half_l, half_w, 0.8 * cam_zoom, h_body, body_top, body_r, body_l, Color(0.08, 0.14, 0.24, 0.35))
 
 	# 3. 驾驶舱/风挡与车顶（轿车带引擎盖阶梯，中巴带蓝黑全景车窗带）
 	var win_col: Color = Color("#1E3A5F")
@@ -1407,38 +1489,43 @@ func _draw_iso_car(gc: float, gr: float, step_i: Vector2i, col: Color, is_bus: b
 	if is_bus:
 		var w_z0: float = 3.6 * cam_zoom
 		var w_z1: float = 5.7 * cam_zoom
-		_draw_iso_box(gc, gr, hc * 0.94, hr * 0.94, w_z0, w_z1, body_top, win_col, win_col.darkened(0.18))
+		_draw_iso_oriented_box(gc, gr, fwd, right, half_l * 0.94, half_w * 0.94, w_z0, w_z1, body_top, win_col, win_col.darkened(0.18))
 		# 车顶空调小包
-		_draw_iso_box(gc, gr, hc * 0.45, hr * 0.55, h_body, h_body + 1.4 * cam_zoom, Color("#E2E8F0"), Color("#CBD5E1"), Color("#94A3B8"))
+		_draw_iso_oriented_box(gc, gr, fwd, right, half_l * 0.45, half_w * 0.55, h_body, h_body + 1.4 * cam_zoom, Color("#E2E8F0"), Color("#CBD5E1"), Color("#94A3B8"))
 	else:
 		# 驾驶舱略向车尾偏移，留出前方引擎盖，车头方向一目了然
-		var cab_gc: float = gc - float(step_i.x) * 0.03
-		var cab_gr: float = gr - float(step_i.y) * 0.03
-		var cab_hc: float = (half_l * 0.54) if along_c else (half_w * 0.84)
-		var cab_hr: float = (half_w * 0.84) if along_c else (half_l * 0.54)
+		var cab_ctr: Vector2 = ctr - fwd * 0.03
+		var cab_hl: float = half_l * 0.54
+		var cab_hw: float = half_w * 0.84
 		var h_cab: float = h_body + 3.0 * cam_zoom
-		_draw_iso_box(cab_gc, cab_gr, cab_hc, cab_hr, h_body, h_cab, body_top.lightened(0.08), win_col, win_col.darkened(0.16), Color(0.10, 0.18, 0.30, 0.35))
-		# 前风挡亮蓝反光条（严格位于 +step_i 车头侧）
-		var wf_c: float = cab_gc + float(step_i.x) * (half_l * 0.50)
-		var wf_r: float = cab_gr + float(step_i.y) * (half_l * 0.50)
-		var wf_p1: Vector2 = owner_view._iso_to_screen(_grid_to_iso(wf_c - (0.0 if along_c else half_w * 0.62), wf_r - (half_w * 0.62 if along_c else 0.0))) + Vector2(0.0, -(h_body + 1.8 * cam_zoom))
-		var wf_p2: Vector2 = owner_view._iso_to_screen(_grid_to_iso(wf_c + (0.0 if along_c else half_w * 0.62), wf_r + (half_w * 0.62 if along_c else 0.0))) + Vector2(0.0, -(h_body + 1.8 * cam_zoom))
+		_draw_iso_oriented_box(cab_ctr.x, cab_ctr.y, fwd, right, cab_hl, cab_hw, h_body, h_cab, body_top.lightened(0.08), win_col, win_col.darkened(0.16), Color(0.10, 0.18, 0.30, 0.35))
+		# 前风挡亮蓝反光条（严格位于 +fwd 车头侧）
+		var wf_base: Vector2 = cab_ctr + fwd * (half_l * 0.50)
+		var wf_g1: Vector2 = wf_base - right * (half_w * 0.62)
+		var wf_g2: Vector2 = wf_base + right * (half_w * 0.62)
+		var wf_z: Vector2 = Vector2(0.0, -(h_body + 1.8 * cam_zoom))
+		var wf_p1: Vector2 = owner_view._iso_to_screen(_grid_to_iso(wf_g1.x, wf_g1.y)) + wf_z
+		var wf_p2: Vector2 = owner_view._iso_to_screen(_grid_to_iso(wf_g2.x, wf_g2.y)) + wf_z
 		draw_line(wf_p1, wf_p2, win_hi, maxf(1.2, 1.8 * cam_zoom))
 
-	# 4. 车头暖白大灯（+step_i）与车尾红灯（-step_i）
+	# 4. 车头暖白大灯（+fwd）；仅在减速超过阈值时点亮车尾刹车红灯（-fwd）
 	var light_r: float = maxf(1.2, 1.6 * cam_zoom)
 	var lz: float = (2.4 if is_bus else 2.0) * cam_zoom
-	var fc_base: float = gc + float(step_i.x) * half_l
-	var fr_base: float = gr + float(step_i.y) * half_l
-	var bc_base: float = gc - float(step_i.x) * half_l
-	var br_base: float = gr - float(step_i.y) * half_l
-	var lat_c: float = 0.0 if along_c else half_w * 0.55
-	var lat_r: float = half_w * 0.55 if along_c else 0.0
+	var f_base: Vector2 = ctr + fwd * half_l
+	var b_base: Vector2 = ctr - fwd * half_l
+	var lat_v: Vector2 = right * (half_w * 0.55)
 	for sgn in [-1.0, 1.0]:
-		var hl: Vector2 = owner_view._iso_to_screen(_grid_to_iso(fc_base + lat_c * sgn, fr_base + lat_r * sgn)) + Vector2(0.0, -lz)
-		var tl: Vector2 = owner_view._iso_to_screen(_grid_to_iso(bc_base + lat_c * sgn, br_base + lat_r * sgn)) + Vector2(0.0, -lz)
+		var f_pt: Vector2 = f_base + lat_v * sgn
+		var hl: Vector2 = owner_view._iso_to_screen(_grid_to_iso(f_pt.x, f_pt.y)) + Vector2(0.0, -lz)
 		draw_circle(hl, light_r, Color("#FEF08A"))
-		draw_circle(tl, light_r * 0.88, Color("#EF4444"))
+		if is_braking:
+			var b_pt: Vector2 = b_base + lat_v * sgn
+			var tl: Vector2 = owner_view._iso_to_screen(_grid_to_iso(b_pt.x, b_pt.y)) + Vector2(0.0, -lz)
+			draw_circle(tl, light_r * 1.85, Color(1.0, 0.14, 0.14, 0.42))
+			draw_circle(tl, light_r * 1.02, Color("#FF2D2D"))
+	if is_braking:
+		brake_light_draw_count += 1
+		last_frame_brake_lights += 1
 
 
 func _short_landmark_name(full_name: String) -> String:
@@ -1503,9 +1590,10 @@ func _draw_vacant_plot(base_c: float, base_r: float, _lm: Dictionary, owned_site
 	draw_line(board_r.position + Vector2(6.0 * sc, 8.0 * sc), board_r.position + Vector2(20.0 * sc, 8.0 * sc), Color("#D9F99D"), maxf(1.0, 1.4 * sc))
 
 
-func _draw_iso_bicycle(p: Vector2, step_i: Vector2i, jacket_col: Color) -> void:
+func _draw_iso_bicycle(p: Vector2, dir_g: Vector2, jacket_col: Color) -> void:
 	var sc: float = owner_view.cam_zoom
-	var dir_scr: Vector2 = Vector2(float(step_i.x - step_i.y) * 0.5, float(step_i.x + step_i.y) * 0.25).normalized()
+	var raw_scr: Vector2 = Vector2((dir_g.x - dir_g.y) * 0.5, (dir_g.x + dir_g.y) * 0.25)
+	var dir_scr: Vector2 = raw_scr.normalized() if raw_scr.length_squared() > 1e-6 else Vector2(1.0, 0.0)
 	var w1: Vector2 = p - dir_scr * (3.2 * sc)
 	var w2: Vector2 = p + dir_scr * (3.2 * sc)
 	draw_line(w1 + Vector2(1.0 * sc, 1.5 * sc), w2 + Vector2(1.0 * sc, 1.5 * sc), Color(0.05, 0.10, 0.18, 0.24), maxf(1.2, 1.8 * sc))
@@ -1676,6 +1764,36 @@ func _draw_building_glow_overlays() -> void:
 			var sign_c: Color = Color(neon_col.r, neon_col.g, neon_col.b, 0.85 * m_pulse)
 			var nw: float = float(g["neon_w"])
 			draw_line(Vector2(neon_p.x - nw, neon_p.y), Vector2(neon_p.x + nw, neon_p.y), sign_c, maxf(1.5, 2.2 * cam_zoom))
+
+
+func _draw_street_lamp_glows() -> void:
+	# 夜间路灯光晕（动态顶层按 night 强度绘制；静态建筑层只产出灯位，绝不因昼夜重绘）
+	lamp_glow_draw_count = 0
+	var lamp_queue: Array = owner_view._street_lamp_queue
+	if lamp_queue.is_empty():
+		return
+	var night: float = owner_view.get_night_intensity()
+	if night < 0.04:
+		return
+	var bldg_off: Vector2 = owner_view._layer_local_origin()
+	var sc: float = owner_view.cam_zoom
+	var view_sz: Vector2 = owner_view.size
+	var r_outer: float = GameFeelConfig.LAMP_GLOW_RADIUS_OUTER * sc
+	var r_inner: float = GameFeelConfig.LAMP_GLOW_RADIUS_INNER * sc
+	var a_outer: float = GameFeelConfig.LAMP_GLOW_ALPHA_MAX * 0.45 * night
+	var a_inner: float = GameFeelConfig.LAMP_GLOW_ALPHA_MAX * night
+	var a_core: float = minf(0.95, 0.85 * night)
+	for lp in lamp_queue:
+		var sp: Vector2 = (lp["pos"] as Vector2) + bldg_off
+		if sp.x < -r_outer or sp.x > view_sz.x + r_outer or sp.y < -r_outer or sp.y > view_sz.y + r_outer:
+			continue
+		var is_mod: bool = bool(lp.get("is_modern", false))
+		var glow_col: Color = Color(0.82, 0.94, 1.0) if is_mod else Color(1.0, 0.84, 0.48)
+		var core_col: Color = Color(0.95, 0.99, 1.0) if is_mod else Color(1.0, 0.95, 0.78)
+		draw_circle(sp, r_outer, Color(glow_col.r, glow_col.g, glow_col.b, a_outer))
+		draw_circle(sp, r_inner, Color(glow_col.r, glow_col.g, glow_col.b, a_inner))
+		draw_circle(sp, maxf(1.8, 2.6 * sc), Color(core_col.r, core_col.g, core_col.b, a_core))
+		lamp_glow_draw_count += 1
 
 
 func _draw_hover_overlay() -> void:

@@ -31,6 +31,8 @@ var _landmark_rects: Dictionary = {}
 var _building_label_queue: Array = []
 # 静态建筑层产出的发光点队列（楼顶 LED / 霓虹条锚点），由动态顶层每帧绘制
 var _building_glow_queue: Array = []
+# 静态建筑层产出的路灯灯头队列（层本地坐标 + 是否现代灯），由动态顶层按夜间强度画光晕
+var _street_lamp_queue: Array = []
 # 父层帧号：静态层用它记录重绘发生在哪一帧（验证两层错帧重烘）
 var _frame_index: int = 0
 # 建筑层重烘延后一帧的标志：月份/时代推进时地面层与建筑层不同帧重烘
@@ -289,11 +291,20 @@ func _init_ambient_props() -> void:
 			if nbs.is_empty():
 				continue
 			var next_cell: Vector2i = nbs[i % nbs.size()]
+			var nxt2_cell: Vector2i = _pick_next_road_cell(start_cell, next_cell)
+			var step0: Vector2i = next_cell - start_cell
+			var spd0: float = 0.92 + float(i % 4) * 0.15
 			_cars.append({
+				"prev": start_cell - step0,
 				"cur": start_cell,
 				"nxt": next_cell,
+				"nxt2": nxt2_cell,
 				"t": fmod(float(i) * 0.27, 0.9),
-				"spd": 0.92 + float(i % 4) * 0.15,
+				"spd": spd0,
+				"v": spd0,
+				"angle": atan2(float(step0.y), float(step0.x)),
+				"braking": false,
+				"lane_off": 0.16,
 				"col": car_cols[i % car_cols.size()],
 				"is_bus": (i % 3 == 0),
 			})
@@ -307,11 +318,21 @@ func _init_ambient_props() -> void:
 			var bnbs: Array = _road_adj.get(b_start, [])
 			if bnbs.is_empty():
 				continue
+			var b_next: Vector2i = bnbs[(bi + 1) % bnbs.size()]
+			var b_nxt2: Vector2i = _pick_next_road_cell(b_start, b_next)
+			var b_step0: Vector2i = b_next - b_start
+			var b_spd0: float = 0.42 + float(bi % 3) * 0.08
 			_bikes.append({
+				"prev": b_start - b_step0,
 				"cur": b_start,
-				"nxt": bnbs[(bi + 1) % bnbs.size()],
+				"nxt": b_next,
+				"nxt2": b_nxt2,
 				"t": fmod(float(bi) * 0.37, 0.92),
-				"spd": 0.42 + float(bi % 3) * 0.08,
+				"spd": b_spd0,
+				"v": b_spd0,
+				"angle": atan2(float(b_step0.y), float(b_step0.x)),
+				"braking": false,
+				"lane_off": 0.35,
 				"col": jacket_cols[bi % jacket_cols.size()],
 			})
 
@@ -548,29 +569,136 @@ func _poll_static_layer_redraws() -> void:
 			_buildings_rebake_pending = true
 
 
+func get_day_phase() -> float:
+	return fposmod(_anim_t / GameFeelConfig.DAY_CYCLE_SEC, 1.0)
+
+
+func get_night_intensity() -> float:
+	return 0.5 - 0.5 * cos(get_day_phase() * TAU)
+
+
+func _pick_next_road_cell(prev_cell: Vector2i, cur_cell: Vector2i) -> Vector2i:
+	var nbs: Array = _road_adj.get(cur_cell, [])
+	if nbs.is_empty():
+		return prev_cell
+	var forward: Array = []
+	for nb in nbs:
+		if (nb as Vector2i) != prev_cell:
+			forward.append(nb)
+	if forward.is_empty():
+		return prev_cell
+	var straight_cell: Vector2i = cur_cell + (cur_cell - prev_cell)
+	if forward.has(straight_cell) and (forward.size() == 1 or _car_rng.randf() < 0.72):
+		return straight_cell
+	return forward[_car_rng.randi_range(0, forward.size() - 1)]
+
+
+func sample_road_agent_pose(agent: Dictionary, lane_off: float = -1.0) -> Dictionary:
+	var cur_c: Vector2i = agent["cur"]
+	var nxt_c: Vector2i = agent["nxt"]
+	var d1_i: Vector2i = nxt_c - cur_c
+	if d1_i == Vector2i.ZERO:
+		return {"pos": Vector2(float(cur_c.x), float(cur_c.y)), "dir": Vector2(1.0, 0.0)}
+	var off: float = lane_off if lane_off >= 0.0 else float(agent.get("lane_off", 0.16))
+	var d1: Vector2 = Vector2(float(d1_i.x), float(d1_i.y))
+	var r1: Vector2 = Vector2(-d1.y, d1.x)
+	var t: float = clampf(float(agent.get("t", 0.0)), 0.0, 1.0)
+	var r_inset: float = clampf(maxf(GameFeelConfig.VEH_CORNER_INSET, off + 0.04), 0.12, 0.44)
+
+	# 即将进入 90° 弯道：二次贝塞尔前半段（完全落在路口格 nxt_c 内，半径 <= 路面半宽）
+	if t > 1.0 - r_inset:
+		var nxt2_c: Vector2i = agent.get("nxt2", nxt_c + d1_i)
+		var d2_i: Vector2i = nxt2_c - nxt_c
+		if d2_i != Vector2i.ZERO and (d1_i.x * d2_i.x + d1_i.y * d2_i.y == 0):
+			var d2: Vector2 = Vector2(float(d2_i.x), float(d2_i.y))
+			var r2: Vector2 = Vector2(-d2.y, d2.x)
+			var corner: Vector2 = Vector2(float(nxt_c.x), float(nxt_c.y))
+			var p0: Vector2 = corner - d1 * r_inset + r1 * off
+			var p1: Vector2 = corner + (r1 + r2) * off
+			var p2: Vector2 = corner + d2 * r_inset + r2 * off
+			var u: float = (t - (1.0 - r_inset)) / (2.0 * r_inset)
+			var om: float = 1.0 - u
+			var pos: Vector2 = om * om * p0 + 2.0 * om * u * p1 + u * u * p2
+			var tang: Vector2 = 2.0 * om * (p1 - p0) + 2.0 * u * (p2 - p1)
+			return {"pos": pos, "dir": tang.normalized() if tang.length_squared() > 1e-6 else d1}
+
+	# 正在驶出 90° 弯道：二次贝塞尔后半段（与前半段在 u=0.5 处 C1 连续，完全落在 cur_c 内）
+	if t < r_inset:
+		var prev_c: Vector2i = agent.get("prev", cur_c - d1_i)
+		var d0_i: Vector2i = cur_c - prev_c
+		if d0_i != Vector2i.ZERO and (d0_i.x * d1_i.x + d0_i.y * d1_i.y == 0):
+			var d0: Vector2 = Vector2(float(d0_i.x), float(d0_i.y))
+			var r0: Vector2 = Vector2(-d0.y, d0.x)
+			var corner_in: Vector2 = Vector2(float(cur_c.x), float(cur_c.y))
+			var p0_in: Vector2 = corner_in - d0 * r_inset + r0 * off
+			var p1_in: Vector2 = corner_in + (r0 + r1) * off
+			var p2_in: Vector2 = corner_in + d1 * r_inset + r1 * off
+			var u_in: float = 0.5 + t / (2.0 * r_inset)
+			var om_in: float = 1.0 - u_in
+			var pos_in: Vector2 = om_in * om_in * p0_in + 2.0 * om_in * u_in * p1_in + u_in * u_in * p2_in
+			var tang_in: Vector2 = 2.0 * om_in * (p1_in - p0_in) + 2.0 * u_in * (p2_in - p1_in)
+			return {"pos": pos_in, "dir": tang_in.normalized() if tang_in.length_squared() > 1e-6 else d1}
+
+	var lin_pos: Vector2 = Vector2(lerpf(float(cur_c.x), float(nxt_c.x), t), lerpf(float(cur_c.y), float(nxt_c.y), t)) + r1 * off
+	return {"pos": lin_pos, "dir": d1}
+
+
 func _step_road_agent(agent: Dictionary, delta: float) -> void:
-	var t_next: float = float(agent["t"]) + float(agent["spd"]) * delta
+	if delta <= 0.0:
+		return
+	var cur_c: Vector2i = agent["cur"]
+	var nxt_c: Vector2i = agent["nxt"]
+	if not agent.has("nxt2"):
+		agent["nxt2"] = _pick_next_road_cell(cur_c, nxt_c)
+	if not agent.has("prev"):
+		agent["prev"] = cur_c - (nxt_c - cur_c)
+	var prev_c: Vector2i = agent["prev"]
+	var nxt2_c: Vector2i = agent["nxt2"]
+	var d0_i: Vector2i = cur_c - prev_c
+	var d1_i: Vector2i = nxt_c - cur_c
+	var d2_i: Vector2i = nxt2_c - nxt_c
+	var t_cur: float = float(agent.get("t", 0.0))
+	var lane_off: float = float(agent.get("lane_off", 0.16))
+	var r_inset: float = clampf(maxf(GameFeelConfig.VEH_CORNER_INSET, lane_off + 0.04), 0.12, 0.44)
+	var turn_ahead: bool = (d1_i != Vector2i.ZERO) and (d2_i != Vector2i.ZERO) and (d1_i != d2_i)
+	var exiting_turn: bool = (d0_i != Vector2i.ZERO) and (d1_i != Vector2i.ZERO) and (d0_i != d1_i) and (t_cur < r_inset)
+	var should_slow: bool = (turn_ahead and t_cur >= 0.35) or exiting_turn
+
+	var spd: float = float(agent.get("spd", 1.0))
+	var v_prev: float = float(agent.get("v", spd))
+	var target_v: float = spd * GameFeelConfig.VEH_TURN_SLOWDOWN if should_slow else spd
+	var v_now: float = v_prev
+	if v_now > target_v:
+		v_now = maxf(target_v, v_now - GameFeelConfig.VEH_DECEL_RATE * delta)
+	elif v_now < target_v:
+		v_now = minf(target_v, v_now + GameFeelConfig.VEH_ACCEL_RATE * delta)
+	agent["v"] = v_now
+	var decel_rate: float = (v_prev - v_now) / delta
+	agent["braking"] = decel_rate >= GameFeelConfig.VEH_BRAKE_DECEL_THRESHOLD
+
+	var t_next: float = t_cur + v_now * delta
 	while t_next >= 1.0:
 		t_next -= 1.0
-		var prev_cell: Vector2i = agent["cur"]
-		var cur_cell: Vector2i = agent["nxt"]
-		var nbs: Array = _road_adj.get(cur_cell, [])
+		var old_cur: Vector2i = agent["cur"]
+		var old_nxt: Vector2i = agent["nxt"]
+		var old_nxt2: Vector2i = agent["nxt2"]
+		var nbs: Array = _road_adj.get(old_nxt, [])
 		if nbs.is_empty():
 			break
-		var forward: Array = []
-		for nb in nbs:
-			if (nb as Vector2i) != prev_cell:
-				forward.append(nb)
-		var chosen: Vector2i = prev_cell
-		if not forward.is_empty():
-			var straight_cell: Vector2i = cur_cell + (cur_cell - prev_cell)
-			if forward.has(straight_cell) and (forward.size() == 1 or _car_rng.randf() < 0.72):
-				chosen = straight_cell
-			else:
-				chosen = forward[_car_rng.randi_range(0, forward.size() - 1)]
-		agent["cur"] = cur_cell
-		agent["nxt"] = chosen
+		var next_nxt2: Vector2i = _pick_next_road_cell(old_nxt, old_nxt2)
+		agent["prev"] = old_cur
+		agent["cur"] = old_nxt
+		agent["nxt"] = old_nxt2
+		agent["nxt2"] = next_nxt2
 	agent["t"] = t_next
+
+	var pose: Dictionary = sample_road_agent_pose(agent, lane_off)
+	var dir: Vector2 = pose["dir"]
+	var target_ang: float = atan2(dir.y, dir.x)
+	var cur_ang: float = float(agent.get("angle", target_ang))
+	var ang_diff: float = wrapf(target_ang - cur_ang, -PI, PI)
+	var max_ang_step: float = GameFeelConfig.VEH_MAX_ANGULAR_SPEED * delta
+	agent["angle"] = wrapf(cur_ang + clampf(ang_diff, -max_ang_step, max_ang_step), -PI, PI)
 
 
 func _grid_to_iso(col: float, row: float) -> Vector2:

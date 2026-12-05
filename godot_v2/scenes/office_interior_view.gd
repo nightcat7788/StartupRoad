@@ -80,6 +80,10 @@ var _hovered_staff_id: int = -1
 var _hovered_ambient: Dictionary = {}
 var _selected_staff_id: int = -1
 var _anim_t: float = 0.0
+var _pending_anim_dt: float = 0.0
+var _actor_flip_t: Dictionary = {}
+var last_select_ring_alpha: float = 0.0
+var last_select_ring_scale: float = 1.0
 var _floaters: Array = []
 
 # 总部内景静态层（底色 + 背景贴图 + 顶部/底部柔光带）：只随「档位 + 窗口尺寸」变化重绘。
@@ -95,6 +99,7 @@ var _hq_pulse: Label = null
 
 var _staff_dock: PanelContainer = null
 var _staff_rail: HBoxContainer = null
+var _staff_rail_sig: String = ""
 var _staff_popover: PanelContainer = null
 var _popover_body: VBoxContainer = null
 
@@ -379,6 +384,9 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	_hovered_staff_id = -1
 	_hovered_zone = ""
 	_hovered_ambient = {}
+	_staff_rail_sig = ""
+	_actor_flip_t.clear()
+	_pending_anim_dt = 0.0
 	_floaters.clear()
 	refresh_drawer()
 	queue_redraw()
@@ -418,11 +426,18 @@ func refresh_drawer() -> void:
 
 
 func _rebuild_staff_rail() -> void:
-	if _staff_rail == null:
+	if _staff_rail == null or state == null:
 		return
-	for ch in _staff_rail.get_children():
-		_staff_rail.remove_child(ch)
-		ch.queue_free()
+	var sig_parts: PackedStringArray = PackedStringArray([str(_selected_staff_id)])
+	for m_sig in state.staff:
+		var tid_s: int = int(m_sig.get("id", 0))
+		var loy_b: int = clampi(int(m_sig.get("loyalty", 80)), 0, 100) / 5
+		sig_parts.append("%d:%s:%d:%s" % [tid_s, String(m_sig.get("room", "lab")), loy_b, String(m_sig.get("name", ""))])
+	var sig: String = "|".join(sig_parts)
+	if sig == _staff_rail_sig and _staff_rail.get_child_count() > 0:
+		return
+	_staff_rail_sig = sig
+	UiWidgets.clear_children_safe(_staff_rail)
 
 	for m in state.staff:
 		var tid: int = int(m.get("id", 0))
@@ -641,6 +656,7 @@ func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
 	_anim_t += delta
+	_pending_anim_dt = minf(0.1, _pending_anim_dt + delta)
 	if not _floaters.is_empty():
 		var alive: Array = []
 		for f in _floaters:
@@ -780,6 +796,9 @@ func _draw() -> void:
 		var rcfg: Dictionary = rooms_cfg[zid]
 		_zone_rects[zid] = _norm_rect(bg_rect, rcfg["rect"])
 
+	var dt_anim: float = _pending_anim_dt
+	_pending_anim_dt = 0.0
+
 	# 3. 收集全部 5.5 头身 3/4 轴测写实人物，严格按脚部 Y 轴深度排序绘制（零遮挡错乱！）
 	var actors: Array = []
 
@@ -789,11 +808,13 @@ func _draw() -> void:
 		var m_l: Dictionary = lab_staff[i]
 		actors.append({
 			"kind": "staff",
+			"actor_id": "staff:%d" % int(m_l.get("id", i)),
 			"feet": _norm_pt(bg_rect, lab_slots[i]),
 			"member": m_l,
 			"depth": 0.94,
 			"pose": "work",
 			"flip_h": (i % 2 == 1),
+			"move_speed": 0.0,
 			"dept_col": Color("#60A5FA"),
 		})
 
@@ -803,11 +824,13 @@ func _draw() -> void:
 		var m_s: Dictionary = sales_staff[i]
 		actors.append({
 			"kind": "staff",
+			"actor_id": "staff:%d" % int(m_s.get("id", i)),
 			"feet": _norm_pt(bg_rect, sales_slots[i]),
 			"member": m_s,
 			"depth": 0.95,
 			"pose": "pitch",
 			"flip_h": (i == 1),
+			"move_speed": 0.0,
 			"dept_col": Color("#34D399"),
 		})
 
@@ -815,16 +838,20 @@ func _draw() -> void:
 	var guest_keys: Array = ["char_guest_m", "char_guest_f"]
 	for ci in range(mini(guest_slots.size(), guest_keys.size())):
 		var base_g: Vector2 = _norm_pt(bg_rect, guest_slots[ci])
-		var wt: float = _anim_t * (0.48 + float(ci) * 0.12) + float(ci) * 2.1
+		var gw: float = 0.48 + float(ci) * 0.12
+		var wt: float = _anim_t * gw + float(ci) * 2.1
 		var gpos: Vector2 = base_g + Vector2(sin(wt) * 5.5, cos(wt * 0.7) * 2.5)
+		var gspd: float = Vector2(cos(wt) * 5.5 * gw, -sin(wt * 0.7) * 2.5 * 0.7 * gw).length()
 		actors.append({
 			"kind": "ambient",
+			"actor_id": "guest:%d" % ci,
 			"feet": gpos,
 			"char_key": guest_keys[ci],
 			"label": "展厅访客",
 			"depth": 0.96,
 			"pose": "walk",
 			"flip_h": cos(wt) < 0.0,
+			"move_speed": gspd,
 			"phase": float(ci) * 1.7,
 			"vip": false,
 		})
@@ -834,26 +861,33 @@ func _draw() -> void:
 	for i in range(mini(mgmt_slots.size(), mgmt_staff.size())):
 		var mwt: float = _anim_t * 0.42 + float(i) * 1.9
 		var mp: Vector2 = _norm_pt(bg_rect, mgmt_slots[i]) + Vector2(sin(mwt) * 7.0, 0.0)
+		var mspd: float = absf(cos(mwt) * 7.0 * 0.42)
 		actors.append({
 			"kind": "staff",
+			"actor_id": "staff:%d" % int(mgmt_staff[i].get("id", i)),
 			"feet": mp,
 			"member": mgmt_staff[i],
 			"depth": 1.02,
 			"pose": "walk",
 			"flip_h": cos(mwt) < 0.0,
+			"move_speed": mspd,
 			"dept_col": Color("#A78BFA"),
 		})
 
 	# 行政前台（在协作区门口自然步履）
-	var admin_p: Vector2 = _norm_pt(bg_rect, layout["admin_pos"]) + Vector2(sin(_anim_t * 0.42) * 5.0, 0.0)
+	var awt: float = _anim_t * 0.42
+	var admin_p: Vector2 = _norm_pt(bg_rect, layout["admin_pos"]) + Vector2(sin(awt) * 5.0, 0.0)
+	var admin_spd: float = absf(cos(awt) * 5.0 * 0.42)
 	actors.append({
 		"kind": "ambient",
+		"actor_id": "admin",
 		"feet": admin_p,
 		"char_key": "char_admin_f",
 		"label": "行政前台",
 		"depth": 1.01,
 		"pose": "walk",
-		"flip_h": false,
+		"flip_h": cos(awt) < 0.0,
+		"move_speed": admin_spd,
 		"phase": 0.9,
 		"vip": false,
 	})
@@ -861,12 +895,14 @@ func _draw() -> void:
 	# 总裁本人（严格立于总裁办公桌旁开阔地面，匹配门框真实比例）
 	actors.append({
 		"kind": "ambient",
+		"actor_id": "boss",
 		"feet": _norm_pt(bg_rect, layout["boss_pos"]),
 		"char_key": "char_boss",
 		"label": "总裁 · 本人",
 		"depth": 1.04,
 		"pose": "idle",
 		"flip_h": false,
+		"move_speed": 0.0,
 		"phase": 0.0,
 		"vip": true,
 	})
@@ -874,12 +910,14 @@ func _draw() -> void:
 	# 规划顾问（立于中关村沙盘左侧开阔地面，面向沙盘）
 	actors.append({
 		"kind": "ambient",
+		"actor_id": "advisor",
 		"feet": _norm_pt(bg_rect, layout["advisor_pos"]),
 		"char_key": "char_advisor",
 		"label": "规划顾问",
 		"depth": 1.03,
 		"pose": "idle",
 		"flip_h": false,
+		"move_speed": 0.0,
 		"phase": 1.3,
 		"vip": false,
 	})
@@ -892,10 +930,12 @@ func _draw() -> void:
 	for act in actors:
 		var feet: Vector2 = act["feet"]
 		var ch_h: float = base_char_h * float(act["depth"])
+		var flip_t: float = step_actor_flip(String(act["actor_id"]), bool(act["flip_h"]), dt_anim)
+		var move_spd: float = float(act.get("move_speed", 0.0))
 		if String(act["kind"]) == "staff":
-			_draw_staff_actor(feet, ch_h, act["member"], String(act["pose"]), bool(act["flip_h"]), act["dept_col"], bold_font)
+			_draw_staff_actor(feet, ch_h, act["member"], String(act["pose"]), flip_t, move_spd, act["dept_col"], bold_font)
 		else:
-			var r_amb: Rect2 = _draw_painterly_person(feet, ch_h, String(act["char_key"]), String(act["pose"]), bool(act["flip_h"]), _anim_t + float(act["phase"]), bool(act["vip"]), false, false)
+			var r_amb: Rect2 = _draw_painterly_person(feet, ch_h, String(act["char_key"]), String(act["pose"]), flip_t, _anim_t + float(act["phase"]), bool(act["vip"]), false, false, move_spd)
 			_ambient_rects.append({"rect": r_amb, "feet": feet, "label": String(act["label"]), "vip": bool(act["vip"])})
 
 	# 4. 房间空间微标置顶绘制（悬停时仅通过空间胶囊微抬升与发光反馈，彻底无平面大框）
@@ -958,7 +998,44 @@ func _draw() -> void:
 		draw_string(bold_font, Vector2(fr.position.x + 12, fr.position.y + ts.y + 2), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(col.r, col.g, col.b, a))
 
 
-func _draw_staff_actor(feet: Vector2, ch_h: float, member: Dictionary, pose: String, flip_h: bool, dept_col: Color, bold_font: Font) -> void:
+func step_actor_flip(actor_id: String, flip_h: bool, delta: float) -> float:
+	var target: float = -1.0 if flip_h else 1.0
+	if not _actor_flip_t.has(actor_id):
+		_actor_flip_t[actor_id] = target
+		return target
+	var cur: float = float(_actor_flip_t[actor_id])
+	if delta <= 0.0 or is_equal_approx(cur, target):
+		if is_equal_approx(cur, target):
+			_actor_flip_t[actor_id] = target
+		return float(_actor_flip_t[actor_id])
+	var rate: float = 2.0 / maxf(0.001, GameFeelConfig.CHAR_FLIP_DURATION)
+	var nxt: float = move_toward(cur, target, rate * delta)
+	_actor_flip_t[actor_id] = nxt
+	return nxt
+
+
+func compute_select_ring_params(anim_t: float) -> Dictionary:
+	var phase: float = fposmod(anim_t / GameFeelConfig.CHAR_SELECT_BREATH_PERIOD, 1.0)
+	var wave: float = 0.5 + 0.5 * sin(phase * TAU)
+	return {
+		"phase": phase,
+		"scale": lerpf(GameFeelConfig.CHAR_SELECT_RING_SCALE_MIN, GameFeelConfig.CHAR_SELECT_RING_SCALE_MAX, wave),
+		"alpha": lerpf(GameFeelConfig.CHAR_SELECT_RING_ALPHA_MIN, GameFeelConfig.CHAR_SELECT_RING_ALPHA_MAX, wave),
+	}
+
+
+func compute_walk_bob(pose: String, t: float, move_speed: float) -> float:
+	if pose == "walk":
+		var spd: float = maxf(0.0, move_speed)
+		if spd <= 0.0001:
+			return 0.0
+		var amp: float = minf(GameFeelConfig.CHAR_WALK_BOB_MAX_PX, spd * GameFeelConfig.CHAR_WALK_BOB_SPEED_SCALE)
+		var freq: float = GameFeelConfig.CHAR_WALK_BOB_FREQ_BASE + spd * GameFeelConfig.CHAR_WALK_BOB_FREQ_SPEED
+		return -absf(sin(t * freq)) * amp
+	return sin(t * 2.4) * 0.9
+
+
+func _draw_staff_actor(feet: Vector2, ch_h: float, member: Dictionary, pose: String, flip_t: float, move_speed: float, dept_col: Color, bold_font: Font) -> void:
 	var tid: int = int(member.get("id", 0))
 	var is_hov: bool = (_hovered_staff_id == tid)
 	var is_sel: bool = (_selected_staff_id == tid)
@@ -970,7 +1047,7 @@ func _draw_staff_actor(feet: Vector2, ch_h: float, member: Dictionary, pose: Str
 	var ring_c: Color = ThemeFactory.COL_GOLD_LIGHT if (is_hov or is_sel) else (Color("#F87171") if loy < 60 else (ThemeFactory.COL_GOLD if (is_leg or is_partner) else dept_col))
 
 	var char_key: String = "char_rd_f" if (room_k == "lab" and is_female) else ("char_rd_m" if room_k == "lab" else ("char_admin_f" if (room_k == "mgmt" or is_female) else "char_sales_m"))
-	var body_r: Rect2 = _draw_painterly_person(feet, ch_h, char_key, pose, flip_h, _anim_t + float(tid) * 1.1, is_leg or is_partner, is_hov, is_sel)
+	var body_r: Rect2 = _draw_painterly_person(feet, ch_h, char_key, pose, flip_t, _anim_t + float(tid) * 1.1, is_leg or is_partner, is_hov, is_sel, move_speed)
 
 	# 仅在忠诚告警（<60）时显示醒目红泡，平时零冗余对话气泡遮挡建筑
 	if loy < 60 and not is_hov:
@@ -984,11 +1061,12 @@ func _draw_staff_actor(feet: Vector2, ch_h: float, member: Dictionary, pose: Str
 	_staff_rects[tid] = body_r.merge(nr)
 
 
-func _draw_painterly_person(feet: Vector2, sh: float, char_key: String, pose: String, flip_h: bool, t: float, is_vip: bool, is_hov: bool, is_sel: bool) -> Rect2:
+func _draw_painterly_person(feet: Vector2, sh: float, char_key: String, pose: String, flip_t: float, t: float, is_vip: bool, is_hov: bool, is_sel: bool, move_speed: float = 0.0) -> Rect2:
 	# 5.5 头身 3/4 轴测手绘立绘渲染：严格保持原图纵横比（140×256），门框等比落地
-	var bob: float = -absf(sin(t * 4.8)) * 2.2 if pose == "walk" else sin(t * 2.4) * 0.9
+	var bob: float = compute_walk_bob(pose, t, move_speed)
 	var lift: float = -3.5 if (is_hov or is_sel) else 0.0
-	var sway_x: float = sin(t * 4.8) * 1.0 if pose == "walk" else 0.0
+	var walk_freq: float = GameFeelConfig.CHAR_WALK_BOB_FREQ_BASE + maxf(0.0, move_speed) * GameFeelConfig.CHAR_WALK_BOB_FREQ_SPEED
+	var sway_x: float = sin(t * walk_freq) * minf(1.2, maxf(0.0, move_speed) * 0.35) if pose == "walk" else 0.0
 
 	var tex: Texture2D = ThemeFactory.get_office_char_tex(char_key)
 	var aspect: float = 140.0 / 256.0
@@ -996,18 +1074,39 @@ func _draw_painterly_person(feet: Vector2, sh: float, char_key: String, pose: St
 		aspect = float(tex.get_width()) / float(tex.get_height())
 	var sw: float = sh * aspect
 
-	# 选中或悬停脚下柔和鎏金地环（椭圆透视贴合 2.5D 地板）
-	if is_hov or is_sel:
-		var rx: float = sw * 0.44 + sin(_anim_t * 5.0) * 1.8
+	# 选中呼吸金环 / 悬停脚下柔和鎏金地环（画在人物之前，绝不遮挡立绘）
+	if is_sel:
+		var rp: Dictionary = compute_select_ring_params(_anim_t)
+		var r_scale: float = float(rp["scale"])
+		var r_alpha: float = float(rp["alpha"])
+		last_select_ring_scale = r_scale
+		last_select_ring_alpha = r_alpha
+		var rx: float = sw * 0.46 * r_scale
 		var ry: float = rx * 0.38
+		var outer_pts: PackedVector2Array = PackedVector2Array()
 		var pts: PackedVector2Array = PackedVector2Array()
 		for k in range(24):
 			var ang: float = float(k) / 24.0 * TAU
-			pts.append(feet + Vector2(cos(ang) * rx, sin(ang) * ry + 1.0))
-		draw_colored_polygon(pts, Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, 0.22))
+			var ca: float = cos(ang)
+			var sa: float = sin(ang)
+			outer_pts.append(feet + Vector2(ca * rx * 1.18, sa * ry * 1.18 + 1.0))
+			pts.append(feet + Vector2(ca * rx, sa * ry + 1.0))
+		draw_colored_polygon(outer_pts, Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, r_alpha * 0.28))
+		draw_colored_polygon(pts, Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, r_alpha * 0.45))
 		var ring_pts: PackedVector2Array = PackedVector2Array(pts)
 		ring_pts.append(pts[0])
-		draw_polyline(ring_pts, ThemeFactory.COL_GOLD_LIGHT, 2.0, true)
+		draw_polyline(ring_pts, Color(ThemeFactory.COL_GOLD_LIGHT.r, ThemeFactory.COL_GOLD_LIGHT.g, ThemeFactory.COL_GOLD_LIGHT.b, clampf(r_alpha + 0.28, 0.35, 1.0)), 2.2, true)
+	elif is_hov:
+		var rx_h: float = sw * 0.44 + sin(_anim_t * 5.0) * 1.8
+		var ry_h: float = rx_h * 0.38
+		var pts_h: PackedVector2Array = PackedVector2Array()
+		for k in range(24):
+			var ang_h: float = float(k) / 24.0 * TAU
+			pts_h.append(feet + Vector2(cos(ang_h) * rx_h, sin(ang_h) * ry_h + 1.0))
+		draw_colored_polygon(pts_h, Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, 0.22))
+		var ring_pts_h: PackedVector2Array = PackedVector2Array(pts_h)
+		ring_pts_h.append(pts_h[0])
+		draw_polyline(ring_pts_h, ThemeFactory.COL_GOLD_LIGHT, 2.0, true)
 
 	# 柔和暖褐接地椭圆阴影（跟随脚步 sway_x，绝不与鞋底分离）
 	var foot_pt: Vector2 = feet + Vector2(sway_x, 1.5)
@@ -1020,11 +1119,12 @@ func _draw_painterly_person(feet: Vector2, sh: float, char_key: String, pose: St
 	draw_colored_polygon(sh_pts, Color(0.12, 0.08, 0.05, 0.28))
 
 	var dst: Rect2 = Rect2(feet.x - sw * 0.5 + sway_x, feet.y - sh + 4.0 + bob + lift, sw, sh)
-	if tex != null:
+	# 最小宽度保护：absf(flip_t) < 0.08 时跳过贴图绘制，避免中间帧压成竖线噪声
+	if tex != null and absf(flip_t) >= GameFeelConfig.CHAR_FLIP_MIN_ABS:
 		var mod_c: Color = Color(1.07, 1.07, 1.06, 1.0) if (is_hov or is_sel) else Color.WHITE
-		if flip_h:
-			# Godot 4 OpenGL3 下用 draw_set_transform 围绕中心轴精准镜像，避免负宽 Rect2 横向错位
-			draw_set_transform(dst.get_center(), 0.0, Vector2(-1.0, 1.0))
+		if not is_equal_approx(flip_t, 1.0):
+			# Godot 4 OpenGL3 下用 draw_set_transform 围绕中心轴平滑水平缩放转身，避免负宽 Rect2 横向错位
+			draw_set_transform(dst.get_center(), 0.0, Vector2(flip_t, 1.0))
 			draw_texture_rect(tex, Rect2(-dst.size * 0.5, dst.size), false, mod_c)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		else:

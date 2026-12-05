@@ -44,6 +44,11 @@ var _elapsed: float = 0.0
 var _active: bool = false
 var _last_chap: int = -1
 var _audio_ref: AudioSynth = null
+var _restore_era_explicit: bool = false
+var restore_era_year: int = 1984:
+	set(v):
+		restore_era_year = v
+		_restore_era_explicit = true
 
 
 func _ready() -> void:
@@ -58,6 +63,7 @@ func _build_ui() -> void:
 	var bg: ColorRect = ColorRect.new()
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.color = Color("#0B1220")
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 
 	# 宽幅横向运镜全景长卷
@@ -192,8 +198,21 @@ func _build_ui() -> void:
 	foot.add_child(b_enter)
 
 
-func start_playback(audio_ref: AudioSynth = null) -> void:
+func start_playback(audio_ref: AudioSynth = null, p_restore_year: int = -1) -> void:
 	_audio_ref = audio_ref
+	if p_restore_year > 0:
+		restore_era_year = p_restore_year
+	elif not _restore_era_explicit and _audio_ref != null:
+		match String(_audio_ref.current_era):
+			"2020s":
+				restore_era_year = 2020
+			"2000s":
+				restore_era_year = 2005
+			"1990s":
+				restore_era_year = 1994
+			_:
+				restore_era_year = 1984
+		_restore_era_explicit = false
 	_elapsed = 0.0
 	_last_chap = -1
 	_active = true
@@ -275,5 +294,6 @@ func _finish() -> void:
 	_active = false
 	visible = false
 	if _audio_ref != null:
-		_audio_ref.set_era_year(1984)
+		_audio_ref.set_era_year(restore_era_year)
+	_restore_era_explicit = false
 	finished.emit()
