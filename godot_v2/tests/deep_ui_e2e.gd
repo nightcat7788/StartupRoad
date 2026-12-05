@@ -112,6 +112,27 @@ func _pulse_is_alive(b: Button) -> bool:
 	return b.scale.x > 1.01
 
 
+func _probe_static_ground_redraw(city_v: Control, gl: Control) -> void:
+	# 平移相机不应触发静态地面层重绘。
+	# 用「重绘请求计数」而不是 static_draw_count：headless 下 queue_redraw() 不会再触发
+	# _draw()（渲染器是空实现），只看绘制计数根本分不出「没请求重绘」和「请求了但没画」，
+	# 那样这条断言对「永远重绘」的退化完全失明。
+	if gl == null:
+		_assert(false, "RenderLayer: 平移相机不触发静态地面层重绘")
+		return
+	# 先结算一次：开局后视图尺寸 / 年月可能刚刚变过，缓存键本来就会失效一次。
+	# 结算后再取基准，断言测的才是「平移相机本身有没有额外请求重绘」。
+	gl.call("request_redraw_if_key_changed")
+	var before_g: int = int(gl.get("static_redraw_requests"))
+	var saved_offset: Vector2 = city_v.get("cam_offset")
+	city_v.set("cam_offset", Vector2(120, 60))
+	city_v.call("_sync_layer_transforms")
+	gl.call("request_redraw_if_key_changed")
+	_assert(int(gl.get("static_redraw_requests")) == before_g, "RenderLayer: 平移相机不触发静态地面层重绘")
+	city_v.set("cam_offset", saved_offset)
+	city_v.call("_sync_layer_transforms")
+
+
 func _process(_delta: float) -> bool:
 	_step += 1
 	if _step == 1:
@@ -151,6 +172,19 @@ func _process(_delta: float) -> bool:
 		_assert(city_v != null and city_v.get("_layer_buildings") != null, "RenderLayer: 城市地图有静态建筑层子节点")
 		_assert(city_v != null and city_v.get("_layer_agents") != null, "RenderLayer: 城市地图有动态车辆层子节点")
 		_assert(city_v != null and city_v.get("_layer_top") != null, "RenderLayer: 城市地图有动态顶层子节点")
+		var sky_l: Control = city_v.get("_layer_sky")
+		_assert(sky_l != null, "RenderLayer: 城市地图有动态天空层子节点（入树顺序第一）")
+		# 静态地面层重绘语义：缓存键随时代阶段变化而失效
+		var gl: Control = city_v.get("_layer_ground")
+		var key_a: String = String(gl.call("_static_cache_key"))
+		var st_year: GameState = city_v.get("state")
+		var saved_year: int = int(st_year.year)
+		st_year.year = 1995
+		var key_b: String = String(gl.call("_static_cache_key"))
+		st_year.year = saved_year
+		_assert(key_a != key_b, "RenderLayer: 时代阶段变化使静态地面层缓存键失效")
+		# 平移相机：静态层不应重绘（queue_redraw 延迟到帧末落地，故跨一帧再断言）
+		_probe_static_ground_redraw(city_v, gl)
 		_completed_steps += 1
 		return false
 
