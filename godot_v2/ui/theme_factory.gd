@@ -394,6 +394,7 @@ static func style_outlined_button(btn: Button, accent: Color = COL_PRIMARY, radi
 
 
 static func style_hud_button(btn: Button, accent: Color = COL_GOLD, radius: int = 10, pad_x: int = 11, pad_y: int = 7) -> void:
+	btn.focus_mode = Control.FOCUS_NONE
 	btn.add_theme_stylebox_override("normal", make_bevel_box(Color(0.140, 0.215, 0.348, 0.93), Color("#3D5880"), radius, 2, pad_x, pad_y, 2))
 	btn.add_theme_stylebox_override("hover", make_bevel_box(COL_HUD_SURFACE_HOVER, accent, radius, 2, pad_x, pad_y, 4))
 	btn.add_theme_stylebox_override("pressed", make_bevel_box(COL_HUD_BG, accent.darkened(0.12), radius, 1, pad_x, pad_y + 1, 0))
@@ -408,6 +409,7 @@ static func style_hud_button(btn: Button, accent: Color = COL_GOLD, radius: int 
 
 
 static func style_hud_pill_tab(btn: Button, active: bool) -> void:
+	btn.focus_mode = Control.FOCUS_NONE
 	if active:
 		var sb_n: StyleBoxFlat = make_box(Color("#1A355B"), COL_GOLD, 16, 1, 12, 6, 4)
 		sb_n.border_width_bottom = 3

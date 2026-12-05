@@ -102,7 +102,7 @@ static func buy_stock(state: GameState, stock_id: int, shares: int) -> Dictionar
 	var old_sh: int = int(st.get("held_shares", 0))
 	var old_avg: float = float(st.get("avg_cost", 0.0))
 	var new_sh: int = old_sh + shares
-	st["avg_cost"] = snappedf(((float(old_sh) * old_avg) + gross) / float(new_sh), 0.01)
+	st["avg_cost"] = snappedf(((float(old_sh) * old_avg) + float(total_cost)) / float(new_sh), 0.01)
 	st["held_shares"] = new_sh
 	st["last_buy_turn"] = state.turn_index
 	return {"ok": true, "msg": "买入【%s】%d 股（均价 ¥%.2f，总付 ¥%d）。" % [String(st["name"]), shares, float(st["avg_cost"]), total_cost]}

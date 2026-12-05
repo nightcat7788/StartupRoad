@@ -137,6 +137,25 @@ static func pulse_highlight(b: Button) -> void:
 	tw.tween_property(b, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
+static func apply_affordability(btn: Button, cash: int, cost: int, extra_disabled: bool = false) -> bool:
+	var lacking: bool = cost > 0 and cash < cost
+	if extra_disabled or lacking:
+		btn.disabled = true
+	if lacking and btn.tooltip_text.is_empty():
+		btn.tooltip_text = "现金不足（还差 %s）" % ThemeFactory.fmt_compact_money(cost - cash)
+	return not btn.disabled
+
+
+static func clear_children_safe(container: Node) -> void:
+	if container == null:
+		return
+	for ch in container.get_children():
+		if ch is CanvasItem:
+			ch.visible = false
+		container.remove_child(ch)
+		ch.call_deferred("queue_free")
+
+
 static func make_section_header(title: String, subtitle: String = "") -> VBoxContainer:
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 3)

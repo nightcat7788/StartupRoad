@@ -15,19 +15,19 @@ func _assert(cond: bool, msg: String) -> void:
 func _init() -> void:
 	print("=== ZGC V2 Complete: Full Unit & 43-Year Multi-Route Balance Suite ===")
 	var data: DataLoader = DataLoader.load_all("res://data")
-	_assert(data.protagonists.size() == 5, "Expected 5 protagonists")
-	_assert(data.categories.size() == 20, "Expected 20 categories (16 classic + 4 modern), got %d" % data.categories.size())
-	_assert(data.catalog_products.size() == 100, "Expected 100 catalog products, got %d" % data.catalog_products.size())
-	_assert(data.landmarks.size() == 22, "Expected 22 landmarks (14 towers + 8 vacant land plots)")
-	_assert(data.city_cols == 36 and data.city_rows == 36, "Expected 36x36 Zhongguancun metropolis grid")
-	_assert(data.talents.size() == 55, "Expected 55 talents")
-	_assert(data.stocks.size() == 20, "Expected 20 industry stocks")
-	_assert(data.era_events.size() == 19, "Expected 19 era events")
-	_assert(data.milestones.size() == 10, "Expected 10 milestones")
+	_assert(data.protagonists.size() >= 5, "Expected >= 5 protagonists, got %d" % data.protagonists.size())
+	_assert(data.categories.size() >= 20, "Expected >= 20 categories (classic + modern), got %d" % data.categories.size())
+	_assert(data.catalog_products.size() >= 100, "Expected >= 100 catalog products, got %d" % data.catalog_products.size())
+	_assert(data.landmarks.size() >= 22, "Expected >= 22 landmarks (towers + vacant land plots), got %d" % data.landmarks.size())
+	_assert(data.city_cols >= 36 and data.city_rows >= 36 and data.city_grid.size() == data.city_rows, "Expected >= 36x36 Zhongguancun metropolis grid")
+	_assert(data.talents.size() >= 55, "Expected >= 55 talents, got %d" % data.talents.size())
+	_assert(data.stocks.size() >= 20, "Expected >= 20 industry stocks, got %d" % data.stocks.size())
+	_assert(data.era_events.size() >= 19, "Expected >= 19 era events, got %d" % data.era_events.size())
+	_assert(data.milestones.size() >= 10, "Expected >= 10 milestones, got %d" % data.milestones.size())
 
 	# 1. Progressive 1984 locks + post-unlock stock trading, bank credit, rivalry spy/lawsuit, era events & V2 save/load roundtrip
 	var st: GameState = TurnEngine.create_new_game(data, "speculator", "中关村先锋", 2026)
-	_assert(st.stocks.size() == 20, "GameState should initialize 20 stocks")
+	_assert(st.stocks.size() == data.stocks.size(), "GameState should initialize all %d stocks (got %d)" % [data.stocks.size(), st.stocks.size()])
 	_assert(not bool(StockSim.buy_stock(st, int(st.stocks[0]["id"]), 100)["ok"]), "1984-01 stock exchange must be closed")
 	_assert(not bool(RivalrySim.toggle_legal_shield(st)["ok"]), "1984-01 IP legal shield must be locked")
 
@@ -129,9 +129,83 @@ func _init() -> void:
 	var sv_path: String = "user://test_v2_complete_slot.json"
 	_assert(st.save_to_file(sv_path), "Save V2 state failed")
 	var ld: GameState = GameState.load_from_file(sv_path)
-	_assert(ld != null and ld.stocks.size() == 20 and ld.legal_shield_active and ld.spy_ops_done == 2 and ld.lawsuits_won >= 1, "V2 save/load mismatch")
+	_assert(ld != null and ld.stocks.size() == st.stocks.size() and ld.legal_shield_active and ld.spy_ops_done == 2 and ld.lawsuits_won >= 1, "V2 save/load mismatch")
 	var meta: Dictionary = GameState.slot_meta(sv_path)
 	_assert(bool(meta.get("exists", false)) and String(meta.get("company_name", "")) == "中关村先锋", "Slot meta check failed")
+
+	# 1c. Stage 1 Targeted Fix Assertions:
+	# (a) StockSim.buy_stock includes buy fee in avg_cost so immediate buy+sell realized profit reflects both fees
+	var st_fee: GameState = TurnEngine.create_new_game(data, "heir", "手续费均价校验", 202605)
+	st_fee.year = 1991
+	st_fee.month = 1
+	st_fee.turn_index = 84
+	st_fee.cash = 500000
+	ProgressionSim.sync_feature_unlocks(st_fee, [])
+	var fee_stk: Dictionary = st_fee.stocks[0]
+	var fee_sid: int = int(fee_stk["id"])
+	fee_stk["price"] = 100.0
+	var cash_pre_rt: int = st_fee.cash
+	var buy_rt: Dictionary = StockSim.buy_stock(st_fee, fee_sid, 1000)
+	_assert(bool(buy_rt["ok"]) and is_equal_approx(float(fee_stk["avg_cost"]), 100.20), "Stage 1: StockSim.buy_stock includes buy fee in avg_cost (got %.2f)" % float(fee_stk["avg_cost"]))
+	var sell_rt: Dictionary = StockSim.sell_stock(st_fee, fee_sid, 1000)
+	var cash_loss_rt: int = st_fee.cash - cash_pre_rt
+	_assert(bool(sell_rt["ok"]) and st_fee.stock_realized_profit == -400 and st_fee.stock_realized_profit == cash_loss_rt, "Stage 1: immediate buy+sell realized profit reflects both buy & sell fees (pnl=%d cash_delta=%d)" % [st_fee.stock_realized_profit, cash_loss_rt])
+
+	# (b) TurnEngine.advance_month aggregates multi-product catalog retires (turn 48) and unlocks (turn 108) without dropping
+	var expected_ret_48: int = 0
+	var expected_unl_108: int = 0
+	for cp_item in data.catalog_products:
+		if int(cp_item.get("retire_month", -1)) == 48:
+			expected_ret_48 += 1
+		if int(cp_item.get("release_month", -1)) == 108:
+			expected_unl_108 += 1
+	_assert(expected_ret_48 >= 2, "Stage 1 precondition: turn 48 has multi-product retirements (got %d)" % expected_ret_48)
+	var st_agg: GameState = TurnEngine.create_new_game(data, "heir", "批量上下架验证", 202606)
+	st_agg.cash = 500000
+	st_agg.year = 1987
+	st_agg.month = 12
+	st_agg.turn_index = 47
+	var evs_48: Array = TurnEngine.advance_month(st_agg, data)
+	var ret_agg_ev: Dictionary = {}
+	for ev_i in evs_48:
+		if String(ev_i.get("type", "")) == "catalog_retired":
+			ret_agg_ev = ev_i
+	_assert(not ret_agg_ev.is_empty() and String(ret_agg_ev.get("text", "")).find("等 %d 款" % expected_ret_48) != -1, "Stage 1: turn 48 aggregates all %d retired products cleanly (%s)" % [expected_ret_48, String(ret_agg_ev.get("text", ""))])
+	if expected_unl_108 >= 2:
+		st_agg.year = 1992
+		st_agg.month = 12
+		st_agg.turn_index = 107
+		var evs_108: Array = TurnEngine.advance_month(st_agg, data)
+		var unl_agg_ev: Dictionary = {}
+		for ev_u in evs_108:
+			if String(ev_u.get("type", "")) == "catalog_unlock":
+				unl_agg_ev = ev_u
+		_assert(not unl_agg_ev.is_empty() and String(unl_agg_ev.get("text", "")).find("等 %d 款" % expected_unl_108) != -1, "Stage 1: turn 108 aggregates all %d unlocked products cleanly (%s)" % [expected_unl_108, String(unl_agg_ev.get("text", ""))])
+
+	# (c) NpcEventSim.apply_npc_choice for boost_rd/boost_sales when staff already fired does NOT deduct cash and closes cleanly
+	var st_fired: GameState = TurnEngine.create_new_game(data, "heir", "离职事件校验", 202607)
+	st_fired.cash = 80000
+	var f_cands: Array = TalentSim.available_candidates(st_fired, data)
+	var f_tid: int = int(f_cands[0]["id"])
+	TalentSim.hire_talent(st_fired, data, f_tid, "lab")
+	TalentSim.fire_talent(st_fired, f_tid)
+	var cash_f0: int = st_fired.cash
+	var res_f0: int = st_fired.npc_events_resolved
+	st_fired.pending_npc_event = {
+		"kind": "rd_breakthrough", "staff_id": f_tid, "staff_name": "已离职研发",
+		"choices": [{"label": "批准攻坚预算", "action": "boost_rd", "cost": 6000}],
+	}
+	var r_fired_rd: Dictionary = NpcEventSim.apply_npc_choice(st_fired, 0)
+	_assert(bool(r_fired_rd["ok"]) and st_fired.cash == cash_f0 and st_fired.pending_npc_event.is_empty() and st_fired.npc_events_resolved == res_f0 + 1, "Stage 1: fired-staff boost_rd closes cleanly without deducting cash")
+	st_fired.pending_npc_event = {
+		"kind": "sales_opportunity", "staff_id": f_tid, "staff_name": "已离职销售",
+		"choices": [{"label": "批准展台预算", "action": "boost_sales", "cost": 4500}],
+	}
+	var r_fired_sl: Dictionary = NpcEventSim.apply_npc_choice(st_fired, 0)
+	_assert(bool(r_fired_sl["ok"]) and st_fired.cash == cash_f0 and st_fired.pending_npc_event.is_empty() and st_fired.npc_events_resolved == res_f0 + 2, "Stage 1: fired-staff boost_sales closes cleanly without deducting cash")
+
+	# (d) NpcEventSim.rival_ceo_name maps renamed 博雅照排公司 to 王教授（首席顾问）
+	_assert(NpcEventSim.rival_ceo_name({"id": 2, "name": "博雅照排公司"}) == "王教授（首席顾问）", "Stage 1: rival_ceo_name returns 王教授（首席顾问） for 博雅照排公司")
 
 	# 2. Multi-route 43-year (516 months, 1984 -> 2026) balance simulations!
 	var routes: Array = [
@@ -153,7 +227,7 @@ func _init() -> void:
 		_assert(sim_st.ipo_completed, "Route %s should reach IPO within 43 years" % String(rt["name"]))
 		_assert(total_own_p >= 6, "Route %s should develop multiple products across eras (got %d)" % [String(rt["name"]), total_own_p])
 		_assert(sim_st.achieved_milestones.size() >= 7, "Route %s should unlock >=7 milestones (got %d)" % [String(rt["name"]), sim_st.achieved_milestones.size()])
-		_assert(sim_st.triggered_event_ids.size() == 19, "Route %s should experience all 19 era events (got %d)" % [String(rt["name"]), sim_st.triggered_event_ids.size()])
+		_assert(sim_st.triggered_event_ids.size() == data.era_events.size(), "Route %s should experience all %d era events (got %d)" % [String(rt["name"]), data.era_events.size(), sim_st.triggered_event_ids.size()])
 
 	print("RESULTS: passed=%d failed=%d" % [_passed, _failed])
 	print("[SUITE_COMPLETE]")

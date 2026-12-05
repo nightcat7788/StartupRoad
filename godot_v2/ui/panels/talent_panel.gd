@@ -1,0 +1,243 @@
+class_name TalentPanel
+extends RefCounted
+
+# 中关村人才招聘与友商名将录（从 GamePanels 随需抽离，消除 16 名传奇/10 名专才硬截断并接入统一支付能力置灰）
+
+
+static func render(
+	body: VBoxContainer,
+	state: GameState,
+	data: DataLoader,
+	active_tab: int,
+	on_tab: Callable,
+	on_notify: Callable,
+	on_open_chat: Callable,
+	on_guide_pulse: Callable
+) -> void:
+	var mkt_cands: Array = TalentSim.market_candidates(state, data)
+	var leg_cands: Array = TalentSim.rival_legends(state, data)
+
+	var krow: HBoxContainer = HBoxContainer.new()
+	krow.add_theme_constant_override("separation", 12)
+	body.add_child(krow)
+	krow.add_child(UiWidgets.make_kpi_tile("团队规模", "%d / %d 工位" % [state.staff.size(), EstateSim.total_staff_capacity(state)], ThemeFactory.COL_PRIMARY))
+	krow.add_child(UiWidgets.make_kpi_tile("月度总薪资", ThemeFactory.fmt_money(TalentSim.total_monthly_payroll(state)), ThemeFactory.COL_AMBER_HOVER))
+	krow.add_child(UiWidgets.make_kpi_tile("研发室人数", "%d 人" % int(TalentSim.room_power(state, "lab")["count"]), ThemeFactory.COL_TEXT))
+	krow.add_child(UiWidgets.make_kpi_tile("销售部人数", "%d 人" % int(TalentSim.room_power(state, "sales")["count"]), ThemeFactory.COL_GREEN_DARK))
+
+	var tab_wrap: PanelContainer = PanelContainer.new()
+	tab_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_BORDER_LIGHT, 20, 1, 6, 4))
+	body.add_child(tab_wrap)
+	var tabs: HBoxContainer = HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 6)
+	tab_wrap.add_child(tabs)
+	var tab_defs: Array = [
+		{"idx": 0, "lbl": "在职核心团队 (%d)" % state.staff.size()},
+		{"idx": 1, "lbl": "海淀人才市场 · 直招 (%d)" % (state.generic_candidates.size() + mkt_cands.size())},
+		{"idx": 2, "lbl": "友商名将录 · 挖角 (%d)" % leg_cands.size()},
+	]
+	for td in tab_defs:
+		var tb: Button = Button.new()
+		tb.text = String(td["lbl"])
+		var tidx: int = int(td["idx"])
+		ThemeFactory.style_pill_tab(tb, active_tab == tidx, Color("#6D28D9"))
+		tb.pressed.connect(func() -> void: on_tab.call(tidx))
+		tabs.add_child(tb)
+
+	if active_tab == 0:
+		body.add_child(UiWidgets.make_section_header("在职核心团队", "忠诚度低于 60 的高能人才容易被友商反挖，建议定期谈心或加薪；年满 62 岁将光荣退休"))
+		if state.staff.is_empty():
+			var e: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
+			body.add_child(e)
+			var eh: HBoxContainer = HBoxContainer.new()
+			eh.add_theme_constant_override("separation", 12)
+			e.add_child(eh)
+			var el: Label = UiWidgets.make_label("当前尚未招募员工，请先前往【海淀人才市场】签下首批研发与销售骨干！", 13, ThemeFactory.COL_MUTED)
+			el.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			eh.add_child(el)
+			var b_go_m: Button = Button.new()
+			b_go_m.text = "前往海淀人才市场 →"
+			ThemeFactory.style_accent_button(b_go_m, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
+			b_go_m.pressed.connect(func() -> void: on_tab.call(1))
+			eh.add_child(b_go_m)
+		else:
+			var g1: GridContainer = GridContainer.new()
+			g1.columns = 2
+			g1.add_theme_constant_override("h_separation", 12)
+			g1.add_theme_constant_override("v_separation", 12)
+			body.add_child(g1)
+			for m in state.staff:
+				g1.add_child(_build_talent_card(state, data, m, true, on_notify, on_open_chat, on_guide_pulse))
+	elif active_tab == 1:
+		if not state.generic_candidates.is_empty():
+			body.add_child(UiWidgets.make_section_header("本月海淀人才招聘会（高忠诚 · 低月薪实用骨干）", "每月自动刷新 4 名高校应届与中关村实干老兵，性价比极高、绝不轻易跳槽"))
+			var g_gen: GridContainer = GridContainer.new()
+			g_gen.columns = 2
+			g_gen.add_theme_constant_override("h_separation", 12)
+			g_gen.add_theme_constant_override("v_separation", 10)
+			body.add_child(g_gen)
+			for gc in state.generic_candidates:
+				g_gen.add_child(_build_talent_card(state, data, gc, false, on_notify, on_open_chat, on_guide_pulse))
+
+		if not mkt_cands.is_empty():
+			body.add_child(UiWidgets.make_section_header("中关村在野专才（直接签约 · 共 %d 位）" % mkt_cands.size(), "具备较强实战经验的自由工程师与销售专才，支付 1 倍月薪即可直接入职"))
+			var g_mk: GridContainer = GridContainer.new()
+			g_mk.columns = 2
+			g_mk.add_theme_constant_override("h_separation", 12)
+			g_mk.add_theme_constant_override("v_separation", 10)
+			body.add_child(g_mk)
+			# 完整渲染全部在野专才，确保计数与可见卡片 100% 一致
+			for mc in mkt_cands:
+				g_mk.add_child(_build_talent_card(state, data, mc, false, on_notify, on_open_chat, on_guide_pulse))
+
+		var tip_c: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_AMBER_SOFT)
+		body.add_child(tip_c)
+		var tip_h: HBoxContainer = HBoxContainer.new()
+		tip_h.add_theme_constant_override("separation", 10)
+		tip_c.add_child(tip_h)
+		var tip_l: Label = UiWidgets.make_label("中关村传奇人物（如万润涛、柳志远、倪光华、王先、裘伯钧、雷君等）皆供职于各自科技公司，不在普通人才市场！", 12, ThemeFactory.COL_TEXT_SUB, true)
+		tip_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tip_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tip_h.add_child(tip_l)
+		var b_go_l: Button = Button.new()
+		b_go_l.text = "查看友商名将录 (%d) →" % leg_cands.size()
+		ThemeFactory.style_accent_button(b_go_l, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
+		b_go_l.pressed.connect(func() -> void: on_tab.call(2))
+		tip_h.add_child(b_go_l)
+	else:
+		var up_tal: Dictionary = TalentSim.upcoming_talents_info(state, data)
+		var up_cnt: int = int(up_tal.get("count", 0))
+		var leg_sub: String = "声望 ≥ %d（或商战【猎头渗透】免门槛享 5 折）可付 8 倍月薪违约金挖角，挖走后与对方公司关系 −18%s" % [
+			TalentSim.POACH_MIN_REP,
+			" · 未来仍有 %d 位名将从 %d 年起陆续履新" % [up_cnt, int(up_tal.get("next_year", state.year + 1))] if up_cnt > 0 else ""
+		]
+		body.add_child(UiWidgets.make_section_header("中关村友商在职传奇名将录（共 %d 位现役）" % leg_cands.size(), leg_sub))
+		if leg_cands.is_empty():
+			var ec: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
+			body.add_child(ec)
+			ec.add_child(UiWidgets.make_label("当前年代所有已履新传奇名将均已为您效力！", 13, ThemeFactory.COL_MUTED))
+		else:
+			var g2: GridContainer = GridContainer.new()
+			g2.columns = 2
+			g2.add_theme_constant_override("h_separation", 12)
+			g2.add_theme_constant_override("v_separation", 8)
+			body.add_child(g2)
+			# 完整渲染全部现役传奇名将（消除 16 人硬截断）
+			for lc in leg_cands:
+				g2.add_child(_build_talent_card(state, data, lc, false, on_notify, on_open_chat, on_guide_pulse))
+
+
+static func _build_talent_card(
+	state: GameState,
+	data: DataLoader,
+	m: Dictionary,
+	is_hired: bool,
+	on_notify: Callable,
+	on_open_chat: Callable,
+	on_guide_pulse: Callable
+) -> PanelContainer:
+	var tid: int = int(m["id"])
+	var is_leg: bool = bool(m.get("legendary", false))
+	var loy: int = int(m.get("loyalty", 75))
+	var accent: Color = ThemeFactory.COL_RED if (is_hired and loy < 60) else (ThemeFactory.COL_AMBER if is_leg else ThemeFactory.COL_PRIMARY)
+	var card: PanelContainer = UiWidgets.make_card(accent, ThemeFactory.COL_RED_SOFT if (is_hired and loy < 60) else ThemeFactory.COL_SURFACE)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 5)
+	card.add_child(vb)
+
+	var top: HBoxContainer = HBoxContainer.new()
+	top.add_theme_constant_override("separation", 10)
+	vb.add_child(top)
+
+	var av: PanelContainer = UiWidgets.make_portrait_box(ThemeFactory.get_staff_portrait(m), 50, accent, 12)
+	top.add_child(av)
+
+	var nb: VBoxContainer = VBoxContainer.new()
+	nb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(nb)
+	nb.add_child(UiWidgets.make_label("%s（%d岁）" % [String(m["name"]), int(m.get("age", 28))], 15, ThemeFactory.COL_TEXT, true))
+	var emp_nm: String = String(m.get("employer_name", ""))
+	var emp_tl: String = String(m.get("employer_title", "核心高管"))
+	var sub_txt: String = String(TalentSim.ROOM_LABELS.get(String(m.get("room", "lab")), "研发室")) if is_hired else (
+		"招聘会直招 · 高忠诚" if bool(m.get("is_generic", false)) else (
+			"在野专才 · 可直招" if bool(m.get("free_agent", true)) else "现任：%s · %s" % [emp_nm if not emp_nm.is_empty() else "中关村友商", emp_tl]
+		)
+	)
+	nb.add_child(UiWidgets.make_label("%s · 月薪 ¥%d" % [sub_txt, int(m.get("monthly_salary", 600))], 12, ThemeFactory.COL_RED_DARK if (not is_hired and not bool(m.get("free_agent", true))) else ThemeFactory.COL_MUTED, not is_hired and not bool(m.get("free_agent", true))))
+	nb.add_child(UiWidgets.make_label(NpcEventSim.personality_tag(m), 11, ThemeFactory.COL_PRIMARY if not is_leg else ThemeFactory.COL_AMBER_HOVER, true))
+
+	if is_leg:
+		if not is_hired and bool(m.get("poach_discounted", false)):
+			top.add_child(UiWidgets.make_badge("5折渗透", ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
+		elif not is_hired and not emp_nm.is_empty():
+			top.add_child(UiWidgets.make_badge("友商名将", ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_RED_DARK))
+		else:
+			top.add_child(UiWidgets.make_badge("传奇名将", ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
+
+	vb.add_child(UiWidgets.make_stat_bar("技术研发", int(m.get("tech_skill", 70)), 100, ThemeFactory.COL_PRIMARY))
+	vb.add_child(UiWidgets.make_stat_bar("商务营销", int(m.get("biz_skill", 70)), 100, ThemeFactory.COL_GREEN_DARK))
+	vb.add_child(UiWidgets.make_stat_bar("团队忠诚", loy, 100, ThemeFactory.COL_RED if loy < 60 else ThemeFactory.COL_PURPLE))
+
+	var brow: HBoxContainer = HBoxContainer.new()
+	brow.add_theme_constant_override("separation", 8)
+	vb.add_child(brow)
+	if is_hired:
+		var b_chat: Button = Button.new()
+		b_chat.text = "交谈互动"
+		ThemeFactory.style_accent_button(b_chat, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
+		b_chat.pressed.connect(func() -> void: on_open_chat.call(tid))
+		brow.add_child(b_chat)
+		var raised_now: bool = int(m.get("last_raise_turn", -99)) == state.turn_index
+		var b_r: Button = Button.new()
+		b_r.text = "本月已调薪" if raised_now else "加薪 (+14忠)"
+		b_r.disabled = raised_now
+		ThemeFactory.style_accent_button(b_r, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
+		b_r.pressed.connect(func() -> void: on_notify.call(TalentSim.raise_salary(state, tid, 0.2)))
+		brow.add_child(b_r)
+		var nxt_r: String = "sales" if String(m.get("room", "lab")) == "lab" else "lab"
+		var moved_now: bool = int(m.get("last_reassign_turn", -99)) == state.turn_index
+		var b_m: Button = Button.new()
+		b_m.text = "本月已调岗" if moved_now else ("调往" + String(TalentSim.ROOM_LABELS[nxt_r]))
+		b_m.disabled = moved_now
+		b_m.pressed.connect(func() -> void: on_notify.call(TalentSim.reassign_room(state, tid, nxt_r)))
+		brow.add_child(b_m)
+	else:
+		var is_gen: bool = bool(m.get("is_generic", false))
+		var is_free: bool = bool(m.get("free_agent", true))
+		var fee: int = int(m.get("monthly_salary", 600)) if (is_free or is_gen) else int(m.get("poach_fee", 4800))
+		var min_r: int = int(m.get("min_rep", 0))
+		var rep_locked: bool = (not is_free and not is_gen and state.reputation < min_r)
+		var verb_s: String = "招入" if (is_free or is_gen) else "挖入"
+		if rep_locked:
+			var lock_b: Button = Button.new()
+			lock_b.text = "声望 %d/%d 解锁挖角 · 或先【猎头渗透】" % [state.reputation, min_r]
+			lock_b.disabled = true
+			lock_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			lock_b.custom_minimum_size = Vector2(0, 30)
+			lock_b.add_theme_stylebox_override("disabled", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER, 9, 1, 10, 4))
+			lock_b.add_theme_color_override("font_disabled_color", ThemeFactory.COL_AMBER_HOVER)
+			brow.add_child(lock_b)
+		else:
+			var full_seats: bool = state.staff.size() >= EstateSim.total_staff_capacity(state)
+			var b_lab: Button = Button.new()
+			b_lab.text = "%s研发 (%s)" % [verb_s, ThemeFactory.fmt_compact_money(fee)]
+			b_lab.custom_minimum_size = Vector2(0, 30)
+			ThemeFactory.style_accent_button(b_lab, ThemeFactory.COL_AMBER_HOVER if not is_free else ThemeFactory.COL_PRIMARY, ThemeFactory.COL_AMBER if not is_free else ThemeFactory.COL_PRIMARY_HOVER)
+			UiWidgets.apply_affordability(b_lab, state.cash, fee, full_seats)
+			if full_seats:
+				b_lab.tooltip_text = "办公工位已满（%d/%d），请先扩建写字楼" % [state.staff.size(), EstateSim.total_staff_capacity(state)]
+			b_lab.pressed.connect(func() -> void: on_notify.call(NpcEventSim.hire_generic_candidate(state, tid, "lab") if is_gen else TalentSim.hire_talent(state, data, tid, "lab")))
+			on_guide_pulse.call(b_lab, "hire_lab")
+			brow.add_child(b_lab)
+			var b_sal: Button = Button.new()
+			b_sal.text = "%s销售" % verb_s
+			b_sal.custom_minimum_size = Vector2(0, 30)
+			ThemeFactory.style_accent_button(b_sal, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
+			UiWidgets.apply_affordability(b_sal, state.cash, fee, full_seats)
+			if full_seats:
+				b_sal.tooltip_text = "办公工位已满（%d/%d），请先扩建写字楼" % [state.staff.size(), EstateSim.total_staff_capacity(state)]
+			b_sal.pressed.connect(func() -> void: on_notify.call(NpcEventSim.hire_generic_candidate(state, tid, "sales") if is_gen else TalentSim.hire_talent(state, data, tid, "sales")))
+			brow.add_child(b_sal)
+	return card

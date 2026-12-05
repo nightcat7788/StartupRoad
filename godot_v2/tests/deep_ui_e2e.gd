@@ -1006,13 +1006,179 @@ func _process(_delta: float) -> bool:
 		return false
 
 	if _step == 35:
-		_assert(_completed_steps == 17, "P0-1 Step Sentinel: all 17 E2E steps completed without silent skip (%d/17)" % _completed_steps)
-		print("DEEP_UI_E2E_SENTINEL: steps=%d/17" % _completed_steps)
+		# 18. 覆盖此前缺失的 estate（房产总览）与 report（总裁驾驶舱）真实按钮点击与状态断言
+		# 先开启干净新局，避免第 33 步为快速测试引导而手工拼装的最小 stub 字典污染后续面板渲染
+		_main.call("_on_start_new_game")
+		var st_er: GameState = _main.get("state")
+		var data_er: DataLoader = _main.get("data")
+		var panels_er: Control = _main.get("_panels")
+		if bool(panels_er.visible):
+			panels_er.call("close_panel", true)
+		# (a) estate 房产总览面板：校验已竣工地标/空地卡片与真实按钮跳转地图地标抽屉
+		_main.call("_switch_main_view", "office")
+		_main.call("_open_ui_panel", "estate")
+		_assert(bool(panels_er.visible) and String(panels_er.get("_current_panel")) == "estate", "Estate modal: opens cleanly from office view")
+		var open_lm_cnt: int = 0
+		for lm_e in data_er.landmarks:
+			if EstateSim.is_landmark_open(lm_e, st_er.year):
+				open_lm_cnt += 1
+		var est_grid: GridContainer = _find_first_grid(panels_er.get("_modal_body"))
+		_assert(est_grid != null and est_grid.get_child_count() == open_lm_cnt and open_lm_cnt >= 1, "Estate modal: renders all %d open landmark/vacant-land cards (got %d)" % [open_lm_cnt, est_grid.get_child_count() if est_grid != null else -1])
+		_assert(_find_label_by_substr(panels_er, "待拍空地") != null or _find_label_by_substr(panels_er, "已入驻") != null, "Estate modal: renders site/vacant-land status badges")
+		var est_act_b: Button = _find_button_by_substr(panels_er, "查看入驻方案")
+		if est_act_b == null:
+			est_act_b = _find_button_by_substr(panels_er, "管理 / 扩建")
+		_assert(est_act_b != null, "Estate modal: find real landmark action button")
+		if est_act_b != null:
+			est_act_b.pressed.emit()
+		_assert(String(_main.get("active_view")) == "city" and bool(panels_er.visible) and String(panels_er.get("_current_panel")) == "landmark", "Estate modal: clicking site action switches to city view and opens landmark drawer")
+		_send_key(KEY_ESCAPE)
+		_assert(not bool(panels_er.visible), "Estate flow: Esc closes opened landmark drawer")
+
+		# (b) report 总裁驾驶舱面板：校验 KPI、现金流趋势图、财富榜与名人堂跳转按钮
+		if st_er.history.is_empty():
+			st_er.history.append({
+				"date": st_er.date_string(), "turn": st_er.turn_index,
+				"revenue": 18000, "units": 24, "payroll": 600, "rent": 1800,
+				"interest": 0, "fixed_cost": 2400, "net_delta": 15600,
+				"cash_end": st_er.cash, "debt_end": st_er.debt, "reputation": st_er.reputation,
+			})
+		_main.call("_open_ui_panel", "report")
+		_assert(bool(panels_er.visible) and String(panels_er.get("_current_panel")) == "report", "Report modal: opens cleanly")
+		_assert(_find_label_by_substr(panels_er, "公司净资产") != null and _find_label_by_substr(panels_er, "中关村财富排名") != null, "Report modal: renders financial & ranking KPI tiles")
+		_assert(_find_cashflow_chart(panels_er.get("_modal_body")) != null, "Report modal: renders CashflowChart widget")
+		_assert(_find_label_by_substr(panels_er, "实时财富榜") != null and _find_label_by_substr(panels_er, "创业里程碑成就") != null, "Report modal: renders company rankings and milestones")
+		var hof_b: Button = _find_button_by_substr(panels_er, "中关村名人堂评价")
+		_assert(hof_b != null, "Report modal: find '中关村名人堂评价' button")
+		if hof_b != null:
+			hof_b.pressed.emit()
+		_assert(bool(panels_er.visible) and String(panels_er.get("_current_panel")) == "ending", "Report modal: clicking Hall of Fame button opens ending panel")
+		_send_key(KEY_ESCAPE)
+		_assert(not bool(panels_er.visible), "Report flow: Esc closes ending panel cleanly")
+		_completed_steps += 1
+		return false
+
+	if _step == 36:
+		# 19. 覆盖 npc_event 真实选项点击闭环 + LineEdit 聚焦时 ESC 正常关闭非强制面板
+		var st_ne: GameState = _main.get("state")
+		var panels_ne: Control = _main.get("_panels")
+		# (a) npc_event：注入 pending_npc_event -> 校验强制拦截 ESC -> 点击真实选项按钮 -> 状态闭环
+		st_ne.cash = 100000
+		var res_before_ne: int = st_ne.npc_events_resolved
+		var emp_ne: Dictionary = st_ne.staff[0] if not st_ne.staff.is_empty() else {"id": 1, "name": "测试员", "tech_skill": 72, "biz_skill": 68, "loyalty": 80, "monthly_salary": 600}
+		st_ne.pending_npc_event = {
+			"kind": "morale_proposal",
+			"staff_id": int(emp_ne.get("id", 1)),
+			"staff_name": String(emp_ne.get("name", "测试员")),
+			"staff_member": emp_ne.duplicate(true),
+			"title": "【团队建言】%s 提议举办技术沙龙" % String(emp_ne.get("name", "测试员")),
+			"dialogue": "“老板，办一场技术交流会凝聚士气吧！”",
+			"choices": [
+				{"label": "慷慨批准 ¥3,000 团队沙龙", "desc": "全员忠诚 +8，声望 +2", "action": "team_salon", "cost": 3000},
+				{"label": "口头表彰（免费）", "desc": "零支出，忠诚 +3", "action": "encourage_free", "cost": 0},
+			],
+		}
+		_main.call("_open_ui_panel", "npc_event")
+		_assert(bool(panels_ne.visible) and String(panels_ne.get("_current_panel")) == "npc_event", "NPC Event modal: opens cleanly with pending_npc_event")
+		_send_key(KEY_ESCAPE)
+		_assert(bool(panels_ne.visible) and String(panels_ne.get("_current_panel")) == "npc_event", "NPC Event modal: mandatory panel ignores Esc before choice")
+		var npc_btn: Button = _find_button_by_substr(panels_ne, "拍板执行")
+		_assert(npc_btn != null, "NPC Event modal: find real '拍板执行' choice button")
+		if npc_btn != null:
+			npc_btn.pressed.emit()
+		_assert(st_ne.pending_npc_event.is_empty(), "NPC Event modal: clicking choice clears pending_npc_event")
+		_assert(st_ne.npc_events_resolved == res_before_ne + 1, "NPC Event modal: clicking choice increments npc_events_resolved (%d -> %d)" % [res_before_ne, st_ne.npc_events_resolved])
+		_assert(not bool(panels_ne.visible) and st_ne.cash == 97000, "NPC Event modal: resolves cost and closes modal cleanly")
+
+		# (b) LineEdit 聚焦时按 ESC 仍可关闭非强制面板（如研发面板 _rd_name_edit）
+		ProgressionSim.unlock_feature(st_ne, "research")
+		_main.call("_open_ui_panel", "research")
+		_assert(bool(panels_ne.visible) and String(panels_ne.get("_current_panel")) == "research", "ESC+LineEdit: research modal opens cleanly")
+		var rd_edit: LineEdit = panels_ne.get("_rd_name_edit")
+		_assert(rd_edit != null and is_instance_valid(rd_edit), "ESC+LineEdit: _rd_name_edit LineEdit exists in research panel")
+		if rd_edit != null:
+			rd_edit.grab_focus()
+			_assert(_main.get_viewport().gui_get_focus_owner() == rd_edit, "ESC+LineEdit: _rd_name_edit holds active keyboard focus")
+		_send_key(KEY_ESCAPE)
+		_assert(not bool(panels_ne.visible), "ESC+LineEdit: Esc closes non-mandatory research panel even while LineEdit has focus")
+		_completed_steps += 1
+		return false
+
+	if _step == 37:
+		# 20. 消除硬截断回归校验：时代货架全量渲染 (>24) & 友商名将录全量渲染 (>16)
+		var st_cap: GameState = _main.get("state")
+		var data_cap: DataLoader = _main.get("data")
+		var panels_cap: Control = _main.get("_panels")
+		var saved_y_c: int = st_cap.year
+		var saved_m_c: int = st_cap.month
+		var saved_t_c: int = st_cap.turn_index
+
+		# (a) 1987-12 (turn_index=47) 有 26 款在售代理商品，必须全量渲染而非截断在 24 款
+		st_cap.year = 1987
+		st_cap.month = 12
+		st_cap.turn_index = 47
+		var avail_47: Array = MarketSim.available_catalog(st_cap, data_cap)
+		_assert(avail_47.size() > 24, "Catalog Uncapped precondition: turn 47 has >24 available_catalog items (got %d)" % avail_47.size())
+		_main.call("_open_ui_panel", "market")
+		var cat_tab_b: Button = _find_button_by_substr(panels_cap, "时代货架")
+		if cat_tab_b != null:
+			cat_tab_b.pressed.emit()
+		var cat_grid: GridContainer = _find_first_grid(panels_cap.get("_modal_body"))
+		_assert(cat_grid != null and cat_grid.get_child_count() == avail_47.size(), "Catalog Uncapped: renders ALL %d available_catalog cards without 24-card cap (got %d)" % [avail_47.size(), cat_grid.get_child_count() if cat_grid != null else -1])
+		_send_key(KEY_ESCAPE)
+
+		# (b) 2010-06 有 >16 位在职传奇名将，友商名将录必须全量渲染而非截断在 16 位
+		st_cap.year = 2010
+		st_cap.month = 6
+		st_cap.turn_index = (2010 - 1984) * 12 + 5
+		var legs_2010: Array = TalentSim.rival_legends(st_cap, data_cap)
+		_assert(legs_2010.size() > 16, "Rival Legends Uncapped precondition: 2010 has >16 rival_legends (got %d)" % legs_2010.size())
+		_main.call("_open_ui_panel", "talent")
+		var leg_tab_b: Button = _find_button_by_substr(panels_cap, "友商名将录")
+		if leg_tab_b != null:
+			leg_tab_b.pressed.emit()
+		var leg_grid: GridContainer = _find_first_grid(panels_cap.get("_modal_body"))
+		_assert(leg_grid != null and leg_grid.get_child_count() == legs_2010.size(), "Rival Legends Uncapped: renders ALL %d rival_legends cards without 16-card cap (got %d)" % [legs_2010.size(), leg_grid.get_child_count() if leg_grid != null else -1])
+		_send_key(KEY_ESCAPE)
+
+		st_cap.year = saved_y_c
+		st_cap.month = saved_m_c
+		st_cap.turn_index = saved_t_c
+		_completed_steps += 1
+		return false
+
+	if _step == 38:
+		_assert(_completed_steps == 20, "P0-1 Step Sentinel: all 20 E2E steps completed without silent skip (%d/20)" % _completed_steps)
+		print("DEEP_UI_E2E_SENTINEL: steps=%d/20" % _completed_steps)
 		print("DEEP_UI_E2E_RESULTS: passed=%d failed=%d" % [_passed, _failed])
 		print("[SUITE_COMPLETE]")
 		quit(0 if _failed == 0 else 1)
 		return true
 	return false
+
+
+func _find_first_grid(root_node: Node) -> GridContainer:
+	if root_node == null:
+		return null
+	if root_node is GridContainer and (root_node as GridContainer).visible:
+		return root_node as GridContainer
+	for ch in root_node.get_children():
+		var found: GridContainer = _find_first_grid(ch)
+		if found != null:
+			return found
+	return null
+
+
+func _find_cashflow_chart(root_node: Node) -> Node:
+	if root_node == null:
+		return null
+	if root_node is UiWidgets.CashflowChart:
+		return root_node
+	for ch in root_node.get_children():
+		var found: Node = _find_cashflow_chart(ch)
+		if found != null:
+			return found
+	return null
 
 
 func _count_labels_with_substr(root_node: Node, substr: String) -> int:

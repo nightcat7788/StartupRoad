@@ -114,16 +114,19 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if _start_screen != null and _start_screen.visible:
 		return
-	var foc: Control = get_viewport().gui_get_focus_owner()
-	if foc is LineEdit or foc is TextEdit:
-		return
 	var kc: int = event.keycode
+	var foc: Control = get_viewport().gui_get_focus_owner()
 	var is_mand: bool = _panels != null and _panels.visible and _panels.is_mandatory_panel()
-	if kc == KEY_ESCAPE and _panels.visible:
+	if kc == KEY_ESCAPE and _panels != null and _panels.visible:
+		if foc != null:
+			foc.release_focus()
 		if not is_mand:
 			_panels.close_panel()
 		get_viewport().set_input_as_handled()
-	elif is_mand:
+		return
+	if foc is LineEdit or foc is TextEdit:
+		return
+	if is_mand:
 		return
 	elif kc == KEY_N:
 		if _panels.visible and _panels.get("_current_panel") == "newspaper":
@@ -1219,7 +1222,7 @@ func _on_office_zone_clicked(zone_id: String) -> void:
 func _on_advance_month() -> void:
 	if state == null:
 		return
-	if state.bankrupt or state.completed_43_years or state.retired:
+	if state.bankrupt or state.completed_43_years:
 		_open_ui_panel("ending")
 		return
 	if not state.pending_era_event.is_empty():
@@ -1258,7 +1261,7 @@ func _on_advance_month() -> void:
 		dtw.tween_property(_lbl_date, "scale", Vector2(1.06, 1.06), 0.08)
 		dtw.tween_property(_lbl_date, "scale", Vector2.ONE, 0.12)
 
-	if state.bankrupt or state.completed_43_years or state.retired:
+	if state.bankrupt or state.completed_43_years:
 		_open_ui_panel("ending")
 		return
 	if not state.pending_era_event.is_empty():
@@ -1290,7 +1293,7 @@ func _on_advance_quarter() -> void:
 	var rev_sum: int = 0
 	var cash_start: int = state.cash
 	for _q in range(3):
-		if state.bankrupt or state.completed_43_years or state.retired:
+		if state.bankrupt or state.completed_43_years:
 			_open_ui_panel("ending")
 			return
 		if not state.pending_era_event.is_empty():
@@ -1314,7 +1317,7 @@ func _on_advance_quarter() -> void:
 				stop_now = true
 				stop_ev = ev
 				break
-		if state.bankrupt or state.completed_43_years or state.retired:
+		if state.bankrupt or state.completed_43_years:
 			if _audio != null:
 				_audio.play_sfx("fanfare" if state.completed_43_years else "alert")
 			_open_ui_panel("ending")

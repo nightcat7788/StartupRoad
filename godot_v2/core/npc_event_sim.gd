@@ -46,7 +46,7 @@ static func rival_ceo_name(rv: Dictionary) -> String:
 	var nm: String = String(rv.get("name", "友商"))
 	if "五通" in nm:
 		return "段总（董事长）"
-	if "方正" in nm:
+	if "博雅" in nm:
 		return "王教授（首席顾问）"
 	if "大北方" in nm:
 		return "张董（总经理）"
@@ -656,7 +656,10 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			member = m
 			break
 
-	var needs_staff: bool = tid >= 0 and action in ["retain_paid", "retain_talk", "personal_care", "encourage_free"]
+	var needs_staff: bool = tid >= 0 and action in [
+		"retain_paid", "retain_talk", "personal_care", "encourage_free",
+		"boost_rd", "steady_rd", "boost_sales", "steady_sales",
+	]
 	if needs_staff and member.is_empty():
 		state.pending_npc_event = {}
 		state.npc_events_resolved += 1

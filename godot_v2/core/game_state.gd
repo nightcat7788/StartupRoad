@@ -84,7 +84,6 @@ var total_own_products_launched: int = 0
 var peak_net_worth: int = 100000
 var bankrupt: bool = false
 var completed_43_years: bool = false
-var retired: bool = false
 
 
 func date_string() -> String:
@@ -207,7 +206,6 @@ func to_dict() -> Dictionary:
 		"peak_net_worth": peak_net_worth,
 		"bankrupt": bankrupt,
 		"completed_43_years": completed_43_years,
-		"retired": retired,
 	}
 
 
@@ -290,7 +288,6 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.peak_net_worth = int(d.get("peak_net_worth", st.cash))
 	st.bankrupt = bool(d.get("bankrupt", false))
 	st.completed_43_years = bool(d.get("completed_43_years", false))
-	st.retired = bool(d.get("retired", false))
 	return st
 
 

@@ -84,7 +84,7 @@ static func repay_debt(state: GameState, amount: int) -> Dictionary:
 
 
 static func advance_month(state: GameState, data: DataLoader) -> Array:
-	if state.bankrupt or state.completed_43_years or state.retired:
+	if state.bankrupt or state.completed_43_years:
 		return []
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = state.rng_seed + state.turn_index * 7919 + 17
@@ -210,25 +210,48 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 					"text": "%s 等 %d 只科技新股今日鸣锣上市，可在【科创股市】申购交易！" % ["、".join(new_ipos.slice(0, 3)), new_ipos.size()],
 				})
 
-	var unlock_notified: int = 0
-	var retire_notified: int = 0
+	var unlocked_items: Array = []
+	var retired_names: Array = []
 	for p in data.catalog_products:
-		if int(p.get("release_month", -1)) == state.turn_index and unlock_notified < 2:
-			events.append({
-				"type": "catalog_unlock",
-				"room": "sales",
-				"title": "时代新品上架",
-				"text": "新产品【%s】（进货价 ¥%d）已登陆中关村代理大厅！" % [String(p.get("name", "")), int(p.get("cost_price", 0))],
-			})
-			unlock_notified += 1
-		elif int(p.get("retire_month", -1)) == state.turn_index and retire_notified < 1:
-			events.append({
-				"type": "catalog_retired",
-				"room": "sales",
-				"title": "老品停产退市",
-				"text": "【%s】因技术更新换代已从代理大厅正式停产下架。" % String(p.get("name", "")),
-			})
-			retire_notified += 1
+		if int(p.get("release_month", -1)) == state.turn_index:
+			unlocked_items.append(p)
+		elif int(p.get("retire_month", -1)) == state.turn_index:
+			retired_names.append(String(p.get("name", "")))
+	if unlocked_items.size() == 1:
+		var p0: Dictionary = unlocked_items[0]
+		events.append({
+			"type": "catalog_unlock",
+			"room": "sales",
+			"title": "时代新品上架",
+			"text": "新产品【%s】（进货价 ¥%d）已登陆中关村代理大厅！" % [String(p0.get("name", "")), int(p0.get("cost_price", 0))],
+		})
+	elif unlocked_items.size() > 1:
+		var u_names: Array = []
+		for ui in range(mini(3, unlocked_items.size())):
+			u_names.append("【%s】" % String(unlocked_items[ui].get("name", "")))
+		events.append({
+			"type": "catalog_unlock",
+			"room": "sales",
+			"title": "时代新品批量上架",
+			"text": "本月 %s 等 %d 款时代新品已登陆中关村代理大厅！" % ["、".join(u_names), unlocked_items.size()],
+		})
+	if retired_names.size() == 1:
+		events.append({
+			"type": "catalog_retired",
+			"room": "sales",
+			"title": "老品停产退市",
+			"text": "【%s】因技术更新换代已从代理大厅正式停产下架。" % String(retired_names[0]),
+		})
+	elif retired_names.size() > 1:
+		var r_names: Array = []
+		for ri in range(mini(3, retired_names.size())):
+			r_names.append("【%s】" % String(retired_names[ri]))
+		events.append({
+			"type": "catalog_retired",
+			"room": "sales",
+			"title": "多款老品停产退市",
+			"text": "本月 %s 等 %d 款老品因技术更新换代已从代理大厅停产下架。" % ["、".join(r_names), retired_names.size()],
+		})
 
 	EstateSim.refresh_office_tier(state)
 	ProgressionSim.check_milestones(state, data, events)
