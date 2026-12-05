@@ -466,8 +466,39 @@ func _stop_bgm_players() -> void:
 		_bgm_player_next.stop()
 
 
+func _load_bgm_override(era_key: String) -> AudioStream:
+	var ogg_path: String = "res://assets/audio/bgm_%s.ogg" % era_key
+	if not ResourceLoader.exists(ogg_path):
+		return null
+	var res: Resource = ResourceLoader.load(ogg_path)
+	if res is AudioStreamOggVorbis:
+		(res as AudioStreamOggVorbis).loop = true
+		return res as AudioStream
+	if res is AudioStream:
+		return res as AudioStream
+	return null
+
+
+func _get_bgm_stream(era_key: String) -> AudioStream:
+	if _bgm_cache.has(era_key):
+		return _bgm_cache[era_key]
+	var override_stream: AudioStream = _load_bgm_override(era_key)
+	if override_stream != null:
+		_bgm_cache[era_key] = override_stream
+		return override_stream
+	var wav: AudioStreamWAV = synth_bgm_wav(era_key)
+	_bgm_cache[era_key] = wav
+	return wav
+
+
 func _request_bgm_async(era_key: String) -> void:
 	if _shutting_down or _bgm_cache.has(era_key) or _bgm_tasks.has(era_key):
+		return
+	var override_stream: AudioStream = _load_bgm_override(era_key)
+	if override_stream != null:
+		_bgm_cache[era_key] = override_stream
+		if not muted and not bgm_muted and _bgm_player != null and current_era == era_key and _loaded_bgm_era != era_key:
+			_crossfade_to(era_key)
 		return
 	# 配置在**主线程**快照成纯数据后再派发：worker 线程不再读取任何脚本常量
 	var snap: Dictionary = snapshot_bgm_cfg(era_key)
@@ -478,7 +509,7 @@ func _request_bgm_async(era_key: String) -> void:
 	_bgm_tasks[era_key] = tid
 
 
-func _on_bgm_ready(era_key: String, wav: AudioStreamWAV) -> void:
+func _on_bgm_ready(era_key: String, wav: AudioStream) -> void:
 	if _bgm_tasks.has(era_key):
 		var tid: int = int(_bgm_tasks[era_key])
 		_bgm_tasks.erase(era_key)

@@ -2,24 +2,43 @@ param(
     [ValidateSet('Release', 'Debug')]
     [string]$Configuration = 'Release',
     [switch]$SkipTests,
-    [switch]$CreateZip
+    [switch]$CreateZip,
+    [string]$SignCertThumbprint = ''
 )
 
 $ErrorActionPreference = 'Stop'
 $projectDir = $PSScriptRoot
 $repoRoot = Split-Path -Parent $projectDir
 
-$godot = Join-Path $repoRoot '.tools\godot\Godot_v4.3-stable_win64_console.exe'
-if (-not (Test-Path $godot)) {
-    $godot = Join-Path $repoRoot '.tools\godot\Godot_v4.3-stable_win64.exe'
+$godotCandidates = @()
+if ($env:GODOT_BIN) {
+    $godotCandidates += $env:GODOT_BIN
 }
-if (-not (Test-Path $godot)) {
-    Write-Error "Godot 4.3 executable not found under $repoRoot\.tools\godot\"
+$godotCandidates += @(
+    (Join-Path $repoRoot '.tools\godot\Godot_v4.3-stable_win64_console.exe'),
+    (Join-Path $repoRoot '.tools\godot\Godot_v4.3-stable_win64.exe'),
+    'C:\YQwork\zgcv2\.tools\godot\Godot_v4.3-stable_win64_console.exe',
+    'C:\YQwork\zgcv2\.tools\godot\Godot_v4.3-stable_win64.exe'
+)
+$godot = $null
+foreach ($cand in $godotCandidates) {
+    if ($cand -and (Test-Path $cand)) {
+        $godot = $cand
+        break
+    }
+}
+if (-not $godot) {
+    Write-Error "Godot 4.3 executable not found (checked GODOT_BIN, $repoRoot\.tools\godot\, and C:\YQwork\zgcv2\.tools\godot\)"
     exit 1
 }
+Write-Host ">>> Using Godot binary: $godot" -ForegroundColor Cyan
 
 # Sync local cached 4.3.stable templates to %APPDATA%\Godot\export_templates\4.3.stable if present
 $localTpl = Join-Path $repoRoot '.tools\godot-export-templates\4.3.stable'
+if (-not (Test-Path $localTpl)) {
+    $fallbackTpl = 'C:\YQwork\zgcv2\.tools\godot-export-templates\4.3.stable'
+    if (Test-Path $fallbackTpl) { $localTpl = $fallbackTpl }
+}
 $appdataTpl = Join-Path $env:APPDATA 'Godot\export_templates\4.3.stable'
 if ((Test-Path $localTpl) -and (-not (Test-Path (Join-Path $appdataTpl 'windows_release_x86_64.exe')))) {
     Write-Host ">>> Syncing Godot 4.3.stable export templates to APPDATA..." -ForegroundColor Cyan
@@ -34,6 +53,15 @@ if (-not (Test-Path (Join-Path $appdataTpl $reqTpl))) {
 }
 
 if (-not $SkipTests) {
+    $validatorScript = Join-Path $repoRoot 'tools\validate_data.py'
+    if (Test-Path $validatorScript) {
+        Write-Host ">>> Running JSON data integrity validator..." -ForegroundColor Cyan
+        & python $validatorScript
+        if ($LASTEXITCODE -ne 0) {
+            Write-Error "Data validation failed. Aborting build."
+            exit 1
+        }
+    }
     Write-Host ">>> Running automated test suites before packaging..." -ForegroundColor Cyan
     & (Join-Path $projectDir 'run_all_tests.ps1')
     if ($LASTEXITCODE -ne 0) {
@@ -106,18 +134,51 @@ if ($rcedit -and (Test-Path $icoPath)) {
     Write-Host ">>> Note: rcedit not found under .tools\rcedit\rcedit-x64.exe (skipping PE icon stamp; runtime window icon still active)." -ForegroundColor Yellow
 }
 
+if ($SignCertThumbprint) {
+    $signtool = Get-Command signtool.exe -ErrorAction SilentlyContinue
+    if (-not $signtool) {
+        Write-Error "SignCertThumbprint provided, but signtool.exe was not found on PATH."
+        exit 1
+    }
+    Write-Host ">>> Code-signing $outExe with SHA256 certificate ($SignCertThumbprint)..." -ForegroundColor Cyan
+    & $signtool.Source sign /sha1 $SignCertThumbprint /fd SHA256 /tr 'http://timestamp.digicert.com' /td SHA256 $outExe
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "signtool failed with exit code $LASTEXITCODE"
+        exit 1
+    }
+}
+
+$shaOutPath = Join-Path $outDir 'SHA256SUMS.txt'
+$shaLines = @()
+Get-ChildItem -Path $outDir -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | Sort-Object Name | ForEach-Object {
+    $h = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    $shaLines += "$h  $($_.Name)"
+}
+[System.IO.File]::WriteAllText($shaOutPath, ($shaLines -join "`n") + "`n", (New-Object System.Text.UTF8Encoding($false)))
+Write-Host ">>> Wrote SHA256 manifest: $shaOutPath" -ForegroundColor Cyan
+
 $pckPath = [System.IO.Path]::ChangeExtension($outExe, '.pck')
 Write-Host ">>> Build artifacts:" -ForegroundColor Green
 Get-ChildItem $outDir | Select-Object Name, @{Name='MB';Expression={[Math]::Round($_.Length / 1MB, 2)}} | Format-Table -AutoSize
 
 if ($CreateZip) {
     $zipName = if ($Configuration -eq 'Release') { "StartupRoad_v$appVersion`_win64.zip" } else { "StartupRoad_v$appVersion`_win64_debug.zip" }
-    $zipPath = Join-Path (Split-Path -Parent $outDir) $zipName
+    $buildsRoot = Split-Path -Parent $outDir
+    $zipPath = Join-Path $buildsRoot $zipName
     if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
     Write-Host ">>> Creating distribution archive -> $zipPath ..." -ForegroundColor Cyan
     Compress-Archive -Path (Join-Path $outDir '*') -DestinationPath $zipPath -CompressionLevel Optimal
     $zipInfo = Get-Item $zipPath
-    Write-Host ("    Archive ready: {0} ({1:N2} MB)" -f $zipInfo.FullName, ($zipInfo.Length / 1MB)) -ForegroundColor Green
+    $zipHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $zipShaPath = Join-Path $buildsRoot 'SHA256SUMS.txt'
+    $zipShaLines = @()
+    Get-ChildItem -Path $buildsRoot -Filter '*.zip' -File | Sort-Object Name | ForEach-Object {
+        $zh = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        $zipShaLines += "$zh  $($_.Name)"
+    }
+    [System.IO.File]::WriteAllText($zipShaPath, ($zipShaLines -join "`n") + "`n", (New-Object System.Text.UTF8Encoding($false)))
+    Write-Host ("    Archive ready: {0} ({1:N2} MB, sha256={2})" -f $zipInfo.FullName, ($zipInfo.Length / 1MB), $zipHash) -ForegroundColor Green
+    Write-Host "    Archive SHA256 manifest: $zipShaPath" -ForegroundColor Cyan
 }
 
 Write-Host "BUILD COMPLETE." -ForegroundColor Cyan
