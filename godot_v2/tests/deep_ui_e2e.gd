@@ -133,6 +133,45 @@ func _probe_static_layer_redraw(city_v: Control, layer: Control, msg: String) ->
 	city_v.call("_sync_layer_transforms")
 
 
+func _check_static_layer_cull(city_v: Control, data: DataLoader) -> Array:
+	# 静态层剔除矩形的结构校验（Task 4 修复第 1 轮 Critical）。
+	#
+	# Godot 用 CanvasItem 的「有效矩形」做视口剔除：矩形不与视口相交 → 整层不渲染。
+	# 静态层曾经是 size=(0,0) 的 Control，矩形退化成「图层原点一个点」，
+	# cam_offset 任一分量为负时那个点落到视口外 → 整张静态地图消失（只剩天空 + 动态层）。
+	#
+	# 校验两件事（内容范围由数据独立算出，不依赖图层内部状态）：
+	#   ① 剔除矩形必须覆盖全部绘制内容；
+	#   ② 内容落在视口内时，剔除矩形也必须落在视口内（否则整层被剔除 → 地图消失）。
+	# 返回 [被剔除次数, 覆盖不足次数]。
+	var z: float = float(city_v.get("cam_zoom"))
+	var cols: int = data.city_cols
+	var rows: int = data.city_rows
+	var half_w: float = 58.0 * 0.5 * z
+	var half_h: float = 30.0 * 0.5 * z
+	var content_local: Rect2 = Rect2(-half_w * float(rows), -half_h, half_w * float(cols + rows), half_h * float(cols + rows + 1))
+	var view_rect: Rect2 = city_v.get_viewport_rect()
+	var culled: int = 0
+	var uncovered: int = 0
+	var saved_offset: Vector2 = city_v.get("cam_offset")
+	var offs: Array = [Vector2(640.0, -36.0), Vector2(-36.0, 300.0), Vector2(1515.0, -47.0), Vector2(-2000.0, -2000.0), Vector2(640.0, 300.0), Vector2(-1.0, -1.0), Vector2.ZERO]
+	for off in offs:
+		city_v.set("cam_offset", off)
+		city_v.call("_sync_layer_transforms")
+		var content_global: Rect2 = Rect2((off as Vector2) + content_local.position, content_local.size)
+		var content_visible: bool = content_global.intersects(view_rect)
+		for lyr in [city_v.get("_layer_ground"), city_v.get("_layer_buildings")]:
+			var cr_local: Rect2 = lyr.get("cull_rect")
+			var cr: Rect2 = lyr.call("effective_cull_rect")
+			if not cr_local.encloses(content_local):
+				uncovered += 1
+			if content_visible and not cr.intersects(view_rect):
+				culled += 1
+	city_v.set("cam_offset", saved_offset)
+	city_v.call("_sync_layer_transforms")
+	return [culled, uncovered]
+
+
 func _count_exact_picks(city_v: Control, data: DataLoader, state: GameState) -> Array:
 	# 对每个已竣工地标，用「建筑基座中心」的屏幕坐标断言 _pick_landmark 返回它的 id。
 	# 屏幕坐标由当前相机状态算出（相机平移后自然跟着平移，而命中矩形是相机无关的局部坐标）。
@@ -296,6 +335,26 @@ func _process(_delta: float) -> bool:
 		city_v.set("cam_offset", saved_off_h)
 		city_v.call("_sync_layer_transforms")
 		_assert(int(pick1[0]) == int(pick1[1]) and int(pick1[1]) > 0, "RenderLayer: 平移相机后 _pick_landmark 换算仍命中同一地标（%d/%d）" % [int(pick1[0]), int(pick1[1])])
+		# Task 4 修复第 1 轮 Critical：静态层不得再退化成「原点一个点」的画布矩形。
+		# Godot 用 CanvasItem 的有效矩形做视口剔除，矩形不与视口相交 → 整层不渲染；
+		# 静态层曾是 size=(0,0)，cam_offset 任一分量为负时整张静态地图消失。
+		var gl_cull: Control = city_v.get("_layer_ground")
+		var bl_cull: Control = city_v.get("_layer_buildings")
+		var gl_size: Vector2 = gl_cull.get("size")
+		var bl_size: Vector2 = bl_cull.get("size")
+		_assert(gl_size.x > 0.0 and gl_size.y > 0.0, "RenderLayer: 静态地面层矩形非退化（不得缩成原点一个点）")
+		_assert(bl_size.x > 0.0 and bl_size.y > 0.0, "RenderLayer: 静态建筑层矩形非退化（不得缩成原点一个点）")
+		var cull_res: Array = _check_static_layer_cull(city_v, data_h)
+		_assert(int(cull_res[0]) == 0, "RenderLayer: 内容可见时静态层有效矩形必与视口相交（%d 次会被剔除）" % int(cull_res[0]))
+		_assert(int(cull_res[1]) == 0, "RenderLayer: 静态层剔除矩形覆盖全部绘制内容（%d 次覆盖不足）" % int(cull_res[1]))
+		# Task 4 修复第 1 轮 Important：己方据点脉冲圈搬进动态车辆层 → 呼吸动画恢复。
+		# 圈若仍留在静态建筑层，呼吸相位会被冻结在烘焙帧里（agents.pulse_ring_count 会是 0）。
+		var ag_pulse: Control = city_v.get("_layer_agents")
+		var pulse_n: int = int(ag_pulse.get("pulse_ring_count"))
+		var pulse_t: float = float(ag_pulse.get("last_pulse_anim_t"))
+		var pulse_s: float = float(ag_pulse.get("last_pulse_scale"))
+		_assert(pulse_n > 0, "RenderLayer: 动态车辆层绘制己方据点脉冲圈（%d 个）" % pulse_n)
+		_assert(pulse_t > 0.0 and absf(pulse_s - (1.0 + sin(pulse_t * 3.5) * 0.06)) < 0.00001, "RenderLayer: 据点脉冲圈呼吸系数由动画时钟驱动（相位未被冻结）")
 		_send_key(KEY_TAB)
 		_assert(String(_main.get("active_view")) == "office", "Hotkey Tab switches to office interior view")
 		_main.call("_on_office_zone_clicked", "mgmt")

@@ -590,6 +590,11 @@ func _sync_layer_transforms() -> void:
 		if layer != null:
 			layer.position = cam_offset
 			layer.scale = Vector2.ONE
+			# 静态层的有效剔除矩形必须覆盖全部内容：
+			# Godot 用 CanvasItem 的有效矩形做视口剔除，size=(0,0) 的图层矩形会退化成
+			# 「图层原点一个点」，相机偏移为负时那个点在视口外 → 整张静态地图被剔除掉
+			# （Task 4 评审 Critical）。这里随相机同步一起刷新覆盖内容的矩形。
+			layer.call("refresh_cull_rect")
 
 
 func _gui_input(event: InputEvent) -> void:

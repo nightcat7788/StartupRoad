@@ -32,6 +32,14 @@ var draw_usec: int = 0
 var static_redraw_requests: int = 0
 # 最近一次请求重绘时父层的帧号：用于验证「地面层与建筑层不同帧重烘」。
 var last_redraw_frame: int = -1
+# 静态层的剔除矩形（图层局部坐标）：必须覆盖全部绘制内容，否则整层会被 Godot 视口剔除。
+# 详见 _compute_cull_rect() 的说明。
+var cull_rect: Rect2 = Rect2()
+# 动态车辆层最近一次绘制的据点脉冲圈数量与其呼吸系数：用于验证脉冲圈已恢复动画。
+var pulse_ring_count: int = 0
+var last_pulse_scale: float = -1.0
+# 最近一次绘制脉冲圈时用的动画时钟：用于验证呼吸相位逐帧推进（动画没被冻结）。
+var last_pulse_anim_t: float = -1.0
 
 var _last_key: String = ""
 var _last_epoch: String = ""
@@ -51,10 +59,75 @@ func is_static_layer() -> bool:
 	return kind == KIND_GROUND or kind == KIND_BUILDINGS
 
 
+# ---------------------------------------------------------------- 静态层剔除矩形
+
+func _compute_cull_rect() -> Rect2:
+	# Godot 用 CanvasItem 的「有效矩形」做视口剔除：矩形不与视口相交 → 整层不渲染。
+	# 静态层曾经是 size=(0,0) 的 Control（画布矩形退化成「图层原点」这一个点），
+	# 相机偏移 cam_offset 任一分量为负时这个点落到视口外 → 整层被剔除
+	# → 整张静态地图消失，只剩天空层与动态层（Task 4 评审 Critical）。
+	#
+	# 这里给出覆盖全部绘制内容的局部矩形：矩形随图层 transform 一起平移，
+	# 于是「内容可见」⇒「图层有效矩形与视口相交」恒成立，
+	# 任意 cam_offset（含负值、大幅越界）都不会再把静态层剔除掉。
+	var data: DataLoader = owner_view.data if owner_view != null else null
+	var cols: int = data.city_cols if data != null else 36
+	var rows: int = data.city_rows if data != null else 36
+	var z: float = owner_view.cam_zoom if owner_view != null else 1.0
+	# 绘制坐标（缩放已烘焙进常量）的实际范围：
+	#   iso.x = (col - row) * TILE_W/2 ∈ [-TILE_W/2*rows, TILE_W/2*cols]
+	#   iso.y = (col + row) * TILE_H/2 ∈ [-TILE_H/2, TILE_H/2*(cols+rows)]
+	# 建筑贴图与树冠向上伸出、沙盘基座与浮岛投影向下伸出 → 上下各留余量。
+	var half_w: float = TILE_W * 0.5 * z
+	var half_h: float = TILE_H * 0.5 * z
+	var pad_up: float = 260.0 * z
+	var pad_down: float = 90.0 * z
+	var x0: float = -half_w * float(rows) - half_w
+	var x1: float = half_w * float(cols) + half_w
+	var y0: float = -half_h - pad_up
+	var y1: float = half_h * float(cols + rows) + pad_down
+	return Rect2(x0, y0, x1 - x0, y1 - y0)
+
+
+func refresh_cull_rect() -> void:
+	# 把剔除矩形同步给渲染器（也把 Control 自身的 size 撑成非退化矩形）。
+	# 渲染器侧用 canvas_item_set_custom_rect 覆盖默认矩形：默认矩形是「图层原点一个点」，
+	# 相机偏移为负时那个点在视口外 → 整层被剔除；覆盖后矩形覆盖全部内容 → 恒不被剔除。
+	if not is_static_layer():
+		return
+	var r: Rect2 = _compute_cull_rect()
+	if r == cull_rect and size == r.size:
+		return
+	cull_rect = r
+	size = r.size
+	_apply_cull_rect()
+
+
+func _apply_cull_rect() -> void:
+	# Control 每次进入 NOTIFICATION_DRAW 都会把 Rect2(0, 0, size) 作为剔除矩形推给渲染器
+	# （Godot 4.3 scene/gui/control.cpp），矩形因此退化成「图层原点一个点」——
+	# 相机偏移任一分量为负时那个点在视口外 → 整层被剔除 → 整张静态地图消失。
+	# _draw() 在该通知之后才执行（CanvasItem::_redraw_callback：notification → draw signal → _draw），
+	# 所以在这里把剔除矩形换成「覆盖全部绘制内容」的局部矩形即可。
+	if cull_rect.size.x <= 0.0 or cull_rect.size.y <= 0.0:
+		return
+	if not is_inside_tree():
+		return
+	RenderingServer.canvas_item_set_custom_rect(get_canvas_item(), true, cull_rect)
+
+
+func effective_cull_rect() -> Rect2:
+	# 有效剔除矩形在父节点坐标系里的样子（父级偏移由 CityMapView 的布局决定，这里只算图层自身贡献）。
+	return Rect2(position + cull_rect.position, cull_rect.size)
+
+
 func _draw() -> void:
 	var t0: int = Time.get_ticks_usec()
 	if is_static_layer():
 		static_draw_count += 1
+		# Control 的 NOTIFICATION_DRAW 会把 Rect2(0,0,size) 重新推给渲染器当剔除矩形，
+		# 这里紧跟着换回覆盖全部内容的矩形（详见 _apply_cull_rect）。
+		_apply_cull_rect()
 	else:
 		dynamic_draw_count += 1
 	_draw_body()
@@ -116,8 +189,9 @@ func _content_epoch() -> String:
 	var yr: int = int(st.year) if st != null else 1984
 	var mo: int = int(st.month) if st != null else 3
 	if kind == KIND_BUILDINGS:
-		# 选中态仍进纪元：选中的地标楼要抬升 + 提亮 + 换成琥珀色脉冲圈，
-		# 这些都改建筑本体，只能由静态层烘焙（悬停态则已全部交给动态顶层）。
+		# 选中态仍进纪元：选中的地标楼要抬升 + 提亮 + 投影加深，这些都改建筑本体，
+		# 只能由静态层烘焙（悬停态则已全部交给动态顶层；
+		# 琥珀脉冲圈也已搬进动态车辆层，不再被冻结在烘焙帧里）。
 		return "%d-%d-%d" % [yr, mo, int(owner_view._selected_landmark_id)]
 	return "%d-%d" % [yr, mo]
 
@@ -585,7 +659,6 @@ func _draw_buildings_pass2() -> void:
 	var yr_cur: int = int(state.year)
 	var u_stage: int = owner_view._urban_stage(yr_cur)
 	var is_autumn: bool = (int(state.month) >= 9 and int(state.month) <= 11)
-	var _anim_t: float = owner_view._anim_t
 
 	var lm_by_origin: Dictionary = {}
 	for lm in data.landmarks:
@@ -680,11 +753,8 @@ func _draw_buildings_pass2() -> void:
 		var fw: float = TILE_W * float(maxi(bw, bh)) * 0.78 * cam_zoom
 		var fh: float = TILE_H * float(maxi(bw, bh)) * 0.78 * cam_zoom
 
-		# 己方据点脉冲光圈
-		if not owned_site.is_empty() or is_sel:
-			var pulse: float = 1.0 + sin(_anim_t * 3.5) * 0.06
-			var ring_col: Color = ThemeFactory.COL_AMBER if is_sel else ThemeFactory.COL_GREEN
-			_draw_iso_diamond(scr, fw * 1.32 * pulse, fh * 1.32 * pulse, Color(ring_col.r, ring_col.g, ring_col.b, 0.22), ring_col)
+		# 己方据点脉冲光圈已搬进动态车辆层（_draw_owned_pulse_rings）：
+		# 静态层一旦烘焙就把呼吸相位冻结了（Task 4 评审 Important）。
 
 		# 低矮雅致的 2.5D 街区配套建筑（61..64），随时代从 80 年代砖房演化为 2020s 玻璃科创中高层！
 		if bid >= 61 and bid <= 64 and not is_lm:
@@ -868,6 +938,57 @@ func _draw_agents() -> void:
 	_draw_boats()
 	_draw_willow_sway()
 	_draw_road_agents()
+	_draw_owned_pulse_rings()
+
+
+func _draw_owned_pulse_rings() -> void:
+	# 己方据点脉冲光圈（Task 4 评审 Important：脉冲圈不能被冻结在静态建筑层里）。
+	#
+	# 拆分前父层 _draw_all() 的顺序是「车辆 → 行人 → Pass 2 建筑」，
+	# 而光圈画在 Pass 2 里、每栋建筑绘制之前 —— 也就是「建筑之下、车辆之上」。
+	# 动态车辆层正好落在这个等价位置：光圈画在这里既恢复了呼吸动画，
+	# 又仍然被静态建筑层盖住（与基线的遮挡关系一致）。
+	#
+	# 几何与基线逐行一致：圈心取建筑基座中心的屏幕坐标，
+	# 半宽/半高取 TILE_W / TILE_H × max(bw,bh) × 0.78 × 缩放，
+	# 呼吸系数 1.0 + sin(_anim_t * 3.5) * 0.06，自有据点绿色、选中琥珀。
+	var data: DataLoader = owner_view.data
+	var state: GameState = owner_view.state
+	if data == null or state == null or data.city_grid.is_empty():
+		return
+	var cam_zoom: float = owner_view.cam_zoom
+	var _anim_t: float = owner_view._anim_t
+	var sel_id: int = owner_view._selected_landmark_id
+	var ring_ids: Dictionary = {}
+	for s in state.owned_sites:
+		ring_ids[int(s.get("landmark_id", -1))] = true
+	if sel_id >= 0:
+		ring_ids[sel_id] = true
+	pulse_ring_count = 0
+	last_pulse_scale = -1.0
+	last_pulse_anim_t = _anim_t
+	for rid in ring_ids.keys():
+		var lm_id: int = int(rid)
+		if not data.landmarks_by_id.has(lm_id):
+			continue
+		var lm: Dictionary = data.landmarks_by_id[lm_id]
+		var lc: int = int(lm["col"])
+		var lr: int = int(lm["row"])
+		var bid: int = int((data.city_grid[lr][lc] as Array)[0])
+		var bdef: Dictionary = data.block_defs.get(str(bid), {})
+		var bw: int = maxi(1, int(bdef.get("width", 1)))
+		var bh: int = maxi(1, int(bdef.get("height", 1)))
+		var base_c: float = float(lc) + float(bw - 1) * 0.5
+		var base_r: float = float(lr) + float(bh - 1) * 0.5
+		var scr: Vector2 = owner_view._iso_to_screen(_grid_to_iso(base_c, base_r))
+		var span: float = float(maxi(bw, bh))
+		var fw: float = TILE_W * span * 0.78 * cam_zoom
+		var fh: float = TILE_H * span * 0.78 * cam_zoom
+		var pulse: float = 1.0 + sin(_anim_t * 3.5) * 0.06
+		var ring_col: Color = ThemeFactory.COL_AMBER if lm_id == sel_id else ThemeFactory.COL_GREEN
+		_draw_iso_diamond(scr, fw * 1.32 * pulse, fh * 1.32 * pulse, Color(ring_col.r, ring_col.g, ring_col.b, 0.22), ring_col)
+		pulse_ring_count += 1
+		last_pulse_scale = pulse
 
 
 # ---------------------------------------------------------------- 动态顶层（屏幕坐标）
@@ -1568,7 +1689,8 @@ func _draw_hover_overlay() -> void:
 	var hov_id: int = owner_view._hovered_landmark_id
 	if hov_id < 0 or not data.landmarks_by_id.has(hov_id):
 		return
-	# 已选中的地标由静态层烘焙（抬升 + 提亮 + 琥珀脉冲圈），不再叠加，避免二次绘制
+	# 已选中的地标由静态层烘焙（抬升 + 提亮），不再叠加，避免二次绘制；
+	# 琥珀脉冲圈是动态内容，由动态车辆层每帧画（_draw_owned_pulse_rings）。
 	if hov_id == owner_view._selected_landmark_id:
 		return
 	var lm: Dictionary = data.landmarks_by_id[hov_id]
