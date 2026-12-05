@@ -13,6 +13,12 @@ var cam_offset: Vector2 = Vector2.ZERO
 var _target_offset: Vector2 = Vector2.ZERO
 var _lerp_cam: bool = false
 var cam_zoom: float = 1.08
+var _layer_ground: CityMapLayer = null
+var _layer_agents: CityMapLayer = null
+var _layer_buildings: CityMapLayer = null
+var _layer_top: CityMapLayer = null
+var parent_draw_count: int = 0
+var parent_draw_usec: int = 0
 var _dragging: bool = false
 var _drag_moved: bool = false
 var _last_mouse: Vector2 = Vector2.ZERO
@@ -78,6 +84,16 @@ func _ready() -> void:
 		if data != null and state != null:
 			call_deferred("focus_on_grid", _last_focus_grid.x, _last_focus_grid.y, false)
 	)
+	# 分层骨架：子节点必须先入树，控件条（_build_map_controls）才会画在它们之上。
+	# 入树顺序 = 绘制顺序：地面 → 动态车辆 → 静态建筑 → 动态顶层。
+	_layer_ground = CityMapLayer.new(CityMapLayer.KIND_GROUND, self)
+	_layer_agents = CityMapLayer.new(CityMapLayer.KIND_AGENTS, self)
+	_layer_buildings = CityMapLayer.new(CityMapLayer.KIND_BUILDINGS, self)
+	_layer_top = CityMapLayer.new(CityMapLayer.KIND_TOP, self)
+	add_child(_layer_ground)
+	add_child(_layer_agents)
+	add_child(_layer_buildings)
+	add_child(_layer_top)
 	_build_map_controls()
 
 
@@ -457,6 +473,7 @@ func _process(delta: float) -> void:
 		if cam_offset.distance_to(_target_offset) < 1.0:
 			cam_offset = _target_offset
 			_lerp_cam = false
+	_sync_layer_transforms()
 	for car in _cars:
 		_step_road_agent(car, delta)
 	for bk in _bikes:
@@ -523,6 +540,14 @@ func _iso_to_screen(p: Vector2) -> Vector2:
 	return cam_offset + p * cam_zoom
 
 
+func _sync_layer_transforms() -> void:
+	# 静态层用世界坐标绘制，平移缩放由子 Control 的 transform 承担
+	for layer in [_layer_ground, _layer_buildings]:
+		if layer != null:
+			layer.position = cam_offset
+			layer.scale = Vector2(cam_zoom, cam_zoom)
+
+
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
@@ -581,6 +606,13 @@ func _pick_landmark(pos: Vector2) -> int:
 
 
 func _draw() -> void:
+	var t0: int = Time.get_ticks_usec()
+	parent_draw_count += 1
+	_draw_all()
+	parent_draw_usec += Time.get_ticks_usec() - t0
+
+
+func _draw_all() -> void:
 	# 柔和四季 + 时代响应天际渐变（1980s 暖金晨光 / 1990s-2000s 朗润晴空 / 2010s+ 现代科创通透晴空）
 	var m_cur: int = state.month if state != null else 3
 	var yr_cur: int = state.year if state != null else 1984

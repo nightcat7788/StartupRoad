@@ -146,12 +146,26 @@ func _process(_delta: float) -> bool:
 		# Godot 4.3 的 Color 没有 distance_to()，这里手算 RGB 欧氏距离
 		var bg_dist: float = Vector3(got_bg.r - want_bg.r, got_bg.g - want_bg.g, got_bg.b - want_bg.b).length()
 		_assert(bg_dist <= 0.05, "Guide: 引导卡底色仍是深海军蓝（未回退成主题白底）")
+		var city_v: Control = _main.get("_city_view")
+		_assert(city_v != null and city_v.get("_layer_ground") != null, "RenderLayer: 城市地图有静态地面层子节点")
+		_assert(city_v != null and city_v.get("_layer_buildings") != null, "RenderLayer: 城市地图有静态建筑层子节点")
+		_assert(city_v != null and city_v.get("_layer_agents") != null, "RenderLayer: 城市地图有动态车辆层子节点")
+		_assert(city_v != null and city_v.get("_layer_top") != null, "RenderLayer: 城市地图有动态顶层子节点")
 		_completed_steps += 1
 		return false
 
 	if _step == 5:
 		# 2. 真实快捷键 Tab 切换双主视图 + 内景热区点击
 		_assert(String(_main.get("active_view")) == "city", "Initial view is city map")
+		# 父层 _draw 计数器：城市视图直到第 3 步进入游戏后才可见，首次 _draw() 落在该步之后，
+		# 所以重绘计数断言放在下一帧区块（headless 同样会触发 _draw()）。
+		var city_v: Control = _main.get("_city_view")
+		var pdc: int = 0
+		if city_v != null:
+			var pdc_v: Variant = city_v.get("parent_draw_count")
+			if pdc_v != null:
+				pdc = int(pdc_v)
+		_assert(city_v != null and pdc > 0, "RenderLayer: 父层 _draw 计数器在工作")
 		_send_key(KEY_TAB)
 		_assert(String(_main.get("active_view")) == "office", "Hotkey Tab switches to office interior view")
 		_main.call("_on_office_zone_clicked", "mgmt")
