@@ -981,9 +981,21 @@ func _process(_delta: float) -> bool:
 		_assert(bk1 != bk0, "RenderLayer: 缩放使建筑层缓存键失效（缩放允许整层重绘）")
 		# ③ 窗口尺寸变化必须使两层缓存键失效（改的是父视图 size，层本身不设 size）
 		var k_before: String = String(g_l.call("_static_cache_key"))
+		var bk_before: String = String(b_l.call("_static_cache_key"))
 		cv.set("size", Vector2(1600, 900))
 		var k_after: String = String(g_l.call("_static_cache_key"))
+		var bk_after: String = String(b_l.call("_static_cache_key"))
 		_assert(k_after != k_before, "RenderLayer: 窗口尺寸变化使地面层缓存键失效")
+		_assert(bk_after != bk_before, "RenderLayer: 窗口尺寸变化使建筑层缓存键失效")
+		# ④ 建筑层内容纪元必须含选中态（选中的楼要抬升 + 提亮 + 投影加深 → 改的是建筑本体，
+		#    只能由静态层烘焙，所以必须留在纪元里；悬停态刻意不进纪元，已搬进动态顶层）。
+		var e_before: String = String(b_l.call("_content_epoch"))
+		var saved_sel: int = int(cv.get("_selected_landmark_id"))
+		cv.set("_selected_landmark_id", saved_sel + 100000)
+		var e_after: String = String(b_l.call("_content_epoch"))
+		_assert(e_after != e_before, "RenderLayer: 选中态变化使建筑层内容纪元失效")
+		# 还原选中态，别把污染留给后续步骤
+		cv.set("_selected_landmark_id", saved_sel)
 		# 还原现场：平移 / 缩放 / 尺寸都回到原值，别把污染留给后续步骤
 		cv.set("cam_offset", saved_off)
 		cv.set("cam_zoom", saved_zoom)
