@@ -85,6 +85,9 @@ var _actor_flip_t: Dictionary = {}
 var last_select_ring_alpha: float = 0.0
 var last_select_ring_scale: float = 1.0
 var _floaters: Array = []
+var _bubble_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _bubble_cooldown: float = 4.0
+var _active_bubble: Dictionary = {}
 
 # 总部内景静态层（底色 + 背景贴图 + 顶部/底部柔光带）：只随「档位 + 窗口尺寸」变化重绘。
 # 父层保留全部动态绘制（人物 / 空间胶囊 / 悬停卡 / 飘字 / 选中地环）。
@@ -108,6 +111,7 @@ var _draw_name_box: StyleBoxFlat = null
 var _draw_alert_box: StyleBoxFlat = null
 var _draw_hover_box: StyleBoxFlat = null
 var _draw_floater_box: StyleBoxFlat = null
+var _draw_bubble_box: StyleBoxFlat = null
 
 static var _circle_portrait_cache: Dictionary = {}
 static var _ring_portrait_cache: Dictionary = {}
@@ -174,6 +178,8 @@ func _ready() -> void:
 	_draw_alert_box = ThemeFactory.make_box(Color("#991B1B"), Color("#F87171"), 8, 1, 0, 0, 3)
 	_draw_hover_box = ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.95), ThemeFactory.COL_GOLD_LIGHT, 12, 1, 0, 0, 10)
 	_draw_floater_box = ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.94), ThemeFactory.COL_GOLD, 12, 2, 0, 0, 6)
+	_draw_bubble_box = ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.94), ThemeFactory.COL_HUD_GOLD_BORDER, 10, 1, 0, 0, 5)
+	_bubble_rng.seed = 19840915
 	mouse_exited.connect(func() -> void:
 		if not _hovered_zone.is_empty() or _hovered_staff_id >= 0 or not _hovered_ambient.is_empty():
 			_hovered_zone = ""
@@ -387,6 +393,10 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	_staff_rail_sig = ""
 	_actor_flip_t.clear()
 	_pending_anim_dt = 0.0
+	_active_bubble.clear()
+	_bubble_cooldown = 4.0
+	if state != null:
+		_bubble_rng.seed = state.rng_seed + 1984
 	_floaters.clear()
 	refresh_drawer()
 	queue_redraw()
@@ -664,8 +674,42 @@ func _process(delta: float) -> void:
 			if float(f["age"]) < float(f["ttl"]):
 				alive.append(f)
 		_floaters = alive
+	_step_ambient_bubble(delta)
 	if visible:
 		queue_redraw()
+
+
+func _step_ambient_bubble(delta: float) -> void:
+	if state == null or state.staff.is_empty():
+		_active_bubble.clear()
+		return
+	if not _active_bubble.is_empty():
+		var nxt_age: float = float(_active_bubble.get("age", 0.0)) + delta
+		if nxt_age >= float(_active_bubble.get("ttl", 2.6)):
+			_active_bubble.clear()
+			_bubble_cooldown = _bubble_rng.randf_range(6.0, 9.0)
+		else:
+			_active_bubble["age"] = nxt_age
+		return
+	_bubble_cooldown -= delta
+	if _bubble_cooldown > 0.0:
+		return
+	var vis_members: Array = []
+	for m in state.staff:
+		var mid: int = int(m.get("id", -1))
+		if _staff_rects.has(mid):
+			vis_members.append(m)
+	var pool: Array = vis_members if not vis_members.is_empty() else state.staff
+	var pick: Dictionary = pool[_bubble_rng.randi_range(0, pool.size() - 1)]
+	var line: String = NpcEventSim.random_office_bubble(state, pick, _bubble_rng)
+	if not line.is_empty():
+		_active_bubble = {
+			"staff_id": int(pick.get("id", -1)),
+			"text": line,
+			"age": 0.0,
+			"ttl": 2.6,
+		}
+	_bubble_cooldown = _bubble_rng.randf_range(6.0, 9.0)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -783,12 +827,15 @@ func _draw() -> void:
 	var mgmt_cnt: int = _staff_in_room("mgmt").size()
 	var mgmt_tag: String = "协作区 · %d人" % mgmt_cnt if mgmt_cnt > 0 else "协作区"
 
+	var lab_fac_lv: int = clampi(int(state.office_facilities.get("lab", 0)), 0, 3)
+	var sales_fac_lv: int = clampi(int(state.office_facilities.get("sales", 0)), 0, 3)
+	var mgmt_fac_lv: int = clampi(int(state.office_facilities.get("mgmt", 0)), 0, 3)
 	var zone_meta: Dictionary = {
-		"lab": {"t": rd_tag, "c": Color("#60A5FA") if rd_open else Color("#94A3B8")},
-		"sales": {"t": sales_tag, "c": Color("#F87171") if zero_cnt > 0 else Color("#34D399")},
-		"mgmt": {"t": mgmt_tag, "c": Color("#A78BFA")},
-		"boss": {"t": "总裁室", "c": ThemeFactory.COL_GOLD_LIGHT},
-		"city_table": {"t": "中关村沙盘", "c": Color("#2DD4BF")},
+		"lab": {"t": rd_tag, "c": Color("#60A5FA") if rd_open else Color("#94A3B8"), "stars": lab_fac_lv},
+		"sales": {"t": sales_tag, "c": Color("#F87171") if zero_cnt > 0 else Color("#34D399"), "stars": sales_fac_lv},
+		"mgmt": {"t": mgmt_tag, "c": Color("#A78BFA"), "stars": mgmt_fac_lv},
+		"boss": {"t": "总裁室", "c": ThemeFactory.COL_GOLD_LIGHT, "stars": 0},
+		"city_table": {"t": "中关村沙盘", "c": Color("#2DD4BF"), "stars": 0},
 	}
 
 	# 仅记录不可见房间点击热区，绝不在 2.5D 斜角建筑上叠加突兀平面矩形框
@@ -945,11 +992,14 @@ func _draw() -> void:
 		var zc: Color = zone_meta[zid]["c"]
 		var hov: bool = (_hovered_zone == String(zid))
 		var lift_y: float = -3.0 if hov else 0.0
+		var stars: int = int(zone_meta[zid].get("stars", 0))
+		var star_txt: String = (" " + "★".repeat(stars)) if stars > 0 else ""
 		var lbl: String = String(zone_meta[zid]["t"]) + (" →" if hov else "")
 		var lw: float = bold_font.get_string_size(lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		var sw_star: float = bold_font.get_string_size(star_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x if not star_txt.is_empty() else 0.0
 		var pad_extra: float = 30.0 if hov else 26.0
 		var chip_h: float = 26.0 if hov else 24.0
-		var chip: Rect2 = Rect2(pin_c.x - (lw + pad_extra) * 0.5, pin_c.y - chip_h * 0.5 + lift_y, lw + pad_extra, chip_h)
+		var chip: Rect2 = Rect2(pin_c.x - (lw + sw_star + pad_extra) * 0.5, pin_c.y - chip_h * 0.5 + lift_y, lw + sw_star + pad_extra, chip_h)
 		_zone_pins[zid] = chip
 		_draw_pin_box.bg_color = Color(0.067, 0.114, 0.200, 0.96 if hov else 0.80)
 		_draw_pin_box.border_color = zc.lightened(0.18) if hov else Color(zc.r, zc.g, zc.b, 0.56)
@@ -968,6 +1018,35 @@ func _draw() -> void:
 		var dot_r: float = (3.8 + sin(_anim_t * 6.0) * 0.5) if hov else 3.2
 		draw_circle(chip.position + Vector2(12.0, chip_h * 0.5), dot_r, zc.lightened(0.15) if hov else zc)
 		draw_string(bold_font, chip.position + Vector2(21.0, chip_h * 0.5 + 4.0), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE if hov else Color("#F1F5F9"))
+		if not star_txt.is_empty():
+			draw_string(bold_font, chip.position + Vector2(21.0 + lw, chip_h * 0.5 + 4.0), star_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_GOLD_LIGHT)
+
+	# 4b. 轻量员工环境气泡（严格绘制在动态父层，绝不触发静态层重绘）
+	if not _active_bubble.is_empty() and _draw_bubble_box != null:
+		var b_sid: int = int(_active_bubble.get("staff_id", -1))
+		if _staff_rects.has(b_sid) and _hovered_staff_id != b_sid:
+			var b_age: float = float(_active_bubble.get("age", 0.0))
+			var b_ttl: float = maxf(0.1, float(_active_bubble.get("ttl", 2.6)))
+			var b_alpha: float = clampf(minf(b_age / 0.22, (b_ttl - b_age) / 0.35), 0.0, 1.0)
+			if b_alpha > 0.02:
+				var b_txt: String = String(_active_bubble.get("text", ""))
+				var b_ts: Vector2 = bold_font.get_string_size(b_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+				var b_w: float = b_ts.x + 18.0
+				var b_h: float = 24.0
+				var sr_b: Rect2 = _staff_rects[b_sid]
+				var bx: float = clampf(sr_b.get_center().x - b_w * 0.5, 12.0, maxf(12.0, size.x - b_w - 12.0))
+				var by: float = maxf(72.0, sr_b.position.y - b_h - 10.0 - (1.0 - b_alpha) * 4.0)
+				var br_b: Rect2 = Rect2(bx, by, b_w, b_h)
+				_draw_bubble_box.bg_color = Color(0.067, 0.114, 0.200, 0.94 * b_alpha)
+				_draw_bubble_box.border_color = Color(ThemeFactory.COL_GOLD_LIGHT.r, ThemeFactory.COL_GOLD_LIGHT.g, ThemeFactory.COL_GOLD_LIGHT.b, 0.85 * b_alpha)
+				draw_style_box(_draw_bubble_box, br_b)
+				var tail_x: float = clampf(sr_b.get_center().x, br_b.position.x + 12.0, br_b.end.x - 12.0)
+				draw_colored_polygon(PackedVector2Array([
+					Vector2(tail_x - 4.5, br_b.end.y - 1.0),
+					Vector2(tail_x + 4.5, br_b.end.y - 1.0),
+					Vector2(tail_x, br_b.end.y + 4.5),
+				]), Color(ThemeFactory.COL_GOLD_LIGHT.r, ThemeFactory.COL_GOLD_LIGHT.g, ThemeFactory.COL_GOLD_LIGHT.b, 0.85 * b_alpha))
+				draw_string(bold_font, Vector2(br_b.position.x + 9.0, br_b.position.y + 15.5), b_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.97, 0.98, 1.0, b_alpha))
 
 	# 5. 悬停环境角色时才浮现轻盈身份标签（常态保持画布纯粹干净）
 	if not _hovered_ambient.is_empty():

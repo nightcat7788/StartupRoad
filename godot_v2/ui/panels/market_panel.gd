@@ -27,6 +27,25 @@ static func render(
 	], 12, ThemeFactory.COL_GREEN_DARK, true)
 	ml_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mhb.add_child(ml_info)
+	if state.last_store_overflow_pct > 0:
+		mhb.add_child(UiWidgets.make_badge("客流溢出 %d%% · 建议扩建卖场" % state.last_store_overflow_pct, ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_RED_DARK))
+	var sales_lvl: int = EstateSim.facility_level(state, "sales")
+	var b_sfac: Button = Button.new()
+	b_sfac.custom_minimum_size = Vector2(156, 28)
+	if sales_lvl >= 3:
+		b_sfac.text = "销售展厅设施 Lv.3/3"
+		b_sfac.disabled = true
+		ThemeFactory.style_ghost_button(b_sfac, ThemeFactory.COL_MUTED, 8)
+	else:
+		var s_next: int = sales_lvl + 1
+		var s_cost: int = EstateSim.facility_upgrade_cost(state, "sales", s_next)
+		var s_def: Dictionary = ((EstateSim.FACILITY_DEFS["sales"] as Dictionary)["levels"] as Array)[s_next - 1]
+		b_sfac.text = "展厅设施 Lv.%d/3→%d (%s)" % [sales_lvl, s_next, ThemeFactory.fmt_compact_money(s_cost)]
+		b_sfac.tooltip_text = "升级「%s」：%s" % [String(s_def.get("name", "")), String(s_def.get("desc", ""))]
+		ThemeFactory.style_accent_button(b_sfac, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN, Color.WHITE, 8)
+		UiWidgets.apply_affordability(b_sfac, state.cash, s_cost)
+		b_sfac.pressed.connect(func() -> void: on_notify.call(EstateSim.upgrade_office_facility(state, "sales"), "unlock"))
+	mhb.add_child(b_sfac)
 	var b_add_mall: Button = Button.new()
 	b_add_mall.text = "地图扩建卖场 →"
 	b_add_mall.custom_minimum_size = Vector2(124, 28)
@@ -111,6 +130,9 @@ static func _render_my_shelf(
 		top.add_child(nl)
 		var is_hw_op: bool = String(op.get("kind", "software")) == "hardware"
 		var is_obs: bool = bool(op.get("obsolete", false)) or int(op.get("age_months", 0)) >= 48
+		var wave_mo: int = int(op.get("upgrade_wave_months", 0))
+		if wave_mo > 0:
+			top.add_child(UiWidgets.make_badge("🔥 换机潮剩 %d 月" % wave_mo, ThemeFactory.COL_AMBER_SOFT, Color("#C2410C")))
 		if int(op["stock"]) <= 0:
 			top.add_child(UiWidgets.make_badge("断货停售", ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_RED_DARK))
 		elif is_obs:
@@ -234,6 +256,11 @@ static func _render_my_shelf(
 			b_clr.add_theme_stylebox_override("disabled", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER, 9, 1, 10, 6))
 			b_clr.add_theme_color_override("font_disabled_color", ThemeFactory.COL_AMBER_HOVER)
 			brow2.add_child(b_clr)
+			var b_liq_r: Button = Button.new()
+			b_liq_r.text = "65折一键清仓"
+			ThemeFactory.style_accent_button(b_liq_r, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_RED, Color.WHITE, 8)
+			b_liq_r.pressed.connect(func() -> void: on_notify.call(MarketSim.clearance_liquidate_agency(state, pid), "cash"))
+			brow2.add_child(b_liq_r)
 		else:
 			var cp_ag: int = int(ag["cost_price"])
 			var cost50: int = int(round(float(cp_ag * 50) * 0.94))
@@ -258,6 +285,12 @@ static func _render_my_shelf(
 				UiWidgets.apply_affordability(br, state.cash, renew_fee)
 				br.pressed.connect(func() -> void: on_notify.call(MarketSim.renew_agency(state, data, pid)))
 				brow2.add_child(br)
+			if ml <= 3:
+				var b_liq: Button = Button.new()
+				b_liq.text = "65折一键清仓"
+				ThemeFactory.style_ghost_button(b_liq, ThemeFactory.COL_RED_DARK, 8)
+				b_liq.pressed.connect(func() -> void: on_notify.call(MarketSim.clearance_liquidate_agency(state, pid), "cash"))
+				brow2.add_child(b_liq)
 
 		var ad_row2: HBoxContainer = HBoxContainer.new()
 		ad_row2.add_theme_constant_override("separation", 6)
@@ -392,10 +425,16 @@ static func _render_catalog_tab(
 		outer_h.add_child(vb)
 
 		var top: HBoxContainer = HBoxContainer.new()
+		top.add_theme_constant_override("separation", 6)
 		vb.add_child(top)
 		var nl: Label = UiWidgets.make_label(String(p["name"]), 15, ThemeFactory.COL_TEXT, true)
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top.add_child(nl)
+		var ttag: Dictionary = MarketSim.catalog_trend_tag(state, data, p)
+		var tcode: String = String(ttag.get("code", "steady"))
+		var tcol: Color = Color(String(ttag.get("color", "#4C7A67")))
+		if tcode != "steady":
+			top.add_child(UiWidgets.make_badge(String(ttag.get("label", "")), tcol.lightened(0.84), tcol.darkened(0.12)))
 		var short_cat: String = "磁盘存储" if int(p["category_id"]) == 6 else String(cat.get("name", "科技")).split("/")[0].split("(")[0]
 		top.add_child(UiWidgets.make_badge(short_cat, ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY))
 

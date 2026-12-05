@@ -60,6 +60,7 @@ var _onboarding_done_shown: bool = false
 var _onboarding_done_hidden: bool = false
 var _onboarding_done_card: PanelContainer = null
 var _guide_first_pulse_done: bool = false
+var _hof_recorded_for_run: bool = false
 var _toast_panel: PanelContainer = null
 var _toast_lbl: Label = null
 var _toast_timer: float = 0.0
@@ -534,7 +535,9 @@ func _show_intro_scroll() -> void:
 	if _company_input != null and _company_input.has_focus():
 		_company_input.release_focus()
 	if _intro_overlay != null:
-		_intro_overlay.start_playback(_audio)
+		var restore_yr: int = int(state.year) if state != null else 1984
+		_intro_overlay.restore_era_year = restore_yr
+		_intro_overlay.start_playback(_audio, restore_yr)
 
 
 func _should_auto_play_intro() -> bool:
@@ -978,6 +981,10 @@ func _open_ui_panel(pid: String, arg: int = -1) -> void:
 		_banner_timer = 0.0
 	if _guide_card != null:
 		_guide_card.visible = false
+	if pid == "ending" and state != null and (state.bankrupt or state.completed_43_years) and not _hof_recorded_for_run:
+		_hof_recorded_for_run = true
+		var eval_res: Dictionary = ProgressionSim.evaluate_final_score(state, data)
+		ProfileStore.record_hall_of_fame_run(state, eval_res)
 	_panels.open_panel(pid, arg)
 	_refresh_hub_pills()
 	if pid == "newspaper" and _dot_newspaper != null:
@@ -1025,6 +1032,7 @@ func _on_load_slot(slot: int) -> void:
 		_show_toast("该存档文件无效或版本不兼容，无法载入。")
 		return
 	state = loaded
+	_hof_recorded_for_run = false
 	_panels.close_panel(true)
 	_enter_game()
 	_audio.play_sfx("fanfare")
@@ -1154,6 +1162,7 @@ func _on_start_new_game() -> void:
 		_onboarding_done_card.queue_free()
 	_onboarding_done_card = null
 	_guide_first_pulse_done = false
+	_hof_recorded_for_run = false
 	_enter_game()
 	_show_toast("欢迎来到 1984 中关村！跟着上方创业引导快速迈出第一步。")
 
@@ -1167,6 +1176,7 @@ func _on_load_game() -> void:
 		_show_toast("未找到有效存档。")
 		return
 	state = loaded
+	_hof_recorded_for_run = false
 	if _panels != null:
 		_panels.close_panel(true)
 	_enter_game()
@@ -1235,6 +1245,26 @@ func _on_office_zone_clicked(zone_id: String) -> void:
 			_switch_main_view("city")
 
 
+func _check_new_achievements() -> bool:
+	if state == null or data == null:
+		return false
+	var newly: Array[String] = ProfileStore.evaluate_run_achievements(state, data)
+	if newly.is_empty():
+		return false
+	var titles: PackedStringArray = PackedStringArray()
+	for aid in newly:
+		var title_s: String = aid
+		for item in ProfileStore.ACHIEVEMENTS:
+			if String(item.get("id", "")) == aid:
+				title_s = String(item.get("title", aid))
+				break
+		titles.append(title_s)
+	_show_milestone_banner("🏆 成就解锁", "已解锁商业成就：%s" % "、".join(titles))
+	if _audio != null:
+		_audio.play_sfx("unlock")
+	return true
+
+
 func _on_advance_month() -> void:
 	if state == null:
 		return
@@ -1288,6 +1318,7 @@ func _on_advance_month() -> void:
 		return
 	if not banner_ev.is_empty():
 		_show_milestone_banner(String(banner_ev.get("title", "重大喜讯")), String(banner_ev.get("text", "")))
+	_check_new_achievements()
 
 	var sum: Dictionary = state.last_month_summary
 	var net_v: int = int(sum.get("net_delta", 0))
@@ -1353,9 +1384,11 @@ func _on_advance_quarter() -> void:
 				_audio.play_sfx("fanfare")
 			if not stop_ev.is_empty():
 				_show_milestone_banner(String(stop_ev.get("title", "经营喜讯")), String(stop_ev.get("text", "")))
+			_check_new_achievements()
 			_show_toast("季推在第 %d 月遇到重磅喜讯自动暂停（当前 %s）！" % [stepped, state.date_string()])
 			return
-	if _audio != null:
+	var got_ach: bool = _check_new_achievements()
+	if not got_ach and _audio != null:
 		_audio.play_sfx("advance")
 	var q_net: int = state.cash - cash_start
 	_show_toast("季度连推 %d 个月完成（至 %s）· 累计营收 %s · 净变动 %s%s" % [

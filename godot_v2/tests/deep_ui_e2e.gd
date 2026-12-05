@@ -1148,8 +1148,91 @@ func _process(_delta: float) -> bool:
 		return false
 
 	if _step == 38:
-		_assert(_completed_steps == 20, "P0-1 Step Sentinel: all 20 E2E steps completed without silent skip (%d/20)" % _completed_steps)
-		print("DEEP_UI_E2E_SENTINEL: steps=%d/20" % _completed_steps)
+		# 21. Stage 3 & Stage 4 UI 闭环：研发设施升级 + 65折一键清仓 + 战略并购 M&A + 创业名人堂 & 关于致谢
+		var st_s3: GameState = _main.get("state")
+		var data_s3: DataLoader = _main.get("data")
+		var panels_s3: Control = _main.get("_panels")
+		st_s3.cash = 5000000
+		ProgressionSim.unlock_feature(st_s3, "research")
+		ProgressionSim.unlock_feature(st_s3, "rivalry")
+
+		# (a) 研发中心设施升级
+		_main.call("_open_ui_panel", "research")
+		var fac_up_b: Button = _find_button_by_substr(panels_s3, "升级 Lv.1")
+		_assert(fac_up_b != null, "Stage 3 E2E: find Lab facility upgrade button in research modal")
+		if fac_up_b != null:
+			fac_up_b.pressed.emit()
+		_assert(int(st_s3.office_facilities.get("lab", 0)) >= 1, "Stage 3 E2E: clicking Lab facility upgrade raises office_facilities['lab'] >= 1 (got %d)" % int(st_s3.office_facilities.get("lab", 0)))
+		_send_key(KEY_ESCAPE)
+
+		# (b) 退市代理 65折一键清仓
+		st_s3.agencies.clear()
+		var ag_avail_s3: Array = MarketSim.available_catalog(st_s3, data_s3)
+		var ag_pid_s3: int = int(ag_avail_s3[0]["pid"]) if not ag_avail_s3.is_empty() else 58
+		MarketSim.sign_agency(st_s3, data_s3, ag_pid_s3, 20)
+		_assert(not st_s3.agencies.is_empty(), "Stage 3 E2E precondition: signed agency for clearance test")
+		if not st_s3.agencies.is_empty():
+			st_s3.agencies[0]["months_left"] = 1
+			st_s3.agencies[0]["retired"] = true
+			st_s3.agencies[0]["stock"] = 20
+		var cash_pre_clr: int = st_s3.cash
+		_main.call("_open_ui_panel", "market")
+		var shelf_tab_b: Button = _find_button_by_substr(panels_s3, "我的在售货架")
+		if shelf_tab_b != null:
+			shelf_tab_b.pressed.emit()
+		var clr_b: Button = _find_button_by_substr(panels_s3, "65折一键清仓")
+		_assert(clr_b != null, "Stage 3 E2E: find '65折一键清仓' button on retired agency")
+		if clr_b != null:
+			clr_b.pressed.emit()
+		_assert(st_s3.cash > cash_pre_clr and st_s3.agencies.is_empty(), "Stage 3 E2E: clicking 65%% clearance refunds salvage cash (%d -> %d) and removes agency" % [cash_pre_clr, st_s3.cash])
+		_send_key(KEY_ESCAPE)
+
+		# (c) 战略并购 M&A：1995 年声望 60 现金 ¥500万 -> 切至并购页签 -> 点击全现金并购
+		var saved_y_s3: int = st_s3.year
+		var saved_rep_s3: int = st_s3.reputation
+		st_s3.year = 1995
+		st_s3.reputation = 60
+		st_s3.cash = 5000000
+		_main.call("_open_ui_panel", "rivalry")
+		var ma_tab_b: Button = _find_button_by_substr(panels_s3, "战略并购")
+		_assert(ma_tab_b != null, "Stage 3 E2E: find M&A tab in rivalry modal")
+		if ma_tab_b != null:
+			ma_tab_b.pressed.emit()
+		var ma_buy_b: Button = _find_button_by_substr(panels_s3, "全现金并购")
+		_assert(ma_buy_b != null, "Stage 3 E2E: find '全现金并购' button in M&A tab")
+		if ma_buy_b != null:
+			ma_buy_b.pressed.emit()
+		_assert(st_s3.ma_deals_done >= 1, "Stage 3 E2E: clicking cash M&A increments ma_deals_done >= 1 (got %d)" % st_s3.ma_deals_done)
+		st_s3.year = saved_y_s3
+		st_s3.reputation = saved_rep_s3
+		_send_key(KEY_ESCAPE)
+
+		# (d) 创业名人堂（双页签切换）与关于致谢面板
+		_main.call("_open_ui_panel", "hall_of_fame")
+		_assert(bool(panels_s3.visible) and String(panels_s3.get("_current_panel")) == "hall_of_fame", "Stage 4 E2E: hall_of_fame modal opens cleanly")
+		_assert(_find_label_by_substr(panels_s3, "中关村创业名人堂") != null, "Stage 4 E2E: hall_of_fame renders hero banner")
+		var hof_lb_tab: Button = _find_button_by_substr(panels_s3, "历代企业家荣耀榜")
+		_assert(hof_lb_tab != null, "Stage 4 E2E: hall_of_fame finds Leaderboard tab")
+		if hof_lb_tab != null:
+			hof_lb_tab.pressed.emit()
+		var hof_ach_tab: Button = _find_button_by_substr(panels_s3, "商业成就图鉴")
+		_assert(hof_ach_tab != null, "Stage 4 E2E: hall_of_fame finds Achievements tab")
+		if hof_ach_tab != null:
+			hof_ach_tab.pressed.emit()
+		_send_key(KEY_ESCAPE)
+		_assert(not bool(panels_s3.visible), "Stage 4 E2E: Esc closes hall_of_fame cleanly")
+
+		_main.call("_open_ui_panel", "credits")
+		_assert(bool(panels_s3.visible) and String(panels_s3.get("_current_panel")) == "credits", "Stage 4 E2E: credits modal opens cleanly")
+		_assert(_find_label_by_substr(panels_s3, "Godot 4.3") != null, "Stage 4 E2E: credits renders Godot 4.3 license & disclosure cards")
+		_send_key(KEY_ESCAPE)
+		_assert(not bool(panels_s3.visible), "Stage 4 E2E: Esc closes credits cleanly")
+		_completed_steps += 1
+		return false
+
+	if _step == 39:
+		_assert(_completed_steps == 21, "P0-1 Step Sentinel: all 21 E2E steps completed without silent skip (%d/21)" % _completed_steps)
+		print("DEEP_UI_E2E_SENTINEL: steps=%d/21" % _completed_steps)
 		print("DEEP_UI_E2E_RESULTS: passed=%d failed=%d" % [_passed, _failed])
 		print("[SUITE_COMPLETE]")
 		quit(0 if _failed == 0 else 1)

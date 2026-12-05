@@ -110,11 +110,21 @@ if ($projText -match 'config/description="([^"]+)"') { $appDesc = $Matches[1] }
 $peVersion = if ($appVersion -match '^\d+\.\d+\.\d+$') { "$appVersion.0" } else { '2.0.0.0' }
 
 # Stamp Windows native .ico & PE version metadata via rcedit if available (safe with embed_pck=false)
-$rcedit = Join-Path $repoRoot '.tools\rcedit\rcedit-x64.exe'
-if (-not (Test-Path $rcedit)) {
+$rceditCandidates = @(
+    (Join-Path $repoRoot '.tools\rcedit\rcedit-x64.exe'),
+    'C:\YQwork\zgcv2\.tools\rcedit\rcedit-x64.exe'
+)
+$rcedit = $null
+foreach ($rcCand in $rceditCandidates) {
+    if ($rcCand -and (Test-Path $rcCand)) {
+        $rcedit = $rcCand
+        break
+    }
+}
+if (-not $rcedit) {
     $cmd = Get-Command rcedit-x64.exe -ErrorAction SilentlyContinue
     if (-not $cmd) { $cmd = Get-Command rcedit.exe -ErrorAction SilentlyContinue }
-    if ($cmd) { $rcedit = $cmd.Source } else { $rcedit = $null }
+    if ($cmd) { $rcedit = $cmd.Source }
 }
 $icoPath = Join-Path $projectDir 'assets\branding\app_icon.ico'
 if ($rcedit -and (Test-Path $icoPath)) {
@@ -167,7 +177,23 @@ if ($CreateZip) {
     $zipPath = Join-Path $buildsRoot $zipName
     if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
     Write-Host ">>> Creating distribution archive -> $zipPath ..." -ForegroundColor Cyan
-    Compress-Archive -Path (Join-Path $outDir '*') -DestinationPath $zipPath -CompressionLevel Optimal
+    $zipped = $false
+    for ($attempt = 1; $attempt -le 5; $attempt++) {
+        try {
+            if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+            Compress-Archive -Path (Join-Path $outDir '*') -DestinationPath $zipPath -CompressionLevel Optimal -ErrorAction Stop
+            $zipped = $true
+            break
+        } catch {
+            if ($attempt -ge 5) { throw }
+            Write-Warning "Compress-Archive attempt $attempt hit transient file lock (e.g. AV scan after rcedit); retrying in 2s..."
+            Start-Sleep -Seconds 2
+        }
+    }
+    if (-not $zipped) {
+        Write-Error "Failed to create archive: $zipPath"
+        exit 1
+    }
     $zipInfo = Get-Item $zipPath
     $zipHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
     $zipShaPath = Join-Path $buildsRoot 'SHA256SUMS.txt'
