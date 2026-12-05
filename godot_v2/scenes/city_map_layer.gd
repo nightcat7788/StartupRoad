@@ -30,6 +30,8 @@ var draw_usec: int = 0
 # 静态层「请求重绘」计数：queue_redraw() 在 headless 下不会再次触发 _draw()，
 # 光看 static_draw_count 分不出「没请求重绘」和「请求了但 headless 没画」。
 var static_redraw_requests: int = 0
+# 最近一次请求重绘时父层的帧号：用于验证「地面层与建筑层不同帧重烘」。
+var last_redraw_frame: int = -1
 
 var _last_key: String = ""
 var _last_epoch: String = ""
@@ -71,11 +73,13 @@ func _draw_body() -> void:
 			_draw_lake_static()
 			_draw_block_micro_lots()
 			_draw_plaza_patterns()
+		KIND_AGENTS:
+			_draw_agents()
 		KIND_BUILDINGS:
 			_draw_buildings_pass2()
 			_draw_streetscape_static()
 		KIND_TOP:
-			_draw_legacy_rest()
+			_draw_top_layer()
 		_:
 			pass
 
@@ -103,17 +107,27 @@ func _static_cache_key() -> String:
 func _content_epoch() -> String:
 	# 缓存键之外的「内容纪元」：同一时代阶段内部，外观仍会随年份 / 月份变化
 	# （郊区农田菜畦只在 1992 年前绘制、草坪配色随四季轮换、夏荷只在 4–9 月开放；
-	#  建筑层还会在秋天改用银杏贴图、并在悬停 / 选中时抬亮建筑）。
+	#  建筑层还会在秋天改用银杏贴图）。
+	# 悬停不进纪元：悬停的提亮与抬升已搬进动态顶层（_draw_hover_overlay），
+	# 悬停变化不再触发建筑层整层重烘（每次悬停变化曾触发一次约 23.6ms 的重烘）。
 	if owner_view == null:
 		return "none"
 	var st: GameState = owner_view.state
 	var yr: int = int(st.year) if st != null else 1984
 	var mo: int = int(st.month) if st != null else 3
 	if kind == KIND_BUILDINGS:
-		# 建筑层额外挂「悬停 / 选中」：这两者会改建筑本体（抬升、提亮、描边高亮），
-		# 不跟着重绘就会把上一次悬停的高亮残留下来。
-		return "%d-%d-%d-%d" % [yr, mo, int(owner_view._hovered_landmark_id), int(owner_view._selected_landmark_id)]
+		# 选中态仍进纪元：选中的地标楼要抬升 + 提亮 + 换成琥珀色脉冲圈，
+		# 这些都改建筑本体，只能由静态层烘焙（悬停态则已全部交给动态顶层）。
+		return "%d-%d-%d" % [yr, mo, int(owner_view._selected_landmark_id)]
 	return "%d-%d" % [yr, mo]
+
+
+func is_cache_fresh() -> bool:
+	# 缓存键与内容纪元是否都还新鲜（不触发重绘，只回报状态）。
+	# 父层用它决定「建筑层要不要延后一帧重烘」，避免与地面层同帧重烘。
+	if not is_static_layer():
+		return true
+	return _static_cache_key() == _last_key and _content_epoch() == _last_epoch
 
 
 func request_redraw_if_key_changed() -> void:
@@ -125,6 +139,7 @@ func request_redraw_if_key_changed() -> void:
 		_last_key = k
 		_last_epoch = e
 		static_redraw_requests += 1
+		last_redraw_frame = owner_view._frame_index
 		queue_redraw()
 
 
@@ -360,7 +375,7 @@ func _draw_ground_pass1() -> void:
 					draw_line(p_w, p_n, curb_c, cw)
 					draw_line(p_w, p_n, edge_c, 1.0)
 
-			# 湖泊外沿石砌亲水驳岸（动态波光属动态内容，留在动态顶层）
+			# 湖泊外沿石砌亲水驳岸（动态波光与荷叶属动态内容，留在动态车辆层）
 			if is_water_tile:
 				var wp_n: Vector2 = Vector2(ctr.x, ctr.y - hh)
 				var wp_e: Vector2 = Vector2(ctr.x + hw, ctr.y)
@@ -377,12 +392,7 @@ func _draw_ground_pass1() -> void:
 					draw_line(wp_e, wp_s, Color("#C7C0B0"), bank_w)
 				if not water_cells.has(Vector2i(c, r + 1)):
 					draw_line(wp_s, wp_w, Color("#C7C0B0"), bank_w)
-				# 荷叶与夏荷点缀（静态几何：随月份开放，由内容纪元触发重绘）
-				if (c + r) % 2 == 0 and m_cur >= 4 and m_cur <= 9:
-					draw_circle(ctr + Vector2(7.0 * cam_zoom, 3.0 * cam_zoom), 3.4 * cam_zoom, Color("#2E8B57", 0.78))
-					if m_cur >= 6 and m_cur <= 8:
-						draw_circle(ctr + Vector2(7.0 * cam_zoom, 2.6 * cam_zoom), 1.4 * cam_zoom, Color("#F9A8D4"))
-			# 道路中心黄虚线与十字路口斑马线
+				# 道路中心黄虚线与十字路口斑马线
 			elif bid == 41 and cam_zoom >= 0.65:
 				draw_line(ctr - Vector2(8.5 * cam_zoom, -4.25 * cam_zoom), ctr + Vector2(8.5 * cam_zoom, -4.25 * cam_zoom), Color(0.99, 0.88, 0.46, 0.82), maxf(1.2, 1.6 * cam_zoom))
 			elif bid == 42 and cam_zoom >= 0.65:
@@ -588,6 +598,9 @@ func _draw_buildings_pass2() -> void:
 	# 这里存「静态建筑层局部坐标」，由 CityMapView._pick_landmark 换算回屏幕坐标比对。
 	owner_view._landmark_rects.clear()
 	var label_queue: Array = []
+	# 动态发光点队列（楼顶 LED 航标灯 / 电子卖场霓虹流光条）：静态层算出锚点，
+	# 动态顶层每帧画（会呼吸闪烁），静态层不再把动画冻结在烘焙帧里。
+	var glow_queue: Array = []
 
 	var draw_list: Array = []
 	for tr_it in owner_view._trees:
@@ -656,7 +669,8 @@ func _draw_buildings_pass2() -> void:
 		var is_lm: bool = not lm.is_empty()
 		var lm_id: int = int(lm.get("id", -1)) if is_lm else -1
 		var owned_site: Dictionary = owned_by_lm.get(lm_id, {}) if is_lm else {}
-		var is_hov: bool = is_lm and lm_id == owner_view._hovered_landmark_id
+		# 悬停态不进静态层：悬停提亮与抬升由动态顶层叠加（_draw_hover_overlay），
+		# 静态层永远画「常态」，这样悬停变化不会触发建筑层整层重烘。
 		var is_sel: bool = is_lm and lm_id == owner_view._selected_landmark_id
 
 		var base_c: float = float(c) + float(bw - 1) * 0.5
@@ -695,36 +709,35 @@ func _draw_buildings_pass2() -> void:
 		var vac_built: bool = is_vac_plot and (not owned_site.is_empty()) and String(owned_site.get("mode", "")) == "owned"
 		if is_vac_plot and not vac_built:
 			# 可拍购储备空地（未拍：带测绘界桩与待拍告示牌；已拍囤地：绿金私产围栏+我方旗帜）
-			_draw_vacant_plot(base_c, base_r, lm, owned_site, lm_open, is_hov or is_sel)
+			_draw_vacant_plot(base_c, base_r, lm, owned_site, lm_open, is_sel)
 			var hit_v: Rect2 = Rect2(scr.x - fw * 0.85, scr.y - 38.0 * cam_zoom, fw * 1.70, fh * 1.50 + 38.0 * cam_zoom)
 			owner_view._landmark_rects[lm_id] = hit_v
-			if lm_open or is_hov or is_sel:
-				label_queue.append({
-					"lm": lm,
-					"owned": owned_site,
-					"open": lm_open,
-					"vacant": true,
-					"pos": Vector2(scr.x, scr.y - 26.0 * cam_zoom),
-					"priority": 3 if (is_hov or is_sel) else (2 if not owned_site.is_empty() else 1),
-					"hovered": is_hov or is_sel,
-				})
+			# 铭牌队列恒收：动态顶层按「已竣工 或 悬停/选中」决定是否真的画出来
+			label_queue.append({
+				"lm": lm,
+				"owned": owned_site,
+				"open": lm_open,
+				"vacant": true,
+				"pos": Vector2(scr.x, scr.y - 26.0 * cam_zoom),
+				"priority": 3 if is_sel else (2 if not owned_site.is_empty() else 1),
+				"hovered": is_sel,
+			})
 			continue
 
 		if is_lm and not lm_open:
 			# 未竣工未来地标：绘制真实 2.5D 规划施工工地（围挡 + 混凝土基座）而非幽灵成品楼！
-			# 塔吊与闪烁航标属动态内容，留在动态顶层（_draw_construction_cranes）。
-			_draw_construction_static(base_c, base_r, is_hov or is_sel)
+			# 塔吊与闪烁航标属动态内容，留在动态顶层（_draw_construction_motion）。
+			_draw_construction_static(base_c, base_r, is_sel)
 			var hit_c: Rect2 = Rect2(scr.x - fw * 0.78, scr.y - 64.0 * cam_zoom, fw * 1.56, fh * 1.45 + 64.0 * cam_zoom)
 			owner_view._landmark_rects[lm_id] = hit_c
-			if is_hov or is_sel:
-				label_queue.append({
-					"lm": lm,
-					"owned": owned_site,
-					"open": false,
-					"pos": Vector2(scr.x, scr.y - 54.0 * cam_zoom),
-					"priority": 3,
-					"hovered": true,
-				})
+			label_queue.append({
+				"lm": lm,
+				"owned": owned_site,
+				"open": false,
+				"pos": Vector2(scr.x, scr.y - 54.0 * cam_zoom),
+				"priority": 3,
+				"hovered": true,
+			})
 			continue
 
 		var built_r_key: String = String(owned_site.get("role", "")) if vac_built else ""
@@ -733,7 +746,7 @@ func _draw_buildings_pass2() -> void:
 		var sprite_sz: float = (118.0 if bid == 59 else (136.0 * floor_scale if is_lm else 66.0)) * cam_zoom
 		if tex != null:
 			# 建筑石材台基 + 统一 30° 东南方向日光拉长投影（彻底解决浮空感！）
-			var lift_y: float = -GameFeelConfig.MAP_HOVER_LIFT_PX * cam_zoom if (is_lm and (is_hov or is_sel)) else 0.0
+			var lift_y: float = -GameFeelConfig.MAP_HOVER_LIFT_PX * cam_zoom if (is_lm and is_sel) else 0.0
 			if is_lm:
 				_draw_iso_diamond(scr, fw * 1.18, fh * 1.18, Color(0.93, 0.91, 0.86, 0.82), Color(0.75, 0.72, 0.66, 0.75))
 				var sh_len: float = clampf(float(int(lm.get("floors", 12))) * 1.65, 16.0, 42.0) * cam_zoom
@@ -743,7 +756,7 @@ func _draw_buildings_pass2() -> void:
 					scr + Vector2(fw * 0.36 + sh_len, -fh * 0.10 + sh_len * 0.48),
 					scr + Vector2(0.0 + sh_len * 0.85, fh * 0.44 + sh_len * 0.38),
 					scr + Vector2(-fw * 0.34, fh * 0.16),
-				]), Color(0.05, 0.11, 0.21, 0.21 if (is_hov or is_sel) else 0.17))
+				]), Color(0.05, 0.11, 0.21, 0.21 if is_sel else 0.17))
 			else:
 				draw_colored_polygon(PackedVector2Array([
 					scr + Vector2(-sprite_sz * 0.26, 2.0 * cam_zoom),
@@ -752,23 +765,28 @@ func _draw_buildings_pass2() -> void:
 					scr + Vector2(sprite_sz * 0.08, 16.0 * cam_zoom),
 				]), Color(0.05, 0.12, 0.22, 0.18))
 			var dst_r: Rect2 = Rect2(scr.x - sprite_sz * 0.5, scr.y - sprite_sz * 0.78 + fh * 0.30 + lift_y, sprite_sz, sprite_sz)
-			var mod_c: Color = Color(1.10, 1.10, 1.10, 1.0) if (is_hov or is_sel) else Color.WHITE
+			var mod_c: Color = Color(1.10, 1.10, 1.10, 1.0) if is_sel else Color.WHITE
 			draw_texture_rect(tex, dst_r, false, mod_c)
-			# 2005+ 现代高层大厦天台微光航标灯 & 1998+ 电子卖场顶部流光霓虹条
+			# 2005+ 现代高层大厦天台微光航标灯 & 1998+ 电子卖场顶部流光霓虹条：
+			# 动画属动态内容 → 只把锚点交给动态顶层（_draw_building_glow_overlays），
+			# 静态层不再把闪烁相位冻结在烘焙帧里。
 			if is_lm and yr_cur >= 2005 and int(lm.get("floors", 10)) >= 18:
-				var led_p: float = 0.55 + 0.45 * sin(_anim_t * 3.2 + float(lm_id))
-				var top_pt: Vector2 = Vector2(scr.x, dst_r.position.y + sprite_sz * 0.12)
-				draw_circle(top_pt, 3.0 * cam_zoom, Color(0.22, 0.74, 0.97, 0.35 * led_p))
-				draw_circle(top_pt, 1.4 * cam_zoom, Color(0.95, 0.98, 1.0, 0.9 * led_p))
+				glow_queue.append({
+					"id": lm_id,
+					"led": Vector2(scr.x, dst_r.position.y + sprite_sz * 0.12),
+					"led_r": 3.0 * cam_zoom,
+				})
 			if is_lm and yr_cur >= 1998 and String(lm.get("zone_type", "")) == "mall" and cam_zoom >= 0.52:
-				var m_pulse: float = 0.65 + 0.35 * sin(_anim_t * 2.4 + float(lm_id) * 1.3)
-				var sign_y: float = dst_r.position.y + sprite_sz * 0.28
-				var sign_c: Color = Color(0.22, 0.74, 0.97, 0.85 * m_pulse) if yr_cur >= 2016 else Color(0.98, 0.75, 0.14, 0.85 * m_pulse)
-				draw_line(Vector2(scr.x - 14.0 * cam_zoom, sign_y), Vector2(scr.x + 14.0 * cam_zoom, sign_y), sign_c, maxf(1.5, 2.2 * cam_zoom))
+				glow_queue.append({
+					"id": lm_id,
+					"neon": Vector2(scr.x, dst_r.position.y + sprite_sz * 0.28),
+					"neon_w": 14.0 * cam_zoom,
+					"neon_col": Color(0.22, 0.74, 0.97) if yr_cur >= 2016 else Color(0.98, 0.75, 0.14),
+				})
 		else:
 			var h_px: float = (20.0 + float(floors) * 3.6) * cam_zoom
-			var pal: Dictionary = _building_palette(bid, is_lm, owned_site, is_hov or is_sel)
-			_draw_modern_building(scr, fw, fh, h_px, pal, floors, is_hov or is_sel)
+			var pal: Dictionary = _building_palette(bid, is_lm, owned_site, is_sel)
+			_draw_modern_building(scr, fw, fh, h_px, pal, floors, is_sel)
 
 		if is_lm:
 			var label_y: float = scr.y - sprite_sz * 0.72
@@ -779,12 +797,14 @@ func _draw_buildings_pass2() -> void:
 				"owned": owned_site,
 				"open": true,
 				"pos": Vector2(scr.x, label_y),
-				"priority": 3 if (is_hov or is_sel) else (2 if not owned_site.is_empty() else 1),
-				"hovered": is_hov or is_sel,
+				"priority": 3 if is_sel else (2 if not owned_site.is_empty() else 1),
+				"hovered": is_sel,
 			})
 
 	# 铭牌队列交给动态顶层绘制（顶层每帧重绘，悬停高亮与友商名次才不会陈旧）
 	owner_view._building_label_queue = label_queue
+	# 发光点队列（楼顶 LED / 霓虹条）同样交给动态顶层每帧画
+	owner_view._building_glow_queue = glow_queue
 
 
 func _draw_streetscape_static() -> void:
@@ -833,35 +853,70 @@ func _draw_streetscape_static() -> void:
 			_draw_pedestrian(bp + Vector2(2.6 * sc, 0.2 * sc), Color("#B45309"), 0.0)
 
 
-# ---------------------------------------------------------------- 动态顶层（屏幕坐标）
+# ---------------------------------------------------------------- 动态车辆层（屏幕坐标）
 
-func _draw_legacy_rest() -> void:
-	# Task 3 暂存层：父层 _draw_all() 里尚未按层拆分的剩余内容
-	# （湖面波光 / 游船 / 垂柳枝丝 / 车辆 / 行人 / 塔吊 / 红绿灯 / 列车 / 铭牌 / 悬停卡 / 粒子 / 飘字）。
-	# 建筑 / 树 / 路灯 / 街景静态部分已搬进静态建筑层（_draw_buildings_pass2 + _draw_streetscape_static），
-	# Task 4 再把车辆 / 行人 / 列车搬进动态车辆层，拆完即可删除本函数。
+func _draw_agents() -> void:
+	# 动态车辆层：画在静态地面层之上、静态建筑层之下。
+	# 拆分前父层 _draw_all() 的顺序是「Pass 1 地面（含湖面波光与荷叶）→ 湖上游船与垂柳
+	# → 自行车 → 汽车 → 行人 → Pass 2 建筑」，这里原样保留，
+	# 因此车辆 / 自行车 / 行人重新被建筑正确遮挡（Task 4 的核心验收点）。
 	var data: DataLoader = owner_view.data
 	var state: GameState = owner_view.state
 	if data == null or state == null or data.city_grid.is_empty():
 		return
+	_draw_water_ripples()
+	_draw_boats()
+	_draw_willow_sway()
+	_draw_road_agents()
+
+
+# ---------------------------------------------------------------- 动态顶层（屏幕坐标）
+
+func _draw_top_layer() -> void:
+	# 动态顶层：画在静态建筑层之上（地铁列车 / 铭牌 / 悬停卡 / 飘字 / 粒子都在这里）。
+	# 拆分前这些内容都排在 Pass 2 建筑之后，顺序原样保留。
+	var data: DataLoader = owner_view.data
+	var state: GameState = owner_view.state
+	if data == null or state == null or data.city_grid.is_empty():
+		return
+	var yr_cur: int = int(state.year)
+	var u_stage: int = owner_view._urban_stage(yr_cur)
+	var bold_font: Font = ThemeFactory.get_bold_font()
+
+	# 未竣工地标的动态部分：黄色塔吊（缓慢摆动）+ 塔尖闪烁红航标
+	# 静态主体（围挡 / 混凝土基座 / 蓝篷布）已随建筑进静态建筑层；塔吊与航标留在动态顶层才会动。
+	_draw_construction_motion()
+	# 十字路口双色红绿灯（随时间交替跳动；龙门架路牌与公交站亭属静态街景，已进静态建筑层）
+	_draw_traffic_lights()
+
+	# 2009+ 北京地铁 4 号线 / 中关村高架轨交走廊、玻璃拱顶高架站与穿梭银青列车（真实历史里程碑！）
+	if yr_cur >= 2009:
+		_draw_metro_trains(u_stage, bold_font)
+
+	# 36×36 中关村五大片区路标水印（沿外围绿化带/湖畔大道摆放，与全部 22 处地标/空地铭牌零重叠）
+	_draw_district_pills()
+
+	# 极轻柔日光漂移云影 + 盘旋的北京白鸽群（增添鲜活城市气息）
+	_draw_cloud_shadows()
+	_draw_pigeon_flocks()
+
+	# 楼顶 LED 航标灯 / 霓虹流光条（会呼吸闪烁 → 动态层）与悬停提亮抬升叠加
+	_draw_building_glow_overlays()
+	_draw_hover_overlay()
+
+	# Pass 3 铭牌 → Pass 4 悬停预览卡 → Pass 5 粒子与飘字
+	_draw_nameplates()
+	_draw_hover_card()
+	_draw_particles_and_floaters()
+
+
+func _draw_road_agents() -> void:
+	# 城市 2.5D 立体等距车流 + 时代演化的北京自行车潮 + 广场湖畔行人
 	var cam_zoom: float = owner_view.cam_zoom
 	var size: Vector2 = owner_view.size
 	var _anim_t: float = owner_view._anim_t
-	var yr_cur: int = int(state.year)
-	var u_stage: int = owner_view._urban_stage(yr_cur)
-	var font: Font = ThemeFactory.get_cjk_font()
-	var bold_font: Font = ThemeFactory.get_bold_font()
-
-	var owned_by_lm: Dictionary = {}
-	for s in state.owned_sites:
-		owned_by_lm[int(s.get("landmark_id", -1))] = s
-
-	# 湖面动态波光（拆分前位于 Pass 1 水格分支内，拆分后必须留在动态层才会 shimmer）
-	_draw_water_waves()
-	# 湖上游船与垂柳枝丝摇摆（拆分前位于 _draw_lake_landmarks 内）
-	_draw_lake_dynamic()
-
-	# 城市 2.5D 立体等距车流 + 时代演化的北京自行车潮 + 广场湖畔行人
+	var st: GameState = owner_view.state
+	var u_stage: int = owner_view._urban_stage(int(st.year) if st != null else 1984)
 	var bike_limit: int = owner_view._bikes.size() if u_stage == 0 else (mini(18, owner_view._bikes.size()) if u_stage == 1 else (mini(10, owner_view._bikes.size()) if u_stage <= 3 else mini(6, owner_view._bikes.size())))
 	for bi in range(bike_limit):
 		var bk: Dictionary = owner_view._bikes[bi]
@@ -909,17 +964,12 @@ func _draw_legacy_rest() -> void:
 			if pp_s.x >= -20.0 and pp_s.x <= size.x + 20.0 and pp_s.y >= -20.0 and pp_s.y <= size.y + 20.0:
 				_draw_pedestrian(pp_s, ped["col"], absf(sin(wt * 4.5)))
 
-	# 未竣工地标的动态部分：黄色塔吊（缓慢摆动）+ 塔尖闪烁红航标
-	# 静态主体（围挡 / 混凝土基座 / 蓝篷布）已随建筑进静态建筑层；塔吊与航标留在动态顶层才会动。
-	_draw_construction_cranes()
-	# 十字路口双色红绿灯（随时间交替跳动；龙门架路牌与公交站亭属静态街景，已进静态建筑层）
-	_draw_traffic_lights()
 
-	# 2009+ 北京地铁 4 号线 / 中关村高架轨交走廊、玻璃拱顶高架站与穿梭银青列车（真实历史里程碑！）
-	if yr_cur >= 2009:
-		_draw_elevated_metro(u_stage, bold_font)
-
+func _draw_district_pills() -> void:
 	# 36×36 中关村五大片区路标水印（沿外围绿化带/湖畔大道摆放，与全部 22 处地标/空地铭牌零重叠）
+	var cam_zoom: float = owner_view.cam_zoom
+	var size: Vector2 = owner_view.size
+	var bold_font: Font = ThemeFactory.get_bold_font()
 	if cam_zoom >= 0.44:
 		var districts: Array = [
 			{"c": -0.3, "r": 21.5, "txt": "西区 · 工业制造基地", "col": ThemeFactory.COL_TEAL},
@@ -940,34 +990,51 @@ func _draw_legacy_rest() -> void:
 			draw_style_box(owner_view._district_pill_style, dr_pill)
 			draw_string(bold_font, Vector2(dr_pill.position.x + 8.0, dr_pill.position.y + dsz.y + 1.0), dt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, dcol)
 
-	# 极轻柔日光漂移云影 + 盘旋的北京白鸽群（增添鲜活城市气息）
+
+func _draw_cloud_shadows() -> void:
+	# 极轻柔日光漂移云影（增添鲜活城市气息）
+	var size: Vector2 = owner_view.size
+	var _anim_t: float = owner_view._anim_t
 	for ci in range(3):
 		var cx: float = fmod(_anim_t * (10.0 + float(ci) * 3.5) + float(ci) * 480.0, size.x + 360.0) - 180.0
 		var cy: float = 120.0 + float(ci) * 210.0
 		draw_circle(Vector2(cx, cy), 110.0, Color(1.0, 1.0, 1.0, 0.045))
 		draw_circle(Vector2(cx + 68.0, cy + 12.0), 82.0, Color(1.0, 1.0, 1.0, 0.035))
-	_draw_pigeon_flocks()
 
+
+func _draw_nameplates() -> void:
 	# Pass 3: 两级清爽地标铭牌体系（己方/友商/悬停用高辨识深色行政标牌 + 短名；未入驻中立地标用低干扰半透深蓝微签）
 	# 铭牌队列由静态建筑层产出（它才知道每座地标楼画在哪），队列里的锚点是「静态建筑层局部坐标」，
 	# 这里换算回屏幕坐标再画 —— 铭牌必须留在动态顶层，否则悬停高亮与友商名次会陈旧。
-	var label_queue: Array = owner_view._building_label_queue
+	var state: GameState = owner_view.state
+	var cam_zoom: float = owner_view.cam_zoom
+	var size: Vector2 = owner_view.size
+	var font: Font = ThemeFactory.get_cjk_font()
+	var bold_font: Font = ThemeFactory.get_bold_font()
+	var label_queue: Array = owner_view._building_label_queue.duplicate()
 	var bldg_off: Vector2 = owner_view._layer_local_origin()
-	label_queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["priority"]) > int(b["priority"]))
+	# 悬停 / 选中实时参与排序：静态层不再感知悬停态，优先级必须由动态顶层现算
+	label_queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _label_priority(a) > _label_priority(b))
 	var placed_pills: Array = []
 	for lq in label_queue:
 		var lm: Dictionary = lq["lm"]
 		var owned: Dictionary = lq["owned"]
 		var pos: Vector2 = (lq["pos"] as Vector2) + bldg_off
-		var hovered: bool = bool(lq["hovered"])
-		var prio: int = int(lq["priority"])
+		var lid_chk: int = int(lm.get("id", -1))
+		# 悬停态每帧重新判定：悬停已从静态层搬走（静态层不知道悬停），
+		# 铭牌的高亮样式与优先级必须由动态顶层按当前悬停/选中状态实时算。
+		var hovered: bool = (lid_chk == owner_view._hovered_landmark_id) or (lid_chk == owner_view._selected_landmark_id)
+		var is_open_lbl: bool = bool(lq.get("open", true))
+		# 未竣工 / 未入驻的地标：只有悬停或选中时才出铭牌（拆分前父层同此逻辑）
+		if not is_open_lbl and not hovered:
+			continue
+		var prio: int = 3 if hovered else (2 if not owned.is_empty() else 1)
 		var is_vac_lbl: bool = bool(lq.get("vacant", false))
 		var full_name: String = String(lm.get("name", ""))
 		var short_name: String = _short_landmark_name(full_name)
 		var title: String = full_name if hovered else short_name
-		if not bool(lq.get("open", true)):
+		if not is_open_lbl:
 			title = "%s（%d年%s）" % [full_name, int(lm.get("open_year", 1987)), "挂牌" if is_vac_lbl else "竣工"]
-		var lid_chk: int = int(lm.get("id", -1))
 		var rv_site: Dictionary = RivalAiSim.get_rival_site(state, lid_chk) if state != null else {}
 		var style: StyleBoxFlat = owner_view._pill_style_muted
 		var txt_col: Color = Color("#E2E8F0")
@@ -991,7 +1058,7 @@ func _draw_legacy_rest() -> void:
 				style = owner_view._pill_style_gold if is_own_buy else owner_view._pill_style_owned
 				txt_col = ThemeFactory.COL_GOLD_LIGHT if is_own_buy else Color("#A7F3D0")
 				ptr_col = ThemeFactory.COL_GOLD if is_own_buy else Color("#34D399")
-		elif is_vac_lbl and bool(lq.get("open", true)):
+		elif is_vac_lbl and is_open_lbl:
 			title = "%s · 待拍" % short_name
 			style = owner_view._pill_style_vacant
 			txt_col = Color("#D9F99D")
@@ -1033,7 +1100,30 @@ func _draw_legacy_rest() -> void:
 			# 命中矩形存的是静态建筑层局部坐标 → 铭牌胶囊（屏幕坐标）要先换算回去
 			owner_view._landmark_rects[lid2] = (owner_view._landmark_rects[lid2] as Rect2).merge(Rect2(pill.position - bldg_off, pill.size))
 
+
+func _label_priority(lq: Dictionary) -> int:
+	# 铭牌优先级（悬停 / 选中 = 3，我方据点 = 2，其余 = 1）。
+	# 悬停态是动态的，静态层不再参与判定，所以优先级由动态顶层按当前状态实时算。
+	var lm: Dictionary = lq["lm"]
+	var lid: int = int(lm.get("id", -1))
+	if lid == owner_view._hovered_landmark_id or lid == owner_view._selected_landmark_id:
+		return 3
+	var owned: Dictionary = lq["owned"]
+	return 2 if not owned.is_empty() else 1
+
+
+func _draw_hover_card() -> void:
 	# Pass 4: 左下角悬浮悬停预览卡（在控制条上方）
+	var data: DataLoader = owner_view.data
+	var state: GameState = owner_view.state
+	if data == null or state == null:
+		return
+	var size: Vector2 = owner_view.size
+	var font: Font = ThemeFactory.get_cjk_font()
+	var bold_font: Font = ThemeFactory.get_bold_font()
+	var owned_by_lm: Dictionary = {}
+	for s in state.owned_sites:
+		owned_by_lm[int(s.get("landmark_id", -1))] = s
 	if owner_view._hovered_landmark_id >= 0 and data.landmarks_by_id.has(owner_view._hovered_landmark_id):
 		var hlm: Dictionary = data.landmarks_by_id[owner_view._hovered_landmark_id]
 		var hown: Dictionary = owned_by_lm.get(owner_view._hovered_landmark_id, {})
@@ -1064,7 +1154,11 @@ func _draw_legacy_rest() -> void:
 			var cta_s: String = "点击管理已入驻据点 →" if not hown.is_empty() else ("劲敌驻扎：%s · 点击买断清空 →" % String(hrv.get("rival_name", "")) if not hrv.is_empty() else "点击查看入驻 / 买断方案 →")
 			draw_string(bold_font, card_r.position + Vector2(14, 88), cta_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#BE123C") if (hown.is_empty() and not hrv.is_empty()) else ThemeFactory.COL_PRIMARY)
 
+
+func _draw_particles_and_floaters() -> void:
 	# Pass 5b: 庆典与升级粒子烟花（零场景树节点开销，柔和重力抛物线）
+	var cam_zoom: float = owner_view.cam_zoom
+	var bold_font: Font = ThemeFactory.get_bold_font()
 	for pt in owner_view._particles:
 		var pa: float = clampf(1.0 - float(pt["age"]) / maxf(0.01, float(pt["ttl"])), 0.0, 1.0)
 		var pp: Vector2 = owner_view._iso_to_screen(pt["iso"]) + (pt["off"] as Vector2) * cam_zoom
@@ -1088,11 +1182,14 @@ func _draw_legacy_rest() -> void:
 		draw_string(bold_font, Vector2(fr.position.x + 12, fr.position.y + ts.y + 2), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(col.r, col.g, col.b, a))
 
 
-func _draw_water_waves() -> void:
-	# 湖面缓行白色波光（拆分前位于 Pass 1 水格分支内；属动态内容，必须留在动态顶层）
+func _draw_water_ripples() -> void:
+	# 湖面缓行白色波光 + 盛夏荷叶（拆分前位于 Pass 1 水格分支内；属动态内容，
+	# 留在动态车辆层才会 shimmer，荷叶也随月份开合）
 	var cam_zoom: float = owner_view.cam_zoom
 	var size: Vector2 = owner_view.size
 	var _anim_t: float = owner_view._anim_t
+	var state: GameState = owner_view.state
+	var m_cur: int = int(state.month) if state != null else 3
 	for cell in owner_view._water_cells.keys():
 		var cv: Vector2i = cell
 		var c: int = cv.x
@@ -1102,10 +1199,15 @@ func _draw_water_waves() -> void:
 			continue
 		var wave: float = sin(_anim_t * 2.1 + float(c * 1.7 + r * 1.3)) * 2.8 * cam_zoom
 		draw_line(ctr + Vector2(-8.0 * cam_zoom + wave, -1.0 * cam_zoom), ctr + Vector2(5.0 * cam_zoom + wave, -1.0 * cam_zoom), Color(1, 1, 1, 0.45), maxf(1.0, 1.3 * cam_zoom))
+		# 荷叶与夏荷点缀（4–9 月长叶，6–8 月开花）
+		if (c + r) % 2 == 0 and m_cur >= 4 and m_cur <= 9:
+			draw_circle(ctr + Vector2(7.0 * cam_zoom, 3.0 * cam_zoom), 3.4 * cam_zoom, Color("#2E8B57", 0.78))
+			if m_cur >= 6 and m_cur <= 8:
+				draw_circle(ctr + Vector2(7.0 * cam_zoom, 2.6 * cam_zoom), 1.4 * cam_zoom, Color("#F9A8D4"))
 
 
-func _draw_lake_dynamic() -> void:
-	# 湖面缓行白色游船与柔和 V 形水波（海淀公园大湖 & 未名学府湖）+ 垂柳枝丝摇摆
+func _draw_boats() -> void:
+	# 湖面缓行白色游船与柔和 V 形水波（海淀公园大湖 & 未名学府湖）
 	var sc: float = owner_view.cam_zoom
 	var _anim_t: float = owner_view._anim_t
 	var size: Vector2 = owner_view.size
@@ -1122,6 +1224,11 @@ func _draw_lake_dynamic() -> void:
 			draw_line(bp + Vector2(-3.5 * sc, 0), bp + Vector2(3.5 * sc, 0), Color("#F8FAFC"), maxf(2.0, 3.0 * sc))
 			draw_line(bp + Vector2(-2.2 * sc, -1.2 * sc), bp + Vector2(2.2 * sc, -1.2 * sc), Color("#DC2626"), maxf(1.0, 1.4 * sc))
 
+
+func _draw_willow_sway() -> void:
+	# 湖畔垂柳细枝丝摇摆（垂柳枝干本体属静态地面层）
+	var sc: float = owner_view.cam_zoom
+	var _anim_t: float = owner_view._anim_t
 	# 4. 湖畔垂柳细枝丝摇摆（垂柳枝干本体属静态地面层）
 	if sc >= 0.55:
 		for wp_cfg in [Vector2(4.45, 3.2), Vector2(2.15, 4.4), Vector2(30.2, 3.6), Vector2(33.3, 4.1), Vector2(30.8, 32.4)]:
@@ -1334,8 +1441,9 @@ func _draw_traffic_lights() -> void:
 			draw_circle(sp_n + Vector2(0, -14.8 * sc), maxf(1.1, 1.4 * sc), Color("#22C55E") if phase_ns else Color("#EF4444"))
 
 
-func _draw_elevated_metro(u_stage: int, bold_font: Font) -> void:
+func _draw_metro_trains(u_stage: int, bold_font: Font) -> void:
 	# 2009+ 北京地铁 4 号线中关村北/东外环高架轻轨、玻璃拱顶高架站与动态 3 节编组列车
+	# （整条高架走廊都在动态顶层：列车必须画在建筑之上，与拆分前的父层顺序一致）
 	var sc: float = owner_view.cam_zoom
 	var _anim_t: float = owner_view._anim_t
 	var rail_z: float = 14.0 * sc
@@ -1417,6 +1525,84 @@ func _draw_pigeon_flocks() -> void:
 			draw_line(bp + Vector2(-3.0 * sc, flap), bp, Color(1, 1, 1, 0.85), maxf(1.0, 1.3 * sc))
 			draw_line(bp, bp + Vector2(3.0 * sc, flap), Color(1, 1, 1, 0.85), maxf(1.0, 1.3 * sc))
 			draw_circle(bp + Vector2(10.0 * sc, 28.0 * sc), maxf(1.0, 1.5 * sc), Color(0.05, 0.10, 0.18, 0.10))
+
+
+func _draw_building_glow_overlays() -> void:
+	# 地标楼顶的 LED 航标灯与电子卖场顶部流光霓虹条（会呼吸闪烁 → 属动态内容）。
+	# 锚点由静态建筑层产出（它才知道每座楼画在哪），这里只画发光点，不重画整栋楼。
+	var glow_queue: Array = owner_view._building_glow_queue
+	if glow_queue.is_empty():
+		return
+	var bldg_off: Vector2 = owner_view._layer_local_origin()
+	var cam_zoom: float = owner_view.cam_zoom
+	var _anim_t: float = owner_view._anim_t
+	var hov_id: int = owner_view._hovered_landmark_id
+	var sel_id: int = owner_view._selected_landmark_id
+	for g in glow_queue:
+		var gid: int = int(g["id"])
+		# 悬停/选中的地标楼整体抬升，发光点跟着抬
+		var lift_y: float = -GameFeelConfig.MAP_HOVER_LIFT_PX * cam_zoom if (gid == hov_id or gid == sel_id) else 0.0
+		if g.has("led"):
+			var led_p: float = 0.55 + 0.45 * sin(_anim_t * 3.2 + float(gid))
+			var top_pt: Vector2 = (g["led"] as Vector2) + bldg_off + Vector2(0.0, lift_y)
+			var led_r: float = float(g["led_r"])
+			draw_circle(top_pt, led_r, Color(0.22, 0.74, 0.97, 0.35 * led_p))
+			draw_circle(top_pt, led_r * (1.4 / 3.0), Color(0.95, 0.98, 1.0, 0.9 * led_p))
+		if g.has("neon"):
+			var m_pulse: float = 0.65 + 0.35 * sin(_anim_t * 2.4 + float(gid) * 1.3)
+			var neon_p: Vector2 = (g["neon"] as Vector2) + bldg_off + Vector2(0.0, lift_y)
+			var neon_col: Color = g["neon_col"]
+			var sign_c: Color = Color(neon_col.r, neon_col.g, neon_col.b, 0.85 * m_pulse)
+			var nw: float = float(g["neon_w"])
+			draw_line(Vector2(neon_p.x - nw, neon_p.y), Vector2(neon_p.x + nw, neon_p.y), sign_c, maxf(1.5, 2.2 * cam_zoom))
+
+
+func _draw_hover_overlay() -> void:
+	# 悬停提亮与抬升叠加（Task 3 评审追加要求 ①）。
+	# 静态建筑层不再感知悬停态 —— 悬停变化不再触发整层重烘（每次悬停变化曾触发一次约 23.6ms），
+	# 悬停的视觉反馈全部由动态顶层每帧叠加：楼体贴图提亮 + 抬升 3px。
+	var data: DataLoader = owner_view.data
+	var state: GameState = owner_view.state
+	if data == null or state == null:
+		return
+	var hov_id: int = owner_view._hovered_landmark_id
+	if hov_id < 0 or not data.landmarks_by_id.has(hov_id):
+		return
+	# 已选中的地标由静态层烘焙（抬升 + 提亮 + 琥珀脉冲圈），不再叠加，避免二次绘制
+	if hov_id == owner_view._selected_landmark_id:
+		return
+	var lm: Dictionary = data.landmarks_by_id[hov_id]
+	var cam_zoom: float = owner_view.cam_zoom
+	var lc: int = int(lm["col"])
+	var lr: int = int(lm["row"])
+	var bid: int = int((data.city_grid[lr][lc] as Array)[0])
+	var bdef: Dictionary = data.block_defs.get(str(bid), {})
+	var bw: int = maxi(1, int(bdef.get("width", 1)))
+	var bh: int = maxi(1, int(bdef.get("height", 1)))
+	var base_c: float = float(lc) + float(bw - 1) * 0.5
+	var base_r: float = float(lr) + float(bh - 1) * 0.5
+	var scr: Vector2 = owner_view._iso_to_screen(_grid_to_iso(base_c, base_r))
+	var fh: float = TILE_H * float(maxi(bw, bh)) * 0.78 * cam_zoom
+	var lift_y: float = -GameFeelConfig.MAP_HOVER_LIFT_PX * cam_zoom
+	var owned_site: Dictionary = EstateSim.get_site_by_landmark(state, hov_id)
+	var is_vac_plot: bool = EstateSim.is_vacant_plot(lm)
+	var vac_built: bool = is_vac_plot and (not owned_site.is_empty()) and String(owned_site.get("mode", "")) == "owned"
+	if is_vac_plot and not vac_built:
+		# 待拍储备空地：静态层画的是常态描边，悬停时叠一圈高亮描边
+		_draw_iso_diamond(scr, TILE_W * 1.70 * cam_zoom, TILE_H * 1.70 * cam_zoom, Color(0, 0, 0, 0), ThemeFactory.COL_PRIMARY)
+		return
+	if not EstateSim.is_landmark_open(lm, state.year):
+		# 未竣工工地：同样叠一圈高亮描边
+		_draw_iso_diamond(scr, TILE_W * 1.66 * cam_zoom, TILE_H * 1.66 * cam_zoom, Color(0, 0, 0, 0), ThemeFactory.COL_PRIMARY)
+		return
+	var built_r_key: String = String(owned_site.get("role", "")) if vac_built else ""
+	var tex: Texture2D = ThemeFactory.get_building_tex_for_landmark(lm, built_r_key)
+	if tex == null:
+		return
+	var floor_scale: float = clampf(0.84 + float(int(lm.get("floors", 12))) * 0.014, 0.88, 1.22)
+	var sprite_sz: float = 136.0 * floor_scale * cam_zoom
+	var dst_r: Rect2 = Rect2(scr.x - sprite_sz * 0.5, scr.y - sprite_sz * 0.78 + fh * 0.30 + lift_y, sprite_sz, sprite_sz)
+	draw_texture_rect(tex, dst_r, false, Color(1.10, 1.10, 1.10, 1.0))
 
 
 func _draw_context_block(gc: float, gr: float, bid: int, u_stage: int = 1) -> void:
@@ -1551,7 +1737,7 @@ func _draw_context_block(gc: float, gr: float, bid: int, u_stage: int = 1) -> vo
 
 func _draw_construction_static(base_c: float, base_r: float, highlight: bool) -> void:
 	# 未竣工未来地标的静态主体：安全围挡 + 混凝土基座 + 堆料蓝篷布（世界坐标）
-	# 黄色塔吊与闪烁红航标属动态内容，留在动态顶层（_draw_construction_cranes）。
+	# 黄色塔吊与闪烁红航标属动态内容，留在动态顶层（_draw_construction_motion）。
 	var cam_zoom: float = owner_view.cam_zoom
 	var ctr: Vector2 = _world_local(base_c, base_r)
 	var fw: float = TILE_W * 1.66 * cam_zoom
@@ -1564,7 +1750,7 @@ func _draw_construction_static(base_c: float, base_r: float, highlight: bool) ->
 	_draw_iso_box_local(base_c + 0.26, base_r + 0.24, 0.18, 0.14, 4.5 * cam_zoom, 8.2 * cam_zoom, Color("#3B82F6"), Color("#2563EB"), Color("#1D4ED8"))
 
 
-func _draw_construction_cranes() -> void:
+func _draw_construction_motion() -> void:
 	# 未竣工地标的动态部分：黄色迷你施工塔吊（缓慢旋转摆动的吊臂）+ 塔尖闪烁红航标（屏幕坐标）
 	var data: DataLoader = owner_view.data
 	var state: GameState = owner_view.state

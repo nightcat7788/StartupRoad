@@ -29,6 +29,12 @@ var _selected_landmark_id: int = -1
 var _landmark_rects: Dictionary = {}
 # 静态建筑层产出的地标铭牌队列（锚点同样是静态建筑层局部坐标），由动态顶层每帧绘制
 var _building_label_queue: Array = []
+# 静态建筑层产出的发光点队列（楼顶 LED / 霓虹条锚点），由动态顶层每帧绘制
+var _building_glow_queue: Array = []
+# 父层帧号：静态层用它记录重绘发生在哪一帧（验证两层错帧重烘）
+var _frame_index: int = 0
+# 建筑层重烘延后一帧的标志：月份/时代推进时地面层与建筑层不同帧重烘
+var _buildings_rebake_pending: bool = false
 var _floaters: Array = []
 var _particles: Array = []
 var _cars: Array = []
@@ -482,14 +488,14 @@ func _process(delta: float) -> void:
 			_lerp_cam = false
 	_sync_layer_transforms()
 	_update_era_stage_label()
+	_frame_index += 1
 	# 分层重绘策略：静态地面层与静态建筑层只在缓存键变化时重绘（平移相机不触发），
-	# 天空层与动态顶层每帧重绘（昼夜 / 时代 / 车辆 / 铭牌都在动）。
-	if _layer_ground != null:
-		_layer_ground.request_redraw_if_key_changed()
-	if _layer_buildings != null:
-		_layer_buildings.request_redraw_if_key_changed()
+	# 天空层 / 动态车辆层 / 动态顶层每帧重绘（昼夜 / 时代 / 车辆 / 铭牌都在动）。
+	_poll_static_layer_redraws()
 	if _layer_sky != null:
 		_layer_sky.queue_redraw()
+	if _layer_agents != null:
+		_layer_agents.queue_redraw()
 	if _layer_top != null:
 		_layer_top.queue_redraw()
 	for car in _cars:
@@ -523,6 +529,23 @@ func _process(delta: float) -> void:
 			if _redraw_accum >= 0.033:
 				_redraw_accum = 0.0
 				queue_redraw()
+
+
+func _poll_static_layer_redraws() -> void:
+	# 静态层重烘调度。
+	#
+	# 两层静态重烘必须错帧：月份或时代推进时，地面层与建筑层的缓存键会同帧失效，
+	# 同帧重烘单帧 ≈ 52ms(地面) + 24ms(建筑) + 11ms(稳态) ≈ 88ms，超 16.7ms 帧预算 5 倍。
+	# 因此建筑层检测到键变化后只记「待重烘」，下一帧才真正请求重绘。
+	# 平移相机既不进缓存键也不进内容纪元 → 仍然零重绘。
+	if _layer_ground != null:
+		_layer_ground.request_redraw_if_key_changed()
+	if _layer_buildings != null:
+		if _buildings_rebake_pending:
+			_layer_buildings.request_redraw_if_key_changed()
+			_buildings_rebake_pending = false
+		elif not _layer_buildings.call("is_cache_fresh"):
+			_buildings_rebake_pending = true
 
 
 func _step_road_agent(agent: Dictionary, delta: float) -> void:

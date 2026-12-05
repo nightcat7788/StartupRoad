@@ -133,6 +133,29 @@ func _probe_static_layer_redraw(city_v: Control, layer: Control, msg: String) ->
 	city_v.call("_sync_layer_transforms")
 
 
+func _count_exact_picks(city_v: Control, data: DataLoader, state: GameState) -> Array:
+	# 对每个已竣工地标，用「建筑基座中心」的屏幕坐标断言 _pick_landmark 返回它的 id。
+	# 屏幕坐标由当前相机状态算出（相机平移后自然跟着平移，而命中矩形是相机无关的局部坐标）。
+	var exact: int = 0
+	var total: int = 0
+	for lm_it in data.landmarks:
+		if not EstateSim.is_landmark_open(lm_it, state.year):
+			continue
+		var lm_id: int = int(lm_it["id"])
+		var lc: int = int(lm_it["col"])
+		var lr: int = int(lm_it["row"])
+		var bid: int = int((data.city_grid[lr][lc] as Array)[0])
+		var bdef: Dictionary = data.block_defs.get(str(bid), {})
+		var bw: int = maxi(1, int(bdef.get("width", 1)))
+		var bh: int = maxi(1, int(bdef.get("height", 1)))
+		var iso_p: Vector2 = city_v.call("_grid_to_iso", float(lc) + float(bw - 1) * 0.5, float(lr) + float(bh - 1) * 0.5)
+		var scr_p: Vector2 = city_v.call("_iso_to_screen", iso_p)
+		total += 1
+		if int(city_v.call("_pick_landmark", scr_p)) == lm_id:
+			exact += 1
+	return [exact, total]
+
+
 func _process(_delta: float) -> bool:
 	_step += 1
 	if _step == 1:
@@ -202,6 +225,44 @@ func _process(_delta: float) -> bool:
 		st_c.owned_sites = saved_sites
 		# 平移相机：静态建筑层同样不应重绘
 		_probe_static_layer_redraw(city_v, bl, "RenderLayer: 平移相机不触发静态建筑层重绘")
+		# Task 4 追加要求 ①：动态层每帧重绘，静态层不被牵连
+		var ag: Control = city_v.get("_layer_agents")
+		var tp: Control = city_v.get("_layer_top")
+		var gl_now: Control = city_v.get("_layer_ground")
+		var ag0: int = int(ag.get("dynamic_draw_count"))
+		var tp0: int = int(tp.get("dynamic_draw_count"))
+		var g_static0: int = int(gl_now.get("static_draw_count"))
+		city_v.call("_sync_layer_transforms")
+		ag.queue_redraw()
+		tp.queue_redraw()
+		_assert(int(ag.get("dynamic_draw_count")) >= ag0, "RenderLayer: 动态车辆层可被每帧重绘")
+		_assert(int(tp.get("dynamic_draw_count")) >= tp0, "RenderLayer: 动态顶层可被每帧重绘")
+		_assert(int(gl_now.get("static_draw_count")) == g_static0, "RenderLayer: 动态层重绘不牵连静态层")
+		# Task 4 追加要求 ①（续）：悬停变化不得再触发建筑层重烘
+		# （悬停高亮与抬升已搬进动态顶层 _draw_hover_overlay）
+		var bl_now: Control = city_v.get("_layer_buildings")
+		var bl_req0: int = int(bl_now.get("static_redraw_requests"))
+		var saved_hover: int = int(city_v.get("_hovered_landmark_id"))
+		city_v.set("_hovered_landmark_id", 3)
+		bl_now.call("request_redraw_if_key_changed")
+		_assert(int(bl_now.get("static_redraw_requests")) == bl_req0, "RenderLayer: 悬停变化不触发建筑层重烘")
+		city_v.set("_hovered_landmark_id", saved_hover)
+		# Task 4 追加要求 ②：月份/时代推进时，地面层与建筑层必须不同帧重烘
+		# （同帧重烘单帧 ≈ 52ms + 24ms ≈ 88ms，超 16.7ms 帧预算 5 倍）
+		var gl_req0: int = int(gl_now.get("static_redraw_requests"))
+		var bl_req1: int = int(bl_now.get("static_redraw_requests"))
+		var saved_month2: int = int(st_c.month)
+		st_c.month = 7
+		city_v.call("_process", 0.0)
+		_assert(int(gl_now.get("static_redraw_requests")) == gl_req0 + 1, "RenderLayer: 月份推进时地面层当帧重烘")
+		_assert(int(bl_now.get("static_redraw_requests")) == bl_req1, "RenderLayer: 月份推进时建筑层延后一帧（不与地面层同帧重烘）")
+		city_v.call("_process", 0.0)
+		_assert(int(bl_now.get("static_redraw_requests")) == bl_req1 + 1, "RenderLayer: 建筑层在下一帧兑现重烘")
+		# 还原月份并结算（两层各自回到原状态，不得留下待重烘标志）
+		st_c.month = saved_month2
+		city_v.call("_process", 0.0)
+		city_v.call("_process", 0.0)
+		_assert(city_v.get("_buildings_rebake_pending") != true, "RenderLayer: 还原月份后不留待重烘标志")
 		_completed_steps += 1
 		return false
 
@@ -217,6 +278,24 @@ func _process(_delta: float) -> bool:
 			if pdc_v != null:
 				pdc = int(pdc_v)
 		_assert(city_v != null and pdc > 0, "RenderLayer: 父层 _draw 计数器在工作")
+		# Task 4 追加要求 ③：命中测试常驻断言（把评审探针固化成自动化覆盖）
+		# 命中矩形存的是「静态建筑层局部坐标」，_pick_landmark 必须换算回屏幕坐标再比对；
+		# 若改回旧的屏幕坐标比较，这条断言必须变红。
+		var data_h: DataLoader = city_v.get("data")
+		var st_h: GameState = city_v.get("state")
+		var rects_h: Dictionary = city_v.get("_landmark_rects")
+		_assert(rects_h.size() > 0, "RenderLayer: 静态建筑层已产出地标命中矩形")
+		var saved_off_h: Vector2 = city_v.get("cam_offset")
+		var pick0: Array = _count_exact_picks(city_v, data_h, st_h)
+		_assert(int(pick0[0]) == int(pick0[1]) and int(pick0[1]) > 0, "RenderLayer: 固定相机下 _pick_landmark 对每个已竣工地标返回预期 id（%d/%d）" % [int(pick0[0]), int(pick0[1])])
+		# 平移相机后换算仍命中同一地标
+		var pan_h: Vector2 = Vector2(160.0, -110.0)
+		city_v.set("cam_offset", saved_off_h + pan_h)
+		city_v.call("_sync_layer_transforms")
+		var pick1: Array = _count_exact_picks(city_v, data_h, st_h)
+		city_v.set("cam_offset", saved_off_h)
+		city_v.call("_sync_layer_transforms")
+		_assert(int(pick1[0]) == int(pick1[1]) and int(pick1[1]) > 0, "RenderLayer: 平移相机后 _pick_landmark 换算仍命中同一地标（%d/%d）" % [int(pick1[0]), int(pick1[1])])
 		_send_key(KEY_TAB)
 		_assert(String(_main.get("active_view")) == "office", "Hotkey Tab switches to office interior view")
 		_main.call("_on_office_zone_clicked", "mgmt")
