@@ -945,9 +945,57 @@ func _process(_delta: float) -> bool:
 		_completed_steps += 1
 		return false
 
+	if _step == 34:
+		# 17. 分层重绘语义：平移零重绘 / 缩放允许整层重绘 / 窗口尺寸变化使缓存键失效
+		#
+		# 计数器必须用「重绘请求」计数器（static_redraw_requests），不能用 static_draw_count：
+		# headless 下 queue_redraw() 不触发 _draw()，static_draw_count 恒不变
+		# （Task 2/6 评审已两次独立验证），拿它断言「没有重绘」会变成空洞断言。
+		var cv: Control = _main.get("_city_view")
+		var g_l: Control = cv.get("_layer_ground")
+		var b_l: Control = cv.get("_layer_buildings")
+		var saved_off: Vector2 = cv.get("cam_offset")
+		var saved_zoom: float = float(cv.get("cam_zoom"))
+		var saved_size: Vector2 = cv.get("size")
+		# 先结算一次：第二局刚开局，视图尺寸 / 年月可能刚刚变过，缓存键本来就会失效一次。
+		# 结算后再取基准，断言测的才是「相机平移本身有没有额外请求重绘」。
+		g_l.call("request_redraw_if_key_changed")
+		b_l.call("request_redraw_if_key_changed")
+		var g0: int = int(g_l.get("static_redraw_requests"))
+		var b0: int = int(b_l.get("static_redraw_requests"))
+		# ① 平移：相机平移由图层 transform 承担，不进缓存键 → 平移必须零重绘
+		cv.set("cam_offset", Vector2(-80, 40))
+		cv.call("_sync_layer_transforms")
+		g_l.call("request_redraw_if_key_changed")
+		b_l.call("request_redraw_if_key_changed")
+		_assert(int(g_l.get("static_redraw_requests")) == g0, "RenderLayer: 平移+缩放不触发地面层重绘（缩放重绘已结算后，平移增量必须为 0）")
+		_assert(int(b_l.get("static_redraw_requests")) == b0, "RenderLayer: 平移+缩放不触发建筑层重绘（缩放重绘已结算后，平移增量必须为 0）")
+		# ② 缩放：已裁定策略「缩放允许触发静态层整层重绘」→ 缩放必须进缓存键（键失效 = 允许重烘）
+		#    （缩放烘焙进地面绘制常量，缩放不进键会让地面走样，见 city_map_layer.gd 的键注释）
+		var gk0: String = String(g_l.call("_static_cache_key"))
+		var bk0: String = String(b_l.call("_static_cache_key"))
+		cv.set("cam_zoom", 1.4)
+		var gk1: String = String(g_l.call("_static_cache_key"))
+		var bk1: String = String(b_l.call("_static_cache_key"))
+		_assert(gk1 != gk0, "RenderLayer: 缩放使地面层缓存键失效（缩放允许整层重绘）")
+		_assert(bk1 != bk0, "RenderLayer: 缩放使建筑层缓存键失效（缩放允许整层重绘）")
+		# ③ 窗口尺寸变化必须使两层缓存键失效（改的是父视图 size，层本身不设 size）
+		var k_before: String = String(g_l.call("_static_cache_key"))
+		cv.set("size", Vector2(1600, 900))
+		var k_after: String = String(g_l.call("_static_cache_key"))
+		_assert(k_after != k_before, "RenderLayer: 窗口尺寸变化使地面层缓存键失效")
+		# 还原现场：平移 / 缩放 / 尺寸都回到原值，别把污染留给后续步骤
+		cv.set("cam_offset", saved_off)
+		cv.set("cam_zoom", saved_zoom)
+		cv.set("size", saved_size)
+		cv.call("_sync_layer_transforms")
+		print("[RENDER_KEYS] ground_before=%s ground_zoom=%s ground_size=%s buildings_before=%s buildings_zoom=%s" % [gk0, gk1, k_after, bk0, bk1])
+		_completed_steps += 1
+		return false
+
 	if _step == 35:
-		_assert(_completed_steps == 16, "P0-1 Step Sentinel: all 16 E2E steps completed without silent skip (%d/16)" % _completed_steps)
-		print("DEEP_UI_E2E_SENTINEL: steps=%d/16" % _completed_steps)
+		_assert(_completed_steps == 17, "P0-1 Step Sentinel: all 17 E2E steps completed without silent skip (%d/17)" % _completed_steps)
+		print("DEEP_UI_E2E_SENTINEL: steps=%d/17" % _completed_steps)
 		print("DEEP_UI_E2E_RESULTS: passed=%d failed=%d" % [_passed, _failed])
 		print("[SUITE_COMPLETE]")
 		quit(0 if _failed == 0 else 1)

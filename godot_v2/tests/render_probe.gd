@@ -256,6 +256,41 @@ func _process(_delta: float) -> bool:
 		_save_shot("24_guide_done_card.png")
 		_main.get("_guide_card").visible = false
 	elif _frame == 206:
+		# 分层渲染统计（Task 7）：与 Task 1 的 [RENDER_BASELINE] 同探针、同二进制、同命令对比。
+		# 前缀字段与任务书 Step 4 的格式完全一致；尾部追加的是「对比必需的额外计数」：
+		#   · city_*_us  : 动态层各自的 GDScript 提交耗时（任务书的对比口径要用「动态层 draw_usec + 父层 usec」）
+		#   · city_*_req : 静态层的「重绘请求」次数（headless 下 static_draw_count 恒不变，看请求数才准）
+		var cv_s: Control = _main.get("_city_view")
+		var ov_s: Control = _main.get("_office_view")
+		if cv_s != null and ov_s != null:
+			var g_s: Control = cv_s.get("_layer_ground")
+			var b_s: Control = cv_s.get("_layer_buildings")
+			var sky_s: Control = cv_s.get("_layer_sky")
+			var ag_s: Control = cv_s.get("_layer_agents")
+			var tp_s: Control = cv_s.get("_layer_top")
+			var os_s: Control = ov_s.get("_static_layer")
+			if g_s != null and b_s != null and sky_s != null and ag_s != null and tp_s != null and os_s != null:
+				print("[RENDER_STATS] city_ground=%d/%dus/%dcalls city_buildings=%d/%dus/%dcalls city_sky=%d city_agents=%d city_top=%d city_parent=%d/%dus office_static=%d city_sky_us=%d city_agents_us=%d city_top_us=%d city_ground_req=%d city_buildings_req=%d office_static_req=%d probe_frames=%d" % [
+					int(g_s.get("static_draw_count")),
+					int(g_s.get("draw_usec")),
+					int(g_s.get("draw_call_count")),
+					int(b_s.get("static_draw_count")),
+					int(b_s.get("draw_usec")),
+					int(b_s.get("draw_call_count")),
+					int(sky_s.get("dynamic_draw_count")),
+					int(ag_s.get("dynamic_draw_count")),
+					int(tp_s.get("dynamic_draw_count")),
+					int(cv_s.get("parent_draw_count")),
+					int(cv_s.get("parent_draw_usec")),
+					int(os_s.get("static_draw_count")),
+					int(sky_s.get("draw_usec")),
+					int(ag_s.get("draw_usec")),
+					int(tp_s.get("draw_usec")),
+					int(g_s.get("static_redraw_requests")),
+					int(b_s.get("static_redraw_requests")),
+					int(os_s.get("static_redraw_requests")),
+					_frame,
+				])
 		_save_shot("23_city_map_2022_future.png")
 		print("[PASS] Captured all 23 real OpenGL V2 5-Hub screenshots cleanly.")
 		quit(0)
