@@ -38,6 +38,7 @@ var _btn_talent: Button = null
 var _btn_stocks: Button = null
 var _btn_rivalry: Button = null
 var _btn_newspaper: Button = null
+var _dot_market: PanelContainer = null
 var _dot_talent: PanelContainer = null
 var _dot_rivalry: PanelContainer = null
 var _dot_newspaper: PanelContainer = null
@@ -748,6 +749,7 @@ func _build_game_layer() -> void:
 	_btn_market.add_theme_font_size_override("font_size", 13)
 	_btn_market.add_theme_constant_override("h_separation", 5)
 	_btn_market.tooltip_text = "中关村卖场与代理签约大厅：签约时代代理产品、在售货架、广宣与招标大单 (快捷键 3)"
+	_dot_market = UiWidgets.attach_hud_badge_dot(_btn_market, ThemeFactory.COL_RED)
 	_btn_market.pressed.connect(func() -> void: _open_ui_panel("market"))
 	swh.add_child(_btn_market)
 
@@ -965,6 +967,7 @@ func _build_game_layer() -> void:
 	)
 	_panels.panel_closed.connect(func() -> void:
 		_city_view.set_selected_landmark(-1)
+		_reposition_toast()
 		_refresh_hub_pills()
 		_refresh_guide_card()
 	)
@@ -1067,16 +1070,24 @@ func _build_toast() -> void:
 	t_wrap.add_child(_toast_panel)
 
 
+func _reposition_toast() -> void:
+	if _toast_panel == null:
+		return
+	var wrap: Control = _toast_panel.get_parent() as Control
+	if wrap == null:
+		return
+	var in_modal: bool = _panels != null and _panels.visible
+	# 弹窗内停靠顶部 12px；弹窗外严禁压盖主 HUD（74px 起），若喜讯横幅可见则顺移至 184px 杜绝叠字
+	var top_y: float = 12.0 if in_modal else (184.0 if (_banner_panel != null and _banner_panel.visible) else 74.0)
+	wrap.offset_top = top_y
+	wrap.offset_bottom = top_y + 40.0
+
+
 func _show_toast(msg: String) -> void:
 	if msg.strip_edges().is_empty():
 		return
-	var wrap: Control = _toast_panel.get_parent() as Control
 	var in_modal: bool = _panels != null and _panels.visible
-	if wrap != null:
-		# 弹窗外与起步引导条共享 74px 安全槽位（互斥显示），彻底杜绝三层竖向堆叠遮挡天际线
-		var top_y: float = 12.0 if in_modal else (152.0 if (_banner_panel != null and _banner_panel.visible) else 74.0)
-		wrap.offset_top = top_y
-		wrap.offset_bottom = top_y + 40.0
+	_reposition_toast()
 	if not in_modal and _guide_card != null:
 		_guide_card.visible = false
 	_toast_lbl.text = msg
@@ -1164,7 +1175,10 @@ func _on_start_new_game() -> void:
 	_guide_first_pulse_done = false
 	_hof_recorded_for_run = false
 	_enter_game()
-	_show_toast("欢迎来到 1984 中关村！跟着上方创业引导快速迈出第一步。")
+	if _toast_panel != null:
+		_toast_panel.visible = false
+		_toast_timer = 0.0
+	_refresh_guide_card()
 
 
 func _on_load_game() -> void:
@@ -1204,6 +1218,7 @@ func _switch_main_view(v: String) -> void:
 	_office_view.visible = (v == "office")
 	if _guide_wrap != null:
 		_guide_wrap.anchor_right = 1.0
+	_reposition_toast()
 	_refresh_hub_pills()
 	var target_ctrl: Control = _city_view if v == "city" else _office_view
 	target_ctrl.modulate.a = 0.0
@@ -1458,6 +1473,27 @@ func _sync_all_views() -> void:
 			_btn_rivalry.text = "商战外交"
 	if _btn_newspaper != null:
 		_btn_newspaper.text = "中关村商报"
+	if _dot_market != null:
+		var has_stockout: bool = false
+		for ag_ck in state.agencies:
+			if int(ag_ck.get("stock", 0)) <= 0:
+				has_stockout = true
+				break
+		if not has_stockout:
+			for op_ck in state.own_products:
+				if int(op_ck.get("stock", 0)) <= 0:
+					has_stockout = true
+					break
+		var need_mkt_attn: bool = has_stockout or (not state.pending_orders.is_empty()) or state.last_store_overflow_pct > 0
+		_dot_market.visible = need_mkt_attn
+		if has_stockout:
+			_btn_market.tooltip_text = "【断货提醒】有在售商品库存归零，请尽快补货！ (快捷键 3)"
+		elif state.last_store_overflow_pct > 0:
+			_btn_market.tooltip_text = "【客流溢出 +%d%%】卖场吞吐饱和，建议前往地图扩建卖场！ (快捷键 3)" % state.last_store_overflow_pct
+		elif not state.pending_orders.is_empty():
+			_btn_market.tooltip_text = "有 %d 笔待履约机构大单，点击交付回款！ (快捷键 3)" % state.pending_orders.size()
+		else:
+			_btn_market.tooltip_text = "中关村卖场与代理签约大厅：签约时代代理产品、在售货架、广宣与招标大单 (快捷键 3)"
 	if _dot_newspaper != null:
 		_dot_newspaper.visible = state.newspaper_unread
 	if _dot_talent != null:

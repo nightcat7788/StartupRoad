@@ -367,13 +367,16 @@ func _build_staff_dock_and_popover() -> void:
 
 	# 选中员工时在头像环正上方弹出的「情境调岗/交谈浮卡」（平时完全收起，还实景以纯粹！）
 	_staff_popover = PanelContainer.new()
-	_staff_popover.anchor_left = 0.0
-	_staff_popover.anchor_top = 1.0
-	_staff_popover.anchor_bottom = 1.0
-	_staff_popover.offset_left = 14.0
-	_staff_popover.offset_top = -346.0
-	_staff_popover.offset_bottom = -186.0
-	_staff_popover.custom_minimum_size = Vector2(292, 0)
+	# 锚定在右上空域（避开左下协作区与人物气泡、且与左上总部徽章对称）
+	_staff_popover.anchor_left = 1.0
+	_staff_popover.anchor_right = 1.0
+	_staff_popover.anchor_top = 0.0
+	_staff_popover.anchor_bottom = 0.0
+	_staff_popover.offset_left = -312.0
+	_staff_popover.offset_right = -14.0
+	_staff_popover.offset_top = 82.0
+	_staff_popover.offset_bottom = 242.0
+	_staff_popover.custom_minimum_size = Vector2(298, 0)
 	_staff_popover.visible = false
 	_staff_popover.add_theme_stylebox_override("panel", _make_glass_box(14, ThemeFactory.COL_GOLD_LIGHT, 13, 11, 0.95))
 	add_child(_staff_popover)

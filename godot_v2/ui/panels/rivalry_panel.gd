@@ -322,7 +322,7 @@ static func _render_ma_tab(
 			mv.add_child(UiWidgets.make_label(
 				"掌门：%s · 收购总价 %s（基准估值 %s）" % [
 					String(pv.get("ceo_name", "掌门")),
-					ThemeFactory.fmt_money(price),
+					ThemeFactory.fmt_compact_money(price),
 					ThemeFactory.fmt_compact_money(int(pv.get("valuation", price))),
 				],
 				12, ThemeFactory.COL_TEXT_SUB, true
@@ -331,7 +331,7 @@ static func _render_ma_tab(
 			var site_names: PackedStringArray = PackedStringArray()
 			for sp in pv.get("sites", []):
 				site_names.append(String(sp.get("name", "写字楼")))
-			var site_txt: String = "、".join(site_names) if not site_names.is_empty() else "无空余可接收地标"
+			var site_txt: String = "、".join(site_names) if not site_names.is_empty() else "对方暂无可移交地标"
 
 			var leg_names: PackedStringArray = PackedStringArray()
 			for lg in pv.get("legends", []):

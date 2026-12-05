@@ -21,7 +21,7 @@ static func steps(state: GameState) -> Array:
 		},
 		{
 			"key": "agency",
-			"done": state.agencies.size() >= 1,
+			"done": state.agencies.size() >= 1 or state.own_products.size() >= 1 or state.total_revenue > 0,
 			"label": "去卖场签约首款 1984 代理爆款",
 			"why": "代理是低风险现金流：先卖别人的货攒第一桶金",
 			"then": "解锁月度回款；招标订单开始出现",

@@ -19,32 +19,7 @@ static func render_hall_of_fame(
 		if _is_unlocked(unlocked_map, aid):
 			unlocked_cnt += 1
 
-	# 顶部深海蓝金荣耀摘要横幅
-	var hero: PanelContainer = PanelContainer.new()
-	var hero_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#111E36"), ThemeFactory.COL_HUD_GOLD_BORDER, 14, 1, 18, 12, 6)
-	hero_sb.border_width_bottom = 2
-	hero.add_theme_stylebox_override("panel", hero_sb)
-	body.add_child(hero)
-
-	var hhb: HBoxContainer = HBoxContainer.new()
-	hhb.add_theme_constant_override("separation", 14)
-	hero.add_child(hhb)
-
-	var htv: VBoxContainer = VBoxContainer.new()
-	htv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	htv.add_theme_constant_override("separation", 3)
-	hhb.add_child(htv)
-	htv.add_child(UiWidgets.make_label("中关村创业名人堂 · 跨局成就与荣耀殿堂", 18, Color("#FFF9E8"), true))
-	htv.add_child(UiWidgets.make_label("永久镌刻历代中关村创业战绩与 16 项商业里程碑成就，跨存档自动累计传承", 12, ThemeFactory.COL_HUD_MUTED))
-
-	var badges_h: HBoxContainer = HBoxContainer.new()
-	badges_h.add_theme_constant_override("separation", 8)
-	badges_h.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	hhb.add_child(badges_h)
-	badges_h.add_child(UiWidgets.make_badge("成就 %d / %d" % [unlocked_cnt, total_ach], ThemeFactory.COL_GOLD, Color.WHITE))
-	badges_h.add_child(UiWidgets.make_badge("荣耀榜 %d / 10" % hof_runs.size(), Color("#1E3A5F"), ThemeFactory.COL_GOLD_LIGHT))
-
-	# 统一圆角槽底双页签
+	# 统一圆角槽底双页签（外层模态标题已展示名人堂主副标题，此处不重复叠双层深色横幅）
 	var tab_bar: PanelContainer = PanelContainer.new()
 	tab_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_BORDER_LIGHT, 20, 1, 6, 4))
 	body.add_child(tab_bar)

@@ -37,12 +37,12 @@ static func render(
 	var lab_lvl: int = EstateSim.facility_level(state, "lab")
 	var fac_b: Dictionary = EstateSim.facility_bonuses(state)
 	var fac_bar: PanelContainer = PanelContainer.new()
-	fac_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY.lightened(0.42), 10, 1, 12, 7))
+	fac_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY.lightened(0.42), 9, 1, 10, 4))
 	body.add_child(fac_bar)
 	var fhb: HBoxContainer = HBoxContainer.new()
-	fhb.add_theme_constant_override("separation", 10)
+	fhb.add_theme_constant_override("separation", 8)
 	fac_bar.add_child(fhb)
-	var fac_info_txt: String = "研发室设施 Lv.%d/3 · 当前加成：研发速度 +%d%% · 自研品质 +%d" % [
+	var fac_info_txt: String = "研发室设施 Lv.%d/3 · 速度 +%d%% · 品质 +%d" % [
 		lab_lvl,
 		int(round(float(fac_b.get("rd_speed_bonus", 0.0)) * 100.0)),
 		int(fac_b.get("rd_quality_bonus", 0)),
@@ -51,7 +51,7 @@ static func render(
 	fl_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fhb.add_child(fl_info)
 	var b_fac: Button = Button.new()
-	b_fac.custom_minimum_size = Vector2(180, 28)
+	b_fac.custom_minimum_size = Vector2(170, 24)
 	if lab_lvl >= 3:
 		b_fac.text = "研发设施已满级 Lv.3"
 		b_fac.disabled = true
@@ -116,23 +116,24 @@ static func render(
 	var craft: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GREEN, ThemeFactory.COL_SURFACE)
 	body.add_child(craft)
 	var cv: VBoxContainer = VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 5)
+	cv.add_theme_constant_override("separation", 4)
 	craft.add_child(cv)
-	cv.add_child(UiWidgets.make_section_header("新产品立项工坊（当前年代已解锁 %d / %d 大软硬件赛道）" % [avail_cats.size(), data.categories.size()], "先选择赛道，再指派项目主程并调配三项研发权重（合计 10 点），越贴近市场权重则上市品质越高"))
+	cv.add_child(UiWidgets.make_label("新产品立项工坊（已解锁 %d / %d 赛道 · 选赛道 → 指派主程 → 调配三轴权重）" % [avail_cats.size(), data.categories.size()], 13, ThemeFactory.COL_TEXT, true))
 
 	var flow: HFlowContainer = HFlowContainer.new()
 	flow.add_theme_constant_override("h_separation", 6)
-	flow.add_theme_constant_override("v_separation", 6)
+	flow.add_theme_constant_override("v_separation", 4)
 	cv.add_child(flow)
 
 	for c in avail_cats:
 		var cid: int = int(c["id"])
 		var cb: Button = Button.new()
 		cb.text = String(c["name"])
+		cb.custom_minimum_size = Vector2(0, 26)
 		if selected_cat == cid:
-			ThemeFactory.style_accent_button(cb, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
+			ThemeFactory.style_accent_button(cb, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER, Color.WHITE, 8)
 		else:
-			ThemeFactory.style_ghost_button(cb, ThemeFactory.COL_PRIMARY)
+			ThemeFactory.style_ghost_button(cb, ThemeFactory.COL_PRIMARY, 8)
 		cb.pressed.connect(func() -> void: on_select_cat.call(cid))
 		flow.add_child(cb)
 
@@ -141,37 +142,37 @@ static func render(
 	if not sel_cat.is_empty():
 		var sel_cid: int = int(sel_cat["id"])
 		var dims: Array = sel_cat.get("dims", [])
-		var stat_bar_row: HBoxContainer = HBoxContainer.new()
-		stat_bar_row.add_theme_constant_override("separation", 10)
-		cv.add_child(stat_bar_row)
-		stat_bar_row.add_child(UiWidgets.make_product_thumb(sel_cid, 56, ThemeFactory.COL_PRIMARY_SOFT))
-		stat_bar_row.add_child(UiWidgets.make_kpi_tile("立项预算", ThemeFactory.fmt_money(int(sel_cat["dev_cost"])), ThemeFactory.COL_AMBER_HOVER))
-		stat_bar_row.add_child(UiWidgets.make_kpi_tile("预计周期", "%d 个月" % int(sel_cat["dev_months"]), ThemeFactory.COL_TEXT))
-		stat_bar_row.add_child(UiWidgets.make_kpi_tile("基准定价", "¥%d" % int(sel_cat["base_unit_price"]), ThemeFactory.COL_GREEN_DARK))
 		var mkt_ci: Dictionary = MarketSim.category_market_info(state, data, sel_cid)
-		stat_bar_row.add_child(UiWidgets.make_kpi_tile("全国实时容量", "%d 套 · %s" % [int(mkt_ci["capacity"]), String(mkt_ci["badge"])], ThemeFactory.COL_PRIMARY))
-
-		# V2/V3 代际底蕴与换机潮预览徽章
 		var pred: Dictionary = OperationsSim.predecessor_preview(state, sel_cid)
 		var has_pred: bool = bool(pred.get("has_predecessor", false))
-		var pred_bar: PanelContainer = PanelContainer.new()
-		pred_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(
-			ThemeFactory.COL_AMBER_SOFT if has_pred else ThemeFactory.COL_SURFACE_ALT,
-			ThemeFactory.COL_AMBER if has_pred else ThemeFactory.COL_BORDER_LIGHT,
-			9, 1, 10, 5
-		))
-		cv.add_child(pred_bar)
-		var phb: HBoxContainer = HBoxContainer.new()
-		phb.add_theme_constant_override("separation", 8)
-		pred_bar.add_child(phb)
-		phb.add_child(UiWidgets.make_badge(
+
+		# 紧凑单行赛道指标 + 代际底蕴预览（确保 1366x768 下立项 CTA 完整露出首屏）
+		var stat_bar_row: HBoxContainer = HBoxContainer.new()
+		stat_bar_row.add_theme_constant_override("separation", 8)
+		cv.add_child(stat_bar_row)
+		stat_bar_row.add_child(UiWidgets.make_product_thumb(sel_cid, 44, ThemeFactory.COL_PRIMARY_SOFT))
+		var meta_v: VBoxContainer = VBoxContainer.new()
+		meta_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		meta_v.add_theme_constant_override("separation", 3)
+		stat_bar_row.add_child(meta_v)
+		var meta_top: HBoxContainer = HBoxContainer.new()
+		meta_top.add_theme_constant_override("separation", 8)
+		meta_v.add_child(meta_top)
+		meta_top.add_child(UiWidgets.make_badge("预算 %s" % ThemeFactory.fmt_compact_money(int(sel_cat["dev_cost"])), ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
+		meta_top.add_child(UiWidgets.make_badge("周期 %d月" % int(sel_cat["dev_months"]), ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_TEXT))
+		meta_top.add_child(UiWidgets.make_badge("基准 ¥%d" % int(sel_cat["base_unit_price"]), ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
+		meta_top.add_child(UiWidgets.make_badge("容量 %d · %s" % [int(mkt_ci["capacity"]), String(mkt_ci["badge"])], ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY))
+		var meta_bot: HBoxContainer = HBoxContainer.new()
+		meta_bot.add_theme_constant_override("separation", 6)
+		meta_v.add_child(meta_bot)
+		meta_bot.add_child(UiWidgets.make_badge(
 			"代际迭代 V%d" % int(pred.get("next_version", 1)) if has_pred else "初代 V1.0",
 			ThemeFactory.COL_AMBER_HOVER if has_pred else ThemeFactory.COL_PRIMARY,
 			Color.WHITE
 		))
-		var pred_lbl: Label = UiWidgets.make_label(String(pred.get("badge", "初代全新立项（V1.0）")), 12, ThemeFactory.COL_TEXT if has_pred else ThemeFactory.COL_MUTED, has_pred)
+		var pred_lbl: Label = UiWidgets.make_label(String(pred.get("badge", "初代全新立项（V1.0）")), 11, ThemeFactory.COL_TEXT if has_pred else ThemeFactory.COL_MUTED, has_pred)
 		pred_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		phb.add_child(pred_lbl)
+		meta_bot.add_child(pred_lbl)
 
 		# 3 项可调研发侧重行 + 右侧实时三轴雷达图
 		var dim_cols: Array = [ThemeFactory.COL_PRIMARY, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_PURPLE]
@@ -179,12 +180,12 @@ static func render(
 		var radar_names: Array = []
 		var radar_targets: Array = []
 		var rd_split: HBoxContainer = HBoxContainer.new()
-		rd_split.add_theme_constant_override("separation", 14)
+		rd_split.add_theme_constant_override("separation", 12)
 		cv.add_child(rd_split)
 		var sliders_v: VBoxContainer = VBoxContainer.new()
 		sliders_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sliders_v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		sliders_v.add_theme_constant_override("separation", 5)
+		sliders_v.add_theme_constant_override("separation", 3)
 		rd_split.add_child(sliders_v)
 
 		for i in range(mini(3, dims.size())):
@@ -196,19 +197,19 @@ static func render(
 			radar_targets.append(mw)
 
 			var dr: HBoxContainer = HBoxContainer.new()
-			dr.add_theme_constant_override("separation", 10)
+			dr.add_theme_constant_override("separation", 8)
 			sliders_v.add_child(dr)
-			var dl: Label = UiWidgets.make_label("%s（市场权重 %d）" % [String(d_it["name"]), mw], 13, ThemeFactory.COL_TEXT, true)
-			dl.custom_minimum_size = Vector2(182, 0)
+			var dl: Label = UiWidgets.make_label("%s（市场权重 %d）" % [String(d_it["name"]), mw], 12, ThemeFactory.COL_TEXT, true)
+			dl.custom_minimum_size = Vector2(168, 0)
 			dr.add_child(dl)
 
 			var b_m: Button = Button.new()
 			b_m.text = "−"
-			b_m.custom_minimum_size = Vector2(34, 28)
-			b_m.add_theme_font_size_override("font_size", 16)
+			b_m.custom_minimum_size = Vector2(30, 24)
+			b_m.add_theme_font_size_override("font_size", 15)
 			b_m.add_theme_font_override("font", ThemeFactory.get_bold_font())
-			b_m.add_theme_stylebox_override("normal", ThemeFactory.make_bevel_box(ThemeFactory.COL_SURFACE, ThemeFactory.COL_BORDER, 8, 2, 6, 2, 1))
-			b_m.add_theme_stylebox_override("hover", ThemeFactory.make_bevel_box(ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY, 8, 2, 6, 2, 2))
+			b_m.add_theme_stylebox_override("normal", ThemeFactory.make_bevel_box(ThemeFactory.COL_SURFACE, ThemeFactory.COL_BORDER, 7, 2, 4, 1, 1))
+			b_m.add_theme_stylebox_override("hover", ThemeFactory.make_bevel_box(ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY, 7, 2, 4, 1, 2))
 			b_m.add_theme_color_override("font_color", ThemeFactory.COL_TEXT)
 			b_m.disabled = my_f <= 1
 			var di: int = i
@@ -220,28 +221,29 @@ static func render(
 			bar.value = float(my_f)
 			bar.show_percentage = false
 			bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			bar.custom_minimum_size = Vector2(0, 14)
+			bar.custom_minimum_size = Vector2(0, 12)
 			bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			bar.add_theme_stylebox_override("fill", ThemeFactory.make_box(dim_cols[i], Color(0, 0, 0, 0), 6, 0, 0, 0))
+			bar.add_theme_stylebox_override("fill", ThemeFactory.make_box(dim_cols[i], Color(0, 0, 0, 0), 5, 0, 0, 0))
 			dr.add_child(bar)
 
 			var b_p: Button = Button.new()
 			b_p.text = "+"
-			b_p.custom_minimum_size = Vector2(34, 28)
-			b_p.add_theme_font_size_override("font_size", 16)
+			b_p.custom_minimum_size = Vector2(30, 24)
+			b_p.add_theme_font_size_override("font_size", 15)
 			b_p.add_theme_font_override("font", ThemeFactory.get_bold_font())
-			b_p.add_theme_stylebox_override("normal", ThemeFactory.make_bevel_box(ThemeFactory.COL_SURFACE, ThemeFactory.COL_BORDER, 8, 2, 6, 2, 1))
-			b_p.add_theme_stylebox_override("hover", ThemeFactory.make_bevel_box(ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY, 8, 2, 6, 2, 2))
+			b_p.add_theme_stylebox_override("normal", ThemeFactory.make_bevel_box(ThemeFactory.COL_SURFACE, ThemeFactory.COL_BORDER, 7, 2, 4, 1, 1))
+			b_p.add_theme_stylebox_override("hover", ThemeFactory.make_bevel_box(ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY, 7, 2, 4, 1, 2))
 			b_p.add_theme_color_override("font_color", ThemeFactory.COL_TEXT)
 			b_p.disabled = my_f >= 8
 			b_p.pressed.connect(func() -> void: on_adjust_focus.call(di, 1))
 			dr.add_child(b_p)
 
-			var vl: Label = UiWidgets.make_label("权重 %d / 8（合计 10）" % my_f, 12, dim_cols[i], true)
-			vl.custom_minimum_size = Vector2(118, 0)
+			var vl: Label = UiWidgets.make_label("权重 %d / 8（合计 10）" % my_f, 11, dim_cols[i], true)
+			vl.custom_minimum_size = Vector2(114, 0)
 			dr.add_child(vl)
 
 		var radar: UiWidgets.SpecRadarChart = UiWidgets.SpecRadarChart.new(radar_names, radar_targets, focus_alloc)
+		radar.custom_minimum_size = Vector2(160, 112)
 		rd_split.add_child(radar)
 
 		var grade_s: String = "S 级 · 完美契合市场需求" if diff_sum == 0 else ("A 级 · 精准切入" if diff_sum <= 2 else "B 级 · 偏离主流卖点")

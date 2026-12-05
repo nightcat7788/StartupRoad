@@ -66,7 +66,14 @@ static func staff_archetype(member: Dictionary) -> String:
 		return "ambitious_star"
 	if tech >= 82 and tech >= biz + 8:
 		return "tech_purist"
-	if loy >= 88 or bool(member.get("is_generic", false)):
+	if bool(member.get("is_generic", false)):
+		var g_mod: int = absi(int(member.get("id", 0))) % 3
+		if g_mod == 0:
+			return "loyal_veteran"
+		if g_mod == 1:
+			return "tech_purist"
+		return "profit_driven"
+	if loy >= 88:
 		return "loyal_veteran"
 	return "profit_driven"
 

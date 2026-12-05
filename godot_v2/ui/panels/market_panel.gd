@@ -467,11 +467,11 @@ static func _render_catalog_tab(
 		p_top.add_child(UiWidgets.make_label("进 ¥%d → 售 ¥%d" % [c_pr, r_pr], 12, ThemeFactory.COL_TEXT, true))
 		p_top.add_child(UiWidgets.make_badge("毛利 +%s/台" % ThemeFactory.fmt_compact_money(margin_u), ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
 		var sign_fee: int = int(p["sign_fee"])
-		price_col.add_child(UiWidgets.make_label("代理签约费 %s" % ThemeFactory.fmt_compact_money(sign_fee), 11, ThemeFactory.COL_MUTED))
 		var init_qty: int = 15 if state.cash < 45000 else 30
 		var need_cash: int = sign_fee + c_pr * init_qty
+		price_col.add_child(UiWidgets.make_label("签约费 %s · 含首进共需 %s" % [ThemeFactory.fmt_compact_money(sign_fee), ThemeFactory.fmt_compact_money(need_cash)], 11, ThemeFactory.COL_RED_DARK if (not signed and state.cash < need_cash) else ThemeFactory.COL_MUTED))
 		var btn: Button = Button.new()
-		btn.text = "已代理" if signed else "签约+首进%d台" % init_qty
+		btn.text = "已代理" if signed else ("现金不足(需%s)" % ThemeFactory.fmt_compact_money(need_cash) if state.cash < need_cash else "签约+首进%d台" % init_qty)
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		on_guide_pulse.call(btn, "sign_agency")
 		if signed:

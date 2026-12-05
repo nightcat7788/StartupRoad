@@ -1775,9 +1775,11 @@ func _draw_street_lamp_glows() -> void:
 	var night: float = owner_view.get_night_intensity()
 	if night < 0.04:
 		return
+	var view_sz: Vector2 = owner_view.size
+	# 柔和午夜冷色氛围幕布（动态顶层绘制，既让地面/建筑融入夜色烘托路灯暖光，又保持静态层 0 重绘）
+	draw_rect(Rect2(Vector2.ZERO, view_sz), Color(0.03, 0.07, 0.16, 0.28 * night), true)
 	var bldg_off: Vector2 = owner_view._layer_local_origin()
 	var sc: float = owner_view.cam_zoom
-	var view_sz: Vector2 = owner_view.size
 	var r_outer: float = GameFeelConfig.LAMP_GLOW_RADIUS_OUTER * sc
 	var r_inner: float = GameFeelConfig.LAMP_GLOW_RADIUS_INNER * sc
 	var a_outer: float = GameFeelConfig.LAMP_GLOW_ALPHA_MAX * 0.45 * night

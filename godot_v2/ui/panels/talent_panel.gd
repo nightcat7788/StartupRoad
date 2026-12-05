@@ -24,7 +24,7 @@ static func render(
 	krow.add_child(UiWidgets.make_kpi_tile("团队规模", "%d / %d 工位" % [state.staff.size(), EstateSim.total_staff_capacity(state)], ThemeFactory.COL_PRIMARY))
 	krow.add_child(UiWidgets.make_kpi_tile("月度总薪资", ThemeFactory.fmt_money(TalentSim.total_monthly_payroll(state)), ThemeFactory.COL_AMBER_HOVER))
 	krow.add_child(UiWidgets.make_kpi_tile("研发 / 销售", "%d 人 / %d 人" % [int(TalentSim.room_power(state, "lab")["count"]), int(TalentSim.room_power(state, "sales")["count"])], ThemeFactory.COL_GREEN_DARK))
-	krow.add_child(UiWidgets.make_kpi_tile("管理降本 (%d人)" % int(mgmt_b.get("count", 0)), "管理降本 -%d%%" % int(round(float(mgmt_b.get("cost_discount", 0.0)) * 100.0)), ThemeFactory.COL_PURPLE))
+	krow.add_child(UiWidgets.make_kpi_tile("管理降本 (%d人)" % int(mgmt_b.get("count", 0)), "-%d%%" % int(round(float(mgmt_b.get("cost_discount", 0.0)) * 100.0)), ThemeFactory.COL_PURPLE))
 
 	# 管理部设施升级条（Lv.0..3）
 	var mgmt_lvl: int = EstateSim.facility_level(state, "mgmt")
@@ -278,7 +278,8 @@ static func _build_talent_card(
 		else:
 			var full_seats: bool = state.staff.size() >= EstateSim.total_staff_capacity(state)
 			var b_lab: Button = Button.new()
-			b_lab.text = "%s研发 (%s)" % [verb_s, ThemeFactory.fmt_compact_money(fee)]
+			b_lab.text = "%s研发" % verb_s
+			b_lab.tooltip_text = "%s至研发实验室（需 %s）" % [verb_s, ThemeFactory.fmt_compact_money(fee)]
 			b_lab.custom_minimum_size = Vector2(0, 30)
 			ThemeFactory.style_accent_button(b_lab, ThemeFactory.COL_AMBER_HOVER if not is_free else ThemeFactory.COL_PRIMARY, ThemeFactory.COL_AMBER if not is_free else ThemeFactory.COL_PRIMARY_HOVER)
 			UiWidgets.apply_affordability(b_lab, state.cash, fee, full_seats)

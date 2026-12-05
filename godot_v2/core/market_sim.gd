@@ -218,7 +218,7 @@ static func catalog_trend_tag(state: GameState, data: DataLoader, p: Dictionary)
 		return {"code": "fading", "label": "⏳ 临近退潮", "color": "#C98528"}
 	var cat_info: Dictionary = category_market_info(state, data, int(src.get("category_id", 0)))
 	var cat_mult: float = float(cat_info.get("mult", 1.0))
-	if (state.turn_index - rel) <= 12 and cat_mult >= 1.10:
+	if (state.turn_index - rel) <= 12 and (cat_mult >= 1.10 or int(src.get("quality", 0)) >= 30):
 		return {"code": "hotspot", "label": "🔥 时代风口", "color": "#D94A38"}
 	return {"code": "steady", "label": "稳健在售", "color": "#4C7A67"}
 
