@@ -12,6 +12,8 @@ const EDITION_TAGS_MODERN: Array = ["专业版", "旗舰版", "企业版", "云�
 static func active_rivals(state: GameState) -> Array:
 	var out: Array = []
 	for rv in state.rivals:
+		if state.acquired_rival_ids.has(str(int(rv.get("id", -1)))):
+			continue
 		if int(rv.get("found_year", 1984)) <= state.year:
 			out.append(rv)
 	return out
@@ -177,9 +179,11 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 	for rv in active_rvs:
 		rival_by_id[int(rv["id"])] = rv
 
-	# 1. 结算所有在售 AI 竞品的月度出货、营收与生命周期淘汰
+	# 1. 结算所有在售 AI 竞品的月度出货、营收与生命周期淘汰（自动剔除已被并购友商的产品）
 	var kept_prods: Array = []
 	for rp in state.rival_products:
+		if state.acquired_rival_ids.has(str(int(rp.get("rival_id", -1)))):
+			continue
 		rp["age_months"] = int(rp.get("age_months", 0)) + 1
 		var age: int = int(rp["age_months"])
 		var qual: int = int(rp.get("quality", 62))
@@ -269,6 +273,10 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 			})
 
 
+static func generate_monthly_newspaper(state: GameState, data: DataLoader, mkt: Dictionary, events: Array) -> Dictionary:
+	return publish_monthly_newspaper(state, data, mkt, events)
+
+
 static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: Dictionary, events: Array) -> Dictionary:
 	var issue_no: int = state.turn_index + 1
 	var headline: String = ""
@@ -294,9 +302,15 @@ static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: D
 		elif et == "era_event" and headline.is_empty():
 			headline = "时代风口：%s" % ttl
 			lead_story = txt
-		elif et == "research_completed" and headline.is_empty():
-			headline = "%s 重磅自研新品震撼上市！" % state.company_name
+		elif et == "district_hotspot" and headline.is_empty():
+			headline = "中关村商圈风口迁移：%s" % ttl
 			lead_story = txt
+		elif et == "research_completed" and headline.is_empty():
+			var lead_nm: String = String(ev.get("lead_name", ""))
+			headline = "%s 重磅自研新品震撼上市！" % state.company_name
+			lead_story = ("%s 主程 %s 接受本报专访表示：“咱们把核心指标全打磨到极致，就是要在中关村靠真功夫说话！”" % [txt, lead_nm]) if not lead_nm.is_empty() else txt
+		elif et == "staff_left":
+			rival_news.append("%s：%s（中关村同行议论纷纷，人才争夺战愈演愈烈）" % [ttl, txt])
 		elif et in ["rival_launch", "rival_site", "rival_news", "landmark_opened", "rival_founded", "talent_arrived"]:
 			rival_news.append("%s：%s" % [ttl, txt])
 			if et == "rival_launch" and featured_launch.is_empty():
@@ -328,14 +342,25 @@ static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: D
 			headline = "1984 电子一条街启航：%s 挂牌中关村！" % state.company_name
 			lead_story = "随着国家信息技术浪潮初起，海淀中关村首批 %d 家创业企业相继挂牌。本报将每月追踪新品上市、新地标竣工与时代风云。" % (active_cnt + 1)
 		elif rev >= 150000:
+			var star_mgr_name: String = ""
+			for s_m in state.owned_sites:
+				var mgr_d: Dictionary = EstateSim.get_site_manager(state, s_m)
+				if not mgr_d.is_empty():
+					star_mgr_name = String(mgr_d.get("name", ""))
+					break
 			headline = "%s 单月大卖 %s，领跑中关村核心商圈" % [state.company_name, ThemeFactory.fmt_compact_money(rev)]
-			lead_story = "据本报渠道监测，%s 本月共交付 %d 台/套产品，行业声望攀升至 %d，成为中关村最受瞩目的科技新星。" % [state.company_name, int(mkt.get("units", 0)), state.reputation]
+			var mgr_quote: String = " 门店王牌店长 %s 笑道：“海淀客流一波接一波，咱货架都快不够摆了！”" % star_mgr_name if not star_mgr_name.is_empty() else ""
+			lead_story = "据本报渠道监测，%s 本月共交付 %d 台/套产品，行业声望攀升至 %d，成为中关村最受瞩目的科技新星。%s" % [state.company_name, int(mkt.get("units", 0)), state.reputation, mgr_quote]
 		elif not featured_site.is_empty():
-			headline = "%s 重金抢滩【%s】，中关村写字楼再起争夺战" % [String(featured_site.get("rival_name", "头部友商")), String(featured_site.get("landmark_name", "核心地标"))]
-			lead_story = String(featured_site.get("text", ""))
+			var rv_nm_s: String = String(featured_site.get("rival_name", "头部友商"))
+			var ceo_s: String = _ceo_name_for_company(state, rv_nm_s)
+			headline = "%s 重金抢滩【%s】，中关村写字楼再起争夺战" % [rv_nm_s, String(featured_site.get("landmark_name", "核心地标"))]
+			lead_story = "%s %s 放话：“占住黄金地段，就占住了未来五年的中关村流量入口。”" % [String(featured_site.get("text", "")), ceo_s]
 		elif not featured_launch.is_empty():
-			headline = "%s 发布《%s》，正面角逐%s赛道" % [String(featured_launch.get("rival_name", "友商")), String(featured_launch.get("product_name", "新品")), String(featured_launch.get("category_name", "科技"))]
-			lead_story = String(featured_launch.get("text", ""))
+			var rv_nm_l: String = String(featured_launch.get("rival_name", "友商"))
+			var ceo_l: String = _ceo_name_for_company(state, rv_nm_l)
+			headline = "%s 发布《%s》，正面角逐%s赛道" % [rv_nm_l, String(featured_launch.get("product_name", "新品")), String(featured_launch.get("category_name", "科技"))]
+			lead_story = "%s %s 对本报直言：“技术迭代不等人，这一代新品我们势在必得！”" % [String(featured_launch.get("text", "")), ceo_l]
 		elif not stock_rows_pre.is_empty() and float(stock_rows_pre[0]["change_pct"]) >= 7.5:
 			var star: Dictionary = stock_rows_pre[0]
 			headline = "科创板焦点：%s 单月飙涨 +%.1f%% 引爆市场人气" % [String(star["name"]), float(star["change_pct"])]
@@ -438,6 +463,13 @@ static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: D
 		state.newspapers.resize(24)
 	state.newspaper_unread = true
 	return edition
+
+
+static func _ceo_name_for_company(state: GameState, company_name: String) -> String:
+	for rv in state.rivals:
+		if String(rv.get("name", "")) == company_name:
+			return NpcEventSim.rival_ceo_name(rv)
+	return NpcEventSim.rival_ceo_name({"id": absi(company_name.hash()) % 30, "name": company_name})
 
 
 static func _pick_rival_category(rv: Dictionary, avail_cats: Array, rng: RandomNumberGenerator, turn_idx: int = 0) -> Dictionary:

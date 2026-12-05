@@ -146,7 +146,9 @@ static func portfolio_unrealized_pnl(state: GameState) -> int:
 
 static func max_bank_credit(state: GameState, data: DataLoader) -> int:
 	var nw: int = maxi(50000, state.net_worth(data))
-	var limit: int = clampi(int(round(float(nw) * 0.45)) + state.reputation * 2500, 100000, 15000000)
+	var base_limit: float = float(clampi(int(round(float(nw) * 0.45)) + state.reputation * 2500, 100000, 15000000))
+	var credit_mult: float = 1.0 + float(TalentSim.mgmt_bonus_summary(state).get("credit_bonus", 0.0)) + float(EstateSim.district_bonus_summary(state, data).get("office_credit_bonus", 0.0))
+	var limit: int = clampi(int(round(base_limit * credit_mult)), 100000, 20000000)
 	return maxi(0, limit - state.debt)
 
 

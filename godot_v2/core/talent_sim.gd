@@ -10,6 +10,11 @@ const POACH_MIN_REP: int = 20
 const POACH_SALARY_MULT: int = 8
 
 
+static func effective_poach_min_rep(state: GameState) -> int:
+	var disc: int = int(EstateSim.office_tier_bonuses(state).get("poach_rep_discount", 0))
+	return maxi(8, POACH_MIN_REP - disc)
+
+
 static func _decorate_candidate(state: GameState, t: Dictionary) -> Dictionary:
 	var tid: int = int(t.get("id", -1))
 	var copy: Dictionary = t.duplicate(true)
@@ -20,7 +25,7 @@ static func _decorate_candidate(state: GameState, t: Dictionary) -> Dictionary:
 		raw_poach = int(round(float(raw_poach) * 0.5))
 		copy["poach_discounted"] = true
 	copy["poach_fee"] = raw_poach
-	copy["min_rep"] = 0 if (is_free or bool(copy.get("poach_discounted", false))) else POACH_MIN_REP
+	copy["min_rep"] = 0 if (is_free or bool(copy.get("poach_discounted", false))) else effective_poach_min_rep(state)
 	return copy
 
 
@@ -119,9 +124,10 @@ static func hire_talent(state: GameState, data: DataLoader, talent_id: int, room
 	var discounted: bool = state.poach_discount_ids.has(str(talent_id))
 	var emp_name: String = String(t.get("employer_name", "中关村友商"))
 	var emp_cid: int = int(t.get("employer_cid", 0))
-	if not is_free and not discounted and state.reputation < POACH_MIN_REP:
+	var min_poach_rep: int = effective_poach_min_rep(state)
+	if not is_free and not discounted and state.reputation < min_poach_rep:
 		return {"ok": false, "msg": "【%s】目前任【%s】%s，须公司声望达到 %d（或在商战中心执行【猎头渗透】）才愿洽谈跳槽！" % [
-			String(t.get("name", "")), emp_name, String(t.get("employer_title", "核心高管")), POACH_MIN_REP
+			String(t.get("name", "")), emp_name, String(t.get("employer_title", "核心高管")), min_poach_rep
 		]}
 	var fee: int = sal if is_free else (sal * (POACH_SALARY_MULT / 2) if discounted else sal * POACH_SALARY_MULT)
 	if state.cash < fee:
@@ -171,6 +177,18 @@ static func raise_salary(state: GameState, talent_id: int, pct: float = 0.2) -> 
 	return {"ok": false, "msg": "未找到该员工。"}
 
 
+static func _clear_talent_assignments(state: GameState, talent_id: int, new_room: String = "") -> void:
+	if new_room != "sales":
+		for s in state.owned_sites:
+			if int(s.get("manager_talent_id", -1)) == talent_id:
+				s.erase("manager_talent_id")
+	if new_room != "lab":
+		for p in state.active_projects:
+			if int(p.get("lead_talent_id", -1)) == talent_id:
+				p["lead_talent_id"] = -1
+				p["lead_name"] = ""
+
+
 static func reassign_room(state: GameState, talent_id: int, new_room: String) -> Dictionary:
 	for m in state.staff:
 		if int(m.get("id", -1)) == talent_id:
@@ -180,6 +198,7 @@ static func reassign_room(state: GameState, talent_id: int, new_room: String) ->
 				return {"ok": false, "msg": "%s 本月已调动过岗位，请下月再调整。" % String(m["name"])}
 			m["room"] = new_room
 			m["last_reassign_turn"] = state.turn_index
+			_clear_talent_assignments(state, talent_id, new_room)
 			return {"ok": true, "msg": "%s 已调岗至 %s。" % [String(m["name"]), ROOM_LABELS.get(new_room, new_room)]}
 	return {"ok": false, "msg": "未找到该员工。"}
 
@@ -192,6 +211,7 @@ static func fire_talent(state: GameState, talent_id: int) -> Dictionary:
 			state.staff.remove_at(i)
 			state.hired_talent_ids.erase(str(talent_id))
 			state.poach_discount_ids.erase(str(talent_id))
+			_clear_talent_assignments(state, talent_id, "")
 			if is_leg:
 				state.reputation = maxi(0, state.reputation - 3)
 			return {"ok": true, "msg": "已解聘 %s。" % nm}
@@ -223,10 +243,211 @@ static func room_power(state: GameState, room: String) -> Dictionary:
 	}
 
 
+static func legend_trait_bonus(member: Dictionary, context: String = "") -> Dictionary:
+	var nm: String = String(member.get("name", ""))
+	var is_leg: bool = bool(member.get("legendary", false))
+	var role: String = String(member.get("role", "software"))
+	var res: Dictionary = {
+		"has_trait": false,
+		"label": "",
+		"rd_quality": 0,
+		"rd_speed": 0.0,
+		"hw_cost_discount": 0.0,
+		"sales_mult_bonus": 0.0,
+		"mgmt_cost_mult": 1.0,
+		"tender_bonus": 0.0,
+		"credit_bonus": 0.0,
+	}
+	match nm:
+		"裘伯钧":
+			res["has_trait"] = true
+			res["label"] = "软件泰斗：软件主程品质 +5 / 研发提速 +8%"
+			if context == "" or context == "software" or context == "rd":
+				res["rd_quality"] = 5
+				res["rd_speed"] = 0.08
+		"王先":
+			res["has_trait"] = true
+			res["label"] = "照排泰斗：软件主程品质 +5 / 研发提速 +6%"
+			if context == "" or context == "software" or context == "rd":
+				res["rd_quality"] = 5
+				res["rd_speed"] = 0.06
+		"王志东":
+			res["has_trait"] = true
+			res["label"] = "软件奇才：软件主程品质 +4 / 研发提速 +10%"
+			if context == "" or context == "software" or context == "rd":
+				res["rd_quality"] = 4
+				res["rd_speed"] = 0.10
+		"雷君":
+			res["has_trait"] = true
+			res["label"] = "极客劳模：软件主程品质 +4 / 提速 +8% / 渠道 +5%"
+			if context == "" or context == "software" or context == "rd":
+				res["rd_quality"] = 4
+				res["rd_speed"] = 0.08
+			if context == "" or context == "sales":
+				res["sales_mult_bonus"] = 0.05
+		"倪光华":
+			res["has_trait"] = true
+			res["label"] = "芯片泰斗：硬件主程品质 +6 / 硬件制造成本 -5%"
+			if context == "" or context == "hardware" or context == "rd":
+				res["rd_quality"] = 6
+				res["rd_speed"] = 0.06
+				res["hw_cost_discount"] = 0.05
+		"高纪远", "程庆辰":
+			res["has_trait"] = true
+			res["label"] = "硬件名将：硬件主程品质 +5 / 硬件制造成本 -4%"
+			if context == "" or context == "hardware" or context == "rd":
+				res["rd_quality"] = 5
+				res["rd_speed"] = 0.05
+				res["hw_cost_discount"] = 0.04
+		"柳志远":
+			res["has_trait"] = true
+			res["label"] = "贸工技掌舵：渠道带货 +10% / 管理降本 ×1.25"
+			if context == "" or context == "sales":
+				res["sales_mult_bonus"] = 0.10
+			if context == "" or context == "mgmt":
+				res["mgmt_cost_mult"] = 1.25
+			if context == "" or context == "hardware":
+				res["hw_cost_discount"] = 0.03
+		"孙水车":
+			res["has_trait"] = true
+			res["label"] = "渠道大师：门店/销售渠道带货 +10%"
+			if context == "" or context == "sales":
+				res["sales_mult_bonus"] = 0.10
+		"段永基":
+			res["has_trait"] = true
+			res["label"] = "战略稳健：渠道带货 +8% / 政企招标率 +6%"
+			if context == "" or context == "sales":
+				res["sales_mult_bonus"] = 0.08
+			if context == "" or context == "mgmt":
+				res["tender_bonus"] = 0.06
+		"万润涛":
+			res["has_trait"] = true
+			res["label"] = "实业元老：管理部降本效果 1.5×"
+			if context == "" or context == "mgmt":
+				res["mgmt_cost_mult"] = 1.5
+		"沈国钧":
+			res["has_trait"] = true
+			res["label"] = "全才高管：管理部降本 1.35× / 银行授信 +5%"
+			if context == "" or context == "mgmt":
+				res["mgmt_cost_mult"] = 1.35
+				res["credit_bonus"] = 0.05
+		_:
+			if is_leg:
+				res["has_trait"] = true
+				if role == "software" or role == "hardware":
+					res["label"] = "中关村名将：主程品质 +2 / 研发提速 +4%"
+					if context == "" or context == role or context == "rd":
+						res["rd_quality"] = 2
+						res["rd_speed"] = 0.04
+				elif role == "sales":
+					res["label"] = "中关村名将：渠道带货 +5%"
+					if context == "" or context == "sales":
+						res["sales_mult_bonus"] = 0.05
+				else:
+					res["label"] = "中关村名将：管理部降本 1.2×"
+					if context == "" or context == "mgmt":
+						res["mgmt_cost_mult"] = 1.20
+	return res
+
+
+static func mgmt_bonus_summary(state: GameState) -> Dictionary:
+	var pwr: Dictionary = room_power(state, "mgmt")
+	var cnt: int = int(pwr.get("count", 0))
+	var avg_biz: float = float(pwr.get("avg_biz", 55.0))
+	var cost_mult: float = 1.0
+	var extra_credit: float = 0.0
+	var extra_tender: float = 0.0
+	for m in state.staff:
+		if String(m.get("room", "")) == "mgmt":
+			var tb: Dictionary = legend_trait_bonus(m, "mgmt")
+			cost_mult = maxf(cost_mult, float(tb.get("mgmt_cost_mult", 1.0)))
+			extra_credit += float(tb.get("credit_bonus", 0.0))
+			extra_tender += float(tb.get("tender_bonus", 0.0))
+	var cost_discount: float = 0.0
+	var credit_bonus: float = 0.0
+	var tender_bonus: float = 0.0
+	var loyalty_shield_mult: float = 1.0
+	if cnt > 0:
+		var per_head_disc: float = 0.032 + clampf((avg_biz - 55.0) * 0.0008, 0.0, 0.032)
+		cost_discount = clampf(float(cnt) * per_head_disc * cost_mult, 0.0, 0.15)
+		if avg_biz >= 70.0:
+			loyalty_shield_mult = 0.5
+		credit_bonus = clampf(float(cnt) * (0.045 + clampf((avg_biz - 55.0) * 0.001, 0.0, 0.035)) + extra_credit, 0.0, 0.20)
+		tender_bonus = clampf(float(cnt) * (0.050 + clampf((avg_biz - 55.0) * 0.001, 0.0, 0.035)) + extra_tender, 0.0, 0.20)
+	return {
+		"count": cnt,
+		"avg_biz": avg_biz,
+		"cost_discount": cost_discount,
+		"loyalty_shield_mult": loyalty_shield_mult,
+		"credit_bonus": credit_bonus,
+		"tender_bonus": tender_bonus,
+	}
+
+
+static func best_rd_lead(state: GameState, kind: String = "software", exclude_ids: Array = []) -> Dictionary:
+	var busy_leads: Dictionary = {}
+	for ap in state.active_projects:
+		var lid: int = int(ap.get("lead_talent_id", -1))
+		if lid >= 0:
+			busy_leads[lid] = true
+	var best_free: Dictionary = {}
+	var best_free_score: float = -1.0
+	var best_any: Dictionary = {}
+	var best_any_score: float = -1.0
+	for m in state.staff:
+		if String(m.get("room", "")) != "lab":
+			continue
+		var mid: int = int(m.get("id", -1))
+		if exclude_ids.has(mid):
+			continue
+		var tb: Dictionary = legend_trait_bonus(m, kind)
+		var role_match: float = 8.0 if String(m.get("role", "")) == kind else 0.0
+		var sc: float = float(int(m.get("tech_skill", 60))) + role_match + float(int(tb.get("rd_quality", 0))) * 1.5
+		if sc > best_any_score:
+			best_any_score = sc
+			best_any = m
+		if not busy_leads.has(mid) and sc > best_free_score:
+			best_free_score = sc
+			best_free = m
+	return best_free if not best_free.is_empty() else best_any
+
+
+static func best_store_manager(state: GameState, exclude_ids: Array = []) -> Dictionary:
+	var busy_mgrs: Dictionary = {}
+	for s in state.owned_sites:
+		var mid_s: int = int(s.get("manager_talent_id", -1))
+		if mid_s >= 0:
+			busy_mgrs[mid_s] = true
+	var best_free: Dictionary = {}
+	var best_free_score: float = -1.0
+	var best_any: Dictionary = {}
+	var best_any_score: float = -1.0
+	for m in state.staff:
+		if String(m.get("room", "")) != "sales":
+			continue
+		var mid: int = int(m.get("id", -1))
+		if exclude_ids.has(mid):
+			continue
+		var tb: Dictionary = legend_trait_bonus(m, "sales")
+		var sc: float = float(int(m.get("biz_skill", 60))) + float(tb.get("sales_mult_bonus", 0.0)) * 80.0
+		if sc > best_any_score:
+			best_any_score = sc
+			best_any = m
+		if not busy_mgrs.has(mid) and sc > best_free_score:
+			best_free_score = sc
+			best_free = m
+	return best_free if not best_free.is_empty() else best_any
+
+
 static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator, events: Array) -> void:
 	var leavers: Array = []
 	var retirees: Array = []
 	var is_new_year: bool = (state.month == 1 and state.turn_index > 0)
+	var tier_b: Dictionary = EstateSim.office_tier_bonuses(state)
+	var tier_shield: int = int(tier_b.get("loyalty_shield", 0))
+	var mgmt_b: Dictionary = mgmt_bonus_summary(state)
+	var mgmt_shield_mult: float = float(mgmt_b.get("loyalty_shield_mult", 1.0))
+
 	for m in state.staff:
 		if is_new_year:
 			m["age"] = int(m.get("age", 28)) + 1
@@ -242,18 +463,29 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 				continue
 		var loy: int = int(m.get("loyalty", 75))
 		var is_leg: bool = bool(m.get("legendary", false))
-		# 传奇高能人才（如忠诚度偏低的雷君/王志东）若不关注容易被对手盯上；已成创业合伙人(affection>=80)绝不流失！
+		# 传奇高能人才若不关注容易被对手盯上；已成创业合伙人(affection>=80)绝不自然流失！
 		var aff: int = int(m.get("affection", 40))
-		var drift: int = 0 if aff >= 80 else (-1 if (is_leg and loy < 85) else (1 if state.cash > 250000 else 0))
+		var arch_drift: int = NpcEventSim.staff_archetype_loyalty_drift(state, m)
+		var drift: int = 0 if aff >= 80 else ((-1 if (is_leg and loy < 85) else (1 if state.cash > 250000 else 0)) + arch_drift)
+		# 总部阶梯护盾 + 战略管理部组织护盾缓解自然流失
+		if drift < 0 and state.cash >= 0:
+			drift = mini(0, drift + tier_shield)
+			if drift < 0 and mgmt_shield_mult < 0.99:
+				if drift == -1:
+					drift = -1 if (state.turn_index % 2 == 0) else 0
+				else:
+					drift = int(round(float(drift) * mgmt_shield_mult))
 		if state.cash < 0:
 			drift -= 5
 		loy = clampi(loy + drift, 10, 100)
 		m["loyalty"] = loy
-		if loy < 48 and rng.randf() < (0.18 if is_leg else 0.10):
+		var poach_prob: float = (0.18 if is_leg else 0.10) * (1.25 if NpcEventSim.staff_archetype(m) == "ambitious_star" else 1.0)
+		if loy < 48 and rng.randf() < poach_prob:
 			leavers.append(int(m.get("id", -1)))
 			events.append({
 				"type": "staff_left",
 				"room": String(m.get("room", "lab")),
+				"staff_name": String(m.get("name", "")),
 				"title": "人才流失警报",
 				"text": "%s 因忠诚度偏低（%d）被中关村竞品高薪挖走！" % [String(m.get("name", "")), loy],
 			})
@@ -262,5 +494,6 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 			if int(state.staff[i].get("id", -1)) == rtid:
 				state.staff.remove_at(i)
 				break
+		_clear_talent_assignments(state, rtid, "")
 	for tid in leavers:
 		fire_talent(state, tid)

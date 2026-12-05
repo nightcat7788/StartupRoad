@@ -37,8 +37,73 @@ const LEGEND_TRAITS: Dictionary = {
 	"王先": "资深架构师 · 高阶技术中坚",
 }
 
+const ARCHETYPE_LABELS: Dictionary = {
+	"tech_purist": "技术偏执",
+	"profit_driven": "实干分红",
+	"loyal_veteran": "忠诚老黄牛",
+	"ambitious_star": "高能野心家",
+}
+
 const CEO_SURNAMES: Array = ["段", "王", "张", "陈", "赵", "林", "李", "周", "吴", "孙", "徐", "郑", "冯", "蒋", "沈", "韩"]
 const CEO_TITLES: Array = ["董事长", "总经理", "总裁", "掌门人"]
+
+
+static func staff_archetype(member: Dictionary) -> String:
+	var nm: String = String(member.get("name", ""))
+	if nm in ["裘伯钧", "王先", "倪光华", "王和树", "蒋飞", "许晶平", "高纪远"]:
+		return "tech_purist"
+	if nm in ["雷君", "王志东", "召大勋", "冯小毛", "罗为", "蓝心玉"]:
+		return "ambitious_star"
+	if nm in ["万润涛", "柳志远", "程庆辰", "沈国钧", "张玉峰", "金燕"]:
+		return "loyal_veteran"
+	if nm in ["段永基", "孙水车", "刘强", "赵常川", "郑国英"]:
+		return "profit_driven"
+	var tech: int = int(member.get("tech_skill", 65))
+	var biz: int = int(member.get("biz_skill", 65))
+	var loy: int = int(member.get("loyalty", 75))
+	var is_leg: bool = bool(member.get("legendary", false))
+	if is_leg and loy < 75:
+		return "ambitious_star"
+	if tech >= 82 and tech >= biz + 8:
+		return "tech_purist"
+	if loy >= 88 or bool(member.get("is_generic", false)):
+		return "loyal_veteran"
+	return "profit_driven"
+
+
+static func staff_archetype_label(member_or_code: Variant) -> String:
+	var code: String = String(member_or_code) if member_or_code is String else staff_archetype(member_or_code as Dictionary)
+	return String(ARCHETYPE_LABELS.get(code, "实干分红"))
+
+
+static func staff_archetype_loyalty_drift(state: GameState, member: Dictionary) -> int:
+	var arch: String = staff_archetype(member)
+	match arch:
+		"tech_purist":
+			if not state.active_projects.is_empty():
+				return 1
+			for op in state.own_products:
+				if int(op.get("version", 1)) >= 2:
+					return 1
+			if state.turn_index >= 12 and state.own_products.is_empty():
+				return -1
+			return 0
+		"ambitious_star":
+			if state.ipo_completed or state.reputation >= 65:
+				return 1
+			if state.reputation < 35 and state.office_tier <= 1:
+				return -1
+			return 0
+		"loyal_veteran":
+			return 1 if state.cash >= 0 else 0
+		"profit_driven":
+			var last_rev: int = int(state.last_month_summary.get("revenue", 0))
+			if state.cash >= 250000 or last_rev >= 60000:
+				return 1
+			if state.cash < 20000:
+				return -1
+			return 0
+	return 0
 
 
 static func rival_ceo_name(rv: Dictionary) -> String:
@@ -50,6 +115,26 @@ static func rival_ceo_name(rv: Dictionary) -> String:
 		return "王教授（首席顾问）"
 	if "大北方" in nm:
 		return "张董（总经理）"
+	if "思维" in nm:
+		return "柳总（总裁）"
+	if "通信电脑" in nm:
+		return "陈总裁（掌门人）"
+	if "海科" in nm:
+		return "沈董（常务董事）"
+	if "海华" in nm:
+		return "高总（总经理）"
+	if "新希望" in nm:
+		return "王总（首席产品官）"
+	if "中科软件" in nm:
+		return "裘总（总架构师）"
+	if "中科院软体" in nm:
+		return "孙总（总经理）"
+	if "长成" in nm:
+		return "林董事长（实业掌门）"
+	if "太极" in nm:
+		return "周总（董事长）"
+	if "昆仑山" in nm:
+		return "徐总（总裁）"
 	var sur: String = String(CEO_SURNAMES[rid % CEO_SURNAMES.size()])
 	var ttl: String = String(CEO_TITLES[(rid / 3) % CEO_TITLES.size()])
 	return "%s%s" % [sur, ttl]
@@ -60,10 +145,32 @@ static func rival_ceo_portrait_member(rv: Dictionary) -> Dictionary:
 	return {"id": rid + 3, "name": rival_ceo_name(rv), "gender": "女" if (rid % 5 == 0) else "男", "age": 38 + (rid % 14)}
 
 
-static func rival_dialogue_line(state: GameState, rv: Dictionary) -> String:
+static func rival_dialogue_line(state: GameState, rv: Dictionary, context: String = "") -> String:
 	var rel: int = int(rv.get("relation", 0))
 	var style: String = String(rv.get("style", "稳健型"))
+	var nm: String = String(rv.get("name", "友商"))
+	var rv_cash: int = int(rv.get("cash", 200000))
 	var cname: String = state.company_name
+
+	if context == "ma_negotiation":
+		if rv_cash < 300000:
+			return "“唉，最近现金流确实紧……%s 老板既然诚心接盘，只要价格公道、善待老兄弟们，这牌子我忍痛交给你！”" % cname
+		if rel >= 40:
+			return "“老朋友开口谈战略合并，咱们不用绕弯子。把条款摊桌面上，两家合体横扫中关村！”"
+		return "“想吞并我们【%s】？%s 老板胃口不小啊！没拿出真金白银的溢价，免谈！”" % [nm, cname]
+	if context == "price_war":
+		return "“%s 这波杀价太狠了！中关村不是谁嗓门大谁就能赢，咱们拿下一代产品和渠道硬碰硬！”" % cname
+	if context == "tea_party":
+		return "“海淀这杯茉莉花茶得常喝！中关村同行冤家宜解不宜结，%s 老板下回有大项目记得带咱们一起赚！”" % cname
+
+	if "五通" in nm and rel >= 0:
+		return "“%s 老板来了？咱们中关村第一批下海的人讲究格局——先活下来，再把民族品牌打响！”" % cname
+	if "思维" in nm and rel >= 0:
+		return "“贸工技三条腿得走稳。%s 近期势头很猛，渠道和自研两手抓，值得咱们认真对标！”" % cname
+	if "博雅" in nm and rel >= 0:
+		return "“搞核心技术得坐得住冷板凳。%s 老板要是真心看重自主研发，咱们学院路随时欢迎交流！”" % cname
+	if "中科软件" in nm and rel >= 0:
+		return "“软件这行最怕浮躁。咱们拼的是代码功底和用户体验，%s 的新品我也在盯着看呢！”" % cname
 	if rel >= 40:
 		return "“%s 老板大驾光临！咱们在中关村也算老战友了，渠道互推、专利授权都可以坐下来敞开聊，合作共赢！”" % cname
 	if rel >= 15:
@@ -80,22 +187,115 @@ static func staff_dialogue_line(state: GameState, member: Dictionary) -> String:
 	var loy: int = int(member.get("loyalty", 75))
 	var aff: int = int(member.get("affection", 40))
 	var room: String = String(member.get("room", "lab"))
-	if aff >= 80:
-		return "“老板，跟着你在 %s 闯中关村是我最不后悔的决定！不管外面开多高薪水，咱兄弟齐心，一定把公司做成行业传奇！”" % state.company_name
+	var arch: String = staff_archetype(member)
+
+	# 1. 优先响应 6 种实况处境（挖角预警 / 账面缺钱 / 刚发爆款 / 并购扩张 / 敲钟 IPO / 加班攻坚）
 	if loy < 58:
-		return "“老板，说实话最近好几家友商猎头天天给我打电话……我也想留下，但您得让我看到咱们公司的诚意和盼头啊。”"
-	if state.cash < 10000:
-		return "“我看最近公司账上现金有点紧，大家心里多少有点慌。只要您拿稳大方向，我们勒紧裤腰带也能顶过去！”"
+		if arch == "ambitious_star":
+			return "“老板，说句掏心窝子的话，隔壁两家大厂猎头天天堵门开双倍薪水。我要的不光是钱，还有能干大事的舞台！”"
+		return "“老板，最近好几家友商猎头给我递橄榄枝……我也想留在 %s，但您得让我看到诚意和盼头啊。”" % state.company_name
+	if state.cash < 15000:
+		if arch == "loyal_veteran":
+			return "“账上钱紧我心里有数。咱老中关村人什么苦没吃过？您稳住大盘，工资晚两天发兄弟们也能扛！”"
+		return "“我看最近公司账面现金有点紧，大家心里多少有点慌。只要您拿稳大方向，我们勒紧裤腰带也能顶过去！”"
+
+	var hot_prod: String = ""
+	for op in state.own_products:
+		if int(op.get("last_month_sold", 0)) >= 35 or int(op.get("weighted_score", 0)) >= 85:
+			hot_prod = String(op.get("name", ""))
+			break
+	if not hot_prod.is_empty():
+		return "“老板，【%s】在中关村卖爆了！柜台电话都快打爆，大家这阵子干活走路都带风！”" % hot_prod
+	if state.ma_deals_done > 0 and aff >= 60:
+		return "“刚拿下战略并购，整个中关村都在议论咱们 %s！现在行业话语权已经完全站到咱们这边了！”" % state.company_name
+	if state.ipo_completed and aff >= 60:
+		return "“从当初的小柜台一路敲钟 IPO，跟着老板闯中关村这辈子值了！下一仗咱们瞄准千亿市值！”"
+	if aff >= 80:
+		return "“老板，跟着你在 %s 闯中关村是我最不后悔的决定！不管外面开多高薪水，咱兄弟齐心，一定做成传奇！”" % state.company_name
 	if room == "lab" and not state.active_projects.is_empty():
 		var pr_nm: String = String(state.active_projects[0].get("name", "新项目"))
-		return "“【%s】的核心模块我已经跑通大半了！如果老板肯批点攻坚补贴，我带队加两天班能直接往前冲一大截！”" % pr_nm
+		return "“【%s】的核心模块我已经跑通大半了！批点攻坚补贴，我带队熬两个通宵就能把进度往前推一大截！”" % pr_nm
+
+	# 2. 核心传奇专属台词
+	match nm:
+		"裘伯钧":
+			return "“代码写到兴头上根本停不下来。只要环境清静、研发方向对路，咱们一定能做出让全国用户拍案叫绝的精品！”"
+		"雷君":
+			return "“中关村的机会稍纵即逝，咱们既要埋头写好代码，也得抬头看清市场风口。老板有空多和我碰碰产品节奏！”"
+		"柳志远":
+			return "“先靠贸把现金流打厚，再把工和技扎扎实实立起来。渠道和品牌攥在手里，谁也打不垮咱们！”"
+		"倪光华":
+			return "“没有自己的核心板卡和芯片技术，永远受制于人！只要实验室设备跟上，硬件成本和品质我来把关！”"
+		"万润涛":
+			return "“企业做大了最怕内耗。把财务、制度和人心稳住，每月省下来的都是实打实的纯利润！”"
+		"段永基":
+			return "“海淀这片地界，既要懂市场也要懂大局。大客户招标和银企关系交给我去跑，准保替公司拿下好条件！”"
+		"沈国钧":
+			return "“管理不是管死人，是让研发敢冲、销售敢卖、账面不乱。公司每上一层台阶，我替您把后院看牢！”"
+		"王志东":
+			return "“软件迭代就得快半拍！用户要的是顺手和稳定，咱们这代架构我脑子里已经有更绝的优化思路了！”"
+		"王先":
+			return "“核心算法差一分，产品档次就差一截。别急着抄近道，把底层打牢了，V2、V3 才能越做越轻松！”"
+		"孙水车":
+			return "“中关村大街到华北各大高校的渠道我闭着眼都能串起来！货备足了，剩下的交给我去冲量！”"
+		"高纪远", "程庆辰":
+			return "“硬件讲究的是工艺和良率。产线调顺了，不仅返修少，单台制造成本还能再压下去一截！”"
+
+	# 3. 岗位与性格原型兜底短句
 	if room == "sales":
-		return "“中关村大街这阵子客流很旺！海淀几家高校和部委采购办我都混熟了，老板一声令下我就去帮你把大单签回来！”"
-	if nm == "裘伯钧":
-		return "“代码写到兴头上根本停不下来。只要环境清静、研发方向对路，咱们一定能做出让全国用户拍案叫绝的精品软件！”"
-	if nm == "雷君":
-		return "“中关村的机会稍纵即逝，咱们既要埋头写好代码，也得抬头看清市场风口。老板有空多和我碰碰产品节奏！”"
+		return "“中关村大街这阵子客流很旺！海淀几家高校和部委采购办我都混熟了，老板一声令下我就去把大单签回来！”"
+	if room == "mgmt":
+		return "“本月各部门账目和租金我都核对好了，能省的杂费一分不浪费，大客户招标动态我也替您盯紧着！”"
+	if arch == "tech_purist":
+		return "“老板，别光顾着倒腾代理货，给研发室多立几个硬核自研项目，我手早就痒了！”"
 	return "“老板找我？团队氛围挺不错的，手头工作都在稳步推进。您今天是想聊发展规划，还是给我派个攻坚任务？”"
+
+
+static func random_office_bubble(state: GameState, member: Dictionary, rng: RandomNumberGenerator = null) -> String:
+	var room: String = String(member.get("room", "lab"))
+	var arch: String = staff_archetype(member)
+	var pool: Array = []
+
+	if state.cash < 15000:
+		pool.append("现金有点紧，得抓紧回款！")
+		pool.append("省着点花，咬牙顶过去！")
+	if state.last_store_overflow_pct >= 15 and room == "sales":
+		pool.append("卖场挤爆了！快扩建货架！")
+		pool.append("客流溢出啦，赶紧加柜台！")
+	if state.ipo_completed:
+		pool.append("上市公司气场就是不一样！")
+	if state.ma_deals_done > 0:
+		pool.append("刚并购完友商，士气爆棚！")
+
+	if room == "lab":
+		if not state.active_projects.is_empty():
+			var pnm: String = String(state.active_projects[0].get("name", "新项目")).left(6)
+			pool.append("【%s】核心算法跑通了！" % pnm)
+			pool.append("通宵调完这段代码就能提速！")
+			pool.append("再磨一磨指标，稳拿高分！")
+		else:
+			pool.append("实验室空着呢，快立新项目！")
+			pool.append("我在研究下一代技术架构…")
+	elif room == "sales":
+		pool.append("卖场刚走了一批大单！")
+		pool.append("高校采购办刚来打听报价！")
+		pool.append("隔壁又在偷偷抄咱定价…")
+		if not state.own_products.is_empty():
+			pool.append("咱自研货口碑越传越响！")
+	else:
+		pool.append("本月固定杂费又省下一笔！")
+		pool.append("部委招标公告刚刷出来！")
+		pool.append("全员士气稳稳的，安心扩张！")
+
+	if arch == "ambitious_star" and int(member.get("loyalty", 75)) < 68:
+		pool.append("又接到猎头电话了，哼…")
+	elif arch == "loyal_veteran":
+		pool.append("踏踏实实干，公司准起飞！")
+
+	if pool.is_empty():
+		return "中关村这波机会不能错过！"
+	var idx: int = rng.randi_range(0, pool.size() - 1) if rng != null else (absi(int(member.get("id", 0)) + state.turn_index) % pool.size())
+	return String(pool[idx])
 
 
 static func partner_bonus_count(state: GameState, room: String = "") -> int:
@@ -125,12 +325,13 @@ static func interact_with_staff(state: GameState, talent_id: int, action: String
 
 	var cur_aff: int = int(member.get("affection", 40))
 	var was_partner: bool = cur_aff >= 80
+	var fac_aff_bonus: int = int(EstateSim.facility_bonuses(state).get("affection_bonus", 0))
 
 	match action:
 		"heart_talk":
 			member["last_chat_turn"] = state.turn_index
 			var loy_add: int = 6 + mini(4, state.reputation / 20)
-			var aff_add: int = 12
+			var aff_add: int = 12 + fac_aff_bonus
 			member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + loy_add)
 			member["affection"] = mini(100, cur_aff + aff_add)
 			var bonus_txt: String = ""
@@ -151,7 +352,7 @@ static func interact_with_staff(state: GameState, talent_id: int, action: String
 			state.cash -= BONUS_COST
 			member["last_chat_turn"] = state.turn_index
 			member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 16)
-			member["affection"] = mini(100, cur_aff + 18)
+			member["affection"] = mini(100, cur_aff + 18 + fac_aff_bonus)
 			var partner_txt2: String = " ★ 晋升【创业合伙人】（常驻效能 +8%%）！" if (not was_partner and int(member["affection"]) >= 80) else ""
 			return {"ok": true, "msg": "请 %s 吃海淀涮羊肉并发绩效红包（¥%d）：忠诚 +16，默契度升至 %d！%s" % [nm, BONUS_COST, int(member["affection"]), partner_txt2]}
 
