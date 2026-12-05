@@ -112,23 +112,23 @@ func _pulse_is_alive(b: Button) -> bool:
 	return b.scale.x > 1.01
 
 
-func _probe_static_ground_redraw(city_v: Control, gl: Control) -> void:
-	# 平移相机不应触发静态地面层重绘。
+func _probe_static_layer_redraw(city_v: Control, layer: Control, msg: String) -> void:
+	# 平移相机不应触发静态层重绘。
 	# 用「重绘请求计数」而不是 static_draw_count：headless 下 queue_redraw() 不会再触发
 	# _draw()（渲染器是空实现），只看绘制计数根本分不出「没请求重绘」和「请求了但没画」，
 	# 那样这条断言对「永远重绘」的退化完全失明。
-	if gl == null:
-		_assert(false, "RenderLayer: 平移相机不触发静态地面层重绘")
+	if layer == null:
+		_assert(false, msg)
 		return
 	# 先结算一次：开局后视图尺寸 / 年月可能刚刚变过，缓存键本来就会失效一次。
 	# 结算后再取基准，断言测的才是「平移相机本身有没有额外请求重绘」。
-	gl.call("request_redraw_if_key_changed")
-	var before_g: int = int(gl.get("static_redraw_requests"))
+	layer.call("request_redraw_if_key_changed")
+	var before_g: int = int(layer.get("static_redraw_requests"))
 	var saved_offset: Vector2 = city_v.get("cam_offset")
 	city_v.set("cam_offset", Vector2(120, 60))
 	city_v.call("_sync_layer_transforms")
-	gl.call("request_redraw_if_key_changed")
-	_assert(int(gl.get("static_redraw_requests")) == before_g, "RenderLayer: 平移相机不触发静态地面层重绘")
+	layer.call("request_redraw_if_key_changed")
+	_assert(int(layer.get("static_redraw_requests")) == before_g, msg)
 	city_v.set("cam_offset", saved_offset)
 	city_v.call("_sync_layer_transforms")
 
@@ -184,7 +184,24 @@ func _process(_delta: float) -> bool:
 		st_year.year = saved_year
 		_assert(key_a != key_b, "RenderLayer: 时代阶段变化使静态地面层缓存键失效")
 		# 平移相机：静态层不应重绘（queue_redraw 延迟到帧末落地，故跨一帧再断言）
-		_probe_static_ground_redraw(city_v, gl)
+		_probe_static_layer_redraw(city_v, gl, "RenderLayer: 平移相机不触发静态地面层重绘")
+		# 静态建筑层缓存键：站点状态变化必须失效（建筑贴图 / 配色随入驻方式与角色变）
+		var bl: Control = city_v.get("_layer_buildings")
+		var key_b0: String = String(bl.call("_static_cache_key"))
+		var st_c: GameState = _main.get("state")
+		# 测完必须原样还原：owned_sites 数量会影响后续步骤「点击租入 → 第 2 个据点」的断言
+		var saved_sites: Array = st_c.owned_sites.duplicate(true)
+		var saved_month: int = int(st_c.month)
+		st_c.owned_sites.append({"landmark_id": 0, "name": "中华商业楼", "mode": "rent", "role": "store", "level": 1, "staff_capacity": 16, "store_capacity": 90, "monthly_rent": 2000})
+		var key_b1: String = String(bl.call("_static_cache_key"))
+		_assert(key_b0 != key_b1, "RenderLayer: 站点状态变化使静态建筑层缓存键失效")
+		# 昼夜/月份不进入缓存键（月份变化但时代阶段与站点状态不变 → 键不变）
+		st_c.month = 7
+		_assert(String(bl.call("_static_cache_key")) == key_b1, "RenderLayer: 月份变化不使建筑层缓存键失效（昼夜不进键）")
+		st_c.month = saved_month
+		st_c.owned_sites = saved_sites
+		# 平移相机：静态建筑层同样不应重绘
+		_probe_static_layer_redraw(city_v, bl, "RenderLayer: 平移相机不触发静态建筑层重绘")
 		_completed_steps += 1
 		return false
 

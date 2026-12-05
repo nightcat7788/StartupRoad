@@ -25,7 +25,10 @@ var _drag_moved: bool = false
 var _last_mouse: Vector2 = Vector2.ZERO
 var _hovered_landmark_id: int = -1
 var _selected_landmark_id: int = -1
+# 地标命中矩形：存「静态建筑层局部坐标」（静态层不随相机平移重绘，屏幕坐标会陈旧）
 var _landmark_rects: Dictionary = {}
+# 静态建筑层产出的地标铭牌队列（锚点同样是静态建筑层局部坐标），由动态顶层每帧绘制
+var _building_label_queue: Array = []
 var _floaters: Array = []
 var _particles: Array = []
 var _cars: Array = []
@@ -479,10 +482,12 @@ func _process(delta: float) -> void:
 			_lerp_cam = false
 	_sync_layer_transforms()
 	_update_era_stage_label()
-	# 分层重绘策略：静态地面层只在缓存键变化时重绘（平移相机不触发），
+	# 分层重绘策略：静态地面层与静态建筑层只在缓存键变化时重绘（平移相机不触发），
 	# 天空层与动态顶层每帧重绘（昼夜 / 时代 / 车辆 / 铭牌都在动）。
 	if _layer_ground != null:
 		_layer_ground.request_redraw_if_key_changed()
+	if _layer_buildings != null:
+		_layer_buildings.request_redraw_if_key_changed()
 	if _layer_sky != null:
 		_layer_sky.queue_redraw()
 	if _layer_top != null:
@@ -614,11 +619,45 @@ func _zoom_at(screen_pos: Vector2, factor: float) -> void:
 
 
 func _pick_landmark(pos: Vector2) -> int:
+	# 地标命中矩形存的是「静态建筑层局部坐标」，这里先换算回屏幕坐标再比对
+	var lp: Vector2 = pos - _layer_local_origin()
 	var best_id: int = -1
 	for lid in _landmark_rects.keys():
-		if (_landmark_rects[lid] as Rect2).has_point(pos):
+		if (_landmark_rects[lid] as Rect2).has_point(lp):
 			best_id = int(lid)
 	return best_id
+
+
+func _layer_local_origin() -> Vector2:
+	# 静态建筑层用「图层 position 承担相机平移」：图层局部坐标原点 = 图层 position。
+	# 未入树（CityMapView.new() 不挂树）时退回 cam_offset。
+	if _layer_buildings != null:
+		return _layer_buildings.position
+	return cam_offset
+
+
+func _landmark_state_signature() -> String:
+	# 静态建筑层的缓存键成分：每座地标「建筑本体长什么样」的状态。
+	# 覆盖的分支与 _draw_buildings_pass2 里的绘制分支一一对应：
+	#   竣工与否（施工工地 vs 成品楼）/ 是否待拍空地（空地围栏 vs 自建楼）/
+	#   入驻方式（自有产权 vs 租入，影响配色）/ 入驻角色（影响贴图）/ 友商驻扎。
+	# 昼夜与月份不进签名：它们由「内容纪元」通道负责，不污染缓存键。
+	if data == null or state == null:
+		return ""
+	var parts: PackedStringArray = PackedStringArray()
+	for lm in data.landmarks:
+		var lid: int = int(lm["id"])
+		var site: Dictionary = EstateSim.get_site_by_landmark(state, lid)
+		var rival: int = 1 if not RivalAiSim.get_rival_site(state, lid).is_empty() else 0
+		parts.append("%d:%d:%d:%s:%s:%d" % [
+			lid,
+			1 if EstateSim.is_landmark_open(lm, state.year) else 0,
+			1 if EstateSim.is_vacant_plot(lm) else 0,
+			String(site.get("mode", "")),
+			String(site.get("role", "")),
+			rival,
+		])
+	return "|".join(parts)
 
 
 func _draw() -> void:

@@ -71,6 +71,9 @@ func _draw_body() -> void:
 			_draw_lake_static()
 			_draw_block_micro_lots()
 			_draw_plaza_patterns()
+		KIND_BUILDINGS:
+			_draw_buildings_pass2()
+			_draw_streetscape_static()
 		KIND_TOP:
 			_draw_legacy_rest()
 		_:
@@ -88,17 +91,28 @@ func _static_cache_key() -> String:
 	var st: GameState = owner_view.state
 	var yr: int = int(st.year) if st != null else 1984
 	var u_stage: int = owner_view._urban_stage(yr)
+	if kind == KIND_BUILDINGS:
+		# 静态建筑层的缓存键：时代阶段 + 地标状态签名 + 相机缩放 + 窗口尺寸。
+		# 地标状态签名覆盖「建筑本体长什么样」的全部状态分支（是否竣工 / 是否待拍空地 /
+		# 自有产权 or 租入 / 入驻角色 / 友商驻扎）：这些一变，建筑贴图与配色就变，必须失效。
+		var sig: String = String(owner_view.call("_landmark_state_signature"))
+		return "b:%d:%s:%.4f:%dx%d" % [u_stage, sig, float(owner_view.cam_zoom), int(owner_view.size.x), int(owner_view.size.y)]
 	return "g:%d:%.4f:%dx%d" % [u_stage, float(owner_view.cam_zoom), int(owner_view.size.x), int(owner_view.size.y)]
 
 
-func _ground_content_epoch() -> String:
-	# 缓存键之外的「内容纪元」：同一时代阶段内部，地面外观仍会随年份 / 月份变化
-	# （郊区农田菜畦只在 1992 年前绘制、草坪配色随四季轮换、夏荷只在 4–9 月开放）。
+func _content_epoch() -> String:
+	# 缓存键之外的「内容纪元」：同一时代阶段内部，外观仍会随年份 / 月份变化
+	# （郊区农田菜畦只在 1992 年前绘制、草坪配色随四季轮换、夏荷只在 4–9 月开放；
+	#  建筑层还会在秋天改用银杏贴图、并在悬停 / 选中时抬亮建筑）。
 	if owner_view == null:
 		return "none"
 	var st: GameState = owner_view.state
 	var yr: int = int(st.year) if st != null else 1984
 	var mo: int = int(st.month) if st != null else 3
+	if kind == KIND_BUILDINGS:
+		# 建筑层额外挂「悬停 / 选中」：这两者会改建筑本体（抬升、提亮、描边高亮），
+		# 不跟着重绘就会把上一次悬停的高亮残留下来。
+		return "%d-%d-%d-%d" % [yr, mo, int(owner_view._hovered_landmark_id), int(owner_view._selected_landmark_id)]
 	return "%d-%d" % [yr, mo]
 
 
@@ -106,7 +120,7 @@ func request_redraw_if_key_changed() -> void:
 	if not is_static_layer():
 		return
 	var k: String = _static_cache_key()
-	var e: String = _ground_content_epoch()
+	var e: String = _content_epoch()
 	if k != _last_key or e != _last_epoch:
 		_last_key = k
 		_last_epoch = e
@@ -168,8 +182,15 @@ func _grid_to_iso(col: float, row: float) -> Vector2:
 	return Vector2((col - row) * (TILE_W * 0.5), (col + row) * (TILE_H * 0.5))
 
 
-func _ground_local(col: float, row: float) -> Vector2:
+func _world_local(col: float, row: float) -> Vector2:
+	# 静态层局部坐标 = 世界坐标 × 相机缩放（缩放烘焙进绘制常量）。
+	# 图层自身的 position 承担相机平移，所以这里必须减掉 cam_offset：
+	# 内容与相机无关 → 平移不需要重绘静态层。
 	return owner_view._iso_to_screen(_grid_to_iso(col, row)) - owner_view.cam_offset
+
+
+func _ground_local(col: float, row: float) -> Vector2:
+	return _world_local(col, row)
 
 
 func _season_ground_colors(m_cur: int, yr_cur: int) -> Array:
@@ -520,7 +541,8 @@ func _draw_iso_diamond(c: Vector2, w: float, h: float, fill: Color, stroke: Colo
 
 
 func _draw_iso_box_local(gc: float, gr: float, hc: float, hr: float, z0: float, z1: float, top_c: Color, right_c: Color, left_c: Color, outline_c: Color = Color(0, 0, 0, 0)) -> void:
-	# 静态地面层局部坐标版立体方盒（与拆分前的屏幕坐标版完全同构）
+	# 静态层局部（世界）坐标版立体方盒（静态地面层与静态建筑层共用）
+	draw_call_count += 1
 	var n0: Vector2 = _ground_local(gc - hc, gr - hr) + Vector2(0.0, -z0)
 	var e0: Vector2 = _ground_local(gc + hc, gr - hr) + Vector2(0.0, -z0)
 	var s0: Vector2 = _ground_local(gc + hc, gr + hr) + Vector2(0.0, -z0)
@@ -537,25 +559,23 @@ func _draw_iso_box_local(gc: float, gr: float, hc: float, hr: float, z0: float, 
 		draw_polyline(PackedVector2Array([n1, e1, s1, w1, n1]), outline_c, 1.0, true)
 
 
-# ---------------------------------------------------------------- 动态顶层（屏幕坐标）
+# ---------------------------------------------------------------- 静态建筑层（世界坐标）
 
-func _draw_legacy_rest() -> void:
-	# Task 2 暂存层：父层 _draw_all() 里尚未按层拆分的全部剩余内容
-	# （湖面波光 / 建筑 / 树 / 路灯 / 街景 / 车辆 / 行人 / 列车 / 铭牌 / 悬停卡 / 粒子 / 飘字）。
-	# 内部绘制顺序与拆分前完全一致；Task 3/4 再按层拆开，拆完即可删除本函数。
+func _draw_buildings_pass2() -> void:
+	# Pass 2（静态建筑层）：建筑 + 随年代自然生长的街区建筑 + 路灯 + 行道树。
+	# 与拆分前父层 _draw_all() 的差别只有两处：
+	#   1. 全部视口剔除被删除 —— 静态层内容与相机无关（相机平移由图层 position 承担），
+	#      按屏幕位置剔除会在平移后留下缺块；
+	#   2. 坐标换成图层局部（世界）坐标 —— 缩放烘焙进绘制常量，图层 scale 恒为 Vector2.ONE。
 	var data: DataLoader = owner_view.data
 	var state: GameState = owner_view.state
 	if data == null or state == null or data.city_grid.is_empty():
 		return
 	var cam_zoom: float = owner_view.cam_zoom
-	var size: Vector2 = owner_view.size
-	var _anim_t: float = owner_view._anim_t
-	var m_cur: int = int(state.month)
 	var yr_cur: int = int(state.year)
 	var u_stage: int = owner_view._urban_stage(yr_cur)
-	var is_autumn: bool = (m_cur >= 9 and m_cur <= 11)
-	var font: Font = ThemeFactory.get_cjk_font()
-	var bold_font: Font = ThemeFactory.get_bold_font()
+	var is_autumn: bool = (int(state.month) >= 9 and int(state.month) <= 11)
+	var _anim_t: float = owner_view._anim_t
 
 	var lm_by_origin: Dictionary = {}
 	for lm in data.landmarks:
@@ -564,135 +584,64 @@ func _draw_legacy_rest() -> void:
 	for s in state.owned_sites:
 		owned_by_lm[int(s.get("landmark_id", -1))] = s
 
+	# 地标命中矩形必须与相机无关：静态层不随平移重绘，屏幕坐标会陈旧。
+	# 这里存「静态建筑层局部坐标」，由 CityMapView._pick_landmark 换算回屏幕坐标比对。
 	owner_view._landmark_rects.clear()
+	var label_queue: Array = []
 
-	# 湖面动态波光（拆分前位于 Pass 1 水格分支内，拆分后必须留在动态层才会 shimmer）
-	_draw_water_waves()
-	# 湖上游船与垂柳枝丝摇摆（拆分前位于 _draw_lake_landmarks 内）
-	_draw_lake_dynamic()
-
-	# 城市 2.5D 立体等距车流 + 时代演化的北京自行车潮 + 广场湖畔行人
-	var bike_limit: int = owner_view._bikes.size() if u_stage == 0 else (mini(18, owner_view._bikes.size()) if u_stage == 1 else (mini(10, owner_view._bikes.size()) if u_stage <= 3 else mini(6, owner_view._bikes.size())))
-	for bi in range(bike_limit):
-		var bk: Dictionary = owner_view._bikes[bi]
-		var b_from: Vector2i = bk["cur"]
-		var b_to: Vector2i = bk["nxt"]
-		var b_step: Vector2i = b_to - b_from
-		if b_step == Vector2i.ZERO:
-			continue
-		var b_right: Vector2 = Vector2(-float(b_step.y), float(b_step.x))
-		var bgc: float = lerpf(float(b_from.x), float(b_to.x), float(bk["t"])) + b_right.x * 0.35
-		var bgr: float = lerpf(float(b_from.y), float(b_to.y), float(bk["t"])) + b_right.y * 0.35
-		var bp: Vector2 = owner_view._iso_to_screen(_grid_to_iso(bgc, bgr))
-		if bp.x >= -30.0 and bp.x <= size.x + 30.0 and bp.y >= -30.0 and bp.y <= size.y + 30.0:
-			_draw_iso_bicycle(bp, b_step, bk["col"])
-
-	# 车辆数量与涂装随年代演化：80年代黄面的/军绿 → 90年代夏利红出租 → 2000+多彩私家车 → 2018+新能源白银青车流
-	var car_limit: int = mini(8, owner_view._cars.size()) if u_stage == 0 else (mini(14, owner_view._cars.size()) if u_stage == 1 else owner_view._cars.size())
-	var era_car_pal: Array = [Color("#EAB308"), Color("#4D5D4E"), Color("#E2E8F0"), Color("#334155")] if u_stage == 0 else ([Color("#DC2626"), Color("#EAB308"), Color("#F8FAFC"), Color("#2563EB")] if u_stage == 1 else ([Color("#F8FAFC"), Color("#38BDF8"), Color("#F59E0B"), Color("#EF4444"), Color("#10B981")] if u_stage <= 3 else [Color("#FFFFFF"), Color("#E0F2FE"), Color("#34D399"), Color("#38BDF8"), Color("#CBD5E1")]))
-	for ci_car in range(car_limit):
-		var car: Dictionary = owner_view._cars[ci_car]
-		var c_from: Vector2i = car["cur"]
-		var c_to: Vector2i = car["nxt"]
-		var step_i: Vector2i = c_to - c_from
-		if step_i == Vector2i.ZERO:
-			continue
-		var frac: float = float(car["t"])
-		# 网格空间右侧法线（中国靠右通行，严格与等距道路边缘平行）
-		var right_g: Vector2 = Vector2(-float(step_i.y), float(step_i.x))
-		var gc: float = lerpf(float(c_from.x), float(c_to.x), frac) + right_g.x * 0.16
-		var gr: float = lerpf(float(c_from.y), float(c_to.y), frac) + right_g.y * 0.16
-		var cp: Vector2 = owner_view._iso_to_screen(_grid_to_iso(gc, gr))
-		if cp.x < -40.0 or cp.x > size.x + 40.0 or cp.y < -40.0 or cp.y > size.y + 40.0:
-			continue
-		var car_c: Color = era_car_pal[ci_car % era_car_pal.size()]
-		_draw_iso_car(gc, gr, step_i, car_c, bool(car.get("is_bus", false)))
-
-	if cam_zoom >= 0.68:
-		for ped in owner_view._pedestrians:
-			var phome: Vector2 = ped["home"]
-			var pamp: Vector2 = ped["amp"]
-			var wt: float = _anim_t * float(ped["spd"]) + float(ped["phase"])
-			var pgc: float = phome.x + sin(wt) * pamp.x
-			var pgr: float = phome.y + cos(wt * 0.85) * pamp.y
-			var pp_s: Vector2 = owner_view._iso_to_screen(_grid_to_iso(pgc, pgr))
-			if pp_s.x >= -20.0 and pp_s.x <= size.x + 20.0 and pp_s.y >= -20.0 and pp_s.y <= size.y + 20.0:
-				_draw_pedestrian(pp_s, ped["col"], absf(sin(wt * 4.5)))
-
-	# Pass 2: 建筑 + 随年代自然生长的街区建筑 + 路灯 + 行道树（先视口剔除再排序，大幅削减每帧 CPU 开销）
 	var draw_list: Array = []
-	var vx_min: float = -140.0
-	var vx_max: float = size.x + 140.0
-	var vy_min: float = -160.0
-	var vy_max: float = size.y + 180.0
 	for tr_it in owner_view._trees:
-		var tp_c: Vector2 = owner_view._iso_to_screen(_grid_to_iso(float(tr_it["c"]), float(tr_it["r"])))
-		if tp_c.x > -48.0 and tp_c.x < size.x + 48.0 and tp_c.y > -48.0 and tp_c.y < size.y + 48.0:
-			draw_list.append({"kind": "tree", "c": tr_it["c"], "r": tr_it["r"], "sz": tr_it["sz"], "depth": float(tr_it["depth"])})
+		draw_list.append({"kind": "tree", "c": tr_it["c"], "r": tr_it["r"], "sz": tr_it["sz"], "depth": float(tr_it["depth"])})
 	if cam_zoom >= 0.68:
 		for lp_it in owner_view._lamps:
-			var lp_c: Vector2 = owner_view._iso_to_screen(_grid_to_iso(float(lp_it["c"]), float(lp_it["r"])))
-			if lp_c.x > -24.0 and lp_c.x < size.x + 24.0 and lp_c.y > -24.0 and lp_c.y < size.y + 24.0:
-				draw_list.append({"kind": "lamp", "c": lp_it["c"], "r": lp_it["r"], "depth": float(lp_it["depth"])})
+			draw_list.append({"kind": "lamp", "c": lp_it["c"], "r": lp_it["r"], "depth": float(lp_it["depth"])})
 	for ug in owner_view._urban_growth_sites:
 		var syr: int = int(ug["spawn_year"])
 		if yr_cur >= syr - 1:
-			var ug_c: Vector2 = owner_view._iso_to_screen(_grid_to_iso(float(ug["c"]), float(ug["r"])))
-			if ug_c.x > -100.0 and ug_c.x < size.x + 100.0 and ug_c.y > -100.0 and ug_c.y < size.y + 100.0:
-				draw_list.append({
-					"kind": "growth_bldg" if yr_cur >= syr else "growth_scaffold",
-					"c": ug["c"],
-					"r": ug["r"],
-					"bid": ug["bid"],
-					"spawn_year": syr,
-					"depth": float(ug["depth"]),
-				})
+			draw_list.append({
+				"kind": "growth_bldg" if yr_cur >= syr else "growth_scaffold",
+				"c": ug["c"],
+				"r": ug["r"],
+				"bid": ug["bid"],
+				"spawn_year": syr,
+				"depth": float(ug["depth"]),
+			})
 	for sb_it in owner_view._static_bldg_cells:
-		var sb_p: Vector2 = owner_view._iso_to_screen(_grid_to_iso(float(sb_it["c"]), float(sb_it["r"])))
-		if sb_p.x > vx_min and sb_p.x < vx_max and sb_p.y > vy_min and sb_p.y < vy_max:
-			draw_list.append(sb_it)
+		draw_list.append(sb_it)
 
 	draw_list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["depth"]) < float(b["depth"]))
 
 	var tree_green_tex: Texture2D = ThemeFactory.get_prop_tex("prop_tree_green")
 	var tree_ginkgo_tex: Texture2D = ThemeFactory.get_prop_tex("prop_tree_ginkgo")
 	var fountain_tex: Texture2D = ThemeFactory.get_prop_tex("prop_fountain")
-	var label_queue: Array = []
 	for item in draw_list:
 		var ikind: String = String(item["kind"])
 		if ikind == "growth_scaffold":
-			var sc_p: Vector2 = owner_view._iso_to_screen(_grid_to_iso(float(item["c"]), float(item["r"])))
-			if sc_p.x > -80 and sc_p.x < size.x + 80 and sc_p.y > -80 and sc_p.y < size.y + 80:
-				_draw_mini_scaffold(float(item["c"]), float(item["r"]))
+			_draw_mini_scaffold(float(item["c"]), float(item["r"]))
 			continue
 		if ikind == "growth_bldg":
-			var gb_p: Vector2 = owner_view._iso_to_screen(_grid_to_iso(float(item["c"]), float(item["r"])))
-			if gb_p.x > -100 and gb_p.x < size.x + 100 and gb_p.y > -100 and gb_p.y < size.y + 100:
-				var age_bonus: int = clampi((yr_cur - int(item["spawn_year"])) / 6, 0, 2)
-				_draw_context_block(float(item["c"]), float(item["r"]), int(item["bid"]), mini(4, maxi(1, u_stage + (1 if age_bonus >= 2 and u_stage < 4 else 0))))
+			var age_bonus: int = clampi((yr_cur - int(item["spawn_year"])) / 6, 0, 2)
+			_draw_context_block(float(item["c"]), float(item["r"]), int(item["bid"]), mini(4, maxi(1, u_stage + (1 if age_bonus >= 2 and u_stage < 4 else 0))))
 			continue
 		if ikind == "lamp":
-			var lpp: Vector2 = owner_view._iso_to_screen(_grid_to_iso(float(item["c"]), float(item["r"])))
-			if cam_zoom >= 0.68 and lpp.x > -24 and lpp.x < size.x + 24 and lpp.y > -24 and lpp.y < size.y + 24:
-				_draw_street_lamp(lpp, yr_cur >= 2000)
+			_draw_street_lamp(_world_local(float(item["c"]), float(item["r"])), yr_cur >= 2000)
 			continue
 		if ikind == "tree":
-			var tp: Vector2 = owner_view._iso_to_screen(_grid_to_iso(float(item["c"]), float(item["r"])))
-			if tp.x > -48 and tp.x < size.x + 48 and tp.y > -48 and tp.y < size.y + 48:
-				var use_ginkgo: bool = is_autumn or (int(round(float(item["depth"]))) % 4 == 0)
-				var t_tex: Texture2D = tree_ginkgo_tex if (use_ginkgo and tree_ginkgo_tex != null) else tree_green_tex
-				if t_tex != null:
-					var tsz_px: float = 34.0 * float(item["sz"]) * cam_zoom
-					# 统一 30° 东南方向日光树影
-					draw_colored_polygon(PackedVector2Array([
-						tp + Vector2(-tsz_px * 0.16, 1.0 * cam_zoom),
-						tp + Vector2(tsz_px * 0.42, 4.0 * cam_zoom),
-						tp + Vector2(tsz_px * 0.28, 8.0 * cam_zoom),
-						tp + Vector2(-tsz_px * 0.24, 4.0 * cam_zoom),
-					]), Color(0.05, 0.13, 0.10, 0.17))
-					draw_texture_rect(t_tex, Rect2(tp.x - tsz_px * 0.5, tp.y - tsz_px * 0.84, tsz_px, tsz_px), false)
-				else:
-					_draw_tree(tp, float(item["sz"]) * cam_zoom)
+			var tp: Vector2 = _world_local(float(item["c"]), float(item["r"]))
+			var use_ginkgo: bool = is_autumn or (int(round(float(item["depth"]))) % 4 == 0)
+			var t_tex: Texture2D = tree_ginkgo_tex if (use_ginkgo and tree_ginkgo_tex != null) else tree_green_tex
+			if t_tex != null:
+				var tsz_px: float = 34.0 * float(item["sz"]) * cam_zoom
+				# 统一 30° 东南方向日光树影
+				draw_colored_polygon(PackedVector2Array([
+					tp + Vector2(-tsz_px * 0.16, 1.0 * cam_zoom),
+					tp + Vector2(tsz_px * 0.42, 4.0 * cam_zoom),
+					tp + Vector2(tsz_px * 0.28, 8.0 * cam_zoom),
+					tp + Vector2(-tsz_px * 0.24, 4.0 * cam_zoom),
+				]), Color(0.05, 0.13, 0.10, 0.17))
+				draw_texture_rect(t_tex, Rect2(tp.x - tsz_px * 0.5, tp.y - tsz_px * 0.84, tsz_px, tsz_px), false)
+			else:
+				_draw_tree(tp, float(item["sz"]) * cam_zoom)
 			continue
 
 		var c: int = int(item["c"])
@@ -712,9 +661,7 @@ func _draw_legacy_rest() -> void:
 
 		var base_c: float = float(c) + float(bw - 1) * 0.5
 		var base_r: float = float(r) + float(bh - 1) * 0.5
-		var scr: Vector2 = owner_view._iso_to_screen(_grid_to_iso(base_c, base_r))
-		if scr.x < -200.0 or scr.x > size.x + 200.0 or scr.y < -200.0 or scr.y > size.y + 200.0:
-			continue
+		var scr: Vector2 = _world_local(base_c, base_r)
 
 		var fw: float = TILE_W * float(maxi(bw, bh)) * 0.78 * cam_zoom
 		var fh: float = TILE_H * float(maxi(bw, bh)) * 0.78 * cam_zoom
@@ -764,8 +711,9 @@ func _draw_legacy_rest() -> void:
 			continue
 
 		if is_lm and not lm_open:
-			# 未竣工未来地标：绘制真实 2.5D 规划施工工地（围挡 + 混凝土基座 + 黄色塔吊）而非幽灵成品楼！
-			_draw_construction_site(base_c, base_r, is_hov or is_sel)
+			# 未竣工未来地标：绘制真实 2.5D 规划施工工地（围挡 + 混凝土基座）而非幽灵成品楼！
+			# 塔吊与闪烁航标属动态内容，留在动态顶层（_draw_construction_cranes）。
+			_draw_construction_static(base_c, base_r, is_hov or is_sel)
 			var hit_c: Rect2 = Rect2(scr.x - fw * 0.78, scr.y - 64.0 * cam_zoom, fw * 1.56, fh * 1.45 + 64.0 * cam_zoom)
 			owner_view._landmark_rects[lm_id] = hit_c
 			if is_hov or is_sel:
@@ -835,8 +783,137 @@ func _draw_legacy_rest() -> void:
 				"hovered": is_hov or is_sel,
 			})
 
-	# 标志性北京中关村街景：绿底白字主干道龙门架路牌、十字路口红绿灯与红白公交站亭
-	_draw_beijing_streetscape(u_stage, bold_font)
+	# 铭牌队列交给动态顶层绘制（顶层每帧重绘，悬停高亮与友商名次才不会陈旧）
+	owner_view._building_label_queue = label_queue
+
+
+func _draw_streetscape_static() -> void:
+	# 标志性北京中关村街景的静态部分：绿底白字主干道龙门架路牌 + 红白公交站亭与候车乘客
+	# （十字路口红绿灯随时间跳动，属动态内容，留在动态顶层）
+	var sc: float = owner_view.cam_zoom
+	var size: Vector2 = owner_view.size
+	var state: GameState = owner_view.state
+	if sc < 0.48:
+		return
+	var u_stage: int = owner_view._urban_stage(int(state.year) if state != null else 1984)
+	var bold_font: Font = ThemeFactory.get_bold_font()
+	# 1. 标志性北京绿底白字主干道龙门架路牌（中关村大街 / 知春路 / 学院路）
+	var gantries: Array = [
+		{"c1": 12.45, "r1": 8.4, "c2": 13.55, "r2": 8.4, "txt": "中关村大街"},
+		{"c1": 10.2, "r1": 20.45, "c2": 10.2, "r2": 21.55, "txt": "知春路"},
+		{"c1": 20.45, "r1": 11.4, "c2": 21.55, "r2": 11.4, "txt": "学院路"},
+	]
+	for g in gantries:
+		var p1: Vector2 = _world_local(float(g["c1"]), float(g["r1"]))
+		var p2: Vector2 = _world_local(float(g["c2"]), float(g["r2"]))
+		var mid: Vector2 = p1.lerp(p2, 0.5)
+		var gh: float = 20.0 * sc
+		draw_line(p1, p1 + Vector2(0, -gh), Color("#64748B"), maxf(1.5, 2.2 * sc))
+		draw_line(p2, p2 + Vector2(0, -gh), Color("#64748B"), maxf(1.5, 2.2 * sc))
+		draw_line(p1 + Vector2(0, -gh), p2 + Vector2(0, -gh), Color("#94A3B8"), maxf(1.6, 2.4 * sc))
+		var gt: String = String(g["txt"])
+		var fsz: int = clampi(int(round(10.5 * sc)), 8, 12)
+		var tsz: Vector2 = bold_font.get_string_size(gt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz)
+		var board_r: Rect2 = Rect2(mid.x - tsz.x * 0.5 - 5.0, mid.y - gh - tsz.y * 0.5 - 3.5, tsz.x + 10.0, tsz.y + 5.0)
+		draw_rect(board_r, Color("#047857"), true)
+		draw_rect(board_r, Color("#F8FAFC"), false, maxf(1.0, 1.3 * sc))
+		if sc >= 0.54:
+			draw_string(bold_font, Vector2(board_r.position.x + 5.0, board_r.position.y + tsz.y + 0.5), gt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color.WHITE)
+
+	# 3. 北京经典红白公交站亭与候车乘客
+	if sc >= 0.58:
+		for bs in [Vector2(5.48, 10.6), Vector2(13.48, 18.0), Vector2(21.48, 18.0), Vector2(18.0, 5.48)]:
+			var bp: Vector2 = _world_local(bs.x, bs.y)
+			var sh_col: Color = Color("#0EA5E9") if u_stage >= 4 else Color("#DC2626")
+			draw_line(bp + Vector2(-5.5 * sc, 0), bp + Vector2(-5.5 * sc, -9.5 * sc), Color("#475569"), maxf(1.1, 1.5 * sc))
+			draw_line(bp + Vector2(5.5 * sc, -2.0 * sc), bp + Vector2(5.5 * sc, -11.5 * sc), Color("#475569"), maxf(1.1, 1.5 * sc))
+			draw_line(bp + Vector2(-7.0 * sc, -9.5 * sc), bp + Vector2(7.0 * sc, -11.8 * sc), sh_col, maxf(2.2, 3.2 * sc))
+			draw_line(bp + Vector2(-5.0 * sc, -5.0 * sc), bp + Vector2(5.0 * sc, -6.8 * sc), Color(0.88, 0.95, 1.0, 0.55), maxf(2.0, 2.8 * sc))
+			_draw_pedestrian(bp + Vector2(-1.8 * sc, 1.0 * sc), Color("#1E3A5F"), 0.0)
+			_draw_pedestrian(bp + Vector2(2.6 * sc, 0.2 * sc), Color("#B45309"), 0.0)
+
+
+# ---------------------------------------------------------------- 动态顶层（屏幕坐标）
+
+func _draw_legacy_rest() -> void:
+	# Task 3 暂存层：父层 _draw_all() 里尚未按层拆分的剩余内容
+	# （湖面波光 / 游船 / 垂柳枝丝 / 车辆 / 行人 / 塔吊 / 红绿灯 / 列车 / 铭牌 / 悬停卡 / 粒子 / 飘字）。
+	# 建筑 / 树 / 路灯 / 街景静态部分已搬进静态建筑层（_draw_buildings_pass2 + _draw_streetscape_static），
+	# Task 4 再把车辆 / 行人 / 列车搬进动态车辆层，拆完即可删除本函数。
+	var data: DataLoader = owner_view.data
+	var state: GameState = owner_view.state
+	if data == null or state == null or data.city_grid.is_empty():
+		return
+	var cam_zoom: float = owner_view.cam_zoom
+	var size: Vector2 = owner_view.size
+	var _anim_t: float = owner_view._anim_t
+	var yr_cur: int = int(state.year)
+	var u_stage: int = owner_view._urban_stage(yr_cur)
+	var font: Font = ThemeFactory.get_cjk_font()
+	var bold_font: Font = ThemeFactory.get_bold_font()
+
+	var owned_by_lm: Dictionary = {}
+	for s in state.owned_sites:
+		owned_by_lm[int(s.get("landmark_id", -1))] = s
+
+	# 湖面动态波光（拆分前位于 Pass 1 水格分支内，拆分后必须留在动态层才会 shimmer）
+	_draw_water_waves()
+	# 湖上游船与垂柳枝丝摇摆（拆分前位于 _draw_lake_landmarks 内）
+	_draw_lake_dynamic()
+
+	# 城市 2.5D 立体等距车流 + 时代演化的北京自行车潮 + 广场湖畔行人
+	var bike_limit: int = owner_view._bikes.size() if u_stage == 0 else (mini(18, owner_view._bikes.size()) if u_stage == 1 else (mini(10, owner_view._bikes.size()) if u_stage <= 3 else mini(6, owner_view._bikes.size())))
+	for bi in range(bike_limit):
+		var bk: Dictionary = owner_view._bikes[bi]
+		var b_from: Vector2i = bk["cur"]
+		var b_to: Vector2i = bk["nxt"]
+		var b_step: Vector2i = b_to - b_from
+		if b_step == Vector2i.ZERO:
+			continue
+		var b_right: Vector2 = Vector2(-float(b_step.y), float(b_step.x))
+		var bgc: float = lerpf(float(b_from.x), float(b_to.x), float(bk["t"])) + b_right.x * 0.35
+		var bgr: float = lerpf(float(b_from.y), float(b_to.y), float(bk["t"])) + b_right.y * 0.35
+		var bp: Vector2 = owner_view._iso_to_screen(_grid_to_iso(bgc, bgr))
+		if bp.x >= -30.0 and bp.x <= size.x + 30.0 and bp.y >= -30.0 and bp.y <= size.y + 30.0:
+			_draw_iso_bicycle(bp, b_step, bk["col"])
+
+	# 车辆数量与涂装随年代演化：80年代黄面的/军绿 → 90年代夏利红出租 → 2000+多彩私家车 → 2018+新能源白银青车流
+	var car_limit: int = mini(8, owner_view._cars.size()) if u_stage == 0 else (mini(14, owner_view._cars.size()) if u_stage == 1 else owner_view._cars.size())
+	var era_car_pal: Array = [Color("#EAB308"), Color("#4D5D4E"), Color("#E2E8F0"), Color("#334155")] if u_stage == 0 else ([Color("#DC2626"), Color("#EAB308"), Color("#F8FAFC"), Color("#2563EB")] if u_stage == 1 else ([Color("#F8FAFC"), Color("#38BDF8"), Color("#F59E0B"), Color("#EF4444"), Color("#10B981")] if u_stage <= 3 else [Color("#FFFFFF"), Color("#E0F2FE"), Color("#34D399"), Color("#38BDF8"), Color("#CBD5E1")]))
+	for ci_car in range(car_limit):
+		var car: Dictionary = owner_view._cars[ci_car]
+		var c_from: Vector2i = car["cur"]
+		var c_to: Vector2i = car["nxt"]
+		var step_i: Vector2i = c_to - c_from
+		if step_i == Vector2i.ZERO:
+			continue
+		var frac: float = float(car["t"])
+		# 网格空间右侧法线（中国靠右通行，严格与等距道路边缘平行）
+		var right_g: Vector2 = Vector2(-float(step_i.y), float(step_i.x))
+		var gc: float = lerpf(float(c_from.x), float(c_to.x), frac) + right_g.x * 0.16
+		var gr: float = lerpf(float(c_from.y), float(c_to.y), frac) + right_g.y * 0.16
+		var cp: Vector2 = owner_view._iso_to_screen(_grid_to_iso(gc, gr))
+		if cp.x < -40.0 or cp.x > size.x + 40.0 or cp.y < -40.0 or cp.y > size.y + 40.0:
+			continue
+		var car_c: Color = era_car_pal[ci_car % era_car_pal.size()]
+		_draw_iso_car(gc, gr, step_i, car_c, bool(car.get("is_bus", false)))
+
+	if cam_zoom >= 0.68:
+		for ped in owner_view._pedestrians:
+			var phome: Vector2 = ped["home"]
+			var pamp: Vector2 = ped["amp"]
+			var wt: float = _anim_t * float(ped["spd"]) + float(ped["phase"])
+			var pgc: float = phome.x + sin(wt) * pamp.x
+			var pgr: float = phome.y + cos(wt * 0.85) * pamp.y
+			var pp_s: Vector2 = owner_view._iso_to_screen(_grid_to_iso(pgc, pgr))
+			if pp_s.x >= -20.0 and pp_s.x <= size.x + 20.0 and pp_s.y >= -20.0 and pp_s.y <= size.y + 20.0:
+				_draw_pedestrian(pp_s, ped["col"], absf(sin(wt * 4.5)))
+
+	# 未竣工地标的动态部分：黄色塔吊（缓慢摆动）+ 塔尖闪烁红航标
+	# 静态主体（围挡 / 混凝土基座 / 蓝篷布）已随建筑进静态建筑层；塔吊与航标留在动态顶层才会动。
+	_draw_construction_cranes()
+	# 十字路口双色红绿灯（随时间交替跳动；龙门架路牌与公交站亭属静态街景，已进静态建筑层）
+	_draw_traffic_lights()
 
 	# 2009+ 北京地铁 4 号线 / 中关村高架轨交走廊、玻璃拱顶高架站与穿梭银青列车（真实历史里程碑！）
 	if yr_cur >= 2009:
@@ -872,12 +949,16 @@ func _draw_legacy_rest() -> void:
 	_draw_pigeon_flocks()
 
 	# Pass 3: 两级清爽地标铭牌体系（己方/友商/悬停用高辨识深色行政标牌 + 短名；未入驻中立地标用低干扰半透深蓝微签）
+	# 铭牌队列由静态建筑层产出（它才知道每座地标楼画在哪），队列里的锚点是「静态建筑层局部坐标」，
+	# 这里换算回屏幕坐标再画 —— 铭牌必须留在动态顶层，否则悬停高亮与友商名次会陈旧。
+	var label_queue: Array = owner_view._building_label_queue
+	var bldg_off: Vector2 = owner_view._layer_local_origin()
 	label_queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["priority"]) > int(b["priority"]))
 	var placed_pills: Array = []
 	for lq in label_queue:
 		var lm: Dictionary = lq["lm"]
 		var owned: Dictionary = lq["owned"]
-		var pos: Vector2 = lq["pos"]
+		var pos: Vector2 = (lq["pos"] as Vector2) + bldg_off
 		var hovered: bool = bool(lq["hovered"])
 		var prio: int = int(lq["priority"])
 		var is_vac_lbl: bool = bool(lq.get("vacant", false))
@@ -949,7 +1030,8 @@ func _draw_legacy_rest() -> void:
 
 		var lid2: int = int(lm.get("id", -1))
 		if owner_view._landmark_rects.has(lid2):
-			owner_view._landmark_rects[lid2] = (owner_view._landmark_rects[lid2] as Rect2).merge(pill)
+			# 命中矩形存的是静态建筑层局部坐标 → 铭牌胶囊（屏幕坐标）要先换算回去
+			owner_view._landmark_rects[lid2] = (owner_view._landmark_rects[lid2] as Rect2).merge(Rect2(pill.position - bldg_off, pill.size))
 
 	# Pass 4: 左下角悬浮悬停预览卡（在控制条上方）
 	if owner_view._hovered_landmark_id >= 0 and data.landmarks_by_id.has(owner_view._hovered_landmark_id):
@@ -1051,6 +1133,7 @@ func _draw_lake_dynamic() -> void:
 
 func _draw_iso_box(gc: float, gr: float, hc: float, hr: float, z0: float, z1: float, top_c: Color, right_c: Color, left_c: Color, outline_c: Color = Color(0, 0, 0, 0)) -> void:
 	# 屏幕坐标版立体方盒（动态顶层沿用父层坐标系）
+	draw_call_count += 1
 	var n0: Vector2 = owner_view._iso_to_screen(_grid_to_iso(gc - hc, gr - hr)) + Vector2(0.0, -z0)
 	var e0: Vector2 = owner_view._iso_to_screen(_grid_to_iso(gc + hc, gr - hr)) + Vector2(0.0, -z0)
 	var s0: Vector2 = owner_view._iso_to_screen(_grid_to_iso(gc + hc, gr + hr)) + Vector2(0.0, -z0)
@@ -1164,7 +1247,7 @@ func _short_landmark_name(full_name: String) -> String:
 func _draw_vacant_plot(base_c: float, base_r: float, _lm: Dictionary, owned_site: Dictionary, is_open: bool, highlight: bool) -> void:
 	# 2.5D 可拍购储备空地（四角落测绘界桩 + 围栏石基 + 立体「待拍/我方囤地」地产告示牌）
 	var cam_zoom: float = owner_view.cam_zoom
-	var ctr: Vector2 = owner_view._iso_to_screen(_grid_to_iso(base_c, base_r))
+	var ctr: Vector2 = _world_local(base_c, base_r)
 	var fw: float = TILE_W * 1.70 * cam_zoom
 	var fh: float = TILE_H * 1.70 * cam_zoom
 	var owns_land: bool = not owned_site.is_empty()
@@ -1176,12 +1259,12 @@ func _draw_vacant_plot(base_c: float, base_r: float, _lm: Dictionary, owned_site
 	# 4 根角落测绘界桩
 	var sc: float = cam_zoom
 	for corner in [Vector2(-0.62, -0.62), Vector2(0.62, -0.62), Vector2(0.62, 0.62), Vector2(-0.62, 0.62)]:
-		var cp: Vector2 = owner_view._iso_to_screen(_grid_to_iso(base_c + corner.x, base_r + corner.y))
+		var cp: Vector2 = _world_local(base_c + corner.x, base_r + corner.y)
 		draw_line(cp, cp + Vector2(0, -7.5 * sc), Color("#F8FAFC"), maxf(1.4, 2.0 * sc))
 		draw_circle(cp + Vector2(0, -8.0 * sc), maxf(1.5, 2.1 * sc), rim_c)
 
 	# 地块中央立体地产拍卖/私产告示牌
-	var sp: Vector2 = owner_view._iso_to_screen(_grid_to_iso(base_c + 0.10, base_r + 0.12))
+	var sp: Vector2 = _world_local(base_c + 0.10, base_r + 0.12)
 	draw_line(sp + Vector2(-5.5 * sc, 0), sp + Vector2(-5.5 * sc, -13.0 * sc), Color("#475569"), maxf(1.2, 1.8 * sc))
 	draw_line(sp + Vector2(5.5 * sc, 0), sp + Vector2(5.5 * sc, -13.0 * sc), Color("#475569"), maxf(1.2, 1.8 * sc))
 	var board_r: Rect2 = Rect2(sp.x - 13.0 * sc, sp.y - 22.0 * sc, 26.0 * sc, 11.5 * sc)
@@ -1216,6 +1299,7 @@ func _draw_pedestrian(p: Vector2, coat_col: Color, bob: float) -> void:
 
 
 func _draw_street_lamp(p: Vector2, is_modern: bool) -> void:
+	draw_call_count += 1
 	var sc: float = owner_view.cam_zoom
 	var top_p: Vector2 = p + Vector2(0, -16.0 * sc)
 	draw_line(p + Vector2(1.5 * sc, 0.5 * sc), p + Vector2(8.0 * sc, 3.5 * sc), Color(0.05, 0.10, 0.18, 0.16), maxf(1.0, 1.4 * sc))
@@ -1229,41 +1313,15 @@ func _draw_mini_scaffold(gc: float, gr: float) -> void:
 	# 城市街区有机生长前 1 年的迷你脚手架动工状态
 	var cam_zoom: float = owner_view.cam_zoom
 	var h_sc: float = 11.0 * cam_zoom
-	_draw_iso_box(gc, gr, 0.28, 0.26, 0.0, 2.2 * cam_zoom, Color("#CBD5E1"), Color("#94A3B8"), Color("#64748B"))
-	_draw_iso_box(gc, gr, 0.22, 0.20, 2.2 * cam_zoom, h_sc, Color(0.95, 0.72, 0.22, 0.42), Color(0.85, 0.55, 0.12, 0.50), Color(0.72, 0.44, 0.08, 0.55), Color("#F59E0B"))
+	_draw_iso_box_local(gc, gr, 0.28, 0.26, 0.0, 2.2 * cam_zoom, Color("#CBD5E1"), Color("#94A3B8"), Color("#64748B"))
+	_draw_iso_box_local(gc, gr, 0.22, 0.20, 2.2 * cam_zoom, h_sc, Color(0.95, 0.72, 0.22, 0.42), Color(0.85, 0.55, 0.12, 0.50), Color(0.72, 0.44, 0.08, 0.55), Color("#F59E0B"))
 
 
-func _draw_beijing_streetscape(u_stage: int, bold_font: Font) -> void:
+func _draw_traffic_lights() -> void:
+	# 十字路口双色红绿灯（随时间交替跳动）
+	# 龙门架路牌与公交站亭属静态街景，已随静态建筑层绘制（_draw_streetscape_static）。
 	var sc: float = owner_view.cam_zoom
 	var size: Vector2 = owner_view.size
-	if sc < 0.48:
-		return
-	# 1. 标志性北京绿底白字主干道龙门架路牌（中关村大街 / 知春路 / 学院路）
-	var gantries: Array = [
-		{"c1": 12.45, "r1": 8.4, "c2": 13.55, "r2": 8.4, "txt": "中关村大街"},
-		{"c1": 10.2, "r1": 20.45, "c2": 10.2, "r2": 21.55, "txt": "知春路"},
-		{"c1": 20.45, "r1": 11.4, "c2": 21.55, "r2": 11.4, "txt": "学院路"},
-	]
-	for g in gantries:
-		var p1: Vector2 = owner_view._iso_to_screen(_grid_to_iso(float(g["c1"]), float(g["r1"])))
-		var p2: Vector2 = owner_view._iso_to_screen(_grid_to_iso(float(g["c2"]), float(g["r2"])))
-		var mid: Vector2 = p1.lerp(p2, 0.5)
-		if mid.x < -80.0 or mid.x > size.x + 80.0 or mid.y < -80.0 or mid.y > size.y + 80.0:
-			continue
-		var gh: float = 20.0 * sc
-		draw_line(p1, p1 + Vector2(0, -gh), Color("#64748B"), maxf(1.5, 2.2 * sc))
-		draw_line(p2, p2 + Vector2(0, -gh), Color("#64748B"), maxf(1.5, 2.2 * sc))
-		draw_line(p1 + Vector2(0, -gh), p2 + Vector2(0, -gh), Color("#94A3B8"), maxf(1.6, 2.4 * sc))
-		var gt: String = String(g["txt"])
-		var fsz: int = clampi(int(round(10.5 * sc)), 8, 12)
-		var tsz: Vector2 = bold_font.get_string_size(gt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz)
-		var board_r: Rect2 = Rect2(mid.x - tsz.x * 0.5 - 5.0, mid.y - gh - tsz.y * 0.5 - 3.5, tsz.x + 10.0, tsz.y + 5.0)
-		draw_rect(board_r, Color("#047857"), true)
-		draw_rect(board_r, Color("#F8FAFC"), false, maxf(1.0, 1.3 * sc))
-		if sc >= 0.54:
-			draw_string(bold_font, Vector2(board_r.position.x + 5.0, board_r.position.y + tsz.y + 0.5), gt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color.WHITE)
-
-	# 2. 十字路口双色红绿灯（随时间交替跳动）
 	if sc >= 0.62:
 		var _anim_t: float = owner_view._anim_t
 		var phase_ns: bool = fmod(_anim_t, 6.0) < 3.0
@@ -1274,20 +1332,6 @@ func _draw_beijing_streetscape(u_stage: int, bold_font: Font) -> void:
 			draw_line(sp_n, sp_n + Vector2(0, -13.0 * sc), Color("#334155"), maxf(1.2, 1.6 * sc))
 			draw_rect(Rect2(sp_n.x - 2.2 * sc, sp_n.y - 16.5 * sc, 4.4 * sc, 5.2 * sc), Color("#0F172A"), true)
 			draw_circle(sp_n + Vector2(0, -14.8 * sc), maxf(1.1, 1.4 * sc), Color("#22C55E") if phase_ns else Color("#EF4444"))
-
-	# 3. 北京经典红白公交站亭与候车乘客
-	if sc >= 0.58:
-		for bs in [Vector2(5.48, 10.6), Vector2(13.48, 18.0), Vector2(21.48, 18.0), Vector2(18.0, 5.48)]:
-			var bp: Vector2 = owner_view._iso_to_screen(_grid_to_iso(bs.x, bs.y))
-			if bp.x < -40.0 or bp.x > size.x + 40.0 or bp.y < -40.0 or bp.y > size.y + 40.0:
-				continue
-			var sh_col: Color = Color("#0EA5E9") if u_stage >= 4 else Color("#DC2626")
-			draw_line(bp + Vector2(-5.5 * sc, 0), bp + Vector2(-5.5 * sc, -9.5 * sc), Color("#475569"), maxf(1.1, 1.5 * sc))
-			draw_line(bp + Vector2(5.5 * sc, -2.0 * sc), bp + Vector2(5.5 * sc, -11.5 * sc), Color("#475569"), maxf(1.1, 1.5 * sc))
-			draw_line(bp + Vector2(-7.0 * sc, -9.5 * sc), bp + Vector2(7.0 * sc, -11.8 * sc), sh_col, maxf(2.2, 3.2 * sc))
-			draw_line(bp + Vector2(-5.0 * sc, -5.0 * sc), bp + Vector2(5.0 * sc, -6.8 * sc), Color(0.88, 0.95, 1.0, 0.55), maxf(2.0, 2.8 * sc))
-			_draw_pedestrian(bp + Vector2(-1.8 * sc, 1.0 * sc), Color("#1E3A5F"), 0.0)
-			_draw_pedestrian(bp + Vector2(2.6 * sc, 0.2 * sc), Color("#B45309"), 0.0)
 
 
 func _draw_elevated_metro(u_stage: int, bold_font: Font) -> void:
@@ -1445,7 +1489,7 @@ func _draw_context_block(gc: float, gr: float, bid: int, u_stage: int = 1) -> vo
 	var stage_h_mult: float = 0.62 if u_stage == 0 else (1.02 if u_stage == 1 else (1.42 if u_stage == 2 else (1.82 if u_stage == 3 else 2.22)))
 	var h1: float = (13.5 if bid == 63 else 17.5) * stage_h_mult * cam_zoom
 	# 随楼高拉长的统一 30° 东南方向日光投影
-	var c0: Vector2 = owner_view._iso_to_screen(_grid_to_iso(gc, gr))
+	var c0: Vector2 = _world_local(gc, gr)
 	var sh_ext: float = h1 * 0.55
 	draw_colored_polygon(PackedVector2Array([
 		c0 + Vector2(-12.0 * cam_zoom, 2.0 * cam_zoom),
@@ -1454,12 +1498,12 @@ func _draw_context_block(gc: float, gr: float, bid: int, u_stage: int = 1) -> vo
 		c0 + Vector2(0.0 + sh_ext * 0.7, 10.0 * cam_zoom + sh_ext * 0.35),
 	]), Color(0.06, 0.12, 0.22, 0.16))
 
-	_draw_iso_box(gc - 0.10, gr - 0.08, 0.30, 0.24, 0.0, h1, roof_c, r_c, l_c, Color(0.12, 0.18, 0.28, 0.22))
+	_draw_iso_box_local(gc - 0.10, gr - 0.08, 0.30, 0.24, 0.0, h1, roof_c, r_c, l_c, Color(0.12, 0.18, 0.28, 0.22))
 	# 立面窗格带（随楼层增高自动加密幕墙楼层数）
 	if cam_zoom >= 0.52:
-		var w_e1: Vector2 = owner_view._iso_to_screen(_grid_to_iso(gc + 0.20, gr - 0.30))
-		var w_s1: Vector2 = owner_view._iso_to_screen(_grid_to_iso(gc + 0.20, gr + 0.16))
-		var w_w1: Vector2 = owner_view._iso_to_screen(_grid_to_iso(gc - 0.38, gr + 0.16))
+		var w_e1: Vector2 = _world_local(gc + 0.20, gr - 0.30)
+		var w_s1: Vector2 = _world_local(gc + 0.20, gr + 0.16)
+		var w_w1: Vector2 = _world_local(gc - 0.38, gr + 0.16)
 		var win_rows: int = 1 if u_stage == 0 else (2 if u_stage == 1 else (3 if u_stage == 2 else (4 if u_stage == 3 else 5)))
 		for wi in range(1, win_rows + 1):
 			var wf: float = float(wi) / float(win_rows + 1)
@@ -1479,65 +1523,93 @@ func _draw_context_block(gc: float, gr: float, bid: int, u_stage: int = 1) -> vo
 	var variant: int = absi(int(round(gc * 7.0 + gr * 13.0))) % 3
 	if u_stage == 0 and variant == 0:
 		# 1980s 北京灰砖四合院围墙与朱红院门
-		_draw_iso_box(gc + 0.18, gr + 0.16, 0.24, 0.22, 0.0, 4.4 * cam_zoom, Color("#94A3B8"), Color("#CBD5E1"), Color("#9CA3AF"), Color("#475569", 0.45))
-		var gate_c: Vector2 = owner_view._iso_to_screen(_grid_to_iso(gc + 0.36, gr + 0.16)) + Vector2(0, -2.0 * cam_zoom)
+		_draw_iso_box_local(gc + 0.18, gr + 0.16, 0.24, 0.22, 0.0, 4.4 * cam_zoom, Color("#94A3B8"), Color("#CBD5E1"), Color("#9CA3AF"), Color("#475569", 0.45))
+		var gate_c: Vector2 = _world_local(gc + 0.36, gr + 0.16) + Vector2(0, -2.0 * cam_zoom)
 		draw_rect(Rect2(gate_c.x - 2.2 * cam_zoom, gate_c.y - 2.6 * cam_zoom, 4.4 * cam_zoom, 4.6 * cam_zoom), Color("#B91C1C"), true)
 	else:
-		_draw_iso_box(gc + 0.16, gr + 0.15, 0.22, 0.22, 0.0, h1 * (0.82 if variant == 1 else 0.64), top_c, r_c.darkened(0.06), l_c.darkened(0.06), Color(0.12, 0.18, 0.28, 0.18))
+		_draw_iso_box_local(gc + 0.16, gr + 0.15, 0.22, 0.22, 0.0, h1 * (0.82 if variant == 1 else 0.64), top_c, r_c.darkened(0.06), l_c.darkened(0.06), Color(0.12, 0.18, 0.28, 0.18))
 	if u_stage == 1 and variant == 1:
 		# 90年代屋顶银色水箱
-		_draw_iso_box(gc - 0.10, gr - 0.08, 0.08, 0.08, h1, h1 + 3.4 * cam_zoom, Color("#E2E8F0"), Color("#CBD5E1"), Color("#94A3B8"))
+		_draw_iso_box_local(gc - 0.10, gr - 0.08, 0.08, 0.08, h1, h1 + 3.4 * cam_zoom, Color("#E2E8F0"), Color("#CBD5E1"), Color("#94A3B8"))
 	elif u_stage >= 4:
 		if variant == 1:
 			# 2020s 屋顶深蓝光伏太阳能板阵列
-			_draw_iso_box(gc - 0.10, gr - 0.08, 0.18, 0.14, h1, h1 + 1.6 * cam_zoom, Color("#1D4ED8"), Color("#1E40AF"), Color("#1E3A8A"), Color("#93C5FD", 0.7))
+			_draw_iso_box_local(gc - 0.10, gr - 0.08, 0.18, 0.14, h1, h1 + 1.6 * cam_zoom, Color("#1D4ED8"), Color("#1E40AF"), Color("#1E3A8A"), Color("#93C5FD", 0.7))
 		elif variant == 2 and bid in [61, 62]:
 			# 2020s 高端科创楼顶停机坪 H 标识
-			var hp_c: Vector2 = owner_view._iso_to_screen(_grid_to_iso(gc - 0.10, gr - 0.08)) + Vector2(0, -h1)
+			var hp_c: Vector2 = _world_local(gc - 0.10, gr - 0.08) + Vector2(0, -h1)
 			draw_circle(hp_c, 4.6 * cam_zoom, Color("#334155"))
 			draw_arc(hp_c, 3.8 * cam_zoom, 0.0, TAU, 16, Color("#FDE047"), maxf(1.0, 1.3 * cam_zoom), true)
 			draw_line(hp_c + Vector2(-1.4 * cam_zoom, -1.8 * cam_zoom), hp_c + Vector2(-1.4 * cam_zoom, 1.8 * cam_zoom), Color("#FDE047"), maxf(1.0, 1.2 * cam_zoom))
 			draw_line(hp_c + Vector2(1.4 * cam_zoom, -1.8 * cam_zoom), hp_c + Vector2(1.4 * cam_zoom, 1.8 * cam_zoom), Color("#FDE047"), maxf(1.0, 1.2 * cam_zoom))
 			draw_line(hp_c + Vector2(-1.4 * cam_zoom, 0), hp_c + Vector2(1.4 * cam_zoom, 0), Color("#FDE047"), maxf(1.0, 1.2 * cam_zoom))
 		else:
-			_draw_iso_box(gc - 0.12, gr - 0.08, 0.10, 0.09, h1, h1 + 2.8 * cam_zoom, Color("#38BDF8"), Color("#0284C7"), Color("#0369A1"))
+			_draw_iso_box_local(gc - 0.12, gr - 0.08, 0.10, 0.09, h1, h1 + 2.8 * cam_zoom, Color("#38BDF8"), Color("#0284C7"), Color("#0369A1"))
 	elif u_stage >= 2:
-		_draw_iso_box(gc - 0.12, gr - 0.08, 0.09, 0.08, h1, h1 + 2.8 * cam_zoom, Color("#E2E8F0"), Color("#CBD5E1"), Color("#94A3B8"))
+		_draw_iso_box_local(gc - 0.12, gr - 0.08, 0.09, 0.08, h1, h1 + 2.8 * cam_zoom, Color("#E2E8F0"), Color("#CBD5E1"), Color("#94A3B8"))
 
 
-func _draw_construction_site(base_c: float, base_r: float, highlight: bool) -> void:
-	# 未竣工未来地标：2.5D 真实规划施工工地（安全围挡 + 地基 + 堆料蓝篷布 + 旋转黄色塔吊 + 闪烁红航标）
+func _draw_construction_static(base_c: float, base_r: float, highlight: bool) -> void:
+	# 未竣工未来地标的静态主体：安全围挡 + 混凝土基座 + 堆料蓝篷布（世界坐标）
+	# 黄色塔吊与闪烁红航标属动态内容，留在动态顶层（_draw_construction_cranes）。
 	var cam_zoom: float = owner_view.cam_zoom
-	var _anim_t: float = owner_view._anim_t
-	var ctr: Vector2 = owner_view._iso_to_screen(_grid_to_iso(base_c, base_r))
+	var ctr: Vector2 = _world_local(base_c, base_r)
 	var fw: float = TILE_W * 1.66 * cam_zoom
 	var fh: float = TILE_H * 1.66 * cam_zoom
 	var border_c: Color = ThemeFactory.COL_PRIMARY if highlight else Color("#D97706")
 	_draw_iso_diamond(ctr, fw, fh, Color("#EFE9DC"), border_c)
 	_draw_iso_diamond(ctr, fw * 0.84, fh * 0.84, Color("#DDD4C3"), Color("#B9B0A0"))
 	# 混凝土基座 + 工地蓝篷布建材堆
-	_draw_iso_box(base_c, base_r, 0.56, 0.56, 0.0, 4.5 * cam_zoom, Color("#CBD5E1"), Color("#94A3B8"), Color("#64748B"))
-	_draw_iso_box(base_c + 0.26, base_r + 0.24, 0.18, 0.14, 4.5 * cam_zoom, 8.2 * cam_zoom, Color("#3B82F6"), Color("#2563EB"), Color("#1D4ED8"))
-	# 黄色迷你施工塔吊（立柱 + 缓慢旋转摆动的吊臂 + 配重 + 吊钩 + 红色防撞闪烁灯）
-	var sway: float = sin(_anim_t * 0.75 + base_c * 0.7 + base_r * 0.5)
-	var mast_b: Vector2 = owner_view._iso_to_screen(_grid_to_iso(base_c - 0.18, base_r - 0.18)) + Vector2(0.0, -4.5 * cam_zoom)
-	var mast_t: Vector2 = mast_b + Vector2(0.0, -34.0 * cam_zoom)
-	var jib_f: Vector2 = mast_t + Vector2((26.0 + sway * 5.0) * cam_zoom, (7.0 - sway * 3.0) * cam_zoom)
-	var jib_b: Vector2 = mast_t + Vector2((-11.0 - sway * 2.0) * cam_zoom, (-3.0 + sway * 1.2) * cam_zoom)
-	var crane_col: Color = Color("#F59E0B")
-	var crane_dark: Color = Color("#B45309")
-	draw_line(mast_b, mast_t, crane_dark, maxf(2.0, 3.0 * cam_zoom))
-	draw_line(jib_b, jib_f, crane_col, maxf(2.0, 2.8 * cam_zoom))
-	draw_line(mast_t + Vector2(0.0, -5.0 * cam_zoom), jib_f, crane_dark, maxf(1.0, 1.3 * cam_zoom))
-	draw_line(mast_t + Vector2(0.0, -5.0 * cam_zoom), jib_b, crane_dark, maxf(1.0, 1.3 * cam_zoom))
-	var hook_top: Vector2 = mast_t.lerp(jib_f, 0.72)
-	draw_line(hook_top, hook_top + Vector2(0.0, 14.0 * cam_zoom), Color("#475569"), maxf(1.0, 1.2 * cam_zoom))
-	draw_rect(Rect2(jib_b - Vector2(4.0, 2.5) * cam_zoom, Vector2(7.0, 5.0) * cam_zoom), Color("#475569"), true)
-	# 塔尖闪烁红航标灯
-	var blink: float = 0.45 + 0.55 * sin(_anim_t * 4.0 + base_c)
-	var apex: Vector2 = mast_t + Vector2(0.0, -5.5 * cam_zoom)
-	draw_circle(apex, 3.2 * cam_zoom, Color(0.94, 0.27, 0.27, 0.35 * blink))
-	draw_circle(apex, 1.5 * cam_zoom, Color(1.0, 0.35, 0.35, 0.95 * blink))
+	_draw_iso_box_local(base_c, base_r, 0.56, 0.56, 0.0, 4.5 * cam_zoom, Color("#CBD5E1"), Color("#94A3B8"), Color("#64748B"))
+	_draw_iso_box_local(base_c + 0.26, base_r + 0.24, 0.18, 0.14, 4.5 * cam_zoom, 8.2 * cam_zoom, Color("#3B82F6"), Color("#2563EB"), Color("#1D4ED8"))
+
+
+func _draw_construction_cranes() -> void:
+	# 未竣工地标的动态部分：黄色迷你施工塔吊（缓慢旋转摆动的吊臂）+ 塔尖闪烁红航标（屏幕坐标）
+	var data: DataLoader = owner_view.data
+	var state: GameState = owner_view.state
+	if data == null or state == null:
+		return
+	var cam_zoom: float = owner_view.cam_zoom
+	var _anim_t: float = owner_view._anim_t
+	for lm in data.landmarks:
+		if EstateSim.is_landmark_open(lm, state.year):
+			continue
+		# 待拍储备空地画的是「空地围桩 + 地产告示牌」，不是施工工地 —— 那里没有塔吊。
+		# （只有「已自建」的空地才会走施工工地分支。）
+		var is_vac: bool = EstateSim.is_vacant_plot(lm)
+		var site: Dictionary = EstateSim.get_site_by_landmark(state, int(lm["id"]))
+		var vac_built: bool = is_vac and (not site.is_empty()) and String(site.get("mode", "")) == "owned"
+		if is_vac and not vac_built:
+			continue
+		var c: int = int(lm["col"])
+		var r: int = int(lm["row"])
+		var bid: int = int((data.city_grid[r][c] as Array)[0])
+		var bdef: Dictionary = data.block_defs.get(str(bid), {})
+		var bw: int = maxi(1, int(bdef.get("width", 1)))
+		var bh: int = maxi(1, int(bdef.get("height", 1)))
+		var base_c: float = float(c) + float(bw - 1) * 0.5
+		var base_r: float = float(r) + float(bh - 1) * 0.5
+		# 黄色迷你施工塔吊（立柱 + 缓慢旋转摆动的吊臂 + 配重 + 吊钩 + 红色防撞闪烁灯）
+		var sway: float = sin(_anim_t * 0.75 + base_c * 0.7 + base_r * 0.5)
+		var mast_b: Vector2 = owner_view._iso_to_screen(_grid_to_iso(base_c - 0.18, base_r - 0.18)) + Vector2(0.0, -4.5 * cam_zoom)
+		var mast_t: Vector2 = mast_b + Vector2(0.0, -34.0 * cam_zoom)
+		var jib_f: Vector2 = mast_t + Vector2((26.0 + sway * 5.0) * cam_zoom, (7.0 - sway * 3.0) * cam_zoom)
+		var jib_b: Vector2 = mast_t + Vector2((-11.0 - sway * 2.0) * cam_zoom, (-3.0 + sway * 1.2) * cam_zoom)
+		var crane_col: Color = Color("#F59E0B")
+		var crane_dark: Color = Color("#B45309")
+		draw_line(mast_b, mast_t, crane_dark, maxf(2.0, 3.0 * cam_zoom))
+		draw_line(jib_b, jib_f, crane_col, maxf(2.0, 2.8 * cam_zoom))
+		draw_line(mast_t + Vector2(0.0, -5.0 * cam_zoom), jib_f, crane_dark, maxf(1.0, 1.3 * cam_zoom))
+		draw_line(mast_t + Vector2(0.0, -5.0 * cam_zoom), jib_b, crane_dark, maxf(1.0, 1.3 * cam_zoom))
+		var hook_top: Vector2 = mast_t.lerp(jib_f, 0.72)
+		draw_line(hook_top, hook_top + Vector2(0.0, 14.0 * cam_zoom), Color("#475569"), maxf(1.0, 1.2 * cam_zoom))
+		draw_rect(Rect2(jib_b - Vector2(4.0, 2.5) * cam_zoom, Vector2(7.0, 5.0) * cam_zoom), Color("#475569"), true)
+		# 塔尖闪烁红航标灯
+		var blink: float = 0.45 + 0.55 * sin(_anim_t * 4.0 + base_c)
+		var apex: Vector2 = mast_t + Vector2(0.0, -5.5 * cam_zoom)
+		draw_circle(apex, 3.2 * cam_zoom, Color(0.94, 0.27, 0.27, 0.35 * blink))
+		draw_circle(apex, 1.5 * cam_zoom, Color(1.0, 0.35, 0.35, 0.95 * blink))
 
 
 func _building_palette(bid: int, is_lm: bool, owned_site: Dictionary, bright: bool) -> Dictionary:
@@ -1574,6 +1646,7 @@ func _building_palette(bid: int, is_lm: bool, owned_site: Dictionary, bright: bo
 
 
 func _draw_tree(p: Vector2, sc: float) -> void:
+	draw_call_count += 1
 	draw_circle(p + Vector2(2 * sc, 2 * sc), 7.5 * sc, Color(0.05, 0.14, 0.08, 0.18))
 	draw_line(p, p + Vector2(0, -6 * sc), Color("#78350F"), maxf(1.5, 2.2 * sc))
 	draw_circle(p + Vector2(0, -9 * sc), 7.5 * sc, Color("#22C55E").darkened(0.15))
