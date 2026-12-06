@@ -253,7 +253,7 @@ static func sign_agency(state: GameState, data: DataLoader, pid: int, initial_qt
 			return {"ok": false, "msg": "您已代理该产品，可直接进货或调价。"}
 	var max_ag: int = EstateSim.max_agency_slots(state)
 	if state.agencies.size() >= max_ag:
-		return {"ok": false, "msg": "当前卖场代理柜位已满（%d/%d），可先在【我的在售货架】清仓腾位、升级【销售展厅设施】(+1/级)，或前往【地图】增开/扩建【专卖卖场】！" % [state.agencies.size(), max_ag]}
+		return {"ok": false, "msg": "当前卖场代理柜位已满（%d/%d），可一键升级【销售展厅设施】(+3/级，最高Lv.6共+18)、扩建【专卖卖场】(+2/级) / 【总部】(+1/级)，或先在货架清仓腾位！" % [state.agencies.size(), max_ag]}
 	var raw_sign_fee: int = int(p.get("sign_fee", 5000))
 	var perk: Dictionary = EstateSim.protagonist_perk_info(state.protagonist_id)
 	var sign_disc: float = float(perk.get("agency_sign_disc", 0.0))

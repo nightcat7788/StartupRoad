@@ -57,9 +57,11 @@ static func max_rd_projects(state: GameState) -> int:
 
 
 static func agency_slot_breakdown(state: GameState) -> Dictionary:
-	# 起步总部展柜 4 款；总部扩建(Lv.2+每级+1)、总部销售展厅设施(每级+1)、
-	# 专卖卖场(每座基础+2，扩建Lv.2+每级+1，买断产权额外+1)，总上限 20 款
+	# 起步总部展柜 4 款；总部档位(Lv.2 +2 / Lv.3 +4)、总部扩建(Lv.2+每级+1)、
+	# 总部销售展厅设施(Lv.1-6 每级+3，最高+18，单靠基础+展厅即达 4+18=22 款)、
+	# 专卖卖场(每座基础+2，扩建Lv.2+每级+2，买断产权额外+1)，总上限 36 款
 	var base_slots: int = 4
+	var tier_slots: int = int(office_tier_bonuses(state).get("extra_agency_slots", 0))
 	var hq_upgrade_slots: int = 0
 	var store_slots: int = 0
 	for s in state.owned_sites:
@@ -69,19 +71,20 @@ static func agency_slot_breakdown(state: GameState) -> Dictionary:
 		var role: String = String(s.get("role", ""))
 		var lvl: int = maxi(1, int(s.get("level", 1)))
 		if role == "store":
-			store_slots += 2 + maxi(0, lvl - 1) + (1 if mode == "owned" else 0)
+			store_slots += 2 + maxi(0, lvl - 1) * 2 + (1 if mode == "owned" else 0)
 		elif role == "hq":
 			hq_upgrade_slots += maxi(0, lvl - 1)
-	var fac_slots: int = facility_level(state, "sales")
-	var raw_total: int = base_slots + hq_upgrade_slots + fac_slots + store_slots
+	var fac_slots: int = facility_level(state, "sales") * 3
+	var raw_total: int = base_slots + tier_slots + hq_upgrade_slots + fac_slots + store_slots
 	return {
 		"base": base_slots,
+		"office_tier": tier_slots,
 		"hq_upgrade": hq_upgrade_slots,
 		"sales_facility": fac_slots,
 		"stores": store_slots,
 		"raw_total": raw_total,
-		"total": clampi(raw_total, 4, 20),
-		"cap": 20,
+		"total": clampi(raw_total, 4, 36),
+		"cap": 36,
 	}
 
 
@@ -143,9 +146,12 @@ const FACILITY_DEFS: Dictionary = {
 	"sales": {
 		"dept_name": "销售展厅",
 		"levels": [
-			{"level": 1, "name": "样机体验柜台", "base_cost": 16000, "desc": "门店需求 +5%，总卖场容量 +15，代理柜位 +1"},
-			{"level": 2, "name": "多媒体演示沙龙", "base_cost": 44000, "desc": "累计门店需求 +10%，总卖场容量 +30，代理柜位 +2"},
-			{"level": 3, "name": "旗舰品牌展播厅", "base_cost": 105000, "desc": "累计门店需求 +15%，总卖场容量 +45，代理柜位 +3"},
+			{"level": 1, "name": "样机体验柜台", "base_cost": 16000, "desc": "门店需求 +5%，总卖场容量 +15，代理柜位 +3"},
+			{"level": 2, "name": "多媒体演示沙龙", "base_cost": 44000, "desc": "累计门店需求 +10%，总卖场容量 +30，代理柜位 +6"},
+			{"level": 3, "name": "旗舰品牌展播厅", "base_cost": 95000, "desc": "累计门店需求 +15%，总卖场容量 +45，代理柜位 +9"},
+			{"level": 4, "name": "中关村精品陈列馆", "base_cost": 175000, "desc": "累计门店需求 +20%，总卖场容量 +65，代理柜位 +12"},
+			{"level": 5, "name": "全品类智慧零售中心", "base_cost": 290000, "desc": "累计门店需求 +25%，总卖场容量 +85，代理柜位 +15"},
+			{"level": 6, "name": "海淀超级科技旗舰店", "base_cost": 450000, "desc": "累计门店需求 +30%，总卖场容量 +110，代理柜位 +18"},
 		],
 	},
 	"mgmt": {
@@ -272,6 +278,7 @@ static func office_tier_bonuses(state: GameState) -> Dictionary:
 			"loyalty_shield": 2,
 			"poach_rep_discount": 8,
 			"extra_seats": 4,
+			"extra_agency_slots": 4,
 			"tender_price_bonus": 0.04,
 		}
 	if t == 2:
@@ -281,6 +288,7 @@ static func office_tier_bonuses(state: GameState) -> Dictionary:
 			"loyalty_shield": 1,
 			"poach_rep_discount": 4,
 			"extra_seats": 2,
+			"extra_agency_slots": 2,
 			"tender_price_bonus": 0.0,
 		}
 	return {
@@ -289,19 +297,27 @@ static func office_tier_bonuses(state: GameState) -> Dictionary:
 		"loyalty_shield": 0,
 		"poach_rep_discount": 0,
 		"extra_seats": 0,
+		"extra_agency_slots": 0,
 		"tender_price_bonus": 0.0,
 	}
 
 
+static func facility_max_level(dept: String) -> int:
+	if not FACILITY_DEFS.has(dept):
+		return 3
+	return (FACILITY_DEFS[dept]["levels"] as Array).size()
+
+
 static func facility_level(state: GameState, dept: String) -> int:
-	return clampi(int(state.office_facilities.get(dept, 0)), 0, 3)
+	return clampi(int(state.office_facilities.get(dept, 0)), 0, facility_max_level(dept))
 
 
 static func facility_upgrade_cost(state: GameState, dept: String, next_lvl: int = -1) -> int:
 	if not FACILITY_DEFS.has(dept):
 		return 0
+	var max_l: int = facility_max_level(dept)
 	var target_lvl: int = next_lvl if next_lvl > 0 else (facility_level(state, dept) + 1)
-	if target_lvl < 1 or target_lvl > 3:
+	if target_lvl < 1 or target_lvl > max_l:
 		return 0
 	var levels: Array = FACILITY_DEFS[dept]["levels"]
 	var base_c: int = int((levels[target_lvl - 1] as Dictionary).get("base_cost", 20000))
@@ -313,8 +329,9 @@ static func upgrade_office_facility(state: GameState, dept: String) -> Dictionar
 	if not FACILITY_DEFS.has(dept):
 		return {"ok": false, "msg": "未知办公部门设施类型。"}
 	var cur_lvl: int = facility_level(state, dept)
-	if cur_lvl >= 3:
-		return {"ok": false, "msg": "【%s】设施已升级至最高 Lv.3 旗舰配置！" % String(FACILITY_DEFS[dept]["dept_name"])}
+	var max_l: int = facility_max_level(dept)
+	if cur_lvl >= max_l:
+		return {"ok": false, "msg": "【%s】设施已升级至最高 Lv.%d 旗舰配置！" % [String(FACILITY_DEFS[dept]["dept_name"]), max_l]}
 	var next_lvl: int = cur_lvl + 1
 	var cost: int = facility_upgrade_cost(state, dept, next_lvl)
 	if state.cash < cost:
@@ -339,6 +356,7 @@ static func facility_bonuses(state: GameState) -> Dictionary:
 	var lab_l: int = facility_level(state, "lab")
 	var sales_l: int = facility_level(state, "sales")
 	var mgmt_l: int = facility_level(state, "mgmt")
+	var sales_cap: int = sales_l * 15 if sales_l <= 3 else (45 + (sales_l - 3) * 20 + (5 if sales_l >= 6 else 0))
 	return {
 		"lab_level": lab_l,
 		"sales_level": sales_l,
@@ -346,8 +364,8 @@ static func facility_bonuses(state: GameState) -> Dictionary:
 		"rd_speed_bonus": float(lab_l) * 0.06,
 		"rd_quality_bonus": lab_l * 2,
 		"sales_demand_bonus": float(sales_l) * 0.05,
-		"extra_store_capacity": sales_l * 15,
-		"extra_agency_slots": sales_l,
+		"extra_store_capacity": sales_cap,
+		"extra_agency_slots": sales_l * 3,
 		"fixed_cost_discount": float(mgmt_l) * 0.04,
 		"affection_bonus": mgmt_l * 2,
 	}
@@ -711,7 +729,7 @@ static func upgrade_site(state: GameState, landmark_id: int) -> Dictionary:
 		site["monthly_rent"] = int(round(float(site.get("monthly_rent", 2000)) * 1.25))
 	state.reputation = mini(100, state.reputation + 2)
 	refresh_office_tier(state)
-	var slot_tip: String = "、代理柜位 +1" if (role == "store" or role == "hq") else ""
+	var slot_tip: String = "、代理柜位 +2" if role == "store" else ("、代理柜位 +1" if role == "hq" else "")
 	return {"ok": true, "msg": "%s 已扩建至 Lv.%d，产能、工位%s全面提升！" % [String(site["name"]), int(site["level"]), slot_tip]}
 
 
@@ -855,9 +873,9 @@ static func refresh_office_tier(state: GameState) -> void:
 			built_cnt += 1
 		if m_s == "owned":
 			has_owned = true
+	var target_tier: int = 1
 	if has_owned or built_cnt >= 3 or state.cash >= 1000000:
-		state.office_tier = 3
+		target_tier = 3
 	elif built_cnt >= 2 or state.staff.size() >= 5 or state.cash >= 300000:
-		state.office_tier = 2
-	else:
-		state.office_tier = 1
+		target_tier = 2
+	state.office_tier = maxi(clampi(state.office_tier, 1, 3), target_tier)

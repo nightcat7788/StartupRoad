@@ -29,8 +29,6 @@ var _debt_wrap: Control = null
 var _lbl_rep: Label = null
 var _btn_city: Button = null
 var _btn_office: Button = null
-var _btn_mute: Button = null
-var _btn_bgm: Button = null
 var _btn_market: Button = null
 var _btn_research: Button = null
 var _btn_factory: Button = null
@@ -88,7 +86,6 @@ func _ready() -> void:
 	_build_intro_overlay()
 	_build_toast()
 	_build_milestone_banner()
-	_sync_audio_hud_buttons()
 	if not data.is_valid():
 		_show_toast("核心数据表加载异常（缺失或损坏 %d 项），请检查 godot_v2/data/ 文件完整性！" % data.load_errors.size())
 	_show_start_screen()
@@ -829,43 +826,14 @@ func _build_game_layer() -> void:
 	var save_pill: PanelContainer = PanelContainer.new()
 	save_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_HUD_BORDER, 14, 1, 4, 4, 10))
 	top_row.add_child(save_pill)
-	var sv_h: HBoxContainer = HBoxContainer.new()
-	sv_h.add_theme_constant_override("separation", 3)
-	save_pill.add_child(sv_h)
-	var b_save: Button = UiWidgets.make_icon_button("存档", "save")
-	b_save.add_theme_font_size_override("font_size", 12)
-	b_save.add_theme_constant_override("h_separation", 4)
-	ThemeFactory.style_hud_button(b_save, ThemeFactory.COL_GOLD, 9, 7, 6)
-	b_save.pressed.connect(func() -> void: _open_ui_panel("saves"))
-	sv_h.add_child(b_save)
-	var b_set: Button = Button.new()
-	b_set.text = "设置"
-	b_set.tooltip_text = "系统设置：全屏显示、独立音量滑块、自动存档与退出游戏"
+	var b_set: Button = UiWidgets.make_icon_button("设置", "settings")
+	b_set.tooltip_text = "系统设置：存档/读档 (F5)、音乐与音效开关及音量、全屏显示与退出"
 	b_set.add_theme_font_size_override("font_size", 12)
-	ThemeFactory.style_hud_button(b_set, ThemeFactory.COL_GOLD_LIGHT, 9, 7, 6)
+	b_set.add_theme_constant_override("h_separation", 5)
+	ThemeFactory.style_hud_button(b_set, ThemeFactory.COL_GOLD, 9, 10, 6)
 	UiWidgets.attach_button_juice(b_set)
 	b_set.pressed.connect(func() -> void: _open_ui_panel("settings"))
-	sv_h.add_child(b_set)
-	_btn_bgm = Button.new()
-	_btn_bgm.text = "音乐开"
-	_btn_bgm.add_theme_font_size_override("font_size", 12)
-	ThemeFactory.style_hud_button(_btn_bgm, ThemeFactory.COL_PRIMARY, 9, 6, 6)
-	UiWidgets.attach_button_juice(_btn_bgm)
-	_btn_bgm.pressed.connect(func() -> void:
-		var is_bm: bool = _audio.toggle_bgm()
-		_btn_bgm.text = "音乐关" if is_bm else "音乐开"
-	)
-	sv_h.add_child(_btn_bgm)
-	_btn_mute = Button.new()
-	_btn_mute.text = "音效开"
-	_btn_mute.add_theme_font_size_override("font_size", 12)
-	ThemeFactory.style_hud_button(_btn_mute, ThemeFactory.COL_TEAL, 9, 6, 6)
-	UiWidgets.attach_button_juice(_btn_mute)
-	_btn_mute.pressed.connect(func() -> void:
-		var is_sm: bool = _audio.toggle_sfx()
-		_btn_mute.text = "音效关" if is_sm else "音效开"
-	)
-	sv_h.add_child(_btn_mute)
+	save_pill.add_child(b_set)
 
 	# 顶部靠边停靠“创业引导胶囊”（地图停靠左上避开中央总部楼，公司视图停靠右上避开左上总部徽章与中央房间铭牌）
 	_guide_wrap = VBoxContainer.new()
@@ -1014,7 +982,6 @@ func _build_game_layer() -> void:
 	_panels.sfx_requested.connect(func(sk: String) -> void: _audio.play_sfx(sk))
 	_panels.save_slot_requested.connect(_on_save_slot)
 	_panels.load_slot_requested.connect(_on_load_slot)
-	_panels.settings_changed.connect(_sync_audio_hud_buttons)
 	_panels.replay_intro_requested.connect(_show_intro_scroll)
 	_panels.quit_app_requested.connect(func() -> void: get_tree().quit())
 	_panels.restart_requested.connect(func() -> void:
@@ -1078,15 +1045,6 @@ func _refresh_hub_pills() -> void:
 	ThemeFactory.style_hud_pill_tab(_btn_market, cur_p == "market")
 	ThemeFactory.style_hud_pill_tab(_btn_research, cur_p == "research")
 	ThemeFactory.style_hud_pill_tab(_btn_factory, cur_p == "factory")
-
-
-func _sync_audio_hud_buttons() -> void:
-	if _audio == null:
-		return
-	if _btn_bgm != null:
-		_btn_bgm.text = "音乐关" if _audio.bgm_muted else "音乐开"
-	if _btn_mute != null:
-		_btn_mute.text = "音效关" if _audio.sfx_muted else "音效开"
 
 
 func _maybe_autosave() -> void:

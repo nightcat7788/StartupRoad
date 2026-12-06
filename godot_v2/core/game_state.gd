@@ -337,7 +337,7 @@ static func from_dict(d: Dictionary) -> GameState:
 		var fd: Dictionary = fac_raw as Dictionary
 		st.office_facilities = {
 			"lab": clampi(int(fd.get("lab", 0)), 0, 3),
-			"sales": clampi(int(fd.get("sales", 0)), 0, 3),
+			"sales": clampi(int(fd.get("sales", 0)), 0, 6),
 			"mgmt": clampi(int(fd.get("mgmt", 0)), 0, 3),
 		}
 	else:

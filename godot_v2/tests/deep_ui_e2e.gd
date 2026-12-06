@@ -618,10 +618,16 @@ func _process(_delta: float) -> bool:
 		_send_key(KEY_N)
 		_assert(not bool(_main.get("_panels").visible), "Hotkey N toggles newspaper closed cleanly")
 
-		var bgm_b: Button = _main.get("_btn_bgm")
-		_assert(bgm_b != null and bgm_b.text == "音乐开", "Top HUD: BGM toggle starts as '音乐开'")
-		bgm_b.pressed.emit()
-		_assert(bgm_b.text == "音乐关", "Top HUD: BGM toggle switches to '音乐关'")
+		_main.call("_open_ui_panel", "settings")
+		var bgm_b: Button = _find_button_by_substr(_main.get("_panels"), "音乐开")
+		_assert(bgm_b != null and bgm_b.text == "音乐开", "Settings modal: BGM toggle starts as '音乐开'")
+		if bgm_b != null:
+			bgm_b.pressed.emit()
+		var bgm_b_off: Button = _find_button_by_substr(_main.get("_panels"), "音乐关")
+		_assert(bgm_b_off != null and bgm_b_off.text == "音乐关", "Settings modal: BGM toggle switches to '音乐关'")
+		var saves_entry_b: Button = _find_button_by_substr(_main.get("_panels"), "存档 / 读档")
+		_assert(saves_entry_b != null, "Settings modal: houses Save/Load entry button cleanly")
+		_send_key(KEY_ESCAPE)
 
 		# 实测 NPC 员工一对一交谈面板 + 友商掌门谈判面板真实按钮点击
 		if not st_np.staff.is_empty():
@@ -684,10 +690,14 @@ func _process(_delta: float) -> bool:
 		if bool(_main.get("_panels").visible):
 			_send_key(KEY_ESCAPE)
 
-		var mute_b: Button = _main.get("_btn_mute")
-		_assert(mute_b != null and mute_b.text == "音效开", "Top HUD: mute button starts as '音效开'")
-		mute_b.pressed.emit()
-		_assert(mute_b.text == "音效关", "Top HUD: mute button toggles to '音效关'")
+		_main.call("_open_ui_panel", "settings")
+		var mute_b: Button = _find_button_by_substr(_main.get("_panels"), "音效开")
+		_assert(mute_b != null and mute_b.text == "音效开", "Settings modal: SFX toggle starts as '音效开'")
+		if mute_b != null:
+			mute_b.pressed.emit()
+		var mute_b_off: Button = _find_button_by_substr(_main.get("_panels"), "音效关")
+		_assert(mute_b_off != null and mute_b_off.text == "音效关", "Settings modal: SFX toggle switches to '音效关'")
+		_send_key(KEY_ESCAPE)
 
 		_main.call("_open_ui_panel", "ending")
 		var restart_b: Button = _find_button_by_substr(_main.get("_panels"), "开启新一局")

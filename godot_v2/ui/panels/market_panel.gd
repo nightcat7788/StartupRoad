@@ -32,12 +32,13 @@ static func render(
 	], 12, ThemeFactory.COL_GREEN_DARK, true)
 	ml_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ml_info.mouse_filter = Control.MOUSE_FILTER_STOP
-	ml_info.tooltip_text = "代理柜位构成：总部基础 %d + 总部扩建 %d + 销售展厅设施 %d + 专卖卖场(含升级/买断) %d（上限 %d 款）" % [
+	ml_info.tooltip_text = "代理柜位构成：总部基础 %d + 总部档位 %d + 总部扩建 %d + 销售展厅设施 %d + 专卖卖场(含升级/买断) %d（上限 %d 款）" % [
 		int(slot_bd.get("base", 4)),
+		int(slot_bd.get("office_tier", 0)),
 		int(slot_bd.get("hq_upgrade", 0)),
 		int(slot_bd.get("sales_facility", 0)),
 		int(slot_bd.get("stores", 0)),
-		int(slot_bd.get("cap", 20)),
+		int(slot_bd.get("cap", 36)),
 	]
 	mhb.add_child(ml_info)
 	if slots_full:
@@ -45,17 +46,18 @@ static func render(
 	if state.last_store_overflow_pct > 0:
 		mhb.add_child(UiWidgets.make_badge("客流溢出 %d%% · 建议扩建卖场" % state.last_store_overflow_pct, ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_RED_DARK))
 	var sales_lvl: int = EstateSim.facility_level(state, "sales")
+	var sales_max: int = EstateSim.facility_max_level("sales")
 	var b_sfac: Button = Button.new()
-	b_sfac.custom_minimum_size = Vector2(156, 28)
-	if sales_lvl >= 3:
-		b_sfac.text = "销售展厅设施 Lv.3/3"
+	b_sfac.custom_minimum_size = Vector2(180, 28)
+	if sales_lvl >= sales_max:
+		b_sfac.text = "销售展厅设施 Lv.%d/%d" % [sales_max, sales_max]
 		b_sfac.disabled = true
 		ThemeFactory.style_ghost_button(b_sfac, ThemeFactory.COL_MUTED, 8)
 	else:
 		var s_next: int = sales_lvl + 1
 		var s_cost: int = EstateSim.facility_upgrade_cost(state, "sales", s_next)
 		var s_def: Dictionary = ((EstateSim.FACILITY_DEFS["sales"] as Dictionary)["levels"] as Array)[s_next - 1]
-		b_sfac.text = "展厅设施 Lv.%d/3→%d (%s)" % [sales_lvl, s_next, ThemeFactory.fmt_compact_money(s_cost)]
+		b_sfac.text = "升级展厅 柜位+3 (Lv.%d→%d · %s)" % [sales_lvl, s_next, ThemeFactory.fmt_compact_money(s_cost)]
 		b_sfac.tooltip_text = "升级「%s」：%s" % [String(s_def.get("name", "")), String(s_def.get("desc", ""))]
 		ThemeFactory.style_accent_button(b_sfac, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN, Color.WHITE, 8)
 		UiWidgets.apply_affordability(b_sfac, state.cash, s_cost)
@@ -95,7 +97,7 @@ static func render(
 	elif active_tab == 1:
 		_render_orders_tab(body, state, on_notify)
 	else:
-		_render_catalog_tab(body, state, data, on_tab, on_notify, on_guide_pulse)
+		_render_catalog_tab(body, state, data, on_tab, on_notify, on_guide_pulse, on_goto_map)
 
 
 static func _render_my_shelf(
@@ -513,7 +515,8 @@ static func _render_catalog_tab(
 	data: DataLoader,
 	on_tab: Callable,
 	on_notify: Callable,
-	on_guide_pulse: Callable
+	on_guide_pulse: Callable,
+	on_goto_map: Callable = Callable()
 ) -> void:
 	var avail: Array = MarketSim.available_catalog(state, data)
 	var upc: Dictionary = MarketSim.next_upcoming_product(state, data)
@@ -529,14 +532,47 @@ static func _render_catalog_tab(
 		var fhb: HBoxContainer = HBoxContainer.new()
 		fhb.add_theme_constant_override("separation", 10)
 		full_bar.add_child(fhb)
-		var flbl: Label = UiWidgets.make_label("代理柜位已满（%d / %d 款）：可随时回货架【清仓腾位】，或升级上方【展厅设施】(+1/级) / 在地图增开或升级【专卖卖场】扩充至最高 20 款。" % [state.agencies.size(), max_ag], 12, ThemeFactory.COL_AMBER_HOVER, true)
+		var flbl: Label = UiWidgets.make_label("代理柜位已满（%d / %d 款）：可直接升级扩充柜位（展厅 +3/级 最高Lv.6共+18 · 卖场扩建 +2/级 · 最高 36 款），或回货架清仓腾位。" % [state.agencies.size(), max_ag], 12, ThemeFactory.COL_AMBER_HOVER, true)
 		flbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		flbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		fhb.add_child(flbl)
+		# 原地一键升级扩位按钮（优先升级展厅设施 Lv.1-6 每级 +3，其次原地扩建已有卖场/总部，最后跳转地图新开）
+		var s_lvl_f: int = EstateSim.facility_level(state, "sales")
+		var s_max_f: int = EstateSim.facility_max_level("sales")
+		var b_exp_slot: Button = Button.new()
+		b_exp_slot.custom_minimum_size = Vector2(168, 28)
+		if s_lvl_f < s_max_f:
+			var fc_next: int = EstateSim.facility_upgrade_cost(state, "sales", s_lvl_f + 1)
+			b_exp_slot.text = "升级展厅 +3柜位 (%s)" % ThemeFactory.fmt_compact_money(fc_next)
+			ThemeFactory.style_role_button(b_exp_slot, "gold", 8)
+			UiWidgets.apply_affordability(b_exp_slot, state.cash, fc_next)
+			b_exp_slot.pressed.connect(func() -> void: on_notify.call(EstateSim.upgrade_office_facility(state, "sales"), "unlock"))
+		else:
+			var up_site: Dictionary = {}
+			for os_it in state.owned_sites:
+				var os_r: String = String(os_it.get("role", ""))
+				if (os_r == "store" or os_r == "hq") and String(os_it.get("mode", "")) != "land_only" and int(os_it.get("level", 1)) < 5:
+					if up_site.is_empty() or (os_r == "store" and String(up_site.get("role", "")) != "store"):
+						up_site = os_it
+			if not up_site.is_empty():
+				var up_id: int = int(up_site.get("landmark_id", -1))
+				var up_lv: int = int(up_site.get("level", 1))
+				var up_c: int = EstateSim.current_upgrade_cost(state, up_lv)
+				var add_n: int = 2 if String(up_site.get("role", "")) == "store" else 1
+				var r_nm: String = "卖场" if String(up_site.get("role", "")) == "store" else "总部"
+				b_exp_slot.text = "扩建%s +%d柜位 (%s)" % [r_nm, add_n, ThemeFactory.fmt_compact_money(up_c)]
+				ThemeFactory.style_role_button(b_exp_slot, "gold", 8)
+				UiWidgets.apply_affordability(b_exp_slot, state.cash, up_c)
+				b_exp_slot.pressed.connect(func() -> void: on_notify.call(EstateSim.upgrade_site(state, up_id), "unlock"))
+			else:
+				b_exp_slot.text = "去地图新开卖场 +2柜位 →"
+				ThemeFactory.style_role_button(b_exp_slot, "navy", 8)
+				b_exp_slot.pressed.connect(func() -> void: on_goto_map.call("store"))
+		fhb.add_child(b_exp_slot)
 		var b_free: Button = Button.new()
 		b_free.text = "去货架清仓腾位 →"
-		b_free.custom_minimum_size = Vector2(138, 28)
-		ThemeFactory.style_accent_button(b_free, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER, Color.WHITE, 8)
+		b_free.custom_minimum_size = Vector2(132, 28)
+		ThemeFactory.style_role_button(b_free, "secondary", 8)
 		b_free.pressed.connect(func() -> void: on_tab.call(0))
 		fhb.add_child(b_free)
 

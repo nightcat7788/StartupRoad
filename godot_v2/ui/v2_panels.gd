@@ -591,16 +591,30 @@ static func render_settings(
 	on_return_title: Callable,
 	on_quit_app: Callable,
 	on_open_hof: Callable = Callable(),
-	on_open_credits: Callable = Callable()
+	on_open_credits: Callable = Callable(),
+	on_open_saves: Callable = Callable()
 ) -> void:
 	box.add_child(UiWidgets.make_section_header("系统设置与本地偏好", "所有显示、音频与自动存档偏好实时持久化至本地配置文件，重启自动生效"))
 
-	var disp_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_SURFACE)
+	var disp_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GOLD, ThemeFactory.COL_SURFACE)
 	box.add_child(disp_card)
 	var dv: VBoxContainer = VBoxContainer.new()
 	dv.add_theme_constant_override("separation", 10)
 	disp_card.add_child(dv)
-	dv.add_child(UiWidgets.make_label("显示与防丢档", 15, ThemeFactory.COL_TEXT, true))
+	dv.add_child(UiWidgets.make_label("存档管理与显示设置", 15, ThemeFactory.COL_TEXT, true))
+
+	if in_game and on_open_saves.is_valid():
+		var row_sv: HBoxContainer = HBoxContainer.new()
+		row_sv.add_theme_constant_override("separation", 12)
+		dv.add_child(row_sv)
+		var l_sv: Label = UiWidgets.make_label("本地 3 槽位手动存档 / 读档（游戏内可按 F5 随时快速存档）", 13, ThemeFactory.COL_TEXT_SUB)
+		l_sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row_sv.add_child(l_sv)
+		var b_sv: Button = UiWidgets.make_icon_button("存档 / 读档（F5）", "save")
+		b_sv.custom_minimum_size = Vector2(180, 34)
+		ThemeFactory.style_role_button(b_sv, "gold")
+		b_sv.pressed.connect(on_open_saves)
+		row_sv.add_child(b_sv)
 
 	var row_fs: HBoxContainer = HBoxContainer.new()
 	row_fs.add_theme_constant_override("separation", 12)
@@ -612,7 +626,7 @@ static func render_settings(
 	var b_fs: Button = Button.new()
 	b_fs.text = "当前：全屏模式（切换窗口）" if is_fs else "当前：窗口模式（切换全屏）"
 	b_fs.custom_minimum_size = Vector2(210, 34)
-	ThemeFactory.style_accent_button(b_fs, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
+	ThemeFactory.style_role_button(b_fs, "navy")
 	b_fs.pressed.connect(func() -> void:
 		if audio != null:
 			audio.set_fullscreen(not audio.fullscreen_enabled)
@@ -630,10 +644,7 @@ static func render_settings(
 	var b_as: Button = Button.new()
 	b_as.text = "自动存档：已开启" if is_as else "自动存档：已关闭"
 	b_as.custom_minimum_size = Vector2(160, 34)
-	if is_as:
-		ThemeFactory.style_accent_button(b_as, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
-	else:
-		ThemeFactory.style_ghost_button(b_as, ThemeFactory.COL_MUTED)
+	ThemeFactory.style_role_button(b_as, "navy" if is_as else "secondary")
 	b_as.pressed.connect(func() -> void:
 		if audio != null:
 			audio.set_auto_save(not audio.auto_save_enabled)
@@ -646,7 +657,7 @@ static func render_settings(
 	var av: VBoxContainer = VBoxContainer.new()
 	av.add_theme_constant_override("separation", 10)
 	aud_card.add_child(av)
-	av.add_child(UiWidgets.make_label("音频与独立音量控制", 15, ThemeFactory.COL_TEXT, true))
+	av.add_child(UiWidgets.make_label("音频开关与独立音量控制", 15, ThemeFactory.COL_TEXT, true))
 
 	# BGM 开关与音量滑块
 	var r_bgm: HBoxContainer = HBoxContainer.new()
@@ -657,12 +668,9 @@ static func render_settings(
 	r_bgm.add_child(bm_lbl)
 	var b_bm: Button = Button.new()
 	var bm_off: bool = audio != null and audio.bgm_muted
-	b_bm.text = "已静音" if bm_off else "开启中"
+	b_bm.text = "音乐关" if bm_off else "音乐开"
 	b_bm.custom_minimum_size = Vector2(88, 32)
-	if bm_off:
-		ThemeFactory.style_ghost_button(b_bm, ThemeFactory.COL_RED_DARK)
-	else:
-		ThemeFactory.style_accent_button(b_bm, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
+	ThemeFactory.style_role_button(b_bm, "danger" if bm_off else "navy")
 	b_bm.pressed.connect(func() -> void:
 		if audio != null:
 			audio.toggle_bgm()
@@ -696,12 +704,9 @@ static func render_settings(
 	r_sfx.add_child(sx_lbl)
 	var b_sx: Button = Button.new()
 	var sx_off: bool = audio != null and audio.sfx_muted
-	b_sx.text = "已静音" if sx_off else "开启中"
+	b_sx.text = "音效关" if sx_off else "音效开"
 	b_sx.custom_minimum_size = Vector2(88, 32)
-	if sx_off:
-		ThemeFactory.style_ghost_button(b_sx, ThemeFactory.COL_RED_DARK)
-	else:
-		ThemeFactory.style_accent_button(b_sx, ThemeFactory.COL_TEAL, ThemeFactory.COL_TEAL.lightened(0.1))
+	ThemeFactory.style_role_button(b_sx, "danger" if sx_off else "navy")
 	b_sx.pressed.connect(func() -> void:
 		if audio != null:
 			audio.toggle_sfx()

@@ -144,31 +144,33 @@ func _test_office_tier_and_facilities(data: DataLoader) -> void:
 	var tb3: Dictionary = EstateSim.office_tier_bonuses(st)
 	_assert(int(tb3["loyalty_shield"]) == 2 and is_equal_approx(float(tb3["tender_price_bonus"]), 0.04) and TalentSim.effective_poach_min_rep(st) == 12, "Office Tier 3: loyalty_shield=2, tender +4%, poach rep=12")
 
-	# Upgrade all 3 department facilities Lv.0 -> Lv.3, verify costs & bonuses
-	st.cash = 1000000
+	# Upgrade all 3 department facilities to their max levels (lab/mgmt Lv.3, sales Lv.6), verify costs & bonuses
+	st.cash = 3000000
 	var store_cap_0: int = EstateSim.total_store_capacity(st)
 	var rd_b_0: float = EstateSim.total_rd_bonus(st)
 	for dept in ["lab", "sales", "mgmt"]:
-		for lvl in [1, 2, 3]:
+		var max_l: int = EstateSim.facility_max_level(dept)
+		for lvl in range(1, max_l + 1):
 			var expected_c: int = EstateSim.facility_upgrade_cost(st, dept, lvl)
 			var cash_pre: int = st.cash
 			var ur: Dictionary = EstateSim.upgrade_office_facility(st, dept)
 			_assert(bool(ur["ok"]) and int(st.office_facilities[dept]) == lvl and (cash_pre - st.cash) == expected_c, "Facility %s Lv.%d upgrade succeeds and deducts exact cost" % [dept, lvl])
 		var over: Dictionary = EstateSim.upgrade_office_facility(st, dept)
-		_assert(not bool(over["ok"]), "Facility %s blocks upgrade past Lv.3" % dept)
+		_assert(not bool(over["ok"]), "Facility %s blocks upgrade past Lv.%d" % [dept, max_l])
 
 	var fb: Dictionary = EstateSim.facility_bonuses(st)
 	_assert(is_equal_approx(float(fb["rd_speed_bonus"]), 0.18) and int(fb["rd_quality_bonus"]) == 6, "Facility lab Lv.3: +18% rd speed, +6 quality")
-	_assert(is_equal_approx(float(fb["sales_demand_bonus"]), 0.15) and int(fb["extra_store_capacity"]) == 45 and int(fb["extra_agency_slots"]) == 3, "Facility sales Lv.3: +15% demand, +45 store cap, +3 agency slots")
+	_assert(is_equal_approx(float(fb["sales_demand_bonus"]), 0.30) and int(fb["extra_store_capacity"]) == 110 and int(fb["extra_agency_slots"]) == 18, "Facility sales Lv.6: +30% demand, +110 store cap, +18 agency slots")
 	_assert(is_equal_approx(float(fb["fixed_cost_discount"]), 0.12) and int(fb["affection_bonus"]) == 6, "Facility mgmt Lv.3: -12% fixed cost, +6 affection")
-	_assert(EstateSim.total_store_capacity(st) == store_cap_0 + 45, "Facility sales Lv.3 adds +45 to total_store_capacity")
-	_assert(EstateSim.max_agency_slots(st) == 7, "Facility sales Lv.3 expands base agency slots 4 -> 7 (got %d)" % EstateSim.max_agency_slots(st))
+	_assert(EstateSim.total_store_capacity(st) == store_cap_0 + 110, "Facility sales Lv.6 adds +110 to total_store_capacity")
+	# Base 4 + office_tier Lv.3 (+4) + sales facility Lv.6 (+18) = 26
+	_assert(EstateSim.max_agency_slots(st) == 26, "Facility sales Lv.6 + Tier 3 expands agency slots -> 26 (got %d)" % EstateSim.max_agency_slots(st))
 	_assert(is_equal_approx(EstateSim.total_rd_bonus(st), rd_b_0 + 0.18), "Facility lab Lv.3 adds +0.18 to total_rd_bonus")
 
-	# Multi-path agency slot expansion: HQ upgrade + store lease/upgrade/buyout + cap 20
+	# Multi-path agency slot expansion: HQ upgrade (+1) + store lease (+2) / upgrade (+2) / buyout (+1) + cap 36
 	var hq_id: int = int(st.owned_sites[0]["landmark_id"])
 	var up_hq: Dictionary = EstateSim.upgrade_site(st, hq_id)
-	_assert(bool(up_hq["ok"]) and EstateSim.max_agency_slots(st) == 8, "Agency slots: HQ Lv.1->2 adds +1 slot (7 -> 8, got %d)" % EstateSim.max_agency_slots(st))
+	_assert(bool(up_hq["ok"]) and EstateSim.max_agency_slots(st) == 27, "Agency slots: HQ Lv.1->2 adds +1 slot (26 -> 27, got %d)" % EstateSim.max_agency_slots(st))
 	var mall_lm_id: int = -1
 	for lm_s in data.landmarks:
 		if String(lm_s.get("zone_type", "")) == "mall" and EstateSim.is_landmark_open(lm_s, st.year) and EstateSim.get_site_by_landmark(st, int(lm_s["id"])).is_empty():
@@ -176,17 +178,17 @@ func _test_office_tier_and_facilities(data: DataLoader) -> void:
 			break
 	if mall_lm_id >= 0:
 		var lr_s: Dictionary = EstateSim.lease_landmark(st, data, mall_lm_id, "store")
-		_assert(bool(lr_s["ok"]) and EstateSim.max_agency_slots(st) == 10, "Agency slots: leasing store adds +2 slots (8 -> 10, got %d)" % EstateSim.max_agency_slots(st))
+		_assert(bool(lr_s["ok"]) and EstateSim.max_agency_slots(st) == 29, "Agency slots: leasing store adds +2 slots (27 -> 29, got %d)" % EstateSim.max_agency_slots(st))
 		var up_st: Dictionary = EstateSim.upgrade_site(st, mall_lm_id)
-		_assert(bool(up_st["ok"]) and EstateSim.max_agency_slots(st) == 11, "Agency slots: upgrading store Lv.1->2 breaks old cap 10 (10 -> 11, got %d)" % EstateSim.max_agency_slots(st))
+		_assert(bool(up_st["ok"]) and EstateSim.max_agency_slots(st) == 31, "Agency slots: upgrading store Lv.1->2 adds +2 slots (29 -> 31, got %d)" % EstateSim.max_agency_slots(st))
 		st.cash = 5000000
 		var buy_st: Dictionary = EstateSim.buy_landmark(st, data, mall_lm_id, "store")
-		_assert(bool(buy_st["ok"]) and EstateSim.max_agency_slots(st) == 12, "Agency slots: buying out Lv.2 store adds +1 owned slot (11 -> 12, got %d)" % EstateSim.max_agency_slots(st))
-	# Verify hard cap at 20 with many flagship stores
-	var st_cap20: GameState = GameState.from_dict(st.to_dict())
+		_assert(bool(buy_st["ok"]) and EstateSim.max_agency_slots(st) == 32, "Agency slots: buying out Lv.2 store adds +1 owned slot (31 -> 32, got %d)" % EstateSim.max_agency_slots(st))
+	# Verify hard cap at 36 with many flagship stores
+	var st_cap36: GameState = GameState.from_dict(st.to_dict())
 	for k in range(5):
-		st_cap20.owned_sites.append({"landmark_id": 900 + k, "name": "旗舰卖场%d" % k, "role": "store", "mode": "owned", "level": 5})
-	_assert(EstateSim.max_agency_slots(st_cap20) == 20, "Agency slots: hard cap clamps cleanly at 20 (got %d)" % EstateSim.max_agency_slots(st_cap20))
+		st_cap36.owned_sites.append({"landmark_id": 900 + k, "name": "旗舰卖场%d" % k, "role": "store", "mode": "owned", "level": 5})
+	_assert(EstateSim.max_agency_slots(st_cap36) == 36, "Agency slots: hard cap clamps cleanly at 36 (got %d)" % EstateSim.max_agency_slots(st_cap36))
 
 	# Verify TurnEngine fixed cost discount actually reduces monthly rent
 	var raw_rent: int = EstateSim.total_monthly_rent(st)

@@ -880,7 +880,7 @@ func _draw() -> void:
 			zero_cnt += 1
 
 	var lab_fac_lv: int = clampi(int(state.office_facilities.get("lab", 0)), 0, 3)
-	var sales_fac_lv: int = clampi(int(state.office_facilities.get("sales", 0)), 0, 3)
+	var sales_fac_lv: int = clampi(int(state.office_facilities.get("sales", 0)), 0, 6)
 	var mgmt_fac_lv: int = clampi(int(state.office_facilities.get("mgmt", 0)), 0, 3)
 
 	var lab_staff: Array = _staff_in_room("lab")
@@ -905,7 +905,7 @@ func _draw() -> void:
 
 	var zone_meta: Dictionary = {
 		"lab": {"t": rd_tag, "c": ThemeFactory.COL_GOLD if rd_open else Color("#94A3B8"), "stars": lab_fac_lv},
-		"sales": {"t": sales_tag, "c": ThemeFactory.COL_BRAND_CINNABAR if zero_cnt > 0 else ThemeFactory.COL_GOLD, "stars": sales_fac_lv},
+		"sales": {"t": sales_tag, "c": ThemeFactory.COL_BRAND_CINNABAR if zero_cnt > 0 else ThemeFactory.COL_GOLD, "stars": mini(3, sales_fac_lv)},
 		"mgmt": {"t": mgmt_tag, "c": ThemeFactory.COL_GOLD, "stars": mgmt_fac_lv},
 		"boss": {"t": "总裁室 · 驾驶舱", "c": ThemeFactory.COL_GOLD, "stars": 0},
 		"city_table": {"t": "中关村沙盘 · 切地图", "c": ThemeFactory.COL_PRIMARY, "stars": 0},

@@ -421,7 +421,7 @@ func refresh() -> void:
 		return
 	if _current_panel == "settings":
 		UiWidgets.clear_children_safe(_modal_body)
-		_set_modal_header("系统设置 · 显示、音频与自动存档", "个性化配置窗口显示、独立音量与自动存档策略，修改立即生效并持久化保存", "dashboard")
+		_set_modal_header("系统设置 · 存档、音频与显示偏好", "集中管理存档读档、背景音乐与交互音效开关/音量、全屏显示及自动存档", "settings")
 		V2Panels.render_settings(
 			_modal_body, audio, state != null,
 			func() -> void:
@@ -437,7 +437,9 @@ func refresh() -> void:
 			func() -> void:
 				open_panel("hall_of_fame", 0),
 			func() -> void:
-				open_panel("credits")
+				open_panel("credits"),
+			func() -> void:
+				open_panel("saves")
 		)
 		return
 	if _current_panel == "hall_of_fame":
@@ -869,7 +871,7 @@ func _render_landmark_drawer(lm_id: int) -> void:
 			_drawer_body.add_child(b_fac)
 
 		var buy_role: String = "factory" if is_fac_zone else ("lab" if ztype == "rd_office" else ("store" if ztype == "mall" else "hq"))
-		var buy_slot_hint: String = " · 代理柜位+4" if buy_role == "store" else (" · 代理柜位+1" if buy_role == "hq" else "")
+		var buy_slot_hint: String = " · 代理柜位+5" if buy_role == "store" else (" · 代理柜位+1" if buy_role == "hq" else "")
 		var b_buy: Button = UiWidgets.make_icon_button("整栋买断产权（%s%s · 升值免租）" % [ThemeFactory.fmt_compact_money(cur_b), buy_slot_hint], "estate")
 		b_buy.custom_minimum_size = Vector2(0, 40)
 		ThemeFactory.style_accent_button(b_buy, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
@@ -949,7 +951,7 @@ func _render_landmark_drawer(lm_id: int) -> void:
 		var cur_lv: int = int(site["level"])
 		var up_cost: int = EstateSim.current_upgrade_cost(state, cur_lv)
 		var b_up: Button = Button.new()
-		var up_slot_hint: String = "柜位+1 · " if (site_role == "store" or site_role == "hq") else ""
+		var up_slot_hint: String = "柜位+2 · " if site_role == "store" else ("柜位+1 · " if site_role == "hq" else "")
 		b_up.text = "已达最高等级 Lv.5" if cur_lv >= 5 else "扩建升级至 Lv.%d（%s费用 %s）" % [cur_lv + 1, up_slot_hint, ThemeFactory.fmt_money(up_cost)]
 		b_up.custom_minimum_size = Vector2(0, 44)
 		b_up.disabled = cur_lv >= 5
@@ -960,7 +962,7 @@ func _render_landmark_drawer(lm_id: int) -> void:
 		_drawer_body.add_child(b_up)
 
 		if not is_own:
-			var buyout_slots: int = (2 if cur_lv < 2 else 1) if site_role == "store" else (1 if (site_role == "hq" and cur_lv < 2) else 0)
+			var buyout_slots: int = (3 if cur_lv < 2 else 1) if site_role == "store" else (1 if (site_role == "hq" and cur_lv < 2) else 0)
 			var buyout_slot_hint: String = " · 柜位+%d" % buyout_slots if buyout_slots > 0 else ""
 			var b_buy2: Button = Button.new()
 			b_buy2.text = "买断整栋产权（%s · 声望 +8%s）" % [ThemeFactory.fmt_compact_money(cur_b), buyout_slot_hint]
@@ -1110,6 +1112,16 @@ func _render_estate_overview() -> void:
 		act.add_child(btn)
 		if is_in and not is_land_only:
 			var r_ov: String = String(owned.get("role", ""))
+			var ov_lv: int = int(owned.get("level", 1))
+			if (r_ov == "store" or r_ov == "hq") and ov_lv < 5:
+				var ov_cost: int = EstateSim.current_upgrade_cost(state, ov_lv)
+				var ov_add: int = 2 if r_ov == "store" else 1
+				var b_up_ov: Button = Button.new()
+				b_up_ov.text = "升级 Lv.%d→%d (+%d柜位 · %s)" % [ov_lv, ov_lv + 1, ov_add, ThemeFactory.fmt_compact_money(ov_cost)]
+				ThemeFactory.style_role_button(b_up_ov, "gold", 8)
+				UiWidgets.apply_affordability(b_up_ov, state.cash, ov_cost)
+				b_up_ov.pressed.connect(func() -> void: _notify(EstateSim.upgrade_site(state, lm_id)))
+				act.add_child(b_up_ov)
 			if r_ov == "store" or r_ov == "hq":
 				var cur_mgr: Dictionary = EstateSim.get_site_manager(state, owned)
 				if cur_mgr.is_empty():
