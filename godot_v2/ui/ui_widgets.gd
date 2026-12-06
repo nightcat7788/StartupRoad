@@ -41,7 +41,8 @@ static func set_center_pivot(c: Control) -> void:
 static func make_label(text: String, size: int = 14, col: Color = ThemeFactory.COL_TEXT, bold: bool = false) -> Label:
 	var l: Label = Label.new()
 	l.text = text
-	l.add_theme_font_size_override("font_size", size)
+	# 商业可读性底线：正文/注释中文字号不低于 12px（1366×768 密集中文仍清晰）
+	l.add_theme_font_size_override("font_size", 12 if size == 11 else size)
 	l.add_theme_color_override("font_color", col)
 	if bold:
 		l.add_theme_font_override("font", ThemeFactory.get_bold_font())
@@ -49,9 +50,25 @@ static func make_label(text: String, size: int = 14, col: Color = ThemeFactory.C
 
 
 static func make_badge(text: String, bg: Color, fg: Color) -> PanelContainer:
+	# 游戏式方角印签：圆角 5、无描边；蓝/紫/青等「信息型」浅色底归一为羊皮纸中性签，只保留盈亏/预警/鎏金三类语义色争夺视线
+	var eff_bg: Color = bg
+	var eff_fg: Color = fg
+	if bg.v > 0.85 and bg.s < 0.16:
+		var hdeg: float = fg.h * 360.0
+		var is_info_hue: bool = fg.s > 0.18 and (hdeg >= 165.0 and hdeg < 300.0)
+		if is_info_hue or fg.s <= 0.18:
+			eff_bg = Color("#E8DECB")
+			eff_fg = ThemeFactory.COL_TEXT_SUB if fg.s <= 0.18 else ThemeFactory.COL_BRAND_NAVY_RAISED
 	var pc: PanelContainer = PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(bg, bg.darkened(0.08), 11, 1, 9, 2))
-	var l: Label = make_label(text, 11, fg, true)
+	if bg.s >= 0.30 and bg.v < 0.85:
+		var bh: float = bg.h * 360.0
+		if bh >= 165.0 and bh < 335.0:
+			# 饱和蓝/紫实心徽章归一为品牌墨蓝底鎏金字（流派、进度百分比等）
+			eff_bg = ThemeFactory.COL_BRAND_NAVY_RAISED
+			eff_fg = ThemeFactory.COL_GOLD_LIGHT
+	pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(eff_bg, Color(0, 0, 0, 0), 5, 0, 8, 2))
+	var l: Label = make_label(text, 11, eff_fg, true)
+	l.add_theme_font_size_override("font_size", 11)
 	pc.add_child(l)
 	return pc
 
@@ -59,21 +76,33 @@ static func make_badge(text: String, bg: Color, fg: Color) -> PanelContainer:
 static func make_kpi_tile(title: String, value: String, accent: Color = ThemeFactory.COL_TEXT, bg: Color = ThemeFactory.COL_SURFACE) -> PanelContainer:
 	var pc: PanelContainer = PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(bg, ThemeFactory.COL_CARD_BORDER, 11, 1, 14, 10, 3))
+	# L2 英雄数据牌：暖白底 + 顶部 3px 鎏金金属条 + 墨蓝投影（替代网页式彩色短横线）
+	var sb_k: StyleBoxFlat = ThemeFactory.make_box(Color("#FFFCF5") if bg == ThemeFactory.COL_SURFACE else bg, ThemeFactory.COL_CARD_BORDER, 10, 1, 14, 10, 4)
+	sb_k.border_width_top = 3
+	sb_k.border_color = ThemeFactory.COL_CARD_BORDER
+	sb_k.shadow_color = Color(0.07, 0.11, 0.20, 0.10)
+	pc.add_theme_stylebox_override("panel", sb_k)
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 4)
+	vb.add_theme_constant_override("separation", 3)
 	pc.add_child(vb)
 	var bar_hb: HBoxContainer = HBoxContainer.new()
 	bar_hb.add_theme_constant_override("separation", 6)
 	vb.add_child(bar_hb)
 	var dot: ColorRect = ColorRect.new()
-	dot.color = accent
-	dot.custom_minimum_size = Vector2(18, 3)
+	dot.color = ThemeFactory.COL_GOLD
+	dot.custom_minimum_size = Vector2(4, 12)
 	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar_hb.add_child(dot)
-	bar_hb.add_child(make_label(title, 11, ThemeFactory.COL_MUTED, true))
-	vb.add_child(make_label(value, 19, accent, true))
+	bar_hb.add_child(make_label(title, 12, ThemeFactory.COL_MUTED, true))
+	var val_col: Color = accent if (accent.s > 0.25 and button_safe_value_hue(accent)) else ThemeFactory.COL_BRAND_NAVY
+	vb.add_child(make_label(value, 19, val_col, true))
 	return pc
+
+
+static func button_safe_value_hue(c: Color) -> bool:
+	# KPI 数值仅保留盈（墨绿）/亏（朱砂）/鎏金三种语义色，其余蓝紫青归一为品牌墨蓝，消除彩虹数据牌
+	var role: String = ThemeFactory.button_role_for(c)
+	return role == "positive" or role == "danger" or role == "gold"
 
 
 static func make_icon_button(label_text: String, icon_name: String, min_w: float = 0.0) -> Button:
@@ -157,11 +186,21 @@ static func clear_children_safe(container: Node) -> void:
 
 
 static func make_section_header(title: String, subtitle: String = "") -> VBoxContainer:
+	# 章节抬头：鎏金竖标 + 墨蓝粗体标题，建立「章节 > 卡片 > 正文」三级信息层次
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 3)
-	vb.add_child(make_label(title, 16, ThemeFactory.COL_TEXT, true))
+	vb.add_theme_constant_override("separation", 2)
+	var th: HBoxContainer = HBoxContainer.new()
+	th.add_theme_constant_override("separation", 8)
+	vb.add_child(th)
+	var mark: ColorRect = ColorRect.new()
+	mark.color = ThemeFactory.COL_GOLD
+	mark.custom_minimum_size = Vector2(4, 16)
+	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	th.add_child(mark)
+	th.add_child(make_label(title, 16, ThemeFactory.COL_BRAND_NAVY, true))
 	if not subtitle.is_empty():
-		vb.add_child(make_label(subtitle, 12, ThemeFactory.COL_MUTED))
+		var sl: Label = make_label(subtitle, 12, ThemeFactory.COL_MUTED)
+		vb.add_child(sl)
 	return vb
 
 
@@ -187,16 +226,28 @@ static func make_stat_bar(label_text: String, val: int, max_val: int, bar_col: C
 
 
 static func make_card(accent_left: Color = Color(0, 0, 0, 0), bg: Color = ThemeFactory.COL_SURFACE) -> PanelContainer:
+	# L1 内容卡：暖羊皮纸底 + 1px 暖灰描边 + 墨蓝投影；语义强调改为顶部 2px 金属条（弃用后台模板式彩色左边框）
 	var pc: PanelContainer = PanelContainer.new()
-	var sb: StyleBoxFlat = ThemeFactory.make_box(bg, ThemeFactory.COL_CARD_BORDER, 12, 1, 15, 11, 4)
+	var sb: StyleBoxFlat = ThemeFactory.make_box(bg, ThemeFactory.COL_CARD_BORDER, 10, 1, 15, 11, 4)
+	sb.shadow_color = Color(0.07, 0.11, 0.20, 0.08)
 	if accent_left.a > 0.01:
-		sb.border_width_top = 0
-		sb.border_width_right = 0
-		sb.border_width_bottom = 0
-		sb.border_width_left = 4
-		sb.border_color = accent_left
+		var role: String = ThemeFactory.button_role_for(accent_left)
+		var strip_c: Color = ThemeFactory.COL_GOLD
+		if role == "danger":
+			strip_c = ThemeFactory.COL_BRAND_CINNABAR
+		elif role == "positive":
+			strip_c = ThemeFactory.COL_GREEN_DARK
+		elif accent_left.s < 0.22:
+			strip_c = ThemeFactory.COL_CARD_BORDER
+		sb.border_width_top = 2
+		sb.border_color = ThemeFactory.COL_CARD_BORDER
 		sb.shadow_size = 5
-		sb.shadow_color = Color(0.08, 0.11, 0.19, 0.10)
+		sb.shadow_color = Color(0.07, 0.11, 0.20, 0.10)
+		pc.add_theme_stylebox_override("panel", sb)
+		pc.draw.connect(func() -> void:
+			pc.draw_rect(Rect2(Vector2(6.0, 0.0), Vector2(maxf(0.0, pc.size.x - 12.0), 2.0)), strip_c)
+		)
+		return pc
 	pc.add_theme_stylebox_override("panel", sb)
 	return pc
 
@@ -302,18 +353,18 @@ class CashflowChart extends Control:
 			var frac: float = float(g) / 4.0
 			var val: float = min_v + span * frac
 			var gy: float = pad_t + plot_h * (1.0 - frac)
-			draw_line(Vector2(pad_l, gy), Vector2(pad_l + plot_w, gy), Color("#E2E8F0"), 1.0)
+			draw_line(Vector2(pad_l, gy), Vector2(pad_l + plot_w, gy), Color("#E2D7C2"), 1.0)
 			draw_string(font, Vector2(6, gy + 4), ThemeFactory.fmt_compact_money(int(round(val))), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_MUTED)
 
 		# 醒目 ¥0 零基线（特别是存在负净变动时）
 		if min_v < 0.0:
-			draw_dashed_line(Vector2(pad_l, zero_y), Vector2(pad_l + plot_w, zero_y), Color("#64748B"), 1.4, 5.0)
-			draw_string(font, Vector2(pad_l - 22, zero_y + 4), "¥0", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#475569"))
+			draw_dashed_line(Vector2(pad_l, zero_y), Vector2(pad_l + plot_w, zero_y), Color("#8C8576"), 1.4, 5.0)
+			draw_string(font, Vector2(pad_l - 22, zero_y + 4), "¥0", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#6B6F7C"))
 
 		# 顶部图例
 		draw_rect(Rect2(pad_l, 8, 10, 10), ThemeFactory.COL_GREEN, true)
 		draw_string(font, Vector2(pad_l + 15, 17), "月度营收", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_TEXT_SUB)
-		draw_rect(Rect2(pad_l + 82, 8, 10, 10), Color("#FCA5A5"), true)
+		draw_rect(Rect2(pad_l + 82, 8, 10, 10), Color("#D9A396"), true)
 		draw_string(font, Vector2(pad_l + 97, 17), "固定支出", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_TEXT_SUB)
 		draw_line(Vector2(pad_l + 168, 13), Vector2(pad_l + 186, 13), ThemeFactory.COL_PRIMARY, 2.4)
 		draw_string(font, Vector2(pad_l + 192, 17), "净变动折线（含里程碑/理财，负值标红）", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_TEXT_SUB)
@@ -335,7 +386,7 @@ class CashflowChart extends Control:
 			var net_y: float = pad_t + plot_h * ((max_v - net_v) / span)
 
 			draw_rect(Rect2(cx - bar_w - 2.0, rev_y, bar_w, maxf(2.0, zero_y - rev_y)), ThemeFactory.COL_GREEN, true)
-			draw_rect(Rect2(cx + 2.0, exp_y, bar_w, maxf(2.0, zero_y - exp_y)), Color("#FCA5A5"), true)
+			draw_rect(Rect2(cx + 2.0, exp_y, bar_w, maxf(2.0, zero_y - exp_y)), Color("#D9A396"), true)
 			line_pts.append(Vector2(cx, net_y))
 			line_neg.append(net_v < 0.0)
 
@@ -406,7 +457,7 @@ class MarketShareBar extends Control:
 			draw_style_box(_fg_box, Rect2(0, bar_y, pw, bar_h))
 		var rw_bar: float = bw * (float(rival_pct) / 100.0)
 		if rw_bar > 2.0:
-			draw_rect(Rect2(pw + 1.5, bar_y, minf(rw_bar, maxf(0.0, bw - pw - 1.5)), bar_h), Color("#DC2626"), true)
+			draw_rect(Rect2(pw + 1.5, bar_y, minf(rw_bar, maxf(0.0, bw - pw - 1.5)), bar_h), ThemeFactory.COL_BRAND_CINNABAR, true)
 
 
 # 研发三轴侧重雷达图（我方蓝色多边形 vs 市场偏好虚线金框）
@@ -458,12 +509,12 @@ class SpecRadarChart extends Control:
 			draw_dashed_line(tpts[i], tpts[(i + 1) % 3], ThemeFactory.COL_GOLD_LIGHT, 1.6, 4.0)
 
 		# 玩家当前投入（科技蓝实心三角 + 节点）
-		draw_colored_polygon(ppts, Color(0.23, 0.51, 0.96, 0.34))
+		draw_colored_polygon(ppts, Color(0.50, 0.65, 0.85, 0.30))
 		var pclosed: PackedVector2Array = PackedVector2Array(ppts)
 		pclosed.append(ppts[0])
-		draw_polyline(pclosed, Color("#60A5FA"), 2.2, true)
+		draw_polyline(pclosed, Color("#8FB2E0"), 2.2, true)
 		for pt in ppts:
-			draw_circle(pt, 3.4, Color("#60A5FA"))
+			draw_circle(pt, 3.4, Color("#8FB2E0"))
 			draw_circle(pt, 1.5, Color.WHITE)
 
 		# 顶点轴标签与底部左右分置图例（绝不与顶标签碰撞）
@@ -475,7 +526,7 @@ class SpecRadarChart extends Control:
 		draw_string(bold_f, Vector2(ctr.x + rad * 0.58, ctr.y + rad * 0.70), l_br, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#CBD5E1"))
 		var w2: float = bold_f.get_string_size(l_bl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 		draw_string(bold_f, Vector2(ctr.x - rad * 0.58 - w2, ctr.y + rad * 0.70), l_bl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#CBD5E1"))
-		draw_string(cjk_f, Vector2(8, size.y - 6), "蓝:投入", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#60A5FA"))
+		draw_string(cjk_f, Vector2(8, size.y - 6), "蓝:投入", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#8FB2E0"))
 		var lg_r: String = "金虚:市场"
 		var lg_rw: float = cjk_f.get_string_size(lg_r, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
 		draw_string(cjk_f, Vector2(size.x - lg_rw - 8, size.y - 6), lg_r, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ThemeFactory.COL_GOLD_LIGHT)
@@ -529,10 +580,10 @@ static func make_scroll_fade_overlay(canvas_col: Color, fade_h: float = 24.0) ->
 	var grad: Gradient = Gradient.new()
 	grad.colors = PackedColorArray([
 		Color(canvas_col.r, canvas_col.g, canvas_col.b, 0.0),
-		Color(canvas_col.r, canvas_col.g, canvas_col.b, 0.72),
-		Color(canvas_col.r, canvas_col.g, canvas_col.b, 0.98),
+		Color(canvas_col.r, canvas_col.g, canvas_col.b, 0.80),
+		Color(canvas_col.r, canvas_col.g, canvas_col.b, 1.0),
 	])
-	grad.offsets = PackedFloat32Array([0.0, 0.58, 1.0])
+	grad.offsets = PackedFloat32Array([0.0, 0.50, 1.0])
 	var gtex: GradientTexture2D = GradientTexture2D.new()
 	gtex.gradient = grad
 	gtex.fill_from = Vector2(0.5, 0.0)

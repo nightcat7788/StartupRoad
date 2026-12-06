@@ -76,7 +76,8 @@ static func _render_spy_tab(
 		var shb: HBoxContainer = HBoxContainer.new()
 		shb.add_theme_constant_override("separation", 12)
 		sh_card.add_child(shb)
-		var shl: Label = UiWidgets.make_label("企业反间谍与知识产权防火墙（月费 ¥8,000）：拦截敌对窃密反获赔偿、诉讼胜率 +22%", 13, ThemeFactory.COL_TEXT, true)
+		var sh_fee: int = RivalrySim.current_shield_fee(state)
+		var shl: Label = UiWidgets.make_label("企业反间谍与知识产权防火墙（当季月费 %s）：拦截敌对窃密反获赔偿、诉讼胜率 +18%%" % ThemeFactory.fmt_money(sh_fee), 13, ThemeFactory.COL_TEXT, true)
 		shl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		shb.add_child(shl)
 		var b_sh: Button = Button.new()
@@ -99,12 +100,15 @@ static func _render_spy_tab(
 	ops_row.add_theme_constant_override("separation", 12)
 	box.add_child(ops_row)
 
+	var c_mi: int = RivalrySim.spy_op_cost(state, "market_intel")
+	var c_te: int = RivalrySim.spy_op_cost(state, "tech_espionage")
+	var c_pi: int = RivalrySim.spy_op_cost(state, "poach_infiltrate")
 	var spy_defs: Array = [
-		{"id": "market_intel", "title": "市场景气刺探", "cost_val": 8000, "cost": "¥8,000", "risk": "合法 · 零风险", "desc": "探明下季热门科技赛道，同步拉升相关板块与己方 3 个月渠道销量 +14%。", "btn": "执行市场刺探", "col": ThemeFactory.COL_PRIMARY},
+		{"id": "market_intel", "title": "市场景气刺探", "cost_val": c_mi, "cost": ThemeFactory.fmt_money(c_mi), "risk": "合法 · 零风险", "desc": "探明下季热门科技赛道，同步拉升相关板块与己方 3 个月渠道销量 +14%。", "btn": "执行市场刺探", "col": ThemeFactory.COL_PRIMARY},
 	]
 	if law_open:
-		spy_defs.append({"id": "tech_espionage", "title": "技术逆向情报", "cost_val": 24000, "cost": "¥24,000", "risk": "中风险 · 进度+28%", "desc": "为主力在研项目注入架构参考，进度立刻 +28%（低概率暴露引发声望与诉讼风险）。", "btn": "执行技术刺探", "col": ThemeFactory.COL_PURPLE})
-		spy_defs.append({"id": "poach_infiltrate", "title": "友商高管渗透", "cost_val": 16000, "cost": "¥16,000", "risk": "低风险 · 挖角5折", "desc": "私下接洽友商核心高管，将其在人才市场的挖角签约费直接打 5 折并免声望门槛！", "btn": "执行猎头渗透", "col": ThemeFactory.COL_AMBER_HOVER})
+		spy_defs.append({"id": "tech_espionage", "title": "技术逆向情报", "cost_val": c_te, "cost": ThemeFactory.fmt_money(c_te), "risk": "中风险 · 进度+28%", "desc": "为主力在研项目注入架构参考，进度立刻 +28%（低概率暴露引发声望与诉讼风险）。", "btn": "执行技术刺探", "col": ThemeFactory.COL_PURPLE})
+		spy_defs.append({"id": "poach_infiltrate", "title": "友商高管渗透", "cost_val": c_pi, "cost": ThemeFactory.fmt_money(c_pi), "risk": "低风险 · 挖角5折", "desc": "私下接洽友商核心高管，将其在人才市场的挖角签约费直接打 5 折并免声望门槛！", "btn": "执行猎头渗透", "col": ThemeFactory.COL_AMBER_HOVER})
 	for sd in spy_defs:
 		var sc: PanelContainer = UiWidgets.make_card(sd["col"], ThemeFactory.COL_SURFACE)
 		sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -128,7 +132,7 @@ static func _render_spy_tab(
 		var sb: Button = Button.new()
 		sb.text = String(sd["btn"])
 		sb.custom_minimum_size = Vector2(0, 36)
-		ThemeFactory.style_accent_button(sb, sd["col"], (sd["col"] as Color).lightened(0.1))
+		ThemeFactory.style_role_button(sb, "navy")
 		var cost_v: int = int(sd["cost_val"])
 		UiWidgets.apply_affordability(sb, state.cash, cost_v)
 		var op_id: String = String(sd["id"])
@@ -185,17 +189,20 @@ static func _render_diplomacy_law_tab(
 				lvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				lhb.add_child(lvb)
 				lvb.add_child(UiWidgets.make_label("%s · 对手：%s · 标的 %s（剩 %d 月）" % ["维权起诉" if is_pl else "应诉抗辩", String(lw["opponent"]), ThemeFactory.fmt_money(int(lw["claim_amount"])), int(lw["months_left"])], 14, ThemeFactory.COL_TEXT, true))
-				lvb.add_child(UiWidgets.make_label("案由：%s" % String(lw["reason"]), 12, ThemeFactory.COL_TEXT_SUB))
+				var est_law: Dictionary = RivalrySim.estimate_lawsuit_outcome(state, int(lw["claim_amount"]))
+				var law_fee: int = int(est_law["lawyer_fee"])
+				var settle_amt: int = int(round(float(int(lw["claim_amount"])) * (0.48 if is_pl else 0.55)))
+				lvb.add_child(UiWidgets.make_label("案由：%s · 预估开庭胜率 %d%%" % [String(lw["reason"]), int(est_law["win_pct"])], 12, ThemeFactory.COL_TEXT_SUB))
 
 				var b_lit: Button = Button.new()
-				b_lit.text = "金牌律师开庭 (¥1.2万)"
+				b_lit.text = "律师开庭 (%s·胜%d%%)" % [ThemeFactory.fmt_compact_money(law_fee), int(est_law["win_pct"])]
 				ThemeFactory.style_accent_button(b_lit, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
-				UiWidgets.apply_affordability(b_lit, state.cash, 12000)
+				UiWidgets.apply_affordability(b_lit, state.cash, law_fee)
 				b_lit.pressed.connect(func() -> void: on_action.call(RivalrySim.resolve_lawsuit(state, lwid, "litigate", rng), "fanfare"))
 				lhb.add_child(b_lit)
 
 				var b_set: Button = Button.new()
-				b_set.text = "庭外和解"
+				b_set.text = ("和解获%s" if is_pl else "和解赔%s") % ThemeFactory.fmt_compact_money(settle_amt)
 				ThemeFactory.style_ghost_button(b_set, ThemeFactory.COL_AMBER_HOVER)
 				b_set.pressed.connect(func() -> void: on_action.call(RivalrySim.resolve_lawsuit(state, lwid, "settle", rng), "cash"))
 				lhb.add_child(b_set)

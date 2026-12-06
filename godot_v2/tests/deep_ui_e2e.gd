@@ -17,12 +17,28 @@ func _assert(cond: bool, label: String) -> void:
 
 
 func _find_button_by_substr(root_node: Node, substr: String) -> Button:
+	if root_node.is_queued_for_deletion():
+		return null
 	if root_node is Button:
 		var b: Button = root_node
 		if b.visible and not b.disabled and b.text.find(substr) != -1:
 			return b
 	for ch in root_node.get_children():
 		var found: Button = _find_button_by_substr(ch, substr)
+		if found != null:
+			return found
+	return null
+
+
+func _find_any_button_by_substr(root_node: Node, substr: String) -> Button:
+	if root_node.is_queued_for_deletion():
+		return null
+	if root_node is Button:
+		var b: Button = root_node
+		if b.visible and b.text.find(substr) != -1:
+			return b
+	for ch in root_node.get_children():
+		var found: Button = _find_any_button_by_substr(ch, substr)
 		if found != null:
 			return found
 	return null
@@ -1185,6 +1201,34 @@ func _process(_delta: float) -> bool:
 		if clr_b != null:
 			clr_b.pressed.emit()
 		_assert(st_s3.cash > cash_pre_clr and st_s3.agencies.is_empty(), "Stage 3 E2E: clicking 65%% clearance refunds salvage cash (%d -> %d) and removes agency" % [cash_pre_clr, st_s3.cash])
+
+		# (b2) 代理柜位满位引导 + 全周期主动清仓腾位 + 展厅设施扩容
+		var saved_sites_b2: Array = st_s3.owned_sites.duplicate(true)
+		var saved_sales_fac_b2: int = int(st_s3.office_facilities.get("sales", 0))
+		st_s3.owned_sites = [st_s3.owned_sites[0].duplicate(true)]
+		st_s3.owned_sites[0]["level"] = 1
+		st_s3.office_facilities["sales"] = 0
+		var cur_max_ag: int = EstateSim.max_agency_slots(st_s3)
+		for ai in range(mini(cur_max_ag, ag_avail_s3.size())):
+			MarketSim.sign_agency(st_s3, data_s3, int(ag_avail_s3[ai]["pid"]), 15)
+		_assert(st_s3.agencies.size() == cur_max_ag and ag_avail_s3.size() > cur_max_ag, "Agency Slot E2E precondition: filled %d/%d slots with remaining unsigned catalog" % [st_s3.agencies.size(), cur_max_ag])
+		var cat_tab_b: Button = _find_button_by_substr(panels_s3, "时代货架")
+		if cat_tab_b != null:
+			cat_tab_b.pressed.emit()
+		var full_btn: Button = _find_any_button_by_substr(panels_s3, "柜位已满")
+		var goto_free_b: Button = _find_button_by_substr(panels_s3, "去货架清仓腾位")
+		_assert(full_btn != null and full_btn.disabled, "Agency Slot E2E: full catalog shows disabled '柜位已满' CTA")
+		_assert(goto_free_b != null, "Agency Slot E2E: full catalog shows '去货架清仓腾位' banner button")
+		if goto_free_b != null:
+			goto_free_b.pressed.emit()
+		var early_clr_b: Button = _find_button_by_substr(panels_s3, "清仓腾位")
+		_assert(early_clr_b != null, "Agency Slot E2E: active 12-month agency exposes '清仓腾位' button")
+		var pre_free_cnt: int = st_s3.agencies.size()
+		if early_clr_b != null:
+			early_clr_b.pressed.emit()
+		_assert(st_s3.agencies.size() == pre_free_cnt - 1, "Agency Slot E2E: clicking '清仓腾位' immediately frees 1 slot (%d -> %d)" % [pre_free_cnt, st_s3.agencies.size()])
+		st_s3.owned_sites = saved_sites_b2
+		st_s3.office_facilities["sales"] = saved_sales_fac_b2
 		_send_key(KEY_ESCAPE)
 
 		# (c) 战略并购 M&A：1995 年声望 60 现金 ¥500万 -> 切至并购页签 -> 点击全现金并购
@@ -1227,6 +1271,95 @@ func _process(_delta: float) -> bool:
 		_assert(_find_label_by_substr(panels_s3, "Godot 4.3") != null, "Stage 4 E2E: credits renders Godot 4.3 license & disclosure cards")
 		_send_key(KEY_ESCAPE)
 		_assert(not bool(panels_s3.visible), "Stage 4 E2E: Esc closes credits cleanly")
+
+		# (e) DOS 自研产品系统 UI 闭环：三档预算 -> 立项 -> 追加经费/中止止损 -> 自研图鉴（专利授权 + 精装改版 + 一键迭代 V2）
+		st_s3.cash = 3000000
+		st_s3.active_projects.clear()
+		st_s3.active_patent_royalties.clear()
+		if st_s3.staff.is_empty():
+			st_s3.staff.append({"id": 888, "name": "研发测试主程", "role": "software", "room": "lab", "tech_skill": 82, "biz_skill": 45, "loyalty": 85, "monthly_salary": 1000})
+		else:
+			st_s3.staff[0]["room"] = "lab"
+			st_s3.staff[0]["tech_skill"] = 82
+		_main.call("_open_ui_panel", "research", 0)
+		var bt_hi_b: Button = _find_button_by_substr(panels_s3, "重金1.55")
+		_assert(bt_hi_b != null, "DOS R&D E2E: find '重金1.55×' budget tier button")
+		if bt_hi_b != null:
+			bt_hi_b.pressed.emit()
+		var launch_dos_b: Button = _find_button_by_substr(panels_s3, "立项启动研发")
+		_assert(launch_dos_b != null, "DOS R&D E2E: find '立项启动研发' button")
+		if launch_dos_b != null:
+			launch_dos_b.pressed.emit()
+		_assert(st_s3.active_projects.size() == 1 and int(st_s3.active_projects[0].get("budget_tier", -1)) == 2, "DOS R&D E2E: launched project uses heavy budget_tier=2")
+		var boost_ui_b: Button = _find_button_by_substr(panels_s3, "追加经费")
+		_assert(boost_ui_b != null, "DOS R&D E2E: find '追加经费' button on active project")
+		if boost_ui_b != null:
+			boost_ui_b.pressed.emit()
+		_assert(bool(st_s3.active_projects[0].get("extra_funded", false)), "DOS R&D E2E: clicking '追加经费' marks extra_funded=true")
+		var cancel_ui_b: Button = _find_button_by_substr(panels_s3, "中止止损")
+		_assert(cancel_ui_b != null, "DOS R&D E2E: find '中止止损' button on active project")
+		if cancel_ui_b != null:
+			cancel_ui_b.pressed.emit()
+		_assert(st_s3.active_projects.is_empty(), "DOS R&D E2E: clicking '中止止损' aborts active project cleanly")
+
+		# 切至「自研图鉴与专利」页签测试专利授权、精装改版与一键迭代 V2
+		st_s3.own_products.clear()
+		st_s3.own_products.append({
+			"id": 9901, "name": "中关村字处理 1.0", "category_id": 0, "category_name": "文字处理软件",
+			"kind": "software", "version": 1, "weighted_score": 84, "unit_cost": 180, "base_price": 900,
+			"sell_price": 900, "stock": 80, "age_months": 3, "total_sold": 220, "total_revenue": 198000,
+			"dim_names": ["排版", "兼容", "易用"], "dim_scores": [86, 82, 84],
+			"media_rating": "★★★★☆ 行业标杆", "media_review": "《微电脑世界》评测：排版表现惊艳！",
+			"patent_licensed_rivals": [], "patent_income_total": 0, "last_patent_turn": -99, "packaging_upgraded": false,
+		})
+		var fam_tab_b: Button = _find_button_by_substr(panels_s3, "自研图鉴与专利")
+		_assert(fam_tab_b != null, "DOS R&D E2E: find '自研图鉴与专利' tab button")
+		if fam_tab_b != null:
+			fam_tab_b.pressed.emit()
+		var pat_ui_b: Button = _find_button_by_substr(panels_s3, "专利授权")
+		_assert(pat_ui_b != null, "DOS R&D E2E: find '专利授权' button on 84-score own product")
+		if pat_ui_b != null:
+			pat_ui_b.pressed.emit()
+		_assert(st_s3.active_patent_royalties.size() == 1, "DOS R&D E2E: clicking '专利授权' registers active patent royalty")
+		var pkg_ui_b: Button = _find_button_by_substr(panels_s3, "精装改版")
+		_assert(pkg_ui_b != null, "DOS R&D E2E: find '精装改版' button on own product")
+		if pkg_ui_b != null:
+			pkg_ui_b.pressed.emit()
+		_assert(bool(st_s3.own_products[0].get("packaging_upgraded", false)) and int(st_s3.own_products[0]["weighted_score"]) == 87, "DOS R&D E2E: clicking '精装改版' upgrades packaging and raises score 84 -> 87")
+		var upg_ui_b: Button = _find_button_by_substr(panels_s3, "迭代 V2")
+		_assert(upg_ui_b != null, "DOS R&D E2E: find '迭代 V2' button on own product")
+		if upg_ui_b != null:
+			upg_ui_b.pressed.emit()
+		_assert(int(panels_s3.get("_rd_tab")) == 0 and String(panels_s3.get("_rd_name_draft")).find("2.0") != -1 and bool(panels_s3.get("_rd_retire_prev")), "DOS R&D E2E: clicking '迭代 V2' jumps to workshop with 2.0 draft and auto-retire checked")
+		_send_key(KEY_ESCAPE)
+
+		# (f) 商业化内容与快捷键闭环：R 月报编年史 + T 人才 + B 股市 + 设置快捷键指南 + 终局流派徽章与荣耀榜跳转
+		_send_key(KEY_R)
+		_assert(bool(panels_s3.visible) and String(panels_s3.get("_current_panel")) == "report", "Commercial Hotkey: R opens Report modal")
+		_assert(_find_label_by_substr(panels_s3, "企业创业编年史") != null, "Commercial Report: renders Company Chronicle timeline")
+		_send_key(KEY_R)
+		_assert(not bool(panels_s3.visible), "Commercial Hotkey: R toggles Report modal closed")
+		_send_key(KEY_T)
+		_assert(bool(panels_s3.visible) and String(panels_s3.get("_current_panel")) == "talent", "Commercial Hotkey: T opens Talent modal")
+		_send_key(KEY_T)
+		_assert(not bool(panels_s3.visible), "Commercial Hotkey: T toggles Talent modal closed")
+		_send_key(KEY_B)
+		_assert(bool(panels_s3.visible) and String(panels_s3.get("_current_panel")) == "stocks", "Commercial Hotkey: B opens Stocks/Bank modal")
+		_send_key(KEY_B)
+		_assert(not bool(panels_s3.visible), "Commercial Hotkey: B toggles Stocks modal closed")
+
+		_main.call("_open_ui_panel", "settings")
+		_assert(_find_label_by_substr(panels_s3, "键盘快捷键指南") != null, "Commercial Settings: renders keyboard shortcut guide card")
+		_send_key(KEY_ESCAPE)
+
+		_main.call("_open_ui_panel", "ending")
+		_assert(_find_label_by_substr(panels_s3, "流派 · ") != null, "Commercial Ending: renders dynamic business archetype badge")
+		var hof_jump_b: Button = _find_button_by_substr(panels_s3, "查看名人堂荣耀榜")
+		_assert(hof_jump_b != null, "Commercial Ending: renders direct Hall of Fame leaderboard button")
+		if hof_jump_b != null:
+			hof_jump_b.pressed.emit()
+		_assert(String(panels_s3.get("_current_panel")) == "hall_of_fame" and int(panels_s3.get("_hof_tab")) == 1, "Commercial Ending: clicking leaderboard button opens Hall of Fame tab 1")
+		_send_key(KEY_ESCAPE)
 		_completed_steps += 1
 		return false
 

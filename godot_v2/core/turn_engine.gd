@@ -61,6 +61,7 @@ static func create_new_game(
 	init_rng.seed = seed_val + 909
 	NpcEventSim.refresh_generic_candidates(st, init_rng)
 	FactorySim.spawn_monthly_oem_contracts(st, data, init_rng)
+	st.add_chronicle("创业启航", "以【%s】身世创立%s，正式踏入 1984 中关村电子一条街！" % [st.protagonist_title, st.company_name])
 	return st
 
 
@@ -100,28 +101,49 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		if state.temp_sales_months <= 0:
 			state.temp_sales_boost = 0.0
 
-	# 2. 研发项目推进与新品上市
+	# 2. 研发项目推进、新品上市与对外专利版税结算
 	OperationsSim.settle_monthly_research(state, data, rng, events)
+	var patent_rev: int = OperationsSim.settle_monthly_patent_royalties(state, events)
 
 	# 3. 科创股市波动与年终分红
 	StockSim.settle_monthly_stocks(state, data, rng, events)
 
-	# 4. 固定运营支出（工资 + 写字楼月租 + 产品广告费 + 债务利息 + 法务防火墙；战略管理部与管理设施折减固定租金与运营杂费）
-	var payroll: int = TalentSim.total_monthly_payroll(state)
+	# 4. 固定运营支出（工资 + 写字楼月租 + 产品广告费 + 债务利息 + 法务防火墙；管理部与设施折减租金/广宣与部分薪酬杂费）
+	var raw_payroll: int = TalentSim.total_monthly_payroll(state)
 	var raw_rent: int = EstateSim.total_monthly_rent(state)
 	var raw_ad_spend: int = MarketSim.total_monthly_ad_spend(state)
 	var mgmt_b: Dictionary = TalentSim.mgmt_bonus_summary(state)
 	var fac_b: Dictionary = EstateSim.facility_bonuses(state)
-	var ops_disc: float = clampf(float(mgmt_b.get("cost_discount", 0.0)) + float(fac_b.get("fixed_cost_discount", 0.0)), 0.0, 0.25)
+	var ops_disc: float = clampf(float(mgmt_b.get("cost_discount", 0.0)) + float(fac_b.get("fixed_cost_discount", 0.0)), 0.0, 0.28)
+	var payroll_disc: float = minf(0.10, ops_disc * 0.40)
+	var payroll: int = int(round(float(raw_payroll) * (1.0 - payroll_disc)))
 	var rent: int = int(round(float(raw_rent) * (1.0 - ops_disc)))
 	var ad_spend: int = int(round(float(raw_ad_spend) * (1.0 - ops_disc)))
-	var cost_saved: int = (raw_rent - rent) + (raw_ad_spend - ad_spend)
+	var cost_saved: int = (raw_payroll - payroll) + (raw_rent - rent) + (raw_ad_spend - ad_spend)
 	var interest: int = int(round(float(state.debt) * state.debt_monthly_rate)) if state.debt > 0 else 0
 	var fixed_cost: int = payroll + rent + ad_spend + interest
 	state.cash -= fixed_cost
 
 	var shield_cost: int = RivalrySim.settle_monthly_rivalry(state, rng, events)
 	fixed_cost += shield_cost
+
+	state.last_turn_breakdown = {
+		"revenue": int(mkt.get("revenue", 0)),
+		"patent_rev": patent_rev,
+		"units": int(mkt.get("units", 0)),
+		"payroll": payroll,
+		"rent": rent,
+		"ad_spend": ad_spend,
+		"interest": interest,
+		"shield_cost": shield_cost,
+		"cost_saved": cost_saved,
+		"ops_disc_pct": int(round(ops_disc * 100.0)),
+		"sales_mult": float(mkt.get("sales_mult", 1.0)),
+		"district_mult": float(mkt.get("district_mult", 1.0)),
+		"biz_bonus": float(mkt.get("biz_bonus", 0.0)),
+		"fac_sales_bonus": float(mkt.get("fac_sales_bonus", 0.0)),
+		"overflow_pct": int(mkt.get("overflow_pct", 0)),
+	}
 
 	var save_note: String = "（管理部/设施降本省 ¥%d）" % cost_saved if cost_saved > 0 else ""
 	events.append({
@@ -132,6 +154,17 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		"cost_saved": cost_saved,
 		"text": "工资 ¥%d + 房租 ¥%d + 广宣 ¥%d + 利息/法务 ¥%d = -¥%d%s" % [payroll, rent, ad_spend, interest + shield_cost, fixed_cost, save_note],
 	})
+
+	# 高位声望自然维护：>84 时每季微降 1 点（有新品上市或峰会获奖则抵消），保持声望 43 年经营活力
+	if state.reputation > 84 and state.turn_index % 3 == 0:
+		var has_pr_ev: bool = false
+		for ev_r in events:
+			var et_r: String = String(ev_r.get("type", ""))
+			if et_r in ["research_completed", "annual_award", "milestone_reached"]:
+				has_pr_ev = true
+				break
+		if not has_pr_ev:
+			state.reputation = maxi(80, state.reputation - 1)
 
 	# 5. 全国 20 品类市场容量演进、工厂/外协产能复位与新月 OEM 代工池刷新、员工与 AI 演进
 	state.factory_used_this_month = 0
@@ -154,6 +187,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		state.year = 2026
 		state.month = 12
 		state.completed_43_years = true
+		state.add_chronicle("传奇收官", "完整跨越 1984—2026 四十三载中国科技创业史，公司净资产达 %s！" % ThemeFactory.fmt_compact_money(state.net_worth(data)))
 		events.append({
 			"type": "era_complete",
 			"room": "boss",

@@ -85,6 +85,15 @@ static func check_era_events(state: GameState, data: DataLoader, events: Array) 
 			var boost: float = float(ev.get("sector_boost", 0.0))
 			if absf(boost) > 0.01:
 				StockSim.boost_sector(state, cat_id, boost)
+				# 同步作用于实体品类市场景气度，避免开市前/无股板块事件空放
+				var ck_e: String = str(cat_id)
+				if state.category_markets.has(ck_e):
+					var rec_e: Dictionary = state.category_markets[ck_e]
+					var cur_c_e: int = int(rec_e.get("capacity", 10000))
+					var base_c_e: int = maxi(1000, int(rec_e.get("base", 10000)))
+					rec_e["capacity"] = clampi(int(round(float(cur_c_e) * (1.0 + boost * 0.45))), int(round(float(base_c_e) * 0.45)), base_c_e * 12)
+					rec_e["trend_pct"] = snappedf(float(rec_e.get("trend_pct", 0.0)) + boost * 10.0, 0.1)
+					state.category_markets[ck_e] = rec_e
 			events.append({
 				"type": "era_event",
 				"room": "boss",
@@ -136,13 +145,19 @@ static func apply_era_choice(state: GameState, choice_idx: int) -> Dictionary:
 	var r_delta: int = int(ch.get("rep", 0))
 	var bridge_debt: int = int(aff.get("emergency_debt", 0))
 	if bridge_debt > 0:
+		var old_d_b: int = state.debt
+		var old_r_b: float = state.debt_monthly_rate
 		state.cash += c_delta + bridge_debt
-		state.debt += bridge_debt
+		state.debt = old_d_b + bridge_debt
+		if old_d_b > 0 and old_r_b > 0.0001:
+			state.debt_monthly_rate = (float(old_d_b) * old_r_b + float(bridge_debt) * 0.008) / float(state.debt)
+		else:
+			state.debt_monthly_rate = 0.008
 	else:
 		state.cash += c_delta
 	state.reputation = clampi(state.reputation + r_delta, 0, 100)
 	if float(ch.get("rd_perm", 0.0)) > 0.0:
-		state.rd_bonus += float(ch["rd_perm"])
+		state.rd_bonus = minf(0.45, state.rd_bonus + float(ch["rd_perm"]))
 	if float(ch.get("sales_perm", 0.0)) > 0.0:
 		state.sales_bonus += float(ch["sales_perm"])
 	if absf(float(ch.get("sales_temp", 0.0))) > 0.001:
@@ -158,6 +173,8 @@ static func apply_era_choice(state: GameState, choice_idx: int) -> Dictionary:
 		for m in state.staff:
 			m["loyalty"] = clampi(int(m.get("loyalty", 75)) + dl, 10, 100)
 	state.pending_era_event = {}
+	var ch_short: String = String(ch.get("label", "")).split("（")[0].split("(")[0].strip_edges()
+	state.add_chronicle("时代抉择", "面对【%s】，拍板执行「%s」" % [title, ch_short])
 	if bridge_debt > 0:
 		return {"ok": true, "msg": "【%s】已启动应急过桥贷 %s 渡过资金缺口，决策落地生效！" % [title, ThemeFactory.fmt_compact_money(bridge_debt)]}
 	return {"ok": true, "msg": "【%s】战略决策已落地生效！" % title}
@@ -199,6 +216,7 @@ static func check_milestones(state: GameState, data: DataLoader, events: Array) 
 			var rr: int = int(ms.get("reward_rep", 0))
 			state.cash += rc
 			state.reputation = mini(100, state.reputation + rr)
+			state.add_chronicle("里程碑", "达成创业里程碑【%s】（%s）" % [String(ms.get("title", "")), String(ms.get("desc", ""))])
 			events.append({
 				"type": "milestone_reached",
 				"room": "boss",
@@ -220,19 +238,22 @@ static func evaluate_annual_awards(state: GameState, data: DataLoader, events: A
 	var won_titles: Array = []
 	var bonus_cash: int = 0
 	var bonus_rep: int = 0
+	var era_m: float = EstateSim.era_economy_mult(yr)
+	var score_bar: int = clampi(75 + (yr - 1984) / 5, 75, 84)
 
-	# 1. 年度最佳自研科技奖
+	# 1. 年度最佳自研科技奖（评分门槛与奖金随年代动态提升）
 	var best_own: Dictionary = {}
 	for op in state.own_products:
-		if int(op.get("weighted_score", 0)) >= 75 and int(op.get("weighted_score", 0)) > int(best_own.get("weighted_score", 0)):
+		if int(op.get("weighted_score", 0)) >= score_bar and int(op.get("weighted_score", 0)) > int(best_own.get("weighted_score", 0)):
 			best_own = op
 	if not best_own.is_empty():
 		won_titles.append("年度最佳自研科技奖（%s）" % String(best_own["name"]))
-		bonus_cash += 30000
+		bonus_cash += int(round(30000.0 * era_m / 1000.0)) * 1000
 		bonus_rep += 4
 
 	# 2. 中关村最佳雇主奖
-	if state.staff.size() >= 3:
+	var min_emp: int = 3 if yr < 1995 else (5 if yr < 2008 else 8)
+	if state.staff.size() >= min_emp:
 		var loy_sum: int = 0
 		for m in state.staff:
 			loy_sum += int(m.get("loyalty", 75))
@@ -243,16 +264,16 @@ static func evaluate_annual_awards(state: GameState, data: DataLoader, events: A
 				m2["loyalty"] = mini(100, int(m2.get("loyalty", 75)) + 5)
 				m2["affection"] = mini(100, int(m2.get("affection", 40)) + 6)
 
-	# 3. 中关村商业领航者奖（跻身全村 31 强前三或已完成 IPO）
+	# 3. 中关村商业领航者奖（跻身全村前三或已完成 IPO）
 	var rk: Dictionary = RivalAiSim.company_rankings(state, data)
 	var my_rank: int = int(rk.get("player_rank", 31))
 	if my_rank <= 3 or state.ipo_completed:
 		won_titles.append("中关村商业领航者（全村第 %d 名）" % my_rank)
-		bonus_cash += 25000
+		bonus_cash += int(round(25000.0 * era_m / 1000.0)) * 1000
 		bonus_rep += 4
-	elif state.total_revenue >= 250000 and won_titles.is_empty():
+	elif state.total_revenue >= int(round(250000.0 * era_m)) and won_titles.is_empty():
 		won_titles.append("中关村年度新锐成长奖")
-		bonus_cash += 15000
+		bonus_cash += int(round(15000.0 * era_m / 1000.0)) * 1000
 		bonus_rep += 2
 
 	if won_titles.is_empty():
@@ -269,6 +290,7 @@ static func evaluate_annual_awards(state: GameState, data: DataLoader, events: A
 	state.annual_awards.insert(0, rec)
 	if state.annual_awards.size() > 20:
 		state.annual_awards.resize(20)
+	state.add_chronicle("峰会荣誉", "%d 年度中关村科技峰会荣膺【%s】（全村第 %d 名）" % [yr, "、".join(won_titles), my_rank])
 
 	events.append({
 		"type": "annual_award",
@@ -282,13 +304,15 @@ static func evaluate_annual_awards(state: GameState, data: DataLoader, events: A
 static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictionary:
 	var nw: int = state.net_worth(data)
 	var score: int = 0
-	# 平衡四大维度权重：净资产(38) + 里程碑(30) + 自研实业(20) + IPO(10) + 声望(10)，杜绝零自研也能轻松 SSS
-	score += mini(38, int(round(log(maxf(10000.0, float(maxi(10000, nw)))) / log(10.0) * 4.4)))
-	score += mini(30, state.achieved_milestones.size() * 3)
+	# 平衡多维度权重：净资产(34) + 里程碑(26) + 自研实业(18) + IPO(8) + 声望(8) + 生态并购/设施/峰会荣誉(10)
+	score += mini(34, int(round(log(maxf(10000.0, float(maxi(10000, nw)))) / log(10.0) * 4.0)))
+	score += mini(26, state.achieved_milestones.size() * 3)
 	var total_own_hist: int = maxi(state.own_products.size(), state.total_own_products_launched)
-	score += mini(20, total_own_hist * 3)
-	score += 10 if state.ipo_completed else 0
-	score += mini(10, int(round(float(state.reputation) * 0.1)))
+	score += mini(18, total_own_hist * 3)
+	score += 8 if state.ipo_completed else 0
+	score += mini(8, int(round(float(state.reputation) * 0.08)))
+	var fac_sum: int = EstateSim.facility_level(state, "lab") + EstateSim.facility_level(state, "sales") + EstateSim.facility_level(state, "mgmt")
+	score += mini(10, state.ma_deals_done * 3 + mini(4, fac_sum / 2) + mini(3, state.annual_awards.size() / 2) + (1 if state.total_oem_profit >= 100000 else 0))
 
 	var grade: String = "C"
 	var rank_title: String = "中关村拓荒行者"
@@ -318,15 +342,59 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 		rank_title = "中关村成长创业者"
 		comment = "已经建立起健康的业务与团队，再多布局自研与资本市场即可实现跨越！"
 
+	# 动态计算商业流派称号与专属终局评语，赋予多周目差异化叙事成就感
+	var owned_towers: int = 0
+	for s_e in state.owned_sites:
+		if String(s_e.get("mode", "")) == "owned":
+			owned_towers += 1
+	var patent_total: int = 0
+	var high_q_cnt: int = 0
+	for op_e in state.own_products:
+		patent_total += int(op_e.get("patent_income_total", 0))
+		if int(op_e.get("weighted_score", 0)) >= 82:
+			high_q_cnt += 1
+	var archetype_tag: String = "稳健开拓派"
+	var epilogue: String = ""
+	if state.bankrupt:
+		archetype_tag = "商海折戟者"
+		epilogue = "中关村不以一次成败论英雄，复盘现金流与节奏即可再战 1984。"
+	elif state.ipo_completed and total_own_hist >= 3 and owned_towers >= 2 and state.ma_deals_done >= 1:
+		archetype_tag = "全能科技帝国"
+		epilogue = "自研产品、地标产权、资本上市与并购整合四轮齐驱，成就教科书级中关村传奇！"
+	elif state.ma_deals_done >= 2:
+		archetype_tag = "产业并购巨擘"
+		epilogue = "累计完成 %d 场重磅战略并购，整合中关村半壁江山，堪称资本与实业并重的整合大师！" % state.ma_deals_done
+	elif state.stock_realized_profit >= 3000000:
+		archetype_tag = "科创股海奇才"
+		epilogue = "在科创股市累计落袋 %s，精准踩中中国科技股时代周期，以资本反哺实业扩张！" % ThemeFactory.fmt_compact_money(state.stock_realized_profit)
+	elif total_own_hist >= 3 or high_q_cnt >= 2 or patent_total >= 100000:
+		archetype_tag = "硬核自研宗师"
+		epilogue = "坚持自主知识产权立身，累计发布 %d 款自研力作（专利授权创收 %s），用硬技术赢得全国尊重！" % [total_own_hist, ThemeFactory.fmt_compact_money(patent_total)]
+	elif owned_towers >= 3:
+		archetype_tag = "海淀地产霸主"
+		epilogue = "坐拥 %d 座中关村自有产权大厦与自建地标，见证海淀地价百倍跃升，基业稳如磐石！" % owned_towers
+	elif state.total_oem_profit >= 200000 and EstateSim.total_factory_capacity(state) > 0:
+		archetype_tag = "中国制造实业家"
+		epilogue = "深耕自有硬件产线与 OEM 制造基地（代工创利 %s），铸就扎实硬科技产业链护城河！" % ThemeFactory.fmt_compact_money(state.total_oem_profit)
+	else:
+		archetype_tag = "中关村渠道能手"
+		epilogue = "依托敏锐的市场嗅觉与高效卖场周转，在时代浪潮中走出一条务实稳健的商业之路。"
+
 	return {
 		"score": score,
 		"grade": grade,
 		"rank_title": rank_title,
+		"archetype_tag": archetype_tag,
+		"epilogue": epilogue,
 		"comment": comment,
 		"net_worth": nw,
 		"peak_net_worth": maxi(nw, state.peak_net_worth),
 		"total_revenue": state.total_revenue,
 		"own_products": total_own_hist,
+		"owned_towers": owned_towers,
+		"ma_deals": state.ma_deals_done,
+		"patent_income": patent_total,
+		"stock_profit": state.stock_realized_profit,
 		"milestones_done": state.achieved_milestones.size(),
 		"milestones_total": data.milestones.size(),
 		"ipo": state.ipo_completed,

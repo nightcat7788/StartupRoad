@@ -2,15 +2,25 @@ class_name ThemeFactory
 extends RefCounted
 
 # 商业级中关村科技大亨配色系统（深海蓝金行政 HUD + 暖白纸面模态窗 + 克制强调色）
-const COL_BG: Color = Color("#EAE6DC")
-const COL_SURFACE: Color = Color("#FFFFFF")
-const COL_SURFACE_GLASS: Color = Color(1.0, 1.0, 1.0, 0.95)
-const COL_SURFACE_ALT: Color = Color("#FAF8F3")
-const COL_SURFACE_SOFT: Color = Color("#F1ECE2")
-const COL_MODAL_CANVAS: Color = Color("#F3EFE6")
-const COL_CARD_BORDER: Color = Color("#E5DDD0")
-const COL_BORDER: Color = Color("#D2C9B8")
-const COL_BORDER_LIGHT: Color = Color("#E6DFD3")
+# 品牌设计系统 v3：羊皮纸中性色 + 墨蓝 / 鎏金 / 朱砂品牌色 + 低饱和语义色（与深海蓝金 HUD 同一视觉语言）
+const COL_BG: Color = Color("#E9E1D1")
+const COL_SURFACE: Color = Color("#FCF9F2")
+const COL_SURFACE_GLASS: Color = Color(0.988, 0.976, 0.949, 0.96)
+const COL_SURFACE_ALT: Color = Color("#F6F0E4")
+const COL_SURFACE_SOFT: Color = Color("#ECE3D2")
+const COL_MODAL_CANVAS: Color = Color("#F1E9DA")
+const COL_CARD_BORDER: Color = Color("#DDD0B8")
+const COL_BORDER: Color = Color("#CDBDA0")
+const COL_BORDER_LIGHT: Color = Color("#E2D7C2")
+
+# 品牌核心色
+const COL_BRAND_NAVY: Color = Color("#111D33")
+const COL_BRAND_NAVY_RAISED: Color = Color("#1B2A47")
+const COL_BRAND_NAVY_HOVER: Color = Color("#25395E")
+const COL_BRAND_GOLD_HI: Color = Color("#E2B85C")
+const COL_BRAND_GOLD_LO: Color = Color("#8E6A2A")
+const COL_BRAND_CINNABAR: Color = Color("#B23A2E")
+const COL_BRAND_CREAM_TEXT: Color = Color("#F6EEDC")
 
 # 行政级深海蓝金 HUD 材质（悬浮于明亮地图之上高对比度、商业质感）
 const COL_HUD_BG: Color = Color(0.067, 0.114, 0.200, 0.93)
@@ -31,30 +41,31 @@ const COL_NEWSPRINT_RULE: Color = Color("#C9BEA8")
 const COL_NEWSPRINT_INK: Color = Color("#241F1C")
 const COL_NEWSPRINT_CRIMSON: Color = Color("#8B1A1E")
 
-const COL_PRIMARY: Color = Color("#2563EB")
-const COL_PRIMARY_HOVER: Color = Color("#1D4ED8")
-const COL_PRIMARY_SOFT: Color = Color("#EFF6FF")
+# 语义色（官窑青蓝 / 墨绿 / 琥珀 / 朱砂 / 紫檀，全部降饱和以贴合品牌）
+const COL_PRIMARY: Color = Color("#2B5A9E")
+const COL_PRIMARY_HOVER: Color = Color("#234B85")
+const COL_PRIMARY_SOFT: Color = Color("#F3ECDF")
 
-const COL_AMBER: Color = Color("#F59E0B")
-const COL_AMBER_HOVER: Color = Color("#D97706")
-const COL_AMBER_SOFT: Color = Color("#FFFBEB")
+const COL_AMBER: Color = Color("#D9A43F")
+const COL_AMBER_HOVER: Color = Color("#8F6216")
+const COL_AMBER_SOFT: Color = Color("#F7EDD6")
 
-const COL_GREEN: Color = Color("#10B981")
-const COL_GREEN_DARK: Color = Color("#059669")
-const COL_GREEN_SOFT: Color = Color("#ECFDF5")
+const COL_GREEN: Color = Color("#3FA36F")
+const COL_GREEN_DARK: Color = Color("#2C8655")
+const COL_GREEN_SOFT: Color = Color("#E5F0E6")
 
-const COL_RED: Color = Color("#EF4444")
-const COL_RED_DARK: Color = Color("#DC2626")
-const COL_RED_SOFT: Color = Color("#FEF2F2")
+const COL_RED: Color = Color("#C9493C")
+const COL_RED_DARK: Color = Color("#A8342A")
+const COL_RED_SOFT: Color = Color("#F6E5DF")
 
-const COL_PURPLE: Color = Color("#7C3AED")
-const COL_PURPLE_SOFT: Color = Color("#F5F3FF")
+const COL_PURPLE: Color = Color("#6B4FA0")
+const COL_PURPLE_SOFT: Color = Color("#F1EADF")
 
-const COL_TEAL: Color = Color("#0D9488")
-const COL_DARK: Color = Color("#0F172A")
-const COL_TEXT: Color = Color("#131C2B")
-const COL_TEXT_SUB: Color = Color("#334155")
-const COL_MUTED: Color = Color("#5A687C")
+const COL_TEAL: Color = Color("#2E7D7A")
+const COL_DARK: Color = Color("#111D33")
+const COL_TEXT: Color = Color("#1E2430")
+const COL_TEXT_SUB: Color = Color("#454C5B")
+const COL_MUTED: Color = Color("#6B6F7C")
 
 static var _cached_font: SystemFont = null
 static var _cached_bold_font: SystemFont = null
@@ -86,6 +97,34 @@ static func _load_art(rel_path: String) -> Texture2D:
 		_art_cache[rel_path] = tex
 		return tex
 	return null
+
+
+static func _load_branding(fname: String) -> Texture2D:
+	var key: String = "branding/" + fname
+	if _art_cache.has(key):
+		return _art_cache[key]
+	var full: String = "res://assets/branding/" + fname
+	if ResourceLoader.exists(full):
+		var tex: Texture2D = load(full)
+		if tex != null:
+			_art_cache[key] = tex
+			return tex
+	var abs_p: String = ProjectSettings.globalize_path(full)
+	if FileAccess.file_exists(abs_p):
+		var img: Image = Image.load_from_file(abs_p)
+		if img != null and not img.is_empty():
+			var itex: Texture2D = ImageTexture.create_from_image(img)
+			_art_cache[key] = itex
+			return itex
+	return null
+
+
+static func get_brand_emblem_tex() -> Texture2D:
+	return _load_branding("app_icon.png")
+
+
+static func get_brand_logo_wide_tex() -> Texture2D:
+	return _load_branding("brand_logo_wide.png")
 
 
 static func get_title_key_art_tex() -> Texture2D:
@@ -281,36 +320,46 @@ static func build_app_theme() -> Theme:
 
 	th.set_color("font_color", "Label", COL_TEXT)
 	th.set_color("font_color", "Button", COL_TEXT)
-	th.set_color("font_hover_color", "Button", COL_PRIMARY)
-	th.set_color("font_pressed_color", "Button", COL_PRIMARY_HOVER)
-	th.set_color("font_disabled_color", "Button", Color("#94A3B8"))
+	th.set_color("font_hover_color", "Button", COL_BRAND_NAVY)
+	th.set_color("font_pressed_color", "Button", COL_BRAND_NAVY)
+	th.set_color("font_disabled_color", "Button", Color("#A39C8E"))
 	th.set_color("font_color", "LineEdit", COL_TEXT)
-	th.set_color("font_placeholder_color", "LineEdit", Color("#94A3B8"))
+	th.set_color("font_placeholder_color", "LineEdit", Color("#A39C8E"))
+	th.set_color("caret_color", "LineEdit", COL_BRAND_GOLD_LO)
 	th.set_color("default_color", "RichTextLabel", COL_TEXT)
+	th.set_color("font_color", "TooltipLabel", COL_BRAND_CREAM_TEXT)
 
-	th.set_stylebox("normal", "Button", make_bevel_box(COL_SURFACE, COL_BORDER, 9, 2, 12, 7, 1))
-	th.set_stylebox("hover", "Button", make_bevel_box(COL_PRIMARY_SOFT, COL_PRIMARY, 9, 2, 12, 7, 2))
-	th.set_stylebox("pressed", "Button", make_bevel_box(Color("#DBEAFE"), COL_PRIMARY_HOVER, 9, 1, 12, 8, 0))
-	th.set_stylebox("disabled", "Button", make_box(COL_SURFACE_SOFT, COL_BORDER_LIGHT, 9, 1, 12, 7, 0))
+	th.set_stylebox("normal", "Button", make_bevel_box(COL_SURFACE, COL_BORDER, 8, 2, 12, 7, 1))
+	th.set_stylebox("hover", "Button", make_bevel_box(Color("#FFF6E2"), COL_GOLD, 8, 2, 12, 7, 2))
+	th.set_stylebox("pressed", "Button", make_bevel_box(Color("#F3E3BF"), COL_BRAND_GOLD_LO, 8, 1, 12, 8, 0))
+	th.set_stylebox("disabled", "Button", make_box(COL_SURFACE_SOFT, COL_BORDER_LIGHT, 8, 1, 12, 7, 0))
 	th.set_stylebox("focus", "Button", StyleBoxEmpty.new())
 
-	th.set_stylebox("panel", "PanelContainer", make_box(COL_SURFACE, COL_CARD_BORDER, 14, 1, 16, 14, 4))
-	th.set_stylebox("normal", "LineEdit", make_box(COL_SURFACE, COL_BORDER, 9, 1, 12, 8))
-	th.set_stylebox("focus", "LineEdit", make_box(COL_SURFACE, COL_PRIMARY, 9, 2, 12, 8))
+	th.set_stylebox("panel", "PanelContainer", make_box(COL_SURFACE, COL_CARD_BORDER, 12, 1, 16, 14, 4))
+	th.set_stylebox("normal", "LineEdit", make_box(Color("#FFFDF8"), COL_BORDER, 8, 1, 12, 8))
+	th.set_stylebox("focus", "LineEdit", make_box(Color("#FFFDF8"), COL_GOLD, 8, 2, 12, 8))
+	var tip_sb: StyleBoxFlat = make_box(COL_BRAND_NAVY, COL_HUD_GOLD_BORDER, 8, 1, 10, 6, 6)
+	tip_sb.shadow_color = Color(0.04, 0.08, 0.14, 0.35)
+	th.set_stylebox("panel", "TooltipPanel", tip_sb)
 
-	# 商业级高可读性圆角细滚动条（确保玩家一眼可见可滚动）
-	var sb_grab: StyleBoxFlat = make_box(Color("#94A3B8"), Color(0, 0, 0, 0), 5, 0, 0, 0)
-	var sb_grab_h: StyleBoxFlat = make_box(Color("#64748B"), Color(0, 0, 0, 0), 5, 0, 0, 0)
-	var sb_grab_p: StyleBoxFlat = make_box(Color("#475569"), Color(0, 0, 0, 0), 5, 0, 0, 0)
-	var sb_track: StyleBoxFlat = make_box(Color("#E6E0D4"), Color(0, 0, 0, 0), 5, 0, 4, 2)
+	# 商业级高可读性圆角细滚动条（暖褐墙墨色，与羊皮纸底协调）
+	var sb_grab: StyleBoxFlat = make_box(Color("#B5A688"), Color(0, 0, 0, 0), 5, 0, 0, 0)
+	var sb_grab_h: StyleBoxFlat = make_box(Color("#9A8A6B"), Color(0, 0, 0, 0), 5, 0, 0, 0)
+	var sb_grab_p: StyleBoxFlat = make_box(COL_BRAND_GOLD_LO, Color(0, 0, 0, 0), 5, 0, 0, 0)
+	var sb_track: StyleBoxFlat = make_box(Color("#E4DAC7"), Color(0, 0, 0, 0), 5, 0, 4, 2)
 	th.set_stylebox("grabber", "VScrollBar", sb_grab)
 	th.set_stylebox("grabber_highlight", "VScrollBar", sb_grab_h)
 	th.set_stylebox("grabber_pressed", "VScrollBar", sb_grab_p)
 	th.set_stylebox("scroll", "VScrollBar", sb_track)
 
 	# 进度条样式
-	th.set_stylebox("background", "ProgressBar", make_box(Color("#E5DDD0"), Color(0, 0, 0, 0), 6, 0, 0, 0))
-	th.set_stylebox("fill", "ProgressBar", make_box(COL_PRIMARY, Color(0, 0, 0, 0), 6, 0, 0, 0))
+	th.set_stylebox("background", "ProgressBar", make_box(Color("#E0D5C0"), Color(0, 0, 0, 0), 6, 0, 0, 0))
+	th.set_stylebox("fill", "ProgressBar", make_box(COL_GOLD, Color(0, 0, 0, 0), 6, 0, 0, 0))
+
+	# 滑条与勾选框统一鎏金品牌色
+	th.set_stylebox("slider", "HSlider", make_box(Color("#E0D5C0"), Color(0, 0, 0, 0), 4, 0, 0, 3))
+	th.set_stylebox("grabber_area", "HSlider", make_box(COL_GOLD, Color(0, 0, 0, 0), 4, 0, 0, 3))
+	th.set_stylebox("grabber_area_highlight", "HSlider", make_box(COL_BRAND_GOLD_HI, Color(0, 0, 0, 0), 4, 0, 0, 3))
 	return th
 
 
@@ -353,31 +402,83 @@ static func make_bevel_box(
 	return sb
 
 
+# 按钮角色路由：不论调用方传入何种面板色，均归一到 4 种品牌角色，让玩家一眼读懂「主操作 / 次操作 / 确认收益 / 风险操作」
+# gold：鎏金主按钮（墨蓝字） · navy：墨蓝次按钮（金边米白字） · positive：墨绿确认 · danger：朱砂危险
+static func button_role_for(c: Color) -> String:
+	if c.s < 0.22:
+		return "navy"
+	var hdeg: float = c.h * 360.0
+	if hdeg >= 18.0 and hdeg < 58.0:
+		return "gold"
+	if hdeg >= 75.0 and hdeg < 165.0:
+		return "positive"
+	if hdeg < 18.0 or hdeg >= 335.0:
+		return "danger"
+	return "navy"
+
+
+static func style_role_button(btn: Button, role: String, radius: int = 8) -> void:
+	var bg: Color = COL_BRAND_NAVY_RAISED
+	var hov: Color = COL_BRAND_NAVY_HOVER
+	var edge: Color = COL_HUD_GOLD_BORDER
+	var txt: Color = COL_BRAND_CREAM_TEXT
+	match role:
+		"gold":
+			bg = Color("#DCA234")
+			hov = Color("#E8B54C")
+			edge = Color("#8A6020")
+			txt = Color("#1B2433")
+		"positive":
+			bg = Color("#3C7A56")
+			hov = Color("#478B64")
+			edge = Color("#25553A")
+			txt = Color("#F4FBF6")
+		"danger":
+			bg = Color("#A8452F")
+			hov = Color("#B9533C")
+			edge = Color("#72281A")
+			txt = Color("#FFF6F2")
+	var sb_n: StyleBoxFlat = make_bevel_box(bg, edge, radius, 3, 14, 8, 3)
+	sb_n.shadow_color = Color(0.07, 0.11, 0.20, 0.18)
+	var sb_h: StyleBoxFlat = make_bevel_box(hov, edge, radius, 3, 14, 8, 5)
+	sb_h.shadow_color = Color(0.07, 0.11, 0.20, 0.24)
+	if role == "navy":
+		sb_h.border_color = COL_BRAND_GOLD_HI
+	btn.add_theme_stylebox_override("normal", sb_n)
+	btn.add_theme_stylebox_override("hover", sb_h)
+	btn.add_theme_stylebox_override("pressed", make_bevel_box(bg.darkened(0.12), edge.darkened(0.1), radius, 1, 14, 9, 0))
+	btn.add_theme_stylebox_override("disabled", make_box(Color("#E4DBC9"), Color("#D2C5AC"), radius, 1, 14, 8, 0))
+	btn.add_theme_color_override("font_color", txt)
+	btn.add_theme_color_override("font_hover_color", txt)
+	btn.add_theme_color_override("font_pressed_color", txt)
+	btn.add_theme_color_override("font_disabled_color", Color("#8C8576"))
+	btn.add_theme_color_override("icon_normal_color", txt)
+	btn.add_theme_color_override("icon_hover_color", txt)
+	btn.add_theme_color_override("icon_pressed_color", txt)
+	btn.add_theme_color_override("icon_disabled_color", Color("#9A9282"))
+
+
 static func style_accent_button(btn: Button, bg: Color, hover: Color, text_col: Color = Color.WHITE, radius: int = 10) -> void:
-	btn.add_theme_stylebox_override("normal", make_bevel_box(bg, bg.darkened(0.24), radius, 3, 14, 8, 3))
-	btn.add_theme_stylebox_override("hover", make_bevel_box(hover, hover.darkened(0.26), radius, 3, 14, 8, 5))
-	btn.add_theme_stylebox_override("pressed", make_bevel_box(hover.darkened(0.14), hover.darkened(0.32), radius, 1, 14, 9, 1))
-	btn.add_theme_stylebox_override("disabled", make_box(Color("#E2E8F0"), Color("#CBD5E1"), radius, 1, 14, 8, 0))
-	btn.add_theme_color_override("font_color", text_col)
-	btn.add_theme_color_override("font_hover_color", text_col)
-	btn.add_theme_color_override("font_pressed_color", text_col)
-	btn.add_theme_color_override("font_disabled_color", Color("#475569"))
-	btn.add_theme_color_override("icon_normal_color", text_col)
-	btn.add_theme_color_override("icon_hover_color", text_col)
-	btn.add_theme_color_override("icon_pressed_color", text_col)
-	btn.add_theme_color_override("icon_disabled_color", Color("#64748B"))
+	style_role_button(btn, button_role_for(bg), mini(radius, 9))
 
 
 static func style_ghost_button(btn: Button, accent: Color = COL_PRIMARY, radius: int = 9) -> void:
-	btn.add_theme_stylebox_override("normal", make_bevel_box(COL_SURFACE, COL_BORDER, radius, 2, 12, 7, 1))
-	btn.add_theme_stylebox_override("hover", make_bevel_box(accent.lightened(0.91), accent, radius, 2, 12, 7, 2))
-	btn.add_theme_stylebox_override("pressed", make_bevel_box(accent.lightened(0.83), accent.darkened(0.14), radius, 1, 12, 8, 0))
-	btn.add_theme_stylebox_override("disabled", make_box(COL_SURFACE_ALT, COL_BORDER_LIGHT, radius, 1, 12, 7, 0))
-	btn.add_theme_color_override("font_color", COL_TEXT_SUB)
-	btn.add_theme_color_override("font_hover_color", accent)
-	btn.add_theme_color_override("font_disabled_color", Color("#94A3B8"))
+	# 幽灵按钮：羊皮纸底 + 暖灰描边；仅「风险」角色保留朱砂字色提醒，其余悬停统一鎏金描边
+	var is_danger: bool = button_role_for(accent) == "danger"
+	var hov_c: Color = COL_BRAND_CINNABAR if is_danger else COL_BRAND_GOLD_LO
+	var rr: int = mini(radius, 8)
+	# 三级描金按钮：暖白底 + 暗金描边 + 墨蓝字（不再是灰白底灰字，避免被误读为禁用）
+	var edge_c: Color = Color("#C4A66A")
+	btn.add_theme_stylebox_override("normal", make_bevel_box(Color("#FFFCF4"), edge_c, rr, 2, 12, 7, 1))
+	btn.add_theme_stylebox_override("hover", make_bevel_box(Color("#FBEFE9") if is_danger else Color("#FFF6E2"), COL_BRAND_CINNABAR if is_danger else COL_GOLD, rr, 2, 12, 7, 2))
+	btn.add_theme_stylebox_override("pressed", make_bevel_box(Color("#F3E3BF"), hov_c, rr, 1, 12, 8, 0))
+	btn.add_theme_stylebox_override("disabled", make_box(COL_SURFACE_ALT, COL_BORDER_LIGHT, rr, 1, 12, 7, 0))
+	btn.add_theme_color_override("font_color", COL_BRAND_CINNABAR if is_danger else COL_BRAND_NAVY_RAISED)
+	btn.add_theme_color_override("font_hover_color", hov_c if is_danger else COL_BRAND_NAVY)
+	btn.add_theme_color_override("font_pressed_color", hov_c if is_danger else COL_BRAND_NAVY)
+	btn.add_theme_color_override("font_disabled_color", Color("#A39C8E"))
 	btn.add_theme_color_override("icon_normal_color", COL_MUTED)
-	btn.add_theme_color_override("icon_hover_color", accent)
+	btn.add_theme_color_override("icon_hover_color", hov_c)
 
 
 static func style_outlined_button(btn: Button, accent: Color = COL_PRIMARY, radius: int = 10) -> void:
@@ -394,8 +495,11 @@ static func style_outlined_button(btn: Button, accent: Color = COL_PRIMARY, radi
 
 
 static func style_hud_button(btn: Button, accent: Color = COL_GOLD, radius: int = 10, pad_x: int = 11, pad_y: int = 7) -> void:
+	# HUD 按钮悬停/按压统一鎏金描边（不再随功能换蓝/紫/青），只保留风险类（退出）朱砂提示
+	if button_role_for(accent) != "danger":
+		accent = COL_GOLD
 	btn.focus_mode = Control.FOCUS_NONE
-	btn.add_theme_stylebox_override("normal", make_bevel_box(Color(0.140, 0.215, 0.348, 0.93), Color("#3D5880"), radius, 2, pad_x, pad_y, 2))
+	btn.add_theme_stylebox_override("normal", make_bevel_box(Color(0.120, 0.180, 0.290, 0.94), Color("#3A4C6B"), radius, 2, pad_x, pad_y, 2))
 	btn.add_theme_stylebox_override("hover", make_bevel_box(COL_HUD_SURFACE_HOVER, accent, radius, 2, pad_x, pad_y, 4))
 	btn.add_theme_stylebox_override("pressed", make_bevel_box(COL_HUD_BG, accent.darkened(0.12), radius, 1, pad_x, pad_y + 1, 0))
 	btn.add_theme_stylebox_override("disabled", make_box(Color(0.12, 0.17, 0.27, 0.55), Color(0.35, 0.42, 0.55, 0.35), radius, 1, pad_x, pad_y, 0))
@@ -403,7 +507,7 @@ static func style_hud_button(btn: Button, accent: Color = COL_GOLD, radius: int 
 	btn.add_theme_color_override("font_hover_color", Color.WHITE)
 	btn.add_theme_color_override("font_pressed_color", COL_GOLD_LIGHT)
 	btn.add_theme_color_override("font_disabled_color", Color("#64748B"))
-	btn.add_theme_color_override("icon_normal_color", accent.lightened(0.42))
+	btn.add_theme_color_override("icon_normal_color", Color("#D9C79A"))
 	btn.add_theme_color_override("icon_hover_color", Color.WHITE)
 	btn.add_theme_color_override("icon_pressed_color", COL_GOLD_LIGHT)
 
@@ -446,17 +550,35 @@ static func style_close_dark_button(btn: Button) -> void:
 	btn.add_theme_color_override("font_pressed_color", Color.WHITE)
 
 
-static func style_pill_tab(btn: Button, active: bool, accent: Color = COL_PRIMARY) -> void:
+static func style_pill_tab(btn: Button, active: bool, _accent: Color = COL_PRIMARY) -> void:
+	# 游戏式「台账页签」：激活 = 墨蓝底 + 3px 鎏金下划线 + 米白字；未激活 = 透明底墨灰字（全局唯一配色，不再随面板换色）
+	btn.focus_mode = Control.FOCUS_NONE
 	if active:
-		style_accent_button(btn, accent, accent.lightened(0.08), Color.WHITE, 18)
+		var sb_a: StyleBoxFlat = make_box(COL_BRAND_NAVY_RAISED, COL_GOLD, 8, 0, 14, 7, 3)
+		sb_a.border_width_bottom = 3
+		sb_a.shadow_color = Color(0.07, 0.11, 0.20, 0.20)
+		var sb_ah: StyleBoxFlat = make_box(COL_BRAND_NAVY_HOVER, COL_BRAND_GOLD_HI, 8, 0, 14, 7, 3)
+		sb_ah.border_width_bottom = 3
+		sb_ah.shadow_color = Color(0.07, 0.11, 0.20, 0.24)
+		btn.add_theme_stylebox_override("normal", sb_a)
+		btn.add_theme_stylebox_override("hover", sb_ah)
+		btn.add_theme_stylebox_override("pressed", sb_a)
+		btn.add_theme_color_override("font_color", COL_BRAND_CREAM_TEXT)
+		btn.add_theme_color_override("font_hover_color", Color.WHITE)
+		btn.add_theme_color_override("font_pressed_color", COL_GOLD_LIGHT)
+		btn.add_theme_color_override("icon_normal_color", COL_GOLD_LIGHT)
+		btn.add_theme_color_override("icon_hover_color", Color.WHITE)
 	else:
-		btn.add_theme_stylebox_override("normal", make_box(COL_SURFACE_SOFT, COL_BORDER_LIGHT, 18, 1, 14, 7, 0))
-		btn.add_theme_stylebox_override("hover", make_box(COL_SURFACE, accent.lightened(0.35), 18, 1, 14, 7, 1))
-		btn.add_theme_stylebox_override("pressed", make_box(accent.lightened(0.86), accent, 18, 1, 14, 7, 0))
+		btn.add_theme_stylebox_override("normal", make_box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 8, 0, 14, 7, 0))
+		var sb_ih: StyleBoxFlat = make_box(Color("#E4D8C1"), COL_GOLD, 8, 0, 14, 7, 0)
+		sb_ih.border_width_bottom = 2
+		btn.add_theme_stylebox_override("hover", sb_ih)
+		btn.add_theme_stylebox_override("pressed", make_box(Color("#DDCFB4"), Color(0, 0, 0, 0), 8, 0, 14, 7, 0))
 		btn.add_theme_color_override("font_color", COL_TEXT_SUB)
-		btn.add_theme_color_override("font_hover_color", accent.darkened(0.12))
+		btn.add_theme_color_override("font_hover_color", COL_BRAND_NAVY)
+		btn.add_theme_color_override("font_pressed_color", COL_BRAND_NAVY)
 		btn.add_theme_color_override("icon_normal_color", COL_MUTED)
-		btn.add_theme_color_override("icon_hover_color", accent)
+		btn.add_theme_color_override("icon_hover_color", COL_BRAND_GOLD_LO)
 
 
 static func fmt_money(val: int) -> String:

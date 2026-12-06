@@ -245,16 +245,32 @@ static func _render_leaderboard_tab(body: VBoxContainer, hof_runs: Array) -> voi
 static func render_credits(body: VBoxContainer) -> void:
 	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "2.1.0"))
 
-	# 1. 品牌与版本主卡片（深海蓝金行政质感）
+	# 1. 品牌与版本主卡片（深海蓝金行政质感 + 官方图形徽标与横版字标）
 	var hero: PanelContainer = PanelContainer.new()
-	var hero_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#111E36"), ThemeFactory.COL_HUD_GOLD_BORDER, 14, 1, 20, 14, 6)
+	var hero_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#111E36"), ThemeFactory.COL_HUD_GOLD_BORDER, 14, 1, 18, 12, 6)
 	hero_sb.border_width_bottom = 2
 	hero.add_theme_stylebox_override("panel", hero_sb)
 	body.add_child(hero)
 
+	var hero_h: HBoxContainer = HBoxContainer.new()
+	hero_h.add_theme_constant_override("separation", 14)
+	hero.add_child(hero_h)
+
+	var emb_c_tex: Texture2D = ThemeFactory.get_brand_emblem_tex()
+	if emb_c_tex != null:
+		var emb_c_tr: TextureRect = TextureRect.new()
+		emb_c_tr.texture = emb_c_tex
+		emb_c_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		emb_c_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		emb_c_tr.custom_minimum_size = Vector2(64, 64)
+		emb_c_tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		hero_h.add_child(emb_c_tr)
+
 	var hv: VBoxContainer = VBoxContainer.new()
+	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hv.add_theme_constant_override("separation", 5)
-	hero.add_child(hv)
+	hero_h.add_child(hv)
 
 	var htop: HBoxContainer = HBoxContainer.new()
 	htop.add_theme_constant_override("separation", 10)
@@ -262,6 +278,21 @@ static func render_credits(body: VBoxContainer) -> void:
 	htop.add_child(UiWidgets.make_label("《创业之路》", 22, Color("#FFF9E8"), true))
 	htop.add_child(UiWidgets.make_badge("v%s · 1984 典藏版" % ver_s, ThemeFactory.COL_GOLD, Color.WHITE))
 	hv.add_child(UiWidgets.make_label("1984 — 2026  ·  中关村实景沙盘与现代科技公司双主视图商业模拟经营游戏", 13, ThemeFactory.COL_HUD_MUTED))
+
+	var wide_tex: Texture2D = ThemeFactory.get_brand_logo_wide_tex()
+	if wide_tex != null:
+		var wwrap: PanelContainer = PanelContainer.new()
+		wwrap.custom_minimum_size = Vector2(186, 70)
+		wwrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		wwrap.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+		wwrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#0B1324"), ThemeFactory.COL_GOLD, 10, 1, 0, 0))
+		hero_h.add_child(wwrap)
+		var wtr: TextureRect = TextureRect.new()
+		wtr.texture = wide_tex
+		wtr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		wtr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		wtr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		wwrap.add_child(wtr)
 
 	# 2. 引擎与开源许可声明
 	_add_credits_card(

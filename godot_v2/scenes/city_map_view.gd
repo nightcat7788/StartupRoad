@@ -65,6 +65,8 @@ var _hover_card_style: StyleBoxFlat = null
 var _last_era_stage: int = -1
 var _ctrl_bar: PanelContainer = null
 var _floater_box: StyleBoxFlat = null
+var active_filter: String = "all"
+var _filter_buttons: Dictionary = {}
 var _static_bldg_cells: Array = []
 var _last_focus_grid: Vector2 = Vector2(11.6, 12.2)
 var _redraw_accum: float = 0.0
@@ -75,16 +77,19 @@ var _diamond_ring: PackedVector2Array = PackedVector2Array([Vector2.ZERO, Vector
 func _ready() -> void:
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	_pill_style_normal = ThemeFactory.make_box(Color(1.0, 1.0, 1.0, 0.94), Color("#94A3B8"), 11, 1, 9, 3, 4)
-	_pill_style_muted = ThemeFactory.make_box(Color(0.08, 0.13, 0.22, 0.76), Color(0.55, 0.67, 0.84, 0.45), 10, 1, 8, 3, 3)
-	_pill_style_hover = ThemeFactory.make_box(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_GOLD_LIGHT, 11, 1, 10, 4, 6)
-	_pill_style_owned = ThemeFactory.make_box(Color("#0D3B2E"), Color("#34D399"), 11, 2, 9, 3, 5)
-	_pill_style_gold = ThemeFactory.make_box(Color("#3B2508"), ThemeFactory.COL_GOLD, 11, 2, 9, 3, 5)
-	_pill_style_rival = ThemeFactory.make_box(Color("#4C1020"), Color("#FB7185"), 11, 1, 9, 3, 4)
-	_pill_style_vacant = ThemeFactory.make_box(Color(0.11, 0.19, 0.12, 0.84), Color("#A3E635"), 10, 1, 8, 3, 3)
-	_district_pill_style = ThemeFactory.make_box(Color(1.0, 1.0, 1.0, 0.78), Color(0.45, 0.55, 0.70, 0.45), 9, 1, 0, 0)
-	_hover_card_style = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_GLASS, ThemeFactory.COL_PRIMARY, 14, 1, 14, 12, 8)
-	_floater_box = ThemeFactory.make_box(Color(1, 1, 1, 0.96), ThemeFactory.COL_PRIMARY, 12, 2, 0, 0, 4)
+	_pill_style_normal = ThemeFactory.make_box(Color("#FCF9F2"), ThemeFactory.COL_BORDER, 7, 1, 9, 3, 4)
+	_pill_style_muted = ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.78), Color(0.79, 0.59, 0.23, 0.42), 7, 1, 8, 3, 3)
+	_pill_style_hover = ThemeFactory.make_box(ThemeFactory.COL_BRAND_NAVY, ThemeFactory.COL_BRAND_GOLD_HI, 7, 2, 10, 4, 7)
+	_pill_style_owned = ThemeFactory.make_box(Color("#2D210B"), ThemeFactory.COL_GOLD, 7, 2, 9, 3, 5)
+	_pill_style_gold = ThemeFactory.make_box(ThemeFactory.COL_BRAND_NAVY, ThemeFactory.COL_BRAND_GOLD_HI, 7, 2, 9, 3, 6)
+	_pill_style_rival = ThemeFactory.make_box(Color("#3D1412"), ThemeFactory.COL_BRAND_CINNABAR, 7, 1, 9, 3, 4)
+	_pill_style_vacant = ThemeFactory.make_box(Color("#F2EBDD"), Color("#8E6A2A"), 7, 1, 8, 3, 3)
+	_district_pill_style = ThemeFactory.make_box(Color(0.95, 0.92, 0.85, 0.78), Color(0.56, 0.42, 0.16, 0.45), 7, 1, 0, 0)
+	var hsb: StyleBoxFlat = ThemeFactory.make_box(Color("#FCF9F2"), ThemeFactory.COL_GOLD, 10, 1, 14, 12, 10)
+	hsb.border_width_top = 3
+	hsb.shadow_color = Color(0.06, 0.10, 0.20, 0.26)
+	_hover_card_style = hsb
+	_floater_box = ThemeFactory.make_box(Color("#FCF9F2"), ThemeFactory.COL_GOLD, 8, 1, 0, 0, 5)
 	mouse_exited.connect(func() -> void:
 		_dragging = false
 		if _hovered_landmark_id >= 0:
@@ -113,88 +118,124 @@ func _ready() -> void:
 
 
 func _build_map_controls() -> void:
-	var bot_row: HBoxContainer = HBoxContainer.new()
-	bot_row.anchor_left = 0.0
-	bot_row.anchor_top = 1.0
-	bot_row.anchor_bottom = 1.0
-	bot_row.offset_left = 18
-	bot_row.offset_top = -126
-	bot_row.offset_bottom = -84
-	bot_row.add_theme_constant_override("separation", 10)
-	bot_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bot_row)
-
+	# 右侧竖排紧凑图标缩放栏（+ / − / ⌂回总部 / ⤢全景），彻底解放底栏视野
 	_ctrl_bar = PanelContainer.new()
-	_ctrl_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_HUD_BORDER, 12, 1, 9, 5, 10))
-	bot_row.add_child(_ctrl_bar)
+	_ctrl_bar.anchor_left = 1.0
+	_ctrl_bar.anchor_right = 1.0
+	_ctrl_bar.anchor_top = 1.0
+	_ctrl_bar.anchor_bottom = 1.0
+	_ctrl_bar.offset_left = -58
+	_ctrl_bar.offset_right = -14
+	_ctrl_bar.offset_top = -242
+	_ctrl_bar.offset_bottom = -82
+	_ctrl_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_HUD_GOLD_BORDER, 11, 1, 5, 5, 10))
+	add_child(_ctrl_bar)
 
-	var hb: HBoxContainer = HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 6)
-	_ctrl_bar.add_child(hb)
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 5)
+	_ctrl_bar.add_child(vb)
 
-	var b_hq: Button = Button.new()
-	b_hq.text = "回总部"
-	b_hq.custom_minimum_size = Vector2(66, 28)
-	b_hq.add_theme_font_size_override("font_size", 12)
-	ThemeFactory.style_hud_button(b_hq, ThemeFactory.COL_GOLD, 8)
-	UiWidgets.attach_button_juice(b_hq)
-	b_hq.pressed.connect(func() -> void: center_on_player_hq(true))
-	hb.add_child(b_hq)
+	var zspecs: Array = [
+		{"txt": "+", "tip": "放大地图视角", "cb": Callable(self, "_on_zoom_in_pressed")},
+		{"txt": "−", "tip": "缩小地图视角", "cb": Callable(self, "_on_zoom_out_pressed")},
+		{"txt": "⌂", "tip": "居中定位我方总部", "cb": Callable(self, "_on_center_hq_pressed")},
+		{"txt": "⤢", "tip": "俯瞰中关村全景", "cb": Callable(self, "_on_overview_pressed")},
+	]
+	for zs in zspecs:
+		var zb: Button = Button.new()
+		zb.text = String(zs["txt"])
+		zb.tooltip_text = String(zs["tip"])
+		zb.custom_minimum_size = Vector2(34, 34)
+		zb.add_theme_font_size_override("font_size", 16)
+		zb.add_theme_font_override("font", ThemeFactory.get_bold_font())
+		ThemeFactory.style_hud_button(zb, ThemeFactory.COL_GOLD, 8, 4, 2)
+		UiWidgets.attach_button_juice(zb)
+		zb.pressed.connect(zs["cb"])
+		vb.add_child(zb)
 
-	var b_in: Button = Button.new()
-	b_in.text = "放大 +"
-	b_in.custom_minimum_size = Vector2(68, 28)
-	b_in.add_theme_font_size_override("font_size", 12)
-	ThemeFactory.style_hud_button(b_in, ThemeFactory.COL_PRIMARY, 8)
-	UiWidgets.attach_button_juice(b_in)
-	b_in.pressed.connect(func() -> void: _zoom_at(size * 0.5, 1.18))
-	hb.add_child(b_in)
-
-	var b_out: Button = Button.new()
-	b_out.text = "缩小 −"
-	b_out.custom_minimum_size = Vector2(68, 28)
-	b_out.add_theme_font_size_override("font_size", 12)
-	ThemeFactory.style_hud_button(b_out, ThemeFactory.COL_PRIMARY, 8)
-	UiWidgets.attach_button_juice(b_out)
-	b_out.pressed.connect(func() -> void: _zoom_at(size * 0.5, 0.85))
-	hb.add_child(b_out)
-
-	var b_reset: Button = Button.new()
-	b_reset.text = "全景"
-	b_reset.custom_minimum_size = Vector2(46, 28)
-	b_reset.add_theme_font_size_override("font_size", 12)
-	ThemeFactory.style_hud_button(b_reset, ThemeFactory.COL_TEAL, 8)
-	UiWidgets.attach_button_juice(b_reset)
-	b_reset.pressed.connect(func() -> void:
-		cam_zoom = 0.56
-		focus_on_grid(17.5, 17.5, true)
-	)
-	hb.add_child(b_reset)
-
-	# 自适应紧贴控制条右侧的四色地标图例微胶囊（含可拍购储备空地图例）
+	# 左下品牌化可点击「地标筛选图例」（兼具图例说明 + 一键高亮筛选我方/友商/待拍）
 	var leg_bar: PanelContainer = PanelContainer.new()
-	leg_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	leg_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_HUD_BORDER, 12, 1, 12, 6, 8))
-	bot_row.add_child(leg_bar)
+	leg_bar.anchor_left = 0.0
+	leg_bar.anchor_top = 1.0
+	leg_bar.anchor_bottom = 1.0
+	leg_bar.offset_left = 14
+	leg_bar.offset_top = -124
+	leg_bar.offset_bottom = -84
+	leg_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_HUD_GOLD_BORDER, 11, 1, 8, 5, 10))
+	add_child(leg_bar)
 	var lhb: HBoxContainer = HBoxContainer.new()
-	lhb.add_theme_constant_override("separation", 11)
+	lhb.add_theme_constant_override("separation", 5)
 	lhb.alignment = BoxContainer.ALIGNMENT_CENTER
 	leg_bar.add_child(lhb)
+	_filter_buttons.clear()
 	for item in [
-		{"t": "● 我方据点", "c": Color("#34D399")},
-		{"t": "● 自有产权", "c": Color("#FBBF24")},
-		{"t": "● 待拍空地", "c": Color("#A3E635")},
-		{"t": "● 友商驻扎", "c": Color("#FB7185")},
+		{"k": "all", "t": "全部", "c": Color("#F6EEDC"), "tip": "显示中关村全部地标"},
+		{"k": "own", "t": "● 我方", "c": ThemeFactory.COL_BRAND_GOLD_HI, "tip": "筛选高亮我方在租与自有产权据点"},
+		{"k": "vacant", "t": "◇ 待拍", "c": Color("#E8DCC4"), "tip": "筛选高亮可拍购储备空地"},
+		{"k": "rival", "t": "● 友商", "c": Color("#E06D60"), "tip": "筛选高亮中关村友商驻扎大楼"},
 	]:
-		lhb.add_child(UiWidgets.make_label(String(item["t"]), 11, item["c"], true))
+		var fb: Button = Button.new()
+		fb.text = String(item["t"])
+		fb.tooltip_text = String(item["tip"])
+		fb.custom_minimum_size = Vector2(0, 26)
+		fb.add_theme_font_size_override("font_size", 11)
+		fb.add_theme_font_override("font", ThemeFactory.get_bold_font())
+		var fkey: String = String(item["k"])
+		var fcol: Color = item["c"]
+		fb.pressed.connect(func() -> void: _set_map_filter(fkey))
+		lhb.add_child(fb)
+		_filter_buttons[fkey] = {"btn": fb, "col": fcol}
+	_sync_filter_buttons()
 
-	# 城市时代风貌微胶囊（直观展示 1984→2026 五阶段城市动态演进）
-	var era_bar: PanelContainer = PanelContainer.new()
-	era_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	era_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_HUD_GOLD_BORDER, 12, 1, 11, 6, 8))
-	bot_row.add_child(era_bar)
-	_era_stage_lbl = UiWidgets.make_label("风貌：1980s 电子一条街", 11, ThemeFactory.COL_GOLD_LIGHT, true)
-	era_bar.add_child(_era_stage_lbl)
+
+func set_controls_visible(on: bool) -> void:
+	if _ctrl_bar != null:
+		_ctrl_bar.visible = on
+
+
+func _on_zoom_in_pressed() -> void:
+	_zoom_at(size * 0.5, 1.18)
+
+
+func _on_zoom_out_pressed() -> void:
+	_zoom_at(size * 0.5, 0.85)
+
+
+func _on_center_hq_pressed() -> void:
+	center_on_player_hq(true)
+
+
+func _on_overview_pressed() -> void:
+	cam_zoom = 0.56
+	focus_on_grid(17.5, 17.5, true)
+
+
+func _set_map_filter(fkey: String) -> void:
+	active_filter = "all" if (active_filter == fkey and fkey != "all") else fkey
+	_sync_filter_buttons()
+	if _layer_buildings != null:
+		_layer_buildings.queue_redraw()
+	if _layer_top != null:
+		_layer_top.queue_redraw()
+	queue_redraw()
+
+
+func _sync_filter_buttons() -> void:
+	for fk in _filter_buttons.keys():
+		var rec: Dictionary = _filter_buttons[fk]
+		var b: Button = rec["btn"]
+		var col: Color = rec["col"]
+		var is_on: bool = (String(fk) == active_filter)
+		if is_on:
+			var sb: StyleBoxFlat = ThemeFactory.make_box(Color("#243656"), ThemeFactory.COL_GOLD, 7, 1, 8, 3, 0)
+			sb.border_width_bottom = 2
+			b.add_theme_stylebox_override("normal", sb)
+			b.add_theme_stylebox_override("hover", sb)
+			b.add_theme_color_override("font_color", col)
+		else:
+			b.add_theme_stylebox_override("normal", ThemeFactory.make_box(Color(1, 1, 1, 0.04), Color(1, 1, 1, 0.12), 7, 1, 8, 3, 0))
+			b.add_theme_stylebox_override("hover", ThemeFactory.make_box(Color(1, 1, 1, 0.12), ThemeFactory.COL_HUD_GOLD_BORDER, 7, 1, 8, 3, 0))
+			b.add_theme_color_override("font_color", Color(col.r, col.g, col.b, 0.78))
 
 
 func bind(p_data: DataLoader, p_state: GameState) -> void:

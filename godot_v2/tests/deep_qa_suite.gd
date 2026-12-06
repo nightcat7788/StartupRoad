@@ -336,7 +336,9 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 	_assert(StockSim.is_market_open(st_tl) and StockSim.is_ipo_open(st_tl) and StockSim.listed_stocks(st_tl).size() >= 11 and StockSim.listed_stocks(st_tl).size() < st_tl.stocks.size(), "Progressive 1992-05: Stock Market + IPO unlocked with >=11 listed stocks")
 	st_tl.year = 2020
 	st_tl.month = 6
-	_assert(StockSim.listed_stocks(st_tl).size() == st_tl.stocks.size() and EstateSim.is_landmark_open(data.landmarks_by_id[12], st_tl.year), "Progressive 2020: all %d stocks listed and late landmarks built" % st_tl.stocks.size())
+	_assert(StockSim.listed_stocks(st_tl).size() >= 20 and EstateSim.is_landmark_open(data.landmarks_by_id[12], st_tl.year), "Progressive 2020: >=20 stocks listed and late landmarks built (got %d)" % StockSim.listed_stocks(st_tl).size())
+	st_tl.year = 2025
+	_assert(StockSim.listed_stocks(st_tl).size() == st_tl.stocks.size(), "Progressive 2025: all %d stocks listed cleanly" % st_tl.stocks.size())
 
 	# 2. 买断劲敌驻扎地标：清空对手租约 + 额外声望 +3（总计 +11）
 	var occupied_lm_id: int = int(String(st.rival_sites.keys()[0]))
@@ -509,8 +511,11 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 	var init_exp_tot: int = RivalAiSim.active_rivals(st_int).size() + 1
 	_assert(int(rk_init["total"]) == init_exp_tot and int(rk_init["total"]) >= 9 and int(rk_init["player_rank"]) >= 1 and int(rk_init["player_rank"]) <= int(rk_init["total"]), "Rankings: 1984-01 starts cleanly with active rivals + player (%d)" % int(rk_init["total"]))
 	st_int.year = 1999
+	var rk_99: Dictionary = RivalAiSim.company_rankings(st_int, data)
+	_assert(int(rk_99["total"]) >= 31, "Rankings: by 1999 expands cleanly to >=31 companies (got %d)" % int(rk_99["total"]))
+	st_int.year = 2025
 	var rk_full: Dictionary = RivalAiSim.company_rankings(st_int, data)
-	_assert(int(rk_full["total"]) == data.companies.size() + 1, "Rankings: by 1999 expands cleanly to all %d companies (got %d)" % [data.companies.size() + 1, int(rk_full["total"])])
+	_assert(int(rk_full["total"]) == data.companies.size() + 1, "Rankings: by 2025 expands cleanly to all %d companies (got %d)" % [data.companies.size() + 1, int(rk_full["total"])])
 	st_int.year = 1984
 	st_int.cash = 9000000
 	var rk_top: Dictionary = RivalAiSim.company_rankings(st_int, data)

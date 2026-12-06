@@ -91,6 +91,34 @@ var acquired_rival_ids: Dictionary = {}
 var ma_deals_done: int = 0
 var last_store_overflow_pct: int = 0
 
+# v2.5 深度优化扩展：自动续约开关、部门月度任务限流、收支归因明细与常规访客静默选项
+var auto_renew_agencies: bool = false
+var quiet_visitors: bool = false
+var mission_used_turns: Dictionary = {}
+var last_turn_breakdown: Dictionary = {}
+# v2.6 DOS 自研专利对外授权版税合约池 & 企业创业编年史（大事记）
+var active_patent_royalties: Array = []
+var chronicle: Array = []
+
+
+func add_chronicle(tag: String, text: String) -> void:
+	var clean_t: String = text.strip_edges()
+	if clean_t.is_empty():
+		return
+	var ds: String = date_string()
+	if not chronicle.is_empty():
+		var head: Dictionary = chronicle[0]
+		if String(head.get("date", "")) == ds and String(head.get("text", "")) == clean_t:
+			return
+	chronicle.insert(0, {
+		"date": ds,
+		"year": year,
+		"tag": tag,
+		"text": clean_t,
+	})
+	if chronicle.size() > 60:
+		chronicle.resize(60)
+
 
 func date_string() -> String:
 	return "%d年%02d月" % [year, month]
@@ -216,6 +244,12 @@ func to_dict() -> Dictionary:
 		"acquired_rival_ids": acquired_rival_ids.duplicate(true),
 		"ma_deals_done": ma_deals_done,
 		"last_store_overflow_pct": last_store_overflow_pct,
+		"auto_renew_agencies": auto_renew_agencies,
+		"quiet_visitors": quiet_visitors,
+		"mission_used_turns": mission_used_turns.duplicate(true),
+		"last_turn_breakdown": last_turn_breakdown.duplicate(true),
+		"active_patent_royalties": active_patent_royalties.duplicate(true),
+		"chronicle": chronicle.duplicate(true),
 	}
 
 
@@ -312,6 +346,16 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.acquired_rival_ids = (acq_raw as Dictionary).duplicate(true) if acq_raw is Dictionary else {}
 	st.ma_deals_done = int(d.get("ma_deals_done", 0))
 	st.last_store_overflow_pct = int(d.get("last_store_overflow_pct", 0))
+	st.auto_renew_agencies = bool(d.get("auto_renew_agencies", false))
+	st.quiet_visitors = bool(d.get("quiet_visitors", false))
+	var mut_raw: Variant = d.get("mission_used_turns", {})
+	st.mission_used_turns = (mut_raw as Dictionary).duplicate(true) if mut_raw is Dictionary else {}
+	var ltb_raw: Variant = d.get("last_turn_breakdown", {})
+	st.last_turn_breakdown = (ltb_raw as Dictionary).duplicate(true) if ltb_raw is Dictionary else {}
+	var apr_raw: Variant = d.get("active_patent_royalties", [])
+	st.active_patent_royalties = (apr_raw as Array).duplicate(true) if apr_raw is Array else []
+	var chr_raw: Variant = d.get("chronicle", [])
+	st.chronicle = (chr_raw as Array).duplicate(true) if chr_raw is Array else []
 	return st
 
 

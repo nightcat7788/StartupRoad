@@ -10,6 +10,33 @@ const ROLE_LABELS: Dictionary = {
 }
 
 
+static func era_economy_mult(year: int) -> float:
+	# 1984(1.0x) -> 1995(2.65x) -> 2005(5.1x) -> 2015(8.55x) -> 2026(13.45x)，避免后期固定费用沦为毛毛雨
+	var dy: float = float(maxi(0, year - 1984))
+	return snappedf(1.0 + dy * 0.095 + dy * dy * 0.0048, 0.05)
+
+
+static func era_wage_mult(year: int) -> float:
+	# 1984(1.0x) -> 1995(2.05x) -> 2005(3.4x) -> 2015(5.15x) -> 2026(7.5x)
+	var dy: float = float(maxi(0, year - 1984))
+	return snappedf(1.0 + dy * 0.075 + dy * dy * 0.0019, 0.05)
+
+
+static func protagonist_perk_info(protagonist_id: String) -> Dictionary:
+	match protagonist_id:
+		"heir":
+			return {"title": "海外供应网络", "desc": "代理签约费 -20%，首批进货门槛更低", "agency_sign_disc": 0.20}
+		"speculator":
+			return {"title": "资本渠道通达", "desc": "股市免手续费，政企招标成交价 +6%", "stock_fee_free": true, "tender_price_bonus": 0.06}
+		"tsinghua":
+			return {"title": "高校产学研协同", "desc": "自研产品品质 +3，员工进修学费 -40%", "rd_quality_bonus": 3, "train_disc": 0.40}
+		"researcher":
+			return {"title": "院所专利壁垒", "desc": "初代(V1)自研立项费 -30%，诉讼胜率 +10%", "rd_v1_cost_disc": 0.30, "lawsuit_win_bonus": 0.10}
+		"comeback":
+			return {"title": "老商海信用东山", "desc": "银行贷款月息 0.45%，战略并购享 9 折", "loan_rate": 0.0045, "ma_disc": 0.10}
+	return {"title": "中关村创业精神", "desc": "稳健成长"}
+
+
 static func sites_by_role(state: GameState, role: String) -> Array:
 	var out: Array = []
 	for s in state.owned_sites:
@@ -29,13 +56,37 @@ static func max_rd_projects(state: GameState) -> int:
 	return clampi(slots, 1, 4)
 
 
-static func max_agency_slots(state: GameState) -> int:
-	# 起步总部展柜支持 4 款代理；在中关村地图开【专卖卖场】扩充货架柜位（最高 10 款）
-	var slots: int = 4
+static func agency_slot_breakdown(state: GameState) -> Dictionary:
+	# 起步总部展柜 4 款；总部扩建(Lv.2+每级+1)、总部销售展厅设施(每级+1)、
+	# 专卖卖场(每座基础+2，扩建Lv.2+每级+1，买断产权额外+1)，总上限 20 款
+	var base_slots: int = 4
+	var hq_upgrade_slots: int = 0
+	var store_slots: int = 0
 	for s in state.owned_sites:
-		if String(s.get("role", "")) == "store":
-			slots += 2
-	return clampi(slots, 4, 10)
+		var mode: String = String(s.get("mode", ""))
+		if mode == "land_only":
+			continue
+		var role: String = String(s.get("role", ""))
+		var lvl: int = maxi(1, int(s.get("level", 1)))
+		if role == "store":
+			store_slots += 2 + maxi(0, lvl - 1) + (1 if mode == "owned" else 0)
+		elif role == "hq":
+			hq_upgrade_slots += maxi(0, lvl - 1)
+	var fac_slots: int = facility_level(state, "sales")
+	var raw_total: int = base_slots + hq_upgrade_slots + fac_slots + store_slots
+	return {
+		"base": base_slots,
+		"hq_upgrade": hq_upgrade_slots,
+		"sales_facility": fac_slots,
+		"stores": store_slots,
+		"raw_total": raw_total,
+		"total": clampi(raw_total, 4, 20),
+		"cap": 20,
+	}
+
+
+static func max_agency_slots(state: GameState) -> int:
+	return int(agency_slot_breakdown(state).get("total", 4))
 
 
 const ZONE_LABELS: Dictionary = {
@@ -92,9 +143,9 @@ const FACILITY_DEFS: Dictionary = {
 	"sales": {
 		"dept_name": "销售展厅",
 		"levels": [
-			{"level": 1, "name": "样机体验柜台", "base_cost": 16000, "desc": "门店需求 +5%，总卖场容量 +15"},
-			{"level": 2, "name": "多媒体演示沙龙", "base_cost": 44000, "desc": "累计门店需求 +10%，总卖场容量 +30"},
-			{"level": 3, "name": "旗舰品牌展播厅", "base_cost": 105000, "desc": "累计门店需求 +15%，总卖场容量 +45"},
+			{"level": 1, "name": "样机体验柜台", "base_cost": 16000, "desc": "门店需求 +5%，总卖场容量 +15，代理柜位 +1"},
+			{"level": 2, "name": "多媒体演示沙龙", "base_cost": 44000, "desc": "累计门店需求 +10%，总卖场容量 +30，代理柜位 +2"},
+			{"level": 3, "name": "旗舰品牌展播厅", "base_cost": 105000, "desc": "累计门店需求 +15%，总卖场容量 +45，代理柜位 +3"},
 		],
 	},
 	"mgmt": {
@@ -154,9 +205,13 @@ static func district_bonus_summary(state: GameState, data: DataLoader = null) ->
 	var mixed_cnt: int = 0
 	var fac_cnt: int = 0
 	for s in state.owned_sites:
-		if String(s.get("mode", "rent")) == "land_only":
+		var mode_s: String = String(s.get("mode", "rent"))
+		if mode_s == "land_only":
 			continue
 		var zt: String = _infer_site_zone_type(s, data)
+		# 起步 Lv.1 租赁小楼不白嫖“中央商办大道”红利（扩建至 Lv.2 或买断/另租商办后正式激活）
+		if zt == "mixed" and String(s.get("role", "")) == "hq" and mode_s == "rent" and int(s.get("level", 1)) <= 1:
+			continue
 		match zt:
 			"mall":
 				mall_cnt += 1
@@ -175,11 +230,11 @@ static func district_bonus_summary(state: GameState, data: DataLoader = null) ->
 
 	var mall_bonus: float = minf(0.24, float(mall_cnt) * (0.16 if mall_hot else 0.10))
 	var rd_q_bonus: int = mini(7, rd_cnt * (5 if rd_hot else 3))
-	var tender_rate_bonus: float = 0.18 if mixed_cnt >= 1 else 0.0
-	var tender_price_bonus: float = 0.06 if (mixed_cnt >= 1 and mixed_hot) else 0.0
-	var office_credit_bonus: float = 0.15 if (mixed_cnt >= 1 and mixed_hot) else 0.0
-	var fac_extra_disc: float = 0.06 if fac_cnt >= 1 else 0.0
-	var fac_cap_mult: float = 1.18 if (fac_cnt >= 1 and fac_hot) else 1.0
+	var tender_rate_bonus: float = minf(0.28, float(mixed_cnt) * 0.16)
+	var tender_price_bonus: float = minf(0.10, float(mixed_cnt) * 0.06) if mixed_hot else 0.0
+	var office_credit_bonus: float = minf(0.24, float(mixed_cnt) * 0.15) if mixed_hot else 0.0
+	var fac_extra_disc: float = minf(0.10, float(fac_cnt) * 0.06)
+	var fac_cap_mult: float = (1.0 + minf(0.28, float(fac_cnt) * 0.18)) if fac_hot else 1.0
 
 	var hot_zones: Array = []
 	var hot_parts: Array = []
@@ -216,7 +271,7 @@ static func office_tier_bonuses(state: GameState) -> Dictionary:
 			"label": "中关村旗舰总部",
 			"loyalty_shield": 2,
 			"poach_rep_discount": 8,
-			"extra_seats": 2,
+			"extra_seats": 4,
 			"tender_price_bonus": 0.04,
 		}
 	if t == 2:
@@ -292,6 +347,7 @@ static func facility_bonuses(state: GameState) -> Dictionary:
 		"rd_quality_bonus": lab_l * 2,
 		"sales_demand_bonus": float(sales_l) * 0.05,
 		"extra_store_capacity": sales_l * 15,
+		"extra_agency_slots": sales_l,
 		"fixed_cost_discount": float(mgmt_l) * 0.04,
 		"affection_bonus": mgmt_l * 2,
 	}
@@ -376,8 +432,9 @@ static func is_vacant_plot(lm: Dictionary) -> bool:
 
 
 static func current_build_cost(lm: Dictionary, year: int) -> int:
+	# 重平衡空地自建造价，避免“拍地+自建”半价碾压同年代现成地标，保留早期囤地升值策略价值
 	var base_bc: int = int(lm.get("build_cost", 80000))
-	var mult: float = 1.0 + clampf(float(maxi(0, year - 1984)) / 28.0, 0.0, 1.4)
+	var mult: float = 1.65 * (1.0 + clampf(float(maxi(0, year - 1984)) / 18.0, 0.0, 2.2))
 	return int(round(float(base_bc) * mult / 1000.0)) * 1000
 
 
@@ -472,6 +529,10 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 		evicted_msg = "，同步清空原入驻友商【%s】（双方关系 -25）并额外获得声望 +3" % String(ev_rv.get("rival_name", "友商"))
 	if not existing.is_empty():
 		var was_lv: int = int(existing.get("level", 1))
+		var refund_dep: int = int(existing.get("deposit", 0))
+		if refund_dep > 0:
+			state.cash += refund_dep
+			existing["deposit"] = 0
 		existing["mode"] = "owned"
 		existing["monthly_rent"] = 0
 		if was_lv < 2:
@@ -486,7 +547,9 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 				existing["factory_capacity"] = int(round(float(int(existing.get("factory_capacity", 420))) * 1.25))
 		state.reputation = mini(100, state.reputation + 8)
 		refresh_office_tier(state)
-		return {"ok": true, "msg": "成功买断 %s 产权，今后免缴月租并升级至 Lv.%d，声望 +8%s！" % [String(existing["name"]), int(existing["level"]), evicted_msg], "site": existing}
+		state.add_chronicle("置业地标", "全款买断【%s】整栋产权（成交价 %s），从此免缴月租！" % [String(existing["name"]), ThemeFactory.fmt_compact_money(buy_price)])
+		var dep_note: String = "（同步退还租赁押金 ¥%d）" % refund_dep if refund_dep > 0 else ""
+		return {"ok": true, "msg": "成功买断 %s 产权%s，今后免缴月租并升级至 Lv.%d，声望 +8%s！" % [String(existing["name"]), dep_note, int(existing["level"]), evicted_msg], "site": existing}
 	var base_fc: int = int(lm.get("factory_capacity", 0))
 	var site: Dictionary = {
 		"landmark_id": landmark_id,
@@ -500,7 +563,7 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 		"monthly_rent": 0,
 		"staff_capacity": int(lm.get("staff_capacity", 24)) + 8,
 		"store_capacity": int(lm.get("store_capacity", 120)) if eff_role == "store" else (95 if eff_role == "hq" else 0),
-		"rd_speed_bonus": 0.25 if eff_role == "lab" else 0.08,
+		"rd_speed_bonus": 0.25 if eff_role == "lab" else 0.0,
 		"factory_capacity": maxi(560, int(round(float(base_fc) * 1.25))) if eff_role == "factory" else 0,
 	}
 	state.owned_sites.append(site)
@@ -510,6 +573,7 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 		ProgressionSim.unlock_feature(state, "research")
 	state.reputation = mini(100, state.reputation + 8)
 	refresh_office_tier(state)
+	state.add_chronicle("置业地标", "全款购入【%s】整栋产权（成交价 %s）作为企业自有资产！" % [String(site["name"]), ThemeFactory.fmt_compact_money(buy_price)])
 	return {"ok": true, "msg": "成功购置 %s，声望 +8%s！" % [String(site["name"]), evicted_msg], "site": site}
 
 
@@ -573,7 +637,7 @@ static func develop_vacant_land(state: GameState, data: DataLoader, landmark_id:
 	var base_fc: int = int(lm.get("factory_capacity", 0))
 	var built_staff: int = int(lm.get("staff_capacity", 90)) + 10
 	var built_store: int = int(lm.get("store_capacity", 220)) if eff_role == "store" else (120 if eff_role == "hq" else 0)
-	var built_rd: float = 0.28 if eff_role == "lab" else 0.10
+	var built_rd: float = 0.28 if eff_role == "lab" else 0.0
 	var built_fac: int = maxi(640, base_fc) if eff_role == "factory" else 0
 	var role_title: String = String(ROLE_LABELS.get(eff_role, "大厦"))
 	var built_name: String = "%s·%s" % [String(lm.get("name", "自建地标")).replace("储备地", "").replace("空地", "").replace("地王", "未来城"), role_title]
@@ -647,7 +711,8 @@ static func upgrade_site(state: GameState, landmark_id: int) -> Dictionary:
 		site["monthly_rent"] = int(round(float(site.get("monthly_rent", 2000)) * 1.25))
 	state.reputation = mini(100, state.reputation + 2)
 	refresh_office_tier(state)
-	return {"ok": true, "msg": "%s 已扩建至 Lv.%d，产能与工位全面提升！" % [String(site["name"]), int(site["level"])]}
+	var slot_tip: String = "、代理柜位 +1" if (role == "store" or role == "hq") else ""
+	return {"ok": true, "msg": "%s 已扩建至 Lv.%d，产能、工位%s全面提升！" % [String(site["name"]), int(site["level"]), slot_tip]}
 
 
 static func terminate_lease(state: GameState, landmark_id: int) -> Dictionary:
@@ -697,10 +762,69 @@ static func total_store_capacity(state: GameState) -> int:
 
 
 static func total_rd_bonus(state: GameState) -> float:
-	var bonus: float = state.rd_bonus + float(facility_bonuses(state).get("rd_speed_bonus", 0.0))
+	var bonus: float = minf(0.45, state.rd_bonus) + float(facility_bonuses(state).get("rd_speed_bonus", 0.0))
 	for s in state.owned_sites:
 		bonus += float(s.get("rd_speed_bonus", 0.0))
-	return bonus
+	return minf(0.85, bonus)
+
+
+static func repurpose_owned_site(state: GameState, data: DataLoader, landmark_id: int, new_role: String) -> Dictionary:
+	var site: Dictionary = get_site_by_landmark(state, landmark_id)
+	if site.is_empty():
+		return {"ok": false, "msg": "未持有该地标物业。"}
+	if String(site.get("mode", "")) != "owned":
+		return {"ok": false, "msg": "仅自有产权大楼支持业态改造，租赁楼请先买断或退租。"}
+	var cur_role: String = String(site.get("role", "hq"))
+	if cur_role == new_role:
+		return {"ok": false, "msg": "当前已是该业态，无需重复改造。"}
+	var lm: Dictionary = data.landmarks_by_id.get(landmark_id, {})
+	var allowed: Array = allowed_roles_for_landmark(lm) if not lm.is_empty() else ["store", "lab", "hq"]
+	if not allowed.has(new_role):
+		return {"ok": false, "msg": "该地块规划不允许改造为【%s】。" % String(ROLE_LABELS.get(new_role, new_role))}
+	var cost: int = int(round(20000.0 * era_economy_mult(state.year) / 1000.0)) * 1000
+	if state.cash < cost:
+		return {"ok": false, "msg": "业态装修改造费需 ¥%d，现金不足。" % cost}
+	state.cash -= cost
+	var lvl: int = maxi(2, int(site.get("level", 2)))
+	site["role"] = new_role
+	site["store_capacity"] = (int(lm.get("store_capacity", 120)) + (lvl - 2) * 85) if new_role == "store" else ((95 + (lvl - 2) * 45) if new_role == "hq" else 0)
+	site["rd_speed_bonus"] = (0.25 + float(lvl - 2) * 0.12) if new_role == "lab" else 0.0
+	var base_fc: int = int(lm.get("factory_capacity", 480))
+	site["factory_capacity"] = (maxi(560, int(round(float(base_fc) * 1.25))) + (lvl - 2) * 260) if new_role == "factory" else 0
+	if new_role != "store" and new_role != "hq":
+		site.erase("manager_talent_id")
+	if new_role == "factory":
+		ProgressionSim.unlock_feature(state, "factory")
+	elif new_role == "lab":
+		ProgressionSim.unlock_feature(state, "research")
+	return {"ok": true, "msg": "【%s】已成功改造为【%s】（费用 ¥%d），产能与功能即时生效！" % [String(site["name"]), String(ROLE_LABELS.get(new_role, new_role)), cost]}
+
+
+static func sell_owned_site(state: GameState, data: DataLoader, landmark_id: int) -> Dictionary:
+	if state.owned_sites.size() <= 1:
+		return {"ok": false, "msg": "这是公司唯一据点，无法出售。"}
+	for i in range(state.owned_sites.size()):
+		var s: Dictionary = state.owned_sites[i]
+		if int(s.get("landmark_id", -1)) != landmark_id:
+			continue
+		if String(s.get("mode", "")) == "rent":
+			return {"ok": false, "msg": "在租物业请使用退租解约。"}
+		if String(s.get("role", "")) == "hq" and i == 0:
+			return {"ok": false, "msg": "公司总部主址不可出售。"}
+		var cap_after: int = total_staff_capacity(state) - int(s.get("staff_capacity", 0))
+		if state.staff.size() > cap_after:
+			return {"ok": false, "msg": "出售后剩余工位（%d）不足以容纳现有 %d 名员工。" % [cap_after, state.staff.size()]}
+		var lm: Dictionary = data.landmarks_by_id.get(landmark_id, {})
+		var mkt_val: int = current_buy_price(lm, state.year) if not lm.is_empty() else 200000
+		if String(s.get("mode", "")) == "owned" and is_vacant_plot(lm):
+			mkt_val += int(round(float(current_build_cost(lm, state.year)) * 0.70))
+		var sale_price: int = int(round(float(mkt_val) * 0.85 / 1000.0)) * 1000
+		var nm: String = String(s.get("name", "物业"))
+		state.owned_sites.remove_at(i)
+		state.cash += sale_price
+		refresh_office_tier(state)
+		return {"ok": true, "msg": "已挂牌售出【%s】，变现回笼资金 ¥%d！" % [nm, sale_price], "payout": sale_price}
+	return {"ok": false, "msg": "未找到该自有物业。"}
 
 
 static func total_factory_capacity(state: GameState) -> int:
@@ -717,9 +841,9 @@ static func hardware_cost_multiplier(state: GameState) -> float:
 	var fcap: int = total_factory_capacity(state)
 	if fcap <= 0:
 		return 1.0
-	# 拥有自有生产基地可显著降低硬件生产成本；西区制造基地额外 -6%，叠加总降本封顶 -32%（0.68x）
+	# 拥有自有生产基地可显著降低硬件生产成本；西区制造基地额外降本，扩产可阶梯压低至 -36%（0.64x）
 	var dist_disc: float = float(district_bonus_summary(state).get("factory_extra_discount", 0.0))
-	return clampf(0.85 - float(fcap) / 6000.0 - dist_disc, 0.68, 0.85)
+	return clampf(0.86 - float(fcap) / 11000.0 - dist_disc, 0.64, 0.86)
 
 
 static func refresh_office_tier(state: GameState) -> void:

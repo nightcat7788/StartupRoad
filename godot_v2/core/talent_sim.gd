@@ -19,7 +19,9 @@ static func _decorate_candidate(state: GameState, t: Dictionary) -> Dictionary:
 	var tid: int = int(t.get("id", -1))
 	var copy: Dictionary = t.duplicate(true)
 	var is_free: bool = bool(t.get("free_agent", true))
-	var sal: int = int(t.get("monthly_salary", 600))
+	var base_sal: int = int(t.get("monthly_salary", 600))
+	var sal: int = maxi(200, int(round(float(base_sal) * EstateSim.era_wage_mult(state.year) / 50.0)) * 50)
+	copy["monthly_salary"] = sal
 	var raw_poach: int = 0 if is_free else sal * POACH_SALARY_MULT
 	if raw_poach > 0 and state.poach_discount_ids.has(str(tid)):
 		raw_poach = int(round(float(raw_poach) * 0.5))
@@ -120,7 +122,8 @@ static func hire_talent(state: GameState, data: DataLoader, talent_id: int, room
 	if int(t.get("appear_year", 1984)) > state.year:
 		return {"ok": false, "msg": "%s 尚未踏入中关村（预计 %d 年登场）。" % [String(t.get("name", "")), int(t.get("appear_year", 1985))]}
 	var is_free: bool = bool(t.get("free_agent", true))
-	var sal: int = int(t.get("monthly_salary", 600))
+	var base_sal: int = int(t.get("monthly_salary", 600))
+	var sal: int = maxi(200, int(round(float(base_sal) * EstateSim.era_wage_mult(state.year) / 50.0)) * 50)
 	var discounted: bool = state.poach_discount_ids.has(str(talent_id))
 	var emp_name: String = String(t.get("employer_name", "中关村友商"))
 	var emp_cid: int = int(t.get("employer_cid", 0))
@@ -331,6 +334,40 @@ static func legend_trait_bonus(member: Dictionary, context: String = "") -> Dict
 			if context == "" or context == "mgmt":
 				res["mgmt_cost_mult"] = 1.35
 				res["credit_bonus"] = 0.05
+		"张一帆", "马明远":
+			res["has_trait"] = true
+			res["label"] = "互联算法架构：软件主程品质 +5 / 研发提速 +10%"
+			if context == "" or context == "software" or context == "rd":
+				res["rd_quality"] = 5
+				res["rd_speed"] = 0.10
+		"任正衡", "梁启算":
+			res["has_trait"] = true
+			res["label"] = "自研芯片架构：硬件主程品质 +6 / 硬件制造成本 -5%"
+			if context == "" or context == "hardware" or context == "rd":
+				res["rd_quality"] = 6
+				res["rd_speed"] = 0.08
+				res["hw_cost_discount"] = 0.05
+		"周鸿飞", "丁海磊":
+			res["has_trait"] = true
+			res["label"] = "爆款产品经理：软件品质 +4 / 渠道带货 +8%"
+			if context == "" or context == "software" or context == "rd":
+				res["rd_quality"] = 4
+				res["rd_speed"] = 0.06
+			if context == "" or context == "sales":
+				res["sales_mult_bonus"] = 0.08
+		"王兴明", "程思远":
+			res["has_trait"] = true
+			res["label"] = "地推与生态增长：渠道带货 +11% / 招标率 +5%"
+			if context == "" or context == "sales":
+				res["sales_mult_bonus"] = 0.11
+			if context == "" or context == "mgmt":
+				res["tender_bonus"] = 0.05
+		"林致远", "沈南鹏":
+			res["has_trait"] = true
+			res["label"] = "资本与云战略：管理降本 1.4× / 授信 +8%"
+			if context == "" or context == "mgmt":
+				res["mgmt_cost_mult"] = 1.40
+				res["credit_bonus"] = 0.08
 		_:
 			if is_leg:
 				res["has_trait"] = true
@@ -368,12 +405,13 @@ static func mgmt_bonus_summary(state: GameState) -> Dictionary:
 	var tender_bonus: float = 0.0
 	var loyalty_shield_mult: float = 1.0
 	if cnt > 0:
+		var mgmt_partners: int = NpcEventSim.partner_bonus_count(state, "mgmt")
 		var per_head_disc: float = 0.032 + clampf((avg_biz - 55.0) * 0.0008, 0.0, 0.032)
-		cost_discount = clampf(float(cnt) * per_head_disc * cost_mult, 0.0, 0.15)
+		cost_discount = clampf(float(cnt) * per_head_disc * cost_mult + float(mgmt_partners) * 0.02, 0.0, 0.18)
 		if avg_biz >= 70.0:
 			loyalty_shield_mult = 0.5
-		credit_bonus = clampf(float(cnt) * (0.045 + clampf((avg_biz - 55.0) * 0.001, 0.0, 0.035)) + extra_credit, 0.0, 0.20)
-		tender_bonus = clampf(float(cnt) * (0.050 + clampf((avg_biz - 55.0) * 0.001, 0.0, 0.035)) + extra_tender, 0.0, 0.20)
+		credit_bonus = clampf(float(cnt) * (0.045 + clampf((avg_biz - 55.0) * 0.001, 0.0, 0.035)) + extra_credit + float(mgmt_partners) * 0.03, 0.0, 0.24)
+		tender_bonus = clampf(float(cnt) * (0.050 + clampf((avg_biz - 55.0) * 0.001, 0.0, 0.035)) + extra_tender, 0.0, 0.22)
 	return {
 		"count": cnt,
 		"avg_biz": avg_biz,
@@ -451,6 +489,9 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 	for m in state.staff:
 		if is_new_year:
 			m["age"] = int(m.get("age", 28)) + 1
+			# 温和年度薪酬通胀（+3.5%/年），防止在职员工月薪 40 年纹丝不动
+			var cur_ms: int = int(m.get("monthly_salary", 600))
+			m["monthly_salary"] = maxi(cur_ms + 20, int(round(float(cur_ms) * 1.035 / 10.0)) * 10)
 			if int(m["age"]) >= 62:
 				retirees.append(int(m.get("id", -1)))
 				state.reputation = mini(100, state.reputation + 4)

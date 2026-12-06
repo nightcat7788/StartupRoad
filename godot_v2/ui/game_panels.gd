@@ -8,6 +8,7 @@ signal save_slot_requested(slot: int)
 signal load_slot_requested(slot: int)
 signal restart_requested()
 signal map_landmark_requested(landmark_id: int, hint_msg: String)
+signal office_view_requested()
 signal settings_changed()
 signal replay_intro_requested()
 signal quit_app_requested()
@@ -43,6 +44,8 @@ var _talent_tab: int = 1
 var _rivalry_tab: int = 0
 var _hof_tab: int = 0
 var _rd_selected_cat: int = 0
+var _rd_tab: int = 0
+var _rd_budget_tier: int = 1
 var _rd_focus: Array = [3, 3, 4]
 var _rd_name_edit: LineEdit = null
 var _rd_name_draft: String = ""
@@ -121,7 +124,7 @@ func _ready() -> void:
 
 	_backdrop = ColorRect.new()
 	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_backdrop.color = Color(0.05, 0.09, 0.17, 0.50)
+	_backdrop.color = Color(0.04, 0.07, 0.13, 0.62)
 	_backdrop.gui_input.connect(_on_backdrop_input)
 	add_child(_backdrop)
 
@@ -219,7 +222,7 @@ func _ready() -> void:
 	scroll.add_child(_modal_body)
 
 	# 列表底缘柔和渐隐遮罩（消除长列表最后一张卡片生硬腰斩感）
-	_modal_fade_overlay = UiWidgets.make_scroll_fade_overlay(ThemeFactory.COL_MODAL_CANVAS, 22.0)
+	_modal_fade_overlay = UiWidgets.make_scroll_fade_overlay(ThemeFactory.COL_MODAL_CANVAS, 30.0)
 	scroll_wrap.add_child(_modal_fade_overlay)
 
 	# 右侧滑出式地标写字楼详情抽屉（暖白建筑底色 + 深色顶帽，不遮挡左侧中关村沙盘）
@@ -235,7 +238,7 @@ func _ready() -> void:
 
 	_drawer_body = VBoxContainer.new()
 	_drawer_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_drawer_body.add_theme_constant_override("separation", 7)
+	_drawer_body.add_theme_constant_override("separation", 6)
 	d_scroll.add_child(_drawer_body)
 
 	get_viewport().size_changed.connect(func() -> void:
@@ -263,9 +266,9 @@ func _sync_overlay_geometry() -> void:
 	else:
 		_modal_card.custom_minimum_size = Vector2(minf(1040.0, vp.x - 80.0), minf(660.0, vp.y - 76.0))
 	var dw: float = minf(430.0, vp.x * 0.36)
-	var dh: float = maxf(460.0, vp.y - 166.0)
+	var dh: float = maxf(480.0, vp.y - 156.0)
 	_drawer_card.size = Vector2(dw, dh)
-	_drawer_card.position = Vector2(vp.x - dw - 20.0, 78.0)
+	_drawer_card.position = Vector2(vp.x - dw - 20.0, 74.0)
 
 
 func bind(p_data: DataLoader, p_state: GameState) -> void:
@@ -278,6 +281,8 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	_rivalry_tab = 0
 	_hof_tab = 0
 	_rd_selected_cat = 0
+	_rd_tab = 0
+	_rd_budget_tier = 1
 	_rd_focus = [4, 3, 3]
 	_rd_name_draft = ""
 	_rd_lead_id = -1
@@ -317,12 +322,15 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 	elif panel_id == "hall_of_fame":
 		if arg >= 0 and arg <= 1:
 			_hof_tab = arg
+	elif panel_id == "research":
+		if arg >= 0 and arg <= 1:
+			_rd_tab = arg
 	visible = true
 	if _close_btn != null:
 		_close_btn.visible = not is_mandatory_panel()
 	_sync_overlay_geometry()
 	var is_drawer: bool = (panel_id == "landmark")
-	_backdrop.color = Color(0.05, 0.09, 0.17, 0.18 if is_drawer else 0.54)
+	_backdrop.color = Color(0.04, 0.07, 0.13, 0.18 if is_drawer else 0.64)
 	_modal_center.visible = not is_drawer
 	_drawer_card.visible = is_drawer
 	refresh()
@@ -468,7 +476,7 @@ func refresh() -> void:
 			_set_modal_header("中关村地产与储备空地总览（14 地标 + 8 空地）", "租入/买断成熟写字楼，或在中关村 36×36 科创城拍下储备空地囤地升值、自主开工自建总部/卖场/研发中心/工厂", "estate")
 			_render_estate_overview()
 		"market":
-			_set_modal_header("中关村卖场 · 商城货架、广宣与代理签约大厅", "卖场规模决定月零售吞吐量与代理柜位上限 · 按年份陆续解锁 100 款时代货架、到点自动退市", "market")
+			_set_modal_header("中关村卖场 · 商城货架、广宣与代理签约大厅", "卖场规模决定月零售吞吐量与代理柜位上限 · 按年份陆续解锁 %d 款时代货架、到点自动退市" % data.catalog_products.size(), "market")
 			_render_market_panel()
 		"research":
 			_set_modal_header("研发中心 · 20 品类三维权重立项工坊", "自研产品依托研发中心并行槽位与团队实力 · 租建独立研发中心可扩充至 4 条并行研发线", "research")
@@ -566,7 +574,8 @@ func refresh() -> void:
 			V2Panels.render_ending(
 				_modal_body, state, data,
 				func() -> void: restart_requested.emit(),
-				func() -> void: close_panel()
+				func() -> void: close_panel(),
+				func() -> void: open_panel("hall_of_fame", 1)
 			)
 		"report":
 			var rk_rep: Dictionary = RivalAiSim.company_rankings(state, data)
@@ -593,59 +602,43 @@ func _set_modal_header(title: String, sub: String, icon_name: String) -> void:
 	_modal_sub.text = sub
 	_modal_icon.texture = ThemeFactory.get_icon(icon_name)
 
-	var hdr_bg: Color = Color("#111E36")
+	# 品牌统一抬头：所有经营面板共用墨蓝 + 3px 鎏金底线（仅《中关村商报》保留报刊朱红主题）
+	var hdr_bg: Color = ThemeFactory.COL_BRAND_NAVY
 	var hdr_acc: Color = ThemeFactory.COL_GOLD
 	var canvas_bg: Color = ThemeFactory.COL_MODAL_CANVAS
-	match _current_panel:
-		"research":
-			hdr_bg = Color("#102447")
-			hdr_acc = Color("#60A5FA")
-		"market":
-			hdr_bg = Color("#0D2B25")
-			hdr_acc = Color("#34D399")
-		"factory":
-			hdr_bg = Color("#0F2830")
-			hdr_acc = Color("#2DD4BF")
-		"talent", "staff_chat", "npc_event":
-			hdr_bg = Color("#20143A")
-			hdr_acc = Color("#A78BFA")
-		"stocks":
-			hdr_bg = Color("#2D1219")
-			hdr_acc = Color("#FBBF24")
-		"rivalry", "rival_interact":
-			hdr_bg = Color("#2B1C0E")
-			hdr_acc = Color("#F59E0B")
-		"newspaper":
-			hdr_bg = Color("#581317")
-			hdr_acc = ThemeFactory.COL_GOLD
-			canvas_bg = ThemeFactory.COL_NEWSPRINT
-		"report", "ending":
-			hdr_bg = Color("#0F1D35")
-			hdr_acc = ThemeFactory.COL_GOLD
+	if _current_panel == "newspaper":
+		hdr_bg = Color("#4A1416")
+		canvas_bg = ThemeFactory.COL_NEWSPRINT
 
-	_modal_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(canvas_bg, ThemeFactory.COL_BORDER, 18, 1, 0, 0, 26))
+	var card_sb: StyleBoxFlat = ThemeFactory.make_box(canvas_bg, Color(0.79, 0.59, 0.23, 0.70), 16, 1, 0, 0, 30)
+	card_sb.shadow_color = Color(0.04, 0.08, 0.14, 0.45)
+	card_sb.shadow_offset = Vector2(0, 14)
+	_modal_card.add_theme_stylebox_override("panel", card_sb)
 	var hsb: StyleBoxFlat = StyleBoxFlat.new()
 	hsb.bg_color = hdr_bg
 	hsb.border_color = hdr_acc
-	hsb.border_width_bottom = 2
-	hsb.corner_radius_top_left = 17
-	hsb.corner_radius_top_right = 17
+	hsb.border_width_bottom = 3
+	hsb.corner_radius_top_left = 15
+	hsb.corner_radius_top_right = 15
 	hsb.corner_radius_bottom_left = 0
 	hsb.corner_radius_bottom_right = 0
 	hsb.content_margin_left = 22
 	hsb.content_margin_right = 20
-	hsb.content_margin_top = 13
-	hsb.content_margin_bottom = 13
+	hsb.content_margin_top = 12
+	hsb.content_margin_bottom = 12
 	_modal_hdr_panel.add_theme_stylebox_override("panel", hsb)
-	_modal_icon_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(hdr_acc.r, hdr_acc.g, hdr_acc.b, 0.20), Color(hdr_acc.r, hdr_acc.g, hdr_acc.b, 0.55), 11, 1, 9, 9))
-	_modal_icon.modulate = hdr_acc.lightened(0.28)
+	_modal_title.add_theme_color_override("font_color", Color("#F6EEDC"))
+	_modal_sub.add_theme_font_size_override("font_size", 13)
+	_modal_sub.add_theme_color_override("font_color", Color("#D9C79E"))
+	_modal_icon_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.79, 0.59, 0.23, 0.16), Color(0.79, 0.59, 0.23, 0.60), 10, 1, 9, 9))
+	_modal_icon.modulate = ThemeFactory.COL_BRAND_GOLD_HI
 	if _modal_fade_overlay != null:
 		var gtex_f: GradientTexture2D = _modal_fade_overlay.texture as GradientTexture2D
 		if gtex_f != null and gtex_f.gradient != null:
 			gtex_f.gradient.colors = PackedColorArray([
 				Color(canvas_bg.r, canvas_bg.g, canvas_bg.b, 0.0),
-				Color(canvas_bg.r, canvas_bg.g, canvas_bg.b, 0.72),
-				Color(canvas_bg.r, canvas_bg.g, canvas_bg.b, 0.98),
+				Color(canvas_bg.r, canvas_bg.g, canvas_bg.b, 0.80),
+				Color(canvas_bg.r, canvas_bg.g, canvas_bg.b, 1.0),
 			])
 
 
@@ -694,13 +687,14 @@ func _render_landmark_drawer(lm_id: int) -> void:
 		var star_lbl: String = "★★★★★ 地标之王" if fl_cnt >= 22 else ("★★★★ 黄金地段" if (fl_cnt >= 14 or is_vac) else "★★★ 核心旺铺")
 		var z_short: String = "储备空地 · 可自建" if is_vac_unbuilt_p else ("工业制造基地" if ztype == "factory" else ("科研软件园" if ztype == "rd_office" else ("商业卖场旺铺" if ztype == "mall" else "综合商办核心")))
 		var stage: UiWidgets.BlueprintPreviewStage = UiWidgets.BlueprintPreviewStage.new(btex, z_short, cap_acc, star_lbl, is_vac_unbuilt_p)
+		stage.custom_minimum_size = Vector2(0, 108)
 		_drawer_body.add_child(stage)
 
 	# 2×2 KPI 数据格
 	var g: GridContainer = GridContainer.new()
 	g.columns = 2
-	g.add_theme_constant_override("h_separation", 10)
-	g.add_theme_constant_override("v_separation", 10)
+	g.add_theme_constant_override("h_separation", 8)
+	g.add_theme_constant_override("v_separation", 7)
 	_drawer_body.add_child(g)
 	var cur_r: int = EstateSim.current_rent(lm, state.year)
 	var cur_b: int = EstateSim.current_buy_price(lm, state.year)
@@ -848,9 +842,9 @@ func _render_landmark_drawer(lm_id: int) -> void:
 		hdr_l_d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_drawer_body.add_child(hdr_l_d)
 		if not is_rv_occ and allowed_r.has("store"):
-			var b_store: Button = UiWidgets.make_icon_button("租入开设【专卖卖场】（货架+2 · 押金 %s）" % ThemeFactory.fmt_money(cur_r), "market")
+			var b_store: Button = UiWidgets.make_icon_button("租入开设【专卖卖场】（代理柜位+2 · 押金 %s）" % ThemeFactory.fmt_money(cur_r), "market")
 			b_store.custom_minimum_size = Vector2(0, 40)
-			ThemeFactory.style_accent_button(b_store, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
+			ThemeFactory.style_role_button(b_store, "navy")
 			UiWidgets.apply_affordability(b_store, state.cash, cur_r)
 			_guide_pulse(b_store, "lease_site")
 			b_store.pressed.connect(func() -> void: _notify(EstateSim.lease_landmark(state, data, lm_id, "store")))
@@ -875,7 +869,8 @@ func _render_landmark_drawer(lm_id: int) -> void:
 			_drawer_body.add_child(b_fac)
 
 		var buy_role: String = "factory" if is_fac_zone else ("lab" if ztype == "rd_office" else ("store" if ztype == "mall" else "hq"))
-		var b_buy: Button = UiWidgets.make_icon_button("整栋买断产权（%s · 随年代升值免租）" % ThemeFactory.fmt_compact_money(cur_b), "estate")
+		var buy_slot_hint: String = " · 代理柜位+4" if buy_role == "store" else (" · 代理柜位+1" if buy_role == "hq" else "")
+		var b_buy: Button = UiWidgets.make_icon_button("整栋买断产权（%s%s · 升值免租）" % [ThemeFactory.fmt_compact_money(cur_b), buy_slot_hint], "estate")
 		b_buy.custom_minimum_size = Vector2(0, 40)
 		ThemeFactory.style_accent_button(b_buy, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
 		UiWidgets.apply_affordability(b_buy, state.cash, cur_b)
@@ -890,6 +885,12 @@ func _render_landmark_drawer(lm_id: int) -> void:
 		var site_role: String = String(site.get("role", ""))
 		sv.add_child(UiWidgets.make_label("已入驻 · %s · Lv.%d" % [String(EstateSim.ROLE_LABELS.get(site_role, "据点")), int(site["level"])], 15, ThemeFactory.COL_GREEN_DARK, true))
 		sv.add_child(UiWidgets.make_label("自有产权（免缴月租）" if is_own else "在租中 · 当前月租 %s" % ThemeFactory.fmt_money(int(site["monthly_rent"])), 12, ThemeFactory.COL_TEXT_SUB))
+		if site_role == "hq":
+			var b_enter_off: Button = UiWidgets.make_icon_button("进入公司总部实景 →", "dashboard")
+			b_enter_off.custom_minimum_size = Vector2(0, 38)
+			ThemeFactory.style_role_button(b_enter_off, "gold")
+			b_enter_off.pressed.connect(func() -> void: office_view_requested.emit())
+			_drawer_body.add_child(b_enter_off)
 
 		# 卖场 / 总部坐镇店长委任卡片
 		if site_role == "store" or site_role == "hq":
@@ -948,7 +949,8 @@ func _render_landmark_drawer(lm_id: int) -> void:
 		var cur_lv: int = int(site["level"])
 		var up_cost: int = EstateSim.current_upgrade_cost(state, cur_lv)
 		var b_up: Button = Button.new()
-		b_up.text = "已达最高等级 Lv.5" if cur_lv >= 5 else "扩建升级至 Lv.%d（费用 %s）" % [cur_lv + 1, ThemeFactory.fmt_money(up_cost)]
+		var up_slot_hint: String = "柜位+1 · " if (site_role == "store" or site_role == "hq") else ""
+		b_up.text = "已达最高等级 Lv.5" if cur_lv >= 5 else "扩建升级至 Lv.%d（%s费用 %s）" % [cur_lv + 1, up_slot_hint, ThemeFactory.fmt_money(up_cost)]
 		b_up.custom_minimum_size = Vector2(0, 44)
 		b_up.disabled = cur_lv >= 5
 		ThemeFactory.style_accent_button(b_up, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
@@ -958,8 +960,10 @@ func _render_landmark_drawer(lm_id: int) -> void:
 		_drawer_body.add_child(b_up)
 
 		if not is_own:
+			var buyout_slots: int = (2 if cur_lv < 2 else 1) if site_role == "store" else (1 if (site_role == "hq" and cur_lv < 2) else 0)
+			var buyout_slot_hint: String = " · 柜位+%d" % buyout_slots if buyout_slots > 0 else ""
 			var b_buy2: Button = Button.new()
-			b_buy2.text = "买断整栋产权（%s · 声望 +8）" % ThemeFactory.fmt_compact_money(cur_b)
+			b_buy2.text = "买断整栋产权（%s · 声望 +8%s）" % [ThemeFactory.fmt_compact_money(cur_b), buyout_slot_hint]
 			b_buy2.custom_minimum_size = Vector2(0, 40)
 			ThemeFactory.style_accent_button(b_buy2, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
 			UiWidgets.apply_affordability(b_buy2, state.cash, cur_b)
@@ -974,6 +978,34 @@ func _render_landmark_drawer(lm_id: int) -> void:
 				UiWidgets.attach_button_juice(b_term)
 				b_term.pressed.connect(func() -> void: _notify(EstateSim.terminate_lease(state, lm_id), "cash"))
 				_drawer_body.add_child(b_term)
+		else:
+			# 自有产权支持业态改造与挂牌出售（顺应 1984->2026 商圈红利迁移灵活资产配置）
+			var allowed_rep: Array = EstateSim.allowed_roles_for_landmark(lm)
+			var rep_row: HBoxContainer = HBoxContainer.new()
+			rep_row.add_theme_constant_override("separation", 6)
+			var has_alt_role: bool = false
+			for alt_r in allowed_rep:
+				var rs_k: String = String(alt_r)
+				if rs_k == site_role:
+					continue
+				has_alt_role = true
+				var b_rep: Button = Button.new()
+				b_rep.text = "改建%s" % String(EstateSim.ROLE_LABELS.get(rs_k, rs_k))
+				b_rep.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				b_rep.custom_minimum_size = Vector2(0, 30)
+				ThemeFactory.style_ghost_button(b_rep, ThemeFactory.COL_PRIMARY, 8)
+				var rk_cap: String = rs_k
+				b_rep.pressed.connect(func() -> void: _notify(EstateSim.repurpose_owned_site(state, data, lm_id, rk_cap), "unlock"))
+				rep_row.add_child(b_rep)
+			if has_alt_role:
+				_drawer_body.add_child(rep_row)
+			if state.owned_sites.size() > 1 and not (site_role == "hq" and int(state.owned_sites[0].get("landmark_id", -1)) == lm_id):
+				var b_sell_s: Button = Button.new()
+				b_sell_s.text = "挂牌出售物业变现（市价 85 折）"
+				b_sell_s.custom_minimum_size = Vector2(0, 32)
+				ThemeFactory.style_ghost_button(b_sell_s, ThemeFactory.COL_RED_DARK, 8)
+				b_sell_s.pressed.connect(func() -> void: _notify(EstateSim.sell_owned_site(state, data, lm_id), "cash"))
+				_drawer_body.add_child(b_sell_s)
 
 
 func _render_estate_overview() -> void:
@@ -1064,6 +1096,7 @@ func _render_estate_overview() -> void:
 			], 12, ThemeFactory.COL_MUTED))
 
 		var act: HBoxContainer = HBoxContainer.new()
+		act.add_theme_constant_override("separation", 6)
 		vb.add_child(act)
 		var btn: Button = Button.new()
 		btn.text = "开工建楼" if is_land_only else ("管理 / 扩建" if is_in else ("拍地 / 自建大楼" if is_vac2 else "查看入驻方案"))
@@ -1075,6 +1108,21 @@ func _render_estate_overview() -> void:
 			ThemeFactory.style_ghost_button(btn, ThemeFactory.COL_PRIMARY)
 		btn.pressed.connect(func() -> void: map_landmark_requested.emit(lm_id, ""))
 		act.add_child(btn)
+		if is_in and not is_land_only:
+			var r_ov: String = String(owned.get("role", ""))
+			if r_ov == "store" or r_ov == "hq":
+				var cur_mgr: Dictionary = EstateSim.get_site_manager(state, owned)
+				if cur_mgr.is_empty():
+					var best_m2: Dictionary = TalentSim.best_store_manager(state)
+					if not best_m2.is_empty():
+						var b_am: Button = Button.new()
+						b_am.text = "委任店长：%s" % String(best_m2.get("name", ""))
+						ThemeFactory.style_ghost_button(b_am, ThemeFactory.COL_GOLD_DARK, 8)
+						var bm_id: int = int(best_m2.get("id", -1))
+						b_am.pressed.connect(func() -> void: _notify(EstateSim.assign_site_manager(state, lm_id, bm_id)))
+						act.add_child(b_am)
+				else:
+					act.add_child(UiWidgets.make_badge("店长:%s" % String(cur_mgr.get("name", "")), ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_GOLD_DARK))
 
 	if not future_lms.is_empty():
 		future_lms.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("open_year", 1990)) < int(b.get("open_year", 1990)))
@@ -1103,12 +1151,33 @@ func _render_market_panel() -> void:
 		_notify,
 		open_panel,
 		func(role: String) -> void: _goto_map_for_role(role),
-		_guide_pulse
+		_guide_pulse,
+		_start_upgrade_for_product
 	)
 
 # ==============================================================================
 # 3. 交互式三维权重研发工坊
 # ==============================================================================
+func _start_upgrade_for_product(op: Dictionary) -> void:
+	if op.is_empty():
+		return
+	var cid: int = int(op.get("category_id", 0))
+	var next_ver: int = int(op.get("version", 1)) + 1
+	_rd_selected_cat = cid
+	var cat_d: Dictionary = data.categories_by_id.get(cid, {})
+	var dims_d: Array = cat_d.get("dims", [])
+	if dims_d.size() >= 3:
+		_rd_focus = [int(dims_d[0].get("weight", 4)), int(dims_d[1].get("weight", 3)), int(dims_d[2].get("weight", 3))]
+	else:
+		_rd_focus = [4, 3, 3]
+	_rd_name_draft = OperationsSim.suggest_upgrade_name(String(op.get("name", "")), next_ver)
+	_rd_lead_id = int(op.get("lead_talent_id", -1))
+	_rd_retire_prev = true
+	_rd_tab = 0
+	sfx_requested.emit("click")
+	open_panel("research", 0)
+
+
 func _render_research_panel() -> void:
 	_rd_name_edit = ResearchPanel.render(
 		_modal_body,
@@ -1134,7 +1203,22 @@ func _render_research_panel() -> void:
 		func(on_v: bool) -> void: _rd_retire_prev = on_v,
 		_notify,
 		_guide_pulse,
-		func() -> void: _rd_name_draft = ""
+		func() -> void: _rd_name_draft = "",
+		func(new_f: Array) -> void:
+			_rd_focus = new_f.duplicate()
+			sfx_requested.emit("click")
+			refresh(),
+		_rd_tab,
+		_rd_budget_tier,
+		func(tidx: int) -> void:
+			_rd_tab = tidx
+			sfx_requested.emit("click")
+			refresh(),
+		func(btier: int) -> void:
+			_rd_budget_tier = btier
+			sfx_requested.emit("click")
+			refresh(),
+		_start_upgrade_for_product
 	)
 
 func _adjust_focus(idx: int, delta_v: int) -> void:
@@ -1208,6 +1292,35 @@ func _render_report_panel() -> void:
 			dhb.add_child(rb)
 
 	_modal_body.add_child(UiWidgets.make_section_header("近 12 个月经营现金流趋势图", "绿色柱 = 月度营收 · 浅红柱 = 固定支出 · 蓝色折线 = 净变动"))
+	if not state.last_turn_breakdown.is_empty():
+		var bd: Dictionary = state.last_turn_breakdown
+		var bd_card: PanelContainer = PanelContainer.new()
+		bd_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_BORDER_LIGHT, 10, 1, 12, 8))
+		_modal_body.add_child(bd_card)
+		var bd_v: VBoxContainer = VBoxContainer.new()
+		bd_v.add_theme_constant_override("separation", 3)
+		bd_card.add_child(bd_v)
+		var pat_rev_v: int = int(bd.get("patent_rev", 0))
+		var pat_rev_s: String = " + 专利版税 %s" % ThemeFactory.fmt_compact_money(pat_rev_v) if pat_rev_v > 0 else ""
+		bd_v.add_child(UiWidgets.make_label("上月收支归因：门店营收 %s（%d台）%s − 工资 %s − 房租 %s − 广宣 %s − 息/法务 %s（管理降本省 %s）" % [
+			ThemeFactory.fmt_compact_money(int(bd.get("revenue", 0))),
+			int(bd.get("units", 0)),
+			pat_rev_s,
+			ThemeFactory.fmt_compact_money(int(bd.get("payroll", 0))),
+			ThemeFactory.fmt_compact_money(int(bd.get("rent", 0))),
+			ThemeFactory.fmt_compact_money(int(bd.get("ad_spend", 0))),
+			ThemeFactory.fmt_compact_money(int(bd.get("interest", 0)) + int(bd.get("shield_cost", 0))),
+			ThemeFactory.fmt_compact_money(int(bd.get("cost_saved", 0))),
+		], 12, ThemeFactory.COL_TEXT, true))
+		var ov_s: String = " · 客流溢出 -%d%%（扩建卖场可释放）" % int(bd.get("overflow_pct", 0)) if int(bd.get("overflow_pct", 0)) > 0 else " · 卖场容量充足"
+		bd_v.add_child(UiWidgets.make_label("生效乘数构成：综合销售倍率 %.2f× · 商圈客流 %.2f× · 店长商务 +%d%% · 展厅设施 +%d%% · 降本 -%d%%%s" % [
+			float(bd.get("sales_mult", 1.0)),
+			float(bd.get("district_mult", 1.0)),
+			int(round(float(bd.get("biz_bonus", 0.0)) * 100.0)),
+			int(round(float(bd.get("fac_sales_bonus", 0.0)) * 100.0)),
+			int(bd.get("ops_disc_pct", 0)),
+			ov_s,
+		], 11, ThemeFactory.COL_PRIMARY, true))
 	var chart: UiWidgets.CashflowChart = UiWidgets.CashflowChart.new()
 	chart.set_history(state.history)
 	_modal_body.add_child(chart)
@@ -1341,6 +1454,27 @@ func _render_report_panel() -> void:
 		ml.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mh.add_child(ml)
 		mh.add_child(UiWidgets.make_badge(String(state.achieved_milestones.get(mid, "未达成")) if done else "奖%s" % ThemeFactory.fmt_compact_money(int(ms["reward_cash"])), ThemeFactory.COL_GREEN if done else ThemeFactory.COL_AMBER_SOFT, Color.WHITE if done else ThemeFactory.COL_AMBER_HOVER))
+
+	if not state.chronicle.is_empty():
+		_modal_body.add_child(UiWidgets.make_section_header("企业创业编年史（共记录 %d 项大事记）" % state.chronicle.size(), "自动铭刻创立、自研神作、专利授权、地标置业、战略并购、敲钟上市与时代抉择"))
+		var chr_box: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_SURFACE)
+		_modal_body.add_child(chr_box)
+		var chr_v: VBoxContainer = VBoxContainer.new()
+		chr_v.add_theme_constant_override("separation", 4)
+		chr_box.add_child(chr_v)
+		for ci_r in range(mini(6, state.chronicle.size())):
+			var ce_r: Dictionary = state.chronicle[ci_r]
+			var cr_h: HBoxContainer = HBoxContainer.new()
+			cr_h.add_theme_constant_override("separation", 8)
+			chr_v.add_child(cr_h)
+			var dl_r: Label = UiWidgets.make_label(String(ce_r.get("date", "")), 11, ThemeFactory.COL_MUTED, true)
+			dl_r.custom_minimum_size = Vector2(78, 0)
+			cr_h.add_child(dl_r)
+			cr_h.add_child(UiWidgets.make_badge(String(ce_r.get("tag", "事件")), ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY))
+			var tl_r: Label = UiWidgets.make_label(String(ce_r.get("text", "")), 12, ThemeFactory.COL_TEXT)
+			tl_r.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			tl_r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			cr_h.add_child(tl_r)
 
 	if not state.history.is_empty():
 		var start_i: int = maxi(0, state.history.size() - 6)

@@ -82,6 +82,11 @@ static func get_stock(state: GameState, stock_id: int) -> Dictionary:
 	return {}
 
 
+static func max_position_value_per_stock(state: GameState) -> int:
+	# 单只股票持仓上限随年代扩容（1991≈¥350万 -> 2005≈¥1,020万 -> 2026≈¥2,700万），让股市辅助资本运作而不替代主业
+	return int(round(2000000.0 * EstateSim.era_economy_mult(state.year) / 100000.0)) * 100000
+
+
 static func buy_stock(state: GameState, stock_id: int, shares: int) -> Dictionary:
 	if not is_market_open(state):
 		return {"ok": false, "msg": "沪深证券交易所尚未开市（预计 1990年12月 鸣锣开业），当前仅开放中关村银行信贷。"}
@@ -93,18 +98,28 @@ static func buy_stock(state: GameState, stock_id: int, shares: int) -> Dictionar
 	if not is_stock_listed(state, st):
 		return {"ok": false, "msg": "【%s】尚未挂牌上市（预计 %d年%02d月 IPO）。" % [String(st.get("name", "")), int(st.get("list_year", 1992)), int(st.get("list_month", 1))]}
 	var price: float = float(st.get("price", 10.0))
+	var old_sh: int = int(st.get("held_shares", 0))
+	var pos_cap: int = max_position_value_per_stock(state)
+	var after_val: int = int(round(float(old_sh + shares) * price))
+	if after_val > pos_cap and not bool(st.get("is_player", false)):
+		return {"ok": false, "msg": "证监会单票举牌限制：单只股票市值上限为 %s，当前已接近上限，请分散配置或投资实业！" % ThemeFactory.fmt_compact_money(pos_cap)}
 	var gross: float = price * float(shares)
-	var fee: int = maxi(10, int(round(gross * TRADE_FEE_RATE)))
+	var fee_free: bool = bool(EstateSim.protagonist_perk_info(state.protagonist_id).get("stock_fee_free", false))
+	var fee: int = 0 if fee_free else maxi(10, int(round(gross * TRADE_FEE_RATE)))
 	var total_cost: int = int(round(gross)) + fee
 	if state.cash < total_cost:
 		return {"ok": false, "msg": "买入 %d 股需 ¥%d（含手续费 ¥%d），现金不足。" % [shares, total_cost, fee]}
 	state.cash -= total_cost
-	var old_sh: int = int(st.get("held_shares", 0))
 	var old_avg: float = float(st.get("avg_cost", 0.0))
 	var new_sh: int = old_sh + shares
 	st["avg_cost"] = snappedf(((float(old_sh) * old_avg) + float(total_cost)) / float(new_sh), 0.01)
 	st["held_shares"] = new_sh
 	st["last_buy_turn"] = state.turn_index
+	if int(st.get("bought_this_turn_idx", -99)) == state.turn_index:
+		st["bought_this_turn_shares"] = int(st.get("bought_this_turn_shares", 0)) + shares
+	else:
+		st["bought_this_turn_idx"] = state.turn_index
+		st["bought_this_turn_shares"] = shares
 	return {"ok": true, "msg": "买入【%s】%d 股（均价 ¥%.2f，总付 ¥%d）。" % [String(st["name"]), shares, float(st["avg_cost"]), total_cost]}
 
 
@@ -123,7 +138,8 @@ static func sell_stock(state: GameState, stock_id: int, shares: int) -> Dictiona
 	var price: float = float(st.get("price", 10.0))
 	var avg: float = float(st.get("avg_cost", price))
 	var gross: float = price * float(sell_n)
-	var fee: int = maxi(10, int(round(gross * TRADE_FEE_RATE)))
+	var fee_free: bool = bool(EstateSim.protagonist_perk_info(state.protagonist_id).get("stock_fee_free", false))
+	var fee: int = 0 if fee_free else maxi(10, int(round(gross * TRADE_FEE_RATE)))
 	var net_recv: int = maxi(0, int(round(gross)) - fee)
 	var pnl: int = int(round((price - avg) * float(sell_n))) - fee
 	state.cash += net_recv
@@ -158,14 +174,15 @@ static func take_bank_loan(state: GameState, data: DataLoader, amount: int) -> D
 	var avail: int = max_bank_credit(state, data)
 	if amount > avail:
 		return {"ok": false, "msg": "中关村银行当前最高可授信额度为 ¥%d。" % avail}
+	var loan_rate: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("loan_rate", 0.0065))
 	var old_debt: int = state.debt
 	var old_rate: float = state.debt_monthly_rate
 	state.cash += amount
 	state.debt = old_debt + amount
 	if old_debt > 0 and old_rate > 0.0001:
-		state.debt_monthly_rate = (float(old_debt) * old_rate + float(amount) * 0.0065) / float(state.debt)
+		state.debt_monthly_rate = (float(old_debt) * old_rate + float(amount) * loan_rate) / float(state.debt)
 	else:
-		state.debt_monthly_rate = 0.0065
+		state.debt_monthly_rate = loan_rate
 	return {"ok": true, "msg": "获批中关村银行科技发展贷 ¥%d（新综合月息 %.2f%%），资金已到账。" % [amount, state.debt_monthly_rate * 100.0]}
 
 
@@ -221,13 +238,28 @@ static func execute_ipo(state: GameState, data: DataLoader) -> Dictionary:
 		"is_player": true,
 	})
 	EstateSim.refresh_office_tier(state)
+	state.add_chronicle("敲钟上市", "成功登陆科创板完成 IPO 敲钟（代码 ZGC8888），募集发展资金 %s！" % ThemeFactory.fmt_compact_money(raise_cash))
 	return {"ok": true, "msg": "敲钟上市成功！募集发展资金 ¥%d，公司代码 ZGC8888 正式挂牌！" % raise_cash, "raised": raise_cash}
 
 
 static func boost_sector(state: GameState, category_id: int, delta_boost: float) -> void:
+	# 仅向已上市股票施加板块冲击，避免开市前冻结累积到首月集中爆冲
 	for s in state.stocks:
-		if int(s.get("category_id", -1)) == category_id:
+		if int(s.get("category_id", -1)) == category_id and is_market_open(state) and is_stock_listed(state, s):
 			s["sector_boost"] = clampf(float(s.get("sector_boost", 0.0)) + delta_boost, -0.25, 0.35)
+
+
+static func _macro_stock_cycle_drift(year: int, month: int) -> float:
+	# 还原真实历史宏观牛熊周期：2000-2001 科网泡沫破裂、2008 全球金融危机、2015下/2018 震荡回调
+	if (year == 2000 and month >= 6) or (year == 2001 and month <= 9):
+		return -0.026
+	if year == 2008 and month >= 3 and month <= 11:
+		return -0.032
+	if (year == 2015 and month >= 7) or (year == 2018 and month >= 5 and month <= 10):
+		return -0.018
+	if year in [1992, 1996, 2006, 2007, 2014, 2020]:
+		return 0.008
+	return 0.0
 
 
 static func settle_monthly_stocks(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array) -> void:
@@ -236,51 +268,57 @@ static func settle_monthly_stocks(state: GameState, data: DataLoader, rng: Rando
 	if not is_market_open(state):
 		return
 	var dividend_total: int = 0
+	var macro_drift: float = _macro_stock_cycle_drift(state.year, state.month)
 	for s in state.stocks:
 		if not is_stock_listed(state, s):
 			continue
 		var old_p: float = float(s.get("price", 20.0))
 		s["prev_price"] = old_p
 		var cat_id: int = int(s.get("category_id", 0))
-		var drift: float = 0.008 # 长期科技成长慢牛基调
-		# 时代浪潮对相应赛道的景气拉动
-		if state.year >= 2000 and cat_id == 17:
-			drift += 0.022
-		elif state.year >= 2008 and cat_id == 18:
-			drift += 0.025
+		var drift: float = 0.003 + macro_drift
+		# 时代浪潮温和拉动对应新经济赛道（避免单边暴涨取代主业）
+		if state.year >= 2000 and state.year <= 2012 and cat_id == 17:
+			drift += 0.010
+		elif state.year >= 2008 and state.year <= 2020 and cat_id == 18:
+			drift += 0.012
 		elif state.year >= 2013 and cat_id == 19:
-			drift += 0.024
+			drift += 0.010
 		elif state.year >= 2020 and cat_id == 20:
-			drift += 0.030
+			drift += 0.014
 		elif bool(s.get("is_player", false)):
 			var net_d: int = int(state.last_month_summary.get("net_delta", 0))
-			drift += 0.028 if net_d > 0 else -0.015
+			drift += 0.012 if net_d > 0 else -0.014
 
 		var sec_b: float = float(s.get("sector_boost", 0.0))
-		drift += sec_b * 0.45
-		s["sector_boost"] = sec_b * 0.65 # 景气冲击逐月衰减
+		drift += sec_b * 0.42
+		s["sector_boost"] = sec_b * 0.65
 
 		# 均值回归防止 43 年价格数值爆炸或跌穿地板
 		var lo_b: float = maxf(4.0, float(s.get("low", 6.0)))
-		var hi_b: float = maxf(lo_b * 6.0, float(s.get("high", 260.0)) * (1.0 + float(state.turn_index) / 240.0))
-		if old_p > hi_b * 0.85:
-			drift -= 0.045
-		elif old_p < lo_b * 1.35:
-			drift += 0.04
+		var hi_b: float = maxf(lo_b * 5.0, float(s.get("high", 260.0)) * (1.0 + float(state.turn_index) / 300.0))
+		if old_p > hi_b * 0.82:
+			drift -= 0.042
+		elif old_p < lo_b * 1.30:
+			drift += 0.036
 
-		var chg: float = clampf(drift + rng.randf_range(-0.095, 0.105), -0.18, 0.22)
+		var chg: float = clampf(drift + rng.randf_range(-0.10, 0.10), -0.18, 0.20)
 		var new_p: float = snappedf(clampf(old_p * (1.0 + chg), lo_b, hi_b), 0.01)
+
+		# 每年 12 月向持股满 1 月以上的老股派发 2.5% 年度股息并等比例除权（12月新买股数不计入，不影响老股分红）
+		if state.month == 12 and int(s.get("held_shares", 0)) > 0:
+			var held_n: int = int(s.get("held_shares", 0))
+			var bought_now: int = int(s.get("bought_this_turn_shares", 0)) if int(s.get("bought_this_turn_idx", -99)) == state.turn_index else (held_n if int(s.get("last_buy_turn", -99)) == state.turn_index else 0)
+			var elig_sh: int = maxi(0, held_n - bought_now)
+			if elig_sh > 0:
+				dividend_total += int(round(float(elig_sh) * new_p * 0.025))
+				new_p = snappedf(maxf(lo_b, new_p * 0.975), 0.01)
+
 		s["price"] = new_p
 		var hist: Array = s.get("history", [])
 		hist.append(new_p)
 		if hist.size() > 24:
 			hist.remove_at(0)
 		s["history"] = hist
-
-		# 每年 12 月向持股满 1 月以上的玩家派发 2.5% 年度股息并小幅除权（杜绝 12 月借贷吃息套利）
-		if state.month == 12 and int(s.get("held_shares", 0)) > 0 and int(s.get("last_buy_turn", -99)) < state.turn_index:
-			dividend_total += int(round(float(int(s["held_shares"])) * new_p * 0.025))
-			s["price"] = snappedf(maxf(lo_b, new_p * 0.985), 0.01)
 
 	if dividend_total > 0:
 		state.cash += dividend_total

@@ -30,7 +30,7 @@ static func render(
 	var mgmt_lvl: int = EstateSim.facility_level(state, "mgmt")
 	var fac_b: Dictionary = EstateSim.facility_bonuses(state)
 	var mfac_bar: PanelContainer = PanelContainer.new()
-	mfac_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_PURPLE_SOFT, ThemeFactory.COL_PURPLE.lightened(0.45), 10, 1, 12, 6))
+	mfac_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, Color("#D9B56A"), 10, 1, 12, 6))
 	body.add_child(mfac_bar)
 	var mfhb: HBoxContainer = HBoxContainer.new()
 	mfhb.add_theme_constant_override("separation", 10)
@@ -41,7 +41,7 @@ static func render(
 		int(round(float(fac_b.get("fixed_cost_discount", 0.0)) * 100.0)),
 		int(fac_b.get("affection_bonus", 0)),
 		shield_s,
-	], 12, ThemeFactory.COL_PURPLE, true)
+	], 12, Color("#6B5326"), true)
 	mf_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mfhb.add_child(mf_lbl)
 	var b_mfac: Button = Button.new()
@@ -60,6 +60,26 @@ static func render(
 		UiWidgets.apply_affordability(b_mfac, state.cash, m_cost)
 		b_mfac.pressed.connect(func() -> void: on_notify.call(EstateSim.upgrade_office_facility(state, "mgmt"), "unlock"))
 	mfhb.add_child(b_mfac)
+	if not state.staff.is_empty():
+		var tb_cost: int = NpcEventSim.team_building_cost(state)
+		var b_tb: Button = Button.new()
+		b_tb.text = "全员团建 (%s)" % ThemeFactory.fmt_compact_money(tb_cost)
+		b_tb.custom_minimum_size = Vector2(124, 28)
+		b_tb.tooltip_text = "全员忠诚 +10、默契 +%d（每月限 1 次，替代逐个点开聊天）" % (8 + int(fac_b.get("affection_bonus", 0)))
+		ThemeFactory.style_ghost_button(b_tb, ThemeFactory.COL_GREEN_DARK, 8)
+		UiWidgets.apply_affordability(b_tb, state.cash, tb_cost)
+		b_tb.pressed.connect(func() -> void: on_notify.call(NpcEventSim.team_building_all(state), "fanfare"))
+		mfhb.add_child(b_tb)
+	var b_qv: Button = Button.new()
+	b_qv.text = "访客免打扰：开" if state.quiet_visitors else "访客免打扰：关"
+	b_qv.custom_minimum_size = Vector2(114, 28)
+	b_qv.tooltip_text = "开启后跳过常规外部访客与日常建言弹窗（传奇挖角危机仍会立即弹窗提醒）"
+	ThemeFactory.style_ghost_button(b_qv, ThemeFactory.COL_AMBER_HOVER if state.quiet_visitors else ThemeFactory.COL_MUTED, 8)
+	b_qv.pressed.connect(func() -> void:
+		state.quiet_visitors = not state.quiet_visitors
+		on_notify.call({"ok": true, "msg": "已开启【常规访客免打扰】：仅在核心员工挖角危机时弹窗提醒！" if state.quiet_visitors else "已关闭【常规访客免打扰】，恢复全部职场访客互动。"}, "click")
+	)
+	mfhb.add_child(b_qv)
 
 	var tab_wrap: PanelContainer = PanelContainer.new()
 	tab_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_BORDER_LIGHT, 20, 1, 6, 4))

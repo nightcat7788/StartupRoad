@@ -3,10 +3,11 @@ extends RefCounted
 
 # 30 家中关村 AI 竞争对手自主演化（研发新品 + 动态争地 + 共享品类市占竞争）+ 《中关村商报》月刊编排
 
-# 按真实历史年代分池的产品版本后缀（杜绝 1980s 出现“智算版”等穿越词汇）
+# 按真实历史年代分池的产品版本后缀（杜绝 1980s-2010s 提前出现“智算版/AI Pro”等穿越词汇）
 const EDITION_TAGS_80S_90S: Array = ["标准版", "加强版", "专业版", "汉化版", "普及版", "豪华版"]
 const EDITION_TAGS_00S: Array = ["标准版", "专业版", "企业版", "旗舰版", "网络版", "黄金版"]
-const EDITION_TAGS_MODERN: Array = ["专业版", "旗舰版", "企业版", "云端版", "智算版", "AI Pro"]
+const EDITION_TAGS_10S: Array = ["专业版", "旗舰版", "企业版", "云端版", "移动版", "生态版"]
+const EDITION_TAGS_20S: Array = ["专业版", "旗舰版", "企业版", "云端版", "智算版", "AI Pro"]
 
 
 static func active_rivals(state: GameState) -> Array:
@@ -194,17 +195,24 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 		rp["total_sold"] = int(rp.get("total_sold", 0)) + m_sales
 		var rv_owner: Dictionary = rival_by_id.get(int(rp.get("rival_id", -1)), {})
 		if not rv_owner.is_empty():
-			var margin_rev: int = int(round(float(m_sales * int(rp.get("price", 800))) * 0.26))
-			rv_owner["cash"] = mini(250000000, int(rv_owner.get("cash", 200000)) + margin_rev)
+			var era_s_mult: float = 1.0 + float(maxi(0, state.year - 1984)) * 0.14
+			var margin_rev: int = int(round(float(m_sales * int(rp.get("price", 800))) * 0.36 * era_s_mult))
+			rv_owner["cash"] = mini(650000000, int(rv_owner.get("cash", 200000)) + margin_rev)
 		if age <= 44:
 			kept_prods.append(rp)
 	state.rival_products = kept_prods
 
-	# 2. 已成立活跃公司基础月度经营波动
+	# 2. 已成立活跃公司随年代复利成长与风格分化（中后期头部巨头真实形成亿级压迫感）
+	var era_m: float = EstateSim.era_economy_mult(state.year)
 	for rv in active_rvs:
-		var delta: int = rng.randi_range(-12000, 32000)
-		rv["cash"] = clampi(int(rv.get("cash", 200000)) + delta, 50000, 250000000)
-		if delta > 22000:
+		var cur_c: int = int(rv.get("cash", 200000))
+		var style: String = String(rv.get("style", "稳健型"))
+		var growth_rate: float = 0.0085 if style == "扩张型" else (0.0075 if style == "研发型" else (0.0055 if style == "价格战型" else 0.0065))
+		var compound_gain: int = int(round(float(cur_c) * rng.randf_range(-0.004, growth_rate * 2.1)))
+		var flat_delta: int = int(round(float(rng.randi_range(-10000, 34000)) * era_m))
+		var delta: int = compound_gain + flat_delta
+		rv["cash"] = clampi(cur_c + delta, 80000, 650000000)
+		if delta > int(round(20000.0 * era_m)):
 			rv["reputation"] = mini(99, int(rv.get("reputation", 25)) + 1)
 
 	# 3. 自主新品研发与发布（规模随已成立公司数量自然增长）
@@ -338,19 +346,29 @@ static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: D
 	var active_cnt: int = active_rivals(state).size()
 	if headline.is_empty():
 		var rev: int = int(mkt.get("revenue", 0))
+		# 营收头条阈值随年代经济规模动态抬升，并每 3 月限报一次，避免后期 30 年复读“科技新星”
+		var rev_bar: int = int(round(150000.0 * EstateSim.era_economy_mult(state.year)))
+		var allow_rev_headline: bool = rev >= rev_bar and (state.turn_index % 3 == 0)
 		if state.turn_index == 0:
 			headline = "1984 电子一条街启航：%s 挂牌中关村！" % state.company_name
 			lead_story = "随着国家信息技术浪潮初起，海淀中关村首批 %d 家创业企业相继挂牌。本报将每月追踪新品上市、新地标竣工与时代风云。" % (active_cnt + 1)
-		elif rev >= 150000:
+		elif allow_rev_headline:
 			var star_mgr_name: String = ""
 			for s_m in state.owned_sites:
 				var mgr_d: Dictionary = EstateSim.get_site_manager(state, s_m)
 				if not mgr_d.is_empty():
 					star_mgr_name = String(mgr_d.get("name", ""))
 					break
-			headline = "%s 单月大卖 %s，领跑中关村核心商圈" % [state.company_name, ThemeFactory.fmt_compact_money(rev)]
+			var stage_tag: String = "科技巨头" if (state.ipo_completed or state.year >= 2002) else ("行业龙头" if state.year >= 1993 else "科技新星")
+			var h_idx: int = (state.turn_index / 3) % 3
+			if h_idx == 0:
+				headline = "%s 单月大卖 %s，领跑中关村核心商圈" % [state.company_name, ThemeFactory.fmt_compact_money(rev)]
+			elif h_idx == 1:
+				headline = "产销两旺！%s 月度营收冲上 %s 刷新纪录" % [state.company_name, ThemeFactory.fmt_compact_money(rev)]
+			else:
+				headline = "%s 稳居渠道前列，单月交付 %d 台创佳绩" % [state.company_name, int(mkt.get("units", 0))]
 			var mgr_quote: String = " 门店王牌店长 %s 笑道：“海淀客流一波接一波，咱货架都快不够摆了！”" % star_mgr_name if not star_mgr_name.is_empty() else ""
-			lead_story = "据本报渠道监测，%s 本月共交付 %d 台/套产品，行业声望攀升至 %d，成为中关村最受瞩目的科技新星。%s" % [state.company_name, int(mkt.get("units", 0)), state.reputation, mgr_quote]
+			lead_story = "据本报渠道监测，%s 本月共交付 %d 台/套产品，行业声望达 %d，稳居海淀备受瞩目的%s阵营。%s" % [state.company_name, int(mkt.get("units", 0)), state.reputation, stage_tag, mgr_quote]
 		elif not featured_site.is_empty():
 			var rv_nm_s: String = String(featured_site.get("rival_name", "头部友商"))
 			var ceo_s: String = _ceo_name_for_company(state, rv_nm_s)
@@ -501,7 +519,7 @@ static func _create_rival_product(
 	var cat_name: String = String(cat.get("name", "科技系统"))
 	var clean_cat: String = cat_name.split("/")[0].strip_edges().left(4)
 	var ver_num: int = 1 + (state.turn_index / 48) + rng.randi_range(0, 1)
-	var tag_pool: Array = EDITION_TAGS_80S_90S if state.year < 2000 else (EDITION_TAGS_00S if state.year < 2010 else EDITION_TAGS_MODERN)
+	var tag_pool: Array = EDITION_TAGS_80S_90S if state.year < 2000 else (EDITION_TAGS_00S if state.year < 2010 else (EDITION_TAGS_10S if state.year < 2018 else EDITION_TAGS_20S))
 	var tag_idx: int = rng.randi_range(0, tag_pool.size() - 1)
 	var existing_names: Dictionary = {}
 	for ep in state.rival_products:

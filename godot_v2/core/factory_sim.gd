@@ -17,11 +17,25 @@ const OEM_TEMPLATES_90S: Array = [
 	{"name": "高速通讯 Modem 调制器代工", "cat": 12, "units": 180, "fee": 140},
 ]
 
-const OEM_TEMPLATES_MODERN: Array = [
-	{"name": "17寸液晶显示模组精密装配", "cat": 7, "units": 260, "fee": 185},
-	{"name": "国产智能手机主板 SMT 贴片", "cat": 18, "units": 320, "fee": 210},
-	{"name": "NVMe 固态硬盘封装测试线", "cat": 8, "units": 280, "fee": 175},
-	{"name": "AI 算力加速卡散热与板卡代工", "cat": 20, "units": 240, "fee": 320},
+const OEM_TEMPLATES_00S: Array = [
+	{"name": "17寸液晶显示模组精密装配", "cat": 7, "units": 240, "fee": 280},
+	{"name": "DVD/刻录光驱高速主轴装配", "cat": 13, "units": 260, "fee": 240},
+	{"name": "企业级宽带路由与网卡主板贴片", "cat": 10, "units": 220, "fee": 310},
+	{"name": "轻薄笔记本主板精密 SMT 产线", "cat": 15, "units": 200, "fee": 360},
+]
+
+const OEM_TEMPLATES_10S: Array = [
+	{"name": "国产智能手机主板 SMT 精密贴片", "cat": 18, "units": 300, "fee": 460},
+	{"name": "高速 SATA/NVMe 固态硬盘封测线", "cat": 13, "units": 280, "fee": 420},
+	{"name": "数据中心云服务器机箱背板集成", "cat": 15, "units": 240, "fee": 540},
+	{"name": "智能穿戴与无线蓝牙模组组装", "cat": 7, "units": 320, "fee": 380},
+]
+
+const OEM_TEMPLATES_20S: Array = [
+	{"name": "国产旗舰手机整机精密总装线", "cat": 18, "units": 320, "fee": 680},
+	{"name": "AI 算力加速卡液冷散热与板卡代工", "cat": 20, "units": 240, "fee": 980},
+	{"name": "自主架构国产服务器主板测试线", "cat": 16, "units": 260, "fee": 820},
+	{"name": "企业级 PCIe 5.0 固态存储封装线", "cat": 13, "units": 280, "fee": 720},
 ]
 
 
@@ -31,7 +45,15 @@ static func available_capacity(state: GameState) -> int:
 
 static func spawn_monthly_oem_contracts(state: GameState, _data: DataLoader, rng: RandomNumberGenerator) -> void:
 	state.oem_contracts.clear()
-	var pool: Array = OEM_TEMPLATES_80S if state.year < 1993 else (OEM_TEMPLATES_90S if state.year < 2005 else OEM_TEMPLATES_MODERN)
+	var pool: Array = OEM_TEMPLATES_80S
+	if state.year >= 2018:
+		pool = OEM_TEMPLATES_20S
+	elif state.year >= 2009:
+		pool = OEM_TEMPLATES_10S
+	elif state.year >= 2000:
+		pool = OEM_TEMPLATES_00S
+	elif state.year >= 1993:
+		pool = OEM_TEMPLATES_90S
 	var used_idx: Dictionary = {}
 	var target_n: int = mini(3, pool.size())
 	var attempts: int = 0
@@ -95,6 +117,32 @@ static func accept_oem_contract(state: GameState, contract_id: int) -> Dictionar
 			"profit": profit,
 		}
 	return {"ok": false, "msg": "该代工委托已被其他厂商接走。"}
+
+
+static func accept_best_oem_fill(state: GameState) -> Dictionary:
+	var total_cap: int = EstateSim.total_factory_capacity(state)
+	if total_cap <= 0:
+		return {"ok": false, "msg": "请先在【地图】租建【生产工厂】！"}
+	var lab_info: Dictionary = TalentSim.room_power(state, "lab")
+	if int(lab_info.get("count", 0)) <= 0:
+		return {"ok": false, "msg": "硬件 OEM 代工至少需要 1 名研发技术人员把关品控。"}
+	var sorted_c: Array = state.oem_contracts.duplicate()
+	sorted_c.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ra: float = float(int(a.get("total_profit", 0))) / maxf(1.0, float(int(a.get("units", 100))))
+		var rb: float = float(int(b.get("total_profit", 0))) / maxf(1.0, float(int(b.get("units", 100))))
+		return ra > rb
+	)
+	var done_n: int = 0
+	var total_p: int = 0
+	for c in sorted_c:
+		if available_capacity(state) >= int(c.get("units", 100)):
+			var res: Dictionary = accept_oem_contract(state, int(c.get("id", -1)))
+			if bool(res.get("ok", false)):
+				done_n += 1
+				total_p += int(res.get("profit", 0))
+	if done_n <= 0:
+		return {"ok": false, "msg": "本月工厂空闲产能（剩 %d 台）已不足以承接剩余 OEM 委托。" % available_capacity(state)}
+	return {"ok": true, "msg": "一键排满产线：已承接 %d 笔高利 OEM 代工，合计净赚 ¥%d！" % [done_n, total_p], "profit": total_p}
 
 
 static func produce_own_hardware(state: GameState, prod_id: int, qty: int) -> Dictionary:
