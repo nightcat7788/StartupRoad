@@ -783,13 +783,27 @@ static func early_release_project(
 		_ensure_priority_project(state)
 		var evs: Array = []
 		var launched: Dictionary = _launch_finished_project(state, data, proj, avg_tech, lab_count, eff_rng, evs, true)
-		var msg_s: String = "【%s】已提前抢发上市！评分 %d 分（隐患 %d%%，后续可发补丁根治），初始铺货 %d 套！" % [
+		var l_stk: int = int(launched["stock"])
+		var l_uc: int = int(launched.get("unit_cost", 0))
+		var l_val: int = int(launched.get("init_stock_cost", l_stk * l_uc))
+		var msg_s: String = "【%s】已提前抢发上市！评分 %d 分（隐患 %d%%，后续可发补丁根治），首批铺货 %d 套（单位成本 ¥%d · 计入库存货值 %s，已由研发立项经费承担）！" % [
 			String(launched["name"]),
 			int(launched["weighted_score"]),
 			int(launched.get("bug_risk", 0)),
-			int(launched["stock"]),
+			l_stk,
+			l_uc,
+			ThemeFactory.fmt_compact_money(l_val),
 		]
-		return {"ok": true, "msg": msg_s, "product": launched, "events": evs}
+		return {
+			"ok": true,
+			"msg": msg_s,
+			"product": launched,
+			"events": evs,
+			"init_stock": l_stk,
+			"unit_cost": l_uc,
+			"init_stock_cost": l_val,
+			"cost_bearer": "研发立项经费承担",
+		}
 	return {"ok": false, "msg": "未找到该在研项目。"}
 
 
@@ -1080,6 +1094,9 @@ static func _launch_finished_project(
 	var lead_txt: String = "（主程 %s 领衔）" % String(launched.get("lead_name", "")) if not String(launched.get("lead_name", "")).is_empty() else ""
 	var bug_note: String = " 残留隐患 %d%%（建议发补丁修复）。" % int(launched.get("bug_risk", 0)) if int(launched.get("bug_risk", 0)) >= 18 else ""
 	var media_note: String = " %s「%s」" % [String(launched.get("media_rating", "")), String(launched.get("media_review", ""))]
+	var init_stk_n: int = int(launched.get("init_stock", launched.get("stock", 0)))
+	var init_uc_n: int = int(launched.get("unit_cost", 0))
+	var init_val_n: int = int(launched.get("init_stock_cost", init_stk_n * init_uc_n))
 	events.append({
 		"type": "research_completed",
 		"room": "lab",
@@ -1091,12 +1108,18 @@ static func _launch_finished_project(
 		"weighted_score": int(launched["weighted_score"]),
 		"early_ship": early_ship,
 		"retired_old_names": retired_old_names.duplicate(),
-		"text": "【%s】%s正式上市！三维加权评分 %d 分（初始铺货 %d 套，零售价 ¥%d）。%s%s%s%s" % [
+		"init_stock": init_stk_n,
+		"unit_cost": init_uc_n,
+		"init_stock_cost": init_val_n,
+		"cost_bearer": "研发立项经费承担",
+		"text": "【%s】%s正式上市！三维加权评分 %d 分（零售价 ¥%d；首批试产铺货 %d 套，单位成本 ¥%d，计入库存货值 %s，已由研发立项经费承担）。%s%s%s%s" % [
 			String(launched["name"]),
 			lead_txt,
 			int(launched["weighted_score"]),
-			int(launched["stock"]),
 			int(launched["sell_price"]),
+			init_stk_n,
+			init_uc_n,
+			ThemeFactory.fmt_compact_money(init_val_n),
 			wave_note,
 			ret_note,
 			bug_note,
@@ -1290,6 +1313,9 @@ static func _finalize_product(
 		"base_price": sell_price,
 		"sell_price": sell_price,
 		"stock": init_stock,
+		"init_stock": init_stock,
+		"init_stock_cost": init_stock * unit_cost,
+		"stock_cost": init_stock * unit_cost,
 		"age_months": 0,
 		"total_sold": 0,
 		"total_revenue": 0,
@@ -1369,7 +1395,8 @@ static func restock_own_product(state: GameState, prod_id: int, qty: int) -> Dic
 				state.outsource_used_this_month += eff_qty
 			elif is_hw and fcap > 0:
 				state.factory_used_this_month += eff_qty
-			p["stock"] = int(p.get("stock", 0)) + eff_qty
+			GameState.add_stock_with_cost(p, false, eff_qty, cost)
+			state.record_ledger("inventory_purchase", cost)
 			var extra_tip: String = "（自有工厂降本 -%d%%）" % int(round((1.0 - mult) * 100.0)) if (is_hw and fcap > 0) else ("（外协加价 +20%% 且单批上限 %d，建工厂更省钱）" % out_bcap if (is_hw and fcap <= 0) else "")
 			return {"ok": true, "msg": "【%s】补货 %d 套（单价 ¥%d，总成本 ¥%d）%s，当前库存 %d。" % [String(p["name"]), eff_qty, unit_c, cost, extra_tip, int(p["stock"])], "cost": cost}
 	return {"ok": false, "msg": "未找到该自研产品。"}
@@ -1458,6 +1485,7 @@ static func license_out_product_patent(state: GameState, data: DataLoader, prod_
 		p["patent_income_total"] = int(p.get("patent_income_total", 0)) + upfront
 		state.cash += upfront
 		state.total_revenue += upfront
+		state.record_ledger("other_operating_rev", upfront)
 		state.reputation = mini(100, state.reputation + 3)
 		RivalrySim.adjust_rival_relation(state, rvid, 15)
 		best_rv["reputation"] = mini(99, int(best_rv.get("reputation", 25)) + 2)
@@ -1505,6 +1533,7 @@ static func settle_monthly_patent_royalties(state: GameState, events: Array) -> 
 	if total_paid > 0:
 		state.cash += total_paid
 		state.total_revenue += total_paid
+		state.record_ledger("other_operating_rev", total_paid)
 		events.append({
 			"type": "patent_royalty",
 			"room": "lab",

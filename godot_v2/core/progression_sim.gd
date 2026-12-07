@@ -149,6 +149,7 @@ static func apply_era_choice(state: GameState, choice_idx: int) -> Dictionary:
 		var old_r_b: float = state.debt_monthly_rate
 		state.cash += c_delta + bridge_debt
 		state.debt = old_d_b + bridge_debt
+		state.record_ledger("financing_in", bridge_debt)
 		if old_d_b > 0 and old_r_b > 0.0001:
 			state.debt_monthly_rate = (float(old_d_b) * old_r_b + float(bridge_debt) * 0.008) / float(state.debt)
 		else:
@@ -178,6 +179,8 @@ static func apply_era_choice(state: GameState, choice_idx: int) -> Dictionary:
 		var old_r_e: float = state.debt_monthly_rate
 		var ed_rate: float = float(ch.get("debt_rate", 0.0045))
 		state.debt = old_d_e + add_ed
+		if c_delta > 0:
+			state.record_ledger("financing_in", mini(c_delta, add_ed))
 		if old_d_e > 0 and old_r_e > 0.0001:
 			state.debt_monthly_rate = (float(old_d_e) * old_r_e + float(add_ed) * ed_rate) / float(state.debt)
 		else:

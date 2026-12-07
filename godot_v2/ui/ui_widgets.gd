@@ -332,10 +332,12 @@ class CashflowChart extends Control:
 		var max_v: float = 10000.0
 		var min_v: float = 0.0
 		for rec in slice:
-			max_v = maxf(max_v, float(int(rec.get("revenue", 0))))
+			var r_bar: float = float(maxi(int(rec.get("revenue", 0)), int(rec.get("sales_revenue", 0))))
+			var d_line: float = float(int(rec.get("month_cash_delta", rec.get("net_delta", 0))))
+			max_v = maxf(max_v, r_bar)
 			max_v = maxf(max_v, float(int(rec.get("fixed_cost", 0))))
-			max_v = maxf(max_v, float(int(rec.get("net_delta", 0))))
-			min_v = minf(min_v, float(int(rec.get("net_delta", 0))))
+			max_v = maxf(max_v, d_line)
+			min_v = minf(min_v, d_line)
 		# 全尺度动态整洁商业刻度（从 ¥1万 到 ¥100亿 自动适配 1/2/5 整洁步长）
 		var raw_span: float = maxf(10000.0, max_v * 1.15)
 		var mag: float = pow(10.0, floorf(log(raw_span) / log(10.0)))
@@ -367,7 +369,7 @@ class CashflowChart extends Control:
 		draw_rect(Rect2(pad_l + 82, 8, 10, 10), Color("#D9A396"), true)
 		draw_string(font, Vector2(pad_l + 97, 17), "固定支出", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_TEXT_SUB)
 		draw_line(Vector2(pad_l + 168, 13), Vector2(pad_l + 186, 13), ThemeFactory.COL_PRIMARY, 2.4)
-		draw_string(font, Vector2(pad_l + 192, 17), "净变动折线（含里程碑/理财，负值标红）", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_TEXT_SUB)
+		draw_string(font, Vector2(pad_l + 192, 17), "整月现金净变动（含手动进货/融资，负值标红）", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_TEXT_SUB)
 
 		var n: int = slice.size()
 		var eff_slots: int = maxi(4, n)
@@ -380,9 +382,10 @@ class CashflowChart extends Control:
 		for i in range(n):
 			var rec: Dictionary = slice[i]
 			var cx: float = offset_x + step * (float(i) + 0.5)
-			var rev_y: float = pad_t + plot_h * ((max_v - float(int(rec.get("revenue", 0)))) / span)
+			var rev_val: float = float(maxi(int(rec.get("revenue", 0)), int(rec.get("sales_revenue", 0))))
+			var rev_y: float = pad_t + plot_h * ((max_v - rev_val) / span)
 			var exp_y: float = pad_t + plot_h * ((max_v - float(int(rec.get("fixed_cost", 0)))) / span)
-			var net_v: float = float(int(rec.get("net_delta", 0)))
+			var net_v: float = float(int(rec.get("month_cash_delta", rec.get("net_delta", 0))))
 			var net_y: float = pad_t + plot_h * ((max_v - net_v) / span)
 
 			draw_rect(Rect2(cx - bar_w - 2.0, rev_y, bar_w, maxf(2.0, zero_y - rev_y)), ThemeFactory.COL_GREEN, true)

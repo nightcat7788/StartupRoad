@@ -185,6 +185,7 @@ static func take_bank_loan(state: GameState, data: DataLoader, amount: int) -> D
 	var old_rate: float = state.debt_monthly_rate
 	state.cash += amount
 	state.debt = old_debt + amount
+	state.record_ledger("financing_in", amount)
 	if old_debt > 0 and old_rate > 0.0001:
 		state.debt_monthly_rate = (float(old_debt) * old_rate + float(amount) * loan_rate) / float(state.debt)
 	else:
@@ -223,11 +224,14 @@ static func execute_ipo(state: GameState, data: DataLoader) -> Dictionary:
 	var raise_cap: int = maxi(25000000, int(round(12000000.0 * EstateSim.era_economy_mult(state.year))))
 	var raise_cash: int = clampi(int(round(float(nw) * 0.42)), 1500000, raise_cap)
 	state.cash += raise_cash
+	state.record_ledger("financing_in", raise_cash)
 	state.ipo_completed = true
 	state.ipo_valuation = nw * 3
 	state.reputation = mini(100, state.reputation + 15)
 	# 在科创股市正式挂牌本公司股票（第 21 只）
 	var ipo_price: float = snappedf(clampf(float(nw) / maxf(60000.0, 45000.0 * EstateSim.era_ops_mult(state.year)), 28.0, 260.0), 0.01)
+	var founder_shares: int = 10000
+	var founder_equity_val: int = int(round(float(founder_shares) * ipo_price))
 	state.stocks.insert(0, {
 		"id": 999,
 		"code": "ZGC8888",
@@ -238,15 +242,31 @@ static func execute_ipo(state: GameState, data: DataLoader) -> Dictionary:
 		"high": ipo_price * 2.5,
 		"low": ipo_price * 0.4,
 		"history": [ipo_price, ipo_price, ipo_price, ipo_price],
-		"held_shares": 10000,
+		"held_shares": founder_shares,
 		"avg_cost": ipo_price,
 		"last_buy_turn": state.turn_index,
 		"sector_boost": 0.04,
 		"is_player": true,
 	})
 	EstateSim.refresh_office_tier(state)
-	state.add_chronicle("敲钟上市", "成功登陆科创板完成 IPO 敲钟（代码 ZGC8888），募集发展资金 %s！" % ThemeFactory.fmt_compact_money(raise_cash))
-	return {"ok": true, "msg": "敲钟上市成功！募集发展资金 ¥%d，公司代码 ZGC8888 正式挂牌！" % raise_cash, "raised": raise_cash}
+	state.add_chronicle("敲钟上市", "成功登陆科创板（ZGC8888）：公司到账募资现金 %s，创始人获授 %d 股（账面市值 %s）！" % [
+		ThemeFactory.fmt_compact_money(raise_cash),
+		founder_shares,
+		ThemeFactory.fmt_compact_money(founder_equity_val),
+	])
+	return {
+		"ok": true,
+		"msg": "敲钟上市成功（ZGC8888）！公司到账募集现金 %s（可用于经营与补货）；创始人获授 %d 股（发行价 ¥%.2f · 账面市值 %s，计入净资产但不可直接用于补货）！" % [
+			ThemeFactory.fmt_compact_money(raise_cash),
+			founder_shares,
+			ipo_price,
+			ThemeFactory.fmt_compact_money(founder_equity_val),
+		],
+		"raised": raise_cash,
+		"founder_shares": founder_shares,
+		"ipo_price": ipo_price,
+		"founder_equity_val": founder_equity_val,
+	}
 
 
 static func boost_sector(state: GameState, category_id: int, delta_boost: float) -> void:

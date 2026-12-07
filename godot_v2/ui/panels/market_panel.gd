@@ -235,6 +235,42 @@ static func _render_my_shelf(
 	)
 	bflow.add_child(b_auto_r)
 
+	# P2-1：仅在存在会改变计划的托管例外（挤占研发立项资金 / 临期积货）时展示轻提示与一键动作，普通月份零打扰
+	var restock_excs: Array = MarketSim.auto_restock_exceptions(state, data)
+	if not restock_excs.is_empty():
+		var ex_box: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_AMBER_SOFT)
+		body.add_child(ex_box)
+		var ex_v: VBoxContainer = VBoxContainer.new()
+		ex_v.add_theme_constant_override("separation", 6)
+		ex_box.add_child(ex_v)
+		for ei in range(mini(2, restock_excs.size())):
+			var ex_d: Dictionary = restock_excs[ei]
+			var ex_h: HBoxContainer = HBoxContainer.new()
+			ex_h.add_theme_constant_override("separation", 10)
+			ex_v.add_child(ex_h)
+			var ex_lbl: Label = UiWidgets.make_label("⚠ %s：%s" % [String(ex_d.get("title", "托管提醒")), String(ex_d.get("text", ""))], 11, ThemeFactory.COL_AMBER_HOVER, true)
+			ex_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			ex_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			ex_h.add_child(ex_lbl)
+			if String(ex_d.get("kind", "")) == "rd_budget_conflict":
+				var b_pause_a: Button = Button.new()
+				b_pause_a.text = "暂停自动补货"
+				b_pause_a.custom_minimum_size = Vector2(106, 26)
+				ThemeFactory.style_role_button(b_pause_a, "secondary", 7)
+				b_pause_a.pressed.connect(func() -> void:
+					state.auto_restock_enabled = false
+					on_notify.call({"ok": true, "msg": "已暂停自动补货，保留现金优先用于研发立项。"}, "click")
+				)
+				ex_h.add_child(b_pause_a)
+			elif String(ex_d.get("kind", "")) == "expiring_overstock":
+				var ex_pid: int = int(ex_d.get("pid", -1))
+				var b_clr_e: Button = Button.new()
+				b_clr_e.text = "65折清仓"
+				b_clr_e.custom_minimum_size = Vector2(88, 26)
+				ThemeFactory.style_ghost_button(b_clr_e, ThemeFactory.COL_RED_DARK, 7)
+				b_clr_e.pressed.connect(func() -> void: on_notify.call(MarketSim.clearance_liquidate_agency(state, ex_pid), "cash"))
+				ex_h.add_child(b_clr_e)
+
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 12)

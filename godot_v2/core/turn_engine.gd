@@ -65,6 +65,7 @@ static func create_new_game(
 	init_rng.seed = seed_val + 909
 	NpcEventSim.refresh_generic_candidates(st, init_rng)
 	FactorySim.spawn_monthly_oem_contracts(st, data, init_rng)
+	st.reset_month_ledger()
 	st.add_chronicle("创业启航", "以【%s】身世创立%s，正式踏入 1984 中关村电子一条街！" % [st.protagonist_title, st.company_name])
 	return st
 
@@ -78,6 +79,7 @@ static func repay_debt(state: GameState, amount: int) -> Dictionary:
 	var was_debt: int = state.debt
 	state.cash -= pay
 	state.debt -= pay
+	state.record_ledger("financing_out", pay)
 	var rep_note: String = ""
 	if state.debt == 0:
 		state.debt_monthly_rate = 0.0
@@ -112,6 +114,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	if property_rev > 0:
 		state.cash += property_rev
 		state.total_revenue += property_rev
+		state.record_ledger("other_operating_rev", property_rev)
 		events.append({
 			"type": "property_rent_income",
 			"room": "finance",
@@ -343,6 +346,21 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 
 	var net_delta: int = state.cash - cash_before
 	state.total_profit += net_delta
+	# 统一整月分类账：期初现金 = 上次月结后现金，同月涵盖推进前手动交易与推进中自动结算（原 net_delta 保持不变以兼容股价与既有玩法）
+	var cash_open: int = state.month_cash_open
+	var month_cash_delta: int = state.cash - cash_open
+	var led: Dictionary = state.month_ledger if not state.month_ledger.is_empty() else GameState.new_month_ledger()
+	var sales_rev: int = int(led.get("sales_revenue", 0))
+	var sales_cogs: int = int(led.get("sales_cogs", 0))
+	var gross_profit: int = sales_rev - sales_cogs
+	var other_op_rev: int = int(led.get("other_operating_rev", 0))
+	var inv_buy: int = int(led.get("inventory_purchase", 0))
+	var inv_cost_end: int = state.total_inventory_cost()
+	var fin_in: int = int(led.get("financing_in", 0))
+	var fin_out: int = int(led.get("financing_out", 0))
+	var fin_net: int = fin_in - fin_out
+	var other_cash_net: int = month_cash_delta - (sales_rev + other_op_rev - fixed_cost - inv_buy + fin_net)
+
 	var bk_ops_m: float = EstateSim.era_ops_mult(state.year)
 	var bk_cash_bar: int = -int(round(200000.0 * bk_ops_m / 10000.0)) * 10000
 	var bk_liq_bar: int = -int(round(100000.0 * bk_ops_m / 10000.0)) * 10000
@@ -354,6 +372,19 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 			"title": "资金链断裂",
 			"text": "公司流动资金严重资不抵债（现金跌破 −%s 且股票可变现市值无法覆盖缺口），中关村创业遗憾告终。" % ThemeFactory.fmt_compact_money(-bk_cash_bar),
 		})
+
+	state.last_turn_breakdown["cash_open"] = cash_open
+	state.last_turn_breakdown["month_cash_delta"] = month_cash_delta
+	state.last_turn_breakdown["sales_revenue"] = sales_rev
+	state.last_turn_breakdown["sales_cogs"] = sales_cogs
+	state.last_turn_breakdown["gross_profit"] = gross_profit
+	state.last_turn_breakdown["other_operating_rev"] = other_op_rev
+	state.last_turn_breakdown["inventory_purchase"] = inv_buy
+	state.last_turn_breakdown["inventory_cost_end"] = inv_cost_end
+	state.last_turn_breakdown["financing_in"] = fin_in
+	state.last_turn_breakdown["financing_out"] = fin_out
+	state.last_turn_breakdown["financing_net"] = fin_net
+	state.last_turn_breakdown["other_cash_net"] = other_cash_net
 
 	var summary: Dictionary = {
 		"date": state.date_string(),
@@ -367,6 +398,18 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		"interest": interest + shield_cost,
 		"fixed_cost": fixed_cost,
 		"net_delta": net_delta,
+		"cash_open": cash_open,
+		"month_cash_delta": month_cash_delta,
+		"sales_revenue": sales_rev,
+		"sales_cogs": sales_cogs,
+		"gross_profit": gross_profit,
+		"other_operating_rev": other_op_rev,
+		"inventory_purchase": inv_buy,
+		"inventory_cost_end": inv_cost_end,
+		"financing_in": fin_in,
+		"financing_out": fin_out,
+		"financing_net": fin_net,
+		"other_cash_net": other_cash_net,
 		"cash_end": state.cash,
 		"debt_end": state.debt,
 		"reputation": state.reputation,
@@ -376,5 +419,6 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	state.history.append(summary)
 	if state.history.size() > 120:
 		state.history.remove_at(0)
+	state.reset_month_ledger()
 	RivalAiSim.publish_monthly_newspaper(state, data, mkt, events)
 	return events

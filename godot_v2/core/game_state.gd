@@ -104,6 +104,91 @@ var last_turn_breakdown: Dictionary = {}
 var active_patent_royalties: Array = []
 var chronicle: Array = []
 var last_expo_turn: int = -99
+# v2.6.2 统一月账：期初现金（上次结算后）与本月实时分类账（覆盖推进前手动 + 推进中自动交易）
+var month_cash_open: int = 100000
+var month_ledger: Dictionary = {}
+
+
+static func new_month_ledger() -> Dictionary:
+	return {
+		"sales_revenue": 0,
+		"sales_cogs": 0,
+		"other_operating_rev": 0,
+		"inventory_purchase": 0,
+		"financing_in": 0,
+		"financing_out": 0,
+	}
+
+
+func reset_month_ledger() -> void:
+	month_cash_open = cash
+	month_ledger = new_month_ledger()
+
+
+func record_ledger(bucket: String, amount: int) -> void:
+	if amount == 0:
+		return
+	if month_ledger.is_empty():
+		month_ledger = new_month_ledger()
+	month_ledger[bucket] = int(month_ledger.get(bucket, 0)) + amount
+
+
+static func item_stock_cost(item: Dictionary, is_agency: bool) -> int:
+	if item.has("stock_cost"):
+		return maxi(0, int(item["stock_cost"]))
+	var qty: int = maxi(0, int(item.get("stock", 0)))
+	var unit_c: int = maxi(0, int(item.get("cost_price" if is_agency else "unit_cost", 0)))
+	return qty * unit_c
+
+
+static func add_stock_with_cost(item: Dictionary, is_agency: bool, qty: int, paid_cost: int) -> void:
+	var add_q: int = maxi(0, qty)
+	var cur_q: int = maxi(0, int(item.get("stock", 0)))
+	var cur_c: int = item_stock_cost(item, is_agency)
+	item["stock"] = cur_q + add_q
+	item["stock_cost"] = maxi(0, cur_c + maxi(0, paid_cost))
+
+
+static func consume_stock_cost(item: Dictionary, is_agency: bool, qty: int) -> int:
+	var cur_q: int = maxi(0, int(item.get("stock", 0)))
+	var cur_c: int = item_stock_cost(item, is_agency)
+	var take: int = mini(cur_q, maxi(0, qty))
+	if take <= 0:
+		return 0
+	var cogs: int = cur_c if take >= cur_q else int(round(float(cur_c) * float(take) / float(cur_q)))
+	cogs = clampi(cogs, 0, cur_c)
+	item["stock"] = cur_q - take
+	item["stock_cost"] = cur_c - cogs
+	return cogs
+
+
+func total_inventory_cost() -> int:
+	var tot: int = 0
+	for ag in agencies:
+		tot += item_stock_cost(ag, true)
+	for p in own_products:
+		tot += item_stock_cost(p, false)
+	return tot
+
+
+func asset_breakdown(data: DataLoader) -> Dictionary:
+	var stock_v: int = stock_portfolio_value()
+	var estate_v: int = 0
+	for s in owned_sites:
+		var m_s: String = String(s.get("mode", "rent"))
+		if m_s == "owned" or m_s == "land_only":
+			var lm: Dictionary = data.landmarks_by_id.get(int(s.get("landmark_id", -1)), {}) if data != null else {}
+			estate_v += EstateSim.site_market_value(lm, m_s, year)
+	var inv_v: int = total_inventory_cost()
+	var nw: int = cash - debt + stock_v + estate_v + inv_v
+	return {
+		"cash": cash,
+		"debt": debt,
+		"stock_value": stock_v,
+		"estate_value": estate_v,
+		"inventory_cost": inv_v,
+		"net_worth": nw,
+	}
 
 
 func add_chronicle(tag: String, text: String) -> void:
@@ -159,10 +244,7 @@ func net_worth(data: DataLoader) -> int:
 		if m_s == "owned" or m_s == "land_only":
 			var lm: Dictionary = data.landmarks_by_id.get(int(s.get("landmark_id", -1)), {})
 			val += EstateSim.site_market_value(lm, m_s, year)
-	for ag in agencies:
-		val += int(ag.get("stock", 0)) * int(ag.get("cost_price", 0))
-	for p in own_products:
-		val += int(p.get("stock", 0)) * int(p.get("unit_cost", 0))
+	val += total_inventory_cost()
 	return val
 
 
@@ -254,6 +336,8 @@ func to_dict() -> Dictionary:
 		"active_patent_royalties": active_patent_royalties.duplicate(true),
 		"chronicle": chronicle.duplicate(true),
 		"last_expo_turn": last_expo_turn,
+		"month_cash_open": month_cash_open,
+		"month_ledger": month_ledger.duplicate(true),
 	}
 
 
@@ -372,6 +456,9 @@ static func from_dict(d: Dictionary) -> GameState:
 	var chr_raw: Variant = d.get("chronicle", [])
 	st.chronicle = (chr_raw as Array).duplicate(true) if chr_raw is Array else []
 	st.last_expo_turn = int(d.get("last_expo_turn", -99))
+	st.month_cash_open = int(d.get("month_cash_open", st.cash))
+	var ml_raw: Variant = d.get("month_ledger", {})
+	st.month_ledger = (ml_raw as Dictionary).duplicate(true) if (ml_raw is Dictionary and not (ml_raw as Dictionary).is_empty()) else new_month_ledger()
 	return st
 
 

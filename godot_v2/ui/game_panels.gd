@@ -1632,7 +1632,66 @@ func _render_report_panel() -> void:
 			rb.pressed.connect(func() -> void: _notify(TurnEngine.repay_debt(state, pv)))
 			dhb.add_child(rb)
 
-	_modal_body.add_child(UiWidgets.make_section_header("近 12 个月经营现金流趋势图", "绿色柱 = 月度营收 · 浅红柱 = 固定支出 · 墨绿折线 = 净变动"))
+	_modal_body.add_child(UiWidgets.make_section_header("近 12 个月经营现金流趋势图", "绿色柱 = 销售与经营收入 · 浅红柱 = 固定支出 · 墨绿折线 = 整月现金净变动"))
+	# 统一月账四项核心指标（销售毛利 / 整月现金增减 / 期末现金 / 期末库存成本）+ 资产来源与融资单列
+	var ab_r: Dictionary = state.asset_breakdown(data)
+	var sum_r: Dictionary = state.last_month_summary
+	if not sum_r.is_empty():
+		var led_row: HBoxContainer = HBoxContainer.new()
+		led_row.add_theme_constant_override("separation", 10)
+		_modal_body.add_child(led_row)
+		var gp_v: int = int(sum_r.get("gross_profit", int(sum_r.get("sales_revenue", 0)) - int(sum_r.get("sales_cogs", 0))))
+		var mcd_v: int = int(sum_r.get("month_cash_delta", sum_r.get("net_delta", 0)))
+		var inv_end_v: int = int(sum_r.get("inventory_cost_end", int(ab_r.get("inventory_cost", 0))))
+		var fin_in_v: int = int(sum_r.get("financing_in", 0))
+		var fin_out_v: int = int(sum_r.get("financing_out", 0))
+		var gp_tile: PanelContainer = UiWidgets.make_kpi_tile("上月销售毛利", ("%s%s" % ["+" if gp_v >= 0 else "", ThemeFactory.fmt_compact_money(gp_v)]), ThemeFactory.COL_GREEN_DARK if gp_v >= 0 else ThemeFactory.COL_RED_DARK)
+		gp_tile.tooltip_text = "销售收入 %s − 销货成本 %s（采购先入库存，售出时计入毛利；借款与 IPO 融资不计入销售毛利）" % [ThemeFactory.fmt_compact_money(int(sum_r.get("sales_revenue", 0))), ThemeFactory.fmt_compact_money(int(sum_r.get("sales_cogs", 0)))]
+		led_row.add_child(gp_tile)
+		var cd_tile: PanelContainer = UiWidgets.make_kpi_tile("整月现金增减", ("%s%s" % ["+" if mcd_v >= 0 else "", ThemeFactory.fmt_compact_money(mcd_v)]), ThemeFactory.COL_GREEN_DARK if mcd_v >= 0 else ThemeFactory.COL_RED_DARK)
+		cd_tile.tooltip_text = "期初现金 %s → 期末现金 %s（同一月内手动与托管交易合并记账）" % [ThemeFactory.fmt_compact_money(int(sum_r.get("cash_open", state.cash))), ThemeFactory.fmt_compact_money(int(sum_r.get("cash_end", state.cash)))]
+		led_row.add_child(cd_tile)
+		led_row.add_child(UiWidgets.make_kpi_tile("上月期末库存", ThemeFactory.fmt_compact_money(inv_end_v), ThemeFactory.COL_PRIMARY))
+		var fin_txt: String = "无借贷/募资"
+		if fin_in_v > 0 and fin_out_v > 0:
+			fin_txt = "+%s / -%s" % [ThemeFactory.fmt_compact_money(fin_in_v), ThemeFactory.fmt_compact_money(fin_out_v)]
+		elif fin_in_v > 0:
+			fin_txt = "流入 +%s" % ThemeFactory.fmt_compact_money(fin_in_v)
+		elif fin_out_v > 0:
+			fin_txt = "还债 -%s" % ThemeFactory.fmt_compact_money(fin_out_v)
+		var fin_tile: PanelContainer = UiWidgets.make_kpi_tile("融资流动（借款/IPO）", fin_txt, ThemeFactory.COL_PURPLE if fin_in_v > 0 else ThemeFactory.COL_TEXT_SUB)
+		fin_tile.tooltip_text = "借款与 IPO 募资单列为融资流入，不计入销售收入与毛利"
+		led_row.add_child(fin_tile)
+
+	var asset_bar: PanelContainer = PanelContainer.new()
+	asset_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#F7F5EE"), ThemeFactory.COL_BORDER_LIGHT, 9, 1, 12, 6))
+	_modal_body.add_child(asset_bar)
+	var asset_lbl: Label = UiWidgets.make_label("净资产构成（%s）：可用现金 %s − 负债 %s + 持股账面市值 %s + 自持房产/土地 %s + 库存成本 %s（注：股票、房产与库存计入净资产，不可直接用于补货发薪）" % [
+		ThemeFactory.fmt_compact_money(int(ab_r["net_worth"])),
+		ThemeFactory.fmt_compact_money(int(ab_r["cash"])),
+		ThemeFactory.fmt_compact_money(int(ab_r["debt"])),
+		ThemeFactory.fmt_compact_money(int(ab_r["stock_value"])),
+		ThemeFactory.fmt_compact_money(int(ab_r["estate_value"])),
+		ThemeFactory.fmt_compact_money(int(ab_r["inventory_cost"])),
+	], 11, ThemeFactory.COL_TEXT_SUB, true)
+	asset_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	asset_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	asset_bar.add_child(asset_lbl)
+
+	var exc_list: Array = MarketSim.auto_restock_exceptions(state, data)
+	if not exc_list.is_empty():
+		var exc_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_AMBER_SOFT)
+		_modal_body.add_child(exc_card)
+		var exc_v: VBoxContainer = VBoxContainer.new()
+		exc_v.add_theme_constant_override("separation", 3)
+		exc_card.add_child(exc_v)
+		for ex_i in range(mini(2, exc_list.size())):
+			var ex_it: Dictionary = exc_list[ex_i]
+			var ex_l: Label = UiWidgets.make_label("⚠ %s：%s" % [String(ex_it.get("title", "经营提醒")), String(ex_it.get("text", ""))], 11, ThemeFactory.COL_AMBER_HOVER, true)
+			ex_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			ex_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			exc_v.add_child(ex_l)
+
 	if not state.last_turn_breakdown.is_empty():
 		var bd: Dictionary = state.last_turn_breakdown
 		var bd_card: PanelContainer = PanelContainer.new()
@@ -1643,9 +1702,11 @@ func _render_report_panel() -> void:
 		bd_card.add_child(bd_v)
 		var pat_rev_v: int = int(bd.get("patent_rev", 0))
 		var prop_rev_v: int = int(bd.get("property_rev", 0))
+		var inv_buy_v: int = int(bd.get("inventory_purchase", 0))
 		var pat_rev_s: String = " + 专利版税 %s" % ThemeFactory.fmt_compact_money(pat_rev_v) if pat_rev_v > 0 else ""
 		var prop_rev_s: String = " + 物业收租 %s" % ThemeFactory.fmt_compact_money(prop_rev_v) if prop_rev_v > 0 else ""
-		var bd_l1: Label = UiWidgets.make_label("上月收支归因：门店营收 %s（%d台）%s%s − 工资 %s − 房租 %s − 广宣 %s − 息/法务 %s（管理降本省 %s）" % [
+		var inv_buy_s: String = " · 本月进货投入 %s（入库计成本）" % ThemeFactory.fmt_compact_money(inv_buy_v) if inv_buy_v > 0 else ""
+		var bd_l1: Label = UiWidgets.make_label("上月收支归因：门店营收 %s（%d台）%s%s − 工资 %s − 房租 %s − 广宣 %s − 息/法务 %s（管理降本省 %s）%s" % [
 			ThemeFactory.fmt_compact_money(int(bd.get("revenue", 0))),
 			int(bd.get("units", 0)),
 			pat_rev_s,
@@ -1655,6 +1716,7 @@ func _render_report_panel() -> void:
 			ThemeFactory.fmt_compact_money(int(bd.get("ad_spend", 0))),
 			ThemeFactory.fmt_compact_money(int(bd.get("interest", 0)) + int(bd.get("shield_cost", 0))),
 			ThemeFactory.fmt_compact_money(int(bd.get("cost_saved", 0))),
+			inv_buy_s,
 		], 12, ThemeFactory.COL_TEXT, true)
 		bd_l1.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		bd_l1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1835,15 +1897,33 @@ func _render_report_panel() -> void:
 		var start_i: int = maxi(0, state.history.size() - 6)
 		for i in range(state.history.size() - 1, start_i - 1, -1):
 			var rec: Dictionary = state.history[i]
-			var net_v: int = int(rec["net_delta"])
-			var rc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GREEN if net_v >= 0 else ThemeFactory.COL_RED, ThemeFactory.COL_SURFACE_ALT)
+			var cash_chg: int = int(rec.get("month_cash_delta", rec.get("net_delta", 0)))
+			var rc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GREEN if cash_chg >= 0 else ThemeFactory.COL_RED, ThemeFactory.COL_SURFACE_ALT)
 			_modal_body.add_child(rc)
 			var rh: HBoxContainer = HBoxContainer.new()
+			rh.add_theme_constant_override("separation", 8)
 			rc.add_child(rh)
 			var d_l: Label = UiWidgets.make_label(String(rec["date"]), 13, ThemeFactory.COL_TEXT, true)
-			d_l.custom_minimum_size = Vector2(96, 0)
+			d_l.custom_minimum_size = Vector2(90, 0)
 			rh.add_child(d_l)
-			var mid: Label = UiWidgets.make_label("营收 %s（%d台）   |   工资+房租+利息 -%s" % [ThemeFactory.fmt_money(int(rec["revenue"])), int(rec["units"]), ThemeFactory.fmt_money(int(rec["fixed_cost"]))], 12, ThemeFactory.COL_TEXT_SUB)
+			var gp_h: int = int(rec.get("gross_profit", 0))
+			var sr_h: int = int(rec.get("sales_revenue", rec.get("revenue", 0)))
+			var sc_h: int = int(rec.get("sales_cogs", 0))
+			var fin_h: int = int(rec.get("financing_net", 0))
+			var fin_s_h: String = "  |  融资 %s%s" % ["+" if fin_h >= 0 else "", ThemeFactory.fmt_compact_money(fin_h)] if fin_h != 0 else ""
+			var mid_txt: String = "毛利 %s（销 %s − 成 %s）  |  固定 -%s%s" % [
+				ThemeFactory.fmt_compact_money(gp_h),
+				ThemeFactory.fmt_compact_money(sr_h),
+				ThemeFactory.fmt_compact_money(sc_h),
+				ThemeFactory.fmt_compact_money(int(rec.get("fixed_cost", 0))),
+				fin_s_h,
+			] if rec.has("gross_profit") else "营收 %s（%d台）  |  工资+房租+利息 -%s" % [
+				ThemeFactory.fmt_compact_money(int(rec.get("revenue", 0))),
+				int(rec.get("units", 0)),
+				ThemeFactory.fmt_compact_money(int(rec.get("fixed_cost", 0))),
+			]
+			var mid: Label = UiWidgets.make_label(mid_txt, 12, ThemeFactory.COL_TEXT_SUB)
+			mid.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			rh.add_child(mid)
-			rh.add_child(UiWidgets.make_label("%s%s" % ["+" if net_v >= 0 else "", ThemeFactory.fmt_money(net_v)], 14, ThemeFactory.COL_GREEN_DARK if net_v >= 0 else ThemeFactory.COL_RED_DARK, true))
+			rh.add_child(UiWidgets.make_label("现金 %s%s" % ["+" if cash_chg >= 0 else "", ThemeFactory.fmt_compact_money(cash_chg)], 13, ThemeFactory.COL_GREEN_DARK if cash_chg >= 0 else ThemeFactory.COL_RED_DARK, true))

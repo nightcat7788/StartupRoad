@@ -1324,6 +1324,7 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			var old_r: float = state.debt_monthly_rate
 			state.cash += add_loan
 			state.debt = old_d + add_loan
+			state.record_ledger("financing_in", add_loan)
 			if old_d > 0 and old_r > 0.0001:
 				state.debt_monthly_rate = (float(old_d) * old_r + float(add_loan) * 0.0045) / float(state.debt)
 			else:
@@ -1348,6 +1349,7 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			var d_amt: int = int(ch.get("deal_amount", 22000))
 			state.cash += d_amt
 			state.total_revenue += d_amt
+			state.record_ledger("other_operating_rev", d_amt)
 			state.reputation = mini(100, state.reputation + 2)
 			return {"ok": true, "msg": "与华北渠道大买家签下季度集采框架，预付款 ¥%d 立即到账，声望 +2！" % d_amt}
 		"visitor_buyer_promo":
@@ -1363,6 +1365,7 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			var old_r_vc: float = state.debt_monthly_rate
 			state.cash += vc_amt
 			state.debt = old_d_vc + vc_amt
+			state.record_ledger("financing_in", vc_amt)
 			if old_d_vc > 0 and old_r_vc > 0.0001:
 				state.debt_monthly_rate = (float(old_d_vc) * old_r_vc + float(vc_amt) * 0.0035) / float(state.debt)
 			else:

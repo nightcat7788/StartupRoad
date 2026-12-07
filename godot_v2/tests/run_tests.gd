@@ -129,6 +129,102 @@ func _init() -> void:
 	EstateSim.develop_vacant_land(st_aud, data, 14, "hq")
 	_assert(EstateSim.total_owned_rental_income(st_aud, data) > 0, "Economy: owned building earns positive surplus-floor rental income")
 
+	# 3c. P1-1 统一月账验收算例（期初10万/进货3万/卖2万成本得4万 -> 毛利2万、现金+1万、期末现金11万、期末库存1万；手动与托管完全一致；借款单列不改毛利）
+	var st_acc: GameState = TurnEngine.create_new_game(data, "speculator", "月账验收", 26201)
+	st_acc.owned_sites = []
+	st_acc.staff = []
+	st_acc.cash = 100000
+	st_acc.reset_month_ledger()
+	st_acc.own_products = [{
+		"id": 501, "name": "对账软件 1.0", "category_id": 0, "kind": "software", "version": 1,
+		"weighted_score": 80, "unit_cost": 500, "base_price": 1000, "sell_price": 1000,
+		"stock": 0, "stock_cost": 0, "age_months": 0, "total_sold": 0, "total_revenue": 0, "awareness": 45.0,
+	}]
+	var rs_acc: Dictionary = OperationsSim.restock_own_product(st_acc, 501, 60)
+	_assert(bool(rs_acc["ok"]) and st_acc.cash == 70000 and st_acc.total_inventory_cost() == 30000, "P1-1 Exact: 30k restock leaves 70k cash & 30k inventory cost")
+	st_acc.pending_orders = [{
+		"id": 9001, "kind": "order", "client_name": "审计客户", "product_key": "own:501",
+		"product_name": "对账软件 1.0", "qty": 40, "unit_price": 1000, "expires_in": 2,
+	}]
+	var fo_acc: Dictionary = MarketSim.fulfill_order(st_acc, 9001)
+	var gp_acc: int = int(st_acc.month_ledger.get("sales_revenue", 0)) - int(st_acc.month_ledger.get("sales_cogs", 0))
+	var cd_acc: int = st_acc.cash - st_acc.month_cash_open
+	_assert(bool(fo_acc["ok"]) and gp_acc == 20000 and cd_acc == 10000 and st_acc.cash == 110000 and st_acc.total_inventory_cost() == 10000,
+		"P1-1 Exact: gross_profit=20k, cash_delta=+10k, cash_end=110k, inv_cost_end=10k (got gp=%d cd=%d c=%d inv=%d)" % [gp_acc, cd_acc, st_acc.cash, st_acc.total_inventory_cost()])
+
+	# Paired Manual vs Auto-Restock equivalence through full TurnEngine.advance_month()
+	var st_man: GameState = TurnEngine.create_new_game(data, "speculator", "手动对账", 26202)
+	st_man.owned_sites = []
+	st_man.staff = []
+	st_man.cash = 100000
+	st_man.agencies = [{
+		"pid": 1, "name": "对账代理", "vendor": "测厂", "category_id": 0,
+		"cost_price": 500, "wholesale_price": 650, "retail_price": 1000, "sell_price": 1000, "max_price": 1500,
+		"stock": 5, "stock_cost": 2500, "quality": 45, "months_left": 12,
+		"total_sold": 0, "total_revenue": 0, "last_month_sold": 40, "awareness": 50.0,
+	}]
+	st_man.reset_month_ledger()
+	var st_auto: GameState = GameState.from_dict(st_man.to_dict())
+	var bp_eq: Dictionary = MarketSim.bulk_restock_plan(st_man)
+	var bp_it: Dictionary = (bp_eq["items"] as Array)[0]
+	MarketSim.restock_agency(st_man, int(bp_it["id"]), int(bp_it["qty"]))
+	st_auto.auto_restock_enabled = true
+	TurnEngine.advance_month(st_man, data)
+	TurnEngine.advance_month(st_auto, data)
+	var sm_m: Dictionary = st_man.last_month_summary
+	var sm_a: Dictionary = st_auto.last_month_summary
+	_assert(int(sm_m["gross_profit"]) == int(sm_a["gross_profit"]) and int(sm_m["month_cash_delta"]) == int(sm_a["month_cash_delta"]) and int(sm_m["cash_end"]) == int(sm_a["cash_end"]) and int(sm_m["inventory_cost_end"]) == int(sm_a["inventory_cost_end"]),
+		"P1-1 Equivalence: manual vs auto restock produce identical 4 ledger numbers (man=%s vs auto=%s)" % [
+			str([sm_m["gross_profit"], sm_m["month_cash_delta"], sm_m["cash_end"], sm_m["inventory_cost_end"]]),
+			str([sm_a["gross_profit"], sm_a["month_cash_delta"], sm_a["cash_end"], sm_a["inventory_cost_end"]]),
+		])
+
+	# Bank loan increases cash & financing_in without changing gross_profit
+	var st_ln: GameState = TurnEngine.create_new_game(data, "speculator", "借贷单列", 26203)
+	st_ln.owned_sites = []
+	st_ln.staff = []
+	st_ln.cash = 100000
+	st_ln.reset_month_ledger()
+	var st_nl: GameState = GameState.from_dict(st_ln.to_dict())
+	var ln_r: Dictionary = StockSim.take_bank_loan(st_ln, data, 50000)
+	_assert(bool(ln_r["ok"]), "P1-1 Loan: take_bank_loan succeeds")
+	TurnEngine.advance_month(st_ln, data)
+	TurnEngine.advance_month(st_nl, data)
+	_assert(int(st_ln.last_month_summary["gross_profit"]) == int(st_nl.last_month_summary["gross_profit"]) and int(st_ln.last_month_summary["financing_in"]) == 50000 and int(st_ln.last_month_summary["month_cash_delta"]) > int(st_nl.last_month_summary["month_cash_delta"]),
+		"P1-1 Loan: financing inflow increases cash & financing_in without inflating gross_profit")
+
+	# 3d. P2-2 首发铺货与 IPO 资产快照核对
+	var st_p22: GameState = TurnEngine.create_new_game(data, "speculator", "资产透明", 26204)
+	st_p22.cash = 500000
+	st_p22.staff.append({"id": 7701, "name": "主程甲", "role": "software", "room": "lab", "tech_skill": 82, "biz_skill": 50, "loyalty": 85, "monthly_salary": 600})
+	OperationsSim.start_project(st_p22, data, 0, "透明办公 1.0", [4, 3, 3], 7701)
+	st_p22.active_projects[0]["progress"] = 85.0
+	var nw_pre_l: int = st_p22.net_worth(data)
+	var cash_pre_l: int = st_p22.cash
+	var er_l: Dictionary = OperationsSim.early_release_project(st_p22, data, int(st_p22.active_projects[0]["id"]))
+	var nw_post_l: int = st_p22.net_worth(data)
+	_assert(bool(er_l["ok"]) and int(er_l.get("init_stock_cost", 0)) > 0 and st_p22.cash == cash_pre_l and (nw_post_l - nw_pre_l) == int(er_l["init_stock_cost"]),
+		"P2-2 Launch Snapshot: initial stock value reconciles exact net_worth delta (%d == %d)" % [nw_post_l - nw_pre_l, int(er_l.get("init_stock_cost", 0))])
+	st_p22.year = 1995
+	st_p22.month = 6
+	st_p22.turn_index = 137
+	st_p22.cash = 5000000
+	st_p22.reputation = 80
+	st_p22.total_own_products_launched = 3
+	st_p22.reset_month_ledger()
+	var ab_pre_ipo: Dictionary = st_p22.asset_breakdown(data)
+	var ipo_r: Dictionary = StockSim.execute_ipo(st_p22, data)
+	var ab_post_ipo: Dictionary = st_p22.asset_breakdown(data)
+	_assert(bool(ipo_r["ok"]) and (int(ab_post_ipo["cash"]) - int(ab_pre_ipo["cash"])) == int(ipo_r["raised"]) and (int(ab_post_ipo["stock_value"]) - int(ab_pre_ipo["stock_value"])) == int(ipo_r["founder_equity_val"]) and (int(ab_post_ipo["net_worth"]) - int(ab_pre_ipo["net_worth"])) == int(ipo_r["raised"]) + int(ipo_r["founder_equity_val"]) and int(st_p22.month_ledger.get("financing_in", 0)) == int(ipo_r["raised"]) and int(st_p22.month_ledger.get("sales_revenue", 0)) == 0,
+		"P2-2 IPO Snapshot: cash raised & founder equity reconcile net_worth cleanly and record under financing_in")
+
+	# 3e. P2-1 托管例外提示（普通月份无噪音；冲突/临期积货才提示）
+	var st_ex: GameState = TurnEngine.create_new_game(data, "speculator", "托管例外", 26205)
+	_assert(MarketSim.auto_restock_exceptions(st_ex, data).is_empty(), "P2-1 Exceptions: normal month produces zero alerts")
+	st_ex.agencies.append({"pid": 99, "name": "临期滞销机", "cost_price": 500, "sell_price": 800, "stock": 60, "stock_cost": 30000, "months_left": 1, "last_month_sold": 8, "retired": false})
+	var ex_res: Array = MarketSim.auto_restock_exceptions(st_ex, data)
+	_assert(ex_res.size() == 1 and String((ex_res[0] as Dictionary)["kind"]) == "expiring_overstock", "P2-1 Exceptions: detects expiring overstock cleanly")
+
 	# 4. Retired agency restock blocked
 	var avail0: Array = MarketSim.available_catalog(st_aud, data)
 	var pid0: int = int(avail0[0]["pid"]) if not avail0.is_empty() else 0

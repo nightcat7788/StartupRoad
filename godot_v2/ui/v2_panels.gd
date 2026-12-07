@@ -195,7 +195,16 @@ static func render_stocks(
 	cap_card.add_child(chb)
 
 	if state.ipo_completed:
-		var ilbl: Label = UiWidgets.make_label("★ 公司已成功 IPO 挂牌（ZGC8888），估值 %s" % ThemeFactory.fmt_compact_money(state.ipo_valuation), 13, ThemeFactory.COL_AMBER_HOVER, true)
+		var own_sh: int = 0
+		var own_eq_val: int = 0
+		for sk_p in state.stocks:
+			if bool(sk_p.get("is_player", false)):
+				own_sh = int(sk_p.get("held_shares", 0))
+				own_eq_val = int(round(float(own_sh) * float(sk_p.get("price", 0.0))))
+				break
+		var sh_note: String = " · 创始人持股 %d 股（账面 %s，计入净资产不可直接补货）" % [own_sh, ThemeFactory.fmt_compact_money(own_eq_val)] if own_sh > 0 else ""
+		var ilbl: Label = UiWidgets.make_label("★ 公司已上市（ZGC8888 · 估值 %s）%s" % [ThemeFactory.fmt_compact_money(state.ipo_valuation), sh_note], 12, ThemeFactory.COL_AMBER_HOVER, true)
+		ilbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		ilbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		chb.add_child(ilbl)
 	elif ipo_open:
@@ -2519,10 +2528,12 @@ static func render_monthly_gazette(
 		ptr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		pic_wrap.add_child(ptr)
 
-	# 2. 本公司本月结算速览条（与商报同屏呈现，一眼掌握营收/净变动/现金/排名）
+	# 2. 本公司本月结算速览条（与商报同屏呈现：销售毛利 / 整月现金变动 / 期末现金 / 全村排名）
 	var rev_v: int = int(sum.get("revenue", 0))
 	var units_v: int = int(sum.get("units", 0))
-	var net_v: int = int(sum.get("net_delta", 0))
+	var has_led: bool = sum.has("gross_profit")
+	var gp_v_n: int = int(sum.get("gross_profit", 0))
+	var net_v: int = int(sum.get("month_cash_delta", sum.get("net_delta", 0)))
 	var rk_info: Dictionary = RivalAiSim.company_rankings(state, data) if (state != null and data != null) else {"player_rank": 1, "total": 1}
 	var prk: int = int(rk_info.get("player_rank", 1))
 	var tot_co: int = int(rk_info.get("total", 1))
@@ -2543,8 +2554,11 @@ static func render_monthly_gazette(
 		cell.add_child(UiWidgets.make_label(lbl_s, 11, Color("#5C5248"), true))
 		cell.add_child(UiWidgets.make_label(val_s, 12, val_col, true))
 
-	add_stat.call("本月营收", "%s（%d台）" % [ThemeFactory.fmt_compact_money(rev_v), units_v] if units_v > 0 else ThemeFactory.fmt_compact_money(rev_v), ThemeFactory.COL_NEWSPRINT_INK)
-	add_stat.call("月度净变动", "%s%s" % ["+" if net_v >= 0 else "", ThemeFactory.fmt_compact_money(net_v)], ThemeFactory.COL_GREEN_DARK if net_v >= 0 else ThemeFactory.COL_NEWSPRINT_CRIMSON)
+	if has_led:
+		add_stat.call("销售毛利", "%s%s" % ["+" if gp_v_n >= 0 else "", ThemeFactory.fmt_compact_money(gp_v_n)], ThemeFactory.COL_GREEN_DARK if gp_v_n >= 0 else ThemeFactory.COL_NEWSPRINT_CRIMSON)
+	else:
+		add_stat.call("本月营收", "%s（%d台）" % [ThemeFactory.fmt_compact_money(rev_v), units_v] if units_v > 0 else ThemeFactory.fmt_compact_money(rev_v), ThemeFactory.COL_NEWSPRINT_INK)
+	add_stat.call("整月现金", "%s%s" % ["+" if net_v >= 0 else "", ThemeFactory.fmt_compact_money(net_v)], ThemeFactory.COL_GREEN_DARK if net_v >= 0 else ThemeFactory.COL_NEWSPRINT_CRIMSON)
 	add_stat.call("期末现金", ThemeFactory.fmt_compact_money(state.cash if state != null else 0), ThemeFactory.COL_NEWSPRINT_INK)
 	add_stat.call("全村排名", "#1 榜首" if prk == 1 else "#%d / %d" % [prk, tot_co], ThemeFactory.COL_AMBER_HOVER if prk <= 3 else ThemeFactory.COL_NEWSPRINT_INK)
 
