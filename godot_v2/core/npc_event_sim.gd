@@ -26,28 +26,28 @@ const GENERIC_POOL_NAMES: Array = [
 ]
 
 const LEGEND_TRAITS: Dictionary = {
-	"裘伯钧": "代码泰斗 · 研发攻坚之魂",
-	"雷君": "极客劳模 · 警惕友商高薪挖角",
-	"柳志远": "贸工技掌舵 · 渠道经营大师",
-	"倪光华": "汉卡芯片泰斗 · 硬件品质加成",
-	"万润涛": "实业元老 · 忠诚磐石",
-	"段永基": "战略稳健 · 大局掌控者",
-	"沈国钧": "全才高管 · 综合管理强手",
-	"王志东": "软件奇才 · 需重点加薪稳心",
-	"王先": "资深架构师 · 高阶技术中坚",
-	"孙水车": "华北渠道大师 · 卖场冲量王牌",
+	"谢伯川": "代码泰斗 · 研发攻坚之魂",
+	"方凌霄": "极客劳模 · 警惕友商高薪挖角",
+	"陆承远": "贸工技掌舵 · 渠道经营大师",
+	"严光华": "汉卡芯片泰斗 · 硬件品质加成",
+	"顾明涛": "实业元老 · 忠诚磐石",
+	"纪永安": "战略稳健 · 大局掌控者",
+	"韩振钧": "全才高管 · 综合管理强手",
+	"宋志明": "软件奇才 · 需重点加薪稳心",
+	"秦怀先": "资深架构师 · 高阶技术中坚",
+	"孙致和": "华北渠道大师 · 卖场冲量王牌",
 	"高纪远": "硬件名将 · 板卡工艺专家",
 	"程庆辰": "精密硬件元老 · 良率压舱石",
-	"张一帆": "推荐算法先锋 · 移动增长奇才",
-	"马明远": "即时通讯架构师 · 生态大师",
-	"任正衡": "通信与芯片掌舵 · 攻坚铁军",
-	"梁启算": "国产算力科学家 · 芯片底层专家",
-	"周鸿飞": "安全与产品极客 · 爆款操盘手",
-	"丁海磊": "网游与内容先锋 · 精品研发官",
-	"王兴明": "地推铁军统帅 · 渠道扩张之王",
+	"曲一帆": "推荐算法先锋 · 移动增长奇才",
+	"贺云川": "即时通讯架构师 · 生态大师",
+	"穆正言": "通信与芯片掌舵 · 攻坚铁军",
+	"岑启明": "国产算力科学家 · 芯片底层专家",
+	"齐鸿宇": "安全与产品极客 · 爆款操盘手",
+	"钟海川": "网游与内容先锋 · 精品研发官",
+	"裴兴邦": "地推铁军统帅 · 渠道扩张之王",
 	"程思远": "移动出行与消费增长操盘手",
 	"林致远": "云原生与基础设施架构老兵",
-	"沈南鹏": "科技资本教父 · 投融资大拿",
+	"卫南舟": "科技资本教父 · 投融资大拿",
 }
 
 const ARCHETYPE_LABELS: Dictionary = {
@@ -63,13 +63,13 @@ const CEO_TITLES: Array = ["董事长", "总经理", "总裁", "掌门人"]
 
 static func staff_archetype(member: Dictionary) -> String:
 	var nm: String = String(member.get("name", ""))
-	if nm in ["裘伯钧", "王先", "倪光华", "王和树", "蒋飞", "许晶平", "高纪远"]:
+	if nm in ["谢伯川", "秦怀先", "严光华", "王和树", "蒋飞", "许晶平", "高纪远"]:
 		return "tech_purist"
-	if nm in ["雷君", "王志东", "召大勋", "冯小毛", "罗为", "蓝心玉"]:
+	if nm in ["方凌霄", "宋志明", "召大勋", "冯小毛", "罗为", "蓝心玉"]:
 		return "ambitious_star"
-	if nm in ["万润涛", "柳志远", "程庆辰", "沈国钧", "张玉峰", "金燕"]:
+	if nm in ["顾明涛", "陆承远", "程庆辰", "韩振钧", "张玉峰", "金燕"]:
 		return "loyal_veteran"
-	if nm in ["段永基", "孙水车", "刘强", "赵常川", "郑国英"]:
+	if nm in ["纪永安", "孙致和", "刘志强", "赵常川", "郑国英"]:
 		return "profit_driven"
 	var tech: int = int(member.get("tech_skill", 65))
 	var biz: int = int(member.get("biz_skill", 65))
@@ -118,9 +118,10 @@ static func staff_archetype_loyalty_drift(state: GameState, member: Dictionary) 
 			return 1 if state.cash >= 0 else 0
 		"profit_driven":
 			var last_rev: int = int(state.last_month_summary.get("revenue", 0))
-			if state.cash >= 250000 or last_rev >= 60000:
+			var era_c_m: float = EstateSim.era_economy_mult(state.year)
+			if state.cash >= int(round(250000.0 * era_c_m)) or last_rev >= int(round(60000.0 * EstateSim.era_ops_mult(state.year))):
 				return 1
-			if state.cash < 20000:
+			if state.cash < int(round(20000.0 * EstateSim.era_ops_mult(state.year))):
 				return -1
 			return 0
 	return 0
@@ -143,11 +144,11 @@ static func rival_ceo_name(rv: Dictionary) -> String:
 		return "沈董（常务董事）"
 	if "海华" in nm:
 		return "高总（总经理）"
-	if "新希望" in nm:
+	if "新纪元" in nm:
 		return "王总（首席产品官）"
 	if "中科软件" in nm:
 		return "裘总（总架构师）"
-	if "中科院软体" in nm:
+	if "科苑软件" in nm:
 		return "孙总（总经理）"
 	if "长成" in nm:
 		return "林董事长（实业掌门）"
@@ -177,10 +178,18 @@ static func rival_ceo_name(rv: Dictionary) -> String:
 		return "马总（创始人）"
 	if "智核" in nm or "灵境" in nm:
 		return "梁博士（首席架构师）"
-	if "微浪" in nm or "企讯" in nm:
+	if "潮汐" in nm or "云桥" in nm:
 		return "张总（创始人）"
-	if "飞米" in nm or "极光" in nm:
+	if "星越" in nm or "极光" in nm:
 		return "雷总（联合创始人）"
+	if "星游" in nm:
+		return "蔡总（联合创始人）"
+	if "极云" in nm:
+		return "范总（首席执行官）"
+	if "华芯" in nm:
+		return "胡院士（首席科学家）"
+	if "启元" in nm:
+		return "陆博士（创始人）"
 	var sur: String = String(CEO_SURNAMES[rid % CEO_SURNAMES.size()])
 	var ttl: String = String(CEO_TITLES[(rid / 3) % CEO_TITLES.size()])
 	return "%s%s" % [sur, ttl]
@@ -217,6 +226,14 @@ static func rival_dialogue_line(state: GameState, rv: Dictionary, context: Strin
 		return "“搞核心技术得坐得住冷板凳。%s 老板要是真心看重自主研发，咱们学院路随时欢迎交流！”" % cname
 	if "中科软件" in nm and rel >= 0:
 		return "“软件这行最怕浮躁。咱们拼的是代码功底和用户体验，%s 的新品我也在盯着看呢！”" % cname
+	if ("星越" in nm or "星游" in nm) and rel >= 0:
+		return "“移动与互动时代讲究极致性价比和爆款口碑！%s 老板要是看好生态联动，咱们不妨在渠道和内容上搭个桥！”" % cname
+	if ("云帆" in nm or "极云" in nm) and rel >= 0:
+		return "“企业上云和云原生架构是未来十年的基础设施底座。%s 若有政企大单需要云端协同，随时找我们联合交付！”" % cname
+	if ("智核" in nm or "华芯" in nm) and rel >= 0:
+		return "“芯片没有捷径，唯有代际压强研发与良率死磕！%s 能在中关村坚守自主研发，我们打心眼里敬佩！”" % cname
+	if ("灵境" in nm or "启元" in nm) and rel >= 0:
+		return "“大模型和通用智能体正重塑一切软件与硬件！中关村走到今天，咱们一起把国产算力和开源生态推向世界！”" % cname
 	if rel >= 40:
 		return "“%s 老板大驾光临！咱们在中关村也算老战友了，渠道互推、专利授权都可以坐下来敞开聊，合作共赢！”" % cname
 	if rel >= 15:
@@ -252,38 +269,46 @@ static func staff_dialogue_line(state: GameState, member: Dictionary) -> String:
 		return "“从当初的小柜台一路敲钟 IPO，跟着老板闯中关村这辈子值了！下一仗咱们冲刺科技帝国巅峰！”"
 	var leg_line: String = ""
 	match nm:
-		"裘伯钧":
+		"谢伯川":
 			leg_line = "“代码写到兴头上根本停不下来。只要环境清静、研发方向对路，咱们一定能做出让全国用户拍案叫绝的精品！”"
-		"雷君":
+		"方凌霄":
 			leg_line = "“中关村的机会稍纵即逝，咱们既要埋头写好代码，也得抬头看清市场风口。老板有空多和我碰碰产品节奏！”"
-		"柳志远":
+		"陆承远":
 			leg_line = "“先靠贸把现金流打厚，再把工和技扎扎实实立起来。渠道和品牌攥在手里，谁也打不垮咱们！”"
-		"倪光华":
+		"严光华":
 			leg_line = "“没有自己的核心板卡和芯片技术，永远受制于人！只要实验室设备跟上，硬件成本和品质我来把关！”"
-		"万润涛":
+		"顾明涛":
 			leg_line = "“企业做大了最怕内耗。把财务、制度和人心稳住，每月省下来的都是实打实的纯利润！”"
-		"段永基":
+		"纪永安":
 			leg_line = "“海淀这片地界，既要懂市场也要懂大局。大客户招标和银企关系交给我去跑，准保替公司拿下好条件！”"
-		"沈国钧":
+		"韩振钧":
 			leg_line = "“管理不是管死人，是让研发敢冲、销售敢卖、账面不乱。公司每上一层台阶，我替您把后院看牢！”"
-		"王志东":
+		"宋志明":
 			leg_line = "“软件迭代就得快半拍！用户要的是顺手和稳定，咱们这代架构我脑子里已经有更绝的优化思路了！”"
-		"王先":
+		"秦怀先":
 			leg_line = "“核心算法差一分，产品档次就差一截。别急着抄近道，把底层打牢了，V2、V3 才能越做越轻松！”"
-		"孙水车":
+		"孙致和":
 			leg_line = "“中关村大街到华北各大高校的渠道我闭着眼都能串起来！货备足了，剩下的交给我去冲量！”"
 		"高纪远", "程庆辰":
 			leg_line = "“硬件讲究的是工艺和良率。产线调顺了，不仅返修少，单台制造成本还能再压下去一截！”"
-		"张一帆", "马明远":
+		"曲一帆", "贺云川":
 			leg_line = "“互联网与移动时代拼的是体验与留存。把架构和推荐引擎打磨到极致，用户口碑会自己长出翅膀！”"
-		"任正衡", "梁启算":
+		"穆正言", "岑启明":
 			leg_line = "“算力和底层芯片没有捷径，唯有压强投入！只要板凳坐得住，咱们一定能在核心赛道杀出血路！”"
-		"周鸿飞", "丁海磊":
+		"齐鸿宇", "钟海川":
 			leg_line = "“做产品得直击用户痛点，与其四平八稳，不如把核心体验拉满，在中关村一炮打响！”"
-		"王兴明", "程思远":
+		"裴兴邦", "程思远":
 			leg_line = "“渠道就是生命线！地推和线上增长双管齐下，把咱们的产品铺到每一家门店与企业手里！”"
-		"林致远", "沈南鹏":
+		"林致远", "卫南舟":
 			leg_line = "“产业升级离不开资本与底层基础设施共振。把节奏踩准，咱们的市值和护城河都会越筑越厚！”"
+		"陆明川", "许景明":
+			leg_line = "“高并发与云原生架构决定产品的上限！把底层稳定性压到五个九，政企和互联网大单自然源源不断！”"
+		"苏清澜", "宋嘉禾":
+			leg_line = "“好内容和强发行相辅相成。只要产品体验够惊艳，全球玩家的口碑会替咱们打穿所有渠道！”"
+		"谢长风", "陆星河":
+			leg_line = "“从自主芯片指令集到千亿参数大模型，核心算力必须攥在自己手里！老板放心，这场硬仗我带队拿下！”"
+		"季书瑶":
+			leg_line = "“科技企业从十亿走向百亿，靠的是现金流纪律与精准并购整合。财务和资本棋盘交给我来为您兜底！”"
 	if not leg_line.is_empty() and ((state.turn_index + int(member.get("id", 0))) % 3 != 0):
 		return leg_line
 
@@ -339,7 +364,7 @@ static func random_office_bubble(state: GameState, member: Dictionary, rng: Rand
 	if state.year < 1990:
 		pool.append("电子一条街今天又挤满采购的！")
 	elif state.year < 1996:
-		pool.append("奔腾微机与汉卡订单排到月底啦！")
+		pool.append("586 微机与汉卡订单排到月底啦！")
 	elif state.year < 2003:
 		pool.append("56K 拨号和门户网站热度爆表！")
 	elif state.year < 2012:
@@ -534,6 +559,8 @@ static func interact_with_rival(state: GameState, rival_id: int, action: String)
 			break
 	if rv.is_empty():
 		return {"ok": false, "msg": "未找到该友商公司。"}
+	if RivalrySim.is_rival_acquired(state, rival_id):
+		return {"ok": false, "msg": "【%s】已被我方战略并购整合，无需再登门会谈。" % String(rv.get("name", "友商"))}
 	if int(rv.get("found_year", 1984)) > state.year:
 		return {"ok": false, "msg": "该企业尚未成立，暂不可登门会谈。"}
 
@@ -573,8 +600,9 @@ static func interact_with_rival(state: GameState, rival_id: int, action: String)
 			state.cash -= lic_cost
 			rv["last_diplomacy_turn"] = state.turn_index
 			rv["relation"] = clampi(rel + 6, -100, 100)
-			state.active_projects[0]["progress"] = minf(98.0, float(state.active_projects[0].get("progress", 0.0)) + 24.0)
-			return {"ok": true, "msg": "向 %s 合法购得专利授权（¥%d，零诉讼风险）！【%s】研发进度跃升 +24%%！" % [rname, lic_cost, String(state.active_projects[0]["name"])]}
+			var p_lic: Dictionary = OperationsSim.primary_project(state)
+			p_lic["progress"] = minf(98.0, float(p_lic.get("progress", 0.0)) + 24.0)
+			return {"ok": true, "msg": "向 %s 合法购得专利授权（¥%d，零诉讼风险）！【%s】研发进度跃升 +24%%！" % [rname, lic_cost, String(p_lic["name"])]}
 		"pressure_clash":
 			rv["last_diplomacy_turn"] = state.turn_index
 			rv["relation"] = clampi(rel - 22, -100, 100)
@@ -653,9 +681,17 @@ static func refresh_generic_candidates(state: GameState, rng: RandomNumberGenera
 		var role_s: String = "software" if role_pick == 0 else ("sales" if role_pick == 1 else "hardware")
 		var tech: int = rng.randi_range(62, 78) if role_s != "sales" else rng.randi_range(48, 64)
 		var biz: int = rng.randi_range(64, 80) if role_s == "sales" else rng.randi_range(48, 66)
-		var sal: int = clampi(260 + (tech + biz - 100) * 4 + rng.randi_range(-20, 40), 260, 560)
+		var base_sal: int = clampi(260 + (tech + biz - 100) * 4 + rng.randi_range(-20, 40), 260, 560)
+		var sal: int = maxi(260, int(round(float(base_sal) * EstateSim.era_wage_mult(state.year) / 50.0)) * 50)
 		var loy: int = rng.randi_range(84, 98)
-		out.append({
+		var era_trait: String = String(tmpl["trait"])
+		if state.year >= 2020:
+			era_trait = "AI 推理与云原生工程骨干" if role_s == "software" else ("国产芯片与硬件量产测试工程师" if role_s == "hardware" else "政企信创与大客户解决方案专家")
+		elif state.year >= 2010:
+			era_trait = "移动应用与全栈架构工程师" if role_s == "software" else ("智能硬件供应链与工艺专才" if role_s == "hardware" else "线上渠道增长与大区销售干将")
+		elif state.year >= 1998:
+			era_trait = "海淀软件园 C++/网络开发专才" if role_s == "software" else ("PC 主板与宽带设备调试技师" if role_s == "hardware" else "华北电脑城渠道操盘手")
+		var cand: Dictionary = {
 			"id": state.next_generic_talent_id,
 			"name": String(tmpl["name"]),
 			"gender": String(tmpl["gender"]),
@@ -668,8 +704,13 @@ static func refresh_generic_candidates(state: GameState, rng: RandomNumberGenera
 			"free_agent": true,
 			"legendary": false,
 			"is_generic": true,
-			"trait": String(tmpl["trait"]),
-		})
+			"trait": era_trait,
+		}
+		var c_prof: Dictionary = TalentSim.talent_profile(cand)
+		cand["alma_mater"] = String(c_prof.get("alma_mater", ""))
+		cand["specialty_cats"] = c_prof.get("specialty_cats", [])
+		cand["specialty_label"] = String(c_prof.get("specialty_label", ""))
+		out.append(cand)
 		state.next_generic_talent_id += 1
 	state.generic_candidates = out
 
@@ -743,11 +784,15 @@ static func train_staff(state: GameState, talent_id: int) -> Dictionary:
 
 
 static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGenerator, events: Array) -> void:
-	# 1. 在职员工实战自然成长（每满 6 个月按岗位提升能力，含 mgmt 商务成长）
+	# 1. 在职员工实战自然成长（常态每满 6 个月精进；同部门有资历导师“老带新”时加速至每 4 个月 +1 且忠诚 +2）
+	var mentor_info: Dictionary = TalentSim.mentorship_summary(state)
+	var mentee_ids: Dictionary = mentor_info.get("mentee_ids", {})
 	for m in state.staff:
 		var mw: int = int(m.get("months_worked", 0)) + 1
 		m["months_worked"] = mw
-		if mw % 6 == 0:
+		var is_mentored: bool = mentee_ids.has(int(m.get("id", -1)))
+		var grow_step: int = 4 if is_mentored else 6
+		if mw % grow_step == 0:
 			var r: String = String(m.get("room", "lab"))
 			if r == "lab" and int(m.get("tech_skill", 65)) < 98:
 				m["tech_skill"] = mini(98, int(m.get("tech_skill", 65)) + 1)
@@ -756,6 +801,8 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 			elif r == "mgmt":
 				if int(m.get("biz_skill", 65)) < 98:
 					m["biz_skill"] = mini(98, int(m.get("biz_skill", 65)) + 1)
+				m["loyalty"] = mini(100, int(m.get("loyalty", 75)) + 2)
+			if is_mentored:
 				m["loyalty"] = mini(100, int(m.get("loyalty", 75)) + 2)
 
 	# 2. 每月刷新招聘会普通人才池
@@ -780,9 +827,9 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 		return
 
 	var era_m: float = EstateSim.era_economy_mult(state.year)
-	# 每 8-12 个月穿插 1 位中关村外部行业名流访客（6 位经典访客轮换，金额按年代经济倍率动态缩放）
+	# 每 8-12 个月穿插 1 位中关村外部行业名流访客（随年代从 5 位扩展至 10 位，覆盖互联/云/智算/出海）
 	if crisis_m.is_empty() and state.turn_index >= 8 and state.turn_index % (cadence * 2) == 2:
-		var visitor_slots: int = 6 if state.year >= 1995 else 5
+		var visitor_slots: int = 10 if state.year >= 2020 else (9 if state.year >= 2012 else (8 if state.year >= 2002 else (6 if state.year >= 1995 else 5)))
 		var visitor_roll: int = (state.turn_index / (cadence * 2)) % visitor_slots
 		if visitor_roll == 0:
 			var media_c: int = int(round(5000.0 * era_m / 500.0)) * 500
@@ -812,7 +859,7 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 				"dialogue": "“%s 自主研发势头不错！海淀区今年有高新技术企业专项扶持资金，您看是直接申领 ¥%d 现金补贴，还是对接高校专家帮在研项目提速？”" % [state.company_name, grant_c],
 				"choices": [
 					{"label": "申领海淀高新扶持补贴（+¥%d）" % grant_c, "desc": "财政扶持款 ¥%d 立即到账，声望 +2！" % grant_c, "action": "visitor_grant_cash", "cost": 0, "grant_amount": grant_c},
-					{"label": "引入中科院专家联合攻关（研发 +18%）", "desc": "主力在研项目进度 +18%%（若无在研则获 ¥%d 预研金），声望 +3！" % pre_c, "action": "visitor_grant_rd", "cost": 0, "pre_amount": pre_c},
+					{"label": "引入京城科研院所专家联合攻关（研发 +18%）", "desc": "主力在研项目进度 +18%%（若无在研则获 ¥%d 预研金），声望 +3！" % pre_c, "action": "visitor_grant_rd", "cost": 0, "pre_amount": pre_c},
 				],
 			}
 			events.append({"type": "npc_event", "room": "lab", "title": String(state.pending_npc_event["title"]), "text": "海淀科委陈顾问带来高新扶持政策！"})
@@ -865,7 +912,7 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 			}
 			events.append({"type": "npc_event", "room": "sales", "title": String(state.pending_npc_event["title"]), "text": "华北渠道大买家赵总带着大单合作意向来访！"})
 			return
-		else:
+		elif visitor_roll == 5:
 			var vc_c: int = int(round(120000.0 * era_m / 10000.0)) * 10000
 			state.pending_npc_event = {
 				"kind": "visitor_vc",
@@ -880,6 +927,70 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 				],
 			}
 			events.append({"type": "npc_event", "room": "boss", "title": String(state.pending_npc_event["title"]), "text": "中关村科创基金沈合伙人带着战投方案来访！"})
+			return
+		elif visitor_roll == 6:
+			var plat_c: int = int(round(16000.0 * EstateSim.era_ops_mult(state.year) / 1000.0)) * 1000
+			state.pending_npc_event = {
+				"kind": "visitor_platform",
+				"staff_id": -1,
+				"staff_name": "方总监",
+				"staff_member": {"id": 22, "name": "方总监", "gender": "女", "age": 34, "tech_skill": 74, "biz_skill": 95, "loyalty": 99, "monthly_salary": 0, "trait": "国民级线上分发平台生态总监"},
+				"title": "【时代访客】线上应用平台方总监邀约首页推荐位",
+				"dialogue": "“%s 老板您好！咱们平台下月启动国产精品软硬件专题月，只要投入 ¥%d 联合推广金，即可直通全国百万级线上用户首屏流量！”" % [state.company_name, plat_c],
+				"choices": [
+					{"label": "锁定首页重磅推荐位（¥%d）" % plat_c, "desc": "未来 3 个月全渠道销量 +18%，渠道效率永久 +2%，声望 +4！", "action": "visitor_platform_yes", "cost": plat_c},
+					{"label": "先免费入驻普通榜单观察转化", "desc": "零支出小步试水，公司声望 +2，下月销量 +6%。", "action": "visitor_platform_free", "cost": 0},
+				],
+			}
+			events.append({"type": "npc_event", "room": "sales", "title": String(state.pending_npc_event["title"]), "text": "线上生态平台方总监带着千万级流量方案登门！"})
+			return
+		elif visitor_roll == 7:
+			var oem_deal_c: int = int(round(36000.0 * EstateSim.era_ops_mult(state.year) / 1000.0)) * 1000
+			state.pending_npc_event = {
+				"kind": "visitor_global_oem",
+				"staff_id": -1,
+				"staff_name": "安德森",
+				"staff_member": {"id": 24, "name": "安德森", "gender": "男", "age": 43, "tech_skill": 80, "biz_skill": 92, "loyalty": 99, "monthly_salary": 0, "trait": "亚太区海外科技渠道采购代表"},
+				"title": "【时代访客】海外渠道代表安德森洽谈出海经销",
+				"dialogue": "“我们在东南亚与欧洲的科技卖场非常看好 %s 的产品性价比！愿预付 ¥%d 首批出海样机费，或者直接联手打造海外旗舰品牌馆！”" % [state.company_name, oem_deal_c],
+				"choices": [
+					{"label": "收取首批出海样机预付款（+¥%d）" % oem_deal_c, "desc": "立即到账外汇结算款 ¥%d，公司声望 +3！" % oem_deal_c, "action": "visitor_buyer_cash", "cost": 0, "deal_amount": oem_deal_c},
+					{"label": "携手布局海外品牌旗舰渠道（销量 +16%）", "desc": "未来 2 个月全渠道销量 +16%，公司声望 +5，销售团队商务 +1！", "action": "visitor_buyer_promo", "cost": 0},
+				],
+			}
+			events.append({"type": "npc_event", "room": "sales", "title": String(state.pending_npc_event["title"]), "text": "海外渠道采购代表安德森来访洽谈科技出海！"})
+			return
+		elif visitor_roll == 8:
+			var cld_c: int = int(round(20000.0 * EstateSim.era_ops_mult(state.year) / 1000.0)) * 1000
+			state.pending_npc_event = {
+				"kind": "visitor_cloud_cio",
+				"staff_id": -1,
+				"staff_name": "宋首席",
+				"staff_member": {"id": 27, "name": "宋首席", "gender": "男", "age": 39, "tech_skill": 93, "biz_skill": 86, "loyalty": 99, "monthly_salary": 0, "trait": "中关村云原生与信创联盟 CIO"},
+				"title": "【时代访客】信创云联盟宋首席邀约加入生态适配",
+				"dialogue": "“贵司在中关村的技术口碑极佳！投入 ¥%d 完成全国产云与信创互认证，不仅能永久强化研发效能，还能直接撬动国企云底座大单！”" % cld_c,
+				"choices": [
+					{"label": "投入 ¥%d 完成信创云生态互认证" % cld_c, "desc": "研发效率永久 +2%，主力在研进度 +16%，声望 +5！", "action": "visitor_cloud_cert", "cost": cld_c},
+					{"label": "受邀发表云架构主题演讲（免费）", "desc": "零成本扩大行业影响力，声望 +3，研发人员忠诚 +5。", "action": "visitor_univ_talk", "cost": 0},
+				],
+			}
+			events.append({"type": "npc_event", "room": "lab", "title": String(state.pending_npc_event["title"]), "text": "信创云联盟宋首席来访共商生态互认证！"})
+			return
+		else:
+			var ai_c: int = int(round(28000.0 * EstateSim.era_ops_mult(state.year) / 1000.0)) * 1000
+			state.pending_npc_event = {
+				"kind": "visitor_ai_alliance",
+				"staff_id": -1,
+				"staff_name": "韩院长",
+				"staff_member": {"id": 31, "name": "韩院长", "gender": "女", "age": 41, "tech_skill": 97, "biz_skill": 88, "loyalty": 99, "monthly_salary": 0, "trait": "北京人工智能开放算力研究院院长"},
+				"title": "【时代访客】北京智算研究院韩院长邀约共享算力池",
+				"dialogue": "“%s 老板，海淀正在筹建国产万卡开放智算联盟！贵司若分摊 ¥%d 算力节点经费，可将主力项目直接接入高速训练集群，大幅提速！”" % [state.company_name, ai_c],
+				"choices": [
+					{"label": "接入开放万卡智算节点（¥%d）" % ai_c, "desc": "主力在研项目进度 +26%，研发全员技术 +2，声望 +5！", "action": "visitor_ai_compute", "cost": ai_c},
+					{"label": "开源部分工具代码换取算力券（免费）", "desc": "零支出展现开源格局，声望 +4，研发效率永久 +1%！", "action": "visitor_ai_open", "cost": 0},
+				],
+			}
+			events.append({"type": "npc_event", "room": "lab", "title": String(state.pending_npc_event["title"]), "text": "北京智算研究院韩院长带着万卡开放算力方案来访！"})
 			return
 
 	var target_m: Dictionary = crisis_m
@@ -956,14 +1067,15 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 			var op_e: Dictionary = state.own_products[0]
 			var op_nm: String = String(op_e.get("name", "自研产品"))
 			var op_id_e: int = int(op_e.get("id", -1))
-			var pat_ev_c: int = maxi(5000, int(round(5000.0 * era_m / 500.0)) * 500)
+			var pat_ev_c: int = maxi(5000, int(round(5000.0 * EstateSim.era_ops_mult(state.year) / 500.0)) * 500)
+			var patch_medium: String = "云端 OTA 免费热更新包" if state.year >= 2008 else ("官网在线升级补丁" if state.year >= 1998 else "压盘发布免费升级包")
 			state.pending_npc_event = {
 				"kind": "patent_eureka",
 				"staff_id": tid,
 				"staff_name": tname,
 				"staff_member": target_m.duplicate(true),
 				"title": "【自研口碑升级】%s 发现【%s】内核优化方案" % [tname, op_nm],
-				"dialogue": "“老板，我梳理完老用户反馈，找到了一套能大幅提升【%s】性能与稳定性的热补丁方案！批 ¥%d 压盘发布免费升级包，绝对能让口碑再上一个台阶！”" % [op_nm, pat_ev_c],
+				"dialogue": "“老板，我梳理完老用户反馈，找到了一套能大幅提升【%s】性能与稳定性的优化方案！批 ¥%d 推出%s，绝对能让口碑再上一个台阶！”" % [op_nm, pat_ev_c, patch_medium],
 				"choices": [
 					{
 						"label": "投入 ¥%d 推送免费内核升级补丁" % pat_ev_c,
@@ -975,20 +1087,21 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 					{
 						"label": "整理成技术白皮书投稿行业报刊（免费）",
 						"desc": "零支出打响技术美誉，公司声望 +2，%s 忠诚 +4。" % tname,
-						"action": "steady_sales",
+						"action": "publish_whitepaper",
 						"cost": 0,
 					},
 				],
 			}
 		"key_account_bid":
-			var bid_ev_c: int = maxi(3500, int(round(3500.0 * era_m / 500.0)) * 500)
+			var bid_ev_c: int = maxi(3500, int(round(3500.0 * EstateSim.era_ops_mult(state.year) / 500.0)) * 500)
+			var bid_org: String = "北京智算与信创专班" if state.year >= 2020 else ("中关村智慧政务云采购办" if state.year >= 2010 else "海淀信息办")
 			state.pending_npc_event = {
 				"kind": "key_account_bid",
 				"staff_id": tid,
 				"staff_name": tname,
 				"staff_member": target_m.duplicate(true),
-				"title": "【政企急单线索】%s 获悉海淀重点采购招标" % tname,
-				"dialogue": "“老板，我刚从海淀信息办打听到一笔紧急政企集采需求，愿出 1.18 倍溢价！批 ¥%d 标书与公关费，我马上把这张大单锁进待履约订单！”" % bid_ev_c,
+				"title": "【政企急单线索】%s 获悉%s重点采购招标" % [tname, bid_org],
+				"dialogue": "“老板，我刚从%s打听到一笔紧急政企集采需求，愿出 1.18 倍溢价！批 ¥%d 标书与方案经费，我马上把这张大单锁进待履约订单！”" % [bid_org, bid_ev_c],
 				"choices": [
 					{
 						"label": "批 ¥%d 标书经费立刻锁定 1.18× 急单" % bid_ev_c,
@@ -999,20 +1112,21 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 					{
 						"label": "先维系关系，留待下轮常规竞标（免费）",
 						"desc": "零支出稳健应对，%s 商务能力 +1、忠诚 +4。" % tname,
-						"action": "steady_sales",
+						"action": "keep_bid_relation",
 						"cost": 0,
 					},
 				],
 			}
 		"sales_pitch":
-			var sp_ev_c: int = maxi(4500, int(round(4500.0 * era_m / 500.0)) * 500)
+			var sp_ev_c: int = maxi(4500, int(round(4500.0 * EstateSim.era_ops_mult(state.year) / 500.0)) * 500)
+			var expo_name: String = "中关村数智科技峰会路演" if state.year >= 2016 else ("京城互联网与数字展博会" if state.year >= 2002 else "海淀高校与部委联合产品观摩会")
 			state.pending_npc_event = {
 				"kind": "sales_pitch",
 				"staff_id": tid,
 				"staff_name": tname,
 				"staff_member": target_m.duplicate(true),
-				"title": "【渠道前线】%s 带来高校与部委联展良机" % tname,
-				"dialogue": "“老板，海淀高校信息中心下月要办联合产品观摩会。咱们出 ¥%d 搭个精品展台，我保证把客流和口碑都打出来！”" % sp_ev_c,
+				"title": "【渠道前线】%s 带来%s良机" % [tname, expo_name],
+				"dialogue": "“老板，下月举办%s，行业大买家和媒体都会到场。咱们出 ¥%d 搭个精品展台，我保证把客流和口碑都打出来！”" % [expo_name, sp_ev_c],
 				"choices": [
 					{
 						"label": "批准 ¥%d 展台公关预算" % sp_ev_c,
@@ -1093,11 +1207,29 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 	var needs_staff: bool = tid >= 0 and action in [
 		"retain_paid", "retain_talk", "personal_care", "encourage_free",
 		"boost_rd", "steady_rd", "boost_sales", "steady_sales",
+		"patch_own_prod", "publish_whitepaper", "spawn_vip_order", "keep_bid_relation",
 	]
 	if needs_staff and member.is_empty():
 		state.pending_npc_event = {}
 		state.npc_events_resolved += 1
 		return {"ok": true, "msg": "%s 已离职，该汇报事项已自动结案（未扣费）。" % tname}
+
+	# 扣费前先核验目标项目/产品是否仍存在，避免中途取消/退市后白扣研发费
+	if action == "boost_rd" and state.active_projects.is_empty():
+		state.pending_npc_event = {}
+		state.npc_events_resolved += 1
+		return {"ok": true, "msg": "对应在研项目已结束，本次专项攻坚已自动结案（未扣费）。"}
+	if action == "patch_own_prod":
+		var check_pid: int = int(ch.get("product_id", -1))
+		var found_patch_p: bool = false
+		for op_ck in state.own_products:
+			if int(op_ck.get("id", -1)) == check_pid:
+				found_patch_p = true
+				break
+		if not found_patch_p:
+			state.pending_npc_event = {}
+			state.npc_events_resolved += 1
+			return {"ok": true, "msg": "目标自研产品已停产下架，补丁优化方案已自动结案（未扣费）。"}
 
 	state.cash -= cost
 	state.pending_npc_event = {}
@@ -1118,15 +1250,17 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 				TalentSim.fire_talent(state, tid)
 			return {"ok": true, "msg": "%s 婉拒了挽留，遗憾离职跳槽友商……（下次建议备足留任预算）" % tname}
 		"boost_rd":
-			if not state.active_projects.is_empty():
-				state.active_projects[0]["progress"] = minf(98.0, float(state.active_projects[0].get("progress", 0.0)) + 22.0)
+			var p_brd: Dictionary = OperationsSim.primary_project(state)
+			if not p_brd.is_empty():
+				p_brd["progress"] = minf(98.0, float(p_brd.get("progress", 0.0)) + 22.0)
 			if not member.is_empty():
 				member["tech_skill"] = mini(99, int(member.get("tech_skill", 70)) + 2)
 				member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 8)
 			return {"ok": true, "msg": "研发攻坚大捷！主力项目进度 +22%%，%s 技术实力提升至 %d！" % [tname, int(member.get("tech_skill", 72))]}
 		"steady_rd":
-			if not state.active_projects.is_empty():
-				state.active_projects[0]["progress"] = minf(98.0, float(state.active_projects[0].get("progress", 0.0)) + 6.0)
+			var p_srd: Dictionary = OperationsSim.primary_project(state)
+			if not p_srd.is_empty():
+				p_srd["progress"] = minf(98.0, float(p_srd.get("progress", 0.0)) + 6.0)
 			if not member.is_empty():
 				member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 3)
 			return {"ok": true, "msg": "稳妥采纳 %s 建议，研发进度 +6%%，团队士气平稳。" % tname}
@@ -1143,6 +1277,16 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			if not member.is_empty():
 				member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 4)
 			return {"ok": true, "msg": "%s 代表公司参会交流，公司声望 +1。" % tname}
+		"publish_whitepaper":
+			state.reputation = mini(100, state.reputation + 2)
+			if not member.is_empty():
+				member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 4)
+			return {"ok": true, "msg": "%s 的技术白皮书登上行业核心期刊，公司声望 +2，团队士气稳步提升！" % tname}
+		"keep_bid_relation":
+			if not member.is_empty():
+				member["biz_skill"] = mini(99, int(member.get("biz_skill", 65)) + 1)
+				member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 4)
+			return {"ok": true, "msg": "%s 稳健维系了政企客户关系，商务能力 +1、忠诚 +4！" % tname}
 		"team_salon":
 			for m2 in state.staff:
 				m2["loyalty"] = mini(100, int(m2.get("loyalty", 75)) + 8)
@@ -1161,9 +1305,10 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			return {"ok": true, "msg": "海淀高新扶持资金 ¥%d 已拨付到账，声望 +2！" % g_amt}
 		"visitor_grant_rd":
 			state.reputation = mini(100, state.reputation + 3)
-			if not state.active_projects.is_empty():
-				state.active_projects[0]["progress"] = minf(99.0, float(state.active_projects[0].get("progress", 0.0)) + 18.0)
-				return {"ok": true, "msg": "中科院专家联合攻关成功！【%s】研发进度跃升 +18%%，声望 +3！" % String(state.active_projects[0]["name"])}
+			var p_grd: Dictionary = OperationsSim.primary_project(state)
+			if not p_grd.is_empty():
+				p_grd["progress"] = minf(99.0, float(p_grd.get("progress", 0.0)) + 18.0)
+				return {"ok": true, "msg": "京城科研院所专家联合攻关成功！【%s】研发进度跃升 +18%%，声望 +3！" % String(p_grd.get("name", "主力项目"))}
 			var p_amt: int = int(ch.get("pre_amount", 15000))
 			state.cash += p_amt
 			return {"ok": true, "msg": "获批预研资助金 ¥%d，公司声望 +3！" % p_amt}
@@ -1221,6 +1366,37 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 		"visitor_vc_decline":
 			state.reputation = mini(100, state.reputation + 5)
 			return {"ok": true, "msg": "坚守独立自主控股权，赢得中关村创投圈高度敬意（声望 +5）！"}
+		"visitor_platform_yes":
+			state.temp_sales_boost = maxf(state.temp_sales_boost, 0.18)
+			state.temp_sales_months = maxi(state.temp_sales_months, 3)
+			state.sales_bonus += 0.02
+			state.reputation = mini(100, state.reputation + 4)
+			return {"ok": true, "msg": "登上国民级线上分发平台首屏推荐！未来 3 月销量 +18%、永久渠道 +2%、声望 +4！"}
+		"visitor_platform_free":
+			state.temp_sales_boost = maxf(state.temp_sales_boost, 0.06)
+			state.temp_sales_months = maxi(state.temp_sales_months, 1)
+			state.reputation = mini(100, state.reputation + 2)
+			return {"ok": true, "msg": "已完成线上平台免费入驻，品牌声望 +2，下月销量 +6%！"}
+		"visitor_cloud_cert":
+			state.rd_bonus = minf(0.45, state.rd_bonus + 0.02)
+			state.reputation = mini(100, state.reputation + 5)
+			var p_cc: Dictionary = OperationsSim.primary_project(state)
+			if not p_cc.is_empty():
+				p_cc["progress"] = minf(98.0, float(p_cc.get("progress", 0.0)) + 16.0)
+			return {"ok": true, "msg": "顺利通过全国产信创云生态互认证！永久研发 +2%、主力项目 +16%、声望 +5！"}
+		"visitor_ai_compute":
+			state.reputation = mini(100, state.reputation + 5)
+			var p_ai: Dictionary = OperationsSim.primary_project(state)
+			if not p_ai.is_empty():
+				p_ai["progress"] = minf(98.0, float(p_ai.get("progress", 0.0)) + 26.0)
+			for m_ai in state.staff:
+				if String(m_ai.get("room", "")) == "lab":
+					m_ai["tech_skill"] = mini(99, int(m_ai.get("tech_skill", 70)) + 2)
+			return {"ok": true, "msg": "成功接入北京开放万卡智算集群！主力研发跃升 +26%、研发全员技术 +2、声望 +5！"}
+		"visitor_ai_open":
+			state.reputation = mini(100, state.reputation + 4)
+			state.rd_bonus = minf(0.45, state.rd_bonus + 0.01)
+			return {"ok": true, "msg": "开源工具链赢得海淀开发者社区赞誉！声望 +4、永久研发效率 +1%！"}
 		"patch_own_prod":
 			var patch_pid: int = int(ch.get("product_id", -1))
 			var p_nm_out: String = "主力自研产品"
@@ -1240,11 +1416,15 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			for op_v in state.own_products:
 				if bool(op_v.get("obsolete", false)):
 					continue
-				pool_vip.append({"key": "own:%d" % int(op_v["id"]), "name": String(op_v["name"]), "price": int(op_v["sell_price"])})
+				var base_p_v: int = int(op_v.get("base_price", op_v.get("sell_price", 1000)))
+				var fair_p_v: int = mini(int(op_v.get("sell_price", base_p_v)), int(round(float(base_p_v) * 1.35)))
+				pool_vip.append({"key": "own:%d" % int(op_v["id"]), "name": String(op_v["name"]), "price": fair_p_v})
 			for ag_v in state.agencies:
 				if bool(ag_v.get("retired", false)):
 					continue
-				pool_vip.append({"key": "ag:%d" % int(ag_v["pid"]), "name": String(ag_v["name"]), "price": int(ag_v["sell_price"])})
+				var base_a_v: int = int(ag_v.get("retail_price", ag_v.get("sell_price", 1000)))
+				var fair_a_v: int = mini(int(ag_v.get("sell_price", base_a_v)), int(round(float(base_a_v) * 1.25)))
+				pool_vip.append({"key": "ag:%d" % int(ag_v["pid"]), "name": String(ag_v["name"]), "price": fair_a_v})
 			if not member.is_empty():
 				member["biz_skill"] = mini(99, int(member.get("biz_skill", 65)) + 2)
 				member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 6)

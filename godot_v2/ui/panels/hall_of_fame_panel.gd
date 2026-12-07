@@ -21,7 +21,7 @@ static func render_hall_of_fame(
 
 	# 统一圆角槽底双页签（外层模态标题已展示名人堂主副标题，此处不重复叠双层深色横幅）
 	var tab_bar: PanelContainer = PanelContainer.new()
-	tab_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_BORDER_LIGHT, 20, 1, 6, 4))
+	tab_bar.add_theme_stylebox_override("panel", ThemeFactory.make_tab_track_box())
 	body.add_child(tab_bar)
 	var thb: HBoxContainer = HBoxContainer.new()
 	thb.add_theme_constant_override("separation", 6)
@@ -172,7 +172,7 @@ static func _render_leaderboard_tab(body: VBoxContainer, hof_runs: Array) -> voi
 		var run: Dictionary = hof_runs[i] as Dictionary
 		var rank_idx: int = i + 1
 		var is_top3: bool = rank_idx <= 3
-		var medal_bg: Color = ThemeFactory.COL_GOLD if rank_idx == 1 else (Color("#64748B") if rank_idx == 2 else (Color("#B45309") if rank_idx == 3 else Color("#1E3A5F")))
+		var medal_bg: Color = ThemeFactory.COL_GOLD if rank_idx == 1 else (Color("#7B827E") if rank_idx == 2 else (Color("#B46326") if rank_idx == 3 else ThemeFactory.COL_BRAND_NAVY_RAISED))
 		var card_bg: Color = ThemeFactory.COL_AMBER_SOFT if rank_idx == 1 else ThemeFactory.COL_SURFACE
 		var card: PanelContainer = UiWidgets.make_card(medal_bg if is_top3 else ThemeFactory.COL_BORDER, card_bg)
 		body.add_child(card)
@@ -247,7 +247,7 @@ static func render_credits(body: VBoxContainer) -> void:
 
 	# 1. 品牌与版本主卡片（深海蓝金行政质感 + 官方图形徽标与横版字标）
 	var hero: PanelContainer = PanelContainer.new()
-	var hero_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#111E36"), ThemeFactory.COL_HUD_GOLD_BORDER, 14, 1, 18, 12, 6)
+	var hero_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#1C2421"), ThemeFactory.COL_HUD_GOLD_BORDER, 14, 1, 18, 12, 6)
 	hero_sb.border_width_bottom = 2
 	hero.add_theme_stylebox_override("panel", hero_sb)
 	body.add_child(hero)
@@ -285,7 +285,7 @@ static func render_credits(body: VBoxContainer) -> void:
 		wwrap.custom_minimum_size = Vector2(186, 70)
 		wwrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		wwrap.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-		wwrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#0B1324"), ThemeFactory.COL_GOLD, 10, 1, 0, 0))
+		wwrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#141B18"), ThemeFactory.COL_GOLD, 10, 1, 0, 0))
 		hero_h.add_child(wwrap)
 		var wtr: TextureRect = TextureRect.new()
 		wtr.texture = wide_tex

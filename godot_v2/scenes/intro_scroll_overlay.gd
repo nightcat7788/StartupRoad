@@ -15,7 +15,7 @@ const CHAPTERS: Array = [
 	},
 	{
 		"era": "1990 — 1999",
-		"title": "汉卡、软件与奔腾浪潮",
+		"title": "汉卡、软件与奔雷浪潮",
 		"body": "从中文文字处理、杀毒工具到兼容机与电子卖场，中关村掀起国产软硬件创业狂潮，三十余家劲旅在此群雄逐鹿。",
 		"year": 1994,
 	},
@@ -230,6 +230,8 @@ func jump_to_progress(p: float) -> void:
 func _process(delta: float) -> void:
 	if not _active or not visible:
 		return
+	if _elapsed >= TOTAL_DURATION:
+		return
 	_elapsed = minf(TOTAL_DURATION, _elapsed + delta)
 	_sync_layout(_elapsed / TOTAL_DURATION)
 
@@ -279,7 +281,7 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 
 
-func _unhandled_key_input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
 	if not _active or not visible:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:

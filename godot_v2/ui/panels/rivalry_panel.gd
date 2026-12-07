@@ -32,7 +32,7 @@ static func render(
 
 	# 顶部三页签分流胶囊（情报商战 / 外交法务 / 战略并购 M&A）
 	var tab_bar: PanelContainer = PanelContainer.new()
-	tab_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_BORDER_LIGHT, 20, 1, 6, 4))
+	tab_bar.add_theme_stylebox_override("panel", ThemeFactory.make_tab_track_box())
 	box.add_child(tab_bar)
 	var thb: HBoxContainer = HBoxContainer.new()
 	thb.add_theme_constant_override("separation", 6)
@@ -149,7 +149,7 @@ static func _render_spy_tab(
 		for i in range(mini(4, state.intel_reports.size())):
 			var rep: Dictionary = state.intel_reports[i]
 			var rc: PanelContainer = PanelContainer.new()
-			rc.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#111E36"), ThemeFactory.COL_HUD_GOLD_BORDER, 10, 1, 14, 9, 4))
+			rc.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#1C2421"), ThemeFactory.COL_HUD_GOLD_BORDER, 10, 1, 14, 9, 4))
 			box.add_child(rc)
 			var rh_i: HBoxContainer = HBoxContainer.new()
 			rh_i.add_theme_constant_override("separation", 10)
@@ -361,7 +361,7 @@ static func _render_ma_tab(
 			b_cash.text = "全现金并购 (%s)" % ThemeFactory.fmt_compact_money(price)
 			b_cash.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b_cash.custom_minimum_size = Vector2(0, 32)
-			ThemeFactory.style_accent_button(b_cash, ThemeFactory.COL_GOLD, ThemeFactory.COL_GOLD_LIGHT, Color("#0F172A"), 8)
+			ThemeFactory.style_accent_button(b_cash, ThemeFactory.COL_GOLD, ThemeFactory.COL_GOLD_LIGHT, Color("#17201C"), 8)
 			UiWidgets.apply_affordability(b_cash, state.cash, price)
 			b_cash.pressed.connect(func() -> void:
 				on_action.call(RivalrySim.acquire_rival(state, data, rvid, false), "fanfare")

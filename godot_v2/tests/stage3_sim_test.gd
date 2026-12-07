@@ -27,6 +27,10 @@ func _init() -> void:
 	_test_strategic_ma(data)
 	_test_npc_immersion_and_newspaper_quotes(data)
 	_test_optimized_vs_naive_balance(data)
+	_test_code_audit_bugfix_regressions(data)
+	_test_balance_and_content_upgrades(data)
+	_test_three_pillars_realworld_design(data)
+	_test_dos_rd_and_sales_deep_upgrade(data)
 
 	print("STAGE3_SIM_RESULTS: passed=%d failed=%d" % [_passed, _failed])
 	print("[SUITE_COMPLETE]")
@@ -279,9 +283,9 @@ func _test_talent_mgmt_managers_traits(data: DataLoader) -> void:
 	st.reputation = 50
 	var credit_base: int = StockSim.max_bank_credit(st, data)
 
-	# Hire 万润涛 (id=4, mgmt legend, biz=78) into mgmt room
+	# Hire 顾明涛 (id=4, mgmt legend, biz=78) into mgmt room
 	var h_mgmt: Dictionary = TalentSim.hire_talent(st, data, 4, "mgmt")
-	_assert(bool(h_mgmt["ok"]), "Talent 3.4: hire mgmt legend 万润涛")
+	_assert(bool(h_mgmt["ok"]), "Talent 3.4: hire mgmt legend 顾明涛")
 	var mg_b: Dictionary = TalentSim.mgmt_bonus_summary(st)
 	_assert(float(mg_b["cost_discount"]) > 0.05 and float(mg_b["cost_discount"]) <= 0.15, "Talent 3.4: mgmt cost_discount active with 1.5x elder mult (got %.3f)" % float(mg_b["cost_discount"]))
 	_assert(is_equal_approx(float(mg_b["loyalty_shield_mult"]), 0.5), "Talent 3.4: mgmt avg_biz>=70 activates 0.5x loyalty_shield_mult")
@@ -289,26 +293,26 @@ func _test_talent_mgmt_managers_traits(data: DataLoader) -> void:
 	_assert(StockSim.max_bank_credit(st, data) > credit_base, "Talent 3.4: StockSim.max_bank_credit increases with mgmt staff (%d -> %d)" % [credit_base, StockSim.max_bank_credit(st, data)])
 
 	# Legend trait hooks check
-	var tb_qiu: Dictionary = TalentSim.legend_trait_bonus({"name": "裘伯钧", "legendary": true, "role": "software"}, "software")
-	var tb_ni: Dictionary = TalentSim.legend_trait_bonus({"name": "倪光华", "legendary": true, "role": "hardware"}, "hardware")
-	var tb_liu: Dictionary = TalentSim.legend_trait_bonus({"name": "柳志远", "legendary": true, "role": "hardware"}, "sales")
-	var tb_wan: Dictionary = TalentSim.legend_trait_bonus({"name": "万润涛", "legendary": true, "role": "management"}, "mgmt")
-	_assert(int(tb_qiu["rd_quality"]) == 5, "Legend Trait: 裘伯钧 software lead +5 quality")
-	_assert(int(tb_ni["rd_quality"]) == 6 and is_equal_approx(float(tb_ni["hw_cost_discount"]), 0.05), "Legend Trait: 倪光华 hardware lead +6 quality & -5% hw cost")
-	_assert(is_equal_approx(float(tb_liu["sales_mult_bonus"]), 0.10), "Legend Trait: 柳志远 channel +10%")
-	_assert(is_equal_approx(float(tb_wan["mgmt_cost_mult"]), 1.5), "Legend Trait: 万润涛 mgmt 1.5x cost reduction")
+	var tb_qiu: Dictionary = TalentSim.legend_trait_bonus({"name": "谢伯川", "legendary": true, "role": "software"}, "software")
+	var tb_ni: Dictionary = TalentSim.legend_trait_bonus({"name": "严光华", "legendary": true, "role": "hardware"}, "hardware")
+	var tb_liu: Dictionary = TalentSim.legend_trait_bonus({"name": "陆承远", "legendary": true, "role": "hardware"}, "sales")
+	var tb_wan: Dictionary = TalentSim.legend_trait_bonus({"name": "顾明涛", "legendary": true, "role": "management"}, "mgmt")
+	_assert(int(tb_qiu["rd_quality"]) == 5, "Legend Trait: 谢伯川 software lead +5 quality")
+	_assert(int(tb_ni["rd_quality"]) == 6 and is_equal_approx(float(tb_ni["hw_cost_discount"]), 0.05), "Legend Trait: 严光华 hardware lead +6 quality & -5% hw cost")
+	_assert(is_equal_approx(float(tb_liu["sales_mult_bonus"]), 0.10), "Legend Trait: 陆承远 channel +10%")
+	_assert(is_equal_approx(float(tb_wan["mgmt_cost_mult"]), 1.5), "Legend Trait: 顾明涛 mgmt 1.5x cost reduction")
 
 	# Store manager assignment & biz_skill sales impact & auto-cleanup
-	var h_sales: Dictionary = TalentSim.hire_talent(st, data, 12, "sales") # 孙水车 biz=92, sales legend +10%
-	_assert(bool(h_sales["ok"]), "Talent 3.4: hire sales legend 孙水车")
+	var h_sales: Dictionary = TalentSim.hire_talent(st, data, 12, "sales") # 孙致和 biz=92, sales legend +10%
+	_assert(bool(h_sales["ok"]), "Talent 3.4: hire sales legend 孙致和")
 	var best_mgr: Dictionary = TalentSim.best_store_manager(st)
-	_assert(int(best_mgr.get("id", -1)) == 12, "Talent 3.4: best_store_manager recommends 孙水车")
-	var asg_bad: Dictionary = EstateSim.assign_site_manager(st, 1, 4) # 万润涛 is in mgmt, not sales
+	_assert(int(best_mgr.get("id", -1)) == 12, "Talent 3.4: best_store_manager recommends 孙致和")
+	var asg_bad: Dictionary = EstateSim.assign_site_manager(st, 1, 4) # 顾明涛 is in mgmt, not sales
 	_assert(not bool(asg_bad["ok"]), "Store Manager: rejects non-sales staff")
 	var asg_ok: Dictionary = EstateSim.assign_site_manager(st, 1, 12)
-	_assert(bool(asg_ok["ok"]) and int(EstateSim.get_site_manager(st, st.owned_sites[0]).get("id", -1)) == 12, "Store Manager: assigns 孙水车 to HQ cleanly")
+	_assert(bool(asg_ok["ok"]) and int(EstateSim.get_site_manager(st, st.owned_sites[0]).get("id", -1)) == 12, "Store Manager: assigns 孙致和 to HQ cleanly")
 
-	# Compare sales with high-biz manager (孙水车) vs low-biz sales staff (biz=45, unassigned)
+	# Compare sales with high-biz manager (孙致和) vs low-biz sales staff (biz=45, unassigned)
 	var st_hi: GameState = GameState.from_dict(st.to_dict())
 	var st_lo: GameState = GameState.from_dict(st.to_dict())
 	st_hi.owned_sites[0]["store_capacity"] = 300
@@ -336,20 +340,20 @@ func _test_talent_mgmt_managers_traits(data: DataLoader) -> void:
 
 
 func _test_operations_lead_antidilution_and_v2v3_wave(data: DataLoader) -> void:
-	# 1. Anti-dilution proof: solo star lead (裘伯钧 tech=97) vs star lead + 2 junior engineers (tech=48)
+	# 1. Anti-dilution proof: solo star lead (谢伯川 tech=97) vs star lead + 2 junior engineers (tech=48)
 	var st_solo: GameState = TurnEngine.create_new_game(data, "heir", "主程防稀释_单人", 3008)
 	st_solo.cash = 500000
 	st_solo.year = 1990
 	st_solo.reputation = 50
-	TalentSim.hire_talent(st_solo, data, 28, "lab") # 裘伯钧 tech=97, software
+	TalentSim.hire_talent(st_solo, data, 28, "lab") # 谢伯川 tech=97, software
 	var st_team: GameState = GameState.from_dict(st_solo.to_dict())
 	st_team.staff.append({"id": 9001, "name": "初级新人A", "role": "software", "room": "lab", "tech_skill": 48, "biz_skill": 50, "loyalty": 90, "monthly_salary": 300, "legendary": false})
 	st_team.staff.append({"id": 9002, "name": "初级新人B", "role": "software", "room": "lab", "tech_skill": 48, "biz_skill": 50, "loyalty": 90, "monthly_salary": 300, "legendary": false})
 
 	var pr_s: Dictionary = OperationsSim.start_project(st_solo, data, 0, "独狼文字", [4, 3, 3])
 	var pr_t: Dictionary = OperationsSim.start_project(st_team, data, 0, "带队文字", [4, 3, 3])
-	_assert(bool(pr_s["ok"]) and int((pr_s["project"] as Dictionary)["lead_talent_id"]) == 28, "Operations 3.4: auto-selects best_rd_lead 裘伯钧")
-	_assert(bool(pr_t["ok"]) and int((pr_t["project"] as Dictionary)["lead_talent_id"]) == 28, "Operations 3.4: team auto-selects 裘伯钧 over juniors")
+	_assert(bool(pr_s["ok"]) and int((pr_s["project"] as Dictionary)["lead_talent_id"]) == 28, "Operations 3.4: auto-selects best_rd_lead 谢伯川")
+	_assert(bool(pr_t["ok"]) and int((pr_t["project"] as Dictionary)["lead_talent_id"]) == 28, "Operations 3.4: team auto-selects 谢伯川 over juniors")
 
 	# Finalize both with identical RNG
 	var r1: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -417,7 +421,7 @@ func _test_strategic_ma(data: DataLoader) -> void:
 	st.cash = 8000000
 	_assert(RivalrySim.can_acquire_rivals(st), "M&A 3.6: unlocked in 1993")
 
-	# Target rival id=2 (五通科技公司 — has legends 万润涛 & 段永基)
+	# Target rival id=2 (五通科技公司 — has legends 顾明涛 & 纪永安)
 	var target_rid: int = 2
 	# Ensure rival occupies a landmark and has a product
 	st.rival_sites["5"] = {"rival_id": target_rid, "rival_name": "五通科技公司", "landmark_id": 5, "landmark_name": "知春商办中心", "since_date": "1985年01月", "level": 1}
@@ -464,10 +468,10 @@ func _test_npc_immersion_and_newspaper_quotes(data: DataLoader) -> void:
 	var st: GameState = TurnEngine.create_new_game(data, "speculator", "代入感测试", 3011)
 
 	# 4 archetypes
-	_assert(NpcEventSim.staff_archetype({"name": "裘伯钧", "tech_skill": 97, "biz_skill": 91}) == "tech_purist", "NPC 3.7: 裘伯钧 -> tech_purist")
-	_assert(NpcEventSim.staff_archetype({"name": "雷君", "tech_skill": 93, "biz_skill": 89, "loyalty": 62, "legendary": true}) == "ambitious_star", "NPC 3.7: 雷君 -> ambitious_star")
-	_assert(NpcEventSim.staff_archetype({"name": "万润涛", "tech_skill": 91, "biz_skill": 78, "loyalty": 99}) == "loyal_veteran", "NPC 3.7: 万润涛 -> loyal_veteran")
-	_assert(NpcEventSim.staff_archetype({"name": "段永基", "tech_skill": 92, "biz_skill": 75, "loyalty": 90}) == "profit_driven", "NPC 3.7: 段永基 -> profit_driven")
+	_assert(NpcEventSim.staff_archetype({"name": "谢伯川", "tech_skill": 97, "biz_skill": 91}) == "tech_purist", "NPC 3.7: 谢伯川 -> tech_purist")
+	_assert(NpcEventSim.staff_archetype({"name": "方凌霄", "tech_skill": 93, "biz_skill": 89, "loyalty": 62, "legendary": true}) == "ambitious_star", "NPC 3.7: 方凌霄 -> ambitious_star")
+	_assert(NpcEventSim.staff_archetype({"name": "顾明涛", "tech_skill": 91, "biz_skill": 78, "loyalty": 99}) == "loyal_veteran", "NPC 3.7: 顾明涛 -> loyal_veteran")
+	_assert(NpcEventSim.staff_archetype({"name": "纪永安", "tech_skill": 92, "biz_skill": 75, "loyalty": 90}) == "profit_driven", "NPC 3.7: 纪永安 -> profit_driven")
 	_assert(NpcEventSim.staff_archetype_label("tech_purist") == "技术偏执", "NPC 3.7: archetype Chinese label")
 
 	# 10+ distinct benchmark rival CEO names (博雅 not 方正)
@@ -485,9 +489,9 @@ func _test_npc_immersion_and_newspaper_quotes(data: DataLoader) -> void:
 	_assert(not d_ma.is_empty() and d_ma != d_pw, "NPC 3.7: rival_dialogue_line supports ma_negotiation & price_war contexts")
 
 	# Staff situational dialogues + legend dialogue + office bubbles
-	var m_qiu: Dictionary = {"id": 28, "name": "裘伯钧", "room": "lab", "loyalty": 90, "affection": 50, "tech_skill": 97, "biz_skill": 91}
+	var m_qiu: Dictionary = {"id": 28, "name": "谢伯川", "room": "lab", "loyalty": 90, "affection": 50, "tech_skill": 97, "biz_skill": 91}
 	var line_leg: String = NpcEventSim.staff_dialogue_line(st, m_qiu)
-	_assert(line_leg.find("代码") != -1, "NPC 3.7: 裘伯钧 custom legend line")
+	_assert(line_leg.find("代码") != -1, "NPC 3.7: 谢伯川 custom legend line")
 	st.cash = 5000
 	var line_crunch: String = NpcEventSim.staff_dialogue_line(st, m_qiu)
 	_assert(line_crunch.find("现金") != -1 or line_crunch.find("紧") != -1, "NPC 3.7: cash crunch situational line")
@@ -514,9 +518,9 @@ func _test_npc_immersion_and_newspaper_quotes(data: DataLoader) -> void:
 	# Newspaper quotes real lead name & rival CEO name
 	st.turn_index = 12
 	var ed_lead: Dictionary = RivalAiSim.generate_monthly_newspaper(st, data, {"revenue": 20000, "units": 20}, [
-		{"type": "research_completed", "title": "自研新品发布！", "lead_name": "裘伯钧", "text": "【超级文字 1.0】正式上市！"}
+		{"type": "research_completed", "title": "自研新品发布！", "lead_name": "谢伯川", "text": "【超级文字 1.0】正式上市！"}
 	])
-	_assert(String(ed_lead["lead_story"]).find("裘伯钧") != -1, "Newspaper 3.7: quotes real project lead name in lead story")
+	_assert(String(ed_lead["lead_story"]).find("谢伯川") != -1, "Newspaper 3.7: quotes real project lead name in lead story")
 	var ed_rv: Dictionary = RivalAiSim.generate_monthly_newspaper(st, data, {"revenue": 20000, "units": 20}, [
 		{"type": "rival_launch", "title": "劲敌新品发布", "rival_name": "博雅照排公司", "product_name": "博雅排版 2.0", "category_name": "桌面出版", "text": "博雅照排公司推出新品。"}
 	])
@@ -561,9 +565,9 @@ func _test_optimized_vs_naive_balance(data: DataLoader) -> void:
 	EstateSim.upgrade_office_facility(st_opt, "lab")
 	EstateSim.upgrade_office_facility(st_opt, "sales")
 	EstateSim.upgrade_office_facility(st_opt, "mgmt")
-	st_opt.staff.append({"id": 8001, "name": "裘伯钧", "role": "software", "room": "lab", "tech_skill": 97, "biz_skill": 85, "loyalty": 92, "affection": 60, "monthly_salary": 900, "legendary": true})
-	st_opt.staff.append({"id": 8002, "name": "孙水车", "role": "sales", "room": "sales", "tech_skill": 75, "biz_skill": 92, "loyalty": 90, "affection": 60, "monthly_salary": 700, "legendary": true})
-	st_opt.staff.append({"id": 8003, "name": "万润涛", "role": "management", "room": "mgmt", "tech_skill": 85, "biz_skill": 82, "loyalty": 96, "affection": 60, "monthly_salary": 760, "legendary": true})
+	st_opt.staff.append({"id": 8001, "name": "谢伯川", "role": "software", "room": "lab", "tech_skill": 97, "biz_skill": 85, "loyalty": 92, "affection": 60, "monthly_salary": 900, "legendary": true})
+	st_opt.staff.append({"id": 8002, "name": "孙致和", "role": "sales", "room": "sales", "tech_skill": 75, "biz_skill": 92, "loyalty": 90, "affection": 60, "monthly_salary": 700, "legendary": true})
+	st_opt.staff.append({"id": 8003, "name": "顾明涛", "role": "management", "room": "mgmt", "tech_skill": 85, "biz_skill": 82, "loyalty": 96, "affection": 60, "monthly_salary": 760, "legendary": true})
 	EstateSim.assign_site_manager(st_opt, 0, 8002)
 
 	# Naive: same staff count (3) but weak mismatched roles, no facilities, no manager, no mgmt, no rd_office/mall
@@ -764,3 +768,442 @@ func _test_commercial_chronicle_events_endings(data: DataLoader) -> void:
 	st.owned_sites.append({"landmark_id": 3, "name": "自持B", "mode": "owned", "role": "lab", "level": 2})
 	var ev_all: Dictionary = ProgressionSim.evaluate_final_score(st, data)
 	_assert(String(ev_all.get("archetype_tag", "")) == "全能科技帝国", "Commercial: balanced IPO+R&D+M&A+Estate run receives '全能科技帝国' archetype")
+
+
+func _test_code_audit_bugfix_regressions(data: DataLoader) -> void:
+	# 1. GameState.from_dict() survives null / wrong-type container fields
+	var bad_save: Dictionary = {
+		"save_version": 2,
+		"year": 1995,
+		"month": 6,
+		"agencies": null,
+		"staff": "corrupted",
+		"owned_sites": 42,
+		"own_products": null,
+		"spy_last_turn_by_op": null,
+		"category_max_version": "oops",
+		"office_facilities": null,
+	}
+	var st_bad: GameState = GameState.from_dict(bad_save)
+	_assert(st_bad != null and st_bad.agencies.is_empty() and st_bad.staff.is_empty() and st_bad.owned_sites.is_empty() and st_bad.spy_last_turn_by_op.is_empty() and st_bad.category_max_version.is_empty(), "Audit Regression 1: GameState.from_dict handles null/corrupted container fields safely")
+
+	# 2. V1->V2->V3 cancel-loop exploit blocked (version only bumps on launch)
+	var st_v: GameState = TurnEngine.create_new_game(data, "heir", "版本防刷测企", 9101)
+	st_v.cash = 500000
+	st_v.staff.append({"id": 9101, "name": "研发测试员", "role": "software", "room": "lab", "tech_skill": 78, "biz_skill": 50, "loyalty": 85, "monthly_salary": 500})
+	var p_v1: Dictionary = OperationsSim.start_project(st_v, data, 0, "测试V1", [4, 3, 3])
+	_assert(bool(p_v1["ok"]) and int(st_v.category_max_version.get("0", 0)) == 0, "Audit Regression 2a: start_project does not prematurely bump category_max_version")
+	var pid_v1: int = int(st_v.active_projects[0]["id"])
+	OperationsSim.cancel_project(st_v, pid_v1)
+	var p_v1_again: Dictionary = OperationsSim.start_project(st_v, data, 0, "测试重立", [4, 3, 3])
+	_assert(bool(p_v1_again["ok"]) and int(st_v.active_projects[0].get("version", 0)) == 1, "Audit Regression 2b: canceling V1 keeps next start at V1 (no cancel-loop)")
+
+	# 3. Priority project auto-promotion on cancel
+	st_v.owned_sites.append({"landmark_id": 99, "name": "研发楼", "mode": "leased", "role": "lab", "level": 1, "staff_capacity": 8, "store_capacity": 0, "factory_capacity": 0, "monthly_rent": 1000})
+	var p_v2: Dictionary = OperationsSim.start_project(st_v, data, 1, "次级项目", [4, 3, 3])
+	_assert(bool(p_v2["ok"]) and st_v.active_projects.size() == 2, "Audit Regression 3a: two parallel projects active")
+	st_v.active_projects[0]["is_priority"] = true
+	st_v.active_projects[1]["is_priority"] = false
+	OperationsSim.cancel_project(st_v, int(st_v.active_projects[0]["id"]))
+	var prim: Dictionary = OperationsSim.primary_project(st_v)
+	_assert(not prim.is_empty() and bool(prim.get("is_priority", false)), "Audit Regression 3b: canceling priority project promotes remaining project")
+
+	# 4. Unified restock_unit_cost matches bulk_restock_plan & order_fulfill_preview
+	var st_r: GameState = TurnEngine.create_new_game(data, "heir", "进价统一测企", 9102)
+	st_r.cash = 1000000
+	st_r.year = 1995
+	st_r.owned_sites.append({"landmark_id": 98, "name": "自建厂", "mode": "owned", "role": "factory", "level": 2, "staff_capacity": 10, "store_capacity": 0, "factory_capacity": 600, "monthly_rent": 0})
+	TalentSim.hire_talent(st_r, data, 5, "lab") # 严光华 hardware legend (-5% hw cost)
+	var hw_op: Dictionary = {"id": 701, "name": "国产主机", "category_id": 1, "kind": "hardware", "version": 1, "weighted_score": 82, "sell_price": 2000, "base_price": 2000, "unit_cost": 1000, "stock": 5, "last_month_sold": 30, "obsolete": false}
+	st_r.own_products.append(hw_op)
+	var ucost: int = int(OperationsSim.restock_unit_cost(st_r, hw_op)["unit_cost"])
+	var bulk_p: Dictionary = MarketSim.bulk_restock_plan(st_r)
+	var ord_prev: Dictionary = MarketSim.order_fulfill_preview(st_r, {"product_key": "own:701", "qty": 15, "unit_price": 2200})
+	_assert(ucost < 1000 and int(ord_prev["restock_cost"]) == 10 * ucost, "Audit Regression 4a: order_fulfill_preview uses OperationsSim.restock_unit_cost (%d)" % ucost)
+	var bulk_items: Array = bulk_p.get("items", [])
+	_assert(not bulk_items.is_empty() and int((bulk_items[0] as Dictionary)["cost"]) == int((bulk_items[0] as Dictionary)["qty"]) * ucost, "Audit Regression 4b: bulk_restock_plan matches OperationsSim.restock_unit_cost")
+
+	# 5. Retiring own product purges orphaned pending orders
+	st_r.pending_orders.append({"id": 888, "product_key": "own:701", "qty": 10, "unit_price": 2200, "client_name": "测试户", "product_name": "国产主机", "expires_in": 3})
+	var ret_res: Dictionary = OperationsSim.retire_own_product(st_r, 701)
+	_assert(bool(ret_res["ok"]) and st_r.pending_orders.is_empty(), "Audit Regression 5: retire_own_product purges orphaned own:<id> pending orders")
+
+	# 6. Monthly market settle credits revenue BEFORE auto-renew & renews to exact 12 months
+	var st_m: GameState = TurnEngine.create_new_game(data, "heir", "续约顺序测企", 9103)
+	st_m.cash = 500000
+	st_m.owned_sites[0]["store_capacity"] = 250
+	var p0_id: int = int(MarketSim.available_catalog(st_m, data)[0]["pid"])
+	MarketSim.sign_agency(st_m, data, p0_id, 80)
+	st_m.agencies[0]["months_left"] = 1
+	st_m.auto_renew_agencies = true
+	st_m.cash = 0 # Zero cash before settlement; monthly sales revenue should fund auto-renew
+	var rng_m: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_m.seed = 9103
+	var m_ev: Array = []
+	MarketSim.settle_monthly_market(st_m, data, rng_m, m_ev)
+	_assert(st_m.agencies.size() == 1 and int(st_m.agencies[0]["months_left"]) == 12, "Audit Regression 6: monthly revenue credits before auto-renew and renews to exact 12 months (got %d)" % (int(st_m.agencies[0]["months_left"]) if not st_m.agencies.is_empty() else -1))
+
+	# 7. VIP order fair-price cap + publish_whitepaper / keep_bid_relation + target guard before cost
+	var st_n: GameState = TurnEngine.create_new_game(data, "heir", "事件修复测企", 9104)
+	st_n.cash = 200000
+	var s_lab: Dictionary = {"id": 911, "name": "研发甲", "role": "software", "room": "lab", "tech_skill": 75, "biz_skill": 50, "loyalty": 70, "monthly_salary": 600}
+	var s_sales: Dictionary = {"id": 912, "name": "销售乙", "role": "sales", "room": "sales", "tech_skill": 45, "biz_skill": 70, "loyalty": 70, "monthly_salary": 600}
+	st_n.staff.append(s_lab)
+	st_n.staff.append(s_sales)
+	st_n.own_products.append({"id": 710, "name": "高价测品", "category_id": 0, "kind": "software", "version": 1, "weighted_score": 80, "sell_price": 999999, "base_price": 1000, "unit_cost": 200, "stock": 50, "obsolete": false})
+	st_n.pending_npc_event = {"kind": "key_account_bid", "staff_id": 912, "staff_name": "销售乙", "choices": [{"action": "spawn_vip_order", "cost": 3000}]}
+	NpcEventSim.apply_npc_choice(st_n, 0)
+	_assert(not st_n.pending_orders.is_empty() and int(st_n.pending_orders[0]["unit_price"]) <= int(round(1350.0 * 1.18)) + 1, "Audit Regression 7a: spawn_vip_order caps unit_price at 1.35x base_price * 1.18 VIP mult (got %d)" % (int(st_n.pending_orders[0]["unit_price"]) if not st_n.pending_orders.is_empty() else -1))
+
+	var rep_pre: int = st_n.reputation
+	st_n.pending_npc_event = {"kind": "patent_eureka", "staff_id": 911, "staff_name": "研发甲", "choices": [{"action": "publish_whitepaper", "cost": 0}]}
+	var wp_res: Dictionary = NpcEventSim.apply_npc_choice(st_n, 0)
+	_assert(bool(wp_res["ok"]) and st_n.reputation == rep_pre + 2 and int(s_lab["loyalty"]) == 74, "Audit Regression 7b: publish_whitepaper grants rep +2 and loyalty +4")
+
+	var biz_pre_kb: int = int(s_sales["biz_skill"])
+	var loy_pre_kb: int = int(s_sales["loyalty"])
+	st_n.pending_npc_event = {"kind": "key_account_bid", "staff_id": 912, "staff_name": "销售乙", "choices": [{"action": "keep_bid_relation", "cost": 0}]}
+	var kb_res: Dictionary = NpcEventSim.apply_npc_choice(st_n, 0)
+	_assert(bool(kb_res["ok"]) and int(s_sales["biz_skill"]) == biz_pre_kb + 1 and int(s_sales["loyalty"]) == loy_pre_kb + 4, "Audit Regression 7c: keep_bid_relation grants biz_skill +1 and loyalty +4")
+
+	var cash_before_missing: int = st_n.cash
+	st_n.pending_npc_event = {"kind": "patent_eureka", "staff_id": 911, "staff_name": "研发甲", "choices": [{"action": "patch_own_prod", "cost": 5000, "product_id": 99999}]}
+	var miss_res: Dictionary = NpcEventSim.apply_npc_choice(st_n, 0)
+	_assert(bool(miss_res["ok"]) and st_n.cash == cash_before_missing and st_n.pending_npc_event.is_empty(), "Audit Regression 7d: patch_own_prod safely closes missing target without deducting cash")
+
+	# 8. Acquired rival diplomacy rejected + sole HQ repurpose blocked
+	var rv_id0: int = int(st_n.rivals[0]["id"])
+	st_n.acquired_rival_ids[str(rv_id0)] = true
+	_assert(not bool(NpcEventSim.interact_with_rival(st_n, rv_id0, "visit")["ok"]), "Audit Regression 8a: interact_with_rival blocks acquired rival")
+	_assert(not bool(RivalrySim.befriend_rival(st_n, rv_id0)["ok"]), "Audit Regression 8b: befriend_rival blocks acquired rival")
+	st_n.owned_sites[0]["mode"] = "owned"
+	var rep_hq: Dictionary = EstateSim.repurpose_owned_site(st_n, data, int(st_n.owned_sites[0]["landmark_id"]), "store")
+	_assert(not bool(rep_hq["ok"]), "Audit Regression 8c: repurpose_owned_site blocks converting sole HQ away from hq")
+
+	# 9. StockSim same-turn sell decrements bought_this_turn_shares so old shares keep dividends
+	var st_s: GameState = TurnEngine.create_new_game(data, "heir", "股票分红测企", 9105)
+	st_s.year = 1995
+	st_s.month = 11
+	st_s.turn_index = 130
+	st_s.cash = 1000000
+	ProgressionSim.unlock_feature(st_s, "stock_market")
+	var sid0: int = int(st_s.stocks[0]["id"])
+	StockSim.buy_stock(st_s, sid0, 200)
+	st_s.turn_index += 1
+	StockSim.buy_stock(st_s, sid0, 100)
+	StockSim.sell_stock(st_s, sid0, 100)
+	var pos0: Dictionary = StockSim.get_stock(st_s, sid0)
+	_assert(int(pos0.get("held_shares", 0)) == 200 and int(pos0.get("bought_this_turn_shares", -1)) == 0, "Audit Regression 9: same-turn sell decrements bought_this_turn_shares so old shares keep dividends")
+
+	# 10. Annual award event carries exact award_year (no Jan +1 year headline bug)
+	var st_aw: GameState = TurnEngine.create_new_game(data, "heir", "峰会年份测企", 9106)
+	st_aw.year = 1992
+	st_aw.month = 12
+	st_aw.own_products.append({"id": 720, "name": "峰会旗舰", "category_id": 0, "kind": "software", "version": 1, "weighted_score": 90, "sell_price": 1000, "unit_cost": 200, "stock": 50})
+	var aw_ev: Array = []
+	ProgressionSim.evaluate_annual_awards(st_aw, data, aw_ev)
+	_assert(not aw_ev.is_empty() and int((aw_ev[0] as Dictionary).get("award_year", 0)) == 1992, "Audit Regression 10: annual_award event records exact award_year=1992")
+
+	# 11. Generic candidate salaries scale with era_wage_mult
+	var st_w84: GameState = TurnEngine.create_new_game(data, "heir", "薪资84", 9107)
+	st_w84.year = 1984
+	var st_w20: GameState = TurnEngine.create_new_game(data, "heir", "薪资20", 9108)
+	st_w20.year = 2020
+	var rng_w1: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_w1.seed = 42
+	var rng_w2: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_w2.seed = 42
+	NpcEventSim.refresh_generic_candidates(st_w84, rng_w1)
+	NpcEventSim.refresh_generic_candidates(st_w20, rng_w2)
+	var sal_84: int = int(st_w84.generic_candidates[0]["monthly_salary"])
+	var sal_20: int = int(st_w20.generic_candidates[0]["monthly_salary"])
+	_assert(sal_20 > sal_84 * 5, "Audit Regression 11: generic candidate salaries scale with era_wage_mult (1984=%d vs 2020=%d)" % [sal_84, sal_20])
+
+
+func _test_balance_and_content_upgrades(data: DataLoader) -> void:
+	# 1. Dampened era_ops_mult keeps 1984 exact and 2026 ads/espionage/lawsuits viable
+	_assert(is_equal_approx(EstateSim.era_ops_mult(1984), 1.0), "Balance 1a: era_ops_mult(1984) == 1.0")
+	_assert(EstateSim.era_ops_mult(2026) >= 3.0 and EstateSim.era_ops_mult(2026) <= 3.6, "Balance 1b: era_ops_mult(2026) dampened (~3.3x, got %.2f)" % EstateSim.era_ops_mult(2026))
+	var st26: GameState = TurnEngine.create_new_game(data, "speculator", "平衡2026", 9201)
+	st26.year = 2026
+	st26.turn_index = 504
+	var tv_ad_26: int = MarketSim.ad_tier_cost(st26, 2)
+	var poach_26: int = RivalrySim.spy_op_cost(st26, "poach_infiltrate")
+	_assert(tv_ad_26 <= 45000 and poach_26 <= 20000, "Balance 1c: 2026 TV ad (%d) & poach op (%d) remain economically viable" % [tv_ad_26, poach_26])
+
+	# 2. Patent licensing capped reasonably + researcher +20% patent bonus
+	var st_res: GameState = TurnEngine.create_new_game(data, "researcher", "院所专利", 9202)
+	st_res.year = 2024
+	var st_spc: GameState = TurnEngine.create_new_game(data, "speculator", "商海对照", 9203)
+	st_spc.year = 2024
+	var ai_prod: Dictionary = {"id": 901, "name": "启明星 1.0", "category_id": 20, "kind": "hardware", "weighted_score": 90, "base_price": 18000, "sell_price": 18000, "patent_licensed_rivals": []}
+	var off_spc: Dictionary = OperationsSim.estimate_patent_license_offer(st_spc, data, ai_prod)
+	var off_res: Dictionary = OperationsSim.estimate_patent_license_offer(st_res, data, ai_prod)
+	_assert(int(off_spc["upfront"]) < 1500000 and int(off_res["upfront"]) > int(off_spc["upfront"]), "Balance 2: patent upfront capped (%d) & researcher gets +20%% bonus (%d)" % [int(off_spc["upfront"]), int(off_res["upfront"])])
+
+	# 3. Heir -8% agency restock discount
+	var st_h: GameState = TurnEngine.create_new_game(data, "heir", "海外进货", 9204)
+	var st_s: GameState = TurnEngine.create_new_game(data, "speculator", "普通进货", 9205)
+	st_h.cash = 500000
+	st_s.cash = 500000
+	var p0_id: int = int(MarketSim.available_catalog(st_h, data)[0]["pid"])
+	MarketSim.sign_agency(st_h, data, p0_id, 20)
+	MarketSim.sign_agency(st_s, data, p0_id, 20)
+	var ch_pre: int = st_h.cash
+	var cs_pre: int = st_s.cash
+	MarketSim.restock_agency(st_h, p0_id, 50)
+	MarketSim.restock_agency(st_s, p0_id, 50)
+	_assert((ch_pre - st_h.cash) < (cs_pre - st_s.cash), "Balance 3: heir protagonist pays less for agency restock (%d vs %d)" % [ch_pre - st_h.cash, cs_pre - st_s.cash])
+
+	# 4. OEM monthly reputation capped at +1 per month across multiple contracts
+	var st_oem: GameState = TurnEngine.create_new_game(data, "heir", "工厂控声望", 9206)
+	st_oem.owned_sites.append({"landmark_id": 2, "name": "工厂", "mode": "rent", "role": "factory", "level": 2, "staff_capacity": 12, "store_capacity": 0, "factory_capacity": 1000, "monthly_rent": 2000})
+	st_oem.staff.append({"id": 9206, "name": "工艺师", "role": "hardware", "room": "lab", "tech_skill": 75, "biz_skill": 50, "loyalty": 85, "monthly_salary": 500})
+	var rep_oem0: int = st_oem.reputation
+	FactorySim.accept_oem_contract(st_oem, int(st_oem.oem_contracts[0]["id"]))
+	FactorySim.accept_oem_contract(st_oem, int(st_oem.oem_contracts[0]["id"]))
+	_assert(st_oem.reputation == rep_oem0 + 1, "Balance 4: OEM reputation gain caps at +1/month across multiple contracts (%d -> %d)" % [rep_oem0, st_oem.reputation])
+
+	# 5. 5-year lease rent re-indexing adjusts frozen 1984 rent gently upward
+	var st_rent: GameState = TurnEngine.create_new_game(data, "heir", "租约随行", 9207)
+	var r84: int = int(st_rent.owned_sites[0]["monthly_rent"])
+	st_rent.year = 1994
+	var rent_ev: Array = []
+	EstateSim.reindex_leased_rents(st_rent, data, rent_ev)
+	var r94: int = int(st_rent.owned_sites[0]["monthly_rent"])
+	var mkt94: int = EstateSim.current_rent(data.landmarks_by_id[1], 1994)
+	_assert(r94 > r84 and r94 < mkt94 and not rent_ev.is_empty(), "Balance 5: 5-year rent reindex blends gently (%d -> %d < market %d)" % [r84, r94, mkt94])
+
+	# 6. Content expansion counts & coverage (events, milestones, catalog cat 4/15 & 2015 depth, rivals, talents, stocks)
+	_assert(data.era_events.size() >= 36 and data.milestones.size() >= 16, "Content 6a: expanded era_events (%d) and milestones (%d)" % [data.era_events.size(), data.milestones.size()])
+	_assert(data.catalog_products.size() >= 146 and data.companies.size() >= 40 and data.talents.size() >= 75 and data.stocks.size() >= 31, "Content 6b: expanded catalog(%d)/companies(%d)/talents(%d)/stocks(%d)" % [data.catalog_products.size(), data.companies.size(), data.talents.size(), data.stocks.size()])
+	var has_cat4: bool = false
+	var has_cat15: bool = false
+	for cp in data.catalog_products:
+		if int(cp.get("category_id", -1)) == 4:
+			has_cat4 = true
+		elif int(cp.get("category_id", -1)) == 15:
+			has_cat15 = true
+	var st15: GameState = TurnEngine.create_new_game(data, "heir", "2015货架", 9208)
+	st15.year = 2015
+	st15.turn_index = 372
+	var avail15: Array = MarketSim.available_catalog(st15, data)
+	_assert(has_cat4 and has_cat15 and avail15.size() >= 16, "Content 6c: cat 4 & cat 15 populated and 2015 active catalog >= 16 (got %d)" % avail15.size())
+
+	# 7. Rich era choice effects (debt, rd_progress, rival_rel)
+	var st_ec: GameState = TurnEngine.create_new_game(data, "heir", "时代抉择测", 9209)
+	st_ec.staff.append({"id": 9209, "name": "主程", "role": "software", "room": "lab", "tech_skill": 80, "biz_skill": 50, "loyalty": 80, "monthly_salary": 600})
+	OperationsSim.start_project(st_ec, data, 0, "测研", [4, 3, 3])
+	var rel0: int = int(st_ec.rivals[0]["relation"])
+	st_ec.pending_era_event = {"id": "test_ec", "title": "测试事件", "choices": [{"label": "全效测试", "cash": 50000, "debt": 50000, "debt_rate": 0.004, "rd_progress": 20.0, "rival_rel": 10}]}
+	var ec_res: Dictionary = ProgressionSim.apply_era_choice(st_ec, 0)
+	_assert(bool(ec_res["ok"]) and st_ec.debt == 50000 and float(st_ec.active_projects[0]["progress"]) >= 20.0 and int(st_ec.rivals[0]["relation"]) == rel0 + 10, "Content 7: apply_era_choice supports debt, rd_progress, and rival_rel")
+
+	# 8. Modern visitor actions, category product presets, new milestones & protagonist epilogue
+	var st_mv: GameState = TurnEngine.create_new_game(data, "researcher", "现代访客测", 9210)
+	st_mv.year = 2024
+	st_mv.cash = 500000
+	st_mv.staff.append({"id": 9210, "name": "AI主程", "role": "software", "room": "lab", "tech_skill": 85, "biz_skill": 60, "loyalty": 90, "affection": 85, "monthly_salary": 900})
+	st_mv.pending_npc_event = {"kind": "visitor_ai_alliance", "staff_id": -1, "staff_name": "韩院长", "choices": [{"action": "visitor_ai_compute", "cost": 20000}]}
+	var mv_res: Dictionary = NpcEventSim.apply_npc_choice(st_mv, 0)
+	_assert(bool(mv_res["ok"]) and int(st_mv.staff[0]["tech_skill"]) == 87, "Content 8a: visitor_ai_compute boosts lab tech_skill +2")
+	var pname_24: String = OperationsSim.suggest_product_name(st_mv, data.categories_by_id[20], 1)
+	_assert(pname_24.find("1.0") != -1 and pname_24.find("现代") == -1, "Content 8b: OperationsSim.suggest_product_name uses category-authentic preset (%s)" % pname_24)
+	st_mv.total_oem_profit = 150000
+	st_mv.ma_deals_done = 1
+	st_mv.own_products.append({"id": 920, "name": "启明星 1.0", "category_id": 20, "weighted_score": 88, "patent_income_total": 50000})
+	var ms_ev: Array = []
+	ProgressionSim.check_milestones(st_mv, data, ms_ev)
+	_assert(st_mv.achieved_milestones.has("ms_oem_master") and st_mv.achieved_milestones.has("ms_patent_lord") and st_mv.achieved_milestones.has("ms_ma_tycoon") and st_mv.achieved_milestones.has("ms_founding_partner") and st_mv.achieved_milestones.has("ms_modern_flagship"), "Content 8c: all new progression milestones trigger cleanly")
+	var ev_ep: Dictionary = ProgressionSim.evaluate_final_score(st_mv, data)
+	_assert(String(ev_ep.get("epilogue", "")).find("院所骨干") != -1, "Content 8d: ending epilogue includes protagonist-origin flavor")
+
+
+func _test_three_pillars_realworld_design(data: DataLoader) -> void:
+	# Pillar 1: Agency tiers, seasonality, real-world briefs, and Trade->R&D expertise synergy
+	var st_a: GameState = TurnEngine.create_new_game(data, "speculator", "贸工技测企", 9301)
+	st_a.cash = 800000
+	var p0: Dictionary = MarketSim.available_catalog(st_a, data)[0]
+	var pid0: int = int(p0["pid"])
+	var cid0: int = int(p0["category_id"])
+	MarketSim.sign_agency(st_a, data, pid0, 20)
+	var ag0: Dictionary = st_a.agencies[0]
+	_assert(int(MarketSim.agency_tier_info(ag0)["tier"]) == 1, "Pillar 1a: fresh agency starts at Lv.1 普通经销")
+	var c_lv1_pre: int = st_a.cash
+	MarketSim.restock_agency(st_a, pid0, 50)
+	var spent_lv1: int = c_lv1_pre - st_a.cash
+	ag0["total_sold"] = 360
+	_assert(int(MarketSim.agency_tier_info(ag0)["tier"]) == 3 and String(MarketSim.agency_tier_info(ag0)["label"]) == "区域总代", "Pillar 1b: >=350 sold upgrades agency to Lv.3 区域总代")
+	var c_lv3_pre: int = st_a.cash
+	MarketSim.restock_agency(st_a, pid0, 50)
+	var spent_lv3: int = c_lv3_pre - st_a.cash
+	_assert(spent_lv3 < spent_lv1 and MarketSim.agency_renew_fee(p0, ag0) < MarketSim.agency_renew_fee(p0), "Pillar 1c: 区域总代 grants -12% restock rebate & -50% renew discount")
+	_assert(float(MarketSim.seasonal_demand_info(11)["mult"]) > 1.05 and float(MarketSim.seasonal_demand_info(2)["mult"]) < 1.0, "Pillar 1d: realistic seasonal demand peaks in Nov/Dec and dips in Jan/Feb")
+	var rwb: Dictionary = MarketSim.catalog_realworld_brief(p0, data.categories_by_id.get(cid0, {}))
+	_assert(not String(rwb["channel_tag"]).is_empty() and not String(rwb["brief"]).is_empty(), "Pillar 1e: catalog_realworld_brief provides channel positioning & era context")
+
+	# Trade -> R&D synergy ("贸工技反哺")
+	var exp_info: Dictionary = MarketSim.agency_category_expertise(st_a, cid0)
+	_assert(int(exp_info["tier"]) == 2 and float(exp_info["init_progress"]) >= 14.0, "Pillar 1f: agency sales >=240 unlocks 深度渠道反哺 (+14% init progress)")
+
+	# Pillar 2: Self-R&D routes, era benchmarks, specialist lead, and SP/OTA maintenance patch
+	st_a.staff.append({"id": 9301, "name": "谢伯川", "role": "software", "room": "lab", "tech_skill": 97, "biz_skill": 88, "loyalty": 90, "age": 30, "monthly_salary": 900, "legendary": true})
+	var c_mass: int = OperationsSim.estimate_project_cost(st_a, data, 0, 1, 0)
+	var c_core: int = OperationsSim.estimate_project_cost(st_a, data, 0, 1, 2)
+	_assert(c_mass < c_core, "Pillar 2a: 实用量产 route costs less than 底层硬核 route (%d vs %d)" % [c_mass, c_core])
+	var pr_res: Dictionary = OperationsSim.start_project(st_a, data, cid0, "", [4, 3, 3], 9301, false, 1, 2)
+	_assert(bool(pr_res["ok"]) and float(st_a.active_projects[0]["progress"]) >= 14.0 and int(st_a.active_projects[0]["rd_route"]) == 2, "Pillar 2b: start_project applies 贸工技反哺 init_progress and stores rd_route")
+	_assert(TalentSim.is_lead_category_specialist(st_a.staff[0], 0), "Pillar 2c: 谢伯川 recognized as category 0 specialist lead")
+	var bench84: String = OperationsSim.category_era_benchmark(0, 1984)
+	var bench24: String = OperationsSim.category_era_benchmark(0, 2024)
+	_assert(bench84 != bench24 and bench24.find("AI") != -1, "Pillar 2d: category_era_benchmark adapts across decades")
+	var op_sp: Dictionary = {"id": 930, "name": "鸿文 1.0", "category_id": 0, "kind": "software", "version": 1, "weighted_score": 80, "base_price": 800, "sell_price": 800, "focus_extra_life": 0, "patent_mult": 1.25}
+	st_a.own_products.append(op_sp)
+	st_a.year = 2020
+	var sp1: Dictionary = OperationsSim.release_maintenance_patch(st_a, 930)
+	var sp2: Dictionary = OperationsSim.release_maintenance_patch(st_a, 930)
+	_assert(bool(sp1["ok"]) and not bool(sp2["ok"]) and int(op_sp["weighted_score"]) == 82 and int(op_sp["focus_extra_life"]) == 8 and String(sp1["msg"]).find("OTA") != -1, "Pillar 2e: OTA maintenance patch boosts score +2, life +8, once-per-product")
+
+	# Pillar 3: Talent real-world alma mater & specialty, new 2020s legend traits, mentorship, ESOP
+	var missing_prof: int = 0
+	for td in data.talents:
+		var pf: Dictionary = TalentSim.talent_profile(td)
+		if String(pf.get("alma_mater", "")).is_empty() or String(pf.get("specialty_label", "")).is_empty():
+			missing_prof += 1
+	_assert(missing_prof == 0, "Pillar 3a: all %d talents have real-world alma_mater & specialty_label" % data.talents.size())
+	var tb_lxh: Dictionary = TalentSim.legend_trait_bonus({"name": "陆星河", "legendary": true, "role": "software"}, "software")
+	var tb_xcf: Dictionary = TalentSim.legend_trait_bonus({"name": "谢长风", "legendary": true, "role": "hardware"}, "hardware")
+	_assert(int(tb_lxh["rd_quality"]) == 6 and int(tb_xcf["rd_quality"]) == 6, "Pillar 3b: modern legends 陆星河 & 谢长风 have bespoke traits")
+	st_a.staff.append({"id": 9302, "name": "新人小陈", "role": "software", "room": "lab", "tech_skill": 66, "biz_skill": 50, "loyalty": 70, "affection": 40, "age": 24, "monthly_salary": 500, "legendary": false})
+	var ms_p: Dictionary = TalentSim.mentorship_summary(st_a)
+	_assert(int(ms_p["mentor_count"]) >= 1 and int(ms_p["mentee_count"]) >= 1, "Pillar 3c: mentorship_summary pairs senior mentor with junior staff")
+	var esop_r: Dictionary = TalentSim.grant_equity_incentive(st_a, 9302)
+	var esop_dup: Dictionary = TalentSim.grant_equity_incentive(st_a, 9302)
+	_assert(bool(esop_r["ok"]) and not bool(esop_dup["ok"]) and int(st_a.staff[1]["loyalty"]) == 90 and int(st_a.staff[1]["affection"]) == 55, "Pillar 3d: ESOP equity incentive grants loyalty +20, affection +15, and 12m lock")
+
+
+func _test_dos_rd_and_sales_deep_upgrade(data: DataLoader) -> void:
+	var st: GameState = TurnEngine.create_new_game(data, "researcher", "DOS深度测试", 9401)
+	st.cash = 1500000
+	st.year = 1996
+	st.turn_index = 144
+	st.staff.append({"id": 9401, "name": "资深主程", "role": "software", "room": "lab", "tech_skill": 86, "biz_skill": 55, "loyalty": 90, "monthly_salary": 1000})
+
+	# 1. R&D bug_risk init, QA pass, RC early release, and SP patch curing residual bugs
+	var pr: Dictionary = OperationsSim.start_project(st, data, 0, "星澜办公 1.0", [4, 3, 3], 9401, false, 0, 0)
+	_assert(bool(pr["ok"]) and int(st.active_projects[0].get("bug_risk", 0)) >= 14, "DOS R&D QA 1: mass/lean project starts with measurable bug_risk")
+	var pid_proj: int = int(st.active_projects[0]["id"])
+	var qa_too_early: Dictionary = OperationsSim.run_project_qa(st, pid_proj)
+	_assert(not bool(qa_too_early["ok"]), "DOS R&D QA 2: run_project_qa blocked below 25% progress")
+	st.active_projects[0]["progress"] = 50.0
+	var bugs_before: int = int(st.active_projects[0]["bug_risk"])
+	var qa1: Dictionary = OperationsSim.run_project_qa(st, pid_proj)
+	_assert(bool(qa1["ok"]) and int(st.active_projects[0]["bug_risk"]) < bugs_before and int(st.active_projects[0]["qa_passes"]) == 1, "DOS R&D QA 3: run_project_qa lowers bug_risk and increments qa_passes")
+	var rc_too_early: Dictionary = OperationsSim.early_release_project(st, data, pid_proj)
+	_assert(not bool(rc_too_early["ok"]), "DOS R&D RC 1: early_release_project blocked below 80% progress")
+	st.active_projects[0]["progress"] = 85.0
+	st.active_projects[0]["bug_risk"] = 12
+	var rc_ok: Dictionary = OperationsSim.early_release_project(st, data, pid_proj)
+	_assert(bool(rc_ok["ok"]) and st.active_projects.is_empty() and st.own_products.size() == 1, "DOS R&D RC 2: early_release_project launches product immediately at >=80%")
+	var op_sw: Dictionary = st.own_products[0]
+	var op_id: int = int(op_sw["id"])
+	_assert(bool(op_sw.get("early_shipped", false)) and int(op_sw.get("bug_risk", 0)) >= 20, "DOS R&D RC 3: early-shipped product carries residual bug_risk >=20")
+	var score_pre_sp: int = int(op_sw["weighted_score"])
+	var sp_fix: Dictionary = OperationsSim.release_maintenance_patch(st, op_id)
+	_assert(bool(sp_fix["ok"]) and int(op_sw["bug_risk"]) == 0 and int(op_sw["weighted_score"]) == mini(99, score_pre_sp + 4), "DOS R&D SP: maintenance patch clears bug_risk to 0 and rebounds score +4")
+
+	# 2. Software anti-piracy protection Lv.0 -> Lv.1 -> Lv.2
+	op_sw["age_months"] = 6
+	op_sw["total_sold"] = 120
+	op_sw["weighted_score"] = 84
+	var drag0: Dictionary = OperationsSim.product_piracy_and_defect_drag(st, op_sw)
+	_assert(float(drag0["piracy_pct"]) >= 0.08, "DOS Piracy 1: popular unprotected 1996 software suffers piracy drag >=8%% (got %.2f)" % float(drag0["piracy_pct"]))
+	var up1: Dictionary = OperationsSim.upgrade_product_protection(st, op_id)
+	var drag1: Dictionary = OperationsSim.product_piracy_and_defect_drag(st, op_sw)
+	var up2: Dictionary = OperationsSim.upgrade_product_protection(st, op_id)
+	var drag2: Dictionary = OperationsSim.product_piracy_and_defect_drag(st, op_sw)
+	var up3: Dictionary = OperationsSim.upgrade_product_protection(st, op_id)
+	_assert(bool(up1["ok"]) and bool(up2["ok"]) and not bool(up3["ok"]), "DOS Piracy 2: anti-piracy upgrades Lv.0->1->2 and caps at Lv.2")
+	_assert(float(drag1["piracy_pct"]) < float(drag0["piracy_pct"]) and float(drag2["piracy_pct"]) < 0.02 and float(drag2["tender_bonus"]) >= 0.07, "DOS Piracy 3: Lv.2 硬件加密狗 cuts piracy drag <2% and grants tender bonus")
+
+	# 3. Hardware QA certification Lv.0 -> Lv.2
+	var op_hw: Dictionary = {"id": 9450, "name": "龙跃主板 1.0", "category_id": 15, "kind": "hardware", "version": 1, "weighted_score": 82, "base_price": 1800, "sell_price": 1800, "unit_cost": 600, "stock": 200, "bug_risk": 22, "protection_level": 0, "sales_channel": 0, "awareness": 45.0}
+	st.own_products.append(op_hw)
+	var hdrag0: Dictionary = OperationsSim.product_piracy_and_defect_drag(st, op_hw)
+	OperationsSim.upgrade_product_protection(st, 9450)
+	OperationsSim.upgrade_product_protection(st, 9450)
+	var hdrag2: Dictionary = OperationsSim.product_piracy_and_defect_drag(st, op_hw)
+	_assert(float(hdrag0["defect_pct"]) > 0.0 and float(hdrag2["defect_pct"]) == 0.0 and float(hdrag2["trust_bonus"]) >= 0.09, "DOS HW Cert: Lv.2 全国联保认证 zeroes defect drag and adds +10% channel trust")
+
+	# 4. Awareness momentum (ads build, no-ads decay) & Launch Event / Expo Campaign
+	op_sw["stock"] = 300
+	op_sw["awareness"] = 40.0
+	MarketSim.set_product_ad_tier(st, "own:%d" % op_id, 2)
+	var rng_m: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_m.seed = 9402
+	MarketSim.settle_monthly_market(st, data, rng_m, [])
+	var aw_after_ad: float = float(op_sw["awareness"])
+	MarketSim.set_product_ad_tier(st, "own:%d" % op_id, 0)
+	MarketSim.settle_monthly_market(st, data, rng_m, [])
+	var aw_after_decay: float = float(op_sw["awareness"])
+	_assert(aw_after_ad > 50.0 and aw_after_decay < aw_after_ad and aw_after_decay >= 45.0, "DOS Awareness: ads build awareness (%.1f) and pausing decays gently (%.1f)" % [aw_after_ad, aw_after_decay])
+
+	var od_before: int = st.pending_orders.size()
+	var promo1: Dictionary = MarketSim.run_product_launch_event(st, data, op_id)
+	var promo2: Dictionary = MarketSim.run_product_launch_event(st, data, op_id)
+	_assert(bool(promo1["ok"]) and not bool(promo2["ok"]) and float(op_sw["awareness"]) >= 75.0 and st.pending_orders.size() >= od_before, "DOS Launch Event: boosts awareness +30, enforces 12m cooldown, spawns institutional order")
+
+	var expo1: Dictionary = MarketSim.run_expo_campaign(st, data)
+	var expo2: Dictionary = MarketSim.run_expo_campaign(st, data)
+	_assert(bool(expo1["ok"]) and not bool(expo2["ok"]) and st.temp_sales_boost >= 0.14 and st.last_expo_turn == st.turn_index, "DOS Expo Campaign: grants 2m +14% sales boost, raises awareness, enforces 6m cooldown")
+
+	# 5. Three-tier sales channel: volume boost, channel fee, and store overflow relief
+	var st_ch0: GameState = TurnEngine.create_new_game(data, "speculator", "直销对比", 9410)
+	var st_ch2: GameState = TurnEngine.create_new_game(data, "speculator", "分销对比", 9410)
+	var prod_tpl: Dictionary = {"id": 1, "name": "测试旗舰 1.0", "category_id": 0, "kind": "software", "version": 1, "weighted_score": 88, "base_price": 1000, "sell_price": 1000, "unit_cost": 200, "stock": 600, "awareness": 60.0, "protection_level": 2, "bug_risk": 0, "sales_channel": 0}
+	st_ch0.own_products.append(prod_tpl.duplicate(true))
+	st_ch2.own_products.append(prod_tpl.duplicate(true))
+	var ch_res: Dictionary = MarketSim.set_own_product_channel(st_ch2, 1, 2)
+	_assert(bool(ch_res["ok"]) and int(st_ch2.own_products[0]["sales_channel"]) == 2, "DOS Channel 1: set_own_product_channel switches to 全国总代分销")
+	var rc0: RandomNumberGenerator = RandomNumberGenerator.new()
+	var rc2: RandomNumberGenerator = RandomNumberGenerator.new()
+	rc0.seed = 9411
+	rc2.seed = 9411
+	var mk0: Dictionary = MarketSim.settle_monthly_market(st_ch0, data, rc0, [])
+	var mk2: Dictionary = MarketSim.settle_monthly_market(st_ch2, data, rc2, [])
+	_assert(int(mk2["units"]) > int(mk0["units"]), "DOS Channel 2: 全国总代分销 sells more units than 总部直销 (%d vs %d)" % [int(mk2["units"]), int(mk0["units"])])
+	var net_ch2: Dictionary = MarketSim.product_last_month_net(st_ch2, st_ch2.own_products[0], false)
+	_assert(float(net_ch2["channel_fee_rate"]) > 0.14 and int(net_ch2["unit_margin"]) == 650, "DOS Channel 3: product_last_month_net deducts 15% channel fee transparently")
+
+	# 6. Pricing advice & save/load roundtrip
+	var pa_lo: Dictionary = MarketSim.pricing_advice({"sell_price": 800, "base_price": 1000, "unit_cost": 200, "sales_channel": 0}, false)
+	var pa_hi: Dictionary = MarketSim.pricing_advice({"sell_price": 1300, "base_price": 1000, "unit_cost": 200, "sales_channel": 0}, false)
+	_assert(String(pa_lo["code"]) == "low" and String(pa_hi["code"]) == "high", "DOS Pricing: pricing_advice distinguishes 薄利抢市 vs 溢价滞销预警")
+	var rt_st: GameState = GameState.from_dict(st.to_dict())
+	_assert(rt_st != null and rt_st.last_expo_turn == st.last_expo_turn and int(rt_st.own_products[0].get("protection_level", 0)) == 2, "DOS Save Compat: last_expo_turn and own_product DOS fields roundtrip cleanly")
+
+	# 7. Phase 2 DOS R&D & Sales: Launch Forecast, Era Ads, Ecosystem Synergy, Flash Sale, Newspaper Wire
+	var fc_lo: Dictionary = OperationsSim.project_launch_forecast(st, data, 0, [4, 3, 3], 9401, 0, 0)
+	var fc_hi: Dictionary = OperationsSim.project_launch_forecast(st, data, 0, [4, 3, 3], 9401, 2, 2)
+	_assert(not fc_lo.is_empty() and int(fc_hi["mid_score"]) > int(fc_lo["mid_score"]) and int(fc_hi["est_high"]) >= int(fc_hi["est_low"]), "DOS Forecast: heavy/core route predicts higher score than lean/mass (%d vs %d)" % [int(fc_hi["mid_score"]), int(fc_lo["mid_score"])])
+	st.year = 1988
+	var ad88: String = MarketSim.ad_tier_label(st, 2, false)
+	st.year = 2005
+	var ad05: String = MarketSim.ad_tier_label(st, 2, false)
+	st.year = 2022
+	var ad22: String = MarketSim.ad_tier_label(st, 2, false)
+	_assert(ad88 != ad05 and ad05 != ad22 and ad22.find("全网") != -1, "DOS Era Ads: ad_tier_label evolves across 1988/2005/2022 (%s / %s / %s)" % [ad88, ad05, ad22])
+	var eco_both: Dictionary = MarketSim.ecosystem_synergy_info(st)
+	_assert(bool(eco_both["active"]) and float(eco_both["bonus"]) >= 0.08, "DOS Ecosystem: active in-stock SW+HW triggers +8%% ecosystem synergy")
+	var eco_only_sw: Dictionary = MarketSim.ecosystem_synergy_info(st_ch0)
+	_assert(not bool(eco_only_sw["active"]), "DOS Ecosystem: software-only shelf does not trigger SW+HW synergy")
+	var fls_r1: Dictionary = MarketSim.start_own_flash_sale(st, 9450)
+	var fls_r2: Dictionary = MarketSim.start_own_flash_sale(st, 9450)
+	_assert(bool(fls_r1["ok"]) and not bool(fls_r2["ok"]) and int(op_hw.get("flash_sale_months", 0)) == 2 and int(op_hw["sell_price"]) < 1800, "DOS Flash Sale: 75%% clearance promo discounts price and sets 2m duration without duplicate trigger")
+	var np_dos: Dictionary = RivalAiSim.publish_monthly_newspaper(st, data, {"revenue": 50000, "units": 50}, [
+		{"type": "rd_breakthrough", "title": "研发灵感突破", "text": "主程攻关取得架构突破"},
+		{"type": "piracy_alert", "title": "盗版分流预警", "text": "海淀街头出现盗版拷贝"},
+	])
+	var rn_str: String = " ".join(np_dos.get("rival_news", []))
+	var cw_str: String = " ".join(np_dos.get("court_wire", []))
+	_assert(rn_str.find("研发灵感突破") != -1 and cw_str.find("盗版分流预警") != -1, "DOS Newspaper Wire: rd_breakthrough and piracy_alert appear in monthly newspaper")

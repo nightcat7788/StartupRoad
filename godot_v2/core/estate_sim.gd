@@ -22,16 +22,48 @@ static func era_wage_mult(year: int) -> float:
 	return snappedf(1.0 + dy * 0.075 + dy * dy * 0.0019, 0.05)
 
 
+static func era_ops_mult(year: int) -> float:
+	# 温和运营成本缩放：1984(1.0x) -> 1998(1.75x) -> 2012(2.55x) -> 2026(3.30x)
+	# 避免广宣、法务、间谍、诉讼与破产线随地产通胀(13.45x)过度放大导致中后期负收益
+	var dy: float = float(maxi(0, year - 1984))
+	return snappedf(1.0 + dy * 0.055, 0.05)
+
+
+static func reindex_leased_rents(state: GameState, data: DataLoader, events: Array) -> void:
+	# 每 5 年续签一次在租写字楼租约：温和向当年市价靠拢 45%，兼顾租户缓冲与买断产权的长期 ROI
+	var adjusted: Array = []
+	for s in state.owned_sites:
+		if String(s.get("mode", "")) != "rent":
+			continue
+		var lid: int = int(s.get("landmark_id", -1))
+		if not data.landmarks_by_id.has(lid):
+			continue
+		var market_r: int = current_rent(data.landmarks_by_id[lid], state.year)
+		var cur_r: int = int(s.get("monthly_rent", market_r))
+		if market_r > cur_r:
+			var next_r: int = int(round((float(cur_r) * 0.55 + float(market_r) * 0.45) / 100.0)) * 100
+			if next_r > cur_r:
+				s["monthly_rent"] = next_r
+				adjusted.append("%s(¥%d→¥%d)" % [String(s.get("name", "据点")), cur_r, next_r])
+	if not adjusted.is_empty():
+		events.append({
+			"type": "rent_reindex",
+			"room": "finance",
+			"title": "写字楼五年期租约随行续调",
+			"text": "中关村地价上涨，在租据点新租期月租微调：%s（买断自有产权可永久免租）。" % "、".join(adjusted.slice(0, 3)),
+		})
+
+
 static func protagonist_perk_info(protagonist_id: String) -> Dictionary:
 	match protagonist_id:
 		"heir":
-			return {"title": "海外供应网络", "desc": "代理签约费 -20%，首批进货门槛更低", "agency_sign_disc": 0.20}
+			return {"title": "海外供应网络", "desc": "代理签约费 -20%，代理补货进价 -8%", "agency_sign_disc": 0.20, "agency_restock_disc": 0.08}
 		"speculator":
 			return {"title": "资本渠道通达", "desc": "股市免手续费，政企招标成交价 +6%", "stock_fee_free": true, "tender_price_bonus": 0.06}
 		"tsinghua":
 			return {"title": "高校产学研协同", "desc": "自研产品品质 +3，员工进修学费 -40%", "rd_quality_bonus": 3, "train_disc": 0.40}
 		"researcher":
-			return {"title": "院所专利壁垒", "desc": "初代(V1)自研立项费 -30%，诉讼胜率 +10%", "rd_v1_cost_disc": 0.30, "lawsuit_win_bonus": 0.10}
+			return {"title": "院所专利壁垒", "desc": "初代(V1)自研立项费 -30%，诉讼胜率 +10%，专利授权增收 +20%", "rd_v1_cost_disc": 0.30, "lawsuit_win_bonus": 0.10, "patent_bonus": 0.20}
 		"comeback":
 			return {"title": "老商海信用东山", "desc": "银行贷款月息 0.45%，战略并购享 9 折", "loan_rate": 0.0045, "ma_disc": 0.10}
 	return {"title": "中关村创业精神", "desc": "稳健成长"}
@@ -795,6 +827,8 @@ static func repurpose_owned_site(state: GameState, data: DataLoader, landmark_id
 	var cur_role: String = String(site.get("role", "hq"))
 	if cur_role == new_role:
 		return {"ok": false, "msg": "当前已是该业态，无需重复改造。"}
+	if cur_role == "hq" and new_role != "hq" and sites_by_role(state, "hq").size() <= 1:
+		return {"ok": false, "msg": "这是公司唯一总部主址，不可改作其他业态（请先将另一处物业设为总部）。"}
 	var lm: Dictionary = data.landmarks_by_id.get(landmark_id, {})
 	var allowed: Array = allowed_roles_for_landmark(lm) if not lm.is_empty() else ["store", "lab", "hq"]
 	if not allowed.has(new_role):

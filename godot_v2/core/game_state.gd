@@ -3,6 +3,7 @@ extends RefCounted
 
 const SAVE_VERSION: int = 2
 const AUTOSAVE_PATH: String = "user://zgc_v2_autosave.json"
+const AUTOSAVE_BACKUP_PATH: String = "user://zgc_v2_autosave_prev.json"
 
 var year: int = 1984
 var month: int = 1
@@ -96,9 +97,10 @@ var auto_renew_agencies: bool = false
 var quiet_visitors: bool = false
 var mission_used_turns: Dictionary = {}
 var last_turn_breakdown: Dictionary = {}
-# v2.6 DOS 自研专利对外授权版税合约池 & 企业创业编年史（大事记）
+# v2.6 DOS 自研专利对外授权版税合约池 & 企业创业编年史（大事记）& DOS 展销订货会冷却
 var active_patent_royalties: Array = []
 var chronicle: Array = []
+var last_expo_turn: int = -99
 
 
 func add_chronicle(tag: String, text: String) -> void:
@@ -128,7 +130,7 @@ func era_label() -> String:
 	if year < 1990:
 		return "1984-1989 · 中关村电子一条街起步"
 	if year < 1996:
-		return "1990-1995 · 汉卡、软硬件与奔腾浪潮"
+		return "1990-1995 · 汉卡、软硬件与微机浪潮"
 	if year < 2001:
 		return "1996-2000 · 国产软件与互联网前夜"
 	if year < 2008:
@@ -214,8 +216,8 @@ func to_dict() -> Dictionary:
 		"outsource_used_this_month": outsource_used_this_month,
 		"total_oem_profit": total_oem_profit,
 		"last_debt_rep_year": last_debt_rep_year,
-		"spy_last_turn_by_op": spy_last_turn_by_op,
-		"category_max_version": category_max_version,
+		"spy_last_turn_by_op": spy_last_turn_by_op.duplicate(true),
+		"category_max_version": category_max_version.duplicate(true),
 		"history": history.duplicate(true),
 		"last_turn_events": last_turn_events.duplicate(true),
 		"last_month_summary": last_month_summary.duplicate(true),
@@ -250,7 +252,18 @@ func to_dict() -> Dictionary:
 		"last_turn_breakdown": last_turn_breakdown.duplicate(true),
 		"active_patent_royalties": active_patent_royalties.duplicate(true),
 		"chronicle": chronicle.duplicate(true),
+		"last_expo_turn": last_expo_turn,
 	}
+
+
+static func _dup_arr(d: Dictionary, key: String) -> Array:
+	var raw: Variant = d.get(key, [])
+	return (raw as Array).duplicate(true) if raw is Array else []
+
+
+static func _dup_dict(d: Dictionary, key: String) -> Dictionary:
+	var raw: Variant = d.get(key, {})
+	return (raw as Dictionary).duplicate(true) if raw is Dictionary else {}
 
 
 static func from_dict(d: Dictionary) -> GameState:
@@ -283,49 +296,47 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.next_rival_prod_id = int(d.get("next_rival_prod_id", 1))
 	st.next_generic_talent_id = int(d.get("next_generic_talent_id", 10001))
 	st.next_oem_id = int(d.get("next_oem_id", 1))
-	st.owned_sites = (d.get("owned_sites", []) as Array).duplicate(true)
-	st.staff = (d.get("staff", []) as Array).duplicate(true)
-	st.hired_talent_ids = (d.get("hired_talent_ids", {}) as Dictionary).duplicate(true)
-	st.agencies = (d.get("agencies", []) as Array).duplicate(true)
-	st.active_projects = (d.get("active_projects", []) as Array).duplicate(true)
-	st.own_products = (d.get("own_products", []) as Array).duplicate(true)
-	st.pending_orders = (d.get("pending_orders", []) as Array).duplicate(true)
-	st.rivals = (d.get("rivals", []) as Array).duplicate(true)
-	st.rival_products = (d.get("rival_products", []) as Array).duplicate(true)
-	st.rival_sites = (d.get("rival_sites", {}) as Dictionary).duplicate(true)
-	st.category_markets = (d.get("category_markets", {}) as Dictionary).duplicate(true)
-	st.generic_candidates = (d.get("generic_candidates", []) as Array).duplicate(true)
-	st.pending_npc_event = (d.get("pending_npc_event", {}) as Dictionary).duplicate(true)
+	st.owned_sites = _dup_arr(d, "owned_sites")
+	st.staff = _dup_arr(d, "staff")
+	st.hired_talent_ids = _dup_dict(d, "hired_talent_ids")
+	st.agencies = _dup_arr(d, "agencies")
+	st.active_projects = _dup_arr(d, "active_projects")
+	st.own_products = _dup_arr(d, "own_products")
+	st.pending_orders = _dup_arr(d, "pending_orders")
+	st.rivals = _dup_arr(d, "rivals")
+	st.rival_products = _dup_arr(d, "rival_products")
+	st.rival_sites = _dup_dict(d, "rival_sites")
+	st.category_markets = _dup_dict(d, "category_markets")
+	st.generic_candidates = _dup_arr(d, "generic_candidates")
+	st.pending_npc_event = _dup_dict(d, "pending_npc_event")
 	st.npc_events_resolved = int(d.get("npc_events_resolved", 0))
-	st.newspapers = (d.get("newspapers", []) as Array).duplicate(true)
+	st.newspapers = _dup_arr(d, "newspapers")
 	st.newspaper_unread = bool(d.get("newspaper_unread", false))
-	st.oem_contracts = (d.get("oem_contracts", []) as Array).duplicate(true)
+	st.oem_contracts = _dup_arr(d, "oem_contracts")
 	st.factory_used_this_month = int(d.get("factory_used_this_month", 0))
 	st.outsource_used_this_month = int(d.get("outsource_used_this_month", 0))
 	st.total_oem_profit = int(d.get("total_oem_profit", 0))
 	st.last_debt_rep_year = int(d.get("last_debt_rep_year", 0))
-	var spy_raw: Variant = d.get("spy_last_turn_by_op", {})
-	st.spy_last_turn_by_op = (spy_raw as Dictionary).duplicate(true) if spy_raw is Dictionary else {}
-	var ver_raw: Variant = d.get("category_max_version", {})
-	st.category_max_version = (ver_raw as Dictionary).duplicate(true) if ver_raw is Dictionary else {}
-	st.history = (d.get("history", []) as Array).duplicate(true)
-	st.last_turn_events = (d.get("last_turn_events", []) as Array).duplicate(true)
-	st.last_month_summary = (d.get("last_month_summary", {}) as Dictionary).duplicate(true)
-	st.stocks = (d.get("stocks", []) as Array).duplicate(true)
+	st.spy_last_turn_by_op = _dup_dict(d, "spy_last_turn_by_op")
+	st.category_max_version = _dup_dict(d, "category_max_version")
+	st.history = _dup_arr(d, "history")
+	st.last_turn_events = _dup_arr(d, "last_turn_events")
+	st.last_month_summary = _dup_dict(d, "last_month_summary")
+	st.stocks = _dup_arr(d, "stocks")
 	st.stock_realized_profit = int(d.get("stock_realized_profit", 0))
 	st.ipo_completed = bool(d.get("ipo_completed", false))
 	st.ipo_valuation = int(d.get("ipo_valuation", 0))
 	st.legal_shield_active = bool(d.get("legal_shield_active", false))
-	st.intel_reports = (d.get("intel_reports", []) as Array).duplicate(true)
-	st.active_lawsuits = (d.get("active_lawsuits", []) as Array).duplicate(true)
-	st.poach_discount_ids = (d.get("poach_discount_ids", {}) as Dictionary).duplicate(true)
+	st.intel_reports = _dup_arr(d, "intel_reports")
+	st.active_lawsuits = _dup_arr(d, "active_lawsuits")
+	st.poach_discount_ids = _dup_dict(d, "poach_discount_ids")
 	st.spy_ops_done = int(d.get("spy_ops_done", 0))
 	st.lawsuits_won = int(d.get("lawsuits_won", 0))
-	st.pending_era_event = (d.get("pending_era_event", {}) as Dictionary).duplicate(true)
-	st.triggered_event_ids = (d.get("triggered_event_ids", {}) as Dictionary).duplicate(true)
-	st.unlocked_features = (d.get("unlocked_features", {}) as Dictionary).duplicate(true)
-	st.achieved_milestones = (d.get("achieved_milestones", {}) as Dictionary).duplicate(true)
-	st.annual_awards = (d.get("annual_awards", []) as Array).duplicate(true)
+	st.pending_era_event = _dup_dict(d, "pending_era_event")
+	st.triggered_event_ids = _dup_dict(d, "triggered_event_ids")
+	st.unlocked_features = _dup_dict(d, "unlocked_features")
+	st.achieved_milestones = _dup_dict(d, "achieved_milestones")
+	st.annual_awards = _dup_arr(d, "annual_awards")
 	st.total_revenue = int(d.get("total_revenue", 0))
 	st.total_profit = int(d.get("total_profit", 0))
 	st.total_own_products_launched = int(d.get("total_own_products_launched", st.own_products.size()))
@@ -356,16 +367,61 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.active_patent_royalties = (apr_raw as Array).duplicate(true) if apr_raw is Array else []
 	var chr_raw: Variant = d.get("chronicle", [])
 	st.chronicle = (chr_raw as Array).duplicate(true) if chr_raw is Array else []
+	st.last_expo_turn = int(d.get("last_expo_turn", -99))
 	return st
 
 
 func save_to_file(path: String) -> bool:
-	var f: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	var payload: Dictionary = to_dict()
+	payload["saved_unix"] = int(Time.get_unix_time_from_system())
+	payload["saved_at"] = Time.get_datetime_string_from_system(false, true).left(16)
+	var text: String = JSON.stringify(payload, "\t")
+	var tmp_path: String = path + ".tmp"
+	var f: FileAccess = FileAccess.open(tmp_path, FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_string(JSON.stringify(to_dict(), "\t"))
+	f.store_string(text)
+	f.flush()
 	f.close()
+	var abs_tmp: String = ProjectSettings.globalize_path(tmp_path)
+	var abs_dst: String = ProjectSettings.globalize_path(path)
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(abs_dst)
+	if DirAccess.rename_absolute(abs_tmp, abs_dst) == OK:
+		return true
+	# 兼容兜底：若文件系统不支持跨区重命名则直接覆盖写入并清理临时文件
+	var f2: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	if f2 == null:
+		return false
+	f2.store_string(text)
+	f2.flush()
+	f2.close()
+	DirAccess.remove_absolute(abs_tmp)
 	return true
+
+
+func save_autosave(primary_path: String = AUTOSAVE_PATH, backup_path: String = AUTOSAVE_BACKUP_PATH, rotate_backup: bool = true) -> bool:
+	if rotate_backup and not backup_path.is_empty() and FileAccess.file_exists(primary_path):
+		var prev_bytes: PackedByteArray = FileAccess.get_file_as_bytes(primary_path)
+		if prev_bytes.size() > 16:
+			var b_tmp: String = backup_path + ".tmp"
+			var bf: FileAccess = FileAccess.open(b_tmp, FileAccess.WRITE)
+			if bf != null:
+				bf.store_buffer(prev_bytes)
+				bf.flush()
+				bf.close()
+				var abs_btmp: String = ProjectSettings.globalize_path(b_tmp)
+				var abs_bdst: String = ProjectSettings.globalize_path(backup_path)
+				if FileAccess.file_exists(backup_path):
+					DirAccess.remove_absolute(abs_bdst)
+				if DirAccess.rename_absolute(abs_btmp, abs_bdst) != OK:
+					var bf2: FileAccess = FileAccess.open(backup_path, FileAccess.WRITE)
+					if bf2 != null:
+						bf2.store_buffer(prev_bytes)
+						bf2.flush()
+						bf2.close()
+					DirAccess.remove_absolute(abs_btmp)
+	return save_to_file(primary_path)
 
 
 static func load_from_file(path: String) -> GameState:
@@ -385,13 +441,31 @@ static func load_from_file(path: String) -> GameState:
 static func slot_meta(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {"exists": false}
-	var st: GameState = load_from_file(path)
+	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {"exists": false}
+	var raw_txt: String = f.get_as_text()
+	f.close()
+	var json: JSON = JSON.new()
+	if json.parse(raw_txt) != OK or not (json.data is Dictionary):
+		return {"exists": false}
+	var d: Dictionary = json.data as Dictionary
+	var st: GameState = GameState.from_dict(d)
 	if st == null:
 		return {"exists": false}
+	var unix_t: int = int(d.get("saved_unix", 0))
+	if unix_t <= 0:
+		unix_t = int(FileAccess.get_modified_time(path))
+	var saved_at_s: String = String(d.get("saved_at", ""))
+	if saved_at_s.is_empty() and unix_t > 0:
+		saved_at_s = Time.get_datetime_string_from_unix_time(unix_t, true).left(16)
 	return {
 		"exists": true,
 		"company_name": st.company_name,
 		"date": st.date_string(),
 		"cash": st.cash,
 		"ipo": st.ipo_completed,
+		"turn_index": st.turn_index,
+		"saved_unix": unix_t,
+		"saved_at": saved_at_s,
 	}

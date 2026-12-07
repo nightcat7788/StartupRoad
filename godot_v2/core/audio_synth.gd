@@ -15,7 +15,10 @@ var bgm_muted: bool = false
 var bgm_volume: float = 0.80
 var sfx_volume: float = 0.85
 var auto_save_enabled: bool = true
+var auto_save_interval_months: int = 1
+var auto_save_on_exit: bool = true
 var fullscreen_enabled: bool = false
+var sky_mode: String = "auto"
 var current_era: String = "1980s"
 var _loaded_bgm_era: String = ""
 
@@ -211,7 +214,17 @@ func load_settings(cfg_path: String = SETTINGS_PATH) -> void:
 	bgm_volume = clampf(float(cfg.get_value("audio", "bgm_volume", 0.80)), 0.0, 1.0)
 	sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", 0.85)), 0.0, 1.0)
 	auto_save_enabled = bool(cfg.get_value("gameplay", "auto_save_enabled", true))
+	var saved_iv: int = int(cfg.get_value("gameplay", "auto_save_interval_months", 1 if auto_save_enabled else 0))
+	if not auto_save_enabled:
+		auto_save_interval_months = 0
+	elif saved_iv in [1, 3, 12]:
+		auto_save_interval_months = saved_iv
+	else:
+		auto_save_interval_months = 1
+	auto_save_on_exit = bool(cfg.get_value("gameplay", "auto_save_on_exit", true))
 	fullscreen_enabled = bool(cfg.get_value("display", "fullscreen", false))
+	var saved_sky: String = String(cfg.get_value("display", "sky_mode", "auto"))
+	sky_mode = saved_sky if saved_sky in ["auto", "day", "dusk", "night"] else "auto"
 	if DisplayServer.get_name() != "headless":
 		_apply_window_mode()
 
@@ -223,7 +236,10 @@ func save_settings(cfg_path: String = SETTINGS_PATH) -> void:
 	cfg.set_value("audio", "bgm_volume", bgm_volume)
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
 	cfg.set_value("gameplay", "auto_save_enabled", auto_save_enabled)
+	cfg.set_value("gameplay", "auto_save_interval_months", auto_save_interval_months)
+	cfg.set_value("gameplay", "auto_save_on_exit", auto_save_on_exit)
 	cfg.set_value("display", "fullscreen", fullscreen_enabled)
+	cfg.set_value("display", "sky_mode", sky_mode)
 	cfg.save(cfg_path)
 
 
@@ -264,6 +280,21 @@ func set_sfx_volume(v: float) -> void:
 
 func set_auto_save(enabled: bool) -> void:
 	auto_save_enabled = enabled
+	if not enabled:
+		auto_save_interval_months = 0
+	elif not (auto_save_interval_months in [1, 3, 12]):
+		auto_save_interval_months = 1
+	if DisplayServer.get_name() != "headless":
+		save_settings()
+
+
+func set_auto_save_interval(months: int) -> void:
+	if months <= 0:
+		auto_save_enabled = false
+		auto_save_interval_months = 0
+	else:
+		auto_save_enabled = true
+		auto_save_interval_months = months if (months in [1, 3, 12]) else 1
 	if DisplayServer.get_name() != "headless":
 		save_settings()
 
@@ -272,6 +303,14 @@ func set_fullscreen(enabled: bool) -> void:
 	fullscreen_enabled = enabled
 	if DisplayServer.get_name() != "headless":
 		_apply_window_mode()
+		save_settings()
+
+
+func set_sky_mode(mode: String) -> void:
+	if not (mode in ["auto", "day", "dusk", "night"]):
+		return
+	sky_mode = mode
+	if DisplayServer.get_name() != "headless":
 		save_settings()
 
 

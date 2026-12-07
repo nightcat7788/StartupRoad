@@ -145,6 +145,8 @@ static func sell_stock(state: GameState, stock_id: int, shares: int) -> Dictiona
 	state.cash += net_recv
 	state.stock_realized_profit += pnl
 	st["held_shares"] = held - sell_n
+	if int(st.get("bought_this_turn_idx", -99)) == state.turn_index:
+		st["bought_this_turn_shares"] = maxi(0, int(st.get("bought_this_turn_shares", 0)) - sell_n)
 	if int(st["held_shares"]) == 0:
 		st["avg_cost"] = 0.0
 	var sign_s: String = "+" if pnl >= 0 else ""
@@ -162,9 +164,12 @@ static func portfolio_unrealized_pnl(state: GameState) -> int:
 
 static func max_bank_credit(state: GameState, data: DataLoader) -> int:
 	var nw: int = maxi(50000, state.net_worth(data))
-	var base_limit: float = float(clampi(int(round(float(nw) * 0.45)) + state.reputation * 2500, 100000, 15000000))
+	var ops_m: float = EstateSim.era_ops_mult(state.year)
+	var base_cap: int = int(round(15000000.0 * ops_m))
+	var max_cap: int = int(round(20000000.0 * ops_m))
+	var base_limit: float = float(clampi(int(round(float(nw) * 0.45)) + state.reputation * 2500, 100000, base_cap))
 	var credit_mult: float = 1.0 + float(TalentSim.mgmt_bonus_summary(state).get("credit_bonus", 0.0)) + float(EstateSim.district_bonus_summary(state, data).get("office_credit_bonus", 0.0))
-	var limit: int = clampi(int(round(base_limit * credit_mult)), 100000, 20000000)
+	var limit: int = clampi(int(round(base_limit * credit_mult)), 100000, max_cap)
 	return maxi(0, limit - state.debt)
 
 

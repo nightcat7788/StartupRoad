@@ -310,18 +310,18 @@ func _ground_local(col: float, row: float) -> Vector2:
 
 
 func _season_ground_colors(m_cur: int, yr_cur: int) -> Array:
-	# 四季草坪配色（拆分前与天空渐变写在同一段里，拆层后单独抽成共用函数）
-	var grass_a: Color = Color("#C4E1C5")
-	var grass_b: Color = Color("#BFDDC0")
+	# 建筑模型风克制鼠尾草草坪配色（低饱和暖灰绿，突出红旗、黄车、冰青水系与暖灯）
+	var grass_a: Color = Color("#B8C8B2")
+	var grass_b: Color = Color("#B2C2AC")
 	if m_cur >= 9 and m_cur <= 11:
-		grass_a = Color("#CFDDB6")
-		grass_b = Color("#C9D7AF")
+		grass_a = Color("#C4C9AD")
+		grass_b = Color("#BDC2A6")
 	elif m_cur == 12 or m_cur <= 2:
-		grass_a = Color("#C8DDD4")
-		grass_b = Color("#C1D7CE")
+		grass_a = Color("#BECAC4")
+		grass_b = Color("#B7C3BD")
 	if yr_cur < 1990:
-		grass_a = grass_a.lerp(Color("#DCE3BD"), 0.14)
-		grass_b = grass_b.lerp(Color("#D4DCBA"), 0.14)
+		grass_a = grass_a.lerp(Color("#CEC8B0"), 0.14)
+		grass_b = grass_b.lerp(Color("#C6C0A8"), 0.14)
 	return [grass_a, grass_b]
 
 
@@ -389,22 +389,23 @@ func _draw_ground_pass1() -> void:
 			var stroke_col: Color = Color(1, 1, 1, 0.04)
 
 			if is_road_tile:
+				# 建筑模型风深灰克制柏油路面（衬托白色斑马线、箭头与夜间车灯光锥）
 				if u_stage == 0:
-					tile_col = Color("#5A616A")
-					stroke_col = Color(0.45, 0.49, 0.54, 0.30)
+					tile_col = Color("#454B54")
+					stroke_col = Color(0.32, 0.36, 0.41, 0.28)
 				elif u_stage == 1:
-					tile_col = Color("#465264")
-					stroke_col = Color(0.34, 0.40, 0.49, 0.34)
+					tile_col = Color("#39414C")
+					stroke_col = Color(0.28, 0.33, 0.40, 0.30)
 				elif u_stage <= 3:
-					tile_col = Color("#374355")
-					stroke_col = Color(0.28, 0.35, 0.45, 0.36)
+					tile_col = Color("#303845")
+					stroke_col = Color(0.23, 0.28, 0.36, 0.32)
 				else:
-					tile_col = Color("#2D3849")
-					stroke_col = Color(0.24, 0.45, 0.58, 0.35)
+					tile_col = Color("#28303D")
+					stroke_col = Color(0.22, 0.38, 0.48, 0.30)
 			elif is_water_tile:
-				# 深浅分层湖水（完全消除水面内部白格线！）
+				# 千人小镇同款冰青镜面水系（浅岸青蓝 -> 深潭钢蓝，夜晚承托建筑与串灯倒影）
 				var touches_land: bool = (not water_cells.has(Vector2i(c + 1, r))) or (not water_cells.has(Vector2i(c - 1, r))) or (not water_cells.has(Vector2i(c, r + 1))) or (not water_cells.has(Vector2i(c, r - 1)))
-				tile_col = Color("#4EC0E4") if touches_land else Color("#2C94BD")
+				tile_col = Color("#579FB8") if touches_land else Color("#2F6D88")
 				stroke_col = Color(0, 0, 0, 0)
 			elif bid == 59 or is_monument_plaza:
 				# 中关村双螺旋核心市民广场（暖白花岗岩）
@@ -703,6 +704,8 @@ func _draw_buildings_pass2() -> void:
 	var glow_queue: Array = []
 	# 路灯灯头队列（层本地坐标 + 是否现代灯）：夜间光晕走动态顶层，静态层不因昼夜重绘。
 	var lamp_queue: Array = []
+	# 建筑模型风夜景四通道队列（室内加班窗格 + 门厅暖光 + 楼顶 LED 招牌锚点），零静态重烘
+	var night_queue: Array = []
 
 	var draw_list: Array = []
 	for tr_it in owner_view._trees:
@@ -940,6 +943,30 @@ func _draw_buildings_pass2() -> void:
 			var label_y: float = scr.y - sprite_sz * 0.72
 			var hit_rect: Rect2 = Rect2(scr.x - sprite_sz * 0.44, label_y - 24.0, sprite_sz * 0.88, sprite_sz * 0.84 + 24.0)
 			owner_view._landmark_rects[lm_id] = hit_rect
+			var sign_txt: String = ""
+			var sign_col: Color = Color("#7DD3FC")
+			if is_player_b:
+				sign_txt = state.company_name.left(4)
+				sign_col = Color("#FDE68A")
+			elif is_rival_b:
+				sign_txt = String(rv_site_b.get("rival_name", "")).left(4)
+				sign_col = Color("#FCA5A5")
+			elif String(lm.get("zone_type", "")) == "mall":
+				sign_txt = _short_landmark_name(String(lm.get("name", ""))).left(4)
+				sign_col = Color("#93C5FD")
+			night_queue.append({
+				"id": lm_id,
+				"ctr": scr,
+				"top_y": scr.y - sprite_sz * 0.56 + fh * 0.25,
+				"span_w": sprite_sz * 0.36,
+				"span_h": sprite_sz * 0.42,
+				"floors": int(lm.get("floors", 10)),
+				"is_player": is_player_b,
+				"is_rival": is_rival_b,
+				"zone_type": String(lm.get("zone_type", "mixed")),
+				"sign_txt": sign_txt,
+				"sign_col": sign_col,
+			})
 			label_queue.append({
 				"lm": lm,
 				"owned": owned_site,
@@ -951,8 +978,9 @@ func _draw_buildings_pass2() -> void:
 
 	# 铭牌队列交给动态顶层绘制（顶层每帧重绘，悬停高亮与友商名次才不会陈旧）
 	owner_view._building_label_queue = label_queue
-	# 发光点队列（楼顶 LED / 霓虹条）与路灯灯位队列同样交给动态顶层每帧画
+	# 发光点队列（楼顶 LED / 霓虹条）、夜景四通道队列与路灯灯位队列同样交给动态顶层每帧画
 	owner_view._building_glow_queue = glow_queue
+	owner_view._building_night_queue = night_queue
 	owner_view._street_lamp_queue = lamp_queue
 
 
@@ -1096,21 +1124,24 @@ func _draw_top_layer() -> void:
 	# 36×36 中关村五大片区路标水印（沿外围绿化带/湖畔大道摆放，与全部 22 处地标/空地铭牌零重叠）
 	_draw_district_pills()
 
-	# 极轻柔日光漂移云影 + 盘旋的北京白鸽群（增添鲜活城市气息）
+	# 极轻柔日光漂移云影 + 盘旋的北京白鸽群 + 千人小镇式空气光束微尘（日间/黄昏）
 	_draw_cloud_shadows()
 	_draw_pigeon_flocks()
+	_draw_maquette_atmosphere()
 
-	# 夜间轻柔冷蓝氛围罩（仅在夜间绘制，白天零开销，静态层不重绘）
+	# 夜间轻柔深海蓝氛围罩（仅在夜间绘制，白天零开销，静态层不重绘）
 	var night_amt: float = owner_view.get_night_intensity()
 	if night_amt >= 0.02:
-		draw_rect(Rect2(Vector2.ZERO, owner_view.size), Color(0.04, 0.08, 0.18, 0.20 * night_amt), true)
+		draw_rect(Rect2(Vector2.ZERO, owner_view.size), Color(0.03, 0.07, 0.16, 0.28 * night_amt), true)
 
-	# 楼顶 LED 航标灯 / 霓虹流光条、夜间路灯光晕与悬停提亮抬升叠加
+	# 四通道真实夜景（门厅光池 / 加班窗格 / 楼顶公司 LED 招牌）+ 探照灯飞艇 + 路灯光晕 + 悬停叠加
+	_draw_maquette_night_lights()
+	_draw_night_sky_spectacle()
 	_draw_building_glow_overlays()
 	_draw_street_lamp_glows()
 	_draw_hover_overlay()
 
-	# Pass 3 铭牌 → Pass 4 悬停预览卡 → Pass 5 粒子与飘字
+	# Pass 3 铭牌（纯享观景模式下仅悬停浮现，还原千人小镇零浮窗摄影感）→ Pass 4 悬停预览卡 → Pass 5 粒子与飘字
 	_draw_nameplates()
 	_draw_hover_card()
 	_draw_particles_and_floaters()
@@ -1230,6 +1261,9 @@ func _draw_nameplates() -> void:
 		# 悬停态每帧重新判定：悬停已从静态层搬走（静态层不知道悬停），
 		# 铭牌的高亮样式与优先级必须由动态顶层按当前悬停/选中状态实时算。
 		var hovered: bool = (lid_chk == owner_view._hovered_landmark_id) or (lid_chk == owner_view._selected_landmark_id)
+		# 纯享观景模式下收起全部非悬停浮窗铭牌，画面如千人小镇建筑摄影般纯粹
+		if owner_view.diorama_mode and not hovered:
+			continue
 		var is_open_lbl: bool = bool(lq.get("open", true))
 		# 未竣工 / 未入驻的地标：只有悬停或选中时才出铭牌（拆分前父层同此逻辑）
 		if not is_open_lbl and not hovered:
@@ -1450,6 +1484,7 @@ func _draw_water_ripples() -> void:
 	var _anim_t: float = owner_view._anim_t
 	var state: GameState = owner_view.state
 	var m_cur: int = int(state.month) if state != null else 3
+	var night_w: float = owner_view.get_night_intensity()
 	for cell in owner_view._water_cells.keys():
 		var cv: Vector2i = cell
 		var c: int = cv.x
@@ -1458,7 +1493,18 @@ func _draw_water_ripples() -> void:
 		if ctr.x < -140.0 or ctr.x > size.x + 140.0 or ctr.y < -140.0 or ctr.y > size.y + 140.0:
 			continue
 		var wave: float = sin(_anim_t * 2.1 + float(c * 1.7 + r * 1.3)) * 2.8 * cam_zoom
-		draw_line(ctr + Vector2(-8.0 * cam_zoom + wave, -1.0 * cam_zoom), ctr + Vector2(5.0 * cam_zoom + wave, -1.0 * cam_zoom), Color(1, 1, 1, 0.45), maxf(1.0, 1.3 * cam_zoom))
+		if night_w >= 0.12:
+			# 夜间水面镜面霓虹/暖金建筑倒影与微光拉丝（复刻千人小镇镜面运河夜景）
+			var ref_col: Color = Color(0.99, 0.85, 0.48, 0.34 * night_w) if ((c + r) % 2 == 0) else Color(0.45, 0.86, 0.98, 0.32 * night_w)
+			draw_line(ctr + Vector2(-9.5 * cam_zoom + wave, -1.5 * cam_zoom), ctr + Vector2(8.0 * cam_zoom + wave, -1.5 * cam_zoom), ref_col, maxf(1.4, 2.2 * cam_zoom))
+			draw_line(ctr + Vector2(-5.0 * cam_zoom - wave * 0.6, 2.5 * cam_zoom), ctr + Vector2(6.5 * cam_zoom - wave * 0.6, 2.5 * cam_zoom), Color(1.0, 0.92, 0.70, 0.22 * night_w), maxf(1.0, 1.5 * cam_zoom))
+			# 临岸串灯微光
+			if not owner_view._water_cells.has(Vector2i(c, r - 1)) or not owner_view._water_cells.has(Vector2i(c - 1, r)):
+				var shore_p: Vector2 = ctr + Vector2(0.0, -TILE_H * 0.38 * cam_zoom)
+				draw_circle(shore_p, 4.5 * cam_zoom, Color(1.0, 0.82, 0.42, 0.28 * night_w))
+				draw_circle(shore_p, 1.6 * cam_zoom, Color(1.0, 0.96, 0.82, 0.85 * night_w))
+		else:
+			draw_line(ctr + Vector2(-8.0 * cam_zoom + wave, -1.0 * cam_zoom), ctr + Vector2(5.0 * cam_zoom + wave, -1.0 * cam_zoom), Color(0.88, 0.96, 1.0, 0.48), maxf(1.0, 1.3 * cam_zoom))
 		# 荷叶与夏荷点缀（4–9 月长叶，6–8 月开花）
 		if (c + r) % 2 == 0 and m_cur >= 4 and m_cur <= 9:
 			draw_circle(ctr + Vector2(7.0 * cam_zoom, 3.0 * cam_zoom), 3.4 * cam_zoom, Color("#2E8B57", 0.78))
@@ -1608,12 +1654,20 @@ func _draw_iso_car(gc: float, gr: float, angle: float, col: Color, is_bus: bool,
 		var wf_p2: Vector2 = owner_view._iso_to_screen(_grid_to_iso(wf_g2.x, wf_g2.y)) + wf_z
 		draw_line(wf_p1, wf_p2, win_hi, maxf(1.2, 1.8 * cam_zoom))
 
-	# 4. 车头暖白大灯（+fwd）；仅在减速超过阈值时点亮车尾刹车红灯（-fwd）
+	# 4. 车头暖白大灯（+fwd）+ 夜间路面车灯光锥；仅在减速超过阈值时点亮车尾刹车红灯（-fwd）
+	var night_car: float = owner_view.get_night_intensity()
 	var light_r: float = maxf(1.2, 1.6 * cam_zoom)
 	var lz: float = (2.4 if is_bus else 2.0) * cam_zoom
 	var f_base: Vector2 = ctr + fwd * half_l
 	var b_base: Vector2 = ctr - fwd * half_l
 	var lat_v: Vector2 = right * (half_w * 0.55)
+	if night_car >= 0.14:
+		var beam_far: Vector2 = ctr + fwd * (half_l + (0.72 if is_bus else 0.56))
+		var cone_p0: Vector2 = owner_view._iso_to_screen(_grid_to_iso((f_base - lat_v).x, (f_base - lat_v).y))
+		var cone_p1: Vector2 = owner_view._iso_to_screen(_grid_to_iso((f_base + lat_v).x, (f_base + lat_v).y))
+		var cone_p2: Vector2 = owner_view._iso_to_screen(_grid_to_iso((beam_far + right * (half_w * 1.45)).x, (beam_far + right * (half_w * 1.45)).y))
+		var cone_p3: Vector2 = owner_view._iso_to_screen(_grid_to_iso((beam_far - right * (half_w * 1.45)).x, (beam_far - right * (half_w * 1.45)).y))
+		draw_colored_polygon(PackedVector2Array([cone_p0, cone_p1, cone_p2, cone_p3]), Color(1.0, 0.94, 0.68, 0.22 * night_car))
 	for sgn in [-1.0, 1.0]:
 		var f_pt: Vector2 = f_base + lat_v * sgn
 		var hl: Vector2 = owner_view._iso_to_screen(_grid_to_iso(f_pt.x, f_pt.y)) + Vector2(0.0, -lz)
@@ -1728,6 +1782,13 @@ func _draw_street_lamp(p: Vector2, is_modern: bool) -> void:
 	draw_line(p + Vector2(1.5 * sc, 0.5 * sc), p + Vector2(8.0 * sc, 3.5 * sc), Color(0.05, 0.10, 0.18, 0.16), maxf(1.0, 1.4 * sc))
 	draw_line(p, top_p, Color("#475569"), maxf(1.2, 1.6 * sc))
 	draw_line(top_p, top_p + Vector2(3.2 * sc, -0.8 * sc), Color("#64748B"), maxf(1.0, 1.3 * sc))
+	# 千人小镇同款路灯小红旗点缀（在克制暖灰建筑群里极其出挑）
+	var flag_p: Vector2 = p + Vector2(0, -10.5 * sc)
+	draw_colored_polygon(PackedVector2Array([
+		flag_p,
+		flag_p + Vector2(-4.4 * sc, 1.2 * sc),
+		flag_p + Vector2(0.0, 3.4 * sc),
+	]), Color("#C83A32"))
 	var lamp_c: Color = Color("#E0F2FE") if is_modern else Color("#FEF3C7")
 	draw_circle(top_p + Vector2(3.5 * sc, -0.8 * sc), maxf(1.6, 2.1 * sc), lamp_c)
 
@@ -1875,6 +1936,153 @@ func _draw_building_glow_overlays() -> void:
 			draw_line(Vector2(neon_p.x - nw, neon_p.y), Vector2(neon_p.x + nw, neon_p.y), sign_c, maxf(1.5, 2.2 * cam_zoom))
 
 
+func _draw_maquette_atmosphere() -> void:
+	# 复刻千人小镇 city-light.js 空气感：日间/黄昏 3 道极柔斜向丁达尔光束 + 缓慢漂浮光尘星芒
+	var night: float = owner_view.get_night_intensity()
+	var day_strength: float = clampf(1.0 - night * 1.25, 0.0, 1.0)
+	var twilight: float = 4.0 * night * (1.0 - night)
+	var str_v: float = maxf(day_strength * 0.55, twilight * 0.85)
+	if str_v < 0.04:
+		return
+	var sz: Vector2 = owner_view.size
+	var t: float = owner_view._anim_t
+	var drift: float = sin(t * 0.09) * sz.x * 0.015
+	var shaft_c: Color = Color(1.0, 0.94, 0.78, 0.055 * str_v).lerp(Color(1.0, 0.76, 0.45, 0.075 * str_v), twilight)
+	for sh_cfg in [[0.38, 0.055], [0.64, 0.042], [0.88, 0.068]]:
+		var ex: float = sz.x * float(sh_cfg[0]) + drift
+		var w_half: float = sz.x * float(sh_cfg[1])
+		var ox: float = sz.x * 0.12
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(ox - w_half * 0.12, -20.0),
+			Vector2(ox + w_half * 0.12, -20.0),
+			Vector2(ex + w_half, sz.y + 20.0),
+			Vector2(ex - w_half, sz.y + 20.0),
+		]), shaft_c)
+	for m in owner_view._light_motes:
+		var ph: float = float(m["phase"])
+		var mx: float = sz.x * float(m["nx"]) + sin(t * 0.18 + ph) * 14.0
+		var my: float = sz.y * float(m["ny"]) + cos(t * 0.24 + ph) * 10.0
+		var pulse: float = 0.25 + 0.75 * pow(0.5 + 0.5 * sin(t * 0.72 + ph), 2.5)
+		var ma: float = pulse * str_v * 0.55
+		if ma < 0.03:
+			continue
+		var mr: float = float(m["r"])
+		var mcol: Color = Color(1.0, 0.86, 0.52) if bool(m["warm"]) else Color(0.55, 0.88, 0.96)
+		draw_circle(Vector2(mx, my), mr * 2.2, Color(mcol.r, mcol.g, mcol.b, ma * 0.28))
+		draw_circle(Vector2(mx, my), mr * 0.55, Color(1.0, 0.98, 0.90, minf(1.0, ma * 1.4)))
+		if bool(m["star"]):
+			var sl: float = mr * 1.7
+			draw_line(Vector2(mx - sl, my), Vector2(mx + sl, my), Color(1.0, 0.97, 0.85, ma * 0.85), 1.0)
+			draw_line(Vector2(mx, my - sl), Vector2(mx, my + sl), Color(1.0, 0.97, 0.85, ma * 0.85), 1.0)
+
+
+func _draw_maquette_night_lights() -> void:
+	# 四通道真实建筑夜景：门厅光池 (entry) + 真实活跃度驱动加班窗格 (room) + 楼顶公司 LED 招牌 (decoration)
+	var night: float = owner_view.get_night_intensity()
+	if night < 0.10:
+		return
+	var nq: Array = owner_view._building_night_queue
+	if nq.is_empty():
+		return
+	var st: GameState = owner_view.state
+	var sc: float = owner_view.cam_zoom
+	var bldg_off: Vector2 = owner_view._layer_local_origin()
+	var view_sz: Vector2 = owner_view.size
+	var bold_font: Font = ThemeFactory.get_bold_font()
+	var hov_id: int = owner_view._hovered_landmark_id
+	var sel_id: int = owner_view._selected_landmark_id
+	var has_rd: bool = st != null and not st.active_projects.is_empty()
+	var staff_n: int = st.staff.size() if st != null else 0
+
+	for it in nq:
+		var lid: int = int(it["id"])
+		var lift_y: float = -GameFeelConfig.MAP_HOVER_LIFT_PX * sc if (lid == hov_id or lid == sel_id) else 0.0
+		var ctr: Vector2 = (it["ctr"] as Vector2) + bldg_off + Vector2(0.0, lift_y)
+		if ctr.x < -120.0 or ctr.x > view_sz.x + 120.0 or ctr.y < -160.0 or ctr.y > view_sz.y + 120.0:
+			continue
+		var sw: float = float(it["span_w"])
+		var sh: float = float(it["span_h"])
+		var top_y: float = float(it["top_y"]) + bldg_off.y + lift_y
+		var is_pl: bool = bool(it["is_player"])
+		var is_rv: bool = bool(it["is_rival"])
+
+		# 1. entry 通道：楼底门厅暖白光池（市政底线微光）
+		draw_circle(ctr + Vector2(0.0, 2.0 * sc), maxf(8.0, sw * 0.55), Color(1.0, 0.88, 0.58, 0.16 * night))
+
+		# 2. room 通道：按真实入驻与研发加班状态点亮错落暖黄室内窗格（绝不做无脑满屏假亮灯）
+		var lit_ratio: float = 0.72 if (is_pl and (has_rd or staff_n >= 3)) else (0.52 if (is_pl or is_rv) else 0.24)
+		var rows_w: int = clampi(int(it["floors"]) / 4, 2, 5)
+		var cols_w: int = 3 if sc >= 0.65 else 2
+		for r_i in range(rows_w):
+			for c_i in range(cols_w):
+				var h_val: float = float((lid * 37 + r_i * 17 + c_i * 29) % 100) / 100.0
+				if h_val > lit_ratio:
+					continue
+				var wx: float = ctr.x + (float(c_i) - float(cols_w - 1) * 0.5) * (sw * 0.42)
+				var wy: float = top_y + sh * (0.20 + float(r_i) * 0.18)
+				var wc: Color = Color(1.0, 0.90, 0.56, 0.78 * night) if ((r_i + c_i) % 3 != 0) else Color(0.68, 0.91, 1.0, 0.65 * night)
+				draw_rect(Rect2(wx - 2.2 * sc, wy - 1.5 * sc, 4.4 * sc, 2.8 * sc), wc, true)
+
+		# 3. decoration 通道：招牌上楼体！（我方公司鎏金 LED 铭牌 / 电子卖场与友商发光灯箱）
+		var stxt: String = String(it.get("sign_txt", ""))
+		if not stxt.is_empty() and sc >= 0.58:
+			var scol: Color = it["sign_col"]
+			var fsz: int = clampi(int(round(9.5 * sc)), 8, 12)
+			var tsz: Vector2 = bold_font.get_string_size(stxt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz)
+			var box_r: Rect2 = Rect2(ctr.x - tsz.x * 0.5 - 4.0, top_y - 2.0 * sc, tsz.x + 8.0, tsz.y + 3.0)
+			draw_rect(box_r.grow(2.5), Color(scol.r, scol.g, scol.b, 0.18 * night), true)
+			draw_rect(box_r, Color(0.05, 0.09, 0.18, 0.86 * night), true)
+			draw_rect(box_r, Color(scol.r, scol.g, scol.b, 0.92 * night), false, 1.0)
+			draw_string(bold_font, Vector2(box_r.position.x + 4.0, box_r.position.y + tsz.y - 0.5), stxt, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz, Color(scol.r, scol.g, scol.b, minf(1.0, 0.96 * night)))
+
+
+func _draw_night_sky_spectacle() -> void:
+	# 复刻千人小镇夜景彩蛋：2 道缓缓摇曳的夜空探照光束 + 巡航中关村发光飞艇
+	var night: float = owner_view.get_night_intensity()
+	if night < 0.35:
+		return
+	var n_a: float = clampf((night - 0.35) / 0.65, 0.0, 1.0)
+	var sz: Vector2 = owner_view.size
+	var t: float = owner_view._anim_t
+	var bold_font: Font = ThemeFactory.get_bold_font()
+
+	# 1. 两道从海淀核心大厦向上扫射的柔光探照灯
+	for si in range(2):
+		var bx: float = sz.x * (0.28 if si == 0 else 0.72)
+		var by: float = sz.y * 0.62
+		var ang: float = -PI * 0.5 + sin(t * (0.42 + float(si) * 0.13) + float(si) * 2.1) * 0.34
+		var tip: Vector2 = Vector2(bx + cos(ang) * sz.y * 0.72, by + sin(ang) * sz.y * 0.72)
+		var perp: Vector2 = Vector2(-sin(ang), cos(ang)) * 34.0
+		var beam_c: Color = Color(0.68, 0.90, 1.0, 0.08 * n_a) if si == 0 else Color(1.0, 0.88, 0.56, 0.08 * n_a)
+		draw_colored_polygon(PackedVector2Array([Vector2(bx - 3.0, by), Vector2(bx + 3.0, by), tip + perp, tip - perp]), beam_c)
+
+	# 2. 巡航中关村发光飞艇（承载公司名流光横幅，带探照灯光锥）
+	var ax: float = fmod(t * 18.0 + 220.0, sz.x + 260.0) - 130.0
+	var ay: float = 112.0 + sin(t * 0.65) * 10.0
+	var ap: Vector2 = Vector2(ax, ay)
+	# 飞艇下照探照光束
+	draw_colored_polygon(PackedVector2Array([
+		ap + Vector2(-4.0, 8.0),
+		ap + Vector2(4.0, 8.0),
+		ap + Vector2(36.0, 118.0),
+		ap + Vector2(-36.0, 118.0),
+	]), Color(0.98, 0.92, 0.68, 0.09 * n_a))
+	# 艇身椭圆近似（双圆+矩形）与尾翼
+	var hull_c: Color = Color(0.14, 0.22, 0.36, 0.92 * n_a)
+	var hull_hi: Color = Color(0.95, 0.76, 0.32, 0.90 * n_a)
+	draw_colored_polygon(PackedVector2Array([
+		ap + Vector2(-28.0, -7.0), ap + Vector2(-18.0, 0.0), ap + Vector2(-28.0, 7.0),
+	]), Color(0.75, 0.22, 0.20, 0.90 * n_a))
+	draw_rect(Rect2(ap.x - 19.0, ap.y - 8.5, 38.0, 17.0), hull_c, true)
+	draw_circle(ap + Vector2(-18.0, 0.0), 8.5, hull_c)
+	draw_circle(ap + Vector2(18.0, 0.0), 8.5, hull_c)
+	draw_line(ap + Vector2(-16.0, 0.0), ap + Vector2(16.0, 0.0), hull_hi, 2.0)
+	draw_circle(ap + Vector2(25.0, 0.0), 2.2, Color(1.0, 0.35, 0.30, 0.95 * n_a))
+	var cname_air: String = owner_view.state.company_name.left(4) if owner_view.state != null else "中关村"
+	var tw_a: float = bold_font.get_string_size(cname_air, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
+	draw_string(bold_font, Vector2(ap.x - tw_a * 0.5, ap.y + 3.0), cname_air, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1.0, 0.95, 0.76, 0.95 * n_a))
+
+
 func _draw_street_lamp_glows() -> void:
 	# 夜间路灯光晕（动态顶层按 night 强度绘制；静态建筑层只产出灯位，绝不因昼夜重绘）
 	lamp_glow_draw_count = 0
@@ -1885,8 +2093,6 @@ func _draw_street_lamp_glows() -> void:
 	if night < 0.04:
 		return
 	var view_sz: Vector2 = owner_view.size
-	# 柔和午夜冷色氛围幕布（动态顶层绘制，既让地面/建筑融入夜色烘托路灯暖光，又保持静态层 0 重绘）
-	draw_rect(Rect2(Vector2.ZERO, view_sz), Color(0.03, 0.07, 0.16, 0.28 * night), true)
 	var bldg_off: Vector2 = owner_view._layer_local_origin()
 	var sc: float = owner_view.cam_zoom
 	var r_outer: float = GameFeelConfig.LAMP_GLOW_RADIUS_OUTER * sc
@@ -1970,58 +2176,58 @@ func _draw_context_block(gc: float, gr: float, bid: int, u_stage: int = 1) -> vo
 	var led_c: Color = Color(0, 0, 0, 0)
 
 	if u_stage == 0:
-		# 1984–1989 北京灰瓦/红砖低矮平房与院落
-		top_c = Color("#D6CBB8")
-		r_c = Color("#C4A98B") if bid == 64 else Color("#BFA895")
-		l_c = Color("#A0866B") if bid == 64 else Color("#9C8674")
-		roof_c = Color("#5C646E") if bid != 62 else Color("#9A4A36")
-		win_c = Color("#4B5563")
+		# 1984–1989 建筑模型风暖灰砖房与小院（克制质感）
+		top_c = Color("#DDD5C7")
+		r_c = Color("#C8B9A6") if bid == 64 else Color("#C4BCB0")
+		l_c = Color("#A89A88") if bid == 64 else Color("#A39B8F")
+		roof_c = Color("#636B74") if bid != 62 else Color("#9C5242")
+		win_c = Color("#505C6B")
 	elif u_stage == 1:
-		# 1990–1997 贴砖商住楼与高校砖红实验楼
+		# 1990–1997 建筑模型风暖石商住楼与砖红商场
 		if bid == 62:
-			top_c = Color("#E8EEF5")
-			r_c = Color("#C9D6E3")
-			l_c = Color("#A3B5C8")
-			roof_c = Color("#B45309").lightened(0.14)
-			win_c = Color("#3B6B9A")
+			top_c = Color("#E8E4DB")
+			r_c = Color("#D0C9BD")
+			l_c = Color("#B0A89C")
+			roof_c = Color("#A65A46")
+			win_c = Color("#547B8E")
 		elif bid == 63:
-			top_c = Color("#CBD5E1")
-			r_c = Color("#94A3B8")
-			l_c = Color("#6E7E94")
-			roof_c = Color("#475569")
-			win_c = Color("#334155")
+			top_c = Color("#D5D9DE")
+			r_c = Color("#AAB2BC")
+			l_c = Color("#86909C")
+			roof_c = Color("#5B6470")
+			win_c = Color("#475569")
 		elif bid == 64:
-			top_c = Color("#FBF3DE")
-			r_c = Color("#E3D3B3")
-			l_c = Color("#C4B08A")
-			roof_c = Color("#C97B22")
-			win_c = Color("#6D5D4B")
-			awning_c = Color("#D97706")
+			top_c = Color("#EFE8DA")
+			r_c = Color("#DCD1BC")
+			l_c = Color("#BEB29C")
+			roof_c = Color("#A85B44")
+			win_c = Color("#64748B")
+			awning_c = Color("#B85A42")
 	elif u_stage == 2:
-		# 1998–2007 互联网时代蓝银玻璃幕墙写字楼
-		top_c = Color("#E2EDF7")
-		r_c = Color("#B9CEE3") if bid != 64 else Color("#E3D9C4")
-		l_c = Color("#8EA8C4") if bid != 64 else Color("#BFAE91")
-		roof_c = Color("#4B637E") if bid != 64 else Color("#9A6B2F")
-		win_c = Color("#2B6CB0")
+		# 1998–2007 冰青玻璃与暖白石材写字楼（千人小镇标志性材质语言）
+		top_c = Color("#EAE6DC")
+		r_c = Color("#93BCC9") if bid != 64 else Color("#DFD6C5")
+		l_c = Color("#6A9AA9") if bid != 64 else Color("#BEB3A0")
+		roof_c = Color("#4B6475") if bid != 64 else Color("#9A5B47")
+		win_c = Color("#5A99AE")
 		if bid == 64:
-			awning_c = Color("#2563EB")
+			awning_c = Color("#B45A40")
 	elif u_stage == 3:
-		# 2008–2017 移动互联现代高新科技园大厦
-		top_c = Color("#DCEAF8")
-		r_c = Color("#8EB4D8") if bid != 63 else Color("#94A3B8")
-		l_c = Color("#5F89B3") if bid != 63 else Color("#64748B")
-		roof_c = Color("#2D4A6B")
-		win_c = Color("#BAE6FD")
-		led_c = Color("#38BDF8")
+		# 2008–2017 冰青幕墙与浅灰金属科创园大厦
+		top_c = Color("#E6EAEE")
+		r_c = Color("#7DB0C2") if bid != 63 else Color("#A5B0BC")
+		l_c = Color("#588BA0") if bid != 63 else Color("#7B8794")
+		roof_c = Color("#395062")
+		win_c = Color("#BFE3EE")
+		led_c = Color("#63A8BB")
 	else:
-		# 2018–2026 AI 科创未来城流光幕墙塔楼
-		top_c = Color("#E0F2FE")
-		r_c = Color("#74A4D4") if bid != 64 else Color("#8FB8D8")
-		l_c = Color("#4474A8") if bid != 64 else Color("#5A85AE")
-		roof_c = Color("#1E3A5F")
-		win_c = Color("#E0F2FE")
-		led_c = ThemeFactory.COL_GOLD_LIGHT if bid == 64 else Color("#38BDF8")
+		# 2018–2026 冰青玻璃流光未来塔楼
+		top_c = Color("#E7EFF4")
+		r_c = Color("#69A4BC") if bid != 64 else Color("#89B0C4")
+		l_c = Color("#457E99") if bid != 64 else Color("#5F89A0")
+		roof_c = Color("#243A4E")
+		win_c = Color("#D7EFF7")
+		led_c = ThemeFactory.COL_GOLD_LIGHT if bid == 64 else Color("#63C5DA")
 
 	var stage_h_mult: float = 0.62 if u_stage == 0 else (1.02 if u_stage == 1 else (1.42 if u_stage == 2 else (1.82 if u_stage == 3 else 2.22)))
 	var h1: float = (13.5 if bid == 63 else 17.5) * stage_h_mult * cam_zoom

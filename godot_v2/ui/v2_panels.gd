@@ -8,7 +8,7 @@ class StockSparkChart extends Control:
 	var _bg_box: StyleBoxFlat = null
 
 	func _init() -> void:
-		_bg_box = ThemeFactory.make_box(Color("#0F1A2E"), ThemeFactory.COL_HUD_GOLD_BORDER, 12, 1, 0, 0)
+		_bg_box = ThemeFactory.make_box(Color("#1C2421"), ThemeFactory.COL_HUD_GOLD_BORDER, 12, 1, 0, 0)
 		custom_minimum_size = Vector2(0, 194)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
@@ -196,6 +196,7 @@ static func render_stocks(
 			{"t": "净资产≥¥300万", "ok": bool(ipo_req["ok_nw"])},
 			{"t": "声望≥60", "ok": bool(ipo_req["ok_rep"])},
 			{"t": "自研≥2款", "ok": bool(ipo_req["ok_prod"])},
+			{"t": "负债≤25%净资产", "ok": bool(ipo_req.get("ok_debt", true))},
 		]:
 			var rok: bool = bool(req_it["ok"])
 			chb.add_child(UiWidgets.make_badge(("✓ " if rok else "○ ") + String(req_it["t"]), ThemeFactory.COL_GREEN_SOFT if rok else ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_GREEN_DARK if rok else ThemeFactory.COL_MUTED))
@@ -237,7 +238,7 @@ static func render_stocks(
 	var left_scroll: ScrollContainer = ScrollContainer.new()
 	left_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_scroll.custom_minimum_size = Vector2(0, 344)
-	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	split.add_child(left_scroll)
 
 	var left_v: VBoxContainer = VBoxContainer.new()
@@ -245,9 +246,15 @@ static func render_stocks(
 	left_v.add_theme_constant_override("separation", 6)
 	left_scroll.add_child(left_v)
 
+	if listed.is_empty():
+		var emp_s: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
+		left_v.add_child(emp_s)
+		emp_s.add_child(UiWidgets.make_label("当前尚无已挂牌交易的科创个股，请推进月度等待新股挂牌上市。", 12, ThemeFactory.COL_MUTED))
+		return
+
 	var sel_stock: Dictionary = StockSim.get_stock(state, selected_stock_id)
 	if sel_stock.is_empty() or not StockSim.is_stock_listed(state, sel_stock):
-		sel_stock = listed[0] if not listed.is_empty() else state.stocks[0]
+		sel_stock = listed[0]
 		selected_stock_id = int(sel_stock["id"])
 
 	for i in range(listed.size()):
@@ -264,7 +271,7 @@ static func render_stocks(
 
 		var row_p: PanelContainer = PanelContainer.new()
 		row_p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		var rbg: Color = Color("#111E36") if is_sel else ThemeFactory.COL_SURFACE
+		var rbg: Color = Color("#1C2421") if is_sel else ThemeFactory.COL_SURFACE
 		var rbd: Color = ThemeFactory.COL_GOLD if is_sel else ThemeFactory.COL_CARD_BORDER
 		row_p.add_theme_stylebox_override("panel", ThemeFactory.make_box(rbg, rbd, 10, 1, 11, 7, 3 if is_sel else 1))
 		row_p.gui_input.connect(func(ev: InputEvent) -> void:
@@ -419,7 +426,7 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 		var art_frame: PanelContainer = PanelContainer.new()
 		art_frame.custom_minimum_size = Vector2(0, 112)
 		art_frame.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-		art_frame.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#0F172A"), ThemeFactory.COL_AMBER, 14, 2, 0, 0, 6))
+		art_frame.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#1C2421"), ThemeFactory.COL_AMBER, 14, 2, 0, 0, 6))
 		box.add_child(art_frame)
 		var tr: TextureRect = TextureRect.new()
 		tr.texture = b_tex
@@ -511,7 +518,7 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 # 4. 3 槽位读/存档管理 + 功成身退入口
 # ==============================================================================
 static func render_saves(box: VBoxContainer, state: GameState, on_save_slot: Callable, on_load_slot: Callable, on_retire: Callable) -> void:
-	box.add_child(UiWidgets.make_section_header("多槽位本地存档与自动备份", "支持自动年度存档 + 3 个独立手动存档槽，均安全保存于本地 JSON"))
+	box.add_child(UiWidgets.make_section_header("多槽位本地存档与自动双备份", "支持滚动自动双备份（最新自动档 + 上一轮备份）与 3 个独立手动存档槽，原子写盘防崩溃丢档"))
 
 	# 顶部自动存档专属卡（slot=0 -> user://zgc_v2_autosave.json）
 	var auto_meta: Dictionary = GameState.slot_meta(GameState.AUTOSAVE_PATH)
@@ -519,20 +526,58 @@ static func render_saves(box: VBoxContainer, state: GameState, on_save_slot: Cal
 	var auto_c: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GOLD if auto_ok else ThemeFactory.COL_BORDER, ThemeFactory.COL_AMBER_SOFT if auto_ok else ThemeFactory.COL_SURFACE_ALT)
 	box.add_child(auto_c)
 	var ahb: HBoxContainer = HBoxContainer.new()
-	ahb.add_theme_constant_override("separation", 12)
+	ahb.add_theme_constant_override("separation", 10)
 	auto_c.add_child(ahb)
 	var av: VBoxContainer = VBoxContainer.new()
 	av.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ahb.add_child(av)
-	av.add_child(UiWidgets.make_label("自动存档 · %s" % (String(auto_meta.get("company_name", "年度自动备份")) if auto_ok else "尚无自动存档"), 15, ThemeFactory.COL_TEXT, true))
-	var asub: String = "%s  ·  现金 %s%s（每年 1 月自动刷新）" % [String(auto_meta.get("date", "")), ThemeFactory.fmt_money(int(auto_meta.get("cash", 0))), "  ·  已IPO" if bool(auto_meta.get("ipo", false)) else ""] if auto_ok else "开启自动存档后，推进至每年 1 月将自动备份防丢档"
-	av.add_child(UiWidgets.make_label(asub, 12, ThemeFactory.COL_MUTED))
+	av.add_child(UiWidgets.make_label("最新自动存档 · %s" % (String(auto_meta.get("company_name", "自动备份")) if auto_ok else "尚无自动存档"), 15, ThemeFactory.COL_TEXT, true))
+	var ats: String = String(auto_meta.get("saved_at", ""))
+	var asub: String = "%s  ·  现金 %s%s%s" % [
+		String(auto_meta.get("date", "")),
+		ThemeFactory.fmt_money(int(auto_meta.get("cash", 0))),
+		"  ·  已IPO" if bool(auto_meta.get("ipo", false)) else "",
+		("  ·  保存于 %s" % ats) if not ats.is_empty() else "",
+	] if auto_ok else "默认每月结算及关闭窗口/返回标题前自动存盘防丢档（可在【系统设置】调整频率）"
+	var albl_sub: Label = UiWidgets.make_label(asub, 12, ThemeFactory.COL_MUTED)
+	albl_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	av.add_child(albl_sub)
+	if state != null and not state.bankrupt:
+		var b_as_now: Button = Button.new()
+		b_as_now.text = "立即自动存盘"
+		ThemeFactory.style_ghost_button(b_as_now, ThemeFactory.COL_GOLD)
+		b_as_now.pressed.connect(func() -> void: on_save_slot.call(0))
+		ahb.add_child(b_as_now)
 	var b_auto: Button = Button.new()
 	b_auto.text = "载入自动存档"
 	b_auto.disabled = not auto_ok
 	ThemeFactory.style_accent_button(b_auto, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
 	b_auto.pressed.connect(func() -> void: on_load_slot.call(0))
 	ahb.add_child(b_auto)
+
+	# 上一轮自动滚动备份卡（slot=-1 -> user://zgc_v2_autosave_prev.json）
+	var bak_meta: Dictionary = GameState.slot_meta(GameState.AUTOSAVE_BACKUP_PATH)
+	if bool(bak_meta.get("exists", false)):
+		var bak_c: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
+		box.add_child(bak_c)
+		var bhb: HBoxContainer = HBoxContainer.new()
+		bhb.add_theme_constant_override("separation", 10)
+		bak_c.add_child(bhb)
+		var bv: VBoxContainer = VBoxContainer.new()
+		bv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bhb.add_child(bv)
+		bv.add_child(UiWidgets.make_label("上一轮自动备份 · %s" % String(bak_meta.get("company_name", "")), 14, ThemeFactory.COL_TEXT_SUB, true))
+		var bts: String = String(bak_meta.get("saved_at", ""))
+		bv.add_child(UiWidgets.make_label("%s  ·  现金 %s%s" % [
+			String(bak_meta.get("date", "")),
+			ThemeFactory.fmt_money(int(bak_meta.get("cash", 0))),
+			("  ·  保存于 %s" % bts) if not bts.is_empty() else "",
+		], 12, ThemeFactory.COL_MUTED))
+		var b_bak: Button = Button.new()
+		b_bak.text = "回退此备份"
+		ThemeFactory.style_ghost_button(b_bak, ThemeFactory.COL_TEXT_SUB)
+		b_bak.pressed.connect(func() -> void: on_load_slot.call(-1))
+		bhb.add_child(b_bak)
 
 	for slot in range(1, 4):
 		var path: String = "user://zgc_v2_slot%d.json" % slot
@@ -548,7 +593,13 @@ static func render_saves(box: VBoxContainer, state: GameState, on_save_slot: Cal
 		info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hb.add_child(info_v)
 		info_v.add_child(UiWidgets.make_label("存档槽 %d · %s" % [slot, String(meta.get("company_name", "空槽位")) if exists else "空槽位"], 15, ThemeFactory.COL_TEXT, true))
-		var sub_s: String = "%s  ·  现金 %s%s" % [String(meta.get("date", "")), ThemeFactory.fmt_money(int(meta.get("cash", 0))), "  ·  已IPO上市" if bool(meta.get("ipo", false)) else ""] if exists else "尚无存档记录"
+		var ts_m: String = String(meta.get("saved_at", ""))
+		var sub_s: String = "%s  ·  现金 %s%s%s" % [
+			String(meta.get("date", "")),
+			ThemeFactory.fmt_money(int(meta.get("cash", 0))),
+			"  ·  已IPO上市" if bool(meta.get("ipo", false)) else "",
+			("  ·  保存于 %s" % ts_m) if not ts_m.is_empty() else "",
+		] if exists else "尚无存档记录"
 		info_v.add_child(UiWidgets.make_label(sub_s, 12, ThemeFactory.COL_MUTED))
 
 		var s_idx: int = slot
@@ -635,22 +686,55 @@ static func render_settings(
 	row_fs.add_child(b_fs)
 
 	var row_as: HBoxContainer = HBoxContainer.new()
-	row_as.add_theme_constant_override("separation", 12)
+	row_as.add_theme_constant_override("separation", 8)
 	dv.add_child(row_as)
-	var l_as: Label = UiWidgets.make_label("年度自动存档（每年 1 月自动备份至【自动存档】防意外丢档）", 13, ThemeFactory.COL_TEXT_SUB)
+	var l_as: Label = UiWidgets.make_label("自动存盘频率（保留最新+上一轮双备份，关闭窗口或返回标题前自动存盘防丢档）", 13, ThemeFactory.COL_TEXT_SUB)
 	l_as.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l_as.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row_as.add_child(l_as)
-	var is_as: bool = audio == null or audio.auto_save_enabled
-	var b_as: Button = Button.new()
-	b_as.text = "自动存档：已开启" if is_as else "自动存档：已关闭"
-	b_as.custom_minimum_size = Vector2(160, 34)
-	ThemeFactory.style_role_button(b_as, "navy" if is_as else "secondary")
-	b_as.pressed.connect(func() -> void:
-		if audio != null:
-			audio.set_auto_save(not audio.auto_save_enabled)
-		on_sync_hud.call()
-	)
-	row_as.add_child(b_as)
+	var cur_iv: int = (audio.auto_save_interval_months if audio.auto_save_enabled else 0) if audio != null else 1
+	for as_it in [
+		{"iv": 1, "t": "每月(推荐)"},
+		{"iv": 3, "t": "每季"},
+		{"iv": 12, "t": "每年"},
+		{"iv": 0, "t": "关闭"},
+	]:
+		var iv_val: int = int(as_it["iv"])
+		var b_as_i: Button = Button.new()
+		b_as_i.text = String(as_it["t"])
+		b_as_i.custom_minimum_size = Vector2(92 if iv_val == 1 else 54, 32)
+		ThemeFactory.style_role_button(b_as_i, "navy" if cur_iv == iv_val else "secondary", 7)
+		b_as_i.pressed.connect(func() -> void:
+			if audio != null:
+				audio.set_auto_save_interval(iv_val)
+			on_sync_hud.call()
+		)
+		row_as.add_child(b_as_i)
+
+	var row_sky: HBoxContainer = HBoxContainer.new()
+	row_sky.add_theme_constant_override("separation", 8)
+	dv.add_child(row_sky)
+	var l_sky: Label = UiWidgets.make_label("城市天空昼夜（默认按系统本地时间自动切换白昼 / 黄昏 / 夜景）", 13, ThemeFactory.COL_TEXT_SUB)
+	l_sky.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row_sky.add_child(l_sky)
+	var cur_sky: String = audio.sky_mode if audio != null else "auto"
+	for sk_it in [
+		{"k": "auto", "t": "自动(系统时间)"},
+		{"k": "day", "t": "白昼"},
+		{"k": "dusk", "t": "黄昏"},
+		{"k": "night", "t": "夜景"},
+	]:
+		var sk_k: String = String(sk_it["k"])
+		var b_sk: Button = Button.new()
+		b_sk.text = String(sk_it["t"])
+		b_sk.custom_minimum_size = Vector2(104 if sk_k == "auto" else 52, 32)
+		ThemeFactory.style_role_button(b_sk, "navy" if cur_sky == sk_k else "secondary", 8)
+		b_sk.pressed.connect(func() -> void:
+			if audio != null:
+				audio.set_sky_mode(sk_k)
+			on_sync_hud.call()
+		)
+		row_sky.add_child(b_sk)
 
 	var aud_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GOLD, ThemeFactory.COL_SURFACE)
 	box.add_child(aud_card)
@@ -690,7 +774,8 @@ static func render_settings(
 	v_bgm.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	r_bgm.add_child(v_bgm)
 	s_bgm.value_changed.connect(func(val: float) -> void:
-		v_bgm.text = "%d%%" % int(val)
+		if is_instance_valid(v_bgm):
+			v_bgm.text = "%d%%" % int(val)
 		if audio != null:
 			audio.set_bgm_volume(val / 100.0)
 	)
@@ -726,7 +811,8 @@ static func render_settings(
 	v_sfx.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	r_sfx.add_child(v_sfx)
 	s_sfx.value_changed.connect(func(val: float) -> void:
-		v_sfx.text = "%d%%" % int(val)
+		if is_instance_valid(v_sfx):
+			v_sfx.text = "%d%%" % int(val)
 		if audio != null:
 			audio.set_sfx_volume(val / 100.0)
 			audio.play_sfx("click")
@@ -739,7 +825,7 @@ static func render_settings(
 	hkv.add_theme_constant_override("separation", 4)
 	hk_card.add_child(hkv)
 	hkv.add_child(UiWidgets.make_label("键盘快捷键指南", 13, ThemeFactory.COL_PRIMARY_HOVER, true))
-	var hk_lbl: Label = UiWidgets.make_label("1–5 切地图/办公室/卖场/研发/工厂  ·  Tab 双视图切换  ·  Space / Shift+Space 推进 1 / 3 月  ·  N 商报  ·  R 月报  ·  T 人才  ·  B 股市信贷  ·  D 商战  ·  F5 快速存档  ·  Esc 关闭弹窗", 11, ThemeFactory.COL_TEXT_SUB)
+	var hk_lbl: Label = UiWidgets.make_label("1–5 切地图/办公室/卖场/研发/工厂  ·  Tab 双视图  ·  Space / Shift+Space 推进 1/3 月  ·  N 商报  ·  R 月报  ·  T 人才  ·  B 股市  ·  D 商战  ·  H 纯享观景  ·  F5 快存  ·  Esc 关闭", 11, ThemeFactory.COL_TEXT_SUB)
 	hk_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hkv.add_child(hk_lbl)
 
@@ -797,7 +883,7 @@ static func render_ending(box: VBoxContainer, state: GameState, data: DataLoader
 		var sky_card: PanelContainer = PanelContainer.new()
 		sky_card.custom_minimum_size = Vector2(0, 62)
 		sky_card.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-		sky_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#0F172A"), ThemeFactory.COL_AMBER, 14, 2, 0, 0, 5))
+		sky_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#1C2421"), ThemeFactory.COL_AMBER, 14, 2, 0, 0, 5))
 		box.add_child(sky_card)
 		var str_r: TextureRect = TextureRect.new()
 		str_r.texture = sky_tex
@@ -1109,7 +1195,8 @@ static func render_newspaper(
 			shown_cnt += 1
 			if shown_cnt >= 2:
 				break
-		var sp_lbl: Label = UiWidgets.make_label("注：沪深交易所筹建中，1990年12月 开市后此栏将切换为【科创股市龙虎榜】。", 10, Color("#635950"))
+		var sp_note_txt: String = "注：沪深交易所筹建中，1990年12月 开市后此栏将切换为【科创股市龙虎榜】。" if not StockSim.is_market_open(state) else "注：本期为行业并购/要闻特刊，完整行情请查阅顶部【科创股市】。"
+		var sp_lbl: Label = UiWidgets.make_label(sp_note_txt, 10, Color("#635950"))
 		sp_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		rv.add_child(sp_lbl)
 	else:
@@ -1342,9 +1429,10 @@ static func render_staff_chat(
 	grid.add_theme_constant_override("v_separation", 10)
 	box.add_child(grid)
 
-	var mission_desc: String = "批 ¥1,500 攻坚补贴：主力研发进度立刻 +11% 且技术 +1！" if room_s == "lab" else ("批 ¥1,500 跑单费：立刻带回 1 张 1.12× 溢价大客户订单！" if room_s == "sales" else "批 ¥1,500 内务统筹费：全员忠诚 +3、公司声望 +2！")
 	var c_din: int = int(round(2000.0 * EstateSim.era_economy_mult(state.year) / 200.0)) * 200
 	var c_mis: int = int(round(1500.0 * EstateSim.era_economy_mult(state.year) / 100.0)) * 100
+	var c_mis_s: String = ThemeFactory.fmt_money(c_mis)
+	var mission_desc: String = "批 %s 攻坚补贴：主力研发进度立刻 +11%% 且技术 +1！" % c_mis_s if room_s == "lab" else ("批 %s 跑单费：立刻带回 1 张 1.12× 溢价大客户订单！" % c_mis_s if room_s == "sales" else "批 %s 内务统筹费：全员忠诚 +3、公司声望 +2！" % c_mis_s)
 	var c_trn: int = NpcEventSim.train_cost(state)
 	var room_mis_used: bool = int(state.mission_used_turns.get(String(member.get("room", "lab")), -99)) == state.turn_index
 	var acts: Array = [
@@ -1516,7 +1604,7 @@ static func render_factory(
 	box.add_child(krow)
 	krow.add_child(UiWidgets.make_kpi_tile("自有生产工厂", "%d 座生产基地" % factories.size(), ThemeFactory.COL_TEAL if not factories.is_empty() else ThemeFactory.COL_MUTED))
 	krow.add_child(UiWidgets.make_kpi_tile("本月空闲 / 总产能", "%d / %d 台" % [avail_cap, total_cap], ThemeFactory.COL_PRIMARY if avail_cap > 0 else ThemeFactory.COL_AMBER_HOVER))
-	krow.add_child(UiWidgets.make_kpi_tile("自有硬件制造成本", "直降 −%d%%" % disc_pct if disc_pct > 0 else "外协代工 1.20×", ThemeFactory.COL_GREEN_DARK if disc_pct > 0 else ThemeFactory.COL_TEXT_SUB))
+	krow.add_child(UiWidgets.make_kpi_tile("自有硬件制造成本", "直降 %d%%" % disc_pct if disc_pct > 0 else "外协代工 1.20×", ThemeFactory.COL_GREEN_DARK if disc_pct > 0 else ThemeFactory.COL_TEXT_SUB))
 	krow.add_child(UiWidgets.make_kpi_tile("累计 OEM 代工净利", ThemeFactory.fmt_compact_money(state.total_oem_profit), ThemeFactory.COL_AMBER_HOVER))
 
 	# 工厂产线状态条或建厂引导
@@ -1532,7 +1620,7 @@ static func render_factory(
 		cv.add_theme_constant_override("separation", 3)
 		ch.add_child(cv)
 		cv.add_child(UiWidgets.make_label("尚未在中关村开设自有【生产工厂】", 15, ThemeFactory.COL_TEXT, true))
-		var cd: Label = UiWidgets.make_label("前往【地图】点击任意写字楼或工业生产基地选择“开设生产工厂”，即可解锁高额月产能、自有硬件直降 −15%~−28% 成本，并直接承接下方高利润硬件 OEM 代工订单！", 12, ThemeFactory.COL_TEXT_SUB)
+		var cd: Label = UiWidgets.make_label("前往【地图】点击任意写字楼或工业生产基地选择“开设生产工厂”，即可解锁高额月产能、自有硬件直降 15%~36% 成本，并直接承接下方高利润硬件 OEM 代工订单！", 12, ThemeFactory.COL_TEXT_SUB)
 		cd.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cv.add_child(cd)
 		var b_map: Button = UiWidgets.make_icon_button("去地图选址建厂 →", "estate", 168)
@@ -1600,8 +1688,14 @@ static func render_factory(
 			left_v.add_child(oc)
 			if cap_bar != null:
 				var u_cap: int = units
-				oc.mouse_entered.connect(func() -> void: cap_bar.set_preview_units(u_cap))
-				oc.mouse_exited.connect(func() -> void: cap_bar.set_preview_units(0))
+				oc.mouse_entered.connect(func() -> void:
+					if is_instance_valid(cap_bar):
+						cap_bar.set_preview_units(u_cap)
+				)
+				oc.mouse_exited.connect(func() -> void:
+					if is_instance_valid(cap_bar):
+						cap_bar.set_preview_units(0)
+				)
 			var oh: HBoxContainer = HBoxContainer.new()
 			oh.add_theme_constant_override("separation", 10)
 			oc.add_child(oh)
@@ -1618,14 +1712,29 @@ static func render_factory(
 			var b_acc: Button = Button.new()
 			b_acc.text = "接单赚 %s" % ThemeFactory.fmt_compact_money(prof)
 			b_acc.custom_minimum_size = Vector2(126, 38)
-			if total_cap > 0 and avail_cap >= units:
+			var has_qc_eng: bool = int(TalentSim.room_power(state, "lab").get("count", 0)) >= 1
+			var can_accept_oem: bool = total_cap > 0 and avail_cap >= units and has_qc_eng
+			if can_accept_oem:
 				ThemeFactory.style_accent_button(b_acc, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
 			else:
 				ThemeFactory.style_ghost_button(b_acc, ThemeFactory.COL_MUTED)
+				b_acc.disabled = true
+				if total_cap <= 0:
+					b_acc.tooltip_text = "请先前往地图租建【生产工厂】"
+				elif not has_qc_eng:
+					b_acc.tooltip_text = "须在研发室配置至少 1 名工程师负责品控方可接单"
+				else:
+					b_acc.tooltip_text = "本月空闲产能不足（需 %d / 剩 %d 台）" % [units, avail_cap]
 			if cap_bar != null:
 				var u_cap2: int = units
-				b_acc.mouse_entered.connect(func() -> void: cap_bar.set_preview_units(u_cap2))
-				b_acc.mouse_exited.connect(func() -> void: cap_bar.set_preview_units(0))
+				b_acc.mouse_entered.connect(func() -> void:
+					if is_instance_valid(cap_bar):
+						cap_bar.set_preview_units(u_cap2)
+				)
+				b_acc.mouse_exited.connect(func() -> void:
+					if is_instance_valid(cap_bar):
+						cap_bar.set_preview_units(0)
+				)
 			b_acc.pressed.connect(func() -> void: on_action.call(FactorySim.accept_oem_contract(state, cid_o), "cash"))
 			oh.add_child(b_acc)
 
@@ -1670,8 +1779,8 @@ static func render_factory(
 		var eng_cnt: int = int(TalentSim.room_power(state, "lab").get("count", 0))
 		var tier_rows: Array = [
 			{"name": "无自有工厂（外协代工）", "rate": "1.20× 外协加价 (+20%)", "active": disc_pct == 0},
-			{"name": "1 座中关村工业基地", "rate": "0.85× 直降 15%", "active": disc_pct > 0 and disc_pct < 24},
-			{"name": "双基地 / 高阶升级产线", "rate": "0.72× 直降 28%", "active": disc_pct >= 24},
+			{"name": "商办型生产基地", "rate": "0.85× 直降 15%+", "active": disc_pct > 0 and disc_pct < 24},
+			{"name": "工业基地 / 规模产线", "rate": ("当前 %.2f× (直降%d%%)" % [hw_mult, disc_pct]) if disc_pct >= 24 else "0.72× 最高直降 36%", "active": disc_pct >= 24},
 		]
 		for tr_item in tier_rows:
 			var is_act: bool = bool(tr_item["active"])
@@ -1680,17 +1789,23 @@ static func render_factory(
 			efv.add_child(tr_box)
 			var thb2: HBoxContainer = HBoxContainer.new()
 			tr_box.add_child(thb2)
-			var tnl: Label = UiWidgets.make_label(String(tr_item["name"]), 12, ThemeFactory.COL_GREEN_DARK if is_act else ThemeFactory.COL_TEXT_SUB, is_act)
+			var tnl: Label = UiWidgets.make_label(("✓ " if is_act else "") + String(tr_item["name"]), 12, ThemeFactory.COL_GREEN_DARK if is_act else ThemeFactory.COL_TEXT_SUB, is_act)
 			tnl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			thb2.add_child(tnl)
-			thb2.add_child(UiWidgets.make_badge(String(tr_item["rate"]), ThemeFactory.COL_GREEN if is_act else ThemeFactory.COL_SURFACE_SOFT, Color.WHITE if is_act else ThemeFactory.COL_MUTED))
+			thb2.add_child(UiWidgets.make_badge(String(tr_item["rate"]), ThemeFactory.COL_GREEN if is_act else ThemeFactory.COL_SURFACE_SOFT, Color.WHITE if is_act else ThemeFactory.COL_TEXT_SUB))
+		var qc_wrap: PanelContainer = PanelContainer.new()
+		qc_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_GREEN_SOFT if eng_cnt >= 1 else ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_GREEN if eng_cnt >= 1 else ThemeFactory.COL_AMBER, 7, 1, 9, 5))
+		efv.add_child(qc_wrap)
 		var qc_lbl: Label = UiWidgets.make_label("品控工程师在编：%d 人（%s）" % [eng_cnt, "已达 OEM 接单品控标准" if eng_cnt >= 1 else "须招募至少 1 名研发工程师方可接单"], 12, ThemeFactory.COL_GREEN_DARK if eng_cnt >= 1 else ThemeFactory.COL_AMBER_HOVER, true)
 		qc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		efv.add_child(qc_lbl)
+		qc_wrap.add_child(qc_lbl)
+		var bot_pad: Control = Control.new()
+		bot_pad.custom_minimum_size = Vector2(0, 12)
+		right_v.add_child(bot_pad)
 	else:
 		for hp in hw_prods:
 			var hpid: int = int(hp["id"])
-			var eff_c: int = maxi(40, int(round(float(int(hp.get("unit_cost", 200))) * hw_mult)))
+			var eff_c: int = int(OperationsSim.restock_unit_cost(state, hp)["unit_cost"])
 			var hc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_SURFACE)
 			right_v.add_child(hc)
 			var hv: VBoxContainer = VBoxContainer.new()

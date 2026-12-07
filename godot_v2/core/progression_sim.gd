@@ -172,6 +172,24 @@ static func apply_era_choice(state: GameState, choice_idx: int) -> Dictionary:
 		var dl: int = int(ch["loyalty_all"])
 		for m in state.staff:
 			m["loyalty"] = clampi(int(m.get("loyalty", 75)) + dl, 10, 100)
+	if int(ch.get("debt", 0)) > 0:
+		var add_ed: int = int(ch["debt"])
+		var old_d_e: int = state.debt
+		var old_r_e: float = state.debt_monthly_rate
+		var ed_rate: float = float(ch.get("debt_rate", 0.0045))
+		state.debt = old_d_e + add_ed
+		if old_d_e > 0 and old_r_e > 0.0001:
+			state.debt_monthly_rate = (float(old_d_e) * old_r_e + float(add_ed) * ed_rate) / float(state.debt)
+		else:
+			state.debt_monthly_rate = ed_rate
+	if float(ch.get("rd_progress", 0.0)) > 0.0 and not state.active_projects.is_empty():
+		var pr_e: Dictionary = OperationsSim.primary_project(state)
+		if not pr_e.is_empty():
+			pr_e["progress"] = minf(98.0, float(pr_e.get("progress", 0.0)) + float(ch["rd_progress"]))
+	if int(ch.get("rival_rel", 0)) != 0:
+		var d_rel: int = int(ch["rival_rel"])
+		for rv_e in RivalAiSim.active_rivals(state):
+			rv_e["relation"] = clampi(int(rv_e.get("relation", 0)) + d_rel, -100, 100)
 	state.pending_era_event = {}
 	var ch_short: String = String(ch.get("label", "")).split("（")[0].split("(")[0].strip_edges()
 	state.add_chronicle("时代抉择", "面对【%s】，拍板执行「%s」" % [title, ch_short])
@@ -190,8 +208,22 @@ static func check_milestones(state: GameState, data: DataLoader, events: Array) 
 			has_owned_tower = true
 			break
 	var max_score: int = 0
+	var has_patent_lic: bool = not state.active_patent_royalties.is_empty()
+	var has_modern_flagship: bool = false
 	for op in state.own_products:
 		max_score = maxi(max_score, int(op.get("weighted_score", 0)))
+		if int(op.get("patent_income_total", 0)) > 0 or not (op.get("patent_licensed_rivals", []) as Array).is_empty():
+			has_patent_lic = true
+		if int(op.get("category_id", 0)) in [18, 19, 20]:
+			has_modern_flagship = true
+	var has_partner: bool = false
+	for st_p in state.staff:
+		if int(st_p.get("affection", 40)) >= 80:
+			has_partner = true
+			break
+	var cur_rank_ms: int = int(RivalAiSim.company_rankings(state, data).get("player_rank", 99))
+	if cur_rank_ms == 1 and not state.achieved_milestones.has("ms_village_no1"):
+		state.add_chronicle("问鼎中关村", "公司净资产登顶中关村全村财富榜第 1 名，成就一代科技霸主！")
 
 	var conds: Dictionary = {
 		"ms_first_team": state.staff.size() >= 2,
@@ -204,6 +236,12 @@ static func check_milestones(state: GameState, data: DataLoader, events: Array) 
 		"ms_ipo": state.ipo_completed,
 		"ms_ten_million": nw >= 10000000,
 		"ms_empire": (nw >= 100000000 or state.completed_43_years),
+		"ms_oem_master": state.total_oem_profit >= 100000,
+		"ms_patent_lord": has_patent_lic,
+		"ms_ma_tycoon": state.ma_deals_done >= 1,
+		"ms_founding_partner": has_partner,
+		"ms_village_no1": cur_rank_ms == 1,
+		"ms_modern_flagship": has_modern_flagship,
 	}
 
 	for ms in data.milestones:
@@ -226,6 +264,13 @@ static func check_milestones(state: GameState, data: DataLoader, events: Array) 
 			})
 
 
+static func annual_award_thresholds(yr: int) -> Dictionary:
+	return {
+		"score_bar": clampi(75 + (yr - 1984) / 5, 75, 84),
+		"min_emp": 3 if yr < 1995 else (5 if yr < 2008 else 8),
+	}
+
+
 static func evaluate_annual_awards(state: GameState, data: DataLoader, events: Array) -> void:
 	# 每年 12 月举办“中关村年度科技峰会评奖”，赋予长线经营极强仪式感与荣誉目标
 	if state.month != 12:
@@ -239,7 +284,8 @@ static func evaluate_annual_awards(state: GameState, data: DataLoader, events: A
 	var bonus_cash: int = 0
 	var bonus_rep: int = 0
 	var era_m: float = EstateSim.era_economy_mult(yr)
-	var score_bar: int = clampi(75 + (yr - 1984) / 5, 75, 84)
+	var thr: Dictionary = annual_award_thresholds(yr)
+	var score_bar: int = int(thr["score_bar"])
 
 	# 1. 年度最佳自研科技奖（评分门槛与奖金随年代动态提升）
 	var best_own: Dictionary = {}
@@ -252,7 +298,7 @@ static func evaluate_annual_awards(state: GameState, data: DataLoader, events: A
 		bonus_rep += 4
 
 	# 2. 中关村最佳雇主奖
-	var min_emp: int = 3 if yr < 1995 else (5 if yr < 2008 else 8)
+	var min_emp: int = int(thr["min_emp"])
 	if state.staff.size() >= min_emp:
 		var loy_sum: int = 0
 		for m in state.staff:
@@ -295,6 +341,7 @@ static func evaluate_annual_awards(state: GameState, data: DataLoader, events: A
 	events.append({
 		"type": "annual_award",
 		"room": "boss",
+		"award_year": yr,
 		"title": "%d 年度中关村峰会大奖" % yr,
 		"amount": bonus_cash,
 		"text": "荣膺【%s】！峰会颁发奖金 ¥%d、声望 +%d（当前全村排名第 %d 名）！" % ["、".join(won_titles), bonus_cash, bonus_rep, my_rank],
@@ -379,6 +426,22 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 	else:
 		archetype_tag = "中关村渠道能手"
 		epilogue = "依托敏锐的市场嗅觉与高效卖场周转，在时代浪潮中走出一条务实稳健的商业之路。"
+
+	if not state.bankrupt:
+		var origin_tail: String = ""
+		match state.protagonist_id:
+			"heir":
+				origin_tail = "昔日归国投资人已将海外视野化作扎根海淀的百年实业根基。"
+			"speculator":
+				origin_tail = "当年南下搏击风口的大胆实业家，最终在中关村完成了从商贸到硬科技的华丽蜕变。"
+			"tsinghua":
+				origin_tail = "辞别部委机关投身中关村的技术才女，用一行行自主代码写就了中国软件的骄傲。"
+			"researcher":
+				origin_tail = "当年愤然辞职的院所骨干，以独立专利与硬核研发向整个时代证明了技术人的远见。"
+			"comeback":
+				origin_tail = "背负十万旧债背水一战的老商海，终以信用与魄力在中关村完成了荡气回肠的东山再起！"
+		if not origin_tail.is_empty():
+			epilogue += "\n" + origin_tail
 
 	return {
 		"score": score,

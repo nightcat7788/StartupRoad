@@ -8,6 +8,87 @@ const BUDGET_TIERS: Array = [
 	{"tier": 2, "name": "重金攻坚", "cost_mult": 1.55, "speed_mod": 0.18, "quality_mod": 5, "desc": "预算 1.55× · 速度 +18% · 品质 +5（冲击 90+ 一代神作）"},
 ]
 
+# 现实科技企业三类自研工程技术路线（敏捷量产 / 均衡旗舰 / 底层硬核自主内核）
+const RD_ROUTES: Array = [
+	{"route": 0, "name": "实用量产", "cost_mult": 0.90, "speed_mod": 0.15, "quality_mod": -2, "unit_cost_mult": 0.88, "stock_mult": 1.20, "extra_life": 0, "patent_mult": 0.90, "desc": "预算 0.90× · 提速 +15% · 单件成本 -12% · 首销铺货 +20% · 品质 -2（快速抢占性价比市场）"},
+	{"route": 1, "name": "均衡旗舰", "cost_mult": 1.00, "speed_mod": 0.00, "quality_mod": 0, "unit_cost_mult": 1.00, "stock_mult": 1.00, "extra_life": 0, "patent_mult": 1.00, "desc": "标准均衡工程架构，兼顾工期、良率与口碑"},
+	{"route": 2, "name": "底层硬核", "cost_mult": 1.22, "speed_mod": -0.08, "quality_mod": 4, "unit_cost_mult": 1.05, "stock_mult": 0.95, "extra_life": 10, "patent_mult": 1.25, "desc": "预算 1.22× · 品质 +4 · 寿命 +10月 · 专利估值 +25% · 工期微延（深筑自主内核护城河）"},
+]
+
+
+static func category_era_benchmark(cat_id: int, year: int) -> String:
+	match cat_id:
+		0:
+			return "早期字符排版与点阵字库时代" if year < 1995 else ("图形视窗 WYSIWYG 办公套件浪潮" if year < 2008 else ("跨端文档协同与政企信创适配" if year < 2021 else "AI 辅助写作与云端智能办公底座"))
+		1:
+			return "电算化单机总账替代手工记账" if year < 1998 else ("集团级财务与 ERP 产供销一体" if year < 2012 else "云端 SaaS 财税与智能业财融合")
+		2:
+			return "中文单机 RPG 与策略黄金启蒙" if year < 2001 else ("宽带 3D 网络游戏与点卡大潮" if year < 2012 else "跨端精品手游与 3A 引擎自研")
+		3:
+			return "单机系统优化与杀毒防护刚需" if year < 2002 else ("全网端云安全与极速装机工具" if year < 2015 else "零信任云安全与全栈开发者工具链")
+		4:
+			return "光盘百科与互动语音教学兴起" if year < 2004 else "高清流媒体、在线慕课与数字内容引擎"
+		5:
+			return "工控实时监控与国产操作系统探索" if year < 2008 else "工业互联网 PLC 与自主可控信创内核"
+		6:
+			return "专家知识库与中文语音识别探索" if year < 2015 else "深度学习视觉质检与企业级 AI Agent"
+		7, 8, 13:
+			return "商用针打、软驱与磁存储普及潮" if year < 2002 else ("光驱、液晶与企业级高速存储阵列" if year < 2014 else "PCIe NVMe 固态阵列与智算中心外设")
+		9:
+			return "SVGA 2D 加速与多媒体视频解压" if year < 2000 else ("3D 硬件渲染与游戏显卡竞赛" if year < 2018 else "光线追踪与国产通用 GPU 算力卡")
+		10, 12:
+			return "拨号 Modem 与局域网声网卡普及" if year < 2002 else ("千兆宽带 VPN 网关与企业级无线" if year < 2016 else "高速光互联与 5G 边缘通信模组")
+		11:
+			return "汉字系统硬件加速与报社激光照排黄金期" if year < 1996 else "专业出版排版与特种行业嵌入式字库卡"
+		15:
+			return "386/586 兼容机主板与国产整机崛起" if year < 2005 else "双路数据中心高密服务器与国产信创主板"
+		16:
+			return "x86 兼容架构探索与商用微处理器" if year < 2008 else ("多核自主指令集 CPU 与国产替代攻坚" if year < 2019 else "先进制程自主处理器与端云异构算力芯")
+		17:
+			return "门户网站、即时通讯与宽带搜索爆发" if year < 2012 else "超级 App 协同生态与实时音视频平台"
+		18:
+			return "3G/4G 触控智能手机全民换机潮" if year < 2019 else "5G 折叠屏旗舰与端侧 AI 智能终端"
+		19:
+			return "虚拟化私有云与分布式大数据起步" if year < 2018 else "云原生容器、湖仓一体与国产信创云底座"
+		20:
+			return "千亿参数大模型训练与国产万卡智算集群" if year < 2024 else "多模态通用智能体与具身智能算力平台"
+	return "中关村核心软硬件自主创新赛道"
+
+
+const CATEGORY_NAME_PRESETS: Dictionary = {
+	0: ["文星办公", "鸿文排版", "海淀云文档"],
+	1: ["金算盘财务", "通达总账", "智汇 ERP"],
+	2: ["中州剑侠", "星海远征", "长安幻想"],
+	3: ["神盾工具箱", "海淀卫士", "极速引擎"],
+	4: ["启迪多媒体", "博闻互动课堂", "视界影音台"],
+	5: ["昆仑实时内核", "天工智控 OS", "星核工业系统"],
+	6: ["灵犀专家系统", "智瞳视觉引擎", "星枢智能体"],
+	7: ["飞鸿激光外设", "星驰商用终端", "极光智显"],
+	8: ["天马高速驱动器", "金盾磁存储", "星轨阵列"],
+	9: ["凌云图形加速卡", "赤霄 3D 显卡", "苍穹光追卡"],
+	10: ["千里声网通", "鲲鹏千兆网关", "极速互联卡"],
+	11: ["龙文高速汉卡", "华章激光排版卡", "紫光字库卡"],
+	12: ["疾风调制解调器", "飞翼宽带猫", "极速通讯器"],
+	13: ["曜石光储驱动", "星闪固态阵列", "极光 NVMe 盘"],
+	15: ["泰山工业主板", "麒麟双路服务器", "磐石工作站"],
+	16: ["龙跃自主处理器", "天枢多核 CPU", "星河智算芯"],
+	17: ["飞鸽即时通", "中关村门户云", "星链协同网"],
+	18: ["星曜智能手机", "极光折叠终端", "凌霄 5G 旗舰"],
+	19: ["天枢分布式云", "星河容器底座", "海淀信创云"],
+	20: ["启明星大模型", "昆仑智算加速卡", "灵犀具身大脑"],
+}
+
+
+static func suggest_product_name(state: GameState, cat: Dictionary, next_ver: int) -> String:
+	var cid: int = int(cat.get("id", 0))
+	var presets: Array = CATEGORY_NAME_PRESETS.get(cid, [])
+	if not presets.is_empty():
+		var idx: int = clampi((state.year - 1984) / 14, 0, presets.size() - 1)
+		return "%s %d.0" % [String(presets[idx]), next_ver]
+	var short_co: String = state.company_name.left(2)
+	var short_cat: String = String(cat.get("name", "自研产品")).split("/")[0].split("(")[0].strip_edges().left(4)
+	return "%s%s %d.0" % [short_co, short_cat, next_ver]
+
 
 static func category_tech_req(cat: Dictionary) -> int:
 	# 还原 DOS GAME.RSC 品类难度系数 coeff (1.4..9.2) 对应的建议主程技术门槛 (18..86)
@@ -15,7 +96,7 @@ static func category_tech_req(cat: Dictionary) -> int:
 	return clampi(int(round(coeff * 10.5)), 18, 86)
 
 
-static func estimate_project_cost(state: GameState, data: DataLoader, category_id: int, budget_tier: int = 1) -> int:
+static func estimate_project_cost(state: GameState, data: DataLoader, category_id: int, budget_tier: int = 1, rd_route: int = 1) -> int:
 	var cat: Dictionary = data.categories_by_id.get(category_id, {})
 	if cat.is_empty():
 		return 20000
@@ -27,7 +108,11 @@ static func estimate_project_cost(state: GameState, data: DataLoader, category_i
 	var v1_disc: float = float(perk_rd.get("rd_v1_cost_disc", 0.0)) if next_ver == 1 else 0.0
 	var bt: Dictionary = BUDGET_TIERS[clampi(budget_tier, 0, BUDGET_TIERS.size() - 1)]
 	var b_mult: float = float(bt.get("cost_mult", 1.0))
-	return maxi(6000, int(round(float(base_dev_cost) * ver_mult * (1.0 - v1_disc) * b_mult / 500.0)) * 500)
+	var rt: Dictionary = RD_ROUTES[clampi(rd_route, 0, RD_ROUTES.size() - 1)]
+	var r_mult: float = float(rt.get("cost_mult", 1.0))
+	# 立项成本随年代温和通胀（1984=1.0x -> 2005=1.84x -> 2026=2.68x），杜绝中后期白菜价立项
+	var era_rd_mult: float = 1.0 + float(maxi(0, state.year - 1984)) * 0.04
+	return maxi(6000, int(round(float(base_dev_cost) * ver_mult * era_rd_mult * (1.0 - v1_disc) * b_mult * r_mult / 500.0)) * 500)
 
 
 static func suggest_upgrade_name(old_name: String, next_ver: int) -> String:
@@ -173,7 +258,8 @@ static func start_project(
 	focus_alloc: Array = [4, 3, 3],
 	lead_talent_id: int = -1,
 	retire_predecessor: bool = false,
-	budget_tier: int = 1
+	budget_tier: int = 1,
+	rd_route: int = 1
 ) -> Dictionary:
 	if not data.categories_by_id.has(category_id):
 		return {"ok": false, "msg": "无效的软硬件品类。"}
@@ -192,11 +278,13 @@ static func start_project(
 	var cat_k: String = str(category_id)
 	var next_ver: int = int(pred.get("next_version", 1))
 	var tier_clamped: int = clampi(budget_tier, 0, BUDGET_TIERS.size() - 1)
-	var dev_cost: int = estimate_project_cost(state, data, category_id, tier_clamped)
+	var route_clamped: int = clampi(rd_route, 0, RD_ROUTES.size() - 1)
+	var dev_cost: int = estimate_project_cost(state, data, category_id, tier_clamped, route_clamped)
 	if state.cash < dev_cost:
 		return {"ok": false, "msg": "立项研发经费需 ¥%d，现金不足。" % dev_cost}
 	state.cash -= dev_cost
-	state.category_max_version[cat_k] = next_ver
+	var ag_exp: Dictionary = MarketSim.agency_category_expertise(state, category_id)
+	var init_prog_total: float = minf(38.0, float(pred.get("init_progress", 0.0)) + float(ag_exp.get("init_progress", 0.0)))
 
 	var lead_member: Dictionary = {}
 	if lead_talent_id >= 0:
@@ -211,14 +299,27 @@ static func start_project(
 
 	var proj_name: String = custom_name.strip_edges()
 	if proj_name.is_empty():
-		var short_co: String = state.company_name.left(2)
-		var short_cat: String = String(cat.get("name", "自研产品")).split("/")[0].split("(")[0].strip_edges().left(4)
-		proj_name = "%s%s %d.0" % [short_co, short_cat, next_ver]
+		proj_name = suggest_product_name(state, cat, next_ver)
 
 	# 规范化三项玩家侧重分配（严格保证每维 1..8 且总和恒等于 10）
 	var f0: int = clampi(int(focus_alloc[0]) if focus_alloc.size() > 0 else 4, 1, 8)
 	var f1: int = clampi(int(focus_alloc[1]) if focus_alloc.size() > 1 else 3, 1, 9 - f0)
 	var f2: int = 10 - f0 - f1
+
+	var tech_req_init: int = category_tech_req(cat)
+	var lead_tech_init: int = int(lead_member.get("tech_skill", 55)) if not lead_member.is_empty() else 55
+	var init_bugs: int = 10
+	if route_clamped == 0:
+		init_bugs += 8
+	elif route_clamped == 2:
+		init_bugs -= 4
+	if tier_clamped == 0:
+		init_bugs += 6
+	elif tier_clamped == 2:
+		init_bugs -= 4
+	if lead_tech_init < tech_req_init:
+		init_bugs += mini(10, int(round(float(tech_req_init - lead_tech_init) * 0.45)))
+	init_bugs = clampi(init_bugs, 4, 34)
 
 	var proj: Dictionary = {
 		"id": state.next_project_id,
@@ -228,10 +329,15 @@ static func start_project(
 		"kind": kind,
 		"version": next_ver,
 		"focus": [f0, f1, f2],
-		"progress": float(pred.get("init_progress", 0.0)),
+		"progress": init_prog_total,
 		"total_months": int(cat.get("dev_months", 4)),
 		"budget": dev_cost,
 		"budget_tier": tier_clamped,
+		"rd_route": route_clamped,
+		"agency_q_bonus": int(ag_exp.get("quality_bonus", 0)),
+		"bug_risk": init_bugs,
+		"qa_passes": 0,
+		"qa_quality_bonus": 0,
 		"extra_funded": false,
 		"is_priority": state.active_projects.is_empty(),
 		"lead_talent_id": eff_lead_id,
@@ -281,6 +387,224 @@ static func inject_project_funding(state: GameState, proj_id: int) -> Dictionary
 	return {"ok": false, "msg": "未找到该在研项目。"}
 
 
+static func project_qa_cost(proj: Dictionary) -> int:
+	return maxi(2500, int(round(float(int(proj.get("budget", 20000))) * 0.14 / 500.0)) * 500)
+
+
+static func run_project_qa(state: GameState, proj_id: int) -> Dictionary:
+	# DOS 经典封测除虫 / 样机联调：在上市前压低 Bug 隐患并打磨成品品质（每项目最多 2 轮）
+	for proj in state.active_projects:
+		if int(proj.get("id", -1)) != proj_id:
+			continue
+		var prog: float = float(proj.get("progress", 0.0))
+		if prog < 25.0:
+			return {"ok": false, "msg": "【%s】研发进度需达到 25%% 以上才能启动封测除虫。" % String(proj.get("name", ""))}
+		var passes: int = int(proj.get("qa_passes", 0))
+		if passes >= 2:
+			return {"ok": false, "msg": "【%s】已完成全部 2 轮封测除虫。" % String(proj.get("name", ""))}
+		var bugs: int = int(proj.get("bug_risk", 0))
+		if bugs <= 0:
+			return {"ok": false, "msg": "【%s】当前已零隐患，无需额外除虫测试。" % String(proj.get("name", ""))}
+		var qa_cost: int = project_qa_cost(proj)
+		if state.cash < qa_cost:
+			return {"ok": false, "msg": "启动封测除虫需测试经费 ¥%d，现金不足。" % qa_cost}
+		state.cash -= qa_cost
+		var lab_lvl: int = EstateSim.facility_level(state, "lab")
+		var cut: int = 30 if lab_lvl >= 2 else 24
+		var new_bugs: int = maxi(0, bugs - cut)
+		proj["bug_risk"] = new_bugs
+		proj["qa_passes"] = passes + 1
+		proj["qa_quality_bonus"] = int(proj.get("qa_quality_bonus", 0)) + 2
+		proj["progress"] = minf(99.0, prog + 4.0)
+		var is_hw: bool = String(proj.get("kind", "software")) == "hardware"
+		var act_lbl: String = "样机压力联调" if is_hw else "封测除虫"
+		return {
+			"ok": true,
+			"msg": "【%s】完成第 %d 轮%s（支出 ¥%d）：隐患 %d%% → %d%%，品质打磨 +2，进度 +4%%！" % [
+				String(proj["name"]), passes + 1, act_lbl, qa_cost, bugs, new_bugs
+			],
+			"cost": qa_cost,
+			"bug_risk": new_bugs,
+		}
+	return {"ok": false, "msg": "未找到该在研项目。"}
+
+
+static func early_release_project(
+	state: GameState,
+	data: DataLoader,
+	proj_id: int,
+	rng: RandomNumberGenerator = null
+) -> Dictionary:
+	# DOS 经典 RC 抢先发售博弈：进度 >= 80% 可提前 1-2 月卡位旺季或压制竞品，但带少量未修隐患（后续可用 SP/OTA 补丁根治）
+	for i in range(state.active_projects.size()):
+		var proj: Dictionary = state.active_projects[i]
+		if int(proj.get("id", -1)) != proj_id:
+			continue
+		var prog: float = float(proj.get("progress", 0.0))
+		if prog < 80.0:
+			return {"ok": false, "msg": "【%s】进度仅 %d%%，需达到 80%% 候选发布（RC）阶段方可抢先上市！" % [String(proj.get("name", "")), int(round(prog))]}
+		var lab_info: Dictionary = TalentSim.room_power(state, "lab")
+		var lab_count: int = maxi(1, int(lab_info.get("count", 1)))
+		var avg_tech: float = float(lab_info.get("avg_tech", 55.0))
+		var eff_rng: RandomNumberGenerator = rng
+		if eff_rng == null:
+			eff_rng = RandomNumberGenerator.new()
+			eff_rng.seed = state.rng_seed + state.turn_index * 3571 + proj_id * 97
+		state.active_projects.remove_at(i)
+		_ensure_priority_project(state)
+		var evs: Array = []
+		var launched: Dictionary = _launch_finished_project(state, data, proj, avg_tech, lab_count, eff_rng, evs, true)
+		var msg_s: String = "【%s】已提前抢发上市！评分 %d 分（隐患 %d%%，后续可发补丁根治），初始铺货 %d 套！" % [
+			String(launched["name"]),
+			int(launched["weighted_score"]),
+			int(launched.get("bug_risk", 0)),
+			int(launched["stock"]),
+		]
+		return {"ok": true, "msg": msg_s, "product": launched, "events": evs}
+	return {"ok": false, "msg": "未找到该在研项目。"}
+
+
+static func project_launch_forecast(
+	state: GameState,
+	data: DataLoader,
+	category_id: int,
+	focus_alloc: Array,
+	lead_talent_id: int = -1,
+	budget_tier: int = 1,
+	rd_route: int = 1
+) -> Dictionary:
+	# DOS 经典立项前市场调研与品质预估：实时计算赛道竞品态势、预期评分区间与预计售价/毛利
+	var cat: Dictionary = data.categories_by_id.get(category_id, {})
+	if cat.is_empty():
+		return {}
+	var kind: String = String(cat.get("kind", "software"))
+	var dims: Array = cat.get("dims", [])
+	var lab_info: Dictionary = TalentSim.room_power(state, "lab")
+	var avg_tech: float = float(lab_info.get("avg_tech", 55.0))
+	var lead_m: Dictionary = {}
+	if lead_talent_id >= 0:
+		for m in state.staff:
+			if int(m.get("id", -1)) == lead_talent_id and String(m.get("room", "")) == "lab":
+				lead_m = m
+				break
+	if lead_m.is_empty():
+		lead_m = TalentSim.best_rd_lead(state, kind)
+	var lead_id: int = int(lead_m.get("id", -1))
+	var lead_tech: float = float(int(lead_m.get("tech_skill", avg_tech))) if not lead_m.is_empty() else avg_tech
+	var support_sum: float = 0.0
+	var support_cnt: int = 0
+	for m2 in state.staff:
+		if String(m2.get("room", "")) == "lab" and int(m2.get("id", -1)) != lead_id:
+			support_sum += float(int(m2.get("tech_skill", 55)))
+			support_cnt += 1
+	var support_avg: float = maxf(55.0, (support_sum / float(support_cnt)) if support_cnt > 0 else 55.0)
+	var eff_tech: float = 0.68 * lead_tech + 0.32 * support_avg
+
+	var pred: Dictionary = predecessor_preview(state, category_id)
+	var next_ver: int = int(pred.get("next_version", 1))
+	var ag_exp: Dictionary = MarketSim.agency_category_expertise(state, category_id)
+	var bt_i: int = clampi(budget_tier, 0, BUDGET_TIERS.size() - 1)
+	var rt_i: int = clampi(rd_route, 0, RD_ROUTES.size() - 1)
+	var rt_d: Dictionary = RD_ROUTES[rt_i]
+	var role_b: float = 4.0 if (not lead_m.is_empty() and String(lead_m.get("role", "")) == kind) else 0.0
+	var spec_b: float = 3.0 if TalentSim.is_lead_category_specialist(lead_m, category_id) else 0.0
+	var leg_b: float = float(int(TalentSim.legend_trait_bonus(lead_m, kind).get("rd_quality", 0))) if not lead_m.is_empty() else 0.0
+	var dist_b: float = float(int(EstateSim.district_bonus_summary(state, data).get("rd_quality_bonus", 0)))
+	var fac_b: float = float(int(EstateSim.facility_bonuses(state).get("rd_quality_bonus", 0)))
+	var protag_b: float = float(int(EstateSim.protagonist_perk_info(state.protagonist_id).get("rd_quality_bonus", 0)))
+	var rd_b: float = minf(10.0, EstateSim.total_rd_bonus(state) * 12.0)
+	var support_syn: float = minf(10.0, float(support_cnt) * 2.2)
+	var req_delta: float = clampf((eff_tech - float(category_tech_req(cat))) * 0.25, -8.0, 4.0)
+	var base_q: float = eff_tech * 0.60 + 2.0 + support_syn + minf(14.0, float(next_ver - 1) * 4.0) + rd_b + role_b + spec_b + leg_b + dist_b + fac_b + protag_b + float(int((BUDGET_TIERS[bt_i] as Dictionary).get("quality_mod", 0))) + float(int(rt_d.get("quality_mod", 0))) + float(int(ag_exp.get("quality_bonus", 0))) + req_delta
+
+	var align_sum: float = 0.0
+	for i in range(3):
+		var wm: int = int(dims[i].get("weight", 3)) if i < dims.size() else 3
+		var fp: int = int(focus_alloc[i]) if i < focus_alloc.size() else 3
+		align_sum += (10.0 - absf(float(fp - wm)) * 2.0) * float(wm)
+	var mid_score: int = clampi(int(round(base_q + align_sum / 10.0 + 1.0)), 36, 98)
+	var q_floor: int = int(pred.get("quality_floor", 0))
+	if next_ver >= 2 and q_floor > 0:
+		mid_score = maxi(mid_score, q_floor)
+	var est_low: int = clampi(mid_score - 3, 35, 97)
+	var est_high: int = clampi(mid_score + 4, est_low + 1, 99)
+
+	var base_p: int = int(cat.get("base_unit_price", 800))
+	var f1_v: int = int(focus_alloc[1]) if focus_alloc.size() > 1 else 3
+	var perf_m: float = 1.0 + (clampf(float(f1_v - 4) * 0.04, 0.0, 0.14) if f1_v >= 5 else 0.0)
+	var est_price: int = maxi(280, int(round(float(base_p) * (0.85 + float(mid_score) / 115.0) * perf_m / 10.0)) * 10)
+	var est_cost: int = maxi(70, int(round(float(est_price) * float(cat.get("unit_cost_ratio", 0.22)) * float(rt_d.get("unit_cost_mult", 1.0)))))
+	var est_margin: int = maxi(0, est_price - est_cost)
+
+	# 统计同赛道在售友商竞品情报
+	var rival_cnt: int = 0
+	var top_rp: Dictionary = {}
+	for rp in state.rival_products:
+		if int(rp.get("category_id", -1)) != category_id:
+			continue
+		rival_cnt += 1
+		if top_rp.is_empty() or int(rp.get("quality", 0)) > int(top_rp.get("quality", 0)):
+			top_rp = rp
+
+	var mkt_hint: String = "空白蓝海赛道（无友商竞品 · 首发红利 +12%）"
+	var beat_top: bool = true
+	if rival_cnt > 0:
+		var top_q: int = int(top_rp.get("quality", 60))
+		var top_p: int = int(top_rp.get("price", 800))
+		beat_top = mid_score >= top_q
+		var edge_s: String = "有望正面超越" if beat_top else "落后 %d 分·建议强主程或重金" % (top_q - mid_score)
+		mkt_hint = "在售竞品 %d 款 · 头号【%s·%s】（%d分 / ¥%d）· %s" % [
+			rival_cnt,
+			String(top_rp.get("rival_name", "友商")),
+			String(top_rp.get("name", "竞品")),
+			top_q,
+			top_p,
+			edge_s,
+		]
+	return {
+		"est_low": est_low,
+		"est_high": est_high,
+		"mid_score": mid_score,
+		"est_price": est_price,
+		"est_cost": est_cost,
+		"est_margin": est_margin,
+		"rival_count": rival_cnt,
+		"top_rival_name": String(top_rp.get("rival_name", "")),
+		"top_rival_prod": String(top_rp.get("name", "")),
+		"top_rival_score": int(top_rp.get("quality", 0)),
+		"top_rival_price": int(top_rp.get("price", 0)),
+		"beat_top": beat_top,
+		"market_hint": mkt_hint,
+	}
+
+
+static func primary_project(state: GameState) -> Dictionary:
+	if state.active_projects.is_empty():
+		return {}
+	for p in state.active_projects:
+		if bool(p.get("is_priority", false)):
+			return p
+	return state.active_projects[0]
+
+
+static func _ensure_priority_project(state: GameState) -> void:
+	if state.active_projects.is_empty():
+		return
+	for p in state.active_projects:
+		if bool(p.get("is_priority", false)):
+			return
+	state.active_projects[0]["is_priority"] = true
+
+
+static func _purge_orders_for_own_product(state: GameState, prod_id: int) -> void:
+	var target_key: String = "own:%d" % prod_id
+	var kept_od: Array = []
+	for od in state.pending_orders:
+		if String(od.get("product_key", "")) != target_key:
+			kept_od.append(od)
+	state.pending_orders = kept_od
+
+
 static func cancel_project(state: GameState, proj_id: int) -> Dictionary:
 	for i in range(state.active_projects.size()):
 		var proj: Dictionary = state.active_projects[i]
@@ -291,6 +615,7 @@ static func cancel_project(state: GameState, proj_id: int) -> Dictionary:
 		var rem_ratio: float = maxf(0.0, (100.0 - prog) / 100.0)
 		var refund: int = int(round(float(int(proj.get("budget", 0))) * rem_ratio * 0.40 / 100.0)) * 100
 		state.active_projects.remove_at(i)
+		_ensure_priority_project(state)
 		state.cash += refund
 		return {"ok": true, "msg": "已中止在研项目【%s】及时止损，收回剩余研发经费 ¥%d。" % [nm, refund], "refund": refund}
 	return {"ok": false, "msg": "未找到该在研项目。"}
@@ -316,69 +641,139 @@ static func settle_monthly_research(state: GameState, data: DataLoader, rng: Ran
 		var lead_m: Dictionary = _resolve_project_lead(state, proj, kind)
 		var lead_tech: float = float(int(lead_m.get("tech_skill", avg_tech))) if not lead_m.is_empty() else avg_tech
 		var role_spd: float = 0.10 if (not lead_m.is_empty() and String(lead_m.get("role", "")) == kind) else 0.0
+		var spec_spd: float = 0.10 if TalentSim.is_lead_category_specialist(lead_m, cat_id) else 0.0
 		var leg_spd: float = float(TalentSim.legend_trait_bonus(lead_m, kind).get("rd_speed", 0.0)) if not lead_m.is_empty() else 0.0
 		var eff_spd_tech: float = lead_tech * 0.65 + avg_tech * 0.35
 		var bt_idx: int = clampi(int(proj.get("budget_tier", 1)), 0, BUDGET_TIERS.size() - 1)
 		var bt_spd: float = float((BUDGET_TIERS[bt_idx] as Dictionary).get("speed_mod", 0.0))
+		var rt_idx: int = clampi(int(proj.get("rd_route", 1)), 0, RD_ROUTES.size() - 1)
+		var rt_spd: float = float((RD_ROUTES[rt_idx] as Dictionary).get("speed_mod", 0.0))
 		var tech_req: int = category_tech_req(cat)
 		var req_spd_pen: float = -clampf(float(tech_req - int(round(eff_spd_tech))) * 0.008, 0.0, 0.24) if eff_spd_tech < float(tech_req) else 0.0
 		var prio_mult: float = 1.0
 		if state.active_projects.size() >= 2:
 			prio_mult = 1.28 if bool(proj.get("is_priority", false)) else 0.88
-		var speed_mult: float = maxf(0.45, (0.72 + (eff_spd_tech / 115.0) + minf(0.45, float(lab_count - 1) * 0.14) + EstateSim.total_rd_bonus(state) + partner_rd + role_spd + leg_spd + bt_spd + req_spd_pen) * prio_mult)
+		var speed_mult: float = maxf(0.45, (0.72 + (eff_spd_tech / 115.0) + minf(0.45, float(lab_count - 1) * 0.14) + EstateSim.total_rd_bonus(state) + partner_rd + role_spd + spec_spd + leg_spd + bt_spd + rt_spd + req_spd_pen) * prio_mult)
 		var monthly_gain: float = maxf(0.42, speed_mult / share_div)
 
 		var total_m: float = maxf(2.0, float(proj.get("total_months", 4)))
 		var next_p: float = float(proj.get("progress", 0.0)) + (monthly_gain / total_m) * 100.0
 		proj["progress"] = minf(100.0, next_p)
+		# 每月编码/硬件试制累积少量复杂度隐患（高技术与底层硬核路线隐患更低）
+		var bug_add: int = 3
+		if rt_idx == 0:
+			bug_add += 2
+		elif rt_idx == 2:
+			bug_add -= 1
+		if eff_spd_tech >= float(tech_req + 10):
+			bug_add = maxi(1, bug_add - 1)
+		elif eff_spd_tech < float(tech_req):
+			bug_add += 2
+		proj["bug_risk"] = clampi(int(proj.get("bug_risk", 10)) + bug_add, 0, 58)
+		# DOS 研发期突发灵感突破 / 工程联调卡壳（每项目至多触发一次，增强研发过程临场决策感）
+		var p_now: float = float(proj["progress"])
+		if p_now >= 22.0 and p_now < 92.0 and not bool(proj.get("lab_event_triggered", false)):
+			var roll_lab: float = rng.randf()
+			var brk_prob: float = 0.24 if (eff_spd_tech >= float(tech_req) or bt_idx == 2) else 0.12
+			var hrd_prob: float = 0.22 if (eff_spd_tech < float(tech_req) or rt_idx == 0) else 0.08
+			if roll_lab < brk_prob:
+				proj["lab_event_triggered"] = true
+				proj["progress"] = minf(98.0, p_now + 10.0)
+				proj["bug_risk"] = maxi(0, int(proj["bug_risk"]) - 6)
+				proj["qa_quality_bonus"] = int(proj.get("qa_quality_bonus", 0)) + 2
+				var ln_b: String = String(lead_m.get("name", "研发团队")) if not lead_m.is_empty() else "研发团队"
+				events.append({
+					"type": "rd_breakthrough",
+					"room": "lab",
+					"title": "研发灵感突破",
+					"text": "%s 在【%s】核心模块攻关中灵光乍现：进度 +10%%、隐患 -6%%、成品品质 +2！" % [ln_b, String(proj["name"])],
+				})
+			elif roll_lab < brk_prob + hrd_prob:
+				proj["lab_event_triggered"] = true
+				proj["bug_risk"] = clampi(int(proj["bug_risk"]) + 7, 0, 62)
+				var hurdle_txt: String = "样机板卡布线出现信号串扰" if kind == "hardware" else "底层内存与边界兼容出现异常"
+				events.append({
+					"type": "rd_hurdle",
+					"room": "lab",
+					"title": "工程联调预警",
+					"text": "【%s】研发中遭遇%s（隐患 +7%%），建议在研发中心执行「封测除虫 / 样机联调」及时化解。" % [String(proj["name"]), hurdle_txt],
+				})
 		if float(proj["progress"]) >= 100.0:
-			var launched: Dictionary = _finalize_product(state, data, proj, avg_tech, lab_count, rng)
-			var retired_old_names: Array = []
-			if bool(proj.get("retire_predecessor", false)) and int(launched["version"]) >= 2:
-				var kept_p: Array = []
-				for old_p in state.own_products:
-					if int(old_p.get("category_id", -1)) == cat_id and int(old_p.get("version", 1)) < int(launched["version"]):
-						_record_category_heritage(state, cat_id, int(old_p.get("weighted_score", 0)), int(old_p.get("total_sold", 0)))
-						retired_old_names.append(String(old_p.get("name", "")))
-					else:
-						kept_p.append(old_p)
-				state.own_products = kept_p
-			state.own_products.append(launched)
-			state.total_own_products_launched += 1
-			state.reputation = mini(100, state.reputation + 5)
-			if state.total_own_products_launched == 1 or int(launched["version"]) >= 2 or int(launched["weighted_score"]) >= 78:
-				state.add_chronicle("自研发布", "正式发布自研产品【%s】（%d分 · %s）" % [String(launched["name"]), int(launched["weighted_score"]), String(launched.get("media_rating", ""))])
-			var wave_note: String = "（V%d 换机潮启动：4个月销量 +%d%%）" % [int(launched["version"]), int(round(float(launched.get("upgrade_wave_boost", 0.0)) * 100.0))] if int(launched.get("upgrade_wave_months", 0)) > 0 else ""
-			var ret_note: String = " 前代【%s】已自动退役换代。" % "、".join(retired_old_names) if not retired_old_names.is_empty() else ""
-			var lead_txt: String = "（主程 %s 领衔）" % String(launched.get("lead_name", "")) if not String(launched.get("lead_name", "")).is_empty() else ""
-			var media_note: String = " %s「%s」" % [String(launched.get("media_rating", "")), String(launched.get("media_review", ""))]
-			events.append({
-				"type": "research_completed",
-				"room": "lab",
-				"title": "自研新品发布！",
-				"lead_name": String(launched.get("lead_name", "")),
-				"product_name": String(launched["name"]),
-				"text": "【%s】%s正式上市！三维加权评分 %d 分（初始铺货 %d 套，零售价 ¥%d）。%s%s%s" % [
-					String(launched["name"]),
-					lead_txt,
-					int(launched["weighted_score"]),
-					int(launched["stock"]),
-					int(launched["sell_price"]),
-					wave_note,
-					ret_note,
-					media_note,
-				],
-				"product_id": int(launched["id"]),
-			})
+			# 完整走完 100% 研发周期自带收尾集成联调，自动清除 14% 隐患
+			proj["bug_risk"] = maxi(0, int(proj.get("bug_risk", 10)) - 14)
+			_launch_finished_project(state, data, proj, avg_tech, lab_count, rng, events, false)
 		else:
 			events.append({
 				"type": "research_progress",
 				"room": "lab",
 				"title": "研发推进",
-				"text": "【%s】研发进度 %d%%" % [String(proj["name"]), int(round(float(proj["progress"])))],
+				"text": "【%s】研发进度 %d%%（隐患 %d%%）" % [String(proj["name"]), int(round(float(proj["progress"]))), int(proj.get("bug_risk", 0))],
 			})
 			remaining.append(proj)
 	state.active_projects = remaining
+	_ensure_priority_project(state)
+
+
+static func _launch_finished_project(
+	state: GameState,
+	data: DataLoader,
+	proj: Dictionary,
+	avg_tech: float,
+	lab_count: int,
+	rng: RandomNumberGenerator,
+	events: Array,
+	early_ship: bool = false
+) -> Dictionary:
+	var cat_id: int = int(proj.get("category_id", 0))
+	var launched: Dictionary = _finalize_product(state, data, proj, avg_tech, lab_count, rng, early_ship)
+	var retired_old_names: Array = []
+	if bool(proj.get("retire_predecessor", false)) and int(launched["version"]) >= 2:
+		var kept_p: Array = []
+		for old_p in state.own_products:
+			if int(old_p.get("category_id", -1)) == cat_id and int(old_p.get("version", 1)) < int(launched["version"]):
+				_record_category_heritage(state, cat_id, int(old_p.get("weighted_score", 0)), int(old_p.get("total_sold", 0)))
+				_purge_orders_for_own_product(state, int(old_p.get("id", -1)))
+				retired_old_names.append(String(old_p.get("name", "")))
+			else:
+				kept_p.append(old_p)
+		state.own_products = kept_p
+	var cat_k_fin: String = str(cat_id)
+	state.category_max_version[cat_k_fin] = maxi(int(state.category_max_version.get(cat_k_fin, 0)), int(launched["version"]))
+	state.own_products.append(launched)
+	state.total_own_products_launched += 1
+	state.reputation = mini(100, state.reputation + (3 if early_ship else 5))
+	if state.total_own_products_launched == 1 or int(launched["version"]) >= 2 or int(launched["weighted_score"]) >= 78:
+		state.add_chronicle("自研发布", "正式发布自研产品【%s】（%d分 · %s%s）" % [
+			String(launched["name"]),
+			int(launched["weighted_score"]),
+			String(launched.get("media_rating", "")),
+			" · 抢发版" if early_ship else "",
+		])
+	var wave_note: String = "（V%d 换机潮启动：4个月销量 +%d%%）" % [int(launched["version"]), int(round(float(launched.get("upgrade_wave_boost", 0.0)) * 100.0))] if int(launched.get("upgrade_wave_months", 0)) > 0 else ""
+	var ret_note: String = " 前代【%s】已自动退役换代。" % "、".join(retired_old_names) if not retired_old_names.is_empty() else ""
+	var lead_txt: String = "（主程 %s 领衔）" % String(launched.get("lead_name", "")) if not String(launched.get("lead_name", "")).is_empty() else ""
+	var bug_note: String = " 残留隐患 %d%%（建议发补丁修复）。" % int(launched.get("bug_risk", 0)) if int(launched.get("bug_risk", 0)) >= 18 else ""
+	var media_note: String = " %s「%s」" % [String(launched.get("media_rating", "")), String(launched.get("media_review", ""))]
+	events.append({
+		"type": "research_completed",
+		"room": "lab",
+		"title": "自研新品抢先上市！" if early_ship else "自研新品发布！",
+		"lead_name": String(launched.get("lead_name", "")),
+		"product_name": String(launched["name"]),
+		"text": "【%s】%s正式上市！三维加权评分 %d 分（初始铺货 %d 套，零售价 ¥%d）。%s%s%s%s" % [
+			String(launched["name"]),
+			lead_txt,
+			int(launched["weighted_score"]),
+			int(launched["stock"]),
+			int(launched["sell_price"]),
+			wave_note,
+			ret_note,
+			bug_note,
+			media_note,
+		],
+		"product_id": int(launched["id"]),
+	})
+	return launched
 
 
 static func _finalize_product(
@@ -387,7 +782,8 @@ static func _finalize_product(
 	proj: Dictionary,
 	avg_tech: float,
 	lab_count: int,
-	rng: RandomNumberGenerator
+	rng: RandomNumberGenerator,
+	early_ship: bool = false
 ) -> Dictionary:
 	var cat_id: int = int(proj.get("category_id", 0))
 	var cat: Dictionary = data.categories_by_id.get(cat_id, {})
@@ -412,6 +808,7 @@ static func _finalize_product(
 	var effective_tech: float = 0.68 * lead_tech + 0.32 * support_avg_tech
 
 	var role_q_bonus: float = 4.0 if (not lead_m.is_empty() and String(lead_m.get("role", "")) == kind) else 0.0
+	var spec_q_bonus: float = 3.0 if TalentSim.is_lead_category_specialist(lead_m, cat_id) else 0.0
 	var leg_q_bonus: float = float(int(TalentSim.legend_trait_bonus(lead_m, kind).get("rd_quality", 0))) if not lead_m.is_empty() else 0.0
 	var dist_q_bonus: float = float(int(EstateSim.district_bonus_summary(state, data).get("rd_quality_bonus", 0)))
 	var fac_q_bonus: float = float(int(EstateSim.facility_bonuses(state).get("rd_quality_bonus", 0)))
@@ -421,10 +818,21 @@ static func _finalize_product(
 	var rd_q_from_bonus: float = minf(10.0, EstateSim.total_rd_bonus(state) * 12.0)
 	var bt_idx_q: int = clampi(int(proj.get("budget_tier", 1)), 0, BUDGET_TIERS.size() - 1)
 	var bt_q_mod: float = float(int((BUDGET_TIERS[bt_idx_q] as Dictionary).get("quality_mod", 0)))
+	var rt_idx_q: int = clampi(int(proj.get("rd_route", 1)), 0, RD_ROUTES.size() - 1)
+	var rt_def_q: Dictionary = RD_ROUTES[rt_idx_q]
+	var rt_q_mod: float = float(int(rt_def_q.get("quality_mod", 0)))
+	var ag_q_bonus: float = float(int(proj.get("agency_q_bonus", 0)))
 	var extra_fund_q: float = 3.0 if bool(proj.get("extra_funded", false)) else 0.0
+	var qa_q_bonus: float = float(int(proj.get("qa_quality_bonus", 0)))
+	var final_bugs: int = clampi(int(proj.get("bug_risk", 8)) + (14 if early_ship else 0), 0, 65)
+	var early_gap_pen: float = 0.0
+	if early_ship:
+		var prog_gap: float = maxf(0.0, 100.0 - float(proj.get("progress", 85.0)))
+		early_gap_pen = -clampf(2.5 + prog_gap * 0.22, 2.5, 6.5)
+	var bug_q_mod: float = 2.0 if final_bugs <= 8 else (-clampf(float(final_bugs - 22) * 0.16, 0.0, 5.5) if final_bugs >= 24 else 0.0)
 	var tech_req_q: int = category_tech_req(cat)
 	var req_q_delta: float = clampf((effective_tech - float(tech_req_q)) * 0.25, -8.0, 4.0)
-	var base_q: float = effective_tech * 0.60 + 2.0 + support_syn + minf(14.0, float(ver - 1) * 4.0) + rd_q_from_bonus + role_q_bonus + leg_q_bonus + dist_q_bonus + fac_q_bonus + protag_q_bonus + bt_q_mod + extra_fund_q + req_q_delta
+	var base_q: float = effective_tech * 0.60 + 2.0 + support_syn + minf(14.0, float(ver - 1) * 4.0) + rd_q_from_bonus + role_q_bonus + spec_q_bonus + leg_q_bonus + dist_q_bonus + fac_q_bonus + protag_q_bonus + bt_q_mod + rt_q_mod + ag_q_bonus + extra_fund_q + qa_q_bonus + bug_q_mod + early_gap_pen + req_q_delta
 	var dim_scores: Array = []
 	var weighted_sum: float = 0.0
 	var f0_v: int = int(focus[0]) if focus.size() > 0 else 4
@@ -478,29 +886,50 @@ static func _finalize_product(
 	var base_unit_price: int = int(cat.get("base_unit_price", 800))
 	var cost_ratio: float = float(cat.get("unit_cost_ratio", 0.22))
 	var sell_price: int = maxi(280, int(round(float(base_unit_price) * (0.85 + float(weighted_score) / 115.0) * perf_price_mult / 10.0)) * 10)
-	var unit_cost: int = maxi(80, int(round(float(sell_price) * cost_ratio)))
-	var init_stock: int = 120 if kind == "software" else (60 if EstateSim.total_factory_capacity(state) > 0 else 40)
+	var unit_cost: int = maxi(70, int(round(float(sell_price) * cost_ratio * float(rt_def_q.get("unit_cost_mult", 1.0)))))
+	var raw_init_stock: int = 70 if kind == "software" else (45 if EstateSim.total_factory_capacity(state) > 0 else 30)
+	var init_stock: int = maxi(20, int(round(float(raw_init_stock) * float(rt_def_q.get("stock_mult", 1.0)))))
+	extra_life += int(rt_def_q.get("extra_life", 0))
 
 	var dim_names: Array = []
 	for i in range(3):
 		dim_names.append(String(dims[i].get("name", "指标%d" % (i + 1))) if i < dims.size() else "指标%d" % (i + 1))
 
-	# DOS 经典行业媒体评审星级与评语（《微电脑世界》/《大众软件》/《中国计算机报》风味）
+	# 随年代演进的行业媒体评审星级与评语（80s/90s 经典纸媒 -> 00s IT 报刊 -> 10s 极客移动 -> 20s 硬科技评测）
 	var best_dim_idx: int = 0
 	for di_m in range(1, dim_scores.size()):
 		if int(dim_scores[di_m]) > int(dim_scores[best_dim_idx]):
 			best_dim_idx = di_m
 	var best_dim_nm: String = String(dim_names[best_dim_idx]) if best_dim_idx < dim_names.size() else "核心性能"
+	var m_top: String = "《华夏电子周刊》"
+	var m_hi: String = "《微机前沿评鉴》"
+	var m_mid: String = "《软件生活月刊》"
+	var m_low: String = "《海淀科技报》"
+	if state.year >= 2020:
+		m_top = "《前沿硬科技评论》"
+		m_hi = "《国产算力评测室》"
+		m_mid = "《硅谷与中关村内参》"
+		m_low = "《科技新品快评》"
+	elif state.year >= 2010:
+		m_top = "《极客科技周刊》"
+		m_hi = "《云端架构观察》"
+		m_mid = "《移动互联评测》"
+		m_low = "《海淀数码简评》"
+	elif state.year >= 1998:
+		m_top = "《数字商业评论》"
+		m_hi = "《科技数码报》"
+		m_mid = "《软件生活月刊》"
+		m_low = "《数码市场导刊》"
 	var media_rating: String = "★★★★★ 殿堂神作" if weighted_score >= 90 else ("★★★★☆ 行业标杆" if weighted_score >= 82 else ("★★★★ 精品力作" if weighted_score >= 72 else ("★★★ 实用之选" if weighted_score >= 60 else "★★ 尚待打磨")))
 	var media_review: String = ""
 	if weighted_score >= 88:
-		media_review = "《中国计算机报》盛赞：%s登峰造极，堪称本代中关村现象级王牌！" % best_dim_nm
+		media_review = "%s盛赞：%s登峰造极，堪称本代中关村现象级王牌！" % [m_top, best_dim_nm]
 	elif weighted_score >= 78:
-		media_review = "《微电脑世界》评测：%s表现惊艳，具备冲击赛道头把交椅的硬实力！" % best_dim_nm
+		media_review = "%s评测：%s表现惊艳，具备冲击赛道头把交椅的硬实力！" % [m_hi, best_dim_nm]
 	elif weighted_score >= 68:
-		media_review = "《大众软件》短评：整体水准扎实，%s尤为突出，性价比颇受渠道青睐。" % best_dim_nm
+		media_review = "%s短评：整体水准扎实，%s尤为突出，性价比颇受渠道青睐。" % [m_mid, best_dim_nm]
 	else:
-		media_review = "《海淀科技报》简评：已具备商用交付能力，建议下代强化主程配置与研发投入。"
+		media_review = "%s简评：已具备商用交付能力，建议下代强化主程配置与研发投入。" % m_low
 
 	var prod: Dictionary = {
 		"id": state.next_product_id,
@@ -510,6 +939,9 @@ static func _finalize_product(
 		"kind": kind,
 		"version": ver,
 		"budget_tier": bt_idx_q,
+		"rd_route": rt_idx_q,
+		"rd_route_name": String(rt_def_q.get("name", "均衡旗舰")),
+		"patent_mult": float(rt_def_q.get("patent_mult", 1.0)),
 		"lead_talent_id": lead_id,
 		"lead_name": lead_name,
 		"dim_names": dim_names,
@@ -534,9 +966,29 @@ static func _finalize_product(
 		"patent_income_total": 0,
 		"last_patent_turn": -99,
 		"packaging_upgraded": false,
+		"bug_risk": final_bugs,
+		"early_shipped": early_ship,
+		"protection_level": 0,
+		"sales_channel": 0,
+		"awareness": clampf(36.0 + float(state.reputation) * 0.35 + float(weighted_score) * 0.18, 36.0, 74.0),
+		"last_launch_promo_turn": -99,
 	}
 	state.next_product_id += 1
 	return prod
+
+
+static func restock_unit_cost(state: GameState, prod: Dictionary) -> Dictionary:
+	var is_hw: bool = String(prod.get("kind", "software")) == "hardware"
+	var fcap: int = EstateSim.total_factory_capacity(state)
+	var mult: float = (EstateSim.hardware_cost_multiplier(state) if fcap > 0 else 1.20) if is_hw else 1.0
+	if is_hw:
+		var leg_hw_disc: float = 0.0
+		for m in state.staff:
+			if String(m.get("room", "")) == "lab":
+				leg_hw_disc = maxf(leg_hw_disc, float(TalentSim.legend_trait_bonus(m, "hardware").get("hw_cost_discount", 0.0)))
+		mult = maxf(0.58, mult - leg_hw_disc)
+	var unit_c: int = maxi(40, int(round(float(int(prod.get("unit_cost", 100))) * mult)))
+	return {"unit_cost": unit_c, "mult": mult, "is_hw": is_hw, "has_factory": fcap > 0}
 
 
 static func restock_own_product(state: GameState, prod_id: int, qty: int) -> Dictionary:
@@ -556,15 +1008,10 @@ static func restock_own_product(state: GameState, prod_id: int, qty: int) -> Dic
 				var fac_rem: int = FactorySim.available_capacity(state)
 				if fac_rem < eff_qty:
 					return {"ok": false, "msg": "本月自有工厂剩余产能不足（需 %d / 剩 %d 台），请调小批量或扩建工厂。" % [eff_qty, fac_rem]}
-			# 合理化软硬件生产成本：软件压盘按 1.0x；硬件无自有工厂走外协需加价 +20%，有自有工厂直降 -15%~-32%（传奇硬件名将再降本）
-			var mult: float = (EstateSim.hardware_cost_multiplier(state) if fcap > 0 else 1.20) if is_hw else 1.0
-			if is_hw:
-				var leg_hw_disc: float = 0.0
-				for m in state.staff:
-					if String(m.get("room", "")) == "lab":
-						leg_hw_disc = maxf(leg_hw_disc, float(TalentSim.legend_trait_bonus(m, "hardware").get("hw_cost_discount", 0.0)))
-				mult = maxf(0.65, mult - leg_hw_disc)
-			var unit_c: int = maxi(40, int(round(float(int(p.get("unit_cost", 100))) * mult)))
+			# 统一走 restock_unit_cost 计算软硬件单件生产成本（工厂与研发室传奇硬件名将折扣完全对齐）
+			var cost_info: Dictionary = restock_unit_cost(state, p)
+			var mult: float = float(cost_info["mult"])
+			var unit_c: int = int(cost_info["unit_cost"])
 			var cost: int = unit_c * eff_qty
 			if state.cash < cost:
 				return {"ok": false, "msg": "生产/压盘成本需 ¥%d，现金不足。" % cost}
@@ -575,7 +1022,7 @@ static func restock_own_product(state: GameState, prod_id: int, qty: int) -> Dic
 				state.factory_used_this_month += eff_qty
 			p["stock"] = int(p.get("stock", 0)) + eff_qty
 			var extra_tip: String = "（自有工厂降本 -%d%%）" % int(round((1.0 - mult) * 100.0)) if (is_hw and fcap > 0) else ("（外协加价 +20%% 且单批上限 80，建工厂更省钱）" if (is_hw and fcap <= 0) else "")
-			return {"ok": true, "msg": "【%s】补货 %d 套（单价 ¥%d，总成本 ¥%d）%s，当前库存 %d。" % [String(p["name"]), eff_qty, unit_c, cost, extra_tip, int(p["stock"])]}
+			return {"ok": true, "msg": "【%s】补货 %d 套（单价 ¥%d，总成本 ¥%d）%s，当前库存 %d。" % [String(p["name"]), eff_qty, unit_c, cost, extra_tip, int(p["stock"])], "cost": cost}
 	return {"ok": false, "msg": "未找到该自研产品。"}
 
 
@@ -585,6 +1032,7 @@ static func retire_own_product(state: GameState, prod_id: int) -> Dictionary:
 			var p_ret: Dictionary = state.own_products[i]
 			var nm: String = String(p_ret.get("name", "自研产品"))
 			_record_category_heritage(state, int(p_ret.get("category_id", 0)), int(p_ret.get("weighted_score", 0)), int(p_ret.get("total_sold", 0)))
+			_purge_orders_for_own_product(state, prod_id)
 			state.own_products.remove_at(i)
 			return {"ok": true, "msg": "已将老一代自研产品【%s】主动下架停产，腾出货架聚焦新品。" % nm}
 	return {"ok": false, "msg": "未找到该自研产品。"}
@@ -609,10 +1057,15 @@ static func estimate_patent_license_offer(state: GameState, data: DataLoader, pr
 	var cat: Dictionary = data.categories_by_id.get(int(prod.get("category_id", 0)), {})
 	var coeff: float = float(cat.get("coeff", 2.0))
 	var base_p: int = int(prod.get("base_price", prod.get("sell_price", 800)))
-	var era_m: float = EstateSim.era_economy_mult(state.year)
-	var q_factor: float = clampf(float(score - 60) / 25.0, 0.45, 1.60)
-	var upfront: int = maxi(25000, int(round(float(base_p) * (18.0 + coeff * 4.5) * q_factor * minf(3.5, 0.8 + era_m * 0.25) / 1000.0)) * 1000)
-	var monthly_royalty: int = maxi(3500, int(round(float(upfront) * 0.14 / 500.0)) * 500)
+	var ops_m: float = EstateSim.era_ops_mult(state.year)
+	var q_factor: float = clampf(float(score - 60) / 25.0, 0.45, 1.55)
+	var base_dev_ref: float = float(int(cat.get("dev_cost", 20000))) * (1.0 + float(maxi(0, state.year - 1984)) * 0.04)
+	var raw_upfront: int = int(round(float(base_p) * (10.0 + coeff * 2.4) * q_factor * minf(2.2, 0.75 + ops_m * 0.35) / 1000.0)) * 1000
+	var pat_perk: float = 1.0 + float(EstateSim.protagonist_perk_info(state.protagonist_id).get("patent_bonus", 0.0))
+	var route_pat_m: float = float(prod.get("patent_mult", 1.0))
+	var capped_upfront: int = clampi(raw_upfront, 20000, maxi(50000, int(round(base_dev_ref * 1.95 / 1000.0)) * 1000))
+	var upfront: int = int(round(float(capped_upfront) * pat_perk * route_pat_m / 1000.0)) * 1000
+	var monthly_royalty: int = maxi(3000, int(round(float(upfront) * 0.12 / 500.0)) * 500)
 	return {
 		"can_license": can_lic,
 		"licensed_count": licensed.size(),
@@ -736,3 +1189,148 @@ static func upgrade_product_packaging(state: GameState, prod_id: int) -> Diction
 		state.reputation = mini(100, state.reputation + 2)
 		return {"ok": true, "msg": "【%s】精装典藏改版上市（投入 ¥%d）：评分 +3（现 %d 分）、寿命 +8 月、焕新热销 3 月（+14%%）！" % [String(p["name"]), cost, int(p["weighted_score"])]}
 	return {"ok": false, "msg": "未找到该自研产品。"}
+
+
+static func maintenance_patch_label(state: GameState, prod: Dictionary) -> String:
+	var is_hw: bool = String(prod.get("kind", "software")) == "hardware"
+	if state.year >= 2012:
+		return "OTA 固件升级" if is_hw else "OTA 云端迭代"
+	if state.year >= 2000:
+		return "Rev.B 硬件修订" if is_hw else "在线 SP 补丁"
+	return "工艺改良版" if is_hw else "SP1 补丁盘"
+
+
+static func maintenance_patch_cost(state: GameState, prod: Dictionary) -> int:
+	var base_p: int = int(prod.get("base_price", prod.get("sell_price", 800)))
+	return maxi(6000, int(round(float(base_p) * 8.5 * EstateSim.era_ops_mult(state.year) / 500.0)) * 500)
+
+
+static func release_maintenance_patch(state: GameState, prod_id: int) -> Dictionary:
+	for p in state.own_products:
+		if int(p.get("id", -1)) != prod_id:
+			continue
+		var lbl: String = maintenance_patch_label(state, p)
+		if bool(p.get("sp_patched", false)):
+			return {"ok": false, "msg": "【%s】已完成过%s维护迭代，建议规划下一代 V%d！" % [String(p["name"]), lbl, int(p.get("version", 1)) + 1]}
+		var cost: int = maintenance_patch_cost(state, p)
+		if state.cash < cost:
+			return {"ok": false, "msg": "发布%s需研发维护经费 ¥%d，现金不足。" % [lbl, cost]}
+		state.cash -= cost
+		var prev_bugs: int = int(p.get("bug_risk", 0))
+		p["sp_patched"] = true
+		p["bug_risk"] = 0
+		var score_gain: int = 4 if prev_bugs >= 18 else 2
+		p["weighted_score"] = mini(99, int(p.get("weighted_score", 70)) + score_gain)
+		p["focus_extra_life"] = int(p.get("focus_extra_life", 0)) + 8
+		p["launch_hype_months"] = maxi(int(p.get("launch_hype_months", 0)), 2)
+		p["launch_hype_boost"] = maxf(float(p.get("launch_hype_boost", 0.0)), 0.10)
+		state.reputation = mini(100, state.reputation + (2 if prev_bugs >= 18 else 1))
+		var bug_fix_txt: String = "彻底根治 %d%% 隐患、" % prev_bugs if prev_bugs > 0 else ""
+		return {"ok": true, "msg": "【%s】成功推送%s（支出 ¥%d）：%s评分 +%d（现 %d 分）、寿命 +8 月、口碑回暖 2 月（+10%%）！" % [String(p["name"]), lbl, cost, bug_fix_txt, score_gain, int(p["weighted_score"])]}
+	return {"ok": false, "msg": "未找到该自研产品。"}
+
+
+static func protection_tier_info(state: GameState, prod: Dictionary, level: int) -> Dictionary:
+	# DOS 经典差异化护城河：软件反盗版加密（序列号 -> 加密狗/云鉴权） vs 硬件品控认证（行业安规 -> 全国联保）
+	var is_hw: bool = String(prod.get("kind", "software")) == "hardware"
+	var lv: int = clampi(level, 0, 2)
+	var base_p: int = int(prod.get("base_price", prod.get("sell_price", 800)))
+	var ops_m: float = EstateSim.era_ops_mult(state.year) if state != null else 1.0
+	if is_hw:
+		if lv == 0:
+			return {"level": 0, "name": "出厂常规检验", "cost": 0, "trust_bonus": 0.0, "tender_bonus": 0.0, "desc": "基础出厂质检，无额外渠道认证加成"}
+		if lv == 1:
+			var c1h: int = maxi(5000, int(round(float(base_p) * 5.5 * ops_m / 500.0)) * 500)
+			return {"level": 1, "name": "安规质检认证", "cost": c1h, "trust_bonus": 0.05, "tender_bonus": 0.04, "desc": "返修损耗 -60% · 渠道信任销量 +5% · 政企招标 +4%"}
+		var c2h: int = maxi(9000, int(round(float(base_p) * 9.5 * ops_m / 500.0)) * 500)
+		return {"level": 2, "name": "全国联保认证", "cost": c2h, "trust_bonus": 0.10, "tender_bonus": 0.08, "desc": "返修损耗归零 · 渠道信任销量 +10% · 政企招标 +8% · 声望 +2"}
+	if lv == 0:
+		return {"level": 0, "name": "未加密裸版", "cost": 0, "piracy_cut": 0.0, "tender_bonus": 0.0, "desc": "热门正版软件易遭街边盗版拷贝分流"}
+	if lv == 1:
+		var c1s: int = maxi(4000, int(round(float(base_p) * 5.0 * ops_m / 500.0)) * 500)
+		var nm1: String = "软盘密钥校验" if (state != null and state.year < 1998) else ("序列号激活" if (state != null and state.year < 2012) else "本地授权校验")
+		return {"level": 1, "name": nm1, "cost": c1s, "piracy_cut": 0.60, "tender_bonus": 0.03, "desc": "削减 60% 盗版分流损耗 · 政企采购信任 +3%"}
+	var c2s: int = maxi(8000, int(round(float(base_p) * 9.0 * ops_m / 500.0)) * 500)
+	var nm2: String = "硬件加密狗" if (state != null and state.year < 2000) else ("光盘联网加密" if (state != null and state.year < 2012) else "云端账号鉴权")
+	return {"level": 2, "name": nm2, "cost": c2s, "piracy_cut": 0.92, "tender_bonus": 0.08, "desc": "削减 92% 盗版分流损耗 · 政企采购溢价 +8% · 声望 +2"}
+
+
+static func upgrade_product_protection(state: GameState, prod_id: int) -> Dictionary:
+	for p in state.own_products:
+		if int(p.get("id", -1)) != prod_id:
+			continue
+		var cur_lv: int = clampi(int(p.get("protection_level", 0)), 0, 2)
+		if cur_lv >= 2:
+			return {"ok": false, "msg": "【%s】已达到最高防护/认证等级 Lv.2。" % String(p.get("name", ""))}
+		var nxt_lv: int = cur_lv + 1
+		var info: Dictionary = protection_tier_info(state, p, nxt_lv)
+		var cost: int = int(info.get("cost", 5000))
+		if state.cash < cost:
+			return {"ok": false, "msg": "升级「%s」需投入 ¥%d，现金不足。" % [String(info["name"]), cost]}
+		state.cash -= cost
+		p["protection_level"] = nxt_lv
+		state.reputation = mini(100, state.reputation + (2 if nxt_lv == 2 else 1))
+		return {
+			"ok": true,
+			"msg": "【%s】已升级为「%s」Lv.%d（支出 ¥%d）：%s！" % [
+				String(p["name"]), String(info["name"]), nxt_lv, cost, String(info["desc"])
+			],
+			"cost": cost,
+			"protection_level": nxt_lv,
+		}
+	return {"ok": false, "msg": "未找到该自研产品。"}
+
+
+static func product_piracy_and_defect_drag(state: GameState, prod: Dictionary) -> Dictionary:
+	var is_hw: bool = String(prod.get("kind", "software")) == "hardware"
+	var prot_lv: int = clampi(int(prod.get("protection_level", 0)), 0, 2)
+	var prot_info: Dictionary = protection_tier_info(state, prod, prot_lv)
+	var bugs: int = clampi(int(prod.get("bug_risk", 0)), 0, 65)
+	var defect_pct: float = 0.0
+	if bugs >= 14:
+		defect_pct = clampf(float(bugs - 10) * 0.0032, 0.0, 0.14)
+	if is_hw:
+		if prot_lv == 1:
+			defect_pct *= 0.40
+		elif prot_lv >= 2:
+			defect_pct = 0.0
+		var trust_b: float = float(prot_info.get("trust_bonus", 0.0))
+		var lbl_h: String = "返修损耗 -%d%%" % int(round(defect_pct * 100.0)) if defect_pct >= 0.01 else ("品控加成 +%d%%" % int(round(trust_b * 100.0)) if trust_b > 0.0 else "品控平稳")
+		return {
+			"piracy_pct": 0.0,
+			"defect_pct": defect_pct,
+			"trust_bonus": trust_b,
+			"tender_bonus": float(prot_info.get("tender_bonus", 0.0)),
+			"net_mult": clampf(1.0 + trust_b - defect_pct, 0.80, 1.12),
+			"prot_name": String(prot_info["name"]),
+			"status_label": lbl_h,
+		}
+	# 软件盗版分流：高人气热销单机软件（尤其 1986-2012 实体盘时代）易受街边盗版冲击
+	var piracy_pct: float = 0.0
+	var age_m: int = int(prod.get("age_months", 0))
+	var sold_tot: int = int(prod.get("total_sold", 0))
+	var score: int = int(prod.get("weighted_score", 60))
+	if age_m >= 2 and score >= 65 and sold_tot >= 35:
+		var era_piracy_base: float = 0.12 if (state != null and state.year <= 2012) else 0.05
+		var pop_scale: float = clampf(0.65 + float(score - 65) * 0.012 + float(mini(300, sold_tot)) / 1000.0, 0.65, 1.25)
+		var cut: float = float(prot_info.get("piracy_cut", 0.0))
+		piracy_pct = clampf(era_piracy_base * pop_scale * (1.0 - cut), 0.0, 0.15)
+	var total_drag: float = clampf(piracy_pct + defect_pct, 0.0, 0.22)
+	var lbl_s: String = ""
+	if piracy_pct >= 0.03 and defect_pct >= 0.02:
+		lbl_s = "盗版 -%d%% · Bug -%d%%" % [int(round(piracy_pct * 100.0)), int(round(defect_pct * 100.0))]
+	elif piracy_pct >= 0.03:
+		lbl_s = "盗版分流 -%d%%" % int(round(piracy_pct * 100.0))
+	elif defect_pct >= 0.02:
+		lbl_s = "Bug 退货 -%d%%" % int(round(defect_pct * 100.0))
+	else:
+		lbl_s = "正版护航" if prot_lv >= 1 else "口碑平稳"
+	return {
+		"piracy_pct": piracy_pct,
+		"defect_pct": defect_pct,
+		"trust_bonus": 0.0,
+		"tender_bonus": float(prot_info.get("tender_bonus", 0.0)),
+		"net_mult": clampf(1.0 - total_drag, 0.78, 1.0),
+		"prot_name": String(prot_info["name"]),
+		"status_label": lbl_s,
+	}

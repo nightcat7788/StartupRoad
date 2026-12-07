@@ -630,6 +630,39 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 	a_cfg.free()
 	a_cfg2.free()
 
+	# 自动存盘专项回归：原子写盘无残余 .tmp、滚动双备份（最新 + 上一轮）、时间戳元数据与频率持久化
+	var tmp_as1: String = "user://zgc_v2_test_as_pri.json"
+	var tmp_as2: String = "user://zgc_v2_test_as_bak.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_as1))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_as2))
+	var st_as: GameState = TurnEngine.create_new_game(data, "speculator", "自动存盘测试A", 198407)
+	st_as.month = 3
+	st_as.turn_index = 2
+	var ok_as1: bool = st_as.save_autosave(tmp_as1, tmp_as2, true)
+	_assert(ok_as1 and not FileAccess.file_exists(tmp_as1 + ".tmp"), "Autosave: first atomic write succeeds with zero leftover .tmp")
+	var meta_as1: Dictionary = GameState.slot_meta(tmp_as1)
+	_assert(bool(meta_as1.get("exists", false)) and int(meta_as1.get("saved_unix", 0)) > 0 and not String(meta_as1.get("saved_at", "")).is_empty(), "Autosave: slot_meta exposes saved_unix and saved_at timestamp")
+	st_as.month = 4
+	st_as.turn_index = 3
+	st_as.company_name = "自动存盘测试B"
+	var ok_as2: bool = st_as.save_autosave(tmp_as1, tmp_as2, true)
+	var meta_pri: Dictionary = GameState.slot_meta(tmp_as1)
+	var meta_bak: Dictionary = GameState.slot_meta(tmp_as2)
+	_assert(ok_as2 and String(meta_pri.get("company_name", "")) == "自动存盘测试B" and int(meta_pri.get("turn_index", -1)) == 3, "Autosave: second write updates primary autosave cleanly")
+	_assert(bool(meta_bak.get("exists", false)) and String(meta_bak.get("company_name", "")) == "自动存盘测试A" and int(meta_bak.get("turn_index", -1)) == 2, "Autosave: rolling backup preserves previous autosave cleanly")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_as1))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_as2))
+	var tmp_cfg_iv: String = "user://zgc_v2_test_cfg_iv.cfg"
+	var a_iv1: AudioSynth = AudioSynth.new()
+	a_iv1.set_auto_save_interval(3)
+	a_iv1.save_settings(tmp_cfg_iv)
+	var a_iv2: AudioSynth = AudioSynth.new()
+	a_iv2.load_settings(tmp_cfg_iv)
+	_assert(a_iv2.auto_save_enabled and a_iv2.auto_save_interval_months == 3, "Autosave: quarterly interval (3 months) persists cleanly via ConfigFile")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_cfg_iv))
+	a_iv1.free()
+	a_iv2.free()
+
 	# 11. 代理货架按年份逐步释放 & 到点严格淘汰下架不再显示
 	var st_cat: GameState = TurnEngine.create_new_game(data, "speculator", "货架周期验证", 198401)
 	var c_t0: Array = MarketSim.available_catalog(st_cat, data)

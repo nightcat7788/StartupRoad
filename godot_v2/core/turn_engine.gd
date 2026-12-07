@@ -43,13 +43,17 @@ static func create_new_game(
 	var styles: Array = ["扩张型", "研发型", "价格战型", "稳健型"]
 	for i in range(data.companies.size()):
 		var c: Dictionary = data.companies[i]
+		var fy: int = int(c.get("found_year", 1984))
+		var base_rc: int = int(c.get("initial_cash", 200000))
+		# 后期新锐巨头（found_year > 1984）按创立年代经济体量起步，避免 2010s-2020s 独角兽沦为末位小厂
+		var scaled_rc: int = base_rc if fy <= 1984 else int(round(float(base_rc) * EstateSim.era_economy_mult(fy) * 1.6 / 10000.0)) * 10000
 		st.rivals.append({
 			"id": int(c.get("id", 0)),
 			"name": String(c.get("name", "")),
-			"cash": int(c.get("initial_cash", 200000)),
+			"cash": scaled_rc,
 			"reputation": int(c.get("reputation", 25)),
 			"tech_focus": int(c.get("tech_focus", 0)),
-			"found_year": int(c.get("found_year", 1984)),
+			"found_year": fy,
 			"style": String(styles[i % styles.size()]),
 			"relation": 0,
 		})
@@ -201,6 +205,8 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 
 		# 时代渐进播报：新地标竣工、商圈红利迁移专题、新友商创立、传奇人物登场、新研发赛道与新股 IPO 挂牌
 		if state.month == 1:
+			if state.year > 1984 and (state.year - 1984) % 5 == 0:
+				EstateSim.reindex_leased_rents(state, data, events)
 			if state.year == 1996:
 				events.append({
 					"type": "district_hotspot",
@@ -244,11 +250,13 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 			var leg_arrived: int = 0
 			for t in data.talents:
 				if int(t.get("appear_year", 1984)) == state.year and bool(t.get("legendary", false)) and leg_arrived < 2:
+					var emp_nm: String = String(t.get("employer_name", "")).strip_edges()
+					var leg_txt: String = "传奇人物【%s】正式出任【%s】%s，已录入中关村友商名将录！" % [String(t.get("name", "")), emp_nm, String(t.get("employer_title", "核心高管"))] if not emp_nm.is_empty() else "传奇人物【%s】现身中关村自由人才市场，可前往【求职市场】直接延揽！" % String(t.get("name", ""))
 					events.append({
 						"type": "talent_arrived",
 						"room": "mgmt",
-						"title": "中关村名将履新",
-						"text": "传奇人物【%s】正式出任【%s】%s，已录入中关村友商名将录！" % [String(t.get("name", "")), String(t.get("employer_name", "中关村科技公司")), String(t.get("employer_title", "核心高管"))],
+						"title": "中关村名将履新" if not emp_nm.is_empty() else "中关村名将登场",
+						"text": leg_txt,
 					})
 					leg_arrived += 1
 
@@ -322,13 +330,16 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 
 	var net_delta: int = state.cash - cash_before
 	state.total_profit += net_delta
-	if state.cash < -200000 and (state.cash + state.stock_portfolio_value()) < -100000:
+	var bk_ops_m: float = EstateSim.era_ops_mult(state.year)
+	var bk_cash_bar: int = -int(round(200000.0 * bk_ops_m / 10000.0)) * 10000
+	var bk_liq_bar: int = -int(round(100000.0 * bk_ops_m / 10000.0)) * 10000
+	if not state.completed_43_years and state.cash < bk_cash_bar and (state.cash + state.stock_portfolio_value()) < bk_liq_bar:
 		state.bankrupt = true
 		events.append({
 			"type": "bankrupt",
 			"room": "boss",
 			"title": "资金链断裂",
-			"text": "公司流动资金严重资不抵债（现金跌破 −¥200,000 且股票可变现市值无法覆盖缺口），中关村创业遗憾告终。",
+			"text": "公司流动资金严重资不抵债（现金跌破 −%s 且股票可变现市值无法覆盖缺口），中关村创业遗憾告终。" % ThemeFactory.fmt_compact_money(-bk_cash_bar),
 		})
 
 	var summary: Dictionary = {

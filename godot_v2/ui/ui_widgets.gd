@@ -66,7 +66,8 @@ static func make_badge(text: String, bg: Color, fg: Color) -> PanelContainer:
 			# 饱和蓝/紫实心徽章归一为品牌墨蓝底鎏金字（流派、进度百分比等）
 			eff_bg = ThemeFactory.COL_BRAND_NAVY_RAISED
 			eff_fg = ThemeFactory.COL_GOLD_LIGHT
-	pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(eff_bg, Color(0, 0, 0, 0), 5, 0, 8, 2))
+	var hairline_c: Color = Color(eff_fg.r, eff_fg.g, eff_fg.b, 0.22)
+	pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(eff_bg, hairline_c, 6, 1, 8, 2))
 	var l: Label = make_label(text, 11, eff_fg, true)
 	l.add_theme_font_size_override("font_size", 11)
 	pc.add_child(l)
@@ -76,26 +77,24 @@ static func make_badge(text: String, bg: Color, fg: Color) -> PanelContainer:
 static func make_kpi_tile(title: String, value: String, accent: Color = ThemeFactory.COL_TEXT, bg: Color = ThemeFactory.COL_SURFACE) -> PanelContainer:
 	var pc: PanelContainer = PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	# L2 英雄数据牌：暖白底 + 顶部 3px 鎏金金属条 + 墨蓝投影（替代网页式彩色短横线）
-	var sb_k: StyleBoxFlat = ThemeFactory.make_box(Color("#FFFCF5") if bg == ThemeFactory.COL_SURFACE else bg, ThemeFactory.COL_CARD_BORDER, 10, 1, 14, 10, 4)
-	sb_k.border_width_top = 3
-	sb_k.border_color = ThemeFactory.COL_CARD_BORDER
-	sb_k.shadow_color = Color(0.07, 0.11, 0.20, 0.10)
+	# DESIGN.md 英雄数据牌：象牙暖白底 + 1px 暖石细边 + 暖炭微阴影 + 3x13 语义竖标
+	var sb_k: StyleBoxFlat = ThemeFactory.make_box(Color("#FFFDF8") if bg == ThemeFactory.COL_SURFACE else bg, ThemeFactory.COL_CARD_BORDER, 10, 1, 14, 10, 3)
+	sb_k.shadow_color = Color(0.14, 0.12, 0.09, 0.09)
 	pc.add_theme_stylebox_override("panel", sb_k)
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 3)
+	vb.add_theme_constant_override("separation", 4)
 	pc.add_child(vb)
 	var bar_hb: HBoxContainer = HBoxContainer.new()
 	bar_hb.add_theme_constant_override("separation", 6)
 	vb.add_child(bar_hb)
+	var val_col: Color = accent if (accent.s > 0.25 and button_safe_value_hue(accent)) else ThemeFactory.COL_BRAND_NAVY
 	var dot: ColorRect = ColorRect.new()
-	dot.color = ThemeFactory.COL_GOLD
-	dot.custom_minimum_size = Vector2(4, 12)
+	dot.color = val_col if val_col != ThemeFactory.COL_BRAND_NAVY else ThemeFactory.COL_GOLD
+	dot.custom_minimum_size = Vector2(3, 13)
 	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar_hb.add_child(dot)
 	bar_hb.add_child(make_label(title, 12, ThemeFactory.COL_MUTED, true))
-	var val_col: Color = accent if (accent.s > 0.25 and button_safe_value_hue(accent)) else ThemeFactory.COL_BRAND_NAVY
-	vb.add_child(make_label(value, 19, val_col, true))
+	vb.add_child(make_label(value, 20, val_col, true))
 	return pc
 
 
@@ -194,7 +193,7 @@ static func make_section_header(title: String, subtitle: String = "") -> VBoxCon
 	vb.add_child(th)
 	var mark: ColorRect = ColorRect.new()
 	mark.color = ThemeFactory.COL_GOLD
-	mark.custom_minimum_size = Vector2(4, 16)
+	mark.custom_minimum_size = Vector2(3, 16)
 	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	th.add_child(mark)
 	th.add_child(make_label(title, 16, ThemeFactory.COL_BRAND_NAVY, true))
@@ -226,26 +225,26 @@ static func make_stat_bar(label_text: String, val: int, max_val: int, bar_col: C
 
 
 static func make_card(accent_left: Color = Color(0, 0, 0, 0), bg: Color = ThemeFactory.COL_SURFACE) -> PanelContainer:
-	# L1 内容卡：暖羊皮纸底 + 1px 暖灰描边 + 墨蓝投影；语义强调改为顶部 2px 金属条（弃用后台模板式彩色左边框）
+	# DESIGN.md 内容卡：象牙纸底 + 1px 暖石细边 + 暖炭橄榄微投影 + 贴合 10px 圆角内收的 2px 顶部语义金属条
 	var pc: PanelContainer = PanelContainer.new()
 	var sb: StyleBoxFlat = ThemeFactory.make_box(bg, ThemeFactory.COL_CARD_BORDER, 10, 1, 15, 11, 4)
-	sb.shadow_color = Color(0.07, 0.11, 0.20, 0.08)
+	sb.shadow_color = Color(0.14, 0.12, 0.09, 0.08)
 	if accent_left.a > 0.01:
 		var role: String = ThemeFactory.button_role_for(accent_left)
 		var strip_c: Color = ThemeFactory.COL_GOLD
 		if role == "danger":
 			strip_c = ThemeFactory.COL_BRAND_CINNABAR
 		elif role == "positive":
-			strip_c = ThemeFactory.COL_GREEN_DARK
+			strip_c = ThemeFactory.COL_PRIMARY
 		elif accent_left.s < 0.22:
 			strip_c = ThemeFactory.COL_CARD_BORDER
-		sb.border_width_top = 2
+		sb.border_width_top = 1
 		sb.border_color = ThemeFactory.COL_CARD_BORDER
-		sb.shadow_size = 5
-		sb.shadow_color = Color(0.07, 0.11, 0.20, 0.10)
+		sb.shadow_size = 4
+		sb.shadow_color = Color(0.14, 0.12, 0.09, 0.09)
 		pc.add_theme_stylebox_override("panel", sb)
 		pc.draw.connect(func() -> void:
-			pc.draw_rect(Rect2(Vector2(6.0, 0.0), Vector2(maxf(0.0, pc.size.x - 12.0), 2.0)), strip_c)
+			pc.draw_rect(Rect2(Vector2(10.0, 0.0), Vector2(maxf(0.0, pc.size.x - 20.0), 2.0)), strip_c)
 		)
 		return pc
 	pc.add_theme_stylebox_override("panel", sb)
@@ -387,6 +386,13 @@ class CashflowChart extends Control:
 
 			draw_rect(Rect2(cx - bar_w - 2.0, rev_y, bar_w, maxf(2.0, zero_y - rev_y)), ThemeFactory.COL_GREEN, true)
 			draw_rect(Rect2(cx + 2.0, exp_y, bar_w, maxf(2.0, zero_y - exp_y)), Color("#D9A396"), true)
+			if n <= 6:
+				var rev_i: int = int(rec.get("revenue", 0))
+				if rev_i > 0:
+					var rev_s: String = ThemeFactory.fmt_compact_money(rev_i)
+					var rw_s: float = font.get_string_size(rev_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
+					var lbl_y: float = maxf(pad_t + 9.0, minf(rev_y, net_y) - 8.0)
+					draw_string(font, Vector2(cx - bar_w * 0.5 - 3.0 - rw_s * 0.5, lbl_y), rev_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ThemeFactory.COL_GREEN_DARK)
 			line_pts.append(Vector2(cx, net_y))
 			line_neg.append(net_v < 0.0)
 
@@ -474,15 +480,15 @@ class SpecRadarChart extends Control:
 			target_w = targets
 		if player.size() >= 3:
 			player_w = player
-		_bg_box = ThemeFactory.make_box(Color("#0F1A2E"), ThemeFactory.COL_HUD_GOLD_BORDER, 11, 1, 0, 0)
+		_bg_box = ThemeFactory.make_box(Color("#1C2421"), ThemeFactory.COL_HUD_GOLD_BORDER, 11, 1, 0, 0)
 		custom_minimum_size = Vector2(184, 108)
 
 	func _draw() -> void:
 		var bold_f: Font = ThemeFactory.get_bold_font()
 		var cjk_f: Font = ThemeFactory.get_cjk_font()
 		draw_style_box(_bg_box, Rect2(Vector2.ZERO, size))
-		var ctr: Vector2 = Vector2(size.x * 0.5, size.y * 0.54)
-		var rad: float = minf(size.x * 0.28, size.y * 0.34)
+		var ctr: Vector2 = Vector2(size.x * 0.5, size.y * 0.47)
+		var rad: float = minf(size.x * 0.25, size.y * 0.30)
 		var angs: Array = [-PI * 0.5, PI * 0.1667, PI * 0.8333]
 
 		# 同心网格三角
@@ -508,28 +514,28 @@ class SpecRadarChart extends Control:
 		for i in range(3):
 			draw_dashed_line(tpts[i], tpts[(i + 1) % 3], ThemeFactory.COL_GOLD_LIGHT, 1.6, 4.0)
 
-		# 玩家当前投入（科技蓝实心三角 + 节点）
-		draw_colored_polygon(ppts, Color(0.50, 0.65, 0.85, 0.30))
+		# 玩家当前投入（翠玉鼠尾草实心三角 + 节点，与炭橄榄底色高度协调）
+		draw_colored_polygon(ppts, Color(0.36, 0.80, 0.62, 0.28))
 		var pclosed: PackedVector2Array = PackedVector2Array(ppts)
 		pclosed.append(ppts[0])
-		draw_polyline(pclosed, Color("#8FB2E0"), 2.2, true)
+		draw_polyline(pclosed, Color("#62D4A6"), 2.2, true)
 		for pt in ppts:
-			draw_circle(pt, 3.4, Color("#8FB2E0"))
-			draw_circle(pt, 1.5, Color.WHITE)
+			draw_circle(pt, 3.4, Color("#62D4A6"))
+			draw_circle(pt, 1.5, Color("#FFFDF7"))
 
 		# 顶点轴标签与底部左右分置图例（绝不与顶标签碰撞）
 		var l_top: String = String(dim_names[0]).left(4)
 		var l_br: String = String(dim_names[1]).left(4)
 		var l_bl: String = String(dim_names[2]).left(4)
 		var w0: float = bold_f.get_string_size(l_top, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-		draw_string(bold_f, Vector2(ctr.x - w0 * 0.5, ctr.y - rad - 5.0), l_top, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#F8FAFC"))
-		draw_string(bold_f, Vector2(ctr.x + rad * 0.58, ctr.y + rad * 0.70), l_br, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#CBD5E1"))
+		draw_string(bold_f, Vector2(ctr.x - w0 * 0.5, ctr.y - rad - 5.0), l_top, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#F6F3EB"))
+		draw_string(bold_f, Vector2(ctr.x + rad * 0.58, ctr.y + rad * 0.70), l_br, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#D6DBD7"))
 		var w2: float = bold_f.get_string_size(l_bl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-		draw_string(bold_f, Vector2(ctr.x - rad * 0.58 - w2, ctr.y + rad * 0.70), l_bl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#CBD5E1"))
-		draw_string(cjk_f, Vector2(8, size.y - 6), "蓝:投入", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#8FB2E0"))
+		draw_string(bold_f, Vector2(ctr.x - rad * 0.58 - w2, ctr.y + rad * 0.70), l_bl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#D6DBD7"))
+		draw_string(bold_f, Vector2(8, size.y - 6), "绿:投入", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#7EE3B8"))
 		var lg_r: String = "金虚:市场"
-		var lg_rw: float = cjk_f.get_string_size(lg_r, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
-		draw_string(cjk_f, Vector2(size.x - lg_rw - 8, size.y - 6), lg_r, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ThemeFactory.COL_GOLD_LIGHT)
+		var lg_rw: float = bold_f.get_string_size(lg_r, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
+		draw_string(bold_f, Vector2(size.x - lg_rw - 8, size.y - 6), lg_r, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#F3D084"))
 
 
 # 友商外交关系阶梯光谱条（敌对 -60 ← 中立 0 → 战略盟友 +40）
@@ -613,7 +619,7 @@ static func attach_hud_badge_dot(btn: Button, dot_col: Color = Color("#EF4444"))
 	dot.offset_top = 2.0
 	dot.offset_right = -1.0
 	dot.offset_bottom = 11.0
-	dot.add_theme_stylebox_override("panel", ThemeFactory.make_box(dot_col, Color("#0F1A2E"), 6, 1, 0, 0, 2))
+	dot.add_theme_stylebox_override("panel", ThemeFactory.make_box(dot_col, Color("#1A221F"), 6, 1, 0, 0, 2))
 	dot.visible = false
 	btn.add_child(dot)
 	return dot
@@ -686,10 +692,10 @@ class BlueprintPreviewStage extends Control:
 		zone_col = p_zcol
 		star_text = p_stars
 		is_vacant_unbuilt = p_vac
-		var base_bg: Color = Color("#E8F5EC") if is_vacant_unbuilt else Color("#E9F2FB")
-		_bg_sb = ThemeFactory.make_box(base_bg, Color("#CBD9EA") if not is_vacant_unbuilt else Color("#B8DFC6"), 12, 1, 0, 0)
-		_badge_l_sb = ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.88), zone_col, 9, 1, 0, 0)
-		_badge_r_sb = ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.88), ThemeFactory.COL_GOLD, 9, 1, 0, 0)
+		var base_bg: Color = Color("#EAEFE6") if is_vacant_unbuilt else Color("#EFEBE0")
+		_bg_sb = ThemeFactory.make_box(base_bg, Color("#CFC7B6") if not is_vacant_unbuilt else Color("#B8CEBE"), 12, 1, 0, 0)
+		_badge_l_sb = ThemeFactory.make_box(Color(0.102, 0.125, 0.118, 0.90), zone_col, 8, 1, 0, 0)
+		_badge_r_sb = ThemeFactory.make_box(Color(0.102, 0.125, 0.118, 0.90), ThemeFactory.COL_GOLD_LIGHT, 8, 1, 0, 0)
 		custom_minimum_size = Vector2(0, 126)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
@@ -697,8 +703,8 @@ class BlueprintPreviewStage extends Control:
 		var bold_f: Font = ThemeFactory.get_bold_font()
 		var rect: Rect2 = Rect2(Vector2.ZERO, size)
 		draw_style_box(_bg_sb, rect)
-		# 精致建筑蓝图坐标网格底纹
-		var grid_col: Color = Color(0.18, 0.42, 0.34, 0.10) if is_vacant_unbuilt else Color(0.18, 0.36, 0.62, 0.09)
+		# 暖石建筑图集坐标网格底纹
+		var grid_col: Color = Color(0.22, 0.39, 0.32, 0.10) if is_vacant_unbuilt else Color(0.42, 0.36, 0.25, 0.10)
 		var step: float = 20.0
 		var gx: float = step
 		while gx < size.x - 4.0:
@@ -746,9 +752,9 @@ class FactoryCapacityBar extends Control:
 	func _init(p_used: int, p_total: int) -> void:
 		used_units = maxi(0, p_used)
 		total_units = maxi(1, p_total)
-		_track_sb = ThemeFactory.make_box(Color("#E6EFEF"), Color("#B8D6D4"), 8, 1, 0, 0)
+		_track_sb = ThemeFactory.make_box(Color("#EAE5D8"), Color("#CFC8B8"), 8, 1, 0, 0)
 		_used_sb = ThemeFactory.make_box(ThemeFactory.COL_TEAL, Color(0, 0, 0, 0), 7, 0, 0, 0)
-		_prev_sb = ThemeFactory.make_box(Color(0.96, 0.62, 0.04, 0.58), Color(0.85, 0.47, 0.02, 0.9), 7, 1, 0, 0)
+		_prev_sb = ThemeFactory.make_box(Color(0.84, 0.62, 0.22, 0.52), Color(0.72, 0.49, 0.14, 0.90), 7, 1, 0, 0)
 		custom_minimum_size = Vector2(0, 26)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
@@ -783,5 +789,5 @@ class FactoryCapacityBar extends Control:
 		else:
 			txt = "已排产 %d / %d 台（利用率 %d%%）· 剩余空闲 %d 台" % [used_units, total_units, int(round(float(used_units) * 100.0 / float(total_units))), free_u]
 		var tw: float = bold_f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-		var tcol: Color = Color.WHITE if (used_w > size.x * 0.56) else Color("#115E59")
+		var tcol: Color = Color.WHITE if (used_w > size.x * 0.56) else Color("#274C3E")
 		draw_string(bold_f, Vector2((size.x - tw) * 0.5, size.y * 0.5 + 4.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, tcol)

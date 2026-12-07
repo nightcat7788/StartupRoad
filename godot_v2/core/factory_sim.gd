@@ -13,7 +13,7 @@ const OEM_TEMPLATES_80S: Array = [
 const OEM_TEMPLATES_90S: Array = [
 	{"name": "SVGA 加速显卡板卡代工", "cat": 9, "units": 200, "fee": 135},
 	{"name": "4X/8X 光驱整机装配线", "cat": 13, "units": 220, "fee": 120},
-	{"name": "奔腾兼容机机箱主板集成", "cat": 15, "units": 240, "fee": 150},
+	{"name": "586 兼容机机箱主板集成", "cat": 15, "units": 240, "fee": 150},
 	{"name": "高速通讯 Modem 调制器代工", "cat": 12, "units": 180, "fee": 140},
 ]
 
@@ -83,7 +83,7 @@ static func spawn_monthly_oem_contracts(state: GameState, _data: DataLoader, rng
 			"gross_total": gross_total,
 			"material_cost": mat_cost,
 			"total_profit": profit,
-			"rep_gain": 2 if units >= 220 else 1,
+			"rep_gain": 1,
 		})
 		state.next_oem_id += 1
 
@@ -104,16 +104,19 @@ static func accept_oem_contract(state: GameState, contract_id: int) -> Dictionar
 		if avail < units:
 			return {"ok": false, "msg": "本月工厂空闲产能不足（需 %d / 仅剩 %d 台），请扩建工厂或下月再接！" % [units, avail]}
 		var profit: int = int(c.get("total_profit", 0))
-		var rep_g: int = int(c.get("rep_gain", 1))
+		# 每月通过 OEM 代工最多累积 +1 声望（首单生效），避免单月接 3 单高速刷满声望
+		var rep_g: int = int(c.get("rep_gain", 1)) if state.factory_used_this_month == 0 else 0
 		state.factory_used_this_month += units
 		state.cash += profit
 		state.total_revenue += profit
 		state.total_oem_profit += profit
-		state.reputation = mini(100, state.reputation + rep_g)
+		if rep_g > 0:
+			state.reputation = mini(100, state.reputation + rep_g)
 		state.oem_contracts.remove_at(i)
+		var rep_txt: String = "，声望 +%d" % rep_g if rep_g > 0 else ""
 		return {
 			"ok": true,
-			"msg": "工厂圆满完成 %s【%s】×%d 代工，净赚加工费 ¥%d，声望 +%d！" % [String(c["client_name"]), String(c["item_name"]), units, profit, rep_g],
+			"msg": "工厂圆满完成 %s【%s】×%d 代工，净赚加工费 ¥%d%s！" % [String(c["client_name"]), String(c["item_name"]), units, profit, rep_txt],
 			"profit": profit,
 		}
 	return {"ok": false, "msg": "该代工委托已被其他厂商接走。"}

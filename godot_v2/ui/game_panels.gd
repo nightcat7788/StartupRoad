@@ -31,10 +31,12 @@ var _modal_icon: TextureRect = null
 var _modal_title: Label = null
 var _modal_sub: Label = null
 var _close_btn: Button = null
+var _modal_scroll: ScrollContainer = null
 var _modal_body: VBoxContainer = null
 var _modal_fade_overlay: TextureRect = null
 
 var _drawer_card: PanelContainer = null
+var _drawer_scroll: ScrollContainer = null
 var _drawer_body: VBoxContainer = null
 
 var _current_panel: String = ""
@@ -46,6 +48,7 @@ var _hof_tab: int = 0
 var _rd_selected_cat: int = 0
 var _rd_tab: int = 0
 var _rd_budget_tier: int = 1
+var _rd_route: int = 1
 var _rd_focus: Array = [3, 3, 4]
 var _rd_name_edit: LineEdit = null
 var _rd_name_draft: String = ""
@@ -124,8 +127,13 @@ func _ready() -> void:
 
 	_backdrop = ColorRect.new()
 	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_backdrop.color = Color(0.04, 0.07, 0.13, 0.62)
+	_backdrop.color = Color(0.05, 0.07, 0.06, 0.56)
 	_backdrop.gui_input.connect(_on_backdrop_input)
+	# 磨砂玻璃底层：独立材质实例（抽屉模式会把模糊关掉，不能与别的节点共享）
+	if ResourceLoader.exists("res://assets/shaders/frosted_backdrop.gdshader"):
+		var bd_mat: ShaderMaterial = ShaderMaterial.new()
+		bd_mat.shader = load("res://assets/shaders/frosted_backdrop.gdshader")
+		_backdrop.material = bd_mat
 	add_child(_backdrop)
 
 	# 居中大模态窗口
@@ -136,7 +144,8 @@ func _ready() -> void:
 
 	_modal_card = PanelContainer.new()
 	_modal_card.custom_minimum_size = Vector2(1020, 620)
-	_modal_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_MODAL_CANVAS, ThemeFactory.COL_BORDER, 18, 1, 0, 0, 26))
+	_modal_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_MODAL_CANVAS, ThemeFactory.COL_BORDER, 14, 1, 0, 0, 26))
+	_modal_card.material = ThemeFactory.get_ui_shader_material("parchment_grain")
 	_modal_center.add_child(_modal_card)
 
 	var rv: VBoxContainer = VBoxContainer.new()
@@ -209,32 +218,36 @@ func _ready() -> void:
 	var scroll_wrap: Control = Control.new()
 	scroll_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll_wrap.clip_contents = true
 	body_margin.add_child(scroll_wrap)
 
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	scroll_wrap.add_child(scroll)
+	_modal_scroll = scroll
 
 	_modal_body = VBoxContainer.new()
 	_modal_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_modal_body.add_theme_constant_override("separation", 11)
 	scroll.add_child(_modal_body)
 
-	# 列表底缘柔和渐隐遮罩（消除长列表最后一张卡片生硬腰斩感）
-	_modal_fade_overlay = UiWidgets.make_scroll_fade_overlay(ThemeFactory.COL_MODAL_CANVAS, 30.0)
+	# 列表底缘极轻渐隐遮罩（高度收窄至 14px，绝不压淡最底一行文字）
+	_modal_fade_overlay = UiWidgets.make_scroll_fade_overlay(ThemeFactory.COL_MODAL_CANVAS, 14.0)
 	scroll_wrap.add_child(_modal_fade_overlay)
 
-	# 右侧滑出式地标写字楼详情抽屉（暖白建筑底色 + 深色顶帽，不遮挡左侧中关村沙盘）
+	# 右侧滑出式地标写字楼详情抽屉（暖白建筑底色 + 炭绿暖金顶帽，与全屏 PC 浮岛 HUD 同一视觉体系）
 	_drawer_card = PanelContainer.new()
 	_drawer_card.visible = false
-	_drawer_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_MODAL_CANVAS, ThemeFactory.COL_HUD_BORDER, 18, 1, 16, 14, 22))
+	_drawer_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_MODAL_CANVAS, ThemeFactory.COL_BORDER, 14, 1, 16, 14, 22))
+	_drawer_card.material = ThemeFactory.get_ui_shader_material("parchment_grain")
 	add_child(_drawer_card)
 
 	var d_scroll: ScrollContainer = ScrollContainer.new()
 	d_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	d_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	d_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_drawer_card.add_child(d_scroll)
+	_drawer_scroll = d_scroll
 
 	_drawer_body = VBoxContainer.new()
 	_drawer_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -283,6 +296,7 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	_rd_selected_cat = 0
 	_rd_tab = 0
 	_rd_budget_tier = 1
+	_rd_route = 1
 	_rd_focus = [4, 3, 3]
 	_rd_name_draft = ""
 	_rd_lead_id = -1
@@ -330,9 +344,19 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 		_close_btn.visible = not is_mandatory_panel()
 	_sync_overlay_geometry()
 	var is_drawer: bool = (panel_id == "landmark")
-	_backdrop.color = Color(0.04, 0.07, 0.13, 0.18 if is_drawer else 0.64)
+	_backdrop.color = Color(0.05, 0.07, 0.06, 0.18 if is_drawer else 0.56)
+	if _backdrop.material is ShaderMaterial:
+		var bd_m: ShaderMaterial = _backdrop.material as ShaderMaterial
+		# 抽屉模式要继续看清左侧地图：关掉模糊与暗角，只留淡罩色
+		bd_m.set_shader_parameter("blur_px", 0.0 if is_drawer else 6.5)
+		bd_m.set_shader_parameter("vignette", 0.0 if is_drawer else 0.5)
+		bd_m.set_shader_parameter("desaturate", 0.0 if is_drawer else 0.28)
 	_modal_center.visible = not is_drawer
 	_drawer_card.visible = is_drawer
+	if _modal_scroll != null:
+		_modal_scroll.scroll_vertical = 0
+	if _drawer_scroll != null:
+		_drawer_scroll.scroll_vertical = 0
 	refresh()
 	if is_drawer:
 		var target_x: float = _drawer_card.position.x
@@ -343,6 +367,8 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 		tw.tween_property(_drawer_card, "modulate:a", 1.0, 0.16)
 	else:
 		UiWidgets.animate_fade_in(_modal_card)
+		if _close_btn != null and _close_btn.visible:
+			_close_btn.call_deferred("grab_focus")
 
 
 func close_panel(force: bool = false) -> void:
@@ -484,7 +510,7 @@ func refresh() -> void:
 			_set_modal_header("研发中心 · 20 品类三维权重立项工坊", "自研产品依托研发中心并行槽位与团队实力 · 租建独立研发中心可扩充至 4 条并行研发线", "research")
 			_render_research_panel()
 		"factory":
-			_set_modal_header("生产工厂 · 硬件制造基地与 OEM 代工中心", "自有工厂可大幅降低硬件制造成本（-15%~-28%），并承接中关村硬件代工（OEM）订单创收", "factory")
+			_set_modal_header("生产工厂 · 硬件制造基地与 OEM 代工中心", "自有工厂可大幅降低硬件制造成本（直降 15%~36%），并承接中关村硬件代工（OEM）订单创收", "factory")
 			V2Panels.render_factory(
 				_modal_body, state, data,
 				func(res: Dictionary, sk: String) -> void: _notify(res, sk),
@@ -612,16 +638,16 @@ func _set_modal_header(title: String, sub: String, icon_name: String) -> void:
 		hdr_bg = Color("#4A1416")
 		canvas_bg = ThemeFactory.COL_NEWSPRINT
 
-	var card_sb: StyleBoxFlat = ThemeFactory.make_box(canvas_bg, Color(0.79, 0.59, 0.23, 0.70), 16, 1, 0, 0, 30)
-	card_sb.shadow_color = Color(0.04, 0.08, 0.14, 0.45)
-	card_sb.shadow_offset = Vector2(0, 14)
+	var card_sb: StyleBoxFlat = ThemeFactory.make_box(canvas_bg, Color(0.75, 0.58, 0.28, 0.62), 14, 1, 0, 0, 28)
+	card_sb.shadow_color = Color(0.08, 0.07, 0.05, 0.44)
+	card_sb.shadow_offset = Vector2(0, 12)
 	_modal_card.add_theme_stylebox_override("panel", card_sb)
 	var hsb: StyleBoxFlat = StyleBoxFlat.new()
 	hsb.bg_color = hdr_bg
 	hsb.border_color = hdr_acc
-	hsb.border_width_bottom = 3
-	hsb.corner_radius_top_left = 15
-	hsb.corner_radius_top_right = 15
+	hsb.border_width_bottom = 2
+	hsb.corner_radius_top_left = 13
+	hsb.corner_radius_top_right = 13
 	hsb.corner_radius_bottom_left = 0
 	hsb.corner_radius_bottom_right = 0
 	hsb.content_margin_left = 22
@@ -632,7 +658,7 @@ func _set_modal_header(title: String, sub: String, icon_name: String) -> void:
 	_modal_title.add_theme_color_override("font_color", Color("#F6EEDC"))
 	_modal_sub.add_theme_font_size_override("font_size", 13)
 	_modal_sub.add_theme_color_override("font_color", Color("#D9C79E"))
-	_modal_icon_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.79, 0.59, 0.23, 0.16), Color(0.79, 0.59, 0.23, 0.60), 10, 1, 9, 9))
+	_modal_icon_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.79, 0.59, 0.23, 0.16), Color(0.79, 0.59, 0.23, 0.58), 9, 1, 9, 9))
 	_modal_icon.modulate = ThemeFactory.COL_BRAND_GOLD_HI
 	if _modal_fade_overlay != null:
 		var gtex_f: GradientTexture2D = _modal_fade_overlay.texture as GradientTexture2D
@@ -656,8 +682,8 @@ func _render_landmark_drawer(lm_id: int) -> void:
 	var zlabel: String = String(lm.get("zone_label", EstateSim.ZONE_LABELS.get(ztype, "综合商办写字楼")))
 
 	var cap: PanelContainer = PanelContainer.new()
-	var cap_acc: Color = Color("#2DD4BF") if ztype == "factory" else ThemeFactory.COL_GOLD
-	var cap_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#111E36"), cap_acc, 13, 1, 14, 11, 4)
+	var cap_acc: Color = Color("#63C2B0") if ztype == "factory" else Color("#DFB462")
+	var cap_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#1C2421"), cap_acc, 10, 1, 14, 11, 4)
 	cap_sb.border_width_bottom = 2
 	cap.add_theme_stylebox_override("panel", cap_sb)
 	_drawer_body.add_child(cap)
@@ -737,7 +763,7 @@ func _render_landmark_drawer(lm_id: int) -> void:
 	dh_d.add_theme_constant_override("separation", 6)
 	dv_d.add_child(dh_d)
 	dh_d.add_child(UiWidgets.make_badge(
-		String(dinfo.get("badge", "📍 片区")),
+		String(dinfo.get("badge", "核心片区")),
 		ThemeFactory.COL_AMBER_HOVER if is_hot_d else ThemeFactory.COL_PRIMARY,
 		Color.WHITE
 	))
@@ -768,6 +794,10 @@ func _render_landmark_drawer(lm_id: int) -> void:
 
 	# 若有 30 家 AI 劲敌入驻该大楼，醒目展示商业竞争情报并提供一键登门拜访掌门入口
 	var rv_site: Dictionary = RivalAiSim.get_rival_site(state, lm_id)
+	# 复刻《千人小镇》杂志编辑风「此刻在这里 · 楼内驻留人物」实况卡片
+	if EstateSim.is_landmark_open(lm, state.year) and not is_vac_unbuilt:
+		_render_landmark_occupants_card(lm_id, site, rv_site)
+
 	if not rv_site.is_empty():
 		var rv_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_RED, ThemeFactory.COL_RED_SOFT)
 		_drawer_body.add_child(rv_card)
@@ -1010,6 +1040,119 @@ func _render_landmark_drawer(lm_id: int) -> void:
 				_drawer_body.add_child(b_sell_s)
 
 
+func _render_landmark_occupants_card(_lm_id: int, site: Dictionary, rv_site: Dictionary) -> void:
+	var occ_card: PanelContainer = PanelContainer.new()
+	occ_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#F7F5EF"), Color("#D5CEC0"), 10, 1, 12, 8))
+	_drawer_body.add_child(occ_card)
+	var ov: VBoxContainer = VBoxContainer.new()
+	ov.add_theme_constant_override("separation", 5)
+	occ_card.add_child(ov)
+
+	var oh: HBoxContainer = HBoxContainer.new()
+	oh.add_theme_constant_override("separation", 6)
+	ov.add_child(oh)
+	var status_txt: String = "招商中"
+	var status_bg: Color = Color("#EAE6DC")
+	var status_fg: Color = Color("#64748B")
+	var people_btns: Array = []
+	var summary_txt: String = "此刻楼内暂无企业入驻，租入或买断即可开启办公。"
+
+	if not site.is_empty() and String(site.get("mode", "")) != "land_only":
+		var role_o: String = String(site.get("role", "hq"))
+		var matching_staff: Array = []
+		for m in state.staff:
+			var rm: String = String(m.get("room", "lab"))
+			if role_o == "hq" or (role_o == "lab" and rm == "lab") or (role_o == "store" and rm == "sales") or (role_o == "factory" and String(m.get("role", "")) == "hardware"):
+				matching_staff.append(m)
+		if matching_staff.is_empty() and not state.staff.is_empty():
+			matching_staff.append(state.staff[0])
+		if role_o == "lab" and not state.active_projects.is_empty():
+			status_txt = "研发攻坚中"
+			status_bg = ThemeFactory.COL_PRIMARY_SOFT
+			status_fg = ThemeFactory.COL_PRIMARY
+			summary_txt = "%d 人此刻在这里 · 正全力攻关【%s】(%d%%)" % [matching_staff.size(), String(state.active_projects[0]["name"]), int(round(float(state.active_projects[0].get("progress", 0.0))))]
+		elif role_o == "store":
+			status_txt = "营业中"
+			status_bg = ThemeFactory.COL_GREEN_SOFT
+			status_fg = ThemeFactory.COL_GREEN_DARK
+			summary_txt = "%d 人此刻在这里 · 卖场迎客中（月吞吐 %d 台）" % [matching_staff.size(), int(site.get("store_capacity", 90))]
+		elif role_o == "factory":
+			status_txt = "量产运转中"
+			status_bg = Color("#CCFBF1")
+			status_fg = ThemeFactory.COL_TEAL
+			summary_txt = "%d 人此刻在这里 · 产线运转中（月产能 %d 台）" % [matching_staff.size(), int(site.get("factory_capacity", 480))]
+		else:
+			status_txt = "总部运转中"
+			status_bg = ThemeFactory.COL_AMBER_SOFT
+			status_fg = ThemeFactory.COL_AMBER_HOVER
+			summary_txt = "%d 位核心团队此刻在这里 · 统筹全公司业务" % matching_staff.size()
+		for pi in range(mini(4, matching_staff.size())):
+			var sm: Dictionary = matching_staff[pi]
+			var tid_o: int = int(sm.get("id", -1))
+			people_btns.append({
+				"label": "%s · %s" % [String(sm.get("name", "")), String(TalentSim.ROOM_LABELS.get(String(sm.get("room", "lab")), "办公")).left(2)],
+				"tip": "点击与 %s 一对一交谈或派发攻坚任务" % String(sm.get("name", "")),
+				"cb": func() -> void: open_panel("staff_chat", tid_o),
+			})
+	elif not rv_site.is_empty():
+		var rv_id: int = int(rv_site.get("rival_id", -1))
+		var rv_nm: String = String(rv_site.get("rival_name", "友商"))
+		var rv_obj: Dictionary = {}
+		for r in state.rivals:
+			if int(r.get("id", -1)) == rv_id:
+				rv_obj = r
+				break
+		var ceo_s: String = NpcEventSim.rival_ceo_name(rv_obj) if not rv_obj.is_empty() else "掌门人"
+		var rv_legends: Array = []
+		for t in data.talents:
+			if bool(t.get("legendary", false)) and int(t.get("appear_year", 1984)) <= state.year and not state.hired_talent_ids.has(str(int(t["id"]))):
+				if String(t.get("employer_name", "")) == rv_nm:
+					rv_legends.append(t)
+		status_txt = "友商办公中"
+		status_bg = ThemeFactory.COL_RED_SOFT
+		status_fg = ThemeFactory.COL_RED_DARK
+		summary_txt = "此刻由 %s 坐镇（共 %d 位知名人物在楼内）" % [ceo_s, 1 + rv_legends.size()]
+		people_btns.append({
+			"label": "%s（掌门）" % ceo_s.split("（")[0],
+			"tip": "登门拜访 %s 掌门谈合作或专利授权" % rv_nm,
+			"cb": func() -> void: open_panel("rival_interact", rv_id),
+		})
+		for li in range(mini(3, rv_legends.size())):
+			var lt: Dictionary = rv_legends[li]
+			people_btns.append({
+				"label": "%s（名将·技%d）" % [String(lt["name"]), int(lt.get("tech_skill", 80))],
+				"tip": "前往【友商名将录】查看并重金挖角 %s" % String(lt["name"]),
+				"cb": func() -> void: open_panel("talent", 2),
+			})
+
+	var title_l: Label = UiWidgets.make_label("此刻在这里", 12, ThemeFactory.COL_TEXT, true)
+	title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	oh.add_child(title_l)
+	oh.add_child(UiWidgets.make_badge(status_txt, status_bg, status_fg))
+
+	var sum_l: Label = UiWidgets.make_label(summary_txt, 11, ThemeFactory.COL_TEXT_SUB)
+	sum_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ov.add_child(sum_l)
+
+	if not people_btns.is_empty():
+		var pflow: HFlowContainer = HFlowContainer.new()
+		pflow.add_theme_constant_override("h_separation", 5)
+		pflow.add_theme_constant_override("v_separation", 4)
+		ov.add_child(pflow)
+		for pb_it in people_btns:
+			var pb: Button = Button.new()
+			pb.text = String(pb_it["label"])
+			pb.tooltip_text = String(pb_it["tip"])
+			pb.custom_minimum_size = Vector2(0, 24)
+			pb.add_theme_font_size_override("font_size", 11)
+			pb.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_SURFACE, ThemeFactory.COL_BORDER, 7, 1, 8, 2, 0))
+			pb.add_theme_stylebox_override("hover", ThemeFactory.make_box(Color("#1C2421"), ThemeFactory.COL_HUD_GOLD_BORDER, 7, 1, 8, 2, 0))
+			pb.add_theme_color_override("font_color", ThemeFactory.COL_TEXT)
+			pb.add_theme_color_override("font_hover_color", Color("#FAF8F3"))
+			pb.pressed.connect(pb_it["cb"])
+			pflow.add_child(pb)
+
+
 func _render_estate_overview() -> void:
 	var open_lms: Array = []
 	var future_lms: Array = []
@@ -1230,7 +1373,12 @@ func _render_research_panel() -> void:
 			_rd_budget_tier = btier
 			sfx_requested.emit("click")
 			refresh(),
-		_start_upgrade_for_product
+		_start_upgrade_for_product,
+		_rd_route,
+		func(ridx: int) -> void:
+			_rd_route = ridx
+			sfx_requested.emit("click")
+			refresh()
 	)
 
 func _adjust_focus(idx: int, delta_v: int) -> void:
@@ -1300,10 +1448,11 @@ func _render_report_panel() -> void:
 			rb.text = String(ro["label"])
 			ThemeFactory.style_accent_button(rb, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_RED)
 			var pv: int = int(ro["amt"])
+			UiWidgets.apply_affordability(rb, state.cash, pv)
 			rb.pressed.connect(func() -> void: _notify(TurnEngine.repay_debt(state, pv)))
 			dhb.add_child(rb)
 
-	_modal_body.add_child(UiWidgets.make_section_header("近 12 个月经营现金流趋势图", "绿色柱 = 月度营收 · 浅红柱 = 固定支出 · 蓝色折线 = 净变动"))
+	_modal_body.add_child(UiWidgets.make_section_header("近 12 个月经营现金流趋势图", "绿色柱 = 月度营收 · 浅红柱 = 固定支出 · 墨绿折线 = 净变动"))
 	if not state.last_turn_breakdown.is_empty():
 		var bd: Dictionary = state.last_turn_breakdown
 		var bd_card: PanelContainer = PanelContainer.new()
@@ -1325,12 +1474,14 @@ func _render_report_panel() -> void:
 			ThemeFactory.fmt_compact_money(int(bd.get("cost_saved", 0))),
 		], 12, ThemeFactory.COL_TEXT, true))
 		var ov_s: String = " · 客流溢出 -%d%%（扩建卖场可释放）" % int(bd.get("overflow_pct", 0)) if int(bd.get("overflow_pct", 0)) > 0 else " · 卖场容量充足"
-		bd_v.add_child(UiWidgets.make_label("生效乘数构成：综合销售倍率 %.2f× · 商圈客流 %.2f× · 店长商务 +%d%% · 展厅设施 +%d%% · 降本 -%d%%%s" % [
+		var ops_d_v: int = int(bd.get("ops_disc_pct", 0))
+		var ops_d_s: String = ("-%d%%" % ops_d_v) if ops_d_v > 0 else "0%"
+		bd_v.add_child(UiWidgets.make_label("生效乘数构成：综合销售倍率 %.2f× · 商圈客流 %.2f× · 店长商务 +%d%% · 展厅设施 +%d%% · 降本 %s%s" % [
 			float(bd.get("sales_mult", 1.0)),
 			float(bd.get("district_mult", 1.0)),
 			int(round(float(bd.get("biz_bonus", 0.0)) * 100.0)),
 			int(round(float(bd.get("fac_sales_bonus", 0.0)) * 100.0)),
-			int(bd.get("ops_disc_pct", 0)),
+			ops_d_s,
 			ov_s,
 		], 11, ThemeFactory.COL_PRIMARY, true))
 	var chart: UiWidgets.CashflowChart = UiWidgets.CashflowChart.new()
@@ -1414,10 +1565,13 @@ func _render_report_panel() -> void:
 			avg_loy_r += int(st_r.get("loyalty", 75))
 		if not state.staff.is_empty():
 			avg_loy_r = int(round(float(avg_loy_r) / float(state.staff.size())))
+		var thr_r: Dictionary = ProgressionSim.annual_award_thresholds(state.year)
+		var score_bar_r: int = int(thr_r["score_bar"])
+		var min_emp_r: int = int(thr_r["min_emp"])
 		var goal_specs: Array = [
-			{"t": "最佳自研科技奖", "req": "自研产品 ≥ 75 分", "cur": "最高 %d/75" % best_own_sc, "ok": best_own_sc >= 75},
-			{"t": "中关村最佳雇主奖", "req": "团队 ≥ 3 人且均忠 ≥ 80", "cur": "%d/3人 · 均忠%d" % [state.staff.size(), avg_loy_r], "ok": state.staff.size() >= 3 and avg_loy_r >= 80},
-			{"t": "商业领航者大奖", "req": "年末净资产冲进全村前 3", "cur": "全村第 %d 名" % my_rank, "ok": my_rank <= 3},
+			{"t": "最佳自研科技奖", "req": "自研产品 ≥ %d 分" % score_bar_r, "cur": "最高 %d/%d" % [best_own_sc, score_bar_r], "ok": best_own_sc >= score_bar_r},
+			{"t": "中关村最佳雇主奖", "req": "团队 ≥ %d 人且均忠 ≥ 80" % min_emp_r, "cur": "%d/%d人 · 均忠%d" % [state.staff.size(), min_emp_r, avg_loy_r], "ok": state.staff.size() >= min_emp_r and avg_loy_r >= 80},
+			{"t": "商业领航者大奖", "req": "年末净资产前 3 或完成 IPO", "cur": "已上市" if state.ipo_completed else "全村第 %d 名" % my_rank, "ok": my_rank <= 3 or state.ipo_completed},
 		]
 		var show_lim: int = 3 - mini(1, state.annual_awards.size())
 		for gi_a in range(mini(show_lim, goal_specs.size())):

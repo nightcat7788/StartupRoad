@@ -195,23 +195,25 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 		rp["total_sold"] = int(rp.get("total_sold", 0)) + m_sales
 		var rv_owner: Dictionary = rival_by_id.get(int(rp.get("rival_id", -1)), {})
 		if not rv_owner.is_empty():
-			var era_s_mult: float = 1.0 + float(maxi(0, state.year - 1984)) * 0.14
-			var margin_rev: int = int(round(float(m_sales * int(rp.get("price", 800))) * 0.36 * era_s_mult))
-			rv_owner["cash"] = mini(650000000, int(rv_owner.get("cash", 200000)) + margin_rev)
+			var era_s_mult: float = 1.0 + float(maxi(0, state.year - 1984)) * 0.10
+			var margin_rev: int = int(round(float(m_sales * int(rp.get("price", 800))) * 0.34 * era_s_mult))
+			rv_owner["cash"] = mini(260000000, int(rv_owner.get("cash", 200000)) + margin_rev)
 		if age <= 44:
 			kept_prods.append(rp)
 	state.rival_products = kept_prods
 
-	# 2. 已成立活跃公司随年代复利成长与风格分化（中后期头部巨头真实形成亿级压迫感）
+	# 2. 已成立活跃公司随年代复利成长（高体量软阻尼至 2.6 亿，保持与玩家实体成长的真实博弈感）
 	var era_m: float = EstateSim.era_economy_mult(state.year)
 	for rv in active_rvs:
 		var cur_c: int = int(rv.get("cash", 200000))
 		var style: String = String(rv.get("style", "稳健型"))
-		var growth_rate: float = 0.0085 if style == "扩张型" else (0.0075 if style == "研发型" else (0.0055 if style == "价格战型" else 0.0065))
-		var compound_gain: int = int(round(float(cur_c) * rng.randf_range(-0.004, growth_rate * 2.1)))
-		var flat_delta: int = int(round(float(rng.randi_range(-10000, 34000)) * era_m))
+		var growth_rate: float = 0.0082 if style == "扩张型" else (0.0072 if style == "研发型" else (0.0052 if style == "价格战型" else 0.0062))
+		var size_damp: float = 1.0 / (1.0 + float(cur_c) / 45000000.0)
+		var eff_rate: float = growth_rate * size_damp
+		var compound_gain: int = int(round(float(cur_c) * rng.randf_range(-0.003, eff_rate * 2.0)))
+		var flat_delta: int = int(round(float(rng.randi_range(-8000, 28000)) * era_m))
 		var delta: int = compound_gain + flat_delta
-		rv["cash"] = clampi(cur_c + delta, 80000, 650000000)
+		rv["cash"] = clampi(cur_c + delta, 80000, 260000000)
 		if delta > int(round(20000.0 * era_m)):
 			rv["reputation"] = mini(99, int(rv.get("reputation", 25)) + 1)
 
@@ -302,7 +304,8 @@ static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: D
 			headline = ttl
 			lead_story = txt
 		elif et == "annual_award" and headline.is_empty():
-			headline = "%d 年度中关村科技峰会颁奖：%s 载誉而归！" % [state.year, state.company_name]
+			var aw_yr: int = int(ev.get("award_year", state.year))
+			headline = "%d 年度中关村科技峰会颁奖：%s 载誉而归！" % [aw_yr, state.company_name]
 			lead_story = txt
 		elif et == "milestone_reached" and headline.is_empty():
 			headline = "商业里程碑：%s" % ttl
@@ -319,13 +322,13 @@ static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: D
 			lead_story = ("%s 主程 %s 接受本报专访表示：“咱们把核心指标全打磨到极致，就是要在中关村靠真功夫说话！”" % [txt, lead_nm]) if not lead_nm.is_empty() else txt
 		elif et == "staff_left":
 			rival_news.append("%s：%s（中关村同行议论纷纷，人才争夺战愈演愈烈）" % [ttl, txt])
-		elif et in ["rival_launch", "rival_site", "rival_news", "landmark_opened", "rival_founded", "talent_arrived"]:
+		elif et in ["rival_launch", "rival_site", "rival_news", "landmark_opened", "rival_founded", "talent_arrived", "rd_breakthrough", "agency_tier_up"]:
 			rival_news.append("%s：%s" % [ttl, txt])
 			if et == "rival_launch" and featured_launch.is_empty():
 				featured_launch = ev
 			elif et == "rival_site" and featured_site.is_empty():
 				featured_site = ev
-		elif et in ["lawsuit_alert", "spy_blocked", "spy_hit", "catalog_unlock", "tender_arrived", "feature_unlocked", "category_unlocked", "stock_ipo"]:
+		elif et in ["lawsuit_alert", "spy_blocked", "spy_hit", "catalog_unlock", "tender_arrived", "feature_unlocked", "category_unlocked", "stock_ipo", "piracy_alert", "rd_hurdle", "own_product_retired"]:
 			court_wire.append("%s · %s" % [ttl, txt])
 
 	# 先计算当月已挂牌股市龙虎榜（1990年12月开市前为空，绝不穿越）
@@ -458,9 +461,50 @@ static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: D
 			stock_board.append(stock_rows[j])
 
 	if rival_news.is_empty():
-		rival_news.append("本月 %d 家活跃中关村同业保持平稳出货，多家头部厂商正加紧筹备下一代软硬件产品。" % active_cnt)
+		var rv_pool: Array = []
+		if state.year >= 2020:
+			rv_pool = [
+				"海淀科学城 %d 家科技企业激战国产算力与大模型应用赛道，万卡集群与端侧 AI 成为资本焦点。" % active_cnt,
+				"本月 %d 家中关村硬科技巨头加快自主芯片与工业软件替代布局，多款旗舰研发进入冲刺期。" % active_cnt,
+				"中关村科创观察：开源生态与私有化政企部署双轨并进，头部厂商研发投入屡创新高。",
+			]
+		elif state.year >= 2010:
+			rv_pool = [
+				"中关村软件园 %d 家活跃企业发力移动互联与企业上云，渠道加速从线下柜台向线上生态迁移。" % active_cnt,
+				"海淀创业大街资本活跃，%d 家同业围绕智能手机供应链与云服务展开新一轮人才争夺战。" % active_cnt,
+				"行业速递：手游、SaaS 与固态存储需求持续放量，多家头部厂商正加紧筹备换代旗舰。",
+			]
+		elif state.year >= 1998:
+			rv_pool = [
+				"宽带与门户浪潮席卷海淀，%d 家中关村科技公司加速布局互联网软件、宽带外设与网游业务。" % active_cnt,
+				"中关村电子卖场进入品牌化与研发转型深水区，%d 家活跃同业紧盯企业 ERP 与多媒体市场。" % active_cnt,
+				"产业观察：图形视窗与千兆网络换机潮持续释放，兼具自主研发与渠道纵深的厂商优势尽显。",
+			]
+		else:
+			rv_pool = [
+				"白颐路电子一条街客流如织，本月 %d 家活跃中关村同业保持平稳出货，多家头部厂商筹备换代新品。" % active_cnt,
+				"海淀高校与院所技术转化提速，汉卡、微机与办公软件成为 %d 家创业企业角逐核心赛道。" % active_cnt,
+				"中关村商情：国企与部委办公自动化采购持续升温，代理走量与自主立项正形成两条分化路线。",
+			]
+		rival_news.append(String(rv_pool[issue_no % rv_pool.size()]))
 	if court_wire.is_empty():
-		court_wire.append("海淀知识产权法庭本月运行平稳，建议高分自研企业及时开启企业法务防火墙。")
+		var cw_pool: Array = []
+		if state.year >= 2015:
+			cw_pool = [
+				"北京知识产权法院通报：芯片架构与开源合规纠纷审理提速，高分自研企业建议常态化开启法务防火墙。",
+				"科创板与监管部门强化商业秘密与数据安全审查，规范化研发文档将成为维权胜诉关键凭证。",
+			]
+		elif state.year >= 1998:
+			cw_pool = [
+				"海淀知识产权法庭加大软件著作权与域名商标保护力度，鼓励自主研发企业积极开展专利授权。",
+				"中关村行业协会发布反恶性挖角自律公约，建议核心研发骨干保持高忠诚度与默契培养。",
+			]
+		else:
+			cw_pool = [
+				"海淀知识产权法庭本月运行平稳，建议高分自研企业及时开启企业法务防火墙防范盗版抄袭。",
+				"海淀工商与科委联合提醒：规范签约代理与自研版权登记，谨防商业间谍渗透核心项目。",
+			]
+		court_wire.append(String(cw_pool[issue_no % cw_pool.size()]))
 
 	var edition: Dictionary = {
 		"issue_no": issue_no,

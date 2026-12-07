@@ -12,7 +12,7 @@ const ACHIEVEMENTS: Array = [
 		"id": "ach_first_million",
 		"title": "百万起步",
 		"desc": "公司净资产首次突破 ¥1,000,000，在中关村站稳脚跟。",
-		"icon": "cash",
+		"icon": "finance",
 	},
 	{
 		"id": "ach_first_own_prod",
@@ -42,13 +42,13 @@ const ACHIEVEMENTS: Array = [
 		"id": "ach_ipo_bell",
 		"title": "敲钟上市",
 		"desc": "带领公司成功登陆科创板完成 IPO 敲钟挂牌。",
-		"icon": "stocks",
+		"icon": "finance",
 	},
 	{
 		"id": "ach_stock_guru",
 		"title": "股海奇才",
 		"desc": "科创股市累计已实现投资收益达到 ¥5,000,000。",
-		"icon": "stocks",
+		"icon": "finance",
 	},
 	{
 		"id": "ach_first_ma",
@@ -96,7 +96,7 @@ const ACHIEVEMENTS: Array = [
 		"id": "ach_billion_empire",
 		"title": "亿级科技帝国",
 		"desc": "公司净资产突破 ¥100,000,000（一亿元大关）。",
-		"icon": "cash",
+		"icon": "finance",
 	},
 	{
 		"id": "ach_legend_collector",

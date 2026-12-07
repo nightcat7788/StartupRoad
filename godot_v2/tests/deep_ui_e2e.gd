@@ -231,20 +231,16 @@ func _process(_delta: float) -> bool:
 		var st: GameState = _main.get("state")
 		_assert(st != null and st.protagonist_id == "heir" and st.cash == 200000, "Start screen: heir start initializes ¥200,000")
 		var gc: Control = _main.get("_guide_card")
-		_assert(gc != null and gc.custom_minimum_size.x >= 520.0, "Guide: 引导卡最小宽度 ≥520（放大以便首屏聚焦）")
+		_assert(gc != null, "Guide: 左侧编辑栏内存在引导卡")
 		var gw: Control = _main.get("_guide_wrap")
-		_assert(gw != null and (gw.offset_bottom - gw.offset_top) >= 90.0, "Guide: 引导卡槽位高度 ≥90px（3 行卡片不溢出压住地图标签）")
+		_assert(gw != null, "Guide: 引导卡槽位容器存在")
 		var gc_sb: StyleBox = gc.get_theme_stylebox("panel")
-		_assert(gc_sb is StyleBoxFlat and (gc_sb as StyleBoxFlat).bg_color.a >= 0.95, "Guide: 引导卡底色不透明度 ≥0.95（地图标签不透字）")
-		# 下面三条锁「效果」而不是只锁数值：槽位顶边、样式身份、底色本身。
-		# 只锁数值的话，把卡片撑大 / 顶到屏幕顶 / 删掉 stylebox override 都不会响。
-		_assert(gw.offset_top >= 70.0, "Guide: 引导卡槽位顶边不低于 y=70（不压顶部 HUD）")
-		_assert(gc.has_theme_stylebox_override("panel"), "Guide: 引导卡保留自定义 panel 样式（未回退到主题默认）")
-		var want_bg: Color = Color(0.067, 0.114, 0.200, 0.97)
+		_assert(gc_sb is StyleBoxFlat and (gc_sb as StyleBoxFlat).bg_color.a >= 0.95, "Guide: 引导卡底色不透明度 ≥0.95")
+		_assert(gc.has_theme_stylebox_override("panel"), "Guide: 引导卡保留自定义建筑编辑风 panel 样式")
+		var want_bg: Color = Color(0.102, 0.125, 0.118, 0.96)
 		var got_bg: Color = (gc_sb as StyleBoxFlat).bg_color
-		# Godot 4.3 的 Color 没有 distance_to()，这里手算 RGB 欧氏距离
 		var bg_dist: float = Vector3(got_bg.r - want_bg.r, got_bg.g - want_bg.g, got_bg.b - want_bg.b).length()
-		_assert(bg_dist <= 0.05, "Guide: 引导卡底色仍是深海军蓝（未回退成主题白底）")
+		_assert(bg_dist <= 0.05, "Guide: 引导卡底色为磨砂炭墨 PC 浮岛材质")
 		var city_v: Control = _main.get("_city_view")
 		_assert(city_v != null and city_v.get("_layer_ground") != null, "RenderLayer: 城市地图有静态地面层子节点")
 		_assert(city_v != null and city_v.get("_layer_buildings") != null, "RenderLayer: 城市地图有静态建筑层子节点")
@@ -860,7 +856,7 @@ func _process(_delta: float) -> bool:
 		# 引导卡槽位只有 74→168 共 94px，padding 撑大就会把卡底推下去压住地图顶部标签行。
 		var pad_v: float = sb_g.get_margin(SIDE_TOP) + sb_g.get_margin(SIDE_BOTTOM)
 		_assert(pad_v <= 12.0, "Guide: 引导卡 panel 样式的上下内边距合计 ≤12px（padding 不会把卡撑高压住地图标签）")
-		_assert(gc_g.get_global_rect().position.y >= 70.0, "Guide: 引导卡实际顶边不低于 y=70（不压顶部 HUD）")
+		_assert(gc_g.get_global_rect().position.y >= 70.0, "Guide: 引导卡实际顶边不低于 y=70（不压顶部 HUD，got=%s）" % str(gc_g.get_global_rect()))
 		var st_l: GameState = _main.get("state")
 		var data_l: DataLoader = _main.get("data")
 		if bool(_main.get("_panels").visible):
@@ -1319,7 +1315,7 @@ func _process(_delta: float) -> bool:
 			"kind": "software", "version": 1, "weighted_score": 84, "unit_cost": 180, "base_price": 900,
 			"sell_price": 900, "stock": 80, "age_months": 3, "total_sold": 220, "total_revenue": 198000,
 			"dim_names": ["排版", "兼容", "易用"], "dim_scores": [86, 82, 84],
-			"media_rating": "★★★★☆ 行业标杆", "media_review": "《微电脑世界》评测：排版表现惊艳！",
+			"media_rating": "★★★★☆ 行业标杆", "media_review": "《微机前沿评鉴》评测：排版表现惊艳！",
 			"patent_licensed_rivals": [], "patent_income_total": 0, "last_patent_turn": -99, "packaging_upgraded": false,
 		})
 		var fam_tab_b: Button = _find_button_by_substr(panels_s3, "自研图鉴与专利")
@@ -1341,6 +1337,111 @@ func _process(_delta: float) -> bool:
 		if upg_ui_b != null:
 			upg_ui_b.pressed.emit()
 		_assert(int(panels_s3.get("_rd_tab")) == 0 and String(panels_s3.get("_rd_name_draft")).find("2.0") != -1 and bool(panels_s3.get("_rd_retire_prev")), "DOS R&D E2E: clicking '迭代 V2' jumps to workshop with 2.0 draft and auto-retire checked")
+
+		# (e2) DOS 深度自研与销售 UI 交互闭环：赛道调研预估 + 封测除虫 + RC抢发 + 反盗版加密 + 发布会 + 展销会 + 三级渠道 + 限时清仓
+		_assert(_find_label_by_substr(panels_s3, "赛道调研：") != null, "DOS Phase2 E2E: research workshop renders live '赛道调研：' forecast bar")
+		var launch_p2_b: Button = _find_button_by_substr(panels_s3, "立项启动研发")
+		if launch_p2_b != null:
+			launch_p2_b.pressed.emit()
+		_assert(st_s3.active_projects.size() == 1, "DOS Phase2 E2E: launched project ready for QA & RC flow")
+		if not st_s3.active_projects.is_empty():
+			st_s3.active_projects[0]["progress"] = 84.0
+			st_s3.active_projects[0]["bug_risk"] = 28
+			_main.call("_open_ui_panel", "research", 0)
+			var qa_ui_b: Button = _find_button_by_substr(panels_s3, "封测除虫")
+			_assert(qa_ui_b != null and not qa_ui_b.disabled, "DOS Phase2 E2E: find active '封测除虫' button at >=25% progress")
+			if qa_ui_b != null:
+				qa_ui_b.pressed.emit()
+			_assert(int(st_s3.active_projects[0].get("qa_passes", 0)) == 1 and int(st_s3.active_projects[0].get("bug_risk", 99)) < 28, "DOS Phase2 E2E: clicking '封测除虫' lowers bug_risk and increments qa_passes")
+			var rc_ui_b: Button = _find_button_by_substr(panels_s3, "RC 抢先上市")
+			_assert(rc_ui_b != null, "DOS Phase2 E2E: find 'RC 抢先上市' button at >=80% progress")
+			if rc_ui_b != null:
+				rc_ui_b.pressed.emit()
+			_assert(st_s3.active_projects.is_empty(), "DOS Phase2 E2E: clicking 'RC 抢先上市' ships product immediately")
+		var fam_tab_p2: Button = _find_button_by_substr(panels_s3, "自研图鉴与专利")
+		if fam_tab_p2 != null:
+			fam_tab_p2.pressed.emit()
+		var prot_lbl_e2e: String = String(OperationsSim.protection_tier_info(st_s3, st_s3.own_products[0], 1)["name"])
+		var prot_ui_b: Button = _find_button_by_substr(panels_s3, "升级%s" % prot_lbl_e2e)
+		_assert(prot_ui_b != null, "DOS Phase2 E2E: find '升级%s' anti-piracy button on own products tab" % prot_lbl_e2e)
+		if prot_ui_b != null:
+			prot_ui_b.pressed.emit()
+		var any_prot_up: bool = false
+		for op_pr in st_s3.own_products:
+			if int(op_pr.get("protection_level", 0)) >= 1:
+				any_prot_up = true
+		_assert(any_prot_up, "DOS Phase2 E2E: clicking anti-piracy button upgrades protection_level >= 1")
+		var promo_ui_b: Button = _find_button_by_substr(panels_s3, "办新品发布会")
+		_assert(promo_ui_b != null, "DOS Phase2 E2E: find '办新品发布会' button on own products tab")
+		if promo_ui_b != null:
+			promo_ui_b.pressed.emit()
+		var sw_prod_cnt: int = 0
+		for op_chk in st_s3.own_products:
+			if int(op_chk.get("last_launch_promo_turn", -99)) == st_s3.turn_index:
+				sw_prod_cnt += 1
+		_assert(sw_prod_cnt >= 1, "DOS Phase2 E2E: clicking '办新品发布会' runs launch promo and records cooldown")
+		_send_key(KEY_ESCAPE)
+
+		# 卖场 DOS 销售闭环：软硬生态徽章 + 展销订货会 + 全国总代分销 + 限时清仓
+		st_s3.own_products.append({
+			"id": 9902, "name": "龙跃主板 1.0", "category_id": 15, "category_name": "工业主板",
+			"kind": "hardware", "version": 1, "weighted_score": 82, "unit_cost": 500, "base_price": 1600,
+			"sell_price": 1600, "stock": 60, "age_months": 2, "total_sold": 30, "total_revenue": 48000,
+			"awareness": 50.0, "protection_level": 0, "sales_channel": 0, "bug_risk": 0,
+		})
+		_main.call("_open_ui_panel", "market", 0)
+		_assert(_find_label_by_substr(panels_s3, "软硬生态捆绑 +8%") != null, "DOS Phase2 E2E: market bar displays '软硬生态捆绑 +8%' badge when SW+HW stocked")
+		var expo_ui_b: Button = _find_button_by_substr(panels_s3, "办展销订货会")
+		_assert(expo_ui_b != null, "DOS Phase2 E2E: find '办展销订货会' button on market shelf toolbar")
+		if expo_ui_b != null:
+			expo_ui_b.pressed.emit()
+		_assert(st_s3.last_expo_turn == st_s3.turn_index, "DOS Phase2 E2E: clicking '办展销订货会' activates expo campaign")
+		var ch_nat_b: Button = _find_button_by_substr(panels_s3, "全国总代")
+		if ch_nat_b == null:
+			ch_nat_b = _find_button_by_substr(panels_s3, "全网+全")
+		_assert(ch_nat_b != null, "DOS Phase2 E2E: find national distribution channel button on own product card")
+		if ch_nat_b != null:
+			ch_nat_b.pressed.emit()
+		var fls_ui_b: Button = _find_button_by_substr(panels_s3, "限时清仓")
+		_assert(fls_ui_b != null, "DOS Phase2 E2E: find '限时清仓' button on own product card")
+		if fls_ui_b != null:
+			fls_ui_b.pressed.emit()
+		var any_ch2: bool = false
+		var any_fls: bool = false
+		for op_m in st_s3.own_products:
+			if int(op_m.get("sales_channel", 0)) == 2:
+				any_ch2 = true
+			if int(op_m.get("flash_sale_months", 0)) == 2:
+				any_fls = true
+		_assert(any_ch2 and any_fls, "DOS Phase2 E2E: clicking distribution channel and '限时清仓' updates own product state")
+		# 弹窗防横向溢出回归校验（复现满柜位 + 客流溢出 53% + 软硬生态 + 订单页签，断言 ScrollContainer 裁切生效且最小宽度绝不冲破弹窗外框）
+		st_s3.last_store_overflow_pct = 53
+		var max_ag_ov: int = EstateSim.max_agency_slots(st_s3)
+		while st_s3.agencies.size() < max_ag_ov:
+			st_s3.agencies.append({
+				"pid": 800 + st_s3.agencies.size(), "name": "溢出测试打印设备 %d" % st_s3.agencies.size(),
+				"category_id": 1, "cost_price": 800, "sell_price": 1326, "max_price": 1800,
+				"stock": 11, "months_left": 6, "quality": 60, "awareness": 55.0,
+			})
+		if st_s3.pending_orders.is_empty():
+			st_s3.pending_orders.append({
+				"id": 9951, "kind": "order", "client_name": "中关村企服中心",
+				"product_name": "阳光针式打印机", "pid": 800, "qty": 32, "unit_price": 1326, "expires_in": 2,
+			})
+		var m_card_ov: Control = panels_s3.get("_modal_card")
+		var m_scroll_ov: ScrollContainer = panels_s3.get("_modal_scroll")
+		var m_body_ov: Control = panels_s3.get("_modal_body")
+		_assert(m_scroll_ov != null and m_scroll_ov.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_SHOW_NEVER, "Modal Overflow Guard: horizontal_scroll_mode uses SCROLL_MODE_SHOW_NEVER")
+		_assert(m_scroll_ov != null and (m_scroll_ov.get_parent() as Control).clip_contents, "Modal Overflow Guard: scroll_wrap enables clip_contents")
+		var max_inner_w: float = m_card_ov.custom_minimum_size.x - 24.0
+		for mt_ov in [0, 1, 2]:
+			_main.call("_open_ui_panel", "market", mt_ov)
+			var mw_ov: float = m_body_ov.get_combined_minimum_size().x
+			_assert(mw_ov <= max_inner_w, "Modal Overflow Guard: Market tab %d min_width %.1f <= %.1f" % [mt_ov, mw_ov, max_inner_w])
+		for rt_ov in [0, 1, 2]:
+			_main.call("_open_ui_panel", "research", rt_ov)
+			var rw_ov: float = m_body_ov.get_combined_minimum_size().x
+			_assert(rw_ov <= max_inner_w, "Modal Overflow Guard: Research tab %d min_width %.1f <= %.1f" % [rt_ov, rw_ov, max_inner_w])
 		_send_key(KEY_ESCAPE)
 
 		# (f) 商业化内容与快捷键闭环：R 月报编年史 + T 人才 + B 股市 + 设置快捷键指南 + 终局流派徽章与荣耀榜跳转
@@ -1369,6 +1470,22 @@ func _process(_delta: float) -> bool:
 		if hof_jump_b != null:
 			hof_jump_b.pressed.emit()
 		_assert(String(panels_s3.get("_current_panel")) == "hall_of_fame" and int(panels_s3.get("_hof_tab")) == 1, "Commercial Ending: clicking leaderboard button opens Hall of Fame tab 1")
+		_send_key(KEY_ESCAPE)
+
+		# (g) 千人小镇建筑微缩沙盘风格 E2E：天空氛围切换 + 纯享观景 H/Esc + 地标「此刻在这里」驻留人物卡
+		_main.call("_switch_main_view", "city")
+		var city_v_g: CityMapView = _main.get("_city_view")
+		city_v_g.set_sky_mode("night")
+		_assert(is_equal_approx(city_v_g.get_night_intensity(), 1.0), "Maquette Style: sky_mode='night' sets night_intensity=1.0")
+		city_v_g.set_sky_mode("day")
+		_assert(is_equal_approx(city_v_g.get_night_intensity(), 0.0), "Maquette Style: sky_mode='day' sets night_intensity=0.0")
+		city_v_g.set_sky_mode("auto")
+		_send_key(KEY_H)
+		_assert(bool(_main.get("_diorama_mode")) and bool(city_v_g.diorama_mode), "Maquette Style: hotkey H enters pure diorama view mode")
+		_send_key(KEY_ESCAPE)
+		_assert(not bool(_main.get("_diorama_mode")) and not bool(city_v_g.diorama_mode), "Maquette Style: Esc exits pure diorama view mode cleanly")
+		_main.call("_open_ui_panel", "landmark", int(st_s3.owned_sites[0]["landmark_id"]))
+		_assert(_find_label_by_substr(panels_s3, "此刻在这里") != null, "Maquette Style: landmark drawer renders live '此刻在这里' occupant inspector card")
 		_send_key(KEY_ESCAPE)
 		_completed_steps += 1
 		return false

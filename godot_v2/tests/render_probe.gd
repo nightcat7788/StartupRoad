@@ -152,8 +152,13 @@ func _process(_delta: float) -> bool:
 		_save_shot("01c_guide_goal_strip.png")
 		_main.get("_panels").call("close_panel", true)
 	elif _frame == 14:
-		# 02 抓取最纯粹的 1984-01 清爽起步大地图（仅 3 入口 + 银行信贷 + 6 座已竣工老楼 + #9/9）
+		# 02 抓取最纯粹的 1984-01 清爽起步大地图（真 3D 建筑模型日景）
 		_save_shot("02_city_map.png")
+		_main.get("_city_view").call("set_sky_mode", "night")
+	elif _frame == 16:
+		# 02b 抓取真 3D 建筑模型月夜璀璨实景
+		_save_shot("02b_city_map_night.png")
+		_main.get("_city_view").call("set_sky_mode", "auto")
 		var st: GameState = _main.get("state")
 		var dt: DataLoader = _main.get("data")
 		var cands: Array = TalentSim.available_candidates(st, dt)
@@ -265,13 +270,13 @@ func _process(_delta: float) -> bool:
 		_save_shot("17_shelf_market_share.png")
 		# 18. NPC 员工主动敲门汇报职场对话弹窗（展示高清大肖像 + 个性标签 + 老板决策）
 		var st5: GameState = _main.get("state")
-		var mem0: Dictionary = st5.staff[0] if not st5.staff.is_empty() else {"id": 1, "name": "雷君", "gender": "男", "tech_skill": 93, "biz_skill": 89, "loyalty": 62, "monthly_salary": 720, "legendary": true}
+		var mem0: Dictionary = st5.staff[0] if not st5.staff.is_empty() else {"id": 1, "name": "方凌霄", "gender": "男", "tech_skill": 93, "biz_skill": 89, "loyalty": 62, "monthly_salary": 720, "legendary": true}
 		st5.pending_npc_event = {
 			"kind": "poach_crisis",
 			"staff_id": int(mem0.get("id", 1)),
-			"staff_name": String(mem0.get("name", "雷君")),
+			"staff_name": String(mem0.get("name", "方凌霄")),
 			"staff_member": mem0.duplicate(true),
-			"title": "【核心人才告急】%s 遭五通科技公司重金挖角！" % String(mem0.get("name", "雷君")),
+			"title": "【核心人才告急】%s 遭五通科技公司重金挖角！" % String(mem0.get("name", "方凌霄")),
 			"dialogue": "“老板，五通科技刚刚私下找到我，开出翻倍月薪邀请我过去带队。我心里其实还想留在 %s 干一番大事业，您看……”" % st5.company_name,
 			"choices": [
 				{"label": "立刻加薪 +20% 并发留任奖金（¥4,000）", "desc": "支付 ¥4,000 奖金并涨薪，忠诚度大涨 +22，彻底打消跳槽念头。", "action": "retain_paid", "cost": 4000},

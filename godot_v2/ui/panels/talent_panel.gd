@@ -24,7 +24,8 @@ static func render(
 	krow.add_child(UiWidgets.make_kpi_tile("团队规模", "%d / %d 工位" % [state.staff.size(), EstateSim.total_staff_capacity(state)], ThemeFactory.COL_PRIMARY))
 	krow.add_child(UiWidgets.make_kpi_tile("月度总薪资", ThemeFactory.fmt_money(TalentSim.total_monthly_payroll(state)), ThemeFactory.COL_AMBER_HOVER))
 	krow.add_child(UiWidgets.make_kpi_tile("研发 / 销售", "%d 人 / %d 人" % [int(TalentSim.room_power(state, "lab")["count"]), int(TalentSim.room_power(state, "sales")["count"])], ThemeFactory.COL_GREEN_DARK))
-	krow.add_child(UiWidgets.make_kpi_tile("管理降本 (%d人)" % int(mgmt_b.get("count", 0)), "-%d%%" % int(round(float(mgmt_b.get("cost_discount", 0.0)) * 100.0)), ThemeFactory.COL_PURPLE))
+	var mgmt_disc_v: int = int(round(float(mgmt_b.get("cost_discount", 0.0)) * 100.0))
+	krow.add_child(UiWidgets.make_kpi_tile("管理降本 (%d人)" % int(mgmt_b.get("count", 0)), ("-%d%%" % mgmt_disc_v) if mgmt_disc_v > 0 else "0%", ThemeFactory.COL_GREEN_DARK if mgmt_disc_v > 0 else ThemeFactory.COL_MUTED))
 
 	# 管理部设施升级条（Lv.0..3）
 	var mgmt_lvl: int = EstateSim.facility_level(state, "mgmt")
@@ -36,11 +37,16 @@ static func render(
 	mfhb.add_theme_constant_override("separation", 10)
 	mfac_bar.add_child(mfhb)
 	var shield_s: String = " · 忠诚护盾生效" if float(mgmt_b.get("loyalty_shield_mult", 1.0)) < 1.0 else ""
-	var mf_lbl: Label = UiWidgets.make_label("管理部设施 Lv.%d/3 · 固定支出 -%d%% · 交谈默契 +%d%s" % [
+	var mship: Dictionary = TalentSim.mentorship_summary(state)
+	var mship_s: String = " · 师徒带教 %d人加速成长" % int(mship["mentee_count"]) if int(mship.get("mentee_count", 0)) > 0 else ""
+	var fac_disc_v: int = int(round(float(fac_b.get("fixed_cost_discount", 0.0)) * 100.0))
+	var fac_disc_s: String = ("-%d%%" % fac_disc_v) if fac_disc_v > 0 else "0%"
+	var mf_lbl: Label = UiWidgets.make_label("管理部设施 Lv.%d/3 · 固定支出 %s · 交谈默契 +%d%s%s" % [
 		mgmt_lvl,
-		int(round(float(fac_b.get("fixed_cost_discount", 0.0)) * 100.0)),
+		fac_disc_s,
 		int(fac_b.get("affection_bonus", 0)),
 		shield_s,
+		mship_s,
 	], 12, Color("#6B5326"), true)
 	mf_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mfhb.add_child(mf_lbl)
@@ -82,7 +88,7 @@ static func render(
 	mfhb.add_child(b_qv)
 
 	var tab_wrap: PanelContainer = PanelContainer.new()
-	tab_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_BORDER_LIGHT, 20, 1, 6, 4))
+	tab_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_tab_track_box())
 	body.add_child(tab_wrap)
 	var tabs: HBoxContainer = HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 6)
@@ -151,7 +157,7 @@ static func render(
 		var tip_h: HBoxContainer = HBoxContainer.new()
 		tip_h.add_theme_constant_override("separation", 10)
 		tip_c.add_child(tip_h)
-		var tip_l: Label = UiWidgets.make_label("中关村传奇人物（如万润涛、柳志远、倪光华、王先、裘伯钧、雷君等）皆供职于各自科技公司，不在普通人才市场！", 12, ThemeFactory.COL_TEXT_SUB, true)
+		var tip_l: Label = UiWidgets.make_label("中关村传奇人物（如顾明涛、陆承远、严光华、秦怀先、谢伯川、方凌霄等）皆供职于各自科技公司，不在普通人才市场！", 12, ThemeFactory.COL_TEXT_SUB, true)
 		tip_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tip_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		tip_h.add_child(tip_l)
@@ -222,6 +228,13 @@ static func _build_talent_card(
 		)
 	)
 	nb.add_child(UiWidgets.make_label("%s · 月薪 ¥%d" % [sub_txt, int(m.get("monthly_salary", 600))], 12, ThemeFactory.COL_RED_DARK if (not is_hired and not bool(m.get("free_agent", true))) else ThemeFactory.COL_MUTED, not is_hired and not bool(m.get("free_agent", true))))
+	var t_prof: Dictionary = TalentSim.talent_profile(m)
+	var alma_s: String = String(t_prof.get("alma_mater", ""))
+	var spec_s: String = String(t_prof.get("specialty_label", ""))
+	if not alma_s.is_empty():
+		var prof_lbl: Label = UiWidgets.make_label("出身：%s · 专攻：%s" % [alma_s, spec_s], 11, ThemeFactory.COL_TEXT_SUB)
+		prof_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		nb.add_child(prof_lbl)
 	nb.add_child(UiWidgets.make_label(NpcEventSim.personality_tag(m), 11, ThemeFactory.COL_PRIMARY if not is_leg else ThemeFactory.COL_AMBER_HOVER, true))
 	var ltrait: Dictionary = TalentSim.legend_trait_bonus(m)
 	if bool(ltrait.get("has_trait", false)) and not String(ltrait.get("label", "")).is_empty():
@@ -244,7 +257,7 @@ static func _build_talent_card(
 
 	vb.add_child(UiWidgets.make_stat_bar("技术研发", int(m.get("tech_skill", 70)), 100, ThemeFactory.COL_PRIMARY))
 	vb.add_child(UiWidgets.make_stat_bar("商务营销", int(m.get("biz_skill", 70)), 100, ThemeFactory.COL_GREEN_DARK))
-	vb.add_child(UiWidgets.make_stat_bar("团队忠诚", loy, 100, ThemeFactory.COL_RED if loy < 60 else ThemeFactory.COL_PURPLE))
+	vb.add_child(UiWidgets.make_stat_bar("团队忠诚", loy, 100, ThemeFactory.COL_RED if loy < 60 else (ThemeFactory.COL_GREEN_DARK if loy >= 80 else ThemeFactory.COL_GOLD)))
 
 	var brow: HBoxContainer = HBoxContainer.new()
 	brow.add_theme_constant_override("separation", 8)
@@ -262,6 +275,20 @@ static func _build_talent_card(
 		ThemeFactory.style_accent_button(b_r, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
 		b_r.pressed.connect(func() -> void: on_notify.call(TalentSim.raise_salary(state, tid, 0.2)))
 		brow.add_child(b_r)
+		var esop_rem: int = maxi(0, int(m.get("esop_until_turn", -1)) - state.turn_index)
+		var esop_cost: int = maxi(2000, int(m.get("monthly_salary", 600)) * 3)
+		var b_esop: Button = Button.new()
+		if esop_rem > 0:
+			b_esop.text = "期权锁定(%d月)" % esop_rem
+			b_esop.disabled = true
+			ThemeFactory.style_ghost_button(b_esop, ThemeFactory.COL_GREEN_DARK, 7)
+		else:
+			b_esop.text = "期权激励"
+			b_esop.tooltip_text = "授予核心骨干期权激励（支出 %s）：忠诚 +20、默契 +15，12 个月免受自然忠诚衰减" % ThemeFactory.fmt_compact_money(esop_cost)
+			ThemeFactory.style_ghost_button(b_esop, ThemeFactory.COL_PURPLE, 7)
+			UiWidgets.apply_affordability(b_esop, state.cash, esop_cost)
+			b_esop.pressed.connect(func() -> void: on_notify.call(TalentSim.grant_equity_incentive(state, tid), "fanfare"))
+		brow.add_child(b_esop)
 		var cur_room: String = String(m.get("room", "lab"))
 		var moved_now: bool = int(m.get("last_reassign_turn", -99)) == state.turn_index
 		if moved_now:
@@ -292,8 +319,8 @@ static func _build_talent_card(
 			lock_b.disabled = true
 			lock_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			lock_b.custom_minimum_size = Vector2(0, 30)
-			lock_b.add_theme_stylebox_override("disabled", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER, 9, 1, 10, 4))
-			lock_b.add_theme_color_override("font_disabled_color", ThemeFactory.COL_AMBER_HOVER)
+			lock_b.add_theme_stylebox_override("disabled", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_BORDER, 8, 1, 10, 4))
+			lock_b.add_theme_color_override("font_disabled_color", Color("#6B6458"))
 			brow.add_child(lock_b)
 		else:
 			var full_seats: bool = state.staff.size() >= EstateSim.total_staff_capacity(state)

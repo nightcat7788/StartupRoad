@@ -2,7 +2,10 @@ class_name CityMapView
 extends Control
 
 signal landmark_clicked(landmark_id: int)
+signal landmark_hovered(landmark_id: int)
+signal diorama_mode_requested(enabled: bool)
 
+const City3DMaquetteScript := preload("res://scenes/city_3d_maquette.gd")
 const TILE_W: float = 58.0
 const TILE_H: float = 30.0
 
@@ -33,6 +36,17 @@ var _building_label_queue: Array = []
 var _building_glow_queue: Array = []
 # 静态建筑层产出的路灯灯头队列（层本地坐标 + 是否现代灯），由动态顶层按夜间强度画光晕
 var _street_lamp_queue: Array = []
+# 静态建筑层产出的夜景四通道灯效队列（楼体窗灯、门厅光池与楼顶 LED 招牌锚点），零静态重烘
+var _building_night_queue: Array = []
+# 观景氛围模式（auto=自动昼夜循环 / day=暖阳日景 / dusk=海淀黄昏 / night=科创月夜）
+var sky_mode: String = "auto"
+var use_system_clock_sky: bool = false
+var diorama_mode: bool = false
+var _sky_buttons: Dictionary = {}
+var _lens_bar: PanelContainer = null
+var _leg_bar: PanelContainer = null
+var _btn_diorama: Button = null
+var _light_motes: Array = []
 # 父层帧号：静态层用它记录重绘发生在哪一帧（验证两层错帧重烘）
 var _frame_index: int = 0
 # 建筑层重烘延后一帧的标志：月份/时代推进时地面层与建筑层不同帧重烘
@@ -72,13 +86,26 @@ var _last_focus_grid: Vector2 = Vector2(11.6, 12.2)
 var _redraw_accum: float = 0.0
 var _diamond_pts: PackedVector2Array = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 var _diamond_ring: PackedVector2Array = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+var _vp_container: SubViewportContainer = null
+var _sub_vp: SubViewport = null
+var _maquette: Node3D = null
+var _drag_button: int = MOUSE_BUTTON_LEFT
+var _hover_tip: PanelContainer = null
+var _hover_tip_title: Label = null
+var _hover_tip_badge: PanelContainer = null
+var _hover_tip_badge_lbl: Label = null
+var _hover_tip_meta: Label = null
+var _hover_tip_sub: Label = null
+var _floater_overlay: Control = null
+var _floater_3d_box: StyleBoxFlat = null
+var keyboard_nav_enabled: bool = true
 
 
 func _ready() -> void:
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_pill_style_normal = ThemeFactory.make_box(Color("#FCF9F2"), ThemeFactory.COL_BORDER, 7, 1, 9, 3, 4)
-	_pill_style_muted = ThemeFactory.make_box(Color(0.067, 0.114, 0.200, 0.78), Color(0.79, 0.59, 0.23, 0.42), 7, 1, 8, 3, 3)
+	_pill_style_muted = ThemeFactory.make_box(Color(0.102, 0.125, 0.118, 0.84), Color(0.84, 0.69, 0.42, 0.48), 7, 1, 8, 3, 3)
 	_pill_style_hover = ThemeFactory.make_box(ThemeFactory.COL_BRAND_NAVY, ThemeFactory.COL_BRAND_GOLD_HI, 7, 2, 10, 4, 7)
 	_pill_style_owned = ThemeFactory.make_box(Color("#2D210B"), ThemeFactory.COL_GOLD, 7, 2, 9, 3, 5)
 	_pill_style_gold = ThemeFactory.make_box(ThemeFactory.COL_BRAND_NAVY, ThemeFactory.COL_BRAND_GOLD_HI, 7, 2, 9, 3, 6)
@@ -90,8 +117,13 @@ func _ready() -> void:
 	hsb.shadow_color = Color(0.06, 0.10, 0.20, 0.26)
 	_hover_card_style = hsb
 	_floater_box = ThemeFactory.make_box(Color("#FCF9F2"), ThemeFactory.COL_GOLD, 8, 1, 0, 0, 5)
+	_floater_3d_box = ThemeFactory.make_box(Color(0.102, 0.125, 0.118, 0.92), ThemeFactory.COL_GOLD_LIGHT, 7, 1, 0, 0, 4)
 	mouse_exited.connect(func() -> void:
 		_dragging = false
+		if _hover_tip != null:
+			_hover_tip.visible = false
+		if _maquette != null:
+			_maquette.set_hovered_landmark(-1)
 		if _hovered_landmark_id >= 0:
 			_hovered_landmark_id = -1
 			mouse_default_cursor_shape = Control.CURSOR_ARROW
@@ -114,83 +146,217 @@ func _ready() -> void:
 	add_child(_layer_agents)
 	add_child(_layer_buildings)
 	add_child(_layer_top)
+	_build_3d_maquette_viewport()
 	_build_map_controls()
 
 
+func _build_3d_maquette_viewport() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	_vp_container = SubViewportContainer.new()
+	_vp_container.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_vp_container.stretch = true
+	_vp_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_vp_container)
+
+	_sub_vp = SubViewport.new()
+	_sub_vp.own_world_3d = true
+	_sub_vp.handle_input_locally = false
+	_sub_vp.msaa_3d = Viewport.MSAA_4X
+	_sub_vp.positional_shadow_atlas_size = 2048
+	_sub_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	_vp_container.add_child(_sub_vp)
+
+	_maquette = City3DMaquetteScript.new()
+	_sub_vp.add_child(_maquette)
+	# 实机 3D 沙盘激活时隐藏底层 5 个 2D 等距图层，避免在透明/不透明 3D 视口背后白白执行 2D 全图绘制
+	for lyr2d in [_layer_sky, _layer_ground, _layer_agents, _layer_buildings, _layer_top]:
+		if lyr2d != null:
+			lyr2d.visible = false
+
+	# 3D 顶层结算飘字覆盖层（将每月营收/自研上市飘字实时投影到 3D 总部楼顶）
+	_floater_overlay = Control.new()
+	_floater_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_floater_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_floater_overlay.draw.connect(_draw_3d_floaters_overlay)
+	add_child(_floater_overlay)
+
+	# PC 策略大亨级建筑悬停富信息卡（楼名 + 状态徽章 + 楼层/租金/估值 + 操作提示）
+	_hover_tip = PanelContainer.new()
+	_hover_tip.visible = false
+	_hover_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hover_tip.custom_minimum_size = Vector2(236, 0)
+	var ht_sb: StyleBoxFlat = ThemeFactory.make_box(Color(0.102, 0.125, 0.118, 0.94), ThemeFactory.COL_HUD_GOLD_BORDER, 8, 1, 12, 9, 10)
+	ht_sb.border_width_top = 2
+	_hover_tip.add_theme_stylebox_override("panel", ht_sb)
+	add_child(_hover_tip)
+	var htv: VBoxContainer = VBoxContainer.new()
+	htv.add_theme_constant_override("separation", 4)
+	htv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hover_tip.add_child(htv)
+
+	var ht_hdr: HBoxContainer = HBoxContainer.new()
+	ht_hdr.add_theme_constant_override("separation", 8)
+	ht_hdr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	htv.add_child(ht_hdr)
+	_hover_tip_title = UiWidgets.make_label("", 14, ThemeFactory.COL_HUD_TEXT, true)
+	_hover_tip_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hover_tip_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ht_hdr.add_child(_hover_tip_title)
+	_hover_tip_badge = PanelContainer.new()
+	_hover_tip_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hover_tip_badge.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.84, 0.65, 0.28, 0.24), ThemeFactory.COL_HUD_GOLD_BORDER, 4, 1, 6, 1))
+	_hover_tip_badge_lbl = UiWidgets.make_label("", 10, Color("#F3D084"), true)
+	_hover_tip_badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hover_tip_badge.add_child(_hover_tip_badge_lbl)
+	ht_hdr.add_child(_hover_tip_badge)
+
+	_hover_tip_meta = UiWidgets.make_label("", 11, Color("#F3D084"), true)
+	_hover_tip_meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	htv.add_child(_hover_tip_meta)
+	_hover_tip_sub = UiWidgets.make_label("", 11, ThemeFactory.COL_HUD_MUTED)
+	_hover_tip_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hover_tip_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	htv.add_child(_hover_tip_sub)
+
+
+func _draw_3d_floaters_overlay() -> void:
+	if _floater_overlay == null or _maquette == null or _floaters.is_empty():
+		return
+	var hq_id: int = 1
+	if state != null and not state.owned_sites.is_empty():
+		hq_id = int(state.owned_sites[0].get("landmark_id", 1))
+	var base_scr: Vector2 = _maquette.project_landmark_screen_pos(hq_id)
+	if base_scr.x < -100.0:
+		base_scr = size * Vector2(0.45, 0.42)
+	var fnt: Font = ThemeFactory.get_bold_font()
+	for idx in range(_floaters.size()):
+		var fl: Dictionary = _floaters[idx]
+		var age: float = float(fl.get("age", 0.0))
+		var ttl: float = maxf(0.1, float(fl.get("ttl", 2.0)))
+		var prog: float = clampf(age / ttl, 0.0, 1.0)
+		var alpha: float = clampf((1.0 - prog) * 1.4, 0.0, 1.0)
+		var txt: String = String(fl.get("text", ""))
+		var col: Color = fl.get("color", Color("#7CE3AF"))
+		if col == ThemeFactory.COL_GREEN_DARK:
+			col = Color("#7CE3AF")
+		elif col == ThemeFactory.COL_RED_DARK:
+			col = Color("#FCA5A5")
+		elif col == ThemeFactory.COL_PRIMARY:
+			col = Color("#F3D084")
+		var sz: Vector2 = fnt.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
+		var p: Vector2 = base_scr + Vector2(-sz.x * 0.5, -68.0 - float(idx) * 32.0 - prog * 48.0)
+		var rect: Rect2 = Rect2(p - Vector2(11.0, 15.0), sz + Vector2(22.0, 11.0))
+		_floater_3d_box.bg_color = Color(0.102, 0.125, 0.118, 0.92 * alpha)
+		_floater_3d_box.border_color = Color(col.r, col.g, col.b, 0.78 * alpha)
+		_floater_overlay.draw_style_box(_floater_3d_box, rect)
+		_floater_overlay.draw_string(fnt, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(col.r, col.g, col.b, alpha))
+
+
+func zoom_in_3d() -> void:
+	if _maquette != null:
+		_maquette.zoom_by(0.84)
+	_on_zoom_in_pressed()
+
+
+func zoom_out_3d() -> void:
+	if _maquette != null:
+		_maquette.zoom_by(1.19)
+	_on_zoom_out_pressed()
+
+
+func reset_north_3d() -> void:
+	if _maquette != null:
+		_maquette.set_camera_preset("overview", true)
+	_on_overview_pressed()
+
+
 func _build_map_controls() -> void:
-	# 右侧竖排紧凑图标缩放栏（+ / − / ⌂回总部 / ⤢全景），彻底解放底栏视野
-	_ctrl_bar = PanelContainer.new()
-	_ctrl_bar.anchor_left = 1.0
-	_ctrl_bar.anchor_right = 1.0
-	_ctrl_bar.anchor_top = 1.0
-	_ctrl_bar.anchor_bottom = 1.0
-	_ctrl_bar.offset_left = -58
-	_ctrl_bar.offset_right = -14
-	_ctrl_bar.offset_top = -242
-	_ctrl_bar.offset_bottom = -82
-	_ctrl_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_HUD_GOLD_BORDER, 11, 1, 5, 5, 10))
-	add_child(_ctrl_bar)
+	# 所有视角、筛选、氛围控制均已迁入左侧建筑编辑栏与画框顶部栏，主 3D 画布保持零遮挡纯享！
+	pass
 
-	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 5)
-	_ctrl_bar.add_child(vb)
 
-	var zspecs: Array = [
-		{"txt": "+", "tip": "放大地图视角", "cb": Callable(self, "_on_zoom_in_pressed")},
-		{"txt": "−", "tip": "缩小地图视角", "cb": Callable(self, "_on_zoom_out_pressed")},
-		{"txt": "⌂", "tip": "居中定位我方总部", "cb": Callable(self, "_on_center_hq_pressed")},
-		{"txt": "⤢", "tip": "俯瞰中关村全景", "cb": Callable(self, "_on_overview_pressed")},
-	]
-	for zs in zspecs:
-		var zb: Button = Button.new()
-		zb.text = String(zs["txt"])
-		zb.tooltip_text = String(zs["tip"])
-		zb.custom_minimum_size = Vector2(34, 34)
-		zb.add_theme_font_size_override("font_size", 16)
-		zb.add_theme_font_override("font", ThemeFactory.get_bold_font())
-		ThemeFactory.style_hud_button(zb, ThemeFactory.COL_GOLD, 8, 4, 2)
-		UiWidgets.attach_button_juice(zb)
-		zb.pressed.connect(zs["cb"])
-		vb.add_child(zb)
+func set_camera_preset(preset: String, smooth: bool = true) -> void:
+	if _maquette != null:
+		_maquette.set_camera_preset(preset, smooth)
 
-	# 左下品牌化可点击「地标筛选图例」（兼具图例说明 + 一键高亮筛选我方/友商/待拍）
-	var leg_bar: PanelContainer = PanelContainer.new()
-	leg_bar.anchor_left = 0.0
-	leg_bar.anchor_top = 1.0
-	leg_bar.anchor_bottom = 1.0
-	leg_bar.offset_left = 14
-	leg_bar.offset_top = -124
-	leg_bar.offset_bottom = -84
-	leg_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_HUD_GOLD_BORDER, 11, 1, 8, 5, 10))
-	add_child(leg_bar)
-	var lhb: HBoxContainer = HBoxContainer.new()
-	lhb.add_theme_constant_override("separation", 5)
-	lhb.alignment = BoxContainer.ALIGNMENT_CENTER
-	leg_bar.add_child(lhb)
-	_filter_buttons.clear()
-	for item in [
-		{"k": "all", "t": "全部", "c": Color("#F6EEDC"), "tip": "显示中关村全部地标"},
-		{"k": "own", "t": "● 我方", "c": ThemeFactory.COL_BRAND_GOLD_HI, "tip": "筛选高亮我方在租与自有产权据点"},
-		{"k": "vacant", "t": "◇ 待拍", "c": Color("#E8DCC4"), "tip": "筛选高亮可拍购储备空地"},
-		{"k": "rival", "t": "● 友商", "c": Color("#E06D60"), "tip": "筛选高亮中关村友商驻扎大楼"},
-	]:
-		var fb: Button = Button.new()
-		fb.text = String(item["t"])
-		fb.tooltip_text = String(item["tip"])
-		fb.custom_minimum_size = Vector2(0, 26)
-		fb.add_theme_font_size_override("font_size", 11)
-		fb.add_theme_font_override("font", ThemeFactory.get_bold_font())
-		var fkey: String = String(item["k"])
-		var fcol: Color = item["c"]
-		fb.pressed.connect(func() -> void: _set_map_filter(fkey))
-		lhb.add_child(fb)
-		_filter_buttons[fkey] = {"btn": fb, "col": fcol}
-	_sync_filter_buttons()
+
+func focus_story_lens(lens_key: String, smooth: bool = true) -> void:
+	if _maquette != null:
+		_maquette.focus_story_lens(lens_key, smooth)
+
+
+func set_map_filter(fkey: String) -> void:
+	_set_map_filter(fkey)
+
+
+func refresh_3d_buildings() -> void:
+	if _maquette != null:
+		_maquette.rebuild_buildings_if_needed(false)
 
 
 func set_controls_visible(on: bool) -> void:
 	if _ctrl_bar != null:
 		_ctrl_bar.visible = on
+	if _leg_bar != null:
+		_leg_bar.visible = on
+	if _lens_bar != null:
+		_lens_bar.visible = on
+
+
+func set_sky_mode(mode: String) -> void:
+	if mode in ["auto", "day", "dusk", "night"]:
+		sky_mode = mode
+		_sync_sky_buttons()
+		if _maquette != null:
+			_maquette.apply_atmosphere(get_night_intensity(), get_day_phase())
+		if _layer_sky != null:
+			_layer_sky.queue_redraw()
+		if _layer_agents != null:
+			_layer_agents.queue_redraw()
+		if _layer_top != null:
+			_layer_top.queue_redraw()
+		queue_redraw()
+
+
+func set_diorama_mode(on: bool) -> void:
+	diorama_mode = on
+	_sync_diorama_btn()
+	if _layer_top != null:
+		_layer_top.queue_redraw()
+	queue_redraw()
+
+
+func _sync_sky_buttons() -> void:
+	for sk in _sky_buttons.keys():
+		var b: Button = _sky_buttons[sk]
+		var is_on: bool = String(sk) == sky_mode
+		if is_on:
+			var sb: StyleBoxFlat = ThemeFactory.make_box(Color("#1E293B"), Color("#1E293B"), 7, 1, 7, 2, 0)
+			b.add_theme_stylebox_override("normal", sb)
+			b.add_theme_stylebox_override("hover", sb)
+			b.add_theme_color_override("font_color", Color("#FAF8F3"))
+		else:
+			b.add_theme_stylebox_override("normal", ThemeFactory.make_box(Color(1, 1, 1, 0.55), Color("#D5CEC0"), 7, 1, 7, 2, 0))
+			b.add_theme_stylebox_override("hover", ThemeFactory.make_box(Color("#FFFFFF"), Color("#94A3B8"), 7, 1, 7, 2, 0))
+			b.add_theme_color_override("font_color", Color("#475569"))
+
+
+func _sync_diorama_btn() -> void:
+	if _btn_diorama == null:
+		return
+	if diorama_mode:
+		var sb: StyleBoxFlat = ThemeFactory.make_box(Color("#0F766E"), Color("#0F766E"), 7, 1, 8, 2, 0)
+		_btn_diorama.add_theme_stylebox_override("normal", sb)
+		_btn_diorama.add_theme_stylebox_override("hover", sb)
+		_btn_diorama.add_theme_color_override("font_color", Color.WHITE)
+		_btn_diorama.text = "退出纯享"
+	else:
+		_btn_diorama.add_theme_stylebox_override("normal", ThemeFactory.make_box(Color("#FFFFFF"), Color("#D5CEC0"), 7, 1, 8, 2, 0))
+		_btn_diorama.add_theme_stylebox_override("hover", ThemeFactory.make_box(Color("#1E293B"), Color("#1E293B"), 7, 1, 8, 2, 0))
+		_btn_diorama.add_theme_color_override("font_color", Color("#334155"))
+		_btn_diorama.add_theme_color_override("font_hover_color", Color.WHITE)
+		_btn_diorama.text = "纯享 H"
 
 
 func _on_zoom_in_pressed() -> void:
@@ -213,6 +379,8 @@ func _on_overview_pressed() -> void:
 func _set_map_filter(fkey: String) -> void:
 	active_filter = "all" if (active_filter == fkey and fkey != "all") else fkey
 	_sync_filter_buttons()
+	if _maquette != null:
+		_maquette.set_filter(active_filter)
 	if _layer_buildings != null:
 		_layer_buildings.queue_redraw()
 	if _layer_top != null:
@@ -227,15 +395,14 @@ func _sync_filter_buttons() -> void:
 		var col: Color = rec["col"]
 		var is_on: bool = (String(fk) == active_filter)
 		if is_on:
-			var sb: StyleBoxFlat = ThemeFactory.make_box(Color("#243656"), ThemeFactory.COL_GOLD, 7, 1, 8, 3, 0)
-			sb.border_width_bottom = 2
+			var sb: StyleBoxFlat = ThemeFactory.make_box(Color("#1E293B"), Color("#1E293B"), 7, 1, 8, 2, 0)
 			b.add_theme_stylebox_override("normal", sb)
 			b.add_theme_stylebox_override("hover", sb)
-			b.add_theme_color_override("font_color", col)
+			b.add_theme_color_override("font_color", Color("#FAF8F3"))
 		else:
-			b.add_theme_stylebox_override("normal", ThemeFactory.make_box(Color(1, 1, 1, 0.04), Color(1, 1, 1, 0.12), 7, 1, 8, 3, 0))
-			b.add_theme_stylebox_override("hover", ThemeFactory.make_box(Color(1, 1, 1, 0.12), ThemeFactory.COL_HUD_GOLD_BORDER, 7, 1, 8, 3, 0))
-			b.add_theme_color_override("font_color", Color(col.r, col.g, col.b, 0.78))
+			b.add_theme_stylebox_override("normal", ThemeFactory.make_box(Color(1, 1, 1, 0.55), Color("#D5CEC0"), 7, 1, 8, 2, 0))
+			b.add_theme_stylebox_override("hover", ThemeFactory.make_box(Color("#FFFFFF"), Color("#94A3B8"), 7, 1, 8, 2, 0))
+			b.add_theme_color_override("font_color", col)
 
 
 func bind(p_data: DataLoader, p_state: GameState) -> void:
@@ -244,12 +411,26 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	_selected_landmark_id = -1
 	_hovered_landmark_id = -1
 	_dragging = false
+	active_filter = "all"
+	sky_mode = "auto"
+	diorama_mode = false
 	_floaters.clear()
 	_particles.clear()
+	if _hover_tip != null:
+		_hover_tip.visible = false
+	if _floater_overlay != null:
+		_floater_overlay.queue_redraw()
+	if _maquette != null:
+		_maquette.set_filter("all")
+		_maquette.set_selected_landmark(-1)
+		_maquette.set_hovered_landmark(-1)
 	_last_era_stage = -1
 	cam_zoom = 0.88
 	if _cars.is_empty():
 		_init_ambient_props()
+	if _maquette != null:
+		_maquette.bind(p_data, p_state)
+		_maquette.set_camera_preset("overview", false)
 	center_on_player_hq(false)
 	_centered_once = true
 	queue_redraw()
@@ -454,9 +635,25 @@ func _init_ambient_props() -> void:
 				continue
 			_static_bldg_cells.append({"kind": "bldg", "c": c_sb, "r": r_sb, "bid": bid_sb, "depth": float(c_sb + r_sb) + 0.2})
 
+	# 7. 确定性空气微尘星芒点（复刻千人小镇温柔空气光感）
+	_light_motes.clear()
+	for mi in range(24):
+		_light_motes.append({
+			"nx": _car_rng.randf_range(0.06, 0.94),
+			"ny": _car_rng.randf_range(0.12, 0.86),
+			"phase": _car_rng.randf_range(0.0, TAU),
+			"r": _car_rng.randf_range(2.2, 4.8),
+			"warm": (mi % 4) != 0,
+			"star": (mi % 5) == 0,
+		})
+
 
 func set_selected_landmark(lm_id: int) -> void:
 	_selected_landmark_id = lm_id
+	if _maquette != null:
+		_maquette.set_selected_landmark(lm_id)
+		if lm_id >= 0:
+			_maquette.focus_landmark(lm_id, true, 198.0, true)
 	if lm_id >= 0 and data != null and data.landmarks_by_id.has(lm_id):
 		var lm: Dictionary = data.landmarks_by_id[lm_id]
 		focus_on_grid(float(lm["col"]) + 1.8, float(lm["row"]) + 0.5, true)
@@ -493,6 +690,8 @@ func focus_on_grid(col: float, row: float, smooth: bool = true) -> void:
 func clear_floaters() -> void:
 	_floaters.clear()
 	_particles.clear()
+	if _floater_overlay != null:
+		_floater_overlay.queue_redraw()
 	queue_redraw()
 
 
@@ -548,11 +747,32 @@ func _process(delta: float) -> void:
 		if cam_offset.distance_to(_target_offset) < 1.0:
 			cam_offset = _target_offset
 			_lerp_cam = false
-	_sync_layer_transforms()
-	_update_era_stage_label()
 	_frame_index += 1
-	# 分层重绘策略：静态地面层与静态建筑层只在缓存键变化时重绘（平移相机不触发），
-	# 天空层 / 动态车辆层 / 动态顶层每帧重绘（昼夜 / 时代 / 车辆 / 铭牌都在动）。
+	var had_floaters: bool = not _floaters.is_empty()
+	if _maquette != null:
+		# PC 键盘 WASD / 方向键平移与 Q/E 旋转 3D 城市镜头（弹窗打开或输入框聚焦时禁用）
+		if visible and keyboard_nav_enabled:
+			var foc_c: Control = get_viewport().gui_get_focus_owner()
+			if not (foc_c is LineEdit or foc_c is TextEdit):
+				var r_in: float = (1.0 if (Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) else 0.0) - (1.0 if (Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)) else 0.0)
+				var f_in: float = (1.0 if (Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)) else 0.0) - (1.0 if (Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) else 0.0)
+				var y_in: float = (1.0 if Input.is_physical_key_pressed(KEY_E) else 0.0) - (1.0 if Input.is_physical_key_pressed(KEY_Q) else 0.0)
+				if absf(r_in) > 0.0 or absf(f_in) > 0.0 or absf(y_in) > 0.0:
+					_maquette.pan_keyboard(r_in, f_in, y_in, delta)
+		_maquette.rebuild_buildings_if_needed(false)
+		_maquette.step_simulation(delta, _anim_t, get_night_intensity(), get_day_phase())
+		if had_floaters:
+			var alive_3d: Array = []
+			for f3 in _floaters:
+				f3["age"] = float(f3["age"]) + delta
+				if float(f3["age"]) < float(f3["ttl"]):
+					alive_3d.append(f3)
+			_floaters = alive_3d
+			if _floater_overlay != null:
+				_floater_overlay.queue_redraw()
+		return
+	# 无头模式 / 纯 2D 等距回退路径（保持自动化测试与无 GPU 环境的 2D 分层缓存行为完全一致）
+	_sync_layer_transforms()
 	_poll_static_layer_redraws()
 	if _layer_sky != null:
 		_layer_sky.queue_redraw()
@@ -564,7 +784,7 @@ func _process(delta: float) -> void:
 		_step_road_agent(car, delta)
 	for bk in _bikes:
 		_step_road_agent(bk, delta)
-	if not _floaters.is_empty():
+	if had_floaters:
 		var alive: Array = []
 		for f in _floaters:
 			f["age"] = float(f["age"]) + delta
@@ -610,11 +830,26 @@ func _poll_static_layer_redraws() -> void:
 			_buildings_rebake_pending = true
 
 
+static func system_clock_day_phase(dt: Dictionary = {}) -> float:
+	# 将本地 24 小时系统时钟映射到 [0, 1) 昼夜相位：12:00 正午=0.00(白昼)、18:00 日落=0.25(黄昏)、00:00 子夜=0.50(夜景)、06:00 黎明=0.75(晨曦)
+	var now: Dictionary = dt if not dt.is_empty() else Time.get_datetime_dict_from_system()
+	var h_f: float = float(int(now.get("hour", 12))) + float(int(now.get("minute", 0))) / 60.0
+	return fposmod((h_f - 12.0) / 24.0, 1.0)
+
+
 func get_day_phase() -> float:
+	if use_system_clock_sky and sky_mode == "auto":
+		return system_clock_day_phase()
 	return fposmod(_anim_t / GameFeelConfig.DAY_CYCLE_SEC, 1.0)
 
 
 func get_night_intensity() -> float:
+	if sky_mode == "day":
+		return 0.0
+	if sky_mode == "dusk":
+		return 0.52
+	if sky_mode == "night":
+		return 1.0
 	return 0.5 - 0.5 * cos(get_day_phase() * TAU)
 
 
@@ -770,14 +1005,19 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
+			if _maquette != null:
+				_maquette.zoom_by(0.88)
 			_zoom_at(mb.position, 1.12)
 			accept_event()
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
+			if _maquette != null:
+				_maquette.zoom_by(1.13)
 			_zoom_at(mb.position, 0.89)
 			accept_event()
 		elif mb.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
 			if mb.pressed:
 				_dragging = true
+				_drag_button = mb.button_index
 				_drag_moved = false
 				_lerp_cam = false
 				_last_mouse = mb.position
@@ -785,9 +1025,11 @@ func _gui_input(event: InputEvent) -> void:
 				var was_click: bool = _dragging and not _drag_moved and mb.button_index == MOUSE_BUTTON_LEFT
 				_dragging = false
 				if was_click:
-					var hit_id: int = _pick_landmark(mb.position)
+					var hit_id: int = _maquette.pick_landmark_at(mb.position) if _maquette != null else _pick_landmark(mb.position)
 					if hit_id >= 0:
 						_selected_landmark_id = hit_id
+						if _maquette != null:
+							_maquette.set_selected_landmark(hit_id)
 						landmark_clicked.emit(hit_id)
 	elif event is InputEventMouseMotion:
 		var mm: InputEventMouseMotion = event
@@ -795,15 +1037,62 @@ func _gui_input(event: InputEvent) -> void:
 			var dv: Vector2 = mm.position - _last_mouse
 			if dv.length() > 3.0:
 				_drag_moved = true
+			if _maquette != null:
+				if _drag_button == MOUSE_BUTTON_LEFT:
+					_maquette.orbit_by(dv.x, dv.y)
+				else:
+					_maquette.pan_by(dv.x, dv.y)
 			cam_offset += dv
 			_last_mouse = mm.position
+			if _hover_tip != null:
+				_hover_tip.visible = false
 			queue_redraw()
 		else:
 			var prev: int = _hovered_landmark_id
-			_hovered_landmark_id = _pick_landmark(mm.position)
+			_hovered_landmark_id = _maquette.pick_landmark_at(mm.position) if _maquette != null else _pick_landmark(mm.position)
+			if _maquette != null:
+				_maquette.set_hovered_landmark(_hovered_landmark_id)
 			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if _hovered_landmark_id >= 0 else Control.CURSOR_ARROW
+			_update_hover_tip(_hovered_landmark_id, mm.position)
 			if prev != _hovered_landmark_id:
+				landmark_hovered.emit(_hovered_landmark_id)
 				queue_redraw()
+
+
+func _update_hover_tip(lid: int, pos: Vector2) -> void:
+	if _hover_tip == null:
+		return
+	if lid < 0 or data == null or state == null or not data.landmarks_by_id.has(lid):
+		_hover_tip.visible = false
+		return
+	var lm: Dictionary = data.landmarks_by_id[lid]
+	var site: Dictionary = EstateSim.get_site_by_landmark(state, lid)
+	var rv: Dictionary = RivalAiSim.get_rival_site(state, lid)
+	var fl: int = int(lm.get("floors", 12))
+	var rent_v: int = EstateSim.current_rent(lm, state.year)
+	var buy_v: int = EstateSim.current_buy_price(lm, state.year)
+	_hover_tip_title.text = String(lm.get("name", ""))
+	if not site.is_empty():
+		var is_hq_s: bool = String(site.get("role", "")) == "hq"
+		_hover_tip_badge_lbl.text = "我方总部" if is_hq_s else ("我方 Lv.%d" % int(site.get("level", 1)))
+		_hover_tip_meta.text = "%dF · 容纳 %d 人 · 货架吞吐 %d" % [fl, int(site.get("staff_capacity", 16)), int(site.get("store_capacity", 60))]
+		_hover_tip_sub.text = "%s 驻扎中 · 点击管理扩建或升级" % state.company_name
+	elif not rv.is_empty():
+		_hover_tip_badge_lbl.text = "友商驻扎"
+		_hover_tip_meta.text = "%dF · 估值 %s · 竞争对手总部" % [fl, ThemeFactory.fmt_compact_money(buy_v)]
+		_hover_tip_sub.text = "【%s】正在此经营 · 点击查看格局或入驻" % String(rv.get("rival_name", "友商"))
+	elif bool(lm.get("is_vacant_plot", false)):
+		_hover_tip_badge_lbl.text = "待拍空地"
+		_hover_tip_meta.text = "拍地底价 %s · 可自建总部/卖场/工厂" % ThemeFactory.fmt_compact_money(buy_v)
+		_hover_tip_sub.text = "%s · 点击进入土地竞拍与建楼规划" % String(lm.get("zone_label", "储备地块"))
+	else:
+		_hover_tip_badge_lbl.text = "开放招商"
+		_hover_tip_meta.text = "%dF · 月租 %s · 买断 %s" % [fl, ThemeFactory.fmt_money(rent_v), ThemeFactory.fmt_compact_money(buy_v)]
+		_hover_tip_sub.text = "%s · 左键点击查看入驻方案" % String(lm.get("zone_label", "商办地标"))
+	_hover_tip.visible = true
+	var px: float = clampf(pos.x + 18.0, 14.0, maxf(14.0, size.x - 270.0))
+	var py: float = clampf(pos.y - 16.0, 74.0, maxf(74.0, size.y - 110.0))
+	_hover_tip.position = Vector2(px, py)
 
 
 func _zoom_at(screen_pos: Vector2, factor: float) -> void:
