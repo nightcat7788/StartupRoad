@@ -93,6 +93,7 @@ var _last_autosave_turn: int = -1
 func _ready() -> void:
 	if DisplayServer.get_name() != "headless":
 		get_tree().set_auto_accept_quit(false)
+		PlatformBridge.initialize_platform()
 	theme = ThemeFactory.build_app_theme()
 	data = DataLoader.load_all("res://data")
 	_audio = AudioSynth.new()
@@ -117,6 +118,8 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
+	if DisplayServer.get_name() != "headless":
+		PlatformBridge.run_callbacks()
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
 		if _toast_timer <= 0.0 and _toast_panel != null:
@@ -1179,6 +1182,7 @@ func _build_game_layer() -> void:
 	_panels.settings_changed.connect(func() -> void:
 		if _city_view != null and _audio != null:
 			_city_view.set_sky_mode(_audio.sky_mode)
+			_city_view.set_graphics_quality(_audio.graphics_quality)
 	)
 	_panels.save_slot_requested.connect(_on_save_slot)
 	_panels.load_slot_requested.connect(_on_load_slot)
@@ -1544,6 +1548,9 @@ func _enter_game() -> void:
 	_panels.bind(data, state)
 	if _audio != null:
 		_city_view.set_sky_mode(_audio.sky_mode)
+		_city_view.set_graphics_quality(_audio.graphics_quality)
+	if state != null:
+		PlatformBridge.set_rich_presence("%s · %s" % [state.date_string(), state.company_name])
 	_switch_main_view("city")
 	_sync_all_views()
 

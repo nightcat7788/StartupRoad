@@ -720,10 +720,13 @@ func _process(_delta: float) -> bool:
 		_assert(stock_lbls >= 20, "P1-10 Stocks Terminal: renders all 20 listed stocks without 12-row truncation (got %d)" % stock_lbls)
 		_send_key(KEY_ESCAPE)
 
-		# 商业设置面板校验：打开系统设置并可关闭
+		# 商业设置面板校验：打开系统设置并验证窗口模式 / UI 缩放 / 3D 画质 / 诊断入口
 		_main.call("_open_ui_panel", "settings")
-		var fs_toggle: Button = _find_button_by_substr(_main.get("_panels"), "模式")
-		_assert(bool(_main.get("_panels").visible) and fs_toggle != null, "Release Check: Settings modal opens with fullscreen toggle & controls")
+		var fs_toggle: Button = _find_button_by_substr(_main.get("_panels"), "无边框全屏")
+		var sc_btn: Button = _find_button_by_substr(_main.get("_panels"), "115%")
+		var gq_btn: Button = _find_button_by_substr(_main.get("_panels"), "流畅(核显)")
+		var dir_btn: Button = _find_button_by_substr(_main.get("_panels"), "打开存档与日志目录")
+		_assert(bool(_main.get("_panels").visible) and fs_toggle != null and sc_btn != null and gq_btn != null and dir_btn != null, "Release Check: Settings modal opens with window mode, UI scale, 3D quality & save-dir controls")
 		_send_key(KEY_ESCAPE)
 
 		# 引导 4 步全部完成后应显示「✓ 起步完成」反馈卡与时代事件预告

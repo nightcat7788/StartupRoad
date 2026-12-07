@@ -668,22 +668,93 @@ static func render_settings(
 		row_sv.add_child(b_sv)
 
 	var row_fs: HBoxContainer = HBoxContainer.new()
-	row_fs.add_theme_constant_override("separation", 12)
+	row_fs.add_theme_constant_override("separation", 8)
 	dv.add_child(row_fs)
-	var l_fs: Label = UiWidgets.make_label("窗口显示模式（支持 1080p / 2K / 4K 实时自适应缩放）", 13, ThemeFactory.COL_TEXT_SUB)
+	var l_fs: Label = UiWidgets.make_label("窗口显示模式（支持窗口化 / 无边框全屏 / 独占全屏）", 13, ThemeFactory.COL_TEXT_SUB)
 	l_fs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l_fs.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row_fs.add_child(l_fs)
-	var is_fs: bool = audio != null and audio.fullscreen_enabled
-	var b_fs: Button = Button.new()
-	b_fs.text = "当前：全屏模式（切换窗口）" if is_fs else "当前：窗口模式（切换全屏）"
-	b_fs.custom_minimum_size = Vector2(210, 34)
-	ThemeFactory.style_role_button(b_fs, "navy")
-	b_fs.pressed.connect(func() -> void:
-		if audio != null:
-			audio.set_fullscreen(not audio.fullscreen_enabled)
-		on_sync_hud.call()
-	)
-	row_fs.add_child(b_fs)
+	var cur_wm: String = audio.window_mode if audio != null else "windowed"
+	var wm_flow: HFlowContainer = HFlowContainer.new()
+	wm_flow.add_theme_constant_override("h_separation", 6)
+	wm_flow.add_theme_constant_override("v_separation", 6)
+	row_fs.add_child(wm_flow)
+	for wm_it in [
+		{"k": "windowed", "t": "窗口化"},
+		{"k": "borderless", "t": "无边框全屏"},
+		{"k": "fullscreen", "t": "独占全屏"},
+	]:
+		var wm_k: String = String(wm_it["k"])
+		var b_wm: Button = Button.new()
+		b_wm.text = String(wm_it["t"])
+		b_wm.custom_minimum_size = Vector2(72 if wm_k == "windowed" else 92, 32)
+		ThemeFactory.style_role_button(b_wm, "navy" if cur_wm == wm_k else "secondary", 7)
+		b_wm.pressed.connect(func() -> void:
+			if audio != null:
+				audio.set_window_mode(wm_k)
+			on_sync_hud.call()
+		)
+		wm_flow.add_child(b_wm)
+
+	var row_sc: HBoxContainer = HBoxContainer.new()
+	row_sc.add_theme_constant_override("separation", 8)
+	dv.add_child(row_sc)
+	var l_sc: Label = UiWidgets.make_label("界面文字缩放（2K / 4K 高分屏或掌机可按需调大）", 13, ThemeFactory.COL_TEXT_SUB)
+	l_sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l_sc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	row_sc.add_child(l_sc)
+	var cur_sc: float = audio.ui_scale if audio != null else 1.0
+	var sc_flow: HFlowContainer = HFlowContainer.new()
+	sc_flow.add_theme_constant_override("h_separation", 6)
+	sc_flow.add_theme_constant_override("v_separation", 6)
+	row_sc.add_child(sc_flow)
+	for sc_it in [
+		{"v": 0.90, "t": "90%"},
+		{"v": 1.00, "t": "100%(推荐)"},
+		{"v": 1.15, "t": "115%"},
+		{"v": 1.30, "t": "130%"},
+	]:
+		var sc_v: float = float(sc_it["v"])
+		var is_sc_cur: bool = absf(cur_sc - sc_v) < 0.04
+		var b_sc: Button = Button.new()
+		b_sc.text = String(sc_it["t"])
+		b_sc.custom_minimum_size = Vector2(92 if absf(sc_v - 1.0) < 0.02 else 54, 32)
+		ThemeFactory.style_role_button(b_sc, "navy" if is_sc_cur else "secondary", 7)
+		b_sc.pressed.connect(func() -> void:
+			if audio != null:
+				audio.set_ui_scale(sc_v)
+			on_sync_hud.call()
+		)
+		sc_flow.add_child(b_sc)
+
+	var row_gq: HBoxContainer = HBoxContainer.new()
+	row_gq.add_theme_constant_override("separation", 8)
+	dv.add_child(row_gq)
+	var l_gq: Label = UiWidgets.make_label("3D 沙盘画质档位（低功耗轻薄本可切换「流畅」关闭阴影与抗锯齿）", 13, ThemeFactory.COL_TEXT_SUB)
+	l_gq.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l_gq.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	row_gq.add_child(l_gq)
+	var cur_gq: String = audio.graphics_quality if audio != null else "high"
+	var gq_flow: HFlowContainer = HFlowContainer.new()
+	gq_flow.add_theme_constant_override("h_separation", 6)
+	gq_flow.add_theme_constant_override("v_separation", 6)
+	row_gq.add_child(gq_flow)
+	for gq_it in [
+		{"k": "low", "t": "流畅(核显)"},
+		{"k": "medium", "t": "标准"},
+		{"k": "high", "t": "高清(推荐)"},
+	]:
+		var gq_k: String = String(gq_it["k"])
+		var b_gq: Button = Button.new()
+		b_gq.text = String(gq_it["t"])
+		b_gq.custom_minimum_size = Vector2(88 if gq_k != "medium" else 56, 32)
+		ThemeFactory.style_role_button(b_gq, "navy" if cur_gq == gq_k else "secondary", 7)
+		b_gq.pressed.connect(func() -> void:
+			if audio != null:
+				audio.set_graphics_quality(gq_k)
+			on_sync_hud.call()
+		)
+		gq_flow.add_child(b_gq)
 
 	var row_as: HBoxContainer = HBoxContainer.new()
 	row_as.add_theme_constant_override("separation", 8)
@@ -693,6 +764,10 @@ static func render_settings(
 	l_as.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row_as.add_child(l_as)
 	var cur_iv: int = (audio.auto_save_interval_months if audio.auto_save_enabled else 0) if audio != null else 1
+	var as_flow: HFlowContainer = HFlowContainer.new()
+	as_flow.add_theme_constant_override("h_separation", 6)
+	as_flow.add_theme_constant_override("v_separation", 6)
+	row_as.add_child(as_flow)
 	for as_it in [
 		{"iv": 1, "t": "每月(推荐)"},
 		{"iv": 3, "t": "每季"},
@@ -709,15 +784,20 @@ static func render_settings(
 				audio.set_auto_save_interval(iv_val)
 			on_sync_hud.call()
 		)
-		row_as.add_child(b_as_i)
+		as_flow.add_child(b_as_i)
 
 	var row_sky: HBoxContainer = HBoxContainer.new()
 	row_sky.add_theme_constant_override("separation", 8)
 	dv.add_child(row_sky)
 	var l_sky: Label = UiWidgets.make_label("城市天空昼夜（默认按系统本地时间自动切换白昼 / 黄昏 / 夜景）", 13, ThemeFactory.COL_TEXT_SUB)
 	l_sky.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l_sky.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row_sky.add_child(l_sky)
 	var cur_sky: String = audio.sky_mode if audio != null else "auto"
+	var sky_flow: HFlowContainer = HFlowContainer.new()
+	sky_flow.add_theme_constant_override("h_separation", 6)
+	sky_flow.add_theme_constant_override("v_separation", 6)
+	row_sky.add_child(sky_flow)
 	for sk_it in [
 		{"k": "auto", "t": "自动(系统时间)"},
 		{"k": "day", "t": "白昼"},
@@ -728,13 +808,32 @@ static func render_settings(
 		var b_sk: Button = Button.new()
 		b_sk.text = String(sk_it["t"])
 		b_sk.custom_minimum_size = Vector2(104 if sk_k == "auto" else 52, 32)
-		ThemeFactory.style_role_button(b_sk, "navy" if cur_sky == sk_k else "secondary", 8)
+		ThemeFactory.style_role_button(b_sk, "navy" if cur_sky == sk_k else "secondary", 7)
 		b_sk.pressed.connect(func() -> void:
 			if audio != null:
 				audio.set_sky_mode(sk_k)
 			on_sync_hud.call()
 		)
-		row_sky.add_child(b_sk)
+		sky_flow.add_child(b_sk)
+
+	# 本地版本信息与存档/日志目录快捷入口（方便玩家备份存档与反馈排障）
+	var row_diag: HBoxContainer = HBoxContainer.new()
+	row_diag.add_theme_constant_override("separation", 8)
+	dv.add_child(row_diag)
+	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "2.6.1"))
+	var l_diag: Label = UiWidgets.make_label("版本 v%s · %s · OpenGL 3.3（存档与配置文件存于本地用户目录）" % [ver_s, PlatformBridge.get_platform_summary()], 12, ThemeFactory.COL_MUTED)
+	l_diag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l_diag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	row_diag.add_child(l_diag)
+	var b_dir: Button = Button.new()
+	b_dir.text = "打开存档与日志目录"
+	b_dir.custom_minimum_size = Vector2(148, 30)
+	ThemeFactory.style_ghost_button(b_dir, ThemeFactory.COL_PRIMARY)
+	b_dir.pressed.connect(func() -> void:
+		if DisplayServer.get_name() != "headless":
+			OS.shell_open(ProjectSettings.globalize_path("user://"))
+	)
+	row_diag.add_child(b_dir)
 
 	var aud_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GOLD, ThemeFactory.COL_SURFACE)
 	box.add_child(aud_card)

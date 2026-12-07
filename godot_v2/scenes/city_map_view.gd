@@ -288,6 +288,25 @@ func refresh_3d_buildings() -> void:
 		_maquette.rebuild_buildings_if_needed(false)
 
 
+func set_graphics_quality(tier: String) -> void:
+	if _sub_vp != null:
+		match tier:
+			"low":
+				_sub_vp.msaa_3d = Viewport.MSAA_DISABLED
+				_sub_vp.positional_shadow_atlas_size = 1024
+				_sub_vp.scaling_3d_scale = 0.85
+			"medium":
+				_sub_vp.msaa_3d = Viewport.MSAA_2X
+				_sub_vp.positional_shadow_atlas_size = 2048
+				_sub_vp.scaling_3d_scale = 1.0
+			_:
+				_sub_vp.msaa_3d = Viewport.MSAA_4X
+				_sub_vp.positional_shadow_atlas_size = 2048
+				_sub_vp.scaling_3d_scale = 1.0
+	if _maquette != null:
+		_maquette.set_graphics_quality(tier)
+
+
 func set_controls_visible(_on: bool) -> void:
 	pass
 

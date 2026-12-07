@@ -158,6 +158,12 @@ if ($SignCertThumbprint) {
     }
 }
 
+# Copy third-party open-source license notices into distribution folder before hashing/zipping
+$licenseSrc = Join-Path $repoRoot 'THIRD_PARTY_LICENSES.txt'
+if (Test-Path $licenseSrc) {
+    Copy-Item -Force -Path $licenseSrc -Destination (Join-Path $outDir 'THIRD_PARTY_LICENSES.txt')
+}
+
 $shaOutPath = Join-Path $outDir 'SHA256SUMS.txt'
 $shaLines = @()
 Get-ChildItem -Path $outDir -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | Sort-Object Name | ForEach-Object {
@@ -178,16 +184,16 @@ if ($CreateZip) {
     if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
     Write-Host ">>> Creating distribution archive -> $zipPath ..." -ForegroundColor Cyan
     $zipped = $false
-    for ($attempt = 1; $attempt -le 5; $attempt++) {
+    for ($attempt = 1; $attempt -le 8; $attempt++) {
         try {
             if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
             Compress-Archive -Path (Join-Path $outDir '*') -DestinationPath $zipPath -CompressionLevel Optimal -ErrorAction Stop
             $zipped = $true
             break
         } catch {
-            if ($attempt -ge 5) { throw }
-            Write-Warning "Compress-Archive attempt $attempt hit transient file lock (e.g. AV scan after rcedit); retrying in 2s..."
-            Start-Sleep -Seconds 2
+            if ($attempt -ge 8) { throw }
+            Write-Warning "Compress-Archive attempt $attempt hit transient file lock (e.g. AV scan after rcedit); retrying in 3s..."
+            Start-Sleep -Seconds 3
         }
     }
     if (-not $zipped) {

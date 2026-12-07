@@ -201,6 +201,14 @@ func set_filter(fkey: String) -> void:
 	rebuild_buildings_if_needed(true)
 
 
+func set_graphics_quality(tier: String) -> void:
+	var is_low: bool = (tier == "low")
+	if _sun != null:
+		_sun.shadow_enabled = not is_low
+	if _env != null:
+		_env.glow_enabled = not is_low
+
+
 func get_landmark_lot_center(lm_id: int) -> Vector3:
 	if _landmark_boxes.has(lm_id):
 		return (_landmark_boxes[lm_id] as Dictionary)["center"]

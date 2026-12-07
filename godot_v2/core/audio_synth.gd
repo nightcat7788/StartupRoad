@@ -18,6 +18,9 @@ var auto_save_enabled: bool = true
 var auto_save_interval_months: int = 1
 var auto_save_on_exit: bool = true
 var fullscreen_enabled: bool = false
+var window_mode: String = "windowed"
+var ui_scale: float = 1.0
+var graphics_quality: String = "high"
 var sky_mode: String = "auto"
 var current_era: String = "1980s"
 var _loaded_bgm_era: String = ""
@@ -223,10 +226,18 @@ func load_settings(cfg_path: String = SETTINGS_PATH) -> void:
 		auto_save_interval_months = 1
 	auto_save_on_exit = bool(cfg.get_value("gameplay", "auto_save_on_exit", true))
 	fullscreen_enabled = bool(cfg.get_value("display", "fullscreen", false))
+	var saved_wm: String = String(cfg.get_value("display", "window_mode", "borderless" if fullscreen_enabled else "windowed"))
+	window_mode = saved_wm if saved_wm in ["windowed", "borderless", "fullscreen"] else ("borderless" if fullscreen_enabled else "windowed")
+	fullscreen_enabled = (window_mode != "windowed")
+	var saved_sc: float = float(cfg.get_value("display", "ui_scale", 1.0))
+	ui_scale = clampf(saved_sc, 0.85, 1.35)
+	var saved_gq: String = String(cfg.get_value("display", "graphics_quality", "high"))
+	graphics_quality = saved_gq if saved_gq in ["low", "medium", "high"] else "high"
 	var saved_sky: String = String(cfg.get_value("display", "sky_mode", "auto"))
 	sky_mode = saved_sky if saved_sky in ["auto", "day", "dusk", "night"] else "auto"
 	if DisplayServer.get_name() != "headless":
 		_apply_window_mode()
+		_apply_ui_scale()
 
 
 func save_settings(cfg_path: String = SETTINGS_PATH) -> void:
@@ -239,6 +250,9 @@ func save_settings(cfg_path: String = SETTINGS_PATH) -> void:
 	cfg.set_value("gameplay", "auto_save_interval_months", auto_save_interval_months)
 	cfg.set_value("gameplay", "auto_save_on_exit", auto_save_on_exit)
 	cfg.set_value("display", "fullscreen", fullscreen_enabled)
+	cfg.set_value("display", "window_mode", window_mode)
+	cfg.set_value("display", "ui_scale", ui_scale)
+	cfg.set_value("display", "graphics_quality", graphics_quality)
 	cfg.set_value("display", "sky_mode", sky_mode)
 	cfg.save(cfg_path)
 
@@ -300,9 +314,31 @@ func set_auto_save_interval(months: int) -> void:
 
 
 func set_fullscreen(enabled: bool) -> void:
-	fullscreen_enabled = enabled
+	set_window_mode("borderless" if enabled else "windowed")
+
+
+func set_window_mode(mode: String) -> void:
+	if not (mode in ["windowed", "borderless", "fullscreen"]):
+		return
+	window_mode = mode
+	fullscreen_enabled = (mode != "windowed")
 	if DisplayServer.get_name() != "headless":
 		_apply_window_mode()
+		save_settings()
+
+
+func set_ui_scale(scale_val: float) -> void:
+	ui_scale = clampf(scale_val, 0.85, 1.35)
+	if DisplayServer.get_name() != "headless":
+		_apply_ui_scale()
+		save_settings()
+
+
+func set_graphics_quality(tier: String) -> void:
+	if not (tier in ["low", "medium", "high"]):
+		return
+	graphics_quality = tier
+	if DisplayServer.get_name() != "headless":
 		save_settings()
 
 
@@ -315,9 +351,21 @@ func set_sky_mode(mode: String) -> void:
 
 
 func _apply_window_mode() -> void:
-	var mode: DisplayServer.WindowMode = DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen_enabled else DisplayServer.WINDOW_MODE_WINDOWED
+	var mode: DisplayServer.WindowMode = DisplayServer.WINDOW_MODE_WINDOWED
+	if window_mode == "fullscreen":
+		mode = DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
+	elif window_mode == "borderless":
+		mode = DisplayServer.WINDOW_MODE_FULLSCREEN
 	if DisplayServer.window_get_mode() != mode:
 		DisplayServer.window_set_mode(mode)
+
+
+func _apply_ui_scale() -> void:
+	if not is_inside_tree():
+		return
+	var win: Window = get_window()
+	if win != null and not is_equal_approx(win.content_scale_factor, ui_scale):
+		win.content_scale_factor = ui_scale
 
 
 func _exit_tree() -> void:

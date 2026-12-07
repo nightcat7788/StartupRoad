@@ -24,6 +24,7 @@ func _init() -> void:
 	_test_bankruptcy_and_ending_state_machine(data)
 	_test_rival_ai_newspaper_and_audio_extensions(data)
 	_test_guide_steps(data)
+	_test_release_readiness_settings_and_platform()
 	_test_all_five_protagonists_43y_and_monte_carlo(data)
 
 	print("DEEP_QA_RESULTS: passed=%d failed=%d" % [_passed, _failed])
@@ -910,3 +911,27 @@ func _test_guide_steps(data: DataLoader) -> void:
 	st.owned_sites.append({"landmark_id": 0})
 	st.owned_sites.append({"landmark_id": 2})
 	_assert(GuideSteps.done_count(st) == 4 and GuideSteps.next_step(st).is_empty(), "GuideSteps: 4 步完成后 next_step 为空")
+
+
+func _test_release_readiness_settings_and_platform() -> void:
+	var cfg_p: String = "user://zgc_v2_release_cfg_test.cfg"
+	var a1: AudioSynth = AudioSynth.new()
+	a1.set_window_mode("borderless")
+	a1.set_ui_scale(1.15)
+	a1.set_graphics_quality("low")
+	a1.save_settings(cfg_p)
+	var a2: AudioSynth = AudioSynth.new()
+	a2.load_settings(cfg_p)
+	_assert(a2.window_mode == "borderless" and a2.fullscreen_enabled == true, "Release Settings: borderless window_mode round-trips")
+	_assert(is_equal_approx(a2.ui_scale, 1.15), "Release Settings: ui_scale 1.15 round-trips")
+	_assert(a2.graphics_quality == "low", "Release Settings: graphics_quality low round-trips")
+	a1.free()
+	a2.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(cfg_p))
+
+	var pb: Dictionary = PlatformBridge.initialize_platform()
+	PlatformBridge.run_callbacks()
+	PlatformBridge.set_rich_presence("1984年08月 · 商业发布验证")
+	_assert(pb.has("backend") and not PlatformBridge.get_platform_summary().is_empty(), "PlatformBridge: initializes & degrades safely without GodotSteam")
+	_assert(PlatformBridge.is_cloud_enabled() == false, "PlatformBridge: is_cloud_enabled returns false safely in standalone mode")
+	_assert(ThemeFactory.get_cjk_font() != null and ThemeFactory.get_bold_font() != null, "ThemeFactory: CJK regular & bold fonts resolve cleanly")

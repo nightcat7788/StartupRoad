@@ -67,8 +67,8 @@ const COL_TEXT: Color = Color("#2E3B35")
 const COL_TEXT_SUB: Color = Color("#4E5A54")
 const COL_MUTED: Color = Color("#6D7771")
 
-static var _cached_font: SystemFont = null
-static var _cached_bold_font: SystemFont = null
+static var _cached_font: Font = null
+static var _cached_bold_font: Font = null
 static var _icon_cache: Dictionary = {}
 static var _art_cache: Dictionary = {}
 static var _shader_mat_cache: Dictionary = {}
@@ -280,39 +280,73 @@ static func get_building_tex_for_block(bid: int, variant_seed: int = 0) -> Textu
 	return _load_art("buildings/bldg_lab.png")
 
 
+static func _try_load_bundled_font(candidates: Array) -> Font:
+	for p_str in candidates:
+		var path: String = String(p_str)
+		if ResourceLoader.exists(path):
+			var f: Font = load(path) as Font
+			if f != null:
+				return f
+	return null
+
+
 static func get_cjk_font() -> Font:
 	if _cached_font == null:
-		_cached_font = SystemFont.new()
-		_cached_font.font_names = PackedStringArray([
+		var bundled: Font = _try_load_bundled_font([
+			"res://assets/fonts/cjk_regular.ttf",
+			"res://assets/fonts/cjk_regular.otf",
+			"res://assets/fonts/NotoSansSC-Regular.otf",
+			"res://assets/fonts/NotoSansSC-Regular.ttf",
+		])
+		if bundled != null:
+			_cached_font = bundled
+			return _cached_font
+		var sf: SystemFont = SystemFont.new()
+		sf.font_names = PackedStringArray([
 			"Microsoft YaHei UI",
 			"Microsoft YaHei",
 			"PingFang SC",
 			"Noto Sans CJK SC",
+			"Source Han Sans SC",
+			"WenQuanYi Micro Hei",
 			"SimHei",
 			"Segoe UI",
 			"Arial",
 		])
-		_cached_font.font_weight = 500
-		_cached_font.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
-		_cached_font.hinting = TextServer.HINTING_LIGHT
-		_cached_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+		sf.font_weight = 500
+		sf.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+		sf.hinting = TextServer.HINTING_LIGHT
+		sf.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+		_cached_font = sf
 	return _cached_font
 
 
 static func get_bold_font() -> Font:
 	if _cached_bold_font == null:
-		_cached_bold_font = SystemFont.new()
-		_cached_bold_font.font_names = PackedStringArray([
+		var bundled_b: Font = _try_load_bundled_font([
+			"res://assets/fonts/cjk_bold.ttf",
+			"res://assets/fonts/cjk_bold.otf",
+			"res://assets/fonts/NotoSansSC-Bold.otf",
+			"res://assets/fonts/NotoSansSC-Bold.ttf",
+		])
+		if bundled_b != null:
+			_cached_bold_font = bundled_b
+			return _cached_bold_font
+		var sfb: SystemFont = SystemFont.new()
+		sfb.font_names = PackedStringArray([
 			"Microsoft YaHei UI",
 			"Microsoft YaHei",
 			"PingFang SC",
 			"Noto Sans CJK SC",
+			"Source Han Sans SC",
+			"WenQuanYi Micro Hei",
 			"SimHei",
 		])
-		_cached_bold_font.font_weight = 700
-		_cached_bold_font.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
-		_cached_bold_font.hinting = TextServer.HINTING_LIGHT
-		_cached_bold_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+		sfb.font_weight = 700
+		sfb.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
+		sfb.hinting = TextServer.HINTING_LIGHT
+		sfb.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+		_cached_bold_font = sfb
 	return _cached_bold_font
 
 
