@@ -198,7 +198,7 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 			var era_s_mult: float = 1.0 + float(maxi(0, state.year - 1984)) * 0.10
 			var margin_rev: int = int(round(float(m_sales * int(rp.get("price", 800))) * 0.34 * era_s_mult))
 			rv_owner["cash"] = mini(260000000, int(rv_owner.get("cash", 200000)) + margin_rev)
-		if age <= 48:
+		if age <= 36:
 			kept_prods.append(rp)
 	state.rival_products = kept_prods
 
@@ -217,46 +217,65 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 		if delta > int(round(20000.0 * era_m)):
 			rv["reputation"] = mini(99, int(rv.get("reputation", 25)) + 1)
 
-	# 3. 自主新品研发与发布（克制节奏：单月最多 1 款、至少间隔 2–3 个月，避免频繁刷屏）
-	var target_min: int = mini(10, 4 + active_rvs.size() / 3)
-	var target_max: int = mini(15, 6 + active_rvs.size() / 3)
+	# 3. 自主新品研发与发布（克制防泛滥节奏：全场在售竞品上限 6–10 款、全市场至少间隔 4–6 月、单厂 12 月冷却且同厂至多 2 款）
+	var target_min: int = mini(7, 4 + active_rvs.size() / 10)
+	var target_max: int = mini(10, 6 + active_rvs.size() / 8)
 	var last_rel_turn: int = -99
+	var rv_last_launch: Dictionary = {}
+	var rv_prod_cnt: Dictionary = {}
+	var cat_prod_cnt: Dictionary = {}
 	for rp_ck in state.rival_products:
 		var rt_v: int = int(rp_ck.get("release_turn", -99))
 		if rt_v > last_rel_turn:
 			last_rel_turn = rt_v
+		var rid_ck: int = int(rp_ck.get("rival_id", -1))
+		if rid_ck >= 0:
+			rv_prod_cnt[rid_ck] = int(rv_prod_cnt.get(rid_ck, 0)) + 1
+			if rt_v > int(rv_last_launch.get(rid_ck, -999)):
+				rv_last_launch[rid_ck] = rt_v
+		var cid_ck: int = int(rp_ck.get("category_id", -1))
+		if cid_ck >= 0:
+			cat_prod_cnt[cid_ck] = int(cat_prod_cnt.get(cid_ck, 0)) + 1
 	var turns_since_launch: int = state.turn_index - last_rel_turn
 	var launches_this_month: int = 0
 	if state.rival_products.size() < target_min:
-		if turns_since_launch >= 3 or (turns_since_launch >= 2 and rng.randf() < 0.55):
+		if turns_since_launch >= 5 or (turns_since_launch >= 4 and rng.randf() < 0.45):
 			launches_this_month = 1
 	elif state.rival_products.size() < target_max:
-		if turns_since_launch >= 3 and rng.randf() < 0.36:
+		if turns_since_launch >= 8 and rng.randf() < 0.60:
 			launches_this_month = 1
-	for _l in range(launches_this_month):
-		if avail_cats.is_empty():
-			break
-		var rv_pick: Dictionary = active_rvs[rng.randi_range(0, active_rvs.size() - 1)]
-		var cat: Dictionary = _pick_rival_category(rv_pick, avail_cats, rng, state.turn_index)
-		if cat.is_empty():
-			continue
-		var new_p: Dictionary = _create_rival_product(state, rv_pick, cat, rng, false)
-		state.rival_products.append(new_p)
-		events.append({
-			"type": "rival_launch",
-			"room": "mgmt",
-			"title": "劲敌新品发布",
-			"rival_name": String(new_p["rival_name"]),
-			"product_name": String(new_p["name"]),
-			"category_name": String(cat.get("name", "科技")).split("/")[0],
-			"text": "%s 推出【%s】新品《%s》（评分 %d · 定价 ¥%d），可在【卖场→友商新品】洽谈代理或版权收购。" % [
-				String(new_p["rival_name"]),
-				String(cat.get("name", "科技")),
-				String(new_p["name"]),
-				int(new_p["quality"]),
-				int(new_p["price"]),
-			],
-		})
+		elif turns_since_launch >= 6 and rng.randf() < 0.35:
+			launches_this_month = 1
+	if launches_this_month > 0 and not avail_cats.is_empty():
+		var elig_rvs: Array = []
+		for rv_c in active_rvs:
+			var rcid: int = int(rv_c.get("id", -1))
+			if int(rv_prod_cnt.get(rcid, 0)) >= 2:
+				continue
+			if state.turn_index - int(rv_last_launch.get(rcid, -999)) < 12:
+				continue
+			elig_rvs.append(rv_c)
+		if not elig_rvs.is_empty():
+			var rv_pick: Dictionary = elig_rvs[rng.randi_range(0, elig_rvs.size() - 1)]
+			var cat: Dictionary = _pick_rival_category(rv_pick, avail_cats, rng, state.turn_index, cat_prod_cnt)
+			if not cat.is_empty():
+				var new_p: Dictionary = _create_rival_product(state, rv_pick, cat, rng, false)
+				state.rival_products.append(new_p)
+				events.append({
+					"type": "rival_launch",
+					"room": "mgmt",
+					"title": "劲敌新品发布",
+					"rival_name": String(new_p["rival_name"]),
+					"product_name": String(new_p["name"]),
+					"category_name": String(cat.get("name", "科技")).split("/")[0],
+					"text": "%s 推出【%s】新品《%s》（评分 %d · 定价 ¥%d），可在【卖场→友商新品】洽谈代理或版权收购。" % [
+						String(new_p["rival_name"]),
+						String(cat.get("name", "科技")),
+						String(new_p["name"]),
+						int(new_p["quality"]),
+						int(new_p["price"]),
+					],
+				})
 
 	# 4. 动态地标争夺（仅抢驻已竣工的空地标）
 	if state.turn_index > 0 and state.turn_index % 4 == 0 and not data.landmarks.is_empty():
@@ -546,21 +565,30 @@ static func _ceo_name_for_company(state: GameState, company_name: String) -> Str
 	return NpcEventSim.rival_ceo_name({"id": absi(company_name.hash()) % 30, "name": company_name})
 
 
-static func _pick_rival_category(rv: Dictionary, avail_cats: Array, rng: RandomNumberGenerator, turn_idx: int = 0) -> Dictionary:
+static func _pick_rival_category(rv: Dictionary, avail_cats: Array, rng: RandomNumberGenerator, turn_idx: int = 0, cat_counts: Dictionary = {}) -> Dictionary:
 	if avail_cats.is_empty():
 		return {}
+	# 防单一赛道扎堆：优先从未饱和赛道（同品类竞品 <= 1 款）中立项
+	var pool: Array = avail_cats
+	if not cat_counts.is_empty():
+		var under_cap: Array = []
+		for c0 in avail_cats:
+			if int(cat_counts.get(int(c0.get("id", -1)), 0)) <= 1:
+				under_cap.append(c0)
+		if not under_cap.is_empty():
+			pool = under_cap
 	var pref: int = int(rv.get("tech_focus", -1))
-	for c in avail_cats:
+	for c in pool:
 		if int(c.get("id", -2)) == pref and rng.randf() < 0.65:
 			return c
 	# 优先选择近 8 年解锁的新赛道，体现时代演进
 	var modern_pool: Array = []
-	for c in avail_cats:
+	for c in pool:
 		if int(c.get("unlock_month", 0)) >= maxi(0, turn_idx - 96):
 			modern_pool.append(c)
 	if not modern_pool.is_empty() and rng.randf() < 0.55:
 		return modern_pool[rng.randi_range(0, modern_pool.size() - 1)]
-	return avail_cats[rng.randi_range(0, avail_cats.size() - 1)]
+	return pool[rng.randi_range(0, pool.size() - 1)]
 
 
 static func _create_rival_product(

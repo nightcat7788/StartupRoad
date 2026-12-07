@@ -1,6 +1,9 @@
 class_name OperationsSim
 extends RefCounted
 
+# 自研基础工期倍率（让早期产品约 7–9 月、中后期大作约 9–14 月完成，告别 2–3 月速成刷爆市场）
+const RD_BASE_MONTH_SCALE: float = 1.65
+
 # 1996 DOS《中关村启示录》风格三档研发预算投入（省钱保命 / 标准平衡 / 重金冲神作）
 const BUDGET_TIERS: Array = [
 	{"tier": 0, "name": "精简省钱", "cost_mult": 0.75, "speed_mod": -0.12, "quality_mod": -4, "desc": "预算 0.75× · 速度 -12% · 品质 -4（现金吃紧保命试水）"},
@@ -275,6 +278,49 @@ static func set_project_work_pace(state: GameState, proj_id: int, pace: int) -> 
 	return {"ok": false, "msg": "未找到该在研项目。"}
 
 
+static func effective_base_dev_months(cat: Dictionary) -> int:
+	return maxi(6, int(round(float(cat.get("dev_months", 4)) * RD_BASE_MONTH_SCALE)))
+
+
+static func _calc_project_monthly_gain(
+	state: GameState,
+	data: DataLoader,
+	proj: Dictionary,
+	avg_tech: float,
+	lab_count: int,
+	partner_rd: float,
+	share_div: float
+) -> float:
+	var cat_id: int = int(proj.get("category_id", 0))
+	var cat: Dictionary = data.categories_by_id.get(cat_id, {})
+	var kind: String = String(proj.get("kind", cat.get("kind", "software")))
+	var lead_m: Dictionary = _resolve_project_lead(state, proj, kind)
+	var lead_tech: float = float(int(lead_m.get("tech_skill", avg_tech))) if not lead_m.is_empty() else avg_tech
+	var role_spd: float = 0.06 if (not lead_m.is_empty() and String(lead_m.get("role", "")) == kind) else 0.0
+	var spec_spd: float = 0.06 if TalentSim.is_lead_category_specialist(lead_m, cat_id) else 0.0
+	var leg_spd: float = float(TalentSim.legend_trait_bonus(lead_m, kind).get("rd_speed", 0.0)) * 0.65 if not lead_m.is_empty() else 0.0
+	var eff_spd_tech: float = lead_tech * 0.65 + avg_tech * 0.35
+	var bt_idx: int = clampi(int(proj.get("budget_tier", 1)), 0, BUDGET_TIERS.size() - 1)
+	var bt_spd: float = float((BUDGET_TIERS[bt_idx] as Dictionary).get("speed_mod", 0.0)) * 0.80
+	var rt_idx: int = clampi(int(proj.get("rd_route", 1)), 0, RD_ROUTES.size() - 1)
+	var rt_spd: float = float((RD_ROUTES[rt_idx] as Dictionary).get("speed_mod", 0.0)) * 0.80
+	var pace_idx: int = clampi(int(proj.get("work_pace", 1)), 0, RD_WORK_PACES.size() - 1)
+	var pace_spd: float = float((RD_WORK_PACES[pace_idx] as Dictionary).get("speed_mod", 0.0)) * 0.80
+	var plat_b: Dictionary = tech_platform_bonuses(state, kind)
+	var plat_spd: float = float(plat_b.get("rd_speed_bonus", 0.0)) * 0.80
+	var tech_req: int = category_tech_req(cat)
+	var req_spd_pen: float = -clampf(float(tech_req - int(round(eff_spd_tech))) * 0.008, 0.0, 0.24) if eff_spd_tech < float(tech_req) else 0.0
+	var raw_spd: float = clampf(
+		0.44 + (eff_spd_tech / 210.0) + minf(0.24, float(maxi(0, lab_count - 1)) * 0.08) + EstateSim.total_rd_bonus(state) * 0.55 + minf(0.14, partner_rd * 0.60) + role_spd + spec_spd + leg_spd + bt_spd + rt_spd + pace_spd + plat_spd + req_spd_pen,
+		0.42, 1.55
+	)
+	var prio_mult: float = 1.0
+	if state.active_projects.size() >= 2:
+		prio_mult = 1.20 if bool(proj.get("is_priority", false)) else 0.85
+	var speed_mult: float = clampf(raw_spd * prio_mult, 0.38, 1.75)
+	return maxf(0.35, speed_mult / share_div)
+
+
 static func estimate_project_monthly_step(state: GameState, data: DataLoader, proj: Dictionary) -> Dictionary:
 	var lab_info: Dictionary = TalentSim.room_power(state, "lab")
 	var lab_count: int = int(lab_info.get("count", 0))
@@ -282,32 +328,10 @@ static func estimate_project_monthly_step(state: GameState, data: DataLoader, pr
 		return {"step_pct": 0.0, "months_left": 99}
 	var avg_tech: float = float(lab_info.get("avg_tech", 55.0))
 	var partner_rd: float = minf(0.24, float(NpcEventSim.partner_bonus_count(state, "lab")) * 0.08)
-	var share_div: float = 1.0 + float(maxi(0, state.active_projects.size() - 1)) * 0.35
-	var cat_id: int = int(proj.get("category_id", 0))
-	var cat: Dictionary = data.categories_by_id.get(cat_id, {})
-	var kind: String = String(proj.get("kind", cat.get("kind", "software")))
-	var lead_m: Dictionary = _resolve_project_lead(state, proj, kind)
-	var lead_tech: float = float(int(lead_m.get("tech_skill", avg_tech))) if not lead_m.is_empty() else avg_tech
-	var role_spd: float = 0.10 if (not lead_m.is_empty() and String(lead_m.get("role", "")) == kind) else 0.0
-	var spec_spd: float = 0.10 if TalentSim.is_lead_category_specialist(lead_m, cat_id) else 0.0
-	var leg_spd: float = float(TalentSim.legend_trait_bonus(lead_m, kind).get("rd_speed", 0.0)) if not lead_m.is_empty() else 0.0
-	var eff_spd_tech: float = lead_tech * 0.65 + avg_tech * 0.35
-	var bt_idx: int = clampi(int(proj.get("budget_tier", 1)), 0, BUDGET_TIERS.size() - 1)
-	var bt_spd: float = float((BUDGET_TIERS[bt_idx] as Dictionary).get("speed_mod", 0.0))
-	var rt_idx: int = clampi(int(proj.get("rd_route", 1)), 0, RD_ROUTES.size() - 1)
-	var rt_spd: float = float((RD_ROUTES[rt_idx] as Dictionary).get("speed_mod", 0.0))
-	var pace_idx: int = clampi(int(proj.get("work_pace", 1)), 0, RD_WORK_PACES.size() - 1)
-	var pace_spd: float = float((RD_WORK_PACES[pace_idx] as Dictionary).get("speed_mod", 0.0))
-	var plat_b: Dictionary = tech_platform_bonuses(state, kind)
-	var plat_spd: float = float(plat_b.get("rd_speed_bonus", 0.0))
-	var tech_req: int = category_tech_req(cat)
-	var req_spd_pen: float = -clampf(float(tech_req - int(round(eff_spd_tech))) * 0.008, 0.0, 0.24) if eff_spd_tech < float(tech_req) else 0.0
-	var prio_mult: float = 1.0
-	if state.active_projects.size() >= 2:
-		prio_mult = 1.28 if bool(proj.get("is_priority", false)) else 0.88
-	var speed_mult: float = maxf(0.45, (0.72 + (eff_spd_tech / 115.0) + minf(0.45, float(lab_count - 1) * 0.14) + EstateSim.total_rd_bonus(state) + partner_rd + role_spd + spec_spd + leg_spd + bt_spd + rt_spd + pace_spd + plat_spd + req_spd_pen) * prio_mult)
-	var monthly_gain: float = maxf(0.42, speed_mult / share_div)
-	var total_m: float = maxf(2.0, float(proj.get("total_months", 4)))
+	var proj_cnt: int = maxi(1, state.active_projects.size())
+	var share_div: float = 1.0 + float(maxi(0, proj_cnt - 1)) * 0.40
+	var monthly_gain: float = _calc_project_monthly_gain(state, data, proj, avg_tech, lab_count, partner_rd, share_div)
+	var total_m: float = maxf(4.0, float(proj.get("total_months", 7)))
 	var step_pct: float = (monthly_gain / total_m) * 100.0
 	var rem_pct: float = maxf(0.0, 100.0 - float(proj.get("progress", 0.0)))
 	var months_left: int = maxi(1, int(ceil(rem_pct / maxf(1.0, step_pct))))
@@ -582,7 +606,7 @@ static func start_project(
 		return {"ok": false, "msg": "立项研发经费需 ¥%d，现金不足。" % dev_cost}
 	state.cash -= dev_cost
 	var ag_exp: Dictionary = MarketSim.agency_category_expertise(state, category_id)
-	var init_prog_total: float = minf(38.0, float(pred.get("init_progress", 0.0)) + float(ag_exp.get("init_progress", 0.0)))
+	var init_prog_total: float = minf(24.0, float(pred.get("init_progress", 0.0)) + float(ag_exp.get("init_progress", 0.0)))
 
 	var lead_member: Dictionary = {}
 	if lead_talent_id >= 0:
@@ -630,7 +654,7 @@ static func start_project(
 		"version": next_ver,
 		"focus": [f0, f1, f2],
 		"progress": init_prog_total,
-		"total_months": int(cat.get("dev_months", 4)),
+		"total_months": effective_base_dev_months(cat),
 		"budget": dev_cost,
 		"budget_tier": tier_clamped,
 		"rd_route": route_clamped,
@@ -683,8 +707,8 @@ static func inject_project_funding(state: GameState, proj_id: int) -> Dictionary
 		state.cash -= add_cost
 		proj["extra_funded"] = true
 		proj["budget"] = int(proj.get("budget", 0)) + add_cost
-		proj["progress"] = minf(98.0, float(proj.get("progress", 0.0)) + 16.0)
-		return {"ok": true, "msg": "已为【%s】追加攻坚经费 ¥%d：进度立刻 +16%%，成品品质额外 +3！" % [String(proj["name"]), add_cost], "cost": add_cost}
+		proj["progress"] = minf(96.0, float(proj.get("progress", 0.0)) + 10.0)
+		return {"ok": true, "msg": "已为【%s】追加攻坚经费 ¥%d：进度立刻 +10%%，成品品质额外 +3！" % [String(proj["name"]), add_cost], "cost": add_cost}
 	return {"ok": false, "msg": "未找到该在研项目。"}
 
 
@@ -931,7 +955,7 @@ static func settle_monthly_research(state: GameState, data: DataLoader, rng: Ran
 	var lab_count: int = int(lab_info.get("count", 0))
 	var avg_tech: float = float(lab_info.get("avg_tech", 55.0))
 	var partner_rd: float = minf(0.24, float(NpcEventSim.partner_bonus_count(state, "lab")) * 0.08)
-	var share_div: float = 1.0 + float(state.active_projects.size() - 1) * 0.35
+	var share_div: float = 1.0 + float(maxi(0, state.active_projects.size() - 1)) * 0.40
 
 	var remaining: Array = []
 	for proj in state.active_projects:
@@ -943,28 +967,15 @@ static func settle_monthly_research(state: GameState, data: DataLoader, rng: Ran
 		var kind: String = String(proj.get("kind", cat.get("kind", "software")))
 		var lead_m: Dictionary = _resolve_project_lead(state, proj, kind)
 		var lead_tech: float = float(int(lead_m.get("tech_skill", avg_tech))) if not lead_m.is_empty() else avg_tech
-		var role_spd: float = 0.10 if (not lead_m.is_empty() and String(lead_m.get("role", "")) == kind) else 0.0
-		var spec_spd: float = 0.10 if TalentSim.is_lead_category_specialist(lead_m, cat_id) else 0.0
-		var leg_spd: float = float(TalentSim.legend_trait_bonus(lead_m, kind).get("rd_speed", 0.0)) if not lead_m.is_empty() else 0.0
 		var eff_spd_tech: float = lead_tech * 0.65 + avg_tech * 0.35
 		var bt_idx: int = clampi(int(proj.get("budget_tier", 1)), 0, BUDGET_TIERS.size() - 1)
-		var bt_spd: float = float((BUDGET_TIERS[bt_idx] as Dictionary).get("speed_mod", 0.0))
 		var rt_idx: int = clampi(int(proj.get("rd_route", 1)), 0, RD_ROUTES.size() - 1)
-		var rt_spd: float = float((RD_ROUTES[rt_idx] as Dictionary).get("speed_mod", 0.0))
 		var pace_idx: int = clampi(int(proj.get("work_pace", 1)), 0, RD_WORK_PACES.size() - 1)
 		var pace_d: Dictionary = RD_WORK_PACES[pace_idx]
-		var pace_spd: float = float(pace_d.get("speed_mod", 0.0))
-		var plat_b_step: Dictionary = tech_platform_bonuses(state, kind)
-		var plat_spd: float = float(plat_b_step.get("rd_speed_bonus", 0.0))
 		var tech_req: int = category_tech_req(cat)
-		var req_spd_pen: float = -clampf(float(tech_req - int(round(eff_spd_tech))) * 0.008, 0.0, 0.24) if eff_spd_tech < float(tech_req) else 0.0
-		var prio_mult: float = 1.0
-		if state.active_projects.size() >= 2:
-			prio_mult = 1.28 if bool(proj.get("is_priority", false)) else 0.88
-		var speed_mult: float = maxf(0.45, (0.72 + (eff_spd_tech / 115.0) + minf(0.45, float(lab_count - 1) * 0.14) + EstateSim.total_rd_bonus(state) + partner_rd + role_spd + spec_spd + leg_spd + bt_spd + rt_spd + pace_spd + plat_spd + req_spd_pen) * prio_mult)
-		var monthly_gain: float = maxf(0.42, speed_mult / share_div)
+		var monthly_gain: float = _calc_project_monthly_gain(state, data, proj, avg_tech, lab_count, partner_rd, share_div)
 
-		var total_m: float = maxf(2.0, float(proj.get("total_months", 4)))
+		var total_m: float = maxf(4.0, float(proj.get("total_months", effective_base_dev_months(cat))))
 		var next_p: float = float(proj.get("progress", 0.0)) + (monthly_gain / total_m) * 100.0
 		proj["progress"] = minf(100.0, next_p)
 		# 每月编码/硬件试制累积少量复杂度隐患（高技术、精雕打磨与底层硬核路线隐患更低；冲刺赶工会增隐患并小幅消耗主程精力）
@@ -989,7 +1000,7 @@ static func settle_monthly_research(state: GameState, data: DataLoader, rng: Ran
 			var hrd_prob: float = 0.22 if (eff_spd_tech < float(tech_req) or rt_idx == 0) else 0.08
 			if roll_lab < brk_prob:
 				proj["lab_event_triggered"] = true
-				proj["progress"] = minf(98.0, p_now + 10.0)
+				proj["progress"] = minf(96.0, p_now + 7.0)
 				proj["bug_risk"] = maxi(0, int(proj["bug_risk"]) - 6)
 				proj["qa_quality_bonus"] = int(proj.get("qa_quality_bonus", 0)) + 2
 				var ln_b: String = String(lead_m.get("name", "研发团队")) if not lead_m.is_empty() else "研发团队"
@@ -997,7 +1008,7 @@ static func settle_monthly_research(state: GameState, data: DataLoader, rng: Ran
 					"type": "rd_breakthrough",
 					"room": "lab",
 					"title": "研发灵感突破",
-					"text": "%s 在【%s】核心模块攻关中灵光乍现：进度 +10%%、隐患 -6%%、成品品质 +2！" % [ln_b, String(proj["name"])],
+					"text": "%s 在【%s】核心模块攻关中灵光乍现：进度 +7%%、隐患 -6%%、成品品质 +2！" % [ln_b, String(proj["name"])],
 				})
 			elif roll_lab < brk_prob + hrd_prob:
 				proj["lab_event_triggered"] = true

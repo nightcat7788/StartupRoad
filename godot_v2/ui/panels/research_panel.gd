@@ -235,7 +235,7 @@ static func render(
 			ThemeFactory.style_ghost_button(b_fund, ThemeFactory.COL_MUTED, 7)
 		else:
 			b_fund.text = "追加经费 (%s)" % ThemeFactory.fmt_compact_money(add_cost)
-			b_fund.tooltip_text = "中途追加 35% 攻坚经费：进度立刻 +16%，成品品质额外 +3（每项目限一次）"
+			b_fund.tooltip_text = "中途追加 35% 攻坚经费：进度立刻 +10%，成品品质额外 +3（每项目限一次）"
 			ThemeFactory.style_accent_button(b_fund, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN, Color.WHITE, 7)
 			UiWidgets.apply_affordability(b_fund, state.cash, add_cost)
 			b_fund.pressed.connect(func() -> void: on_notify.call(OperationsSim.inject_project_funding(state, proj_id_cap), "cash"))
@@ -328,7 +328,21 @@ static func render(
 		meta_top.add_theme_constant_override("v_separation", 4)
 		meta_v.add_child(meta_top)
 		meta_top.add_child(UiWidgets.make_badge("预算 %s" % ThemeFactory.fmt_compact_money(eff_dev_cost), ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
-		meta_top.add_child(UiWidgets.make_badge("周期 %d月" % int(sel_cat["dev_months"]), ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_TEXT))
+		var base_dev_m: int = OperationsSim.effective_base_dev_months(sel_cat)
+		var est_proj_preview: Dictionary = {
+			"category_id": sel_cid,
+			"kind": kind_s,
+			"progress": minf(24.0, float(pred.get("init_progress", 0.0)) + float(ag_exp_ui.get("init_progress", 0.0))),
+			"total_months": base_dev_m,
+			"budget_tier": eff_budget_tier,
+			"rd_route": eff_route,
+			"work_pace": 1,
+			"lead_talent_id": eff_lead_id,
+			"is_priority": state.active_projects.is_empty(),
+		}
+		var eta_prev: Dictionary = OperationsSim.estimate_project_monthly_step(state, data, est_proj_preview)
+		var est_m_txt: String = "周期 约%d月（基准%d月）" % [int(eta_prev.get("months_left", base_dev_m)), base_dev_m] if int(eta_prev.get("months_left", 99)) < 99 else "基准周期 %d月" % base_dev_m
+		meta_top.add_child(UiWidgets.make_badge(est_m_txt, ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_TEXT))
 		meta_top.add_child(UiWidgets.make_badge("基准 ¥%d" % int(sel_cat["base_unit_price"]), ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
 		meta_top.add_child(UiWidgets.make_badge("容量 %d · %s" % [int(mkt_ci["capacity"]), String(mkt_ci["badge"])], ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY))
 		var req_ok: bool = lead_tech_v >= tech_req

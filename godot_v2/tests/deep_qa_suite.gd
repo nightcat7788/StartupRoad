@@ -403,8 +403,26 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 		total_rv_launches += cnt_1m
 		max_launches_1m = maxi(max_launches_1m, cnt_1m)
 	_assert(max_launches_1m <= 1, "RivalAI cadence: at most 1 NPC product launch per month (got %d)" % max_launches_1m)
-	_assert(total_rv_launches >= 4 and total_rv_launches <= 12, "RivalAI cadence: 30m launches restrained to 4..12 (got %d)" % total_rv_launches)
-	_assert(st.rival_products.size() >= 8, "RivalAI 30m: active rival catalog populated (%d)" % st.rival_products.size())
+	_assert(total_rv_launches >= 3 and total_rv_launches <= 8, "RivalAI cadence: 30m launches strictly restrained to 3..8 without flooding (got %d)" % total_rv_launches)
+	_assert(st.rival_products.size() >= 5 and st.rival_products.size() <= 10, "RivalAI 30m: active rival catalog stays curated in 5..10 (got %d)" % st.rival_products.size())
+
+	# 3a. 玩家自研周期防速成校准校验（早期单人团队 >=6 月完成，中后期强队亦不会 1–2 月速刷新品）
+	var st_pace: GameState = TurnEngine.create_new_game(data, "engineer", "研发节奏验收", 202609)
+	st_pace.cash = 500000
+	var mc_pace: Array = TalentSim.market_candidates(st_pace, data)
+	TalentSim.hire_talent(st_pace, data, int(mc_pace[0]["id"]), "lab")
+	var sp_p: Dictionary = OperationsSim.start_project(st_pace, data, 0, "稳健排版 1.0", [4, 3, 3])
+	_assert(bool(sp_p["ok"]) and int((sp_p["project"] as Dictionary)["total_months"]) >= 6, "Player R&D Pacing: calibrated base cycle >= 6 months (got %d)" % int((sp_p["project"] as Dictionary).get("total_months", 0)))
+	var rd_months_taken: int = 0
+	var rd_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rd_rng.seed = 4242
+	for _pm in range(14):
+		if st_pace.active_projects.is_empty():
+			break
+		var pev_p: Array = []
+		OperationsSim.settle_monthly_research(st_pace, data, rd_rng, pev_p)
+		rd_months_taken += 1
+	_assert(rd_months_taken >= 6 and rd_months_taken <= 11 and st_pace.own_products.size() == 1, "Player R&D Pacing: 1984 1-engineer software takes 6..11 months instead of 2..3 (got %d)" % rd_months_taken)
 
 	# 3b. 验证友商单品代理分销与版权买断收购完整闭环
 	if not st.rival_products.is_empty():

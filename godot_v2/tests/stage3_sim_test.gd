@@ -674,7 +674,7 @@ func _test_dos_rd_mechanics(data: DataLoader) -> void:
 	var prog_before_boost: float = float(st_a.active_projects[0]["progress"])
 	var boost1: Dictionary = OperationsSim.inject_project_funding(st_a, pid1)
 	var boost2: Dictionary = OperationsSim.inject_project_funding(st_a, pid1)
-	_assert(bool(boost1["ok"]) and float(st_a.active_projects[0]["progress"]) >= minf(98.0, prog_before_boost + 15.9), "DOS R&D: inject_project_funding adds +16%% progress")
+	_assert(bool(boost1["ok"]) and float(st_a.active_projects[0]["progress"]) >= minf(96.0, prog_before_boost + 9.9), "DOS R&D: inject_project_funding adds +10%% progress")
 	_assert(not bool(boost2["ok"]), "DOS R&D: inject_project_funding enforces once-per-project cap")
 	var cash_before_cancel: int = st_a.cash
 	var can_res: Dictionary = OperationsSim.cancel_project(st_a, pid1)
