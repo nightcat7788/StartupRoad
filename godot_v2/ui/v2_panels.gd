@@ -2641,3 +2641,248 @@ static func render_monthly_gazette(
 	UiWidgets.attach_button_juice(b_close)
 	b_close.pressed.connect(on_continue)
 	fh.add_child(b_close)
+
+
+# ==============================================================================
+# 13. 中关村名将多轮挖角谈判面板（攻心公关 + 警觉博弈 + 三档筹码签约）
+# ==============================================================================
+static func render_poach_negotiate(
+	box: VBoxContainer,
+	state: GameState,
+	data: DataLoader,
+	talent_id: int,
+	target_room: String,
+	on_select_room: Callable,
+	on_action: Callable,
+	on_back: Callable
+) -> void:
+	if state == null or data == null or not data.talents_by_id.has(talent_id):
+		box.add_child(UiWidgets.make_label("未找到该友商名将档案。", 13, ThemeFactory.COL_MUTED))
+		return
+	var t: Dictionary = data.talents_by_id[talent_id] as Dictionary
+	var ps: Dictionary = TalentSim.get_poach_state(state, data, talent_id)
+	var emp: Dictionary = ps["employer"] as Dictionary
+	var pref: Dictionary = ps["preferred"] as Dictionary
+	var will_v: int = int(ps["willingness"])
+	var alert_v: int = int(ps["alertness"])
+	var cd_left: int = int(ps["cooldown_left"])
+	var talked_now: bool = bool(ps["talked_this_month"])
+	var is_acq: bool = bool(emp.get("is_acquired", false))
+	var emp_nm: String = String(emp.get("employer_name", "中关村友商"))
+	var def_lbl: String = String(emp.get("defense_label", "防守稳固"))
+	var def_score: int = int(emp.get("defense_score", 15))
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.randomize()
+
+	# 1. 顶部名将密约档案与实时心声卡
+	var def_col: Color = ThemeFactory.COL_GREEN_DARK if is_acq else (ThemeFactory.COL_RED_DARK if def_score >= 22 else (ThemeFactory.COL_AMBER_HOVER if def_score >= 13 else ThemeFactory.COL_GREEN_DARK))
+	var hero: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_SURFACE_ALT)
+	box.add_child(hero)
+	var hh: HBoxContainer = HBoxContainer.new()
+	hh.add_theme_constant_override("separation", 12)
+	hero.add_child(hh)
+	hh.add_child(UiWidgets.make_portrait_box(ThemeFactory.get_staff_portrait(t), 64, ThemeFactory.COL_AMBER, 12))
+
+	var hv: VBoxContainer = VBoxContainer.new()
+	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hv.add_theme_constant_override("separation", 3)
+	hh.add_child(hv)
+
+	var tr_row: HFlowContainer = HFlowContainer.new()
+	tr_row.add_theme_constant_override("h_separation", 8)
+	tr_row.add_theme_constant_override("v_separation", 4)
+	hv.add_child(tr_row)
+	tr_row.add_child(UiWidgets.make_label("%s（%d岁）" % [String(t.get("name", "")), int(t.get("age", 30))], 16, ThemeFactory.COL_TEXT, true))
+	tr_row.add_child(UiWidgets.make_badge("现任：%s · %s" % [emp_nm, String(t.get("employer_title", "核心高管"))], ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_TEXT_SUB))
+	tr_row.add_child(UiWidgets.make_badge(def_lbl, ThemeFactory.COL_GREEN_SOFT if is_acq else (ThemeFactory.COL_RED_SOFT if def_score >= 22 else ThemeFactory.COL_AMBER_SOFT), def_col))
+	if bool(emp.get("infiltrated", false)):
+		tr_row.add_child(UiWidgets.make_badge("猎头渗透 · 5折/+15%把握", ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
+	tr_row.add_child(UiWidgets.make_badge(NpcEventSim.staff_archetype_label(t), ThemeFactory.COL_PURPLE_SOFT, ThemeFactory.COL_PURPLE))
+
+	var prof_p: Dictionary = TalentSim.talent_profile(t)
+	var meta_row: HBoxContainer = HBoxContainer.new()
+	meta_row.add_theme_constant_override("separation", 10)
+	hv.add_child(meta_row)
+	meta_row.add_child(UiWidgets.make_label("专攻：%s" % String(prof_p.get("specialty_label", "核心业务")), 11, ThemeFactory.COL_TEXT_SUB))
+	var pref_lbl: Label = UiWidgets.make_label("攻心偏好：%s（%s）" % [String(pref.get("label", "")), String(pref.get("hint", ""))], 11, ThemeFactory.COL_AMBER_HOVER, true)
+	pref_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pref_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	meta_row.add_child(pref_lbl)
+
+	var dlg_box: PanelContainer = PanelContainer.new()
+	dlg_box.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#FFFDF7"), ThemeFactory.COL_CARD_BORDER, 8, 1, 10, 4))
+	hv.add_child(dlg_box)
+	var dlg_l: Label = UiWidgets.make_label(String(ps.get("dialogue", "")), 13, ThemeFactory.COL_TEXT)
+	dlg_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dlg_box.add_child(dlg_l)
+
+	var bars_h: HBoxContainer = HBoxContainer.new()
+	bars_h.add_theme_constant_override("separation", 16)
+	hv.add_child(bars_h)
+	var will_bar: UiWidgets.MilestoneBar = UiWidgets.MilestoneBar.new(
+		"跳槽动心度", will_v, 100, TalentSim.POACH_OFFER_MIN_WILLINGNESS, "★50可递约",
+		ThemeFactory.COL_GREEN_DARK if will_v >= TalentSim.POACH_OFFER_MIN_WILLINGNESS else ThemeFactory.COL_AMBER_HOVER
+	)
+	bars_h.add_child(will_bar)
+	var alert_col: Color = ThemeFactory.COL_RED_DARK if alert_v >= 50 else (ThemeFactory.COL_AMBER_HOVER if alert_v >= 25 else Color("#8C7A62"))
+	var alert_bar: UiWidgets.MilestoneBar = UiWidgets.MilestoneBar.new(
+		"原东家警觉", alert_v, 100, 50, "▲50高危", alert_col
+	)
+	bars_h.add_child(alert_bar)
+
+	# 2. 第一阶段：每月攻心公关（四选一）
+	var stage1_sub: String = "原东家已被我司并购，可直接于下方发签约书归编" if is_acq else (
+		"原东家刚加薪截胡，须等待 %d 个月冷静期后才可再约（期间警觉每月回落 -12）" % cd_left if cd_left > 0 else (
+			"本月已私下接触过 1 次（下月刷新）；若动心度已达 50% 可直接于下方发起正式签约" if talked_now else "每月限选 1 项精准攻心：匹配名将性格偏好可额外 +10 动心，注意控制原东家警觉度"
+		)
+	)
+	box.add_child(UiWidgets.make_section_header("第一阶段 · 私下攻心公关（已接触 %d 轮 · 推进下月警觉 -12）" % int(ps.get("talks_done", 0)), stage1_sub))
+
+	var s_grid: GridContainer = GridContainer.new()
+	s_grid.columns = 2
+	s_grid.add_theme_constant_override("h_separation", 10)
+	s_grid.add_theme_constant_override("v_separation", 6)
+	box.add_child(s_grid)
+
+	var opts: Array = TalentSim.poach_approach_preview(state, data, talent_id)
+	for raw_o in opts:
+		var opt: Dictionary = raw_o as Dictionary
+		var is_pref: bool = bool(opt.get("preferred", false))
+		var o_cost: int = int(opt.get("cost", 0))
+		var o_col: Color = ThemeFactory.COL_AMBER_HOVER if is_pref else ThemeFactory.COL_PRIMARY
+		var oc: PanelContainer = UiWidgets.make_card(o_col if is_pref else ThemeFactory.COL_BORDER, Color("#FFFBEB") if is_pref else ThemeFactory.COL_SURFACE)
+		oc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		s_grid.add_child(oc)
+		var ov: VBoxContainer = VBoxContainer.new()
+		ov.add_theme_constant_override("separation", 3)
+		oc.add_child(ov)
+
+		var oh: HBoxContainer = HBoxContainer.new()
+		oh.add_theme_constant_override("separation", 6)
+		ov.add_child(oh)
+		var otl: Label = UiWidgets.make_label(String(opt["title"]), 13, ThemeFactory.COL_TEXT, true)
+		otl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		oh.add_child(otl)
+		if is_pref:
+			oh.add_child(UiWidgets.make_badge("★ 投其所好 +10", ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
+		oh.add_child(UiWidgets.make_badge(ThemeFactory.fmt_compact_money(o_cost), ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_TEXT))
+
+		var om: Label = UiWidgets.make_label("%s · 原东家警觉 +%d" % [String(opt["gain_hint"]), int(opt["alert_delta"])], 11, ThemeFactory.COL_GREEN_DARK if int(opt["alert_delta"]) <= 8 else ThemeFactory.COL_AMBER_HOVER, true)
+		ov.add_child(om)
+		var od: Label = UiWidgets.make_label(String(opt["desc"]), 11, ThemeFactory.COL_MUTED)
+		od.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ov.add_child(od)
+
+		var ob: Button = Button.new()
+		var o_locked: bool = is_acq or cd_left > 0 or talked_now
+		ob.text = "已并购无需攻心" if is_acq else ("冷静期余 %d 月" % cd_left if cd_left > 0 else ("本月已接触（下月刷新）" if talked_now else String(opt["btn"])))
+		ob.custom_minimum_size = Vector2(0, 27)
+		if o_locked:
+			ob.disabled = true
+		else:
+			if is_pref:
+				ThemeFactory.style_accent_button(ob, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
+			else:
+				ThemeFactory.style_accent_button(ob, ThemeFactory.COL_PRIMARY_SOFT, Color("#D6E4E8"), ThemeFactory.COL_PRIMARY, 8)
+			UiWidgets.apply_affordability(ob, state.cash, o_cost)
+			var sid_cap: String = String(opt["id"])
+			ob.pressed.connect(func() -> void:
+				on_action.call(TalentSim.approach_poach_target(state, data, talent_id, sid_cap, rng), "click")
+			)
+		ov.add_child(ob)
+
+	# 3. 第二阶段：正式递交挖角签约书（选目标部门 + 三档筹码包）
+	var s2_hdr: HBoxContainer = HBoxContainer.new()
+	s2_hdr.add_theme_constant_override("separation", 8)
+	box.add_child(s2_hdr)
+	var s2_bar: ColorRect = ColorRect.new()
+	s2_bar.color = ThemeFactory.COL_GOLD
+	s2_bar.custom_minimum_size = Vector2(3, 16)
+	s2_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	s2_hdr.add_child(s2_bar)
+	var s2_ttl: Label = UiWidgets.make_label("第二阶段 · 正式递交挖角签约书（动心 ≥ 50% 可尝试 · 警觉 ≥ 50 易触发竞业和解费）", 14, ThemeFactory.COL_TEXT, true)
+	s2_ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s2_hdr.add_child(s2_ttl)
+	s2_hdr.add_child(UiWidgets.make_label("拟分配部门：", 12, ThemeFactory.COL_MUTED, true))
+	for rk in ["lab", "sales", "mgmt"]:
+		var rk_s: String = String(rk)
+		var rb: Button = Button.new()
+		rb.text = "研发室" if rk_s == "lab" else ("销售展厅" if rk_s == "sales" else "管理部")
+		rb.custom_minimum_size = Vector2(76, 28)
+		ThemeFactory.style_role_button(rb, "navy" if target_room == rk_s else "secondary", 7)
+		rb.pressed.connect(func() -> void: on_select_room.call(rk_s))
+		s2_hdr.add_child(rb)
+
+	var pkg_row: HBoxContainer = HBoxContainer.new()
+	pkg_row.add_theme_constant_override("separation", 10)
+	box.add_child(pkg_row)
+	for tier_k in ["standard", "premium", "partner"]:
+		var tk: String = String(tier_k)
+		var pv: Dictionary = TalentSim.poach_offer_preview(state, data, talent_id, tk)
+		var pct: int = int(pv.get("success_pct", 0))
+		var can_o: bool = bool(pv.get("can_offer", false))
+		var pct_col: Color = ThemeFactory.COL_GREEN_DARK if pct >= 75 else (ThemeFactory.COL_AMBER_HOVER if pct >= 50 else ThemeFactory.COL_RED_DARK)
+		var pct_bg: Color = ThemeFactory.COL_GREEN_SOFT if pct >= 75 else (ThemeFactory.COL_AMBER_SOFT if pct >= 50 else ThemeFactory.COL_RED_SOFT)
+		var pc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GOLD if tk == "partner" else ThemeFactory.COL_BORDER, Color("#FFFDF5") if tk == "partner" else ThemeFactory.COL_SURFACE)
+		pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pkg_row.add_child(pc)
+		var pvb: VBoxContainer = VBoxContainer.new()
+		pvb.add_theme_constant_override("separation", 4)
+		pc.add_child(pvb)
+
+		var ph: HBoxContainer = HBoxContainer.new()
+		ph.add_theme_constant_override("separation", 6)
+		pvb.add_child(ph)
+		var ptl: Label = UiWidgets.make_label(String(pv.get("title", "")), 13, ThemeFactory.COL_TEXT, true)
+		ptl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ph.add_child(ptl)
+		ph.add_child(UiWidgets.make_badge("把握 %d%%" % pct, pct_bg, pct_col))
+
+		pvb.add_child(UiWidgets.make_label("转会违约金：%s · 月薪 ¥%d" % [ThemeFactory.fmt_compact_money(int(pv.get("fee", 0))), int(pv.get("new_salary", 600))], 12, ThemeFactory.COL_TEXT, true))
+		var pkl: Label = UiWidgets.make_label(String(pv.get("perk", "")), 11, ThemeFactory.COL_TEXT_SUB)
+		pkl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		pvb.add_child(pkl)
+		var rkl: Label = UiWidgets.make_label(
+			"并购接管：100% 稳签归编" if is_acq else "若谈崩：损定金 %s · 警觉+35 · 冷静2月" % ThemeFactory.fmt_compact_money(int(pv.get("deposit_if_fail", 0))),
+			11, ThemeFactory.COL_GREEN_DARK if is_acq else ThemeFactory.COL_RED_DARK
+		)
+		rkl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rkl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		pvb.add_child(rkl)
+
+		var pb: Button = Button.new()
+		pb.custom_minimum_size = Vector2(0, 30)
+		if not can_o:
+			pb.text = String(pv.get("reason", "条件未满"))
+			pb.disabled = true
+		else:
+			pb.text = "立即签下归编" if is_acq else "递交签约书（%d%%把握）" % pct
+			if tk == "partner":
+				ThemeFactory.style_accent_button(pb, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
+			elif tk == "premium":
+				ThemeFactory.style_accent_button(pb, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
+			else:
+				ThemeFactory.style_accent_button(pb, ThemeFactory.COL_GREEN_SOFT, Color("#CBE8DA"), ThemeFactory.COL_GREEN_DARK, 8)
+			UiWidgets.attach_button_juice(pb)
+			var tk_cap: String = tk
+			pb.pressed.connect(func() -> void:
+				var res: Dictionary = TalentSim.submit_poach_offer(state, data, talent_id, target_room, tk_cap, rng)
+				on_action.call(res, "fanfare" if bool(res.get("ok", false)) else "alert")
+			)
+		pvb.add_child(pb)
+
+	# 4. 底栏返回按钮与策略提示
+	var frow: HBoxContainer = HBoxContainer.new()
+	frow.add_theme_constant_override("separation", 10)
+	box.add_child(frow)
+	var b_bk: Button = Button.new()
+	b_bk.text = "← 返回友商名将录"
+	b_bk.custom_minimum_size = Vector2(148, 30)
+	ThemeFactory.style_ghost_button(b_bk, ThemeFactory.COL_PRIMARY, 8)
+	b_bk.pressed.connect(on_back)
+	frow.add_child(b_bk)
+	var hint_f: Label = UiWidgets.make_label("当前现金 %s · 连续 2 月不联系动心 -6，法务防火墙可免高警觉竞业费。" % ThemeFactory.fmt_money(state.cash), 11, ThemeFactory.COL_MUTED)
+	hint_f.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hint_f.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint_f.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	frow.add_child(hint_f)

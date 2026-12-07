@@ -12,7 +12,8 @@ static func render(
 	on_tab: Callable,
 	on_notify: Callable,
 	on_open_chat: Callable,
-	on_guide_pulse: Callable
+	on_guide_pulse: Callable,
+	on_open_poach: Callable = Callable()
 ) -> void:
 	var mkt_cands: Array = TalentSim.market_candidates(state, data)
 	var leg_cands: Array = TalentSim.rival_legends(state, data)
@@ -190,8 +191,10 @@ static func render(
 	else:
 		var up_tal: Dictionary = TalentSim.upcoming_talents_info(state, data)
 		var up_cnt: int = int(up_tal.get("count", 0))
-		var leg_sub: String = "声望 ≥ %d（或商战【猎头渗透】免门槛享 5 折）可付 8 倍月薪违约金挖角，挖走后与对方公司关系 −18%s" % [
-			TalentSim.effective_poach_min_rep(state),
+		var base_rep_r: int = TalentSim.effective_poach_min_rep(state)
+		var leg_sub: String = "常规名将需声望 ≥ %d、殿堂宗师需 ≥ %d（【猎头渗透】免门槛且直赠 +35%% 动心与 5 折违约金）· 须分轮攻心博弈并防范原东家加薪截胡%s" % [
+			base_rep_r,
+			base_rep_r + TalentSim.POACH_MASTER_EXTRA_REP,
 			" · 未来仍有 %d 位名将从 %d 年起陆续履新" % [up_cnt, int(up_tal.get("next_year", state.year + 1))] if up_cnt > 0 else ""
 		]
 		body.add_child(UiWidgets.make_section_header("中关村友商在职传奇名将录（共 %d 位现役）" % leg_cands.size(), leg_sub))
@@ -207,7 +210,7 @@ static func render(
 			body.add_child(g2)
 			# 完整渲染全部现役传奇名将（消除 16 人硬截断）
 			for lc in leg_cands:
-				g2.add_child(_build_talent_card(state, data, lc, false, on_notify, on_open_chat, on_guide_pulse))
+				g2.add_child(_build_talent_card(state, data, lc, false, on_notify, on_open_chat, on_guide_pulse, on_open_poach))
 
 
 static func _build_talent_card(
@@ -217,7 +220,8 @@ static func _build_talent_card(
 	is_hired: bool,
 	on_notify: Callable,
 	on_open_chat: Callable,
-	on_guide_pulse: Callable
+	on_guide_pulse: Callable,
+	on_open_poach: Callable = Callable()
 ) -> PanelContainer:
 	var tid: int = int(m["id"])
 	var is_leg: bool = bool(m.get("legendary", false))
@@ -269,16 +273,36 @@ static func _build_talent_card(
 	top.add_child(badge_col)
 	badge_col.add_child(UiWidgets.make_badge(NpcEventSim.staff_archetype_label(m), ThemeFactory.COL_PURPLE_SOFT, ThemeFactory.COL_PURPLE))
 	if is_leg:
-		if not is_hired and bool(m.get("poach_discounted", false)):
+		if not is_hired and bool(m.get("employer_acquired", false)):
+			badge_col.add_child(UiWidgets.make_badge("已并购可直编", ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
+		elif not is_hired and bool(m.get("poach_discounted", false)):
 			badge_col.add_child(UiWidgets.make_badge("5折渗透", ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
 		elif not is_hired and not emp_nm.is_empty():
-			badge_col.add_child(UiWidgets.make_badge("友商名将", ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_RED_DARK))
+			var def_l: String = String(m.get("employer_defense_label", "防守稳固"))
+			var def_bg: Color = ThemeFactory.COL_RED_SOFT if def_l == "防守严密" else (ThemeFactory.COL_AMBER_SOFT if def_l == "防守稳固" else ThemeFactory.COL_GREEN_SOFT)
+			var def_fg: Color = ThemeFactory.COL_RED_DARK if def_l == "防守严密" else (ThemeFactory.COL_AMBER_HOVER if def_l == "防守稳固" else ThemeFactory.COL_GREEN_DARK)
+			badge_col.add_child(UiWidgets.make_badge(def_l, def_bg, def_fg))
 		else:
 			badge_col.add_child(UiWidgets.make_badge("传奇名将", ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
+
+	if not is_hired and not bool(m.get("free_agent", true)) and not bool(m.get("is_generic", false)):
+		var pw_t: int = int(m.get("poach_willingness", 0))
+		var pa_t: int = int(m.get("poach_alertness", 0))
+		var pcd_t: int = int(m.get("poach_cooldown_left", 0))
+		if pcd_t > 0:
+			badge_col.add_child(UiWidgets.make_badge("冷静期%d月" % pcd_t, ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_RED_DARK))
+		elif pa_t >= 45:
+			badge_col.add_child(UiWidgets.make_badge("警觉%d%%" % pa_t, ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_RED_DARK))
+		elif pw_t >= TalentSim.POACH_OFFER_MIN_WILLINGNESS:
+			badge_col.add_child(UiWidgets.make_badge("可递约", ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
 
 	vb.add_child(UiWidgets.make_stat_bar("技术研发", int(m.get("tech_skill", 70)), 100, ThemeFactory.COL_PRIMARY))
 	vb.add_child(UiWidgets.make_stat_bar("商务营销", int(m.get("biz_skill", 70)), 100, ThemeFactory.COL_GREEN_DARK))
 	vb.add_child(UiWidgets.make_stat_bar("团队忠诚", loy, 100, ThemeFactory.COL_RED if loy < 60 else (ThemeFactory.COL_GREEN_DARK if loy >= 80 else ThemeFactory.COL_GOLD)))
+	if not is_hired and not bool(m.get("free_agent", true)) and not bool(m.get("is_generic", false)):
+		var pw_v: int = int(m.get("poach_willingness", 0))
+		var pw_col: Color = ThemeFactory.COL_GREEN_DARK if pw_v >= TalentSim.POACH_OFFER_MIN_WILLINGNESS else (ThemeFactory.COL_AMBER_HOVER if pw_v > 0 else ThemeFactory.COL_MUTED)
+		vb.add_child(UiWidgets.make_stat_bar("跳槽动心", pw_v, 100, pw_col))
 
 	var brow: HBoxContainer = HBoxContainer.new()
 	brow.add_theme_constant_override("separation", 8)
@@ -336,13 +360,40 @@ static func _build_talent_card(
 		var verb_s: String = "招入" if (is_free or is_gen) else "挖入"
 		if rep_locked:
 			var lock_b: Button = Button.new()
-			lock_b.text = "声望 %d/%d 解锁挖角 · 或先【猎头渗透】" % [state.reputation, min_r]
+			lock_b.text = "声望 %d/%d 解锁密约 · 或先【猎头渗透】" % [state.reputation, min_r]
 			lock_b.disabled = true
 			lock_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			lock_b.custom_minimum_size = Vector2(0, 30)
 			lock_b.add_theme_stylebox_override("disabled", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_BORDER, 8, 1, 10, 4))
 			lock_b.add_theme_color_override("font_disabled_color", Color("#6B6458"))
 			brow.add_child(lock_b)
+		elif not is_free and not is_gen:
+			var pw_b: int = int(m.get("poach_willingness", 0))
+			var pcd_b: int = int(m.get("poach_cooldown_left", 0))
+			var acq_b: bool = bool(m.get("employer_acquired", false))
+			var b_poach: Button = Button.new()
+			b_poach.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b_poach.custom_minimum_size = Vector2(0, 32)
+			if acq_b:
+				b_poach.text = "并购直编签约（基础费 %s）→" % ThemeFactory.fmt_compact_money(fee)
+				ThemeFactory.style_accent_button(b_poach, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
+			elif pcd_b > 0:
+				b_poach.text = "查看谈判档案（原厂严防 · 冷静期余 %d 月）→" % pcd_b
+				ThemeFactory.style_ghost_button(b_poach, ThemeFactory.COL_RED_DARK, 8)
+			elif pw_b >= TalentSim.POACH_OFFER_MIN_WILLINGNESS:
+				b_poach.text = "发起签约谈判（动心 %d%% · 基础费 %s）→" % [pw_b, ThemeFactory.fmt_compact_money(fee)]
+				ThemeFactory.style_accent_button(b_poach, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
+			elif pw_b > 0:
+				b_poach.text = "继续攻心谈判（动心 %d%% · 50%%可递约）→" % pw_b
+				ThemeFactory.style_accent_button(b_poach, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
+			else:
+				b_poach.text = "密约洽谈挖角（需多轮攻心 · 基础费 %s）→" % ThemeFactory.fmt_compact_money(fee)
+				ThemeFactory.style_accent_button(b_poach, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
+			b_poach.pressed.connect(func() -> void:
+				if on_open_poach.is_valid():
+					on_open_poach.call(tid)
+			)
+			brow.add_child(b_poach)
 		else:
 			var full_seats: bool = state.staff.size() >= EstateSim.total_staff_capacity(state)
 			var b_lab: Button = Button.new()

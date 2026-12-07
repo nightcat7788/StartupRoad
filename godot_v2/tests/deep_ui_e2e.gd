@@ -1209,7 +1209,32 @@ func _process(_delta: float) -> bool:
 			leg_tab_b.pressed.emit()
 		var leg_grid: GridContainer = _find_first_grid(panels_cap.get("_modal_body"))
 		_assert(leg_grid != null and leg_grid.get_child_count() == legs_2010.size(), "Rival Legends Uncapped: renders ALL %d rival_legends cards without 16-card cap (got %d)" % [legs_2010.size(), leg_grid.get_child_count() if leg_grid != null else -1])
+		# (c) 验多轮挖角谈判全链路：友商名将录不再一步强挖，点击「密约洽谈挖角」打开 poach_negotiate 弹窗并可执行攻心公关
+		var saved_rep_p: int = st_cap.reputation
+		var saved_cash_p: int = st_cap.cash
+		st_cap.reputation = 65
+		st_cap.cash = 500000
+		panels_cap.call("refresh")
+		_assert(_find_button_by_substr(panels_cap, "挖入研发") == null, "Poach UI Overhaul: instant 1-click '挖入研发' button removed from rival legends tab")
+		var neg_entry_b: Button = _find_button_by_substr(panels_cap, "密约洽谈挖角")
+		_assert(neg_entry_b != null, "Poach UI Overhaul: renders '密约洽谈挖角' entry button on rival legend card")
+		if neg_entry_b != null:
+			neg_entry_b.pressed.emit()
+		_assert(bool(panels_cap.visible) and String(panels_cap.get("_current_panel")) == "poach_negotiate", "Poach UI Overhaul: clicking entry opens poach_negotiate modal")
+		_assert(_find_button_by_substr(panels_cap, "递交签约书") == null, "Poach UI Overhaul: formal signing packages disabled until willingness >= 50%")
+		var hh_btn: Button = _find_button_by_substr(panels_cap, "派猎头密约")
+		_assert(hh_btn != null, "Poach UI Overhaul: renders 4 courtship strategy buttons including '派猎头密约'")
+		if hh_btn != null:
+			hh_btn.pressed.emit()
+		_assert(not st_cap.poach_talks.is_empty() and _find_button_by_substr(panels_cap, "派猎头密约") == null and _find_button_by_substr(panels_cap, "登门论道") == null, "Poach UI Overhaul: executing 1 approach raises willingness & disables further approaches for same month")
+		var back_leg_b: Button = _find_button_by_substr(panels_cap, "返回友商名将录")
+		if back_leg_b != null:
+			back_leg_b.pressed.emit()
+		_assert(bool(panels_cap.visible) and String(panels_cap.get("_current_panel")) == "talent", "Poach UI Overhaul: back button returns to talent rival legends list")
 		_send_key(KEY_ESCAPE)
+		st_cap.reputation = saved_rep_p
+		st_cap.cash = saved_cash_p
+		st_cap.poach_talks.clear()
 
 		st_cap.year = saved_y_c
 		st_cap.month = saved_m_c

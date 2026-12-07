@@ -146,8 +146,15 @@ static func run_spy_operation(state: GameState, data: DataLoader, op_type: Strin
 			return la > lb
 		)
 		var target: Dictionary = locked[rng.randi_range(0, mini(3, locked.size() - 1))]
-		state.poach_discount_ids[str(int(target["id"]))] = true
-		var txt3: String = "%s 猎头线报：已成功接洽友商高管【%s】，其挖角签约费直降 50%%！" % [state.date_string(), String(target["name"])]
+		var tid_p: int = int(target["id"])
+		var tkey_p: String = str(tid_p)
+		state.poach_discount_ids[tkey_p] = true
+		var pt_rec: Dictionary = (state.poach_talks.get(tkey_p, {}) as Dictionary).duplicate(true)
+		pt_rec["willingness"] = mini(80, int(pt_rec.get("willingness", 0)) + 35)
+		pt_rec["cooldown_until_turn"] = -1
+		pt_rec["last_feedback"] = "“猎头朋友已帮您递过话了，我对贵司颇有兴趣，不妨详谈条件。”"
+		state.poach_talks[tkey_p] = pt_rec
+		var txt3: String = "%s 猎头线报：已秘密接洽友商高管【%s】，跳槽动心度直涨 +35%%、挖角违约金享 5 折且免声望门槛！" % [state.date_string(), String(target["name"])]
 		state.intel_reports.insert(0, {"date": state.date_string(), "kind": "猎头渗透", "text": txt3})
 		if state.intel_reports.size() > 8:
 			state.intel_reports.resize(8)

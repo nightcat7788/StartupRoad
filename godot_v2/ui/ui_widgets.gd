@@ -645,17 +645,17 @@ class MilestoneBar extends Control:
 		bar_col = p_col
 		_track_sb = ThemeFactory.make_box(Color("#E5DDD0"), Color(0, 0, 0, 0), 5, 0, 0, 0)
 		_fill_sb = ThemeFactory.make_box(bar_col, Color(0, 0, 0, 0), 5, 0, 0, 0)
-		custom_minimum_size = Vector2(0, 24)
+		custom_minimum_size = Vector2(0, 28)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	func _draw() -> void:
 		var cjk_f: Font = ThemeFactory.get_cjk_font()
 		var bold_f: Font = ThemeFactory.get_bold_font()
-		var lw: float = 68.0
-		var rw: float = 42.0
+		var lw: float = 72.0
+		var rw: float = 44.0
 		var bx: float = lw
 		var bw: float = maxf(60.0, size.x - lw - rw)
-		var by: float = 11.0
+		var by: float = 16.5
 		var bh: float = 9.0
 		draw_string(cjk_f, Vector2(0, by + 8), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
 		draw_style_box(_track_sb, Rect2(bx, by, bw, bh))
@@ -664,13 +664,14 @@ class MilestoneBar extends Control:
 			draw_style_box(_fill_sb, Rect2(bx, by, fw, bh))
 		var mx: float = bx + bw * (float(milestone_val) / float(max_val))
 		var reached: bool = val >= milestone_val
-		var mcol: Color = ThemeFactory.COL_GOLD if reached else ThemeFactory.COL_AMBER_HOVER
+		var is_warn: bool = milestone_tag.begins_with("▲")
+		var mcol: Color = ThemeFactory.COL_RED_DARK if is_warn else (ThemeFactory.COL_GOLD if reached else ThemeFactory.COL_AMBER_HOVER)
 		draw_line(Vector2(mx, by - 3.0), Vector2(mx, by + bh + 2.0), mcol, 2.0)
-		draw_circle(Vector2(mx, by - 3.0), 2.3, mcol)
-		var tw: float = bold_f.get_string_size(milestone_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
+		draw_circle(Vector2(mx, by - 3.0), 2.2, mcol)
+		var tw: float = bold_f.get_string_size(milestone_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 		var tx: float = clampf(mx - tw * 0.5, bx, bx + bw - tw)
-		draw_string(bold_f, Vector2(tx, 9.0), milestone_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, mcol)
-		var vs: String = "%d/%d" % [val, milestone_val] if not reached else "%d★" % val
+		draw_string(bold_f, Vector2(tx, 9.5), milestone_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, mcol)
+		var vs: String = "%d/%d" % [val, milestone_val] if not reached else ("%d!" % val if is_warn else "%d★" % val)
 		var vw: float = bold_f.get_string_size(vs, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 		draw_string(bold_f, Vector2(size.x - vw, by + 8), vs, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, bar_col.darkened(0.1))
 

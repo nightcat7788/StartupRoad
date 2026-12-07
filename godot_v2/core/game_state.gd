@@ -70,6 +70,7 @@ var legal_shield_active: bool = false
 var intel_reports: Array = []
 var active_lawsuits: Array = []
 var poach_discount_ids: Dictionary = {}
+var poach_talks: Dictionary = {}
 var spy_ops_done: int = 0
 var lawsuits_won: int = 0
 
@@ -231,6 +232,7 @@ func to_dict() -> Dictionary:
 		"intel_reports": intel_reports.duplicate(true),
 		"active_lawsuits": active_lawsuits.duplicate(true),
 		"poach_discount_ids": poach_discount_ids.duplicate(true),
+		"poach_talks": poach_talks.duplicate(true),
 		"spy_ops_done": spy_ops_done,
 		"lawsuits_won": lawsuits_won,
 		"pending_era_event": pending_era_event.duplicate(true),
@@ -334,6 +336,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.intel_reports = _dup_arr(d, "intel_reports")
 	st.active_lawsuits = _dup_arr(d, "active_lawsuits")
 	st.poach_discount_ids = _dup_dict(d, "poach_discount_ids")
+	st.poach_talks = _dup_dict(d, "poach_talks")
 	st.spy_ops_done = int(d.get("spy_ops_done", 0))
 	st.lawsuits_won = int(d.get("lawsuits_won", 0))
 	st.pending_era_event = _dup_dict(d, "pending_era_event")

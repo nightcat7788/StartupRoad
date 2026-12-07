@@ -176,6 +176,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	FactorySim.spawn_monthly_oem_contracts(state, data, rng)
 	MarketSim.step_category_markets(state, data, rng)
 	TalentSim.settle_monthly_loyalty(state, rng, events)
+	TalentSim.tick_monthly_poach_talks(state)
 	RivalAiSim.step_monthly_rivals(state, data, rng, events)
 	# 年度科技峰会评奖在 12 月结算末尾触发（确保 12 月上市新品也能参与当年度评奖）
 	ProgressionSim.evaluate_annual_awards(state, data, events)

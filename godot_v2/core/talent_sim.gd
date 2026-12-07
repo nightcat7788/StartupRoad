@@ -6,8 +6,11 @@ const ROOM_LABELS: Dictionary = {
 	"sales": "销售展厅",
 	"mgmt": "战略管理部",
 }
-const POACH_MIN_REP: int = 20
-const POACH_SALARY_MULT: int = 8
+const POACH_MIN_REP: int = 28
+const POACH_MASTER_EXTRA_REP: int = 10
+const POACH_SALARY_MULT: int = 12
+const POACH_OFFER_MIN_WILLINGNESS: int = 50
+const POACH_COOLDOWN_MONTHS: int = 2
 
 const ALMA_MATER_POOL: Array = [
 	"海淀理工学院计算机系",
@@ -149,22 +152,562 @@ static func grant_equity_incentive(state: GameState, talent_id: int) -> Dictiona
 
 static func effective_poach_min_rep(state: GameState) -> int:
 	var disc: int = int(EstateSim.office_tier_bonuses(state).get("poach_rep_discount", 0))
-	return maxi(8, POACH_MIN_REP - disc)
+	return maxi(14, POACH_MIN_REP - disc)
+
+
+static func poach_min_rep_for_talent(state: GameState, t: Dictionary) -> int:
+	var is_free: bool = bool(t.get("free_agent", true))
+	if is_free:
+		return 0
+	var tid: int = int(t.get("id", -1))
+	var emp_cid: int = int(t.get("employer_cid", 0))
+	if state.poach_discount_ids.has(str(tid)) or (emp_cid > 0 and state.acquired_rival_ids.has(str(emp_cid))):
+		return 0
+	var base_r: int = effective_poach_min_rep(state)
+	var skill_sum: int = int(t.get("tech_skill", 70)) + int(t.get("biz_skill", 70))
+	if skill_sum >= 165:
+		return base_r + POACH_MASTER_EXTRA_REP
+	return base_r
+
+
+static func poach_employer_info(state: GameState, t: Dictionary) -> Dictionary:
+	var emp_cid: int = int(t.get("employer_cid", 0))
+	var emp_name: String = String(t.get("employer_name", "中关村友商"))
+	var tid: int = int(t.get("id", -1))
+	var is_acquired: bool = emp_cid > 0 and state.acquired_rival_ids.has(str(emp_cid))
+	var infiltrated: bool = state.poach_discount_ids.has(str(tid))
+	var emp_cash: int = 600000
+	var emp_rep: int = 40
+	var emp_rel: int = 0
+	for rv in state.rivals:
+		if int(rv.get("id", -1)) == emp_cid:
+			emp_cash = int(rv.get("cash", 600000))
+			emp_rep = int(rv.get("reputation", 40))
+			emp_rel = int(rv.get("relation", 0))
+			if emp_name.is_empty():
+				emp_name = String(rv.get("name", "中关村友商"))
+			break
+	if is_acquired:
+		return {
+			"employer_cid": emp_cid,
+			"employer_name": emp_name,
+			"is_acquired": true,
+			"infiltrated": infiltrated,
+			"emp_cash": emp_cash,
+			"emp_rep": emp_rep,
+			"emp_rel": emp_rel,
+			"defense_score": 0,
+			"defense_label": "已并购 · 可直编",
+		}
+	var def: int = 12 if emp_cash >= 1200000 else (7 if emp_cash >= 650000 else 3)
+	if emp_rep > state.reputation:
+		def += clampi(int(round(float(emp_rep - state.reputation) * 0.45)), 0, 15)
+	elif state.reputation > emp_rep + 10:
+		def -= 5
+	var leg_loy: int = int(t.get("loyalty", 75))
+	def += clampi(int(round(float(leg_loy - 65) * 0.35)), 0, 12)
+	if emp_rel <= -25:
+		def += 5
+	if infiltrated:
+		def -= 14
+	def = clampi(def, 4, 38)
+	var def_lbl: String = "防守严密" if def >= 22 else ("防守稳固" if def >= 13 else "防线松动")
+	return {
+		"employer_cid": emp_cid,
+		"employer_name": emp_name,
+		"is_acquired": false,
+		"infiltrated": infiltrated,
+		"emp_cash": emp_cash,
+		"emp_rep": emp_rep,
+		"emp_rel": emp_rel,
+		"defense_score": def,
+		"defense_label": def_lbl,
+	}
+
+
+static func poach_preferred_strategy(t: Dictionary) -> Dictionary:
+	var arch: String = NpcEventSim.staff_archetype(t)
+	match arch:
+		"tech_geek":
+			return {"id": "vision", "label": "登门论道 · 共话技术蓝图", "hint": "极客看重硬核研发舞台与技术愿景，论道攻心事半功倍"}
+		"channel_wolf":
+			return {"id": "banquet", "label": "私人晚宴 · 把酒深交", "hint": "渠道悍将重江湖义气与一线话语权，私宴交心最易破冰"}
+		"ambitious_star":
+			return {"id": "headhunter", "label": "顶级猎头 · 匿名期权摸底", "hint": "野心干将看重高举高打的期权与回报，猎头密案最对胃口"}
+		_:
+			return {"id": "prestige", "label": "总部实景邀访 · 展现实力", "hint": "稳健老兵重视企业底蕴、商誉与稳固平台，登门邀访最能打动"}
+
+
+static func get_poach_state(state: GameState, data: DataLoader, talent_id: int) -> Dictionary:
+	return get_poach_state_for_dict(state, data.talents_by_id.get(talent_id, {}))
+
+
+static func get_poach_state_for_dict(state: GameState, t: Dictionary) -> Dictionary:
+	var talent_id: int = int(t.get("id", -1))
+	var key: String = str(talent_id)
+	var raw: Dictionary = state.poach_talks.get(key, {}) as Dictionary
+	var emp: Dictionary = poach_employer_info(state, t)
+	var is_acq: bool = bool(emp.get("is_acquired", false))
+	var will_v: int = 100 if is_acq else clampi(int(raw.get("willingness", 0)), 0, 100)
+	var alert_v: int = 0 if is_acq else clampi(int(raw.get("alertness", 0)), 0, 100)
+	var last_t: int = int(raw.get("last_talk_turn", -99))
+	var cd_until: int = int(raw.get("cooldown_until_turn", -1))
+	var cd_left: int = 0 if is_acq else maxi(0, cd_until - state.turn_index)
+	var talks_done: int = int(raw.get("talks_done", 0))
+	var counters: int = int(raw.get("counter_offers", 0))
+	var pref: Dictionary = poach_preferred_strategy(t)
+	var fb: String = String(raw.get("last_feedback", ""))
+	if fb.is_empty():
+		var emp_nm: String = String(emp.get("employer_name", "原东家"))
+		if is_acq:
+			fb = "“贵司已并购 %s，我愿直接率队归编，共赴下一程！”" % emp_nm
+		elif bool(emp.get("infiltrated", false)):
+			fb = "“猎头朋友已帮您递过话了，我对贵司颇有兴趣，不妨详谈条件。”"
+		elif will_v >= 75:
+			fb = "“坦白说我心意已决，只要贵司给出像样的筹码和舞台，随时可以办交接！”"
+		elif will_v >= 50:
+			fb = "“贵司的诚意我看到了，但离开 %s 不是小事，正式邀约条件得够分量。”" % emp_nm
+		elif will_v >= 25:
+			fb = "“%s 对我不薄，咱们先保持联系，我还想再看看贵司的实力和布局。”" % emp_nm
+		else:
+			fb = "“我在 %s 干得好好的，没理由贸然跳槽。若无足够诚意，免开尊口。”" % emp_nm
+	return {
+		"talent_id": talent_id,
+		"willingness": will_v,
+		"alertness": alert_v,
+		"talks_done": talks_done,
+		"last_talk_turn": last_t,
+		"talked_this_month": (last_t == state.turn_index),
+		"cooldown_left": cd_left,
+		"counter_offers": counters,
+		"employer": emp,
+		"preferred": pref,
+		"min_rep": poach_min_rep_for_talent(state, t),
+		"dialogue": fb,
+	}
+
+
+static func _poach_scaled_salary(state: GameState, t: Dictionary) -> int:
+	var base_sal: int = int(t.get("monthly_salary", 600))
+	return maxi(200, int(round(float(base_sal) * EstateSim.era_wage_mult(state.year) / 50.0)) * 50)
+
+
+static func poach_base_fee(state: GameState, t: Dictionary) -> int:
+	if bool(t.get("free_agent", true)):
+		return 0
+	var sal: int = _poach_scaled_salary(state, t)
+	var tid: int = int(t.get("id", -1))
+	var emp_cid: int = int(t.get("employer_cid", 0))
+	var raw_talk: Dictionary = state.poach_talks.get(str(tid), {}) as Dictionary
+	var counters: int = int(raw_talk.get("counter_offers", 0))
+	var mult: float = float(POACH_SALARY_MULT) * (1.0 + float(counters) * 0.15)
+	var fee: int = int(round(float(sal) * mult / 100.0)) * 100
+	if emp_cid > 0 and state.acquired_rival_ids.has(str(emp_cid)):
+		return maxi(1000, int(round(float(fee) * 0.30 / 100.0)) * 100)
+	if state.poach_discount_ids.has(str(tid)):
+		return maxi(1500, int(round(float(fee) * 0.50 / 100.0)) * 100)
+	return fee
+
+
+static func poach_approach_preview(state: GameState, data: DataLoader, talent_id: int) -> Array:
+	var t: Dictionary = data.talents_by_id.get(talent_id, {})
+	if t.is_empty():
+		return []
+	var ps: Dictionary = get_poach_state(state, data, talent_id)
+	var emp: Dictionary = ps["employer"] as Dictionary
+	var pref_id: String = String((ps["preferred"] as Dictionary).get("id", "vision"))
+	var em: float = EstateSim.era_economy_mult(state.year)
+	var c_vis: int = maxi(1000, int(round(1500.0 * em / 100.0)) * 100)
+	var c_ban: int = maxi(2500, int(round(4200.0 * em / 200.0)) * 200)
+	var c_hh: int = maxi(5000, int(round(8500.0 * em / 500.0)) * 500)
+	var c_pre: int = maxi(1500, int(round(2200.0 * em / 200.0)) * 200)
+	var has_flagship: bool = false
+	for op in state.own_products:
+		if int(op.get("weighted_score", 0)) >= 78:
+			has_flagship = true
+			break
+	var clout_ok: bool = state.reputation >= int(emp.get("emp_rep", 40)) or state.office_tier >= 3
+	return [
+		{
+			"id": "vision",
+			"title": "登门论道 · 共话技术蓝图",
+			"cost": c_vis,
+			"alert_delta": 8,
+			"gain_hint": "+16~24 动心" + ("（自研旗舰+6）" if has_flagship else ""),
+			"desc": "以产品理想与研发自主权相邀，花费低且不易打草惊蛇。",
+			"preferred": (pref_id == "vision"),
+			"btn": "登门论道",
+		},
+		{
+			"id": "banquet",
+			"title": "私人晚宴 · 把酒深度交心",
+			"cost": c_ban,
+			"alert_delta": 16,
+			"gain_hint": "+22~30 动心" + ("（高档总部+5）" if state.office_tier >= 2 else ""),
+			"desc": "海淀私宴拉近私交并探明对方在原公司的真实委屈，动心快但易传出风声。",
+			"preferred": (pref_id == "banquet"),
+			"btn": "设宴深谈",
+		},
+		{
+			"id": "headhunter",
+			"title": "顶级猎头 · 匿名密案接触",
+			"cost": c_hh,
+			"alert_delta": 5,
+			"gain_hint": "+26~35 动心 · 极低警觉",
+			"desc": "委托专业猎头私下递交高薪期权意向书，高投入换高推进且几乎不惊动原东家。",
+			"preferred": (pref_id == "headhunter"),
+			"btn": "派猎头密约",
+		},
+		{
+			"id": "prestige",
+			"title": "总部实景邀访 · 展现平台实力",
+			"cost": c_pre,
+			"alert_delta": 12,
+			"gain_hint": "+24~32 动心（平台占优）" if clout_ok else "+11~17 动心（声望弱于原东家）",
+			"desc": "邀请对方考察我司总部与研发阵容，声望超原东家或拥有 Lv.3 总部时效果倍增。",
+			"preferred": (pref_id == "prestige"),
+			"btn": "邀访总部",
+		},
+	]
+
+
+static func approach_poach_target(state: GameState, data: DataLoader, talent_id: int, strategy: String, rng: RandomNumberGenerator) -> Dictionary:
+	if state.hired_talent_ids.has(str(talent_id)):
+		return {"ok": false, "msg": "该名将已在您麾下效力。"}
+	if not data.talents_by_id.has(talent_id):
+		return {"ok": false, "msg": "人才库中未找到此人。"}
+	var t: Dictionary = data.talents_by_id[talent_id]
+	if bool(t.get("free_agent", true)):
+		return {"ok": false, "msg": "该人才为在野专才，可直接招募无需挖角谈判。"}
+	if int(t.get("appear_year", 1984)) > state.year:
+		return {"ok": false, "msg": "%s 尚未踏入中关村。" % String(t.get("name", ""))}
+	var ps: Dictionary = get_poach_state(state, data, talent_id)
+	var min_r: int = int(ps["min_rep"])
+	var emp: Dictionary = ps["employer"] as Dictionary
+	var emp_nm: String = String(emp.get("employer_name", "中关村友商"))
+	if state.reputation < min_r:
+		return {"ok": false, "msg": "【%s】目前任【%s】%s，须公司声望达到 %d（或商战【猎头渗透】）才愿私下见面！" % [
+			String(t.get("name", "")), emp_nm, String(t.get("employer_title", "核心高管")), min_r
+		]}
+	if bool(emp.get("is_acquired", false)):
+		return {"ok": false, "msg": "【%s】已被我司并购，无需攻心，可直接发签约书归编！" % emp_nm}
+	if int(ps["cooldown_left"]) > 0:
+		return {"ok": false, "msg": "【%s】刚婉拒邀约且原东家正在严防，须等待 %d 个月冷静期后再接触。" % [String(t.get("name", "")), int(ps["cooldown_left"])]}
+	if bool(ps["talked_this_month"]):
+		return {"ok": false, "msg": "本月已与【%s】私下接触过 1 次，过于频繁会直接暴露，请下月再约（若动心度已达 50%% 可直接递交签约书）。" % String(t.get("name", ""))}
+
+	var opts: Array = poach_approach_preview(state, data, talent_id)
+	var chosen: Dictionary = {}
+	for o in opts:
+		if String((o as Dictionary).get("id", "")) == strategy:
+			chosen = o as Dictionary
+			break
+	if chosen.is_empty():
+		return {"ok": false, "msg": "未知的挖角公关策略。"}
+	var cost: int = int(chosen.get("cost", 0))
+	if state.cash < cost:
+		return {"ok": false, "msg": "执行【%s】需经费 ¥%d，当前现金不足。" % [String(chosen["title"]), cost]}
+	state.cash -= cost
+
+	var is_pref: bool = bool(chosen.get("preferred", false))
+	var def_s: int = int(emp.get("defense_score", 15))
+	var gain: int = 0
+	var alert_add: int = int(chosen.get("alert_delta", 10))
+	match strategy:
+		"vision":
+			gain = rng.randi_range(16, 22)
+			for op in state.own_products:
+				if int(op.get("weighted_score", 0)) >= 78:
+					gain += 6
+					break
+			if def_s >= 22:
+				gain -= 3
+		"banquet":
+			gain = rng.randi_range(22, 29)
+			if state.office_tier >= 2:
+				gain += 5
+		"headhunter":
+			gain = rng.randi_range(26, 34)
+			if bool(emp.get("infiltrated", false)):
+				gain += 6
+		"prestige":
+			if state.reputation >= int(emp.get("emp_rep", 40)) or state.office_tier >= 3:
+				gain = rng.randi_range(24, 32)
+			else:
+				gain = rng.randi_range(11, 17)
+	if is_pref:
+		gain += 10
+	gain = maxi(8, gain)
+
+	var key: String = str(talent_id)
+	var rec: Dictionary = (state.poach_talks.get(key, {}) as Dictionary).duplicate(true)
+	var old_w: int = int(rec.get("willingness", 0))
+	var new_w: int = mini(100, old_w + gain)
+	var new_a: int = mini(100, int(rec.get("alertness", 0)) + alert_add)
+	rec["willingness"] = new_w
+	rec["alertness"] = new_a
+	rec["talks_done"] = int(rec.get("talks_done", 0)) + 1
+	rec["last_talk_turn"] = state.turn_index
+
+	var pref_tag: String = "（投其所好 +10！）" if is_pref else ""
+	var alert_warn: String = ""
+	if new_a >= 65:
+		var emp_cid: int = int(emp.get("employer_cid", 0))
+		if emp_cid > 0:
+			RivalrySim.adjust_rival_relation(state, emp_cid, -6)
+		alert_warn = " 警报：【%s】已察觉风声并加强盯防（关系 -6），建议先停手避风头或改用高阶期权包！" % emp_nm
+		rec["last_feedback"] = "“咱们动静有点大了，%s 老板刚才特意找我谈话探口风……接下来得更谨慎！”" % emp_nm
+	elif is_pref:
+		rec["last_feedback"] = "“您这番安排真是说到我心坎里了！%s 久不给我施展空间，咱们可以进一步谈具体条件了。”" % emp_nm
+	elif new_w >= 75:
+		rec["last_feedback"] = "“经过这几轮深谈，我基本认可贵司的前景了。只要正式签约条件到位，我可以动身。”"
+	elif new_w >= POACH_OFFER_MIN_WILLINGNESS:
+		rec["last_feedback"] = "“听完您的方案我确实动了心思，可以开始谈正式待遇了——不过筹码太薄我可不敢冒这个险。”"
+	else:
+		rec["last_feedback"] = "“多谢盛情款待，贵司确实有些想法，但我还需要再观察观察。”"
+	state.poach_talks[key] = rec
+	return {
+		"ok": true,
+		"msg": "【%s】推进成功（支出 %s）：%s 跳槽动心度 +%d%s → %d%%，原东家警觉 +%d → %d%%。%s" % [
+			String(chosen["title"]), ThemeFactory.fmt_compact_money(cost), String(t.get("name", "")),
+			gain, pref_tag, new_w, alert_add, new_a, alert_warn
+		],
+		"willingness": new_w,
+		"alertness": new_a,
+	}
+
+
+static func poach_offer_preview(state: GameState, data: DataLoader, talent_id: int, package_tier: String = "standard") -> Dictionary:
+	var t: Dictionary = data.talents_by_id.get(talent_id, {})
+	if t.is_empty():
+		return {"can_offer": false, "reason": "未找到人才"}
+	var ps: Dictionary = get_poach_state(state, data, talent_id)
+	var emp: Dictionary = ps["employer"] as Dictionary
+	var is_acq: bool = bool(emp.get("is_acquired", false))
+	var sal: int = _poach_scaled_salary(state, t)
+	var base_fee: int = poach_base_fee(state, t)
+	var arch: String = NpcEventSim.staff_archetype(t)
+
+	var fee_mult: float = 1.0
+	var sal_mult: float = 1.15
+	var pkg_bonus: float = 0.0
+	var init_loy: int = 70
+	var title_s: String = "标准挖角签约包"
+	var perk_s: String = "常规违约转会 + 1.15× 跳槽月薪"
+	if package_tier == "premium":
+		fee_mult = 1.45
+		sal_mult = 1.35
+		pkg_bonus = 22.0
+		init_loy = 78
+		title_s = "重金高薪挖角包"
+		perk_s = "成功率 +22% · 1.35× 高薪入职 · 初始忠诚 78"
+	elif package_tier == "partner":
+		fee_mult = 1.90
+		sal_mult = 1.25
+		pkg_bonus = 36.0 + (8.0 if arch in ["ambitious_star", "tech_geek"] else 0.0)
+		init_loy = 86
+		title_s = "合伙人期权挖角包"
+		perk_s = "成功率 +%d%% · 12月期权锁 · 忠诚 86 / 默契 55" % int(pkg_bonus)
+
+	var fee: int = maxi(1000, int(round(float(base_fee) * fee_mult / 100.0)) * 100)
+	var new_sal: int = maxi(sal, int(round(float(sal) * sal_mult / 50.0)) * 50)
+	var deposit: int = maxi(500, int(round(float(fee) * 0.25 / 100.0)) * 100)
+	var will_v: int = int(ps["willingness"])
+	var alert_v: int = int(ps["alertness"])
+	var def_s: int = int(emp.get("defense_score", 15))
+	var inf_bonus: float = 15.0 if bool(emp.get("infiltrated", false)) else 0.0
+
+	var chance: int = 100
+	if not is_acq:
+		var raw_c: float = (float(will_v) - 35.0) * 1.05 + pkg_bonus - float(def_s) * 0.75 - float(alert_v) * 0.40 + inf_bonus
+		var cap_c: int = 98 if (will_v >= 100 and package_tier == "partner" and alert_v <= 45) else 95
+		chance = clampi(int(round(raw_c)), 10, cap_c)
+
+	var can_offer: bool = true
+	var reason: String = ""
+	var min_r: int = int(ps["min_rep"])
+	if state.reputation < min_r:
+		can_offer = false
+		reason = "需声望 ≥ %d" % min_r
+	elif int(ps["cooldown_left"]) > 0:
+		can_offer = false
+		reason = "冷静期余 %d 月" % int(ps["cooldown_left"])
+	elif not is_acq and will_v < POACH_OFFER_MIN_WILLINGNESS:
+		can_offer = false
+		reason = "动心度需 ≥ %d%%（先攻心公关）" % POACH_OFFER_MIN_WILLINGNESS
+	elif state.staff.size() >= EstateSim.total_staff_capacity(state):
+		can_offer = false
+		reason = "工位已满"
+	elif state.cash < fee:
+		can_offer = false
+		reason = "现金不足"
+
+	return {
+		"tier": package_tier,
+		"title": title_s,
+		"perk": perk_s,
+		"fee": fee,
+		"deposit_if_fail": deposit,
+		"new_salary": new_sal,
+		"init_loyalty": init_loy,
+		"success_pct": chance,
+		"can_offer": can_offer,
+		"reason": reason,
+		"is_acquired": is_acq,
+	}
+
+
+static func submit_poach_offer(state: GameState, data: DataLoader, talent_id: int, room: String, package_tier: String, rng: RandomNumberGenerator) -> Dictionary:
+	if state.hired_talent_ids.has(str(talent_id)):
+		return {"ok": false, "msg": "该名将已在您麾下效力。"}
+	if not data.talents_by_id.has(talent_id):
+		return {"ok": false, "msg": "人才库中未找到此人。"}
+	var t: Dictionary = data.talents_by_id[talent_id]
+	if bool(t.get("free_agent", true)):
+		return hire_talent(state, data, talent_id, room)
+	if int(t.get("appear_year", 1984)) > state.year:
+		return {"ok": false, "msg": "%s 尚未踏入中关村。" % String(t.get("name", ""))}
+	var cap: int = EstateSim.total_staff_capacity(state)
+	if state.staff.size() >= cap:
+		return {"ok": false, "msg": "办公工位已满（%d/%d），请先扩建写字楼。" % [state.staff.size(), cap]}
+
+	var prev: Dictionary = poach_offer_preview(state, data, talent_id, package_tier)
+	if not bool(prev.get("can_offer", false)):
+		return {"ok": false, "msg": "当前无法递交签约书：%s。" % String(prev.get("reason", "条件不足"))}
+
+	var ps: Dictionary = get_poach_state(state, data, talent_id)
+	var emp: Dictionary = ps["employer"] as Dictionary
+	var emp_nm: String = String(emp.get("employer_name", "中关村友商"))
+	var emp_cid: int = int(emp.get("employer_cid", 0))
+	var is_acq: bool = bool(prev.get("is_acquired", false))
+	var fee: int = int(prev["fee"])
+	var chance: int = int(prev["success_pct"])
+	var roll: int = 0 if is_acq else rng.randi_range(1, 100)
+	var key: String = str(talent_id)
+
+	if not is_acq and roll > chance:
+		# 谈崩：损失 25% 猎头定金 + 原东家加薪截胡（警觉+35、动心-20、冷静期2月、关系-12）
+		var dep: int = mini(state.cash, int(prev["deposit_if_fail"]))
+		state.cash -= dep
+		var rec: Dictionary = (state.poach_talks.get(key, {}) as Dictionary).duplicate(true)
+		var nxt_w: int = maxi(15, int(rec.get("willingness", int(ps["willingness"]))) - 20)
+		var nxt_a: int = mini(100, int(rec.get("alertness", int(ps["alertness"]))) + 35)
+		rec["willingness"] = nxt_w
+		rec["alertness"] = nxt_a
+		rec["counter_offers"] = int(rec.get("counter_offers", 0)) + 1
+		rec["cooldown_until_turn"] = state.turn_index + POACH_COOLDOWN_MONTHS
+		rec["last_talk_turn"] = state.turn_index
+		rec["last_feedback"] = "“实在抱歉，%s 董事长连夜加薪升职强留，我一时走不开。等风头过去再谈吧！”" % emp_nm
+		state.poach_talks[key] = rec
+		if emp_cid > 0:
+			RivalrySim.adjust_rival_relation(state, emp_cid, -12)
+		return {
+			"ok": false,
+			"poach_failed": true,
+			"msg": "挖角受挫！【%s】婉拒了本次【%s】（把握 %d%%）！原东家【%s】连夜加薪截胡，损失定金 %s，对方警觉飙至 %d%%、动心回落至 %d%%，进入 %d 个月冷静期。" % [
+				String(t.get("name", "")), String(prev["title"]), chance, emp_nm,
+				ThemeFactory.fmt_compact_money(dep), nxt_a, nxt_w, POACH_COOLDOWN_MONTHS
+			],
+		}
+
+	# 签约成功！
+	state.cash -= fee
+	var non_compete_note: String = ""
+	if not is_acq and int(ps["alertness"]) >= 50:
+		if state.legal_shield_active:
+			non_compete_note = " 原东家试图发竞业律师函截胡，被我司【企业法务防火墙】当场挡回！"
+		else:
+			var nc_fee: int = mini(maxi(0, state.cash), int(round(float(fee) * 0.20 / 100.0)) * 100)
+			state.cash -= nc_fee
+			non_compete_note = " 因原东家警觉偏高，额外支付竞业和解金 %s！" % ThemeFactory.fmt_compact_money(nc_fee)
+
+	var assigned_room: String = room if not room.is_empty() else default_room_for_role(String(t.get("role", "software")))
+	var member: Dictionary = {
+		"id": talent_id,
+		"name": String(t.get("name", "工程师")),
+		"gender": String(t.get("gender", "男")),
+		"age": int(t.get("age", 26)),
+		"role": String(t.get("role", "software")),
+		"room": assigned_room,
+		"tech_skill": int(t.get("tech_skill", 70)),
+		"biz_skill": int(t.get("biz_skill", 70)),
+		"loyalty": int(prev["init_loyalty"]),
+		"affection": 55 if package_tier == "partner" else 42,
+		"monthly_salary": int(prev["new_salary"]),
+		"legendary": bool(t.get("legendary", false)),
+		"former_company": emp_nm,
+	}
+	if package_tier == "partner":
+		member["esop_until_turn"] = state.turn_index + 12
+	var prof_h: Dictionary = talent_profile(member)
+	member["alma_mater"] = String(prof_h.get("alma_mater", ""))
+	member["specialty_cats"] = prof_h.get("specialty_cats", [])
+	member["specialty_label"] = String(prof_h.get("specialty_label", ""))
+	state.staff.append(member)
+	state.hired_talent_ids[key] = true
+	state.poach_talks.erase(key)
+	state.poach_discount_ids.erase(key)
+
+	if bool(member["legendary"]):
+		state.add_chronicle("名将加盟", "历经多轮密约攻心，延揽中关村传奇【%s】（原 %s）出任%s核心骨干！" % [String(member["name"]), emp_nm, String(ROOM_LABELS.get(assigned_room, assigned_room))])
+		state.reputation = mini(100, state.reputation + 3)
+	var rd_hint: String = ""
+	if assigned_room == "lab" and ProgressionSim.unlock_feature(state, "research"):
+		rd_hint = " 顶部【研发中心】同步解锁！"
+	if not is_acq and emp_cid > 0:
+		RivalrySim.adjust_rival_relation(state, emp_cid, -25)
+	EstateSim.refresh_office_tier(state)
+	var rel_tag: String = "并购归编" if is_acq else "与【%s】关系 -25" % emp_nm
+	return {
+		"ok": true,
+		"poach_success": true,
+		"msg": "挖角成功！%s 接受【%s】加盟%s（转会费 %s · 入职月薪 ¥%d · %s）！%s%s" % [
+			String(member["name"]), String(prev["title"]), String(ROOM_LABELS.get(assigned_room, assigned_room)),
+			ThemeFactory.fmt_compact_money(fee), int(member["monthly_salary"]), rel_tag, non_compete_note, rd_hint
+		],
+		"member": member,
+	}
+
+
+static func tick_monthly_poach_talks(state: GameState) -> void:
+	if state == null or state.poach_talks.is_empty():
+		return
+	var to_clean: Array = []
+	for k in state.poach_talks.keys():
+		if state.hired_talent_ids.has(String(k)):
+			to_clean.append(k)
+			continue
+		var rec: Dictionary = state.poach_talks[k] as Dictionary
+		var alert_v: int = maxi(0, int(rec.get("alertness", 0)) - 12)
+		var will_v: int = int(rec.get("willingness", 0))
+		var last_t: int = int(rec.get("last_talk_turn", -99))
+		if will_v > 0 and (state.turn_index - last_t) >= 2:
+			will_v = maxi(0, will_v - 6)
+		rec["alertness"] = alert_v
+		rec["willingness"] = will_v
+		state.poach_talks[k] = rec
+	for ck in to_clean:
+		state.poach_talks.erase(ck)
 
 
 static func _decorate_candidate(state: GameState, t: Dictionary) -> Dictionary:
 	var tid: int = int(t.get("id", -1))
 	var copy: Dictionary = t.duplicate(true)
 	var is_free: bool = bool(t.get("free_agent", true))
-	var base_sal: int = int(t.get("monthly_salary", 600))
-	var sal: int = maxi(200, int(round(float(base_sal) * EstateSim.era_wage_mult(state.year) / 50.0)) * 50)
+	var sal: int = _poach_scaled_salary(state, t)
 	copy["monthly_salary"] = sal
-	var raw_poach: int = 0 if is_free else sal * POACH_SALARY_MULT
+	var raw_poach: int = 0 if is_free else poach_base_fee(state, t)
 	if raw_poach > 0 and state.poach_discount_ids.has(str(tid)):
-		raw_poach = int(round(float(raw_poach) * 0.5))
 		copy["poach_discounted"] = true
 	copy["poach_fee"] = raw_poach
-	copy["min_rep"] = 0 if (is_free or bool(copy.get("poach_discounted", false))) else effective_poach_min_rep(state)
+	copy["min_rep"] = poach_min_rep_for_talent(state, t)
+	if not is_free:
+		var ps_d: Dictionary = get_poach_state_for_dict(state, t)
+		copy["poach_willingness"] = int(ps_d["willingness"])
+		copy["poach_alertness"] = int(ps_d["alertness"])
+		copy["poach_cooldown_left"] = int(ps_d["cooldown_left"])
+		copy["employer_defense_label"] = String((ps_d["employer"] as Dictionary).get("defense_label", "防守稳固"))
+		copy["employer_acquired"] = bool((ps_d["employer"] as Dictionary).get("is_acquired", false))
 	var prof_c: Dictionary = talent_profile(copy)
 	copy["alma_mater"] = String(prof_c.get("alma_mater", ""))
 	copy["specialty_cats"] = prof_c.get("specialty_cats", [])
@@ -250,7 +793,7 @@ static func default_room_for_role(role: String) -> String:
 	return "mgmt"
 
 
-static func hire_talent(state: GameState, data: DataLoader, talent_id: int, room: String = "") -> Dictionary:
+static func hire_talent(state: GameState, data: DataLoader, talent_id: int, room: String = "", bypass_poach_guard: bool = false) -> Dictionary:
 	if state.hired_talent_ids.has(str(talent_id)):
 		return {"ok": false, "msg": "该人才已在您麾下效力。"}
 	if not data.talents_by_id.has(talent_id):
@@ -263,17 +806,20 @@ static func hire_talent(state: GameState, data: DataLoader, talent_id: int, room
 	if int(t.get("appear_year", 1984)) > state.year:
 		return {"ok": false, "msg": "%s 尚未踏入中关村（预计 %d 年登场）。" % [String(t.get("name", "")), int(t.get("appear_year", 1985))]}
 	var is_free: bool = bool(t.get("free_agent", true))
-	var base_sal: int = int(t.get("monthly_salary", 600))
-	var sal: int = maxi(200, int(round(float(base_sal) * EstateSim.era_wage_mult(state.year) / 50.0)) * 50)
-	var discounted: bool = state.poach_discount_ids.has(str(talent_id))
+	var sal: int = _poach_scaled_salary(state, t)
 	var emp_name: String = String(t.get("employer_name", "中关村友商"))
 	var emp_cid: int = int(t.get("employer_cid", 0))
-	var min_poach_rep: int = effective_poach_min_rep(state)
-	if not is_free and not discounted and state.reputation < min_poach_rep:
-		return {"ok": false, "msg": "【%s】目前任【%s】%s，须公司声望达到 %d（或在商战中心执行【猎头渗透】）才愿洽谈跳槽！" % [
-			String(t.get("name", "")), emp_name, String(t.get("employer_title", "核心高管")), min_poach_rep
-		]}
-	var fee: int = sal if is_free else (sal * (POACH_SALARY_MULT / 2) if discounted else sal * POACH_SALARY_MULT)
+	var min_poach_rep: int = poach_min_rep_for_talent(state, t)
+	if not is_free and not bypass_poach_guard:
+		if state.reputation < min_poach_rep:
+			return {"ok": false, "msg": "【%s】目前任【%s】%s，须公司声望达到 %d（或在商战中心执行【猎头渗透】）才愿私下接洽！" % [
+				String(t.get("name", "")), emp_name, String(t.get("employer_title", "核心高管")), min_poach_rep
+			]}
+		if not (emp_cid > 0 and state.acquired_rival_ids.has(str(emp_cid))):
+			return {"ok": false, "msg": "【%s】现任【%s】核心骨干，无法直接一步挖走！请点击【密约洽谈挖角】分轮攻心并递交签约筹码。" % [
+				String(t.get("name", "")), emp_name
+			]}
+	var fee: int = sal if is_free else poach_base_fee(state, t)
 	if state.cash < fee:
 		return {"ok": false, "msg": "%s需 ¥%d，当前现金不足。" % ["签约费用" if is_free else "重金挖角违约金", fee]}
 	state.cash -= fee
@@ -298,19 +844,20 @@ static func hire_talent(state: GameState, data: DataLoader, talent_id: int, room
 	member["specialty_label"] = String(prof_h.get("specialty_label", ""))
 	state.staff.append(member)
 	state.hired_talent_ids[str(talent_id)] = true
+	state.poach_talks.erase(str(talent_id))
 	if bool(member["legendary"]):
 		state.add_chronicle("名将加盟", "延揽中关村传奇人物【%s】（%s）出任%s核心骨干！" % [String(member["name"]), String(member["alma_mater"]), String(ROOM_LABELS.get(assigned_room, assigned_room))])
 	var rd_hint: String = ""
 	if assigned_room == "lab" and ProgressionSim.unlock_feature(state, "research"):
 		rd_hint = " 顶部【研发中心】同步解锁！"
 	if not is_free and emp_cid > 0:
-		RivalrySim.adjust_rival_relation(state, emp_cid, -18)
+		RivalrySim.adjust_rival_relation(state, emp_cid, -25)
 	if bool(member["legendary"]):
 		state.reputation = mini(100, state.reputation + 3)
 	EstateSim.refresh_office_tier(state)
 	if is_free:
 		return {"ok": true, "msg": "成功招募 %s 加入%s（支付签约费 ¥%d）。%s" % [String(member["name"]), ROOM_LABELS.get(assigned_room, assigned_room), fee, rd_hint], "member": member}
-	return {"ok": true, "msg": "重金从【%s】挖角传奇名将 %s 加入%s（转会费 ¥%d · 与对方关系 -18）！%s" % [emp_name, String(member["name"]), ROOM_LABELS.get(assigned_room, assigned_room), fee, rd_hint], "member": member}
+	return {"ok": true, "msg": "重金从【%s】挖角传奇名将 %s 加入%s（转会费 ¥%d · 与对方关系 -25）！%s" % [emp_name, String(member["name"]), ROOM_LABELS.get(assigned_room, assigned_room), fee, rd_hint], "member": member}
 
 
 static func low_loyalty_staff(state: GameState, threshold: int = 60) -> Array:
@@ -386,6 +933,7 @@ static func fire_talent(state: GameState, talent_id: int) -> Dictionary:
 			state.staff.remove_at(i)
 			state.hired_talent_ids.erase(str(talent_id))
 			state.poach_discount_ids.erase(str(talent_id))
+			state.poach_talks.erase(str(talent_id))
 			_clear_talent_assignments(state, talent_id, "")
 			if is_leg:
 				state.reputation = maxi(0, state.reputation - 3)

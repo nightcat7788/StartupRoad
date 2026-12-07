@@ -137,16 +137,16 @@ func _test_office_tier_and_facilities(data: DataLoader) -> void:
 	var st: GameState = TurnEngine.create_new_game(data, "speculator", "总部设施测试", 3004)
 	st.office_tier = 1
 	var seats_t1: int = EstateSim.total_staff_capacity(st)
-	_assert(TalentSim.effective_poach_min_rep(st) == 20, "Office Tier 1: poach min rep = 20")
+	_assert(TalentSim.effective_poach_min_rep(st) == 28, "Office Tier 1: poach min rep = 28")
 
 	st.office_tier = 2
 	var tb2: Dictionary = EstateSim.office_tier_bonuses(st)
-	_assert(int(tb2["loyalty_shield"]) == 1 and int(tb2["extra_seats"]) == 2 and TalentSim.effective_poach_min_rep(st) == 16, "Office Tier 2: loyalty_shield=1, extra_seats=2, poach rep=16")
+	_assert(int(tb2["loyalty_shield"]) == 1 and int(tb2["extra_seats"]) == 2 and TalentSim.effective_poach_min_rep(st) == 24, "Office Tier 2: loyalty_shield=1, extra_seats=2, poach rep=24")
 	_assert(EstateSim.total_staff_capacity(st) == seats_t1 + 2, "Office Tier 2: total_staff_capacity reflects +2 seats")
 
 	st.office_tier = 3
 	var tb3: Dictionary = EstateSim.office_tier_bonuses(st)
-	_assert(int(tb3["loyalty_shield"]) == 2 and is_equal_approx(float(tb3["tender_price_bonus"]), 0.04) and TalentSim.effective_poach_min_rep(st) == 12, "Office Tier 3: loyalty_shield=2, tender +4%, poach rep=12")
+	_assert(int(tb3["loyalty_shield"]) == 2 and is_equal_approx(float(tb3["tender_price_bonus"]), 0.04) and TalentSim.effective_poach_min_rep(st) == 20, "Office Tier 3: loyalty_shield=2, tender +4%, poach rep=20")
 
 	# Upgrade all 3 department facilities to their max levels (lab/mgmt Lv.3, sales Lv.6), verify costs & bonuses
 	st.cash = 3000000
@@ -283,8 +283,8 @@ func _test_talent_mgmt_managers_traits(data: DataLoader) -> void:
 	st.reputation = 50
 	var credit_base: int = StockSim.max_bank_credit(st, data)
 
-	# Hire 顾明涛 (id=4, mgmt legend, biz=78) into mgmt room
-	var h_mgmt: Dictionary = TalentSim.hire_talent(st, data, 4, "mgmt")
+	# Hire 顾明涛 (id=4, mgmt legend, biz=78) into mgmt room (fixture bypass)
+	var h_mgmt: Dictionary = TalentSim.hire_talent(st, data, 4, "mgmt", true)
 	_assert(bool(h_mgmt["ok"]), "Talent 3.4: hire mgmt legend 顾明涛")
 	var mg_b: Dictionary = TalentSim.mgmt_bonus_summary(st)
 	_assert(float(mg_b["cost_discount"]) > 0.05 and float(mg_b["cost_discount"]) <= 0.15, "Talent 3.4: mgmt cost_discount active with 1.5x elder mult (got %.3f)" % float(mg_b["cost_discount"]))
@@ -303,7 +303,7 @@ func _test_talent_mgmt_managers_traits(data: DataLoader) -> void:
 	_assert(is_equal_approx(float(tb_wan["mgmt_cost_mult"]), 1.5), "Legend Trait: 顾明涛 mgmt 1.5x cost reduction")
 
 	# Store manager assignment & biz_skill sales impact & auto-cleanup
-	var h_sales: Dictionary = TalentSim.hire_talent(st, data, 12, "sales") # 孙致和 biz=92, sales legend +10%
+	var h_sales: Dictionary = TalentSim.hire_talent(st, data, 12, "sales", true) # 孙致和 biz=92, sales legend +10%
 	_assert(bool(h_sales["ok"]), "Talent 3.4: hire sales legend 孙致和")
 	var best_mgr: Dictionary = TalentSim.best_store_manager(st)
 	_assert(int(best_mgr.get("id", -1)) == 12, "Talent 3.4: best_store_manager recommends 孙致和")
@@ -345,7 +345,7 @@ func _test_operations_lead_antidilution_and_v2v3_wave(data: DataLoader) -> void:
 	st_solo.cash = 500000
 	st_solo.year = 1990
 	st_solo.reputation = 50
-	TalentSim.hire_talent(st_solo, data, 28, "lab") # 谢伯川 tech=97, software
+	TalentSim.hire_talent(st_solo, data, 28, "lab", true) # 谢伯川 tech=97, software
 	var st_team: GameState = GameState.from_dict(st_solo.to_dict())
 	st_team.staff.append({"id": 9001, "name": "初级新人A", "role": "software", "room": "lab", "tech_skill": 48, "biz_skill": 50, "loyalty": 90, "monthly_salary": 300, "legendary": false})
 	st_team.staff.append({"id": 9002, "name": "初级新人B", "role": "software", "room": "lab", "tech_skill": 48, "biz_skill": 50, "loyalty": 90, "monthly_salary": 300, "legendary": false})
@@ -373,7 +373,7 @@ func _test_operations_lead_antidilution_and_v2v3_wave(data: DataLoader) -> void:
 	st_v.cash = 800000
 	st_v.year = 1990
 	st_v.reputation = 50
-	TalentSim.hire_talent(st_v, data, 28, "lab")
+	TalentSim.hire_talent(st_v, data, 28, "lab", true)
 	# Launch V1
 	st_v.own_products.append({
 		"id": st_v.next_product_id, "name": "代际文字 1.0", "category_id": 0, "kind": "software",
@@ -813,7 +813,7 @@ func _test_code_audit_bugfix_regressions(data: DataLoader) -> void:
 	st_r.cash = 1000000
 	st_r.year = 1995
 	st_r.owned_sites.append({"landmark_id": 98, "name": "自建厂", "mode": "owned", "role": "factory", "level": 2, "staff_capacity": 10, "store_capacity": 0, "factory_capacity": 600, "monthly_rent": 0})
-	TalentSim.hire_talent(st_r, data, 5, "lab") # 严光华 hardware legend (-5% hw cost)
+	TalentSim.hire_talent(st_r, data, 5, "lab", true) # 严光华 hardware legend (-5% hw cost)
 	var hw_op: Dictionary = {"id": 701, "name": "国产主机", "category_id": 1, "kind": "hardware", "version": 1, "weighted_score": 82, "sell_price": 2000, "base_price": 2000, "unit_cost": 1000, "stock": 5, "last_month_sold": 30, "obsolete": false}
 	st_r.own_products.append(hw_op)
 	var ucost: int = int(OperationsSim.restock_unit_cost(st_r, hw_op)["unit_cost"])

@@ -142,7 +142,7 @@ func _test_exploit_and_boundary_guards(data: DataLoader) -> void:
 		var m_high: Dictionary = MarketSim.settle_monthly_market(st_high, data, rng_b, [])
 		_assert(int(m_high["units"]) < int(m_low["units"]), "Exploit Guard: high own-product price MUST reduce demand units (%d vs %d)" % [int(m_high["units"]), int(m_low["units"])])
 
-	# 6. 传奇人才必须归属各自公司（绝不在人才市场）+ 声望门槛 + 挖角扣友商关系 + 反复解聘防刷声望漏洞防护
+	# 6. 传奇人才必须归属各自公司（绝不在人才市场）+ 分级声望门槛 + 严禁一步直接强挖 + 多轮攻心/谈崩冷静期/正式签约 + 防刷声望漏洞
 	var st_rep: GameState = TurnEngine.create_new_game(data, "speculator", "声望防刷测试", 505)
 	var mkt_list: Array = TalentSim.market_candidates(st_rep, data)
 	var has_leg_in_mkt: bool = false
@@ -154,23 +154,61 @@ func _test_exploit_and_boundary_guards(data: DataLoader) -> void:
 	_assert(not rival_legs.is_empty() and not String(rival_legs[0].get("employer_name", "")).is_empty(), "Company Legends Rule: legends belong to real Zhongguancun companies")
 	var leg0_id: int = int(rival_legs[0]["id"])
 	var leg0_cid: int = int(rival_legs[0]["employer_cid"])
-	# 开局声望 14 < 20，未经猎头渗透不可直接挖角大厂传奇
-	_assert(not bool(TalentSim.hire_talent(st_rep, data, leg0_id, "lab")["ok"]), "Company Legends Guard: low rep (14 < 20) cannot poach company legend without headhunter spy")
-	st_rep.reputation = 25
-	st_rep.cash = 200000
+	var poach_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	poach_rng.seed = 777
+	# 开局声望 14 远低于门槛，不可直接强挖也不能私下接触
+	_assert(not bool(TalentSim.hire_talent(st_rep, data, leg0_id, "lab")["ok"]), "Company Legends Guard: low rep (14) cannot poach company legend")
+	_assert(not bool(TalentSim.approach_poach_target(st_rep, data, leg0_id, "vision", poach_rng)["ok"]), "Poach Multi-Stage Guard: low rep (14) cannot approach legend")
+	st_rep.reputation = 60
+	st_rep.cash = 400000
+	# 即便高声望高现金，也不允许一步直接强挖（必须经过密约攻心 + 正式签约）
+	_assert(not bool(TalentSim.hire_talent(st_rep, data, leg0_id, "lab")["ok"]), "Poach Multi-Stage Guard: direct 1-click hire_talent blocked for rival legend")
+	# 动心度 < 50 时禁止递交正式签约书
+	_assert(not bool(TalentSim.submit_poach_offer(st_rep, data, leg0_id, "lab", "standard", poach_rng)["ok"]), "Poach Multi-Stage Guard: cannot submit offer when willingness < 50")
+	# 第一轮攻心成功，且同月不可连点第二次
+	var app1: Dictionary = TalentSim.approach_poach_target(st_rep, data, leg0_id, "headhunter", poach_rng)
+	_assert(bool(app1["ok"]) and int(app1["willingness"]) >= 26, "Poach Stage 1: first headhunter approach raises willingness (got %d)" % int(app1.get("willingness", 0)))
+	var app1_dup: Dictionary = TalentSim.approach_poach_target(st_rep, data, leg0_id, "vision", poach_rng)
+	_assert(not bool(app1_dup["ok"]), "Poach Stage 1: blocks 2nd approach to same legend within same month")
+	# 推进 1 个月警觉回落，再做第 2 轮攻心跨过 50% 门槛，测试低把握强挖谈崩与冷静期惩罚
+	st_rep.turn_index += 1
+	var alert_b4_tick: int = int(TalentSim.get_poach_state(st_rep, data, leg0_id)["alertness"])
+	TalentSim.tick_monthly_poach_talks(st_rep)
+	var alert_after_tick: int = int(TalentSim.get_poach_state(st_rep, data, leg0_id)["alertness"])
+	_assert(alert_after_tick <= alert_b4_tick, "Poach Decay: monthly tick decays employer alertness (%d -> %d)" % [alert_b4_tick, alert_after_tick])
+	# 模拟刚过 50% 动心但警觉偏高时强行标准包邀约 -> 验证谈崩扣定金+涨警觉+冷静期 2 月
+	st_rep.poach_talks[str(leg0_id)] = {"willingness": 50, "alertness": 45, "talks_done": 2, "last_talk_turn": st_rep.turn_index - 1, "cooldown_until_turn": -1, "counter_offers": 0}
+	var cash_b4_fail: int = st_rep.cash
+	var fail_got: bool = false
+	for seed_try in range(1, 25):
+		var r_try: RandomNumberGenerator = RandomNumberGenerator.new()
+		r_try.seed = seed_try * 97
+		var st_try: GameState = GameState.from_dict(st_rep.to_dict())
+		var f_res: Dictionary = TalentSim.submit_poach_offer(st_try, data, leg0_id, "lab", "standard", r_try)
+		if bool(f_res.get("poach_failed", false)):
+			var ps_f: Dictionary = TalentSim.get_poach_state(st_try, data, leg0_id)
+			_assert(st_try.cash < cash_b4_fail and int(ps_f["cooldown_left"]) == TalentSim.POACH_COOLDOWN_MONTHS and int(ps_f["alertness"]) >= 75 and int(ps_f["willingness"]) <= 35, "Poach Counter-Offer: failed offer deducts deposit, spikes alertness, drops willingness & enforces 2-month cooldown")
+			fail_got = true
+			break
+	_assert(fail_got, "Poach Counter-Offer: rushing standard offer at low willingness & high alertness triggers counter-offer failure")
+	# 充分攻心（动心 100 + 猎头渗透 + 合伙人期权包）发起正式签约 -> 稳定成功并扣原东家关系 -25
 	var rep0: int = st_rep.reputation
-	var poach_ok: Dictionary = TalentSim.hire_talent(st_rep, data, leg0_id, "lab")
-	_assert(bool(poach_ok["ok"]), "Company Legends: high rep (25) can poach rival company legend")
+	st_rep.poach_discount_ids[str(leg0_id)] = true
+	st_rep.poach_talks[str(leg0_id)] = {"willingness": 100, "alertness": 10, "talks_done": 4, "last_talk_turn": st_rep.turn_index, "cooldown_until_turn": -1, "counter_offers": 0}
+	var offer_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	offer_rng.seed = 1
+	var poach_ok: Dictionary = TalentSim.submit_poach_offer(st_rep, data, leg0_id, "lab", "partner", offer_rng)
+	_assert(bool(poach_ok["ok"]) and bool(poach_ok.get("poach_success", false)), "Poach Success: full courtship + partner package signs rival company legend")
 	var rep1: int = st_rep.reputation
 	_assert(rep1 == mini(100, rep0 + 3), "Hiring legendary grants +3 rep initially")
 	var emp_rel_after: int = 0
 	for rv_chk in st_rep.rivals:
 		if int(rv_chk.get("id", -1)) == leg0_cid:
 			emp_rel_after = int(rv_chk.get("relation", 0))
-	_assert(emp_rel_after <= -18, "Company Legends Diplomacy: poaching drops employer company relation by -18 (got %d)" % emp_rel_after)
+	_assert(emp_rel_after <= -25, "Company Legends Diplomacy: poaching drops employer company relation by -25 (got %d)" % emp_rel_after)
 	for _k in range(5):
 		TalentSim.fire_talent(st_rep, leg0_id)
-		TalentSim.hire_talent(st_rep, data, leg0_id, "lab")
+		TalentSim.hire_talent(st_rep, data, leg0_id, "lab", true)
 	_assert(st_rep.reputation <= rep1, "Exploit Guard: fire+rehire legendary loop MUST NOT farm reputation (rep=%d vs initial=%d)" % [st_rep.reputation, rep1])
 
 	# 7. 代理到期自动清理对应僵尸订单
@@ -257,6 +295,7 @@ func _test_save_integrity_and_corruption(data: DataLoader) -> void:
 	st.spy_ops_done = 4
 	st.lawsuits_won = 2
 	st.poach_discount_ids["12"] = true
+	st.poach_talks["12"] = {"willingness": 62, "alertness": 18, "talks_done": 2, "last_talk_turn": 4, "cooldown_until_turn": -1, "counter_offers": 0}
 	st.intel_reports.append({"date": "1985年03月", "kind": "测试", "text": "密报内容"})
 	st.active_lawsuits.append({"id": 5, "kind": "plaintiff", "opponent": "友商A", "reason": "抄袭", "claim_amount": 90000, "months_left": 2})
 	st.pending_era_event = data.era_events[0].duplicate(true)
@@ -274,7 +313,7 @@ func _test_save_integrity_and_corruption(data: DataLoader) -> void:
 	if loaded != null:
 		_assert(loaded.cash == st.cash and loaded.debt == st.debt and is_equal_approx(loaded.debt_monthly_rate, st.debt_monthly_rate), "Save: financial fields exact round-trip")
 		_assert(loaded.legal_shield_active == true and loaded.spy_ops_done == 4 and loaded.lawsuits_won == 2, "Save: rivalry fields exact round-trip")
-		_assert(loaded.poach_discount_ids.has("12") and loaded.active_lawsuits.size() == 1 and loaded.intel_reports.size() == 1, "Save: collections exact round-trip")
+		_assert(loaded.poach_discount_ids.has("12") and int((loaded.poach_talks.get("12", {}) as Dictionary).get("willingness", 0)) == 62 and loaded.active_lawsuits.size() == 1 and loaded.intel_reports.size() == 1, "Save: collections & poach_talks exact round-trip")
 		_assert(not loaded.pending_era_event.is_empty(), "Save: pending_era_event preserved across save/load")
 		_assert(int(StockSim.get_stock(loaded, int(st.stocks[0]["id"]))["held_shares"]) == 300, "Save: stock holdings preserved")
 

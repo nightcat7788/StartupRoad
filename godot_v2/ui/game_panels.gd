@@ -47,6 +47,7 @@ var _current_arg: int = -1
 var _estate_tab: int = 0
 var _market_tab: int = 0
 var _talent_tab: int = 1
+var _poach_target_room: String = "lab"
 var _rivalry_tab: int = 0
 var _hof_tab: int = 0
 var _rd_selected_cat: int = 0
@@ -286,6 +287,8 @@ func _sync_overlay_geometry() -> void:
 		_modal_card.custom_minimum_size = Vector2(minf(920.0, vp.x - 100.0), minf(600.0, vp.y - 88.0))
 	elif _current_panel == "monthly_gazette":
 		_modal_card.custom_minimum_size = Vector2(minf(964.0, vp.x - 100.0), minf(564.0, vp.y - 88.0))
+	elif _current_panel == "poach_negotiate":
+		_modal_card.custom_minimum_size = Vector2(minf(1060.0, vp.x - 64.0), minf(784.0, vp.y - 24.0))
 	else:
 		_modal_card.custom_minimum_size = Vector2(minf(1040.0, vp.x - 80.0), minf(660.0, vp.y - 76.0))
 	var dw: float = minf(430.0, vp.x * 0.36)
@@ -301,6 +304,7 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	_current_arg = -1
 	_market_tab = 0
 	_talent_tab = 1
+	_poach_target_room = "lab"
 	_rivalry_tab = 0
 	_hof_tab = 0
 	_rd_selected_cat = 0
@@ -346,6 +350,12 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 			_talent_tab = arg
 		elif state != null and state.staff.is_empty():
 			_talent_tab = 1
+	elif panel_id == "poach_negotiate":
+		if data != null and data.talents_by_id.has(arg):
+			var pt_d: Dictionary = data.talents_by_id[arg] as Dictionary
+			_poach_target_room = TalentSim.default_room_for_role(String(pt_d.get("role", "software")))
+		else:
+			_poach_target_room = "lab"
 	elif panel_id == "market":
 		if arg >= 0 and arg <= 3:
 			_market_tab = arg
@@ -586,6 +596,20 @@ func refresh() -> void:
 				_modal_body, state, _current_arg,
 				func(res: Dictionary, sk: String) -> void: _notify(res, sk)
 			)
+		"poach_negotiate":
+			_set_modal_header("中关村名将密约 · 多轮攻心与签约谈判", "每月限 1 次精准攻心公关，动心度 ≥ 50% 后携三档筹码正式邀约（慎防原东家警觉加薪截胡）", "talent")
+			V2Panels.render_poach_negotiate(
+				_modal_body, state, data, _current_arg, _poach_target_room,
+				func(next_room: String) -> void:
+					_poach_target_room = next_room
+					sfx_requested.emit("click")
+					refresh(),
+				func(res: Dictionary, sk: String) -> void:
+					_notify(res, sk)
+					if bool(res.get("poach_success", false)):
+						open_panel("talent", 0),
+				func() -> void: open_panel("talent", 2)
+			)
 		"rival_interact":
 			_set_modal_header("中关村掌门登门会谈 · 商业外交谈判", "与友商掌门面对面博弈：设宴结盟、渠道联促、合法专利授权或公开叫板", "projects")
 			V2Panels.render_rival_interact(
@@ -723,7 +747,7 @@ func _set_modal_header(title: String, sub: String, icon_name: String) -> void:
 	_modal_icon_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.79, 0.59, 0.23, 0.16), Color(0.79, 0.59, 0.23, 0.58), 9, 1, 9, 9))
 	_modal_icon.modulate = ThemeFactory.COL_BRAND_GOLD_HI
 	if _modal_fade_overlay != null:
-		_modal_fade_overlay.visible = (_current_panel != "monthly_gazette")
+		_modal_fade_overlay.visible = not (_current_panel in ["monthly_gazette", "poach_negotiate"])
 		var gtex_f: GradientTexture2D = _modal_fade_overlay.texture as GradientTexture2D
 		if gtex_f != null and gtex_f.gradient != null:
 			gtex_f.gradient.colors = PackedColorArray([
@@ -1532,7 +1556,8 @@ func _render_talent_panel() -> void:
 			refresh(),
 		_notify,
 		func(tid: int) -> void: open_panel("staff_chat", tid),
-		_guide_pulse
+		_guide_pulse,
+		func(tid: int) -> void: open_panel("poach_negotiate", tid)
 	)
 
 # ==============================================================================

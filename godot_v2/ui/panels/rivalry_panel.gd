@@ -108,7 +108,7 @@ static func _render_spy_tab(
 	]
 	if law_open:
 		spy_defs.append({"id": "tech_espionage", "title": "技术逆向情报", "cost_val": c_te, "cost": ThemeFactory.fmt_money(c_te), "risk": "中风险 · 进度+28%", "desc": "为主力在研项目注入架构参考，进度立刻 +28%（低概率暴露引发声望与诉讼风险）。", "btn": "执行技术刺探", "col": ThemeFactory.COL_PURPLE})
-		spy_defs.append({"id": "poach_infiltrate", "title": "友商高管渗透", "cost_val": c_pi, "cost": ThemeFactory.fmt_money(c_pi), "risk": "低风险 · 挖角5折", "desc": "私下接洽友商核心高管，将其在人才市场的挖角签约费直接打 5 折并免声望门槛！", "btn": "执行猎头渗透", "col": ThemeFactory.COL_AMBER_HOVER})
+		spy_defs.append({"id": "poach_infiltrate", "title": "友商高管渗透", "cost_val": c_pi, "cost": ThemeFactory.fmt_money(c_pi), "risk": "低风险 · 动心+35/5折", "desc": "私下接洽友商核心高管，直赠 +35% 跳槽动心度、违约金打 5 折、签约把握 +15% 并免声望门槛！", "btn": "执行猎头渗透", "col": ThemeFactory.COL_AMBER_HOVER})
 	for sd in spy_defs:
 		var sc: PanelContainer = UiWidgets.make_card(sd["col"], ThemeFactory.COL_SURFACE)
 		sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
