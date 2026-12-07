@@ -350,12 +350,46 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 	_assert(not st.rival_sites.has(str(occupied_lm_id)), "RivalAI eviction: rival removed from purchased landmark")
 	_assert(st.reputation == mini(100, rep_before + 11), "RivalAI eviction: grants +8 buy +3 eviction reputation")
 
-	# 3. 推进 30 个月，验证自主研发新品、市占竞争系数区间 [0.82, 1.22] 与商报 24 期封顶
+	# 3. 推进 30 个月，验证克制发布频率（单月最多 1 款、总发布 <= 12）、市占竞争系数区间 [0.82, 1.22] 与商报 24 期封顶
+	var total_rv_launches: int = 0
+	var max_launches_1m: int = 0
 	for _i in range(30):
 		if not st.pending_era_event.is_empty():
 			ProgressionSim.apply_era_choice(st, 0)
-		TurnEngine.advance_month(st, data)
-	_assert(st.rival_products.size() >= 10, "RivalAI 30m: active rival catalog populated (%d)" % st.rival_products.size())
+		var evs_r: Array = TurnEngine.advance_month(st, data)
+		var cnt_1m: int = 0
+		for er in evs_r:
+			if String((er as Dictionary).get("type", "")) == "rival_launch":
+				cnt_1m += 1
+		total_rv_launches += cnt_1m
+		max_launches_1m = maxi(max_launches_1m, cnt_1m)
+	_assert(max_launches_1m <= 1, "RivalAI cadence: at most 1 NPC product launch per month (got %d)" % max_launches_1m)
+	_assert(total_rv_launches >= 4 and total_rv_launches <= 12, "RivalAI cadence: 30m launches restrained to 4..12 (got %d)" % total_rv_launches)
+	_assert(st.rival_products.size() >= 8, "RivalAI 30m: active rival catalog populated (%d)" % st.rival_products.size())
+
+	# 3b. 验证友商单品代理分销与版权买断收购完整闭环
+	if not st.rival_products.is_empty():
+		var rp0: Dictionary = st.rival_products[0]
+		var rpid0: int = int(rp0["id"])
+		st.cash = 3000000
+		var r_ag: Dictionary = MarketSim.sign_rival_product_agency(st, data, rpid0, 20)
+		_assert(bool(r_ag.get("ok", false)), "Rival Product Agency: signing rival product agency succeeds")
+		var ag_pid0: int = MarketSim.rival_product_agency_pid(rpid0)
+		var r_ren: Dictionary = MarketSim.renew_agency(st, data, ag_pid0)
+		_assert(bool(r_ren.get("ok", false)), "Rival Product Agency: renewing rival product agency succeeds")
+		var own_before_acq: int = st.own_products.size()
+		var r_acq: Dictionary = MarketSim.acquire_rival_product(st, data, rpid0)
+		_assert(bool(r_acq.get("ok", false)) and st.own_products.size() == own_before_acq + 1, "Rival Product Buyout: acquiring rival product converts to own_products")
+		var still_in_rv: bool = false
+		for rp_chk in st.rival_products:
+			if int((rp_chk as Dictionary).get("id", -1)) == rpid0:
+				still_in_rv = true
+		_assert(not still_in_rv, "Rival Product Buyout: acquired product removed from rival_products")
+		var still_in_ag: bool = false
+		for ag_chk in st.agencies:
+			if int((ag_chk as Dictionary).get("pid", -1)) == ag_pid0:
+				still_in_ag = true
+		_assert(not still_in_ag, "Rival Product Buyout: prior rival agency slot freed and stock folded into owned product")
 	_assert(st.newspapers.size() <= 24 and st.newspapers.size() >= 12, "Newspaper 30m: archived editions capped <= 24 (got %d)" % st.newspapers.size())
 	_assert(int(st.newspapers[0]["issue_no"]) > int(st.newspapers[1]["issue_no"]), "Newspaper 30m: latest issue sorted first")
 	var comp: Dictionary = RivalAiSim.category_competition_info(st, 0, 82, 1200)

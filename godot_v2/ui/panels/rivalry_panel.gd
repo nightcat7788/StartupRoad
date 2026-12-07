@@ -278,7 +278,7 @@ static func _render_ma_tab(
 	var fin_hint: String = "已 IPO：可用「60%现金 + 40%并购贷」杠杆并购" if state.ipo_completed else "完成 IPO 后将额外解锁「60%现金 + 40%并购贷」杠杆并购"
 	box.add_child(UiWidgets.make_section_header(
 		"中关村战略并购与资产整合（M&A · 已完成 %d 宗）" % state.ma_deals_done,
-		"整体收购友商可接收至多 2 处核心写字楼、专利研发提速与至多 2 位传奇名将 · %s" % fin_hint
+		"整体收购友商公司可接收地标、研发提速与传奇名将 · 若只需代理或单独收购某款友商新品，请前往【卖场 → 友商新品】或【掌门外交】 · %s" % fin_hint
 	))
 
 	var previews: Array = []

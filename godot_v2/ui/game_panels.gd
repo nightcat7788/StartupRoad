@@ -342,7 +342,7 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 		elif state != null and state.staff.is_empty():
 			_talent_tab = 1
 	elif panel_id == "market":
-		if arg >= 0 and arg <= 2:
+		if arg >= 0 and arg <= 3:
 			_market_tab = arg
 		elif state != null and state.agencies.is_empty() and state.own_products.is_empty():
 			_market_tab = 2
@@ -454,7 +454,8 @@ func _notify(res: Dictionary, sfx_kind: String = "click") -> void:
 	state_changed.emit(String(res.get("msg", "")))
 	if bool(res.get("ok", false)):
 		if res.has("product") and (res["product"] is Dictionary) and not (res["product"] as Dictionary).is_empty():
-			product_launched_in_ui.emit(res["product"] as Dictionary, true)
+			var is_early_ui: bool = not bool(res.get("acquired_product", false))
+			product_launched_in_ui.emit(res["product"] as Dictionary, is_early_ui)
 			return
 		if res.has("raised") and int(res.get("raised", 0)) > 0 and _current_panel == "stocks":
 			ipo_completed_in_ui.emit(int(res.get("raised", 0)))
@@ -642,7 +643,10 @@ func refresh() -> void:
 			)
 		"product_launch":
 			var lp_early: bool = bool(_notice_payload.get("early_ship", false))
-			_set_modal_header("自研新品抢先上市喜报！" if lp_early else "自研新品正式发布上市！", "中关村自主研发成果正式登陆卖场 · 查收三维评分、权威媒体首评并把握首发营销窗口", "research")
+			var lp_acq: bool = not String(_notice_payload.get("acquired_from", "")).is_empty()
+			var lp_hdr_t: String = "友商产品版权收购完成！" if lp_acq else ("自研新品抢先上市喜报！" if lp_early else "自研新品正式发布上市！")
+			var lp_hdr_s: String = "已成功买断原厂产品版权并纳入我方自主产品线 · 可直接举办新品发布会或前往卖场定价补货" if lp_acq else "中关村自主研发成果正式登陆卖场 · 查收三维评分、权威媒体首评并把握首发营销窗口"
+			_set_modal_header(lp_hdr_t, lp_hdr_s, "research")
 			V2Panels.render_product_launch(
 				_modal_body, state, data, _notice_payload,
 				func(res: Dictionary, sk: String) -> void: _notify(res, sk),

@@ -198,7 +198,7 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 			var era_s_mult: float = 1.0 + float(maxi(0, state.year - 1984)) * 0.10
 			var margin_rev: int = int(round(float(m_sales * int(rp.get("price", 800))) * 0.34 * era_s_mult))
 			rv_owner["cash"] = mini(260000000, int(rv_owner.get("cash", 200000)) + margin_rev)
-		if age <= 44:
+		if age <= 48:
 			kept_prods.append(rp)
 	state.rival_products = kept_prods
 
@@ -217,10 +217,22 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 		if delta > int(round(20000.0 * era_m)):
 			rv["reputation"] = mini(99, int(rv.get("reputation", 25)) + 1)
 
-	# 3. 自主新品研发与发布（规模随已成立公司数量自然增长）
-	var target_min: int = mini(12, 4 + active_rvs.size() / 3)
-	var target_max: int = mini(24, 8 + active_rvs.size() / 2)
-	var launches_this_month: int = 2 if state.rival_products.size() < target_min else (1 if (state.rival_products.size() < target_max and rng.randf() < 0.70) else 0)
+	# 3. 自主新品研发与发布（克制节奏：单月最多 1 款、至少间隔 2–3 个月，避免频繁刷屏）
+	var target_min: int = mini(10, 4 + active_rvs.size() / 3)
+	var target_max: int = mini(15, 6 + active_rvs.size() / 3)
+	var last_rel_turn: int = -99
+	for rp_ck in state.rival_products:
+		var rt_v: int = int(rp_ck.get("release_turn", -99))
+		if rt_v > last_rel_turn:
+			last_rel_turn = rt_v
+	var turns_since_launch: int = state.turn_index - last_rel_turn
+	var launches_this_month: int = 0
+	if state.rival_products.size() < target_min:
+		if turns_since_launch >= 3 or (turns_since_launch >= 2 and rng.randf() < 0.55):
+			launches_this_month = 1
+	elif state.rival_products.size() < target_max:
+		if turns_since_launch >= 3 and rng.randf() < 0.36:
+			launches_this_month = 1
 	for _l in range(launches_this_month):
 		if avail_cats.is_empty():
 			break
@@ -237,7 +249,7 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 			"rival_name": String(new_p["rival_name"]),
 			"product_name": String(new_p["name"]),
 			"category_name": String(cat.get("name", "科技")).split("/")[0],
-			"text": "%s 推出【%s】新品《%s》（评分 %d · 定价 ¥%d），正面切入赛道！" % [
+			"text": "%s 推出【%s】新品《%s》（评分 %d · 定价 ¥%d），可在【卖场→友商新品】洽谈代理或版权收购。" % [
 				String(new_p["rival_name"]),
 				String(cat.get("name", "科技")),
 				String(new_p["name"]),

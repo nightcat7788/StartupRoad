@@ -1229,6 +1229,7 @@ func _build_game_layer() -> void:
 			"version": int(prod_dict.get("version", 1)),
 			"weighted_score": int(prod_dict.get("weighted_score", 70)),
 			"lead_name": String(prod_dict.get("lead_name", "")),
+			"acquired_from": String(prod_dict.get("acquired_from", "")),
 			"early_ship": early_ship,
 			"product": prod_dict.duplicate(true),
 		}

@@ -107,6 +107,7 @@ static func render(
 		"我的在售货架 (%d)" % (state.agencies.size() + state.own_products.size()),
 		"待履约订单与招标 (%d)" % state.pending_orders.size(),
 		"时代货架 · 代理签约 (%d)" % avail_cat_cnt,
+		"友商新品 · 代理/收购 (%d)" % state.rival_products.size(),
 	]
 	for i in range(tabs.size()):
 		var tb: Button = Button.new()
@@ -120,8 +121,10 @@ static func render(
 		_render_my_shelf(body, state, data, on_tab, on_notify, on_open_panel, on_upgrade_product)
 	elif active_tab == 1:
 		_render_orders_tab(body, state, on_notify)
-	else:
+	elif active_tab == 2:
 		_render_catalog_tab(body, state, data, on_tab, on_notify, on_guide_pulse, on_goto_map)
+	else:
+		_render_rival_products_tab(body, state, data, on_tab, on_notify, on_open_panel, on_goto_map)
 
 
 static func _render_my_shelf(
@@ -542,7 +545,7 @@ static func _render_my_shelf(
 				var br: Button = Button.new()
 				br.text = "续约"
 				ThemeFactory.style_accent_button(br, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
-				var base_p: Dictionary = data.catalog_by_pid.get(pid, {})
+				var base_p: Dictionary = {"sign_fee": int(ag.get("sign_fee", 4000))} if bool(ag.get("is_rival_agency", false)) else data.catalog_by_pid.get(pid, {})
 				var renew_fee: int = MarketSim.agency_renew_fee(base_p, ag)
 				UiWidgets.apply_affordability(br, state.cash, renew_fee)
 				br.pressed.connect(func() -> void: on_notify.call(MarketSim.renew_agency(state, data, pid)))
@@ -850,3 +853,123 @@ static func _render_catalog_tab(
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		on_guide_pulse.call(btn, "sign_agency")
 		bot.add_child(btn)
+
+
+static func _render_rival_products_tab(
+	body: VBoxContainer,
+	state: GameState,
+	data: DataLoader,
+	on_tab: Callable,
+	on_notify: Callable,
+	on_open_panel: Callable,
+	_on_goto_map: Callable = Callable()
+) -> void:
+	body.add_child(UiWidgets.make_section_header(
+		"中关村友商在售新品 · 代理分销与版权收购（当前 %d 款）" % state.rival_products.size(),
+		"可直接签约代理友商热销新品赚取渠道差价，或斥资买断产品版权直接转入我方自主产品线（友好关系享进价与收购折扣；整体收购公司请前往【商战法务 → 战略并购】）"
+	))
+	if state.rival_products.is_empty():
+		var emp: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
+		body.add_child(emp)
+		emp.add_child(UiWidgets.make_label("当前中关村暂无友商在售新品，可推进月度等待行业动态或切换至【时代货架】签约经典产品。", 12, ThemeFactory.COL_MUTED))
+		return
+
+	var max_ag: int = EstateSim.max_agency_slots(state)
+	var slots_full: bool = state.agencies.size() >= max_ag
+	var sorted_rps: Array = state.rival_products.duplicate()
+	sorted_rps.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.get("quality", 0)) > int(b.get("quality", 0))
+	)
+
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	body.add_child(grid)
+
+	for raw_rp in sorted_rps:
+		var rp: Dictionary = raw_rp as Dictionary
+		var rpid: int = int(rp.get("id", -1))
+		var rid: int = int(rp.get("rival_id", -1))
+		var terms: Dictionary = MarketSim.rival_product_terms(state, data, rp)
+		var is_signed: bool = bool(terms["is_signed"])
+		var rel: int = int(terms["relation"])
+		var rel_lbl: String = RivalrySim.relation_label(rel)
+		var rel_col: Color = ThemeFactory.COL_GREEN_DARK if rel >= 25 else (ThemeFactory.COL_RED_DARK if rel <= -20 else ThemeFactory.COL_MUTED)
+		var qual: int = int(rp.get("quality", 60))
+		var cost_p: int = int(terms["cost_price"])
+		var retail_p: int = int(terms["retail_price"])
+		var sign_fee: int = int(terms["sign_fee"])
+		var init_qty: int = int(terms["init_qty"])
+		var ag_total: int = int(terms["agency_total"])
+		var buyout_p: int = int(terms["buyout_price"])
+		var blocked_hostile: bool = bool(terms["agency_blocked_hostile"])
+
+		var card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GREEN if is_signed else ThemeFactory.COL_PRIMARY, ThemeFactory.COL_GREEN_SOFT if is_signed else ThemeFactory.COL_SURFACE)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(card)
+		var outer: HBoxContainer = HBoxContainer.new()
+		outer.add_theme_constant_override("separation", 10)
+		card.add_child(outer)
+		outer.add_child(UiWidgets.make_product_thumb(int(rp.get("category_id", 0)), 58, ThemeFactory.COL_SURFACE_ALT))
+
+		var vb: VBoxContainer = VBoxContainer.new()
+		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.add_theme_constant_override("separation", 5)
+		outer.add_child(vb)
+
+		var nl: Label = UiWidgets.make_label(String(rp.get("name", "友商新品")), 15, ThemeFactory.COL_TEXT, true)
+		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vb.add_child(nl)
+
+		var tags: HFlowContainer = HFlowContainer.new()
+		tags.add_theme_constant_override("h_separation", 5)
+		tags.add_theme_constant_override("v_separation", 4)
+		vb.add_child(tags)
+		tags.add_child(UiWidgets.make_badge(String(terms["rival_name"]), ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
+		tags.add_child(UiWidgets.make_badge(String(terms["cat_name"]).split("/")[0].left(6), ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY))
+		tags.add_child(UiWidgets.make_badge("评分 %d" % qual, ThemeFactory.COL_GREEN_SOFT if qual >= 78 else ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_GREEN_DARK if qual >= 78 else ThemeFactory.COL_TEXT_SUB))
+		tags.add_child(UiWidgets.make_badge("关系 %s" % rel_lbl, ThemeFactory.COL_SURFACE_ALT, rel_col))
+
+		var info_l: Label = UiWidgets.make_label("进价 ¥%d → 零售 ¥%d · 月销 %d台 · 代理授权费 %s（友好关系享折扣）" % [
+			cost_p, retail_p, int(rp.get("monthly_sales", 30)), ThemeFactory.fmt_compact_money(sign_fee)
+		], 11, ThemeFactory.COL_TEXT_SUB)
+		info_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vb.add_child(info_l)
+
+		var act_flow: HFlowContainer = HFlowContainer.new()
+		act_flow.add_theme_constant_override("h_separation", 6)
+		act_flow.add_theme_constant_override("v_separation", 6)
+		vb.add_child(act_flow)
+
+		var b_ag: Button = Button.new()
+		b_ag.custom_minimum_size = Vector2(0, 30)
+		if is_signed:
+			b_ag.text = "已签约代理（去货架）"
+			ThemeFactory.style_ghost_button(b_ag, ThemeFactory.COL_GREEN_DARK, 8)
+			b_ag.pressed.connect(func() -> void: on_tab.call(0))
+		elif blocked_hostile:
+			b_ag.text = "敌对拒签（去外交缓和）"
+			ThemeFactory.style_ghost_button(b_ag, ThemeFactory.COL_RED_DARK, 8)
+			b_ag.pressed.connect(func() -> void: on_open_panel.call("rival_interact", rid))
+		elif slots_full:
+			b_ag.text = "柜位已满(%d/%d)" % [state.agencies.size(), max_ag]
+			b_ag.disabled = true
+			ThemeFactory.style_ghost_button(b_ag, ThemeFactory.COL_AMBER_HOVER, 8)
+		else:
+			b_ag.text = "代理+首进%d台 (%s)" % [init_qty, ThemeFactory.fmt_compact_money(ag_total)]
+			ThemeFactory.style_accent_button(b_ag, Color("#0F766E"), Color("#0D9488"), Color.WHITE, 8)
+			UiWidgets.apply_affordability(b_ag, state.cash, ag_total)
+			var rpid_cap1: int = rpid
+			b_ag.pressed.connect(func() -> void: on_notify.call(MarketSim.sign_rival_product_agency(state, data, rpid_cap1), "cash"))
+		act_flow.add_child(b_ag)
+
+		var b_buy: Button = Button.new()
+		b_buy.text = "收购版权 (%s)" % ThemeFactory.fmt_compact_money(buyout_p)
+		b_buy.tooltip_text = "买断该产品全部版权并转入我方自研产品线（获 45 套库存，可自主定价/量产/发补丁/研发 V2）"
+		b_buy.custom_minimum_size = Vector2(0, 30)
+		ThemeFactory.style_accent_button(b_buy, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER, Color.WHITE, 8)
+		UiWidgets.apply_affordability(b_buy, state.cash, buyout_p)
+		var rpid_cap2: int = rpid
+		b_buy.pressed.connect(func() -> void: on_notify.call(MarketSim.acquire_rival_product(state, data, rpid_cap2), "fanfare"))
+		act_flow.add_child(b_buy)

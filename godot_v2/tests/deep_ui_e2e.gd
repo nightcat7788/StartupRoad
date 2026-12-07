@@ -1529,6 +1529,27 @@ func _process(_delta: float) -> bool:
 			go_law_btn.pressed.emit()
 		_assert(bool(panels_s3.visible) and String(panels_s3.get("_current_panel")) == "rivalry", "Important Notice Modal: clicking CTA jumps directly to rivalry panel")
 		_send_key(KEY_ESCAPE)
+
+		# 23. 验证【卖场 → 友商新品 · 代理/收购】UI 全链路（代理签约 + 版权买断收购弹窗）
+		if not st_s3.rival_products.is_empty():
+			st_s3.cash += 500000
+			if st_s3.agencies.size() >= EstateSim.max_agency_slots(st_s3) and not st_s3.agencies.is_empty():
+				st_s3.agencies.pop_back()
+			_main.call("_open_ui_panel", "market", 3)
+			var rv_ag_b: Button = _find_button_by_substr(panels_s3, "代理+首进")
+			_assert(rv_ag_b != null, "Market Rival Tab: renders '代理+首进' button for NPC products")
+			if rv_ag_b != null:
+				var ag_before_rv: int = st_s3.agencies.size()
+				rv_ag_b.pressed.emit()
+				_assert(st_s3.agencies.size() == ag_before_rv + 1, "Market Rival Tab: clicking agency signs NPC product onto shelf")
+			var rv_buy_b: Button = _find_button_by_substr(panels_s3, "收购版权")
+			_assert(rv_buy_b != null, "Market Rival Tab: renders '收购版权' button for NPC products")
+			if rv_buy_b != null:
+				var own_b4_rv: int = st_s3.own_products.size()
+				rv_buy_b.pressed.emit()
+				_assert(st_s3.own_products.size() == own_b4_rv + 1, "Market Rival Tab: clicking '收购版权' converts NPC product to own_products")
+				_assert(bool(panels_s3.visible) and String(panels_s3.get("_current_panel")) == "product_launch", "Market Rival Tab: buying NPC product opens product_launch celebration dialog")
+				_send_key(KEY_ENTER)
 		_completed_steps += 1
 		return false
 

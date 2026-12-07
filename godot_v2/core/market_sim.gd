@@ -588,6 +588,220 @@ static func next_upcoming_product(state: GameState, data: DataLoader) -> Diction
 	return best
 
 
+const RIVAL_AGENCY_PID_BASE: int = 100000
+
+
+static func rival_product_agency_pid(rival_prod_id: int) -> int:
+	return RIVAL_AGENCY_PID_BASE + rival_prod_id
+
+
+static func _find_rival_by_id(state: GameState, rival_id: int) -> Dictionary:
+	for r in state.rivals:
+		if int(r.get("id", -1)) == rival_id:
+			return r
+	return {}
+
+
+static func _find_rival_product(state: GameState, rival_prod_id: int) -> Dictionary:
+	for rp in state.rival_products:
+		if int(rp.get("id", -1)) == rival_prod_id:
+			return rp
+	return {}
+
+
+static func rival_product_terms(state: GameState, data: DataLoader, rp: Dictionary) -> Dictionary:
+	var rpid: int = int(rp.get("id", -1))
+	var rid: int = int(rp.get("rival_id", -1))
+	var rv: Dictionary = _find_rival_by_id(state, rid)
+	var rel: int = int(rv.get("relation", 0))
+	var retail_p: int = maxi(260, int(rp.get("price", 800)))
+	var qual: int = clampi(int(rp.get("quality", 60)), 35, 99)
+	var cost_ratio: float = 0.62 if rel >= 25 else (0.70 if rel <= -20 else 0.66)
+	var cost_p: int = maxi(120, int(round(float(retail_p) * cost_ratio / 10.0)) * 10)
+	var perk: Dictionary = EstateSim.protagonist_perk_info(state.protagonist_id)
+	var sign_disc: float = float(perk.get("agency_sign_disc", 0.0))
+	var rel_sign_mult: float = 0.80 if rel >= 25 else (1.25 if rel <= -20 else 1.0)
+	var raw_sf: float = float(retail_p) * (2.6 + float(qual) / 48.0) * EstateSim.era_ops_mult(state.year)
+	var sign_fee: int = maxi(2000, int(round(raw_sf * (1.0 - sign_disc) * rel_sign_mult / 500.0)) * 500)
+	var init_qty: int = 15 if state.cash < 45000 else 25
+	var agency_total: int = sign_fee + cost_p * init_qty
+
+	var rel_buy_mult: float = 0.88 if rel >= 25 else (1.18 if rel <= -20 else 1.0)
+	var ma_disc: float = float(perk.get("ma_disc", 0.0))
+	var ops_m: float = EstateSim.era_ops_mult(state.year)
+	var raw_buy: float = maxf(35000.0 * ops_m, float(retail_p) * (20.0 + float(qual) * 0.55) * ops_m)
+	var buyout_price: int = maxi(30000, int(round(raw_buy * rel_buy_mult * (1.0 - ma_disc) / 1000.0)) * 1000)
+
+	var ag_pid: int = rival_product_agency_pid(rpid)
+	var is_signed: bool = false
+	for ag in state.agencies:
+		if int(ag.get("pid", -1)) == ag_pid:
+			is_signed = true
+			break
+	return {
+		"rival_prod_id": rpid,
+		"rival_id": rid,
+		"rival_name": String(rp.get("rival_name", "友商")),
+		"relation": rel,
+		"agency_pid": ag_pid,
+		"is_signed": is_signed,
+		"agency_blocked_hostile": rel <= -40,
+		"cost_price": cost_p,
+		"retail_price": retail_p,
+		"sign_fee": sign_fee,
+		"init_qty": init_qty,
+		"agency_total": agency_total,
+		"buyout_price": buyout_price,
+		"cat_name": String((data.categories_by_id.get(int(rp.get("category_id", 0)), {}) as Dictionary).get("name", "科技")),
+	}
+
+
+static func sign_rival_product_agency(state: GameState, data: DataLoader, rival_prod_id: int, initial_qty: int = -1) -> Dictionary:
+	var rp: Dictionary = _find_rival_product(state, rival_prod_id)
+	if rp.is_empty():
+		return {"ok": false, "msg": "该友商产品已下架或已被收购。"}
+	var terms: Dictionary = rival_product_terms(state, data, rp)
+	if bool(terms["is_signed"]):
+		return {"ok": false, "msg": "您已代理【%s】，可直接前往货架进货或调价。" % String(rp.get("name", ""))}
+	if bool(terms["agency_blocked_hostile"]):
+		return {"ok": false, "msg": "与【%s】关系过于敌对（%d），对方拒绝授权代理；请先在【商战外交】缓和关系，或直接买断其产品版权！" % [String(terms["rival_name"]), int(terms["relation"])]}
+	var max_ag: int = EstateSim.max_agency_slots(state)
+	if state.agencies.size() >= max_ag:
+		return {"ok": false, "msg": "当前卖场代理柜位已满（%d/%d），请先升级展厅/扩建卖场或清仓腾位！" % [state.agencies.size(), max_ag]}
+	var qty: int = maxi(10, initial_qty if initial_qty > 0 else int(terms["init_qty"]))
+	var sign_fee: int = int(terms["sign_fee"])
+	var cost_p: int = int(terms["cost_price"])
+	var retail_p: int = int(terms["retail_price"])
+	var total_cost: int = sign_fee + cost_p * qty
+	if state.cash < total_cost:
+		return {"ok": false, "msg": "签约代理【%s】需授权费 ¥%d + 首进 %d 台共 ¥%d，现金不足。" % [String(rp["name"]), sign_fee, qty, total_cost]}
+	state.cash -= total_cost
+	var rv: Dictionary = _find_rival_by_id(state, int(terms["rival_id"]))
+	if not rv.is_empty():
+		rv["relation"] = clampi(int(rv.get("relation", 0)) + 4, -100, 100)
+		rv["cash"] = mini(260000000, int(rv.get("cash", 200000)) + int(round(float(total_cost) * 0.55)))
+	var ag_rec: Dictionary = {
+		"pid": int(terms["agency_pid"]),
+		"is_rival_agency": true,
+		"rival_prod_id": rival_prod_id,
+		"rival_id": int(terms["rival_id"]),
+		"sign_fee": sign_fee,
+		"name": String(rp.get("name", "友商产品")),
+		"vendor": String(terms["rival_name"]),
+		"category_id": int(rp.get("category_id", 0)),
+		"cost_price": cost_p,
+		"wholesale_price": int(round(float(cost_p) * 1.25)),
+		"retail_price": retail_p,
+		"sell_price": retail_p,
+		"max_price": int(round(float(retail_p) * 1.45)),
+		"stock": qty,
+		"quality": int(rp.get("quality", 60)),
+		"months_left": 12,
+		"total_sold": 0,
+		"total_revenue": 0,
+		"awareness": 54.0,
+	}
+	state.agencies.append(ag_rec)
+	state.reputation = mini(100, state.reputation + 1)
+	return {
+		"ok": true,
+		"msg": "成功签约代理【%s · %s】并首进 %d 台（支出 ¥%d，与对方关系 +4）！" % [String(terms["rival_name"]), String(ag_rec["name"]), qty, total_cost],
+		"agency": ag_rec,
+	}
+
+
+static func acquire_rival_product(state: GameState, data: DataLoader, rival_prod_id: int) -> Dictionary:
+	var target_idx: int = -1
+	for i in range(state.rival_products.size()):
+		if int((state.rival_products[i] as Dictionary).get("id", -1)) == rival_prod_id:
+			target_idx = i
+			break
+	if target_idx < 0:
+		return {"ok": false, "msg": "该友商产品已下架或已被收购。"}
+	var rp: Dictionary = state.rival_products[target_idx] as Dictionary
+	var terms: Dictionary = rival_product_terms(state, data, rp)
+	var buyout_price: int = int(terms["buyout_price"])
+	if state.cash < buyout_price:
+		return {"ok": false, "msg": "买断收购【%s】产品版权需 ¥%d，现金不足。" % [String(rp.get("name", "")), buyout_price]}
+
+	state.cash -= buyout_price
+	var rv: Dictionary = _find_rival_by_id(state, int(terms["rival_id"]))
+	if not rv.is_empty():
+		rv["cash"] = mini(260000000, int(rv.get("cash", 200000)) + int(round(float(buyout_price) * 0.70)))
+	state.rival_products.remove_at(target_idx)
+
+	# 若我方此前正在代理该产品，平滑并入余货并腾出代理柜位
+	var carried_stock: int = 0
+	var ag_pid: int = int(terms["agency_pid"])
+	for ai in range(state.agencies.size() - 1, -1, -1):
+		var ag_it: Dictionary = state.agencies[ai] as Dictionary
+		if int(ag_it.get("pid", -1)) == ag_pid:
+			carried_stock += maxi(0, int(ag_it.get("stock", 0)))
+			state.agencies.remove_at(ai)
+			var pkey_old: String = "ag:%d" % ag_pid
+			var kept_od: Array = []
+			for od in state.pending_orders:
+				if String(od.get("product_key", "")) != pkey_old:
+					kept_od.append(od)
+			state.pending_orders = kept_od
+
+	var cat_id: int = int(rp.get("category_id", 0))
+	var cat: Dictionary = data.categories_by_id.get(cat_id, {})
+	var kind: String = String(cat.get("kind", "software"))
+	var dims: Array = cat.get("dims", [])
+	var dim_names: Array = []
+	for di in range(3):
+		dim_names.append(String(dims[di].get("name", "指标%d" % (di + 1))) if di < dims.size() else "指标%d" % (di + 1))
+	var qual: int = clampi(int(rp.get("quality", 65)), 40, 96)
+	var dim_scores: Array = [clampi(qual - 1, 38, 98), qual, clampi(qual + 1, 38, 98)]
+	var sell_p: int = maxi(280, int(rp.get("price", 800)))
+	var unit_c: int = maxi(70, int(round(float(sell_p) * float(cat.get("unit_cost_ratio", 0.24)))))
+	var next_ver: int = maxi(1, int(state.category_max_version.get(str(cat_id), 0)) + 1)
+	state.category_max_version[str(cat_id)] = next_ver
+	var rv_nm: String = String(terms["rival_name"])
+	var owned_prod: Dictionary = {
+		"id": state.next_product_id,
+		"name": String(rp.get("name", "收购科技新品")),
+		"category_id": cat_id,
+		"category_name": String(cat.get("name", "科技")),
+		"kind": kind,
+		"version": next_ver,
+		"dim_names": dim_names,
+		"dim_scores": dim_scores,
+		"weighted_score": qual,
+		"unit_cost": unit_c,
+		"base_price": sell_p,
+		"sell_price": sell_p,
+		"stock": 45 + carried_stock,
+		"age_months": 0,
+		"total_sold": 0,
+		"total_revenue": 0,
+		"awareness": 66.0,
+		"ad_tier": 0,
+		"protection_level": 0,
+		"sales_channel": 0,
+		"bug_risk": 4,
+		"early_ship": false,
+		"acquired_from": rv_nm,
+		"lead_name": "%s原研团队" % rv_nm.left(4),
+		"focus_trait": "版权买断整合",
+		"media_rating": "中关村版权收购特评",
+		"media_review": "斥资 %s 成功买断原【%s】核心产品版权并纳入自主产品线，现可自主定价、量产、发补丁并研发下一代升级版！" % [ThemeFactory.fmt_compact_money(buyout_price), rv_nm],
+	}
+	state.next_product_id += 1
+	state.own_products.append(owned_prod)
+	state.total_own_products_launched += 1
+	state.reputation = mini(100, state.reputation + 2)
+	state.add_chronicle("产品收购", "斥资 %s 收购【%s】旗下产品【%s】（%d分），纳入自主产品线！" % [ThemeFactory.fmt_compact_money(buyout_price), rv_nm, String(owned_prod["name"]), qual])
+	return {
+		"ok": true,
+		"msg": "成功斥资 ¥%d 买断收购【%s · %s】（%d分），已转入我方自研产品线（库存 %d 套）！" % [buyout_price, rv_nm, String(owned_prod["name"]), qual, int(owned_prod["stock"])],
+		"product": owned_prod,
+		"acquired_product": true,
+		"buyout_price": buyout_price,
+	}
+
+
 static func sign_agency(state: GameState, data: DataLoader, pid: int, initial_qty: int = 25) -> Dictionary:
 	if not data.catalog_by_pid.has(pid):
 		return {"ok": false, "msg": "货架中不存在该商品。"}
@@ -671,6 +885,10 @@ static func set_agency_price(state: GameState, pid: int, new_price: int) -> Dict
 
 
 static func catalog_trend_tag(state: GameState, data: DataLoader, p: Dictionary) -> Dictionary:
+	if bool(p.get("is_rival_agency", false)):
+		if bool(p.get("retired", false)):
+			return {"code": "clearance", "label": "友商停产清仓", "color": "#C95246"}
+		return {"code": "steady", "label": "友商授权代理", "color": "#0F766E"}
 	var pid: int = int(p.get("pid", -1))
 	var src: Dictionary = p
 	if not p.has("release_month") and data != null and data.catalog_by_pid.has(pid):
@@ -728,10 +946,15 @@ static func agency_renew_fee(base_p: Dictionary, ag: Dictionary = {}) -> int:
 static func renew_agency(state: GameState, data: DataLoader, pid: int) -> Dictionary:
 	for ag in state.agencies:
 		if int(ag.get("pid", -1)) == pid:
-			var base_p: Dictionary = data.catalog_by_pid.get(pid, {})
-			var ret: int = int(base_p.get("retire_month", 9999))
-			if state.turn_index >= ret:
-				return {"ok": false, "msg": "【%s】已到达技术淘汰期正式停产，无法继续续约，建议改签新一代产品！" % String(ag.get("name", ""))}
+			var is_rv_ag: bool = bool(ag.get("is_rival_agency", false))
+			var base_p: Dictionary = {"sign_fee": int(ag.get("sign_fee", 4000))} if is_rv_ag else data.catalog_by_pid.get(pid, {})
+			if is_rv_ag:
+				if _find_rival_product(state, int(ag.get("rival_prod_id", -1))).is_empty():
+					return {"ok": false, "msg": "友商已停产下架【%s】，无法继续续约。" % String(ag.get("name", ""))}
+			else:
+				var ret: int = int(base_p.get("retire_month", 9999))
+				if state.turn_index >= ret:
+					return {"ok": false, "msg": "【%s】已到达技术淘汰期正式停产，无法继续续约，建议改签新一代产品！" % String(ag.get("name", ""))}
 			var fee: int = agency_renew_fee(base_p, ag)
 			if state.cash < fee:
 				return {"ok": false, "msg": "续约费需 ¥%d，现金不足。" % fee}
@@ -908,9 +1131,13 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 	var eco_mult: float = 1.0 + float(ecosystem_synergy_info(state).get("bonus", 0.0))
 
 	for ag in state.agencies:
-		var base_cat_p: Dictionary = data.catalog_by_pid.get(int(ag.get("pid", -1)), {})
-		var ret_m: int = int(base_cat_p.get("retire_month", 9999))
-		var is_retired_era: bool = state.turn_index >= ret_m
+		var is_retired_era: bool = false
+		if bool(ag.get("is_rival_agency", false)):
+			is_retired_era = _find_rival_product(state, int(ag.get("rival_prod_id", -1))).is_empty()
+		else:
+			var base_cat_p: Dictionary = data.catalog_by_pid.get(int(ag.get("pid", -1)), {})
+			var ret_m: int = int(base_cat_p.get("retire_month", 9999))
+			is_retired_era = state.turn_index >= ret_m
 		ag["retired"] = is_retired_era
 		var ad_t: int = clampi(int(ag.get("ad_tier", 0)), 0, AD_TIERS.size() - 1)
 		var aw_ag: float = _step_product_awareness(ag, ad_t, false)
