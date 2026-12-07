@@ -1024,6 +1024,7 @@ func _build_game_layer() -> void:
 		var zk: String = String(zspec["k"])
 		zb.pressed.connect(func() -> void: _on_zoom_pod_action(zk))
 		zvb.add_child(zb)
+	_city_view.set_hud_occluder_controls([_guide_card, _zoom_pod])
 
 	# 5. 底部居中悬浮经营功能指挥坞（标准 PC 大亨底栏 · 三段业务分组）
 	var dock_center: CenterContainer = CenterContainer.new()

@@ -79,10 +79,23 @@ var _last_focus_grid: Vector2 = Vector2(11.6, 12.2)
 var _redraw_accum: float = 0.0
 var _diamond_pts: PackedVector2Array = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 var _diamond_ring: PackedVector2Array = PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
-var _vp_container: SubViewportContainer = null
+var _vp_rect: TextureRect = null
 var _sub_vp: SubViewport = null
 var _maquette: Node3D = null
+var _graphics_quality: String = "high"
+var _last_subvp_size: Vector2i = Vector2i.ZERO
 var _drag_button: int = MOUSE_BUTTON_LEFT
+var _map_labels_overlay: Control = null
+var _label_hit_rects: Array[Dictionary] = []
+var _hud_occluders: Array[Control] = []
+var _hd_pill_hq: StyleBoxFlat = null
+var _hd_pill_owned: StyleBoxFlat = null
+var _hd_pill_rival: StyleBoxFlat = null
+var _hd_pill_vacant: StyleBoxFlat = null
+var _hd_pill_neutral: StyleBoxFlat = null
+var _hd_pill_hover: StyleBoxFlat = null
+var _hd_pill_public: StyleBoxFlat = null
+var _hd_pill_street: StyleBoxFlat = null
 var _hover_tip: PanelContainer = null
 var _hover_tip_title: Label = null
 var _hover_tip_badge: PanelContainer = null
@@ -111,6 +124,15 @@ func _ready() -> void:
 	_hover_card_style = hsb
 	_floater_box = ThemeFactory.make_box(Color("#FCF9F2"), ThemeFactory.COL_GOLD, 8, 1, 0, 0, 5)
 	_floater_3d_box = ThemeFactory.make_box(Color(0.102, 0.125, 0.118, 0.92), ThemeFactory.COL_GOLD_LIGHT, 7, 1, 0, 0, 4)
+	_hd_pill_hq = ThemeFactory.make_box(Color(0.082, 0.114, 0.102, 0.94), Color("#E6B95E"), 7, 1, 0, 0, 6)
+	_hd_pill_hq.border_width_top = 2
+	_hd_pill_owned = ThemeFactory.make_box(Color(0.094, 0.130, 0.116, 0.92), Color("#C89B42"), 7, 1, 0, 0, 5)
+	_hd_pill_rival = ThemeFactory.make_box(Color(0.165, 0.082, 0.078, 0.92), Color("#C95C4C"), 7, 1, 0, 0, 5)
+	_hd_pill_vacant = ThemeFactory.make_box(Color(0.155, 0.125, 0.074, 0.90), Color("#D2A048"), 6, 1, 0, 0, 4)
+	_hd_pill_neutral = ThemeFactory.make_box(Color(0.080, 0.106, 0.100, 0.86), Color(0.68, 0.74, 0.70, 0.46), 6, 1, 0, 0, 4)
+	_hd_pill_hover = ThemeFactory.make_box(Color(0.114, 0.172, 0.150, 0.96), Color("#F6D078"), 8, 2, 0, 0, 8)
+	_hd_pill_public = ThemeFactory.make_box(Color(0.072, 0.118, 0.106, 0.90), Color(0.56, 0.80, 0.72, 0.72), 6, 1, 0, 0, 4)
+	_hd_pill_street = ThemeFactory.make_box(Color(0.070, 0.098, 0.092, 0.88), Color(0.84, 0.76, 0.58, 0.60), 5, 1, 0, 0, 3)
 	mouse_exited.connect(func() -> void:
 		_dragging = false
 		if _hover_tip != null:
@@ -123,9 +145,11 @@ func _ready() -> void:
 			queue_redraw()
 	)
 	get_viewport().size_changed.connect(func() -> void:
+		_sync_3d_viewport_resolution()
 		if data != null and state != null:
 			call_deferred("focus_on_grid", _last_focus_grid.x, _last_focus_grid.y, false)
 	)
+	resized.connect(_sync_3d_viewport_resolution)
 	# 分层骨架：子节点必须先入树，控件条（_build_map_controls）才会画在它们之上。
 	# 入树顺序 = 绘制顺序：天空 → 静态地面 → 动态车辆 → 静态建筑 → 动态顶层。
 	# 父层 _draw_all() 已搬空：父节点先画自己再画子节点，留在父层的内容会被后画的子层盖住。
@@ -146,26 +170,42 @@ func _ready() -> void:
 func _build_3d_maquette_viewport() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	_vp_container = SubViewportContainer.new()
-	_vp_container.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_vp_container.stretch = true
-	_vp_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_vp_container)
-
+	# 原生实机物理像素 SubViewport + TextureRect 渲染管线（彻底消除 canvas_items 缩放模式在 2K/4K/全屏下把 3D 画面低分拉伸发糊的问题）
 	_sub_vp = SubViewport.new()
 	_sub_vp.own_world_3d = true
 	_sub_vp.handle_input_locally = false
 	_sub_vp.msaa_3d = Viewport.MSAA_4X
-	_sub_vp.positional_shadow_atlas_size = 2048
-	_sub_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	_vp_container.add_child(_sub_vp)
+	_sub_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	_sub_vp.positional_shadow_atlas_size = 4096
+	_sub_vp.render_target_update_mode = SubViewport.UPDATE_WHEN_PARENT_VISIBLE
+	add_child(_sub_vp)
 
 	_maquette = City3DMaquetteScript.new()
 	_sub_vp.add_child(_maquette)
+
+	_vp_rect = TextureRect.new()
+	_vp_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_vp_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_vp_rect.stretch_mode = TextureRect.STRETCH_SCALE
+	_vp_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_vp_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vp_rect.texture = _sub_vp.get_texture()
+	add_child(_vp_rect)
+
+	_sync_3d_viewport_resolution()
+	call_deferred("_sync_3d_viewport_resolution")
+
 	# 实机 3D 沙盘激活时隐藏底层 5 个 2D 等距图层，避免在透明/不透明 3D 视口背后白白执行 2D 全图绘制
 	for lyr2d in [_layer_sky, _layer_ground, _layer_agents, _layer_buildings, _layer_top]:
 		if lyr2d != null:
 			lyr2d.visible = false
+
+	# 3D 高清矢量 2D 地标铭牌与路标覆盖层（按显示器原生 DPI 实时投影渲染，放大缩小始终锐利清晰）
+	_map_labels_overlay = Control.new()
+	_map_labels_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_map_labels_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_map_labels_overlay.draw.connect(_draw_3d_map_labels_overlay)
+	add_child(_map_labels_overlay)
 
 	# 3D 顶层结算飘字覆盖层（将每月营收/自研上市飘字实时投影到 3D 总部楼顶）
 	_floater_overlay = Control.new()
@@ -213,15 +253,403 @@ func _build_3d_maquette_viewport() -> void:
 	htv.add_child(_hover_tip_sub)
 
 
+func _sync_3d_viewport_resolution() -> void:
+	if _sub_vp == null:
+		return
+	var ctrl_sz: Vector2 = size
+	if ctrl_sz.x < 16.0 or ctrl_sz.y < 16.0:
+		ctrl_sz = Vector2(1366.0, 820.0)
+	var phys_w: float = ctrl_sz.x
+	var phys_h: float = ctrl_sz.y
+	var root_vp: Viewport = get_viewport()
+	if root_vp != null:
+		var xf_scale: Vector2 = root_vp.get_final_transform().get_scale()
+		if xf_scale.x > 0.1 and xf_scale.y > 0.1:
+			phys_w = ctrl_sz.x * xf_scale.x
+			phys_h = ctrl_sz.y * xf_scale.y
+	var mult: float = 1.0
+	var max_w: int = 3840
+	var max_h: int = 2160
+	match _graphics_quality:
+		"low":
+			mult = 0.80
+			max_w = 1600
+			max_h = 900
+		"medium":
+			mult = 1.0
+			max_w = 2560
+			max_h = 1440
+		_:
+			mult = 1.25 if phys_w < 1600.0 else 1.0
+			max_w = 3840
+			max_h = 2160
+	var target_sz: Vector2i = Vector2i(
+		clampi(int(round(phys_w * mult)), 640, max_w),
+		clampi(int(round(phys_h * mult)), 360, max_h)
+	)
+	if target_sz != _last_subvp_size:
+		_last_subvp_size = target_sz
+		_sub_vp.size = target_sz
+
+
+func _local_to_subvp_pos(local_pos: Vector2) -> Vector2:
+	if _sub_vp == null or size.x < 1.0 or size.y < 1.0:
+		return local_pos
+	return Vector2(
+		local_pos.x * float(_sub_vp.size.x) / size.x,
+		local_pos.y * float(_sub_vp.size.y) / size.y
+	)
+
+
+func _subvp_to_local_pos(vp_pos: Vector2) -> Vector2:
+	if _sub_vp == null or _sub_vp.size.x < 1 or _sub_vp.size.y < 1:
+		return vp_pos
+	return Vector2(
+		vp_pos.x * size.x / float(_sub_vp.size.x),
+		vp_pos.y * size.y / float(_sub_vp.size.y)
+	)
+
+
+func set_hud_occluder_controls(ctrls: Array) -> void:
+	_hud_occluders.clear()
+	for c in ctrls:
+		if c is Control:
+			_hud_occluders.append(c as Control)
+
+
+func _pick_3d_landmark(local_pos: Vector2) -> int:
+	# 优先命中高清 2D 地标铭牌，再回退 3D 建筑体包围盒射线拾取
+	for i in range(_label_hit_rects.size() - 1, -1, -1):
+		var item: Dictionary = _label_hit_rects[i]
+		if (item["rect"] as Rect2).has_point(local_pos):
+			return int(item["id"])
+	if _maquette != null:
+		return _maquette.pick_landmark_at(_local_to_subvp_pos(local_pos))
+	return -1
+
+
+func _draw_3d_map_labels_overlay() -> void:
+	_label_hit_rects.clear()
+	if _map_labels_overlay == null or _maquette == null or size.x < 100.0:
+		return
+	var anchors: Array[Dictionary] = _maquette.get_map_label_anchors()
+	if anchors.is_empty():
+		return
+	var cam_dist: float = float(_maquette.cam_dist)
+	var is_closeup: bool = cam_dist <= 220.0
+	var is_mid: bool = cam_dist <= 345.0
+	var street_alpha: float = clampf((290.0 - cam_dist) / 95.0, 0.0, 1.0)
+	var public_alpha: float = clampf((380.0 - cam_dist) / 110.0, 0.0, 1.0)
+	var bold_font: Font = ThemeFactory.get_bold_font()
+	var reg_font: Font = ThemeFactory.get_cjk_font()
+
+	var candidates: Array[Dictionary] = []
+	for a in anchors:
+		var kind: String = String(a.get("kind", "landmark"))
+		var lid: int = int(a.get("id", -1))
+		var is_hl: bool = (kind == "landmark" and lid >= 0 and (lid == _hovered_landmark_id or lid == _selected_landmark_id))
+		if diorama_mode and not is_hl:
+			continue
+		if kind == "street" and street_alpha < 0.05:
+			continue
+		if kind == "landmark_public" and public_alpha < 0.05:
+			continue
+		var vp_pt: Vector2 = _maquette.project_world_pos(a["world_pos"] as Vector3)
+		var scr: Vector2 = _subvp_to_local_pos(vp_pt) if vp_pt.x >= -200.0 else Vector2(-9999.0, -9999.0)
+		# 超高建筑（如我方总部金塔、电子城）在放大近景时若楼顶锚点滚出顶栏，自动回退至建筑上中段立面锚点保持铭牌常驻清晰
+		if (scr.y < 76.0 or scr.x < -200.0) and a.has("mid_pos"):
+			var vp_mid: Vector2 = _maquette.project_world_pos(a["mid_pos"] as Vector3)
+			if vp_mid.x >= -200.0:
+				scr = _subvp_to_local_pos(vp_mid)
+		if scr.x < 24.0 or scr.x > size.x - 24.0 or scr.y < 36.0 or scr.y > size.y - 68.0:
+			continue
+		var prio: int = int(a.get("priority", 1)) * 10
+		if is_hl:
+			prio = 100
+		elif kind == "landmark":
+			if bool(a.get("is_hq", false)):
+				prio = 85
+			elif bool(a.get("is_owned", false)):
+				prio = 75
+			elif bool(a.get("is_rival", false)):
+				prio = 65
+			elif lid == 0:
+				prio = 55
+			elif bool(a.get("is_vacant", false)):
+				prio = 40
+			else:
+				prio = 35
+		elif kind == "landmark_public":
+			prio = 22
+		else:
+			prio = 12
+		candidates.append({
+			"anchor": a,
+			"scr": scr,
+			"prio": prio,
+			"hl": is_hl,
+			"kind": kind,
+			"id": lid,
+		})
+
+	candidates.sort_custom(func(x: Dictionary, y: Dictionary) -> bool:
+		var px: int = int(x["prio"])
+		var py: int = int(y["prio"])
+		if px != py:
+			return px > py
+		return (x["scr"] as Vector2).y < (y["scr"] as Vector2).y
+	)
+
+	var placed: Array[Rect2] = []
+	var occluder_rects: Array[Rect2] = []
+	var top_safe: float = 72.0
+	var bot_safe: float = size.y - 82.0
+	var local_origin: Vector2 = get_global_position()
+	for oc in _hud_occluders:
+		if is_instance_valid(oc) and oc.is_visible_in_tree():
+			var gr: Rect2 = oc.get_global_rect()
+			if gr.size.x > 4.0 and gr.size.y > 4.0:
+				var loc_r: Rect2 = Rect2(gr.position - local_origin, gr.size).grow(8.0)
+				placed.append(loc_r)
+				occluder_rects.append(loc_r)
+
+	for cand in candidates:
+		var a: Dictionary = cand["anchor"]
+		var scr: Vector2 = cand["scr"]
+		var kind: String = cand["kind"]
+		var is_hl: bool = bool(cand["hl"])
+		var prio: int = int(cand["prio"])
+		var lid: int = int(cand["id"])
+
+		var title: String = String(a.get("title", ""))
+		var tag_txt: String = ""
+		var sub_txt: String = ""
+		var style: StyleBoxFlat = _hd_pill_neutral
+		var title_col: Color = Color("#F3EFE6")
+		var tag_col: Color = Color("#D9C59A")
+		var tag_bg: Color = Color(0.84, 0.69, 0.42, 0.20)
+		var ptr_col: Color = Color(0.82, 0.72, 0.50, 0.78)
+		var alpha_m: float = 1.0
+
+		if kind == "street":
+			alpha_m = street_alpha
+			style = _hd_pill_street
+			title_col = Color(0.96, 0.94, 0.88, alpha_m)
+			ptr_col = Color(0.86, 0.78, 0.60, 0.72 * alpha_m)
+			if is_closeup:
+				sub_txt = String(a.get("sub", ""))
+		elif kind == "landmark_public":
+			alpha_m = public_alpha
+			style = _hd_pill_public
+			title_col = Color(0.94, 0.99, 0.96, alpha_m)
+			ptr_col = Color(0.62, 0.86, 0.76, 0.86 * alpha_m)
+			if is_closeup:
+				sub_txt = String(a.get("sub", ""))
+		else:
+			var is_hq_a: bool = bool(a.get("is_hq", false))
+			var is_own_a: bool = bool(a.get("is_owned", false))
+			var is_riv_a: bool = bool(a.get("is_rival", false))
+			var is_vac_a: bool = bool(a.get("is_vacant", false))
+			var is_land_a: bool = bool(a.get("is_land_only", false))
+			var role_k: String = String(a.get("role", ""))
+			var fl_i: int = int(a.get("floors", 12))
+			if is_hl:
+				style = _hd_pill_hover
+				title_col = Color("#FFF9E8")
+				ptr_col = Color("#F5CE75")
+			if is_hq_a:
+				if not is_hl:
+					style = _hd_pill_hq
+					title_col = Color("#FFF4D4")
+					ptr_col = Color("#E6B95E")
+				tag_txt = "总部"
+				tag_col = Color("#FFE39A")
+				tag_bg = Color(0.86, 0.66, 0.24, 0.30)
+				if is_closeup or is_hl:
+					sub_txt = "%s · %dF · Lv.%d" % [String(a.get("full_name", title)), fl_i, int(a.get("level", 1))]
+			elif is_own_a:
+				if not is_hl:
+					style = _hd_pill_owned
+					title_col = Color("#F8ECC9")
+					ptr_col = Color("#D6A648")
+				if is_land_a:
+					tag_txt = "囤地"
+				elif role_k == "lab":
+					tag_txt = "研发"
+				elif role_k == "store":
+					tag_txt = "卖场"
+				elif role_k == "factory":
+					tag_txt = "工厂"
+				else:
+					tag_txt = "我方"
+				tag_col = Color("#9BE8BC") if String(a.get("mode", "")) == "owned" else Color("#F3D084")
+				tag_bg = Color(0.24, 0.62, 0.44, 0.28) if String(a.get("mode", "")) == "owned" else Color(0.84, 0.65, 0.28, 0.24)
+				if is_closeup or is_hl:
+					sub_txt = "%s · %dF · Lv.%d" % ["自有免租" if String(a.get("mode", "")) == "owned" else "租用中", fl_i, int(a.get("level", 1))]
+			elif is_riv_a:
+				if not is_hl:
+					style = _hd_pill_rival
+					title_col = Color("#FFE4DE")
+					ptr_col = Color("#D96858")
+				var rnm: String = String(a.get("rival_name", "友商"))
+				tag_txt = rnm.left(4) if rnm.length() > 4 else rnm
+				tag_col = Color("#FFB8AA")
+				tag_bg = Color(0.82, 0.30, 0.24, 0.32)
+				if is_closeup or is_hl:
+					sub_txt = "友商驻扎 · %dF" % fl_i
+			elif is_vac_a:
+				if not is_hl:
+					style = _hd_pill_vacant
+					title_col = Color("#F8E5B8")
+					ptr_col = Color("#D6A246")
+				tag_txt = "待拍"
+				tag_col = Color("#F5D384")
+				tag_bg = Color(0.84, 0.62, 0.20, 0.26)
+				if is_closeup or is_hl:
+					sub_txt = "可竞拍自建 · %s" % String(a.get("zone_label", "储备地块"))
+			else:
+				if not is_hl:
+					style = _hd_pill_neutral
+					title_col = Color("#F2EFE6")
+					ptr_col = Color(0.74, 0.80, 0.76, 0.72)
+				if is_mid or is_hl:
+					tag_txt = "旗舰" if lid == 0 else "招商"
+					tag_col = Color("#A8D8C2")
+					tag_bg = Color(0.26, 0.56, 0.46, 0.25)
+				if is_closeup or is_hl:
+					sub_txt = "4F · 旗舰商业卖场" if lid == 0 else ("%dF · %s" % [fl_i, String(a.get("zone_label", "商办地标"))])
+
+		var fsize: int = 11 if kind == "street" else (12 if kind == "landmark_public" else (13 if (is_hl or is_closeup or prio >= 75) else (12 if is_mid else 11)))
+		var use_fnt: Font = bold_font if (kind != "street" or is_closeup) else reg_font
+		var t_sz: Vector2 = use_fnt.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize)
+		var tag_w: float = 0.0
+		var tag_h: float = 0.0
+		var tag_fsize: int = maxi(9, fsize - 2)
+		if not tag_txt.is_empty():
+			var tgsz: Vector2 = bold_font.get_string_size(tag_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tag_fsize)
+			tag_w = tgsz.x + 10.0
+			tag_h = tgsz.y + 2.0
+		var sub_sz: Vector2 = Vector2.ZERO
+		var sub_fsize: int = maxi(9, fsize - 2)
+		if not sub_txt.is_empty():
+			sub_sz = reg_font.get_string_size(sub_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, sub_fsize)
+
+		var pad_x: float = 9.0 if kind == "landmark" else 7.0
+		var pad_y: float = 4.0 if kind == "landmark" else 3.0
+		var top_row_w: float = t_sz.x + ((6.0 + tag_w) if tag_w > 0.0 else 0.0)
+		var box_w: float = maxf(top_row_w, sub_sz.x) + pad_x * 2.0
+		var box_h: float = t_sz.y + pad_y * 2.0 + ((sub_sz.y + 2.0) if not sub_txt.is_empty() else 0.0)
+		var stem_h: float = 11.0 if kind == "landmark" else 6.0
+		var pill: Rect2 = Rect2(scr.x - box_w * 0.5, scr.y - stem_h - box_h, box_w, box_h)
+		pill.position.x = clampf(pill.position.x, 14.0, maxf(14.0, size.x - box_w - 14.0))
+
+		if pill.position.y < top_safe:
+			if is_hl or prio >= 50:
+				pill.position.y = top_safe
+			else:
+				continue
+		elif pill.end.y > bot_safe:
+			if not is_hl:
+				continue
+			pill.position.y = maxf(top_safe, bot_safe - box_h)
+
+		# 智能防重叠与 HUD 避让（高优先级铭牌支持纵向+横向绕开左上引导卡与邻近标签，确保总部/重点地标绝不被遮挡）
+		var overlaps: bool = false
+		for pr in placed:
+			if pr.grow(4.0).intersects(pill):
+				overlaps = true
+				break
+		if overlaps and (is_hl or prio >= 40):
+			var try_offs: Array[Vector2] = [
+				Vector2(0.0, -28.0), Vector2(0.0, 26.0), Vector2(0.0, 56.0),
+				Vector2(0.0, -54.0), Vector2(128.0, 0.0), Vector2(-128.0, 0.0),
+				Vector2(156.0, 42.0), Vector2(0.0, 96.0), Vector2(180.0, 88.0),
+			]
+			for off_v in try_offs:
+				var cx_p: float = clampf(pill.position.x + off_v.x, 14.0, maxf(14.0, size.x - pill.size.x - 14.0))
+				var cy_p: float = pill.position.y + off_v.y
+				var cand_r: Rect2 = Rect2(cx_p, cy_p, pill.size.x, pill.size.y)
+				if cand_r.position.y < top_safe or cand_r.end.y > bot_safe:
+					continue
+				var hit2: bool = false
+				for pr2 in placed:
+					if pr2.grow(3.0).intersects(cand_r):
+						hit2 = true
+						break
+				if not hit2:
+					pill = cand_r
+					overlaps = false
+					break
+		if overlaps and not is_hl:
+			continue
+
+		# 若非总部/非悬停建筑的原始锚点被引导卡等 HUD 面板直接挡住，跳过绘制避免在卡片下方伸出无源引线
+		var anchor_occluded: bool = false
+		for ocr in occluder_rects:
+			if ocr.has_point(scr):
+				anchor_occluded = true
+				break
+		if anchor_occluded and not is_hl and prio < 80:
+			continue
+
+		placed.append(pill)
+		if kind == "landmark" and lid >= 0:
+			_label_hit_rects.append({"id": lid, "rect": pill})
+
+		# 绘制精准引线 + 锚点圆标（若终点落入 HUD 遮挡区则抑制引线防止刺穿引导卡，街道标签不画长针）
+		if kind != "street" and not anchor_occluded:
+			var anchor_pt: Vector2 = Vector2(clampf(scr.x, 14.0, size.x - 14.0), clampf(scr.y, top_safe - 8.0, bot_safe + 12.0))
+			var start_x: float = clampf(anchor_pt.x, pill.position.x + 8.0, pill.end.x - 8.0)
+			var start_y: float = pill.end.y if anchor_pt.y >= pill.get_center().y else pill.position.y
+			var start_pt: Vector2 = Vector2(start_x, start_y)
+			var delta_l: Vector2 = anchor_pt - start_pt
+			var end_pt: Vector2 = start_pt + delta_l.limit_length(72.0)
+			var stem_hits_hud: bool = false
+			for ocr2 in occluder_rects:
+				if ocr2.has_point(end_pt) or ocr2.has_point((start_pt + end_pt) * 0.5):
+					stem_hits_hud = true
+					break
+			if not stem_hits_hud:
+				_map_labels_overlay.draw_line(start_pt, end_pt, ptr_col, 1.5, true)
+				_map_labels_overlay.draw_circle(end_pt, 3.2, Color(0.05, 0.08, 0.07, 0.88 * alpha_m))
+				_map_labels_overlay.draw_circle(end_pt, 2.1, ptr_col)
+
+		if alpha_m < 0.99:
+			_map_labels_overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			var bg_c: Color = style.bg_color
+			var bd_c: Color = style.border_color
+			style.bg_color = Color(bg_c.r, bg_c.g, bg_c.b, bg_c.a * alpha_m)
+			style.border_color = Color(bd_c.r, bd_c.g, bd_c.b, bd_c.a * alpha_m)
+			_map_labels_overlay.draw_style_box(style, pill)
+			style.bg_color = bg_c
+			style.border_color = bd_c
+		else:
+			_map_labels_overlay.draw_style_box(style, pill)
+
+		var baseline_y: float = pill.position.y + pad_y + use_fnt.get_ascent(fsize)
+		var cur_x: float = pill.position.x + pad_x
+		_map_labels_overlay.draw_string(use_fnt, Vector2(cur_x, baseline_y), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, title_col)
+		if tag_w > 0.0:
+			var tag_x: float = cur_x + t_sz.x + 6.0
+			var tag_y: float = pill.position.y + pad_y + maxf(0.0, (t_sz.y - tag_h) * 0.5)
+			var tag_r: Rect2 = Rect2(tag_x, tag_y, tag_w, tag_h)
+			_map_labels_overlay.draw_rect(tag_r, tag_bg, true)
+			var tag_base: float = tag_y + bold_font.get_ascent(tag_fsize) + 0.5
+			_map_labels_overlay.draw_string(bold_font, Vector2(tag_x + 5.0, tag_base), tag_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tag_fsize, tag_col)
+		if not sub_txt.is_empty():
+			var sub_y: float = pill.position.y + pad_y + t_sz.y + 2.0 + reg_font.get_ascent(sub_fsize)
+			var sub_col: Color = Color(0.76, 0.80, 0.77, 0.92 * alpha_m) if not is_hl else Color("#E8D6A4")
+			_map_labels_overlay.draw_string(reg_font, Vector2(cur_x, sub_y), sub_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, sub_fsize, sub_col)
+
+
 func _draw_3d_floaters_overlay() -> void:
 	if _floater_overlay == null or _maquette == null or _floaters.is_empty():
 		return
 	var hq_id: int = 1
 	if state != null and not state.owned_sites.is_empty():
 		hq_id = int(state.owned_sites[0].get("landmark_id", 1))
-	var base_scr: Vector2 = _maquette.project_landmark_screen_pos(hq_id)
-	if base_scr.x < -100.0:
-		base_scr = size * Vector2(0.45, 0.42)
+	var vp_scr: Vector2 = _maquette.project_landmark_screen_pos(hq_id)
+	var base_scr: Vector2 = _subvp_to_local_pos(vp_scr) if vp_scr.x >= -100.0 else (size * Vector2(0.45, 0.42))
 	var fnt: Font = ThemeFactory.get_bold_font()
 	for idx in range(_floaters.size()):
 		var fl: Dictionary = _floaters[idx]
@@ -289,20 +717,26 @@ func refresh_3d_buildings() -> void:
 
 
 func set_graphics_quality(tier: String) -> void:
+	_graphics_quality = tier
 	if _sub_vp != null:
 		match tier:
 			"low":
 				_sub_vp.msaa_3d = Viewport.MSAA_DISABLED
+				_sub_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 				_sub_vp.positional_shadow_atlas_size = 1024
-				_sub_vp.scaling_3d_scale = 0.85
+				_sub_vp.scaling_3d_scale = 1.0
 			"medium":
 				_sub_vp.msaa_3d = Viewport.MSAA_2X
+				_sub_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 				_sub_vp.positional_shadow_atlas_size = 2048
 				_sub_vp.scaling_3d_scale = 1.0
 			_:
 				_sub_vp.msaa_3d = Viewport.MSAA_4X
-				_sub_vp.positional_shadow_atlas_size = 2048
+				_sub_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+				_sub_vp.positional_shadow_atlas_size = 4096
 				_sub_vp.scaling_3d_scale = 1.0
+		_last_subvp_size = Vector2i.ZERO
+		_sync_3d_viewport_resolution()
 	if _maquette != null:
 		_maquette.set_graphics_quality(tier)
 
@@ -327,6 +761,8 @@ func set_sky_mode(mode: String) -> void:
 
 func set_diorama_mode(on: bool) -> void:
 	diorama_mode = on
+	if _map_labels_overlay != null:
+		_map_labels_overlay.queue_redraw()
 	if _layer_top != null:
 		_layer_top.queue_redraw()
 	queue_redraw()
@@ -710,8 +1146,11 @@ func _process(delta: float) -> void:
 				var y_in: float = (1.0 if Input.is_physical_key_pressed(KEY_E) else 0.0) - (1.0 if Input.is_physical_key_pressed(KEY_Q) else 0.0)
 				if absf(r_in) > 0.0 or absf(f_in) > 0.0 or absf(y_in) > 0.0:
 					_maquette.pan_keyboard(r_in, f_in, y_in, delta)
+		_sync_3d_viewport_resolution()
 		_maquette.rebuild_buildings_if_needed(false)
 		_maquette.step_simulation(delta, _anim_t, get_night_intensity(), get_day_phase())
+		if _map_labels_overlay != null:
+			_map_labels_overlay.queue_redraw()
 		if had_floaters:
 			var alive_3d: Array = []
 			for f3 in _floaters:
@@ -976,7 +1415,7 @@ func _gui_input(event: InputEvent) -> void:
 				var was_click: bool = _dragging and not _drag_moved and mb.button_index == MOUSE_BUTTON_LEFT
 				_dragging = false
 				if was_click:
-					var hit_id: int = _maquette.pick_landmark_at(mb.position) if _maquette != null else _pick_landmark(mb.position)
+					var hit_id: int = _pick_3d_landmark(mb.position) if _maquette != null else _pick_landmark(mb.position)
 					if hit_id >= 0:
 						_selected_landmark_id = hit_id
 						if _maquette != null:
@@ -1000,7 +1439,7 @@ func _gui_input(event: InputEvent) -> void:
 			queue_redraw()
 		else:
 			var prev: int = _hovered_landmark_id
-			_hovered_landmark_id = _maquette.pick_landmark_at(mm.position) if _maquette != null else _pick_landmark(mm.position)
+			_hovered_landmark_id = _pick_3d_landmark(mm.position) if _maquette != null else _pick_landmark(mm.position)
 			if _maquette != null:
 				_maquette.set_hovered_landmark(_hovered_landmark_id)
 			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if _hovered_landmark_id >= 0 else Control.CURSOR_ARROW
