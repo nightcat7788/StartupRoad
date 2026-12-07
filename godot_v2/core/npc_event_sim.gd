@@ -993,6 +993,11 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 			events.append({"type": "npc_event", "room": "lab", "title": String(state.pending_npc_event["title"]), "text": "北京智算研究院韩院长带着万卡开放算力方案来访！"})
 			return
 
+	# 优先机会：若我方拥有高口碑自研爆款（>=74分），每逢非外部访客周期有机会触发友商掌门登门求代理/高价求购
+	if crisis_m.is_empty() and not state.own_products.is_empty() and state.turn_index >= 6 and (state.turn_index % (cadence * 2) != 2):
+		if rng.randf() < 0.35 and try_spawn_rival_product_bid(state, rng, events):
+			return
+
 	var target_m: Dictionary = crisis_m
 	var ev_kind: String = "poach_crisis" if not crisis_m.is_empty() else ""
 
@@ -1450,6 +1455,76 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 		"visitor_decline":
 			state.reputation = mini(100, state.reputation + 1)
 			return {"ok": true, "msg": "礼貌送别访客，专注主业稳健前行（声望 +1）。"}
+		"rival_bid_license":
+			var b_pid: int = int(ch.get("product_id", -1))
+			var b_rid: int = int(ch.get("rival_id", -1))
+			var b_rname: String = String(ch.get("rival_name", "友商"))
+			var b_upfront: int = int(ch.get("upfront", 18000))
+			var b_monthly: int = int(ch.get("monthly_fee", 4000))
+			var b_pname: String = String(ch.get("product_name", "自研爆款"))
+			for op_b in state.own_products:
+				if int(op_b.get("id", -1)) == b_pid:
+					op_b["awareness"] = minf(100.0, float(op_b.get("awareness", 50.0)) + 10.0)
+					op_b["patent_income_total"] = int(op_b.get("patent_income_total", 0)) + b_upfront
+					b_pname = String(op_b.get("name", b_pname))
+					break
+			state.cash += b_upfront
+			state.total_revenue += b_upfront
+			state.reputation = mini(100, state.reputation + 2)
+			RivalrySim.adjust_rival_relation(state, b_rid, 14)
+			state.active_patent_royalties.append({
+				"product_id": b_pid,
+				"product_name": b_pname,
+				"rival_id": b_rid,
+				"rival_name": b_rname,
+				"monthly_fee": b_monthly,
+				"months_left": 12,
+			})
+			state.add_chronicle("渠道授权", "向【%s】开放【%s】渠道代理授权（首付 %s + 12月分成）" % [b_rname, b_pname, ThemeFactory.fmt_compact_money(b_upfront)])
+			return {"ok": true, "msg": "已授权【%s】代理分销【%s】：首付 ¥%d 到账，未来 12 月每月获渠道分成 ¥%d，双方关系 +14！" % [b_rname, b_pname, b_upfront, b_monthly]}
+		"rival_bid_sell":
+			var s_pid: int = int(ch.get("product_id", -1))
+			var s_rid: int = int(ch.get("rival_id", -1))
+			var s_rname: String = String(ch.get("rival_name", "友商"))
+			var s_price: int = int(ch.get("buyout_price", 80000))
+			var sold_op: Dictionary = {}
+			for oi in range(state.own_products.size()):
+				if int((state.own_products[oi] as Dictionary).get("id", -1)) == s_pid:
+					sold_op = state.own_products[oi] as Dictionary
+					state.own_products.remove_at(oi)
+					break
+			if sold_op.is_empty():
+				return {"ok": false, "msg": "该产品已不在售，无法完成版权交割。"}
+			OperationsSim._purge_orders_for_own_product(state, s_pid)
+			state.cash += s_price
+			state.total_revenue += s_price
+			state.reputation = mini(100, state.reputation + 2)
+			RivalrySim.adjust_rival_relation(state, s_rid, 10)
+			state.rival_products.append({
+				"id": state.next_rival_prod_id,
+				"rival_id": s_rid,
+				"rival_name": s_rname,
+				"name": String(sold_op.get("name", "收购产品")),
+				"category_id": int(sold_op.get("category_id", 0)),
+				"quality": int(sold_op.get("weighted_score", 75)),
+				"price": int(sold_op.get("sell_price", 1000)),
+				"release_turn": state.turn_index,
+				"age_months": 0,
+				"monthly_sales": maxi(35, int(sold_op.get("last_month_sold", 40))),
+				"total_sold": 0,
+			})
+			state.next_rival_prod_id += 1
+			var s_nm: String = String(sold_op.get("name", "自研产品"))
+			state.add_chronicle("版权出让", "高价将【%s】全部版权出让予【%s】，一次性套现 %s！" % [s_nm, s_rname, ThemeFactory.fmt_compact_money(s_price)])
+			return {"ok": true, "msg": "【%s】版权交割完成！一次性套现 ¥%d 入账，声望 +2，可集中兵力开发下一代旗舰！" % [s_nm, s_price]}
+		"rival_bid_keep":
+			var k_pid: int = int(ch.get("product_id", -1))
+			for op_k in state.own_products:
+				if int(op_k.get("id", -1)) == k_pid:
+					op_k["awareness"] = minf(100.0, float(op_k.get("awareness", 50.0)) + 6.0)
+					break
+			state.reputation = mini(100, state.reputation + 1)
+			return {"ok": true, "msg": "婉拒友商报价，坚持核心产品独家自营，市场热度 +6、声望 +1！"}
 		"encourage_free":
 			if not member.is_empty():
 				member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 3)
@@ -1458,3 +1533,86 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			if not member.is_empty():
 				member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 10)
 			return {"ok": true, "msg": "已发放慰问补贴，%s 深受鼓舞（忠诚 +10）。" % tname}
+
+
+static func try_spawn_rival_product_bid(state: GameState, rng: RandomNumberGenerator, events: Array) -> bool:
+	if state == null or not state.pending_npc_event.is_empty():
+		return false
+	var act_rvs: Array = RivalAiSim.active_rivals(state)
+	if act_rvs.is_empty():
+		return false
+	var best_op: Dictionary = {}
+	for op in state.own_products:
+		var sc: int = int(op.get("weighted_score", 0))
+		var age: int = int(op.get("age_months", 0))
+		if sc >= 74 and age <= 36 and (best_op.is_empty() or sc > int(best_op.get("weighted_score", 0))):
+			best_op = op
+	if best_op.is_empty():
+		return false
+	var rv_pick: Dictionary = act_rvs[rng.randi_range(0, act_rvs.size() - 1)] as Dictionary
+	var rvid: int = int(rv_pick.get("id", -1))
+	var rv_name: String = String(rv_pick.get("name", "中关村友商"))
+	var ceo_name: String = rival_ceo_name(rv_pick)
+	var op_id: int = int(best_op.get("id", -1))
+	var op_name: String = String(best_op.get("name", "自研爆款"))
+	var op_score: int = int(best_op.get("weighted_score", 78))
+	var op_price: int = maxi(400, int(best_op.get("sell_price", 1000)))
+	var ops_m: float = EstateSim.era_ops_mult(state.year)
+	var upfront: int = maxi(12000, int(round(float(op_price) * (10.0 + float(op_score) * 0.22) * ops_m / 1000.0)) * 1000)
+	var monthly_r: int = maxi(2500, int(round(float(upfront) * 0.16 / 500.0)) * 500)
+	var buyout_offer: int = maxi(65000, int(round(float(op_price) * (34.0 + float(op_score) * 0.85) * ops_m / 1000.0)) * 1000)
+
+	state.pending_npc_event = {
+		"kind": "rival_product_bid",
+		"staff_id": -1,
+		"staff_name": ceo_name,
+		"staff_member": rival_ceo_portrait_member(rv_pick),
+		"title": "【友商登门洽购】%s %s求代理/求购【%s】" % [rv_name, ceo_name, op_name],
+		"dialogue": "“%s 老板，贵司自研的【%s】（%d分）在中关村卖得太火了！我们 %s 诚意登门：您看是授权我们代理分销（首付 %s + 12月渠道分成），还是以 %s 高价将版权出让给我们？”" % [
+			state.company_name,
+			op_name,
+			op_score,
+			rv_name,
+			ThemeFactory.fmt_compact_money(upfront),
+			ThemeFactory.fmt_compact_money(buyout_offer),
+		],
+		"choices": [
+			{
+				"label": "授权对方代理分销（首付 +%s + 12月分成 %s/月）" % [ThemeFactory.fmt_compact_money(upfront), ThemeFactory.fmt_compact_money(monthly_r)],
+				"desc": "保留全部自主版权并照常自营，同时坐收 12 个月渠道版税、关系 +14、产品热度 +10！",
+				"action": "rival_bid_license",
+				"cost": 0,
+				"product_id": op_id,
+				"product_name": op_name,
+				"rival_id": rvid,
+				"rival_name": rv_name,
+				"upfront": upfront,
+				"monthly_fee": monthly_r,
+			},
+			{
+				"label": "高价出让该产品版权套现（一次性 +%s）" % ThemeFactory.fmt_compact_money(buyout_offer),
+				"desc": "将【%s】版权移交【%s】立即套现大额现金，声望 +2，适合回笼资金冲刺地标或换代！" % [op_name, rv_name],
+				"action": "rival_bid_sell",
+				"cost": 0,
+				"product_id": op_id,
+				"product_name": op_name,
+				"rival_id": rvid,
+				"rival_name": rv_name,
+				"buyout_price": buyout_offer,
+			},
+			{
+				"label": "婉拒报价，坚守独家自营（¥0）",
+				"desc": "绝不外流核心产品线，市场口碑发酵（产品热度 +6、声望 +1）。",
+				"action": "rival_bid_keep",
+				"cost": 0,
+				"product_id": op_id,
+			},
+		],
+	}
+	events.append({
+		"type": "npc_event",
+		"room": "boss",
+		"title": String(state.pending_npc_event["title"]),
+		"text": "%s 掌门%s登门洽谈【%s】代理与版权收购！" % [rv_name, ceo_name, op_name],
+	})
+	return true

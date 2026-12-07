@@ -546,6 +546,88 @@ static func execute_bulk_restock(state: GameState) -> Dictionary:
 	return {"ok": true, "msg": "一键补货完成：已为 %d 款低库存商品补齐货源，合计投入 ¥%d！%s" % [done_cnt, spent, skip_txt]}
 
 
+static func optimize_all_prices(state: GameState) -> Dictionary:
+	# 一键智能调价：将全部常规在售商品校准至「高毛利且不触碰 >1.10 滞销悬崖」的黄金甜点价（约公允价 103%）
+	var changed: int = 0
+	for op in state.own_products:
+		if int(op.get("flash_sale_months", 0)) > 0:
+			continue
+		var fair_o: int = maxi(280, int(op.get("base_price", op.get("sell_price", 800))))
+		var unit_c: int = int(op.get("unit_cost", 150))
+		var target_o: int = clampi(int(round(float(fair_o) * 1.04 / 10.0)) * 10, unit_c + 40, fair_o * 3)
+		var cur_o: int = int(op.get("sell_price", fair_o))
+		if abs(target_o - cur_o) >= maxi(10, int(round(float(fair_o) * 0.03))):
+			op["sell_price"] = target_o
+			changed += 1
+	for ag in state.agencies:
+		if bool(ag.get("retired", false)):
+			continue
+		var cost_a: int = int(ag.get("cost_price", 500))
+		var fair_a: int = maxi(cost_a + 40, int(ag.get("retail_price", int(round(float(cost_a) * 1.5)))))
+		var max_a: int = int(ag.get("max_price", fair_a * 2))
+		var target_a: int = clampi(int(round(float(fair_a) * 1.03 / 10.0)) * 10, cost_a + 20, max_a)
+		var cur_a: int = int(ag.get("sell_price", fair_a))
+		if abs(target_a - cur_a) >= maxi(10, int(round(float(fair_a) * 0.03))):
+			ag["sell_price"] = target_a
+			changed += 1
+	if changed <= 0:
+		return {"ok": false, "msg": "当前所有在售商品均已处于黄金定价区间，无需调价！"}
+	return {"ok": true, "msg": "一键智能调价完成：已将 %d 款在售商品校准至最优高毛利甜点价！" % changed, "changed": changed}
+
+
+static func fulfill_all_ready_orders(state: GameState) -> Dictionary:
+	var ready_ids: Array = []
+	for od in state.pending_orders:
+		var pv: Dictionary = order_fulfill_preview(state, od)
+		if int(pv.get("deficit", 1)) == 0:
+			ready_ids.append(int(od.get("id", -1)))
+	if ready_ids.is_empty():
+		return {"ok": false, "msg": "当前暂无现货充足的可交付订单，请先补货或使用单笔「补齐并交付」。"}
+	var done_n: int = 0
+	var total_rev: int = 0
+	for oid in ready_ids:
+		var res: Dictionary = fulfill_order(state, int(oid))
+		if bool(res.get("ok", false)):
+			done_n += 1
+			total_rev += int(res.get("revenue", 0))
+	if done_n <= 0:
+		return {"ok": false, "msg": "当前库存不足以连续交付多笔同品订单，请补货后再交付。"}
+	return {"ok": true, "msg": "一键交付 %d 笔现货大单，合计回款 ¥%d！" % [done_n, total_rev], "count": done_n, "revenue": total_rev}
+
+
+static func _run_auto_restock_if_enabled(state: GameState, events: Array) -> void:
+	if not state.auto_restock_enabled:
+		return
+	var plan: Dictionary = bulk_restock_plan(state)
+	var items: Array = plan.get("items", [])
+	if items.is_empty():
+		return
+	var monthly_fixed: int = EstateSim.total_monthly_rent(state) + TalentSim.total_monthly_payroll(state)
+	var safe_reserve: int = maxi(25000, int(round(float(monthly_fixed) * 1.5)))
+	var done_cnt: int = 0
+	var spent: int = 0
+	for it in items:
+		var est_c: int = int(it.get("cost", 0))
+		if state.cash - est_c < safe_reserve:
+			continue
+		var res: Dictionary = {}
+		if String(it["kind"]) == "own":
+			res = OperationsSim.restock_own_product(state, int(it["id"]), int(it["qty"]))
+		else:
+			res = restock_agency(state, int(it["id"]), int(it["qty"]))
+		if bool(res.get("ok", false)):
+			done_cnt += 1
+			spent += int(res.get("cost", est_c))
+	if done_cnt > 0:
+		events.append({
+			"type": "auto_restock",
+			"room": "sales",
+			"title": "自动补货执行",
+			"amount": -spent,
+			"text": "托管补货已为 %d 款低库存商品自动补齐货源（投入 ¥%d，保留安全现金垫）。" % [done_cnt, spent],
+		})
+
+
 static func available_catalog(state: GameState, data: DataLoader) -> Array:
 	var signed: Dictionary = {}
 	for ag in state.agencies:
@@ -1081,6 +1163,7 @@ static func _find_product_by_key(state: GameState, pkey: String) -> Dictionary:
 
 
 static func settle_monthly_market(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array) -> Dictionary:
+	_run_auto_restock_if_enabled(state, events)
 	var store_cap: int = EstateSim.total_store_capacity(state)
 	var sales_info: Dictionary = TalentSim.room_power(state, "sales")
 	var sales_count: int = int(sales_info.get("count", 0))

@@ -313,6 +313,31 @@ static func hire_talent(state: GameState, data: DataLoader, talent_id: int, room
 	return {"ok": true, "msg": "重金从【%s】挖角传奇名将 %s 加入%s（转会费 ¥%d · 与对方关系 -18）！%s" % [emp_name, String(member["name"]), ROOM_LABELS.get(assigned_room, assigned_room), fee, rd_hint], "member": member}
 
 
+static func low_loyalty_staff(state: GameState, threshold: int = 60) -> Array:
+	var out: Array = []
+	for m in state.staff:
+		if int(m.get("loyalty", 75)) < threshold:
+			out.append(m)
+	return out
+
+
+static func stabilize_low_loyalty_staff(state: GameState, threshold: int = 60, pct: float = 0.12) -> Dictionary:
+	var low_list: Array = low_loyalty_staff(state, threshold)
+	if low_list.is_empty():
+		return {"ok": false, "msg": "当前全员忠诚度均良好（≥%d），暂无被挖角风险！" % threshold}
+	var raised_cnt: int = 0
+	var add_payroll: int = 0
+	for m in low_list:
+		var old_s: int = int(m.get("monthly_salary", 600))
+		var r: Dictionary = raise_salary(state, int(m.get("id", -1)), pct)
+		if bool(r.get("ok", false)):
+			raised_cnt += 1
+			add_payroll += maxi(0, int(m.get("monthly_salary", old_s)) - old_s)
+	if raised_cnt <= 0:
+		return {"ok": false, "msg": "低忠诚员工本月均已调过薪，建议前往办公室一对一谈心或举办全员团建稳军心！"}
+	return {"ok": true, "msg": "已一键为 %d 名低忠诚员工加薪稳军心（月薪合计 +%s，忠诚度大幅回升）！" % [raised_cnt, ThemeFactory.fmt_compact_money(add_payroll)], "count": raised_cnt, "add_payroll": add_payroll}
+
+
 static func raise_salary(state: GameState, talent_id: int, pct: float = 0.2) -> Dictionary:
 	for m in state.staff:
 		if int(m.get("id", -1)) == talent_id:

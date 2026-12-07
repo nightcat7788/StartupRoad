@@ -152,23 +152,26 @@ static func _render_my_shelf(
 		ev.add_child(go_b)
 		return
 
-	# 货架批处理与托管条（一键补齐低库存 + 代理自动续约开关，大幅消除中后期逐卡点击疲劳）
+	# 货架批处理与托管条（一键补货、一键调价、展销会、自动补货与自动续约开关，彻底消除中后期逐卡点击疲劳）
 	var batch_bar: PanelContainer = PanelContainer.new()
-	batch_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_BORDER_LIGHT, 10, 1, 12, 6))
+	batch_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_BORDER_LIGHT, 10, 1, 12, 8))
 	body.add_child(batch_bar)
-	var bhb: HBoxContainer = HBoxContainer.new()
-	bhb.add_theme_constant_override("separation", 10)
-	batch_bar.add_child(bhb)
+	var bvb: VBoxContainer = VBoxContainer.new()
+	bvb.add_theme_constant_override("separation", 6)
+	batch_bar.add_child(bvb)
 	var plan: Dictionary = MarketSim.bulk_restock_plan(state)
 	var low_cnt: int = int(plan.get("count", 0))
 	var plan_cost: int = int(plan.get("total_cost", 0))
-	var blbl: Label = UiWidgets.make_label("货架运营工具：低库存 %d 款%s" % [low_cnt, ("（补齐需 %s）" % ThemeFactory.fmt_compact_money(plan_cost)) if low_cnt > 0 else "（库存充足）"], 12, ThemeFactory.COL_TEXT_SUB, true)
-	blbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var blbl: Label = UiWidgets.make_label("货架运营工具：低库存 %d 款%s · 自动托管可解放中后期多品管理" % [low_cnt, ("（补齐需 %s）" % ThemeFactory.fmt_compact_money(plan_cost)) if low_cnt > 0 else "（库存充足）"], 12, ThemeFactory.COL_TEXT_SUB, true)
 	blbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	bhb.add_child(blbl)
+	bvb.add_child(blbl)
+	var bflow: HFlowContainer = HFlowContainer.new()
+	bflow.add_theme_constant_override("h_separation", 8)
+	bflow.add_theme_constant_override("v_separation", 6)
+	bvb.add_child(bflow)
 	var b_bulk: Button = Button.new()
 	b_bulk.text = "一键补齐低库存 (%d款)" % low_cnt if low_cnt > 0 else "库存已齐"
-	b_bulk.custom_minimum_size = Vector2(156, 28)
+	b_bulk.custom_minimum_size = Vector2(148, 28)
 	if low_cnt > 0:
 		ThemeFactory.style_accent_button(b_bulk, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER, Color.WHITE, 8)
 		UiWidgets.apply_affordability(b_bulk, state.cash, plan_cost)
@@ -176,11 +179,18 @@ static func _render_my_shelf(
 	else:
 		b_bulk.disabled = true
 		ThemeFactory.style_ghost_button(b_bulk, ThemeFactory.COL_MUTED, 8)
-	bhb.add_child(b_bulk)
+	bflow.add_child(b_bulk)
+	var b_opt_p: Button = Button.new()
+	b_opt_p.text = "一键智能调价"
+	b_opt_p.custom_minimum_size = Vector2(114, 28)
+	b_opt_p.tooltip_text = "自动将全部常规在售商品校准至高毛利甜点价（公允价 ~103%），兼顾单台利润与畅销流速"
+	ThemeFactory.style_ghost_button(b_opt_p, ThemeFactory.COL_PRIMARY, 8)
+	b_opt_p.pressed.connect(func() -> void: on_notify.call(MarketSim.optimize_all_prices(state), "click"))
+	bflow.add_child(b_opt_p)
 	var expo_cd: int = state.turn_index - state.last_expo_turn
 	var expo_cost: int = MarketSim.expo_campaign_cost(state)
 	var b_expo: Button = Button.new()
-	b_expo.custom_minimum_size = Vector2(154, 28)
+	b_expo.custom_minimum_size = Vector2(150, 28)
 	if expo_cd < 6:
 		b_expo.text = "展销会冷却 (%d月)" % (6 - expo_cd)
 		b_expo.disabled = true
@@ -191,10 +201,23 @@ static func _render_my_shelf(
 		ThemeFactory.style_accent_button(b_expo, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER, Color.WHITE, 8)
 		UiWidgets.apply_affordability(b_expo, state.cash, expo_cost)
 		b_expo.pressed.connect(func() -> void: on_notify.call(MarketSim.run_expo_campaign(state, data), "unlock"))
-	bhb.add_child(b_expo)
+	bflow.add_child(b_expo)
+	var b_auto_stk: Button = Button.new()
+	b_auto_stk.text = "自动补货：开" if state.auto_restock_enabled else "自动补货：关"
+	b_auto_stk.custom_minimum_size = Vector2(112, 28)
+	b_auto_stk.tooltip_text = "开启后，每月销售前自动补齐低库存商品（强制保留 1.5 倍固定支出现金垫，绝不因补货断链）"
+	if state.auto_restock_enabled:
+		ThemeFactory.style_accent_button(b_auto_stk, ThemeFactory.COL_TEAL, ThemeFactory.COL_TEAL.lightened(0.1), Color.WHITE, 8)
+	else:
+		ThemeFactory.style_ghost_button(b_auto_stk, ThemeFactory.COL_TEXT_SUB, 8)
+	b_auto_stk.pressed.connect(func() -> void:
+		state.auto_restock_enabled = not state.auto_restock_enabled
+		on_notify.call({"ok": true, "msg": "已开启【自动智能补货】：每月销售前自动补齐低库存商品（保留安全现金垫）！" if state.auto_restock_enabled else "已关闭【自动智能补货】，恢复手动补货。"}, "click")
+	)
+	bflow.add_child(b_auto_stk)
 	var b_auto_r: Button = Button.new()
 	b_auto_r.text = "代理自动续约：开" if state.auto_renew_agencies else "代理自动续约：关"
-	b_auto_r.custom_minimum_size = Vector2(132, 28)
+	b_auto_r.custom_minimum_size = Vector2(128, 28)
 	b_auto_r.tooltip_text = "开启后，未停产代理在合约剩 1 个月且现金充足时自动续约，避免 +3月 推进时默默断供"
 	if state.auto_renew_agencies:
 		ThemeFactory.style_accent_button(b_auto_r, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN, Color.WHITE, 8)
@@ -204,7 +227,7 @@ static func _render_my_shelf(
 		state.auto_renew_agencies = not state.auto_renew_agencies
 		on_notify.call({"ok": true, "msg": "已开启【代理自动续约】：未停产合约到期前将自动续签不断货！" if state.auto_renew_agencies else "已关闭【代理自动续约】，恢复手动续约。"}, "click")
 	)
-	bhb.add_child(b_auto_r)
+	bflow.add_child(b_auto_r)
 
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = 2
@@ -640,6 +663,30 @@ static func _render_orders_tab(body: VBoxContainer, state: GameState, on_notify:
 		body.add_child(c)
 		c.add_child(UiWidgets.make_label("当前暂无待履约大宗订单。保持在售货架并推进下一月，海淀高校与部委采购订单会自动送达！", 13, ThemeFactory.COL_MUTED))
 		return
+	var ready_cnt: int = 0
+	var ready_rev: int = 0
+	for od_r in state.pending_orders:
+		var pv_r: Dictionary = MarketSim.order_fulfill_preview(state, od_r)
+		if int(pv_r.get("deficit", 1)) == 0:
+			ready_cnt += 1
+			ready_rev += int(od_r["qty"]) * int(od_r["unit_price"])
+	if ready_cnt >= 1:
+		var obar: PanelContainer = PanelContainer.new()
+		obar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN, 10, 1, 12, 7))
+		body.add_child(obar)
+		var ohb: HBoxContainer = HBoxContainer.new()
+		ohb.add_theme_constant_override("separation", 10)
+		obar.add_child(ohb)
+		var olbl: Label = UiWidgets.make_label("当前共有 %d 笔现货充足的大单可立即交付回款（合计 %s）" % [ready_cnt, ThemeFactory.fmt_money(ready_rev)], 12, ThemeFactory.COL_GREEN_DARK, true)
+		olbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		olbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ohb.add_child(olbl)
+		var b_all_od: Button = Button.new()
+		b_all_od.text = "一键交付全部现货 (%d笔)" % ready_cnt
+		b_all_od.custom_minimum_size = Vector2(182, 30)
+		ThemeFactory.style_accent_button(b_all_od, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN, Color.WHITE, 8)
+		b_all_od.pressed.connect(func() -> void: on_notify.call(MarketSim.fulfill_all_ready_orders(state), "cash"))
+		ohb.add_child(b_all_od)
 	for od in state.pending_orders:
 		var oid: int = int(od["id"])
 		var is_t: bool = String(od["kind"]) == "tender"

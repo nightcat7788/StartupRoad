@@ -123,6 +123,27 @@ static func render(
 			b_go_m.pressed.connect(func() -> void: on_tab.call(1))
 			eh.add_child(b_go_m)
 		else:
+			var low_loy: Array = TalentSim.low_loyalty_staff(state, 60)
+			if not low_loy.is_empty():
+				var low_names: PackedStringArray = PackedStringArray()
+				for lm_it in low_loy:
+					low_names.append("%s(%d)" % [String((lm_it as Dictionary).get("name", "")), int((lm_it as Dictionary).get("loyalty", 50))])
+				var warn_bar: PanelContainer = PanelContainer.new()
+				warn_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_RED, 10, 1, 12, 7))
+				body.add_child(warn_bar)
+				var whb: HBoxContainer = HBoxContainer.new()
+				whb.add_theme_constant_override("separation", 10)
+				warn_bar.add_child(whb)
+				var wlbl: Label = UiWidgets.make_label("挖角风险预警：有 %d 名员工忠诚度低于 60（%s），可能被竞品高薪挖走！" % [low_loy.size(), "、".join(low_names)], 12, ThemeFactory.COL_RED_DARK, true)
+				wlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				wlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				whb.add_child(wlbl)
+				var b_stab: Button = Button.new()
+				b_stab.text = "一键加薪稳忠 (+12%)"
+				b_stab.custom_minimum_size = Vector2(158, 28)
+				ThemeFactory.style_accent_button(b_stab, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_RED, Color.WHITE, 8)
+				b_stab.pressed.connect(func() -> void: on_notify.call(TalentSim.stabilize_low_loyalty_staff(state, 60, 0.12), "cash"))
+				whb.add_child(b_stab)
 			var g1: GridContainer = GridContainer.new()
 			g1.columns = 2
 			g1.add_theme_constant_override("h_separation", 12)

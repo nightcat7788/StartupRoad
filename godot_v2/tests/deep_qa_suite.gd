@@ -971,3 +971,59 @@ func _test_release_readiness_settings_and_platform() -> void:
 	_assert(pb.has("backend") and not PlatformBridge.get_platform_summary().is_empty(), "PlatformBridge: initializes & degrades safely without GodotSteam")
 	_assert(PlatformBridge.is_cloud_enabled() == false, "PlatformBridge: is_cloud_enabled returns false safely in standalone mode")
 	_assert(ThemeFactory.get_cjk_font() != null and ThemeFactory.get_bold_font() != null, "ThemeFactory: CJK regular & bold fonts resolve cleanly")
+
+	# 玩法深化验证：自动补货（带安全现金垫）、一键智能调价、批量交付现货订单、低忠一键稳忠、友商上门求代理/收购双向博弈
+	var d_gp: DataLoader = DataLoader.load_all()
+	var st_gp: GameState = TurnEngine.create_new_game(d_gp, "speculator", "玩法验测", 8848)
+	st_gp.cash = 600000
+	MarketSim.sign_agency(st_gp, d_gp, 58, 12)
+	st_gp.agencies[0]["sell_price"] = int(st_gp.agencies[0]["cost_price"]) + 30
+	var opt_r: Dictionary = MarketSim.optimize_all_prices(st_gp)
+	_assert(bool(opt_r.get("ok", false)) and int(opt_r.get("changed", 0)) >= 1, "Gameplay: optimize_all_prices tunes underpriced SKU cleanly")
+	st_gp.auto_restock_enabled = true
+	st_gp.agencies[0]["stock"] = 5
+	var st_gp_back: GameState = GameState.from_dict(st_gp.to_dict())
+	_assert(st_gp_back.auto_restock_enabled == true, "Gameplay: auto_restock_enabled persists across save/load")
+	var evs_ar: Array = TurnEngine.advance_month(st_gp, d_gp)
+	var saw_ar: bool = false
+	for e_ar in evs_ar:
+		if String((e_ar as Dictionary).get("type", "")) == "auto_restock":
+			saw_ar = true
+	_assert(saw_ar and int(st_gp.agencies[0]["stock"]) > 5, "Gameplay: auto_restock_enabled automatically replenishes low stock safely")
+
+	# 批量履约现货订单
+	st_gp.agencies[0]["stock"] = 100
+	st_gp.pending_orders = [
+		{"id": 901, "kind": "wholesale", "client_name": "测试一", "product_key": "ag:58", "product_name": String(st_gp.agencies[0]["name"]), "qty": 20, "unit_price": 900, "expires_in": 3},
+		{"id": 902, "kind": "tender", "client_name": "测试二", "product_key": "ag:58", "product_name": String(st_gp.agencies[0]["name"]), "qty": 25, "unit_price": 950, "expires_in": 3},
+	]
+	var bulk_od: Dictionary = MarketSim.fulfill_all_ready_orders(st_gp)
+	_assert(bool(bulk_od.get("ok", false)) and int(bulk_od.get("count", 0)) == 2 and st_gp.pending_orders.is_empty(), "Gameplay: fulfill_all_ready_orders clears all ready orders at once")
+
+	# 低忠员工一键加薪稳忠
+	st_gp.staff.append({"id": 701, "name": "低忠测试员", "room": "lab", "loyalty": 46, "monthly_salary": 1000, "tech_skill": 70, "biz_skill": 50})
+	var stab_r: Dictionary = TalentSim.stabilize_low_loyalty_staff(st_gp, 60, 0.12)
+	_assert(bool(stab_r.get("ok", false)) and int(st_gp.staff[0]["loyalty"]) > 46, "Gameplay: stabilize_low_loyalty_staff raises salary and lifts loyalty")
+
+	# 友商上门求代理/收购我方爆款（授权分成 + 高价卖断）
+	st_gp.own_products.append({
+		"id": 8801, "name": "天枢自研 1.0", "category_id": 0, "category_name": "文字处理",
+		"kind": "software", "version": 1, "weighted_score": 85, "unit_cost": 180,
+		"base_price": 1200, "sell_price": 1200, "stock": 60, "age_months": 4,
+		"total_sold": 80, "total_revenue": 96000, "awareness": 60.0,
+	})
+	st_gp.pending_npc_event = {}
+	var bid_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	bid_rng.seed = 42
+	var bid_evs: Array = []
+	var spawned_bid: bool = NpcEventSim.try_spawn_rival_product_bid(st_gp, bid_rng, bid_evs)
+	_assert(spawned_bid and String(st_gp.pending_npc_event.get("kind", "")) == "rival_product_bid", "Gameplay: rival CEO knocks with product license/buyout bid")
+	var roy_before: int = st_gp.active_patent_royalties.size()
+	var lic_r: Dictionary = NpcEventSim.apply_npc_choice(st_gp, 0)
+	_assert(bool(lic_r.get("ok", false)) and st_gp.active_patent_royalties.size() == roy_before + 1, "Gameplay: licensing hit product grants upfront cash & 12m royalty")
+	# 再测一次卖断版权套现
+	var spawned_bid2: bool = NpcEventSim.try_spawn_rival_product_bid(st_gp, bid_rng, bid_evs)
+	_assert(spawned_bid2, "Gameplay: rival CEO bid can trigger buyout test cleanly")
+	var cash_b4_sell: int = st_gp.cash
+	var sell_r: Dictionary = NpcEventSim.apply_npc_choice(st_gp, 1)
+	_assert(bool(sell_r.get("ok", false)) and st_gp.cash > cash_b4_sell and st_gp.own_products.is_empty(), "Gameplay: selling hit product IP transfers ownership and pays lump sum")

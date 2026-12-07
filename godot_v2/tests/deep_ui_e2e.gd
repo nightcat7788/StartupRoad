@@ -1550,6 +1550,26 @@ func _process(_delta: float) -> bool:
 				_assert(st_s3.own_products.size() == own_b4_rv + 1, "Market Rival Tab: clicking '收购版权' converts NPC product to own_products")
 				_assert(bool(panels_s3.visible) and String(panels_s3.get("_current_panel")) == "product_launch", "Market Rival Tab: buying NPC product opens product_launch celebration dialog")
 				_send_key(KEY_ENTER)
+
+		# 24. 验证卖场智能工具栏（一键调价 + 自动补货切换）与团队低忠预警一键稳忠 UI
+		_main.call("_open_ui_panel", "market", 0)
+		var b_opt_ui: Button = _find_button_by_substr(panels_s3, "一键智能调价")
+		var b_auto_ui: Button = _find_button_by_substr(panels_s3, "自动补货")
+		_assert(b_opt_ui != null and b_auto_ui != null, "Market Toolbar: renders '一键智能调价' and '自动补货' controls")
+		if b_auto_ui != null:
+			b_auto_ui.pressed.emit()
+		_assert(st_s3.auto_restock_enabled == true, "Market Toolbar: clicking '自动补货' enables auto_restock_enabled")
+		_send_key(KEY_ESCAPE)
+		if not st_s3.staff.is_empty():
+			st_s3.staff[0]["loyalty"] = 48
+			st_s3.staff[0]["last_raise_turn"] = -99
+			_main.call("_open_ui_panel", "talent", 0)
+			var b_stab_ui: Button = _find_button_by_substr(panels_s3, "一键加薪稳忠")
+			_assert(b_stab_ui != null, "Talent Panel: renders low-loyalty warning bar and '一键加薪稳忠' button")
+			if b_stab_ui != null:
+				b_stab_ui.pressed.emit()
+			_assert(int(st_s3.staff[0]["loyalty"]) > 48, "Talent Panel: clicking '一键加薪稳忠' lifts staff loyalty")
+			_send_key(KEY_ESCAPE)
 		_completed_steps += 1
 		return false
 

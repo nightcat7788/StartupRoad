@@ -94,6 +94,7 @@ var last_store_overflow_pct: int = 0
 
 # v2.5 深度优化扩展：自动续约开关、部门月度任务限流、收支归因明细与常规访客静默选项
 var auto_renew_agencies: bool = false
+var auto_restock_enabled: bool = false
 var quiet_visitors: bool = false
 var mission_used_turns: Dictionary = {}
 var last_turn_breakdown: Dictionary = {}
@@ -247,6 +248,7 @@ func to_dict() -> Dictionary:
 		"ma_deals_done": ma_deals_done,
 		"last_store_overflow_pct": last_store_overflow_pct,
 		"auto_renew_agencies": auto_renew_agencies,
+		"auto_restock_enabled": auto_restock_enabled,
 		"quiet_visitors": quiet_visitors,
 		"mission_used_turns": mission_used_turns.duplicate(true),
 		"last_turn_breakdown": last_turn_breakdown.duplicate(true),
@@ -358,6 +360,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.ma_deals_done = int(d.get("ma_deals_done", 0))
 	st.last_store_overflow_pct = int(d.get("last_store_overflow_pct", 0))
 	st.auto_renew_agencies = bool(d.get("auto_renew_agencies", false))
+	st.auto_restock_enabled = bool(d.get("auto_restock_enabled", false))
 	st.quiet_visitors = bool(d.get("quiet_visitors", false))
 	var mut_raw: Variant = d.get("mission_used_turns", {})
 	st.mission_used_turns = (mut_raw as Dictionary).duplicate(true) if mut_raw is Dictionary else {}
