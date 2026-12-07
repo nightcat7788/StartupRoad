@@ -88,6 +88,7 @@ var _zoom_pod: Control = null
 var _autosave_path_override: String = ""
 var _autosave_backup_override: String = ""
 var _last_autosave_turn: int = -1
+var _notice_queue: Array = []
 
 
 func _ready() -> void:
@@ -147,6 +148,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_panels.close_panel()
 		get_viewport().set_input_as_handled()
 		return
+	if kc in [KEY_ENTER, KEY_KP_ENTER] and _panels != null and _panels.visible:
+		var cur_p_ent: String = String(_panels.get("_current_panel"))
+		if cur_p_ent in ["product_launch", "important_notice"] and not (foc is LineEdit or foc is TextEdit):
+			_panels.close_panel()
+			get_viewport().set_input_as_handled()
+			return
 	if _start_screen != null and _start_screen.visible:
 		return
 	if kc == KEY_ESCAPE and _diorama_mode:
@@ -1193,6 +1200,7 @@ func _build_game_layer() -> void:
 	)
 	_panels.restart_requested.connect(func() -> void:
 		_autosave_before_exit()
+		_notice_queue.clear()
 		_panels.close_panel(true)
 		_show_start_screen()
 	)
@@ -1206,6 +1214,46 @@ func _build_game_layer() -> void:
 		if not hint_msg.is_empty():
 			_show_toast(hint_msg)
 	)
+	_panels.map_view_requested.connect(func(hint_msg: String) -> void:
+		_panels.close_panel(true)
+		_switch_main_view("city")
+		if not hint_msg.is_empty():
+			_show_toast(hint_msg)
+	)
+	_panels.product_launched_in_ui.connect(func(prod_dict: Dictionary, early_ship: bool) -> void:
+		var pl_payload: Dictionary = {
+			"type": "research_completed",
+			"product_id": int(prod_dict.get("id", -1)),
+			"product_name": String(prod_dict.get("name", "自研新品")),
+			"category_id": int(prod_dict.get("category_id", 0)),
+			"version": int(prod_dict.get("version", 1)),
+			"weighted_score": int(prod_dict.get("weighted_score", 70)),
+			"lead_name": String(prod_dict.get("lead_name", "")),
+			"early_ship": early_ship,
+			"product": prod_dict.duplicate(true),
+		}
+		_panels.open_notice_panel("product_launch", pl_payload, _notice_queue.size())
+		if _audio != null:
+			_audio.play_sfx("fanfare")
+	)
+	_panels.ipo_completed_in_ui.connect(func(raised_cash: int) -> void:
+		var ipo_payload: Dictionary = {
+			"date": state.date_string() if state != null else "",
+			"items": [{
+				"type": "ipo_completed",
+				"severity": "gold",
+				"category_tag": "敲钟上市",
+				"title": "恭喜！%s 成功登陆科创板 IPO" % (state.company_name if state != null else "本公司"),
+				"text": "股票代码 ZGC8888 正式挂牌交易，募集发展资金 %s，公司声望 +15，迈入资本领航时代！" % ThemeFactory.fmt_money(raised_cash),
+				"action_label": "查看科创股市 →",
+				"action_panel": "stocks",
+				"action_arg": -1,
+			}],
+		}
+		_panels.open_notice_panel("important_notice", ipo_payload, _notice_queue.size())
+		if _audio != null:
+			_audio.play_sfx("fanfare")
+	)
 	_panels.office_view_requested.connect(func() -> void:
 		_panels.close_panel()
 		_switch_main_view("office")
@@ -1215,6 +1263,7 @@ func _build_game_layer() -> void:
 		_reposition_toast()
 		_refresh_hub_pills()
 		_refresh_guide_card()
+		_drain_notice_queue()
 	)
 	modal_layer.add_child(_panels)
 	_panels.visibility_changed.connect(func() -> void:
@@ -1501,6 +1550,7 @@ func _reset_session_ui_state() -> void:
 		_onboarding_done_card.queue_free()
 	_onboarding_done_card = null
 	_last_autosave_turn = -1
+	_notice_queue.clear()
 	_guide_first_pulse_done = false
 	_hof_recorded_for_run = false
 	if _diorama_mode:
@@ -1606,13 +1656,11 @@ func _on_office_zone_clicked(zone_id: String) -> void:
 			_switch_main_view("city")
 
 
-func _check_new_achievements() -> bool:
-	if state == null or data == null:
-		return false
-	var newly: Array[String] = ProfileStore.evaluate_run_achievements(state, data)
-	if newly.is_empty():
-		return false
+func _collect_new_achievement_titles() -> PackedStringArray:
 	var titles: PackedStringArray = PackedStringArray()
+	if state == null or data == null:
+		return titles
+	var newly: Array[String] = ProfileStore.evaluate_run_achievements(state, data)
 	for aid in newly:
 		var title_s: String = aid
 		for item in ProfileStore.ACHIEVEMENTS:
@@ -1620,9 +1668,236 @@ func _check_new_achievements() -> bool:
 				title_s = String(item.get("title", aid))
 				break
 		titles.append(title_s)
+	return titles
+
+
+func _check_new_achievements() -> bool:
+	var titles: PackedStringArray = _collect_new_achievement_titles()
+	if titles.is_empty():
+		return false
 	_show_milestone_banner("成就解锁", "已解锁商业成就：%s" % "、".join(titles))
 	if _audio != null:
 		_audio.play_sfx("unlock")
+	return true
+
+
+func _classify_important_event(ev: Dictionary) -> Dictionary:
+	var et: String = String(ev.get("type", ""))
+	var item: Dictionary = {
+		"type": et,
+		"title": String(ev.get("title", "重要通知")),
+		"text": String(ev.get("text", "")),
+		"severity": "",
+		"category_tag": "",
+		"action_label": "",
+		"action_panel": "",
+		"action_arg": -1,
+	}
+	match et:
+		"lawsuit_alert":
+			item["severity"] = "danger"
+			item["category_tag"] = "法务警报"
+			item["action_label"] = "前往商战法务 →"
+			item["action_panel"] = "rivalry"
+		"spy_hit":
+			item["severity"] = "danger"
+			item["category_tag"] = "商业窃密"
+			item["action_label"] = "开启法务防线 →"
+			item["action_panel"] = "rivalry"
+		"staff_left":
+			item["severity"] = "danger"
+			item["category_tag"] = "人才流失"
+			item["action_label"] = "前往人才补员 →"
+			item["action_panel"] = "talent"
+			item["action_arg"] = 1
+		"rd_hurdle":
+			item["severity"] = "danger"
+			item["category_tag"] = "研发预警"
+			item["action_label"] = "前往研发除虫 →"
+			item["action_panel"] = "research"
+			item["action_arg"] = 0
+		"piracy_alert":
+			item["severity"] = "danger"
+			item["category_tag"] = "盗版分流"
+			item["action_label"] = "前往加密维权 →"
+			item["action_panel"] = "research"
+			item["action_arg"] = 1
+		"own_product_retired":
+			item["severity"] = "danger"
+			item["category_tag"] = "产品退市"
+			item["action_label"] = "前往研发换代 →"
+			item["action_panel"] = "research"
+			item["action_arg"] = 0
+		"agency_expired", "agency_retired":
+			item["severity"] = "danger"
+			item["category_tag"] = "代理变动"
+			item["action_label"] = "前往卖场补签 →"
+			item["action_panel"] = "market"
+			item["action_arg"] = 2
+		"rent_reindex":
+			item["severity"] = "danger"
+			item["category_tag"] = "租金重估"
+			item["action_label"] = "查看地产总览 →"
+			item["action_panel"] = "estate"
+		"annual_award":
+			item["severity"] = "gold"
+			item["category_tag"] = "峰会大奖"
+			item["action_label"] = "查看荣誉陈列 →"
+			item["action_panel"] = "report"
+		"milestone_reached":
+			item["severity"] = "gold"
+			item["category_tag"] = "创业里程碑"
+			item["action_label"] = "查看总裁驾驶舱 →"
+			item["action_panel"] = "report"
+		"feature_unlocked":
+			item["severity"] = "gold"
+			item["category_tag"] = "新系统解锁"
+			var feat_k: String = String(ev.get("feature", ""))
+			match feat_k:
+				"research":
+					item["action_label"] = "进入研发中心 →"
+					item["action_panel"] = "research"
+					item["action_arg"] = 0
+				"factory":
+					item["action_label"] = "进入生产工厂 →"
+					item["action_panel"] = "factory"
+				"rivalry", "espionage_law":
+					item["action_label"] = "进入商战法务 →"
+					item["action_panel"] = "rivalry"
+				"stock_market", "ipo":
+					item["action_label"] = "进入科创股市 →"
+					item["action_panel"] = "stocks"
+				_:
+					item["action_label"] = "查看总裁驾驶舱 →"
+					item["action_panel"] = "report"
+		"spy_blocked":
+			item["severity"] = "gold"
+			item["category_tag"] = "拦截窃密"
+			item["action_label"] = "查看商战法务 →"
+			item["action_panel"] = "rivalry"
+		"rd_breakthrough":
+			item["severity"] = "gold"
+			item["category_tag"] = "研发突破"
+			item["action_label"] = "查看研发进度 →"
+			item["action_panel"] = "research"
+			item["action_arg"] = 0
+		"agency_tier_up":
+			item["severity"] = "gold"
+			item["category_tag"] = "渠道晋级"
+			item["action_label"] = "查看在售货架 →"
+			item["action_panel"] = "market"
+			item["action_arg"] = 0
+		"staff_retired":
+			item["severity"] = "gold"
+			item["category_tag"] = "功勋荣退"
+			item["action_label"] = "查看核心团队 →"
+			item["action_panel"] = "talent"
+			item["action_arg"] = 0
+		"landmark_opened":
+			item["severity"] = "info"
+			item["category_tag"] = "新地标竣工"
+			item["action_label"] = "前往地图查看 →"
+			item["action_panel"] = "__map__"
+		"district_hotspot":
+			item["severity"] = "info"
+			item["category_tag"] = "商圈红利"
+			item["action_label"] = "查看地产布局 →"
+			item["action_panel"] = "estate"
+		"category_unlocked":
+			item["severity"] = "info"
+			item["category_tag"] = "新研发赛道"
+			item["action_label"] = "前往研发立项 →"
+			item["action_panel"] = "research"
+			item["action_arg"] = 0
+		"stock_ipo":
+			item["severity"] = "info"
+			item["category_tag"] = "新股上市"
+			item["action_label"] = "前往科创股市 →"
+			item["action_panel"] = "stocks"
+		_:
+			return {}
+	return item
+
+
+func _enqueue_turn_notices(events: Array, ach_titles: PackedStringArray = PackedStringArray()) -> bool:
+	var added: bool = false
+	var pop_all: bool = (_audio == null or _audio.popup_notice_mode == "all")
+	var danger_items: Array = []
+	var gold_items: Array = []
+	var info_items: Array = []
+
+	for raw_ev in events:
+		var ev: Dictionary = raw_ev as Dictionary
+		var et: String = String(ev.get("type", ""))
+		if et == "research_completed":
+			_notice_queue.append({
+				"panel": "product_launch",
+				"payload": ev.duplicate(true),
+				"sfx": "fanfare",
+			})
+			added = true
+			continue
+		if not pop_all:
+			continue
+		var cls: Dictionary = _classify_important_event(ev)
+		if cls.is_empty():
+			continue
+		var sev: String = String(cls.get("severity", "info"))
+		if sev == "danger":
+			danger_items.append(cls)
+		elif sev == "gold":
+			gold_items.append(cls)
+		else:
+			info_items.append(cls)
+
+	if pop_all and not ach_titles.is_empty():
+		gold_items.append({
+			"type": "achievement_unlocked",
+			"severity": "gold",
+			"category_tag": "成就解锁",
+			"title": "解锁中关村商业成就！",
+			"text": "恭喜达成并永久铭刻跨档成就：%s。" % "、".join(ach_titles),
+			"action_label": "查看创业名人堂 →",
+			"action_panel": "hall_of_fame",
+			"action_arg": 0,
+		})
+
+	var merged: Array = []
+	merged.append_array(danger_items)
+	merged.append_array(gold_items)
+	merged.append_array(info_items)
+	if not merged.is_empty():
+		_notice_queue.append({
+			"panel": "important_notice",
+			"payload": {
+				"date": state.date_string() if state != null else "",
+				"items": merged,
+			},
+			"sfx": "alert" if not danger_items.is_empty() else "fanfare",
+		})
+		added = true
+	return added
+
+
+func _drain_notice_queue() -> bool:
+	if state == null or state.bankrupt or state.completed_43_years:
+		_notice_queue.clear()
+		return false
+	if _start_screen != null and _start_screen.visible:
+		return false
+	if not state.pending_era_event.is_empty() or not state.pending_npc_event.is_empty():
+		return false
+	if _panels == null or _panels.visible or _notice_queue.is_empty():
+		return false
+	var front: Dictionary = _notice_queue.pop_front() as Dictionary
+	var pid: String = String(front.get("panel", ""))
+	var payload: Dictionary = front.get("payload", {}) as Dictionary
+	var sfx_k: String = String(front.get("sfx", ""))
+	if pid.is_empty():
+		return false
+	_panels.open_notice_panel(pid, payload, _notice_queue.size())
+	if _audio != null and not sfx_k.is_empty():
+		_audio.play_sfx(sfx_k)
 	return true
 
 
@@ -1668,7 +1943,11 @@ func _on_advance_month() -> void:
 		dtw.tween_property(_lbl_date, "scale", Vector2(1.06, 1.06), 0.08)
 		dtw.tween_property(_lbl_date, "scale", Vector2.ONE, 0.12)
 
+	var new_ach_titles: PackedStringArray = _collect_new_achievement_titles()
+	var queued_pop: bool = _enqueue_turn_notices(events, new_ach_titles)
+
 	if state.bankrupt or state.completed_43_years:
+		_notice_queue.clear()
 		_open_ui_panel("ending")
 		return
 	if not state.pending_era_event.is_empty():
@@ -1677,9 +1956,15 @@ func _on_advance_month() -> void:
 	if not state.pending_npc_event.is_empty():
 		_open_ui_panel("npc_event")
 		return
-	if not banner_ev.is_empty():
-		_show_milestone_banner(String(banner_ev.get("title", "重大喜讯")), String(banner_ev.get("text", "")))
-	_check_new_achievements()
+	if queued_pop:
+		_drain_notice_queue()
+	else:
+		if not banner_ev.is_empty():
+			_show_milestone_banner(String(banner_ev.get("title", "重大喜讯")), String(banner_ev.get("text", "")))
+		if not new_ach_titles.is_empty():
+			_show_milestone_banner("成就解锁", "已解锁商业成就：%s" % "、".join(new_ach_titles))
+			if _audio != null:
+				_audio.play_sfx("unlock")
 
 	var sum: Dictionary = state.last_month_summary
 	var net_v: int = int(sum.get("net_delta", 0))
@@ -1703,6 +1988,7 @@ func _on_advance_quarter() -> void:
 	var cash_start: int = state.cash
 	for _q in range(3):
 		if state.bankrupt or state.completed_43_years:
+			_notice_queue.clear()
 			_open_ui_panel("ending")
 			return
 		if not state.pending_era_event.is_empty():
@@ -1718,15 +2004,10 @@ func _on_advance_quarter() -> void:
 		_sync_all_views()
 		_city_view.spawn_turn_floaters(evs)
 		_office_view.spawn_turn_floaters(evs)
-		var stop_now: bool = false
-		var stop_ev: Dictionary = {}
-		for ev in evs:
-			var et: String = String(ev.get("type", ""))
-			if et in ["research_completed", "annual_award", "milestone_reached", "era_complete", "bankrupt", "feature_unlocked"]:
-				stop_now = true
-				stop_ev = ev
-				break
+		var q_ach: PackedStringArray = _collect_new_achievement_titles()
+		var q_pop: bool = _enqueue_turn_notices(evs, q_ach)
 		if state.bankrupt or state.completed_43_years:
+			_notice_queue.clear()
 			if _audio != null:
 				_audio.play_sfx("fanfare" if state.completed_43_years else "alert")
 			_open_ui_panel("ending")
@@ -1741,13 +2022,9 @@ func _on_advance_quarter() -> void:
 				_audio.play_sfx("advance")
 			_open_ui_panel("npc_event")
 			return
-		if stop_now:
-			if _audio != null:
-				_audio.play_sfx("fanfare")
-			if not stop_ev.is_empty():
-				_show_milestone_banner(String(stop_ev.get("title", "经营喜讯")), String(stop_ev.get("text", "")))
-			_check_new_achievements()
-			_show_toast("季推在第 %d 月遇到重磅喜讯自动暂停（当前 %s）！" % [stepped, state.date_string()])
+		if q_pop:
+			_drain_notice_queue()
+			_show_toast("季推在第 %d 月收到重要通知自动暂停（当前 %s）" % [stepped, state.date_string()])
 			return
 	var got_ach: bool = _check_new_achievements()
 	if not got_ach and _audio != null:

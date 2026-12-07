@@ -8,10 +8,13 @@ signal save_slot_requested(slot: int)
 signal load_slot_requested(slot: int)
 signal restart_requested()
 signal map_landmark_requested(landmark_id: int, hint_msg: String)
+signal map_view_requested(hint_msg: String)
 signal office_view_requested()
 signal settings_changed()
 signal replay_intro_requested()
 signal quit_app_requested()
+signal product_launched_in_ui(product_dict: Dictionary, early_ship: bool)
+signal ipo_completed_in_ui(raised_cash: int)
 
 var data: DataLoader = null
 var state: GameState = null
@@ -57,6 +60,8 @@ var _rd_retire_prev: bool = false
 var _selected_stock_id: int = 0
 var _newspaper_idx: int = 0
 var _opened_msec: int = 0
+var _notice_payload: Dictionary = {}
+var _notice_remaining: int = 0
 
 
 func set_guide_goal(label: String, panel_id: String, target_key: String) -> void:
@@ -303,6 +308,8 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	_rd_retire_prev = false
 	_selected_stock_id = 0
 	_newspaper_idx = 0
+	_notice_payload = {}
+	_notice_remaining = 0
 	visible = false
 
 
@@ -312,6 +319,12 @@ func is_mandatory_panel() -> bool:
 	if _current_panel == "ending" and state != null and (state.bankrupt or state.completed_43_years):
 		return true
 	return false
+
+
+func open_notice_panel(panel_id: String, payload: Dictionary, remaining_count: int = 0) -> void:
+	_notice_payload = payload.duplicate(true)
+	_notice_remaining = maxi(0, remaining_count)
+	open_panel(panel_id)
 
 
 func open_panel(panel_id: String, arg: int = -1) -> void:
@@ -439,6 +452,13 @@ func _notify(res: Dictionary, sfx_kind: String = "click") -> void:
 	else:
 		sfx_requested.emit("alert")
 	state_changed.emit(String(res.get("msg", "")))
+	if bool(res.get("ok", false)):
+		if res.has("product") and (res["product"] is Dictionary) and not (res["product"] as Dictionary).is_empty():
+			product_launched_in_ui.emit(res["product"] as Dictionary, true)
+			return
+		if res.has("raised") and int(res.get("raised", 0)) > 0 and _current_panel == "stocks":
+			ipo_completed_in_ui.emit(int(res.get("raised", 0)))
+			return
 	refresh()
 
 
@@ -619,6 +639,25 @@ func refresh() -> void:
 					_newspaper_idx = next_idx
 					sfx_requested.emit("click")
 					refresh()
+			)
+		"product_launch":
+			var lp_early: bool = bool(_notice_payload.get("early_ship", false))
+			_set_modal_header("自研新品抢先上市喜报！" if lp_early else "自研新品正式发布上市！", "中关村自主研发成果正式登陆卖场 · 查收三维评分、权威媒体首评并把握首发营销窗口", "research")
+			V2Panels.render_product_launch(
+				_modal_body, state, data, _notice_payload,
+				func(res: Dictionary, sk: String) -> void: _notify(res, sk),
+				func(pid: String, parg: int) -> void: open_panel(pid, parg),
+				func() -> void: close_panel(),
+				_notice_remaining
+			)
+		"important_notice":
+			_set_modal_header("中关村经营重要快报与警报", "集中汇总本月突发危机、重大喜讯、荣誉大奖与时代新机遇，一键直达业务面板处理", "advance")
+			V2Panels.render_important_notice(
+				_modal_body, state, _notice_payload,
+				func(pid: String, parg: int) -> void: open_panel(pid, parg),
+				func(hint_s: String) -> void: map_view_requested.emit(hint_s),
+				func() -> void: close_panel(),
+				_notice_remaining
 			)
 		_:
 			push_error("GamePanels.refresh: unknown panel_id '%s'" % _current_panel)

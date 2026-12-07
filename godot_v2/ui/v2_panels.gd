@@ -786,6 +786,34 @@ static func render_settings(
 		)
 		as_flow.add_child(b_as_i)
 
+	var row_pop: HBoxContainer = HBoxContainer.new()
+	row_pop.add_theme_constant_override("separation", 8)
+	dv.add_child(row_pop)
+	var l_pop: Label = UiWidgets.make_label("重要消息弹框提醒（自研新品发布、法务/间谍/人才警报、峰会大奖与系统解锁自动弹框）", 13, ThemeFactory.COL_TEXT_SUB)
+	l_pop.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l_pop.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	row_pop.add_child(l_pop)
+	var cur_pm: String = audio.popup_notice_mode if audio != null else "all"
+	var pop_flow: HFlowContainer = HFlowContainer.new()
+	pop_flow.add_theme_constant_override("h_separation", 6)
+	pop_flow.add_theme_constant_override("v_separation", 6)
+	row_pop.add_child(pop_flow)
+	for pm_it in [
+		{"k": "all", "t": "全部重要快报(推荐)"},
+		{"k": "launch_only", "t": "仅自研发布"},
+	]:
+		var pm_k: String = String(pm_it["k"])
+		var b_pm: Button = Button.new()
+		b_pm.text = String(pm_it["t"])
+		b_pm.custom_minimum_size = Vector2(138 if pm_k == "all" else 92, 32)
+		ThemeFactory.style_role_button(b_pm, "navy" if cur_pm == pm_k else "secondary", 7)
+		b_pm.pressed.connect(func() -> void:
+			if audio != null:
+				audio.set_popup_notice_mode(pm_k)
+			on_sync_hud.call()
+		)
+		pop_flow.add_child(b_pm)
+
 	var row_sky: HBoxContainer = HBoxContainer.new()
 	row_sky.add_theme_constant_override("separation", 8)
 	dv.add_child(row_sky)
@@ -1932,3 +1960,326 @@ static func render_factory(
 			ThemeFactory.style_ghost_button(b240, ThemeFactory.COL_TEAL)
 			b240.pressed.connect(func() -> void: on_action.call(FactorySim.produce_own_hardware(state, hpid, 240), "cash"))
 			hbr.add_child(b240)
+
+
+# ==============================================================================
+# 10. 自研新品发布喜报专享弹窗（含三维评分、媒体首评、规格参数与一键办发布会）
+# ==============================================================================
+static func render_product_launch(
+	box: VBoxContainer,
+	state: GameState,
+	data: DataLoader,
+	payload: Dictionary,
+	on_action: Callable,
+	on_open_panel: Callable,
+	on_continue: Callable,
+	remaining_count: int = 0
+) -> void:
+	var prod_id: int = int(payload.get("product_id", -1))
+	var prod: Dictionary = {}
+	for op in state.own_products:
+		if int(op.get("id", -1)) == prod_id:
+			prod = op
+			break
+	if prod.is_empty() and (payload.get("product", null) is Dictionary):
+		prod = payload["product"] as Dictionary
+
+	var p_name: String = String(prod.get("name", payload.get("product_name", "自研新品")))
+	var cat_id: int = int(prod.get("category_id", payload.get("category_id", 0)))
+	var cat_name: String = String(prod.get("category_name", String((data.categories_by_id.get(cat_id, {}) as Dictionary).get("name", "自研科技"))))
+	var ver: int = int(prod.get("version", payload.get("version", 1)))
+	var score: int = int(prod.get("weighted_score", payload.get("weighted_score", 70)))
+	var early_ship: bool = bool(payload.get("early_ship", prod.get("early_ship", false)))
+	var lead_nm: String = String(prod.get("lead_name", payload.get("lead_name", "")))
+	var sell_p: int = int(prod.get("sell_price", 0))
+	var unit_c: int = int(prod.get("unit_cost", 0))
+	var margin_p: int = maxi(0, sell_p - unit_c)
+	var stock_n: int = int(prod.get("stock", 0))
+	var bug_risk: int = int(prod.get("bug_risk", 0))
+	var focus_trait: String = String(prod.get("focus_trait", ""))
+	var wave_m: int = int(prod.get("upgrade_wave_months", 0))
+	var wave_pct: int = int(round(float(prod.get("upgrade_wave_boost", 0.0)) * 100.0))
+	var media_rating: String = String(prod.get("media_rating", "行业首测推荐"))
+	var media_review: String = String(prod.get("media_review", "研发团队攻克关键瓶颈，顺利推向中关村市场！"))
+	var retired_names: Array = payload.get("retired_old_names", [])
+
+	var tier_label: String = "S 级殿堂神作" if score >= 88 else ("A 级口碑力作" if score >= 78 else ("B 级实用良品" if score >= 65 else "C 级尝鲜初版"))
+	var score_bg: Color = ThemeFactory.COL_AMBER_HOVER if score >= 88 else (ThemeFactory.COL_GREEN_DARK if score >= 78 else (ThemeFactory.COL_PRIMARY if score >= 65 else ThemeFactory.COL_MUTED))
+
+	var hero: PanelContainer = PanelContainer.new()
+	hero.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER, 14, 2, 16, 12, 4))
+	box.add_child(hero)
+	var hh: HBoxContainer = HBoxContainer.new()
+	hh.add_theme_constant_override("separation", 14)
+	hero.add_child(hh)
+
+	var thumb_w: Control = UiWidgets.make_product_thumb(cat_id, 66, ThemeFactory.COL_SURFACE)
+	thumb_w.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hh.add_child(thumb_w)
+
+	var tv: VBoxContainer = VBoxContainer.new()
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.add_theme_constant_override("separation", 5)
+	hh.add_child(tv)
+
+	var badges: HFlowContainer = HFlowContainer.new()
+	badges.add_theme_constant_override("h_separation", 6)
+	badges.add_theme_constant_override("v_separation", 4)
+	tv.add_child(badges)
+	badges.add_child(UiWidgets.make_badge("%s · 正式上市" % state.date_string(), ThemeFactory.COL_PRIMARY, Color.WHITE))
+	badges.add_child(UiWidgets.make_badge("%s · V%d" % [cat_name, ver], ThemeFactory.COL_SURFACE, ThemeFactory.COL_TEXT))
+	if early_ship:
+		badges.add_child(UiWidgets.make_badge("RC 抢先发售", ThemeFactory.COL_AMBER_HOVER, Color.WHITE))
+	if not lead_nm.is_empty():
+		badges.add_child(UiWidgets.make_badge("主程 %s" % lead_nm, ThemeFactory.COL_PURPLE_SOFT, ThemeFactory.COL_PURPLE))
+	if not focus_trait.is_empty():
+		badges.add_child(UiWidgets.make_badge(focus_trait, ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
+	if wave_m > 0 and wave_pct > 0:
+		badges.add_child(UiWidgets.make_badge("V%d 换机潮 %d月+%d%%" % [ver, wave_m, wave_pct], ThemeFactory.COL_AMBER_HOVER, Color.WHITE))
+	badges.add_child(UiWidgets.make_badge("行业声望 +%d" % (3 if early_ship else 5), ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
+
+	var title_l: Label = UiWidgets.make_label("【%s】" % p_name, 20, ThemeFactory.COL_TEXT, true)
+	title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tv.add_child(title_l)
+	var sub_l: Label = UiWidgets.make_label("%s · 已自动铺货至中关村卖场开启零售，可直接定价、补货或举办新品发布会引爆热度。" % tier_label, 12, ThemeFactory.COL_TEXT_SUB)
+	sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tv.add_child(sub_l)
+
+	var sc_box: PanelContainer = PanelContainer.new()
+	sc_box.custom_minimum_size = Vector2(88, 82)
+	sc_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sc_box.add_theme_stylebox_override("panel", ThemeFactory.make_box(score_bg, Color.WHITE, 14, 2, 8, 6, 4))
+	hh.add_child(sc_box)
+	var sc_v: VBoxContainer = VBoxContainer.new()
+	sc_v.alignment = BoxContainer.ALIGNMENT_CENTER
+	sc_v.add_theme_constant_override("separation", 0)
+	sc_box.add_child(sc_v)
+	var sc_num: Label = UiWidgets.make_label("%d" % score, 30, Color.WHITE, true)
+	sc_num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sc_v.add_child(sc_num)
+	var sc_cap: Label = UiWidgets.make_label("三维加权分", 10, Color(1, 1, 1, 0.90), true)
+	sc_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sc_v.add_child(sc_cap)
+
+	# 三维性能分拆条
+	var dim_names: Array = prod.get("dim_names", [])
+	var dim_scores: Array = prod.get("dim_scores", [])
+	if not dim_scores.is_empty():
+		var dim_row: HBoxContainer = HBoxContainer.new()
+		dim_row.add_theme_constant_override("separation", 10)
+		box.add_child(dim_row)
+		for di in range(mini(3, dim_scores.size())):
+			var dn: String = String(dim_names[di]) if di < dim_names.size() else "核心指标 %d" % (di + 1)
+			var ds: int = int(dim_scores[di])
+			var d_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_CARD_BORDER, ThemeFactory.COL_SURFACE)
+			d_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			dim_row.add_child(d_card)
+			var dv_b: VBoxContainer = VBoxContainer.new()
+			dv_b.add_theme_constant_override("separation", 4)
+			d_card.add_child(dv_b)
+			var dh_b: HBoxContainer = HBoxContainer.new()
+			dv_b.add_child(dh_b)
+			var dnl: Label = UiWidgets.make_label(dn, 12, ThemeFactory.COL_TEXT_SUB, true)
+			dnl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			dh_b.add_child(dnl)
+			var dcol: Color = ThemeFactory.COL_AMBER_HOVER if ds >= 88 else (ThemeFactory.COL_GREEN_DARK if ds >= 75 else ThemeFactory.COL_PRIMARY)
+			dh_b.add_child(UiWidgets.make_label("%d 分" % ds, 13, dcol, true))
+			var pb: ProgressBar = ProgressBar.new()
+			pb.min_value = 0.0
+			pb.max_value = 100.0
+			pb.value = float(ds)
+			pb.show_percentage = false
+			pb.custom_minimum_size = Vector2(0, 8)
+			dv_b.add_child(pb)
+
+	# 权威媒体首批评测引语卡
+	var rev_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_SOFT)
+	box.add_child(rev_card)
+	var rv_v: VBoxContainer = VBoxContainer.new()
+	rv_v.add_theme_constant_override("separation", 4)
+	rev_card.add_child(rv_v)
+	var rv_h: HFlowContainer = HFlowContainer.new()
+	rv_h.add_theme_constant_override("h_separation", 8)
+	rv_h.add_theme_constant_override("v_separation", 4)
+	rv_v.add_child(rv_h)
+	rv_h.add_child(UiWidgets.make_badge("媒体首测", ThemeFactory.COL_PRIMARY, Color.WHITE))
+	rv_h.add_child(UiWidgets.make_label(media_rating, 13, ThemeFactory.COL_PRIMARY_HOVER, true))
+	var rv_txt: Label = UiWidgets.make_label("「%s」" % media_review, 13, ThemeFactory.COL_TEXT)
+	rv_txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rv_v.add_child(rv_txt)
+
+	# 商业上市规格 KPI
+	var krow: HBoxContainer = HBoxContainer.new()
+	krow.add_theme_constant_override("separation", 10)
+	box.add_child(krow)
+	krow.add_child(UiWidgets.make_kpi_tile("建议零售价", ThemeFactory.fmt_money(sell_p), ThemeFactory.COL_PRIMARY))
+	krow.add_child(UiWidgets.make_kpi_tile("单套成本 / 毛利", "%s / +%s" % [ThemeFactory.fmt_compact_money(unit_c), ThemeFactory.fmt_compact_money(margin_p)], ThemeFactory.COL_GREEN_DARK))
+	krow.add_child(UiWidgets.make_kpi_tile("初始铺货库存", "%d 套" % stock_n, ThemeFactory.COL_TEAL))
+	var bug_txt: String = "零隐患 · 稳定" if bug_risk <= 0 else ("%d%% · 良好" % bug_risk if bug_risk < 18 else "%d%% · 建议打补丁" % bug_risk)
+	var bug_col: Color = ThemeFactory.COL_GREEN_DARK if bug_risk < 12 else (ThemeFactory.COL_AMBER_HOVER if bug_risk < 18 else ThemeFactory.COL_RED_DARK)
+	krow.add_child(UiWidgets.make_kpi_tile("质量隐患状态", bug_txt, bug_col))
+
+	if not retired_names.is_empty():
+		var ret_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
+		box.add_child(ret_card)
+		var ret_l: Label = UiWidgets.make_label("代际换代：前代产品【%s】已按设定自动退役下架，老客口碑已传承至本作。" % "、".join(retired_names), 12, ThemeFactory.COL_TEXT_SUB)
+		ret_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ret_card.add_child(ret_l)
+
+	# 底部直达行动栏
+	var act_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GOLD, ThemeFactory.COL_SURFACE)
+	box.add_child(act_card)
+	var act_flow: HFlowContainer = HFlowContainer.new()
+	act_flow.add_theme_constant_override("h_separation", 8)
+	act_flow.add_theme_constant_override("v_separation", 8)
+	act_card.add_child(act_flow)
+
+	if not prod.is_empty():
+		var last_promo: int = int(prod.get("last_launch_promo_turn", -99))
+		if state.turn_index - last_promo >= 12:
+			var lcost: int = MarketSim.launch_event_cost(state, prod)
+			var b_evt: Button = Button.new()
+			b_evt.text = "举办新品发布会 (%s)" % ThemeFactory.fmt_compact_money(lcost)
+			b_evt.tooltip_text = "举办中关村媒体新品发布会：知名度 +30、触发 3 个月 +16%% 热销、声望 +2 并现场签下渠道意向大单"
+			b_evt.custom_minimum_size = Vector2(184, 36)
+			ThemeFactory.style_accent_button(b_evt, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER, Color.WHITE, 9)
+			UiWidgets.apply_affordability(b_evt, state.cash, lcost)
+			UiWidgets.attach_button_juice(b_evt)
+			var pid_cap: int = prod_id
+			b_evt.pressed.connect(func() -> void:
+				on_action.call(MarketSim.run_product_launch_event(state, data, pid_cap), "fanfare")
+			)
+			act_flow.add_child(b_evt)
+		else:
+			var done_b: Control = UiWidgets.make_badge("✓ 已举办新品发布会 · 热度 %d · 3月热销 +16%%" % int(round(float(prod.get("awareness", 75.0)))), ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK)
+			act_flow.add_child(done_b)
+
+	var b_mkt: Button = Button.new()
+	b_mkt.text = "前往卖场定价 / 补货 →"
+	b_mkt.custom_minimum_size = Vector2(166, 36)
+	ThemeFactory.style_ghost_button(b_mkt, ThemeFactory.COL_PRIMARY, 9)
+	b_mkt.pressed.connect(func() -> void: on_open_panel.call("market", 0))
+	act_flow.add_child(b_mkt)
+
+	if bug_risk >= 18:
+		var b_patch: Button = Button.new()
+		b_patch.text = "前往自研图鉴打补丁 →"
+		b_patch.custom_minimum_size = Vector2(166, 36)
+		ThemeFactory.style_ghost_button(b_patch, ThemeFactory.COL_RED_DARK, 9)
+		b_patch.pressed.connect(func() -> void: on_open_panel.call("research", 1))
+		act_flow.add_child(b_patch)
+
+	var b_ok: Button = Button.new()
+	b_ok.text = "查看下一条通知 (%d) →" % remaining_count if remaining_count > 0 else "知晓并继续经营"
+	b_ok.custom_minimum_size = Vector2(168, 36)
+	ThemeFactory.style_role_button(b_ok, "navy", 9)
+	UiWidgets.attach_button_juice(b_ok)
+	b_ok.pressed.connect(on_continue)
+	act_flow.add_child(b_ok)
+
+
+# ==============================================================================
+# 11. 重大经营快报与突发警报汇总弹窗（法务、间谍、人才、里程碑、峰会、系统解锁）
+# ==============================================================================
+static func render_important_notice(
+	box: VBoxContainer,
+	state: GameState,
+	payload: Dictionary,
+	on_open_panel: Callable,
+	on_goto_map: Callable,
+	on_continue: Callable,
+	remaining_count: int = 0
+) -> void:
+	var items: Array = payload.get("items", [])
+	var date_s: String = String(payload.get("date", state.date_string()))
+	var danger_cnt: int = 0
+	var gold_cnt: int = 0
+	for it0 in items:
+		var sev0: String = String((it0 as Dictionary).get("severity", "info"))
+		if sev0 == "danger":
+			danger_cnt += 1
+		elif sev0 == "gold":
+			gold_cnt += 1
+
+	var top_sub: String = "当月共有 %d 项重要经营动态（含 %d 项突发警报），可直接点右侧按钮前往处置或关闭继续。" % [items.size(), danger_cnt] if danger_cnt > 0 else "当月共有 %d 项重大经营喜讯与时代机遇，可直接点右侧按钮前往查看。" % items.size()
+	box.add_child(UiWidgets.make_section_header("%s · 重要经营快报（共 %d 项）" % [date_s, items.size()], top_sub))
+
+	for raw_it in items:
+		var it: Dictionary = raw_it as Dictionary
+		var sev: String = String(it.get("severity", "info"))
+		var border_c: Color = ThemeFactory.COL_RED if sev == "danger" else (ThemeFactory.COL_AMBER if sev == "gold" else ThemeFactory.COL_PRIMARY)
+		var bg_c: Color = ThemeFactory.COL_RED_SOFT if sev == "danger" else (ThemeFactory.COL_AMBER_SOFT if sev == "gold" else ThemeFactory.COL_PRIMARY_SOFT)
+		var badge_bg: Color = ThemeFactory.COL_RED_DARK if sev == "danger" else (ThemeFactory.COL_AMBER_HOVER if sev == "gold" else ThemeFactory.COL_PRIMARY)
+		var tag_txt: String = String(it.get("category_tag", "重要警报" if sev == "danger" else ("重大喜讯" if sev == "gold" else "时代机遇")))
+
+		var card: PanelContainer = UiWidgets.make_card(border_c, bg_c)
+		box.add_child(card)
+		var row: HBoxContainer = HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		card.add_child(row)
+
+		var lv: VBoxContainer = VBoxContainer.new()
+		lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lv.add_theme_constant_override("separation", 5)
+		row.add_child(lv)
+
+		var th: HFlowContainer = HFlowContainer.new()
+		th.add_theme_constant_override("h_separation", 8)
+		th.add_theme_constant_override("v_separation", 4)
+		lv.add_child(th)
+		th.add_child(UiWidgets.make_badge(tag_txt, badge_bg, Color.WHITE))
+		th.add_child(UiWidgets.make_label(String(it.get("title", "重要通知")), 15, ThemeFactory.COL_TEXT, true))
+
+		var body_l: Label = UiWidgets.make_label(String(it.get("text", "")), 13, ThemeFactory.COL_TEXT_SUB)
+		body_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lv.add_child(body_l)
+
+		var act_lbl: String = String(it.get("action_label", ""))
+		var act_panel: String = String(it.get("action_panel", ""))
+		var act_arg: int = int(it.get("action_arg", -1))
+		if not act_lbl.is_empty() and not act_panel.is_empty():
+			var b_go: Button = Button.new()
+			b_go.text = act_lbl
+			b_go.custom_minimum_size = Vector2(132, 34)
+			b_go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			if sev == "danger":
+				ThemeFactory.style_accent_button(b_go, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_RED, Color.WHITE, 8)
+			elif sev == "gold":
+				ThemeFactory.style_accent_button(b_go, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER, Color.WHITE, 8)
+			else:
+				ThemeFactory.style_accent_button(b_go, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER, Color.WHITE, 8)
+			UiWidgets.attach_button_juice(b_go)
+			var p_cap: String = act_panel
+			var a_cap: int = act_arg
+			b_go.pressed.connect(func() -> void:
+				if p_cap == "__map__":
+					on_goto_map.call("已切回中关村 3D 沙盘大地图，可点选新竣工地标查看。")
+				else:
+					on_open_panel.call(p_cap, a_cap)
+			)
+			row.add_child(b_go)
+
+	var foot: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE)
+	box.add_child(foot)
+	var fh: HBoxContainer = HBoxContainer.new()
+	fh.add_theme_constant_override("separation", 10)
+	foot.add_child(fh)
+
+	var b_news: Button = Button.new()
+	b_news.text = "查阅《中关村商报》完整版"
+	b_news.custom_minimum_size = Vector2(174, 36)
+	ThemeFactory.style_ghost_button(b_news, ThemeFactory.COL_PRIMARY, 9)
+	b_news.pressed.connect(func() -> void: on_open_panel.call("newspaper", 0))
+	fh.add_child(b_news)
+
+	var sp: Control = Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fh.add_child(sp)
+
+	var b_done: Button = Button.new()
+	b_done.text = "查看下一条通知 (%d) →" % remaining_count if remaining_count > 0 else "我已知晓，继续经营"
+	b_done.custom_minimum_size = Vector2(176, 36)
+	ThemeFactory.style_role_button(b_done, "navy", 9)
+	UiWidgets.attach_button_juice(b_done)
+	b_done.pressed.connect(on_continue)
+	fh.add_child(b_done)

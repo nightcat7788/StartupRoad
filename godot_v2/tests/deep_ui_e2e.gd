@@ -553,16 +553,25 @@ func _process(_delta: float) -> bool:
 		return false
 
 	if _step == 17:
-		# 8. 快捷键 Space 连续推进 3 月至 1984年04月 自动弹出首个时代号外（自主研发浪潮），点击抉择按钮！
+		# 8. 快捷键 Space 连续推进 3 月至 1984年04月：中间触发重要快报/新品发布弹窗时用 Enter 确认，1984-04 自动弹出首个时代号外
+		var saw_mid_notice: bool = false
 		for _i in range(3):
 			_send_key(KEY_SPACE)
+			var p_mid: Control = _main.get("_panels")
+			while p_mid.visible and String(p_mid.get("_current_panel")) in ["important_notice", "product_launch"]:
+				saw_mid_notice = true
+				_send_key(KEY_ENTER)
 		var st: GameState = _main.get("state")
+		_assert(saw_mid_notice, "Popup Notice: advancing months with unlocks/milestones opens important_notice/product_launch modal")
 		_assert(st.year == 1984 and st.month == 4, "Hotkey Space advances to 1984-04 (got %s)" % st.date_string())
 		_assert(bool(_main.get("_panels").visible) and not st.pending_era_event.is_empty(), "1984-04 auto-opens Era Event modal")
 		var ch_b: Button = _find_button_by_substr(_main.get("_panels"), "拍板执行")
 		_assert(ch_b != null, "Era Event modal: find choice button")
 		if ch_b != null:
 			ch_b.pressed.emit()
+		var p_after_era: Control = _main.get("_panels")
+		while p_after_era.visible and String(p_after_era.get("_current_panel")) in ["important_notice", "product_launch"]:
+			_send_key(KEY_ENTER)
 		_assert(st.pending_era_event.is_empty() and not bool(_main.get("_panels").visible), "Era Event modal: clicking choice resolves and closes modal")
 		_completed_steps += 1
 		return false
@@ -580,6 +589,8 @@ func _process(_delta: float) -> bool:
 			(save_btns[2] as Button).pressed.emit()
 		_send_key(KEY_ESCAPE)
 		_send_key(KEY_SPACE)
+		while bool(_main.get("_panels").visible) and String(_main.get("_panels").get("_current_panel")) in ["important_notice", "product_launch"]:
+			_send_key(KEY_ENTER)
 		var st_adv: GameState = _main.get("state")
 		_assert(st_adv.month == 5, "Advanced to month 5 before reload")
 		_main.call("_open_ui_panel", "saves")
@@ -725,8 +736,9 @@ func _process(_delta: float) -> bool:
 		var fs_toggle: Button = _find_button_by_substr(_main.get("_panels"), "无边框全屏")
 		var sc_btn: Button = _find_button_by_substr(_main.get("_panels"), "115%")
 		var gq_btn: Button = _find_button_by_substr(_main.get("_panels"), "流畅(核显)")
+		var pop_btn: Button = _find_button_by_substr(_main.get("_panels"), "全部重要快报")
 		var dir_btn: Button = _find_button_by_substr(_main.get("_panels"), "打开存档与日志目录")
-		_assert(bool(_main.get("_panels").visible) and fs_toggle != null and sc_btn != null and gq_btn != null and dir_btn != null, "Release Check: Settings modal opens with window mode, UI scale, 3D quality & save-dir controls")
+		_assert(bool(_main.get("_panels").visible) and fs_toggle != null and sc_btn != null and gq_btn != null and pop_btn != null and dir_btn != null, "Release Check: Settings modal opens with window mode, UI scale, 3D quality, popup mode & save-dir controls")
 		_send_key(KEY_ESCAPE)
 
 		# 引导 4 步全部完成后应显示「✓ 起步完成」反馈卡与时代事件预告
@@ -1361,9 +1373,19 @@ func _process(_delta: float) -> bool:
 			if rc_ui_b != null:
 				rc_ui_b.pressed.emit()
 			_assert(st_s3.active_projects.is_empty(), "DOS Phase2 E2E: clicking 'RC 抢先上市' ships product immediately")
-		var fam_tab_p2: Button = _find_button_by_substr(panels_s3, "自研图鉴与专利")
-		if fam_tab_p2 != null:
-			fam_tab_p2.pressed.emit()
+			_assert(bool(panels_s3.visible) and String(panels_s3.get("_current_panel")) == "product_launch", "Product Launch Modal: RC early release auto-opens product_launch celebration dialog")
+			var promo_btn_pl: Button = _find_button_by_substr(panels_s3, "举办新品发布会")
+			var mkt_btn_pl: Button = _find_button_by_substr(panels_s3, "前往卖场定价")
+			_assert(promo_btn_pl != null and mkt_btn_pl != null, "Product Launch Modal: renders launch event CTA & market jump button")
+			if promo_btn_pl != null:
+				st_s3.cash += 50000
+				promo_btn_pl.pressed.emit()
+			_assert(_find_label_by_substr(panels_s3, "已举办新品发布会") != null, "Product Launch Modal: running launch event updates dialog badge live")
+			_send_key(KEY_ENTER)
+			_assert(not bool(panels_s3.visible), "Product Launch Modal: Enter key dismisses celebration dialog cleanly")
+			if not st_s3.own_products.is_empty():
+				st_s3.own_products[0]["last_launch_promo_turn"] = -99
+		_main.call("_open_ui_panel", "research", 1)
 		var prot_lbl_e2e: String = String(OperationsSim.protection_tier_info(st_s3, st_s3.own_products[0], 1)["name"])
 		var prot_ui_b: Button = _find_button_by_substr(panels_s3, "升级%s" % prot_lbl_e2e)
 		_assert(prot_ui_b != null, "DOS Phase2 E2E: find '升级%s' anti-piracy button on own products tab" % prot_lbl_e2e)
@@ -1489,6 +1511,23 @@ func _process(_delta: float) -> bool:
 		_assert(not bool(_main.get("_diorama_mode")) and not bool(city_v_g.diorama_mode), "Maquette Style: Esc exits pure diorama view mode cleanly")
 		_main.call("_open_ui_panel", "landmark", int(st_s3.owned_sites[0]["landmark_id"]))
 		_assert(_find_label_by_substr(panels_s3, "此刻在这里") != null, "Maquette Style: landmark drawer renders live '此刻在这里' occupant inspector card")
+		_send_key(KEY_ESCAPE)
+
+		# 22. 验证重要消息弹窗排队与一键跳转闭环（时代事件关闭后自动顺接 important_notice + 直达商战法务）
+		var mock_evs: Array = [{
+			"type": "lawsuit_alert",
+			"room": "boss",
+			"title": "发现友商侵权盗版！",
+			"text": "测试竞品涉嫌抄袭核心代码，请立即前往商战法务维权！",
+		}]
+		_main.call("_enqueue_turn_notices", mock_evs)
+		_assert(bool(_main.call("_drain_notice_queue")), "Important Notice Modal: drains queued lawsuit_alert into popup dialog")
+		_assert(bool(panels_s3.visible) and String(panels_s3.get("_current_panel")) == "important_notice", "Important Notice Modal: opens important_notice panel")
+		var go_law_btn: Button = _find_button_by_substr(panels_s3, "前往商战法务")
+		_assert(go_law_btn != null, "Important Notice Modal: renders direct '前往商战法务' action CTA")
+		if go_law_btn != null:
+			go_law_btn.pressed.emit()
+		_assert(bool(panels_s3.visible) and String(panels_s3.get("_current_panel")) == "rivalry", "Important Notice Modal: clicking CTA jumps directly to rivalry panel")
 		_send_key(KEY_ESCAPE)
 		_completed_steps += 1
 		return false

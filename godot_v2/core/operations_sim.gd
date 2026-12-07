@@ -760,6 +760,11 @@ static func _launch_finished_project(
 		"title": "自研新品抢先上市！" if early_ship else "自研新品发布！",
 		"lead_name": String(launched.get("lead_name", "")),
 		"product_name": String(launched["name"]),
+		"category_id": cat_id,
+		"version": int(launched["version"]),
+		"weighted_score": int(launched["weighted_score"]),
+		"early_ship": early_ship,
+		"retired_old_names": retired_old_names.duplicate(),
 		"text": "【%s】%s正式上市！三维加权评分 %d 分（初始铺货 %d 套，零售价 ¥%d）。%s%s%s%s" % [
 			String(launched["name"]),
 			lead_txt,

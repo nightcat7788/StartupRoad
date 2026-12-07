@@ -17,6 +17,7 @@ var sfx_volume: float = 0.85
 var auto_save_enabled: bool = true
 var auto_save_interval_months: int = 1
 var auto_save_on_exit: bool = true
+var popup_notice_mode: String = "all"
 var fullscreen_enabled: bool = false
 var window_mode: String = "windowed"
 var ui_scale: float = 1.0
@@ -225,6 +226,8 @@ func load_settings(cfg_path: String = SETTINGS_PATH) -> void:
 	else:
 		auto_save_interval_months = 1
 	auto_save_on_exit = bool(cfg.get_value("gameplay", "auto_save_on_exit", true))
+	var saved_pm: String = String(cfg.get_value("gameplay", "popup_notice_mode", "all"))
+	popup_notice_mode = saved_pm if saved_pm in ["all", "launch_only"] else "all"
 	fullscreen_enabled = bool(cfg.get_value("display", "fullscreen", false))
 	var saved_wm: String = String(cfg.get_value("display", "window_mode", "borderless" if fullscreen_enabled else "windowed"))
 	window_mode = saved_wm if saved_wm in ["windowed", "borderless", "fullscreen"] else ("borderless" if fullscreen_enabled else "windowed")
@@ -249,6 +252,7 @@ func save_settings(cfg_path: String = SETTINGS_PATH) -> void:
 	cfg.set_value("gameplay", "auto_save_enabled", auto_save_enabled)
 	cfg.set_value("gameplay", "auto_save_interval_months", auto_save_interval_months)
 	cfg.set_value("gameplay", "auto_save_on_exit", auto_save_on_exit)
+	cfg.set_value("gameplay", "popup_notice_mode", popup_notice_mode)
 	cfg.set_value("display", "fullscreen", fullscreen_enabled)
 	cfg.set_value("display", "window_mode", window_mode)
 	cfg.set_value("display", "ui_scale", ui_scale)
@@ -346,6 +350,14 @@ func set_sky_mode(mode: String) -> void:
 	if not (mode in ["auto", "day", "dusk", "night"]):
 		return
 	sky_mode = mode
+	if DisplayServer.get_name() != "headless":
+		save_settings()
+
+
+func set_popup_notice_mode(mode: String) -> void:
+	if not (mode in ["all", "launch_only"]):
+		return
+	popup_notice_mode = mode
 	if DisplayServer.get_name() != "headless":
 		save_settings()
 
