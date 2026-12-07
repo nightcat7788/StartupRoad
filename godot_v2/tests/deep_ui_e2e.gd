@@ -1609,11 +1609,11 @@ func _process(_delta: float) -> bool:
 				_assert(bool(panels_s3.visible) and String(panels_s3.get("_current_panel")) == "product_launch", "Market Rival Tab: buying NPC product opens product_launch celebration dialog")
 				_send_key(KEY_ENTER)
 
-		# 24. 验证卖场智能工具栏（一键调价 + 自动补货切换）与团队低忠预警一键稳忠 UI
+		# 24. 验证卖场智能工具栏（批量应用建议价 + 自动补货切换）与团队低忠预警一键稳忠 UI
 		_main.call("_open_ui_panel", "market", 0)
-		var b_opt_ui: Button = _find_button_by_substr(panels_s3, "一键智能调价")
+		var b_opt_ui: Button = _find_button_by_substr(panels_s3, "批量应用建议价")
 		var b_auto_ui: Button = _find_button_by_substr(panels_s3, "自动补货")
-		_assert(b_opt_ui != null and b_auto_ui != null, "Market Toolbar: renders '一键智能调价' and '自动补货' controls")
+		_assert(b_opt_ui != null and b_auto_ui != null, "Market Toolbar: renders '批量应用建议价' and '自动补货' controls")
 		if b_auto_ui != null:
 			b_auto_ui.pressed.emit()
 		_assert(st_s3.auto_restock_enabled == true, "Market Toolbar: clicking '自动补货' enables auto_restock_enabled")

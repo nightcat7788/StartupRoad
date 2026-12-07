@@ -673,7 +673,7 @@ func refresh() -> void:
 		"report":
 			var rk_rep: Dictionary = RivalAiSim.company_rankings(state, data)
 			var tot_rep: int = int(rk_rep.get("total", 9))
-			_set_modal_header("总裁驾驶舱 · 财务趋势、全村 %d 强与荣誉柜" % tot_rep, "掌控月度现金流、中关村 %d 家活跃企业实时财富排名、年度科技峰会奖杯与 10 级里程碑" % tot_rep, "report")
+			_set_modal_header("总裁驾驶舱 · 财务趋势、全村 %d 强与荣誉柜" % tot_rep, "掌控月度现金流、中关村 %d 家活跃企业实时财富排名、年度科技峰会奖杯与 %d 项里程碑" % [tot_rep, data.milestones.size()], "report")
 			_render_report_panel()
 		"newspaper":
 			var act_rv_n: int = RivalAiSim.active_rivals(state).size()
@@ -1842,7 +1842,7 @@ func _render_report_panel() -> void:
 			tv_a.add_child(UiWidgets.make_label(String(tr_spec["req"]), 10, ThemeFactory.COL_MUTED))
 			th_a.add_child(UiWidgets.make_badge("12月可获奖" if tok else String(tr_spec["cur"]), ThemeFactory.COL_GREEN_SOFT if tok else ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_GREEN_DARK if tok else ThemeFactory.COL_TEXT_SUB))
 
-	# 10 级创业里程碑与名人堂快捷入口
+	# 创业里程碑成就与名人堂快捷入口
 	var ms_hdr: HBoxContainer = HBoxContainer.new()
 	_modal_body.add_child(ms_hdr)
 	var ms_t: VBoxContainer = UiWidgets.make_section_header("创业里程碑成就（已达成 %d / %d）" % [state.achieved_milestones.size(), data.milestones.size()], "每达成一项自动奖励现金与声望")

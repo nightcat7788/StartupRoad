@@ -259,6 +259,41 @@ func _init() -> void:
 	var meta: Dictionary = GameState.slot_meta(sv_path)
 	_assert(bool(meta.get("exists", false)) and String(meta.get("company_name", "")) == "中关村先锋", "Slot meta check failed")
 
+	# Legacy v2.5/v2.6.0 save migration drill (no stock_cost / month_cash_open / month_ledger / init_stock)
+	var leg_path: String = "user://test_legacy_v25_migration.json"
+	var leg_dict: Dictionary = st.to_dict()
+	leg_dict.erase("month_cash_open")
+	leg_dict.erase("month_ledger")
+	leg_dict.erase("last_expo_turn")
+	leg_dict["cash"] = 250000
+	leg_dict["agencies"] = [{
+		"pid": 0, "name": "旧档代理机", "vendor": "老厂", "category_id": 0,
+		"cost_price": 400, "wholesale_price": 520, "retail_price": 680, "sell_price": 680, "max_price": 900,
+		"stock": 25, "quality": 35, "months_left": 8, "total_sold": 10, "total_revenue": 6800,
+	}]
+	leg_dict["own_products"] = [{
+		"id": 1, "name": "旧档办公 1.0", "category_id": 0, "kind": "software", "version": 1,
+		"weighted_score": 76, "unit_cost": 200, "base_price": 800, "sell_price": 800,
+		"stock": 30, "age_months": 3, "total_sold": 20, "total_revenue": 16000,
+	}]
+	var lf: FileAccess = FileAccess.open(leg_path, FileAccess.WRITE)
+	_assert(lf != null, "Legacy Migration: open legacy json file for write")
+	if lf != null:
+		lf.store_string(JSON.stringify(leg_dict, "\t"))
+		lf.close()
+	var st_leg: GameState = GameState.load_from_file(leg_path)
+	_assert(st_leg != null and st_leg.month_cash_open == 250000 and st_leg.total_inventory_cost() == (25 * 400 + 30 * 200),
+		"Legacy Migration: restores opening cash & falls back inventory cost accurately (%d)" % (st_leg.total_inventory_cost() if st_leg != null else -1))
+	for _lm_i in range(3):
+		if not st_leg.pending_era_event.is_empty():
+			ProgressionSim.apply_era_choice(st_leg, 0)
+		if not st_leg.pending_npc_event.is_empty():
+			NpcEventSim.apply_npc_choice(st_leg, 0)
+		TurnEngine.advance_month(st_leg, data)
+	_assert(st_leg.last_month_summary.has("gross_profit") and st_leg.last_month_summary.has("month_cash_delta") and st_leg.last_month_summary.has("inventory_cost_end"),
+		"Legacy Migration: advancing 3 months emits complete unified ledger fields")
+	_assert(st_leg.save_to_file(leg_path) and GameState.load_from_file(leg_path) != null, "Legacy Migration: re-saving migrated state roundtrips cleanly")
+
 	# 1c. Stage 1 Targeted Fix Assertions:
 	# (a) StockSim.buy_stock includes buy fee in avg_cost so immediate buy+sell realized profit reflects both fees
 	var st_fee: GameState = TurnEngine.create_new_game(data, "heir", "手续费均价校验", 202605)
@@ -343,10 +378,10 @@ func _init() -> void:
 		var sim_st: GameState = _run_43_year_route(data, String(rt["id"]), int(rt["seed"]))
 		var ev_final: Dictionary = ProgressionSim.evaluate_final_score(sim_st, data)
 		var total_own_p: int = maxi(sim_st.own_products.size(), sim_st.total_own_products_launched)
-		print("[43Y Route: %s] End=%s Completed43Y=%s Bankrupt=%s Cash=%s NetWorth=%s OwnProd=%d(Live=%d) IPO=%s Milestones=%d/10 Grade=%s" % [
+		print("[43Y Route: %s] End=%s Completed43Y=%s Bankrupt=%s Cash=%s NetWorth=%s OwnProd=%d(Live=%d) IPO=%s Milestones=%d/%d Grade=%s" % [
 			String(rt["name"]), sim_st.date_string(), str(sim_st.completed_43_years), str(sim_st.bankrupt),
 			ThemeFactory.fmt_compact_money(sim_st.cash), ThemeFactory.fmt_compact_money(sim_st.net_worth(data)),
-			total_own_p, sim_st.own_products.size(), str(sim_st.ipo_completed), sim_st.achieved_milestones.size(), String(ev_final["grade"])
+			total_own_p, sim_st.own_products.size(), str(sim_st.ipo_completed), sim_st.achieved_milestones.size(), data.milestones.size(), String(ev_final["grade"])
 		])
 		_assert(not sim_st.bankrupt, "Route %s went bankrupt!" % String(rt["name"]))
 		_assert(sim_st.completed_43_years, "Route %s did not complete 43 years!" % String(rt["name"]))

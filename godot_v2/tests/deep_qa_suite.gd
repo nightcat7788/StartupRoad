@@ -18,6 +18,11 @@ func _init() -> void:
 	print("=== ZGC V2 Deep QA: Adversarial, Boundary, Exploit, Save & 5-Protag Monte Carlo Suite ===")
 	var data: DataLoader = DataLoader.load_all("res://data")
 
+	if "--price-probe" in OS.get_cmdline_user_args():
+		_run_price_probe(data)
+		quit(1 if _failed else 0)
+		return
+
 	_test_exploit_and_boundary_guards(data)
 	_test_era_events_and_modern_unlocks(data)
 	_test_save_integrity_and_corruption(data)
@@ -30,6 +35,46 @@ func _init() -> void:
 	print("DEEP_QA_RESULTS: passed=%d failed=%d" % [_passed, _failed])
 	print("[SUITE_COMPLETE]")
 	quit(0 if _failed == 0 else 1)
+
+
+# Optional paired one-month sensitivity sweep. Only price varies within each shelf.
+func _run_price_probe(data: DataLoader) -> void:
+	for agency in [true, false]:
+		var base := TurnEngine.create_new_game(data, "speculator", "价格对照", 2026)
+		base.agencies.clear()
+		base.own_products.clear()
+		var unit_cost := 650 if agency else 200
+		var prod := {"name": "样品", "category_id": 0, "stock": 500, "sell_price": 900}
+		if agency:
+			prod.merge({"pid": 58, "retail_price": 1000, "cost_price": unit_cost, "max_price": 1500})
+			base.agencies.append(prod)
+		else:
+			prod.merge({"id": 1, "base_price": 1000, "unit_cost": unit_cost, "kind": "software"})
+			base.own_products.append(prod)
+		var calibrated := MarketSim.optimize_all_prices(base)
+		_assert(bool(calibrated["ok"]), "Price probe: calibration applied")
+		var target := int(prod["sell_price"])
+		var snapshot := base.to_dict()
+		var target_profit := 0
+		var best_profit := -1
+		var best_price := 0
+		for price in range(900, 1501, 10):
+			var total := 0
+			for sample in range(16):
+				var st := GameState.from_dict(snapshot.duplicate(true))
+				var shelf: Array = st.agencies if agency else st.own_products
+				shelf[0]["sell_price"] = price
+				var rng := RandomNumberGenerator.new()
+				rng.seed = 1000 + sample
+				var result := MarketSim.settle_monthly_market(st, data, rng, [])
+				total += int(result["revenue"]) - int(result["units"]) * unit_cost
+			if price == target:
+				target_profit = total
+			if total > best_profit:
+				best_profit = total
+				best_price = price
+		_assert(target_profit > 0, "Price probe: target is on the grid and generates gross profit")
+		print("[PriceProbe] agency=%s target=%d mean_gp=%.2f best=%d mean_gp=%.2f" % [agency, target, target_profit / 16.0, best_price, best_profit / 16.0])
 
 
 func _test_exploit_and_boundary_guards(data: DataLoader) -> void:
@@ -826,13 +871,13 @@ func _test_all_five_protagonists_43y_and_monte_carlo(data: DataLoader) -> void:
 		var pid: String = String(p["id"])
 		var st: GameState = _run_ai_43y(data, pid, 2000 + pid.hash() % 1000, "balanced")
 		var eval: Dictionary = ProgressionSim.evaluate_final_score(st, data)
-		print("[5-Protag 43Y: %-10s] End=%s Bankrupt=%s NW=%s IPO=%s Own=%d MS=%d/10 Grade=%s" % [
+		print("[5-Protag 43Y: %-10s] End=%s Bankrupt=%s NW=%s IPO=%s Own=%d MS=%d/%d Grade=%s" % [
 			pid, st.date_string(), str(st.bankrupt), ThemeFactory.fmt_compact_money(int(eval["net_worth"])),
-			str(st.ipo_completed), st.own_products.size(), st.achieved_milestones.size(), String(eval["grade"])
+			str(st.ipo_completed), st.own_products.size(), st.achieved_milestones.size(), data.milestones.size(), String(eval["grade"])
 		])
 		_assert(st.completed_43_years and not st.bankrupt, "5-Protag 43Y (%s): completes 43 years cleanly without bankruptcy" % pid)
 		_assert(st.ipo_completed, "5-Protag 43Y (%s): achieves IPO" % pid)
-		_assert(st.achieved_milestones.size() >= 8, "5-Protag 43Y (%s): unlocks >= 8/10 milestones" % pid)
+		_assert(st.achieved_milestones.size() >= 8, "5-Protag 43Y (%s): unlocks >= 8/%d milestones" % [pid, data.milestones.size()])
 		_assert(st.history.size() <= 120, "5-Protag 43Y (%s): history capped <= 120 (no memory leak)" % pid)
 		for s in st.stocks:
 			_assert(float(s["price"]) >= 4.0 and not is_nan(float(s["price"])), "Stock price invariant holds at 2026 (%s)" % String(s["code"]))

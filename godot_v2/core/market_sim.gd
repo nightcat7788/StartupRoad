@@ -602,7 +602,7 @@ static func execute_bulk_restock(state: GameState) -> Dictionary:
 
 
 static func optimize_all_prices(state: GameState) -> Dictionary:
-	# 一键智能调价：将全部常规在售商品校准至「高毛利且不触碰 >1.10 滞销悬崖」的黄金甜点价（约公允价 103%）
+	# 给批量上架提供定价起点，不求解单品的最大毛利。
 	var changed: int = 0
 	for op in state.own_products:
 		if int(op.get("flash_sale_months", 0)) > 0:
@@ -626,8 +626,8 @@ static func optimize_all_prices(state: GameState) -> Dictionary:
 			ag["sell_price"] = target_a
 			changed += 1
 	if changed <= 0:
-		return {"ok": false, "msg": "当前所有在售商品均已处于黄金定价区间，无需调价！"}
-	return {"ok": true, "msg": "一键智能调价完成：已将 %d 款在售商品校准至最优高毛利甜点价！" % changed, "changed": changed}
+		return {"ok": false, "msg": "没有需要校准建议价的常规在售商品。"}
+	return {"ok": true, "msg": "已为 %d 款在售商品应用建议价，仍可逐款手动调整。" % changed, "changed": changed}
 
 
 static func fulfill_all_ready_orders(state: GameState) -> Dictionary:

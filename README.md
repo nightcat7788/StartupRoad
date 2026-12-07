@@ -32,7 +32,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1
 python tools/validate_data.py
 ```
 
-一键运行全部 8 套自动化测试（自动探测 Godot 4.3，内置超时防挂死、完成哨兵 `[SUITE_COMPLETE]`、脚本报错与 ObjectDB 泄漏强校验，共 1,342 项断言 + 全量着色器编译）：
+一键运行全部 8 套自动化测试（自动探测 Godot 4.3，内置超时防挂死、完成哨兵 `[SUITE_COMPLETE]`、脚本报错与 ObjectDB 泄漏强校验，6 套计数测试共 1,446 项断言，另有 UI 冒烟与着色器编译 2 套独立检查，不计入断言数）：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\run_all_tests.ps1
@@ -41,22 +41,22 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\run_all_tests.ps1
 单独运行单项套件：
 
 ```powershell
-# 1. 单元测试与 43 年多路线平衡（64 项）
+# 1. 单元测试、统一月账、旧存档迁移与 43 年多路线平衡（84 项）
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/run_tests.gd
 
-# 2. 深度对抗、边界、原子自动存档与 5 主角蒙特卡洛（497 项）
+# 2. 深度对抗、边界、原子自动存档与 5 主角蒙特卡洛（536 项）
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/deep_qa_suite.gd
 
 # 3. UI 生命周期冒烟测试
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/ui_smoke_test.gd
 
-# 4. 深度 GUI 端到端交互与弹窗溢出守卫测试（268 项）
+# 4. 深度 GUI 端到端交互与弹窗溢出守卫测试（310 项）
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/deep_ui_e2e.gd
 
 # 5. 四时代程序化音频与交叉淡入测试（149 项）
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/audio_suite.gd
 
-# 6. 动画、昼夜静态层不变式、开场画卷与跨局档案/成就测试（42 项）
+# 6. 动画、昼夜静态层不变式、开场画卷与跨局档案/成就测试（45 项）
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/stage2_anim_test.gd
 
 # 7. 商业模拟深化与 DOS 自研/销售体系回归测试（322 项）

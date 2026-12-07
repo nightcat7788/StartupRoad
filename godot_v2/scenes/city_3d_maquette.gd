@@ -139,6 +139,7 @@ var _bm_lit: ShaderMaterial = null
 var _canopy_mesh: ArrayMesh = null
 var _mat_foliage_vc: StandardMaterial3D = null
 var _shadow_fit_far: float = -1.0
+var _mat_poster: StandardMaterial3D = null
 
 # 相机轨道状态（支持平滑阻尼与预设镜头）
 var cam_target: Vector3 = Vector3(0.0, 20.0, -14.0)
@@ -355,6 +356,7 @@ func step_simulation(delta: float, anim_time: float, night_intensity: float, day
 	_apply_camera_immediate()
 
 	apply_atmosphere(night_intensity, day_phase)
+	_apply_atmosphere_era()
 	_step_vehicles(delta)
 	_step_pedestrians(delta)
 	_step_fountain_and_airship(anim_time, night_intensity)
@@ -1584,6 +1586,8 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 		_bm_lit.set_shader_parameter("u_glow", night_glow)
 	if _bm_glass != null:
 		_bm_glass.emission_energy_multiplier = 0.55 * night_glow
+	if _mat_poster != null:
+		_mat_poster.emission_energy_multiplier = 0.32 * night_glow
 	_mat_led_cyan.emission_energy_multiplier = 0.82 * night_glow
 	_mat_led_gold.emission_energy_multiplier = 0.94 * night_glow
 	_mat_hq_gold.emission_energy_multiplier = 0.42 * night_glow
@@ -2323,6 +2327,11 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 
 	var top_h: float = 20.0
 	var is_golden_twin: bool = is_hq or lid == 1 or lid == 4
+	# 年代风格分档：1984-1991 砖混/面砖办公楼 → 1992-1997 石材退台楼 → 1998 起玻璃幕墙塔
+	var era_y: int = _era_year()
+	var glass_era: bool = era_y >= 1998
+	var early_era: bool = era_y < 1992
+	var modern_tower: bool = is_golden_twin or zt == "rd_office" or role == "lab"
 
 	if lid == 0:
 		# ======================================================================
@@ -2370,7 +2379,7 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 		scr_mi.mesh = scr_q
 		scr_mi.position = Vector3(screen_x + screen_dir_x * 0.36, mall_base + 8.6, 0.0)
 		scr_mi.rotation.y = (-PI * 0.5) if screen_dir_x < 0.0 else (PI * 0.5)
-		scr_mi.material_override = _mat_mall_screen
+		scr_mi.material_override = _mat_mall_screen if _era_year() >= 2003 else _make_poster_material()
 		scr_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root_n.add_child(scr_mi)
 		_tbs(root_n, Vector3(1.05, 0.36, 25.8), Vector3(screen_x, mall_base + 13.25, 0.0), _mat_trim_bronze, false)
@@ -2386,7 +2395,34 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 			_add_roof_sign(root_n, sign_name, Vector3(0.0, top_h + 2.6, 0.0), is_owned, not rival_name.is_empty())
 		_scatter_lot_trees(root_n, [Vector3(21.0, 0.72, 24.0), Vector3(-21.0, 0.72, 24.0), Vector3(21.0, 0.72, -24.0)])
 
-	elif is_golden_twin:
+	elif modern_tower and early_era:
+		# ======================================================================
+		# 1984-1991 砖混/白面砖办公楼（尚无玻璃幕墙摩天楼）：石材勒脚 + 底层商铺 + 真 3D 窗 + 屋顶水箱机房
+		# ======================================================================
+		var e_fl: int = int(lm.get("floors", 8))
+		if is_hq:
+			e_fl += (state.office_tier - 1) * 3
+		var e_h: float = clampf(float(e_fl) * 3.0, 18.0, 56.0)
+		var e_w: float = 32.0 if e_fl <= 12 else 26.0
+		var e_d: float = 30.0 if e_fl <= 12 else 24.0
+		var e_brick: bool = (lid % 2 == 1)
+		var e_mat: Material = _mat_mall_brick if e_brick else _mat_civic_cream
+		_tbs(root_n, Vector3(e_w + 2.6, 1.0, e_d + 2.6), Vector3(0.0, 1.2, -1.0), _mat_trim_light, true)
+		var e_ctr: Vector3 = Vector3(0.0, 1.7 + e_h * 0.5, -1.0)
+		_add_box(root_n, Vector3(e_w, e_h, e_d), e_ctr, e_mat)
+		_add_facade_windows(root_n, e_w, e_h, e_d, e_ctr, lid * 29 + 17, {"style": ("brick" if e_brick else "plaster"), "fl_h": 3.0, "skip_bottom": 3.6, "skip_top": 0.8, "pitch": 3.2, "lit_pct": 34})
+		_tbs(root_n, Vector3(e_w + 0.6, 0.46, e_d + 0.6), Vector3(0.0, 1.7 + 3.5, -1.0), _mat_trim_light, true)
+		_add_shopfront_podium(root_n, e_w, e_d, 0.72, lid)
+		_add_entrance_canopy(root_n, e_w, e_d - 2.0, 0.72, 1.0, _mat_roof_warm, _mat_trim_light)
+		var e_roof: float = 1.7 + e_h
+		var e_crown: Material = _mat_hq_gold if is_owned else (_mat_rival_red if not rival_name.is_empty() else _mat_roof_warm)
+		_add_parapet_roof(root_n, e_w, e_d, e_roof, Vector2(0.0, -1.0), e_crown, _mat_concrete, "service")
+		top_h = e_roof + 4.0
+		if not dimmed:
+			_add_roof_sign(root_n, sign_name, Vector3(0.0, top_h + 2.4, -1.0), is_owned, not rival_name.is_empty())
+		_scatter_lot_trees(root_n, [Vector3(-20.0, 0.72, 23.0), Vector3(20.0, 0.72, 23.0), Vector3(20.0, 0.72, -23.0)])
+
+	elif is_golden_twin and glass_era:
 		# ======================================================================
 		# 城市天际线主角：织网香槟金双子摩天大厦（海淀创业小楼/我方总部 & 昆仑实业大厦）
 		# 复刻参考图左上高耸修长双子金塔：紧致 1 层柱廊商铺基座 + 修长塔身 + 72% 单次干脆退台 + 34 条超密抗锯齿织网金肋 + 顶层两层暖光会客厅窗
@@ -2446,7 +2482,7 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 			_add_roof_sign(root_n, sign_name, Vector3(0.0, roof_yg + (11.2 if is_hq else 5.8), -1.5), is_owned, not rival_name.is_empty())
 		_scatter_lot_trees(root_n, [Vector3(-20.0, 0.72, 23.0), Vector3(20.0, 0.72, 23.0), Vector3(-20.0, 0.72, -23.0), Vector3(20.0, 0.72, -23.0)])
 
-	elif zt == "rd_office" or role == "lab":
+	elif (zt == "rd_office" or role == "lab") and glass_era:
 		# ======================================================================
 		# 科研蓝塔（彻底打破 3 座复制粘贴！仅 lid==3 燕园智研大厦配唯一青碧医疗/实验翼楼，lid==9 为高低交错双子蓝玻斜冠塔）
 		# ======================================================================
@@ -2531,7 +2567,7 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 			if not dimmed:
 				_add_roof_sign(root_n, sign_name, Vector3(sh1_ctr.x, sh1_roof + 12.0, sh1_ctr.z), is_owned, not rival_name.is_empty())
 
-		_scatter_lot_trees(root_n, [Vector3(19.5, 0.72, -21.0), Vector3(-19.5, 0.72, 21.0), Vector3(0.0, 0.72, 25.0)])
+		_scatter_lot_trees(root_n, [Vector3(19.5, 0.72, -21.0), Vector3(-19.5, 0.72, 21.0), Vector3(19.5, 0.72, 21.0)])
 
 	elif lid == 12:
 		# ======================================================================
@@ -3021,57 +3057,9 @@ func _build_civic_plaza_lot(center: Vector3) -> void:
 	_tbs(root_n, Vector3(1.8, 3.6, 1.8), mon_pos + Vector3(0.0, 15.6, 0.0), _mat_sign_panel, true)
 	_sph(root_n, 1.5, mon_pos + Vector3(0.0, 18.4, 0.0), _mat_hq_gold)
 
-	# 2. 广场东北部旋转彩色发光摩天轮（双 A 字支架 + 16 段双圆环 + 12 辐射辐条 + 12 座 6 色发光座舱）
-	var fw_base: Node3D = Node3D.new()
-	fw_base.position = Vector3(10.5, 1.0, -9.5)
-	fw_base.rotation.y = -0.35
-	root_n.add_child(fw_base)
-	var fw_h: float = 19.2
-	for leg_z in [-2.6, 2.6]:
-		var l1: MeshInstance3D = _add_trim_box(fw_base, Vector3(0.72, 20.8, 0.72), Vector3(-4.2, fw_h * 0.48, leg_z), _mat_dark_iron, true)
-		l1.rotation.z = -0.22
-		var l2: MeshInstance3D = _add_trim_box(fw_base, Vector3(0.72, 20.8, 0.72), Vector3(4.2, fw_h * 0.48, leg_z), _mat_dark_iron, true)
-		l2.rotation.z = 0.22
-	_tbs(fw_base, Vector3(13.0, 0.85, 7.6), Vector3(0.0, 0.42, 0.0), _mat_concrete, false)
-	_add_trim_cyl(fw_base, 1.35, 6.2, Vector3(0.0, fw_h, 0.0), _mat_trim_light, false)
-	var axle_fix: MeshInstance3D = fw_base.get_child(fw_base.get_child_count() - 1) as MeshInstance3D
-	axle_fix.rotation.x = PI * 0.5
-
-	_ferris_rotor = Node3D.new()
-	_ferris_rotor.set_meta("no_batch", true)
-	_ferris_rotor.position = Vector3(0.0, fw_h, 0.0)
-	fw_base.add_child(_ferris_rotor)
-	var wheel_r: float = 13.8
-	var inner_r: float = 10.6
-	# 36 段顺滑双圈精钢桁架轮缘 + 18 根细钢索辐条（放大近看呈现细腻正圆，彻底告别多边形折角）
-	var outer_seg_len: float = TAU * wheel_r / 36.0 + 0.12
-	var inner_seg_len: float = TAU * inner_r / 36.0 + 0.10
-	for seg in range(36):
-		var a0: float = float(seg) * TAU / 36.0
-		for rz_w in [-1.5, 1.5]:
-			var rm_o: MeshInstance3D = _add_trim_box(_ferris_rotor, Vector3(outer_seg_len, 0.24, 0.24), Vector3(cos(a0) * wheel_r, sin(a0) * wheel_r, rz_w), _ferris_chaser_mat, false)
-			rm_o.rotation.z = a0 + PI * 0.5
-			var rm_i: MeshInstance3D = _add_trim_box(_ferris_rotor, Vector3(inner_seg_len, 0.18, 0.18), Vector3(cos(a0) * inner_r, sin(a0) * inner_r, rz_w), _mat_metal_bright, false)
-			rm_i.rotation.z = a0 + PI * 0.5
-		if seg % 3 == 0:
-			_sph(_ferris_rotor, 0.28, Vector3(cos(a0) * wheel_r, sin(a0) * wheel_r, 1.62), _mat_string_bulb)
-			_sph(_ferris_rotor, 0.28, Vector3(cos(a0) * wheel_r, sin(a0) * wheel_r, -1.62), _mat_string_bulb)
-	for sp_k in range(9):
-		var ang_sp: float = float(sp_k) * PI / 9.0
-		var sp_m: MeshInstance3D = _add_trim_box(_ferris_rotor, Vector3(0.14, wheel_r * 2.0, 0.14), Vector3.ZERO, _mat_metal_bright, false)
-		sp_m.rotation.z = ang_sp
-	# 12 座随重力始终垂直悬吊的观光座舱（含吊臂、顶盖、全景发光玻璃窗带与彩色舱底）
-	for sp_i in range(12):
-		var ang_s: float = float(sp_i) * TAU / 12.0
-		var cab_mat: StandardMaterial3D = _mat_ferris_cabins[sp_i % maxi(1, _mat_ferris_cabins.size())]
-		var cab_root: Node3D = Node3D.new()
-		cab_root.position = Vector3(cos(ang_s) * wheel_r, sin(ang_s) * wheel_r, 0.0)
-		_ferris_rotor.add_child(cab_root)
-		_tbs(cab_root, Vector3(0.20, 1.15, 0.20), Vector3(0.0, -0.45, 0.0), _mat_dark_iron, false)
-		_tbs(cab_root, Vector3(2.25, 0.28, 2.65), Vector3(0.0, -1.05, 0.0), cab_mat, false)
-		_tbs(cab_root, Vector3(2.05, 0.96, 2.45), Vector3(0.0, -1.66, 0.0), _mat_lobby_glow, false)
-		_tbs(cab_root, Vector3(2.20, 0.92, 2.60), Vector3(0.0, -2.55, 0.0), cab_mat, true)
-		_ferris_cabins.append(cab_root)
+	# 2. 广场东北部旋转彩色发光摩天轮（2002 年起建成，此前为开阔广场）
+	if _era_year() >= 2002:
+		_build_ferris_wheel(root_n)
 
 	# 3. 广场南侧夜市文创摊位 + 头顶暖金串灯（复刻参考图广场夜市灯串）
 	for bi in range(3):
@@ -3094,7 +3082,7 @@ func _build_civic_plaza_lot(center: Vector3) -> void:
 		"kind": "landmark_public",
 		"id": -2,
 		"title": "科创纪念广场",
-		"sub": "科创纪念碑 · 摩天轮 · 夜市",
+		"sub": "科创纪念碑 · 摩天轮 · 夜市" if _era_year() >= 2002 else "科创纪念碑 · 夜市",
 		"world_pos": center + Vector3(-11.0, 14.5, -8.0),
 		"mid_pos": center + Vector3(-11.0, 8.0, -8.0),
 		"priority": 1,
@@ -3492,6 +3480,9 @@ func _add_trim_cyl(parent: Node3D, radius: float, height: float, pos: Vector3, m
 
 
 func _add_parapet_roof(parent: Node3D, w: float, d: float, top_y: float, pos_xz: Vector2, wall_mat: Material, deck_mat: Material, roof_kind: String = "service") -> void:
+	# 停机坪 2000 年起才出现在写字楼顶
+	if roof_kind == "helipad" and _era_year() < 2000:
+		roof_kind = "service"
 	# 外挑檐口挑板 + 凹陷屋顶防水层 + 四周 3D 女儿墙与压顶盖板（精修屋顶建筑细部）
 	var pw: float = 0.88
 	var ph: float = 1.25
@@ -3569,8 +3560,8 @@ func _add_parapet_roof(parent: Node3D, w: float, d: float, top_y: float, pos_xz:
 				var wz_t: float = pos_xz.y + d * 0.22
 				_cyl(parent, 1.05, 1.95, Vector3(wx_t, top_y + 1.42, wz_t), _mat_metal_bright, true)
 				_cyl(parent, 1.12, 0.22, Vector3(wx_t, top_y + 0.42, wz_t), _mat_dark_iron, false)
-		# 倾斜光伏电池板阵列（带金属支撑架）+ 侧向木/金属遮挡百叶屏
-		if w >= 16.0:
+		# 倾斜光伏电池板阵列（2008 年起普及）（带金属支撑架）+ 侧向木/金属遮挡百叶屏
+		if w >= 16.0 and _era_year() >= 2008:
 			var sol_w: float = clampf(w * 0.30, 4.8, 10.5)
 			var sol_x: float = pos_xz.x + w * 0.12
 			var sol_z: float = pos_xz.y + d * 0.22
@@ -3699,19 +3690,19 @@ func _add_crown_office_windows(parent: Node3D, w: float, h: float, d: float, ctr
 		if wy < ctr.y - h * 0.35:
 			continue
 		for sz in [-1.0, 1.0]:
-			var fz: float = ctr.z + sz * (d * 0.5 + 0.48)
+			var fz: float = ctr.z + sz * (d * 0.5 + 0.08)
 			for ci in range(5):
 				var h_v: int = absi((seed_v * 29 + ri * 17 + ci * 13 + (5 if sz > 0.0 else 2)) % 100)
 				if h_v < 34:
 					var wx: float = ctr.x + ((float(ci) + 0.5) / 5.0 - 0.5) * (w - 4.2)
-					_tbs(parent, Vector3(2.4, 2.2, 0.14), Vector3(wx, wy, fz), _mat_win_lit_warm, false)
+					_tb(parent, Vector3(2.2, 2.0, 0.12), Vector3(wx, wy, fz), _bm_lit, Color("#FFD49C"))
 		for sx in [-1.0, 1.0]:
-			var fx: float = ctr.x + sx * (w * 0.5 + 0.48)
+			var fx: float = ctr.x + sx * (w * 0.5 + 0.08)
 			for cj in range(5):
 				var h_v2: int = absi((seed_v * 37 + ri * 19 + cj * 11 + (7 if sx > 0.0 else 3)) % 100)
 				if h_v2 < 34:
 					var wz: float = ctr.z + ((float(cj) + 0.5) / 5.0 - 0.5) * (d - 4.2)
-					_tbs(parent, Vector3(0.14, 2.2, 2.4), Vector3(fx, wy, wz), _mat_win_lit_warm, false)
+					_tb(parent, Vector3(0.12, 2.0, 2.2), Vector3(fx, wy, wz), _bm_lit, Color("#FFD49C"))
 
 
 func _add_horizontal_bands(parent: Node3D, w: float, h: float, d: float, ctr: Vector3, band_count: int, band_h: float, proj: float, mat: Material, inlay_mat: Material = null) -> void:
@@ -3936,6 +3927,47 @@ func _add_apartment_balconies(parent: Node3D, w: float, h: float, d: float, ctr:
 # 技术思路参考「千人小镇 · Thousand Town」（仪绘士 YiHuiShiBY，https://github.com/YiHuiShiBY/thousand-town，CC BY 4.0）：
 # InstancedMesh 合批、逐层外凸窗套/暗窗洞/玻璃/窗台、实例色差、多簇扰动树冠。本项目以 GDScript 重新实现，未复制原代码。
 # ==============================================================================
+func _era_year() -> int:
+	return state.year if state != null else 2026
+
+
+func _apply_atmosphere_era() -> void:
+	# 广告飞艇 2008 年起巡航
+	if _airship != null:
+		var on: bool = _era_year() >= 2008
+		if _airship.visible != on:
+			_airship.visible = on
+
+
+func _make_poster_material() -> StandardMaterial3D:
+	# 2003 年前的手绘电脑广告牌（红色眉头 + 蓝色电脑插画块 + 抽象文案条，无乱码文字）
+	if _mat_poster != null:
+		return _mat_poster
+	var img: Image = Image.create(512, 256, false, Image.FORMAT_RGBA8)
+	img.fill(Color("#E9DFC8"))
+	img.fill_rect(Rect2i(0, 0, 512, 54), Color("#B8322A"))
+	for i in range(6):
+		img.fill_rect(Rect2i(30 + i * 78, 20, 48, 14), Color("#F3E6C8"))
+	img.fill_rect(Rect2i(24, 76, 210, 150), Color("#2F5D8A"))
+	img.fill_rect(Rect2i(44, 94, 170, 98), Color("#C9DDEB"))
+	img.fill_rect(Rect2i(56, 106, 146, 74), Color("#7FA6C6"))
+	img.fill_rect(Rect2i(96, 196, 66, 14), Color("#24425F"))
+	for i in range(5):
+		img.fill_rect(Rect2i(262, 84 + i * 28, 220 - i * 22, 14), Color("#3A3530"))
+	img.fill_rect(Rect2i(262, 226, 140, 18), Color("#B8322A"))
+	img.fill_rect(Rect2i(0, 248, 512, 8), Color("#8E7C62"))
+	var tex: ImageTexture = _create_hd_texture(img, true)
+	_mat_poster = StandardMaterial3D.new()
+	_mat_poster.albedo_texture = tex
+	_mat_poster.roughness = 0.82
+	_mat_poster.emission_enabled = true
+	_mat_poster.emission_texture = tex
+	_mat_poster.emission = Color.WHITE
+	_mat_poster.emission_energy_multiplier = 0.0
+	_mat_poster.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return _mat_poster
+
+
 func _batch_begin(scope: Node3D) -> void:
 	_batch.clear()
 	_batch_scope = scope
@@ -4284,3 +4316,56 @@ func _add_sphere(parent: Node3D, radius: float, pos: Vector3, mat: Material) -> 
 	mi.material_override = mat
 	parent.add_child(mi)
 	return mi
+
+func _build_ferris_wheel(root_n: Node3D) -> void:
+	# 2. 广场东北部旋转彩色发光摩天轮（双 A 字支架 + 16 段双圆环 + 12 辐射辐条 + 12 座 6 色发光座舱）
+	var fw_base: Node3D = Node3D.new()
+	fw_base.position = Vector3(10.5, 1.0, -9.5)
+	fw_base.rotation.y = -0.35
+	root_n.add_child(fw_base)
+	var fw_h: float = 19.2
+	for leg_z in [-2.6, 2.6]:
+		var l1: MeshInstance3D = _add_trim_box(fw_base, Vector3(0.72, 20.8, 0.72), Vector3(-4.2, fw_h * 0.48, leg_z), _mat_dark_iron, true)
+		l1.rotation.z = -0.22
+		var l2: MeshInstance3D = _add_trim_box(fw_base, Vector3(0.72, 20.8, 0.72), Vector3(4.2, fw_h * 0.48, leg_z), _mat_dark_iron, true)
+		l2.rotation.z = 0.22
+	_tbs(fw_base, Vector3(13.0, 0.85, 7.6), Vector3(0.0, 0.42, 0.0), _mat_concrete, false)
+	_add_trim_cyl(fw_base, 1.35, 6.2, Vector3(0.0, fw_h, 0.0), _mat_trim_light, false)
+	var axle_fix: MeshInstance3D = fw_base.get_child(fw_base.get_child_count() - 1) as MeshInstance3D
+	axle_fix.rotation.x = PI * 0.5
+
+	_ferris_rotor = Node3D.new()
+	_ferris_rotor.set_meta("no_batch", true)
+	_ferris_rotor.position = Vector3(0.0, fw_h, 0.0)
+	fw_base.add_child(_ferris_rotor)
+	var wheel_r: float = 13.8
+	var inner_r: float = 10.6
+	# 36 段顺滑双圈精钢桁架轮缘 + 18 根细钢索辐条（放大近看呈现细腻正圆，彻底告别多边形折角）
+	var outer_seg_len: float = TAU * wheel_r / 36.0 + 0.12
+	var inner_seg_len: float = TAU * inner_r / 36.0 + 0.10
+	for seg in range(36):
+		var a0: float = float(seg) * TAU / 36.0
+		for rz_w in [-1.5, 1.5]:
+			var rm_o: MeshInstance3D = _add_trim_box(_ferris_rotor, Vector3(outer_seg_len, 0.24, 0.24), Vector3(cos(a0) * wheel_r, sin(a0) * wheel_r, rz_w), _ferris_chaser_mat, false)
+			rm_o.rotation.z = a0 + PI * 0.5
+			var rm_i: MeshInstance3D = _add_trim_box(_ferris_rotor, Vector3(inner_seg_len, 0.18, 0.18), Vector3(cos(a0) * inner_r, sin(a0) * inner_r, rz_w), _mat_metal_bright, false)
+			rm_i.rotation.z = a0 + PI * 0.5
+		if seg % 3 == 0:
+			_sph(_ferris_rotor, 0.28, Vector3(cos(a0) * wheel_r, sin(a0) * wheel_r, 1.62), _mat_string_bulb)
+			_sph(_ferris_rotor, 0.28, Vector3(cos(a0) * wheel_r, sin(a0) * wheel_r, -1.62), _mat_string_bulb)
+	for sp_k in range(9):
+		var ang_sp: float = float(sp_k) * PI / 9.0
+		var sp_m: MeshInstance3D = _add_trim_box(_ferris_rotor, Vector3(0.14, wheel_r * 2.0, 0.14), Vector3.ZERO, _mat_metal_bright, false)
+		sp_m.rotation.z = ang_sp
+	# 12 座随重力始终垂直悬吊的观光座舱（含吊臂、顶盖、全景发光玻璃窗带与彩色舱底）
+	for sp_i in range(12):
+		var ang_s: float = float(sp_i) * TAU / 12.0
+		var cab_mat: StandardMaterial3D = _mat_ferris_cabins[sp_i % maxi(1, _mat_ferris_cabins.size())]
+		var cab_root: Node3D = Node3D.new()
+		cab_root.position = Vector3(cos(ang_s) * wheel_r, sin(ang_s) * wheel_r, 0.0)
+		_ferris_rotor.add_child(cab_root)
+		_tbs(cab_root, Vector3(0.20, 1.15, 0.20), Vector3(0.0, -0.45, 0.0), _mat_dark_iron, false)
+		_tbs(cab_root, Vector3(2.25, 0.28, 2.65), Vector3(0.0, -1.05, 0.0), cab_mat, false)
+		_tbs(cab_root, Vector3(2.05, 0.96, 2.45), Vector3(0.0, -1.66, 0.0), _mat_lobby_glow, false)
+		_tbs(cab_root, Vector3(2.20, 0.92, 2.60), Vector3(0.0, -2.55, 0.0), cab_mat, true)
+		_ferris_cabins.append(cab_root)

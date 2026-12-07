@@ -187,9 +187,9 @@ static func _render_my_shelf(
 		ThemeFactory.style_ghost_button(b_bulk, ThemeFactory.COL_MUTED, 8)
 	bflow.add_child(b_bulk)
 	var b_opt_p: Button = Button.new()
-	b_opt_p.text = "一键智能调价"
+	b_opt_p.text = "批量应用建议价"
 	b_opt_p.custom_minimum_size = Vector2(114, 28)
-	b_opt_p.tooltip_text = "自动将全部常规在售商品校准至高毛利甜点价（公允价 ~103%），兼顾单台利润与畅销流速"
+	b_opt_p.tooltip_text = "以参考价为基准：代理约 103%，自研约 104%。小幅价差不调整；跳过促销中的自研品和已退市代理。建议价不保证毛利最高，可逐款手动定价。"
 	ThemeFactory.style_ghost_button(b_opt_p, ThemeFactory.COL_PRIMARY, 8)
 	b_opt_p.pressed.connect(func() -> void: on_notify.call(MarketSim.optimize_all_prices(state), "click"))
 	bflow.add_child(b_opt_p)
