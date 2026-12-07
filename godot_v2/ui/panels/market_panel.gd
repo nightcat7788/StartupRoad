@@ -984,9 +984,10 @@ static func _render_rival_products_tab(
 		tags.add_child(UiWidgets.make_badge("评分 %d" % qual, ThemeFactory.COL_GREEN_SOFT if qual >= 78 else ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_GREEN_DARK if qual >= 78 else ThemeFactory.COL_TEXT_SUB))
 		tags.add_child(UiWidgets.make_badge("关系 %s" % rel_lbl, ThemeFactory.COL_SURFACE_ALT, rel_col))
 
-		var info_l: Label = UiWidgets.make_label("进价 ¥%d → 零售 ¥%d · 月销 %d台 · 代理授权费 %s（友好关系享折扣）" % [
+		var info_l: Label = UiWidgets.make_label("进价 ¥%d → 零售 ¥%d · 月销 %d台 · 代理授权费 %s" % [
 			cost_p, retail_p, int(rp.get("monthly_sales", 30)), ThemeFactory.fmt_compact_money(sign_fee)
 		], 11, ThemeFactory.COL_TEXT_SUB)
+		info_l.tooltip_text = "与该友商关系友好/盟友时可享更低代理授权费与收购折扣"
 		info_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vb.add_child(info_l)
 
@@ -998,11 +999,11 @@ static func _render_rival_products_tab(
 		var b_ag: Button = Button.new()
 		b_ag.custom_minimum_size = Vector2(0, 30)
 		if is_signed:
-			b_ag.text = "已签约代理（去货架）"
+			b_ag.text = "已代理 · 去货架"
 			ThemeFactory.style_ghost_button(b_ag, ThemeFactory.COL_GREEN_DARK, 8)
 			b_ag.pressed.connect(func() -> void: on_tab.call(0))
 		elif blocked_hostile:
-			b_ag.text = "敌对拒签（去外交缓和）"
+			b_ag.text = "敌对拒签 · 去外交"
 			ThemeFactory.style_ghost_button(b_ag, ThemeFactory.COL_RED_DARK, 8)
 			b_ag.pressed.connect(func() -> void: on_open_panel.call("rival_interact", rid))
 		elif slots_full:

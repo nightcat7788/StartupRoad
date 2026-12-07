@@ -424,15 +424,16 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 	var b_tex: Texture2D = ThemeFactory.get_era_banner_tex(ev_year)
 	if b_tex != null:
 		var art_frame: PanelContainer = PanelContainer.new()
-		art_frame.custom_minimum_size = Vector2(0, 112)
+		art_frame.custom_minimum_size = Vector2(0, 134)
 		art_frame.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-		art_frame.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#1C2421"), ThemeFactory.COL_AMBER, 14, 2, 0, 0, 6))
+		art_frame.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#1C2421"), ThemeFactory.COL_AMBER, 12, 2, 2, 2, 6))
 		box.add_child(art_frame)
 		var tr: TextureRect = TextureRect.new()
 		tr.texture = b_tex
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tr.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		art_frame.add_child(tr)
 
 	var banner: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_AMBER_SOFT)
@@ -443,8 +444,12 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 	var era_badge: PanelContainer = UiWidgets.make_badge("%d年%02d月 · 中关村时代号外" % [int(ev.get("year", state.year)), int(ev.get("month", state.month))], ThemeFactory.COL_AMBER, Color.WHITE)
 	era_badge.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	bv.add_child(era_badge)
-	bv.add_child(UiWidgets.make_label(String(ev.get("title", "")), 19, ThemeFactory.COL_TEXT, true))
+	var era_ttl: Label = UiWidgets.make_label(String(ev.get("title", "")), 19, ThemeFactory.COL_TEXT, true)
+	era_ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	era_ttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bv.add_child(era_ttl)
 	var dl: Label = UiWidgets.make_label(String(ev.get("desc", "")), 13, ThemeFactory.COL_TEXT_SUB)
+	dl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bv.add_child(dl)
 
@@ -480,7 +485,10 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 		dv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		dv.add_theme_constant_override("separation", 5)
 		dh.add_child(dv)
-		dv.add_child(UiWidgets.make_label(main_title, 14, ThemeFactory.COL_TEXT, true))
+		var mt_lbl: Label = UiWidgets.make_label(main_title, 14, ThemeFactory.COL_TEXT, true)
+		mt_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mt_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		dv.add_child(mt_lbl)
 		if not effect_chips.is_empty():
 			var chip_h: HFlowContainer = HFlowContainer.new()
 			chip_h.add_theme_constant_override("h_separation", 6)
@@ -497,9 +505,15 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 		var can_pick: bool = bool(aff_era.get("allowed", true))
 		var em_debt: int = int(aff_era.get("emergency_debt", 0))
 		if not can_pick:
-			dv.add_child(UiWidgets.make_label("⚠ " + String(aff_era.get("reason", "现金不足")), 11, ThemeFactory.COL_RED_DARK, true))
+			var wl1: Label = UiWidgets.make_label("⚠ " + String(aff_era.get("reason", "现金不足")), 11, ThemeFactory.COL_RED_DARK, true)
+			wl1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			wl1.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			dv.add_child(wl1)
 		elif em_debt > 0:
-			dv.add_child(UiWidgets.make_label("当前现金 %s（不足部分自动转过桥贷 %s，避免破产）" % [ThemeFactory.fmt_compact_money(state.cash), ThemeFactory.fmt_compact_money(em_debt)], 11, ThemeFactory.COL_AMBER_HOVER, true))
+			var wl2: Label = UiWidgets.make_label("当前现金 %s（不足部分自动转过桥贷 %s，避免破产）" % [ThemeFactory.fmt_compact_money(state.cash), ThemeFactory.fmt_compact_money(em_debt)], 11, ThemeFactory.COL_AMBER_HOVER, true)
+			wl2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			wl2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			dv.add_child(wl2)
 
 		var cb: Button = Button.new()
 		cb.text = "现金不足" if not can_pick else "拍板执行 →"
@@ -1401,47 +1415,71 @@ static func render_npc_event(box: VBoxContainer, state: GameState, on_choose: Ca
 	if ev.is_empty():
 		return
 	var member: Dictionary = ev.get("staff_member", {})
-	var is_crisis: bool = String(ev.get("kind", "")) == "poach_crisis"
-	var accent: Color = ThemeFactory.COL_RED if is_crisis else ThemeFactory.COL_PRIMARY
+	var ev_kind: String = String(ev.get("kind", ""))
+	var is_crisis: bool = ev_kind == "poach_crisis"
+	var is_rival_bid: bool = ev_kind == "rival_product_bid"
+	var is_visitor: bool = ev_kind.begins_with("visitor_") or int(ev.get("staff_id", -1)) < 0
+	var accent: Color = ThemeFactory.COL_RED if is_crisis else (ThemeFactory.COL_AMBER if is_rival_bid else ThemeFactory.COL_PRIMARY)
 
-	var hero_card: PanelContainer = UiWidgets.make_card(accent, ThemeFactory.COL_RED_SOFT if is_crisis else ThemeFactory.COL_PRIMARY_SOFT)
+	var hero_card: PanelContainer = UiWidgets.make_card(accent, ThemeFactory.COL_RED_SOFT if is_crisis else (ThemeFactory.COL_AMBER_SOFT if is_rival_bid else ThemeFactory.COL_PRIMARY_SOFT))
 	box.add_child(hero_card)
 	var hh: HBoxContainer = HBoxContainer.new()
-	hh.add_theme_constant_override("separation", 16)
+	hh.add_theme_constant_override("separation", 14)
 	hero_card.add_child(hh)
 
-	hh.add_child(UiWidgets.make_portrait_box(ThemeFactory.get_staff_portrait(member), 84, accent, 16))
+	hh.add_child(UiWidgets.make_portrait_box(ThemeFactory.get_staff_portrait(member), 80, accent, 14))
 
 	var hv: VBoxContainer = VBoxContainer.new()
 	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hv.add_theme_constant_override("separation", 6)
 	hh.add_child(hv)
 
-	var tr_h: HBoxContainer = HBoxContainer.new()
-	tr_h.add_theme_constant_override("separation", 8)
-	hv.add_child(tr_h)
-	tr_h.add_child(UiWidgets.make_label(String(ev.get("title", "员工汇报")), 17, ThemeFactory.COL_TEXT, true))
-	tr_h.add_child(UiWidgets.make_badge(NpcEventSim.personality_tag(member), ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
+	var ttl_l: Label = UiWidgets.make_label(String(ev.get("title", "员工汇报")), 16, ThemeFactory.COL_TEXT, true)
+	ttl_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ttl_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hv.add_child(ttl_l)
+
+	var meta_flow: HFlowContainer = HFlowContainer.new()
+	meta_flow.add_theme_constant_override("h_separation", 8)
+	meta_flow.add_theme_constant_override("v_separation", 4)
+	hv.add_child(meta_flow)
+	if is_rival_bid:
+		meta_flow.add_child(UiWidgets.make_badge("友商掌门 · 代理与版权洽购", ThemeFactory.COL_AMBER, Color.WHITE))
+		meta_flow.add_child(UiWidgets.make_badge("当前现金 %s" % ThemeFactory.fmt_compact_money(state.cash), ThemeFactory.COL_SURFACE, ThemeFactory.COL_TEXT_SUB))
+	elif is_visitor:
+		meta_flow.add_child(UiWidgets.make_badge(NpcEventSim.personality_tag(member), ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
+		meta_flow.add_child(UiWidgets.make_badge("外部商界贵宾 · 会客室洽谈", ThemeFactory.COL_SURFACE, ThemeFactory.COL_TEXT_SUB))
+		meta_flow.add_child(UiWidgets.make_badge("当前现金 %s" % ThemeFactory.fmt_compact_money(state.cash), ThemeFactory.COL_SURFACE, ThemeFactory.COL_TEXT_SUB))
+	else:
+		meta_flow.add_child(UiWidgets.make_badge(NpcEventSim.personality_tag(member), ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
+		var st_lbl: Label = UiWidgets.make_label("技术 %d · 商务 %d · 忠诚 %d · 月薪 ¥%d" % [
+			int(member.get("tech_skill", 65)),
+			int(member.get("biz_skill", 65)),
+			int(member.get("loyalty", 75)),
+			int(member.get("monthly_salary", 600)),
+		], 12, ThemeFactory.COL_MUTED, true)
+		st_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		meta_flow.add_child(st_lbl)
 
 	var dlg_box: PanelContainer = PanelContainer.new()
+	dlg_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dlg_box.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#FFFDF7"), ThemeFactory.COL_CARD_BORDER, 10, 1, 12, 7))
 	hv.add_child(dlg_box)
 	var dlg_s: String = String(ev.get("dialogue", "")).strip_edges().trim_prefix("\"").trim_suffix("\"").trim_prefix("“").trim_suffix("”")
-	var dlg: Label = UiWidgets.make_label("「%s」" % dlg_s, 14, ThemeFactory.COL_TEXT)
+	var dlg: Label = UiWidgets.make_label("「%s」" % dlg_s, 13, ThemeFactory.COL_TEXT)
+	dlg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dlg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dlg_box.add_child(dlg)
 
-	hv.add_child(UiWidgets.make_label("当前面板：技术 %d · 商务 %d · 忠诚 %d · 月薪 ¥%d" % [
-		int(member.get("tech_skill", 65)),
-		int(member.get("biz_skill", 65)),
-		int(member.get("loyalty", 75)),
-		int(member.get("monthly_salary", 600)),
-	], 12, ThemeFactory.COL_MUTED, true))
-
 	var choices: Array = ev.get("choices", [])
+	var has_free_ch: bool = false
+	for chk0 in choices:
+		if int((chk0 as Dictionary).get("cost", 0)) <= 0:
+			has_free_ch = true
+			break
 	for i in range(choices.size()):
 		var ch: Dictionary = choices[i]
-		var cc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GREEN if i == 0 else ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE)
+		var cc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GREEN if i == 0 else (ThemeFactory.COL_AMBER if (is_rival_bid and i == 1) else ThemeFactory.COL_BORDER), ThemeFactory.COL_SURFACE)
 		box.add_child(cc)
 		var ch_h: HBoxContainer = HBoxContainer.new()
 		ch_h.add_theme_constant_override("separation", 12)
@@ -1450,18 +1488,30 @@ static func render_npc_event(box: VBoxContainer, state: GameState, on_choose: Ca
 		cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cv.add_theme_constant_override("separation", 3)
 		ch_h.add_child(cv)
-		cv.add_child(UiWidgets.make_label(String(ch.get("label", "方案")), 14, ThemeFactory.COL_TEXT, true))
+		var clbl: Label = UiWidgets.make_label(String(ch.get("label", "方案")), 14, ThemeFactory.COL_TEXT, true)
+		clbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		clbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cv.add_child(clbl)
 		var cd: Label = UiWidgets.make_label(String(ch.get("desc", "")), 12, ThemeFactory.COL_MUTED)
+		cd.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cd.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cv.add_child(cd)
 
+		var ch_cost: int = int(ch.get("cost", 0))
 		var btn: Button = Button.new()
-		btn.text = "拍板执行"
-		btn.custom_minimum_size = Vector2(116, 40)
+		btn.text = "拍板执行 →"
+		btn.custom_minimum_size = Vector2(122, 38)
+		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		if i == 0:
 			ThemeFactory.style_accent_button(btn, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
+		elif is_rival_bid and i == 1:
+			ThemeFactory.style_accent_button(btn, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
 		else:
 			ThemeFactory.style_role_button(btn, "navy")
+		if ch_cost > 0 and has_free_ch:
+			UiWidgets.apply_affordability(btn, state.cash, ch_cost)
+		if not btn.disabled:
+			UiWidgets.attach_button_juice(btn)
 		var ci: int = i
 		btn.pressed.connect(func() -> void: on_choose.call(ci))
 		ch_h.add_child(btn)

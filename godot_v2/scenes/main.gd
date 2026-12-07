@@ -1530,8 +1530,15 @@ func _reposition_toast() -> void:
 	if wrap == null:
 		return
 	var in_modal: bool = _panels != null and _panels.visible
-	# 弹窗内停靠顶部 12px；弹窗外严禁压盖主 HUD（74px 起），若喜讯横幅可见则顺移至 184px 杜绝叠字
+	# 弹窗内优先停靠顶部 12px；若超高弹窗（如 784px 挖角谈判）顶缘已贴近顶部，则顺移至底缘悬浮，绝不压盖弹窗标题栏
+	var vp_h: float = get_viewport_rect().size.y
+	if vp_h < 100.0:
+		vp_h = 820.0
 	var top_y: float = 12.0 if in_modal else (184.0 if (_banner_panel != null and _banner_panel.visible) else 74.0)
+	if in_modal and _panels.get("_modal_card") != null:
+		var mc: Control = _panels.get("_modal_card") as Control
+		if mc != null and (vp_h - mc.custom_minimum_size.y) * 0.5 < 56.0:
+			top_y = vp_h - 52.0
 	wrap.offset_top = top_y
 	wrap.offset_bottom = top_y + 40.0
 

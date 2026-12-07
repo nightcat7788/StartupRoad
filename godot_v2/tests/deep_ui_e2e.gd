@@ -1514,10 +1514,10 @@ func _process(_delta: float) -> bool:
 		var m_card_ov: Control = panels_s3.get("_modal_card")
 		var m_scroll_ov: ScrollContainer = panels_s3.get("_modal_scroll")
 		var m_body_ov: Control = panels_s3.get("_modal_body")
-		_assert(m_scroll_ov != null and m_scroll_ov.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_SHOW_NEVER, "Modal Overflow Guard: horizontal_scroll_mode uses SCROLL_MODE_SHOW_NEVER")
+		_assert(m_scroll_ov != null and m_scroll_ov.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED, "Modal Overflow Guard: horizontal_scroll_mode uses SCROLL_MODE_DISABLED")
 		_assert(m_scroll_ov != null and (m_scroll_ov.get_parent() as Control).clip_contents, "Modal Overflow Guard: scroll_wrap enables clip_contents")
 		var max_inner_w: float = m_card_ov.custom_minimum_size.x - 24.0
-		for mt_ov in [0, 1, 2]:
+		for mt_ov in [0, 1, 2, 3]:
 			_main.call("_open_ui_panel", "market", mt_ov)
 			var mw_ov: float = m_body_ov.get_combined_minimum_size().x
 			_assert(mw_ov <= max_inner_w, "Modal Overflow Guard: Market tab %d min_width %.1f <= %.1f" % [mt_ov, mw_ov, max_inner_w])
@@ -1653,10 +1653,58 @@ func _process(_delta: float) -> bool:
 			rush_b.pressed.emit()
 		_assert(int(st_s3.active_projects[0].get("work_pace", 1)) == 2, "Research Active Card: clicking '冲刺赶工' sets work_pace=2")
 		_send_key(KEY_ESCAPE)
+
+		# 26. 准备【友商登门洽购】3选项代理/求购弹窗，下一帧做全局屏幕几何防溢出回归校验
+		st_s3.own_products.append({
+			"id": st_s3.next_product_id, "name": "中关村旗舰办公套件 1.0", "category_id": 0, "kind": "software",
+			"version": 1, "weighted_score": 86, "sell_price": 1680, "base_price": 1680, "unit_cost": 260,
+			"stock": 80, "age_months": 3, "total_sold": 240, "total_revenue": 403200,
+		})
+		st_s3.next_product_id += 1
+		st_s3.pending_npc_event.clear()
+		var rng_bid: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng_bid.seed = 2026
+		var evs_bid: Array = []
+		var bid_ok: bool = NpcEventSim.try_spawn_rival_product_bid(st_s3, rng_bid, evs_bid)
+		_assert(bid_ok and not st_s3.pending_npc_event.is_empty(), "Rival Bid Popup Guard: try_spawn_rival_product_bid spawns 3-choice inquiry")
+		_main.call("_open_ui_panel", "npc_event")
 		_completed_steps += 1
 		return false
 
 	if _step == 39:
+		# 令弹窗入场缩放补间完成 1 帧布局沉淀，下一帧校验精准屏幕矩形
+		var mc_wait: Control = _main.get("_panels").get("_modal_card") as Control
+		if mc_wait != null:
+			mc_wait.scale = Vector2.ONE
+		return false
+
+	if _step == 40:
+		# 校验 3 选项代理询问弹窗：全部 3 个「拍板执行」按钮必须完全位于弹窗可见框内（零横向挤出/零底部裁切）且不出现伪员工月薪
+		var panels_bid: Control = _main.get("_panels")
+		var mc_bid: Control = panels_bid.get("_modal_card") as Control
+		if mc_bid != null:
+			mc_bid.scale = Vector2.ONE
+		var bid_btns: Array = []
+		_collect_buttons(panels_bid, "拍板执行", bid_btns)
+		_assert(bid_btns.size() == 3, "Rival Bid Popup Guard: renders all 3 choice buttons (got %d)" % bid_btns.size())
+		var all_horiz_inside: bool = mc_bid != null and bid_btns.size() == 3
+		var body_bid: Control = panels_bid.get("_modal_body") as Control
+		var body_min_x: float = body_bid.get_combined_minimum_size().x if body_bid != null else 9999.0
+		var card_h_bid: float = 0.0
+		var dbg_rect_s: String = ""
+		if mc_bid != null:
+			var card_r: Rect2 = mc_bid.get_global_rect()
+			card_h_bid = card_r.size.y
+			for bb in bid_btns:
+				var br: Rect2 = (bb as Control).get_global_rect()
+				if br.position.x < card_r.position.x - 1.0 or br.end.x > card_r.end.x + 1.0:
+					all_horiz_inside = false
+					dbg_rect_s = "card=%s btn=%s body_min_x=%.1f" % [str(card_r), str(br), body_min_x]
+		_assert(all_horiz_inside and body_min_x <= 820.0, "Rival Bid Popup Guard: ALL 3 '拍板执行' buttons stay horizontally inside modal card (%s)" % dbg_rect_s)
+		_assert(card_h_bid >= 520.0, "Rival Bid Popup Guard: 3-choice npc_event dynamically expands height >= 520px (got %.1f)" % card_h_bid)
+		_assert(_find_label_by_substr(panels_bid, "月薪 ¥") == null, "Rival Bid Popup Guard: external rival CEO dialog does NOT display bogus employee salary")
+		if not bid_btns.is_empty():
+			(bid_btns[2] as Button).pressed.emit()
 		_assert(_completed_steps == 21, "P0-1 Step Sentinel: all 21 E2E steps completed without silent skip (%d/21)" % _completed_steps)
 		print("DEEP_UI_E2E_SENTINEL: steps=%d/21" % _completed_steps)
 		print("DEEP_UI_E2E_RESULTS: passed=%d failed=%d" % [_passed, _failed])

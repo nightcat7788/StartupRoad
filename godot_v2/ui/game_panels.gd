@@ -217,7 +217,7 @@ func _ready() -> void:
 	var body_margin: MarginContainer = MarginContainer.new()
 	body_margin.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body_margin.add_theme_constant_override("margin_left", 20)
-	body_margin.add_theme_constant_override("margin_right", 16)
+	body_margin.add_theme_constant_override("margin_right", 20)
 	body_margin.add_theme_constant_override("margin_top", 14)
 	body_margin.add_theme_constant_override("margin_bottom", 14)
 	rv.add_child(body_margin)
@@ -230,7 +230,7 @@ func _ready() -> void:
 
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll_wrap.add_child(scroll)
 	_modal_scroll = scroll
 
@@ -252,7 +252,7 @@ func _ready() -> void:
 
 	var d_scroll: ScrollContainer = ScrollContainer.new()
 	d_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	d_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	d_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_drawer_card.add_child(d_scroll)
 	_drawer_scroll = d_scroll
 
@@ -278,9 +278,13 @@ func _sync_overlay_geometry() -> void:
 	_modal_center.position = Vector2.ZERO
 	_modal_center.size = vp
 	if _current_panel == "era_event":
-		_modal_card.custom_minimum_size = Vector2(minf(780.0, vp.x - 120.0), minf(560.0, vp.y - 100.0))
+		var era_ch_n: int = (state.pending_era_event.get("choices", []) as Array).size() if state != null else 2
+		var era_h: float = 690.0 if era_ch_n >= 3 else 600.0
+		_modal_card.custom_minimum_size = Vector2(minf(830.0, vp.x - 100.0), minf(era_h, vp.y - 68.0))
 	elif _current_panel == "npc_event":
-		_modal_card.custom_minimum_size = Vector2(minf(760.0, vp.x - 120.0), minf(396.0, vp.y - 160.0))
+		var npc_ch_n: int = (state.pending_npc_event.get("choices", []) as Array).size() if state != null else 2
+		var npc_h: float = 532.0 if npc_ch_n >= 3 else 438.0
+		_modal_card.custom_minimum_size = Vector2(minf(860.0, vp.x - 100.0), minf(npc_h, vp.y - 76.0))
 	elif _current_panel == "staff_chat" or _current_panel == "rival_interact":
 		_modal_card.custom_minimum_size = Vector2(minf(820.0, vp.x - 100.0), minf(520.0, vp.y - 110.0))
 	elif _current_panel == "product_launch" or _current_panel == "important_notice":
@@ -291,6 +295,8 @@ func _sync_overlay_geometry() -> void:
 		_modal_card.custom_minimum_size = Vector2(minf(1060.0, vp.x - 64.0), minf(784.0, vp.y - 24.0))
 	else:
 		_modal_card.custom_minimum_size = Vector2(minf(1040.0, vp.x - 80.0), minf(660.0, vp.y - 76.0))
+	_modal_card.size = _modal_card.custom_minimum_size
+	_modal_card.pivot_offset = _modal_card.custom_minimum_size * 0.5
 	var dw: float = minf(430.0, vp.x * 0.36)
 	var dh: float = maxf(480.0, vp.y - 156.0)
 	_drawer_card.size = Vector2(dw, dh)
@@ -630,7 +636,13 @@ func refresh() -> void:
 						_notify(res, "alert")
 			)
 		"npc_event":
-			_set_modal_header("办公室敲门汇报 · 团队互动决策", "倾听中关村核心骨干的诉求与献策，稳住军心或抓住一线商机", "talent")
+			var npc_kind_h: String = String(state.pending_npc_event.get("kind", ""))
+			if npc_kind_h == "rival_product_bid":
+				_set_modal_header("友商掌门登门洽购 · 代理与版权谈判", "中关村同业携重金登门求代理或买断爆款版权，权衡长期渠道版税与一次性套现", "projects")
+			elif npc_kind_h.begins_with("visitor_"):
+				_set_modal_header("会客室贵宾来访 · 外部商机抉择", "接待中关村政商学界与渠道贵宾，把握关键合作、融资或渠道大促契机", "talent")
+			else:
+				_set_modal_header("办公室敲门汇报 · 团队互动决策", "倾听中关村核心骨干的诉求与献策，稳住军心或抓住一线商机", "talent")
 			V2Panels.render_npc_event(
 				_modal_body, state,
 				func(ci: int) -> void:
@@ -747,7 +759,7 @@ func _set_modal_header(title: String, sub: String, icon_name: String) -> void:
 	_modal_icon_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.79, 0.59, 0.23, 0.16), Color(0.79, 0.59, 0.23, 0.58), 9, 1, 9, 9))
 	_modal_icon.modulate = ThemeFactory.COL_BRAND_GOLD_HI
 	if _modal_fade_overlay != null:
-		_modal_fade_overlay.visible = not (_current_panel in ["monthly_gazette", "poach_negotiate"])
+		_modal_fade_overlay.visible = not (_current_panel in ["monthly_gazette", "poach_negotiate", "npc_event", "era_event"])
 		var gtex_f: GradientTexture2D = _modal_fade_overlay.texture as GradientTexture2D
 		if gtex_f != null and gtex_f.gradient != null:
 			gtex_f.gradient.colors = PackedColorArray([

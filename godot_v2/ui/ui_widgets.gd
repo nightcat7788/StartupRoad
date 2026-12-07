@@ -196,9 +196,14 @@ static func make_section_header(title: String, subtitle: String = "") -> VBoxCon
 	mark.custom_minimum_size = Vector2(3, 16)
 	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	th.add_child(mark)
-	th.add_child(make_label(title, 16, ThemeFactory.COL_BRAND_NAVY, true))
+	var tl: Label = make_label(title, 16, ThemeFactory.COL_BRAND_NAVY, true)
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	th.add_child(tl)
 	if not subtitle.is_empty():
 		var sl: Label = make_label(subtitle, 12, ThemeFactory.COL_MUTED)
+		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vb.add_child(sl)
 	return vb
 
@@ -254,6 +259,7 @@ static func make_card(accent_left: Color = Color(0, 0, 0, 0), bg: Color = ThemeF
 static func make_portrait_box(tex: Texture2D, sz: int = 56, border_col: Color = ThemeFactory.COL_BORDER, radius: int = 12) -> PanelContainer:
 	var pc: PanelContainer = PanelContainer.new()
 	pc.custom_minimum_size = Vector2(sz, sz)
+	pc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pc.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 	pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_SOFT, border_col, radius, 2, 0, 0, 2))
 	if tex != null:
@@ -269,6 +275,7 @@ static func make_portrait_box(tex: Texture2D, sz: int = 56, border_col: Color = 
 static func make_product_thumb(category_id: int, sz: int = 58, bg: Color = ThemeFactory.COL_SURFACE_ALT) -> PanelContainer:
 	var pc: PanelContainer = PanelContainer.new()
 	pc.custom_minimum_size = Vector2(sz, sz)
+	pc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(bg, ThemeFactory.COL_BORDER_LIGHT, 10, 1, 4, 4))
 	var tex: Texture2D = ThemeFactory.get_product_tex(category_id)
 	if tex != null:
@@ -283,7 +290,8 @@ static func make_product_thumb(category_id: int, sz: int = 58, bg: Color = Theme
 
 static func animate_fade_in(ctrl: Control) -> void:
 	ctrl.modulate.a = 0.0
-	ctrl.pivot_offset = ctrl.size * 0.5
+	var ref_sz: Vector2 = ctrl.custom_minimum_size if (ctrl.custom_minimum_size.x >= 100.0 and ctrl.custom_minimum_size.y >= 100.0) else ctrl.size
+	ctrl.pivot_offset = ref_sz * 0.5
 	ctrl.scale = Vector2(GameFeelConfig.MODAL_START_SCALE, GameFeelConfig.MODAL_START_SCALE)
 	var tw: Tween = ctrl.create_tween().set_parallel(true)
 	tw.tween_property(ctrl, "modulate:a", 1.0, GameFeelConfig.MODAL_POP_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
