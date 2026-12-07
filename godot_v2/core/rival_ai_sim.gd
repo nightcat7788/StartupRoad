@@ -83,15 +83,17 @@ static func company_rankings(state: GameState, data: DataLoader) -> Dictionary:
 		"style": "玩家企业",
 		"ipo": state.ipo_completed,
 	})
+	var ops_rk: float = EstateSim.era_ops_mult(state.year)
+	var ipo_bar_rk: int = int(round(8000000.0 * maxf(1.0, ops_rk * 0.5)))
 	for rv in active_rivals(state):
-		var rv_val: int = int(rv.get("cash", 200000)) + int(rv.get("reputation", 25)) * 2200
+		var rv_val: int = int(rv.get("cash", 200000)) + int(round(float(int(rv.get("reputation", 25))) * 3000.0 * ops_rk))
 		list.append({
 			"name": String(rv.get("name", "友商")),
 			"value": rv_val,
 			"reputation": int(rv.get("reputation", 25)),
 			"is_player": false,
 			"style": String(rv.get("style", "稳健型")),
-			"ipo": rv_val >= 8000000,
+			"ipo": rv_val >= ipo_bar_rk,
 		})
 	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var va: int = int(a.get("value", 0))
@@ -195,25 +197,26 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 		rp["total_sold"] = int(rp.get("total_sold", 0)) + m_sales
 		var rv_owner: Dictionary = rival_by_id.get(int(rp.get("rival_id", -1)), {})
 		if not rv_owner.is_empty():
-			var era_s_mult: float = 1.0 + float(maxi(0, state.year - 1984)) * 0.10
-			var margin_rev: int = int(round(float(m_sales * int(rp.get("price", 800))) * 0.34 * era_s_mult))
-			rv_owner["cash"] = mini(260000000, int(rv_owner.get("cash", 200000)) + margin_rev)
+			var era_s_mult: float = EstateSim.era_market_scale(state.year)
+			var margin_rev: int = int(round(float(m_sales * int(rp.get("price", 800))) * 0.42 * era_s_mult))
+			rv_owner["cash"] = mini(3000000000, int(rv_owner.get("cash", 200000)) + margin_rev)
 		if age <= 36:
 			kept_prods.append(rp)
 	state.rival_products = kept_prods
 
-	# 2. 已成立活跃公司随年代复利成长（高体量软阻尼至 2.6 亿，保持与玩家实体成长的真实博弈感）
+	# 2. 已成立活跃公司随年代复利成长（随年代经济规模扩容，后期头部巨头可达 10–25 亿级，与玩家实业同步博弈）
 	var era_m: float = EstateSim.era_economy_mult(state.year)
+	var damp_base: float = 14000000.0 * era_m
 	for rv in active_rvs:
 		var cur_c: int = int(rv.get("cash", 200000))
 		var style: String = String(rv.get("style", "稳健型"))
-		var growth_rate: float = 0.0082 if style == "扩张型" else (0.0072 if style == "研发型" else (0.0052 if style == "价格战型" else 0.0062))
-		var size_damp: float = 1.0 / (1.0 + float(cur_c) / 45000000.0)
+		var growth_rate: float = 0.0112 if style == "扩张型" else (0.0098 if style == "研发型" else (0.0072 if style == "价格战型" else 0.0085))
+		var size_damp: float = 1.0 / (1.0 + float(cur_c) / damp_base)
 		var eff_rate: float = growth_rate * size_damp
-		var compound_gain: int = int(round(float(cur_c) * rng.randf_range(-0.003, eff_rate * 2.0)))
-		var flat_delta: int = int(round(float(rng.randi_range(-8000, 28000)) * era_m))
+		var compound_gain: int = int(round(float(cur_c) * rng.randf_range(-0.0025, eff_rate * 2.0)))
+		var flat_delta: int = int(round(float(rng.randi_range(-6000, 34000)) * era_m))
 		var delta: int = compound_gain + flat_delta
-		rv["cash"] = clampi(cur_c + delta, 80000, 260000000)
+		rv["cash"] = clampi(cur_c + delta, 80000, 3000000000)
 		if delta > int(round(20000.0 * era_m)):
 			rv["reputation"] = mini(99, int(rv.get("reputation", 25)) + 1)
 

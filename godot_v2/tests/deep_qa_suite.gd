@@ -240,7 +240,8 @@ func _test_era_events_and_modern_unlocks(data: DataLoader) -> void:
 		_assert(chs.size() >= 2, "Era event %s has >=2 choices" % String(ev.get("id", "")))
 		for ci in range(chs.size()):
 			var st: GameState = TurnEngine.create_new_game(data, "heir", "事件验证", 707)
-			st.cash = 1000000
+			st.year = int(ev.get("year", 1984))
+			st.cash = 20000000
 			st.pending_era_event = ev.duplicate(true)
 			var res: Dictionary = ProgressionSim.apply_era_choice(st, ci)
 			_assert(bool(res["ok"]) and st.pending_era_event.is_empty(), "Era event %s choice %d applies cleanly" % [String(ev.get("id", "")), ci])
@@ -382,7 +383,7 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 
 	# 2. 买断劲敌驻扎地标：清空对手租约 + 额外声望 +3（总计 +11）
 	var occupied_lm_id: int = int(String(st.rival_sites.keys()[0]))
-	st.cash = 2000000
+	st.cash = 6000000
 	var rep_before: int = st.reputation
 	var buy_res: Dictionary = EstateSim.buy_landmark(st, data, occupied_lm_id, "hq")
 	_assert(bool(buy_res["ok"]), "RivalAI eviction: buying occupied landmark succeeds")

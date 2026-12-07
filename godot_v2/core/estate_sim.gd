@@ -10,23 +10,79 @@ const ROLE_LABELS: Dictionary = {
 }
 
 
+const MACRO_YEARS: Array = [1984, 1990, 1995, 2000, 2005, 2010, 2015, 2020, 2026]
+# 综合经济体量基准（补贴/信贷上限/友商成长/股市持仓上限）：1984(1.0x) -> 2000(11.0x) -> 2026(82.0x)
+const CURVE_ECONOMY: Array = [1.0, 2.3, 5.5, 11.0, 20.0, 35.0, 52.0, 68.0, 82.0]
+# 中关村 IT 薪酬指数（1984 普通 ¥350 / 名将 ¥800 -> 2000 ¥3,700 / ¥8,500 -> 2026 ¥2.4万 / ¥6万）
+const CURVE_WAGE: Array = [1.0, 2.2, 5.5, 10.5, 17.0, 28.0, 44.0, 58.0, 68.0]
+# 商业物价与服务 CPI 指数（广宣/法务/公关/培训/团建/设施设备）：1984(1.0x) -> 2000(4.0x) -> 2026(16.0x)
+const CURVE_OPS_CPI: Array = [1.0, 1.8, 3.2, 4.0, 5.2, 7.5, 10.5, 13.5, 16.0]
+# 中关村核心地价指数（空地土地出让金，体现海淀核心稀缺地皮 43 年约 70 倍跃迁）
+const CURVE_LAND: Array = [1.0, 2.4, 5.8, 11.5, 21.0, 38.0, 56.0, 66.0, 70.0]
+# 建安工程与装修改制造价指数（钢混/幕墙/电梯/机电/建筑人工，明显慢于核心地价涨幅）
+const CURVE_CONSTRUCTION: Array = [1.0, 1.9, 3.5, 5.2, 7.5, 11.0, 14.5, 17.0, 18.5]
+# 现成写字楼/商厦整栋产权市价指数（土地 + 建安自然加权，43 年升值约 55 倍）
+const CURVE_PROPERTY: Array = [1.0, 2.2, 5.0, 9.5, 17.0, 30.0, 44.0, 51.5, 55.0]
+# 中关村写字楼承租月租指数（前期租售比高、后期核心房价增速快于租金）
+const CURVE_RENT: Array = [1.0, 2.0, 4.4, 7.8, 12.5, 20.0, 28.0, 33.0, 36.0]
+# 中国科技市场单品需求与渠道吞吐规模倍率（与时代商品单价跃迁、多品类矩阵相乘后，总营收从 1984 几十万自然成长至 2026 数亿级）
+const CURVE_MARKET_SCALE: Array = [0.45, 0.72, 1.25, 2.00, 3.00, 4.20, 5.60, 7.00, 8.50]
+# 自研立项研发经费倍率（1984 软件 2.2万 -> 2010 手机 210万 -> 2026 AI 芯片/大模型 750万+）
+const CURVE_RD_COST: Array = [1.0, 1.9, 3.8, 6.2, 9.5, 14.5, 20.5, 25.5, 29.0]
+
+
+static func _lerp_year_curve(year: int, values: Array) -> float:
+	var n: int = mini(MACRO_YEARS.size(), values.size())
+	if n <= 0:
+		return 1.0
+	if year <= int(MACRO_YEARS[0]):
+		return float(values[0])
+	if year >= int(MACRO_YEARS[n - 1]):
+		return float(values[n - 1])
+	for i in range(n - 1):
+		var y0: int = int(MACRO_YEARS[i])
+		var y1: int = int(MACRO_YEARS[i + 1])
+		if year >= y0 and year <= y1:
+			var t: float = float(year - y0) / float(maxi(1, y1 - y0))
+			return lerpf(float(values[i]), float(values[i + 1]), t)
+	return float(values[n - 1])
+
+
 static func era_economy_mult(year: int) -> float:
-	# 1984(1.0x) -> 1995(2.65x) -> 2005(5.1x) -> 2015(8.55x) -> 2026(13.45x)，避免后期固定费用沦为毛毛雨
-	var dy: float = float(maxi(0, year - 1984))
-	return snappedf(1.0 + dy * 0.095 + dy * dy * 0.0048, 0.05)
+	return snappedf(_lerp_year_curve(year, CURVE_ECONOMY), 0.05)
 
 
 static func era_wage_mult(year: int) -> float:
-	# 1984(1.0x) -> 1995(2.05x) -> 2005(3.4x) -> 2015(5.15x) -> 2026(7.5x)
-	var dy: float = float(maxi(0, year - 1984))
-	return snappedf(1.0 + dy * 0.075 + dy * dy * 0.0019, 0.05)
+	return snappedf(_lerp_year_curve(year, CURVE_WAGE), 0.05)
 
 
 static func era_ops_mult(year: int) -> float:
-	# 温和运营成本缩放：1984(1.0x) -> 1998(1.75x) -> 2012(2.55x) -> 2026(3.30x)
-	# 避免广宣、法务、间谍、诉讼与破产线随地产通胀(13.45x)过度放大导致中后期负收益
-	var dy: float = float(maxi(0, year - 1984))
-	return snappedf(1.0 + dy * 0.055, 0.05)
+	return snappedf(_lerp_year_curve(year, CURVE_OPS_CPI), 0.05)
+
+
+static func era_land_mult(year: int) -> float:
+	return snappedf(_lerp_year_curve(year, CURVE_LAND), 0.05)
+
+
+static func era_construction_mult(year: int) -> float:
+	return snappedf(_lerp_year_curve(year, CURVE_CONSTRUCTION), 0.05)
+
+
+static func era_rent_mult(year: int) -> float:
+	return snappedf(_lerp_year_curve(year, CURVE_RENT), 0.05)
+
+
+static func era_market_scale(year: int) -> float:
+	return snappedf(_lerp_year_curve(year, CURVE_MARKET_SCALE), 0.05)
+
+
+static func era_capacity_scale(year: int) -> float:
+	# 卖场吞吐与工厂自动化产能在 1984-1990 保持 1.0x 基础，1990 后随连锁渠道、线上电商与工业自动化同步扩容
+	return maxf(1.0, era_market_scale(year))
+
+
+static func era_rd_cost_mult(year: int) -> float:
+	return snappedf(_lerp_year_curve(year, CURVE_RD_COST), 0.05)
 
 
 static func reindex_leased_rents(state: GameState, data: DataLoader, events: Array) -> void:
@@ -178,12 +234,12 @@ const FACILITY_DEFS: Dictionary = {
 	"sales": {
 		"dept_name": "销售展厅",
 		"levels": [
-			{"level": 1, "name": "样机体验柜台", "base_cost": 16000, "desc": "门店需求 +5%，总卖场容量 +15，代理柜位 +3"},
-			{"level": 2, "name": "多媒体演示沙龙", "base_cost": 44000, "desc": "累计门店需求 +10%，总卖场容量 +30，代理柜位 +6"},
-			{"level": 3, "name": "旗舰品牌展播厅", "base_cost": 95000, "desc": "累计门店需求 +15%，总卖场容量 +45，代理柜位 +9"},
-			{"level": 4, "name": "中关村精品陈列馆", "base_cost": 175000, "desc": "累计门店需求 +20%，总卖场容量 +65，代理柜位 +12"},
-			{"level": 5, "name": "全品类智慧零售中心", "base_cost": 290000, "desc": "累计门店需求 +25%，总卖场容量 +85，代理柜位 +15"},
-			{"level": 6, "name": "海淀超级科技旗舰店", "base_cost": 450000, "desc": "累计门店需求 +30%，总卖场容量 +110，代理柜位 +18"},
+			{"level": 1, "name": "样机体验柜台", "base_cost": 15000, "desc": "门店需求 +5%，总卖场容量 +15，代理柜位 +3"},
+			{"level": 2, "name": "多媒体演示沙龙", "base_cost": 38000, "desc": "累计门店需求 +10%，总卖场容量 +30，代理柜位 +6"},
+			{"level": 3, "name": "旗舰品牌展播厅", "base_cost": 80000, "desc": "累计门店需求 +15%，总卖场容量 +45，代理柜位 +9"},
+			{"level": 4, "name": "中关村精品陈列馆", "base_cost": 140000, "desc": "累计门店需求 +20%，总卖场容量 +65，代理柜位 +12"},
+			{"level": 5, "name": "全品类智慧零售中心", "base_cost": 220000, "desc": "累计门店需求 +25%，总卖场容量 +85，代理柜位 +15"},
+			{"level": 6, "name": "海淀超级科技旗舰店", "base_cost": 340000, "desc": "累计门店需求 +30%，总卖场容量 +110，代理柜位 +18"},
 		],
 	},
 	"mgmt": {
@@ -353,8 +409,9 @@ static func facility_upgrade_cost(state: GameState, dept: String, next_lvl: int 
 		return 0
 	var levels: Array = FACILITY_DEFS[dept]["levels"]
 	var base_c: int = int((levels[target_lvl - 1] as Dictionary).get("base_cost", 20000))
-	var era_m: float = 1.0 + clampf(float(maxi(0, state.year - 1984)) / 24.0, 0.0, 1.5)
-	return int(round(float(base_c) * era_m / 1000.0)) * 1000
+	var era_m: float = era_ops_mult(state.year)
+	var step: float = 10000.0 if float(base_c) * era_m >= 200000.0 else 1000.0
+	return int(round(float(base_c) * era_m / step)) * int(step)
 
 
 static func upgrade_office_facility(state: GameState, dept: String) -> Dictionary:
@@ -462,19 +519,29 @@ static func allowed_roles_for_landmark(lm: Dictionary) -> Array:
 
 
 static func era_property_multiplier(year: int) -> float:
-	# 1984(1.0x) -> 1994(1.95x) -> 2004(2.90x) -> 2024(4.80x)，真实还原中关村 40 年核心地产升值
-	return 1.0 + clampf(float(maxi(0, year - 1984)) / 10.5, 0.0, 3.8)
+	# 1984(1.0x) -> 1995(5.0x) -> 2000(9.5x) -> 2010(30.0x) -> 2026(55.0x)，真实还原中关村 43 年核心写字楼整栋升值
+	return snappedf(_lerp_year_curve(year, CURVE_PROPERTY), 0.05)
+
+
+static func _round_estate_money(raw: float) -> int:
+	if raw >= 10000000.0:
+		return int(round(raw / 100000.0)) * 100000
+	if raw >= 1000000.0:
+		return int(round(raw / 10000.0)) * 10000
+	return int(round(raw / 1000.0)) * 1000
 
 
 static func current_buy_price(lm: Dictionary, year: int) -> int:
-	var base_p: int = int(lm.get("buy_price", 200000))
-	return int(round(float(base_p) * era_property_multiplier(year) / 1000.0)) * 1000
+	var base_p: int = int(lm.get("buy_price", 1200000))
+	var mult: float = era_land_mult(year) if is_vacant_plot(lm) else era_property_multiplier(year)
+	return _round_estate_money(float(base_p) * mult)
 
 
 static func current_rent(lm: Dictionary, year: int) -> int:
 	var base_r: int = int(lm.get("monthly_rent", 2400))
-	var mult: float = 1.0 + clampf(float(maxi(0, year - 1984)) / 26.0, 0.0, 1.6)
-	return int(round(float(base_r) * mult / 100.0)) * 100
+	var raw_r: float = float(base_r) * era_rent_mult(year)
+	var step_r: float = 1000.0 if raw_r >= 50000.0 else 100.0
+	return int(round(raw_r / step_r)) * int(step_r)
 
 
 static func is_vacant_plot(lm: Dictionary) -> bool:
@@ -482,10 +549,42 @@ static func is_vacant_plot(lm: Dictionary) -> bool:
 
 
 static func current_build_cost(lm: Dictionary, year: int) -> int:
-	# 重平衡空地自建造价，避免“拍地+自建”半价碾压同年代现成地标，保留早期囤地升值策略价值
-	var base_bc: int = int(lm.get("build_cost", 80000))
-	var mult: float = 1.65 * (1.0 + clampf(float(maxi(0, year - 1984)) / 18.0, 0.0, 2.2))
-	return int(round(float(base_bc) * mult / 1000.0)) * 1000
+	# 建安工程造价随建材、幕墙与人工稳步上行（1984=1.0x -> 2026=18.5x），明显慢于核心地价（70x）
+	# 形成真实“早期买地囤地升值、后期地价远贵过建安、自建省下开发商利润”的商业逻辑
+	var base_bc: int = int(lm.get("build_cost", 1500000))
+	return _round_estate_money(float(base_bc) * era_construction_mult(year))
+
+
+static func site_market_value(lm: Dictionary, mode: String, year: int) -> int:
+	if lm.is_empty():
+		return _round_estate_money(1200000.0 * era_property_multiplier(year))
+	var base_val: int = current_buy_price(lm, year)
+	if mode == "owned" and is_vacant_plot(lm):
+		return base_val + current_build_cost(lm, year)
+	return base_val
+
+
+static func owned_site_monthly_rental_income(lm: Dictionary, mode: String, year: int) -> int:
+	# 买断/自建整栋中关村大厦后，除本公司自用楼层永久免租外，其余富余楼层对外招租产生稳健现金流（年化净租金约 2.16%，低于银行贷息防套利）
+	if mode != "owned":
+		return 0
+	var val: int = site_market_value(lm, mode, year)
+	var raw_inc: float = float(val) * 0.0018
+	var step_i: float = 10000.0 if raw_inc >= 200000.0 else (1000.0 if raw_inc >= 20000.0 else 500.0)
+	return maxi(1000, int(round(raw_inc / step_i)) * int(step_i))
+
+
+static func total_owned_rental_income(state: GameState, data: DataLoader) -> int:
+	if state == null or data == null:
+		return 0
+	var total: int = 0
+	for s in state.owned_sites:
+		if String(s.get("mode", "")) != "owned":
+			continue
+		var lid: int = int(s.get("landmark_id", -1))
+		var lm: Dictionary = data.landmarks_by_id.get(lid, {})
+		total += owned_site_monthly_rental_income(lm, "owned", state.year)
+	return total
 
 
 static func is_landmark_open(lm: Dictionary, year: int) -> bool:
@@ -732,7 +831,10 @@ static func develop_vacant_land(state: GameState, data: DataLoader, landmark_id:
 
 
 static func current_upgrade_cost(state: GameState, cur_lvl: int) -> int:
-	return int(round(float(18000 * maxi(1, cur_lvl)) * era_property_multiplier(state.year) / 1000.0)) * 1000
+	# 据点扩建属于室内装修改造与承租扩层，随建安/装修造价指数（1.0x -> 18.5x）增长，绝不倒挂超过买楼价格
+	var raw_u: float = float(15000 * maxi(1, cur_lvl)) * era_construction_mult(state.year)
+	var step_u: float = 10000.0 if raw_u >= 200000.0 else 1000.0
+	return int(round(raw_u / step_u)) * int(step_u)
 
 
 static func upgrade_site(state: GameState, landmark_id: int) -> Dictionary:
@@ -808,7 +910,8 @@ static func total_store_capacity(state: GameState) -> int:
 	for s in state.owned_sites:
 		cap += int(s.get("store_capacity", 0))
 	var fac_extra: int = int(facility_bonuses(state).get("extra_store_capacity", 0))
-	return maxi(65, cap) + fac_extra
+	var base_cap: int = maxi(65, cap) + fac_extra
+	return int(round(float(base_cap) * era_capacity_scale(state.year)))
 
 
 static func total_rd_bonus(state: GameState) -> float:
@@ -833,7 +936,7 @@ static func repurpose_owned_site(state: GameState, data: DataLoader, landmark_id
 	var allowed: Array = allowed_roles_for_landmark(lm) if not lm.is_empty() else ["store", "lab", "hq"]
 	if not allowed.has(new_role):
 		return {"ok": false, "msg": "该地块规划不允许改造为【%s】。" % String(ROLE_LABELS.get(new_role, new_role))}
-	var cost: int = int(round(20000.0 * era_economy_mult(state.year) / 1000.0)) * 1000
+	var cost: int = _round_estate_money(30000.0 * era_construction_mult(state.year))
 	if state.cash < cost:
 		return {"ok": false, "msg": "业态装修改造费需 ¥%d，现金不足。" % cost}
 	state.cash -= cost
@@ -867,10 +970,10 @@ static func sell_owned_site(state: GameState, data: DataLoader, landmark_id: int
 		if state.staff.size() > cap_after:
 			return {"ok": false, "msg": "出售后剩余工位（%d）不足以容纳现有 %d 名员工。" % [cap_after, state.staff.size()]}
 		var lm: Dictionary = data.landmarks_by_id.get(landmark_id, {})
-		var mkt_val: int = current_buy_price(lm, state.year) if not lm.is_empty() else 200000
+		var mkt_val: int = current_buy_price(lm, state.year) if not lm.is_empty() else _round_estate_money(1200000.0 * era_property_multiplier(state.year))
 		if String(s.get("mode", "")) == "owned" and is_vacant_plot(lm):
-			mkt_val += int(round(float(current_build_cost(lm, state.year)) * 0.70))
-		var sale_price: int = int(round(float(mkt_val) * 0.85 / 1000.0)) * 1000
+			mkt_val += int(round(float(current_build_cost(lm, state.year)) * 0.80))
+		var sale_price: int = _round_estate_money(float(mkt_val) * 0.85)
 		var nm: String = String(s.get("name", "物业"))
 		state.owned_sites.remove_at(i)
 		state.cash += sale_price
@@ -886,11 +989,13 @@ static func total_factory_capacity(state: GameState) -> int:
 	if cap <= 0:
 		return 0
 	var fac_mult: float = float(district_bonus_summary(state).get("factory_cap_mult", 1.0))
-	return int(round(float(cap) * fac_mult))
+	return int(round(float(cap) * fac_mult * era_capacity_scale(state.year)))
 
 
 static func hardware_cost_multiplier(state: GameState) -> float:
-	var fcap: int = total_factory_capacity(state)
+	var fcap: int = 0
+	for s in state.owned_sites:
+		fcap += int(s.get("factory_capacity", 0))
 	if fcap <= 0:
 		return 1.0
 	# 拥有自有生产基地可显著降低硬件生产成本；西区制造基地额外降本，扩产可阶梯压低至 -36%（0.64x）
@@ -907,9 +1012,10 @@ static func refresh_office_tier(state: GameState) -> void:
 			built_cnt += 1
 		if m_s == "owned":
 			has_owned = true
+	var ops_m: float = era_ops_mult(state.year)
 	var target_tier: int = 1
-	if has_owned or built_cnt >= 3 or state.cash >= 1000000:
+	if has_owned or built_cnt >= 3 or state.cash >= int(round(1000000.0 * ops_m)):
 		target_tier = 3
-	elif built_cnt >= 2 or state.staff.size() >= 5 or state.cash >= 300000:
+	elif built_cnt >= 2 or state.staff.size() >= 5 or state.cash >= int(round(300000.0 * ops_m)):
 		target_tier = 2
 	state.office_tier = maxi(clampi(state.office_tier, 1, 3), target_tier)

@@ -108,8 +108,10 @@ const PRODUCT_SUITES: Array = [
 
 static func tech_platform_cost(state: GameState, def: Dictionary) -> int:
 	var base_c: int = int(def.get("base_cost", 40000))
-	var mult: float = minf(2.2, 0.85 + EstateSim.era_ops_mult(state.year) * 0.25) if state != null else 1.0
-	return maxi(15000, int(round(float(base_c) * mult / 1000.0)) * 1000)
+	var mult: float = EstateSim.era_ops_mult(state.year) if state != null else 1.0
+	var raw_c: float = float(base_c) * mult
+	var step: float = 50000.0 if raw_c >= 1000000.0 else (10000.0 if raw_c >= 200000.0 else 1000.0)
+	return maxi(15000, int(round(raw_c / step)) * int(step))
 
 
 static func tech_platform_bonuses(state: GameState, kind: String = "") -> Dictionary:
@@ -432,9 +434,11 @@ static func estimate_project_cost(state: GameState, data: DataLoader, category_i
 	var b_mult: float = float(bt.get("cost_mult", 1.0))
 	var rt: Dictionary = RD_ROUTES[clampi(rd_route, 0, RD_ROUTES.size() - 1)]
 	var r_mult: float = float(rt.get("cost_mult", 1.0))
-	# 立项成本随年代温和通胀（1984=1.0x -> 2005=1.84x -> 2026=2.68x），杜绝中后期白菜价立项
-	var era_rd_mult: float = 1.0 + float(maxi(0, state.year - 1984)) * 0.04
-	return maxi(6000, int(round(float(base_dev_cost) * ver_mult * era_rd_mult * (1.0 - v1_disc) * b_mult * r_mult / 500.0)) * 500)
+	# 立项成本随年代研发通胀曲线增长（1984=1.0x -> 2000=6.2x -> 2015=20.5x -> 2026=29.0x），与真实科研投入及市场规模对齐
+	var era_rd_mult: float = EstateSim.era_rd_cost_mult(state.year)
+	var raw_dev: float = float(base_dev_cost) * ver_mult * era_rd_mult * (1.0 - v1_disc) * b_mult * r_mult
+	var step_dev: float = 50000.0 if raw_dev >= 1000000.0 else (10000.0 if raw_dev >= 200000.0 else 500.0)
+	return maxi(6000, int(round(raw_dev / step_dev)) * int(step_dev))
 
 
 static func suggest_upgrade_name(old_name: String, next_ver: int) -> String:
@@ -1219,8 +1223,9 @@ static func _finalize_product(
 	var plat_price_m: float = float(plat_fin.get("price_mult", 1.0))
 	var sell_price: int = maxi(280, int(round(float(base_unit_price) * (0.85 + float(weighted_score) / 115.0) * perf_price_mult * plat_price_m / 10.0)) * 10)
 	var unit_cost: int = maxi(70, int(round(float(sell_price) * cost_ratio * float(rt_def_q.get("unit_cost_mult", 1.0)))))
-	var raw_init_stock: int = 70 if kind == "software" else (45 if EstateSim.total_factory_capacity(state) > 0 else 30)
-	var init_stock: int = maxi(20, int(round(float(raw_init_stock) * float(rt_def_q.get("stock_mult", 1.0)))))
+	var init_scale: float = maxf(1.0, EstateSim.era_market_scale(state.year) * 0.75)
+	var raw_init_stock: int = int(round(float(70 if kind == "software" else (45 if EstateSim.total_factory_capacity(state) > 0 else 30)) * init_scale))
+	var init_stock: int = maxi(20, int(round(float(raw_init_stock) * float(rt_def_q.get("stock_mult", 1.0)) / 5.0)) * 5)
 	extra_life += int(rt_def_q.get("extra_life", 0)) + int(plat_fin.get("extra_life", 0))
 
 	var dim_names: Array = []
@@ -1324,6 +1329,14 @@ static func restock_unit_cost(state: GameState, prod: Dictionary) -> Dictionary:
 	return {"unit_cost": unit_c, "mult": mult, "is_hw": is_hw, "has_factory": fcap > 0}
 
 
+static func outsource_limits(state: GameState) -> Dictionary:
+	var cap_s: float = EstateSim.era_capacity_scale(state.year) if state != null else 1.0
+	return {
+		"monthly_cap": maxi(120, int(round(120.0 * cap_s / 10.0)) * 10),
+		"batch_cap": maxi(80, int(round(80.0 * cap_s / 10.0)) * 10),
+	}
+
+
 static func restock_own_product(state: GameState, prod_id: int, qty: int) -> Dictionary:
 	if qty <= 0:
 		return {"ok": false, "msg": "生产/复制数量必须大于 0。"}
@@ -1332,11 +1345,14 @@ static func restock_own_product(state: GameState, prod_id: int, qty: int) -> Dic
 			var is_hw: bool = String(p.get("kind", "software")) == "hardware"
 			var fcap: int = EstateSim.total_factory_capacity(state)
 			var eff_qty: int = qty
+			var out_lim: Dictionary = outsource_limits(state)
+			var out_mcap: int = int(out_lim["monthly_cap"])
+			var out_bcap: int = int(out_lim["batch_cap"])
 			if is_hw and fcap <= 0:
-				var out_rem: int = maxi(0, 120 - state.outsource_used_this_month)
+				var out_rem: int = maxi(0, out_mcap - state.outsource_used_this_month)
 				if out_rem <= 0:
-					return {"ok": false, "msg": "本月无厂外协加工配额（120台/月）已用尽，请下月再补或租建自有工厂！"}
-				eff_qty = mini(eff_qty, mini(80, out_rem))
+					return {"ok": false, "msg": "本月无厂外协加工配额（%d台/月）已用尽，请下月再补或租建自有工厂！" % out_mcap}
+				eff_qty = mini(eff_qty, mini(out_bcap, out_rem))
 			elif is_hw and fcap > 0:
 				var fac_rem: int = FactorySim.available_capacity(state)
 				if fac_rem < eff_qty:
@@ -1354,7 +1370,7 @@ static func restock_own_product(state: GameState, prod_id: int, qty: int) -> Dic
 			elif is_hw and fcap > 0:
 				state.factory_used_this_month += eff_qty
 			p["stock"] = int(p.get("stock", 0)) + eff_qty
-			var extra_tip: String = "（自有工厂降本 -%d%%）" % int(round((1.0 - mult) * 100.0)) if (is_hw and fcap > 0) else ("（外协加价 +20%% 且单批上限 80，建工厂更省钱）" if (is_hw and fcap <= 0) else "")
+			var extra_tip: String = "（自有工厂降本 -%d%%）" % int(round((1.0 - mult) * 100.0)) if (is_hw and fcap > 0) else ("（外协加价 +20%% 且单批上限 %d，建工厂更省钱）" % out_bcap if (is_hw and fcap <= 0) else "")
 			return {"ok": true, "msg": "【%s】补货 %d 套（单价 ¥%d，总成本 ¥%d）%s，当前库存 %d。" % [String(p["name"]), eff_qty, unit_c, cost, extra_tip, int(p["stock"])], "cost": cost}
 	return {"ok": false, "msg": "未找到该自研产品。"}
 
@@ -1392,8 +1408,8 @@ static func estimate_patent_license_offer(state: GameState, data: DataLoader, pr
 	var base_p: int = int(prod.get("base_price", prod.get("sell_price", 800)))
 	var ops_m: float = EstateSim.era_ops_mult(state.year)
 	var q_factor: float = clampf(float(score - 60) / 25.0, 0.45, 1.55)
-	var base_dev_ref: float = float(int(cat.get("dev_cost", 20000))) * (1.0 + float(maxi(0, state.year - 1984)) * 0.04)
-	var raw_upfront: int = int(round(float(base_p) * (10.0 + coeff * 2.4) * q_factor * minf(2.2, 0.75 + ops_m * 0.35) / 1000.0)) * 1000
+	var base_dev_ref: float = float(int(cat.get("dev_cost", 20000))) * EstateSim.era_rd_cost_mult(state.year)
+	var raw_upfront: int = int(round(float(base_p) * (10.0 + coeff * 2.4) * q_factor * maxf(1.0, ops_m * 0.85) / 1000.0)) * 1000
 	var pat_perk: float = 1.0 + float(EstateSim.protagonist_perk_info(state.protagonist_id).get("patent_bonus", 0.0))
 	var route_pat_m: float = float(prod.get("patent_mult", 1.0)) * float(tech_platform_bonuses(state).get("patent_mult", 1.0))
 	var capped_upfront: int = clampi(raw_upfront, 20000, maxi(50000, int(round(base_dev_ref * 1.95 / 1000.0)) * 1000))
@@ -1501,7 +1517,9 @@ static func settle_monthly_patent_royalties(state: GameState, events: Array) -> 
 
 static func packaging_upgrade_cost(state: GameState, prod: Dictionary) -> int:
 	var base_p: int = int(prod.get("base_price", prod.get("sell_price", 800)))
-	return maxi(10000, int(round(float(base_p) * 14.0 * minf(3.0, 0.85 + EstateSim.era_economy_mult(state.year) * 0.20) / 1000.0)) * 1000)
+	var raw_pk: float = float(base_p) * 14.0 * EstateSim.era_ops_mult(state.year)
+	var step_pk: float = 10000.0 if raw_pk >= 200000.0 else 1000.0
+	return maxi(10000, int(round(raw_pk / step_pk)) * int(step_pk))
 
 
 static func upgrade_product_packaging(state: GameState, prod_id: int) -> Dictionary:

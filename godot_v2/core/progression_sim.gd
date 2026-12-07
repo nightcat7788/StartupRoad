@@ -124,7 +124,7 @@ static func era_choice_affordability(state: GameState, choices: Array, choice_id
 			"reason": "现金不足（需 %s · 当前 %s），请改选低成本方案" % [ThemeFactory.fmt_compact_money(need), ThemeFactory.fmt_compact_money(state.cash)],
 		}
 	# 若所有选项均需支出且现金均不足：允许最低成本保底方案，缺口自动转为应急过桥贷款以防强制弹窗死锁或直接破产
-	var safe_floor: int = -120000
+	var safe_floor: int = -int(round(120000.0 * EstateSim.era_ops_mult(state.year)))
 	var max_cash_pay: int = maxi(0, state.cash - safe_floor)
 	var bridge: int = maxi(0, need - max_cash_pay)
 	return {"allowed": true, "emergency_debt": bridge, "reason": ""}
@@ -283,7 +283,7 @@ static func evaluate_annual_awards(state: GameState, data: DataLoader, events: A
 	var won_titles: Array = []
 	var bonus_cash: int = 0
 	var bonus_rep: int = 0
-	var era_m: float = EstateSim.era_economy_mult(yr)
+	var era_m: float = EstateSim.era_ops_mult(yr)
 	var thr: Dictionary = annual_award_thresholds(yr)
 	var score_bar: int = int(thr["score_bar"])
 

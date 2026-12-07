@@ -320,13 +320,16 @@ static func _render_my_shelf(
 		brow.add_theme_constant_override("h_separation", 6)
 		brow.add_theme_constant_override("v_separation", 6)
 		vb.add_child(brow)
+		var bp_o: Dictionary = MarketSim.restock_batch_profile(state)
+		var own_b_q: int = int(bp_o["own_batch"])
+		var out_b_q: int = int(bp_o["out_batch"])
 		if is_hw_op:
 			var has_fac: bool = EstateSim.total_factory_capacity(state) > 0
 			if has_fac:
 				var b_dir_fac: Button = Button.new()
-				b_dir_fac.text = "工厂直排 +80"
+				b_dir_fac.text = "工厂直排 +%d" % own_b_q
 				ThemeFactory.style_accent_button(b_dir_fac, ThemeFactory.COL_TEAL, ThemeFactory.COL_TEAL.lightened(0.1))
-				b_dir_fac.pressed.connect(func() -> void: on_notify.call(FactorySim.produce_own_hardware(state, oid, 80)))
+				b_dir_fac.pressed.connect(func() -> void: on_notify.call(FactorySim.produce_own_hardware(state, oid, own_b_q)))
 				brow.add_child(b_dir_fac)
 				var b_go_fac: Button = Button.new()
 				b_go_fac.text = "工厂→"
@@ -335,18 +338,18 @@ static func _render_my_shelf(
 				brow.add_child(b_go_fac)
 			else:
 				var b_out_fac: Button = Button.new()
-				b_out_fac.text = "外协应急+60(+20%)"
+				b_out_fac.text = "外协应急+%d(+20%%)" % out_b_q
 				ThemeFactory.style_accent_button(b_out_fac, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
 				var out_unit: int = int(OperationsSim.restock_unit_cost(state, op)["unit_cost"])
-				UiWidgets.apply_affordability(b_out_fac, state.cash, out_unit * 60)
-				b_out_fac.pressed.connect(func() -> void: on_notify.call(OperationsSim.restock_own_product(state, oid, 60)))
+				UiWidgets.apply_affordability(b_out_fac, state.cash, out_unit * out_b_q)
+				b_out_fac.pressed.connect(func() -> void: on_notify.call(OperationsSim.restock_own_product(state, oid, out_b_q)))
 				brow.add_child(b_out_fac)
 		else:
 			var b_add: Button = Button.new()
-			b_add.text = "压盘补货 +80"
+			b_add.text = "压盘补货 +%d" % own_b_q
 			ThemeFactory.style_accent_button(b_add, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
-			UiWidgets.apply_affordability(b_add, state.cash, int(op.get("unit_cost", 100)) * 80)
-			b_add.pressed.connect(func() -> void: on_notify.call(OperationsSim.restock_own_product(state, oid, 80)))
+			UiWidgets.apply_affordability(b_add, state.cash, int(op.get("unit_cost", 100)) * own_b_q)
+			b_add.pressed.connect(func() -> void: on_notify.call(OperationsSim.restock_own_product(state, oid, own_b_q)))
 			brow.add_child(b_add)
 		var b_up: Button = Button.new()
 		b_up.text = "涨价 +5%"
@@ -553,29 +556,32 @@ static func _render_my_shelf(
 			brow2.add_child(b_liq_r)
 		else:
 			var cp_ag: int = int(ag["cost_price"])
+			var bp_a: Dictionary = MarketSim.restock_batch_profile(state)
+			var q_sm: int = int(bp_a["ag_small"])
+			var q_lg: int = int(bp_a["ag_large"])
 			var perk_ag_d: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("agency_restock_disc", 0.0))
 			var tier_ag_d: float = float(MarketSim.agency_tier_info(ag).get("restock_disc", 0.0))
-			var cost50: int = int(round(float(cp_ag * 50) * 0.94 * (1.0 - perk_ag_d) * (1.0 - tier_ag_d)))
+			var cost_sm: int = int(round(float(cp_ag * q_sm) * 0.94 * (1.0 - perk_ag_d) * (1.0 - tier_ag_d)))
 			var b50: Button = Button.new()
-			b50.text = "补货 +50 (94折)"
-			b50.tooltip_text = "补货 50 台实付 %s（含批量及渠道返点）" % ThemeFactory.fmt_compact_money(cost50)
+			b50.text = "+%d台(94折)" % q_sm
+			b50.tooltip_text = "补货 %d 台实付 %s（含批量及渠道返点）" % [q_sm, ThemeFactory.fmt_compact_money(cost_sm)]
 			ThemeFactory.style_accent_button(b50, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
-			UiWidgets.apply_affordability(b50, state.cash, cost50)
-			b50.pressed.connect(func() -> void: on_notify.call(MarketSim.restock_agency(state, pid, 50)))
+			UiWidgets.apply_affordability(b50, state.cash, cost_sm)
+			b50.pressed.connect(func() -> void: on_notify.call(MarketSim.restock_agency(state, pid, q_sm)))
 			brow2.add_child(b50)
-			var cost100: int = int(round(float(cp_ag * 100) * 0.88 * (1.0 - perk_ag_d) * (1.0 - tier_ag_d)))
+			var cost_lg: int = int(round(float(cp_ag * q_lg) * 0.88 * (1.0 - perk_ag_d) * (1.0 - tier_ag_d)))
 			var b100: Button = Button.new()
-			b100.text = "补货 +100 (88折)"
-			b100.tooltip_text = "补货 100 台实付 %s（含批量及渠道返点）" % ThemeFactory.fmt_compact_money(cost100)
-			UiWidgets.apply_affordability(b100, state.cash, cost100)
-			b100.pressed.connect(func() -> void: on_notify.call(MarketSim.restock_agency(state, pid, 100)))
+			b100.text = "+%d台(88折)" % q_lg
+			b100.tooltip_text = "补货 %d 台实付 %s（含批量及渠道返点）" % [q_lg, ThemeFactory.fmt_compact_money(cost_lg)]
+			UiWidgets.apply_affordability(b100, state.cash, cost_lg)
+			b100.pressed.connect(func() -> void: on_notify.call(MarketSim.restock_agency(state, pid, q_lg)))
 			brow2.add_child(b100)
 			if ml <= 4:
 				var br: Button = Button.new()
 				br.text = "续约"
 				ThemeFactory.style_accent_button(br, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
 				var base_p: Dictionary = {"sign_fee": int(ag.get("sign_fee", 4000))} if bool(ag.get("is_rival_agency", false)) else data.catalog_by_pid.get(pid, {})
-				var renew_fee: int = MarketSim.agency_renew_fee(base_p, ag)
+				var renew_fee: int = MarketSim.agency_renew_fee(base_p, ag, state)
 				UiWidgets.apply_affordability(br, state.cash, renew_fee)
 				br.pressed.connect(func() -> void: on_notify.call(MarketSim.renew_agency(state, data, pid)))
 				brow2.add_child(br)
@@ -881,10 +887,8 @@ static func _render_catalog_tab(
 		price_col.add_child(p_top)
 		p_top.add_child(UiWidgets.make_label("进 ¥%d → 售 ¥%d" % [c_pr, r_pr], 12, ThemeFactory.COL_TEXT, true))
 		p_top.add_child(UiWidgets.make_badge("毛利 +%s/台" % ThemeFactory.fmt_compact_money(margin_u), ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
-		var raw_sf: int = int(p["sign_fee"])
-		var s_disc: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("agency_sign_disc", 0.0))
-		var sign_fee: int = maxi(500, int(round(float(raw_sf) * (1.0 - s_disc))))
-		var init_qty: int = 15 if state.cash < 45000 else 30
+		var sign_fee: int = MarketSim.effective_sign_fee(state, p)
+		var init_qty: int = int(MarketSim.restock_batch_profile(state)["ag_init"])
 		var need_cash: int = sign_fee + c_pr * init_qty
 		var fee_lbl: Label = UiWidgets.make_label("签约费 %s · 含首进共需 %s" % [ThemeFactory.fmt_compact_money(sign_fee), ThemeFactory.fmt_compact_money(need_cash)], 11, ThemeFactory.COL_RED_DARK if (not signed and state.cash < need_cash) else ThemeFactory.COL_MUTED)
 		fee_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

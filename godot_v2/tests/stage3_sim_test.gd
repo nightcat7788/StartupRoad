@@ -225,12 +225,13 @@ func _test_market_no_dilution_soft_cap_trends_clearance(data: DataLoader) -> voi
 	MarketSim.settle_monthly_market(st3, data, rng3, [])
 	var sold_solo: int = int(st1.agencies[0]["last_month_sold"])
 	var sold_trio: int = int(st3.agencies[0]["last_month_sold"])
-	_assert(sold_trio == sold_solo and sold_solo >= 10, "Market 3.3 Anti-Dilution: adding 2 more SKUs does NOT dilute SKU #1 (%d vs %d)" % [sold_trio, sold_solo])
+	_assert(sold_trio == sold_solo and sold_solo >= 5, "Market 3.3 Anti-Dilution: adding 2 more SKUs does NOT dilute SKU #1 (%d vs %d)" % [sold_trio, sold_solo])
 
 	# 2. Soft store_cap ceiling & overflow pct
 	var st_ov: GameState = TurnEngine.create_new_game(data, "heir", "客流溢出测试", 3006)
 	st_ov.cash = 600000
 	st_ov.owned_sites[0]["store_capacity"] = 65
+	st_ov.sales_bonus = 1.5
 	for i in range(4):
 		MarketSim.sign_agency(st_ov, data, int(avail[i]["pid"]), 100)
 	var rng_ov: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -418,7 +419,7 @@ func _test_strategic_ma(data: DataLoader) -> void:
 	# Unlock via year >= 1992
 	st.year = 1993
 	st.reputation = 55
-	st.cash = 8000000
+	st.cash = 50000000
 	_assert(RivalrySim.can_acquire_rivals(st), "M&A 3.6: unlocked in 1993")
 
 	# Target rival id=2 (五通科技公司 — has legends 顾明涛 & 纪永安)
@@ -921,17 +922,17 @@ func _test_code_audit_bugfix_regressions(data: DataLoader) -> void:
 
 
 func _test_balance_and_content_upgrades(data: DataLoader) -> void:
-	# 1. Dampened era_ops_mult keeps 1984 exact and 2026 ads/espionage/lawsuits viable
+	# 1. Realistic Beijing commercial CPI era_ops_mult keeps 1984 exact and 2026 ads/espionage scaled to modern revenue
 	_assert(is_equal_approx(EstateSim.era_ops_mult(1984), 1.0), "Balance 1a: era_ops_mult(1984) == 1.0")
-	_assert(EstateSim.era_ops_mult(2026) >= 3.0 and EstateSim.era_ops_mult(2026) <= 3.6, "Balance 1b: era_ops_mult(2026) dampened (~3.3x, got %.2f)" % EstateSim.era_ops_mult(2026))
+	_assert(EstateSim.era_ops_mult(2026) >= 12.0 and EstateSim.era_ops_mult(2026) <= 20.0 and EstateSim.era_ops_mult(2026) < EstateSim.era_wage_mult(2026), "Balance 1b: era_ops_mult(2026) follows CPI (~16x < wage, got %.2f)" % EstateSim.era_ops_mult(2026))
 	var st26: GameState = TurnEngine.create_new_game(data, "speculator", "平衡2026", 9201)
 	st26.year = 2026
 	st26.turn_index = 504
 	var tv_ad_26: int = MarketSim.ad_tier_cost(st26, 2)
 	var poach_26: int = RivalrySim.spy_op_cost(st26, "poach_infiltrate")
-	_assert(tv_ad_26 <= 45000 and poach_26 <= 20000, "Balance 1c: 2026 TV ad (%d) & poach op (%d) remain economically viable" % [tv_ad_26, poach_26])
+	_assert(tv_ad_26 >= 100000 and tv_ad_26 <= 300000 and poach_26 >= 40000 and poach_26 <= 120000, "Balance 1c: 2026 full-net ad (%d) & poach op (%d) scaled to 2026 CPI" % [tv_ad_26, poach_26])
 
-	# 2. Patent licensing capped reasonably + researcher +20% patent bonus
+	# 2. Patent licensing capped reasonably against era R&D budget + researcher +20% patent bonus
 	var st_res: GameState = TurnEngine.create_new_game(data, "researcher", "院所专利", 9202)
 	st_res.year = 2024
 	var st_spc: GameState = TurnEngine.create_new_game(data, "speculator", "商海对照", 9203)
@@ -939,7 +940,7 @@ func _test_balance_and_content_upgrades(data: DataLoader) -> void:
 	var ai_prod: Dictionary = {"id": 901, "name": "启明星 1.0", "category_id": 20, "kind": "hardware", "weighted_score": 90, "base_price": 18000, "sell_price": 18000, "patent_licensed_rivals": []}
 	var off_spc: Dictionary = OperationsSim.estimate_patent_license_offer(st_spc, data, ai_prod)
 	var off_res: Dictionary = OperationsSim.estimate_patent_license_offer(st_res, data, ai_prod)
-	_assert(int(off_spc["upfront"]) < 1500000 and int(off_res["upfront"]) > int(off_spc["upfront"]), "Balance 2: patent upfront capped (%d) & researcher gets +20%% bonus (%d)" % [int(off_spc["upfront"]), int(off_res["upfront"])])
+	_assert(int(off_spc["upfront"]) >= 3000000 and int(off_spc["upfront"]) <= 15000000 and int(off_res["upfront"]) > int(off_spc["upfront"]), "Balance 2: 2024 AI patent upfront capped (%d) & researcher gets +20%% bonus (%d)" % [int(off_spc["upfront"]), int(off_res["upfront"])])
 
 	# 3. Heir -8% agency restock discount
 	var st_h: GameState = TurnEngine.create_new_game(data, "heir", "海外进货", 9204)

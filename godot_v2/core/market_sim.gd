@@ -97,6 +97,50 @@ static func pricing_advice(prod: Dictionary, is_agency: bool) -> Dictionary:
 	}
 
 
+static func _clean_batch_qty(raw: float, min_q: int = 10) -> int:
+	if raw >= 1000.0:
+		return maxi(min_q, int(round(raw / 100.0)) * 100)
+	if raw >= 200.0:
+		return maxi(min_q, int(round(raw / 50.0)) * 50)
+	if raw >= 50.0:
+		return maxi(min_q, int(round(raw / 10.0)) * 10)
+	return maxi(min_q, int(round(raw / 5.0)) * 5)
+
+
+static func effective_sign_fee(state: GameState, p: Dictionary) -> int:
+	var raw_sf: int = int(p.get("sign_fee", 5000))
+	var yr: int = state.year if state != null else 1984
+	var era_m: float = maxf(1.0, EstateSim.era_ops_mult(yr) * 0.65)
+	var perk: Dictionary = EstateSim.protagonist_perk_info(state.protagonist_id) if state != null else {}
+	var sign_disc: float = float(perk.get("agency_sign_disc", 0.0))
+	var raw_v: float = float(raw_sf) * era_m * (1.0 - sign_disc)
+	var step: float = 5000.0 if raw_v >= 100000.0 else (1000.0 if raw_v >= 20000.0 else 500.0)
+	return maxi(500, int(round(raw_v / step)) * int(step))
+
+
+static func restock_batch_profile(state: GameState) -> Dictionary:
+	var yr: int = state.year if state != null else 1984
+	var cap_s: float = EstateSim.era_capacity_scale(yr)
+	var ag_small: int = _clean_batch_qty(50.0 * cap_s, 50)
+	var ag_large: int = ag_small * 2
+	var low_cash_bar: int = int(round(45000.0 * EstateSim.era_ops_mult(yr)))
+	var ag_init: int = _clean_batch_qty((15.0 if (state != null and state.cash < low_cash_bar) else 25.0) * cap_s, 15)
+	var own_batch: int = _clean_batch_qty(80.0 * cap_s, 80)
+	var out_batch: int = _clean_batch_qty(60.0 * cap_s, 60)
+	var fac_small: int = _clean_batch_qty(120.0 * cap_s, 120)
+	var fac_large: int = fac_small * 2
+	return {
+		"scale": cap_s,
+		"ag_small": ag_small,
+		"ag_large": ag_large,
+		"ag_init": ag_init,
+		"own_batch": own_batch,
+		"out_batch": out_batch,
+		"fac_small": fac_small,
+		"fac_large": fac_large,
+	}
+
+
 static func launch_event_cost(state: GameState, prod: Dictionary) -> int:
 	var base_p: int = int(prod.get("base_price", prod.get("sell_price", 800)))
 	var ops_m: float = EstateSim.era_ops_mult(state.year) if state != null else 1.0
@@ -134,7 +178,8 @@ static func run_product_launch_event(state: GameState, data: DataLoader, prod_id
 			var fair_op: int = mini(int(p.get("sell_price", base_op)), int(round(float(base_op) * 1.35)))
 			var prot_info: Dictionary = OperationsSim.product_piracy_and_defect_drag(state, p)
 			var u_price: int = int(round(float(fair_op) * (1.08 + float(prot_info.get("tender_bonus", 0.0)))))
-			var qty: int = 24 + (state.turn_index % 3) * 10
+			var mkt_s_lp: float = EstateSim.era_market_scale(state.year)
+			var qty: int = _clean_batch_qty(float(24 + (state.turn_index % 3) * 10) * mkt_s_lp, 12)
 			var od: Dictionary = {
 				"id": state.next_order_id,
 				"kind": "tender",
@@ -199,7 +244,7 @@ static func run_expo_campaign(state: GameState, data: DataLoader, rng: RandomNum
 		var want: int = mini(2, 5 - state.pending_orders.size())
 		for _i in range(maxi(0, want)):
 			var it: Dictionary = pool[eff_rng.randi_range(0, pool.size() - 1)]
-			var qty_e: int = 20 + eff_rng.randi_range(0, 2) * 10
+			var qty_e: int = _clean_batch_qty(float(20 + eff_rng.randi_range(0, 2) * 10) * EstateSim.era_market_scale(state.year), 10)
 			var pr_e: int = int(round(float(it["price"]) * eff_rng.randf_range(1.03, 1.10)))
 			state.pending_orders.append({
 				"id": state.next_order_id,
@@ -480,22 +525,31 @@ static func bulk_restock_plan(state: GameState) -> Dictionary:
 	var total_cost: int = 0
 	var fac_avail: int = FactorySim.available_capacity(state)
 	var has_fac: bool = EstateSim.total_factory_capacity(state) > 0
-	var out_rem: int = maxi(0, 120 - state.outsource_used_this_month)
+	var out_lim: Dictionary = OperationsSim.outsource_limits(state)
+	var out_rem: int = maxi(0, int(out_lim["monthly_cap"]) - state.outsource_used_this_month)
+	var bp: Dictionary = restock_batch_profile(state)
+	var cap_s: float = float(bp["scale"])
+	var own_min_t: int = _clean_batch_qty(40.0 * cap_s, 30)
+	var own_max_need: int = _clean_batch_qty(160.0 * cap_s, 120)
+	var own_min_need: int = _clean_batch_qty(30.0 * cap_s, 20)
+	var ag_min_t: int = _clean_batch_qty(35.0 * cap_s, 25)
+	var ag_small: int = int(bp["ag_small"])
+	var ag_large: int = int(bp["ag_large"])
 	for op in state.own_products:
 		if bool(op.get("obsolete", false)):
 			continue
 		var stock: int = int(op.get("stock", 0))
-		var target_stk: int = maxi(40, int(op.get("last_month_sold", 20)) * 2)
+		var target_stk: int = maxi(own_min_t, int(op.get("last_month_sold", int(round(20.0 * cap_s)))) * 2)
 		if stock >= target_stk:
 			continue
 		var is_hw: bool = String(op.get("kind", "software")) == "hardware"
-		var need: int = mini(120, maxi(30, target_stk - stock))
+		var need: int = mini(own_max_need, maxi(own_min_need, target_stk - stock))
 		if is_hw:
 			if has_fac:
 				need = mini(need, fac_avail)
 				fac_avail -= need
 			else:
-				need = mini(need, mini(60, out_rem))
+				need = mini(need, mini(int(out_lim["batch_cap"]), out_rem))
 				out_rem -= need
 			if need <= 0:
 				continue
@@ -507,12 +561,13 @@ static func bulk_restock_plan(state: GameState) -> Dictionary:
 		if bool(ag.get("retired", false)):
 			continue
 		var stock_a: int = int(ag.get("stock", 0))
-		var target_a: int = maxi(35, int(ag.get("last_month_sold", 16)) * 2)
+		var target_a: int = maxi(ag_min_t, int(ag.get("last_month_sold", int(round(16.0 * cap_s)))) * 2)
 		if stock_a >= target_a:
 			continue
-		var need_a: int = 50 if (target_a - stock_a) <= 60 else 100
+		var def_a: int = target_a - stock_a
+		var need_a: int = ag_small if def_a <= int(round(float(ag_small) * 1.2)) else ag_large
 		var uc_a: int = int(ag.get("cost_price", 500))
-		var disc_a: float = 0.88 if need_a >= 100 else 0.94
+		var disc_a: float = 0.88 if need_a >= ag_large else (0.94 if need_a >= ag_small else 1.0)
 		var perk_r_disc: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("agency_restock_disc", 0.0))
 		var tier_r_disc: float = float(agency_tier_info(ag).get("restock_disc", 0.0))
 		var c_a: int = int(round(float(uc_a * need_a) * disc_a * (1.0 - perk_r_disc) * (1.0 - tier_r_disc)))
@@ -603,7 +658,7 @@ static func _run_auto_restock_if_enabled(state: GameState, events: Array) -> voi
 	if items.is_empty():
 		return
 	var monthly_fixed: int = EstateSim.total_monthly_rent(state) + TalentSim.total_monthly_payroll(state)
-	var safe_reserve: int = maxi(25000, int(round(float(monthly_fixed) * 1.5)))
+	var safe_reserve: int = maxi(int(round(25000.0 * EstateSim.era_ops_mult(state.year))), int(round(float(monthly_fixed) * 1.5)))
 	var done_cnt: int = 0
 	var spent: int = 0
 	for it in items:
@@ -705,7 +760,7 @@ static func rival_product_terms(state: GameState, data: DataLoader, rp: Dictiona
 	var rel_sign_mult: float = 0.80 if rel >= 25 else (1.25 if rel <= -20 else 1.0)
 	var raw_sf: float = float(retail_p) * (2.6 + float(qual) / 48.0) * EstateSim.era_ops_mult(state.year)
 	var sign_fee: int = maxi(2000, int(round(raw_sf * (1.0 - sign_disc) * rel_sign_mult / 500.0)) * 500)
-	var init_qty: int = 15 if state.cash < 45000 else 25
+	var init_qty: int = int(restock_batch_profile(state)["ag_init"])
 	var agency_total: int = sign_fee + cost_p * init_qty
 
 	var rel_buy_mult: float = 0.88 if rel >= 25 else (1.18 if rel <= -20 else 1.0)
@@ -761,7 +816,7 @@ static func sign_rival_product_agency(state: GameState, data: DataLoader, rival_
 	var rv: Dictionary = _find_rival_by_id(state, int(terms["rival_id"]))
 	if not rv.is_empty():
 		rv["relation"] = clampi(int(rv.get("relation", 0)) + 4, -100, 100)
-		rv["cash"] = mini(260000000, int(rv.get("cash", 200000)) + int(round(float(total_cost) * 0.55)))
+		rv["cash"] = mini(3000000000, int(rv.get("cash", 200000)) + int(round(float(total_cost) * 0.55)))
 	var ag_rec: Dictionary = {
 		"pid": int(terms["agency_pid"]),
 		"is_rival_agency": true,
@@ -809,7 +864,7 @@ static func acquire_rival_product(state: GameState, data: DataLoader, rival_prod
 	state.cash -= buyout_price
 	var rv: Dictionary = _find_rival_by_id(state, int(terms["rival_id"]))
 	if not rv.is_empty():
-		rv["cash"] = mini(260000000, int(rv.get("cash", 200000)) + int(round(float(buyout_price) * 0.70)))
+		rv["cash"] = mini(3000000000, int(rv.get("cash", 200000)) + int(round(float(buyout_price) * 0.70)))
 	state.rival_products.remove_at(target_idx)
 
 	# 若我方此前正在代理该产品，平滑并入余货并腾出代理柜位
@@ -900,10 +955,7 @@ static func sign_agency(state: GameState, data: DataLoader, pid: int, initial_qt
 	var max_ag: int = EstateSim.max_agency_slots(state)
 	if state.agencies.size() >= max_ag:
 		return {"ok": false, "msg": "当前卖场代理柜位已满（%d/%d），可一键升级【销售展厅设施】(+3/级，最高Lv.6共+18)、扩建【专卖卖场】(+2/级) / 【总部】(+1/级)，或先在货架清仓腾位！" % [state.agencies.size(), max_ag]}
-	var raw_sign_fee: int = int(p.get("sign_fee", 5000))
-	var perk: Dictionary = EstateSim.protagonist_perk_info(state.protagonist_id)
-	var sign_disc: float = float(perk.get("agency_sign_disc", 0.0))
-	var sign_fee: int = maxi(500, int(round(float(raw_sign_fee) * (1.0 - sign_disc))))
+	var sign_fee: int = effective_sign_fee(state, p)
 	var cost_price: int = int(p.get("cost_price", 600))
 	var qty: int = maxi(10, initial_qty)
 	var total_cost: int = sign_fee + cost_price * qty
@@ -912,6 +964,7 @@ static func sign_agency(state: GameState, data: DataLoader, pid: int, initial_qt
 	state.cash -= total_cost
 	var ag_rec: Dictionary = {
 		"pid": pid,
+		"sign_fee": sign_fee,
 		"name": String(p.get("name", "代理产品")),
 		"vendor": String(p.get("vendor", "")),
 		"category_id": int(p.get("category_id", 0)),
@@ -940,8 +993,9 @@ static func restock_agency(state: GameState, pid: int, qty: int) -> Dictionary:
 			if bool(ag.get("retired", false)):
 				return {"ok": false, "msg": "【%s】已停产进入清仓期，厂商不再供货，请改签新一代产品。" % String(ag.get("name", ""))}
 			var unit_c: int = int(ag.get("cost_price", 500))
-			# 批量进货折扣（>=50台 94折，>=100台 88折）叠加主角特权与厂商授权返点（核心代理-6% / 区域总代-12%）
-			var disc: float = 0.88 if qty >= 100 else (0.94 if qty >= 50 else 1.0)
+			# 批量进货折扣（按当年代标准批次：小批 94 折 / 大批 88 折）叠加主角特权与厂商授权返点（核心代理-6% / 区域总代-12%）
+			var bp_r: Dictionary = restock_batch_profile(state)
+			var disc: float = 0.88 if qty >= int(bp_r["ag_large"]) else (0.94 if qty >= int(bp_r["ag_small"]) else 1.0)
 			var perk_r_disc: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("agency_restock_disc", 0.0))
 			var tier_info: Dictionary = agency_tier_info(ag)
 			var tier_r_disc: float = float(tier_info.get("restock_disc", 0.0))
@@ -1019,8 +1073,11 @@ static func clearance_liquidate_agency(state: GameState, pid: int) -> Dictionary
 	return {"ok": false, "msg": "未找到该在售代理产品。"}
 
 
-static func agency_renew_fee(base_p: Dictionary, ag: Dictionary = {}) -> int:
-	var raw_fee: float = float(base_p.get("sign_fee", 4000)) * 0.45
+static func agency_renew_fee(base_p: Dictionary, ag: Dictionary = {}, state: GameState = null) -> int:
+	var sf_ref: int = int(ag.get("sign_fee", 0))
+	if sf_ref <= 0:
+		sf_ref = effective_sign_fee(state, base_p) if state != null else int(base_p.get("sign_fee", 4000))
+	var raw_fee: float = float(sf_ref) * 0.45
 	var renew_disc: float = float(agency_tier_info(ag).get("renew_disc", 0.0)) if not ag.is_empty() else 0.0
 	return maxi(500, int(round(raw_fee * (1.0 - renew_disc))))
 
@@ -1037,7 +1094,7 @@ static func renew_agency(state: GameState, data: DataLoader, pid: int) -> Dictio
 				var ret: int = int(base_p.get("retire_month", 9999))
 				if state.turn_index >= ret:
 					return {"ok": false, "msg": "【%s】已到达技术淘汰期正式停产，无法继续续约，建议改签新一代产品！" % String(ag.get("name", ""))}
-			var fee: int = agency_renew_fee(base_p, ag)
+			var fee: int = agency_renew_fee(base_p, ag, state)
 			if state.cash < fee:
 				return {"ok": false, "msg": "续约费需 ¥%d，现金不足。" % fee}
 			state.cash -= fee
@@ -1086,7 +1143,8 @@ static func order_fulfill_preview(state: GameState, od: Dictionary) -> Dictionar
 	if deficit > 0 and not target.is_empty():
 		if pkey.begins_with("ag:"):
 			var uc: int = int(target.get("cost_price", 500))
-			var disc: float = 0.88 if deficit >= 100 else (0.94 if deficit >= 50 else 1.0)
+			var bp_o: Dictionary = restock_batch_profile(state)
+			var disc: float = 0.88 if deficit >= int(bp_o["ag_large"]) else (0.94 if deficit >= int(bp_o["ag_small"]) else 1.0)
 			var perk_r_disc_o: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("agency_restock_disc", 0.0))
 			var tier_r_disc_o: float = float(agency_tier_info(target).get("restock_disc", 0.0))
 			restock_cost = int(round(float(uc * deficit) * disc * (1.0 - perk_r_disc_o) * (1.0 - tier_r_disc_o)))
@@ -1128,9 +1186,12 @@ static func restock_and_fulfill_order(state: GameState, order_id: int) -> Dictio
 				if FactorySim.available_capacity(state) < deficit:
 					return {"ok": false, "msg": "本月工厂空闲产能不足以补齐 %d 台硬件缺口（剩余 %d 台）。" % [deficit, FactorySim.available_capacity(state)]}
 			else:
-				var out_rem: int = maxi(0, 120 - state.outsource_used_this_month)
-				if deficit > 80 or deficit > out_rem:
-					return {"ok": false, "msg": "无自有工厂时硬件外协单批上限 80 台、本月剩余配额 %d/120 台（本单缺口 %d 台），请先建自有工厂或分批备货！" % [out_rem, deficit]}
+				var out_lim_r: Dictionary = OperationsSim.outsource_limits(state)
+				var out_cap_m: int = int(out_lim_r["monthly_cap"])
+				var out_cap_b: int = int(out_lim_r["batch_cap"])
+				var out_rem: int = maxi(0, out_cap_m - state.outsource_used_this_month)
+				if deficit > out_cap_b or deficit > out_rem:
+					return {"ok": false, "msg": "无自有工厂时硬件外协单批上限 %d 台、本月剩余配额 %d/%d 台（本单缺口 %d 台），请先建自有工厂或分批备货！" % [out_cap_b, out_rem, out_cap_m, deficit]}
 		var rcost: int = int(pv["restock_cost"])
 		if state.cash < rcost:
 			return {"ok": false, "msg": "补齐 %d 台缺口需垫付采购/生产费 ¥%d，现金不足。" % [deficit, rcost]}
@@ -1215,6 +1276,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 	var season_mult: float = float(seasonal_demand_info(state.month).get("mult", 1.0))
 	var eco_mult: float = 1.0 + float(ecosystem_synergy_info(state).get("bonus", 0.0))
 	var suite_cat_map: Dictionary = OperationsSim.active_product_suites(state).get("cat_bonus_map", {}) as Dictionary
+	var mkt_era_scale: float = EstateSim.era_market_scale(state.year)
 
 	for ag in state.agencies:
 		var is_retired_era: bool = false
@@ -1246,7 +1308,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			var comp_f: float = float(comp_ag.get("comp_factor", 1.0))
 			var retire_decay: float = 0.45 if is_retired_era else 1.0
 			var tier_sales_m: float = 1.0 + float(agency_tier_info(ag).get("sales_bonus", 0.0))
-			var raw_f: float = 17.5 * price_tier_vol * sales_mult * price_factor * comp_f * mkt_f * ad_boost * aw_mult * district_traffic_mult * retire_decay * tier_sales_m * season_mult * rng.randf_range(0.92, 1.12)
+			var raw_f: float = 17.5 * mkt_era_scale * price_tier_vol * sales_mult * price_factor * comp_f * mkt_f * ad_boost * aw_mult * district_traffic_mult * retire_decay * tier_sales_m * season_mult * rng.randf_range(0.92, 1.12)
 			raw_u = mini(stock, maxi(1, int(round(raw_f))))
 			total_store_load += raw_u
 		ag_plans.append({"ag": ag, "is_retired": is_retired_era, "raw": raw_u, "comp": comp_ag})
@@ -1306,7 +1368,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			var pat_lic_cnt: int = (op.get("patent_licensed_rivals", []) as Array).size()
 			var pat_dilute: float = maxf(0.84, 1.0 - float(pat_lic_cnt) * 0.06)
 			var suite_mult: float = 1.0 + float(suite_cat_map.get(int(op.get("category_id", -1)), 0.0))
-			var raw_fo: float = 24.0 * price_tier_o * sales_mult * score_f * age_decay * price_factor * comp_of * mkt_fo * ad_boosto * aw_mult_o * ch_vol_m * prot_net_m * eco_mult * suite_mult * flash_mult * district_traffic_mult * wave_mult * hype_mult * pat_dilute * season_mult * rng.randf_range(0.94, 1.15)
+			var raw_fo: float = 24.0 * mkt_era_scale * price_tier_o * sales_mult * score_f * age_decay * price_factor * comp_of * mkt_fo * ad_boosto * aw_mult_o * ch_vol_m * prot_net_m * eco_mult * suite_mult * flash_mult * district_traffic_mult * wave_mult * hype_mult * pat_dilute * season_mult * rng.randf_range(0.94, 1.15)
 			raw_u_o = mini(stock, maxi(1, int(round(raw_fo))))
 			total_store_load += maxi(1, int(round(float(raw_u_o) * float(ch_info["store_load_ratio"]))))
 			# 软件盗版高发预警（每 8 月最多提示一次，引导升级反盗版加密）
@@ -1528,10 +1590,11 @@ static func _spawn_monthly_orders(state: GameState, rng: RandomNumberGenerator, 
 	elif state.year >= 1998:
 		clients = ["首都电信宽带工程部", "国有商业银行科技部", "海淀软件外包产业园", "全国门户网站机房采购部", "北京地铁信息化指挥部", "中关村科技园区管委"]
 		tender_client = "国家金字工程重点集采招标"
-	# 普通大宗单（最多保持 4 单）
+	# 普通大宗单（最多保持 4 单，订单体量随中国科技市场规模同步成长）
+	var mkt_ord_scale: float = EstateSim.era_market_scale(state.year)
 	if state.pending_orders.size() < 4:
 		var item: Dictionary = pool[rng.randi_range(0, pool.size() - 1)]
-		var qty: int = 12 + (state.turn_index % 3) * 10
+		var qty: int = _clean_batch_qty(float(14 + (state.turn_index % 3) * 8) * mkt_ord_scale, 6)
 		var price: int = int(round(float(item["price"]) * rng.randf_range(0.96, 1.05)))
 		var od: Dictionary = {
 			"id": state.next_order_id,
@@ -1554,7 +1617,7 @@ static func _spawn_monthly_orders(state: GameState, rng: RandomNumberGenerator, 
 	var spawn_tender: bool = (state.turn_index % 2 == 1) or (rng.randf() < extra_tender_prob)
 	if spawn_tender and state.pending_orders.size() < 4:
 		var item2: Dictionary = pool[rng.randi_range(0, pool.size() - 1)]
-		var qty2: int = 50 + (state.turn_index % 4) * 25
+		var qty2: int = _clean_batch_qty(float(45 + (state.turn_index % 4) * 20) * mkt_ord_scale, 18)
 		var tender_price_mult: float = 1.0 + float(dist_o.get("office_tender_price_bonus", 0.0)) + float(tier_o.get("tender_price_bonus", 0.0)) + float(EstateSim.protagonist_perk_info(state.protagonist_id).get("tender_price_bonus", 0.0))
 		var price2: int = int(round(float(item2["price"]) * rng.randf_range(1.04, 1.12) * tender_price_mult))
 		var tender: Dictionary = {

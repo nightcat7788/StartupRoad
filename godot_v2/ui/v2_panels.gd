@@ -136,7 +136,14 @@ static func render_stocks(
 		var lb_row: HBoxContainer = HBoxContainer.new()
 		lb_row.add_theme_constant_override("separation", 10)
 		lv.add_child(lb_row)
-		for amt in [50000, 100000, 200000]:
+		var avail_cr: int = StockSim.max_bank_credit(state, data)
+		var loan_opts: Array = [50000, 100000, 200000]
+		if avail_cr >= 1000000:
+			var l1: int = maxi(100000, int(round(float(avail_cr) * 0.20 / 50000.0)) * 50000)
+			var l2: int = maxi(l1 * 2, int(round(float(avail_cr) * 0.50 / 100000.0)) * 100000)
+			var l3: int = maxi(l2, int(round(float(avail_cr) / 100000.0)) * 100000)
+			loan_opts = [l1, l2, mini(avail_cr, l3)]
+		for amt in loan_opts:
 			var bl: Button = Button.new()
 			bl.text = "申请科技贷 +%s" % ThemeFactory.fmt_compact_money(amt)
 			ThemeFactory.style_accent_button(bl, ThemeFactory.COL_TEAL, ThemeFactory.COL_TEAL.lightened(0.1))
@@ -144,10 +151,11 @@ static func render_stocks(
 			bl.pressed.connect(func() -> void: on_action.call(StockSim.take_bank_loan(state, data, av), "cash"))
 			lb_row.add_child(bl)
 		if state.debt > 0:
+			var rep_part: int = mini(state.debt, maxi(50000, int(round(float(state.debt) * 0.35 / 10000.0)) * 10000))
 			var b_rep1: Button = Button.new()
-			b_rep1.text = "偿还 ¥5万 债务"
+			b_rep1.text = "偿还 %s 债务" % ThemeFactory.fmt_compact_money(rep_part)
 			ThemeFactory.style_ghost_button(b_rep1, ThemeFactory.COL_GREEN_DARK)
-			b_rep1.pressed.connect(func() -> void: on_action.call(TurnEngine.repay_debt(state, 50000), "cash"))
+			b_rep1.pressed.connect(func() -> void: on_action.call(TurnEngine.repay_debt(state, rep_part), "cash"))
 			lb_row.add_child(b_rep1)
 			var b_rep_all: Button = Button.new()
 			b_rep_all.text = "结清全部债务"
@@ -193,7 +201,7 @@ static func render_stocks(
 	elif ipo_open:
 		chb.add_child(UiWidgets.make_label("IPO 门槛：", 12, ThemeFactory.COL_TEXT, true))
 		for req_it in [
-			{"t": "净资产≥¥300万", "ok": bool(ipo_req["ok_nw"])},
+			{"t": "净资产≥%s" % ThemeFactory.fmt_compact_money(int(ipo_req.get("need_net_worth", 3000000))), "ok": bool(ipo_req["ok_nw"])},
 			{"t": "声望≥60", "ok": bool(ipo_req["ok_rep"])},
 			{"t": "自研≥2款", "ok": bool(ipo_req["ok_prod"])},
 			{"t": "负债≤25%净资产", "ok": bool(ipo_req.get("ok_debt", true))},
@@ -216,14 +224,17 @@ static func render_stocks(
 		b_ipo.pressed.connect(func() -> void: on_action.call(StockSim.execute_ipo(state, data), "fanfare"))
 		chb.add_child(b_ipo)
 
+	var cr_avail_s: int = StockSim.max_bank_credit(state, data)
+	var loan_chunk: int = maxi(100000, int(round(float(cr_avail_s) * 0.20 / 100000.0)) * 100000) if cr_avail_s >= 500000 else maxi(50000, cr_avail_s)
 	var b_loan: Button = Button.new()
-	b_loan.text = "科技贷 +¥10万"
+	b_loan.text = "科技贷 +%s" % ThemeFactory.fmt_compact_money(loan_chunk)
+	b_loan.disabled = cr_avail_s <= 0
 	ThemeFactory.style_ghost_button(b_loan, ThemeFactory.COL_TEAL)
-	b_loan.pressed.connect(func() -> void: on_action.call(StockSim.take_bank_loan(state, data, 100000), "cash"))
+	b_loan.pressed.connect(func() -> void: on_action.call(StockSim.take_bank_loan(state, data, loan_chunk), "cash"))
 	chb.add_child(b_loan)
 	if state.debt > 0:
 		var b_repay_s: Button = Button.new()
-		var rep_amt: int = mini(state.debt, 100000)
+		var rep_amt: int = mini(state.debt, maxi(100000, int(round(float(state.debt) * 0.50 / 100000.0)) * 100000))
 		b_repay_s.text = "还贷 %s" % ThemeFactory.fmt_compact_money(rep_amt)
 		ThemeFactory.style_ghost_button(b_repay_s, ThemeFactory.COL_RED_DARK)
 		UiWidgets.apply_affordability(b_repay_s, state.cash, rep_amt)
@@ -2067,15 +2078,18 @@ static func render_factory(
 			var hbr: HBoxContainer = HBoxContainer.new()
 			hbr.add_theme_constant_override("separation", 8)
 			hv.add_child(hbr)
+			var bp_f: Dictionary = MarketSim.restock_batch_profile(state)
+			var fq1: int = int(bp_f["fac_small"])
+			var fq2: int = int(bp_f["fac_large"])
 			var b120: Button = Button.new()
-			b120.text = "工厂排产 +120"
+			b120.text = "工厂排产 +%d" % fq1
 			ThemeFactory.style_accent_button(b120, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
-			b120.pressed.connect(func() -> void: on_action.call(FactorySim.produce_own_hardware(state, hpid, 120), "cash"))
+			b120.pressed.connect(func() -> void: on_action.call(FactorySim.produce_own_hardware(state, hpid, fq1), "cash"))
 			hbr.add_child(b120)
 			var b240: Button = Button.new()
-			b240.text = "批量排产 +240"
+			b240.text = "批量排产 +%d" % fq2
 			ThemeFactory.style_ghost_button(b240, ThemeFactory.COL_TEAL)
-			b240.pressed.connect(func() -> void: on_action.call(FactorySim.produce_own_hardware(state, hpid, 240), "cash"))
+			b240.pressed.connect(func() -> void: on_action.call(FactorySim.produce_own_hardware(state, hpid, fq2), "cash"))
 			hbr.add_child(b240)
 
 

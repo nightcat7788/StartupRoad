@@ -105,9 +105,20 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		if state.temp_sales_months <= 0:
 			state.temp_sales_boost = 0.0
 
-	# 2. 研发项目推进、新品上市与对外专利版税结算
+	# 2. 研发项目推进、新品上市、对外专利版税与自有大厦余层物业租金结算
 	OperationsSim.settle_monthly_research(state, data, rng, events)
 	var patent_rev: int = OperationsSim.settle_monthly_patent_royalties(state, events)
+	var property_rev: int = EstateSim.total_owned_rental_income(state, data)
+	if property_rev > 0:
+		state.cash += property_rev
+		state.total_revenue += property_rev
+		events.append({
+			"type": "property_rent_income",
+			"room": "finance",
+			"title": "自有物业余层收租",
+			"amount": property_rev,
+			"text": "旗下自有产权大厦富余楼层对外招租，本月净收物业租金 %s！" % ThemeFactory.fmt_compact_money(property_rev),
+		})
 
 	# 3. 科创股市波动与年终分红
 	StockSim.settle_monthly_stocks(state, data, rng, events)
@@ -134,6 +145,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	state.last_turn_breakdown = {
 		"revenue": int(mkt.get("revenue", 0)),
 		"patent_rev": patent_rev,
+		"property_rev": property_rev,
 		"units": int(mkt.get("units", 0)),
 		"payroll": payroll,
 		"rent": rent,
@@ -346,7 +358,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	var summary: Dictionary = {
 		"date": state.date_string(),
 		"turn": state.turn_index,
-		"revenue": int(mkt.get("revenue", 0)),
+		"revenue": int(mkt.get("revenue", 0)) + patent_rev + property_rev,
 		"units": int(mkt.get("units", 0)),
 		"overflow_pct": int(mkt.get("overflow_pct", 0)),
 		"payroll": payroll,

@@ -164,10 +164,11 @@ static func portfolio_unrealized_pnl(state: GameState) -> int:
 
 static func max_bank_credit(state: GameState, data: DataLoader) -> int:
 	var nw: int = maxi(50000, state.net_worth(data))
+	var econ_m: float = EstateSim.era_economy_mult(state.year)
 	var ops_m: float = EstateSim.era_ops_mult(state.year)
-	var base_cap: int = int(round(15000000.0 * ops_m))
-	var max_cap: int = int(round(20000000.0 * ops_m))
-	var base_limit: float = float(clampi(int(round(float(nw) * 0.45)) + state.reputation * 2500, 100000, base_cap))
+	var base_cap: int = int(round(15000000.0 * econ_m))
+	var max_cap: int = int(round(20000000.0 * econ_m))
+	var base_limit: float = float(clampi(int(round(float(nw) * 0.45)) + int(round(float(state.reputation) * 2500.0 * ops_m)), 100000, base_cap))
 	var credit_mult: float = 1.0 + float(TalentSim.mgmt_bonus_summary(state).get("credit_bonus", 0.0)) + float(EstateSim.district_bonus_summary(state, data).get("office_credit_bonus", 0.0))
 	var limit: int = clampi(int(round(base_limit * credit_mult)), 100000, max_cap)
 	return maxi(0, limit - state.debt)
@@ -219,13 +220,14 @@ static func execute_ipo(state: GameState, data: DataLoader) -> Dictionary:
 	if not bool(req["eligible"]):
 		return {"ok": false, "msg": "尚未满足上市条件（需净资产≥¥300万、声望≥60、自研≥2款且负债率低）。"}
 	var nw: int = int(req["net_worth"])
-	var raise_cash: int = clampi(int(round(float(nw) * 0.42)), 1500000, 25000000)
+	var raise_cap: int = maxi(25000000, int(round(12000000.0 * EstateSim.era_economy_mult(state.year))))
+	var raise_cash: int = clampi(int(round(float(nw) * 0.42)), 1500000, raise_cap)
 	state.cash += raise_cash
 	state.ipo_completed = true
 	state.ipo_valuation = nw * 3
 	state.reputation = mini(100, state.reputation + 15)
 	# 在科创股市正式挂牌本公司股票（第 21 只）
-	var ipo_price: float = snappedf(clampf(float(nw) / 60000.0, 28.0, 220.0), 0.01)
+	var ipo_price: float = snappedf(clampf(float(nw) / maxf(60000.0, 45000.0 * EstateSim.era_ops_mult(state.year)), 28.0, 260.0), 0.01)
 	state.stocks.insert(0, {
 		"id": 999,
 		"code": "ZGC8888",

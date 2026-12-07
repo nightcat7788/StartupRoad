@@ -37,7 +37,7 @@ func _init() -> void:
 	_assert(bool(rep_res["ok"]) and st.debt == 30000, "Repay debt failed")
 
 	# 1b. 测试可拍购储备空地：禁止租赁 -> 拍下空地囤地(免月租+计入净资产) -> 自主选型开工自建大楼
-	st.cash = 350000
+	st.cash = 3500000
 	var lease_vac: Dictionary = EstateSim.lease_landmark(st, data, 14, "store")
 	_assert(not bool(lease_vac["ok"]), "Vacant land plot must not be leasable")
 	var buy_land_r: Dictionary = EstateSim.buy_vacant_land(st, data, 14)
@@ -94,10 +94,40 @@ func _init() -> void:
 	_assert(not bool(EstateSim.lease_landmark(st_aud, data, rv_lid, "lab")["ok"]), "Must block leasing rival-occupied landmark")
 	_assert(not bool(EstateSim.buy_landmark(st_aud, data, 14, "hq")["ok"]), "buy_landmark must reject vacant plot")
 
-	# 3. Undeveloped land_only plot does NOT upgrade HQ tier
-	st_aud.cash = 200000
-	EstateSim.buy_vacant_land(st_aud, data, 14)
-	_assert(st_aud.office_tier == 1, "Undeveloped land_only plot must not upgrade HQ tier")
+	# 3. Undeveloped land_only plot does NOT upgrade HQ tier (leave cash < Lv.2 threshold after ¥110万 land buy)
+	st_aud.cash = 1200000
+	var buy_v_aud: Dictionary = EstateSim.buy_vacant_land(st_aud, data, 14)
+	_assert(bool(buy_v_aud["ok"]) and st_aud.office_tier == 1, "Undeveloped land_only plot must not upgrade HQ tier")
+
+	# 3b. Macro Economy & Real-Estate Realism Regressions (1984-2026)
+	var st_econ_h: GameState = TurnEngine.create_new_game(data, "heir", "物价校验", 198401)
+	_assert(not bool(EstateSim.buy_landmark(st_econ_h, data, 1, "hq")["ok"]), "Economy: Turn-1 heir (¥20万) cannot buy out 8F starter building #1 (¥120万)")
+	var p_ts_26: int = EstateSim.current_buy_price(data.landmarks_by_id[12], 2026)
+	_assert(p_ts_26 >= 350000000 and p_ts_26 <= 600000000, "Economy: 2026 26F flagship #12 天枢科技广场 priced realistically at ¥3.5亿-¥6亿 (got %d)" % p_ts_26)
+	var lm_king: Dictionary = data.landmarks_by_id[21]
+	var k_land84: int = EstateSim.current_buy_price(lm_king, 1984)
+	var k_bld84: int = EstateSim.current_build_cost(lm_king, 1984)
+	var k_land26: int = EstateSim.current_buy_price(lm_king, 2026)
+	var k_bld26: int = EstateSim.current_build_cost(lm_king, 2026)
+	var share84: float = float(k_land84) / float(k_land84 + k_bld84)
+	var share26: float = float(k_land26) / float(k_land26 + k_bld26)
+	_assert(share84 < 0.50 and share26 > 0.65, "Economy: vacant plot land share evolves from <50%% in 1984 (%.1f%%) to >65%% in 2026 (%.1f%%)" % [share84 * 100.0, share26 * 100.0])
+	var st_e26: GameState = TurnEngine.create_new_game(data, "speculator", "2026校验", 202601)
+	st_e26.year = 2026
+	st_e26.turn_index = 504
+	var fac_s6_26: int = EstateSim.facility_upgrade_cost(st_e26, "sales", 6)
+	var bld1_26: int = EstateSim.current_buy_price(data.landmarks_by_id[1], 2026)
+	_assert(fac_s6_26 < bld1_26 / 5, "Economy: 2026 Lv.6 showroom (%d) must be far cheaper than 8F building (%d)" % [fac_s6_26, bld1_26])
+	var rng_w26: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_w26.seed = 2026
+	NpcEventSim.refresh_generic_candidates(st_e26, rng_w26)
+	var gen_sal_26: int = int(st_e26.generic_candidates[0]["monthly_salary"]) if not st_e26.generic_candidates.is_empty() else 0
+	var leg_sal_26: int = TalentSim._poach_scaled_salary(st_e26, data.talents[4])
+	_assert(gen_sal_26 >= 18000 and leg_sal_26 >= 40000, "Economy: 2026 IT salaries realistic (gen=%d, leg=%d)" % [gen_sal_26, leg_sal_26])
+	_assert(EstateSim.total_owned_rental_income(st_aud, data) == 0, "Economy: land_only plot earns 0 surplus-floor rent")
+	st_aud.cash = 3000000
+	EstateSim.develop_vacant_land(st_aud, data, 14, "hq")
+	_assert(EstateSim.total_owned_rental_income(st_aud, data) > 0, "Economy: owned building earns positive surplus-floor rental income")
 
 	# 4. Retired agency restock blocked
 	var avail0: Array = MarketSim.available_catalog(st_aud, data)

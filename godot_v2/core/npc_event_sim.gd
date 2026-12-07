@@ -453,7 +453,7 @@ static func interact_with_staff(state: GameState, talent_id: int, action: String
 			return {"ok": true, "msg": "与 %s 促膝长谈：忠诚 +%d，默契度升至 %d。%s%s" % [nm, loy_add, int(member["affection"]), bonus_txt, partner_txt]}
 
 		"dinner_bonus":
-			var bonus_cost: int = int(round(2000.0 * EstateSim.era_economy_mult(state.year) / 200.0)) * 200
+			var bonus_cost: int = int(round(1600.0 * EstateSim.era_ops_mult(state.year) / 200.0)) * 200
 			if state.cash < bonus_cost:
 				return {"ok": false, "msg": "发绩效红包/聚餐需 ¥%d，现金不足。" % bonus_cost}
 			state.cash -= bonus_cost
@@ -464,7 +464,7 @@ static func interact_with_staff(state: GameState, talent_id: int, action: String
 			return {"ok": true, "msg": "请 %s 吃海淀涮羊肉并发绩效红包（¥%d）：忠诚 +16，默契度升至 %d！%s" % [nm, bonus_cost, int(member["affection"]), partner_txt2]}
 
 		"assign_mission":
-			var mission_cost: int = int(round(1500.0 * EstateSim.era_economy_mult(state.year) / 100.0)) * 100
+			var mission_cost: int = int(round(1200.0 * EstateSim.era_ops_mult(state.year) / 100.0)) * 100
 			if state.cash < mission_cost:
 				return {"ok": false, "msg": "专项攻坚补贴需 ¥%d，现金不足。" % mission_cost}
 			var room_s: String = String(member.get("room", "lab"))
@@ -501,7 +501,7 @@ static func interact_with_staff(state: GameState, talent_id: int, action: String
 					pool.append({"key": "ag:%d" % int(ag["pid"]), "name": String(ag["name"]), "price": fair_ag})
 				if not pool.is_empty() and state.pending_orders.size() < 5:
 					var pick: Dictionary = pool[rng.randi_range(0, pool.size() - 1)]
-					var o_qty: int = 24 + rng.randi_range(0, 16)
+					var o_qty: int = maxi(10, int(round(float(24 + rng.randi_range(0, 16)) * EstateSim.era_market_scale(state.year) / 5.0)) * 5)
 					var o_price: int = int(round(float(pick["price"]) * 1.12))
 					state.pending_orders.append({
 						"id": state.next_order_id,
@@ -531,7 +531,7 @@ static func interact_with_staff(state: GameState, talent_id: int, action: String
 
 
 static func team_building_cost(state: GameState) -> int:
-	return maxi(2000, int(round(float(maxi(1, state.staff.size())) * 900.0 * EstateSim.era_economy_mult(state.year) / 500.0)) * 500)
+	return maxi(2000, int(round(float(maxi(1, state.staff.size())) * 800.0 * EstateSim.era_ops_mult(state.year) / 500.0)) * 500)
 
 
 static func team_building_all(state: GameState) -> Dictionary:
@@ -578,7 +578,7 @@ static func interact_with_rival(state: GameState, rival_id: int, action: String)
 				rv["last_diplomacy_turn"] = state.turn_index
 			return res_bf
 		"joint_promo":
-			var promo_cost: int = int(round(6000.0 * EstateSim.era_economy_mult(state.year) / 500.0)) * 500
+			var promo_cost: int = int(round(6000.0 * EstateSim.era_ops_mult(state.year) / 500.0)) * 500
 			if rel < 20:
 				return {"ok": false, "msg": "与 %s 关系需达到 +20（行业友好）才可联合渠道促销，请先办茶话会！" % rname}
 			if state.cash < promo_cost:
@@ -590,7 +590,7 @@ static func interact_with_rival(state: GameState, rival_id: int, action: String)
 			state.temp_sales_months = maxi(state.temp_sales_months, 2)
 			return {"ok": true, "msg": "与 %s（%s）达成联合促销！未来 2 个月全渠道销量 +15%%，双方关系升至 %d！" % [rname, ceo, int(rv["relation"])]}
 		"patent_license":
-			var lic_cost: int = int(round(18000.0 * EstateSim.era_economy_mult(state.year) / 500.0)) * 500
+			var lic_cost: int = int(round(18000.0 * EstateSim.era_ops_mult(state.year) / 500.0)) * 500
 			if rel < 10:
 				return {"ok": false, "msg": "与 %s 关系需 >= +10 才愿合法授权专利（或走黑道去商战刺探）。" % rname}
 			if state.active_projects.is_empty():
@@ -755,7 +755,7 @@ static func hire_generic_candidate(state: GameState, cand_id: int, room: String 
 
 static func train_cost(state: GameState) -> int:
 	var disc: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("train_disc", 0.0))
-	return maxi(1000, int(round(3500.0 * EstateSim.era_economy_mult(state.year) * (1.0 - disc) / 500.0)) * 500)
+	return maxi(1000, int(round(3000.0 * EstateSim.era_ops_mult(state.year) * (1.0 - disc) / 500.0)) * 500)
 
 
 static func train_staff(state: GameState, talent_id: int) -> Dictionary:
@@ -827,12 +827,13 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 		return
 
 	var era_m: float = EstateSim.era_economy_mult(state.year)
+	var ops_m_v: float = EstateSim.era_ops_mult(state.year)
 	# 每 8-12 个月穿插 1 位中关村外部行业名流访客（随年代从 5 位扩展至 10 位，覆盖互联/云/智算/出海）
 	if crisis_m.is_empty() and state.turn_index >= 8 and state.turn_index % (cadence * 2) == 2:
 		var visitor_slots: int = 10 if state.year >= 2020 else (9 if state.year >= 2012 else (8 if state.year >= 2002 else (6 if state.year >= 1995 else 5)))
 		var visitor_roll: int = (state.turn_index / (cadence * 2)) % visitor_slots
 		if visitor_roll == 0:
-			var media_c: int = int(round(5000.0 * era_m / 500.0)) * 500
+			var media_c: int = int(round(5000.0 * ops_m_v / 500.0)) * 500
 			state.pending_npc_event = {
 				"kind": "visitor_media",
 				"staff_id": -1,
@@ -881,7 +882,7 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 			events.append({"type": "npc_event", "room": "boss", "title": String(state.pending_npc_event["title"]), "text": "中关村银行周主任带着低息授信额度登门拜访！"})
 			return
 		elif visitor_roll == 3:
-			var uni_c: int = int(round(12000.0 * era_m / 1000.0)) * 1000
+			var uni_c: int = int(round(12000.0 * ops_m_v / 1000.0)) * 1000
 			state.pending_npc_event = {
 				"kind": "visitor_univ",
 				"staff_id": -1,
@@ -1045,7 +1046,7 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 			}
 		"tech_breakthrough":
 			var pr_name: String = String(state.active_projects[0].get("name", "主力新品"))
-			var rd_ev_c: int = maxi(6000, int(round(6000.0 * era_m / 500.0)) * 500)
+			var rd_ev_c: int = maxi(6000, int(round(6000.0 * ops_m_v / 500.0)) * 500)
 			state.pending_npc_event = {
 				"kind": "tech_breakthrough",
 				"staff_id": tid,
@@ -1148,8 +1149,8 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 				],
 			}
 		_:
-			var sal_ev_c: int = maxi(3000, int(round(3000.0 * era_m / 500.0)) * 500)
-			var care_ev_c: int = maxi(800, int(round(800.0 * era_m / 200.0)) * 200)
+			var sal_ev_c: int = maxi(3000, int(round(3000.0 * ops_m_v / 500.0)) * 500)
+			var care_ev_c: int = maxi(800, int(round(800.0 * ops_m_v / 200.0)) * 200)
 			state.pending_npc_event = {
 				"kind": "morale_proposal",
 				"staff_id": tid,
@@ -1435,7 +1436,7 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 				member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 6)
 			if not pool_vip.is_empty() and state.pending_orders.size() < 6:
 				var pv_pick: Dictionary = pool_vip[0]
-				var o_qty_v: int = 30
+				var o_qty_v: int = maxi(15, int(round(30.0 * EstateSim.era_market_scale(state.year) / 5.0)) * 5)
 				var o_price_v: int = int(round(float(int(pv_pick["price"])) * 1.18))
 				state.pending_orders.append({
 					"id": state.next_order_id,

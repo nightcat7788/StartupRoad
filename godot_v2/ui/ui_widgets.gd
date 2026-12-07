@@ -336,19 +336,12 @@ class CashflowChart extends Control:
 			max_v = maxf(max_v, float(int(rec.get("fixed_cost", 0))))
 			max_v = maxf(max_v, float(int(rec.get("net_delta", 0))))
 			min_v = minf(min_v, float(int(rec.get("net_delta", 0))))
-		# 整洁商业刻度取整（¥1万 / ¥2.5万 / ¥5万 / ¥10万 阶梯）
+		# 全尺度动态整洁商业刻度（从 ¥1万 到 ¥100亿 自动适配 1/2/5 整洁步长）
 		var raw_span: float = maxf(10000.0, max_v * 1.15)
-		var step_u: float = 5000.0
-		if raw_span > 2000000.0:
-			step_u = 500000.0
-		elif raw_span > 500000.0:
-			step_u = 100000.0
-		elif raw_span > 160000.0:
-			step_u = 50000.0
-		elif raw_span > 60000.0:
-			step_u = 25000.0
-		elif raw_span > 25000.0:
-			step_u = 10000.0
+		var mag: float = pow(10.0, floorf(log(raw_span) / log(10.0)))
+		var norm_s: float = raw_span / maxf(1.0, mag)
+		var step_u: float = mag * (0.25 if norm_s <= 2.2 else (0.50 if norm_s <= 5.5 else 1.0))
+		step_u = maxf(5000.0, step_u)
 		max_v = ceilf(raw_span / step_u) * step_u
 		if min_v < 0.0:
 			min_v = -ceilf(absf(min_v * 1.2) / step_u) * step_u

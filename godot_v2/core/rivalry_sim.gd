@@ -333,15 +333,15 @@ static func ma_buyout_preview(state: GameState, data: DataLoader, rival_id: int)
 			"name": String(legs[i].get("name", "")),
 			"role": String(legs[i].get("role", "software")),
 		})
-	var leg_asset_val: int = leg_previews.size() * int(round(90000.0 * EstateSim.era_economy_mult(state.year)))
+	var leg_asset_val: int = leg_previews.size() * int(round(20000.0 * EstateSim.era_wage_mult(state.year)))
 
 	var rv_cash: int = int(rv.get("cash", 200000))
 	var rv_rep: int = int(rv.get("reputation", 25))
 	var rel: int = int(rv.get("relation", 0))
 	var era_m_ma: float = EstateSim.era_economy_mult(state.year)
-	# 并购净对价计入可划转地标现值（75%）、传奇人才溢价与已抵扣目标现金后的净商誉估值（避免后期高额复利现金把并购推上十亿瘫痪）
-	var cash_component: int = mini(int(round(float(rv_cash) * 0.20)), int(round(8000000.0 * era_m_ma)))
-	var base_val: int = maxi(250000, cash_component + rv_rep * int(round(3000.0 * EstateSim.era_ops_mult(state.year))) + site_asset_val + leg_asset_val)
+	# 并购净对价计入可划转地标现值（75%）、传奇人才溢价与已抵扣目标现金后的净商誉估值
+	var cash_component: int = mini(int(round(float(rv_cash) * 0.25)), int(round(8000000.0 * era_m_ma)))
+	var base_val: int = maxi(int(round(250000.0 * EstateSim.era_ops_mult(state.year))), cash_component + rv_rep * int(round(4000.0 * EstateSim.era_ops_mult(state.year))) + site_asset_val + leg_asset_val)
 	var premium: float = 1.35
 	var tier_label: String = "公允溢价（1.35×）"
 	# 强势 / 失血抄底阈值随年代经济倍率缩放，中后期弱势友商仍可触发真实抄底窗口

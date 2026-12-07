@@ -199,7 +199,8 @@ static func poach_employer_info(state: GameState, t: Dictionary) -> Dictionary:
 			"defense_score": 0,
 			"defense_label": "已并购 · 可直编",
 		}
-	var def: int = 12 if emp_cash >= 1200000 else (7 if emp_cash >= 650000 else 3)
+	var em_def: float = EstateSim.era_economy_mult(state.year)
+	var def: int = 12 if emp_cash >= int(round(1200000.0 * em_def)) else (7 if emp_cash >= int(round(650000.0 * em_def)) else 3)
 	if emp_rep > state.reputation:
 		def += clampi(int(round(float(emp_rep - state.reputation) * 0.45)), 0, 15)
 	elif state.reputation > emp_rep + 10:
@@ -316,7 +317,7 @@ static func poach_approach_preview(state: GameState, data: DataLoader, talent_id
 	var ps: Dictionary = get_poach_state(state, data, talent_id)
 	var emp: Dictionary = ps["employer"] as Dictionary
 	var pref_id: String = String((ps["preferred"] as Dictionary).get("id", "vision"))
-	var em: float = EstateSim.era_economy_mult(state.year)
+	var em: float = EstateSim.era_ops_mult(state.year)
 	var c_vis: int = maxi(1000, int(round(1500.0 * em / 100.0)) * 100)
 	var c_ban: int = maxi(2500, int(round(4200.0 * em / 200.0)) * 200)
 	var c_hh: int = maxi(5000, int(round(8500.0 * em / 500.0)) * 500)
@@ -1247,9 +1248,12 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 	for m in state.staff:
 		if is_new_year:
 			m["age"] = int(m.get("age", 28)) + 1
-			# 温和年度薪酬通胀（+3.5%/年），防止在职员工月薪 40 年纹丝不动
+			# 随中关村 IT 薪酬市场涨幅同步年度普调（避免 1984 年老员工到 2020 年月薪仍停留在两千元）
 			var cur_ms: int = int(m.get("monthly_salary", 600))
-			m["monthly_salary"] = maxi(cur_ms + 20, int(round(float(cur_ms) * 1.035 / 10.0)) * 10)
+			var wage_step: float = EstateSim.era_wage_mult(state.year) / maxf(0.1, EstateSim.era_wage_mult(state.year - 1))
+			var eff_raise: float = clampf(1.0 + (wage_step - 1.0) * 0.85 + 0.015, 1.035, 1.18)
+			var step_sal: float = 100.0 if cur_ms >= 3000 else 10.0
+			m["monthly_salary"] = maxi(cur_ms + 20, int(round(float(cur_ms) * eff_raise / step_sal)) * int(step_sal))
 			if int(m["age"]) >= 62:
 				retirees.append(int(m.get("id", -1)))
 				state.reputation = mini(100, state.reputation + 4)

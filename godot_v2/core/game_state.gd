@@ -158,12 +158,7 @@ func net_worth(data: DataLoader) -> int:
 		var m_s: String = String(s.get("mode", "rent"))
 		if m_s == "owned" or m_s == "land_only":
 			var lm: Dictionary = data.landmarks_by_id.get(int(s.get("landmark_id", -1)), {})
-			if lm.is_empty():
-				val += 160000
-			else:
-				val += EstateSim.current_buy_price(lm, year)
-				if m_s == "owned" and EstateSim.is_vacant_plot(lm):
-					val += EstateSim.current_build_cost(lm, year)
+			val += EstateSim.site_market_value(lm, m_s, year)
 	for ag in agencies:
 		val += int(ag.get("stock", 0)) * int(ag.get("cost_price", 0))
 	for p in own_products:

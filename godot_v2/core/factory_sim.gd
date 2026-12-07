@@ -68,7 +68,8 @@ static func spawn_monthly_oem_contracts(state: GameState, _data: DataLoader, rng
 		var act_rvs: Array = RivalAiSim.active_rivals(state)
 		if not act_rvs.is_empty():
 			client = String(act_rvs[rng.randi_range(0, act_rvs.size() - 1)]["name"])
-		var units: int = int(round(float(int(tmpl["units"])) * rng.randf_range(0.85, 1.25) / 10.0)) * 10
+		var cap_scale: float = EstateSim.era_capacity_scale(state.year)
+		var units: int = int(round(float(int(tmpl["units"])) * cap_scale * rng.randf_range(0.85, 1.25) / 10.0)) * 10
 		var gross_fee: int = int(round(float(int(tmpl["fee"])) * rng.randf_range(0.92, 1.16)))
 		var gross_total: int = units * gross_fee
 		var mat_cost: int = int(round(float(gross_total) * 0.55))

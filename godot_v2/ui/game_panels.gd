@@ -826,24 +826,31 @@ func _render_landmark_drawer(lm_id: int) -> void:
 	var cur_r: int = EstateSim.current_rent(lm, state.year)
 	var cur_b: int = EstateSim.current_buy_price(lm, state.year)
 	var cur_bc: int = EstateSim.current_build_cost(lm, state.year)
+	var cap_sc: float = EstateSim.era_capacity_scale(state.year)
 	var is_fac_zone: bool = ztype == "factory"
 	var is_vac_unbuilt: bool = is_vac and (site.is_empty() or String(site.get("mode", "")) == "land_only")
 	if is_vac_unbuilt:
 		g.add_child(UiWidgets.make_kpi_tile("规划容积 / 工位", "可建 %d 层 · %d 人" % [int(lm["floors"]), int(lm["staff_capacity"])], ThemeFactory.COL_TEXT))
 		if is_fac_zone:
-			g.add_child(UiWidgets.make_kpi_tile("自建工厂产能", "%d 台/月" % int(lm.get("factory_capacity", 760)), ThemeFactory.COL_TEAL))
+			g.add_child(UiWidgets.make_kpi_tile("自建工厂产能", "%d 台/月" % int(round(float(int(lm.get("factory_capacity", 760))) * cap_sc)), ThemeFactory.COL_TEAL))
 		else:
-			g.add_child(UiWidgets.make_kpi_tile("自建卖场基线", "%d 台/月" % int(lm["store_capacity"]) if int(lm["store_capacity"]) > 0 else "专精研发中心", ThemeFactory.COL_PRIMARY))
+			g.add_child(UiWidgets.make_kpi_tile("自建卖场吞吐", "%d 台/月" % int(round(float(int(lm["store_capacity"])) * cap_sc)) if int(lm["store_capacity"]) > 0 else "专精研发中心", ThemeFactory.COL_PRIMARY))
 		g.add_child(UiWidgets.make_kpi_tile("%d年土地拍价" % state.year, ThemeFactory.fmt_compact_money(cur_b), ThemeFactory.COL_AMBER_HOVER))
-		g.add_child(UiWidgets.make_kpi_tile("%d年建楼造价" % state.year, ThemeFactory.fmt_compact_money(cur_bc), ThemeFactory.COL_GREEN_DARK))
+		g.add_child(UiWidgets.make_kpi_tile("%d年建安造价" % state.year, ThemeFactory.fmt_compact_money(cur_bc), ThemeFactory.COL_GREEN_DARK))
 	else:
 		g.add_child(UiWidgets.make_kpi_tile("建筑层高 / 工位", "%d 层 · %d 人" % [int(lm["floors"]), int(site.get("staff_capacity", lm["staff_capacity"])) if not site.is_empty() else int(lm["staff_capacity"])], ThemeFactory.COL_TEXT))
 		if is_fac_zone:
-			g.add_child(UiWidgets.make_kpi_tile("工厂月产能", "%d 台/月" % int(site.get("factory_capacity", lm.get("factory_capacity", 480))), ThemeFactory.COL_TEAL))
+			g.add_child(UiWidgets.make_kpi_tile("工厂月产能", "%d 台/月" % int(round(float(int(site.get("factory_capacity", lm.get("factory_capacity", 480)))) * cap_sc)), ThemeFactory.COL_TEAL))
 		else:
-			g.add_child(UiWidgets.make_kpi_tile("卖场月销基线", "%d 台/月" % int(lm["store_capacity"]) if int(lm["store_capacity"]) > 0 else "纯科研办公楼", ThemeFactory.COL_PRIMARY))
-		g.add_child(UiWidgets.make_kpi_tile("%d年标准月租" % state.year, "自有免租" if (is_vac or String(site.get("mode", "")) == "owned") else ThemeFactory.fmt_money(cur_r), ThemeFactory.COL_TEXT_SUB))
-		g.add_child(UiWidgets.make_kpi_tile("%d年估值市价" % state.year, ThemeFactory.fmt_compact_money(cur_b + (cur_bc if is_vac else 0)), ThemeFactory.COL_AMBER_HOVER))
+			g.add_child(UiWidgets.make_kpi_tile("卖场月吞吐", "%d 台/月" % int(round(float(int(lm["store_capacity"])) * cap_sc)) if int(lm["store_capacity"]) > 0 else "纯科研办公楼", ThemeFactory.COL_PRIMARY))
+		var owned_rent_inc: int = EstateSim.owned_site_monthly_rental_income(lm, "owned", state.year)
+		var is_owned_now: bool = (not site.is_empty() and String(site.get("mode", "")) == "owned")
+		g.add_child(UiWidgets.make_kpi_tile(
+			"自有物业月收租" if is_owned_now else "%d年承租月租" % state.year,
+			("+%s/月" % ThemeFactory.fmt_compact_money(owned_rent_inc)) if is_owned_now else ThemeFactory.fmt_money(cur_r),
+			ThemeFactory.COL_GREEN_DARK if is_owned_now else ThemeFactory.COL_TEXT_SUB
+		))
+		g.add_child(UiWidgets.make_kpi_tile("%d年整栋市价" % state.year, ThemeFactory.fmt_compact_money(EstateSim.site_market_value(lm, "owned", state.year)), ThemeFactory.COL_AMBER_HOVER))
 
 	# 片区特色与时代风口红利提示条
 	var dinfo: Dictionary = EstateSim.landmark_district_info(lm, state.year)
@@ -882,11 +889,17 @@ func _render_landmark_drawer(lm_id: int) -> void:
 	roi_strip.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#FAF5E8"), Color("#E6D2A2"), 9, 1, 11, 6))
 	_drawer_body.add_child(roi_strip)
 	var roi_txt: String = ""
+	var est_rent_inc: int = EstateSim.owned_site_monthly_rental_income(lm, "owned", state.year)
 	if is_vac_unbuilt:
-		roi_txt = "投资测算：拍地囤地零月租 · 随年代升值约 +15%~22%/年 · 随时自建永久免租"
+		var tot_dev: int = maxi(1, cur_b + cur_bc)
+		var land_pct: int = int(round(float(cur_b) * 100.0 / float(tot_dev)))
+		roi_txt = "投资测算：拍地+建安总计 %s（地价 %d%% / 建安 %d%%）· 囤地免租享中关村核心地价升值，竣工后余层月收租 %s" % [
+			ThemeFactory.fmt_compact_money(tot_dev), land_pct, 100 - land_pct, ThemeFactory.fmt_compact_money(est_rent_inc)
+		]
 	else:
-		var pb_mo: int = int(ceil(float(cur_b) / float(maxi(1, cur_r))))
-		roi_txt = "投资测算：买断约 %d 个月租金回本 · 随中关村发展年化升值约 +12%%~18%%" % pb_mo
+		roi_txt = "整栋产权收益：永久免缴自用月租 %s + 余层对外月收租 %s · 享中关村核心写字楼长期升值与银行授信抵押" % [
+			ThemeFactory.fmt_compact_money(cur_r), ThemeFactory.fmt_compact_money(est_rent_inc)
+		]
 	var roi_l: Label = UiWidgets.make_label(roi_txt, 11, Color("#854D0E"), true)
 	roi_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	roi_strip.add_child(roi_l)
@@ -1015,7 +1028,8 @@ func _render_landmark_drawer(lm_id: int) -> void:
 		var is_own: bool = String(site["mode"]) == "owned"
 		var site_role: String = String(site.get("role", ""))
 		sv.add_child(UiWidgets.make_label("已入驻 · %s · Lv.%d" % [String(EstateSim.ROLE_LABELS.get(site_role, "据点")), int(site["level"])], 15, ThemeFactory.COL_GREEN_DARK, true))
-		sv.add_child(UiWidgets.make_label("自有产权（免缴月租）" if is_own else "在租中 · 当前月租 %s" % ThemeFactory.fmt_money(int(site["monthly_rent"])), 12, ThemeFactory.COL_TEXT_SUB))
+		var own_inc_st: int = EstateSim.owned_site_monthly_rental_income(lm, "owned", state.year) if is_own else 0
+		sv.add_child(UiWidgets.make_label(("自有整栋产权（永久免租 · 余层月收租 +%s）" % ThemeFactory.fmt_compact_money(own_inc_st)) if is_own else "在租中 · 当前月租 %s" % ThemeFactory.fmt_money(int(site["monthly_rent"])), 12, ThemeFactory.COL_TEXT_SUB))
 		if site_role == "hq":
 			var b_enter_off: Button = UiWidgets.make_icon_button("进入公司总部实景 →", "dashboard")
 			b_enter_off.custom_minimum_size = Vector2(0, 38)
@@ -1279,7 +1293,7 @@ func _render_estate_overview() -> void:
 	kpi_row.add_child(UiWidgets.make_kpi_tile("待拍 / 待建空地", "%d 块" % open_vacant_avail.size(), ThemeFactory.COL_AMBER_HOVER))
 	kpi_row.add_child(UiWidgets.make_kpi_tile("已入驻 / 已开放", "%d / %d 处" % [state.owned_sites.size(), open_lms.size()], ThemeFactory.COL_PRIMARY))
 	kpi_row.add_child(UiWidgets.make_kpi_tile("总办公工位", "%d / %d 人" % [state.staff.size(), EstateSim.total_staff_capacity(state)], ThemeFactory.COL_TEXT))
-	kpi_row.add_child(UiWidgets.make_kpi_tile("月度写字楼租金", ThemeFactory.fmt_money(EstateSim.total_monthly_rent(state)), ThemeFactory.COL_GREEN_DARK))
+	kpi_row.add_child(UiWidgets.make_kpi_tile("月租支出 / 余层收租", "%s / +%s" % [ThemeFactory.fmt_compact_money(EstateSim.total_monthly_rent(state)), ThemeFactory.fmt_compact_money(EstateSim.total_owned_rental_income(state, data))], ThemeFactory.COL_GREEN_DARK))
 
 	var tab_row: HFlowContainer = HFlowContainer.new()
 	tab_row.add_theme_constant_override("h_separation", 8)
@@ -1377,16 +1391,19 @@ func _render_estate_overview() -> void:
 		var cur_r2: int = EstateSim.current_rent(lm, state.year)
 		var cur_b2: int = EstateSim.current_buy_price(lm, state.year)
 		if is_vac2 and (not is_in or is_land_only):
-			vb.add_child(UiWidgets.make_label("可建 %d 层 · 拍地价 %s · 建楼造价 %s" % [
-				int(lm["floors"]), ThemeFactory.fmt_compact_money(cur_b2), ThemeFactory.fmt_compact_money(EstateSim.current_build_cost(lm, state.year))
+			var cur_bc2: int = EstateSim.current_build_cost(lm, state.year)
+			vb.add_child(UiWidgets.make_label("可建 %d 层 · 拍地 %s + 建安 %s = %s" % [
+				int(lm["floors"]), ThemeFactory.fmt_compact_money(cur_b2), ThemeFactory.fmt_compact_money(cur_bc2), ThemeFactory.fmt_compact_money(cur_b2 + cur_bc2)
 			], 12, ThemeFactory.COL_MUTED))
 		elif is_vac2 and is_in:
-			vb.add_child(UiWidgets.make_label("已自建 %d 层 · 工位 %d · 自有免租 · 估值 %s" % [
-				int(lm["floors"]), int(owned.get("staff_capacity", lm["staff_capacity"])), ThemeFactory.fmt_compact_money(cur_b2 + EstateSim.current_build_cost(lm, state.year))
+			vb.add_child(UiWidgets.make_label("已自建 %d 层 · 工位 %d · 余层月租 +%s · 市价 %s" % [
+				int(lm["floors"]), int(owned.get("staff_capacity", lm["staff_capacity"])),
+				ThemeFactory.fmt_compact_money(EstateSim.owned_site_monthly_rental_income(lm, "owned", state.year)),
+				ThemeFactory.fmt_compact_money(EstateSim.site_market_value(lm, "owned", state.year))
 			], 12, ThemeFactory.COL_GREEN_DARK))
 		else:
-			vb.add_child(UiWidgets.make_label("工位 %d · %d年月租 %s · 买断 %s" % [
-				int(lm["staff_capacity"]), state.year, ThemeFactory.fmt_money(cur_r2), ThemeFactory.fmt_compact_money(cur_b2)
+			vb.add_child(UiWidgets.make_label("工位 %d · %d年承租 %s/月 · 整栋买断 %s" % [
+				int(lm["staff_capacity"]), state.year, ThemeFactory.fmt_compact_money(cur_r2), ThemeFactory.fmt_compact_money(cur_b2)
 			], 12, ThemeFactory.COL_MUTED))
 
 		var act: HFlowContainer = HFlowContainer.new()
@@ -1583,23 +1600,27 @@ func _render_report_panel() -> void:
 	var krow: HBoxContainer = HBoxContainer.new()
 	krow.add_theme_constant_override("separation", 12)
 	_modal_body.add_child(krow)
-	krow.add_child(UiWidgets.make_kpi_tile("可用现金", ThemeFactory.fmt_money(state.cash), ThemeFactory.COL_GREEN_DARK))
-	krow.add_child(UiWidgets.make_kpi_tile("公司净资产", ThemeFactory.fmt_money(state.net_worth(data)), ThemeFactory.COL_PRIMARY))
+	var fmt_kpi: Callable = func(v: int) -> String: return ThemeFactory.fmt_compact_money(v) if absi(v) >= 10000000 else ThemeFactory.fmt_money(v)
+	krow.add_child(UiWidgets.make_kpi_tile("可用现金", fmt_kpi.call(state.cash), ThemeFactory.COL_GREEN_DARK))
+	krow.add_child(UiWidgets.make_kpi_tile("公司净资产", fmt_kpi.call(state.net_worth(data)), ThemeFactory.COL_PRIMARY))
 	krow.add_child(UiWidgets.make_kpi_tile("中关村财富排名", "第 %d / %d 名" % [my_rank, tot_co], ThemeFactory.COL_AMBER_HOVER if my_rank <= 3 else ThemeFactory.COL_PURPLE))
-	krow.add_child(UiWidgets.make_kpi_tile("剩余负债 / 峰会荣誉", ThemeFactory.fmt_money(state.debt) if state.debt > 0 else "无债 · 获 %d 届大奖" % state.annual_awards.size(), ThemeFactory.COL_RED_DARK if state.debt > 0 else ThemeFactory.COL_GREEN_DARK))
+	krow.add_child(UiWidgets.make_kpi_tile("剩余负债 / 峰会荣誉", fmt_kpi.call(state.debt) if state.debt > 0 else "无债 · 获 %d 届大奖" % state.annual_awards.size(), ThemeFactory.COL_RED_DARK if state.debt > 0 else ThemeFactory.COL_GREEN_DARK))
 
 	if state.debt > 0:
 		var dcard: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_RED, ThemeFactory.COL_RED_SOFT)
 		_modal_body.add_child(dcard)
 		var dhb: HBoxContainer = HBoxContainer.new()
-		dhb.add_theme_constant_override("separation", 10)
+		dhb.add_theme_constant_override("separation", 8)
 		dcard.add_child(dhb)
-		var dl: Label = UiWidgets.make_label("当前月利率 %.2f%%，每月利息支出 %s，提前清债可获声望 +5！" % [state.debt_monthly_rate * 100.0, ThemeFactory.fmt_money(int(round(float(state.debt) * state.debt_monthly_rate)))], 13, ThemeFactory.COL_RED_DARK, true)
+		var dl: Label = UiWidgets.make_label("当前月利率 %.2f%%，月息支出 %s，提前清债获声望 +5！" % [state.debt_monthly_rate * 100.0, ThemeFactory.fmt_compact_money(int(round(float(state.debt) * state.debt_monthly_rate)))], 12, ThemeFactory.COL_RED_DARK, true)
 		dl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		dhb.add_child(dl)
 		var repay_opts: Array = []
-		for cand_amt in [10000, 50000]:
-			if cand_amt < state.debt:
+		var q1_d: int = maxi(10000, int(round(float(state.debt) * 0.25 / 10000.0)) * 10000)
+		var q2_d: int = maxi(50000, int(round(float(state.debt) * 0.50 / 10000.0)) * 10000)
+		for cand_amt in [q1_d, q2_d]:
+			if cand_amt < state.debt and (repay_opts.is_empty() or int(repay_opts[0]["amt"]) != cand_amt):
 				repay_opts.append({"amt": cand_amt, "label": "还款 %s" % ThemeFactory.fmt_compact_money(cand_amt)})
 		repay_opts.append({"amt": state.debt, "label": "全额清债 (%s)" % ThemeFactory.fmt_compact_money(state.debt)})
 		for ro in repay_opts:
@@ -1621,28 +1642,37 @@ func _render_report_panel() -> void:
 		bd_v.add_theme_constant_override("separation", 3)
 		bd_card.add_child(bd_v)
 		var pat_rev_v: int = int(bd.get("patent_rev", 0))
+		var prop_rev_v: int = int(bd.get("property_rev", 0))
 		var pat_rev_s: String = " + 专利版税 %s" % ThemeFactory.fmt_compact_money(pat_rev_v) if pat_rev_v > 0 else ""
-		bd_v.add_child(UiWidgets.make_label("上月收支归因：门店营收 %s（%d台）%s − 工资 %s − 房租 %s − 广宣 %s − 息/法务 %s（管理降本省 %s）" % [
+		var prop_rev_s: String = " + 物业收租 %s" % ThemeFactory.fmt_compact_money(prop_rev_v) if prop_rev_v > 0 else ""
+		var bd_l1: Label = UiWidgets.make_label("上月收支归因：门店营收 %s（%d台）%s%s − 工资 %s − 房租 %s − 广宣 %s − 息/法务 %s（管理降本省 %s）" % [
 			ThemeFactory.fmt_compact_money(int(bd.get("revenue", 0))),
 			int(bd.get("units", 0)),
 			pat_rev_s,
+			prop_rev_s,
 			ThemeFactory.fmt_compact_money(int(bd.get("payroll", 0))),
 			ThemeFactory.fmt_compact_money(int(bd.get("rent", 0))),
 			ThemeFactory.fmt_compact_money(int(bd.get("ad_spend", 0))),
 			ThemeFactory.fmt_compact_money(int(bd.get("interest", 0)) + int(bd.get("shield_cost", 0))),
 			ThemeFactory.fmt_compact_money(int(bd.get("cost_saved", 0))),
-		], 12, ThemeFactory.COL_TEXT, true))
+		], 12, ThemeFactory.COL_TEXT, true)
+		bd_l1.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		bd_l1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bd_v.add_child(bd_l1)
 		var ov_s: String = " · 客流溢出 -%d%%（扩建卖场可释放）" % int(bd.get("overflow_pct", 0)) if int(bd.get("overflow_pct", 0)) > 0 else " · 卖场容量充足"
 		var ops_d_v: int = int(bd.get("ops_disc_pct", 0))
 		var ops_d_s: String = ("-%d%%" % ops_d_v) if ops_d_v > 0 else "0%"
-		bd_v.add_child(UiWidgets.make_label("生效乘数构成：综合销售倍率 %.2f× · 商圈客流 %.2f× · 店长商务 +%d%% · 展厅设施 +%d%% · 降本 %s%s" % [
+		var bd_l2: Label = UiWidgets.make_label("生效乘数构成：综合销售倍率 %.2f× · 商圈客流 %.2f× · 店长商务 +%d%% · 展厅设施 +%d%% · 降本 %s%s" % [
 			float(bd.get("sales_mult", 1.0)),
 			float(bd.get("district_mult", 1.0)),
 			int(round(float(bd.get("biz_bonus", 0.0)) * 100.0)),
 			int(round(float(bd.get("fac_sales_bonus", 0.0)) * 100.0)),
 			ops_d_s,
 			ov_s,
-		], 11, ThemeFactory.COL_PRIMARY, true))
+		], 11, ThemeFactory.COL_PRIMARY, true)
+		bd_l2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		bd_l2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bd_v.add_child(bd_l2)
 	var chart: UiWidgets.CashflowChart = UiWidgets.CashflowChart.new()
 	chart.set_history(state.history)
 	_modal_body.add_child(chart)
