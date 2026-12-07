@@ -49,3 +49,17 @@ endorsement by any real-world corporation, institution, or individual.
 If a release build bundles an open-source CJK typeface (e.g., Noto Sans CJK /
 Source Han Sans / LXGW WenKai), it is redistributed under the SIL Open Font
 License 1.1 (https://openfontlicense.org/).
+
+5. Visual Design Reference: 千人小镇 · Thousand Town
+---------------------------------------------------
+The 3D city maquette's detailing approach is adapted from「千人小镇 · Thousand
+Town」by 仪绘士 / YiHuiShiBY (https://github.com/YiHuiShiBY/thousand-town),
+licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+The original authors do not endorse this game.
+Changes: no source code or assets were copied. The ideas were re-implemented in
+GDScript for Godot 4.3: instanced (MultiMesh) facade detail batching; layered
+proud window geometry (trim / dark reveal / tinted glass / sill / mullion) with
+per-instance colour variation; displaced-icosphere multi-crown trees; and
+low-saturation palette values for foliage and canal water. Contact-shadow skirts,
+dynamic shadow-cascade fitting and noise-based water are this project's own
+additions.

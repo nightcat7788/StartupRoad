@@ -175,7 +175,8 @@ func _build_3d_maquette_viewport() -> void:
 	_sub_vp.own_world_3d = true
 	_sub_vp.handle_input_locally = false
 	_sub_vp.msaa_3d = Viewport.MSAA_4X
-	_sub_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	# 高画质仅用 MSAA：FXAA 会把窗框/铺装缝等细部整体糊化
+	_sub_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	_sub_vp.positional_shadow_atlas_size = 4096
 	_sub_vp.render_target_update_mode = SubViewport.UPDATE_WHEN_PARENT_VISIBLE
 	add_child(_sub_vp)
@@ -743,7 +744,7 @@ func set_graphics_quality(tier: String) -> void:
 				_sub_vp.scaling_3d_scale = 1.0
 			_:
 				_sub_vp.msaa_3d = Viewport.MSAA_4X
-				_sub_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+				_sub_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 				_sub_vp.positional_shadow_atlas_size = 4096
 				_sub_vp.scaling_3d_scale = 1.0
 		_last_subvp_size = Vector2i.ZERO
