@@ -284,6 +284,8 @@ func _sync_overlay_geometry() -> void:
 		_modal_card.custom_minimum_size = Vector2(minf(820.0, vp.x - 100.0), minf(520.0, vp.y - 110.0))
 	elif _current_panel == "product_launch" or _current_panel == "important_notice":
 		_modal_card.custom_minimum_size = Vector2(minf(920.0, vp.x - 100.0), minf(600.0, vp.y - 88.0))
+	elif _current_panel == "monthly_gazette":
+		_modal_card.custom_minimum_size = Vector2(minf(964.0, vp.x - 100.0), minf(564.0, vp.y - 88.0))
 	else:
 		_modal_card.custom_minimum_size = Vector2(minf(1040.0, vp.x - 80.0), minf(660.0, vp.y - 76.0))
 	var dw: float = minf(430.0, vp.x * 0.36)
@@ -335,7 +337,7 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 	_current_arg = arg
 	_guide_pulsed_key = ""
 	_opened_msec = Time.get_ticks_msec()
-	if panel_id == "newspaper":
+	if panel_id == "newspaper" or panel_id == "monthly_gazette":
 		_newspaper_idx = 0
 		if state != null:
 			state.newspaper_unread = false
@@ -669,6 +671,17 @@ func refresh() -> void:
 				func() -> void: close_panel(),
 				_notice_remaining
 			)
+		"monthly_gazette":
+			var mg_ed: Dictionary = _notice_payload.get("edition", {}) as Dictionary
+			var mg_no: int = int(mg_ed.get("issue_no", state.newspapers[0].get("issue_no", 1) if not state.newspapers.is_empty() else 1))
+			var mg_dt: String = String(mg_ed.get("date", state.date_string()))
+			_set_modal_header("《中关村商报》月度要闻速递", "第 %03d 期 · %s · 头版头条、同业动态、热销风云榜与本月结算一屏速览" % [mg_no, mg_dt], "news")
+			V2Panels.render_monthly_gazette(
+				_modal_body, state, data, _notice_payload,
+				func(pid: String, parg: int) -> void: open_panel(pid, parg),
+				func() -> void: close_panel(),
+				_notice_remaining
+			)
 		_:
 			push_error("GamePanels.refresh: unknown panel_id '%s'" % _current_panel)
 			close_panel(true)
@@ -683,7 +696,7 @@ func _set_modal_header(title: String, sub: String, icon_name: String) -> void:
 	var hdr_bg: Color = ThemeFactory.COL_BRAND_NAVY
 	var hdr_acc: Color = ThemeFactory.COL_GOLD
 	var canvas_bg: Color = ThemeFactory.COL_MODAL_CANVAS
-	if _current_panel == "newspaper":
+	if _current_panel == "newspaper" or _current_panel == "monthly_gazette":
 		hdr_bg = Color("#4A1416")
 		canvas_bg = ThemeFactory.COL_NEWSPRINT
 
@@ -710,6 +723,7 @@ func _set_modal_header(title: String, sub: String, icon_name: String) -> void:
 	_modal_icon_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.79, 0.59, 0.23, 0.16), Color(0.79, 0.59, 0.23, 0.58), 9, 1, 9, 9))
 	_modal_icon.modulate = ThemeFactory.COL_BRAND_GOLD_HI
 	if _modal_fade_overlay != null:
+		_modal_fade_overlay.visible = (_current_panel != "monthly_gazette")
 		var gtex_f: GradientTexture2D = _modal_fade_overlay.texture as GradientTexture2D
 		if gtex_f != null and gtex_f.gradient != null:
 			gtex_f.gradient.colors = PackedColorArray([

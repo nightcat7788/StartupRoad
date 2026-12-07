@@ -553,16 +553,29 @@ func _process(_delta: float) -> bool:
 		return false
 
 	if _step == 17:
-		# 8. 快捷键 Space 连续推进 3 月至 1984年04月：中间触发重要快报/新品发布弹窗时用 Enter 确认，1984-04 自动弹出首个时代号外
+		# 8. 快捷键 Space 连续推进 3 月至 1984年04月：每月自动弹出《中关村商报》要闻（叠加重要快报/新品发布时用 Enter 逐条确认），1984-04 自动弹出首个时代号外
 		var saw_mid_notice: bool = false
+		var saw_monthly_gazette: bool = false
+		var gazette_headline_ok: bool = false
 		for _i in range(3):
 			_send_key(KEY_SPACE)
 			var p_mid: Control = _main.get("_panels")
-			while p_mid.visible and String(p_mid.get("_current_panel")) in ["important_notice", "product_launch"]:
-				saw_mid_notice = true
+			while p_mid.visible and String(p_mid.get("_current_panel")) in ["important_notice", "product_launch", "monthly_gazette"]:
+				var cur_mid_p: String = String(p_mid.get("_current_panel"))
+				if cur_mid_p in ["important_notice", "product_launch"]:
+					saw_mid_notice = true
+				elif cur_mid_p == "monthly_gazette":
+					saw_monthly_gazette = true
+					var st_g: GameState = _main.get("state")
+					if not st_g.newspapers.is_empty():
+						var hl_g: String = String(st_g.newspapers[0].get("headline", ""))
+						if not hl_g.is_empty() and _find_label_by_substr(p_mid, hl_g.left(8)) != null:
+							gazette_headline_ok = true
 				_send_key(KEY_ENTER)
 		var st: GameState = _main.get("state")
 		_assert(saw_mid_notice, "Popup Notice: advancing months with unlocks/milestones opens important_notice/product_launch modal")
+		_assert(saw_monthly_gazette, "Monthly Gazette Popup: advancing month automatically pops up monthly_gazette modal")
+		_assert(gazette_headline_ok, "Monthly Gazette Popup: displays latest Zhongguancun Gazette headline in popup")
 		_assert(st.year == 1984 and st.month == 4, "Hotkey Space advances to 1984-04 (got %s)" % st.date_string())
 		_assert(bool(_main.get("_panels").visible) and not st.pending_era_event.is_empty(), "1984-04 auto-opens Era Event modal")
 		var ch_b: Button = _find_button_by_substr(_main.get("_panels"), "拍板执行")
@@ -570,7 +583,7 @@ func _process(_delta: float) -> bool:
 		if ch_b != null:
 			ch_b.pressed.emit()
 		var p_after_era: Control = _main.get("_panels")
-		while p_after_era.visible and String(p_after_era.get("_current_panel")) in ["important_notice", "product_launch"]:
+		while p_after_era.visible and String(p_after_era.get("_current_panel")) in ["important_notice", "product_launch", "monthly_gazette"]:
 			_send_key(KEY_ENTER)
 		_assert(st.pending_era_event.is_empty() and not bool(_main.get("_panels").visible), "Era Event modal: clicking choice resolves and closes modal")
 		_completed_steps += 1
@@ -589,8 +602,20 @@ func _process(_delta: float) -> bool:
 			(save_btns[2] as Button).pressed.emit()
 		_send_key(KEY_ESCAPE)
 		_send_key(KEY_SPACE)
-		while bool(_main.get("_panels").visible) and String(_main.get("_panels").get("_current_panel")) in ["important_notice", "product_launch"]:
+		var p_s5: Control = _main.get("_panels")
+		var jumped_to_full_np: bool = false
+		while bool(p_s5.visible) and String(p_s5.get("_current_panel")) in ["important_notice", "product_launch", "monthly_gazette"]:
+			if String(p_s5.get("_current_panel")) == "monthly_gazette" and not jumped_to_full_np:
+				var full_np_b: Button = _find_button_by_substr(p_s5, "查阅完整版")
+				_assert(full_np_b != null, "Monthly Gazette Popup: renders '查阅完整版' CTA button")
+				if full_np_b != null:
+					full_np_b.pressed.emit()
+					jumped_to_full_np = (bool(p_s5.visible) and String(p_s5.get("_current_panel")) == "newspaper")
+					_assert(jumped_to_full_np, "Monthly Gazette Popup: clicking '查阅完整版' switches directly to full newspaper archive")
+					_send_key(KEY_ESCAPE)
+					continue
 			_send_key(KEY_ENTER)
+		_assert(jumped_to_full_np, "Monthly Gazette Popup: verified full archive jump on month 5 advance")
 		var st_adv: GameState = _main.get("state")
 		_assert(st_adv.month == 5, "Advanced to month 5 before reload")
 		_main.call("_open_ui_panel", "saves")
@@ -736,9 +761,17 @@ func _process(_delta: float) -> bool:
 		var fs_toggle: Button = _find_button_by_substr(_main.get("_panels"), "无边框全屏")
 		var sc_btn: Button = _find_button_by_substr(_main.get("_panels"), "115%")
 		var gq_btn: Button = _find_button_by_substr(_main.get("_panels"), "流畅(核显)")
-		var pop_btn: Button = _find_button_by_substr(_main.get("_panels"), "全部重要快报")
+		var pop_btn: Button = _find_button_by_substr(_main.get("_panels"), "每月商报+重要快报")
 		var dir_btn: Button = _find_button_by_substr(_main.get("_panels"), "打开存档与日志目录")
 		_assert(bool(_main.get("_panels").visible) and fs_toggle != null and sc_btn != null and gq_btn != null and pop_btn != null and dir_btn != null, "Release Check: Settings modal opens with window mode, UI scale, 3D quality, popup mode & save-dir controls")
+		var launch_only_btn: Button = _find_button_by_substr(_main.get("_panels"), "仅自研发布")
+		if launch_only_btn != null:
+			launch_only_btn.pressed.emit()
+		_assert(String(_main.get("_audio").get("popup_notice_mode")) == "launch_only", "Monthly Gazette Settings: clicking '仅自研发布' switches popup_notice_mode to launch_only")
+		var pop_btn_back: Button = _find_button_by_substr(_main.get("_panels"), "每月商报+重要快报")
+		if pop_btn_back != null:
+			pop_btn_back.pressed.emit()
+		_assert(String(_main.get("_audio").get("popup_notice_mode")) == "all", "Monthly Gazette Settings: clicking '每月商报+重要快报' restores popup_notice_mode to all")
 		_send_key(KEY_ESCAPE)
 
 		# 引导 4 步全部完成后应显示「✓ 起步完成」反馈卡与时代事件预告

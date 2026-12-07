@@ -152,7 +152,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if kc in [KEY_ENTER, KEY_KP_ENTER] and _panels != null and _panels.visible:
 		var cur_p_ent: String = String(_panels.get("_current_panel"))
-		if cur_p_ent in ["product_launch", "important_notice"] and not (foc is LineEdit or foc is TextEdit):
+		if cur_p_ent in ["product_launch", "important_notice", "monthly_gazette"] and not (foc is LineEdit or foc is TextEdit):
 			_panels.close_panel()
 			get_viewport().set_input_as_handled()
 			return
@@ -173,6 +173,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif kc == KEY_N:
 		if _panels.visible and _panels.get("_current_panel") == "newspaper":
 			_panels.close_panel()
+		elif _panels.visible and _panels.get("_current_panel") == "monthly_gazette":
+			_open_ui_panel("newspaper")
 		elif not _panels.visible:
 			_open_ui_panel("newspaper")
 		get_viewport().set_input_as_handled()
@@ -1405,8 +1407,12 @@ func _open_ui_panel(pid: String, arg: int = -1) -> void:
 		ProfileStore.record_hall_of_fame_run(state, eval_res)
 	_panels.open_panel(pid, arg)
 	_refresh_hub_pills()
-	if pid == "newspaper" and _dot_newspaper != null:
-		_dot_newspaper.visible = false
+	if pid == "newspaper":
+		if _dot_newspaper != null:
+			_dot_newspaper.visible = false
+		_notice_queue = _notice_queue.filter(func(q: Variant) -> bool:
+			return String((q as Dictionary).get("panel", "")) != "monthly_gazette"
+		)
 
 
 func _refresh_hub_pills() -> void:
@@ -1961,6 +1967,28 @@ func _enqueue_turn_notices(events: Array, ach_titles: PackedStringArray = Packed
 	return added
 
 
+func _enqueue_monthly_gazette(quarter_steps: int = 1) -> bool:
+	if state == null or state.newspapers.is_empty():
+		return false
+	var pop_all: bool = (_audio == null or _audio.popup_notice_mode == "all")
+	if not pop_all:
+		return false
+	# 同队列仅保留最新一期月度商报，避免连续推进时堆叠过期刊物
+	_notice_queue = _notice_queue.filter(func(q: Variant) -> bool:
+		return String((q as Dictionary).get("panel", "")) != "monthly_gazette"
+	)
+	_notice_queue.append({
+		"panel": "monthly_gazette",
+		"payload": {
+			"edition": (state.newspapers[0] as Dictionary).duplicate(true),
+			"summary": state.last_month_summary.duplicate(true),
+			"quarter_steps": maxi(1, quarter_steps),
+		},
+		"sfx": "",
+	})
+	return true
+
+
 func _drain_notice_queue() -> bool:
 	if state == null or state.bankrupt or state.completed_43_years:
 		_notice_queue.clear()
@@ -1971,16 +1999,22 @@ func _drain_notice_queue() -> bool:
 		return false
 	if _panels == null or _panels.visible or _notice_queue.is_empty():
 		return false
-	var front: Dictionary = _notice_queue.pop_front() as Dictionary
-	var pid: String = String(front.get("panel", ""))
-	var payload: Dictionary = front.get("payload", {}) as Dictionary
-	var sfx_k: String = String(front.get("sfx", ""))
-	if pid.is_empty():
-		return false
-	_panels.open_notice_panel(pid, payload, _notice_queue.size())
-	if _audio != null and not sfx_k.is_empty():
-		_audio.play_sfx(sfx_k)
-	return true
+	while not _notice_queue.is_empty():
+		var front: Dictionary = _notice_queue.pop_front() as Dictionary
+		var pid: String = String(front.get("panel", ""))
+		if pid.is_empty():
+			continue
+		if pid == "monthly_gazette" and not state.newspaper_unread:
+			continue
+		var payload: Dictionary = front.get("payload", {}) as Dictionary
+		var sfx_k: String = String(front.get("sfx", ""))
+		_panels.open_notice_panel(pid, payload, _notice_queue.size())
+		if pid == "monthly_gazette" and _dot_newspaper != null:
+			_dot_newspaper.visible = false
+		if _audio != null and not sfx_k.is_empty():
+			_audio.play_sfx(sfx_k)
+		return true
+	return false
 
 
 func _on_advance_month() -> void:
@@ -2027,6 +2061,7 @@ func _on_advance_month() -> void:
 
 	var new_ach_titles: PackedStringArray = _collect_new_achievement_titles()
 	var queued_pop: bool = _enqueue_turn_notices(events, new_ach_titles)
+	var queued_gazette: bool = _enqueue_monthly_gazette(1)
 
 	if state.bankrupt or state.completed_43_years:
 		_notice_queue.clear()
@@ -2039,7 +2074,9 @@ func _on_advance_month() -> void:
 		_open_ui_panel("npc_event")
 		return
 	var opened_notice: bool = false
-	if queued_pop:
+	if queued_pop or queued_gazette:
+		if _panels != null and _panels.visible and String(_panels.get("_current_panel")) == "monthly_gazette":
+			_panels.visible = false
 		opened_notice = _drain_notice_queue()
 	else:
 		if not banner_ev.is_empty():
@@ -2097,26 +2134,36 @@ func _on_advance_quarter() -> void:
 			_open_ui_panel("ending")
 			return
 		if not state.pending_era_event.is_empty():
+			_enqueue_monthly_gazette(stepped)
 			if _audio != null:
 				_audio.play_sfx("fanfare")
 			_open_ui_panel("era_event")
 			return
 		if not state.pending_npc_event.is_empty():
+			_enqueue_monthly_gazette(stepped)
 			if _audio != null:
 				_audio.play_sfx("advance")
 			_open_ui_panel("npc_event")
 			return
 		if q_pop:
+			_enqueue_monthly_gazette(stepped)
 			_drain_notice_queue()
 			_show_toast("季推在第 %d 月收到重要通知自动暂停（当前 %s）" % [stepped, state.date_string()])
 			return
 	var got_ach: bool = _check_new_achievements()
 	if not got_ach and _audio != null:
 		_audio.play_sfx("advance")
-	var q_net: int = state.cash - cash_start
-	_show_toast("季度连推 %d 个月完成（至 %s）· 累计营收 %s · 净变动 %s%s" % [
-		stepped, state.date_string(), ThemeFactory.fmt_compact_money(rev_sum), "+" if q_net >= 0 else "", ThemeFactory.fmt_compact_money(q_net)
-	])
+	var q_gaz: bool = _enqueue_monthly_gazette(stepped)
+	var q_opened: bool = false
+	if q_gaz:
+		if _panels != null and _panels.visible and String(_panels.get("_current_panel")) == "monthly_gazette":
+			_panels.visible = false
+		q_opened = _drain_notice_queue()
+	if not q_opened:
+		var q_net: int = state.cash - cash_start
+		_show_toast("季度连推 %d 个月完成（至 %s）· 累计营收 %s · 净变动 %s%s" % [
+			stepped, state.date_string(), ThemeFactory.fmt_compact_money(rev_sum), "+" if q_net >= 0 else "", ThemeFactory.fmt_compact_money(q_net)
+		])
 
 
 func _sync_all_views() -> void:
