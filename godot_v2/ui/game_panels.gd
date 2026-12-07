@@ -281,6 +281,8 @@ func _sync_overlay_geometry() -> void:
 		_modal_card.custom_minimum_size = Vector2(minf(760.0, vp.x - 120.0), minf(396.0, vp.y - 160.0))
 	elif _current_panel == "staff_chat" or _current_panel == "rival_interact":
 		_modal_card.custom_minimum_size = Vector2(minf(820.0, vp.x - 100.0), minf(520.0, vp.y - 110.0))
+	elif _current_panel == "product_launch" or _current_panel == "important_notice":
+		_modal_card.custom_minimum_size = Vector2(minf(920.0, vp.x - 100.0), minf(600.0, vp.y - 88.0))
 	else:
 		_modal_card.custom_minimum_size = Vector2(minf(1040.0, vp.x - 80.0), minf(660.0, vp.y - 76.0))
 	var dw: float = minf(430.0, vp.x * 0.36)
@@ -373,7 +375,7 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 	refresh()
 	if is_drawer:
 		var target_x: float = _drawer_card.position.x
-		_drawer_card.position.x = target_x + 48.0
+		_drawer_card.position.x = target_x + 18.0
 		_drawer_card.modulate.a = 0.0
 		var tw: Tween = _drawer_card.create_tween().set_parallel(true)
 		tw.tween_property(_drawer_card, "position:x", target_x, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
@@ -1421,7 +1423,8 @@ func _render_research_panel() -> void:
 		func(ridx: int) -> void:
 			_rd_route = ridx
 			sfx_requested.emit("click")
-			refresh()
+			refresh(),
+		func() -> void: open_panel("talent", 1)
 	)
 
 func _adjust_focus(idx: int, delta_v: int) -> void:

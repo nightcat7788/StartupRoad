@@ -1776,18 +1776,6 @@ func _classify_important_event(ev: Dictionary) -> Dictionary:
 			item["category_tag"] = "拦截窃密"
 			item["action_label"] = "查看商战法务 →"
 			item["action_panel"] = "rivalry"
-		"rd_breakthrough":
-			item["severity"] = "gold"
-			item["category_tag"] = "研发突破"
-			item["action_label"] = "查看研发进度 →"
-			item["action_panel"] = "research"
-			item["action_arg"] = 0
-		"agency_tier_up":
-			item["severity"] = "gold"
-			item["category_tag"] = "渠道晋级"
-			item["action_label"] = "查看在售货架 →"
-			item["action_panel"] = "market"
-			item["action_arg"] = 0
 		"staff_retired":
 			item["severity"] = "gold"
 			item["category_tag"] = "功勋荣退"
@@ -1826,6 +1814,8 @@ func _enqueue_turn_notices(events: Array, ach_titles: PackedStringArray = Packed
 	var danger_items: Array = []
 	var gold_items: Array = []
 	var info_items: Array = []
+	var merged_cat_texts: PackedStringArray = PackedStringArray()
+	var merged_lm_texts: PackedStringArray = PackedStringArray()
 
 	for raw_ev in events:
 		var ev: Dictionary = raw_ev as Dictionary
@@ -1840,6 +1830,12 @@ func _enqueue_turn_notices(events: Array, ach_titles: PackedStringArray = Packed
 			continue
 		if not pop_all:
 			continue
+		if et == "category_unlocked":
+			merged_cat_texts.append(String(ev.get("text", "")))
+			continue
+		if et == "landmark_opened":
+			merged_lm_texts.append(String(ev.get("text", "")))
+			continue
 		var cls: Dictionary = _classify_important_event(ev)
 		if cls.is_empty():
 			continue
@@ -1850,6 +1846,23 @@ func _enqueue_turn_notices(events: Array, ach_titles: PackedStringArray = Packed
 			gold_items.append(cls)
 		else:
 			info_items.append(cls)
+
+	if not merged_lm_texts.is_empty():
+		var lm_ev: Dictionary = _classify_important_event({
+			"type": "landmark_opened",
+			"title": "中关村新地标竣工" if merged_lm_texts.size() == 1 else "%d 座中关村新地标竣工" % merged_lm_texts.size(),
+			"text": "\n".join(merged_lm_texts),
+		})
+		if not lm_ev.is_empty():
+			info_items.append(lm_ev)
+	if not merged_cat_texts.is_empty():
+		var cat_ev: Dictionary = _classify_important_event({
+			"type": "category_unlocked",
+			"title": "新研发赛道解锁" if merged_cat_texts.size() == 1 else "%d 条新研发赛道解锁" % merged_cat_texts.size(),
+			"text": "\n".join(merged_cat_texts),
+		})
+		if not cat_ev.is_empty():
+			info_items.append(cat_ev)
 
 	if pop_all and not ach_titles.is_empty():
 		gold_items.append({
@@ -1957,8 +1970,9 @@ func _on_advance_month() -> void:
 	if not state.pending_npc_event.is_empty():
 		_open_ui_panel("npc_event")
 		return
+	var opened_notice: bool = false
 	if queued_pop:
-		_drain_notice_queue()
+		opened_notice = _drain_notice_queue()
 	else:
 		if not banner_ev.is_empty():
 			_show_milestone_banner(String(banner_ev.get("title", "重大喜讯")), String(banner_ev.get("text", "")))
@@ -1974,11 +1988,12 @@ func _on_advance_month() -> void:
 		var ctw: Tween = _lbl_cash.create_tween()
 		ctw.tween_property(_lbl_cash, "scale", Vector2(1.08, 1.08), 0.10)
 		ctw.tween_property(_lbl_cash, "scale", Vector2(1.0, 1.0), 0.14)
-	var sign_s: String = "+" if net_v >= 0 else ""
-	var as_tag: String = " · 已自动存盘" if did_autosave else ""
-	_show_toast("%s 结算完成 · 营收 %s · 净变动 %s%s%s" % [
-		state.date_string(), ThemeFactory.fmt_money(int(sum.get("revenue", 0))), sign_s, ThemeFactory.fmt_money(net_v), as_tag
-	])
+	if not opened_notice:
+		var sign_s: String = "+" if net_v >= 0 else ""
+		var as_tag: String = " · 已自动存盘" if did_autosave else ""
+		_show_toast("%s 结算完成 · 营收 %s · 净变动 %s%s%s" % [
+			state.date_string(), ThemeFactory.fmt_money(int(sum.get("revenue", 0))), sign_s, ThemeFactory.fmt_money(net_v), as_tag
+		])
 
 
 func _on_advance_quarter() -> void:

@@ -1067,7 +1067,9 @@ static func fulfill_order(state: GameState, order_id: int) -> Dictionary:
 		target["total_revenue"] = int(target.get("total_revenue", 0)) + rev
 		state.cash += rev
 		state.total_revenue += rev
-		state.reputation = mini(100, state.reputation + (3 if String(od.get("kind", "")) == "tender" else 1))
+		var rep_gain_od: int = (2 if state.reputation < 70 else 1) if String(od.get("kind", "")) == "tender" else (1 if state.reputation < 45 else 0)
+		if rep_gain_od > 0:
+			state.reputation = mini(100, state.reputation + rep_gain_od)
 		state.pending_orders.remove_at(i)
 		return {"ok": true, "msg": "成功交付 %s【%s】×%d，立即回款 ¥%d！" % [String(od["client_name"]), String(od["product_name"]), qty, rev], "revenue": rev}
 	return {"ok": false, "msg": "订单已失效。"}

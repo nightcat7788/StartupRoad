@@ -28,7 +28,8 @@ static func render(
 	on_select_budget: Callable = Callable(),
 	on_upgrade_product: Callable = Callable(),
 	rd_route: int = 1,
-	on_select_route: Callable = Callable()
+	on_select_route: Callable = Callable(),
+	on_goto_hire: Callable = Callable()
 ) -> LineEdit:
 	var lab: Dictionary = TalentSim.room_power(state, "lab")
 	var krow: HBoxContainer = HBoxContainer.new()
@@ -571,22 +572,27 @@ static func render(
 		rd_name_edit.text_changed.connect(func(nt: String) -> void: on_name_changed.call(nt))
 		launch_row.add_child(rd_name_edit)
 
-		var go_btn: Button = UiWidgets.make_icon_button("立项启动研发（%s）" % ThemeFactory.fmt_money(eff_dev_cost), "research", 210)
-		ThemeFactory.style_accent_button(go_btn, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
-		UiWidgets.apply_affordability(go_btn, state.cash, eff_dev_cost)
-		on_guide_pulse.call(go_btn, "start_project")
-		var edit_ref: LineEdit = rd_name_edit
-		var ret_cap: bool = retire_prev and has_pred
-		var bt_launch: int = eff_budget_tier
-		var rt_launch: int = eff_route
-		go_btn.pressed.connect(func() -> void:
-			var nm: String = edit_ref.text if is_instance_valid(edit_ref) else name_draft
-			var eff_retire: bool = (cb_ret_ref.button_pressed if is_instance_valid(cb_ret_ref) else ret_cap) and has_pred
-			var res_rd: Dictionary = OperationsSim.start_project(state, data, sel_cid, nm, focus_alloc, eff_lead_id, eff_retire, bt_launch, rt_launch)
-			if bool(res_rd.get("ok", false)):
-				on_clear_draft.call()
-			on_notify.call(res_rd)
-		)
+		var go_btn: Button = UiWidgets.make_icon_button("先去招募研发工程师 →" if lab_staff.is_empty() else "立项启动研发（%s）" % ThemeFactory.fmt_money(eff_dev_cost), "research", 210)
+		if lab_staff.is_empty() and on_goto_hire.is_valid():
+			ThemeFactory.style_accent_button(go_btn, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
+			go_btn.tooltip_text = "研发实验室当前暂无技术人员，点击直接前往【海淀人才市场】招募研发工程师"
+			go_btn.pressed.connect(func() -> void: on_goto_hire.call())
+		else:
+			ThemeFactory.style_accent_button(go_btn, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
+			UiWidgets.apply_affordability(go_btn, state.cash, eff_dev_cost)
+			on_guide_pulse.call(go_btn, "start_project")
+			var edit_ref: LineEdit = rd_name_edit
+			var ret_cap: bool = retire_prev and has_pred
+			var bt_launch: int = eff_budget_tier
+			var rt_launch: int = eff_route
+			go_btn.pressed.connect(func() -> void:
+				var nm: String = edit_ref.text if is_instance_valid(edit_ref) else name_draft
+				var eff_retire: bool = (cb_ret_ref.button_pressed if is_instance_valid(cb_ret_ref) else ret_cap) and has_pred
+				var res_rd: Dictionary = OperationsSim.start_project(state, data, sel_cid, nm, focus_alloc, eff_lead_id, eff_retire, bt_launch, rt_launch)
+				if bool(res_rd.get("ok", false)):
+					on_clear_draft.call()
+				on_notify.call(res_rd)
+			)
 		launch_row.add_child(go_btn)
 
 	var up_cats: Array = OperationsSim.upcoming_categories(state, data, 4)
