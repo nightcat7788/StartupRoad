@@ -85,6 +85,8 @@ var _dock_center: Control = null
 var _turn_pod: Control = null
 var _diorama_exit_btn: Button = null
 var _zoom_pod: Control = null
+var _map_filter_bar: PanelContainer = null
+var _map_filter_btns: Dictionary = {}
 var _autosave_path_override: String = ""
 var _autosave_backup_override: String = ""
 var _last_autosave_turn: int = -1
@@ -1024,7 +1026,44 @@ func _build_game_layer() -> void:
 		var zk: String = String(zspec["k"])
 		zb.pressed.connect(func() -> void: _on_zoom_pod_action(zk))
 		zvb.add_child(zb)
-	_city_view.set_hud_occluder_controls([_guide_card, _zoom_pod])
+
+	# 4b. 右上角精简 3D 沙盘图层筛选浮条（一键高亮全部可拍空地 / 我方据点 / 友商版图，零遮挡）
+	_map_filter_bar = PanelContainer.new()
+	_map_filter_bar.anchor_left = 1.0
+	_map_filter_bar.anchor_right = 1.0
+	_map_filter_bar.anchor_top = 0.0
+	_map_filter_bar.anchor_bottom = 0.0
+	_map_filter_bar.offset_left = -336
+	_map_filter_bar.offset_right = -14
+	_map_filter_bar.offset_top = 64
+	_map_filter_bar.offset_bottom = 96
+	_map_filter_bar.add_theme_stylebox_override("panel", ThemeFactory.make_hud_island_box(false, 9, 5, 3, 10))
+	_game_layer.add_child(_map_filter_bar)
+	var fhb: HBoxContainer = HBoxContainer.new()
+	fhb.add_theme_constant_override("separation", 4)
+	fhb.alignment = BoxContainer.ALIGNMENT_CENTER
+	_map_filter_bar.add_child(fhb)
+	_map_filter_btns.clear()
+	for fspec in [
+		{"k": "all", "t": "全部", "tip": "显示完整中关村 3D 沙盘"},
+		{"k": "vacant", "t": "待拍空地", "tip": "一键高亮地图上全部可拍购自建的储备空地"},
+		{"k": "own", "t": "我方", "tip": "高亮我方已入驻或已拍下的地块"},
+		{"k": "rival", "t": "友商", "tip": "高亮中关村友商企业总部版图"},
+	]:
+		var fb: Button = Button.new()
+		var fk: String = String(fspec["k"])
+		fb.text = String(fspec["t"])
+		fb.tooltip_text = String(fspec["tip"])
+		fb.custom_minimum_size = Vector2(0, 24)
+		fb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fb.add_theme_font_size_override("font_size", 11)
+		fb.add_theme_font_override("font", ThemeFactory.get_bold_font())
+		ThemeFactory.style_hud_pill_tab(fb, fk == "all")
+		fb.pressed.connect(func() -> void: _on_map_filter_clicked(fk))
+		fhb.add_child(fb)
+		_map_filter_btns[fk] = fb
+
+	_city_view.set_hud_occluder_controls([_guide_card, _zoom_pod, _map_filter_bar])
 
 	# 5. 底部居中悬浮经营功能指挥坞（标准 PC 大亨底栏 · 三段业务分组）
 	var dock_center: CenterContainer = CenterContainer.new()
@@ -1293,11 +1332,39 @@ func _on_zoom_pod_action(action: String) -> void:
 			_city_view.reset_north_3d()
 
 
+func _on_map_filter_clicked(fkey: String) -> void:
+	if _city_view == null:
+		return
+	_audio.play_sfx("click")
+	_city_view.set_map_filter(fkey)
+	_refresh_map_filter_bar()
+
+
+func _refresh_map_filter_bar() -> void:
+	if _map_filter_btns.is_empty():
+		return
+	var vac_cnt: int = 0
+	if data != null and state != null:
+		for lm in data.landmarks:
+			if EstateSim.is_vacant_plot(lm) and EstateSim.is_landmark_open(lm, state.year) and EstateSim.get_site_by_landmark(state, int(lm["id"])).is_empty():
+				vac_cnt += 1
+	var cur_f: String = _city_view.active_filter if _city_view != null else "all"
+	for fk in _map_filter_btns.keys():
+		var fb: Button = _map_filter_btns[fk] as Button
+		if fb == null:
+			continue
+		if String(fk) == "vacant":
+			fb.text = "待拍空地(%d)" % vac_cnt if vac_cnt > 0 else "待拍空地"
+		ThemeFactory.style_hud_pill_tab(fb, String(fk) == cur_f)
+
+
 func _sync_map_overlay_visibility() -> void:
 	var is_lm_drawer: bool = _panels != null and _panels.visible and String(_panels.get("_current_panel")) == "landmark"
 	var show_map_tools: bool = (active_view == "city") and (not _diorama_mode) and (not is_lm_drawer)
 	if _zoom_pod != null:
 		_zoom_pod.visible = show_map_tools
+	if _map_filter_bar != null:
+		_map_filter_bar.visible = show_map_tools
 
 
 func _set_diorama_mode(on: bool) -> void:
@@ -2175,6 +2242,7 @@ func _sync_all_views() -> void:
 	if _dot_rivalry != null:
 		_dot_rivalry.visible = riv_open and not state.active_lawsuits.is_empty()
 	_refresh_hub_pills()
+	_refresh_map_filter_bar()
 	if _audio != null:
 		_audio.set_era_year(state.year)
 

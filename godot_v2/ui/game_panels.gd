@@ -44,6 +44,7 @@ var _drawer_body: VBoxContainer = null
 
 var _current_panel: String = ""
 var _current_arg: int = -1
+var _estate_tab: int = 0
 var _market_tab: int = 0
 var _talent_tab: int = 1
 var _rivalry_tab: int = 0
@@ -354,6 +355,9 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 	elif panel_id == "research":
 		if arg >= 0 and arg <= 2:
 			_rd_tab = arg
+	elif panel_id == "estate":
+		if arg >= 0 and arg <= 3:
+			_estate_tab = arg
 	visible = true
 	if _close_btn != null:
 		_close_btn.visible = not is_mandatory_panel()
@@ -1201,19 +1205,69 @@ func _render_landmark_occupants_card(_lm_id: int, site: Dictionary, rv_site: Dic
 func _render_estate_overview() -> void:
 	var open_lms: Array = []
 	var future_lms: Array = []
+	var open_vacant_avail: Array = []
+	var own_lms: Array = []
+	var built_lms: Array = []
 	for lm in data.landmarks:
 		if EstateSim.is_landmark_open(lm, state.year):
 			open_lms.append(lm)
+			var lm_id_c: int = int(lm["id"])
+			var own_c: Dictionary = EstateSim.get_site_by_landmark(state, lm_id_c)
+			var is_vac_c: bool = EstateSim.is_vacant_plot(lm)
+			if not own_c.is_empty():
+				own_lms.append(lm)
+			if is_vac_c and (own_c.is_empty() or String(own_c.get("mode", "")) == "land_only"):
+				open_vacant_avail.append(lm)
+			elif not is_vac_c:
+				built_lms.append(lm)
 		else:
 			future_lms.append(lm)
 
 	var kpi_row: HBoxContainer = HBoxContainer.new()
 	kpi_row.add_theme_constant_override("separation", 12)
 	_modal_body.add_child(kpi_row)
-	kpi_row.add_child(UiWidgets.make_kpi_tile("已入驻 / 已竣工", "%d / %d 座" % [state.owned_sites.size(), open_lms.size()], ThemeFactory.COL_PRIMARY))
+	kpi_row.add_child(UiWidgets.make_kpi_tile("待拍 / 待建空地", "%d 块" % open_vacant_avail.size(), ThemeFactory.COL_AMBER_HOVER))
+	kpi_row.add_child(UiWidgets.make_kpi_tile("已入驻 / 已开放", "%d / %d 处" % [state.owned_sites.size(), open_lms.size()], ThemeFactory.COL_PRIMARY))
 	kpi_row.add_child(UiWidgets.make_kpi_tile("总办公工位", "%d / %d 人" % [state.staff.size(), EstateSim.total_staff_capacity(state)], ThemeFactory.COL_TEXT))
-	kpi_row.add_child(UiWidgets.make_kpi_tile("门店月销总容量", "%d 台/月" % EstateSim.total_store_capacity(state), ThemeFactory.COL_GREEN_DARK))
-	kpi_row.add_child(UiWidgets.make_kpi_tile("月度写字楼租金", ThemeFactory.fmt_money(EstateSim.total_monthly_rent(state)), ThemeFactory.COL_AMBER_HOVER))
+	kpi_row.add_child(UiWidgets.make_kpi_tile("月度写字楼租金", ThemeFactory.fmt_money(EstateSim.total_monthly_rent(state)), ThemeFactory.COL_GREEN_DARK))
+
+	var tab_row: HFlowContainer = HFlowContainer.new()
+	tab_row.add_theme_constant_override("h_separation", 8)
+	tab_row.add_theme_constant_override("v_separation", 6)
+	_modal_body.add_child(tab_row)
+	for tspec in [
+		{"i": 0, "t": "全部开放 (%d)" % open_lms.size()},
+		{"i": 1, "t": "待拍/待建空地 (%d)" % open_vacant_avail.size()},
+		{"i": 2, "t": "我方资产 (%d)" % own_lms.size()},
+		{"i": 3, "t": "成熟写字楼 (%d)" % built_lms.size()},
+	]:
+		var ti: int = int(tspec["i"])
+		var tb: Button = Button.new()
+		tb.text = String(tspec["t"])
+		tb.custom_minimum_size = Vector2(0, 32)
+		if ti == _estate_tab:
+			ThemeFactory.style_accent_button(tb, ThemeFactory.COL_BRAND_NAVY, ThemeFactory.COL_BRAND_NAVY_HOVER, ThemeFactory.COL_BRAND_CREAM_TEXT, 8)
+		else:
+			ThemeFactory.style_ghost_button(tb, ThemeFactory.COL_PRIMARY, 8)
+		tb.pressed.connect(func() -> void:
+			_estate_tab = ti
+			sfx_requested.emit("click")
+			refresh()
+		)
+		tab_row.add_child(tb)
+
+	var display_lms: Array = open_lms
+	if _estate_tab == 1:
+		display_lms = open_vacant_avail
+	elif _estate_tab == 2:
+		display_lms = own_lms
+	elif _estate_tab == 3:
+		display_lms = built_lms
+
+	if display_lms.is_empty():
+		var empty_c: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
+		_modal_body.add_child(empty_c)
+		empty_c.add_child(UiWidgets.make_label("当前分类暂无地块，随着年代推进将陆续挂牌更多中关村储备空地与写字楼。", 12, ThemeFactory.COL_MUTED))
 
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = 2
@@ -1221,7 +1275,7 @@ func _render_estate_overview() -> void:
 	grid.add_theme_constant_override("v_separation", 12)
 	_modal_body.add_child(grid)
 
-	for lm in open_lms:
+	for lm in display_lms:
 		var lm_id: int = int(lm["id"])
 		var owned: Dictionary = EstateSim.get_site_by_landmark(state, lm_id)
 		var is_in: bool = not owned.is_empty()
@@ -1285,11 +1339,12 @@ func _render_estate_overview() -> void:
 				int(lm["staff_capacity"]), state.year, ThemeFactory.fmt_money(cur_r2), ThemeFactory.fmt_compact_money(cur_b2)
 			], 12, ThemeFactory.COL_MUTED))
 
-		var act: HBoxContainer = HBoxContainer.new()
-		act.add_theme_constant_override("separation", 6)
+		var act: HFlowContainer = HFlowContainer.new()
+		act.add_theme_constant_override("h_separation", 6)
+		act.add_theme_constant_override("v_separation", 6)
 		vb.add_child(act)
 		var btn: Button = Button.new()
-		btn.text = "开工建楼" if is_land_only else ("管理 / 扩建" if is_in else ("拍地 / 自建大楼" if is_vac2 else "查看入驻方案"))
+		btn.text = "开工建楼" if is_land_only else ("管理 / 扩建" if is_in else ("定位 / 自建大楼" if is_vac2 else "查看入驻方案"))
 		if is_in:
 			ThemeFactory.style_accent_button(btn, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
 		elif is_vac2:
@@ -1298,6 +1353,13 @@ func _render_estate_overview() -> void:
 			ThemeFactory.style_ghost_button(btn, ThemeFactory.COL_PRIMARY)
 		btn.pressed.connect(func() -> void: map_landmark_requested.emit(lm_id, ""))
 		act.add_child(btn)
+		if is_vac2 and not is_in:
+			var b_buy_vac: Button = Button.new()
+			b_buy_vac.text = "直接拍地囤地 (%s)" % ThemeFactory.fmt_compact_money(cur_b2)
+			ThemeFactory.style_role_button(b_buy_vac, "gold", 8)
+			UiWidgets.apply_affordability(b_buy_vac, state.cash, cur_b2)
+			b_buy_vac.pressed.connect(func() -> void: _notify(EstateSim.buy_vacant_land(state, data, lm_id), "cash"))
+			act.add_child(b_buy_vac)
 		if is_in and not is_land_only:
 			var r_ov: String = String(owned.get("role", ""))
 			var ov_lv: int = int(owned.get("level", 1))

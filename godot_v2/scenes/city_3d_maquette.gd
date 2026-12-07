@@ -16,13 +16,14 @@ const ROAD_ZS: Array[float] = [-240.0, -160.0, -80.0, 0.0, 80.0, 160.0, 240.0]
 const BRIDGE_ZS: Array[float] = [-160.0, -80.0, 80.0, 160.0]
 
 # 22 座中关村地标 + 2 处公共地标（-2 科创广场, -3 校园运动场）映射到 24 个街区格（row * 4 + col）
+# 4 块 1984 开局待拍空地分布于总部西侧(14)、运河东岸电子城南侧(17)、广场西侧(16)与学院路东北角(15)，开局一屏清晰可辨！
 const LOT_TO_LANDMARK: Array[int] = [
-	14, 4, 3, 15,      # Row 0 (Z=-200) 学院路科研带
-	10, 1, 12, 9,      # Row 1 (Z=-120) 总部与创新核心（id=1 海淀创业小楼 临运河西岸）
+	10, 4, 3, 15,      # Row 0 (Z=-200) 学院路科研带（id=15 学院路科研储备地 1984 开放）
+	14, 1, 12, 9,      # Row 1 (Z=-120) 总部与创新核心（id=1 海淀创业小楼，西侧 id=14 海淀北路储备地 1984 开放）
 	2, 5, 0, 7,        # Row 2 (Z=-40)  运河中轴（id=0 硅街电子城 临运河东岸）
-	13, 8, 6, 17,      # Row 3 (Z=+40)  运河中轴南段
-	16, -2, 11, 20,    # Row 4 (Z=+120) 科创公园广场与商业综合体
-	19, 18, 21, -3,    # Row 5 (Z=+200) 未来城储备地与海淀校园运动场
+	13, 8, 17, 6,      # Row 3 (Z=+40)  运河中轴南段（id=17 中关村东路商业空地 紧邻电子城南侧，1984 开放）
+	16, -2, 11, 20,    # Row 4 (Z=+120) 科创公园广场与工业储备地（id=16 西区制造园储备地 1984 开放）
+	19, 18, 21, -3,    # Row 5 (Z=+200) 未来城储备地与海淀校园运动场（18/19/21 于 1986-1994 分批挂牌）
 ]
 
 var data: DataLoader = null
@@ -114,6 +115,8 @@ var _mat_win_lit_warm: StandardMaterial3D = null
 var _mat_win_lit_cool: StandardMaterial3D = null
 var _mat_mint_stone: StandardMaterial3D = null
 var _mat_safety_yellow: StandardMaterial3D = null
+var _mat_vacant_earth: StandardMaterial3D = null
+var _mat_hoarding_emerald: StandardMaterial3D = null
 var _mat_awning_mats: Array[StandardMaterial3D] = []
 var _mat_bus_body: StandardMaterial3D = null
 var _mat_taxi_body: StandardMaterial3D = null
@@ -546,10 +549,13 @@ func _init_materials() -> void:
 	var turf_pbr: Array = _make_surface_pbr_textures(Color("#526C44"), 0.14, 0.012, 303, "turf")
 	var mint_pbr: Array = _make_surface_pbr_textures(Color("#8AB49E"), 0.05, 0.012, 404, "plaster")
 	var roof_pbr: Array = _make_surface_pbr_textures(Color("#5B5E60"), 0.09, 0.025, 505, "roof")
+	var earth_pbr: Array = _make_surface_pbr_textures(Color("#B29E80"), 0.12, 0.028, 606, "earth")
 
 	_mat_concrete = _make_pbr_mat(Color("#ACA59A"), concrete_pbr, 0.90, 0.0, 0.22, 0.085)
 	_mat_mint_stone = _make_pbr_mat(Color("#8AB49E"), mint_pbr, 0.86, 0.03, 0.14, 0.065)
 	_mat_roof_slate = _make_pbr_mat(Color("#5B5E60"), roof_pbr, 0.86, 0.04, 0.20, 0.09)
+	_mat_vacant_earth = _make_pbr_mat(Color("#B29E80"), earth_pbr, 0.94, 0.0, 0.24, 0.09)
+	_mat_hoarding_emerald = _make_simple_mat(Color("#23493B"), 0.70, 0.08)
 	_mat_roof_warm = _make_simple_mat(Color("#6E4B3E"), 0.84, 0.02)
 	_mat_asphalt = _make_pbr_mat(Color("#4A545B"), asphalt_pbr, 0.88, 0.02, 0.28, 0.11)
 	_mat_road_mark = _make_simple_mat(Color("#C8CCCE"), 0.84, 0.0)
@@ -796,6 +802,21 @@ func _make_surface_pbr_textures(base_col: Color, amp: float, pore_prob: float, s
 			img_a.fill_rect(Rect2i(rx, ry2, 2, 2), rc)
 			var rh: float = 0.62 if r.randf() < 0.5 else 0.38
 			img_h.fill_rect(Rect2i(rx, ry2, 2, 2), Color(rh, rh, rh, 1.0))
+	elif pattern_kind == "earth":
+		# 整平夯实待开发建设用地（浅沙赭石平整土层 + 推土机压实细纹 + 级配碎石微粒）
+		for band_e in range(16):
+			var ey: int = band_e * 16
+			var ec: Color = base_col.lightened(0.035) if (band_e & 1) == 0 else base_col.darkened(0.035)
+			img_a.fill_rect(Rect2i(0, ey, sz, 16), ec)
+			img_h.fill_rect(Rect2i(0, ey, sz, 16), Color(0.54 if (band_e & 1) == 0 else 0.46, 0.50, 0.50, 1.0))
+		for _ei in range(1100):
+			var ex: int = r.randi_range(0, sz - 3)
+			var ey2: int = r.randi_range(0, sz - 3)
+			var ew: int = 2 if r.randf() < 0.7 else 3
+			var ec2: Color = base_col.lightened(0.10) if r.randf() < 0.48 else base_col.darkened(0.12)
+			img_a.fill_rect(Rect2i(ex, ey2, ew, 2), ec2)
+			var eh: float = 0.68 if r.randf() < 0.5 else 0.34
+			img_h.fill_rect(Rect2i(ex, ey2, ew, 2), Color(eh, eh, eh, 1.0))
 	else:
 		# 建筑干挂石板/暖石灰抹灰分缝与微粒
 		var pl_seam: Color = base_col.darkened(0.085)
@@ -2110,7 +2131,9 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 			"role": String(owned_site.get("role", "")),
 			"mode": String(owned_site.get("mode", "")),
 			"level": int(owned_site.get("level", 1)),
+			"zone_type": String(lm.get("zone_type", "mixed")),
 			"zone_label": String(lm.get("zone_label", "")),
+			"buy_price": EstateSim.current_buy_price(lm, state.year),
 			"rival_name": rival_name,
 			"is_owned": is_owned,
 			"is_hq": is_owned and String(owned_site.get("role", "")) == "hq",
@@ -2120,10 +2143,14 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 			"dimmed": dimmed,
 		}
 		if not is_open:
-			# 未竣工地标在早期年代呈现千人小镇式暖石灰多翼退台社区组团（干净石膏墙 + 真 3D 深窗洞与阳台）
-			top_y = _build_terraced_community_lot(center, lot_i, _active_filter != "all")
+			if is_vacant:
+				# 未来年代即将挂牌的储备地块：平整围栏生态储备绿地（不伪装成已建高楼）
+				top_y = _build_future_reserve_lot(center, lot_i, _active_filter != "all")
+			else:
+				# 未竣工地标在早期年代呈现千人小镇式暖石灰多翼退台社区组团（干净石膏墙 + 真 3D 深窗洞与阳台）
+				top_y = _build_terraced_community_lot(center, lot_i, _active_filter != "all")
 		elif (is_vacant and not is_owned) or is_land_only:
-			top_y = _build_vacant_reserve_lot(center, String(lm.get("name", "")), lot_i, dimmed)
+			top_y = _build_vacant_reserve_lot(center, String(lm.get("name", "")), lot_i, dimmed, is_land_only)
 		else:
 			top_y = _build_landmark_architecture(center, lm, owned_site, rival_name, lot_i, dimmed)
 		_current_lot_meta = {}
@@ -2681,73 +2708,158 @@ func _build_terraced_community_lot(center: Vector3, lot_i: int, dimmed: bool) ->
 	return res_h
 
 
-func _build_vacant_reserve_lot(center: Vector3, lot_name: String, lot_i: int, dimmed: bool) -> float:
-	# 3 种差异化城市公共保留地（0=参考图公交枢纽停车场 / 1=翠绿袖珍街角公园 / 2=社区花园石材广场），告别重复空地
+func _build_future_reserve_lot(center: Vector3, lot_i: int, dimmed: bool) -> float:
+	# 未来年代待挂牌的市政土地储备绿地（清晰区分于已建成商办与当期可拍净地，无杂乱高楼占位）
+	var root_n: Node3D = Node3D.new()
+	root_n.position = center
+	_buildings_root.add_child(root_n)
+	_add_box(root_n, Vector3(LOT_W - 2.0, 0.72, LOT_D - 2.0), Vector3(0.0, 0.36, 0.0), _mat_concrete)
+	_add_trim_box(root_n, Vector3(LOT_W - 7.0, 0.24, LOT_D - 7.0), Vector3(0.0, 0.84, 0.0), _mat_pitch_green, false)
+	# 低矮白色测绘界桩 + 简易绿地石板小径
+	var hw: float = LOT_W * 0.5 - 3.4
+	var hd: float = LOT_D * 0.5 - 3.4
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_add_trim_box(root_n, Vector3(0.65, 1.4, 0.65), Vector3(sx * hw, 1.4, sz * hd), _mat_trim_light, false)
+	_add_trim_box(root_n, Vector3(3.4, 0.28, LOT_D - 8.0), Vector3(0.0, 0.86, 0.0), _mat_trim_light, false)
+	var tree_off: float = 2.0 if (lot_i % 2 == 0) else -2.0
+	_scatter_lot_trees(root_n, [
+		Vector3(-16.0, 0.88, -20.0 + tree_off), Vector3(16.0, 0.88, -18.0),
+		Vector3(-15.0, 0.88, 19.0), Vector3(16.0, 0.88, 20.0 - tree_off),
+		Vector3(-17.0, 0.88, 0.0), Vector3(17.0, 0.88, 2.0),
+	])
+	if dimmed:
+		_apply_ghost_clay_to_subtree(root_n)
+	return 8.0
+
+
+func _build_vacant_reserve_lot(center: Vector3, lot_name: String, lot_i: int, dimmed: bool, is_land_only: bool = false) -> float:
+	# 真正一眼可辨的可拍购待建净地（vs 我方已拍囤地待开工私产工地）：
+	# 1. 平整夯实建设用地（沙赭压实土坪 + 建筑放线网格 + 四周低矮工地安全围挡与发光金边界标）
+	# 2. 临街双柱土地出让规划公示牌 + 测绘界桩旗 + 少量预制建材/活动板房（绝不伪装成已建高楼或停车场！）
+	# 3. 玩家拍下囤地（is_land_only）后立即升级为「深墨绿+香槟金私产围墙 + 我方金旗 + 迷你待工塔吊 + 放线基坑」
 	var root_n: Node3D = Node3D.new()
 	root_n.position = center
 	_buildings_root.add_child(root_n)
 	_add_box(root_n, Vector3(LOT_W - 2.0, 0.72, LOT_D - 2.0), Vector3(0.0, 0.36, 0.0), _mat_concrete)
 
+	var pad_w: float = LOT_W - 7.6
+	var pad_d: float = LOT_D - 7.6
+	var hw: float = pad_w * 0.5 + 0.6
+	var hd: float = pad_d * 0.5 + 0.6
 	var kind: int = lot_i % 3
-	if kind == 1:
-		# 翠绿袖珍街角公园（复刻参考图左下/街角绿地公园：大面积苔绿草坪 + 十字与环绕石板步道 + 树阵 + 休憩亭与木椅）
-		_add_trim_box(root_n, Vector3(LOT_W - 6.0, 0.24, LOT_D - 6.0), Vector3(0.0, 0.84, 0.0), _mat_pitch_green, false)
-		_add_trim_box(root_n, Vector3(5.4, 0.28, LOT_D - 6.0), Vector3(0.0, 0.86, 0.0), _mat_trim_light, false)
-		_add_trim_box(root_n, Vector3(LOT_W - 6.0, 0.28, 5.4), Vector3(0.0, 0.86, 0.0), _mat_trim_light, false)
-		_add_trim_cyl(root_n, 8.2, 0.30, Vector3(0.0, 0.88, 0.0), _mat_trim_light, false)
-		# 中心雅致木构景亭
-		_add_trim_box(root_n, Vector3(7.2, 0.42, 7.2), Vector3(0.0, 4.4, 0.0), _mat_roof_warm, true)
-		for px_p in [-3.0, 3.0]:
-			for pz_p in [-3.0, 3.0]:
-				_add_trim_box(root_n, Vector3(0.42, 3.4, 0.42), Vector3(px_p, 2.6, pz_p), _mat_timber, false)
-		_add_sphere(root_n, 0.36, Vector3(0.0, 4.0, 0.0), _mat_string_bulb)
-		for bx_p in [-11.0, 11.0]:
-			_add_trim_box(root_n, Vector3(3.4, 0.48, 1.0), Vector3(bx_p, 1.15, 4.4), _mat_timber, false)
-			_add_trim_box(root_n, Vector3(3.4, 0.48, 1.0), Vector3(bx_p, 1.15, -4.4), _mat_timber, false)
-		_scatter_lot_trees(root_n, [
-			Vector3(-16.0, 0.88, -19.0), Vector3(-11.0, 0.88, -12.0), Vector3(15.0, 0.88, -18.0),
-			Vector3(17.0, 0.88, -9.0), Vector3(-16.5, 0.88, 17.0), Vector3(-10.0, 0.88, 21.0),
-			Vector3(14.5, 0.88, 18.0), Vector3(18.0, 0.88, 10.0), Vector3(-18.0, 0.88, 2.0),
-		])
-	elif kind == 2:
-		# 社区口袋广场 + 低矮暖白公共服务站（保持街区肌理完整与高低错落）
-		_add_courtyard_wall(root_n, LOT_W - 4.0, LOT_D - 4.0, 0.72)
-		_add_trim_box(root_n, Vector3(LOT_W - 8.0, 0.22, LOT_D - 8.0), Vector3(0.0, 0.84, 0.0), _mat_trim_light, false)
-		_add_trim_box(root_n, Vector3(34.0, 0.32, 16.0), Vector3(0.0, 0.92, 12.0), _mat_pitch_green, false)
-		var pav_ctr: Vector3 = Vector3(0.0, 0.72 + 4.4, -12.0)
-		_add_box(root_n, Vector3(30.0, 8.8, 16.0), pav_ctr, _mat_civic_cream)
-		_add_3d_punched_windows(root_n, 30.0, 8.8, 16.0, pav_ctr, 5, 2, lot_i * 19 + 7, false)
-		_add_entrance_canopy(root_n, 30.0, 16.0, 0.72, 1.0, _mat_civic_roof_sage, _mat_trim_light)
-		_add_parapet_roof(root_n, 30.0, 16.0, 0.72 + 8.8, Vector2(0.0, -12.0), _mat_civic_roof_sage, _mat_roof_slate, "service")
-		_scatter_lot_trees(root_n, [Vector3(-12.0, 0.88, 12.0), Vector3(0.0, 0.88, 14.0), Vector3(12.0, 0.88, 12.0), Vector3(-19.0, 0.88, -20.0), Vector3(19.0, 0.88, -20.0)])
-	else:
-		# 复刻参考图左下「中关村公交枢纽 / 地面生态停车场」
-		_add_trim_box(root_n, Vector3(LOT_W - 6.0, 0.24, LOT_D - 6.0), Vector3(0.0, 0.84, 0.0), _mat_asphalt, false)
-		for pi in range(-2, 3):
-			var pz: float = float(pi) * 8.4 + 4.0
-			_add_trim_box(root_n, Vector3(9.5, 0.06, 0.32), Vector3(-13.5, 0.98, pz), _mat_road_mark, false)
-			_add_trim_box(root_n, Vector3(9.5, 0.06, 0.32), Vector3(13.5, 0.98, pz), _mat_road_mark, false)
-		_add_trim_box(root_n, Vector3(0.32, 0.06, 40.0), Vector3(-8.8, 0.98, 4.0), _mat_road_mark, false)
-		_add_trim_box(root_n, Vector3(0.32, 0.06, 40.0), Vector3(8.8, 0.98, 4.0), _mat_road_mark, false)
-		_add_trim_box(root_n, Vector3(36.0, 0.48, 6.0), Vector3(0.0, 5.0, -21.0), _mat_trim_light, true)
-		_add_trim_box(root_n, Vector3(34.0, 0.16, 0.42), Vector3(0.0, 4.72, -18.5), _mat_led_gold, false)
-		for px_s in [-15.0, -5.0, 5.0, 15.0]:
-			_add_trim_box(root_n, Vector3(0.42, 4.0, 0.42), Vector3(px_s, 2.9, -23.0), _mat_dark_iron, false)
-			_add_trim_box(root_n, Vector3(4.0, 0.50, 1.0), Vector3(px_s, 1.38, -21.6), _mat_roof_warm, false)
-		_add_trim_box(root_n, Vector3(35.0, 3.2, 0.22), Vector3(0.0, 2.7, -23.5), _mat_skylight_glass, false)
-		for bz_p in [-8.6, 0.0]:
-			_add_trim_box(root_n, Vector3(7.4, 2.6, 2.7), Vector3(-13.5, 2.3, bz_p), _mat_bus_body, true)
-			_add_trim_box(root_n, Vector3(6.8, 0.85, 2.78), Vector3(-13.5, 2.9, bz_p), _mat_skylight_glass, false)
-		for tz_p in [-0.2, 8.2, 16.6]:
-			_add_trim_box(root_n, Vector3(4.6, 1.45, 2.1), Vector3(13.5, 1.75, tz_p), _mat_taxi_body, true)
-			_add_trim_box(root_n, Vector3(2.4, 0.78, 1.85), Vector3(13.2, 2.7, tz_p), _mat_skylight_glass, false)
-		_scatter_lot_trees(root_n, [Vector3(-22.0, 0.88, -26.0), Vector3(22.0, 0.88, -26.0), Vector3(-22.0, 0.88, 26.0), Vector3(22.0, 0.88, 26.0)])
 
+	# 1. 地块平整净地地表（主区夯实建设黄土坪 + 周围保留整洁石材人行道缘）
+	if kind == 1 and not is_land_only:
+		# 草地退边 + 中央大片平整可建土坪
+		_add_trim_box(root_n, Vector3(LOT_W - 5.2, 0.20, LOT_D - 5.2), Vector3(0.0, 0.82, 0.0), _mat_pitch_green, false)
+		_add_trim_box(root_n, Vector3(pad_w - 3.6, 0.28, pad_d - 3.6), Vector3(0.0, 0.88, 0.0), _mat_vacant_earth, false)
+	else:
+		_add_trim_box(root_n, Vector3(pad_w, 0.26, pad_d), Vector3(0.0, 0.85, 0.0), _mat_vacant_earth, false)
+
+	# 2. 清晰建筑测绘放线网格（白色石灰定位线 + 中央建筑红线框，俯瞰与近景一眼识出“可盖楼的空地”！）
+	var grid_w: float = pad_w - 11.0
+	var grid_d: float = pad_d - 13.0
+	var line_mat: Material = _mat_led_gold if is_land_only else _mat_road_mark
+	for sz_l in [-1.0, 1.0]:
+		_add_trim_box(root_n, Vector3(grid_w, 0.06, 0.42), Vector3(0.0, 1.03, sz_l * grid_d * 0.5), line_mat, false)
+	for sx_l in [-1.0, 1.0]:
+		_add_trim_box(root_n, Vector3(0.42, 0.06, grid_d), Vector3(sx_l * grid_w * 0.5, 1.03, 0.0), line_mat, false)
+	# 内部十字测绘轴线 + 中心红线标点
+	_add_trim_box(root_n, Vector3(grid_w * 0.88, 0.05, 0.24), Vector3(0.0, 1.02, 0.0), _mat_road_mark, false)
+	_add_trim_box(root_n, Vector3(0.24, 0.05, grid_d * 0.88), Vector3(0.0, 1.02, 0.0), _mat_road_mark, false)
+	_add_trim_cyl(root_n, 1.5, 0.08, Vector3(0.0, 1.04, 0.0), _mat_hq_gold if is_land_only else _mat_safety_yellow, false)
+
+	# 3. 四周工地安全围挡（待拍：浅石白板+警示琥珀金顶梁；已拍囤地：深墨绿私产围墙+香槟金压顶）
+	var fence_mat: Material = _mat_hoarding_emerald if is_land_only else _mat_trim_light
+	var cap_mat: Material = _mat_hq_gold if is_land_only else _mat_safety_yellow
+	var post_mat: Material = _mat_hq_gold if is_land_only else _mat_dark_iron
+	var f_h: float = 1.65 if is_land_only else 1.25
+	# 东西围挡
+	for sx in [-1.0, 1.0]:
+		_add_trim_box(root_n, Vector3(0.44, f_h, pad_d + 0.8), Vector3(sx * hw, 0.72 + f_h * 0.5, 0.0), fence_mat, true)
+		_add_trim_box(root_n, Vector3(0.56, 0.24, pad_d + 1.0), Vector3(sx * hw, 0.72 + f_h + 0.08, 0.0), cap_mat, false)
+		for pz in range(-int(hd) + 4, int(hd), 11):
+			_add_trim_box(root_n, Vector3(0.68, f_h + 0.48, 0.68), Vector3(sx * hw, 0.72 + (f_h + 0.48) * 0.5, float(pz)), post_mat, false)
+	# 北围挡（完整）+ 南围挡（中间留出宽阔施工车辆出入口）
+	_add_trim_box(root_n, Vector3(pad_w + 1.2, f_h, 0.44), Vector3(0.0, 0.72 + f_h * 0.5, -hd), fence_mat, true)
+	_add_trim_box(root_n, Vector3(pad_w + 1.4, 0.24, 0.56), Vector3(0.0, 0.72 + f_h + 0.08, -hd), cap_mat, false)
+	for side_g in [-1.0, 1.0]:
+		var seg_x_len: float = pad_w * 0.34
+		var seg_x_pos: float = side_g * (pad_w * 0.5 - seg_x_len * 0.5 + 0.5)
+		_add_trim_box(root_n, Vector3(seg_x_len, f_h, 0.44), Vector3(seg_x_pos, 0.72 + f_h * 0.5, hd), fence_mat, true)
+		_add_trim_box(root_n, Vector3(seg_x_len + 0.12, 0.24, 0.56), Vector3(seg_x_pos, 0.72 + f_h + 0.08, hd), cap_mat, false)
+	# 入口双立柱 + 夜间微光警示灯球（让待拍空地在黄昏和夜晚也极其醒目！）
+	for gx in [-5.8, 5.8]:
+		_add_trim_box(root_n, Vector3(0.88, 2.8, 0.88), Vector3(gx, 2.12, hd), post_mat, true)
+		_add_sphere(root_n, 0.42, Vector3(gx, 3.72, hd), _mat_led_gold if is_land_only else _mat_lamp_bulb)
+	# 四角高亮边界灯标柱
+	for csx in [-1.0, 1.0]:
+		for csz in [-1.0, 1.0]:
+			_add_trim_box(root_n, Vector3(0.84, 2.4, 0.84), Vector3(csx * hw, 1.92, csz * hd), post_mat, false)
+			_add_sphere(root_n, 0.36, Vector3(csx * hw, 3.25, csz * hd), _mat_led_gold)
+
+	# 4. 临街《中关村土地出让公示牌》（双钢柱 + 深墨绿/深铁板面 + 香槟金双横条 + 顶灯）
+	var board_x: float = -12.5 if kind != 2 else 12.5
+	var board_z: float = hd - 3.2
+	_add_trim_box(root_n, Vector3(0.32, 6.2, 0.32), Vector3(board_x - 3.6, 3.8, board_z), _mat_dark_iron, true)
+	_add_trim_box(root_n, Vector3(0.32, 6.2, 0.32), Vector3(board_x + 3.6, 3.8, board_z), _mat_dark_iron, true)
+	_add_trim_box(root_n, Vector3(8.4, 3.8, 0.36), Vector3(board_x, 5.2, board_z), _mat_hoarding_emerald if is_land_only else _mat_dark_iron, true)
+	_add_trim_box(root_n, Vector3(8.6, 0.28, 0.44), Vector3(board_x, 7.15, board_z), _mat_hq_gold if is_land_only else _mat_safety_yellow, false)
+	_add_trim_box(root_n, Vector3(8.6, 0.22, 0.44), Vector3(board_x, 3.25, board_z), _mat_led_gold, false)
+	_add_trim_box(root_n, Vector3(6.4, 0.48, 0.44), Vector3(board_x, 5.8, board_z), _mat_led_gold, false)
+	_add_trim_box(root_n, Vector3(4.8, 0.34, 0.44), Vector3(board_x, 4.7, board_z), _mat_sign_panel, false)
+
+	var flag_x: float = 14.2 if board_x < 0.0 else -14.2
+	var flag_dir: float = 1.0 if flag_x > 0.0 else -1.0
+	if is_land_only:
+		# 玩家已拍囤地专属细节：与公示牌左右对称的企业金旗杆 + 带吊钩与斜拉索的迷你金色塔吊 + 项目部板房
+		_add_trim_cyl(root_n, 0.20, 12.5, Vector3(flag_x, 7.0, hd - 3.6), _mat_hq_gold, true)
+		_add_trim_box(root_n, Vector3(4.2, 2.2, 0.16), Vector3(flag_x + flag_dir * 2.1, 11.8, hd - 3.6), _mat_red_flag, false)
+		# 迷你工程塔吊（立于西北角，含混凝土基座、塔身、塔尖、斜拉缆与垂挂吊钩，随时准备开工建楼）
+		var cr_x: float = -12.0
+		var cr_z: float = -15.0
+		_add_trim_box(root_n, Vector3(3.4, 0.9, 3.4), Vector3(cr_x, 1.35, cr_z), _mat_concrete, true)
+		_add_trim_box(root_n, Vector3(1.15, 16.5, 1.15), Vector3(cr_x, 9.8, cr_z), _mat_safety_yellow, true)
+		_add_trim_box(root_n, Vector3(1.85, 1.45, 1.85), Vector3(cr_x, 17.5, cr_z), _mat_dark_iron, false)
+		_add_trim_box(root_n, Vector3(0.56, 3.2, 0.56), Vector3(cr_x, 20.0, cr_z), _mat_safety_yellow, false)
+		var boom: MeshInstance3D = _add_trim_box(root_n, Vector3(17.5, 0.72, 0.78), Vector3(cr_x + 4.8, 18.4, cr_z + 2.2), _mat_safety_yellow, true)
+		boom.rotation.y = -0.35
+		var cable_stay: MeshInstance3D = _add_trim_box(root_n, Vector3(10.8, 0.12, 0.12), Vector3(cr_x + 4.4, 19.9, cr_z + 1.8), _mat_dark_iron, false)
+		cable_stay.rotation.y = -0.35
+		cable_stay.rotation.z = -0.26
+		_add_trim_box(root_n, Vector3(0.14, 7.2, 0.14), Vector3(cr_x + 10.6, 14.8, cr_z + 4.4), _mat_dark_iron, false)
+		_add_trim_box(root_n, Vector3(0.68, 0.85, 0.68), Vector3(cr_x + 10.6, 11.1, cr_z + 4.4), _mat_hq_gold, false)
+		_add_trim_box(root_n, Vector3(2.4, 1.3, 1.4), Vector3(cr_x - 3.2, 18.2, cr_z - 1.4), _mat_concrete, false)
+		_add_trim_box(root_n, Vector3(0.45, 0.45, 0.45), Vector3(cr_x, 21.8, cr_z), _mat_beacon_red, false)
+		# 整洁项目部临时板房
+		_add_trim_box(root_n, Vector3(8.5, 3.0, 4.2), Vector3(11.0, 2.4, -17.5), _mat_trim_light, true)
+		_add_trim_box(root_n, Vector3(8.8, 0.34, 4.5), Vector3(11.0, 4.0, -17.5), _mat_hoarding_emerald, false)
+		_add_trim_box(root_n, Vector3(5.6, 1.1, 4.32), Vector3(11.0, 2.55, -17.5), _mat_lobby_glow, false)
+	else:
+		# 待拍空地轻量化细节（保持大片开阔平整净地感，仅在角落点缀测绘亭与少量预制管道）
+		_add_trim_box(root_n, Vector3(6.2, 2.6, 3.6), Vector3(12.5, 2.2, -18.5), _mat_trim_light, true)
+		_add_trim_box(root_n, Vector3(6.6, 0.30, 4.0), Vector3(12.5, 3.6, -18.5), _mat_civic_roof_sage, false)
+		_add_trim_box(root_n, Vector3(3.8, 0.95, 3.72), Vector3(12.5, 2.35, -18.5), _mat_window_glass_tint, false)
+		# 角落整齐堆放 3 根浅灰预制水泥管与测绘旗杆
+		for pi_c in range(3):
+			var pipe: MeshInstance3D = _add_trim_cyl(root_n, 0.62, 4.4, Vector3(-13.5 + float(pi_c) * 1.45, 1.55, -17.5), _mat_concrete, false)
+			pipe.rotation.x = PI * 0.5
+		_add_trim_cyl(root_n, 0.16, 8.2, Vector3(flag_x, 4.9, hd - 3.6), _mat_metal_bright, false)
+		_add_trim_box(root_n, Vector3(3.0, 1.6, 0.14), Vector3(flag_x + flag_dir * 1.5, 7.9, hd - 3.6), _mat_safety_yellow, false)
+
+	# 仅在围挡外四角种 4 棵整齐行道树，确保地块中央 100% 视野开阔无遮挡
+	_scatter_lot_trees(root_n, [
+		Vector3(-23.0, 0.72, -27.5), Vector3(23.0, 0.72, -27.5),
+		Vector3(-23.0, 0.72, 27.5), Vector3(23.0, 0.72, 27.5),
+	])
+
+	var sign_y: float = 13.5 if is_land_only else 7.6
 	if not dimmed:
-		_add_roof_sign(root_n, lot_name, Vector3(0.0, 11.8 if kind == 2 else 8.8, 0.0), false, false, true)
+		_add_roof_sign(root_n, lot_name, Vector3(0.0, sign_y, 0.0), is_land_only, false, true)
 	else:
 		_apply_ghost_clay_to_subtree(root_n)
-	return 12.0
+	return 16.0 if is_land_only else 9.0
 
 
 func _build_civic_plaza_lot(center: Vector3) -> void:
@@ -2946,14 +3058,15 @@ func _add_roof_sign(parent: Node3D, text_s: String, pos: Vector3, is_owned: bool
 	var floors_i: int = int(meta.get("floors", 12))
 	var rival_nm: String = String(meta.get("rival_name", ""))
 	var zone_lbl: String = String(meta.get("zone_label", ""))
-	var prio: int = 3 if (is_hq or is_owned) else (2 if is_rival else (1 if is_vacant else (2 if lid == 0 else 1)))
+	var buy_p: int = int(meta.get("buy_price", 0))
+	var prio: int = 3 if (is_hq or is_owned) else (2 if is_rival else (2 if is_vacant else (2 if lid == 0 else 1)))
 	_map_label_anchors.append({
 		"kind": "landmark",
 		"id": lid,
 		"title": text_s,
 		"full_name": String(meta.get("full_name", text_s)),
 		"world_pos": parent.position + pos,
-		"mid_pos": parent.position + Vector3(pos.x, maxf(10.0, pos.y * 0.52), pos.z),
+		"mid_pos": parent.position + Vector3(pos.x, maxf(6.0, pos.y * 0.52), pos.z),
 		"is_owned": is_owned,
 		"is_hq": is_hq,
 		"is_rival": is_rival,
@@ -2963,6 +3076,7 @@ func _add_roof_sign(parent: Node3D, text_s: String, pos: Vector3, is_owned: bool
 		"mode": mode_s,
 		"level": lvl_i,
 		"floors": floors_i,
+		"buy_price": buy_p,
 		"rival_name": rival_nm,
 		"zone_label": zone_lbl,
 		"open": bool(meta.get("open", true)),

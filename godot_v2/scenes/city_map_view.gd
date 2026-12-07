@@ -350,9 +350,16 @@ func _draw_3d_map_labels_overlay() -> void:
 		var is_hl: bool = (kind == "landmark" and lid >= 0 and (lid == _hovered_landmark_id or lid == _selected_landmark_id))
 		if diorama_mode and not is_hl:
 			continue
-		if kind == "street" and street_alpha < 0.05:
+		if kind == "landmark" and active_filter != "all" and not is_hl:
+			if active_filter == "vacant" and not (bool(a.get("is_vacant", false)) and not bool(a.get("is_owned", false))):
+				continue
+			if active_filter == "own" and not bool(a.get("is_owned", false)):
+				continue
+			if active_filter == "rival" and not bool(a.get("is_rival", false)):
+				continue
+		if kind == "street" and (street_alpha < 0.05 or active_filter != "all"):
 			continue
-		if kind == "landmark_public" and public_alpha < 0.05:
+		if kind == "landmark_public" and (public_alpha < 0.05 or active_filter != "all"):
 			continue
 		var vp_pt: Vector2 = _maquette.project_world_pos(a["world_pos"] as Vector3)
 		var scr: Vector2 = _subvp_to_local_pos(vp_pt) if vp_pt.x >= -200.0 else Vector2(-9999.0, -9999.0)
@@ -376,7 +383,7 @@ func _draw_3d_map_labels_overlay() -> void:
 			elif lid == 0:
 				prio = 55
 			elif bool(a.get("is_vacant", false)):
-				prio = 40
+				prio = 58
 			else:
 				prio = 35
 		elif kind == "landmark_public":
@@ -473,7 +480,7 @@ func _draw_3d_map_labels_overlay() -> void:
 					title_col = Color("#F8ECC9")
 					ptr_col = Color("#D6A648")
 				if is_land_a:
-					tag_txt = "囤地"
+					tag_txt = "我方囤地"
 				elif role_k == "lab":
 					tag_txt = "研发"
 				elif role_k == "store":
@@ -482,10 +489,13 @@ func _draw_3d_map_labels_overlay() -> void:
 					tag_txt = "工厂"
 				else:
 					tag_txt = "我方"
-				tag_col = Color("#9BE8BC") if String(a.get("mode", "")) == "owned" else Color("#F3D084")
-				tag_bg = Color(0.24, 0.62, 0.44, 0.28) if String(a.get("mode", "")) == "owned" else Color(0.84, 0.65, 0.28, 0.24)
+				tag_col = Color("#9BE8BC") if (String(a.get("mode", "")) == "owned" or is_land_a) else Color("#F3D084")
+				tag_bg = Color(0.24, 0.62, 0.44, 0.28) if (String(a.get("mode", "")) == "owned" or is_land_a) else Color(0.84, 0.65, 0.28, 0.24)
 				if is_closeup or is_hl:
-					sub_txt = "%s · %dF · Lv.%d" % ["自有免租" if String(a.get("mode", "")) == "owned" else "租用中", fl_i, int(a.get("level", 1))]
+					if is_land_a:
+						sub_txt = "自有净地免租 · 点击开工自建大楼"
+					else:
+						sub_txt = "%s · %dF · Lv.%d" % ["自有免租" if String(a.get("mode", "")) == "owned" else "租用中", fl_i, int(a.get("level", 1))]
 			elif is_riv_a:
 				if not is_hl:
 					style = _hd_pill_rival
@@ -500,13 +510,14 @@ func _draw_3d_map_labels_overlay() -> void:
 			elif is_vac_a:
 				if not is_hl:
 					style = _hd_pill_vacant
-					title_col = Color("#F8E5B8")
-					ptr_col = Color("#D6A246")
-				tag_txt = "待拍"
-				tag_col = Color("#F5D384")
-				tag_bg = Color(0.84, 0.62, 0.20, 0.26)
-				if is_closeup or is_hl:
-					sub_txt = "可竞拍自建 · %s" % String(a.get("zone_label", "储备地块"))
+					title_col = Color("#FFF0C8")
+					ptr_col = Color("#E6AE48")
+				var bp_v: int = int(a.get("buy_price", 0))
+				tag_txt = ("待拍 %s" % ThemeFactory.fmt_compact_money(bp_v)) if bp_v > 0 else "待拍空地"
+				tag_col = Color("#FFE39A")
+				tag_bg = Color(0.86, 0.60, 0.16, 0.34)
+				if is_closeup or is_hl or active_filter == "vacant":
+					sub_txt = "可拍购自建 · %s · 免月租" % String(a.get("zone_label", "储备地块"))
 			else:
 				if not is_hl:
 					style = _hd_pill_neutral
