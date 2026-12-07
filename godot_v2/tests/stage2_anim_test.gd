@@ -132,6 +132,29 @@ func _test_office_character_polish(office: OfficeInteriorView) -> void:
 		bob_fast_max = maxf(bob_fast_max, absf(office.compute_walk_bob("walk", float(k2) * 0.05, 50.0)))
 	_assert(bob_fast_max > 0.5 and bob_fast_max <= GameFeelConfig.CHAR_WALK_BOB_MAX_PX + 0.001, "Office Walk Bob: non-zero and capped <= %.1fpx at high speed (got %.3f)" % [GameFeelConfig.CHAR_WALK_BOB_MAX_PX, bob_fast_max])
 
+	# Regression guard: late-session t=300s varying speed must NEVER explode frame-to-frame bob jump
+	var max_late_jump: float = 0.0
+	var prev_late_b: float = 0.0
+	for fk in range(60):
+		var tt: float = 300.0 + float(fk) * 0.016
+		var v_spd: float = absf(cos(tt * 0.42) * 7.0 * 0.42)
+		var b_late: float = office.compute_walk_bob("walk", tt, v_spd)
+		if fk > 0:
+			max_late_jump = maxf(max_late_jump, absf(b_late - prev_late_b))
+		prev_late_b = b_late
+	_assert(max_late_jump < 0.25, "Office Walk Bob: zero phase explosion at t=300s (max 16ms jump=%.3fpx)" % max_late_jump)
+
+	# Regression guard: integrated walk phase advances smoothly without jumping
+	var ph0: float = office.step_walk_phase("phase_test", 10.0, 0.016)
+	var ph1: float = office.step_walk_phase("phase_test", 10.0, 0.016)
+	var ph_idle: float = office.step_walk_phase("phase_test", 0.0, 0.016)
+	_assert(ph1 > ph0 and is_equal_approx(ph_idle, ph1), "Office Walk Phase: monotonically advances while walking and freezes while paused")
+
+	# Regression guard: patrol cycle includes smooth walk and calm pause legs
+	var p_walk: Dictionary = OfficeInteriorView._sample_patrol_state(1.0, 16.0, 0.45, Vector2(18.0, 4.0))
+	var p_pause: Dictionary = OfficeInteriorView._sample_patrol_state(6.0, 16.0, 0.45, Vector2(18.0, 4.0))
+	_assert(float(p_walk["speed"]) > 0.5 and is_equal_approx(float(p_pause["speed"]), 0.0), "Office Patrol: alternates smooth walking and calm stationary pause")
+
 
 func _test_city_vehicles_physics(city_v: CityMapView) -> void:
 	_assert(city_v._cars.size() >= 6 and city_v._road_cells.size() >= 120, "Vehicle Polish: road graph & cars initialized")

@@ -84,6 +84,7 @@ var _selected_staff_id: int = -1
 var _anim_t: float = 0.0
 var _pending_anim_dt: float = 0.0
 var _actor_flip_t: Dictionary = {}
+var _actor_walk_phase: Dictionary = {}
 var last_select_ring_alpha: float = 0.0
 var last_select_ring_scale: float = 1.0
 var _floaters: Array = []
@@ -126,56 +127,72 @@ static var _circle_portrait_cache: Dictionary = {}
 static var _ring_portrait_cache: Dictionary = {}
 static var _ring_portrait_lru: Array[String] = []
 
-# 三档总部 16:9 完整无裁切底图的精确归一化坐标（房间热区严禁跨层重叠，防止点击错开）
+# 各角色立绘实际鞋底水平中心（实测 PNG 非透明鞋底区质心 u 坐标）：
+# 围绕真实鞋底中心镜像转身，彻底消除翻转时人物横向瞬移 20px 与鞋底脱离阴影的问题
+const CHAR_FOOT_U: Dictionary = {
+	"char_admin_f": 0.432,
+	"char_advisor": 0.432,
+	"char_boss": 0.487,
+	"char_guest_f": 0.537,
+	"char_guest_m": 0.501,
+	"char_rd_f": 0.515,
+	"char_rd_m": 0.375,
+	"char_sales_m": 0.682,
+}
+
+# 三档总部 16:9 完整无裁切底图的精确归一化坐标（房间热区严禁跨层重叠，防止点击错开与桌面/隔断穿模）
 const TIER_LAYOUTS: Dictionary = {
 	1: {
+		"char_scale": 0.164,
 		"rooms": {
 			"lab": {"rect": Rect2(0.04, 0.06, 0.45, 0.42), "pin": Vector2(0.32, 0.17)},
 			"sales": {"rect": Rect2(0.51, 0.06, 0.45, 0.42), "pin": Vector2(0.61, 0.24)},
-			"mgmt": {"rect": Rect2(0.04, 0.48, 0.33, 0.46), "pin": Vector2(0.14, 0.54)},
+			"mgmt": {"rect": Rect2(0.04, 0.48, 0.33, 0.46), "pin": Vector2(0.14, 0.50)},
 			"boss": {"rect": Rect2(0.37, 0.48, 0.30, 0.46), "pin": Vector2(0.50, 0.51)},
 			"city_table": {"rect": Rect2(0.67, 0.48, 0.29, 0.46), "pin": Vector2(0.80, 0.51)},
 		},
 		"empty_spots": {"lab": Vector2(0.34, 0.36), "sales": Vector2(0.89, 0.45), "mgmt": Vector2(0.25, 0.72)},
-		"lab_slots": [Vector2(0.24, 0.43), Vector2(0.32, 0.37), Vector2(0.17, 0.47), Vector2(0.41, 0.42)],
-		"sales_slots": [Vector2(0.59, 0.45), Vector2(0.80, 0.40), Vector2(0.55, 0.49)],
-		"guest_slots": [Vector2(0.69, 0.50), Vector2(0.815, 0.42)],
-		"mgmt_slots": [Vector2(0.14, 0.77), Vector2(0.27, 0.79), Vector2(0.20, 0.73)],
-		"admin_pos": Vector2(0.32, 0.76),
-		"boss_pos": Vector2(0.44, 0.81),
+		"lab_slots": [Vector2(0.245, 0.415), Vector2(0.32, 0.37), Vector2(0.17, 0.47), Vector2(0.41, 0.42)],
+		"sales_slots": [Vector2(0.59, 0.44), Vector2(0.765, 0.425), Vector2(0.55, 0.47)],
+		"guest_slots": [Vector2(0.69, 0.46), Vector2(0.825, 0.415)],
+		"mgmt_slots": [Vector2(0.205, 0.725), Vector2(0.28, 0.72), Vector2(0.22, 0.67)],
+		"admin_pos": Vector2(0.34, 0.74),
+		"boss_pos": Vector2(0.45, 0.80),
 		"advisor_pos": Vector2(0.71, 0.80),
 	},
 	2: {
+		"char_scale": 0.152,
 		"rooms": {
 			"lab": {"rect": Rect2(0.04, 0.08, 0.46, 0.43), "pin": Vector2(0.32, 0.17)},
 			"sales": {"rect": Rect2(0.50, 0.10, 0.45, 0.41), "pin": Vector2(0.62, 0.245)},
-			"mgmt": {"rect": Rect2(0.03, 0.51, 0.38, 0.43), "pin": Vector2(0.15, 0.53)},
-			"boss": {"rect": Rect2(0.41, 0.51, 0.31, 0.43), "pin": Vector2(0.58, 0.52)},
-			"city_table": {"rect": Rect2(0.72, 0.51, 0.26, 0.45), "pin": Vector2(0.84, 0.58)},
+			"mgmt": {"rect": Rect2(0.03, 0.51, 0.38, 0.43), "pin": Vector2(0.14, 0.50)},
+			"boss": {"rect": Rect2(0.41, 0.51, 0.31, 0.43), "pin": Vector2(0.56, 0.56)},
+			"city_table": {"rect": Rect2(0.72, 0.51, 0.26, 0.45), "pin": Vector2(0.84, 0.52)},
 		},
-		"empty_spots": {"lab": Vector2(0.29, 0.41), "sales": Vector2(0.86, 0.46), "mgmt": Vector2(0.27, 0.70)},
-		"lab_slots": [Vector2(0.37, 0.43), Vector2(0.38, 0.34), Vector2(0.22, 0.50), Vector2(0.29, 0.46)],
-		"sales_slots": [Vector2(0.54, 0.50), Vector2(0.79, 0.50), Vector2(0.66, 0.48)],
-		"guest_slots": [Vector2(0.62, 0.52), Vector2(0.74, 0.53)],
-		"mgmt_slots": [Vector2(0.20, 0.77), Vector2(0.35, 0.65), Vector2(0.28, 0.73)],
-		"admin_pos": Vector2(0.42, 0.61),
-		"boss_pos": Vector2(0.47, 0.81),
-		"advisor_pos": Vector2(0.80, 0.69),
+		"empty_spots": {"lab": Vector2(0.29, 0.41), "sales": Vector2(0.86, 0.46), "mgmt": Vector2(0.27, 0.68)},
+		"lab_slots": [Vector2(0.39, 0.39), Vector2(0.34, 0.48), Vector2(0.41, 0.34), Vector2(0.28, 0.49)],
+		"sales_slots": [Vector2(0.585, 0.475), Vector2(0.78, 0.46), Vector2(0.66, 0.44)],
+		"guest_slots": [Vector2(0.63, 0.48), Vector2(0.74, 0.50)],
+		"mgmt_slots": [Vector2(0.215, 0.705), Vector2(0.365, 0.635), Vector2(0.28, 0.71)],
+		"admin_pos": Vector2(0.425, 0.575),
+		"boss_pos": Vector2(0.48, 0.81),
+		"advisor_pos": Vector2(0.785, 0.70),
 	},
 	3: {
+		"char_scale": 0.132,
 		"rooms": {
 			"lab": {"rect": Rect2(0.03, 0.06, 0.48, 0.40), "pin": Vector2(0.32, 0.16)},
 			"sales": {"rect": Rect2(0.51, 0.08, 0.45, 0.39), "pin": Vector2(0.58, 0.235)},
 			"mgmt": {"rect": Rect2(0.03, 0.46, 0.36, 0.48), "pin": Vector2(0.15, 0.49)},
-			"boss": {"rect": Rect2(0.39, 0.47, 0.29, 0.47), "pin": Vector2(0.49, 0.49)},
+			"boss": {"rect": Rect2(0.39, 0.47, 0.29, 0.47), "pin": Vector2(0.49, 0.50)},
 			"city_table": {"rect": Rect2(0.68, 0.47, 0.29, 0.48), "pin": Vector2(0.81, 0.50)},
 		},
-		"empty_spots": {"lab": Vector2(0.22, 0.36), "sales": Vector2(0.87, 0.41), "mgmt": Vector2(0.27, 0.69)},
-		"lab_slots": [Vector2(0.34, 0.38), Vector2(0.22, 0.37), Vector2(0.11, 0.44), Vector2(0.41, 0.39)],
-		"sales_slots": [Vector2(0.63, 0.41), Vector2(0.71, 0.36), Vector2(0.57, 0.44)],
-		"guest_slots": [Vector2(0.785, 0.435), Vector2(0.70, 0.425)],
-		"mgmt_slots": [Vector2(0.17, 0.73), Vector2(0.29, 0.71), Vector2(0.23, 0.66)],
-		"admin_pos": Vector2(0.36, 0.63),
+		"empty_spots": {"lab": Vector2(0.20, 0.35), "sales": Vector2(0.88, 0.40), "mgmt": Vector2(0.27, 0.65)},
+		"lab_slots": [Vector2(0.38, 0.345), Vector2(0.31, 0.395), Vector2(0.35, 0.37), Vector2(0.41, 0.38)],
+		"sales_slots": [Vector2(0.695, 0.325), Vector2(0.805, 0.405), Vector2(0.66, 0.37)],
+		"guest_slots": [Vector2(0.74, 0.355), Vector2(0.865, 0.40)],
+		"mgmt_slots": [Vector2(0.215, 0.732), Vector2(0.32, 0.655), Vector2(0.26, 0.64)],
+		"admin_pos": Vector2(0.405, 0.555),
 		"boss_pos": Vector2(0.47, 0.79),
 		"advisor_pos": Vector2(0.72, 0.79),
 	},
@@ -1050,10 +1067,9 @@ func _draw() -> void:
 	var guest_keys: Array = ["char_guest_m", "char_guest_f"]
 	for ci in range(mini(guest_slots.size(), guest_keys.size())):
 		var base_g: Vector2 = _norm_pt(bg_rect, guest_slots[ci])
-		var gw: float = 0.48 + float(ci) * 0.12
-		var wt: float = _anim_t * gw + float(ci) * 2.1
-		var gpos: Vector2 = base_g + Vector2(sin(wt) * 5.5, cos(wt * 0.7) * 2.5)
-		var gspd: float = Vector2(cos(wt) * 5.5 * gw, -sin(wt * 0.7) * 2.5 * 0.7 * gw).length()
+		var g_pat: Dictionary = _sample_patrol_state(_anim_t + float(ci) * 5.3, 15.0 + float(ci) * 2.4, 0.42, Vector2(18.0, 5.0))
+		var gpos: Vector2 = base_g + (g_pat["offset"] as Vector2)
+		var gspd: float = float(g_pat["speed"])
 		actors.append({
 			"kind": "ambient",
 			"actor_id": "guest:%d" % ci,
@@ -1062,8 +1078,8 @@ func _draw() -> void:
 			"label": "展厅访客",
 			"short_role": "访客",
 			"depth": 0.96,
-			"pose": "walk",
-			"flip_h": cos(wt) < 0.0,
+			"pose": "walk" if gspd > 0.25 else "idle",
+			"flip_h": bool(g_pat["flip_h"]),
 			"move_speed": gspd,
 			"phase": float(ci) * 1.7,
 			"vip": false,
@@ -1071,25 +1087,25 @@ func _draw() -> void:
 
 	var mgmt_slots: Array = layout["mgmt_slots"]
 	for i in range(mini(mgmt_slots.size(), mgmt_staff.size())):
-		var mwt: float = _anim_t * 0.42 + float(i) * 1.9
-		var mp: Vector2 = _norm_pt(bg_rect, mgmt_slots[i]) + Vector2(sin(mwt) * 7.0, 0.0)
-		var mspd: float = absf(cos(mwt) * 7.0 * 0.42)
+		var m_pat: Dictionary = _sample_patrol_state(_anim_t + float(i) * 4.8, 16.5 + float(i) * 2.0, 0.48, Vector2(16.0, 2.5))
+		var mp: Vector2 = _norm_pt(bg_rect, mgmt_slots[i]) + (m_pat["offset"] as Vector2)
+		var mspd: float = float(m_pat["speed"])
 		actors.append({
 			"kind": "staff",
 			"actor_id": "staff:%d" % int(mgmt_staff[i].get("id", i)),
 			"feet": mp,
 			"member": mgmt_staff[i],
 			"depth": 1.02,
-			"pose": "walk",
-			"flip_h": cos(mwt) < 0.0,
+			"pose": "walk" if mspd > 0.25 else "work",
+			"flip_h": bool(m_pat["flip_h"]),
 			"move_speed": mspd,
 			"dept_col": Color("#A78BFA"),
 		})
 
-	# 行政前台（在协作区门口自然步履）
-	var awt: float = _anim_t * 0.42
-	var admin_p: Vector2 = _norm_pt(bg_rect, layout["admin_pos"]) + Vector2(sin(awt) * 5.0, 0.0)
-	var admin_spd: float = absf(cos(awt) * 5.0 * 0.42)
+	# 行政前台（在协作区门口自然漫步并从容停驻，避免原地抽搐折返）
+	var a_pat: Dictionary = _sample_patrol_state(_anim_t + 2.1, 17.5, 0.50, Vector2(14.0, 2.0))
+	var admin_p: Vector2 = _norm_pt(bg_rect, layout["admin_pos"]) + (a_pat["offset"] as Vector2)
+	var admin_spd: float = float(a_pat["speed"])
 	actors.append({
 		"kind": "ambient",
 		"actor_id": "admin",
@@ -1098,8 +1114,8 @@ func _draw() -> void:
 		"label": "行政前台",
 		"short_role": "前台",
 		"depth": 1.01,
-		"pose": "walk",
-		"flip_h": cos(awt) < 0.0,
+		"pose": "walk" if admin_spd > 0.25 else "idle",
+		"flip_h": bool(a_pat["flip_h"]),
 		"move_speed": admin_spd,
 		"phase": 0.9,
 		"vip": false,
@@ -1141,16 +1157,18 @@ func _draw() -> void:
 		return (a["feet"] as Vector2).y < (b["feet"] as Vector2).y
 	)
 
-	var base_char_h: float = bg_rect.size.y * 0.168
+	var base_char_h: float = bg_rect.size.y * float(layout.get("char_scale", 0.160))
 	for act in actors:
 		var feet: Vector2 = act["feet"]
 		var ch_h: float = base_char_h * float(act["depth"])
-		var flip_t: float = step_actor_flip(String(act["actor_id"]), bool(act["flip_h"]), dt_anim)
+		var aid: String = String(act["actor_id"])
+		var flip_t: float = step_actor_flip(aid, bool(act["flip_h"]), dt_anim)
 		var move_spd: float = float(act.get("move_speed", 0.0))
+		var walk_ph: float = step_walk_phase(aid, move_spd, dt_anim)
 		if String(act["kind"]) == "staff":
-			_draw_staff_actor(feet, ch_h, act["member"], String(act["pose"]), flip_t, move_spd, act["dept_col"], bold_font)
+			_draw_staff_actor(feet, ch_h, act["member"], String(act["pose"]), flip_t, move_spd, walk_ph, act["dept_col"], bold_font)
 		else:
-			var r_amb: Rect2 = _draw_painterly_person(feet, ch_h, String(act["char_key"]), String(act["pose"]), flip_t, _anim_t + float(act["phase"]), bool(act["vip"]), false, false, move_spd)
+			var r_amb: Rect2 = _draw_painterly_person(feet, ch_h, String(act["char_key"]), String(act["pose"]), flip_t, _anim_t + float(act["phase"]), bool(act["vip"]), false, false, move_spd, walk_ph)
 			var a_lbl: String = String(act["label"])
 			_ambient_rects.append({"rect": r_amb, "feet": feet, "label": a_lbl, "short_role": String(act.get("short_role", "")), "vip": bool(act["vip"])})
 			if not _overlay_dimmed and String(_hovered_ambient.get("label", "")) != a_lbl:
@@ -1352,6 +1370,53 @@ func _draw() -> void:
 		draw_string(bold_font, Vector2(fr.position.x + 12, fr.position.y + ts.y + 2), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(col.r, col.g, col.b, a))
 
 
+static func _sample_patrol_state(t: float, period: float, pause_frac: float, span: Vector2) -> Dictionary:
+	# 自然「平滑漫步 → 从容驻足停顿 → 原地转身 → 缓步返回」周期（彻底替代 5px 原地高频来回抽动）
+	var p: float = maxf(2.0, period)
+	var u: float = fposmod(t, p) / p
+	var half_walk: float = maxf(0.10, (1.0 - clampf(pause_frac, 0.15, 0.70)) * 0.5)
+	var half_pause: float = (1.0 - half_walk * 2.0) * 0.5
+	var t1: float = half_walk
+	var t2: float = t1 + half_pause
+	var t3: float = t2 + half_walk
+	var s: float = 0.0
+	var ds_du: float = 0.0
+	var flip_h: bool = false
+	if u < t1:
+		var q: float = u / half_walk
+		s = q * q * (3.0 - 2.0 * q)
+		ds_du = (6.0 * q * (1.0 - q)) / half_walk
+		flip_h = false
+	elif u < t2:
+		s = 1.0
+		ds_du = 0.0
+		flip_h = false
+	elif u < t3:
+		var q2: float = (u - t2) / half_walk
+		s = 1.0 - q2 * q2 * (3.0 - 2.0 * q2)
+		ds_du = -(6.0 * q2 * (1.0 - q2)) / half_walk
+		flip_h = true
+	else:
+		s = 0.0
+		ds_du = 0.0
+		flip_h = true
+	var off: Vector2 = span * (s - 0.5)
+	var vel_px_s: float = absf(ds_du) * span.length() / p
+	return {"offset": off, "speed": vel_px_s, "flip_h": flip_h}
+
+
+func step_walk_phase(actor_id: String, move_speed: float, delta: float) -> float:
+	# 逐帧相位积分：phase += dt * freq(spd)，并锁定自然办公步频区间（约 1.3~1.8 步/秒），
+	# 杜绝 sin(t * freq(t)) 随运行时间 t 线性爆炸或缓慢踱步时高频快跑抽搐
+	var cur: float = float(_actor_walk_phase.get(actor_id, 0.0))
+	if delta > 0.0 and move_speed > 0.05:
+		var spd: float = minf(move_speed, 14.0)
+		var freq: float = GameFeelConfig.CHAR_WALK_BOB_FREQ_BASE + minf(spd * 0.14, 1.6)
+		cur = fposmod(cur + delta * freq, TAU)
+		_actor_walk_phase[actor_id] = cur
+	return cur
+
+
 func step_actor_flip(actor_id: String, flip_h: bool, delta: float) -> float:
 	var target: float = -1.0 if flip_h else 1.0
 	if not _actor_flip_t.has(actor_id):
@@ -1384,12 +1449,12 @@ func compute_walk_bob(pose: String, t: float, move_speed: float) -> float:
 		if spd <= 0.0001:
 			return 0.0
 		var amp: float = minf(GameFeelConfig.CHAR_WALK_BOB_MAX_PX, spd * GameFeelConfig.CHAR_WALK_BOB_SPEED_SCALE)
-		var freq: float = GameFeelConfig.CHAR_WALK_BOB_FREQ_BASE + spd * GameFeelConfig.CHAR_WALK_BOB_FREQ_SPEED
-		return -absf(sin(t * freq)) * amp
-	return sin(t * 2.4) * 0.9
+		# 使用定频基波（不再把时变 spd 乘进 t），任何游戏时长下永不发生相位爆炸抖动
+		return -absf(sin(t * GameFeelConfig.CHAR_WALK_BOB_FREQ_BASE)) * amp
+	return 0.0
 
 
-func _draw_staff_actor(feet: Vector2, ch_h: float, member: Dictionary, pose: String, flip_t: float, move_speed: float, dept_col: Color, bold_font: Font) -> void:
+func _draw_staff_actor(feet: Vector2, ch_h: float, member: Dictionary, pose: String, flip_t: float, move_speed: float, walk_phase: float, dept_col: Color, bold_font: Font) -> void:
 	var tid: int = int(member.get("id", 0))
 	var is_hov: bool = (_hovered_staff_id == tid)
 	var is_sel: bool = (_selected_staff_id == tid)
@@ -1400,8 +1465,14 @@ func _draw_staff_actor(feet: Vector2, ch_h: float, member: Dictionary, pose: Str
 	var loy: int = clampi(int(member.get("loyalty", 80)), 0, 100)
 	var ring_c: Color = ThemeFactory.COL_GOLD_LIGHT if (is_hov or is_sel) else (Color("#F87171") if loy < 60 else (ThemeFactory.COL_GOLD if (is_leg or is_partner) else dept_col))
 
-	var char_key: String = "char_rd_f" if (room_k == "lab" and is_female) else ("char_rd_m" if room_k == "lab" else ("char_admin_f" if (room_k == "mgmt" or is_female) else "char_sales_m"))
-	var body_r: Rect2 = _draw_painterly_person(feet, ch_h, char_key, pose, flip_t, _anim_t + float(tid) * 1.1, is_leg or is_partner, is_hov, is_sel, move_speed)
+	var char_key: String = ""
+	if room_k == "lab":
+		char_key = "char_rd_f" if is_female else "char_rd_m"
+	elif room_k == "mgmt":
+		char_key = "char_admin_f" if is_female else ("char_advisor" if (tid % 2 == 0) else "char_sales_m")
+	else:
+		char_key = "char_admin_f" if is_female else ("char_sales_m" if (tid % 2 == 0) else "char_guest_m")
+	var body_r: Rect2 = _draw_painterly_person(feet, ch_h, char_key, pose, flip_t, _anim_t + float(tid) * 1.1, is_leg or is_partner, is_hov, is_sel, move_speed, walk_phase)
 
 	# 仅在忠诚告警（<60）时显示醒目红泡，平时零冗余对话气泡遮挡建筑
 	if loy < 60 and not is_hov:
@@ -1415,18 +1486,36 @@ func _draw_staff_actor(feet: Vector2, ch_h: float, member: Dictionary, pose: Str
 	_staff_rects[tid] = body_r.merge(nr)
 
 
-func _draw_painterly_person(feet: Vector2, sh: float, char_key: String, pose: String, flip_t: float, t: float, is_vip: bool, is_hov: bool, is_sel: bool, move_speed: float = 0.0) -> Rect2:
-	# 5.5 头身 3/4 轴测手绘立绘渲染：严格保持原图纵横比（140×256），门框等比落地
-	var bob: float = compute_walk_bob(pose, t, move_speed)
-	var lift: float = -3.5 if (is_hov or is_sel) else 0.0
-	var walk_freq: float = GameFeelConfig.CHAR_WALK_BOB_FREQ_BASE + maxf(0.0, move_speed) * GameFeelConfig.CHAR_WALK_BOB_FREQ_SPEED
-	var sway_x: float = sin(t * walk_freq) * minf(1.2, maxf(0.0, move_speed) * 0.35) if pose == "walk" else 0.0
+func compute_integrated_walk_bob(move_speed: float, walk_phase: float) -> float:
+	if move_speed <= 0.05:
+		return 0.0
+	var amp: float = minf(GameFeelConfig.CHAR_WALK_BOB_MAX_PX * 0.68, move_speed * 0.34)
+	return -absf(sin(walk_phase)) * amp
+
+
+func _draw_painterly_person(feet: Vector2, sh: float, char_key: String, pose: String, flip_t: float, t: float, is_vip: bool, is_hov: bool, is_sel: bool, move_speed: float = 0.0, walk_phase: float = -1.0) -> Rect2:
+	# 5.5 头身 3/4 轴测手绘立绘渲染：
+	# 1. 严格围绕 PNG 真实鞋底质心（CHAR_FOOT_U）缩放与转身，0px 横向瞬移、鞋底紧贴阴影；
+	# 2. 行走采用逐帧积分相位 walk_phase 驱动轻盈步幅起伏与微倾，站立采用鞋底锚定自然呼吸微动（绝不悬空乱颤）；
+	# 3. 转身保留平滑水平收窄但限制最小可视宽度 >= 0.18，绝不凭空消失闪烁。
+	var is_walking: bool = (pose == "walk" and move_speed > 0.05)
+	var bob: float = 0.0
+	var tilt_rad: float = 0.0
+	var breathe_sy: float = 1.0 + sin(t * 2.1) * 0.011
+	if is_walking:
+		var ph: float = walk_phase if walk_phase >= 0.0 else (t * GameFeelConfig.CHAR_WALK_BOB_FREQ_BASE)
+		bob = compute_integrated_walk_bob(move_speed, ph)
+		tilt_rad = sin(ph) * minf(0.022, move_speed * 0.0045)
+	elif pose == "work" or pose == "pitch":
+		tilt_rad = sin(t * 1.65) * 0.014
+	var lift: float = -3.0 if (is_hov or is_sel) else 0.0
 
 	var tex: Texture2D = ThemeFactory.get_office_char_tex(char_key)
 	var aspect: float = 140.0 / 256.0
 	if tex != null and tex.get_height() > 0:
 		aspect = float(tex.get_width()) / float(tex.get_height())
 	var sw: float = sh * aspect
+	var foot_u: float = float(CHAR_FOOT_U.get(char_key, 0.5))
 
 	# 选中呼吸金环 / 悬停脚下柔和鎏金地环（画在人物之前，绝不遮挡立绘）
 	if is_sel:
@@ -1435,7 +1524,7 @@ func _draw_painterly_person(feet: Vector2, sh: float, char_key: String, pose: St
 		var r_alpha: float = float(rp["alpha"])
 		last_select_ring_scale = r_scale
 		last_select_ring_alpha = r_alpha
-		var rx: float = sw * 0.46 * r_scale
+		var rx: float = sw * 0.44 * r_scale
 		var ry: float = rx * 0.38
 		var outer_pts: PackedVector2Array = PackedVector2Array()
 		var pts: PackedVector2Array = PackedVector2Array()
@@ -1451,7 +1540,7 @@ func _draw_painterly_person(feet: Vector2, sh: float, char_key: String, pose: St
 		ring_pts.append(pts[0])
 		draw_polyline(ring_pts, Color(ThemeFactory.COL_GOLD_LIGHT.r, ThemeFactory.COL_GOLD_LIGHT.g, ThemeFactory.COL_GOLD_LIGHT.b, clampf(r_alpha + 0.28, 0.35, 1.0)), 2.2, true)
 	elif is_hov:
-		var rx_h: float = sw * 0.44 + sin(_anim_t * 5.0) * 1.8
+		var rx_h: float = sw * 0.42 + sin(_anim_t * 5.0) * 1.6
 		var ry_h: float = rx_h * 0.38
 		var pts_h: PackedVector2Array = PackedVector2Array()
 		for k in range(24):
@@ -1462,9 +1551,9 @@ func _draw_painterly_person(feet: Vector2, sh: float, char_key: String, pose: St
 		ring_pts_h.append(pts_h[0])
 		draw_polyline(ring_pts_h, ThemeFactory.COL_GOLD_LIGHT, 2.0, true)
 
-	# 柔和暖褐接地椭圆阴影（跟随脚步 sway_x，绝不与鞋底分离）
-	var foot_pt: Vector2 = feet + Vector2(sway_x, 1.5)
-	var sh_rx: float = sw * 0.30
+	# 柔和暖褐接地椭圆阴影（精确锁定在真实鞋底正下方，转身与行走绝不分离）
+	var foot_pt: Vector2 = feet + Vector2(0.0, 1.5)
+	var sh_rx: float = sw * 0.29
 	var sh_ry: float = sh_rx * 0.34
 	var sh_pts: PackedVector2Array = PackedVector2Array()
 	for k in range(16):
@@ -1472,19 +1561,21 @@ func _draw_painterly_person(feet: Vector2, sh: float, char_key: String, pose: St
 		sh_pts.append(foot_pt + Vector2(cos(ang) * sh_rx, sin(ang) * sh_ry))
 	draw_colored_polygon(sh_pts, Color(0.12, 0.08, 0.05, 0.28))
 
-	var dst: Rect2 = Rect2(feet.x - sw * 0.5 + sway_x, feet.y - sh + 4.0 + bob + lift, sw, sh)
-	# 最小宽度保护：absf(flip_t) < 0.08 时跳过贴图绘制，避免中间帧压成竖线噪声
-	if tex != null and absf(flip_t) >= GameFeelConfig.CHAR_FLIP_MIN_ABS:
+	var pivot_pt: Vector2 = Vector2(feet.x, feet.y + 3.0 + bob + lift)
+	var local_rect: Rect2 = Rect2(-foot_u * sw, -0.98 * sh, sw, sh)
+	var flip_sign: float = -1.0 if flip_t < 0.0 else 1.0
+	var draw_sx: float = flip_sign * maxf(0.18, absf(flip_t))
+	if tex != null:
 		var mod_c: Color = Color(1.07, 1.07, 1.06, 1.0) if (is_hov or is_sel) else Color.WHITE
-		if not is_equal_approx(flip_t, 1.0):
-			# Godot 4 OpenGL3 下用 draw_set_transform 围绕中心轴平滑水平缩放转身，避免负宽 Rect2 横向错位
-			draw_set_transform(dst.get_center(), 0.0, Vector2(flip_t, 1.0))
-			draw_texture_rect(tex, Rect2(-dst.size * 0.5, dst.size), false, mod_c)
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		else:
-			draw_texture_rect(tex, dst, false, mod_c)
+		draw_set_transform(pivot_pt, tilt_rad, Vector2(draw_sx, breathe_sy))
+		draw_texture_rect(tex, local_rect, false, mod_c)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	# 屏幕空间包围盒按真实鞋底锚点换算，确保点击拾取与悬停卡精准对准人物身体
+	var left_ext: float = (foot_u * sw) if flip_sign > 0.0 else ((1.0 - foot_u) * sw)
+	var dst: Rect2 = Rect2(pivot_pt.x - left_ext, pivot_pt.y - 0.98 * sh, sw, sh)
 	if is_vip and (is_hov or is_sel):
-		var star_p: Vector2 = Vector2(dst.get_center().x + sw * 0.22, dst.position.y + 8.0)
+		var star_p: Vector2 = Vector2(feet.x + sw * 0.20, dst.position.y + 8.0)
 		draw_circle(star_p, 4.5, ThemeFactory.COL_GOLD)
 		draw_circle(star_p, 2.0, Color("#FFFBEB"))
 	return dst
@@ -1524,6 +1615,11 @@ func _draw_mini_nameplate(feet_pos: Vector2, nm: String, border_c: Color, loy: i
 	var nw: float = maxf(44.0, bold_font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x)
 	var h_box: float = 20.0 if has_bar else 17.0
 	var nr: Rect2 = Rect2(feet_pos.x - nw * 0.5 - 8.0, feet_pos.y + 5.0, nw + 16.0, h_box)
+	# 自动避让左下「在编团队」头像栏，绝不把员工名牌压在底栏后面
+	if _staff_dock != null and _staff_dock.visible:
+		var dock_r: Rect2 = _staff_dock.get_rect().grow(4.0)
+		if dock_r.intersects(nr):
+			nr.position.y = minf(nr.position.y, dock_r.position.y - h_box - 4.0)
 	_draw_name_box.border_color = border_c
 	draw_style_box(_draw_name_box, nr)
 	var real_w: float = bold_font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
