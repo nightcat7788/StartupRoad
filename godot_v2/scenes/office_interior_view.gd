@@ -451,7 +451,7 @@ func _build_staff_dock_and_popover() -> void:
 	dock_vb.add_child(dock_hdr)
 
 	var sc: ScrollContainer = ScrollContainer.new()
-	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	sc.custom_minimum_size = Vector2(180, 76)
 	dock_vb.add_child(sc)

@@ -1613,7 +1613,7 @@ func _check_new_achievements() -> bool:
 				title_s = String(item.get("title", aid))
 				break
 		titles.append(title_s)
-	_show_milestone_banner("🏆 成就解锁", "已解锁商业成就：%s" % "、".join(titles))
+	_show_milestone_banner("成就解锁", "已解锁商业成就：%s" % "、".join(titles))
 	if _audio != null:
 		_audio.play_sfx("unlock")
 	return true

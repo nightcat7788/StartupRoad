@@ -34,9 +34,7 @@ var _sky_mat: ShaderMaterial = null
 var _sun: DirectionalLight3D = null
 var _fill_light: DirectionalLight3D = null
 var _night_lights: Array[OmniLight3D] = []
-var _searchlights: Array[Node3D] = []
 var _ferris_chaser_mat: ShaderMaterial = null
-var _searchlight_mat: ShaderMaterial = null
 var _tower_lightshow_mat: ShaderMaterial = null
 var _gold_lattice_upper_mat: ShaderMaterial = null
 var _blue_lattice_mat: ShaderMaterial = null
@@ -102,7 +100,6 @@ var _mat_hedge: StandardMaterial3D = null
 var _mat_solar: StandardMaterial3D = null
 var _mat_beacon_red: StandardMaterial3D = null
 var _mat_mall_screen: StandardMaterial3D = null
-var _mat_tower_lightshow: StandardMaterial3D = null
 var _mat_lamp_pool: StandardMaterial3D = null
 var _mat_mint_glow: StandardMaterial3D = null
 var _mat_string_bulb: StandardMaterial3D = null
@@ -599,7 +596,6 @@ func _init_materials() -> void:
 	_mat_lamp_pool = _make_lamp_pool_material()
 	_car_headlight_pool_mat = _make_lamp_pool_material()
 	_car_headlight_pool_mat.albedo_color = Color(1.0, 0.86, 0.58, 0.0)
-	_searchlight_mat = _make_searchlight_material()
 	_ferris_chaser_mat = _make_ferris_chaser_material()
 	_mat_mint_glow = _make_simple_mat(Color("#367C64"), 0.42, 0.10)
 	_mat_mint_glow.emission_enabled = true
@@ -1056,27 +1052,6 @@ void fragment() {
 	return sm
 
 
-func _make_searchlight_material() -> ShaderMaterial:
-	var sh: Shader = Shader.new()
-	sh.code = """
-shader_type spatial;
-render_mode blend_add, unshaded, depth_draw_never, cull_disabled;
-uniform float u_night : hint_range(0.0, 1.0) = 0.0;
-uniform vec3 u_color : source_color = vec3(0.84, 0.78, 0.66);
-void fragment() {
-	float h_fade = pow(clamp(1.0 - UV.y, 0.0, 1.0), 1.85) * smoothstep(0.0, 0.08, UV.y);
-	float edge = pow(abs(dot(normalize(NORMAL), normalize(VIEW))), 1.85);
-	float vis = smoothstep(0.45, 0.92, u_night);
-	ALBEDO = u_color * 0.85;
-	ALPHA = h_fade * edge * vis * 0.045;
-}
-"""
-	var sm: ShaderMaterial = ShaderMaterial.new()
-	sm.shader = sh
-	sm.set_shader_parameter("u_night", 0.0)
-	return sm
-
-
 func _make_ferris_chaser_material() -> ShaderMaterial:
 	# 克制雅致的摩天轮细金属圈（白昼银灰钢架，入夜柔和点状微光，绝不冲成刺眼白环）
 	var sh: Shader = Shader.new()
@@ -1356,8 +1331,6 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 		_gold_lattice_upper_mat.set_shader_parameter("u_night", n)
 	if _blue_lattice_mat != null:
 		_blue_lattice_mat.set_shader_parameter("u_night", n)
-	if _searchlight_mat != null:
-		_searchlight_mat.set_shader_parameter("u_night", n)
 	if _ferris_chaser_mat != null:
 		_ferris_chaser_mat.set_shader_parameter("u_night", n)
 	if _mat_lamp_pool != null:
@@ -1647,9 +1620,9 @@ void fragment() {
 			hmp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			base.add_child(hmp)
 
-	# 运河两岸红灯笼串灯夜市走廊 + 夜景建筑实光洗墙与扫射探照灯
+	# 运河两岸红灯笼串灯夜市走廊 + 夜景建筑实光洗墙
 	_build_river_night_market(base, pool_pts)
-	_build_night_uplights_and_searchlights(base)
+	_build_night_uplights(base)
 
 	var pool_mm: MultiMesh = MultiMesh.new()
 	pool_mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -1732,10 +1705,9 @@ func _build_river_night_market(parent: Node3D, pool_pts: Array[Vector3]) -> void
 			pool_pts.append(Vector3(sx, 0.32, sz))
 
 
-func _build_night_uplights_and_searchlights(parent: Node3D) -> void:
-	# 8 组宽范围柔和夜景建筑洗墙灯（温暖照亮双子金塔、星河电子城、住宅石墙、广场与体育场；移除浑浊光锥保持纯净星夜）
+func _build_night_uplights(parent: Node3D) -> void:
+	# 8 组宽范围柔和夜景建筑洗墙灯（温暖照亮双子金塔、星河电子城、住宅石墙、广场与体育场）
 	_night_lights.clear()
-	_searchlights.clear()
 	var light_specs: Array = [
 		{"pos": Vector3(-61.0, 26.0, -145.0), "col": Color("#FFCE86"), "range": 105.0, "e": 2.4}, # 双子金塔暖金洗墙
 		{"pos": Vector3(61.0, 18.0, -40.0), "col": Color("#FFD6A0"), "range": 86.0, "e": 2.1},   # 硅街电子城暖橘外墙洗墙
@@ -2888,19 +2860,13 @@ func _step_fountain_and_airship(t: float, _night: float) -> void:
 		_airship.rotation.y = atan2(-sin(ang) * 118.0, cos(ang) * 165.0)
 	if _ferris_rotor != null and is_instance_valid(_ferris_rotor):
 		_ferris_rotor.rotation.z = t * 0.22
-	# 参考千人小镇：1.7s 航空双闪红灯 + 缓慢轮转彩光喷泉 + 扫射屋顶探照灯光锥（零每帧分配）
+	# 1.7s 航空双闪红灯 + 缓慢轮转彩光喷泉（零每帧分配）
 	if _mat_beacon_red != null:
 		var cyc: float = fposmod(t, 1.7)
 		var pulse_on: bool = (cyc < 0.11) or (cyc >= 0.22 and cyc < 0.33)
 		_mat_beacon_red.emission_energy_multiplier = 2.85 if pulse_on else 0.18
 	if _fountain_light != null and _last_night_val > 0.25:
 		_fountain_light.light_color = Color.from_hsv(fposmod(t * 0.035, 1.0), 0.52, 1.0)
-	for sl_p in _searchlights:
-		if is_instance_valid(sl_p):
-			var ph: float = float(sl_p.get_meta("phase", 0.0))
-			var tl: float = float(sl_p.get_meta("tilt", 0.24))
-			sl_p.rotation.z = tl * sin(t * 0.28 + ph)
-			sl_p.rotation.x = 0.16 * cos(t * 0.22 + ph * 0.7)
 
 
 func _add_trim_box(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material, cast_shadow: bool = false) -> MeshInstance3D:

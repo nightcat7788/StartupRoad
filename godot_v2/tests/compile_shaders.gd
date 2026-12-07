@@ -5,14 +5,20 @@ extends SceneTree
 
 func _initialize() -> void:
 	var paths: PackedStringArray = _find("res://", "gdshader")
+	var failed: int = 0
 	for path in paths:
 		print("compiling ", path)
 		var shader: Shader = load(path) as Shader
 		if shader == null:
-			print("SHADER LOAD FAILED: ", path)
+			printerr("SHADER LOAD FAILED: ", path)
+			failed += 1
 			continue
 		shader.get_shader_uniform_list()
-	print("COMPILED_SHADERS=%d" % paths.size())
+	if failed > 0:
+		quit(1)
+		return
+	print("[PASS] Shaders compiled cleanly: %d" % paths.size())
+	print("[SUITE_COMPLETE]")
 	quit(0)
 
 

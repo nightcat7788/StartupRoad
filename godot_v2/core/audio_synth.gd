@@ -518,18 +518,6 @@ func _load_bgm_override(era_key: String) -> AudioStream:
 	return null
 
 
-func _get_bgm_stream(era_key: String) -> AudioStream:
-	if _bgm_cache.has(era_key):
-		return _bgm_cache[era_key]
-	var override_stream: AudioStream = _load_bgm_override(era_key)
-	if override_stream != null:
-		_bgm_cache[era_key] = override_stream
-		return override_stream
-	var wav: AudioStreamWAV = synth_bgm_wav(era_key)
-	_bgm_cache[era_key] = wav
-	return wav
-
-
 func _request_bgm_async(era_key: String) -> void:
 	if _shutting_down or _bgm_cache.has(era_key) or _bgm_tasks.has(era_key):
 		return
@@ -756,8 +744,3 @@ static func synth_bgm_wav_snapshot(snap: Dictionary) -> AudioStreamWAV:
 	wav.loop_end = total_frames
 	wav.data = pcm
 	return wav
-
-
-func _build_bgm_wav(era_key: String) -> AudioStreamWAV:
-	# 旧入口名：仓内已无任何调用者，仅为兼容外部脚本而保留（转发到纯静态实现）。
-	return synth_bgm_wav(era_key)

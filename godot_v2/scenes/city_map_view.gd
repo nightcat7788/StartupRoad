@@ -42,10 +42,6 @@ var _building_night_queue: Array = []
 var sky_mode: String = "auto"
 var use_system_clock_sky: bool = false
 var diorama_mode: bool = false
-var _sky_buttons: Dictionary = {}
-var _lens_bar: PanelContainer = null
-var _leg_bar: PanelContainer = null
-var _btn_diorama: Button = null
 var _light_motes: Array = []
 # 父层帧号：静态层用它记录重绘发生在哪一帧（验证两层错帧重烘）
 var _frame_index: int = 0
@@ -65,7 +61,6 @@ var _car_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _trees: Array = []
 var _anim_t: float = 0.0
 var _centered_once: bool = false
-var _era_stage_lbl: Label = null
 
 var _pill_style_normal: StyleBoxFlat = null
 var _pill_style_muted: StyleBoxFlat = null
@@ -77,10 +72,8 @@ var _pill_style_vacant: StyleBoxFlat = null
 var _district_pill_style: StyleBoxFlat = null
 var _hover_card_style: StyleBoxFlat = null
 var _last_era_stage: int = -1
-var _ctrl_bar: PanelContainer = null
 var _floater_box: StyleBoxFlat = null
 var active_filter: String = "all"
-var _filter_buttons: Dictionary = {}
 var _static_bldg_cells: Array = []
 var _last_focus_grid: Vector2 = Vector2(11.6, 12.2)
 var _redraw_accum: float = 0.0
@@ -295,19 +288,13 @@ func refresh_3d_buildings() -> void:
 		_maquette.rebuild_buildings_if_needed(false)
 
 
-func set_controls_visible(on: bool) -> void:
-	if _ctrl_bar != null:
-		_ctrl_bar.visible = on
-	if _leg_bar != null:
-		_leg_bar.visible = on
-	if _lens_bar != null:
-		_lens_bar.visible = on
+func set_controls_visible(_on: bool) -> void:
+	pass
 
 
 func set_sky_mode(mode: String) -> void:
 	if mode in ["auto", "day", "dusk", "night"]:
 		sky_mode = mode
-		_sync_sky_buttons()
 		if _maquette != null:
 			_maquette.apply_atmosphere(get_night_intensity(), get_day_phase())
 		if _layer_sky != null:
@@ -321,42 +308,9 @@ func set_sky_mode(mode: String) -> void:
 
 func set_diorama_mode(on: bool) -> void:
 	diorama_mode = on
-	_sync_diorama_btn()
 	if _layer_top != null:
 		_layer_top.queue_redraw()
 	queue_redraw()
-
-
-func _sync_sky_buttons() -> void:
-	for sk in _sky_buttons.keys():
-		var b: Button = _sky_buttons[sk]
-		var is_on: bool = String(sk) == sky_mode
-		if is_on:
-			var sb: StyleBoxFlat = ThemeFactory.make_box(Color("#1E293B"), Color("#1E293B"), 7, 1, 7, 2, 0)
-			b.add_theme_stylebox_override("normal", sb)
-			b.add_theme_stylebox_override("hover", sb)
-			b.add_theme_color_override("font_color", Color("#FAF8F3"))
-		else:
-			b.add_theme_stylebox_override("normal", ThemeFactory.make_box(Color(1, 1, 1, 0.55), Color("#D5CEC0"), 7, 1, 7, 2, 0))
-			b.add_theme_stylebox_override("hover", ThemeFactory.make_box(Color("#FFFFFF"), Color("#94A3B8"), 7, 1, 7, 2, 0))
-			b.add_theme_color_override("font_color", Color("#475569"))
-
-
-func _sync_diorama_btn() -> void:
-	if _btn_diorama == null:
-		return
-	if diorama_mode:
-		var sb: StyleBoxFlat = ThemeFactory.make_box(Color("#0F766E"), Color("#0F766E"), 7, 1, 8, 2, 0)
-		_btn_diorama.add_theme_stylebox_override("normal", sb)
-		_btn_diorama.add_theme_stylebox_override("hover", sb)
-		_btn_diorama.add_theme_color_override("font_color", Color.WHITE)
-		_btn_diorama.text = "退出纯享"
-	else:
-		_btn_diorama.add_theme_stylebox_override("normal", ThemeFactory.make_box(Color("#FFFFFF"), Color("#D5CEC0"), 7, 1, 8, 2, 0))
-		_btn_diorama.add_theme_stylebox_override("hover", ThemeFactory.make_box(Color("#1E293B"), Color("#1E293B"), 7, 1, 8, 2, 0))
-		_btn_diorama.add_theme_color_override("font_color", Color("#334155"))
-		_btn_diorama.add_theme_color_override("font_hover_color", Color.WHITE)
-		_btn_diorama.text = "纯享 H"
 
 
 func _on_zoom_in_pressed() -> void:
@@ -367,10 +321,6 @@ func _on_zoom_out_pressed() -> void:
 	_zoom_at(size * 0.5, 0.85)
 
 
-func _on_center_hq_pressed() -> void:
-	center_on_player_hq(true)
-
-
 func _on_overview_pressed() -> void:
 	cam_zoom = 0.56
 	focus_on_grid(17.5, 17.5, true)
@@ -378,7 +328,6 @@ func _on_overview_pressed() -> void:
 
 func _set_map_filter(fkey: String) -> void:
 	active_filter = "all" if (active_filter == fkey and fkey != "all") else fkey
-	_sync_filter_buttons()
 	if _maquette != null:
 		_maquette.set_filter(active_filter)
 	if _layer_buildings != null:
@@ -386,23 +335,6 @@ func _set_map_filter(fkey: String) -> void:
 	if _layer_top != null:
 		_layer_top.queue_redraw()
 	queue_redraw()
-
-
-func _sync_filter_buttons() -> void:
-	for fk in _filter_buttons.keys():
-		var rec: Dictionary = _filter_buttons[fk]
-		var b: Button = rec["btn"]
-		var col: Color = rec["col"]
-		var is_on: bool = (String(fk) == active_filter)
-		if is_on:
-			var sb: StyleBoxFlat = ThemeFactory.make_box(Color("#1E293B"), Color("#1E293B"), 7, 1, 8, 2, 0)
-			b.add_theme_stylebox_override("normal", sb)
-			b.add_theme_stylebox_override("hover", sb)
-			b.add_theme_color_override("font_color", Color("#FAF8F3"))
-		else:
-			b.add_theme_stylebox_override("normal", ThemeFactory.make_box(Color(1, 1, 1, 0.55), Color("#D5CEC0"), 7, 1, 8, 2, 0))
-			b.add_theme_stylebox_override("hover", ThemeFactory.make_box(Color("#FFFFFF"), Color("#94A3B8"), 7, 1, 8, 2, 0))
-			b.add_theme_color_override("font_color", col)
 
 
 func bind(p_data: DataLoader, p_state: GameState) -> void:
@@ -1167,30 +1099,6 @@ func _urban_stage(yr: int) -> int:
 	return 4
 
 
-func _urban_stage_label(stage: int) -> String:
-	match stage:
-		0:
-			return "风貌：1980s 电子一条街 · 砖房单车"
-		1:
-			return "风貌：1990s 海淀大开发 · 商厦林立"
-		2:
-			return "风貌：世纪之交 · 互联网浪潮"
-		3:
-			return "风貌：2010s 移动互联 · 地铁 4 号线通车"
-		_:
-			return "风貌：2020s AI 科创未来城 · 智慧中关村"
-
-
-func _update_era_stage_label() -> void:
-	# 时代风貌微胶囊：拆分前写在父层 _draw_all() 的天空段里，父层搬空后改由 _process 驱动
-	if _era_stage_lbl == null:
-		return
-	var st: GameState = state
-	var yr_cur: int = int(st.year) if st != null else 1984
-	var u_stage: int = _urban_stage(yr_cur)
-	if u_stage != _last_era_stage:
-		_last_era_stage = u_stage
-		_era_stage_lbl.text = _urban_stage_label(u_stage)
 func _draw_iso_diamond(c: Vector2, w: float, h: float, fill: Color, stroke: Color) -> void:
 	var p0: Vector2 = Vector2(c.x, c.y - h * 0.5)
 	var p1: Vector2 = Vector2(c.x + w * 0.5, c.y)

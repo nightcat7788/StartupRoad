@@ -87,15 +87,6 @@ static func get_ui_shader_material(shader_name: String) -> ShaderMaterial:
 	return sm
 
 
-static func _apply_gold_sheen(btn: Button, on: bool) -> void:
-	var sheen: ShaderMaterial = get_ui_shader_material("gold_sheen")
-	if sheen == null:
-		return
-	if on:
-		btn.material = sheen
-	elif btn.material == sheen:
-		btn.material = null
-
 const FEMALE_STAFF_PORTRAITS: Array = [5, 6, 8, 10, 13, 15, 18]
 const MALE_STAFF_PORTRAITS: Array = [0, 1, 2, 3, 4, 7, 9, 11, 12, 14, 16, 17]
 const MALE_YOUNG_PORTRAITS: Array = [0, 1, 7, 9, 11, 16, 17]
@@ -505,7 +496,6 @@ static func style_role_button(btn: Button, role: String, radius: int = 7) -> voi
 	btn.add_theme_color_override("icon_hover_color", txt)
 	btn.add_theme_color_override("icon_pressed_color", txt)
 	btn.add_theme_color_override("icon_disabled_color", Color("#7C766A"))
-	_apply_gold_sheen(btn, false)
 
 
 static func style_accent_button(btn: Button, bg: Color, hover: Color, text_col: Color = Color.WHITE, radius: int = 7) -> void:
@@ -548,7 +538,6 @@ static func style_hud_button(btn: Button, accent: Color = COL_PRIMARY, radius: i
 	var is_danger: bool = button_role_for(accent) == "danger"
 	var rr: int = clampi(radius, 4, 8)
 	btn.focus_mode = Control.FOCUS_NONE
-	_apply_gold_sheen(btn, false)
 	btn.add_theme_stylebox_override("normal", make_box(COL_HUD_SURFACE, COL_HUD_BORDER if not is_danger else Color(0.80, 0.36, 0.32, 0.55), rr, 1, pad_x, pad_y, 0))
 	btn.add_theme_stylebox_override("hover", make_box(COL_HUD_SURFACE_HOVER if not is_danger else Color(0.45, 0.16, 0.14, 0.92), COL_HUD_GOLD_BORDER if not is_danger else Color("#E57368"), rr, 1, pad_x, pad_y, 0))
 	btn.add_theme_stylebox_override("pressed", make_box(COL_HUD_BG, COL_GOLD_LIGHT, rr, 1, pad_x, pad_y, 0))

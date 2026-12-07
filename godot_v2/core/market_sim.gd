@@ -680,14 +680,14 @@ static func catalog_trend_tag(state: GameState, data: DataLoader, p: Dictionary)
 	if state.turn_index >= ret or bool(p.get("retired", false)):
 		return {"code": "clearance", "label": "🏷️ 清仓期", "color": "#C95246"}
 	if (ret - state.turn_index) <= 6:
-		return {"code": "fading", "label": "⏳ 临近退潮", "color": "#C98528"}
+		return {"code": "fading", "label": "临近退潮", "color": "#C98528"}
 	var cat_info: Dictionary = category_market_info(state, data, int(src.get("category_id", 0)))
 	var cat_mult: float = float(cat_info.get("mult", 1.0))
 	var rel_yr: int = 1984 + (rel / 12)
 	# 时代风口按年代品质基准线动态抬升（1984=30 -> 2000=68 -> 2020=88），避免 1990 后全员无条件标风口
 	var era_q_bar: int = clampi(30 + int(round(float(maxi(0, rel_yr - 1984)) * 1.85)), 30, 88)
 	if (state.turn_index - rel) <= 12 and (cat_mult >= 1.08 or int(src.get("quality", 0)) >= era_q_bar):
-		return {"code": "hotspot", "label": "🔥 时代风口", "color": "#D94A38"}
+		return {"code": "hotspot", "label": "时代风口", "color": "#D94A38"}
 	return {"code": "steady", "label": "稳健在售", "color": "#4C7A67"}
 
 

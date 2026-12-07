@@ -216,7 +216,7 @@ static func landmark_district_info(lm: Dictionary, year: int) -> Dictionary:
 		"hotspot_title": String(meta["hot_title"]),
 		"base_perk": String(meta["base_perk"]),
 		"hotspot_perk": String(meta["hot_perk"]),
-		"badge": ("🔥 时代红利风口 · %s" % String(meta["hot_title"])) if hot else ("📍 %s" % String(meta["name"])),
+		"badge": ("时代红利风口 · %s" % String(meta["hot_title"])) if hot else String(meta["name"]),
 	}
 
 
@@ -281,7 +281,7 @@ static func district_bonus_summary(state: GameState, data: DataLoader = null) ->
 			hot_zones.append(zk)
 			var dm: Dictionary = DISTRICT_META[zk]
 			hot_parts.append("%s（%s）" % [String(dm["name"]), String(dm["hot_title"])])
-	var hot_label: String = "🔥 时代风口：" + " / ".join(hot_parts) if not hot_parts.is_empty() else "中关村全区稳健发展期"
+	var hot_label: String = "时代风口：" + " / ".join(hot_parts) if not hot_parts.is_empty() else "中关村全区稳健发展期"
 
 	return {
 		"mall_count": mall_cnt,
