@@ -2106,6 +2106,9 @@ static func render_product_launch(
 		badges.add_child(UiWidgets.make_badge(focus_trait, ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
 	if wave_m > 0 and wave_pct > 0:
 		badges.add_child(UiWidgets.make_badge("V%d 换机潮 %d月+%d%%" % [ver, wave_m, wave_pct], ThemeFactory.COL_AMBER_HOVER, Color.WHITE))
+	for ps_pl in OperationsSim.potential_suites_for_category(state, cat_id):
+		if bool(ps_pl.get("already_active", false)):
+			badges.add_child(UiWidgets.make_badge("生态套装·%s +%d%%销量" % [String(ps_pl["name"]), int(ps_pl["bonus_pct"])], ThemeFactory.COL_PURPLE, Color.WHITE))
 	badges.add_child(UiWidgets.make_badge("行业声望 +%d" % (3 if early_ship else 5), ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
 
 	var title_l: Label = UiWidgets.make_label("【%s】" % p_name, 20, ThemeFactory.COL_TEXT, true)

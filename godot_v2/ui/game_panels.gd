@@ -350,7 +350,7 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 		if arg >= 0 and arg <= 1:
 			_hof_tab = arg
 	elif panel_id == "research":
-		if arg >= 0 and arg <= 1:
+		if arg >= 0 and arg <= 2:
 			_rd_tab = arg
 	visible = true
 	if _close_btn != null:

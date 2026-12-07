@@ -15,6 +15,304 @@ const RD_ROUTES: Array = [
 	{"route": 2, "name": "底层硬核", "cost_mult": 1.22, "speed_mod": -0.08, "quality_mod": 4, "unit_cost_mult": 1.05, "stock_mult": 0.95, "extra_life": 10, "patent_mult": 1.25, "desc": "预算 1.22× · 品质 +4 · 寿命 +10月 · 专利估值 +25% · 工期微延（深筑自主内核护城河）"},
 ]
 
+# 在研项目三态工作节奏（玩家可在研发过程中实时切档权衡工期/品质/隐患）
+const RD_WORK_PACES: Array = [
+	{"pace": 0, "name": "精雕打磨", "speed_mod": -0.14, "bug_delta": -2, "quality_bonus": 3, "lead_loyalty": 0, "desc": "速度 -14% · 每月隐患 -2% · 成品品质 +3（细磨精品，冲刺 S 级神作）"},
+	{"pace": 1, "name": "常规稳健", "speed_mod": 0.00, "bug_delta": 0, "quality_bonus": 0, "lead_loyalty": 0, "desc": "标准节奏，进度、隐患与品质均衡稳健"},
+	{"pace": 2, "name": "冲刺赶工", "speed_mod": 0.24, "bug_delta": 3, "quality_bonus": -1, "lead_loyalty": -1, "desc": "速度 +24% · 每月隐患 +3% · 品质 -1 · 主程月忠诚 -1（抢先卡位旺季或压制竞品）"},
+]
+
+# 6 大跨时代公司级自研底层技术栈（永久增益后续全线自研产品与研发效率）
+const TECH_PLATFORMS: Array = [
+	{
+		"id": "cjk_kernel",
+		"name": "自主中文点阵与字库引擎",
+		"unlock_year": 1984,
+		"base_cost": 32000,
+		"min_lab": 1,
+		"min_tech": 58,
+		"scope": "软件底座",
+		"effect_short": "软件自研品质 +2 · 软件研发提速 +8%",
+		"desc": "沉淀自主汉字编码、点阵压缩与高速打印驱动底层库，全面拔升公司全线软件产品的稳定性与开发效率。",
+	},
+	{
+		"id": "cad_pcb",
+		"name": "高速 PCB 与公版板卡架构",
+		"unlock_year": 1986,
+		"base_cost": 48000,
+		"min_lab": 1,
+		"min_tech": 64,
+		"scope": "硬件底座",
+		"effect_short": "硬件自研品质 +2 · 硬件单件生产成本 -6%",
+		"desc": "建立标准化硬件原理图与模块化电路板公版体系，降低打板试制损耗并显著压缩自有硬件量产成本。",
+	},
+	{
+		"id": "gui_sdk",
+		"name": "跨品图形交互与统一 SDK",
+		"unlock_year": 1992,
+		"base_cost": 88000,
+		"min_lab": 2,
+		"min_tech": 70,
+		"scope": "全线体验",
+		"effect_short": "立项初始隐患 -4% · 自研新品首发热度 +8",
+		"desc": "统一图形界面控件与硬件驱动接口规范，大幅减少联调缺陷，让每款自研新品一经发布即具家族辨识度。",
+	},
+	{
+		"id": "net_protocol",
+		"name": "高并发协议栈与加密安全内核",
+		"unlock_year": 1998,
+		"base_cost": 150000,
+		"min_lab": 2,
+		"min_tech": 75,
+		"scope": "安全与专利",
+		"effect_short": "软件盗版分流再减半 · 专利授权估值 +15%",
+		"desc": "自研高并发传输协议与硬件级鉴权内核，构筑正版防线并大幅提升对外专利授权议价能力。",
+	},
+	{
+		"id": "cloud_arch",
+		"name": "分布式云原生与多端协同框架",
+		"unlock_year": 2010,
+		"base_cost": 260000,
+		"min_lab": 3,
+		"min_tech": 80,
+		"scope": "云端演进",
+		"effect_short": "全线研发提速 +10% · 自研寿命 +6 月",
+		"desc": "打通端云持续集成与微服务架构，让全系软硬件产品持续 OTA 演进并显著拉长黄金销售周期。",
+	},
+	{
+		"id": "ai_foundation",
+		"name": "国产大模型与智算推理底座",
+		"unlock_year": 2020,
+		"base_cost": 460000,
+		"min_lab": 3,
+		"min_tech": 85,
+		"scope": "智算旗舰",
+		"effect_short": "全线自研品质 +3 · 自研旗舰溢价 +6%",
+		"desc": "将自研多模态大模型与端侧加速算子注入全部软硬件产品线，成就中关村硬科技定价霸权。",
+	},
+]
+
+# 6 大中关村跨品类黄金生态套装（对应两组互补品类均有现货自研在售即激活高额专属销量加成）
+const PRODUCT_SUITES: Array = [
+	{"id": "suite_cjk_office", "name": "汉字办公双璧", "groups": [[0], [11]], "group_labels": ["文字处理", "汉卡/激光照排"], "bonus": 0.14, "desc": "文字处理软件 + 自主汉卡/照排硬件联动，机关报社打包采购销量 +14%！"},
+	{"id": "suite_enterprise", "name": "企服数智套件", "groups": [[1], [3, 5]], "group_labels": ["财务管理", "系统工具/工业系统"], "bonus": 0.14, "desc": "财务软件 + 系统/工业底层协同部署，企业级复购销量 +14%！"},
+	{"id": "suite_media_pc", "name": "影音娱乐黄金组合", "groups": [[2, 4], [9, 10]], "group_labels": ["游戏/多媒体", "图形显卡/声网卡"], "bonus": 0.15, "desc": "热门文娱软件 + 自研显卡/声网卡捆绑装机，玩家口碑销量 +15%！"},
+	{"id": "suite_pc_core", "name": "全栈整机硬件底座", "groups": [[15], [16, 8, 13]], "group_labels": ["工业主板", "微处理器/存储驱动"], "bonus": 0.16, "desc": "自主主板 + 国产 CPU/高速存储整机协同，硬件套装销量 +16%！"},
+	{"id": "suite_mobile_net", "name": "移动互联双核生态", "groups": [[17], [18]], "group_labels": ["互联网服务", "智能手机"], "bonus": 0.16, "desc": "国民级互联网平台 + 自主智能手机预装闭环，双品销量 +16%！"},
+	{"id": "suite_ai_cloud", "name": "国产智算全栈底座", "groups": [[19], [20]], "group_labels": ["云计算大数据", "人工智能大模型"], "bonus": 0.18, "desc": "自主云底座 + 国产大模型软硬一体交付，智算全栈销量 +18%！"},
+]
+
+
+static func tech_platform_cost(state: GameState, def: Dictionary) -> int:
+	var base_c: int = int(def.get("base_cost", 40000))
+	var mult: float = minf(2.2, 0.85 + EstateSim.era_ops_mult(state.year) * 0.25) if state != null else 1.0
+	return maxi(15000, int(round(float(base_c) * mult / 1000.0)) * 1000)
+
+
+static func tech_platform_bonuses(state: GameState, kind: String = "") -> Dictionary:
+	var res: Dictionary = {
+		"count": 0,
+		"quality_bonus": 0,
+		"rd_speed_bonus": 0.0,
+		"hw_cost_disc": 0.0,
+		"init_bug_cut": 0,
+		"awareness_bonus": 0.0,
+		"piracy_mult": 1.0,
+		"patent_mult": 1.0,
+		"extra_life": 0,
+		"price_mult": 1.0,
+	}
+	if state == null or state.rd_tech_platforms.is_empty():
+		return res
+	res["count"] = state.rd_tech_platforms.size()
+	for pid_raw in state.rd_tech_platforms:
+		var pid: String = String(pid_raw)
+		match pid:
+			"cjk_kernel":
+				if kind == "software":
+					res["quality_bonus"] = int(res["quality_bonus"]) + 2
+					res["rd_speed_bonus"] = float(res["rd_speed_bonus"]) + 0.08
+			"cad_pcb":
+				if kind == "hardware":
+					res["quality_bonus"] = int(res["quality_bonus"]) + 2
+				res["hw_cost_disc"] = float(res["hw_cost_disc"]) + 0.06
+			"gui_sdk":
+				res["init_bug_cut"] = int(res["init_bug_cut"]) + 4
+				res["awareness_bonus"] = float(res["awareness_bonus"]) + 8.0
+			"net_protocol":
+				res["piracy_mult"] = float(res["piracy_mult"]) * 0.50
+				res["patent_mult"] = float(res["patent_mult"]) * 1.15
+			"cloud_arch":
+				res["rd_speed_bonus"] = float(res["rd_speed_bonus"]) + 0.10
+				res["extra_life"] = int(res["extra_life"]) + 6
+			"ai_foundation":
+				res["quality_bonus"] = int(res["quality_bonus"]) + 3
+				res["price_mult"] = float(res["price_mult"]) * 1.06
+	return res
+
+
+static func unlock_tech_platform(state: GameState, platform_id: String) -> Dictionary:
+	var def: Dictionary = {}
+	for tp in TECH_PLATFORMS:
+		if String(tp["id"]) == platform_id:
+			def = tp
+			break
+	if def.is_empty():
+		return {"ok": false, "msg": "未找到该底层技术栈定义。"}
+	if state.rd_tech_platforms.has(platform_id):
+		return {"ok": false, "msg": "【%s】已完成自研攻关，无需重复投入。" % String(def["name"])}
+	var req_yr: int = int(def.get("unlock_year", 1984))
+	if state.year < req_yr:
+		return {"ok": false, "msg": "【%s】将于 %d 年随产业代际演进开放攻关。" % [String(def["name"]), req_yr]}
+	var lab_cnt: int = 0
+	var max_t: int = 0
+	for m in state.staff:
+		if String(m.get("room", "")) == "lab":
+			lab_cnt += 1
+			max_t = maxi(max_t, int(m.get("tech_skill", 50)))
+	var min_lab: int = int(def.get("min_lab", 1))
+	var min_tech: int = int(def.get("min_tech", 55))
+	if lab_cnt < min_lab:
+		return {"ok": false, "msg": "攻关【%s】需研发室至少 %d 名在职工程师（当前 %d 人）。" % [String(def["name"]), min_lab, lab_cnt]}
+	if max_t < min_tech:
+		return {"ok": false, "msg": "攻关【%s】需研发室主程技术达到 %d（当前最高 %d）。" % [String(def["name"]), min_tech, max_t]}
+	var cost: int = tech_platform_cost(state, def)
+	if state.cash < cost:
+		return {"ok": false, "msg": "攻关【%s】需专项研发投入 ¥%d，现金不足。" % [String(def["name"]), cost]}
+	state.cash -= cost
+	state.rd_tech_platforms.append(platform_id)
+	state.reputation = mini(100, state.reputation + 3)
+	state.add_chronicle("核心技术栈", "攻克公司级底层平台【%s】（%s）！" % [String(def["name"]), String(def["effect_short"])])
+	return {
+		"ok": true,
+		"msg": "成功攻克底层技术栈【%s】（支出 ¥%d）：%s，行业声望 +3！" % [String(def["name"]), cost, String(def["effect_short"])],
+		"platform_id": platform_id,
+		"cost": cost,
+	}
+
+
+static func active_product_suites(state: GameState) -> Dictionary:
+	var owned_cats: Dictionary = {}
+	if state != null:
+		for op in state.own_products:
+			if int(op.get("stock", 0)) > 0:
+				owned_cats[int(op.get("category_id", -1))] = true
+	var suites_out: Array = []
+	var cat_bonus_map: Dictionary = {}
+	var active_cnt: int = 0
+	var active_names: Array = []
+	for s in PRODUCT_SUITES:
+		var groups: Array = s["groups"]
+		var hit_g0: bool = false
+		var hit_g1: bool = false
+		for c0 in groups[0]:
+			if owned_cats.has(int(c0)):
+				hit_g0 = true
+				break
+		for c1 in groups[1]:
+			if owned_cats.has(int(c1)):
+				hit_g1 = true
+				break
+		var is_act: bool = hit_g0 and hit_g1
+		var bonus_v: float = float(s["bonus"])
+		if is_act:
+			active_cnt += 1
+			active_names.append(String(s["name"]))
+			for g_arr in groups:
+				for cid_v in g_arr:
+					var ci_k: int = int(cid_v)
+					cat_bonus_map[ci_k] = maxf(float(cat_bonus_map.get(ci_k, 0.0)), bonus_v)
+		suites_out.append({
+			"id": String(s["id"]),
+			"name": String(s["name"]),
+			"groups": groups,
+			"group_labels": s["group_labels"],
+			"bonus": bonus_v,
+			"desc": String(s["desc"]),
+			"hit_0": hit_g0,
+			"hit_1": hit_g1,
+			"active": is_act,
+		})
+	return {
+		"suites": suites_out,
+		"active_count": active_cnt,
+		"active_names": active_names,
+		"cat_bonus_map": cat_bonus_map,
+	}
+
+
+static func potential_suites_for_category(state: GameState, category_id: int) -> Array:
+	var info: Dictionary = active_product_suites(state)
+	var out: Array = []
+	for s in info["suites"]:
+		var groups: Array = s["groups"]
+		var in_0: bool = (groups[0] as Array).has(category_id)
+		var in_1: bool = (groups[1] as Array).has(category_id)
+		if not in_0 and not in_1:
+			continue
+		var other_hit: bool = bool(s["hit_1"]) if in_0 else bool(s["hit_0"])
+		out.append({
+			"name": String(s["name"]),
+			"bonus_pct": int(round(float(s["bonus"]) * 100.0)),
+			"ready_to_activate": other_hit and not bool(s["active"]),
+			"already_active": bool(s["active"]),
+			"partner_label": String((s["group_labels"] as Array)[1 if in_0 else 0]),
+		})
+	return out
+
+
+static func set_project_work_pace(state: GameState, proj_id: int, pace: int) -> Dictionary:
+	var p_clamped: int = clampi(pace, 0, RD_WORK_PACES.size() - 1)
+	for proj in state.active_projects:
+		if int(proj.get("id", -1)) == proj_id:
+			proj["work_pace"] = p_clamped
+			var pd: Dictionary = RD_WORK_PACES[p_clamped]
+			return {
+				"ok": true,
+				"msg": "【%s】研发节奏已切换为「%s」（%s）" % [String(proj.get("name", "")), String(pd["name"]), String(pd["desc"])],
+				"work_pace": p_clamped,
+			}
+	return {"ok": false, "msg": "未找到该在研项目。"}
+
+
+static func estimate_project_monthly_step(state: GameState, data: DataLoader, proj: Dictionary) -> Dictionary:
+	var lab_info: Dictionary = TalentSim.room_power(state, "lab")
+	var lab_count: int = int(lab_info.get("count", 0))
+	if lab_count <= 0:
+		return {"step_pct": 0.0, "months_left": 99}
+	var avg_tech: float = float(lab_info.get("avg_tech", 55.0))
+	var partner_rd: float = minf(0.24, float(NpcEventSim.partner_bonus_count(state, "lab")) * 0.08)
+	var share_div: float = 1.0 + float(maxi(0, state.active_projects.size() - 1)) * 0.35
+	var cat_id: int = int(proj.get("category_id", 0))
+	var cat: Dictionary = data.categories_by_id.get(cat_id, {})
+	var kind: String = String(proj.get("kind", cat.get("kind", "software")))
+	var lead_m: Dictionary = _resolve_project_lead(state, proj, kind)
+	var lead_tech: float = float(int(lead_m.get("tech_skill", avg_tech))) if not lead_m.is_empty() else avg_tech
+	var role_spd: float = 0.10 if (not lead_m.is_empty() and String(lead_m.get("role", "")) == kind) else 0.0
+	var spec_spd: float = 0.10 if TalentSim.is_lead_category_specialist(lead_m, cat_id) else 0.0
+	var leg_spd: float = float(TalentSim.legend_trait_bonus(lead_m, kind).get("rd_speed", 0.0)) if not lead_m.is_empty() else 0.0
+	var eff_spd_tech: float = lead_tech * 0.65 + avg_tech * 0.35
+	var bt_idx: int = clampi(int(proj.get("budget_tier", 1)), 0, BUDGET_TIERS.size() - 1)
+	var bt_spd: float = float((BUDGET_TIERS[bt_idx] as Dictionary).get("speed_mod", 0.0))
+	var rt_idx: int = clampi(int(proj.get("rd_route", 1)), 0, RD_ROUTES.size() - 1)
+	var rt_spd: float = float((RD_ROUTES[rt_idx] as Dictionary).get("speed_mod", 0.0))
+	var pace_idx: int = clampi(int(proj.get("work_pace", 1)), 0, RD_WORK_PACES.size() - 1)
+	var pace_spd: float = float((RD_WORK_PACES[pace_idx] as Dictionary).get("speed_mod", 0.0))
+	var plat_b: Dictionary = tech_platform_bonuses(state, kind)
+	var plat_spd: float = float(plat_b.get("rd_speed_bonus", 0.0))
+	var tech_req: int = category_tech_req(cat)
+	var req_spd_pen: float = -clampf(float(tech_req - int(round(eff_spd_tech))) * 0.008, 0.0, 0.24) if eff_spd_tech < float(tech_req) else 0.0
+	var prio_mult: float = 1.0
+	if state.active_projects.size() >= 2:
+		prio_mult = 1.28 if bool(proj.get("is_priority", false)) else 0.88
+	var speed_mult: float = maxf(0.45, (0.72 + (eff_spd_tech / 115.0) + minf(0.45, float(lab_count - 1) * 0.14) + EstateSim.total_rd_bonus(state) + partner_rd + role_spd + spec_spd + leg_spd + bt_spd + rt_spd + pace_spd + plat_spd + req_spd_pen) * prio_mult)
+	var monthly_gain: float = maxf(0.42, speed_mult / share_div)
+	var total_m: float = maxf(2.0, float(proj.get("total_months", 4)))
+	var step_pct: float = (monthly_gain / total_m) * 100.0
+	var rem_pct: float = maxf(0.0, 100.0 - float(proj.get("progress", 0.0)))
+	var months_left: int = maxi(1, int(ceil(rem_pct / maxf(1.0, step_pct))))
+	return {"step_pct": step_pct, "months_left": months_left}
+
 
 static func category_era_benchmark(cat_id: int, year: int) -> String:
 	match cat_id:
@@ -319,7 +617,9 @@ static func start_project(
 		init_bugs -= 4
 	if lead_tech_init < tech_req_init:
 		init_bugs += mini(10, int(round(float(tech_req_init - lead_tech_init) * 0.45)))
-	init_bugs = clampi(init_bugs, 4, 34)
+	var plat_init: Dictionary = tech_platform_bonuses(state, kind)
+	init_bugs -= int(plat_init.get("init_bug_cut", 0))
+	init_bugs = clampi(init_bugs, 2, 34)
 
 	var proj: Dictionary = {
 		"id": state.next_project_id,
@@ -334,6 +634,7 @@ static func start_project(
 		"budget": dev_cost,
 		"budget_tier": tier_clamped,
 		"rd_route": route_clamped,
+		"work_pace": 1,
 		"agency_q_bonus": int(ag_exp.get("quality_bonus", 0)),
 		"bug_risk": init_bugs,
 		"qa_passes": 0,
@@ -515,7 +816,9 @@ static func project_launch_forecast(
 	var rd_b: float = minf(10.0, EstateSim.total_rd_bonus(state) * 12.0)
 	var support_syn: float = minf(10.0, float(support_cnt) * 2.2)
 	var req_delta: float = clampf((eff_tech - float(category_tech_req(cat))) * 0.25, -8.0, 4.0)
-	var base_q: float = eff_tech * 0.60 + 2.0 + support_syn + minf(14.0, float(next_ver - 1) * 4.0) + rd_b + role_b + spec_b + leg_b + dist_b + fac_b + protag_b + float(int((BUDGET_TIERS[bt_i] as Dictionary).get("quality_mod", 0))) + float(int(rt_d.get("quality_mod", 0))) + float(int(ag_exp.get("quality_bonus", 0))) + req_delta
+	var plat_fc: Dictionary = tech_platform_bonuses(state, kind)
+	var plat_q_fc: float = float(int(plat_fc.get("quality_bonus", 0)))
+	var base_q: float = eff_tech * 0.60 + 2.0 + support_syn + minf(14.0, float(next_ver - 1) * 4.0) + rd_b + role_b + spec_b + leg_b + dist_b + fac_b + protag_b + plat_q_fc + float(int((BUDGET_TIERS[bt_i] as Dictionary).get("quality_mod", 0))) + float(int(rt_d.get("quality_mod", 0))) + float(int(ag_exp.get("quality_bonus", 0))) + req_delta
 
 	var align_sum: float = 0.0
 	for i in range(3):
@@ -648,28 +951,36 @@ static func settle_monthly_research(state: GameState, data: DataLoader, rng: Ran
 		var bt_spd: float = float((BUDGET_TIERS[bt_idx] as Dictionary).get("speed_mod", 0.0))
 		var rt_idx: int = clampi(int(proj.get("rd_route", 1)), 0, RD_ROUTES.size() - 1)
 		var rt_spd: float = float((RD_ROUTES[rt_idx] as Dictionary).get("speed_mod", 0.0))
+		var pace_idx: int = clampi(int(proj.get("work_pace", 1)), 0, RD_WORK_PACES.size() - 1)
+		var pace_d: Dictionary = RD_WORK_PACES[pace_idx]
+		var pace_spd: float = float(pace_d.get("speed_mod", 0.0))
+		var plat_b_step: Dictionary = tech_platform_bonuses(state, kind)
+		var plat_spd: float = float(plat_b_step.get("rd_speed_bonus", 0.0))
 		var tech_req: int = category_tech_req(cat)
 		var req_spd_pen: float = -clampf(float(tech_req - int(round(eff_spd_tech))) * 0.008, 0.0, 0.24) if eff_spd_tech < float(tech_req) else 0.0
 		var prio_mult: float = 1.0
 		if state.active_projects.size() >= 2:
 			prio_mult = 1.28 if bool(proj.get("is_priority", false)) else 0.88
-		var speed_mult: float = maxf(0.45, (0.72 + (eff_spd_tech / 115.0) + minf(0.45, float(lab_count - 1) * 0.14) + EstateSim.total_rd_bonus(state) + partner_rd + role_spd + spec_spd + leg_spd + bt_spd + rt_spd + req_spd_pen) * prio_mult)
+		var speed_mult: float = maxf(0.45, (0.72 + (eff_spd_tech / 115.0) + minf(0.45, float(lab_count - 1) * 0.14) + EstateSim.total_rd_bonus(state) + partner_rd + role_spd + spec_spd + leg_spd + bt_spd + rt_spd + pace_spd + plat_spd + req_spd_pen) * prio_mult)
 		var monthly_gain: float = maxf(0.42, speed_mult / share_div)
 
 		var total_m: float = maxf(2.0, float(proj.get("total_months", 4)))
 		var next_p: float = float(proj.get("progress", 0.0)) + (monthly_gain / total_m) * 100.0
 		proj["progress"] = minf(100.0, next_p)
-		# 每月编码/硬件试制累积少量复杂度隐患（高技术与底层硬核路线隐患更低）
-		var bug_add: int = 3
+		# 每月编码/硬件试制累积少量复杂度隐患（高技术、精雕打磨与底层硬核路线隐患更低；冲刺赶工会增隐患并小幅消耗主程精力）
+		var bug_add: int = 3 + int(pace_d.get("bug_delta", 0))
 		if rt_idx == 0:
 			bug_add += 2
 		elif rt_idx == 2:
 			bug_add -= 1
 		if eff_spd_tech >= float(tech_req + 10):
-			bug_add = maxi(1, bug_add - 1)
+			bug_add -= 1
 		elif eff_spd_tech < float(tech_req):
 			bug_add += 2
 		proj["bug_risk"] = clampi(int(proj.get("bug_risk", 10)) + bug_add, 0, 58)
+		var lead_loy_d: int = int(pace_d.get("lead_loyalty", 0))
+		if lead_loy_d != 0 and not lead_m.is_empty():
+			lead_m["loyalty"] = clampi(int(lead_m.get("loyalty", 75)) + lead_loy_d, 20, 100)
 		# DOS 研发期突发灵感突破 / 工程联调卡壳（每项目至多触发一次，增强研发过程临场决策感）
 		var p_now: float = float(proj["progress"])
 		if p_now >= 22.0 and p_now < 92.0 and not bool(proj.get("lab_event_triggered", false)):
@@ -837,7 +1148,11 @@ static func _finalize_product(
 	var bug_q_mod: float = 2.0 if final_bugs <= 8 else (-clampf(float(final_bugs - 22) * 0.16, 0.0, 5.5) if final_bugs >= 24 else 0.0)
 	var tech_req_q: int = category_tech_req(cat)
 	var req_q_delta: float = clampf((effective_tech - float(tech_req_q)) * 0.25, -8.0, 4.0)
-	var base_q: float = effective_tech * 0.60 + 2.0 + support_syn + minf(14.0, float(ver - 1) * 4.0) + rd_q_from_bonus + role_q_bonus + spec_q_bonus + leg_q_bonus + dist_q_bonus + fac_q_bonus + protag_q_bonus + bt_q_mod + rt_q_mod + ag_q_bonus + extra_fund_q + qa_q_bonus + bug_q_mod + early_gap_pen + req_q_delta
+	var pace_idx_q: int = clampi(int(proj.get("work_pace", 1)), 0, RD_WORK_PACES.size() - 1)
+	var pace_q_mod: float = float(int((RD_WORK_PACES[pace_idx_q] as Dictionary).get("quality_bonus", 0)))
+	var plat_fin: Dictionary = tech_platform_bonuses(state, kind)
+	var plat_q_fin: float = float(int(plat_fin.get("quality_bonus", 0)))
+	var base_q: float = effective_tech * 0.60 + 2.0 + support_syn + minf(14.0, float(ver - 1) * 4.0) + rd_q_from_bonus + role_q_bonus + spec_q_bonus + leg_q_bonus + dist_q_bonus + fac_q_bonus + protag_q_bonus + plat_q_fin + bt_q_mod + rt_q_mod + pace_q_mod + ag_q_bonus + extra_fund_q + qa_q_bonus + bug_q_mod + early_gap_pen + req_q_delta
 	var dim_scores: Array = []
 	var weighted_sum: float = 0.0
 	var f0_v: int = int(focus[0]) if focus.size() > 0 else 4
@@ -890,11 +1205,12 @@ static func _finalize_product(
 
 	var base_unit_price: int = int(cat.get("base_unit_price", 800))
 	var cost_ratio: float = float(cat.get("unit_cost_ratio", 0.22))
-	var sell_price: int = maxi(280, int(round(float(base_unit_price) * (0.85 + float(weighted_score) / 115.0) * perf_price_mult / 10.0)) * 10)
+	var plat_price_m: float = float(plat_fin.get("price_mult", 1.0))
+	var sell_price: int = maxi(280, int(round(float(base_unit_price) * (0.85 + float(weighted_score) / 115.0) * perf_price_mult * plat_price_m / 10.0)) * 10)
 	var unit_cost: int = maxi(70, int(round(float(sell_price) * cost_ratio * float(rt_def_q.get("unit_cost_mult", 1.0)))))
 	var raw_init_stock: int = 70 if kind == "software" else (45 if EstateSim.total_factory_capacity(state) > 0 else 30)
 	var init_stock: int = maxi(20, int(round(float(raw_init_stock) * float(rt_def_q.get("stock_mult", 1.0)))))
-	extra_life += int(rt_def_q.get("extra_life", 0))
+	extra_life += int(rt_def_q.get("extra_life", 0)) + int(plat_fin.get("extra_life", 0))
 
 	var dim_names: Array = []
 	for i in range(3):
@@ -975,7 +1291,7 @@ static func _finalize_product(
 		"early_shipped": early_ship,
 		"protection_level": 0,
 		"sales_channel": 0,
-		"awareness": clampf(36.0 + float(state.reputation) * 0.35 + float(weighted_score) * 0.18, 36.0, 74.0),
+		"awareness": clampf(36.0 + float(state.reputation) * 0.35 + float(weighted_score) * 0.18 + float(plat_fin.get("awareness_bonus", 0.0)), 36.0, 82.0),
 		"last_launch_promo_turn": -99,
 	}
 	state.next_product_id += 1
@@ -991,7 +1307,8 @@ static func restock_unit_cost(state: GameState, prod: Dictionary) -> Dictionary:
 		for m in state.staff:
 			if String(m.get("room", "")) == "lab":
 				leg_hw_disc = maxf(leg_hw_disc, float(TalentSim.legend_trait_bonus(m, "hardware").get("hw_cost_discount", 0.0)))
-		mult = maxf(0.58, mult - leg_hw_disc)
+		var plat_hw_disc: float = float(tech_platform_bonuses(state, "hardware").get("hw_cost_disc", 0.0))
+		mult = maxf(0.54, mult - leg_hw_disc - plat_hw_disc)
 	var unit_c: int = maxi(40, int(round(float(int(prod.get("unit_cost", 100))) * mult)))
 	return {"unit_cost": unit_c, "mult": mult, "is_hw": is_hw, "has_factory": fcap > 0}
 
@@ -1067,7 +1384,7 @@ static func estimate_patent_license_offer(state: GameState, data: DataLoader, pr
 	var base_dev_ref: float = float(int(cat.get("dev_cost", 20000))) * (1.0 + float(maxi(0, state.year - 1984)) * 0.04)
 	var raw_upfront: int = int(round(float(base_p) * (10.0 + coeff * 2.4) * q_factor * minf(2.2, 0.75 + ops_m * 0.35) / 1000.0)) * 1000
 	var pat_perk: float = 1.0 + float(EstateSim.protagonist_perk_info(state.protagonist_id).get("patent_bonus", 0.0))
-	var route_pat_m: float = float(prod.get("patent_mult", 1.0))
+	var route_pat_m: float = float(prod.get("patent_mult", 1.0)) * float(tech_platform_bonuses(state).get("patent_mult", 1.0))
 	var capped_upfront: int = clampi(raw_upfront, 20000, maxi(50000, int(round(base_dev_ref * 1.95 / 1000.0)) * 1000))
 	var upfront: int = int(round(float(capped_upfront) * pat_perk * route_pat_m / 1000.0)) * 1000
 	var monthly_royalty: int = maxi(3000, int(round(float(upfront) * 0.12 / 500.0)) * 500)
@@ -1319,7 +1636,8 @@ static func product_piracy_and_defect_drag(state: GameState, prod: Dictionary) -
 		var era_piracy_base: float = 0.12 if (state != null and state.year <= 2012) else 0.05
 		var pop_scale: float = clampf(0.65 + float(score - 65) * 0.012 + float(mini(300, sold_tot)) / 1000.0, 0.65, 1.25)
 		var cut: float = float(prot_info.get("piracy_cut", 0.0))
-		piracy_pct = clampf(era_piracy_base * pop_scale * (1.0 - cut), 0.0, 0.15)
+		var plat_pm: float = float(tech_platform_bonuses(state, "software").get("piracy_mult", 1.0))
+		piracy_pct = clampf(era_piracy_base * pop_scale * (1.0 - cut) * plat_pm, 0.0, 0.15)
 	var total_drag: float = clampf(piracy_pct + defect_pct, 0.0, 0.22)
 	var lbl_s: String = ""
 	if piracy_pct >= 0.03 and defect_pct >= 0.02:

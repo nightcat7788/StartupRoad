@@ -96,6 +96,7 @@ var last_store_overflow_pct: int = 0
 var auto_renew_agencies: bool = false
 var auto_restock_enabled: bool = false
 var quiet_visitors: bool = false
+var rd_tech_platforms: Array = []
 var mission_used_turns: Dictionary = {}
 var last_turn_breakdown: Dictionary = {}
 # v2.6 DOS 自研专利对外授权版税合约池 & 企业创业编年史（大事记）& DOS 展销订货会冷却
@@ -250,6 +251,7 @@ func to_dict() -> Dictionary:
 		"auto_renew_agencies": auto_renew_agencies,
 		"auto_restock_enabled": auto_restock_enabled,
 		"quiet_visitors": quiet_visitors,
+		"rd_tech_platforms": rd_tech_platforms.duplicate(),
 		"mission_used_turns": mission_used_turns.duplicate(true),
 		"last_turn_breakdown": last_turn_breakdown.duplicate(true),
 		"active_patent_royalties": active_patent_royalties.duplicate(true),
@@ -362,6 +364,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.auto_renew_agencies = bool(d.get("auto_renew_agencies", false))
 	st.auto_restock_enabled = bool(d.get("auto_restock_enabled", false))
 	st.quiet_visitors = bool(d.get("quiet_visitors", false))
+	st.rd_tech_platforms = _dup_arr(d, "rd_tech_platforms")
 	var mut_raw: Variant = d.get("mission_used_turns", {})
 	st.mission_used_turns = (mut_raw as Dictionary).duplicate(true) if mut_raw is Dictionary else {}
 	var ltb_raw: Variant = d.get("last_turn_breakdown", {})

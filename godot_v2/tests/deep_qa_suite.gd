@@ -1027,3 +1027,29 @@ func _test_release_readiness_settings_and_platform() -> void:
 	var cash_b4_sell: int = st_gp.cash
 	var sell_r: Dictionary = NpcEventSim.apply_npc_choice(st_gp, 1)
 	_assert(bool(sell_r.get("ok", false)) and st_gp.cash > cash_b4_sell and st_gp.own_products.is_empty(), "Gameplay: selling hit product IP transfers ownership and pays lump sum")
+
+	# 自研深化验证：公司底层技术栈、黄金跨品类生态套装、在研项目三态节奏与月度 ETA
+	var st_rd: GameState = TurnEngine.create_new_game(d_gp, "researcher", "自研实验室", 9901)
+	st_rd.cash = 500000
+	st_rd.staff.append({"id": 801, "name": "张主程", "room": "lab", "role": "software", "loyalty": 85, "monthly_salary": 1200, "tech_skill": 78, "biz_skill": 45})
+	var tp_r: Dictionary = OperationsSim.unlock_tech_platform(st_rd, "cjk_kernel")
+	_assert(bool(tp_r.get("ok", false)) and st_rd.rd_tech_platforms.has("cjk_kernel"), "R&D TechStack: unlocking cjk_kernel succeeds")
+	var st_rd_back: GameState = GameState.from_dict(st_rd.to_dict())
+	_assert(st_rd_back.rd_tech_platforms.has("cjk_kernel"), "R&D TechStack: rd_tech_platforms persists across save/load")
+	var tp_b: Dictionary = OperationsSim.tech_platform_bonuses(st_rd, "software")
+	_assert(int(tp_b["quality_bonus"]) >= 2 and float(tp_b["rd_speed_bonus"]) >= 0.07, "R&D TechStack: cjk_kernel grants +2 quality & +8% speed to software")
+	var p_st: Dictionary = OperationsSim.start_project(st_rd, d_gp, 0, "天星文档 1.0", [4, 3, 3], 801)
+	_assert(bool(p_st.get("ok", false)) and not st_rd.active_projects.is_empty(), "R&D Pace: project starts cleanly with tech stack active")
+	var pid_pace: int = int(st_rd.active_projects[0]["id"])
+	OperationsSim.set_project_work_pace(st_rd, pid_pace, 0)
+	var eta_slow: Dictionary = OperationsSim.estimate_project_monthly_step(st_rd, d_gp, st_rd.active_projects[0])
+	OperationsSim.set_project_work_pace(st_rd, pid_pace, 2)
+	var eta_fast: Dictionary = OperationsSim.estimate_project_monthly_step(st_rd, d_gp, st_rd.active_projects[0])
+	_assert(float(eta_fast["step_pct"]) > float(eta_slow["step_pct"]) and int(eta_fast["months_left"]) >= 1, "R&D Pace: rush pace increases monthly step_pct over polish pace")
+	st_rd.own_products = [
+		{"id": 9101, "name": "文星 1.0", "category_id": 0, "kind": "software", "stock": 30},
+		{"id": 9102, "name": "龙文汉卡 1.0", "category_id": 11, "kind": "hardware", "stock": 25},
+	]
+	var suite_res: Dictionary = OperationsSim.active_product_suites(st_rd)
+	var cat_bm: Dictionary = suite_res.get("cat_bonus_map", {}) as Dictionary
+	_assert(int(suite_res["active_count"]) >= 1 and float(cat_bm.get(0, 0.0)) >= 0.14 and float(cat_bm.get(11, 0.0)) >= 0.14, "R&D Suites: cat 0 + cat 11 activates 汉字办公双璧 (+14% sales)")

@@ -88,6 +88,12 @@ static func render(
 		var eco_b: Control = UiWidgets.make_badge(String(eco_i["label"]), ThemeFactory.COL_PURPLE_SOFT, ThemeFactory.COL_PURPLE)
 		eco_b.tooltip_text = "公司货架同时拥有现货自研软件与自研硬件，全线自研产品获得 +8%% 生态联动销量！"
 		mbadges.add_child(eco_b)
+	var suite_mkt: Dictionary = OperationsSim.active_product_suites(state)
+	for sm_it in suite_mkt["suites"]:
+		if bool((sm_it as Dictionary).get("active", false)):
+			var sb_m: Control = UiWidgets.make_badge("套装·%s +%d%%" % [String(sm_it["name"]), int(round(float(sm_it["bonus"]) * 100.0))], ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER)
+			sb_m.tooltip_text = String(sm_it["desc"])
+			mbadges.add_child(sb_m)
 	if state.last_store_overflow_pct > 0:
 		mbadges.add_child(UiWidgets.make_badge("客流溢出 %d%% · 建议扩建卖场" % state.last_store_overflow_pct, ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_RED_DARK))
 	if mbadges.get_child_count() > 0:

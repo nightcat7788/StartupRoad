@@ -1212,6 +1212,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 	var total_store_load: int = 0
 	var season_mult: float = float(seasonal_demand_info(state.month).get("mult", 1.0))
 	var eco_mult: float = 1.0 + float(ecosystem_synergy_info(state).get("bonus", 0.0))
+	var suite_cat_map: Dictionary = OperationsSim.active_product_suites(state).get("cat_bonus_map", {}) as Dictionary
 
 	for ag in state.agencies:
 		var is_retired_era: bool = false
@@ -1302,7 +1303,8 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			# 对外专利授权给友商后，每授权 1 家轻度稀释自有直销量 -6%（换取高额前期与版税收入）
 			var pat_lic_cnt: int = (op.get("patent_licensed_rivals", []) as Array).size()
 			var pat_dilute: float = maxf(0.84, 1.0 - float(pat_lic_cnt) * 0.06)
-			var raw_fo: float = 24.0 * price_tier_o * sales_mult * score_f * age_decay * price_factor * comp_of * mkt_fo * ad_boosto * aw_mult_o * ch_vol_m * prot_net_m * eco_mult * flash_mult * district_traffic_mult * wave_mult * hype_mult * pat_dilute * season_mult * rng.randf_range(0.94, 1.15)
+			var suite_mult: float = 1.0 + float(suite_cat_map.get(int(op.get("category_id", -1)), 0.0))
+			var raw_fo: float = 24.0 * price_tier_o * sales_mult * score_f * age_decay * price_factor * comp_of * mkt_fo * ad_boosto * aw_mult_o * ch_vol_m * prot_net_m * eco_mult * suite_mult * flash_mult * district_traffic_mult * wave_mult * hype_mult * pat_dilute * season_mult * rng.randf_range(0.94, 1.15)
 			raw_u_o = mini(stock, maxi(1, int(round(raw_fo))))
 			total_store_load += maxi(1, int(round(float(raw_u_o) * float(ch_info["store_load_ratio"]))))
 			# 软件盗版高发预警（每 8 月最多提示一次，引导升级反盗版加密）

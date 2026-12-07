@@ -1570,6 +1570,31 @@ func _process(_delta: float) -> bool:
 				b_stab_ui.pressed.emit()
 			_assert(int(st_s3.staff[0]["loyalty"]) > 48, "Talent Panel: clicking '一键加薪稳忠' lifts staff loyalty")
 			_send_key(KEY_ESCAPE)
+
+		# 25. 验证研发中心「技术栈与生态」第三页签攻关 + 在研项目 ETA 与三态节奏切换
+		st_s3.cash += 120000
+		var has_hi_lab: bool = false
+		for ms_l in st_s3.staff:
+			if String(ms_l.get("room", "")) == "lab":
+				ms_l["tech_skill"] = maxi(int(ms_l.get("tech_skill", 60)), 72)
+				has_hi_lab = true
+		if not has_hi_lab:
+			st_s3.staff.append({"id": 9981, "name": "研发总工", "room": "lab", "role": "software", "loyalty": 88, "monthly_salary": 1000, "tech_skill": 75, "biz_skill": 45})
+		_main.call("_open_ui_panel", "research", 2)
+		var tp_ui_b: Button = _find_button_by_substr(panels_s3, "攻关投入")
+		_assert(tp_ui_b != null, "Research Tech Tab: renders '攻关投入' button for unlocked tech platforms")
+		if tp_ui_b != null:
+			tp_ui_b.pressed.emit()
+		_assert(not st_s3.rd_tech_platforms.is_empty(), "Research Tech Tab: clicking '攻关投入' unlocks company core tech platform")
+		if st_s3.active_projects.is_empty():
+			OperationsSim.start_project(st_s3, _main.get("data"), 0, "节奏测试 1.0", [4, 3, 3])
+		_main.call("_open_ui_panel", "research", 0)
+		var rush_b: Button = _find_button_by_substr(panels_s3, "冲刺赶工")
+		_assert(rush_b != null and _find_label_by_substr(panels_s3, "月进+") != null, "Research Active Card: displays live ETA '月进+' and '冲刺赶工' pace button")
+		if rush_b != null:
+			rush_b.pressed.emit()
+		_assert(int(st_s3.active_projects[0].get("work_pace", 1)) == 2, "Research Active Card: clicking '冲刺赶工' sets work_pace=2")
+		_send_key(KEY_ESCAPE)
 		_completed_steps += 1
 		return false
 
