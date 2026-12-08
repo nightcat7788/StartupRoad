@@ -62,6 +62,13 @@ var _highlight_ring: MeshInstance3D = null
 var _hover_ring: MeshInstance3D = null
 var _water_mat: ShaderMaterial = null
 var _airship: Node3D = null
+var _airship_banner_node: Node3D = null
+var _airship_hull_lbl_l: Label3D = null
+var _airship_hull_lbl_r: Label3D = null
+var _airship_banner_lbl_l: Label3D = null
+var _airship_banner_lbl_r: Label3D = null
+var _airship_sky_lbl: Label3D = null
+var _airship_ad_text: String = ""
 var _ferris_rotor: Node3D = null
 var _ferris_cabins: Array[Node3D] = []
 var _starfield_mi: MultiMeshInstance3D = null
@@ -3609,6 +3616,37 @@ func _pack_mmi(parent: Node3D, mesh: Mesh, mat: Material, xfs: Array[Transform3D
 		mm.set_instance_transform(i, xfs[i])
 
 
+func get_airship_world_pos() -> Vector3:
+	return _airship.global_position if _airship != null else Vector3.ZERO
+
+
+func is_airship_ad_active() -> bool:
+	return _airship != null and _airship.visible and bool(_ad_summary.get("has_airship", false))
+
+
+func get_airship_ad_text() -> String:
+	return _airship_ad_text
+
+
+func _make_airship_label3d(font_sz: int, px_sz: float, is_billboard: bool = false, is_fixed: bool = false) -> Label3D:
+	var lbl: Label3D = Label3D.new()
+	lbl.font = ThemeFactory.get_bold_font()
+	lbl.font_size = font_sz
+	lbl.pixel_size = px_sz
+	lbl.modulate = Color("#FFF4CE")
+	lbl.outline_size = 9 if is_billboard else 6
+	lbl.outline_modulate = Color("#5A1412")
+	lbl.shaded = false
+	lbl.double_sided = false
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if is_billboard:
+		lbl.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		lbl.fixed_size = is_fixed
+		lbl.render_priority = 4
+	return lbl
+
+
 func _build_airship() -> void:
 	_airship = Node3D.new()
 	_airship.position = Vector3(0.0, 128.0, 0.0)
@@ -3623,10 +3661,41 @@ func _build_airship() -> void:
 	hull.material_override = _make_simple_mat(Color("#D8D2C6"), 0.42, 0.14)
 	_airship.add_child(hull)
 	_tbs(_airship, Vector3(7.4, 0.95, 7.2), Vector3(0.0, 0.0, 0.0), _mat_led_gold, false)
-	# 双舷侧品牌广告屏（玩家投放广告飞艇时高亮绯红鎏金主视觉）
+	# 双舷侧品牌广告屏（玩家投放广告飞艇时高亮绯红鎏金主视觉 + 真实 3D 品牌文字）
 	var ad_hull_mat: Material = _make_ad_campaign_material()
 	_tbs(_airship, Vector3(0.28, 2.35, 9.2), Vector3(3.62, 0.10, 0.0), ad_hull_mat, false)
 	_tbs(_airship, Vector3(0.28, 2.35, 9.2), Vector3(-3.62, 0.10, 0.0), ad_hull_mat, false)
+	_airship_hull_lbl_r = _make_airship_label3d(32, 0.052, false, false)
+	_airship_hull_lbl_r.position = Vector3(3.84, 0.12, 0.0)
+	_airship_hull_lbl_r.rotation_degrees = Vector3(0.0, 90.0, 0.0)
+	_airship.add_child(_airship_hull_lbl_r)
+	_airship_hull_lbl_l = _make_airship_label3d(32, 0.052, false, false)
+	_airship_hull_lbl_l.position = Vector3(-3.84, 0.12, 0.0)
+	_airship_hull_lbl_l.rotation_degrees = Vector3(0.0, -90.0, 0.0)
+	_airship.add_child(_airship_hull_lbl_l)
+	# 尾部牵引红金空中广告横幅（投放飞艇广告时展开并随风轻摆）
+	_airship_banner_node = Node3D.new()
+	_airship_banner_node.position = Vector3(0.0, -0.35, -8.5)
+	_airship_banner_node.visible = false
+	_airship.add_child(_airship_banner_node)
+	_tbs(_airship_banner_node, Vector3(0.10, 0.10, 4.2), Vector3(0.0, 0.95, -2.1), _mat_led_gold, false)
+	_tbs(_airship_banner_node, Vector3(0.10, 0.10, 4.2), Vector3(0.0, -0.95, -2.1), _mat_led_gold, false)
+	_tbs(_airship_banner_node, Vector3(0.22, 3.20, 15.2), Vector3(0.0, 0.0, -11.6), ad_hull_mat, false)
+	_tbs(_airship_banner_node, Vector3(0.32, 0.24, 15.6), Vector3(0.0, 1.66, -11.6), _mat_led_gold, false)
+	_tbs(_airship_banner_node, Vector3(0.32, 0.24, 15.6), Vector3(0.0, -1.66, -11.6), _mat_led_gold, false)
+	_airship_banner_lbl_r = _make_airship_label3d(34, 0.062, false, false)
+	_airship_banner_lbl_r.position = Vector3(0.20, 0.0, -11.6)
+	_airship_banner_lbl_r.rotation_degrees = Vector3(0.0, 90.0, 0.0)
+	_airship_banner_node.add_child(_airship_banner_lbl_r)
+	_airship_banner_lbl_l = _make_airship_label3d(34, 0.062, false, false)
+	_airship_banner_lbl_l.position = Vector3(-0.20, 0.0, -11.6)
+	_airship_banner_lbl_l.rotation_degrees = Vector3(0.0, -90.0, 0.0)
+	_airship_banner_node.add_child(_airship_banner_lbl_l)
+	# 飞艇上方自适应尺寸空中标语（全景与拉近均清晰可读，且零 2D 叠层每帧重绘开销）
+	_airship_sky_lbl = _make_airship_label3d(42, 0.00095, true, true)
+	_airship_sky_lbl.position = Vector3(0.0, 7.0, -1.0)
+	_airship_sky_lbl.visible = false
+	_airship.add_child(_airship_sky_lbl)
 	# 十字形空气动力学尾翼稳定板 + 观光客舱窗带 + 底部航行灯
 	_tbs(_airship, Vector3(5.8, 0.22, 2.6), Vector3(0.0, 0.0, -7.2), _mat_trim_bronze, false)
 	_tbs(_airship, Vector3(0.22, 5.2, 2.6), Vector3(0.0, 0.0, -7.2), _mat_trim_bronze, false)
@@ -3714,6 +3783,9 @@ func _step_fountain_and_airship(t: float, _night: float) -> void:
 		_airship.rotation.y = atan2(-sin(ang) * rx, cos(ang) * rz)
 		var sc_v: float = 1.38 if ad_ship else 1.0
 		_airship.scale = Vector3(sc_v, sc_v, sc_v)
+		if _airship_banner_node != null and _airship_banner_node.visible:
+			_airship_banner_node.rotation.y = sin(t * 2.4) * 0.08
+			_airship_banner_node.rotation.z = cos(t * 1.9) * 0.03
 	if _ferris_rotor != null and is_instance_valid(_ferris_rotor):
 		_ferris_rotor.rotation.y = t * 0.32
 		_ferris_rotor.rotation.z = 0.28 + sin(t * 0.45) * 0.06
@@ -4171,6 +4243,52 @@ func _era_year() -> int:
 	return state.year if state != null else 2026
 
 
+func _sync_airship_ad_visuals() -> void:
+	if _airship == null:
+		return
+	var ad_airship: bool = bool(_ad_summary.get("has_airship", false))
+	var sky_txt: String = ""
+	var hull_txt: String = "中关村科技城"
+	var banner_txt: String = ""
+	if ad_airship and state != null:
+		var co_t: int = int(_ad_summary.get("company_ad_tier", 0))
+		var co_lbl: String = state.company_name.left(7)
+		var slogan: String = String(_ad_summary.get("company_ad_slogan", "")).strip_edges()
+		var co_short: String = String(_ad_summary.get("company_ad_short", "品牌飞艇"))
+		var co_pct: int = int(_ad_summary.get("company_ad_sales_pct", 0))
+		var feat_nm: String = String(_ad_summary.get("featured_name", ""))
+		var feat_lbl: String = String(_ad_summary.get("featured_tier_label", ""))
+		var feat_pct: int = int(_ad_summary.get("featured_boost_pct", 0))
+		if co_t > 0:
+			var main_line: String = ("%s · %s" % [co_lbl, slogan]) if not slogan.is_empty() else ("%s 品牌巡航" % co_lbl)
+			sky_txt = "【%s】%s +%d%%" % [main_line, co_short, co_pct]
+			hull_txt = slogan.left(7) if not slogan.is_empty() else co_lbl.left(6)
+			banner_txt = main_line.left(14)
+		elif not feat_nm.is_empty():
+			var snm: String = feat_nm.left(9) + ("…" if feat_nm.length() > 9 else "")
+			sky_txt = "【热销广告】%s · %s+%d%%" % [snm, feat_lbl, feat_pct]
+			hull_txt = feat_nm.left(6)
+			banner_txt = "%s · %s" % [co_lbl.left(5), feat_nm.left(7)]
+		else:
+			sky_txt = "【%s 展销热卖】全线客流 +14%%" % co_lbl
+			hull_txt = co_lbl.left(6)
+			banner_txt = "%s 展销热卖" % co_lbl
+	_airship_ad_text = sky_txt
+	if _airship_hull_lbl_l != null:
+		_airship_hull_lbl_l.text = hull_txt
+	if _airship_hull_lbl_r != null:
+		_airship_hull_lbl_r.text = hull_txt
+	if _airship_banner_lbl_l != null:
+		_airship_banner_lbl_l.text = banner_txt
+	if _airship_banner_lbl_r != null:
+		_airship_banner_lbl_r.text = banner_txt
+	if _airship_banner_node != null:
+		_airship_banner_node.visible = ad_airship
+	if _airship_sky_lbl != null:
+		_airship_sky_lbl.text = sky_txt
+		_airship_sky_lbl.visible = ad_airship and not sky_txt.is_empty()
+
+
 func _apply_atmosphere_era() -> void:
 	# 广告飞艇：2008 年起作为城市常态景观巡航；任意年代开启 3 档公司全城飞艇、2 档单品广告或展销会时立即升空巡航！
 	if _airship != null:
@@ -4178,6 +4296,7 @@ func _apply_atmosphere_era() -> void:
 		var on: bool = (_era_year() >= 2008) or ad_airship
 		if _airship.visible != on:
 			_airship.visible = on
+		_sync_airship_ad_visuals()
 
 
 func _make_poster_material() -> StandardMaterial3D:

@@ -256,11 +256,17 @@ func set_hud_occluder_controls(ctrls: Array) -> void:
 
 
 func _pick_3d_landmark(local_pos: Vector2) -> int:
-	# 优先命中高清 2D 地标铭牌，再回退 3D 建筑体包围盒射线拾取
+	# 优先命中高清 2D 地标铭牌，再命中飞行中的广告飞艇横幅，最后回退 3D 建筑体包围盒射线拾取
 	for i in range(_label_hit_rects.size() - 1, -1, -1):
 		var item: Dictionary = _label_hit_rects[i]
 		if (item["rect"] as Rect2).has_point(local_pos):
 			return int(item["id"])
+	if _maquette != null and _maquette.is_airship_ad_active():
+		var a_vp: Vector2 = _maquette.project_world_point(_maquette.get_airship_world_pos() + Vector3(0.0, 4.5, 0.0))
+		if a_vp.x > -9000.0:
+			var a_scr: Vector2 = _subvp_to_local_pos(a_vp)
+			if absf(local_pos.x - a_scr.x) <= 135.0 and absf(local_pos.y - a_scr.y) <= 38.0:
+				return -100
 	if _maquette != null:
 		return _maquette.pick_landmark_at(_local_to_subvp_pos(local_pos))
 	return -1

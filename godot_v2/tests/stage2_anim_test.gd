@@ -422,7 +422,7 @@ func _test_map_ad_campaigns(city: CityMapView) -> void:
 		if String(a.get("kind", "")) == "ad_banner" and String(a.get("spot", "")) == "mall":
 			co_banner = a
 	_assert(String(co_banner.get("title", "")).find("科技改变世界") >= 0, "Company Ads: custom slogan renders on Electronics Mall map banner")
-	_assert(airship.visible, "Company Ads: Tier 3 launches advertising airship immediately in 1984")
+	_assert(airship.visible and String(mq.call("get_airship_ad_text")).find("科技改变世界") >= 0, "Company Ads: Tier 3 launches advertising airship with visible slogan in 1984")
 	var rep_before: int = _state.reputation
 	var co_ev: Array = []
 	MarketSim.settle_company_ad_monthly(_state, co_ev)
