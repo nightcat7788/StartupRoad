@@ -154,7 +154,7 @@ const CHAR_FOOT_U: Dictionary = {
 	"char_sales_m2": 0.501,
 }
 
-# 员工专属外观池（与 5 名固定环境 NPC 彻底隔离，并按部门/性别优先去重，杜绝同屏双胞胎）
+# 员工专属外观池（与 5 名固定环境 NPC 彻底隔离，全局去重优先、满编溢出时保证同房零双胞胎）
 const STAFF_CHAR_POOLS: Dictionary = {
 	"lab_f": ["char_rd_f", "char_rd_f2", "char_mgmt_f", "char_sales_f2", "char_sales_f"],
 	"lab_m": ["char_rd_m", "char_rd_m2", "char_rd_m3", "char_mgmt_m", "char_sales_m2", "char_sales_m"],

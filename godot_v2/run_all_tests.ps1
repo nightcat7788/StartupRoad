@@ -91,6 +91,7 @@ $suites = @(
 
 $errPattern = '(?m)(SCRIPT ERROR|Parse Error|SHADER ERROR|USER ERROR|^\s*ERROR:|\bERROR:\s)'
 $allOk = $true
+$totalPassed = 0
 foreach ($s in $suites) {
     Write-Host ">>> Running $($s.Name) ..."
     $argStr = "--headless --quit-after $($s.Timeout * 60) --path `"$PSScriptRoot`" -s $($s.Script)"
@@ -107,7 +108,22 @@ foreach ($s in $suites) {
     } else {
         $lines = $text -split "`r?`n"
         $summary = ($lines | Where-Object { $_ -match 'RESULTS:|\[PASS\]' } | Select-Object -Last 1)
+        if ($summary -match 'passed=(\d+)') {
+            $totalPassed += [int]$Matches[1]
+        }
         Write-Host "[PASS] $($s.Name): $summary" -ForegroundColor Green
+    }
+}
+
+$baselineFile = Join-Path $PSScriptRoot 'perf-baseline.json'
+if (Test-Path $baselineFile) {
+    $baseline = Get-Content -Path $baselineFile -Raw -Encoding UTF8 | ConvertFrom-Json
+    $minAsserts = [int]$baseline.budgets.min_automated_assertions
+    if ($totalPassed -lt $minAsserts) {
+        Write-Host "[FAIL] Assertion budget gate: total_passed=$totalPassed < min_automated_assertions=$minAsserts (perf-baseline.json)" -ForegroundColor Red
+        $allOk = $false
+    } else {
+        Write-Host "[PASS] Assertion budget gate: total_passed=$totalPassed >= $minAsserts (perf-baseline.json)" -ForegroundColor Green
     }
 }
 

@@ -141,7 +141,7 @@ func _test_office_character_polish(office: OfficeInteriorView) -> void:
 	var p_pause: Dictionary = OfficeInteriorView._sample_patrol_state(6.0, 16.0, 0.45, Vector2(18.0, 4.0))
 	_assert(float(p_walk["speed"]) > 0.5 and is_equal_approx(float(p_pause["speed"]), 0.0), "Office Patrol: alternates smooth walking and calm stationary pause")
 
-	# Regression guard: all 14 character sprites load cleanly & staff sprite assignment avoids ambient clones/twins
+	# Regression guard: all 16 character sprites load cleanly & staff sprite assignment avoids ambient clones/same-room twins
 	var loaded_chars: int = 0
 	for ck in OfficeInteriorView.CHAR_FOOT_U.keys():
 		if ThemeFactory.get_office_char_tex(String(ck)) != null:
@@ -434,6 +434,26 @@ func _test_map_ad_campaigns(city: CityMapView) -> void:
 			co_banner = a
 	_assert(String(co_banner.get("title", "")).find("科技改变世界") >= 0, "Company Ads: custom slogan renders on Electronics Mall map banner")
 	_assert(airship.visible and String(mq.call("get_airship_ad_text")).find("科技改变世界") >= 0, "Company Ads: Tier 3 launches advertising airship with visible slogan in 1984")
+	# Automated 36-angle orbit visibility & click hit-test regression guard
+	mq.call("set_camera_preset", "overview", false)
+	var svp_ad: SubViewport = city.get("_sub_vp")
+	var in_scr_36: int = 0
+	var last_air_scr: Vector2 = Vector2(-9999.0, -9999.0)
+	if svp_ad != null and svp_ad.size.x > 0 and svp_ad.size.y > 0:
+		for ang_i in range(36):
+			mq.call("_step_fountain_and_airship", float(ang_i), 0.0)
+			var awp_t: Vector3 = mq.call("get_airship_world_pos")
+			var avp_t: Vector2 = mq.call("project_world_pos", awp_t)
+			if avp_t.x > -200.0:
+				var u_a: float = avp_t.x / float(svp_ad.size.x)
+				var v_a: float = avp_t.y / float(svp_ad.size.y)
+				if u_a > 0.05 and u_a < 0.95 and v_a > 0.12 and v_a < 0.88:
+					in_scr_36 += 1
+				var avp_hit: Vector2 = mq.call("project_world_pos", awp_t + Vector3(0.0, 4.5, 0.0))
+				last_air_scr = city.call("_subvp_to_local_pos", avp_hit)
+	_assert(in_scr_36 == 36, "Airship Orbit: 36/36 full-circle angles remain inside safe overview viewport (got %d/36)" % in_scr_36)
+	var air_pick: int = int(city.call("_pick_3d_landmark", last_air_scr))
+	_assert(air_pick == -100, "Airship HitTest: clicking projected airship position returns -100 without error (got %d)" % air_pick)
 	var rep_before: int = _state.reputation
 	var co_ev: Array = []
 	MarketSim.settle_company_ad_monthly(_state, co_ev)

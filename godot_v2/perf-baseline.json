@@ -21,6 +21,6 @@
     "max_labels_draws_in_probe": 32,
     "max_office_static_redraws": 4,
     "max_layout_violations": 0,
-    "min_automated_assertions": 1574
+    "min_automated_assertions": 1577
   }
 }

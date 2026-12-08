@@ -353,6 +353,7 @@ func _process(_delta: float) -> bool:
 		#   · city_*_req : 静态层的「重绘请求」次数（headless 下 static_draw_count 恒不变，看请求数才准）
 		var cv_s: Control = _main.get("_city_view")
 		var ov_s: Control = _main.get("_office_view")
+		var perf_gate_ok: bool = true
 		if cv_s != null and ov_s != null:
 			var mq_s: Node3D = cv_s.get("_maquette")
 			var svp_s: SubViewport = cv_s.get("_sub_vp")
@@ -360,25 +361,39 @@ func _process(_delta: float) -> bool:
 			if mq_s != null and svp_s != null and os_s != null:
 				var br_s: Node3D = mq_s.get("_buildings_root")
 				var b_cnt: int = br_s.get_child_count() if br_s != null else 0
+				var lbl_draws_n: int = int(cv_s.get("labels_draw_count"))
+				var off_req_n: int = int(os_s.get("static_redraw_requests"))
 				print("[RENDER_STATS] 3d_blocks=%d 3d_labels=%d subvp=%dx%d labels_draws=%d office_static=%d office_static_req=%d probe_frames=%d" % [
 					b_cnt,
 					(mq_s.call("get_map_label_anchors") as Array).size(),
 					svp_s.size.x,
 					svp_s.size.y,
-					int(cv_s.get("labels_draw_count")),
+					lbl_draws_n,
 					int(os_s.get("static_draw_count")),
-					int(os_s.get("static_redraw_requests")),
+					off_req_n,
 					_frame,
 				])
+				if FileAccess.file_exists("res://perf-baseline.json"):
+					var pb_raw: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://perf-baseline.json"))
+					if pb_raw is Dictionary:
+						var bud: Dictionary = (pb_raw as Dictionary).get("budgets", {}) as Dictionary
+						var max_ld: int = int(bud.get("max_labels_draws_in_probe", 32))
+						var max_os: int = int(bud.get("max_office_static_redraws", 4))
+						var max_lv: int = int(bud.get("max_layout_violations", 0))
+						if lbl_draws_n > max_ld or off_req_n > max_os or _layout_violations.size() > max_lv:
+							perf_gate_ok = false
+							printerr("[PERF_GATE_FAIL] labels_draws=%d/%d office_static_req=%d/%d layout_violations=%d/%d" % [lbl_draws_n, max_ld, off_req_n, max_os, _layout_violations.size(), max_lv])
+						else:
+							print("[PERF_GATE_OK] labels_draws=%d<=%d office_static_req=%d<=%d layout_violations=%d<=%d" % [lbl_draws_n, max_ld, off_req_n, max_os, _layout_violations.size(), max_lv])
 		_check_hud_and_dock("late_2022")
 		_save_shot("23_city_map_2022_future.png")
 		var vp_final: Vector2 = _viewport_size()
-		if _layout_violations.is_empty():
+		if _layout_violations.is_empty() and perf_gate_ok:
 			print("[LAYOUT_OK] res=%dx%d checks=%d" % [int(round(vp_final.x)), int(round(vp_final.y)), _layout_checks])
 			print("[PASS] Captured all 23 real OpenGL V2 5-Hub screenshots cleanly.")
 		else:
-			printerr("[LAYOUT_FAIL] res=%dx%d checks=%d violations=%d" % [int(round(vp_final.x)), int(round(vp_final.y)), _layout_checks, _layout_violations.size()])
-			printerr("[FAIL] Render probe detected %d layout violations." % _layout_violations.size())
-		quit(0 if _layout_violations.is_empty() else 1)
+			printerr("[LAYOUT_FAIL] res=%dx%d checks=%d violations=%d perf_gate_ok=%s" % [int(round(vp_final.x)), int(round(vp_final.y)), _layout_checks, _layout_violations.size(), str(perf_gate_ok)])
+			printerr("[FAIL] Render probe failed layout or perf baseline gate.")
+		quit(0 if (_layout_violations.is_empty() and perf_gate_ok) else 1)
 		return true
 	return false

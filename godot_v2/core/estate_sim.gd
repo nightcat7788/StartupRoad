@@ -750,7 +750,7 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 			if ex_r == "store" or ex_r == "hq":
 				existing["store_capacity"] = int(existing.get("store_capacity", 60)) + 30
 			elif ex_r == "lab":
-				existing["rd_speed_bonus"] = float(existing.get("rd_speed_bonus", 0.16)) + 0.08
+				existing["rd_speed_bonus"] = float(existing.get("rd_speed_bonus", 0.16)) + 0.12
 			elif ex_r == "factory":
 				existing["factory_capacity"] = int(round(float(int(existing.get("factory_capacity", 420))) * 1.25))
 		state.reputation = mini(100, state.reputation + 8)

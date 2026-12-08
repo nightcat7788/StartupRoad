@@ -268,8 +268,9 @@ func _pick_3d_landmark(local_pos: Vector2) -> int:
 			var a_vp: Vector2 = _maquette.project_world_pos(awp + Vector3(0.0, 4.5, 0.0))
 			if a_vp.x > -9000.0:
 				var a_scr: Vector2 = _subvp_to_local_pos(a_vp)
-				var hit_rx: float = 135.0 if _maquette.is_airship_ad_active() else 72.0
-				var hit_ry: float = 38.0 if _maquette.is_airship_ad_active() else 28.0
+				var s_hit: float = clampf(size.x / 1366.0, 0.75, 1.50)
+				var hit_rx: float = (135.0 if _maquette.is_airship_ad_active() else 72.0) * s_hit
+				var hit_ry: float = (38.0 if _maquette.is_airship_ad_active() else 28.0) * s_hit
 				if absf(local_pos.x - a_scr.x) <= hit_rx and absf(local_pos.y - a_scr.y) <= hit_ry:
 					return -100
 	if _maquette != null:

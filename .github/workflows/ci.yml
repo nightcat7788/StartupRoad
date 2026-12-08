@@ -21,7 +21,7 @@ jobs:
           python-version: "3.11"
 
       - name: Validate JSON data tables
-        run: python3 godot_v2/tools/validate_data.py
+        run: python3 tools/validate_data.py
 
       - name: Install Godot 4.3 headless binary
         run: |
@@ -33,9 +33,10 @@ jobs:
       - name: Import Godot project assets
         run: godot --headless --path godot_v2 --import --quit
 
-      - name: Run all Godot V2 test suites
+      - name: Run all Godot V2 test suites & enforce perf-baseline gate
         run: |
           set -euo pipefail
+          total_passed=0
           for suite in \
             res://tests/run_tests.gd \
             res://tests/deep_qa_suite.gd \
@@ -48,7 +49,22 @@ jobs:
             echo ">>> Running ${suite}"
             out="$(godot --headless --path godot_v2 -s "${suite}" 2>&1)"
             echo "${out}"
-            echo "${out}" | grep -qv "SCRIPT ERROR"
-            echo "${out}" | grep -qv "Parse Error"
-            echo "${out}" | grep -qv "ObjectDB instances leaked"
+            if ! printf '%s\n' "${out}" | grep -Fq "[SUITE_COMPLETE]"; then
+              echo "::error::Missing [SUITE_COMPLETE] sentinel in ${suite}"
+              exit 1
+            fi
+            if printf '%s\n' "${out}" | grep -Eq "(SCRIPT ERROR|Parse Error|SHADER ERROR|USER ERROR|ObjectDB instances leaked|failed=[1-9])"; then
+              echo "::error::Runtime error, leak, or assertion failure in ${suite}"
+              exit 1
+            fi
+            p_cnt="$(printf '%s\n' "${out}" | grep -Eo 'passed=[0-9]+' | tail -n 1 | cut -d= -f2 || true)"
+            if [ -n "${p_cnt}" ]; then
+              total_passed=$((total_passed + p_cnt))
+            fi
           done
+          min_asserts="$(python3 -c "import json; print(json.load(open('godot_v2/perf-baseline.json', encoding='utf-8'))['budgets']['min_automated_assertions'])")"
+          echo ">>> Total counted assertions: ${total_passed} (min budget: ${min_asserts})"
+          if [ "${total_passed}" -lt "${min_asserts}" ]; then
+            echo "::error::Total assertions ${total_passed} below perf-baseline.json budget ${min_asserts}"
+            exit 1
+          fi

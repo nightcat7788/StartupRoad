@@ -1354,7 +1354,17 @@ static func _finalize_product(
 static func restock_unit_cost(state: GameState, prod: Dictionary) -> Dictionary:
 	var is_hw: bool = String(prod.get("kind", "software")) == "hardware"
 	var fcap: int = EstateSim.total_factory_capacity(state)
-	var mult: float = (EstateSim.hardware_cost_multiplier(state) if fcap > 0 else 1.20) if is_hw else 1.0
+	if is_hw and fcap <= 0:
+		# 无自有工厂时统一走 FactorySim 当前最高已解锁外部代工厂口径（消除卖场补货与代工中心双轨定价）
+		var fc: Dictionary = FactorySim.foundry_unit_cost(state, prod, "")
+		return {
+			"unit_cost": int(fc["unit_cost"]),
+			"mult": float(fc["mult"]),
+			"is_hw": true,
+			"has_factory": false,
+			"foundry": fc.get("foundry", {}),
+		}
+	var mult: float = EstateSim.hardware_cost_multiplier(state) if (is_hw and fcap > 0) else 1.0
 	if is_hw:
 		var leg_hw_disc: float = 0.0
 		for m in state.staff:
@@ -1368,9 +1378,13 @@ static func restock_unit_cost(state: GameState, prod: Dictionary) -> Dictionary:
 
 static func outsource_limits(state: GameState) -> Dictionary:
 	var cap_s: float = EstateSim.era_capacity_scale(state.year) if state != null else 1.0
+	var best_f: Dictionary = FactorySim.resolve_external_foundry(state) if state != null else {}
+	var m_cap: int = int(best_f.get("monthly_cap", maxi(120, int(round(120.0 * cap_s / 10.0)) * 10)))
+	var b_cap: int = mini(m_cap, maxi(80, int(round(80.0 * cap_s / 10.0)) * 10))
 	return {
-		"monthly_cap": maxi(120, int(round(120.0 * cap_s / 10.0)) * 10),
-		"batch_cap": maxi(80, int(round(80.0 * cap_s / 10.0)) * 10),
+		"monthly_cap": m_cap,
+		"batch_cap": b_cap,
+		"foundry_name": String(best_f.get("name", "外协代工")),
 	}
 
 
@@ -1408,7 +1422,14 @@ static func restock_own_product(state: GameState, prod_id: int, qty: int) -> Dic
 				state.factory_used_this_month += eff_qty
 			GameState.add_stock_with_cost(p, false, eff_qty, cost)
 			state.record_ledger("inventory_purchase", cost)
-			var extra_tip: String = "（自有工厂降本 -%d%%）" % int(round((1.0 - mult) * 100.0)) if (is_hw and fcap > 0) else ("（外协加价 +20%% 且单批上限 %d，建工厂更省钱）" % out_bcap if (is_hw and fcap <= 0) else "")
+			var extra_tip: String = ""
+			if is_hw and fcap > 0:
+				extra_tip = "（自有工厂降本 -%d%%）" % int(round((1.0 - mult) * 100.0))
+			elif is_hw and fcap <= 0:
+				var f_lbl: String = String(out_lim.get("foundry_name", "外部代工"))
+				var mk_pct: int = int(round((mult - 1.0) * 100.0))
+				var mk_s: String = ("+%d%%" % mk_pct) if mk_pct >= 0 else ("%d%%" % mk_pct)
+				extra_tip = "（%s代工 %s，单批上限 %d，建工厂更省钱）" % [f_lbl, mk_s, out_bcap]
 			return {"ok": true, "msg": "【%s】补货 %d 套（单价 ¥%d，总成本 ¥%d）%s，当前库存 %d。" % [String(p["name"]), eff_qty, unit_c, cost, extra_tip, int(p["stock"])], "cost": cost}
 	return {"ok": false, "msg": "未找到该自研产品。"}
 
