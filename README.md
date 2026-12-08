@@ -16,18 +16,21 @@
 - `tools/`：静态数据与商标合规校验脚本（`validate_data.py`）
 - `.tools/`：本地便携版 Godot 4.3 运行时、4.3.stable Windows/Android 导出模板、`rcedit` 及便携 JDK 17 + Android `build-tools`（不进 Git）
 
-## 一键打包 Windows 与 Android 发行包
+## 一键打包 Windows、macOS 与 Android 发行包
 
-内置打包前静态数据校验（`tools/validate_data.py`）、全部 8 套自动化测试、Godot 4.3 Release 导出、Windows `.ico`/PE 元数据压印与可选代码签名（`-SignCertThumbprint`）、Android `zipalign` + `apksigner` v1/v2/v3 签名校验、`SHA256SUMS.txt` 清单生成及 zip/apk 产物输出（位于 `godot_v2/builds/`，已配置 `.gitignore`）：
+内置打包前静态数据校验（`tools/validate_data.py`）、全部 8 套自动化测试、Godot 4.3 Release 导出、Windows `.ico`/PE 元数据压印与可选代码签名（`-SignCertThumbprint`）、macOS Universal（Apple Silicon + Intel）内置 ad-hoc 签名导出、Android `zipalign` + `apksigner` v1/v2/v3 签名校验、`SHA256SUMS.txt` 清单生成及 zip/apk 产物输出（位于 `godot_v2/builds/`，已配置 `.gitignore`）：
 
 ```powershell
 # 仅构建 Windows 独立发行包
 powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1 -Configuration Release -Platform Windows -CreateZip
 
+# 仅构建 macOS 通用版（Apple Silicon + Intel，内置 ad-hoc 签名）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1 -Configuration Release -Platform macOS
+
 # 仅构建 Android 手机 APK（arm64-v8a + armeabi-v7a，自动对齐并签名）
 powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1 -Configuration Release -Platform Android
 
-# 一次构建 Windows + Android 双平台最新发行版
+# 一次构建 Windows + macOS + Android 三平台最新发行版
 powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1 -Configuration Release -Platform All -CreateZip
 ```
 

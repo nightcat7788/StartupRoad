@@ -1,7 +1,7 @@
 param(
     [ValidateSet('Release', 'Debug')]
     [string]$Configuration = 'Release',
-    [ValidateSet('Windows', 'Android', 'All')]
+    [ValidateSet('Windows', 'Android', 'macOS', 'All')]
     [string]$Platform = 'Windows',
     [switch]$SkipTests,
     [switch]$CreateZip,
@@ -47,12 +47,16 @@ if (-not (Test-Path $localTpl)) {
 $appdataTpl = Join-Path $env:APPDATA 'Godot\export_templates\4.3.stable'
 $buildWin = ($Platform -eq 'Windows' -or $Platform -eq 'All')
 $buildAnd = ($Platform -eq 'Android' -or $Platform -eq 'All')
+$buildMac = ($Platform -eq 'macOS' -or $Platform -eq 'All')
 $reqTpls = @()
 if ($buildWin) {
     $reqTpls += if ($Configuration -eq 'Release') { 'windows_release_x86_64.exe' } else { 'windows_debug_x86_64.exe' }
 }
 if ($buildAnd) {
     $reqTpls += if ($Configuration -eq 'Release') { 'android_release.apk' } else { 'android_debug.apk' }
+}
+if ($buildMac) {
+    $reqTpls += 'macos.zip'
 }
 $needSync = $false
 foreach ($rt in $reqTpls) {
@@ -375,6 +379,44 @@ if ($buildAnd) {
     $apkInfo = Get-Item $rootApkPath
     $apkHash = (Get-FileHash -Path $rootApkPath -Algorithm SHA256).Hash.ToLowerInvariant()
     Write-Host ("    Android APK ready: {0} ({1:N2} MB, sha256={2})" -f $apkInfo.FullName, ($apkInfo.Length / 1MB), $apkHash) -ForegroundColor Green
+}
+
+if ($buildMac) {
+    $macSub = if ($Configuration -eq 'Release') { 'macos' } else { 'macos_debug' }
+    $macDir = Join-Path $buildsRoot $macSub
+    $macZipName = if ($Configuration -eq 'Release') { "StartupRoad_v$appVersion`_macos.zip" } else { "StartupRoad_v$appVersion`_macos_debug.zip" }
+    $macZip = Join-Path $macDir $macZipName
+
+    if (Test-Path $macDir) { Remove-Item -Path $macDir -Recurse -Force }
+    New-Item -ItemType Directory -Path $macDir -Force | Out-Null
+
+    Write-Host ">>> Exporting [macOS] (Universal arm64 + x86_64) -> $macZip ..." -ForegroundColor Cyan
+    & $godot --headless --path $projectDir $exportFlag 'macOS' $macZip
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "Godot macOS export failed with exit code $LASTEXITCODE"
+        exit 1
+    }
+    if (-not (Test-Path $macZip)) {
+        Write-Error "macOS export succeeded but archive was not created: $macZip"
+        exit 1
+    }
+    if (Test-Path $licenseSrc) {
+        Copy-Item -Force -Path $licenseSrc -Destination (Join-Path $macDir 'THIRD_PARTY_LICENSES.txt')
+    }
+
+    $macShaPath = Join-Path $macDir 'SHA256SUMS.txt'
+    $macShaLines = @()
+    Get-ChildItem -Path $macDir -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | Sort-Object Name | ForEach-Object {
+        $mh = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        $macShaLines += "$mh  $($_.Name)"
+    }
+    [System.IO.File]::WriteAllText($macShaPath, ($macShaLines -join "`n") + "`n", (New-Object System.Text.UTF8Encoding($false)))
+
+    $rootMacZip = Join-Path $buildsRoot $macZipName
+    Copy-Item -Force -Path $macZip -Destination $rootMacZip
+    $macInfo = Get-Item $rootMacZip
+    $macHash = (Get-FileHash -Path $rootMacZip -Algorithm SHA256).Hash.ToLowerInvariant()
+    Write-Host ("    macOS Universal ZIP ready: {0} ({1:N2} MB, sha256={2})" -f $macInfo.FullName, ($macInfo.Length / 1MB), $macHash) -ForegroundColor Green
 }
 
 # Refresh root builds\SHA256SUMS.txt covering all top-level release packages (*.zip and *.apk)
