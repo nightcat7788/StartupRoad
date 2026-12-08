@@ -23,8 +23,8 @@ const CURVE_LAND: Array = [1.0, 2.4, 5.8, 11.5, 21.0, 38.0, 56.0, 66.0, 70.0]
 const CURVE_CONSTRUCTION: Array = [1.0, 1.9, 3.5, 5.2, 7.5, 11.0, 14.5, 17.0, 18.5]
 # 现成写字楼/商厦整栋产权市价指数（土地 + 建安自然加权，43 年升值约 55 倍）
 const CURVE_PROPERTY: Array = [1.0, 2.2, 5.0, 9.5, 17.0, 30.0, 44.0, 51.5, 55.0]
-# 中关村写字楼承租月租指数（前期租售比高、后期核心房价增速快于租金）
-const CURVE_RENT: Array = [1.0, 2.0, 4.4, 7.8, 12.5, 20.0, 28.0, 33.0, 36.0]
+# 中关村写字楼承租月租指数（1984-2000 保护前期容错，2005-2026 贴合海淀真实商办租售比）
+const CURVE_RENT: Array = [1.0, 2.0, 4.4, 7.8, 14.5, 24.0, 35.0, 42.0, 48.0]
 # 中国科技市场单品需求与渠道吞吐规模倍率（与时代商品单价跃迁、多品类矩阵相乘后，总营收从 1984 几十万自然成长至 2026 数亿级）
 const CURVE_MARKET_SCALE: Array = [0.45, 0.72, 1.25, 2.00, 3.00, 4.20, 5.60, 7.00, 8.50]
 # 自研立项研发经费倍率（1984 软件 2.2万 -> 2010 手机 210万 -> 2026 AI 芯片/大模型 750万+）
@@ -83,6 +83,55 @@ static func era_capacity_scale(year: int) -> float:
 
 static func era_rd_cost_mult(year: int) -> float:
 	return snappedf(_lerp_year_curve(year, CURVE_RD_COST), 0.05)
+
+
+static func era_product_price_mult(year: int, unlock_month: int, kind: String) -> float:
+	# 真实科技物价 CPI：以品类自身诞生年为 1.0x，软件/SaaS 随年代温和提价至最多 2.2x，硬件受摩尔定律平衡封顶 1.5x
+	var unlock_yr: int = 1984 + int(unlock_month / 12)
+	if year <= unlock_yr:
+		return 1.0
+	var base_ops: float = maxf(1.0, era_ops_mult(unlock_yr))
+	var ratio: float = era_ops_mult(year) / base_ops
+	if kind == "hardware":
+		return snappedf(clampf(1.0 + (ratio - 1.0) * 0.14, 1.0, 1.50), 0.05)
+	return snappedf(clampf(1.0 + (ratio - 1.0) * 0.28, 1.0, 2.20), 0.05)
+
+
+static func macro_cycle_info(year: int, _month: int = 6) -> Dictionary:
+	# 1984-2026 中国科技商业宏观周期：顺周期放量溢价、逆周期抄底买地/建楼/签约享真实折扣
+	if year in [2001, 2008, 2022]:
+		return {
+			"code": "winter", "label": "资本寒冬", "short": "寒冬",
+			"demand_mult": 0.88, "property_mult": 0.85, "sign_mult": 0.85, "price_bias": 0.96,
+			"hint": "市场需求 -12%，但拍地/买楼/签约享 85 折逆周期抄底窗口！",
+		}
+	if year in [1989, 1990, 1997, 1998, 2011, 2012, 2018, 2019]:
+		return {
+			"code": "adjust", "label": "结构调整", "short": "调整",
+			"demand_mult": 0.94, "property_mult": 0.92, "sign_mult": 0.90, "price_bias": 0.98,
+			"hint": "市场需求 -6%，拍地/买楼 92 折、代理签约 9 折，适合蓄力研发与置业。",
+		}
+	if year in [1985, 1986, 1987, 1992, 1993, 1994, 1999, 2000, 2006, 2007, 2014, 2015, 2023, 2024, 2025]:
+		return {
+			"code": "boom", "label": "黄金景气", "short": "景气",
+			"demand_mult": 1.12, "property_mult": 1.06, "sign_mult": 1.05, "price_bias": 1.04,
+			"hint": "科技消费热潮（需求 +12%），适合投放广宣、冲刺爆款与高估值 IPO！",
+		}
+	return {
+		"code": "steady", "label": "稳健扩张", "short": "稳健",
+		"demand_mult": 1.00, "property_mult": 1.00, "sign_mult": 1.00, "price_bias": 1.00,
+		"hint": "宏观物价与消费需求平稳，适合均衡扩产与稳步研发。",
+	}
+
+
+static func effective_buy_price(lm: Dictionary, year: int, month: int = 6) -> int:
+	var base_p: int = current_buy_price(lm, year)
+	var mult: float = float(macro_cycle_info(year, month).get("property_mult", 1.0))
+	if is_equal_approx(mult, 1.0):
+		return base_p
+	var raw: float = float(base_p) * mult
+	var step: float = 1000000.0 if raw >= 100000000.0 else (100000.0 if raw >= 10000000.0 else 10000.0)
+	return maxi(100000, int(round(raw / step)) * int(step))
 
 
 static func reindex_leased_rents(state: GameState, data: DataLoader, events: Array) -> void:
@@ -664,9 +713,11 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 	var allowed_b: Array = allowed_roles_for_landmark(lm)
 	if not allowed_b.has(eff_role):
 		eff_role = String(allowed_b[0]) if not allowed_b.is_empty() else "hq"
-	var buy_price: int = current_buy_price(lm, state.year)
+	var buy_price: int = effective_buy_price(lm, state.year, state.month)
+	var base_buy_ref: int = current_buy_price(lm, state.year)
 	if state.cash < buy_price:
 		return {"ok": false, "msg": "现金不足，按 %d 年中关村市价购置该大楼需要 ¥%d。" % [state.year, buy_price]}
+	var cyc_save_note: String = "（逆周期抄底省 %s）" % ThemeFactory.fmt_compact_money(base_buy_ref - buy_price) if buy_price < base_buy_ref else ""
 	var existing: Dictionary = get_site_by_landmark(state, landmark_id)
 	if not existing.is_empty() and String(existing.get("mode", "")) == "owned":
 		return {"ok": false, "msg": "您已拥有该大楼产权。"}
@@ -701,7 +752,7 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 		refresh_office_tier(state)
 		state.add_chronicle("置业地标", "全款买断【%s】整栋产权（成交价 %s），从此免缴月租！" % [String(existing["name"]), ThemeFactory.fmt_compact_money(buy_price)])
 		var dep_note: String = "（同步退还租赁押金 ¥%d）" % refund_dep if refund_dep > 0 else ""
-		return {"ok": true, "msg": "成功买断 %s 产权%s，今后免缴月租并升级至 Lv.%d，声望 +8%s！" % [String(existing["name"]), dep_note, int(existing["level"]), evicted_msg], "site": existing}
+		return {"ok": true, "msg": "成功买断 %s 产权%s%s，今后免缴月租并升级至 Lv.%d，声望 +8%s！" % [String(existing["name"]), dep_note, cyc_save_note, int(existing["level"]), evicted_msg], "site": existing}
 	var base_fc: int = int(lm.get("factory_capacity", 0))
 	var site: Dictionary = {
 		"landmark_id": landmark_id,
@@ -726,7 +777,7 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 	state.reputation = mini(100, state.reputation + 8)
 	refresh_office_tier(state)
 	state.add_chronicle("置业地标", "全款购入【%s】整栋产权（成交价 %s）作为企业自有资产！" % [String(site["name"]), ThemeFactory.fmt_compact_money(buy_price)])
-	return {"ok": true, "msg": "成功购置 %s，声望 +8%s！" % [String(site["name"]), evicted_msg], "site": site}
+	return {"ok": true, "msg": "成功购置 %s%s，声望 +8%s！" % [String(site["name"]), cyc_save_note, evicted_msg], "site": site}
 
 
 static func buy_vacant_land(state: GameState, data: DataLoader, landmark_id: int) -> Dictionary:
@@ -739,9 +790,11 @@ static func buy_vacant_land(state: GameState, data: DataLoader, landmark_id: int
 		return {"ok": false, "msg": "【%s】将于 %d 年正式挂牌出让，敬请期待！" % [String(lm.get("name", "")), int(lm.get("open_year", 1986))]}
 	if not get_site_by_landmark(state, landmark_id).is_empty():
 		return {"ok": false, "msg": "您已拥有该地块产权，可直接开工自建大楼！"}
-	var land_price: int = current_buy_price(lm, state.year)
+	var land_price: int = effective_buy_price(lm, state.year, state.month)
+	var base_land_ref: int = current_buy_price(lm, state.year)
 	if state.cash < land_price:
 		return {"ok": false, "msg": "现金不足，%d 年拍下【%s】需 ¥%d。" % [state.year, String(lm.get("name", "")), land_price]}
+	var land_cyc_note: String = "，逆周期抄底省 %s" % ThemeFactory.fmt_compact_money(base_land_ref - land_price) if land_price < base_land_ref else ""
 	state.cash -= land_price
 	var site: Dictionary = {
 		"landmark_id": landmark_id,
@@ -762,7 +815,7 @@ static func buy_vacant_land(state: GameState, data: DataLoader, landmark_id: int
 	state.owned_sites.append(site)
 	state.reputation = mini(100, state.reputation + 4)
 	refresh_office_tier(state)
-	return {"ok": true, "msg": "成功拍下【%s】土地产权（%s，免月租且逐年升值），声望 +4！随时可开工建楼。" % [site["name"], ThemeFactory.fmt_compact_money(land_price)], "site": site}
+	return {"ok": true, "msg": "成功拍下【%s】土地产权（%s%s，免月租且逐年升值），声望 +4！随时可开工建楼。" % [site["name"], ThemeFactory.fmt_compact_money(land_price), land_cyc_note], "site": site}
 
 
 static func develop_vacant_land(state: GameState, data: DataLoader, landmark_id: int, role: String = "hq") -> Dictionary:

@@ -1248,9 +1248,10 @@ static func _finalize_product(
 	_record_category_heritage(state, cat_id, weighted_score, prev_units)
 
 	var base_unit_price: int = int(cat.get("base_unit_price", 800))
+	var cpi_price_m: float = EstateSim.era_product_price_mult(state.year, int(cat.get("unlock_month", 0)), kind)
 	var cost_ratio: float = float(cat.get("unit_cost_ratio", 0.22))
 	var plat_price_m: float = float(plat_fin.get("price_mult", 1.0))
-	var sell_price: int = maxi(280, int(round(float(base_unit_price) * (0.85 + float(weighted_score) / 115.0) * perf_price_mult * plat_price_m / 10.0)) * 10)
+	var sell_price: int = maxi(280, int(round(float(base_unit_price) * cpi_price_m * (0.85 + float(weighted_score) / 115.0) * perf_price_mult * plat_price_m / 10.0)) * 10)
 	var unit_cost: int = maxi(70, int(round(float(sell_price) * cost_ratio * float(rt_def_q.get("unit_cost_mult", 1.0)))))
 	var init_scale: float = maxf(1.0, EstateSim.era_market_scale(state.year) * 0.75)
 	var raw_init_stock: int = int(round(float(70 if kind == "software" else (45 if EstateSim.total_factory_capacity(state) > 0 else 30)) * init_scale))

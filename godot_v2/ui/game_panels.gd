@@ -836,7 +836,7 @@ func _render_landmark_drawer(lm_id: int) -> void:
 	g.add_theme_constant_override("v_separation", 7)
 	_drawer_body.add_child(g)
 	var cur_r: int = EstateSim.current_rent(lm, state.year)
-	var cur_b: int = EstateSim.current_buy_price(lm, state.year)
+	var cur_b: int = EstateSim.effective_buy_price(lm, state.year, state.month)
 	var cur_bc: int = EstateSim.current_build_cost(lm, state.year)
 	var cap_sc: float = EstateSim.era_capacity_scale(state.year)
 	var is_fac_zone: bool = ztype == "factory"
@@ -1410,7 +1410,7 @@ func _render_estate_overview() -> void:
 			top.add_child(UiWidgets.make_badge("%s · %d层" % [String(lm.get("zone_label", "商办")), int(lm["floors"])], ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY))
 
 		var cur_r2: int = EstateSim.current_rent(lm, state.year)
-		var cur_b2: int = EstateSim.current_buy_price(lm, state.year)
+		var cur_b2: int = EstateSim.effective_buy_price(lm, state.year, state.month)
 		if is_vac2 and (not is_in or is_land_only):
 			var cur_bc2: int = EstateSim.current_build_cost(lm, state.year)
 			vb.add_child(UiWidgets.make_label("可建 %d 层 · 拍地 %s + 建安 %s = %s" % [

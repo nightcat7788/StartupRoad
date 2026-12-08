@@ -431,3 +431,18 @@ func _test_map_ad_campaigns(city: CityMapView) -> void:
 	var sm_r2: Dictionary = RivalrySim.host_industry_summit(st_sm)
 	_assert(not bool(sm_r2["ok"]), "Industry Summit: 12-month cooldown blocks immediate repeat")
 	_assert(_data.era_events.size() >= 46 and _data.catalog_products.size() >= 157 and _data.talents.size() >= 81, "Expanded Content: 46+ era events, 157+ products, 81+ talents loaded")
+
+	# Price realism & Macro Economy Cycle regressions
+	var max_raw_sal: int = 0
+	for td_s in _data.talents:
+		max_raw_sal = maxi(max_raw_sal, int(td_s.get("monthly_salary", 0)))
+	_assert(max_raw_sal <= 1200, "Price Audit: all 81 talents use 1984 base salary scale <= 1200 (got %d)" % max_raw_sal)
+	var sw_cpi_26: float = EstateSim.era_product_price_mult(2026, 0, "software")
+	var ai_cpi_20: float = EstateSim.era_product_price_mult(2020, 432, "software")
+	_assert(sw_cpi_26 >= 1.8 and sw_cpi_26 <= 2.25 and is_equal_approx(ai_cpi_20, 1.0), "Price Audit: tech CPI lifts 1984 software gently (%.2fx) while 2020 AI starts at 1.0x" % sw_cpi_26)
+	var cyc_win: Dictionary = EstateSim.macro_cycle_info(2008, 6)
+	var cyc_boom: Dictionary = EstateSim.macro_cycle_info(2024, 6)
+	_assert(String(cyc_win["code"]) == "winter" and float(cyc_win["property_mult"]) < 0.90, "Macro Cycle: 2008 winter offers counter-cyclical property discount")
+	_assert(String(cyc_boom["code"]) == "boom" and float(cyc_boom["demand_mult"]) > 1.08, "Macro Cycle: 2024 boom boosts consumer demand")
+	var lm14: Dictionary = _data.landmarks_by_id[14]
+	_assert(EstateSim.effective_buy_price(lm14, 2008, 6) < EstateSim.current_buy_price(lm14, 2008), "Macro Cycle: effective_buy_price applies 2008 winter bargain discount")

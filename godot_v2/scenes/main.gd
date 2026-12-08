@@ -2577,9 +2577,25 @@ func _sync_all_views() -> void:
 			s_bg = Color(0.52, 0.25, 0.16, 0.72)
 			s_bd = Color(0.88, 0.54, 0.38, 0.60)
 			s_fg = Color("#FFD4BC")
-		_lbl_season_badge.text = s_txt
+		var cyc_hud: Dictionary = EstateSim.macro_cycle_info(state.year, state.month)
+		var cyc_code: String = String(cyc_hud.get("code", "steady"))
+		var cyc_short: String = String(cyc_hud.get("short", "稳健"))
+		_lbl_season_badge.text = ("%s·%s" % [s_txt, cyc_short]) if cyc_code != "steady" else s_txt
+		if cyc_code == "winter":
+			s_bg = Color(0.16, 0.28, 0.44, 0.80)
+			s_bd = Color(0.55, 0.78, 0.96, 0.72)
+			s_fg = Color("#CFEAFF")
+		elif cyc_code == "boom":
+			s_bg = Color(0.54, 0.24, 0.14, 0.80)
+			s_bd = Color(0.96, 0.76, 0.38, 0.78)
+			s_fg = Color("#FFE8A6")
 		_lbl_season_badge.add_theme_color_override("font_color", s_fg)
-		_season_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(s_bg, s_bd, 3, 1, 4, 0))
+		_season_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(s_bg, s_bd, 3, 1, 5, 0))
+		_season_pill.tooltip_text = "%d年宏观景气【%s】· %s\n中关村物价指数：薪酬 %.1f× · 商业CPI %.1f× · 地价 %.1f× · 写字楼租金 %.1f×" % [
+			state.year, String(cyc_hud["label"]), String(cyc_hud["hint"]),
+			EstateSim.era_wage_mult(state.year), EstateSim.era_ops_mult(state.year),
+			EstateSim.era_land_mult(state.year), EstateSim.era_rent_mult(state.year),
+		]
 	if _year_prog_bar != null:
 		_year_prog_bar.value = float(clampi(state.month, 1, 12))
 	_animate_cash_display(state.cash)

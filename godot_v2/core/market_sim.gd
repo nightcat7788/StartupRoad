@@ -118,10 +118,12 @@ static func _clean_batch_qty(raw: float, min_q: int = 10) -> int:
 static func effective_sign_fee(state: GameState, p: Dictionary) -> int:
 	var raw_sf: int = int(p.get("sign_fee", 5000))
 	var yr: int = state.year if state != null else 1984
+	var mo: int = state.month if state != null else 6
 	var era_m: float = maxf(1.0, EstateSim.era_ops_mult(yr) * 0.65)
+	var cyc_sign_m: float = float(EstateSim.macro_cycle_info(yr, mo).get("sign_mult", 1.0))
 	var perk: Dictionary = EstateSim.protagonist_perk_info(state.protagonist_id) if state != null else {}
 	var sign_disc: float = float(perk.get("agency_sign_disc", 0.0))
-	var raw_v: float = float(raw_sf) * era_m * (1.0 - sign_disc)
+	var raw_v: float = float(raw_sf) * era_m * cyc_sign_m * (1.0 - sign_disc)
 	var step: float = 5000.0 if raw_v >= 100000.0 else (1000.0 if raw_v >= 20000.0 else 500.0)
 	return maxi(500, int(round(raw_v / step)) * int(step))
 
@@ -837,14 +839,16 @@ static func execute_bulk_restock(state: GameState) -> Dictionary:
 
 
 static func optimize_all_prices(state: GameState) -> Dictionary:
-	# 给批量上架提供定价起点，不求解单品的最大毛利。
+	# 结合当期宏观景气周期给批量上架提供建议定价（景气期吃溢价，寒冬期保走量回笼现金）
+	var cyc: Dictionary = EstateSim.macro_cycle_info(state.year, state.month)
+	var bias: float = float(cyc.get("price_bias", 1.0))
 	var changed: int = 0
 	for op in state.own_products:
 		if int(op.get("flash_sale_months", 0)) > 0:
 			continue
 		var fair_o: int = maxi(280, int(op.get("base_price", op.get("sell_price", 800))))
 		var unit_c: int = int(op.get("unit_cost", 150))
-		var target_o: int = clampi(int(round(float(fair_o) * 1.04 / 10.0)) * 10, unit_c + 40, fair_o * 3)
+		var target_o: int = clampi(int(round(float(fair_o) * 1.04 * bias / 10.0)) * 10, unit_c + 40, fair_o * 3)
 		var cur_o: int = int(op.get("sell_price", fair_o))
 		if abs(target_o - cur_o) >= maxi(10, int(round(float(fair_o) * 0.03))):
 			op["sell_price"] = target_o
@@ -855,14 +859,14 @@ static func optimize_all_prices(state: GameState) -> Dictionary:
 		var cost_a: int = int(ag.get("cost_price", 500))
 		var fair_a: int = maxi(cost_a + 40, int(ag.get("retail_price", int(round(float(cost_a) * 1.5)))))
 		var max_a: int = int(ag.get("max_price", fair_a * 2))
-		var target_a: int = clampi(int(round(float(fair_a) * 1.03 / 10.0)) * 10, cost_a + 20, max_a)
+		var target_a: int = clampi(int(round(float(fair_a) * 1.03 * bias / 10.0)) * 10, cost_a + 20, max_a)
 		var cur_a: int = int(ag.get("sell_price", fair_a))
 		if abs(target_a - cur_a) >= maxi(10, int(round(float(fair_a) * 0.03))):
 			ag["sell_price"] = target_a
 			changed += 1
 	if changed <= 0:
 		return {"ok": false, "msg": "没有需要校准建议价的常规在售商品。"}
-	return {"ok": true, "msg": "已为 %d 款在售商品应用建议价，仍可逐款手动调整。" % changed, "changed": changed}
+	return {"ok": true, "msg": "已按「%s」行情为 %d 款在售商品应用建议价，仍可逐款手动微调。" % [String(cyc.get("label", "稳健扩张")), changed], "changed": changed}
 
 
 static func fulfill_all_ready_orders(state: GameState) -> Dictionary:
@@ -1592,7 +1596,8 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 	var ag_plans: Array = []
 	var own_plans: Array = []
 	var total_store_load: int = 0
-	var season_mult: float = float(seasonal_demand_info(state.month).get("mult", 1.0))
+	var macro_demand_m: float = float(EstateSim.macro_cycle_info(state.year, state.month).get("demand_mult", 1.0))
+	var season_mult: float = float(seasonal_demand_info(state.month).get("mult", 1.0)) * macro_demand_m
 	var eco_mult: float = 1.0 + float(ecosystem_synergy_info(state).get("bonus", 0.0))
 	var suite_cat_map: Dictionary = OperationsSim.active_product_suites(state).get("cat_bonus_map", {}) as Dictionary
 	var mkt_era_scale: float = EstateSim.era_market_scale(state.year)
