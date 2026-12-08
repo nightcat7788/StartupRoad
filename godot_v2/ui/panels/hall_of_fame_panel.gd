@@ -243,7 +243,7 @@ static func _render_leaderboard_tab(body: VBoxContainer, hof_runs: Array) -> voi
 
 
 static func render_credits(body: VBoxContainer) -> void:
-	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "2.6.1"))
+	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "2.7.0"))
 
 	# 1. 品牌与版本主卡片（深海蓝金行政质感 + 官方图形徽标与横版字标）
 	var hero: PanelContainer = PanelContainer.new()

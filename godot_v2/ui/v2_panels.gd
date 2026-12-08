@@ -925,7 +925,7 @@ static func render_settings(
 	)
 
 	# 3. 存档与提醒（右栏下部）
-	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "2.6.1"))
+	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "2.7.0"))
 	var save_v: VBoxContainer = _make_setting_card(col_right, "存档与提醒", "v%s · %s" % [ver_s, PlatformBridge.get_platform_summary()])
 
 	var sv_ctrl: HBoxContainer = _add_setting_row(save_v, "手动存读档与目录", "3 槽位手动存读（F5 快存）+ 双备份", false)
