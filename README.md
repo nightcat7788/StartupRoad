@@ -78,3 +78,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\run_all_tests.ps1
 # OpenGL 3.3 全场景实机截屏与 5 分辨率布局越界探针（可通过环境变量 ZGC_SHOT_DIR 指定输出目录）
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --rendering-driver opengl3 --resolution 1366x768 --path godot_v2 -s res://tests/render_probe.gd
 ```
+
+渲染探针需要真实 OpenGL3 上下文（headless 无渲染目标，截图全黑），所以单独一条命令并自动校验
+`perf-baseline.json` 的三项预算（标签绘制数 / 总部静态层重绘请求 / 布局越界）与 `[PASS]`、`[PERF_GATE_OK]`、
+`[LAYOUT_OK]` 三个哨兵；`-ShotDir` 可指定截图输出目录：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\run_render_probe.ps1
+```
+
+友商抢楼的 43 年 long-run 平衡探针（3 条路线 × 516 月，验证「始终为玩家保留至少 3 座可租写字楼」
+契约；属设计验证工具，不计入 CI 断言基线）：
+
+```powershell
+.\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/rival_site_balance_probe.gd
+```
