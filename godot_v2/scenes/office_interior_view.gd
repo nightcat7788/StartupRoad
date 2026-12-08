@@ -189,7 +189,7 @@ const TIER_LAYOUTS: Dictionary = {
 			"sales": {"rect": Rect2(0.50, 0.10, 0.45, 0.41), "pin": Vector2(0.62, 0.245)},
 			"mgmt": {"rect": Rect2(0.03, 0.51, 0.38, 0.43), "pin": Vector2(0.14, 0.50)},
 			"boss": {"rect": Rect2(0.41, 0.51, 0.31, 0.43), "pin": Vector2(0.56, 0.56)},
-			"city_table": {"rect": Rect2(0.72, 0.51, 0.26, 0.45), "pin": Vector2(0.86, 0.505)},
+			"city_table": {"rect": Rect2(0.72, 0.51, 0.26, 0.45), "pin": Vector2(0.86, 0.488)},
 		},
 		"empty_spots": {"lab": Vector2(0.380, 0.395), "sales": Vector2(0.775, 0.505), "mgmt": Vector2(0.295, 0.655)},
 		"lab_slots": [Vector2(0.358, 0.460), Vector2(0.405, 0.495), Vector2(0.386, 0.345), Vector2(0.342, 0.305)],

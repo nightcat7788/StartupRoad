@@ -1469,7 +1469,7 @@ void sky() {
 	add_child(_fill_light)
 
 	camera = Camera3D.new()
-	camera.fov = 31.0
+	camera.fov = 32.5
 	camera.near = 1.5
 	camera.far = 2100.0
 	camera.current = true

@@ -1121,7 +1121,7 @@ func _render_landmark_drawer(lm_id: int) -> void:
 		var cur_lv: int = int(site["level"])
 		var up_cost: int = EstateSim.current_upgrade_cost(state, cur_lv)
 		var b_up: Button = Button.new()
-		var up_slot_hint: String = "柜位+2 · " if site_role == "store" else ("柜位+1 · " if site_role == "hq" else "")
+		var up_slot_hint: String = "柜位+2 · " if site_role == "store" else ("柜位+1 · " if site_role == "hq" else ("研发+12%% · " if site_role == "lab" else ("产能+260 · " if site_role == "factory" else "")))
 		b_up.text = "已达最高等级 Lv.5" if cur_lv >= 5 else "扩建升级至 Lv.%d（%s费用 %s）" % [cur_lv + 1, up_slot_hint, ThemeFactory.fmt_money(up_cost)]
 		b_up.custom_minimum_size = Vector2(0, 44)
 		b_up.disabled = cur_lv >= 5
@@ -1135,7 +1135,10 @@ func _render_landmark_drawer(lm_id: int) -> void:
 			var buyout_slots: int = (3 if cur_lv < 2 else 1) if site_role == "store" else (1 if (site_role == "hq" and cur_lv < 2) else 0)
 			var buyout_slot_hint: String = " · 柜位+%d" % buyout_slots if buyout_slots > 0 else ""
 			var b_buy2: Button = Button.new()
-			b_buy2.text = "买断整栋产权（%s · 声望 +8%s）" % [ThemeFactory.fmt_compact_money(cur_b), buyout_slot_hint]
+			if not rv_site.is_empty():
+				b_buy2.text = "买断产权并清空【%s】（%s · 声望 +11%s）" % [String(rv_site.get("rival_name", "友商")).left(6), ThemeFactory.fmt_compact_money(cur_b), buyout_slot_hint]
+			else:
+				b_buy2.text = "买断整栋产权（%s · 声望 +8%s）" % [ThemeFactory.fmt_compact_money(cur_b), buyout_slot_hint]
 			b_buy2.custom_minimum_size = Vector2(0, 40)
 			ThemeFactory.style_accent_button(b_buy2, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
 			UiWidgets.apply_affordability(b_buy2, state.cash, cur_b)

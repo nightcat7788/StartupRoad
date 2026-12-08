@@ -380,10 +380,30 @@ static func build_app_theme() -> Theme:
 	th.set_stylebox("background", "ProgressBar", make_box(Color("#E3DDD0"), Color("#D2CBB9"), 3, 1, 0, 0))
 	th.set_stylebox("fill", "ProgressBar", make_box(COL_PRIMARY, Color(0, 0, 0, 0), 3, 0, 0, 0))
 
-	th.set_stylebox("slider", "HSlider", make_box(Color("#D9D2C4"), Color(0, 0, 0, 0), 3, 0, 0, 2))
-	th.set_stylebox("grabber_area", "HSlider", make_box(COL_PRIMARY, Color(0, 0, 0, 0), 3, 0, 0, 2))
-	th.set_stylebox("grabber_area_highlight", "HSlider", make_box(COL_PRIMARY_HOVER, Color(0, 0, 0, 0), 3, 0, 0, 2))
+	th.set_stylebox("slider", "HSlider", make_box(Color("#D9D2C4"), Color(0, 0, 0, 0), 3, 0, 0, 3))
+	th.set_stylebox("grabber_area", "HSlider", make_box(COL_PRIMARY, Color(0, 0, 0, 0), 3, 0, 0, 3))
+	th.set_stylebox("grabber_area_highlight", "HSlider", make_box(COL_PRIMARY_HOVER, Color(0, 0, 0, 0), 3, 0, 0, 3))
+	th.set_icon("grabber", "HSlider", _make_slider_grabber(COL_PRIMARY, Color("#FFFDF8")))
+	th.set_icon("grabber_highlight", "HSlider", _make_slider_grabber(COL_GOLD_DARK, Color("#FFFDF8")))
+	th.set_icon("grabber_disabled", "HSlider", _make_slider_grabber(COL_BORDER, Color("#F5F1E8")))
 	return th
+
+
+static func _make_slider_grabber(fill: Color, ring: Color) -> ImageTexture:
+	var sz: int = 16
+	var img: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	var c: float = float(sz - 1) * 0.5
+	for y in range(sz):
+		for x in range(sz):
+			var d: float = Vector2(float(x) - c, float(y) - c).length()
+			if d <= 5.2:
+				img.set_pixel(x, y, fill)
+			elif d <= 6.8:
+				img.set_pixel(x, y, ring)
+			elif d <= 7.6:
+				var a: float = clampf((7.6 - d) / 0.8, 0.0, 1.0)
+				img.set_pixel(x, y, Color(fill.r, fill.g, fill.b, a * 0.55))
+	return ImageTexture.create_from_image(img)
 
 
 static func make_box(
