@@ -157,14 +157,14 @@ const TIER_LAYOUTS: Dictionary = {
 			"boss": {"rect": Rect2(0.37, 0.48, 0.30, 0.46), "pin": Vector2(0.50, 0.51)},
 			"city_table": {"rect": Rect2(0.67, 0.48, 0.29, 0.46), "pin": Vector2(0.80, 0.51)},
 		},
-		"empty_spots": {"lab": Vector2(0.34, 0.36), "sales": Vector2(0.89, 0.45), "mgmt": Vector2(0.25, 0.72)},
-		"lab_slots": [Vector2(0.245, 0.415), Vector2(0.32, 0.37), Vector2(0.17, 0.47), Vector2(0.41, 0.42)],
-		"sales_slots": [Vector2(0.59, 0.44), Vector2(0.765, 0.425), Vector2(0.55, 0.47)],
-		"guest_slots": [Vector2(0.69, 0.46), Vector2(0.825, 0.415)],
-		"mgmt_slots": [Vector2(0.205, 0.725), Vector2(0.28, 0.72), Vector2(0.22, 0.67)],
-		"admin_pos": Vector2(0.34, 0.74),
-		"boss_pos": Vector2(0.45, 0.80),
-		"advisor_pos": Vector2(0.71, 0.80),
+		"empty_spots": {"lab": Vector2(0.320, 0.335), "sales": Vector2(0.735, 0.450), "mgmt": Vector2(0.315, 0.815)},
+		"lab_slots": [Vector2(0.285, 0.360), Vector2(0.340, 0.320), Vector2(0.220, 0.415), Vector2(0.165, 0.455)],
+		"sales_slots": [Vector2(0.575, 0.445), Vector2(0.755, 0.435), Vector2(0.802, 0.412)],
+		"guest_slots": [Vector2(0.660, 0.515), Vector2(0.708, 0.475)],
+		"mgmt_slots": [Vector2(0.342, 0.812), Vector2(0.302, 0.768), Vector2(0.230, 0.732)],
+		"admin_pos": Vector2(0.415, 0.805),
+		"boss_pos": Vector2(0.475, 0.855),
+		"advisor_pos": Vector2(0.710, 0.815),
 	},
 	2: {
 		"char_scale": 0.152,
@@ -173,16 +173,16 @@ const TIER_LAYOUTS: Dictionary = {
 			"sales": {"rect": Rect2(0.50, 0.10, 0.45, 0.41), "pin": Vector2(0.62, 0.245)},
 			"mgmt": {"rect": Rect2(0.03, 0.51, 0.38, 0.43), "pin": Vector2(0.14, 0.50)},
 			"boss": {"rect": Rect2(0.41, 0.51, 0.31, 0.43), "pin": Vector2(0.56, 0.56)},
-			"city_table": {"rect": Rect2(0.72, 0.51, 0.26, 0.45), "pin": Vector2(0.84, 0.52)},
+			"city_table": {"rect": Rect2(0.72, 0.51, 0.26, 0.45), "pin": Vector2(0.86, 0.505)},
 		},
-		"empty_spots": {"lab": Vector2(0.29, 0.41), "sales": Vector2(0.86, 0.46), "mgmt": Vector2(0.27, 0.68)},
-		"lab_slots": [Vector2(0.39, 0.39), Vector2(0.34, 0.48), Vector2(0.41, 0.34), Vector2(0.28, 0.49)],
-		"sales_slots": [Vector2(0.585, 0.475), Vector2(0.78, 0.46), Vector2(0.66, 0.44)],
-		"guest_slots": [Vector2(0.63, 0.48), Vector2(0.74, 0.50)],
-		"mgmt_slots": [Vector2(0.215, 0.705), Vector2(0.365, 0.635), Vector2(0.28, 0.71)],
-		"admin_pos": Vector2(0.425, 0.575),
-		"boss_pos": Vector2(0.48, 0.81),
-		"advisor_pos": Vector2(0.785, 0.70),
+		"empty_spots": {"lab": Vector2(0.380, 0.395), "sales": Vector2(0.775, 0.505), "mgmt": Vector2(0.295, 0.655)},
+		"lab_slots": [Vector2(0.358, 0.460), Vector2(0.405, 0.495), Vector2(0.386, 0.345), Vector2(0.342, 0.305)],
+		"sales_slots": [Vector2(0.615, 0.505), Vector2(0.795, 0.455), Vector2(0.745, 0.405)],
+		"guest_slots": [Vector2(0.702, 0.525), Vector2(0.760, 0.575)],
+		"mgmt_slots": [Vector2(0.230, 0.625), Vector2(0.365, 0.650), Vector2(0.295, 0.645)],
+		"admin_pos": Vector2(0.495, 0.460),
+		"boss_pos": Vector2(0.465, 0.845),
+		"advisor_pos": Vector2(0.835, 0.678),
 	},
 	3: {
 		"char_scale": 0.132,
@@ -193,14 +193,14 @@ const TIER_LAYOUTS: Dictionary = {
 			"boss": {"rect": Rect2(0.39, 0.47, 0.29, 0.47), "pin": Vector2(0.49, 0.50)},
 			"city_table": {"rect": Rect2(0.68, 0.47, 0.29, 0.48), "pin": Vector2(0.81, 0.50)},
 		},
-		"empty_spots": {"lab": Vector2(0.20, 0.35), "sales": Vector2(0.88, 0.40), "mgmt": Vector2(0.27, 0.65)},
-		"lab_slots": [Vector2(0.38, 0.345), Vector2(0.31, 0.395), Vector2(0.35, 0.37), Vector2(0.41, 0.38)],
-		"sales_slots": [Vector2(0.695, 0.325), Vector2(0.805, 0.405), Vector2(0.66, 0.37)],
-		"guest_slots": [Vector2(0.74, 0.355), Vector2(0.865, 0.40)],
-		"mgmt_slots": [Vector2(0.215, 0.732), Vector2(0.32, 0.655), Vector2(0.26, 0.64)],
-		"admin_pos": Vector2(0.405, 0.555),
-		"boss_pos": Vector2(0.47, 0.79),
-		"advisor_pos": Vector2(0.72, 0.79),
+		"empty_spots": {"lab": Vector2(0.185, 0.375), "sales": Vector2(0.795, 0.430), "mgmt": Vector2(0.170, 0.705)},
+		"lab_slots": [Vector2(0.302, 0.268), Vector2(0.185, 0.395), Vector2(0.348, 0.358), Vector2(0.085, 0.432)],
+		"sales_slots": [Vector2(0.758, 0.375), Vector2(0.870, 0.415), Vector2(0.935, 0.475)],
+		"guest_slots": [Vector2(0.798, 0.435), Vector2(0.700, 0.305)],
+		"mgmt_slots": [Vector2(0.145, 0.700), Vector2(0.335, 0.630), Vector2(0.195, 0.710)],
+		"admin_pos": Vector2(0.432, 0.488),
+		"boss_pos": Vector2(0.480, 0.805),
+		"advisor_pos": Vector2(0.715, 0.790),
 	},
 }
 
@@ -1086,7 +1086,7 @@ func _draw() -> void:
 	var guest_keys: Array = ["char_guest_m", "char_guest_f"]
 	for ci in range(mini(guest_slots.size(), guest_keys.size())):
 		var base_g: Vector2 = _norm_pt(bg_rect, guest_slots[ci])
-		var g_pat: Dictionary = _sample_patrol_state(_anim_t + float(ci) * 5.3, 15.0 + float(ci) * 2.4, 0.42, Vector2(18.0, 5.0))
+		var g_pat: Dictionary = _sample_patrol_state(_anim_t + float(ci) * 5.3, 15.0 + float(ci) * 2.4, 0.42, Vector2(12.0, 3.0))
 		var gpos: Vector2 = base_g + (g_pat["offset"] as Vector2)
 		var gspd: float = float(g_pat["speed"])
 		actors.append({
@@ -1106,7 +1106,7 @@ func _draw() -> void:
 
 	var mgmt_slots: Array = layout["mgmt_slots"]
 	for i in range(mini(mgmt_slots.size(), mgmt_staff.size())):
-		var m_pat: Dictionary = _sample_patrol_state(_anim_t + float(i) * 4.8, 16.5 + float(i) * 2.0, 0.48, Vector2(16.0, 2.5))
+		var m_pat: Dictionary = _sample_patrol_state(_anim_t + float(i) * 4.8, 16.5 + float(i) * 2.0, 0.48, Vector2(10.0, 2.0))
 		var mp: Vector2 = _norm_pt(bg_rect, mgmt_slots[i]) + (m_pat["offset"] as Vector2)
 		var mspd: float = float(m_pat["speed"])
 		actors.append({
@@ -1122,7 +1122,7 @@ func _draw() -> void:
 		})
 
 	# 行政前台（在协作区门口自然漫步并从容停驻，避免原地抽搐折返）
-	var a_pat: Dictionary = _sample_patrol_state(_anim_t + 2.1, 17.5, 0.50, Vector2(14.0, 2.0))
+	var a_pat: Dictionary = _sample_patrol_state(_anim_t + 2.1, 17.5, 0.50, Vector2(12.0, 2.0))
 	var admin_p: Vector2 = _norm_pt(bg_rect, layout["admin_pos"]) + (a_pat["offset"] as Vector2)
 	var admin_spd: float = float(a_pat["speed"])
 	actors.append({
