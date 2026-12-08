@@ -477,8 +477,12 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.company_ad_tier = clampi(int(d.get("company_ad_tier", 0)), 0, 3)
 	st.company_ad_slogan = String(d.get("company_ad_slogan", "")).strip_edges().left(16)
 	st.month_cash_open = int(d.get("month_cash_open", st.cash))
+	var ml_merged: Dictionary = new_month_ledger()
 	var ml_raw: Variant = d.get("month_ledger", {})
-	st.month_ledger = (ml_raw as Dictionary).duplicate(true) if (ml_raw is Dictionary and not (ml_raw as Dictionary).is_empty()) else new_month_ledger()
+	if ml_raw is Dictionary:
+		for k in (ml_raw as Dictionary).keys():
+			ml_merged[String(k)] = int((ml_raw as Dictionary)[k])
+	st.month_ledger = ml_merged
 	st.distributors = _dup_arr(d, "distributors")
 	st.distributor_policy = clampi(int(d.get("distributor_policy", 0)), 0, 2)
 	st.vendor_sales_history = _dup_dict(d, "vendor_sales_history")

@@ -476,7 +476,8 @@ func _draw_3d_map_labels_overlay() -> void:
 					if is_land_a:
 						sub_txt = "自有净地免租 · 点击开工自建大楼"
 					else:
-						sub_txt = "%s · %dF · Lv.%d" % ["自有免租" if String(a.get("mode", "")) == "owned" else "租用中", fl_i, int(a.get("level", 1))]
+						var co_s: String = " · 与%s合租" % String(a.get("rival_name", "友商")).left(4) if is_riv_a else ""
+						sub_txt = "%s · %dF · Lv.%d%s" % ["自有免租" if String(a.get("mode", "")) == "owned" else "租用中", fl_i, int(a.get("level", 1)), co_s]
 			elif is_riv_a:
 				if not is_hl:
 					style = _hd_pill_rival
@@ -487,7 +488,7 @@ func _draw_3d_map_labels_overlay() -> void:
 				tag_col = Color("#FFB8AA")
 				tag_bg = Color(0.82, 0.30, 0.24, 0.32)
 				if is_closeup or is_hl:
-					sub_txt = "友商驻扎 · %dF" % fl_i
+					sub_txt = "友商驻扎 · %dF · 余层可租" % fl_i
 			elif is_vac_a:
 				if not is_hl:
 					style = _hd_pill_vacant
@@ -1034,7 +1035,10 @@ func _gui_input(event: InputEvent) -> void:
 			if _maquette != null:
 				_maquette.set_hovered_landmark(_hovered_landmark_id)
 			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if (is_ad_hit or _hovered_landmark_id >= 0) else Control.CURSOR_ARROW
-			_update_hover_tip(_hovered_landmark_id, mm.position)
+			if is_ad_hit:
+				_update_ad_hover_tip(mm.position)
+			else:
+				_update_hover_tip(_hovered_landmark_id, mm.position)
 			if prev != _hovered_landmark_id:
 				_mark_labels_dirty()
 				landmark_hovered.emit(_hovered_landmark_id)
@@ -1071,11 +1075,14 @@ func _update_hover_tip(lid: int, pos: Vector2) -> void:
 			else:
 				var st_c: int = int(round(float(site.get("store_capacity", 60)) * cap_sc))
 				_hover_tip_meta.text = "%dF · 容纳 %d 人 · 货架吞吐 %d" % [fl, staff_c, st_c]
-			_hover_tip_sub.text = "%s 驻扎中 · 点击管理扩建或升级" % state.company_name
+			if not rv.is_empty():
+				_hover_tip_sub.text = "%s 与【%s】同楼合租 · 点击扩建或买断清场" % [state.company_name, String(rv.get("rival_name", "友商"))]
+			else:
+				_hover_tip_sub.text = "%s 驻扎中 · 点击管理扩建或升级" % state.company_name
 	elif not rv.is_empty():
-		_hover_tip_badge_lbl.text = "友商驻扎"
-		_hover_tip_meta.text = "%dF · 估值 %s · 竞争对手总部" % [fl, ThemeFactory.fmt_compact_money(buy_v)]
-		_hover_tip_sub.text = "【%s】正在此经营 · 点击查看格局或入驻" % String(rv.get("rival_name", "友商"))
+		_hover_tip_badge_lbl.text = "同楼可租"
+		_hover_tip_meta.text = "%dF · 余层月租 %s · 买断 %s" % [fl, ThemeFactory.fmt_money(rent_v), ThemeFactory.fmt_compact_money(buy_v)]
+		_hover_tip_sub.text = "【%s】驻扎中 · 点击租入余层或买断清场" % String(rv.get("rival_name", "友商"))
 	elif bool(lm.get("is_vacant_plot", false)):
 		_hover_tip_badge_lbl.text = "待拍空地"
 		_hover_tip_meta.text = "拍地底价 %s · 可自建总部/卖场/工厂" % ThemeFactory.fmt_compact_money(buy_v)
@@ -1084,6 +1091,27 @@ func _update_hover_tip(lid: int, pos: Vector2) -> void:
 		_hover_tip_badge_lbl.text = "开放招商"
 		_hover_tip_meta.text = "%dF · 月租 %s · 买断 %s" % [fl, ThemeFactory.fmt_money(rent_v), ThemeFactory.fmt_compact_money(buy_v)]
 		_hover_tip_sub.text = "%s · 左键点击查看入驻方案" % String(lm.get("zone_label", "商办地标"))
+	_hover_tip.visible = true
+	var px: float = clampf(pos.x + 18.0, 14.0, maxf(14.0, size.x - 270.0))
+	var py: float = clampf(pos.y - 16.0, 74.0, maxf(74.0, size.y - 110.0))
+	_hover_tip.position = Vector2(px, py)
+
+
+func _update_ad_hover_tip(pos: Vector2) -> void:
+	if _hover_tip == null or state == null:
+		return
+	var ad_s: Dictionary = MarketSim.active_ad_summary(state)
+	var slogan: String = String(ad_s.get("company_ad_slogan", "")).strip_edges()
+	var ad_txt: String = _maquette.get_airship_ad_text() if _maquette != null else ""
+	if ad_txt.is_empty():
+		ad_txt = slogan if not slogan.is_empty() else state.company_name
+	var tier_nm: String = String(ad_s.get("company_ad_name", "城市广宣"))
+	var sales_pct: int = int(ad_s.get("company_ad_sales_pct", 0))
+	var cost_m: int = int(ad_s.get("company_ad_cost", 0)) + int(ad_s.get("monthly_cost", 0))
+	_hover_tip_title.text = ad_txt
+	_hover_tip_badge_lbl.text = "飞艇广宣" if bool(ad_s.get("has_airship", false)) else "全城大牌"
+	_hover_tip_meta.text = "%s · 全线销量 +%d%% · 月费 %s" % [tier_nm, sales_pct, ThemeFactory.fmt_compact_money(cost_m)]
+	_hover_tip_sub.text = "左键点击管理品牌飞艇档位或自定义空中标语"
 	_hover_tip.visible = true
 	var px: float = clampf(pos.x + 18.0, 14.0, maxf(14.0, size.x - 270.0))
 	var py: float = clampf(pos.y - 16.0, 74.0, maxf(74.0, size.y - 110.0))

@@ -1416,14 +1416,15 @@ func _render_estate_overview() -> void:
 		var nl: Label = UiWidgets.make_label(String(lm["name"]), 15, ThemeFactory.COL_TEXT, true)
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top.add_child(nl)
+		var rv_ov: Dictionary = RivalAiSim.get_rival_site(state, lm_id)
 		if is_land_only:
 			top.add_child(UiWidgets.make_badge("我方囤地 · 待建", ThemeFactory.COL_AMBER_HOVER, Color.WHITE))
 		elif is_in:
-			top.add_child(UiWidgets.make_badge("Lv.%d · %s" % [int(owned["level"]), "自建产权" if is_vac2 else "已入驻"], ThemeFactory.COL_GREEN, Color.WHITE))
+			var in_tag: String = "自建产权" if is_vac2 else ("同楼合租" if not rv_ov.is_empty() else "已入驻")
+			top.add_child(UiWidgets.make_badge("Lv.%d · %s" % [int(owned["level"]), in_tag], ThemeFactory.COL_GREEN, Color.WHITE))
 		elif is_vac2:
 			top.add_child(UiWidgets.make_badge("待拍空地 · %s" % String(lm.get("zone_label", "储备地")), ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
 		else:
-			var rv_ov: Dictionary = RivalAiSim.get_rival_site(state, lm_id)
 			var rent_tag: String = "同楼可租 · %d层" % int(lm["floors"]) if not rv_ov.is_empty() else "空置可租 · %d层" % int(lm["floors"])
 			top.add_child(UiWidgets.make_badge(rent_tag, ThemeFactory.COL_AMBER_SOFT if not rv_ov.is_empty() else ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_AMBER_HOVER if not rv_ov.is_empty() else ThemeFactory.COL_PRIMARY))
 

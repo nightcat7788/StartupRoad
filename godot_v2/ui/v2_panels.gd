@@ -2230,7 +2230,9 @@ static func render_product_launch(
 	var title_l: Label = UiWidgets.make_label("【%s】" % p_name, 20, ThemeFactory.COL_TEXT, true)
 	title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tv.add_child(title_l)
-	var sub_l: Label = UiWidgets.make_label("%s · 已自动铺货至中关村卖场开启零售，可直接定价、补货或举办新品发布会引爆热度。" % tier_label, 12, ThemeFactory.COL_TEXT_SUB)
+	var is_hw_launch: bool = String(prod.get("kind", "software")) == "hardware"
+	var sub_txt_pl: String = "%s · 首批试产已铺货至中关村卖场，后续扩产可前往【制造中心】委托外部代工或自建产线。" % tier_label if is_hw_launch else "%s · 已自动铺货至中关村卖场开启零售，可直接定价、补货或举办新品发布会引爆热度。" % tier_label
+	var sub_l: Label = UiWidgets.make_label(sub_txt_pl, 12, ThemeFactory.COL_TEXT_SUB)
 	sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tv.add_child(sub_l)
 
@@ -2349,6 +2351,14 @@ static func render_product_launch(
 	ThemeFactory.style_ghost_button(b_mkt, ThemeFactory.COL_PRIMARY, 9)
 	b_mkt.pressed.connect(func() -> void: on_open_panel.call("market", 0))
 	act_flow.add_child(b_mkt)
+
+	if is_hw_launch:
+		var b_fac: Button = Button.new()
+		b_fac.text = "前往制造中心代工/扩产 →"
+		b_fac.custom_minimum_size = Vector2(180, 36)
+		ThemeFactory.style_ghost_button(b_fac, ThemeFactory.COL_AMBER_HOVER, 9)
+		b_fac.pressed.connect(func() -> void: on_open_panel.call("factory", -1))
+		act_flow.add_child(b_fac)
 
 	if bug_risk >= 18:
 		var b_patch: Button = Button.new()

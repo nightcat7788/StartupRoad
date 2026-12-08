@@ -229,6 +229,18 @@ func _init() -> void:
 	var ex_res: Array = MarketSim.auto_restock_exceptions(st_ex, data)
 	_assert(ex_res.size() == 1 and String((ex_res[0] as Dictionary)["kind"]) == "expiring_overstock", "P2-1 Exceptions: detects expiring overstock cleanly")
 
+	# 3f. P2 读档 month_ledger 缺桶迁移（保留旧桶数值并补齐全部模板键）
+	var partial_d: Dictionary = st_ex.to_dict()
+	partial_d["month_ledger"] = {"sales_revenue": 12345}
+	var st_mig: GameState = GameState.from_dict(partial_d)
+	var tmpl_keys: Array = GameState.new_month_ledger().keys()
+	var all_ledger_keys: bool = int(st_mig.month_ledger.get("sales_revenue", 0)) == 12345
+	for lk in tmpl_keys:
+		if not st_mig.month_ledger.has(lk) or not (st_mig.month_ledger[lk] is int):
+			all_ledger_keys = false
+			break
+	_assert(all_ledger_keys, "P2 Ledger Migration: partial month_ledger save fills missing template keys as int")
+
 	# 4. Retired agency restock blocked
 	var avail0: Array = MarketSim.available_catalog(st_aud, data)
 	var pid0: int = int(avail0[0]["pid"]) if not avail0.is_empty() else 0
