@@ -44,9 +44,20 @@ var _car_headlight_pool_mat: StandardMaterial3D = null
 var _fountain_jet_mat: StandardMaterial3D = null
 
 var _buildings_root: Node3D = null
+var _batch_root: Node3D = null
 var _vehicles_root: Node3D = null
 var _peds_root: Node3D = null
 var _fx_root: Node3D = null
+var _veh_body_mm: MultiMesh = null
+var _veh_bus_win_mm: MultiMesh = null
+var _veh_cabin_mm: MultiMesh = null
+var _veh_taxi_sign_mm: MultiMesh = null
+var _veh_wheel_mm: MultiMesh = null
+var _veh_hl_mm: MultiMesh = null
+var _veh_tl_mm: MultiMesh = null
+var _veh_pool_mm: MultiMesh = null
+var _ped_body_mm: MultiMesh = null
+var _ped_head_mm: MultiMesh = null
 var _highlight_ring: MeshInstance3D = null
 var _hover_ring: MeshInstance3D = null
 var _water_mat: ShaderMaterial = null
@@ -123,6 +134,8 @@ var _unit_sphere_mesh: SphereMesh = null
 var _batch: Dictionary = {}
 var _batch_active: bool = false
 var _batch_scope: Node3D = null
+var _batch_target: Node3D = null
+var _batch_ghost: bool = false
 var _ao_shader: Shader = null
 var _sky_shader: Shader = null
 var _water_shader: Shader = null
@@ -179,6 +192,9 @@ func _ready() -> void:
 	_buildings_root = Node3D.new()
 	_buildings_root.name = "BuildingsRoot"
 	add_child(_buildings_root)
+	_batch_root = Node3D.new()
+	_batch_root.name = "BatchRoot"
+	add_child(_batch_root)
 	_vehicles_root = Node3D.new()
 	_vehicles_root.name = "VehiclesRoot"
 	add_child(_vehicles_root)
@@ -1538,7 +1554,7 @@ func _build_static_island_and_canal() -> void:
 	var base: Node3D = Node3D.new()
 	base.name = "IslandBase"
 	add_child(base)
-	_batch_begin(self)
+	_batch_begin(base, base)
 
 	var mat_slab_top: StandardMaterial3D = _mat_concrete
 	var mat_slab_side: StandardMaterial3D = _make_simple_mat(Color("#54524E"), 0.88, 0.04)
@@ -1830,8 +1846,7 @@ void fragment() {
 	var ramp_x: float = 34.0
 	var ramp_z: float = 122.0
 	_tbs(base, Vector3(8.6, 0.4, 20.0), Vector3(ramp_x, 0.16, ramp_z), _mat_asphalt, false)
-	var ramp_slope: MeshInstance3D = _add_trim_box(base, Vector3(7.4, 0.35, 16.0), Vector3(ramp_x, -1.2, ramp_z + 1.0), _mat_asphalt, false)
-	ramp_slope.rotation.x = 0.22
+	_tbs(base, Vector3(7.4, 0.35, 16.0), Vector3(ramp_x, -1.2, ramp_z + 1.0), _mat_asphalt, false, Vector3(0.22, 0.0, 0.0))
 	for rsx in [-1.0, 1.0]:
 		_tbs(base, Vector3(0.65, 1.6, 19.5), Vector3(ramp_x + rsx * 4.2, 0.85, ramp_z), mat_walk, true)
 	_tbs(base, Vector3(9.2, 2.2, 5.0), Vector3(ramp_x, 1.2, ramp_z - 7.5), mat_walk, true)
@@ -1850,10 +1865,8 @@ void fragment() {
 			_sph(base, 0.56, Vector3(lx - 1.05, 7.4, float(rz_l)), _mat_lamp_bulb)
 			_sph(base, 0.56, Vector3(lx + 1.05, 7.4, float(rz_l)), _mat_lamp_bulb)
 			# 双面迎风红旗道旗（参考图标志性节庆街景细节，含运河步道与主干道）
-			var f1: MeshInstance3D = _add_trim_box(base, Vector3(1.38, 2.05, 0.14), Vector3(lx + 0.88, 5.3, float(rz_l)), _mat_red_flag, false)
-			f1.rotation.z = -0.16
-			var f2: MeshInstance3D = _add_trim_box(base, Vector3(1.38, 2.05, 0.14), Vector3(lx - 0.88, 5.3, float(rz_l)), _mat_red_flag, false)
-			f2.rotation.z = 0.16
+			_tbs(base, Vector3(1.38, 2.05, 0.14), Vector3(lx + 0.88, 5.3, float(rz_l)), _mat_red_flag, false, Vector3(0.0, 0.0, -0.16))
+			_tbs(base, Vector3(1.38, 2.05, 0.14), Vector3(lx - 0.88, 5.3, float(rz_l)), _mat_red_flag, false, Vector3(0.0, 0.0, 0.16))
 			pool_pts.append(Vector3(lx, 0.28, float(rz_l)))
 			# 路灯中点错落种植茂密行道树（避开东西横街路口）
 			var tree_z: float = float(rz_l) + 16.0
@@ -2100,6 +2113,12 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 		if is_headless:
 			_detach_meshes_recursive(ch)
 		ch.free()
+	if _batch_root != null:
+		for chb in _batch_root.get_children():
+			_batch_root.remove_child(chb)
+			if is_headless:
+				_detach_meshes_recursive(chb)
+			chb.free()
 	_landmark_boxes.clear()
 	_map_label_anchors.clear()
 
@@ -2119,17 +2138,17 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 		if rv_lid >= 0 and not rnm.is_empty():
 			rival_by_id[rv_lid] = rnm
 
-	_batch_begin(_buildings_root)
+	_batch_begin(_buildings_root, _batch_root)
 	for lot_i in range(LOT_TO_LANDMARK.size()):
 		var lid: int = LOT_TO_LANDMARK[lot_i]
 		var center: Vector3 = _lot_center(lot_i)
 		if lid == -2:
+			_batch_ghost = false
 			_build_civic_plaza_lot(center)
-			_batch_flush(false)
 			continue
 		if lid == -3:
+			_batch_ghost = false
 			_build_campus_playground_lot(center)
-			_batch_flush(false)
 			continue
 		var lm: Dictionary = lm_by_id.get(lid, {})
 		if lm.is_empty():
@@ -2147,6 +2166,7 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 			dimmed = true
 		elif _active_filter == "rival" and rival_name.is_empty():
 			dimmed = true
+		_batch_ghost = dimmed if is_open else (_active_filter != "all")
 
 		var top_y: float = 16.0
 		_current_lot_meta = {
@@ -2179,7 +2199,6 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 		else:
 			top_y = _build_landmark_architecture(center, lm, owned_site, rival_name, lot_i, dimmed)
 		_current_lot_meta = {}
-		_batch_flush(dimmed if is_open else (_active_filter != "all"))
 
 		var aabb: AABB = AABB(
 			Vector3(center.x - LOT_W * 0.48, 0.0, center.z - LOT_D * 0.48),
@@ -2549,8 +2568,7 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 		_add_facade_windows(root_n, 41.0, 10.2, 31.0, Vector3(0.0, 5.82, -8.0), lid * 19 + 9, {"style": "factory", "fins_x": 6, "fins_z": 5, "skip_bottom": 5.6, "skip_top": 0.9, "fl_h": 3.4, "bands": false, "lit_pct": 52})
 		for si in range(-2, 3):
 			var sx_f: float = float(si) * 7.8
-			var slp: MeshInstance3D = _add_trim_box(root_n, Vector3(7.7, 0.52, 31.0), Vector3(sx_f, 12.2, -8.0), _mat_roof_warm, true)
-			slp.rotation.z = 0.28
+			_tbs(root_n, Vector3(7.7, 0.52, 31.0), Vector3(sx_f, 12.2, -8.0), _mat_roof_warm, true, Vector3(0.0, 0.0, 0.28))
 			_tbs(root_n, Vector3(0.38, 2.2, 30.4), Vector3(sx_f + 3.55, 11.95, -8.0), _mat_skylight_glass, false)
 			_cyl(root_n, 0.65, 1.05, Vector3(sx_f - 1.4, 13.1, -14.0), _mat_metal_bright, false)
 			_cyl(root_n, 0.65, 1.05, Vector3(sx_f - 1.4, 13.1, -2.0), _mat_metal_bright, false)
@@ -2884,11 +2902,8 @@ func _build_vacant_reserve_lot(center: Vector3, lot_name: String, lot_i: int, di
 		_tbs(root_n, Vector3(1.15, 16.5, 1.15), Vector3(cr_x, 9.8, cr_z), _mat_safety_yellow, true)
 		_tbs(root_n, Vector3(1.85, 1.45, 1.85), Vector3(cr_x, 17.5, cr_z), _mat_dark_iron, false)
 		_tbs(root_n, Vector3(0.56, 3.2, 0.56), Vector3(cr_x, 20.0, cr_z), _mat_safety_yellow, false)
-		var boom: MeshInstance3D = _add_trim_box(root_n, Vector3(17.5, 0.72, 0.78), Vector3(cr_x + 4.8, 18.4, cr_z + 2.2), _mat_safety_yellow, true)
-		boom.rotation.y = -0.35
-		var cable_stay: MeshInstance3D = _add_trim_box(root_n, Vector3(10.8, 0.12, 0.12), Vector3(cr_x + 4.4, 19.9, cr_z + 1.8), _mat_dark_iron, false)
-		cable_stay.rotation.y = -0.35
-		cable_stay.rotation.z = -0.26
+		_tbs(root_n, Vector3(17.5, 0.72, 0.78), Vector3(cr_x + 4.8, 18.4, cr_z + 2.2), _mat_safety_yellow, true, Vector3(0.0, -0.35, 0.0))
+		_tbs(root_n, Vector3(10.8, 0.12, 0.12), Vector3(cr_x + 4.4, 19.9, cr_z + 1.8), _mat_dark_iron, false, Vector3(0.0, -0.35, -0.26))
 		_tbs(root_n, Vector3(0.14, 7.2, 0.14), Vector3(cr_x + 10.6, 14.8, cr_z + 4.4), _mat_dark_iron, false)
 		_tbs(root_n, Vector3(0.68, 0.85, 0.68), Vector3(cr_x + 10.6, 11.1, cr_z + 4.4), _mat_hq_gold, false)
 		_tbs(root_n, Vector3(2.4, 1.3, 1.4), Vector3(cr_x - 3.2, 18.2, cr_z - 1.4), _mat_concrete, false)
@@ -2904,8 +2919,7 @@ func _build_vacant_reserve_lot(center: Vector3, lot_name: String, lot_i: int, di
 		_tbs(root_n, Vector3(3.8, 0.95, 3.72), Vector3(12.5, 2.35, -18.5), _mat_window_glass_tint, false)
 		# 角落整齐堆放 3 根浅灰预制水泥管与测绘旗杆
 		for pi_c in range(3):
-			var pipe: MeshInstance3D = _add_trim_cyl(root_n, 0.62, 4.4, Vector3(-13.5 + float(pi_c) * 1.45, 1.55, -17.5), _mat_concrete, false)
-			pipe.rotation.x = PI * 0.5
+			_cyl(root_n, 0.62, 4.4, Vector3(-13.5 + float(pi_c) * 1.45, 1.55, -17.5), _mat_concrete, false, Vector3(PI * 0.5, 0.0, 0.0))
 		_cyl(root_n, 0.16, 8.2, Vector3(flag_x, 4.9, hd - 3.6), _mat_metal_bright, false)
 		_tbs(root_n, Vector3(3.0, 1.6, 0.14), Vector3(flag_x + flag_dir * 1.5, 7.9, hd - 3.6), _mat_safety_yellow, false)
 
@@ -3037,8 +3051,7 @@ func _build_campus_playground_lot(center: Vector3) -> void:
 	for fl_x in [-21.5, 21.5]:
 		for fl_z in [-23.0, 23.0]:
 			_tbs(root_n, Vector3(0.65, 15.0, 0.65), Vector3(fl_x, 8.3, fl_z), _mat_dark_iron, true)
-			var hd: MeshInstance3D = _add_trim_box(root_n, Vector3(3.6, 1.1, 0.9), Vector3(fl_x * 0.95, 15.8, fl_z * 0.95), _mat_dark_iron, false)
-			hd.rotation.y = atan2(-fl_x, -fl_z)
+			_tbs(root_n, Vector3(3.6, 1.1, 0.9), Vector3(fl_x * 0.95, 15.8, fl_z * 0.95), _mat_dark_iron, false, Vector3(0.0, atan2(-fl_x, -fl_z), 0.0))
 			_tbs(root_n, Vector3(3.1, 0.72, 0.45), Vector3(fl_x * 0.94, 15.6, fl_z * 0.94), _mat_lamp_bulb, false)
 
 	# 西侧观众看台风雨棚 + 南口自行车停放架
@@ -3178,9 +3191,9 @@ func _build_vehicles_and_pedestrians() -> void:
 		Color("#F4F8FB"), Color("#1E88A8"), Color("#E6B43C"),
 		Color("#D66853"), Color("#567085"), Color("#E8EEF2"),
 	]
-	var car_mats: Array[StandardMaterial3D] = []
-	for bc in body_colors:
-		car_mats.append(_make_simple_mat(bc, 0.24, 0.28))
+	var car_vc_mat: StandardMaterial3D = _make_simple_mat(Color.WHITE, 0.24, 0.28)
+	car_vc_mat.vertex_color_use_as_albedo = true
+	car_vc_mat.vertex_color_is_srgb = true
 	var cabin_glass: StandardMaterial3D = StandardMaterial3D.new()
 	cabin_glass.albedo_color = Color(0.55, 0.72, 0.80, 0.45)
 	cabin_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -3189,44 +3202,51 @@ func _build_vehicles_and_pedestrians() -> void:
 	var hl_pool_q: PlaneMesh = PlaneMesh.new()
 	hl_pool_q.size = Vector2(3.6, 5.8)
 
-	# 16 辆南北主干道车 + 16 辆东西跨河大桥车（参考千人小镇：光漆车身 + 车轮 + 透明座舱 + 出租车顶灯 + 移动前灯地面光斑）
+	# 32 辆车流全部合批为共享 MultiMesh（零每帧 Node3D 树更新，293 独立网格压至 8 个 MultiMesh）
+	var bus_count: int = 0
+	var sedan_count: int = 0
+	var taxi_count: int = 0
+	for i in range(32):
+		var is_bus: bool = (i % 6 == 0)
+		var is_taxi: bool = (not is_bus) and (i % 5 == 2)
+		if is_bus:
+			bus_count += 1
+		else:
+			sedan_count += 1
+			if is_taxi:
+				taxi_count += 1
+
+	_veh_body_mm = _make_dyn_mmi(_vehicles_root, _unit_box_mesh, car_vc_mat, 32, true, true)
+	_veh_bus_win_mm = _make_dyn_mmi(_vehicles_root, _unit_box_mesh, _mat_lobby_glow, bus_count, false, false)
+	_veh_cabin_mm = _make_dyn_mmi(_vehicles_root, _unit_box_mesh, cabin_glass, sedan_count, false, false)
+	_veh_taxi_sign_mm = _make_dyn_mmi(_vehicles_root, _unit_box_mesh, _mat_led_gold, taxi_count, false, false)
+	_veh_wheel_mm = _make_dyn_mmi(_vehicles_root, _unit_box_mesh, _mat_dark_iron, 32 * 4, false, false)
+	_veh_hl_mm = _make_dyn_mmi(_vehicles_root, _unit_box_mesh, _mat_car_headlight, 32, false, false)
+	_veh_tl_mm = _make_dyn_mmi(_vehicles_root, _unit_box_mesh, _mat_car_taillight, 32, false, false)
+	_veh_pool_mm = _make_dyn_mmi(_vehicles_root, hl_pool_q, _car_headlight_pool_mat, 32, false, false)
+
+	var bus_idx: int = 0
+	var sedan_idx: int = 0
+	var taxi_idx: int = 0
 	for i in range(32):
 		var is_ns: bool = i < 16
 		var is_bus: bool = (i % 6 == 0)
 		var is_taxi: bool = (not is_bus) and (i % 5 == 2)
-		var root_v: Node3D = Node3D.new()
 		var v_len: float = 7.4 if is_bus else 4.4
 		var v_w: float = 2.5 if is_bus else 2.1
 		var v_h: float = 2.55 if is_bus else 1.25
-		var mat_b: StandardMaterial3D = car_mats[1] if is_bus else (car_mats[2] if is_taxi else car_mats[i % car_mats.size()])
-		_add_box(root_v, Vector3(v_w, v_h, v_len), Vector3(0.0, v_h * 0.5 + 0.35, 0.0), mat_b)
-		if is_bus:
-			_tbs(root_v, Vector3(v_w + 0.06, 0.75, v_len * 0.82), Vector3(0.0, 2.05, 0.0), _mat_lobby_glow, false)
-		else:
-			_tbs(root_v, Vector3(v_w * 0.82, 0.82, v_len * 0.52), Vector3(0.0, v_h + 0.72, -0.2), cabin_glass, false)
-			if is_taxi:
-				_tbs(root_v, Vector3(0.95, 0.35, 0.42), Vector3(0.0, v_h + 1.30, -0.15), _mat_led_gold, false)
-		# 四轮微缩细节
+		var col_b: Color = body_colors[1] if is_bus else (body_colors[2] if is_taxi else body_colors[i % body_colors.size()])
+		_veh_body_mm.set_instance_color(i, col_b)
+		var wh_xfs: Array[Transform3D] = []
 		for wx in [-v_w * 0.48, v_w * 0.48]:
 			for wz in [-v_len * 0.32, v_len * 0.32]:
-				_tbs(root_v, Vector3(0.32, 0.65, 0.65), Vector3(wx, 0.38, wz), _mat_dark_iron, false)
-		_tbs(root_v, Vector3(v_w * 0.84, 0.42, 0.32), Vector3(0.0, 0.9, v_len * 0.5 + 0.1), _mat_car_headlight, false)
-		_tbs(root_v, Vector3(v_w * 0.84, 0.42, 0.32), Vector3(0.0, 0.9, -v_len * 0.5 - 0.1), _mat_car_taillight, false)
-		# 车头前方滑动暖白地面光斑（夜晚让流动车流真正照亮柏油路面！）
-		var hlp: MeshInstance3D = MeshInstance3D.new()
-		hlp.mesh = hl_pool_q
-		hlp.position = Vector3(0.0, 0.12, v_len * 0.5 + 2.8)
-		hlp.material_override = _car_headlight_pool_mat
-		hlp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root_v.add_child(hlp)
-		_vehicles_root.add_child(root_v)
-
+				wh_xfs.append(Transform3D(Basis.from_scale(Vector3(0.32, 0.65, 0.65)), Vector3(wx, 0.38, wz)))
 		var lane_dir: float = 1.0 if (i % 2 == 0) else -1.0
 		var axis_coord: float = ROAD_XS[i % ROAD_XS.size()] if is_ns else BRIDGE_ZS[i % BRIDGE_ZS.size()]
 		var lane_off: float = lane_dir * 2.4
 		var pos_along: float = _rng.randf_range(-210.0, 210.0) if is_ns else _rng.randf_range(-155.0, 155.0)
-		_vehicles.append({
-			"node": root_v,
+		var entry: Dictionary = {
+			"idx": i,
 			"ns": is_ns,
 			"dir": lane_dir,
 			"axis": axis_coord,
@@ -3234,26 +3254,47 @@ func _build_vehicles_and_pedestrians() -> void:
 			"t": pos_along,
 			"speed": _rng.randf_range(18.0, 32.0) * (0.78 if is_bus else 1.0),
 			"limit": 232.0 if is_ns else 168.0,
-		})
+			"xf_body": Transform3D(Basis.from_scale(Vector3(v_w, v_h, v_len)), Vector3(0.0, v_h * 0.5 + 0.35, 0.0)),
+			"xf_hl": Transform3D(Basis.from_scale(Vector3(v_w * 0.84, 0.42, 0.32)), Vector3(0.0, 0.9, v_len * 0.5 + 0.1)),
+			"xf_tl": Transform3D(Basis.from_scale(Vector3(v_w * 0.84, 0.42, 0.32)), Vector3(0.0, 0.9, -v_len * 0.5 - 0.1)),
+			"xf_pool": Transform3D(Basis.IDENTITY, Vector3(0.0, 0.12, v_len * 0.5 + 2.8)),
+			"xf_wheels": wh_xfs,
+			"bus_idx": -1,
+			"sedan_idx": -1,
+			"taxi_idx": -1,
+		}
+		if is_bus:
+			entry["bus_idx"] = bus_idx
+			entry["xf_bus_win"] = Transform3D(Basis.from_scale(Vector3(v_w + 0.06, 0.75, v_len * 0.82)), Vector3(0.0, 2.05, 0.0))
+			bus_idx += 1
+		else:
+			entry["sedan_idx"] = sedan_idx
+			entry["xf_cabin"] = Transform3D(Basis.from_scale(Vector3(v_w * 0.82, 0.82, v_len * 0.52)), Vector3(0.0, v_h + 0.72, -0.2))
+			sedan_idx += 1
+			if is_taxi:
+				entry["taxi_idx"] = taxi_idx
+				entry["xf_taxi"] = Transform3D(Basis.from_scale(Vector3(0.95, 0.35, 0.42)), Vector3(0.0, v_h + 1.30, -0.15))
+				taxi_idx += 1
+		_vehicles.append(entry)
 
-	# 48 位沿河亲水步道与林荫道小人
+	# 48 位沿河亲水步道与林荫道小人（合批为 2 个 MultiMesh，96 个带阴影网格压至 2 次绘制）
 	var coat_cols: Array[Color] = [
 		Color("#2A4B63"), Color("#C86D52"), Color("#147F9D"),
 		Color("#6B7F8E"), Color("#D9A043"), Color("#486B5A"),
 	]
-	var ped_mats: Array[StandardMaterial3D] = []
-	for cc in coat_cols:
-		ped_mats.append(_make_simple_mat(cc, 0.78, 0.0))
+	var ped_vc_mat: StandardMaterial3D = _make_simple_mat(Color.WHITE, 0.78, 0.0)
+	ped_vc_mat.vertex_color_use_as_albedo = true
+	ped_vc_mat.vertex_color_is_srgb = true
 	var head_mat: StandardMaterial3D = _make_simple_mat(Color("#F0D2B8"), 0.75, 0.0)
+	_ped_body_mm = _make_dyn_mmi(_peds_root, _unit_cyl_mesh, ped_vc_mat, 48, true, false)
+	_ped_head_mm = _make_dyn_mmi(_peds_root, _unit_sphere_mesh, head_mat, 48, false, false)
 	for pi in range(48):
-		var pn: Node3D = Node3D.new()
-		_cylb(pn, 0.52, 1.7, Vector3(0.0, 0.85, 0.0), ped_mats[pi % ped_mats.size()])
-		_sph(pn, 0.48, Vector3(0.0, 2.05, 0.0), head_mat)
-		_peds_root.add_child(pn)
+		_ped_body_mm.set_instance_color(pi, coat_cols[pi % coat_cols.size()])
 		var bank_x: float = (-21.8 if pi % 2 == 0 else 21.8) + _rng.randf_range(-1.6, 1.6)
 		_peds.append({
-			"node": pn,
+			"idx": pi,
 			"x": bank_x,
+			"y": 0.45,
 			"z": _rng.randf_range(-220.0, 220.0),
 			"dir": 1.0 if (pi % 3 != 0) else -1.0,
 			"speed": _rng.randf_range(3.2, 6.4),
@@ -3262,6 +3303,28 @@ func _build_vehicles_and_pedestrians() -> void:
 	# 首帧立即将全部 32 辆车与 48 位行人就位至道路与运河步道，彻底消除零点堆叠于喷泉中央的穿帮
 	_step_vehicles(0.0)
 	_step_pedestrians(0.0)
+
+
+func _make_dyn_mmi(parent: Node3D, mesh: Mesh, mat: Material, count: int, use_colors: bool, cast_shadow: bool) -> MultiMesh:
+	var mm: MultiMesh = MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = use_colors
+	mm.mesh = mesh
+	mm.instance_count = count
+	var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = mat
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mmi)
+	return mm
+
+
+func _pack_mmi(parent: Node3D, mesh: Mesh, mat: Material, xfs: Array[Transform3D], cast_shadow: bool = false) -> void:
+	if xfs.is_empty():
+		return
+	var mm: MultiMesh = _make_dyn_mmi(parent, mesh, mat, xfs.size(), false, cast_shadow)
+	for i in range(xfs.size()):
+		mm.set_instance_transform(i, xfs[i])
 
 
 func _build_airship() -> void:
@@ -3288,6 +3351,12 @@ func _build_airship() -> void:
 
 
 func _step_vehicles(delta: float) -> void:
+	if _veh_body_mm == null:
+		return
+	var rot_0: Basis = Basis.IDENTITY
+	var rot_pi: Basis = Basis(Vector3.UP, PI)
+	var rot_p90: Basis = Basis(Vector3.UP, PI * 0.5)
+	var rot_n90: Basis = Basis(Vector3.UP, -PI * 0.5)
 	for v in _vehicles:
 		var t: float = float(v["t"]) + float(v["dir"]) * float(v["speed"]) * delta
 		var lim: float = float(v["limit"])
@@ -3296,16 +3365,37 @@ func _step_vehicles(delta: float) -> void:
 		elif t < -lim:
 			t = lim
 		v["t"] = t
-		var nd: Node3D = v["node"]
+		var car_xf: Transform3D
 		if bool(v["ns"]):
-			nd.position = Vector3(float(v["axis"]) + float(v["off"]), 0.22, t)
-			nd.rotation.y = 0.0 if float(v["dir"]) > 0.0 else PI
+			car_xf = Transform3D(rot_0 if float(v["dir"]) > 0.0 else rot_pi, Vector3(float(v["axis"]) + float(v["off"]), 0.22, t))
 		else:
-			nd.position = Vector3(t, 0.22, float(v["axis"]) + float(v["off"]))
-			nd.rotation.y = PI * 0.5 if float(v["dir"]) > 0.0 else -PI * 0.5
+			car_xf = Transform3D(rot_p90 if float(v["dir"]) > 0.0 else rot_n90, Vector3(t, 0.22, float(v["axis"]) + float(v["off"])))
+		var i: int = int(v["idx"])
+		_veh_body_mm.set_instance_transform(i, car_xf * (v["xf_body"] as Transform3D))
+		_veh_hl_mm.set_instance_transform(i, car_xf * (v["xf_hl"] as Transform3D))
+		_veh_tl_mm.set_instance_transform(i, car_xf * (v["xf_tl"] as Transform3D))
+		_veh_pool_mm.set_instance_transform(i, car_xf * (v["xf_pool"] as Transform3D))
+		var wh_xfs: Array = v["xf_wheels"]
+		var w_base: int = i * 4
+		for wi in range(4):
+			_veh_wheel_mm.set_instance_transform(w_base + wi, car_xf * (wh_xfs[wi] as Transform3D))
+		var bi: int = int(v["bus_idx"])
+		if bi >= 0:
+			_veh_bus_win_mm.set_instance_transform(bi, car_xf * (v["xf_bus_win"] as Transform3D))
+		else:
+			var si: int = int(v["sedan_idx"])
+			if si >= 0:
+				_veh_cabin_mm.set_instance_transform(si, car_xf * (v["xf_cabin"] as Transform3D))
+			var ti: int = int(v["taxi_idx"])
+			if ti >= 0:
+				_veh_taxi_sign_mm.set_instance_transform(ti, car_xf * (v["xf_taxi"] as Transform3D))
 
 
 func _step_pedestrians(delta: float) -> void:
+	if _ped_body_mm == null:
+		return
+	var body_basis: Basis = Basis.from_scale(Vector3(1.04, 1.7, 1.04))
+	var head_basis: Basis = Basis.from_scale(Vector3(0.96, 0.96, 0.96))
 	for p in _peds:
 		var z: float = float(p["z"]) + float(p["dir"]) * float(p["speed"]) * delta
 		if z > 224.0:
@@ -3313,8 +3403,12 @@ func _step_pedestrians(delta: float) -> void:
 		elif z < -224.0:
 			z = 224.0
 		p["z"] = z
-		var bob: float = absf(sin(_anim_t * 5.2 + float(p["phase"]))) * 0.32
-		(p["node"] as Node3D).position = Vector3(float(p["x"]), 0.45 + bob, z)
+		var py: float = 0.45 + absf(sin(_anim_t * 5.2 + float(p["phase"]))) * 0.32
+		p["y"] = py
+		var px: float = float(p["x"])
+		var pi: int = int(p["idx"])
+		_ped_body_mm.set_instance_transform(pi, Transform3D(body_basis, Vector3(px, py + 0.85, z)))
+		_ped_head_mm.set_instance_transform(pi, Transform3D(head_basis, Vector3(px, py + 2.05, z)))
 
 
 func _step_fountain_and_airship(t: float, _night: float) -> void:
@@ -3397,16 +3491,14 @@ func _add_parapet_roof(parent: Node3D, w: float, d: float, top_y: float, pos_xz:
 		var mid_y: float = curb_top + rise_y * 0.5
 		for side_s in [-1.0, 1.0]:
 			var mid_x: float = pos_xz.x + side_s * (run_x * 0.5)
-			var slp_g: MeshInstance3D = _add_trim_box(parent, Vector3(slope_len, 0.18, sd), Vector3(mid_x, mid_y, pos_xz.y), _mat_skylight_glass, false)
-			slp_g.rotation.z = -side_s * slp_ang
+			var rot_slp: Vector3 = Vector3(0.0, 0.0, -side_s * slp_ang)
+			_tbs(parent, Vector3(slope_len, 0.18, sd), Vector3(mid_x, mid_y, pos_xz.y), _mat_skylight_glass, false, rot_slp)
 			# 中腰纵向水平玻璃分格压条
-			var purlin: MeshInstance3D = _add_trim_box(parent, Vector3(0.22, 0.22, sd + 0.1), Vector3(mid_x, mid_y + 0.10, pos_xz.y), _mat_dark_iron, false)
-			purlin.rotation.z = -side_s * slp_ang
+			_tbs(parent, Vector3(0.22, 0.22, sd + 0.1), Vector3(mid_x, mid_y + 0.10, pos_xz.y), _mat_dark_iron, false, rot_slp)
 			# 5 道严格贴合玻璃坡面的青铜人字斜梁（起止精准对齐檐口与屋脊，零穿帮）
 			for rz_i in range(-2, 3):
 				var rz_p: float = pos_xz.y + float(rz_i) * (sd * 0.24)
-				var raf: MeshInstance3D = _add_trim_box(parent, Vector3(slope_len + 0.08, 0.22, 0.28), Vector3(mid_x, mid_y + 0.11, rz_p), _mat_trim_bronze, false)
-				raf.rotation.z = -side_s * slp_ang
+				_tbs(parent, Vector3(slope_len + 0.08, 0.22, 0.28), Vector3(mid_x, mid_y + 0.11, rz_p), _mat_trim_bronze, false, rot_slp)
 		# 精准落位于人字屋脊顶点的青铜屋脊主梁
 		_tbs(parent, Vector3(0.42, 0.36, sd + 0.4), Vector3(pos_xz.x, curb_top + rise_y + 0.08, pos_xz.y), _mat_trim_bronze, false)
 		# 四角精细屋顶空调机组（带深色混凝土底座、顶部双圆形散热风扇格栅与侧面百叶）
@@ -3451,8 +3543,7 @@ func _add_parapet_roof(parent: Node3D, w: float, d: float, top_y: float, pos_xz:
 			var sol_x: float = pos_xz.x + w * 0.12
 			var sol_z: float = pos_xz.y + d * 0.22
 			_tbs(parent, Vector3(sol_w * 0.82, 0.58, 0.28), Vector3(sol_x, top_y + 0.52, sol_z - 0.8), _mat_dark_iron, false)
-			var sol: MeshInstance3D = _add_trim_box(parent, Vector3(sol_w, 0.20, 3.2), Vector3(sol_x, top_y + 1.08, sol_z), _mat_solar, false)
-			sol.rotation.x = 0.20
+			_tbs(parent, Vector3(sol_w, 0.20, 3.2), Vector3(sol_x, top_y + 1.08, sol_z), _mat_solar, false, Vector3(0.20, 0.0, 0.0))
 			_tbs(parent, Vector3(sol_w + 0.2, 0.14, 0.18), Vector3(sol_x, top_y + 1.24, sol_z), _mat_metal_bright, false)
 		# 设备区百叶遮挡格栅屏
 		for sl_r in range(3):
@@ -3465,15 +3556,13 @@ func _add_parapet_roof(parent: Node3D, w: float, d: float, top_y: float, pos_xz:
 			var ang: float = float(seg) * TAU / 16.0
 			var rx: float = pos_xz.x + cos(ang) * (pad_r - 0.62)
 			var rz: float = pos_xz.y + sin(ang) * (pad_r - 0.62)
-			var mk: MeshInstance3D = _add_trim_box(parent, Vector3(0.42, 0.10, pad_r * 0.34), Vector3(rx, top_y + 0.94, rz), _mat_led_gold, false)
-			mk.rotation.y = -ang
+			_tbs(parent, Vector3(0.42, 0.10, pad_r * 0.34), Vector3(rx, top_y + 0.94, rz), _mat_led_gold, false, Vector3(0.0, -ang, 0.0))
 		# 8 向边缘定位刻度短线
 		for tick in range(8):
 			var ta: float = float(tick) * TAU / 8.0
 			var tx: float = pos_xz.x + cos(ta) * (pad_r - 1.35)
 			var tz: float = pos_xz.y + sin(ta) * (pad_r - 1.35)
-			var tm: MeshInstance3D = _add_trim_box(parent, Vector3(0.85, 0.10, 0.28), Vector3(tx, top_y + 0.94, tz), _mat_road_mark, false)
-			tm.rotation.y = -ta
+			_tbs(parent, Vector3(0.85, 0.10, 0.28), Vector3(tx, top_y + 0.94, tz), _mat_road_mark, false, Vector3(0.0, -ta, 0.0))
 		var h_len: float = pad_r * 0.86
 		_tbs(parent, Vector3(0.68, 0.12, h_len), Vector3(pos_xz.x - pad_r * 0.28, top_y + 0.96, pos_xz.y), _mat_road_mark, false)
 		_tbs(parent, Vector3(0.68, 0.12, h_len), Vector3(pos_xz.x + pad_r * 0.28, top_y + 0.96, pos_xz.y), _mat_road_mark, false)
@@ -3487,8 +3576,7 @@ func _add_parapet_roof(parent: Node3D, w: float, d: float, top_y: float, pos_xz:
 		_cyl(parent, 0.18, 4.8, Vector3(ws_x, top_y + 2.6, ws_z), _mat_metal_bright, false)
 		for wb in range(3):
 			var w_mat: Material = _mat_rival_red if wb % 2 == 0 else _mat_sign_panel
-			var sock: MeshInstance3D = _add_trim_cyl(parent, 0.44 - float(wb) * 0.08, 0.82, Vector3(ws_x + 0.55 + float(wb) * 0.78, top_y + 4.75, ws_z), w_mat, false)
-			sock.rotation.z = PI * 0.5
+			_cyl(parent, 0.44 - float(wb) * 0.08, 0.82, Vector3(ws_x + 0.55 + float(wb) * 0.78, top_y + 4.75, ws_z), w_mat, false, Vector3(0.0, 0.0, PI * 0.5))
 		# 4 层金属设备百叶屏
 		for sl in range(4):
 			_tbs(parent, Vector3(w * 0.90, 0.36, 0.42), Vector3(pos_xz.x, top_y + 1.25 + float(sl) * 0.66, pos_xz.y - d * 0.5 + 0.52), _mat_trim_bronze, false)
@@ -3599,8 +3687,7 @@ func _add_shopfront_podium(parent: Node3D, w: float, d: float, base_y: float, se
 			_tbs(parent, Vector3(0.32, 2.55, step_z - 1.65), Vector3(fx + sx * 0.12, base_y + 2.25, bz), _mat_lobby_glow, false)
 			_tbs(parent, Vector3(0.38, 0.95, step_z - 2.3), Vector3(fx + sx * 0.16, base_y + 1.25, bz), _mat_timber, false)
 			# 外挑彩色斜雨篷 + 垂帘下沿
-			var awn: MeshInstance3D = _add_trim_box(parent, Vector3(1.75, 0.22, step_z - 1.0), Vector3(fx + sx * 0.86, base_y + 3.88, bz), aw_m, true)
-			awn.rotation.z = -sx * 0.22
+			_tbs(parent, Vector3(1.75, 0.22, step_z - 1.0), Vector3(fx + sx * 0.86, base_y + 3.88, bz), aw_m, true, Vector3(0.0, 0.0, -sx * 0.22))
 			_tbs(parent, Vector3(0.14, 0.42, step_z - 1.0), Vector3(fx + sx * 1.68, base_y + 3.52, bz), aw_m, false)
 			# 暗底招牌门头灯箱（不刺眼的深色底 + 暖金发光字带）
 			_tbs(parent, Vector3(0.36, 0.82, step_z - 1.5), Vector3(fx + sx * 0.24, base_y + 4.58, bz), _mat_dark_iron, false)
@@ -3831,54 +3918,59 @@ func _make_poster_material() -> StandardMaterial3D:
 	return _mat_poster
 
 
-func _batch_begin(scope: Node3D) -> void:
+func _batch_begin(scope: Node3D, target: Node3D = null) -> void:
 	_batch.clear()
 	_batch_scope = scope
+	_batch_target = target if target != null else scope
+	_batch_ghost = false
 	_batch_active = true
 
 
-func _batch_end(ghost: bool = false) -> void:
-	_batch_flush(ghost)
+func _batch_end() -> void:
+	_batch_flush()
 	_batch_active = false
 	_batch_scope = null
+	_batch_target = null
+	_batch_ghost = false
 
 
 func _batch_add(parent: Node3D, mesh: Mesh, mat: Material, xf: Transform3D, col: Color = Color.WHITE, shadow: bool = false) -> bool:
-	# 把细部登记到「所属街区根节点 × 网格 × 材质」批次；街区结束时一次性生成 MultiMeshInstance3D
-	if not _batch_active or parent == null or _batch_scope == null:
+	# 跨全城街区按「网格 × 最终材质 × 阴影」全局合批，重建结束一次性生成 MultiMeshInstance3D（大幅压低 Draw Call）
+	if not _batch_active or parent == null or _batch_scope == null or _batch_target == null:
 		return false
 	var t: Transform3D = Transform3D.IDENTITY
 	var n: Node = parent
-	while n != null and n.get_parent() != _batch_scope:
+	while n != null and n != _batch_scope:
 		if n.has_meta("no_batch"):
 			return false
 		if n is Node3D:
 			t = (n as Node3D).transform * t
 		n = n.get_parent()
-	if n == null:
+	if n != _batch_scope:
 		return false
-	var key: String = "%d|%d|%d|%d" % [n.get_instance_id(), mesh.get_instance_id(), mat.get_instance_id(), 1 if shadow else 0]
+	if _batch_ghost and (mat == _ao_mat or mat == _ao_soft_mat):
+		return true
+	var eff_mat: Material = _mat_ghost_clay if _batch_ghost else mat
+	var eff_shadow: bool = shadow and not _batch_ghost
+	var key: String = "%d|%d|%d" % [mesh.get_instance_id(), eff_mat.get_instance_id(), 1 if eff_shadow else 0]
 	var b: Dictionary = _batch.get(key, {})
 	if b.is_empty():
-		b = {"top": n, "mesh": mesh, "mat": mat, "shadow": shadow, "xf": [], "col": []}
+		b = {"mesh": mesh, "mat": eff_mat, "shadow": eff_shadow, "xf": [], "col": []}
 		_batch[key] = b
 	(b["xf"] as Array).append(t * xf)
-	(b["col"] as Array).append(col)
+	(b["col"] as Array).append(Color.WHITE if _batch_ghost else col)
 	return true
 
 
-func _batch_flush(ghost: bool = false) -> void:
+func _batch_flush() -> void:
+	if _batch_target == null or not is_instance_valid(_batch_target):
+		_batch.clear()
+		return
 	for key in _batch.keys():
 		var b: Dictionary = _batch[key]
-		var top: Node = b["top"]
-		if not is_instance_valid(top):
-			continue
 		var xfs: Array = b["xf"]
 		var cols: Array = b["col"]
 		if xfs.is_empty():
-			continue
-		var is_ao: bool = (b["mat"] == _ao_mat or b["mat"] == _ao_soft_mat)
-		if ghost and is_ao:
 			continue
 		var mm: MultiMesh = MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -3890,9 +3982,9 @@ func _batch_flush(ghost: bool = false) -> void:
 			mm.set_instance_color(i, cols[i])
 		var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
 		mmi.multimesh = mm
-		mmi.material_override = _mat_ghost_clay if ghost else (b["mat"] as Material)
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if (bool(b["shadow"]) and not ghost) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		top.add_child(mmi)
+		mmi.material_override = b["mat"] as Material
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if bool(b["shadow"]) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_batch_target.add_child(mmi)
 	_batch.clear()
 
 
@@ -3902,10 +3994,13 @@ func _tb(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material, col: Color = 
 		var _mi_tb: MeshInstance3D = _add_trim_box(parent, sz, pos, mat, shadow)
 
 
-func _tbs(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material, cast_shadow: bool = false) -> void:
-	# 与 _add_trim_box 同签名的合批版（不需要返回节点的静态小件）；动画节点下自动退回独立节点
-	if not _batch_add(parent, _unit_box_mesh, mat, Transform3D(Basis.from_scale(sz), pos), Color.WHITE, cast_shadow):
-		var _mi_tbs: MeshInstance3D = _add_trim_box(parent, sz, pos, mat, cast_shadow)
+func _tbs(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material, cast_shadow: bool = false, rot: Vector3 = Vector3.ZERO) -> void:
+	# 与 _add_trim_box 同签名的合批版（支持可选欧拉旋转）；动画节点下自动退回独立节点
+	var bs: Basis = Basis.from_scale(sz) if rot == Vector3.ZERO else (Basis.from_euler(rot) * Basis.from_scale(sz))
+	if not _batch_add(parent, _unit_box_mesh, mat, Transform3D(bs, pos), Color.WHITE, cast_shadow):
+		var mi_tbs: MeshInstance3D = _add_trim_box(parent, sz, pos, mat, cast_shadow)
+		if rot != Vector3.ZERO:
+			mi_tbs.rotation = rot
 
 
 func _sph(parent: Node3D, radius: float, pos: Vector3, mat: Material) -> void:
@@ -3913,9 +4008,13 @@ func _sph(parent: Node3D, radius: float, pos: Vector3, mat: Material) -> void:
 		var _mi_s: MeshInstance3D = _add_sphere(parent, radius, pos, mat)
 
 
-func _cyl(parent: Node3D, radius: float, height: float, pos: Vector3, mat: Material, cast_shadow: bool = false) -> void:
-	if not _batch_add(parent, _unit_cyl_mesh, mat, Transform3D(Basis.from_scale(Vector3(radius * 2.0, height, radius * 2.0)), pos), Color.WHITE, cast_shadow):
-		var _mi_c: MeshInstance3D = _add_trim_cyl(parent, radius, height, pos, mat, cast_shadow)
+func _cyl(parent: Node3D, radius: float, height: float, pos: Vector3, mat: Material, cast_shadow: bool = false, rot: Vector3 = Vector3.ZERO) -> void:
+	var sc: Vector3 = Vector3(radius * 2.0, height, radius * 2.0)
+	var bs: Basis = Basis.from_scale(sc) if rot == Vector3.ZERO else (Basis.from_euler(rot) * Basis.from_scale(sc))
+	if not _batch_add(parent, _unit_cyl_mesh, mat, Transform3D(bs, pos), Color.WHITE, cast_shadow):
+		var mi_c: MeshInstance3D = _add_trim_cyl(parent, radius, height, pos, mat, cast_shadow)
+		if rot != Vector3.ZERO:
+			mi_c.rotation = rot
 
 
 func _cylb(parent: Node3D, radius: float, height: float, pos: Vector3, mat: Material) -> void:
@@ -4188,14 +4287,10 @@ func _build_ferris_wheel(root_n: Node3D) -> void:
 	root_n.add_child(fw_base)
 	var fw_h: float = 19.2
 	for leg_z in [-2.6, 2.6]:
-		var l1: MeshInstance3D = _add_trim_box(fw_base, Vector3(0.72, 20.8, 0.72), Vector3(-4.2, fw_h * 0.48, leg_z), _mat_dark_iron, true)
-		l1.rotation.z = -0.22
-		var l2: MeshInstance3D = _add_trim_box(fw_base, Vector3(0.72, 20.8, 0.72), Vector3(4.2, fw_h * 0.48, leg_z), _mat_dark_iron, true)
-		l2.rotation.z = 0.22
+		_tbs(fw_base, Vector3(0.72, 20.8, 0.72), Vector3(-4.2, fw_h * 0.48, leg_z), _mat_dark_iron, true, Vector3(0.0, 0.0, -0.22))
+		_tbs(fw_base, Vector3(0.72, 20.8, 0.72), Vector3(4.2, fw_h * 0.48, leg_z), _mat_dark_iron, true, Vector3(0.0, 0.0, 0.22))
 	_tbs(fw_base, Vector3(13.0, 0.85, 7.6), Vector3(0.0, 0.42, 0.0), _mat_concrete, false)
-	_add_trim_cyl(fw_base, 1.35, 6.2, Vector3(0.0, fw_h, 0.0), _mat_trim_light, false)
-	var axle_fix: MeshInstance3D = fw_base.get_child(fw_base.get_child_count() - 1) as MeshInstance3D
-	axle_fix.rotation.x = PI * 0.5
+	_cyl(fw_base, 1.35, 6.2, Vector3(0.0, fw_h, 0.0), _mat_trim_light, false, Vector3(PI * 0.5, 0.0, 0.0))
 
 	_ferris_rotor = Node3D.new()
 	_ferris_rotor.set_meta("no_batch", true)
@@ -4203,23 +4298,31 @@ func _build_ferris_wheel(root_n: Node3D) -> void:
 	fw_base.add_child(_ferris_rotor)
 	var wheel_r: float = 13.8
 	var inner_r: float = 10.6
-	# 36 段顺滑双圈精钢桁架轮缘 + 18 根细钢索辐条（放大近看呈现细腻正圆，彻底告别多边形折角）
+	# 36 段双圈精钢桁架轮缘 + 9 根辐条 + 24 颗彩灯合批为 3 个 MultiMesh（177 网格压至 3 次绘制）
 	var outer_seg_len: float = TAU * wheel_r / 36.0 + 0.12
 	var inner_seg_len: float = TAU * inner_r / 36.0 + 0.10
+	var xfs_outer: Array[Transform3D] = []
+	var xfs_steel: Array[Transform3D] = []
+	var xfs_bulbs: Array[Transform3D] = []
+	var b_outer_sc: Basis = Basis.from_scale(Vector3(outer_seg_len, 0.24, 0.24))
+	var b_inner_sc: Basis = Basis.from_scale(Vector3(inner_seg_len, 0.18, 0.18))
+	var b_bulb_sc: Basis = Basis.from_scale(Vector3.ONE * 0.56)
 	for seg in range(36):
 		var a0: float = float(seg) * TAU / 36.0
+		var rot_seg: Basis = Basis(Vector3.FORWARD, a0 + PI * 0.5)
 		for rz_w in [-1.5, 1.5]:
-			var rm_o: MeshInstance3D = _add_trim_box(_ferris_rotor, Vector3(outer_seg_len, 0.24, 0.24), Vector3(cos(a0) * wheel_r, sin(a0) * wheel_r, rz_w), _ferris_chaser_mat, false)
-			rm_o.rotation.z = a0 + PI * 0.5
-			var rm_i: MeshInstance3D = _add_trim_box(_ferris_rotor, Vector3(inner_seg_len, 0.18, 0.18), Vector3(cos(a0) * inner_r, sin(a0) * inner_r, rz_w), _mat_metal_bright, false)
-			rm_i.rotation.z = a0 + PI * 0.5
+			xfs_outer.append(Transform3D(rot_seg * b_outer_sc, Vector3(cos(a0) * wheel_r, sin(a0) * wheel_r, rz_w)))
+			xfs_steel.append(Transform3D(rot_seg * b_inner_sc, Vector3(cos(a0) * inner_r, sin(a0) * inner_r, rz_w)))
 		if seg % 3 == 0:
-			_sph(_ferris_rotor, 0.28, Vector3(cos(a0) * wheel_r, sin(a0) * wheel_r, 1.62), _mat_string_bulb)
-			_sph(_ferris_rotor, 0.28, Vector3(cos(a0) * wheel_r, sin(a0) * wheel_r, -1.62), _mat_string_bulb)
+			xfs_bulbs.append(Transform3D(b_bulb_sc, Vector3(cos(a0) * wheel_r, sin(a0) * wheel_r, 1.62)))
+			xfs_bulbs.append(Transform3D(b_bulb_sc, Vector3(cos(a0) * wheel_r, sin(a0) * wheel_r, -1.62)))
+	var b_spoke_sc: Basis = Basis.from_scale(Vector3(0.14, wheel_r * 2.0, 0.14))
 	for sp_k in range(9):
 		var ang_sp: float = float(sp_k) * PI / 9.0
-		var sp_m: MeshInstance3D = _add_trim_box(_ferris_rotor, Vector3(0.14, wheel_r * 2.0, 0.14), Vector3.ZERO, _mat_metal_bright, false)
-		sp_m.rotation.z = ang_sp
+		xfs_steel.append(Transform3D(Basis(Vector3.FORWARD, ang_sp) * b_spoke_sc, Vector3.ZERO))
+	_pack_mmi(_ferris_rotor, _unit_box_mesh, _ferris_chaser_mat, xfs_outer, false)
+	_pack_mmi(_ferris_rotor, _unit_box_mesh, _mat_metal_bright, xfs_steel, false)
+	_pack_mmi(_ferris_rotor, _unit_sphere_mesh, _mat_string_bulb, xfs_bulbs, false)
 	# 12 座随重力始终垂直悬吊的观光座舱（含吊臂、顶盖、全景发光玻璃窗带与彩色舱底）
 	for sp_i in range(12):
 		var ang_s: float = float(sp_i) * TAU / 12.0

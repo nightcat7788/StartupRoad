@@ -168,10 +168,12 @@ func _test_city_3d_vehicles_and_peds(city_v: CityMapView) -> void:
 	_assert(out_of_bounds == 0, "3D City Traffic: 0 out-of-bounds/NaN positions across 120 ticks (got %d)" % out_of_bounds)
 	var ped_bob_ok: bool = true
 	for p in peds:
-		var pn: Node3D = (p as Dictionary)["node"]
-		if pn.position.y < 0.44 or pn.position.y > 0.85:
+		var py: float = float((p as Dictionary).get("y", 0.0))
+		if py < 0.44 or py > 0.85:
 			ped_bob_ok = false
 	_assert(ped_bob_ok, "3D City Traffic: all 48 canal pedestrians stay within valid walkway bob height")
+	var batch_r: Node3D = mq.get("_batch_root")
+	_assert(batch_r != null and batch_r.get_child_count() > 0 and batch_r.get_child_count() <= 80, "3D MultiMesh Batching: cross-lot global merge keeps building batches <= 80 (got %d)" % (batch_r.get_child_count() if batch_r != null else -1))
 
 
 func _test_day_night_and_3d_invariants(city_day: CityMapView, city_night: CityMapView) -> void:

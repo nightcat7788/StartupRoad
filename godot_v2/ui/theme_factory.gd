@@ -2,9 +2,7 @@ class_name ThemeFactory
 extends RefCounted
 
 # 建筑图集编辑风配色系统（1:1 对齐千人小镇实景 #F6F5F0 暖白纸底 + #2E3A34 墨绿炭灰字 + #3A6352 鼠尾草绿强调）
-const COL_BG: Color = Color("#F6F5F0")
 const COL_SURFACE: Color = Color("#FAF9F5")
-const COL_SURFACE_GLASS: Color = Color(0.980, 0.976, 0.961, 0.96)
 const COL_SURFACE_ALT: Color = Color("#EFECE4")
 const COL_SURFACE_SOFT: Color = Color("#E7E4DA")
 const COL_SURFACE_HOVER: Color = Color("#EAE5D9")
@@ -18,7 +16,6 @@ const COL_BRAND_NAVY: Color = Color("#2E3B35")
 const COL_BRAND_NAVY_RAISED: Color = Color("#394A42")
 const COL_BRAND_NAVY_HOVER: Color = Color("#465B51")
 const COL_BRAND_GOLD_HI: Color = Color("#D69E36")
-const COL_BRAND_GOLD_LO: Color = Color("#8E6A2A")
 const COL_BRAND_CINNABAR: Color = Color("#B94A3B")
 const COL_BRAND_CREAM_TEXT: Color = Color("#FAF9F5")
 
@@ -62,7 +59,6 @@ const COL_PURPLE: Color = Color("#5C5F8F")
 const COL_PURPLE_SOFT: Color = Color("#ECECF4")
 
 const COL_TEAL: Color = Color("#386352")
-const COL_DARK: Color = Color("#2E3B35")
 const COL_TEXT: Color = Color("#2E3B35")
 const COL_TEXT_SUB: Color = Color("#4E5A54")
 const COL_MUTED: Color = Color("#6D7771")
