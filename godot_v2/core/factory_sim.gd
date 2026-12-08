@@ -55,8 +55,41 @@ static func available_capacity(state: GameState) -> int:
 static func external_foundries_for_state(state: GameState) -> Array:
 	var yr: int = state.year if state != null else 1984
 	var rep: int = state.reputation if state != null else 0
-	var used: int = state.outsource_used_this_month if state != null else 0
 	var cap_s: float = EstateSim.era_capacity_scale(yr) if state != null else 1.0
+	var used_by: Dictionary = state.outsource_used_by_foundry if state != null else {}
+	var pool_cap: int = shared_outsource_pool_cap(state)
+	var pool_used: int = state.outsource_used_this_month if state != null else 0
+	var out: Array = []
+	for f in _foundry_base_rows(yr, rep, cap_s):
+		var m_cap: int = int(f["monthly_cap"])
+		var req_rep: int = int(f["min_rep"])
+		# 该厂本月自身已接单量（按厂分账，真实反映"这家厂这个月还能接多少"）
+		var f_used: int = int(used_by.get(String(f["id"]), 0))
+		# 两层限制同时成立：① 该厂自身产能上限 ② 共享总池上限（最高已解锁档月产能）
+		var own_rem: int = maxi(0, m_cap - f_used)
+		var pool_rem: int = maxi(0, pool_cap - pool_used)
+		out.append({
+			"id": String(f["id"]),
+			"name": String(f["name"]),
+			"min_year": int(f["min_year"]),
+			"min_rep": req_rep,
+			"unlocked": rep >= req_rep,
+			"cost_mult": float(f["cost_mult"]),
+			"markup_pct": int(round((float(f["cost_mult"]) - 1.0) * 100.0)),
+			"monthly_cap": m_cap,
+			"used_this_month": f_used,
+			"remaining_cap": mini(own_rem, pool_rem),
+			"own_remaining_cap": own_rem,
+			"pool_remaining_cap": pool_rem,
+			"batch_small": int(f["batch_small"]),
+			"batch_large": int(f["batch_large"]),
+			"desc": String(f["desc"]),
+		})
+	return out
+
+
+# 代工厂基础行（年代/声望/年代缩放后的产能与批量），不含任何配额状态
+static func _foundry_base_rows(yr: int, rep: int, cap_s: float) -> Array:
 	var out: Array = []
 	for f in EXTERNAL_FOUNDRIES:
 		if yr < int(f["min_year"]):
@@ -64,23 +97,33 @@ static func external_foundries_for_state(state: GameState) -> Array:
 		var m_cap: int = maxi(int(f["base_cap"]), int(round(float(int(f["base_cap"])) * cap_s / 10.0)) * 10)
 		var b_s: int = maxi(int(f["batch_small"]), int(round(float(int(f["batch_small"])) * cap_s / 10.0)) * 10)
 		var b_l: int = mini(m_cap, maxi(int(f["batch_large"]), int(round(float(int(f["batch_large"])) * cap_s / 10.0)) * 10))
-		var req_rep: int = int(f["min_rep"])
-		var cm: float = float(f["cost_mult"])
 		out.append({
 			"id": String(f["id"]),
 			"name": String(f["name"]),
 			"min_year": int(f["min_year"]),
-			"min_rep": req_rep,
-			"unlocked": rep >= req_rep,
-			"cost_mult": cm,
-			"markup_pct": int(round((cm - 1.0) * 100.0)),
+			"min_rep": int(f["min_rep"]),
+			"unlocked": rep >= int(f["min_rep"]),
+			"cost_mult": float(f["cost_mult"]),
 			"monthly_cap": m_cap,
-			"remaining_cap": maxi(0, m_cap - used),
 			"batch_small": b_s,
 			"batch_large": b_l,
 			"desc": String(f["desc"]),
 		})
 	return out
+
+
+# 共享外协总池月产能上限：取当前已解锁（年代与声望均满足）的最高档代工厂产能。
+# 理由：代工厂价格严格递减、产能严格递增，若各厂配额完全独立，玩家永远只用最便宜那家，
+# 档位选择退化为伪选择；共享池才让"用满就得换厂或等下月"成为真实决策。
+static func shared_outsource_pool_cap(state: GameState) -> int:
+	var yr: int = state.year if state != null else 1984
+	var rep: int = state.reputation if state != null else 0
+	var cap_s: float = EstateSim.era_capacity_scale(yr) if state != null else 1.0
+	var best_cap: int = 0
+	for f in _foundry_base_rows(yr, rep, cap_s):
+		if bool(f["unlocked"]):
+			best_cap = maxi(best_cap, int(f["monthly_cap"]))
+	return best_cap
 
 
 static func resolve_external_foundry(state: GameState, foundry_id: String = "") -> Dictionary:
@@ -124,7 +167,14 @@ static func commission_external_foundry(state: GameState, prod_id: int, foundry_
 		return {"ok": false, "msg": "【%s】需要公司声望达到 %d 方可承接委托（当前声望 %d）。" % [String(f_match["name"]), int(f_match["min_rep"]), state.reputation]}
 	var rem_cap: int = int(f_match["remaining_cap"])
 	if rem_cap <= 0:
-		return {"ok": false, "msg": "本月【%s】可用代工配额（%d 台/月）已用尽，可切换更高档代工厂、下月再委产或自建工厂！" % [String(f_match["name"]), int(f_match["monthly_cap"])]}
+		var own_rem_n: int = int(f_match.get("own_remaining_cap", 0))
+		var pool_rem_n: int = int(f_match.get("pool_remaining_cap", 0))
+		var why: String = ""
+		if own_rem_n <= 0:
+			why = "【%s】本月自身产能（%d 台/月）已接满" % [String(f_match["name"]), int(f_match["monthly_cap"])]
+		else:
+			why = "本月外协总产能（%d 台）已用尽" % pool_rem_n
+		return {"ok": false, "msg": "%s，可切换更高档代工厂、下月再委产或自建工厂！" % why}
 	var eff_qty: int = mini(qty, mini(int(f_match["batch_large"]), rem_cap))
 	for p in state.own_products:
 		if int(p.get("id", -1)) != prod_id:
@@ -138,6 +188,9 @@ static func commission_external_foundry(state: GameState, prod_id: int, foundry_
 			return {"ok": false, "msg": "委托【%s】代工 %d 台需 ¥%d，现金不足。" % [String(f_match["name"]), eff_qty, total_c]}
 		state.cash -= total_c
 		state.outsource_used_this_month += eff_qty
+		# 按厂分账：记录该厂本月已接单量，使"这家厂这个月还能接多少"成为真实数字
+		var fid: String = String(f_match["id"])
+		state.outsource_used_by_foundry[fid] = int(state.outsource_used_by_foundry.get(fid, 0)) + eff_qty
 		GameState.add_stock_with_cost(p, false, eff_qty, total_c)
 		state.record_ledger("inventory_purchase", total_c)
 		return {

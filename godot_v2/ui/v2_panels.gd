@@ -1836,7 +1836,6 @@ static func render_factory(
 	var af_id: String = String(active_foundry.get("id", "haidian_coop"))
 	var af_name: String = String(active_foundry.get("name", "海淀联营无线电代工厂"))
 	var af_rem: int = int(active_foundry.get("remaining_cap", 0))
-	var af_cap: int = int(active_foundry.get("monthly_cap", 120))
 	var af_mult: float = float(active_foundry.get("cost_mult", 1.20))
 
 	var krow: HBoxContainer = HBoxContainer.new()
@@ -1846,7 +1845,9 @@ static func render_factory(
 	if total_cap > 0:
 		krow.add_child(UiWidgets.make_kpi_tile("本月空闲 / 总产能", "%d / %d 台" % [avail_cap, total_cap], ThemeFactory.COL_PRIMARY if avail_cap > 0 else ThemeFactory.COL_AMBER_HOVER))
 	else:
-		krow.add_child(UiWidgets.make_kpi_tile("当前代工月余量", "%d / %d 台" % [af_rem, af_cap], ThemeFactory.COL_PRIMARY if af_rem > 0 else ThemeFactory.COL_RED_DARK))
+		var pool_cap_ui: int = FactorySim.shared_outsource_pool_cap(state)
+		var pool_rem_ui: int = maxi(0, pool_cap_ui - state.outsource_used_this_month)
+		krow.add_child(UiWidgets.make_kpi_tile("外协共享产能池", "%d / %d 台" % [pool_rem_ui, pool_cap_ui], ThemeFactory.COL_PRIMARY if pool_rem_ui > 0 else ThemeFactory.COL_RED_DARK))
 	krow.add_child(UiWidgets.make_kpi_tile("自有硬件制造成本", "直降 %d%%" % disc_pct if disc_pct > 0 else "代工 %.2f× (+%d%%)" % [af_mult, int(round((af_mult - 1.0) * 100.0))], ThemeFactory.COL_GREEN_DARK if disc_pct > 0 else ThemeFactory.COL_TEXT_SUB))
 	krow.add_child(UiWidgets.make_kpi_tile("累计 OEM 代工净利", ThemeFactory.fmt_compact_money(state.total_oem_profit), ThemeFactory.COL_AMBER_HOVER))
 
@@ -2000,6 +2001,10 @@ static func render_factory(
 		ext_v.add_theme_constant_override("separation", 5)
 		ext_card.add_child(ext_v)
 		ext_v.add_child(UiWidgets.make_label("外部合作代工厂（点击切换委产厂）", 12, ThemeFactory.COL_TEXT, true))
+		# 外协总池说明：共享月产能上限 = 最高已解锁档产能，各厂另有自身接单上限
+		var pool_cap_n: int = FactorySim.shared_outsource_pool_cap(state)
+		var pool_used_n: int = state.outsource_used_this_month
+		ext_v.add_child(UiWidgets.make_label("共享外协月产能池 %d 台（已用 %d · 剩 %d）· 各厂另有自身接单上限" % [pool_cap_n, pool_used_n, maxi(0, pool_cap_n - pool_used_n)], 10, ThemeFactory.COL_TEXT_SUB))
 		for ef in ext_foundries:
 			var ef_id: String = String(ef["id"])
 			var ef_unlk: bool = bool(ef["unlocked"])
@@ -2009,8 +2014,13 @@ static func render_factory(
 			b_ef.custom_minimum_size = Vector2(0, 32)
 			b_ef.add_theme_font_size_override("font_size", 11)
 			if ef_unlk:
-				b_ef.text = "%s%s · +%d%% · 剩%d/%d台" % ["✓ " if is_sel_ef else "", String(ef["name"]), int(ef["markup_pct"]), int(ef["remaining_cap"]), int(ef["monthly_cap"])]
-				b_ef.tooltip_text = "%s（单批 %d / %d 台）" % [String(ef["desc"]), int(ef["batch_small"]), int(ef["batch_large"])]
+				# 真实剩余 = min(该厂自身剩余, 共享池剩余)；并标出瓶颈来源，避免玩家误以为额度凭空消失
+				var ef_rem: int = int(ef["remaining_cap"])
+				var ef_own: int = int(ef.get("own_remaining_cap", 0))
+				var ef_pool: int = int(ef.get("pool_remaining_cap", 0))
+				var lim_note: String = "该厂已接满" if ef_own <= 0 else ("共享池已满" if ef_pool <= 0 else "可接")
+				b_ef.text = "%s%s · +%d%% · 本厂剩%d/%d台 · %s" % ["✓ " if is_sel_ef else "", String(ef["name"]), int(ef["markup_pct"]), ef_rem, int(ef["monthly_cap"]), lim_note]
+				b_ef.tooltip_text = "%s（单批 %d / %d 台）\n本厂本月已接 %d 台，自身还剩 %d 台；共享池还剩 %d 台。实际可接 %d 台。" % [String(ef["desc"]), int(ef["batch_small"]), int(ef["batch_large"]), int(ef.get("used_this_month", 0)), ef_own, ef_pool, ef_rem]
 				ThemeFactory.style_role_button(b_ef, "navy" if is_sel_ef else "secondary", 7)
 				if on_select_foundry.is_valid():
 					var fid_cap: String = ef_id
@@ -2144,7 +2154,7 @@ static func render_factory(
 				b_ext1.text = "委托代工 +%d" % (q1_eff if q1_eff > 0 else eb1)
 				if af_rem <= 0:
 					b_ext1.disabled = true
-					b_ext1.tooltip_text = "本月【%s】代工配额已用尽，可切换更高档代工厂或下月再产" % af_name
+					b_ext1.tooltip_text = "本月【%s】代工配额已用尽（%s），可切换更高档代工厂或下月再产" % [af_name, ("该厂自身产能已接满" if int(active_foundry.get("own_remaining_cap", 0)) <= 0 else "共享外协池已用尽")]
 					ThemeFactory.style_ghost_button(b_ext1, ThemeFactory.COL_MUTED)
 				else:
 					ThemeFactory.style_accent_button(b_ext1, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)

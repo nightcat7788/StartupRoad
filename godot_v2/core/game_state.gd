@@ -51,6 +51,9 @@ var newspaper_unread: bool = false
 var oem_contracts: Array = []
 var factory_used_this_month: int = 0
 var outsource_used_this_month: int = 0
+# 外部代工厂按厂分账的月度接单量（键=代工厂 id，值=本月该厂已接单台数）。
+# 与 outsource_used_this_month（共享总池）并存：前者决定"这家厂还能接多少"，后者决定"外协总产能上限"。
+var outsource_used_by_foundry: Dictionary = {}
 var total_oem_profit: int = 0
 var last_debt_rep_year: int = 0
 var debt_cycle_peak: int = 0
@@ -122,6 +125,13 @@ static func new_month_ledger() -> Dictionary:
 		"sales_revenue": 0,
 		"sales_cogs": 0,
 		"other_operating_rev": 0,
+		# 日常经营费用（与主营无关但属经常性支出）：签约金/猎头/培训/团建/公关/间谍/律师费/峰会等。
+		# 单列一桶而非塞进 other_operating_rev —— 后者会被 stock_sim 拿去算 op_prof 推动股价，
+		# 混入费用会凭空抬高估值。
+		"operating_expense": 0,
+		# 偶发非经营损益（净额，可正可负）：诉讼获赔/赔款、间谍反获赔偿、年度峰会奖金、事件赞助等。
+		# 刻意不进 other_operating_rev（同上，会抬高估值），也不留在 other_cash_net 里当垃圾桶。
+		"non_operating": 0,
 		"inventory_purchase": 0,
 		"investing_in": 0,
 		"investing_out": 0,
@@ -296,6 +306,7 @@ func to_dict() -> Dictionary:
 		"oem_contracts": oem_contracts.duplicate(true),
 		"factory_used_this_month": factory_used_this_month,
 		"outsource_used_this_month": outsource_used_this_month,
+		"outsource_used_by_foundry": outsource_used_by_foundry.duplicate(true),
 		"total_oem_profit": total_oem_profit,
 		"last_debt_rep_year": last_debt_rep_year,
 		"debt_cycle_peak": debt_cycle_peak,
@@ -409,6 +420,9 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.oem_contracts = _dup_arr(d, "oem_contracts")
 	st.factory_used_this_month = int(d.get("factory_used_this_month", 0))
 	st.outsource_used_this_month = int(d.get("outsource_used_this_month", 0))
+	# 旧存档无按厂分账字段时按空账本迁移（缺失的厂视为本月零接单）
+	var obf_raw: Variant = d.get("outsource_used_by_foundry", {})
+	st.outsource_used_by_foundry = _dup_dict(d, "outsource_used_by_foundry") if (obf_raw is Dictionary) else {}
 	st.total_oem_profit = int(d.get("total_oem_profit", 0))
 	st.last_debt_rep_year = int(d.get("last_debt_rep_year", 0))
 	st.debt_cycle_peak = maxi(st.debt, int(d.get("debt_cycle_peak", st.debt)))

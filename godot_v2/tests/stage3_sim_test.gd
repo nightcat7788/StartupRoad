@@ -1318,3 +1318,65 @@ func _test_dos_rd_and_sales_deep_upgrade(data: DataLoader) -> void:
 	EstateSim.lease_landmark(st_ef, data, 2, "factory")
 	var c_own: int = int(OperationsSim.restock_unit_cost(st_ef, hw_op)["unit_cost"])
 	_assert(c_own < c_jj, "External Foundry 5: own factory remains cheaper than external foundry (%d < %d)" % [c_own, c_jj])
+
+	# 6. 跨代工厂配额不混算：每厂按自身接单量记账，共享池为总产能上限（各自真实、不超发）
+	var st_q: GameState = TurnEngine.create_new_game(data, "tsinghua", "配额测试", 9602)
+	st_q.cash = 50000000
+	st_q.year = 2026
+	st_q.reputation = 60
+	var hw_q: Dictionary = {
+		"id": 9602, "name": "配额主板", "kind": "hardware", "category_id": 11,
+		"weighted_score": 82, "unit_cost": 400, "base_price": 900, "sell_price": 900,
+		"stock": 0, "obsolete": false, "awareness": 50.0, "age_months": 0,
+	}
+	st_q.own_products.append(hw_q)
+	var rows_q: Array = FactorySim.external_foundries_for_state(st_q)
+	var coop_q: Dictionary = {}
+	var wafer_q: Dictionary = {}
+	for r_q in rows_q:
+		if String(r_q["id"]) == "haidian_coop":
+			coop_q = r_q
+		elif String(r_q["id"]) == "wafer_pack":
+			wafer_q = r_q
+	var pool_cap_q: int = FactorySim.shared_outsource_pool_cap(st_q)
+	_assert(pool_cap_q == int(wafer_q["monthly_cap"]) and pool_cap_q > int(coop_q["monthly_cap"]), "Foundry Quota 1: shared pool cap equals highest unlocked tier capacity (%d)" % pool_cap_q)
+	FactorySim.commission_external_foundry(st_q, 9602, "haidian_coop", 500)
+	var coop_after: Dictionary = {}
+	var wafer_after: Dictionary = {}
+	for r_q2 in FactorySim.external_foundries_for_state(st_q):
+		if String(r_q2["id"]) == "haidian_coop":
+			coop_after = r_q2
+		elif String(r_q2["id"]) == "wafer_pack":
+			wafer_after = r_q2
+	# 海淀自己只接了 500 台，自身剩余必须 > 0；晶圆一单没接，剩余必须等于自身产能（不受海淀影响）
+	_assert(int(coop_after["own_remaining_cap"]) == int(coop_q["monthly_cap"]) - 500 and int(coop_after["used_this_month"]) == 500, "Foundry Quota 2: each foundry tracks its own monthly bookings (coop used=%d rem=%d)" % [int(coop_after["used_this_month"]), int(coop_after["own_remaining_cap"])])
+	_assert(int(wafer_after["own_remaining_cap"]) == int(wafer_q["monthly_cap"]) and int(wafer_after["pool_remaining_cap"]) == pool_cap_q - 500, "Foundry Quota 3: untouched foundry keeps full own capacity while shared pool shrinks (own=%d pool=%d)" % [int(wafer_after["own_remaining_cap"]), int(wafer_after["pool_remaining_cap"])])
+	# 共享池耗尽后总产量不得超过池上限，且四厂同时归零
+	var exhaust_q: int = pool_cap_q - 500
+	var guard_q: int = 0
+	while exhaust_q > 0 and guard_q < 12:
+		var r_e: Dictionary = FactorySim.commission_external_foundry(st_q, 9602, "wafer_pack", exhaust_q)
+		if not bool(r_e["ok"]):
+			break
+		exhaust_q -= int(r_e["qty"])
+		guard_q += 1
+	var total_q: int = int(hw_q["stock"])
+	_assert(total_q == pool_cap_q, "Foundry Quota 4: shared pool fully consumed without overshoot (%d == %d)" % [total_q, pool_cap_q])
+	var all_zero_q: bool = true
+	for r_q3 in FactorySim.external_foundries_for_state(st_q):
+		if int(r_q3["remaining_cap"]) != 0:
+			all_zero_q = false
+	_assert(all_zero_q and not bool(FactorySim.commission_external_foundry(st_q, 9602, "haidian_coop", 100)["ok"]), "Foundry Quota 5: pool exhausted blocks every foundry and shows zero remaining everywhere")
+	# 跨月重置：按厂账本与总池同时清零
+	TurnEngine.advance_month(st_q, data)
+	_assert(st_q.outsource_used_this_month == 0 and st_q.outsource_used_by_foundry.is_empty(), "Foundry Quota 6: monthly advance resets both shared pool and per-foundry ledgers")
+	# 存读档往返：按厂账本必须完整保留
+	var st_q2: GameState = TurnEngine.create_new_game(data, "tsinghua", "配额测试", 9602)
+	st_q2.cash = 50000000
+	st_q2.year = 2026
+	st_q2.reputation = 60
+	st_q2.own_products.append(hw_q.duplicate(true))
+	FactorySim.commission_external_foundry(st_q2, 9602, "huanan_oem", 300)
+	var qd: Dictionary = st_q2.to_dict()
+	var st_q3: GameState = GameState.from_dict(qd)
+	_assert(int(st_q3.outsource_used_by_foundry.get("huanan_oem", 0)) == 300 and st_q3.outsource_used_this_month == 300, "Foundry Quota 7: per-foundry ledger survives save/load roundtrip (got %d)" % int(st_q3.outsource_used_by_foundry.get("huanan_oem", 0)))
