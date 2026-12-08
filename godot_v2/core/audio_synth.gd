@@ -186,6 +186,8 @@ const ERA_THEMES: Dictionary = {
 
 
 func _ready() -> void:
+	if OS.has_feature("mobile"):
+		graphics_quality = "medium"
 	if not _audio_enabled():
 		return
 	load_settings()
@@ -234,8 +236,9 @@ func load_settings(cfg_path: String = SETTINGS_PATH) -> void:
 	fullscreen_enabled = (window_mode != "windowed")
 	var saved_sc: float = float(cfg.get_value("display", "ui_scale", 1.0))
 	ui_scale = clampf(saved_sc, 0.85, 1.35)
-	var saved_gq: String = String(cfg.get_value("display", "graphics_quality", "high"))
-	graphics_quality = saved_gq if saved_gq in ["low", "medium", "high"] else "high"
+	var default_gq: String = "medium" if OS.has_feature("mobile") else "high"
+	var saved_gq: String = String(cfg.get_value("display", "graphics_quality", default_gq))
+	graphics_quality = saved_gq if saved_gq in ["low", "medium", "high"] else default_gq
 	var saved_sky: String = String(cfg.get_value("display", "sky_mode", "auto"))
 	sky_mode = saved_sky if saved_sky in ["auto", "day", "dusk", "night"] else "auto"
 	if DisplayServer.get_name() != "headless":
@@ -362,6 +365,8 @@ func set_popup_notice_mode(mode: String) -> void:
 
 
 func _apply_window_mode() -> void:
+	if OS.has_feature("mobile"):
+		return
 	var mode: DisplayServer.WindowMode = DisplayServer.WINDOW_MODE_WINDOWED
 	if window_mode == "fullscreen":
 		mode = DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
@@ -386,9 +391,9 @@ func _exit_tree() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
 		_shutdown_audio()
-	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and _has_audio_device():
+	elif (what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED) and _has_audio_device():
 		AudioServer.set_bus_mute(0, true)
-	elif what == NOTIFICATION_APPLICATION_FOCUS_IN and _has_audio_device():
+	elif (what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_APPLICATION_RESUMED) and _has_audio_device():
 		AudioServer.set_bus_mute(0, false)
 
 

@@ -61,6 +61,7 @@ func _process(_delta: float) -> bool:
 
 	if _step == 3:
 		_test_day_night_and_3d_invariants(_city_day, _city_night)
+		_test_mobile_touch_and_safe_area(_city_day)
 		_test_intro_scroll_fixes(_intro)
 		_test_profile_store_and_platform_bridge(_data)
 		return false
@@ -289,3 +290,41 @@ func _test_profile_store_and_platform_bridge(data: DataLoader) -> void:
 	if FileAccess.file_exists(tmp_abs):
 		DirAccess.remove_absolute(tmp_abs)
 	_assert(not FileAccess.file_exists(tmp_abs), "ProfileStore: cleaned up temporary test profile cleanly")
+
+
+func _test_mobile_touch_and_safe_area(city: CityMapView) -> void:
+	var mq: Node3D = city.get("_maquette")
+	_assert(mq != null, "Mobile Touch: maquette present")
+	if mq != null:
+		var dist0: float = float(mq.get("_goal_dist"))
+		var target0: Vector3 = mq.get("_goal_target")
+		var t0: InputEventScreenTouch = InputEventScreenTouch.new()
+		t0.index = 0
+		t0.pressed = true
+		t0.position = Vector2(500, 400)
+		city._gui_input(t0)
+		var t1: InputEventScreenTouch = InputEventScreenTouch.new()
+		t1.index = 1
+		t1.pressed = true
+		t1.position = Vector2(700, 400)
+		city._gui_input(t1)
+		_assert(bool(city.get("_multi_touch_active")), "Mobile Touch: 2-finger touch activates multi-touch mode")
+		var d1: InputEventScreenDrag = InputEventScreenDrag.new()
+		d1.index = 1
+		d1.position = Vector2(820, 460)
+		city._gui_input(d1)
+		var dist1: float = float(mq.get("_goal_dist"))
+		var target1: Vector3 = mq.get("_goal_target")
+		_assert(dist1 < dist0, "Mobile Touch: 2-finger pinch spread zooms camera closer (%.1f < %.1f)" % [dist1, dist0])
+		_assert(target1.distance_to(target0) > 0.1, "Mobile Touch: 2-finger drag pans camera target")
+		t0.pressed = false
+		t1.pressed = false
+		city._gui_input(t0)
+		city._gui_input(t1)
+		_assert(not bool(city.get("_multi_touch_active")), "Mobile Touch: releasing all fingers exits multi-touch mode")
+
+	var main_script: GDScript = load("res://scenes/main.gd")
+	var pad: Dictionary = main_script.call("compute_safe_area_insets", Rect2i(96, 0, 2304, 1032), Rect2i(0, 0, 2400, 1080), Vector2(1822.0, 820.0))
+	_assert(absf(float(pad["left"]) - 72.88) < 1.0, "Mobile SafeArea: left punch-hole inset scales to UI units (got %.2f)" % float(pad["left"]))
+	_assert(absf(float(pad["bottom"]) - 36.44) < 1.0, "Mobile SafeArea: bottom gesture-bar inset scales to UI units (got %.2f)" % float(pad["bottom"]))
+	_assert(is_zero_approx(float(pad["right"])) and is_zero_approx(float(pad["top"])), "Mobile SafeArea: unaffected edges stay 0")

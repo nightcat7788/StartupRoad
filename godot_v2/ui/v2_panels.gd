@@ -699,34 +699,35 @@ static func render_settings(
 		b_sv.pressed.connect(on_open_saves)
 		row_sv.add_child(b_sv)
 
-	var row_fs: HBoxContainer = HBoxContainer.new()
-	row_fs.add_theme_constant_override("separation", 8)
-	dv.add_child(row_fs)
-	var l_fs: Label = UiWidgets.make_label("窗口显示模式（支持窗口化 / 无边框全屏 / 独占全屏）", 13, ThemeFactory.COL_TEXT_SUB)
-	l_fs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l_fs.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	row_fs.add_child(l_fs)
-	var cur_wm: String = audio.window_mode if audio != null else "windowed"
-	var wm_flow: HFlowContainer = HFlowContainer.new()
-	wm_flow.add_theme_constant_override("h_separation", 6)
-	wm_flow.add_theme_constant_override("v_separation", 6)
-	row_fs.add_child(wm_flow)
-	for wm_it in [
-		{"k": "windowed", "t": "窗口化"},
-		{"k": "borderless", "t": "无边框全屏"},
-		{"k": "fullscreen", "t": "独占全屏"},
-	]:
-		var wm_k: String = String(wm_it["k"])
-		var b_wm: Button = Button.new()
-		b_wm.text = String(wm_it["t"])
-		b_wm.custom_minimum_size = Vector2(72 if wm_k == "windowed" else 92, 32)
-		ThemeFactory.style_role_button(b_wm, "navy" if cur_wm == wm_k else "secondary", 7)
-		b_wm.pressed.connect(func() -> void:
-			if audio != null:
-				audio.set_window_mode(wm_k)
-			on_sync_hud.call()
-		)
-		wm_flow.add_child(b_wm)
+	if not OS.has_feature("mobile"):
+		var row_fs: HBoxContainer = HBoxContainer.new()
+		row_fs.add_theme_constant_override("separation", 8)
+		dv.add_child(row_fs)
+		var l_fs: Label = UiWidgets.make_label("窗口显示模式（支持窗口化 / 无边框全屏 / 独占全屏）", 13, ThemeFactory.COL_TEXT_SUB)
+		l_fs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l_fs.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row_fs.add_child(l_fs)
+		var cur_wm: String = audio.window_mode if audio != null else "windowed"
+		var wm_flow: HFlowContainer = HFlowContainer.new()
+		wm_flow.add_theme_constant_override("h_separation", 6)
+		wm_flow.add_theme_constant_override("v_separation", 6)
+		row_fs.add_child(wm_flow)
+		for wm_it in [
+			{"k": "windowed", "t": "窗口化"},
+			{"k": "borderless", "t": "无边框全屏"},
+			{"k": "fullscreen", "t": "独占全屏"},
+		]:
+			var wm_k: String = String(wm_it["k"])
+			var b_wm: Button = Button.new()
+			b_wm.text = String(wm_it["t"])
+			b_wm.custom_minimum_size = Vector2(72 if wm_k == "windowed" else 92, 32)
+			ThemeFactory.style_role_button(b_wm, "navy" if cur_wm == wm_k else "secondary", 7)
+			b_wm.pressed.connect(func() -> void:
+				if audio != null:
+					audio.set_window_mode(wm_k)
+				on_sync_hud.call()
+			)
+			wm_flow.add_child(b_wm)
 
 	var row_sc: HBoxContainer = HBoxContainer.new()
 	row_sc.add_theme_constant_override("separation", 8)

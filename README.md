@@ -14,14 +14,21 @@
 
 - `godot_v2/`：游戏主工程（`project.godot`、`DESIGN.md` 视觉设计规范、`export_presets.cfg`、`build_release.ps1`、`core/` 模拟引擎、`scenes/` 3D 城市沙盘与总部舞台、`ui/` 商业界面组件、`data/` 静态配置、`assets/` 美术/着色器与品牌图标、`tests/` 自动化测试）
 - `tools/`：静态数据与商标合规校验脚本（`validate_data.py`）
-- `.tools/`：本地便携版 Godot 4.3 运行时、4.3.stable Windows 导出模板与 `rcedit`（不进 Git）
+- `.tools/`：本地便携版 Godot 4.3 运行时、4.3.stable Windows/Android 导出模板、`rcedit` 及便携 JDK 17 + Android `build-tools`（不进 Git）
 
-## 一键打包 Windows 独立发行包
+## 一键打包 Windows 与 Android 发行包
 
-内置打包前静态数据校验（`tools/validate_data.py`）、全部 8 套自动化测试、Godot 4.3 Release 导出、自定义 `.ico` 与 PE 版本信息压印、可选代码签名（`-SignCertThumbprint`）、`SHA256SUMS.txt` 清单生成及 zip 归档（输出位于 `godot_v2/builds/`，已配置 `.gitignore`）：
+内置打包前静态数据校验（`tools/validate_data.py`）、全部 8 套自动化测试、Godot 4.3 Release 导出、Windows `.ico`/PE 元数据压印与可选代码签名（`-SignCertThumbprint`）、Android `zipalign` + `apksigner` v1/v2/v3 签名校验、`SHA256SUMS.txt` 清单生成及 zip/apk 产物输出（位于 `godot_v2/builds/`，已配置 `.gitignore`）：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1 -Configuration Release -CreateZip
+# 仅构建 Windows 独立发行包
+powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1 -Configuration Release -Platform Windows -CreateZip
+
+# 仅构建 Android 手机 APK（arm64-v8a + armeabi-v7a，自动对齐并签名）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1 -Configuration Release -Platform Android
+
+# 一次构建 Windows + Android 双平台最新发行版
+powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1 -Configuration Release -Platform All -CreateZip
 ```
 
 ## 静态数据校验与自动化测试
@@ -32,7 +39,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1
 python tools/validate_data.py
 ```
 
-一键运行全部 8 套自动化测试（自动探测 Godot 4.3，内置挂钟超时防挂死、完成哨兵 `[SUITE_COMPLETE]`、全量 `ERROR:`/`SHADER ERROR`/脚本报错与 ObjectDB 泄漏强校验，6 套计数测试共 1,462 项断言，另有 UI 冒烟与 9 份着色器编译 2 套独立检查，不计入断言数）：
+一键运行全部 8 套自动化测试（自动探测 Godot 4.3，内置挂钟超时防挂死、完成哨兵 `[SUITE_COMPLETE]`、全量 `ERROR:`/`SHADER ERROR`/脚本报错与 ObjectDB 泄漏强校验，6 套计数测试共 1,470 项断言，另有 UI 冒烟与 9 份着色器编译 2 套独立检查，不计入断言数）：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\run_all_tests.ps1

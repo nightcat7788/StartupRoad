@@ -112,12 +112,100 @@ func _ready() -> void:
 	if _should_auto_play_intro():
 		_mark_intro_seen()
 		_show_intro_scroll()
+	get_viewport().size_changed.connect(_apply_mobile_safe_area)
+	_apply_mobile_safe_area()
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_autosave_before_exit()
 		get_tree().quit()
+	elif what == NOTIFICATION_APPLICATION_PAUSED:
+		_autosave_before_exit()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_handle_mobile_back()
+
+
+func _handle_mobile_back() -> void:
+	if _intro_overlay != null and _intro_overlay.visible:
+		_intro_overlay._finish()
+		return
+	if _panels != null and _panels.visible:
+		if not _panels.is_mandatory_panel():
+			_panels.close_panel()
+		return
+	if _diorama_mode:
+		_set_diorama_mode(false)
+		return
+	if _start_screen != null and _start_screen.visible:
+		get_tree().quit()
+		return
+	if state != null:
+		_open_ui_panel("settings")
+
+
+static func compute_safe_area_insets(safe_rect: Rect2i, win_rect: Rect2i, ui_size: Vector2) -> Dictionary:
+	if win_rect.size.x <= 0 or win_rect.size.y <= 0 or safe_rect.size.x <= 0 or safe_rect.size.y <= 0:
+		return {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
+	var safe_f: Rect2 = Rect2(safe_rect)
+	var win_f: Rect2 = Rect2(win_rect)
+	var inner: Rect2 = safe_f.intersection(win_f)
+	if inner.size.x <= 0.0 or inner.size.y <= 0.0:
+		return {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0}
+	var sx: float = ui_size.x / win_f.size.x
+	var sy: float = ui_size.y / win_f.size.y
+	return {
+		"left": maxf(0.0, (inner.position.x - win_f.position.x) * sx),
+		"top": maxf(0.0, (inner.position.y - win_f.position.y) * sy),
+		"right": maxf(0.0, (win_f.end.x - inner.end.x) * sx),
+		"bottom": maxf(0.0, (win_f.end.y - inner.end.y) * sy),
+	}
+
+
+func _apply_mobile_safe_area() -> void:
+	if not OS.has_feature("mobile"):
+		return
+	var win_rect: Rect2i = Rect2i(DisplayServer.window_get_position(), DisplayServer.window_get_size())
+	var pad: Dictionary = compute_safe_area_insets(DisplayServer.get_display_safe_area(), win_rect, get_viewport_rect().size)
+	var pl: int = int(round(float(pad["left"])))
+	var pt: int = int(round(float(pad["top"])))
+	var pr: int = int(round(float(pad["right"])))
+	var pb: int = int(round(float(pad["bottom"])))
+	if _top_hud_margin != null:
+		_top_hud_margin.offset_bottom = 58 + pt
+		_top_hud_margin.add_theme_constant_override("margin_left", 14 + pl)
+		_top_hud_margin.add_theme_constant_override("margin_right", 14 + pr)
+		_top_hud_margin.add_theme_constant_override("margin_top", 10 + pt)
+	if _guide_wrap != null:
+		_guide_wrap.offset_left = 14 + pl
+		_guide_wrap.offset_right = 434 + pl
+		_guide_wrap.offset_top = 74 + pt
+		_guide_wrap.offset_bottom = 176 + pt
+	if _map_filter_bar != null:
+		_map_filter_bar.offset_left = -336 - pr
+		_map_filter_bar.offset_right = -14 - pr
+		_map_filter_bar.offset_top = 64 + pt
+		_map_filter_bar.offset_bottom = 96 + pt
+	if _zoom_pod != null:
+		_zoom_pod.offset_left = -48 - pr
+		_zoom_pod.offset_right = -14 - pr
+		_zoom_pod.offset_top = -208 - pb
+		_zoom_pod.offset_bottom = -68 - pb
+	if _dock_center != null:
+		_dock_center.offset_left = 14 + pl
+		_dock_center.offset_right = -212 - pr
+		_dock_center.offset_top = -56 - pb
+		_dock_center.offset_bottom = -10 - pb
+	if _turn_pod != null:
+		_turn_pod.offset_left = -200 - pr
+		_turn_pod.offset_right = -14 - pr
+		_turn_pod.offset_top = -58 - pb
+		_turn_pod.offset_bottom = -10 - pb
+	if _diorama_exit_btn != null:
+		_diorama_exit_btn.offset_left = -124 - pr
+		_diorama_exit_btn.offset_right = -16 - pr
+		_diorama_exit_btn.offset_top = -48 - pb
+		_diorama_exit_btn.offset_bottom = -14 - pb
 
 
 func _process(delta: float) -> void:

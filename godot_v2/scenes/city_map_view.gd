@@ -14,6 +14,10 @@ var _drag_moved: bool = false
 var _drag_button: int = MOUSE_BUTTON_LEFT
 var _drag_start_pos: Vector2 = Vector2.ZERO
 var _last_mouse: Vector2 = Vector2.ZERO
+var _touch_points: Dictionary = {}
+var _multi_touch_active: bool = false
+var _pinch_prev_dist: float = 0.0
+var _pinch_prev_mid: Vector2 = Vector2.ZERO
 var _hovered_landmark_id: int = -1
 var _selected_landmark_id: int = -1
 
@@ -195,20 +199,21 @@ func _sync_3d_viewport_resolution() -> void:
 	var mult: float = 1.0
 	var max_w: int = 3840
 	var max_h: int = 2160
+	var is_mobile: bool = OS.has_feature("mobile")
 	match _graphics_quality:
 		"low":
-			mult = 0.80
-			max_w = 1600
-			max_h = 900
+			mult = 0.72 if is_mobile else 0.80
+			max_w = 1280 if is_mobile else 1600
+			max_h = 720 if is_mobile else 900
 		"medium":
-			mult = 1.0
-			max_w = 2560
-			max_h = 1440
+			mult = 0.90 if is_mobile else 1.0
+			max_w = 1920 if is_mobile else 2560
+			max_h = 1080 if is_mobile else 1440
 		_:
-			# 小窗平滑超采至 1600px 宽，1600px 以上 1:1 原生像素，避免阶跃跳变
-			mult = clampf(1600.0 / maxf(phys_w, 1.0), 1.0, 1.25)
-			max_w = 3840
-			max_h = 2160
+			# 小窗平滑超采至 1600px 宽，1600px 以上 1:1 原生像素；移动端封顶 2400x1200 防高分屏过热
+			mult = 1.0 if is_mobile else clampf(1600.0 / maxf(phys_w, 1.0), 1.0, 1.25)
+			max_w = 2400 if is_mobile else 3840
+			max_h = 1200 if is_mobile else 2160
 	# 统一等比缩放封顶，确保超宽屏/竖屏下 SubViewport 宽高比与 TextureRect 严格一致
 	var scale_f: float = minf(mult, minf(float(max_w) / maxf(1.0, phys_w), float(max_h) / maxf(1.0, phys_h)))
 	var target_sz: Vector2i = Vector2i(
@@ -861,6 +866,56 @@ func get_night_intensity() -> float:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		var st: InputEventScreenTouch = event
+		if st.pressed:
+			_touch_points[st.index] = st.position
+			if _touch_points.size() >= 2:
+				_multi_touch_active = true
+				_dragging = false
+				if _hover_tip != null:
+					_hover_tip.visible = false
+				var ks: Array = _touch_points.keys()
+				var p0: Vector2 = _touch_points[ks[0]]
+				var p1: Vector2 = _touch_points[ks[1]]
+				_pinch_prev_dist = p0.distance_to(p1)
+				_pinch_prev_mid = (p0 + p1) * 0.5
+				accept_event()
+		else:
+			_touch_points.erase(st.index)
+			if _touch_points.size() < 2:
+				_pinch_prev_dist = 0.0
+			if _multi_touch_active:
+				if _touch_points.is_empty():
+					_multi_touch_active = false
+				accept_event()
+		return
+	elif event is InputEventScreenDrag:
+		var sd: InputEventScreenDrag = event
+		_touch_points[sd.index] = sd.position
+		if _touch_points.size() >= 2:
+			_multi_touch_active = true
+			_dragging = false
+			var ks2: Array = _touch_points.keys()
+			var q0: Vector2 = _touch_points[ks2[0]]
+			var q1: Vector2 = _touch_points[ks2[1]]
+			var dist: float = q0.distance_to(q1)
+			var mid: Vector2 = (q0 + q1) * 0.5
+			if _maquette != null:
+				if _pinch_prev_dist > 8.0 and dist > 8.0:
+					_maquette.zoom_by(clampf(_pinch_prev_dist / dist, 0.80, 1.25))
+				var dmid: Vector2 = mid - _pinch_prev_mid
+				if dmid.length_squared() > 0.01:
+					_maquette.pan_by(dmid.x, dmid.y)
+			_pinch_prev_dist = dist
+			_pinch_prev_mid = mid
+			if _hover_tip != null:
+				_hover_tip.visible = false
+			_mark_labels_dirty()
+			accept_event()
+		return
+	if _multi_touch_active:
+		return
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
@@ -899,7 +954,8 @@ func _gui_input(event: InputEvent) -> void:
 		var mm: InputEventMouseMotion = event
 		if _dragging:
 			var dv: Vector2 = mm.position - _last_mouse
-			if mm.position.distance_to(_drag_start_pos) > 5.0:
+			var drag_thresh: float = 12.0 if (mm.device == -1 or OS.has_feature("mobile")) else 5.0
+			if mm.position.distance_to(_drag_start_pos) > drag_thresh:
 				_drag_moved = true
 			if _maquette != null:
 				if _drag_button == MOUSE_BUTTON_LEFT:
@@ -910,7 +966,7 @@ func _gui_input(event: InputEvent) -> void:
 			if _hover_tip != null:
 				_hover_tip.visible = false
 			_mark_labels_dirty()
-		else:
+		elif mm.device != -1 and not OS.has_feature("mobile"):
 			var prev: int = _hovered_landmark_id
 			_hovered_landmark_id = _pick_3d_landmark(mm.position)
 			if _maquette != null:
