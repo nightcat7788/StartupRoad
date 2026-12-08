@@ -62,6 +62,7 @@ var _rd_name_draft: String = ""
 var _rd_lead_id: int = -1
 var _rd_retire_prev: bool = false
 var _selected_stock_id: int = 0
+var _selected_foundry_id: String = ""
 var _newspaper_idx: int = 0
 var _opened_msec: int = 0
 var _notice_payload: Dictionary = {}
@@ -567,12 +568,17 @@ func refresh() -> void:
 			_set_modal_header("研发中心 · 20 品类三维权重立项工坊", "自研产品依托研发中心并行槽位与团队实力 · 租建独立研发中心可扩充至 4 条并行研发线", "research")
 			_render_research_panel()
 		"factory":
-			_set_modal_header("生产工厂 · 硬件制造基地与 OEM 代工中心", "自有工厂可大幅降低硬件制造成本（直降 15%~36%），并承接中关村硬件代工（OEM）订单创收", "factory")
+			_set_modal_header("生产工厂 · 外部代工与自有制造中心", "前期可委托外部合作代工厂生产自研硬件，后期在地图自建工厂直降 15%~36% 成本并承接 OEM 订单创收", "factory")
 			V2Panels.render_factory(
 				_modal_body, state, data,
 				func(res: Dictionary, sk: String) -> void: _notify(res, sk),
 				func() -> void: _goto_map_for_role("factory"),
-				func() -> void: open_panel("research")
+				func() -> void: open_panel("research"),
+				_selected_foundry_id,
+				func(fid: String) -> void:
+					_selected_foundry_id = fid
+					sfx_requested.emit("click")
+					refresh()
 			)
 		"talent":
 			var up_t_hdr: Dictionary = TalentSim.upcoming_talents_info(state, data)

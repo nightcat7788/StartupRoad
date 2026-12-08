@@ -1292,3 +1292,26 @@ func _test_dos_rd_and_sales_deep_upgrade(data: DataLoader) -> void:
 		_assert(st_c.cash == cash_pre_bid, "Tender Bid 2: losing bid cancels tender without cash change")
 	var term_r: Dictionary = MarketSim.terminate_distributor(st_c, "haidian_stall")
 	_assert(bool(term_r["ok"]) and st_c.distributors.is_empty(), "Downstream Dist 5: terminate_distributor removes partner cleanly")
+
+	# 外部合作代工厂委托生产（无自有工厂时先选厂代工，后期自建工厂更具成本优势）
+	var st_ef: GameState = TurnEngine.create_new_game(data, "tsinghua", "中关村智造", 9601)
+	st_ef.cash = 500000
+	st_ef.reputation = 15
+	_assert(not ProgressionSim.is_unlocked(st_ef, "factory"), "External Foundry 1: 1984-01 without hardware keeps factory locked")
+	var hw_op: Dictionary = {
+		"id": 9601, "name": "汉卡主板 1.0", "kind": "hardware", "category_id": 11,
+		"weighted_score": 82, "unit_cost": 400, "base_price": 900, "sell_price": 900,
+		"stock": 20, "obsolete": false, "awareness": 50.0, "age_months": 0,
+	}
+	st_ef.own_products.append(hw_op)
+	_assert(ProgressionSim.is_unlocked(st_ef, "factory"), "External Foundry 2: owning hardware unlocks Factory hub immediately in 1984")
+	var f_lock: Dictionary = FactorySim.commission_external_foundry(st_ef, 9601, "jingjin_smt", 60)
+	_assert(not bool(f_lock["ok"]), "External Foundry 3: rep-gated foundry blocks commission below min_rep")
+	st_ef.reputation = 25
+	var c_coop: int = int(FactorySim.foundry_unit_cost(st_ef, hw_op, "haidian_coop")["unit_cost"])
+	var c_jj: int = int(FactorySim.foundry_unit_cost(st_ef, hw_op, "jingjin_smt")["unit_cost"])
+	var f_ok: Dictionary = FactorySim.commission_external_foundry(st_ef, 9601, "jingjin_smt", 100)
+	_assert(bool(f_ok["ok"]) and c_jj < c_coop and int(hw_op["stock"]) == 120 and st_ef.outsource_used_this_month == 100, "External Foundry 4: unlocked tier-2 foundry produces stock cheaper than default outsource (%d < %d)" % [c_jj, c_coop])
+	EstateSim.lease_landmark(st_ef, data, 2, "factory")
+	var c_own: int = int(OperationsSim.restock_unit_cost(st_ef, hw_op)["unit_cost"])
+	_assert(c_own < c_jj, "External Foundry 5: own factory remains cheaper than external foundry (%d < %d)" % [c_own, c_jj])

@@ -39,8 +39,116 @@ const OEM_TEMPLATES_20S: Array = [
 ]
 
 
+# 外部合作代工厂目录（前期无自有工厂时可直接委托生产，后期自建工厂仍享 15%~36% 降本与 OEM 接单优势）
+const EXTERNAL_FOUNDRIES: Array = [
+	{"id": "haidian_coop", "name": "海淀联营无线电代工厂", "min_year": 1984, "min_rep": 0, "cost_mult": 1.20, "base_cap": 120, "batch_small": 40, "batch_large": 80, "desc": "零门槛小批试产 · 随接随做"},
+	{"id": "jingjin_smt", "name": "京津电子精密装配厂", "min_year": 1984, "min_rep": 20, "cost_mult": 1.14, "base_cap": 220, "batch_small": 60, "batch_large": 120, "desc": "声望≥20 · 规模装配比外协省6%"},
+	{"id": "huanan_oem", "name": "华南精密电子代工集团", "min_year": 1994, "min_rep": 38, "cost_mult": 1.08, "base_cap": 360, "batch_small": 100, "batch_large": 200, "desc": "1994+ SMT 大厂 · 高产低溢价"},
+	{"id": "wafer_pack", "name": "晶圆智造先进封测联盟", "min_year": 2010, "min_rep": 55, "cost_mult": 1.05, "base_cap": 520, "batch_small": 150, "batch_large": 300, "desc": "2010+ 尖端产线 · 支撑爆款走量"},
+]
+
+
 static func available_capacity(state: GameState) -> int:
 	return maxi(0, EstateSim.total_factory_capacity(state) - state.factory_used_this_month)
+
+
+static func external_foundries_for_state(state: GameState) -> Array:
+	var yr: int = state.year if state != null else 1984
+	var rep: int = state.reputation if state != null else 0
+	var used: int = state.outsource_used_this_month if state != null else 0
+	var cap_s: float = EstateSim.era_capacity_scale(yr) if state != null else 1.0
+	var out: Array = []
+	for f in EXTERNAL_FOUNDRIES:
+		if yr < int(f["min_year"]):
+			continue
+		var m_cap: int = maxi(int(f["base_cap"]), int(round(float(int(f["base_cap"])) * cap_s / 10.0)) * 10)
+		var b_s: int = maxi(int(f["batch_small"]), int(round(float(int(f["batch_small"])) * cap_s / 10.0)) * 10)
+		var b_l: int = mini(m_cap, maxi(int(f["batch_large"]), int(round(float(int(f["batch_large"])) * cap_s / 10.0)) * 10))
+		var req_rep: int = int(f["min_rep"])
+		var cm: float = float(f["cost_mult"])
+		out.append({
+			"id": String(f["id"]),
+			"name": String(f["name"]),
+			"min_year": int(f["min_year"]),
+			"min_rep": req_rep,
+			"unlocked": rep >= req_rep,
+			"cost_mult": cm,
+			"markup_pct": int(round((cm - 1.0) * 100.0)),
+			"monthly_cap": m_cap,
+			"remaining_cap": maxi(0, m_cap - used),
+			"batch_small": b_s,
+			"batch_large": b_l,
+			"desc": String(f["desc"]),
+		})
+	return out
+
+
+static func resolve_external_foundry(state: GameState, foundry_id: String = "") -> Dictionary:
+	var list: Array = external_foundries_for_state(state)
+	if not foundry_id.is_empty():
+		for f in list:
+			if String(f["id"]) == foundry_id and bool(f["unlocked"]):
+				return f
+	var best: Dictionary = {}
+	for f in list:
+		if bool(f["unlocked"]):
+			best = f
+	return best
+
+
+static func foundry_unit_cost(state: GameState, prod: Dictionary, foundry_id: String = "") -> Dictionary:
+	var f: Dictionary = resolve_external_foundry(state, foundry_id)
+	var mult: float = float(f.get("cost_mult", 1.20))
+	var leg_hw_disc: float = 0.0
+	for m in state.staff:
+		if String(m.get("room", "")) == "lab":
+			leg_hw_disc = maxf(leg_hw_disc, float(TalentSim.legend_trait_bonus(m, "hardware").get("hw_cost_discount", 0.0)))
+	var plat_hw_disc: float = float(OperationsSim.tech_platform_bonuses(state, "hardware").get("hw_cost_disc", 0.0))
+	# 外部代工折扣下限锁在 0.68（高于自有工厂下限 0.54），确保后期自建工厂始终更具成本优势
+	mult = maxf(0.68, mult - leg_hw_disc - plat_hw_disc)
+	var unit_c: int = maxi(40, int(round(float(int(prod.get("unit_cost", 100))) * mult)))
+	return {"unit_cost": unit_c, "mult": mult, "foundry": f}
+
+
+static func commission_external_foundry(state: GameState, prod_id: int, foundry_id: String, qty: int) -> Dictionary:
+	if qty <= 0:
+		return {"ok": false, "msg": "委托代工数量必须大于 0。"}
+	var f_match: Dictionary = {}
+	for f in external_foundries_for_state(state):
+		if String(f["id"]) == foundry_id:
+			f_match = f
+			break
+	if f_match.is_empty():
+		return {"ok": false, "msg": "当前年代尚无该外部代工厂可选。"}
+	if not bool(f_match["unlocked"]):
+		return {"ok": false, "msg": "【%s】需要公司声望达到 %d 方可承接委托（当前声望 %d）。" % [String(f_match["name"]), int(f_match["min_rep"]), state.reputation]}
+	var rem_cap: int = int(f_match["remaining_cap"])
+	if rem_cap <= 0:
+		return {"ok": false, "msg": "本月【%s】可用代工配额（%d 台/月）已用尽，可切换更高档代工厂、下月再委产或自建工厂！" % [String(f_match["name"]), int(f_match["monthly_cap"])]}
+	var eff_qty: int = mini(qty, mini(int(f_match["batch_large"]), rem_cap))
+	for p in state.own_products:
+		if int(p.get("id", -1)) != prod_id:
+			continue
+		if String(p.get("kind", "software")) != "hardware":
+			return {"ok": false, "msg": "【%s】属于软件产品，请在【卖场】直接压盘分发，无需硬件代工。" % String(p.get("name", ""))}
+		var cinfo: Dictionary = foundry_unit_cost(state, p, foundry_id)
+		var unit_c: int = int(cinfo["unit_cost"])
+		var total_c: int = unit_c * eff_qty
+		if state.cash < total_c:
+			return {"ok": false, "msg": "委托【%s】代工 %d 台需 ¥%d，现金不足。" % [String(f_match["name"]), eff_qty, total_c]}
+		state.cash -= total_c
+		state.outsource_used_this_month += eff_qty
+		GameState.add_stock_with_cost(p, false, eff_qty, total_c)
+		state.record_ledger("inventory_purchase", total_c)
+		return {
+			"ok": true,
+			"msg": "已委托【%s】代工【%s】×%d 台（单价 ¥%d，总成本 ¥%d，当前库存 %d 台）！" % [
+				String(f_match["name"]), String(p["name"]), eff_qty, unit_c, total_c, int(p["stock"])
+			],
+			"cost": total_c,
+			"qty": eff_qty,
+		}
+	return {"ok": false, "msg": "未找到该自研硬件产品。"}
 
 
 static func spawn_monthly_oem_contracts(state: GameState, _data: DataLoader, rng: RandomNumberGenerator) -> void:

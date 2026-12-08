@@ -1802,23 +1802,35 @@ static func render_factory(
 	_data: DataLoader,
 	on_action: Callable,
 	on_goto_map: Callable,
-	on_goto_research: Callable = Callable()
+	on_goto_research: Callable = Callable(),
+	selected_foundry_id: String = "",
+	on_select_foundry: Callable = Callable()
 ) -> void:
 	var factories: Array = EstateSim.sites_by_role(state, "factory")
 	var total_cap: int = EstateSim.total_factory_capacity(state)
 	var avail_cap: int = FactorySim.available_capacity(state)
 	var hw_mult: float = EstateSim.hardware_cost_multiplier(state)
 	var disc_pct: int = int(round((1.0 - hw_mult) * 100.0))
+	var ext_foundries: Array = FactorySim.external_foundries_for_state(state)
+	var active_foundry: Dictionary = FactorySim.resolve_external_foundry(state, selected_foundry_id)
+	var af_id: String = String(active_foundry.get("id", "haidian_coop"))
+	var af_name: String = String(active_foundry.get("name", "海淀联营无线电代工厂"))
+	var af_rem: int = int(active_foundry.get("remaining_cap", 0))
+	var af_cap: int = int(active_foundry.get("monthly_cap", 120))
+	var af_mult: float = float(active_foundry.get("cost_mult", 1.20))
 
 	var krow: HBoxContainer = HBoxContainer.new()
 	krow.add_theme_constant_override("separation", 10)
 	box.add_child(krow)
-	krow.add_child(UiWidgets.make_kpi_tile("自有生产工厂", "%d 座生产基地" % factories.size(), ThemeFactory.COL_TEAL if not factories.is_empty() else ThemeFactory.COL_MUTED))
-	krow.add_child(UiWidgets.make_kpi_tile("本月空闲 / 总产能", "%d / %d 台" % [avail_cap, total_cap], ThemeFactory.COL_PRIMARY if avail_cap > 0 else ThemeFactory.COL_AMBER_HOVER))
-	krow.add_child(UiWidgets.make_kpi_tile("自有硬件制造成本", "直降 %d%%" % disc_pct if disc_pct > 0 else "外协代工 1.20×", ThemeFactory.COL_GREEN_DARK if disc_pct > 0 else ThemeFactory.COL_TEXT_SUB))
+	krow.add_child(UiWidgets.make_kpi_tile("自有生产工厂", "%d 座基地" % factories.size() if not factories.is_empty() else "外部代工模式", ThemeFactory.COL_TEAL if not factories.is_empty() else ThemeFactory.COL_AMBER_HOVER))
+	if total_cap > 0:
+		krow.add_child(UiWidgets.make_kpi_tile("本月空闲 / 总产能", "%d / %d 台" % [avail_cap, total_cap], ThemeFactory.COL_PRIMARY if avail_cap > 0 else ThemeFactory.COL_AMBER_HOVER))
+	else:
+		krow.add_child(UiWidgets.make_kpi_tile("当前代工月余量", "%d / %d 台" % [af_rem, af_cap], ThemeFactory.COL_PRIMARY if af_rem > 0 else ThemeFactory.COL_RED_DARK))
+	krow.add_child(UiWidgets.make_kpi_tile("自有硬件制造成本", "直降 %d%%" % disc_pct if disc_pct > 0 else "代工 %.2f× (+%d%%)" % [af_mult, int(round((af_mult - 1.0) * 100.0))], ThemeFactory.COL_GREEN_DARK if disc_pct > 0 else ThemeFactory.COL_TEXT_SUB))
 	krow.add_child(UiWidgets.make_kpi_tile("累计 OEM 代工净利", ThemeFactory.fmt_compact_money(state.total_oem_profit), ThemeFactory.COL_AMBER_HOVER))
 
-	# 工厂产线状态条或建厂引导
+	# 工厂产线状态条或外部代工起步 + 建厂引导
 	var cap_bar: UiWidgets.FactoryCapacityBar = null
 	if total_cap <= 0:
 		var cta_c: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_TEAL, ThemeFactory.COL_PRIMARY_SOFT)
@@ -1830,8 +1842,8 @@ static func render_factory(
 		cv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cv.add_theme_constant_override("separation", 3)
 		ch.add_child(cv)
-		cv.add_child(UiWidgets.make_label("尚未在中关村开设自有【生产工厂】", 15, ThemeFactory.COL_TEXT, true))
-		var cd: Label = UiWidgets.make_label("前往【地图】点击任意写字楼或工业生产基地选择“开设生产工厂”，即可解锁高额月产能、自有硬件直降 15%~36% 成本，并直接承接下方高利润硬件 OEM 代工订单！", 12, ThemeFactory.COL_TEXT_SUB)
+		cv.add_child(UiWidgets.make_label("外部代工起步模式 · 资金充裕后再自建工厂", 15, ThemeFactory.COL_TEXT, true))
+		var cd: Label = UiWidgets.make_label("当前可直接在右侧选用现成【外部合作代工厂】委托生产自研硬件；等规模起来后再到【地图】租建自有工厂，即可直降 15%~36% 成本并承接左侧高利 OEM 订单！", 12, ThemeFactory.COL_TEXT_SUB)
 		cd.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cv.add_child(cd)
 		var b_map: Button = UiWidgets.make_icon_button("去地图选址建厂 →", "estate", 168)
@@ -1955,7 +1967,39 @@ static func render_factory(
 	right_v.custom_minimum_size = Vector2(400, 0)
 	right_v.add_theme_constant_override("separation", 8)
 	split.add_child(right_v)
-	right_v.add_child(UiWidgets.make_section_header("自有硬件产品排产车间", "将【研发中心】自研的硬件新品送入自有工厂低成本批量生产"))
+	right_v.add_child(UiWidgets.make_section_header(
+		"自有硬件排产 · 自有工厂 / 外部代工" if total_cap > 0 else "外部代工厂委托生产（无需先建厂）",
+		"优先使用低成本自有产线，满产时也可临时委外代工" if total_cap > 0 else "挑选现成外部代工厂直接委产上市硬件，日后再建自有工厂降本"
+	))
+
+	# 外部合作代工厂选择卡（无自有工厂时主展示；已有工厂且余量吃紧时也可切换作溢出代工）
+	if total_cap <= 0 or avail_cap < 100:
+		var ext_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER if total_cap <= 0 else ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
+		right_v.add_child(ext_card)
+		var ext_v: VBoxContainer = VBoxContainer.new()
+		ext_v.add_theme_constant_override("separation", 5)
+		ext_card.add_child(ext_v)
+		ext_v.add_child(UiWidgets.make_label("外部合作代工厂（点击切换委产厂）", 12, ThemeFactory.COL_TEXT, true))
+		for ef in ext_foundries:
+			var ef_id: String = String(ef["id"])
+			var ef_unlk: bool = bool(ef["unlocked"])
+			var is_sel_ef: bool = (ef_id == af_id)
+			var b_ef: Button = Button.new()
+			b_ef.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b_ef.custom_minimum_size = Vector2(0, 32)
+			b_ef.add_theme_font_size_override("font_size", 11)
+			if ef_unlk:
+				b_ef.text = "%s%s · +%d%% · 剩%d/%d台" % ["✓ " if is_sel_ef else "", String(ef["name"]), int(ef["markup_pct"]), int(ef["remaining_cap"]), int(ef["monthly_cap"])]
+				b_ef.tooltip_text = "%s（单批 %d / %d 台）" % [String(ef["desc"]), int(ef["batch_small"]), int(ef["batch_large"])]
+				ThemeFactory.style_role_button(b_ef, "navy" if is_sel_ef else "secondary", 7)
+				if on_select_foundry.is_valid():
+					var fid_cap: String = ef_id
+					b_ef.pressed.connect(func() -> void: on_select_foundry.call(fid_cap))
+			else:
+				b_ef.text = "🔒 %s · +%d%%（需声望 %d）" % [String(ef["name"]), int(ef["markup_pct"]), int(ef["min_rep"])]
+				b_ef.disabled = true
+				ThemeFactory.style_ghost_button(b_ef, ThemeFactory.COL_MUTED, 7)
+			ext_v.add_child(b_ef)
 
 	var hw_prods: Array = []
 	for op in state.own_products:
@@ -2019,7 +2063,8 @@ static func render_factory(
 		for hp in hw_prods:
 			var hpid: int = int(hp["id"])
 			var eff_c: int = int(OperationsSim.restock_unit_cost(state, hp)["unit_cost"])
-			var hc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_SURFACE)
+			var ext_c: int = int(FactorySim.foundry_unit_cost(state, hp, af_id)["unit_cost"])
+			var hc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY if total_cap > 0 else ThemeFactory.COL_AMBER, ThemeFactory.COL_SURFACE)
 			right_v.add_child(hc)
 			var hv: VBoxContainer = VBoxContainer.new()
 			hv.add_theme_constant_override("separation", 6)
@@ -2032,35 +2077,71 @@ static func render_factory(
 			htv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			hh.add_child(htv)
 			htv.add_child(UiWidgets.make_label("%s（%d分）" % [String(hp["name"]), int(hp["weighted_score"])], 13, ThemeFactory.COL_TEXT, true))
-			htv.add_child(UiWidgets.make_label("库存 %d · 工厂单价 ¥%d → 售价 ¥%d" % [int(hp["stock"]), eff_c, int(hp["sell_price"])], 11, ThemeFactory.COL_MUTED))
+			if total_cap > 0:
+				htv.add_child(UiWidgets.make_label("库存 %d · 自有工厂单价 ¥%d → 售价 ¥%d" % [int(hp["stock"]), eff_c, int(hp["sell_price"])], 11, ThemeFactory.COL_MUTED))
+			else:
+				htv.add_child(UiWidgets.make_label("库存 %d · %s单价 ¥%d → 售价 ¥%d" % [int(hp["stock"]), af_name.left(6), ext_c, int(hp["sell_price"])], 11, ThemeFactory.COL_MUTED))
 			var hbr: HBoxContainer = HBoxContainer.new()
 			hbr.add_theme_constant_override("separation", 8)
 			hv.add_child(hbr)
 			var bp_f: Dictionary = MarketSim.restock_batch_profile(state)
 			var fq1: int = int(bp_f["fac_small"])
 			var fq2: int = int(bp_f["fac_large"])
-			var b120: Button = Button.new()
-			b120.text = "工厂排产 +%d" % fq1
-			if total_cap <= 0 or avail_cap < fq1:
-				b120.disabled = true
-				b120.tooltip_text = "请先租建【生产工厂】" if total_cap <= 0 else ("本月剩余产能不足（需 %d / 剩 %d 台）" % [fq1, avail_cap])
-				ThemeFactory.style_ghost_button(b120, ThemeFactory.COL_MUTED)
+			if total_cap > 0:
+				var b120: Button = Button.new()
+				b120.text = "工厂排产 +%d" % fq1
+				if avail_cap < fq1:
+					b120.disabled = true
+					b120.tooltip_text = "本月剩余产能不足（需 %d / 剩 %d 台）" % [fq1, avail_cap]
+					ThemeFactory.style_ghost_button(b120, ThemeFactory.COL_MUTED)
+				else:
+					ThemeFactory.style_accent_button(b120, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
+					UiWidgets.apply_affordability(b120, state.cash, eff_c * fq1)
+				b120.pressed.connect(func() -> void: on_action.call(FactorySim.produce_own_hardware(state, hpid, fq1), "cash"))
+				hbr.add_child(b120)
+				if avail_cap >= fq2:
+					var b240: Button = Button.new()
+					b240.text = "批量排产 +%d" % fq2
+					ThemeFactory.style_ghost_button(b240, ThemeFactory.COL_TEAL)
+					UiWidgets.apply_affordability(b240, state.cash, eff_c * fq2)
+					b240.pressed.connect(func() -> void: on_action.call(FactorySim.produce_own_hardware(state, hpid, fq2), "cash"))
+					hbr.add_child(b240)
+				elif af_rem > 0:
+					var ov_q: int = mini(int(active_foundry.get("batch_small", 40)), af_rem)
+					var b_ov: Button = Button.new()
+					b_ov.text = "委外补产 +%d" % ov_q
+					b_ov.tooltip_text = "自有产能已满，临时委托【%s】补产（单价 ¥%d）" % [af_name, ext_c]
+					ThemeFactory.style_ghost_button(b_ov, ThemeFactory.COL_AMBER_HOVER)
+					UiWidgets.apply_affordability(b_ov, state.cash, ext_c * ov_q)
+					b_ov.pressed.connect(func() -> void: on_action.call(FactorySim.commission_external_foundry(state, hpid, af_id, ov_q), "cash"))
+					hbr.add_child(b_ov)
 			else:
-				ThemeFactory.style_accent_button(b120, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
-				UiWidgets.apply_affordability(b120, state.cash, eff_c * fq1)
-			b120.pressed.connect(func() -> void: on_action.call(FactorySim.produce_own_hardware(state, hpid, fq1), "cash"))
-			hbr.add_child(b120)
-			var b240: Button = Button.new()
-			b240.text = "批量排产 +%d" % fq2
-			if total_cap <= 0 or avail_cap < fq2:
-				b240.disabled = true
-				b240.tooltip_text = "请先租建【生产工厂】" if total_cap <= 0 else ("本月剩余产能不足（需 %d / 剩 %d 台）" % [fq2, avail_cap])
-				ThemeFactory.style_ghost_button(b240, ThemeFactory.COL_MUTED)
-			else:
-				ThemeFactory.style_ghost_button(b240, ThemeFactory.COL_TEAL)
-				UiWidgets.apply_affordability(b240, state.cash, eff_c * fq2)
-			b240.pressed.connect(func() -> void: on_action.call(FactorySim.produce_own_hardware(state, hpid, fq2), "cash"))
-			hbr.add_child(b240)
+				var eb1: int = int(active_foundry.get("batch_small", 40))
+				var eb2: int = int(active_foundry.get("batch_large", 80))
+				var q1_eff: int = mini(eb1, af_rem)
+				var q2_eff: int = mini(eb2, af_rem)
+				var b_ext1: Button = Button.new()
+				b_ext1.text = "委托代工 +%d" % (q1_eff if q1_eff > 0 else eb1)
+				if af_rem <= 0:
+					b_ext1.disabled = true
+					b_ext1.tooltip_text = "本月【%s】代工配额已用尽，可切换更高档代工厂或下月再产" % af_name
+					ThemeFactory.style_ghost_button(b_ext1, ThemeFactory.COL_MUTED)
+				else:
+					ThemeFactory.style_accent_button(b_ext1, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
+					UiWidgets.apply_affordability(b_ext1, state.cash, ext_c * q1_eff)
+					b_ext1.pressed.connect(func() -> void: on_action.call(FactorySim.commission_external_foundry(state, hpid, af_id, q1_eff), "cash"))
+				hbr.add_child(b_ext1)
+				var b_ext2: Button = Button.new()
+				b_ext2.text = "批量代工 +%d" % (q2_eff if q2_eff > 0 else eb2)
+				if af_rem <= q1_eff:
+					b_ext2.disabled = true
+					b_ext2.tooltip_text = "剩余代工配额不足大批量（剩 %d 台）" % af_rem
+					ThemeFactory.style_ghost_button(b_ext2, ThemeFactory.COL_MUTED)
+				else:
+					ThemeFactory.style_ghost_button(b_ext2, ThemeFactory.COL_TEAL)
+					UiWidgets.apply_affordability(b_ext2, state.cash, ext_c * q2_eff)
+					b_ext2.pressed.connect(func() -> void: on_action.call(FactorySim.commission_external_foundry(state, hpid, af_id, q2_eff), "cash"))
+				hbr.add_child(b_ext2)
 
 
 # ==============================================================================

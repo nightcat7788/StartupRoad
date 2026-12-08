@@ -42,7 +42,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1
 python tools/validate_data.py
 ```
 
-一键运行全部 8 套自动化测试（自动探测 Godot 4.3，内置挂钟超时防挂死、完成哨兵 `[SUITE_COMPLETE]`、全量 `ERROR:`/`SHADER ERROR`/脚本报错与 ObjectDB 泄漏强校验，6 套计数测试共 1,565 项断言，另有 UI 冒烟与 9 份着色器编译 2 套独立检查，不计入断言数）：
+一键运行全部 8 套自动化测试（自动探测 Godot 4.3，内置挂钟超时防挂死、完成哨兵 `[SUITE_COMPLETE]`、全量 `ERROR:`/`SHADER ERROR`/脚本报错与 ObjectDB 泄漏强校验，6 套计数测试共 1,570 项断言，另有 UI 冒烟与 9 份着色器编译 2 套独立检查，不计入断言数）：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\run_all_tests.ps1
@@ -69,7 +69,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\run_all_tests.ps1
 # 6. 动画、昼夜静态层不变式、开场画卷与跨局档案/成就测试（90 项）
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/stage2_anim_test.gd
 
-# 7. 商业模拟深化、自研竞争力、双向代理商与招标竞标回归测试（337 项）
+# 7. 商业模拟深化、自研竞争力、双向代理商、外部代工与招标竞标回归测试（342 项）
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/stage3_sim_test.gd
 
 # 8. 全量 .gdshader 编译检查

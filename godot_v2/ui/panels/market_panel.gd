@@ -526,6 +526,12 @@ static func _render_my_shelf(
 				UiWidgets.apply_affordability(b_out_fac, state.cash, out_unit * out_b_q)
 				b_out_fac.pressed.connect(func() -> void: on_notify.call(OperationsSim.restock_own_product(state, oid, out_b_q)))
 				brow.add_child(b_out_fac)
+				var b_ext_fac: Button = Button.new()
+				b_ext_fac.text = "选厂代工→"
+				b_ext_fac.tooltip_text = "前往工厂中心挑选外部合作代工厂（声望解锁更低加价与更高月产能），以后再自建工厂"
+				ThemeFactory.style_ghost_button(b_ext_fac, ThemeFactory.COL_TEAL, 7)
+				b_ext_fac.pressed.connect(func() -> void: on_open_panel.call("factory"))
+				brow.add_child(b_ext_fac)
 		else:
 			var b_add: Button = Button.new()
 			b_add.text = "压盘补货 +%d" % own_b_q

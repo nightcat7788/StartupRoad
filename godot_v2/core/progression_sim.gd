@@ -32,6 +32,12 @@ static func is_unlocked(state: GameState, feat: String) -> bool:
 		"factory":
 			if state.year >= 1986 or EstateSim.total_factory_capacity(state) > 0:
 				return true
+			for pr_f in state.active_projects:
+				if String(pr_f.get("kind", "")) == "hardware":
+					return true
+			for op_f in state.own_products:
+				if String(op_f.get("kind", "")) == "hardware":
+					return true
 			return false
 		"espionage_law":
 			return state.year > 1987 or (state.year == 1987 and state.month >= 3)
