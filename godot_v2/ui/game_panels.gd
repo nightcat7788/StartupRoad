@@ -47,6 +47,7 @@ var _drawer_body: VBoxContainer = null
 var _current_panel: String = ""
 var _current_arg: int = -1
 var _estate_tab: int = 0
+var _build_rush_mode: bool = false
 var _market_tab: int = 0
 var _talent_tab: int = 1
 var _poach_target_room: String = "lab"
@@ -462,7 +463,7 @@ func _goto_map_for_role(role: String, lease_only: bool = false) -> void:
 		elif site.is_empty() and not is_vac and rv_occ:
 			if pick_co_lease.is_empty():
 				pick_co_lease = lm
-		elif not site.is_empty() and String(site.get("role", "")) == role and String(site.get("mode", "")) != "land_only" and int(site.get("level", 1)) < 5:
+		elif not site.is_empty() and String(site.get("role", "")) == role and not EstateSim.is_site_inactive(String(site.get("mode", ""))) and int(site.get("level", 1)) < 5:
 			if pick_upgrade.is_empty():
 				pick_upgrade = lm
 		elif is_vac and (site.is_empty() or String(site.get("mode", "")) == "land_only"):
@@ -845,13 +846,14 @@ func _render_landmark_drawer(lm_id: int) -> void:
 
 	# 嵌入带蓝图网格、分区标识与地段星级的 2.5D 大厦商业预览舞台
 	var is_vac: bool = EstateSim.is_vacant_plot(lm)
+	var is_constructing: bool = (not site.is_empty() and String(site.get("mode", "")) == "constructing")
 	var built_r: String = String(site.get("role", "")) if (not site.is_empty() and String(site.get("mode", "")) == "owned") else ""
 	var is_vac_unbuilt_p: bool = is_vac and built_r.is_empty()
 	var btex: Texture2D = ThemeFactory.get_building_tex_for_landmark(lm, built_r)
 	if btex != null:
 		var fl_cnt: int = int(lm.get("floors", 8))
 		var star_lbl: String = "★★★★★ 地标之王" if fl_cnt >= 22 else ("★★★★ 黄金地段" if (fl_cnt >= 14 or is_vac) else "★★★ 核心旺铺")
-		var z_short: String = "储备空地 · 可自建" if is_vac_unbuilt_p else ("工业制造基地" if ztype == "factory" else ("科研软件园" if ztype == "rd_office" else ("商业卖场旺铺" if ztype == "mall" else "综合商办核心")))
+		var z_short: String = ("在建工程 · 剩%d月" % int(site.get("build_months_left", 1))) if is_constructing else ("储备空地 · 可自建" if is_vac_unbuilt_p else ("工业制造基地" if ztype == "factory" else ("科研软件园" if ztype == "rd_office" else ("商业卖场旺铺" if ztype == "mall" else "综合商办核心"))))
 		var stage: UiWidgets.BlueprintPreviewStage = UiWidgets.BlueprintPreviewStage.new(btex, z_short, cap_acc, star_lbl, is_vac_unbuilt_p)
 		stage.custom_minimum_size = Vector2(0, 108)
 		_drawer_body.add_child(stage)
@@ -867,7 +869,7 @@ func _render_landmark_drawer(lm_id: int) -> void:
 	var cur_bc: int = EstateSim.current_build_cost(lm, state.year)
 	var cap_sc: float = EstateSim.era_capacity_scale(state.year)
 	var is_fac_zone: bool = ztype == "factory"
-	var is_vac_unbuilt: bool = is_vac and (site.is_empty() or String(site.get("mode", "")) == "land_only")
+	var is_vac_unbuilt: bool = is_vac and (site.is_empty() or String(site.get("mode", "")) == "land_only" or is_constructing)
 	if is_vac_unbuilt:
 		g.add_child(UiWidgets.make_kpi_tile("规划容积 / 工位", "可建 %d 层 · %d 人" % [int(lm["floors"]), int(lm["staff_capacity"])], ThemeFactory.COL_TEXT))
 		if is_fac_zone:
@@ -883,8 +885,8 @@ func _render_landmark_drawer(lm_id: int) -> void:
 		else:
 			var eff_store_cap: int = int(site.get("store_capacity", lm["store_capacity"])) if not site.is_empty() else int(lm["store_capacity"])
 			g.add_child(UiWidgets.make_kpi_tile("卖场月吞吐", "%d 台/月" % int(round(float(eff_store_cap) * cap_sc)) if eff_store_cap > 0 else "纯科研办公楼", ThemeFactory.COL_PRIMARY))
-		var owned_rent_inc: int = EstateSim.owned_site_monthly_rental_income(lm, "owned", state.year)
 		var is_owned_now: bool = (not site.is_empty() and String(site.get("mode", "")) == "owned")
+		var owned_rent_inc: int = int(EstateSim.site_monthly_rental_breakdown(state, data, site)["total"]) if is_owned_now else EstateSim.owned_site_monthly_rental_income(lm, "owned", state.year)
 		g.add_child(UiWidgets.make_kpi_tile(
 			"自有物业月收租" if is_owned_now else "%d年承租月租" % state.year,
 			("+%s/月" % ThemeFactory.fmt_compact_money(owned_rent_inc)) if is_owned_now else ThemeFactory.fmt_money(cur_r),
@@ -982,6 +984,43 @@ func _render_landmark_drawer(lm_id: int) -> void:
 		var cd_u: Label = UiWidgets.make_label("海淀中关村随年代分批开发，该%s将在 %d 年正式开放，届时可抢先拍地或入驻！" % ["地块" if is_vac else "地标", int(lm.get("open_year", 1987))], 12, ThemeFactory.COL_TEXT_SUB)
 		cd_u.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cv_u.add_child(cd_u)
+	elif is_constructing:
+		var tot_bm: int = maxi(1, int(site.get("build_months_total", 9)))
+		var rem_bm: int = clampi(int(site.get("build_months_left", 1)), 1, tot_bm)
+		var done_bm: int = maxi(0, tot_bm - rem_bm)
+		var tgt_r_lbl: String = String(EstateSim.ROLE_LABELS.get(String(site.get("target_role", "hq")), "自建大楼"))
+		var is_rushed: bool = bool(site.get("build_rush", false))
+		var con_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_AMBER_SOFT)
+		_drawer_body.add_child(con_card)
+		var conv: VBoxContainer = VBoxContainer.new()
+		conv.add_theme_constant_override("separation", 6)
+		con_card.add_child(conv)
+		conv.add_child(UiWidgets.make_label("正在火热施工 · 目标【%s】" % tgt_r_lbl, 14, ThemeFactory.COL_AMBER_HOVER, true))
+		var con_pb: ProgressBar = ProgressBar.new()
+		con_pb.min_value = 0.0
+		con_pb.max_value = float(tot_bm)
+		con_pb.value = float(done_bm)
+		con_pb.show_percentage = false
+		con_pb.custom_minimum_size = Vector2(0, 12)
+		con_pb.add_theme_stylebox_override("background", ThemeFactory.make_box(Color("#E5D8BA"), Color("#C8B48A"), 5, 1, 0, 0))
+		con_pb.add_theme_stylebox_override("fill", ThemeFactory.make_box(ThemeFactory.COL_AMBER_HOVER, Color(0, 0, 0, 0), 5, 0, 0, 0))
+		conv.add_child(con_pb)
+		var con_info: Label = UiWidgets.make_label(
+			"工程进度：%d / %d 个月（还剩 %d 个月封顶竣工%s）· 竣工后立即投入运营并开放富余楼层招租 NPC！" % [
+				done_bm, tot_bm, rem_bm, " · 已三班倒赶工" if is_rushed else ""
+			], 12, ThemeFactory.COL_TEXT_SUB
+		)
+		con_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		conv.add_child(con_info)
+		if not is_rushed and rem_bm >= 2:
+			var rush_delta: int = maxi(10000, EstateSim.current_build_cost(lm, state.year, true) - EstateSim.current_build_cost(lm, state.year, false))
+			var est_save_m: int = maxi(1, int(floor(float(rem_bm) * 0.35)))
+			var b_rush_now: Button = UiWidgets.make_icon_button("追加赶工提速（%s · 提前 %d 个月竣工）" % [ThemeFactory.fmt_compact_money(rush_delta), est_save_m], "estate")
+			b_rush_now.custom_minimum_size = Vector2(0, 38)
+			ThemeFactory.style_role_button(b_rush_now, "gold")
+			UiWidgets.apply_affordability(b_rush_now, state.cash, rush_delta)
+			b_rush_now.pressed.connect(func() -> void: _notify(EstateSim.rush_constructing_site(state, data, lm_id), "fanfare"))
+			conv.add_child(b_rush_now)
 	elif is_vac and (site.is_empty() or String(site.get("mode", "")) == "land_only"):
 		var owns_land: bool = not site.is_empty()
 		var allowed_v: Array = EstateSim.allowed_roles_for_landmark(lm)
@@ -1004,19 +1043,54 @@ func _render_landmark_drawer(lm_id: int) -> void:
 			b_land.pressed.connect(func() -> void: _notify(EstateSim.buy_vacant_land(state, data, lm_id), "cash"))
 			_drawer_body.add_child(b_land)
 
-		var cost_dev: int = cur_bc if owns_land else (cur_b + cur_bc)
-		var act_prefix: String = "立即开工自建" if owns_land else "拍地并自建"
-		_drawer_body.add_child(UiWidgets.make_label("%s符合规划的自有大楼（总计 %s · 永久免租）：" % [act_prefix, ThemeFactory.fmt_compact_money(cost_dev)], 12, ThemeFactory.COL_TEXT, true))
+		var rush_row: HBoxContainer = HBoxContainer.new()
+		rush_row.add_theme_constant_override("separation", 6)
+		_drawer_body.add_child(rush_row)
+		var b_norm_m: Button = Button.new()
+		b_norm_m.text = "常规工期 (6–9月)"
+		b_norm_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b_norm_m.custom_minimum_size = Vector2(0, 28)
+		b_norm_m.add_theme_font_size_override("font_size", 11)
+		if not _build_rush_mode:
+			ThemeFactory.style_accent_button(b_norm_m, ThemeFactory.COL_BRAND_NAVY, ThemeFactory.COL_BRAND_NAVY_HOVER, ThemeFactory.COL_BRAND_CREAM_TEXT, 7)
+		else:
+			ThemeFactory.style_ghost_button(b_norm_m, ThemeFactory.COL_MUTED, 7)
+		b_norm_m.pressed.connect(func() -> void:
+			_build_rush_mode = false
+			refresh()
+		)
+		rush_row.add_child(b_norm_m)
+		var b_rush_m: Button = Button.new()
+		b_rush_m.text = "赶工提速 (+25%造价 · 缩至4–6月)"
+		b_rush_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b_rush_m.custom_minimum_size = Vector2(0, 28)
+		b_rush_m.add_theme_font_size_override("font_size", 11)
+		if _build_rush_mode:
+			ThemeFactory.style_accent_button(b_rush_m, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER, Color.WHITE, 7)
+		else:
+			ThemeFactory.style_ghost_button(b_rush_m, ThemeFactory.COL_AMBER_HOVER, 7)
+		b_rush_m.pressed.connect(func() -> void:
+			_build_rush_mode = true
+			refresh()
+		)
+		rush_row.add_child(b_rush_m)
+
+		var eff_bc: int = EstateSim.current_build_cost(lm, state.year, _build_rush_mode)
+		var cost_dev: int = eff_bc if owns_land else (cur_b + eff_bc)
+		var act_prefix: String = ("赶工自建" if _build_rush_mode else "开工自建") if owns_land else ("拍地赶工自建" if _build_rush_mode else "拍地开工自建")
+		_drawer_body.add_child(UiWidgets.make_label("%s符合规划的自有大楼（总计 %s · 竣工永久免租）：" % [act_prefix, ThemeFactory.fmt_compact_money(cost_dev)], 12, ThemeFactory.COL_TEXT, true))
 		for r_opt in allowed_v:
 			var r_key: String = String(r_opt)
 			var r_lbl: String = String(EstateSim.ROLE_LABELS.get(r_key, "旗舰大楼"))
+			var r_mo: int = EstateSim.construction_months_for(r_key, _build_rush_mode)
 			var r_icon: String = "market" if r_key == "store" else ("research" if r_key == "lab" else ("factory" if r_key == "factory" else "estate"))
 			var r_col: Color = ThemeFactory.COL_GREEN_DARK if r_key == "store" else (ThemeFactory.COL_PRIMARY if r_key == "lab" else (ThemeFactory.COL_TEAL if r_key == "factory" else Color("#B45309")))
-			var b_dev: Button = UiWidgets.make_icon_button("%s【%s】（%s）" % [act_prefix, r_lbl, ThemeFactory.fmt_compact_money(cost_dev)], r_icon)
+			var b_dev: Button = UiWidgets.make_icon_button("%s【%s】（%d个月 · %s）" % [act_prefix, r_lbl, r_mo, ThemeFactory.fmt_compact_money(cost_dev)], r_icon)
 			b_dev.custom_minimum_size = Vector2(0, 40)
 			ThemeFactory.style_accent_button(b_dev, r_col, r_col.lightened(0.1))
 			UiWidgets.apply_affordability(b_dev, state.cash, cost_dev)
-			b_dev.pressed.connect(func() -> void: _notify(EstateSim.develop_vacant_land(state, data, lm_id, r_key), "fanfare"))
+			var rush_cap: bool = _build_rush_mode
+			b_dev.pressed.connect(func() -> void: _notify(EstateSim.develop_vacant_land(state, data, lm_id, r_key, rush_cap), "fanfare"))
 			_drawer_body.add_child(b_dev)
 	elif site.is_empty():
 		var allowed_r: Array = EstateSim.allowed_roles_for_landmark(lm)
@@ -1070,14 +1144,109 @@ func _render_landmark_drawer(lm_id: int) -> void:
 		var is_own: bool = String(site["mode"]) == "owned"
 		var site_role: String = String(site.get("role", ""))
 		sv.add_child(UiWidgets.make_label("已入驻 · %s · Lv.%d" % [String(EstateSim.ROLE_LABELS.get(site_role, "据点")), int(site["level"])], 15, ThemeFactory.COL_GREEN_DARK, true))
-		var own_inc_st: int = EstateSim.owned_site_monthly_rental_income(lm, "owned", state.year) if is_own else 0
-		sv.add_child(UiWidgets.make_label(("自有整栋产权（永久免租 · 余层月收租 +%s）" % ThemeFactory.fmt_compact_money(own_inc_st)) if is_own else "在租中 · 当前月租 %s" % ThemeFactory.fmt_money(int(site["monthly_rent"])), 12, ThemeFactory.COL_TEXT_SUB))
+		var r_bd_st: Dictionary = EstateSim.site_monthly_rental_breakdown(state, data, site) if is_own else {}
+		var own_inc_st: int = int(r_bd_st.get("total", 0))
+		var npc_inc_st: int = int(r_bd_st.get("npc_rent", 0))
+		var rent_sub_txt: String = ""
+		if is_own:
+			rent_sub_txt = "自有整栋产权（永久免租 · 月收租 +%s = 散租 %s + NPC %s）" % [
+				ThemeFactory.fmt_compact_money(own_inc_st),
+				ThemeFactory.fmt_compact_money(int(r_bd_st.get("base_rent", 0))),
+				ThemeFactory.fmt_compact_money(npc_inc_st),
+			] if npc_inc_st > 0 else "自有整栋产权（永久免租 · 散租保底 +%s/月 · 可招商 NPC 增收）" % ThemeFactory.fmt_compact_money(own_inc_st)
+		else:
+			rent_sub_txt = "在租中 · 当前月租 %s" % ThemeFactory.fmt_money(int(site["monthly_rent"]))
+		var rs_lbl: Label = UiWidgets.make_label(rent_sub_txt, 12, ThemeFactory.COL_TEXT_SUB)
+		rs_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sv.add_child(rs_lbl)
 		if site_role == "hq":
 			var b_enter_off: Button = UiWidgets.make_icon_button("进入公司总部实景 →", "dashboard")
 			b_enter_off.custom_minimum_size = Vector2(0, 38)
 			ThemeFactory.style_role_button(b_enter_off, "gold")
 			b_enter_off.pressed.connect(func() -> void: office_view_requested.emit())
 			_drawer_body.add_child(b_enter_off)
+
+		# 自有产权大厦：富余楼层招租给中关村 NPC 友商（额外月租 + 每月外交关系 +1 + 随时清退）
+		if is_own:
+			var max_ts: int = EstateSim.max_tenant_slots(lm)
+			var cur_tenants: Array = site.get("tenants", []) as Array
+			var t_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GOLD, Color("#FBF7EC"))
+			_drawer_body.add_child(t_card)
+			var tv: VBoxContainer = VBoxContainer.new()
+			tv.add_theme_constant_override("separation", 6)
+			t_card.add_child(tv)
+			tv.add_child(UiWidgets.make_label(
+				"富余楼层对外招租 NPC（%d / %d 席 · 额外月租 +%s）" % [cur_tenants.size(), max_ts, ThemeFactory.fmt_compact_money(npc_inc_st)],
+				12, Color("#78480B"), true
+			))
+			for raw_tn in cur_tenants:
+				var tn: Dictionary = raw_tn as Dictionary
+				var t_rid: int = int(tn.get("rival_id", -1))
+				var t_row: HBoxContainer = HBoxContainer.new()
+				t_row.add_theme_constant_override("separation", 5)
+				tv.add_child(t_row)
+				var t_lbl: Label = UiWidgets.make_label(
+					"%s · +%s/月 · 剩%d月" % [
+						String(tn.get("name", "租客")),
+						ThemeFactory.fmt_compact_money(int(tn.get("monthly_rent", 0))),
+						int(tn.get("months_left", 12)),
+					], 11, ThemeFactory.COL_GREEN_DARK, true
+				)
+				t_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				t_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				t_lbl.mouse_filter = Control.MOUSE_FILTER_STOP
+				t_lbl.tooltip_text = "%s 入驻中（月租 +%s · 剩余 %d 月 · 每月外交关系 +1）" % [
+					String(tn.get("name", "租客")),
+					ThemeFactory.fmt_compact_money(int(tn.get("monthly_rent", 0))),
+					int(tn.get("months_left", 12)),
+				]
+				t_row.add_child(t_lbl)
+				var b_tvis: Button = Button.new()
+				b_tvis.text = "拜访"
+				b_tvis.custom_minimum_size = Vector2(44, 24)
+				b_tvis.add_theme_font_size_override("font_size", 11)
+				ThemeFactory.style_ghost_button(b_tvis, ThemeFactory.COL_PRIMARY, 6)
+				b_tvis.pressed.connect(func() -> void: open_panel("rival_interact", t_rid))
+				t_row.add_child(b_tvis)
+				var b_evict: Button = Button.new()
+				b_evict.text = "清退"
+				b_evict.tooltip_text = "提前解除租约腾出席位（双方外交关系 -12）"
+				b_evict.custom_minimum_size = Vector2(44, 24)
+				b_evict.add_theme_font_size_override("font_size", 11)
+				ThemeFactory.style_ghost_button(b_evict, ThemeFactory.COL_RED_DARK, 6)
+				b_evict.pressed.connect(func() -> void: _notify(EstateSim.evict_npc_tenant(state, lm_id, t_rid), "click"))
+				t_row.add_child(b_evict)
+			if cur_tenants.size() < max_ts:
+				var cands: Array = EstateSim.available_npc_tenants(state, data, lm_id)
+				if cands.is_empty():
+					tv.add_child(UiWidgets.make_label("当前暂无新的求租企业，下月将有更多中关村企业前来询价。", 11, ThemeFactory.COL_MUTED))
+				else:
+					tv.add_child(UiWidgets.make_label("本月意向求租企业（签约享额外月租 + 关系+4 及每月+1）：", 11, ThemeFactory.COL_TEXT_SUB))
+					for ci_t in range(mini(3, cands.size())):
+						var cand: Dictionary = cands[ci_t] as Dictionary
+						var c_rid: int = int(cand["rival_id"])
+						var c_row: HBoxContainer = HBoxContainer.new()
+						c_row.add_theme_constant_override("separation", 6)
+						tv.add_child(c_row)
+						var c_lbl: Label = UiWidgets.make_label(
+							"%s（%s·%d月）" % [String(cand["name"]), String(cand["rel_label"]).left(2), int(cand["lease_months"])],
+							11, ThemeFactory.COL_TEXT, true
+						)
+						c_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+						c_lbl.clip_text = true
+						c_lbl.mouse_filter = Control.MOUSE_FILTER_STOP
+						c_lbl.tooltip_text = "%s（%s · 租期 %d 个月 · 月租 +%s · 签约关系+4 且每月+1）" % [
+							String(cand["name"]), String(cand["rel_label"]), int(cand["lease_months"]),
+							ThemeFactory.fmt_compact_money(int(cand["monthly_rent"]))
+						]
+						c_row.add_child(c_lbl)
+						var b_rent_out: Button = Button.new()
+						b_rent_out.text = "招租 +%s/月" % ThemeFactory.fmt_compact_money(int(cand["monthly_rent"]))
+						b_rent_out.custom_minimum_size = Vector2(104, 24)
+						b_rent_out.add_theme_font_size_override("font_size", 11)
+						ThemeFactory.style_role_button(b_rent_out, "positive", 6)
+						b_rent_out.pressed.connect(func() -> void: _notify(EstateSim.lease_out_to_npc(state, data, lm_id, c_rid), "cash"))
+						c_row.add_child(b_rent_out)
 
 		# 卖场 / 总部坐镇店长委任卡片
 		if site_role == "store" or site_role == "hq":
@@ -1397,8 +1566,9 @@ func _render_estate_overview() -> void:
 		var is_in: bool = not owned.is_empty()
 		var is_vac2: bool = EstateSim.is_vacant_plot(lm)
 		var is_land_only: bool = is_in and String(owned.get("mode", "")) == "land_only"
-		var card_acc: Color = ThemeFactory.COL_GREEN if is_in else (ThemeFactory.COL_AMBER if is_vac2 else ThemeFactory.COL_PRIMARY)
-		var card_bg: Color = ThemeFactory.COL_GREEN_SOFT if is_in else (ThemeFactory.COL_AMBER_SOFT if is_vac2 else ThemeFactory.COL_SURFACE)
+		var is_con2: bool = is_in and String(owned.get("mode", "")) == "constructing"
+		var card_acc: Color = (ThemeFactory.COL_AMBER if is_con2 else ThemeFactory.COL_GREEN) if is_in else (ThemeFactory.COL_AMBER if is_vac2 else ThemeFactory.COL_PRIMARY)
+		var card_bg: Color = (ThemeFactory.COL_AMBER_SOFT if is_con2 else ThemeFactory.COL_GREEN_SOFT) if is_in else (ThemeFactory.COL_AMBER_SOFT if is_vac2 else ThemeFactory.COL_SURFACE)
 		var card: PanelContainer = UiWidgets.make_card(card_acc, card_bg)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(card)
@@ -1432,7 +1602,9 @@ func _render_estate_overview() -> void:
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top.add_child(nl)
 		var rv_ov: Dictionary = RivalAiSim.get_rival_site(state, lm_id)
-		if is_land_only:
+		if is_con2:
+			top.add_child(UiWidgets.make_badge("在建 · 剩%d月" % int(owned.get("build_months_left", 1)), ThemeFactory.COL_AMBER_HOVER, Color.WHITE))
+		elif is_land_only:
 			top.add_child(UiWidgets.make_badge("我方囤地 · 待建", ThemeFactory.COL_AMBER_HOVER, Color.WHITE))
 		elif is_in:
 			var in_tag: String = "自建产权" if is_vac2 else ("同楼合租" if not rv_ov.is_empty() else "已入驻")
@@ -1445,16 +1617,26 @@ func _render_estate_overview() -> void:
 
 		var cur_r2: int = EstateSim.current_rent(lm, state.year)
 		var cur_b2: int = EstateSim.effective_buy_price(lm, state.year, state.month)
-		if is_vac2 and (not is_in or is_land_only):
+		if is_con2:
+			var tot_c2: int = maxi(1, int(owned.get("build_months_total", 9)))
+			var rem_c2: int = int(owned.get("build_months_left", 1))
+			var tgt_c2: String = String(EstateSim.ROLE_LABELS.get(String(owned.get("target_role", "hq")), "大厦"))
+			vb.add_child(UiWidgets.make_label("正在施工【%s】· 进度 %d/%d 月（还剩 %d 月竣工）" % [
+				tgt_c2, maxi(0, tot_c2 - rem_c2), tot_c2, rem_c2
+			], 12, ThemeFactory.COL_AMBER_HOVER, true))
+		elif is_vac2 and (not is_in or is_land_only):
 			var cur_bc2: int = EstateSim.current_build_cost(lm, state.year)
 			vb.add_child(UiWidgets.make_label("可建 %d 层 · 拍地 %s + 建安 %s = %s" % [
 				int(lm["floors"]), ThemeFactory.fmt_compact_money(cur_b2), ThemeFactory.fmt_compact_money(cur_bc2), ThemeFactory.fmt_compact_money(cur_b2 + cur_bc2)
 			], 12, ThemeFactory.COL_MUTED))
-		elif is_vac2 and is_in:
-			vb.add_child(UiWidgets.make_label("已自建 %d 层 · 工位 %d · 余层月租 +%s · 市价 %s" % [
+		elif is_in and String(owned.get("mode", "")) == "owned":
+			var r_bd2: Dictionary = EstateSim.site_monthly_rental_breakdown(state, data, owned)
+			var tn_cnt2: int = (owned.get("tenants", []) as Array).size()
+			var max_ts2: int = EstateSim.max_tenant_slots(lm)
+			vb.add_child(UiWidgets.make_label("自有 %d 层 · 工位 %d · NPC租客 %d/%d · 月收租 +%s" % [
 				int(lm["floors"]), int(owned.get("staff_capacity", lm["staff_capacity"])),
-				ThemeFactory.fmt_compact_money(EstateSim.owned_site_monthly_rental_income(lm, "owned", state.year)),
-				ThemeFactory.fmt_compact_money(EstateSim.site_market_value(lm, "owned", state.year))
+				tn_cnt2, max_ts2,
+				ThemeFactory.fmt_compact_money(int(r_bd2["total"]))
 			], 12, ThemeFactory.COL_GREEN_DARK))
 		else:
 			var disp_seats: int = int(owned.get("staff_capacity", lm["staff_capacity"])) if is_in else int(lm["staff_capacity"])
@@ -1467,8 +1649,10 @@ func _render_estate_overview() -> void:
 		act.add_theme_constant_override("v_separation", 6)
 		vb.add_child(act)
 		var btn: Button = Button.new()
-		btn.text = "开工建楼" if is_land_only else ("管理 / 扩建" if is_in else ("定位 / 自建大楼" if is_vac2 else "查看入驻方案"))
-		if is_in:
+		btn.text = "查看进度 / 赶工" if is_con2 else ("开工建楼" if is_land_only else ("管理 / 招租NPC" if (is_in and String(owned.get("mode", "")) == "owned") else ("管理 / 扩建" if is_in else ("定位 / 自建大楼" if is_vac2 else "查看入驻方案"))))
+		if is_con2:
+			ThemeFactory.style_accent_button(btn, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
+		elif is_in:
 			ThemeFactory.style_accent_button(btn, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
 		elif is_vac2:
 			ThemeFactory.style_accent_button(btn, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
@@ -1483,7 +1667,7 @@ func _render_estate_overview() -> void:
 			UiWidgets.apply_affordability(b_buy_vac, state.cash, cur_b2)
 			b_buy_vac.pressed.connect(func() -> void: _notify(EstateSim.buy_vacant_land(state, data, lm_id), "cash"))
 			act.add_child(b_buy_vac)
-		if is_in and not is_land_only:
+		if is_in and not is_land_only and not is_con2:
 			var r_ov: String = String(owned.get("role", ""))
 			var ov_lv: int = int(owned.get("level", 1))
 			if ov_lv < 5:

@@ -207,7 +207,7 @@ func asset_breakdown(data: DataLoader) -> Dictionary:
 	var estate_v: int = 0
 	for s in owned_sites:
 		var m_s: String = String(s.get("mode", "rent"))
-		if m_s == "owned" or m_s == "land_only":
+		if m_s == "owned" or m_s == "land_only" or m_s == "constructing":
 			var lm: Dictionary = data.landmarks_by_id.get(int(s.get("landmark_id", -1)), {}) if data != null else {}
 			estate_v += EstateSim.site_market_value(lm, m_s, year)
 	var inv_v: int = total_inventory_cost()

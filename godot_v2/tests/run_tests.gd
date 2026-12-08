@@ -46,8 +46,39 @@ func _init() -> void:
 	_assert(String(land_s.get("mode", "")) == "land_only" and int(land_s.get("monthly_rent", -1)) == 0, "Bought vacant land must be land_only with 0 rent")
 	var dev_r: Dictionary = EstateSim.develop_vacant_land(st, data, 14, "lab")
 	_assert(bool(dev_r["ok"]), "Develop vacant land plot 14 into lab failed: %s" % String(dev_r.get("msg", "")))
+	var con_s: Dictionary = EstateSim.get_site_by_landmark(st, 14)
+	_assert(String(con_s.get("mode", "")) == "constructing" and int(con_s.get("build_months_left", 0)) == 9 and int(con_s.get("staff_capacity", -1)) == 0, "Developed plot must start constructing with 9-month duration and 0 active capacity")
+	var rush_r: Dictionary = EstateSim.rush_constructing_site(st, data, 14)
+	_assert(bool(rush_r["ok"]) and int(con_s.get("build_months_left", 9)) < 9, "Mid-construction rush must shorten remaining build months")
+	var con_ev: Array = []
+	var rem_guard: int = 12
+	while String(EstateSim.get_site_by_landmark(st, 14).get("mode", "")) == "constructing" and rem_guard > 0:
+		EstateSim.settle_monthly_construction(st, data, con_ev)
+		rem_guard -= 1
 	var built_s: Dictionary = EstateSim.get_site_by_landmark(st, 14)
-	_assert(String(built_s.get("mode", "")) == "owned" and String(built_s.get("role", "")) == "lab" and int(built_s.get("staff_capacity", 0)) >= 80, "Developed plot must become owned lab with full capacity")
+	_assert(String(built_s.get("mode", "")) == "owned" and String(built_s.get("role", "")) == "lab" and int(built_s.get("staff_capacity", 0)) >= 80, "Completed construction plot must become owned lab with full capacity")
+	# 1c. 测试自有大厦对外招租给中关村 NPC 友商：候选列表 -> 签约增收与外交+4 -> 月度收租与友好度+1 -> 提前清退与关系-12
+	var base_rent_14: int = EstateSim.total_owned_rental_income(st, data)
+	var cands_14: Array = EstateSim.available_npc_tenants(st, data, 14)
+	_assert(not cands_14.is_empty(), "Owned building must expose available Zhongguancun NPC tenant applicants")
+	if not cands_14.is_empty():
+		var c0: Dictionary = cands_14[0] as Dictionary
+		var c0_rid: int = int(c0["rival_id"])
+		var rel_before: int = int(c0["relation"])
+		var lease_out_r: Dictionary = EstateSim.lease_out_to_npc(st, data, 14, c0_rid)
+		_assert(bool(lease_out_r["ok"]), "Leasing owned building floor to NPC company must succeed")
+		_assert(EstateSim.total_owned_rental_income(st, data) > base_rent_14, "Signed NPC tenant must increase monthly owned rental income")
+		var t_ev: Array = []
+		var t_res: Dictionary = EstateSim.settle_monthly_tenants(st, data, t_ev)
+		_assert(int(t_res.get("npc_rev", 0)) > 0 and int(t_res.get("tenant_count", 0)) >= 1, "Monthly tenant settlement must pay NPC tenant rent")
+		var rel_after: int = rel_before
+		for rv_chk in st.rivals:
+			if int((rv_chk as Dictionary).get("id", -1)) == c0_rid:
+				rel_after = int((rv_chk as Dictionary).get("relation", 0))
+				break
+		_assert(rel_after >= rel_before + 5, "Signing (+4) and 1 month leasing (+1) must boost NPC rival relation")
+		var evict_r: Dictionary = EstateSim.evict_npc_tenant(st, 14, c0_rid)
+		_assert(bool(evict_r["ok"]) and (EstateSim.get_site_by_landmark(st, 14).get("tenants", []) as Array).is_empty(), "Evicting NPC tenant must free tenant slot")
 
 	# 推进到 1991 年（沪深交易所开市 & 版权暗战法务已解锁）测试股市与商战法务全流程
 	st.year = 1991
@@ -130,8 +161,11 @@ func _init() -> void:
 	_assert(gen_sal_26 >= 18000 and leg_sal_26 >= 40000, "Economy: 2026 IT salaries realistic (gen=%d, leg=%d)" % [gen_sal_26, leg_sal_26])
 	_assert(EstateSim.total_owned_rental_income(st_aud, data) == 0, "Economy: land_only plot earns 0 surplus-floor rent")
 	st_aud.cash = 3000000
-	EstateSim.develop_vacant_land(st_aud, data, 14, "hq")
-	_assert(EstateSim.total_owned_rental_income(st_aud, data) > 0, "Economy: owned building earns positive surplus-floor rental income")
+	EstateSim.develop_vacant_land(st_aud, data, 14, "hq", true)
+	_assert(EstateSim.total_owned_rental_income(st_aud, data) == 0, "Economy: constructing building earns 0 rent until completed")
+	for _cm in range(6):
+		EstateSim.settle_monthly_construction(st_aud, data, [])
+	_assert(EstateSim.total_owned_rental_income(st_aud, data) > 0, "Economy: completed owned building earns positive surplus-floor rental income")
 
 	# 3c. P1-1 统一月账验收算例（期初10万/进货3万/卖2万成本得4万 -> 毛利2万、现金+1万、期末现金11万、期末库存1万；手动与托管完全一致；借款单列不改毛利）
 	var st_acc: GameState = TurnEngine.create_new_game(data, "speculator", "月账验收", 26201)

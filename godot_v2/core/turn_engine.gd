@@ -112,20 +112,25 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		if state.temp_sales_months <= 0:
 			state.temp_sales_boost = 0.0
 
-	# 2. 研发项目推进、新品上市、对外专利版税与自有大厦余层物业租金结算
+	# 2. 研发项目推进、在建大楼施工推进、新品上市、对外专利版税与自有大厦物业/NPC租客收租结算
 	OperationsSim.settle_monthly_research(state, data, rng, events)
+	EstateSim.settle_monthly_construction(state, data, events)
 	var patent_rev: int = OperationsSim.settle_monthly_patent_royalties(state, events)
-	var property_rev: int = EstateSim.total_owned_rental_income(state, data)
+	var prop_res: Dictionary = EstateSim.settle_monthly_tenants(state, data, events)
+	var property_rev: int = int(prop_res.get("total_rev", 0))
 	if property_rev > 0:
 		state.cash += property_rev
 		state.total_revenue += property_rev
 		state.record_ledger("other_operating_rev", property_rev)
+		var npc_rev_m: int = int(prop_res.get("npc_rev", 0))
+		var t_cnt_m: int = int(prop_res.get("tenant_count", 0))
+		var npc_note_m: String = "（含 %d 家入驻 NPC 友商月租 +%s）" % [t_cnt_m, ThemeFactory.fmt_compact_money(npc_rev_m)] if t_cnt_m > 0 else ""
 		events.append({
 			"type": "property_rent_income",
 			"room": "finance",
 			"title": "自有物业余层收租",
 			"amount": property_rev,
-			"text": "旗下自有产权大厦富余楼层对外招租，本月净收物业租金 %s！" % ThemeFactory.fmt_compact_money(property_rev),
+			"text": "旗下自有产权大厦富余楼层对外招租，本月净收物业租金 %s%s！" % [ThemeFactory.fmt_compact_money(property_rev), npc_note_m],
 		})
 
 	# 3. 科创股市波动与年终分红

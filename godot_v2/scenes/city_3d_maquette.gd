@@ -2176,7 +2176,11 @@ func _compute_build_signature() -> String:
 		ad_sig,
 	])
 	for s in state.owned_sites:
-		parts.append("%d:%s:%s:%d" % [int(s.get("landmark_id", -1)), String(s.get("mode", "")), String(s.get("role", "")), int(s.get("level", 1))])
+		var t_arr: Array = s.get("tenants", []) as Array
+		parts.append("%d:%s:%s:%d:%d:%d" % [
+			int(s.get("landmark_id", -1)), String(s.get("mode", "")), String(s.get("role", "")),
+			int(s.get("level", 1)), int(s.get("build_months_left", 0)), t_arr.size()
+		])
 	var rkeys: Array = state.rival_sites.keys()
 	rkeys.sort()
 	for rk in rkeys:
@@ -2246,8 +2250,15 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 		var owned_site: Dictionary = owned_by_id.get(lid, {})
 		var is_owned: bool = not owned_site.is_empty()
 		var is_land_only: bool = is_owned and String(owned_site.get("mode", "")) == "land_only"
+		var is_constructing: bool = is_owned and String(owned_site.get("mode", "")) == "constructing"
 		var is_vacant: bool = bool(lm.get("is_vacant_plot", false))
 		var rival_name: String = String(rival_by_id.get(lid, ""))
+		var tenant_names: PackedStringArray = PackedStringArray()
+		if is_owned:
+			var t_raw: Variant = owned_site.get("tenants", [])
+			if t_raw is Array:
+				for raw_tn in (t_raw as Array):
+					tenant_names.append(String((raw_tn as Dictionary).get("name", "")).left(5))
 		var dimmed: bool = false
 		if _active_filter == "own" and not is_owned:
 			dimmed = true
@@ -2273,6 +2284,11 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 			"is_hq": is_owned and String(owned_site.get("role", "")) == "hq",
 			"is_vacant": is_vacant,
 			"is_land_only": is_land_only,
+			"is_constructing": is_constructing,
+			"build_months_left": int(owned_site.get("build_months_left", 0)),
+			"build_months_total": int(owned_site.get("build_months_total", 0)),
+			"target_role": String(owned_site.get("target_role", "")),
+			"tenant_names": "、".join(tenant_names),
 			"open": is_open,
 			"dimmed": dimmed,
 		}
@@ -2283,6 +2299,8 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 			else:
 				# 未竣工地标在早期年代呈现千人小镇式暖石灰多翼退台社区组团（干净石膏墙 + 真 3D 深窗洞与阳台）
 				top_y = _build_terraced_community_lot(center, lot_i, _active_filter != "all")
+		elif is_constructing:
+			top_y = _build_constructing_lot(center, String(lm.get("name", "")), lm, owned_site, lot_i, dimmed)
 		elif (is_vacant and not is_owned) or is_land_only:
 			top_y = _build_vacant_reserve_lot(center, String(lm.get("name", "")), lot_i, dimmed, is_land_only)
 		else:
@@ -3196,6 +3214,71 @@ func _build_vacant_reserve_lot(center: Vector3, lot_name: String, lot_i: int, di
 	return 16.0 if is_land_only else 9.0
 
 
+func _build_constructing_lot(center: Vector3, lot_name: String, lm: Dictionary, site: Dictionary, _lot_i: int, dimmed: bool) -> float:
+	# 在建自建大楼专属 3D 工地：随工期逐月拔高的混凝土主体骨架 + 墨绿防尘脚手架 + 高耸黄黑工程塔吊 + 航空警示灯
+	var root_n: Node3D = Node3D.new()
+	root_n.position = center
+	_buildings_root.add_child(root_n)
+
+	var tot_m: int = maxi(1, int(site.get("build_months_total", 9)))
+	var left_m: int = clampi(int(site.get("build_months_left", 1)), 1, tot_m)
+	var prog: float = clampf(float(tot_m - left_m) / float(tot_m), 0.12, 0.92)
+	var floors_tgt: int = clampi(int(lm.get("floors", 16)), 8, 36)
+	var max_h: float = clampf(12.0 + float(floors_tgt) * 1.15, 22.0, 48.0)
+	var cur_h: float = maxf(9.0, max_h * (0.28 + prog * 0.66))
+
+	# 1. 工地硬化底板 + 墨绿鎏金围挡
+	var hw: float = LOT_W * 0.5 - 1.6
+	var hd: float = LOT_D * 0.5 - 1.6
+	_tbs(root_n, Vector3(LOT_W - 1.2, 0.85, LOT_D - 1.2), Vector3(0.0, 0.42, 0.0), _mat_concrete, false)
+	_tbs(root_n, Vector3(hw * 2.0, 1.8, 0.40), Vector3(0.0, 1.75, -hd), _mat_hoarding_emerald, true)
+	_tbs(root_n, Vector3(0.40, 1.8, hd * 2.0), Vector3(-hw, 1.75, 0.0), _mat_hoarding_emerald, true)
+	_tbs(root_n, Vector3(0.40, 1.8, hd * 2.0), Vector3(hw, 1.75, 0.0), _mat_hoarding_emerald, true)
+	_tbs(root_n, Vector3(hw * 0.72, 1.8, 0.40), Vector3(-hw * 0.64, 1.75, hd), _mat_hoarding_emerald, true)
+	_tbs(root_n, Vector3(hw * 0.72, 1.8, 0.40), Vector3(hw * 0.64, 1.75, hd), _mat_hoarding_emerald, true)
+	_tbs(root_n, Vector3(hw * 2.0, 0.24, 0.48), Vector3(0.0, 2.72, -hd), _mat_safety_yellow, false)
+
+	# 2. 逐月拔高的混凝土核心筒 + 层间楼板 + 墨绿安全防护网 + 顶部外露钢柱
+	var core_w: float = 22.0
+	var core_d: float = 20.0
+	_tbs(root_n, Vector3(core_w, cur_h, core_d), Vector3(0.0, 0.85 + cur_h * 0.5, -1.5), _mat_concrete, true)
+	var net_h: float = cur_h * 0.64
+	_tbs(root_n, Vector3(core_w + 0.75, net_h, core_d + 0.75), Vector3(0.0, 0.85 + cur_h - net_h * 0.5 - 1.2, -1.5), _mat_hoarding_emerald, true)
+	var slab_cnt: int = clampi(int(floor(cur_h / 3.8)), 2, 10)
+	for si in range(1, slab_cnt + 1):
+		var sy: float = 0.85 + float(si) * (cur_h / float(slab_cnt))
+		_tbs(root_n, Vector3(core_w + 1.15, 0.36, core_d + 1.15), Vector3(0.0, sy, -1.5), _mat_trim_light, false)
+	for cx in [-core_w * 0.46, 0.0, core_w * 0.46]:
+		for cz in [-core_d * 0.46, core_d * 0.46]:
+			_tbs(root_n, Vector3(0.62, 3.2, 0.62), Vector3(cx, 0.85 + cur_h + 1.6, -1.5 + cz), _mat_dark_iron, false)
+
+	# 3. 高耸施工塔吊（立于主体东北侧，高度永远高出在建楼顶 9m，吊臂悬于施工面正上方）
+	var cr_x: float = -13.5
+	var cr_z: float = -14.5
+	var cr_h: float = cur_h + 10.5
+	_tbs(root_n, Vector3(3.6, 1.0, 3.6), Vector3(cr_x, 1.35, cr_z), _mat_concrete, true)
+	_tbs(root_n, Vector3(1.35, cr_h, 1.35), Vector3(cr_x, 1.0 + cr_h * 0.5, cr_z), _mat_safety_yellow, true)
+	_tbs(root_n, Vector3(2.2, 1.7, 2.2), Vector3(cr_x, 1.0 + cr_h + 0.5, cr_z), _mat_dark_iron, false)
+	_tbs(root_n, Vector3(0.65, 3.8, 0.65), Vector3(cr_x, 1.0 + cr_h + 3.2, cr_z), _mat_safety_yellow, false)
+	var jib_y: float = 1.0 + cr_h + 1.2
+	_tbs(root_n, Vector3(23.0, 0.88, 0.92), Vector3(cr_x + 7.2, jib_y, cr_z + 3.8), _mat_safety_yellow, true, Vector3(0.0, -0.45, 0.0))
+	_tbs(root_n, Vector3(2.8, 1.5, 1.6), Vector3(cr_x - 3.8, jib_y - 0.2, cr_z - 1.8), _mat_concrete, false)
+	_tbs(root_n, Vector3(0.16, 7.6, 0.16), Vector3(cr_x + 14.5, jib_y - 4.0, cr_z + 7.8), _mat_dark_iron, false)
+	_tbs(root_n, Vector3(0.88, 1.0, 0.88), Vector3(cr_x + 14.5, jib_y - 8.0, cr_z + 7.8), _mat_hq_gold, false)
+	_tbs(root_n, Vector3(0.65, 0.65, 0.65), Vector3(cr_x, 1.0 + cr_h + 5.2, cr_z), _mat_beacon_red, false)
+
+	# 4. 现场项目部板房与门楼指示灯
+	_tbs(root_n, Vector3(8.5, 3.0, 4.2), Vector3(13.0, 2.35, 16.5), _mat_trim_light, true)
+	_tbs(root_n, Vector3(8.8, 0.34, 4.5), Vector3(13.0, 3.95, 16.5), _mat_safety_yellow, false)
+	_tbs(root_n, Vector3(5.6, 1.1, 4.32), Vector3(13.0, 2.50, 16.5), _mat_lobby_glow, false)
+
+	var top_h: float = 1.0 + cr_h + 5.5
+	_add_roof_sign(root_n, lot_name, Vector3(0.0, cur_h + 5.5, -1.5), true, false, false)
+	if dimmed:
+		_apply_ghost_clay_to_subtree(root_n)
+	return top_h
+
+
 func _build_civic_plaza_lot(center: Vector3) -> void:
 	# 中关村广场核心设计：标志性「生命」双螺旋 DNA 雕塑 + 科创展示穹顶旋转星环（2002+）+ 创业大街车库咖啡展亭
 	var root_n: Node3D = Node3D.new()
@@ -3387,6 +3470,11 @@ func _add_roof_sign(parent: Node3D, text_s: String, pos: Vector3, is_owned: bool
 		"is_rival": is_rival,
 		"is_vacant": is_vacant,
 		"is_land_only": bool(meta.get("is_land_only", false)),
+		"is_constructing": bool(meta.get("is_constructing", false)),
+		"build_months_left": int(meta.get("build_months_left", 0)),
+		"build_months_total": int(meta.get("build_months_total", 0)),
+		"target_role": String(meta.get("target_role", "")),
+		"tenant_names": String(meta.get("tenant_names", "")),
 		"role": role_s,
 		"mode": mode_s,
 		"level": lvl_i,

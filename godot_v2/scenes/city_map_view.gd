@@ -445,6 +445,7 @@ func _draw_3d_map_labels_overlay() -> void:
 			var is_riv_a: bool = bool(a.get("is_rival", false))
 			var is_vac_a: bool = bool(a.get("is_vacant", false))
 			var is_land_a: bool = bool(a.get("is_land_only", false))
+			var is_con_a: bool = bool(a.get("is_constructing", false))
 			var role_k: String = String(a.get("role", ""))
 			var fl_i: int = int(a.get("floors", 12))
 			if is_hl:
@@ -460,13 +461,17 @@ func _draw_3d_map_labels_overlay() -> void:
 				tag_col = Color("#FFE39A")
 				tag_bg = Color(0.86, 0.66, 0.24, 0.30)
 				if is_closeup or is_hl:
-					sub_txt = "%s · %dF · Lv.%d" % [String(a.get("full_name", title)), fl_i, int(a.get("level", 1))]
+					var hq_tn: String = String(a.get("tenant_names", ""))
+					var hq_t_s: String = (" · 租客:%s" % hq_tn) if not hq_tn.is_empty() else ""
+					sub_txt = "%s · %dF · Lv.%d%s" % [String(a.get("full_name", title)), fl_i, int(a.get("level", 1)), hq_t_s]
 			elif is_own_a:
 				if not is_hl:
 					style = _hd_pill_owned
 					title_col = Color("#F8ECC9")
 					ptr_col = Color("#D6A648")
-				if is_land_a:
+				if is_con_a:
+					tag_txt = "在建·%d月" % int(a.get("build_months_left", 1))
+				elif is_land_a:
 					tag_txt = "我方囤地"
 				elif role_k == "lab":
 					tag_txt = "研发"
@@ -476,14 +481,20 @@ func _draw_3d_map_labels_overlay() -> void:
 					tag_txt = "工厂"
 				else:
 					tag_txt = "我方"
-				tag_col = Color("#9BE8BC") if (String(a.get("mode", "")) == "owned" or is_land_a) else Color("#F3D084")
-				tag_bg = Color(0.24, 0.62, 0.44, 0.28) if (String(a.get("mode", "")) == "owned" or is_land_a) else Color(0.84, 0.65, 0.28, 0.24)
+				tag_col = Color("#FFD67A") if is_con_a else (Color("#9BE8BC") if (String(a.get("mode", "")) == "owned" or is_land_a) else Color("#F3D084"))
+				tag_bg = Color(0.85, 0.56, 0.14, 0.38) if is_con_a else (Color(0.24, 0.62, 0.44, 0.28) if (String(a.get("mode", "")) == "owned" or is_land_a) else Color(0.84, 0.65, 0.28, 0.24))
 				if is_closeup or is_hl:
-					if is_land_a:
+					if is_con_a:
+						var b_tot_a: int = maxi(1, int(a.get("build_months_total", 9)))
+						var b_rem_a: int = int(a.get("build_months_left", 1))
+						sub_txt = "施工进度 %d/%d月 · 点击查看或赶工" % [maxi(0, b_tot_a - b_rem_a), b_tot_a]
+					elif is_land_a:
 						sub_txt = "自有净地免租 · 点击开工自建大楼"
 					else:
 						var co_s: String = " · 与%s合租" % String(a.get("rival_name", "友商")).left(4) if is_riv_a else ""
-						sub_txt = "%s · %dF · Lv.%d%s" % ["自有免租" if String(a.get("mode", "")) == "owned" else "租用中", fl_i, int(a.get("level", 1)), co_s]
+						var tn_s: String = String(a.get("tenant_names", ""))
+						var t_sfx: String = (" · 租客:%s" % tn_s) if not tn_s.is_empty() else ""
+						sub_txt = "%s · %dF · Lv.%d%s%s" % ["自有免租" if String(a.get("mode", "")) == "owned" else "租用中", fl_i, int(a.get("level", 1)), co_s, t_sfx]
 			elif is_riv_a:
 				if not is_hl:
 					style = _hd_pill_rival
@@ -1065,8 +1076,15 @@ func _update_hover_tip(lid: int, pos: Vector2) -> void:
 	var buy_v: int = EstateSim.current_buy_price(lm, state.year)
 	_hover_tip_title.text = String(lm.get("name", ""))
 	if not site.is_empty():
-		var is_land_only: bool = String(site.get("mode", "")) == "land_only"
-		if is_land_only:
+		var mode_s: String = String(site.get("mode", ""))
+		if mode_s == "constructing":
+			var tot_b: int = maxi(1, int(site.get("build_months_total", 9)))
+			var rem_b: int = int(site.get("build_months_left", 1))
+			var tgt_lbl: String = String(EstateSim.ROLE_LABELS.get(String(site.get("target_role", "hq")), "自建大楼"))
+			_hover_tip_badge_lbl.text = "在建中"
+			_hover_tip_meta.text = "进度 %d/%d 月（剩 %d 月）· 目标：%s" % [maxi(0, tot_b - rem_b), tot_b, rem_b, tgt_lbl]
+			_hover_tip_sub.text = "%s 自建工程 · 点击查看进度或赶工提速" % state.company_name
+		elif mode_s == "land_only":
 			_hover_tip_badge_lbl.text = "我方囤地"
 			_hover_tip_meta.text = "自有净地 · 地价估值 %s · 免月租" % ThemeFactory.fmt_compact_money(buy_v)
 			_hover_tip_sub.text = "%s 储备地块 · 点击开工自建大楼" % state.company_name
@@ -1082,10 +1100,17 @@ func _update_hover_tip(lid: int, pos: Vector2) -> void:
 			else:
 				var st_c: int = int(round(float(site.get("store_capacity", 60)) * cap_sc))
 				_hover_tip_meta.text = "%dF · 容纳 %d 人 · 货架吞吐 %d" % [fl, staff_c, st_c]
-			if not rv.is_empty():
+			var t_list: Array = site.get("tenants", []) as Array if mode_s == "owned" else []
+			if not t_list.is_empty():
+				var t_nms: PackedStringArray = PackedStringArray()
+				for t_it in t_list:
+					t_nms.append(String((t_it as Dictionary).get("name", "")))
+				var r_bd: Dictionary = EstateSim.site_monthly_rental_breakdown(state, data, site)
+				_hover_tip_sub.text = "入驻 NPC 租客：%s · 月收租 +%s" % ["、".join(t_nms), ThemeFactory.fmt_compact_money(int(r_bd["total"]))]
+			elif not rv.is_empty():
 				_hover_tip_sub.text = "%s 与【%s】同楼合租 · 点击扩建或买断清场" % [state.company_name, String(rv.get("rival_name", "友商"))]
 			else:
-				_hover_tip_sub.text = "%s 驻扎中 · 点击管理扩建或升级" % state.company_name
+				_hover_tip_sub.text = "%s 驻扎中 · 点击管理扩建或对外招租" % state.company_name if mode_s == "owned" else "%s 驻扎中 · 点击管理扩建或升级" % state.company_name
 	elif not rv.is_empty():
 		_hover_tip_badge_lbl.text = "同楼可租"
 		_hover_tip_meta.text = "%dF · 余层月租 %s · 买断 %s" % [fl, ThemeFactory.fmt_money(rent_v), ThemeFactory.fmt_compact_money(buy_v)]

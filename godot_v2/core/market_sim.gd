@@ -1991,7 +1991,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 	var biz_w_tot: float = 0.0
 	for s in state.owned_sites:
 		var r_s: String = String(s.get("role", ""))
-		if String(s.get("mode", "")) == "land_only" or (r_s != "store" and r_s != "hq"):
+		if EstateSim.is_site_inactive(String(s.get("mode", ""))) or (r_s != "store" and r_s != "hq"):
 			continue
 		var mgr: Dictionary = EstateSim.get_site_manager(state, s)
 		if not mgr.is_empty():
