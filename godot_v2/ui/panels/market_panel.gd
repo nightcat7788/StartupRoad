@@ -14,7 +14,8 @@ static func render(
 	on_open_panel: Callable,
 	on_goto_map: Callable,
 	on_guide_pulse: Callable,
-	on_upgrade_product: Callable = Callable()
+	on_upgrade_product: Callable = Callable(),
+	on_view_ad_map: Callable = Callable()
 ) -> void:
 	var stores: Array = EstateSim.sites_by_role(state, "store")
 	var slot_bd: Dictionary = EstateSim.agency_slot_breakdown(state)
@@ -124,7 +125,7 @@ static func render(
 		thb.add_child(tb)
 
 	if active_tab == 0:
-		_render_my_shelf(body, state, data, on_tab, on_notify, on_open_panel, on_upgrade_product)
+		_render_my_shelf(body, state, data, on_tab, on_notify, on_open_panel, on_upgrade_product, on_view_ad_map)
 	elif active_tab == 1:
 		_render_orders_tab(body, state, on_notify)
 	elif active_tab == 2:
@@ -140,7 +141,8 @@ static func _render_my_shelf(
 	on_tab: Callable,
 	on_notify: Callable,
 	on_open_panel: Callable,
-	on_upgrade_product: Callable = Callable()
+	on_upgrade_product: Callable = Callable(),
+	on_view_ad_map: Callable = Callable()
 ) -> void:
 	if state.agencies.is_empty() and state.own_products.is_empty():
 		var empty_c: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_SOFT)
@@ -234,6 +236,56 @@ static func _render_my_shelf(
 		on_notify.call({"ok": true, "msg": "已开启【代理自动续约】：未停产合约到期前将自动续签不断货！" if state.auto_renew_agencies else "已关闭【代理自动续约】，恢复手动续约。"}, "click")
 	)
 	bflow.add_child(b_auto_r)
+
+	# 地图广告投放总览条（展示在投款数、月费、地图曝光位，一键跳转 3D 沙盘直观看广告牌/电子城巨幕/飞艇）
+	var ad_sum: Dictionary = MarketSim.active_ad_summary(state)
+	var ad_cnt: int = int(ad_sum["active_count"])
+	var ad_max_t: int = int(ad_sum["max_tier"])
+	var ad_expo: bool = bool(ad_sum["has_expo"])
+	var ad_bar: PanelContainer = PanelContainer.new()
+	var ad_live: bool = ad_cnt > 0 or ad_expo
+	ad_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(
+		Color("#FFF8E8") if ad_live else ThemeFactory.COL_SURFACE_ALT,
+		ThemeFactory.COL_AMBER if ad_live else ThemeFactory.COL_BORDER,
+		8, 1, 10, 6
+	))
+	bvb.add_child(ad_bar)
+	var ad_hb: HBoxContainer = HBoxContainer.new()
+	ad_hb.add_theme_constant_override("separation", 8)
+	ad_bar.add_child(ad_hb)
+	var ad_desc: String = ""
+	if ad_cnt > 0:
+		var spot_txt: String = "电子城巨幕 + 运河金拱 + 广告飞艇 + 总部楼顶" if (ad_max_t >= 2 or ad_expo) else "总部/卖场楼顶灯箱 + 运河街景灯箱"
+		ad_desc = "地图广宣曝光中：%d 款在投（月费 %s · 主推【%s】）· 已点亮：%s" % [
+			ad_cnt, ThemeFactory.fmt_compact_money(int(ad_sum["monthly_cost"])), String(ad_sum["featured_name"]), spot_txt
+		]
+	elif ad_expo:
+		ad_desc = "展销订货会热卖中：已点亮电子城巨幕 + 运河金拱 + 广告飞艇！"
+	else:
+		ad_desc = "地图广告位空闲：开启 1 档点亮总部与运河灯箱，开启 2 档或办展销会接管电子城巨幕并升空广告飞艇"
+	var l_ad: Label = UiWidgets.make_label(ad_desc, 11, ThemeFactory.COL_AMBER_HOVER if ad_live else ThemeFactory.COL_MUTED, ad_live)
+	l_ad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l_ad.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ad_hb.add_child(l_ad)
+	if ad_cnt > 0:
+		var b_stop_ad: Button = Button.new()
+		b_stop_ad.text = "全线停投"
+		b_stop_ad.custom_minimum_size = Vector2(74, 26)
+		b_stop_ad.add_theme_font_size_override("font_size", 11)
+		ThemeFactory.style_ghost_button(b_stop_ad, ThemeFactory.COL_MUTED, 7)
+		b_stop_ad.pressed.connect(func() -> void: on_notify.call(MarketSim.clear_all_ads(state), "click"))
+		ad_hb.add_child(b_stop_ad)
+	if on_view_ad_map.is_valid():
+		var b_map_ad: Button = Button.new()
+		b_map_ad.text = "地图看广告" if ad_live else "查看广告位"
+		b_map_ad.custom_minimum_size = Vector2(88, 26)
+		b_map_ad.add_theme_font_size_override("font_size", 11)
+		if ad_live:
+			ThemeFactory.style_accent_button(b_map_ad, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER, Color.WHITE, 7)
+		else:
+			ThemeFactory.style_ghost_button(b_map_ad, ThemeFactory.COL_PRIMARY, 7)
+		b_map_ad.pressed.connect(func() -> void: on_view_ad_map.call())
+		ad_hb.add_child(b_map_ad)
 
 	# P2-1：仅在存在会改变计划的托管例外（挤占研发立项资金 / 临期积货）时展示轻提示与一键动作，普通月份零打扰
 	var restock_excs: Array = MarketSim.auto_restock_exceptions(state, data)

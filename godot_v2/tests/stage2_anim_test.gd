@@ -62,6 +62,7 @@ func _process(_delta: float) -> bool:
 	if _step == 3:
 		_test_day_night_and_3d_invariants(_city_day, _city_night)
 		_test_mobile_touch_and_safe_area(_city_day)
+		_test_map_ad_campaigns(_city_day)
 		_test_intro_scroll_fixes(_intro)
 		_test_profile_store_and_platform_bridge(_data)
 		return false
@@ -328,3 +329,55 @@ func _test_mobile_touch_and_safe_area(city: CityMapView) -> void:
 	_assert(absf(float(pad["left"]) - 72.88) < 1.0, "Mobile SafeArea: left punch-hole inset scales to UI units (got %.2f)" % float(pad["left"]))
 	_assert(absf(float(pad["bottom"]) - 36.44) < 1.0, "Mobile SafeArea: bottom gesture-bar inset scales to UI units (got %.2f)" % float(pad["bottom"]))
 	_assert(is_zero_approx(float(pad["right"])) and is_zero_approx(float(pad["top"])), "Mobile SafeArea: unaffected edges stay 0")
+
+
+func _test_map_ad_campaigns(city: CityMapView) -> void:
+	var mq: Node3D = city.get("_maquette")
+	_assert(mq != null and _state != null, "Map Ads: maquette and state ready")
+	if mq == null or _state == null:
+		return
+	var airship: Node3D = mq.get("_airship")
+	var sum0: Dictionary = MarketSim.active_ad_summary(_state)
+	_assert(int(sum0["active_count"]) == 0, "Map Ads: initial active_count == 0")
+	_assert(airship != null and not airship.visible, "Map Ads: 1984 airship hidden when no Tier-2 ad or expo")
+
+	# Pick first agency (or sign one) and toggle Tier 1 -> Tier 2 -> clear
+	if _state.agencies.is_empty():
+		var cand: Array = MarketSim.available_catalog(_state, _data)
+		if not cand.is_empty():
+			MarketSim.sign_agency(_state, _data, int((cand[0] as Dictionary)["pid"]))
+	_assert(not _state.agencies.is_empty(), "Map Ads: has at least 1 agency product to advertise")
+	var pkey: String = "ag:%d" % int(_state.agencies[0]["pid"])
+	var r1: Dictionary = MarketSim.set_product_ad_tier(_state, pkey, 1)
+	_assert(bool(r1["ok"]), "Map Ads: Tier 1 ad activation succeeds")
+	city.refresh_3d_buildings()
+	var sum1: Dictionary = MarketSim.active_ad_summary(_state)
+	var anchors1: Array[Dictionary] = mq.call("get_map_label_anchors")
+	var ad_a1: Dictionary = {}
+	for a in anchors1:
+		if String(a.get("kind", "")) == "ad_banner":
+			ad_a1 = a
+	_assert(int(sum1["active_count"]) == 1 and int(sum1["max_tier"]) == 1, "Map Ads: Tier 1 summary accurate")
+	_assert(String(ad_a1.get("spot", "")) == "hq", "Map Ads: Tier 1 mounts HQ rooftop ad banner anchor")
+	_assert(not airship.visible, "Map Ads: Tier 1 in 1984 does not launch airship yet")
+
+	var r2: Dictionary = MarketSim.set_product_ad_tier(_state, pkey, 2)
+	_assert(bool(r2["ok"]), "Map Ads: Tier 2 ad activation succeeds")
+	city.refresh_3d_buildings()
+	var anchors2: Array[Dictionary] = mq.call("get_map_label_anchors")
+	var ad_a2: Dictionary = {}
+	for a in anchors2:
+		if String(a.get("kind", "")) == "ad_banner":
+			ad_a2 = a
+	_assert(String(ad_a2.get("spot", "")) == "mall", "Map Ads: Tier 2 upgrades primary banner to Electronics Mall screen")
+	_assert(airship.visible, "Map Ads: Tier 2 launches advertising airship even in 1984")
+
+	var rc: Dictionary = MarketSim.clear_all_ads(_state)
+	_assert(bool(rc["ok"]), "Map Ads: clear_all_ads clears active campaigns")
+	city.refresh_3d_buildings()
+	var anchors3: Array[Dictionary] = mq.call("get_map_label_anchors")
+	var has_ad_after: bool = false
+	for a in anchors3:
+		if String(a.get("kind", "")) == "ad_banner":
+			has_ad_after = true
+	_assert(not has_ad_after and not airship.visible, "Map Ads: clearing ads removes map banner and docks airship")

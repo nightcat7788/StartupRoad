@@ -110,6 +110,8 @@ var _mat_hedge: StandardMaterial3D = null
 var _mat_solar: StandardMaterial3D = null
 var _mat_beacon_red: StandardMaterial3D = null
 var _mat_mall_screen: StandardMaterial3D = null
+var _mat_ad_campaign_board: StandardMaterial3D = null
+var _ad_summary: Dictionary = {}
 var _mat_lamp_pool: StandardMaterial3D = null
 var _mat_mint_glow: StandardMaterial3D = null
 var _mat_string_bulb: StandardMaterial3D = null
@@ -1141,6 +1143,46 @@ func _make_mall_screen_material() -> StandardMaterial3D:
 	return m
 
 
+func _make_ad_campaign_material() -> StandardMaterial3D:
+	# 玩家广告投放专属 512x256 暖金绯红品牌广告幕墙纹理（无乱码文字：金框 + 品牌星芒勋章 + 聚光灯柱 + 双色丝带）
+	if _mat_ad_campaign_board != null:
+		return _mat_ad_campaign_board
+	var w: int = 512
+	var h: int = 256
+	var img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
+	for bi in range(16):
+		var fy: float = float(bi) / 15.0
+		img.fill_rect(Rect2i(0, bi * 16, w, 16), Color("#5E1216").lerp(Color("#A82422"), fy))
+	# 顶部与底部香槟金光柱装饰线
+	img.fill_rect(Rect2i(14, 16, w - 28, 22), Color("#C98E2E"))
+	img.fill_rect(Rect2i(14, 20, w - 28, 4), Color("#FFE9A8"))
+	img.fill_rect(Rect2i(14, h - 38, w - 28, 22), Color("#1A3B31"))
+	img.fill_rect(Rect2i(14, h - 38, w - 28, 3), Color("#F2CB78"))
+	# 左侧品牌圆环勋章与星芒块
+	img.fill_rect(Rect2i(36, 62, 128, 128), Color("#F2CB78"))
+	img.fill_rect(Rect2i(44, 70, 112, 112), Color("#18362D"))
+	img.fill_rect(Rect2i(64, 90, 72, 72), Color("#E6B95E"))
+	img.fill_rect(Rect2i(80, 106, 40, 40), Color("#FFF3C8"))
+	# 右侧高对比宣传视觉条（模拟黄金广告主视觉构图，零乱码）
+	img.fill_rect(Rect2i(192, 68, 276, 30), Color("#FFF2C8"))
+	img.fill_rect(Rect2i(192, 112, 226, 18), Color("#F2CB78"))
+	img.fill_rect(Rect2i(192, 142, 252, 14), Color("#E6A04C"))
+	img.fill_rect(Rect2i(192, 170, 148, 22), Color("#1E6B52"))
+	img.fill_rect(Rect2i(352, 170, 116, 22), Color("#D89B34"))
+	# 双层香槟金发光外框
+	img.fill_rect(Rect2i(0, 0, w, 6), Color("#FFE294"))
+	img.fill_rect(Rect2i(0, h - 6, w, 6), Color("#FFE294"))
+	img.fill_rect(Rect2i(0, 0, 6, h), Color("#FFE294"))
+	img.fill_rect(Rect2i(w - 6, 0, 6, h), Color("#FFE294"))
+	var tex: ImageTexture = _create_hd_texture(img, true)
+	_mat_ad_campaign_board = StandardMaterial3D.new()
+	_mat_ad_campaign_board.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_mat_ad_campaign_board.albedo_texture = tex
+	_mat_ad_campaign_board.albedo_color = Color(0.96, 0.94, 0.90, 1.0)
+	_mat_ad_campaign_board.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return _mat_ad_campaign_board
+
+
 func _make_lattice_shader_material(base_col: Color, hi_col: Color, cols_f: float, rows_f: float, floors_f: float, has_text: bool, alpha_max: float) -> ShaderMaterial:
 	# 复刻参考图「织网香槟金塔 / 通透钴蓝玻璃塔」核心着色器：
 	# Alpha Blend（非 Additive 防止冲白）+ 34 条 fwidth 抗锯齿超密竖向金属肋 + 水平层缝 + 下至上建筑洗墙光 + 高清建筑几何灯幕
@@ -1507,6 +1549,9 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 	if _mat_mall_screen != null:
 		var scr_luma: float = lerpf(0.92, 1.12, night_glow)
 		_mat_mall_screen.albedo_color = Color(scr_luma, scr_luma * 1.02, scr_luma * 1.05, 1.0)
+	if _mat_ad_campaign_board != null:
+		var ad_luma: float = lerpf(0.94, 1.16, night_glow)
+		_mat_ad_campaign_board.albedo_color = Color(ad_luma * 1.04, ad_luma, ad_luma * 0.95, 1.0)
 	if _tower_lightshow_mat != null:
 		_tower_lightshow_mat.set_shader_parameter("u_night", n)
 	if _gold_lattice_upper_mat != null:
@@ -2081,11 +2126,13 @@ func _build_central_fountain(parent: Node3D) -> void:
 func _compute_build_signature() -> String:
 	if state == null:
 		return "none"
+	var ad_sig: String = String(MarketSim.active_ad_summary(state).get("sig", "ad0"))
 	var parts: PackedStringArray = PackedStringArray([
 		str(state.year),
 		str(state.office_tier),
 		state.company_name,
 		_active_filter,
+		ad_sig,
 	])
 	for s in state.owned_sites:
 		parts.append("%d:%s:%s:%d" % [int(s.get("landmark_id", -1)), String(s.get("mode", "")), String(s.get("role", "")), int(s.get("level", 1))])
@@ -2121,6 +2168,7 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 			chb.free()
 	_landmark_boxes.clear()
 	_map_label_anchors.clear()
+	_ad_summary = MarketSim.active_ad_summary(state)
 
 	var lm_by_id: Dictionary = {}
 	for lm in data.landmarks:
@@ -2211,7 +2259,9 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 			"open": is_open,
 		}
 
+	_build_city_ad_displays(_ad_summary)
 	_batch_end()
+	_apply_atmosphere_era()
 	_update_ring_transform(_highlight_ring, _selected_id, 0.35)
 	_update_ring_transform(_hover_ring, _hovered_id, 0.28)
 
@@ -2292,9 +2342,15 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 		scr_mi.mesh = scr_q
 		scr_mi.position = Vector3(screen_x + screen_dir_x * 0.36, mall_base + 8.6, 0.0)
 		scr_mi.rotation.y = (-PI * 0.5) if screen_dir_x < 0.0 else (PI * 0.5)
-		scr_mi.material_override = _mat_mall_screen if _era_year() >= 2003 else _make_poster_material()
+		var mall_ad_active: bool = int(_ad_summary.get("max_tier", 0)) >= 2 or bool(_ad_summary.get("has_expo", false))
+		scr_mi.material_override = _make_ad_campaign_material() if mall_ad_active else (_mat_mall_screen if _era_year() >= 2003 else _make_poster_material())
 		scr_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root_n.add_child(scr_mi)
+		if mall_ad_active and not dimmed:
+			# 2 档黄金广告/展销会接管电子城巨幕：顶部加装金色霓虹冠框与双侧聚光射灯，并注册静态广告铭牌锚点
+			_tbs(root_n, Vector3(1.18, 0.52, 26.4), Vector3(screen_x, mall_base + 13.45, 0.0), _mat_led_gold, false)
+			_tbs(root_n, Vector3(1.18, 0.40, 26.4), Vector3(screen_x, mall_base + 3.92, 0.0), _mat_led_gold, false)
+			_register_ad_banner_anchor(center + Vector3(screen_x + screen_dir_x * 2.5, mall_base + 15.2, 0.0), "mall")
 		_tbs(root_n, Vector3(1.05, 0.36, 25.8), Vector3(screen_x, mall_base + 13.25, 0.0), _mat_trim_bronze, false)
 		_tbs(root_n, Vector3(1.05, 0.24, 25.8), Vector3(screen_x, mall_base + 4.05, 0.0), _mat_trim_bronze, false)
 		# 屋顶暗底雅致灯箱眉牌（不再冲白）
@@ -2670,7 +2726,109 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 
 	if dimmed:
 		_apply_ghost_clay_to_subtree(root_n)
+	if is_owned and not bool(_current_lot_meta.get("is_land_only", false)) and (int(_ad_summary.get("max_tier", 0)) >= 1 or bool(_ad_summary.get("has_expo", false))):
+		if is_hq or role == "store":
+			_add_rooftop_ad_billboard(root_n, top_h, center, is_hq, dimmed)
 	return top_h
+
+
+func _add_rooftop_ad_billboard(parent: Node3D, top_h: float, lot_center: Vector3, is_hq: bool, dimmed: bool) -> void:
+	# 我方总部与专卖卖场楼顶品牌灯箱广告牌（随 1/2 档广宣与展销会即时竖起，全部走合批零额外 DrawCall）
+	var dir_x: float = -1.0 if lot_center.x > 0.0 else 1.0
+	var bw: float = 15.6 if is_hq else 12.2
+	var bh: float = 5.2 if is_hq else 4.2
+	var by: float = top_h + 1.4
+	var bx: float = dir_x * 4.5
+	var frame_mat: Material = _mat_led_gold if (int(_ad_summary.get("max_tier", 0)) >= 2 or bool(_ad_summary.get("has_expo", false))) else _mat_trim_bronze
+	# 双钢构支腿 + 底座横梁
+	_tbs(parent, Vector3(0.55, 2.4, 0.55), Vector3(bx, by - 0.6, -bw * 0.34), _mat_dark_iron, false)
+	_tbs(parent, Vector3(0.55, 2.4, 0.55), Vector3(bx, by - 0.6, bw * 0.34), _mat_dark_iron, false)
+	# 双面发光广告牌背板与香槟金边框
+	_tbs(parent, Vector3(0.70, bh + 0.55, bw + 0.65), Vector3(bx, by + bh * 0.5, 0.0), _mat_dark_iron, false)
+	_tbs(parent, Vector3(0.84, 0.32, bw + 0.90), Vector3(bx, by + bh + 0.25, 0.0), frame_mat, false)
+	_tbs(parent, Vector3(0.84, 0.26, bw + 0.90), Vector3(bx, by - 0.12, 0.0), frame_mat, false)
+	var ad_mat: Material = _make_ad_campaign_material()
+	_tbs(parent, Vector3(0.14, bh - 0.25, bw - 0.25), Vector3(bx + 0.42, by + bh * 0.5, 0.0), ad_mat, false)
+	_tbs(parent, Vector3(0.14, bh - 0.25, bw - 0.25), Vector3(bx - 0.42, by + bh * 0.5, 0.0), ad_mat, false)
+	# 仅当电子城巨幕未接管（即 1 档广宣）时在总部楼顶挂出主广告横幅铭牌，避免与电子城巨幕横幅重复堆叠
+	if is_hq and not dimmed and int(_ad_summary.get("max_tier", 0)) == 1 and not bool(_ad_summary.get("has_expo", false)):
+		_register_ad_banner_anchor(lot_center + Vector3(bx, by + bh + 2.6, 0.0), "hq")
+
+
+func _build_city_ad_displays(ad_info: Dictionary) -> void:
+	# 运河主干道街头灯箱与跨河金拱（1 档点亮 2 组桥头灯箱，2 档/展销会升级为 4 组全岸灯箱 + 跨河金拱横幅）
+	var max_t: int = int(ad_info.get("max_tier", 0))
+	var has_expo: bool = bool(ad_info.get("has_expo", false))
+	if max_t <= 0 and not has_expo:
+		return
+	var prev_ghost: bool = _batch_ghost
+	_batch_ghost = (_active_filter != "all" and _active_filter != "own")
+	var ad_mat: Material = _make_ad_campaign_material()
+	var frame_mat: Material = _mat_led_gold if (max_t >= 2 or has_expo) else _mat_trim_bronze
+	var spots: Array[Vector3] = [
+		Vector3(CANAL_HALF_W + 7.5, 0.0, -70.0),
+		Vector3(-(CANAL_HALF_W + 7.5), 0.0, -70.0),
+	]
+	if max_t >= 2 or has_expo:
+		spots.append(Vector3(CANAL_HALF_W + 7.5, 0.0, 70.0))
+		spots.append(Vector3(-(CANAL_HALF_W + 7.5), 0.0, 70.0))
+	for sp in spots:
+		# 街头独立双面高柱广告灯箱（T 型钢柱 + 金边发光看板 + 顶部灯条）
+		_tbs(_buildings_root, Vector3(1.1, 6.4, 1.1), sp + Vector3(0.0, 3.2, 0.0), _mat_dark_iron, true)
+		_tbs(_buildings_root, Vector3(0.85, 4.4, 9.6), sp + Vector3(0.0, 8.2, 0.0), _mat_dark_iron, true)
+		_tbs(_buildings_root, Vector3(0.98, 0.30, 9.9), sp + Vector3(0.0, 10.48, 0.0), frame_mat, false)
+		_tbs(_buildings_root, Vector3(0.98, 0.24, 9.9), sp + Vector3(0.0, 5.98, 0.0), frame_mat, false)
+		_tbs(_buildings_root, Vector3(0.16, 3.9, 9.0), sp + Vector3(0.46, 8.2, 0.0), ad_mat, false)
+		_tbs(_buildings_root, Vector3(0.16, 3.9, 9.0), sp + Vector3(-0.46, 8.2, 0.0), ad_mat, false)
+	if max_t >= 2 or has_expo:
+		# 运河中轴大桥跨街金拱广告牌（面向中关村大道主视觉，俯瞰一眼可见）
+		var arch_z: float = -80.0
+		var span_x: float = CANAL_HALF_W + 5.0
+		_tbs(_buildings_root, Vector3(1.25, 13.5, 1.25), Vector3(-span_x, 6.75, arch_z), _mat_dark_iron, true)
+		_tbs(_buildings_root, Vector3(1.25, 13.5, 1.25), Vector3(span_x, 6.75, arch_z), _mat_dark_iron, true)
+		_tbs(_buildings_root, Vector3(span_x * 2.0 + 1.8, 3.8, 1.1), Vector3(0.0, 13.2, arch_z), _mat_dark_iron, true)
+		_tbs(_buildings_root, Vector3(span_x * 2.0 + 2.2, 0.34, 1.35), Vector3(0.0, 15.25, arch_z), _mat_led_gold, false)
+		_tbs(_buildings_root, Vector3(span_x * 2.0 + 2.2, 0.28, 1.35), Vector3(0.0, 11.20, arch_z), _mat_led_gold, false)
+		_tbs(_buildings_root, Vector3(span_x * 2.0 - 1.2, 3.2, 0.16), Vector3(0.0, 13.2, arch_z + 0.62), ad_mat, false)
+		_tbs(_buildings_root, Vector3(span_x * 2.0 - 1.2, 3.2, 0.16), Vector3(0.0, 13.2, arch_z - 0.62), ad_mat, false)
+	_batch_ghost = prev_ghost
+
+
+func _register_ad_banner_anchor(world_pos: Vector3, spot: String) -> void:
+	if state == null:
+		return
+	var cnt: int = int(_ad_summary.get("active_count", 0))
+	var has_expo: bool = bool(_ad_summary.get("has_expo", false))
+	if cnt <= 0 and not has_expo:
+		return
+	var feat_nm: String = String(_ad_summary.get("featured_name", ""))
+	var feat_lbl: String = String(_ad_summary.get("featured_tier_label", ""))
+	var feat_pct: int = int(_ad_summary.get("featured_boost_pct", 0))
+	var title_txt: String = ""
+	if not feat_nm.is_empty():
+		var short_nm: String = feat_nm.left(9) + ("…" if feat_nm.length() > 9 else "")
+		title_txt = "广告 · %s" % short_nm
+	else:
+		title_txt = "%s 展销热卖" % state.company_name.left(6)
+	var tag_s: String = "展销会" if (has_expo and cnt == 0) else ("%s+%d%%" % [feat_lbl, feat_pct])
+	var sub_s: String = ""
+	if cnt > 1:
+		sub_s = "%s · 共%d款在投（点击调广宣）" % [state.company_name.left(8), cnt]
+	elif has_expo and cnt > 0:
+		sub_s = "%s · 展销会+广宣双重曝光（点击调广宣）" % state.company_name.left(8)
+	else:
+		sub_s = "%s 品牌曝光中（点击调广宣）" % state.company_name.left(8)
+	_map_label_anchors.append({
+		"kind": "ad_banner",
+		"id": -100,
+		"spot": spot,
+		"title": title_txt,
+		"tag": tag_s,
+		"sub": sub_s,
+		"world_pos": world_pos,
+		"mid_pos": world_pos - Vector3(0.0, 4.0, 0.0),
+		"priority": 4,
+	})
 
 
 func _apply_ghost_clay_to_subtree(node: Node) -> void:
@@ -3882,9 +4040,10 @@ func _era_year() -> int:
 
 
 func _apply_atmosphere_era() -> void:
-	# 广告飞艇 2008 年起巡航
+	# 广告飞艇：2008 年起作为城市常态景观巡航；任意年代开启 2 档黄金广告或举办展销订货会时立即升空巡航！
 	if _airship != null:
-		var on: bool = _era_year() >= 2008
+		var ad_airship: bool = int(_ad_summary.get("max_tier", 0)) >= 2 or bool(_ad_summary.get("has_expo", false))
+		var on: bool = (_era_year() >= 2008) or ad_airship
 		if _airship.visible != on:
 			_airship.visible = on
 

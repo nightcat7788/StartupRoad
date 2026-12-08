@@ -3,6 +3,7 @@ extends Control
 
 signal landmark_clicked(landmark_id: int)
 signal landmark_hovered(landmark_id: int)
+signal ad_banner_clicked
 
 const City3DMaquetteScript := preload("res://scenes/city_3d_maquette.gd")
 
@@ -52,6 +53,7 @@ var _hd_pill_neutral: StyleBoxFlat = null
 var _hd_pill_hover: StyleBoxFlat = null
 var _hd_pill_public: StyleBoxFlat = null
 var _hd_pill_street: StyleBoxFlat = null
+var _hd_pill_ad: StyleBoxFlat = null
 var _hover_tip: PanelContainer = null
 var _hover_tip_title: Label = null
 var _hover_tip_badge: PanelContainer = null
@@ -75,6 +77,7 @@ func _ready() -> void:
 	_hd_pill_hover = ThemeFactory.make_box(Color(0.114, 0.172, 0.150, 0.96), Color("#F6D078"), 8, 2, 0, 0, 8)
 	_hd_pill_public = ThemeFactory.make_box(Color(0.072, 0.118, 0.106, 0.90), Color(0.56, 0.80, 0.72, 0.72), 6, 1, 0, 0, 4)
 	_hd_pill_street = ThemeFactory.make_box(Color(0.070, 0.098, 0.092, 0.88), Color(0.84, 0.76, 0.58, 0.60), 5, 1, 0, 0, 3)
+	_hd_pill_ad = ThemeFactory.make_box(Color(0.28, 0.09, 0.09, 0.95), Color("#F6CE70"), 8, 2, 0, 0, 8)
 	mouse_exited.connect(func() -> void:
 		_dragging = false
 		if _hover_tip != null:
@@ -320,6 +323,8 @@ func _draw_3d_map_labels_overlay() -> void:
 			continue
 		if kind == "landmark_public" and (public_alpha < 0.05 or active_filter != "all"):
 			continue
+		if kind == "ad_banner" and active_filter != "all" and active_filter != "own":
+			continue
 		var vp_pt: Vector2 = _maquette.project_world_pos(a["world_pos"] as Vector3)
 		var scr: Vector2 = _subvp_to_local_pos(vp_pt) if vp_pt.x >= -200.0 else Vector2(-9999.0, -9999.0)
 		# 超高建筑（如我方总部金塔、电子城）在放大近景时若楼顶锚点滚出顶栏，自动回退至建筑上中段立面锚点保持铭牌常驻清晰
@@ -332,6 +337,8 @@ func _draw_3d_map_labels_overlay() -> void:
 		var prio: int = int(a.get("priority", 1)) * 10
 		if is_hl:
 			prio = 100
+		elif kind == "ad_banner":
+			prio = 88
 		elif kind == "landmark":
 			if bool(a.get("is_hq", false)):
 				prio = 85
@@ -403,6 +410,15 @@ func _draw_3d_map_labels_overlay() -> void:
 			title_col = Color(0.96, 0.94, 0.88, alpha_m)
 			ptr_col = Color(0.86, 0.78, 0.60, 0.72 * alpha_m)
 			if is_closeup:
+				sub_txt = String(a.get("sub", ""))
+		elif kind == "ad_banner":
+			style = _hd_pill_ad
+			title_col = Color("#FFF7DE")
+			ptr_col = Color("#F6CE70")
+			tag_txt = String(a.get("tag", "广宣中"))
+			tag_col = Color("#1B140C")
+			tag_bg = Color(0.96, 0.80, 0.42, 0.96)
+			if is_mid or is_closeup:
 				sub_txt = String(a.get("sub", ""))
 		elif kind == "landmark_public":
 			alpha_m = public_alpha
@@ -565,6 +581,8 @@ func _draw_3d_map_labels_overlay() -> void:
 		placed.append(pill)
 		if kind == "landmark" and lid >= 0:
 			_label_hit_rects.append({"id": lid, "rect": pill})
+		elif kind == "ad_banner":
+			_label_hit_rects.append({"id": -100, "rect": pill})
 
 		# 绘制精准引线 + 锚点圆标（若终点落入 HUD 遮挡区则抑制引线防止刺穿引导卡，街道标签不画长针）
 		if kind != "street" and not anchor_occluded:
@@ -672,6 +690,20 @@ func focus_story_lens(lens_key: String, smooth: bool = true) -> void:
 	if _maquette != null:
 		_maquette.focus_story_lens(lens_key, smooth)
 		_mark_labels_dirty()
+
+
+func focus_ad_showcase() -> void:
+	if _maquette == null or state == null:
+		return
+	var ad_info: Dictionary = MarketSim.active_ad_summary(state)
+	var target_id: int = 0 if (int(ad_info.get("max_tier", 0)) >= 2 or bool(ad_info.get("has_expo", false))) else 1
+	if target_id == 1:
+		for s in state.owned_sites:
+			if String(s.get("role", "")) == "hq":
+				target_id = int(s.get("landmark_id", 1))
+				break
+	_maquette.focus_landmark(target_id, true, 310.0, false)
+	_mark_labels_dirty()
 
 
 func set_map_filter(fkey: String) -> void:
@@ -942,7 +974,11 @@ func _gui_input(event: InputEvent) -> void:
 				_dragging = false
 				if was_click:
 					var hit_id: int = _pick_3d_landmark(mb.position)
-					if hit_id >= 0:
+					if hit_id == -100:
+						if _hover_tip != null:
+							_hover_tip.visible = false
+						ad_banner_clicked.emit()
+					elif hit_id >= 0:
 						_selected_landmark_id = hit_id
 						if _hover_tip != null:
 							_hover_tip.visible = false
@@ -968,10 +1004,12 @@ func _gui_input(event: InputEvent) -> void:
 			_mark_labels_dirty()
 		elif mm.device != -1 and not OS.has_feature("mobile"):
 			var prev: int = _hovered_landmark_id
-			_hovered_landmark_id = _pick_3d_landmark(mm.position)
+			var raw_hit: int = _pick_3d_landmark(mm.position)
+			var is_ad_hit: bool = (raw_hit == -100)
+			_hovered_landmark_id = -1 if is_ad_hit else raw_hit
 			if _maquette != null:
 				_maquette.set_hovered_landmark(_hovered_landmark_id)
-			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if _hovered_landmark_id >= 0 else Control.CURSOR_ARROW
+			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if (is_ad_hit or _hovered_landmark_id >= 0) else Control.CURSOR_ARROW
 			_update_hover_tip(_hovered_landmark_id, mm.position)
 			if prev != _hovered_landmark_id:
 				_mark_labels_dirty()

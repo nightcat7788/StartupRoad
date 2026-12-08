@@ -828,6 +828,11 @@ func _build_game_layer() -> void:
 		_city_view.set_selected_landmark(lm_id)
 		_open_ui_panel("landmark", lm_id)
 	)
+	_city_view.ad_banner_clicked.connect(func() -> void:
+		if _diorama_mode:
+			_set_diorama_mode(false)
+		_open_ui_panel("market")
+	)
 	_game_layer.add_child(_city_view)
 
 	_office_view = OfficeInteriorView.new()
@@ -1346,7 +1351,15 @@ func _build_game_layer() -> void:
 	_panels.map_view_requested.connect(func(hint_msg: String) -> void:
 		_panels.close_panel(true)
 		_switch_main_view("city")
-		if not hint_msg.is_empty():
+		if hint_msg == "ad_showcase":
+			_city_view.refresh_3d_buildings()
+			_city_view.focus_ad_showcase()
+			var ad_s: Dictionary = MarketSim.active_ad_summary(state)
+			if int(ad_s["active_count"]) > 0 or bool(ad_s["has_expo"]):
+				_show_toast("已定位中关村广告曝光区（%s），点击地图广告横幅可随时调整广宣！" % (String(ad_s["featured_name"]) if not String(ad_s["featured_name"]).is_empty() else "展销订货会"))
+			else:
+				_show_toast("已定位硅街电子城与运河核心广告位，在卖场开启产品广宣即可即时点亮！")
+		elif not hint_msg.is_empty():
 			_show_toast(hint_msg)
 	)
 	_panels.product_launched_in_ui.connect(func(prod_dict: Dictionary, early_ship: bool) -> void:

@@ -436,7 +436,100 @@ static func set_product_ad_tier(state: GameState, product_key: String, tier: int
 	var cost: int = ad_tier_cost(state, clamped)
 	var pct: int = int(round((float(info["boost"]) - 1.0) * 100.0))
 	var lbl: String = ad_tier_label(state, clamped, false)
-	return {"ok": true, "msg": "【%s】已设为「%s」（月费 ¥%d，销量与市占 +%d%%）。" % [String(target.get("name", "")), lbl, cost, pct]}
+	var map_hint: String = "，地图广告牌已同步点亮！" if clamped > 0 else "。"
+	return {"ok": true, "msg": "【%s】已设为「%s」（月费 ¥%d，销量与市占 +%d%%）%s" % [String(target.get("name", "")), lbl, cost, pct, map_hint]}
+
+
+static func active_ad_summary(state: GameState) -> Dictionary:
+	if state == null:
+		return {
+			"active_count": 0, "max_tier": 0, "tier2_count": 0, "monthly_cost": 0,
+			"has_expo": false, "featured_name": "", "featured_tier": 0,
+			"featured_tier_label": "", "featured_boost_pct": 0, "products": [], "sig": "ad0",
+		}
+	var prods: Array = []
+	var monthly_cost: int = 0
+	var max_tier: int = 0
+	var tier2_count: int = 0
+	for op in state.own_products:
+		if bool(op.get("obsolete", false)):
+			continue
+		var t: int = clampi(int(op.get("ad_tier", 0)), 0, AD_TIERS.size() - 1)
+		if t <= 0:
+			continue
+		var c: int = ad_tier_cost(state, t)
+		monthly_cost += c
+		max_tier = maxi(max_tier, t)
+		if t >= 2:
+			tier2_count += 1
+		prods.append({
+			"name": String(op.get("name", "")),
+			"tier": t,
+			"tier_label": ad_tier_label(state, t, true),
+			"cost": c,
+			"is_own": true,
+			"awareness": float(op.get("awareness", 45.0)),
+		})
+	for ag in state.agencies:
+		if bool(ag.get("retired", false)):
+			continue
+		var t2: int = clampi(int(ag.get("ad_tier", 0)), 0, AD_TIERS.size() - 1)
+		if t2 <= 0:
+			continue
+		var c2: int = ad_tier_cost(state, t2)
+		monthly_cost += c2
+		max_tier = maxi(max_tier, t2)
+		if t2 >= 2:
+			tier2_count += 1
+		prods.append({
+			"name": String(ag.get("name", "")),
+			"tier": t2,
+			"tier_label": ad_tier_label(state, t2, true),
+			"cost": c2,
+			"is_own": false,
+			"awareness": float(ag.get("awareness", 45.0)),
+		})
+	prods.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["tier"]) != int(b["tier"]):
+			return int(a["tier"]) > int(b["tier"])
+		if bool(a["is_own"]) != bool(b["is_own"]):
+			return bool(a["is_own"])
+		return float(a["awareness"]) > float(b["awareness"])
+	)
+	var has_expo: bool = state.temp_sales_months > 0 and state.last_expo_turn >= 0 and (state.turn_index - state.last_expo_turn) <= 2
+	var feat_name: String = String(prods[0]["name"]) if not prods.is_empty() else ""
+	var feat_tier: int = int(prods[0]["tier"]) if not prods.is_empty() else 0
+	var feat_lbl: String = ad_tier_label(state, feat_tier, true) if feat_tier > 0 else ("展销会" if has_expo else "")
+	var feat_pct: int = int(round((float(AD_TIERS[feat_tier]["boost"]) - 1.0) * 100.0)) if feat_tier > 0 else (14 if has_expo else 0)
+	var sig: String = "ad:%d:%d:%d:%s:%d" % [prods.size(), max_tier, tier2_count, feat_name, 1 if has_expo else 0]
+	return {
+		"active_count": prods.size(),
+		"max_tier": max_tier,
+		"tier2_count": tier2_count,
+		"monthly_cost": monthly_cost,
+		"has_expo": has_expo,
+		"featured_name": feat_name,
+		"featured_tier": feat_tier,
+		"featured_tier_label": feat_lbl,
+		"featured_boost_pct": feat_pct,
+		"products": prods,
+		"sig": sig,
+	}
+
+
+static func clear_all_ads(state: GameState) -> Dictionary:
+	var cleared: int = 0
+	for op in state.own_products:
+		if int(op.get("ad_tier", 0)) > 0:
+			op["ad_tier"] = 0
+			cleared += 1
+	for ag in state.agencies:
+		if int(ag.get("ad_tier", 0)) > 0:
+			ag["ad_tier"] = 0
+			cleared += 1
+	if cleared == 0:
+		return {"ok": false, "msg": "当前没有开启中的产品广宣。"}
+	return {"ok": true, "msg": "已停止全部 %d 款产品的月度广宣，地图广告位已撤下。" % cleared}
 
 
 static func ecosystem_synergy_info(state: GameState) -> Dictionary:

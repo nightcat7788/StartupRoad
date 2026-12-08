@@ -1503,7 +1503,8 @@ func _render_market_panel() -> void:
 		open_panel,
 		func(role: String) -> void: _goto_map_for_role(role),
 		_guide_pulse,
-		_start_upgrade_for_product
+		_start_upgrade_for_product,
+		func() -> void: map_view_requested.emit("ad_showcase")
 	)
 
 # ==============================================================================
