@@ -119,7 +119,8 @@ static func render(
 		var th: HBoxContainer = HBoxContainer.new()
 		th.add_theme_constant_override("separation", 6)
 		pv.add_child(th)
-		var pl: Label = UiWidgets.make_label("正在研发：%s（%s）" % [String(proj["name"]), String(proj["category_name"])], 14, ThemeFactory.COL_TEXT, true)
+		var cat_fallback: String = String((data.categories_by_id.get(int(proj.get("category_id", 0)), {}) as Dictionary).get("name", "自研"))
+		var pl: Label = UiWidgets.make_label("正在研发：%s（%s）" % [String(proj.get("name", "在研项目")), String(proj.get("category_name", cat_fallback))], 14, ThemeFactory.COL_TEXT, true)
 		pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		th.add_child(pl)
@@ -129,7 +130,7 @@ static func render(
 		if bt_i != 1:
 			th.add_child(UiWidgets.make_badge(bt_name, ThemeFactory.COL_AMBER_SOFT if bt_i == 2 else ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_AMBER_HOVER if bt_i == 2 else ThemeFactory.COL_MUTED))
 		if is_prio:
-			th.add_child(UiWidgets.make_badge("★ 重点主攻 +28%", ThemeFactory.COL_AMBER_HOVER, Color.WHITE))
+			th.add_child(UiWidgets.make_badge("★ 重点主攻 +20%", ThemeFactory.COL_AMBER_HOVER, Color.WHITE))
 
 		var p_lead_id: int = int(proj.get("lead_talent_id", -1))
 		var p_lead_m: Dictionary = _find_staff_in_list(lab_staff, p_lead_id)
@@ -218,7 +219,7 @@ static func render(
 		if state.active_projects.size() >= 2 and not is_prio:
 			var b_prio: Button = Button.new()
 			b_prio.text = "设为重点 ★"
-			b_prio.tooltip_text = "多项目并行时倾斜研发人手：重点项目提速 +28%，其余项目 -12%"
+			b_prio.tooltip_text = "多项目并行时倾斜研发人手：重点项目提速 +20%，其余项目 -15%"
 			b_prio.custom_minimum_size = Vector2(82, 22)
 			b_prio.add_theme_font_size_override("font_size", 11)
 			ThemeFactory.style_ghost_button(b_prio, ThemeFactory.COL_AMBER_HOVER, 7)

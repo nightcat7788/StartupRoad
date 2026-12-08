@@ -9,7 +9,6 @@ var year: int = 1984
 var month: int = 1
 var turn_index: int = 0
 var rng_seed: int = 19840101
-var rng_state: int = 0
 
 var company_name: String = "华德科技公司"
 var protagonist_id: String = "speculator"
@@ -54,10 +53,10 @@ var factory_used_this_month: int = 0
 var outsource_used_this_month: int = 0
 var total_oem_profit: int = 0
 var last_debt_rep_year: int = 0
+var debt_cycle_peak: int = 0
 var spy_last_turn_by_op: Dictionary = {}
 var category_max_version: Dictionary = {}
 var history: Array = []
-var last_turn_events: Array = []
 var last_month_summary: Dictionary = {}
 
 # V2 扩展：科创股市、IPO、商业间谍与法律诉讼、时代抉择事件、里程碑与终局
@@ -65,6 +64,7 @@ var stocks: Array = []
 var stock_realized_profit: int = 0
 var ipo_completed: bool = false
 var ipo_valuation: int = 0
+var ipo_year: int = 0
 
 var legal_shield_active: bool = false
 var intel_reports: Array = []
@@ -81,11 +81,13 @@ var achieved_milestones: Dictionary = {}
 var annual_awards: Array = []
 
 var total_revenue: int = 0
-var total_profit: int = 0
+var total_patent_income: int = 0
 var total_own_products_launched: int = 0
 var peak_net_worth: int = 100000
 var bankrupt: bool = false
 var completed_43_years: bool = false
+var hof_recorded: bool = false
+var leased_rep_awarded: Dictionary = {}
 
 # Stage 3 (v2.3) 扩展：三部门设施、战略并购、卖场客流溢出统计
 var office_facilities: Dictionary = {"lab": 0, "sales": 0, "mgmt": 0}
@@ -238,14 +240,7 @@ func stock_portfolio_value() -> int:
 
 
 func net_worth(data: DataLoader) -> int:
-	var val: int = cash - debt + stock_portfolio_value()
-	for s in owned_sites:
-		var m_s: String = String(s.get("mode", "rent"))
-		if m_s == "owned" or m_s == "land_only":
-			var lm: Dictionary = data.landmarks_by_id.get(int(s.get("landmark_id", -1)), {})
-			val += EstateSim.site_market_value(lm, m_s, year)
-	val += total_inventory_cost()
-	return val
+	return int(asset_breakdown(data)["net_worth"])
 
 
 func to_dict() -> Dictionary:
@@ -255,7 +250,6 @@ func to_dict() -> Dictionary:
 		"month": month,
 		"turn_index": turn_index,
 		"rng_seed": rng_seed,
-		"rng_state": rng_state,
 		"company_name": company_name,
 		"protagonist_id": protagonist_id,
 		"protagonist_title": protagonist_title,
@@ -296,15 +290,16 @@ func to_dict() -> Dictionary:
 		"outsource_used_this_month": outsource_used_this_month,
 		"total_oem_profit": total_oem_profit,
 		"last_debt_rep_year": last_debt_rep_year,
+		"debt_cycle_peak": debt_cycle_peak,
 		"spy_last_turn_by_op": spy_last_turn_by_op.duplicate(true),
 		"category_max_version": category_max_version.duplicate(true),
 		"history": history.duplicate(true),
-		"last_turn_events": last_turn_events.duplicate(true),
 		"last_month_summary": last_month_summary.duplicate(true),
 		"stocks": stocks.duplicate(true),
 		"stock_realized_profit": stock_realized_profit,
 		"ipo_completed": ipo_completed,
 		"ipo_valuation": ipo_valuation,
+		"ipo_year": ipo_year,
 		"legal_shield_active": legal_shield_active,
 		"intel_reports": intel_reports.duplicate(true),
 		"active_lawsuits": active_lawsuits.duplicate(true),
@@ -318,11 +313,13 @@ func to_dict() -> Dictionary:
 		"achieved_milestones": achieved_milestones.duplicate(true),
 		"annual_awards": annual_awards.duplicate(true),
 		"total_revenue": total_revenue,
-		"total_profit": total_profit,
+		"total_patent_income": total_patent_income,
 		"total_own_products_launched": total_own_products_launched,
 		"peak_net_worth": peak_net_worth,
 		"bankrupt": bankrupt,
 		"completed_43_years": completed_43_years,
+		"hof_recorded": hof_recorded,
+		"leased_rep_awarded": leased_rep_awarded.duplicate(true),
 		"office_facilities": office_facilities.duplicate(true),
 		"acquired_rival_ids": acquired_rival_ids.duplicate(true),
 		"ma_deals_done": ma_deals_done,
@@ -354,14 +351,13 @@ static func _dup_dict(d: Dictionary, key: String) -> Dictionary:
 static func from_dict(d: Dictionary) -> GameState:
 	var sv: int = int(d.get("save_version", 1))
 	if sv > SAVE_VERSION:
-		push_error("GameState: save_version %d is newer than supported version %d" % [sv, SAVE_VERSION])
+		push_warning("GameState: save_version %d is newer than supported version %d" % [sv, SAVE_VERSION])
 		return null
 	var st: GameState = GameState.new()
 	st.year = int(d.get("year", 1984))
 	st.month = int(d.get("month", 1))
 	st.turn_index = int(d.get("turn_index", 0))
 	st.rng_seed = int(d.get("rng_seed", 19840101))
-	st.rng_state = int(d.get("rng_state", 0))
 	st.company_name = String(d.get("company_name", "华德科技公司"))
 	st.protagonist_id = String(d.get("protagonist_id", "speculator"))
 	st.protagonist_title = String(d.get("protagonist_title", "南下商海实业客"))
@@ -402,15 +398,16 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.outsource_used_this_month = int(d.get("outsource_used_this_month", 0))
 	st.total_oem_profit = int(d.get("total_oem_profit", 0))
 	st.last_debt_rep_year = int(d.get("last_debt_rep_year", 0))
+	st.debt_cycle_peak = maxi(st.debt, int(d.get("debt_cycle_peak", st.debt)))
 	st.spy_last_turn_by_op = _dup_dict(d, "spy_last_turn_by_op")
 	st.category_max_version = _dup_dict(d, "category_max_version")
 	st.history = _dup_arr(d, "history")
-	st.last_turn_events = _dup_arr(d, "last_turn_events")
 	st.last_month_summary = _dup_dict(d, "last_month_summary")
 	st.stocks = _dup_arr(d, "stocks")
 	st.stock_realized_profit = int(d.get("stock_realized_profit", 0))
 	st.ipo_completed = bool(d.get("ipo_completed", false))
 	st.ipo_valuation = int(d.get("ipo_valuation", 0))
+	st.ipo_year = int(d.get("ipo_year", 0))
 	st.legal_shield_active = bool(d.get("legal_shield_active", false))
 	st.intel_reports = _dup_arr(d, "intel_reports")
 	st.active_lawsuits = _dup_arr(d, "active_lawsuits")
@@ -424,11 +421,21 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.achieved_milestones = _dup_dict(d, "achieved_milestones")
 	st.annual_awards = _dup_arr(d, "annual_awards")
 	st.total_revenue = int(d.get("total_revenue", 0))
-	st.total_profit = int(d.get("total_profit", 0))
+	var pat_sum_fallback: int = 0
+	for op_pat in st.own_products:
+		pat_sum_fallback += int((op_pat as Dictionary).get("patent_income_total", 0))
+	st.total_patent_income = maxi(pat_sum_fallback, int(d.get("total_patent_income", pat_sum_fallback)))
 	st.total_own_products_launched = int(d.get("total_own_products_launched", st.own_products.size()))
 	st.peak_net_worth = int(d.get("peak_net_worth", st.cash))
 	st.bankrupt = bool(d.get("bankrupt", false))
 	st.completed_43_years = bool(d.get("completed_43_years", false))
+	st.hof_recorded = bool(d.get("hof_recorded", false))
+	st.leased_rep_awarded = _dup_dict(d, "leased_rep_awarded")
+	if st.leased_rep_awarded.is_empty():
+		for os_l in st.owned_sites:
+			var lid_l: int = int((os_l as Dictionary).get("landmark_id", -1))
+			if lid_l >= 0:
+				st.leased_rep_awarded[str(lid_l)] = true
 	var fac_raw: Variant = d.get("office_facilities", {"lab": 0, "sales": 0, "mgmt": 0})
 	if fac_raw is Dictionary:
 		var fd: Dictionary = fac_raw as Dictionary
@@ -462,56 +469,74 @@ static func from_dict(d: Dictionary) -> GameState:
 	return st
 
 
+static func _atomic_replace_file(tmp_path: String, dst_path: String) -> bool:
+	var abs_tmp: String = ProjectSettings.globalize_path(tmp_path)
+	var abs_dst: String = ProjectSettings.globalize_path(dst_path)
+	var old_path: String = dst_path + ".old"
+	var abs_old: String = ProjectSettings.globalize_path(old_path)
+	var had_dst: bool = FileAccess.file_exists(dst_path)
+	if had_dst:
+		if FileAccess.file_exists(old_path):
+			DirAccess.remove_absolute(abs_old)
+		if DirAccess.rename_absolute(abs_dst, abs_old) != OK:
+			return false
+	if DirAccess.rename_absolute(abs_tmp, abs_dst) == OK:
+		if had_dst and FileAccess.file_exists(old_path):
+			DirAccess.remove_absolute(abs_old)
+		return true
+	# 回滚保护：若临时文件改名失败，立刻恢复旧档确保绝不丢档
+	if had_dst and FileAccess.file_exists(old_path):
+		DirAccess.rename_absolute(abs_old, abs_dst)
+	return false
+
+
+static func _write_bytes_atomic(path: String, bytes: PackedByteArray) -> bool:
+	if bytes.is_empty():
+		return false
+	var tmp_path: String = path + ".tmp"
+	var f: FileAccess = FileAccess.open(tmp_path, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_buffer(bytes)
+	f.flush()
+	var write_err: Error = f.get_error()
+	var written_len: int = f.get_length()
+	f.close()
+	if write_err != OK or written_len != bytes.size():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_path))
+		return false
+	if _atomic_replace_file(tmp_path, path):
+		return true
+	# 兼容兜底：跨区无法重命名时保留旧档直至直接写入确认成功
+	var f2: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	if f2 == null:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_path))
+		return false
+	f2.store_buffer(bytes)
+	f2.flush()
+	var err2: Error = f2.get_error()
+	var len2: int = f2.get_length()
+	f2.close()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_path))
+	return err2 == OK and len2 == bytes.size()
+
+
 func save_to_file(path: String) -> bool:
 	var payload: Dictionary = to_dict()
 	payload["saved_unix"] = int(Time.get_unix_time_from_system())
 	payload["saved_at"] = Time.get_datetime_string_from_system(false, true).left(16)
 	var text: String = JSON.stringify(payload, "\t")
-	var tmp_path: String = path + ".tmp"
-	var f: FileAccess = FileAccess.open(tmp_path, FileAccess.WRITE)
-	if f == null:
-		return false
-	f.store_string(text)
-	f.flush()
-	f.close()
-	var abs_tmp: String = ProjectSettings.globalize_path(tmp_path)
-	var abs_dst: String = ProjectSettings.globalize_path(path)
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(abs_dst)
-	if DirAccess.rename_absolute(abs_tmp, abs_dst) == OK:
-		return true
-	# 兼容兜底：若文件系统不支持跨区重命名则直接覆盖写入并清理临时文件
-	var f2: FileAccess = FileAccess.open(path, FileAccess.WRITE)
-	if f2 == null:
-		return false
-	f2.store_string(text)
-	f2.flush()
-	f2.close()
-	DirAccess.remove_absolute(abs_tmp)
-	return true
+	return _write_bytes_atomic(path, text.to_utf8_buffer())
 
 
 func save_autosave(primary_path: String = AUTOSAVE_PATH, backup_path: String = AUTOSAVE_BACKUP_PATH, rotate_backup: bool = true) -> bool:
 	if rotate_backup and not backup_path.is_empty() and FileAccess.file_exists(primary_path):
 		var prev_bytes: PackedByteArray = FileAccess.get_file_as_bytes(primary_path)
 		if prev_bytes.size() > 16:
-			var b_tmp: String = backup_path + ".tmp"
-			var bf: FileAccess = FileAccess.open(b_tmp, FileAccess.WRITE)
-			if bf != null:
-				bf.store_buffer(prev_bytes)
-				bf.flush()
-				bf.close()
-				var abs_btmp: String = ProjectSettings.globalize_path(b_tmp)
-				var abs_bdst: String = ProjectSettings.globalize_path(backup_path)
-				if FileAccess.file_exists(backup_path):
-					DirAccess.remove_absolute(abs_bdst)
-				if DirAccess.rename_absolute(abs_btmp, abs_bdst) != OK:
-					var bf2: FileAccess = FileAccess.open(backup_path, FileAccess.WRITE)
-					if bf2 != null:
-						bf2.store_buffer(prev_bytes)
-						bf2.flush()
-						bf2.close()
-					DirAccess.remove_absolute(abs_btmp)
+			# 轮转前校验旧主档 JSON 合法性，防止已损坏主档覆盖最后一份完好备份
+			var check_json: JSON = JSON.new()
+			if check_json.parse(prev_bytes.get_string_from_utf8()) == OK and check_json.data is Dictionary:
+				_write_bytes_atomic(backup_path, prev_bytes)
 	return save_to_file(primary_path)
 
 
@@ -541,9 +566,11 @@ static func slot_meta(path: String) -> Dictionary:
 	if json.parse(raw_txt) != OK or not (json.data is Dictionary):
 		return {"exists": false}
 	var d: Dictionary = json.data as Dictionary
-	var st: GameState = GameState.from_dict(d)
-	if st == null:
+	var sv: int = int(d.get("save_version", 1))
+	if sv > SAVE_VERSION:
 		return {"exists": false}
+	var yr: int = int(d.get("year", 1984))
+	var mo: int = int(d.get("month", 1))
 	var unix_t: int = int(d.get("saved_unix", 0))
 	if unix_t <= 0:
 		unix_t = int(FileAccess.get_modified_time(path))
@@ -552,11 +579,11 @@ static func slot_meta(path: String) -> Dictionary:
 		saved_at_s = Time.get_datetime_string_from_unix_time(unix_t, true).left(16)
 	return {
 		"exists": true,
-		"company_name": st.company_name,
-		"date": st.date_string(),
-		"cash": st.cash,
-		"ipo": st.ipo_completed,
-		"turn_index": st.turn_index,
+		"company_name": String(d.get("company_name", "华德科技公司")),
+		"date": "%d年%02d月" % [yr, mo],
+		"cash": int(d.get("cash", 100000)),
+		"ipo": bool(d.get("ipo_completed", false)),
+		"turn_index": int(d.get("turn_index", 0)),
 		"saved_unix": unix_t,
 		"saved_at": saved_at_s,
 	}

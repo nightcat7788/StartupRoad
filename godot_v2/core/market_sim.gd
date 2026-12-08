@@ -520,6 +520,25 @@ static func estimate_ad_roi(state: GameState, prod: Dictionary, is_agency: bool,
 	return {"cost": ad_c, "est_gain": est_extra_profit, "net_delta": est_extra_profit - ad_c}
 
 
+static func sync_product_lifecycle_flags(state: GameState, data: DataLoader) -> void:
+	for ag in state.agencies:
+		var is_ret: bool = false
+		if bool(ag.get("is_rival_agency", false)):
+			is_ret = _find_rival_product(state, int(ag.get("rival_prod_id", -1))).is_empty()
+		elif data != null:
+			var base_cat_p: Dictionary = data.catalog_by_pid.get(int(ag.get("pid", -1)), {})
+			var ret_m: int = int(base_cat_p.get("retire_month", 9999))
+			is_ret = state.turn_index >= ret_m
+		else:
+			is_ret = bool(ag.get("retired", false))
+		ag["retired"] = is_ret
+	for op in state.own_products:
+		var age_m: int = int(op.get("age_months", 0))
+		var extra_life: int = int(op.get("focus_extra_life", 0))
+		var max_life: int = (60 if String(op.get("kind", "software")) == "hardware" else 66) + extra_life
+		op["obsolete"] = age_m >= max_life - 12
+
+
 static func bulk_restock_plan(state: GameState) -> Dictionary:
 	var items: Array = []
 	var total_cost: int = 0
@@ -535,8 +554,14 @@ static func bulk_restock_plan(state: GameState) -> Dictionary:
 	var ag_min_t: int = _clean_batch_qty(35.0 * cap_s, 25)
 	var ag_small: int = int(bp["ag_small"])
 	var ag_large: int = int(bp["ag_large"])
+	var retiring_cats: Dictionary = {}
+	for ap_r in state.active_projects:
+		if bool(ap_r.get("retire_predecessor", false)) and float(ap_r.get("progress", 0.0)) >= 85.0:
+			retiring_cats[int(ap_r.get("category_id", -1))] = true
 	for op in state.own_products:
 		if bool(op.get("obsolete", false)):
+			continue
+		if retiring_cats.has(int(op.get("category_id", -1))):
 			continue
 		var stock: int = int(op.get("stock", 0))
 		var target_stk: int = maxi(own_min_t, int(op.get("last_month_sold", int(round(20.0 * cap_s)))) * 2)
@@ -988,7 +1013,7 @@ static func acquire_rival_product(state: GameState, data: DataLoader, rival_prod
 		"protection_level": 0,
 		"sales_channel": 0,
 		"bug_risk": 4,
-		"early_ship": false,
+		"early_shipped": false,
 		"acquired_from": rv_nm,
 		"lead_name": "%s原研团队" % rv_nm.left(4),
 		"focus_trait": "版权买断整合",
@@ -1305,6 +1330,8 @@ static func _find_product_by_key(state: GameState, pkey: String) -> Dictionary:
 
 
 static func settle_monthly_market(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array) -> Dictionary:
+	# 自动补货前先同步退市与淘汰标记，避免替已退市或即将淘汰商品买进废库存
+	sync_product_lifecycle_flags(state, data)
 	_run_auto_restock_if_enabled(state, events)
 	var store_cap: int = EstateSim.total_store_capacity(state)
 	var sales_info: Dictionary = TalentSim.room_power(state, "sales")
@@ -1554,12 +1581,16 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 		else:
 			op["last_month_sold"] = 0
 		if (age_m >= max_life and int(op.get("stock", 0)) <= 0) or age_m >= max_life + 12:
+			var salv_own: int = OperationsSim.salvage_own_product_stock(state, op)
+			if salv_own > 0:
+				month_rev += salv_own
 			OperationsSim._purge_orders_for_own_product(state, int(op.get("id", -1)))
+			var salv_txt: String = "（剩余库存按 5 折折价回收 ¥%d）" % salv_own if salv_own > 0 else ""
 			events.append({
 				"type": "own_product_retired",
 				"room": "sales",
 				"title": "自研老品功成退市",
-				"text": "自研产品【%s】历经 %d 个月市场洗礼已随技术换代正式停产退市，建议在研发中心推出迭代新品！" % [String(op.get("name", "")), age_m],
+				"text": "自研产品【%s】历经 %d 个月市场洗礼已随技术换代正式停产退市%s，建议在研发中心推出迭代新品！" % [String(op.get("name", "")), age_m, salv_txt],
 			})
 		else:
 			kept_own.append(op)
@@ -1607,6 +1638,8 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 				state.total_revenue += salvage_cash
 				state.record_ledger("sales_revenue", salvage_cash)
 				state.record_ledger("sales_cogs", salv_cogs)
+				month_rev += salvage_cash
+				month_cogs += salv_cogs
 			var salv_note: String = "（余货 %d 台按 5 折折价回收 ¥%d）" % [rem_stk, salvage_cash] if salvage_cash > 0 else ""
 			events.append({
 				"type": "agency_retired" if is_retired_era else "agency_expired",

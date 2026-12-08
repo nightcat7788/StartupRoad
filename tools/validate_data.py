@@ -170,10 +170,19 @@ def validate_all(data_dir: Path = DATA_DIR) -> tuple[list[str], dict[str, int]]:
     if errors:
         return errors, {}
 
-    # 3. Unique ID checks
+    # 3. Unique ID checks & protagonist numeric bounds
     _check_unique_ids(protagonists, "id", "protagonists", errors)
+    for idx, pr in enumerate(protagonists):
+        pid_s = pr.get("id", f"idx={idx}")
+        if not isinstance(pr.get("title"), str) or not pr.get("title", "").strip():
+            errors.append(f"protagonists[{pid_s}]: missing or empty title")
+        for num_k, allow_zero in (("cash", True), ("debt", True), ("debt_monthly_rate", True), ("reputation", True)):
+            v = pr.get(num_k)
+            if not isinstance(v, (int, float)) or v < 0 or (not allow_zero and v == 0):
+                errors.append(f"protagonists[{pid_s}]: invalid {num_k}={v!r}")
     cat_ids = _check_unique_ids(categories, "id", "categories", errors)
     _check_unique_ids(products, "pid", "catalog_products", errors)
+    _check_unique_ids(products, "code", "catalog_products", errors)
     _check_unique_ids(landmarks, "id", "landmarks", errors)
     company_ids = _check_unique_ids(companies, "id", "companies", errors)
     _check_unique_ids(talents, "id", "talents", errors)
@@ -204,9 +213,23 @@ def validate_all(data_dir: Path = DATA_DIR) -> tuple[list[str], dict[str, int]]:
             )
         rel_m = prod.get("release_month")
         ret_m = prod.get("retire_month")
+        if not isinstance(rel_m, int) or rel_m < 0:
+            errors.append(f"catalog_products[pid={pid}]: invalid release_month={rel_m!r}")
         if isinstance(rel_m, int) and isinstance(ret_m, int) and ret_m <= rel_m:
             errors.append(
                 f"catalog_products[pid={pid}]: retire_month ({ret_m}) <= release_month ({rel_m})"
+            )
+        cp = prod.get("cost_price")
+        rp = prod.get("retail_price")
+        mp = prod.get("max_price")
+        if (
+            not isinstance(cp, (int, float))
+            or not isinstance(rp, (int, float))
+            or not isinstance(mp, (int, float))
+            or not (0 < cp <= rp <= mp)
+        ):
+            errors.append(
+                f"catalog_products[pid={pid}]: price order violated (cost={cp!r}, retail={rp!r}, max={mp!r})"
             )
 
     # 6. Referential integrity: city_map grid & landmark.block_id
@@ -225,6 +248,20 @@ def validate_all(data_dir: Path = DATA_DIR) -> tuple[list[str], dict[str, int]]:
             errors.append(
                 f"landmarks[id={lid}] ({lm.get('name', '')}): block_id={bid!r} not in city_map.blocks"
             )
+        lc, lr = lm.get("col"), lm.get("row")
+        if isinstance(cols, int) and isinstance(rows, int):
+            if not isinstance(lc, int) or not isinstance(lr, int) or not (0 <= lc < cols and 0 <= lr < rows):
+                errors.append(f"landmarks[id={lid}]: out-of-bounds coords ({lc!r}, {lr!r})")
+        oy = lm.get("open_year")
+        if not isinstance(oy, int) or not (1984 <= oy <= 2026):
+            errors.append(f"landmarks[id={lid}]: invalid open_year={oy!r}")
+        bp = lm.get("buy_price")
+        if not isinstance(bp, (int, float)) or bp <= 0:
+            errors.append(f"landmarks[id={lid}]: invalid buy_price={bp!r}")
+        if bool(lm.get("is_vacant_plot", False)):
+            bc = lm.get("build_cost")
+            if not isinstance(bc, (int, float)) or bc <= 0:
+                errors.append(f"landmarks[id={lid}]: vacant plot missing positive build_cost={bc!r}")
 
     # 7. Referential integrity: companies, talents, stocks
     for idx, co in enumerate(companies):
@@ -235,8 +272,18 @@ def validate_all(data_dir: Path = DATA_DIR) -> tuple[list[str], dict[str, int]]:
                 f"companies[id={coid}] ({co.get('name', '')}): invalid tech_focus={tf!r}"
             )
 
+    allowed_roles = {"software", "hardware", "sales", "management"}
     for idx, tal in enumerate(talents):
         tid = tal.get("id", f"idx={idx}")
+        ay = tal.get("appear_year")
+        if not isinstance(ay, int) or not (1984 <= ay <= 2026):
+            errors.append(f"talents[id={tid}]: invalid appear_year={ay!r}")
+        role = tal.get("role")
+        if role not in allowed_roles:
+            errors.append(f"talents[id={tid}]: invalid role={role!r}")
+        sal = tal.get("monthly_salary")
+        if not isinstance(sal, (int, float)) or sal <= 0:
+            errors.append(f"talents[id={tid}]: invalid monthly_salary={sal!r}")
         is_free = bool(tal.get("free_agent", False))
         if not is_free:
             ecid = tal.get("employer_cid")
@@ -252,6 +299,10 @@ def validate_all(data_dir: Path = DATA_DIR) -> tuple[list[str], dict[str, int]]:
             errors.append(
                 f"stocks[id={sid}] ({stk.get('name', '')}): invalid category_id={cid!r}"
             )
+        ly = stk.get("list_year")
+        lm_m = stk.get("list_month")
+        if not isinstance(ly, int) or not (1984 <= ly <= 2026) or not isinstance(lm_m, int) or not (1 <= lm_m <= 12):
+            errors.append(f"stocks[id={sid}]: invalid list date ({ly!r}-{lm_m!r})")
         low = stk.get("low_price")
         base = stk.get("base_price")
         high = stk.get("high_price")
@@ -265,13 +316,20 @@ def validate_all(data_dir: Path = DATA_DIR) -> tuple[list[str], dict[str, int]]:
                 f"stocks[id={sid}] ({stk.get('name', '')}): price bounds violated (low={low!r}, base={base!r}, high={high!r})"
             )
 
-    # 8. Era events: >= 2 choices + valid category_id when non-negative
+    # 8. Era events: >= 2 choices + valid date/choice schema + valid category_id when non-negative
     for idx, ev in enumerate(events):
         eid = ev.get("id", f"idx={idx}")
+        ey, em_m = ev.get("year"), ev.get("month")
+        if not isinstance(ey, int) or not (1984 <= ey <= 2026) or not isinstance(em_m, int) or not (1 <= em_m <= 12):
+            errors.append(f"era_events[{eid}]: invalid date ({ey!r}-{em_m!r})")
         choices = ev.get("choices")
         if not isinstance(choices, list) or len(choices) < 2:
             n_ch = len(choices) if isinstance(choices, list) else 0
             errors.append(f"era_events[{eid}]: expected >= 2 choices, got {n_ch}")
+        else:
+            for ci, ch in enumerate(choices):
+                if not isinstance(ch, dict) or not isinstance(ch.get("label"), str) or not ch.get("label", "").strip():
+                    errors.append(f"era_events[{eid}].choices[{ci}]: missing non-empty label")
         ecid = ev.get("category_id")
         if ecid is not None and ecid not in cat_ids:
             errors.append(f"era_events[{eid}]: invalid category_id={ecid!r}")

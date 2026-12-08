@@ -273,36 +273,39 @@ func _effective_sfx_db(is_hover: bool) -> float:
 	return GameFeelConfig.SFX_BASE_DB + linear_to_db(sfx_volume / 0.85) - (6.0 if is_hover else 0.0)
 
 
-func set_bgm_volume(v: float) -> void:
+func set_bgm_volume(v: float, persist: bool = true) -> void:
 	bgm_volume = clampf(v, 0.0, 1.0)
-	# 打断正在进行的淡入：结束 tween、停掉待命 player，只调整当前 player 的音量
-	if _bgm_fade_tween != null and _bgm_fade_tween.is_valid():
+	if _bgm_duck_tween != null and _bgm_duck_tween.is_valid():
+		_bgm_duck_tween.kill()
+		_bgm_duck_tween = null
+	var was_fading: bool = _bgm_fade_tween != null and _bgm_fade_tween.is_valid()
+	if was_fading:
 		_bgm_fade_tween.kill()
-		# kill() 不会让 is_valid() 变 false，必须显式置空，否则 _duck_bgm() 会永久跳过 duck
 		_bgm_fade_tween = null
-		# 淡入被打断：清掉已加载标记，让下一次同步重新淡入当前时代曲目
-		_loaded_bgm_era = ""
+		# 淡入被打断时直接完成新旧播放器交换，避免切回旧时代或落入空流永久静音
+		if _bgm_player_next != null and _bgm_player_next.stream != null:
+			if _bgm_player != null:
+				_bgm_player.stop()
+				_bgm_player.stream = null
+			var tmp_p: AudioStreamPlayer = _bgm_player
+			_bgm_player = _bgm_player_next
+			_bgm_player_next = tmp_p
+			_loaded_bgm_era = current_era
+		else:
+			_loaded_bgm_era = ""
 	if _bgm_player_next != null:
 		_bgm_player_next.stop()
 	if _bgm_player != null:
 		_bgm_player.volume_db = _effective_bgm_db()
-	if DisplayServer.get_name() != "headless":
+	if not muted and not bgm_muted and (_bgm_player == null or _bgm_player.stream == null or _loaded_bgm_era != current_era):
+		_sync_bgm_playback()
+	if persist and DisplayServer.get_name() != "headless":
 		save_settings()
 
 
-func set_sfx_volume(v: float) -> void:
+func set_sfx_volume(v: float, persist: bool = true) -> void:
 	sfx_volume = clampf(v, 0.0, 1.0)
-	if DisplayServer.get_name() != "headless":
-		save_settings()
-
-
-func set_auto_save(enabled: bool) -> void:
-	auto_save_enabled = enabled
-	if not enabled:
-		auto_save_interval_months = 0
-	elif not (auto_save_interval_months in [1, 3, 12]):
-		auto_save_interval_months = 1
-	if DisplayServer.get_name() != "headless":
+	if persist and DisplayServer.get_name() != "headless":
 		save_settings()
 
 
@@ -315,10 +318,6 @@ func set_auto_save_interval(months: int) -> void:
 		auto_save_interval_months = months if (months in [1, 3, 12]) else 1
 	if DisplayServer.get_name() != "headless":
 		save_settings()
-
-
-func set_fullscreen(enabled: bool) -> void:
-	set_window_mode("borderless" if enabled else "windowed")
 
 
 func set_window_mode(mode: String) -> void:
@@ -387,6 +386,10 @@ func _exit_tree() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
 		_shutdown_audio()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and _has_audio_device():
+		AudioServer.set_bus_mute(0, true)
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN and _has_audio_device():
+		AudioServer.set_bus_mute(0, false)
 
 
 func _shutdown_audio() -> void:
@@ -475,7 +478,7 @@ func _duck_bgm() -> void:
 		return
 	if _bgm_duck_tween != null and _bgm_duck_tween.is_valid():
 		_bgm_duck_tween.kill()
-	_bgm_player.volume_db = _effective_bgm_db() - 5.5
+	_bgm_player.volume_db = _effective_bgm_db() - GameFeelConfig.BGM_DUCK_OFFSET_DB
 	_bgm_duck_tween = create_tween()
 	_bgm_duck_tween.tween_interval(GameFeelConfig.BGM_DUCK_HOLD_SEC)
 	_bgm_duck_tween.tween_property(_bgm_player, "volume_db", _effective_bgm_db(), GameFeelConfig.BGM_DUCK_RESTORE_SEC)
@@ -553,6 +556,9 @@ func _crossfade_to(era_key: String) -> void:
 
 # 停止两个 BGM player 并结束淡入 tween（静音 / 打断淡入时统一走这里）
 func _stop_bgm_players() -> void:
+	if _bgm_duck_tween != null and _bgm_duck_tween.is_valid():
+		_bgm_duck_tween.kill()
+		_bgm_duck_tween = null
 	if _bgm_fade_tween != null and _bgm_fade_tween.is_valid():
 		_bgm_fade_tween.kill()
 		# kill() 不会让 is_valid() 变 false，必须显式置空，否则 _duck_bgm() 会永久跳过 duck

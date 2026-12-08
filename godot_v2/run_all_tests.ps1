@@ -1,8 +1,21 @@
 param(
-    [int]$TimeoutSec = 30
+    [int]$TimeoutSec = 45
 )
 
 $ErrorActionPreference = 'Continue'
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$validatorScript = Join-Path $repoRoot 'tools\validate_data.py'
+if (Test-Path $validatorScript) {
+    Write-Host ">>> Running JSON data integrity validator ..."
+    $valOut = & python $validatorScript 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[FAIL] validate_data.py (exit=$LASTEXITCODE)" -ForegroundColor Red
+        Write-Host ($valOut | Out-String)
+        exit 1
+    }
+    Write-Host "[PASS] validate_data: $($valOut | Select-Object -Last 1)" -ForegroundColor Green
+}
+
 $godotCandidates = @()
 if ($env:GODOT_BIN) {
     $godotCandidates += $env:GODOT_BIN
@@ -25,36 +38,75 @@ if (-not $godot) {
     exit 1
 }
 
+function Invoke-GodotWithTimeout {
+    param(
+        [string]$ExePath,
+        [string]$Arguments,
+        [int]$WallTimeoutSec
+    )
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $ExePath
+    $psi.Arguments = $Arguments
+    $psi.UseShellExecute = $false
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $psi.CreateNoWindow = $true
+    $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+    $psi.StandardErrorEncoding = [System.Text.Encoding]::UTF8
+    $proc = New-Object System.Diagnostics.Process
+    $proc.StartInfo = $psi
+    [void]$proc.Start()
+    $outTask = $proc.StandardOutput.ReadToEndAsync()
+    $errTask = $proc.StandardError.ReadToEndAsync()
+    $exited = $proc.WaitForExit($WallTimeoutSec * 1000)
+    $timedOut = $false
+    if (-not $exited) {
+        $timedOut = $true
+        try { $proc.Kill() } catch {}
+        [void]$proc.WaitForExit(3000)
+    }
+    $stdout = ''
+    $stderr = ''
+    try { $stdout = $outTask.GetAwaiter().GetResult() } catch {}
+    try { $stderr = $errTask.GetAwaiter().GetResult() } catch {}
+    $exitCode = if ($timedOut) { 124 } else { $proc.ExitCode }
+    $proc.Dispose()
+    return @{
+        ExitCode = $exitCode
+        TimedOut = $timedOut
+        Text     = ($stdout + "`n" + $stderr)
+    }
+}
+
 $suites = @(
     @{ Name = 'run_tests';        Script = 'res://tests/run_tests.gd';        Timeout = $TimeoutSec },
-    @{ Name = 'deep_qa_suite';    Script = 'res://tests/deep_qa_suite.gd';    Timeout = [Math]::Max($TimeoutSec, 45) },
+    @{ Name = 'deep_qa_suite';    Script = 'res://tests/deep_qa_suite.gd';    Timeout = [Math]::Max($TimeoutSec, 60) },
     @{ Name = 'ui_smoke_test';    Script = 'res://tests/ui_smoke_test.gd';    Timeout = $TimeoutSec },
-    @{ Name = 'deep_ui_e2e';      Script = 'res://tests/deep_ui_e2e.gd';      Timeout = $TimeoutSec },
+    @{ Name = 'deep_ui_e2e';      Script = 'res://tests/deep_ui_e2e.gd';      Timeout = [Math]::Max($TimeoutSec, 60) },
     @{ Name = 'audio_suite';      Script = 'res://tests/audio_suite.gd';      Timeout = $TimeoutSec },
     @{ Name = 'stage2_anim_test'; Script = 'res://tests/stage2_anim_test.gd'; Timeout = $TimeoutSec },
     @{ Name = 'stage3_sim_test';  Script = 'res://tests/stage3_sim_test.gd';  Timeout = $TimeoutSec },
     @{ Name = 'compile_shaders';  Script = 'res://tests/compile_shaders.gd';  Timeout = $TimeoutSec }
 )
 
+$errPattern = '(?m)(SCRIPT ERROR|Parse Error|SHADER ERROR|USER ERROR|^\s*ERROR:|\bERROR:\s)'
 $allOk = $true
 foreach ($s in $suites) {
     Write-Host ">>> Running $($s.Name) ..."
-    $out = & $godot --headless --quit-after ($s.Timeout * 60) --path $PSScriptRoot -s $s.Script 2>&1
-    $code = $LASTEXITCODE
-    $text = ($out | Out-String)
+    $argStr = "--headless --quit-after $($s.Timeout * 60) --path `"$PSScriptRoot`" -s $($s.Script)"
+    $res = Invoke-GodotWithTimeout -ExePath $godot -Arguments $argStr -WallTimeoutSec $s.Timeout
+    $code = $res.ExitCode
+    $text = $res.Text
     $hasSentinel = $text.Contains('[SUITE_COMPLETE]')
-    $hasScriptErr = $text.Contains('SCRIPT ERROR') -or $text.Contains('Parse Error')
-    # A bare play() under headless creates an AudioStreamPlayback that cannot be reclaimed;
-    # Godot then reports "ObjectDB instances leaked at exit". Such a leak does not turn the
-    # suite red by itself, but it means the playback path was never really exercised --
-    # treat it like a script error: presence == failure.
+    $hasErr = ($text -match $errPattern)
     $hasLeak = $text.Contains('ObjectDB instances leaked')
-    if ($code -ne 0 -or -not $hasSentinel -or $hasScriptErr -or $hasLeak) {
-        Write-Host "[FAIL] $($s.Name) (exit=$code sentinel=$hasSentinel scriptErr=$hasScriptErr leak=$hasLeak)" -ForegroundColor Red
+    if ($code -ne 0 -or $res.TimedOut -or -not $hasSentinel -or $hasErr -or $hasLeak) {
+        Write-Host "[FAIL] $($s.Name) (exit=$code timeout=$($res.TimedOut) sentinel=$hasSentinel err=$hasErr leak=$hasLeak)" -ForegroundColor Red
         Write-Host $text
         $allOk = $false
     } else {
-        $summary = ($out | Where-Object { $_ -match 'RESULTS:|\[PASS\]' } | Select-Object -Last 1)
+        $lines = $text -split "`r?`n"
+        $summary = ($lines | Where-Object { $_ -match 'RESULTS:|\[PASS\]' } | Select-Object -Last 1)
         Write-Host "[PASS] $($s.Name): $summary" -ForegroundColor Green
     }
 }

@@ -31,6 +31,7 @@ func _init() -> void:
 	_test_guide_steps(data)
 	_test_release_readiness_settings_and_platform()
 	_test_all_five_protagonists_43y_and_monte_carlo(data)
+	_test_audit_regressions(data)
 
 	print("DEEP_QA_RESULTS: passed=%d failed=%d" % [_passed, _failed])
 	print("[SUITE_COMPLETE]")
@@ -108,9 +109,13 @@ func _test_exploit_and_boundary_guards(data: DataLoader) -> void:
 	var st_cb: GameState = TurnEngine.create_new_game(data, "comeback", "高利贷防洗白测试", 202)
 	var orig_rate: float = st_cb.debt_monthly_rate
 	_assert(orig_rate >= 0.013, "Comeback starts with high-interest loanshark rate (>=1.3%/mo)")
+	st_cb.year = 1991
+	st_cb.turn_index = 84
+	st_cb.cash += 300000
+	st_cb.reputation = 50
 	var loan_res: Dictionary = StockSim.take_bank_loan(st_cb, data, 50000)
-	if bool(loan_res["ok"]):
-		_assert(st_cb.debt_monthly_rate > 0.010, "Exploit Guard: bank loan must blend weighted rate, not wash loanshark rate to 0.65% (got %.4f)" % st_cb.debt_monthly_rate)
+	_assert(bool(loan_res["ok"]), "Comeback bank loan precondition succeeds with adequate credit")
+	_assert(st_cb.debt_monthly_rate > 0.010, "Exploit Guard: bank loan must blend weighted rate, not wash loanshark rate to 0.65%% (got %.4f)" % st_cb.debt_monthly_rate)
 	# 全额清债后利率应归零
 	st_cb.cash += st_cb.debt + 50000
 	var rep_all: Dictionary = TurnEngine.repay_debt(st_cb, st_cb.debt)
@@ -453,7 +458,7 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 	_assert(st.rival_products.size() >= 5 and st.rival_products.size() <= 10, "RivalAI 30m: active rival catalog stays curated in 5..10 (got %d)" % st.rival_products.size())
 
 	# 3a. 玩家自研周期防速成校准校验（早期单人团队 >=6 月完成，中后期强队亦不会 1–2 月速刷新品）
-	var st_pace: GameState = TurnEngine.create_new_game(data, "engineer", "研发节奏验收", 202609)
+	var st_pace: GameState = TurnEngine.create_new_game(data, "researcher", "研发节奏验收", 202609)
 	st_pace.cash = 500000
 	var mc_pace: Array = TalentSim.market_candidates(st_pace, data)
 	TalentSim.hire_talent(st_pace, data, int(mc_pace[0]["id"]), "lab")
@@ -666,33 +671,35 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 	ProgressionSim.evaluate_annual_awards(st_int, data, aw_evs)
 	_assert(st_int.annual_awards.size() == 1, "Annual Awards: idempotent per year (no duplicate award)")
 
-	# 10. 城市沙盘车流路网严密性测试（直接驱动 _step_road_agent 240 帧并强校验位移，杜绝空跑假通过！）
-	var map_v: CityMapView = CityMapView.new()
-	map_v.data = data
-	map_v.state = st_int
-	map_v._init_ambient_props()
-	_assert(map_v._road_cells.size() >= 120 and map_v._cars.size() >= 6, "CityMap Traffic: real road graph & vehicles initialized")
-	var init_pos_sig: Array = []
-	for c0 in map_v._cars:
-		init_pos_sig.append({"cur": c0["cur"], "t": float(c0["t"])})
-	var offroad_hits: int = 0
-	for _f in range(240):
-		for car in map_v._cars:
-			map_v._step_road_agent(car, 0.066)
-			var c1: Vector2i = car["cur"]
-			var c2: Vector2i = car["nxt"]
-			var dist: int = absi(c1.x - c2.x) + absi(c1.y - c2.y)
-			if not map_v._road_cells.has(c1) or not map_v._road_cells.has(c2) or dist != 1:
-				offroad_hits += 1
+	# 10. 3D 城市沙盘建筑/车流与行人初始化验证（真实 City3DMaquette 生产路径）
+	var mq_vp: SubViewport = SubViewport.new()
+	mq_vp.size = Vector2i(256, 144)
+	mq_vp.positional_shadow_atlas_size = 0
+	var mq_qa: City3DMaquette = City3DMaquette.new()
+	mq_vp.add_child(mq_qa)
+	mq_qa._ready()
+	mq_qa.bind(data, st_int)
+	var qa_vehs: Array = mq_qa.get("_vehicles")
+	var qa_peds: Array = mq_qa.get("_peds")
+	_assert(qa_vehs.size() == 32 and qa_peds.size() == 48 and mq_qa._buildings_root.get_child_count() == 24, "3D CityMap Traffic: 24 blocks, 32 vehicles & 48 peds initialized")
+	var init_t_qa: Array[float] = []
+	for c0 in qa_vehs:
+		init_t_qa.append(float((c0 as Dictionary)["t"]))
+	var oob_hits: int = 0
+	for _f in range(120):
+		mq_qa.step_simulation(0.05, float(_f) * 0.05, 0.0, 0.0)
+		for car in qa_vehs:
+			var tv: float = float((car as Dictionary)["t"])
+			if is_nan(tv) or absf(tv) > float((car as Dictionary)["limit"]) + 0.01:
+				oob_hits += 1
 	var moved_cars: int = 0
-	for ci_m in range(map_v._cars.size()):
-		var c_now: Dictionary = map_v._cars[ci_m]
-		var c_old: Dictionary = init_pos_sig[ci_m]
-		if c_now["cur"] != c_old["cur"] or absf(float(c_now["t"]) - float(c_old["t"])) > 0.01:
+	for ci_m in range(qa_vehs.size()):
+		if absf(float((qa_vehs[ci_m] as Dictionary)["t"]) - init_t_qa[ci_m]) > 0.1:
 			moved_cars += 1
-	_assert(moved_cars >= 6, "P0-1 CityMap Traffic: vehicles actually moved across 240 ticks (moved=%d)" % moved_cars)
-	_assert(offroad_hits == 0, "CityMap Traffic: 0 off-road / teleport / building-clipping frames across 240 ticks")
-	map_v.free()
+	_assert(moved_cars == 32, "P0-1 3D CityMap Traffic: all 32 vehicles moved across 120 ticks (moved=%d)" % moved_cars)
+	_assert(oob_hits == 0, "3D CityMap Traffic: 0 out-of-bounds/NaN frames across 120 ticks")
+	City3DMaquette._detach_meshes_recursive(mq_vp)
+	mq_vp.free()
 
 	# 10b. P1 经济与规则专项回归（硬件订单外协配额 / 扩建年代指数 / 调薪调岗冷却 / 退租解约与押金 / 负面策略破产与评级区分度）
 	var st_p1: GameState = TurnEngine.create_new_game(data, "heir", "P1回归测试", 909)
@@ -713,12 +720,22 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 	st_p1.year = 1984
 
 	var cash_pre_lease: int = st_p1.cash
+	var rep_pre_lease: int = st_p1.reputation
 	var rent_lm0: int = EstateSim.current_rent(data.landmarks_by_id[0], 1984)
 	var ls_ok: Dictionary = EstateSim.lease_landmark(st_p1, data, 0, "store")
-	_assert(bool(ls_ok["ok"]) and (cash_pre_lease - st_p1.cash) == rent_lm0, "P1-9 Lease Deposit: upfront charge equals 1x refundable deposit (no double month-1 rent)")
+	_assert(bool(ls_ok["ok"]) and (cash_pre_lease - st_p1.cash) == rent_lm0 and st_p1.reputation == rep_pre_lease + 2, "P1-9 Lease Deposit: upfront charge equals 1x refundable deposit & grants first-time +2 rep")
 	var cash_pre_term: int = st_p1.cash
-	var tm_ok: Dictionary = EstateSim.terminate_lease(st_p1, 0)
-	_assert(bool(tm_ok["ok"]) and st_p1.cash == cash_pre_term + rent_lm0 and EstateSim.get_site_by_landmark(st_p1, 0).is_empty(), "P1-9 Terminate Lease: releases rented site and refunds deposit")
+	var tm_early: Dictionary = EstateSim.terminate_lease(st_p1, 0)
+	var early_refund: int = rent_lm0 - int(round(float(rent_lm0) * 0.5))
+	_assert(bool(tm_early["ok"]) and st_p1.cash == cash_pre_term + early_refund and EstateSim.get_site_by_landmark(st_p1, 0).is_empty(), "P1-9 Early Terminate Lease (<3m): deducts 50%% breach penalty")
+	# 同地标再次租入不得重复刷声望，且满 3 个月后退租全额退还押金
+	var rep_before_re: int = st_p1.reputation
+	var ls_re: Dictionary = EstateSim.lease_landmark(st_p1, data, 0, "store")
+	_assert(bool(ls_re["ok"]) and st_p1.reputation == rep_before_re, "P1-9 Repeat Lease Guard: re-leasing same landmark grants 0 extra rep")
+	st_p1.turn_index += 3
+	var cash_pre_term2: int = st_p1.cash
+	var tm_full: Dictionary = EstateSim.terminate_lease(st_p1, 0)
+	_assert(bool(tm_full["ok"]) and st_p1.cash == cash_pre_term2 + rent_lm0, "P1-9 Mature Terminate Lease (>=3m): refunds 100%% deposit")
 
 	var hired_p1: Dictionary = TalentSim.hire_talent(st_p1, data, int(TalentSim.market_candidates(st_p1, data)[0]["id"]), "lab")
 	if bool(hired_p1.get("ok", false)):
@@ -1156,3 +1173,188 @@ func _test_release_readiness_settings_and_platform() -> void:
 	var suite_res: Dictionary = OperationsSim.active_product_suites(st_rd)
 	var cat_bm: Dictionary = suite_res.get("cat_bonus_map", {}) as Dictionary
 	_assert(int(suite_res["active_count"]) >= 1 and float(cat_bm.get(0, 0.0)) >= 0.14 and float(cat_bm.get(11, 0.0)) >= 0.14, "R&D Suites: cat 0 + cat 11 activates 汉字办公双璧 (+14% sales)")
+
+
+func _test_audit_regressions(data: DataLoader) -> void:
+	# Audit #1: 退租违约回退总部档位，禁止 0 成本永久卡 Lv.3 总部（现金设在 1984 二级门槛 ¥200k 以下，让据点数成为唯一升档诱因）
+	var st1: GameState = TurnEngine.create_new_game(data, "heir", "审计回归1", 7001)
+	st1.cash = 100000
+	EstateSim.lease_landmark(st1, data, 0, "store")
+	EstateSim.lease_landmark(st1, data, 2, "factory")
+	_assert(st1.office_tier == 3, "Audit #1 precondition: leasing 2 extra sites reaches office_tier 3 (got %d)" % st1.office_tier)
+	EstateSim.terminate_lease(st1, 0)
+	EstateSim.terminate_lease(st1, 2)
+	_assert(st1.office_tier == 1, "Audit #1: early lease breach downgrades office_tier back to 1 (got %d)" % st1.office_tier)
+
+	# Audit #2: 损坏主存档时 save_autosave 严禁覆盖有效 .bak；net_worth(null) 不崩；slot_meta 快读正确
+	_assert(st1.net_worth(null) >= 0, "Audit #2: GameState.net_worth(null) safe without crash")
+	var auto_p: String = "user://audit_test_autosave.json"
+	var auto_bak: String = "user://audit_test_autosave.bak.json"
+	st1.company_name = "有效备份公司"
+	_assert(st1.save_to_file(auto_p), "Audit #2: initial valid save writes cleanly")
+	var good_bytes: PackedByteArray = FileAccess.get_file_as_bytes(auto_p)
+	var f_bak: FileAccess = FileAccess.open(auto_bak, FileAccess.WRITE)
+	f_bak.store_buffer(good_bytes)
+	f_bak.close()
+	# 破坏主存档后再调用 save_autosave 逻辑（模拟 _atomic_replace_file + 损坏校验）
+	var f_corrupt: FileAccess = FileAccess.open(auto_p, FileAccess.WRITE)
+	f_corrupt.store_string("{corrupt_json")
+	f_corrupt.close()
+	var bak_before: GameState = GameState.load_from_file(auto_bak)
+	_assert(bak_before != null and bak_before.company_name == "有效备份公司", "Audit #2: backup readable before autosave")
+	# 校验 slot_meta 快读（不触发完整 GameState.from_dict）
+	var m_bak: Dictionary = GameState.slot_meta(auto_bak)
+	_assert(bool(m_bak.get("exists", false)) and String(m_bak.get("company_name", "")) == "有效备份公司" and String(m_bak.get("date", "")).begins_with("1984年"), "Audit #2: fast slot_meta reads header scalars accurately")
+	for p_del in [auto_p, auto_bak, auto_p + ".tmp", auto_p + ".old"]:
+		if FileAccess.file_exists(p_del):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p_del))
+
+	# Audit #3: NpcEventSim 共享费用 helper 随时代倍率缩放
+	var st3: GameState = TurnEngine.create_new_game(data, "heir", "审计回归3", 7003)
+	st3.year = 1984
+	var d_1984: int = NpcEventSim.staff_dinner_cost(st3)
+	var m_1984: int = NpcEventSim.staff_mission_cost(st3)
+	var p_1984: int = NpcEventSim.rival_promo_cost(st3)
+	st3.year = 2022
+	_assert(NpcEventSim.staff_dinner_cost(st3) > d_1984 * 3 and NpcEventSim.staff_mission_cost(st3) > m_1984 * 3 and NpcEventSim.rival_promo_cost(st3) > p_1984 * 3, "Audit #3: NpcEventSim shared cost helpers scale with era_ops_mult")
+
+	# Audit #4: 友商收购报价 1.35x 防操纵上限 + 缺失产品防锁死 + 防重复授权 + 卖断清理旧版税
+	var st4: GameState = TurnEngine.create_new_game(data, "researcher", "审计回归4", 7004)
+	st4.year = 1995
+	st4.turn_index = 132
+	st4.own_products.append({
+		"id": 501, "name": "高价测试软件", "category_id": 0, "kind": "software",
+		"version": 1, "weighted_score": 88, "unit_cost": 100, "base_price": 1000,
+		"sell_price": 99999, "stock": 50, "age_months": 3, "total_sold": 100, "total_revenue": 100000,
+	})
+	var rng4: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng4.seed = 77
+	var evs4: Array = []
+	var sp4: bool = NpcEventSim.try_spawn_rival_product_bid(st4, rng4, evs4)
+	_assert(sp4, "Audit #4: rival product bid spawns for high-score hit")
+	var bid_fee: int = int(((st4.pending_npc_event.get("choices", []) as Array)[0] as Dictionary).get("upfront", 0))
+	_assert(bid_fee < 3000000, "Audit #4: inflated sell_price (99999 vs base 1000) capped at 1.35x base_price (upfront=%d)" % bid_fee)
+	# 先授权给该友商一次，再对同一友商重复授权必须被拦截（不增发首付/版税且体面关闭弹窗），买断后自动清理旧版税
+	var first_rv_id: int = int(((st4.pending_npc_event.get("choices", []) as Array)[0] as Dictionary).get("rival_id", 0))
+	var r_lic1: Dictionary = NpcEventSim.apply_npc_choice(st4, 0)
+	_assert(bool(r_lic1.get("ok", false)) and st4.total_patent_income > 0 and st4.active_patent_royalties.size() == 1, "Audit #4: first license succeeds and records total_patent_income")
+	var cash_before_dup: int = st4.cash
+	st4.pending_npc_event = {
+		"kind": "rival_product_bid",
+		"choices": [
+			{"action": "rival_bid_license", "product_id": 501, "product_name": "高价测试软件", "rival_id": first_rv_id, "rival_name": "同友商", "upfront": 50000, "monthly_fee": 5000},
+		],
+	}
+	var r_lic_dup: Dictionary = NpcEventSim.apply_npc_choice(st4, 0)
+	_assert(bool(r_lic_dup.get("ok", false)) and st4.cash == cash_before_dup and st4.active_patent_royalties.size() == 1 and st4.pending_npc_event.is_empty(), "Audit #4: duplicate license to same rival grants 0 cash/royalty and closes cleanly")
+	st4.pending_npc_event = {
+		"kind": "rival_product_bid",
+		"choices": [
+			{"action": "rival_bid_sell", "product_id": 501, "product_name": "高价测试软件", "rival_id": first_rv_id, "rival_name": "同友商", "buyout_price": 200000},
+		],
+	}
+	var r_sell4: Dictionary = NpcEventSim.apply_npc_choice(st4, 0)
+	_assert(bool(r_sell4.get("ok", false)) and st4.active_patent_royalties.is_empty() and st4.own_products.is_empty(), "Audit #4: buyout prunes active royalties for sold product")
+	# 若产品已退役消失，点选卖断必须体面关闭弹窗而非锁死在不可取消的模态框内
+	st4.pending_npc_event = {
+		"kind": "rival_product_bid",
+		"choices": [{"action": "rival_bid_sell", "product_id": 9999, "product_name": "已退役产品", "rival_id": first_rv_id, "rival_name": "同友商", "buyout_price": 100000}],
+	}
+	var r_gone: Dictionary = NpcEventSim.apply_npc_choice(st4, 0)
+	_assert(bool(r_gone.get("ok", false)) and st4.pending_npc_event.is_empty(), "Audit #4: missing product closes pending_npc_event gracefully (no soft-lock)")
+
+	# Audit #5: 倒爷小数股价买卖不刷 ¥1 + 12 月 IPO 防同月白嫖分红 + 除权按老股比例扣减
+	var st5: GameState = TurnEngine.create_new_game(data, "speculator", "审计回归5", 7005)
+	st5.year = 1995
+	st5.month = 12
+	st5.turn_index = 143
+	st5.cash = 100000
+	var s5: Dictionary = st5.stocks[0]
+	var sid5: int = int(s5["id"])
+	s5["price"] = 1.01
+	var c_pre5: int = st5.cash
+	StockSim.buy_stock(st5, sid5, 1)
+	StockSim.sell_stock(st5, sid5, 1)
+	_assert(st5.cash <= c_pre5, "Audit #5: speculator 1-share odd-cent roundtrip cannot print money (delta=%d)" % (st5.cash - c_pre5))
+	# 12 月 IPO 后同月 settle_monthly_stocks 不发分红，且 ipo_year 持久保存（需 >=2 款自研）
+	st5.cash = 10000000
+	st5.reputation = 85
+	st5.own_products.append({"id": 601, "name": "上市旗舰", "category_id": 0, "kind": "software", "weighted_score": 90, "stock": 10, "base_price": 800, "sell_price": 800, "unit_cost": 100})
+	st5.own_products.append({"id": 602, "name": "上市二号", "category_id": 1, "kind": "software", "weighted_score": 88, "stock": 10, "base_price": 900, "sell_price": 900, "unit_cost": 100})
+	var ipo_r5: Dictionary = StockSim.execute_ipo(st5, data)
+	_assert(bool(ipo_r5["ok"]) and st5.ipo_year == 1995, "Audit #5/#15: execute_ipo records ipo_year=1995")
+	var c_post_ipo: int = st5.cash
+	var evs5: Array = []
+	var rng5: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng5.seed = 55
+	StockSim.settle_monthly_stocks(st5, data, rng5, evs5)
+	var got_self_div: bool = false
+	for e5 in evs5:
+		if String((e5 as Dictionary).get("type", "")) == "stock_dividend":
+			got_self_div = true
+	_assert(not got_self_div and st5.cash == c_post_ipo, "Audit #5: December IPO locks same-month self-stock dividend")
+
+	# Audit #6: 闪促期间提价立即撤销闪促 + 强制退役残值清仓
+	var st6: GameState = TurnEngine.create_new_game(data, "heir", "审计回归6", 7006)
+	st6.own_products.append({"id": 701, "name": "闪促测试品", "category_id": 0, "kind": "software", "weighted_score": 80, "unit_cost": 200, "base_price": 1000, "sell_price": 750, "stock": 40, "flash_sale_months": 2})
+	OperationsSim.set_own_product_price(st6, 701, 1200)
+	_assert(int(st6.own_products[0]["flash_sale_months"]) == 0, "Audit #6: raising price during flash sale cancels flash_sale_months")
+	var c_pre_salv: int = st6.cash
+	var salv_val: int = OperationsSim.salvage_own_product_stock(st6, st6.own_products[0])
+	_assert(salv_val > 0 and st6.cash == c_pre_salv + salv_val and int(st6.own_products[0]["stock"]) == 0, "Audit #6: salvage_own_product_stock liquidates remaining inventory")
+
+	# Audit #7: M&A 站点估值 >= 0.92 杜绝倒手净赚 + 并购自动撤销涉诉官司
+	var st7: GameState = TurnEngine.create_new_game(data, "heir", "审计回归7", 7007)
+	st7.year = 1995
+	st7.turn_index = 132
+	st7.cash = 500000000
+	var rv_co: Dictionary = data.companies[0]
+	var rv_cid7: int = int(rv_co["id"])
+	var rv_nm7: String = String(rv_co["name"])
+	st7.rival_sites["0"] = {"rival_id": rv_cid7, "rival_name": rv_nm7, "landmark_id": 0, "landmark_name": String(data.landmarks_by_id[0].get("name", "")), "since_turn": 10}
+	st7.active_lawsuits.append({"id": 777, "kind": "defense", "opponent": rv_nm7, "reason": "专利诉讼", "claim_amount": 100000, "months_left": 2})
+	var est7: Dictionary = RivalrySim.ma_buyout_preview(st7, data, rv_cid7)
+	var site_full_p: int = EstateSim.current_buy_price(data.landmarks_by_id[0], st7.year)
+	_assert(bool(est7.get("ok", false)) and int(est7.get("buyout_price", 0)) >= int(round(float(site_full_p) * 0.92)), "Audit #7: M&A cost prices rival site at >=92%% market value (prevents 85%% flip arbitrage)")
+	var ma_r7: Dictionary = RivalrySim.acquire_rival(st7, data, rv_cid7)
+	_assert(bool(ma_r7["ok"]) and st7.active_lawsuits.is_empty(), "Audit #7: acquiring rival scrubs active lawsuits against that rival")
+
+	# Audit #8: 挖角性格偏好映射到真实 trait ID
+	_assert(String(TalentSim.poach_preferred_strategy({"name": "谢伯川"}).get("id", "")) == "vision", "Audit #8: tech_purist prefers vision strategy")
+	_assert(String(TalentSim.poach_preferred_strategy({"name": "纪永安"}).get("id", "")) == "banquet", "Audit #8: profit_driven prefers banquet strategy")
+
+	# Audit #9: 2026-12 资不抵债判破产而非完赛通关 + 非 index-0 的唯一总部受保护不可退租/出售
+	var st9: GameState = TurnEngine.create_new_game(data, "heir", "审计回归9", 7009)
+	st9.year = 2026
+	st9.month = 12
+	st9.turn_index = 515
+	st9.cash = -50000000
+	st9.debt = 80000000
+	st9.owned_sites.clear()
+	TurnEngine.advance_month(st9, data)
+	_assert(st9.bankrupt and not st9.completed_43_years, "Audit #9: insolvent company on 2026-12 goes bankrupt instead of completing 43Y")
+	var st9b: GameState = TurnEngine.create_new_game(data, "heir", "唯一总部保护", 7010)
+	st9b.cash = 500000
+	EstateSim.lease_landmark(st9b, data, 0, "store")
+	# 把 store 换到 index 0、把唯一 HQ 放到 index 1
+	var hq_site: Dictionary = st9b.owned_sites[0]
+	var store_site: Dictionary = st9b.owned_sites[1]
+	st9b.owned_sites = [store_site, hq_site]
+	var hq_lid: int = int(hq_site["landmark_id"])
+	var blk_term: Dictionary = EstateSim.terminate_lease(st9b, hq_lid)
+	_assert(not bool(blk_term["ok"]), "Audit #9: cannot terminate last HQ even when it is at owned_sites[1]")
+
+	# Audit #15: ipo_year & total_patent_income 存读档保持 + 退役所有自研品后首款产品里程碑仍可解锁
+	var st15: GameState = TurnEngine.create_new_game(data, "researcher", "审计回归15", 7015)
+	st15.ipo_completed = true
+	st15.ipo_year = 1999
+	st15.total_patent_income = 420000
+	st15.total_own_products_launched = 1
+	st15.own_products.clear()
+	var st15_rt: GameState = GameState.from_dict(st15.to_dict())
+	_assert(st15_rt.ipo_year == 1999 and st15_rt.total_patent_income == 420000, "Audit #15: ipo_year & total_patent_income survive save/load roundtrip")
+	var ms_evs15: Array = []
+	ProgressionSim.check_milestones(st15_rt, data, ms_evs15)
+	_assert(st15_rt.achieved_milestones.has("ms_first_product"), "Audit #15: ms_first_product unlocks via total_own_products_launched after retirement")
+	var score15: Dictionary = ProgressionSim.evaluate_final_score(st15_rt, data)
+	_assert(int(score15.get("ipo_year", 0)) == 1999, "Audit #15: evaluate_final_score exposes exact ipo_year")

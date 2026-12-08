@@ -48,6 +48,13 @@ const LEGEND_TRAITS: Dictionary = {
 	"程思远": "移动出行与消费增长操盘手",
 	"林致远": "云原生与基础设施架构老兵",
 	"卫南舟": "科技资本教父 · 投融资大拿",
+	"陆明川": "移动操作系统与端云架构领军",
+	"苏清澜": "大数据推荐与商业化增长奇才",
+	"许景明": "国产数据库与分布式存储专家",
+	"宋嘉禾": "智能终端供应链与出海操盘手",
+	"谢长风": "大模型预训练与推理加速先锋",
+	"季书瑶": "政企云生态与品牌公关领航者",
+	"陆星河": "国产智算芯片架构师 · 算力破壁人",
 }
 
 const ARCHETYPE_LABELS: Dictionary = {
@@ -150,14 +157,8 @@ static func rival_ceo_name(rv: Dictionary) -> String:
 		return "裘总（总架构师）"
 	if "科苑软件" in nm:
 		return "孙总（总经理）"
-	if "长成" in nm:
-		return "林董事长（实业掌门）"
-	if "太极" in nm:
-		return "周总（董事长）"
 	if "昆仑山" in nm:
 		return "徐总（总裁）"
-	if "中软" in nm:
-		return "李总（总经理）"
 	if "启明星" in nm:
 		return "冯博士（首席科学家）"
 	if "金龙" in nm:
@@ -174,13 +175,13 @@ static func rival_ceo_name(rv: Dictionary) -> String:
 		return "蒋总（总经理）"
 	if "金海" in nm:
 		return "刘总（董事长）"
-	if "星辰" in nm or "云帆" in nm:
+	if "云帆" in nm:
 		return "马总（创始人）"
 	if "智核" in nm or "灵境" in nm:
 		return "梁博士（首席架构师）"
 	if "潮汐" in nm or "云桥" in nm:
 		return "张总（创始人）"
-	if "星越" in nm or "极光" in nm:
+	if "星越" in nm:
 		return "雷总（联合创始人）"
 	if "星游" in nm:
 		return "蔡总（联合创始人）"
@@ -444,7 +445,8 @@ static func interact_with_staff(state: GameState, talent_id: int, action: String
 			var bonus_txt: String = ""
 			if rng.randf() < 0.35:
 				if String(member.get("room", "lab")) == "lab" and not state.active_projects.is_empty():
-					state.active_projects[0]["progress"] = minf(99.0, float(state.active_projects[0].get("progress", 0.0)) + 5.0)
+					var p_ht: Dictionary = OperationsSim.primary_project(state)
+					p_ht["progress"] = minf(99.0, float(p_ht.get("progress", 0.0)) + 5.0)
 					bonus_txt = " 谈话中迸发灵感，主力研发进度 +5%！"
 				else:
 					state.reputation = mini(100, state.reputation + 1)
@@ -453,7 +455,7 @@ static func interact_with_staff(state: GameState, talent_id: int, action: String
 			return {"ok": true, "msg": "与 %s 促膝长谈：忠诚 +%d，默契度升至 %d。%s%s" % [nm, loy_add, int(member["affection"]), bonus_txt, partner_txt]}
 
 		"dinner_bonus":
-			var bonus_cost: int = int(round(1600.0 * EstateSim.era_ops_mult(state.year) / 200.0)) * 200
+			var bonus_cost: int = staff_dinner_cost(state)
 			if state.cash < bonus_cost:
 				return {"ok": false, "msg": "发绩效红包/聚餐需 ¥%d，现金不足。" % bonus_cost}
 			state.cash -= bonus_cost
@@ -464,7 +466,7 @@ static func interact_with_staff(state: GameState, talent_id: int, action: String
 			return {"ok": true, "msg": "请 %s 吃海淀涮羊肉并发绩效红包（¥%d）：忠诚 +16，默契度升至 %d！%s" % [nm, bonus_cost, int(member["affection"]), partner_txt2]}
 
 		"assign_mission":
-			var mission_cost: int = int(round(1200.0 * EstateSim.era_ops_mult(state.year) / 100.0)) * 100
+			var mission_cost: int = staff_mission_cost(state)
 			if state.cash < mission_cost:
 				return {"ok": false, "msg": "专项攻坚补贴需 ¥%d，现金不足。" % mission_cost}
 			var room_s: String = String(member.get("room", "lab"))
@@ -477,10 +479,11 @@ static func interact_with_staff(state: GameState, talent_id: int, action: String
 				state.cash -= mission_cost
 				member["last_chat_turn"] = state.turn_index
 				state.mission_used_turns[room_s] = state.turn_index
-				state.active_projects[0]["progress"] = minf(99.0, float(state.active_projects[0].get("progress", 0.0)) + 11.0)
+				var p_mis: Dictionary = OperationsSim.primary_project(state)
+				p_mis["progress"] = minf(99.0, float(p_mis.get("progress", 0.0)) + 11.0)
 				member["tech_skill"] = mini(99, int(member.get("tech_skill", 65)) + 1)
 				member["affection"] = mini(100, cur_aff + 10)
-				return {"ok": true, "msg": "%s 领命通宵攻坚！【%s】研发进度 +11%%，技术实力 +1，默契度 %d！" % [nm, String(state.active_projects[0]["name"]), int(member["affection"])]}
+				return {"ok": true, "msg": "%s 领命通宵攻坚！【%s】研发进度 +11%%，技术实力 +1，默契度 %d！" % [nm, String(p_mis["name"]), int(member["affection"])]}
 			elif room_s == "sales":
 				state.cash -= mission_cost
 				member["last_chat_turn"] = state.turn_index
@@ -528,6 +531,22 @@ static func interact_with_staff(state: GameState, talent_id: int, action: String
 					m2["loyalty"] = mini(100, int(m2.get("loyalty", 75)) + 3)
 				return {"ok": true, "msg": "%s 统筹中关村公关与内务：全员忠诚 +3，公司声望 +2！" % nm}
 	return {"ok": false, "msg": "未知互动选项。"}
+
+
+static func staff_dinner_cost(state: GameState) -> int:
+	return int(round(1600.0 * EstateSim.era_ops_mult(state.year) / 200.0)) * 200
+
+
+static func staff_mission_cost(state: GameState) -> int:
+	return int(round(1200.0 * EstateSim.era_ops_mult(state.year) / 100.0)) * 100
+
+
+static func rival_promo_cost(state: GameState) -> int:
+	return int(round(6000.0 * EstateSim.era_ops_mult(state.year) / 500.0)) * 500
+
+
+static func rival_license_cost(state: GameState) -> int:
+	return int(round(18000.0 * EstateSim.era_ops_mult(state.year) / 500.0)) * 500
 
 
 static func team_building_cost(state: GameState) -> int:
@@ -578,7 +597,7 @@ static func interact_with_rival(state: GameState, rival_id: int, action: String)
 				rv["last_diplomacy_turn"] = state.turn_index
 			return res_bf
 		"joint_promo":
-			var promo_cost: int = int(round(6000.0 * EstateSim.era_ops_mult(state.year) / 500.0)) * 500
+			var promo_cost: int = rival_promo_cost(state)
 			if rel < 20:
 				return {"ok": false, "msg": "与 %s 关系需达到 +20（行业友好）才可联合渠道促销，请先办茶话会！" % rname}
 			if state.cash < promo_cost:
@@ -590,7 +609,7 @@ static func interact_with_rival(state: GameState, rival_id: int, action: String)
 			state.temp_sales_months = maxi(state.temp_sales_months, 2)
 			return {"ok": true, "msg": "与 %s（%s）达成联合促销！未来 2 个月全渠道销量 +15%%，双方关系升至 %d！" % [rname, ceo, int(rv["relation"])]}
 		"patent_license":
-			var lic_cost: int = int(round(18000.0 * EstateSim.era_ops_mult(state.year) / 500.0)) * 500
+			var lic_cost: int = rival_license_cost(state)
 			if rel < 10:
 				return {"ok": false, "msg": "与 %s 关系需 >= +10 才愿合法授权专利（或走黑道去商战刺探）。" % rname}
 			if state.active_projects.is_empty():
@@ -946,7 +965,7 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 			events.append({"type": "npc_event", "room": "sales", "title": String(state.pending_npc_event["title"]), "text": "线上生态平台方总监带着千万级流量方案登门！"})
 			return
 		elif visitor_roll == 7:
-			var oem_deal_c: int = int(round(36000.0 * EstateSim.era_ops_mult(state.year) / 1000.0)) * 1000
+			var oem_deal_c: int = int(round(26000.0 * era_m / 1000.0)) * 1000
 			state.pending_npc_event = {
 				"kind": "visitor_global_oem",
 				"staff_id": -1,
@@ -955,8 +974,8 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 				"title": "【时代访客】海外渠道代表安德森洽谈出海经销",
 				"dialogue": "“我们在东南亚与欧洲的科技卖场非常看好 %s 的产品性价比！愿预付 ¥%d 首批出海样机费，或者直接联手打造海外旗舰品牌馆！”" % [state.company_name, oem_deal_c],
 				"choices": [
-					{"label": "收取首批出海样机预付款（+¥%d）" % oem_deal_c, "desc": "立即到账外汇结算款 ¥%d，公司声望 +3！" % oem_deal_c, "action": "visitor_buyer_cash", "cost": 0, "deal_amount": oem_deal_c},
-					{"label": "携手布局海外品牌旗舰渠道（销量 +16%）", "desc": "未来 2 个月全渠道销量 +16%，公司声望 +5，销售团队商务 +1！", "action": "visitor_buyer_promo", "cost": 0},
+					{"label": "收取首批出海样机预付款（+¥%d）" % oem_deal_c, "desc": "立即到账外汇结算款 ¥%d，公司声望 +3！" % oem_deal_c, "action": "visitor_global_oem_cash", "cost": 0, "deal_amount": oem_deal_c},
+					{"label": "携手布局海外品牌旗舰渠道（销量 +16%）", "desc": "未来 2 个月全渠道销量 +16%，公司声望 +5，销售团队商务 +1！", "action": "visitor_global_oem_promo", "cost": 0},
 				],
 			}
 			events.append({"type": "npc_event", "room": "sales", "title": String(state.pending_npc_event["title"]), "text": "海外渠道采购代表安德森来访洽谈科技出海！"})
@@ -972,7 +991,7 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 				"dialogue": "“贵司在中关村的技术口碑极佳！投入 ¥%d 完成全国产云与信创互认证，不仅能永久强化研发效能，还能直接撬动国企云底座大单！”" % cld_c,
 				"choices": [
 					{"label": "投入 ¥%d 完成信创云生态互认证" % cld_c, "desc": "研发效率永久 +2%，主力在研进度 +16%，声望 +5！", "action": "visitor_cloud_cert", "cost": cld_c},
-					{"label": "受邀发表云架构主题演讲（免费）", "desc": "零成本扩大行业影响力，声望 +3，研发人员忠诚 +5。", "action": "visitor_univ_talk", "cost": 0},
+					{"label": "受邀发表云架构主题演讲（免费）", "desc": "零成本扩大行业影响力，声望 +3，研发人员忠诚 +5。", "action": "visitor_cloud_talk", "cost": 0},
 				],
 			}
 			events.append({"type": "npc_event", "room": "lab", "title": String(state.pending_npc_event["title"]), "text": "信创云联盟宋首席来访共商生态互认证！"})
@@ -1045,7 +1064,8 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 				],
 			}
 		"tech_breakthrough":
-			var pr_name: String = String(state.active_projects[0].get("name", "主力新品"))
+			var pr_tb: Dictionary = OperationsSim.primary_project(state)
+			var pr_name: String = String(pr_tb.get("name", "主力新品"))
 			var rd_ev_c: int = maxi(6000, int(round(6000.0 * ops_m_v / 500.0)) * 500)
 			state.pending_npc_event = {
 				"kind": "tech_breakthrough",
@@ -1237,6 +1257,18 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			state.npc_events_resolved += 1
 			return {"ok": true, "msg": "目标自研产品已停产下架，补丁优化方案已自动结案（未扣费）。"}
 
+	if action in ["rival_bid_license", "rival_bid_sell"]:
+		var bid_pid: int = int(ch.get("product_id", -1))
+		var found_bid_p: bool = false
+		for op_bd in state.own_products:
+			if int(op_bd.get("id", -1)) == bid_pid:
+				found_bid_p = true
+				break
+		if not found_bid_p:
+			state.pending_npc_event = {}
+			state.npc_events_resolved += 1
+			return {"ok": true, "msg": "该自研产品已停产或售出，本次友商洽购已自动结案。"}
+
 	state.cash -= cost
 	state.pending_npc_event = {}
 	state.npc_events_resolved += 1
@@ -1359,12 +1391,34 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 				if String(ms.get("room", "")) == "sales":
 					ms["biz_skill"] = mini(99, int(ms.get("biz_skill", 65)) + 1)
 			return {"ok": true, "msg": "华北渠道联合推广会大获成功！未来 2 月全渠道销量 +15%，销售部全员商务 +1！"}
+		"visitor_global_oem_cash":
+			var oem_amt: int = int(ch.get("deal_amount", 26000))
+			state.cash += oem_amt
+			state.total_revenue += oem_amt
+			state.record_ledger("other_operating_rev", oem_amt)
+			state.reputation = mini(100, state.reputation + 3)
+			return {"ok": true, "msg": "与海外渠道代表安德森签下出海样机协议，外汇预付款 ¥%d 到账，声望 +3！" % oem_amt}
+		"visitor_global_oem_promo":
+			state.temp_sales_boost = maxf(state.temp_sales_boost, 0.16)
+			state.temp_sales_months = maxi(state.temp_sales_months, 2)
+			state.reputation = mini(100, state.reputation + 5)
+			for ms_g in state.staff:
+				if String(ms_g.get("room", "")) == "sales":
+					ms_g["biz_skill"] = mini(99, int(ms_g.get("biz_skill", 65)) + 1)
+			return {"ok": true, "msg": "成功联手打造海外旗舰品牌馆！未来 2 月全渠道销量 +16%，声望 +5，销售团队商务 +1！"}
+		"visitor_cloud_talk":
+			state.reputation = mini(100, state.reputation + 3)
+			for ml_c in state.staff:
+				if String(ml_c.get("room", "")) == "lab":
+					ml_c["loyalty"] = mini(100, int(ml_c.get("loyalty", 75)) + 5)
+			return {"ok": true, "msg": "受邀发表信创云架构主题演讲赢得满堂喝彩！声望 +3，研发团队忠诚 +5！"}
 		"visitor_vc_deal":
 			var vc_amt: int = int(ch.get("vc_amount", 120000))
 			var old_d_vc: int = state.debt
 			var old_r_vc: float = state.debt_monthly_rate
 			state.cash += vc_amt
 			state.debt = old_d_vc + vc_amt
+			state.debt_cycle_peak = maxi(state.debt_cycle_peak, state.debt)
 			state.record_ledger("financing_in", vc_amt)
 			if old_d_vc > 0 and old_r_vc > 0.0001:
 				state.debt_monthly_rate = (float(old_d_vc) * old_r_vc + float(vc_amt) * 0.0035) / float(state.debt)
@@ -1466,14 +1520,24 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			var b_upfront: int = int(ch.get("upfront", 18000))
 			var b_monthly: int = int(ch.get("monthly_fee", 4000))
 			var b_pname: String = String(ch.get("product_name", "自研爆款"))
+			var target_op_b: Dictionary = {}
 			for op_b in state.own_products:
 				if int(op_b.get("id", -1)) == b_pid:
-					op_b["awareness"] = minf(100.0, float(op_b.get("awareness", 50.0)) + 10.0)
-					op_b["patent_income_total"] = int(op_b.get("patent_income_total", 0)) + b_upfront
-					b_pname = String(op_b.get("name", b_pname))
+					target_op_b = op_b
 					break
+			var lic_arr: Array = target_op_b.get("patent_licensed_rivals", []) if not target_op_b.is_empty() else []
+			if lic_arr.has(b_rid) or lic_arr.size() >= 2:
+				return {"ok": true, "msg": "【%s】渠道授权名额已达上限或已授权该友商，本次洽谈和平收场。" % b_pname}
+			if not target_op_b.is_empty():
+				lic_arr.append(b_rid)
+				target_op_b["patent_licensed_rivals"] = lic_arr
+				target_op_b["awareness"] = minf(100.0, float(target_op_b.get("awareness", 50.0)) + 10.0)
+				target_op_b["patent_income_total"] = int(target_op_b.get("patent_income_total", 0)) + b_upfront
+				b_pname = String(target_op_b.get("name", b_pname))
 			state.cash += b_upfront
 			state.total_revenue += b_upfront
+			state.total_patent_income += b_upfront
+			state.record_ledger("other_operating_rev", b_upfront)
 			state.reputation = mini(100, state.reputation + 2)
 			RivalrySim.adjust_rival_relation(state, b_rid, 14)
 			state.active_patent_royalties.append({
@@ -1498,10 +1562,16 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 					state.own_products.remove_at(oi)
 					break
 			if sold_op.is_empty():
-				return {"ok": false, "msg": "该产品已不在售，无法完成版权交割。"}
+				return {"ok": true, "msg": "该产品已不在售，版权交割已自动结案。"}
 			OperationsSim._purge_orders_for_own_product(state, s_pid)
+			var kept_roy: Array = []
+			for roy_s in state.active_patent_royalties:
+				if int((roy_s as Dictionary).get("product_id", -1)) != s_pid:
+					kept_roy.append(roy_s)
+			state.active_patent_royalties = kept_roy
 			state.cash += s_price
 			state.total_revenue += s_price
+			state.record_ledger("other_operating_rev", s_price)
 			state.reputation = mini(100, state.reputation + 2)
 			RivalrySim.adjust_rival_relation(state, s_rid, 10)
 			state.rival_products.append({
@@ -1560,7 +1630,9 @@ static func try_spawn_rival_product_bid(state: GameState, rng: RandomNumberGener
 	var op_id: int = int(best_op.get("id", -1))
 	var op_name: String = String(best_op.get("name", "自研爆款"))
 	var op_score: int = int(best_op.get("weighted_score", 78))
-	var op_price: int = maxi(400, int(best_op.get("sell_price", 1000)))
+	var raw_op_p: int = int(best_op.get("sell_price", 1000))
+	var base_op_p: int = int(best_op.get("base_price", raw_op_p))
+	var op_price: int = maxi(400, mini(raw_op_p, int(round(float(base_op_p) * 1.35))))
 	var ops_m: float = EstateSim.era_ops_mult(state.year)
 	var upfront: int = maxi(12000, int(round(float(op_price) * (10.0 + float(op_score) * 0.22) * ops_m / 1000.0)) * 1000)
 	var monthly_r: int = maxi(2500, int(round(float(upfront) * 0.16 / 500.0)) * 500)

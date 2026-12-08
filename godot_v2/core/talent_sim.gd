@@ -229,10 +229,10 @@ static func poach_employer_info(state: GameState, t: Dictionary) -> Dictionary:
 static func poach_preferred_strategy(t: Dictionary) -> Dictionary:
 	var arch: String = NpcEventSim.staff_archetype(t)
 	match arch:
-		"tech_geek":
+		"tech_purist":
 			return {"id": "vision", "label": "登门论道 · 共话技术蓝图", "hint": "极客看重硬核研发舞台与技术愿景，论道攻心事半功倍"}
-		"channel_wolf":
-			return {"id": "banquet", "label": "私人晚宴 · 把酒深交", "hint": "渠道悍将重江湖义气与一线话语权，私宴交心最易破冰"}
+		"profit_driven":
+			return {"id": "banquet", "label": "私人晚宴 · 把酒深交", "hint": "实干干将重回报与一线话语权，私宴交心最易破冰"}
 		"ambitious_star":
 			return {"id": "headhunter", "label": "顶级猎头 · 匿名期权摸底", "hint": "野心干将看重高举高打的期权与回报，猎头密案最对胃口"}
 		_:
@@ -288,6 +288,10 @@ static func get_poach_state_for_dict(state: GameState, t: Dictionary) -> Diction
 	}
 
 
+static func era_scaled_salary(state: GameState, t: Dictionary) -> int:
+	return _poach_scaled_salary(state, t)
+
+
 static func _poach_scaled_salary(state: GameState, t: Dictionary) -> int:
 	var base_sal: int = int(t.get("monthly_salary", 600))
 	return maxi(200, int(round(float(base_sal) * EstateSim.era_wage_mult(state.year) / 50.0)) * 50)
@@ -328,13 +332,16 @@ static func poach_approach_preview(state: GameState, data: DataLoader, talent_id
 			has_flagship = true
 			break
 	var clout_ok: bool = state.reputation >= int(emp.get("emp_rep", 40)) or state.office_tier >= 3
+	var def_s_p: int = int(emp.get("defense_score", 15))
+	var vis_lo: int = 13 if def_s_p >= 22 else 16
+	var vis_hi: int = 19 if def_s_p >= 22 else 22
 	return [
 		{
 			"id": "vision",
 			"title": "登门论道 · 共话技术蓝图",
 			"cost": c_vis,
 			"alert_delta": 8,
-			"gain_hint": "+16~24 动心" + ("（自研旗舰+6）" if has_flagship else ""),
+			"gain_hint": "+%d~%d 动心" % [vis_lo, vis_hi] + ("（自研旗舰+6）" if has_flagship else ""),
 			"desc": "以产品理想与研发自主权相邀，花费低且不易打草惊蛇。",
 			"preferred": (pref_id == "vision"),
 			"btn": "登门论道",
@@ -344,7 +351,7 @@ static func poach_approach_preview(state: GameState, data: DataLoader, talent_id
 			"title": "私人晚宴 · 把酒深度交心",
 			"cost": c_ban,
 			"alert_delta": 16,
-			"gain_hint": "+22~30 动心" + ("（高档总部+5）" if state.office_tier >= 2 else ""),
+			"gain_hint": "+22~29 动心" + ("（高档总部+5）" if state.office_tier >= 2 else ""),
 			"desc": "海淀私宴拉近私交并探明对方在原公司的真实委屈，动心快但易传出风声。",
 			"preferred": (pref_id == "banquet"),
 			"btn": "设宴深谈",
@@ -354,7 +361,7 @@ static func poach_approach_preview(state: GameState, data: DataLoader, talent_id
 			"title": "顶级猎头 · 匿名密案接触",
 			"cost": c_hh,
 			"alert_delta": 5,
-			"gain_hint": "+26~35 动心 · 极低警觉",
+			"gain_hint": "+26~34 动心 · 极低警觉",
 			"desc": "委托专业猎头私下递交高薪期权意向书，高投入换高推进且几乎不惊动原东家。",
 			"preferred": (pref_id == "headhunter"),
 			"btn": "派猎头密约",
@@ -505,7 +512,7 @@ static func poach_offer_preview(state: GameState, data: DataLoader, talent_id: i
 	elif package_tier == "partner":
 		fee_mult = 1.90
 		sal_mult = 1.25
-		pkg_bonus = 36.0 + (8.0 if arch in ["ambitious_star", "tech_geek"] else 0.0)
+		pkg_bonus = 36.0 + (8.0 if arch in ["ambitious_star", "tech_purist"] else 0.0)
 		init_loy = 86
 		title_s = "合伙人期权挖角包"
 		perk_s = "成功率 +%d%% · 12月期权锁 · 忠诚 86 / 默契 55" % int(pkg_bonus)
@@ -851,13 +858,16 @@ static func hire_talent(state: GameState, data: DataLoader, talent_id: int, room
 	var rd_hint: String = ""
 	if assigned_room == "lab" and ProgressionSim.unlock_feature(state, "research"):
 		rd_hint = " 顶部【研发中心】同步解锁！"
-	if not is_free and emp_cid > 0:
+	var is_acquired_emp: bool = emp_cid > 0 and state.acquired_rival_ids.has(str(emp_cid))
+	if not is_free and emp_cid > 0 and not is_acquired_emp:
 		RivalrySim.adjust_rival_relation(state, emp_cid, -25)
 	if bool(member["legendary"]):
 		state.reputation = mini(100, state.reputation + 3)
 	EstateSim.refresh_office_tier(state)
 	if is_free:
 		return {"ok": true, "msg": "成功招募 %s 加入%s（支付签约费 ¥%d）。%s" % [String(member["name"]), ROOM_LABELS.get(assigned_room, assigned_room), fee, rd_hint], "member": member}
+	if is_acquired_emp:
+		return {"ok": true, "msg": "顺利接收已并购子公司【%s】名将 %s 加入%s（安家费 ¥%d）！%s" % [emp_name, String(member["name"]), ROOM_LABELS.get(assigned_room, assigned_room), fee, rd_hint], "member": member}
 	return {"ok": true, "msg": "重金从【%s】挖角传奇名将 %s 加入%s（转会费 ¥%d · 与对方关系 -25）！%s" % [emp_name, String(member["name"]), ROOM_LABELS.get(assigned_room, assigned_room), fee, rd_hint], "member": member}
 
 
@@ -1273,7 +1283,8 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 		var arch_drift: int = NpcEventSim.staff_archetype_loyalty_drift(state, m)
 		var cash_comfort: int = int(round(250000.0 * EstateSim.era_economy_mult(state.year)))
 		var esop_active: bool = int(m.get("esop_until_turn", -1)) > state.turn_index
-		var drift: int = 0 if (aff >= 80 or esop_active) else ((-1 if (is_leg and loy < 85) else (1 if state.cash > cash_comfort else 0)) + arch_drift)
+		var raw_drift: int = (-1 if (is_leg and loy < 85) else (1 if state.cash > cash_comfort else 0)) + arch_drift
+		var drift: int = maxi(0, raw_drift) if (aff >= 80 or esop_active) else raw_drift
 		# 总部阶梯护盾 + 战略管理部组织护盾缓解自然流失
 		if drift < 0 and state.cash >= 0:
 			drift = mini(0, drift + tier_shield)

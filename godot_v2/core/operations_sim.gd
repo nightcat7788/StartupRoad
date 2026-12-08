@@ -491,9 +491,12 @@ static func predecessor_preview(state: GameState, category_id: int) -> Dictionar
 		prev_units = maxi(prev_units, int(mkt_rec.get("prev_units", 0)))
 
 	var active_units_sum: int = 0
+	var shipped_ver: int = int(state.category_max_version.get(cat_k, 0))
 	for p in state.own_products:
 		if int(p.get("category_id", -1)) == category_id:
-			next_ver = maxi(next_ver, int(p.get("version", 1)) + 1)
+			var pv_i: int = int(p.get("version", 1))
+			shipped_ver = maxi(shipped_ver, pv_i)
+			next_ver = maxi(next_ver, pv_i + 1)
 			prev_best_q = maxi(prev_best_q, int(p.get("weighted_score", 0)))
 			active_units_sum += int(p.get("total_sold", 0))
 			prev_ids.append(int(p.get("id", -1)))
@@ -503,7 +506,8 @@ static func predecessor_preview(state: GameState, category_id: int) -> Dictionar
 			next_ver = maxi(next_ver, int(ap.get("version", 1)) + 1)
 	prev_units = maxi(prev_units, active_units_sum)
 
-	var has_pred: bool = next_ver >= 2
+	# 仅当该品类已有正式上市前代时才继承起步进度与换机潮（防止同品类并发立项白嫖未完工前代加成）
+	var has_pred: bool = shipped_ver >= 1
 	var init_prog: float = (20.0 if next_ver >= 3 else 10.0) if has_pred else 0.0
 	var q_floor: int = clampi(int(round(float(prev_best_q) * 0.75 + 4.0)), 40, 92) if (has_pred and prev_best_q > 0) else 0
 	var wave_months: int = 4 if has_pred else 0
@@ -696,7 +700,7 @@ static func set_priority_project(state: GameState, proj_id: int) -> Dictionary:
 			target_name = String(proj.get("name", "项目"))
 	if target_name.is_empty():
 		return {"ok": false, "msg": "未找到该在研项目。"}
-	return {"ok": true, "msg": "已将【%s】设为研发室头号重点项目（多项目并行时人手倾斜提速 +28%%）！" % target_name}
+	return {"ok": true, "msg": "已将【%s】设为研发室头号重点项目（多项目并行时人手倾斜提速 +20%%，其余项目 -15%%）！" % target_name}
 
 
 static func inject_project_funding(state: GameState, proj_id: int) -> Dictionary:
@@ -877,7 +881,8 @@ static func project_launch_forecast(
 	var base_p: int = int(cat.get("base_unit_price", 800))
 	var f1_v: int = int(focus_alloc[1]) if focus_alloc.size() > 1 else 3
 	var perf_m: float = 1.0 + (clampf(float(f1_v - 4) * 0.04, 0.0, 0.14) if f1_v >= 5 else 0.0)
-	var est_price: int = maxi(280, int(round(float(base_p) * (0.85 + float(mid_score) / 115.0) * perf_m / 10.0)) * 10)
+	var plat_price_m_fc: float = float(plat_fc.get("price_mult", 1.0))
+	var est_price: int = maxi(280, int(round(float(base_p) * (0.85 + float(mid_score) / 115.0) * perf_m * plat_price_m_fc / 10.0)) * 10)
 	var est_cost: int = maxi(70, int(round(float(est_price) * float(cat.get("unit_cost_ratio", 0.22)) * float(rt_d.get("unit_cost_mult", 1.0)))))
 	var est_margin: int = maxi(0, est_price - est_cost)
 
@@ -1072,6 +1077,7 @@ static func _launch_finished_project(
 		for old_p in state.own_products:
 			if int(old_p.get("category_id", -1)) == cat_id and int(old_p.get("version", 1)) < int(launched["version"]):
 				_record_category_heritage(state, cat_id, int(old_p.get("weighted_score", 0)), int(old_p.get("total_sold", 0)))
+				salvage_own_product_stock(state, old_p)
 				_purge_orders_for_own_product(state, int(old_p.get("id", -1)))
 				retired_old_names.append(String(old_p.get("name", "")))
 			else:
@@ -1402,15 +1408,31 @@ static func restock_own_product(state: GameState, prod_id: int, qty: int) -> Dic
 	return {"ok": false, "msg": "未找到该自研产品。"}
 
 
+static func salvage_own_product_stock(state: GameState, op: Dictionary) -> int:
+	var rem_stk: int = maxi(0, int(op.get("stock", 0)))
+	if rem_stk <= 0:
+		return 0
+	var salv_unit: int = maxi(1, int(round(float(int(op.get("unit_cost", 100))) * 0.50)))
+	var salv_cash: int = rem_stk * salv_unit
+	var salv_cogs: int = GameState.consume_stock_cost(op, false, rem_stk)
+	state.cash += salv_cash
+	state.total_revenue += salv_cash
+	state.record_ledger("sales_revenue", salv_cash)
+	state.record_ledger("sales_cogs", salv_cogs)
+	return salv_cash
+
+
 static func retire_own_product(state: GameState, prod_id: int) -> Dictionary:
 	for i in range(state.own_products.size()):
 		if int(state.own_products[i].get("id", -1)) == prod_id:
 			var p_ret: Dictionary = state.own_products[i]
 			var nm: String = String(p_ret.get("name", "自研产品"))
+			var salv: int = salvage_own_product_stock(state, p_ret)
 			_record_category_heritage(state, int(p_ret.get("category_id", 0)), int(p_ret.get("weighted_score", 0)), int(p_ret.get("total_sold", 0)))
 			_purge_orders_for_own_product(state, prod_id)
 			state.own_products.remove_at(i)
-			return {"ok": true, "msg": "已将老一代自研产品【%s】主动下架停产，腾出货架聚焦新品。" % nm}
+			var salv_s: String = "（余货按 5 折回收 ¥%d）" % salv if salv > 0 else ""
+			return {"ok": true, "msg": "已将老一代自研产品【%s】主动下架停产%s，腾出货架聚焦新品。" % [nm, salv_s], "salvage": salv}
 	return {"ok": false, "msg": "未找到该自研产品。"}
 
 
@@ -1421,8 +1443,14 @@ static func set_own_product_price(state: GameState, prod_id: int, new_price: int
 			var ref_p: int = int(p.get("base_price", p.get("sell_price", 1000)))
 			var max_p: int = maxi(min_p + 200, int(round(float(ref_p) * 2.5)))
 			var clamped: int = clampi(new_price, min_p, max_p)
+			var old_p: int = int(p.get("sell_price", clamped))
+			var cancelled_flash: bool = false
+			if int(p.get("flash_sale_months", 0)) > 0 and clamped > old_p:
+				p["flash_sale_months"] = 0
+				cancelled_flash = true
 			p["sell_price"] = clamped
-			return {"ok": true, "msg": "【%s】零售价已调整为 ¥%d（合理区间 ¥%d–¥%d）。" % [String(p["name"]), clamped, min_p, max_p]}
+			var fl_note: String = "（提价已提前结束限时特卖）" if cancelled_flash else ""
+			return {"ok": true, "msg": "【%s】零售价已调整为 ¥%d（合理区间 ¥%d–¥%d）%s。" % [String(p["name"]), clamped, min_p, max_p, fl_note]}
 	return {"ok": false, "msg": "未找到该自研产品。"}
 
 
@@ -1483,6 +1511,7 @@ static func license_out_product_patent(state: GameState, data: DataLoader, prod_
 		p["patent_licensed_rivals"] = licensed
 		p["last_patent_turn"] = state.turn_index
 		p["patent_income_total"] = int(p.get("patent_income_total", 0)) + upfront
+		state.total_patent_income += upfront
 		state.cash += upfront
 		state.total_revenue += upfront
 		state.record_ledger("other_operating_rev", upfront)
@@ -1531,6 +1560,7 @@ static func settle_monthly_patent_royalties(state: GameState, events: Array) -> 
 			kept.append(roy)
 	state.active_patent_royalties = kept
 	if total_paid > 0:
+		state.total_patent_income += total_paid
 		state.cash += total_paid
 		state.total_revenue += total_paid
 		state.record_ledger("other_operating_rev", total_paid)

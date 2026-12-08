@@ -85,6 +85,12 @@ var _anim_t: float = 0.0
 var _pending_anim_dt: float = 0.0
 var _actor_flip_t: Dictionary = {}
 var _actor_walk_phase: Dictionary = {}
+var _unit_circle_24: PackedVector2Array = PackedVector2Array()
+var _unit_circle_16: PackedVector2Array = PackedVector2Array()
+var _scratch_outer_24: PackedVector2Array = PackedVector2Array()
+var _scratch_inner_24: PackedVector2Array = PackedVector2Array()
+var _scratch_ring_25: PackedVector2Array = PackedVector2Array()
+var _scratch_shadow_16: PackedVector2Array = PackedVector2Array()
 var last_select_ring_alpha: float = 0.0
 var last_select_ring_scale: float = 1.0
 var _floaters: Array = []
@@ -507,12 +513,16 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	_hovered_ambient = {}
 	_hovered_empty_desk = -1
 	_overlay_dimmed = false
+	if _dim_tween != null and _dim_tween.is_valid():
+		_dim_tween.kill()
+		_dim_tween = null
 	if _hq_badge != null:
 		_hq_badge.modulate.a = 1.0
 	if _staff_popover != null:
 		_staff_popover.modulate.a = 1.0
 	_staff_rail_sig = ""
 	_actor_flip_t.clear()
+	_actor_walk_phase.clear()
 	_pending_anim_dt = 0.0
 	_active_bubble.clear()
 	_bubble_cooldown = 4.0
@@ -540,12 +550,16 @@ func refresh_drawer() -> void:
 
 	var prog_f: float = 1.0
 	var goal_s: String = "云端旗舰总部 · 声望 %d/100 · 净资产 %s" % [state.reputation, ThemeFactory.fmt_compact_money(state.net_worth(data))]
+	var tier_req: Dictionary = EstateSim.office_tier_requirements(state)
+	var built_n: int = int(tier_req["built_cnt"])
+	var t2_cash: int = maxi(1, int(tier_req["tier2_cash"]))
+	var t3_cash: int = maxi(1, int(tier_req["tier3_cash"]))
 	if tier == 1:
-		prog_f = clampf(maxf(float(state.owned_sites.size()) / 2.0, maxf(float(state.staff.size()) / 5.0, float(maxi(0, state.cash)) / 300000.0)), 0.08, 0.99)
-		goal_s = "升Lv.2：据点 %d/2 · 团队 %d/5 · 现金 %s/30万" % [state.owned_sites.size(), state.staff.size(), ThemeFactory.fmt_compact_money(state.cash)]
+		prog_f = clampf(maxf(float(built_n) / 2.0, maxf(float(state.staff.size()) / 5.0, float(maxi(0, state.cash)) / float(t2_cash))), 0.08, 0.99)
+		goal_s = "升Lv.2：据点 %d/2 · 团队 %d/5 · 现金 %s/%s" % [built_n, state.staff.size(), ThemeFactory.fmt_compact_money(state.cash), ThemeFactory.fmt_compact_money(t2_cash)]
 	elif tier == 2:
-		prog_f = clampf(maxf(float(state.owned_sites.size()) / 3.0, float(maxi(0, state.cash)) / 1000000.0), 0.12, 0.99)
-		goal_s = "升Lv.3：买断整栋 或 据点 %d/3 或 现金 100万" % state.owned_sites.size()
+		prog_f = clampf(maxf(float(built_n) / 3.0, float(maxi(0, state.cash)) / float(t3_cash)), 0.12, 0.99)
+		goal_s = "升Lv.3：买断整栋 或 据点 %d/3 或 现金 %s" % [built_n, ThemeFactory.fmt_compact_money(t3_cash)]
 	_hq_prog.value = prog_f * 100.0
 	_hq_goal.text = goal_s
 	_hq_pulse.text = "工位 %d/%d  ·  月薪 %s  ·  均忠诚 %d分" % [
@@ -748,6 +762,7 @@ func _rebuild_staff_popover() -> void:
 	room_h.add_theme_constant_override("separation", 6)
 	_popover_body.add_child(room_h)
 	room_h.add_child(UiWidgets.make_label("调岗:", 11, Color("#94A3B8"), true))
+	var reassigned_this_turn: bool = int(m.get("last_reassign_turn", -99)) == state.turn_index
 	for rspec in [
 		{"k": "lab", "t": "研发室", "c": Color("#3B82F6")},
 		{"k": "sales", "t": "展厅", "c": Color("#10B981")},
@@ -764,6 +779,10 @@ func _rebuild_staff_popover() -> void:
 		var rc: Color = rspec["c"]
 		if active_r:
 			ThemeFactory.style_accent_button(rb, rc, rc.lightened(0.1), Color.WHITE, 7)
+		elif reassigned_this_turn:
+			rb.disabled = true
+			rb.tooltip_text = "本月已为该员工调岗，下月可再次调整"
+			ThemeFactory.style_accent_button(rb, Color(1, 1, 1, 0.05), Color(1, 1, 1, 0.05), Color("#64748B"), 7)
 		else:
 			ThemeFactory.style_accent_button(rb, Color(1, 1, 1, 0.08), Color(rc.r, rc.g, rc.b, 0.35), Color("#E2E8F0"), 7)
 		rb.pressed.connect(func() -> void:
@@ -1010,7 +1029,7 @@ func _draw() -> void:
 	var sales_pref: String = ("展厅 Lv.%d" % sales_fac_lv) if sales_fac_lv > 0 else "展厅"
 	var sales_tag: String = ("%s · %d人 · 缺货%d款" % [sales_pref, sales_staff.size(), zero_cnt]) if zero_cnt > 0 else ("%s · %d人 · 在售%d款" % [sales_pref, sales_staff.size(), shelf.size()])
 
-	var mgmt_disc_pct: int = int(round(clampf(float(TalentSim.mgmt_bonus_summary(state).get("cost_discount", 0.0)) + float(EstateSim.facility_bonuses(state).get("fixed_cost_discount", 0.0)), 0.0, 0.25) * 100.0))
+	var mgmt_disc_pct: int = int(round(clampf(float(TalentSim.mgmt_bonus_summary(state).get("cost_discount", 0.0)) + float(EstateSim.facility_bonuses(state).get("fixed_cost_discount", 0.0)), 0.0, 0.28) * 100.0))
 	var mgmt_pref: String = ("协作区 Lv.%d" % mgmt_fac_lv) if mgmt_fac_lv > 0 else "协作区"
 	var mgmt_tag: String = "%s · %d人 · 降本-%d%%" % [mgmt_pref, mgmt_staff.size(), mgmt_disc_pct] if mgmt_disc_pct > 0 else (("%s · %d人" % [mgmt_pref, mgmt_staff.size()]) if mgmt_staff.size() > 0 else ("%s · 招贤" % mgmt_pref))
 
@@ -1518,6 +1537,19 @@ func _draw_painterly_person(feet: Vector2, sh: float, char_key: String, pose: St
 	var foot_u: float = float(CHAR_FOOT_U.get(char_key, 0.5))
 
 	# 选中呼吸金环 / 悬停脚下柔和鎏金地环（画在人物之前，绝不遮挡立绘）
+	if _unit_circle_24.is_empty():
+		_unit_circle_24.resize(24)
+		for k24 in range(24):
+			var a24: float = float(k24) / 24.0 * TAU
+			_unit_circle_24[k24] = Vector2(cos(a24), sin(a24))
+		_unit_circle_16.resize(16)
+		for k16 in range(16):
+			var a16: float = float(k16) / 16.0 * TAU
+			_unit_circle_16[k16] = Vector2(cos(a16), sin(a16))
+		_scratch_outer_24.resize(24)
+		_scratch_inner_24.resize(24)
+		_scratch_ring_25.resize(25)
+		_scratch_shadow_16.resize(16)
 	if is_sel:
 		var rp: Dictionary = compute_select_ring_params(_anim_t)
 		var r_scale: float = float(rp["scale"])
@@ -1526,40 +1558,38 @@ func _draw_painterly_person(feet: Vector2, sh: float, char_key: String, pose: St
 		last_select_ring_alpha = r_alpha
 		var rx: float = sw * 0.44 * r_scale
 		var ry: float = rx * 0.38
-		var outer_pts: PackedVector2Array = PackedVector2Array()
-		var pts: PackedVector2Array = PackedVector2Array()
+		var rx_out: float = rx * 1.18
+		var ry_out: float = ry * 1.18
 		for k in range(24):
-			var ang: float = float(k) / 24.0 * TAU
-			var ca: float = cos(ang)
-			var sa: float = sin(ang)
-			outer_pts.append(feet + Vector2(ca * rx * 1.18, sa * ry * 1.18 + 1.0))
-			pts.append(feet + Vector2(ca * rx, sa * ry + 1.0))
-		draw_colored_polygon(outer_pts, Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, r_alpha * 0.28))
-		draw_colored_polygon(pts, Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, r_alpha * 0.45))
-		var ring_pts: PackedVector2Array = PackedVector2Array(pts)
-		ring_pts.append(pts[0])
-		draw_polyline(ring_pts, Color(ThemeFactory.COL_GOLD_LIGHT.r, ThemeFactory.COL_GOLD_LIGHT.g, ThemeFactory.COL_GOLD_LIGHT.b, clampf(r_alpha + 0.28, 0.35, 1.0)), 2.2, true)
+			var u24: Vector2 = _unit_circle_24[k]
+			_scratch_outer_24[k] = Vector2(feet.x + u24.x * rx_out, feet.y + u24.y * ry_out + 1.0)
+			var pt_in: Vector2 = Vector2(feet.x + u24.x * rx, feet.y + u24.y * ry + 1.0)
+			_scratch_inner_24[k] = pt_in
+			_scratch_ring_25[k] = pt_in
+		_scratch_ring_25[24] = _scratch_inner_24[0]
+		draw_colored_polygon(_scratch_outer_24, Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, r_alpha * 0.28))
+		draw_colored_polygon(_scratch_inner_24, Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, r_alpha * 0.45))
+		draw_polyline(_scratch_ring_25, Color(ThemeFactory.COL_GOLD_LIGHT.r, ThemeFactory.COL_GOLD_LIGHT.g, ThemeFactory.COL_GOLD_LIGHT.b, clampf(r_alpha + 0.28, 0.35, 1.0)), 2.2, true)
 	elif is_hov:
 		var rx_h: float = sw * 0.42 + sin(_anim_t * 5.0) * 1.6
 		var ry_h: float = rx_h * 0.38
-		var pts_h: PackedVector2Array = PackedVector2Array()
 		for k in range(24):
-			var ang_h: float = float(k) / 24.0 * TAU
-			pts_h.append(feet + Vector2(cos(ang_h) * rx_h, sin(ang_h) * ry_h + 1.0))
-		draw_colored_polygon(pts_h, Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, 0.22))
-		var ring_pts_h: PackedVector2Array = PackedVector2Array(pts_h)
-		ring_pts_h.append(pts_h[0])
-		draw_polyline(ring_pts_h, ThemeFactory.COL_GOLD_LIGHT, 2.0, true)
+			var u24h: Vector2 = _unit_circle_24[k]
+			var pt_h: Vector2 = Vector2(feet.x + u24h.x * rx_h, feet.y + u24h.y * ry_h + 1.0)
+			_scratch_inner_24[k] = pt_h
+			_scratch_ring_25[k] = pt_h
+		_scratch_ring_25[24] = _scratch_inner_24[0]
+		draw_colored_polygon(_scratch_inner_24, Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, 0.22))
+		draw_polyline(_scratch_ring_25, ThemeFactory.COL_GOLD_LIGHT, 2.0, true)
 
 	# 柔和暖褐接地椭圆阴影（精确锁定在真实鞋底正下方，转身与行走绝不分离）
 	var foot_pt: Vector2 = feet + Vector2(0.0, 1.5)
 	var sh_rx: float = sw * 0.29
 	var sh_ry: float = sh_rx * 0.34
-	var sh_pts: PackedVector2Array = PackedVector2Array()
 	for k in range(16):
-		var ang: float = float(k) / 16.0 * TAU
-		sh_pts.append(foot_pt + Vector2(cos(ang) * sh_rx, sin(ang) * sh_ry))
-	draw_colored_polygon(sh_pts, Color(0.12, 0.08, 0.05, 0.28))
+		var u16: Vector2 = _unit_circle_16[k]
+		_scratch_shadow_16[k] = Vector2(foot_pt.x + u16.x * sh_rx, foot_pt.y + u16.y * sh_ry)
+	draw_colored_polygon(_scratch_shadow_16, Color(0.12, 0.08, 0.05, 0.28))
 
 	var pivot_pt: Vector2 = Vector2(feet.x, feet.y + 3.0 + bob + lift)
 	var local_rect: Rect2 = Rect2(-foot_u * sw, -0.98 * sh, sw, sh)

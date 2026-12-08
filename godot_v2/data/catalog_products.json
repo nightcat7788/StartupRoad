@@ -2342,7 +2342,7 @@
     },
     {
       "pid": 117,
-      "code": "LLM-API",
+      "code": "LLM-BOX",
       "name": "灵境开源大模型私有化一体机",
       "vendor": "灵境算力",
       "category_id": 20,

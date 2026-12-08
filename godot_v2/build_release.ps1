@@ -40,13 +40,13 @@ if (-not (Test-Path $localTpl)) {
     if (Test-Path $fallbackTpl) { $localTpl = $fallbackTpl }
 }
 $appdataTpl = Join-Path $env:APPDATA 'Godot\export_templates\4.3.stable'
-if ((Test-Path $localTpl) -and (-not (Test-Path (Join-Path $appdataTpl 'windows_release_x86_64.exe')))) {
+$reqTpl = if ($Configuration -eq 'Release') { 'windows_release_x86_64.exe' } else { 'windows_debug_x86_64.exe' }
+if ((Test-Path $localTpl) -and (-not (Test-Path (Join-Path $appdataTpl $reqTpl)))) {
     Write-Host ">>> Syncing Godot 4.3.stable export templates to APPDATA..." -ForegroundColor Cyan
     New-Item -ItemType Directory -Path $appdataTpl -Force | Out-Null
     Copy-Item -Path (Join-Path $localTpl '*') -Destination $appdataTpl -Force
 }
 
-$reqTpl = if ($Configuration -eq 'Release') { 'windows_release_x86_64.exe' } else { 'windows_debug_x86_64.exe' }
 if (-not (Test-Path (Join-Path $appdataTpl $reqTpl))) {
     Write-Error "Missing Godot 4.3.stable export template: $appdataTpl\$reqTpl"
     exit 1
@@ -72,7 +72,12 @@ if (-not $SkipTests) {
 
 # Ensure Godot resource import cache is up to date (including newly added app_icon.png)
 Write-Host ">>> Importing/verifying project assets..." -ForegroundColor Cyan
-& $godot --headless --path $projectDir --import 2>&1 | Out-Null
+$importOut = & $godot --headless --path $projectDir --import 2>&1
+if ($LASTEXITCODE -ne 0) {
+    Write-Host ($importOut | Out-String)
+    Write-Error "Godot --import failed with exit code $LASTEXITCODE"
+    exit 1
+}
 
 if ($Configuration -eq 'Release') {
     $preset = 'Windows Desktop'
@@ -86,6 +91,9 @@ if ($Configuration -eq 'Release') {
     $outExe = Join-Path $outDir 'StartupRoad_debug.exe'
 }
 
+if (Test-Path $outDir) {
+    Remove-Item -Path $outDir -Recurse -Force
+}
 New-Item -ItemType Directory -Path $outDir -Force | Out-Null
 Write-Host ">>> Exporting [$preset] -> $outExe ..." -ForegroundColor Cyan
 & $godot --headless --path $projectDir $exportFlag $preset $outExe
@@ -138,7 +146,8 @@ if ($rcedit -and (Test-Path $icoPath)) {
         --set-version-string "CompanyName" "Startup Road Studio" `
         --set-version-string "LegalCopyright" "Copyright (c) 2026 Startup Road Studio"
     if ($LASTEXITCODE -ne 0) {
-        Write-Warning "rcedit exited with code $LASTEXITCODE"
+        Write-Error "rcedit exited with code $LASTEXITCODE"
+        exit 1
     }
 } else {
     Write-Host ">>> Note: rcedit not found under .tools\rcedit\rcedit-x64.exe (skipping PE icon stamp; runtime window icon still active)." -ForegroundColor Yellow

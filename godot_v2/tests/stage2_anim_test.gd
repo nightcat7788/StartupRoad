@@ -34,36 +34,24 @@ func _process(_delta: float) -> bool:
 		root.add_child(_office)
 		_test_office_character_polish(_office)
 
-		# 2. CityMapView (daytime + braking setup BEFORE first headless _draw)
+		# 2. CityMapView (real 3D maquette in daytime)
 		_city_day = CityMapView.new()
 		_city_day.size = Vector2(1366, 768)
+		root.add_child(_city_day)
 		_city_day.bind(_data, _state)
-		_test_city_vehicles_physics(_city_day)
-		# Step the visible 1984 car pool (indices 0..7) until one is actively braking, then focus camera on it
-		var found_brake: bool = false
-		var brake_car_pos: Vector2 = Vector2(12.0, 12.0)
-		var vis_cars: int = mini(8, _city_day._cars.size())
-		for _bt in range(600):
-			for ci in range(vis_cars):
-				var car: Dictionary = _city_day._cars[ci]
-				_city_day._step_road_agent(car, 0.05)
-				if bool(car.get("braking", false)):
-					found_brake = true
-					brake_car_pos = _city_day.sample_road_agent_pose(car, 0.16)["pos"]
-			if found_brake:
-				break
-		_assert(found_brake, "Vehicle Polish: braking state triggers during corner deceleration")
-		_city_day.focus_on_grid(brake_car_pos.x, brake_car_pos.y, false)
+		_test_city_3d_vehicles_and_peds(_city_day)
 		_city_day._anim_t = 0.0
 		_city_day.set_process(false)
-		root.add_child(_city_day)
 
-		# 3. Second CityMapView at midnight (phase=0.5, night=1.0) so headless executes real night sky _draw()
+		# 3. Second CityMapView at midnight (phase=0.5, night=1.0)
 		_city_night = CityMapView.new()
 		_city_night.size = Vector2(1366, 768)
+		root.add_child(_city_night)
 		_city_night.bind(_data, _state)
 		_city_night._anim_t = GameFeelConfig.DAY_CYCLE_SEC * 0.5
-		root.add_child(_city_night)
+		var mq_n: Node3D = _city_night.get("_maquette")
+		if mq_n != null:
+			mq_n.call("apply_atmosphere", _city_night.get_night_intensity(), _city_night.get_day_phase())
 
 		# 4. IntroScrollOverlay
 		_intro = IntroScrollOverlay.new()
@@ -72,11 +60,7 @@ func _process(_delta: float) -> bool:
 		return false
 
 	if _step == 3:
-		# Verify real _draw() outputs from headless first frame
-		var ag_layer: Control = _city_day.get("_layer_agents")
-		_assert(ag_layer != null and int(ag_layer.get("brake_light_draw_count")) > 0, "Vehicle Polish: brake_light_draw_count > 0 when braking car renders (got %d)" % (int(ag_layer.get("brake_light_draw_count")) if ag_layer != null else -1))
-
-		_test_day_night_and_static_invariants(_city_day, _city_night)
+		_test_day_night_and_3d_invariants(_city_day, _city_night)
 		_test_intro_scroll_fixes(_intro)
 		_test_profile_store_and_platform_bridge(_data)
 		return false
@@ -156,46 +140,41 @@ func _test_office_character_polish(office: OfficeInteriorView) -> void:
 	_assert(float(p_walk["speed"]) > 0.5 and is_equal_approx(float(p_pause["speed"]), 0.0), "Office Patrol: alternates smooth walking and calm stationary pause")
 
 
-func _test_city_vehicles_physics(city_v: CityMapView) -> void:
-	_assert(city_v._cars.size() >= 6 and city_v._road_cells.size() >= 120, "Vehicle Polish: road graph & cars initialized")
-	var dt: float = 0.05
-	var max_v_step: float = maxf(GameFeelConfig.VEH_ACCEL_RATE, GameFeelConfig.VEH_DECEL_RATE) * dt + 0.001
-	var max_ang_step: float = GameFeelConfig.VEH_MAX_ANGULAR_SPEED * dt + 0.001
-	var v_jumps: int = 0
-	var ang_jumps: int = 0
-	var offroad_samples: int = 0
-	var braking_events: int = 0
-
-	# Prime initial v & angle on first tick
-	for car0 in city_v._cars:
-		city_v._step_road_agent(car0, dt)
-
-	for _f in range(260):
-		for car in city_v._cars:
-			var v_prev: float = float(car.get("v", 1.0))
-			var ang_prev: float = float(car.get("angle", 0.0))
-			city_v._step_road_agent(car, dt)
-			var v_now: float = float(car.get("v", 1.0))
-			var ang_now: float = float(car.get("angle", 0.0))
-			if absf(v_now - v_prev) > max_v_step:
-				v_jumps += 1
-			if absf(wrapf(ang_now - ang_prev, -PI, PI)) > max_ang_step:
-				ang_jumps += 1
-			if bool(car.get("braking", false)):
-				braking_events += 1
-			var pose: Dictionary = city_v.sample_road_agent_pose(car)
-			var pos: Vector2 = pose["pos"]
-			var cell: Vector2i = Vector2i(roundi(pos.x), roundi(pos.y))
-			if not city_v._road_cells.has(cell):
-				offroad_samples += 1
-
-	_assert(v_jumps == 0, "Vehicle Polish: smooth velocity continuity across 260 ticks (jumps=%d)" % v_jumps)
-	_assert(ang_jumps == 0, "Vehicle Polish: smooth heading angular velocity continuity across 260 ticks (jumps=%d)" % ang_jumps)
-	_assert(offroad_samples == 0, "Vehicle Polish: Bezier corner sampling has 0 offroad hits across 260 ticks (hits=%d)" % offroad_samples)
-	_assert(braking_events > 0, "Vehicle Polish: deceleration triggers braking flag (%d frames)" % braking_events)
+func _test_city_3d_vehicles_and_peds(city_v: CityMapView) -> void:
+	var mq: Node3D = city_v.get("_maquette")
+	_assert(mq != null, "3D City Traffic: City3DMaquette initialized in headless")
+	if mq == null:
+		return
+	var vehs: Array = mq.get("_vehicles")
+	var peds: Array = mq.get("_peds")
+	_assert(vehs.size() == 32 and peds.size() == 48, "3D City Traffic: 32 vehicles & 48 pedestrians initialized (got %d/%d)" % [vehs.size(), peds.size()])
+	var init_ts: Array[float] = []
+	for v0 in vehs:
+		init_ts.append(float((v0 as Dictionary)["t"]))
+	var out_of_bounds: int = 0
+	for fi in range(120):
+		mq.call("step_simulation", 0.05, float(fi) * 0.05, 0.0, 0.0)
+		for v in vehs:
+			var vd: Dictionary = v
+			var tv: float = float(vd["t"])
+			var lim: float = float(vd["limit"])
+			if is_nan(tv) or absf(tv) > lim + 0.01:
+				out_of_bounds += 1
+	var moved_cnt: int = 0
+	for vi in range(vehs.size()):
+		if absf(float((vehs[vi] as Dictionary)["t"]) - init_ts[vi]) > 0.1:
+			moved_cnt += 1
+	_assert(moved_cnt == 32, "3D City Traffic: all 32 vehicles moved cleanly across 120 ticks (moved=%d)" % moved_cnt)
+	_assert(out_of_bounds == 0, "3D City Traffic: 0 out-of-bounds/NaN positions across 120 ticks (got %d)" % out_of_bounds)
+	var ped_bob_ok: bool = true
+	for p in peds:
+		var pn: Node3D = (p as Dictionary)["node"]
+		if pn.position.y < 0.44 or pn.position.y > 0.85:
+			ped_bob_ok = false
+	_assert(ped_bob_ok, "3D City Traffic: all 48 canal pedestrians stay within valid walkway bob height")
 
 
-func _test_day_night_and_static_invariants(city_day: CityMapView, city_night: CityMapView) -> void:
+func _test_day_night_and_3d_invariants(city_day: CityMapView, city_night: CityMapView) -> void:
 	# Day/night phase & night intensity math
 	city_day._anim_t = 0.0
 	_assert(is_equal_approx(city_day.get_day_phase(), 0.0) and is_equal_approx(city_day.get_night_intensity(), 0.0), "Day/Night: t=0 -> phase=0, night=0")
@@ -204,26 +183,29 @@ func _test_day_night_and_static_invariants(city_day: CityMapView, city_night: Ci
 	city_day._anim_t = GameFeelConfig.DAY_CYCLE_SEC * 0.5
 	_assert(is_equal_approx(city_day.get_day_phase(), 0.5) and is_equal_approx(city_day.get_night_intensity(), 1.0), "Day/Night: t=T/2 -> phase=0.5, night=1.0")
 
-	# Sky palette shift verified on actual headless _draw() outputs
-	var sky_day: Control = city_day.get("_layer_sky")
-	var sky_night: Control = city_night.get("_layer_sky")
-	var day_top: Color = sky_day.get("last_sky_top_color")
-	var night_top: Color = sky_night.get("last_sky_top_color")
-	_assert(day_top != night_top and night_top.v < day_top.v, "Day/Night Sky: midnight sky_top darker than daytime (day_v=%.2f night_v=%.2f)" % [day_top.v, night_top.v])
+	# 3D Sky shader & night building emission shift
+	var mq_d: Node3D = city_day.get("_maquette")
+	var mq_n: Node3D = city_night.get("_maquette")
+	var sky_d: ShaderMaterial = mq_d.get("_sky_mat")
+	var sky_n: ShaderMaterial = mq_n.get("_sky_mat")
+	var mat_gd: StandardMaterial3D = mq_d.get("_mat_glass_tower")
+	var mat_gn: StandardMaterial3D = mq_n.get("_mat_glass_tower")
+	_assert(sky_d != null and sky_n != null and float(sky_n.get_shader_parameter("u_night")) > 0.95 and float(sky_d.get_shader_parameter("u_night")) < 0.05, "Day/Night 3D Sky: u_night transitions 0.0 -> 1.0")
+	_assert(mat_gd.emission_energy_multiplier < 0.01 and mat_gn.emission_energy_multiplier > 0.80, "Day/Night 3D Glow: glass tower unlit by day (%.2f) and lit at night (%.2f)" % [mat_gd.emission_energy_multiplier, mat_gn.emission_energy_multiplier])
 
-	# Hard constraint: 0 extra static_redraw_requests on ground & buildings across full 60s day/night cycle
-	var g_layer: Control = city_day.get("_layer_ground")
-	var b_layer: Control = city_day.get("_layer_buildings")
-	g_layer.call("request_redraw_if_key_changed")
-	b_layer.call("request_redraw_if_key_changed")
-	var g_req0: int = int(g_layer.get("static_redraw_requests"))
-	var b_req0: int = int(b_layer.get("static_redraw_requests"))
+	# Hard constraint: SubViewport positional shadow atlas disabled (0) & 0 building rebuilds across 60s day/night cycle
+	var svp_d: SubViewport = city_day.get("_sub_vp")
+	_assert(svp_d != null and svp_d.positional_shadow_atlas_size == 0, "3D VRAM Guard: positional_shadow_atlas_size == 0")
+	var sig0: String = String(mq_d.get("_last_build_sig"))
+	var br_d: Node3D = mq_d.get("_buildings_root")
+	var first_child_id: int = br_d.get_child(0).get_instance_id() if br_d.get_child_count() > 0 else 0
 	for s_i in range(60):
 		city_day._anim_t = float(s_i) * (GameFeelConfig.DAY_CYCLE_SEC / 60.0)
-		g_layer.call("request_redraw_if_key_changed")
-		b_layer.call("request_redraw_if_key_changed")
-	_assert(int(g_layer.get("static_redraw_requests")) == g_req0, "Day/Night Static Invariant: 0 extra ground static_redraw_requests across 60s cycle (%d -> %d)" % [g_req0, int(g_layer.get("static_redraw_requests"))])
-	_assert(int(b_layer.get("static_redraw_requests")) == b_req0, "Day/Night Static Invariant: 0 extra buildings static_redraw_requests across 60s cycle (%d -> %d)" % [b_req0, int(b_layer.get("static_redraw_requests"))])
+		var ph_i: float = city_day.get_day_phase()
+		mq_d.call("apply_atmosphere", city_day.get_night_intensity_for_phase(ph_i), ph_i)
+		mq_d.call("rebuild_buildings_if_needed", false)
+	var first_child_after: int = br_d.get_child(0).get_instance_id() if br_d.get_child_count() > 0 else -1
+	_assert(String(mq_d.get("_last_build_sig")) == sig0 and first_child_after == first_child_id, "Day/Night 3D Invariant: 0 building rebuilds across full 60s cycle")
 
 
 func _test_intro_scroll_fixes(intro: IntroScrollOverlay) -> void:

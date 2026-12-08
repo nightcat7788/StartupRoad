@@ -21,12 +21,15 @@ static func create_new_game(
 	st.rd_bonus = float(p.get("rd_bonus", 0.0))
 	st.sales_bonus = float(p.get("sales_bonus", 0.0))
 	st.peak_net_worth = st.cash - st.debt
+	st.debt_cycle_peak = st.debt
 
 	# 开局默认在中关村租下起步初创点
 	var starter_lm: Dictionary = data.landmarks_by_id.get(1, data.landmarks[0] if not data.landmarks.is_empty() else {})
 	if not starter_lm.is_empty():
+		var starter_lid: int = int(starter_lm.get("id", 1))
+		st.leased_rep_awarded[str(starter_lid)] = true
 		st.owned_sites.append({
-			"landmark_id": int(starter_lm.get("id", 1)),
+			"landmark_id": starter_lid,
 			"name": String(starter_lm.get("name", "中关村起步楼")),
 			"zone_type": String(starter_lm.get("zone_type", "mixed")),
 			"col": int(starter_lm.get("col", 14)),
@@ -77,14 +80,16 @@ static func repay_debt(state: GameState, amount: int) -> Dictionary:
 	if pay <= 0:
 		return {"ok": false, "msg": "现金不足，暂无法还款。"}
 	var was_debt: int = state.debt
+	var peak_debt: int = maxi(was_debt, state.debt_cycle_peak)
 	state.cash -= pay
 	state.debt -= pay
 	state.record_ledger("financing_out", pay)
 	var rep_note: String = ""
 	if state.debt == 0:
 		state.debt_monthly_rate = 0.0
-		# 防借贷-秒还无限刷声望：每年最多触发 1 次清债声望奖，且须清偿实质债务
-		if state.last_debt_rep_year != state.year and was_debt >= 10000:
+		state.debt_cycle_peak = 0
+		# 防借贷-秒还无限刷声望：每年最多触发 1 次清债声望奖，且本轮负债峰值须 >= ¥10,000（避免分期尾款不足1万漏奖）
+		if state.last_debt_rep_year != state.year and peak_debt >= 10000:
 			state.last_debt_rep_year = state.year
 			state.reputation = mini(100, state.reputation + 5)
 			rep_note = "（信用清零，行业声望 +5！）"
@@ -142,7 +147,9 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	var fixed_cost: int = payroll + rent + ad_spend + interest
 	state.cash -= fixed_cost
 
-	var shield_cost: int = RivalrySim.settle_monthly_rivalry(state, rng, events)
+	var raw_shield_t: int = RivalrySim.current_shield_fee(state) if state.legal_shield_active else 0
+	var shield_cost: int = RivalrySim.settle_monthly_rivalry(state, rng, events, ops_disc)
+	cost_saved += maxi(0, raw_shield_t - shield_cost)
 	fixed_cost += shield_cost
 
 	state.last_turn_breakdown = {
@@ -174,17 +181,6 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		"text": "工资 ¥%d + 房租 ¥%d + 广宣 ¥%d + 利息/法务 ¥%d = -¥%d%s" % [payroll, rent, ad_spend, interest + shield_cost, fixed_cost, save_note],
 	})
 
-	# 高位声望自然维护：>84 时每季微降 1 点（有新品上市或峰会获奖则抵消），保持声望 43 年经营活力
-	if state.reputation > 84 and state.turn_index % 3 == 0:
-		var has_pr_ev: bool = false
-		for ev_r in events:
-			var et_r: String = String(ev_r.get("type", ""))
-			if et_r in ["research_completed", "annual_award", "milestone_reached"]:
-				has_pr_ev = true
-				break
-		if not has_pr_ev:
-			state.reputation = maxi(80, state.reputation - 1)
-
 	# 5. 全国 20 品类市场容量演进、工厂/外协产能复位与新月 OEM 代工池刷新、员工与 AI 演进
 	state.factory_used_this_month = 0
 	state.outsource_used_this_month = 0
@@ -196,25 +192,40 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	# 年度科技峰会评奖在 12 月结算末尾触发（确保 12 月上市新品也能参与当年度评奖）
 	ProgressionSim.evaluate_annual_awards(state, data, events)
 
-	# 6. 推进日期 & 先检时代大事件再检 NPC 敲门汇报（杜绝同回合两类强制弹窗叠加）
-	state.turn_index += 1
-	state.month += 1
-	if state.month > 12:
-		state.month = 1
-		state.year += 1
+	# 先做本结算月资金链破产判定，杜绝 2026-12 资不抵债却靠 completed_43_years 蒙混通关
+	var bk_ops_m: float = EstateSim.era_ops_mult(state.year)
+	var bk_cash_bar: int = -int(round(200000.0 * bk_ops_m / 10000.0)) * 10000
+	var bk_liq_bar: int = -int(round(100000.0 * bk_ops_m / 10000.0)) * 10000
+	if state.cash < bk_cash_bar and (state.cash + state.stock_portfolio_value()) < bk_liq_bar:
+		state.bankrupt = true
+		events.append({
+			"type": "bankrupt",
+			"room": "boss",
+			"title": "资金链断裂",
+			"text": "公司流动资金严重资不抵债（现金跌破 −%s 且股票可变现市值无法覆盖缺口），中关村创业遗憾告终。" % ThemeFactory.fmt_compact_money(-bk_cash_bar),
+		})
 
-	if state.year > 2026:
+	# 6. 推进日期 & 先检时代大事件再检 NPC 敲门汇报（杜绝同回合两类强制弹窗叠加）
+	var settled_turn: int = state.turn_index
+	if not state.bankrupt:
+		state.turn_index += 1
+		state.month += 1
+		if state.month > 12:
+			state.month = 1
+			state.year += 1
+
+	if not state.bankrupt and state.year > 2026:
 		state.year = 2026
 		state.month = 12
 		state.completed_43_years = true
-		state.add_chronicle("传奇收官", "完整跨越 1984—2026 四十三载中国科技创业史，公司净资产达 %s！" % ThemeFactory.fmt_compact_money(state.net_worth(data)))
 		events.append({
 			"type": "era_complete",
 			"room": "boss",
 			"title": "四十三载中关村传奇圆满收官！",
 			"text": "1984—2026 完整四十三载中国科技史已走完，请查收名人堂终局评价！",
 		})
-	else:
+	elif not state.bankrupt:
+		MarketSim.sync_product_lifecycle_flags(state, data)
 		ProgressionSim.check_era_events(state, data, events)
 		ProgressionSim.sync_feature_unlocks(state, events)
 		NpcEventSim.step_monthly_growth_and_events(state, rng, events)
@@ -298,54 +309,68 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 					"text": "%s 等 %d 只科技新股今日鸣锣上市，可在【科创股市】申购交易！" % ["、".join(new_ipos.slice(0, 3)), new_ipos.size()],
 				})
 
-	var unlocked_items: Array = []
-	var retired_names: Array = []
-	for p in data.catalog_products:
-		if int(p.get("release_month", -1)) == state.turn_index:
-			unlocked_items.append(p)
-		elif int(p.get("retire_month", -1)) == state.turn_index:
-			retired_names.append(String(p.get("name", "")))
-	if unlocked_items.size() == 1:
-		var p0: Dictionary = unlocked_items[0]
-		events.append({
-			"type": "catalog_unlock",
-			"room": "sales",
-			"title": "时代新品上架",
-			"text": "新产品【%s】（进货价 ¥%d）已登陆中关村代理大厅！" % [String(p0.get("name", "")), int(p0.get("cost_price", 0))],
-		})
-	elif unlocked_items.size() > 1:
-		var u_names: Array = []
-		for ui in range(mini(3, unlocked_items.size())):
-			u_names.append("【%s】" % String(unlocked_items[ui].get("name", "")))
-		events.append({
-			"type": "catalog_unlock",
-			"room": "sales",
-			"title": "时代新品批量上架",
-			"text": "本月 %s 等 %d 款时代新品已登陆中关村代理大厅！" % ["、".join(u_names), unlocked_items.size()],
-		})
-	if retired_names.size() == 1:
-		events.append({
-			"type": "catalog_retired",
-			"room": "sales",
-			"title": "老品停产退市",
-			"text": "【%s】因技术更新换代已从代理大厅正式停产下架。" % String(retired_names[0]),
-		})
-	elif retired_names.size() > 1:
-		var r_names: Array = []
-		for ri in range(mini(3, retired_names.size())):
-			r_names.append("【%s】" % String(retired_names[ri]))
-		events.append({
-			"type": "catalog_retired",
-			"room": "sales",
-			"title": "多款老品停产退市",
-			"text": "本月 %s 等 %d 款老品因技术更新换代已从代理大厅停产下架。" % ["、".join(r_names), retired_names.size()],
-		})
+	if not state.completed_43_years and not state.bankrupt:
+		var unlocked_items: Array = []
+		var retired_names: Array = []
+		for p in data.catalog_products:
+			if int(p.get("release_month", -1)) == state.turn_index:
+				unlocked_items.append(p)
+			elif int(p.get("retire_month", -1)) == state.turn_index:
+				retired_names.append(String(p.get("name", "")))
+		if unlocked_items.size() == 1:
+			var p0: Dictionary = unlocked_items[0]
+			events.append({
+				"type": "catalog_unlock",
+				"room": "sales",
+				"title": "时代新品上架",
+				"text": "新产品【%s】（进货价 ¥%d）已登陆中关村代理大厅！" % [String(p0.get("name", "")), int(p0.get("cost_price", 0))],
+			})
+		elif unlocked_items.size() > 1:
+			var u_names: Array = []
+			for ui in range(mini(3, unlocked_items.size())):
+				u_names.append("【%s】" % String(unlocked_items[ui].get("name", "")))
+			events.append({
+				"type": "catalog_unlock",
+				"room": "sales",
+				"title": "时代新品批量上架",
+				"text": "本月 %s 等 %d 款时代新品已登陆中关村代理大厅！" % ["、".join(u_names), unlocked_items.size()],
+			})
+		if retired_names.size() == 1:
+			events.append({
+				"type": "catalog_retired",
+				"room": "sales",
+				"title": "老品停产退市",
+				"text": "【%s】因技术更新换代已从代理大厅正式停产下架。" % String(retired_names[0]),
+			})
+		elif retired_names.size() > 1:
+			var r_names: Array = []
+			for ri in range(mini(3, retired_names.size())):
+				r_names.append("【%s】" % String(retired_names[ri]))
+			events.append({
+				"type": "catalog_retired",
+				"room": "sales",
+				"title": "多款老品停产退市",
+				"text": "本月 %s 等 %d 款老品因技术更新换代已从代理大厅停产下架。" % ["、".join(r_names), retired_names.size()],
+			})
 
 	EstateSim.refresh_office_tier(state)
-	ProgressionSim.check_milestones(state, data, events)
+	if not state.bankrupt:
+		ProgressionSim.check_milestones(state, data, events)
+		if state.completed_43_years:
+			state.add_chronicle("传奇收官", "完整跨越 1984—2026 四十三载中国科技创业史，公司净资产达 %s！" % ThemeFactory.fmt_compact_money(state.net_worth(data)))
+
+	# 高位声望自然维护放在评奖与里程碑之后判定，确保当季新品/获奖/里程碑都能正确抵消衰减
+	if not state.bankrupt and state.reputation > 84 and settled_turn % 3 == 2:
+		var has_pr_ev: bool = false
+		for ev_r in events:
+			var et_r: String = String(ev_r.get("type", ""))
+			if et_r in ["research_completed", "annual_award", "milestone_reached"]:
+				has_pr_ev = true
+				break
+		if not has_pr_ev:
+			state.reputation = maxi(80, state.reputation - 1)
 
 	var net_delta: int = state.cash - cash_before
-	state.total_profit += net_delta
 	# 统一整月分类账：期初现金 = 上次月结后现金，同月涵盖推进前手动交易与推进中自动结算（原 net_delta 保持不变以兼容股价与既有玩法）
 	var cash_open: int = state.month_cash_open
 	var month_cash_delta: int = state.cash - cash_open
@@ -360,18 +385,6 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	var fin_out: int = int(led.get("financing_out", 0))
 	var fin_net: int = fin_in - fin_out
 	var other_cash_net: int = month_cash_delta - (sales_rev + other_op_rev - fixed_cost - inv_buy + fin_net)
-
-	var bk_ops_m: float = EstateSim.era_ops_mult(state.year)
-	var bk_cash_bar: int = -int(round(200000.0 * bk_ops_m / 10000.0)) * 10000
-	var bk_liq_bar: int = -int(round(100000.0 * bk_ops_m / 10000.0)) * 10000
-	if not state.completed_43_years and state.cash < bk_cash_bar and (state.cash + state.stock_portfolio_value()) < bk_liq_bar:
-		state.bankrupt = true
-		events.append({
-			"type": "bankrupt",
-			"room": "boss",
-			"title": "资金链断裂",
-			"text": "公司流动资金严重资不抵债（现金跌破 −%s 且股票可变现市值无法覆盖缺口），中关村创业遗憾告终。" % ThemeFactory.fmt_compact_money(-bk_cash_bar),
-		})
 
 	state.last_turn_breakdown["cash_open"] = cash_open
 	state.last_turn_breakdown["month_cash_delta"] = month_cash_delta
@@ -415,7 +428,6 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		"reputation": state.reputation,
 	}
 	state.last_month_summary = summary
-	state.last_turn_events = events
 	state.history.append(summary)
 	if state.history.size() > 120:
 		state.history.remove_at(0)

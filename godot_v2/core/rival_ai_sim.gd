@@ -472,27 +472,13 @@ static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: D
 	if board.size() > 5:
 		board.resize(5)
 
-	# 组装科创股市龙虎榜（仅已挂牌股票，1990年12月开市前为空）
-	var stock_rows: Array = []
-	for s in StockSim.listed_stocks(state):
-		var pr: float = float(s.get("price", 10.0))
-		var prv: float = maxf(0.01, float(s.get("prev_price", pr)))
-		var chg_pct: float = ((pr - prv) / prv) * 100.0
-		stock_rows.append({
-			"code": String(s.get("code", "")),
-			"name": String(s.get("name", "")),
-			"price": pr,
-			"change_pct": snappedf(chg_pct, 0.1),
-		})
-	stock_rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return float(a.get("change_pct", 0.0)) > float(b.get("change_pct", 0.0))
-	)
+	# 复用已排序的科创股市龙虎榜（1990年12月开市前为空）
 	var stock_board: Array = []
-	for i in range(mini(2, stock_rows.size())):
-		stock_board.append(stock_rows[i])
-	if stock_rows.size() >= 4:
-		for j in range(stock_rows.size() - 2, stock_rows.size()):
-			stock_board.append(stock_rows[j])
+	for i in range(mini(2, stock_rows_pre.size())):
+		stock_board.append(stock_rows_pre[i])
+	if stock_rows_pre.size() >= 4:
+		for j in range(stock_rows_pre.size() - 2, stock_rows_pre.size()):
+			stock_board.append(stock_rows_pre[j])
 
 	if rival_news.is_empty():
 		var rv_pool: Array = []

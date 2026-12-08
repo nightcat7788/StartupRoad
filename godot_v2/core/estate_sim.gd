@@ -634,6 +634,7 @@ static func lease_landmark(state: GameState, data: DataLoader, landmark_id: int,
 		"level": 1,
 		"monthly_rent": monthly_rent,
 		"deposit": deposit,
+		"leased_turn": state.turn_index,
 		"staff_capacity": int(lm.get("staff_capacity", 16)),
 		"store_capacity": int(lm.get("store_capacity", 90)) if role == "store" else (65 if role == "hq" else 0),
 		"rd_speed_bonus": (0.20 if String(lm.get("zone_type", "")) == "rd_office" else 0.16) if role == "lab" else 0.0,
@@ -644,7 +645,9 @@ static func lease_landmark(state: GameState, data: DataLoader, landmark_id: int,
 		ProgressionSim.unlock_feature(state, "factory")
 	elif role == "lab":
 		ProgressionSim.unlock_feature(state, "research")
-	state.reputation = mini(100, state.reputation + 2)
+	if not state.leased_rep_awarded.has(lid_k_l):
+		state.leased_rep_awarded[lid_k_l] = true
+		state.reputation = mini(100, state.reputation + 2)
 	refresh_office_tier(state)
 	return {"ok": true, "msg": "成功租入 %s（%s），支付可退押金 ¥%d（月租 ¥%d 将于月末结算）。" % [site["name"], ROLE_LABELS.get(role, role), deposit, monthly_rent], "site": site}
 
@@ -876,17 +879,23 @@ static func terminate_lease(state: GameState, landmark_id: int) -> Dictionary:
 			continue
 		if String(s.get("mode", "rent")) != "rent":
 			return {"ok": false, "msg": "该大楼为自有产权，无需退租。"}
-		if String(s.get("role", "")) == "hq" and i == 0:
+		if String(s.get("role", "")) == "hq" and sites_by_role(state, "hq").size() <= 1:
 			return {"ok": false, "msg": "公司总部主址不可直接退租。"}
 		var cap_after: int = total_staff_capacity(state) - int(s.get("staff_capacity", 0))
 		if state.staff.size() > cap_after:
 			return {"ok": false, "msg": "退租后剩余工位（%d）不足以容纳现有 %d 名员工，请先扩建其他据点或精简团队。" % [cap_after, state.staff.size()]}
-		var refund: int = int(s.get("deposit", int(s.get("monthly_rent", 0))))
+		var deposit: int = int(s.get("deposit", int(s.get("monthly_rent", 0))))
+		var held_months: int = state.turn_index - int(s.get("leased_turn", -99))
+		var early_breach: bool = held_months < 3
+		var penalty: int = (deposit / 2) if early_breach else 0
+		var refund: int = deposit - penalty
 		var nm: String = String(s.get("name", "写字楼"))
 		state.owned_sites.remove_at(i)
 		state.cash += refund
-		refresh_office_tier(state)
-		return {"ok": true, "msg": "已办结【%s】退租解约，退还押金 ¥%d，月度固定租金压力已减轻。" % [nm, refund]}
+		refresh_office_tier(state, early_breach)
+		if early_breach:
+			return {"ok": true, "msg": "已提前解约【%s】（租期未满 3 个月扣 50%% 违约金 ¥%d），退还剩余押金 ¥%d。" % [nm, penalty, refund], "refund": refund, "penalty": penalty}
+		return {"ok": true, "msg": "已办结【%s】退租解约，全额退还押金 ¥%d，月度固定租金压力已减轻。" % [nm, refund], "refund": refund, "penalty": 0}
 	return {"ok": false, "msg": "未找到该在租写字楼。"}
 
 
@@ -921,6 +930,17 @@ static func total_rd_bonus(state: GameState) -> float:
 	return minf(0.85, bonus)
 
 
+static func estimate_repurpose_cost(state: GameState) -> int:
+	return _round_estate_money(30000.0 * era_construction_mult(state.year))
+
+
+static func estimate_sale_price(lm: Dictionary, mode: String, year: int) -> int:
+	var mkt_val: int = current_buy_price(lm, year) if not lm.is_empty() else _round_estate_money(1200000.0 * era_property_multiplier(year))
+	if mode == "owned" and is_vacant_plot(lm):
+		mkt_val += int(round(float(current_build_cost(lm, year)) * 0.80))
+	return _round_estate_money(float(mkt_val) * 0.85)
+
+
 static func repurpose_owned_site(state: GameState, data: DataLoader, landmark_id: int, new_role: String) -> Dictionary:
 	var site: Dictionary = get_site_by_landmark(state, landmark_id)
 	if site.is_empty():
@@ -936,7 +956,7 @@ static func repurpose_owned_site(state: GameState, data: DataLoader, landmark_id
 	var allowed: Array = allowed_roles_for_landmark(lm) if not lm.is_empty() else ["store", "lab", "hq"]
 	if not allowed.has(new_role):
 		return {"ok": false, "msg": "该地块规划不允许改造为【%s】。" % String(ROLE_LABELS.get(new_role, new_role))}
-	var cost: int = _round_estate_money(30000.0 * era_construction_mult(state.year))
+	var cost: int = estimate_repurpose_cost(state)
 	if state.cash < cost:
 		return {"ok": false, "msg": "业态装修改造费需 ¥%d，现金不足。" % cost}
 	state.cash -= cost
@@ -964,16 +984,13 @@ static func sell_owned_site(state: GameState, data: DataLoader, landmark_id: int
 			continue
 		if String(s.get("mode", "")) == "rent":
 			return {"ok": false, "msg": "在租物业请使用退租解约。"}
-		if String(s.get("role", "")) == "hq" and i == 0:
+		if String(s.get("role", "")) == "hq" and sites_by_role(state, "hq").size() <= 1:
 			return {"ok": false, "msg": "公司总部主址不可出售。"}
 		var cap_after: int = total_staff_capacity(state) - int(s.get("staff_capacity", 0))
 		if state.staff.size() > cap_after:
 			return {"ok": false, "msg": "出售后剩余工位（%d）不足以容纳现有 %d 名员工。" % [cap_after, state.staff.size()]}
 		var lm: Dictionary = data.landmarks_by_id.get(landmark_id, {})
-		var mkt_val: int = current_buy_price(lm, state.year) if not lm.is_empty() else _round_estate_money(1200000.0 * era_property_multiplier(state.year))
-		if String(s.get("mode", "")) == "owned" and is_vacant_plot(lm):
-			mkt_val += int(round(float(current_build_cost(lm, state.year)) * 0.80))
-		var sale_price: int = _round_estate_money(float(mkt_val) * 0.85)
+		var sale_price: int = estimate_sale_price(lm, String(s.get("mode", "")), state.year)
 		var nm: String = String(s.get("name", "物业"))
 		state.owned_sites.remove_at(i)
 		state.cash += sale_price
@@ -1003,7 +1020,7 @@ static func hardware_cost_multiplier(state: GameState) -> float:
 	return clampf(0.86 - float(fcap) / 11000.0 - dist_disc, 0.64, 0.86)
 
 
-static func refresh_office_tier(state: GameState) -> void:
+static func office_tier_requirements(state: GameState) -> Dictionary:
 	var has_owned: bool = false
 	var built_cnt: int = 0
 	for s in state.owned_sites:
@@ -1013,9 +1030,24 @@ static func refresh_office_tier(state: GameState) -> void:
 		if m_s == "owned":
 			has_owned = true
 	var ops_m: float = era_ops_mult(state.year)
+	return {
+		"built_cnt": built_cnt,
+		"has_owned": has_owned,
+		"tier2_cash": int(round(300000.0 * ops_m)),
+		"tier3_cash": int(round(1000000.0 * ops_m)),
+	}
+
+
+static func refresh_office_tier(state: GameState, allow_downgrade: bool = false) -> void:
+	var req: Dictionary = office_tier_requirements(state)
+	var has_owned: bool = bool(req["has_owned"])
+	var built_cnt: int = int(req["built_cnt"])
 	var target_tier: int = 1
-	if has_owned or built_cnt >= 3 or state.cash >= int(round(1000000.0 * ops_m)):
+	if has_owned or built_cnt >= 3 or state.cash >= int(req["tier3_cash"]):
 		target_tier = 3
-	elif built_cnt >= 2 or state.staff.size() >= 5 or state.cash >= int(round(300000.0 * ops_m)):
+	elif built_cnt >= 2 or state.staff.size() >= 5 or state.cash >= int(req["tier2_cash"]):
 		target_tier = 2
-	state.office_tier = maxi(clampi(state.office_tier, 1, 3), target_tier)
+	if allow_downgrade:
+		state.office_tier = target_tier
+	else:
+		state.office_tier = maxi(clampi(state.office_tier, 1, 3), target_tier)

@@ -69,7 +69,7 @@ static func get_platform_summary() -> String:
 
 
 static func unlock_achievement(ach_id: String) -> bool:
-	if ach_id.is_empty() or not is_steam_active():
+	if ach_id.is_empty() or not _steam_ready or not is_steam_active():
 		return false
 	var steam: Object = Engine.get_singleton("Steam")
 	if steam == null:
@@ -82,7 +82,7 @@ static func unlock_achievement(ach_id: String) -> bool:
 
 
 static func sync_all_achievements(unlocked_map: Dictionary) -> void:
-	if unlocked_map.is_empty() or not is_steam_active():
+	if unlocked_map.is_empty() or not _steam_ready or not is_steam_active():
 		return
 	var steam: Object = Engine.get_singleton("Steam")
 	if steam == null:
@@ -103,7 +103,7 @@ static func get_save_dir() -> String:
 
 
 static func is_steam_overlay_active() -> bool:
-	if not is_steam_active():
+	if not _steam_ready or not is_steam_active():
 		return false
 	var steam: Object = Engine.get_singleton("Steam")
 	if steam != null and steam.has_method("isOverlayNeedsPresent"):

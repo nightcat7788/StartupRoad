@@ -293,6 +293,10 @@ func _init() -> void:
 	_assert(st_leg.last_month_summary.has("gross_profit") and st_leg.last_month_summary.has("month_cash_delta") and st_leg.last_month_summary.has("inventory_cost_end"),
 		"Legacy Migration: advancing 3 months emits complete unified ledger fields")
 	_assert(st_leg.save_to_file(leg_path) and GameState.load_from_file(leg_path) != null, "Legacy Migration: re-saving migrated state roundtrips cleanly")
+	for tmp_p in [sv_path, sv_path + ".bak", sv_path + ".tmp", sv_path + ".old", leg_path, leg_path + ".bak", leg_path + ".tmp", leg_path + ".old"]:
+		var abs_p: String = ProjectSettings.globalize_path(tmp_p)
+		if FileAccess.file_exists(tmp_p):
+			DirAccess.remove_absolute(abs_p)
 
 	# 1c. Stage 1 Targeted Fix Assertions:
 	# (a) StockSim.buy_stock includes buy fee in avg_cost so immediate buy+sell realized profit reflects both fees

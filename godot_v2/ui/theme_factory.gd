@@ -143,10 +143,7 @@ static func get_brand_logo_wide_tex() -> Texture2D:
 
 
 static func get_title_key_art_tex() -> Texture2D:
-	var tex: Texture2D = _load_art("title_key_art_v2.png")
-	if tex != null:
-		return tex
-	return _load_art("title-screen-key-art.webp")
+	return _load_art("title_key_art_v2.png")
 
 
 static func get_intro_scroll_tex() -> Texture2D:
@@ -176,10 +173,6 @@ static func get_era_banner_tex(year: int) -> Texture2D:
 	if year < 2020:
 		return _load_art("banners/era_2000s.png")
 	return _load_art("banners/era_2020s.png")
-
-
-static func get_prop_tex(prop_name: String) -> Texture2D:
-	return _load_art("props/%s.png" % prop_name)
 
 
 static func get_office_char_tex(char_key: String) -> Texture2D:
@@ -259,25 +252,6 @@ static func get_building_tex_for_landmark(lm: Dictionary, built_role: String = "
 		13:
 			return _load_art("buildings/bldg_factory.png")            # 永丰精密制造园 (5F 大型制造基地)
 	return _load_art("buildings/bldg_v2_startup_hq.png")
-
-
-static func get_building_tex_for_block(bid: int, variant_seed: int = 0) -> Texture2D:
-	if bid == 59:
-		return _load_art("buildings/bldg_monument.png")
-	if bid >= 1 and bid <= 4:
-		return _load_art("buildings/bldg_factory.png")
-	if bid >= 11 and bid <= 15:
-		return _load_art("buildings/bldg_shop.png" if variant_seed % 3 != 0 else "buildings/bldg_electronics_mart.png")
-	if bid in [21, 22, 25]:
-		var o_pool: Array = ["bldg_office", "bldg_bank_hq", "bldg_university"]
-		return _load_art("buildings/%s.png" % String(o_pool[variant_seed % o_pool.size()]))
-	if bid in [23, 27]:
-		return _load_art("buildings/bldg_software.png" if variant_seed % 2 == 0 else "buildings/bldg_lab.png")
-	if bid in [24, 26]:
-		return _load_art("buildings/bldg_plaza.png" if variant_seed % 2 == 0 else "buildings/bldg_electronics_mart.png")
-	if bid == 28:
-		return _load_art("buildings/bldg_twintower.png" if variant_seed % 2 == 0 else "buildings/bldg_ai_campus.png")
-	return _load_art("buildings/bldg_lab.png")
 
 
 static func _try_load_bundled_font(candidates: Array) -> Font:

@@ -230,7 +230,7 @@ static func check_milestones(state: GameState, data: DataLoader, events: Array) 
 
 	var conds: Dictionary = {
 		"ms_first_team": state.staff.size() >= 2,
-		"ms_first_product": state.own_products.size() >= 1,
+		"ms_first_product": maxi(state.own_products.size(), state.total_own_products_launched) >= 1,
 		"ms_million_club": nw >= 1000000,
 		"ms_own_tower": has_owned_tower,
 		"ms_ace_product": max_score >= 85,
@@ -397,12 +397,14 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 	for s_e in state.owned_sites:
 		if String(s_e.get("mode", "")) == "owned":
 			owned_towers += 1
-	var patent_total: int = 0
+	var patent_total: int = state.total_patent_income
+	var pat_active_sum: int = 0
 	var high_q_cnt: int = 0
 	for op_e in state.own_products:
-		patent_total += int(op_e.get("patent_income_total", 0))
+		pat_active_sum += int(op_e.get("patent_income_total", 0))
 		if int(op_e.get("weighted_score", 0)) >= 82:
 			high_q_cnt += 1
+	patent_total = maxi(patent_total, pat_active_sum)
 	var archetype_tag: String = "稳健开拓派"
 	var epilogue: String = ""
 	if state.bankrupt:
@@ -464,5 +466,6 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 		"milestones_done": state.achieved_milestones.size(),
 		"milestones_total": data.milestones.size(),
 		"ipo": state.ipo_completed,
+		"ipo_year": state.ipo_year if state.ipo_year > 0 else (state.year if state.ipo_completed else 0),
 		"years_played": clampi(state.year - 1984 + (1 if state.month >= 12 else 0), 1, 43),
 	}

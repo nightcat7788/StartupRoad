@@ -159,7 +159,13 @@ static func save_profile(prof: Dictionary, path: String = "") -> void:
 	cfg.set_value("profile", "hall_of_fame", prof.get("hall_of_fame", []))
 	cfg.set_value("profile", "completed_protags", prof.get("completed_protags", {}))
 	cfg.set_value("profile", "runs_completed", int(prof.get("runs_completed", 0)))
-	cfg.save(_resolve_path(path))
+	var target_path: String = _resolve_path(path)
+	var tmp_path: String = target_path + ".tmp"
+	if cfg.save(tmp_path) != OK:
+		return
+	if not GameState._atomic_replace_file(tmp_path, target_path):
+		cfg.save(target_path)
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_path))
 
 
 static func unlock_achievement(ach_id: String, path: String = "") -> bool:

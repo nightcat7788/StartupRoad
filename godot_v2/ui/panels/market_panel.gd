@@ -362,9 +362,17 @@ static func _render_my_shelf(
 		if is_hw_op:
 			var has_fac: bool = EstateSim.total_factory_capacity(state) > 0
 			if has_fac:
+				var fac_avail_m: int = FactorySim.available_capacity(state)
+				var fac_unit_m: int = int(OperationsSim.restock_unit_cost(state, op)["unit_cost"])
 				var b_dir_fac: Button = Button.new()
 				b_dir_fac.text = "工厂直排 +%d" % own_b_q
-				ThemeFactory.style_accent_button(b_dir_fac, ThemeFactory.COL_TEAL, ThemeFactory.COL_TEAL.lightened(0.1))
+				if fac_avail_m < own_b_q:
+					b_dir_fac.disabled = true
+					b_dir_fac.tooltip_text = "本月空闲工厂产能不足（需 %d / 剩 %d 台）" % [own_b_q, fac_avail_m]
+					ThemeFactory.style_ghost_button(b_dir_fac, ThemeFactory.COL_MUTED, 7)
+				else:
+					ThemeFactory.style_accent_button(b_dir_fac, ThemeFactory.COL_TEAL, ThemeFactory.COL_TEAL.lightened(0.1))
+					UiWidgets.apply_affordability(b_dir_fac, state.cash, fac_unit_m * own_b_q)
 				b_dir_fac.pressed.connect(func() -> void: on_notify.call(FactorySim.produce_own_hardware(state, oid, own_b_q)))
 				brow.add_child(b_dir_fac)
 				var b_go_fac: Button = Button.new()

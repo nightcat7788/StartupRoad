@@ -75,11 +75,8 @@ var _mat_roof_slate: StandardMaterial3D = null
 var _mat_roof_warm: StandardMaterial3D = null
 var _mat_asphalt: StandardMaterial3D = null
 var _mat_road_mark: StandardMaterial3D = null
-var _mat_foliage_a: StandardMaterial3D = null
 var _mat_foliage_b: StandardMaterial3D = null
-var _mat_foliage_c: StandardMaterial3D = null
 var _mat_trunk: StandardMaterial3D = null
-var _mat_led_cyan: StandardMaterial3D = null
 var _mat_led_gold: StandardMaterial3D = null
 var _mat_canal_rim: StandardMaterial3D = null
 var _mat_lamp_bulb: StandardMaterial3D = null
@@ -112,25 +109,26 @@ var _mat_timber: StandardMaterial3D = null
 var _mat_window_reveal: StandardMaterial3D = null
 var _mat_window_glass_tint: StandardMaterial3D = null
 var _mat_win_lit_warm: StandardMaterial3D = null
-var _mat_win_lit_cool: StandardMaterial3D = null
 var _mat_mint_stone: StandardMaterial3D = null
 var _mat_safety_yellow: StandardMaterial3D = null
 var _mat_vacant_earth: StandardMaterial3D = null
 var _mat_hoarding_emerald: StandardMaterial3D = null
 var _mat_awning_mats: Array[StandardMaterial3D] = []
-var _mat_bus_body: StandardMaterial3D = null
-var _mat_taxi_body: StandardMaterial3D = null
 var _mat_ferris_cabins: Array[StandardMaterial3D] = []
 var _unit_box_mesh: BoxMesh = null
 var _unit_cyl_mesh: CylinderMesh = null
 var _unit_sphere_mesh: SphereMesh = null
-var _tree_canopy_mesh: SphereMesh = null
 
 # 细部合批（MultiMesh）、真 3D 窗体材质、接触暗影与动态阴影贴合
 var _batch: Dictionary = {}
 var _batch_active: bool = false
 var _batch_scope: Node3D = null
 var _ao_shader: Shader = null
+var _sky_shader: Shader = null
+var _water_shader: Shader = null
+var _waterfall_shader: Shader = null
+var _lit_shader: Shader = null
+var _ferris_shader: Shader = null
 var _ao_mat: ShaderMaterial = null
 var _ao_soft_mat: ShaderMaterial = null
 var _ao_plane: PlaneMesh = null
@@ -150,7 +148,6 @@ var _goal_target: Vector3 = Vector3(0.0, 20.0, -14.0)
 var _goal_yaw: float = -0.60
 var _goal_pitch: float = 0.48
 var _goal_dist: float = 418.0
-var _cam_preset: String = "overview"
 
 # 地标 3D 命中盒（landmark_id -> {aabb: AABB, center: Vector3, lot: int, open: bool}）
 var _landmark_boxes: Dictionary = {}
@@ -198,9 +195,39 @@ func _ready() -> void:
 	apply_atmosphere(0.0, 0.0)
 
 
+func _exit_tree() -> void:
+	# Godot 4.3 dummy 渲染器在无头释放非空 PrimitiveMesh 时会误报 mesh_get_surface_count 空指针；退出前先解绑网格引用
+	if DisplayServer.get_name() == "headless":
+		_detach_meshes_recursive(self)
+
+
+static func _detach_meshes_recursive(n: Node) -> void:
+	if n is MeshInstance3D:
+		(n as MeshInstance3D).mesh = null
+	elif n is MultiMeshInstance3D:
+		(n as MultiMeshInstance3D).multimesh = null
+	for ch in n.get_children():
+		_detach_meshes_recursive(ch)
+
+
+func get_inline_shaders() -> Dictionary:
+	return {
+		"sky": _sky_shader,
+		"water": _water_shader,
+		"waterfall": _waterfall_shader,
+		"window_lit": _lit_shader,
+		"lattice": _lattice_shader,
+		"ferris_chaser": _ferris_shader,
+		"contact_ao": _ao_shader,
+	}
+
+
 func bind(p_data: DataLoader, p_state: GameState) -> void:
 	data = p_data
 	state = p_state
+	_active_filter = "all"
+	set_selected_landmark(-1)
+	set_hovered_landmark(-1)
 	_last_build_sig = ""
 	rebuild_buildings_if_needed(true)
 
@@ -247,7 +274,6 @@ func get_landmark_lot_center(lm_id: int) -> Vector3:
 
 
 func set_camera_preset(preset: String, smooth: bool = true) -> void:
-	_cam_preset = preset
 	match preset:
 		"top":
 			_goal_target = Vector3(0.0, 4.0, 0.0)
@@ -260,7 +286,6 @@ func set_camera_preset(preset: String, smooth: bool = true) -> void:
 			_goal_pitch = 0.26
 			_goal_dist = 248.0
 		_:
-			_cam_preset = "overview"
 			_goal_target = Vector3(0.0, 20.0, -14.0)
 			_goal_yaw = -0.60
 			_goal_pitch = 0.48
@@ -347,13 +372,22 @@ func zoom_by(factor: float) -> void:
 
 func step_simulation(delta: float, anim_time: float, night_intensity: float, day_phase: float) -> void:
 	_anim_t = anim_time
-	# 平滑轨道相机阻尼
-	var k: float = 1.0 - exp(-minf(delta, 0.05) * 9.5)
-	cam_target = cam_target.lerp(_goal_target, k)
-	cam_yaw = lerpf(cam_yaw, _goal_yaw, k)
-	cam_pitch = lerpf(cam_pitch, _goal_pitch, k)
-	cam_dist = lerpf(cam_dist, _goal_dist, k)
-	_apply_camera_immediate()
+	# 平滑轨道相机阻尼（静默收敛后跳过每帧 look_at 重算，供 2D 铭牌脏检查零重绘）
+	if cam_target.distance_squared_to(_goal_target) > 0.0004 or absf(cam_yaw - _goal_yaw) > 0.0002 or absf(cam_pitch - _goal_pitch) > 0.0002 or absf(cam_dist - _goal_dist) > 0.01:
+		var k: float = 1.0 - exp(-minf(delta, 0.05) * 9.5)
+		cam_target = cam_target.lerp(_goal_target, k)
+		cam_yaw = lerpf(cam_yaw, _goal_yaw, k)
+		cam_pitch = lerpf(cam_pitch, _goal_pitch, k)
+		cam_dist = lerpf(cam_dist, _goal_dist, k)
+		if cam_target.distance_squared_to(_goal_target) <= 0.0004:
+			cam_target = _goal_target
+		if absf(cam_yaw - _goal_yaw) <= 0.0002:
+			cam_yaw = _goal_yaw
+		if absf(cam_pitch - _goal_pitch) <= 0.0002:
+			cam_pitch = _goal_pitch
+		if absf(cam_dist - _goal_dist) <= 0.01:
+			cam_dist = _goal_dist
+		_apply_camera_immediate()
 
 	apply_atmosphere(night_intensity, day_phase)
 	_apply_atmosphere_era()
@@ -380,6 +414,8 @@ func pick_landmark_at(local_pos: Vector2) -> int:
 		if not bool(info.get("open", false)):
 			continue
 		var aabb: AABB = info["aabb"]
+		if aabb.has_point(ro):
+			continue
 		var hit: Variant = aabb.intersects_ray(ro, rd)
 		if hit != null:
 			var t: float = ro.distance_to(hit as Vector3)
@@ -435,8 +471,7 @@ func _apply_camera_immediate() -> void:
 	var sy: float = sin(cam_yaw)
 	var cy: float = cos(cam_yaw)
 	var offset: Vector3 = Vector3(sy * cp, sp, cy * cp) * cam_dist
-	camera.position = cam_target + offset
-	camera.look_at(cam_target, Vector3.UP)
+	camera.look_at_from_position(cam_target + offset, cam_target, Vector3.UP)
 	_update_shadow_fit()
 
 
@@ -537,9 +572,7 @@ func _init_materials() -> void:
 	_mat_roof_warm = _make_simple_mat(Color("#6E4B3E"), 0.84, 0.02)
 	_mat_asphalt = _make_pbr_mat(Color("#4A545B"), asphalt_pbr, 0.88, 0.02, 0.28, 0.07)
 	_mat_road_mark = _make_simple_mat(Color("#C8CCCE"), 0.84, 0.0)
-	_mat_foliage_a = _make_simple_mat(Color("#2F542C"), 0.95, 0.0)
 	_mat_foliage_b = _make_simple_mat(Color("#406837"), 0.95, 0.0)
-	_mat_foliage_c = _make_simple_mat(Color("#527A44"), 0.95, 0.0)
 	_mat_trunk = _make_simple_mat(Color("#4F3B2C"), 0.92, 0.0)
 	_mat_red_flag = _make_simple_mat(Color("#BF3B30"), 0.68, 0.0)
 	_mat_hq_gold = _make_simple_mat(Color("#B88838"), 0.36, 0.50)
@@ -550,12 +583,6 @@ func _init_materials() -> void:
 	_mat_track_terra = _make_simple_mat(Color("#8E4B3A"), 0.88, 0.0)
 	_mat_pitch_green = _make_pbr_mat(Color("#526C44"), turf_pbr, 0.94, 0.0, 0.20, 0.05)
 	_mat_ghost_clay = _make_simple_mat(Color("#B8B3AA"), 0.94, 0.0)
-
-	# 冰蓝细边建筑灯带
-	_mat_led_cyan = _make_simple_mat(Color("#346DA4"), 0.24, 0.18)
-	_mat_led_cyan.emission_enabled = true
-	_mat_led_cyan.emission = Color("#64ACE6")
-	_mat_led_cyan.emission_energy_multiplier = 0.0
 
 	# 香槟金建筑细檐灯带（白昼缎面香槟金，入夜柔亮不冲白）
 	_mat_led_gold = _make_simple_mat(Color("#C6A46E"), 0.34, 0.42)
@@ -647,13 +674,7 @@ func _init_materials() -> void:
 	_mat_win_lit_warm.emission_enabled = true
 	_mat_win_lit_warm.emission = Color("#FFE0A2")
 	_mat_win_lit_warm.emission_energy_multiplier = 0.0
-	_mat_win_lit_cool = _make_simple_mat(Color("#334452"), 0.22, 0.14)
-	_mat_win_lit_cool.emission_enabled = true
-	_mat_win_lit_cool.emission = Color("#C2E4FF")
-	_mat_win_lit_cool.emission_energy_multiplier = 0.0
 	_mat_safety_yellow = _make_simple_mat(Color("#D6A02E"), 0.64, 0.06)
-	_mat_bus_body = _make_simple_mat(Color("#2D86A0"), 0.32, 0.18)
-	_mat_taxi_body = _make_simple_mat(Color("#DFB036"), 0.30, 0.18)
 	_mat_awning_mats.clear()
 	for aw_col in [
 		Color("#B4705F"), Color("#C69A5C"), Color("#7F9AA6"),
@@ -680,11 +701,6 @@ func _init_materials() -> void:
 	_unit_sphere_mesh.height = 1.0
 	_unit_sphere_mesh.radial_segments = 20
 	_unit_sphere_mesh.rings = 12
-	_tree_canopy_mesh = SphereMesh.new()
-	_tree_canopy_mesh.radius = 0.5
-	_tree_canopy_mesh.height = 0.92
-	_tree_canopy_mesh.radial_segments = 7
-	_tree_canopy_mesh.rings = 4
 
 	# 接触暗影（墙根 3.2u / 树下 2.6u 柔和渐隐）
 	_ao_mat = _make_contact_ao_material(2.8, 0.58)
@@ -705,6 +721,7 @@ func _init_materials() -> void:
 	_bm_glass.emission_energy_multiplier = 0.0
 	# 夜景亮窗（白昼与玻璃同色，入夜按实例暖色自发光）
 	var lit_sh: Shader = Shader.new()
+	_lit_shader = lit_sh
 	lit_sh.code = """
 shader_type spatial;
 uniform float u_glow = 0.0;
@@ -1043,137 +1060,6 @@ func _make_curtain_wall_textures(frame_col: Color, band_col: Color, glass_col: C
 	]
 
 
-func _make_facade_textures(wall_col: Color, band_col: Color, win_dark: Color, glow_warm: Color, glow_cool: Color, cols: int, rows: int, seed_v: int, glass_rough: float = 0.14, wall_rough: float = 0.82, lit_prob: float = 0.36) -> Array:
-	# 512x512 原生 C++ fill_rect 超清建筑石材/赤陶立面 PBR 贴图（石块分缝 + 天光反射窗玻 + 深窗套与石窗台 + 百叶帘 + 室内层次灯效，耗时 < 5ms）
-	var w: int = 512
-	var h: int = 512
-	var img_a: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var img_e: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var img_r: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
-	var img_h: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
-	img_a.fill(wall_col)
-	img_e.fill(Color(0.0, 0.0, 0.0, 1.0))
-	var wall_rc: Color = Color(wall_rough, wall_rough, wall_rough, 1.0)
-	var glass_rc: Color = Color(glass_rough, glass_rough, glass_rough, 1.0)
-	var metal_rc: Color = Color(0.34, 0.34, 0.34, 1.0)
-	img_r.fill(wall_rc)
-	img_h.fill(Color(0.56, 0.56, 0.56, 1.0))
-
-	var cell_w: int = w / cols
-	var cell_h: int = h / rows
-	var sill_col: Color = band_col.lightened(0.16)
-	var frame_col: Color = wall_col.lightened(0.10)
-	var shadow_col: Color = wall_col.darkened(0.28)
-	var reveal_col: Color = win_dark.darkened(0.38)
-	var mullion_col: Color = band_col.darkened(0.18)
-	var sky_refl_hi: Color = win_dark.lerp(Color("#9EC4DC"), 0.34)
-	var seam_col: Color = wall_col.darkened(0.09)
-	var r: RandomNumberGenerator = RandomNumberGenerator.new()
-	r.seed = seed_v
-
-	# 1. 干挂石材/面砖水平与交错竖缝 + 微粒纹理
-	for sy in range(0, h, 16):
-		img_a.fill_rect(Rect2i(0, sy, w, 1), seam_col)
-		img_h.fill_rect(Rect2i(0, sy, w, 1), Color(0.42, 0.42, 0.42, 1.0))
-		var x_sh: int = 16 if ((sy >> 4) & 1) == 1 else 0
-		for sx in range(x_sh, w, 32):
-			img_a.fill_rect(Rect2i(sx, sy, 1, 16), seam_col)
-			img_h.fill_rect(Rect2i(sx, sy, 1, 16), Color(0.45, 0.45, 0.45, 1.0))
-	for _gi in range(600):
-		var gx: int = r.randi_range(0, w - 3)
-		var gy: int = r.randi_range(0, h - 3)
-		var gc: Color = wall_col.lightened(0.035) if r.randf() < 0.5 else wall_col.darkened(0.04)
-		img_a.fill_rect(Rect2i(gx, gy, 3, 2), gc)
-
-	# 2. 层间石材挑檐带 + 精修双扇反光玻璃窗
-	for ry in range(rows):
-		var y0: int = ry * cell_h
-		var y1: int = h if ry == rows - 1 else (y0 + cell_h)
-		img_a.fill_rect(Rect2i(0, y0, w, 2), sill_col)
-		img_a.fill_rect(Rect2i(0, mini(h - 1, y0 + 2), w, 2), band_col)
-		img_a.fill_rect(Rect2i(0, mini(h - 1, y0 + 4), w, 2), shadow_col)
-		img_r.fill_rect(Rect2i(0, y0, w, 4), metal_rc)
-		img_h.fill_rect(Rect2i(0, y0, w, 3), Color(0.90, 0.90, 0.90, 1.0))
-		img_h.fill_rect(Rect2i(0, mini(h - 1, y0 + 3), w, 2), Color(0.32, 0.32, 0.32, 1.0))
-
-		for cx in range(cols):
-			var x0: int = cx * cell_w
-			var x1: int = w if cx == cols - 1 else (x0 + cell_w)
-			var lit: bool = r.randf() < lit_prob
-			var blinds: bool = r.randf() < 0.42
-			var blind_frac: float = r.randf_range(0.28, 0.54)
-			var lit_c: Color = glow_warm if r.randf() < 0.82 else glow_cool
-			var lit_scale: float = r.randf_range(0.52, 1.0)
-			var tint: float = r.randf_range(0.90, 1.10)
-
-			var wx0: int = x0 + maxi(6, (x1 - x0) / 8)
-			var wx1: int = maxi(wx0 + 10, x1 - maxi(6, (x1 - x0) / 8))
-			var wy0: int = y0 + maxi(9, (y1 - y0) / 6)
-			var wy1: int = maxi(wy0 + 10, y1 - maxi(6, (y1 - y0) / 7))
-			var ww: int = wx1 - wx0
-			var wh: int = wy1 - wy0
-
-			# 外凸浅色石材窗套 + 深影内凹 + 突出窗台板
-			img_a.fill_rect(Rect2i(maxi(0, wx0 - 3), maxi(0, wy0 - 3), mini(w - maxi(0, wx0 - 3), ww + 6), 2), shadow_col)
-			img_a.fill_rect(Rect2i(maxi(0, wx0 - 2), maxi(0, wy0 - 1), mini(w - maxi(0, wx0 - 2), ww + 4), 2), reveal_col)
-			img_a.fill_rect(Rect2i(maxi(0, wx0 - 3), wy0, 2, wh), frame_col)
-			img_a.fill_rect(Rect2i(maxi(0, wx0 - 1), wy0, 1, wh), reveal_col)
-			img_a.fill_rect(Rect2i(mini(w - 2, wx1), wy0, 2, wh), frame_col)
-			img_a.fill_rect(Rect2i(maxi(0, wx0 - 3), mini(h - 3, wy1), mini(w - maxi(0, wx0 - 3), ww + 6), 3), sill_col)
-			img_a.fill_rect(Rect2i(maxi(0, wx0 - 3), mini(h - 2, wy1 + 3), mini(w - maxi(0, wx0 - 3), ww + 6), 2), shadow_col)
-			img_h.fill_rect(Rect2i(maxi(0, wx0 - 3), mini(h - 3, wy1), mini(w - maxi(0, wx0 - 3), ww + 6), 3), Color(0.94, 0.94, 0.94, 1.0))
-			img_h.fill_rect(Rect2i(wx0, wy0, ww, wh), Color(0.14, 0.14, 0.14, 1.0))
-			img_r.fill_rect(Rect2i(wx0, wy0, ww, wh), glass_rc)
-
-			# 日景 3 阶天空倒影玻璃 + 顶部檐影（彻底消除日景平涂棕块感）
-			var bh3: int = maxi(2, wh / 3)
-			for bi in range(3):
-				var by_g: int = wy0 + bi * bh3
-				var bh_g: int = (wy1 - by_g) if bi == 2 else bh3
-				var gc: Color = win_dark.lerp(sky_refl_hi, 0.72 - float(bi) * 0.28)
-				gc = Color(clampf(gc.r * tint, 0.0, 1.0), clampf(gc.g * tint, 0.0, 1.0), clampf(gc.b * tint, 0.0, 1.0), 1.0)
-				img_a.fill_rect(Rect2i(wx0, by_g, ww, bh_g), gc)
-			img_a.fill_rect(Rect2i(wx0, wy0, ww, 3), reveal_col)
-			# 斜向轻盈反光高光条
-			img_a.fill_rect(Rect2i(wx0 + 2, wy0 + 3, maxi(2, ww / 3), 2), sky_refl_hi.lightened(0.12))
-
-			if blinds:
-				var bh_bl: int = int(float(wh) * blind_frac)
-				for sly in range(wy0 + 3, mini(wy1, wy0 + bh_bl), 3):
-					img_a.fill_rect(Rect2i(wx0, sly, ww, 2), win_dark.lerp(frame_col, 0.34))
-
-			if lit:
-				var e_col: Color = Color(lit_c.r * lit_scale * 0.94, lit_c.g * lit_scale * 0.94, lit_c.b * lit_scale * 0.94, 1.0)
-				var e_top: Color = Color(minf(1.0, lit_c.r * lit_scale * 1.12), minf(1.0, lit_c.g * lit_scale * 1.12), minf(1.0, lit_c.b * lit_scale * 1.12), 1.0)
-				img_e.fill_rect(Rect2i(wx0, wy0, ww, wh), e_col)
-				img_e.fill_rect(Rect2i(wx0 + 2, wy0 + 3, maxi(2, ww - 4), maxi(2, wh / 5)), e_top)
-				if blinds:
-					var bh_bl2: int = int(float(wh) * blind_frac)
-					img_e.fill_rect(Rect2i(wx0, wy0, ww, bh_bl2), Color(e_col.r * 0.24, e_col.g * 0.24, e_col.b * 0.24, 1.0))
-
-			# 中央金属竖梃 + 上亮子横框
-			var mid_x: int = wx0 + ww / 2
-			var tr_y: int = wy0 + wh / 3
-			if ww >= 18:
-				img_a.fill_rect(Rect2i(mid_x - 1, wy0, 2, wh), mullion_col)
-				img_r.fill_rect(Rect2i(mid_x - 1, wy0, 2, wh), metal_rc)
-				img_h.fill_rect(Rect2i(mid_x - 1, wy0, 2, wh), Color(0.58, 0.58, 0.58, 1.0))
-				img_e.fill_rect(Rect2i(mid_x - 1, wy0, 2, wh), Color(0.0, 0.0, 0.0, 1.0))
-			if wh >= 20:
-				img_a.fill_rect(Rect2i(wx0, tr_y, ww, 2), mullion_col)
-				img_r.fill_rect(Rect2i(wx0, tr_y, ww, 2), metal_rc)
-				img_h.fill_rect(Rect2i(wx0, tr_y, ww, 2), Color(0.58, 0.58, 0.58, 1.0))
-				img_e.fill_rect(Rect2i(wx0, tr_y, ww, 2), Color(0.0, 0.0, 0.0, 1.0))
-
-	img_h.bump_map_to_normal_map(2.4)
-	return [
-		_create_hd_texture(img_a, true),
-		_create_hd_texture(img_e, true),
-		_create_hd_texture(img_h, true),
-		_create_hd_texture(img_r, true),
-	]
-
-
 func _make_mall_screen_material() -> StandardMaterial3D:
 	# 512x256 极速原生 C++ fill_rect 高清数码大屏（彻底移除乱码假字，呈现精致深宝蓝科创天际线柱图 + 几何芯片徽章 + 金蓝双边框）
 	var w: int = 512
@@ -1310,6 +1196,7 @@ void fragment() {
 func _make_ferris_chaser_material() -> ShaderMaterial:
 	# 克制雅致的摩天轮细金属圈（白昼银灰钢架，入夜柔和点状微光，绝不冲成刺眼白环）
 	var sh: Shader = Shader.new()
+	_ferris_shader = sh
 	sh.code = """
 shader_type spatial;
 render_mode unshaded;
@@ -1364,8 +1251,11 @@ func _setup_environment_and_camera() -> void:
 	var we: WorldEnvironment = WorldEnvironment.new()
 	_env = Environment.new()
 	var sky: Sky = Sky.new()
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
 	# 参考千人小镇 createSky + seaAt：自定义程序化天空（深曜石夜空星河 + 方向性金橘夕阳薄雾 + 环形山明月双晕 + 悬岛下方立体云海）
 	var sky_sh: Shader = Shader.new()
+	_sky_shader = sky_sh
 	sky_sh.code = """
 shader_type sky;
 uniform float u_night : hint_range(0.0, 1.0) = 0.0;
@@ -1441,33 +1331,35 @@ void sky() {
 		col = mix(col, vec3(0.95, 0.96, 0.90) * crater * 1.25, moon_disc * moon_vis);
 	}
 
-	// 悬岛下方体积云海（日景厚实云顶、入夜转为月光暗蓝薄云）
+	// 悬岛下方体积云海（日景厚实云顶、入夜转为月光暗蓝薄云；反射 Cubemap 跳过 8 步云海步进以省 GPU）
 	float sea_vis = clamp(1.0 - 0.72 * smoothstep(0.45, 0.85, u_night), 0.0, 1.0);
 	if (d.y < -0.025 && sea_vis > 0.01) {
 		// 云层之下的深空渐变（越往下越深的蓝灰，岛体悬浮感更强）
 		vec3 abyss = mix(vec3(0.50, 0.60, 0.70), vec3(0.06, 0.08, 0.13), u_night);
 		col = mix(col, abyss, smoothstep(-0.05, -0.55, d.y) * 0.75);
-		float t_near = (-32.0 - 155.0) / d.y;
-		float t_far = (-150.0 - 155.0) / d.y;
-		float dt = (t_far - t_near) / 8.0;
-		float acc_a = 0.0;
-		vec3 acc_c = vec3(0.0);
-		vec3 cl_sh = mix(mix(vec3(0.46, 0.56, 0.68), vec3(0.28, 0.24, 0.34), u_dusk), vec3(0.03, 0.045, 0.08), smoothstep(0.5, 0.9, u_night));
-		vec3 cl_lt = mix(mix(vec3(0.98, 0.99, 1.0), vec3(1.38, 0.70, 0.36), u_dusk), vec3(0.16, 0.20, 0.30), smoothstep(0.5, 0.9, u_night));
-		for (int i = 0; i < 8; i++) {
-			float tt = t_near + (float(i) + 0.5) * dt;
-			vec3 wp = vec3(0.0, 155.0, 0.0) + d * tt;
-			float dens = cloud_density(wp, TIME);
-			if (dens > 0.01) {
-				float lit = clamp(0.55 + (dens - cloud_density(wp + sun_d * 28.0, TIME)) * 0.85, 0.15, 1.0);
-				vec3 c_step = mix(cl_sh, cl_lt, lit);
-				float a_step = dens * 0.46 * (1.0 - acc_a);
-				acc_c += c_step * a_step;
-				acc_a += a_step;
+		if (!AT_CUBEMAP_PASS) {
+			float t_near = (-32.0 - 155.0) / d.y;
+			float t_far = (-150.0 - 155.0) / d.y;
+			float dt = (t_far - t_near) / 8.0;
+			float acc_a = 0.0;
+			vec3 acc_c = vec3(0.0);
+			vec3 cl_sh = mix(mix(vec3(0.46, 0.56, 0.68), vec3(0.28, 0.24, 0.34), u_dusk), vec3(0.03, 0.045, 0.08), smoothstep(0.5, 0.9, u_night));
+			vec3 cl_lt = mix(mix(vec3(0.98, 0.99, 1.0), vec3(1.38, 0.70, 0.36), u_dusk), vec3(0.16, 0.20, 0.30), smoothstep(0.5, 0.9, u_night));
+			for (int i = 0; i < 8; i++) {
+				float tt = t_near + (float(i) + 0.5) * dt;
+				vec3 wp = vec3(0.0, 155.0, 0.0) + d * tt;
+				float dens = cloud_density(wp, TIME);
+				if (dens > 0.01) {
+					float lit = clamp(0.55 + (dens - cloud_density(wp + sun_d * 28.0, TIME)) * 0.85, 0.15, 1.0);
+					vec3 c_step = mix(cl_sh, cl_lt, lit);
+					float a_step = dens * 0.46 * (1.0 - acc_a);
+					acc_c += c_step * a_step;
+					acc_a += a_step;
+				}
 			}
+			float dist_fade = smoothstep(-0.025, -0.14, d.y);
+			col = mix(col, mix(col, acc_c / max(acc_a, 0.001), acc_a), dist_fade * sea_vis);
 		}
-		float dist_fade = smoothstep(-0.025, -0.14, d.y);
-		col = mix(col, mix(col, acc_c / max(acc_a, 0.001), acc_a), dist_fade * sea_vis);
 	}
 
 	COLOR = col;
@@ -1580,15 +1472,12 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 		_mat_factory_wall.emission_energy_multiplier = win_e * 0.78
 	if _mat_win_lit_warm != null:
 		_mat_win_lit_warm.emission_energy_multiplier = 1.08 * night_glow
-	if _mat_win_lit_cool != null:
-		_mat_win_lit_cool.emission_energy_multiplier = 0.96 * night_glow
 	if _bm_lit != null:
 		_bm_lit.set_shader_parameter("u_glow", night_glow)
 	if _bm_glass != null:
 		_bm_glass.emission_energy_multiplier = 0.55 * night_glow
 	if _mat_poster != null:
 		_mat_poster.emission_energy_multiplier = 0.32 * night_glow
-	_mat_led_cyan.emission_energy_multiplier = 0.82 * night_glow
 	_mat_led_gold.emission_energy_multiplier = 0.94 * night_glow
 	_mat_hq_gold.emission_energy_multiplier = 0.42 * night_glow
 	if _mat_skylight_glass != null:
@@ -1688,6 +1577,7 @@ func _build_static_island_and_canal() -> void:
 	water_mi.mesh = water_mesh
 	water_mi.position = Vector3(0.0, -0.88, 0.0)
 	var sh: Shader = Shader.new()
+	_water_shader = sh
 	sh.code = """
 shader_type spatial;
 render_mode specular_schlick_ggx;
@@ -1761,6 +1651,7 @@ void fragment() {
 
 	# 24 段抛物线悬岛双端飞瀑 + 水雾幕帘（克制通透蓝白水丝）
 	var wf_sh: Shader = Shader.new()
+	_waterfall_shader = wf_sh
 	wf_sh.code = """
 shader_type spatial;
 render_mode cull_disabled, blend_mix, depth_draw_never;
@@ -2203,9 +2094,12 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 
 	_ferris_rotor = null
 	_ferris_cabins.clear()
+	var is_headless: bool = DisplayServer.get_name() == "headless"
 	for ch in _buildings_root.get_children():
 		_buildings_root.remove_child(ch)
-		ch.queue_free()
+		if is_headless:
+			_detach_meshes_recursive(ch)
+		ch.free()
 	_landmark_boxes.clear()
 	_map_label_anchors.clear()
 
@@ -2391,8 +2285,7 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 		var mall_roof_y: float = mall_base + mall_h
 		_add_parapet_roof(root_n, mall_w, mall_d, mall_roof_y, Vector2.ZERO, _mat_mall_roof, _mat_roof_slate, "skylight")
 		top_h = mall_roof_y + 4.8
-		if not dimmed:
-			_add_roof_sign(root_n, sign_name, Vector3(0.0, top_h + 2.6, 0.0), is_owned, not rival_name.is_empty())
+		_add_roof_sign(root_n, sign_name, Vector3(0.0, top_h + 2.6, 0.0), is_owned, not rival_name.is_empty())
 		_scatter_lot_trees(root_n, [Vector3(21.0, 0.72, 24.0), Vector3(-21.0, 0.72, 24.0), Vector3(21.0, 0.72, -24.0)])
 
 	elif modern_tower and early_era:
@@ -2418,8 +2311,7 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 		var e_crown: Material = _mat_hq_gold if is_owned else (_mat_rival_red if not rival_name.is_empty() else _mat_roof_warm)
 		_add_parapet_roof(root_n, e_w, e_d, e_roof, Vector2(0.0, -1.0), e_crown, _mat_concrete, "service")
 		top_h = e_roof + 4.0
-		if not dimmed:
-			_add_roof_sign(root_n, sign_name, Vector3(0.0, top_h + 2.4, -1.0), is_owned, not rival_name.is_empty())
+		_add_roof_sign(root_n, sign_name, Vector3(0.0, top_h + 2.4, -1.0), is_owned, not rival_name.is_empty())
 		_scatter_lot_trees(root_n, [Vector3(-20.0, 0.72, 23.0), Vector3(20.0, 0.72, 23.0), Vector3(20.0, 0.72, -23.0)])
 
 	elif is_golden_twin and glass_era:
@@ -2478,8 +2370,7 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 			_cyl(root_n, 0.32, 8.5, Vector3(-6.2, roof_yg + 5.2, -8.2), _mat_hq_gold, false)
 			_tbs(root_n, Vector3(0.56, 0.56, 0.56), Vector3(-6.2, roof_yg + 9.8, -8.2), _mat_beacon_red, false)
 		top_h = roof_yg + (7.5 if is_hq else 3.8)
-		if not dimmed:
-			_add_roof_sign(root_n, sign_name, Vector3(0.0, roof_yg + (11.2 if is_hq else 5.8), -1.5), is_owned, not rival_name.is_empty())
+		_add_roof_sign(root_n, sign_name, Vector3(0.0, roof_yg + (11.2 if is_hq else 5.8), -1.5), is_owned, not rival_name.is_empty())
 		_scatter_lot_trees(root_n, [Vector3(-20.0, 0.72, 23.0), Vector3(20.0, 0.72, 23.0), Vector3(-20.0, 0.72, -23.0), Vector3(20.0, 0.72, -23.0)])
 
 	elif (zt == "rd_office" or role == "lab") and glass_era:
@@ -2535,8 +2426,7 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 			_tbs(root_n, Vector3(0.48, 0.32, t1_d + 0.4), Vector3(t1_ctr.x + 9.6, roof1_y + 3.8, t1_ctr.z), crown_glow, false)
 			_tbs(root_n, Vector3(0.48, 0.32, t1_d + 0.4), Vector3(t1_ctr.x - 9.6, roof1_y + 3.8, t1_ctr.z), crown_glow, false)
 			top_h = roof1_y + 5.2
-			if not dimmed:
-				_add_roof_sign(root_n, sign_name, Vector3(t1_ctr.x, roof1_y + 6.4, t1_ctr.z), is_owned, not rival_name.is_empty())
+			_add_roof_sign(root_n, sign_name, Vector3(t1_ctr.x, roof1_y + 6.4, t1_ctr.z), is_owned, not rival_name.is_empty())
 		else:
 			# 学院路创新中心：错落双子深蓝玻璃双塔 + 空中连廊 + 金属天穹塔尖（无重复绿色医院翼楼）
 			var sh1_h: float = clampf(h_main * 0.90, 52.0, 78.0)
@@ -2564,8 +2454,7 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 			_tbs(root_n, Vector3(9.8, 0.42, 5.6), Vector3(1.5, br2_y - 1.7, 1.5), _mat_metal_bright, true)
 			_tbs(root_n, Vector3(9.8, 0.42, 5.6), Vector3(1.5, br2_y + 1.7, 1.5), _mat_metal_bright, true)
 			top_h = sh1_roof + 14.5
-			if not dimmed:
-				_add_roof_sign(root_n, sign_name, Vector3(sh1_ctr.x, sh1_roof + 12.0, sh1_ctr.z), is_owned, not rival_name.is_empty())
+			_add_roof_sign(root_n, sign_name, Vector3(sh1_ctr.x, sh1_roof + 12.0, sh1_ctr.z), is_owned, not rival_name.is_empty())
 
 		_scatter_lot_trees(root_n, [Vector3(19.5, 0.72, -21.0), Vector3(-19.5, 0.72, 21.0), Vector3(19.5, 0.72, 21.0)])
 
@@ -2588,8 +2477,7 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 		_tbs(root_n, Vector3(8.4, m12_h - 2.0, 29.8), m12_ctr, _mat_skylight_glass, false)
 		_add_parapet_roof(root_n, 26.0, 29.0, 0.72 + p12_h + m12_h, Vector2(0.0, -1.5), _mat_trim_bronze, _mat_roof_slate, "garden")
 		top_h = 0.72 + p12_h + m12_h + 4.2
-		if not dimmed:
-			_add_roof_sign(root_n, sign_name, Vector3(0.0, top_h + 2.4, -1.5), is_owned, not rival_name.is_empty())
+		_add_roof_sign(root_n, sign_name, Vector3(0.0, top_h + 2.4, -1.5), is_owned, not rival_name.is_empty())
 		_scatter_lot_trees(root_n, [Vector3(-20.0, 0.72, 23.0), Vector3(20.0, 0.72, 23.0), Vector3(20.0, 0.72, -23.0)])
 
 	elif lid == 6:
@@ -2610,8 +2498,7 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 		_add_parapet_roof(root_n, hall_w, hall_d, h_roof_y, Vector2.ZERO, _mat_civic_roof_sage, _mat_civic_roof_sage, "service")
 		_scatter_lot_trees(root_n, [Vector3(-21.0, 0.72, -23.0), Vector3(21.0, 0.72, -23.0), Vector3(-21.0, 0.72, 23.0), Vector3(21.0, 0.72, 23.0)])
 		top_h = h_roof_y + 4.2
-		if not dimmed:
-			_add_roof_sign(root_n, sign_name, Vector3(0.0, top_h + 2.5, 0.0), is_owned, not rival_name.is_empty())
+		_add_roof_sign(root_n, sign_name, Vector3(0.0, top_h + 2.5, 0.0), is_owned, not rival_name.is_empty())
 
 	elif lid == 7 or lid == 11:
 		# ======================================================================
@@ -2631,8 +2518,7 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 			_add_facade_windows(root_n, 26.0, m7_h, 28.0, m7_ctr, lid * 19 + 5, {"fins_x": 6, "fins_z": 6, "style": "warm"})
 			_add_parapet_roof(root_n, 26.0, 28.0, 0.72 + p7_h + m7_h, Vector2(0.0, -2.0), _mat_roof_warm, _mat_concrete, "garden")
 			top_h = 0.72 + p7_h + m7_h + 4.4
-			if not dimmed:
-				_add_roof_sign(root_n, sign_name, Vector3(0.0, top_h + 2.6, -2.0), is_owned, not rival_name.is_empty())
+			_add_roof_sign(root_n, sign_name, Vector3(0.0, top_h + 2.6, -2.0), is_owned, not rival_name.is_empty())
 		else:
 			# 凌云商业广场：双翼错落精品商业庭院（带中间石材咖啡广场与暖色串灯）
 			_tbs(root_n, Vector3(LOT_W - 6.0, 0.22, LOT_D - 6.0), Vector3(0.0, 0.84, 0.0), _mat_trim_light, false)
@@ -2652,8 +2538,7 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 				_tbs(root_n, Vector3(4.8, 0.35, 4.8), Vector3(0.5, 3.15, kz_b), _mat_awning_mats[int(absf(kz_b)) % _mat_awning_mats.size()], true)
 				_sph(root_n, 0.28, Vector3(0.5, 3.85, kz_b + 2.4), _mat_string_bulb)
 			top_h = 0.72 + 26.0 + 4.0
-			if not dimmed:
-				_add_roof_sign(root_n, sign_name, Vector3(-11.5, top_h + 2.5, -6.0), is_owned, not rival_name.is_empty())
+			_add_roof_sign(root_n, sign_name, Vector3(-11.5, top_h + 2.5, -6.0), is_owned, not rival_name.is_empty())
 		_scatter_lot_trees(root_n, [Vector3(-20.0, 0.72, 23.0), Vector3(20.0, 0.72, -23.0), Vector3(0.0, 0.72, 22.0)])
 
 	elif zt == "factory" or role == "factory":
@@ -2695,8 +2580,7 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 		_cyl(root_n, 1.88, 1.4, Vector3(17.8, 16.5, 9.6), _mat_rival_red, false)
 		_tbs(root_n, Vector3(0.62, 0.62, 0.62), Vector3(17.8, 22.1, 9.6), _mat_beacon_red, false)
 		_scatter_lot_trees(root_n, [Vector3(-21.0, 0.72, 22.0), Vector3(21.0, 0.72, 23.0)])
-		if not dimmed:
-			_add_roof_sign(root_n, sign_name, Vector3(-5.0, 21.0, 10.0), is_owned, not rival_name.is_empty())
+		_add_roof_sign(root_n, sign_name, Vector3(-5.0, 21.0, 10.0), is_owned, not rival_name.is_empty())
 		top_h = 22.5
 
 	elif lid == 5 or lid == 8:
@@ -2733,8 +2617,7 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 		_add_parapet_roof(root_n, 14.5, 18.0, 1.7 + e_h, Vector2(12.5, -9.0), _mat_roof_warm, _mat_concrete, "none")
 		_scatter_lot_trees(root_n, [Vector3(9.5, 0.72, 6.0), Vector3(14.5, 0.72, 14.0), Vector3(4.0, 0.72, 16.0)])
 		top_h = 1.7 + n_h + 3.8
-		if not dimmed:
-			_add_roof_sign(root_n, sign_name, Vector3(-6.5, top_h + 2.4, -14.5), is_owned, not rival_name.is_empty())
+		_add_roof_sign(root_n, sign_name, Vector3(-6.5, top_h + 2.4, -14.5), is_owned, not rival_name.is_empty())
 
 	else:
 		# ======================================================================
@@ -2764,8 +2647,7 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 		var crown_c3: Material = _mat_hq_gold if is_owned else (_mat_rival_red if not rival_name.is_empty() else _mat_trim_light)
 		_add_parapet_roof(root_n, 20.0, 22.0, roof_y3, Vector2(0.0, -1.5), crown_c3, _mat_roof_slate, "service")
 		top_h = roof_y3 + 4.4
-		if not dimmed:
-			_add_roof_sign(root_n, sign_name, Vector3(0.0, top_h + 2.4, -1.5), is_owned, not rival_name.is_empty())
+		_add_roof_sign(root_n, sign_name, Vector3(0.0, top_h + 2.4, -1.5), is_owned, not rival_name.is_empty())
 		_scatter_lot_trees(root_n, [Vector3(-20.0, 0.72, 23.0), Vector3(20.0, 0.72, 23.0), Vector3(-20.0, 0.72, -23.0)])
 
 	if dimmed:
@@ -2776,7 +2658,11 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 func _apply_ghost_clay_to_subtree(node: Node) -> void:
 	for ch in node.get_children():
 		if ch is MeshInstance3D:
-			(ch as MeshInstance3D).material_override = _mat_ghost_clay
+			var mi: MeshInstance3D = ch as MeshInstance3D
+			if mi.has_meta("ghost_hide") and bool(mi.get_meta("ghost_hide")):
+				mi.visible = false
+			else:
+				mi.material_override = _mat_ghost_clay
 		_apply_ghost_clay_to_subtree(ch)
 
 
@@ -3030,9 +2916,8 @@ func _build_vacant_reserve_lot(center: Vector3, lot_name: String, lot_i: int, di
 	])
 
 	var sign_y: float = 13.5 if is_land_only else 7.6
-	if not dimmed:
-		_add_roof_sign(root_n, lot_name, Vector3(0.0, sign_y, 0.0), is_land_only, false, true)
-	else:
+	_add_roof_sign(root_n, lot_name, Vector3(0.0, sign_y, 0.0), is_land_only, false, true)
+	if dimmed:
 		_apply_ghost_clay_to_subtree(root_n)
 	return 16.0 if is_land_only else 9.0
 
@@ -3631,31 +3516,6 @@ func _add_vertical_fins(parent: Node3D, w: float, h: float, d: float, ctr: Vecto
 		_tbs(parent, Vector3(proj, h, fin_w), Vector3(ctr.x - w * 0.5 - proj * 0.45, ctr.y, uz), mat, false)
 
 
-func _add_mall_diagrid_lights(parent: Node3D, w: float, h: float, d: float, base_y: float) -> void:
-	# 复刻参考图「星河商场」克制精致角部香槟金 V 纹饰条（仅点缀四角，不铺满整墙杂乱白网）
-	var seg_h: float = h * 0.46
-	var diag_len: float = sqrt(seg_h * seg_h + 5.2 * 5.2)
-	var tilt: float = atan2(5.2, seg_h)
-	var cy_lo: float = base_y + h * 0.27
-	var cy_hi: float = base_y + h * 0.73
-	for s_z in [-1.0, 1.0]:
-		var fz: float = s_z * (d * 0.5 + 0.22)
-		for side_x in [-1.0, 1.0]:
-			var ux: float = side_x * (w * 0.38)
-			var m_lo: MeshInstance3D = _add_trim_box(parent, Vector3(0.20, diag_len, 0.18), Vector3(ux, cy_lo, fz), _mat_led_gold, false)
-			m_lo.rotation.z = side_x * tilt
-			var m_hi: MeshInstance3D = _add_trim_box(parent, Vector3(0.20, diag_len, 0.18), Vector3(ux, cy_hi, fz), _mat_led_gold, false)
-			m_hi.rotation.z = -side_x * tilt
-	for s_x in [-1.0, 1.0]:
-		var fx: float = s_x * (w * 0.5 + 0.22)
-		for side_z in [-1.0, 1.0]:
-			var uz: float = side_z * (d * 0.39)
-			var m3: MeshInstance3D = _add_trim_box(parent, Vector3(0.18, diag_len, 0.20), Vector3(fx, cy_lo, uz), _mat_led_gold, false)
-			m3.rotation.x = -side_z * tilt
-			var m4: MeshInstance3D = _add_trim_box(parent, Vector3(0.18, diag_len, 0.20), Vector3(fx, cy_hi, uz), _mat_led_gold, false)
-			m4.rotation.x = side_z * tilt
-
-
 func _add_tower_lattice_wrap(parent: Node3D, w: float, h: float, d: float, ctr: Vector3, lat_mat: ShaderMaterial, offset_out: float = 0.40) -> void:
 	# 四面超密织网金肋 / 冰蓝幕墙光幕贴片（略外挑于 3D 肋条外缘，夜间赋予整座塔楼丝滑细腻的建筑洗墙格栅光感）
 	var q_fb: QuadMesh = QuadMesh.new()
@@ -3667,6 +3527,7 @@ func _add_tower_lattice_wrap(parent: Node3D, w: float, h: float, d: float, ctr: 
 		if sz < 0.0:
 			mi.rotation.y = PI
 		mi.material_override = lat_mat
+		mi.set_meta("ghost_hide", true)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(mi)
 	var q_lr: QuadMesh = QuadMesh.new()
@@ -3677,6 +3538,7 @@ func _add_tower_lattice_wrap(parent: Node3D, w: float, h: float, d: float, ctr: 
 		mi2.position = Vector3(ctr.x + sx * (w * 0.5 + offset_out), ctr.y, ctr.z)
 		mi2.rotation.y = (PI * 0.5) if sx > 0.0 else (-PI * 0.5)
 		mi2.material_override = lat_mat
+		mi2.set_meta("ghost_hide", true)
 		mi2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(mi2)
 
@@ -3753,6 +3615,7 @@ func _add_shopfront_podium(parent: Node3D, w: float, d: float, base_y: float, se
 		sp_mi.position = Vector3(fx + sx * 3.4, base_y + 0.08, 0.0)
 		sp_mi.rotation.x = -PI * 0.5
 		sp_mi.material_override = _mat_lamp_pool
+		sp_mi.set_meta("ghost_hide", true)
 		sp_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(sp_mi)
 
@@ -3963,7 +3826,7 @@ func _make_poster_material() -> StandardMaterial3D:
 	_mat_poster.emission_enabled = true
 	_mat_poster.emission_texture = tex
 	_mat_poster.emission = Color.WHITE
-	_mat_poster.emission_energy_multiplier = 0.0
+	_mat_poster.emission_energy_multiplier = 0.32 * smoothstep(0.24, 0.80, maxf(0.0, _last_night_val))
 	_mat_poster.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return _mat_poster
 

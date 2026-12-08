@@ -128,87 +128,19 @@ func _pulse_is_alive(b: Button) -> bool:
 	return b.scale.x > 1.01
 
 
-func _probe_static_layer_redraw(city_v: Control, layer: Control, msg: String) -> void:
-	# 平移相机不应触发静态层重绘。
-	# 用「重绘请求计数」而不是 static_draw_count：headless 下 queue_redraw() 不会再触发
-	# _draw()（渲染器是空实现），只看绘制计数根本分不出「没请求重绘」和「请求了但没画」，
-	# 那样这条断言对「永远重绘」的退化完全失明。
-	if layer == null:
-		_assert(false, msg)
-		return
-	# 先结算一次：开局后视图尺寸 / 年月可能刚刚变过，缓存键本来就会失效一次。
-	# 结算后再取基准，断言测的才是「平移相机本身有没有额外请求重绘」。
-	layer.call("request_redraw_if_key_changed")
-	var before_g: int = int(layer.get("static_redraw_requests"))
-	var saved_offset: Vector2 = city_v.get("cam_offset")
-	city_v.set("cam_offset", Vector2(120, 60))
-	city_v.call("_sync_layer_transforms")
-	layer.call("request_redraw_if_key_changed")
-	_assert(int(layer.get("static_redraw_requests")) == before_g, msg)
-	city_v.set("cam_offset", saved_offset)
-	city_v.call("_sync_layer_transforms")
-
-
-func _check_static_layer_cull(city_v: Control, data: DataLoader) -> Array:
-	# 静态层剔除矩形的结构校验（Task 4 修复第 1 轮 Critical）。
-	#
-	# Godot 用 CanvasItem 的「有效矩形」做视口剔除：矩形不与视口相交 → 整层不渲染。
-	# 静态层曾经是 size=(0,0) 的 Control，矩形退化成「图层原点一个点」，
-	# cam_offset 任一分量为负时那个点落到视口外 → 整张静态地图消失（只剩天空 + 动态层）。
-	#
-	# 校验两件事（内容范围由数据独立算出，不依赖图层内部状态）：
-	#   ① 剔除矩形必须覆盖全部绘制内容；
-	#   ② 内容落在视口内时，剔除矩形也必须落在视口内（否则整层被剔除 → 地图消失）。
-	# 返回 [被剔除次数, 覆盖不足次数]。
-	var z: float = float(city_v.get("cam_zoom"))
-	var cols: int = data.city_cols
-	var rows: int = data.city_rows
-	var half_w: float = 58.0 * 0.5 * z
-	var half_h: float = 30.0 * 0.5 * z
-	var content_local: Rect2 = Rect2(-half_w * float(rows), -half_h, half_w * float(cols + rows), half_h * float(cols + rows + 1))
-	var view_rect: Rect2 = city_v.get_viewport_rect()
-	var culled: int = 0
-	var uncovered: int = 0
-	var saved_offset: Vector2 = city_v.get("cam_offset")
-	var offs: Array = [Vector2(640.0, -36.0), Vector2(-36.0, 300.0), Vector2(1515.0, -47.0), Vector2(-2000.0, -2000.0), Vector2(640.0, 300.0), Vector2(-1.0, -1.0), Vector2.ZERO]
-	for off in offs:
-		city_v.set("cam_offset", off)
-		city_v.call("_sync_layer_transforms")
-		var content_global: Rect2 = Rect2((off as Vector2) + content_local.position, content_local.size)
-		var content_visible: bool = content_global.intersects(view_rect)
-		for lyr in [city_v.get("_layer_ground"), city_v.get("_layer_buildings")]:
-			var cr_local: Rect2 = lyr.get("cull_rect")
-			var cr: Rect2 = lyr.call("effective_cull_rect")
-			if not cr_local.encloses(content_local):
-				uncovered += 1
-			if content_visible and not cr.intersects(view_rect):
-				culled += 1
-	city_v.set("cam_offset", saved_offset)
-	city_v.call("_sync_layer_transforms")
-	return [culled, uncovered]
-
-
-func _count_exact_picks(city_v: Control, data: DataLoader, state: GameState) -> Array:
-	# 对每个已竣工地标，用「建筑基座中心」的屏幕坐标断言 _pick_landmark 返回它的 id。
-	# 屏幕坐标由当前相机状态算出（相机平移后自然跟着平移，而命中矩形是相机无关的局部坐标）。
-	var exact: int = 0
+func _count_ghost_hidden_quads(node: Node) -> Array:
+	# 返回 [ghost_hide 总数, 已隐藏数]
 	var total: int = 0
-	for lm_it in data.landmarks:
-		if not EstateSim.is_landmark_open(lm_it, state.year):
-			continue
-		var lm_id: int = int(lm_it["id"])
-		var lc: int = int(lm_it["col"])
-		var lr: int = int(lm_it["row"])
-		var bid: int = int((data.city_grid[lr][lc] as Array)[0])
-		var bdef: Dictionary = data.block_defs.get(str(bid), {})
-		var bw: int = maxi(1, int(bdef.get("width", 1)))
-		var bh: int = maxi(1, int(bdef.get("height", 1)))
-		var iso_p: Vector2 = city_v.call("_grid_to_iso", float(lc) + float(bw - 1) * 0.5, float(lr) + float(bh - 1) * 0.5)
-		var scr_p: Vector2 = city_v.call("_iso_to_screen", iso_p)
+	var hidden: int = 0
+	if node is MeshInstance3D and node.has_meta("ghost_hide") and bool(node.get_meta("ghost_hide")):
 		total += 1
-		if int(city_v.call("_pick_landmark", scr_p)) == lm_id:
-			exact += 1
-	return [exact, total]
+		if not (node as MeshInstance3D).visible:
+			hidden += 1
+	for ch in node.get_children():
+		var sub: Array = _count_ghost_hidden_quads(ch)
+		total += int(sub[0])
+		hidden += int(sub[1])
+	return [total, hidden]
 
 
 func _process(_delta: float) -> bool:
@@ -242,78 +174,34 @@ func _process(_delta: float) -> bool:
 		var bg_dist: float = Vector3(got_bg.r - want_bg.r, got_bg.g - want_bg.g, got_bg.b - want_bg.b).length()
 		_assert(bg_dist <= 0.05, "Guide: 引导卡底色为磨砂炭墨 PC 浮岛材质")
 		var city_v: Control = _main.get("_city_view")
-		_assert(city_v != null and city_v.get("_layer_ground") != null, "RenderLayer: 城市地图有静态地面层子节点")
-		_assert(city_v != null and city_v.get("_layer_buildings") != null, "RenderLayer: 城市地图有静态建筑层子节点")
-		_assert(city_v != null and city_v.get("_layer_agents") != null, "RenderLayer: 城市地图有动态车辆层子节点")
-		_assert(city_v != null and city_v.get("_layer_top") != null, "RenderLayer: 城市地图有动态顶层子节点")
-		var sky_l: Control = city_v.get("_layer_sky")
-		_assert(sky_l != null, "RenderLayer: 城市地图有动态天空层子节点（入树顺序第一）")
-		# 静态地面层重绘语义：缓存键随时代阶段变化而失效
-		var gl: Control = city_v.get("_layer_ground")
-		var key_a: String = String(gl.call("_static_cache_key"))
-		var st_year: GameState = city_v.get("state")
-		var saved_year: int = int(st_year.year)
-		st_year.year = 1995
-		var key_b: String = String(gl.call("_static_cache_key"))
-		st_year.year = saved_year
-		_assert(key_a != key_b, "RenderLayer: 时代阶段变化使静态地面层缓存键失效")
-		# 平移相机：静态层不应重绘（queue_redraw 延迟到帧末落地，故跨一帧再断言）
-		_probe_static_layer_redraw(city_v, gl, "RenderLayer: 平移相机不触发静态地面层重绘")
-		# 静态建筑层缓存键：站点状态变化必须失效（建筑贴图 / 配色随入驻方式与角色变）
-		var bl: Control = city_v.get("_layer_buildings")
-		var key_b0: String = String(bl.call("_static_cache_key"))
+		var svp: SubViewport = city_v.get("_sub_vp") if city_v != null else null
+		var mq: Node3D = city_v.get("_maquette") if city_v != null else null
+		var lbl_ov: Control = city_v.get("_map_labels_overlay") if city_v != null else null
+		_assert(city_v != null and svp != null and mq != null and lbl_ov != null, "3D Map: CityMapView mounts SubViewport, City3DMaquette & 2D labels overlay in headless")
+		_assert(svp != null and svp.positional_shadow_atlas_size == 0, "3D Map: positional_shadow_atlas_size disabled (0) to save VRAM")
+		var b_root: Node3D = mq.get("_buildings_root") if mq != null else null
+		_assert(b_root != null and b_root.get_child_count() == 24, "3D Map: builds all 24 city maquette blocks (got %d)" % (b_root.get_child_count() if b_root != null else -1))
+		var sig_base: String = String(mq.call("_compute_build_signature"))
 		var st_c: GameState = _main.get("state")
-		# 测完必须原样还原：owned_sites 数量会影响后续步骤「点击租入 → 第 2 个据点」的断言
+		var saved_year: int = int(st_c.year)
+		st_c.year = 1995
+		var sig_era: String = String(mq.call("_compute_build_signature"))
+		st_c.year = saved_year
+		_assert(sig_base != sig_era, "3D Map: era progression (1984 -> 1995) invalidates 3D building signature")
 		var saved_sites: Array = st_c.owned_sites.duplicate(true)
 		var saved_month: int = int(st_c.month)
-		st_c.owned_sites.append({"landmark_id": 0, "name": "中华商业楼", "mode": "rent", "role": "store", "level": 1, "staff_capacity": 16, "store_capacity": 90, "monthly_rent": 2000})
-		var key_b1: String = String(bl.call("_static_cache_key"))
-		_assert(key_b0 != key_b1, "RenderLayer: 站点状态变化使静态建筑层缓存键失效")
-		# 昼夜/月份不进入缓存键（月份变化但时代阶段与站点状态不变 → 键不变）
+		st_c.owned_sites.append({"landmark_id": 0, "name": "硅街电子城", "mode": "rent", "role": "store", "level": 1, "staff_capacity": 16, "store_capacity": 90, "monthly_rent": 2000})
+		var sig_site: String = String(mq.call("_compute_build_signature"))
+		_assert(sig_base != sig_site, "3D Map: owned_sites mutation invalidates 3D building signature")
 		st_c.month = 7
-		_assert(String(bl.call("_static_cache_key")) == key_b1, "RenderLayer: 月份变化不使建筑层缓存键失效（昼夜不进键）")
+		_assert(String(mq.call("_compute_build_signature")) == sig_site, "3D Map: month change alone does not trigger unnecessary 3D rebuild")
 		st_c.month = saved_month
 		st_c.owned_sites = saved_sites
-		# 平移相机：静态建筑层同样不应重绘
-		_probe_static_layer_redraw(city_v, bl, "RenderLayer: 平移相机不触发静态建筑层重绘")
-		# Task 4 追加要求 ①：动态层每帧重绘，静态层不被牵连
-		var ag: Control = city_v.get("_layer_agents")
-		var tp: Control = city_v.get("_layer_top")
-		var gl_now: Control = city_v.get("_layer_ground")
-		var ag0: int = int(ag.get("dynamic_draw_count"))
-		var tp0: int = int(tp.get("dynamic_draw_count"))
-		var g_static0: int = int(gl_now.get("static_draw_count"))
-		city_v.call("_sync_layer_transforms")
-		ag.queue_redraw()
-		tp.queue_redraw()
-		_assert(int(ag.get("dynamic_draw_count")) >= ag0, "RenderLayer: 动态车辆层可被每帧重绘")
-		_assert(int(tp.get("dynamic_draw_count")) >= tp0, "RenderLayer: 动态顶层可被每帧重绘")
-		_assert(int(gl_now.get("static_draw_count")) == g_static0, "RenderLayer: 动态层重绘不牵连静态层")
-		# Task 4 追加要求 ①（续）：悬停变化不得再触发建筑层重烘
-		# （悬停高亮与抬升已搬进动态顶层 _draw_hover_overlay）
-		var bl_now: Control = city_v.get("_layer_buildings")
-		var bl_req0: int = int(bl_now.get("static_redraw_requests"))
-		var saved_hover: int = int(city_v.get("_hovered_landmark_id"))
-		city_v.set("_hovered_landmark_id", 3)
-		bl_now.call("request_redraw_if_key_changed")
-		_assert(int(bl_now.get("static_redraw_requests")) == bl_req0, "RenderLayer: 悬停变化不触发建筑层重烘")
-		city_v.set("_hovered_landmark_id", saved_hover)
-		# Task 4 追加要求 ②：月份/时代推进时，地面层与建筑层必须不同帧重烘
-		# （同帧重烘单帧 ≈ 52ms + 24ms ≈ 88ms，超 16.7ms 帧预算 5 倍）
-		var gl_req0: int = int(gl_now.get("static_redraw_requests"))
-		var bl_req1: int = int(bl_now.get("static_redraw_requests"))
-		var saved_month2: int = int(st_c.month)
-		st_c.month = 7
-		city_v.call("_process", 0.0)
-		_assert(int(gl_now.get("static_redraw_requests")) == gl_req0 + 1, "RenderLayer: 月份推进时地面层当帧重烘")
-		_assert(int(bl_now.get("static_redraw_requests")) == bl_req1, "RenderLayer: 月份推进时建筑层延后一帧（不与地面层同帧重烘）")
-		city_v.call("_process", 0.0)
-		_assert(int(bl_now.get("static_redraw_requests")) == bl_req1 + 1, "RenderLayer: 建筑层在下一帧兑现重烘")
-		# 还原月份并结算（两层各自回到原状态，不得留下待重烘标志）
-		st_c.month = saved_month2
-		city_v.call("_process", 0.0)
-		city_v.call("_process", 0.0)
-		_assert(city_v.get("_buildings_rebake_pending") != true, "RenderLayer: 还原月份后不留待重烘标志")
+		var sig_hover_before: String = String(mq.get("_last_build_sig"))
+		mq.call("set_hovered_landmark", 0)
+		mq.call("rebuild_buildings_if_needed", false)
+		_assert(String(mq.get("_last_build_sig")) == sig_hover_before, "3D Map: hover highlight does not trigger 3D rebuild")
+		mq.call("set_hovered_landmark", -1)
 		# Task 6：总部内景静态层（底色 / 背景贴图 / 顶部底部柔光带）
 		# 总部没有相机变换（全文件无 zoom / offset / scale），静态层用单位变换，
 		# 绘制坐标与拆分前的父层逐像素一致，截图理论上应 0 px 差异。
@@ -354,53 +242,27 @@ func _process(_delta: float) -> bool:
 	if _step == 5:
 		# 2. 真实快捷键 Tab 切换双主视图 + 内景热区点击
 		_assert(String(_main.get("active_view")) == "city", "Initial view is city map")
-		# 父层 _draw 计数器：城市视图直到第 3 步进入游戏后才可见，首次 _draw() 落在该步之后，
-		# 所以重绘计数断言放在下一帧区块（headless 同样会触发 _draw()）。
+		# 3D 沙盘拾取、幽灵白模筛选与相机包围盒防穿模回归校验
 		var city_v: Control = _main.get("_city_view")
-		var pdc: int = 0
-		if city_v != null:
-			var pdc_v: Variant = city_v.get("parent_draw_count")
-			if pdc_v != null:
-				pdc = int(pdc_v)
-		_assert(city_v != null and pdc > 0, "RenderLayer: 父层 _draw 计数器在工作")
-		# Task 4 追加要求 ③：命中测试常驻断言（把评审探针固化成自动化覆盖）
-		# 命中矩形存的是「静态建筑层局部坐标」，_pick_landmark 必须换算回屏幕坐标再比对；
-		# 若改回旧的屏幕坐标比较，这条断言必须变红。
-		var data_h: DataLoader = city_v.get("data")
-		var st_h: GameState = city_v.get("state")
-		var rects_h: Dictionary = city_v.get("_landmark_rects")
-		_assert(rects_h.size() > 0, "RenderLayer: 静态建筑层已产出地标命中矩形")
-		var saved_off_h: Vector2 = city_v.get("cam_offset")
-		var pick0: Array = _count_exact_picks(city_v, data_h, st_h)
-		_assert(int(pick0[0]) == int(pick0[1]) and int(pick0[1]) > 0, "RenderLayer: 固定相机下 _pick_landmark 对每个已竣工地标返回预期 id（%d/%d）" % [int(pick0[0]), int(pick0[1])])
-		# 平移相机后换算仍命中同一地标
-		var pan_h: Vector2 = Vector2(160.0, -110.0)
-		city_v.set("cam_offset", saved_off_h + pan_h)
-		city_v.call("_sync_layer_transforms")
-		var pick1: Array = _count_exact_picks(city_v, data_h, st_h)
-		city_v.set("cam_offset", saved_off_h)
-		city_v.call("_sync_layer_transforms")
-		_assert(int(pick1[0]) == int(pick1[1]) and int(pick1[1]) > 0, "RenderLayer: 平移相机后 _pick_landmark 换算仍命中同一地标（%d/%d）" % [int(pick1[0]), int(pick1[1])])
-		# Task 4 修复第 1 轮 Critical：静态层不得再退化成「原点一个点」的画布矩形。
-		# Godot 用 CanvasItem 的有效矩形做视口剔除，矩形不与视口相交 → 整层不渲染；
-		# 静态层曾是 size=(0,0)，cam_offset 任一分量为负时整张静态地图消失。
-		var gl_cull: Control = city_v.get("_layer_ground")
-		var bl_cull: Control = city_v.get("_layer_buildings")
-		var gl_size: Vector2 = gl_cull.get("size")
-		var bl_size: Vector2 = bl_cull.get("size")
-		_assert(gl_size.x > 0.0 and gl_size.y > 0.0, "RenderLayer: 静态地面层矩形非退化（不得缩成原点一个点）")
-		_assert(bl_size.x > 0.0 and bl_size.y > 0.0, "RenderLayer: 静态建筑层矩形非退化（不得缩成原点一个点）")
-		var cull_res: Array = _check_static_layer_cull(city_v, data_h)
-		_assert(int(cull_res[0]) == 0, "RenderLayer: 内容可见时静态层有效矩形必与视口相交（%d 次会被剔除）" % int(cull_res[0]))
-		_assert(int(cull_res[1]) == 0, "RenderLayer: 静态层剔除矩形覆盖全部绘制内容（%d 次覆盖不足）" % int(cull_res[1]))
-		# Task 4 修复第 1 轮 Important：己方据点脉冲圈搬进动态车辆层 → 呼吸动画恢复。
-		# 圈若仍留在静态建筑层，呼吸相位会被冻结在烘焙帧里（agents.pulse_ring_count 会是 0）。
-		var ag_pulse: Control = city_v.get("_layer_agents")
-		var pulse_n: int = int(ag_pulse.get("pulse_ring_count"))
-		var pulse_t: float = float(ag_pulse.get("last_pulse_anim_t"))
-		var pulse_s: float = float(ag_pulse.get("last_pulse_scale"))
-		_assert(pulse_n > 0, "RenderLayer: 动态车辆层绘制己方据点脉冲圈（%d 个）" % pulse_n)
-		_assert(pulse_t > 0.0 and absf(pulse_s - (1.0 + sin(pulse_t * 3.5) * 0.06)) < 0.00001, "RenderLayer: 据点脉冲圈呼吸系数由动画时钟驱动（相位未被冻结）")
+		var mq_h: Node3D = city_v.get("_maquette")
+		var lm_boxes: Dictionary = mq_h.get("_landmark_boxes")
+		var anchors_all: Array = mq_h.call("get_map_label_anchors")
+		_assert(lm_boxes.size() >= 14 and anchors_all.size() >= 14, "3D Map: landmark hitboxes (%d) & label anchors (%d) populated" % [lm_boxes.size(), anchors_all.size()])
+		# 幽灵白模筛选：非目标楼宇的装饰光幕/人行道光斑贴片必须隐藏而非刷成灰白实体板，同时保留其铭牌锚点供悬停高亮
+		city_v.call("set_map_filter", "own")
+		var anchors_own: Array = mq_h.call("get_map_label_anchors")
+		_assert(anchors_own.size() == anchors_all.size(), "3D Filter: dimmed landmarks retain label anchors for hover pill (%d vs %d)" % [anchors_own.size(), anchors_all.size()])
+		var gh_counts: Array = _count_ghost_hidden_quads(mq_h.get("_buildings_root"))
+		_assert(int(gh_counts[0]) > 0 and int(gh_counts[1]) > 0, "3D Filter: ghost-clay hides transparent overlay quads instead of turning them opaque (%d/%d hidden)" % [int(gh_counts[1]), int(gh_counts[0])])
+		city_v.call("set_map_filter", "all")
+		# 相机位于某建筑 AABB 内部时，pick_landmark_at 必须跳过该建筑避免误锁死点击
+		var cam3d: Camera3D = mq_h.get("camera")
+		var box0: AABB = (lm_boxes[1] as Dictionary)["aabb"]
+		var saved_cam_xf: Transform3D = cam3d.transform
+		cam3d.global_position = box0.get_center()
+		var inside_pick: int = int(mq_h.call("pick_landmark_at", Vector2(200.0, 200.0)))
+		cam3d.transform = saved_cam_xf
+		_assert(inside_pick != 1, "3D Picking: camera inside building AABB skips self-hit (got %d)" % inside_pick)
 		_send_key(KEY_TAB)
 		_assert(String(_main.get("active_view")) == "office", "Hotkey Tab switches to office interior view")
 		_main.call("_on_office_zone_clicked", "mgmt")
@@ -1016,62 +878,55 @@ func _process(_delta: float) -> bool:
 		return false
 
 	if _step == 34:
-		# 17. 分层重绘语义：平移零重绘 / 缩放允许整层重绘 / 窗口尺寸变化使缓存键失效
-		#
-		# 计数器必须用「重绘请求」计数器（static_redraw_requests），不能用 static_draw_count：
-		# headless 下 queue_redraw() 不触发 _draw()，static_draw_count 恒不变
-		# （Task 2/6 评审已两次独立验证），拿它断言「没有重绘」会变成空洞断言。
+		# 17. 3D 视口等比缩放 / 慢拖拽防误触 / 弹窗→抽屉切换热键同步 / BGM 淡入期间调音不回跳
 		var cv: Control = _main.get("_city_view")
-		var g_l: Control = cv.get("_layer_ground")
-		var b_l: Control = cv.get("_layer_buildings")
-		var saved_off: Vector2 = cv.get("cam_offset")
-		var saved_zoom: float = float(cv.get("cam_zoom"))
-		var saved_size: Vector2 = cv.get("size")
-		# 先结算一次：第二局刚开局，视图尺寸 / 年月可能刚刚变过，缓存键本来就会失效一次。
-		# 结算后再取基准，断言测的才是「相机平移本身有没有额外请求重绘」。
-		g_l.call("request_redraw_if_key_changed")
-		b_l.call("request_redraw_if_key_changed")
-		var g0: int = int(g_l.get("static_redraw_requests"))
-		var b0: int = int(b_l.get("static_redraw_requests"))
-		# ① 平移：相机平移由图层 transform 承担，不进缓存键 → 平移必须零重绘
-		cv.set("cam_offset", Vector2(-80, 40))
-		cv.call("_sync_layer_transforms")
-		g_l.call("request_redraw_if_key_changed")
-		b_l.call("request_redraw_if_key_changed")
-		_assert(int(g_l.get("static_redraw_requests")) == g0, "RenderLayer: 平移+缩放不触发地面层重绘（缩放重绘已结算后，平移增量必须为 0）")
-		_assert(int(b_l.get("static_redraw_requests")) == b0, "RenderLayer: 平移+缩放不触发建筑层重绘（缩放重绘已结算后，平移增量必须为 0）")
-		# ② 缩放：已裁定策略「缩放允许触发静态层整层重绘」→ 缩放必须进缓存键（键失效 = 允许重烘）
-		#    （缩放烘焙进地面绘制常量，缩放不进键会让地面走样，见 city_map_layer.gd 的键注释）
-		var gk0: String = String(g_l.call("_static_cache_key"))
-		var bk0: String = String(b_l.call("_static_cache_key"))
-		cv.set("cam_zoom", 1.4)
-		var gk1: String = String(g_l.call("_static_cache_key"))
-		var bk1: String = String(b_l.call("_static_cache_key"))
-		_assert(gk1 != gk0, "RenderLayer: 缩放使地面层缓存键失效（缩放允许整层重绘）")
-		_assert(bk1 != bk0, "RenderLayer: 缩放使建筑层缓存键失效（缩放允许整层重绘）")
-		# ③ 窗口尺寸变化必须使两层缓存键失效（改的是父视图 size，层本身不设 size）
-		var k_before: String = String(g_l.call("_static_cache_key"))
-		var bk_before: String = String(b_l.call("_static_cache_key"))
-		cv.set("size", Vector2(1600, 900))
-		var k_after: String = String(g_l.call("_static_cache_key"))
-		var bk_after: String = String(b_l.call("_static_cache_key"))
-		_assert(k_after != k_before, "RenderLayer: 窗口尺寸变化使地面层缓存键失效")
-		_assert(bk_after != bk_before, "RenderLayer: 窗口尺寸变化使建筑层缓存键失效")
-		# ④ 建筑层内容纪元必须含选中态（选中的楼要抬升 + 提亮 + 投影加深 → 改的是建筑本体，
-		#    只能由静态层烘焙，所以必须留在纪元里；悬停态刻意不进纪元，已搬进动态顶层）。
-		var e_before: String = String(b_l.call("_content_epoch"))
-		var saved_sel: int = int(cv.get("_selected_landmark_id"))
-		cv.set("_selected_landmark_id", saved_sel + 100000)
-		var e_after: String = String(b_l.call("_content_epoch"))
-		_assert(e_after != e_before, "RenderLayer: 选中态变化使建筑层内容纪元失效")
-		# 还原选中态，别把污染留给后续步骤
-		cv.set("_selected_landmark_id", saved_sel)
-		# 还原现场：平移 / 缩放 / 尺寸都回到原值，别把污染留给后续步骤
-		cv.set("cam_offset", saved_off)
-		cv.set("cam_zoom", saved_zoom)
-		cv.set("size", saved_size)
-		cv.call("_sync_layer_transforms")
-		print("[RENDER_KEYS] ground_before=%s ground_zoom=%s ground_size=%s buildings_before=%s buildings_zoom=%s" % [gk0, gk1, k_after, bk0, bk1])
+		var svp_t: SubViewport = cv.get("_sub_vp")
+		var saved_size: Vector2 = cv.size
+		var saved_q: String = String(cv.get("_graphics_quality"))
+		# ① 超宽屏低画质下等比封顶，SubViewport 宽高比与控件严格一致，且各档位 positional_shadow_atlas_size 均为 0
+		cv.size = Vector2(2560, 1080)
+		for qt in ["low", "medium", "high"]:
+			cv.call("set_graphics_quality", qt)
+			_assert(svp_t.positional_shadow_atlas_size == 0, "3D Quality [%s]: positional_shadow_atlas_size remains 0" % qt)
+		cv.call("set_graphics_quality", "low")
+		var want_aspect: float = 2560.0 / 1080.0
+		var got_aspect: float = float(svp_t.size.x) / maxf(1.0, float(svp_t.size.y))
+		_assert(absf(got_aspect - want_aspect) < 0.02, "3D SubViewport: low-quality ultrawide clamp preserves aspect ratio (want=%.3f got=%.3f)" % [want_aspect, got_aspect])
+		cv.size = saved_size
+		cv.call("set_graphics_quality", saved_q)
+		# ② 左键慢拖累计 >5px（每次仅移动 2px）必须识别为拖拽，松手不触发地标点击
+		var dn: InputEventMouseButton = InputEventMouseButton.new()
+		dn.button_index = MOUSE_BUTTON_LEFT
+		dn.pressed = true
+		dn.position = Vector2(300, 300)
+		cv.call("_gui_input", dn)
+		for step_i in range(1, 5):
+			var mv: InputEventMouseMotion = InputEventMouseMotion.new()
+			mv.position = Vector2(300.0 + float(step_i) * 2.0, 300.0)
+			cv.call("_gui_input", mv)
+		_assert(bool(cv.get("_drag_moved")), "3D Input: cumulative slow LMB drag (>5px) sets _drag_moved=true")
+		var up: InputEventMouseButton = InputEventMouseButton.new()
+		up.button_index = MOUSE_BUTTON_LEFT
+		up.pressed = false
+		up.position = Vector2(308, 300)
+		cv.call("_gui_input", up)
+		# ③ 居中弹窗直接切到地标抽屉时，背景磨砂与键盘导航禁用状态保持同步，且抽屉模式卸载模糊材质
+		var panels_sw: Control = _main.get("_panels")
+		_main.call("_open_ui_panel", "research")
+		_assert(not bool(cv.get("keyboard_nav_enabled")), "UI Overlay Sync: modal open disables map keyboard_nav_enabled")
+		_main.call("_open_ui_panel", "landmark", 0)
+		var bd_sw: ColorRect = panels_sw.get("_backdrop")
+		_assert(not bool(cv.get("keyboard_nav_enabled")) and bd_sw.material == null, "UI Overlay Sync: modal->drawer keeps keyboard_nav disabled & detaches blur shader")
+		panels_sw.call("close_panel", true)
+		_assert(bool(cv.get("keyboard_nav_enabled")), "UI Overlay Sync: closing drawer restores map keyboard_nav_enabled")
+		# ④ BGM 跨时代淡入期间拖动音量滑块必须立即生效且不会被未完成的旧淡入 tween 覆盖
+		var au: Node = _main.get("_audio")
+		if au != null:
+			var orig_v: float = float(au.get("bgm_volume"))
+			au.call("set_era_year", 1995)
+			au.call("set_bgm_volume", 0.35, false)
+			_assert(is_equal_approx(float(au.get("bgm_volume")), 0.35) and au.get("_bgm_fade_tween") == null, "Audio Fix: set_bgm_volume during crossfade cleanly commits target volume")
+			au.call("set_bgm_volume", orig_v, false)
 		_completed_steps += 1
 		return false
 

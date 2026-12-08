@@ -106,7 +106,8 @@ static func buy_stock(state: GameState, stock_id: int, shares: int) -> Dictionar
 	var gross: float = price * float(shares)
 	var fee_free: bool = bool(EstateSim.protagonist_perk_info(state.protagonist_id).get("stock_fee_free", false))
 	var fee: int = 0 if fee_free else maxi(10, int(round(gross * TRADE_FEE_RATE)))
-	var total_cost: int = int(round(gross)) + fee
+	# 保守取整（买向上、卖向下）彻底杜绝免佣主角拆单四舍五入无风险套利
+	var total_cost: int = int(ceil(gross)) + fee
 	if state.cash < total_cost:
 		return {"ok": false, "msg": "买入 %d 股需 ¥%d（含手续费 ¥%d），现金不足。" % [shares, total_cost, fee]}
 	state.cash -= total_cost
@@ -140,8 +141,8 @@ static func sell_stock(state: GameState, stock_id: int, shares: int) -> Dictiona
 	var gross: float = price * float(sell_n)
 	var fee_free: bool = bool(EstateSim.protagonist_perk_info(state.protagonist_id).get("stock_fee_free", false))
 	var fee: int = 0 if fee_free else maxi(10, int(round(gross * TRADE_FEE_RATE)))
-	var net_recv: int = maxi(0, int(round(gross)) - fee)
-	var pnl: int = int(round((price - avg) * float(sell_n))) - fee
+	var net_recv: int = maxi(0, int(floor(gross)) - fee)
+	var pnl: int = net_recv - int(round(avg * float(sell_n)))
 	state.cash += net_recv
 	state.stock_realized_profit += pnl
 	st["held_shares"] = held - sell_n
@@ -185,6 +186,7 @@ static func take_bank_loan(state: GameState, data: DataLoader, amount: int) -> D
 	var old_rate: float = state.debt_monthly_rate
 	state.cash += amount
 	state.debt = old_debt + amount
+	state.debt_cycle_peak = maxi(state.debt_cycle_peak, state.debt)
 	state.record_ledger("financing_in", amount)
 	if old_debt > 0 and old_rate > 0.0001:
 		state.debt_monthly_rate = (float(old_debt) * old_rate + float(amount) * loan_rate) / float(state.debt)
@@ -227,6 +229,7 @@ static func execute_ipo(state: GameState, data: DataLoader) -> Dictionary:
 	state.record_ledger("financing_in", raise_cash)
 	state.ipo_completed = true
 	state.ipo_valuation = nw * 3
+	state.ipo_year = state.year
 	state.reputation = mini(100, state.reputation + 15)
 	# 在科创股市正式挂牌本公司股票（第 21 只）
 	var ipo_price: float = snappedf(clampf(float(nw) / maxf(60000.0, 45000.0 * EstateSim.era_ops_mult(state.year)), 28.0, 260.0), 0.01)
@@ -245,6 +248,8 @@ static func execute_ipo(state: GameState, data: DataLoader) -> Dictionary:
 		"held_shares": founder_shares,
 		"avg_cost": ipo_price,
 		"last_buy_turn": state.turn_index,
+		"bought_this_turn_idx": state.turn_index,
+		"bought_this_turn_shares": founder_shares,
 		"sector_boost": 0.04,
 		"is_player": true,
 	})
@@ -313,8 +318,10 @@ static func settle_monthly_stocks(state: GameState, data: DataLoader, rng: Rando
 		elif state.year >= 2020 and cat_id == 20:
 			drift += 0.014
 		elif bool(s.get("is_player", false)):
-			var net_d: int = int(state.last_month_summary.get("net_delta", 0))
-			drift += 0.012 if net_d > 0 else -0.014
+			var op_prof: int = int(state.last_turn_breakdown.get("gross_profit", 0)) + int(state.last_turn_breakdown.get("other_operating_rev", 0)) - int(state.last_turn_breakdown.get("fixed_cost", 0))
+			if state.last_turn_breakdown.is_empty():
+				op_prof = int(state.last_month_summary.get("net_delta", 0))
+			drift += 0.012 if op_prof > 0 else -0.014
 
 		var sec_b: float = float(s.get("sector_boost", 0.0))
 		drift += sec_b * 0.42
@@ -331,14 +338,15 @@ static func settle_monthly_stocks(state: GameState, data: DataLoader, rng: Rando
 		var chg: float = clampf(drift + rng.randf_range(-0.10, 0.10), -0.18, 0.20)
 		var new_p: float = snappedf(clampf(old_p * (1.0 + chg), lo_b, hi_b), 0.01)
 
-		# 每年 12 月向持股满 1 月以上的老股派发 2.5% 年度股息并等比例除权（12月新买股数不计入，不影响老股分红）
+		# 每年 12 月向持股满 1 月以上的老股派发 2.5% 年度股息并按合资格持股占比等值除权，避免误伤当月新买股本金
 		if state.month == 12 and int(s.get("held_shares", 0)) > 0:
 			var held_n: int = int(s.get("held_shares", 0))
 			var bought_now: int = int(s.get("bought_this_turn_shares", 0)) if int(s.get("bought_this_turn_idx", -99)) == state.turn_index else (held_n if int(s.get("last_buy_turn", -99)) == state.turn_index else 0)
 			var elig_sh: int = maxi(0, held_n - bought_now)
 			if elig_sh > 0:
 				dividend_total += int(round(float(elig_sh) * new_p * 0.025))
-				new_p = snappedf(maxf(lo_b, new_p * 0.975), 0.01)
+				var ex_drop: float = 0.025 * (float(elig_sh) / float(held_n))
+				new_p = snappedf(maxf(lo_b, new_p * (1.0 - ex_drop)), 0.01)
 
 		s["price"] = new_p
 		var hist: Array = s.get("history", [])

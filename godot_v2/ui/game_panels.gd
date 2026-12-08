@@ -2,6 +2,7 @@ class_name GamePanels
 extends Control
 
 signal state_changed(toast_msg: String)
+signal panel_opened(panel_id: String)
 signal panel_closed()
 signal sfx_requested(kind: String)
 signal save_slot_requested(slot: int)
@@ -26,6 +27,7 @@ var _guide_target_key: String = ""
 var _guide_pulsed_key: String = ""
 
 var _backdrop: ColorRect = null
+var _backdrop_shader_mat: ShaderMaterial = null
 var _modal_center: CenterContainer = null
 var _modal_card: PanelContainer = null
 var _modal_hdr_panel: PanelContainer = null
@@ -382,12 +384,16 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 	_sync_overlay_geometry()
 	var is_drawer: bool = (panel_id == "landmark")
 	_backdrop.color = Color(0.05, 0.07, 0.06, 0.18 if is_drawer else 0.56)
-	if _backdrop.material is ShaderMaterial:
-		var bd_m: ShaderMaterial = _backdrop.material as ShaderMaterial
-		# 抽屉模式要继续看清左侧地图：关掉模糊与暗角，只留淡罩色
-		bd_m.set_shader_parameter("blur_px", 0.0 if is_drawer else 6.5)
-		bd_m.set_shader_parameter("vignette", 0.0 if is_drawer else 0.5)
-		bd_m.set_shader_parameter("desaturate", 0.0 if is_drawer else 0.28)
+	if _backdrop_shader_mat == null and _backdrop.material is ShaderMaterial:
+		_backdrop_shader_mat = _backdrop.material as ShaderMaterial
+	if is_drawer:
+		# 抽屉模式无需磨砂模糊：卸掉 ShaderMaterial 彻底跳过整屏 hint_screen_texture 拷贝
+		_backdrop.material = null
+	elif _backdrop_shader_mat != null:
+		_backdrop.material = _backdrop_shader_mat
+		_backdrop_shader_mat.set_shader_parameter("blur_px", 6.5)
+		_backdrop_shader_mat.set_shader_parameter("vignette", 0.5)
+		_backdrop_shader_mat.set_shader_parameter("desaturate", 0.28)
 	_modal_center.visible = not is_drawer
 	_drawer_card.visible = is_drawer
 	if _modal_scroll != null:
@@ -396,16 +402,22 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 		_drawer_scroll.scroll_vertical = 0
 	refresh()
 	if is_drawer:
+		if _drawer_card.has_meta("_drawer_tw"):
+			var prev_dtw: Variant = _drawer_card.get_meta("_drawer_tw")
+			if prev_dtw is Tween and (prev_dtw as Tween).is_valid():
+				(prev_dtw as Tween).kill()
 		var target_x: float = _drawer_card.position.x
 		_drawer_card.position.x = target_x + 18.0
 		_drawer_card.modulate.a = 0.0
 		var tw: Tween = _drawer_card.create_tween().set_parallel(true)
+		_drawer_card.set_meta("_drawer_tw", tw)
 		tw.tween_property(_drawer_card, "position:x", target_x, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		tw.tween_property(_drawer_card, "modulate:a", 1.0, 0.16)
 	else:
 		UiWidgets.animate_fade_in(_modal_card)
 		if _close_btn != null and _close_btn.visible:
 			_close_btn.call_deferred("grab_focus")
+	panel_opened.emit(panel_id)
 
 
 func close_panel(force: bool = false) -> void:
@@ -586,7 +598,7 @@ func refresh() -> void:
 				_set_modal_header("商业情报（SPY）、海淀法务诉讼与友商谈判", "黑白双路径商战：既可情报刺探与维权诉讼，也可登门拜访活跃友商掌门谈合作", "projects")
 			else:
 				_set_modal_header("中关村行业商战外交与市场情报", "拜访活跃友商掌门结盟联促或刺探市场景气 · 1987年03月 解锁法务防火墙与知识产权诉讼", "projects")
-			V2Panels.render_rivalry(
+			RivalryPanel.render(
 				_modal_body, state, data,
 				func(res: Dictionary, sk: String) -> void: _notify(res, sk),
 				func(rvid: int) -> void: open_panel("rival_interact", rvid),
@@ -842,7 +854,8 @@ func _render_landmark_drawer(lm_id: int) -> void:
 		if is_fac_zone:
 			g.add_child(UiWidgets.make_kpi_tile("工厂月产能", "%d 台/月" % int(round(float(int(site.get("factory_capacity", lm.get("factory_capacity", 480)))) * cap_sc)), ThemeFactory.COL_TEAL))
 		else:
-			g.add_child(UiWidgets.make_kpi_tile("卖场月吞吐", "%d 台/月" % int(round(float(int(lm["store_capacity"])) * cap_sc)) if int(lm["store_capacity"]) > 0 else "纯科研办公楼", ThemeFactory.COL_PRIMARY))
+			var eff_store_cap: int = int(site.get("store_capacity", lm["store_capacity"])) if not site.is_empty() else int(lm["store_capacity"])
+			g.add_child(UiWidgets.make_kpi_tile("卖场月吞吐", "%d 台/月" % int(round(float(eff_store_cap) * cap_sc)) if eff_store_cap > 0 else "纯科研办公楼", ThemeFactory.COL_PRIMARY))
 		var owned_rent_inc: int = EstateSim.owned_site_monthly_rental_income(lm, "owned", state.year)
 		var is_owned_now: bool = (not site.is_empty() and String(site.get("mode", "")) == "owned")
 		g.add_child(UiWidgets.make_kpi_tile(
@@ -1004,7 +1017,8 @@ func _render_landmark_drawer(lm_id: int) -> void:
 			_drawer_body.add_child(b_lab)
 
 		if not is_rv_occ and allowed_r.has("factory"):
-			var b_fac: Button = UiWidgets.make_icon_button("租入开设【生产工厂】（月产能 %d · 押金 %s）" % [int(lm.get("factory_capacity", 480)), ThemeFactory.fmt_money(cur_r)], "factory")
+			var scaled_fac_cap: int = int(round(float(maxi(420, int(lm.get("factory_capacity", 480)))) * cap_sc))
+			var b_fac: Button = UiWidgets.make_icon_button("租入开设【生产工厂】（月产能 %d · 押金 %s）" % [scaled_fac_cap, ThemeFactory.fmt_money(cur_r)], "factory")
 			b_fac.custom_minimum_size = Vector2(0, 40)
 			ThemeFactory.style_accent_button(b_fac, ThemeFactory.COL_TEAL, ThemeFactory.COL_TEAL.lightened(0.1))
 			UiWidgets.apply_affordability(b_fac, state.cash, cur_r)
@@ -1114,10 +1128,12 @@ func _render_landmark_drawer(lm_id: int) -> void:
 			UiWidgets.apply_affordability(b_buy2, state.cash, cur_b)
 			b_buy2.pressed.connect(func() -> void: _notify(EstateSim.buy_landmark(state, data, lm_id, String(site["role"]))))
 			_drawer_body.add_child(b_buy2)
-			if state.owned_sites.size() > 1 and not (String(site.get("role", "")) == "hq" and int(state.owned_sites[0].get("landmark_id", -1)) == lm_id):
+			if state.owned_sites.size() > 1 and not (site_role == "hq" and EstateSim.sites_by_role(state, "hq").size() <= 1):
 				var dep_ref: int = int(site.get("deposit", int(site.get("monthly_rent", 0))))
+				var early_t: bool = (state.turn_index - int(site.get("leased_turn", -99))) < 3
+				var ref_actual: int = (dep_ref - dep_ref / 2) if early_t else dep_ref
 				var b_term: Button = Button.new()
-				b_term.text = "退租解约（退还押金 %s）" % ThemeFactory.fmt_money(dep_ref)
+				b_term.text = ("提前退租（扣50%%违约金 · 退 %s）" if early_t else "退租解约（全额退押金 %s）") % ThemeFactory.fmt_money(ref_actual)
 				b_term.custom_minimum_size = Vector2(0, 34)
 				ThemeFactory.style_ghost_button(b_term, ThemeFactory.COL_RED_DARK, 9)
 				UiWidgets.attach_button_juice(b_term)
@@ -1126,6 +1142,7 @@ func _render_landmark_drawer(lm_id: int) -> void:
 		else:
 			# 自有产权支持业态改造与挂牌出售（顺应 1984->2026 商圈红利迁移灵活资产配置）
 			var allowed_rep: Array = EstateSim.allowed_roles_for_landmark(lm)
+			var rep_cost: int = EstateSim.estimate_repurpose_cost(state)
 			var rep_row: HBoxContainer = HBoxContainer.new()
 			rep_row.add_theme_constant_override("separation", 6)
 			var has_alt_role: bool = false
@@ -1135,18 +1152,20 @@ func _render_landmark_drawer(lm_id: int) -> void:
 					continue
 				has_alt_role = true
 				var b_rep: Button = Button.new()
-				b_rep.text = "改建%s" % String(EstateSim.ROLE_LABELS.get(rs_k, rs_k))
+				b_rep.text = "改建%s(%s)" % [String(EstateSim.ROLE_LABELS.get(rs_k, rs_k)), ThemeFactory.fmt_compact_money(rep_cost)]
 				b_rep.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				b_rep.custom_minimum_size = Vector2(0, 30)
 				ThemeFactory.style_ghost_button(b_rep, ThemeFactory.COL_PRIMARY, 8)
+				UiWidgets.apply_affordability(b_rep, state.cash, rep_cost)
 				var rk_cap: String = rs_k
 				b_rep.pressed.connect(func() -> void: _notify(EstateSim.repurpose_owned_site(state, data, lm_id, rk_cap), "unlock"))
 				rep_row.add_child(b_rep)
 			if has_alt_role:
 				_drawer_body.add_child(rep_row)
-			if state.owned_sites.size() > 1 and not (site_role == "hq" and int(state.owned_sites[0].get("landmark_id", -1)) == lm_id):
+			if state.owned_sites.size() > 1 and not (site_role == "hq" and EstateSim.sites_by_role(state, "hq").size() <= 1):
+				var sale_est: int = EstateSim.estimate_sale_price(lm, String(site.get("mode", "")), state.year)
 				var b_sell_s: Button = Button.new()
-				b_sell_s.text = "挂牌出售物业变现（市价 85 折）"
+				b_sell_s.text = "挂牌出售物业变现（到手 %s）" % ThemeFactory.fmt_compact_money(sale_est)
 				b_sell_s.custom_minimum_size = Vector2(0, 32)
 				ThemeFactory.style_ghost_button(b_sell_s, ThemeFactory.COL_RED_DARK, 8)
 				b_sell_s.pressed.connect(func() -> void: _notify(EstateSim.sell_owned_site(state, data, lm_id), "cash"))
@@ -1188,12 +1207,14 @@ func _render_landmark_occupants_card(_lm_id: int, site: Dictionary, rv_site: Dic
 			status_txt = "营业中"
 			status_bg = ThemeFactory.COL_GREEN_SOFT
 			status_fg = ThemeFactory.COL_GREEN_DARK
-			summary_txt = "%d 人此刻在这里 · 卖场迎客中（月吞吐 %d 台）" % [matching_staff.size(), int(site.get("store_capacity", 90))]
+			var sc_occ: float = EstateSim.era_capacity_scale(state.year)
+			summary_txt = "%d 人此刻在这里 · 卖场迎客中（月吞吐 %d 台）" % [matching_staff.size(), int(round(float(int(site.get("store_capacity", 90))) * sc_occ))]
 		elif role_o == "factory":
 			status_txt = "量产运转中"
 			status_bg = Color("#CCFBF1")
 			status_fg = ThemeFactory.COL_TEAL
-			summary_txt = "%d 人此刻在这里 · 产线运转中（月产能 %d 台）" % [matching_staff.size(), int(site.get("factory_capacity", 480))]
+			var fc_occ: float = EstateSim.era_capacity_scale(state.year)
+			summary_txt = "%d 人此刻在这里 · 产线运转中（月产能 %d 台）" % [matching_staff.size(), int(round(float(int(site.get("factory_capacity", 480))) * fc_occ))]
 		else:
 			status_txt = "总部运转中"
 			status_bg = ThemeFactory.COL_AMBER_SOFT
@@ -1402,8 +1423,9 @@ func _render_estate_overview() -> void:
 				ThemeFactory.fmt_compact_money(EstateSim.site_market_value(lm, "owned", state.year))
 			], 12, ThemeFactory.COL_GREEN_DARK))
 		else:
+			var disp_seats: int = int(owned.get("staff_capacity", lm["staff_capacity"])) if is_in else int(lm["staff_capacity"])
 			vb.add_child(UiWidgets.make_label("工位 %d · %d年承租 %s/月 · 整栋买断 %s" % [
-				int(lm["staff_capacity"]), state.year, ThemeFactory.fmt_compact_money(cur_r2), ThemeFactory.fmt_compact_money(cur_b2)
+				disp_seats, state.year, ThemeFactory.fmt_compact_money(cur_r2), ThemeFactory.fmt_compact_money(cur_b2)
 			], 12, ThemeFactory.COL_MUTED))
 
 		var act: HFlowContainer = HFlowContainer.new()

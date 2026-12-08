@@ -354,31 +354,19 @@ func _process(_delta: float) -> bool:
 		var cv_s: Control = _main.get("_city_view")
 		var ov_s: Control = _main.get("_office_view")
 		if cv_s != null and ov_s != null:
-			var g_s: Control = cv_s.get("_layer_ground")
-			var b_s: Control = cv_s.get("_layer_buildings")
-			var sky_s: Control = cv_s.get("_layer_sky")
-			var ag_s: Control = cv_s.get("_layer_agents")
-			var tp_s: Control = cv_s.get("_layer_top")
+			var mq_s: Node3D = cv_s.get("_maquette")
+			var svp_s: SubViewport = cv_s.get("_sub_vp")
 			var os_s: Control = ov_s.get("_static_layer")
-			if g_s != null and b_s != null and sky_s != null and ag_s != null and tp_s != null and os_s != null:
-				print("[RENDER_STATS] city_ground=%d/%dus/%dcalls city_buildings=%d/%dus/%dcalls city_sky=%d city_agents=%d city_top=%d city_parent=%d/%dus office_static=%d city_sky_us=%d city_agents_us=%d city_top_us=%d city_ground_req=%d city_buildings_req=%d office_static_req=%d probe_frames=%d" % [
-					int(g_s.get("static_draw_count")),
-					int(g_s.get("draw_usec")),
-					int(g_s.get("draw_call_count")),
-					int(b_s.get("static_draw_count")),
-					int(b_s.get("draw_usec")),
-					int(b_s.get("draw_call_count")),
-					int(sky_s.get("dynamic_draw_count")),
-					int(ag_s.get("dynamic_draw_count")),
-					int(tp_s.get("dynamic_draw_count")),
-					int(cv_s.get("parent_draw_count")),
-					int(cv_s.get("parent_draw_usec")),
+			if mq_s != null and svp_s != null and os_s != null:
+				var br_s: Node3D = mq_s.get("_buildings_root")
+				var b_cnt: int = br_s.get_child_count() if br_s != null else 0
+				print("[RENDER_STATS] 3d_blocks=%d 3d_labels=%d subvp=%dx%d labels_draws=%d office_static=%d office_static_req=%d probe_frames=%d" % [
+					b_cnt,
+					(mq_s.call("get_map_label_anchors") as Array).size(),
+					svp_s.size.x,
+					svp_s.size.y,
+					int(cv_s.get("labels_draw_count")),
 					int(os_s.get("static_draw_count")),
-					int(sky_s.get("draw_usec")),
-					int(ag_s.get("draw_usec")),
-					int(tp_s.get("draw_usec")),
-					int(g_s.get("static_redraw_requests")),
-					int(b_s.get("static_redraw_requests")),
 					int(os_s.get("static_redraw_requests")),
 					_frame,
 				])
@@ -387,9 +375,10 @@ func _process(_delta: float) -> bool:
 		var vp_final: Vector2 = _viewport_size()
 		if _layout_violations.is_empty():
 			print("[LAYOUT_OK] res=%dx%d checks=%d" % [int(round(vp_final.x)), int(round(vp_final.y)), _layout_checks])
+			print("[PASS] Captured all 23 real OpenGL V2 5-Hub screenshots cleanly.")
 		else:
 			printerr("[LAYOUT_FAIL] res=%dx%d checks=%d violations=%d" % [int(round(vp_final.x)), int(round(vp_final.y)), _layout_checks, _layout_violations.size()])
-		print("[PASS] Captured all 23 real OpenGL V2 5-Hub screenshots cleanly.")
+			printerr("[FAIL] Render probe detected %d layout violations." % _layout_violations.size())
 		quit(0 if _layout_violations.is_empty() else 1)
 		return true
 	return false

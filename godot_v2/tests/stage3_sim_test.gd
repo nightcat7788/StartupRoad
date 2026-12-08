@@ -618,8 +618,8 @@ func _test_dos_rd_mechanics(data: DataLoader) -> void:
 	var req_hi: int = OperationsSim.category_tech_req(cat_hi)
 	_assert(req0 >= 18 and req0 <= 86 and req_hi > req0, "DOS R&D: category_tech_req scales with coeff (%d -> %d)" % [req0, req_hi])
 
-	var st_a: GameState = TurnEngine.create_new_game(data, "scholar", "重金测试", 4101)
-	var st_b: GameState = TurnEngine.create_new_game(data, "scholar", "精简测试", 4101)
+	var st_a: GameState = TurnEngine.create_new_game(data, "tsinghua", "重金测试", 4101)
+	var st_b: GameState = TurnEngine.create_new_game(data, "tsinghua", "精简测试", 4101)
 	st_a.cash = 2000000
 	st_b.cash = 2000000
 	var c_low: int = OperationsSim.estimate_project_cost(st_a, data, 0, 0)
@@ -716,7 +716,7 @@ func _test_dos_rd_mechanics(data: DataLoader) -> void:
 
 
 func _test_commercial_chronicle_events_endings(data: DataLoader) -> void:
-	var st: GameState = TurnEngine.create_new_game(data, "scholar", "商业化测企", 5201)
+	var st: GameState = TurnEngine.create_new_game(data, "tsinghua", "商业化测企", 5201)
 	_assert(st.chronicle.size() == 1 and String(st.chronicle[0]["tag"]) == "创业启航", "Commercial: new game seeds founding chronicle entry")
 	st.add_chronicle("自研发布", "发布首款神作")
 	st.add_chronicle("自研发布", "发布首款神作")

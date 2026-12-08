@@ -58,7 +58,10 @@ static func befriend_rival(state: GameState, rival_id: int) -> Dictionary:
 			return {"ok": false, "msg": "该企业尚未成立，暂不可拜访。"}
 		if int(rv.get("relation", 0)) >= 80:
 			return {"ok": false, "msg": "与【%s】已是铁杆战略盟友，无需重复公关。" % String(rv["name"])}
+		if int(rv.get("last_befriend_turn", -99)) == state.turn_index:
+			return {"ok": false, "msg": "本月已拜访过【%s】，下月可再次设宴深化关系。" % String(rv["name"])}
 		state.cash -= cost
+		rv["last_befriend_turn"] = state.turn_index
 		var next_rel: int = clampi(int(rv.get("relation", 0)) + 32, -100, 100)
 		rv["relation"] = next_rel
 		state.reputation = mini(100, state.reputation + 2)
@@ -133,6 +136,9 @@ static func run_spy_operation(state: GameState, data: DataLoader, op_type: Strin
 		var locked: Array = []
 		for t in data.talents:
 			var tid: int = int(t["id"])
+			var emp_cid_t: int = int(t.get("employer_cid", 0))
+			if emp_cid_t > 0 and state.acquired_rival_ids.has(str(emp_cid_t)):
+				continue
 			if int(t.get("appear_year", 1984)) <= state.year and not bool(t.get("free_agent", true)) and not state.hired_talent_ids.has(str(tid)) and not state.poach_discount_ids.has(str(tid)):
 				locked.append(t)
 		if locked.is_empty():
@@ -150,8 +156,11 @@ static func run_spy_operation(state: GameState, data: DataLoader, op_type: Strin
 		var tkey_p: String = str(tid_p)
 		state.poach_discount_ids[tkey_p] = true
 		var pt_rec: Dictionary = (state.poach_talks.get(tkey_p, {}) as Dictionary).duplicate(true)
-		pt_rec["willingness"] = mini(80, int(pt_rec.get("willingness", 0)) + 35)
+		var old_w: int = int(pt_rec.get("willingness", 0))
+		pt_rec["willingness"] = maxi(old_w, mini(80, old_w + 35))
 		pt_rec["cooldown_until_turn"] = -1
+		if int(pt_rec.get("last_talk_turn", -99)) < state.turn_index - 1:
+			pt_rec["last_talk_turn"] = state.turn_index - 1
 		pt_rec["last_feedback"] = "“猎头朋友已帮您递过话了，我对贵司颇有兴趣，不妨详谈条件。”"
 		state.poach_talks[tkey_p] = pt_rec
 		var txt3: String = "%s 猎头线报：已秘密接洽友商高管【%s】，跳槽动心度直涨 +35%%、挖角违约金享 5 折且免声望门槛！" % [state.date_string(), String(target["name"])]
@@ -212,9 +221,9 @@ static func resolve_lawsuit(state: GameState, lawsuit_id: int, strategy: String,
 	return {"ok": false, "msg": "案件已结案。"}
 
 
-static func settle_monthly_rivalry(state: GameState, rng: RandomNumberGenerator, events: Array) -> int:
+static func settle_monthly_rivalry(state: GameState, rng: RandomNumberGenerator, events: Array, shared_ops_disc: float = -1.0) -> int:
 	var raw_shield: int = current_shield_fee(state) if state.legal_shield_active else 0
-	var mgmt_disc_s: float = clampf(float(TalentSim.mgmt_bonus_summary(state).get("cost_discount", 0.0)) + float(EstateSim.facility_bonuses(state).get("fixed_cost_discount", 0.0)), 0.0, 0.25)
+	var mgmt_disc_s: float = clampf(shared_ops_disc, 0.0, 0.28) if shared_ops_disc >= 0.0 else clampf(float(TalentSim.mgmt_bonus_summary(state).get("cost_discount", 0.0)) + float(EstateSim.facility_bonuses(state).get("fixed_cost_discount", 0.0)), 0.0, 0.28)
 	var shield_cost: int = int(round(float(raw_shield) * (1.0 - mgmt_disc_s)))
 	if shield_cost > 0:
 		state.cash -= shield_cost
@@ -267,7 +276,7 @@ static func settle_monthly_rivalry(state: GameState, rng: RandomNumberGenerator,
 			events.append({"type": "spy_blocked", "room": "mgmt", "title": "拦截商业间谍", "text": "企业法务防火墙截获%s窃密企图，反获赔偿 ¥%d！" % [attacker_name, comp_v]})
 		elif not state.active_projects.is_empty():
 			var pr: Dictionary = OperationsSim.primary_project(state)
-			pr["progress"] = maxf(5.0, float(pr.get("progress", 20.0)) - 12.0)
+			pr["progress"] = maxf(0.0, float(pr.get("progress", 20.0)) - 12.0)
 			events.append({"type": "spy_hit", "room": "lab", "title": "遭商业间谍渗透", "text": "%s 暗中渗透研发室，【%s】进度受挫 -12%%（建议开启法务防火墙或缓和关系）。" % [attacker_name, String(pr["name"])]})
 
 	return shield_cost
@@ -315,7 +324,8 @@ static func ma_buyout_preview(state: GameState, data: DataLoader, rival_id: int)
 			if EstateSim.get_site_by_landmark(state, lid).is_empty():
 				site_previews.append({"landmark_id": lid, "name": String(rs.get("landmark_name", "写字楼"))})
 				if data != null and data.landmarks_by_id.has(lid):
-					site_asset_val += int(round(float(EstateSim.current_buy_price(data.landmarks_by_id[lid], state.year)) * 0.75))
+					# 地标按 92% 现值计入并购对价，确保折让后总对价仍高于 85% 变现价，杜绝即买即卖套利
+					site_asset_val += int(round(float(EstateSim.current_buy_price(data.landmarks_by_id[lid], state.year)) * 0.92))
 			if site_previews.size() >= 2:
 				break
 
@@ -408,6 +418,7 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 		var old_d: int = state.debt
 		var old_r: float = state.debt_monthly_rate
 		state.debt = old_d + add_loan
+		state.debt_cycle_peak = maxi(state.debt_cycle_peak, state.debt)
 		if old_d > 0 and old_r > 0.0001:
 			state.debt_monthly_rate = (float(old_d) * old_r + float(add_loan) * 0.0070) / float(state.debt)
 		else:
@@ -453,7 +464,12 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 			})
 			transferred_sites.append(String(lm.get("name", "写字楼")))
 
-	# 2. 清空被并购友商竞品，并将专利沉淀为封顶研发经验加成
+	# 2. 清空被并购友商竞品与未结诉讼，并将专利沉淀为封顶研发经验加成
+	var kept_lw: Array = []
+	for lw_ma in state.active_lawsuits:
+		if String((lw_ma as Dictionary).get("opponent", "")) != rname:
+			kept_lw.append(lw_ma)
+	state.active_lawsuits = kept_lw
 	var kept_rp: Array = []
 	for rp in state.rival_products:
 		if int(rp.get("rival_id", -1)) != rival_id:
@@ -476,7 +492,8 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 			continue
 		if state.staff.size() < EstateSim.total_staff_capacity(state):
 			var assigned_r: String = TalentSim.default_room_for_role(String(lt.get("role", "software")))
-			state.staff.append({
+			var scaled_sal: int = TalentSim.era_scaled_salary(state, lt)
+			var ma_member: Dictionary = {
 				"id": tid,
 				"name": String(lt.get("name", "名将")),
 				"gender": String(lt.get("gender", "男")),
@@ -487,11 +504,17 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 				"biz_skill": int(lt.get("biz_skill", 80)),
 				"loyalty": 82,
 				"affection": 50,
-				"monthly_salary": int(lt.get("monthly_salary", 800)),
+				"monthly_salary": scaled_sal,
 				"legendary": true,
 				"former_company": rname,
-			})
+			}
+			var ma_prof: Dictionary = TalentSim.talent_profile(ma_member)
+			ma_member["alma_mater"] = String(ma_prof.get("alma_mater", ""))
+			ma_member["specialty_cats"] = ma_prof.get("specialty_cats", [])
+			ma_member["specialty_label"] = String(ma_prof.get("specialty_label", ""))
+			state.staff.append(ma_member)
 			state.hired_talent_ids[str(tid)] = true
+			state.poach_talks.erase(str(tid))
 			recruited_names.append(String(lt.get("name", "")))
 		else:
 			state.poach_discount_ids[str(tid)] = true

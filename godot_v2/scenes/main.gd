@@ -740,7 +740,6 @@ func _build_game_layer() -> void:
 		_city_view.set_selected_landmark(lm_id)
 		_open_ui_panel("landmark", lm_id)
 	)
-	_city_view.diorama_mode_requested.connect(_set_diorama_mode)
 	_game_layer.add_child(_city_view)
 
 	_office_view = OfficeInteriorView.new()
@@ -1276,8 +1275,6 @@ func _build_game_layer() -> void:
 			"product": prod_dict.duplicate(true),
 		}
 		_panels.open_notice_panel("product_launch", pl_payload, _notice_queue.size())
-		if _audio != null:
-			_audio.play_sfx("fanfare")
 	)
 	_panels.ipo_completed_in_ui.connect(func(raised_cash: int) -> void:
 		var ipo_payload: Dictionary = {
@@ -1294,8 +1291,6 @@ func _build_game_layer() -> void:
 			}],
 		}
 		_panels.open_notice_panel("important_notice", ipo_payload, _notice_queue.size())
-		if _audio != null:
-			_audio.play_sfx("fanfare")
 	)
 	_panels.office_view_requested.connect(func() -> void:
 		_panels.close_panel()
@@ -1309,15 +1304,13 @@ func _build_game_layer() -> void:
 		_drain_notice_queue()
 	)
 	modal_layer.add_child(_panels)
-	_panels.visibility_changed.connect(func() -> void:
-		var is_lm_drawer: bool = _panels.visible and String(_panels.get("_current_panel")) == "landmark"
-		if _office_view != null:
-			_office_view.set_overlay_dimmed(_panels.visible and not is_lm_drawer)
-		if _city_view != null:
-			_city_view.set_controls_visible(not is_lm_drawer and not _diorama_mode)
-			_city_view.keyboard_nav_enabled = not _panels.visible
-		_sync_map_overlay_visibility()
+	_panels.panel_opened.connect(func(opened_pid: String) -> void:
+		_sync_panel_overlay_state()
+		_refresh_hub_pills()
+		if opened_pid == "ending":
+			_record_hof_if_eligible()
 	)
+	_panels.visibility_changed.connect(_sync_panel_overlay_state)
 
 
 func _on_zoom_pod_action(action: String) -> void:
@@ -1389,6 +1382,29 @@ func _set_diorama_mode(on: bool) -> void:
 		_refresh_guide_card()
 
 
+func _sync_panel_overlay_state() -> void:
+	if _panels == null:
+		return
+	var is_lm_drawer: bool = _panels.visible and String(_panels.get("_current_panel")) == "landmark"
+	if _office_view != null:
+		_office_view.set_overlay_dimmed(_panels.visible and not is_lm_drawer)
+	if _city_view != null:
+		_city_view.set_controls_visible(not is_lm_drawer and not _diorama_mode)
+		_city_view.keyboard_nav_enabled = not _panels.visible
+	_sync_map_overlay_visibility()
+
+
+func _record_hof_if_eligible() -> void:
+	if state == null or data == null or _hof_recorded_for_run or state.hof_recorded:
+		return
+	# 通关、破产或经营满 1 年主动“功成身退”均可记入历代名人堂，并由 state.hof_recorded 防读档重复入榜
+	if state.bankrupt or state.completed_43_years or state.turn_index >= 12:
+		_hof_recorded_for_run = true
+		state.hof_recorded = true
+		var eval_res: Dictionary = ProgressionSim.evaluate_final_score(state, data)
+		ProfileStore.record_hall_of_fame_run(state, eval_res)
+
+
 func _open_ui_panel(pid: String, arg: int = -1) -> void:
 	if _diorama_mode:
 		_set_diorama_mode(false)
@@ -1401,10 +1417,8 @@ func _open_ui_panel(pid: String, arg: int = -1) -> void:
 		_banner_timer = 0.0
 	if _guide_card != null:
 		_guide_card.visible = false
-	if pid == "ending" and state != null and (state.bankrupt or state.completed_43_years) and not _hof_recorded_for_run:
-		_hof_recorded_for_run = true
-		var eval_res: Dictionary = ProgressionSim.evaluate_final_score(state, data)
-		ProfileStore.record_hall_of_fame_run(state, eval_res)
+		if _office_view != null:
+			_office_view.set_guide_visible(false)
 	_panels.open_panel(pid, arg)
 	_refresh_hub_pills()
 	if pid == "newspaper":
@@ -1550,6 +1564,8 @@ func _show_toast(msg: String) -> void:
 	_reposition_toast()
 	if not in_modal and _guide_card != null:
 		_guide_card.visible = false
+		if _office_view != null:
+			_office_view.set_guide_visible(false)
 	_toast_lbl.text = msg
 	_toast_panel.visible = true
 	_toast_timer = 3.0
@@ -1699,8 +1715,13 @@ func _switch_main_view(v: String) -> void:
 	_refresh_hub_pills()
 	_sync_map_overlay_visibility()
 	var target_ctrl: Control = _city_view if v == "city" else _office_view
+	if target_ctrl.has_meta("_view_fade_tw"):
+		var prev_vtw: Variant = target_ctrl.get_meta("_view_fade_tw")
+		if prev_vtw is Tween and (prev_vtw as Tween).is_valid():
+			(prev_vtw as Tween).kill()
 	target_ctrl.modulate.a = 0.0
 	var tw: Tween = target_ctrl.create_tween()
+	target_ctrl.set_meta("_view_fade_tw", tw)
 	tw.tween_property(target_ctrl, "modulate:a", 1.0, 0.16)
 	_sync_all_views()
 
@@ -1710,8 +1731,14 @@ func _on_office_staff_reassigned(tid: int, new_room: String) -> void:
 		return
 	var res: Dictionary = TalentSim.reassign_room(state, tid, new_room)
 	if bool(res.get("ok", false)):
+		if _audio != null:
+			_audio.play_sfx("click")
 		_show_toast(String(res.get("msg", "调岗完成")))
 		_sync_all_views()
+	else:
+		if _audio != null:
+			_audio.play_sfx("alert")
+		_show_toast(String(res.get("msg", "本月已调岗，下月可再次调整。")))
 
 
 func _on_office_zone_clicked(zone_id: String) -> void:
@@ -2061,8 +2088,13 @@ func _on_advance_month() -> void:
 	if _audio != null:
 		_audio.play_sfx("unlock" if has_unlock else ("fanfare" if has_fanfare else ("alert" if has_alert else "advance")))
 	if _lbl_date != null:
+		if _lbl_date.has_meta("_pulse_tw"):
+			var prev_dtw: Variant = _lbl_date.get_meta("_pulse_tw")
+			if prev_dtw is Tween and (prev_dtw as Tween).is_valid():
+				(prev_dtw as Tween).kill()
 		_lbl_date.pivot_offset = _lbl_date.size * 0.5
 		var dtw: Tween = _lbl_date.create_tween()
+		_lbl_date.set_meta("_pulse_tw", dtw)
 		dtw.tween_property(_lbl_date, "scale", Vector2(1.06, 1.06), 0.08)
 		dtw.tween_property(_lbl_date, "scale", Vector2.ONE, 0.12)
 
@@ -2094,10 +2126,15 @@ func _on_advance_month() -> void:
 				_audio.play_sfx("unlock")
 
 	var sum: Dictionary = state.last_month_summary
-	var net_v: int = int(sum.get("net_delta", 0))
+	var net_v: int = int(sum.get("month_cash_delta", sum.get("net_delta", 0)))
 	if net_v > 0 and _lbl_cash != null:
+		if _lbl_cash.has_meta("_pulse_tw"):
+			var prev_ctw: Variant = _lbl_cash.get_meta("_pulse_tw")
+			if prev_ctw is Tween and (prev_ctw as Tween).is_valid():
+				(prev_ctw as Tween).kill()
 		_lbl_cash.pivot_offset = _lbl_cash.size * 0.5
 		var ctw: Tween = _lbl_cash.create_tween()
+		_lbl_cash.set_meta("_pulse_tw", ctw)
 		ctw.tween_property(_lbl_cash, "scale", Vector2(1.08, 1.08), 0.10)
 		ctw.tween_property(_lbl_cash, "scale", Vector2(1.0, 1.0), 0.14)
 	if not opened_notice:
@@ -2114,6 +2151,7 @@ func _on_advance_quarter() -> void:
 	var stepped: int = 0
 	var rev_sum: int = 0
 	var cash_start: int = state.cash
+	var quarter_new_ach: PackedStringArray = PackedStringArray()
 	for _q in range(3):
 		if state.bankrupt or state.completed_43_years:
 			_notice_queue.clear()
@@ -2133,6 +2171,8 @@ func _on_advance_quarter() -> void:
 		_city_view.spawn_turn_floaters(evs)
 		_office_view.spawn_turn_floaters(evs)
 		var q_ach: PackedStringArray = _collect_new_achievement_titles()
+		for at_q in q_ach:
+			quarter_new_ach.append(at_q)
 		var q_pop: bool = _enqueue_turn_notices(evs, q_ach)
 		if state.bankrupt or state.completed_43_years:
 			_notice_queue.clear()
@@ -2157,15 +2197,19 @@ func _on_advance_quarter() -> void:
 			_drain_notice_queue()
 			_show_toast("季推在第 %d 月收到重要通知自动暂停（当前 %s）" % [stepped, state.date_string()])
 			return
-	var got_ach: bool = _check_new_achievements()
-	if not got_ach and _audio != null:
-		_audio.play_sfx("advance")
+	var got_ach: bool = _check_new_achievements() or (not quarter_new_ach.is_empty())
 	var q_gaz: bool = _enqueue_monthly_gazette(stepped)
 	var q_opened: bool = false
 	if q_gaz:
 		if _panels != null and _panels.visible and String(_panels.get("_current_panel")) == "monthly_gazette":
 			_panels.visible = false
 		q_opened = _drain_notice_queue()
+	if not q_opened and not quarter_new_ach.is_empty():
+		_show_milestone_banner("成就解锁", "已解锁商业成就：%s" % "、".join(quarter_new_ach))
+		if _audio != null:
+			_audio.play_sfx("unlock")
+	elif not got_ach and _audio != null:
+		_audio.play_sfx("advance")
 	if not q_opened:
 		var q_net: int = state.cash - cash_start
 		_show_toast("季度连推 %d 个月完成（至 %s）· 累计营收 %s · 净变动 %s%s" % [
@@ -2212,7 +2256,7 @@ func _sync_all_views() -> void:
 		_year_prog_bar.value = float(clampi(state.month, 1, 12))
 	_animate_cash_display(state.cash)
 	if not state.last_month_summary.is_empty():
-		var nd: int = int(state.last_month_summary.get("net_delta", 0))
+		var nd: int = int(state.last_month_summary.get("month_cash_delta", state.last_month_summary.get("net_delta", 0)))
 		var is_pos: bool = nd >= 0
 		_lbl_net_delta.text = "%s%s%s" % ["▲ " if is_pos else "▼ ", "+" if is_pos else "", ThemeFactory.fmt_compact_money(nd)]
 		_lbl_net_delta.add_theme_color_override("font_color", Color("#8CECC0") if is_pos else Color("#FCA5A5"))
@@ -2402,6 +2446,8 @@ func _show_onboarding_done_card() -> void:
 			_guide_card.visible = true
 		else:
 			_guide_card.visible = false
+		if _office_view != null:
+			_office_view.set_guide_visible(_guide_card.visible)
 		return
 	_onboarding_done_shown = true
 	_onboarding_done_hidden = false
@@ -2428,6 +2474,8 @@ func _show_onboarding_done_card() -> void:
 	_onboarding_done_card = box
 	_guide_box.visible = false
 	_guide_card.visible = true
+	if _office_view != null:
+		_office_view.set_guide_visible(true)
 	if _done_card_tween != null and _done_card_tween.is_valid():
 		_done_card_tween.kill()
 	_done_card_tween = create_tween()
@@ -2441,3 +2489,5 @@ func _hide_done_card_if_still_done() -> void:
 	_onboarding_done_hidden = true
 	if state != null and GuideSteps.next_step(state).is_empty():
 		_guide_card.visible = false
+		if _office_view != null:
+			_office_view.set_guide_visible(false)

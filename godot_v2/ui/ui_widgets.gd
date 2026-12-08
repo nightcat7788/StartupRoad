@@ -289,11 +289,16 @@ static func make_product_thumb(category_id: int, sz: int = 58, bg: Color = Theme
 
 
 static func animate_fade_in(ctrl: Control) -> void:
+	if ctrl.has_meta("_fade_tw"):
+		var prev_tw: Variant = ctrl.get_meta("_fade_tw")
+		if prev_tw is Tween and (prev_tw as Tween).is_valid():
+			(prev_tw as Tween).kill()
 	ctrl.modulate.a = 0.0
 	var ref_sz: Vector2 = ctrl.custom_minimum_size if (ctrl.custom_minimum_size.x >= 100.0 and ctrl.custom_minimum_size.y >= 100.0) else ctrl.size
 	ctrl.pivot_offset = ref_sz * 0.5
 	ctrl.scale = Vector2(GameFeelConfig.MODAL_START_SCALE, GameFeelConfig.MODAL_START_SCALE)
 	var tw: Tween = ctrl.create_tween().set_parallel(true)
+	ctrl.set_meta("_fade_tw", tw)
 	tw.tween_property(ctrl, "modulate:a", 1.0, GameFeelConfig.MODAL_POP_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(ctrl, "scale", Vector2.ONE, GameFeelConfig.MODAL_POP_DURATION).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
