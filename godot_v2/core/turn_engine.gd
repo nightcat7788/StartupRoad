@@ -154,6 +154,8 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 
 	state.last_turn_breakdown = {
 		"revenue": int(mkt.get("revenue", 0)),
+		"dist_rev": int(mkt.get("dist_rev", 0)),
+		"dist_units": int(mkt.get("dist_units", 0)),
 		"patent_rev": patent_rev,
 		"property_rev": property_rev,
 		"units": int(mkt.get("units", 0)),

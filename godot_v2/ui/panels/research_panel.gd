@@ -712,8 +712,19 @@ static func _render_own_products_tab(
 		var nl: Label = UiWidgets.make_label(String(op["name"]), 14, ThemeFactory.COL_TEXT, true)
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_h.add_child(nl)
+		var ci_rd: Dictionary = OperationsSim.own_product_competitiveness(state, data, op)
+		var ci_rt: String = String(ci_rd.get("tier", "even"))
 		name_h.add_child(UiWidgets.make_badge("V%d.0" % ver, ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY))
 		name_h.add_child(UiWidgets.make_badge("%d分" % score, ThemeFactory.COL_AMBER_SOFT if score >= 85 else ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_AMBER_HOVER if score >= 85 else ThemeFactory.COL_GREEN_DARK))
+		var ci_rb: Control = UiWidgets.make_badge(
+			"%s %d" % [String(ci_rd["label"]), int(ci_rd["index"])],
+			ThemeFactory.COL_AMBER_SOFT if ci_rt == "leader" else (ThemeFactory.COL_GREEN_SOFT if ci_rt == "strong" else (ThemeFactory.COL_RED_SOFT if ci_rt == "under_pressure" else ThemeFactory.COL_SURFACE_ALT)),
+			Color("#9A4A12") if ci_rt == "leader" else (ThemeFactory.COL_GREEN_DARK if ci_rt == "strong" else (ThemeFactory.COL_RED_DARK if ci_rt == "under_pressure" else ThemeFactory.COL_TEXT_SUB))
+		)
+		ci_rb.tooltip_text = "综合竞争力 %d/100（产品力 %d · 性价比 %d · 品牌渠道 %d）\n%s" % [
+			int(ci_rd["index"]), int(ci_rd["prod_idx"]), int(ci_rd["value_idx"]), int(ci_rd["brand_idx"]), String(ci_rd["advice"])
+		]
+		name_h.add_child(ci_rb)
 
 		var m_rating: String = String(op.get("media_rating", "★★★★ 精品力作" if score >= 72 else "★★★ 实用之选"))
 		var max_life: int = (60 if is_hw else 66) + int(op.get("focus_extra_life", 0))
@@ -758,6 +769,9 @@ static func _render_own_products_tab(
 		var r_quote: Label = UiWidgets.make_label(review_txt, 11, ThemeFactory.COL_MUTED)
 		r_quote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vb.add_child(r_quote)
+		var rd_adv: Label = UiWidgets.make_label("竞争诊断：%s" % String(ci_rd["advice"]), 11, ThemeFactory.COL_RED_DARK if ci_rt == "under_pressure" else (ThemeFactory.COL_AMBER_HOVER if ci_rt == "leader" else ThemeFactory.COL_TEXT_SUB), ci_rt == "leader" or ci_rt == "under_pressure")
+		rd_adv.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vb.add_child(rd_adv)
 
 		var stat_line: Label = UiWidgets.make_label("累计销量 %d 套 · 销售营收 %s · 专利创收 %s" % [
 			int(op.get("total_sold", 0)),

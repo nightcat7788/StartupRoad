@@ -1208,3 +1208,87 @@ func _test_dos_rd_and_sales_deep_upgrade(data: DataLoader) -> void:
 	var rn_str: String = " ".join(np_dos.get("rival_news", []))
 	var cw_str: String = " ".join(np_dos.get("court_wire", []))
 	_assert(rn_str.find("研发灵感突破") != -1 and cw_str.find("盗版分流预警") != -1, "DOS Newspaper Wire: rd_breakthrough and piracy_alert appear in monthly newspaper")
+
+	# 8. v2.6.3 竞争力引擎 + 双向代理商（厂商返点/区域独家/下游分销代理）+ 重点招标 +12% 冲标
+	var st_c: GameState = TurnEngine.create_new_game(data, "speculator", "竞争力与渠道测试", 9501)
+	st_c.cash = 1500000
+	st_c.reputation = 55
+	var op_lead: Dictionary = {
+		"id": 9501, "name": "龙芯办公旗舰 2.0", "category_id": 0, "kind": "software", "version": 2,
+		"weighted_score": 92, "base_price": 1200, "sell_price": 1200, "unit_cost": 220, "stock": 400,
+		"awareness": 86.0, "protection_level": 2, "sales_channel": 2, "bug_risk": 0,
+		"packaging_upgraded": true, "sp_patched": true, "age_months": 4, "dev_cost": 80000, "total_gross_profit": 0,
+	}
+	var op_weak: Dictionary = {
+		"id": 9502, "name": "老化工具 1.0", "category_id": 1, "kind": "software", "version": 1,
+		"weighted_score": 48, "base_price": 800, "sell_price": 1150, "unit_cost": 220, "stock": 100,
+		"awareness": 26.0, "protection_level": 0, "sales_channel": 0, "bug_risk": 30, "age_months": 58, "obsolete": true,
+	}
+	st_c.own_products.append(op_lead)
+	st_c.own_products.append(op_weak)
+	var ci_lead: Dictionary = OperationsSim.own_product_competitiveness(st_c, data, op_lead)
+	var ci_weak: Dictionary = OperationsSim.own_product_competitiveness(st_c, data, op_weak)
+	_assert(String(ci_lead["tier"]) == "leader" and int(ci_lead["index"]) >= 82 and float(ci_lead["price_tol_bonus"]) > 0.05, "Competitiveness 1: flagship reaches leader tier with pricing tolerance (%s %d)" % [String(ci_lead["label"]), int(ci_lead["index"])])
+	_assert(String(ci_weak["tier"]) == "under_pressure" and int(ci_weak["index"]) < int(ci_lead["index"]), "Competitiveness 2: obsolete overpriced product drops to under_pressure (%d)" % int(ci_weak["index"]))
+
+	# 友商跨年代定价校准 + 品类领跑压制友商销量
+	var st_rv15: GameState = TurnEngine.create_new_game(data, "speculator", "竞品物价测试", 9502)
+	st_rv15.year = 2015
+	st_rv15.turn_index = (2015 - 1984) * 12
+	var rng_rv15: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_rv15.seed = 9503
+	var rv_cat0: Dictionary = data.categories_by_id[0]
+	var rv_p15: Dictionary = RivalAiSim._create_rival_product(st_rv15, st_rv15.rivals[0], rv_cat0, rng_rv15, false)
+	var cpi_expected: float = EstateSim.era_product_price_mult(2015, int(rv_cat0.get("unlock_month", 0)), String(rv_cat0.get("kind", "software")))
+	_assert(int(rv_p15["price"]) >= int(round(float(int(rv_cat0["base_unit_price"])) * cpi_expected * 0.85)), "Competitiveness 3: 2015 rival product price scales with era tech CPI (%d, cpi=%.2f)" % [int(rv_p15["price"]), cpi_expected])
+
+	# 上游代理：厂商老牌折扣 + 区域独家总代 + 限时促销
+	var avail_ag_c: Array = MarketSim.available_catalog(st_c, data)
+	var cat_p0: Dictionary = avail_ag_c[0]
+	var sf_base: int = MarketSim.effective_sign_fee(st_c, cat_p0)
+	st_c.vendor_sales_history[String(cat_p0.get("vendor", ""))] = 350
+	var sf_loyal: int = MarketSim.effective_sign_fee(st_c, cat_p0)
+	_assert(sf_loyal < sf_base, "Upstream Agency 1: strategic vendor loyalty discounts sign_fee (%d -> %d)" % [sf_base, sf_loyal])
+	var sign_ag_r: Dictionary = MarketSim.sign_agency(st_c, data, int(cat_p0["pid"]), 30)
+	_assert(bool(sign_ag_r["ok"]), "Upstream Agency 2: signs test agency cleanly")
+	var ag_test: Dictionary = st_c.agencies[0]
+	var ex_fail: Dictionary = MarketSim.upgrade_agency_exclusive(st_c, int(ag_test["pid"]))
+	_assert(not bool(ex_fail["ok"]), "Upstream Agency 3: blocks exclusive upgrade before Core Agency (120 sold)")
+	ag_test["total_sold"] = 140
+	var ex_ok: Dictionary = MarketSim.upgrade_agency_exclusive(st_c, int(ag_test["pid"]))
+	_assert(bool(ex_ok["ok"]) and bool(ag_test.get("exclusive", false)), "Upstream Agency 4: unlocks exclusive agency rights at >=120 sold")
+	var ag_fls_r: Dictionary = MarketSim.start_agency_flash_sale(st_c, int(ag_test["pid"]))
+	_assert(bool(ag_fls_r["ok"]) and int(ag_test.get("flash_sale_months", 0)) == 2, "Upstream Agency 5: agency flash sale activates 2m promo")
+
+	# 下游代理商网络：返利政策 + 招募 + 自动提货结算 + 存档回环
+	st_c.year = 1990
+	var pol_r: Dictionary = MarketSim.set_distributor_policy(st_c, 1)
+	_assert(bool(pol_r["ok"]) and st_c.distributor_policy == 1, "Downstream Dist 1: switches rebate policy to 重赏冲量 16%%")
+	var rec_r: Dictionary = MarketSim.recruit_distributor(st_c, data, "haidian_stall")
+	_assert(bool(rec_r["ok"]) and st_c.distributors.size() == 1, "Downstream Dist 2: recruits 海淀电子城联销行 cleanly")
+	var rng_d: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_d.seed = 9505
+	var mkt_d: Dictionary = MarketSim.settle_monthly_market(st_c, data, rng_d, [])
+	_assert(int(mkt_d.get("dist_units", 0)) > 0 and int(mkt_d.get("dist_rev", 0)) > 0 and int(st_c.distributors[0].get("total_sold", 0)) > 0, "Downstream Dist 3: monthly settlement pulls own-product stock via distributor (%d units, ¥%d)" % [int(mkt_d.get("dist_units", 0)), int(mkt_d.get("dist_rev", 0))])
+	var rt_c: GameState = GameState.from_dict(st_c.to_dict())
+	_assert(rt_c != null and rt_c.distributors.size() == 1 and rt_c.distributor_policy == 1 and int(rt_c.vendor_sales_history.get(String(cat_p0.get("vendor", "")), 0)) >= 350, "Downstream Dist 4: distributors, policy, and vendor_sales_history roundtrip cleanly")
+
+	# 重点招标 +12% 冲标（胜率与成交）
+	op_lead["stock"] = 300
+	st_c.pending_orders.append({
+		"id": 9599, "kind": "tender", "client_name": "重点部委集中招标",
+		"product_key": "own:9501", "product_name": "龙芯办公旗舰 2.0",
+		"qty": 40, "unit_price": 1200, "comp_score": 90, "expires_in": 2,
+	})
+	var bpv_c: Dictionary = MarketSim.tender_bid_preview(st_c, data, st_c.pending_orders[st_c.pending_orders.size() - 1])
+	_assert(int(bpv_c["win_pct"]) >= 70 and int(bpv_c["bid_unit_price"]) > 1200, "Tender Bid 1: high competitiveness yields high bid win chance (%d%%)" % int(bpv_c["win_pct"]))
+	var cash_pre_bid: int = st_c.cash
+	var rng_win: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_win.seed = 1
+	var bid_r: Dictionary = MarketSim.bid_tender_order(st_c, data, 9599, rng_win)
+	if bool(bid_r.get("ok", false)):
+		_assert(st_c.cash == cash_pre_bid + int(bpv_c["bid_total"]), "Tender Bid 2: winning bid pays full +12%% premium")
+	else:
+		_assert(st_c.cash == cash_pre_bid, "Tender Bid 2: losing bid cancels tender without cash change")
+	var term_r: Dictionary = MarketSim.terminate_distributor(st_c, "haidian_stall")
+	_assert(bool(term_r["ok"]) and st_c.distributors.is_empty(), "Downstream Dist 5: terminate_distributor removes partner cleanly")

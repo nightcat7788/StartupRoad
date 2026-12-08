@@ -365,7 +365,7 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 		else:
 			_poach_target_room = "lab"
 	elif panel_id == "market":
-		if arg >= 0 and arg <= 3:
+		if arg >= 0 and arg <= 4:
 			_market_tab = arg
 		elif state != null and state.agencies.is_empty() and state.own_products.is_empty():
 			_market_tab = 2

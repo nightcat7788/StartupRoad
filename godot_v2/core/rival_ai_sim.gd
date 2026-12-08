@@ -130,17 +130,25 @@ static func category_competition_info(
 	player_price: int
 ) -> Dictionary:
 	var rival_power_sum: float = 0.0
+	var rival_qual_sum: float = 0.0
+	var rival_price_sum: float = 0.0
 	var top_rival_name: String = ""
 	var top_rival_prod: String = ""
 	var top_rival_power: float = 0.0
+	var top_rival_quality: int = 0
+	var top_rival_price: int = 0
 	var count: int = 0
 
 	for rp in state.rival_products:
 		if int(rp.get("category_id", -1)) != category_id:
 			continue
 		count += 1
-		var rq: float = float(int(rp.get("quality", 60)))
-		var rp_price: float = maxf(100.0, float(int(rp.get("price", 800))))
+		var rq_i: int = int(rp.get("quality", 60))
+		var rq: float = float(rq_i)
+		var rp_price_i: int = int(rp.get("price", 800))
+		var rp_price: float = maxf(100.0, float(rp_price_i))
+		rival_qual_sum += rq
+		rival_price_sum += rp_price
 		var age_f: float = clampf(1.05 - float(int(rp.get("age_months", 0))) * 0.015, 0.45, 1.05)
 		var pwr: float = (rq / sqrt(rp_price / 600.0)) * age_f
 		rival_power_sum += pwr
@@ -148,6 +156,8 @@ static func category_competition_info(
 			top_rival_power = pwr
 			top_rival_name = String(rp.get("rival_name", "友商"))
 			top_rival_prod = String(rp.get("name", "竞品"))
+			top_rival_quality = rq_i
+			top_rival_price = rp_price_i
 
 	var p_price_f: float = maxf(100.0, float(player_price))
 	var player_power: float = (float(maxi(35, player_quality)) / sqrt(p_price_f / 600.0)) * 1.12
@@ -169,6 +179,10 @@ static func category_competition_info(
 		"rival_count": count,
 		"top_rival_name": top_rival_name,
 		"top_rival_prod": top_rival_prod,
+		"top_rival_quality": top_rival_quality,
+		"top_rival_price": top_rival_price,
+		"avg_rival_quality": int(round(rival_qual_sum / float(count))) if count > 0 else 0,
+		"avg_rival_price": int(round(rival_price_sum / float(count))) if count > 0 else 0,
 	}
 
 
@@ -183,6 +197,15 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 		rival_by_id[int(rv["id"])] = rv
 
 	# 1. 结算所有在售 AI 竞品的月度出货、营收与生命周期淘汰（自动剔除已被并购友商的产品）
+	# 玩家在某品类拥有现货「品类领跑」自研王牌时，真实压制同品类友商销量 -24%
+	var player_leader_cats: Dictionary = {}
+	for op_ld in state.own_products:
+		if int(op_ld.get("stock", 0)) <= 0 or bool(op_ld.get("obsolete", false)):
+			continue
+		var ci_ld: Dictionary = OperationsSim.own_product_competitiveness(state, data, op_ld)
+		if String(ci_ld.get("tier", "")) == "leader":
+			player_leader_cats[int(op_ld.get("category_id", -1))] = true
+
 	var kept_prods: Array = []
 	for rp in state.rival_products:
 		if state.acquired_rival_ids.has(str(int(rp.get("rival_id", -1)))):
@@ -192,7 +215,8 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 		var qual: int = int(rp.get("quality", 62))
 		var base_u: float = 28.0 + float(qual) * 0.85
 		var age_decay: float = clampf(1.12 - float(age) * 0.022, 0.25, 1.12)
-		var m_sales: int = maxi(6, int(round(base_u * age_decay * rng.randf_range(0.82, 1.24))))
+		var player_press: float = 0.76 if player_leader_cats.has(int(rp.get("category_id", -1))) else 1.0
+		var m_sales: int = maxi(5, int(round(base_u * age_decay * player_press * rng.randf_range(0.82, 1.24))))
 		rp["monthly_sales"] = m_sales
 		rp["total_sold"] = int(rp.get("total_sold", 0)) + m_sales
 		var rv_owner: Dictionary = rival_by_id.get(int(rp.get("rival_id", -1)), {})
@@ -611,7 +635,8 @@ static func _create_rival_product(
 	var rep_bonus: int = int(rv.get("reputation", 25)) / 5
 	var quality: int = clampi((52 if is_initial else 56) + era_bonus + rep_bonus + rng.randi_range(-6, 10), 46, 94)
 	var base_p: int = int(cat.get("base_unit_price", 800))
-	var price: int = maxi(260, int(round(float(base_p) * rng.randf_range(0.88, 1.24) / 10.0)) * 10)
+	var cpi_rv: float = EstateSim.era_product_price_mult(state.year, int(cat.get("unlock_month", 0)), String(cat.get("kind", "software")))
+	var price: int = maxi(260, int(round(float(base_p) * cpi_rv * rng.randf_range(0.88, 1.24) / 10.0)) * 10)
 	var prod: Dictionary = {
 		"id": state.next_rival_prod_id,
 		"rival_id": int(rv.get("id", 0)),

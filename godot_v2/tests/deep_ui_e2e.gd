@@ -1372,7 +1372,7 @@ func _process(_delta: float) -> bool:
 		_assert(m_scroll_ov != null and m_scroll_ov.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED, "Modal Overflow Guard: horizontal_scroll_mode uses SCROLL_MODE_DISABLED")
 		_assert(m_scroll_ov != null and (m_scroll_ov.get_parent() as Control).clip_contents, "Modal Overflow Guard: scroll_wrap enables clip_contents")
 		var max_inner_w: float = m_card_ov.custom_minimum_size.x - 24.0
-		for mt_ov in [0, 1, 2, 3]:
+		for mt_ov in [0, 1, 2, 3, 4]:
 			_main.call("_open_ui_panel", "market", mt_ov)
 			var mw_ov: float = m_body_ov.get_combined_minimum_size().x
 			_assert(mw_ov <= max_inner_w, "Modal Overflow Guard: Market tab %d min_width %.1f <= %.1f" % [mt_ov, mw_ov, max_inner_w])
@@ -1464,7 +1464,13 @@ func _process(_delta: float) -> bool:
 				_assert(bool(panels_s3.visible) and String(panels_s3.get("_current_panel")) == "product_launch", "Market Rival Tab: buying NPC product opens product_launch celebration dialog")
 				_send_key(KEY_ENTER)
 
-		# 24. 验证卖场智能工具栏（批量应用建议价 + 自动补货切换）与团队低忠预警一键稳忠 UI
+		# 24. 验证卖场智能工具栏（批量应用建议价 + 自动补货切换）、下游分销代理招募与团队低忠预警一键稳忠 UI
+		_main.call("_open_ui_panel", "market", 4)
+		var dist_rec_b: Button = _find_button_by_substr(panels_s3, "招募签约")
+		_assert(dist_rec_b != null, "Market Distributor Tab: renders '招募签约' button for downstream distributor")
+		if dist_rec_b != null:
+			dist_rec_b.pressed.emit()
+		_assert(not st_s3.distributors.is_empty(), "Market Distributor Tab: clicking '招募签约' recruits downstream distributor")
 		_main.call("_open_ui_panel", "market", 0)
 		var b_opt_ui: Button = _find_button_by_substr(panels_s3, "批量应用建议价")
 		var b_auto_ui: Button = _find_button_by_substr(panels_s3, "自动补货")

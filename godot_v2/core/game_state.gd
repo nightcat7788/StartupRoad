@@ -111,6 +111,10 @@ var company_ad_slogan: String = ""
 # v2.6.2 统一月账：期初现金（上次结算后）与本月实时分类账（覆盖推进前手动 + 推进中自动交易）
 var month_cash_open: int = 100000
 var month_ledger: Dictionary = {}
+# v2.6.3 双向代理商扩展：下游自研分销代理商网络 + 返利政策（0=标准10% / 1=重赏冲量16% / 2=严格控价6%）
+var distributors: Array = []
+var distributor_policy: int = 0
+var vendor_sales_history: Dictionary = {}
 
 
 static func new_month_ledger() -> Dictionary:
@@ -339,6 +343,9 @@ func to_dict() -> Dictionary:
 		"company_ad_slogan": company_ad_slogan,
 		"month_cash_open": month_cash_open,
 		"month_ledger": month_ledger.duplicate(true),
+		"distributors": distributors.duplicate(true),
+		"distributor_policy": distributor_policy,
+		"vendor_sales_history": vendor_sales_history.duplicate(true),
 	}
 
 
@@ -472,6 +479,9 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.month_cash_open = int(d.get("month_cash_open", st.cash))
 	var ml_raw: Variant = d.get("month_ledger", {})
 	st.month_ledger = (ml_raw as Dictionary).duplicate(true) if (ml_raw is Dictionary and not (ml_raw as Dictionary).is_empty()) else new_month_ledger()
+	st.distributors = _dup_arr(d, "distributors")
+	st.distributor_policy = clampi(int(d.get("distributor_policy", 0)), 0, 2)
+	st.vendor_sales_history = _dup_dict(d, "vendor_sales_history")
 	return st
 
 

@@ -1750,3 +1750,132 @@ static func product_piracy_and_defect_drag(state: GameState, prod: Dictionary) -
 		"prot_name": String(prot_info["name"]),
 		"status_label": lbl_s,
 	}
+
+
+static func own_product_competitiveness(state: GameState, _data: DataLoader, prod: Dictionary) -> Dictionary:
+	# 自研产品综合竞争力引擎：产品力(品质/防护/补丁/改版) + 性价比(定价对比基准与对手) + 品牌渠道势能(热度/渠道/生态)
+	var cat_id: int = int(prod.get("category_id", 0))
+	var score: int = int(prod.get("weighted_score", 65))
+	var sell_p: int = maxi(1, int(prod.get("sell_price", 1000)))
+	var base_p: int = maxi(1, int(prod.get("base_price", sell_p)))
+	var age_m: int = int(prod.get("age_months", 0))
+	var extra_life: int = int(prod.get("focus_extra_life", 0))
+	var max_life: int = (60 if String(prod.get("kind", "software")) == "hardware" else 66) + extra_life
+	var is_obs: bool = bool(prod.get("obsolete", age_m >= max_life - 12))
+
+	var comp: Dictionary = RivalAiSim.category_competition_info(state, cat_id, score, sell_p)
+	var r_cnt: int = int(comp.get("rival_count", 0))
+	var top_rq: int = int(comp.get("top_rival_quality", 0))
+	var share_pct: int = int(comp.get("share_pct", 50))
+	var q_delta: int = (score - top_rq) if r_cnt > 0 else (score - clampi(52 + state.turn_index / 24, 52, 78))
+
+	var drag: Dictionary = product_piracy_and_defect_drag(state, prod)
+	var drag_loss: float = float(drag.get("piracy_pct", 0.0)) + float(drag.get("defect_pct", 0.0))
+	var prot_lv: int = clampi(int(prod.get("protection_level", 0)), 0, 2)
+	var ver: int = maxi(1, int(prod.get("version", 1)))
+
+	# 1. 产品力 (0..100)
+	var prod_f: float = float(score)
+	prod_f += clampf(float(q_delta) * 0.65, -10.0, 10.0)
+	prod_f += float(prot_lv) * 2.5
+	if bool(prod.get("packaging_upgraded", false)):
+		prod_f += 2.0
+	if bool(prod.get("sp_patched", false)):
+		prod_f += 2.0
+	prod_f -= drag_loss * 70.0
+	if is_obs:
+		prod_f -= 14.0
+	var prod_idx: int = clampi(int(round(prod_f)), 18, 100)
+
+	# 2. 性价比 (0..100)
+	var ratio: float = float(sell_p) / float(base_p)
+	var val_f: float = 82.0 - (ratio - 1.0) * 85.0
+	if ratio > 1.18:
+		val_f -= (ratio - 1.18) * 65.0
+	elif ratio < 0.96:
+		val_f += minf(12.0, (0.96 - ratio) * 45.0)
+	var avg_rp: int = int(comp.get("avg_rival_price", 0))
+	if r_cnt > 0 and avg_rp > 0:
+		var vs_rv_p: float = float(sell_p) / float(avg_rp)
+		val_f += clampf((1.05 - vs_rv_p) * 24.0, -10.0, 10.0)
+	var value_idx: int = clampi(int(round(val_f)), 20, 100)
+
+	# 3. 品牌与渠道势能 (0..100)
+	var aw: float = float(prod.get("awareness", 45.0))
+	var ch_idx: int = clampi(int(prod.get("sales_channel", 0)), 0, 2)
+	var suite_map: Dictionary = active_product_suites(state).get("cat_bonus_map", {}) as Dictionary
+	var has_suite: bool = float(suite_map.get(cat_id, 0.0)) > 0.0
+	var has_eco: bool = bool(MarketSim.ecosystem_synergy_info(state).get("active", false))
+	var brand_f: float = 28.0 + aw * 0.48 + float(ch_idx) * 7.0 + float(state.company_ad_tier) * 4.5 + float(mini(3, ver - 1)) * 3.5
+	if has_suite:
+		brand_f += 7.0
+	if has_eco:
+		brand_f += 5.0
+	if not state.distributors.is_empty():
+		brand_f += minf(10.0, float(state.distributors.size()) * 2.5)
+	var brand_idx: int = clampi(int(round(brand_f)), 20, 100)
+
+	var index: int = clampi(int(round(float(prod_idx) * 0.50 + float(value_idx) * 0.25 + float(brand_idx) * 0.25)), 15, 100)
+	var tier: String = "even"
+	var label: String = "旗鼓相当"
+	var price_tol_bonus: float = 0.0
+	var demand_mult: float = 1.00
+	var order_weight: float = 1.20
+	var dist_pull_mult: float = 0.88
+	if not is_obs and index >= 80 and (r_cnt == 0 or share_pct >= 50 or q_delta >= 4):
+		tier = "leader"
+		label = "品类领跑"
+		price_tol_bonus = 0.09
+		demand_mult = 1.12
+		order_weight = 2.60
+		dist_pull_mult = 1.28
+	elif not is_obs and index >= 66:
+		tier = "strong"
+		label = "强势角逐"
+		price_tol_bonus = 0.04
+		demand_mult = 1.04
+		order_weight = 1.80
+		dist_pull_mult = 1.06
+	elif index < 52 or is_obs:
+		tier = "under_pressure"
+		label = "承压待改"
+		price_tol_bonus = -0.02
+		demand_mult = 0.90
+		order_weight = 0.75
+		dist_pull_mult = 0.60
+
+	# 精准 1 行短板诊断与行动指引
+	var advice: String = ""
+	if is_obs:
+		advice = "产品已老化，建议立项迭代 V%d 或限时清仓回笼现金" % (ver + 1)
+	elif drag_loss >= 0.04:
+		advice = "%s，建议在【研发→自研图鉴】升级加密/认证或发补丁" % String(drag.get("status_label", "存在盗版或缺陷损耗"))
+	elif ratio > 1.18 + price_tol_bonus:
+		advice = "当前溢价偏高（公允价 %.0f%%），建议回调公允价拉动转化" % (ratio * 100.0)
+	elif r_cnt > 0 and q_delta <= -4:
+		advice = "评分落后榜首 %s %d 分，建议发补丁/精装改版或研发 V%d" % [String(comp.get("top_rival_name", "友商")), -q_delta, ver + 1]
+	elif aw < 48.0:
+		advice = "市场热度偏低（%d），建议开启广宣或办发布会打响口碑" % int(round(aw))
+	elif tier == "leader":
+		advice = "已确立品类领跑：享 +9%% 旗舰定价权、压制同赛道友商 -24%% 销量，适合扩招下游代理商放量！"
+	else:
+		advice = "表现稳健，补齐软硬生态/行业套装或拓展下游代理商可冲击品类领跑"
+
+	return {
+		"index": index,
+		"tier": tier,
+		"label": label,
+		"prod_idx": prod_idx,
+		"value_idx": value_idx,
+		"brand_idx": brand_idx,
+		"q_delta": q_delta,
+		"share_pct": share_pct,
+		"rival_count": r_cnt,
+		"top_rival_name": String(comp.get("top_rival_name", "")),
+		"top_rival_quality": top_rq,
+		"price_tol_bonus": price_tol_bonus,
+		"demand_mult": demand_mult,
+		"order_weight": order_weight,
+		"dist_pull_mult": dist_pull_mult,
+		"advice": advice,
+	}

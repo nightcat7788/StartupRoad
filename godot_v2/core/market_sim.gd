@@ -16,11 +16,30 @@ const COMPANY_AD_TIERS: Array = [
 	{"tier": 3, "name": "全城飞艇霸屏", "short": "飞艇霸屏", "cost": 55000, "sales_bonus": 0.18, "rep_gain": 2, "rep_every": 1, "rep_cap": 98, "aw_gain": 6.0, "spots": "电子城巨幕 + 跨河金拱 + 鎏金广告飞艇巡航"},
 ]
 
-# DOS 经典三级自研销售渠道：零抽成直营 / 中关村联销分摊客流 / 全国总代放量破吞吐上限
+# DOS 经典三级自研销售渠道：零抽成直营 / 中关村联销分摊客流 / 全国总代分销破吞吐上限
 const SALES_CHANNELS: Array = [
 	{"idx": 0, "name": "总部直销", "fee_rate": 0.00, "vol_mult": 1.00, "store_load_ratio": 1.00, "desc": "零渠道抽成（100%留存毛利），全量占用自有门店吞吐"},
 	{"idx": 1, "name": "中关村联销", "fee_rate": 0.08, "vol_mult": 1.24, "store_load_ratio": 0.65, "desc": "分销让利 8% · 销量 +24% · 35% 销量走外部摊位不挤占自有门店"},
 	{"idx": 2, "name": "全国总代分销", "fee_rate": 0.15, "vol_mult": 1.48, "store_load_ratio": 0.45, "desc": "渠道让利 15% · 销量 +48% · 55% 外部消化大幅缓解溢出 · 热度衰减减半"},
+]
+
+# 下游自研分销代理商返利政策（全局作用于已签约下游代理商的拿货折扣、提货量与签约门槛）
+const DISTRIBUTOR_POLICIES: Array = [
+	{"idx": 0, "name": "标准返点 10%", "rebate": 0.10, "vol_mult": 1.00, "req_mod": 0, "desc": "渠道让利 10% · 提货量标准 1.00× · 兼顾毛利与动销"},
+	{"idx": 1, "name": "重赏冲量 16%", "rebate": 0.16, "vol_mult": 1.28, "req_mod": -6, "desc": "渠道让利 16% · 提货量 +28% · 签约竞争力门槛降低 6 分"},
+	{"idx": 2, "name": "严格控价 6%", "rebate": 0.06, "vol_mult": 0.80, "req_mod": 6, "desc": "渠道让利 6% · 提货量 -20% · 高毛利严控价盘（适合品类领跑旗舰）"},
+]
+
+# 8 家按年代逐步开放的下游自研分销代理商（无真实商标，覆盖从白颐路柜台到全国信创政企渠道）
+const DISTRIBUTOR_CATALOG: Array = [
+	{"id": "haidian_stall", "name": "海淀电子城联销行", "region": "华北中关村", "open_year": 1984, "req_rep": 10, "req_comp": 0, "base_units": 26, "sign_fee": 12000, "kind_pref": "any", "desc": "扎根白颐路柜台集群，有任意自研现货即可铺货走量"},
+	{"id": "jjj_edu", "name": "京津冀政教集采商", "region": "京津冀政教", "open_year": 1986, "req_rep": 18, "req_comp": 58, "base_units": 40, "sign_fee": 24000, "kind_pref": "software", "desc": "主攻高校院所与机关采购，自研软件优先拿货且回款稳健"},
+	{"id": "huadong_sh", "name": "华东申城科技总代", "region": "华东长三角", "open_year": 1989, "req_rep": 28, "req_comp": 65, "base_units": 62, "sign_fee": 42000, "kind_pref": "any", "desc": "覆盖沪宁杭数码商圈，对产品竞争力与口碑有一定要求"},
+	{"id": "huanan_prd", "name": "华南珠三角外贸行", "region": "华南珠三角", "open_year": 1992, "req_rep": 36, "req_comp": 68, "base_units": 82, "sign_fee": 60000, "kind_pref": "hardware", "desc": "擅长板卡/整机外贸与装机渠道，自研硬件提货量额外 +20%"},
+	{"id": "xinan_chain", "name": "西南华中电脑城联盟", "region": "西南/华中", "open_year": 1996, "req_rep": 44, "req_comp": 72, "base_units": 104, "sign_fee": 85000, "kind_pref": "any", "desc": "辐射蓉渝汉大型电脑城，下沉市场消化现货能力极强"},
+	{"id": "national_mega", "name": "全国连锁数码大卖场", "region": "全国一二线", "open_year": 2001, "req_rep": 54, "req_comp": 75, "base_units": 138, "sign_fee": 130000, "kind_pref": "any", "desc": "全国重点城市连锁展柜，大幅分流爆款单品不挤占自有门店"},
+	{"id": "xunda_ecom", "name": "迅达全网电商自营", "region": "全网线上", "open_year": 2010, "req_rep": 62, "req_comp": 78, "base_units": 185, "sign_fee": 210000, "kind_pref": "any", "desc": "仓配一体线上自营通道，爆款自研产品放量效率翻倍"},
+	{"id": "yuntu_gov", "name": "云途政企信创生态伙伴", "region": "全国信创政企", "open_year": 2018, "req_rep": 70, "req_comp": 82, "base_units": 235, "sign_fee": 320000, "kind_pref": "any", "desc": "面向全国智算与政企集采生态，专收高竞争力旗舰产品"},
 ]
 
 
@@ -115,6 +134,32 @@ static func _clean_batch_qty(raw: float, min_q: int = 10) -> int:
 	return maxi(min_q, int(round(raw / 5.0)) * 5)
 
 
+static func vendor_loyalty_info(state: GameState, vendor: String) -> Dictionary:
+	var vn: String = vendor.strip_edges()
+	if vn.is_empty() or state == null:
+		return {"tier": 0, "sold": 0, "sign_disc": 0.0, "label": ""}
+	var hist_sold: int = int(state.vendor_sales_history.get(vn, 0))
+	var live_sold: int = 0
+	for ag in state.agencies:
+		if String(ag.get("vendor", "")).strip_edges() == vn:
+			live_sold += int(ag.get("total_sold", 0))
+	var total_v: int = maxi(hist_sold, live_sold)
+	if total_v >= 300:
+		return {"tier": 2, "sold": total_v, "sign_disc": 0.20, "label": "战略厂商伙伴 -20%签约费"}
+	if total_v >= 100:
+		return {"tier": 1, "sold": total_v, "sign_disc": 0.10, "label": "老牌合作厂商 -10%签约费"}
+	return {"tier": 0, "sold": total_v, "sign_disc": 0.0, "label": ""}
+
+
+static func _record_vendor_sales(state: GameState, ag: Dictionary, sold: int) -> void:
+	if state == null or sold <= 0:
+		return
+	var vn: String = String(ag.get("vendor", "")).strip_edges()
+	if vn.is_empty():
+		return
+	state.vendor_sales_history[vn] = int(state.vendor_sales_history.get(vn, 0)) + sold
+
+
 static func effective_sign_fee(state: GameState, p: Dictionary) -> int:
 	var raw_sf: int = int(p.get("sign_fee", 5000))
 	var yr: int = state.year if state != null else 1984
@@ -123,9 +168,301 @@ static func effective_sign_fee(state: GameState, p: Dictionary) -> int:
 	var cyc_sign_m: float = float(EstateSim.macro_cycle_info(yr, mo).get("sign_mult", 1.0))
 	var perk: Dictionary = EstateSim.protagonist_perk_info(state.protagonist_id) if state != null else {}
 	var sign_disc: float = float(perk.get("agency_sign_disc", 0.0))
-	var raw_v: float = float(raw_sf) * era_m * cyc_sign_m * (1.0 - sign_disc)
+	var v_disc: float = float(vendor_loyalty_info(state, String(p.get("vendor", ""))).get("sign_disc", 0.0)) if state != null else 0.0
+	var raw_v: float = float(raw_sf) * era_m * cyc_sign_m * (1.0 - sign_disc) * (1.0 - v_disc)
 	var step: float = 5000.0 if raw_v >= 100000.0 else (1000.0 if raw_v >= 20000.0 else 500.0)
 	return maxi(500, int(round(raw_v / step)) * int(step))
+
+
+static func agency_exclusive_cost(state: GameState, ag: Dictionary) -> int:
+	var ref_sf: int = maxi(4000, int(ag.get("sign_fee", 5000)))
+	var cyc_m: float = float(EstateSim.macro_cycle_info(state.year, state.month).get("sign_mult", 1.0)) if state != null else 1.0
+	var raw: float = float(ref_sf) * 0.80 * cyc_m
+	var step: float = 5000.0 if raw >= 100000.0 else 1000.0
+	return maxi(6000, int(round(raw / step)) * int(step))
+
+
+static func upgrade_agency_exclusive(state: GameState, pid: int) -> Dictionary:
+	for ag in state.agencies:
+		if int(ag.get("pid", -1)) != pid:
+			continue
+		if bool(ag.get("retired", false)):
+			return {"ok": false, "msg": "【%s】已进入停产清仓期，无法签订区域独家协议。" % String(ag.get("name", ""))}
+		if bool(ag.get("exclusive", false)):
+			return {"ok": false, "msg": "【%s】已拥有区域独家总代权。" % String(ag.get("name", ""))}
+		var t_inf: Dictionary = agency_tier_info(ag)
+		if int(t_inf.get("tier", 1)) < 2:
+			return {"ok": false, "msg": "需先累计出货达 120 台晋升「核心代理」，方可申请【%s】区域独家权。" % String(ag.get("name", ""))}
+		var cost: int = agency_exclusive_cost(state, ag)
+		if state.cash < cost:
+			return {"ok": false, "msg": "签订区域独家总代权需保证金 ¥%d，当前现金不足。" % cost}
+		state.cash -= cost
+		ag["exclusive"] = true
+		state.reputation = mini(100, state.reputation + 1)
+		return {
+			"ok": true,
+			"msg": "拿下【%s】区域独家总代权（押金 ¥%d）：进货返点再减 -5%%、销量 +16%%、免疫友商低价压制、大单派发翻倍！" % [String(ag.get("name", "")), cost],
+			"cost": cost,
+		}
+	return {"ok": false, "msg": "未找到该代理产品。"}
+
+
+static func start_agency_flash_sale(state: GameState, pid: int) -> Dictionary:
+	for ag in state.agencies:
+		if int(ag.get("pid", -1)) != pid:
+			continue
+		if int(ag.get("flash_sale_months", 0)) > 0:
+			return {"ok": false, "msg": "【%s】正在开展限时冲量促销（剩 %d 月）。" % [String(ag.get("name", "")), int(ag.get("flash_sale_months", 0))]}
+		if int(ag.get("stock", 0)) < 15:
+			return {"ok": false, "msg": "【%s】现货不足 15 台，无需开启限时促销。" % String(ag.get("name", ""))}
+		var cost_p: int = int(ag.get("cost_price", 500))
+		var old_p: int = int(ag.get("sell_price", cost_p + 100))
+		var promo_p: int = maxi(cost_p + 20, int(round(float(old_p) * 0.78 / 10.0)) * 10)
+		ag["sell_price"] = promo_p
+		ag["flash_sale_months"] = 2
+		ag["awareness"] = snappedf(minf(100.0, float(ag.get("awareness", 45.0)) + 5.0), 0.5)
+		return {
+			"ok": true,
+			"msg": "【%s】开启 2 个月限时促销：售价 ¥%d → ¥%d，去化提速 +45%%，热度 +5！" % [String(ag["name"]), old_p, promo_p],
+			"promo_price": promo_p,
+		}
+	return {"ok": false, "msg": "未找到该代理产品。"}
+
+
+static func distributor_policy_info(policy_idx: int) -> Dictionary:
+	var pi: int = clampi(policy_idx, 0, DISTRIBUTOR_POLICIES.size() - 1)
+	return (DISTRIBUTOR_POLICIES[pi] as Dictionary).duplicate()
+
+
+static func set_distributor_policy(state: GameState, policy_idx: int) -> Dictionary:
+	var pi: int = clampi(policy_idx, 0, DISTRIBUTOR_POLICIES.size() - 1)
+	state.distributor_policy = pi
+	var info: Dictionary = distributor_policy_info(pi)
+	return {
+		"ok": true,
+		"msg": "全网下游代理商返利政策已调整为「%s」（%s）。" % [String(info["name"]), String(info["desc"])],
+		"policy": pi,
+	}
+
+
+static func distributor_tier_info(dist: Dictionary) -> Dictionary:
+	var sold: int = int(dist.get("total_sold", 0))
+	if sold >= 700:
+		return {"tier": 3, "label": "战略总代", "vol_bonus": 0.30, "next_units": 0, "sold": sold}
+	if sold >= 240:
+		return {"tier": 2, "label": "核心伙伴", "vol_bonus": 0.15, "next_units": 700, "sold": sold}
+	return {"tier": 1, "label": "签约代理", "vol_bonus": 0.0, "next_units": 240, "sold": sold}
+
+
+static func _best_own_competitiveness(state: GameState, data: DataLoader) -> Dictionary:
+	var best_idx: int = 0
+	var best_name: String = ""
+	var active_own_cnt: int = 0
+	for op in state.own_products:
+		if bool(op.get("obsolete", false)):
+			continue
+		active_own_cnt += 1
+		var ci: Dictionary = OperationsSim.own_product_competitiveness(state, data, op)
+		var idx: int = int(ci.get("index", 0))
+		if idx > best_idx:
+			best_idx = idx
+			best_name = String(op.get("name", ""))
+	return {"best_idx": best_idx, "best_name": best_name, "active_own_cnt": active_own_cnt}
+
+
+static func distributor_sign_cost(state: GameState, def: Dictionary) -> int:
+	var raw_fee: int = int(def.get("sign_fee", 15000))
+	var era_m: float = maxf(1.0, EstateSim.era_ops_mult(state.year) * 0.55) if state != null else 1.0
+	var cyc_m: float = float(EstateSim.macro_cycle_info(state.year, state.month).get("sign_mult", 1.0)) if state != null else 1.0
+	var raw_v: float = float(raw_fee) * era_m * cyc_m
+	var step: float = 10000.0 if raw_v >= 100000.0 else 1000.0
+	return maxi(5000, int(round(raw_v / step)) * int(step))
+
+
+static func available_distributors(state: GameState, data: DataLoader) -> Array:
+	var signed_map: Dictionary = {}
+	for d_s in state.distributors:
+		signed_map[String(d_s.get("id", ""))] = d_s
+	var pol: Dictionary = distributor_policy_info(state.distributor_policy)
+	var req_mod: int = int(pol.get("req_mod", 0))
+	var best_own: Dictionary = _best_own_competitiveness(state, data)
+	var best_comp: int = int(best_own["best_idx"])
+	var own_cnt: int = int(best_own["active_own_cnt"])
+	var mkt_scale: float = EstateSim.era_market_scale(state.year)
+	var out: Array = []
+	for raw_d in DISTRIBUTOR_CATALOG:
+		var def: Dictionary = (raw_d as Dictionary).duplicate()
+		var did: String = String(def["id"])
+		var open_yr: int = int(def["open_year"])
+		if state.year < open_yr:
+			continue
+		var eff_req_comp: int = maxi(0, int(def["req_comp"]) + req_mod) if int(def["req_comp"]) > 0 else 0
+		var req_rep: int = int(def["req_rep"])
+		var lock_reason: String = ""
+		if own_cnt <= 0:
+			lock_reason = "需先推出至少 1 款在售自研产品"
+		elif state.reputation < req_rep:
+			lock_reason = "需企业声望 ≥ %d（当前 %d）" % [req_rep, state.reputation]
+		elif eff_req_comp > 0 and best_comp < eff_req_comp:
+			lock_reason = "需主力自研竞争力 ≥ %d（当前 %d，切「重赏冲量」可降门槛）" % [eff_req_comp, best_comp]
+		var rec: Dictionary = signed_map.get(did, {})
+		var is_signed: bool = not rec.is_empty()
+		var tier_m: float = 1.0 + float(distributor_tier_info(rec).get("vol_bonus", 0.0)) if is_signed else 1.0
+		var est_u: int = maxi(8, int(round(float(int(def["base_units"])) * mkt_scale * float(pol["vol_mult"]) * tier_m)))
+		def["signed"] = is_signed
+		def["record"] = rec
+		def["sign_cost"] = distributor_sign_cost(state, def)
+		def["eff_req_comp"] = eff_req_comp
+		def["best_comp"] = best_comp
+		def["can_recruit"] = (not is_signed) and lock_reason.is_empty()
+		def["lock_reason"] = lock_reason
+		def["est_monthly_units"] = est_u
+		out.append(def)
+	return out
+
+
+static func recruit_distributor(state: GameState, data: DataLoader, dist_id: String) -> Dictionary:
+	for d_old in state.distributors:
+		if String(d_old.get("id", "")) == dist_id:
+			return {"ok": false, "msg": "已与该下游分销代理商签约合作。"}
+	var avail: Array = available_distributors(state, data)
+	for item in avail:
+		if String(item.get("id", "")) != dist_id:
+			continue
+		if not bool(item.get("can_recruit", false)):
+			return {"ok": false, "msg": "暂未满足签约条件：%s。" % String(item.get("lock_reason", "条件不足"))}
+		var cost: int = int(item.get("sign_cost", 12000))
+		if state.cash < cost:
+			return {"ok": false, "msg": "渠道建网与展陈签约费需 ¥%d，现金不足。" % cost}
+		state.cash -= cost
+		var rec: Dictionary = {
+			"id": dist_id,
+			"name": String(item["name"]),
+			"region": String(item["region"]),
+			"base_units": int(item["base_units"]),
+			"kind_pref": String(item.get("kind_pref", "any")),
+			"total_sold": 0,
+			"total_revenue": 0,
+			"last_month_sold": 0,
+			"last_month_rev": 0,
+			"last_product": "",
+			"starve_months": 0,
+			"joined_turn": state.turn_index,
+		}
+		state.distributors.append(rec)
+		state.reputation = mini(100, state.reputation + 1)
+		if state.distributors.size() == 1:
+			state.add_chronicle("自研建渠", "签约首家下游代理商【%s】，正式开启全国分销网络！" % String(rec["name"]))
+		return {
+			"ok": true,
+			"msg": "成功招募下游代理商【%s】（支出 ¥%d）：每月将自动从高竞争力自研现货中批量提货分销，且不占用自有门店客流上限！" % [String(rec["name"]), cost],
+			"distributor": rec,
+			"cost": cost,
+		}
+	return {"ok": false, "msg": "未找到该下游分销代理商或尚未到开放年代。"}
+
+
+static func terminate_distributor(state: GameState, dist_id: String) -> Dictionary:
+	for i in range(state.distributors.size()):
+		if String((state.distributors[i] as Dictionary).get("id", "")) == dist_id:
+			var nm: String = String((state.distributors[i] as Dictionary).get("name", "代理商"))
+			state.distributors.remove_at(i)
+			return {"ok": true, "msg": "已与下游代理商【%s】解除分销合作。" % nm}
+	return {"ok": false, "msg": "未找到该已签约代理商。"}
+
+
+static func _settle_distributors_monthly(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array, season_mult: float) -> Dictionary:
+	if state.distributors.is_empty() or state.own_products.is_empty():
+		return {"units": 0, "revenue": 0, "cogs": 0}
+	var pol: Dictionary = distributor_policy_info(state.distributor_policy)
+	var rebate: float = float(pol.get("rebate", 0.10))
+	var pol_vol_m: float = float(pol.get("vol_mult", 1.0))
+	var mkt_scale: float = EstateSim.era_market_scale(state.year)
+	var tot_u: int = 0
+	var tot_rev: int = 0
+	var tot_cogs: int = 0
+	var active_names: Array[String] = []
+	for d_raw in state.distributors:
+		var dist: Dictionary = d_raw as Dictionary
+		var pref: String = String(dist.get("kind_pref", "any"))
+		var best_op: Dictionary = {}
+		var best_score: float = -1.0
+		var best_ci: Dictionary = {}
+		for op in state.own_products:
+			if int(op.get("stock", 0)) <= 0 or bool(op.get("obsolete", false)):
+				continue
+			var ci: Dictionary = OperationsSim.own_product_competitiveness(state, data, op)
+			var w: float = float(int(ci.get("index", 55))) * float(ci.get("dist_pull_mult", 0.88))
+			if pref != "any" and String(op.get("kind", "software")) == pref:
+				w *= 1.22
+			if w > best_score:
+				best_score = w
+				best_op = op
+				best_ci = ci
+		if best_op.is_empty():
+			dist["last_month_sold"] = 0
+			dist["last_month_rev"] = 0
+			dist["last_product"] = ""
+			dist["starve_months"] = int(dist.get("starve_months", 0)) + 1
+			if int(dist["starve_months"]) == 2:
+				events.append({
+					"type": "distributor_starve",
+					"room": "sales",
+					"title": "下游渠道断货预警",
+					"text": "下游代理商【%s】已连续 2 个月提不到自研现货，请及时压盘/排产补货或开启自动补货！" % String(dist.get("name", "")),
+				})
+			continue
+		dist["starve_months"] = 0
+		var tier_inf: Dictionary = distributor_tier_info(dist)
+		var prev_lv: int = int(tier_inf.get("tier", 1))
+		var tier_m: float = 1.0 + float(tier_inf.get("vol_bonus", 0.0))
+		var pref_m: float = 1.20 if (pref != "any" and String(best_op.get("kind", "software")) == pref) else 1.0
+		var base_ref_d: float = maxf(450.0, float(best_op.get("base_price", best_op.get("sell_price", 1000))))
+		var price_tier_d: float = clampf(pow(1600.0 / base_ref_d, 0.35), 0.50, 1.35)
+		var raw_pull: float = float(int(dist.get("base_units", 28))) * mkt_scale * price_tier_d * pol_vol_m * tier_m * pref_m * float(best_ci.get("dist_pull_mult", 0.90)) * season_mult * rng.randf_range(0.90, 1.12)
+		var avail_stk: int = int(best_op.get("stock", 0))
+		var pulled: int = mini(avail_stk, maxi(1, int(round(raw_pull))))
+		var net_unit: int = maxi(int(best_op.get("unit_cost", 100)) + 20, int(round(float(int(best_op.get("sell_price", 1000))) * (1.0 - rebate))))
+		var rev: int = pulled * net_unit
+		var cogs_d: int = GameState.consume_stock_cost(best_op, false, pulled)
+		best_op["total_sold"] = int(best_op.get("total_sold", 0)) + pulled
+		best_op["total_revenue"] = int(best_op.get("total_revenue", 0)) + rev
+		best_op["total_gross_profit"] = int(best_op.get("total_gross_profit", 0)) + (rev - cogs_d)
+		best_op["last_month_sold"] = int(best_op.get("last_month_sold", 0)) + pulled
+		dist["total_sold"] = int(dist.get("total_sold", 0)) + pulled
+		dist["total_revenue"] = int(dist.get("total_revenue", 0)) + rev
+		dist["last_month_sold"] = pulled
+		dist["last_month_rev"] = rev
+		dist["last_product"] = String(best_op.get("name", ""))
+		tot_u += pulled
+		tot_rev += rev
+		tot_cogs += cogs_d
+		if active_names.size() < 3:
+			active_names.append(String(dist.get("name", "")))
+		var nxt_inf: Dictionary = distributor_tier_info(dist)
+		if int(nxt_inf.get("tier", 1)) > prev_lv:
+			events.append({
+				"type": "distributor_tier_up",
+				"room": "sales",
+				"title": "下游渠道升级",
+				"text": "下游代理商【%s】累计分销突破 %d 套，晋级为「%s」（月提货量 +%d%%）！" % [
+					String(dist.get("name", "")),
+					int(dist["total_sold"]),
+					String(nxt_inf["label"]),
+					int(round(float(nxt_inf["vol_bonus"]) * 100.0)),
+				],
+			})
+	if tot_u > 0:
+		var who_txt: String = "、".join(active_names) + ("等 %d 家" % state.distributors.size() if state.distributors.size() > 3 else "")
+		events.append({
+			"type": "distributor_sales",
+			"room": "sales",
+			"title": "下游代理商提货回款",
+			"amount": tot_rev,
+			"units": tot_u,
+			"text": "%s 下游分销代理商本月批量提走 %d 套自研现货，渠道回款 %s（不占用自有门店客流）！" % [who_txt, tot_u, ThemeFactory.fmt_compact_money(tot_rev)],
+		})
+	return {"units": tot_u, "revenue": tot_rev, "cogs": tot_cogs}
 
 
 static func restock_batch_profile(state: GameState) -> Dictionary:
@@ -806,7 +1143,7 @@ static func bulk_restock_plan(state: GameState) -> Dictionary:
 		var uc_a: int = int(ag.get("cost_price", 500))
 		var disc_a: float = 0.88 if need_a >= ag_large else (0.94 if need_a >= ag_small else 1.0)
 		var perk_r_disc: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("agency_restock_disc", 0.0))
-		var tier_r_disc: float = float(agency_tier_info(ag).get("restock_disc", 0.0))
+		var tier_r_disc: float = float(agency_tier_info(ag).get("restock_disc", 0.0)) + (0.05 if bool(ag.get("exclusive", false)) else 0.0)
 		var c_a: int = int(round(float(uc_a * need_a) * disc_a * (1.0 - perk_r_disc) * (1.0 - tier_r_disc)))
 		items.append({"kind": "ag", "id": int(ag["pid"]), "name": String(ag["name"]), "qty": need_a, "cost": c_a, "is_hw": false})
 		total_cost += c_a
@@ -854,7 +1191,7 @@ static func optimize_all_prices(state: GameState) -> Dictionary:
 			op["sell_price"] = target_o
 			changed += 1
 	for ag in state.agencies:
-		if bool(ag.get("retired", false)):
+		if bool(ag.get("retired", false)) or int(ag.get("flash_sale_months", 0)) > 0:
 			continue
 		var cost_a: int = int(ag.get("cost_price", 500))
 		var fair_a: int = maxi(cost_a + 40, int(ag.get("retail_price", int(round(float(cost_a) * 1.5)))))
@@ -1309,7 +1646,7 @@ static func restock_agency(state: GameState, pid: int, qty: int) -> Dictionary:
 			var disc: float = 0.88 if qty >= int(bp_r["ag_large"]) else (0.94 if qty >= int(bp_r["ag_small"]) else 1.0)
 			var perk_r_disc: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("agency_restock_disc", 0.0))
 			var tier_info: Dictionary = agency_tier_info(ag)
-			var tier_r_disc: float = float(tier_info.get("restock_disc", 0.0))
+			var tier_r_disc: float = float(tier_info.get("restock_disc", 0.0)) + (0.05 if bool(ag.get("exclusive", false)) else 0.0)
 			var total_c: int = int(round(float(unit_c * qty) * disc * (1.0 - perk_r_disc) * (1.0 - tier_r_disc)))
 			if state.cash < total_c:
 				return {"ok": false, "msg": "进货 %d 台需 ¥%d，当前现金不足。" % [qty, total_c]}
@@ -1437,6 +1774,10 @@ static func fulfill_order(state: GameState, order_id: int) -> Dictionary:
 		var rev: int = qty * unit_price
 		target["total_sold"] = int(target.get("total_sold", 0)) + qty
 		target["total_revenue"] = int(target.get("total_revenue", 0)) + rev
+		if pkey.begins_with("ag:"):
+			_record_vendor_sales(state, target, qty)
+		else:
+			target["total_gross_profit"] = int(target.get("total_gross_profit", 0)) + (rev - od_cogs)
 		state.cash += rev
 		state.total_revenue += rev
 		state.record_ledger("sales_revenue", rev)
@@ -1447,6 +1788,85 @@ static func fulfill_order(state: GameState, order_id: int) -> Dictionary:
 		state.pending_orders.remove_at(i)
 		return {"ok": true, "msg": "成功交付 %s【%s】×%d，立即回款 ¥%d！" % [String(od["client_name"]), String(od["product_name"]), qty, rev], "revenue": rev}
 	return {"ok": false, "msg": "订单已失效。"}
+
+
+static func tender_bid_preview(state: GameState, data: DataLoader, od: Dictionary) -> Dictionary:
+	var pkey: String = String(od.get("product_key", ""))
+	var target: Dictionary = _find_product_by_key(state, pkey)
+	var base_u_price: int = int(od.get("unit_price", 0))
+	var bid_unit_price: int = int(round(float(base_u_price) * 1.12))
+	var qty: int = int(od.get("qty", 0))
+	var comp_s: int = int(od.get("comp_score", 68))
+	var prot_lv: int = 0
+	if not target.is_empty():
+		if pkey.begins_with("own:"):
+			comp_s = int(OperationsSim.own_product_competitiveness(state, data, target).get("index", comp_s))
+			prot_lv = clampi(int(target.get("protection_level", 0)), 0, 2)
+		else:
+			comp_s = clampi(int(target.get("quality", 55)) + (16 if bool(target.get("exclusive", false)) else 8), 40, 96)
+	var sales_biz: float = 55.0
+	var s_cnt: int = 0
+	var s_sum: float = 0.0
+	for m in state.staff:
+		if String(m.get("room", "")) == "sales":
+			s_sum += float(int(m.get("biz_skill", 60)))
+			s_cnt += 1
+	if s_cnt > 0:
+		sales_biz = s_sum / float(s_cnt)
+	var fac_sales_lv: int = EstateSim.facility_level(state, "sales")
+	var chance: float = 0.42 + clampf(float(comp_s - 50) * 0.0065, -0.08, 0.28) + clampf(float(state.reputation) * 0.0018, 0.0, 0.16) + clampf((sales_biz - 55.0) * 0.0025, -0.04, 0.10) + float(prot_lv) * 0.03 + float(fac_sales_lv) * 0.015
+	var win_pct: int = clampi(int(round(chance * 100.0)), 48, 92)
+	return {
+		"bid_unit_price": bid_unit_price,
+		"bid_total": bid_unit_price * qty,
+		"extra_rev": (bid_unit_price - base_u_price) * qty,
+		"win_pct": win_pct,
+		"comp_score": comp_s,
+	}
+
+
+static func bid_tender_order(state: GameState, data: DataLoader, order_id: int, rng: RandomNumberGenerator = null) -> Dictionary:
+	for i in range(state.pending_orders.size()):
+		var od: Dictionary = state.pending_orders[i]
+		if int(od.get("id", -1)) != order_id:
+			continue
+		if String(od.get("kind", "")) != "tender":
+			return {"ok": false, "msg": "仅重点招标单支持加价议价冲标。"}
+		var pkey: String = String(od.get("product_key", ""))
+		var target: Dictionary = _find_product_by_key(state, pkey)
+		if target.is_empty():
+			state.pending_orders.remove_at(i)
+			return {"ok": false, "msg": "对应产品已下架，招标已取消。"}
+		var qty: int = int(od.get("qty", 0))
+		var stock: int = int(target.get("stock", 0))
+		if stock < qty:
+			return {"ok": false, "msg": "加价冲标需先备齐现货（需 %d / 现存 %d），请先补货或使用右侧直接「补齐并交付」。" % [qty, stock]}
+		var pv: Dictionary = tender_bid_preview(state, data, od)
+		var win_pct: int = int(pv["win_pct"])
+		var r: RandomNumberGenerator = rng if rng != null else RandomNumberGenerator.new()
+		if rng == null:
+			r.seed = state.rng_seed + state.turn_index * 131 + order_id * 37
+		var roll: int = r.randi_range(1, 100)
+		if roll <= win_pct:
+			var bid_up: int = int(pv["bid_unit_price"])
+			od["unit_price"] = bid_up
+			var res: Dictionary = fulfill_order(state, order_id)
+			if bool(res.get("ok", false)):
+				state.reputation = mini(100, state.reputation + 1)
+				res["won"] = true
+				res["win_pct"] = win_pct
+				res["msg"] = "议价冲标成功（胜率 %d%%）！以 +12%% 溢价交付【%s】×%d，回款 ¥%d（多赚 %s · 声望+1）！" % [
+					win_pct, String(od["product_name"]), qty, int(res.get("revenue", 0)), ThemeFactory.fmt_compact_money(int(pv["extra_rev"]))
+				]
+			return res
+		state.pending_orders.remove_at(i)
+		return {
+			"ok": false,
+			"won": false,
+			"win_pct": win_pct,
+			"msg": "冲标失利（胜率 %d%%）：%s 认为报价偏高转而签约友商，本笔招标流标。" % [win_pct, String(od.get("client_name", "招标方"))],
+		}
+	return {"ok": false, "msg": "招标单已失效。"}
 
 
 static func order_fulfill_preview(state: GameState, od: Dictionary) -> Dictionary:
@@ -1463,7 +1883,7 @@ static func order_fulfill_preview(state: GameState, od: Dictionary) -> Dictionar
 			var bp_o: Dictionary = restock_batch_profile(state)
 			var disc: float = 0.88 if deficit >= int(bp_o["ag_large"]) else (0.94 if deficit >= int(bp_o["ag_small"]) else 1.0)
 			var perk_r_disc_o: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("agency_restock_disc", 0.0))
-			var tier_r_disc_o: float = float(agency_tier_info(target).get("restock_disc", 0.0))
+			var tier_r_disc_o: float = float(agency_tier_info(target).get("restock_disc", 0.0)) + (0.05 if bool(target.get("exclusive", false)) else 0.0)
 			restock_cost = int(round(float(uc * deficit) * disc * (1.0 - perk_r_disc_o) * (1.0 - tier_r_disc_o)))
 		else:
 			var uc_o: int = int(OperationsSim.restock_unit_cost(state, target)["unit_cost"])
@@ -1611,6 +2031,10 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			var ret_m: int = int(base_cat_p.get("retire_month", 9999))
 			is_retired_era = state.turn_index >= ret_m
 		ag["retired"] = is_retired_era
+		var ag_flash_m: int = int(ag.get("flash_sale_months", 0))
+		var ag_flash_mult: float = 1.45 if ag_flash_m > 0 else 1.0
+		if ag_flash_m > 0:
+			ag["flash_sale_months"] = ag_flash_m - 1
 		var ad_t: int = clampi(int(ag.get("ad_tier", 0)), 0, AD_TIERS.size() - 1)
 		var aw_ag: float = _step_product_awareness(ag, ad_t, false)
 		if co_ad_aw_gain > 0.0 and not is_retired_era:
@@ -1632,10 +2056,12 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			var aw_mult: float = awareness_multiplier(aw_ag)
 			var mkt_f: float = float(category_market_info(state, data, int(ag.get("category_id", 0)))["mult"])
 			comp_ag = RivalAiSim.category_competition_info(state, int(ag.get("category_id", 0)), int(ag.get("quality", 50)) + 22, int(ag.get("sell_price", 600)))
-			var comp_f: float = float(comp_ag.get("comp_factor", 1.0))
+			var is_excl: bool = bool(ag.get("exclusive", false))
+			var comp_f: float = maxf(float(comp_ag.get("comp_factor", 1.0)), 1.04) if is_excl else float(comp_ag.get("comp_factor", 1.0))
+			var excl_m: float = 1.16 if is_excl else 1.0
 			var retire_decay: float = 0.45 if is_retired_era else 1.0
 			var tier_sales_m: float = 1.0 + float(agency_tier_info(ag).get("sales_bonus", 0.0))
-			var raw_f: float = 17.5 * mkt_era_scale * price_tier_vol * sales_mult * price_factor * comp_f * mkt_f * ad_boost * aw_mult * district_traffic_mult * retire_decay * tier_sales_m * season_mult * rng.randf_range(0.92, 1.12)
+			var raw_f: float = 17.5 * mkt_era_scale * price_tier_vol * sales_mult * price_factor * comp_f * mkt_f * ad_boost * aw_mult * district_traffic_mult * retire_decay * tier_sales_m * excl_m * ag_flash_mult * season_mult * rng.randf_range(0.92, 1.12)
 			raw_u = mini(stock, maxi(1, int(round(raw_f))))
 			total_store_load += raw_u
 		ag_plans.append({"ag": ag, "is_retired": is_retired_era, "raw": raw_u, "comp": comp_ag})
@@ -1681,11 +2107,15 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 				age_decay = clampf(1.05 - float(age_m - 24) * 0.020 * decay_slow, 0.55, 1.05)
 			else:
 				age_decay = clampf(0.55 - float(age_m - 48) * 0.022 * decay_slow, 0.14, 0.55)
+			var comp_eval: Dictionary = OperationsSim.own_product_competitiveness(state, data, op)
+			op["comp_index"] = int(comp_eval.get("index", 60))
+			op["comp_tier"] = String(comp_eval.get("tier", "even"))
+			var p_tol: float = 1.15 + float(comp_eval.get("price_tol_bonus", 0.0))
 			var base_ref: float = maxf(1.0, float(op.get("base_price", op.get("sell_price", 1000))))
 			var price_ratio: float = float(op.get("sell_price", int(base_ref))) / base_ref
 			var price_factor: float = clampf(1.38 - (price_ratio - 0.85) * 0.95, 0.06, 1.55)
-			if price_ratio > 1.15:
-				price_factor = clampf(price_factor - pow(price_ratio - 1.15, 1.45) * 1.65, 0.06, 1.10)
+			if price_ratio > p_tol:
+				price_factor = clampf(price_factor - pow(price_ratio - p_tol, 1.45) * 1.65, 0.06, 1.10)
 			var price_tier_o: float = clampf(pow(1600.0 / maxf(450.0, base_ref), 0.35), 0.50, 1.45)
 			var ad_boosto: float = float(AD_TIERS[ad_to]["boost"])
 			var aw_mult_o: float = awareness_multiplier(aw_op)
@@ -1693,7 +2123,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			var prot_net_m: float = float(prot_drag.get("net_mult", 1.0))
 			var mkt_fo: float = float(category_market_info(state, data, int(op.get("category_id", 0)))["mult"])
 			comp_o = RivalAiSim.category_competition_info(state, int(op.get("category_id", 0)), int(op.get("weighted_score", 68)), int(op.get("sell_price", 1000)))
-			var comp_of: float = float(comp_o.get("comp_factor", 1.0))
+			var comp_of: float = float(comp_o.get("comp_factor", 1.0)) * float(comp_eval.get("demand_mult", 1.0))
 			# 对外专利授权给友商后，每授权 1 家轻度稀释自有直销量 -6%（换取高额前期与版税收入）
 			var pat_lic_cnt: int = (op.get("patent_licensed_rivals", []) as Array).size()
 			var pat_dilute: float = maxf(0.84, 1.0 - float(pat_lic_cnt) * 0.06)
@@ -1743,6 +2173,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			var prev_tier: int = int(agency_tier_info(ag).get("tier", 1))
 			ag["total_sold"] = int(ag.get("total_sold", 0)) + sold
 			ag["total_revenue"] = int(ag.get("total_revenue", 0)) + rev
+			_record_vendor_sales(state, ag, sold)
 			var ck_ag: String = str(int(ag.get("category_id", 0)))
 			if state.category_markets.has(ck_ag):
 				var crec_ag: Dictionary = state.category_markets[ck_ag]
@@ -1842,7 +2273,15 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			kept_own.append(op)
 	state.own_products = kept_own
 
-	# 先将本月门店销售回款入账，再处理代理自动续约与到期清退（避免当月有回款却误判现金不足断约）
+	# 2.5 下游自研分销代理商批量提货结算（不挤占自有门店吞吐上限，直接计入自研销量与毛利）
+	var dist_res: Dictionary = _settle_distributors_monthly(state, data, rng, events, season_mult)
+	var dist_rev: int = int(dist_res.get("revenue", 0))
+	var dist_u: int = int(dist_res.get("units", 0))
+	month_rev += dist_rev
+	month_cogs += int(dist_res.get("cogs", 0))
+	month_units += dist_u
+
+	# 先将本月门店销售与渠道分销回款入账，再处理代理自动续约与到期清退（避免当月有回款却误判现金不足断约）
 	if month_rev > 0:
 		state.cash += month_rev
 		state.total_revenue += month_rev
@@ -1918,6 +2357,8 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 		"revenue": month_rev,
 		"cogs": month_cogs,
 		"units": month_units,
+		"dist_rev": dist_rev,
+		"dist_units": dist_u,
 		"overflow_pct": state.last_store_overflow_pct,
 		"sales_mult": snappedf(sales_mult, 0.01),
 		"district_mult": snappedf(district_traffic_mult, 0.01),
@@ -1926,13 +2367,29 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 	}
 
 
+static func _pick_weighted_order_item(pool: Array, rng: RandomNumberGenerator) -> Dictionary:
+	var w_sum: float = 0.0
+	for it in pool:
+		w_sum += maxf(0.1, float((it as Dictionary).get("weight", 1.0)))
+	var roll: float = rng.randf_range(0.0, w_sum)
+	var acc: float = 0.0
+	for it2 in pool:
+		acc += maxf(0.1, float((it2 as Dictionary).get("weight", 1.0)))
+		if roll <= acc:
+			return it2 as Dictionary
+	return pool[pool.size() - 1] as Dictionary
+
+
 static func _spawn_monthly_orders(state: GameState, rng: RandomNumberGenerator, events: Array, data: DataLoader = null) -> void:
 	var pool: Array = []
 	for ag in state.agencies:
 		if bool(ag.get("retired", false)):
 			continue
 		var fair_ag: int = mini(int(ag["sell_price"]), int(round(float(int(ag.get("retail_price", ag["sell_price"]))) * 1.25)))
-		pool.append({"key": "ag:%d" % int(ag["pid"]), "name": String(ag["name"]), "price": fair_ag})
+		var ag_t_lv: int = int(agency_tier_info(ag).get("tier", 1))
+		var ag_w: float = 1.0 + float(ag_t_lv - 1) * 0.45 + (1.0 if bool(ag.get("exclusive", false)) else 0.0)
+		var ag_cs: int = clampi(int(ag.get("quality", 55)) + (16 if bool(ag.get("exclusive", false)) else 8), 40, 95)
+		pool.append({"key": "ag:%d" % int(ag["pid"]), "name": String(ag["name"]), "price": fair_ag, "weight": ag_w, "comp_score": ag_cs})
 	for op in state.own_products:
 		if bool(op.get("obsolete", false)):
 			continue
@@ -1940,7 +2397,14 @@ static func _spawn_monthly_orders(state: GameState, rng: RandomNumberGenerator, 
 		# 机构招标单价受市场公允价上限约束（最高 1.35× base_price），叠加加密狗/联保认证政企溢价
 		var fair_op: int = mini(int(op["sell_price"]), int(round(float(base_op) * 1.35)))
 		var prot_t_bonus: float = float(OperationsSim.product_piracy_and_defect_drag(state, op).get("tender_bonus", 0.0))
-		pool.append({"key": "own:%d" % int(op["id"]), "name": String(op["name"]), "price": int(round(float(fair_op) * (1.0 + prot_t_bonus)))})
+		var ci_op: Dictionary = OperationsSim.own_product_competitiveness(state, data, op)
+		pool.append({
+			"key": "own:%d" % int(op["id"]),
+			"name": String(op["name"]),
+			"price": int(round(float(fair_op) * (1.0 + prot_t_bonus))),
+			"weight": float(ci_op.get("order_weight", 1.2)),
+			"comp_score": int(ci_op.get("index", 65)),
+		})
 	if pool.is_empty():
 		return
 
@@ -1955,10 +2419,10 @@ static func _spawn_monthly_orders(state: GameState, rng: RandomNumberGenerator, 
 	elif state.year >= 1998:
 		clients = ["首都电信宽带工程部", "国有商业银行科技部", "海淀软件外包产业园", "全国门户网站机房采购部", "北京地铁信息化指挥部", "中关村科技园区管委"]
 		tender_client = "国家金字工程重点集采招标"
-	# 普通大宗单（最多保持 4 单，订单体量随中国科技市场规模同步成长）
+	# 普通大宗单（最多保持 4 单，按产品竞争力与独家总代权重智能派单）
 	var mkt_ord_scale: float = EstateSim.era_market_scale(state.year)
 	if state.pending_orders.size() < 4:
-		var item: Dictionary = pool[rng.randi_range(0, pool.size() - 1)]
+		var item: Dictionary = _pick_weighted_order_item(pool, rng)
 		var qty: int = _clean_batch_qty(float(14 + (state.turn_index % 3) * 8) * mkt_ord_scale, 6)
 		var price: int = int(round(float(item["price"]) * rng.randf_range(0.96, 1.05)))
 		var od: Dictionary = {
@@ -1969,6 +2433,7 @@ static func _spawn_monthly_orders(state: GameState, rng: RandomNumberGenerator, 
 			"product_name": String(item["name"]),
 			"qty": qty,
 			"unit_price": price,
+			"comp_score": int(item.get("comp_score", 65)),
 			"expires_in": 2,
 		}
 		state.next_order_id += 1
@@ -1981,7 +2446,7 @@ static func _spawn_monthly_orders(state: GameState, rng: RandomNumberGenerator, 
 	var extra_tender_prob: float = clampf(float(dist_o.get("office_tender_bonus", 0.0)) + float(mgmt_o.get("tender_bonus", 0.0)), 0.0, 0.45)
 	var spawn_tender: bool = (state.turn_index % 2 == 1) or (rng.randf() < extra_tender_prob)
 	if spawn_tender and state.pending_orders.size() < 4:
-		var item2: Dictionary = pool[rng.randi_range(0, pool.size() - 1)]
+		var item2: Dictionary = _pick_weighted_order_item(pool, rng)
 		var qty2: int = _clean_batch_qty(float(45 + (state.turn_index % 4) * 20) * mkt_ord_scale, 18)
 		var tender_price_mult: float = 1.0 + float(dist_o.get("office_tender_price_bonus", 0.0)) + float(tier_o.get("tender_price_bonus", 0.0)) + float(EstateSim.protagonist_perk_info(state.protagonist_id).get("tender_price_bonus", 0.0))
 		var price2: int = int(round(float(item2["price"]) * rng.randf_range(1.04, 1.12) * tender_price_mult))
@@ -1993,6 +2458,7 @@ static func _spawn_monthly_orders(state: GameState, rng: RandomNumberGenerator, 
 			"product_name": String(item2["name"]),
 			"qty": qty2,
 			"unit_price": price2,
+			"comp_score": int(item2.get("comp_score", 68)),
 			"expires_in": 2,
 		}
 		state.next_order_id += 1
@@ -2001,5 +2467,5 @@ static func _spawn_monthly_orders(state: GameState, rng: RandomNumberGenerator, 
 			"type": "tender_arrived",
 			"room": "mgmt",
 			"title": "大客户招标邀请",
-			"text": "收到【%s】×%d 台重点招标（单价 ¥%d）！" % [String(tender["product_name"]), qty2, price2],
+			"text": "收到【%s】×%d 台重点招标（单价 ¥%d，可在卖场选择直接交付或加价 +12%% 冲标）！" % [String(tender["product_name"]), qty2, price2],
 		})
