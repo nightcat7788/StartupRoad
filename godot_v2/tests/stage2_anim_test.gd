@@ -141,6 +141,30 @@ func _test_office_character_polish(office: OfficeInteriorView) -> void:
 	var p_pause: Dictionary = OfficeInteriorView._sample_patrol_state(6.0, 16.0, 0.45, Vector2(18.0, 4.0))
 	_assert(float(p_walk["speed"]) > 0.5 and is_equal_approx(float(p_pause["speed"]), 0.0), "Office Patrol: alternates smooth walking and calm stationary pause")
 
+	# Regression guard: all 14 character sprites load cleanly & staff sprite assignment avoids ambient clones/twins
+	var loaded_chars: int = 0
+	for ck in OfficeInteriorView.CHAR_FOOT_U.keys():
+		if ThemeFactory.get_office_char_tex(String(ck)) != null:
+			loaded_chars += 1
+	_assert(loaded_chars == OfficeInteriorView.CHAR_FOOT_U.size() and loaded_chars >= 14, "Office Characters: all %d sprites load cleanly" % OfficeInteriorView.CHAR_FOOT_U.size())
+	var used_ck: Dictionary = {}
+	var sample_staff: Array = [
+		{"id": 1, "room": "lab", "gender": "女"}, {"id": 2, "room": "lab", "gender": "女"},
+		{"id": 3, "room": "lab", "gender": "男"}, {"id": 4, "room": "sales", "gender": "女"},
+		{"id": 5, "room": "sales", "gender": "男"}, {"id": 6, "room": "sales", "gender": "男"},
+		{"id": 7, "room": "mgmt", "gender": "男"}, {"id": 8, "room": "mgmt", "gender": "女"},
+	]
+	var amb_set: Dictionary = {"char_boss": true, "char_advisor": true, "char_admin_f": true, "char_guest_m": true, "char_guest_f": true}
+	var picked_set: Dictionary = {}
+	var hit_ambient: bool = false
+	for sm in sample_staff:
+		var pk: String = OfficeInteriorView.pick_staff_char_key(sm, used_ck)
+		picked_set[pk] = true
+		if amb_set.has(pk):
+			hit_ambient = true
+	_assert(picked_set.size() == sample_staff.size(), "Office Characters: 8 diverse staff receive 8 distinct sprites (got %d)" % picked_set.size())
+	_assert(not hit_ambient, "Office Characters: staff sprite pool never clones fixed ambient NPCs")
+
 
 func _test_city_3d_vehicles_and_peds(city_v: CityMapView) -> void:
 	var mq: Node3D = city_v.get("_maquette")

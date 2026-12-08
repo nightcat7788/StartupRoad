@@ -141,9 +141,25 @@ const CHAR_FOOT_U: Dictionary = {
 	"char_boss": 0.487,
 	"char_guest_f": 0.537,
 	"char_guest_m": 0.501,
+	"char_mgmt_f": 0.429,
+	"char_mgmt_m": 0.510,
 	"char_rd_f": 0.515,
 	"char_rd_m": 0.375,
+	"char_rd_m2": 0.432,
+	"char_sales_f": 0.433,
+	"char_sales_f2": 0.528,
 	"char_sales_m": 0.682,
+	"char_sales_m2": 0.501,
+}
+
+# 员工专属外观池（与 5 名固定环境 NPC 彻底隔离，并按部门/性别优先去重，杜绝同屏双胞胎）
+const STAFF_CHAR_POOLS: Dictionary = {
+	"lab_f": ["char_rd_f", "char_sales_f2", "char_mgmt_f", "char_sales_f"],
+	"lab_m": ["char_rd_m", "char_rd_m2", "char_mgmt_m", "char_sales_m2", "char_sales_m"],
+	"sales_f": ["char_sales_f", "char_sales_f2", "char_rd_f", "char_mgmt_f"],
+	"sales_m": ["char_sales_m", "char_sales_m2", "char_mgmt_m", "char_rd_m2", "char_rd_m"],
+	"mgmt_f": ["char_mgmt_f", "char_sales_f2", "char_sales_f", "char_rd_f"],
+	"mgmt_m": ["char_mgmt_m", "char_sales_m2", "char_rd_m2", "char_sales_m", "char_rd_m"],
 }
 
 # 三档总部 16:9 完整无裁切底图的精确归一化坐标（房间热区严禁跨层重叠，防止点击错开与桌面/隔断穿模）
@@ -1049,8 +1065,9 @@ func _draw() -> void:
 	var dt_anim: float = _pending_anim_dt
 	_pending_anim_dt = 0.0
 
-	# 3. 收集全部 5.5 头身 3/4 轴测写实人物，严格按脚部 Y 轴深度排序绘制（零遮挡错乱！）
+	# 3. 收集全部 5.5 头身 3/4 轴测写实人物，先按部门顺序分配不重复外观，再严格按脚部 Y 轴深度排序绘制
 	var actors: Array = []
+	var used_staff_keys: Dictionary = {}
 
 	var lab_slots: Array = layout["lab_slots"]
 	for i in range(mini(lab_slots.size(), lab_staff.size())):
@@ -1058,6 +1075,7 @@ func _draw() -> void:
 		actors.append({
 			"kind": "staff",
 			"actor_id": "staff:%d" % int(m_l.get("id", i)),
+			"char_key": pick_staff_char_key(m_l, used_staff_keys),
 			"feet": _norm_pt(bg_rect, lab_slots[i]),
 			"member": m_l,
 			"depth": 0.94,
@@ -1073,6 +1091,7 @@ func _draw() -> void:
 		actors.append({
 			"kind": "staff",
 			"actor_id": "staff:%d" % int(m_s.get("id", i)),
+			"char_key": pick_staff_char_key(m_s, used_staff_keys),
 			"feet": _norm_pt(bg_rect, sales_slots[i]),
 			"member": m_s,
 			"depth": 0.95,
@@ -1112,6 +1131,7 @@ func _draw() -> void:
 		actors.append({
 			"kind": "staff",
 			"actor_id": "staff:%d" % int(mgmt_staff[i].get("id", i)),
+			"char_key": pick_staff_char_key(mgmt_staff[i], used_staff_keys),
 			"feet": mp,
 			"member": mgmt_staff[i],
 			"depth": 1.02,
@@ -1185,7 +1205,7 @@ func _draw() -> void:
 		var move_spd: float = float(act.get("move_speed", 0.0))
 		var walk_ph: float = step_walk_phase(aid, move_spd, dt_anim)
 		if String(act["kind"]) == "staff":
-			_draw_staff_actor(feet, ch_h, act["member"], String(act["pose"]), flip_t, move_spd, walk_ph, act["dept_col"], bold_font)
+			_draw_staff_actor(feet, ch_h, act["member"], String(act.get("char_key", "")), String(act["pose"]), flip_t, move_spd, walk_ph, act["dept_col"], bold_font)
 		else:
 			var r_amb: Rect2 = _draw_painterly_person(feet, ch_h, String(act["char_key"]), String(act["pose"]), flip_t, _anim_t + float(act["phase"]), bool(act["vip"]), false, false, move_spd, walk_ph)
 			var a_lbl: String = String(act["label"])
@@ -1473,24 +1493,37 @@ func compute_walk_bob(pose: String, t: float, move_speed: float) -> float:
 	return 0.0
 
 
-func _draw_staff_actor(feet: Vector2, ch_h: float, member: Dictionary, pose: String, flip_t: float, move_speed: float, walk_phase: float, dept_col: Color, bold_font: Font) -> void:
+static func pick_staff_char_key(member: Dictionary, used_keys: Dictionary) -> String:
+	var tid: int = absi(int(member.get("id", 0)))
+	var is_female: bool = String(member.get("gender", "男")) == "女"
+	var room_k: String = String(member.get("room", "lab"))
+	if room_k != "lab" and room_k != "mgmt":
+		room_k = "sales"
+	var pool: Array = STAFF_CHAR_POOLS.get("%s_%s" % [room_k, "f" if is_female else "m"], STAFF_CHAR_POOLS["sales_m"])
+	# 按员工 id 在本部门前 2 套主打外观间确定性轮换，并跳过当前屏幕已占用的外观
+	var order: Array = pool.duplicate()
+	if order.size() >= 2 and (tid % 2 == 1):
+		var tmp: Variant = order[0]
+		order[0] = order[1]
+		order[1] = tmp
+	for ck_v in order:
+		var ck: String = String(ck_v)
+		if not used_keys.has(ck):
+			used_keys[ck] = true
+			return ck
+	return String(order[tid % order.size()])
+
+
+func _draw_staff_actor(feet: Vector2, ch_h: float, member: Dictionary, char_key_in: String, pose: String, flip_t: float, move_speed: float, walk_phase: float, dept_col: Color, bold_font: Font) -> void:
 	var tid: int = int(member.get("id", 0))
 	var is_hov: bool = (_hovered_staff_id == tid)
 	var is_sel: bool = (_selected_staff_id == tid)
 	var is_leg: bool = bool(member.get("legendary", false))
 	var is_partner: bool = int(member.get("affection", 40)) >= 80
-	var is_female: bool = String(member.get("gender", "男")) == "女"
-	var room_k: String = String(member.get("room", "lab"))
 	var loy: int = clampi(int(member.get("loyalty", 80)), 0, 100)
 	var ring_c: Color = ThemeFactory.COL_GOLD_LIGHT if (is_hov or is_sel) else (Color("#F87171") if loy < 60 else (ThemeFactory.COL_GOLD if (is_leg or is_partner) else dept_col))
 
-	var char_key: String = ""
-	if room_k == "lab":
-		char_key = "char_rd_f" if is_female else "char_rd_m"
-	elif room_k == "mgmt":
-		char_key = "char_admin_f" if is_female else ("char_advisor" if (tid % 2 == 0) else "char_sales_m")
-	else:
-		char_key = "char_admin_f" if is_female else ("char_sales_m" if (tid % 2 == 0) else "char_guest_m")
+	var char_key: String = char_key_in if not char_key_in.is_empty() else pick_staff_char_key(member, {})
 	var body_r: Rect2 = _draw_painterly_person(feet, ch_h, char_key, pose, flip_t, _anim_t + float(tid) * 1.1, is_leg or is_partner, is_hov, is_sel, move_speed, walk_phase)
 
 	# 仅在忠诚告警（<60）时显示醒目红泡，平时零冗余对话气泡遮挡建筑
