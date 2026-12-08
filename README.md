@@ -1,6 +1,6 @@
 # 《创业之路》Godot 4.3 原生商业模拟经营游戏（v2.6.1）
 
-基于 **Godot 4.3（OpenGL 3.3 `gl_compatibility`）+ GDScript** 打造的 1984—2026 四十三年中关村科技商业模拟经营游戏：悬浮微缩 3D 中关村城市沙盘（实时昼夜与系统时间天光、织网双子金塔、蓝玻科研塔、中央镜面运河与车流人群）与全幅 2.5D 现代科技公司总部双主视图，完整涵盖代理货架与展销订货会、三维权重自研工坊与专利版税授权、自有生产工厂与 OEM 代工、中关村地产与储备空地自建、传奇人才招募与一对一互动、31 只行业联动科创股市与敲钟 IPO、商战法务与 40 家活跃友商掌门博弈，以及原子防崩写与滚动双备份自动存盘。
+基于 **Godot 4.3（OpenGL 3.3 `gl_compatibility`）+ GDScript** 打造的 1984—2026 四十三年中关村科技商业模拟经营游戏：悬浮微缩 3D 中关村科技城沙盘（实时昼夜与系统时间天光、中关村广场「生命」双螺旋雕塑与科创穹顶、玻璃桁架天桥与地铁枢纽、织网双子金塔、蓝玻科研塔、中央镜面运河、户外品牌广告位与飞艇）与全幅 2.5D 现代科技公司总部双主视图，完整涵盖宏观经济周期与 1984—2026 科技物价校准、代理货架与区域独家代理、三维权重自研工坊/竞争力指数/下游分销代理网络与专利版税授权、政府/企业招标竞标冲标、自有生产工厂与 OEM 代工、中关村地产与储备空地自建、传奇人才招募与一对一互动、31 只行业联动科创股市与敲钟 IPO、商战法务与 40 家活跃友商掌门博弈，以及原子防崩写与滚动双备份自动存盘。
 
 ## 快速启动
 
@@ -39,7 +39,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1
 python tools/validate_data.py
 ```
 
-一键运行全部 8 套自动化测试（自动探测 Godot 4.3，内置挂钟超时防挂死、完成哨兵 `[SUITE_COMPLETE]`、全量 `ERROR:`/`SHADER ERROR`/脚本报错与 ObjectDB 泄漏强校验，6 套计数测试共 1,544 项断言，另有 UI 冒烟与 9 份着色器编译 2 套独立检查，不计入断言数）：
+一键运行全部 8 套自动化测试（自动探测 Godot 4.3，内置挂钟超时防挂死、完成哨兵 `[SUITE_COMPLETE]`、全量 `ERROR:`/`SHADER ERROR`/脚本报错与 ObjectDB 泄漏强校验，6 套计数测试共 1,562 项断言，另有 UI 冒烟与 9 份着色器编译 2 套独立检查，不计入断言数）：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\run_all_tests.ps1
@@ -51,22 +51,22 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\run_all_tests.ps1
 # 1. 单元测试、统一月账、旧存档迁移与 43 年多路线平衡（84 项）
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/run_tests.gd
 
-# 2. 深度对抗、边界、原子自动存档与 5 主角蒙特卡洛（536 项）
+# 2. 深度对抗、边界、原子自动存档与 5 主角蒙特卡洛（607 项）
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/deep_qa_suite.gd
 
 # 3. UI 生命周期冒烟测试
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/ui_smoke_test.gd
 
-# 4. 深度 GUI 端到端交互与弹窗溢出守卫测试（310 项）
+# 4. 深度 GUI 端到端交互与弹窗溢出守卫测试（298 项）
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/deep_ui_e2e.gd
 
 # 5. 四时代程序化音频与交叉淡入测试（149 项）
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/audio_suite.gd
 
-# 6. 动画、昼夜静态层不变式、开场画卷与跨局档案/成就测试（45 项）
+# 6. 动画、昼夜静态层不变式、开场画卷与跨局档案/成就测试（87 项）
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/stage2_anim_test.gd
 
-# 7. 商业模拟深化与 DOS 自研/销售体系回归测试（322 项）
+# 7. 商业模拟深化、自研竞争力、双向代理商与招标竞标回归测试（337 项）
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/stage3_sim_test.gd
 
 # 8. 全量 .gdshader 编译检查

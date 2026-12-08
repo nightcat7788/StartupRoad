@@ -21,17 +21,18 @@
 3. `PlatformBridge` 已预置全生命周期钩子（`initialize_platform`、`run_callbacks`、`unlock_achievement`、`sync_all_achievements`、`set_rich_presence`、`is_cloud_enabled`），无需修改业务层代码即可自动启用。
 4. 在 Steamworks 后台配置 **Steam Auto-Cloud**，将 Windows 存档路径映射至 `%APPDATA%\Godot\app_userdata\创业之路\*.json`。
 
-## 4. Windows 代码签名与发行包构建
+## 4. Windows / Android 代码签名与发行包构建
 ```powershell
-# 无证书测试构建（含 8 套测试 + JSON 校验 + 许可清单 + ZIP + SHA256SUMS）
-powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1 -Configuration Release -CreateZip
+# 无证书本地验证构建（Windows + Android 双平台 + 8 套测试 + JSON 校验 + 许可清单 + ZIP/APK + SHA256SUMS）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1 -Configuration Release -Platform All -CreateZip
 
-# 含 EV / OV 代码签名证书的正式发行构建（消除 Windows SmartScreen 拦截）
-powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1 -Configuration Release -CreateZip -SignCertThumbprint "<你的证书SHA1指纹>"
+# 含正式 Windows 代码签名与 Android 上架签名密钥的发行构建
+powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1 -Configuration Release -Platform All -CreateZip -SignCertThumbprint "<你的证书SHA1指纹>" -AndroidKeystorePath "<正式发布keystore路径>"
 ```
 
 ## 5. 上线前外部盲测检查项（建议 10–20 名目标玩家）
 - [ ] 全新玩家前 15 分钟无外援理解「代理进货 → 招人研发 → 扩建卖场/工厂 → 推进月份」核心循环。
 - [ ] 分别在 1080p、2K（缩放 115%）、4K（缩放 130%）及轻薄本核显（3D 画质「流畅」档）下实机运行无卡顿、无排版遮挡。
+- [ ] 在 Android 真机（20:9 窄屏与常规屏）验证触控平移/双指缩放、市场 5 标签换行高度、顶部宏观周期徽标宽度与地图广告标语输入时的软键盘遮挡。
 - [ ] 验证「每月自动存盘 + 关闭窗口自动存盘 + 滚动双备份回退」在异常断电/强杀场景下无损坏。
 - [ ] 校验 NVIDIA / AMD / Intel 核显 OpenGL 3.3 启动与 3D 沙盘渲染无闪烁。
