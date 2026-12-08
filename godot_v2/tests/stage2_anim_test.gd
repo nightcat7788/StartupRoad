@@ -146,7 +146,7 @@ func _test_office_character_polish(office: OfficeInteriorView) -> void:
 	for ck in OfficeInteriorView.CHAR_FOOT_U.keys():
 		if ThemeFactory.get_office_char_tex(String(ck)) != null:
 			loaded_chars += 1
-	_assert(loaded_chars == OfficeInteriorView.CHAR_FOOT_U.size() and loaded_chars >= 14, "Office Characters: all %d sprites load cleanly" % OfficeInteriorView.CHAR_FOOT_U.size())
+	_assert(loaded_chars == OfficeInteriorView.CHAR_FOOT_U.size() and loaded_chars >= 16, "Office Characters: all %d sprites load cleanly" % OfficeInteriorView.CHAR_FOOT_U.size())
 	var used_ck: Dictionary = {}
 	var sample_staff: Array = [
 		{"id": 1, "room": "lab", "gender": "女"}, {"id": 2, "room": "lab", "gender": "女"},

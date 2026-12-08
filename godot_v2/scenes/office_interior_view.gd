@@ -144,8 +144,10 @@ const CHAR_FOOT_U: Dictionary = {
 	"char_mgmt_f": 0.429,
 	"char_mgmt_m": 0.510,
 	"char_rd_f": 0.515,
+	"char_rd_f2": 0.444,
 	"char_rd_m": 0.375,
 	"char_rd_m2": 0.432,
+	"char_rd_m3": 0.606,
 	"char_sales_f": 0.433,
 	"char_sales_f2": 0.528,
 	"char_sales_m": 0.682,
@@ -154,12 +156,12 @@ const CHAR_FOOT_U: Dictionary = {
 
 # 员工专属外观池（与 5 名固定环境 NPC 彻底隔离，并按部门/性别优先去重，杜绝同屏双胞胎）
 const STAFF_CHAR_POOLS: Dictionary = {
-	"lab_f": ["char_rd_f", "char_sales_f2", "char_mgmt_f", "char_sales_f"],
-	"lab_m": ["char_rd_m", "char_rd_m2", "char_mgmt_m", "char_sales_m2", "char_sales_m"],
-	"sales_f": ["char_sales_f", "char_sales_f2", "char_rd_f", "char_mgmt_f"],
-	"sales_m": ["char_sales_m", "char_sales_m2", "char_mgmt_m", "char_rd_m2", "char_rd_m"],
-	"mgmt_f": ["char_mgmt_f", "char_sales_f2", "char_sales_f", "char_rd_f"],
-	"mgmt_m": ["char_mgmt_m", "char_sales_m2", "char_rd_m2", "char_sales_m", "char_rd_m"],
+	"lab_f": ["char_rd_f", "char_rd_f2", "char_mgmt_f", "char_sales_f2", "char_sales_f"],
+	"lab_m": ["char_rd_m", "char_rd_m2", "char_rd_m3", "char_mgmt_m", "char_sales_m2", "char_sales_m"],
+	"sales_f": ["char_sales_f", "char_sales_f2", "char_rd_f2", "char_rd_f", "char_mgmt_f"],
+	"sales_m": ["char_sales_m", "char_sales_m2", "char_rd_m3", "char_mgmt_m", "char_rd_m2", "char_rd_m"],
+	"mgmt_f": ["char_mgmt_f", "char_rd_f2", "char_sales_f2", "char_sales_f", "char_rd_f"],
+	"mgmt_m": ["char_mgmt_m", "char_sales_m2", "char_rd_m2", "char_rd_m3", "char_sales_m", "char_rd_m"],
 }
 
 # 三档总部 16:9 完整无裁切底图的精确归一化坐标（房间热区严禁跨层重叠，防止点击错开与桌面/隔断穿模）

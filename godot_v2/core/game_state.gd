@@ -123,6 +123,8 @@ static func new_month_ledger() -> Dictionary:
 		"sales_cogs": 0,
 		"other_operating_rev": 0,
 		"inventory_purchase": 0,
+		"investing_in": 0,
+		"investing_out": 0,
 		"financing_in": 0,
 		"financing_out": 0,
 	}

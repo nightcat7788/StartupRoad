@@ -384,10 +384,13 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	var other_op_rev: int = int(led.get("other_operating_rev", 0))
 	var inv_buy: int = int(led.get("inventory_purchase", 0))
 	var inv_cost_end: int = state.total_inventory_cost()
+	var inv_in: int = int(led.get("investing_in", 0))
+	var inv_out: int = int(led.get("investing_out", 0))
+	var inv_net: int = inv_in - inv_out
 	var fin_in: int = int(led.get("financing_in", 0))
 	var fin_out: int = int(led.get("financing_out", 0))
 	var fin_net: int = fin_in - fin_out
-	var other_cash_net: int = month_cash_delta - (sales_rev + other_op_rev - fixed_cost - inv_buy + fin_net)
+	var other_cash_net: int = month_cash_delta - (sales_rev + other_op_rev - fixed_cost - inv_buy + inv_net + fin_net)
 
 	state.last_turn_breakdown["cash_open"] = cash_open
 	state.last_turn_breakdown["month_cash_delta"] = month_cash_delta
@@ -397,6 +400,9 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	state.last_turn_breakdown["other_operating_rev"] = other_op_rev
 	state.last_turn_breakdown["inventory_purchase"] = inv_buy
 	state.last_turn_breakdown["inventory_cost_end"] = inv_cost_end
+	state.last_turn_breakdown["investing_in"] = inv_in
+	state.last_turn_breakdown["investing_out"] = inv_out
+	state.last_turn_breakdown["investing_net"] = inv_net
 	state.last_turn_breakdown["financing_in"] = fin_in
 	state.last_turn_breakdown["financing_out"] = fin_out
 	state.last_turn_breakdown["financing_net"] = fin_net
@@ -422,6 +428,9 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		"other_operating_rev": other_op_rev,
 		"inventory_purchase": inv_buy,
 		"inventory_cost_end": inv_cost_end,
+		"investing_in": inv_in,
+		"investing_out": inv_out,
+		"investing_net": inv_net,
 		"financing_in": fin_in,
 		"financing_out": fin_out,
 		"financing_net": fin_net,

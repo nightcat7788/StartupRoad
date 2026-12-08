@@ -1,0 +1,54 @@
+name: Startup Road v2 CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      GODOT_VERSION: "4.3-stable"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Validate JSON data tables
+        run: python3 godot_v2/tools/validate_data.py
+
+      - name: Install Godot 4.3 headless binary
+        run: |
+          curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o godot.zip
+          unzip -q godot.zip
+          chmod +x "Godot_v${GODOT_VERSION}_linux.x86_64"
+          mv "Godot_v${GODOT_VERSION}_linux.x86_64" /usr/local/bin/godot
+
+      - name: Import Godot project assets
+        run: godot --headless --path godot_v2 --import --quit
+
+      - name: Run all Godot V2 test suites
+        run: |
+          set -euo pipefail
+          for suite in \
+            res://tests/run_tests.gd \
+            res://tests/deep_qa_suite.gd \
+            res://tests/ui_smoke_test.gd \
+            res://tests/deep_ui_e2e.gd \
+            res://tests/audio_suite.gd \
+            res://tests/stage2_anim_test.gd \
+            res://tests/stage3_sim_test.gd \
+            res://tests/compile_shaders.gd; do
+            echo ">>> Running ${suite}"
+            out="$(godot --headless --path godot_v2 -s "${suite}" 2>&1)"
+            echo "${out}"
+            echo "${out}" | grep -qv "SCRIPT ERROR"
+            echo "${out}" | grep -qv "Parse Error"
+            echo "${out}" | grep -qv "ObjectDB instances leaked"
+          done

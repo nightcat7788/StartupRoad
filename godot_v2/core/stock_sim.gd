@@ -111,6 +111,7 @@ static func buy_stock(state: GameState, stock_id: int, shares: int) -> Dictionar
 	if state.cash < total_cost:
 		return {"ok": false, "msg": "买入 %d 股需 ¥%d（含手续费 ¥%d），现金不足。" % [shares, total_cost, fee]}
 	state.cash -= total_cost
+	state.record_ledger("investing_out", total_cost)
 	var old_avg: float = float(st.get("avg_cost", 0.0))
 	var new_sh: int = old_sh + shares
 	st["avg_cost"] = snappedf(((float(old_sh) * old_avg) + float(total_cost)) / float(new_sh), 0.01)
@@ -144,6 +145,7 @@ static func sell_stock(state: GameState, stock_id: int, shares: int) -> Dictiona
 	var net_recv: int = maxi(0, int(floor(gross)) - fee)
 	var pnl: int = net_recv - int(round(avg * float(sell_n)))
 	state.cash += net_recv
+	state.record_ledger("investing_in", net_recv)
 	state.stock_realized_profit += pnl
 	st["held_shares"] = held - sell_n
 	if int(st.get("bought_this_turn_idx", -99)) == state.turn_index:
@@ -357,6 +359,7 @@ static func settle_monthly_stocks(state: GameState, data: DataLoader, rng: Rando
 
 	if dividend_total > 0:
 		state.cash += dividend_total
+		state.record_ledger("investing_in", dividend_total)
 		state.stock_realized_profit += dividend_total
 		events.append({
 			"type": "stock_dividend",

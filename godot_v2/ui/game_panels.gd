@@ -1691,7 +1691,14 @@ func _render_report_panel() -> void:
 		gp_tile.tooltip_text = "销售收入 %s − 销货成本 %s（采购先入库存，售出时计入毛利；借款与 IPO 融资不计入销售毛利）" % [ThemeFactory.fmt_compact_money(int(sum_r.get("sales_revenue", 0))), ThemeFactory.fmt_compact_money(int(sum_r.get("sales_cogs", 0)))]
 		led_row.add_child(gp_tile)
 		var cd_tile: PanelContainer = UiWidgets.make_kpi_tile("整月现金增减", ("%s%s" % ["+" if mcd_v >= 0 else "", ThemeFactory.fmt_compact_money(mcd_v)]), ThemeFactory.COL_GREEN_DARK if mcd_v >= 0 else ThemeFactory.COL_RED_DARK)
-		cd_tile.tooltip_text = "期初现金 %s → 期末现金 %s（同一月内手动与托管交易合并记账）" % [ThemeFactory.fmt_compact_money(int(sum_r.get("cash_open", state.cash))), ThemeFactory.fmt_compact_money(int(sum_r.get("cash_end", state.cash)))]
+		var inv_net_v: int = int(sum_r.get("investing_net", 0))
+		cd_tile.tooltip_text = "期初现金 %s → 期末现金 %s（投资净额 %s%s · 融资净额 %s%s · 其余 %s%s）" % [
+			ThemeFactory.fmt_compact_money(int(sum_r.get("cash_open", state.cash))),
+			ThemeFactory.fmt_compact_money(int(sum_r.get("cash_end", state.cash))),
+			"+" if inv_net_v >= 0 else "", ThemeFactory.fmt_compact_money(inv_net_v),
+			"+" if (fin_in_v - fin_out_v) >= 0 else "", ThemeFactory.fmt_compact_money(fin_in_v - fin_out_v),
+			"+" if int(sum_r.get("other_cash_net", 0)) >= 0 else "", ThemeFactory.fmt_compact_money(int(sum_r.get("other_cash_net", 0))),
+		]
 		led_row.add_child(cd_tile)
 		led_row.add_child(UiWidgets.make_kpi_tile("上月期末库存", ThemeFactory.fmt_compact_money(inv_end_v), ThemeFactory.COL_PRIMARY))
 		var fin_txt: String = "无借贷/募资"

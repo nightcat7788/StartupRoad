@@ -241,6 +241,40 @@ func _init() -> void:
 			break
 	_assert(all_ledger_keys, "P2 Ledger Migration: partial month_ledger save fills missing template keys as int")
 
+	# 3g. 投资现金流账桶闭环（地产/股票归入 investing_in/out，不污染毛利且 other_cash_net == 0）
+	var st_inv: GameState = TurnEngine.create_new_game(data, "speculator", "投资账桶", 26206)
+	st_inv.cash = 500000
+	st_inv.year = 1991
+	st_inv.turn_index = 84
+	st_inv.reset_month_ledger()
+	var open_st_id: int = -1
+	for sc in st_inv.stocks:
+		if int(sc.get("unlock_year", 1984)) <= st_inv.year:
+			open_st_id = int(sc.get("id", -1))
+			break
+	var buy_st_r: Dictionary = StockSim.buy_stock(st_inv, open_st_id, 100) if open_st_id >= 0 else {"ok": false}
+	var up_fac_r: Dictionary = EstateSim.upgrade_office_facility(st_inv, "lab")
+	TurnEngine.advance_month(st_inv, data)
+	var sum_inv: Dictionary = st_inv.last_month_summary
+	_assert(bool(buy_st_r.get("ok", false)) and bool(up_fac_r.get("ok", false)) and int(sum_inv.get("investing_out", 0)) > 0 and int(sum_inv.get("other_cash_net", -1)) == 0,
+		"P2 Investing Ledger: stock buy + facility capex reconcile under investing_out with other_cash_net==0 (got out=%d other=%d)" % [int(sum_inv.get("investing_out", 0)), int(sum_inv.get("other_cash_net", -1))])
+
+	# 3h. 同种子连续跑 12 个月 vs 第 6 月存读档再跑 6 个月确定性等价验证
+	var st_det_a: GameState = TurnEngine.create_new_game(data, "engineer", "确定性甲", 26299)
+	var st_det_b: GameState = TurnEngine.create_new_game(data, "engineer", "确定性甲", 26299)
+	for _dm in range(6):
+		TurnEngine.advance_month(st_det_a, data)
+		TurnEngine.advance_month(st_det_b, data)
+	var det_path: String = "user://test_det_roundtrip.json"
+	var det_saved: bool = st_det_b.save_to_file(det_path)
+	var st_det_b2: GameState = GameState.load_from_file(det_path)
+	if st_det_b2 != null:
+		for _dm2 in range(6):
+			TurnEngine.advance_month(st_det_a, data)
+			TurnEngine.advance_month(st_det_b2, data)
+	_assert(det_saved and st_det_b2 != null and st_det_a.cash == st_det_b2.cash and st_det_a.net_worth(data) == st_det_b2.net_worth(data) and st_det_a.reputation == st_det_b2.reputation and st_det_a.turn_index == st_det_b2.turn_index,
+		"Save/Load Determinism: 6m+save/load+6m matches continuous 12m exactly (cash %d vs %d)" % [st_det_a.cash, st_det_b2.cash if st_det_b2 != null else -1])
+
 	# 4. Retired agency restock blocked
 	var avail0: Array = MarketSim.available_catalog(st_aud, data)
 	var pid0: int = int(avail0[0]["pid"]) if not avail0.is_empty() else 0

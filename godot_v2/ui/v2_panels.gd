@@ -672,11 +672,12 @@ static func _add_setting_divider(parent: VBoxContainer) -> void:
 	parent.add_child(sep)
 
 
-static func _make_setting_card(box: VBoxContainer, title: String, subtitle: String = "") -> VBoxContainer:
+static func _make_setting_card(parent: Control, title: String, subtitle: String = "") -> VBoxContainer:
 	var card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE)
-	box.add_child(card)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(card)
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 8)
+	vb.add_theme_constant_override("separation", 6)
 	card.add_child(vb)
 	var hdr: HBoxContainer = HBoxContainer.new()
 	hdr.add_theme_constant_override("separation", 8)
@@ -732,23 +733,42 @@ static func render_settings(
 	on_open_credits: Callable = Callable(),
 	on_open_saves: Callable = Callable()
 ) -> void:
-	# 1. 显示与画面
-	var disp_v: VBoxContainer = _make_setting_card(box, "显示与画面", "窗口模式、界面缩放、3D 沙盘画质与昼夜天光")
+	var is_mobile_s: bool = OS.has_feature("mobile")
+	var cols_wrap: Control = null
+	var col_left: VBoxContainer = box
+	var col_right: VBoxContainer = box
+	if not is_mobile_s:
+		var top_cols: HBoxContainer = HBoxContainer.new()
+		top_cols.add_theme_constant_override("separation", 10)
+		box.add_child(top_cols)
+		col_left = VBoxContainer.new()
+		col_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col_left.add_theme_constant_override("separation", 10)
+		top_cols.add_child(col_left)
+		col_right = VBoxContainer.new()
+		col_right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col_right.add_theme_constant_override("separation", 10)
+		top_cols.add_child(col_right)
+		cols_wrap = top_cols
+	var _unused_cw: Control = cols_wrap
+
+	# 1. 显示与画面（左栏）
+	var disp_v: VBoxContainer = _make_setting_card(col_left, "显示与画面", "窗口、缩放、3D 画质与昼夜天光")
 	var disp_has_row: bool = false
 
-	if not OS.has_feature("mobile"):
+	if not is_mobile_s:
 		var wm_ctrl: HBoxContainer = _add_setting_row(disp_v, "窗口显示模式", "切换窗口化、无边框全屏或独占全屏", disp_has_row)
 		disp_has_row = true
 		var cur_wm: String = audio.window_mode if audio != null else "windowed"
 		for wm_it in [
-			{"k": "windowed", "t": "窗口化", "w": 68},
-			{"k": "borderless", "t": "无边框全屏", "w": 92},
-			{"k": "fullscreen", "t": "独占全屏", "w": 80},
+			{"k": "windowed", "t": "窗口化", "w": 62},
+			{"k": "borderless", "t": "无边框全屏", "w": 86},
+			{"k": "fullscreen", "t": "独占全屏", "w": 74},
 		]:
 			var wm_k: String = String(wm_it["k"])
 			var b_wm: Button = Button.new()
 			b_wm.text = String(wm_it["t"])
-			b_wm.custom_minimum_size = Vector2(int(wm_it["w"]), 30)
+			b_wm.custom_minimum_size = Vector2(int(wm_it["w"]), 28)
 			ThemeFactory.style_role_button(b_wm, "navy" if cur_wm == wm_k else "secondary", 7)
 			b_wm.pressed.connect(func() -> void:
 				if audio != null:
@@ -761,16 +781,16 @@ static func render_settings(
 	disp_has_row = true
 	var cur_sc: float = audio.ui_scale if audio != null else 1.0
 	for sc_it in [
-		{"v": 0.90, "t": "90%", "w": 52},
-		{"v": 1.00, "t": "100%(推荐)", "w": 92},
-		{"v": 1.15, "t": "115%", "w": 56},
-		{"v": 1.30, "t": "130%", "w": 56},
+		{"v": 0.90, "t": "90%", "w": 46},
+		{"v": 1.00, "t": "100%(推荐)", "w": 84},
+		{"v": 1.15, "t": "115%", "w": 50},
+		{"v": 1.30, "t": "130%", "w": 50},
 	]:
 		var sc_v: float = float(sc_it["v"])
 		var is_sc_cur: bool = absf(cur_sc - sc_v) < 0.04
 		var b_sc: Button = Button.new()
 		b_sc.text = String(sc_it["t"])
-		b_sc.custom_minimum_size = Vector2(int(sc_it["w"]), 30)
+		b_sc.custom_minimum_size = Vector2(int(sc_it["w"]), 28)
 		ThemeFactory.style_role_button(b_sc, "navy" if is_sc_cur else "secondary", 7)
 		b_sc.pressed.connect(func() -> void:
 			if audio != null:
@@ -779,17 +799,17 @@ static func render_settings(
 		)
 		sc_ctrl.add_child(b_sc)
 
-	var gq_ctrl: HBoxContainer = _add_setting_row(disp_v, "3D 沙盘画质", "轻薄本核显可切换「流畅」关闭实时阴影", true)
+	var gq_ctrl: HBoxContainer = _add_setting_row(disp_v, "3D 沙盘画质", "轻薄本核显可切「流畅」关阴影", true)
 	var cur_gq: String = audio.graphics_quality if audio != null else "high"
 	for gq_it in [
-		{"k": "low", "t": "流畅(核显)", "w": 88},
-		{"k": "medium", "t": "标准", "w": 58},
-		{"k": "high", "t": "高清(推荐)", "w": 92},
+		{"k": "low", "t": "流畅(核显)", "w": 82},
+		{"k": "medium", "t": "标准", "w": 52},
+		{"k": "high", "t": "高清(推荐)", "w": 84},
 	]:
 		var gq_k: String = String(gq_it["k"])
 		var b_gq: Button = Button.new()
 		b_gq.text = String(gq_it["t"])
-		b_gq.custom_minimum_size = Vector2(int(gq_it["w"]), 30)
+		b_gq.custom_minimum_size = Vector2(int(gq_it["w"]), 28)
 		ThemeFactory.style_role_button(b_gq, "navy" if cur_gq == gq_k else "secondary", 7)
 		b_gq.pressed.connect(func() -> void:
 			if audio != null:
@@ -798,18 +818,18 @@ static func render_settings(
 		)
 		gq_ctrl.add_child(b_gq)
 
-	var sky_ctrl: HBoxContainer = _add_setting_row(disp_v, "城市天空昼夜", "默认跟随系统时间自动流转白昼 / 黄昏 / 夜景", true)
+	var sky_ctrl: HBoxContainer = _add_setting_row(disp_v, "城市天空昼夜", "默认跟随系统时间流转昼夜", true)
 	var cur_sky: String = audio.sky_mode if audio != null else "auto"
 	for sk_it in [
-		{"k": "auto", "t": "自动(系统时间)", "w": 106},
-		{"k": "day", "t": "白昼", "w": 52},
-		{"k": "dusk", "t": "黄昏", "w": 52},
-		{"k": "night", "t": "夜景", "w": 52},
+		{"k": "auto", "t": "自动(系统时间)", "w": 100},
+		{"k": "day", "t": "白昼", "w": 46},
+		{"k": "dusk", "t": "黄昏", "w": 46},
+		{"k": "night", "t": "夜景", "w": 46},
 	]:
 		var sk_k: String = String(sk_it["k"])
 		var b_sk: Button = Button.new()
 		b_sk.text = String(sk_it["t"])
-		b_sk.custom_minimum_size = Vector2(int(sk_it["w"]), 30)
+		b_sk.custom_minimum_size = Vector2(int(sk_it["w"]), 28)
 		ThemeFactory.style_role_button(b_sk, "navy" if cur_sky == sk_k else "secondary", 7)
 		b_sk.pressed.connect(func() -> void:
 			if audio != null:
@@ -818,18 +838,18 @@ static func render_settings(
 		)
 		sky_ctrl.add_child(b_sk)
 
-	# 2. 音频与音量
-	var av: VBoxContainer = _make_setting_card(box, "音频与音量", "四时代自适应背景乐与界面交互音效")
+	# 2. 音频与音量（右栏上部）
+	var av: VBoxContainer = _make_setting_card(col_right, "音频与音量", "四时代背景乐与交互音效")
 	var r_bgm: HBoxContainer = HBoxContainer.new()
-	r_bgm.add_theme_constant_override("separation", 10)
+	r_bgm.add_theme_constant_override("separation", 8)
 	av.add_child(r_bgm)
 	var bm_lbl: Label = UiWidgets.make_label("背景音乐（BGM）", 13, ThemeFactory.COL_TEXT, true)
-	bm_lbl.custom_minimum_size = Vector2(132, 0)
+	bm_lbl.custom_minimum_size = Vector2(114, 0)
 	r_bgm.add_child(bm_lbl)
 	var b_bm: Button = Button.new()
 	var bm_off: bool = audio != null and audio.bgm_muted
 	b_bm.text = "音乐关" if bm_off else "音乐开"
-	b_bm.custom_minimum_size = Vector2(82, 30)
+	b_bm.custom_minimum_size = Vector2(70, 28)
 	ThemeFactory.style_role_button(b_bm, "danger" if bm_off else "navy", 7)
 	b_bm.pressed.connect(func() -> void:
 		if audio != null:
@@ -847,7 +867,7 @@ static func render_settings(
 	s_bgm.modulate.a = 0.42 if bm_off else 1.0
 	r_bgm.add_child(s_bgm)
 	var v_bgm: Label = UiWidgets.make_label("%d%%" % int(s_bgm.value), 12, ThemeFactory.COL_MUTED if bm_off else ThemeFactory.COL_TEXT, true)
-	v_bgm.custom_minimum_size = Vector2(42, 0)
+	v_bgm.custom_minimum_size = Vector2(38, 0)
 	v_bgm.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	r_bgm.add_child(v_bgm)
 	s_bgm.value_changed.connect(func(val: float) -> void:
@@ -863,15 +883,15 @@ static func render_settings(
 
 	_add_setting_divider(av)
 	var r_sfx: HBoxContainer = HBoxContainer.new()
-	r_sfx.add_theme_constant_override("separation", 10)
+	r_sfx.add_theme_constant_override("separation", 8)
 	av.add_child(r_sfx)
 	var sx_lbl: Label = UiWidgets.make_label("交互音效（SFX）", 13, ThemeFactory.COL_TEXT, true)
-	sx_lbl.custom_minimum_size = Vector2(132, 0)
+	sx_lbl.custom_minimum_size = Vector2(114, 0)
 	r_sfx.add_child(sx_lbl)
 	var b_sx: Button = Button.new()
 	var sx_off: bool = audio != null and audio.sfx_muted
 	b_sx.text = "音效关" if sx_off else "音效开"
-	b_sx.custom_minimum_size = Vector2(82, 30)
+	b_sx.custom_minimum_size = Vector2(70, 28)
 	ThemeFactory.style_role_button(b_sx, "danger" if sx_off else "navy", 7)
 	b_sx.pressed.connect(func() -> void:
 		if audio != null:
@@ -889,7 +909,7 @@ static func render_settings(
 	s_sfx.modulate.a = 0.42 if sx_off else 1.0
 	r_sfx.add_child(s_sfx)
 	var v_sfx: Label = UiWidgets.make_label("%d%%" % int(s_sfx.value), 12, ThemeFactory.COL_MUTED if sx_off else ThemeFactory.COL_TEXT, true)
-	v_sfx.custom_minimum_size = Vector2(42, 0)
+	v_sfx.custom_minimum_size = Vector2(38, 0)
 	v_sfx.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	r_sfx.add_child(v_sfx)
 	s_sfx.value_changed.connect(func(val: float) -> void:
@@ -904,20 +924,20 @@ static func render_settings(
 			audio.save_settings()
 	)
 
-	# 3. 存档与提醒
+	# 3. 存档与提醒（右栏下部）
 	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "2.6.1"))
-	var save_v: VBoxContainer = _make_setting_card(box, "存档与提醒", "v%s · %s · OpenGL 3.3" % [ver_s, PlatformBridge.get_platform_summary()])
+	var save_v: VBoxContainer = _make_setting_card(col_right, "存档与提醒", "v%s · %s" % [ver_s, PlatformBridge.get_platform_summary()])
 
-	var sv_ctrl: HBoxContainer = _add_setting_row(save_v, "手动存档与本地目录", "支持 3 槽位手动存读档（游戏内按 F5 快存）及双备份自动防丢档", false)
+	var sv_ctrl: HBoxContainer = _add_setting_row(save_v, "手动存读档与目录", "3 槽位手动存读（F5 快存）+ 双备份", false)
 	if in_game and on_open_saves.is_valid():
 		var b_sv: Button = UiWidgets.make_icon_button("存档 / 读档（F5）", "save")
-		b_sv.custom_minimum_size = Vector2(162, 30)
+		b_sv.custom_minimum_size = Vector2(142, 28)
 		ThemeFactory.style_role_button(b_sv, "gold", 7)
 		b_sv.pressed.connect(on_open_saves)
 		sv_ctrl.add_child(b_sv)
 	var b_dir: Button = Button.new()
 	b_dir.text = "打开存档与日志目录"
-	b_dir.custom_minimum_size = Vector2(148, 30)
+	b_dir.custom_minimum_size = Vector2(138, 28)
 	ThemeFactory.style_ghost_button(b_dir, ThemeFactory.COL_PRIMARY, 7)
 	b_dir.pressed.connect(func() -> void:
 		if DisplayServer.get_name() != "headless":
@@ -925,18 +945,18 @@ static func render_settings(
 	)
 	sv_ctrl.add_child(b_dir)
 
-	var as_ctrl: HBoxContainer = _add_setting_row(save_v, "自动存盘频率", "滚动保留最新与上一轮双备份，关闭窗口或返回标题前自动存盘", true)
+	var as_ctrl: HBoxContainer = _add_setting_row(save_v, "自动存盘频率", "双备份滚动防丢档，退出前自动存盘", true)
 	var cur_iv: int = (audio.auto_save_interval_months if audio.auto_save_enabled else 0) if audio != null else 1
 	for as_it in [
-		{"iv": 1, "t": "每月(推荐)", "w": 92},
-		{"iv": 3, "t": "每季", "w": 52},
-		{"iv": 12, "t": "每年", "w": 52},
-		{"iv": 0, "t": "关闭", "w": 52},
+		{"iv": 1, "t": "每月(推荐)", "w": 84},
+		{"iv": 3, "t": "每季", "w": 46},
+		{"iv": 12, "t": "每年", "w": 46},
+		{"iv": 0, "t": "关闭", "w": 46},
 	]:
 		var iv_val: int = int(as_it["iv"])
 		var b_as_i: Button = Button.new()
 		b_as_i.text = String(as_it["t"])
-		b_as_i.custom_minimum_size = Vector2(int(as_it["w"]), 30)
+		b_as_i.custom_minimum_size = Vector2(int(as_it["w"]), 28)
 		ThemeFactory.style_role_button(b_as_i, "navy" if cur_iv == iv_val else "secondary", 7)
 		b_as_i.pressed.connect(func() -> void:
 			if audio != null:
@@ -945,16 +965,16 @@ static func render_settings(
 		)
 		as_ctrl.add_child(b_as_i)
 
-	var pop_ctrl: HBoxContainer = _add_setting_row(save_v, "月度商报与消息弹框", "控制每月《中关村商报》、法务/人才警报与新品发布的自动弹出", true)
+	var pop_ctrl: HBoxContainer = _add_setting_row(save_v, "月度商报与弹框", "控制商报、警报与新品自动弹出", true)
 	var cur_pm: String = audio.popup_notice_mode if audio != null else "all"
 	for pm_it in [
-		{"k": "all", "t": "每月商报+重要快报(推荐)", "w": 172},
-		{"k": "launch_only", "t": "仅自研发布", "w": 92},
+		{"k": "all", "t": "每月商报+重要快报(推荐)", "w": 164},
+		{"k": "launch_only", "t": "仅自研发布", "w": 84},
 	]:
 		var pm_k: String = String(pm_it["k"])
 		var b_pm: Button = Button.new()
 		b_pm.text = String(pm_it["t"])
-		b_pm.custom_minimum_size = Vector2(int(pm_it["w"]), 30)
+		b_pm.custom_minimum_size = Vector2(int(pm_it["w"]), 28)
 		ThemeFactory.style_role_button(b_pm, "navy" if cur_pm == pm_k else "secondary", 7)
 		b_pm.pressed.connect(func() -> void:
 			if audio != null:

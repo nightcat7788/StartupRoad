@@ -475,6 +475,7 @@ static func upgrade_office_facility(state: GameState, dept: String) -> Dictionar
 	if state.cash < cost:
 		return {"ok": false, "msg": "购置该部门设施需 ¥%d，当前现金不足。" % cost}
 	state.cash -= cost
+	state.record_ledger("investing_out", cost)
 	state.office_facilities[dept] = next_lvl
 	state.reputation = mini(100, state.reputation + 1)
 	var lvl_def: Dictionary = (FACILITY_DEFS[dept]["levels"] as Array)[next_lvl - 1]
@@ -671,6 +672,7 @@ static func lease_landmark(state: GameState, data: DataLoader, landmark_id: int,
 	if state.cash < deposit:
 		return {"ok": false, "msg": "现金不足，入驻押金需 ¥%d。" % deposit}
 	state.cash -= deposit
+	state.record_ledger("investing_out", deposit)
 	var base_fcap: int = int(lm.get("factory_capacity", 0))
 	var site: Dictionary = {
 		"landmark_id": landmark_id,
@@ -723,6 +725,7 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 	if not existing.is_empty() and String(existing.get("mode", "")) == "owned":
 		return {"ok": false, "msg": "您已拥有该大楼产权。"}
 	state.cash -= buy_price
+	state.record_ledger("investing_out", buy_price)
 	var evicted_msg: String = ""
 	var lid_key: String = str(landmark_id)
 	if state.rival_sites.has(lid_key):
@@ -736,6 +739,7 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 		var refund_dep: int = int(existing.get("deposit", 0))
 		if refund_dep > 0:
 			state.cash += refund_dep
+			state.record_ledger("investing_in", refund_dep)
 			existing["deposit"] = 0
 		existing["mode"] = "owned"
 		existing["monthly_rent"] = 0
@@ -797,6 +801,7 @@ static func buy_vacant_land(state: GameState, data: DataLoader, landmark_id: int
 		return {"ok": false, "msg": "现金不足，%d 年拍下【%s】需 ¥%d。" % [state.year, String(lm.get("name", "")), land_price]}
 	var land_cyc_note: String = "，逆周期抄底省 %s" % ThemeFactory.fmt_compact_money(base_land_ref - land_price) if land_price < base_land_ref else ""
 	state.cash -= land_price
+	state.record_ledger("investing_out", land_price)
 	var site: Dictionary = {
 		"landmark_id": landmark_id,
 		"name": String(lm.get("name", "中关村储备地")),
@@ -839,6 +844,7 @@ static func develop_vacant_land(state: GameState, data: DataLoader, landmark_id:
 	if state.cash < total_cost:
 		return {"ok": false, "msg": "资金不足，需 %s（%s）。" % [ThemeFactory.fmt_compact_money(total_cost), "施工造价" if land_price == 0 else "拍地+建楼"]}
 	state.cash -= total_cost
+	state.record_ledger("investing_out", total_cost)
 
 	var base_fc: int = int(lm.get("factory_capacity", 0))
 	var built_staff: int = int(lm.get("staff_capacity", 90)) + 10
@@ -907,6 +913,7 @@ static func upgrade_site(state: GameState, landmark_id: int) -> Dictionary:
 	if state.cash < cost:
 		return {"ok": false, "msg": "扩建装修费用需 ¥%d，现金不足。" % cost}
 	state.cash -= cost
+	state.record_ledger("investing_out", cost)
 	site["level"] = cur_lvl + 1
 	site["staff_capacity"] = int(site.get("staff_capacity", 16)) + 8
 	var role: String = String(site.get("role", "hq"))
@@ -946,6 +953,7 @@ static func terminate_lease(state: GameState, landmark_id: int) -> Dictionary:
 		var nm: String = String(s.get("name", "写字楼"))
 		state.owned_sites.remove_at(i)
 		state.cash += refund
+		state.record_ledger("investing_in", refund)
 		refresh_office_tier(state, early_breach)
 		if early_breach:
 			return {"ok": true, "msg": "已提前解约【%s】（租期未满 3 个月扣 50%% 违约金 ¥%d），退还剩余押金 ¥%d。" % [nm, penalty, refund], "refund": refund, "penalty": penalty}
@@ -1014,6 +1022,7 @@ static func repurpose_owned_site(state: GameState, data: DataLoader, landmark_id
 	if state.cash < cost:
 		return {"ok": false, "msg": "业态装修改造费需 ¥%d，现金不足。" % cost}
 	state.cash -= cost
+	state.record_ledger("investing_out", cost)
 	var lvl: int = maxi(2, int(site.get("level", 2)))
 	site["role"] = new_role
 	site["store_capacity"] = (int(lm.get("store_capacity", 120)) + (lvl - 2) * 85) if new_role == "store" else ((95 + (lvl - 2) * 45) if new_role == "hq" else 0)
@@ -1048,6 +1057,7 @@ static func sell_owned_site(state: GameState, data: DataLoader, landmark_id: int
 		var nm: String = String(s.get("name", "物业"))
 		state.owned_sites.remove_at(i)
 		state.cash += sale_price
+		state.record_ledger("investing_in", sale_price)
 		refresh_office_tier(state)
 		return {"ok": true, "msg": "已挂牌售出【%s】，变现回笼资金 ¥%d！" % [nm, sale_price], "payout": sale_price}
 	return {"ok": false, "msg": "未找到该自有物业。"}
