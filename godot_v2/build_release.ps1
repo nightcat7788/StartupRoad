@@ -74,6 +74,15 @@ foreach ($rt in $reqTpls) {
     }
 }
 
+# Ensure Godot resource import cache is up to date before tests & export (handles newly added PNG/assets on fresh checkouts)
+Write-Host ">>> Importing/verifying project assets..." -ForegroundColor Cyan
+$importOut = & $godot --headless --path $projectDir --import 2>&1
+if ($LASTEXITCODE -ne 0) {
+    Write-Host ($importOut | Out-String)
+    Write-Error "Godot --import failed with exit code $LASTEXITCODE"
+    exit 1
+}
+
 if (-not $SkipTests) {
     $validatorScript = Join-Path $repoRoot 'tools\validate_data.py'
     if (Test-Path $validatorScript) {
@@ -90,15 +99,6 @@ if (-not $SkipTests) {
         Write-Error "Pre-export tests failed. Aborting build."
         exit 1
     }
-}
-
-# Ensure Godot resource import cache is up to date (including newly added app_icon.png)
-Write-Host ">>> Importing/verifying project assets..." -ForegroundColor Cyan
-$importOut = & $godot --headless --path $projectDir --import 2>&1
-if ($LASTEXITCODE -ne 0) {
-    Write-Host ($importOut | Out-String)
-    Write-Error "Godot --import failed with exit code $LASTEXITCODE"
-    exit 1
 }
 
 # Read single-source product metadata as UTF-8 from project.godot (safe under PowerShell 5.1 without BOM)
