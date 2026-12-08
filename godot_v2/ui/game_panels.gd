@@ -504,7 +504,7 @@ func refresh() -> void:
 		return
 	if _current_panel == "settings":
 		UiWidgets.clear_children_safe(_modal_body)
-		_set_modal_header("系统设置 · 存档、音频与显示偏好", "集中管理存档读档、背景音乐与交互音效开关/音量、全屏显示及自动存档", "settings")
+		_set_modal_header("系统设置", "显示画面、音频音量、存档提醒与快捷操作（全部偏好实时生效并自动保存）", "settings")
 		V2Panels.render_settings(
 			_modal_body, audio, state != null,
 			func() -> void:

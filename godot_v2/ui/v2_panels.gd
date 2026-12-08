@@ -665,6 +665,61 @@ static func render_saves(box: VBoxContainer, state: GameState, on_save_slot: Cal
 # ==============================================================================
 # 4b. 商业级系统设置面板（全屏/窗口、BGM/SFX 独立音量滑块、自动存档与安全退出）
 # ==============================================================================
+static func _add_setting_divider(parent: VBoxContainer) -> void:
+	var sep: ColorRect = ColorRect.new()
+	sep.custom_minimum_size = Vector2(0, 1)
+	sep.color = Color(ThemeFactory.COL_BORDER.r, ThemeFactory.COL_BORDER.g, ThemeFactory.COL_BORDER.b, 0.55)
+	parent.add_child(sep)
+
+
+static func _make_setting_card(box: VBoxContainer, title: String, subtitle: String = "") -> VBoxContainer:
+	var card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE)
+	box.add_child(card)
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	card.add_child(vb)
+	var hdr: HBoxContainer = HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 8)
+	vb.add_child(hdr)
+	var bar: ColorRect = ColorRect.new()
+	bar.custom_minimum_size = Vector2(3, 15)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.color = ThemeFactory.COL_GOLD
+	hdr.add_child(bar)
+	hdr.add_child(UiWidgets.make_label(title, 14, ThemeFactory.COL_TEXT, true))
+	if not subtitle.is_empty():
+		var sub: Label = UiWidgets.make_label(subtitle, 11, ThemeFactory.COL_MUTED)
+		sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		sub.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		hdr.add_child(sub)
+	_add_setting_divider(vb)
+	return vb
+
+
+static func _add_setting_row(parent: VBoxContainer, title: String, hint: String, add_divider: bool) -> HBoxContainer:
+	if add_divider:
+		_add_setting_divider(parent)
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	parent.add_child(row)
+	var lv: VBoxContainer = VBoxContainer.new()
+	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	lv.add_theme_constant_override("separation", 2)
+	row.add_child(lv)
+	lv.add_child(UiWidgets.make_label(title, 13, ThemeFactory.COL_TEXT, true))
+	if not hint.is_empty():
+		var hl: Label = UiWidgets.make_label(hint, 11, ThemeFactory.COL_MUTED)
+		hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lv.add_child(hl)
+	var ctrl: HBoxContainer = HBoxContainer.new()
+	ctrl.add_theme_constant_override("separation", 6)
+	ctrl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(ctrl)
+	return ctrl
+
+
 static func render_settings(
 	box: VBoxContainer,
 	audio: AudioSynth,
@@ -677,244 +732,105 @@ static func render_settings(
 	on_open_credits: Callable = Callable(),
 	on_open_saves: Callable = Callable()
 ) -> void:
-	box.add_child(UiWidgets.make_section_header("系统设置与本地偏好", "所有显示、音频与自动存档偏好实时持久化至本地配置文件，重启自动生效"))
-
-	var disp_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GOLD, ThemeFactory.COL_SURFACE)
-	box.add_child(disp_card)
-	var dv: VBoxContainer = VBoxContainer.new()
-	dv.add_theme_constant_override("separation", 10)
-	disp_card.add_child(dv)
-	dv.add_child(UiWidgets.make_label("存档管理与显示设置", 15, ThemeFactory.COL_TEXT, true))
-
-	if in_game and on_open_saves.is_valid():
-		var row_sv: HBoxContainer = HBoxContainer.new()
-		row_sv.add_theme_constant_override("separation", 12)
-		dv.add_child(row_sv)
-		var l_sv: Label = UiWidgets.make_label("本地 3 槽位手动存档 / 读档（游戏内可按 F5 随时快速存档）", 13, ThemeFactory.COL_TEXT_SUB)
-		l_sv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row_sv.add_child(l_sv)
-		var b_sv: Button = UiWidgets.make_icon_button("存档 / 读档（F5）", "save")
-		b_sv.custom_minimum_size = Vector2(180, 34)
-		ThemeFactory.style_role_button(b_sv, "gold")
-		b_sv.pressed.connect(on_open_saves)
-		row_sv.add_child(b_sv)
+	# 1. 显示与画面
+	var disp_v: VBoxContainer = _make_setting_card(box, "显示与画面", "窗口模式、界面缩放、3D 沙盘画质与昼夜天光")
+	var disp_has_row: bool = false
 
 	if not OS.has_feature("mobile"):
-		var row_fs: HBoxContainer = HBoxContainer.new()
-		row_fs.add_theme_constant_override("separation", 8)
-		dv.add_child(row_fs)
-		var l_fs: Label = UiWidgets.make_label("窗口显示模式（支持窗口化 / 无边框全屏 / 独占全屏）", 13, ThemeFactory.COL_TEXT_SUB)
-		l_fs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		l_fs.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		row_fs.add_child(l_fs)
+		var wm_ctrl: HBoxContainer = _add_setting_row(disp_v, "窗口显示模式", "切换窗口化、无边框全屏或独占全屏", disp_has_row)
+		disp_has_row = true
 		var cur_wm: String = audio.window_mode if audio != null else "windowed"
-		var wm_flow: HFlowContainer = HFlowContainer.new()
-		wm_flow.add_theme_constant_override("h_separation", 6)
-		wm_flow.add_theme_constant_override("v_separation", 6)
-		row_fs.add_child(wm_flow)
 		for wm_it in [
-			{"k": "windowed", "t": "窗口化"},
-			{"k": "borderless", "t": "无边框全屏"},
-			{"k": "fullscreen", "t": "独占全屏"},
+			{"k": "windowed", "t": "窗口化", "w": 68},
+			{"k": "borderless", "t": "无边框全屏", "w": 92},
+			{"k": "fullscreen", "t": "独占全屏", "w": 80},
 		]:
 			var wm_k: String = String(wm_it["k"])
 			var b_wm: Button = Button.new()
 			b_wm.text = String(wm_it["t"])
-			b_wm.custom_minimum_size = Vector2(72 if wm_k == "windowed" else 92, 32)
+			b_wm.custom_minimum_size = Vector2(int(wm_it["w"]), 30)
 			ThemeFactory.style_role_button(b_wm, "navy" if cur_wm == wm_k else "secondary", 7)
 			b_wm.pressed.connect(func() -> void:
 				if audio != null:
 					audio.set_window_mode(wm_k)
 				on_sync_hud.call()
 			)
-			wm_flow.add_child(b_wm)
+			wm_ctrl.add_child(b_wm)
 
-	var row_sc: HBoxContainer = HBoxContainer.new()
-	row_sc.add_theme_constant_override("separation", 8)
-	dv.add_child(row_sc)
-	var l_sc: Label = UiWidgets.make_label("界面文字缩放（2K / 4K 高分屏或掌机可按需调大）", 13, ThemeFactory.COL_TEXT_SUB)
-	l_sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l_sc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	row_sc.add_child(l_sc)
+	var sc_ctrl: HBoxContainer = _add_setting_row(disp_v, "界面文字缩放", "2K / 4K 高分屏或小屏设备可按需调整", disp_has_row)
+	disp_has_row = true
 	var cur_sc: float = audio.ui_scale if audio != null else 1.0
-	var sc_flow: HFlowContainer = HFlowContainer.new()
-	sc_flow.add_theme_constant_override("h_separation", 6)
-	sc_flow.add_theme_constant_override("v_separation", 6)
-	row_sc.add_child(sc_flow)
 	for sc_it in [
-		{"v": 0.90, "t": "90%"},
-		{"v": 1.00, "t": "100%(推荐)"},
-		{"v": 1.15, "t": "115%"},
-		{"v": 1.30, "t": "130%"},
+		{"v": 0.90, "t": "90%", "w": 52},
+		{"v": 1.00, "t": "100%(推荐)", "w": 92},
+		{"v": 1.15, "t": "115%", "w": 56},
+		{"v": 1.30, "t": "130%", "w": 56},
 	]:
 		var sc_v: float = float(sc_it["v"])
 		var is_sc_cur: bool = absf(cur_sc - sc_v) < 0.04
 		var b_sc: Button = Button.new()
 		b_sc.text = String(sc_it["t"])
-		b_sc.custom_minimum_size = Vector2(92 if absf(sc_v - 1.0) < 0.02 else 54, 32)
+		b_sc.custom_minimum_size = Vector2(int(sc_it["w"]), 30)
 		ThemeFactory.style_role_button(b_sc, "navy" if is_sc_cur else "secondary", 7)
 		b_sc.pressed.connect(func() -> void:
 			if audio != null:
 				audio.set_ui_scale(sc_v)
 			on_sync_hud.call()
 		)
-		sc_flow.add_child(b_sc)
+		sc_ctrl.add_child(b_sc)
 
-	var row_gq: HBoxContainer = HBoxContainer.new()
-	row_gq.add_theme_constant_override("separation", 8)
-	dv.add_child(row_gq)
-	var l_gq: Label = UiWidgets.make_label("3D 沙盘画质档位（低功耗轻薄本可切换「流畅」关闭阴影与抗锯齿）", 13, ThemeFactory.COL_TEXT_SUB)
-	l_gq.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l_gq.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	row_gq.add_child(l_gq)
+	var gq_ctrl: HBoxContainer = _add_setting_row(disp_v, "3D 沙盘画质", "轻薄本核显可切换「流畅」关闭实时阴影", true)
 	var cur_gq: String = audio.graphics_quality if audio != null else "high"
-	var gq_flow: HFlowContainer = HFlowContainer.new()
-	gq_flow.add_theme_constant_override("h_separation", 6)
-	gq_flow.add_theme_constant_override("v_separation", 6)
-	row_gq.add_child(gq_flow)
 	for gq_it in [
-		{"k": "low", "t": "流畅(核显)"},
-		{"k": "medium", "t": "标准"},
-		{"k": "high", "t": "高清(推荐)"},
+		{"k": "low", "t": "流畅(核显)", "w": 88},
+		{"k": "medium", "t": "标准", "w": 58},
+		{"k": "high", "t": "高清(推荐)", "w": 92},
 	]:
 		var gq_k: String = String(gq_it["k"])
 		var b_gq: Button = Button.new()
 		b_gq.text = String(gq_it["t"])
-		b_gq.custom_minimum_size = Vector2(88 if gq_k != "medium" else 56, 32)
+		b_gq.custom_minimum_size = Vector2(int(gq_it["w"]), 30)
 		ThemeFactory.style_role_button(b_gq, "navy" if cur_gq == gq_k else "secondary", 7)
 		b_gq.pressed.connect(func() -> void:
 			if audio != null:
 				audio.set_graphics_quality(gq_k)
 			on_sync_hud.call()
 		)
-		gq_flow.add_child(b_gq)
+		gq_ctrl.add_child(b_gq)
 
-	var row_as: HBoxContainer = HBoxContainer.new()
-	row_as.add_theme_constant_override("separation", 8)
-	dv.add_child(row_as)
-	var l_as: Label = UiWidgets.make_label("自动存盘频率（保留最新+上一轮双备份，关闭窗口或返回标题前自动存盘防丢档）", 13, ThemeFactory.COL_TEXT_SUB)
-	l_as.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l_as.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	row_as.add_child(l_as)
-	var cur_iv: int = (audio.auto_save_interval_months if audio.auto_save_enabled else 0) if audio != null else 1
-	var as_flow: HFlowContainer = HFlowContainer.new()
-	as_flow.add_theme_constant_override("h_separation", 6)
-	as_flow.add_theme_constant_override("v_separation", 6)
-	row_as.add_child(as_flow)
-	for as_it in [
-		{"iv": 1, "t": "每月(推荐)"},
-		{"iv": 3, "t": "每季"},
-		{"iv": 12, "t": "每年"},
-		{"iv": 0, "t": "关闭"},
-	]:
-		var iv_val: int = int(as_it["iv"])
-		var b_as_i: Button = Button.new()
-		b_as_i.text = String(as_it["t"])
-		b_as_i.custom_minimum_size = Vector2(92 if iv_val == 1 else 54, 32)
-		ThemeFactory.style_role_button(b_as_i, "navy" if cur_iv == iv_val else "secondary", 7)
-		b_as_i.pressed.connect(func() -> void:
-			if audio != null:
-				audio.set_auto_save_interval(iv_val)
-			on_sync_hud.call()
-		)
-		as_flow.add_child(b_as_i)
-
-	var row_pop: HBoxContainer = HBoxContainer.new()
-	row_pop.add_theme_constant_override("separation", 8)
-	dv.add_child(row_pop)
-	var l_pop: Label = UiWidgets.make_label("月度商报与重要消息弹框（每月《中关村商报》要闻、自研新品发布、法务/间谍/人才警报与系统解锁自动弹框）", 13, ThemeFactory.COL_TEXT_SUB)
-	l_pop.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l_pop.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	row_pop.add_child(l_pop)
-	var cur_pm: String = audio.popup_notice_mode if audio != null else "all"
-	var pop_flow: HFlowContainer = HFlowContainer.new()
-	pop_flow.add_theme_constant_override("h_separation", 6)
-	pop_flow.add_theme_constant_override("v_separation", 6)
-	row_pop.add_child(pop_flow)
-	for pm_it in [
-		{"k": "all", "t": "每月商报+重要快报(推荐)"},
-		{"k": "launch_only", "t": "仅自研发布"},
-	]:
-		var pm_k: String = String(pm_it["k"])
-		var b_pm: Button = Button.new()
-		b_pm.text = String(pm_it["t"])
-		b_pm.custom_minimum_size = Vector2(166 if pm_k == "all" else 92, 32)
-		ThemeFactory.style_role_button(b_pm, "navy" if cur_pm == pm_k else "secondary", 7)
-		b_pm.pressed.connect(func() -> void:
-			if audio != null:
-				audio.set_popup_notice_mode(pm_k)
-			on_sync_hud.call()
-		)
-		pop_flow.add_child(b_pm)
-
-	var row_sky: HBoxContainer = HBoxContainer.new()
-	row_sky.add_theme_constant_override("separation", 8)
-	dv.add_child(row_sky)
-	var l_sky: Label = UiWidgets.make_label("城市天空昼夜（默认按系统本地时间自动切换白昼 / 黄昏 / 夜景）", 13, ThemeFactory.COL_TEXT_SUB)
-	l_sky.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l_sky.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	row_sky.add_child(l_sky)
+	var sky_ctrl: HBoxContainer = _add_setting_row(disp_v, "城市天空昼夜", "默认跟随系统时间自动流转白昼 / 黄昏 / 夜景", true)
 	var cur_sky: String = audio.sky_mode if audio != null else "auto"
-	var sky_flow: HFlowContainer = HFlowContainer.new()
-	sky_flow.add_theme_constant_override("h_separation", 6)
-	sky_flow.add_theme_constant_override("v_separation", 6)
-	row_sky.add_child(sky_flow)
 	for sk_it in [
-		{"k": "auto", "t": "自动(系统时间)"},
-		{"k": "day", "t": "白昼"},
-		{"k": "dusk", "t": "黄昏"},
-		{"k": "night", "t": "夜景"},
+		{"k": "auto", "t": "自动(系统时间)", "w": 106},
+		{"k": "day", "t": "白昼", "w": 52},
+		{"k": "dusk", "t": "黄昏", "w": 52},
+		{"k": "night", "t": "夜景", "w": 52},
 	]:
 		var sk_k: String = String(sk_it["k"])
 		var b_sk: Button = Button.new()
 		b_sk.text = String(sk_it["t"])
-		b_sk.custom_minimum_size = Vector2(104 if sk_k == "auto" else 52, 32)
+		b_sk.custom_minimum_size = Vector2(int(sk_it["w"]), 30)
 		ThemeFactory.style_role_button(b_sk, "navy" if cur_sky == sk_k else "secondary", 7)
 		b_sk.pressed.connect(func() -> void:
 			if audio != null:
 				audio.set_sky_mode(sk_k)
 			on_sync_hud.call()
 		)
-		sky_flow.add_child(b_sk)
+		sky_ctrl.add_child(b_sk)
 
-	# 本地版本信息与存档/日志目录快捷入口（方便玩家备份存档与反馈排障）
-	var row_diag: HBoxContainer = HBoxContainer.new()
-	row_diag.add_theme_constant_override("separation", 8)
-	dv.add_child(row_diag)
-	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "2.6.1"))
-	var l_diag: Label = UiWidgets.make_label("版本 v%s · %s · OpenGL 3.3（存档与配置文件存于本地用户目录）" % [ver_s, PlatformBridge.get_platform_summary()], 12, ThemeFactory.COL_MUTED)
-	l_diag.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	l_diag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	row_diag.add_child(l_diag)
-	var b_dir: Button = Button.new()
-	b_dir.text = "打开存档与日志目录"
-	b_dir.custom_minimum_size = Vector2(148, 30)
-	ThemeFactory.style_ghost_button(b_dir, ThemeFactory.COL_PRIMARY)
-	b_dir.pressed.connect(func() -> void:
-		if DisplayServer.get_name() != "headless":
-			OS.shell_open(ProjectSettings.globalize_path("user://"))
-	)
-	row_diag.add_child(b_dir)
-
-	var aud_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GOLD, ThemeFactory.COL_SURFACE)
-	box.add_child(aud_card)
-	var av: VBoxContainer = VBoxContainer.new()
-	av.add_theme_constant_override("separation", 10)
-	aud_card.add_child(av)
-	av.add_child(UiWidgets.make_label("音频开关与独立音量控制", 15, ThemeFactory.COL_TEXT, true))
-
-	# BGM 开关与音量滑块
+	# 2. 音频与音量
+	var av: VBoxContainer = _make_setting_card(box, "音频与音量", "四时代自适应背景乐与界面交互音效")
 	var r_bgm: HBoxContainer = HBoxContainer.new()
 	r_bgm.add_theme_constant_override("separation", 10)
 	av.add_child(r_bgm)
-	var bm_lbl: Label = UiWidgets.make_label("背景音乐（BGM）", 13, ThemeFactory.COL_TEXT_SUB, true)
-	bm_lbl.custom_minimum_size = Vector2(126, 0)
+	var bm_lbl: Label = UiWidgets.make_label("背景音乐（BGM）", 13, ThemeFactory.COL_TEXT, true)
+	bm_lbl.custom_minimum_size = Vector2(132, 0)
 	r_bgm.add_child(bm_lbl)
 	var b_bm: Button = Button.new()
 	var bm_off: bool = audio != null and audio.bgm_muted
 	b_bm.text = "音乐关" if bm_off else "音乐开"
-	b_bm.custom_minimum_size = Vector2(88, 32)
-	ThemeFactory.style_role_button(b_bm, "danger" if bm_off else "navy")
+	b_bm.custom_minimum_size = Vector2(82, 30)
+	ThemeFactory.style_role_button(b_bm, "danger" if bm_off else "navy", 7)
 	b_bm.pressed.connect(func() -> void:
 		if audio != null:
 			audio.toggle_bgm()
@@ -928,9 +844,10 @@ static func render_settings(
 	s_bgm.value = round((audio.bgm_volume if audio != null else 0.8) * 100.0)
 	s_bgm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s_bgm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	s_bgm.modulate.a = 0.42 if bm_off else 1.0
 	r_bgm.add_child(s_bgm)
-	var v_bgm: Label = UiWidgets.make_label("%d%%" % int(s_bgm.value), 12, ThemeFactory.COL_TEXT, true)
-	v_bgm.custom_minimum_size = Vector2(44, 0)
+	var v_bgm: Label = UiWidgets.make_label("%d%%" % int(s_bgm.value), 12, ThemeFactory.COL_MUTED if bm_off else ThemeFactory.COL_TEXT, true)
+	v_bgm.custom_minimum_size = Vector2(42, 0)
 	v_bgm.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	r_bgm.add_child(v_bgm)
 	s_bgm.value_changed.connect(func(val: float) -> void:
@@ -944,18 +861,18 @@ static func render_settings(
 			audio.save_settings()
 	)
 
-	# SFX 开关与音量滑块
+	_add_setting_divider(av)
 	var r_sfx: HBoxContainer = HBoxContainer.new()
 	r_sfx.add_theme_constant_override("separation", 10)
 	av.add_child(r_sfx)
-	var sx_lbl: Label = UiWidgets.make_label("交互音效（SFX）", 13, ThemeFactory.COL_TEXT_SUB, true)
-	sx_lbl.custom_minimum_size = Vector2(126, 0)
+	var sx_lbl: Label = UiWidgets.make_label("交互音效（SFX）", 13, ThemeFactory.COL_TEXT, true)
+	sx_lbl.custom_minimum_size = Vector2(132, 0)
 	r_sfx.add_child(sx_lbl)
 	var b_sx: Button = Button.new()
 	var sx_off: bool = audio != null and audio.sfx_muted
 	b_sx.text = "音效关" if sx_off else "音效开"
-	b_sx.custom_minimum_size = Vector2(88, 32)
-	ThemeFactory.style_role_button(b_sx, "danger" if sx_off else "navy")
+	b_sx.custom_minimum_size = Vector2(82, 30)
+	ThemeFactory.style_role_button(b_sx, "danger" if sx_off else "navy", 7)
 	b_sx.pressed.connect(func() -> void:
 		if audio != null:
 			audio.toggle_sfx()
@@ -969,9 +886,10 @@ static func render_settings(
 	s_sfx.value = round((audio.sfx_volume if audio != null else 0.85) * 100.0)
 	s_sfx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s_sfx.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	s_sfx.modulate.a = 0.42 if sx_off else 1.0
 	r_sfx.add_child(s_sfx)
-	var v_sfx: Label = UiWidgets.make_label("%d%%" % int(s_sfx.value), 12, ThemeFactory.COL_TEXT, true)
-	v_sfx.custom_minimum_size = Vector2(44, 0)
+	var v_sfx: Label = UiWidgets.make_label("%d%%" % int(s_sfx.value), 12, ThemeFactory.COL_MUTED if sx_off else ThemeFactory.COL_TEXT, true)
+	v_sfx.custom_minimum_size = Vector2(42, 0)
 	v_sfx.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	r_sfx.add_child(v_sfx)
 	s_sfx.value_changed.connect(func(val: float) -> void:
@@ -986,57 +904,112 @@ static func render_settings(
 			audio.save_settings()
 	)
 
-	# 键盘快捷键指南（提升桌面商业化操控效率）
-	var hk_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_SOFT)
-	box.add_child(hk_card)
-	var hkv: VBoxContainer = VBoxContainer.new()
-	hkv.add_theme_constant_override("separation", 4)
-	hk_card.add_child(hkv)
-	hkv.add_child(UiWidgets.make_label("键盘快捷键指南", 13, ThemeFactory.COL_PRIMARY_HOVER, true))
-	var hk_lbl: Label = UiWidgets.make_label("1–5 切地图/办公室/卖场/研发/工厂  ·  Tab 双视图  ·  Space / Shift+Space 推进 1/3 月  ·  N 商报  ·  R 月报  ·  T 人才  ·  B 股市  ·  D 商战  ·  H 纯享观景  ·  F5 快存  ·  Esc 关闭", 11, ThemeFactory.COL_TEXT_SUB)
-	hk_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hkv.add_child(hk_lbl)
+	# 3. 存档与提醒
+	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "2.6.1"))
+	var save_v: VBoxContainer = _make_setting_card(box, "存档与提醒", "v%s · %s · OpenGL 3.3" % [ver_s, PlatformBridge.get_platform_summary()])
 
-	# 快捷系统操作
+	var sv_ctrl: HBoxContainer = _add_setting_row(save_v, "手动存档与本地目录", "支持 3 槽位手动存读档（游戏内按 F5 快存）及双备份自动防丢档", false)
+	if in_game and on_open_saves.is_valid():
+		var b_sv: Button = UiWidgets.make_icon_button("存档 / 读档（F5）", "save")
+		b_sv.custom_minimum_size = Vector2(162, 30)
+		ThemeFactory.style_role_button(b_sv, "gold", 7)
+		b_sv.pressed.connect(on_open_saves)
+		sv_ctrl.add_child(b_sv)
+	var b_dir: Button = Button.new()
+	b_dir.text = "打开存档与日志目录"
+	b_dir.custom_minimum_size = Vector2(148, 30)
+	ThemeFactory.style_ghost_button(b_dir, ThemeFactory.COL_PRIMARY, 7)
+	b_dir.pressed.connect(func() -> void:
+		if DisplayServer.get_name() != "headless":
+			OS.shell_open(ProjectSettings.globalize_path("user://"))
+	)
+	sv_ctrl.add_child(b_dir)
+
+	var as_ctrl: HBoxContainer = _add_setting_row(save_v, "自动存盘频率", "滚动保留最新与上一轮双备份，关闭窗口或返回标题前自动存盘", true)
+	var cur_iv: int = (audio.auto_save_interval_months if audio.auto_save_enabled else 0) if audio != null else 1
+	for as_it in [
+		{"iv": 1, "t": "每月(推荐)", "w": 92},
+		{"iv": 3, "t": "每季", "w": 52},
+		{"iv": 12, "t": "每年", "w": 52},
+		{"iv": 0, "t": "关闭", "w": 52},
+	]:
+		var iv_val: int = int(as_it["iv"])
+		var b_as_i: Button = Button.new()
+		b_as_i.text = String(as_it["t"])
+		b_as_i.custom_minimum_size = Vector2(int(as_it["w"]), 30)
+		ThemeFactory.style_role_button(b_as_i, "navy" if cur_iv == iv_val else "secondary", 7)
+		b_as_i.pressed.connect(func() -> void:
+			if audio != null:
+				audio.set_auto_save_interval(iv_val)
+			on_sync_hud.call()
+		)
+		as_ctrl.add_child(b_as_i)
+
+	var pop_ctrl: HBoxContainer = _add_setting_row(save_v, "月度商报与消息弹框", "控制每月《中关村商报》、法务/人才警报与新品发布的自动弹出", true)
+	var cur_pm: String = audio.popup_notice_mode if audio != null else "all"
+	for pm_it in [
+		{"k": "all", "t": "每月商报+重要快报(推荐)", "w": 172},
+		{"k": "launch_only", "t": "仅自研发布", "w": 92},
+	]:
+		var pm_k: String = String(pm_it["k"])
+		var b_pm: Button = Button.new()
+		b_pm.text = String(pm_it["t"])
+		b_pm.custom_minimum_size = Vector2(int(pm_it["w"]), 30)
+		ThemeFactory.style_role_button(b_pm, "navy" if cur_pm == pm_k else "secondary", 7)
+		b_pm.pressed.connect(func() -> void:
+			if audio != null:
+				audio.set_popup_notice_mode(pm_k)
+			on_sync_hud.call()
+		)
+		pop_ctrl.add_child(b_pm)
+
+	# 4. 快捷键与系统操作（底部紧凑一卡收束）
 	var act_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
 	box.add_child(act_card)
+	var act_v: VBoxContainer = VBoxContainer.new()
+	act_v.add_theme_constant_override("separation", 8)
+	act_card.add_child(act_v)
+	var hk_lbl: Label = UiWidgets.make_label("键盘快捷键指南：1–5 视图 · Tab 切地图/总部 · Space / Shift+Space 推进 1/3 月 · N 商报 · R 月报 · T 人才 · B 股市 · D 商战 · H 观景 · F5 快存 · Esc 关闭", 11, ThemeFactory.COL_MUTED)
+	hk_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	act_v.add_child(hk_lbl)
+	_add_setting_divider(act_v)
 	var act_h: HBoxContainer = HBoxContainer.new()
-	act_h.add_theme_constant_override("separation", 10)
-	act_card.add_child(act_h)
+	act_h.add_theme_constant_override("separation", 8)
+	act_v.add_child(act_h)
 	var b_intro2: Button = Button.new()
 	b_intro2.text = "重播开场历史画卷"
-	b_intro2.custom_minimum_size = Vector2(142, 38)
-	ThemeFactory.style_ghost_button(b_intro2, ThemeFactory.COL_GOLD_DARK)
+	b_intro2.custom_minimum_size = Vector2(134, 34)
+	ThemeFactory.style_ghost_button(b_intro2, ThemeFactory.COL_GOLD_DARK, 7)
 	b_intro2.pressed.connect(on_replay_intro)
 	act_h.add_child(b_intro2)
 	if on_open_hof.is_valid():
 		var b_hof2: Button = Button.new()
 		b_hof2.text = "创业名人堂"
-		b_hof2.custom_minimum_size = Vector2(106, 38)
-		ThemeFactory.style_ghost_button(b_hof2, ThemeFactory.COL_GOLD_DARK)
+		b_hof2.custom_minimum_size = Vector2(96, 34)
+		ThemeFactory.style_ghost_button(b_hof2, ThemeFactory.COL_GOLD_DARK, 7)
 		b_hof2.pressed.connect(on_open_hof)
 		act_h.add_child(b_hof2)
 	if on_open_credits.is_valid():
 		var b_cred2: Button = Button.new()
 		b_cred2.text = "关于致谢"
-		b_cred2.custom_minimum_size = Vector2(92, 38)
-		ThemeFactory.style_ghost_button(b_cred2, ThemeFactory.COL_PRIMARY)
+		b_cred2.custom_minimum_size = Vector2(84, 34)
+		ThemeFactory.style_ghost_button(b_cred2, ThemeFactory.COL_PRIMARY, 7)
 		b_cred2.pressed.connect(on_open_credits)
 		act_h.add_child(b_cred2)
-	if in_game:
-		var b_title: Button = Button.new()
-		b_title.text = "返回标题界面"
-		b_title.custom_minimum_size = Vector2(124, 38)
-		ThemeFactory.style_ghost_button(b_title, ThemeFactory.COL_PRIMARY)
-		b_title.pressed.connect(on_return_title)
-		act_h.add_child(b_title)
 	var sp_q: Control = Control.new()
 	sp_q.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	act_h.add_child(sp_q)
+	if in_game:
+		var b_title: Button = Button.new()
+		b_title.text = "返回标题界面"
+		b_title.custom_minimum_size = Vector2(114, 34)
+		ThemeFactory.style_ghost_button(b_title, ThemeFactory.COL_PRIMARY, 7)
+		b_title.pressed.connect(on_return_title)
+		act_h.add_child(b_title)
 	var b_quit: Button = Button.new()
 	b_quit.text = "退出游戏到桌面"
-	b_quit.custom_minimum_size = Vector2(138, 38)
-	ThemeFactory.style_accent_button(b_quit, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_RED)
+	b_quit.custom_minimum_size = Vector2(126, 34)
+	ThemeFactory.style_accent_button(b_quit, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_RED, Color.WHITE, 7)
 	b_quit.pressed.connect(on_quit_app)
 	act_h.add_child(b_quit)
 
