@@ -42,7 +42,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1
 python tools/validate_data.py
 ```
 
-一键运行全部 8 套自动化测试（自动探测 Godot 4.3，内置挂钟超时防挂死、完成哨兵 `[SUITE_COMPLETE]`、全量 `ERROR:`/`SHADER ERROR`/脚本报错、ObjectDB 泄漏与 `perf-baseline.json` 断言基线强校验，6 套计数测试共 1,587 项断言，另有 UI 冒烟与 9 份着色器编译 2 套独立检查，不计入断言数）：
+一键运行全部 8 套自动化测试（自动探测 Godot 4.3，内置挂钟超时防挂死、完成哨兵 `[SUITE_COMPLETE]`、全量 `ERROR:`/`SHADER ERROR`/脚本报错、ObjectDB 泄漏与 `perf-baseline.json` 断言基线强校验，6 套计数测试共 1,590 项断言，另有 UI 冒烟与 9 份着色器编译 2 套独立检查，不计入断言数）：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\run_all_tests.ps1
@@ -92,4 +92,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\run_render_probe.
 
 ```powershell
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/rival_site_balance_probe.gd
+```
+
+终局评级分布探针（三档 bot × 43 年：basic 只做主业 / partial 加升设施 / full 再加并购，
+输出总分、6 个分项与评级分布；**改 `ProgressionSim.GRADE_*` 阈值前必须先跑这个重取分布**）：
+
+```powershell
+.\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/grade_distribution_probe.gd
 ```

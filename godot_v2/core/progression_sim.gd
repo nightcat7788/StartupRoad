@@ -371,10 +371,24 @@ static func milestone_score(done_count: int) -> int:
 	return mini(26, 16 + int(round(float(n - 8) * 10.0 / 8.0)))
 
 
+# 终局评级阈值。满分 104（净资产 34 + 里程碑 26 + 自研 18 + IPO 8 + 声望 8 + 生态 10）。
+# 标定依据（tests/grade_distribution_probe.gd 实测 43 年长跑）：
+#   · 只做主业（代理+自研+IPO，不并购不升设施）的 bot 稳定 93 分 → 应落在 SS，不得 SSS
+#   · 全力 bot（并购 20+ 笔 + 三部门设施满级）可达 101–102 分 → SSS 需近乎满分
+#   · 旧阈值 SSS≥95 / SS≥82 让 93 分与 101 分同判 SSS，评级无区分度；本次按 104 上限重排。
+# 改阈值前必须先跑 grade_distribution_probe.gd 重取分布，不要凭感觉调。
+const GRADE_SSS: int = 100
+const GRADE_SS: int = 88
+const GRADE_S: int = 72
+const GRADE_A: int = 54
+const GRADE_B: int = 38
+
+
 static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictionary:
 	var nw: int = state.net_worth(data)
 	var score: int = 0
 	# 平衡多维度权重：净资产(34) + 里程碑(26) + 自研实业(18) + IPO(8) + 声望(8) + 生态并购/设施/峰会荣誉(10)
+	# 理论上限 104 分。评级阈值按该上限标定，见下方 GRADE_THRESHOLDS。
 	score += mini(34, int(round(log(maxf(10000.0, float(maxi(10000, nw)))) / log(10.0) * 4.0)))
 	score += milestone_score(state.achieved_milestones.size())
 	var total_own_hist: int = maxi(state.own_products.size(), state.total_own_products_launched)
@@ -391,23 +405,23 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 		grade = "D"
 		rank_title = "折戟商海的追梦人"
 		comment = "资金链的残酷考验让你遗憾止步，但中关村永远欢迎东山再起的创业者。"
-	elif score >= 95:
+	elif score >= GRADE_SSS:
 		grade = "SSS"
 		rank_title = "中国科技时代缔造者"
 		comment = "从 1984 年中关村一间写字楼起步，你横跨 PC、互联网、移动互联与 AI 算力四代浪潮，铸就了载入史册的科技帝国！"
-	elif score >= 82:
+	elif score >= GRADE_SS:
 		grade = "SS"
 		rank_title = "中关村传奇教父"
 		comment = "实业自研与资本运作双轮驱动，敲钟上市并打造多款现象级产品，你的名字已镌刻在中关村名人堂！"
-	elif score >= 68:
+	elif score >= GRADE_S:
 		grade = "S"
 		rank_title = "海淀科技领军巨头"
 		comment = "稳扎稳打跨越时代周期，拥有强大的研发团队与地标资产，是一方科技霸主。"
-	elif score >= 52:
+	elif score >= GRADE_A:
 		grade = "A"
 		rank_title = "中关村实力实业家"
 		comment = "经营稳健、盈利丰厚，在中关村激烈商战中站稳了脚跟。"
-	elif score >= 38:
+	elif score >= GRADE_B:
 		grade = "B"
 		rank_title = "中关村成长创业者"
 		comment = "已经建立起健康的业务与团队，再多布局自研与资本市场即可实现跨越！"

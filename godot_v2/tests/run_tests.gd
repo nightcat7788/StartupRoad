@@ -274,6 +274,17 @@ func _init() -> void:
 	_assert(bool(train_r.get("ok", false)) and opx_paid > 0 and opx_bucket == opx_paid,
 		"P2 Operating Expense Ledger: staff training cash outflow lands in operating_expense (paid=%d bucket=%d)" % [opx_paid, opx_bucket])
 
+	# 3g2b. 评级阈值契约：满分 104，SSS 必须近乎满分（实测：只做主业 93 分，全力 101-102 分）
+	# 阈值单调递增且留有缺口，否则评级会重新饱和（v2.6 旧阈值 SSS>=95 让 93 分也能 SSS）
+	_assert(ProgressionSim.GRADE_SSS > ProgressionSim.GRADE_SS and ProgressionSim.GRADE_SS > ProgressionSim.GRADE_S and ProgressionSim.GRADE_S > ProgressionSim.GRADE_A and ProgressionSim.GRADE_A > ProgressionSim.GRADE_B,
+		"P2 Grade Thresholds: SSS>SS>S>A>B strictly decreasing (%d>%d>%d>%d>%d)" % [ProgressionSim.GRADE_SSS, ProgressionSim.GRADE_SS, ProgressionSim.GRADE_S, ProgressionSim.GRADE_A, ProgressionSim.GRADE_B])
+	# 关键区分度：主业 bot 实测 93 分必须判 SS 而非 SSS —— 93 < GRADE_SSS 是 SSS 不再饱和的硬保证
+	_assert(93 < ProgressionSim.GRADE_SSS and 93 >= ProgressionSim.GRADE_SS,
+		"P2 Grade Distinction: main-business-only score 93 must land in SS, not SSS (SSS>=%d SS>=%d)" % [ProgressionSim.GRADE_SSS, ProgressionSim.GRADE_SS])
+	# 满分 104 的构成：34+26+18+8+8+10；SSS 门槛不得高于满分，否则 SSS 永不可达
+	_assert(ProgressionSim.GRADE_SSS <= 104,
+		"P2 Grade Reachability: SSS threshold must be reachable within the 104-point maximum (got %d)" % ProgressionSim.GRADE_SSS)
+
 	# 3g3. 非经营损益桶：偶发流入/流出（诉讼获赔、峰会奖金等）必须进 non_operating，不得抬高 other_operating_rev（会影响股价估值）
 	var st_nop: GameState = TurnEngine.create_new_game(data, "engineer", "非经营损益桶", 26208)
 	st_nop.reset_month_ledger()
