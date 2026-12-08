@@ -382,7 +382,9 @@ static func render(
 				meta_bot.add_child(UiWidgets.make_badge("已激活套装【%s】+%d%%" % [String(ps_it["name"]), int(ps_it["bonus_pct"])], ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
 			else:
 				meta_bot.add_child(UiWidgets.make_badge("生态【%s】配%s +%d%%" % [String(ps_it["name"]), String(ps_it["partner_label"]), int(ps_it["bonus_pct"])], ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_TEXT_SUB))
-		meta_bot.add_child(UiWidgets.make_label("投入档位：", 11, ThemeFactory.COL_TEXT_SUB, true))
+		var tier_grp: HBoxContainer = HBoxContainer.new()
+		tier_grp.add_theme_constant_override("separation", 5)
+		tier_grp.add_child(UiWidgets.make_label("投入档位：", 11, ThemeFactory.COL_TEXT_SUB, true))
 		var tier_short: Array = ["精简0.75×", "标准1.0×", "重金1.55×"]
 		for bti in range(OperationsSim.BUDGET_TIERS.size()):
 			var bt_d: Dictionary = OperationsSim.BUDGET_TIERS[bti]
@@ -399,7 +401,8 @@ static func render(
 			var bti_cap: int = bti
 			if on_select_budget.is_valid():
 				b_bt.pressed.connect(func() -> void: on_select_budget.call(bti_cap))
-			meta_bot.add_child(b_bt)
+			tier_grp.add_child(b_bt)
+		meta_bot.add_child(tier_grp)
 
 		# 3 项可调研发侧重行 + 右侧实时三轴雷达图（鼠尾草绿 / 翠绿 / 古铜琥珀统一暖调）
 		var dim_cols: Array = [ThemeFactory.COL_PRIMARY, ThemeFactory.COL_GREEN_DARK, Color("#B87333")]

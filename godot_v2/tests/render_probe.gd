@@ -318,8 +318,8 @@ func _process(_delta: float) -> bool:
 		EstateSim.develop_vacant_land(st9, dt9, 15, "lab")
 		_main.call("_switch_main_view", "city")
 		var cv9: Control = _main.get("_city_view")
-		cv9.set("cam_zoom", 0.56)
-		cv9.call("focus_on_grid", 17.5, 17.5, false)
+		cv9.call("refresh_3d_buildings")
+		cv9.call("set_camera_preset", "overview", false)
 	elif _frame == 198:
 		_save_shot("22_city_map_1998_full.png")
 		# 23. 2022 年 AI 科创未来城全景（验证 43 年城市动态演进：高架地铁 4 号线、玻璃塔楼群、流光天际线）
@@ -328,8 +328,8 @@ func _process(_delta: float) -> bool:
 		st10.month = 6
 		_main.call("_sync_all_views")
 		var cv10: Control = _main.get("_city_view")
-		cv10.set("cam_zoom", 0.56)
-		cv10.call("focus_on_grid", 17.5, 17.5, false)
+		cv10.call("refresh_3d_buildings")
+		cv10.call("set_camera_preset", "overview", false)
 	elif _frame == 199:
 		# 24 起步完成反馈卡（强制把 4 步全部置为完成，状态提前一帧布置：截图取上一帧渲染）
 		var st_done: GameState = _main.get("state")
