@@ -300,8 +300,8 @@ func _draw_3d_map_labels_overlay() -> void:
 	var cam_dist: float = float(_maquette.cam_dist)
 	var is_closeup: bool = cam_dist <= 220.0
 	var is_mid: bool = cam_dist <= 345.0
-	var street_alpha: float = clampf((290.0 - cam_dist) / 95.0, 0.0, 1.0)
-	var public_alpha: float = clampf((380.0 - cam_dist) / 110.0, 0.0, 1.0)
+	var street_alpha: float = clampf((315.0 - cam_dist) / 55.0, 0.0, 1.0)
+	var public_alpha: float = clampf((470.0 - cam_dist) / 70.0, 0.0, 1.0)
 	var bold_font: Font = ThemeFactory.get_bold_font()
 	var reg_font: Font = ThemeFactory.get_cjk_font()
 

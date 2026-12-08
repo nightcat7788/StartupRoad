@@ -1567,7 +1567,7 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 		var cp_a: float = maxf(night_glow, dusk * 0.55) * 0.68
 		_car_headlight_pool_mat.albedo_color = Color(1.0, 0.90, 0.68, cp_a)
 	if _mat_mint_glow != null:
-		_mat_mint_glow.emission_energy_multiplier = 0.72 * night_glow
+		_mat_mint_glow.emission_energy_multiplier = 0.28 + 1.35 * night_glow
 	if _mat_string_bulb != null:
 		_mat_string_bulb.emission_energy_multiplier = 1.45 * night_glow
 	if _mat_star != null:
@@ -1872,14 +1872,14 @@ void fragment() {
 				_tbs(base, Vector3(0.82, 0.07, 2.8), Vector3(rx_o + float(stripe_o) * 1.65, 0.24, rz_o + 7.2), _mat_road_mark, false)
 				_tbs(base, Vector3(0.82, 0.07, 2.8), Vector3(rx_o + float(stripe_o) * 1.65, 0.24, rz_o - 7.2), _mat_road_mark, false)
 
-	# 静态高清路标与水系标识锚点（全部精准贴合桥面/路口/水心中心线，不漂浮、不压建筑立面）
+	# 静态高清路标与水系标识锚点（中关村科技城真实地理轴线，精准贴合桥面/路口/水心中心线）
 	_static_label_anchors = [
-		{"kind": "landmark_public", "id": -10, "title": "中心音乐喷泉", "sub": "运河中轴观景岛", "world_pos": Vector3(0.0, 5.2, 0.0), "mid_pos": Vector3(0.0, 2.0, 0.0), "priority": 1},
-		{"kind": "street", "id": -11, "title": "白石桥运河", "sub": "滨水科创走廊", "world_pos": Vector3(0.0, 0.6, -42.0), "priority": 0},
-		{"kind": "street", "id": -12, "title": "中关村西大街", "sub": "创业总部主干道", "world_pos": Vector3(-96.0, 1.0, 0.0), "priority": 0},
-		{"kind": "street", "id": -13, "title": "海淀东大街", "sub": "电子城商贸大道", "world_pos": Vector3(96.0, 1.0, 0.0), "priority": 0},
-		{"kind": "street", "id": -14, "title": "学院北路桥", "sub": "高校科研带", "world_pos": Vector3(14.0, 1.4, -160.0), "priority": 0},
-		{"kind": "street", "id": -15, "title": "知春南路桥", "sub": "文创生活环道", "world_pos": Vector3(0.0, 1.4, 160.0), "priority": 0},
+		{"kind": "landmark_public", "id": -10, "title": "中关村数字水幕岛", "sub": "白石桥科创中轴", "world_pos": Vector3(0.0, 6.4, 0.0), "mid_pos": Vector3(0.0, 2.2, 0.0), "priority": 1},
+		{"kind": "street", "id": -11, "title": "白石桥运河", "sub": "创业大街滨水廊", "world_pos": Vector3(0.0, 0.6, -42.0), "priority": 0},
+		{"kind": "street", "id": -12, "title": "中关村大街", "sub": "科创总部中轴 · 天桥", "world_pos": Vector3(-96.0, 1.0, 0.0), "priority": 0},
+		{"kind": "street", "id": -13, "title": "海淀电子一条街", "sub": "电子城商贸大道 · 天桥", "world_pos": Vector3(96.0, 1.0, 0.0), "priority": 0},
+		{"kind": "street", "id": -14, "title": "学院路科研桥", "sub": "高校院所创新带", "world_pos": Vector3(14.0, 1.4, -160.0), "priority": 0},
+		{"kind": "street", "id": -15, "title": "知春路科创桥", "sub": "软件与智算南环", "world_pos": Vector3(0.0, 1.4, 160.0), "priority": 0},
 	]
 
 	# 沿河亲水步道长椅 + 下沉式地下车库/隧道斜坡入口（复刻参考图右下运河旁隧道斜坡）
@@ -1909,9 +1909,13 @@ void fragment() {
 			_tbs(base, Vector3(2.2, 0.22, 0.22), Vector3(lx, 7.45, float(rz_l)), _mat_dark_iron, false)
 			_sph(base, 0.56, Vector3(lx - 1.05, 7.4, float(rz_l)), _mat_lamp_bulb)
 			_sph(base, 0.56, Vector3(lx + 1.05, 7.4, float(rz_l)), _mat_lamp_bulb)
-			# 双面迎风红旗道旗（参考图标志性节庆街景细节，含运河步道与主干道）
-			_tbs(base, Vector3(1.38, 2.05, 0.14), Vector3(lx + 0.88, 5.3, float(rz_l)), _mat_red_flag, false, Vector3(0.0, 0.0, -0.16))
-			_tbs(base, Vector3(1.38, 2.05, 0.14), Vector3(lx - 0.88, 5.3, float(rz_l)), _mat_red_flag, false, Vector3(0.0, 0.0, 0.16))
+			# 中关村智慧路灯双面科创道旗（科研与总部主轴为科技青蓝+香槟金，告别文旅小镇满街大红旗）
+			var flag_m_a: Material = _mat_trim_blue if (lx < 0.0 or rz_l < -60) else _mat_trim_bronze
+			var flag_m_b: Material = _mat_canal_rim if (lx < 0.0 or rz_l < -60) else _mat_led_gold
+			_tbs(base, Vector3(1.18, 2.10, 0.12), Vector3(lx + 0.82, 5.25, float(rz_l)), flag_m_a, false)
+			_tbs(base, Vector3(1.18, 2.10, 0.12), Vector3(lx - 0.82, 5.25, float(rz_l)), flag_m_a, false)
+			_tbs(base, Vector3(1.22, 0.24, 0.16), Vector3(lx + 0.82, 6.22, float(rz_l)), flag_m_b, false)
+			_tbs(base, Vector3(1.22, 0.24, 0.16), Vector3(lx - 0.82, 6.22, float(rz_l)), flag_m_b, false)
 			pool_pts.append(Vector3(lx, 0.28, float(rz_l)))
 			# 路灯中点错落种植茂密行道树（避开东西横街路口）
 			var tree_z: float = float(rz_l) + 16.0
@@ -1944,7 +1948,10 @@ void fragment() {
 			hmp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			base.add_child(hmp)
 
-	# 运河两岸红灯笼串灯夜市走廊 + 夜景建筑实光洗墙
+	# 中关村大街 & 海淀电子街 2 座钢架玻璃过街天桥（标志性海龙/鼎好/中关村桥立体人行连廊）
+	_build_zgc_skybridges(base)
+
+	# 运河两岸创业大街玻璃创客展廊 + 夜景建筑实光洗墙
 	_build_river_night_market(base, pool_pts)
 	_build_night_uplights(base)
 
@@ -1991,42 +1998,57 @@ func _make_parabolic_waterfall_mesh(width: float, drop_h: float, throw_z: float,
 	return st.commit()
 
 
+func _build_zgc_skybridges(parent: Node3D) -> void:
+	# 中关村标志性双座现代钢架玻璃过街天桥：净空 6.9u（远高于大巴 2.9u），错落分布于西大街中段与东电子街南段（俯瞰双桥皆清晰无遮挡）
+	for sb in [{"x": -96.0, "z": -40.0, "accent": _mat_canal_rim}, {"x": 96.0, "z": 40.0, "accent": _mat_led_gold}]:
+		var sx: float = float(sb["x"])
+		var sz: float = float(sb["z"])
+		var acc_m: Material = sb["accent"] as Material
+		var span_w: float = 16.4
+		var deck_y: float = 6.9
+		# 主桥钢箱梁底板 + 银灰钢结构桁架护墙 + 通透蓝玻护栏 + 弧顶轻钢雨棚
+		_tbs(parent, Vector3(span_w, 0.65, 4.4), Vector3(sx, deck_y, sz), _mat_dark_iron, true)
+		_tbs(parent, Vector3(span_w + 0.4, 0.22, 4.65), Vector3(sx, deck_y + 0.36, sz), acc_m, false)
+		for sz_side in [-1.0, 1.0]:
+			var rail_z: float = sz + sz_side * 2.05
+			_tbs(parent, Vector3(span_w - 0.6, 1.95, 0.22), Vector3(sx, deck_y + 1.32, rail_z), _mat_skylight_glass, false)
+			_tbs(parent, Vector3(span_w, 0.26, 0.34), Vector3(sx, deck_y + 2.38, rail_z), _mat_metal_bright, false)
+			for rib_i in range(-3, 4):
+				_tbs(parent, Vector3(0.24, 3.35, 0.28), Vector3(sx + float(rib_i) * 2.4, deck_y + 2.02, rail_z), _mat_metal_bright, false)
+		# 顶部流线遮雨檐 + 中央科技光带
+		_tbs(parent, Vector3(span_w + 0.6, 0.32, 4.9), Vector3(sx, deck_y + 3.75, sz), _mat_dark_iron, true)
+		_tbs(parent, Vector3(span_w - 0.8, 0.18, 0.42), Vector3(sx, deck_y + 3.96, sz), acc_m, false)
+		# 双侧落地支撑墩与紧凑折返步梯塔（贴合人行道外缘，绝不侵入主干道车行线）
+		for side_x in [-1.0, 1.0]:
+			var px: float = sx + side_x * 7.55
+			_tbs(parent, Vector3(1.15, deck_y, 3.6), Vector3(px, deck_y * 0.5, sz), _mat_trim_light, true)
+			_tbs(parent, Vector3(1.45, deck_y + 1.2, 1.45), Vector3(px, (deck_y + 1.2) * 0.5, sz + 3.4), _mat_skylight_glass, true)
+			_tbs(parent, Vector3(1.65, 0.32, 4.8), Vector3(px, deck_y + 0.3, sz + 1.8), _mat_metal_bright, false)
+			_tbs(parent, Vector3(1.55, 0.28, 7.2), Vector3(px, deck_y * 0.52, sz + 6.4), _mat_trim_light, true, Vector3(0.68, 0.0, 0.0))
+
+
 func _build_river_night_market(parent: Node3D, pool_pts: Array[Vector3]) -> void:
-	# 参考千人小镇 city-waterfront.js：运河东西岸错落条纹棚夜市 + 悬链暖光串灯 + 双挂红金灯笼
-	var awning_mats: Array[StandardMaterial3D] = [
-		_make_simple_mat(Color("#A86B54"), 0.78, 0.0),
-		_make_simple_mat(Color("#B6945E"), 0.78, 0.0),
-		_make_simple_mat(Color("#7C948A"), 0.78, 0.0),
-		_make_simple_mat(Color("#96746A"), 0.78, 0.0),
-	]
-	var lantern_mat: StandardMaterial3D = _make_simple_mat(Color("#D8483C"), 0.35, 0.0)
-	lantern_mat.emission_enabled = true
-	lantern_mat.emission = Color("#FF9A4E")
-	lantern_mat.emission_energy_multiplier = 1.65
+	# 中关村创业大街滨水创客展廊：现代深铁玻璃硬件体验舱 + 极客咖啡亭 + 科技蓝/琥珀金顶檐光带（取代古镇红灯笼夜市）
 	var stall_zs: Array[float] = [-116.0, -40.0, 40.0, 116.0]
 	for si in range(stall_zs.size()):
 		var sz: float = stall_zs[si]
 		for side in [-1.0, 1.0]:
 			var sx: float = side * (CANAL_HALF_W + 4.4)
-			var am: StandardMaterial3D = awning_mats[(si + (0 if side < 0.0 else 1)) % awning_mats.size()]
-			# 摊位木柜台 + 暖光操作台 + 四角细铁柱 + 条纹顶棚
-			_tbs(parent, Vector3(3.4, 1.35, 5.6), Vector3(sx, 1.12, sz), _mat_trim_light, true)
-			_tbs(parent, Vector3(3.6, 0.55, 5.2), Vector3(sx - side * 0.15, 1.95, sz), _mat_lobby_glow, false)
-			_tbs(parent, Vector3(4.2, 0.34, 6.2), Vector3(sx, 3.65, sz), am, true)
-			_tbs(parent, Vector3(4.26, 0.24, 1.9), Vector3(sx, 3.68, sz), _mat_sign_panel, false)
-			for cx_s in [-1.7, 1.7]:
-				for cz_s in [-2.6, 2.6]:
-					_tbs(parent, Vector3(0.18, 3.2, 0.18), Vector3(sx + cx_s, 2.05, sz + cz_s), _mat_dark_iron, false)
-			# 双挂红金灯笼（檐下临河两侧）
-			for lz in [-2.1, 2.1]:
-				var lx_l: float = sx - side * 1.95
-				_sph(parent, 0.42, Vector3(lx_l, 2.95, sz + lz), lantern_mat)
-				_tbs(parent, Vector3(0.32, 0.14, 0.32), Vector3(lx_l, 3.36, sz + lz), _mat_hq_gold, false)
-			# 悬链式下垂暖金串灯（5 颗灯泡弧线排布）
-			for bi in range(-2, 3):
-				var frac_z: float = float(bi) / 2.0
-				var sag_y: float = 3.45 - 0.38 * (1.0 - frac_z * frac_z)
-				_sph(parent, 0.22, Vector3(sx - side * 1.9, sag_y, sz + frac_z * 2.4), _mat_string_bulb)
+			var is_tech_blue: bool = (side < 0.0) or (si % 2 == 0)
+			var accent_m: Material = _mat_canal_rim if is_tech_blue else _mat_led_gold
+			# 简洁石材基台 + 深铁玻璃创客展示亭 + 悬挑铝塑平顶 + 发光科技顶眉
+			_tbs(parent, Vector3(3.8, 0.42, 6.2), Vector3(sx, 0.60, sz), _mat_trim_light, false)
+			_tbs(parent, Vector3(3.1, 2.75, 5.2), Vector3(sx, 2.18, sz), _mat_skylight_glass, true)
+			_tbs(parent, Vector3(3.25, 1.55, 4.4), Vector3(sx - side * 0.08, 2.08, sz), _mat_lobby_glow, false)
+			_tbs(parent, Vector3(4.2, 0.34, 6.4), Vector3(sx, 3.72, sz), _mat_dark_iron, true)
+			_tbs(parent, Vector3(4.32, 0.20, 6.52), Vector3(sx, 3.92, sz), accent_m, false)
+			for cx_s in [-1.65, 1.65]:
+				for cz_s in [-2.65, 2.65]:
+					_tbs(parent, Vector3(0.20, 3.25, 0.20), Vector3(sx + cx_s, 2.12, sz + cz_s), _mat_metal_bright, false)
+			# 亭侧智慧电子导视灯箱柱（中关村创业大街标志性信息屏）
+			var info_z: float = sz + 4.1
+			_tbs(parent, Vector3(0.55, 2.85, 1.35), Vector3(sx - side * 0.4, 1.85, info_z), _mat_dark_iron, true)
+			_tbs(parent, Vector3(0.62, 1.65, 1.05), Vector3(sx - side * 0.4, 2.15, info_z), accent_m, false)
 			pool_pts.append(Vector3(sx, 0.32, sz))
 
 
@@ -2111,6 +2133,18 @@ func _build_central_fountain(parent: Node3D) -> void:
 		j.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		f_root.add_child(j)
 		_fountain_jets.append(j)
+
+	# 科技城数字水幕双交叉银灰弧形拱环（环抱中央喷泉，强化中关村科技地标感）
+	var arch_r: float = 10.2
+	for arch_idx in range(2):
+		var yaw_a: float = float(arch_idx) * (PI * 0.5) + PI * 0.25
+		for seg_a in range(11):
+			var t0: float = float(seg_a) / 10.0
+			var phi: float = lerpf(-0.92, 0.92, t0)
+			var r_h: float = sin(phi) * arch_r
+			var r_y: float = 1.2 + cos(phi) * arch_r
+			var p_arch: Vector3 = Vector3(cos(yaw_a) * r_h, r_y, sin(yaw_a) * r_h)
+			_tbs(f_root, Vector3(0.44, 0.44, 2.15), p_arch, _mat_metal_bright if seg_a % 2 == 0 else _mat_canal_rim, false, Vector3(phi, yaw_a + PI * 0.5, 0.0))
 
 	_fountain_light = OmniLight3D.new()
 	_fountain_light.position = Vector3(0.0, 6.5, 0.0)
@@ -2260,6 +2294,7 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 		}
 
 	_build_city_ad_displays(_ad_summary)
+	_build_zgc_metro_hubs()
 	_batch_end()
 	_apply_atmosphere_era()
 	_update_ring_transform(_highlight_ring, _selected_id, 0.35)
@@ -2328,12 +2363,13 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 			_tbs(root_n, Vector3(1.02, 3.65, 0.68), Vector3(screen_dir_x * (mall_w * 0.5 + 0.28), mall_base + 1.85, float(mz)), _mat_trim_bronze, true)
 		_add_shopfront_podium(root_n, mall_w, mall_d, mall_base, lid + 5, -screen_dir_x)
 		_add_entrance_canopy(root_n, mall_w, mall_d, mall_base, 1.0, _mat_trim_bronze, _mat_led_gold)
-		# 入口前双座文创市集小亭
+		# 入口前双座数码装机与硬件体验玻璃舱（取代文旅市集红顶亭）
 		for kz in [-14.0, 14.0]:
 			var kx: float = screen_dir_x * (mall_w * 0.5 + 4.2)
-			_tbs(root_n, Vector3(3.0, 2.1, 4.4), Vector3(kx, mall_base + 0.85, kz), _mat_trim_light, true)
-			_tbs(root_n, Vector3(3.15, 0.90, 3.6), Vector3(kx + screen_dir_x * 0.10, mall_base + 1.15, kz), _mat_lobby_glow, false)
-			_tbs(root_n, Vector3(3.7, 0.42, 5.0), Vector3(kx, mall_base + 2.18, kz), _mat_mall_roof, true)
+			_tbs(root_n, Vector3(3.0, 2.35, 4.6), Vector3(kx, mall_base + 1.15, kz), _mat_skylight_glass, true)
+			_tbs(root_n, Vector3(3.12, 1.15, 3.7), Vector3(kx + screen_dir_x * 0.10, mall_base + 1.25, kz), _mat_lobby_glow, false)
+			_tbs(root_n, Vector3(3.6, 0.34, 5.2), Vector3(kx, mall_base + 2.48, kz), _mat_dark_iron, true)
+			_tbs(root_n, Vector3(3.72, 0.18, 5.32), Vector3(kx, mall_base + 2.68, kz), _mat_canal_rim, false)
 		# 清晰防冲白深框宝蓝天际线 LED 大屏（深铁框 + 细金眉线）
 		_tbs(root_n, Vector3(0.95, 9.0, 25.4), Vector3(screen_x - screen_dir_x * 0.14, mall_base + 8.6, 0.0), _mat_dark_iron, true)
 		var scr_q: QuadMesh = QuadMesh.new()
@@ -2500,8 +2536,13 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 			_tbs(root_n, Vector3(t1_w + 0.4, 0.32, 0.48), Vector3(t1_ctr.x, roof1_y + 3.8, t1_ctr.z - 11.1), crown_glow, false)
 			_tbs(root_n, Vector3(0.48, 0.32, t1_d + 0.4), Vector3(t1_ctr.x + 9.6, roof1_y + 3.8, t1_ctr.z), crown_glow, false)
 			_tbs(root_n, Vector3(0.48, 0.32, t1_d + 0.4), Vector3(t1_ctr.x - 9.6, roof1_y + 3.8, t1_ctr.z), crown_glow, false)
-			top_h = roof1_y + 5.2
-			_add_roof_sign(root_n, sign_name, Vector3(t1_ctr.x, roof1_y + 6.4, t1_ctr.z), is_owned, not rival_name.is_empty())
+			# 燕园科研院所特色屋顶：天文/通信雷达球穹 + 抛物面卫星天线碟 + 光伏矩阵
+			_cyl(root_n, 2.2, 1.6, Vector3(t1_ctr.x + 4.2, roof1_y + 1.2, t1_ctr.z - 5.2), _mat_trim_light, true)
+			_sph(root_n, 2.6, Vector3(t1_ctr.x + 4.2, roof1_y + 3.2, t1_ctr.z - 5.2), _mat_sign_panel)
+			_cyl(root_n, 0.32, 3.4, Vector3(t1_ctr.x - 4.8, roof1_y + 2.1, t1_ctr.z + 5.0), _mat_metal_bright, false)
+			_cyl(root_n, 2.1, 0.32, Vector3(t1_ctr.x - 4.8, roof1_y + 4.0, t1_ctr.z + 5.0), _mat_metal_bright, false, Vector3(0.55, 0.4, 0.0))
+			top_h = roof1_y + 5.8
+			_add_roof_sign(root_n, sign_name, Vector3(t1_ctr.x, roof1_y + 6.8, t1_ctr.z), is_owned, not rival_name.is_empty())
 		else:
 			# 学院路创新中心：错落双子深蓝玻璃双塔 + 空中连廊 + 金属天穹塔尖（无重复绿色医院翼楼）
 			var sh1_h: float = clampf(h_main * 0.90, 52.0, 78.0)
@@ -2523,6 +2564,10 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 			_add_vertical_fins(root_n, 15.5, sh2_h, 18.0, sh2_ctr, 8, 9, 0.22, 0.34, _mat_trim_blue)
 			_add_tower_lattice_wrap(root_n, 15.5, sh2_h, 18.0, sh2_ctr, _blue_lattice_mat, 0.38)
 			_add_parapet_roof(root_n, 15.5, 18.0, 0.72 + pod_h + sh2_h, Vector2(sh2_ctr.x, sh2_ctr.z), _mat_trim_blue, _mat_roof_slate, "garden")
+			# 副塔屋顶深蓝光伏算力阵 + 通信碟形天线
+			var sh2_roof: float = 0.72 + pod_h + sh2_h
+			for pv_i in range(-1, 2):
+				_tbs(root_n, Vector3(3.2, 0.24, 9.6), Vector3(sh2_ctr.x + float(pv_i) * 4.0, sh2_roof + 1.0, sh2_ctr.z), _mat_solar, false, Vector3(0.0, 0.0, 0.26))
 
 			var br2_y: float = 0.72 + pod_h + sh2_h * 0.68
 			_tbs(root_n, Vector3(9.5, 3.2, 5.2), Vector3(1.5, br2_y, 1.5), _mat_skylight_glass, true)
@@ -2794,6 +2839,43 @@ func _build_city_ad_displays(ad_info: Dictionary) -> void:
 		# 3 档公司全城飞艇霸屏且同时有单品广宣时，跨河金拱额外挂出产品热推副横幅
 		if int(ad_info.get("company_ad_tier", 0)) >= 3 and int(ad_info.get("active_count", 0)) > 0 and not _batch_ghost:
 			_register_ad_banner_anchor(Vector3(0.0, 17.5, arch_z), "arch")
+	_batch_ghost = prev_ghost
+
+
+func _build_zgc_metro_hubs() -> void:
+	# 北京海淀「中关村站 / 知春路站」现代玻璃拱棚交通枢纽（2009年地铁4号线开通起升级发光玻璃地铁站，此前为海淀公交快速站台）
+	var metro_open: bool = _era_year() >= 2009
+	var prev_ghost: bool = _batch_ghost
+	_batch_ghost = (_active_filter != "all")
+	var hubs: Array = [
+		{"pos": Vector3(-29.8, 0.22, -100.0), "name": "中关村地铁站", "sub": "4号线 · 科创枢纽"},
+		{"pos": Vector3(29.8, 0.22, 54.0), "name": "知春路地铁站", "sub": "10号线 · 电子城口"},
+	]
+	for hi in range(hubs.size()):
+		var h_d: Dictionary = hubs[hi]
+		var p: Vector3 = h_d["pos"]
+		# 紧凑玻璃钢构候车/地铁进站罩棚（宽 4.2u，长 10.6u，严格贴合运河步道外缘不压车道与建筑）
+		_tbs(_buildings_root, Vector3(4.4, 0.35, 10.8), p + Vector3(0.0, 0.18, 0.0), _mat_trim_light, false)
+		_tbs(_buildings_root, Vector3(3.6, 2.9, 9.2), p + Vector3(0.0, 1.80, 0.0), _mat_skylight_glass, true)
+		_tbs(_buildings_root, Vector3(4.3, 0.34, 10.2), p + Vector3(0.0, 3.38, 0.0), _mat_metal_bright, true)
+		var bar_m: Material = _mat_mint_glow if metro_open else _mat_trim_blue
+		_tbs(_buildings_root, Vector3(4.46, 0.24, 10.35), p + Vector3(0.0, 3.60, 0.0), bar_m, false)
+		# 标志性北京地铁高标立柱灯箱（高 8.6u 越过行道树冠，昼夜清晰可见青绿地铁标牌）
+		var sign_z: float = p.z + (6.4 if hi == 0 else -6.4)
+		_tbs(_buildings_root, Vector3(0.38, 8.4, 0.38), Vector3(p.x, 4.4, sign_z), _mat_dark_iron, false)
+		_tbs(_buildings_root, Vector3(2.05, 1.55, 0.52), Vector3(p.x, 8.55, sign_z), _mat_dark_iron, true)
+		_tbs(_buildings_root, Vector3(1.85, 1.28, 0.62), Vector3(p.x, 8.55, sign_z), bar_m, false)
+		_tbs(_buildings_root, Vector3(2.15, 0.20, 0.60), Vector3(p.x, 9.42, sign_z), bar_m, false)
+		if metro_open and hi == 0 and not _batch_ghost:
+			_map_label_anchors.append({
+				"kind": "landmark_public",
+				"id": -16,
+				"title": String(h_d["name"]),
+				"sub": String(h_d["sub"]),
+				"world_pos": Vector3(p.x, 10.6, sign_z),
+				"mid_pos": Vector3(p.x, 6.2, sign_z),
+				"priority": 1,
+			})
 	_batch_ghost = prev_ghost
 
 
@@ -3108,41 +3190,70 @@ func _build_vacant_reserve_lot(center: Vector3, lot_name: String, lot_i: int, di
 
 
 func _build_civic_plaza_lot(center: Vector3) -> void:
-	# 复刻参考图右侧「地标纪念碑广场 + 夜市暖光串灯摊位 + 旋转彩色发光摩天轮」
+	# 中关村广场核心设计：标志性「生命」双螺旋 DNA 雕塑 + 科创展示穹顶旋转星环（2002+）+ 创业大街车库咖啡展亭
 	var root_n: Node3D = Node3D.new()
 	root_n.position = center
 	_buildings_root.add_child(root_n)
 	_add_box(root_n, Vector3(LOT_W - 2.0, 0.8, LOT_D - 2.0), Vector3(0.0, 0.4, 0.0), _mat_concrete)
-	# 暖灰石材广场铺装 + 周边绿化带
+	# 现代浅灰花岗岩广场铺装 + 科技中轴微光引导线 + 周边生态绿带
 	_tbs(root_n, Vector3(LOT_W - 6.0, 0.25, LOT_D - 6.0), Vector3(0.0, 0.92, 0.0), _mat_trim_light, false)
+	_tbs(root_n, Vector3(LOT_W - 10.0, 0.08, 0.42), Vector3(0.0, 1.07, 2.0), _mat_canal_rim, false)
+	_tbs(root_n, Vector3(0.42, 0.08, LOT_D - 12.0), Vector3(-9.5, 1.07, 0.0), _mat_canal_rim, false)
 	for gz_c in [-24.0, 24.0]:
 		_tbs(root_n, Vector3(14.0, 0.45, 5.0), Vector3(-16.0, 1.15, gz_c), _mat_pitch_green, false)
 
-	# 1. 中央中关村科创方尖碑纪念塔（三层石阶基座 + 暖光洗墙 + 白色方尖碑身 + 鎏金冠顶）
-	var mon_pos: Vector3 = Vector3(-9.5, 1.0, 4.0)
-	_cyl(root_n, 6.2, 0.8, mon_pos + Vector3(0.0, 0.4, 0.0), _mat_concrete, true)
-	_cyl(root_n, 4.4, 1.2, mon_pos + Vector3(0.0, 1.2, 0.0), _mat_trim_light, true)
-	_cyl(root_n, 2.7, 0.45, mon_pos + Vector3(0.0, 1.95, 0.0), _mat_led_gold, false)
-	_tbs(root_n, Vector3(2.8, 12.0, 2.8), mon_pos + Vector3(0.0, 8.0, 0.0), _mat_sign_panel, true)
-	_tbs(root_n, Vector3(1.8, 3.6, 1.8), mon_pos + Vector3(0.0, 15.6, 0.0), _mat_sign_panel, true)
-	_sph(root_n, 1.5, mon_pos + Vector3(0.0, 18.4, 0.0), _mat_hq_gold)
+	# 1. 中关村广场灵魂图腾：「生命」双螺旋 DNA 科创雕塑（三层圆形石阶 + 连续缠绕香槟金/科技青蓝双螺旋丝带 + 银色碱基连杆 + 顶部光核）
+	var mon_pos: Vector3 = Vector3(-9.5, 1.0, 3.0)
+	_cyl(root_n, 7.2, 0.65, mon_pos + Vector3(0.0, 0.32, 0.0), _mat_concrete, true)
+	_cyl(root_n, 5.4, 0.95, mon_pos + Vector3(0.0, 0.95, 0.0), _mat_trim_light, true)
+	_cyl(root_n, 4.2, 0.28, mon_pos + Vector3(0.0, 1.50, 0.0), _mat_canal_rim, false)
+	_cyl(root_n, 2.8, 0.42, mon_pos + Vector3(0.0, 1.75, 0.0), _mat_dark_iron, true)
+	var helix_steps: int = 34
+	var helix_r: float = 3.0
+	var helix_h: float = 21.6
+	for hi in range(helix_steps):
+		var frac: float = float(hi) / float(helix_steps - 1)
+		var ang: float = frac * TAU * 1.90
+		var hy: float = 2.2 + frac * helix_h
+		var r_cur: float = helix_r * (1.0 - frac * 0.20)
+		var p_a: Vector3 = mon_pos + Vector3(cos(ang) * r_cur, hy, sin(ang) * r_cur)
+		var p_b: Vector3 = mon_pos + Vector3(cos(ang + PI) * r_cur, hy, sin(ang + PI) * r_cur)
+		# 加密连续丝带节段（贴合切向微倾，形成流线型双螺旋雕塑而非零散圆珠串）
+		_tbs(root_n, Vector3(0.86, 0.98, 0.64), p_a, _mat_hq_gold, true, Vector3(0.28, -ang, 0.18))
+		_tbs(root_n, Vector3(0.86, 0.98, 0.64), p_b, _mat_canal_rim, true, Vector3(-0.28, -ang, -0.18))
+		if hi % 3 == 0:
+			_tbs(root_n, Vector3(r_cur * 2.0, 0.24, 0.24), mon_pos + Vector3(0.0, hy, 0.0), _mat_metal_bright, false, Vector3(0.0, -ang, 0.0))
+	# 螺旋冠顶：双螺旋汇聚托座与发光香槟金科创星核（无笨重中轴粗柱）
+	_cyl(root_n, 1.85, 0.28, mon_pos + Vector3(0.0, 24.0, 0.0), _mat_metal_bright, false)
+	_sph(root_n, 1.25, mon_pos + Vector3(0.0, 25.0, 0.0), _mat_led_gold)
 
-	# 2. 广场东北部旋转彩色发光摩天轮（2002 年起建成，此前为开阔广场）
+	# 2. 广场东北部「中关村科创展示穹顶 & 旋转星轨光环」（2002 年起建成，此前为开阔学术广场）
 	if _era_year() >= 2002:
 		_build_ferris_wheel(root_n)
 
-	# 3. 广场南侧夜市文创摊位 + 头顶暖金串灯（复刻参考图广场夜市灯串）
+	# 3. 广场南侧「车库咖啡 & 创业大街极客玻璃展亭」（浅石吧台底座 + 三面通透暖光玻璃窗格与银灰竖框 + 悬挑平顶 + 露天咖啡座）
 	for bi in range(3):
 		var bx_m: float = -12.0 + float(bi) * 12.0
 		var bz_m: float = 20.5
-		_tbs(root_n, Vector3(5.8, 2.3, 3.6), Vector3(bx_m, 2.15, bz_m), _mat_trim_light, true)
-		_tbs(root_n, Vector3(6.4, 0.42, 4.2), Vector3(bx_m, 3.55, bz_m), _mat_mall_roof, true)
-		_tbs(root_n, Vector3(5.2, 0.9, 0.35), Vector3(bx_m, 2.2, bz_m - 1.85), _mat_lobby_glow, false)
-	for li_s in range(-15, 16, 3):
-		var sag: float = absf(float(li_s % 9)) * 0.08
-		_sph(root_n, 0.42, Vector3(float(li_s), 5.6 - sag, 15.0), _mat_string_bulb)
-	for lp_x in [-16.0, 0.0, 16.0]:
-		_tbs(root_n, Vector3(0.32, 5.2, 0.32), Vector3(lp_x, 3.6, 15.0), _mat_dark_iron, false)
+		var accent_cf: Material = _mat_canal_rim if bi % 2 == 0 else _mat_led_gold
+		# 暖石基座围台 + 退进暖光玻璃展厅核心
+		_tbs(root_n, Vector3(6.4, 0.95, 4.0), Vector3(bx_m, 1.48, bz_m), _mat_trim_light, true)
+		_tbs(root_n, Vector3(5.9, 2.05, 3.5), Vector3(bx_m, 2.85, bz_m), _mat_lobby_glow, false)
+		# 精致竖向金属玻璃幕墙窗梃 + 顶部横框（告别僵硬黑块）
+		for mx_c in [-2.85, -1.42, 0.0, 1.42, 2.85]:
+			_tbs(root_n, Vector3(0.18, 2.25, 0.22), Vector3(bx_m + mx_c, 2.88, bz_m - 1.82), _mat_metal_bright, false)
+			_tbs(root_n, Vector3(0.18, 2.25, 0.22), Vector3(bx_m + mx_c, 2.88, bz_m + 1.82), _mat_metal_bright, false)
+		for mz_c in [-1.72, 0.0, 1.72]:
+			_tbs(root_n, Vector3(0.22, 2.25, 0.18), Vector3(bx_m - 3.02, 2.88, bz_m + mz_c), _mat_metal_bright, false)
+			_tbs(root_n, Vector3(0.22, 2.25, 0.18), Vector3(bx_m + 3.02, 2.88, bz_m + mz_c), _mat_metal_bright, false)
+		# 轻薄悬挑深灰雨棚 + 科技青蓝/香槟金细眉光带
+		_tbs(root_n, Vector3(7.0, 0.30, 4.8), Vector3(bx_m, 4.08, bz_m - 0.15), _mat_dark_iron, true)
+		_tbs(root_n, Vector3(7.12, 0.16, 4.92), Vector3(bx_m, 4.28, bz_m - 0.15), accent_cf, false)
+		# 亭前极客露天咖啡小圆桌与遮阳伞（复用已合批材质，零新增 DrawCall 批次）
+		_cyl(root_n, 0.95, 0.18, Vector3(bx_m, 1.92, bz_m - 4.8), _mat_trim_light, true)
+		_cyl(root_n, 0.14, 1.0, Vector3(bx_m, 1.45, bz_m - 4.8), _mat_dark_iron, false)
+		_cyl(root_n, 1.85, 0.42, Vector3(bx_m, 3.45, bz_m - 4.8), _mat_roof_warm, true)
+		_cyl(root_n, 0.10, 1.55, Vector3(bx_m, 2.68, bz_m - 4.8), _mat_dark_iron, false)
 
 	_scatter_lot_trees(root_n, [
 		Vector3(-21.0, 1.0, -21.0), Vector3(-21.0, 1.0, 22.0),
@@ -3151,10 +3262,10 @@ func _build_civic_plaza_lot(center: Vector3) -> void:
 	_map_label_anchors.append({
 		"kind": "landmark_public",
 		"id": -2,
-		"title": "科创纪念广场",
-		"sub": "科创纪念碑 · 摩天轮 · 夜市" if _era_year() >= 2002 else "科创纪念碑 · 夜市",
-		"world_pos": center + Vector3(-11.0, 14.5, -8.0),
-		"mid_pos": center + Vector3(-11.0, 8.0, -8.0),
+		"title": "中关村广场",
+		"sub": "「生命」双螺旋 · 科创穹顶 · 创业咖啡" if _era_year() >= 2002 else "「生命」双螺旋雕塑 · 创业街广场",
+		"world_pos": center + Vector3(-9.5, 29.8, 1.0),
+		"mid_pos": center + Vector3(-9.5, 16.0, 1.0),
 		"priority": 1,
 	})
 
@@ -3604,10 +3715,8 @@ func _step_fountain_and_airship(t: float, _night: float) -> void:
 		var sc_v: float = 1.38 if ad_ship else 1.0
 		_airship.scale = Vector3(sc_v, sc_v, sc_v)
 	if _ferris_rotor != null and is_instance_valid(_ferris_rotor):
-		_ferris_rotor.rotation.z = t * 0.22
-		for cab in _ferris_cabins:
-			if is_instance_valid(cab):
-				cab.rotation.z = -_ferris_rotor.rotation.z
+		_ferris_rotor.rotation.y = t * 0.32
+		_ferris_rotor.rotation.z = 0.28 + sin(t * 0.45) * 0.06
 	# 1.7s 航空双闪红灯 + 缓慢轮转彩光喷泉（零每帧分配）
 	if _mat_beacon_red != null:
 		var cyc: float = fposmod(t, 1.7)
@@ -4462,58 +4571,54 @@ func _add_sphere(parent: Node3D, radius: float, pos: Vector3, mat: Material) -> 
 	return mi
 
 func _build_ferris_wheel(root_n: Node3D) -> void:
-	# 2. 广场东北部旋转彩色发光摩天轮（双 A 字支架 + 16 段双圆环 + 12 辐射辐条 + 12 座 6 色发光座舱）
-	var fw_base: Node3D = Node3D.new()
-	fw_base.position = Vector3(10.5, 1.0, -9.5)
-	fw_base.rotation.y = -0.35
-	root_n.add_child(fw_base)
-	var fw_h: float = 19.2
-	for leg_z in [-2.6, 2.6]:
-		_tbs(fw_base, Vector3(0.72, 20.8, 0.72), Vector3(-4.2, fw_h * 0.48, leg_z), _mat_dark_iron, true, Vector3(0.0, 0.0, -0.22))
-		_tbs(fw_base, Vector3(0.72, 20.8, 0.72), Vector3(4.2, fw_h * 0.48, leg_z), _mat_dark_iron, true, Vector3(0.0, 0.0, 0.22))
-	_tbs(fw_base, Vector3(13.0, 0.85, 7.6), Vector3(0.0, 0.42, 0.0), _mat_concrete, false)
-	_cyl(fw_base, 1.35, 6.2, Vector3(0.0, fw_h, 0.0), _mat_trim_light, false, Vector3(PI * 0.5, 0.0, 0.0))
+	# 中关村科创展示穹顶 & 旋转双星轨科技光环（2002+ 取代违和游乐场摩天轮，复用 _ferris_chaser_mat 零多余着色器）
+	var dome_base: Node3D = Node3D.new()
+	dome_base.position = Vector3(10.5, 1.0, -10.5)
+	root_n.add_child(dome_base)
+	# 双层圆形石阶展台 + 玻璃钢架科创穹顶馆
+	_cyl(dome_base, 11.2, 0.85, Vector3(0.0, 0.42, 0.0), _mat_concrete, true)
+	_cyl(dome_base, 9.6, 2.8, Vector3(0.0, 2.25, 0.0), _mat_skylight_glass, true)
+	_cyl(dome_base, 10.1, 0.36, Vector3(0.0, 3.72, 0.0), _mat_metal_bright, false)
+	_cyl(dome_base, 10.25, 0.18, Vector3(0.0, 3.98, 0.0), _mat_canal_rim, false)
+	# 玻璃网格穹顶壳 + 8 道放射金属肋拱
+	var dome_r: float = 8.4
+	_sph(dome_base, dome_r, Vector3(0.0, 3.6, 0.0), _mat_skylight_glass)
+	for ri in range(8):
+		var ra: float = float(ri) * PI / 4.0
+		_tbs(dome_base, Vector3(0.28, dome_r * 1.05, dome_r * 2.02), Vector3(0.0, 7.6, 0.0), _mat_metal_bright, false, Vector3(0.0, ra, 0.0))
+	# 穹顶中央发光塔冠柱
+	_cyl(dome_base, 0.55, 6.5, Vector3(0.0, 12.6, 0.0), _mat_metal_bright, false)
+	_sph(dome_base, 1.05, Vector3(0.0, 16.0, 0.0), _mat_canal_rim)
 
+	# 悬浮旋转双星轨科技光环（全部合批为 3 个 MultiMesh，复用 _ferris_chaser_mat 追逐流光）
 	_ferris_rotor = Node3D.new()
 	_ferris_rotor.set_meta("no_batch", true)
-	_ferris_rotor.position = Vector3(0.0, fw_h, 0.0)
-	fw_base.add_child(_ferris_rotor)
-	var wheel_r: float = 13.8
-	var inner_r: float = 10.6
-	# 36 段双圈精钢桁架轮缘 + 9 根辐条 + 24 颗彩灯合批为 3 个 MultiMesh（177 网格压至 3 次绘制）
-	var outer_seg_len: float = TAU * wheel_r / 36.0 + 0.12
-	var inner_seg_len: float = TAU * inner_r / 36.0 + 0.10
+	_ferris_rotor.position = Vector3(0.0, 14.5, 0.0)
+	dome_base.add_child(_ferris_rotor)
+	var r_out: float = 11.4
+	var r_in: float = 8.8
+	var seg_out: float = TAU * r_out / 36.0 + 0.14
+	var seg_in: float = TAU * r_in / 32.0 + 0.12
 	var xfs_outer: Array[Transform3D] = []
 	var xfs_steel: Array[Transform3D] = []
-	var xfs_bulbs: Array[Transform3D] = []
-	var b_outer_sc: Basis = Basis.from_scale(Vector3(outer_seg_len, 0.24, 0.24))
-	var b_inner_sc: Basis = Basis.from_scale(Vector3(inner_seg_len, 0.18, 0.18))
-	var b_bulb_sc: Basis = Basis.from_scale(Vector3.ONE * 0.56)
-	for seg in range(36):
-		var a0: float = float(seg) * TAU / 36.0
-		var rot_seg: Basis = Basis(Vector3.FORWARD, a0 + PI * 0.5)
-		for rz_w in [-1.5, 1.5]:
-			xfs_outer.append(Transform3D(rot_seg * b_outer_sc, Vector3(cos(a0) * wheel_r, sin(a0) * wheel_r, rz_w)))
-			xfs_steel.append(Transform3D(rot_seg * b_inner_sc, Vector3(cos(a0) * inner_r, sin(a0) * inner_r, rz_w)))
-		if seg % 3 == 0:
-			xfs_bulbs.append(Transform3D(b_bulb_sc, Vector3(cos(a0) * wheel_r, sin(a0) * wheel_r, 1.62)))
-			xfs_bulbs.append(Transform3D(b_bulb_sc, Vector3(cos(a0) * wheel_r, sin(a0) * wheel_r, -1.62)))
-	var b_spoke_sc: Basis = Basis.from_scale(Vector3(0.14, wheel_r * 2.0, 0.14))
-	for sp_k in range(9):
-		var ang_sp: float = float(sp_k) * PI / 9.0
-		xfs_steel.append(Transform3D(Basis(Vector3.FORWARD, ang_sp) * b_spoke_sc, Vector3.ZERO))
+	var xfs_nodes: Array[Transform3D] = []
+	var b_out_sc: Basis = Basis.from_scale(Vector3(seg_out, 0.30, 0.36))
+	var b_in_sc: Basis = Basis.from_scale(Vector3(seg_in, 0.22, 0.26))
+	var b_node_sc: Basis = Basis.from_scale(Vector3.ONE * 0.92)
+	for s1 in range(36):
+		var a1: float = float(s1) * TAU / 36.0
+		var rot1: Basis = Basis(Vector3.UP, -a1 + PI * 0.5)
+		xfs_outer.append(Transform3D(rot1 * b_out_sc, Vector3(cos(a1) * r_out, 0.0, sin(a1) * r_out)))
+		if s1 % 6 == 0:
+			xfs_nodes.append(Transform3D(b_node_sc, Vector3(cos(a1) * r_out, 0.0, sin(a1) * r_out)))
+	var tilt_b: Basis = Basis(Vector3.RIGHT, 0.52)
+	for s2 in range(32):
+		var a2: float = float(s2) * TAU / 32.0
+		var p2: Vector3 = tilt_b * Vector3(cos(a2) * r_in, 0.0, sin(a2) * r_in)
+		var rot2: Basis = tilt_b * Basis(Vector3.UP, -a2 + PI * 0.5)
+		xfs_steel.append(Transform3D(rot2 * b_in_sc, p2))
+		if s2 % 8 == 0:
+			xfs_nodes.append(Transform3D(Basis.from_scale(Vector3.ONE * 0.72), p2))
 	_pack_mmi(_ferris_rotor, _unit_box_mesh, _ferris_chaser_mat, xfs_outer, false)
 	_pack_mmi(_ferris_rotor, _unit_box_mesh, _mat_metal_bright, xfs_steel, false)
-	_pack_mmi(_ferris_rotor, _unit_sphere_mesh, _mat_string_bulb, xfs_bulbs, false)
-	# 12 座随重力始终垂直悬吊的观光座舱（含吊臂、顶盖、全景发光玻璃窗带与彩色舱底）
-	for sp_i in range(12):
-		var ang_s: float = float(sp_i) * TAU / 12.0
-		var cab_mat: StandardMaterial3D = _mat_ferris_cabins[sp_i % maxi(1, _mat_ferris_cabins.size())]
-		var cab_root: Node3D = Node3D.new()
-		cab_root.position = Vector3(cos(ang_s) * wheel_r, sin(ang_s) * wheel_r, 0.0)
-		_ferris_rotor.add_child(cab_root)
-		_tbs(cab_root, Vector3(0.20, 1.15, 0.20), Vector3(0.0, -0.45, 0.0), _mat_dark_iron, false)
-		_tbs(cab_root, Vector3(2.25, 0.28, 2.65), Vector3(0.0, -1.05, 0.0), cab_mat, false)
-		_tbs(cab_root, Vector3(2.05, 0.96, 2.45), Vector3(0.0, -1.66, 0.0), _mat_lobby_glow, false)
-		_tbs(cab_root, Vector3(2.20, 0.92, 2.60), Vector3(0.0, -2.55, 0.0), cab_mat, true)
-		_ferris_cabins.append(cab_root)
+	_pack_mmi(_ferris_rotor, _unit_sphere_mesh, _mat_led_gold, xfs_nodes, false)
