@@ -169,6 +169,35 @@ static func _render_my_shelf(
 		ev.add_child(go_b)
 		return
 
+	# 货架汇总指标条置顶：一眼看清全局库存与营收，避免多品需滚到底部或在 820px 视口底边被折半裁切
+	var tot_stock: int = 0
+	var tot_ad_cost: int = MarketSim.total_monthly_ad_spend(state)
+	var tot_rev_all: int = 0
+	for op_s in state.own_products:
+		tot_stock += int(op_s.get("stock", 0))
+		tot_rev_all += int(op_s.get("total_revenue", 0))
+	for ag_s in state.agencies:
+		tot_stock += int(ag_s.get("stock", 0))
+		tot_rev_all += int(ag_s.get("total_revenue", 0))
+	var sum_p: PanelContainer = PanelContainer.new()
+	sum_p.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#1C2421"), ThemeFactory.COL_HUD_GOLD_BORDER, 10, 1, 14, 8, 4))
+	body.add_child(sum_p)
+	var sh_sum: HBoxContainer = HBoxContainer.new()
+	sh_sum.add_theme_constant_override("separation", 18)
+	sum_p.add_child(sh_sum)
+	for sm in [
+		{"t": "在售商品总数", "v": "%d 款（自研%d · 代理%d）" % [state.own_products.size() + state.agencies.size(), state.own_products.size(), state.agencies.size()], "c": Color("#F8FAFC")},
+		{"t": "卖场总现货", "v": "%d 台/套" % tot_stock, "c": Color("#F6EEDC")},
+		{"t": "月广宣投入", "v": ThemeFactory.fmt_compact_money(tot_ad_cost), "c": ThemeFactory.COL_GOLD_LIGHT},
+		{"t": "在售累计营收", "v": ThemeFactory.fmt_compact_money(tot_rev_all), "c": Color("#E8C46A")},
+	]:
+		var sv_m: VBoxContainer = VBoxContainer.new()
+		sv_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sv_m.add_theme_constant_override("separation", 2)
+		sh_sum.add_child(sv_m)
+		sv_m.add_child(UiWidgets.make_label(String(sm["t"]), 10, Color("#B3A98F"), true))
+		sv_m.add_child(UiWidgets.make_label(String(sm["v"]), 14, sm["c"], true))
+
 	# 货架批处理与托管条（一键补货、一键调价、展销会、自动补货与自动续约开关，彻底消除中后期逐卡点击疲劳）
 	var batch_bar: PanelContainer = PanelContainer.new()
 	batch_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_BORDER_LIGHT, 10, 1, 12, 8))
@@ -828,34 +857,6 @@ static func _render_my_shelf(
 			var ti2_cap: int = ti2
 			ab2.pressed.connect(func() -> void: on_notify.call(MarketSim.set_product_ad_tier(state, "ag:%d" % pid, ti2_cap)))
 			ad_row2.add_child(ab2)
-
-	var tot_stock: int = 0
-	var tot_ad_cost: int = MarketSim.total_monthly_ad_spend(state)
-	var tot_rev_all: int = 0
-	for op_s in state.own_products:
-		tot_stock += int(op_s.get("stock", 0))
-		tot_rev_all += int(op_s.get("total_revenue", 0))
-	for ag_s in state.agencies:
-		tot_stock += int(ag_s.get("stock", 0))
-		tot_rev_all += int(ag_s.get("total_revenue", 0))
-	var sum_p: PanelContainer = PanelContainer.new()
-	sum_p.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#1C2421"), ThemeFactory.COL_HUD_GOLD_BORDER, 12, 1, 16, 11, 5))
-	body.add_child(sum_p)
-	var sh_sum: HBoxContainer = HBoxContainer.new()
-	sh_sum.add_theme_constant_override("separation", 18)
-	sum_p.add_child(sh_sum)
-	for sm in [
-		{"t": "在售商品总数", "v": "%d 款（自研%d · 代理%d）" % [state.own_products.size() + state.agencies.size(), state.own_products.size(), state.agencies.size()], "c": Color("#F8FAFC")},
-		{"t": "卖场总现货", "v": "%d 台/套" % tot_stock, "c": Color("#F6EEDC")},
-		{"t": "月广宣投入", "v": ThemeFactory.fmt_compact_money(tot_ad_cost), "c": ThemeFactory.COL_GOLD_LIGHT},
-		{"t": "在售累计营收", "v": ThemeFactory.fmt_compact_money(tot_rev_all), "c": Color("#E8C46A")},
-	]:
-		var sv_m: VBoxContainer = VBoxContainer.new()
-		sv_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sv_m.add_theme_constant_override("separation", 2)
-		sh_sum.add_child(sv_m)
-		sv_m.add_child(UiWidgets.make_label(String(sm["t"]), 10, Color("#B3A98F"), true))
-		sv_m.add_child(UiWidgets.make_label(String(sm["v"]), 14, sm["c"], true))
 
 
 static func _render_orders_tab(body: VBoxContainer, state: GameState, data: DataLoader, on_notify: Callable) -> void:

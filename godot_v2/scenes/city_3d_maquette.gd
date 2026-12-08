@@ -304,7 +304,7 @@ func set_camera_preset(preset: String, smooth: bool = true) -> void:
 			_goal_pitch = 0.26
 			_goal_dist = 248.0
 		_:
-			_goal_target = Vector3(0.0, 20.0, -14.0)
+			_goal_target = Vector3(0.0, 18.0, -8.0)
 			_goal_yaw = -0.60
 			_goal_pitch = 0.48
 			_goal_dist = 418.0
@@ -1469,7 +1469,7 @@ void sky() {
 	add_child(_fill_light)
 
 	camera = Camera3D.new()
-	camera.fov = 28.5
+	camera.fov = 31.0
 	camera.near = 1.5
 	camera.far = 2100.0
 	camera.current = true
