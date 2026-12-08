@@ -696,7 +696,7 @@ func focus_ad_showcase() -> void:
 	if _maquette == null or state == null:
 		return
 	var ad_info: Dictionary = MarketSim.active_ad_summary(state)
-	var target_id: int = 0 if (int(ad_info.get("max_tier", 0)) >= 2 or bool(ad_info.get("has_expo", false))) else 1
+	var target_id: int = 0 if bool(ad_info.get("has_mall_screen_and_arch", false)) else 1
 	if target_id == 1:
 		for s in state.owned_sites:
 			if String(s.get("role", "")) == "hq":

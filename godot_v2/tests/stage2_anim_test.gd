@@ -381,3 +381,31 @@ func _test_map_ad_campaigns(city: CityMapView) -> void:
 		if String(a.get("kind", "")) == "ad_banner":
 			has_ad_after = true
 	_assert(not has_ad_after and not airship.visible, "Map Ads: clearing ads removes map banner and docks airship")
+
+	# Company-level map brand ad tiers (1=canal, 2=mall screen, 3=airship + custom slogan + monthly rep + save round-trip)
+	var saved_cash: int = _state.cash
+	_state.cash = 1000
+	var r_poor: Dictionary = MarketSim.set_company_ad_tier(_state, 2, "中关村之光")
+	_assert(not bool(r_poor["ok"]) and _state.company_ad_tier == 0, "Company Ads: insufficient cash blocks activating Tier 2")
+	_state.cash = maxi(saved_cash, 200000)
+	var r_co3: Dictionary = MarketSim.set_company_ad_tier(_state, 3, "科技改变世界")
+	_assert(bool(r_co3["ok"]) and _state.company_ad_tier == 3 and _state.company_ad_slogan == "科技改变世界", "Company Ads: Tier 3 + slogan activates cleanly")
+	_assert(MarketSim.total_monthly_ad_spend(_state) >= MarketSim.company_ad_cost(_state, 3), "Company Ads: total_monthly_ad_spend includes company ad cost")
+	city.refresh_3d_buildings()
+	var anchors_co: Array[Dictionary] = mq.call("get_map_label_anchors")
+	var co_banner: Dictionary = {}
+	for a in anchors_co:
+		if String(a.get("kind", "")) == "ad_banner" and String(a.get("spot", "")) == "mall":
+			co_banner = a
+	_assert(String(co_banner.get("title", "")).find("科技改变世界") >= 0, "Company Ads: custom slogan renders on Electronics Mall map banner")
+	_assert(airship.visible, "Company Ads: Tier 3 launches advertising airship immediately in 1984")
+	var rep_before: int = _state.reputation
+	var co_ev: Array = []
+	MarketSim.settle_company_ad_monthly(_state, co_ev)
+	_assert(_state.reputation == mini(98, rep_before + 2), "Company Ads: monthly settlement grants +2 reputation for Tier 3")
+	var rt_st: GameState = GameState.from_dict(_state.to_dict())
+	_assert(rt_st.company_ad_tier == 3 and rt_st.company_ad_slogan == "科技改变世界", "Company Ads: tier & slogan round-trip through save dict")
+	MarketSim.set_company_ad_tier(_state, 0, "")
+	_state.cash = saved_cash
+	_state.reputation = rep_before
+	city.refresh_3d_buildings()

@@ -106,6 +106,8 @@ var last_turn_breakdown: Dictionary = {}
 var active_patent_royalties: Array = []
 var chronicle: Array = []
 var last_expo_turn: int = -99
+var company_ad_tier: int = 0
+var company_ad_slogan: String = ""
 # v2.6.2 统一月账：期初现金（上次结算后）与本月实时分类账（覆盖推进前手动 + 推进中自动交易）
 var month_cash_open: int = 100000
 var month_ledger: Dictionary = {}
@@ -333,6 +335,8 @@ func to_dict() -> Dictionary:
 		"active_patent_royalties": active_patent_royalties.duplicate(true),
 		"chronicle": chronicle.duplicate(true),
 		"last_expo_turn": last_expo_turn,
+		"company_ad_tier": company_ad_tier,
+		"company_ad_slogan": company_ad_slogan,
 		"month_cash_open": month_cash_open,
 		"month_ledger": month_ledger.duplicate(true),
 	}
@@ -463,6 +467,8 @@ static func from_dict(d: Dictionary) -> GameState:
 	var chr_raw: Variant = d.get("chronicle", [])
 	st.chronicle = (chr_raw as Array).duplicate(true) if chr_raw is Array else []
 	st.last_expo_turn = int(d.get("last_expo_turn", -99))
+	st.company_ad_tier = clampi(int(d.get("company_ad_tier", 0)), 0, 3)
+	st.company_ad_slogan = String(d.get("company_ad_slogan", "")).strip_edges().left(16)
 	st.month_cash_open = int(d.get("month_cash_open", st.cash))
 	var ml_raw: Variant = d.get("month_ledger", {})
 	st.month_ledger = (ml_raw as Dictionary).duplicate(true) if (ml_raw is Dictionary and not (ml_raw as Dictionary).is_empty()) else new_month_ledger()

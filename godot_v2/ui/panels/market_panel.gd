@@ -240,10 +240,10 @@ static func _render_my_shelf(
 	# 地图广告投放总览条（展示在投款数、月费、地图曝光位，一键跳转 3D 沙盘直观看广告牌/电子城巨幕/飞艇）
 	var ad_sum: Dictionary = MarketSim.active_ad_summary(state)
 	var ad_cnt: int = int(ad_sum["active_count"])
-	var ad_max_t: int = int(ad_sum["max_tier"])
+	var ad_co_t: int = int(ad_sum["company_ad_tier"])
 	var ad_expo: bool = bool(ad_sum["has_expo"])
 	var ad_bar: PanelContainer = PanelContainer.new()
-	var ad_live: bool = ad_cnt > 0 or ad_expo
+	var ad_live: bool = ad_cnt > 0 or ad_co_t > 0 or ad_expo
 	ad_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(
 		Color("#FFF8E8") if ad_live else ThemeFactory.COL_SURFACE_ALT,
 		ThemeFactory.COL_AMBER if ad_live else ThemeFactory.COL_BORDER,
@@ -254,20 +254,25 @@ static func _render_my_shelf(
 	ad_hb.add_theme_constant_override("separation", 8)
 	ad_bar.add_child(ad_hb)
 	var ad_desc: String = ""
-	if ad_cnt > 0:
-		var spot_txt: String = "电子城巨幕 + 运河金拱 + 广告飞艇 + 总部楼顶" if (ad_max_t >= 2 or ad_expo) else "总部/卖场楼顶灯箱 + 运河街景灯箱"
-		ad_desc = "地图广宣曝光中：%d 款在投（月费 %s · 主推【%s】）· 已点亮：%s" % [
-			ad_cnt, ThemeFactory.fmt_compact_money(int(ad_sum["monthly_cost"])), String(ad_sum["featured_name"]), spot_txt
+	if ad_live:
+		var spot_txt: String = "电子城巨幕 + 运河金拱 + 广告飞艇" if bool(ad_sum["has_airship"]) else ("电子城巨幕 + 运河金拱 + 4组灯箱" if bool(ad_sum["has_mall_screen_and_arch"]) else "总部/卖场楼顶 + 运河街景灯箱")
+		var co_part: String = ("公司广告【%s】" % String(ad_sum["company_ad_name"])) if ad_co_t > 0 else ""
+		var pr_part: String = ("%d款单品广宣（主推【%s】）" % [ad_cnt, String(ad_sum["featured_name"])]) if ad_cnt > 0 else ""
+		var ex_part: String = "展销订货会" if ad_expo else ""
+		var parts_ad: Array[String] = []
+		for p_s in [co_part, pr_part, ex_part]:
+			if not String(p_s).is_empty():
+				parts_ad.append(String(p_s))
+		ad_desc = "地图广宣曝光中：%s（总月费 %s）· 已点亮：%s" % [
+			" + ".join(parts_ad), ThemeFactory.fmt_compact_money(int(ad_sum["monthly_cost"])), spot_txt
 		]
-	elif ad_expo:
-		ad_desc = "展销订货会热卖中：已点亮电子城巨幕 + 运河金拱 + 广告飞艇！"
 	else:
-		ad_desc = "地图广告位空闲：开启 1 档点亮总部与运河灯箱，开启 2 档或办展销会接管电子城巨幕并升空广告飞艇"
+		ad_desc = "地图广告位空闲：可在地图右上角直接投放【公司级全城广告】，或在此开启单品广宣"
 	var l_ad: Label = UiWidgets.make_label(ad_desc, 11, ThemeFactory.COL_AMBER_HOVER if ad_live else ThemeFactory.COL_MUTED, ad_live)
 	l_ad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l_ad.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ad_hb.add_child(l_ad)
-	if ad_cnt > 0:
+	if ad_cnt > 0 or ad_co_t > 0:
 		var b_stop_ad: Button = Button.new()
 		b_stop_ad.text = "全线停投"
 		b_stop_ad.custom_minimum_size = Vector2(74, 26)

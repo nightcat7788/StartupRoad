@@ -87,6 +87,12 @@ var _diorama_exit_btn: Button = null
 var _zoom_pod: Control = null
 var _map_filter_bar: PanelContainer = null
 var _map_filter_btns: Dictionary = {}
+var _map_ad_btn_wrap: PanelContainer = null
+var _map_ad_btn: Button = null
+var _map_ad_popover: PanelContainer = null
+var _map_ad_status_lbl: Label = null
+var _map_ad_slogan_edit: LineEdit = null
+var _map_ad_tier_btns: Array = []
 var _autosave_path_override: String = ""
 var _autosave_backup_override: String = ""
 var _last_autosave_turn: int = -1
@@ -133,6 +139,9 @@ func _handle_mobile_back() -> void:
 	if _panels != null and _panels.visible:
 		if not _panels.is_mandatory_panel():
 			_panels.close_panel()
+		return
+	if _map_ad_popover != null and _map_ad_popover.visible:
+		_map_ad_popover.visible = false
 		return
 	if _diorama_mode:
 		_set_diorama_mode(false)
@@ -186,6 +195,16 @@ func _apply_mobile_safe_area() -> void:
 		_map_filter_bar.offset_right = -14 - pr
 		_map_filter_bar.offset_top = 64 + pt
 		_map_filter_bar.offset_bottom = 96 + pt
+	if _map_ad_btn_wrap != null:
+		_map_ad_btn_wrap.offset_left = -216 - pr
+		_map_ad_btn_wrap.offset_right = -14 - pr
+		_map_ad_btn_wrap.offset_top = 102 + pt
+		_map_ad_btn_wrap.offset_bottom = 136 + pt
+	if _map_ad_popover != null:
+		_map_ad_popover.offset_left = -364 - pr
+		_map_ad_popover.offset_right = -14 - pr
+		_map_ad_popover.offset_top = 142 + pt
+		_map_ad_popover.offset_bottom = 446 + pt
 	if _zoom_pod != null:
 		_zoom_pod.offset_left = -48 - pr
 		_zoom_pod.offset_right = -14 - pr
@@ -245,6 +264,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 	if _start_screen != null and _start_screen.visible:
+		return
+	if kc == KEY_ESCAPE and _map_ad_popover != null and _map_ad_popover.visible:
+		if foc != null:
+			foc.release_focus()
+		_map_ad_popover.visible = false
+		get_viewport().set_input_as_handled()
 		return
 	if kc == KEY_ESCAPE and _diorama_mode:
 		_set_diorama_mode(false)
@@ -831,7 +856,7 @@ func _build_game_layer() -> void:
 	_city_view.ad_banner_clicked.connect(func() -> void:
 		if _diorama_mode:
 			_set_diorama_mode(false)
-		_open_ui_panel("market")
+		_toggle_map_ad_popover(true)
 	)
 	_game_layer.add_child(_city_view)
 
@@ -1157,7 +1182,124 @@ func _build_game_layer() -> void:
 		fhb.add_child(fb)
 		_map_filter_btns[fk] = fb
 
-	_city_view.set_hud_occluder_controls([_guide_card, _zoom_pod, _map_filter_bar])
+	# 4c. 右上角地图直达「公司广告投放」浮钮 + 实时 3D 联动投放浮卡（点选即在地图上立刻点亮广告牌/巨幕/金拱/飞艇）
+	_map_ad_btn_wrap = PanelContainer.new()
+	_map_ad_btn_wrap.anchor_left = 1.0
+	_map_ad_btn_wrap.anchor_right = 1.0
+	_map_ad_btn_wrap.anchor_top = 0.0
+	_map_ad_btn_wrap.anchor_bottom = 0.0
+	_map_ad_btn_wrap.offset_left = -216
+	_map_ad_btn_wrap.offset_right = -14
+	_map_ad_btn_wrap.offset_top = 102
+	_map_ad_btn_wrap.offset_bottom = 136
+	_map_ad_btn_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_hud_island_box(true, 9, 4, 3, 10))
+	_game_layer.add_child(_map_ad_btn_wrap)
+	_map_ad_btn = Button.new()
+	_map_ad_btn.text = "公司广告投放"
+	_map_ad_btn.tooltip_text = "在中关村 3D 地图上直接投放公司级全城品牌广告（灯箱 / 电子城巨幕 / 广告飞艇）"
+	_map_ad_btn.custom_minimum_size = Vector2(0, 26)
+	_map_ad_btn.add_theme_font_size_override("font_size", 12)
+	_map_ad_btn.add_theme_font_override("font", ThemeFactory.get_bold_font())
+	ThemeFactory.style_hud_pill_tab(_map_ad_btn, false)
+	_map_ad_btn.pressed.connect(func() -> void: _toggle_map_ad_popover())
+	_map_ad_btn_wrap.add_child(_map_ad_btn)
+
+	_map_ad_popover = PanelContainer.new()
+	_map_ad_popover.visible = false
+	_map_ad_popover.anchor_left = 1.0
+	_map_ad_popover.anchor_right = 1.0
+	_map_ad_popover.anchor_top = 0.0
+	_map_ad_popover.anchor_bottom = 0.0
+	_map_ad_popover.offset_left = -364
+	_map_ad_popover.offset_right = -14
+	_map_ad_popover.offset_top = 142
+	_map_ad_popover.offset_bottom = 446
+	var mad_sb: StyleBoxFlat = ThemeFactory.make_box(Color(0.086, 0.116, 0.106, 0.96), ThemeFactory.COL_HUD_GOLD_BORDER, 11, 1, 12, 10, 14)
+	mad_sb.border_width_top = 2
+	_map_ad_popover.add_theme_stylebox_override("panel", mad_sb)
+	_game_layer.add_child(_map_ad_popover)
+	var mad_v: VBoxContainer = VBoxContainer.new()
+	mad_v.add_theme_constant_override("separation", 7)
+	_map_ad_popover.add_child(mad_v)
+	var mad_hdr: HBoxContainer = HBoxContainer.new()
+	mad_hdr.add_theme_constant_override("separation", 6)
+	mad_v.add_child(mad_hdr)
+	var mad_t: Label = UiWidgets.make_label("公司级地图广告投放", 14, Color("#FFE7A8"), true)
+	mad_t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mad_hdr.add_child(mad_t)
+	var mad_close: Button = Button.new()
+	mad_close.text = "×"
+	mad_close.custom_minimum_size = Vector2(26, 24)
+	ThemeFactory.style_hud_pill_tab(mad_close, false)
+	mad_close.pressed.connect(func() -> void: _toggle_map_ad_popover(false))
+	mad_hdr.add_child(mad_close)
+
+	_map_ad_status_lbl = UiWidgets.make_label("", 11, ThemeFactory.COL_HUD_MUTED)
+	_map_ad_status_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	mad_v.add_child(_map_ad_status_lbl)
+
+	var sl_row: HBoxContainer = HBoxContainer.new()
+	sl_row.add_theme_constant_override("separation", 6)
+	mad_v.add_child(sl_row)
+	_map_ad_slogan_edit = LineEdit.new()
+	_map_ad_slogan_edit.placeholder_text = "地图广告标语（留空显示公司名）"
+	_map_ad_slogan_edit.max_length = 16
+	_map_ad_slogan_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_map_ad_slogan_edit.custom_minimum_size = Vector2(0, 28)
+	_map_ad_slogan_edit.add_theme_font_size_override("font_size", 12)
+	_map_ad_slogan_edit.add_theme_color_override("font_color", ThemeFactory.COL_HUD_TEXT)
+	_map_ad_slogan_edit.add_theme_color_override("font_placeholder_color", ThemeFactory.COL_HUD_MUTED)
+	_map_ad_slogan_edit.add_theme_color_override("caret_color", Color("#FFE294"))
+	_map_ad_slogan_edit.add_theme_stylebox_override("normal", ThemeFactory.make_box(Color(0.055, 0.082, 0.074, 0.95), ThemeFactory.COL_HUD_BORDER, 6, 1, 8, 4))
+	_map_ad_slogan_edit.add_theme_stylebox_override("focus", ThemeFactory.make_box(Color(0.068, 0.100, 0.090, 0.98), ThemeFactory.COL_HUD_GOLD_BORDER, 6, 1, 8, 4))
+	_map_ad_slogan_edit.text_submitted.connect(func(_t: String) -> void: _on_apply_company_ad_slogan())
+	sl_row.add_child(_map_ad_slogan_edit)
+	var sl_btn: Button = Button.new()
+	sl_btn.text = "设标语"
+	sl_btn.custom_minimum_size = Vector2(62, 28)
+	sl_btn.add_theme_font_size_override("font_size", 11)
+	ThemeFactory.style_hud_button(sl_btn, ThemeFactory.COL_GOLD, 6, 6, 4)
+	sl_btn.pressed.connect(_on_apply_company_ad_slogan)
+	sl_row.add_child(sl_btn)
+
+	_map_ad_tier_btns.clear()
+	for ti_co in range(4):
+		var tb_co: Button = Button.new()
+		tb_co.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		tb_co.custom_minimum_size = Vector2(0, 34)
+		tb_co.add_theme_font_size_override("font_size", 11)
+		var tier_cap: int = ti_co
+		tb_co.pressed.connect(func() -> void: _on_pick_company_ad_tier(tier_cap))
+		mad_v.add_child(tb_co)
+		_map_ad_tier_btns.append(tb_co)
+
+	var mad_ft: HBoxContainer = HBoxContainer.new()
+	mad_ft.add_theme_constant_override("separation", 6)
+	mad_v.add_child(mad_ft)
+	var b_focus_ad: Button = Button.new()
+	b_focus_ad.text = "定位广告区"
+	b_focus_ad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_focus_ad.custom_minimum_size = Vector2(0, 28)
+	b_focus_ad.add_theme_font_size_override("font_size", 11)
+	ThemeFactory.style_hud_button(b_focus_ad, ThemeFactory.COL_GOLD, 6, 6, 4)
+	b_focus_ad.pressed.connect(func() -> void:
+		if _city_view != null:
+			_city_view.focus_ad_showcase()
+	)
+	mad_ft.add_child(b_focus_ad)
+	var b_go_mkt: Button = Button.new()
+	b_go_mkt.text = "单品广宣（去卖场）"
+	b_go_mkt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_go_mkt.custom_minimum_size = Vector2(0, 28)
+	b_go_mkt.add_theme_font_size_override("font_size", 11)
+	ThemeFactory.style_hud_button(b_go_mkt, ThemeFactory.COL_PRIMARY, 6, 6, 4)
+	b_go_mkt.pressed.connect(func() -> void:
+		_toggle_map_ad_popover(false)
+		_open_ui_panel("market")
+	)
+	mad_ft.add_child(b_go_mkt)
+
+	_city_view.set_hud_occluder_controls([_guide_card, _zoom_pod, _map_filter_bar, _map_ad_btn_wrap, _map_ad_popover])
 
 	# 5. 底部居中悬浮经营功能指挥坞（标准 PC 大亨底栏 · 三段业务分组）
 	var dock_center: CenterContainer = CenterContainer.new()
@@ -1461,6 +1603,86 @@ func _sync_map_overlay_visibility() -> void:
 		_zoom_pod.visible = show_map_tools
 	if _map_filter_bar != null:
 		_map_filter_bar.visible = show_map_tools
+	if _map_ad_btn_wrap != null:
+		_map_ad_btn_wrap.visible = show_map_tools
+	if _map_ad_popover != null and not show_map_tools:
+		_map_ad_popover.visible = false
+
+
+func _toggle_map_ad_popover(force_state: Variant = null) -> void:
+	if _map_ad_popover == null:
+		return
+	var next_vis: bool = (not _map_ad_popover.visible) if force_state == null else bool(force_state)
+	_map_ad_popover.visible = next_vis
+	if next_vis:
+		_refresh_map_ad_ui()
+		if _map_ad_slogan_edit != null and state != null:
+			_map_ad_slogan_edit.text = state.company_ad_slogan
+	if _city_view != null:
+		_city_view.call("_mark_labels_dirty")
+
+
+func _on_apply_company_ad_slogan() -> void:
+	if state == null or _map_ad_slogan_edit == null:
+		return
+	state.company_ad_slogan = _map_ad_slogan_edit.text.strip_edges().left(16)
+	_audio.play_sfx("click")
+	_sync_all_views()
+	_show_toast("地图品牌广告标语已更新：%s" % (state.company_ad_slogan if not state.company_ad_slogan.is_empty() else "（默认公司名）"))
+
+
+func _on_pick_company_ad_tier(tier: int) -> void:
+	if state == null:
+		return
+	var sl_txt: Variant = _map_ad_slogan_edit.text if _map_ad_slogan_edit != null else null
+	var res: Dictionary = MarketSim.set_company_ad_tier(state, tier, sl_txt)
+	_audio.play_sfx("unlock" if (bool(res.get("ok", false)) and tier > 0) else ("click" if bool(res.get("ok", false)) else "warn"))
+	_sync_all_views()
+	if bool(res.get("ok", false)) and tier > 0 and _city_view != null:
+		_city_view.focus_ad_showcase()
+	_show_toast(String(res.get("msg", "")))
+
+
+func _refresh_map_ad_ui() -> void:
+	if state == null:
+		return
+	var ad_s: Dictionary = MarketSim.active_ad_summary(state)
+	var co_t: int = int(ad_s["company_ad_tier"])
+	if _map_ad_btn != null:
+		if co_t > 0:
+			_map_ad_btn.text = "公司广告 · %s" % String(ad_s["company_ad_short"])
+			ThemeFactory.style_hud_pill_tab(_map_ad_btn, true)
+		else:
+			var p_cnt: int = int(ad_s["active_count"])
+			_map_ad_btn.text = ("公司广告（单品%d款）" % p_cnt) if p_cnt > 0 else "公司广告投放"
+			ThemeFactory.style_hud_pill_tab(_map_ad_btn, false)
+	if _map_ad_status_lbl != null:
+		if co_t > 0:
+			_map_ad_status_lbl.text = "当前：%s（月费 %s · 全线销量 +%d%% · 地图实时可见）" % [
+				String(ad_s["company_ad_name"]),
+				ThemeFactory.fmt_compact_money(int(ad_s["company_ad_cost"])),
+				int(ad_s["company_ad_sales_pct"]),
+			]
+		else:
+			_map_ad_status_lbl.text = "开启公司级全城广告：立即在 3D 地图点亮专属品牌广告位，全线提销量涨声望！"
+	for ti in range(_map_ad_tier_btns.size()):
+		var b: Button = _map_ad_tier_btns[ti] as Button
+		if b == null:
+			continue
+		var info: Dictionary = MarketSim.company_ad_info(state, ti)
+		var c_str: String = ThemeFactory.fmt_compact_money(int(info["cost"]))
+		if ti == 0:
+			b.text = "0档 · 停投公司广告（¥0/月）"
+		else:
+			var pct: int = int(round(float(info["sales_bonus"]) * 100.0))
+			var rep_s: String = "声望+0.5/月" if ti == 1 else ("声望+%d/月" % int(info["rep_gain"]))
+			b.text = "%d档 · %s（%s/月 · +%d%% · %s）" % [ti, String(info["short"]), c_str, pct, rep_s]
+		b.tooltip_text = String(info["spots"])
+		if co_t == ti:
+			ThemeFactory.style_hud_pill_tab(b, true)
+		else:
+			ThemeFactory.style_hud_button(b, ThemeFactory.COL_HUD_BORDER, 7, 10, 5)
+			b.add_theme_color_override("font_color", Color("#DCE3DC"))
 
 
 func _set_diorama_mode(on: bool) -> void:
@@ -2442,6 +2664,7 @@ func _sync_all_views() -> void:
 		_dot_rivalry.visible = riv_open and not state.active_lawsuits.is_empty()
 	_refresh_hub_pills()
 	_refresh_map_filter_bar()
+	_refresh_map_ad_ui()
 	if _audio != null:
 		_audio.set_era_year(state.year)
 

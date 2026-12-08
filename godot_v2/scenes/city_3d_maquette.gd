@@ -2342,12 +2342,12 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 		scr_mi.mesh = scr_q
 		scr_mi.position = Vector3(screen_x + screen_dir_x * 0.36, mall_base + 8.6, 0.0)
 		scr_mi.rotation.y = (-PI * 0.5) if screen_dir_x < 0.0 else (PI * 0.5)
-		var mall_ad_active: bool = int(_ad_summary.get("max_tier", 0)) >= 2 or bool(_ad_summary.get("has_expo", false))
+		var mall_ad_active: bool = bool(_ad_summary.get("has_mall_screen_and_arch", false))
 		scr_mi.material_override = _make_ad_campaign_material() if mall_ad_active else (_mat_mall_screen if _era_year() >= 2003 else _make_poster_material())
 		scr_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root_n.add_child(scr_mi)
 		if mall_ad_active and not dimmed:
-			# 2 档黄金广告/展销会接管电子城巨幕：顶部加装金色霓虹冠框与双侧聚光射灯，并注册静态广告铭牌锚点
+			# 2/3 档品牌广告、2 档单品广宣或展销会接管电子城巨幕：顶部加装金色霓虹冠框并注册静态广告铭牌锚点
 			_tbs(root_n, Vector3(1.18, 0.52, 26.4), Vector3(screen_x, mall_base + 13.45, 0.0), _mat_led_gold, false)
 			_tbs(root_n, Vector3(1.18, 0.40, 26.4), Vector3(screen_x, mall_base + 3.92, 0.0), _mat_led_gold, false)
 			_register_ad_banner_anchor(center + Vector3(screen_x + screen_dir_x * 2.5, mall_base + 15.2, 0.0), "mall")
@@ -2726,20 +2726,20 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 
 	if dimmed:
 		_apply_ghost_clay_to_subtree(root_n)
-	if is_owned and not bool(_current_lot_meta.get("is_land_only", false)) and (int(_ad_summary.get("max_tier", 0)) >= 1 or bool(_ad_summary.get("has_expo", false))):
+	if is_owned and not bool(_current_lot_meta.get("is_land_only", false)) and bool(_ad_summary.get("has_rooftop_and_canal", false)):
 		if is_hq or role == "store":
 			_add_rooftop_ad_billboard(root_n, top_h, center, is_hq, dimmed)
 	return top_h
 
 
 func _add_rooftop_ad_billboard(parent: Node3D, top_h: float, lot_center: Vector3, is_hq: bool, dimmed: bool) -> void:
-	# 我方总部与专卖卖场楼顶品牌灯箱广告牌（随 1/2 档广宣与展销会即时竖起，全部走合批零额外 DrawCall）
+	# 我方总部与专卖卖场楼顶品牌灯箱广告牌（随公司级/单品广宣与展销会即时竖起，全部走合批零额外 DrawCall）
 	var dir_x: float = -1.0 if lot_center.x > 0.0 else 1.0
 	var bw: float = 15.6 if is_hq else 12.2
 	var bh: float = 5.2 if is_hq else 4.2
 	var by: float = top_h + 1.4
 	var bx: float = dir_x * 4.5
-	var frame_mat: Material = _mat_led_gold if (int(_ad_summary.get("max_tier", 0)) >= 2 or bool(_ad_summary.get("has_expo", false))) else _mat_trim_bronze
+	var frame_mat: Material = _mat_led_gold if bool(_ad_summary.get("has_mall_screen_and_arch", false)) else _mat_trim_bronze
 	# 双钢构支腿 + 底座横梁
 	_tbs(parent, Vector3(0.55, 2.4, 0.55), Vector3(bx, by - 0.6, -bw * 0.34), _mat_dark_iron, false)
 	_tbs(parent, Vector3(0.55, 2.4, 0.55), Vector3(bx, by - 0.6, bw * 0.34), _mat_dark_iron, false)
@@ -2751,25 +2751,25 @@ func _add_rooftop_ad_billboard(parent: Node3D, top_h: float, lot_center: Vector3
 	_tbs(parent, Vector3(0.14, bh - 0.25, bw - 0.25), Vector3(bx + 0.42, by + bh * 0.5, 0.0), ad_mat, false)
 	_tbs(parent, Vector3(0.14, bh - 0.25, bw - 0.25), Vector3(bx - 0.42, by + bh * 0.5, 0.0), ad_mat, false)
 	# 仅当电子城巨幕未接管（即 1 档广宣）时在总部楼顶挂出主广告横幅铭牌，避免与电子城巨幕横幅重复堆叠
-	if is_hq and not dimmed and int(_ad_summary.get("max_tier", 0)) == 1 and not bool(_ad_summary.get("has_expo", false)):
+	if is_hq and not dimmed and not bool(_ad_summary.get("has_mall_screen_and_arch", false)):
 		_register_ad_banner_anchor(lot_center + Vector3(bx, by + bh + 2.6, 0.0), "hq")
 
 
 func _build_city_ad_displays(ad_info: Dictionary) -> void:
-	# 运河主干道街头灯箱与跨河金拱（1 档点亮 2 组桥头灯箱，2 档/展销会升级为 4 组全岸灯箱 + 跨河金拱横幅）
-	var max_t: int = int(ad_info.get("max_tier", 0))
-	var has_expo: bool = bool(ad_info.get("has_expo", false))
-	if max_t <= 0 and not has_expo:
+	# 运河主干道街头灯箱与跨河金拱（1 档点亮 2 组桥头灯箱，2/3 档或展销会升级为 4 组全岸灯箱 + 跨河金拱横幅）
+	var has_rooftop: bool = bool(ad_info.get("has_rooftop_and_canal", false))
+	var has_mall: bool = bool(ad_info.get("has_mall_screen_and_arch", false))
+	if not has_rooftop:
 		return
 	var prev_ghost: bool = _batch_ghost
 	_batch_ghost = (_active_filter != "all" and _active_filter != "own")
 	var ad_mat: Material = _make_ad_campaign_material()
-	var frame_mat: Material = _mat_led_gold if (max_t >= 2 or has_expo) else _mat_trim_bronze
+	var frame_mat: Material = _mat_led_gold if has_mall else _mat_trim_bronze
 	var spots: Array[Vector3] = [
 		Vector3(CANAL_HALF_W + 7.5, 0.0, -70.0),
 		Vector3(-(CANAL_HALF_W + 7.5), 0.0, -70.0),
 	]
-	if max_t >= 2 or has_expo:
+	if has_mall:
 		spots.append(Vector3(CANAL_HALF_W + 7.5, 0.0, 70.0))
 		spots.append(Vector3(-(CANAL_HALF_W + 7.5), 0.0, 70.0))
 	for sp in spots:
@@ -2780,7 +2780,7 @@ func _build_city_ad_displays(ad_info: Dictionary) -> void:
 		_tbs(_buildings_root, Vector3(0.98, 0.24, 9.9), sp + Vector3(0.0, 5.98, 0.0), frame_mat, false)
 		_tbs(_buildings_root, Vector3(0.16, 3.9, 9.0), sp + Vector3(0.46, 8.2, 0.0), ad_mat, false)
 		_tbs(_buildings_root, Vector3(0.16, 3.9, 9.0), sp + Vector3(-0.46, 8.2, 0.0), ad_mat, false)
-	if max_t >= 2 or has_expo:
+	if has_mall:
 		# 运河中轴大桥跨街金拱广告牌（面向中关村大道主视觉，俯瞰一眼可见）
 		var arch_z: float = -80.0
 		var span_x: float = CANAL_HALF_W + 5.0
@@ -2791,6 +2791,9 @@ func _build_city_ad_displays(ad_info: Dictionary) -> void:
 		_tbs(_buildings_root, Vector3(span_x * 2.0 + 2.2, 0.28, 1.35), Vector3(0.0, 11.20, arch_z), _mat_led_gold, false)
 		_tbs(_buildings_root, Vector3(span_x * 2.0 - 1.2, 3.2, 0.16), Vector3(0.0, 13.2, arch_z + 0.62), ad_mat, false)
 		_tbs(_buildings_root, Vector3(span_x * 2.0 - 1.2, 3.2, 0.16), Vector3(0.0, 13.2, arch_z - 0.62), ad_mat, false)
+		# 3 档公司全城飞艇霸屏且同时有单品广宣时，跨河金拱额外挂出产品热推副横幅
+		if int(ad_info.get("company_ad_tier", 0)) >= 3 and int(ad_info.get("active_count", 0)) > 0 and not _batch_ghost:
+			_register_ad_banner_anchor(Vector3(0.0, 17.5, arch_z), "arch")
 	_batch_ghost = prev_ghost
 
 
@@ -2798,26 +2801,36 @@ func _register_ad_banner_anchor(world_pos: Vector3, spot: String) -> void:
 	if state == null:
 		return
 	var cnt: int = int(_ad_summary.get("active_count", 0))
+	var co_t: int = int(_ad_summary.get("company_ad_tier", 0))
 	var has_expo: bool = bool(_ad_summary.get("has_expo", false))
-	if cnt <= 0 and not has_expo:
+	if cnt <= 0 and co_t <= 0 and not has_expo:
 		return
 	var feat_nm: String = String(_ad_summary.get("featured_name", ""))
 	var feat_lbl: String = String(_ad_summary.get("featured_tier_label", ""))
 	var feat_pct: int = int(_ad_summary.get("featured_boost_pct", 0))
+	var co_short: String = String(_ad_summary.get("company_ad_short", ""))
+	var co_pct: int = int(_ad_summary.get("company_ad_sales_pct", 0))
+	var slogan: String = String(_ad_summary.get("company_ad_slogan", ""))
 	var title_txt: String = ""
-	if not feat_nm.is_empty():
+	var tag_s: String = ""
+	var sub_s: String = ""
+	if co_t > 0 and spot != "arch":
+		var co_lbl: String = state.company_name.left(7)
+		title_txt = ("%s · %s" % [co_lbl, slogan]) if not slogan.is_empty() else ("品牌广告 · %s" % co_lbl)
+		tag_s = "%s+%d%%" % [co_short, co_pct]
+		if cnt > 0:
+			sub_s = "全线销量+%d%% · 叠加%d款单品广宣（点击调广告）" % [co_pct, cnt]
+		else:
+			sub_s = "全城品牌曝光中 · 月增声望（点击调广告）"
+	elif not feat_nm.is_empty():
 		var short_nm: String = feat_nm.left(9) + ("…" if feat_nm.length() > 9 else "")
 		title_txt = "广告 · %s" % short_nm
+		tag_s = "%s+%d%%" % [feat_lbl, feat_pct]
+		sub_s = "%s · 共%d款在投（点击调广告）" % [state.company_name.left(8), cnt] if cnt > 1 else ("%s 品牌曝光中（点击调广告）" % state.company_name.left(8))
 	else:
 		title_txt = "%s 展销热卖" % state.company_name.left(6)
-	var tag_s: String = "展销会" if (has_expo and cnt == 0) else ("%s+%d%%" % [feat_lbl, feat_pct])
-	var sub_s: String = ""
-	if cnt > 1:
-		sub_s = "%s · 共%d款在投（点击调广宣）" % [state.company_name.left(8), cnt]
-	elif has_expo and cnt > 0:
-		sub_s = "%s · 展销会+广宣双重曝光（点击调广宣）" % state.company_name.left(8)
-	else:
-		sub_s = "%s 品牌曝光中（点击调广宣）" % state.company_name.left(8)
+		tag_s = "展销会+14%"
+		sub_s = "%s 展销订货会热卖中（点击调广告）" % state.company_name.left(8)
 	_map_label_anchors.append({
 		"kind": "ad_banner",
 		"id": -100,
@@ -2827,7 +2840,7 @@ func _register_ad_banner_anchor(world_pos: Vector3, spot: String) -> void:
 		"sub": sub_s,
 		"world_pos": world_pos,
 		"mid_pos": world_pos - Vector3(0.0, 4.0, 0.0),
-		"priority": 4,
+		"priority": 4 if spot != "arch" else 3,
 	})
 
 
@@ -3499,6 +3512,10 @@ func _build_airship() -> void:
 	hull.material_override = _make_simple_mat(Color("#D8D2C6"), 0.42, 0.14)
 	_airship.add_child(hull)
 	_tbs(_airship, Vector3(7.4, 0.95, 7.2), Vector3(0.0, 0.0, 0.0), _mat_led_gold, false)
+	# 双舷侧品牌广告屏（玩家投放广告飞艇时高亮绯红鎏金主视觉）
+	var ad_hull_mat: Material = _make_ad_campaign_material()
+	_tbs(_airship, Vector3(0.28, 2.35, 9.2), Vector3(3.62, 0.10, 0.0), ad_hull_mat, false)
+	_tbs(_airship, Vector3(0.28, 2.35, 9.2), Vector3(-3.62, 0.10, 0.0), ad_hull_mat, false)
 	# 十字形空气动力学尾翼稳定板 + 观光客舱窗带 + 底部航行灯
 	_tbs(_airship, Vector3(5.8, 0.22, 2.6), Vector3(0.0, 0.0, -7.2), _mat_trim_bronze, false)
 	_tbs(_airship, Vector3(0.22, 5.2, 2.6), Vector3(0.0, 0.0, -7.2), _mat_trim_bronze, false)
@@ -3575,11 +3592,17 @@ func _step_fountain_and_airship(t: float, _night: float) -> void:
 		var pulse: float = 0.82 + 0.24 * sin(t * 2.8 + float(i) * 0.7)
 		jet.scale.y = pulse
 	if _airship != null:
-		var ang: float = t * 0.14
-		var ax: float = cos(ang) * 118.0
-		var az: float = sin(ang) * 165.0
-		_airship.position = Vector3(ax, 114.0 + sin(t * 0.6) * 4.0, az)
-		_airship.rotation.y = atan2(-sin(ang) * 118.0, cos(ang) * 165.0)
+		var ad_ship: bool = bool(_ad_summary.get("has_airship", false))
+		var ang: float = t * 0.18 + (0.65 if ad_ship else 0.0)
+		var rx: float = 76.0 if ad_ship else 108.0
+		var rz: float = 95.0 if ad_ship else 148.0
+		var alt_y: float = (66.0 + sin(t * 0.6) * 3.0) if ad_ship else (94.0 + sin(t * 0.6) * 4.0)
+		var ax: float = cos(ang) * rx
+		var az: float = sin(ang) * rz
+		_airship.position = Vector3(ax, alt_y, az)
+		_airship.rotation.y = atan2(-sin(ang) * rx, cos(ang) * rz)
+		var sc_v: float = 1.38 if ad_ship else 1.0
+		_airship.scale = Vector3(sc_v, sc_v, sc_v)
 	if _ferris_rotor != null and is_instance_valid(_ferris_rotor):
 		_ferris_rotor.rotation.z = t * 0.22
 		for cab in _ferris_cabins:
@@ -4040,9 +4063,9 @@ func _era_year() -> int:
 
 
 func _apply_atmosphere_era() -> void:
-	# 广告飞艇：2008 年起作为城市常态景观巡航；任意年代开启 2 档黄金广告或举办展销订货会时立即升空巡航！
+	# 广告飞艇：2008 年起作为城市常态景观巡航；任意年代开启 3 档公司全城飞艇、2 档单品广告或展销会时立即升空巡航！
 	if _airship != null:
-		var ad_airship: bool = int(_ad_summary.get("max_tier", 0)) >= 2 or bool(_ad_summary.get("has_expo", false))
+		var ad_airship: bool = bool(_ad_summary.get("has_airship", false))
 		var on: bool = (_era_year() >= 2008) or ad_airship
 		if _airship.visible != on:
 			_airship.visible = on

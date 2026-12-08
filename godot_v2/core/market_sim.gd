@@ -8,6 +8,14 @@ const AD_TIERS: Array = [
 	{"name": "大牌电视推广", "cost": 12000, "boost": 1.36},
 ]
 
+# 公司级全城品牌广告（直接在中关村 3D 地图上投放，提升全线商品销量、知名度与企业声望）
+const COMPANY_AD_TIERS: Array = [
+	{"tier": 0, "name": "未投放", "short": "未投放", "cost": 0, "sales_bonus": 0.00, "rep_gain": 0, "rep_every": 1, "rep_cap": 0, "aw_gain": 0.0, "spots": "未占用地图品牌广告位"},
+	{"tier": 1, "name": "运河街景灯箱", "short": "街景灯箱", "cost": 12000, "sales_bonus": 0.06, "rep_gain": 1, "rep_every": 2, "rep_cap": 90, "aw_gain": 2.0, "spots": "总部/卖场楼顶灯箱 + 运河 2 组街景灯箱"},
+	{"tier": 2, "name": "电子城巨幕冠名", "short": "巨幕冠名", "cost": 28000, "sales_bonus": 0.12, "rep_gain": 1, "rep_every": 1, "rep_cap": 94, "aw_gain": 4.0, "spots": "硅街电子城巨幕 + 跨河金拱 + 4 组灯箱"},
+	{"tier": 3, "name": "全城飞艇霸屏", "short": "飞艇霸屏", "cost": 55000, "sales_bonus": 0.18, "rep_gain": 2, "rep_every": 1, "rep_cap": 98, "aw_gain": 6.0, "spots": "电子城巨幕 + 跨河金拱 + 鎏金广告飞艇巡航"},
+]
+
 # DOS 经典三级自研销售渠道：零抽成直营 / 中关村联销分摊客流 / 全国总代放量破吞吐上限
 const SALES_CHANNELS: Array = [
 	{"idx": 0, "name": "总部直销", "fee_rate": 0.00, "vol_mult": 1.00, "store_load_ratio": 1.00, "desc": "零渠道抽成（100%留存毛利），全量占用自有门店吞吐"},
@@ -440,15 +448,78 @@ static func set_product_ad_tier(state: GameState, product_key: String, tier: int
 	return {"ok": true, "msg": "【%s】已设为「%s」（月费 ¥%d，销量与市占 +%d%%）%s" % [String(target.get("name", "")), lbl, cost, pct, map_hint]}
 
 
+static func company_ad_cost(state: GameState, tier: int) -> int:
+	var clamped: int = clampi(tier, 0, COMPANY_AD_TIERS.size() - 1)
+	var base_c: int = int((COMPANY_AD_TIERS[clamped] as Dictionary)["cost"])
+	if base_c <= 0:
+		return 0
+	var mult: float = EstateSim.era_ops_mult(state.year) if state != null else 1.0
+	return maxi(1000, int(round(float(base_c) * mult / 1000.0)) * 1000)
+
+
+static func company_ad_info(state: GameState, tier: int = -1) -> Dictionary:
+	var t: int = (state.company_ad_tier if state != null else 0) if tier < 0 else tier
+	var clamped: int = clampi(t, 0, COMPANY_AD_TIERS.size() - 1)
+	var d: Dictionary = (COMPANY_AD_TIERS[clamped] as Dictionary).duplicate()
+	d["cost"] = company_ad_cost(state, clamped)
+	return d
+
+
+static func set_company_ad_tier(state: GameState, tier: int, slogan: Variant = null) -> Dictionary:
+	if state == null:
+		return {"ok": false, "msg": "未加载公司状态。"}
+	var clamped: int = clampi(tier, 0, COMPANY_AD_TIERS.size() - 1)
+	var info: Dictionary = company_ad_info(state, clamped)
+	var cost: int = int(info["cost"])
+	if clamped > 0 and clamped > state.company_ad_tier and state.cash < cost:
+		return {"ok": false, "msg": "启动「%s」需至少持有首月预算 ¥%d，现金不足。" % [String(info["name"]), cost]}
+	state.company_ad_tier = clamped
+	if slogan is String:
+		state.company_ad_slogan = String(slogan).strip_edges().left(16)
+	if clamped == 0:
+		return {"ok": true, "msg": "已停止公司级全城品牌广告，地图品牌广告位已撤下。"}
+	var pct: int = int(round(float(info["sales_bonus"]) * 100.0))
+	return {
+		"ok": true,
+		"msg": "已开启公司级广告「%s」（月费 ¥%d，全线销量 +%d%%）：%s！" % [
+			String(info["name"]), cost, pct, String(info["spots"])
+		],
+	}
+
+
+static func settle_company_ad_monthly(state: GameState, events: Array) -> void:
+	if state == null or state.company_ad_tier <= 0:
+		return
+	var info: Dictionary = company_ad_info(state, state.company_ad_tier)
+	var rep_every: int = maxi(1, int(info.get("rep_every", 1)))
+	var rep_gain: int = int(info.get("rep_gain", 0))
+	var rep_cap: int = int(info.get("rep_cap", 90))
+	if rep_gain > 0 and (state.turn_index % rep_every) == 0 and state.reputation < rep_cap:
+		var actual_rep: int = mini(rep_cap - state.reputation, rep_gain)
+		state.reputation += actual_rep
+		if actual_rep > 0:
+			events.append({
+				"type": "company_ad",
+				"room": "market",
+				"title": "全城品牌曝光 · %s" % String(info["name"]),
+				"text": "中关村品牌广告持续发酵：全线销量 +%d%%，企业声望 +%d（当前 %d）。" % [
+					int(round(float(info["sales_bonus"]) * 100.0)), actual_rep, state.reputation
+				],
+			})
+
+
 static func active_ad_summary(state: GameState) -> Dictionary:
 	if state == null:
 		return {
 			"active_count": 0, "max_tier": 0, "tier2_count": 0, "monthly_cost": 0,
-			"has_expo": false, "featured_name": "", "featured_tier": 0,
+			"company_ad_tier": 0, "company_ad_cost": 0, "company_ad_name": "未投放",
+			"company_ad_short": "未投放", "company_ad_slogan": "", "company_ad_sales_pct": 0,
+			"has_expo": false, "has_rooftop_and_canal": false, "has_mall_screen_and_arch": false,
+			"has_airship": false, "featured_name": "", "featured_tier": 0,
 			"featured_tier_label": "", "featured_boost_pct": 0, "products": [], "sig": "ad0",
 		}
 	var prods: Array = []
-	var monthly_cost: int = 0
+	var prod_cost: int = 0
 	var max_tier: int = 0
 	var tier2_count: int = 0
 	for op in state.own_products:
@@ -458,7 +529,7 @@ static func active_ad_summary(state: GameState) -> Dictionary:
 		if t <= 0:
 			continue
 		var c: int = ad_tier_cost(state, t)
-		monthly_cost += c
+		prod_cost += c
 		max_tier = maxi(max_tier, t)
 		if t >= 2:
 			tier2_count += 1
@@ -477,7 +548,7 @@ static func active_ad_summary(state: GameState) -> Dictionary:
 		if t2 <= 0:
 			continue
 		var c2: int = ad_tier_cost(state, t2)
-		monthly_cost += c2
+		prod_cost += c2
 		max_tier = maxi(max_tier, t2)
 		if t2 >= 2:
 			tier2_count += 1
@@ -496,18 +567,33 @@ static func active_ad_summary(state: GameState) -> Dictionary:
 			return bool(a["is_own"])
 		return float(a["awareness"]) > float(b["awareness"])
 	)
+	var co_t: int = clampi(state.company_ad_tier, 0, COMPANY_AD_TIERS.size() - 1)
+	var co_info: Dictionary = company_ad_info(state, co_t)
+	var co_cost: int = int(co_info["cost"])
 	var has_expo: bool = state.temp_sales_months > 0 and state.last_expo_turn >= 0 and (state.turn_index - state.last_expo_turn) <= 2
+	var has_rooftop: bool = co_t >= 1 or max_tier >= 1 or has_expo
+	var has_mall: bool = co_t >= 2 or max_tier >= 2 or has_expo
+	var has_airship: bool = co_t >= 3 or max_tier >= 2 or has_expo
 	var feat_name: String = String(prods[0]["name"]) if not prods.is_empty() else ""
 	var feat_tier: int = int(prods[0]["tier"]) if not prods.is_empty() else 0
-	var feat_lbl: String = ad_tier_label(state, feat_tier, true) if feat_tier > 0 else ("展销会" if has_expo else "")
-	var feat_pct: int = int(round((float(AD_TIERS[feat_tier]["boost"]) - 1.0) * 100.0)) if feat_tier > 0 else (14 if has_expo else 0)
-	var sig: String = "ad:%d:%d:%d:%s:%d" % [prods.size(), max_tier, tier2_count, feat_name, 1 if has_expo else 0]
+	var feat_lbl: String = ad_tier_label(state, feat_tier, true) if feat_tier > 0 else (String(co_info["short"]) if co_t > 0 else ("展销会" if has_expo else ""))
+	var feat_pct: int = int(round((float(AD_TIERS[feat_tier]["boost"]) - 1.0) * 100.0)) if feat_tier > 0 else (int(round(float(co_info["sales_bonus"]) * 100.0)) if co_t > 0 else (14 if has_expo else 0))
+	var sig: String = "ad:%d:%d:%d:%s:%d:co%d:%s" % [prods.size(), max_tier, tier2_count, feat_name, 1 if has_expo else 0, co_t, state.company_ad_slogan]
 	return {
 		"active_count": prods.size(),
 		"max_tier": max_tier,
 		"tier2_count": tier2_count,
-		"monthly_cost": monthly_cost,
+		"monthly_cost": prod_cost + co_cost,
+		"company_ad_tier": co_t,
+		"company_ad_cost": co_cost,
+		"company_ad_name": String(co_info["name"]),
+		"company_ad_short": String(co_info["short"]),
+		"company_ad_slogan": state.company_ad_slogan,
+		"company_ad_sales_pct": int(round(float(co_info["sales_bonus"]) * 100.0)),
 		"has_expo": has_expo,
+		"has_rooftop_and_canal": has_rooftop,
+		"has_mall_screen_and_arch": has_mall,
+		"has_airship": has_airship,
 		"featured_name": feat_name,
 		"featured_tier": feat_tier,
 		"featured_tier_label": feat_lbl,
@@ -527,9 +613,15 @@ static func clear_all_ads(state: GameState) -> Dictionary:
 		if int(ag.get("ad_tier", 0)) > 0:
 			ag["ad_tier"] = 0
 			cleared += 1
-	if cleared == 0:
-		return {"ok": false, "msg": "当前没有开启中的产品广宣。"}
-	return {"ok": true, "msg": "已停止全部 %d 款产品的月度广宣，地图广告位已撤下。" % cleared}
+	var had_co: bool = state.company_ad_tier > 0
+	if had_co:
+		state.company_ad_tier = 0
+	if cleared == 0 and not had_co:
+		return {"ok": false, "msg": "当前没有开启中的广宣投放。"}
+	var extra: String = "及公司级品牌广告" if had_co else ""
+	if cleared > 0:
+		return {"ok": true, "msg": "已停止 %d 款单品广宣%s，地图广告位已撤下。" % [cleared, extra]}
+	return {"ok": true, "msg": "已停止公司级品牌广告，地图广告位已撤下。"}
 
 
 static func ecosystem_synergy_info(state: GameState) -> Dictionary:
@@ -576,7 +668,7 @@ static func start_own_flash_sale(state: GameState, prod_id: int) -> Dictionary:
 
 
 static func total_monthly_ad_spend(state: GameState) -> int:
-	var total: int = 0
+	var total: int = company_ad_cost(state, state.company_ad_tier)
 	for ag in state.agencies:
 		total += ad_tier_cost(state, int(ag.get("ad_tier", 0)))
 	for op in state.own_products:
@@ -1464,9 +1556,12 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 	var dist_b: Dictionary = EstateSim.district_bonus_summary(state, data)
 	var district_traffic_mult: float = float(dist_b.get("mall_traffic_mult", 1.0))
 
-	# 重归一化销售乘数：人数系数收紧至 0.07/人（上限 0.30），引入 biz_skill、展厅设施、传奇渠道与商圈客流
+	# 重归一化销售乘数：人数系数收紧至 0.07/人（上限 0.30），引入 biz_skill、展厅设施、公司品牌广告、传奇渠道与商圈客流
+	var co_ad_info: Dictionary = company_ad_info(state, state.company_ad_tier)
+	var co_ad_sales_bonus: float = float(co_ad_info.get("sales_bonus", 0.0))
+	var co_ad_aw_gain: float = float(co_ad_info.get("aw_gain", 0.0))
 	var headcount_bonus: float = minf(0.30, float(sales_count) * 0.07)
-	var sales_mult: float = maxf(0.55, 1.0 + state.sales_bonus + state.temp_sales_boost + partner_sales + headcount_bonus + biz_bonus + leg_sales_bonus + fac_sales_bonus + (float(state.reputation) / 260.0))
+	var sales_mult: float = maxf(0.55, 1.0 + state.sales_bonus + state.temp_sales_boost + co_ad_sales_bonus + partner_sales + headcount_bonus + biz_bonus + leg_sales_bonus + fac_sales_bonus + (float(state.reputation) / 260.0))
 
 	# Pass 1：去 SKU 稀释，独立计算每款在售商品的期望月需求（叠加季节波峰、知名度蓄势、三级分销渠道与防盗版/品控因子）
 	var ag_plans: Array = []
@@ -1488,6 +1583,9 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 		ag["retired"] = is_retired_era
 		var ad_t: int = clampi(int(ag.get("ad_tier", 0)), 0, AD_TIERS.size() - 1)
 		var aw_ag: float = _step_product_awareness(ag, ad_t, false)
+		if co_ad_aw_gain > 0.0 and not is_retired_era:
+			aw_ag = snappedf(minf(100.0, aw_ag + co_ad_aw_gain), 0.5)
+			ag["awareness"] = aw_ag
 		var stock: int = int(ag.get("stock", 0))
 		var raw_u: int = 0
 		var comp_ag: Dictionary = {}
@@ -1536,6 +1634,9 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 		var ch_info: Dictionary = sales_channel_info(state, ch_idx)
 		var slow_dec: bool = (ch_idx == 2) or (int(op.get("weighted_score", 65)) >= 82)
 		var aw_op: float = _step_product_awareness(op, ad_to, slow_dec)
+		if co_ad_aw_gain > 0.0 and not is_obsolete:
+			aw_op = snappedf(minf(100.0, aw_op + co_ad_aw_gain), 0.5)
+			op["awareness"] = aw_op
 		var prot_drag: Dictionary = OperationsSim.product_piracy_and_defect_drag(state, op)
 		var stock: int = int(op.get("stock", 0))
 		var raw_u_o: int = 0
