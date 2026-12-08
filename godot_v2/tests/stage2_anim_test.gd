@@ -164,6 +164,17 @@ func _test_office_character_polish(office: OfficeInteriorView) -> void:
 			hit_ambient = true
 	_assert(picked_set.size() == sample_staff.size(), "Office Characters: 8 diverse staff receive 8 distinct sprites (got %d)" % picked_set.size())
 	_assert(not hit_ambient, "Office Characters: staff sprite pool never clones fixed ambient NPCs")
+	var used_ov: Dictionary = {}
+	var mgmt_m_keys: Dictionary = {}
+	for ov_m in [
+		{"id": 9001, "room": "lab", "gender": "男"}, {"id": 9102, "room": "lab", "gender": "男"},
+		{"id": 9104, "room": "sales", "gender": "男"}, {"id": 9106, "room": "sales", "gender": "男"},
+		{"id": 9108, "room": "mgmt", "gender": "男"}, {"id": 9110, "room": "mgmt", "gender": "男"},
+	]:
+		var ov_k: String = OfficeInteriorView.pick_staff_char_key(ov_m, used_ov)
+		if String(ov_m["room"]) == "mgmt":
+			mgmt_m_keys[ov_k] = true
+	_assert(mgmt_m_keys.size() == 2, "Office Characters: 6 males across 3 rooms still avoid same-room clones in mgmt")
 
 
 func _test_city_3d_vehicles_and_peds(city_v: CityMapView) -> void:

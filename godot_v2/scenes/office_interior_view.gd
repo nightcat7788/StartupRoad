@@ -193,7 +193,7 @@ const TIER_LAYOUTS: Dictionary = {
 		},
 		"empty_spots": {"lab": Vector2(0.380, 0.395), "sales": Vector2(0.775, 0.505), "mgmt": Vector2(0.295, 0.655)},
 		"lab_slots": [Vector2(0.358, 0.460), Vector2(0.405, 0.495), Vector2(0.386, 0.345), Vector2(0.342, 0.305)],
-		"sales_slots": [Vector2(0.615, 0.505), Vector2(0.795, 0.455), Vector2(0.745, 0.405)],
+		"sales_slots": [Vector2(0.615, 0.505), Vector2(0.795, 0.455), Vector2(0.742, 0.420)],
 		"guest_slots": [Vector2(0.702, 0.525), Vector2(0.760, 0.575)],
 		"mgmt_slots": [Vector2(0.230, 0.625), Vector2(0.365, 0.650), Vector2(0.295, 0.645)],
 		"admin_pos": Vector2(0.495, 0.460),
@@ -1495,7 +1495,8 @@ func compute_walk_bob(pose: String, t: float, move_speed: float) -> float:
 
 static func pick_staff_char_key(member: Dictionary, used_keys: Dictionary) -> String:
 	var tid: int = absi(int(member.get("id", 0)))
-	var is_female: bool = String(member.get("gender", "男")) == "女"
+	var g_str: String = String(member.get("gender", "男")).strip_edges().to_lower()
+	var is_female: bool = (g_str == "女" or g_str == "f" or g_str == "female")
 	var room_k: String = String(member.get("room", "lab"))
 	if room_k != "lab" and room_k != "mgmt":
 		room_k = "sales"
@@ -1510,8 +1511,17 @@ static func pick_staff_char_key(member: Dictionary, used_keys: Dictionary) -> St
 		var ck: String = String(ck_v)
 		if not used_keys.has(ck):
 			used_keys[ck] = true
+			used_keys["%s:%s" % [room_k, ck]] = true
 			return ck
-	return String(order[tid % order.size()])
+	for ck_v2 in order:
+		var ck2: String = String(ck_v2)
+		var rk2: String = "%s:%s" % [room_k, ck2]
+		if not used_keys.has(rk2):
+			used_keys[rk2] = true
+			return ck2
+	var fb: String = String(order[tid % order.size()])
+	used_keys["%s:%s" % [room_k, fb]] = true
+	return fb
 
 
 func _draw_staff_actor(feet: Vector2, ch_h: float, member: Dictionary, char_key_in: String, pose: String, flip_t: float, move_speed: float, walk_phase: float, dept_col: Color, bold_font: Font) -> void:

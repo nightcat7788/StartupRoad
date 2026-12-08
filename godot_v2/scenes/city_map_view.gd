@@ -146,7 +146,7 @@ func _build_3d_maquette_viewport() -> void:
 	_hover_tip = PanelContainer.new()
 	_hover_tip.visible = false
 	_hover_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hover_tip.custom_minimum_size = Vector2(236, 0)
+	_hover_tip.custom_minimum_size = Vector2(264, 0)
 	var ht_sb: StyleBoxFlat = ThemeFactory.make_box(Color(0.102, 0.125, 0.118, 0.94), ThemeFactory.COL_HUD_GOLD_BORDER, 8, 1, 12, 9, 10)
 	ht_sb.border_width_top = 2
 	_hover_tip.add_theme_stylebox_override("panel", ht_sb)
@@ -176,6 +176,7 @@ func _build_3d_maquette_viewport() -> void:
 	_hover_tip_meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	htv.add_child(_hover_tip_meta)
 	_hover_tip_sub = UiWidgets.make_label("", 11, ThemeFactory.COL_HUD_MUTED)
+	_hover_tip_sub.custom_minimum_size = Vector2(240, 0)
 	_hover_tip_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hover_tip_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	htv.add_child(_hover_tip_sub)
@@ -1092,8 +1093,10 @@ func _update_hover_tip(lid: int, pos: Vector2) -> void:
 		_hover_tip_meta.text = "%dF · 月租 %s · 买断 %s" % [fl, ThemeFactory.fmt_money(rent_v), ThemeFactory.fmt_compact_money(buy_v)]
 		_hover_tip_sub.text = "%s · 左键点击查看入驻方案" % String(lm.get("zone_label", "商办地标"))
 	_hover_tip.visible = true
-	var px: float = clampf(pos.x + 18.0, 14.0, maxf(14.0, size.x - 270.0))
-	var py: float = clampf(pos.y - 16.0, 74.0, maxf(74.0, size.y - 110.0))
+	_hover_tip.reset_size()
+	var tip_sz: Vector2 = _hover_tip.get_combined_minimum_size()
+	var px: float = clampf(pos.x + 18.0, 14.0, maxf(14.0, size.x - maxf(276.0, tip_sz.x + 14.0)))
+	var py: float = clampf(pos.y - 16.0, 74.0, maxf(74.0, size.y - maxf(96.0, tip_sz.y + 86.0)))
 	_hover_tip.position = Vector2(px, py)
 
 
@@ -1113,6 +1116,8 @@ func _update_ad_hover_tip(pos: Vector2) -> void:
 	_hover_tip_meta.text = "%s · 全线销量 +%d%% · 月费 %s" % [tier_nm, sales_pct, ThemeFactory.fmt_compact_money(cost_m)]
 	_hover_tip_sub.text = "左键点击管理品牌飞艇档位或自定义空中标语"
 	_hover_tip.visible = true
-	var px: float = clampf(pos.x + 18.0, 14.0, maxf(14.0, size.x - 270.0))
-	var py: float = clampf(pos.y - 16.0, 74.0, maxf(74.0, size.y - 110.0))
+	_hover_tip.reset_size()
+	var tip_sz2: Vector2 = _hover_tip.get_combined_minimum_size()
+	var px: float = clampf(pos.x + 18.0, 14.0, maxf(14.0, size.x - maxf(276.0, tip_sz2.x + 14.0)))
+	var py: float = clampf(pos.y - 16.0, 74.0, maxf(74.0, size.y - maxf(96.0, tip_sz2.y + 86.0)))
 	_hover_tip.position = Vector2(px, py)

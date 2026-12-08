@@ -3634,7 +3634,7 @@ func _make_airship_label3d(font_sz: int, px_sz: float, is_billboard: bool = fals
 	lbl.font_size = font_sz
 	lbl.pixel_size = px_sz
 	lbl.modulate = Color("#FFF4CE")
-	lbl.outline_size = 9 if is_billboard else 6
+	lbl.outline_size = 5 if is_billboard else 6
 	lbl.outline_modulate = Color("#5A1412")
 	lbl.shaded = false
 	lbl.double_sided = false
@@ -3691,9 +3691,9 @@ func _build_airship() -> void:
 	_airship_banner_lbl_l.position = Vector3(-0.20, 0.0, -11.6)
 	_airship_banner_lbl_l.rotation_degrees = Vector3(0.0, -90.0, 0.0)
 	_airship_banner_node.add_child(_airship_banner_lbl_l)
-	# 飞艇上方自适应尺寸空中标语（全景与拉近均清晰可读，且零 2D 叠层每帧重绘开销）
-	_airship_sky_lbl = _make_airship_label3d(42, 0.00095, true, true)
-	_airship_sky_lbl.position = Vector3(0.0, 7.0, -1.0)
+	# 飞艇上方自适应尺寸空中标语（按 32.5° 视场角精确校准 ~16-18px 屏高，清晰可读且不遮挡艇体/横幅）
+	_airship_sky_lbl = _make_airship_label3d(26, 0.00030, true, true)
+	_airship_sky_lbl.position = Vector3(0.0, 9.8, -1.5)
 	_airship_sky_lbl.visible = false
 	_airship.add_child(_airship_sky_lbl)
 	# 十字形空气动力学尾翼稳定板 + 观光客舱窗带 + 底部航行灯
