@@ -185,6 +185,7 @@ static func unlock_tech_platform(state: GameState, platform_id: String) -> Dicti
 	if state.cash < cost:
 		return {"ok": false, "msg": "攻关【%s】需专项研发投入 ¥%d，现金不足。" % [String(def["name"]), cost]}
 	state.cash -= cost
+	state.record_ledger("operating_expense", cost)
 	state.rd_tech_platforms.append(platform_id)
 	state.reputation = mini(100, state.reputation + 3)
 	state.add_chronicle("核心技术栈", "攻克公司级底层平台【%s】（%s）！" % [String(def["name"]), String(def["effect_short"])])
@@ -613,6 +614,7 @@ static func start_project(
 	if state.cash < dev_cost:
 		return {"ok": false, "msg": "立项研发经费需 ¥%d，现金不足。" % dev_cost}
 	state.cash -= dev_cost
+	state.record_ledger("operating_expense", dev_cost)
 	var ag_exp: Dictionary = MarketSim.agency_category_expertise(state, category_id)
 	var init_prog_total: float = minf(24.0, float(pred.get("init_progress", 0.0)) + float(ag_exp.get("init_progress", 0.0)))
 
@@ -713,6 +715,7 @@ static func inject_project_funding(state: GameState, proj_id: int) -> Dictionary
 		if state.cash < add_cost:
 			return {"ok": false, "msg": "追加研发攻坚经费需 ¥%d，现金不足。" % add_cost}
 		state.cash -= add_cost
+		state.record_ledger("operating_expense", add_cost)
 		proj["extra_funded"] = true
 		proj["budget"] = int(proj.get("budget", 0)) + add_cost
 		proj["progress"] = minf(96.0, float(proj.get("progress", 0.0)) + 10.0)
@@ -742,6 +745,7 @@ static func run_project_qa(state: GameState, proj_id: int) -> Dictionary:
 		if state.cash < qa_cost:
 			return {"ok": false, "msg": "启动封测除虫需测试经费 ¥%d，现金不足。" % qa_cost}
 		state.cash -= qa_cost
+		state.record_ledger("operating_expense", qa_cost)
 		var lab_lvl: int = EstateSim.facility_level(state, "lab")
 		var cut: int = 30 if lab_lvl >= 2 else 24
 		var new_bugs: int = maxi(0, bugs - cut)
@@ -967,6 +971,8 @@ static func cancel_project(state: GameState, proj_id: int) -> Dictionary:
 		state.active_projects.remove_at(i)
 		_ensure_priority_project(state)
 		state.cash += refund
+		# 研发经费退款冲回原支出，属偶发非经营损益
+		state.record_ledger("non_operating", refund)
 		return {"ok": true, "msg": "已中止在研项目【%s】及时止损，收回剩余研发经费 ¥%d。" % [nm, refund], "refund": refund}
 	return {"ok": false, "msg": "未找到该在研项目。"}
 
@@ -1379,12 +1385,17 @@ static func restock_unit_cost(state: GameState, prod: Dictionary) -> Dictionary:
 static func outsource_limits(state: GameState) -> Dictionary:
 	var cap_s: float = EstateSim.era_capacity_scale(state.year) if state != null else 1.0
 	var best_f: Dictionary = FactorySim.resolve_external_foundry(state) if state != null else {}
+	# 月度总产能上限 = 共享外协总池（最高已解锁档产能），与工厂面板口径完全同源
 	var m_cap: int = int(best_f.get("monthly_cap", maxi(120, int(round(120.0 * cap_s / 10.0)) * 10)))
+	# 单批上限保持年代缩放基线口径（80 台基数），不随已解锁代工厂档位浮动：
+	# 该上限的语义是"单笔补货不得吃掉整月产能"，属于节奏控制而非产能定价；
+	# 若跟随代工厂档位放开，会在 1984 年凭空放大单笔批量（口径蔓延）。
 	var b_cap: int = mini(m_cap, maxi(80, int(round(80.0 * cap_s / 10.0)) * 10))
 	return {
 		"monthly_cap": m_cap,
 		"batch_cap": b_cap,
 		"foundry_name": String(best_f.get("name", "外协代工")),
+		"foundry_id": String(best_f.get("id", "")),
 	}
 
 
@@ -1418,6 +1429,10 @@ static func restock_own_product(state: GameState, prod_id: int, qty: int) -> Dic
 			state.cash -= cost
 			if is_hw and fcap <= 0:
 				state.outsource_used_this_month += eff_qty
+				# 按厂分账（与工厂面板代工同一口径）：卖场补货默认走当前最高已解锁代工厂
+				var ofid: String = String(out_lim.get("foundry_id", ""))
+				if not ofid.is_empty():
+					state.outsource_used_by_foundry[ofid] = int(state.outsource_used_by_foundry.get(ofid, 0)) + eff_qty
 			elif is_hw and fcap > 0:
 				state.factory_used_this_month += eff_qty
 			GameState.add_stock_with_cost(p, false, eff_qty, cost)
@@ -1617,6 +1632,7 @@ static func upgrade_product_packaging(state: GameState, prod_id: int) -> Diction
 		if state.cash < cost:
 			return {"ok": false, "msg": "精装典藏改版投入需 ¥%d，现金不足。" % cost}
 		state.cash -= cost
+		state.record_ledger("operating_expense", cost)
 		p["packaging_upgraded"] = true
 		p["weighted_score"] = mini(99, int(p.get("weighted_score", 70)) + 3)
 		p["focus_extra_life"] = int(p.get("focus_extra_life", 0)) + 8
@@ -1652,6 +1668,7 @@ static func release_maintenance_patch(state: GameState, prod_id: int) -> Diction
 		if state.cash < cost:
 			return {"ok": false, "msg": "发布%s需研发维护经费 ¥%d，现金不足。" % [lbl, cost]}
 		state.cash -= cost
+		state.record_ledger("operating_expense", cost)
 		var prev_bugs: int = int(p.get("bug_risk", 0))
 		p["sp_patched"] = true
 		p["bug_risk"] = 0
@@ -1704,6 +1721,7 @@ static func upgrade_product_protection(state: GameState, prod_id: int) -> Dictio
 		if state.cash < cost:
 			return {"ok": false, "msg": "升级「%s」需投入 ¥%d，现金不足。" % [String(info["name"]), cost]}
 		state.cash -= cost
+		state.record_ledger("operating_expense", cost)
 		p["protection_level"] = nxt_lv
 		state.reputation = mini(100, state.reputation + (2 if nxt_lv == 2 else 1))
 		return {

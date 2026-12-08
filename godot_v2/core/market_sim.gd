@@ -197,6 +197,7 @@ static func upgrade_agency_exclusive(state: GameState, pid: int) -> Dictionary:
 		if state.cash < cost:
 			return {"ok": false, "msg": "签订区域独家总代权需保证金 ¥%d，当前现金不足。" % cost}
 		state.cash -= cost
+		state.record_ledger("operating_expense", cost)
 		ag["exclusive"] = true
 		state.reputation = mini(100, state.reputation + 1)
 		return {
@@ -335,6 +336,7 @@ static func recruit_distributor(state: GameState, data: DataLoader, dist_id: Str
 		if state.cash < cost:
 			return {"ok": false, "msg": "渠道建网与展陈签约费需 ¥%d，现金不足。" % cost}
 		state.cash -= cost
+		state.record_ledger("operating_expense", cost)
 		var rec: Dictionary = {
 			"id": dist_id,
 			"name": String(item["name"]),
@@ -507,6 +509,7 @@ static func run_product_launch_event(state: GameState, data: DataLoader, prod_id
 		if state.cash < cost:
 			return {"ok": false, "msg": "筹办新品发布会需会务与媒体费 ¥%d，现金不足。" % cost}
 		state.cash -= cost
+		state.record_ledger("operating_expense", cost)
 		p["last_launch_promo_turn"] = state.turn_index
 		var new_aw: float = minf(100.0, float(p.get("awareness", 45.0)) + 30.0)
 		p["awareness"] = snappedf(new_aw, 0.5)
@@ -567,6 +570,7 @@ static func run_expo_campaign(state: GameState, data: DataLoader, rng: RandomNum
 	if state.cash < cost:
 		return {"ok": false, "msg": "参展布展与订货会经费需 ¥%d，现金不足。" % cost}
 	state.cash -= cost
+	state.record_ledger("operating_expense", cost)
 	state.last_expo_turn = state.turn_index
 	state.temp_sales_boost = maxf(state.temp_sales_boost, 0.14)
 	state.temp_sales_months = maxi(state.temp_sales_months, 2)
@@ -1505,6 +1509,8 @@ static func acquire_rival_product(state: GameState, data: DataLoader, rival_prod
 		return {"ok": false, "msg": "买断收购【%s】产品版权需 ¥%d，现金不足。" % [String(rp.get("name", "")), buyout_price]}
 
 	state.cash -= buyout_price
+	# 买断友商产品版权是资本性支出（换取可长期销售的产品资产），归投资流出
+	state.record_ledger("investing_out", buyout_price)
 	var rv: Dictionary = _find_rival_by_id(state, int(terms["rival_id"]))
 	if not rv.is_empty():
 		rv["cash"] = mini(3000000000, int(rv.get("cash", 200000)) + int(round(float(buyout_price) * 0.70)))
@@ -1750,6 +1756,7 @@ static func renew_agency(state: GameState, data: DataLoader, pid: int) -> Dictio
 			if state.cash < fee:
 				return {"ok": false, "msg": "续约费需 ¥%d，现金不足。" % fee}
 			state.cash -= fee
+			state.record_ledger("operating_expense", fee)
 			ag["months_left"] = int(ag.get("months_left", 0)) + 12
 			return {"ok": true, "msg": "【%s】已续约 12 个月（费用 ¥%d）。" % [String(ag["name"]), fee]}
 	return {"ok": false, "msg": "未找到该代理产品。"}
@@ -1918,12 +1925,12 @@ static func restock_and_fulfill_order(state: GameState, order_id: int) -> Dictio
 		var target: Dictionary = _find_product_by_key(state, pkey)
 		var is_hw_r: bool = (not pkey.begins_with("ag:")) and String(target.get("kind", "software")) == "hardware"
 		var fcap_r: int = EstateSim.total_factory_capacity(state)
+		var out_lim_r: Dictionary = OperationsSim.outsource_limits(state)
 		if is_hw_r:
 			if fcap_r > 0:
 				if FactorySim.available_capacity(state) < deficit:
 					return {"ok": false, "msg": "本月工厂空闲产能不足以补齐 %d 台硬件缺口（剩余 %d 台）。" % [deficit, FactorySim.available_capacity(state)]}
 			else:
-				var out_lim_r: Dictionary = OperationsSim.outsource_limits(state)
 				var out_cap_m: int = int(out_lim_r["monthly_cap"])
 				var out_cap_b: int = int(out_lim_r["batch_cap"])
 				var out_rem: int = maxi(0, out_cap_m - state.outsource_used_this_month)
@@ -1933,11 +1940,16 @@ static func restock_and_fulfill_order(state: GameState, order_id: int) -> Dictio
 		if state.cash < rcost:
 			return {"ok": false, "msg": "补齐 %d 台缺口需垫付采购/生产费 ¥%d，现金不足。" % [deficit, rcost]}
 		state.cash -= rcost
+		state.record_ledger("inventory_purchase", rcost)
 		if is_hw_r:
 			if fcap_r > 0:
 				state.factory_used_this_month += deficit
 			else:
 				state.outsource_used_this_month += deficit
+				# 按厂分账（与工厂面板代工同一口径）：紧急补齐走当前最高已解锁代工厂
+				var efid: String = String(out_lim_r.get("foundry_id", ""))
+				if not efid.is_empty():
+					state.outsource_used_by_foundry[efid] = int(state.outsource_used_by_foundry.get(efid, 0)) + deficit
 		GameState.add_stock_with_cost(target, pkey.begins_with("ag:"), deficit, rcost)
 		state.record_ledger("inventory_purchase", rcost)
 		var f_res: Dictionary = fulfill_order(state, order_id)

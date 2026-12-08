@@ -61,6 +61,7 @@ static func befriend_rival(state: GameState, rival_id: int) -> Dictionary:
 		if int(rv.get("last_befriend_turn", -99)) == state.turn_index:
 			return {"ok": false, "msg": "本月已拜访过【%s】，下月可再次设宴深化关系。" % String(rv["name"])}
 		state.cash -= cost
+		state.record_ledger("operating_expense", cost)
 		rv["last_befriend_turn"] = state.turn_index
 		var next_rel: int = clampi(int(rv.get("relation", 0)) + 32, -100, 100)
 		rv["relation"] = next_rel
@@ -89,6 +90,7 @@ static func run_spy_operation(state: GameState, data: DataLoader, op_type: Strin
 		if state.cash < cost:
 			return {"ok": false, "msg": "商业情报刺探需 ¥%d，现金不足。" % cost}
 		state.cash -= cost
+		state.record_ledger("operating_expense", cost)
 		state.spy_ops_done += 1
 		state.spy_last_turn_by_op[op_type] = state.turn_index
 		var cats: Array = OperationsSim.available_categories(state, data)
@@ -111,6 +113,7 @@ static func run_spy_operation(state: GameState, data: DataLoader, op_type: Strin
 		if state.cash < cost2:
 			return {"ok": false, "msg": "逆向技术情报行动需 ¥%d，现金不足。" % cost2}
 		state.cash -= cost2
+		state.record_ledger("operating_expense", cost2)
 		state.spy_ops_done += 1
 		state.spy_last_turn_by_op[op_type] = state.turn_index
 		var proj: Dictionary = OperationsSim.primary_project(state)
@@ -144,6 +147,7 @@ static func run_spy_operation(state: GameState, data: DataLoader, op_type: Strin
 		if locked.is_empty():
 			return {"ok": false, "msg": "暂无可渗透的友商在职高管。"}
 		state.cash -= cost3
+		state.record_ledger("operating_expense", cost3)
 		state.spy_ops_done += 1
 		state.spy_last_turn_by_op[op_type] = state.turn_index
 		locked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -186,12 +190,14 @@ static func resolve_lawsuit(state: GameState, lawsuit_id: int, strategy: String,
 			if kind == "plaintiff":
 				var got: int = int(round(float(claim) * 0.48))
 				state.cash += got
+				state.record_ledger("non_operating", got)
 				state.lawsuits_won += 1
 				state.reputation = mini(100, state.reputation + 2)
 				return {"ok": true, "msg": "与 %s 庭外和解，快速收回版权授权费 ¥%d！" % [opp, got]}
 			else:
 				var pay: int = int(round(float(claim) * 0.55))
 				state.cash -= pay
+				state.record_ledger("non_operating", -pay)
 				return {"ok": true, "msg": "与 %s 达成庭外和解，赔付 ¥%d 结案止损。" % [opp, pay]}
 
 		# 聘请金牌律师强硬开庭（律师费按年代与标的额浮动，胜率封顶 84% 保持博弈张力）
@@ -201,11 +207,13 @@ static func resolve_lawsuit(state: GameState, lawsuit_id: int, strategy: String,
 			return {"ok": false, "msg": "聘请金牌律师团诉讼费需 ¥%d，现金不足。" % lawyer_fee}
 		state.active_lawsuits.remove_at(i)
 		state.cash -= lawyer_fee
+		state.record_ledger("operating_expense", lawyer_fee)
 		var win_rate: float = float(est_l["win_rate"])
 		var won: bool = rng.randf() < win_rate
 		if kind == "plaintiff":
 			if won:
 				state.cash += claim
+				state.record_ledger("non_operating", claim)
 				state.lawsuits_won += 1
 				state.reputation = mini(100, state.reputation + 6)
 				return {"ok": true, "msg": "海淀法院一审胜诉！%s 须赔偿我方侵权损失 ¥%d，行业声望 +6！" % [opp, claim]}
@@ -216,6 +224,7 @@ static func resolve_lawsuit(state: GameState, lawsuit_id: int, strategy: String,
 				state.reputation = mini(100, state.reputation + 4)
 				return {"ok": true, "msg": "金牌律师抗辩大获全胜！驳回 %s 全部诉讼请求，免赔结案！" % opp}
 			state.cash -= claim
+			state.record_ledger("non_operating", -claim)
 			state.reputation = maxi(0, state.reputation - 4)
 			return {"ok": true, "msg": "败诉赔付 %s ¥%d（已从现金扣除），建议开启企业法务防火墙。" % [opp, claim]}
 	return {"ok": false, "msg": "案件已结案。"}
@@ -227,6 +236,8 @@ static func settle_monthly_rivalry(state: GameState, rng: RandomNumberGenerator,
 	var shield_cost: int = int(round(float(raw_shield) * (1.0 - mgmt_disc_s)))
 	if shield_cost > 0:
 		state.cash -= shield_cost
+		# 刻意不记账：turn_engine 已把 shield_cost 并入 fixed_cost（line 153），
+		# 这里再 record_ledger 会双扣，让 other_cash_net 恒正。
 
 	# 处理过期未应诉案件（自动判赔）
 	var kept: Array = []
@@ -236,6 +247,7 @@ static func settle_monthly_rivalry(state: GameState, rng: RandomNumberGenerator,
 			if String(lw.get("kind", "")) == "defense":
 				var pen: int = int(lw.get("claim_amount", 50000))
 				state.cash -= pen
+				state.record_ledger("non_operating", -pen)
 				events.append({"type": "lawsuit_alert", "room": "boss", "title": "缺席败诉", "text": "未及时应诉 %s，自动强制划扣赔偿 ¥%d！" % [String(lw["opponent"]), pen]})
 		else:
 			lw["months_left"] = left
@@ -273,6 +285,7 @@ static func settle_monthly_rivalry(state: GameState, rng: RandomNumberGenerator,
 		if state.legal_shield_active:
 			var comp_v: int = int(round(22000.0 * EstateSim.era_ops_mult(state.year) / 1000.0)) * 1000
 			state.cash += comp_v
+			state.record_ledger("non_operating", comp_v)
 			events.append({"type": "spy_blocked", "room": "mgmt", "title": "拦截商业间谍", "text": "企业法务防火墙截获%s窃密企图，反获赔偿 ¥%d！" % [attacker_name, comp_v]})
 		elif not state.active_projects.is_empty():
 			var pr: Dictionary = OperationsSim.primary_project(state)
@@ -414,6 +427,8 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 			return {"ok": false, "msg": "并购贷款 ¥%d 超出当前中关村银行可用授信额度（¥%d），请先偿还旧债或改用全现金并购！" % [add_loan, credit_avail]}
 
 	state.cash -= pay_cash
+	# 并购交割是资本性支出（换取友商资产/产权），归投资流出而非经营费用
+	state.record_ledger("investing_out", pay_cash)
 	if add_loan > 0:
 		var old_d: int = state.debt
 		var old_r: float = state.debt_monthly_rate
@@ -620,6 +635,7 @@ static func host_industry_summit(state: GameState) -> Dictionary:
 		return {"ok": false, "msg": "主办行业标准峰会需经费 ¥%d，现金不足。" % cost}
 	var dues: int = int(info["est_dues"])
 	state.cash -= cost
+	state.record_ledger("operating_expense", cost)
 	state.cash += dues
 	state.total_revenue += dues
 	state.record_ledger("other_operating_rev", dues)

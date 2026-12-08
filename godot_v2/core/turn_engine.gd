@@ -186,6 +186,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	# 5. 全国 20 品类市场容量演进、工厂/外协产能复位与新月 OEM 代工池刷新、员工与 AI 演进
 	state.factory_used_this_month = 0
 	state.outsource_used_this_month = 0
+	state.outsource_used_by_foundry.clear()
 	FactorySim.spawn_monthly_oem_contracts(state, data, rng)
 	MarketSim.step_category_markets(state, data, rng)
 	MarketSim.settle_company_ad_monthly(state, events)
@@ -382,6 +383,8 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	var sales_cogs: int = int(led.get("sales_cogs", 0))
 	var gross_profit: int = sales_rev - sales_cogs
 	var other_op_rev: int = int(led.get("other_operating_rev", 0))
+	var op_exp: int = int(led.get("operating_expense", 0))
+	var non_op: int = int(led.get("non_operating", 0))
 	var inv_buy: int = int(led.get("inventory_purchase", 0))
 	var inv_cost_end: int = state.total_inventory_cost()
 	var inv_in: int = int(led.get("investing_in", 0))
@@ -390,7 +393,8 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	var fin_in: int = int(led.get("financing_in", 0))
 	var fin_out: int = int(led.get("financing_out", 0))
 	var fin_net: int = fin_in - fin_out
-	var other_cash_net: int = month_cash_delta - (sales_rev + other_op_rev - fixed_cost - inv_buy + inv_net + fin_net)
+	# other_cash_net 现在是纯残差校验项：理想值恒为 0（任何 >0 都意味着有现金变动漏记账桶）
+	var other_cash_net: int = month_cash_delta - (sales_rev + other_op_rev - fixed_cost - op_exp + non_op - inv_buy + inv_net + fin_net)
 
 	state.last_turn_breakdown["cash_open"] = cash_open
 	state.last_turn_breakdown["month_cash_delta"] = month_cash_delta
@@ -398,6 +402,8 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	state.last_turn_breakdown["sales_cogs"] = sales_cogs
 	state.last_turn_breakdown["gross_profit"] = gross_profit
 	state.last_turn_breakdown["other_operating_rev"] = other_op_rev
+	state.last_turn_breakdown["operating_expense"] = op_exp
+	state.last_turn_breakdown["non_operating"] = non_op
 	state.last_turn_breakdown["inventory_purchase"] = inv_buy
 	state.last_turn_breakdown["inventory_cost_end"] = inv_cost_end
 	state.last_turn_breakdown["investing_in"] = inv_in
@@ -426,6 +432,8 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		"sales_cogs": sales_cogs,
 		"gross_profit": gross_profit,
 		"other_operating_rev": other_op_rev,
+		"operating_expense": op_exp,
+		"non_operating": non_op,
 		"inventory_purchase": inv_buy,
 		"inventory_cost_end": inv_cost_end,
 		"investing_in": inv_in,

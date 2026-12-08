@@ -162,6 +162,9 @@ static func apply_era_choice(state: GameState, choice_idx: int) -> Dictionary:
 			state.debt_monthly_rate = 0.008
 	else:
 		state.cash += c_delta
+	if c_delta != 0:
+		# 出身背景带来的一次性启动金/安家费属偶发非经营流入
+		state.record_ledger("non_operating", c_delta)
 	state.reputation = clampi(state.reputation + r_delta, 0, 100)
 	if float(ch.get("rd_perm", 0.0)) > 0.0:
 		state.rd_bonus = minf(0.45, state.rd_bonus + float(ch["rd_perm"]))
@@ -262,6 +265,7 @@ static func check_milestones(state: GameState, data: DataLoader, events: Array) 
 			var rc: int = int(ms.get("reward_cash", 0))
 			var rr: int = int(ms.get("reward_rep", 0))
 			state.cash += rc
+			state.record_ledger("non_operating", rc)
 			state.reputation = mini(100, state.reputation + rr)
 			state.add_chronicle("里程碑", "达成创业里程碑【%s】（%s）" % [String(ms.get("title", "")), String(ms.get("desc", ""))])
 			events.append({
@@ -335,6 +339,8 @@ static func evaluate_annual_awards(state: GameState, data: DataLoader, events: A
 		return
 
 	state.cash += bonus_cash
+	# 年度峰会奖金属偶发非经营流入（刻意不进 other_operating_rev，避免抬高股价估值）
+	state.record_ledger("non_operating", bonus_cash)
 	state.reputation = mini(100, state.reputation + bonus_rep)
 	var rec: Dictionary = {
 		"year": yr,

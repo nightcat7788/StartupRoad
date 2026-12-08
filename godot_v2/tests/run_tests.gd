@@ -259,6 +259,43 @@ func _init() -> void:
 	_assert(bool(buy_st_r.get("ok", false)) and bool(up_fac_r.get("ok", false)) and int(sum_inv.get("investing_out", 0)) > 0 and int(sum_inv.get("other_cash_net", -1)) == 0,
 		"P2 Investing Ledger: stock buy + facility capex reconcile under investing_out with other_cash_net==0 (got out=%d other=%d)" % [int(sum_inv.get("investing_out", 0)), int(sum_inv.get("other_cash_net", -1))])
 
+	# 3g2. 经营费用桶：签约金/猎头/培训/公关等日常支出必须进 operating_expense，不得污染 other_cash_net
+	var st_opx: GameState = TurnEngine.create_new_game(data, "engineer", "经营费用桶", 26207)
+	st_opx.cash = 800000
+	st_opx.year = 1993
+	st_opx.turn_index = 108
+	var opx_cands: Array = TalentSim.market_candidates(st_opx, data)
+	var opx_hire: Dictionary = TalentSim.hire_talent(st_opx, data, int(opx_cands[0]["id"]), "lab") if not opx_cands.is_empty() else {"ok": false}
+	st_opx.reset_month_ledger()
+	var opx_before: int = st_opx.cash
+	var train_r: Dictionary = NpcEventSim.train_staff(st_opx, int(st_opx.staff[0]["id"])) if bool(opx_hire.get("ok", false)) else {"ok": false}
+	var opx_paid: int = opx_before - st_opx.cash
+	var opx_bucket: int = int(st_opx.month_ledger.get("operating_expense", 0))
+	_assert(bool(train_r.get("ok", false)) and opx_paid > 0 and opx_bucket == opx_paid,
+		"P2 Operating Expense Ledger: staff training cash outflow lands in operating_expense (paid=%d bucket=%d)" % [opx_paid, opx_bucket])
+
+	# 3g3. 非经营损益桶：偶发流入/流出（诉讼获赔、峰会奖金等）必须进 non_operating，不得抬高 other_operating_rev（会影响股价估值）
+	var st_nop: GameState = TurnEngine.create_new_game(data, "engineer", "非经营损益桶", 26208)
+	st_nop.reset_month_ledger()
+	var nop_before: int = st_nop.cash
+	ProgressionSim.evaluate_annual_awards(st_nop, data, [])
+	var nop_gain: int = st_nop.cash - nop_before
+	var nop_bucket: int = int(st_nop.month_ledger.get("non_operating", 0))
+	var nop_leak: int = int(st_nop.month_ledger.get("other_operating_rev", 0))
+	_assert(nop_gain == 0 or (nop_bucket == nop_gain and nop_leak == 0),
+		"P2 Non-Operating Ledger: annual award cash lands in non_operating only, never other_operating_rev (gain=%d bucket=%d leak=%d)" % [nop_gain, nop_bucket, nop_leak])
+
+	# 3g4. 账桶全覆盖硬证明：长跑 18 个月，每个月 other_cash_net 必须恒为 0（任何 >0 都意味着有现金变动漏记账桶）
+	var st_cov: GameState = TurnEngine.create_new_game(data, "trader", "账桶全覆盖", 26209)
+	var cov_max_other: int = 0
+	var cov_months: int = 0
+	for _ci in range(18):
+		TurnEngine.advance_month(st_cov, data)
+		cov_months += 1
+		cov_max_other = maxi(cov_max_other, absi(int(st_cov.last_month_summary.get("other_cash_net", 0))))
+	_assert(cov_months == 18 and cov_max_other == 0,
+		"P2 Ledger Coverage: 18-month run keeps other_cash_net residual at exactly 0 every month (max_abs=%d)" % cov_max_other)
+
 	# 3h. 同种子连续跑 12 个月 vs 第 6 月存读档再跑 6 个月确定性等价验证
 	var st_det_a: GameState = TurnEngine.create_new_game(data, "engineer", "确定性甲", 26299)
 	var st_det_b: GameState = TurnEngine.create_new_game(data, "engineer", "确定性甲", 26299)

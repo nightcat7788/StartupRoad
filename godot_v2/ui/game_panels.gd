@@ -1707,11 +1707,15 @@ func _render_report_panel() -> void:
 		led_row.add_child(gp_tile)
 		var cd_tile: PanelContainer = UiWidgets.make_kpi_tile("整月现金增减", ("%s%s" % ["+" if mcd_v >= 0 else "", ThemeFactory.fmt_compact_money(mcd_v)]), ThemeFactory.COL_GREEN_DARK if mcd_v >= 0 else ThemeFactory.COL_RED_DARK)
 		var inv_net_v: int = int(sum_r.get("investing_net", 0))
-		cd_tile.tooltip_text = "期初现金 %s → 期末现金 %s（投资净额 %s%s · 融资净额 %s%s · 其余 %s%s）" % [
+		var op_exp_v: int = int(sum_r.get("operating_expense", 0))
+		var non_op_v: int = int(sum_r.get("non_operating", 0))
+		cd_tile.tooltip_text = "期初现金 %s → 期末现金 %s\n投资净额 %s%s · 融资净额 %s%s\n经营费用 -%s（签约/猎头/培训/公关/法务等）· 非经营损益 %s%s\n未归类残差 %s%s（正常应为 0）" % [
 			ThemeFactory.fmt_compact_money(int(sum_r.get("cash_open", state.cash))),
 			ThemeFactory.fmt_compact_money(int(sum_r.get("cash_end", state.cash))),
 			"+" if inv_net_v >= 0 else "", ThemeFactory.fmt_compact_money(inv_net_v),
 			"+" if (fin_in_v - fin_out_v) >= 0 else "", ThemeFactory.fmt_compact_money(fin_in_v - fin_out_v),
+			ThemeFactory.fmt_compact_money(op_exp_v),
+			"+" if non_op_v >= 0 else "", ThemeFactory.fmt_compact_money(non_op_v),
 			"+" if int(sum_r.get("other_cash_net", 0)) >= 0 else "", ThemeFactory.fmt_compact_money(int(sum_r.get("other_cash_net", 0))),
 		]
 		led_row.add_child(cd_tile)

@@ -459,6 +459,7 @@ static func interact_with_staff(state: GameState, talent_id: int, action: String
 			if state.cash < bonus_cost:
 				return {"ok": false, "msg": "发绩效红包/聚餐需 ¥%d，现金不足。" % bonus_cost}
 			state.cash -= bonus_cost
+			state.record_ledger("operating_expense", bonus_cost)
 			member["last_chat_turn"] = state.turn_index
 			member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 16)
 			member["affection"] = mini(100, cur_aff + 18 + fac_aff_bonus)
@@ -477,6 +478,7 @@ static func interact_with_staff(state: GameState, talent_id: int, action: String
 				if state.active_projects.is_empty():
 					return {"ok": false, "msg": "当前研发室无在研项目，先去【三维研发】立项后再委派攻坚！"}
 				state.cash -= mission_cost
+				state.record_ledger("operating_expense", mission_cost)
 				member["last_chat_turn"] = state.turn_index
 				state.mission_used_turns[room_s] = state.turn_index
 				var p_mis: Dictionary = OperationsSim.primary_project(state)
@@ -486,6 +488,7 @@ static func interact_with_staff(state: GameState, talent_id: int, action: String
 				return {"ok": true, "msg": "%s 领命通宵攻坚！【%s】研发进度 +11%%，技术实力 +1，默契度 %d！" % [nm, String(p_mis["name"]), int(member["affection"])]}
 			elif room_s == "sales":
 				state.cash -= mission_cost
+				state.record_ledger("operating_expense", mission_cost)
 				member["last_chat_turn"] = state.turn_index
 				state.mission_used_turns[room_s] = state.turn_index
 				member["biz_skill"] = mini(99, int(member.get("biz_skill", 65)) + 1)
@@ -523,6 +526,7 @@ static func interact_with_staff(state: GameState, talent_id: int, action: String
 				return {"ok": true, "msg": "%s 深耕海淀商圈，未来 2 个月全渠道销量 +12%%，商务能力 +1！" % nm}
 			else:
 				state.cash -= mission_cost
+				state.record_ledger("operating_expense", mission_cost)
 				member["last_chat_turn"] = state.turn_index
 				state.mission_used_turns[room_s] = state.turn_index
 				state.reputation = mini(100, state.reputation + 2)
@@ -562,6 +566,7 @@ static func team_building_all(state: GameState) -> Dictionary:
 	if state.cash < cost:
 		return {"ok": false, "msg": "组织全员团建需 ¥%d，现金不足。" % cost}
 	state.cash -= cost
+	state.record_ledger("operating_expense", cost)
 	state.mission_used_turns["team_building"] = state.turn_index
 	var fac_aff: int = int(EstateSim.facility_bonuses(state).get("affection_bonus", 0))
 	for m in state.staff:
@@ -603,6 +608,7 @@ static func interact_with_rival(state: GameState, rival_id: int, action: String)
 			if state.cash < promo_cost:
 				return {"ok": false, "msg": "联合促销共摊费用需 ¥%d，现金不足。" % promo_cost}
 			state.cash -= promo_cost
+			state.record_ledger("operating_expense", promo_cost)
 			rv["last_diplomacy_turn"] = state.turn_index
 			rv["relation"] = clampi(rel + 8, -100, 100)
 			state.temp_sales_boost = maxf(state.temp_sales_boost, 0.15)
@@ -617,6 +623,7 @@ static func interact_with_rival(state: GameState, rival_id: int, action: String)
 			if state.cash < lic_cost:
 				return {"ok": false, "msg": "合法专利授权费需 ¥%d，现金不足。" % lic_cost}
 			state.cash -= lic_cost
+			state.record_ledger("operating_expense", lic_cost)
 			rv["last_diplomacy_turn"] = state.turn_index
 			rv["relation"] = clampi(rel + 6, -100, 100)
 			var p_lic: Dictionary = OperationsSim.primary_project(state)
@@ -746,6 +753,7 @@ static func hire_generic_candidate(state: GameState, cand_id: int, room: String 
 		if state.cash < sal:
 			return {"ok": false, "msg": "入职首月签约费需 ¥%d，当前现金不足。" % sal}
 		state.cash -= sal
+		state.record_ledger("operating_expense", sal)
 		var member: Dictionary = {
 			"id": cand_id,
 			"name": String(c["name"]),
@@ -787,6 +795,7 @@ static func train_staff(state: GameState, talent_id: int) -> Dictionary:
 		if int(m.get("last_trained_turn", -99)) == state.turn_index:
 			return {"ok": false, "msg": "%s 本月已参加过进修，请下月再安排。" % String(m["name"])}
 		state.cash -= cost
+		state.record_ledger("operating_expense", cost)
 		m["last_trained_turn"] = state.turn_index
 		var room: String = String(m.get("room", "lab"))
 		var msg_stat: String = ""
@@ -1298,6 +1307,7 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			return {"ok": true, "msg": "该自研产品已停产或售出，本次友商洽购已自动结案。"}
 
 	state.cash -= cost
+	state.record_ledger("operating_expense", cost)
 	state.pending_npc_event = {}
 	state.npc_events_resolved += 1
 
@@ -1367,6 +1377,7 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 		"visitor_grant_cash":
 			var g_amt: int = int(ch.get("grant_amount", 25000))
 			state.cash += g_amt
+			state.record_ledger("non_operating", g_amt)
 			state.reputation = mini(100, state.reputation + 2)
 			return {"ok": true, "msg": "海淀高新扶持资金 ¥%d 已拨付到账，声望 +2！" % g_amt}
 		"visitor_grant_rd":
@@ -1377,6 +1388,7 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 				return {"ok": true, "msg": "京城科研院所专家联合攻关成功！【%s】研发进度跃升 +18%%，声望 +3！" % String(p_grd.get("name", "主力项目"))}
 			var p_amt: int = int(ch.get("pre_amount", 15000))
 			state.cash += p_amt
+			state.record_ledger("non_operating", p_amt)
 			return {"ok": true, "msg": "获批预研资助金 ¥%d，公司声望 +3！" % p_amt}
 		"visitor_bank_loan":
 			var add_loan: int = int(ch.get("loan_amount", 100000))

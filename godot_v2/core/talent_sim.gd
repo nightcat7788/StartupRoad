@@ -143,6 +143,7 @@ static func grant_equity_incentive(state: GameState, talent_id: int) -> Dictiona
 			if state.cash < cost:
 				return {"ok": false, "msg": "授予核心骨干期权激励需 ¥%d，当前现金不足。" % cost}
 			state.cash -= cost
+			state.record_ledger("operating_expense", cost)
 			m["loyalty"] = mini(100, int(m.get("loyalty", 75)) + 20)
 			m["affection"] = mini(100, int(m.get("affection", 40)) + 15)
 			m["esop_until_turn"] = state.turn_index + 12
@@ -416,6 +417,7 @@ static func approach_poach_target(state: GameState, data: DataLoader, talent_id:
 	if state.cash < cost:
 		return {"ok": false, "msg": "执行【%s】需经费 ¥%d，当前现金不足。" % [String(chosen["title"]), cost]}
 	state.cash -= cost
+	state.record_ledger("operating_expense", cost)
 
 	var is_pref: bool = bool(chosen.get("preferred", false))
 	var def_s: int = int(emp.get("defense_score", 15))
@@ -597,6 +599,7 @@ static func submit_poach_offer(state: GameState, data: DataLoader, talent_id: in
 		# 谈崩：损失 25% 猎头定金 + 原东家加薪截胡（警觉+35、动心-20、冷静期2月、关系-12）
 		var dep: int = mini(state.cash, int(prev["deposit_if_fail"]))
 		state.cash -= dep
+		state.record_ledger("operating_expense", dep)
 		var rec: Dictionary = (state.poach_talks.get(key, {}) as Dictionary).duplicate(true)
 		var nxt_w: int = maxi(15, int(rec.get("willingness", int(ps["willingness"]))) - 20)
 		var nxt_a: int = mini(100, int(rec.get("alertness", int(ps["alertness"]))) + 35)
@@ -620,6 +623,7 @@ static func submit_poach_offer(state: GameState, data: DataLoader, talent_id: in
 
 	# 签约成功！
 	state.cash -= fee
+	state.record_ledger("operating_expense", fee)
 	var non_compete_note: String = ""
 	if not is_acq and int(ps["alertness"]) >= 50:
 		if state.legal_shield_active:
@@ -627,6 +631,7 @@ static func submit_poach_offer(state: GameState, data: DataLoader, talent_id: in
 		else:
 			var nc_fee: int = mini(maxi(0, state.cash), int(round(float(fee) * 0.20 / 100.0)) * 100)
 			state.cash -= nc_fee
+			state.record_ledger("operating_expense", nc_fee)
 			non_compete_note = " 因原东家警觉偏高，额外支付竞业和解金 %s！" % ThemeFactory.fmt_compact_money(nc_fee)
 
 	var assigned_room: String = room if not room.is_empty() else default_room_for_role(String(t.get("role", "software")))
@@ -831,6 +836,7 @@ static func hire_talent(state: GameState, data: DataLoader, talent_id: int, room
 	if state.cash < fee:
 		return {"ok": false, "msg": "%s需 ¥%d，当前现金不足。" % ["签约费用" if is_free else "重金挖角违约金", fee]}
 	state.cash -= fee
+	state.record_ledger("operating_expense", fee)
 	var assigned_room: String = room if not room.is_empty() else default_room_for_role(String(t.get("role", "software")))
 	var member: Dictionary = {
 		"id": talent_id,
