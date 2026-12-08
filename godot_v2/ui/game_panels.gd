@@ -752,13 +752,28 @@ func _set_modal_header(title: String, sub: String, icon_name: String) -> void:
 	_modal_sub.text = sub
 	_modal_icon.texture = ThemeFactory.get_icon(icon_name)
 
-	# 品牌统一抬头：所有经营面板共用墨蓝 + 3px 鎏金底线（仅《中关村商报》保留报刊朱红主题）
+	# 品牌统一抬头：研发/卖场采用深炭玉金属控制台底盘；其余经营面板墨蓝配暖纸；报刊保留朱红宣纸
 	var hdr_bg: Color = ThemeFactory.COL_BRAND_NAVY
 	var hdr_acc: Color = ThemeFactory.COL_GOLD
 	var canvas_bg: Color = ThemeFactory.COL_MODAL_CANVAS
+	var is_console_panel: bool = (_current_panel == "research" or _current_panel == "market")
 	if _current_panel == "newspaper" or _current_panel == "monthly_gazette":
 		hdr_bg = Color("#4A1416")
 		canvas_bg = ThemeFactory.COL_NEWSPRINT
+	elif is_console_panel:
+		canvas_bg = Color("#0E1715")
+	_modal_card.material = null if is_console_panel else ThemeFactory.get_ui_shader_material("parchment_grain")
+	if _modal_scroll != null:
+		var vsb: VScrollBar = _modal_scroll.get_v_scroll_bar()
+		if vsb != null:
+			if is_console_panel:
+				vsb.add_theme_stylebox_override("scroll", ThemeFactory.make_box(Color("#0B1311"), Color(0, 0, 0, 0), 4, 0, 2, 2))
+				vsb.add_theme_stylebox_override("grabber", ThemeFactory.make_box(Color("#2F4942"), Color(0, 0, 0, 0), 4, 0, 0, 0))
+				vsb.add_theme_stylebox_override("grabber_highlight", ThemeFactory.make_box(Color("#486D63"), Color(0, 0, 0, 0), 4, 0, 0, 0))
+				vsb.add_theme_stylebox_override("grabber_pressed", ThemeFactory.make_box(Color("#C9973E"), Color(0, 0, 0, 0), 4, 0, 0, 0))
+			else:
+				for sb_k in ["scroll", "grabber", "grabber_highlight", "grabber_pressed"]:
+					vsb.remove_theme_stylebox_override(sb_k)
 
 	var card_sb: StyleBoxFlat = ThemeFactory.make_box(canvas_bg, Color(0.75, 0.58, 0.28, 0.62), 14, 1, 0, 0, 28)
 	card_sb.shadow_color = Color(0.08, 0.07, 0.05, 0.44)

@@ -32,27 +32,31 @@ static func render(
 	on_goto_hire: Callable = Callable()
 ) -> LineEdit:
 	var lab: Dictionary = TalentSim.room_power(state, "lab")
-	var krow: HBoxContainer = HBoxContainer.new()
-	krow.add_theme_constant_override("separation", 12)
-	body.add_child(krow)
 	var labs: Array = EstateSim.sites_by_role(state, "lab")
 	var max_rd: int = EstateSim.max_rd_projects(state)
-	krow.add_child(UiWidgets.make_kpi_tile("研发中心据点", "%d 座独立中心" % labs.size() if not labs.is_empty() else "总部初创研发间", ThemeFactory.COL_TEAL if not labs.is_empty() else ThemeFactory.COL_MUTED))
-	krow.add_child(UiWidgets.make_kpi_tile("研发团队 / 均分", "%d 人 · %.0f 分" % [int(lab["count"]), float(lab["avg_tech"])], ThemeFactory.COL_PRIMARY))
-	krow.add_child(UiWidgets.make_kpi_tile("研发提速加成", "+%d%%" % int(round(EstateSim.total_rd_bonus(state) * 100.0)), ThemeFactory.COL_GREEN_DARK))
-	krow.add_child(UiWidgets.make_kpi_tile("并行研发 / 专利版税", "%d/%d项 · %d份授权" % [state.active_projects.size(), max_rd, state.active_patent_royalties.size()], ThemeFactory.COL_PURPLE))
-
-	# 顶部双页签 + 研发室设施升级紧凑合条（保持 1366x768 下立项 CTA 完整首屏露出）
 	var lab_lvl: int = EstateSim.facility_level(state, "lab")
 	var fac_b: Dictionary = EstateSim.facility_bonuses(state)
-	var fac_bar: PanelContainer = PanelContainer.new()
-	fac_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, Color("#E2D3B5"), 9, 1, 8, 4))
-	body.add_child(fac_bar)
+	var suite_sum_hdr: Dictionary = OperationsSim.active_product_suites(state)
+
+	# 1. 顶部合并式「研发实验室指挥台」（紧凑型 4 格仪表 + 实体控制台页签 + 设施升级）
+	var cmd_deck: PanelContainer = PanelContainer.new()
+	cmd_deck.add_theme_stylebox_override("panel", UiWidgets.make_console_frame(ThemeFactory.COL_GOLD, Color("#172320"), 11, 6))
+	body.add_child(cmd_deck)
+	var cmd_v: VBoxContainer = VBoxContainer.new()
+	cmd_v.add_theme_constant_override("separation", 6)
+	cmd_deck.add_child(cmd_v)
+
+	var krow: HBoxContainer = HBoxContainer.new()
+	krow.add_theme_constant_override("separation", 7)
+	cmd_v.add_child(krow)
+	krow.add_child(UiWidgets.make_console_metric("研发中心据点", "%d 座独立中心" % labs.size() if not labs.is_empty() else "总部初创研发间", Color("#7CE3AF") if not labs.is_empty() else Color("#C8D0CC"), true))
+	krow.add_child(UiWidgets.make_console_metric("研发团队 / 均分", "%d 人 · 技 %.0f" % [int(lab["count"]), float(lab["avg_tech"])], Color("#F4F1EA"), true))
+	krow.add_child(UiWidgets.make_console_metric("研发提速加成", "+%d%%" % int(round(EstateSim.total_rd_bonus(state) * 100.0)), Color("#7CE3AF"), true))
+	krow.add_child(UiWidgets.make_console_metric("并行研发 / 专利", "%d/%d项 · %d份授权" % [state.active_projects.size(), max_rd, state.active_patent_royalties.size()], Color("#F2C96B"), true))
+
 	var fhb: HBoxContainer = HBoxContainer.new()
 	fhb.add_theme_constant_override("separation", 6)
-	fac_bar.add_child(fhb)
-
-	var suite_sum_hdr: Dictionary = OperationsSim.active_product_suites(state)
+	cmd_v.add_child(fhb)
 	var rd_tabs: Array = [
 		"研发立项工坊 (%d/%d)" % [state.active_projects.size(), max_rd],
 		"自研图鉴与专利 (%d款)" % state.own_products.size(),
@@ -61,8 +65,8 @@ static func render(
 	for ti in range(rd_tabs.size()):
 		var tb: Button = Button.new()
 		tb.text = String(rd_tabs[ti])
-		tb.custom_minimum_size = Vector2(0, 24)
-		ThemeFactory.style_pill_tab(tb, rd_tab == ti, ThemeFactory.COL_PRIMARY)
+		tb.custom_minimum_size = Vector2(0, 28)
+		UiWidgets.style_console_tab(tb, rd_tab == ti, ThemeFactory.COL_GOLD)
 		var ti_cap: int = ti
 		if on_tab.is_valid():
 			tb.pressed.connect(func() -> void: on_tab.call(ti_cap))
@@ -73,16 +77,17 @@ static func render(
 		int(round(float(fac_b.get("rd_speed_bonus", 0.0)) * 100.0)),
 		int(fac_b.get("rd_quality_bonus", 0)),
 	]
-	var fl_info: Label = UiWidgets.make_label(fac_info_txt, 11, ThemeFactory.COL_PRIMARY_HOVER, true)
+	var fl_info: Label = UiWidgets.make_label(fac_info_txt, 11, Color("#B9C7C0"), true)
 	fl_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	fl_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fl_info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	fhb.add_child(fl_info)
 	var b_fac: Button = Button.new()
-	b_fac.custom_minimum_size = Vector2(158, 24)
+	b_fac.custom_minimum_size = Vector2(162, 28)
 	if lab_lvl >= 3:
 		b_fac.text = "研发设施已满级 Lv.3"
 		b_fac.disabled = true
-		ThemeFactory.style_ghost_button(b_fac, ThemeFactory.COL_MUTED, 8)
+		ThemeFactory.style_hud_button(b_fac, ThemeFactory.COL_GOLD, 6, 8, 3)
 	else:
 		var next_lvl: int = lab_lvl + 1
 		var fac_cost: int = EstateSim.facility_upgrade_cost(state, "lab", next_lvl)
@@ -90,7 +95,7 @@ static func render(
 		var next_def: Dictionary = lvl_defs[next_lvl - 1]
 		b_fac.text = "升级 Lv.%d「%s」(%s)" % [next_lvl, String(next_def.get("name", "设施")), ThemeFactory.fmt_compact_money(fac_cost)]
 		b_fac.tooltip_text = String(next_def.get("desc", ""))
-		ThemeFactory.style_accent_button(b_fac, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER, Color.WHITE, 8)
+		ThemeFactory.style_role_button(b_fac, "gold", 6)
 		UiWidgets.apply_affordability(b_fac, state.cash, fac_cost)
 		b_fac.pressed.connect(func() -> void: on_notify.call(EstateSim.upgrade_office_facility(state, "lab"), "unlock"))
 	fhb.add_child(b_fac)
@@ -108,100 +113,101 @@ static func render(
 		if String(m.get("room", "")) == "lab":
 			lab_staff.append(m)
 
-	# 在研项目列表（含项目主程、头号重点切换、中途追加经费、中止止损）
+	# 2. 在研项目工程进度控制台（紧凑深蓝灰金属框 + 发光进度条 + 精简战术操纵栏）
 	for proj in state.active_projects:
 		var is_prio: bool = bool(proj.get("is_priority", false)) and state.active_projects.size() >= 2
-		var pc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER if is_prio else ThemeFactory.COL_PRIMARY, ThemeFactory.COL_AMBER_SOFT if is_prio else ThemeFactory.COL_PRIMARY_SOFT)
+		var pc: PanelContainer = PanelContainer.new()
+		pc.add_theme_stylebox_override("panel", UiWidgets.make_console_frame(ThemeFactory.COL_GOLD if is_prio else Color("#3F9E84"), Color("#182428"), 11, 7))
 		body.add_child(pc)
 		var pv: VBoxContainer = VBoxContainer.new()
 		pv.add_theme_constant_override("separation", 5)
 		pc.add_child(pv)
+
 		var th: HBoxContainer = HBoxContainer.new()
-		th.add_theme_constant_override("separation", 6)
+		th.add_theme_constant_override("separation", 8)
 		pv.add_child(th)
 		var cat_fallback: String = String((data.categories_by_id.get(int(proj.get("category_id", 0)), {}) as Dictionary).get("name", "自研"))
-		var pl: Label = UiWidgets.make_label("正在研发：%s（%s）" % [String(proj.get("name", "在研项目")), String(proj.get("category_name", cat_fallback))], 14, ThemeFactory.COL_TEXT, true)
-		pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		th.add_child(pl)
-
 		var bt_i: int = clampi(int(proj.get("budget_tier", 1)), 0, OperationsSim.BUDGET_TIERS.size() - 1)
 		var bt_name: String = String((OperationsSim.BUDGET_TIERS[bt_i] as Dictionary)["name"])
-		if bt_i != 1:
-			th.add_child(UiWidgets.make_badge(bt_name, ThemeFactory.COL_AMBER_SOFT if bt_i == 2 else ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_AMBER_HOVER if bt_i == 2 else ThemeFactory.COL_MUTED))
-		if is_prio:
-			th.add_child(UiWidgets.make_badge("★ 重点主攻 +20%", ThemeFactory.COL_AMBER_HOVER, Color.WHITE))
-
 		var p_lead_id: int = int(proj.get("lead_talent_id", -1))
 		var p_lead_m: Dictionary = _find_staff_in_list(lab_staff, p_lead_id)
-		var p_lead_txt: String = "主程：%s（技%d）" % [String(p_lead_m.get("name", "")), int(p_lead_m.get("tech_skill", 60))] if not p_lead_m.is_empty() else "主程：未指派"
-		th.add_child(UiWidgets.make_badge(p_lead_txt, ThemeFactory.COL_AMBER_SOFT if not p_lead_m.is_empty() else ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_AMBER_HOVER if not p_lead_m.is_empty() else ThemeFactory.COL_MUTED))
+		var p_lead_txt: String = "%s(技%d)" % [String(p_lead_m.get("name", "")), int(p_lead_m.get("tech_skill", 60))] if not p_lead_m.is_empty() else "未指派"
+		var proj_bugs: int = int(proj.get("bug_risk", 0))
+		var eta_info: Dictionary = OperationsSim.estimate_project_monthly_step(state, data, proj)
+		var step_pct_i: int = int(round(float(eta_info.get("step_pct", 0.0))))
+		var rem_m_i: int = int(eta_info.get("months_left", 99))
+		var eta_txt: String = "月进+%d%% · 约%d月" % [step_pct_i, rem_m_i] if step_pct_i > 0 else "缺研发人员"
+
+		var p_title_v: VBoxContainer = VBoxContainer.new()
+		p_title_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		p_title_v.add_theme_constant_override("separation", 2)
+		th.add_child(p_title_v)
+		var prio_pre: String = "★ 重点主攻 · " if is_prio else ""
+		var pl: Label = UiWidgets.make_label("%s正在研发：%s（%s）" % [prio_pre, String(proj.get("name", "在研项目")), String(proj.get("category_name", cat_fallback))], 14, Color("#FFF7E4"), true)
+		pl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		p_title_v.add_child(pl)
+		var extra_done: bool = bool(proj.get("extra_funded", false))
+		var qa_cnt: int = int(proj.get("qa_passes", 0))
+		var bug_col_p: Color = Color("#7CE3AF") if proj_bugs <= 10 else (Color("#F2C96B") if proj_bugs < 25 else Color("#FCA5A5"))
+		var p_meta: Label = UiWidgets.make_label("主程 %s  |  %s  |  隐患 %d%%  |  %s %s%s%s" % [
+			p_lead_txt,
+			eta_txt,
+			proj_bugs,
+			bt_name,
+			ThemeFactory.fmt_compact_money(int(proj.get("budget", 0))),
+			" · 封测%d/2" % qa_cnt if qa_cnt > 0 else "",
+			" · 已攻坚(+3品)" if extra_done else "",
+		], 11, bug_col_p if proj_bugs >= 25 else Color("#B7C8C2"))
+		p_meta.tooltip_text = "DOS 研发隐患指数：≤8%% 享稳定加分 +2；≥24%% 将拉低首发口碑并产生退货损耗，建议先做封测除虫（完整 100%% 收尾自动清除 14%%）"
+		p_title_v.add_child(p_meta)
 
 		var proj_id_cap: int = int(proj.get("id", -1))
 		if lab_staff.size() > 1 or (lab_staff.size() == 1 and p_lead_m.is_empty()):
 			var b_sw: Button = Button.new()
 			b_sw.text = "换主程 →" if not p_lead_m.is_empty() else "指派主程"
-			b_sw.custom_minimum_size = Vector2(72, 22)
+			b_sw.custom_minimum_size = Vector2(74, 26)
+			b_sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			b_sw.add_theme_font_size_override("font_size", 11)
-			ThemeFactory.style_ghost_button(b_sw, ThemeFactory.COL_PRIMARY, 7)
+			ThemeFactory.style_hud_button(b_sw, ThemeFactory.COL_GOLD, 6, 8, 3)
 			var nxt_tid: int = _next_staff_id(lab_staff, p_lead_id)
 			b_sw.pressed.connect(func() -> void: on_notify.call(OperationsSim.assign_project_lead(state, proj_id_cap, nxt_tid)))
 			th.add_child(b_sw)
 
-		var proj_bugs: int = int(proj.get("bug_risk", 0))
-		var bug_bg: Color = ThemeFactory.COL_GREEN_SOFT if proj_bugs <= 10 else (ThemeFactory.COL_AMBER_SOFT if proj_bugs < 25 else ThemeFactory.COL_RED_SOFT)
-		var bug_fg: Color = ThemeFactory.COL_GREEN_DARK if proj_bugs <= 10 else (ThemeFactory.COL_AMBER_HOVER if proj_bugs < 25 else ThemeFactory.COL_RED_DARK)
-		var bug_b: Control = UiWidgets.make_badge("隐患 %d%%" % proj_bugs, bug_bg, bug_fg)
-		bug_b.tooltip_text = "DOS 研发隐患指数：≤8%% 享稳定加分 +2；≥24%% 将拉低首发口碑并产生退货损耗，建议先做封测除虫（完整 100%% 收尾自动清除 14%%）"
-		th.add_child(bug_b)
+		th.add_child(UiWidgets.make_score_shield("%d%%" % int(round(float(proj["progress"]))), "进度", Color("#264A40") if is_prio else Color("#1F3F4B"), Color("#F5D88B")))
 
-		var eta_info: Dictionary = OperationsSim.estimate_project_monthly_step(state, data, proj)
-		var step_pct_i: int = int(round(float(eta_info.get("step_pct", 0.0))))
-		var rem_m_i: int = int(eta_info.get("months_left", 99))
-		var eta_txt: String = "月进+%d%% · 约%d月" % [step_pct_i, rem_m_i] if step_pct_i > 0 else "缺研发人员"
-		th.add_child(UiWidgets.make_badge(eta_txt, ThemeFactory.COL_TEAL.lightened(0.84) if step_pct_i > 0 else ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_TEAL if step_pct_i > 0 else ThemeFactory.COL_RED_DARK))
-		th.add_child(UiWidgets.make_badge("%d%%" % int(round(float(proj["progress"]))), ThemeFactory.COL_PRIMARY, Color.WHITE))
 		var pb: ProgressBar = ProgressBar.new()
 		pb.value = float(proj["progress"])
 		pb.show_percentage = false
 		pb.custom_minimum_size = Vector2(0, 10)
+		pb.add_theme_stylebox_override("background", ThemeFactory.make_box(Color("#0E171B"), Color(0.75, 0.85, 0.82, 0.22), 4, 1, 0, 0))
+		pb.add_theme_stylebox_override("fill", ThemeFactory.make_box(Color("#E0A83E") if is_prio else Color("#3FB98F"), Color(0, 0, 0, 0), 4, 0, 0, 0))
 		pv.add_child(pb)
 
 		var act_h: HFlowContainer = HFlowContainer.new()
 		act_h.add_theme_constant_override("h_separation", 6)
 		act_h.add_theme_constant_override("v_separation", 5)
 		pv.add_child(act_h)
-		var extra_done: bool = bool(proj.get("extra_funded", false))
-		var qa_cnt: int = int(proj.get("qa_passes", 0))
-		var p_meta: Label = UiWidgets.make_label("投入：%s · 预算 %s%s%s" % [
-			bt_name,
-			ThemeFactory.fmt_compact_money(int(proj.get("budget", 0))),
-			" · 封测%d/2" % qa_cnt if qa_cnt > 0 else "",
-			" · 已攻坚(+3品)" if extra_done else "",
-		], 11, ThemeFactory.COL_TEXT_SUB)
-		pv.add_child(p_meta)
-		pv.move_child(p_meta, pv.get_child_count() - 2)
 
 		var qa_cost: int = OperationsSim.project_qa_cost(proj)
 		var prog_now: float = float(proj.get("progress", 0.0))
 		var is_hw_p: bool = String(proj.get("kind", "software")) == "hardware"
 		var qa_lbl: String = "样机联调" if is_hw_p else "封测除虫"
 		var b_qa: Button = Button.new()
-		b_qa.custom_minimum_size = Vector2(114, 22)
+		b_qa.custom_minimum_size = Vector2(114, 24)
 		b_qa.add_theme_font_size_override("font_size", 11)
 		if qa_cnt >= 2 or proj_bugs <= 0:
 			b_qa.text = "已除虫 (%d/2)" % qa_cnt if qa_cnt >= 2 else "零隐患"
 			b_qa.disabled = true
-			ThemeFactory.style_ghost_button(b_qa, ThemeFactory.COL_MUTED, 7)
+			ThemeFactory.style_hud_button(b_qa, ThemeFactory.COL_GOLD, 6, 8, 2)
 		elif prog_now < 25.0:
 			b_qa.text = "%s (≥25%%)" % qa_lbl
 			b_qa.disabled = true
 			b_qa.tooltip_text = "研发进度达到 25%% 后可启动%s，压低 Bug 隐患并打磨品质 +2" % qa_lbl
-			ThemeFactory.style_ghost_button(b_qa, ThemeFactory.COL_MUTED, 7)
+			ThemeFactory.style_hud_button(b_qa, ThemeFactory.COL_GOLD, 6, 8, 2)
 		else:
 			b_qa.text = "%s (%s)" % [qa_lbl, ThemeFactory.fmt_compact_money(qa_cost)]
 			b_qa.tooltip_text = "DOS 封测除虫：支出 %s，隐患 -24%%（研发室Lv.2+减30%%）、品质 +2、进度 +4%%（%d/2轮）" % [ThemeFactory.fmt_compact_money(qa_cost), qa_cnt]
-			ThemeFactory.style_ghost_button(b_qa, ThemeFactory.COL_TEAL, 7)
+			ThemeFactory.style_hud_button(b_qa, ThemeFactory.COL_GOLD, 6, 8, 2)
 			UiWidgets.apply_affordability(b_qa, state.cash, qa_cost)
 			b_qa.pressed.connect(func() -> void: on_notify.call(OperationsSim.run_project_qa(state, proj_id_cap), "click"))
 		act_h.add_child(b_qa)
@@ -210,9 +216,9 @@ static func render(
 			var b_rc: Button = Button.new()
 			b_rc.text = "RC 抢先上市"
 			b_rc.tooltip_text = "进度已达 RC 候选阶段（≥80%%）：立即抢发卡位旺季或压制竞品，但会附带 +14%% 隐患与轻度首发扣分（后续可用 SP/OTA 补丁修复）"
-			b_rc.custom_minimum_size = Vector2(88, 22)
+			b_rc.custom_minimum_size = Vector2(92, 24)
 			b_rc.add_theme_font_size_override("font_size", 11)
-			ThemeFactory.style_accent_button(b_rc, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER, Color.WHITE, 7)
+			ThemeFactory.style_role_button(b_rc, "gold", 6)
 			b_rc.pressed.connect(func() -> void: on_notify.call(OperationsSim.early_release_project(state, data, proj_id_cap), "unlock"))
 			act_h.add_child(b_rc)
 
@@ -220,24 +226,24 @@ static func render(
 			var b_prio: Button = Button.new()
 			b_prio.text = "设为重点 ★"
 			b_prio.tooltip_text = "多项目并行时倾斜研发人手：重点项目提速 +20%，其余项目 -15%"
-			b_prio.custom_minimum_size = Vector2(82, 22)
+			b_prio.custom_minimum_size = Vector2(84, 24)
 			b_prio.add_theme_font_size_override("font_size", 11)
-			ThemeFactory.style_ghost_button(b_prio, ThemeFactory.COL_AMBER_HOVER, 7)
+			ThemeFactory.style_hud_button(b_prio, ThemeFactory.COL_GOLD, 6, 8, 2)
 			b_prio.pressed.connect(func() -> void: on_notify.call(OperationsSim.set_priority_project(state, proj_id_cap), "click"))
 			act_h.add_child(b_prio)
 
 		var add_cost: int = maxi(4000, int(round(float(int(proj.get("budget", 20000))) * 0.35 / 500.0)) * 500)
 		var b_fund: Button = Button.new()
-		b_fund.custom_minimum_size = Vector2(126, 22)
+		b_fund.custom_minimum_size = Vector2(126, 24)
 		b_fund.add_theme_font_size_override("font_size", 11)
 		if extra_done:
 			b_fund.text = "已追加攻坚经费"
 			b_fund.disabled = true
-			ThemeFactory.style_ghost_button(b_fund, ThemeFactory.COL_MUTED, 7)
+			ThemeFactory.style_hud_button(b_fund, ThemeFactory.COL_GOLD, 6, 8, 2)
 		else:
 			b_fund.text = "追加经费 (%s)" % ThemeFactory.fmt_compact_money(add_cost)
 			b_fund.tooltip_text = "中途追加 35% 攻坚经费：进度立刻 +10%，成品品质额外 +3（每项目限一次）"
-			ThemeFactory.style_accent_button(b_fund, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN, Color.WHITE, 7)
+			ThemeFactory.style_role_button(b_fund, "positive", 6)
 			UiWidgets.apply_affordability(b_fund, state.cash, add_cost)
 			b_fund.pressed.connect(func() -> void: on_notify.call(OperationsSim.inject_project_funding(state, proj_id_cap), "cash"))
 		act_h.add_child(b_fund)
@@ -248,13 +254,9 @@ static func render(
 			var b_pw: Button = Button.new()
 			b_pw.text = String(pw_d["name"])
 			b_pw.tooltip_text = "研发节奏 · %s" % String(pw_d["desc"])
-			b_pw.custom_minimum_size = Vector2(64, 22)
+			b_pw.custom_minimum_size = Vector2(62, 24)
 			b_pw.add_theme_font_size_override("font_size", 11)
-			if cur_pace == pi_w:
-				var pw_c: Color = ThemeFactory.COL_PURPLE if pi_w == 0 else (ThemeFactory.COL_PRIMARY if pi_w == 1 else ThemeFactory.COL_RED_DARK)
-				ThemeFactory.style_accent_button(b_pw, pw_c, pw_c.lightened(0.1), Color.WHITE, 7)
-			else:
-				ThemeFactory.style_ghost_button(b_pw, ThemeFactory.COL_TEXT_SUB, 7)
+			UiWidgets.style_console_tab(b_pw, cur_pace == pi_w, Color("#C65B4E") if pi_w == 2 else ThemeFactory.COL_GOLD)
 			var pi_cap: int = pi_w
 			b_pw.pressed.connect(func() -> void: on_notify.call(OperationsSim.set_project_work_pace(state, proj_id_cap, pi_cap), "click"))
 			act_h.add_child(b_pw)
@@ -262,38 +264,71 @@ static func render(
 		var b_cancel: Button = Button.new()
 		b_cancel.text = "中止止损"
 		b_cancel.tooltip_text = "中止该项目研发，按未完成比例退还 40% 剩余预算"
-		b_cancel.custom_minimum_size = Vector2(70, 22)
+		b_cancel.custom_minimum_size = Vector2(72, 24)
 		b_cancel.add_theme_font_size_override("font_size", 11)
-		ThemeFactory.style_ghost_button(b_cancel, ThemeFactory.COL_RED_DARK, 7)
+		ThemeFactory.style_hud_button(b_cancel, ThemeFactory.COL_RED, 6, 8, 2)
 		b_cancel.pressed.connect(func() -> void: on_notify.call(OperationsSim.cancel_project(state, proj_id_cap), "cash"))
 		act_h.add_child(b_cancel)
 
-	# 交互式三维立项工坊
+	# 3. 工程蓝图立项台（左：品类芯片卡槽网格 ｜ 右：深蓝图三维调参仪表台）
 	var avail_cats: Array = OperationsSim.available_categories(state, data)
-	var craft: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GREEN, ThemeFactory.COL_SURFACE)
-	body.add_child(craft)
-	var cv: VBoxContainer = VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 4)
-	craft.add_child(cv)
-	cv.add_child(UiWidgets.make_label("新产品立项工坊（已解锁 %d / %d 赛道 · 选赛道 → 指派主程 → 调配三轴权重）" % [avail_cats.size(), data.categories.size()], 13, ThemeFactory.COL_TEXT, true))
+	var workbench: HBoxContainer = HBoxContainer.new()
+	workbench.add_theme_constant_override("separation", 10)
+	body.add_child(workbench)
 
-	var flow: HFlowContainer = HFlowContainer.new()
-	flow.add_theme_constant_override("h_separation", 6)
-	flow.add_theme_constant_override("v_separation", 4)
-	cv.add_child(flow)
+	# 左栏：品类芯片卡槽（实体 2 列网格，取代网页流式标签按钮堆）
+	var rack_card: PanelContainer = PanelContainer.new()
+	rack_card.custom_minimum_size = Vector2(268, 0)
+	rack_card.add_theme_stylebox_override("panel", UiWidgets.make_console_frame(Color("#4E7D70"), Color("#131D1A"), 9, 8))
+	workbench.add_child(rack_card)
+	var rack_v: VBoxContainer = VBoxContainer.new()
+	rack_v.add_theme_constant_override("separation", 6)
+	rack_card.add_child(rack_v)
+	rack_v.add_child(UiWidgets.make_label("立项品类卡槽（%d / %d）" % [avail_cats.size(), data.categories.size()], 12, Color("#E8C478"), true))
 
+	var cat_grid: GridContainer = GridContainer.new()
+	cat_grid.columns = 2
+	cat_grid.add_theme_constant_override("h_separation", 5)
+	cat_grid.add_theme_constant_override("v_separation", 5)
+	rack_v.add_child(cat_grid)
 	for c in avail_cats:
 		var cid: int = int(c["id"])
+		var is_sel_c: bool = (selected_cat == cid)
+		var c_kind_tag: String = "硬" if String(c.get("kind", "software")) == "hardware" else "软"
+		var short_nm: String = String(c["name"]).split("/")[0].split("(")[0].split("与")[0].left(6)
 		var cb: Button = Button.new()
-		cb.text = String(c["name"])
-		cb.custom_minimum_size = Vector2(0, 26)
-		if selected_cat == cid:
-			ThemeFactory.style_accent_button(cb, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER, Color.WHITE, 8)
-		else:
-			ThemeFactory.style_ghost_button(cb, ThemeFactory.COL_PRIMARY, 8)
+		cb.text = "%s·%s" % [c_kind_tag, short_nm]
+		cb.tooltip_text = "%s（%s）" % [String(c["name"]), "自研硬件 · 需代工或自建工厂" if c_kind_tag == "硬" else "自研软件 · 卖场直接压盘"]
+		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cb.custom_minimum_size = Vector2(0, 30)
+		cb.clip_text = true
+		cb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		UiWidgets.style_console_tab(cb, is_sel_c, ThemeFactory.COL_GOLD)
+		cb.add_theme_font_size_override("font_size", 11)
 		cb.pressed.connect(func() -> void: on_select_cat.call(cid))
-		flow.add_child(cb)
+		cat_grid.add_child(cb)
 
+	var up_cats: Array = OperationsSim.upcoming_categories(state, data, 6)
+	for uc in up_cats:
+		var uc_short: String = String(uc["name"]).split("/")[0].split("(")[0].split("与")[0].left(4)
+		var uc_yr_s: String = "%02d.%02d" % [int(uc["unlock_year"]) % 100, int(uc["unlock_m"])]
+		var ub: Button = Button.new()
+		ub.text = "锁·%s %s" % [uc_short, uc_yr_s]
+		ub.tooltip_text = "%d年%02d月解锁赛道：%s（%s）" % [
+			int(uc["unlock_year"]), int(uc["unlock_m"]), String(uc["name"]),
+			"硬件品类" if String(uc.get("kind", "")) == "hardware" else "软件品类"
+		]
+		ub.disabled = true
+		ub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ub.custom_minimum_size = Vector2(0, 28)
+		ub.clip_text = true
+		ub.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		ub.add_theme_font_size_override("font_size", 10)
+		ub.add_theme_stylebox_override("disabled", UiWidgets.make_recessed_bay(Color("#0D1513"), Color(0.55, 0.70, 0.65, 0.16), 7, 3))
+		ub.add_theme_color_override("font_disabled_color", Color("#7D948C"))
+		cat_grid.add_child(ub)
+
+	# 右栏：深蓝图工程设计台
 	var rd_name_edit: LineEdit = null
 	var sel_cat: Dictionary = data.categories_by_id.get(selected_cat, avail_cats[0] if not avail_cats.is_empty() else {})
 	if not sel_cat.is_empty():
@@ -314,109 +349,96 @@ static func render(
 			lead_member = TalentSim.best_rd_lead(state, kind_s)
 		var eff_lead_id: int = int(lead_member.get("id", -1))
 		var lead_tech_v: int = int(lead_member.get("tech_skill", 0)) if not lead_member.is_empty() else 0
-
-		# 紧凑单行赛道指标 + DOS 技术门槛 + 三档预算切换 + 代际底蕴（确保 1366x768 下立项 CTA 完整露出首屏）
-		var stat_bar_row: HBoxContainer = HBoxContainer.new()
-		stat_bar_row.add_theme_constant_override("separation", 8)
-		cv.add_child(stat_bar_row)
-		stat_bar_row.add_child(UiWidgets.make_product_thumb(sel_cid, 44, ThemeFactory.COL_PRIMARY_SOFT))
-		var meta_v: VBoxContainer = VBoxContainer.new()
-		meta_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		meta_v.add_theme_constant_override("separation", 3)
-		stat_bar_row.add_child(meta_v)
-		var meta_top: HFlowContainer = HFlowContainer.new()
-		meta_top.add_theme_constant_override("h_separation", 6)
-		meta_top.add_theme_constant_override("v_separation", 4)
-		meta_v.add_child(meta_top)
-		meta_top.add_child(UiWidgets.make_badge("预算 %s" % ThemeFactory.fmt_compact_money(eff_dev_cost), ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
 		var base_dev_m: int = OperationsSim.effective_base_dev_months(sel_cat)
 		var est_proj_preview: Dictionary = {
-			"category_id": sel_cid,
-			"kind": kind_s,
+			"category_id": sel_cid, "kind": kind_s,
 			"progress": minf(24.0, float(pred.get("init_progress", 0.0)) + float(ag_exp_ui.get("init_progress", 0.0))),
-			"total_months": base_dev_m,
-			"budget_tier": eff_budget_tier,
-			"rd_route": eff_route,
-			"work_pace": 1,
-			"lead_talent_id": eff_lead_id,
-			"is_priority": state.active_projects.is_empty(),
+			"total_months": base_dev_m, "budget_tier": eff_budget_tier, "rd_route": eff_route,
+			"work_pace": 1, "lead_talent_id": eff_lead_id, "is_priority": state.active_projects.is_empty(),
 		}
 		var eta_prev: Dictionary = OperationsSim.estimate_project_monthly_step(state, data, est_proj_preview)
-		var est_m_txt: String = "周期 约%d月（基准%d月）" % [int(eta_prev.get("months_left", base_dev_m)), base_dev_m] if int(eta_prev.get("months_left", 99)) < 99 else "基准周期 %d月" % base_dev_m
-		meta_top.add_child(UiWidgets.make_badge(est_m_txt, ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_TEXT))
-		meta_top.add_child(UiWidgets.make_badge("基准 ¥%d" % int(sel_cat["base_unit_price"]), ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
-		meta_top.add_child(UiWidgets.make_badge("容量 %d · %s" % [int(mkt_ci["capacity"]), String(mkt_ci["badge"])], ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY))
-		var req_ok: bool = lead_tech_v >= tech_req
-		var req_txt: String = "门槛 技%d（达标）" % tech_req if req_ok else ("门槛 技%d（缺主程）" % tech_req if lead_member.is_empty() else "门槛 技%d（差%d·降速）" % [tech_req, tech_req - lead_tech_v])
-		meta_top.add_child(UiWidgets.make_badge(req_txt, ThemeFactory.COL_GREEN_SOFT if req_ok else ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_GREEN_DARK if req_ok else ThemeFactory.COL_RED_DARK))
+		var fc: Dictionary = OperationsSim.project_launch_forecast(state, data, sel_cid, focus_alloc, eff_lead_id, eff_budget_tier, eff_route)
 
-		var meta_bot: HFlowContainer = HFlowContainer.new()
-		meta_bot.add_theme_constant_override("h_separation", 6)
-		meta_bot.add_theme_constant_override("v_separation", 4)
-		meta_v.add_child(meta_bot)
-		meta_bot.add_child(UiWidgets.make_badge(
-			"代际迭代 V%d" % int(pred.get("next_version", 1)) if has_pred else "初代 V1.0",
-			ThemeFactory.COL_AMBER_HOVER if has_pred else ThemeFactory.COL_PRIMARY,
-			Color.WHITE
-		))
-		var pred_lbl: Label = UiWidgets.make_label("%s · 现实标尺：%s" % [String(pred.get("badge", "初代全新立项（V1.0）")), era_bench], 11, ThemeFactory.COL_TEXT if has_pred else ThemeFactory.COL_MUTED, has_pred)
-		meta_bot.add_child(pred_lbl)
+		var bp_card: PanelContainer = PanelContainer.new()
+		bp_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bp_card.add_theme_stylebox_override("panel", UiWidgets.make_console_frame(ThemeFactory.COL_GOLD, Color("#152126"), 11, 8))
+		workbench.add_child(bp_card)
+		var cv: VBoxContainer = VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 6)
+		bp_card.add_child(cv)
+
+		# 蓝图抬头：产品图标徽章 + 品类大标题/代际/标尺 + 右侧上市评分预估勋章
+		var hdr_bp: HBoxContainer = HBoxContainer.new()
+		hdr_bp.add_theme_constant_override("separation", 10)
+		cv.add_child(hdr_bp)
+		hdr_bp.add_child(UiWidgets.make_product_thumb(sel_cid, 44, Color("#1E3138")))
+		var h_txt_v: VBoxContainer = VBoxContainer.new()
+		h_txt_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h_txt_v.add_theme_constant_override("separation", 2)
+		hdr_bp.add_child(h_txt_v)
+		var ver_tag_s: String = "代际迭代 V%d" % int(pred.get("next_version", 1)) if has_pred else "初代立项 V1.0"
+		h_txt_v.add_child(UiWidgets.make_label("%s  ·  %s" % [String(sel_cat["name"]), ver_tag_s], 15, Color("#FFF7E4"), true))
+		var bench_l: Label = UiWidgets.make_label("现实标尺：%s  ·  市场 %s（容量 %d）" % [era_bench, String(mkt_ci["badge"]), int(mkt_ci["capacity"])], 11, Color("#9FB8B8"))
+		bench_l.clip_text = true
+		bench_l.tooltip_text = "%s · 现实标尺：%s" % [String(pred.get("badge", "初代全新立项")), era_bench]
+		h_txt_v.add_child(bench_l)
+		if not fc.is_empty():
+			var beat_ok: bool = bool(fc.get("beat_top", true))
+			hdr_bp.add_child(UiWidgets.make_score_shield(
+				"%d–%d分" % [int(fc["est_low"]), int(fc["est_high"])],
+				"预计评分",
+				Color("#214D3D") if beat_ok else Color("#5C3D18"),
+				Color("#8CF0BE") if beat_ok else Color("#F7CF79")
+			))
+
+		# 4 格内嵌规格参数仪表条（彻底取代满屏网页彩色标签云）
+		var spec_row: HBoxContainer = HBoxContainer.new()
+		spec_row.add_theme_constant_override("separation", 6)
+		cv.add_child(spec_row)
+		var est_m_txt: String = "约 %d 月" % int(eta_prev.get("months_left", base_dev_m)) if int(eta_prev.get("months_left", 99)) < 99 else "基准 %d 月" % base_dev_m
+		var req_ok: bool = lead_tech_v >= tech_req
+		var req_s: String = "技%d 达标" % tech_req if req_ok else ("技%d 缺主程" % tech_req if lead_member.is_empty() else "技%d 差%d" % [tech_req, tech_req - lead_tech_v])
+		spec_row.add_child(UiWidgets.make_console_metric("立项预算", ThemeFactory.fmt_compact_money(eff_dev_cost), Color("#F2C96B"), true))
+		spec_row.add_child(UiWidgets.make_console_metric("研发周期", est_m_txt, Color("#F4F1EA"), true))
+		spec_row.add_child(UiWidgets.make_console_metric("预计售价 / 毛利", "¥%d / +¥%d" % [int(fc.get("est_price", sel_cat["base_unit_price"])), int(fc.get("est_margin", 0))], Color("#7CE3AF"), true))
+		spec_row.add_child(UiWidgets.make_console_metric("技术门槛", req_s, Color("#7CE3AF") if req_ok else Color("#FCA5A5"), true))
+
+		# 协同加成提示带（仅当有实际加成时呈现一条精炼金线，避免空噪）
+		var bonus_notes: PackedStringArray = PackedStringArray()
 		if int(ag_exp_ui.get("tier", 0)) > 0:
-			meta_bot.add_child(UiWidgets.make_badge(String(ag_exp_ui["label"]), ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
+			bonus_notes.append(String(ag_exp_ui["label"]))
 		var plat_b_ui: Dictionary = OperationsSim.tech_platform_bonuses(state, kind_s)
 		if int(plat_b_ui.get("count", 0)) > 0:
-			var pb_parts: PackedStringArray = PackedStringArray()
-			if int(plat_b_ui.get("quality_bonus", 0)) > 0:
-				pb_parts.append("品+%d" % int(plat_b_ui["quality_bonus"]))
-			if float(plat_b_ui.get("rd_speed_bonus", 0.0)) > 0.0:
-				pb_parts.append("速+%d%%" % int(round(float(plat_b_ui["rd_speed_bonus"]) * 100.0)))
-			if int(plat_b_ui.get("init_bug_cut", 0)) > 0:
-				pb_parts.append("隐患-%d%%" % int(plat_b_ui["init_bug_cut"]))
-			if not pb_parts.is_empty():
-				meta_bot.add_child(UiWidgets.make_badge("技术栈加持(%s)" % "/".join(pb_parts), ThemeFactory.COL_PURPLE_SOFT, ThemeFactory.COL_PURPLE))
-		var pot_suites: Array = OperationsSim.potential_suites_for_category(state, sel_cid)
-		for ps_it in pot_suites:
+			bonus_notes.append("技术栈加持(品+%d/速+%d%%)" % [int(plat_b_ui.get("quality_bonus", 0)), int(round(float(plat_b_ui.get("rd_speed_bonus", 0.0)) * 100.0))])
+		for ps_it in OperationsSim.potential_suites_for_category(state, sel_cid):
 			if bool(ps_it["ready_to_activate"]):
-				meta_bot.add_child(UiWidgets.make_badge("立项即激活【%s】+%d%%销量" % [String(ps_it["name"]), int(ps_it["bonus_pct"])], ThemeFactory.COL_AMBER_HOVER, Color.WHITE))
+				bonus_notes.append("★ 立项即激活套装【%s】+%d%%销量" % [String(ps_it["name"]), int(ps_it["bonus_pct"])])
 			elif bool(ps_it["already_active"]):
-				meta_bot.add_child(UiWidgets.make_badge("已激活套装【%s】+%d%%" % [String(ps_it["name"]), int(ps_it["bonus_pct"])], ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
-			else:
-				meta_bot.add_child(UiWidgets.make_badge("生态【%s】配%s +%d%%" % [String(ps_it["name"]), String(ps_it["partner_label"]), int(ps_it["bonus_pct"])], ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_TEXT_SUB))
-		var tier_grp: HBoxContainer = HBoxContainer.new()
-		tier_grp.add_theme_constant_override("separation", 5)
-		tier_grp.add_child(UiWidgets.make_label("投入档位：", 11, ThemeFactory.COL_TEXT_SUB, true))
-		var tier_short: Array = ["精简0.75×", "标准1.0×", "重金1.55×"]
-		for bti in range(OperationsSim.BUDGET_TIERS.size()):
-			var bt_d: Dictionary = OperationsSim.BUDGET_TIERS[bti]
-			var b_bt: Button = Button.new()
-			b_bt.text = String(tier_short[bti])
-			b_bt.tooltip_text = "%s：%s" % [String(bt_d["name"]), String(bt_d["desc"])]
-			b_bt.custom_minimum_size = Vector2(72, 22)
-			b_bt.add_theme_font_size_override("font_size", 11)
-			if eff_budget_tier == bti:
-				var bt_col: Color = ThemeFactory.COL_AMBER_HOVER if bti == 2 else (ThemeFactory.COL_PRIMARY if bti == 1 else ThemeFactory.COL_TEAL)
-				ThemeFactory.style_accent_button(b_bt, bt_col, bt_col.lightened(0.1), Color.WHITE, 7)
-			else:
-				ThemeFactory.style_ghost_button(b_bt, ThemeFactory.COL_TEXT_SUB, 7)
-			var bti_cap: int = bti
-			if on_select_budget.is_valid():
-				b_bt.pressed.connect(func() -> void: on_select_budget.call(bti_cap))
-			tier_grp.add_child(b_bt)
-		meta_bot.add_child(tier_grp)
+				bonus_notes.append("套装【%s】+%d%%已激活" % [String(ps_it["name"]), int(ps_it["bonus_pct"])])
+		if not bonus_notes.is_empty():
+			var syn_bar: PanelContainer = PanelContainer.new()
+			syn_bar.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(Color("#1D2A1F"), Color(0.85, 0.68, 0.34, 0.42), 9, 4))
+			cv.add_child(syn_bar)
+			var syn_l: Label = UiWidgets.make_label(" · ".join(bonus_notes), 11, Color("#F2D28B"), true)
+			syn_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			syn_bar.add_child(syn_l)
 
-		# 3 项可调研发侧重行 + 右侧实时三轴雷达图（鼠尾草绿 / 翠绿 / 古铜琥珀统一暖调）
-		var dim_cols: Array = [ThemeFactory.COL_PRIMARY, ThemeFactory.COL_GREEN_DARK, Color("#B87333")]
+		# 三轴硬件刻度分配器 + 右侧内嵌暗色雷达示波窗
+		var dim_cols: Array = [Color("#52B7D8"), Color("#4AC48E"), Color("#E0A045")]
 		var diff_sum: int = 0
 		var radar_names: Array = []
 		var radar_targets: Array = []
 		var rd_split: HBoxContainer = HBoxContainer.new()
-		rd_split.add_theme_constant_override("separation", 12)
+		rd_split.add_theme_constant_override("separation", 10)
 		cv.add_child(rd_split)
+
+		var sliders_bay: PanelContainer = PanelContainer.new()
+		sliders_bay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sliders_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(Color("#0F181D"), Color(0.55, 0.75, 0.78, 0.24), 10, 7))
+		rd_split.add_child(sliders_bay)
 		var sliders_v: VBoxContainer = VBoxContainer.new()
-		sliders_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sliders_v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		sliders_v.add_theme_constant_override("separation", 3)
-		rd_split.add_child(sliders_v)
+		sliders_v.add_theme_constant_override("separation", 7)
+		sliders_bay.add_child(sliders_v)
 
 		for i in range(mini(3, dims.size())):
 			var d_it: Dictionary = dims[i]
@@ -427,147 +449,142 @@ static func render(
 			radar_targets.append(mw)
 
 			var dr: HBoxContainer = HBoxContainer.new()
-			dr.add_theme_constant_override("separation", 8)
+			dr.add_theme_constant_override("separation", 6)
 			sliders_v.add_child(dr)
-			var dl: Label = UiWidgets.make_label("%s（市场权重 %d）" % [String(d_it["name"]), mw], 12, ThemeFactory.COL_TEXT, true)
-			dl.custom_minimum_size = Vector2(168, 0)
+			var dl: Label = UiWidgets.make_label("%s(标%d)" % [String(d_it["name"]), mw], 12, Color("#EAF2F0"), true)
+			dl.custom_minimum_size = Vector2(118, 0)
 			dr.add_child(dl)
 
 			var b_m: Button = Button.new()
 			b_m.text = "−"
-			b_m.custom_minimum_size = Vector2(30, 24)
-			b_m.add_theme_font_size_override("font_size", 15)
-			b_m.add_theme_font_override("font", ThemeFactory.get_bold_font())
-			b_m.add_theme_stylebox_override("normal", ThemeFactory.make_bevel_box(ThemeFactory.COL_SURFACE, ThemeFactory.COL_BORDER, 7, 2, 4, 1, 1))
-			b_m.add_theme_stylebox_override("hover", ThemeFactory.make_bevel_box(ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY, 7, 2, 4, 1, 2))
-			b_m.add_theme_color_override("font_color", ThemeFactory.COL_TEXT)
+			b_m.custom_minimum_size = Vector2(26, 22)
+			b_m.add_theme_font_size_override("font_size", 14)
+			ThemeFactory.style_hud_button(b_m, ThemeFactory.COL_GOLD, 5, 4, 0)
 			b_m.disabled = my_f <= 1
 			var di: int = i
 			b_m.pressed.connect(func() -> void: on_adjust_focus.call(di, -1))
 			dr.add_child(b_m)
 
-			var bar: ProgressBar = ProgressBar.new()
-			bar.max_value = 8.0
-			bar.value = float(my_f)
-			bar.show_percentage = false
-			bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			bar.custom_minimum_size = Vector2(0, 12)
-			bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			bar.add_theme_stylebox_override("fill", ThemeFactory.make_box(dim_cols[i], Color(0, 0, 0, 0), 5, 0, 0, 0))
-			dr.add_child(bar)
+			dr.add_child(UiWidgets.SegmentedPipMeter.new(my_f, 8, dim_cols[i], mw))
 
 			var b_p: Button = Button.new()
 			b_p.text = "+"
-			b_p.custom_minimum_size = Vector2(30, 24)
-			b_p.add_theme_font_size_override("font_size", 15)
-			b_p.add_theme_font_override("font", ThemeFactory.get_bold_font())
-			b_p.add_theme_stylebox_override("normal", ThemeFactory.make_bevel_box(ThemeFactory.COL_SURFACE, ThemeFactory.COL_BORDER, 7, 2, 4, 1, 1))
-			b_p.add_theme_stylebox_override("hover", ThemeFactory.make_bevel_box(ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY, 7, 2, 4, 1, 2))
-			b_p.add_theme_color_override("font_color", ThemeFactory.COL_TEXT)
+			b_p.custom_minimum_size = Vector2(26, 22)
+			b_p.add_theme_font_size_override("font_size", 14)
+			ThemeFactory.style_hud_button(b_p, ThemeFactory.COL_GOLD, 5, 4, 0)
 			b_p.disabled = my_f >= 8
 			b_p.pressed.connect(func() -> void: on_adjust_focus.call(di, 1))
 			dr.add_child(b_p)
 
-			var vl: Label = UiWidgets.make_label("权重 %d / 8（合计 10）" % my_f, 11, dim_cols[i], true)
-			vl.custom_minimum_size = Vector2(114, 0)
+			var vl: Label = UiWidgets.make_label("%d/8" % my_f, 12, dim_cols[i].lightened(0.18), true)
+			vl.custom_minimum_size = Vector2(30, 0)
+			vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			dr.add_child(vl)
 
-		var radar: UiWidgets.SpecRadarChart = UiWidgets.SpecRadarChart.new(radar_names, radar_targets, focus_alloc)
-		radar.custom_minimum_size = Vector2(160, 112)
-		rd_split.add_child(radar)
-
 		var grade_s: String = "S 级 · 完美契合" if diff_sum == 0 else ("A 级 · 精准切入" if diff_sum <= 2 else "B 级 · 差异定位")
-		var grade_c: Color = ThemeFactory.COL_GREEN_DARK if diff_sum <= 2 else ThemeFactory.COL_AMBER_HOVER
+		var grade_c: Color = Color("#7CE3AF") if diff_sum <= 2 else Color("#F2C96B")
 		var f0_p: int = int(focus_alloc[0]) if focus_alloc.size() > 0 else 4
 		var f1_p: int = int(focus_alloc[1]) if focus_alloc.size() > 1 else 3
 		var f2_p: int = int(focus_alloc[2]) if focus_alloc.size() > 2 else 3
 		var pos_tag: String = "均衡主流"
 		if f0_p >= 5:
-			pos_tag = "爆款易用（首销3月+%d%%）" % int(round(clampf(float(f0_p - 4) * 5.5, 0.0, 18.0)))
+			pos_tag = "爆款易用(首销+%d%%)" % int(round(clampf(float(f0_p - 4) * 5.5, 0.0, 18.0)))
 		elif f1_p >= 5:
-			pos_tag = "性能旗舰（溢价+%d%%）" % int(round(clampf(float(f1_p - 4) * 4.0, 0.0, 14.0)))
+			pos_tag = "性能旗舰(溢价+%d%%)" % int(round(clampf(float(f1_p - 4) * 4.0, 0.0, 14.0)))
 		elif f2_p >= 5:
-			pos_tag = "长寿品质（寿命+%d月）" % mini(14, (f2_p - 4) * 4)
-		var pred_row: HBoxContainer = HBoxContainer.new()
-		pred_row.add_theme_constant_override("separation", 8)
-		cv.add_child(pred_row)
-		var pred_info: Label = UiWidgets.make_label("契合：%s  ·  策略定位：%s" % [grade_s, pos_tag], 12, grade_c, true)
+			pos_tag = "长寿品质(寿命+%d月)" % mini(14, (f2_p - 4) * 4)
+
+		var fit_row: HBoxContainer = HBoxContainer.new()
+		fit_row.add_theme_constant_override("separation", 6)
+		sliders_v.add_child(fit_row)
+		var pred_info: Label = UiWidgets.make_label("%s · %s" % [grade_s, pos_tag], 11, grade_c, true)
 		pred_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pred_row.add_child(pred_info)
+		pred_info.clip_text = true
+		fit_row.add_child(pred_info)
 		if on_set_focus.is_valid() and radar_targets.size() >= 3:
 			var b_fit: Button = Button.new()
 			b_fit.text = "一键贴合主流"
-			b_fit.custom_minimum_size = Vector2(96, 24)
+			b_fit.custom_minimum_size = Vector2(92, 22)
 			b_fit.add_theme_font_size_override("font_size", 11)
-			ThemeFactory.style_ghost_button(b_fit, ThemeFactory.COL_PRIMARY, 7)
+			ThemeFactory.style_hud_button(b_fit, ThemeFactory.COL_GOLD, 5, 7, 1)
 			var tgt_copy: Array = [int(radar_targets[0]), int(radar_targets[1]), int(radar_targets[2])]
 			b_fit.pressed.connect(func() -> void: on_set_focus.call(tgt_copy))
-			pred_row.add_child(b_fit)
+			fit_row.add_child(b_fit)
 
-		# DOS 立项前市场调研与上市预期条（实时联动赛道、主程、预算与技术路线）
-		var fc: Dictionary = OperationsSim.project_launch_forecast(state, data, sel_cid, focus_alloc, eff_lead_id, eff_budget_tier, eff_route)
-		if not fc.is_empty():
-			var fc_row: HBoxContainer = HBoxContainer.new()
-			fc_row.add_theme_constant_override("separation", 6)
-			cv.add_child(fc_row)
-			var beat_ok: bool = bool(fc.get("beat_top", true))
-			fc_row.add_child(UiWidgets.make_badge(
-				"预计 %d–%d 分" % [int(fc["est_low"]), int(fc["est_high"])],
-				ThemeFactory.COL_GREEN_SOFT if beat_ok else ThemeFactory.COL_AMBER_SOFT,
-				ThemeFactory.COL_GREEN_DARK if beat_ok else ThemeFactory.COL_AMBER_HOVER
-			))
-			fc_row.add_child(UiWidgets.make_badge("预计售¥%d (毛利+¥%d)" % [int(fc["est_price"]), int(fc["est_margin"])], ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_TEXT_SUB))
-			var fc_lbl: Label = UiWidgets.make_label("赛道调研：%s" % String(fc.get("market_hint", "")), 11, ThemeFactory.COL_GREEN_DARK if beat_ok else ThemeFactory.COL_AMBER_HOVER, false)
-			fc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			fc_lbl.clip_text = true
-			fc_lbl.tooltip_text = String(fc.get("market_hint", ""))
-			fc_row.add_child(fc_lbl)
+		var radar_scope: PanelContainer = PanelContainer.new()
+		radar_scope.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(Color("#0C1514"), Color(0.28, 0.45, 0.41, 0.65), 2, 2))
+		rd_split.add_child(radar_scope)
+		var radar: UiWidgets.SpecRadarChart = UiWidgets.SpecRadarChart.new(radar_names, radar_targets, focus_alloc)
+		radar.custom_minimum_size = Vector2(158, 112)
+		radar_scope.add_child(radar)
 
-		# 项目主程选择器 + 技术路线 + 前代老品自动退役换代（自动流式换行，窄屏绝不溢出）
-		var lead_row: HFlowContainer = HFlowContainer.new()
-		lead_row.add_theme_constant_override("h_separation", 8)
-		lead_row.add_theme_constant_override("v_separation", 5)
-		cv.add_child(lead_row)
-		lead_row.add_child(UiWidgets.make_label("项目主程：", 12, ThemeFactory.COL_TEXT_SUB, true))
-		if lead_member.is_empty():
-			lead_row.add_child(UiWidgets.make_badge("研发室暂无工程师（请先招募研发人才）", ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_RED_DARK))
-		else:
-			var role_ok: bool = String(lead_member.get("role", "")) == kind_s
-			var spec_ok: bool = TalentSim.is_lead_category_specialist(lead_member, sel_cid)
-			var lead_bonus_s: String = (" · 赛道专精+3品" if spec_ok else "") + (" · 专业对口+4品" if role_ok else "")
-			var lead_badge_txt: String = "%s（技%d%s）" % [
-				String(lead_member.get("name", "")),
-				int(lead_member.get("tech_skill", 60)),
-				lead_bonus_s,
-			]
-			lead_row.add_child(UiWidgets.make_badge(lead_badge_txt, ThemeFactory.COL_GREEN_SOFT if (role_ok or spec_ok) else ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_GREEN_DARK if (role_ok or spec_ok) else ThemeFactory.COL_PRIMARY))
-			if lab_staff.size() > 1:
-				var b_pick: Button = Button.new()
-				b_pick.text = "切换主程 →"
-				b_pick.custom_minimum_size = Vector2(88, 26)
-				b_pick.add_theme_font_size_override("font_size", 11)
-				ThemeFactory.style_ghost_button(b_pick, ThemeFactory.COL_PRIMARY, 7)
-				var nxt_lead: int = _next_staff_id(lab_staff, eff_lead_id)
-				b_pick.pressed.connect(func() -> void: on_select_lead.call(nxt_lead))
-				lead_row.add_child(b_pick)
+		# 市场调研简报 + 战术拨档区（预算档位 / 技术路线 / 主程切换 / 前代退役）
+		var fc_lbl: Label = UiWidgets.make_label("赛道调研：%s" % String(fc.get("market_hint", "当前赛道可正常切入。")), 11, Color("#8CE6B8") if bool(fc.get("beat_top", true)) else Color("#F2C96B"))
+		fc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cv.add_child(fc_lbl)
 
-		lead_row.add_child(UiWidgets.make_label("技术路线：", 11, ThemeFactory.COL_TEXT_SUB, true))
+		var tac_bay: PanelContainer = PanelContainer.new()
+		tac_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(Color("#0F181D"), Color(0.84, 0.72, 0.45, 0.22), 9, 6))
+		cv.add_child(tac_bay)
+		var tac_v: VBoxContainer = VBoxContainer.new()
+		tac_v.add_theme_constant_override("separation", 5)
+		tac_bay.add_child(tac_v)
+
+		var sw_row1: HFlowContainer = HFlowContainer.new()
+		sw_row1.add_theme_constant_override("h_separation", 6)
+		sw_row1.add_theme_constant_override("v_separation", 4)
+		tac_v.add_child(sw_row1)
+		sw_row1.add_child(UiWidgets.make_label("投入档位：", 11, Color("#B4C3BE"), true))
+		var tier_short: Array = ["精简0.75×", "标准1.0×", "重金1.55×"]
+		for bti in range(OperationsSim.BUDGET_TIERS.size()):
+			var bt_d: Dictionary = OperationsSim.BUDGET_TIERS[bti]
+			var b_bt: Button = Button.new()
+			b_bt.text = String(tier_short[bti])
+			b_bt.tooltip_text = "%s：%s" % [String(bt_d["name"]), String(bt_d["desc"])]
+			b_bt.custom_minimum_size = Vector2(72, 22)
+			UiWidgets.style_console_tab(b_bt, eff_budget_tier == bti, ThemeFactory.COL_GOLD)
+			b_bt.add_theme_font_size_override("font_size", 11)
+			var bti_cap: int = bti
+			if on_select_budget.is_valid():
+				b_bt.pressed.connect(func() -> void: on_select_budget.call(bti_cap))
+			sw_row1.add_child(b_bt)
+
+		sw_row1.add_child(UiWidgets.make_v_divider(Color(0.84, 0.72, 0.45, 0.28), 16))
+		sw_row1.add_child(UiWidgets.make_label("技术路线：", 11, Color("#B4C3BE"), true))
 		for rti in range(OperationsSim.RD_ROUTES.size()):
 			var rt_d: Dictionary = OperationsSim.RD_ROUTES[rti]
 			var b_rt: Button = Button.new()
 			b_rt.text = String(rt_d["name"])
 			b_rt.tooltip_text = String(rt_d["desc"])
-			b_rt.custom_minimum_size = Vector2(66, 22)
+			b_rt.custom_minimum_size = Vector2(64, 22)
+			UiWidgets.style_console_tab(b_rt, eff_route == rti, Color("#4AC48E"))
 			b_rt.add_theme_font_size_override("font_size", 11)
-			if eff_route == rti:
-				var rt_c: Color = ThemeFactory.COL_PURPLE if rti == 2 else (ThemeFactory.COL_PRIMARY if rti == 1 else ThemeFactory.COL_TEAL)
-				ThemeFactory.style_accent_button(b_rt, rt_c, rt_c.lightened(0.1), Color.WHITE, 7)
-			else:
-				ThemeFactory.style_ghost_button(b_rt, ThemeFactory.COL_TEXT_SUB, 7)
 			var rti_cap: int = rti
 			if on_select_route.is_valid():
 				b_rt.pressed.connect(func() -> void: on_select_route.call(rti_cap))
-			lead_row.add_child(b_rt)
+			sw_row1.add_child(b_rt)
+
+		var lead_row: HFlowContainer = HFlowContainer.new()
+		lead_row.add_theme_constant_override("h_separation", 7)
+		lead_row.add_theme_constant_override("v_separation", 4)
+		tac_v.add_child(lead_row)
+		lead_row.add_child(UiWidgets.make_label("项目主程：", 11, Color("#B4C3BE"), true))
+		if lead_member.is_empty():
+			lead_row.add_child(UiWidgets.make_label("研发室暂无工程师（请先招募）", 11, Color("#FCA5A5"), true))
+		else:
+			var role_ok: bool = String(lead_member.get("role", "")) == kind_s
+			var spec_ok: bool = TalentSim.is_lead_category_specialist(lead_member, sel_cid)
+			var lead_bonus_s: String = (" · 专精+3品" if spec_ok else "") + (" · 对口+4品" if role_ok else "")
+			lead_row.add_child(UiWidgets.make_label("%s（技%d%s）" % [String(lead_member.get("name", "")), int(lead_member.get("tech_skill", 60)), lead_bonus_s], 11, Color("#7CE3AF") if (role_ok or spec_ok) else Color("#F4F1EA"), true))
+			if lab_staff.size() > 1:
+				var b_pick: Button = Button.new()
+				b_pick.text = "切换主程 →"
+				b_pick.custom_minimum_size = Vector2(82, 22)
+				b_pick.add_theme_font_size_override("font_size", 11)
+				ThemeFactory.style_hud_button(b_pick, ThemeFactory.COL_GOLD, 5, 7, 1)
+				var nxt_lead: int = _next_staff_id(lab_staff, eff_lead_id)
+				b_pick.pressed.connect(func() -> void: on_select_lead.call(nxt_lead))
+				lead_row.add_child(b_pick)
 
 		var cb_ret_ref: CheckBox = null
 		if has_pred:
@@ -575,28 +592,45 @@ static func render(
 			cb_ret_ref = cb_ret
 			cb_ret.text = "前代老品自动退役换代"
 			cb_ret.button_pressed = retire_prev
-			cb_ret.add_theme_font_size_override("font_size", 12)
-			cb_ret.add_theme_color_override("font_color", ThemeFactory.COL_TEXT_SUB)
+			cb_ret.focus_mode = Control.FOCUS_NONE
+			cb_ret.add_theme_font_size_override("font_size", 11)
+			var cb_n_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#152420"), Color("#345047"), 5, 1, 8, 2, 0)
+			var cb_h_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#1E332E"), Color("#639684"), 5, 1, 8, 2, 0)
+			var cb_p_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#1A352C"), Color("#52C094"), 5, 1, 8, 2, 0)
+			cb_ret.add_theme_stylebox_override("normal", cb_n_sb)
+			cb_ret.add_theme_stylebox_override("hover", cb_h_sb)
+			cb_ret.add_theme_stylebox_override("pressed", cb_p_sb)
+			cb_ret.add_theme_stylebox_override("hover_pressed", cb_p_sb)
+			cb_ret.add_theme_color_override("font_color", Color("#DCE8E3"))
+			cb_ret.add_theme_color_override("font_hover_color", Color("#FFFFFF"))
+			cb_ret.add_theme_color_override("font_pressed_color", Color("#8CF0BE"))
+			cb_ret.add_theme_color_override("font_hover_pressed_color", Color("#B2F7D4"))
 			cb_ret.toggled.connect(func(on_v: bool) -> void: on_toggle_retire.call(on_v))
 			lead_row.add_child(cb_ret)
 
+		# 底部立项启动杠杆栏（深色铭牌输入框 + 醒目黄铜/翠绿启动主按钮）
 		var launch_row: HBoxContainer = HBoxContainer.new()
-		launch_row.add_theme_constant_override("separation", 12)
+		launch_row.add_theme_constant_override("separation", 10)
 		cv.add_child(launch_row)
 		rd_name_edit = LineEdit.new()
 		rd_name_edit.text = name_draft
-		rd_name_edit.placeholder_text = "输入自定义新品名称（留空则按品类与年代自动命名）"
+		rd_name_edit.placeholder_text = "自定义产品代号（留空按时代自动命名）"
 		rd_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rd_name_edit.add_theme_stylebox_override("normal", UiWidgets.make_recessed_bay(Color("#0D1519"), Color(0.84, 0.72, 0.45, 0.36), 10, 6))
+		rd_name_edit.add_theme_stylebox_override("focus", UiWidgets.make_recessed_bay(Color("#121F26"), Color("#E6C067"), 10, 6))
+		rd_name_edit.add_theme_color_override("font_color", Color("#FFF8E8"))
+		rd_name_edit.add_theme_color_override("font_placeholder_color", Color("#7D918D"))
+		rd_name_edit.add_theme_color_override("caret_color", Color("#F2C96B"))
 		rd_name_edit.text_changed.connect(func(nt: String) -> void: on_name_changed.call(nt))
 		launch_row.add_child(rd_name_edit)
 
-		var go_btn: Button = UiWidgets.make_icon_button("先去招募研发工程师 →" if lab_staff.is_empty() else "立项启动研发（%s）" % ThemeFactory.fmt_money(eff_dev_cost), "research", 210)
+		var go_btn: Button = UiWidgets.make_icon_button("先去招募研发工程师 →" if lab_staff.is_empty() else "立项启动研发（%s）" % ThemeFactory.fmt_money(eff_dev_cost), "research", 214)
 		if lab_staff.is_empty() and on_goto_hire.is_valid():
-			ThemeFactory.style_accent_button(go_btn, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
+			ThemeFactory.style_role_button(go_btn, "gold", 6)
 			go_btn.tooltip_text = "研发实验室当前暂无技术人员，点击直接前往【海淀人才市场】招募研发工程师"
 			go_btn.pressed.connect(func() -> void: on_goto_hire.call())
 		else:
-			ThemeFactory.style_accent_button(go_btn, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
+			ThemeFactory.style_role_button(go_btn, "positive", 6)
 			UiWidgets.apply_affordability(go_btn, state.cash, eff_dev_cost)
 			on_guide_pulse.call(go_btn, "start_project")
 			var edit_ref: LineEdit = rd_name_edit
@@ -612,17 +646,6 @@ static func render(
 				on_notify.call(res_rd)
 			)
 		launch_row.add_child(go_btn)
-
-	var up_cats: Array = OperationsSim.upcoming_categories(state, data, 4)
-	if not up_cats.is_empty():
-		var up_parts: Array = []
-		for uc in up_cats:
-			up_parts.append("%d年%02d月 解锁【%s】" % [int(uc["unlock_year"]), int(uc["unlock_m"]), String(uc["name"]).split("/")[0]])
-		var uc_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
-		body.add_child(uc_card)
-		var ulbl: Label = UiWidgets.make_label("未来技术演进预告：" + "  ·  ".join(up_parts), 12, ThemeFactory.COL_MUTED)
-		ulbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		uc_card.add_child(ulbl)
 
 	return rd_name_edit
 
@@ -907,7 +930,7 @@ static func _render_tech_and_suites_tab(
 			lab_cnt += 1
 			max_tech = maxi(max_tech, int(m.get("tech_skill", 50)))
 
-	body.add_child(UiWidgets.make_section_header(
+	body.add_child(UiWidgets.make_console_section_header(
 		"公司级自研核心技术栈（已攻克 %d / %d 项）" % [state.rd_tech_platforms.size(), OperationsSim.TECH_PLATFORMS.size()],
 		"一次性投入沉淀底层核心技术，永久增益全线后续自研产品的品质、研发速度、隐患防线与专利估值（当前研发室 %d 人 · 最高技术 %d）" % [lab_cnt, max_tech]
 	))
@@ -982,7 +1005,7 @@ static func _render_tech_and_suites_tab(
 		bh.add_child(b_tp)
 
 	var suite_info: Dictionary = OperationsSim.active_product_suites(state)
-	body.add_child(UiWidgets.make_section_header(
+	body.add_child(UiWidgets.make_console_section_header(
 		"中关村跨品类黄金生态套装（已激活 %d / %d 套）" % [int(suite_info["active_count"]), OperationsSim.PRODUCT_SUITES.size()],
 		"同时拥有互补品类的现货自研产品即可自动激活套装协同，大幅拉升对应品类全渠道销量"
 	))
