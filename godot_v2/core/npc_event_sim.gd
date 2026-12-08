@@ -847,10 +847,38 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 
 	var era_m: float = EstateSim.era_economy_mult(state.year)
 	var ops_m_v: float = EstateSim.era_ops_mult(state.year)
-	# 每 8-12 个月穿插 1 位中关村外部行业名流访客（随年代从 5 位扩展至 10 位，覆盖互联/云/智算/出海）
+	# 每 8-12 个月穿插 1 位中关村外部行业名流访客（随年代从 5 位扩展至 10 位，按公司处境情境加权且不连续重复）
 	if crisis_m.is_empty() and state.turn_index >= 8 and state.turn_index % (cadence * 2) == 2:
 		var visitor_slots: int = 10 if state.year >= 2020 else (9 if state.year >= 2012 else (8 if state.year >= 2002 else (6 if state.year >= 1995 else 5)))
-		var visitor_roll: int = (state.turn_index / (cadence * 2)) % visitor_slots
+		var last_slot: int = int(state.mission_used_turns.get("last_visitor_slot", -1))
+		var cash_tight: bool = state.cash < int(round(90000.0 * ops_m_v))
+		var has_rd_p: bool = not state.active_projects.is_empty()
+		var has_own_p: bool = not state.own_products.is_empty()
+		var v_weights: Array[int] = []
+		var v_total: int = 0
+		for vs in range(visitor_slots):
+			var vw: int = 0 if (vs == last_slot and visitor_slots > 1) else 10
+			if vw > 0:
+				if cash_tight and vs in [2, 4, 5]:
+					vw += 14
+				if has_rd_p and vs in [1, 3, 8, 9]:
+					vw += 12
+				if has_own_p and vs in [0, 4, 6, 7]:
+					vw += 10
+				if state.year >= 2002 and vs >= 6:
+					vw += 5
+			v_weights.append(vw)
+			v_total += vw
+		var visitor_roll: int = 0
+		if v_total > 0:
+			var v_pick: int = rng.randi_range(1, v_total)
+			var v_acc: int = 0
+			for vs2 in range(visitor_slots):
+				v_acc += v_weights[vs2]
+				if v_pick <= v_acc:
+					visitor_roll = vs2
+					break
+		state.mission_used_turns["last_visitor_slot"] = visitor_roll
 		if visitor_roll == 0:
 			var media_c: int = int(round(5000.0 * ops_m_v / 500.0)) * 500
 			state.pending_npc_event = {

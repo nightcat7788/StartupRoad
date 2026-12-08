@@ -97,6 +97,9 @@ var _autosave_path_override: String = ""
 var _autosave_backup_override: String = ""
 var _last_autosave_turn: int = -1
 var _notice_queue: Array = []
+var _seen_ipo_celebration: bool = false
+var _seen_ma_count: int = 0
+var _seen_summit_count: int = 0
 
 
 func _ready() -> void:
@@ -1458,6 +1461,7 @@ func _build_game_layer() -> void:
 	_panels.audio = _audio
 	_panels.state_changed.connect(func(msg: String) -> void:
 		_sync_all_views()
+		_check_major_celebrations()
 		if not msg.is_empty():
 			_show_toast(msg)
 	)
@@ -1974,6 +1978,7 @@ func _reset_session_ui_state() -> void:
 	_notice_queue.clear()
 	_guide_first_pulse_done = false
 	_hof_recorded_for_run = false
+	_sync_celebration_baseline()
 	if _diorama_mode:
 		_set_diorama_mode(false)
 	if _banner_panel != null:
@@ -2673,6 +2678,32 @@ func _sync_all_views() -> void:
 	_city_view.queue_redraw()
 	_office_view.refresh_drawer()
 	_office_view.queue_redraw()
+
+
+func _sync_celebration_baseline() -> void:
+	if state == null:
+		return
+	_seen_ipo_celebration = state.ipo_completed
+	_seen_ma_count = state.ma_deals_done
+	_seen_summit_count = int(state.mission_used_turns.get("summits_hosted", 0))
+
+
+func _check_major_celebrations() -> void:
+	if state == null or _city_view == null:
+		return
+	if state.ipo_completed and not _seen_ipo_celebration:
+		_seen_ipo_celebration = true
+		_city_view.spawn_celebration_floater("★ 敲钟上市成功 · %s ★" % state.company_name, ThemeFactory.COL_PRIMARY)
+		_show_milestone_banner("敲钟上市成功！", "%s 正式登陆科创资本市场，市值与声望全面跃升！" % state.company_name)
+	if state.ma_deals_done > _seen_ma_count:
+		_seen_ma_count = state.ma_deals_done
+		_city_view.spawn_celebration_floater("★ 战略并购圆满交割（累计 %d 家）★" % state.ma_deals_done, ThemeFactory.COL_PRIMARY)
+		_show_milestone_banner("战略并购圆满交割！", "友商核心地标与传奇人才已并入 %s 版图！" % state.company_name)
+	var cur_sum: int = int(state.mission_used_turns.get("summits_hosted", 0))
+	if cur_sum > _seen_summit_count:
+		_seen_summit_count = cur_sum
+		_city_view.spawn_celebration_floater("★ 第 %d 届行业标准峰会圆满落幕 ★" % cur_sum, ThemeFactory.COL_PRIMARY)
+		_show_milestone_banner("行业标准峰会引爆全城！", "%s 确立行业技术话语权，全线研发与渠道红利生效！" % state.company_name)
 
 
 func _refresh_guide_card() -> void:

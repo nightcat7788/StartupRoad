@@ -695,6 +695,31 @@ static func product_last_month_net(state: GameState, prod: Dictionary, is_agency
 	}
 
 
+static func own_product_roi(prod: Dictionary) -> Dictionary:
+	var dev_c: int = int(prod.get("dev_cost", 0))
+	if dev_c <= 0:
+		dev_c = maxi(10000, int(prod.get("init_stock_cost", int(prod.get("unit_cost", 200)) * 40)) * 2)
+	var pat_inc: int = int(prod.get("patent_income_total", 0))
+	var gp: int = int(prod.get("total_gross_profit", -1))
+	if gp < 0:
+		gp = int(round(float(int(prod.get("total_revenue", 0))) * 0.72))
+	var total_return: int = gp + pat_inc
+	var pct: int = int(round(float(total_return) / float(maxi(1, dev_c)) * 100.0))
+	var mult: float = float(total_return) / float(maxi(1, dev_c))
+	var broken: bool = total_return >= dev_c
+	var hit: bool = total_return >= dev_c * 3
+	var lbl: String = ("爆款 %.1f×" % mult) if hit else (("已回本 %d%%" % pct) if broken else ("回本 %d%%" % pct))
+	return {
+		"dev_cost": dev_c,
+		"total_return": total_return,
+		"roi_pct": pct,
+		"roi_mult": mult,
+		"broken_even": broken,
+		"blockbuster": hit,
+		"label": lbl,
+	}
+
+
 static func estimate_ad_roi(state: GameState, prod: Dictionary, is_agency: bool, tier: int) -> Dictionary:
 	var clamped: int = clampi(tier, 0, AD_TIERS.size() - 1)
 	var ad_c: int = ad_tier_cost(state, clamped)
@@ -1759,12 +1784,34 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			var fee_r_o: float = float(ch_o.get("fee_rate", 0.0))
 			var net_unit_p: int = int(round(float(int(op.get("sell_price", 1000))) * (1.0 - fee_r_o)))
 			var rev: int = sold * net_unit_p
-			month_cogs += GameState.consume_stock_cost(op, false, sold)
+			var cogs_o: int = GameState.consume_stock_cost(op, false, sold)
+			month_cogs += cogs_o
 			op["last_month_sold"] = sold
 			op["market_share_pct"] = int(comp_o.get("share_pct", 40))
 			op["top_rival"] = String(comp_o.get("top_rival_name", ""))
 			op["total_sold"] = int(op.get("total_sold", 0)) + sold
 			op["total_revenue"] = int(op.get("total_revenue", 0)) + rev
+			op["total_gross_profit"] = int(op.get("total_gross_profit", 0)) + (rev - cogs_o)
+			var roi_o: Dictionary = own_product_roi(op)
+			if bool(roi_o["broken_even"]) and not bool(op.get("roi_break_even_notified", false)) and int(op.get("dev_cost", 0)) > 0:
+				op["roi_break_even_notified"] = true
+				state.reputation = mini(100, state.reputation + 1)
+				events.append({
+					"type": "own_roi_break_even",
+					"room": "sales",
+					"title": "自研回本 · %s" % String(op.get("name", "")),
+					"text": "自研产品【%s】累计净毛利突破立项投入（%s），正式实现盈利回本，口碑声望 +1！" % [String(op.get("name", "")), ThemeFactory.fmt_compact_money(int(roi_o["dev_cost"]))],
+				})
+			if bool(roi_o["blockbuster"]) and not bool(op.get("blockbuster_notified", false)) and int(op.get("dev_cost", 0)) > 0:
+				op["blockbuster_notified"] = true
+				state.reputation = mini(100, state.reputation + 2)
+				state.add_chronicle("现象爆款", "自研产品【%s】累计净回报突破立项投入 3 倍，跻身中关村现象级爆款！" % String(op.get("name", "")))
+				events.append({
+					"type": "own_blockbuster",
+					"room": "sales",
+					"title": "现象级爆款 · %s" % String(op.get("name", "")),
+					"text": "【%s】累计回报已达研发投入 %.1f 倍，成为中关村年度现金牛，行业声望 +2！" % [String(op.get("name", "")), float(roi_o["roi_mult"])],
+				})
 			month_rev += rev
 			month_units += sold
 			var ck: String = str(int(op.get("category_id", 0)))

@@ -810,6 +810,15 @@ func clear_floaters() -> void:
 		_floater_overlay.queue_redraw()
 
 
+func spawn_celebration_floater(text: String, col: Color = ThemeFactory.COL_PRIMARY) -> void:
+	if state == null or state.owned_sites.is_empty() or text.is_empty():
+		return
+	var dy_v: float = -132.0 - float(_floaters.size()) * 34.0
+	_floaters.append({"dy": dy_v, "text": text, "color": col, "age": 0.0, "ttl": 2.9})
+	if _floater_overlay != null:
+		_floater_overlay.queue_redraw()
+
+
 func spawn_turn_floaters(events: Array) -> void:
 	_floaters.clear()
 	if state == null or state.owned_sites.is_empty():
@@ -823,6 +832,15 @@ func spawn_turn_floaters(events: Array) -> void:
 			idx += 1
 		elif t == "research_completed":
 			_floaters.append({"dy": -128.0 - float(idx) * 34.0, "text": "自研上市 · %s" % String(ev.get("title", "")), "color": ThemeFactory.COL_PRIMARY, "age": 0.0, "ttl": 2.4})
+			idx += 1
+		elif t == "own_blockbuster":
+			_floaters.append({"dy": -128.0 - float(idx) * 34.0, "text": "★ %s" % String(ev.get("title", "现象级爆款")), "color": ThemeFactory.COL_PRIMARY, "age": 0.0, "ttl": 2.8})
+			idx += 1
+		elif t == "own_roi_break_even":
+			_floaters.append({"dy": -128.0 - float(idx) * 34.0, "text": "✓ %s" % String(ev.get("title", "自研回本")), "color": ThemeFactory.COL_GREEN_DARK, "age": 0.0, "ttl": 2.5})
+			idx += 1
+		elif t == "milestone" or t == "annual_award":
+			_floaters.append({"dy": -128.0 - float(idx) * 34.0, "text": "★ %s" % String(ev.get("title", "")), "color": ThemeFactory.COL_PRIMARY, "age": 0.0, "ttl": 2.7})
 			idx += 1
 		elif t == "fixed_expense":
 			var amt2: int = int(ev.get("amount", 0))

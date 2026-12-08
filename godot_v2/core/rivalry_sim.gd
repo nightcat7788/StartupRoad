@@ -567,3 +567,105 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 		"unlocked_legends": unlocked_names,
 		"rd_boost": actual_rd_gain,
 	}
+
+
+static func industry_summit_info(state: GameState) -> Dictionary:
+	# 中后期战略玩法：行业技术标准峰会 / 生态开发者大会（1995 年或 IPO 后开放，12 个月冷却）
+	if state == null:
+		return {"unlocked": false, "can_host": false, "cost": 200000, "cd_left": 0, "hosted_count": 0, "reason": ""}
+	var ops_m: float = EstateSim.era_ops_mult(state.year)
+	var cost: int = maxi(180000, int(round(220000.0 * ops_m / 10000.0)) * 10000)
+	var has_ace: bool = false
+	for op in state.own_products:
+		if int(op.get("weighted_score", 0)) >= 82:
+			has_ace = true
+			break
+	var era_ok: bool = state.year >= 1995 or state.ipo_completed
+	var qual_ok: bool = has_ace or state.reputation >= 65 or state.ipo_completed
+	var last_t: int = int(state.mission_used_turns.get("last_summit_turn", -99))
+	var cd_left: int = maxi(0, 12 - (state.turn_index - last_t))
+	var hosted: int = int(state.mission_used_turns.get("summits_hosted", 0))
+	var active_rivals: int = 0
+	for r in state.rivals:
+		if not bool(r.get("acquired", false)):
+			active_rivals += 1
+	var est_dues: int = int(round(float(cost) * clampf(0.18 + float(mini(12, active_rivals)) * 0.015 + float(state.reputation) * 0.0012, 0.18, 0.45) / 5000.0)) * 5000
+	var reason: String = ""
+	if not era_ok:
+		reason = "需进入 1995 年后或完成 IPO 上市"
+	elif not qual_ok:
+		reason = "需拥有 ≥82 分王牌自研产品或声望达到 65"
+	elif cd_left > 0:
+		reason = "年度峰会冷却中（还需 %d 个月）" % cd_left
+	elif state.cash < cost:
+		reason = "主办经费需 %s，现金不足" % ThemeFactory.fmt_compact_money(cost)
+	return {
+		"unlocked": era_ok,
+		"qualified": qual_ok,
+		"can_host": era_ok and qual_ok and cd_left == 0 and state.cash >= cost,
+		"cost": cost,
+		"est_dues": est_dues,
+		"cd_left": cd_left,
+		"hosted_count": hosted,
+		"reason": reason,
+	}
+
+
+static func host_industry_summit(state: GameState) -> Dictionary:
+	var info: Dictionary = industry_summit_info(state)
+	if not bool(info["unlocked"]) or not bool(info["qualified"]) or int(info["cd_left"]) > 0:
+		return {"ok": false, "msg": "暂无法主办行业标准峰会：%s。" % String(info["reason"])}
+	var cost: int = int(info["cost"])
+	if state.cash < cost:
+		return {"ok": false, "msg": "主办行业标准峰会需经费 ¥%d，现金不足。" % cost}
+	var dues: int = int(info["est_dues"])
+	state.cash -= cost
+	state.cash += dues
+	state.total_revenue += dues
+	state.record_ledger("other_operating_rev", dues)
+	state.mission_used_turns["last_summit_turn"] = state.turn_index
+	var hosted: int = int(state.mission_used_turns.get("summits_hosted", 0)) + 1
+	state.mission_used_turns["summits_hosted"] = hosted
+	var rd_gain: float = 0.03 if state.rd_bonus < 0.85 else 0.01
+	var sl_gain: float = 0.025 if state.sales_bonus < 0.85 else 0.01
+	state.rd_bonus += rd_gain
+	state.sales_bonus += sl_gain
+	state.reputation = mini(100, state.reputation + 8)
+	state.temp_sales_boost = maxf(state.temp_sales_boost, 0.20)
+	state.temp_sales_months = maxi(state.temp_sales_months, 3)
+	for m in state.staff:
+		m["loyalty"] = mini(100, int(m.get("loyalty", 80)) + 6)
+	for op in state.own_products:
+		op["awareness"] = snappedf(minf(100.0, float(op.get("awareness", 45.0)) + 15.0), 0.5)
+	state.add_chronicle("行业标准", "成功主办第 %d 届【%s 中关村技术标准与生态大会】，确立行业话语权！" % [hosted, state.company_name])
+	var sum_ed: Dictionary = {
+		"issue_no": state.turn_index + 1,
+		"year": state.year,
+		"date": state.date_string(),
+		"era": state.era_label(),
+		"headline": "生态定标！%s 主办第 %d 届中关村技术标准峰会引爆全城！" % [state.company_name, hosted],
+		"lead_story": "来自海淀及全国的合作伙伴齐聚一堂，共签署生态标准共建协议；%s 现场收取联盟会费 %s，研发与渠道壁垒全面跃升。" % [state.company_name, ThemeFactory.fmt_compact_money(dues)],
+		"market_board": [],
+		"stock_board": [],
+		"rival_news": ["行业标准峰会落幕：多家友商跟进兼容 %s 技术规范。" % state.company_name],
+		"court_wire": [],
+		"rival_site_count": state.rival_sites.size(),
+		"rival_prod_count": state.rival_products.size(),
+	}
+	state.newspapers.insert(0, sum_ed)
+	if state.newspapers.size() > 24:
+		state.newspapers.resize(24)
+	state.newspaper_unread = true
+	return {
+		"ok": true,
+		"msg": "第 %d 届行业标准与生态大会圆满落幕！投入 %s / 回收联盟会费 %s，永久研发 +%d%% · 销量 +%.1f%% · 3月客流 +20%% · 声望 +8！" % [
+			hosted,
+			ThemeFactory.fmt_compact_money(cost),
+			ThemeFactory.fmt_compact_money(dues),
+			int(round(rd_gain * 100.0)),
+			sl_gain * 100.0,
+		],
+		"cost": cost,
+		"dues": dues,
+		"hosted": hosted,
+	}

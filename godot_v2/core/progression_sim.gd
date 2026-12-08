@@ -351,12 +351,20 @@ static func evaluate_annual_awards(state: GameState, data: DataLoader, events: A
 	})
 
 
+static func milestone_score(done_count: int) -> int:
+	# 前 8 项每项 2 分（16 分），第 9–16 项高难目标均分剩余 10 分（满 16 项封顶 26 分），消除第 9 项后零边际加分
+	var n: int = clampi(done_count, 0, 16)
+	if n <= 8:
+		return n * 2
+	return mini(26, 16 + int(round(float(n - 8) * 10.0 / 8.0)))
+
+
 static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictionary:
 	var nw: int = state.net_worth(data)
 	var score: int = 0
 	# 平衡多维度权重：净资产(34) + 里程碑(26) + 自研实业(18) + IPO(8) + 声望(8) + 生态并购/设施/峰会荣誉(10)
 	score += mini(34, int(round(log(maxf(10000.0, float(maxi(10000, nw)))) / log(10.0) * 4.0)))
-	score += mini(26, state.achieved_milestones.size() * 3)
+	score += milestone_score(state.achieved_milestones.size())
 	var total_own_hist: int = maxi(state.own_products.size(), state.total_own_products_launched)
 	score += mini(18, total_own_hist * 3)
 	score += 8 if state.ipo_completed else 0

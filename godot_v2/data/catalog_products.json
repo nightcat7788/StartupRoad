@@ -2919,6 +2919,226 @@
       "quality": 96,
       "release_month": 480,
       "retire_month": 516
+    },
+    {
+      "pid": 146,
+      "code": "IM-00",
+      "name": "海燕即时通讯企业版 2000",
+      "vendor": "京华互联软件",
+      "category_id": 17,
+      "cost_price": 460,
+      "wholesale_price": 620,
+      "retail_price": 790,
+      "max_price": 1080,
+      "sign_fee": 9500,
+      "stats": [
+        78,
+        80,
+        76
+      ],
+      "quality": 78,
+      "release_month": 192,
+      "retire_month": 264
+    },
+    {
+      "pid": 147,
+      "code": "SEC-00",
+      "name": "金盾杀毒防火墙 2000",
+      "vendor": "燕园安全实验室",
+      "category_id": 3,
+      "cost_price": 320,
+      "wholesale_price": 440,
+      "retail_price": 580,
+      "max_price": 820,
+      "sign_fee": 8000,
+      "stats": [
+        80,
+        82,
+        79
+      ],
+      "quality": 80,
+      "release_month": 190,
+      "retire_month": 268
+    },
+    {
+      "pid": 148,
+      "code": "ERP-01",
+      "name": "星桥企业财务 ERP 2001",
+      "vendor": "科海企业软件",
+      "category_id": 1,
+      "cost_price": 980,
+      "wholesale_price": 1320,
+      "retail_price": 1680,
+      "max_price": 2280,
+      "sign_fee": 14000,
+      "stats": [
+        82,
+        80,
+        84
+      ],
+      "quality": 82,
+      "release_month": 200,
+      "retire_month": 296
+    },
+    {
+      "pid": 149,
+      "code": "SYS-00",
+      "name": "青松中文服务器操作系统",
+      "vendor": "曙光系统工程",
+      "category_id": 5,
+      "cost_price": 1150,
+      "wholesale_price": 1540,
+      "retail_price": 1960,
+      "max_price": 2650,
+      "sign_fee": 15000,
+      "stats": [
+        81,
+        83,
+        82
+      ],
+      "quality": 82,
+      "release_month": 192,
+      "retire_month": 288
+    },
+    {
+      "pid": 150,
+      "code": "NET-07",
+      "name": "千帆视频流媒体分发引擎",
+      "vendor": "京华互联软件",
+      "category_id": 17,
+      "cost_price": 1480,
+      "wholesale_price": 1980,
+      "retail_price": 2520,
+      "max_price": 3350,
+      "sign_fee": 18000,
+      "stats": [
+        85,
+        86,
+        84
+      ],
+      "quality": 85,
+      "release_month": 276,
+      "retire_month": 372
+    },
+    {
+      "pid": 151,
+      "code": "UTL-06",
+      "name": "云盾企业终端安全卫士",
+      "vendor": "燕园安全实验室",
+      "category_id": 3,
+      "cost_price": 540,
+      "wholesale_price": 740,
+      "retail_price": 960,
+      "max_price": 1320,
+      "sign_fee": 11000,
+      "stats": [
+        84,
+        85,
+        83
+      ],
+      "quality": 84,
+      "release_month": 264,
+      "retire_month": 360
+    },
+    {
+      "pid": 152,
+      "code": "CV-17",
+      "name": "天眼工业质检视觉引擎",
+      "vendor": "启元智能科技",
+      "category_id": 6,
+      "cost_price": 3400,
+      "wholesale_price": 4500,
+      "retail_price": 5680,
+      "max_price": 7600,
+      "sign_fee": 26000,
+      "stats": [
+        90,
+        91,
+        89
+      ],
+      "quality": 90,
+      "release_month": 396,
+      "retire_month": 492
+    },
+    {
+      "pid": 153,
+      "code": "AIC-25",
+      "name": "玄武 NPU 训推一体智算卡",
+      "vendor": "昆仑半导体",
+      "category_id": 20,
+      "cost_price": 6800,
+      "wholesale_price": 8850,
+      "retail_price": 10800,
+      "max_price": 14400,
+      "sign_fee": 36000,
+      "stats": [
+        96,
+        97,
+        95
+      ],
+      "quality": 96,
+      "release_month": 492,
+      "retire_month": 516
+    },
+    {
+      "pid": 154,
+      "code": "AIO-25",
+      "name": "灵犀国产开源大模型工作站",
+      "vendor": "启元智能科技",
+      "category_id": 20,
+      "cost_price": 7600,
+      "wholesale_price": 9800,
+      "retail_price": 11900,
+      "max_price": 15800,
+      "sign_fee": 38000,
+      "stats": [
+        97,
+        96,
+        96
+      ],
+      "quality": 96,
+      "release_month": 494,
+      "retire_month": 516
+    },
+    {
+      "pid": 155,
+      "code": "AGP-26",
+      "name": "天枢行业智能体协同中台",
+      "vendor": "启元智能科技",
+      "category_id": 6,
+      "cost_price": 5900,
+      "wholesale_price": 7650,
+      "retail_price": 9280,
+      "max_price": 12400,
+      "sign_fee": 34000,
+      "stats": [
+        97,
+        98,
+        96
+      ],
+      "quality": 97,
+      "release_month": 500,
+      "retire_month": 516
+    },
+    {
+      "pid": 156,
+      "code": "NET-03X",
+      "name": "极光宽带门户建站套件",
+      "vendor": "京华互联软件",
+      "category_id": 17,
+      "cost_price": 680,
+      "wholesale_price": 920,
+      "retail_price": 1180,
+      "max_price": 1580,
+      "sign_fee": 12000,
+      "stats": [
+        82,
+        84,
+        80
+      ],
+      "quality": 82,
+      "release_month": 228,
+      "retire_month": 312
     }
   ]
 }

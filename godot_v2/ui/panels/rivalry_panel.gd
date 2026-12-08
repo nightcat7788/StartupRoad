@@ -95,6 +95,39 @@ static func _render_spy_tab(
 		pl_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		pre_law.add_child(pl_lbl)
 
+	# 中后期战略玩法：行业技术标准峰会与生态联盟（1995 年或 IPO 后可见）
+	var sm_info: Dictionary = RivalrySim.industry_summit_info(state)
+	if bool(sm_info["unlocked"]):
+		var sm_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER if bool(sm_info["can_host"]) else ThemeFactory.COL_BORDER, Color("#FFF9EB") if bool(sm_info["can_host"]) else ThemeFactory.COL_SURFACE)
+		box.add_child(sm_card)
+		var sm_hb: HBoxContainer = HBoxContainer.new()
+		sm_hb.add_theme_constant_override("separation", 12)
+		sm_card.add_child(sm_hb)
+		var sm_vb: VBoxContainer = VBoxContainer.new()
+		sm_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sm_vb.add_theme_constant_override("separation", 3)
+		sm_hb.add_child(sm_vb)
+		var sm_hosted: int = int(sm_info["hosted_count"])
+		sm_vb.add_child(UiWidgets.make_label("行业技术标准峰会与生态联盟（已主办 %d 届 · 年度战略）" % sm_hosted, 13, ThemeFactory.COL_AMBER_HOVER, true))
+		var sm_desc: Label = UiWidgets.make_label("经费 %s（预计回收生态会费 %s）：永久研发 +3%%、全线销量 +2.5%%、3月热销 +20%%、声望 +8、全员忠诚 +6！" % [
+			ThemeFactory.fmt_compact_money(int(sm_info["cost"])),
+			ThemeFactory.fmt_compact_money(int(sm_info["est_dues"])),
+		], 11, ThemeFactory.COL_TEXT_SUB)
+		sm_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sm_vb.add_child(sm_desc)
+		var b_sm: Button = Button.new()
+		b_sm.custom_minimum_size = Vector2(148, 32)
+		if bool(sm_info["can_host"]):
+			b_sm.text = "主办生态标准峰会"
+			ThemeFactory.style_accent_button(b_sm, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER, Color.WHITE, 8)
+			b_sm.pressed.connect(func() -> void: on_action.call(RivalrySim.host_industry_summit(state), "milestone"))
+		else:
+			b_sm.text = String(sm_info["reason"]).left(14)
+			b_sm.tooltip_text = String(sm_info["reason"])
+			b_sm.disabled = true
+			ThemeFactory.style_ghost_button(b_sm, ThemeFactory.COL_MUTED, 8)
+		sm_hb.add_child(b_sm)
+
 	box.add_child(UiWidgets.make_section_header("商业情报与商战行动（SPY）", "善用市场刺探掌握风口；1987年版权暗战开启后可启用技术逆向与猎头渗透"))
 	var ops_row: HBoxContainer = HBoxContainer.new()
 	ops_row.add_theme_constant_override("separation", 12)

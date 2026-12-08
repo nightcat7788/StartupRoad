@@ -409,3 +409,25 @@ func _test_map_ad_campaigns(city: CityMapView) -> void:
 	_state.cash = saved_cash
 	_state.reputation = rep_before
 	city.refresh_3d_buildings()
+
+	# Smooth 16-milestone scoring + Own ROI break-even/blockbuster + Industry Standard Summit + Expanded content
+	_assert(ProgressionSim.milestone_score(0) == 0 and ProgressionSim.milestone_score(8) == 16, "Milestone Score: first 8 milestones grant 2 pts each")
+	_assert(ProgressionSim.milestone_score(13) > ProgressionSim.milestone_score(9), "Milestone Score: 13 milestones strictly beats 9 milestones (%d > %d)" % [ProgressionSim.milestone_score(13), ProgressionSim.milestone_score(9)])
+	_assert(ProgressionSim.milestone_score(16) == 26 and ProgressionSim.milestone_score(16) > ProgressionSim.milestone_score(15), "Milestone Score: 16/16 hits 26 cap with marginal gain")
+	var mock_op: Dictionary = {"dev_cost": 40000, "total_gross_profit": 42000, "patent_income_total": 0}
+	var roi_be: Dictionary = MarketSim.own_product_roi(mock_op)
+	_assert(bool(roi_be["broken_even"]) and not bool(roi_be["blockbuster"]) and int(roi_be["roi_pct"]) == 105, "Own ROI: detects break-even accurately")
+	mock_op["total_gross_profit"] = 128000
+	var roi_bb: Dictionary = MarketSim.own_product_roi(mock_op)
+	_assert(bool(roi_bb["blockbuster"]), "Own ROI: detects 3x blockbuster hit")
+	var st_sm: GameState = TurnEngine.create_new_game(_data, "heir", "生态标准科技", 202611)
+	_assert(not bool(RivalrySim.industry_summit_info(st_sm)["unlocked"]), "Industry Summit: locked in 1984 before IPO")
+	st_sm.year = 2002
+	st_sm.turn_index = 216
+	st_sm.reputation = 72
+	st_sm.cash = 1000000
+	var sm_r1: Dictionary = RivalrySim.host_industry_summit(st_sm)
+	_assert(bool(sm_r1["ok"]) and int(st_sm.mission_used_turns.get("summits_hosted", 0)) == 1 and st_sm.reputation == 80, "Industry Summit: hosts cleanly with permanent buffs & dues")
+	var sm_r2: Dictionary = RivalrySim.host_industry_summit(st_sm)
+	_assert(not bool(sm_r2["ok"]), "Industry Summit: 12-month cooldown blocks immediate repeat")
+	_assert(_data.era_events.size() >= 46 and _data.catalog_products.size() >= 157 and _data.talents.size() >= 81, "Expanded Content: 46+ era events, 157+ products, 81+ talents loaded")

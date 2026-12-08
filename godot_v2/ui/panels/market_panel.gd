@@ -292,6 +292,24 @@ static func _render_my_shelf(
 		b_map_ad.pressed.connect(func() -> void: on_view_ad_map.call())
 		ad_hb.add_child(b_map_ad)
 
+	# 轻量托管例外提示（仅当代理合同临期且压货较重、或开启自动补货但现金吃紧时出现 1 行提醒，不弹额外窗口）
+	var exc_notes: Array[String] = []
+	for ag_e in state.agencies:
+		if int(ag_e.get("months_left", 12)) <= 1 and int(ag_e.get("stock", 0)) >= 35 and not state.auto_renew_agencies:
+			exc_notes.append("【%s】合约仅剩 1 月且积压 %d 套，建议降价去化或开启自动续约" % [String(ag_e.get("name", "")), int(ag_e.get("stock", 0))])
+			break
+	if state.auto_restock_enabled and not state.active_projects.is_empty():
+		var est_fix_e: int = TalentSim.total_monthly_payroll(state) + EstateSim.total_monthly_rent(state) + MarketSim.total_monthly_ad_spend(state)
+		if state.cash < maxi(80000, int(round(float(est_fix_e) * 2.0))):
+			exc_notes.append("自动补货已开启但现金接近安全垫（%s），低现金时托管将跳过补货以保全研发与运营" % ThemeFactory.fmt_compact_money(state.cash))
+	if not exc_notes.is_empty():
+		var ex_bar: PanelContainer = PanelContainer.new()
+		ex_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_RED.lightened(0.35), 7, 1, 10, 5))
+		bvb.add_child(ex_bar)
+		var ex_l: Label = UiWidgets.make_label("经营例外提醒：" + "；".join(exc_notes), 11, ThemeFactory.COL_RED_DARK, true)
+		ex_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ex_bar.add_child(ex_l)
+
 	# P2-1：仅在存在会改变计划的托管例外（挤占研发立项资金 / 临期积货）时展示轻提示与一键动作，普通月份零打扰
 	var restock_excs: Array = MarketSim.auto_restock_exceptions(state, data)
 	if not restock_excs.is_empty():
@@ -378,6 +396,16 @@ static func _render_my_shelf(
 		var aw_badge_o: Control = UiWidgets.make_badge("热度 %d" % aw_o_val, ThemeFactory.COL_AMBER_SOFT if aw_o_val >= 70 else ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_AMBER_HOVER if aw_o_val >= 70 else ThemeFactory.COL_TEXT_SUB)
 		aw_badge_o.tooltip_text = "产品市场知名度（0–100）：广告与发布会可蓄积热度，高热度时切回自然口碑仍享销量惯性（当前系数 %.2f×）" % MarketSim.awareness_multiplier(float(aw_o_val))
 		top_tags.add_child(aw_badge_o)
+		var roi_inf: Dictionary = MarketSim.own_product_roi(op)
+		var roi_bg: Color = ThemeFactory.COL_AMBER_SOFT if bool(roi_inf["blockbuster"]) else (ThemeFactory.COL_GREEN_SOFT if bool(roi_inf["broken_even"]) else ThemeFactory.COL_SURFACE_ALT)
+		var roi_fg: Color = Color("#9A4A12") if bool(roi_inf["blockbuster"]) else (ThemeFactory.COL_GREEN_DARK if bool(roi_inf["broken_even"]) else ThemeFactory.COL_TEXT_SUB)
+		var roi_b: Control = UiWidgets.make_badge(("★ " + String(roi_inf["label"])) if bool(roi_inf["blockbuster"]) else String(roi_inf["label"]), roi_bg, roi_fg)
+		roi_b.tooltip_text = "自研 ROI 追踪：立项研发投入 %s · 累计净毛利+专利回款 %s（回报率 %d%%）" % [
+			ThemeFactory.fmt_compact_money(int(roi_inf["dev_cost"])),
+			ThemeFactory.fmt_compact_money(int(roi_inf["total_return"])),
+			int(roi_inf["roi_pct"]),
+		]
+		top_tags.add_child(roi_b)
 		var drag_o: Dictionary = OperationsSim.product_piracy_and_defect_drag(state, op)
 		if float(drag_o.get("piracy_pct", 0.0)) >= 0.03 or float(drag_o.get("defect_pct", 0.0)) >= 0.02:
 			var dg_b: Control = UiWidgets.make_badge(String(drag_o["status_label"]), ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_RED_DARK)
