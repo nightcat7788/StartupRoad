@@ -374,7 +374,7 @@ func _test_map_ad_campaigns(city: CityMapView) -> void:
 	var airship: Node3D = mq.get("_airship")
 	var sum0: Dictionary = MarketSim.active_ad_summary(_state)
 	_assert(int(sum0["active_count"]) == 0, "Map Ads: initial active_count == 0")
-	_assert(airship != null and not airship.visible, "Map Ads: 1984 airship hidden when no Tier-2 ad or expo")
+	_assert(airship != null and airship.visible and not bool(mq.call("is_airship_ad_active")), "Map Ads: 1984 city airship always cruises visibly in idle state before ads")
 
 	# Pick first agency (or sign one) and toggle Tier 1 -> Tier 2 -> clear
 	if _state.agencies.is_empty():
@@ -394,7 +394,7 @@ func _test_map_ad_campaigns(city: CityMapView) -> void:
 			ad_a1 = a
 	_assert(int(sum1["active_count"]) == 1 and int(sum1["max_tier"]) == 1, "Map Ads: Tier 1 summary accurate")
 	_assert(String(ad_a1.get("spot", "")) == "hq", "Map Ads: Tier 1 mounts HQ rooftop ad banner anchor")
-	_assert(not airship.visible, "Map Ads: Tier 1 in 1984 does not launch airship yet")
+	_assert(airship.visible and not bool(mq.call("is_airship_ad_active")), "Map Ads: Tier 1 keeps airship in idle cruise without ad banner")
 
 	var r2: Dictionary = MarketSim.set_product_ad_tier(_state, pkey, 2)
 	_assert(bool(r2["ok"]), "Map Ads: Tier 2 ad activation succeeds")
@@ -405,7 +405,7 @@ func _test_map_ad_campaigns(city: CityMapView) -> void:
 		if String(a.get("kind", "")) == "ad_banner":
 			ad_a2 = a
 	_assert(String(ad_a2.get("spot", "")) == "mall", "Map Ads: Tier 2 upgrades primary banner to Electronics Mall screen")
-	_assert(airship.visible, "Map Ads: Tier 2 launches advertising airship even in 1984")
+	_assert(airship.visible and bool(mq.call("is_airship_ad_active")), "Map Ads: Tier 2 activates advertising airship banner even in 1984")
 
 	var rc: Dictionary = MarketSim.clear_all_ads(_state)
 	_assert(bool(rc["ok"]), "Map Ads: clear_all_ads clears active campaigns")
@@ -415,7 +415,7 @@ func _test_map_ad_campaigns(city: CityMapView) -> void:
 	for a in anchors3:
 		if String(a.get("kind", "")) == "ad_banner":
 			has_ad_after = true
-	_assert(not has_ad_after and not airship.visible, "Map Ads: clearing ads removes map banner and docks airship")
+	_assert(not has_ad_after and airship.visible and not bool(mq.call("is_airship_ad_active")), "Map Ads: clearing ads removes banner and returns airship to idle cruise")
 
 	# Company-level map brand ad tiers (1=canal, 2=mall screen, 3=airship + custom slogan + monthly rep + save round-trip)
 	var saved_cash: int = _state.cash

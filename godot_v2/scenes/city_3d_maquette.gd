@@ -3773,15 +3773,15 @@ func _step_fountain_and_airship(t: float, _night: float) -> void:
 		jet.scale.y = pulse
 	if _airship != null:
 		var ad_ship: bool = bool(_ad_summary.get("has_airship", false))
-		var ang: float = t * 0.18 + (0.65 if ad_ship else 0.0)
-		var rx: float = 76.0 if ad_ship else 108.0
-		var rz: float = 95.0 if ad_ship else 148.0
-		var alt_y: float = (66.0 + sin(t * 0.6) * 3.0) if ad_ship else (94.0 + sin(t * 0.6) * 4.0)
+		var ang: float = t * 0.18 + (0.65 if ad_ship else 0.45)
+		var rx: float = 76.0 if ad_ship else 80.0
+		var rz: float = 95.0 if ad_ship else 96.0
+		var alt_y: float = (66.0 + sin(t * 0.6) * 3.0) if ad_ship else (68.0 + sin(t * 0.6) * 3.0)
 		var ax: float = cos(ang) * rx
 		var az: float = sin(ang) * rz
 		_airship.position = Vector3(ax, alt_y, az)
 		_airship.rotation.y = atan2(-sin(ang) * rx, cos(ang) * rz)
-		var sc_v: float = 1.38 if ad_ship else 1.0
+		var sc_v: float = 1.38 if ad_ship else 1.15
 		_airship.scale = Vector3(sc_v, sc_v, sc_v)
 		if _airship_banner_node != null and _airship_banner_node.visible:
 			_airship_banner_node.rotation.y = sin(t * 2.4) * 0.08
@@ -4290,12 +4290,10 @@ func _sync_airship_ad_visuals() -> void:
 
 
 func _apply_atmosphere_era() -> void:
-	# 广告飞艇：2008 年起作为城市常态景观巡航；任意年代开启 3 档公司全城飞艇、2 档单品广告或展销会时立即升空巡航！
+	# 城市巡航飞艇全年代常驻中关村天际线（未投放时为银金招商飞艇，开启 3 档品牌飞艇/2 档单品广告/展销会时展开红金拖尾横幅与空中标语）
 	if _airship != null:
-		var ad_airship: bool = bool(_ad_summary.get("has_airship", false))
-		var on: bool = (_era_year() >= 2008) or ad_airship
-		if _airship.visible != on:
-			_airship.visible = on
+		if not _airship.visible:
+			_airship.visible = true
 		_sync_airship_ad_visuals()
 
 

@@ -262,12 +262,16 @@ func _pick_3d_landmark(local_pos: Vector2) -> int:
 		var item: Dictionary = _label_hit_rects[i]
 		if (item["rect"] as Rect2).has_point(local_pos):
 			return int(item["id"])
-	if _maquette != null and _maquette.is_airship_ad_active():
-		var a_vp: Vector2 = _maquette.project_world_point(_maquette.get_airship_world_pos() + Vector3(0.0, 4.5, 0.0))
-		if a_vp.x > -9000.0:
-			var a_scr: Vector2 = _subvp_to_local_pos(a_vp)
-			if absf(local_pos.x - a_scr.x) <= 135.0 and absf(local_pos.y - a_scr.y) <= 38.0:
-				return -100
+	if _maquette != null:
+		var awp: Vector3 = _maquette.get_airship_world_pos()
+		if awp.length_squared() > 1.0:
+			var a_vp: Vector2 = _maquette.project_world_pos(awp + Vector3(0.0, 4.5, 0.0))
+			if a_vp.x > -9000.0:
+				var a_scr: Vector2 = _subvp_to_local_pos(a_vp)
+				var hit_rx: float = 135.0 if _maquette.is_airship_ad_active() else 72.0
+				var hit_ry: float = 38.0 if _maquette.is_airship_ad_active() else 28.0
+				if absf(local_pos.x - a_scr.x) <= hit_rx and absf(local_pos.y - a_scr.y) <= hit_ry:
+					return -100
 	if _maquette != null:
 		return _maquette.pick_landmark_at(_local_to_subvp_pos(local_pos))
 	return -1
@@ -710,7 +714,8 @@ func focus_ad_showcase() -> void:
 			if String(s.get("role", "")) == "hq":
 				target_id = int(s.get("landmark_id", 1))
 				break
-	_maquette.focus_landmark(target_id, true, 310.0, false)
+	var foc_dist: float = 375.0 if bool(ad_info.get("has_airship", false)) else 310.0
+	_maquette.focus_landmark(target_id, true, foc_dist, false)
 	_mark_labels_dirty()
 
 
@@ -1104,17 +1109,25 @@ func _update_ad_hover_tip(pos: Vector2) -> void:
 	if _hover_tip == null or state == null:
 		return
 	var ad_s: Dictionary = MarketSim.active_ad_summary(state)
-	var slogan: String = String(ad_s.get("company_ad_slogan", "")).strip_edges()
-	var ad_txt: String = _maquette.get_airship_ad_text() if _maquette != null else ""
-	if ad_txt.is_empty():
-		ad_txt = slogan if not slogan.is_empty() else state.company_name
-	var tier_nm: String = String(ad_s.get("company_ad_name", "城市广宣"))
-	var sales_pct: int = int(ad_s.get("company_ad_sales_pct", 0))
-	var cost_m: int = int(ad_s.get("company_ad_cost", 0)) + int(ad_s.get("monthly_cost", 0))
-	_hover_tip_title.text = ad_txt
-	_hover_tip_badge_lbl.text = "飞艇广宣" if bool(ad_s.get("has_airship", false)) else "全城大牌"
-	_hover_tip_meta.text = "%s · 全线销量 +%d%% · 月费 %s" % [tier_nm, sales_pct, ThemeFactory.fmt_compact_money(cost_m)]
-	_hover_tip_sub.text = "左键点击管理品牌飞艇档位或自定义空中标语"
+	var has_ship_ad: bool = bool(ad_s.get("has_airship", false))
+	var has_any_ad: bool = has_ship_ad or int(ad_s.get("company_ad_tier", 0)) > 0 or int(ad_s.get("active_count", 0)) > 0 or bool(ad_s.get("has_expo", false))
+	if not has_any_ad:
+		_hover_tip_title.text = "中关村城市巡航飞艇"
+		_hover_tip_badge_lbl.text = "招商待租"
+		_hover_tip_meta.text = "全城天际线广告位 · 投放即展红金拖尾横幅"
+		_hover_tip_sub.text = "左键点击打开品牌广宣面板，自定义飞艇空中标语"
+	else:
+		var slogan: String = String(ad_s.get("company_ad_slogan", "")).strip_edges()
+		var ad_txt: String = _maquette.get_airship_ad_text() if _maquette != null else ""
+		if ad_txt.is_empty():
+			ad_txt = slogan if not slogan.is_empty() else state.company_name
+		var tier_nm: String = String(ad_s.get("company_ad_name", "城市广宣"))
+		var sales_pct: int = int(ad_s.get("company_ad_sales_pct", 0))
+		var cost_m: int = int(ad_s.get("company_ad_cost", 0)) + int(ad_s.get("monthly_cost", 0))
+		_hover_tip_title.text = ad_txt
+		_hover_tip_badge_lbl.text = "飞艇广宣" if has_ship_ad else "全城大牌"
+		_hover_tip_meta.text = "%s · 全线销量 +%d%% · 月费 %s" % [tier_nm, sales_pct, ThemeFactory.fmt_compact_money(cost_m)]
+		_hover_tip_sub.text = "左键点击管理品牌飞艇档位或自定义空中标语"
 	_hover_tip.visible = true
 	_hover_tip.reset_size()
 	var tip_sz2: Vector2 = _hover_tip.get_combined_minimum_size()
