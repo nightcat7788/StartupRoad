@@ -88,10 +88,14 @@ func _init() -> void:
 	TurnEngine.repay_debt(st_aud, 50000)
 	_assert(rep1 == rep0 + 5 and st_aud.reputation == rep1, "Loan/repay loop must only grant +5 rep once per year")
 
-	# 2. Leasing rival-occupied landmark blocked; buy_landmark on vacant plot blocked
-	var rv_lid: int = int(st_aud.rival_sites.keys()[0]) if not st_aud.rival_sites.is_empty() else 3
-	st_aud.cash = 500000
-	_assert(not bool(EstateSim.lease_landmark(st_aud, data, rv_lid, "lab")["ok"]), "Must block leasing rival-occupied landmark")
+	# 2. Multi-tenant co-leasing rival-occupied tower succeeds & supports expansion; buy_landmark on vacant plot blocked
+	var st_co: GameState = TurnEngine.create_new_game(data, "tsinghua", "合租测试", 2027)
+	var rv_lid: int = int(st_co.rival_sites.keys()[0]) if not st_co.rival_sites.is_empty() else 3
+	st_co.cash = 500000
+	var co_role: String = String(EstateSim.allowed_roles_for_landmark(data.landmarks_by_id[rv_lid])[0])
+	var co_lease: Dictionary = EstateSim.lease_landmark(st_co, data, rv_lid, co_role)
+	var co_up: Dictionary = EstateSim.upgrade_site(st_co, rv_lid)
+	_assert(bool(co_lease["ok"]) and bool(co_up["ok"]), "Multi-tenant office tower allows co-leasing & floor expansion")
 	_assert(not bool(EstateSim.buy_landmark(st_aud, data, 14, "hq")["ok"]), "buy_landmark must reject vacant plot")
 
 	# 3. Undeveloped land_only plot does NOT upgrade HQ tier (leave cash < Lv.2 threshold after ¥110万 land buy)

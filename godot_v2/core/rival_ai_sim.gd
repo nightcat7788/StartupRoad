@@ -304,8 +304,8 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 					],
 				})
 
-	# 4. 动态地标争夺（仅抢驻已竣工的空地标）
-	if state.turn_index > 0 and state.turn_index % 4 == 0 and not data.landmarks.is_empty():
+	# 4. 动态地标争夺（仅抢驻已竣工的空地标，且始终为玩家保留至少 3 座全空写字楼）
+	if state.turn_index > 0 and state.turn_index % 8 == 0 and not data.landmarks.is_empty():
 		var player_owned_lms: Dictionary = {}
 		for ps in state.owned_sites:
 			if String(ps.get("mode", "")) == "owned":
@@ -315,7 +315,7 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 			var lid: int = int(lm["id"])
 			if not EstateSim.is_vacant_plot(lm) and EstateSim.is_landmark_open(lm, state.year) and not player_owned_lms.has(lid) and not state.rival_sites.has(str(lid)) and EstateSim.get_site_by_landmark(state, lid).is_empty():
 				free_lms.append(lm)
-		if not free_lms.is_empty():
+		if free_lms.size() >= 4:
 			var rich_rv: Dictionary = active_rvs[rng.randi_range(0, active_rvs.size() - 1)]
 			for _t in range(4):
 				var cand_rv: Dictionary = active_rvs[rng.randi_range(0, active_rvs.size() - 1)]

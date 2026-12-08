@@ -653,9 +653,9 @@ static func lease_landmark(state: GameState, data: DataLoader, landmark_id: int,
 	if not get_site_by_landmark(state, landmark_id).is_empty():
 		return {"ok": false, "msg": "您已入驻该大楼，可直接扩建或买断。"}
 	var lid_k_l: String = str(landmark_id)
+	var co_rival_nm: String = ""
 	if state.rival_sites.has(lid_k_l):
-		var occ_nm: String = String((state.rival_sites[lid_k_l] as Dictionary).get("rival_name", "友商"))
-		return {"ok": false, "msg": "该楼目前由【%s】整租使用中，无法租赁；如需进驻请直接买断产权清空对方！" % occ_nm}
+		co_rival_nm = String((state.rival_sites[lid_k_l] as Dictionary).get("rival_name", "友商"))
 	var lm: Dictionary = data.landmarks_by_id[landmark_id]
 	if is_vacant_plot(lm):
 		return {"ok": false, "msg": "【%s】为待拍储备空地，不可租赁，请直接拍下土地产权囤地或开工自建大楼！" % String(lm.get("name", ""))}
@@ -698,7 +698,8 @@ static func lease_landmark(state: GameState, data: DataLoader, landmark_id: int,
 		state.leased_rep_awarded[lid_k_l] = true
 		state.reputation = mini(100, state.reputation + 2)
 	refresh_office_tier(state)
-	return {"ok": true, "msg": "成功租入 %s（%s），支付可退押金 ¥%d（月租 ¥%d 将于月末结算）。" % [site["name"], ROLE_LABELS.get(role, role), deposit, monthly_rent], "site": site}
+	var co_tip: String = (" · 与【%s】同楼合租" % co_rival_nm) if not co_rival_nm.is_empty() else ""
+	return {"ok": true, "msg": "成功租入 %s（%s%s），支付可退押金 ¥%d（月租 ¥%d 将于月末结算，可继续扩建楼层）。" % [site["name"], ROLE_LABELS.get(role, role), co_tip, deposit, monthly_rent], "site": site}
 
 
 static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, role: String = "hq") -> Dictionary:

@@ -442,6 +442,7 @@ func _goto_map_for_role(role: String, lease_only: bool = false) -> void:
 		return
 	var role_lbl: String = String(EstateSim.ROLE_LABELS.get(role, "地标据点"))
 	var pick_lease: Dictionary = {}
+	var pick_co_lease: Dictionary = {}
 	var pick_upgrade: Dictionary = {}
 	var pick_vacant: Dictionary = {}
 	var pick_any: Dictionary = {}
@@ -458,6 +459,9 @@ func _goto_map_for_role(role: String, lease_only: bool = false) -> void:
 		if site.is_empty() and not is_vac and not rv_occ:
 			if pick_lease.is_empty():
 				pick_lease = lm
+		elif site.is_empty() and not is_vac and rv_occ:
+			if pick_co_lease.is_empty():
+				pick_co_lease = lm
 		elif not site.is_empty() and String(site.get("role", "")) == role and String(site.get("mode", "")) != "land_only" and int(site.get("level", 1)) < 5:
 			if pick_upgrade.is_empty():
 				pick_upgrade = lm
@@ -466,6 +470,8 @@ func _goto_map_for_role(role: String, lease_only: bool = false) -> void:
 				pick_vacant = lm
 		elif pick_any.is_empty():
 			pick_any = lm
+	if pick_lease.is_empty() and not pick_co_lease.is_empty():
+		pick_lease = pick_co_lease
 
 	sfx_requested.emit("click")
 	if not pick_lease.is_empty():
@@ -1000,11 +1006,12 @@ func _render_landmark_drawer(lm_id: int) -> void:
 	elif site.is_empty():
 		var allowed_r: Array = EstateSim.allowed_roles_for_landmark(lm)
 		var is_rv_occ: bool = not rv_site.is_empty()
-		var hdr_s_d: String = "该楼由友商整租中（仅支持整栋买断清空）" if is_rv_occ else "选择符合规划的入驻方案（%s）" % zlabel
-		var hdr_l_d: Label = UiWidgets.make_label(hdr_s_d, 13, ThemeFactory.COL_RED_DARK if is_rv_occ else ThemeFactory.COL_TEXT, true)
+		var rv_co_nm: String = String(rv_site.get("rival_name", "友商"))
+		var hdr_s_d: String = "多租户大厦（【%s】已入驻，剩余楼层仍可租入扩建；买断产权可清空对方）" % rv_co_nm if is_rv_occ else "选择符合规划的入驻方案（%s）" % zlabel
+		var hdr_l_d: Label = UiWidgets.make_label(hdr_s_d, 13, ThemeFactory.COL_AMBER_HOVER if is_rv_occ else ThemeFactory.COL_TEXT, true)
 		hdr_l_d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_drawer_body.add_child(hdr_l_d)
-		if not is_rv_occ and allowed_r.has("store"):
+		if allowed_r.has("store"):
 			var b_store: Button = UiWidgets.make_icon_button("租入开设【专卖卖场】（代理柜位+2 · 押金 %s）" % ThemeFactory.fmt_money(cur_r), "market")
 			b_store.custom_minimum_size = Vector2(0, 40)
 			ThemeFactory.style_role_button(b_store, "navy")
@@ -1013,7 +1020,7 @@ func _render_landmark_drawer(lm_id: int) -> void:
 			b_store.pressed.connect(func() -> void: _notify(EstateSim.lease_landmark(state, data, lm_id, "store")))
 			_drawer_body.add_child(b_store)
 
-		if not is_rv_occ and allowed_r.has("lab"):
+		if allowed_r.has("lab"):
 			var b_lab: Button = UiWidgets.make_icon_button("租入开设【研发中心】（并行槽位+1 · 押金 %s）" % ThemeFactory.fmt_money(cur_r), "research")
 			b_lab.custom_minimum_size = Vector2(0, 40)
 			ThemeFactory.style_accent_button(b_lab, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
@@ -1022,7 +1029,7 @@ func _render_landmark_drawer(lm_id: int) -> void:
 			b_lab.pressed.connect(func() -> void: _notify(EstateSim.lease_landmark(state, data, lm_id, "lab")))
 			_drawer_body.add_child(b_lab)
 
-		if not is_rv_occ and allowed_r.has("factory"):
+		if allowed_r.has("factory"):
 			var scaled_fac_cap: int = int(round(float(maxi(420, int(lm.get("factory_capacity", 480)))) * cap_sc))
 			var b_fac: Button = UiWidgets.make_icon_button("租入开设【生产工厂】（月产能 %d · 押金 %s）" % [scaled_fac_cap, ThemeFactory.fmt_money(cur_r)], "factory")
 			b_fac.custom_minimum_size = Vector2(0, 40)
@@ -1413,7 +1420,9 @@ func _render_estate_overview() -> void:
 		elif is_vac2:
 			top.add_child(UiWidgets.make_badge("待拍空地 · %s" % String(lm.get("zone_label", "储备地")), ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
 		else:
-			top.add_child(UiWidgets.make_badge("%s · %d层" % [String(lm.get("zone_label", "商办")), int(lm["floors"])], ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY))
+			var rv_ov: Dictionary = RivalAiSim.get_rival_site(state, lm_id)
+			var rent_tag: String = "同楼可租 · %d层" % int(lm["floors"]) if not rv_ov.is_empty() else "空置可租 · %d层" % int(lm["floors"])
+			top.add_child(UiWidgets.make_badge(rent_tag, ThemeFactory.COL_AMBER_SOFT if not rv_ov.is_empty() else ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_AMBER_HOVER if not rv_ov.is_empty() else ThemeFactory.COL_PRIMARY))
 
 		var cur_r2: int = EstateSim.current_rent(lm, state.year)
 		var cur_b2: int = EstateSim.effective_buy_price(lm, state.year, state.month)
@@ -1458,11 +1467,11 @@ func _render_estate_overview() -> void:
 		if is_in and not is_land_only:
 			var r_ov: String = String(owned.get("role", ""))
 			var ov_lv: int = int(owned.get("level", 1))
-			if (r_ov == "store" or r_ov == "hq") and ov_lv < 5:
+			if ov_lv < 5:
 				var ov_cost: int = EstateSim.current_upgrade_cost(state, ov_lv)
-				var ov_add: int = 2 if r_ov == "store" else 1
+				var ov_gain: String = "+2柜位" if r_ov == "store" else ("+1柜位" if r_ov == "hq" else ("+12%研发" if r_ov == "lab" else "+260产能"))
 				var b_up_ov: Button = Button.new()
-				b_up_ov.text = "升级 Lv.%d→%d (+%d柜位 · %s)" % [ov_lv, ov_lv + 1, ov_add, ThemeFactory.fmt_compact_money(ov_cost)]
+				b_up_ov.text = "扩建 Lv.%d→%d (%s · %s)" % [ov_lv, ov_lv + 1, ov_gain, ThemeFactory.fmt_compact_money(ov_cost)]
 				ThemeFactory.style_role_button(b_up_ov, "gold", 8)
 				UiWidgets.apply_affordability(b_up_ov, state.cash, ov_cost)
 				b_up_ov.pressed.connect(func() -> void: _notify(EstateSim.upgrade_site(state, lm_id)))
