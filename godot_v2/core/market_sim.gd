@@ -797,7 +797,7 @@ static func init_category_markets(state: GameState, data: DataLoader) -> void:
 		}
 
 
-static func step_category_markets(state: GameState, data: DataLoader, rng: RandomNumberGenerator) -> void:
+static func step_category_markets(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array = []) -> void:
 	if state.category_markets.is_empty():
 		init_category_markets(state, data)
 	for c in data.categories:
@@ -809,7 +809,12 @@ static func step_category_markets(state: GameState, data: DataLoader, rng: Rando
 		var cur_cap: int = maxi(500, int(rec.get("capacity", base_cap)))
 		var age_m: int = state.turn_index - unlock_m
 		var drift: float = 0.0
-		if age_m < 0:
+		var lc_c: Dictionary = OperationsSim.category_lifecycle(state, c)
+		var lc_phase: String = String(lc_c.get("phase", "alive"))
+		if lc_phase == "sunset":
+			# 已退市品类：容量逐年缩向谷底，仅余温清仓需求
+			drift = rng.randf_range(-0.030, -0.012)
+		elif age_m < 0:
 			drift = 0.005
 		elif age_m < 96:
 			# 上升成长期（还原 DOS 1983-1998 跨月市场容量持续扩张）
@@ -825,6 +830,21 @@ static func step_category_markets(state: GameState, data: DataLoader, rng: Rando
 		rec["capacity"] = next_cap
 		rec["trend_pct"] = snappedf(drift * 100.0, 0.1)
 		state.category_markets[key] = rec
+		# 品类生命周期两次一次性提示：进入退潮期（预警，给玩家 24+ 个月转向）与正式退市
+		if lc_phase == "decline" and state.turn_index == int(lc_c.get("peak_month", -99)):
+			events.append({
+				"type": "category_decline",
+				"room": "lab",
+				"title": "产业退潮预警 · %s" % String(c.get("name", "")),
+				"text": "【%s】赛道进入退潮期：%s。未来 %d 个月需求将逐步滑落至 25%%，%d 年正式退市后禁止新立项，建议提前布局迭代或新赛道！" % [String(c.get("name", "")), String(lc_c.get("note", "替代技术成熟")), int(lc_c.get("months_left", 0)), 1984 + int(lc_c.get("sunset_month", 0)) / 12],
+			})
+		elif lc_phase == "sunset" and state.turn_index == int(lc_c.get("sunset_month", -99)):
+			events.append({
+				"type": "category_sunset",
+				"room": "lab",
+				"title": "赛道终结 · %s" % String(c.get("name", "")),
+				"text": "【%s】赛道正式退出市场——%s。存量产品仅剩余温清仓需求，研发中心不再接受该品类立项。" % [String(c.get("name", "")), String(lc_c.get("note", "技术已被替代"))],
+			})
 
 
 static func category_market_info(state: GameState, data: DataLoader, category_id: int) -> Dictionary:
@@ -837,9 +857,17 @@ static func category_market_info(state: GameState, data: DataLoader, category_id
 	var base: int = maxi(1000, int(rec.get("base", 10000)))
 	var tr: float = float(rec.get("trend_pct", 0.0))
 	var ratio: float = float(cap) / float(base)
-	var mult: float = clampf(0.92 + log(maxf(0.45, ratio)) * 0.11 + tr * 0.015, 0.88, 1.18)
+	# 品类生命周期乘数叠在景气乘数之外（退潮期最低 ×0.25），不受景气窄带钳制
+	var lc: Dictionary = OperationsSim.category_lifecycle(state, data.categories_by_id.get(category_id, {}))
+	var lc_mult: float = float(lc.get("mult", 1.0))
+	var mult: float = clampf(0.92 + log(maxf(0.45, ratio)) * 0.11 + tr * 0.015, 0.88, 1.18) * lc_mult
 	var badge: String = "↑景气爆增" if tr >= 2.2 else ("↓代际退潮" if tr <= -0.8 else "→稳步扩张")
-	return {"capacity": cap, "base": base, "trend_pct": tr, "mult": mult, "badge": badge}
+	var lc_phase: String = String(lc.get("phase", "alive"))
+	if lc_phase == "sunset":
+		badge = "已退市·余温清仓"
+	elif lc_phase == "decline":
+		badge = "退潮中·剩%d月退市" % int(lc.get("months_left", 0))
+	return {"capacity": cap, "base": base, "trend_pct": tr, "mult": mult, "badge": badge, "lifecycle": lc}
 
 
 static func ad_tier_label(state: GameState, tier: int, short: bool = false) -> String:
@@ -1180,7 +1208,11 @@ static func sync_product_lifecycle_flags(state: GameState, data: DataLoader) -> 
 		var age_m: int = int(op.get("age_months", 0))
 		var extra_life: int = int(op.get("focus_extra_life", 0))
 		var max_life: int = (60 if String(op.get("kind", "software")) == "hardware" else 66) + extra_life
-		op["obsolete"] = age_m >= max_life - 12
+		# 品类退市后存量自研品视同技术老化：停自动补货、退出广告/招标/分销选品，仅余温清仓
+		var cat_dead: bool = false
+		if data != null:
+			cat_dead = String(OperationsSim.category_lifecycle(state, data.categories_by_id.get(int(op.get("category_id", -1)), {})).get("phase", "alive")) == "sunset"
+		op["obsolete"] = cat_dead or age_m >= max_life - 12
 
 
 static func bulk_restock_plan(state: GameState) -> Dictionary:
@@ -2304,7 +2336,9 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 		op["age_months"] = age_m
 		var extra_life: int = int(op.get("focus_extra_life", 0))
 		var max_life: int = (60 if String(op.get("kind", "software")) == "hardware" else 66) + extra_life
-		var is_obsolete: bool = age_m >= max_life - 12
+		# 与 sync_product_lifecycle_flags 同口径：品类退市的存量自研品同样视同技术老化（防止本行覆盖回 false）
+		var cat_dead_m: bool = String(OperationsSim.category_lifecycle(state, data.categories_by_id.get(int(op.get("category_id", -1)), {})).get("phase", "alive")) == "sunset"
+		var is_obsolete: bool = cat_dead_m or age_m >= max_life - 12
 		op["obsolete"] = is_obsolete
 		var wave_m: int = int(op.get("upgrade_wave_months", 0))
 		var wave_mult: float = 1.0 + (float(op.get("upgrade_wave_boost", 0.0)) if wave_m > 0 else 0.0)

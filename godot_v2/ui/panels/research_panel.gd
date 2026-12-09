@@ -281,7 +281,9 @@ static func render(
 		act_h.add_child(b_cancel)
 
 	# 3. 原生游戏「研发立项工作台」（左：3列彩绘产品图标卡槽矩阵 ｜ 右：网格蓝图工程台）
-	var avail_cats: Array = OperationsSim.available_categories(state, data)
+	# 卡槽只陈列「已解锁且未退市」赛道；退市品类（汉卡 1996 / 软驱 2007 / Modem 2008）沉入卡槽底部的灰色历史铭牌
+	var avail_cats: Array = OperationsSim.rd_open_categories(state, data)
+	var retired_cats: Array = OperationsSim.retired_categories(state, data)
 	var workbench: HBoxContainer = HBoxContainer.new()
 	workbench.add_theme_constant_override("separation", 10)
 	body.add_child(workbench)
@@ -308,6 +310,8 @@ static func render(
 		var cid: int = int(c["id"])
 		var is_sel_c: bool = (selected_cat == cid)
 		var is_hw_c: bool = String(c.get("kind", "software")) == "hardware"
+		var lc_tile: Dictionary = OperationsSim.category_lifecycle(state, c)
+		var is_declining: bool = String(lc_tile.get("phase", "alive")) == "decline"
 		var short_nm: String = String(c["name"]).split("/")[0].split("(")[0].split("与")[0].left(4)
 		var cb: Button = Button.new()
 		cb.text = short_nm
@@ -315,18 +319,37 @@ static func render(
 		cb.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cb.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		cb.add_theme_constant_override("icon_max_width", 34)
-		cb.tooltip_text = "%s（%s）" % [String(c["name"]), "自研硬件 · 需代工或自建工厂" if is_hw_c else "自研软件 · 卖场直接压盘"]
+		var kind_tip: String = "自研硬件 · 需代工或自建工厂" if is_hw_c else "自研软件 · 卖场直接压盘"
+		var lc_tip: String = (" · ⚠ 赛道退潮中，剩 %d 个月退出市场（%s）" % [int(lc_tile.get("months_left", 0)), String(lc_tile.get("note", ""))]) if is_declining else ""
+		cb.tooltip_text = "%s（%s）%s" % [String(c["name"]), kind_tip, lc_tip]
 		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cb.custom_minimum_size = Vector2(84, 62)
 		cb.clip_text = true
-		UiWidgets.style_console_key(cb, is_sel_c, ThemeFactory.COL_GOLD if is_hw_c else Color("#2C8A7E"), true)
+		UiWidgets.style_console_key(cb, is_sel_c, ThemeFactory.COL_AMBER if is_declining else (ThemeFactory.COL_GOLD if is_hw_c else Color("#2C8A7E")), true)
+		if is_declining:
+			# 退潮赛道以琥珀色警示并附退市倒计时，让「现在立项还赶不赶得上」一眼可判
+			cb.text = "%s\n剩%d月" % [short_nm, int(lc_tile.get("months_left", 0))]
+			cb.add_theme_color_override("font_color", ThemeFactory.COL_AMBER)
 		cb.add_theme_font_size_override("font_size", 10)
 		cb.pressed.connect(func() -> void: on_select_cat.call(cid))
 		cat_grid.add_child(cb)
+	if not retired_cats.is_empty():
+		var retired_names: PackedStringArray = PackedStringArray()
+		var retired_tip: PackedStringArray = PackedStringArray()
+		for rc in retired_cats:
+			var sm_rc: int = int(rc.get("sunset_month", 0))
+			retired_names.append("%s（%d 年退市）" % [String(rc.get("name", "")).split("/")[0], 1984 + sm_rc / 12])
+			retired_tip.append("%s：%s" % [String(rc.get("name", "")), String(rc.get("sunset_note", ""))])
+		var retired_l: Label = UiWidgets.make_label("已退出市场：" + " · ".join(retired_names), 10, Color("#7D8C88"))
+		retired_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		retired_l.tooltip_text = "\n".join(retired_tip)
+		rack_v.add_child(retired_l)
 
 	# 右栏：深蓝图工程设计台
 	var rd_name_edit: LineEdit = null
-	var sel_cat: Dictionary = data.categories_by_id.get(selected_cat, avail_cats[0] if not avail_cats.is_empty() else {})
+	var sel_cat: Dictionary = data.categories_by_id.get(selected_cat, {})
+	if sel_cat.is_empty() or int(sel_cat.get("unlock_month", 0)) > state.turn_index or String(OperationsSim.category_lifecycle(state, sel_cat).get("phase", "alive")) == "sunset":
+		sel_cat = avail_cats[0] if not avail_cats.is_empty() else {}
 	if not sel_cat.is_empty():
 		var sel_cid: int = int(sel_cat["id"])
 		var dims: Array = sel_cat.get("dims", [])
@@ -375,9 +398,11 @@ static func render(
 		hdr_bp.add_child(h_txt_v)
 		var ver_tag_s: String = "代际迭代 V%d" % int(pred.get("next_version", 1)) if has_pred else "初代立项 V1.0"
 		h_txt_v.add_child(UiWidgets.make_label("%s  ·  %s" % [String(sel_cat["name"]), ver_tag_s], 16, Color("#FFF8E8"), true))
-		var bench_l: Label = UiWidgets.make_label("现实标尺：%s  ·  市场 %s（容量 %d）" % [era_bench, String(mkt_ci["badge"]), int(mkt_ci["capacity"])], 11, Color("#9EC2C4"))
+		var lc_sel: Dictionary = OperationsSim.category_lifecycle(state, sel_cat)
+		var bench_l: Label = UiWidgets.make_label("现实标尺：%s  ·  市场 %s（容量 %d）" % [era_bench, String(mkt_ci["badge"]), int(mkt_ci["capacity"])], 11, ThemeFactory.COL_AMBER if String(lc_sel.get("phase", "alive")) != "alive" else Color("#9EC2C4"))
 		bench_l.clip_text = true
-		bench_l.tooltip_text = "%s · 现实标尺：%s" % [String(pred.get("badge", "初代全新立项")), era_bench]
+		var lc_sel_tip: String = (" · 赛道 %d 年退市：%s" % [1984 + int(lc_sel.get("sunset_month", 0)) / 12, String(lc_sel.get("note", ""))]) if String(lc_sel.get("phase", "alive")) != "alive" else ""
+		bench_l.tooltip_text = "%s · 现实标尺：%s%s" % [String(pred.get("badge", "初代全新立项")), era_bench, lc_sel_tip]
 		h_txt_v.add_child(bench_l)
 		if not fc.is_empty():
 			var beat_ok: bool = bool(fc.get("beat_top", true))

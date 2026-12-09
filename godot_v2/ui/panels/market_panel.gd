@@ -606,7 +606,12 @@ static func _render_my_shelf(	body: VBoxContainer,
 		if stk_o_val <= 0:
 			top_tags.add_child(UiWidgets.make_badge("断货停售", Color("#6B201E"), Color("#FFB4AC")))
 		elif is_obs:
-			top_tags.add_child(UiWidgets.make_badge("技术老化", Color("#5A3B16"), Color("#FAD57A")))
+			# 品类整体退市（如 1996 年汉卡）与单品自然老化区分标注，玩家才知道该换赛道而非改版
+			var lc_op: Dictionary = OperationsSim.category_lifecycle(state, data.categories_by_id.get(int(op.get("category_id", -1)), {}))
+			if String(lc_op.get("phase", "alive")) == "sunset":
+				top_tags.add_child(UiWidgets.make_badge("赛道已退市", Color("#6B201E"), Color("#FFB4AC")))
+			else:
+				top_tags.add_child(UiWidgets.make_badge("技术老化", Color("#5A3B16"), Color("#FAD57A")))
 		if wave_mo > 0:
 			top_tags.add_child(UiWidgets.make_badge("换机潮 %d月" % wave_mo, Color("#5A3B16"), Color("#FAD57A")))
 		if flash_mo > 0:

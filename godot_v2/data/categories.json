@@ -232,7 +232,10 @@
           "weight": 3
         }
       ],
-      "unlock_month": 12
+      "unlock_month": 12,
+      "peak_month": 216,
+      "sunset_month": 276,
+      "sunset_note": "U 盘与刻录光驱普及，戴尔 2003 年起取消软驱标配"
     },
     {
       "id": 9,
@@ -310,7 +313,10 @@
           "weight": 5
         }
       ],
-      "unlock_month": 24
+      "unlock_month": 24,
+      "peak_month": 120,
+      "sunset_month": 144,
+      "sunset_note": "486 微机搭配中文 Windows 内置软字库，汉卡失去存在必要"
     },
     {
       "id": 12,
@@ -336,7 +342,10 @@
           "weight": 3
         }
       ],
-      "unlock_month": 72
+      "unlock_month": 72,
+      "peak_month": 240,
+      "sunset_month": 288,
+      "sunset_note": "ADSL 宽带 2005 年超越拨号用户，56K 猫退出家用主流"
     },
     {
       "id": 13,

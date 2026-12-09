@@ -53,7 +53,7 @@ static func init_rivals(state: GameState, data: DataLoader) -> void:
 			}
 
 	# 2. 开局 4 款 1984 在售竞品构成初代中关村创业格局（随年代再逐步扩张）
-	var avail_cats: Array = OperationsSim.available_categories(state, data)
+	var avail_cats: Array = OperationsSim.rd_open_categories(state, data)
 	for i in range(mini(4, active_rvs.size())):
 		var rv2: Dictionary = active_rvs[i]
 		var cat: Dictionary = _pick_rival_category(rv2, avail_cats, rng, state.turn_index)
@@ -191,7 +191,7 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 	if active_rvs.is_empty():
 		return
 
-	var avail_cats: Array = OperationsSim.available_categories(state, data)
+	var avail_cats: Array = OperationsSim.rd_open_categories(state, data)
 	var rival_by_id: Dictionary = {}
 	for rv in active_rvs:
 		rival_by_id[int(rv["id"])] = rv

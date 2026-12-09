@@ -193,7 +193,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	state.outsource_used_this_month = 0
 	state.outsource_used_by_foundry.clear()
 	FactorySim.spawn_monthly_oem_contracts(state, data, rng)
-	MarketSim.step_category_markets(state, data, rng)
+	MarketSim.step_category_markets(state, data, rng, events)
 	MarketSim.settle_company_ad_monthly(state, events)
 	TalentSim.run_auto_stabilize_if_enabled(state, events)
 	TalentSim.settle_monthly_loyalty(state, rng, events)

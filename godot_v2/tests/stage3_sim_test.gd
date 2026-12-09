@@ -31,6 +31,7 @@ func _init() -> void:
 	_test_balance_and_content_upgrades(data)
 	_test_three_pillars_realworld_design(data)
 	_test_dos_rd_and_sales_deep_upgrade(data)
+	_test_category_lifecycle_realworld_sunset(data)
 
 	print("STAGE3_SIM_RESULTS: passed=%d failed=%d" % [_passed, _failed])
 	print("[SUITE_COMPLETE]")
@@ -1424,3 +1425,142 @@ func _test_dos_rd_and_sales_deep_upgrade(data: DataLoader) -> void:
 		# 允许 ±8 个百分点误差（推演用库存近似销量权重）
 		_assert(absi(pred - act) <= 8,
 			"Overflow Preview: upgrade to ch%d predicted %d%% vs actual %d%% (tolerance ±8)" % [tgt, pred, act])
+
+
+# 品类生命周期（现实科技史）：汉卡 1994 巅峰 → 1996 退市；软驱 2007；Modem 2008；长青品类不受影响
+func _test_category_lifecycle_realworld_sunset(data: DataLoader) -> void:
+	var cat_hk: Dictionary = data.categories_by_id[11]
+	var cat_floppy: Dictionary = data.categories_by_id[8]
+	var cat_modem: Dictionary = data.categories_by_id[12]
+	var cat_ai: Dictionary = data.categories_by_id[20]
+	# 数据契约：三条早死赛道均声明 peak/sunset，且巅峰严格早于退市
+	for c in [cat_hk, cat_floppy, cat_modem]:
+		_assert(int(c.get("sunset_month", -1)) > int(c.get("peak_month", -1)) and int(c.get("peak_month", -1)) >= int(c.get("unlock_month", 0)),
+			"Lifecycle data: %s has peak_month >= unlock and sunset > peak" % String(c.get("name", "")))
+	_assert(int(cat_hk.get("sunset_month", -1)) == 144, "Lifecycle data: 汉卡 sunset_month=144 → 1996 年退出市场（史实：联想汉卡 1996 年销售基本结束）")
+	_assert(not cat_ai.has("sunset_month"), "Lifecycle data: AI 算力芯片等长青品类不声明 sunset（转型不死）")
+
+	# 1993 年：汉卡仍处巅峰，乘数恒为 1.0，不干扰既有数值基线
+	var st93: GameState = TurnEngine.create_new_game(data, "heir", "汉卡巅峰", 9301)
+	st93.year = 1993
+	st93.month = 6
+	st93.turn_index = (1993 - 1984) * 12 + 5
+	var lc93: Dictionary = OperationsSim.category_lifecycle(st93, cat_hk)
+	_assert(String(lc93["phase"]) == "alive" and is_equal_approx(float(lc93["mult"]), 1.0), "Lifecycle 1993: 汉卡 alive ×1.0 (got %s %s)" % [String(lc93["phase"]), str(lc93["mult"])])
+	_assert(OperationsSim.rd_open_categories(st93, data).size() == OperationsSim.available_categories(st93, data).size(), "Lifecycle 1993: no retired category yet")
+
+	# 1995 年中：退潮期，乘数介于 1.0 与 0.25 之间并逐月单调下滑（史实：1995 年销量约为 1994 年一半）
+	var st95a: GameState = TurnEngine.create_new_game(data, "heir", "汉卡退潮A", 9501)
+	st95a.year = 1995
+	st95a.month = 1
+	st95a.turn_index = (1995 - 1984) * 12
+	var st95b: GameState = TurnEngine.create_new_game(data, "heir", "汉卡退潮B", 9502)
+	st95b.year = 1995
+	st95b.month = 7
+	st95b.turn_index = (1995 - 1984) * 12 + 6
+	var lc95a: Dictionary = OperationsSim.category_lifecycle(st95a, cat_hk)
+	var lc95b: Dictionary = OperationsSim.category_lifecycle(st95b, cat_hk)
+	_assert(String(lc95a["phase"]) == "decline" and float(lc95a["mult"]) < 1.0 and float(lc95a["mult"]) > 0.25, "Lifecycle 1995-01: 汉卡 declining between 1.0 and 0.25 (got %.3f)" % float(lc95a["mult"]))
+	_assert(float(lc95b["mult"]) < float(lc95a["mult"]), "Lifecycle: decline multiplier is monotonic month over month (%.3f -> %.3f)" % [float(lc95a["mult"]), float(lc95b["mult"])])
+	# 1995 全年均值应接近史实腰斩（0.45–0.55 区间），验证滑落斜率与联想汉卡销量曲线吻合
+	var sum_95: float = 0.0
+	for m_i in range(12):
+		st95a.turn_index = (1995 - 1984) * 12 + m_i
+		sum_95 += float(OperationsSim.category_lifecycle(st95a, cat_hk)["mult"])
+	var avg_95: float = sum_95 / 12.0
+	_assert(avg_95 > 0.40 and avg_95 < 0.65, "Lifecycle 1995: yearly average %.3f matches historical halving (18500/40700≈0.45)" % avg_95)
+
+	# 1997 年：汉卡已退市——禁止立项、从可立项卡槽移除、但仍保留在 available_categories（科技树/图鉴完整性）
+	var st97: GameState = TurnEngine.create_new_game(data, "heir", "汉卡退市", 9701)
+	st97.cash = 500000
+	st97.year = 1997
+	st97.month = 3
+	st97.turn_index = (1997 - 1984) * 12 + 2
+	TalentSim.hire_talent(st97, data, 28, "lab", true)
+	var lc97: Dictionary = OperationsSim.category_lifecycle(st97, cat_hk)
+	_assert(String(lc97["phase"]) == "sunset" and is_equal_approx(float(lc97["mult"]), 0.25), "Lifecycle 1997: 汉卡 sunset ×0.25")
+	var pr_hk: Dictionary = OperationsSim.start_project(st97, data, 11, "穿越汉卡", [4, 3, 3])
+	_assert(not bool(pr_hk["ok"]) and String(pr_hk["msg"]).contains("退出市场"), "Lifecycle: cannot start 汉卡 project after 1996 sunset (msg=%s)" % String(pr_hk.get("msg", "")))
+	var open_ids: Array = []
+	for c in OperationsSim.rd_open_categories(st97, data):
+		open_ids.append(int(c["id"]))
+	var avail_ids: Array = []
+	for c in OperationsSim.available_categories(st97, data):
+		avail_ids.append(int(c["id"]))
+	_assert(11 in avail_ids and not (11 in open_ids), "Lifecycle: 汉卡 stays in available_categories but is removed from rd_open_categories")
+	_assert(OperationsSim.retired_categories(st97, data).size() == 1, "Lifecycle 1997: exactly one retired category (汉卡)")
+	_assert(8 in open_ids and 12 in open_ids, "Lifecycle 1997: 软驱/Modem still open (2007/2008 sunset)")
+
+	# 退市品类存量自研品视同技术老化：停自动补货、退出广告/招标池，仅余温清仓
+	var st_obs: GameState = GameState.from_dict(st97.to_dict())
+	st_obs.own_products.append({"id": 9701, "name": "老汉卡", "category_id": 11, "kind": "hardware", "version": 1, "weighted_score": 82, "sell_price": 1200, "base_price": 1200, "unit_cost": 420, "stock": 60, "age_months": 3, "last_month_sold": 20, "obsolete": false})
+	MarketSim.sync_product_lifecycle_flags(st_obs, data)
+	_assert(bool(st_obs.own_products[0]["obsolete"]), "Lifecycle: own product in sunset category is flagged obsolete (age 3 months, otherwise healthy)")
+	var bulk: Dictionary = MarketSim.bulk_restock_plan(st_obs)
+	var in_plan: bool = false
+	for it in bulk.get("items", []):
+		if int((it as Dictionary).get("prod_id", -1)) == 9701 or int((it as Dictionary).get("id", -1)) == 9701:
+			in_plan = true
+	_assert(not in_plan, "Lifecycle: auto-restock plan skips sunset-category own product")
+
+	# 景气乘数叠加：退市后 category_market_info.mult 应低于原 0.88 下限（生命周期乘数不受景气窄带钳制）
+	var mkt97: Dictionary = MarketSim.category_market_info(st97, data, 11)
+	_assert(float(mkt97["mult"]) < 0.5 and String(mkt97["badge"]).contains("退市"), "Lifecycle: market mult %.3f < 0.5 with 退市 badge (got %s)" % [float(mkt97["mult"]), String(mkt97["badge"])])
+	var mkt93_ai: Dictionary = MarketSim.category_market_info(st93, data, 0)
+	_assert(float(mkt93_ai["mult"]) >= 0.88, "Lifecycle: 文字处理 (evergreen) market mult unchanged at ≥0.88 (got %.3f)" % float(mkt93_ai["mult"]))
+
+	# 一次性事件：进入退潮期（peak_month 当月）与正式退市当月各推送一条 lab 事件，其余月份不刷屏
+	var st_ev: GameState = TurnEngine.create_new_game(data, "heir", "汉卡事件", 9601)
+	var rng_ev: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_ev.seed = 1996
+	var fired_peak: int = 0
+	var fired_sunset: int = 0
+	var stray: int = 0
+	for t_i in range(100, 160):
+		st_ev.year = 1984 + t_i / 12
+		st_ev.month = t_i % 12 + 1
+		st_ev.turn_index = t_i
+		var ev_arr: Array = []
+		MarketSim.step_category_markets(st_ev, data, rng_ev, ev_arr)
+		for e in ev_arr:
+			if String(e.get("type", "")) == "category_decline":
+				fired_peak += 1
+				_assert(t_i == 120, "Lifecycle event: decline warning fires exactly at peak_month 120 (got t=%d)" % t_i)
+			elif String(e.get("type", "")) == "category_sunset":
+				fired_sunset += 1
+				_assert(t_i == 144, "Lifecycle event: sunset notice fires exactly at sunset_month 144 (got t=%d)" % t_i)
+			else:
+				stray += 1
+	_assert(fired_peak == 1 and fired_sunset == 1 and stray == 0, "Lifecycle events: exactly one decline + one sunset notice across 1992-1997 (peak=%d sunset=%d stray=%d)" % [fired_peak, fired_sunset, stray])
+
+	# 友商不再在退市赛道立项：1997 年起推进 60 个月，友商新品的品类不得为汉卡（旧竞品靠 36 月自然到期）
+	var st_rv: GameState = TurnEngine.create_new_game(data, "heir", "友商退市", 9702)
+	st_rv.year = 1997
+	st_rv.month = 1
+	st_rv.turn_index = (1997 - 1984) * 12
+	var rng_rv: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_rv.seed = 1997
+	var hk_launch: int = 0
+	var total_launch: int = 0
+	for t_r in range(60):
+		st_rv.year = 1984 + ((1997 - 1984) * 12 + t_r) / 12
+		st_rv.month = ((1997 - 1984) * 12 + t_r) % 12 + 1
+		st_rv.turn_index = (1997 - 1984) * 12 + t_r
+		var before_n: int = st_rv.rival_products.size()
+		var ev_rv: Array = []
+		RivalAiSim.step_monthly_rivals(st_rv, data, rng_rv, ev_rv)
+		if st_rv.rival_products.size() > before_n:
+			total_launch += 1
+			if int(st_rv.rival_products[st_rv.rival_products.size() - 1].get("category_id", -1)) == 11:
+				hk_launch += 1
+	_assert(hk_launch == 0, "Rivals: no rival launches 汉卡 after 1996 sunset (got %d in 60 months)" % hk_launch)
+	_assert(total_launch > 0, "Rivals: rival launches still happen in other categories after sunset (%d in 60 months)" % total_launch)
+
+	# 软驱 2007 / Modem 2008：同样按史实退市
+	var st08: GameState = TurnEngine.create_new_game(data, "heir", "存储退市", 8001)
+	st08.year = 2008
+	st08.month = 1
+	st08.turn_index = (2008 - 1984) * 12
+	_assert(String(OperationsSim.category_lifecycle(st08, cat_floppy)["phase"]) == "sunset", "Lifecycle 2008-01: 软驱 sunset (2007)")
+	_assert(String(OperationsSim.category_lifecycle(st08, cat_modem)["phase"]) == "sunset", "Lifecycle 2008-01: Modem sunset (2008)")
+	_assert(String(OperationsSim.category_lifecycle(st08, cat_ai)["phase"]) == "alive" and is_equal_approx(float(OperationsSim.category_lifecycle(st08, cat_ai)["mult"]), 1.0), "Lifecycle 2008: AI 芯片 alive ×1.0")

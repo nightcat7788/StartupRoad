@@ -459,6 +459,44 @@ static func available_categories(state: GameState, data: DataLoader) -> Array:
 	return out
 
 
+# 品类生命周期（现实科技史）：成长 → 巅峰 → 退潮 → 退市。
+# peak_month = 需求开始下滑的月份；sunset_month = 正式退市月份（需求钉在余温档，禁止新立项）。
+# 无 sunset_month 的品类视为长青赛道（软件类转型不死）。
+static func category_lifecycle(state: GameState, cat: Dictionary) -> Dictionary:
+	var sunset_m: int = int(cat.get("sunset_month", -1))
+	if sunset_m < 0:
+		return {"phase": "alive", "mult": 1.0, "months_left": -1, "peak_month": -1, "sunset_month": -1, "note": ""}
+	var peak_m: int = int(cat.get("peak_month", sunset_m - 24))
+	var note: String = String(cat.get("sunset_note", ""))
+	var t: int = state.turn_index if state != null else 0
+	if t >= sunset_m:
+		return {"phase": "sunset", "mult": 0.25, "months_left": 0, "peak_month": peak_m, "sunset_month": sunset_m, "note": note}
+	if t >= peak_m:
+		var span: int = maxi(1, sunset_m - peak_m)
+		var prog: float = clampf(float(t - peak_m) / float(span), 0.0, 1.0)
+		# 线性滑落到余温档 ×0.25（汉卡 1994 峰值 → 1995 腰斩 → 1996 清仓，与史实销量曲线吻合）
+		return {"phase": "decline", "mult": lerpf(1.0, 0.25, prog), "months_left": sunset_m - t, "peak_month": peak_m, "sunset_month": sunset_m, "note": note}
+	return {"phase": "alive", "mult": 1.0, "months_left": sunset_m - t, "peak_month": peak_m, "sunset_month": sunset_m, "note": note}
+
+
+# 可立项赛道 = 已解锁且未退市。available_categories 保持「已解锁」语义（科技树计数/历史完整性），
+# 退市品类从立项卡槽移除，但仍在 available_categories 中可见（用于图鉴与存量产品展示）。
+static func rd_open_categories(state: GameState, data: DataLoader) -> Array:
+	var out: Array = []
+	for c in available_categories(state, data):
+		if String(category_lifecycle(state, c).get("phase", "alive")) != "sunset":
+			out.append(c)
+	return out
+
+
+static func retired_categories(state: GameState, data: DataLoader) -> Array:
+	var out: Array = []
+	for c in available_categories(state, data):
+		if String(category_lifecycle(state, c).get("phase", "alive")) == "sunset":
+			out.append(c)
+	return out
+
+
 static func upcoming_categories(state: GameState, data: DataLoader, limit: int = 4) -> Array:
 	var locked: Array = []
 	for c in data.categories:
@@ -597,6 +635,10 @@ static func start_project(
 	var cat: Dictionary = data.categories_by_id[category_id]
 	if int(cat.get("unlock_month", 0)) > state.turn_index:
 		return {"ok": false, "msg": "该品类尚未解锁（需第 %d 月）。" % int(cat.get("unlock_month", 0))}
+	var lc_gate: Dictionary = category_lifecycle(state, cat)
+	if String(lc_gate.get("phase", "alive")) == "sunset":
+		var sm: int = int(lc_gate.get("sunset_month", 0))
+		return {"ok": false, "msg": "【%s】赛道已于 %d 年退出市场——%s。请转向新赛道立项迭代产品。" % [String(cat.get("name", "")), 1984 + sm / 12, String(lc_gate.get("note", "技术已被替代"))]}
 	var max_slots: int = EstateSim.max_rd_projects(state)
 	if state.active_projects.size() >= max_slots:
 		return {"ok": false, "msg": "当前研发中心并行槽位已满（%d/%d），请前往【地图】租建独立【研发中心】扩充实验室！" % [state.active_projects.size(), max_slots]}
