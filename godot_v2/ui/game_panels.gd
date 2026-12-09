@@ -695,7 +695,7 @@ func refresh() -> void:
 		"report":
 			var rk_rep: Dictionary = RivalAiSim.company_rankings(state, data)
 			var tot_rep: int = int(rk_rep.get("total", 9))
-			_set_modal_header("总裁驾驶舱 · 财务趋势、全村 %d 强与荣誉柜" % tot_rep, "掌控月度现金流、中关村 %d 家活跃企业实时财富排名、年度科技峰会奖杯与 %d 项里程碑" % [tot_rep, data.milestones.size()], "report")
+			_set_modal_header("总裁驾驶舱 · 财务趋势、全村 %d 强与荣誉柜" % tot_rep, "掌控月度现金流、中关村 %d 家活跃企业实时财富排名、时代主线、年度峰会奖杯与 %d 项里程碑" % [tot_rep, data.milestones.size()], "report")
 			_render_report_panel()
 		"newspaper":
 			var act_rv_n: int = RivalAiSim.active_rivals(state).size()

@@ -15,9 +15,9 @@ const AD_TIERS: Array = [
 # 公司级全城品牌广告（直接在中关村 3D 地图上投放，提升全线商品销量、知名度与企业声望）
 const COMPANY_AD_TIERS: Array = [
 	{"tier": 0, "name": "未投放", "short": "未投放", "cost": 0, "sales_bonus": 0.00, "rep_gain": 0, "rep_every": 1, "rep_cap": 0, "aw_gain": 0.0, "spots": "未占用地图品牌广告位"},
-	{"tier": 1, "name": "运河街景灯箱", "short": "街景灯箱", "cost": 12000, "sales_bonus": 0.06, "rep_gain": 1, "rep_every": 2, "rep_cap": 90, "aw_gain": 2.0, "spots": "总部/卖场楼顶灯箱 + 运河 2 组街景灯箱"},
-	{"tier": 2, "name": "电子城巨幕冠名", "short": "巨幕冠名", "cost": 28000, "sales_bonus": 0.12, "rep_gain": 1, "rep_every": 1, "rep_cap": 94, "aw_gain": 4.0, "spots": "硅街电子城巨幕 + 跨河金拱 + 4 组灯箱"},
-	{"tier": 3, "name": "全城飞艇霸屏", "short": "飞艇霸屏", "cost": 55000, "sales_bonus": 0.18, "rep_gain": 2, "rep_every": 1, "rep_cap": 98, "aw_gain": 6.0, "spots": "电子城巨幕 + 跨河金拱 + 鎏金广告飞艇巡航"},
+	{"tier": 1, "name": "运河街景灯箱", "short": "街景灯箱", "cost": 12000, "sales_bonus": 0.06, "rep_gain": 1, "rep_every": 2, "rep_cap": 87, "aw_gain": 2.0, "spots": "总部/卖场楼顶灯箱 + 运河 2 组街景灯箱"},
+	{"tier": 2, "name": "电子城巨幕冠名", "short": "巨幕冠名", "cost": 28000, "sales_bonus": 0.12, "rep_gain": 1, "rep_every": 1, "rep_cap": 91, "aw_gain": 4.0, "spots": "硅街电子城巨幕 + 跨河金拱 + 4 组灯箱"},
+	{"tier": 3, "name": "全城飞艇霸屏", "short": "飞艇霸屏", "cost": 55000, "sales_bonus": 0.18, "rep_gain": 2, "rep_every": 1, "rep_cap": 94, "aw_gain": 6.0, "spots": "电子城巨幕 + 跨河金拱 + 鎏金广告飞艇巡航"},
 ]
 
 # DOS 经典三级自研销售渠道：零抽成直营 / 中关村联销分摊客流 / 全国总代分销破吞吐上限

@@ -378,19 +378,19 @@ static func render(
 		var eta_prev: Dictionary = OperationsSim.estimate_project_monthly_step(state, data, est_proj_preview)
 		var fc: Dictionary = OperationsSim.project_launch_forecast(state, data, sel_cid, focus_alloc, eff_lead_id, eff_budget_tier, eff_route)
 
-		var bp_card: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(Color("#101E24"), ThemeFactory.COL_GOLD, Color(0.30, 0.76, 0.80, 0.075), true, 12, 9)
+		var bp_card: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(Color("#101E24"), ThemeFactory.COL_GOLD, Color(0.30, 0.76, 0.80, 0.075), true, 12, 6)
 		bp_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		workbench.add_child(bp_card)
 		var cv: VBoxContainer = VBoxContainer.new()
-		cv.add_theme_constant_override("separation", 6)
+		cv.add_theme_constant_override("separation", 4)
 		bp_card.add_child(cv)
 
-		# 蓝图核心展示台：76x76 打光实体产品展台 + 标题/标尺 + 预计评分勋章
+		# 蓝图核心展示台：64x64 打光实体产品展台 + 标题/标尺 + 预计评分勋章
 		var hdr_bp: HBoxContainer = HBoxContainer.new()
 		hdr_bp.add_theme_constant_override("separation", 10)
 		cv.add_child(hdr_bp)
 		var ped_tag: String = "硬件" if kind_s == "hardware" else "软件"
-		hdr_bp.add_child(UiWidgets.ProductPedestal.new(sel_cid, 74, ThemeFactory.COL_GOLD if kind_s == "hardware" else Color("#46C2B0"), ped_tag, Color("#523914") if kind_s == "hardware" else Color("#16444B"), Color("#FAD57A") if kind_s == "hardware" else Color("#9CEFF0")))
+		hdr_bp.add_child(UiWidgets.ProductPedestal.new(sel_cid, 64, ThemeFactory.COL_GOLD if kind_s == "hardware" else Color("#46C2B0"), ped_tag, Color("#523914") if kind_s == "hardware" else Color("#16444B"), Color("#FAD57A") if kind_s == "hardware" else Color("#9CEFF0")))
 		var h_txt_v: VBoxContainer = VBoxContainer.new()
 		h_txt_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h_txt_v.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -456,10 +456,10 @@ static func render(
 
 		var sliders_bay: PanelContainer = PanelContainer.new()
 		sliders_bay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		sliders_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(Color("#0F181D"), Color(0.55, 0.75, 0.78, 0.24), 10, 7))
+		sliders_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(Color("#0F181D"), Color(0.55, 0.75, 0.78, 0.24), 10, 5))
 		rd_split.add_child(sliders_bay)
 		var sliders_v: VBoxContainer = VBoxContainer.new()
-		sliders_v.add_theme_constant_override("separation", 7)
+		sliders_v.add_theme_constant_override("separation", 4)
 		sliders_bay.add_child(sliders_v)
 
 		for i in range(mini(3, dims.size())):
@@ -537,7 +537,7 @@ static func render(
 		radar_scope.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(Color("#0C1514"), Color(0.28, 0.45, 0.41, 0.65), 2, 2))
 		rd_split.add_child(radar_scope)
 		var radar: UiWidgets.SpecRadarChart = UiWidgets.SpecRadarChart.new(radar_names, radar_targets, focus_alloc)
-		radar.custom_minimum_size = Vector2(158, 112)
+		radar.custom_minimum_size = Vector2(170, 102)
 		radar_scope.add_child(radar)
 
 		# 市场调研简报 + 战术拨档区（预算档位 / 技术路线 / 主程切换 / 前代退役）
@@ -546,10 +546,10 @@ static func render(
 		cv.add_child(fc_lbl)
 
 		var tac_bay: PanelContainer = PanelContainer.new()
-		tac_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(Color("#0F181D"), Color(0.84, 0.72, 0.45, 0.22), 9, 6))
+		tac_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(Color("#0F181D"), Color(0.84, 0.72, 0.45, 0.22), 9, 4))
 		cv.add_child(tac_bay)
 		var tac_v: VBoxContainer = VBoxContainer.new()
-		tac_v.add_theme_constant_override("separation", 5)
+		tac_v.add_theme_constant_override("separation", 3)
 		tac_bay.add_child(tac_v)
 
 		var sw_row1: HFlowContainer = HFlowContainer.new()

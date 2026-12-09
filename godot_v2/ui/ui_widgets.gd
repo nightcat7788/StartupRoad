@@ -504,8 +504,8 @@ class SpecRadarChart extends Control:
 		var bold_f: Font = ThemeFactory.get_bold_font()
 		var cjk_f: Font = ThemeFactory.get_cjk_font()
 		draw_style_box(_bg_box, Rect2(Vector2.ZERO, size))
-		var ctr: Vector2 = Vector2(size.x * 0.5, size.y * 0.45)
-		var rad: float = minf(size.x * 0.24, size.y * 0.28)
+		var ctr: Vector2 = Vector2(size.x * 0.5, size.y * 0.46)
+		var rad: float = minf(size.x * 0.20, size.y * 0.24)
 		var angs: Array = [-PI * 0.5, PI * 0.1667, PI * 0.8333]
 
 		# 同心网格三角
@@ -546,9 +546,9 @@ class SpecRadarChart extends Control:
 		var l_bl: String = String(dim_names[2]).left(4)
 		var w0: float = bold_f.get_string_size(l_top, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 		draw_string(bold_f, Vector2(ctr.x - w0 * 0.5, ctr.y - rad - 5.0), l_top, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#F6F3EB"))
-		draw_string(bold_f, Vector2(ctr.x + rad * 0.58, ctr.y + rad * 0.70), l_br, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#D6DBD7"))
+		draw_string(bold_f, Vector2(ctr.x + rad * 0.90, ctr.y + rad * 0.74), l_br, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#D6DBD7"))
 		var w2: float = bold_f.get_string_size(l_bl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-		draw_string(bold_f, Vector2(ctr.x - rad * 0.58 - w2, ctr.y + rad * 0.70), l_bl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#D6DBD7"))
+		draw_string(bold_f, Vector2(ctr.x - rad * 0.90 - w2, ctr.y + rad * 0.74), l_bl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#D6DBD7"))
 		draw_string(bold_f, Vector2(9, size.y - 8), "绿:投入", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#7EE3B8"))
 		var lg_r: String = "金虚:市场"
 		var lg_rw: float = bold_f.get_string_size(lg_r, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
