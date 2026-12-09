@@ -245,9 +245,13 @@ func _on_bgm_fade_finished() -> void:
 	var player_next: AudioStreamPlayer = _audio.get("_bgm_player_next")
 	_assert(player != null and player.stream != null, "淡入: 结束后主 player 应持有新曲")
 	# 主 player 拿到的必须**就是新时代的那条流**：只看 stream != null 无法区分"拿到了新曲"与"拿到了旧曲"
-	var expected: AudioStreamWAV = (_audio.get("_bgm_cache") as Dictionary).get(_audio.current_era, null) as AudioStreamWAV
+	var expected: AudioStream = (_audio.get("_bgm_cache") as Dictionary).get(_audio.current_era, null) as AudioStream
 	_assert(expected != null and player.stream == expected,
 		"淡入: 结束后主 player 应持有当前时代（%s）的流" % _audio.current_era)
+	if ResourceLoader.exists("res://assets/audio/bgm_1990s.wav") or ResourceLoader.exists("res://assets/audio/bgm_1990s.ogg"):
+		var s90: AudioStream = (_audio.get("_bgm_cache") as Dictionary).get("1990s", null) as AudioStream
+		var is_ov90: bool = (s90 is AudioStreamOggVorbis) or (s90 is AudioStreamWAV and (s90 as AudioStreamWAV).mix_rate == 44100 and (s90 as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_FORWARD)
+		_assert(is_ov90, "覆写轨: 1990s 应命中外部 44.1kHz 循环 BGM 覆写文件")
 	_assert(player_next != null and player_next.stream == null, "淡入: 结束后待命 player 应已清空")
 	_assert(_audio.get("_loaded_bgm_era") == _audio.current_era, "淡入: 结束后已加载时代应与当前时代一致")
 	if _curve_enabled:

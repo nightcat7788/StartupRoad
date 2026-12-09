@@ -578,14 +578,22 @@ func _stop_bgm_players() -> void:
 
 func _load_bgm_override(era_key: String) -> AudioStream:
 	var ogg_path: String = "res://assets/audio/bgm_%s.ogg" % era_key
-	if not ResourceLoader.exists(ogg_path):
-		return null
-	var res: Resource = ResourceLoader.load(ogg_path)
-	if res is AudioStreamOggVorbis:
-		(res as AudioStreamOggVorbis).loop = true
-		return res as AudioStream
-	if res is AudioStream:
-		return res as AudioStream
+	if ResourceLoader.exists(ogg_path):
+		var res_o: Resource = ResourceLoader.load(ogg_path)
+		if res_o is AudioStreamOggVorbis:
+			(res_o as AudioStreamOggVorbis).loop = true
+			return res_o as AudioStream
+		if res_o is AudioStream:
+			return res_o as AudioStream
+	var wav_path: String = "res://assets/audio/bgm_%s.wav" % era_key
+	if ResourceLoader.exists(wav_path):
+		var res_w: Resource = ResourceLoader.load(wav_path)
+		if res_w is AudioStreamWAV:
+			var wav_s: AudioStreamWAV = res_w as AudioStreamWAV
+			wav_s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			return wav_s
+		if res_w is AudioStream:
+			return res_w as AudioStream
 	return null
 
 
