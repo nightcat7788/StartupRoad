@@ -262,6 +262,20 @@ static func _try_load_bundled_font(candidates: Array) -> Font:
 	return null
 
 
+static func _try_load_variable_font(path: String, weight: int) -> Font:
+	if not ResourceLoader.exists(path):
+		return null
+	var base: Font = load(path) as Font
+	if base == null:
+		return null
+	var fv: FontVariation = FontVariation.new()
+	fv.base_font = base
+	var ts: TextServer = TextServerManager.get_primary_interface()
+	var wght_tag: int = ts.name_to_tag("wght") if ts != null else 2003265652
+	fv.variation_opentype = {wght_tag: weight}
+	return fv
+
+
 static func get_cjk_font() -> Font:
 	if _cached_font == null:
 		var bundled: Font = _try_load_bundled_font([
@@ -270,6 +284,8 @@ static func get_cjk_font() -> Font:
 			"res://assets/fonts/NotoSansSC-Regular.otf",
 			"res://assets/fonts/NotoSansSC-Regular.ttf",
 		])
+		if bundled == null:
+			bundled = _try_load_variable_font("res://assets/fonts/NotoSansSC-VF.ttf", 500)
 		if bundled != null:
 			_cached_font = bundled
 			return _cached_font
@@ -301,6 +317,8 @@ static func get_bold_font() -> Font:
 			"res://assets/fonts/NotoSansSC-Bold.otf",
 			"res://assets/fonts/NotoSansSC-Bold.ttf",
 		])
+		if bundled_b == null:
+			bundled_b = _try_load_variable_font("res://assets/fonts/NotoSansSC-VF.ttf", 700)
 		if bundled_b != null:
 			_cached_bold_font = bundled_b
 			return _cached_bold_font

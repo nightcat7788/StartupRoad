@@ -32,6 +32,12 @@ func _process(_delta: float) -> bool:
 		_completed_steps += 1
 		return false
 
+	var f_reg: Font = ThemeFactory.get_cjk_font()
+	var f_bld: Font = ThemeFactory.get_bold_font()
+	if f_reg == null or f_bld == null or (f_reg is SystemFont) or (f_bld is SystemFont):
+		printerr("[FAIL] Expected bundled CJK Regular & Bold fonts, got SystemFont fallback!")
+		quit(1)
+		return true
 	var st: GameState = _main.get("state")
 	if _completed_steps != 2 or st == null or st.turn_index != 1:
 		printerr("[FAIL] Expected completed_steps==2 and turn_index==1 (got steps=%d)" % _completed_steps)
