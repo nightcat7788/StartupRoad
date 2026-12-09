@@ -358,12 +358,12 @@ func _draw_3d_map_labels_overlay() -> void:
 				prio = 75
 			elif bool(a.get("is_rival", false)):
 				prio = 65
-			elif lid == 0:
-				prio = 55
+			elif String(a.get("zone_type", "")) == "mall" and not bool(a.get("is_vacant", false)):
+				prio = 60 if lid == 0 else 56
 			elif bool(a.get("is_vacant", false)):
-				prio = 58
+				prio = 52
 			else:
-				prio = 35
+				prio = 38
 		elif kind == "landmark_public":
 			prio = 22
 		else:
