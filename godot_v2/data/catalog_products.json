@@ -1258,7 +1258,7 @@
       ],
       "quality": 18,
       "release_month": 2,
-      "retire_month": 56
+      "retire_month": 132
     },
     {
       "pid": 63,
@@ -1398,7 +1398,7 @@
       ],
       "quality": 56,
       "release_month": 108,
-      "retire_month": 180
+      "retire_month": 192
     },
     {
       "pid": 70,
@@ -1418,7 +1418,7 @@
       ],
       "quality": 55,
       "release_month": 120,
-      "retire_month": 192
+      "retire_month": 216
     },
     {
       "pid": 71,
@@ -1438,7 +1438,7 @@
       ],
       "quality": 60,
       "release_month": 144,
-      "retire_month": 216
+      "retire_month": 228
     },
     {
       "pid": 72,
@@ -2058,7 +2058,7 @@
       ],
       "quality": 46,
       "release_month": 72,
-      "retire_month": 168
+      "retire_month": 204
     },
     {
       "pid": 103,
@@ -3139,6 +3139,606 @@
       "quality": 82,
       "release_month": 228,
       "retire_month": 312
+    },
+    {
+      "pid": 157,
+      "code": "OFF-90DTP",
+      "name": "青云桌面排版软件",
+      "vendor": "青云软件",
+      "category_id": 0,
+      "cost_price": 1150,
+      "wholesale_price": 1460,
+      "retail_price": 1740,
+      "max_price": 2300,
+      "sign_fee": 3700,
+      "stats": [
+        49,
+        51,
+        50
+      ],
+      "quality": 50,
+      "release_month": 78,
+      "retire_month": 168
+    },
+    {
+      "pid": 158,
+      "code": "OFF-17CLD",
+      "name": "京华智能云文档协同套件",
+      "vendor": "京华互联软件",
+      "category_id": 0,
+      "cost_price": 1300,
+      "wholesale_price": 1650,
+      "retail_price": 1960,
+      "max_price": 2590,
+      "sign_fee": 4200,
+      "stats": [
+        91,
+        93,
+        92
+      ],
+      "quality": 92,
+      "release_month": 396,
+      "retire_month": 516
+    },
+    {
+      "pid": 159,
+      "code": "FIN-84ACC",
+      "name": "海淀电算化账务系统",
+      "vendor": "海淀财软科技",
+      "category_id": 1,
+      "cost_price": 680,
+      "wholesale_price": 860,
+      "retail_price": 1030,
+      "max_price": 1360,
+      "sign_fee": 2200,
+      "stats": [
+        25,
+        27,
+        26
+      ],
+      "quality": 26,
+      "release_month": 6,
+      "retire_month": 72
+    },
+    {
+      "pid": 160,
+      "code": "FIN-89STD",
+      "name": "四方通用财务核算软件",
+      "vendor": "四方财税软件",
+      "category_id": 1,
+      "cost_price": 900,
+      "wholesale_price": 1140,
+      "retail_price": 1360,
+      "max_price": 1800,
+      "sign_fee": 2900,
+      "stats": [
+        49,
+        51,
+        50
+      ],
+      "quality": 50,
+      "release_month": 60,
+      "retire_month": 144
+    },
+    {
+      "pid": 161,
+      "code": "FIN-94INV",
+      "name": "商贸进销存财税一体化软件",
+      "vendor": "四方财税软件",
+      "category_id": 1,
+      "cost_price": 1500,
+      "wholesale_price": 1900,
+      "retail_price": 2260,
+      "max_price": 2980,
+      "sign_fee": 4900,
+      "stats": [
+        61,
+        63,
+        62
+      ],
+      "quality": 62,
+      "release_month": 120,
+      "retire_month": 204
+    },
+    {
+      "pid": 162,
+      "code": "FIN-10ERP",
+      "name": "星桥集团业财云 ERP 平台",
+      "vendor": "星桥软件",
+      "category_id": 1,
+      "cost_price": 2600,
+      "wholesale_price": 3300,
+      "retail_price": 3930,
+      "max_price": 5190,
+      "sign_fee": 8500,
+      "stats": [
+        83,
+        85,
+        84
+      ],
+      "quality": 84,
+      "release_month": 312,
+      "retire_month": 420
+    },
+    {
+      "pid": 163,
+      "code": "FIN-18TRS",
+      "name": "云帆智能司库与财税 SaaS",
+      "vendor": "云帆企服科技",
+      "category_id": 1,
+      "cost_price": 3200,
+      "wholesale_price": 4060,
+      "retail_price": 4830,
+      "max_price": 6380,
+      "sign_fee": 10400,
+      "stats": [
+        92,
+        94,
+        93
+      ],
+      "quality": 93,
+      "release_month": 408,
+      "retire_month": 516
+    },
+    {
+      "pid": 164,
+      "code": "GAM-88RPG",
+      "name": "纵横奇侠传角色扮演游戏",
+      "vendor": "纵横互动娱乐",
+      "category_id": 2,
+      "cost_price": 400,
+      "wholesale_price": 510,
+      "retail_price": 600,
+      "max_price": 790,
+      "sign_fee": 1300,
+      "stats": [
+        37,
+        39,
+        38
+      ],
+      "quality": 38,
+      "release_month": 57,
+      "retire_month": 129
+    },
+    {
+      "pid": 165,
+      "code": "GAM-94SLG",
+      "name": "纵横三国演义策略游戏",
+      "vendor": "纵横互动娱乐",
+      "category_id": 2,
+      "cost_price": 480,
+      "wholesale_price": 610,
+      "retail_price": 720,
+      "max_price": 950,
+      "sign_fee": 1600,
+      "stats": [
+        61,
+        63,
+        62
+      ],
+      "quality": 62,
+      "release_month": 126,
+      "retire_month": 192
+    },
+    {
+      "pid": 166,
+      "code": "UTL-88DIC",
+      "name": "快译英汉双语词典软件",
+      "vendor": "快译软件",
+      "category_id": 3,
+      "cost_price": 350,
+      "wholesale_price": 440,
+      "retail_price": 530,
+      "max_price": 700,
+      "sign_fee": 1100,
+      "stats": [
+        39,
+        41,
+        40
+      ],
+      "quality": 40,
+      "release_month": 48,
+      "retire_month": 132
+    },
+    {
+      "pid": 167,
+      "code": "UTL-94ZIP",
+      "name": "华容磁盘压缩与杀毒工具",
+      "vendor": "华容工具实验室",
+      "category_id": 3,
+      "cost_price": 300,
+      "wholesale_price": 380,
+      "retail_price": 450,
+      "max_price": 590,
+      "sign_fee": 1000,
+      "stats": [
+        59,
+        61,
+        60
+      ],
+      "quality": 60,
+      "release_month": 120,
+      "retire_month": 198
+    },
+    {
+      "pid": 168,
+      "code": "UTL-98OPT",
+      "name": "华容系统优化大师 98",
+      "vendor": "华容工具实验室",
+      "category_id": 3,
+      "cost_price": 340,
+      "wholesale_price": 430,
+      "retail_price": 510,
+      "max_price": 670,
+      "sign_fee": 1100,
+      "stats": [
+        69,
+        71,
+        70
+      ],
+      "quality": 70,
+      "release_month": 168,
+      "retire_month": 240
+    },
+    {
+      "pid": 169,
+      "code": "UTL-18ZTR",
+      "name": "云盾零信任终端安全套件",
+      "vendor": "燕园安全实验室",
+      "category_id": 3,
+      "cost_price": 1200,
+      "wholesale_price": 1520,
+      "retail_price": 1810,
+      "max_price": 2390,
+      "sign_fee": 3900,
+      "stats": [
+        91,
+        93,
+        92
+      ],
+      "quality": 92,
+      "release_month": 408,
+      "retire_month": 516
+    },
+    {
+      "pid": 170,
+      "code": "EDU-12MOO",
+      "name": "星火在线课堂互动教学平台",
+      "vendor": "星火教育科技",
+      "category_id": 4,
+      "cost_price": 1200,
+      "wholesale_price": 1520,
+      "retail_price": 1810,
+      "max_price": 2390,
+      "sign_fee": 3900,
+      "stats": [
+        83,
+        85,
+        84
+      ],
+      "quality": 84,
+      "release_month": 336,
+      "retire_month": 432
+    },
+    {
+      "pid": 171,
+      "code": "EDU-19ADA",
+      "name": "星火 AI 自适应学习系统",
+      "vendor": "星火教育科技",
+      "category_id": 4,
+      "cost_price": 1600,
+      "wholesale_price": 2030,
+      "retail_price": 2420,
+      "max_price": 3190,
+      "sign_fee": 5200,
+      "stats": [
+        91,
+        93,
+        92
+      ],
+      "quality": 92,
+      "release_month": 420,
+      "retire_month": 516
+    },
+    {
+      "pid": 172,
+      "code": "SYS-20IOT",
+      "name": "青松工业物联网边缘操作系统",
+      "vendor": "曙光系统工程",
+      "category_id": 5,
+      "cost_price": 2800,
+      "wholesale_price": 3560,
+      "retail_price": 4230,
+      "max_price": 5580,
+      "sign_fee": 9100,
+      "stats": [
+        92,
+        94,
+        93
+      ],
+      "quality": 93,
+      "release_month": 432,
+      "retire_month": 516
+    },
+    {
+      "pid": 173,
+      "code": "AIX-00FUZ",
+      "name": "启明模糊推理专家开发平台",
+      "vendor": "启明智能系统",
+      "category_id": 6,
+      "cost_price": 1800,
+      "wholesale_price": 2290,
+      "retail_price": 2720,
+      "max_price": 3590,
+      "sign_fee": 5900,
+      "stats": [
+        67,
+        69,
+        68
+      ],
+      "quality": 68,
+      "release_month": 192,
+      "retire_month": 288
+    },
+    {
+      "pid": 174,
+      "code": "AIX-08BI",
+      "name": "启明数据挖掘商务智能套件",
+      "vendor": "启明智能系统",
+      "category_id": 6,
+      "cost_price": 2400,
+      "wholesale_price": 3050,
+      "retail_price": 3620,
+      "max_price": 4780,
+      "sign_fee": 7800,
+      "stats": [
+        80,
+        82,
+        81
+      ],
+      "quality": 81,
+      "release_month": 288,
+      "retire_month": 384
+    },
+    {
+      "pid": 175,
+      "code": "PRT-92DOT",
+      "name": "华洋 24 针宽行针式打印机",
+      "vendor": "华洋精密外设",
+      "category_id": 7,
+      "cost_price": 1050,
+      "wholesale_price": 1330,
+      "retail_price": 1590,
+      "max_price": 2100,
+      "sign_fee": 3400,
+      "stats": [
+        45,
+        47,
+        46
+      ],
+      "quality": 46,
+      "release_month": 96,
+      "retire_month": 168
+    },
+    {
+      "pid": 176,
+      "code": "PRT-95INK",
+      "name": "华洋彩色喷墨打印机",
+      "vendor": "华洋精密外设",
+      "category_id": 7,
+      "cost_price": 1100,
+      "wholesale_price": 1400,
+      "retail_price": 1660,
+      "max_price": 2190,
+      "sign_fee": 3600,
+      "stats": [
+        61,
+        63,
+        62
+      ],
+      "quality": 62,
+      "release_month": 132,
+      "retire_month": 198
+    },
+    {
+      "pid": 177,
+      "code": "PRT-97LAS",
+      "name": "华洋个人激光打印机",
+      "vendor": "华洋精密外设",
+      "category_id": 7,
+      "cost_price": 1900,
+      "wholesale_price": 2410,
+      "retail_price": 2870,
+      "max_price": 3790,
+      "sign_fee": 6200,
+      "stats": [
+        69,
+        71,
+        70
+      ],
+      "quality": 70,
+      "release_month": 156,
+      "retire_month": 240
+    },
+    {
+      "pid": 178,
+      "code": "FDD-91HD",
+      "name": "华存储 1.44M 三寸半软驱",
+      "vendor": "华存储科技",
+      "category_id": 8,
+      "cost_price": 680,
+      "wholesale_price": 860,
+      "retail_price": 1030,
+      "max_price": 1360,
+      "sign_fee": 2200,
+      "stats": [
+        45,
+        47,
+        46
+      ],
+      "quality": 46,
+      "release_month": 94,
+      "retire_month": 192
+    },
+    {
+      "pid": 179,
+      "code": "FDD-98ZIP",
+      "name": "华存储 100M 便携磁碟与 USB 软驱",
+      "vendor": "华存储科技",
+      "category_id": 8,
+      "cost_price": 760,
+      "wholesale_price": 970,
+      "retail_price": 1150,
+      "max_price": 1520,
+      "sign_fee": 2500,
+      "stats": [
+        63,
+        65,
+        64
+      ],
+      "quality": 64,
+      "release_month": 168,
+      "retire_month": 252
+    },
+    {
+      "pid": 180,
+      "code": "NET-13AC",
+      "name": "广通双频千兆无线路由器",
+      "vendor": "广通网络设备",
+      "category_id": 10,
+      "cost_price": 620,
+      "wholesale_price": 790,
+      "retail_price": 940,
+      "max_price": 1240,
+      "sign_fee": 2000,
+      "stats": [
+        84,
+        86,
+        85
+      ],
+      "quality": 85,
+      "release_month": 348,
+      "retire_month": 444
+    },
+    {
+      "pid": 181,
+      "code": "NET-20WF6",
+      "name": "广通 Wi-Fi 6 企业级路由器",
+      "vendor": "广通网络设备",
+      "category_id": 10,
+      "cost_price": 900,
+      "wholesale_price": 1140,
+      "retail_price": 1360,
+      "max_price": 1800,
+      "sign_fee": 2900,
+      "stats": [
+        92,
+        94,
+        93
+      ],
+      "quality": 93,
+      "release_month": 432,
+      "retire_month": 516
+    },
+    {
+      "pid": 182,
+      "code": "ODD-99CD48",
+      "name": "光速 48X 高速 CD-ROM 光驱",
+      "vendor": "光速存储",
+      "category_id": 13,
+      "cost_price": 780,
+      "wholesale_price": 990,
+      "retail_price": 1180,
+      "max_price": 1560,
+      "sign_fee": 2500,
+      "stats": [
+        65,
+        67,
+        66
+      ],
+      "quality": 66,
+      "release_month": 180,
+      "retire_month": 240
+    },
+    {
+      "pid": 183,
+      "code": "ODD-01CDRW",
+      "name": "光速 CD-RW 刻录光驱",
+      "vendor": "光速存储",
+      "category_id": 13,
+      "cost_price": 920,
+      "wholesale_price": 1170,
+      "retail_price": 1390,
+      "max_price": 1830,
+      "sign_fee": 3000,
+      "stats": [
+        72,
+        74,
+        73
+      ],
+      "quality": 73,
+      "release_month": 204,
+      "retire_month": 276
+    },
+    {
+      "pid": 184,
+      "code": "ODD-05DVDRW",
+      "name": "华存储 16X DVD-RW 全能刻录机",
+      "vendor": "华存储科技",
+      "category_id": 13,
+      "cost_price": 740,
+      "wholesale_price": 940,
+      "retail_price": 1120,
+      "max_price": 1480,
+      "sign_fee": 2400,
+      "stats": [
+        79,
+        81,
+        80
+      ],
+      "quality": 80,
+      "release_month": 252,
+      "retire_month": 348
+    },
+    {
+      "pid": 185,
+      "code": "CPU-13HEX",
+      "name": "超宇六核桌面处理器",
+      "vendor": "超宇微电子",
+      "category_id": 16,
+      "cost_price": 1950,
+      "wholesale_price": 2480,
+      "retail_price": 2940,
+      "max_price": 3880,
+      "sign_fee": 6400,
+      "stats": [
+        84,
+        86,
+        85
+      ],
+      "quality": 85,
+      "release_month": 348,
+      "retire_month": 432
+    },
+    {
+      "pid": 186,
+      "code": "IM-20SAAS",
+      "name": "云桥企业智能协作 SaaS",
+      "vendor": "云桥互联",
+      "category_id": 17,
+      "cost_price": 1100,
+      "wholesale_price": 1400,
+      "retail_price": 1660,
+      "max_price": 2190,
+      "sign_fee": 3600,
+      "stats": [
+        93,
+        95,
+        94
+      ],
+      "quality": 94,
+      "release_month": 432,
+      "retire_month": 516
     }
   ]
 }

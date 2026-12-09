@@ -190,7 +190,7 @@ def validate_all(data_dir: Path = DATA_DIR) -> tuple[list[str], dict[str, int]]:
     _check_unique_ids(events, "id", "era_events", errors)
     _check_unique_ids(milestones, "id", "milestones", errors)
 
-    # 4. Category dims weight sum == 10
+    # 4. Category dims weight sum == 10 & lifecycle bounds (unlock < peak < sunset)
     for idx, cat in enumerate(categories):
         cid = cat.get("id", f"idx={idx}")
         dims = cat.get("dims")
@@ -202,6 +202,14 @@ def validate_all(data_dir: Path = DATA_DIR) -> tuple[list[str], dict[str, int]]:
             errors.append(
                 f"categories[{cid}] ({cat.get('name', '')}): dims weight sum={weight_sum}, expected 10"
             )
+        um = cat.get("unlock_month")
+        pm = cat.get("peak_month")
+        sm = cat.get("sunset_month")
+        if pm is not None or sm is not None:
+            if not isinstance(um, int) or not isinstance(pm, int) or not isinstance(sm, int) or not (um < pm < sm):
+                errors.append(
+                    f"categories[{cid}] ({cat.get('name', '')}): lifecycle order violated (unlock={um!r}, peak={pm!r}, sunset={sm!r})"
+                )
 
     # 5. Referential integrity: catalog_products.category_id
     for idx, prod in enumerate(products):
@@ -230,6 +238,45 @@ def validate_all(data_dir: Path = DATA_DIR) -> tuple[list[str], dict[str, int]]:
         ):
             errors.append(
                 f"catalog_products[pid={pid}]: price order violated (cost={cp!r}, retail={rp!r}, max={mp!r})"
+            )
+
+    # 5b. Category shelf continuity: max uncovered gap in [unlock_month, sunset_month or 516) <= 60 months
+    prods_by_cat: dict[int, list[dict[str, Any]]] = {}
+    for prod in products:
+        pcid = prod.get("category_id")
+        if isinstance(pcid, int):
+            prods_by_cat.setdefault(pcid, []).append(prod)
+    for cat in categories:
+        cid = cat.get("id")
+        u_m = cat.get("unlock_month")
+        if not isinstance(cid, int) or not isinstance(u_m, int):
+            continue
+        end_m = cat.get("sunset_month") if isinstance(cat.get("sunset_month"), int) else 516
+        if end_m <= u_m:
+            continue
+        intervals: list[tuple[int, int]] = []
+        for p in prods_by_cat.get(cid, []):
+            rl, rt = p.get("release_month"), p.get("retire_month")
+            if isinstance(rl, int) and isinstance(rt, int):
+                a, b = max(u_m, rl), min(end_m, rt)
+                if a < b:
+                    intervals.append((a, b))
+        intervals.sort()
+        cur = u_m
+        max_gap = 0
+        max_win = (u_m, u_m)
+        for a, b in intervals:
+            if a > cur and (a - cur) > max_gap:
+                max_gap = a - cur
+                max_win = (cur, a)
+            if b > cur:
+                cur = b
+        if end_m > cur and (end_m - cur) > max_gap:
+            max_gap = end_m - cur
+            max_win = (cur, end_m)
+        if max_gap > 60:
+            errors.append(
+                f"categories[{cid}] ({cat.get('name', '')}): catalog shelf gap {max_gap}m (>60m) in months {max_win[0]}..{max_win[1]}"
             )
 
     # 6. Referential integrity: city_map grid & landmark.block_id
