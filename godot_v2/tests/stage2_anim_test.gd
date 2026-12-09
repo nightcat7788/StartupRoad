@@ -209,6 +209,66 @@ func _test_city_3d_vehicles_and_peds(city_v: CityMapView) -> void:
 		if py < 0.44 or py > 0.85:
 			ped_bob_ok = false
 	_assert(ped_bob_ok, "3D City Traffic: all 48 canal pedestrians stay within valid walkway bob height")
+	# 防穿模压力测试：连续 300 帧检验全部 32 辆车任意两车 2D 包围盒零重叠，且南北/东西双方向均有车流
+	var overlap_hits: int = 0
+	var has_ns_pos: bool = false
+	var has_ns_neg: bool = false
+	var has_ew_pos: bool = false
+	var has_ew_neg: bool = false
+	for v_ck in vehs:
+		var vd_ck: Dictionary = v_ck
+		if bool(vd_ck["ns"]):
+			if float(vd_ck["dir"]) > 0.0:
+				has_ns_pos = true
+			else:
+				has_ns_neg = true
+		else:
+			if float(vd_ck["dir"]) > 0.0:
+				has_ew_pos = true
+			else:
+				has_ew_neg = true
+	for _t_col in range(300):
+		mq.call("_step_vehicles", 0.05)
+		for a_i in range(vehs.size()):
+			var va: Dictionary = vehs[a_i]
+			var ax: float = (float(va["axis"]) + float(va["off"])) if bool(va["ns"]) else float(va["t"])
+			var az: float = float(va["t"]) if bool(va["ns"]) else (float(va["axis"]) + float(va["off"]))
+			var ahx: float = float(va.get("half_w", 1.05)) if bool(va["ns"]) else float(va.get("half_len", 2.2))
+			var ahz: float = float(va.get("half_len", 2.2)) if bool(va["ns"]) else float(va.get("half_w", 1.05))
+			for b_i in range(a_i + 1, vehs.size()):
+				var vb: Dictionary = vehs[b_i]
+				var bx: float = (float(vb["axis"]) + float(vb["off"])) if bool(vb["ns"]) else float(vb["t"])
+				var bz: float = float(vb["t"]) if bool(vb["ns"]) else (float(vb["axis"]) + float(vb["off"]))
+				var bhx: float = float(vb.get("half_w", 1.05)) if bool(vb["ns"]) else float(vb.get("half_len", 2.2))
+				var bhz: float = float(vb.get("half_len", 2.2)) if bool(vb["ns"]) else float(vb.get("half_w", 1.05))
+				if absf(ax - bx) < (ahx + bhx - 0.15) and absf(az - bz) < (ahz + bhz - 0.15):
+					overlap_hits += 1
+	_assert(has_ns_pos and has_ns_neg and has_ew_pos and has_ew_neg, "3D City Traffic: true two-way traffic active on both NS roads and EW bridges")
+	_assert(overlap_hits == 0, "3D City Traffic: zero vehicle-to-vehicle collisions across 300 ticks (hits=%d)" % overlap_hits)
+
+	# 新品发布卖场人流暴涨与 3D 发布气氛验证
+	var st_ln: GameState = city_v.state
+	var saved_own_ln: Array = st_ln.own_products.duplicate(true)
+	st_ln.own_products.clear()
+	mq.rebuild_buildings_if_needed(true)
+	var lp_mmi_off: MultiMeshInstance3D = mq.get("_launch_ped_body_mmi")
+	_assert(lp_mmi_off != null and not lp_mmi_off.visible, "Launch Atmosphere: mall launch crowd hidden when no new product is launching")
+	st_ln.own_products.append({"id": 7771, "name": "天枢汉卡 1.0", "category_id": 0, "kind": "hardware", "version": 1, "weighted_score": 82, "sell_price": 1200, "base_price": 1200, "unit_cost": 420, "stock": 60, "age_months": 0, "launch_hype_months": 3, "obsolete": false})
+	mq.rebuild_buildings_if_needed(true)
+	mq.call("_step_launch_crowd_and_fx", 0.05, 1.2)
+	var lp_mmi_on: MultiMeshInstance3D = mq.get("_launch_ped_body_mmi")
+	var lp_arr: Array = mq.get("_launch_peds")
+	var sp_arr: Array = mq.get("_launch_spotlights")
+	var bl_arr: Array = mq.get("_launch_balloons")
+	var anchors_ln: Array = mq.get("_map_label_anchors")
+	var saw_ln_banner: bool = false
+	for anc in anchors_ln:
+		if String((anc as Dictionary).get("tag", "")) == "新品首发":
+			saw_ln_banner = true
+	_assert(lp_mmi_on != null and lp_mmi_on.visible and lp_arr.size() == 64, "Launch Atmosphere: 64-shopper mall launch crowd activates on new product launch")
+	_assert(sp_arr.size() >= 2 and bl_arr.size() >= 6 and saw_ln_banner, "Launch Atmosphere: renders spotlights, celebration balloons, and '新品首发' banner at launch mall")
+	st_ln.own_products = saved_own_ln
+	mq.rebuild_buildings_if_needed(true)
 	var batch_r: Node3D = mq.get("_batch_root")
 	_assert(batch_r != null and batch_r.get_child_count() > 0 and batch_r.get_child_count() <= 80, "3D MultiMesh Batching: cross-lot global merge keeps building batches <= 80 (got %d)" % (batch_r.get_child_count() if batch_r != null else -1))
 

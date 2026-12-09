@@ -58,6 +58,14 @@ var _veh_tl_mm: MultiMesh = null
 var _veh_pool_mm: MultiMesh = null
 var _ped_body_mm: MultiMesh = null
 var _ped_head_mm: MultiMesh = null
+var _launch_ped_body_mm: MultiMesh = null
+var _launch_ped_head_mm: MultiMesh = null
+var _launch_ped_body_mmi: MultiMeshInstance3D = null
+var _launch_ped_head_mmi: MultiMeshInstance3D = null
+var _launch_spotlights: Array[Node3D] = []
+var _launch_balloons: Array[Node3D] = []
+var _launch_summary: Dictionary = {}
+var _launch_mall_centers: Array[Vector3] = []
 var _highlight_ring: MeshInstance3D = null
 var _hover_ring: MeshInstance3D = null
 var _water_mat: ShaderMaterial = null
@@ -186,6 +194,7 @@ var _anim_t: float = 0.0
 
 var _vehicles: Array[Dictionary] = []
 var _peds: Array[Dictionary] = []
+var _launch_peds: Array[Dictionary] = []
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -418,6 +427,7 @@ func step_simulation(delta: float, anim_time: float, night_intensity: float, day
 	_apply_atmosphere_era()
 	_step_vehicles(delta)
 	_step_pedestrians(delta)
+	_step_launch_crowd_and_fx(delta, anim_time)
 	_step_fountain_and_airship(anim_time, night_intensity)
 	var pulse_s: float = 1.0 + 0.018 * sin(anim_time * 4.2)
 	if _highlight_ring != null and _highlight_ring.visible:
@@ -2164,16 +2174,71 @@ func _build_central_fountain(parent: Node3D) -> void:
 # ==============================================================================
 # 24 个高密度街区建筑动态构建（随年代、我方入驻/升级、友商与筛选实时更新）
 # ==============================================================================
+func _compute_launch_hype_summary() -> Dictionary:
+	if state == null:
+		return {"active": false, "product_name": "", "mall_ids": [], "sig": "lh0", "count": 0}
+	var hyped_names: Array[String] = []
+	var best_name: String = ""
+	var best_turn: int = -999
+	for raw_p in state.own_products:
+		var p: Dictionary = raw_p as Dictionary
+		if bool(p.get("obsolete", false)):
+			continue
+		var hype_m: int = int(p.get("launch_hype_months", 0))
+		var age_m: int = int(p.get("age_months", 99))
+		var promo_t: int = int(p.get("last_launch_promo_turn", -99))
+		var is_hot: bool = hype_m > 0 or age_m <= 2 or (state.turn_index - promo_t <= 2)
+		if is_hot:
+			var pnm: String = String(p.get("name", "自研新品"))
+			hyped_names.append(pnm)
+			var score_t: int = maxi(promo_t, state.turn_index - age_m)
+			if best_name.is_empty() or score_t >= best_turn:
+				best_turn = score_t
+				best_name = pnm
+	var has_expo: bool = (state.turn_index - state.last_expo_turn) < 2
+	if hyped_names.is_empty() and not has_expo:
+		return {"active": false, "product_name": "", "mall_ids": [], "sig": "lh0", "count": 0}
+	if best_name.is_empty():
+		best_name = "%s 展销盛典" % state.company_name
+	var mall_ids: Array[int] = []
+	for raw_s in state.owned_sites:
+		var s: Dictionary = raw_s as Dictionary
+		var mode_s: String = String(s.get("mode", ""))
+		if mode_s == "land_only" or mode_s == "constructing":
+			continue
+		var r_s: String = String(s.get("role", ""))
+		var z_s: String = String(s.get("zone_type", ""))
+		var lid_s: int = int(s.get("landmark_id", -1))
+		if lid_s >= 0 and (r_s == "store" or z_s == "mall"):
+			if not mall_ids.has(lid_s):
+				mall_ids.append(lid_s)
+	if mall_ids.is_empty():
+		mall_ids.append(0)
+	mall_ids.sort()
+	var mid_strs: PackedStringArray = PackedStringArray()
+	for mid_v in mall_ids:
+		mid_strs.append(str(mid_v))
+	return {
+		"active": true,
+		"product_name": best_name,
+		"mall_ids": mall_ids,
+		"count": maxi(1, hyped_names.size()),
+		"sig": "lh1:%s:%s:%d" % [best_name, ",".join(mid_strs), hyped_names.size() + (1 if has_expo else 0)],
+	}
+
+
 func _compute_build_signature() -> String:
 	if state == null:
 		return "none"
 	var ad_sig: String = String(MarketSim.active_ad_summary(state).get("sig", "ad0"))
+	var lh_sig: String = String(_compute_launch_hype_summary().get("sig", "lh0"))
 	var parts: PackedStringArray = PackedStringArray([
 		str(state.year),
 		str(state.office_tier),
 		state.company_name,
 		_active_filter,
 		ad_sig,
+		lh_sig,
 	])
 	for s in state.owned_sites:
 		var t_arr: Array = s.get("tenants", []) as Array
@@ -2199,6 +2264,9 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 
 	_ferris_rotor = null
 	_ferris_cabins.clear()
+	_launch_spotlights.clear()
+	_launch_balloons.clear()
+	_launch_mall_centers.clear()
 	var is_headless: bool = DisplayServer.get_name() == "headless"
 	for ch in _buildings_root.get_children():
 		_buildings_root.remove_child(ch)
@@ -2214,6 +2282,7 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 	_landmark_boxes.clear()
 	_map_label_anchors.clear()
 	_ad_summary = MarketSim.active_ad_summary(state)
+	_launch_summary = _compute_launch_hype_summary()
 
 	var lm_by_id: Dictionary = {}
 	for lm in data.landmarks:
@@ -2321,6 +2390,7 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 	_build_city_ad_displays(_ad_summary)
 	_build_zgc_metro_hubs()
 	_batch_end()
+	_refresh_launch_crowd_layout()
 	_apply_atmosphere_era()
 	_update_ring_transform(_highlight_ring, _selected_id, 0.35)
 	_update_ring_transform(_hover_ring, _hovered_id, 0.28)
@@ -3148,7 +3218,103 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 	if is_owned and not bool(_current_lot_meta.get("is_land_only", false)) and bool(_ad_summary.get("has_rooftop_and_canal", false)):
 		if is_hq or role == "store":
 			_add_rooftop_ad_billboard(root_n, top_h, center, is_hq, dimmed)
+	if bool(_launch_summary.get("active", false)) and not dimmed:
+		var l_malls: Array = _launch_summary.get("mall_ids", [])
+		if l_malls.has(lid):
+			_launch_mall_centers.append(center)
+			_add_mall_launch_celebration(root_n, center, top_h, String(_launch_summary.get("product_name", "新品首发")))
 	return top_h
+
+
+func _add_mall_launch_celebration(parent: Node3D, lot_center: Vector3, top_h: float, prod_name: String) -> void:
+	# 新品首发/发布会卖场庆典布置：迎宾红毯 + 盛典金红拱门 + 户外发布舞台 + 升空气球 + 扫射探照光柱 + 首发横幅
+	var front_z: float = 25.4
+	# 1. 迎宾红毯与金边导流带
+	_tbs(parent, Vector3(7.6, 0.14, 10.5), Vector3(0.0, 0.80, front_z), _mat_rival_red, false)
+	_tbs(parent, Vector3(8.1, 0.10, 10.8), Vector3(0.0, 0.78, front_z), _mat_led_gold, false)
+	# 2. 卖场入口新品发布盛典拱门（双红金立柱 + 发光金蓝横梁）
+	var arch_z: float = front_z + 2.8
+	for sx_a in [-4.4, 4.4]:
+		_tbs(parent, Vector3(0.95, 7.2, 0.95), Vector3(sx_a, 4.3, arch_z), _mat_rival_red, false)
+		_tbs(parent, Vector3(1.15, 0.5, 1.15), Vector3(sx_a, 8.0, arch_z), _mat_led_gold, false)
+	_tbs(parent, Vector3(10.8, 1.6, 1.1), Vector3(0.0, 8.2, arch_z), _mat_rival_red, false)
+	_tbs(parent, Vector3(11.1, 0.28, 1.25), Vector3(0.0, 9.1, arch_z), _mat_led_gold, false)
+	_tbs(parent, Vector3(11.1, 0.24, 1.25), Vector3(0.0, 7.3, arch_z), _mat_canal_rim, false)
+	# 3. 户外新品发布展示台（外移避开卖场入口雨棚：高台 + 发光背板屏幕 + 双侧音箱柱）
+	var stg_x: float = -15.6 if lot_center.x > 0.0 else 15.6
+	var stg_z: float = front_z + 1.8
+	_tbs(parent, Vector3(9.4, 1.0, 5.4), Vector3(stg_x, 1.2, stg_z), _mat_dark_iron, false)
+	_tbs(parent, Vector3(9.6, 0.22, 5.6), Vector3(stg_x, 1.75, stg_z), _mat_led_gold, false)
+	_tbs(parent, Vector3(7.8, 4.2, 0.45), Vector3(stg_x, 3.9, stg_z - 2.1), _mat_dark_iron, false)
+	_tbs(parent, Vector3(7.1, 3.4, 0.52), Vector3(stg_x, 3.9, stg_z - 2.02), _mat_lobby_glow, false)
+	_tbs(parent, Vector3(8.0, 0.24, 0.60), Vector3(stg_x, 6.1, stg_z - 2.1), _mat_canal_rim, false)
+	for spx in [-4.2, 4.2]:
+		_tbs(parent, Vector3(0.85, 3.2, 0.95), Vector3(stg_x + spx, 3.2, stg_z - 1.6), _mat_dark_iron, false)
+	# 4. 6 枚喜庆升空气球（独立动画节点，零合批开销，随风轻摆）
+	var b_cols: Array[Color] = [Color("#E63946"), Color("#F4C44E"), Color("#38BDF8"), Color("#F97316"), Color("#F4C44E"), Color("#E63946")]
+	var b_pts: Array[Vector3] = [
+		Vector3(-9.5, 13.5, arch_z), Vector3(-5.8, 15.2, arch_z + 1.2),
+		Vector3(5.8, 15.0, arch_z + 1.0), Vector3(9.5, 13.8, arch_z),
+		Vector3(stg_x - 3.8, 12.8, stg_z), Vector3(stg_x + 3.8, 13.4, stg_z),
+	]
+	for bi in range(b_pts.size()):
+		var bp: Vector3 = b_pts[bi]
+		_tbs(parent, Vector3(0.10, bp.y - 1.0, 0.10), Vector3(bp.x, bp.y * 0.5, bp.z), _mat_dark_iron, false)
+		var b_node: Node3D = Node3D.new()
+		b_node.position = bp
+		b_node.set_meta("no_batch", true)
+		b_node.set_meta("base_y", bp.y)
+		b_node.set_meta("phase", float(bi) * 1.15)
+		var b_mi: MeshInstance3D = MeshInstance3D.new()
+		b_mi.mesh = _unit_sphere_mesh
+		b_mi.scale = Vector3(2.3, 2.7, 2.3)
+		var b_mat: StandardMaterial3D = _make_simple_mat(b_cols[bi], 0.25, 0.15)
+		b_mat.emission_enabled = true
+		b_mat.emission = b_cols[bi]
+		b_mat.emission_energy_multiplier = 0.45
+		b_mi.material_override = b_mat
+		b_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		b_node.add_child(b_mi)
+		parent.add_child(b_node)
+		_launch_balloons.append(b_node)
+	# 5. 双束扫射庆祝探照光柱（半透明柔和金光，在 _step_launch_crowd_and_fx 中优雅摇摆）
+	var beam_mat: StandardMaterial3D = StandardMaterial3D.new()
+	beam_mat.albedo_color = Color(1.0, 0.88, 0.48, 0.16)
+	beam_mat.emission_enabled = true
+	beam_mat.emission = Color("#FFE28A")
+	beam_mat.emission_energy_multiplier = 0.9
+	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	for sbi in range(2):
+		var sx_sp: float = -7.8 if sbi == 0 else 7.8
+		var sp_pivot: Node3D = Node3D.new()
+		sp_pivot.position = Vector3(sx_sp, 1.4, arch_z + 1.4)
+		sp_pivot.set_meta("no_batch", true)
+		sp_pivot.set_meta("side", -1.0 if sbi == 0 else 1.0)
+		var cone_m: CylinderMesh = CylinderMesh.new()
+		cone_m.top_radius = 2.6
+		cone_m.bottom_radius = 0.35
+		cone_m.height = 28.0
+		cone_m.radial_segments = 10
+		var cone_mi: MeshInstance3D = MeshInstance3D.new()
+		cone_mi.mesh = cone_m
+		cone_mi.position = Vector3(0.0, 14.0, 0.0)
+		cone_mi.material_override = beam_mat
+		cone_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sp_pivot.add_child(cone_mi)
+		parent.add_child(sp_pivot)
+		_launch_spotlights.append(sp_pivot)
+	# 6. 首发盛典高优横幅铭牌（位于卖场前广场上方）
+	_map_label_anchors.append({
+		"kind": "ad_banner",
+		"id": -200 - _launch_mall_centers.size(),
+		"tag": "新品首发",
+		"title": "%s · 卖场首发盛典" % prod_name.left(12),
+		"sub": "人流暴涨 · 新品热销中",
+		"world_pos": lot_center + Vector3(0.0, maxf(14.5, top_h * 0.62), front_z + 1.5),
+		"priority": 3,
+	})
 
 
 func _add_rooftop_ad_billboard(parent: Node3D, top_h: float, lot_center: Vector3, is_hq: bool, dimmed: bool) -> void:
@@ -4022,10 +4188,22 @@ func _build_vehicles_and_pedestrians() -> void:
 		for wx in [-v_w * 0.48, v_w * 0.48]:
 			for wz in [-v_len * 0.32, v_len * 0.32]:
 				wh_xfs.append(Transform3D(Basis.from_scale(Vector3(0.32, 0.65, 0.65)), Vector3(wx, 0.38, wz)))
-		var lane_dir: float = 1.0 if (i % 2 == 0) else -1.0
-		var axis_coord: float = ROAD_XS[i % ROAD_XS.size()] if is_ns else BRIDGE_ZS[i % BRIDGE_ZS.size()]
+		# 双向分道 + 避开所有十字路口的均匀起始排布（每条道路/桥梁双方向各 2 辆车，零初始重叠）
+		var local_i: int = i if is_ns else (i - 16)
+		var road_idx: int = local_i % 4
+		var dir_bit: int = (local_i / 4) % 2
+		var slot_idx: int = (local_i / 8) % 2
+		var lane_dir: float = 1.0 if dir_bit == 0 else -1.0
+		var axis_coord: float = ROAD_XS[road_idx] if is_ns else BRIDGE_ZS[road_idx]
 		var lane_off: float = lane_dir * 2.4
-		var pos_along: float = _rng.randf_range(-210.0, 210.0) if is_ns else _rng.randf_range(-155.0, 155.0)
+		var pos_along: float = 0.0
+		if is_ns:
+			var ns_b: float = (-120.0 if slot_idx == 0 else 120.0) if dir_bit == 0 else (-40.0 if slot_idx == 0 else 200.0)
+			pos_along = ns_b + float(road_idx) * 6.5 - 9.75
+		else:
+			var ew_b: float = (-131.0 if slot_idx == 0 else 61.0) if dir_bit == 0 else (-61.0 if slot_idx == 0 else 131.0)
+			pos_along = ew_b + float(road_idx) * 5.5 - 8.25
+		var base_spd: float = _rng.randf_range(18.0, 30.0) * (0.80 if is_bus else 1.0)
 		var entry: Dictionary = {
 			"idx": i,
 			"ns": is_ns,
@@ -4033,8 +4211,11 @@ func _build_vehicles_and_pedestrians() -> void:
 			"axis": axis_coord,
 			"off": lane_off,
 			"t": pos_along,
-			"speed": _rng.randf_range(18.0, 32.0) * (0.78 if is_bus else 1.0),
-			"limit": 232.0 if is_ns else 168.0,
+			"speed": base_spd,
+			"cur_speed": base_spd,
+			"half_len": v_len * 0.5,
+			"half_w": v_w * 0.5,
+			"limit": 232.0 if is_ns else 178.0,
 			"xf_body": Transform3D(Basis.from_scale(Vector3(v_w, v_h, v_len)), Vector3(0.0, v_h * 0.5 + 0.35, 0.0)),
 			"xf_hl": Transform3D(Basis.from_scale(Vector3(v_w * 0.84, 0.42, 0.32)), Vector3(0.0, 0.9, v_len * 0.5 + 0.1)),
 			"xf_tl": Transform3D(Basis.from_scale(Vector3(v_w * 0.84, 0.42, 0.32)), Vector3(0.0, 0.9, -v_len * 0.5 - 0.1)),
@@ -4080,6 +4261,34 @@ func _build_vehicles_and_pedestrians() -> void:
 			"dir": 1.0 if (pi % 3 != 0) else -1.0,
 			"speed": _rng.randf_range(3.2, 6.4),
 			"phase": _rng.randf_range(0.0, TAU),
+		})
+	# 独立 64 人新品发布卖场人流池（仅新品首发/发布会期间显形聚集于卖场周边，不影响既有 48 名运河行人）
+	var fest_cols: Array[Color] = [
+		Color("#E63946"), Color("#F4B942"), Color("#2EC4B6"), Color("#3A86FF"),
+		Color("#FF9F1C"), Color("#E76F51"), Color("#52B788"), Color("#F8FAFC"),
+	]
+	_launch_ped_body_mm = _make_dyn_mmi(_peds_root, _unit_cyl_mesh, ped_vc_mat, 64, true, false)
+	_launch_ped_head_mm = _make_dyn_mmi(_peds_root, _unit_sphere_mesh, head_mat, 64, false, false)
+	_launch_ped_body_mmi = _peds_root.get_child(_peds_root.get_child_count() - 2) as MultiMeshInstance3D
+	_launch_ped_head_mmi = _peds_root.get_child(_peds_root.get_child_count() - 1) as MultiMeshInstance3D
+	if _launch_ped_body_mmi != null:
+		_launch_ped_body_mmi.visible = false
+	if _launch_ped_head_mmi != null:
+		_launch_ped_head_mmi.visible = false
+	_launch_peds.clear()
+	for lpi in range(64):
+		_launch_ped_body_mm.set_instance_color(lpi, fest_cols[lpi % fest_cols.size()])
+		var is_cheer: bool = lpi >= 36
+		_launch_peds.append({
+			"idx": lpi,
+			"cheer": is_cheer,
+			"mall_slot": lpi,
+			"ang": float(lpi) * 0.41,
+			"rad": 4.2 + float(lpi % 5) * 2.1,
+			"t": float(lpi % 18) / 18.0,
+			"side": -1.0 if (lpi % 2 == 0) else 1.0,
+			"speed": 0.16 + float(lpi % 7) * 0.025,
+			"phase": float(lpi) * 0.67,
 		})
 	# 首帧立即将全部 32 辆车与 48 位行人就位至道路与运河步道，彻底消除零点堆叠于喷泉中央的穿帮
 	_step_vehicles(0.0)
@@ -4204,19 +4413,96 @@ func _step_vehicles(delta: float) -> void:
 	var rot_pi: Basis = Basis(Vector3.UP, PI)
 	var rot_p90: Basis = Basis(Vector3.UP, PI * 0.5)
 	var rot_n90: Basis = Basis(Vector3.UP, -PI * 0.5)
-	for v in _vehicles:
-		var t: float = float(v["t"]) + float(v["dir"]) * float(v["speed"]) * delta
+	var dt_s: float = clampf(delta, 0.0, 0.06)
+	var v_cnt: int = _vehicles.size()
+	for vi in range(v_cnt):
+		var v: Dictionary = _vehicles[vi]
+		var v_ns: bool = bool(v["ns"])
+		var v_dir: float = float(v["dir"])
+		var v_axis: float = float(v["axis"])
+		var v_off: float = float(v["off"])
+		var v_lane_coord: float = v_axis + v_off
+		var t_cur: float = float(v["t"])
+		var base_spd: float = float(v["speed"])
+		var cur_spd: float = float(v.get("cur_speed", base_spd))
+		var v_hl: float = float(v.get("half_len", 2.2))
+		var v_hw: float = float(v.get("half_w", 1.05))
 		var lim: float = float(v["limit"])
-		if t > lim:
-			t = -lim
-		elif t < -lim:
-			t = lim
-		v["t"] = t
+		var span: float = lim * 2.0
+		var desired_spd: float = base_spd
+		var hard_stop: bool = false
+		var stop_cap_dist: float = 9999.0
+		if dt_s > 0.0:
+			for oi in range(v_cnt):
+				if oi == vi:
+					continue
+				var o: Dictionary = _vehicles[oi]
+				var o_ns: bool = bool(o["ns"])
+				var o_dir: float = float(o["dir"])
+				var o_axis: float = float(o["axis"])
+				var o_off: float = float(o["off"])
+				var o_t: float = float(o["t"])
+				var o_hl: float = float(o.get("half_len", 2.2))
+				var o_hw: float = float(o.get("half_w", 1.05))
+				if o_ns == v_ns:
+					# 同车道安全跟车（含环回边界距离），彻底杜绝追尾穿模
+					if absf(o_axis - v_axis) < 0.5 and o_dir == v_dir:
+						var ahead_same: float = fposmod((o_t - t_cur) * v_dir, span)
+						var min_gap: float = v_hl + o_hl + 5.2
+						if ahead_same > 0.01 and ahead_same < min_gap + 20.0:
+							stop_cap_dist = minf(stop_cap_dist, maxf(0.0, ahead_same - min_gap))
+							if ahead_same <= min_gap + 0.5:
+								desired_spd = 0.0
+								hard_stop = true
+							else:
+								var fg: float = clampf((ahead_same - min_gap) / 20.0, 0.0, 1.0)
+								var lead_spd: float = float(o.get("cur_speed", float(o["speed"])))
+								desired_spd = minf(desired_spd, lerpf(0.0, minf(base_spd, lead_spd), fg))
+				else:
+					# 十字路口防横向碰撞让行：已进路口车辆优先清场，双方同临近按 ETA + idx 严全序仲裁，加硬停线钳位零穿模零死锁
+					var cross_t: float = o_axis + o_off
+					var o_cross_t: float = v_lane_coord
+					var v_clear_h: float = v_hl + o_hw + 3.6
+					var o_clear_h: float = o_hl + v_hw + 3.6
+					var v_signed: float = (cross_t - t_cur) * v_dir
+					var v_to_box: float = v_signed - v_clear_h
+					if v_to_box > -0.2 and v_to_box < 22.0:
+						var o_signed: float = (o_cross_t - o_t) * o_dir
+						var o_to_box: float = o_signed - o_clear_h
+						var o_inside: bool = (o_to_box <= 0.0 and o_signed >= -o_clear_h)
+						var must_yield: bool = o_inside
+						if not must_yield and o_to_box > 0.0 and o_to_box < 21.0:
+							var v_eta: float = maxf(0.0, v_to_box) / maxf(8.0, base_spd)
+							var o_eta: float = o_to_box / maxf(8.0, float(o["speed"]))
+							if o_eta + 0.08 < v_eta or (absf(o_eta - v_eta) <= 0.08 and oi < vi):
+								must_yield = true
+						if must_yield:
+							stop_cap_dist = minf(stop_cap_dist, maxf(0.0, v_to_box))
+							if v_to_box <= 1.6:
+								desired_spd = 0.0
+								hard_stop = true
+							else:
+								desired_spd = minf(desired_spd, base_spd * clampf((v_to_box - 1.6) / 18.0, 0.0, 1.0))
+			if hard_stop:
+				cur_spd = 0.0
+			elif desired_spd < cur_spd:
+				cur_spd = maxf(desired_spd, cur_spd - 160.0 * dt_s)
+			else:
+				cur_spd = minf(desired_spd, cur_spd + 48.0 * dt_s)
+			v["cur_speed"] = cur_spd
+			var step_d: float = minf(cur_spd * dt_s, stop_cap_dist)
+			var t_next: float = t_cur + v_dir * step_d
+			if t_next > lim:
+				t_next -= span
+			elif t_next < -lim:
+				t_next += span
+			v["t"] = t_next
+		var t_draw: float = float(v["t"])
 		var car_xf: Transform3D
-		if bool(v["ns"]):
-			car_xf = Transform3D(rot_0 if float(v["dir"]) > 0.0 else rot_pi, Vector3(float(v["axis"]) + float(v["off"]), 0.22, t))
+		if v_ns:
+			car_xf = Transform3D(rot_0 if v_dir > 0.0 else rot_pi, Vector3(v_lane_coord, 0.22, t_draw))
 		else:
-			car_xf = Transform3D(rot_p90 if float(v["dir"]) > 0.0 else rot_n90, Vector3(t, 0.22, float(v["axis"]) + float(v["off"])))
+			car_xf = Transform3D(rot_p90 if v_dir > 0.0 else rot_n90, Vector3(t_draw, 0.22, v_lane_coord))
 		var i: int = int(v["idx"])
 		_veh_body_mm.set_instance_transform(i, car_xf * (v["xf_body"] as Transform3D))
 		_veh_hl_mm.set_instance_transform(i, car_xf * (v["xf_hl"] as Transform3D))
@@ -4236,6 +4522,66 @@ func _step_vehicles(delta: float) -> void:
 			var ti: int = int(v["taxi_idx"])
 			if ti >= 0:
 				_veh_taxi_sign_mm.set_instance_transform(ti, car_xf * (v["xf_taxi"] as Transform3D))
+
+
+func _refresh_launch_crowd_layout() -> void:
+	var is_on: bool = bool(_launch_summary.get("active", false)) and not _launch_mall_centers.is_empty()
+	if _launch_ped_body_mmi != null:
+		_launch_ped_body_mmi.visible = is_on
+	if _launch_ped_head_mmi != null:
+		_launch_ped_head_mmi.visible = is_on
+	if is_on:
+		_step_launch_crowd_and_fx(0.0, _anim_t)
+
+
+func _step_launch_crowd_and_fx(delta: float, t: float) -> void:
+	for b_n in _launch_balloons:
+		if is_instance_valid(b_n):
+			var by0: float = float(b_n.get_meta("base_y", 14.0))
+			var ph: float = float(b_n.get_meta("phase", 0.0))
+			b_n.position.y = by0 + sin(t * 2.1 + ph) * 0.65
+			b_n.rotation.z = sin(t * 1.4 + ph) * 0.08
+	for sp_n in _launch_spotlights:
+		if is_instance_valid(sp_n):
+			var side_s: float = float(sp_n.get_meta("side", 1.0))
+			sp_n.rotation.z = side_s * (0.18 + 0.14 * sin(t * 1.65 + side_s))
+			# 保持光柱朝广场外侧高空 (+Z) 倾角，绝不后扫穿透大楼外墙或屋顶
+			sp_n.rotation.x = 0.24 + 0.08 * cos(t * 1.15)
+	if _launch_ped_body_mm == null or _launch_ped_body_mmi == null or not _launch_ped_body_mmi.visible or _launch_mall_centers.is_empty():
+		return
+	var body_basis: Basis = Basis.from_scale(Vector3(1.06, 1.72, 1.06))
+	var head_basis: Basis = Basis.from_scale(Vector3(0.98, 0.98, 0.98))
+	var m_cnt: int = _launch_mall_centers.size()
+	for lp in _launch_peds:
+		var lpi: int = int(lp["idx"])
+		var m_ctr: Vector3 = _launch_mall_centers[int(lp["mall_slot"]) % m_cnt]
+		var px: float = m_ctr.x
+		var pz: float = m_ctr.z + 25.0
+		var py: float = 0.72
+		if bool(lp["cheer"]):
+			# 28 位发布舞台与拱门前热情围观欢呼的观众（半圆簇拥 + 欢呼跳跃波）
+			var ang: float = float(lp["ang"])
+			var rad: float = float(lp["rad"])
+			var stg_off_x: float = -6.0 if m_ctr.x > 0.0 else 6.0
+			px = m_ctr.x + stg_off_x + cos(ang) * rad
+			pz = m_ctr.z + 27.2 + absf(sin(ang)) * (rad * 0.55)
+			py = 0.72 + absf(sin(t * 6.8 + float(lp["phase"]))) * 0.55
+		else:
+			# 36 位沿卖场外围步道源源不断涌向红毯拱门的购机人流
+			var prog: float = fposmod(float(lp["t"]) + float(lp["speed"]) * delta, 1.0)
+			lp["t"] = prog
+			var sd: float = float(lp["side"])
+			if prog < 0.65:
+				var f0: float = prog / 0.65
+				px = m_ctr.x + sd * lerpf(24.5, 2.2, f0)
+				pz = m_ctr.z + 28.8 + sin(f0 * PI) * 2.2 * sd
+			else:
+				var f1: float = (prog - 0.65) / 0.35
+				px = m_ctr.x + sd * lerpf(2.2, 0.6, f1)
+				pz = m_ctr.z + lerpf(28.8, 21.0, f1)
+			py = 0.72 + absf(sin(t * 6.2 + float(lp["phase"]))) * 0.34
+		_launch_ped_body_mm.set_instance_transform(lpi, Transform3D(body_basis, Vector3(px, py + 0.85, pz)))
+		_launch_ped_head_mm.set_instance_transform(lpi, Transform3D(head_basis, Vector3(px, py + 2.05, pz)))
 
 
 func _step_pedestrians(delta: float) -> void:
