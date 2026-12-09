@@ -607,10 +607,25 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 	_assert(bool(fac_res["ok"]) and EstateSim.total_factory_capacity(st_dos) >= 420, "DOS Factory: leasing industrial base grants >= 420 capacity")
 	_assert(EstateSim.hardware_cost_multiplier(st_dos) < 0.90, "DOS Factory: hardware cost multiplier discounted (< 0.90)")
 
-	# 广宣 3 档切换与月度广告费汇总
+	# 广宣 3 档切换与月度广告费汇总（成本从 AD_TIERS 读，避免硬编码漂移）
 	MarketSim.sign_agency(st_dos, data, 58, 25)
 	var ad_res: Dictionary = MarketSim.set_product_ad_tier(st_dos, "ag:58", 2)
-	_assert(bool(ad_res["ok"]) and MarketSim.total_monthly_ad_spend(st_dos) == 12000, "DOS Advertising: tier-2 ad spend = ¥12,000/month")
+	var ad2_expect: int = MarketSim.ad_tier_cost(st_dos, 2)
+	_assert(bool(ad_res["ok"]) and MarketSim.total_monthly_ad_spend(st_dos) == ad2_expect,
+		"DOS Advertising: tier-2 ad spend = ¥%d/month (from AD_TIERS)" % ad2_expect)
+
+	# 广宣档位设计契约：boost 严格递增、每 1% boost 单价不得比上一档贵太多
+	# （ad=2 曾是纯亏损按钮：boost 仅 +15.3% 而单价贵 50%，三渠道 ad1→ad2 全亏）
+	var ad_b0: float = float((MarketSim.AD_TIERS[0] as Dictionary)["boost"])
+	var ad_b1: float = float((MarketSim.AD_TIERS[1] as Dictionary)["boost"])
+	var ad_b2: float = float((MarketSim.AD_TIERS[2] as Dictionary)["boost"])
+	_assert(ad_b0 < ad_b1 and ad_b1 < ad_b2, "DOS Advertising: boost strictly increasing across 3 tiers")
+	var c1: int = int((MarketSim.AD_TIERS[1] as Dictionary)["cost"])
+	var c2: int = int((MarketSim.AD_TIERS[2] as Dictionary)["cost"])
+	var ppu1: float = float(c1) / ((ad_b1 - 1.0) * 100.0)
+	var ppu2: float = float(c2) / ((ad_b2 - 1.0) * 100.0)
+	_assert(ppu2 <= ppu1 * 1.35,
+		"DOS Advertising: tier-2 price-per-boost%% ¥%.0f must not exceed tier-1 ¥%.0f by >35%%" % [ppu2, ppu1])
 
 	# 友商茶话会外交改善关系
 	var rv0_id: int = int(st_dos.rivals[0]["id"])
