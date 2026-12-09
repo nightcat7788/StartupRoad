@@ -510,9 +510,15 @@ func _test_map_ad_campaigns(city: CityMapView) -> void:
 	st_sm.year = 2002
 	st_sm.turn_index = 216
 	st_sm.reputation = 72
+	st_sm.rep_progress = 0.0
 	st_sm.cash = 1000000
 	var sm_r1: Dictionary = RivalrySim.host_industry_summit(st_sm)
-	_assert(bool(sm_r1["ok"]) and int(st_sm.mission_used_turns.get("summits_hosted", 0)) == 1 and st_sm.reputation == 80, "Industry Summit: hosts cleanly with permanent buffs & dues")
+	# 声望走统一入口：名义 +8 按当前声望折算（rep 72 落在 0.041 段 → 0.328），
+	# 不足 1 点进 rep_progress 小数池结转，故整数声望此处不变。
+	var sm_scaled: float = 8.0 * GameState.rep_gain_rate(72)
+	_assert(bool(sm_r1["ok"]) and int(st_sm.mission_used_turns.get("summits_hosted", 0)) == 1
+		and st_sm.reputation == 72 and is_equal_approx(st_sm.rep_progress, sm_scaled),
+		"Industry Summit: hosts cleanly; nominal +8 rep scaled to pool (rep=%d pool=%.3f)" % [st_sm.reputation, st_sm.rep_progress])
 	var sm_r2: Dictionary = RivalrySim.host_industry_summit(st_sm)
 	_assert(not bool(sm_r2["ok"]), "Industry Summit: 12-month cooldown blocks immediate repeat")
 	_assert(_data.era_events.size() >= 46 and _data.catalog_products.size() >= 157 and _data.talents.size() >= 81, "Expanded Content: 46+ era events, 157+ products, 81+ talents loaded")

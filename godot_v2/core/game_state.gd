@@ -18,6 +18,14 @@ var cash: int = 100000
 var debt: int = 0
 var debt_monthly_rate: float = 0.0
 var reputation: int = 14
+# 声望唯一写入口是 add_reputation()（扣减同样走它），禁止各模块自行 mini(100, rep+N)。
+# 实测旧写法月均供给 3.6 点、全程约 1900 点，而声望空间只有 100 → 25 个月即封顶，
+# 此后 93% 的月份声望失去决策意义；且 18 个声望门槛全部在 1984—1986 年内解开。
+# 现改为分段递减折算：低声望段 100% 速率（早期解锁节奏不变），越高越慢，
+# 不足 1 点的折算结果进 rep_progress 小数池跨月结转（不被整数截断丢弃）。
+# 高位段配合 turn_engine 既有的「>84 每 3 月自然衰减」形成拉锯，
+# 使声望在 43 年全程持续爬升、永不封顶，高位需要持续公关投入才能守住。
+var rep_progress: float = 0.0
 var rd_bonus: float = 0.0
 var sales_bonus: float = 0.0
 var temp_sales_boost: float = 0.0
@@ -211,6 +219,55 @@ func asset_breakdown(data: DataLoader) -> Dictionary:
 	}
 
 
+func add_reputation(delta: int) -> int:
+	# 声望唯一写入口（增益与扣减都走这里），返回实际生效的点数供调用方生成准确文案。
+	# 实测名义供给约 3.68 点/月、全程约 1900 点，而声望空间只有 100：
+	# 旧写法 25 个月即封顶，此后 93% 的月份声望失去决策意义，18 个门槛全部在 1984—1986 年内解开。
+	# 现按当前声望分段折算（rep_gain_rate），不足 1 点的部分进 rep_progress 小数池跨月结转。
+	if delta == 0:
+		return 0
+	var before: int = reputation
+	var target: float = _scaled_rep_delta(float(delta), before)
+	if target == 0.0:
+		return 0
+	rep_progress += target
+	var whole: int = int(floor(rep_progress))
+	if whole == 0:
+		return 0
+	rep_progress -= float(whole)
+	reputation = clampi(before + whole, 0, 100)
+	return reputation - before
+
+
+static func rep_gain_rate(rep: int) -> float:
+	# 增益折算率（仅对增益生效，扣减按原值扣，见 _scaled_rep_delta）。
+	# 30 以下 100%：1984—1986 的入门门槛与早期手感完全不变。
+	# 30—85 逐段收紧，实测使声望在 43 年内持续爬升、直到 2024 年前后才接近满值。
+	# 系数经两轮校准：过松（0.060/0.050/0.042）会让封顶提前到 2016 年，
+	# 过紧（0.048/0.036/0.028）会在 1999—2015 出现每年仅 +1 的平台期，当前取值介于两者之间。
+	# 85 以上与 turn_engine 既有的「>84 每 3 月自然衰减」形成拉锯：
+	# 高位声望需要持续公关投入（新品/获奖/里程碑）才能守住，不再是拿到即永久的满值。
+	if rep < 30:
+		return 1.0
+	if rep < 40:
+		return 0.10
+	if rep < 50:
+		return 0.068
+	if rep < 60:
+		return 0.052
+	if rep < 70:
+		return 0.041
+	if rep < 80:
+		return 0.033
+	if rep < 85:
+		return 0.034
+	return 0.09
+
+
+static func _scaled_rep_delta(delta: float, rep: int) -> float:
+	return delta * rep_gain_rate(rep) if delta > 0.0 else delta
+
+
 func add_chronicle(tag: String, text: String) -> void:
 	var clean_t: String = text.strip_edges()
 	if clean_t.is_empty():
@@ -275,6 +332,7 @@ func to_dict() -> Dictionary:
 		"debt": debt,
 		"debt_monthly_rate": debt_monthly_rate,
 		"reputation": reputation,
+		"rep_progress": rep_progress,
 		"rd_bonus": rd_bonus,
 		"sales_bonus": sales_bonus,
 		"temp_sales_boost": temp_sales_boost,
@@ -389,6 +447,8 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.debt = int(d.get("debt", 0))
 	st.debt_monthly_rate = float(d.get("debt_monthly_rate", 0.0))
 	st.reputation = int(d.get("reputation", 14))
+	# 旧存档无 rep_progress：按 0 处理（不足 1 点的折算余额丢失，不影响既有声望值）
+	st.rep_progress = clampf(float(d.get("rep_progress", 0.0)), 0.0, 0.999)
 	st.rd_bonus = float(d.get("rd_bonus", 0.0))
 	st.sales_bonus = float(d.get("sales_bonus", 0.0))
 	st.temp_sales_boost = float(d.get("temp_sales_boost", 0.0))

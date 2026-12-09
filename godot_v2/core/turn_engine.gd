@@ -91,7 +91,7 @@ static func repay_debt(state: GameState, amount: int) -> Dictionary:
 		# 防借贷-秒还无限刷声望：每年最多触发 1 次清债声望奖，且本轮负债峰值须 >= ¥10,000（避免分期尾款不足1万漏奖）
 		if state.last_debt_rep_year != state.year and peak_debt >= 10000:
 			state.last_debt_rep_year = state.year
-			state.reputation = mini(100, state.reputation + 5)
+			state.add_reputation(5)
 			rep_note = "（信用清零，行业声望 +5！）"
 	return {"ok": true, "msg": "成功偿还债务 ¥%d，剩余负债 ¥%d。%s" % [pay, state.debt, rep_note]}
 
@@ -372,7 +372,8 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 				has_pr_ev = true
 				break
 		if not has_pr_ev:
-			state.reputation = maxi(80, state.reputation - 1)
+			# 走统一入口以保证口径唯一；下限 80 是「高位需持续维护但不会跌穿」的刻意设计
+			state.add_reputation(-mini(1, state.reputation - 80))
 
 	var net_delta: int = state.cash - cash_before
 	# 统一整月分类账：期初现金 = 上次月结后现金，同月涵盖推进前手动交易与推进中自动结算（原 net_delta 保持不变以兼容股价与既有玩法）

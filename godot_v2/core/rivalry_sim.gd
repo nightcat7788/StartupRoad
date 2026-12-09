@@ -65,7 +65,7 @@ static func befriend_rival(state: GameState, rival_id: int) -> Dictionary:
 		rv["last_befriend_turn"] = state.turn_index
 		var next_rel: int = clampi(int(rv.get("relation", 0)) + 32, -100, 100)
 		rv["relation"] = next_rel
-		state.reputation = mini(100, state.reputation + 2)
+		state.add_reputation(2)
 		var rsign: String = "+" if next_rel > 0 else ""
 		return {"ok": true, "msg": "与【%s】掌门把酒言欢！双方关系提升至 %s%d（%s），大幅降低商战摩擦，声望 +2！" % [String(rv["name"]), rsign, next_rel, relation_label(next_rel)]}
 	return {"ok": false, "msg": "未找到该友商。"}
@@ -120,7 +120,7 @@ static func run_spy_operation(state: GameState, data: DataLoader, op_type: Strin
 		proj["progress"] = minf(98.0, float(proj.get("progress", 0.0)) + 28.0)
 		var caught_prob: float = 0.14 if state.legal_shield_active else 0.28
 		if rng.randf() < caught_prob:
-			state.reputation = maxi(0, state.reputation - 8)
+			state.add_reputation(-8)
 			var fine_v: int = int(round(65000.0 * EstateSim.era_ops_mult(state.year) / 1000.0)) * 1000
 			_spawn_lawsuit(state, "defense", "友商联合法务部", "商业技术秘密纠纷", fine_v)
 			return {"ok": true, "msg": "【%s】研发进度飙升 +28%%，但行动暴露！声望 -8 并收到友商法院传票，请尽快在法务区应诉。" % String(proj["name"])}
@@ -192,7 +192,7 @@ static func resolve_lawsuit(state: GameState, lawsuit_id: int, strategy: String,
 				state.cash += got
 				state.record_ledger("non_operating", got)
 				state.lawsuits_won += 1
-				state.reputation = mini(100, state.reputation + 2)
+				state.add_reputation(2)
 				return {"ok": true, "msg": "与 %s 庭外和解，快速收回版权授权费 ¥%d！" % [opp, got]}
 			else:
 				var pay: int = int(round(float(claim) * 0.55))
@@ -215,17 +215,17 @@ static func resolve_lawsuit(state: GameState, lawsuit_id: int, strategy: String,
 				state.cash += claim
 				state.record_ledger("non_operating", claim)
 				state.lawsuits_won += 1
-				state.reputation = mini(100, state.reputation + 6)
+				state.add_reputation(6)
 				return {"ok": true, "msg": "海淀法院一审胜诉！%s 须赔偿我方侵权损失 ¥%d，行业声望 +6！" % [opp, claim]}
 			return {"ok": true, "msg": "因取证不足未能全额获赔，但震慑了 %s（律师费 ¥%d）。" % [opp, lawyer_fee]}
 		else:
 			if won:
 				state.lawsuits_won += 1
-				state.reputation = mini(100, state.reputation + 4)
+				state.add_reputation(4)
 				return {"ok": true, "msg": "金牌律师抗辩大获全胜！驳回 %s 全部诉讼请求，免赔结案！" % opp}
 			state.cash -= claim
 			state.record_ledger("non_operating", -claim)
-			state.reputation = maxi(0, state.reputation - 4)
+			state.add_reputation(-4)
 			return {"ok": true, "msg": "败诉赔付 %s ¥%d（已从现金扣除），建议开启企业法务防火墙。" % [opp, claim]}
 	return {"ok": false, "msg": "案件已结案。"}
 
@@ -535,7 +535,7 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 			state.poach_discount_ids[str(tid)] = true
 			unlocked_names.append(String(lt.get("name", "")))
 
-	state.reputation = mini(100, state.reputation + 6)
+	state.add_reputation(6)
 	EstateSim.refresh_office_tier(state)
 
 	# 4. 刊发《中关村商报》并购号外头版
@@ -646,7 +646,7 @@ static func host_industry_summit(state: GameState) -> Dictionary:
 	var sl_gain: float = 0.025 if state.sales_bonus < 0.85 else 0.01
 	state.rd_bonus += rd_gain
 	state.sales_bonus += sl_gain
-	state.reputation = mini(100, state.reputation + 8)
+	state.add_reputation(8)
 	state.temp_sales_boost = maxf(state.temp_sales_boost, 0.20)
 	state.temp_sales_months = maxi(state.temp_sales_months, 3)
 	for m in state.staff:

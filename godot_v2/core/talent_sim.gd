@@ -663,7 +663,7 @@ static func submit_poach_offer(state: GameState, data: DataLoader, talent_id: in
 
 	if bool(member["legendary"]):
 		state.add_chronicle("名将加盟", "历经多轮密约攻心，延揽中关村传奇【%s】（原 %s）出任%s核心骨干！" % [String(member["name"]), emp_nm, String(ROOM_LABELS.get(assigned_room, assigned_room))])
-		state.reputation = mini(100, state.reputation + 3)
+		state.add_reputation(3)
 	var rd_hint: String = ""
 	if assigned_room == "lab" and ProgressionSim.unlock_feature(state, "research"):
 		rd_hint = " 顶部【研发中心】同步解锁！"
@@ -868,7 +868,7 @@ static func hire_talent(state: GameState, data: DataLoader, talent_id: int, room
 	if not is_free and emp_cid > 0 and not is_acquired_emp:
 		RivalrySim.adjust_rival_relation(state, emp_cid, -25)
 	if bool(member["legendary"]):
-		state.reputation = mini(100, state.reputation + 3)
+		state.add_reputation(3)
 	EstateSim.refresh_office_tier(state)
 	if is_free:
 		return {"ok": true, "msg": "成功招募 %s 加入%s（支付签约费 ¥%d）。%s" % [String(member["name"]), ROOM_LABELS.get(assigned_room, assigned_room), fee, rd_hint], "member": member}
@@ -953,7 +953,7 @@ static func fire_talent(state: GameState, talent_id: int) -> Dictionary:
 			state.poach_talks.erase(str(talent_id))
 			_clear_talent_assignments(state, talent_id, "")
 			if is_leg:
-				state.reputation = maxi(0, state.reputation - 3)
+				state.add_reputation(-3)
 			return {"ok": true, "msg": "已解聘 %s。" % nm}
 	return {"ok": false, "msg": "未找到该员工。"}
 
@@ -1272,7 +1272,7 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 			m["monthly_salary"] = maxi(cur_ms + 20, int(round(float(cur_ms) * eff_raise / step_sal)) * int(step_sal))
 			if int(m["age"]) >= 62:
 				retirees.append(int(m.get("id", -1)))
-				state.reputation = mini(100, state.reputation + 4)
+				state.add_reputation(4)
 				if bool(m.get("legendary", false)):
 					state.add_chronicle("功勋荣退", "传奇元老【%s】年满 %d 岁功成身退，为%s薪火相传留下宝贵底蕴！" % [String(m.get("name", "")), int(m["age"]), state.company_name])
 				events.append({

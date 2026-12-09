@@ -199,7 +199,7 @@ static func upgrade_agency_exclusive(state: GameState, pid: int) -> Dictionary:
 		state.cash -= cost
 		state.record_ledger("operating_expense", cost)
 		ag["exclusive"] = true
-		state.reputation = mini(100, state.reputation + 1)
+		state.add_reputation(1)
 		return {
 			"ok": true,
 			"msg": "拿下【%s】区域独家总代权（押金 ¥%d）：进货返点再减 -5%%、销量 +16%%、免疫友商低价压制、大单派发翻倍！" % [String(ag.get("name", "")), cost],
@@ -352,7 +352,7 @@ static func recruit_distributor(state: GameState, data: DataLoader, dist_id: Str
 			"joined_turn": state.turn_index,
 		}
 		state.distributors.append(rec)
-		state.reputation = mini(100, state.reputation + 1)
+		state.add_reputation(1)
 		if state.distributors.size() == 1:
 			state.add_chronicle("自研建渠", "签约首家下游代理商【%s】，正式开启全国分销网络！" % String(rec["name"]))
 		return {
@@ -515,7 +515,7 @@ static func run_product_launch_event(state: GameState, data: DataLoader, prod_id
 		p["awareness"] = snappedf(new_aw, 0.5)
 		p["launch_hype_months"] = maxi(int(p.get("launch_hype_months", 0)), 3)
 		p["launch_hype_boost"] = maxf(float(p.get("launch_hype_boost", 0.0)), 0.16)
-		state.reputation = mini(100, state.reputation + 2)
+		state.add_reputation(2)
 		if last_t < 0:
 			state.add_chronicle("新品发布", "举办【%s】中关村新品发布会，打响渠道热度！" % String(p.get("name", "")))
 		var eff_rng: RandomNumberGenerator = rng
@@ -574,7 +574,7 @@ static func run_expo_campaign(state: GameState, data: DataLoader, rng: RandomNum
 	state.last_expo_turn = state.turn_index
 	state.temp_sales_boost = maxf(state.temp_sales_boost, 0.14)
 	state.temp_sales_months = maxi(state.temp_sales_months, 2)
-	state.reputation = mini(100, state.reputation + 1)
+	state.add_reputation(1)
 	var pool: Array = []
 	for op in state.own_products:
 		op["awareness"] = snappedf(minf(100.0, float(op.get("awareness", 45.0)) + 12.0), 0.5)
@@ -838,8 +838,7 @@ static func settle_company_ad_monthly(state: GameState, events: Array) -> void:
 	var rep_gain: int = int(info.get("rep_gain", 0))
 	var rep_cap: int = int(info.get("rep_cap", 90))
 	if rep_gain > 0 and (state.turn_index % rep_every) == 0 and state.reputation < rep_cap:
-		var actual_rep: int = mini(rep_cap - state.reputation, rep_gain)
-		state.reputation += actual_rep
+		var actual_rep: int = state.add_reputation(mini(rep_cap - state.reputation, rep_gain))
 		if actual_rep > 0:
 			events.append({
 				"type": "company_ad",
@@ -1486,7 +1485,7 @@ static func sign_rival_product_agency(state: GameState, data: DataLoader, rival_
 		"awareness": 54.0,
 	}
 	state.agencies.append(ag_rec)
-	state.reputation = mini(100, state.reputation + 1)
+	state.add_reputation(1)
 	return {
 		"ok": true,
 		"msg": "成功签约代理【%s · %s】并首进 %d 台（支出 ¥%d，与对方关系 +4）！" % [String(terms["rival_name"]), String(ag_rec["name"]), qty, total_cost],
@@ -1580,7 +1579,7 @@ static func acquire_rival_product(state: GameState, data: DataLoader, rival_prod
 	state.next_product_id += 1
 	state.own_products.append(owned_prod)
 	state.total_own_products_launched += 1
-	state.reputation = mini(100, state.reputation + 2)
+	state.add_reputation(2)
 	state.add_chronicle("产品收购", "斥资 %s 收购【%s】旗下产品【%s】（%d分），纳入自主产品线！" % [ThemeFactory.fmt_compact_money(buyout_price), rv_nm, String(owned_prod["name"]), qual])
 	return {
 		"ok": true,
@@ -1635,7 +1634,7 @@ static func sign_agency(state: GameState, data: DataLoader, pid: int, initial_qt
 		"awareness": 49.0,
 	}
 	state.agencies.append(ag_rec)
-	state.reputation = mini(100, state.reputation + 1)
+	state.add_reputation(1)
 	return {"ok": true, "msg": "签约代理【%s】并进货 %d 台（总计支出 ¥%d）。" % [String(ag_rec["name"]), qty, total_cost], "agency": ag_rec}
 
 
@@ -1791,7 +1790,7 @@ static func fulfill_order(state: GameState, order_id: int) -> Dictionary:
 		state.record_ledger("sales_cogs", od_cogs)
 		var rep_gain_od: int = (2 if state.reputation < 70 else 1) if String(od.get("kind", "")) == "tender" else (1 if state.reputation < 45 else 0)
 		if rep_gain_od > 0:
-			state.reputation = mini(100, state.reputation + rep_gain_od)
+			state.add_reputation(rep_gain_od)
 		state.pending_orders.remove_at(i)
 		return {"ok": true, "msg": "成功交付 %s【%s】×%d，立即回款 ¥%d！" % [String(od["client_name"]), String(od["product_name"]), qty, rev], "revenue": rev}
 	return {"ok": false, "msg": "订单已失效。"}
@@ -1859,7 +1858,7 @@ static func bid_tender_order(state: GameState, data: DataLoader, order_id: int, 
 			od["unit_price"] = bid_up
 			var res: Dictionary = fulfill_order(state, order_id)
 			if bool(res.get("ok", false)):
-				state.reputation = mini(100, state.reputation + 1)
+				state.add_reputation(1)
 				res["won"] = true
 				res["win_pct"] = win_pct
 				res["msg"] = "议价冲标成功（胜率 %d%%）！以 +12%% 溢价交付【%s】×%d，回款 ¥%d（多赚 %s · 声望+1）！" % [
@@ -2243,7 +2242,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			var roi_o: Dictionary = own_product_roi(op)
 			if bool(roi_o["broken_even"]) and not bool(op.get("roi_break_even_notified", false)) and int(op.get("dev_cost", 0)) > 0:
 				op["roi_break_even_notified"] = true
-				state.reputation = mini(100, state.reputation + 1)
+				state.add_reputation(1)
 				events.append({
 					"type": "own_roi_break_even",
 					"room": "sales",
@@ -2252,7 +2251,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 				})
 			if bool(roi_o["blockbuster"]) and not bool(op.get("blockbuster_notified", false)) and int(op.get("dev_cost", 0)) > 0:
 				op["blockbuster_notified"] = true
-				state.reputation = mini(100, state.reputation + 2)
+				state.add_reputation(2)
 				state.add_chronicle("现象爆款", "自研产品【%s】累计净回报突破立项投入 3 倍，跻身中关村现象级爆款！" % String(op.get("name", "")))
 				events.append({
 					"type": "own_blockbuster",

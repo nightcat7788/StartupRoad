@@ -274,7 +274,7 @@ static func accept_oem_contract(state: GameState, contract_id: int) -> Dictionar
 		state.total_oem_profit += profit
 		state.record_ledger("other_operating_rev", profit)
 		if rep_g > 0:
-			state.reputation = mini(100, state.reputation + rep_g)
+			state.add_reputation(rep_g)
 		state.oem_contracts.remove_at(i)
 		var rep_txt: String = "，声望 +%d" % rep_g if rep_g > 0 else ""
 		return {

@@ -187,7 +187,7 @@ static func unlock_tech_platform(state: GameState, platform_id: String) -> Dicti
 	state.cash -= cost
 	state.record_ledger("operating_expense", cost)
 	state.rd_tech_platforms.append(platform_id)
-	state.reputation = mini(100, state.reputation + 3)
+	state.add_reputation(3)
 	state.add_chronicle("核心技术栈", "攻克公司级底层平台【%s】（%s）！" % [String(def["name"]), String(def["effect_short"])])
 	return {
 		"ok": true,
@@ -1093,7 +1093,7 @@ static func _launch_finished_project(
 	state.category_max_version[cat_k_fin] = maxi(int(state.category_max_version.get(cat_k_fin, 0)), int(launched["version"]))
 	state.own_products.append(launched)
 	state.total_own_products_launched += 1
-	state.reputation = mini(100, state.reputation + (3 if early_ship else 5))
+	state.add_reputation(3 if early_ship else 5)
 	if state.total_own_products_launched == 1 or int(launched["version"]) >= 2 or int(launched["weighted_score"]) >= 78:
 		state.add_chronicle("自研发布", "正式发布自研产品【%s】（%d分 · %s%s）" % [
 			String(launched["name"]),
@@ -1556,7 +1556,7 @@ static func license_out_product_patent(state: GameState, data: DataLoader, prod_
 		state.cash += upfront
 		state.total_revenue += upfront
 		state.record_ledger("other_operating_rev", upfront)
-		state.reputation = mini(100, state.reputation + 3)
+		state.add_reputation(3)
 		RivalrySim.adjust_rival_relation(state, rvid, 15)
 		best_rv["reputation"] = mini(99, int(best_rv.get("reputation", 25)) + 2)
 		state.active_patent_royalties.append({
@@ -1638,7 +1638,7 @@ static func upgrade_product_packaging(state: GameState, prod_id: int) -> Diction
 		p["focus_extra_life"] = int(p.get("focus_extra_life", 0)) + 8
 		p["launch_hype_months"] = maxi(int(p.get("launch_hype_months", 0)), 3)
 		p["launch_hype_boost"] = maxf(float(p.get("launch_hype_boost", 0.0)), 0.14)
-		state.reputation = mini(100, state.reputation + 2)
+		state.add_reputation(2)
 		return {"ok": true, "msg": "【%s】精装典藏改版上市（投入 ¥%d）：评分 +3（现 %d 分）、寿命 +8 月、焕新热销 3 月（+14%%）！" % [String(p["name"]), cost, int(p["weighted_score"])]}
 	return {"ok": false, "msg": "未找到该自研产品。"}
 
@@ -1677,7 +1677,7 @@ static func release_maintenance_patch(state: GameState, prod_id: int) -> Diction
 		p["focus_extra_life"] = int(p.get("focus_extra_life", 0)) + 8
 		p["launch_hype_months"] = maxi(int(p.get("launch_hype_months", 0)), 2)
 		p["launch_hype_boost"] = maxf(float(p.get("launch_hype_boost", 0.0)), 0.10)
-		state.reputation = mini(100, state.reputation + (2 if prev_bugs >= 18 else 1))
+		state.add_reputation(2 if prev_bugs >= 18 else 1)
 		var bug_fix_txt: String = "彻底根治 %d%% 隐患、" % prev_bugs if prev_bugs > 0 else ""
 		return {"ok": true, "msg": "【%s】成功推送%s（支出 ¥%d）：%s评分 +%d（现 %d 分）、寿命 +8 月、口碑回暖 2 月（+10%%）！" % [String(p["name"]), lbl, cost, bug_fix_txt, score_gain, int(p["weighted_score"])]}
 	return {"ok": false, "msg": "未找到该自研产品。"}
@@ -1723,7 +1723,7 @@ static func upgrade_product_protection(state: GameState, prod_id: int) -> Dictio
 		state.cash -= cost
 		state.record_ledger("operating_expense", cost)
 		p["protection_level"] = nxt_lv
-		state.reputation = mini(100, state.reputation + (2 if nxt_lv == 2 else 1))
+		state.add_reputation(2 if nxt_lv == 2 else 1)
 		return {
 			"ok": true,
 			"msg": "【%s】已升级为「%s」Lv.%d（支出 ¥%d）：%s！" % [

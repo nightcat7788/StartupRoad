@@ -232,7 +232,7 @@ static func execute_ipo(state: GameState, data: DataLoader) -> Dictionary:
 	state.ipo_completed = true
 	state.ipo_valuation = nw * 3
 	state.ipo_year = state.year
-	state.reputation = mini(100, state.reputation + 15)
+	state.add_reputation(15)
 	# 在科创股市正式挂牌本公司股票（第 21 只）
 	var ipo_price: float = snappedf(clampf(float(nw) / maxf(60000.0, 45000.0 * EstateSim.era_ops_mult(state.year)), 28.0, 260.0), 0.01)
 	var founder_shares: int = 10000

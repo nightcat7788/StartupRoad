@@ -477,7 +477,7 @@ static func upgrade_office_facility(state: GameState, dept: String) -> Dictionar
 	state.cash -= cost
 	state.record_ledger("investing_out", cost)
 	state.office_facilities[dept] = next_lvl
-	state.reputation = mini(100, state.reputation + 1)
+	state.add_reputation(1)
 	var lvl_def: Dictionary = (FACILITY_DEFS[dept]["levels"] as Array)[next_lvl - 1]
 	var fac_name: String = String(lvl_def.get("name", "部门设施"))
 	var fac_desc: String = String(lvl_def.get("desc", ""))
@@ -698,7 +698,7 @@ static func lease_landmark(state: GameState, data: DataLoader, landmark_id: int,
 		ProgressionSim.unlock_feature(state, "research")
 	if not state.leased_rep_awarded.has(lid_k_l):
 		state.leased_rep_awarded[lid_k_l] = true
-		state.reputation = mini(100, state.reputation + 2)
+		state.add_reputation(2)
 	refresh_office_tier(state)
 	var co_tip: String = (" · 与【%s】同楼合租" % co_rival_nm) if not co_rival_nm.is_empty() else ""
 	return {"ok": true, "msg": "成功租入 %s（%s%s），支付可退押金 ¥%d（月租 ¥%d 将于月末结算，可继续扩建楼层）。" % [site["name"], ROLE_LABELS.get(role, role), co_tip, deposit, monthly_rent], "site": site}
@@ -732,7 +732,7 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 		var ev_rv: Dictionary = state.rival_sites[lid_key]
 		state.rival_sites.erase(lid_key)
 		RivalrySim.adjust_rival_relation(state, int(ev_rv.get("rival_id", -1)), -25)
-		state.reputation = mini(100, state.reputation + 3)
+		state.add_reputation(3)
 		evicted_msg = "，同步清空原入驻友商【%s】（双方关系 -25）并额外获得声望 +3" % String(ev_rv.get("rival_name", "友商"))
 	if not existing.is_empty():
 		var was_lv: int = int(existing.get("level", 1))
@@ -753,7 +753,7 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 				existing["rd_speed_bonus"] = float(existing.get("rd_speed_bonus", 0.16)) + 0.12
 			elif ex_r == "factory":
 				existing["factory_capacity"] = int(round(float(int(existing.get("factory_capacity", 420))) * 1.25))
-		state.reputation = mini(100, state.reputation + 8)
+		state.add_reputation(8)
 		refresh_office_tier(state)
 		state.add_chronicle("置业地标", "全款买断【%s】整栋产权（成交价 %s），从此免缴月租！" % [String(existing["name"]), ThemeFactory.fmt_compact_money(buy_price)])
 		var dep_note: String = "（同步退还租赁押金 ¥%d）" % refund_dep if refund_dep > 0 else ""
@@ -779,7 +779,7 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 		ProgressionSim.unlock_feature(state, "factory")
 	elif eff_role == "lab":
 		ProgressionSim.unlock_feature(state, "research")
-	state.reputation = mini(100, state.reputation + 8)
+	state.add_reputation(8)
 	refresh_office_tier(state)
 	state.add_chronicle("置业地标", "全款购入【%s】整栋产权（成交价 %s）作为企业自有资产！" % [String(site["name"]), ThemeFactory.fmt_compact_money(buy_price)])
 	return {"ok": true, "msg": "成功购置 %s%s，声望 +8%s！" % [String(site["name"]), cyc_save_note, evicted_msg], "site": site}
@@ -819,7 +819,7 @@ static func buy_vacant_land(state: GameState, data: DataLoader, landmark_id: int
 		"is_vacant_plot": true,
 	}
 	state.owned_sites.append(site)
-	state.reputation = mini(100, state.reputation + 4)
+	state.add_reputation(4)
 	refresh_office_tier(state)
 	return {"ok": true, "msg": "成功拍下【%s】土地产权（%s%s，免月租且逐年升值），声望 +4！随时可开工建楼。" % [site["name"], ThemeFactory.fmt_compact_money(land_price), land_cyc_note], "site": site}
 
@@ -888,7 +888,7 @@ static func develop_vacant_land(state: GameState, data: DataLoader, landmark_id:
 	elif eff_role == "lab":
 		ProgressionSim.unlock_feature(state, "research")
 	var rep_gain: int = 6 if land_price == 0 else 10
-	state.reputation = mini(100, state.reputation + rep_gain)
+	state.add_reputation(rep_gain)
 	refresh_office_tier(state)
 	return {"ok": true, "msg": "盛大竣工！已在【%s】建成自有【%s】（花费 %s，永久免租，声望 +%d）！" % [String(lm.get("name", "")), built_name, ThemeFactory.fmt_compact_money(total_cost), rep_gain], "site": existing}
 
@@ -925,7 +925,7 @@ static func upgrade_site(state: GameState, landmark_id: int) -> Dictionary:
 		site["factory_capacity"] = int(site.get("factory_capacity", 360)) + 260
 	if String(site.get("mode", "rent")) == "rent":
 		site["monthly_rent"] = int(round(float(site.get("monthly_rent", 2000)) * 1.25))
-	state.reputation = mini(100, state.reputation + 2)
+	state.add_reputation(2)
 	refresh_office_tier(state)
 	var slot_tip: String = "、代理柜位 +2" if role == "store" else ("、代理柜位 +1" if role == "hq" else "")
 	return {"ok": true, "msg": "%s 已扩建至 Lv.%d，产能、工位%s全面提升！" % [String(site["name"]), int(site["level"]), slot_tip]}

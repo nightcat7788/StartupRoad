@@ -243,6 +243,7 @@ func _test_exploit_and_boundary_guards(data: DataLoader) -> void:
 	_assert(fail_got, "Poach Counter-Offer: rushing standard offer at low willingness & high alertness triggers counter-offer failure")
 	# 充分攻心（动心 100 + 猎头渗透 + 合伙人期权包）发起正式签约 -> 稳定成功并扣原东家关系 -25
 	var rep0: int = st_rep.reputation
+	var pool0: float = st_rep.rep_progress
 	st_rep.poach_discount_ids[str(leg0_id)] = true
 	st_rep.poach_talks[str(leg0_id)] = {"willingness": 100, "alertness": 10, "talks_done": 4, "last_talk_turn": st_rep.turn_index, "cooldown_until_turn": -1, "counter_offers": 0}
 	var offer_rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -250,7 +251,12 @@ func _test_exploit_and_boundary_guards(data: DataLoader) -> void:
 	var poach_ok: Dictionary = TalentSim.submit_poach_offer(st_rep, data, leg0_id, "lab", "partner", offer_rng)
 	_assert(bool(poach_ok["ok"]) and bool(poach_ok.get("poach_success", false)), "Poach Success: full courtship + partner package signs rival company legend")
 	var rep1: int = st_rep.reputation
-	_assert(rep1 == mini(100, rep0 + 3), "Hiring legendary grants +3 rep initially")
+	# 声望走统一入口 add_reputation：名义 +3 按当前声望分段折算（rep 60 落在 0.052 段），
+	# 不足 1 点的部分进 rep_progress 小数池结转，故整数声望可能 +0 而池子增长。
+	var scaled_total: float = pool0 + 3.0 * GameState.rep_gain_rate(rep0)
+	var exp_whole: int = int(floor(scaled_total))
+	_assert(rep1 == mini(100, rep0 + exp_whole) and is_equal_approx(st_rep.rep_progress, scaled_total - float(exp_whole)),
+		"Hiring legendary grants +3 nominal rep scaled by rep_gain_rate (rep %d->%d, pool %.3f)" % [rep0, rep1, st_rep.rep_progress])
 	var emp_rel_after: int = 0
 	for rv_chk in st_rep.rivals:
 		if int(rv_chk.get("id", -1)) == leg0_cid:
