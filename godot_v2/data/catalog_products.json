@@ -1798,7 +1798,7 @@
       ],
       "quality": 84,
       "release_month": 354,
-      "retire_month": 468
+      "retire_month": 438
     },
     {
       "pid": 90,
@@ -1838,7 +1838,7 @@
       ],
       "quality": 86,
       "release_month": 378,
-      "retire_month": 480
+      "retire_month": 462
     },
     {
       "pid": 92,
@@ -1858,7 +1858,7 @@
       ],
       "quality": 88,
       "release_month": 396,
-      "retire_month": 516
+      "retire_month": 480
     },
     {
       "pid": 93,
@@ -1878,7 +1878,7 @@
       ],
       "quality": 90,
       "release_month": 408,
-      "retire_month": 516
+      "retire_month": 492
     },
     {
       "pid": 94,
@@ -2238,7 +2238,7 @@
       ],
       "quality": 83,
       "release_month": 324,
-      "retire_month": 432
+      "retire_month": 408
     },
     {
       "pid": 112,
@@ -2258,7 +2258,7 @@
       ],
       "quality": 85,
       "release_month": 360,
-      "retire_month": 468
+      "retire_month": 444
     },
     {
       "pid": 113,
@@ -2518,7 +2518,7 @@
       ],
       "quality": 83,
       "release_month": 240,
-      "retire_month": 360
+      "retire_month": 336
     },
     {
       "pid": 126,
@@ -2538,7 +2538,7 @@
       ],
       "quality": 90,
       "release_month": 384,
-      "retire_month": 516
+      "retire_month": 468
     },
     {
       "pid": 127,
@@ -2658,7 +2658,7 @@
       ],
       "quality": 84,
       "release_month": 264,
-      "retire_month": 396
+      "retire_month": 348
     },
     {
       "pid": 133,
@@ -2678,7 +2678,7 @@
       ],
       "quality": 84,
       "release_month": 276,
-      "retire_month": 408
+      "retire_month": 360
     },
     {
       "pid": 134,
@@ -2698,7 +2698,7 @@
       ],
       "quality": 86,
       "release_month": 300,
-      "retire_month": 444
+      "retire_month": 384
     },
     {
       "pid": 135,
@@ -2738,7 +2738,7 @@
       ],
       "quality": 87,
       "release_month": 336,
-      "retire_month": 456
+      "retire_month": 420
     },
     {
       "pid": 137,
@@ -2778,7 +2778,7 @@
       ],
       "quality": 90,
       "release_month": 360,
-      "retire_month": 516
+      "retire_month": 444
     },
     {
       "pid": 139,
@@ -2798,7 +2798,7 @@
       ],
       "quality": 91,
       "release_month": 384,
-      "retire_month": 516
+      "retire_month": 468
     },
     {
       "pid": 140,
@@ -2818,7 +2818,7 @@
       ],
       "quality": 92,
       "release_month": 408,
-      "retire_month": 516
+      "retire_month": 492
     },
     {
       "pid": 141,
@@ -3178,7 +3178,7 @@
       ],
       "quality": 92,
       "release_month": 396,
-      "retire_month": 516
+      "retire_month": 480
     },
     {
       "pid": 159,
@@ -3258,7 +3258,7 @@
       ],
       "quality": 84,
       "release_month": 312,
-      "retire_month": 420
+      "retire_month": 396
     },
     {
       "pid": 163,
@@ -3278,7 +3278,7 @@
       ],
       "quality": 93,
       "release_month": 408,
-      "retire_month": 516
+      "retire_month": 492
     },
     {
       "pid": 164,
@@ -3398,7 +3398,7 @@
       ],
       "quality": 92,
       "release_month": 408,
-      "retire_month": 516
+      "retire_month": 492
     },
     {
       "pid": 170,

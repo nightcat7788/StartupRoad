@@ -1595,3 +1595,15 @@ func _test_category_lifecycle_realworld_sunset(data: DataLoader) -> void:
 	_assert(st_q.completed_era_quests.has("q_net_era"), "Era quest 1995: q_net_era completes via IPO path")
 	var st_q_rt: GameState = GameState.from_dict(st_q.to_dict())
 	_assert(st_q_rt.completed_era_quests.has("q_pc_era") and st_q_rt.completed_era_quests.has("q_net_era"), "Era quest save round-trip preserves completed_era_quests")
+
+	# 数值与内容回归：时代事件 rd_perm 生效、20/20 品类全股票覆盖、S/SS/SSS 三档分层阈值
+	var st_rdb: GameState = TurnEngine.create_new_game(data, "heir", "研发加速", 9812)
+	var rd_b4: float = st_rdb.rd_bonus
+	st_rdb.pending_era_event = {"id": "test_rd", "title": "测试事件", "choices": [{"label": "研发投入", "cash": 0, "rep": 1, "rd_perm": 0.05}]}
+	ProgressionSim.apply_era_choice(st_rdb, 0)
+	_assert(st_rdb.rd_bonus >= rd_b4 + 0.049, "Era choice rd_perm boosts state.rd_bonus cleanly (%.3f -> %.3f)" % [rd_b4, st_rdb.rd_bonus])
+	var stk_cat_set: Dictionary = {}
+	for sk_c in data.stocks:
+		stk_cat_set[int(sk_c.get("category_id", -1))] = true
+	_assert(stk_cat_set.size() == data.categories.size(), "Stocks cover all %d tech categories (got %d)" % [data.categories.size(), stk_cat_set.size()])
+	_assert(ProgressionSim.GRADE_S == 80 and ProgressionSim.GRADE_SS == 94 and ProgressionSim.GRADE_SSS == 100, "Grade thresholds cleanly separate S(80) / SS(94) / SSS(100)")

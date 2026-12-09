@@ -363,7 +363,11 @@ def validate_all(data_dir: Path = DATA_DIR) -> tuple[list[str], dict[str, int]]:
                 f"stocks[id={sid}] ({stk.get('name', '')}): price bounds violated (low={low!r}, base={base!r}, high={high!r})"
             )
 
-    # 8. Era events: >= 2 choices + valid date/choice schema + valid category_id when non-negative
+    # 8. Era events: >= 2 choices + valid date/choice schema + choice key whitelist + valid category_id
+    valid_choice_keys = {
+        "label", "cash", "rep", "rd_perm", "sales_perm", "sales_temp",
+        "loyalty_all", "debt", "debt_rate", "rd_progress", "rival_rel",
+    }
     for idx, ev in enumerate(events):
         eid = ev.get("id", f"idx={idx}")
         ey, em_m = ev.get("year"), ev.get("month")
@@ -377,6 +381,10 @@ def validate_all(data_dir: Path = DATA_DIR) -> tuple[list[str], dict[str, int]]:
             for ci, ch in enumerate(choices):
                 if not isinstance(ch, dict) or not isinstance(ch.get("label"), str) or not ch.get("label", "").strip():
                     errors.append(f"era_events[{eid}].choices[{ci}]: missing non-empty label")
+                else:
+                    unknown_k = sorted(set(ch.keys()) - valid_choice_keys)
+                    if unknown_k:
+                        errors.append(f"era_events[{eid}].choices[{ci}]: unknown choice key(s) {unknown_k}")
         ecid = ev.get("category_id")
         if ecid is not None and ecid not in cat_ids:
             errors.append(f"era_events[{eid}]: invalid category_id={ecid!r}")

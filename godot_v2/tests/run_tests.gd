@@ -312,9 +312,9 @@ func _init() -> void:
 	# 阈值单调递增且留有缺口，否则评级会重新饱和（v2.6 旧阈值 SSS>=95 让 93 分也能 SSS）
 	_assert(ProgressionSim.GRADE_SSS > ProgressionSim.GRADE_SS and ProgressionSim.GRADE_SS > ProgressionSim.GRADE_S and ProgressionSim.GRADE_S > ProgressionSim.GRADE_A and ProgressionSim.GRADE_A > ProgressionSim.GRADE_B,
 		"P2 Grade Thresholds: SSS>SS>S>A>B strictly decreasing (%d>%d>%d>%d>%d)" % [ProgressionSim.GRADE_SSS, ProgressionSim.GRADE_SS, ProgressionSim.GRADE_S, ProgressionSim.GRADE_A, ProgressionSim.GRADE_B])
-	# 关键区分度：主业 bot 实测 93 分必须判 SS 而非 SSS —— 93 < GRADE_SSS 是 SSS 不再饱和的硬保证
-	_assert(93 < ProgressionSim.GRADE_SSS and 93 >= ProgressionSim.GRADE_SS,
-		"P2 Grade Distinction: main-business-only score 93 must land in SS, not SSS (SSS>=%d SS>=%d)" % [ProgressionSim.GRADE_SSS, ProgressionSim.GRADE_SS])
+	# 关键区分度：主业 bot(92) 判 S、设施进阶(96) 判 SS、全力满生态(100+) 判 SSS —— 三档分明
+	_assert(92 >= ProgressionSim.GRADE_S and 92 < ProgressionSim.GRADE_SS and 96 >= ProgressionSim.GRADE_SS and 96 < ProgressionSim.GRADE_SSS,
+		"P2 Grade Distinction: basic(92)->S, partial(96)->SS, full(100+)->SSS (SSS>=%d SS>=%d S>=%d)" % [ProgressionSim.GRADE_SSS, ProgressionSim.GRADE_SS, ProgressionSim.GRADE_S])
 	# 满分 104 的构成：34+26+18+8+8+10；SSS 门槛不得高于满分，否则 SSS 永不可达
 	_assert(ProgressionSim.GRADE_SSS <= 104,
 		"P2 Grade Reachability: SSS threshold must be reachable within the 104-point maximum (got %d)" % ProgressionSim.GRADE_SSS)

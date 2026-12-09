@@ -104,8 +104,15 @@ func _run_43_year_route(data: DataLoader, protag_id: String, seed_v: int, mode: 
 			break
 		if not st.pending_era_event.is_empty():
 			ProgressionSim.apply_era_choice(st, 0 if st.cash > 250000 else 1)
-		if st.debt > 0 and st.cash > 45000:
-			TurnEngine.repay_debt(st, mini(st.debt, st.cash - 35000))
+		if st.debt > 0:
+			var pay_buf: int = 35000
+			if mode == "full":
+				var est_pay: int = 0
+				for s_e in st.staff:
+					est_pay += int((s_e as Dictionary).get("monthly_salary", 600))
+				pay_buf = maxi(35000, est_pay * 6)
+			if st.cash > pay_buf + 10000:
+				TurnEngine.repay_debt(st, mini(st.debt, st.cash - pay_buf))
 		if st.staff.size() < 4 and st.cash > 12000:
 			var cands: Array = TalentSim.available_candidates(st, data)
 			if not cands.is_empty():
@@ -161,12 +168,13 @@ func _run_43_year_route(data: DataLoader, protag_id: String, seed_v: int, mode: 
 					EstateSim.upgrade_office_facility(st, dept)
 		if mode == "full":
 			# 全力玩家：把 eco 分项（并购 3/笔 + 设施 + 峰会荣誉）也拉满，测分数真实上限
-			if RivalrySim.can_acquire_rivals(st) and st.cash > 3000000:
+			if st.ma_deals_done < 8 and RivalrySim.can_acquire_rivals(st) and st.cash > 3000000:
 				for rv in RivalAiSim.active_rivals(st):
-					if st.cash < 3000000:
+					if st.ma_deals_done >= 8 or st.cash < 3000000:
 						break
 					var pv: Dictionary = RivalrySim.ma_buyout_preview(st, data, int(rv["id"]))
-					if bool(pv.get("ok", false)) and int(pv.get("buyout_price", 999999999)) < st.cash * 0.6:
+					if bool(pv.get("ok", false)) and int(pv.get("buyout_price", 999999999)) < st.cash * 0.45:
 						RivalrySim.acquire_rival(st, data, int(rv["id"]), st.ipo_completed)
+						break
 		TurnEngine.advance_month(st, data)
 	return st

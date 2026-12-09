@@ -166,8 +166,9 @@ static func apply_era_choice(state: GameState, choice_idx: int) -> Dictionary:
 		# 出身背景带来的一次性启动金/安家费属偶发非经营流入
 		state.record_ledger("non_operating", c_delta)
 	state.add_reputation(r_delta)
-	if float(ch.get("rd_perm", 0.0)) > 0.0:
-		state.rd_bonus = minf(0.45, state.rd_bonus + float(ch["rd_perm"]))
+	var rd_p: float = float(ch.get("rd_perm", 0.0)) + float(ch.get("rd_boost", 0.0))
+	if rd_p > 0.0:
+		state.rd_bonus = minf(0.45, state.rd_bonus + rd_p)
 	if float(ch.get("sales_perm", 0.0)) > 0.0:
 		state.sales_bonus += float(ch["sales_perm"])
 	if absf(float(ch.get("sales_temp", 0.0))) > 0.001:
@@ -393,15 +394,15 @@ static func milestone_score(done_count: int) -> int:
 
 # 终局评级阈值。满分 104（净资产 34 + 里程碑 26 + 自研 18 + IPO 8 + 声望 8 + 生态 10）。
 # 标定依据（tests/grade_distribution_probe.gd 实测 43 年长跑）：
-#   · 只做主业（代理+自研+IPO，不并购不升设施）的 bot 稳定 93 分 → 应落在 SS，不得 SSS
-#   · 全力 bot（并购 20+ 笔 + 三部门设施满级）可达 101–102 分 → SSS 需近乎满分
-#   · 旧阈值 SSS≥95 / SS≥82 让 93 分与 101 分同判 SSS，评级无区分度；本次按 104 上限重排。
+#   · 只做主业（basic：代理+自研+IPO，不并购不升设施）稳定 92 分 → 落 S（海淀科技领军巨头）
+#   · 升满三部门设施（partial）稳定 96–97 分 → 落 SS（中关村传奇教父）
+#   · 全力 bot（full：并购 + 设施 + 峰会）可达 100–101 分 → SSS（中国科技时代缔造者）
 # 改阈值前必须先跑 grade_distribution_probe.gd 重取分布，不要凭感觉调。
 const GRADE_SSS: int = 100
-const GRADE_SS: int = 88
-const GRADE_S: int = 72
-const GRADE_A: int = 54
-const GRADE_B: int = 38
+const GRADE_SS: int = 94
+const GRADE_S: int = 80
+const GRADE_A: int = 62
+const GRADE_B: int = 44
 
 # 终局综合得分上限（净资产 34 + 里程碑 26 + 自研 18 + IPO 8 + 声望 8 + 生态 10）。
 # UI 展示「得分 / SCORE_MAX」必须读这个常量，不要硬编码 100。
