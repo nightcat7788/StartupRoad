@@ -744,6 +744,12 @@ func refresh_3d_buildings() -> void:
 		_mark_labels_dirty()
 
 
+func get_living_city_stats() -> Dictionary:
+	if _maquette != null:
+		return _maquette.get_living_city_stats()
+	return {"vehicles": 0, "walkers": 0, "seated": 0, "cyclists": 0, "launch_crowd": 0, "total_people": 0}
+
+
 func set_graphics_quality(tier: String) -> void:
 	_graphics_quality = tier
 	if _sub_vp != null:

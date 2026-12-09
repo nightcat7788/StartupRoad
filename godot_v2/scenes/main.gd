@@ -37,6 +37,8 @@ var _btn_stocks: Button = null
 var _btn_rivalry: Button = null
 var _btn_newspaper: Button = null
 var _btn_hide_ui: Button = null
+var _city_pulse_pill: PanelContainer = null
+var _lbl_city_pulse: Label = null
 var _dot_market: PanelContainer = null
 var _dot_talent: PanelContainer = null
 var _dot_rivalry: PanelContainer = null
@@ -1142,7 +1144,7 @@ func _build_map_overlays() -> void:
 	zoom_island.anchor_bottom = 1.0
 	zoom_island.offset_left = -48
 	zoom_island.offset_right = -14
-	zoom_island.offset_top = -208
+	zoom_island.offset_top = -242
 	zoom_island.offset_bottom = -68
 	zoom_island.add_theme_stylebox_override("panel", ThemeFactory.make_hud_island_box(false, 9, 4, 5, 12))
 	_game_layer.add_child(zoom_island)
@@ -1151,21 +1153,44 @@ func _build_map_overlays() -> void:
 	zvb.alignment = BoxContainer.ALIGNMENT_CENTER
 	zoom_island.add_child(zvb)
 	for zspec in [
-		{"k": "in", "t": "+", "tip": "放大 3D 视野（滚轮上滚）"},
-		{"k": "out", "t": "−", "tip": "缩小 3D 视野（滚轮下滚）"},
-		{"k": "hq", "t": "⌂", "tip": "镜头飞向我方公司总部"},
-		{"k": "rst", "t": "↻", "tip": "重置全景正北视角"},
+		{"k": "in", "t": "+", "sz": 14, "tip": "放大 3D 视野（滚轮上滚）"},
+		{"k": "out", "t": "−", "sz": 14, "tip": "缩小 3D 视野（滚轮下滚）"},
+		{"k": "street", "t": "街", "sz": 12, "tip": "低角度街景特写：近看公交候车亭、骑行流与运河行人"},
+		{"k": "hq", "t": "⌂", "sz": 14, "tip": "镜头飞向我方公司总部"},
+		{"k": "rst", "t": "↻", "sz": 14, "tip": "重置全景正北视角"},
 	]:
 		var zb: Button = Button.new()
 		zb.text = String(zspec["t"])
 		zb.tooltip_text = String(zspec["tip"])
 		zb.custom_minimum_size = Vector2(26, 28)
-		zb.add_theme_font_size_override("font_size", 14)
+		zb.add_theme_font_size_override("font_size", int(zspec["sz"]))
 		zb.add_theme_font_override("font", ThemeFactory.get_bold_font())
 		ThemeFactory.style_hud_pill_tab(zb, false)
 		var zk: String = String(zspec["k"])
 		zb.pressed.connect(func() -> void: _on_zoom_pod_action(zk))
 		zvb.add_child(zb)
+
+	# 4a-2. 左下角活城脉搏微胶囊（参考千人小镇实时居民/车流指示，点击直切低角度街景）
+	_city_pulse_pill = PanelContainer.new()
+	_city_pulse_pill.anchor_left = 0.0
+	_city_pulse_pill.anchor_right = 0.0
+	_city_pulse_pill.anchor_top = 1.0
+	_city_pulse_pill.anchor_bottom = 1.0
+	_city_pulse_pill.offset_left = 14
+	_city_pulse_pill.offset_right = 204
+	_city_pulse_pill.offset_top = -44
+	_city_pulse_pill.offset_bottom = -14
+	_city_pulse_pill.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_city_pulse_pill.add_theme_stylebox_override("panel", ThemeFactory.make_hud_island_box(false, 9, 9, 4, 10))
+	_city_pulse_pill.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			_on_zoom_pod_action("street")
+	)
+	_game_layer.add_child(_city_pulse_pill)
+	_lbl_city_pulse = UiWidgets.make_label("实况 · 32车 · 96人", 11, ThemeFactory.COL_HUD_TEXT, true)
+	_lbl_city_pulse.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_city_pulse.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_city_pulse_pill.add_child(_lbl_city_pulse)
 
 	# 4b. 右上角精简 3D 沙盘图层筛选浮条（一键高亮全部可拍空地 / 我方据点 / 友商版图，零遮挡）
 	_map_filter_bar = PanelContainer.new()
@@ -1320,7 +1345,7 @@ func _build_map_overlays() -> void:
 	)
 	mad_ft.add_child(b_go_mkt)
 
-	_city_view.set_hud_occluder_controls([_guide_card, _zoom_pod, _map_filter_bar, _map_ad_btn_wrap, _map_ad_popover])
+	_city_view.set_hud_occluder_controls([_guide_card, _zoom_pod, _city_pulse_pill, _map_filter_bar, _map_ad_btn_wrap, _map_ad_popover])
 
 
 func _build_bottom_dock_and_turn_pod() -> void:
@@ -1590,6 +1615,8 @@ func _on_zoom_pod_action(action: String) -> void:
 			_city_view.zoom_in_3d()
 		"out":
 			_city_view.zoom_out_3d()
+		"street":
+			_city_view.set_camera_preset("street", true)
 		"hq":
 			_city_view.focus_story_lens("hq", true)
 		_:
@@ -1629,6 +1656,8 @@ func _sync_map_overlay_visibility() -> void:
 		_btn_hide_ui.visible = (active_view == "city")
 	if _zoom_pod != null:
 		_zoom_pod.visible = show_map_tools
+	if _city_pulse_pill != null:
+		_city_pulse_pill.visible = show_map_tools
 	if _map_filter_bar != null:
 		_map_filter_bar.visible = show_map_tools
 	if _map_ad_btn_wrap != null:
@@ -2577,6 +2606,19 @@ func _sync_all_views() -> void:
 		var prk: int = int(rk_hud.get("player_rank", 9))
 		var tot_co: int = int(rk_hud.get("total", 9))
 		_lbl_rank_badge.text = "#1 榜首" if prk == 1 else "#%d/%d" % [prk, tot_co]
+	if _lbl_city_pulse != null and _city_view != null:
+		var lcs: Dictionary = _city_view.get_living_city_stats()
+		var v_n: int = int(lcs.get("vehicles", 32))
+		var p_n: int = int(lcs.get("total_people", 96))
+		var c_n: int = int(lcs.get("cyclists", 12))
+		var w_n: int = int(lcs.get("walkers", 72))
+		var s_n: int = int(lcs.get("seated", 12))
+		var l_n: int = int(lcs.get("launch_crowd", 0))
+		_lbl_city_pulse.text = "实况 · %d车 · %d人 · %d骑" % [v_n, p_n, c_n]
+		if _city_pulse_pill != null:
+			_city_pulse_pill.tooltip_text = "中关村实时街头脉搏（点击飞往低角度街景）：\n%d 辆车流 · %d 位步行居民 · %d 位候车/长椅落座 · %d 位单车骑行%s" % [
+				v_n, w_n, s_n, c_n, (" · +%d 首发观展人流" % l_n) if l_n > 0 else ""
+			]
 	_lbl_era.text = state.era_label()
 	_lbl_date.text = state.date_string()
 	if _lbl_season_badge != null and _season_pill != null:
