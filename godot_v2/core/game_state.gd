@@ -26,6 +26,9 @@ var reputation: int = 14
 # 高位段配合 turn_engine 既有的「>84 每 3 月自然衰减」形成拉锯，
 # 使声望在 43 年全程持续爬升、永不封顶，高位需要持续公关投入才能守住。
 var rep_progress: float = 0.0
+# 最近一次 add_reputation 的净生效增量（含小数），仅供事后文案读取，不入存档。
+# 多数调用点是「先加声望、再拼 msg」，用它可避免在 40 处改造局部变量结构。
+var rep_last_delta: float = 0.0
 var rd_bonus: float = 0.0
 var sales_bonus: float = 0.0
 var temp_sales_boost: float = 0.0
@@ -220,23 +223,55 @@ func asset_breakdown(data: DataLoader) -> Dictionary:
 
 
 func add_reputation(delta: int) -> int:
-	# 声望唯一写入口（增益与扣减都走这里），返回实际生效的点数供调用方生成准确文案。
+	# 声望唯一写入口（增益与扣减都走这里），返回实际生效的整数点数供调用方生成准确文案。
 	# 实测名义供给约 3.68 点/月、全程约 1900 点，而声望空间只有 100：
 	# 旧写法 25 个月即封顶，此后 93% 的月份声望失去决策意义，18 个门槛全部在 1984—1986 年内解开。
 	# 现按当前声望分段折算（rep_gain_rate），不足 1 点的部分进 rep_progress 小数池跨月结转。
+	# rep_last_delta 记录本次净生效增量（含小数），供事后文案用 fmt_rep_delta() 显示实际值。
+	rep_last_delta = 0.0
 	if delta == 0:
 		return 0
 	var before: int = reputation
+	var pool_before: float = rep_progress
 	var target: float = _scaled_rep_delta(float(delta), before)
 	if target == 0.0:
 		return 0
 	rep_progress += target
 	var whole: int = int(floor(rep_progress))
 	if whole == 0:
+		rep_last_delta = target
 		return 0
 	rep_progress -= float(whole)
 	reputation = clampi(before + whole, 0, 100)
+	rep_last_delta = float(reputation - before) + (rep_progress - pool_before)
 	return reputation - before
+
+
+func rep_value() -> float:
+	# 供界面显示的精确声望（整数部分 + 小数池）。门槛判定仍一律用整数 reputation。
+	return float(reputation) + rep_progress
+
+
+func fmt_rep() -> String:
+	var v: float = rep_value()
+	if is_equal_approx(v, roundf(v)):
+		return "%d" % int(roundf(v))
+	return "%.1f" % v
+
+
+static func fmt_rep_delta(d: float) -> String:
+	# 把净生效增量格式化成文案片段：整数显示 "+3"，小数显示 "+0.2"。
+	# 非零但不足 0.05 的增量至少显示 0.1，避免玩家看到「+0」误以为功能失效。
+	if is_zero_approx(d):
+		return "+0"
+	var r: float = roundf(d * 10.0) / 10.0
+	if is_zero_approx(r):
+		r = 0.1 if d > 0.0 else -0.1
+	var sign_s: String = "+" if r > 0.0 else "-"
+	var a: float = absf(r)
+	if is_equal_approx(a, roundf(a)):
+		return "%s%d" % [sign_s, int(roundf(a))]
+	return "%s%.1f" % [sign_s, a]
 
 
 static func rep_gain_rate(rep: int) -> float:

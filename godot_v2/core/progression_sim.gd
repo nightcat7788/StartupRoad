@@ -273,7 +273,7 @@ static func check_milestones(state: GameState, data: DataLoader, events: Array) 
 				"room": "boss",
 				"title": "成就里程碑 · %s" % String(ms.get("title", "")),
 				"amount": rc,
-				"text": "达成【%s】！奖励资金 ¥%d、声望 +%d！" % [String(ms.get("title", "")), rc, rr],
+				"text": "达成【%s】！奖励资金 ¥%d、声望 %s！" % [String(ms.get("title", "")), rc, GameState.fmt_rep_delta(state.rep_last_delta)],
 			})
 
 
@@ -359,7 +359,7 @@ static func evaluate_annual_awards(state: GameState, data: DataLoader, events: A
 		"award_year": yr,
 		"title": "%d 年度中关村峰会大奖" % yr,
 		"amount": bonus_cash,
-		"text": "荣膺【%s】！峰会颁发奖金 ¥%d、声望 +%d（当前全村排名第 %d 名）！" % ["、".join(won_titles), bonus_cash, bonus_rep, my_rank],
+		"text": "荣膺【%s】！峰会颁发奖金 ¥%d、声望 %s（当前全村排名第 %d 名）！" % ["、".join(won_titles), bonus_cash, GameState.fmt_rep_delta(state.rep_last_delta), my_rank],
 	})
 
 

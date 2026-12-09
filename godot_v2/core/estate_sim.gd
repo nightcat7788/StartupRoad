@@ -728,12 +728,14 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 	state.record_ledger("investing_out", buy_price)
 	var evicted_msg: String = ""
 	var lid_key: String = str(landmark_id)
+	var rep_sum: float = 0.0
 	if state.rival_sites.has(lid_key):
 		var ev_rv: Dictionary = state.rival_sites[lid_key]
 		state.rival_sites.erase(lid_key)
 		RivalrySim.adjust_rival_relation(state, int(ev_rv.get("rival_id", -1)), -25)
 		state.add_reputation(3)
-		evicted_msg = "，同步清空原入驻友商【%s】（双方关系 -25）并额外获得声望 +3" % String(ev_rv.get("rival_name", "友商"))
+		rep_sum += state.rep_last_delta
+		evicted_msg = "，同步清空原入驻友商【%s】（双方关系 -25）并额外获得声望 %s" % [String(ev_rv.get("rival_name", "友商")), GameState.fmt_rep_delta(state.rep_last_delta)]
 	if not existing.is_empty():
 		var was_lv: int = int(existing.get("level", 1))
 		var refund_dep: int = int(existing.get("deposit", 0))
@@ -754,10 +756,11 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 			elif ex_r == "factory":
 				existing["factory_capacity"] = int(round(float(int(existing.get("factory_capacity", 420))) * 1.25))
 		state.add_reputation(8)
+		rep_sum += state.rep_last_delta
 		refresh_office_tier(state)
 		state.add_chronicle("置业地标", "全款买断【%s】整栋产权（成交价 %s），从此免缴月租！" % [String(existing["name"]), ThemeFactory.fmt_compact_money(buy_price)])
 		var dep_note: String = "（同步退还租赁押金 ¥%d）" % refund_dep if refund_dep > 0 else ""
-		return {"ok": true, "msg": "成功买断 %s 产权%s%s，今后免缴月租并升级至 Lv.%d，声望 +8%s！" % [String(existing["name"]), dep_note, cyc_save_note, int(existing["level"]), evicted_msg], "site": existing}
+		return {"ok": true, "msg": "成功买断 %s 产权%s%s，今后免缴月租并升级至 Lv.%d，声望 %s%s！" % [String(existing["name"]), dep_note, cyc_save_note, int(existing["level"]), GameState.fmt_rep_delta(rep_sum), evicted_msg], "site": existing}
 	var base_fc: int = int(lm.get("factory_capacity", 0))
 	var site: Dictionary = {
 		"landmark_id": landmark_id,
@@ -780,9 +783,10 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 	elif eff_role == "lab":
 		ProgressionSim.unlock_feature(state, "research")
 	state.add_reputation(8)
+	rep_sum += state.rep_last_delta
 	refresh_office_tier(state)
 	state.add_chronicle("置业地标", "全款购入【%s】整栋产权（成交价 %s）作为企业自有资产！" % [String(site["name"]), ThemeFactory.fmt_compact_money(buy_price)])
-	return {"ok": true, "msg": "成功购置 %s%s，声望 +8%s！" % [String(site["name"]), cyc_save_note, evicted_msg], "site": site}
+	return {"ok": true, "msg": "成功购置 %s%s，声望 %s%s！" % [String(site["name"]), cyc_save_note, GameState.fmt_rep_delta(rep_sum), evicted_msg], "site": site}
 
 
 static func buy_vacant_land(state: GameState, data: DataLoader, landmark_id: int) -> Dictionary:
@@ -821,7 +825,7 @@ static func buy_vacant_land(state: GameState, data: DataLoader, landmark_id: int
 	state.owned_sites.append(site)
 	state.add_reputation(4)
 	refresh_office_tier(state)
-	return {"ok": true, "msg": "成功拍下【%s】土地产权（%s%s，免月租且逐年升值），声望 +4！随时可开工建楼。" % [site["name"], ThemeFactory.fmt_compact_money(land_price), land_cyc_note], "site": site}
+	return {"ok": true, "msg": "成功拍下【%s】土地产权（%s%s，免月租且逐年升值），声望 %s！随时可开工建楼。" % [site["name"], ThemeFactory.fmt_compact_money(land_price), land_cyc_note, GameState.fmt_rep_delta(state.rep_last_delta)], "site": site}
 
 
 static func develop_vacant_land(state: GameState, data: DataLoader, landmark_id: int, role: String = "hq") -> Dictionary:
@@ -890,7 +894,7 @@ static func develop_vacant_land(state: GameState, data: DataLoader, landmark_id:
 	var rep_gain: int = 6 if land_price == 0 else 10
 	state.add_reputation(rep_gain)
 	refresh_office_tier(state)
-	return {"ok": true, "msg": "盛大竣工！已在【%s】建成自有【%s】（花费 %s，永久免租，声望 +%d）！" % [String(lm.get("name", "")), built_name, ThemeFactory.fmt_compact_money(total_cost), rep_gain], "site": existing}
+	return {"ok": true, "msg": "盛大竣工！已在【%s】建成自有【%s】（花费 %s，永久免租，声望 %s）！" % [String(lm.get("name", "")), built_name, ThemeFactory.fmt_compact_money(total_cost), GameState.fmt_rep_delta(state.rep_last_delta)], "site": existing}
 
 
 static func current_upgrade_cost(state: GameState, cur_lvl: int) -> int:

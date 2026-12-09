@@ -2617,7 +2617,7 @@ func _sync_all_views() -> void:
 			_net_delta_pill.visible = false
 	_debt_wrap.visible = state.debt > 0
 	_lbl_debt.text = ThemeFactory.fmt_compact_money(state.debt)
-	_lbl_rep.text = "★ 声望 %d · %s" % [state.reputation, "已上市" if state.ipo_completed else "Lv.%d总部" % state.office_tier]
+	_lbl_rep.text = "★ 声望 %s · %s" % [state.fmt_rep(), "已上市" if state.ipo_completed else "Lv.%d总部" % state.office_tier]
 	if _btn_advance_month != null:
 		var est_rent: int = EstateSim.total_monthly_rent(state)
 		var est_pay: int = TalentSim.total_monthly_payroll(state)

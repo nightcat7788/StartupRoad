@@ -567,7 +567,7 @@ func refresh_drawer() -> void:
 			ThemeFactory.style_role_button(_hq_exp_btn, "gold", 7)
 
 	var prog_f: float = 1.0
-	var goal_s: String = "云端旗舰总部 · 声望 %d/100 · 净资产 %s" % [state.reputation, ThemeFactory.fmt_compact_money(state.net_worth(data))]
+	var goal_s: String = "云端旗舰总部 · 声望 %s/100 · 净资产 %s" % [state.fmt_rep(), ThemeFactory.fmt_compact_money(state.net_worth(data))]
 	var tier_req: Dictionary = EstateSim.office_tier_requirements(state)
 	var built_n: int = int(tier_req["built_cnt"])
 	var t2_cash: int = maxi(1, int(tier_req["tier2_cash"]))

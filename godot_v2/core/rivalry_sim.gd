@@ -67,7 +67,7 @@ static func befriend_rival(state: GameState, rival_id: int) -> Dictionary:
 		rv["relation"] = next_rel
 		state.add_reputation(2)
 		var rsign: String = "+" if next_rel > 0 else ""
-		return {"ok": true, "msg": "与【%s】掌门把酒言欢！双方关系提升至 %s%d（%s），大幅降低商战摩擦，声望 +2！" % [String(rv["name"]), rsign, next_rel, relation_label(next_rel)]}
+		return {"ok": true, "msg": "与【%s】掌门把酒言欢！双方关系提升至 %s%d（%s），大幅降低商战摩擦，声望 %s！" % [String(rv["name"]), rsign, next_rel, relation_label(next_rel), GameState.fmt_rep_delta(state.rep_last_delta)]}
 	return {"ok": false, "msg": "未找到该友商。"}
 
 
@@ -216,7 +216,7 @@ static func resolve_lawsuit(state: GameState, lawsuit_id: int, strategy: String,
 				state.record_ledger("non_operating", claim)
 				state.lawsuits_won += 1
 				state.add_reputation(6)
-				return {"ok": true, "msg": "海淀法院一审胜诉！%s 须赔偿我方侵权损失 ¥%d，行业声望 +6！" % [opp, claim]}
+				return {"ok": true, "msg": "海淀法院一审胜诉！%s 须赔偿我方侵权损失 ¥%d，行业声望 %s！" % [opp, claim, GameState.fmt_rep_delta(state.rep_last_delta)]}
 			return {"ok": true, "msg": "因取证不足未能全额获赔，但震慑了 %s（律师费 ¥%d）。" % [opp, lawyer_fee]}
 		else:
 			if won:
@@ -562,7 +562,7 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 		"lead_story": ma_story,
 		"market_board": [],
 		"stock_board": [],
-		"rival_news": ["战略并购落地：%s 已并入 %s 科技版图，行业声望 +6。" % [rname, state.company_name]],
+		"rival_news": ["战略并购落地：%s 已并入 %s 科技版图，行业声望 %s。" % [rname, state.company_name, GameState.fmt_rep_delta(state.rep_last_delta)]],
 		"court_wire": ["海淀工商与证券监管部门已核准本次并购产权交割。"],
 		"rival_site_count": state.rival_sites.size(),
 		"rival_prod_count": state.rival_products.size(),
@@ -575,7 +575,7 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 	var fin_note: String = "（60% 现金 + 40% 并购贷）" if use_financing else "（全现金交割）"
 	return {
 		"ok": true,
-		"msg": "战略并购【%s】圆满交割%s！%s，声望 +6！" % [rname, fin_note, asset_desc],
+		"msg": "战略并购【%s】圆满交割%s！%s，声望 %s！" % [rname, fin_note, asset_desc, GameState.fmt_rep_delta(state.rep_last_delta)],
 		"buyout_price": buyout_price,
 		"acquired_sites": transferred_sites,
 		"recruited_legends": recruited_names,
@@ -674,12 +674,13 @@ static func host_industry_summit(state: GameState) -> Dictionary:
 	state.newspaper_unread = true
 	return {
 		"ok": true,
-		"msg": "第 %d 届行业标准与生态大会圆满落幕！投入 %s / 回收联盟会费 %s，永久研发 +%d%% · 销量 +%.1f%% · 3月客流 +20%% · 声望 +8！" % [
+		"msg": "第 %d 届行业标准与生态大会圆满落幕！投入 %s / 回收联盟会费 %s，永久研发 +%d%% · 销量 +%.1f%% · 3月客流 +20%% · 声望 %s！" % [
 			hosted,
 			ThemeFactory.fmt_compact_money(cost),
 			ThemeFactory.fmt_compact_money(dues),
 			int(round(rd_gain * 100.0)),
 			sl_gain * 100.0,
+			GameState.fmt_rep_delta(state.rep_last_delta),
 		],
 		"cost": cost,
 		"dues": dues,

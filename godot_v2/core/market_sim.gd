@@ -516,6 +516,7 @@ static func run_product_launch_event(state: GameState, data: DataLoader, prod_id
 		p["launch_hype_months"] = maxi(int(p.get("launch_hype_months", 0)), 3)
 		p["launch_hype_boost"] = maxf(float(p.get("launch_hype_boost", 0.0)), 0.16)
 		state.add_reputation(2)
+		var promo_rep_txt: String = GameState.fmt_rep_delta(state.rep_last_delta)
 		if last_t < 0:
 			state.add_chronicle("新品发布", "举办【%s】中关村新品发布会，打响渠道热度！" % String(p.get("name", "")))
 		var eff_rng: RandomNumberGenerator = rng
@@ -545,8 +546,8 @@ static func run_product_launch_event(state: GameState, data: DataLoader, prod_id
 			order_note = " 并现场收获 %d 套意向大单！" % qty
 		return {
 			"ok": true,
-			"msg": "成功举办【%s】新品发布会（支出 ¥%d）：热度升至 %d、3 月热销 +16%%、声望 +2%s" % [
-				String(p["name"]), cost, int(round(new_aw)), order_note
+			"msg": "成功举办【%s】新品发布会（支出 ¥%d）：热度升至 %d、3 月热销 +16%%、声望 %s%s" % [
+				String(p["name"]), cost, int(round(new_aw)), promo_rep_txt, order_note
 			],
 			"cost": cost,
 			"awareness": new_aw,
@@ -575,6 +576,7 @@ static func run_expo_campaign(state: GameState, data: DataLoader, rng: RandomNum
 	state.temp_sales_boost = maxf(state.temp_sales_boost, 0.14)
 	state.temp_sales_months = maxi(state.temp_sales_months, 2)
 	state.add_reputation(1)
+	var expo_rep_txt: String = GameState.fmt_rep_delta(state.rep_last_delta)
 	var pool: Array = []
 	for op in state.own_products:
 		op["awareness"] = snappedf(minf(100.0, float(op.get("awareness", 45.0)) + 12.0), 0.5)
@@ -613,7 +615,7 @@ static func run_expo_campaign(state: GameState, data: DataLoader, rng: RandomNum
 	var ord_txt: String = "并现场斩获 %d 笔批发大单！" % spawned_n if spawned_n > 0 else "订单池已满，清单后可接新单。"
 	return {
 		"ok": true,
-		"msg": "成功举办「%s」（支出 ¥%d）：全货架热度 +12、未来 2 月客流 +14%%、声望 +1，%s" % [expo_title, cost, ord_txt],
+		"msg": "成功举办「%s」（支出 ¥%d）：全货架热度 +12、未来 2 月客流 +14%%、声望 %s，%s" % [expo_title, cost, expo_rep_txt, ord_txt],
 		"cost": cost,
 		"spawned_orders": spawned_n,
 	}
@@ -844,8 +846,8 @@ static func settle_company_ad_monthly(state: GameState, events: Array) -> void:
 				"type": "company_ad",
 				"room": "market",
 				"title": "全城品牌曝光 · %s" % String(info["name"]),
-				"text": "中关村品牌广告持续发酵：全线销量 +%d%%，企业声望 +%d（当前 %d）。" % [
-					int(round(float(info["sales_bonus"]) * 100.0)), actual_rep, state.reputation
+				"text": "中关村品牌广告持续发酵：全线销量 +%d%%，企业声望 %s（当前 %s）。" % [
+					int(round(float(info["sales_bonus"]) * 100.0)), GameState.fmt_rep_delta(state.rep_last_delta), state.fmt_rep()
 				],
 			})
 
@@ -1861,8 +1863,8 @@ static func bid_tender_order(state: GameState, data: DataLoader, order_id: int, 
 				state.add_reputation(1)
 				res["won"] = true
 				res["win_pct"] = win_pct
-				res["msg"] = "议价冲标成功（胜率 %d%%）！以 +12%% 溢价交付【%s】×%d，回款 ¥%d（多赚 %s · 声望+1）！" % [
-					win_pct, String(od["product_name"]), qty, int(res.get("revenue", 0)), ThemeFactory.fmt_compact_money(int(pv["extra_rev"]))
+				res["msg"] = "议价冲标成功（胜率 %d%%）！以 +12%% 溢价交付【%s】×%d，回款 ¥%d（多赚 %s · 声望%s）！" % [
+					win_pct, String(od["product_name"]), qty, int(res.get("revenue", 0)), ThemeFactory.fmt_compact_money(int(pv["extra_rev"])), GameState.fmt_rep_delta(state.rep_last_delta)
 				]
 			return res
 		state.pending_orders.remove_at(i)
@@ -2247,7 +2249,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 					"type": "own_roi_break_even",
 					"room": "sales",
 					"title": "自研回本 · %s" % String(op.get("name", "")),
-					"text": "自研产品【%s】累计净毛利突破立项投入（%s），正式实现盈利回本，口碑声望 +1！" % [String(op.get("name", "")), ThemeFactory.fmt_compact_money(int(roi_o["dev_cost"]))],
+					"text": "自研产品【%s】累计净毛利突破立项投入（%s），正式实现盈利回本，口碑声望 %s！" % [String(op.get("name", "")), ThemeFactory.fmt_compact_money(int(roi_o["dev_cost"])), GameState.fmt_rep_delta(state.rep_last_delta)],
 				})
 			if bool(roi_o["blockbuster"]) and not bool(op.get("blockbuster_notified", false)) and int(op.get("dev_cost", 0)) > 0:
 				op["blockbuster_notified"] = true
@@ -2257,7 +2259,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 					"type": "own_blockbuster",
 					"room": "sales",
 					"title": "现象级爆款 · %s" % String(op.get("name", "")),
-					"text": "【%s】累计回报已达研发投入 %.1f 倍，成为中关村年度现金牛，行业声望 +2！" % [String(op.get("name", "")), float(roi_o["roi_mult"])],
+					"text": "【%s】累计回报已达研发投入 %.1f 倍，成为中关村年度现金牛，行业声望 %s！" % [String(op.get("name", "")), float(roi_o["roi_mult"]), GameState.fmt_rep_delta(state.rep_last_delta)],
 				})
 			month_rev += rev
 			month_units += sold

@@ -1279,7 +1279,7 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 					"type": "staff_retired",
 					"room": String(m.get("room", "mgmt")),
 					"title": "功勋元老光荣退休",
-					"text": "%s 年满 %d 岁功成身退、光荣退休！多年来为 %s 培养了大批新人，行业声望 +4。" % [String(m.get("name", "")), int(m["age"]), state.company_name],
+					"text": "%s 年满 %d 岁功成身退、光荣退休！多年来为 %s 培养了大批新人，行业声望 %s。" % [String(m.get("name", "")), int(m["age"]), state.company_name, GameState.fmt_rep_delta(state.rep_last_delta)],
 				})
 				continue
 		var loy: int = int(m.get("loyalty", 75))

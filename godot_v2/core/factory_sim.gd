@@ -276,7 +276,7 @@ static func accept_oem_contract(state: GameState, contract_id: int) -> Dictionar
 		if rep_g > 0:
 			state.add_reputation(rep_g)
 		state.oem_contracts.remove_at(i)
-		var rep_txt: String = "，声望 +%d" % rep_g if rep_g > 0 else ""
+		var rep_txt: String = "，声望 %s" % GameState.fmt_rep_delta(state.rep_last_delta) if rep_g > 0 else ""
 		return {
 			"ok": true,
 			"msg": "工厂圆满完成 %s【%s】×%d 代工，净赚加工费 ¥%d%s！" % [String(c["client_name"]), String(c["item_name"]), units, profit, rep_txt],

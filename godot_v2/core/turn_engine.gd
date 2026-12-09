@@ -92,7 +92,7 @@ static func repay_debt(state: GameState, amount: int) -> Dictionary:
 		if state.last_debt_rep_year != state.year and peak_debt >= 10000:
 			state.last_debt_rep_year = state.year
 			state.add_reputation(5)
-			rep_note = "（信用清零，行业声望 +5！）"
+			rep_note = "（信用清零，行业声望 %s！）" % GameState.fmt_rep_delta(state.rep_last_delta)
 	return {"ok": true, "msg": "成功偿还债务 ¥%d，剩余负债 ¥%d。%s" % [pay, state.debt, rep_note]}
 
 

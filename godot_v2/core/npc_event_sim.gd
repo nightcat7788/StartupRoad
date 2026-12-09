@@ -450,7 +450,7 @@ static func interact_with_staff(state: GameState, talent_id: int, action: String
 					bonus_txt = " 谈话中迸发灵感，主力研发进度 +5%！"
 				else:
 					state.add_reputation(1)
-					bonus_txt = " 士气大振，公司口碑 +1！"
+					bonus_txt = " 士气大振，公司口碑 %s！" % GameState.fmt_rep_delta(state.rep_last_delta)
 			var partner_txt: String = " ★ 晋升【创业合伙人】（常驻效能 +8%）！" if (not was_partner and int(member["affection"]) >= 80) else ""
 			return {"ok": true, "msg": "与 %s 促膝长谈：忠诚 +%d，默契度升至 %d。%s%s" % [nm, loy_add, int(member["affection"]), bonus_txt, partner_txt]}
 
@@ -533,7 +533,7 @@ static func interact_with_staff(state: GameState, talent_id: int, action: String
 				member["affection"] = mini(100, cur_aff + 10)
 				for m2 in state.staff:
 					m2["loyalty"] = mini(100, int(m2.get("loyalty", 75)) + 3)
-				return {"ok": true, "msg": "%s 统筹中关村公关与内务：全员忠诚 +3，公司声望 +2！" % nm}
+				return {"ok": true, "msg": "%s 统筹中关村公关与内务：全员忠诚 +3，公司声望 %s！" % [nm, GameState.fmt_rep_delta(state.rep_last_delta)]}
 	return {"ok": false, "msg": "未知互动选项。"}
 
 
@@ -637,7 +637,7 @@ static func interact_with_rival(state: GameState, rival_id: int, action: String)
 			if my_power >= rv_power:
 				state.add_reputation(3)
 				rv["reputation"] = maxi(10, int(rv.get("reputation", 25)) - 3)
-				return {"ok": true, "msg": "你在中关村媒体公开叫板 %s（%s），气势压倒对手！我方声望 +3，双方关系降至 %d。" % [rname, ceo, int(rv["relation"])]}
+				return {"ok": true, "msg": "你在中关村媒体公开叫板 %s（%s），气势压倒对手！我方声望 %s，双方关系降至 %d。" % [rname, ceo, int(rv["relation"]), GameState.fmt_rep_delta(state.rep_last_delta)]}
 			state.add_reputation(-2)
 			return {"ok": true, "msg": "向实力更强的 %s 叫板反遭舆论反击，声望 -2，双方关系降至 %d（请谨慎挑衅巨头）。" % [rname, int(rv["relation"])]}
 	return {"ok": false, "msg": "未知商业谈判选项。"}
@@ -1347,17 +1347,17 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			if not member.is_empty():
 				member["biz_skill"] = mini(99, int(member.get("biz_skill", 70)) + 2)
 				member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 6)
-			return {"ok": true, "msg": "海淀高校联合展台人气爆棚！未来 2 月销量 +16%%、声望 +3，%s 商务能力 +2！" % tname}
+			return {"ok": true, "msg": "海淀高校联合展台人气爆棚！未来 2 月销量 +16%%、声望 %s，%s 商务能力 +2！" % [tname, GameState.fmt_rep_delta(state.rep_last_delta)]}
 		"steady_sales":
 			state.add_reputation(1)
 			if not member.is_empty():
 				member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 4)
-			return {"ok": true, "msg": "%s 代表公司参会交流，公司声望 +1。" % tname}
+			return {"ok": true, "msg": "%s 代表公司参会交流，公司声望 %s。" % [tname, GameState.fmt_rep_delta(state.rep_last_delta)]}
 		"publish_whitepaper":
 			state.add_reputation(2)
 			if not member.is_empty():
 				member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 4)
-			return {"ok": true, "msg": "%s 的技术白皮书登上行业核心期刊，公司声望 +2，团队士气稳步提升！" % tname}
+			return {"ok": true, "msg": "%s 的技术白皮书登上行业核心期刊，公司声望 %s，团队士气稳步提升！" % [tname, GameState.fmt_rep_delta(state.rep_last_delta)]}
 		"keep_bid_relation":
 			if not member.is_empty():
 				member["biz_skill"] = mini(99, int(member.get("biz_skill", 65)) + 1)
@@ -1368,28 +1368,28 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 				m2["loyalty"] = mini(100, int(m2.get("loyalty", 75)) + 8)
 				m2["affection"] = mini(100, int(m2.get("affection", 40)) + 8)
 			state.add_reputation(2)
-			return {"ok": true, "msg": "中关村技术沙龙圆满举办！全员忠诚 +8、默契 +8，行业声望 +2！"}
+			return {"ok": true, "msg": "中关村技术沙龙圆满举办！全员忠诚 +8、默契 +8，行业声望 %s！" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"visitor_media_yes":
 			state.add_reputation(6)
 			state.temp_sales_boost = maxf(state.temp_sales_boost, 0.12)
 			state.temp_sales_months = maxi(state.temp_sales_months, 2)
-			return {"ok": true, "msg": "《中关村商报》头版人物专访反响热烈！公司声望 +6，未来 2 个月销量 +12%！"}
+			return {"ok": true, "msg": "《中关村商报》头版人物专访反响热烈！公司声望 %s，未来 2 个月销量 +12%%！" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"visitor_grant_cash":
 			var g_amt: int = int(ch.get("grant_amount", 25000))
 			state.cash += g_amt
 			state.record_ledger("non_operating", g_amt)
 			state.add_reputation(2)
-			return {"ok": true, "msg": "海淀高新扶持资金 ¥%d 已拨付到账，声望 +2！" % g_amt}
+			return {"ok": true, "msg": "海淀高新扶持资金 ¥%d 已拨付到账，声望 %s！" % [g_amt, GameState.fmt_rep_delta(state.rep_last_delta)]}
 		"visitor_grant_rd":
 			state.add_reputation(3)
 			var p_grd: Dictionary = OperationsSim.primary_project(state)
 			if not p_grd.is_empty():
 				p_grd["progress"] = minf(99.0, float(p_grd.get("progress", 0.0)) + 18.0)
-				return {"ok": true, "msg": "京城科研院所专家联合攻关成功！【%s】研发进度跃升 +18%%，声望 +3！" % String(p_grd.get("name", "主力项目"))}
+				return {"ok": true, "msg": "京城科研院所专家联合攻关成功！【%s】研发进度跃升 +18%%，声望 %s！" % [String(p_grd.get("name", "主力项目")), GameState.fmt_rep_delta(state.rep_last_delta)]}
 			var p_amt: int = int(ch.get("pre_amount", 15000))
 			state.cash += p_amt
 			state.record_ledger("non_operating", p_amt)
-			return {"ok": true, "msg": "获批预研资助金 ¥%d，公司声望 +3！" % p_amt}
+			return {"ok": true, "msg": "获批预研资助金 ¥%d，公司声望 %s！" % [p_amt, GameState.fmt_rep_delta(state.rep_last_delta)]}
 		"visitor_bank_loan":
 			var add_loan: int = int(ch.get("loan_amount", 100000))
 			var old_d: int = state.debt
@@ -1404,26 +1404,26 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			return {"ok": true, "msg": "低息科技成长贷 ¥%d 已放款（月息 %.2f%%），可加速扩张！" % [add_loan, state.debt_monthly_rate * 100.0]}
 		"visitor_decline_bank":
 			state.add_reputation(2)
-			return {"ok": true, "msg": "礼貌谢绝信贷，稳健财务获中关村银行赞誉（声望 +2）。"}
+			return {"ok": true, "msg": "礼貌谢绝信贷，稳健财务获中关村银行赞誉（声望 %s）。" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"visitor_univ_lab":
 			state.rd_bonus = minf(0.45, state.rd_bonus + 0.02)
 			state.add_reputation(4)
 			for ml in state.staff:
 				if String(ml.get("room", "")) == "lab":
 					ml["tech_skill"] = mini(99, int(ml.get("tech_skill", 65)) + 1)
-			return {"ok": true, "msg": "与学院路高校共建产学研联合实验室成功！永久研发提速 +2%、声望 +4、研发全员技术 +1！"}
+			return {"ok": true, "msg": "与学院路高校共建产学研联合实验室成功！永久研发提速 +2%%、声望 %s、研发全员技术 +1！" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"visitor_univ_talk":
 			state.add_reputation(2)
 			for mt in state.staff:
 				mt["loyalty"] = mini(100, int(mt.get("loyalty", 75)) + 3)
-			return {"ok": true, "msg": "高校创业分享会掌声雷动！公司声望 +2，全员忠诚 +3！"}
+			return {"ok": true, "msg": "高校创业分享会掌声雷动！公司声望 %s，全员忠诚 +3！" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"visitor_buyer_cash":
 			var d_amt: int = int(ch.get("deal_amount", 22000))
 			state.cash += d_amt
 			state.total_revenue += d_amt
 			state.record_ledger("other_operating_rev", d_amt)
 			state.add_reputation(2)
-			return {"ok": true, "msg": "与华北渠道大买家签下季度集采框架，预付款 ¥%d 立即到账，声望 +2！" % d_amt}
+			return {"ok": true, "msg": "与华北渠道大买家签下季度集采框架，预付款 ¥%d 立即到账，声望 %s！" % [d_amt, GameState.fmt_rep_delta(state.rep_last_delta)]}
 		"visitor_buyer_promo":
 			state.temp_sales_boost = maxf(state.temp_sales_boost, 0.15)
 			state.temp_sales_months = maxi(state.temp_sales_months, 2)
@@ -1437,7 +1437,7 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			state.total_revenue += oem_amt
 			state.record_ledger("other_operating_rev", oem_amt)
 			state.add_reputation(3)
-			return {"ok": true, "msg": "与海外渠道代表安德森签下出海样机协议，外汇预付款 ¥%d 到账，声望 +3！" % oem_amt}
+			return {"ok": true, "msg": "与海外渠道代表安德森签下出海样机协议，外汇预付款 ¥%d 到账，声望 %s！" % [oem_amt, GameState.fmt_rep_delta(state.rep_last_delta)]}
 		"visitor_global_oem_promo":
 			state.temp_sales_boost = maxf(state.temp_sales_boost, 0.16)
 			state.temp_sales_months = maxi(state.temp_sales_months, 2)
@@ -1445,13 +1445,13 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			for ms_g in state.staff:
 				if String(ms_g.get("room", "")) == "sales":
 					ms_g["biz_skill"] = mini(99, int(ms_g.get("biz_skill", 65)) + 1)
-			return {"ok": true, "msg": "成功联手打造海外旗舰品牌馆！未来 2 月全渠道销量 +16%，声望 +5，销售团队商务 +1！"}
+			return {"ok": true, "msg": "成功联手打造海外旗舰品牌馆！未来 2 月全渠道销量 +16%%，声望 %s，销售团队商务 +1！" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"visitor_cloud_talk":
 			state.add_reputation(3)
 			for ml_c in state.staff:
 				if String(ml_c.get("room", "")) == "lab":
 					ml_c["loyalty"] = mini(100, int(ml_c.get("loyalty", 75)) + 5)
-			return {"ok": true, "msg": "受邀发表信创云架构主题演讲赢得满堂喝彩！声望 +3，研发团队忠诚 +5！"}
+			return {"ok": true, "msg": "受邀发表信创云架构主题演讲赢得满堂喝彩！声望 %s，研发团队忠诚 +5！" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"visitor_vc_deal":
 			var vc_amt: int = int(ch.get("vc_amount", 120000))
 			var old_d_vc: int = state.debt
@@ -1465,28 +1465,28 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			else:
 				state.debt_monthly_rate = 0.0035
 			state.add_reputation(4)
-			return {"ok": true, "msg": "获科创基金战略可转债注资 ¥%d（综合月息 %.2f%%），行业声望 +4！" % [vc_amt, state.debt_monthly_rate * 100.0]}
+			return {"ok": true, "msg": "获科创基金战略可转债注资 ¥%d（综合月息 %.2f%%），行业声望 %s！" % [vc_amt, state.debt_monthly_rate * 100.0, GameState.fmt_rep_delta(state.rep_last_delta)]}
 		"visitor_vc_decline":
 			state.add_reputation(5)
-			return {"ok": true, "msg": "坚守独立自主控股权，赢得中关村创投圈高度敬意（声望 +5）！"}
+			return {"ok": true, "msg": "坚守独立自主控股权，赢得中关村创投圈高度敬意（声望 %s）！" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"visitor_platform_yes":
 			state.temp_sales_boost = maxf(state.temp_sales_boost, 0.18)
 			state.temp_sales_months = maxi(state.temp_sales_months, 3)
 			state.sales_bonus += 0.02
 			state.add_reputation(4)
-			return {"ok": true, "msg": "登上国民级线上分发平台首屏推荐！未来 3 月销量 +18%、永久渠道 +2%、声望 +4！"}
+			return {"ok": true, "msg": "登上国民级线上分发平台首屏推荐！未来 3 月销量 +18%%、永久渠道 +2%%、声望 %s！" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"visitor_platform_free":
 			state.temp_sales_boost = maxf(state.temp_sales_boost, 0.06)
 			state.temp_sales_months = maxi(state.temp_sales_months, 1)
 			state.add_reputation(2)
-			return {"ok": true, "msg": "已完成线上平台免费入驻，品牌声望 +2，下月销量 +6%！"}
+			return {"ok": true, "msg": "已完成线上平台免费入驻，品牌声望 %s，下月销量 +6%%！" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"visitor_cloud_cert":
 			state.rd_bonus = minf(0.45, state.rd_bonus + 0.02)
 			state.add_reputation(5)
 			var p_cc: Dictionary = OperationsSim.primary_project(state)
 			if not p_cc.is_empty():
 				p_cc["progress"] = minf(98.0, float(p_cc.get("progress", 0.0)) + 16.0)
-			return {"ok": true, "msg": "顺利通过全国产信创云生态互认证！永久研发 +2%、主力项目 +16%、声望 +5！"}
+			return {"ok": true, "msg": "顺利通过全国产信创云生态互认证！永久研发 +2%%、主力项目 +16%%、声望 %s！" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"visitor_ai_compute":
 			state.add_reputation(5)
 			var p_ai: Dictionary = OperationsSim.primary_project(state)
@@ -1495,11 +1495,11 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			for m_ai in state.staff:
 				if String(m_ai.get("room", "")) == "lab":
 					m_ai["tech_skill"] = mini(99, int(m_ai.get("tech_skill", 70)) + 2)
-			return {"ok": true, "msg": "成功接入北京开放万卡智算集群！主力研发跃升 +26%、研发全员技术 +2、声望 +5！"}
+			return {"ok": true, "msg": "成功接入北京开放万卡智算集群！主力研发跃升 +26%%、研发全员技术 +2、声望 %s！" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"visitor_ai_open":
 			state.add_reputation(4)
 			state.rd_bonus = minf(0.45, state.rd_bonus + 0.01)
-			return {"ok": true, "msg": "开源工具链赢得海淀开发者社区赞誉！声望 +4、永久研发效率 +1%！"}
+			return {"ok": true, "msg": "开源工具链赢得海淀开发者社区赞誉！声望 %s、永久研发效率 +1%%！" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"patch_own_prod":
 			var patch_pid: int = int(ch.get("product_id", -1))
 			var p_nm_out: String = "主力自研产品"
@@ -1513,7 +1513,7 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			if not member.is_empty():
 				member["tech_skill"] = mini(99, int(member.get("tech_skill", 70)) + 1)
 				member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 6)
-			return {"ok": true, "msg": "【%s】内核优化补丁发布成功！产品评分 +2、寿命 +4 月，%s 技术 +1、声望 +2！" % [p_nm_out, tname]}
+			return {"ok": true, "msg": "【%s】内核优化补丁发布成功！产品评分 +2、寿命 +4 月，%s 技术 +1、声望 %s！" % [p_nm_out, tname, GameState.fmt_rep_delta(state.rep_last_delta)]}
 		"spawn_vip_order":
 			var pool_vip: Array = []
 			for op_v in state.own_products:
@@ -1552,7 +1552,7 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			return {"ok": true, "msg": "%s 成功打通海淀政企采购渠道，未来 2 月全渠道销量 +14%%！" % tname}
 		"visitor_decline":
 			state.add_reputation(1)
-			return {"ok": true, "msg": "礼貌送别访客，专注主业稳健前行（声望 +1）。"}
+			return {"ok": true, "msg": "礼貌送别访客，专注主业稳健前行（声望 %s）。" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"rival_bid_license":
 			var b_pid: int = int(ch.get("product_id", -1))
 			var b_rid: int = int(ch.get("rival_id", -1))
@@ -1630,7 +1630,7 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			state.next_rival_prod_id += 1
 			var s_nm: String = String(sold_op.get("name", "自研产品"))
 			state.add_chronicle("版权出让", "高价将【%s】全部版权出让予【%s】，一次性套现 %s！" % [s_nm, s_rname, ThemeFactory.fmt_compact_money(s_price)])
-			return {"ok": true, "msg": "【%s】版权交割完成！一次性套现 ¥%d 入账，声望 +2，可集中兵力开发下一代旗舰！" % [s_nm, s_price]}
+			return {"ok": true, "msg": "【%s】版权交割完成！一次性套现 ¥%d 入账，声望 %s，可集中兵力开发下一代旗舰！" % [s_nm, s_price, GameState.fmt_rep_delta(state.rep_last_delta)]}
 		"rival_bid_keep":
 			var k_pid: int = int(ch.get("product_id", -1))
 			for op_k in state.own_products:
@@ -1638,7 +1638,7 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 					op_k["awareness"] = minf(100.0, float(op_k.get("awareness", 50.0)) + 6.0)
 					break
 			state.add_reputation(1)
-			return {"ok": true, "msg": "婉拒友商报价，坚持核心产品独家自营，市场热度 +6、声望 +1！"}
+			return {"ok": true, "msg": "婉拒友商报价，坚持核心产品独家自营，市场热度 +6、声望 %s！" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"encourage_free":
 			if not member.is_empty():
 				member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 3)

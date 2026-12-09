@@ -191,7 +191,7 @@ static func unlock_tech_platform(state: GameState, platform_id: String) -> Dicti
 	state.add_chronicle("核心技术栈", "攻克公司级底层平台【%s】（%s）！" % [String(def["name"]), String(def["effect_short"])])
 	return {
 		"ok": true,
-		"msg": "成功攻克底层技术栈【%s】（支出 ¥%d）：%s，行业声望 +3！" % [String(def["name"]), cost, String(def["effect_short"])],
+		"msg": "成功攻克底层技术栈【%s】（支出 ¥%d）：%s，行业声望 %s！" % [String(def["name"]), cost, String(def["effect_short"]), GameState.fmt_rep_delta(state.rep_last_delta)],
 		"platform_id": platform_id,
 		"cost": cost,
 	}
@@ -1570,7 +1570,7 @@ static func license_out_product_patent(state: GameState, data: DataLoader, prod_
 		state.add_chronicle("专利授权", "向【%s】对外授权《%s》核心专利（首期 %s + 12月版税）" % [rv_name, String(p["name"]), ThemeFactory.fmt_compact_money(upfront)])
 		return {
 			"ok": true,
-			"msg": "成功向【%s】授权《%s》核心专利！首期授权费 ¥%d 即刻到账，未来 12 个月每月再收专利版税 ¥%d（关系 +15 · 声望 +3）！" % [rv_name, String(p["name"]), upfront, monthly_r],
+			"msg": "成功向【%s】授权《%s》核心专利！首期授权费 ¥%d 即刻到账，未来 12 个月每月再收专利版税 ¥%d（关系 +15 · 声望 %s）！" % [rv_name, String(p["name"]), upfront, monthly_r, GameState.fmt_rep_delta(state.rep_last_delta)],
 			"upfront": upfront,
 			"monthly_royalty": monthly_r,
 		}
