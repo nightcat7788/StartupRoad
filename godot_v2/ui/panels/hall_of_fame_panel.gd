@@ -208,6 +208,11 @@ static func _render_leaderboard_tab(body: VBoxContainer, hof_runs: Array) -> voi
 		var rtitle: String = String(run.get("rank_title", ""))
 		if not rtitle.is_empty():
 			title_h.add_child(UiWidgets.make_badge(rtitle, ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_TEXT_SUB))
+		# 破产局打红标：其 score 已按 BANKRUPT_SCORE_RATIO 折算，且在榜单中恒排在
+		# 所有通关局之后（见 ProfileStore._hof_ranks_before），标记可避免误读为 bug
+		var is_bk: bool = bool(run.get("bankrupt", false))
+		if is_bk:
+			title_h.add_child(UiWidgets.make_badge("资金链断裂", ThemeFactory.COL_RED_DARK, Color.WHITE))
 
 		var nw: int = int(run.get("net_worth", run.get("peak_net_worth", 0)))
 		var ipo_yr: int = int(run.get("ipo_year", 0))

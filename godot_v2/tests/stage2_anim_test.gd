@@ -321,6 +321,36 @@ func _test_profile_store_and_platform_bridge(data: DataLoader) -> void:
 		if a_s < b_s or (a_s == b_s and int(hof[hi].get("net_worth", 0)) < int(hof[hi + 1].get("net_worth", 0))):
 			sorted_ok = false
 	_assert(sorted_ok, "ProfileStore: Hall of Fame strictly sorted by score desc, then net_worth desc")
+
+	# 破产分层：高分破产局不得压过任何通关局（否则荣耀榜第一名会是评级 D）。
+	# 用独立 profile 验证，避免与上面已满 10 条的榜单互相干扰（Top 10 截断会丢掉末位）。
+	var tmp_bk: String = tmp_prof + ".bk"
+	var st_bk_hof: GameState = TurnEngine.create_new_game(data, "tsinghua", "破产高分局", 5999)
+	st_bk_hof.bankrupt = true
+	st_bk_hof.cash = -3800000
+	# 破产局 score 故意给到 104（满分），仍必须排在所有通关局之后
+	ProfileStore.record_hall_of_fame_run(st_bk_hof, {"score": 104, "grade": "D", "net_worth": 74166982, "own_products": 14}, tmp_bk)
+	var st_ok_hof: GameState = TurnEngine.create_new_game(data, "tsinghua", "通关低分局", 5998)
+	ProfileStore.record_hall_of_fame_run(st_ok_hof, {"score": 40, "grade": "B", "net_worth": 100000, "own_products": 1}, tmp_bk)
+	var hof2: Array = ProfileStore.get_hall_of_fame(tmp_bk)
+	_assert(hof2.size() == 2, "ProfileStore: bankrupt-tier probe board keeps both runs (got %d)" % hof2.size())
+	_assert(not bool(hof2[0].get("bankrupt", false)), "ProfileStore: a 104-point bankrupt run must NOT outrank a 40-point survivor")
+	_assert(bool(hof2[1].get("bankrupt", false)), "ProfileStore: the bankrupt run is kept (not dropped) and ranked last")
+	var bk_all_last: bool = true
+	var seen_bk: bool = false
+	for e_h in hof2:
+		var is_b: bool = bool(e_h.get("bankrupt", false))
+		if is_b:
+			seen_bk = true
+		elif seen_bk:
+			bk_all_last = false
+	_assert(bk_all_last, "ProfileStore: all bankrupt runs sort after every non-bankrupt run")
+	if FileAccess.file_exists(ProjectSettings.globalize_path(tmp_bk)):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_bk))
+	# 旧存档缺 bankrupt 字段时按未破产处理，不得因缺字段而误判为破产
+	var legacy_a: Dictionary = {"score": 90, "net_worth": 100}
+	var legacy_b: Dictionary = {"score": 95, "net_worth": 200, "bankrupt": true}
+	_assert(ProfileStore._hof_ranks_before(legacy_a, legacy_b), "ProfileStore: legacy entry without bankrupt field ranks before a bankrupt entry")
 	_assert(ProfileStore.get_unlocked_map(tmp_prof).has("ach_all_five_protags"), "ProfileStore: completing all 5 protagonists unlocks ach_all_five_protags")
 
 	if FileAccess.file_exists(tmp_abs):

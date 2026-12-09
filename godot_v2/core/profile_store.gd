@@ -262,6 +262,22 @@ static func evaluate_run_achievements(
 	return newly
 
 
+# 名人堂排序：通关局永远排在破产局之前，层内再按 score → net_worth 降序。
+# 破产局的 score 不失效（资产、里程碑、并购都真实发生过），但「跑完 43 年」是比
+# 「高分破产」更强的成就，若只按 score 排序会出现 D 评级压过 SS 通关局、荣耀榜
+# 第一名不是通关局的自相矛盾。旧存档缺 bankrupt 字段时按未破产处理。
+static func _hof_ranks_before(a: Dictionary, b: Dictionary) -> bool:
+	var ba: bool = bool(a.get("bankrupt", false))
+	var bb: bool = bool(b.get("bankrupt", false))
+	if ba != bb:
+		return not ba
+	var sa: int = int(a.get("score", 0))
+	var sb: int = int(b.get("score", 0))
+	if sa != sb:
+		return sa > sb
+	return int(a.get("net_worth", 0)) > int(b.get("net_worth", 0))
+
+
 static func record_hall_of_fame_run(
 	state: GameState,
 	eval_res: Dictionary,
@@ -289,15 +305,12 @@ static func record_hall_of_fame_run(
 		"milestones_done": int(eval_res.get("milestones_done", state.achieved_milestones.size())),
 		"end_date": state.date_string(),
 		"completed_43_years": state.completed_43_years,
+		"bankrupt": state.bankrupt,
 		"recorded_at": Time.get_date_string_from_system(),
 	}
 	hof.append(entry)
 	hof.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var sa: int = int(a.get("score", 0))
-		var sb: int = int(b.get("score", 0))
-		if sa != sb:
-			return sa > sb
-		return int(a.get("net_worth", 0)) > int(b.get("net_worth", 0))
+		return _hof_ranks_before(a, b)
 	)
 	if hof.size() > MAX_HALL_OF_FAME:
 		hof = hof.slice(0, MAX_HALL_OF_FAME)

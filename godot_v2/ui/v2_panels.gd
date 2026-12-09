@@ -1080,7 +1080,13 @@ static func render_ending(box: VBoxContainer, state: GameState, data: DataLoader
 	var arch_s: String = String(ev.get("archetype_tag", ""))
 	if not arch_s.is_empty():
 		title_h_e.add_child(UiWidgets.make_badge("流派 · " + arch_s, ThemeFactory.COL_PRIMARY, Color.WHITE))
-	tv.add_child(UiWidgets.make_label("经营历程：%s（共 %d 年） · 综合得分 %d / 100" % [state.date_string(), int(ev["years_played"]), int(ev["score"])], 12, ThemeFactory.COL_AMBER_HOVER, true))
+	var score_line: String = "经营历程：%s（共 %d 年） · 综合得分 %d / %d" % [
+		state.date_string(), int(ev["years_played"]), int(ev["score"]), int(ev.get("score_max", ProgressionSim.SCORE_MAX)),
+	]
+	# 破产局说明分数折算，避免「97 分却判 D」看起来像 bug
+	if state.bankrupt and int(ev.get("raw_score", int(ev["score"]))) > int(ev["score"]):
+		score_line += "（破产折算前 %d 分）" % int(ev["raw_score"])
+	tv.add_child(UiWidgets.make_label(score_line, 12, ThemeFactory.COL_AMBER_HOVER, true))
 	var ep_txt: String = String(ev.get("epilogue", ""))
 	var full_cmt: String = String(ev["comment"]) + ((" " + ep_txt) if not ep_txt.is_empty() else "")
 	var cl: Label = UiWidgets.make_label(full_cmt, 11, ThemeFactory.COL_TEXT_SUB)

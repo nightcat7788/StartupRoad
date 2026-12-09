@@ -383,6 +383,16 @@ const GRADE_S: int = 72
 const GRADE_A: int = 54
 const GRADE_B: int = 38
 
+# 终局综合得分上限（净资产 34 + 里程碑 26 + 自研 18 + IPO 8 + 声望 8 + 生态 10）。
+# UI 展示「得分 / SCORE_MAX」必须读这个常量，不要硬编码 100。
+const SCORE_MAX: int = 104
+
+# 破产局的得分折算系数。破产只代表现金断裂，地产、库存、股票与已完成的里程碑
+# 都真实存在，所以 score 不清零；但这些资产要打折变现、经营也已中断，
+# 不折算会出现「97 分 + 评级 D」这种自相矛盾的展示（实测 full bot 跑出 97 分）。
+# 0.5 让破产局分数落在 D 评级应有的量级，同时保留破产局之间的相对次序。
+const BANKRUPT_SCORE_RATIO: float = 0.5
+
 
 static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictionary:
 	var nw: int = state.net_worth(data)
@@ -397,6 +407,11 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 	score += mini(8, int(round(float(state.reputation) * 0.08)))
 	var fac_sum: int = EstateSim.facility_level(state, "lab") + EstateSim.facility_level(state, "sales") + EstateSim.facility_level(state, "mgmt")
 	score += mini(10, state.ma_deals_done * 3 + mini(4, fac_sum / 2) + mini(3, state.annual_awards.size() / 2) + (1 if state.total_oem_profit >= 100000 else 0))
+	# 破产局的分数按 BANKRUPT_SCORE_RATIO 折算：分项都真实发生过，但经营中断、
+	# 资产需打折变现，不折算会出现「97 分 + 评级 D」的自相矛盾展示。
+	var raw_score: int = score
+	if state.bankrupt:
+		score = int(floor(float(score) * BANKRUPT_SCORE_RATIO))
 
 	var grade: String = "C"
 	var rank_title: String = "中关村拓荒行者"
@@ -484,6 +499,8 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 
 	return {
 		"score": score,
+		"raw_score": raw_score,
+		"score_max": SCORE_MAX,
 		"grade": grade,
 		"rank_title": rank_title,
 		"archetype_tag": archetype_tag,

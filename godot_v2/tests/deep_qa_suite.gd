@@ -389,6 +389,20 @@ func _test_bankruptcy_and_ending_state_machine(data: DataLoader) -> void:
 	_assert(st_bk.bankrupt, "Bankruptcy: triggers cleanly when cash < -200k and low stock portfolio")
 	var ev_end: Dictionary = ProgressionSim.evaluate_final_score(st_bk, data)
 	_assert(String(ev_end["grade"]) == "D", "Bankruptcy: final Hall of Fame grade is D")
+	# 破产折算：分项真实发生过但经营中断，score 按 BANKRUPT_SCORE_RATIO 折算，
+	# 且必须低于同配置的非破产局，避免「高分 + 评级 D」的自相矛盾展示
+	var bk_score: int = int(ev_end.get("score", -1))
+	var bk_raw: int = int(ev_end.get("raw_score", -1))
+	_assert(bk_raw > bk_score and bk_score == int(floor(float(bk_raw) * ProgressionSim.BANKRUPT_SCORE_RATIO)),
+		"Bankruptcy: score is discounted from raw_score (raw=%d score=%d)" % [bk_raw, bk_score])
+	_assert(int(ev_end.get("score_max", 0)) == ProgressionSim.SCORE_MAX and ProgressionSim.SCORE_MAX == 104,
+		"Bankruptcy: evaluate_final_score exposes score_max=104 (UI must not hardcode 100)")
+	# 对照：同一局只翻转 bankrupt 标志，raw_score 必须不变（折算只作用于 score）
+	var st_same: GameState = GameState.from_dict(st_bk.to_dict())
+	st_same.bankrupt = false
+	var ev_same: Dictionary = ProgressionSim.evaluate_final_score(st_same, data)
+	_assert(int(ev_same.get("raw_score", -1)) == bk_raw, "Bankruptcy: raw_score is identical before/after bankruptcy (discount only applies to score, raw=%d vs %d)" % [bk_raw, int(ev_same.get("raw_score", -1))])
+	_assert(int(ev_same.get("score", 0)) > bk_score, "Bankruptcy: the same run scores strictly higher once it avoids bankruptcy (%d > %d)" % [int(ev_same.get("score", 0)), bk_score])
 	var t_before: int = st_bk.turn_index
 	var evs_after: Array = TurnEngine.advance_month(st_bk, data)
 	_assert(evs_after.is_empty() and st_bk.turn_index == t_before, "Bankruptcy: further advance_month is strictly locked")
