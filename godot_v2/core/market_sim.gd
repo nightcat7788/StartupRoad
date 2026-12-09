@@ -1206,13 +1206,12 @@ static func sync_product_lifecycle_flags(state: GameState, data: DataLoader) -> 
 		ag["retired"] = is_ret
 	for op in state.own_products:
 		var age_m: int = int(op.get("age_months", 0))
-		var extra_life: int = int(op.get("focus_extra_life", 0))
-		var max_life: int = (60 if String(op.get("kind", "software")) == "hardware" else 66) + extra_life
+		var max_life: int = OperationsSim.product_max_life(op, state.year)
 		# 品类退市后存量自研品视同技术老化：停自动补货、退出广告/招标/分销选品，仅余温清仓
 		var cat_dead: bool = false
 		if data != null:
 			cat_dead = String(OperationsSim.category_lifecycle(state, data.categories_by_id.get(int(op.get("category_id", -1)), {})).get("phase", "alive")) == "sunset"
-		op["obsolete"] = cat_dead or age_m >= max_life - 12
+		op["obsolete"] = cat_dead or age_m >= OperationsSim.product_obsolete_age(max_life)
 
 
 static func bulk_restock_plan(state: GameState) -> Dictionary:
@@ -1815,6 +1814,7 @@ static func acquire_rival_product(state: GameState, data: DataLoader, rival_prod
 		"stock": 45 + carried_stock,
 		"stock_cost": 45 * unit_c + carried_stock_cost,
 		"age_months": 0,
+		"launch_year": state.year,
 		"total_sold": 0,
 		"total_revenue": 0,
 		"awareness": 66.0,
@@ -2335,10 +2335,11 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 		var age_m: int = int(op.get("age_months", 0)) + 1
 		op["age_months"] = age_m
 		var extra_life: int = int(op.get("focus_extra_life", 0))
-		var max_life: int = (60 if String(op.get("kind", "software")) == "hardware" else 66) + extra_life
+		var base_life: int = OperationsSim.product_base_life(op, state.year)
+		var max_life: int = base_life + extra_life
 		# 与 sync_product_lifecycle_flags 同口径：品类退市的存量自研品同样视同技术老化（防止本行覆盖回 false）
 		var cat_dead_m: bool = String(OperationsSim.category_lifecycle(state, data.categories_by_id.get(int(op.get("category_id", -1)), {})).get("phase", "alive")) == "sunset"
-		var is_obsolete: bool = cat_dead_m or age_m >= max_life - 12
+		var is_obsolete: bool = cat_dead_m or age_m >= OperationsSim.product_obsolete_age(max_life)
 		op["obsolete"] = is_obsolete
 		var wave_m: int = int(op.get("upgrade_wave_months", 0))
 		var wave_mult: float = 1.0 + (float(op.get("upgrade_wave_boost", 0.0)) if wave_m > 0 else 0.0)
@@ -2368,12 +2369,18 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			var score_f: float = 0.72 + float(int(op.get("weighted_score", 65))) / 80.0
 			var age_decay: float = 1.05
 			var decay_slow: float = clampf(1.0 - float(extra_life) * 0.025, 0.72, 1.0)
-			if age_m <= 24:
+			var ref_life: float = 60.0 if String(op.get("kind", "software")) == "hardware" else 66.0
+			var life_scale: float = clampf(float(base_life) / ref_life, 0.65, 1.0)
+			var peak_end: int = maxi(20, int(round(24.0 * life_scale)))
+			var mid_end: int = maxi(peak_end + 12, int(round(48.0 * life_scale)))
+			var mid_slope: float = 0.48 / float(mid_end - peak_end)
+			var tail_slope: float = 0.022 / life_scale
+			if age_m <= peak_end:
 				age_decay = 1.05
-			elif age_m <= 48:
-				age_decay = clampf(1.05 - float(age_m - 24) * 0.020 * decay_slow, 0.55, 1.05)
+			elif age_m <= mid_end:
+				age_decay = clampf(1.05 - float(age_m - peak_end) * mid_slope * decay_slow, 0.55, 1.05)
 			else:
-				age_decay = clampf(0.55 - float(age_m - 48) * 0.022 * decay_slow, 0.14, 0.55)
+				age_decay = clampf(0.55 - float(age_m - mid_end) * tail_slope * decay_slow, 0.14, 0.55)
 			var comp_eval: Dictionary = OperationsSim.own_product_competitiveness(state, data, op)
 			op["comp_index"] = int(comp_eval.get("index", 60))
 			op["comp_tier"] = String(comp_eval.get("tier", "even"))

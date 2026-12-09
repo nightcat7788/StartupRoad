@@ -1564,3 +1564,17 @@ func _test_category_lifecycle_realworld_sunset(data: DataLoader) -> void:
 	_assert(String(OperationsSim.category_lifecycle(st08, cat_floppy)["phase"]) == "sunset", "Lifecycle 2008-01: 软驱 sunset (2007)")
 	_assert(String(OperationsSim.category_lifecycle(st08, cat_modem)["phase"]) == "sunset", "Lifecycle 2008-01: Modem sunset (2008)")
 	_assert(String(OperationsSim.category_lifecycle(st08, cat_ai)["phase"]) == "alive" and is_equal_approx(float(OperationsSim.category_lifecycle(st08, cat_ai)["mult"]), 1.0), "Lifecycle 2008: AI 芯片 alive ×1.0")
+
+	# 批次 5（P1-a/b）：年代化自研寿命冻结 + 旧档回推 + 后期友商竞争压力收窄
+	_assert(OperationsSim.product_max_life({"kind": "hardware", "launch_year": 1988}, 2020) == 60, "Era life: 1988 hw frozen at 60m even in 2020")
+	_assert(OperationsSim.product_max_life({"kind": "hardware", "launch_year": 2018, "focus_extra_life": 8}, 2018) == 56, "Era life: 2018 hw 48m + 8m extra = 56m")
+	_assert(OperationsSim.product_max_life({"kind": "software", "launch_year": 2018}, 2018) == 56, "Era life: 2018 sw 56m")
+	_assert(OperationsSim.product_max_life({"kind": "hardware", "age_months": 12}, 2016) == 48, "Era life legacy fallback: age 12m in 2016 -> launch 2015 -> 48m")
+	_assert(OperationsSim.product_obsolete_age(60) == 48 and OperationsSim.product_obsolete_age(48) == 38, "Era obsolete age: 60->48m (1980s unchanged), 48->38m (2014+ proportional)")
+	var st_c84: GameState = TurnEngine.create_new_game(data, "heir", "竞争84", 8411)
+	st_c84.year = 1988
+	st_c84.rival_products = [{"id": 1, "rival_id": 1, "rival_name": "劲敌", "name": "竞品1", "category_id": 0, "quality": 80, "price": 1000, "age_months": 3}]
+	var c84: Dictionary = RivalAiSim.category_competition_info(st_c84, 0, 80, 1000)
+	st_c84.year = 2018
+	var c18: Dictionary = RivalAiSim.category_competition_info(st_c84, 0, 80, 1000)
+	_assert(float(c18["comp_factor"]) < float(c84["comp_factor"]) and int(c18["share_pct"]) <= int(c84["share_pct"]), "Era competition: 2018 player hidden edge narrower than 1988 (%.3f < %.3f)" % [float(c18["comp_factor"]), float(c84["comp_factor"])])

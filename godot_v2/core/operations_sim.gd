@@ -497,6 +497,30 @@ static func retired_categories(state: GameState, data: DataLoader) -> Array:
 	return out
 
 
+# 自研产品年代化基准寿命（按上市年冻结，旧档按 current_year - age_months/12 回推）
+# 温和梯度：硬件 60 -> 56 -> 52 -> 48；软件 66 -> 63 -> 60 -> 56，兼顾年代加速与后期双线现金流衔接
+static func product_base_life(prod: Dictionary, current_year: int = 1984) -> int:
+	var is_hw: bool = String(prod.get("kind", "software")) == "hardware"
+	var launch_y: int = int(prod.get("launch_year", 0))
+	if launch_y <= 0:
+		launch_y = clampi(current_year - int(prod.get("age_months", 0)) / 12, 1984, 2026)
+	if launch_y <= 1993:
+		return 60 if is_hw else 66
+	if launch_y <= 2003:
+		return 56 if is_hw else 63
+	if launch_y <= 2013:
+		return 52 if is_hw else 60
+	return 48 if is_hw else 56
+
+
+static func product_max_life(prod: Dictionary, current_year: int = 1984) -> int:
+	return product_base_life(prod, current_year) + int(prod.get("focus_extra_life", 0))
+
+
+static func product_obsolete_age(max_life: int) -> int:
+	return maxi(max_life - 12, int(round(float(max_life) * 0.80)))
+
+
 static func upcoming_categories(state: GameState, data: DataLoader, limit: int = 4) -> Array:
 	var locked: Array = []
 	for c in data.categories:
@@ -1376,6 +1400,7 @@ static func _finalize_product(
 		"roi_break_even_notified": false,
 		"blockbuster_notified": false,
 		"age_months": 0,
+		"launch_year": state.year,
 		"total_sold": 0,
 		"total_revenue": 0,
 		"upgrade_wave_months": wave_months,
@@ -1840,9 +1865,8 @@ static func own_product_competitiveness(state: GameState, _data: DataLoader, pro
 	var sell_p: int = maxi(1, int(prod.get("sell_price", 1000)))
 	var base_p: int = maxi(1, int(prod.get("base_price", sell_p)))
 	var age_m: int = int(prod.get("age_months", 0))
-	var extra_life: int = int(prod.get("focus_extra_life", 0))
-	var max_life: int = (60 if String(prod.get("kind", "software")) == "hardware" else 66) + extra_life
-	var is_obs: bool = bool(prod.get("obsolete", age_m >= max_life - 12))
+	var max_life: int = product_max_life(prod, state.year)
+	var is_obs: bool = bool(prod.get("obsolete", age_m >= product_obsolete_age(max_life)))
 
 	var comp: Dictionary = RivalAiSim.category_competition_info(state, cat_id, score, sell_p)
 	var r_cnt: int = int(comp.get("rival_count", 0))

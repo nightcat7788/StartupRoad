@@ -160,7 +160,9 @@ static func category_competition_info(
 			top_rival_price = rp_price_i
 
 	var p_price_f: float = maxf(100.0, float(player_price))
-	var player_power: float = (float(maxi(35, player_quality)) / sqrt(p_price_f / 600.0)) * 1.12
+	# 早期保留 1.12 创业护航；2000 年后随市场成熟收窄至 1.09 -> 1.06，增强后期友商新品真实竞争压力
+	var player_edge: float = 1.12 if state.year < 2000 else (1.09 if state.year < 2010 else 1.06)
+	var player_power: float = (float(maxi(35, player_quality)) / sqrt(p_price_f / 600.0)) * player_edge
 	var total_power: float = player_power + rival_power_sum
 	var share_pct: int = clampi(int(round((player_power / maxf(1.0, total_power)) * 100.0)), 8, 96)
 
@@ -244,9 +246,9 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 		if delta > int(round(20000.0 * era_m)):
 			rv["reputation"] = mini(99, int(rv.get("reputation", 25)) + 1)
 
-	# 3. 自主新品研发与发布（克制防泛滥节奏：全场在售竞品上限 6–10 款、全市场至少间隔 4–6 月、单厂 12 月冷却且同厂至多 2 款）
-	var target_min: int = mini(7, 4 + active_rvs.size() / 10)
-	var target_max: int = mini(10, 6 + active_rvs.size() / 8)
+	# 3. 自主新品研发与发布（前期克制 6–10 款防泛滥，2000 年后赛道扩容同步提至 9–12 款减少空赛道）
+	var target_min: int = mini(9 if state.year >= 2000 else 7, 4 + active_rvs.size() / (8 if state.year >= 2000 else 10))
+	var target_max: int = mini(12 if state.year >= 2000 else 10, 6 + active_rvs.size() / (6 if state.year >= 2000 else 8))
 	var last_rel_turn: int = -99
 	var rv_last_launch: Dictionary = {}
 	var rv_prod_cnt: Dictionary = {}
