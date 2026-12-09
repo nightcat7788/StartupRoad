@@ -750,32 +750,23 @@ func _set_modal_header(title: String, sub: String, icon_name: String) -> void:
 	_modal_sub.text = sub
 	_modal_icon.texture = ThemeFactory.get_icon(icon_name)
 
-	# 品牌统一抬头：研发/卖场采用深炭玉金属控制台底盘；其余经营面板墨蓝配暖纸；报刊保留朱红宣纸
+	# 全游戏统一护眼暖沙底盘（消除卖场/研发纯黑底与 3D 明亮城景间的明暗骤切疲劳）；报刊保留朱红宣纸
 	var hdr_bg: Color = ThemeFactory.COL_BRAND_NAVY
-	var hdr_acc: Color = ThemeFactory.COL_GOLD
+	var hdr_acc: Color = ThemeFactory.COL_GOLD_LIGHT
 	var canvas_bg: Color = ThemeFactory.COL_MODAL_CANVAS
-	var is_console_panel: bool = (_current_panel == "research" or _current_panel == "market")
 	if _current_panel == "newspaper" or _current_panel == "monthly_gazette":
-		hdr_bg = Color("#4A1416")
+		hdr_bg = Color("#592324")
 		canvas_bg = ThemeFactory.COL_NEWSPRINT
-	elif is_console_panel:
-		canvas_bg = Color("#0E1715")
-	_modal_card.material = null if is_console_panel else ThemeFactory.get_ui_shader_material("parchment_grain")
+	_modal_card.material = ThemeFactory.get_ui_shader_material("parchment_grain")
 	if _modal_scroll != null:
 		var vsb: VScrollBar = _modal_scroll.get_v_scroll_bar()
 		if vsb != null:
-			if is_console_panel:
-				vsb.add_theme_stylebox_override("scroll", ThemeFactory.make_box(Color("#0B1311"), Color(0, 0, 0, 0), 4, 0, 2, 2))
-				vsb.add_theme_stylebox_override("grabber", ThemeFactory.make_box(Color("#2F4942"), Color(0, 0, 0, 0), 4, 0, 0, 0))
-				vsb.add_theme_stylebox_override("grabber_highlight", ThemeFactory.make_box(Color("#486D63"), Color(0, 0, 0, 0), 4, 0, 0, 0))
-				vsb.add_theme_stylebox_override("grabber_pressed", ThemeFactory.make_box(Color("#C9973E"), Color(0, 0, 0, 0), 4, 0, 0, 0))
-			else:
-				for sb_k in ["scroll", "grabber", "grabber_highlight", "grabber_pressed"]:
-					vsb.remove_theme_stylebox_override(sb_k)
+			for sb_k in ["scroll", "grabber", "grabber_highlight", "grabber_pressed"]:
+				vsb.remove_theme_stylebox_override(sb_k)
 
-	var card_sb: StyleBoxFlat = ThemeFactory.make_box(canvas_bg, Color(0.75, 0.58, 0.28, 0.62), 14, 1, 0, 0, 28)
-	card_sb.shadow_color = Color(0.08, 0.07, 0.05, 0.44)
-	card_sb.shadow_offset = Vector2(0, 12)
+	var card_sb: StyleBoxFlat = ThemeFactory.make_box(canvas_bg, Color(0.68, 0.62, 0.50, 0.65), 14, 1, 0, 0, 24)
+	card_sb.shadow_color = Color(0.10, 0.09, 0.07, 0.34)
+	card_sb.shadow_offset = Vector2(0, 10)
 	_modal_card.add_theme_stylebox_override("panel", card_sb)
 	var hsb: StyleBoxFlat = StyleBoxFlat.new()
 	hsb.bg_color = hdr_bg
@@ -790,10 +781,10 @@ func _set_modal_header(title: String, sub: String, icon_name: String) -> void:
 	hsb.content_margin_top = 12
 	hsb.content_margin_bottom = 12
 	_modal_hdr_panel.add_theme_stylebox_override("panel", hsb)
-	_modal_title.add_theme_color_override("font_color", Color("#F6EEDC"))
+	_modal_title.add_theme_color_override("font_color", Color("#F5F1E8"))
 	_modal_sub.add_theme_font_size_override("font_size", 13)
-	_modal_sub.add_theme_color_override("font_color", Color("#D9C79E"))
-	var ic_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#121D1A"), Color(0.86, 0.68, 0.34, 0.72), 10, 1, 5, 5, 2)
+	_modal_sub.add_theme_color_override("font_color", Color("#D5CEC0"))
+	var ic_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#27332E"), Color(0.82, 0.70, 0.48, 0.56), 10, 1, 5, 5, 2)
 	ic_sb.border_width_top = 2
 	_modal_icon_wrap.add_theme_stylebox_override("panel", ic_sb)
 	_modal_icon.modulate = Color.WHITE

@@ -1,67 +1,67 @@
 class_name ThemeFactory
 extends RefCounted
 
-# 建筑图集编辑风配色系统（1:1 对齐千人小镇实景 #F6F5F0 暖白纸底 + #2E3A34 墨绿炭灰字 + #3A6352 鼠尾草绿强调）
-const COL_SURFACE: Color = Color("#FAF9F5")
-const COL_SURFACE_ALT: Color = Color("#EFECE4")
-const COL_SURFACE_SOFT: Color = Color("#E7E4DA")
-const COL_SURFACE_HOVER: Color = Color("#EAE5D9")
-const COL_MODAL_CANVAS: Color = Color("#F6F5F0")
-const COL_CARD_BORDER: Color = Color("#DDDAD0")
-const COL_BORDER: Color = Color("#CBC7BC")
-const COL_BORDER_LIGHT: Color = Color("#E5E2D8")
+# 低蓝光护眼「暖沙亚麻·哑光古铜」全游戏统一配色系统（柔化纯白眩光、消除暗黑荧光疲劳，与暖阳 3D 城景自然融合）
+const COL_SURFACE: Color = Color("#F5F1E8")
+const COL_SURFACE_ALT: Color = Color("#E7E1D4")
+const COL_SURFACE_SOFT: Color = Color("#DED7C8")
+const COL_SURFACE_HOVER: Color = Color("#ECE6D9")
+const COL_MODAL_CANVAS: Color = Color("#EAE4D8")
+const COL_CARD_BORDER: Color = Color("#D4CCBC")
+const COL_BORDER: Color = Color("#C4BAA7")
+const COL_BORDER_LIGHT: Color = Color("#DED7C8")
 
-# 品牌核心色（炭绿墨色 + 建筑鼠尾草绿 + 暖金/朱砂语义色）
-const COL_BRAND_NAVY: Color = Color("#2E3B35")
-const COL_BRAND_NAVY_RAISED: Color = Color("#394A42")
-const COL_BRAND_NAVY_HOVER: Color = Color("#465B51")
-const COL_BRAND_GOLD_HI: Color = Color("#D69E36")
-const COL_BRAND_CINNABAR: Color = Color("#B94A3B")
-const COL_BRAND_CREAM_TEXT: Color = Color("#FAF9F5")
+# 品牌核心色（柔和暖炭绿墨 + 哑光古铜金 + 柔陶朱砂）
+const COL_BRAND_NAVY: Color = Color("#34423D")
+const COL_BRAND_NAVY_RAISED: Color = Color("#40504A")
+const COL_BRAND_NAVY_HOVER: Color = Color("#4C5E57")
+const COL_BRAND_GOLD_HI: Color = Color("#CFA052")
+const COL_BRAND_CINNABAR: Color = Color("#B55246")
+const COL_BRAND_CREAM_TEXT: Color = Color("#F5F1E8")
 
-# PC 单机大亨级半透明磨砂炭墨浮岛 HUD 材质（呼应 3D 暖石/炭黑/香槟金城市色板，零网页白边）
-const COL_HUD_BG: Color = Color(0.102, 0.125, 0.118, 0.86)
-const COL_HUD_SURFACE: Color = Color(0.155, 0.188, 0.176, 0.88)
-const COL_HUD_SURFACE_HOVER: Color = Color(0.215, 0.258, 0.240, 0.94)
-const COL_HUD_BORDER: Color = Color(0.84, 0.80, 0.72, 0.24)
-const COL_HUD_GOLD_BORDER: Color = Color(0.84, 0.69, 0.42, 0.56)
-const COL_HUD_TEXT: Color = Color("#F4F1EA")
-const COL_HUD_MUTED: Color = Color("#AEB7B2")
-const COL_GOLD: Color = Color("#B88228")
-const COL_GOLD_LIGHT: Color = Color("#D9A648")
-const COL_GOLD_DARK: Color = Color("#855A16")
+# PC 单机大亨级半透明柔炭浮岛 HUD 材质（较深绿黑适度提亮柔化，与明亮 3D 城景过渡更顺眼）
+const COL_HUD_BG: Color = Color(0.165, 0.195, 0.185, 0.86)
+const COL_HUD_SURFACE: Color = Color(0.225, 0.260, 0.248, 0.88)
+const COL_HUD_SURFACE_HOVER: Color = Color(0.285, 0.325, 0.310, 0.94)
+const COL_HUD_BORDER: Color = Color(0.86, 0.82, 0.74, 0.26)
+const COL_HUD_GOLD_BORDER: Color = Color(0.82, 0.70, 0.48, 0.48)
+const COL_HUD_TEXT: Color = Color("#F2EEE6")
+const COL_HUD_MUTED: Color = Color("#B6BEB9")
+const COL_GOLD: Color = Color("#B37E2F")
+const COL_GOLD_LIGHT: Color = Color("#CFA052")
+const COL_GOLD_DARK: Color = Color("#865B1C")
 
 # 1984 经典报刊纸面色板（《中关村商报》）
-const COL_NEWSPRINT: Color = Color("#F5EFE0")
-const COL_NEWSPRINT_CARD: Color = Color("#FBF7EC")
-const COL_NEWSPRINT_RULE: Color = Color("#C9BEA8")
-const COL_NEWSPRINT_INK: Color = Color("#241F1C")
-const COL_NEWSPRINT_CRIMSON: Color = Color("#8B1A1E")
+const COL_NEWSPRINT: Color = Color("#EFE8D8")
+const COL_NEWSPRINT_CARD: Color = Color("#F7F2E6")
+const COL_NEWSPRINT_RULE: Color = Color("#C8BDA7")
+const COL_NEWSPRINT_INK: Color = Color("#282420")
+const COL_NEWSPRINT_CRIMSON: Color = Color("#8F292B")
 
-# 语义色（千人小镇鼠尾草墨绿主强调 + 建筑柔和语义色）
-const COL_PRIMARY: Color = Color("#386352")
-const COL_PRIMARY_HOVER: Color = Color("#274C3E")
-const COL_PRIMARY_SOFT: Color = Color("#DCE6DA")
+# 低饱和莫兰迪语义色（久看护眼、无高饱和荧光刺眼感）
+const COL_PRIMARY: Color = Color("#3B6E5C")
+const COL_PRIMARY_HOVER: Color = Color("#2D5648")
+const COL_PRIMARY_SOFT: Color = Color("#DCE8E1")
 
-const COL_AMBER: Color = Color("#B87D24")
-const COL_AMBER_HOVER: Color = Color("#7A4E0F")
-const COL_AMBER_SOFT: Color = Color("#F9F1DF")
+const COL_AMBER: Color = Color("#B37E2F")
+const COL_AMBER_HOVER: Color = Color("#80571B")
+const COL_AMBER_SOFT: Color = Color("#F3EAD6")
 
-const COL_GREEN: Color = Color("#2F7A52")
-const COL_GREEN_DARK: Color = Color("#205C3C")
-const COL_GREEN_SOFT: Color = Color("#E1EFE6")
+const COL_GREEN: Color = Color("#327858")
+const COL_GREEN_DARK: Color = Color("#245C43")
+const COL_GREEN_SOFT: Color = Color("#DFECE4")
 
-const COL_RED: Color = Color("#B84739")
-const COL_RED_DARK: Color = Color("#913327")
-const COL_RED_SOFT: Color = Color("#F7E6E3")
+const COL_RED: Color = Color("#B55246")
+const COL_RED_DARK: Color = Color("#8F3B31")
+const COL_RED_SOFT: Color = Color("#F3E2DF")
 
-const COL_PURPLE: Color = Color("#5C5F8F")
-const COL_PURPLE_SOFT: Color = Color("#ECECF4")
+const COL_PURPLE: Color = Color("#5D6188")
+const COL_PURPLE_SOFT: Color = Color("#E7E8F1")
 
-const COL_TEAL: Color = Color("#386352")
-const COL_TEXT: Color = Color("#2E3B35")
-const COL_TEXT_SUB: Color = Color("#4E5A54")
-const COL_MUTED: Color = Color("#6D7771")
+const COL_TEAL: Color = Color("#3F7085")
+const COL_TEXT: Color = Color("#2A322E")
+const COL_TEXT_SUB: Color = Color("#4E5954")
+const COL_MUTED: Color = Color("#6E7872")
 
 static var _cached_font: Font = null
 static var _cached_bold_font: Font = null
@@ -512,20 +512,20 @@ static func style_role_button(btn: Button, role: String, radius: int = 7) -> voi
 	var txt: Color = Color("#F8F6F0")
 	match role:
 		"gold":
-			bg = Color("#B57D24")
-			hov = Color("#9A681A")
-			edge = Color("#8C5D15")
-			txt = Color("#FFFDF8")
+			bg = Color("#B37E2F")
+			hov = Color("#986823")
+			edge = Color("#875C1E")
+			txt = Color("#FBF8F1")
 		"positive":
-			bg = Color("#2F5E4E")
-			hov = Color("#23493C")
-			edge = Color("#204237")
-			txt = Color("#FAF9F5")
+			bg = Color("#386B59")
+			hov = Color("#2C5647")
+			edge = Color("#264B3E")
+			txt = Color("#F7F5EF")
 		"danger":
-			bg = Color("#B44538")
-			hov = Color("#94362B")
-			edge = Color("#873026")
-			txt = Color("#FFF7F5")
+			bg = Color("#B25145")
+			hov = Color("#954036")
+			edge = Color("#85382F")
+			txt = Color("#FCF5F3")
 		"secondary":
 			bg = COL_SURFACE_ALT
 			hov = COL_SURFACE_HOVER
