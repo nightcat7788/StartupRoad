@@ -17,6 +17,8 @@ static func render(
 	rng.seed = state.rng_seed + state.turn_index * 3571 + state.spy_ops_done * 97 + state.lawsuits_won * 53
 
 	var law_open: bool = ProgressionSim.is_unlocked(state, "espionage_law")
+	var ma_open: bool = RivalrySim.can_acquire_rivals(state)
+	var eff_tab: int = 0 if (rivalry_tab == 2 and not ma_open) else rivalry_tab
 	var active_rvs: Array = RivalAiSim.active_rivals(state)
 	var active_rv_cnt: int = active_rvs.size()
 	var ma_done: int = state.ma_deals_done
@@ -24,39 +26,42 @@ static func render(
 	var krow: HBoxContainer = HBoxContainer.new()
 	krow.add_theme_constant_override("separation", 10)
 	box.add_child(krow)
-	krow.add_child(UiWidgets.make_kpi_tile("法务防火墙", ("已开启 (防窃密)" if state.legal_shield_active else "未开启") if law_open else "1987年03月解锁", ThemeFactory.COL_GREEN_DARK if state.legal_shield_active else ThemeFactory.COL_MUTED))
-	krow.add_child(UiWidgets.make_kpi_tile("待处理诉讼", "%d 起案件" % state.active_lawsuits.size(), ThemeFactory.COL_RED_DARK if not state.active_lawsuits.is_empty() else ThemeFactory.COL_TEXT))
+	if law_open:
+		krow.add_child(UiWidgets.make_kpi_tile("法务防火墙", "已开启 (防窃密)" if state.legal_shield_active else "未开启", ThemeFactory.COL_GREEN_DARK if state.legal_shield_active else ThemeFactory.COL_MUTED))
+		krow.add_child(UiWidgets.make_kpi_tile("待处理诉讼", "%d 起案件" % state.active_lawsuits.size(), ThemeFactory.COL_RED_DARK if not state.active_lawsuits.is_empty() else ThemeFactory.COL_TEXT))
 	krow.add_child(UiWidgets.make_kpi_tile("累计情报行动", "%d 次" % state.spy_ops_done, ThemeFactory.COL_PURPLE))
 	var rv_kpi_val: String = ("%d 家 · 已并购 %d" % [active_rv_cnt, ma_done]) if ma_done > 0 else ("%d 家" % active_rv_cnt)
 	krow.add_child(UiWidgets.make_kpi_tile("活跃中关村友商", rv_kpi_val, ThemeFactory.COL_AMBER_HOVER))
 
-	# 顶部三页签分流胶囊（情报商战 / 外交法务 / 战略并购 M&A）
+	# 顶部页签分流胶囊（仅展示已解锁模块：情报商战 / 外交法务 / 已解锁时展示战略并购 M&A）
 	var tab_bar: PanelContainer = PanelContainer.new()
 	tab_bar.add_theme_stylebox_override("panel", ThemeFactory.make_tab_track_box())
 	box.add_child(tab_bar)
 	var thb: HBoxContainer = HBoxContainer.new()
 	thb.add_theme_constant_override("separation", 6)
 	tab_bar.add_child(thb)
-	var ma_tab_lbl: String = ("战略并购 M&A (已收%d家)" % ma_done) if ma_done > 0 else "战略并购 (M&A)"
-	for td in [
+	var tabs_r: Array = [
 		{"idx": 0, "lbl": "商业情报与商战 (SPY)"},
-		{"idx": 1, "lbl": "友商外交与法务 (%d家 · %d案)" % [active_rv_cnt, state.active_lawsuits.size()]},
-		{"idx": 2, "lbl": ma_tab_lbl},
-	]:
+		{"idx": 1, "lbl": ("友商外交与法务 (%d家 · %d案)" % [active_rv_cnt, state.active_lawsuits.size()]) if law_open else ("友商外交 (%d家)" % active_rv_cnt)},
+	]
+	if ma_open:
+		var ma_tab_lbl: String = ("战略并购 M&A (已收%d家)" % ma_done) if ma_done > 0 else "战略并购 (M&A)"
+		tabs_r.append({"idx": 2, "lbl": ma_tab_lbl})
+	for td in tabs_r:
 		var tb: Button = Button.new()
 		tb.text = String(td["lbl"])
 		var tidx: int = int(td["idx"])
-		ThemeFactory.style_pill_tab(tb, rivalry_tab == tidx, Color("#B45309"))
+		ThemeFactory.style_pill_tab(tb, eff_tab == tidx, Color("#B45309"))
 		tb.pressed.connect(func() -> void:
 			if on_tab.is_valid():
 				on_tab.call(tidx)
 		)
 		thb.add_child(tb)
 
-	if rivalry_tab == 0:
+	if eff_tab == 0:
 		_render_spy_tab(box, state, data, on_action, rng, law_open)
 		return
-	if rivalry_tab == 2:
+	if eff_tab == 2:
 		_render_ma_tab(box, state, data, on_action, active_rvs)
 		return
 	_render_diplomacy_law_tab(box, state, on_action, on_visit_rival, rng, law_open, active_rvs)
@@ -88,12 +93,6 @@ static func _render_spy_tab(
 			ThemeFactory.style_accent_button(b_sh, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
 		b_sh.pressed.connect(func() -> void: on_action.call(RivalrySim.toggle_legal_shield(state), "click"))
 		shb.add_child(b_sh)
-	else:
-		var pre_law: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_AMBER_SOFT)
-		box.add_child(pre_law)
-		var pl_lbl: Label = UiWidgets.make_label("1987年03月【中关村版权暗战】预告：当前处于良性竞合期，仅开放市场刺探与掌门外交；1987年03月起将解锁法务防火墙、技术逆向渗透与海淀法院侵权诉讼！", 12, ThemeFactory.COL_TEXT_SUB, true)
-		pl_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		pre_law.add_child(pl_lbl)
 
 	# 中后期战略玩法：行业技术标准峰会与生态联盟（1995 年或 IPO 后可见）
 	var sm_info: Dictionary = RivalrySim.industry_summit_info(state)

@@ -2014,27 +2014,24 @@ static func render_factory(
 		for ef in ext_foundries:
 			var ef_id: String = String(ef["id"])
 			var ef_unlk: bool = bool(ef["unlocked"])
+			if not ef_unlk:
+				continue
 			var is_sel_ef: bool = (ef_id == af_id)
 			var b_ef: Button = Button.new()
 			b_ef.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			b_ef.custom_minimum_size = Vector2(0, 32)
 			b_ef.add_theme_font_size_override("font_size", 11)
-			if ef_unlk:
-				# 真实剩余 = min(该厂自身剩余, 共享池剩余)；并标出瓶颈来源，避免玩家误以为额度凭空消失
-				var ef_rem: int = int(ef["remaining_cap"])
-				var ef_own: int = int(ef.get("own_remaining_cap", 0))
-				var ef_pool: int = int(ef.get("pool_remaining_cap", 0))
-				var lim_note: String = "该厂已接满" if ef_own <= 0 else ("共享池已满" if ef_pool <= 0 else "可接")
-				b_ef.text = "%s%s · +%d%% · 本厂剩%d/%d台 · %s" % ["✓ " if is_sel_ef else "", String(ef["name"]), int(ef["markup_pct"]), ef_rem, int(ef["monthly_cap"]), lim_note]
-				b_ef.tooltip_text = "%s（单批 %d / %d 台）\n本厂本月已接 %d 台，自身还剩 %d 台；共享池还剩 %d 台。实际可接 %d 台。" % [String(ef["desc"]), int(ef["batch_small"]), int(ef["batch_large"]), int(ef.get("used_this_month", 0)), ef_own, ef_pool, ef_rem]
-				ThemeFactory.style_role_button(b_ef, "navy" if is_sel_ef else "secondary", 7)
-				if on_select_foundry.is_valid():
-					var fid_cap: String = ef_id
-					b_ef.pressed.connect(func() -> void: on_select_foundry.call(fid_cap))
-			else:
-				b_ef.text = "🔒 %s · +%d%%（需声望 %d）" % [String(ef["name"]), int(ef["markup_pct"]), int(ef["min_rep"])]
-				b_ef.disabled = true
-				ThemeFactory.style_ghost_button(b_ef, ThemeFactory.COL_MUTED, 7)
+			# 真实剩余 = min(该厂自身剩余, 共享池剩余)；并标出瓶颈来源，避免玩家误以为额度凭空消失
+			var ef_rem: int = int(ef["remaining_cap"])
+			var ef_own: int = int(ef.get("own_remaining_cap", 0))
+			var ef_pool: int = int(ef.get("pool_remaining_cap", 0))
+			var lim_note: String = "该厂已接满" if ef_own <= 0 else ("共享池已满" if ef_pool <= 0 else "可接")
+			b_ef.text = "%s%s · +%d%% · 本厂剩%d/%d台 · %s" % ["✓ " if is_sel_ef else "", String(ef["name"]), int(ef["markup_pct"]), ef_rem, int(ef["monthly_cap"]), lim_note]
+			b_ef.tooltip_text = "%s（单批 %d / %d 台）\n本厂本月已接 %d 台，自身还剩 %d 台；共享池还剩 %d 台。实际可接 %d 台。" % [String(ef["desc"]), int(ef["batch_small"]), int(ef["batch_large"]), int(ef.get("used_this_month", 0)), ef_own, ef_pool, ef_rem]
+			ThemeFactory.style_role_button(b_ef, "navy" if is_sel_ef else "secondary", 7)
+			if on_select_foundry.is_valid():
+				var fid_cap: String = ef_id
+				b_ef.pressed.connect(func() -> void: on_select_foundry.call(fid_cap))
 			ext_v.add_child(b_ef)
 
 	var hw_prods: Array = []

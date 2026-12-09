@@ -588,10 +588,7 @@ func refresh() -> void:
 					refresh()
 			)
 		"talent":
-			var up_t_hdr: Dictionary = TalentSim.upcoming_talents_info(state, data)
-			var up_t_cnt: int = int(up_t_hdr.get("count", 0))
-			var tal_hdr_sub: String = "普通人才在【海淀人才市场】直招 · 传奇人物皆供职于各自公司，须在【友商名将录】重金挖角（未来仍有 %d 位陆续登场）" % up_t_cnt if up_t_cnt > 0 else "普通人才在【海淀人才市场】直招 · 传奇人物皆供职于各自中关村公司，须在【友商名将录】高薪挖角"
-			_set_modal_header("中关村人才招聘与友商名将录", tal_hdr_sub, "talent")
+			_set_modal_header("中关村人才招聘与友商名将录", "普通人才在【海淀人才市场】直招 · 传奇人物皆供职于各自中关村公司，须在【友商名将录】高薪挖角", "talent")
 			_render_talent_panel()
 		"stocks":
 			if StockSim.is_market_open(state):
@@ -610,7 +607,7 @@ func refresh() -> void:
 			if ProgressionSim.is_unlocked(state, "espionage_law"):
 				_set_modal_header("商业情报（SPY）、海淀法务诉讼与友商谈判", "黑白双路径商战：既可情报刺探与维权诉讼，也可登门拜访活跃友商掌门谈合作", "projects")
 			else:
-				_set_modal_header("中关村行业商战外交与市场情报", "拜访活跃友商掌门结盟联促或刺探市场景气 · 1987年03月 解锁法务防火墙与知识产权诉讼", "projects")
+				_set_modal_header("中关村行业商战外交与市场情报", "拜访活跃友商掌门结盟联促或刺探市场景气，把握中关村竞合先机", "projects")
 			RivalryPanel.render(
 				_modal_body, state, data,
 				func(res: Dictionary, sk: String) -> void: _notify(res, sk),
@@ -1694,17 +1691,6 @@ func _render_estate_overview() -> void:
 						act.add_child(b_am)
 				else:
 					act.add_child(UiWidgets.make_badge("店长:%s" % String(cur_mgr.get("name", "")), ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_GOLD_DARK))
-
-	if not future_lms.is_empty():
-		future_lms.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("open_year", 1990)) < int(b.get("open_year", 1990)))
-		var f_parts: Array = []
-		for flm in future_lms:
-			f_parts.append("%d年 %s(%s)" % [int(flm.get("open_year", 1990)), String(flm.get("name", "")), String(flm.get("zone_label", "写字楼")).left(4)])
-		var fc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
-		_modal_body.add_child(fc)
-		var flbl: Label = UiWidgets.make_label("中关村规划在建地标（随年代陆续竣工）：" + "  ·  ".join(f_parts), 12, ThemeFactory.COL_MUTED)
-		flbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		fc.add_child(flbl)
 
 
 # ==============================================================================

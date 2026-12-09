@@ -1518,6 +1518,32 @@ func _process(_delta: float) -> bool:
 		if st_s3.active_projects.is_empty():
 			OperationsSim.start_project(st_s3, _main.get("data"), 0, "节奏测试 1.0", [4, 3, 3])
 		_main.call("_open_ui_panel", "research", 0)
+		_send_key(KEY_ESCAPE)
+
+		# 26. 未解锁项隐藏校验：1985 年低声望下，研发不展示未来锁定赛道/技术栈，工厂不展示锁定代工厂，商战不展示未开放并购页签
+		var saved_yr_lk: int = st_s3.year
+		var saved_rep_lk: int = st_s3.reputation
+		var saved_ipo_lk: bool = st_s3.ipo_completed
+		st_s3.year = 1985
+		st_s3.month = 6
+		st_s3.turn_index = 17
+		st_s3.reputation = 15
+		st_s3.ipo_completed = false
+		_main.call("_open_ui_panel", "research", 0)
+		var rd_avail_85: Array = OperationsSim.available_categories(st_s3, _main.get("data"))
+		var rd_cat_grid: GridContainer = _find_first_grid(panels_s3.get("_modal_body"))
+		_assert(rd_cat_grid != null and rd_cat_grid.get_child_count() == rd_avail_85.size(), "Hide Locked: Research tech-tree renders only %d unlocked categories (got %d)" % [rd_avail_85.size(), rd_cat_grid.get_child_count() if rd_cat_grid != null else -1])
+		_main.call("_open_ui_panel", "research", 2)
+		_assert(_find_button_by_substr(panels_s3, "年开放") == null, "Hide Locked: Research tech platforms hide future-era locked items")
+		_main.call("_open_ui_panel", "factory")
+		_assert(_find_button_by_substr(panels_s3, "🔒") == null, "Hide Locked: Factory panel hides locked external foundries")
+		_main.call("_open_ui_panel", "rivalry")
+		_assert(_find_button_by_substr(panels_s3, "战略并购") == null, "Hide Locked: Rivalry panel hides locked M&A tab before unlock")
+		_send_key(KEY_ESCAPE)
+		st_s3.year = saved_yr_lk
+		st_s3.reputation = saved_rep_lk
+		st_s3.ipo_completed = saved_ipo_lk
+		_main.call("_open_ui_panel", "research", 0)
 		var rush_b: Button = _find_button_by_substr(panels_s3, "冲刺赶工")
 		_assert(rush_b != null and _find_label_by_substr(panels_s3, "月进+") != null, "Research Active Card: displays live ETA '月进+' and '冲刺赶工' pace button")
 		if rush_b != null:

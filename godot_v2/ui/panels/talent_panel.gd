@@ -190,13 +190,10 @@ static func render(
 		b_go_l.pressed.connect(func() -> void: on_tab.call(2))
 		tip_h.add_child(b_go_l)
 	else:
-		var up_tal: Dictionary = TalentSim.upcoming_talents_info(state, data)
-		var up_cnt: int = int(up_tal.get("count", 0))
 		var base_rep_r: int = TalentSim.effective_poach_min_rep(state)
-		var leg_sub: String = "常规名将需声望 ≥ %d、殿堂宗师需 ≥ %d（【猎头渗透】免门槛且直赠 +35%% 动心与 5 折违约金）· 须分轮攻心博弈并防范原东家加薪截胡%s" % [
+		var leg_sub: String = "常规名将需声望 ≥ %d、殿堂宗师需 ≥ %d（【猎头渗透】免门槛且直赠 +35%% 动心与 5 折违约金）· 须分轮攻心博弈并防范原东家加薪截胡" % [
 			base_rep_r,
 			base_rep_r + TalentSim.POACH_MASTER_EXTRA_REP,
-			" · 未来仍有 %d 位名将从 %d 年起陆续履新" % [up_cnt, int(up_tal.get("next_year", state.year + 1))] if up_cnt > 0 else ""
 		]
 		body.add_child(UiWidgets.make_section_header("中关村友商在职传奇名将录（共 %d 位现役）" % leg_cands.size(), leg_sub))
 		if leg_cands.is_empty():

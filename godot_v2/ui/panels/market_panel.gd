@@ -1137,12 +1137,10 @@ static func _render_catalog_tab(
 	on_goto_map: Callable = Callable()
 ) -> void:
 	var avail: Array = MarketSim.available_catalog(state, data)
-	var upc: Dictionary = MarketSim.next_upcoming_product(state, data)
-	var upc_str: String = " · 下款新品预告：%d年%02d月【%s】" % [int(upc["year"]), int(upc["month"]), String(upc["name"])] if not upc.is_empty() else " · 已解锁全部 43 年时代货架"
 	var upc_bar: PanelContainer = PanelContainer.new()
 	upc_bar.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(Color("#131E1B"), Color(0.84, 0.72, 0.45, 0.24), 10, 5))
 	body.add_child(upc_bar)
-	var upc_lbl: Label = UiWidgets.make_label("%s 当季开放 %d 款在售代理（按年份陆续释放，到达淘汰期自动停产下架）%s" % [state.date_string(), avail.size(), upc_str], 11, Color("#C6D4CE"), true)
+	var upc_lbl: Label = UiWidgets.make_label("%s 当季开放 %d 款在售代理（随年代陆续开放，到达淘汰期自动停产下架）" % [state.date_string(), avail.size()], 11, Color("#C6D4CE"), true)
 	upc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	upc_bar.add_child(upc_lbl)
 
@@ -1514,13 +1512,24 @@ static func _render_distributors_tab(
 		b_rd.pressed.connect(func() -> void: on_open_panel.call("research", 0))
 		ev_o.add_child(b_rd)
 
+	var visible_dists: Array = []
+	for raw_d_chk in avail:
+		var dc: Dictionary = raw_d_chk as Dictionary
+		if bool(dc.get("signed", false)) or bool(dc.get("can_recruit", false)):
+			visible_dists.append(dc)
+
+	if visible_dists.is_empty() and not state.own_products.is_empty():
+		var emp_d: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
+		body.add_child(emp_d)
+		emp_d.add_child(UiWidgets.make_label("当前暂无已达合作门槛的全国分销商，提升企业声望或自研产品竞争力后将陆续开放签约。", 12, ThemeFactory.COL_MUTED))
+
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
 	body.add_child(grid)
 
-	for raw_it in avail:
+	for raw_it in visible_dists:
 		var it: Dictionary = raw_it as Dictionary
 		var did: String = String(it["id"])
 		var is_signed: bool = bool(it["signed"])

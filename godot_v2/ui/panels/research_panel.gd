@@ -324,31 +324,6 @@ static func render(
 		cb.pressed.connect(func() -> void: on_select_cat.call(cid))
 		cat_grid.add_child(cb)
 
-	var up_cats: Array = OperationsSim.upcoming_categories(state, data, 6)
-	for uc in up_cats:
-		var ucid: int = int(uc["id"])
-		var uc_short: String = String(uc["name"]).split("/")[0].split("(")[0].split("与")[0].left(4)
-		var uc_yr_s: String = "'%02d" % (int(uc["unlock_year"]) % 100)
-		var ub: Button = Button.new()
-		ub.text = "%s %s" % [uc_short, uc_yr_s]
-		ub.icon = ThemeFactory.get_product_tex(ucid)
-		ub.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		ub.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		ub.add_theme_constant_override("icon_max_width", 30)
-		ub.tooltip_text = "%d年%02d月解锁赛道：%s（%s）" % [
-			int(uc["unlock_year"]), int(uc["unlock_m"]), String(uc["name"]),
-			"硬件品类" if String(uc.get("kind", "")) == "hardware" else "软件品类"
-		]
-		ub.disabled = true
-		ub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		ub.custom_minimum_size = Vector2(84, 60)
-		ub.clip_text = true
-		ub.add_theme_font_size_override("font_size", 10)
-		ub.add_theme_stylebox_override("disabled", UiWidgets.make_recessed_bay(Color("#0C1413"), Color(0.45, 0.58, 0.54, 0.16), 4, 4))
-		ub.add_theme_color_override("font_disabled_color", Color("#738A82"))
-		ub.add_theme_color_override("icon_disabled_color", Color(0.55, 0.62, 0.60, 0.34))
-		cat_grid.add_child(ub)
-
 	# 右栏：深蓝图工程设计台
 	var rd_name_edit: LineEdit = null
 	var sel_cat: Dictionary = data.categories_by_id.get(selected_cat, avail_cats[0] if not avail_cats.is_empty() else {})
@@ -952,10 +927,22 @@ static func _render_tech_and_suites_tab(
 			lab_cnt += 1
 			max_tech = maxi(max_tech, int(m.get("tech_skill", 50)))
 
+	var open_tps: Array = []
+	for tp_chk in OperationsSim.TECH_PLATFORMS:
+		var tid_chk: String = String(tp_chk["id"])
+		if state.rd_tech_platforms.has(tid_chk) or state.year >= int(tp_chk["unlock_year"]):
+			open_tps.append(tp_chk)
+
 	body.add_child(UiWidgets.make_console_section_header(
-		"公司级自研核心技术栈（已攻克 %d / %d 项）" % [state.rd_tech_platforms.size(), OperationsSim.TECH_PLATFORMS.size()],
+		"公司级自研核心技术栈（已攻克 %d / %d 项）" % [state.rd_tech_platforms.size(), open_tps.size()],
 		"一次性投入沉淀底层核心技术，永久增益全线后续自研产品的品质、研发速度、隐患防线与专利估值（当前研发室 %d 人 · 最高技术 %d）" % [lab_cnt, max_tech]
 	))
+
+	if open_tps.is_empty():
+		var emp_tp: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
+		body.add_child(emp_tp)
+		emp_tp.add_child(UiWidgets.make_label("当前阶段暂无可攻克的公司级底层技术栈，随年代推进与研发团队成长将陆续开放。", 12, ThemeFactory.COL_MUTED))
+		return
 
 	var tp_grid: GridContainer = GridContainer.new()
 	tp_grid.columns = 2
@@ -963,7 +950,7 @@ static func _render_tech_and_suites_tab(
 	tp_grid.add_theme_constant_override("v_separation", 10)
 	body.add_child(tp_grid)
 
-	for tp in OperationsSim.TECH_PLATFORMS:
+	for tp in open_tps:
 		var tid: String = String(tp["id"])
 		var unlocked: bool = state.rd_tech_platforms.has(tid)
 		var req_yr: int = int(tp["unlock_year"])
