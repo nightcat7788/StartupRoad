@@ -249,6 +249,8 @@ static func get_building_tex_for_landmark(lm: Dictionary, built_role: String = "
 			return _load_art("buildings/bldg_factory.png")            # 永丰精密制造园 (5F 大型制造基地)
 		18:
 			return _load_art("buildings/bldg_plaza.png")              # 知春数码大世界 (10F 西岸电子卖场)
+		19:
+			return _load_art("buildings/bldg_electronics_mart.png")   # 白颐路数码大市场 (12F 西岸数码大市场)
 	return _load_art("buildings/bldg_v2_startup_hq.png")
 
 
