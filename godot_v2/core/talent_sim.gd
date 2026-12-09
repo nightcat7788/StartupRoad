@@ -1187,6 +1187,8 @@ static func mgmt_bonus_summary(state: GameState) -> Dictionary:
 			loyalty_shield_mult = 0.5
 		credit_bonus = clampf(float(cnt) * (0.045 + clampf((avg_biz - 55.0) * 0.001, 0.0, 0.035)) + extra_credit + float(mgmt_partners) * 0.03, 0.0, 0.24)
 		tender_bonus = clampf(float(cnt) * (0.050 + clampf((avg_biz - 55.0) * 0.001, 0.0, 0.035)) + extra_tender, 0.0, 0.22)
+	var per_mgmt_cap: int = 4 if (cnt > 0 and avg_biz >= 72.0) else 3
+	var auto_ops_cap: int = 3 + cnt * per_mgmt_cap
 	return {
 		"count": cnt,
 		"avg_biz": avg_biz,
@@ -1194,6 +1196,7 @@ static func mgmt_bonus_summary(state: GameState) -> Dictionary:
 		"loyalty_shield_mult": loyalty_shield_mult,
 		"credit_bonus": credit_bonus,
 		"tender_bonus": tender_bonus,
+		"auto_ops_cap": auto_ops_cap,
 	}
 
 
@@ -1250,6 +1253,27 @@ static func best_store_manager(state: GameState, exclude_ids: Array = []) -> Dic
 			best_free_score = sc
 			best_free = m
 	return best_free if not best_free.is_empty() else best_any
+
+
+static func run_auto_stabilize_if_enabled(state: GameState, events: Array) -> void:
+	if not state.auto_raise_active() or state.staff.is_empty():
+		return
+	var monthly_fixed: int = EstateSim.total_monthly_rent(state) + total_monthly_payroll(state)
+	var safe_reserve: int = maxi(int(round(25000.0 * EstateSim.era_ops_mult(state.year))), int(round(float(monthly_fixed) * 1.5)))
+	if state.cash < safe_reserve:
+		return
+	var res: Dictionary = stabilize_low_loyalty_staff(state, 60, 0.12)
+	if bool(res.get("ok", false)):
+		var cnt_r: int = int(res.get("count", 0))
+		var add_p: int = int(res.get("add_payroll", 0))
+		events.append({
+			"type": "auto_raise",
+			"room": "mgmt",
+			"title": "全托管加薪稳忠",
+			"count": cnt_r,
+			"add_payroll": add_p,
+			"text": "全托管已自动为 %d 名低忠诚员工加薪 12%%（月薪合计 +%s），防止核心骨干流失。" % [cnt_r, ThemeFactory.fmt_compact_money(add_p)],
+		})
 
 
 static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator, events: Array) -> void:

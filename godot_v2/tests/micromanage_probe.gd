@@ -46,20 +46,35 @@ func _init() -> void:
 	_assert(int(agg["months"]) > 0, "probe ran at least one month")
 	_assert(int(agg["mech_total"]) >= 0 and int(agg["decis_total"]) >= 0, "counters non-negative")
 
-	# Q3 对照：开启 auto_restock 后，机械动作能降多少？
-	var host: Dictionary = _run_hosted(data, "heir", 26201)
-	print("[HOST] 开启托管补货后: mech=%d decis=%d mech/月=%.2f（对照非托管 heir mech=%d）" % [
+	# Q3 对照：开启 auto_restock（1 档）与 v2.9 全托管（3 档 + 管理部配置）后，机械动作能降多少？
+	var host: Dictionary = _run_hosted(data, "heir", 26201, 1, 0)
+	print("[HOST-M1] 开启补货托管(mode=1)后: mech=%d decis=%d mech/月=%.2f（对照非托管 heir mech=%d）" % [
 		int(host["mech"]), int(host["decis"]),
 		float(host["mech"]) / float(maxi(1, int(host["months"]))), int(agg["mech_total"]) / 3,
 	])
+	var host_v29: Dictionary = _run_hosted(data, "heir", 26201, 3, 1)
+	var host_v29_mech_m: float = float(host_v29["mech"]) / float(maxi(1, int(host_v29["months"])))
+	var host_v29_dec_m: float = float(host_v29["decis"]) / float(maxi(1, int(host_v29["months"])))
+	print("[HOST-V29] 开启全托管(mode=3 + 1管理部)后: mech=%d decis=%d mech/月=%.2f decis/月=%.2f 过期单=%d" % [
+		int(host_v29["mech"]), int(host_v29["decis"]), host_v29_mech_m, host_v29_dec_m, int(host_v29["expired_orders"]),
+	])
+	_assert(host_v29_mech_m < 2.0, "v2.9 gate: full automation conservative mech/month < 2.0 (got %.2f)" % host_v29_mech_m)
 
-	# Q4 规模放大：扩张型玩家（代理拉满、自研 12 款）下微操负担如何变化？
-	var exp_res: Dictionary = _run_expansion(data, "heir", 26201)
-	print("[EXP] 扩张型: mech/月=%.2f decis/月=%.2f 终局自研=%d 代理=%d 员工=%d" % [
+	# Q4 规模放大：扩张型玩家（代理拉满、自研 12 款）在手动 vs v2.9 全托管+管理部下的微操负担对比
+	var exp_res: Dictionary = _run_expansion(data, "heir", 26201, 0, 0)
+	print("[EXP-MANUAL] 扩张型手动: mech/月=%.2f decis/月=%.2f 终局自研=%d 代理=%d 员工=%d" % [
 		float(exp_res["mech"]) / float(maxi(1, int(exp_res["months"]))),
 		float(exp_res["decis"]) / float(maxi(1, int(exp_res["months"]))),
 		int(exp_res["own"]), int(exp_res["ag"]), int(exp_res["staff"]),
 	])
+	var exp_v29: Dictionary = _run_expansion(data, "heir", 26201, 3, 4)
+	var exp_v29_mech_m: float = float(exp_v29["mech"]) / float(maxi(1, int(exp_v29["months"])))
+	print("[EXP-V29] 扩张型全托管(mode=3 + 4管理部): mech/月=%.2f decis/月=%.2f 终局自研=%d 代理=%d 员工=%d 托管槽=%d 过期单=%d" % [
+		exp_v29_mech_m,
+		float(exp_v29["decis"]) / float(maxi(1, int(exp_v29["months"]))),
+		int(exp_v29["own"]), int(exp_v29["ag"]), int(exp_v29["staff"]), int(exp_v29["cap"]), int(exp_v29["expired_orders"]),
+	])
+	_assert(exp_v29_mech_m < 2.0, "v2.9 gate: full automation expansion mech/month < 2.0 (got %.2f)" % exp_v29_mech_m)
 
 	print("RESULTS: passed=%d failed=%d" % [_passed, _failed])
 	print("[SUITE_COMPLETE]")
@@ -149,72 +164,86 @@ func _run(data: DataLoader, protag_id: String, seed_v: int, agg: Dictionary) -> 
 	return agg
 
 
-func _run_hosted(data: DataLoader, protag_id: String, seed_v: int) -> Dictionary:
+func _run_hosted(data: DataLoader, protag_id: String, seed_v: int, ops_mode: int = 1, mgmt_target: int = 0) -> Dictionary:
 	var st: GameState = TurnEngine.create_new_game(data, protag_id, "托管对照", seed_v)
-	st.auto_restock_enabled = true
+	st.set_auto_ops_mode(ops_mode)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = seed_v + 123
 	var mech: int = 0
 	var decis: int = 0
 	var months: int = 0
+	var expired_orders: int = 0
 	for m in range(520):
 		if st.completed_43_years or st.bankrupt:
 			break
-		var acts: Array = _bot_step(st, data, rng, m, true)
+		var acts: Array = _bot_step(st, data, rng, m, ops_mode >= 1, ops_mode, mgmt_target)
 		for a in acts:
 			if MECH.has(String(a)):
 				mech += 1
 			elif DECIS.has(String(a)):
 				decis += 1
-		TurnEngine.advance_month(st, data)
+		var evs: Array = TurnEngine.advance_month(st, data)
+		for ev in evs:
+			if String((ev as Dictionary).get("type", "")) == "orders_expired":
+				expired_orders += int((ev as Dictionary).get("count", 0))
 		months += 1
-	print("[HOST] heir 托管终局: %s bankrupt=%s 现金=%d 自研=%d 代理=%d" % [
-		st.date_string(), str(st.bankrupt), st.cash, st.own_products.size(), st.agencies.size(),
+	print("[HOST] heir mode=%d mgmt=%d 终局: %s bankrupt=%s 现金=%d 自研=%d 代理=%d" % [
+		ops_mode, mgmt_target, st.date_string(), str(st.bankrupt), st.cash, st.own_products.size(), st.agencies.size(),
 	])
-	return {"mech": mech, "decis": decis, "months": months}
+	return {"mech": mech, "decis": decis, "months": months, "expired_orders": expired_orders}
 
 
 # 扩张型 bot：尽量多签代理、多立项，模拟「管理规模放大」后的微操负担
-func _run_expansion(data: DataLoader, protag_id: String, seed_v: int) -> Dictionary:
+func _run_expansion(data: DataLoader, protag_id: String, seed_v: int, ops_mode: int = 0, mgmt_target: int = 0) -> Dictionary:
 	var st: GameState = TurnEngine.create_new_game(data, protag_id, "扩张对照", seed_v)
+	st.set_auto_ops_mode(ops_mode)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = seed_v + 123
 	var mech: int = 0
 	var decis: int = 0
 	var months: int = 0
+	var expired_orders: int = 0
 	for m in range(520):
 		if st.completed_43_years or st.bankrupt:
 			break
-		var acts: Array = _bot_expand(st, data, rng, m)
+		var acts: Array = _bot_expand(st, data, rng, m, ops_mode, mgmt_target)
 		for a in acts:
 			if MECH.has(String(a)):
 				mech += 1
 			elif DECIS.has(String(a)):
 				decis += 1
-		TurnEngine.advance_month(st, data)
+		var evs: Array = TurnEngine.advance_month(st, data)
+		for ev in evs:
+			if String((ev as Dictionary).get("type", "")) == "orders_expired":
+				expired_orders += int((ev as Dictionary).get("count", 0))
 		months += 1
-	print("[EXP] 扩张型终局: %s bankrupt=%s 现金=%d" % [st.date_string(), str(st.bankrupt), st.cash])
-	return {"mech": mech, "decis": decis, "months": months,
+	var cap_end: int = int(MarketSim.auto_ops_coverage(st).get("cap", 3))
+	print("[EXP] 扩张型 mode=%d mgmt=%d 终局: %s bankrupt=%s 现金=%d" % [ops_mode, mgmt_target, st.date_string(), str(st.bankrupt), st.cash])
+	return {"mech": mech, "decis": decis, "months": months, "cap": cap_end, "expired_orders": expired_orders,
 		"own": st.own_products.size(), "ag": st.agencies.size(), "staff": st.staff.size()}
 
 
-func _bot_expand(st: GameState, data: DataLoader, rng: RandomNumberGenerator, m: int) -> Array:
+func _bot_expand(st: GameState, data: DataLoader, rng: RandomNumberGenerator, m: int, ops_mode: int = 0, mgmt_target: int = 0) -> Array:
 	var out: Array = []
+	var managed: Dictionary = (MarketSim.auto_ops_coverage(st)["keys"] as Dictionary) if ops_mode >= 1 else {}
 	if not st.pending_era_event.is_empty():
 		ProgressionSim.apply_era_choice(st, 0 if st.cash > 250000 else 1)
 		out.append("时代抉择")
 	if st.debt > 0 and st.cash > 45000:
 		TurnEngine.repay_debt(st, mini(st.debt, st.cash - 35000))
-	# 员工扩张到 12
+	# 员工扩张到 12（若开启托管，优先配齐目标管理部人数以扩充托管槽位）
 	if st.staff.size() < 12 and st.cash > 30000:
 		var cands: Array = TalentSim.available_candidates(st, data)
 		if not cands.is_empty():
-			TalentSim.hire_talent(st, data, int(cands[0]["id"]), "lab" if st.staff.size() % 2 == 0 else "sales")
+			var mgmt_now: int = int(TalentSim.room_power(st, "mgmt").get("count", 0))
+			var room_pick: String = "mgmt" if mgmt_now < mgmt_target else ("lab" if st.staff.size() % 2 == 0 else "sales")
+			TalentSim.hire_talent(st, data, int(cands[0]["id"]), room_pick)
 			out.append("招聘")
-	for emp in st.staff.duplicate():
-		if int(emp["loyalty"]) < 62:
-			TalentSim.raise_salary(st, int(emp["id"]), 0.15)
-			out.append("加薪")
+	if ops_mode < 3:
+		for emp in st.staff.duplicate():
+			if int(emp["loyalty"]) < 62:
+				TalentSim.raise_salary(st, int(emp["id"]), 0.15)
+				out.append("加薪")
 	# 代理拉满（8 款）
 	if st.agencies.size() < 8 and st.cash > 80000:
 		var avail: Array = MarketSim.available_catalog(st, data)
@@ -225,19 +254,23 @@ func _bot_expand(st: GameState, data: DataLoader, rng: RandomNumberGenerator, m:
 				break
 	for od in st.pending_orders.duplicate():
 		var pk: String = String(od["product_key"])
+		if ops_mode >= 2 and managed.has(pk):
+			continue
 		if pk.begins_with("ag:"):
 			MarketSim.restock_agency(st, int(pk.substr(3)), int(od["qty"]))
 		MarketSim.fulfill_order(st, int(od["id"]))
 		out.append("交付订单")
 	for ag in st.agencies.duplicate():
-		if int(ag["months_left"]) <= 2 and st.cash > 25000:
+		var ag_k: String = "ag:%d" % int(ag["pid"])
+		if (ops_mode < 3 or not managed.has(ag_k)) and int(ag["months_left"]) <= 2 and st.cash > 25000:
 			MarketSim.renew_agency(st, data, int(ag["pid"]))
 			out.append("代理续约")
-		if int(ag["stock"]) < 35 and st.cash > int(ag["cost_price"]) * 60:
+		if (ops_mode < 1 or not managed.has(ag_k)) and int(ag["stock"]) < 35 and st.cash > int(ag["cost_price"]) * 60:
 			MarketSim.restock_agency(st, int(ag["pid"]), 50)
 			out.append("补货")
 	for op in st.own_products.duplicate():
-		if int(op["stock"]) < 50 and st.cash > int(op["unit_cost"]) * 120:
+		var op_k: String = "own:%d" % int(op["id"])
+		if (ops_mode < 1 or not managed.has(op_k)) and int(op["stock"]) < 50 and st.cash > int(op["unit_cost"]) * 120:
 			OperationsSim.restock_own_product(st, int(op["id"]), 100)
 			out.append("补货")
 	# 自研拉满 12 款
@@ -299,8 +332,10 @@ func _count_actions(st: GameState, _data: DataLoader, _rng: RandomNumberGenerato
 
 
 # 与 reputation_curve_probe 同构的 bot，但返回「本月实际触发的动作类别」列表
-func _bot_step(st: GameState, data: DataLoader, rng: RandomNumberGenerator, m: int, hosted: bool = false) -> Array:
+func _bot_step(st: GameState, data: DataLoader, rng: RandomNumberGenerator, m: int, hosted: bool = false, ops_mode: int = 0, mgmt_target: int = 0) -> Array:
 	var out: Array = []
+	var eff_mode: int = ops_mode if ops_mode > 0 else (1 if hosted else 0)
+	var managed: Dictionary = (MarketSim.auto_ops_coverage(st)["keys"] as Dictionary) if eff_mode >= 1 else {}
 
 	if not st.pending_era_event.is_empty():
 		ProgressionSim.apply_era_choice(st, 0 if st.cash > 250000 else 1)
@@ -312,13 +347,16 @@ func _bot_step(st: GameState, data: DataLoader, rng: RandomNumberGenerator, m: i
 	if st.staff.size() < 4 and st.cash > 12000:
 		var cands: Array = TalentSim.available_candidates(st, data)
 		if not cands.is_empty():
-			TalentSim.hire_talent(st, data, int(cands[0]["id"]), "lab" if st.staff.size() % 2 == 0 else "sales")
+			var mgmt_now_b: int = int(TalentSim.room_power(st, "mgmt").get("count", 0))
+			var pick_room: String = "mgmt" if mgmt_now_b < mgmt_target else ("lab" if st.staff.size() % 2 == 0 else "sales")
+			TalentSim.hire_talent(st, data, int(cands[0]["id"]), pick_room)
 			out.append("招聘")
 
-	for emp in st.staff.duplicate():
-		if int(emp["loyalty"]) < 62:
-			TalentSim.raise_salary(st, int(emp["id"]), 0.15)
-			out.append("加薪")
+	if eff_mode < 3:
+		for emp in st.staff.duplicate():
+			if int(emp["loyalty"]) < 62:
+				TalentSim.raise_salary(st, int(emp["id"]), 0.15)
+				out.append("加薪")
 
 	if st.agencies.size() < 2:
 		var avail: Array = MarketSim.available_catalog(st, data)
@@ -330,29 +368,27 @@ func _bot_step(st: GameState, data: DataLoader, rng: RandomNumberGenerator, m: i
 
 	for od in st.pending_orders.duplicate():
 		var pk: String = String(od["product_key"])
+		if eff_mode >= 2 and managed.has(pk):
+			continue
 		if pk.begins_with("ag:"):
 			MarketSim.restock_agency(st, int(pk.substr(3)), int(od["qty"]))
 		MarketSim.fulfill_order(st, int(od["id"]))
 		out.append("交付订单")
 
-	if not hosted:
-		for ag in st.agencies.duplicate():
-			if int(ag["months_left"]) <= 2 and st.cash > 25000:
-				MarketSim.renew_agency(st, data, int(ag["pid"]))
-				out.append("代理续约")
-			if int(ag["stock"]) < 35 and st.cash > int(ag["cost_price"]) * 60:
-				MarketSim.restock_agency(st, int(ag["pid"]), 50)
-				out.append("补货")
+	for ag in st.agencies.duplicate():
+		var ag_k2: String = "ag:%d" % int(ag["pid"])
+		if (eff_mode < 3 or not managed.has(ag_k2)) and int(ag["months_left"]) <= 2 and st.cash > 25000:
+			MarketSim.renew_agency(st, data, int(ag["pid"]))
+			out.append("代理续约")
+		if (eff_mode < 1 or not managed.has(ag_k2)) and int(ag["stock"]) < 35 and st.cash > int(ag["cost_price"]) * 60:
+			MarketSim.restock_agency(st, int(ag["pid"]), 50)
+			out.append("补货")
 
-		for op in st.own_products.duplicate():
-			if int(op["stock"]) < 50 and st.cash > int(op["unit_cost"]) * 120:
-				OperationsSim.restock_own_product(st, int(op["id"]), 100)
-				out.append("补货")
-	else:
-		for ag in st.agencies.duplicate():
-			if int(ag["months_left"]) <= 2 and st.cash > 25000:
-				MarketSim.renew_agency(st, data, int(ag["pid"]))
-				out.append("代理续约")
+	for op in st.own_products.duplicate():
+		var op_k2: String = "own:%d" % int(op["id"])
+		if (eff_mode < 1 or not managed.has(op_k2)) and int(op["stock"]) < 50 and st.cash > int(op["unit_cost"]) * 120:
+			OperationsSim.restock_own_product(st, int(op["id"]), 100)
+			out.append("补货")
 
 	if st.active_projects.is_empty() and st.own_products.size() < 12 and st.cash > 90000 and m % 28 == 2:
 		var cats: Array = OperationsSim.available_categories(st, data)

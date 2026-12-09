@@ -195,6 +195,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	FactorySim.spawn_monthly_oem_contracts(state, data, rng)
 	MarketSim.step_category_markets(state, data, rng)
 	MarketSim.settle_company_ad_monthly(state, events)
+	TalentSim.run_auto_stabilize_if_enabled(state, events)
 	TalentSim.settle_monthly_loyalty(state, rng, events)
 	TalentSim.tick_monthly_poach_talks(state)
 	RivalAiSim.step_monthly_rivals(state, data, rng, events)

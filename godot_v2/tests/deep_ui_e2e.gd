@@ -1474,10 +1474,20 @@ func _process(_delta: float) -> bool:
 		_main.call("_open_ui_panel", "market", 0)
 		var b_opt_ui: Button = _find_button_by_substr(panels_s3, "批量应用建议价")
 		var b_auto_ui: Button = _find_button_by_substr(panels_s3, "自动补货")
-		_assert(b_opt_ui != null and b_auto_ui != null, "Market Toolbar: renders '批量应用建议价' and '自动补货' controls")
+		var b_ord_ui: Button = _find_button_by_substr(panels_s3, "供销托管")
+		var b_full_ui: Button = _find_button_by_substr(panels_s3, "全托管")
+		_assert(b_opt_ui != null and b_auto_ui != null and b_ord_ui != null and b_full_ui != null, "Market Toolbar: renders price optimize and 4-tier auto-ops controls")
 		if b_auto_ui != null:
 			b_auto_ui.pressed.emit()
-		_assert(st_s3.auto_restock_enabled == true, "Market Toolbar: clicking '自动补货' enables auto_restock_enabled")
+		_assert(st_s3.auto_restock_enabled == true and st_s3.auto_ops_mode == 1, "Market Toolbar: clicking '自动补货' sets auto_ops_mode=1")
+		var b_ord_ui2: Button = _find_button_by_substr(panels_s3, "供销托管")
+		if b_ord_ui2 != null:
+			b_ord_ui2.pressed.emit()
+		_assert(st_s3.auto_ops_mode == 2 and st_s3.auto_orders_active(), "Market Toolbar: clicking '供销托管' sets auto_ops_mode=2")
+		var b_full_ui2: Button = _find_button_by_substr(panels_s3, "全托管")
+		if b_full_ui2 != null:
+			b_full_ui2.pressed.emit()
+		_assert(st_s3.auto_ops_mode == 3 and st_s3.auto_renew_active() and st_s3.auto_raise_active(), "Market Toolbar: clicking '全托管' sets auto_ops_mode=3")
 		_send_key(KEY_ESCAPE)
 		if not st_s3.staff.is_empty():
 			st_s3.staff[0]["loyalty"] = 48

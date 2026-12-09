@@ -274,26 +274,49 @@ static func _render_my_shelf(	body: VBoxContainer,
 		UiWidgets.apply_affordability(b_expo, state.cash, expo_cost)
 		b_expo.pressed.connect(func() -> void: on_notify.call(MarketSim.run_expo_campaign(state, data), "unlock"))
 	bflow.add_child(b_expo)
-	var b_auto_stk: Button = Button.new()
-	b_auto_stk.text = "● 自动补货：开" if state.auto_restock_enabled else "○ 自动补货：关"
-	b_auto_stk.custom_minimum_size = Vector2(114, 26)
-	b_auto_stk.tooltip_text = "开启后，每月销售前自动补齐低库存商品（强制保留 1.5 倍固定支出现金垫，绝不因补货断链）"
-	UiWidgets.style_console_key(b_auto_stk, state.auto_restock_enabled, Color("#2D8A67"), true)
-	b_auto_stk.pressed.connect(func() -> void:
-		state.auto_restock_enabled = not state.auto_restock_enabled
-		on_notify.call({"ok": true, "msg": "已开启【自动智能补货】：每月销售前自动补齐低库存商品（保留安全现金垫）！" if state.auto_restock_enabled else "已关闭【自动智能补货】，恢复手动补货。"}, "click")
-	)
-	bflow.add_child(b_auto_stk)
-	var b_auto_r: Button = Button.new()
-	b_auto_r.text = "● 代理自动续约：开" if state.auto_renew_agencies else "○ 代理自动续约：关"
-	b_auto_r.custom_minimum_size = Vector2(132, 26)
-	b_auto_r.tooltip_text = "开启后，未停产代理在合约剩 1 个月且现金充足时自动续约，避免 +3月 推进时默默断供"
-	UiWidgets.style_console_key(b_auto_r, state.auto_renew_agencies, Color("#2D8A67"), true)
-	b_auto_r.pressed.connect(func() -> void:
-		state.auto_renew_agencies = not state.auto_renew_agencies
-		on_notify.call({"ok": true, "msg": "已开启【代理自动续约】：未停产合约到期前将自动续签不断货！" if state.auto_renew_agencies else "已关闭【代理自动续约】，恢复手动续约。"}, "click")
-	)
-	bflow.add_child(b_auto_r)
+	var cur_mode: int = state.auto_ops_mode
+	if cur_mode == 0 and state.auto_restock_enabled:
+		cur_mode = 1
+	var cov_m: Dictionary = MarketSim.auto_ops_coverage(state)
+	var cap_m: int = int(cov_m.get("cap", 3))
+	var tot_m: int = int(cov_m.get("total_active", 0))
+	var ov_m: int = int(cov_m.get("overflow", 0))
+	var mode_defs: Array = [
+		{"m": 0, "lbl": "手动", "w": 52, "tip": "全手动经营：补货、交付订单、代理续约与加薪均由玩家亲自操作"},
+		{"m": 1, "lbl": "自动补货", "w": 78, "tip": "1 档托管：每月销售前自动补齐管理上限内低库存商品（强制保留 1.5 倍固定支出现金垫）"},
+		{"m": 2, "lbl": "供销托管", "w": 78, "tip": "2 档托管：自动补货 + 自动交付客户订单（库存不足时按安全垫补齐并履约，与手动同价无抽成）"},
+		{"m": 3, "lbl": "全托管", "w": 68, "tip": "3 档托管：补货 + 订单交付 + 未停产代理自动续约 + 低忠员工自动加薪稳忠（纯减负无代价）"},
+	]
+	for md in mode_defs:
+		var m_id: int = int(md["m"])
+		var is_on: bool = (cur_mode == m_id)
+		var bm: Button = Button.new()
+		bm.text = ("● " if is_on else "○ ") + String(md["lbl"])
+		bm.custom_minimum_size = Vector2(int(md["w"]) + 10, 26)
+		bm.tooltip_text = String(md["tip"])
+		var m_col: Color = ThemeFactory.COL_GOLD if m_id == 0 else (Color("#2D8A67") if m_id < 3 else Color("#2C7DA0"))
+		UiWidgets.style_console_key(bm, is_on, m_col, true)
+		var cap_m_id: int = m_id
+		var cap_lbl: String = String(md["lbl"])
+		bm.pressed.connect(func() -> void:
+			state.set_auto_ops_mode(cap_m_id)
+			var msg_t: String = "已切换为【%s】模式，恢复手动运营。" % cap_lbl
+			if cap_m_id == 1:
+				msg_t = "已开启【自动补货】：每月销售前自动补齐托管上限内低库存商品（保留安全现金垫）！"
+			elif cap_m_id == 2:
+				msg_t = "已开启【供销托管】：自动补货并自动交付客户订单（无抽成，受管理部托管上限约束）！"
+			elif cap_m_id == 3:
+				msg_t = "已开启【全托管】：补货、订单、代理续约与低忠稳忠全自动运行！"
+			on_notify.call({"ok": true, "msg": msg_t}, "click")
+		)
+		bflow.add_child(bm)
+	var cap_lbl_ui: Label = UiWidgets.make_label("托管槽 %d/%d" % [mini(tot_m, cap_m), cap_m], 11, ThemeFactory.COL_AMBER if ov_m > 0 else Color("#8AC7B1"), true)
+	cap_lbl_ui.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cap_lbl_ui.mouse_filter = Control.MOUSE_FILTER_STOP
+	cap_lbl_ui.tooltip_text = "管理部托管上限：基础 3 款 + 每名管理部员工扩充 3–4 款（管理部平均商业力 ≥72 时每人 +4 款）。当前在售 %d 款%s。" % [
+		tot_m, ("，有 %d 款超出上限需手动照看或增招管理部人才" % ov_m) if ov_m > 0 else "，全部在托管覆盖范围内"
+	]
+	bflow.add_child(cap_lbl_ui)
 
 	# 地图广告投放状态嵌条（单行精炼 + 悬停完整明细，杜绝中文字断行）
 	var ad_sum: Dictionary = MarketSim.active_ad_summary(state)
@@ -359,10 +382,10 @@ static func _render_my_shelf(	body: VBoxContainer,
 	# 轻量托管例外提示（仅当代理合同临期且压货较重、或开启自动补货但现金吃紧时出现 1 行提醒，不弹额外窗口）
 	var exc_notes: Array[String] = []
 	for ag_e in state.agencies:
-		if int(ag_e.get("months_left", 12)) <= 1 and int(ag_e.get("stock", 0)) >= 35 and not state.auto_renew_agencies:
-			exc_notes.append("【%s】合约仅剩 1 月且积压 %d 套，建议降价去化或开启自动续约" % [String(ag_e.get("name", "")), int(ag_e.get("stock", 0))])
+		if int(ag_e.get("months_left", 12)) <= 1 and int(ag_e.get("stock", 0)) >= 35 and not state.auto_renew_active():
+			exc_notes.append("【%s】合约仅剩 1 月且积压 %d 套，建议降价去化或开启全托管自动续约" % [String(ag_e.get("name", "")), int(ag_e.get("stock", 0))])
 			break
-	if state.auto_restock_enabled and not state.active_projects.is_empty():
+	if state.auto_restock_active() and not state.active_projects.is_empty():
 		var est_fix_e: int = TalentSim.total_monthly_payroll(state) + EstateSim.total_monthly_rent(state) + MarketSim.total_monthly_ad_spend(state)
 		if state.cash < maxi(80000, int(round(float(est_fix_e) * 2.0))):
 			exc_notes.append("自动补货已开启但现金接近安全垫（%s），低现金时托管将跳过补货以保全研发与运营" % ThemeFactory.fmt_compact_money(state.cash))
@@ -382,7 +405,7 @@ static func _render_my_shelf(	body: VBoxContainer,
 		var ex_v: VBoxContainer = VBoxContainer.new()
 		ex_v.add_theme_constant_override("separation", 6)
 		ex_box.add_child(ex_v)
-		for ei in range(mini(2, restock_excs.size())):
+		for ei in range(mini(3, restock_excs.size())):
 			var ex_d: Dictionary = restock_excs[ei]
 			var ex_h: HBoxContainer = HBoxContainer.new()
 			ex_h.add_theme_constant_override("separation", 10)
@@ -397,8 +420,8 @@ static func _render_my_shelf(	body: VBoxContainer,
 				b_pause_a.custom_minimum_size = Vector2(106, 26)
 				ThemeFactory.style_role_button(b_pause_a, "secondary", 7)
 				b_pause_a.pressed.connect(func() -> void:
-					state.auto_restock_enabled = false
-					on_notify.call({"ok": true, "msg": "已暂停自动补货，保留现金优先用于研发立项。"}, "click")
+					state.set_auto_ops_mode(0)
+					on_notify.call({"ok": true, "msg": "已暂停托管，保留现金优先用于研发立项。"}, "click")
 				)
 				ex_h.add_child(b_pause_a)
 			elif String(ex_d.get("kind", "")) == "expiring_overstock":
@@ -982,6 +1005,34 @@ static func _render_my_shelf(	body: VBoxContainer,
 
 
 static func _render_orders_tab(body: VBoxContainer, state: GameState, data: DataLoader, on_notify: Callable) -> void:
+	var cov_o: Dictionary = MarketSim.auto_ops_coverage(state)
+	var auto_od_bar: PanelContainer = PanelContainer.new()
+	auto_od_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(
+		ThemeFactory.COL_GREEN_SOFT if state.auto_orders_active() else ThemeFactory.COL_AMBER_SOFT,
+		ThemeFactory.COL_GREEN if state.auto_orders_active() else ThemeFactory.COL_AMBER,
+		10, 1, 12, 6
+	))
+	body.add_child(auto_od_bar)
+	var aohb: HBoxContainer = HBoxContainer.new()
+	aohb.add_theme_constant_override("separation", 10)
+	auto_od_bar.add_child(aohb)
+	var ao_txt: String = "● 供销托管已启用：每月自动交付管理上限内（%d/%d 款）订单，大额招标也可在此手动 +12%% 冲标议价。" % [
+		int(cov_o.get("managed_count", 0)), int(cov_o.get("cap", 3))
+	] if state.auto_orders_active() else "提示：到期未交付的客户订单会错失回款并在月报汇总，开启「供销托管」可按月自动履约（无抽成）。"
+	var aolbl: Label = UiWidgets.make_label(ao_txt, 11, ThemeFactory.COL_GREEN_DARK if state.auto_orders_active() else ThemeFactory.COL_AMBER_HOVER, true)
+	aolbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	aolbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	aohb.add_child(aolbl)
+	if not state.auto_orders_active():
+		var b_en_od: Button = Button.new()
+		b_en_od.text = "开启供销托管"
+		b_en_od.custom_minimum_size = Vector2(110, 26)
+		ThemeFactory.style_accent_button(b_en_od, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN, Color.WHITE, 7)
+		b_en_od.pressed.connect(func() -> void:
+			state.set_auto_ops_mode(maxi(2, state.auto_ops_mode))
+			on_notify.call({"ok": true, "msg": "已开启【供销托管】：下月起自动补货并交付管理上限内客户订单！"}, "click")
+		)
+		aohb.add_child(b_en_od)
 	if state.pending_orders.is_empty():
 		var c: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
 		body.add_child(c)

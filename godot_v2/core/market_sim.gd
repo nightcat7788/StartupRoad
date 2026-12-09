@@ -1321,18 +1321,73 @@ static func fulfill_all_ready_orders(state: GameState) -> Dictionary:
 	return {"ok": true, "msg": "一键交付 %d 笔现货大单，合计回款 ¥%d！" % [done_n, total_rev], "count": done_n, "revenue": total_rev}
 
 
+static func _auto_ops_safe_reserve(state: GameState) -> int:
+	var monthly_fixed: int = EstateSim.total_monthly_rent(state) + TalentSim.total_monthly_payroll(state)
+	return maxi(int(round(25000.0 * EstateSim.era_ops_mult(state.year))), int(round(float(monthly_fixed) * 1.5)))
+
+
+static func auto_ops_coverage(state: GameState) -> Dictionary:
+	var mgmt_b: Dictionary = TalentSim.mgmt_bonus_summary(state)
+	var cap: int = int(mgmt_b.get("auto_ops_cap", 3))
+	var mgmt_cnt: int = int(mgmt_b.get("count", 0))
+	var active: Array = []
+	for op in state.own_products:
+		if bool(op.get("obsolete", false)):
+			continue
+		active.append({
+			"key": "own:%d" % int(op.get("id", -1)),
+			"sold": int(op.get("last_month_sold", 0)),
+			"is_own": 1,
+			"price": int(op.get("sell_price", 0)),
+		})
+	for ag in state.agencies:
+		if bool(ag.get("retired", false)):
+			continue
+		active.append({
+			"key": "ag:%d" % int(ag.get("pid", -1)),
+			"sold": int(ag.get("last_month_sold", 0)),
+			"is_own": 0,
+			"price": int(ag.get("sell_price", 0)),
+		})
+	active.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["sold"]) != int(b["sold"]):
+			return int(a["sold"]) > int(b["sold"])
+		if int(a["is_own"]) != int(b["is_own"]):
+			return int(a["is_own"]) > int(b["is_own"])
+		return int(a["price"]) > int(b["price"])
+	)
+	var managed_keys: Dictionary = {}
+	var take_n: int = mini(cap, active.size())
+	for i in range(take_n):
+		managed_keys[String(active[i]["key"])] = true
+	return {
+		"keys": managed_keys,
+		"cap": cap,
+		"mgmt_count": mgmt_cnt,
+		"total_active": active.size(),
+		"managed_count": take_n,
+		"overflow": maxi(0, active.size() - cap),
+	}
+
+
 static func _run_auto_restock_if_enabled(state: GameState, events: Array) -> void:
-	if not state.auto_restock_enabled:
+	if not state.auto_restock_active():
 		return
 	var plan: Dictionary = bulk_restock_plan(state)
 	var items: Array = plan.get("items", [])
 	if items.is_empty():
 		return
-	var monthly_fixed: int = EstateSim.total_monthly_rent(state) + TalentSim.total_monthly_payroll(state)
-	var safe_reserve: int = maxi(int(round(25000.0 * EstateSim.era_ops_mult(state.year))), int(round(float(monthly_fixed) * 1.5)))
+	var cov: Dictionary = auto_ops_coverage(state)
+	var managed_keys: Dictionary = cov["keys"]
+	var safe_reserve: int = _auto_ops_safe_reserve(state)
 	var done_cnt: int = 0
 	var spent: int = 0
+	var skipped_cap: int = 0
 	for it in items:
+		var ikey: String = "%s:%d" % [String(it["kind"]), int(it["id"])]
+		if not managed_keys.has(ikey):
+			skipped_cap += 1
+			continue
 		var est_c: int = int(it.get("cost", 0))
 		if state.cash - est_c < safe_reserve:
 			continue
@@ -1345,22 +1400,78 @@ static func _run_auto_restock_if_enabled(state: GameState, events: Array) -> voi
 			done_cnt += 1
 			spent += int(res.get("cost", est_c))
 	if done_cnt > 0:
+		var cap_note: String = "（另有 %d 款超出管理部托管上限 %d 款未自动补货）" % [skipped_cap, int(cov["cap"])] if skipped_cap > 0 else ""
 		events.append({
 			"type": "auto_restock",
 			"room": "sales",
 			"title": "自动补货执行",
 			"amount": -spent,
-			"text": "托管补货已为 %d 款低库存商品自动补齐货源（投入 ¥%d，保留安全现金垫）。" % [done_cnt, spent],
+			"text": "托管补货已为 %d 款低库存商品自动补齐货源（投入 ¥%d，保留安全现金垫）。%s" % [done_cnt, spent, cap_note],
+		})
+
+
+static func _run_auto_orders_if_enabled(state: GameState, events: Array) -> void:
+	if not state.auto_orders_active() or state.pending_orders.is_empty():
+		return
+	var cov: Dictionary = auto_ops_coverage(state)
+	var managed_keys: Dictionary = cov["keys"]
+	var safe_reserve: int = _auto_ops_safe_reserve(state)
+	var queue: Array = state.pending_orders.duplicate()
+	queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ea: int = int(a.get("expires_in", 9))
+		var eb: int = int(b.get("expires_in", 9))
+		if ea != eb:
+			return ea < eb
+		return int(a.get("qty", 0)) * int(a.get("unit_price", 0)) > int(b.get("qty", 0)) * int(b.get("unit_price", 0))
+	)
+	var done_n: int = 0
+	var total_rev: int = 0
+	var total_restock_cost: int = 0
+	var skipped_cap: int = 0
+	for od in queue:
+		var oid: int = int(od.get("id", -1))
+		var pkey: String = String(od.get("product_key", ""))
+		if not managed_keys.has(pkey):
+			skipped_cap += 1
+			continue
+		var pv: Dictionary = order_fulfill_preview(state, od)
+		if not bool(pv.get("valid", false)):
+			continue
+		var deficit: int = int(pv.get("deficit", 0))
+		if deficit == 0:
+			var r_ok: Dictionary = fulfill_order(state, oid)
+			if bool(r_ok.get("ok", false)):
+				done_n += 1
+				total_rev += int(r_ok.get("revenue", 0))
+		elif not bool(pv.get("retired_block", false)):
+			var rcost: int = int(pv.get("restock_cost", 0))
+			if int(pv.get("net_gain", 0)) > 0 and state.cash - rcost >= safe_reserve:
+				var r_rf: Dictionary = restock_and_fulfill_order(state, oid)
+				if bool(r_rf.get("ok", false)):
+					done_n += 1
+					total_rev += int(r_rf.get("revenue", 0))
+					total_restock_cost += rcost
+	if done_n > 0:
+		var cost_note: String = "（含补货垫付 %s，净入账 %s）" % [ThemeFactory.fmt_compact_money(total_restock_cost), ThemeFactory.fmt_compact_money(total_rev - total_restock_cost)] if total_restock_cost > 0 else ""
+		var cap_note: String = "（另有 %d 笔订单因对应货品超出管理部托管上限需手动交付）" % skipped_cap if skipped_cap > 0 else ""
+		events.append({
+			"type": "auto_orders",
+			"room": "sales",
+			"title": "托管自动交付订单",
+			"amount": total_rev - total_restock_cost,
+			"count": done_n,
+			"revenue": total_rev,
+			"text": "供销托管本月自动交付 %d 笔客户订单，回款 %s%s。%s" % [done_n, ThemeFactory.fmt_compact_money(total_rev), cost_note, cap_note],
 		})
 
 
 static func auto_restock_exceptions(state: GameState, data: DataLoader) -> Array:
-	# P2-1：保留日常零干扰托管，仅在会改变玩家计划的两种例外时给出原因与可选动作提示
+	# P2-1 / v2.9：保留日常零干扰托管，仅在会改变玩家计划的例外时给出原因与可选动作提示
 	var alerts: Array = []
 	if state == null:
 		return alerts
 	# 例外 1：已开启托管补货且当前无在研项目，但下月预计补货将挤占即将立项的研发预算
-	if state.auto_restock_enabled and state.active_projects.is_empty() and data != null and ProgressionSim.is_unlocked(state, "research"):
+	if state.auto_restock_active() and state.active_projects.is_empty() and data != null and ProgressionSim.is_unlocked(state, "research"):
 		var plan: Dictionary = bulk_restock_plan(state)
 		var plan_cost: int = int(plan.get("total_cost", 0))
 		var plan_cnt: int = (plan.get("items", []) as Array).size()
@@ -1398,7 +1509,7 @@ static func auto_restock_exceptions(state: GameState, data: DataLoader) -> Array
 		if not bool(ag.get("is_rival_agency", false)) and data != null and data.catalog_by_pid.has(int(ag.get("pid", -1))):
 			var bp_c: Dictionary = data.catalog_by_pid[int(ag.get("pid", -1))]
 			ret_left = int(bp_c.get("retire_month", 9999)) - state.turn_index
-		var near_end: bool = is_ret or ret_left <= 3 or (ml <= 2 and not state.auto_renew_agencies)
+		var near_end: bool = is_ret or ret_left <= 3 or (ml <= 2 and not state.auto_renew_active())
 		var slow_bar: int = maxi(25, int(ag.get("last_month_sold", 0)) * 2)
 		if near_end and stk >= slow_bar:
 			var rem_m: int = mini(ml, maxi(1, ret_left)) if not is_ret else maxi(1, ml)
@@ -1415,6 +1526,24 @@ static func auto_restock_exceptions(state: GameState, data: DataLoader) -> Array
 					stk,
 					ThemeFactory.fmt_compact_money(stk_val),
 				],
+			})
+	# 例外 3：在售商品数超出管理部托管上限，提示增招管理部员工或手动照看超出货品
+	if state.auto_restock_active():
+		var cov_ex: Dictionary = auto_ops_coverage(state)
+		var ov_n: int = int(cov_ex.get("overflow", 0))
+		if ov_n > 0:
+			var cap_n: int = int(cov_ex.get("cap", 3))
+			var tot_n: int = int(cov_ex.get("total_active", 0))
+			var mc_n: int = int(cov_ex.get("mgmt_count", 0))
+			alerts.append({
+				"kind": "auto_ops_cap_exceeded",
+				"title": "托管规模超出管理部上限",
+				"text": "当前在售 %d 款商品超出管理部托管上限（%d 款 = 基础 3 款 + 管理部 %d 人扩充），已优先托管热销前 %d 款；其余 %d 款需手动维护或在人才市场增招管理部员工。" % [
+					tot_n, cap_n, mc_n, cap_n, ov_n
+				],
+				"cap": cap_n,
+				"total_active": tot_n,
+				"overflow": ov_n,
 			})
 	return alerts
 
@@ -2067,9 +2196,10 @@ static func _find_product_by_key(state: GameState, pkey: String) -> Dictionary:
 
 
 static func settle_monthly_market(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array) -> Dictionary:
-	# 自动补货前先同步退市与淘汰标记，避免替已退市或即将淘汰商品买进废库存
+	# 自动补货与供销托管前先同步退市与淘汰标记，避免替已退市或即将淘汰商品买进废库存
 	sync_product_lifecycle_flags(state, data)
 	_run_auto_restock_if_enabled(state, events)
+	_run_auto_orders_if_enabled(state, events)
 	var store_cap: int = EstateSim.total_store_capacity(state)
 	var sales_info: Dictionary = TalentSim.room_power(state, "sales")
 	var sales_count: int = int(sales_info.get("count", 0))
@@ -2402,11 +2532,13 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 		})
 
 	var final_agencies: Array = []
+	var renew_managed: Dictionary = (auto_ops_coverage(state)["keys"] as Dictionary) if state.auto_renew_active() else {}
 	for ag_rec in kept_agencies:
 		var ag: Dictionary = ag_rec["ag"]
 		var is_retired_era: bool = bool(ag_rec["retired"])
 		var left: int = int(ag.get("months_left", 0))
-		if not is_retired_era and state.auto_renew_agencies and left <= 1:
+		var ag_key: String = "ag:%d" % int(ag.get("pid", -1))
+		if not is_retired_era and state.auto_renew_active() and renew_managed.has(ag_key) and left <= 1:
 			var r_auto: Dictionary = renew_agency(state, data, int(ag.get("pid", -1)))
 			if bool(r_auto.get("ok", false)):
 				left = int(ag.get("months_left", 12))
@@ -2446,14 +2578,30 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			final_agencies.append(ag)
 	state.agencies = final_agencies
 
-	# 3. 清理过期及关联产品已下架的僵尸订单，并生成新的普单 / 大客户招标单
+	# 3. 清理过期及关联产品已下架的僵尸订单（对正常过期的有效订单汇总提醒损失），并生成新的普单 / 大客户招标单
 	var active_orders: Array = []
+	var expired_cnt: int = 0
+	var expired_rev: int = 0
 	for od in state.pending_orders:
 		var exp_in: int = int(od.get("expires_in", 1)) - 1
-		if exp_in > 0 and not _find_product_by_key(state, String(od.get("product_key", ""))).is_empty():
+		var prod_alive: bool = not _find_product_by_key(state, String(od.get("product_key", ""))).is_empty()
+		if exp_in > 0 and prod_alive:
 			od["expires_in"] = exp_in
 			active_orders.append(od)
+		elif exp_in <= 0 and prod_alive:
+			expired_cnt += 1
+			expired_rev += int(od.get("qty", 0)) * int(od.get("unit_price", 0))
 	state.pending_orders = active_orders
+	if expired_cnt > 0:
+		var tip_od: String = "（可开启「供销托管」自动交付，或在卖场订单页一键交付）" if not state.auto_orders_active() else "（部分订单因库存/现金安全垫或管理部托管上限未能自动交付，可增招管理部员工或手动补齐）"
+		events.append({
+			"type": "orders_expired",
+			"room": "sales",
+			"title": "订单过期未交付",
+			"count": expired_cnt,
+			"lost_revenue": expired_rev,
+			"text": "本月有 %d 笔客户订单过期未交付，错失潜在回款约 %s。%s" % [expired_cnt, ThemeFactory.fmt_compact_money(expired_rev), tip_od],
+		})
 
 	_spawn_monthly_orders(state, rng, events, data)
 	return {

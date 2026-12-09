@@ -42,10 +42,11 @@ static func render(
 	var mship_s: String = " · 师徒带教 %d人加速成长" % int(mship["mentee_count"]) if int(mship.get("mentee_count", 0)) > 0 else ""
 	var fac_disc_v: int = int(round(float(fac_b.get("fixed_cost_discount", 0.0)) * 100.0))
 	var fac_disc_s: String = ("-%d%%" % fac_disc_v) if fac_disc_v > 0 else "0%"
-	var mf_lbl: Label = UiWidgets.make_label("管理部设施 Lv.%d/3 · 固定支出 %s · 交谈默契 +%d%s%s" % [
+	var mf_lbl: Label = UiWidgets.make_label("管理部设施 Lv.%d/3 · 固定支出 %s · 交谈默契 +%d · 托管上限 %d款%s%s" % [
 		mgmt_lvl,
 		fac_disc_s,
 		int(fac_b.get("affection_bonus", 0)),
+		int(mgmt_b.get("auto_ops_cap", 3)),
 		shield_s,
 		mship_s,
 	], 12, Color("#6B5326"), true)

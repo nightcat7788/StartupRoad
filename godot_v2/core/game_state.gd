@@ -116,6 +116,8 @@ var last_store_cap: int = 0
 # v2.5 深度优化扩展：自动续约开关、部门月度任务限流、收支归因明细与常规访客静默选项
 var auto_renew_agencies: bool = false
 var auto_restock_enabled: bool = false
+# v2.9 分级托管策略：0=全手动 / 1=自动补货 / 2=供销托管(补货+订单) / 3=全托管(补货+订单+续约+加薪稳忠)
+var auto_ops_mode: int = 0
 var quiet_visitors: bool = false
 var rd_tech_platforms: Array = []
 var mission_used_turns: Dictionary = {}
@@ -326,6 +328,28 @@ func add_chronicle(tag: String, text: String) -> void:
 		chronicle.resize(60)
 
 
+func set_auto_ops_mode(mode: int) -> void:
+	auto_ops_mode = clampi(mode, 0, 3)
+	auto_restock_enabled = auto_ops_mode >= 1
+	auto_renew_agencies = auto_ops_mode >= 3
+
+
+func auto_restock_active() -> bool:
+	return auto_restock_enabled or auto_ops_mode >= 1
+
+
+func auto_orders_active() -> bool:
+	return auto_ops_mode >= 2
+
+
+func auto_renew_active() -> bool:
+	return auto_renew_agencies or auto_ops_mode >= 3
+
+
+func auto_raise_active() -> bool:
+	return auto_ops_mode >= 3
+
+
 func date_string() -> String:
 	return "%d年%02d月" % [year, month]
 
@@ -442,6 +466,7 @@ func to_dict() -> Dictionary:
 		"last_store_overflow_pct": last_store_overflow_pct,
 		"auto_renew_agencies": auto_renew_agencies,
 		"auto_restock_enabled": auto_restock_enabled,
+		"auto_ops_mode": auto_ops_mode,
 		"quiet_visitors": quiet_visitors,
 		"rd_tech_platforms": rd_tech_platforms.duplicate(),
 		"mission_used_turns": mission_used_turns.duplicate(true),
@@ -578,6 +603,10 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.last_store_overflow_pct = int(d.get("last_store_overflow_pct", 0))
 	st.auto_renew_agencies = bool(d.get("auto_renew_agencies", false))
 	st.auto_restock_enabled = bool(d.get("auto_restock_enabled", false))
+	if d.has("auto_ops_mode"):
+		st.auto_ops_mode = clampi(int(d.get("auto_ops_mode", 0)), 0, 3)
+	else:
+		st.auto_ops_mode = 1 if st.auto_restock_enabled else 0
 	st.quiet_visitors = bool(d.get("quiet_visitors", false))
 	st.rd_tech_platforms = _dup_arr(d, "rd_tech_platforms")
 	var mut_raw: Variant = d.get("mission_used_turns", {})

@@ -1160,6 +1160,76 @@ func _test_release_readiness_settings_and_platform() -> void:
 	var stab_r: Dictionary = TalentSim.stabilize_low_loyalty_staff(st_gp, 60, 0.12)
 	_assert(bool(stab_r.get("ok", false)) and int(st_gp.staff[0]["loyalty"]) > 46, "Gameplay: stabilize_low_loyalty_staff raises salary and lifts loyalty")
 
+	# v2.9 分级托管（供销/全托管无代价）+ 订单过期月报提示（A 档）+ 管理部托管上限
+	var st_v29: GameState = TurnEngine.create_new_game(d_gp, "heir", "托管策略测企", 2901)
+	st_v29.cash = 800000
+	var p_v29: int = int(MarketSim.available_catalog(st_v29, d_gp)[0]["pid"])
+	MarketSim.sign_agency(st_v29, d_gp, p_v29, 30)
+	# (1) 存档兼容：旧存档仅含 auto_restock_enabled=true 时迁移为 mode=1
+	var legacy_d: Dictionary = st_v29.to_dict()
+	legacy_d.erase("auto_ops_mode")
+	legacy_d["auto_restock_enabled"] = true
+	var st_legacy_back: GameState = GameState.from_dict(legacy_d)
+	_assert(st_legacy_back.auto_ops_mode == 1 and st_legacy_back.auto_restock_active(), "v2.9 Save: legacy auto_restock_enabled migrates to auto_ops_mode=1")
+	st_v29.set_auto_ops_mode(3)
+	var st_v29_back: GameState = GameState.from_dict(st_v29.to_dict())
+	_assert(st_v29_back.auto_ops_mode == 3 and st_v29_back.auto_orders_active() and st_v29_back.auto_renew_active() and st_v29_back.auto_raise_active(), "v2.9 Save: auto_ops_mode=3 persists cleanly across save/load")
+	# (2) P0-2 A 档：关闭订单托管时，过期有效订单产生汇总提示且不扣声望，已下架僵尸单不误报
+	st_v29.set_auto_ops_mode(0)
+	var rep_b4_exp: int = st_v29.reputation
+	st_v29.pending_orders = [
+		{"id": 9101, "kind": "wholesale", "client_name": "过期客户", "product_key": "ag:%d" % p_v29, "product_name": String(st_v29.agencies[0]["name"]), "qty": 10, "unit_price": 1200, "expires_in": 1},
+		{"id": 9102, "kind": "wholesale", "client_name": "僵尸客户", "product_key": "ag:999999", "product_name": "已下架", "qty": 20, "unit_price": 5000, "expires_in": 1},
+	]
+	var evs_exp: Array = TurnEngine.advance_month(st_v29, d_gp)
+	var exp_ev: Dictionary = {}
+	for e_x in evs_exp:
+		if String((e_x as Dictionary).get("type", "")) == "orders_expired":
+			exp_ev = e_x
+	_assert(not exp_ev.is_empty() and int(exp_ev.get("count", 0)) == 1 and int(exp_ev.get("lost_revenue", 0)) == 12000, "v2.9 P0-2: expired valid order emits orders_expired summary (ignoring zombie orders)")
+	_assert(st_v29.reputation == rep_b4_exp, "v2.9 P0-2: A-tier expired order alert imposes zero reputation penalty")
+	# (3) P1-1 mode=2 供销托管：现货与缺货订单均可自动交付且无抽成
+	st_v29.set_auto_ops_mode(2)
+	st_v29.agencies[0]["stock"] = 10
+	st_v29.pending_orders = [
+		{"id": 9201, "kind": "wholesale", "client_name": "现货单", "product_key": "ag:%d" % p_v29, "product_name": String(st_v29.agencies[0]["name"]), "qty": 10, "unit_price": 1500, "expires_in": 2},
+		{"id": 9202, "kind": "tender", "client_name": "补齐单", "product_key": "ag:%d" % p_v29, "product_name": String(st_v29.agencies[0]["name"]), "qty": 25, "unit_price": 1600, "expires_in": 2},
+	]
+	var evs_ao: Array = TurnEngine.advance_month(st_v29, d_gp)
+	var ao_ev: Dictionary = {}
+	for e_ao in evs_ao:
+		if String((e_ao as Dictionary).get("type", "")) == "auto_orders":
+			ao_ev = e_ao
+	_assert(not ao_ev.is_empty() and int(ao_ev.get("count", 0)) == 2 and int(ao_ev.get("revenue", 0)) == 10 * 1500 + 25 * 1600, "v2.9 P1-1: mode=2 auto-fulfills ready & deficit orders at full value with zero fee")
+	# (4) P1-1 mode=3 全托管：自动续约 + 自动加薪稳忠
+	st_v29.set_auto_ops_mode(3)
+	st_v29.agencies[0]["months_left"] = 1
+	st_v29.staff = [{"id": 9301, "name": "核心骨干", "room": "lab", "loyalty": 52, "monthly_salary": 1000, "tech_skill": 75, "biz_skill": 50, "last_raise_turn": -99}]
+	var evs_full: Array = TurnEngine.advance_month(st_v29, d_gp)
+	var saw_raise: bool = false
+	var saw_renew: bool = false
+	for e_f in evs_full:
+		var et_f: String = String((e_f as Dictionary).get("type", ""))
+		if et_f == "auto_raise":
+			saw_raise = true
+		elif et_f == "agency_renewed":
+			saw_renew = true
+	_assert(saw_renew and int(st_v29.agencies[0]["months_left"]) == 12, "v2.9 P1-1: mode=3 auto-renews expiring agency")
+	_assert(saw_raise and int(st_v29.staff[0]["loyalty"]) > 52, "v2.9 P1-1: mode=3 auto-stabilizes low-loyalty staff")
+	# (5) P1-2 管理部托管上限：默认 3 款，超出触发例外，增招管理部员工扩充上限
+	for oi_c in range(4):
+		st_v29.own_products.append({"id": 9400 + oi_c, "name": "自研测%d" % oi_c, "category_id": 0, "kind": "software", "version": 1, "weighted_score": 75, "sell_price": 800, "base_price": 800, "unit_cost": 100, "stock": 40, "last_month_sold": 20 - oi_c * 3, "obsolete": false})
+	var cov0: Dictionary = MarketSim.auto_ops_coverage(st_v29)
+	var excs0: Array = MarketSim.auto_restock_exceptions(st_v29, d_gp)
+	var has_cap_exc: bool = false
+	for ex_c in excs0:
+		if String((ex_c as Dictionary).get("kind", "")) == "auto_ops_cap_exceeded":
+			has_cap_exc = true
+	_assert(int(cov0.get("cap", 0)) == 3 and int(cov0.get("overflow", 0)) == 2 and has_cap_exc, "v2.9 P1-2: 0 mgmt staff caps auto-ops at 3 SKUs and surfaces cap-exceeded alert")
+	st_v29.staff.append({"id": 9302, "name": "运营总监", "room": "mgmt", "loyalty": 85, "monthly_salary": 1500, "tech_skill": 50, "biz_skill": 78})
+	var cov1: Dictionary = MarketSim.auto_ops_coverage(st_v29)
+	_assert(int(cov1.get("cap", 0)) == 7 and int(cov1.get("overflow", 0)) == 0, "v2.9 P1-2: hiring skilled mgmt staff expands auto-ops cap to 7 and clears overflow")
+
 	# 友商上门求代理/收购我方爆款（授权分成 + 高价卖断）
 	st_gp.own_products.append({
 		"id": 8801, "name": "天枢自研 1.0", "category_id": 0, "category_name": "文字处理",
