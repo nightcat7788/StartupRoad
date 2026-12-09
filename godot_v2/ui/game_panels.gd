@@ -172,13 +172,13 @@ func _ready() -> void:
 	_modal_hdr_panel.add_child(hdr)
 
 	_modal_icon_wrap = PanelContainer.new()
-	_modal_icon_wrap.custom_minimum_size = Vector2(40, 40)
+	_modal_icon_wrap.custom_minimum_size = Vector2(46, 46)
 	_modal_icon_wrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hdr.add_child(_modal_icon_wrap)
 	_modal_icon = TextureRect.new()
 	_modal_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_modal_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_modal_icon.custom_minimum_size = Vector2(21, 21)
+	_modal_icon.custom_minimum_size = Vector2(34, 34)
 	_modal_icon_wrap.add_child(_modal_icon)
 
 	var title_box: VBoxContainer = VBoxContainer.new()
@@ -796,8 +796,10 @@ func _set_modal_header(title: String, sub: String, icon_name: String) -> void:
 	_modal_title.add_theme_color_override("font_color", Color("#F6EEDC"))
 	_modal_sub.add_theme_font_size_override("font_size", 13)
 	_modal_sub.add_theme_color_override("font_color", Color("#D9C79E"))
-	_modal_icon_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.79, 0.59, 0.23, 0.16), Color(0.79, 0.59, 0.23, 0.58), 9, 1, 9, 9))
-	_modal_icon.modulate = ThemeFactory.COL_BRAND_GOLD_HI
+	var ic_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#121D1A"), Color(0.86, 0.68, 0.34, 0.72), 10, 1, 5, 5, 2)
+	ic_sb.border_width_top = 2
+	_modal_icon_wrap.add_theme_stylebox_override("panel", ic_sb)
+	_modal_icon.modulate = Color.WHITE
 	if _modal_fade_overlay != null:
 		_modal_fade_overlay.visible = not (_current_panel in ["monthly_gazette", "poach_negotiate", "npc_event", "era_event"])
 		var gtex_f: GradientTexture2D = _modal_fade_overlay.texture as GradientTexture2D

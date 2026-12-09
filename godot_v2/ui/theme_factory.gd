@@ -323,6 +323,11 @@ static func get_bold_font() -> Font:
 static func get_icon(icon_name: String) -> Texture2D:
 	if _icon_cache.has(icon_name):
 		return _icon_cache[icon_name]
+	var png_path: String = "res://assets/ui/icon_%s.png" % icon_name
+	if ResourceLoader.exists(png_path):
+		var tex_p: Texture2D = load(png_path)
+		_icon_cache[icon_name] = tex_p
+		return tex_p
 	var path: String = "res://assets/ui/%s.svg" % icon_name
 	if ResourceLoader.exists(path):
 		var tex: Texture2D = load(path)
@@ -516,10 +521,10 @@ static func style_role_button(btn: Button, role: String, radius: int = 7) -> voi
 	btn.add_theme_color_override("font_hover_color", txt)
 	btn.add_theme_color_override("font_pressed_color", txt)
 	btn.add_theme_color_override("font_disabled_color", Color("#7C766A"))
-	btn.add_theme_color_override("icon_normal_color", txt)
-	btn.add_theme_color_override("icon_hover_color", txt)
-	btn.add_theme_color_override("icon_pressed_color", txt)
-	btn.add_theme_color_override("icon_disabled_color", Color("#7C766A"))
+	btn.add_theme_color_override("icon_normal_color", Color.WHITE)
+	btn.add_theme_color_override("icon_hover_color", Color(1.08, 1.08, 1.08, 1.0))
+	btn.add_theme_color_override("icon_pressed_color", Color(0.92, 0.92, 0.92, 1.0))
+	btn.add_theme_color_override("icon_disabled_color", Color(0.75, 0.75, 0.75, 0.45))
 
 
 static func style_accent_button(btn: Button, bg: Color, hover: Color, text_col: Color = Color.WHITE, radius: int = 7) -> void:
@@ -539,8 +544,8 @@ static func style_ghost_button(btn: Button, accent: Color = COL_PRIMARY, radius:
 	btn.add_theme_color_override("font_hover_color", hov_c)
 	btn.add_theme_color_override("font_pressed_color", hov_c)
 	btn.add_theme_color_override("font_disabled_color", Color("#7C766A"))
-	btn.add_theme_color_override("icon_normal_color", COL_MUTED)
-	btn.add_theme_color_override("icon_hover_color", hov_c)
+	btn.add_theme_color_override("icon_normal_color", Color.WHITE)
+	btn.add_theme_color_override("icon_hover_color", Color(1.08, 1.08, 1.08, 1.0))
 
 
 static func style_outlined_button(btn: Button, accent: Color = COL_PRIMARY, radius: int = 7) -> void:
@@ -553,8 +558,8 @@ static func style_outlined_button(btn: Button, accent: Color = COL_PRIMARY, radi
 	btn.add_theme_color_override("font_hover_color", COL_PRIMARY_HOVER)
 	btn.add_theme_color_override("font_pressed_color", COL_PRIMARY_HOVER)
 	btn.add_theme_color_override("font_disabled_color", Color("#7C766A"))
-	btn.add_theme_color_override("icon_normal_color", COL_PRIMARY)
-	btn.add_theme_color_override("icon_hover_color", COL_PRIMARY_HOVER)
+	btn.add_theme_color_override("icon_normal_color", Color.WHITE)
+	btn.add_theme_color_override("icon_hover_color", Color(1.08, 1.08, 1.08, 1.0))
 
 
 static func style_hud_button(btn: Button, accent: Color = COL_PRIMARY, radius: int = 6, pad_x: int = 9, pad_y: int = 5) -> void:
@@ -570,9 +575,9 @@ static func style_hud_button(btn: Button, accent: Color = COL_PRIMARY, radius: i
 	btn.add_theme_color_override("font_hover_color", Color.WHITE)
 	btn.add_theme_color_override("font_pressed_color", COL_GOLD_LIGHT)
 	btn.add_theme_color_override("font_disabled_color", Color("#6A7470"))
-	btn.add_theme_color_override("icon_normal_color", Color("#E59388") if is_danger else Color("#D5C49E"))
-	btn.add_theme_color_override("icon_hover_color", Color.WHITE)
-	btn.add_theme_color_override("icon_pressed_color", COL_GOLD_LIGHT)
+	btn.add_theme_color_override("icon_normal_color", Color.WHITE)
+	btn.add_theme_color_override("icon_hover_color", Color(1.10, 1.10, 1.10, 1.0))
+	btn.add_theme_color_override("icon_pressed_color", Color(0.92, 0.92, 0.92, 1.0))
 
 
 static func style_hud_pill_tab(btn: Button, active: bool) -> void:
@@ -589,16 +594,16 @@ static func style_hud_pill_tab(btn: Button, active: bool) -> void:
 		btn.add_theme_color_override("font_color", Color("#FFF8E8"))
 		btn.add_theme_color_override("font_hover_color", Color.WHITE)
 		btn.add_theme_color_override("font_pressed_color", Color("#F0CA7A"))
-		btn.add_theme_color_override("icon_normal_color", Color("#F0CA7A"))
-		btn.add_theme_color_override("icon_hover_color", Color.WHITE)
+		btn.add_theme_color_override("icon_normal_color", Color.WHITE)
+		btn.add_theme_color_override("icon_hover_color", Color(1.10, 1.10, 1.10, 1.0))
 	else:
 		btn.add_theme_stylebox_override("normal", make_box(Color(1, 1, 1, 0), Color(0, 0, 0, 0), 6, 0, 9, 5, 0))
 		btn.add_theme_stylebox_override("hover", make_box(COL_HUD_SURFACE_HOVER, Color(0, 0, 0, 0), 6, 0, 9, 5, 0))
 		btn.add_theme_stylebox_override("pressed", make_box(COL_HUD_SURFACE, Color(0, 0, 0, 0), 6, 0, 9, 5, 0))
 		btn.add_theme_color_override("font_color", COL_HUD_MUTED)
 		btn.add_theme_color_override("font_hover_color", COL_HUD_TEXT)
-		btn.add_theme_color_override("icon_normal_color", COL_HUD_MUTED)
-		btn.add_theme_color_override("icon_hover_color", Color("#E8C478"))
+		btn.add_theme_color_override("icon_normal_color", Color(0.92, 0.92, 0.90, 0.88))
+		btn.add_theme_color_override("icon_hover_color", Color.WHITE)
 
 
 static func style_close_dark_button(btn: Button) -> void:
@@ -627,8 +632,8 @@ static func style_pill_tab(btn: Button, active: bool, _accent: Color = COL_PRIMA
 		btn.add_theme_color_override("font_color", COL_PRIMARY_HOVER)
 		btn.add_theme_color_override("font_hover_color", COL_PRIMARY_HOVER)
 		btn.add_theme_color_override("font_pressed_color", COL_PRIMARY_HOVER)
-		btn.add_theme_color_override("icon_normal_color", COL_PRIMARY)
-		btn.add_theme_color_override("icon_hover_color", COL_PRIMARY_HOVER)
+		btn.add_theme_color_override("icon_normal_color", Color.WHITE)
+		btn.add_theme_color_override("icon_hover_color", Color(1.08, 1.08, 1.08, 1.0))
 	else:
 		btn.add_theme_stylebox_override("normal", make_box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 7, 0, 14, 6, 0))
 		btn.add_theme_stylebox_override("hover", make_box(COL_SURFACE_HOVER, COL_BORDER_LIGHT, 7, 1, 14, 6, 0))
@@ -636,8 +641,8 @@ static func style_pill_tab(btn: Button, active: bool, _accent: Color = COL_PRIMA
 		btn.add_theme_color_override("font_color", COL_TEXT_SUB)
 		btn.add_theme_color_override("font_hover_color", COL_TEXT)
 		btn.add_theme_color_override("font_pressed_color", COL_PRIMARY_HOVER)
-		btn.add_theme_color_override("icon_normal_color", COL_TEXT_SUB)
-		btn.add_theme_color_override("icon_hover_color", COL_PRIMARY)
+		btn.add_theme_color_override("icon_normal_color", Color(0.92, 0.92, 0.90, 0.85))
+		btn.add_theme_color_override("icon_hover_color", Color.WHITE)
 
 
 static func fmt_money(val: int) -> String:

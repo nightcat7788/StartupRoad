@@ -1402,9 +1402,8 @@ func _build_game_layer() -> void:
 	thb.add_theme_constant_override("separation", 5)
 	turn_pod.add_child(thb)
 
-	var b_adv: Button = Button.new()
+	var b_adv: Button = UiWidgets.make_icon_button("下一月", "advance", 114.0)
 	_btn_advance_month = b_adv
-	b_adv.text = "▶ 下一月"
 	b_adv.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b_adv.custom_minimum_size = Vector2(114, 36)
 	b_adv.add_theme_font_size_override("font_size", 14)
@@ -1417,7 +1416,8 @@ func _build_game_layer() -> void:
 	b_adv.add_theme_color_override("font_color", Color("#17201C"))
 	b_adv.add_theme_color_override("font_hover_color", Color("#101714"))
 	b_adv.add_theme_color_override("font_pressed_color", Color("#17201C"))
-	UiWidgets.attach_button_juice(b_adv)
+	b_adv.add_theme_color_override("icon_normal_color", Color.WHITE)
+	b_adv.add_theme_color_override("icon_hover_color", Color(1.10, 1.10, 1.10, 1.0))
 	b_adv.pressed.connect(_on_advance_month)
 	thb.add_child(b_adv)
 

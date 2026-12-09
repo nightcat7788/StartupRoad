@@ -21,26 +21,26 @@ static func render(
 	var slot_bd: Dictionary = EstateSim.agency_slot_breakdown(state)
 	var max_ag: int = int(slot_bd.get("total", 4))
 	var slots_full: bool = state.agencies.size() >= max_ag
-	# 1. 顶部合并式「旗舰卖场商贸指挥台」（紧凑深炭玉顶棱 + 柜位规模 + 实体控制台页签）
-	var mall_deck: PanelContainer = PanelContainer.new()
-	mall_deck.add_theme_stylebox_override("panel", UiWidgets.make_console_frame(ThemeFactory.COL_GOLD, Color("#17231F"), 11, 6))
+	# 1. 顶部原生游戏「旗舰展厅指令带」（彩绘卖场徽章 + 可视化柜位 LED 槽 + 3D 浮雕页签）
+	var mall_deck: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(Color("#14221E"), ThemeFactory.COL_GOLD, Color(0.84, 0.72, 0.45, 0.04), false, 11, 6)
 	body.add_child(mall_deck)
 	var mvb: VBoxContainer = VBoxContainer.new()
-	mvb.add_theme_constant_override("separation", 5)
+	mvb.add_theme_constant_override("separation", 6)
 	mall_deck.add_child(mvb)
 
 	var mhb: HBoxContainer = HBoxContainer.new()
 	mhb.add_theme_constant_override("separation", 8)
 	mvb.add_child(mhb)
-	var store_scale_txt: String = "总部展柜（未开分店）" if stores.is_empty() else "总部 + %d 座专卖卖场" % stores.size()
+	mhb.add_child(UiWidgets.make_icon_badge("market", 22))
+	var store_scale_txt: String = "总部展柜" if stores.is_empty() else "总部+%d座卖场" % stores.size()
 	var m_info_bay: PanelContainer = PanelContainer.new()
 	m_info_bay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	m_info_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(Color("#101815"), Color(0.84, 0.72, 0.45, 0.24), 10, 5))
+	m_info_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(Color("#0D1714"), Color(0.84, 0.72, 0.45, 0.24), 9, 4))
 	mhb.add_child(m_info_bay)
-	var ml_info: Label = UiWidgets.make_label("卖场规模：%s  |  月吞吐 %d 台  |  代理柜位 %d / %d 款" % [
-		store_scale_txt, EstateSim.total_store_capacity(state), state.agencies.size(), max_ag
-	], 12, Color("#F4F1EA"), true)
-	ml_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var m_ihb: HBoxContainer = HBoxContainer.new()
+	m_ihb.add_theme_constant_override("separation", 8)
+	m_info_bay.add_child(m_ihb)
+	var ml_info: Label = UiWidgets.make_label("%s  ·  月吞吐 %d台" % [store_scale_txt, EstateSim.total_store_capacity(state)], 12, Color("#F4F1EA"), true)
 	ml_info.mouse_filter = Control.MOUSE_FILTER_STOP
 	ml_info.tooltip_text = "代理柜位构成：总部基础 %d + 总部档位 %d + 总部扩建 %d + 销售展厅设施 %d + 专卖卖场(含升级/买断) %d（上限 %d 款）" % [
 		int(slot_bd.get("base", 4)),
@@ -50,33 +50,36 @@ static func render(
 		int(slot_bd.get("stores", 0)),
 		int(slot_bd.get("cap", 36)),
 	]
-	m_info_bay.add_child(ml_info)
+	m_ihb.add_child(ml_info)
+	m_ihb.add_child(UiWidgets.make_v_divider(Color(0.84, 0.72, 0.45, 0.26), 14))
+	m_ihb.add_child(UiWidgets.make_label("柜位", 11, Color("#9FB8AE"), true))
+	var pip_slots: UiWidgets.SlotPipBar = UiWidgets.SlotPipBar.new(state.agencies.size(), max_ag)
+	pip_slots.tooltip_text = ml_info.tooltip_text
+	m_ihb.add_child(pip_slots)
 
 	var sales_lvl: int = EstateSim.facility_level(state, "sales")
 	var sales_max: int = EstateSim.facility_max_level("sales")
 	var b_sfac: Button = Button.new()
-	b_sfac.custom_minimum_size = Vector2(180, 28)
+	b_sfac.custom_minimum_size = Vector2(174, 28)
 	b_sfac.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if sales_lvl >= sales_max:
-		b_sfac.text = "销售展厅设施 Lv.%d/%d" % [sales_max, sales_max]
+		b_sfac.text = "销售展厅 Lv.%d/%d" % [sales_max, sales_max]
 		b_sfac.disabled = true
-		ThemeFactory.style_hud_button(b_sfac, ThemeFactory.COL_GOLD, 6, 8, 3)
+		UiWidgets.style_console_key(b_sfac, false, ThemeFactory.COL_GOLD, true)
 	else:
 		var s_next: int = sales_lvl + 1
 		var s_cost: int = EstateSim.facility_upgrade_cost(state, "sales", s_next)
 		var s_def: Dictionary = ((EstateSim.FACILITY_DEFS["sales"] as Dictionary)["levels"] as Array)[s_next - 1]
 		b_sfac.text = "升级展厅 柜位+3 (Lv.%d→%d · %s)" % [sales_lvl, s_next, ThemeFactory.fmt_compact_money(s_cost)]
 		b_sfac.tooltip_text = "升级「%s」：%s" % [String(s_def.get("name", "")), String(s_def.get("desc", ""))]
-		ThemeFactory.style_role_button(b_sfac, "gold", 6)
+		UiWidgets.style_console_key(b_sfac, true, ThemeFactory.COL_GOLD, true)
 		UiWidgets.apply_affordability(b_sfac, state.cash, s_cost)
 		b_sfac.pressed.connect(func() -> void: on_notify.call(EstateSim.upgrade_office_facility(state, "sales"), "unlock"))
 	mhb.add_child(b_sfac)
-	var b_add_mall: Button = Button.new()
-	b_add_mall.text = "地图扩建卖场 →"
-	b_add_mall.custom_minimum_size = Vector2(124, 28)
+	var b_add_mall: Button = UiWidgets.make_icon_button("地图扩建卖场 →", "estate", 0.0)
+	b_add_mall.custom_minimum_size = Vector2(130, 28)
 	b_add_mall.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ThemeFactory.style_hud_button(b_add_mall, ThemeFactory.COL_GOLD, 6, 9, 3)
-	UiWidgets.attach_button_juice(b_add_mall)
+	UiWidgets.style_console_key(b_add_mall, false, ThemeFactory.COL_GOLD, true)
 	b_add_mall.pressed.connect(func() -> void: on_goto_map.call("store"))
 	mhb.add_child(b_add_mall)
 
@@ -133,17 +136,18 @@ static func render(
 
 	var avail_cat_cnt: int = MarketSim.available_catalog(state, data).size()
 	var tabs: Array = [
-		"我的在售货架 (%d)" % (state.agencies.size() + state.own_products.size()),
-		"订单与招标 (%d)" % state.pending_orders.size(),
-		"时代货架 (%d)" % avail_cat_cnt,
-		"友商新品 (%d)" % state.rival_products.size(),
-		"下游分销代理 (%d)" % state.distributors.size(),
+		{"t": "我的在售货架 (%d)" % (state.agencies.size() + state.own_products.size()), "ic": "market"},
+		{"t": "订单与招标 (%d)" % state.pending_orders.size(), "ic": "projects"},
+		{"t": "时代货架 (%d)" % avail_cat_cnt, "ic": "blueprint"},
+		{"t": "友商新品 (%d)" % state.rival_products.size(), "ic": "trophy"},
+		{"t": "下游分销代理 (%d)" % state.distributors.size(), "ic": "talent"},
 	]
 	for i in range(tabs.size()):
-		var tb: Button = Button.new()
-		tb.text = String(tabs[i])
-		tb.custom_minimum_size = Vector2(0, 28)
-		UiWidgets.style_console_tab(tb, active_tab == i, ThemeFactory.COL_GOLD)
+		var td: Dictionary = tabs[i]
+		var tb: Button = UiWidgets.make_icon_button(String(td["t"]), String(td["ic"]), 0.0)
+		tb.custom_minimum_size = Vector2(0, 29)
+		UiWidgets.style_console_key(tb, active_tab == i, ThemeFactory.COL_GOLD, false)
+		tb.add_theme_font_size_override("font_size", 12)
 		var idx: int = i
 		tb.pressed.connect(func() -> void: on_tab.call(idx))
 		thb.add_child(tb)
@@ -211,20 +215,24 @@ static func _render_my_shelf(	body: VBoxContainer,
 		tot_stock += int(ag_s.get("stock", 0))
 		tot_rev_all += int(ag_s.get("total_revenue", 0))
 
-	var ops_deck: PanelContainer = PanelContainer.new()
-	ops_deck.add_theme_stylebox_override("panel", UiWidgets.make_console_frame(Color("#4E7D70"), Color("#15201C"), 10, 6))
+	var ops_deck: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(Color("#121E1A"), Color("#4B8B78"), Color(0.35, 0.72, 0.65, 0.04), false, 10, 6)
 	body.add_child(ops_deck)
 	var bvb: VBoxContainer = VBoxContainer.new()
 	bvb.add_theme_constant_override("separation", 5)
 	ops_deck.add_child(bvb)
 
-	var sh_sum: HBoxContainer = HBoxContainer.new()
-	sh_sum.add_theme_constant_override("separation", 6)
-	bvb.add_child(sh_sum)
-	sh_sum.add_child(UiWidgets.make_console_metric("在售商品总数", "%d 款（自研%d · 代理%d）" % [state.own_products.size() + state.agencies.size(), state.own_products.size(), state.agencies.size()], Color("#F8FAFC"), true))
-	sh_sum.add_child(UiWidgets.make_console_metric("卖场总现货", "%d 台/套" % tot_stock, Color("#F6EEDC"), true))
-	sh_sum.add_child(UiWidgets.make_console_metric("月广宣投入", ThemeFactory.fmt_compact_money(tot_ad_cost), ThemeFactory.COL_GOLD_LIGHT, true))
-	sh_sum.add_child(UiWidgets.make_console_metric("在售累计营收", ThemeFactory.fmt_compact_money(tot_rev_all), Color("#7CE3AF"), true))
+	# 精炼单行展厅读数带 + 一键快捷操作（省出 ~50px 展柜主舞台空间，彻底告别 4 格网页 KPI 框）
+	var sh_strip: HBoxContainer = HBoxContainer.new()
+	sh_strip.add_theme_constant_override("separation", 8)
+	bvb.add_child(sh_strip)
+	sh_strip.add_child(UiWidgets.make_icon_badge("promo", 18))
+	var sh_txt_l: Label = UiWidgets.make_label("在售 %d款（自研%d·代理%d）  |  总现货 %d  |  月广宣 %s  |  累计营收 %s" % [
+		state.own_products.size() + state.agencies.size(), state.own_products.size(), state.agencies.size(),
+		tot_stock, ThemeFactory.fmt_compact_money(tot_ad_cost), ThemeFactory.fmt_compact_money(tot_rev_all)
+	], 11, Color("#D8E6E0"), true)
+	sh_txt_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sh_txt_l.clip_text = true
+	sh_strip.add_child(sh_txt_l)
 
 	var plan: Dictionary = MarketSim.bulk_restock_plan(state)
 	var low_cnt: int = int(plan.get("count", 0))
@@ -236,36 +244,33 @@ static func _render_my_shelf(	body: VBoxContainer,
 	var b_bulk: Button = Button.new()
 	b_bulk.text = "一键补齐低库存 (%d款·%s)" % [low_cnt, ThemeFactory.fmt_compact_money(plan_cost)] if low_cnt > 0 else "全货架库存已齐"
 	b_bulk.custom_minimum_size = Vector2(148, 26)
-	b_bulk.add_theme_font_size_override("font_size", 11)
 	if low_cnt > 0:
-		ThemeFactory.style_role_button(b_bulk, "positive", 6)
+		UiWidgets.style_console_key(b_bulk, true, Color("#2D8A67"), true)
 		UiWidgets.apply_affordability(b_bulk, state.cash, plan_cost)
 		b_bulk.pressed.connect(func() -> void: on_notify.call(MarketSim.execute_bulk_restock(state), "cash"))
 	else:
 		b_bulk.disabled = true
-		ThemeFactory.style_hud_button(b_bulk, ThemeFactory.COL_GOLD, 6, 8, 2)
+		UiWidgets.style_console_key(b_bulk, false, ThemeFactory.COL_GOLD, true)
 	bflow.add_child(b_bulk)
 	var b_opt_p: Button = Button.new()
 	b_opt_p.text = "批量应用建议价"
 	b_opt_p.custom_minimum_size = Vector2(108, 26)
-	b_opt_p.add_theme_font_size_override("font_size", 11)
 	b_opt_p.tooltip_text = "以参考价为基准：代理约 103%，自研约 104%。小幅价差不调整；跳过促销中的自研品和已退市代理。建议价不保证毛利最高，可逐款手动定价。"
-	ThemeFactory.style_hud_button(b_opt_p, ThemeFactory.COL_GOLD, 6, 8, 2)
+	UiWidgets.style_console_key(b_opt_p, false, ThemeFactory.COL_GOLD, true)
 	b_opt_p.pressed.connect(func() -> void: on_notify.call(MarketSim.optimize_all_prices(state), "click"))
 	bflow.add_child(b_opt_p)
 	var expo_cd: int = state.turn_index - state.last_expo_turn
 	var expo_cost: int = MarketSim.expo_campaign_cost(state)
 	var b_expo: Button = Button.new()
 	b_expo.custom_minimum_size = Vector2(144, 26)
-	b_expo.add_theme_font_size_override("font_size", 11)
 	if expo_cd < 6:
 		b_expo.text = "展销会冷却 (%d月)" % (6 - expo_cd)
 		b_expo.disabled = true
-		ThemeFactory.style_hud_button(b_expo, ThemeFactory.COL_GOLD, 6, 8, 2)
+		UiWidgets.style_console_key(b_expo, false, ThemeFactory.COL_GOLD, true)
 	else:
 		b_expo.text = "办展销订货会 (%s)" % ThemeFactory.fmt_compact_money(expo_cost)
 		b_expo.tooltip_text = "DOS 中关村电脑展销订货会：全货架热度 +12、未来 2 月全店客流 +14%%、声望 +1，并现场签下 1–2 笔渠道批发单（半年冷却）"
-		ThemeFactory.style_role_button(b_expo, "gold", 6)
+		UiWidgets.style_console_key(b_expo, true, ThemeFactory.COL_GOLD, true)
 		UiWidgets.apply_affordability(b_expo, state.cash, expo_cost)
 		b_expo.pressed.connect(func() -> void: on_notify.call(MarketSim.run_expo_campaign(state, data), "unlock"))
 	bflow.add_child(b_expo)
@@ -273,8 +278,7 @@ static func _render_my_shelf(	body: VBoxContainer,
 	b_auto_stk.text = "● 自动补货：开" if state.auto_restock_enabled else "○ 自动补货：关"
 	b_auto_stk.custom_minimum_size = Vector2(114, 26)
 	b_auto_stk.tooltip_text = "开启后，每月销售前自动补齐低库存商品（强制保留 1.5 倍固定支出现金垫，绝不因补货断链）"
-	UiWidgets.style_console_tab(b_auto_stk, state.auto_restock_enabled, Color("#3FB98F"))
-	b_auto_stk.add_theme_font_size_override("font_size", 11)
+	UiWidgets.style_console_key(b_auto_stk, state.auto_restock_enabled, Color("#2D8A67"), true)
 	b_auto_stk.pressed.connect(func() -> void:
 		state.auto_restock_enabled = not state.auto_restock_enabled
 		on_notify.call({"ok": true, "msg": "已开启【自动智能补货】：每月销售前自动补齐低库存商品（保留安全现金垫）！" if state.auto_restock_enabled else "已关闭【自动智能补货】，恢复手动补货。"}, "click")
@@ -284,8 +288,7 @@ static func _render_my_shelf(	body: VBoxContainer,
 	b_auto_r.text = "● 代理自动续约：开" if state.auto_renew_agencies else "○ 代理自动续约：关"
 	b_auto_r.custom_minimum_size = Vector2(132, 26)
 	b_auto_r.tooltip_text = "开启后，未停产代理在合约剩 1 个月且现金充足时自动续约，避免 +3月 推进时默默断供"
-	UiWidgets.style_console_tab(b_auto_r, state.auto_renew_agencies, Color("#3FB98F"))
-	b_auto_r.add_theme_font_size_override("font_size", 11)
+	UiWidgets.style_console_key(b_auto_r, state.auto_renew_agencies, Color("#2D8A67"), true)
 	b_auto_r.pressed.connect(func() -> void:
 		state.auto_renew_agencies = not state.auto_renew_agencies
 		on_notify.call({"ok": true, "msg": "已开启【代理自动续约】：未停产合约到期前将自动续签不断货！" if state.auto_renew_agencies else "已关闭【代理自动续约】，恢复手动续约。"}, "click")
@@ -415,18 +418,6 @@ static func _render_my_shelf(	body: VBoxContainer,
 
 	for op in state.own_products:
 		var oid: int = int(op["id"])
-		var card: PanelContainer = PanelContainer.new()
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var cab_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#172522"), Color("#305248"), 8, 1, 0, 0, 6)
-		cab_sb.border_width_top = 2
-		cab_sb.border_color = Color(0.84, 0.68, 0.36, 0.62)
-		cab_sb.shadow_color = Color(0.03, 0.05, 0.04, 0.34)
-		card.add_theme_stylebox_override("panel", cab_sb)
-		grid.add_child(card)
-		var cab_outer: VBoxContainer = VBoxContainer.new()
-		cab_outer.add_theme_constant_override("separation", 0)
-		card.add_child(cab_outer)
-
 		var is_hw_op: bool = String(op.get("kind", "software")) == "hardware"
 		var is_obs: bool = bool(op.get("obsolete", false))
 		var wave_mo: int = int(op.get("upgrade_wave_months", 0))
@@ -438,39 +429,91 @@ static func _render_my_shelf(	body: VBoxContainer,
 		var ci_op: Dictionary = OperationsSim.own_product_competitiveness(state, data, op)
 		var ci_tier: String = String(ci_op.get("tier", "even"))
 		# 竞争力决定定价权：按真实 p_tol 取建议价，让标签与最优毛利档位一致
-		# （见 market_sim.price_demand_factor；旧实现固定 1.15 阈值，与数值脱节）
 		var ci_ptol: float = 1.15 + float(ci_op.get("price_tol_bonus", 0.0))
 		var padv_o: Dictionary = MarketSim.pricing_advice(op, false, ci_ptol)
 		var pcode_o: String = String(padv_o["code"])
+		var net_o: Dictionary = MarketSim.product_last_month_net(state, op, false)
+		var net_ov: int = int(net_o["net_profit"])
+		var sold_o_last: int = int(net_o["sold"])
+		var stk_o_val: int = int(op["stock"])
+		var sc_o_i: int = int(op["weighted_score"])
+		var is_bb: bool = bool(roi_inf["blockbuster"])
 
-		# 全深色炭玉展柜抬头（含右上角辅助快捷芯片：迭代V2 / 选厂代工→，彻底杜绝下方按钮行孤行溢出）
-		var cab_hdr: PanelContainer = PanelContainer.new()
-		var ch_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#111C19"), Color(0.84, 0.72, 0.45, 0.16), 0, 0, 10, 7)
-		ch_sb.border_width_bottom = 1
-		ch_sb.corner_radius_top_left = 7
-		ch_sb.corner_radius_top_right = 7
-		cab_hdr.add_theme_stylebox_override("panel", ch_sb)
-		cab_outer.add_child(cab_hdr)
-		var top: HBoxContainer = HBoxContainer.new()
-		top.add_theme_constant_override("separation", 8)
-		cab_hdr.add_child(top)
-		top.add_child(UiWidgets.make_product_thumb(int(op.get("category_id", 0)), 42, Color("#20322C")))
-		var top_col: VBoxContainer = VBoxContainer.new()
-		top_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		top_col.add_theme_constant_override("separation", 2)
-		top.add_child(top_col)
-		var nl: Label = UiWidgets.make_label(String(op["name"]), 14, Color("#FFF7E4"), true)
+		# 原生游戏实体展柜（左：76x76 打光展台 + LED 库存条 ｜ 右：大号标价调价器 + 实体 3D 拨档，零网页 KPI 表格感）
+		var card: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(
+			Color("#13231F"),
+			ThemeFactory.COL_GOLD if is_bb else Color("#4BB88E"),
+			Color(0.38, 0.78, 0.65, 0.055),
+			true, 10, 9
+		)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(card)
+		var cab_root: VBoxContainer = VBoxContainer.new()
+		cab_root.add_theme_constant_override("separation", 6)
+		card.add_child(cab_root)
+
+		var stage_h: HBoxContainer = HBoxContainer.new()
+		stage_h.add_theme_constant_override("separation", 10)
+		cab_root.add_child(stage_h)
+
+		# 左侧：产品展示台 + LED 库存仪
+		var left_plinth: VBoxContainer = VBoxContainer.new()
+		left_plinth.custom_minimum_size = Vector2(82, 0)
+		left_plinth.add_theme_constant_override("separation", 5)
+		stage_h.add_child(left_plinth)
+		var ped_o: UiWidgets.ProductPedestal = UiWidgets.ProductPedestal.new(
+			int(op.get("category_id", 0)),
+			78,
+			ThemeFactory.COL_GOLD if is_bb else Color("#4BB88E"),
+			"★%d分" % sc_o_i if is_bb else "%d分" % sc_o_i,
+			Color("#5A3B12") if is_bb else Color("#194B3B"),
+			Color("#FAD57A") if is_bb else Color("#92F5C6")
+		)
+		left_plinth.add_child(ped_o)
+		var turns_o_s: String = "" if sold_o_last <= 0 else "%.1f月" % minf(9.9, float(stk_o_val) / float(sold_o_last))
+		var gauge_o: UiWidgets.GameStockGauge = UiWidgets.GameStockGauge.new(stk_o_val, maxi(80, sold_o_last * 3), "套", turns_o_s)
+		gauge_o.tooltip_text = "当前现货 %d 套 · 上月售出 %d 套 · 预计周转 %s" % [stk_o_val, sold_o_last, turns_o_s if not turns_o_s.is_empty() else "待起量"]
+		left_plinth.add_child(gauge_o)
+
+		# 右侧：标题与快捷芯片 + 标价净利仪 + 市场占有条
+		var right_col: VBoxContainer = VBoxContainer.new()
+		right_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		right_col.add_theme_constant_override("separation", 5)
+		stage_h.add_child(right_col)
+
+		var title_h: HBoxContainer = HBoxContainer.new()
+		title_h.add_theme_constant_override("separation", 5)
+		right_col.add_child(title_h)
+		var nl: Label = UiWidgets.make_label(String(op["name"]), 15, Color("#FFF8E8"), true)
+		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nl.clip_text = true
 		nl.tooltip_text = String(op["name"])
-		top_col.add_child(nl)
-		var sub_meta_o: String = "%s · 热度 %d · %s · 竞争力 %d(%s)" % [
-			"硬件自研" if is_hw_op else "软件自研",
-			aw_o_val,
-			String(roi_inf["label"]),
-			int(ci_op["index"]),
-			String(ci_op["label"]),
+		title_h.add_child(nl)
+		if on_upgrade_product.is_valid():
+			var b_upg_m: Button = Button.new()
+			b_upg_m.text = "迭代V%d" % (int(op.get("version", 1)) + 1)
+			b_upg_m.tooltip_text = "跳转研发中心立项下一代版本（自动继承底蕴与预填名称）"
+			b_upg_m.custom_minimum_size = Vector2(54, 21)
+			UiWidgets.style_console_key(b_upg_m, false, ThemeFactory.COL_GOLD, true)
+			b_upg_m.add_theme_font_size_override("font_size", 10)
+			var op_upg_cap: Dictionary = op
+			b_upg_m.pressed.connect(func() -> void: on_upgrade_product.call(op_upg_cap))
+			title_h.add_child(b_upg_m)
+		if is_hw_op:
+			var has_fac_hdr: bool = EstateSim.total_factory_capacity(state) > 0
+			var b_fac_hdr: Button = Button.new()
+			b_fac_hdr.text = "工厂→" if has_fac_hdr else "选代工→"
+			b_fac_hdr.tooltip_text = "前往工厂中心排产或切换合作代工厂（声望解锁更低加价与更高月产能）"
+			b_fac_hdr.custom_minimum_size = Vector2(54, 21)
+			UiWidgets.style_console_key(b_fac_hdr, false, ThemeFactory.COL_GREEN, true)
+			b_fac_hdr.add_theme_font_size_override("font_size", 10)
+			b_fac_hdr.pressed.connect(func() -> void: on_open_panel.call("factory"))
+			title_h.add_child(b_fac_hdr)
+
+		var sub_meta_o: String = "%s · 热度%d · %s · 竞争力%d(%s)" % [
+			"硬件自研" if is_hw_op else "软件自研", aw_o_val, String(roi_inf["label"]), int(ci_op["index"]), String(ci_op["label"])
 		]
-		var sm_lbl_o: Label = UiWidgets.make_label(sub_meta_o, 11, Color("#B0C4BC"))
+		var sm_lbl_o: Label = UiWidgets.make_label(sub_meta_o, 11, Color("#9FB8AE"))
 		sm_lbl_o.clip_text = true
 		sm_lbl_o.mouse_filter = Control.MOUSE_FILTER_STOP
 		sm_lbl_o.tooltip_text = "热度 %.2f× · ROI %d%%（投入 %s / 回报 %s）· 定价 %s（建议 ¥%d，毛利 %d%%）" % [
@@ -478,12 +521,66 @@ static func _render_my_shelf(	body: VBoxContainer,
 			ThemeFactory.fmt_compact_money(int(roi_inf["dev_cost"])), ThemeFactory.fmt_compact_money(int(roi_inf["total_return"])),
 			String(padv_o["tag"]), int(padv_o["fair_price"]), int(padv_o["margin_pct"]),
 		]
-		top_col.add_child(sm_lbl_o)
+		right_col.add_child(sm_lbl_o)
+
+		# 大号游戏标价牌 + 实时调价拨键 + 月净利光效徽章（取代 3 个灰黑网页 KPI 框）
+		var price_bay: PanelContainer = PanelContainer.new()
+		price_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(Color("#0C1614"), Color(0.84, 0.72, 0.45, 0.28), 8, 4))
+		right_col.add_child(price_bay)
+		var p_hb: HBoxContainer = HBoxContainer.new()
+		p_hb.add_theme_constant_override("separation", 5)
+		price_bay.add_child(p_hb)
+		p_hb.add_child(UiWidgets.make_label("¥%d" % int(op["sell_price"]), 15, Color("#FAD57A"), true))
+		p_hb.add_child(UiWidgets.make_label("本¥%d" % int(op["unit_cost"]), 10, Color("#8BA49B")))
+		var b_dn: Button = Button.new()
+		b_dn.text = "-5%"
+		b_dn.tooltip_text = "降价 -5%（薄利冲量，提高市占与去化速度）"
+		b_dn.custom_minimum_size = Vector2(36, 22)
+		UiWidgets.style_console_key(b_dn, false, ThemeFactory.COL_GOLD, true)
+		b_dn.pressed.connect(func() -> void: on_notify.call(OperationsSim.set_own_product_price(state, oid, int(round(float(op["sell_price"]) * 0.95)))))
+		p_hb.add_child(b_dn)
+		var b_fair_o: Button = Button.new()
+		b_fair_o.text = "公允价"
+		b_fair_o.tooltip_text = "一键回调至黄金公允价 ¥%d（净毛利率约 %d%%，避免高溢价滞销）" % [int(padv_o["fair_price"]), int(padv_o["margin_pct"])]
+		b_fair_o.custom_minimum_size = Vector2(48, 22)
+		UiWidgets.style_console_key(b_fair_o, false, ThemeFactory.COL_GREEN, true)
+		var fair_op_p: int = int(padv_o["fair_price"])
+		b_fair_o.pressed.connect(func() -> void: on_notify.call(OperationsSim.set_own_product_price(state, oid, fair_op_p)))
+		p_hb.add_child(b_fair_o)
+		# 最优价：按当前竞争力档位求出毛利最高的定价（与结算共用 price_demand_factor）
+		var b_best_o: Button = Button.new()
+		b_best_o.text = "最优价"
+		b_best_o.tooltip_text = "按当前竞争力（%s）一键设为毛利最高价 ¥%d（公允价的 %d%%）" % [
+			ci_tier, int(padv_o["best_price"]), int(round(float(padv_o["best_ratio"]) * 100.0)),
+		]
+		b_best_o.custom_minimum_size = Vector2(48, 22)
+		UiWidgets.style_console_key(b_best_o, false, ThemeFactory.COL_AMBER, true)
+		var best_op_p: int = int(padv_o["best_price"])
+		b_best_o.pressed.connect(func() -> void: on_notify.call(OperationsSim.set_own_product_price(state, oid, best_op_p)))
+		p_hb.add_child(b_best_o)
+		var b_up: Button = Button.new()
+		b_up.text = "+5%"
+		b_up.tooltip_text = "涨价 +5%（拉升单台毛利，超公允价过高会影响销量）"
+		b_up.custom_minimum_size = Vector2(36, 22)
+		UiWidgets.style_console_key(b_up, false, ThemeFactory.COL_GOLD, true)
+		b_up.pressed.connect(func() -> void: on_notify.call(OperationsSim.set_own_product_price(state, oid, int(round(float(op["sell_price"]) * 1.05)))))
+		p_hb.add_child(b_up)
+		var net_l: Label = UiWidgets.make_label("%s%s/月" % ["+" if net_ov >= 0 else "", ThemeFactory.fmt_compact_money(net_ov)], 12, Color("#7CE3AF") if net_ov >= 0 else Color("#FCA5A5"), true)
+		net_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		net_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		net_l.tooltip_text = "上月售出 %d 套 · 净利 %s%s" % [sold_o_last, "+" if net_ov >= 0 else "", ThemeFactory.fmt_compact_money(net_ov)]
+		p_hb.add_child(net_l)
+
+		var comp_o: Dictionary = RivalAiSim.category_competition_info(state, int(op.get("category_id", 0)), int(op.get("weighted_score", 68)), int(op.get("sell_price", 1000)))
+		var top_rn: String = String(comp_o.get("top_rival_name", ""))
+		var sh_o: int = int(comp_o["share_pct"])
+		var riv_sh_o: int = 0 if top_rn.is_empty() else clampi(int(round(float(100 - sh_o) * 0.52)), 8, 100 - sh_o)
+		right_col.add_child(UiWidgets.MarketShareBar.new(sh_o, riv_sh_o, top_rn, true))
 
 		var top_tags: HFlowContainer = HFlowContainer.new()
 		top_tags.add_theme_constant_override("h_separation", 4)
 		top_tags.add_theme_constant_override("v_separation", 2)
-		if int(op["stock"]) <= 0:
+		if stk_o_val <= 0:
 			top_tags.add_child(UiWidgets.make_badge("断货停售", Color("#6B201E"), Color("#FFB4AC")))
 		elif is_obs:
 			top_tags.add_child(UiWidgets.make_badge("技术老化", Color("#5A3B16"), Color("#FAD57A")))
@@ -492,84 +589,20 @@ static func _render_my_shelf(	body: VBoxContainer,
 		if flash_mo > 0:
 			top_tags.add_child(UiWidgets.make_badge("特卖清仓 %d月" % flash_mo, Color("#6B201E"), Color("#FFB4AC")))
 		if not ftrait.is_empty():
-			top_tags.add_child(UiWidgets.make_badge(ftrait.split("（")[0], Color("#233947"), Color("#B6DCFA")))
+			top_tags.add_child(UiWidgets.make_badge(ftrait.split("（")[0], Color("#203846"), Color("#B6DCFA")))
 		if pcode_o != "fair":
 			top_tags.add_child(UiWidgets.make_badge(String(padv_o["tag"]), Color("#6B201E") if pcode_o == "high" else Color("#1D3847"), Color("#FFB4AC") if pcode_o == "high" else Color("#9FD8F5")))
 		if float(drag_o.get("piracy_pct", 0.0)) >= 0.03 or float(drag_o.get("defect_pct", 0.0)) >= 0.02:
 			top_tags.add_child(UiWidgets.make_badge(String(drag_o["status_label"]), Color("#6B201E"), Color("#FFB4AC")))
 		if top_tags.get_child_count() > 0:
-			top_col.add_child(top_tags)
+			right_col.add_child(top_tags)
 		else:
 			top_tags.free()
 
-		var hdr_acts: VBoxContainer = VBoxContainer.new()
-		hdr_acts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		hdr_acts.add_theme_constant_override("separation", 3)
-		if on_upgrade_product.is_valid():
-			var b_upg_m: Button = Button.new()
-			b_upg_m.text = "迭代V%d" % (int(op.get("version", 1)) + 1)
-			b_upg_m.tooltip_text = "跳转研发中心立项下一代版本（自动继承底蕴与预填名称）"
-			b_upg_m.custom_minimum_size = Vector2(58, 20)
-			UiWidgets.style_console_key(b_upg_m, false, ThemeFactory.COL_GOLD, true)
-			b_upg_m.add_theme_font_size_override("font_size", 10)
-			var op_upg_cap: Dictionary = op
-			b_upg_m.pressed.connect(func() -> void: on_upgrade_product.call(op_upg_cap))
-			hdr_acts.add_child(b_upg_m)
-		if is_hw_op:
-			var has_fac_hdr: bool = EstateSim.total_factory_capacity(state) > 0
-			var b_fac_hdr: Button = Button.new()
-			b_fac_hdr.text = "工厂→" if has_fac_hdr else "选代工→"
-			b_fac_hdr.tooltip_text = "前往工厂中心排产或切换合作代工厂（声望解锁更低加价与更高月产能）"
-			b_fac_hdr.custom_minimum_size = Vector2(58, 20)
-			UiWidgets.style_console_key(b_fac_hdr, false, ThemeFactory.COL_GREEN, true)
-			b_fac_hdr.add_theme_font_size_override("font_size", 10)
-			b_fac_hdr.pressed.connect(func() -> void: on_open_panel.call("factory"))
-			hdr_acts.add_child(b_fac_hdr)
-		if hdr_acts.get_child_count() > 0:
-			top.add_child(hdr_acts)
-		else:
-			hdr_acts.free()
-
-		var sc_o_i: int = int(op["weighted_score"])
-		top.add_child(UiWidgets.make_score_shield("%d分" % sc_o_i, "自研" if not bool(roi_inf["blockbuster"]) else "★爆款", Color("#5C3D14") if bool(roi_inf["blockbuster"]) else Color("#1F4B3C"), Color("#F7D47C") if bool(roi_inf["blockbuster"]) else Color("#8CF0BE")))
-
-		var cab_body_m: MarginContainer = MarginContainer.new()
-		cab_body_m.add_theme_constant_override("margin_left", 9)
-		cab_body_m.add_theme_constant_override("margin_right", 9)
-		cab_body_m.add_theme_constant_override("margin_top", 7)
-		cab_body_m.add_theme_constant_override("margin_bottom", 8)
-		cab_outer.add_child(cab_body_m)
-		var vb: VBoxContainer = VBoxContainer.new()
-		vb.add_theme_constant_override("separation", 6)
-		cab_body_m.add_child(vb)
-
-		var net_o: Dictionary = MarketSim.product_last_month_net(state, op, false)
-		var net_ov: int = int(net_o["net_profit"])
-		var sold_o_last: int = int(net_o["sold"])
-		var stk_o_val: int = int(op["stock"])
-		var stk_o_txt: String = "%d 套" % stk_o_val if sold_o_last <= 0 else "%d套(约%.1f月)" % [stk_o_val, minf(9.9, float(stk_o_val) / float(sold_o_last))]
-		var krow: HBoxContainer = HBoxContainer.new()
-		krow.add_theme_constant_override("separation", 5)
-		vb.add_child(krow)
-		krow.add_child(UiWidgets.make_console_metric("售价 / 成本", "¥%d / ¥%d" % [int(op["sell_price"]), int(op["unit_cost"])], Color("#F5EFE0"), true))
-		krow.add_child(UiWidgets.make_console_metric("现货 / 周转", stk_o_txt, Color("#7CE3AF") if stk_o_val > 20 else Color("#FCA5A5"), true))
-		krow.add_child(UiWidgets.make_console_metric("上月 %d 套净利" % sold_o_last, ("%s%s" % ["+" if net_ov >= 0 else "", ThemeFactory.fmt_compact_money(net_ov)]), Color("#7CE3AF") if net_ov >= 0 else Color("#FCA5A5"), true))
-
-		var comp_o: Dictionary = RivalAiSim.category_competition_info(state, int(op.get("category_id", 0)), int(op.get("weighted_score", 68)), int(op.get("sell_price", 1000)))
-		var top_rn: String = String(comp_o.get("top_rival_name", ""))
-		var sh_o: int = int(comp_o["share_pct"])
-		var riv_sh_o: int = 0 if top_rn.is_empty() else clampi(int(round(float(100 - sh_o) * 0.52)), 8, 100 - sh_o)
-		vb.add_child(UiWidgets.MarketShareBar.new(sh_o, riv_sh_o, top_rn, true))
-		var adv_o_lbl: Label = UiWidgets.make_label("竞争诊断：%s" % String(ci_op["advice"]), 11, Color("#F7A39B") if ci_tier == "under_pressure" else (Color("#F2C96B") if ci_tier == "leader" else Color("#9FB4AC")), ci_tier == "leader" or ci_tier == "under_pressure")
-		adv_o_lbl.clip_text = true
-		adv_o_lbl.mouse_filter = Control.MOUSE_FILTER_STOP
-		adv_o_lbl.tooltip_text = "竞争诊断：%s" % String(ci_op["advice"])
-		vb.add_child(adv_o_lbl)
-
-		# 固定 3 行控制台按键区（行 1：补货与调价 / 行 2：渠道拨档 / 行 3：广宣与发布会，零孤行散乱换行）
+		# 下方固定 3 行实体 3D 机械按键（补货清仓 / 渠道拨档 / 广宣与发布会）
 		var brow: HBoxContainer = HBoxContainer.new()
 		brow.add_theme_constant_override("separation", 5)
-		vb.add_child(brow)
+		cab_root.add_child(brow)
 		var bp_o: Dictionary = MarketSim.restock_batch_profile(state)
 		var own_b_q: int = int(bp_o["own_batch"])
 		var out_b_q: int = int(bp_o["out_batch"])
@@ -580,7 +613,8 @@ static func _render_my_shelf(	body: VBoxContainer,
 				var fac_unit_m: int = int(OperationsSim.restock_unit_cost(state, op)["unit_cost"])
 				var b_dir_fac: Button = Button.new()
 				b_dir_fac.text = "工厂直排 +%d" % own_b_q
-				b_dir_fac.custom_minimum_size = Vector2(0, 24)
+				b_dir_fac.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				b_dir_fac.custom_minimum_size = Vector2(0, 26)
 				if fac_avail_m < own_b_q:
 					b_dir_fac.disabled = true
 					b_dir_fac.tooltip_text = "本月空闲工厂产能不足（需 %d / 剩 %d 台）" % [own_b_q, fac_avail_m]
@@ -595,8 +629,9 @@ static func _render_my_shelf(	body: VBoxContainer,
 				var out_unit: int = int(out_ci["unit_cost"])
 				var out_mk_p: int = int(round((float(out_ci["mult"]) - 1.0) * 100.0))
 				var b_out_fac: Button = Button.new()
-				b_out_fac.text = "代工急补+%d(%s%d%%)" % [out_b_q, "+" if out_mk_p >= 0 else "", out_mk_p]
-				b_out_fac.custom_minimum_size = Vector2(0, 24)
+				b_out_fac.text = "代工急补 +%d (%s%d%%)" % [out_b_q, "+" if out_mk_p >= 0 else "", out_mk_p]
+				b_out_fac.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				b_out_fac.custom_minimum_size = Vector2(0, 26)
 				UiWidgets.style_console_key(b_out_fac, true, ThemeFactory.COL_GOLD, true)
 				UiWidgets.apply_affordability(b_out_fac, state.cash, out_unit * out_b_q)
 				b_out_fac.pressed.connect(func() -> void: on_notify.call(OperationsSim.restock_own_product(state, oid, out_b_q)))
@@ -604,63 +639,42 @@ static func _render_my_shelf(	body: VBoxContainer,
 		else:
 			var b_add: Button = Button.new()
 			b_add.text = "压盘补货 +%d" % own_b_q
-			b_add.custom_minimum_size = Vector2(0, 24)
+			b_add.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b_add.custom_minimum_size = Vector2(0, 26)
 			UiWidgets.style_console_key(b_add, true, Color("#2D8A67"), true)
 			UiWidgets.apply_affordability(b_add, state.cash, int(op.get("unit_cost", 100)) * own_b_q)
 			b_add.pressed.connect(func() -> void: on_notify.call(OperationsSim.restock_own_product(state, oid, own_b_q)))
 			brow.add_child(b_add)
-		var b_dn: Button = Button.new()
-		b_dn.text = "-5%"
-		b_dn.tooltip_text = "降价 -5%（薄利冲量，提高市占与去化速度）"
-		b_dn.custom_minimum_size = Vector2(40, 24)
-		UiWidgets.style_console_key(b_dn, false, ThemeFactory.COL_GOLD, true)
-		b_dn.pressed.connect(func() -> void: on_notify.call(OperationsSim.set_own_product_price(state, oid, int(round(float(op["sell_price"]) * 0.95)))))
-		brow.add_child(b_dn)
-		var b_fair_o: Button = Button.new()
-		b_fair_o.text = "公允价"
-		b_fair_o.tooltip_text = "一键回调至黄金公允价 ¥%d（净毛利率约 %d%%，避免高溢价滞销）" % [int(padv_o["fair_price"]), int(padv_o["margin_pct"])]
-		b_fair_o.custom_minimum_size = Vector2(54, 24)
-		UiWidgets.style_console_key(b_fair_o, false, ThemeFactory.COL_GREEN, true)
-		var fair_op_p: int = int(padv_o["fair_price"])
-		b_fair_o.pressed.connect(func() -> void: on_notify.call(OperationsSim.set_own_product_price(state, oid, fair_op_p)))
-		brow.add_child(b_fair_o)
-		# 最优价：按当前竞争力档位求出毛利最高的定价（与结算共用 price_demand_factor）
-		var b_best_o: Button = Button.new()
-		b_best_o.text = "最优价"
-		b_best_o.tooltip_text = "按当前竞争力（%s）一键设为毛利最高价 ¥%d（公允价的 %d%%）" % [
-			ci_tier, int(padv_o["best_price"]), int(round(float(padv_o["best_ratio"]) * 100.0)),
-		]
-		b_best_o.custom_minimum_size = Vector2(54, 24)
-		UiWidgets.style_console_key(b_best_o, false, ThemeFactory.COL_GOLD, true)
-		var best_op_p: int = int(padv_o["best_price"])
-		b_best_o.pressed.connect(func() -> void: on_notify.call(OperationsSim.set_own_product_price(state, oid, best_op_p)))
-		brow.add_child(b_best_o)
-		var b_up: Button = Button.new()
-		b_up.text = "+5%"
-		b_up.tooltip_text = "涨价 +5%（拉升单台毛利，超公允价过高会影响销量）"
-		b_up.custom_minimum_size = Vector2(40, 24)
-		UiWidgets.style_console_key(b_up, false, ThemeFactory.COL_GOLD, true)
-		b_up.pressed.connect(func() -> void: on_notify.call(OperationsSim.set_own_product_price(state, oid, int(round(float(op["sell_price"]) * 1.05)))))
-		brow.add_child(b_up)
-		if int(op.get("stock", 0)) >= 15 and int(op.get("flash_sale_months", 0)) <= 0:
+		if stk_o_val >= 15 and flash_mo <= 0:
 			var b_fls: Button = Button.new()
 			b_fls.text = "限时清仓"
 			b_fls.tooltip_text = "DOS 库存去化：售价 75 折并开启 2 个月限时清仓特卖（去化提速 +55%%，热度 +6）"
-			b_fls.custom_minimum_size = Vector2(64, 24)
+			b_fls.custom_minimum_size = Vector2(68, 26)
 			UiWidgets.style_console_key(b_fls, false, ThemeFactory.COL_AMBER, true)
 			b_fls.pressed.connect(func() -> void: on_notify.call(MarketSim.start_own_flash_sale(state, oid), "cash"))
 			brow.add_child(b_fls)
+		var promo_cd_m: int = state.turn_index - int(op.get("last_launch_promo_turn", -99))
+		if promo_cd_m >= 12:
+			var p_ev_c: int = MarketSim.launch_event_cost(state, op)
+			var b_lpr: Button = Button.new()
+			b_lpr.text = "发布会 %s" % ThemeFactory.fmt_compact_money(p_ev_c)
+			b_lpr.tooltip_text = "举办新品发布会：热度 +30、3 月热销 +16%%、声望 +2，并现场收获 1 笔机构大单"
+			b_lpr.custom_minimum_size = Vector2(0, 26)
+			UiWidgets.style_console_key(b_lpr, false, ThemeFactory.COL_AMBER, true)
+			UiWidgets.apply_affordability(b_lpr, state.cash, p_ev_c)
+			b_lpr.pressed.connect(func() -> void: on_notify.call(MarketSim.run_product_launch_event(state, data, oid), "unlock"))
+			brow.add_child(b_lpr)
 		if is_obs:
 			var b_ret_o: Button = Button.new()
 			b_ret_o.text = "下架"
-			b_ret_o.custom_minimum_size = Vector2(42, 24)
+			b_ret_o.custom_minimum_size = Vector2(44, 26)
 			UiWidgets.style_console_key(b_ret_o, false, ThemeFactory.COL_RED, true)
 			b_ret_o.pressed.connect(func() -> void: on_notify.call(OperationsSim.retire_own_product(state, oid)))
 			brow.add_child(b_ret_o)
 
 		var ch_row: HBoxContainer = HBoxContainer.new()
 		ch_row.add_theme_constant_override("separation", 5)
-		vb.add_child(ch_row)
+		cab_root.add_child(ch_row)
 		var l_ch: Label = UiWidgets.make_label("渠道", 11, Color("#8EA69E"), true)
 		l_ch.custom_minimum_size = Vector2(28, 0)
 		l_ch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -671,9 +685,9 @@ static func _render_my_shelf(	body: VBoxContainer,
 			var cb_ch: Button = Button.new()
 			var fee_p_ch: int = int(round(float(ch_d["fee_rate"]) * 100.0))
 			var vol_p_ch: int = int(round((float(ch_d["vol_mult"]) - 1.0) * 100.0))
-			cb_ch.text = String(ch_d["name"]).left(4)
+			cb_ch.text = ("● " if cur_ch == ci else "") + String(ch_d["name"]).left(4)
 			cb_ch.tooltip_text = "%s（渠道抽成 -%d%% · 销量 +%d%%）：%s" % [String(ch_d["name"]), fee_p_ch, vol_p_ch, String(ch_d["desc"])]
-			cb_ch.custom_minimum_size = Vector2(0, 23)
+			cb_ch.custom_minimum_size = Vector2(0, 24)
 			cb_ch.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			UiWidgets.style_console_key(cb_ch, cur_ch == ci, Color("#2E8579"), true)
 			var ci_cap: int = ci
@@ -682,7 +696,7 @@ static func _render_my_shelf(	body: VBoxContainer,
 
 		var ad_row: HBoxContainer = HBoxContainer.new()
 		ad_row.add_theme_constant_override("separation", 5)
-		vb.add_child(ad_row)
+		cab_root.add_child(ad_row)
 		var l_ad_o: Label = UiWidgets.make_label("广宣", 11, Color("#8EA69E"), true)
 		l_ad_o.custom_minimum_size = Vector2(28, 0)
 		l_ad_o.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -697,8 +711,8 @@ static func _render_my_shelf(	body: VBoxContainer,
 		]
 		for ti in range(3):
 			var ab: Button = Button.new()
-			ab.text = String(ad_labels[ti])
-			ab.custom_minimum_size = Vector2(0, 23)
+			ab.text = ("● " if cur_ad == ti else "") + String(ad_labels[ti])
+			ab.custom_minimum_size = Vector2(0, 24)
 			ab.size_flags_horizontal = Control.SIZE_EXPAND_FILL if ti > 0 else Control.SIZE_SHRINK_BEGIN
 			if ti > 0:
 				var roi_o: Dictionary = MarketSim.estimate_ad_roi(state, op, false, ti)
@@ -714,32 +728,9 @@ static func _render_my_shelf(	body: VBoxContainer,
 			var ti_cap: int = ti
 			ab.pressed.connect(func() -> void: on_notify.call(MarketSim.set_product_ad_tier(state, "own:%d" % oid, ti_cap)))
 			ad_row.add_child(ab)
-		var promo_cd_m: int = state.turn_index - int(op.get("last_launch_promo_turn", -99))
-		if promo_cd_m >= 12:
-			var p_ev_c: int = MarketSim.launch_event_cost(state, op)
-			var b_lpr: Button = Button.new()
-			b_lpr.text = "发布会 %s" % ThemeFactory.fmt_compact_money(p_ev_c)
-			b_lpr.tooltip_text = "举办新品发布会：热度 +30、3 月热销 +16%%、声望 +2，并现场收获 1 笔机构大单"
-			b_lpr.custom_minimum_size = Vector2(0, 23)
-			UiWidgets.style_console_key(b_lpr, false, ThemeFactory.COL_AMBER, true)
-			UiWidgets.apply_affordability(b_lpr, state.cash, p_ev_c)
-			b_lpr.pressed.connect(func() -> void: on_notify.call(MarketSim.run_product_launch_event(state, data, oid), "unlock"))
-			ad_row.add_child(b_lpr)
 
 	for ag in state.agencies:
 		var pid: int = int(ag["pid"])
-		var card2: PanelContainer = PanelContainer.new()
-		card2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var cab2_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#162129"), Color("#30495C"), 8, 1, 0, 0, 6)
-		cab2_sb.border_width_top = 2
-		cab2_sb.border_color = Color(0.45, 0.72, 0.88, 0.56)
-		cab2_sb.shadow_color = Color(0.03, 0.05, 0.06, 0.34)
-		card2.add_theme_stylebox_override("panel", cab2_sb)
-		grid.add_child(card2)
-		var cab2_outer: VBoxContainer = VBoxContainer.new()
-		cab2_outer.add_theme_constant_override("separation", 0)
-		card2.add_child(cab2_outer)
-
 		var ml: int = int(ag["months_left"])
 		var is_ret_ag: bool = bool(ag.get("retired", false)) or state.turn_index >= int((data.catalog_by_pid.get(pid, {}) as Dictionary).get("retire_month", 9999))
 		var is_excl_ag: bool = bool(ag.get("exclusive", false))
@@ -749,44 +740,125 @@ static func _render_my_shelf(	body: VBoxContainer,
 		var t_disc_p: int = int(round((float(t_ag.get("restock_disc", 0.0)) + (0.05 if is_excl_ag else 0.0)) * 100.0))
 		var aw_a_val: int = int(round(float(ag.get("awareness", 45.0))))
 		var padv_a: Dictionary = MarketSim.pricing_advice(ag, true)
+		var net_a: Dictionary = MarketSim.product_last_month_net(state, ag, true)
+		var net_av: int = int(net_a["net_profit"])
+		var sold_a_last: int = int(net_a["sold"])
+		var stk_a_val: int = int(ag["stock"])
 
-		var cab2_hdr: PanelContainer = PanelContainer.new()
-		var ch2_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#111A21"), Color(0.55, 0.75, 0.88, 0.16), 0, 0, 10, 7)
-		ch2_sb.border_width_bottom = 1
-		ch2_sb.corner_radius_top_left = 7
-		ch2_sb.corner_radius_top_right = 7
-		cab2_hdr.add_theme_stylebox_override("panel", ch2_sb)
-		cab2_outer.add_child(cab2_hdr)
-		var top2: HBoxContainer = HBoxContainer.new()
-		top2.add_theme_constant_override("separation", 8)
-		cab2_hdr.add_child(top2)
-		top2.add_child(UiWidgets.make_product_thumb(int(ag.get("category_id", 0)), 42, Color("#202E3B")))
-		var top2_col: VBoxContainer = VBoxContainer.new()
-		top2_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		top2_col.add_theme_constant_override("separation", 2)
-		top2.add_child(top2_col)
-		var nl2: Label = UiWidgets.make_label(String(ag["name"]), 14, Color("#FFF7E4"), true)
+		var card2: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(
+			Color("#131E27"),
+			ThemeFactory.COL_GOLD if is_excl_ag else Color("#4F9BC4"),
+			Color(0.38, 0.68, 0.88, 0.055),
+			true, 10, 9
+		)
+		card2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(card2)
+		var cab2_root: VBoxContainer = VBoxContainer.new()
+		cab2_root.add_theme_constant_override("separation", 6)
+		card2.add_child(cab2_root)
+
+		var stage_h2: HBoxContainer = HBoxContainer.new()
+		stage_h2.add_theme_constant_override("separation", 10)
+		cab2_root.add_child(stage_h2)
+
+		var left_plinth2: VBoxContainer = VBoxContainer.new()
+		left_plinth2.custom_minimum_size = Vector2(82, 0)
+		left_plinth2.add_theme_constant_override("separation", 5)
+		stage_h2.add_child(left_plinth2)
+		left_plinth2.add_child(UiWidgets.ProductPedestal.new(
+			int(ag.get("category_id", 0)),
+			78,
+			ThemeFactory.COL_GOLD if (is_excl_ag or ml <= 3) else Color("#4F9BC4"),
+			"剩%d月" % ml,
+			Color("#5A3B12") if (is_excl_ag or ml <= 3) else Color("#1D394E"),
+			Color("#FAD57A") if (is_excl_ag or ml <= 3 or t_lv >= 3) else Color("#BCE2FA")
+		))
+		var turns_a_s: String = "" if sold_a_last <= 0 else "%.1f月" % minf(9.9, float(stk_a_val) / float(sold_a_last))
+		var gauge_a: UiWidgets.GameStockGauge = UiWidgets.GameStockGauge.new(stk_a_val, maxi(80, sold_a_last * 3), "台", turns_a_s)
+		left_plinth2.add_child(gauge_a)
+
+		var right_col2: VBoxContainer = VBoxContainer.new()
+		right_col2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		right_col2.add_theme_constant_override("separation", 5)
+		stage_h2.add_child(right_col2)
+
+		var title_h2: HBoxContainer = HBoxContainer.new()
+		title_h2.add_theme_constant_override("separation", 5)
+		right_col2.add_child(title_h2)
+		var nl2: Label = UiWidgets.make_label(String(ag["name"]), 15, Color("#FFF8E8"), true)
+		nl2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nl2.clip_text = true
 		nl2.tooltip_text = String(ag["name"])
-		top2_col.add_child(nl2)
-		var sub_meta_a: String = "%s%s · 热度 %d · 约剩 %d 月" % [
-			String(t_ag["label"]),
-			("(-%d%%进价)" % t_disc_p) if t_disc_p > 0 else "",
-			aw_a_val,
-			ml,
+		title_h2.add_child(nl2)
+		if not is_ret_ag and not is_excl_ag and int(t_ag.get("tier", 1)) >= 2:
+			var ex_cost: int = MarketSim.agency_exclusive_cost(state, ag)
+			var b_excl: Button = Button.new()
+			b_excl.text = "签独家 %s" % ThemeFactory.fmt_compact_money(ex_cost)
+			b_excl.tooltip_text = "核心/区域总代专属特权：支付一次性保证金锁定区域独家权，进货返点再减 -5%%、销量 +16%%、免疫友商低价压制、大单派发翻倍"
+			b_excl.custom_minimum_size = Vector2(0, 21)
+			UiWidgets.style_console_key(b_excl, true, ThemeFactory.COL_GOLD, true)
+			b_excl.add_theme_font_size_override("font_size", 10)
+			UiWidgets.apply_affordability(b_excl, state.cash, ex_cost)
+			b_excl.pressed.connect(func() -> void: on_notify.call(MarketSim.upgrade_agency_exclusive(state, pid), "unlock"))
+			title_h2.add_child(b_excl)
+
+		var sub_meta_a: String = "%s%s · 热度%d · 约剩%d月" % [
+			String(t_ag["label"]), ("(-%d%%进价)" % t_disc_p) if t_disc_p > 0 else "", aw_a_val, ml
 		]
-		var sm_lbl_a: Label = UiWidgets.make_label(sub_meta_a, 11, Color("#B0C2CE"))
+		var sm_lbl_a: Label = UiWidgets.make_label(sub_meta_a, 11, Color("#A2BACB"))
 		sm_lbl_a.clip_text = true
 		sm_lbl_a.mouse_filter = Control.MOUSE_FILTER_STOP
 		sm_lbl_a.tooltip_text = "累计出货 %d 台 · 进货返点 -%d%% · 销量信任 +%d%% · 建议零售价 ¥%d" % [
 			int(t_ag.get("sold", 0)), t_disc_p, int(round(float(t_ag.get("sales_bonus", 0.0)) * 100.0)), int(padv_a["fair_price"])
 		]
-		top2_col.add_child(sm_lbl_a)
+		right_col2.add_child(sm_lbl_a)
+
+		var price_bay2: PanelContainer = PanelContainer.new()
+		price_bay2.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(Color("#0C141B"), Color(0.45, 0.72, 0.88, 0.28), 8, 4))
+		right_col2.add_child(price_bay2)
+		var p_hb2: HBoxContainer = HBoxContainer.new()
+		p_hb2.add_theme_constant_override("separation", 5)
+		price_bay2.add_child(p_hb2)
+		p_hb2.add_child(UiWidgets.make_label("¥%d" % int(ag["sell_price"]), 15, Color("#FAD57A"), true))
+		p_hb2.add_child(UiWidgets.make_label("进¥%d" % int(ag["cost_price"]), 10, Color("#8BA5B8")))
+		if not is_ret_ag:
+			var b_ag_dn: Button = Button.new()
+			b_ag_dn.text = "-5%"
+			b_ag_dn.tooltip_text = "降价 -5%（薄利冲量，提高市占与去化速度）"
+			b_ag_dn.custom_minimum_size = Vector2(36, 22)
+			UiWidgets.style_console_key(b_ag_dn, false, ThemeFactory.COL_GOLD, true)
+			b_ag_dn.pressed.connect(func() -> void: on_notify.call(MarketSim.set_agency_price(state, pid, int(round(float(ag["sell_price"]) * 0.95)))))
+			p_hb2.add_child(b_ag_dn)
+			var b_ag_fair: Button = Button.new()
+			b_ag_fair.text = "公允价"
+			b_ag_fair.tooltip_text = "一键回调至公允零售价 ¥%d（毛利率 %d%%）" % [int(padv_a["fair_price"]), int(padv_a["margin_pct"])]
+			b_ag_fair.custom_minimum_size = Vector2(48, 22)
+			UiWidgets.style_console_key(b_ag_fair, false, ThemeFactory.COL_GREEN, true)
+			var fair_ag_p: int = int(padv_a["fair_price"])
+			b_ag_fair.pressed.connect(func() -> void: on_notify.call(MarketSim.set_agency_price(state, pid, fair_ag_p)))
+			p_hb2.add_child(b_ag_fair)
+			var b_ag_up: Button = Button.new()
+			b_ag_up.text = "+5%"
+			b_ag_up.tooltip_text = "提价 +5%（超公允价 >10% 后客流将明显回落）"
+			b_ag_up.custom_minimum_size = Vector2(36, 22)
+			UiWidgets.style_console_key(b_ag_up, false, ThemeFactory.COL_GOLD, true)
+			b_ag_up.pressed.connect(func() -> void: on_notify.call(MarketSim.set_agency_price(state, pid, int(round(float(ag["sell_price"]) * 1.05)))))
+			p_hb2.add_child(b_ag_up)
+		var net_l2: Label = UiWidgets.make_label("%s%s/月" % ["+" if net_av >= 0 else "", ThemeFactory.fmt_compact_money(net_av)], 12, Color("#7CE3AF") if net_av >= 0 else Color("#FCA5A5"), true)
+		net_l2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		net_l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		p_hb2.add_child(net_l2)
+
+		var comp_a: Dictionary = RivalAiSim.category_competition_info(state, int(ag.get("category_id", 0)), int(ag.get("quality", 50)) + 22, int(ag.get("sell_price", 600)))
+		var top_rna: String = String(comp_a.get("top_rival_name", ""))
+		var sh_a: int = int(comp_a["share_pct"])
+		var riv_sh_a: int = 0 if top_rna.is_empty() else clampi(int(round(float(100 - sh_a) * 0.52)), 8, 100 - sh_a)
+		right_col2.add_child(UiWidgets.MarketShareBar.new(sh_a, riv_sh_a, top_rna, true))
 
 		var top2_tags: HFlowContainer = HFlowContainer.new()
 		top2_tags.add_theme_constant_override("h_separation", 4)
 		top2_tags.add_theme_constant_override("v_separation", 2)
-		if int(ag["stock"]) <= 0:
+		if stk_a_val <= 0:
 			top2_tags.add_child(UiWidgets.make_badge("断货停售", Color("#6B201E"), Color("#FFB4AC")))
 		if ag_fls_mo > 0:
 			top2_tags.add_child(UiWidgets.make_badge("限时促销 %d月" % ag_fls_mo, Color("#6B201E"), Color("#FFB4AC")))
@@ -797,60 +869,16 @@ static func _render_my_shelf(	body: VBoxContainer,
 		elif String(padv_a["code"]) != "fair":
 			top2_tags.add_child(UiWidgets.make_badge(String(padv_a["tag"]), Color("#6B201E") if String(padv_a["code"]) == "high" else Color("#1D3847"), Color("#FFB4AC") if String(padv_a["code"]) == "high" else Color("#9FD8F5")))
 		if top2_tags.get_child_count() > 0:
-			top2_col.add_child(top2_tags)
+			right_col2.add_child(top2_tags)
 		else:
 			top2_tags.free()
 
-		if not is_ret_ag and not is_excl_ag and int(t_ag.get("tier", 1)) >= 2:
-			var ex_cost: int = MarketSim.agency_exclusive_cost(state, ag)
-			var b_excl: Button = Button.new()
-			b_excl.text = "签独家 %s" % ThemeFactory.fmt_compact_money(ex_cost)
-			b_excl.tooltip_text = "核心/区域总代专属特权：支付一次性保证金锁定区域独家权，进货返点再减 -5%%、销量 +16%%、免疫友商低价压制、大单派发翻倍"
-			b_excl.custom_minimum_size = Vector2(0, 22)
-			b_excl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			UiWidgets.style_console_key(b_excl, true, ThemeFactory.COL_GOLD, true)
-			b_excl.add_theme_font_size_override("font_size", 10)
-			UiWidgets.apply_affordability(b_excl, state.cash, ex_cost)
-			b_excl.pressed.connect(func() -> void: on_notify.call(MarketSim.upgrade_agency_exclusive(state, pid), "unlock"))
-			top2.add_child(b_excl)
-
-		top2.add_child(UiWidgets.make_score_shield("剩%d月" % ml, "独家总代" if is_excl_ag else String(t_ag["label"]).left(4), Color("#5C3D14") if (is_excl_ag or ml <= 3) else Color("#24394B"), Color("#FAD57A") if (is_excl_ag or ml <= 3 or t_lv >= 3) else Color("#C4E0F5")))
-
-		var cab2_body_m: MarginContainer = MarginContainer.new()
-		cab2_body_m.add_theme_constant_override("margin_left", 9)
-		cab2_body_m.add_theme_constant_override("margin_right", 9)
-		cab2_body_m.add_theme_constant_override("margin_top", 7)
-		cab2_body_m.add_theme_constant_override("margin_bottom", 8)
-		cab2_outer.add_child(cab2_body_m)
-		var vb2: VBoxContainer = VBoxContainer.new()
-		vb2.add_theme_constant_override("separation", 6)
-		cab2_body_m.add_child(vb2)
-
-		var net_a: Dictionary = MarketSim.product_last_month_net(state, ag, true)
-		var net_av: int = int(net_a["net_profit"])
-		var sold_a_last: int = int(net_a["sold"])
-		var stk_a_val: int = int(ag["stock"])
-		var stk_a_txt: String = "%d 台" % stk_a_val if sold_a_last <= 0 else "%d台(约%.1f月)" % [stk_a_val, minf(9.9, float(stk_a_val) / float(sold_a_last))]
-		var krow2: HBoxContainer = HBoxContainer.new()
-		krow2.add_theme_constant_override("separation", 5)
-		vb2.add_child(krow2)
-		krow2.add_child(UiWidgets.make_console_metric("售价 / 进价", "¥%d / ¥%d" % [int(ag["sell_price"]), int(ag["cost_price"])], Color("#F5EFE0"), true))
-		krow2.add_child(UiWidgets.make_console_metric("现货 / 周转", stk_a_txt, Color("#7CE3AF") if stk_a_val > 20 else Color("#FCA5A5"), true))
-		krow2.add_child(UiWidgets.make_console_metric("上月 %d 台净利" % sold_a_last, ("%s%s" % ["+" if net_av >= 0 else "", ThemeFactory.fmt_compact_money(net_av)]), Color("#7CE3AF") if net_av >= 0 else Color("#FCA5A5"), true))
-
-		var comp_a: Dictionary = RivalAiSim.category_competition_info(state, int(ag.get("category_id", 0)), int(ag.get("quality", 50)) + 22, int(ag.get("sell_price", 600)))
-		var top_rna: String = String(comp_a.get("top_rival_name", ""))
-		var sh_a: int = int(comp_a["share_pct"])
-		var riv_sh_a: int = 0 if top_rna.is_empty() else clampi(int(round(float(100 - sh_a) * 0.52)), 8, 100 - sh_a)
-		vb2.add_child(UiWidgets.MarketShareBar.new(sh_a, riv_sh_a, top_rna, true))
-
-		var brow2: HFlowContainer = HFlowContainer.new()
-		brow2.add_theme_constant_override("h_separation", 4)
-		brow2.add_theme_constant_override("v_separation", 4)
-		vb2.add_child(brow2)
+		var brow2: HBoxContainer = HBoxContainer.new()
+		brow2.add_theme_constant_override("separation", 5)
+		cab2_root.add_child(brow2)
 		if is_ret_ag:
 			var b_clr: Button = Button.new()
-			b_clr.text = "厂商已停产 · 售完自动清仓（剩 %d 台）" % int(ag["stock"])
+			b_clr.text = "厂商已停产 · 售完自动清仓（剩 %d 台）" % stk_a_val
 			b_clr.disabled = true
 			b_clr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b_clr.add_theme_stylebox_override("disabled", UiWidgets.make_recessed_bay(Color("#282012"), Color(0.88, 0.68, 0.30, 0.45), 9, 4))
@@ -858,7 +886,7 @@ static func _render_my_shelf(	body: VBoxContainer,
 			brow2.add_child(b_clr)
 			var b_liq_r: Button = Button.new()
 			b_liq_r.text = "65折一键清仓"
-			b_liq_r.custom_minimum_size = Vector2(0, 24)
+			b_liq_r.custom_minimum_size = Vector2(0, 26)
 			UiWidgets.style_console_key(b_liq_r, false, ThemeFactory.COL_RED, true)
 			b_liq_r.pressed.connect(func() -> void: on_notify.call(MarketSim.clearance_liquidate_agency(state, pid), "cash"))
 			brow2.add_child(b_liq_r)
@@ -868,13 +896,13 @@ static func _render_my_shelf(	body: VBoxContainer,
 			var q_sm: int = int(bp_a["ag_small"])
 			var q_lg: int = int(bp_a["ag_large"])
 			var perk_ag_d: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("agency_restock_disc", 0.0))
-			var tier_ag_inf: Dictionary = MarketSim.agency_tier_info(ag)
-			var tier_ag_d: float = float(tier_ag_inf.get("restock_disc", 0.0)) + (0.05 if is_excl_ag else 0.0)
+			var tier_ag_d: float = float(t_ag.get("restock_disc", 0.0)) + (0.05 if is_excl_ag else 0.0)
 			var cost_sm: int = int(round(float(cp_ag * q_sm) * 0.94 * (1.0 - perk_ag_d) * (1.0 - tier_ag_d)))
 			var b50: Button = Button.new()
 			b50.text = "+%d(94折)" % q_sm
 			b50.tooltip_text = "补货 %d 台实付 %s（含批量及渠道返点）" % [q_sm, ThemeFactory.fmt_compact_money(cost_sm)]
-			b50.custom_minimum_size = Vector2(0, 24)
+			b50.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b50.custom_minimum_size = Vector2(0, 26)
 			UiWidgets.style_console_key(b50, true, Color("#2E768A"), true)
 			UiWidgets.apply_affordability(b50, state.cash, cost_sm)
 			b50.pressed.connect(func() -> void: on_notify.call(MarketSim.restock_agency(state, pid, q_sm)))
@@ -883,7 +911,8 @@ static func _render_my_shelf(	body: VBoxContainer,
 			var b100: Button = Button.new()
 			b100.text = "+%d(88折)" % q_lg
 			b100.tooltip_text = "补货 %d 台实付 %s（含批量及渠道返点）" % [q_lg, ThemeFactory.fmt_compact_money(cost_lg)]
-			b100.custom_minimum_size = Vector2(0, 24)
+			b100.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b100.custom_minimum_size = Vector2(0, 26)
 			UiWidgets.style_console_key(b100, false, ThemeFactory.COL_GOLD, true)
 			UiWidgets.apply_affordability(b100, state.cash, cost_lg)
 			b100.pressed.connect(func() -> void: on_notify.call(MarketSim.restock_agency(state, pid, q_lg)))
@@ -891,57 +920,34 @@ static func _render_my_shelf(	body: VBoxContainer,
 			if ml <= 4:
 				var br: Button = Button.new()
 				br.text = "续约"
-				br.custom_minimum_size = Vector2(0, 24)
+				br.custom_minimum_size = Vector2(46, 26)
 				UiWidgets.style_console_key(br, true, ThemeFactory.COL_GOLD, true)
 				var base_p: Dictionary = {"sign_fee": int(ag.get("sign_fee", 4000))} if bool(ag.get("is_rival_agency", false)) else data.catalog_by_pid.get(pid, {})
 				var renew_fee: int = MarketSim.agency_renew_fee(base_p, ag, state)
 				UiWidgets.apply_affordability(br, state.cash, renew_fee)
 				br.pressed.connect(func() -> void: on_notify.call(MarketSim.renew_agency(state, data, pid)))
 				brow2.add_child(br)
-			var b_ag_dn: Button = Button.new()
-			b_ag_dn.text = "-5%"
-			b_ag_dn.tooltip_text = "降价 -5%（薄利冲量，提高市占与去化速度）"
-			b_ag_dn.custom_minimum_size = Vector2(36, 24)
-			UiWidgets.style_console_key(b_ag_dn, false, ThemeFactory.COL_GOLD, true)
-			b_ag_dn.pressed.connect(func() -> void: on_notify.call(MarketSim.set_agency_price(state, pid, int(round(float(ag["sell_price"]) * 0.95)))))
-			brow2.add_child(b_ag_dn)
-			var padv_a_btn: Dictionary = MarketSim.pricing_advice(ag, true)
-			var b_ag_fair: Button = Button.new()
-			b_ag_fair.text = "公允价"
-			b_ag_fair.tooltip_text = "一键回调至公允零售价 ¥%d（毛利率 %d%%）" % [int(padv_a_btn["fair_price"]), int(padv_a_btn["margin_pct"])]
-			b_ag_fair.custom_minimum_size = Vector2(50, 24)
-			UiWidgets.style_console_key(b_ag_fair, false, ThemeFactory.COL_GREEN, true)
-			var fair_ag_p: int = int(padv_a_btn["fair_price"])
-			b_ag_fair.pressed.connect(func() -> void: on_notify.call(MarketSim.set_agency_price(state, pid, fair_ag_p)))
-			brow2.add_child(b_ag_fair)
-			var b_ag_up: Button = Button.new()
-			b_ag_up.text = "+5%"
-			b_ag_up.tooltip_text = "提价 +5%（超公允价 >10% 后客流将明显回落）"
-			b_ag_up.custom_minimum_size = Vector2(36, 24)
-			UiWidgets.style_console_key(b_ag_up, false, ThemeFactory.COL_GOLD, true)
-			b_ag_up.pressed.connect(func() -> void: on_notify.call(MarketSim.set_agency_price(state, pid, int(round(float(ag["sell_price"]) * 1.05)))))
-			brow2.add_child(b_ag_up)
-			if int(ag.get("stock", 0)) >= 15 and ag_fls_mo <= 0:
+			if stk_a_val >= 15 and ag_fls_mo <= 0:
 				var b_ag_fls: Button = Button.new()
 				b_ag_fls.text = "促销"
 				b_ag_fls.tooltip_text = "售价 78 折开启 2 个月冲量促销（去化提速 +45%%，热度 +5）"
-				b_ag_fls.custom_minimum_size = Vector2(40, 24)
+				b_ag_fls.custom_minimum_size = Vector2(44, 26)
 				UiWidgets.style_console_key(b_ag_fls, false, ThemeFactory.COL_AMBER, true)
 				b_ag_fls.pressed.connect(func() -> void: on_notify.call(MarketSim.start_agency_flash_sale(state, pid), "cash"))
 				brow2.add_child(b_ag_fls)
-			var ag_stock: int = maxi(0, int(ag.get("stock", 0)))
+			var ag_stock: int = maxi(0, stk_a_val)
 			var est_salvage: int = ag_stock * maxi(1, int(round(float(cp_ag) * 0.65)))
 			var b_liq: Button = Button.new()
 			b_liq.text = "下架腾位" if ag_stock <= 0 else ("65折清仓" if ml <= 3 else "清仓腾位")
 			b_liq.tooltip_text = "库存已清空，点击立即移出货架并腾出 1 个代理柜位" if ag_stock <= 0 else "提前结束本轮代理：按进价 65%% 变现剩余 %d 台库存（约 %s）并立刻腾出 1 个代理柜位" % [ag_stock, ThemeFactory.fmt_compact_money(est_salvage)]
-			b_liq.custom_minimum_size = Vector2(60, 24)
+			b_liq.custom_minimum_size = Vector2(64, 26)
 			UiWidgets.style_console_key(b_liq, false, ThemeFactory.COL_RED, true)
 			b_liq.pressed.connect(func() -> void: on_notify.call(MarketSim.clearance_liquidate_agency(state, pid), "cash"))
 			brow2.add_child(b_liq)
 
 		var ad_row2: HBoxContainer = HBoxContainer.new()
 		ad_row2.add_theme_constant_override("separation", 5)
-		vb2.add_child(ad_row2)
+		cab2_root.add_child(ad_row2)
 		var l_ad_a: Label = UiWidgets.make_label("广宣", 11, Color("#8EA6B4"), true)
 		l_ad_a.custom_minimum_size = Vector2(28, 0)
 		l_ad_a.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -956,8 +962,8 @@ static func _render_my_shelf(	body: VBoxContainer,
 		]
 		for ti2 in range(3):
 			var ab2: Button = Button.new()
-			ab2.text = String(ad_labels2[ti2])
-			ab2.custom_minimum_size = Vector2(0, 23)
+			ab2.text = ("● " if cur_ad2 == ti2 else "") + String(ad_labels2[ti2])
+			ab2.custom_minimum_size = Vector2(0, 24)
 			ab2.size_flags_horizontal = Control.SIZE_EXPAND_FILL if ti2 > 0 else Control.SIZE_SHRINK_BEGIN
 			if ti2 > 0:
 				var roi_a: Dictionary = MarketSim.estimate_ad_roi(state, ag, true, ti2)
@@ -1148,23 +1154,12 @@ static func _render_catalog_tab(
 	grid.add_theme_constant_override("v_separation", 12)
 	body.add_child(grid)
 
-	# 完整渲染全部在售商品（全深炭玉硬件展柜，彻底消除下半白底割裂）
+	# 完整渲染全部在售商品（原生游戏实体收藏盒卡片：左 74x74 打光产品展台 + 年代钢印 ｜ 右 规格仪与浮雕签约键）
 	for p in avail:
 		var pid: int = int(p["pid"])
 		var signed: bool = bool(p["is_signed"])
 		var cat: Dictionary = data.categories_by_id.get(int(p["category_id"]), {})
 		var st_arr: Array = p.get("stats", [20, 20, 20])
-		var card: PanelContainer = PanelContainer.new()
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var cat_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#152721") if signed else Color("#172328"), Color("#3B7A62") if signed else Color("#334B57"), 8, 1, 0, 0, 5)
-		cat_sb.border_width_top = 2
-		cat_sb.shadow_color = Color(0.03, 0.05, 0.05, 0.30)
-		card.add_theme_stylebox_override("panel", cat_sb)
-		grid.add_child(card)
-		var cat_outer: VBoxContainer = VBoxContainer.new()
-		cat_outer.add_theme_constant_override("separation", 0)
-		card.add_child(cat_outer)
-
 		var ttag: Dictionary = MarketSim.catalog_trend_tag(state, data, p)
 		var tcode: String = String(ttag.get("code", "steady"))
 		var short_cat: String = "磁盘存储" if int(p["category_id"]) == 8 else String(cat.get("name", "科技")).split("/")[0].split("(")[0]
@@ -1174,51 +1169,55 @@ static func _render_catalog_tab(
 		var m_ret: int = int(p.get("months_to_retire", maxi(1, int(p.get("retire_month", 48)) - state.turn_index)))
 		var ret_txt: String = "即将淘汰·剩%d月" % m_ret if m_ret <= 6 else ("剩%d年%d月" % [m_ret / 12, m_ret % 12] if m_ret >= 12 else "剩%d月" % m_ret)
 
-		var cat_hdr: PanelContainer = PanelContainer.new()
-		var cat_h_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#11201B") if signed else Color("#111B21"), Color(0.65, 0.80, 0.76, 0.14), 0, 0, 10, 7)
-		cat_h_sb.border_width_bottom = 1
-		cat_h_sb.corner_radius_top_left = 7
-		cat_h_sb.corner_radius_top_right = 7
-		cat_hdr.add_theme_stylebox_override("panel", cat_h_sb)
-		cat_outer.add_child(cat_hdr)
+		var card: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(
+			Color("#12241E") if signed else Color("#121F25"),
+			Color("#4AC494") if signed else Color("#4E93B8"),
+			Color(0.36, 0.76, 0.72, 0.055),
+			true, 10, 8
+		)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(card)
 		var outer_h: HBoxContainer = HBoxContainer.new()
-		outer_h.add_theme_constant_override("separation", 9)
-		cat_hdr.add_child(outer_h)
-		outer_h.add_child(UiWidgets.make_product_thumb(int(p["category_id"]), 44, Color("#203039")))
-		var hdr_col: VBoxContainer = VBoxContainer.new()
-		hdr_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		hdr_col.add_theme_constant_override("separation", 2)
-		outer_h.add_child(hdr_col)
-		var nl: Label = UiWidgets.make_label(String(p["name"]), 14, Color("#FFF7E4"), true)
-		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		hdr_col.add_child(nl)
-		hdr_col.add_child(UiWidgets.make_label("%s · %d年 · %s · %s" % [String(p["vendor"]), rel_yr, short_cat, ret_txt], 11, Color("#FCA5A5") if m_ret <= 6 else Color("#A9BCC7"), m_ret <= 6))
+		outer_h.add_theme_constant_override("separation", 10)
+		card.add_child(outer_h)
+
+		var ped_c: UiWidgets.ProductPedestal = UiWidgets.ProductPedestal.new(
+			int(p["category_id"]),
+			74,
+			Color("#4AC494") if signed else ThemeFactory.COL_GOLD,
+			"'%02d" % (rel_yr % 100),
+			Color("#1A4A3A") if signed else Color("#4A3514"),
+			Color("#92F5C6") if signed else Color("#FAD57A")
+		)
+		ped_c.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		outer_h.add_child(ped_c)
+
+		var vb: VBoxContainer = VBoxContainer.new()
+		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.add_theme_constant_override("separation", 5)
+		outer_h.add_child(vb)
+
+		var nl: Label = UiWidgets.make_label(String(p["name"]), 14, Color("#FFF8E8"), true)
+		nl.clip_text = true
+		nl.tooltip_text = String(p["name"])
+		vb.add_child(nl)
+		vb.add_child(UiWidgets.make_label("%s · %s · %s" % [String(p["vendor"]), short_cat, ret_txt], 11, Color("#FCA5A5") if m_ret <= 6 else Color("#9FB8C4"), m_ret <= 6))
 		var top: HFlowContainer = HFlowContainer.new()
 		top.add_theme_constant_override("h_separation", 4)
-		top.add_theme_constant_override("v_separation", 3)
+		top.add_theme_constant_override("v_separation", 2)
 		top.add_child(UiWidgets.make_badge(String(rw_b["channel_tag"]), Color("#4E3916"), Color("#FAD57A")))
 		if tcode != "steady":
 			top.add_child(UiWidgets.make_badge(String(ttag.get("label", "")), Color("#214A3B"), Color("#8CF0BE")))
 		if int(v_loy.get("tier", 0)) >= 1:
 			top.add_child(UiWidgets.make_badge(String(v_loy["label"]), Color("#1E4335"), Color("#8CF0BE")))
-		hdr_col.add_child(top)
-
-		var cat_body_m: MarginContainer = MarginContainer.new()
-		cat_body_m.add_theme_constant_override("margin_left", 10)
-		cat_body_m.add_theme_constant_override("margin_right", 10)
-		cat_body_m.add_theme_constant_override("margin_top", 7)
-		cat_body_m.add_theme_constant_override("margin_bottom", 8)
-		cat_outer.add_child(cat_body_m)
-		var vb: VBoxContainer = VBoxContainer.new()
-		vb.add_theme_constant_override("separation", 6)
-		cat_body_m.add_child(vb)
+		vb.add_child(top)
 
 		# 3 轴迷你硬件属性条（带竖向细分隔线，观 | 能 | 质 清晰不粘连）
 		var stat_bay: PanelContainer = PanelContainer.new()
-		stat_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(Color("#0F181B"), Color(0.60, 0.76, 0.78, 0.22), 8, 5))
+		stat_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(Color("#0C1518"), Color(0.55, 0.74, 0.76, 0.24), 7, 4))
 		vb.add_child(stat_bay)
 		var st_hb: HBoxContainer = HBoxContainer.new()
-		st_hb.add_theme_constant_override("separation", 7)
+		st_hb.add_theme_constant_override("separation", 6)
 		stat_bay.add_child(st_hb)
 		st_hb.add_child(UiWidgets.make_mini_stat_bar("观", int(st_arr[0]), Color("#52B7D8")))
 		st_hb.add_child(UiWidgets.make_v_divider(Color(0.55, 0.72, 0.70, 0.26), 12))
@@ -1226,7 +1225,7 @@ static func _render_catalog_tab(
 		st_hb.add_child(UiWidgets.make_v_divider(Color(0.55, 0.72, 0.70, 0.26), 12))
 		st_hb.add_child(UiWidgets.make_mini_stat_bar("质", int(st_arr[2]), Color("#E0A045")))
 
-		var brief_lbl: Label = UiWidgets.make_label(String(rw_b["brief"]), 11, Color("#B4C6C0"))
+		var brief_lbl: Label = UiWidgets.make_label(String(rw_b["brief"]), 11, Color("#B2C4BE"))
 		brief_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vb.add_child(brief_lbl)
 
@@ -1238,18 +1237,18 @@ static func _render_catalog_tab(
 		var margin_u: int = maxi(0, r_pr - c_pr)
 		var price_col: VBoxContainer = VBoxContainer.new()
 		price_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		price_col.add_theme_constant_override("separation", 2)
+		price_col.add_theme_constant_override("separation", 1)
 		bot.add_child(price_col)
 		var p_top: HBoxContainer = HBoxContainer.new()
 		p_top.add_theme_constant_override("separation", 6)
 		price_col.add_child(p_top)
-		p_top.add_child(UiWidgets.make_label("进 ¥%d → 售 ¥%d" % [c_pr, r_pr], 12, Color("#F5EFE0"), true))
-		p_top.add_child(UiWidgets.make_badge("毛利 +%s/台" % ThemeFactory.fmt_compact_money(margin_u), Color("#1A3D30"), Color("#7CE3AF")))
+		p_top.add_child(UiWidgets.make_label("进¥%d → 售¥%d" % [c_pr, r_pr], 12, Color("#FAD57A"), true))
+		p_top.add_child(UiWidgets.make_badge("+%s/台" % ThemeFactory.fmt_compact_money(margin_u), Color("#1A3D30"), Color("#7CE3AF")))
 		var sign_fee: int = MarketSim.effective_sign_fee(state, p)
 		var init_qty: int = int(MarketSim.restock_batch_profile(state)["ag_init"])
 		var need_cash: int = sign_fee + c_pr * init_qty
-		var fee_lbl: Label = UiWidgets.make_label("签约费 %s · 含首进共需 %s" % [ThemeFactory.fmt_compact_money(sign_fee), ThemeFactory.fmt_compact_money(need_cash)], 11, Color("#FCA5A5") if (not signed and state.cash < need_cash) else Color("#95ABA4"))
-		fee_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var fee_lbl: Label = UiWidgets.make_label("签约 %s · 含首进 %s" % [ThemeFactory.fmt_compact_money(sign_fee), ThemeFactory.fmt_compact_money(need_cash)], 11, Color("#FCA5A5") if (not signed and state.cash < need_cash) else Color("#90AAA2"))
+		fee_lbl.clip_text = true
 		price_col.add_child(fee_lbl)
 		var btn: Button = Button.new()
 		btn.custom_minimum_size = Vector2(96, 28)
@@ -1268,7 +1267,7 @@ static func _render_catalog_tab(
 			btn.add_theme_color_override("font_disabled_color", Color("#F5D68E"))
 		else:
 			btn.text = "现金不足(需%s)" % ThemeFactory.fmt_compact_money(need_cash) if state.cash < need_cash else "签约+首进%d台" % init_qty
-			ThemeFactory.style_role_button(btn, "positive", 6)
+			UiWidgets.style_console_key(btn, true, Color("#2D8A67"), true)
 			UiWidgets.apply_affordability(btn, state.cash, need_cash)
 			btn.pressed.connect(func() -> void: on_notify.call(MarketSim.sign_agency(state, data, pid, init_qty)))
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
