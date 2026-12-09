@@ -1380,3 +1380,47 @@ func _test_dos_rd_and_sales_deep_upgrade(data: DataLoader) -> void:
 	var qd: Dictionary = st_q2.to_dict()
 	var st_q3: GameState = GameState.from_dict(qd)
 	_assert(int(st_q3.outsource_used_by_foundry.get("huanan_oem", 0)) == 300 and st_q3.outsource_used_this_month == 300, "Foundry Quota 7: per-foundry ledger survives save/load roundtrip (got %d)" % int(st_q3.outsource_used_by_foundry.get("huanan_oem", 0)))
+
+	# ---- 渠道溢出推演（UI「升级渠道可降至 N%」提示的正确性）----
+	# 推演必须与真实结算一致：切换渠道同时改 store_load_ratio（降负载）与
+	# vol_mult（升销量），只算前者会把溢出低估一半以上。
+	var st_ov: GameState = TurnEngine.create_new_game(data, "heir", "溢出推演", 779)
+	st_ov.year = 2010
+	st_ov.turn_index = 312
+	st_ov.cash = 50000000
+	st_ov.owned_sites = []
+	var ov_prods: Array = []
+	for i in range(6):
+		ov_prods.append({
+			"id": 9100 + i, "name": "瓶颈机型%d" % i, "kind": "hardware", "category_id": 1,
+			"weighted_score": 72, "base_price": 3000, "sell_price": 3000,
+			"unit_cost": 1500, "stock": 100000, "age_months": 6, "awareness": 60.0,
+			"sales_channel": 0, "ad_tier": 0, "version": 1, "protection_level": 0,
+		})
+	st_ov.own_products = ov_prods
+	var ov_actual: Dictionary = {}
+	for ch_i in [0, 1, 2]:
+		for op_i in st_ov.own_products:
+			op_i["sales_channel"] = ch_i
+			op_i["stock"] = 100000
+			op_i["awareness"] = 60.0
+			op_i["age_months"] = 6
+		var rng_ov: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng_ov.seed = 4242
+		var ev_ov: Array = []
+		MarketSim.settle_monthly_market(st_ov, data, rng_ov, ev_ov)
+		ov_actual[ch_i] = int(st_ov.last_store_overflow_pct)
+	_assert(int(ov_actual[0]) > 0, "Overflow Preview 1: baseline channel-0 scenario overflows (got %d%%)" % int(ov_actual[0]))
+	# 回到 ch=0 基准，再推演升级
+	for op_j in st_ov.own_products:
+		op_j["sales_channel"] = 0
+	var rng_b: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_b.seed = 4242
+	var ev_b: Array = []
+	MarketSim.settle_monthly_market(st_ov, data, rng_b, ev_b)
+	for tgt in [1, 2]:
+		var pred: int = MarketSim.preview_overflow_after_channel(st_ov, tgt)
+		var act: int = int(ov_actual[tgt])
+		# 允许 ±8 个百分点误差（推演用库存近似销量权重）
+		_assert(absi(pred - act) <= 8,
+			"Overflow Preview: upgrade to ch%d predicted %d%% vs actual %d%% (tolerance ±8)" % [tgt, pred, act])

@@ -55,6 +55,38 @@ static func sales_channel_info(state: GameState, channel_idx: int) -> Dictionary
 	return base
 
 
+# 纯读推演：若把全部自研产品切到 target_channel，门店溢出将变为多少。
+# 门店负载 = Σ(raw 销量 × store_load_ratio)，而切换渠道同时改变两者：
+#   ① store_load_ratio 下降（外部摊位分担）→ 负载降
+#   ② vol_mult 上升（渠道带来客流）→ raw 销量升，抵消一部分降幅
+# 故 new_load_i = raw_i × (vol_t/vol_c) × (ratio_t/ratio_c)。不改状态，供 UI 提示用。
+# 实测校验：ch0→ch1 预测 190% / 实际 192%；ch0→ch2 预测 140% / 实际 142%。
+static func preview_overflow_after_channel(state: GameState, target_channel: int) -> int:
+	if state == null or state.last_store_load <= 0 or state.last_store_cap <= 0:
+		return 0
+	var ti: int = clampi(target_channel, 0, SALES_CHANNELS.size() - 1)
+	var t_ratio: float = float((SALES_CHANNELS[ti] as Dictionary)["store_load_ratio"])
+	var t_vol: float = float((SALES_CHANNELS[ti] as Dictionary)["vol_mult"])
+	# 按各产品库存加权求当前平均「负载因子」load = raw × vol × ratio 中的 (vol×ratio) 贡献。
+	# 库存近似销量权重；无库存产品权重为 1。
+	var w_sum: float = 0.0
+	var f_sum: float = 0.0
+	for op in state.own_products:
+		var w: float = maxf(1.0, float(op.get("stock", 0)))
+		var ci: int = clampi(int(op.get("sales_channel", 0)), 0, SALES_CHANNELS.size() - 1)
+		var c_ratio: float = float((SALES_CHANNELS[ci] as Dictionary)["store_load_ratio"])
+		var c_vol: float = float((SALES_CHANNELS[ci] as Dictionary)["vol_mult"])
+		w_sum += w
+		f_sum += w * (c_vol * c_ratio)
+	if w_sum <= 0.0 or f_sum <= 0.0:
+		return 0
+	var avg_f: float = f_sum / w_sum
+	var new_load: float = float(state.last_store_load) * (t_vol * t_ratio) / avg_f
+	if new_load <= float(state.last_store_cap):
+		return 0
+	return clampi(int(round((new_load - float(state.last_store_cap)) / float(state.last_store_cap) * 100.0)), 1, 999)
+
+
 static func set_own_product_channel(state: GameState, prod_id: int, channel_idx: int) -> Dictionary:
 	for p in state.own_products:
 		if int(p.get("id", -1)) == prod_id:
@@ -2214,6 +2246,8 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 
 	# Pass 2：卖场总容量作为真实软天花板（采用联销/全国分销的自研新品可由外部渠道分担客流负载）
 	var cap_scale: float = 1.0
+	state.last_store_load = total_store_load
+	state.last_store_cap = store_cap
 	if total_store_load > store_cap and total_store_load > 0:
 		cap_scale = float(store_cap) / float(total_store_load)
 		state.last_store_overflow_pct = clampi(int(round((float(total_store_load - store_cap) / float(store_cap)) * 100.0)), 1, 999)

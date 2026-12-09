@@ -108,6 +108,10 @@ var office_facilities: Dictionary = {"lab": 0, "sales": 0, "mgmt": 0}
 var acquired_rival_ids: Dictionary = {}
 var ma_deals_done: int = 0
 var last_store_overflow_pct: int = 0
+# 上月门店总负载（各产品 raw 销量 × 渠道 store_load_ratio 之和）与门店容量，
+# 供 UI 推演「升级渠道后溢出可降多少」。运行时派生，不入存档（同 last_store_overflow_pct 语义）。
+var last_store_load: int = 0
+var last_store_cap: int = 0
 
 # v2.5 深度优化扩展：自动续约开关、部门月度任务限流、收支归因明细与常规访客静默选项
 var auto_renew_agencies: bool = false

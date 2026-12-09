@@ -102,7 +102,20 @@ static func render(
 			sb_m.tooltip_text = String(sm_it["desc"])
 			mbadges.add_child(sb_m)
 	if state.last_store_overflow_pct > 0:
-		mbadges.add_child(UiWidgets.make_badge("客流溢出 %d%% · 建议扩建卖场" % state.last_store_overflow_pct, Color("#5E201E"), Color("#FFB4AC")))
+		# 溢出有两条解法：扩建卖场（资本支出）或升级渠道（外部摊位分担客流，无资本支出）。
+		# 旧文案只提扩建，玩家看不到「升级渠道同样能释放销量」这个更便宜的选项。
+		var ov_txt: String = "客流溢出 %d%% · 建议扩建卖场" % state.last_store_overflow_pct
+		var ov_tip: String = "卖场吞吐饱和，销量按比例折损。扩建卖场/升级展厅可直接扩容。"
+		var nxt_ch: int = _next_channel_for_overflow(state)
+		if nxt_ch > 0:
+			var nxt_info: Dictionary = MarketSim.sales_channel_info(state, nxt_ch)
+			var after: int = MarketSim.preview_overflow_after_channel(state, nxt_ch)
+			var after_txt: String = ("降至 %d%%" % after) if after > 0 else "完全消除"
+			ov_txt = "客流溢出 %d%% · 升级【%s】可%s" % [state.last_store_overflow_pct, String(nxt_info["name"]), after_txt]
+			ov_tip = "卖场吞吐饱和，销量按比例折损。两条解法：\n① 升级渠道到【%s】→ 溢出%s（外部摊位分担客流，无资本支出）\n② 扩建卖场/升级展厅 → 直接扩容" % [String(nxt_info["name"]), after_txt]
+		var ov_b: Control = UiWidgets.make_badge(ov_txt, Color("#5E201E"), Color("#FFB4AC"))
+		ov_b.tooltip_text = ov_tip
+		mbadges.add_child(ov_b)
 	if not state.distributors.is_empty():
 		var dist_pol_i: Dictionary = MarketSim.distributor_policy_info(state.distributor_policy)
 		var dist_b: Control = UiWidgets.make_badge("下游代理 %d家 · %s" % [state.distributors.size(), String(dist_pol_i["name"])], Color("#1D3442"), Color("#9AD8F5"))
@@ -147,8 +160,22 @@ static func render(
 		_render_distributors_tab(body, state, data, on_notify, on_open_panel)
 
 
-static func _render_my_shelf(
-	body: VBoxContainer,
+# 找出能降低门店负载的更高一级渠道（store_load_ratio 更低且能实际降低溢出）。
+# 返回 0 表示无更优渠道（全部产品已在最低负载档，或升级后溢出不降）。
+static func _next_channel_for_overflow(state: GameState) -> int:
+	if state == null or state.last_store_overflow_pct <= 0:
+		return 0
+	var best: int = 0
+	var best_after: int = state.last_store_overflow_pct
+	for ci in range(1, MarketSim.SALES_CHANNELS.size()):
+		var after: int = MarketSim.preview_overflow_after_channel(state, ci)
+		if after < best_after:
+			best_after = after
+			best = ci
+	return best
+
+
+static func _render_my_shelf(	body: VBoxContainer,
 	state: GameState,
 	data: DataLoader,
 	on_tab: Callable,
