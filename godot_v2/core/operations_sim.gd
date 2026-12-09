@@ -1896,7 +1896,7 @@ static func own_product_competitiveness(state: GameState, _data: DataLoader, pro
 	elif aw < 48.0:
 		advice = "市场热度偏低（%d），建议开启广宣或办发布会打响口碑" % int(round(aw))
 	elif tier == "leader":
-		advice = "已确立品类领跑：享 +9%% 旗舰定价权、压制同赛道友商 -24%% 销量，适合扩招下游代理商放量！"
+		advice = "已确立品类领跑：最优售价可上探至公允价 %d%%（定价权）、压制同赛道友商 -24%% 销量，适合扩招下游代理商放量！" % int(round(MarketSim.best_price_ratio(1.15 + price_tol_bonus, 0.5) * 100.0))
 	else:
 		advice = "表现稳健，补齐软硬生态/行业套装或拓展下游代理商可冲击品类领跑"
 

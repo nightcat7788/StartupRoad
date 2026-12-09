@@ -408,10 +408,13 @@ static func _render_my_shelf(
 		var aw_o_val: int = int(round(float(op.get("awareness", 45.0))))
 		var roi_inf: Dictionary = MarketSim.own_product_roi(op)
 		var drag_o: Dictionary = OperationsSim.product_piracy_and_defect_drag(state, op)
-		var padv_o: Dictionary = MarketSim.pricing_advice(op, false)
-		var pcode_o: String = String(padv_o["code"])
 		var ci_op: Dictionary = OperationsSim.own_product_competitiveness(state, data, op)
 		var ci_tier: String = String(ci_op.get("tier", "even"))
+		# 竞争力决定定价权：按真实 p_tol 取建议价，让标签与最优毛利档位一致
+		# （见 market_sim.price_demand_factor；旧实现固定 1.15 阈值，与数值脱节）
+		var ci_ptol: float = 1.15 + float(ci_op.get("price_tol_bonus", 0.0))
+		var padv_o: Dictionary = MarketSim.pricing_advice(op, false, ci_ptol)
+		var pcode_o: String = String(padv_o["code"])
 
 		# 全深色炭玉展柜抬头（含右上角辅助快捷芯片：迭代V2 / 选厂代工→，彻底杜绝下方按钮行孤行溢出）
 		var cab_hdr: PanelContainer = PanelContainer.new()
@@ -594,6 +597,17 @@ static func _render_my_shelf(
 		var fair_op_p: int = int(padv_o["fair_price"])
 		b_fair_o.pressed.connect(func() -> void: on_notify.call(OperationsSim.set_own_product_price(state, oid, fair_op_p)))
 		brow.add_child(b_fair_o)
+		# 最优价：按当前竞争力档位求出毛利最高的定价（与结算共用 price_demand_factor）
+		var b_best_o: Button = Button.new()
+		b_best_o.text = "最优价"
+		b_best_o.tooltip_text = "按当前竞争力（%s）一键设为毛利最高价 ¥%d（公允价的 %d%%）" % [
+			ci_tier, int(padv_o["best_price"]), int(round(float(padv_o["best_ratio"]) * 100.0)),
+		]
+		b_best_o.custom_minimum_size = Vector2(54, 24)
+		UiWidgets.style_console_key(b_best_o, false, ThemeFactory.COL_GOLD, true)
+		var best_op_p: int = int(padv_o["best_price"])
+		b_best_o.pressed.connect(func() -> void: on_notify.call(OperationsSim.set_own_product_price(state, oid, best_op_p)))
+		brow.add_child(b_best_o)
 		var b_up: Button = Button.new()
 		b_up.text = "+5%"
 		b_up.tooltip_text = "涨价 +5%（拉升单台毛利，超公允价过高会影响销量）"

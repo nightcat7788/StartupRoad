@@ -88,7 +88,37 @@ static func _step_product_awareness(prod: Dictionary, ad_tier: int, slow_decay: 
 	return aw
 
 
-static func pricing_advice(prod: Dictionary, is_agency: bool) -> Dictionary:
+static func price_demand_factor(price_ratio: float, p_tol: float) -> float:
+	# 自研产品定价→需求系数。p_tol 由竞争力档位决定（1.15 + price_tol_bonus）。
+	# 竞争力 k = (p_tol - 1.15) / 0.09 ∈ [-0.22, +1.0]：同时调制线性段斜率与基准需求，
+	# 让「品类领跑」真正拥有定价权（最优 ratio 1.15→1.23，毛利 +42%）。
+	# k=0（旗鼓相当）时逐位等于旧曲线：slope=0.95、base=1.38，非领跑产品平衡不变。
+	# k<0（承压）仅由基准需求下调体现，斜率保持 0.95——否则斜率变陡反而抬高最优价。
+	var k: float = clampf((p_tol - 1.15) / 0.09, -1.0, 1.0)
+	var slope: float = 0.95 * (1.0 - 0.45 * maxf(0.0, k))
+	var base_demand: float = 1.38 + 0.10 * k
+	var f: float = clampf(base_demand - (price_ratio - 0.85) * slope, 0.06, 1.55)
+	if price_ratio > p_tol:
+		f = clampf(f - pow(price_ratio - p_tol, 1.45) * 1.65, 0.06, 1.10)
+	return f
+
+
+# 给定竞争力档位，求该档位下毛利最高的定价倍率（供 UI 建议价与 tooltip 使用，
+# 与结算共用 price_demand_factor，避免「文案说的」与「数值算的」再次脱节）。
+static func best_price_ratio(p_tol: float, cost_ratio: float = 0.5) -> float:
+	var best_r: float = 1.00
+	var best_g: float = -1e9
+	var r: float = 0.70
+	while r <= 1.90:
+		var g: float = r * price_demand_factor(r, p_tol) - cost_ratio
+		if g > best_g:
+			best_g = g
+			best_r = r
+		r += 0.01
+	return snappedf(best_r, 0.01)
+
+
+static func pricing_advice(prod: Dictionary, is_agency: bool, p_tol: float = 1.15) -> Dictionary:
 	var sell_p: int = int(prod.get("sell_price", 800))
 	var cost_p: int = maxi(1, int(prod.get("cost_price", 500)) if is_agency else int(prod.get("unit_cost", 200)))
 	var ref_p: int = maxi(1, int(prod.get("retail_price", int(round(float(cost_p) * 1.5)))) if is_agency else int(prod.get("base_price", sell_p)))
@@ -96,22 +126,44 @@ static func pricing_advice(prod: Dictionary, is_agency: bool) -> Dictionary:
 	var fee_r: float = 0.0 if is_agency else float((SALES_CHANNELS[clampi(int(prod.get("sales_channel", 0)), 0, SALES_CHANNELS.size() - 1)] as Dictionary)["fee_rate"])
 	var net_sell: float = float(sell_p) * (1.0 - fee_r)
 	var margin_pct: int = int(round(((net_sell - float(cost_p)) / maxf(1.0, net_sell)) * 100.0))
-	var tag: String = "公允黄金价"
-	var code: String = "fair"
-	if ratio < 0.90:
-		tag = "薄利抢市"
-		code = "low"
-	elif ratio > 1.16:
-		tag = "溢价滞销预警"
-		code = "high"
-	elif ratio > 1.07:
-		tag = "轻度溢价"
-		code = "mid_high"
 	var lo_bound: int = (cost_p + 20) if is_agency else (cost_p + 40)
 	var hi_bound: int = int(prod.get("max_price", lo_bound * 2)) if is_agency else maxi(lo_bound + 200, int(round(float(ref_p) * 2.5)))
 	var p_low: int = clampi(int(round(float(ref_p) * 0.86 / 10.0)) * 10, lo_bound, hi_bound)
 	var p_fair: int = clampi(int(round(float(ref_p) / 10.0)) * 10, lo_bound, hi_bound)
 	var p_high: int = clampi(int(round(float(ref_p) * 1.14 / 10.0)) * 10, lo_bound, hi_bound)
+	# 标签不再按固定 ratio 阈值硬编码，改为按「该档位下真实毛利」判定：
+	# 旧实现把 0.86 标成「薄利抢市」，但低价只换到量、换不到利润（毛利最低），方向误导。
+	var cost_ratio: float = float(cost_p) / float(maxi(1, ref_p))
+	var best_r: float = best_price_ratio(p_tol, cost_ratio) if not is_agency else 1.14
+	var tag: String = "稳健均衡"
+	var code: String = "fair"
+	if not is_agency:
+		if ratio < 0.90:
+			tag = "走量清仓"
+			code = "low"
+		elif ratio > best_r + 0.10:
+			tag = "溢价滞销预警"
+			code = "high"
+		elif ratio > best_r + 0.03:
+			tag = "偏高溢价"
+			code = "mid_high"
+		elif ratio >= best_r - 0.03:
+			tag = "高毛利推荐"
+			code = "best"
+		else:
+			tag = "稳健均衡"
+			code = "fair"
+	else:
+		# 代理品无 comp_eval（无竞争力档位），沿用固定阈值口径
+		if ratio < 0.90:
+			tag = "薄利抢市"
+			code = "low"
+		elif ratio > 1.16:
+			tag = "溢价滞销预警"
+			code = "high"
+		elif ratio > 1.07:
+			tag = "轻度溢价"
+			code = "mid_high"
 	return {
 		"ratio": snappedf(ratio, 0.01),
 		"margin_pct": margin_pct,
@@ -121,6 +173,8 @@ static func pricing_advice(prod: Dictionary, is_agency: bool) -> Dictionary:
 		"fair_price": p_fair,
 		"high_price": p_high,
 		"ref_price": ref_p,
+		"best_ratio": best_r,
+		"best_price": clampi(int(round(float(ref_p) * best_r / 10.0)) * 10, lo_bound, hi_bound),
 	}
 
 
@@ -2126,9 +2180,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			var p_tol: float = 1.15 + float(comp_eval.get("price_tol_bonus", 0.0))
 			var base_ref: float = maxf(1.0, float(op.get("base_price", op.get("sell_price", 1000))))
 			var price_ratio: float = float(op.get("sell_price", int(base_ref))) / base_ref
-			var price_factor: float = clampf(1.38 - (price_ratio - 0.85) * 0.95, 0.06, 1.55)
-			if price_ratio > p_tol:
-				price_factor = clampf(price_factor - pow(price_ratio - p_tol, 1.45) * 1.65, 0.06, 1.10)
+			var price_factor: float = price_demand_factor(price_ratio, p_tol)
 			var price_tier_o: float = clampf(pow(1600.0 / maxf(450.0, base_ref), 0.35), 0.50, 1.45)
 			var ad_boosto: float = float(AD_TIERS[ad_to]["boost"])
 			var aw_mult_o: float = awareness_multiplier(aw_op)
