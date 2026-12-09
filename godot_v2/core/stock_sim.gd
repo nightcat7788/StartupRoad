@@ -184,16 +184,9 @@ static func take_bank_loan(state: GameState, data: DataLoader, amount: int) -> D
 	if amount > avail:
 		return {"ok": false, "msg": "中关村银行当前最高可授信额度为 ¥%d。" % avail}
 	var loan_rate: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("loan_rate", 0.0065))
-	var old_debt: int = state.debt
-	var old_rate: float = state.debt_monthly_rate
 	state.cash += amount
-	state.debt = old_debt + amount
-	state.debt_cycle_peak = maxi(state.debt_cycle_peak, state.debt)
+	state.add_debt(amount, loan_rate)
 	state.record_ledger("financing_in", amount)
-	if old_debt > 0 and old_rate > 0.0001:
-		state.debt_monthly_rate = (float(old_debt) * old_rate + float(amount) * loan_rate) / float(state.debt)
-	else:
-		state.debt_monthly_rate = loan_rate
 	return {"ok": true, "msg": "获批中关村银行科技发展贷 ¥%d（新综合月息 %.2f%%），资金已到账。" % [amount, state.debt_monthly_rate * 100.0]}
 
 

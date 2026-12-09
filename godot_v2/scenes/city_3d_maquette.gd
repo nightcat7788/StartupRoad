@@ -78,7 +78,6 @@ var _airship_banner_lbl_r: Label3D = null
 var _airship_sky_lbl: Label3D = null
 var _airship_ad_text: String = ""
 var _ferris_rotor: Node3D = null
-var _ferris_cabins: Array[Node3D] = []
 var _starfield_mi: MultiMeshInstance3D = null
 var _fountain_jets: Array[MeshInstance3D] = []
 var _fountain_light: OmniLight3D = null
@@ -142,7 +141,6 @@ var _mat_safety_yellow: StandardMaterial3D = null
 var _mat_vacant_earth: StandardMaterial3D = null
 var _mat_hoarding_emerald: StandardMaterial3D = null
 var _mat_awning_mats: Array[StandardMaterial3D] = []
-var _mat_ferris_cabins: Array[StandardMaterial3D] = []
 var _unit_box_mesh: BoxMesh = null
 var _unit_cyl_mesh: CylinderMesh = null
 var _unit_sphere_mesh: SphereMesh = null
@@ -295,6 +293,8 @@ func set_graphics_quality(tier: String) -> void:
 			_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	if _env != null:
 		_env.glow_enabled = not is_low
+	if _sky_mat != null:
+		_sky_mat.set_shader_parameter("u_clouds_enabled", 0.0 if is_low else 1.0)
 	_shadow_fit_far = -1.0
 	_update_shadow_fit()
 
@@ -424,7 +424,6 @@ func step_simulation(delta: float, anim_time: float, night_intensity: float, day
 		_apply_camera_immediate()
 
 	apply_atmosphere(night_intensity, day_phase)
-	_apply_atmosphere_era()
 	_step_vehicles(delta)
 	_step_pedestrians(delta)
 	_step_launch_crowd_and_fx(delta, anim_time)
@@ -716,13 +715,6 @@ func _init_materials() -> void:
 		Color("#8FA477"), Color("#A9836F"), Color("#948EAE"),
 	]:
 		_mat_awning_mats.append(_make_simple_mat(aw_col, 0.80, 0.0))
-	_mat_ferris_cabins.clear()
-	for fc in [Color("#DC6458"), Color("#E6B852"), Color("#569CD6"), Color("#5CB47A"), Color("#A672D0"), Color("#E4844C")]:
-		var fm: StandardMaterial3D = _make_simple_mat(fc, 0.36, 0.10)
-		fm.emission_enabled = true
-		fm.emission = fc.lightened(0.10)
-		fm.emission_energy_multiplier = 0.0
-		_mat_ferris_cabins.append(fm)
 
 	_unit_box_mesh = BoxMesh.new()
 	_unit_box_mesh.size = Vector3.ONE
@@ -1336,6 +1328,7 @@ shader_type sky;
 uniform float u_night : hint_range(0.0, 1.0) = 0.0;
 uniform float u_dusk : hint_range(0.0, 1.0) = 0.0;
 uniform vec3 u_sun_dir = vec3(0.55, 0.65, 0.52);
+uniform float u_clouds_enabled = 1.0;
 
 float hash31(vec3 p) {
 	p = fract(p * 0.1031);
@@ -1412,7 +1405,7 @@ void sky() {
 		// 云层之下的深空渐变（越往下越深的蓝灰，岛体悬浮感更强）
 		vec3 abyss = mix(vec3(0.50, 0.60, 0.70), vec3(0.06, 0.08, 0.13), u_night);
 		col = mix(col, abyss, smoothstep(-0.05, -0.55, d.y) * 0.75);
-		if (!AT_CUBEMAP_PASS) {
+		if (!AT_CUBEMAP_PASS && u_clouds_enabled > 0.5) {
 			float t_near = (-32.0 - 155.0) / d.y;
 			float t_far = (-150.0 - 155.0) / d.y;
 			float dt = (t_far - t_near) / 8.0;
@@ -1589,8 +1582,6 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 		_mat_string_bulb.emission_energy_multiplier = 1.45 * night_glow
 	if _mat_star != null:
 		_mat_star.albedo_color = Color(0.92, 0.95, 1.0, smoothstep(0.45, 0.92, n) * 0.86)
-	for fm in _mat_ferris_cabins:
-		fm.emission_energy_multiplier = 0.62 * night_glow
 	_mat_lamp_bulb.emission_energy_multiplier = 2.05 * night_glow
 	_mat_car_headlight.emission_energy_multiplier = 2.65 * night_glow
 	_mat_car_taillight.emission_energy_multiplier = 2.25 * night_glow
@@ -1683,7 +1674,6 @@ void fragment() {
 	float n2 = w_noise(w_rot(wp, 1.065) * 0.68 - vec2(TIME * 0.17, TIME * 0.26));
 	float n3 = w_noise(w_rot(wp, 1.972) * 1.01 + vec2(TIME * 0.31, -TIME * 0.09));
 	float rip = mix(n1 * 0.45 + n2 * 0.33 + n3 * 0.22, 0.5, far_k);
-	vec2 uv = wp;
 	float bank_dist = 0.5 - abs(UV.x - 0.5);
 	float bank_ao = mix(0.70, 1.0, smoothstep(0.015, 0.14, bank_dist));
 	float shallow = 1.0 - smoothstep(0.04, 0.24, bank_dist);
@@ -1700,7 +1690,6 @@ void fragment() {
 	float edge_rim = smoothstep(0.39, 0.50, abs(UV.x - 0.5));
 	float n_mask = smoothstep(0.24, 0.84, u_night);
 	float warm_band = pow(max(0.0, sin(UV.y * 36.0 + sin(TIME * 0.95 + UV.x * 12.0) * 0.85)), 4.0) * smoothstep(0.10, 0.46, abs(UV.x - 0.5));
-	float red_band = pow(max(0.0, cos(UV.y * 25.0 - TIME * 0.70 + UV.x * 8.0)), 6.0) * smoothstep(0.18, 0.48, abs(UV.x - 0.5));
 	vec3 refl_glow = vec3(0.95, 0.66, 0.30) * warm_band * 0.30 + vec3(0.28, 0.64, 0.82) * f_ring * exp(-f_r * 0.07) * 0.30;
 	vec3 sub_blue = vec3(0.10, 0.26, 0.40) * edge_rim * 0.30 + vec3(0.02, 0.05, 0.09);
 	ALBEDO = c;
@@ -2263,7 +2252,6 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 	_last_build_sig = sig
 
 	_ferris_rotor = null
-	_ferris_cabins.clear()
 	_launch_spotlights.clear()
 	_launch_balloons.clear()
 	_launch_mall_centers.clear()
@@ -3797,23 +3785,7 @@ func _build_vacant_reserve_lot(center: Vector3, lot_name: String, lot_i: int, di
 		# 玩家已拍囤地专属细节：与公示牌左右对称的企业金旗杆 + 带吊钩与斜拉索的迷你金色塔吊 + 项目部板房
 		_cyl(root_n, 0.20, 12.5, Vector3(flag_x, 7.0, hd - 3.6), _mat_hq_gold, true)
 		_tbs(root_n, Vector3(4.2, 2.2, 0.16), Vector3(flag_x + flag_dir * 2.1, 11.8, hd - 3.6), _mat_red_flag, false)
-		# 迷你工程塔吊（立于西北角，含混凝土基座、塔身、塔尖、斜拉缆与垂挂吊钩，随时准备开工建楼）
-		var cr_x: float = -12.0
-		var cr_z: float = -15.0
-		_tbs(root_n, Vector3(3.4, 0.9, 3.4), Vector3(cr_x, 1.35, cr_z), _mat_concrete, true)
-		_tbs(root_n, Vector3(1.15, 16.5, 1.15), Vector3(cr_x, 9.8, cr_z), _mat_safety_yellow, true)
-		_tbs(root_n, Vector3(1.85, 1.45, 1.85), Vector3(cr_x, 17.5, cr_z), _mat_dark_iron, false)
-		_tbs(root_n, Vector3(0.56, 3.2, 0.56), Vector3(cr_x, 20.0, cr_z), _mat_safety_yellow, false)
-		_tbs(root_n, Vector3(17.5, 0.72, 0.78), Vector3(cr_x + 4.8, 18.4, cr_z + 2.2), _mat_safety_yellow, true, Vector3(0.0, -0.35, 0.0))
-		_tbs(root_n, Vector3(10.8, 0.12, 0.12), Vector3(cr_x + 4.4, 19.9, cr_z + 1.8), _mat_dark_iron, false, Vector3(0.0, -0.35, -0.26))
-		_tbs(root_n, Vector3(0.14, 7.2, 0.14), Vector3(cr_x + 10.6, 14.8, cr_z + 4.4), _mat_dark_iron, false)
-		_tbs(root_n, Vector3(0.68, 0.85, 0.68), Vector3(cr_x + 10.6, 11.1, cr_z + 4.4), _mat_hq_gold, false)
-		_tbs(root_n, Vector3(2.4, 1.3, 1.4), Vector3(cr_x - 3.2, 18.2, cr_z - 1.4), _mat_concrete, false)
-		_tbs(root_n, Vector3(0.45, 0.45, 0.45), Vector3(cr_x, 21.8, cr_z), _mat_beacon_red, false)
-		# 整洁项目部临时板房
-		_tbs(root_n, Vector3(8.5, 3.0, 4.2), Vector3(11.0, 2.4, -17.5), _mat_trim_light, true)
-		_tbs(root_n, Vector3(8.8, 0.34, 4.5), Vector3(11.0, 4.0, -17.5), _mat_hoarding_emerald, false)
-		_tbs(root_n, Vector3(5.6, 1.1, 4.32), Vector3(11.0, 2.55, -17.5), _mat_lobby_glow, false)
+		_add_tower_crane_and_shed(root_n, -12.0, -15.0, 16.5, false, Vector3(11.0, 2.4, -17.5), _mat_hoarding_emerald)
 	else:
 		# 待拍空地轻量化细节（保持大片开阔平整净地感，仅在角落点缀测绘亭与少量预制管道）
 		_tbs(root_n, Vector3(6.2, 2.6, 3.6), Vector3(12.5, 2.2, -18.5), _mat_trim_light, true)
@@ -3876,31 +3848,36 @@ func _build_constructing_lot(center: Vector3, lot_name: String, lm: Dictionary, 
 		for cz in [-core_d * 0.46, core_d * 0.46]:
 			_tbs(root_n, Vector3(0.62, 3.2, 0.62), Vector3(cx, 0.85 + cur_h + 1.6, -1.5 + cz), _mat_dark_iron, false)
 
-	# 3. 高耸施工塔吊（立于主体东北侧，高度永远高出在建楼顶 9m，吊臂悬于施工面正上方）
-	var cr_x: float = -13.5
-	var cr_z: float = -14.5
+	# 3. 高耸施工塔吊 + 现场项目部板房（共用工地组件）
 	var cr_h: float = cur_h + 10.5
-	_tbs(root_n, Vector3(3.6, 1.0, 3.6), Vector3(cr_x, 1.35, cr_z), _mat_concrete, true)
-	_tbs(root_n, Vector3(1.35, cr_h, 1.35), Vector3(cr_x, 1.0 + cr_h * 0.5, cr_z), _mat_safety_yellow, true)
-	_tbs(root_n, Vector3(2.2, 1.7, 2.2), Vector3(cr_x, 1.0 + cr_h + 0.5, cr_z), _mat_dark_iron, false)
-	_tbs(root_n, Vector3(0.65, 3.8, 0.65), Vector3(cr_x, 1.0 + cr_h + 3.2, cr_z), _mat_safety_yellow, false)
-	var jib_y: float = 1.0 + cr_h + 1.2
-	_tbs(root_n, Vector3(23.0, 0.88, 0.92), Vector3(cr_x + 7.2, jib_y, cr_z + 3.8), _mat_safety_yellow, true, Vector3(0.0, -0.45, 0.0))
-	_tbs(root_n, Vector3(2.8, 1.5, 1.6), Vector3(cr_x - 3.8, jib_y - 0.2, cr_z - 1.8), _mat_concrete, false)
-	_tbs(root_n, Vector3(0.16, 7.6, 0.16), Vector3(cr_x + 14.5, jib_y - 4.0, cr_z + 7.8), _mat_dark_iron, false)
-	_tbs(root_n, Vector3(0.88, 1.0, 0.88), Vector3(cr_x + 14.5, jib_y - 8.0, cr_z + 7.8), _mat_hq_gold, false)
-	_tbs(root_n, Vector3(0.65, 0.65, 0.65), Vector3(cr_x, 1.0 + cr_h + 5.2, cr_z), _mat_beacon_red, false)
-
-	# 4. 现场项目部板房与门楼指示灯
-	_tbs(root_n, Vector3(8.5, 3.0, 4.2), Vector3(13.0, 2.35, 16.5), _mat_trim_light, true)
-	_tbs(root_n, Vector3(8.8, 0.34, 4.5), Vector3(13.0, 3.95, 16.5), _mat_safety_yellow, false)
-	_tbs(root_n, Vector3(5.6, 1.1, 4.32), Vector3(13.0, 2.50, 16.5), _mat_lobby_glow, false)
+	_add_tower_crane_and_shed(root_n, -13.5, -14.5, cr_h, true, Vector3(13.0, 2.35, 16.5), _mat_safety_yellow)
 
 	var top_h: float = 1.0 + cr_h + 5.5
 	_add_roof_sign(root_n, lot_name, Vector3(0.0, cur_h + 5.5, -1.5), true, false, false)
 	if dimmed:
 		_apply_ghost_clay_to_subtree(root_n)
 	return top_h
+
+
+func _add_tower_crane_and_shed(root_n: Node3D, cr_x: float, cr_z: float, cr_h: float, heavy: bool, shed_pos: Vector3, shed_roof_mat: StandardMaterial3D) -> void:
+	var base_s: float = 3.6 if heavy else 3.4
+	var mast_w: float = 1.35 if heavy else 1.15
+	var cab_s: float = 2.2 if heavy else 1.85
+	var jib_y: float = (1.0 + cr_h + 1.2) if heavy else 18.4
+	_tbs(root_n, Vector3(base_s, 1.0 if heavy else 0.9, base_s), Vector3(cr_x, 1.35, cr_z), _mat_concrete, true)
+	_tbs(root_n, Vector3(mast_w, cr_h, mast_w), Vector3(cr_x, (1.0 + cr_h * 0.5) if heavy else 9.8, cr_z), _mat_safety_yellow, true)
+	_tbs(root_n, Vector3(cab_s, 1.7 if heavy else 1.45, cab_s), Vector3(cr_x, (1.0 + cr_h + 0.5) if heavy else 17.5, cr_z), _mat_dark_iron, false)
+	_tbs(root_n, Vector3(0.65 if heavy else 0.56, 3.8 if heavy else 3.2, 0.65 if heavy else 0.56), Vector3(cr_x, (1.0 + cr_h + 3.2) if heavy else 20.0, cr_z), _mat_safety_yellow, false)
+	_tbs(root_n, Vector3(23.0 if heavy else 17.5, 0.88 if heavy else 0.72, 0.92 if heavy else 0.78), Vector3(cr_x + (7.2 if heavy else 4.8), jib_y, cr_z + (3.8 if heavy else 2.2)), _mat_safety_yellow, true, Vector3(0.0, -0.45 if heavy else -0.35, 0.0))
+	if not heavy:
+		_tbs(root_n, Vector3(10.8, 0.12, 0.12), Vector3(cr_x + 4.4, 19.9, cr_z + 1.8), _mat_dark_iron, false, Vector3(0.0, -0.35, -0.26))
+	_tbs(root_n, Vector3(2.8 if heavy else 2.4, 1.5 if heavy else 1.3, 1.6 if heavy else 1.4), Vector3(cr_x - (3.8 if heavy else 3.2), jib_y - 0.2, cr_z - (1.8 if heavy else 1.4)), _mat_concrete, false)
+	_tbs(root_n, Vector3(0.16 if heavy else 0.14, 7.6 if heavy else 7.2, 0.16 if heavy else 0.14), Vector3(cr_x + (14.5 if heavy else 10.6), jib_y - (4.0 if heavy else 3.6), cr_z + (7.8 if heavy else 4.4)), _mat_dark_iron, false)
+	_tbs(root_n, Vector3(0.88 if heavy else 0.68, 1.0 if heavy else 0.85, 0.88 if heavy else 0.68), Vector3(cr_x + (14.5 if heavy else 10.6), jib_y - (8.0 if heavy else 7.3), cr_z + (7.8 if heavy else 4.4)), _mat_hq_gold, false)
+	_tbs(root_n, Vector3(0.65 if heavy else 0.45, 0.65 if heavy else 0.45, 0.65 if heavy else 0.45), Vector3(cr_x, (1.0 + cr_h + 5.2) if heavy else 21.8, cr_z), _mat_beacon_red, false)
+	_tbs(root_n, Vector3(8.5, 3.0, 4.2), shed_pos, _mat_trim_light, true)
+	_tbs(root_n, Vector3(8.8, 0.34, 4.5), Vector3(shed_pos.x, shed_pos.y + 1.6, shed_pos.z), shed_roof_mat, false)
+	_tbs(root_n, Vector3(5.6, 1.1, 4.32), Vector3(shed_pos.x, shed_pos.y + 0.15, shed_pos.z), _mat_lobby_glow, false)
 
 
 func _build_civic_plaza_lot(center: Vector3) -> void:
@@ -4470,36 +4447,71 @@ func _step_vehicles(delta: float) -> void:
 	var rot_n90: Basis = Basis(Vector3.UP, -PI * 0.5)
 	var dt_s: float = clampf(delta, 0.0, 0.06)
 	var v_cnt: int = _vehicles.size()
+	# O(N) 预提取类型化标量快照，消除 O(N^2) 内层循环约 8,000 次/帧字符串字典寻键开销
+	var arr_ns: PackedByteArray = PackedByteArray()
+	var arr_dir: PackedFloat32Array = PackedFloat32Array()
+	var arr_axis: PackedFloat32Array = PackedFloat32Array()
+	var arr_off: PackedFloat32Array = PackedFloat32Array()
+	var arr_t: PackedFloat32Array = PackedFloat32Array()
+	var arr_spd: PackedFloat32Array = PackedFloat32Array()
+	var arr_cspd: PackedFloat32Array = PackedFloat32Array()
+	var arr_hl: PackedFloat32Array = PackedFloat32Array()
+	var arr_hw: PackedFloat32Array = PackedFloat32Array()
+	var arr_lim: PackedFloat32Array = PackedFloat32Array()
+	if dt_s > 0.0 and v_cnt > 0:
+		arr_ns.resize(v_cnt)
+		arr_dir.resize(v_cnt)
+		arr_axis.resize(v_cnt)
+		arr_off.resize(v_cnt)
+		arr_t.resize(v_cnt)
+		arr_spd.resize(v_cnt)
+		arr_cspd.resize(v_cnt)
+		arr_hl.resize(v_cnt)
+		arr_hw.resize(v_cnt)
+		arr_lim.resize(v_cnt)
+		for k in range(v_cnt):
+			var vk: Dictionary = _vehicles[k]
+			arr_ns[k] = 1 if bool(vk["ns"]) else 0
+			arr_dir[k] = float(vk["dir"])
+			arr_axis[k] = float(vk["axis"])
+			arr_off[k] = float(vk["off"])
+			arr_t[k] = float(vk["t"])
+			var bs_k: float = float(vk["speed"])
+			arr_spd[k] = bs_k
+			arr_cspd[k] = float(vk.get("cur_speed", bs_k))
+			arr_hl[k] = float(vk.get("half_len", 2.2))
+			arr_hw[k] = float(vk.get("half_w", 1.05))
+			arr_lim[k] = float(vk["limit"])
 	for vi in range(v_cnt):
 		var v: Dictionary = _vehicles[vi]
-		var v_ns: bool = bool(v["ns"])
-		var v_dir: float = float(v["dir"])
-		var v_axis: float = float(v["axis"])
-		var v_off: float = float(v["off"])
+		var v_ns: bool = (arr_ns[vi] == 1) if dt_s > 0.0 else bool(v["ns"])
+		var v_dir: float = arr_dir[vi] if dt_s > 0.0 else float(v["dir"])
+		var v_axis: float = arr_axis[vi] if dt_s > 0.0 else float(v["axis"])
+		var v_off: float = arr_off[vi] if dt_s > 0.0 else float(v["off"])
 		var v_lane_coord: float = v_axis + v_off
-		var t_cur: float = float(v["t"])
-		var base_spd: float = float(v["speed"])
-		var cur_spd: float = float(v.get("cur_speed", base_spd))
-		var v_hl: float = float(v.get("half_len", 2.2))
-		var v_hw: float = float(v.get("half_w", 1.05))
-		var lim: float = float(v["limit"])
+		var t_cur: float = arr_t[vi] if dt_s > 0.0 else float(v["t"])
+		var base_spd: float = arr_spd[vi] if dt_s > 0.0 else float(v["speed"])
+		var cur_spd: float = arr_cspd[vi] if dt_s > 0.0 else float(v.get("cur_speed", base_spd))
+		var v_hl: float = arr_hl[vi] if dt_s > 0.0 else float(v.get("half_len", 2.2))
+		var v_hw: float = arr_hw[vi] if dt_s > 0.0 else float(v.get("half_w", 1.05))
+		var lim: float = arr_lim[vi] if dt_s > 0.0 else float(v["limit"])
 		var span: float = lim * 2.0
 		var desired_spd: float = base_spd
 		var hard_stop: bool = false
 		var stop_cap_dist: float = 9999.0
 		if dt_s > 0.0:
+			var v_ns_b: int = arr_ns[vi]
 			for oi in range(v_cnt):
 				if oi == vi:
 					continue
-				var o: Dictionary = _vehicles[oi]
-				var o_ns: bool = bool(o["ns"])
-				var o_dir: float = float(o["dir"])
-				var o_axis: float = float(o["axis"])
-				var o_off: float = float(o["off"])
-				var o_t: float = float(o["t"])
-				var o_hl: float = float(o.get("half_len", 2.2))
-				var o_hw: float = float(o.get("half_w", 1.05))
-				if o_ns == v_ns:
+				var o_ns_b: int = arr_ns[oi]
+				var o_dir: float = arr_dir[oi]
+				var o_axis: float = arr_axis[oi]
+				var o_off: float = arr_off[oi]
+				var o_t: float = arr_t[oi]
+				var o_hl: float = arr_hl[oi]
+				var o_hw: float = arr_hw[oi]
+				if o_ns_b == v_ns_b:
 					# 同车道安全跟车（含环回边界距离），彻底杜绝追尾穿模
 					if absf(o_axis - v_axis) < 0.5 and o_dir == v_dir:
 						var ahead_same: float = fposmod((o_t - t_cur) * v_dir, span)
@@ -4511,7 +4523,7 @@ func _step_vehicles(delta: float) -> void:
 								hard_stop = true
 							else:
 								var fg: float = clampf((ahead_same - min_gap) / 20.0, 0.0, 1.0)
-								var lead_spd: float = float(o.get("cur_speed", float(o["speed"])))
+								var lead_spd: float = arr_cspd[oi]
 								desired_spd = minf(desired_spd, lerpf(0.0, minf(base_spd, lead_spd), fg))
 				else:
 					# 十字路口防横向碰撞让行：已进路口车辆优先清场，双方同临近按 ETA + idx 严全序仲裁，加硬停线钳位零穿模零死锁
@@ -4528,7 +4540,7 @@ func _step_vehicles(delta: float) -> void:
 						var must_yield: bool = o_inside
 						if not must_yield and o_to_box > 0.0 and o_to_box < 21.0:
 							var v_eta: float = maxf(0.0, v_to_box) / maxf(8.0, base_spd)
-							var o_eta: float = o_to_box / maxf(8.0, float(o["speed"]))
+							var o_eta: float = o_to_box / maxf(8.0, arr_spd[oi])
 							if o_eta + 0.08 < v_eta or (absf(o_eta - v_eta) <= 0.08 and oi < vi):
 								must_yield = true
 						if must_yield:
@@ -4545,6 +4557,7 @@ func _step_vehicles(delta: float) -> void:
 			else:
 				cur_spd = minf(desired_spd, cur_spd + 48.0 * dt_s)
 			v["cur_speed"] = cur_spd
+			arr_cspd[vi] = cur_spd
 			var step_d: float = minf(cur_spd * dt_s, stop_cap_dist)
 			var t_next: float = t_cur + v_dir * step_d
 			if t_next > lim:
@@ -4552,6 +4565,7 @@ func _step_vehicles(delta: float) -> void:
 			elif t_next < -lim:
 				t_next += span
 			v["t"] = t_next
+			arr_t[vi] = t_next
 		var t_draw: float = float(v["t"])
 		var car_xf: Transform3D
 		if v_ns:
@@ -5267,14 +5281,16 @@ func _batch_flush() -> void:
 	if _batch_target == null or not is_instance_valid(_batch_target):
 		_batch.clear()
 		return
-	# 同 (mesh, material) 若已存在投射阴影的实心批次，将少量非投射同材质实例并入单批次，减少 MultiMesh DrawCall（纯发光/AO 材质无 shadow=1 批次不受影响）
+	# 仅将极少量（<=32）非投射同材质实例并入投射阴影批次，避免把上万个免阴影细窗框塞进 4 级 4096 级联阴影
 	for key in _batch.keys().duplicate():
 		if not String(key).ends_with("|0"):
 			continue
 		var sh_key: String = String(key).substr(0, String(key).length() - 1) + "1"
 		if _batch.has(sh_key):
-			var dst: Dictionary = _batch[sh_key]
 			var src: Dictionary = _batch[key]
+			if (src["xf"] as Array).size() > 32:
+				continue
+			var dst: Dictionary = _batch[sh_key]
 			(dst["xf"] as Array).append_array(src["xf"] as Array)
 			(dst["col"] as Array).append_array(src["col"] as Array)
 			_batch.erase(key)

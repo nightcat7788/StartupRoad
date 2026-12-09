@@ -8,7 +8,7 @@ param(
     [string]$SignCertThumbprint = '',
     [string]$AndroidKeystorePath = '',
     [string]$AndroidKeyAlias = 'startuproad',
-    [string]$AndroidKeyPass = 'StartupRoad2026!'
+    [string]$AndroidKeyPass = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -84,16 +84,7 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 if (-not $SkipTests) {
-    $validatorScript = Join-Path $repoRoot 'tools\validate_data.py'
-    if (Test-Path $validatorScript) {
-        Write-Host ">>> Running JSON data integrity validator..." -ForegroundColor Cyan
-        & python $validatorScript
-        if ($LASTEXITCODE -ne 0) {
-            Write-Error "Data validation failed. Aborting build."
-            exit 1
-        }
-    }
-    Write-Host ">>> Running automated test suites before packaging..." -ForegroundColor Cyan
+    Write-Host ">>> Running automated test suites (includes validate_data.py) before packaging..." -ForegroundColor Cyan
     & (Join-Path $projectDir 'run_all_tests.ps1')
     if ($LASTEXITCODE -ne 0) {
         Write-Error "Pre-export tests failed. Aborting build."
@@ -324,6 +315,14 @@ if ($buildAnd) {
     & $zipalign -p -f 4 $unsignedApk $alignedApk
     if ($LASTEXITCODE -ne 0) {
         Write-Error "zipalign failed with exit code $LASTEXITCODE"
+        exit 1
+    }
+
+    if (-not $AndroidKeyPass) {
+        $AndroidKeyPass = $env:ZGC_ANDROID_KEY_PASS
+    }
+    if (-not $AndroidKeyPass) {
+        Write-Error "Android signing password required: pass -AndroidKeyPass or set ZGC_ANDROID_KEY_PASS."
         exit 1
     }
 

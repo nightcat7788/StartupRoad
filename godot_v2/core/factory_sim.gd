@@ -173,7 +173,7 @@ static func commission_external_foundry(state: GameState, prod_id: int, foundry_
 		if own_rem_n <= 0:
 			why = "【%s】本月自身产能（%d 台/月）已接满" % [String(f_match["name"]), int(f_match["monthly_cap"])]
 		else:
-			why = "本月外协总产能（%d 台）已用尽" % pool_rem_n
+			why = "本月外协总产能（%d 台）已用尽" % shared_outsource_pool_cap(state)
 		return {"ok": false, "msg": "%s，可切换更高档代工厂、下月再委产或自建工厂！" % why}
 	var eff_qty: int = mini(qty, mini(int(f_match["batch_large"]), rem_cap))
 	for p in state.own_products:

@@ -430,14 +430,7 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 	# 并购交割是资本性支出（换取友商资产/产权），归投资流出而非经营费用
 	state.record_ledger("investing_out", pay_cash)
 	if add_loan > 0:
-		var old_d: int = state.debt
-		var old_r: float = state.debt_monthly_rate
-		state.debt = old_d + add_loan
-		state.debt_cycle_peak = maxi(state.debt_cycle_peak, state.debt)
-		if old_d > 0 and old_r > 0.0001:
-			state.debt_monthly_rate = (float(old_d) * old_r + float(add_loan) * 0.0070) / float(state.debt)
-		else:
-			state.debt_monthly_rate = 0.0070
+		state.add_debt(add_loan, 0.0070)
 
 	var rname: String = String(pv["rival_name"])
 	var ceo_name: String = String(pv["ceo_name"])
@@ -492,7 +485,7 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 	state.rival_products = kept_rp
 	var rd_boost: float = float(pv["rd_boost"])
 	var prev_rd: float = state.rd_bonus
-	state.rd_bonus = minf(0.45, state.rd_bonus + rd_boost)
+	state.rd_bonus = minf(GameState.RD_BONUS_CAP, state.rd_bonus + rd_boost)
 	var actual_rd_gain: float = maxf(0.0, state.rd_bonus - prev_rd)
 
 	# 3. 留任或半价解锁最多 2 名原友商传奇名将
@@ -600,10 +593,7 @@ static func industry_summit_info(state: GameState) -> Dictionary:
 	var last_t: int = int(state.mission_used_turns.get("last_summit_turn", -99))
 	var cd_left: int = maxi(0, 12 - (state.turn_index - last_t))
 	var hosted: int = int(state.mission_used_turns.get("summits_hosted", 0))
-	var active_rivals: int = 0
-	for r in state.rivals:
-		if not bool(r.get("acquired", false)):
-			active_rivals += 1
+	var active_rivals: int = RivalAiSim.active_rivals(state).size()
 	var est_dues: int = int(round(float(cost) * clampf(0.18 + float(mini(12, active_rivals)) * 0.015 + float(state.reputation) * 0.0012, 0.18, 0.45) / 5000.0)) * 5000
 	var reason: String = ""
 	if not era_ok:
@@ -642,9 +632,11 @@ static func host_industry_summit(state: GameState) -> Dictionary:
 	state.mission_used_turns["last_summit_turn"] = state.turn_index
 	var hosted: int = int(state.mission_used_turns.get("summits_hosted", 0)) + 1
 	state.mission_used_turns["summits_hosted"] = hosted
-	var rd_gain: float = 0.03 if state.rd_bonus < 0.85 else 0.01
+	var prev_rd_s: float = state.rd_bonus
+	var rd_step: float = 0.03 if state.rd_bonus < GameState.RD_BONUS_CAP else 0.0
+	state.rd_bonus = minf(GameState.RD_BONUS_CAP, state.rd_bonus + rd_step)
+	var rd_gain: float = maxf(0.0, state.rd_bonus - prev_rd_s)
 	var sl_gain: float = 0.025 if state.sales_bonus < 0.85 else 0.01
-	state.rd_bonus += rd_gain
 	state.sales_bonus += sl_gain
 	state.add_reputation(8)
 	state.temp_sales_boost = maxf(state.temp_sales_boost, 0.20)

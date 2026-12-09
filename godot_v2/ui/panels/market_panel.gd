@@ -741,7 +741,7 @@ static func _render_my_shelf(	body: VBoxContainer,
 				var roi_o: Dictionary = MarketSim.estimate_ad_roi(state, op, false, ti)
 				var rd_o: int = int(roi_o["net_delta"])
 				ab.tooltip_text = "销量 +%d%% · ROI 估算：预计月增毛利 %s − 月费 %s = %s%s" % [
-					18 if ti == 1 else 36,
+					int(round((float((MarketSim.AD_TIERS[ti] as Dictionary).get("boost", 1.0)) - 1.0) * 100.0)),
 					ThemeFactory.fmt_compact_money(int(roi_o["est_gain"])),
 					ThemeFactory.fmt_compact_money(int(roi_o["cost"])),
 					"+" if rd_o >= 0 else "",
@@ -992,7 +992,7 @@ static func _render_my_shelf(	body: VBoxContainer,
 				var roi_a: Dictionary = MarketSim.estimate_ad_roi(state, ag, true, ti2)
 				var rd_a: int = int(roi_a["net_delta"])
 				ab2.tooltip_text = "销量 +%d%% · ROI 估算：预计月增毛利 %s − 月费 %s = %s%s" % [
-					18 if ti2 == 1 else 36,
+					int(round((float((MarketSim.AD_TIERS[ti2] as Dictionary).get("boost", 1.0)) - 1.0) * 100.0)),
 					ThemeFactory.fmt_compact_money(int(roi_a["est_gain"])),
 					ThemeFactory.fmt_compact_money(int(roi_a["cost"])),
 					"+" if rd_a >= 0 else "",
@@ -1172,7 +1172,7 @@ static func _render_catalog_tab(
 			var up_site: Dictionary = {}
 			for os_it in state.owned_sites:
 				var os_r: String = String(os_it.get("role", ""))
-				if (os_r == "store" or os_r == "hq") and String(os_it.get("mode", "")) != "land_only" and int(os_it.get("level", 1)) < 5:
+				if (os_r == "store" or os_r == "hq") and not EstateSim.is_site_inactive(String(os_it.get("mode", ""))) and int(os_it.get("level", 1)) < 5:
 					if up_site.is_empty() or (os_r == "store" and String(up_site.get("role", "")) != "store"):
 						up_site = os_it
 			if not up_site.is_empty():

@@ -19,7 +19,6 @@ class OfficeStaticLayer extends Control:
 	# 静态层「请求重绘」计数：headless 下 queue_redraw() 不会再触发 _draw()，
 	# 只看 static_draw_count 分不出「没请求重绘」和「请求了但 headless 没画」（城市地图踩过的坑）。
 	var static_draw_count: int = 0
-	var dynamic_draw_count: int = 0
 	var draw_usec: int = 0
 	var static_redraw_requests: int = 0
 	var _last_key: String = ""
@@ -128,6 +127,13 @@ var _draw_alert_box: StyleBoxFlat = null
 var _draw_hover_box: StyleBoxFlat = null
 var _draw_floater_box: StyleBoxFlat = null
 var _draw_bubble_box: StyleBoxFlat = null
+var _cached_zone_meta: Dictionary = {}
+var _cached_lab_staff: Array = []
+var _cached_sales_staff: Array = []
+var _cached_mgmt_staff: Array = []
+var _cached_staff_char_keys: Dictionary = {}
+var _cached_staff_cap: int = 16
+var _draw_cache_dirty: bool = true
 
 static var _circle_portrait_cache: Dictionary = {}
 static var _ring_portrait_cache: Dictionary = {}
@@ -522,6 +528,22 @@ func _build_staff_dock_and_popover() -> void:
 	_staff_popover.add_child(_popover_body)
 
 
+func apply_safe_area(pl: int, pt: int, pr: int, pb: int) -> void:
+	if _hq_badge != null:
+		_hq_badge.offset_left = -326.0 - float(pr)
+		_hq_badge.offset_right = -14.0 - float(pr)
+		_hq_badge.offset_top = 68.0 + float(pt)
+	if _staff_popover != null:
+		_staff_popover.offset_left = -326.0 - float(pr)
+		_staff_popover.offset_right = -14.0 - float(pr)
+		_staff_popover.offset_top = 68.0 + float(pt)
+		_staff_popover.offset_bottom = 248.0 + float(pt)
+	if _staff_dock != null:
+		_staff_dock.offset_left = 14.0 + float(pl)
+		_staff_dock.offset_top = -182.0 - float(pb)
+		_staff_dock.offset_bottom = -68.0 - float(pb)
+
+
 func bind(p_data: DataLoader, p_state: GameState) -> void:
 	data = p_data
 	state = p_state
@@ -618,6 +640,57 @@ func refresh_drawer() -> void:
 
 	_rebuild_staff_rail()
 	_rebuild_staff_popover()
+	_refresh_draw_cache()
+
+
+func _refresh_draw_cache() -> void:
+	_draw_cache_dirty = false
+	if state == null:
+		_cached_zone_meta.clear()
+		_cached_lab_staff.clear()
+		_cached_sales_staff.clear()
+		_cached_mgmt_staff.clear()
+		_cached_staff_char_keys.clear()
+		return
+	var rd_open: bool = ProgressionSim.is_unlocked(state, "research")
+	var shelf: Array = _collect_shelf()
+	var zero_cnt: int = 0
+	for s_it in shelf:
+		if int(s_it["stock"]) <= 0:
+			zero_cnt += 1
+	var lab_fac_lv: int = clampi(int(state.office_facilities.get("lab", 0)), 0, 3)
+	var sales_fac_lv: int = clampi(int(state.office_facilities.get("sales", 0)), 0, 6)
+	var mgmt_fac_lv: int = clampi(int(state.office_facilities.get("mgmt", 0)), 0, 3)
+	_cached_lab_staff = _staff_in_room("lab")
+	_cached_sales_staff = _staff_in_room("sales")
+	_cached_mgmt_staff = _staff_in_room("mgmt")
+	_cached_staff_cap = EstateSim.total_staff_capacity(state)
+	var used_keys: Dictionary = {}
+	_cached_staff_char_keys.clear()
+	for grp in [_cached_lab_staff, _cached_sales_staff, _cached_mgmt_staff]:
+		for m_c in grp:
+			var mid_c: int = int((m_c as Dictionary).get("id", -1))
+			_cached_staff_char_keys[mid_c] = pick_staff_char_key(m_c as Dictionary, used_keys)
+	var rd_pref: String = ("研发室 Lv.%d" % lab_fac_lv) if lab_fac_lv > 0 else "研发室"
+	var rd_tag: String = ("%s · %d人 · 待筹建" % [rd_pref, _cached_lab_staff.size()]) if _cached_lab_staff.size() > 0 else ("%s · 待筹建" % rd_pref)
+	if rd_open:
+		if not state.active_projects.is_empty():
+			var p0: Dictionary = state.active_projects[0]
+			rd_tag = "%s · %d人 · %d%%" % [rd_pref, _cached_lab_staff.size(), int(round(float(p0.get("progress", 0))))]
+		else:
+			rd_tag = "%s · %d人 · 可立项" % [rd_pref, _cached_lab_staff.size()]
+	var sales_pref: String = ("展厅 Lv.%d" % sales_fac_lv) if sales_fac_lv > 0 else "展厅"
+	var sales_tag: String = ("%s · %d人 · 缺货%d款" % [sales_pref, _cached_sales_staff.size(), zero_cnt]) if zero_cnt > 0 else ("%s · %d人 · 在售%d款" % [sales_pref, _cached_sales_staff.size(), shelf.size()])
+	var mgmt_disc_pct: int = int(round(clampf(float(TalentSim.mgmt_bonus_summary(state).get("cost_discount", 0.0)) + float(EstateSim.facility_bonuses(state).get("fixed_cost_discount", 0.0)), 0.0, 0.28) * 100.0))
+	var mgmt_pref: String = ("协作区 Lv.%d" % mgmt_fac_lv) if mgmt_fac_lv > 0 else "协作区"
+	var mgmt_tag: String = "%s · %d人 · 降本-%d%%" % [mgmt_pref, _cached_mgmt_staff.size(), mgmt_disc_pct] if mgmt_disc_pct > 0 else (("%s · %d人" % [mgmt_pref, _cached_mgmt_staff.size()]) if _cached_mgmt_staff.size() > 0 else ("%s · 招贤" % mgmt_pref))
+	_cached_zone_meta = {
+		"lab": {"t": rd_tag, "c": ThemeFactory.COL_GOLD if rd_open else Color("#94A3B8"), "stars": lab_fac_lv},
+		"sales": {"t": sales_tag, "c": ThemeFactory.COL_BRAND_CINNABAR if zero_cnt > 0 else ThemeFactory.COL_GOLD, "stars": mini(3, sales_fac_lv)},
+		"mgmt": {"t": mgmt_tag, "c": ThemeFactory.COL_GOLD, "stars": mgmt_fac_lv},
+		"boss": {"t": "总裁室 · 驾驶舱", "c": ThemeFactory.COL_GOLD, "stars": 0},
+		"city_table": {"t": "中关村沙盘 · 切地图", "c": ThemeFactory.COL_PRIMARY, "stars": 0},
+	}
 
 
 func _rebuild_staff_rail() -> void:
@@ -1018,46 +1091,14 @@ func _draw() -> void:
 	#    背景贴图矩形仍要在父层算一遍：人物的落点依赖它。
 	var bg_rect: Rect2 = _compute_bg_rect(size, tier)
 
-	# 2. 按三档底图精确校准的 5 大房间热区与建筑风羊皮纸铭牌
+	# 2. 按三档底图精确校准的 5 大房间热区（复用 refresh_drawer 缓存的经营摘要，避免 60 FPS 每帧重算）
+	if _draw_cache_dirty or _cached_zone_meta.is_empty():
+		_refresh_draw_cache()
 	var rooms_cfg: Dictionary = layout["rooms"]
-	var rd_open: bool = ProgressionSim.is_unlocked(state, "research")
-	var shelf: Array = _collect_shelf()
-	var zero_cnt: int = 0
-	for s_it in shelf:
-		if int(s_it["stock"]) <= 0:
-			zero_cnt += 1
-
-	var lab_fac_lv: int = clampi(int(state.office_facilities.get("lab", 0)), 0, 3)
-	var sales_fac_lv: int = clampi(int(state.office_facilities.get("sales", 0)), 0, 6)
-	var mgmt_fac_lv: int = clampi(int(state.office_facilities.get("mgmt", 0)), 0, 3)
-
-	var lab_staff: Array = _staff_in_room("lab")
-	var sales_staff: Array = _staff_in_room("sales")
-	var mgmt_staff: Array = _staff_in_room("mgmt")
-
-	var rd_pref: String = ("研发室 Lv.%d" % lab_fac_lv) if lab_fac_lv > 0 else "研发室"
-	var rd_tag: String = ("%s · %d人 · 待筹建" % [rd_pref, lab_staff.size()]) if lab_staff.size() > 0 else ("%s · 待筹建" % rd_pref)
-	if rd_open:
-		if not state.active_projects.is_empty():
-			var p0: Dictionary = state.active_projects[0]
-			rd_tag = "%s · %d人 · %d%%" % [rd_pref, lab_staff.size(), int(round(float(p0.get("progress", 0))))]
-		else:
-			rd_tag = "%s · %d人 · 可立项" % [rd_pref, lab_staff.size()]
-
-	var sales_pref: String = ("展厅 Lv.%d" % sales_fac_lv) if sales_fac_lv > 0 else "展厅"
-	var sales_tag: String = ("%s · %d人 · 缺货%d款" % [sales_pref, sales_staff.size(), zero_cnt]) if zero_cnt > 0 else ("%s · %d人 · 在售%d款" % [sales_pref, sales_staff.size(), shelf.size()])
-
-	var mgmt_disc_pct: int = int(round(clampf(float(TalentSim.mgmt_bonus_summary(state).get("cost_discount", 0.0)) + float(EstateSim.facility_bonuses(state).get("fixed_cost_discount", 0.0)), 0.0, 0.28) * 100.0))
-	var mgmt_pref: String = ("协作区 Lv.%d" % mgmt_fac_lv) if mgmt_fac_lv > 0 else "协作区"
-	var mgmt_tag: String = "%s · %d人 · 降本-%d%%" % [mgmt_pref, mgmt_staff.size(), mgmt_disc_pct] if mgmt_disc_pct > 0 else (("%s · %d人" % [mgmt_pref, mgmt_staff.size()]) if mgmt_staff.size() > 0 else ("%s · 招贤" % mgmt_pref))
-
-	var zone_meta: Dictionary = {
-		"lab": {"t": rd_tag, "c": ThemeFactory.COL_GOLD if rd_open else Color("#94A3B8"), "stars": lab_fac_lv},
-		"sales": {"t": sales_tag, "c": ThemeFactory.COL_BRAND_CINNABAR if zero_cnt > 0 else ThemeFactory.COL_GOLD, "stars": mini(3, sales_fac_lv)},
-		"mgmt": {"t": mgmt_tag, "c": ThemeFactory.COL_GOLD, "stars": mgmt_fac_lv},
-		"boss": {"t": "总裁室 · 驾驶舱", "c": ThemeFactory.COL_GOLD, "stars": 0},
-		"city_table": {"t": "中关村沙盘 · 切地图", "c": ThemeFactory.COL_PRIMARY, "stars": 0},
-	}
+	var lab_staff: Array = _cached_lab_staff
+	var sales_staff: Array = _cached_sales_staff
+	var mgmt_staff: Array = _cached_mgmt_staff
+	var zone_meta: Dictionary = _cached_zone_meta
 
 	# 仅记录不可见房间点击热区，绝不在 2.5D 斜角建筑上叠加突兀平面矩形框
 	for zid in rooms_cfg.keys():
@@ -1067,17 +1108,17 @@ func _draw() -> void:
 	var dt_anim: float = _pending_anim_dt
 	_pending_anim_dt = 0.0
 
-	# 3. 收集全部 5.5 头身 3/4 轴测写实人物，先按部门顺序分配不重复外观，再严格按脚部 Y 轴深度排序绘制
+	# 3. 收集全部 5.5 头身 3/4 轴测写实人物，严格按脚部 Y 轴深度排序绘制
 	var actors: Array = []
-	var used_staff_keys: Dictionary = {}
 
 	var lab_slots: Array = layout["lab_slots"]
 	for i in range(mini(lab_slots.size(), lab_staff.size())):
 		var m_l: Dictionary = lab_staff[i]
+		var mid_l: int = int(m_l.get("id", i))
 		actors.append({
 			"kind": "staff",
-			"actor_id": "staff:%d" % int(m_l.get("id", i)),
-			"char_key": pick_staff_char_key(m_l, used_staff_keys),
+			"actor_id": "staff:%d" % mid_l,
+			"char_key": String(_cached_staff_char_keys.get(mid_l, "char_rd_m")),
 			"feet": _norm_pt(bg_rect, lab_slots[i]),
 			"member": m_l,
 			"depth": 0.94,
@@ -1090,10 +1131,11 @@ func _draw() -> void:
 	var sales_slots: Array = layout["sales_slots"]
 	for i in range(mini(sales_slots.size(), sales_staff.size())):
 		var m_s: Dictionary = sales_staff[i]
+		var mid_s: int = int(m_s.get("id", i))
 		actors.append({
 			"kind": "staff",
-			"actor_id": "staff:%d" % int(m_s.get("id", i)),
-			"char_key": pick_staff_char_key(m_s, used_staff_keys),
+			"actor_id": "staff:%d" % mid_s,
+			"char_key": String(_cached_staff_char_keys.get(mid_s, "char_sales_m")),
 			"feet": _norm_pt(bg_rect, sales_slots[i]),
 			"member": m_s,
 			"depth": 0.95,
@@ -1130,10 +1172,11 @@ func _draw() -> void:
 		var m_pat: Dictionary = _sample_patrol_state(_anim_t + float(i) * 4.8, 16.5 + float(i) * 2.0, 0.48, Vector2(10.0, 2.0))
 		var mp: Vector2 = _norm_pt(bg_rect, mgmt_slots[i]) + (m_pat["offset"] as Vector2)
 		var mspd: float = float(m_pat["speed"])
+		var mid_m: int = int(mgmt_staff[i].get("id", i))
 		actors.append({
 			"kind": "staff",
-			"actor_id": "staff:%d" % int(mgmt_staff[i].get("id", i)),
-			"char_key": pick_staff_char_key(mgmt_staff[i], used_staff_keys),
+			"actor_id": "staff:%d" % mid_m,
+			"char_key": String(_cached_staff_char_keys.get(mid_m, "char_mgmt_m")),
 			"feet": mp,
 			"member": mgmt_staff[i],
 			"depth": 1.02,
@@ -1216,7 +1259,7 @@ func _draw() -> void:
 				_draw_ambient_role_tag(feet, String(act.get("short_role", "")), bool(act["vip"]), bold_font)
 
 	# 3b. 空工位虚线鎏金招贤热区（使用专用空位坐标 + 动态避让所有角色立绘与头像栏，绝不穿模叠字）
-	if not _overlay_dimmed and state.staff.size() < EstateSim.total_staff_capacity(state):
+	if not _overlay_dimmed and state.staff.size() < _cached_staff_cap:
 		var empty_spots: Dictionary = layout.get("empty_spots", {})
 		var empty_specs: Array = []
 		if lab_staff.size() < lab_slots.size():

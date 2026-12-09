@@ -782,22 +782,6 @@ static func available_candidates(state: GameState, data: DataLoader) -> Array:
 	return out
 
 
-static func upcoming_talents_info(state: GameState, data: DataLoader) -> Dictionary:
-	var cnt: int = 0
-	var next_y: int = 9999
-	var next_leg: String = ""
-	for t in data.talents:
-		var ay: int = int(t.get("appear_year", 1984))
-		if ay > state.year:
-			cnt += 1
-			if ay < next_y:
-				next_y = ay
-				next_leg = String(t.get("name", ""))
-			elif ay == next_y and bool(t.get("legendary", false)):
-				next_leg = String(t.get("name", ""))
-	return {"count": cnt, "next_year": next_y if cnt > 0 else 0, "next_name": next_leg}
-
-
 static func default_room_for_role(role: String) -> String:
 	if role == "software" or role == "hardware":
 		return "lab"

@@ -521,25 +521,6 @@ static func product_obsolete_age(max_life: int) -> int:
 	return maxi(max_life - 12, int(round(float(max_life) * 0.80)))
 
 
-static func upcoming_categories(state: GameState, data: DataLoader, limit: int = 4) -> Array:
-	var locked: Array = []
-	for c in data.categories:
-		var um: int = int(c.get("unlock_month", 0))
-		if um > state.turn_index:
-			locked.append({
-				"id": int(c.get("id", 0)),
-				"name": String(c.get("name", "")),
-				"kind": String(c.get("kind", "software")),
-				"unlock_month": um,
-				"unlock_year": 1984 + (um / 12),
-				"unlock_m": (um % 12) + 1,
-			})
-	locked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["unlock_month"]) < int(b["unlock_month"]))
-	if locked.size() > limit:
-		locked.resize(limit)
-	return locked
-
-
 static func predecessor_preview(state: GameState, category_id: int) -> Dictionary:
 	var cat_k: String = str(category_id)
 	var next_ver: int = int(state.category_max_version.get(cat_k, 0)) + 1
@@ -952,7 +933,8 @@ static func project_launch_forecast(
 	var f1_v: int = int(focus_alloc[1]) if focus_alloc.size() > 1 else 3
 	var perf_m: float = 1.0 + (clampf(float(f1_v - 4) * 0.04, 0.0, 0.14) if f1_v >= 5 else 0.0)
 	var plat_price_m_fc: float = float(plat_fc.get("price_mult", 1.0))
-	var est_price: int = maxi(280, int(round(float(base_p) * (0.85 + float(mid_score) / 115.0) * perf_m * plat_price_m_fc / 10.0)) * 10)
+	var cpi_price_m_fc: float = EstateSim.era_product_price_mult(state.year, int(cat.get("unlock_month", 0)), kind)
+	var est_price: int = maxi(280, int(round(float(base_p) * cpi_price_m_fc * (0.85 + float(mid_score) / 115.0) * perf_m * plat_price_m_fc / 10.0)) * 10)
 	var est_cost: int = maxi(70, int(round(float(est_price) * float(cat.get("unit_cost_ratio", 0.22)) * float(rt_d.get("unit_cost_mult", 1.0)))))
 	var est_margin: int = maxi(0, est_price - est_cost)
 
@@ -1395,7 +1377,7 @@ static func _finalize_product(
 		"init_stock": init_stock,
 		"init_stock_cost": init_stock * unit_cost,
 		"stock_cost": init_stock * unit_cost,
-		"dev_cost": maxi(1000, int(proj.get("budget", 0)) + int(proj.get("extra_invest", 0))),
+		"dev_cost": maxi(1000, int(proj.get("budget", 0))),
 		"total_gross_profit": 0,
 		"roi_break_even_notified": false,
 		"blockbuster_notified": false,

@@ -151,24 +151,25 @@ static func apply_era_choice(state: GameState, choice_idx: int) -> Dictionary:
 	var r_delta: int = int(ch.get("rep", 0))
 	var bridge_debt: int = int(aff.get("emergency_debt", 0))
 	if bridge_debt > 0:
-		var old_d_b: int = state.debt
-		var old_r_b: float = state.debt_monthly_rate
 		state.cash += c_delta + bridge_debt
-		state.debt = old_d_b + bridge_debt
+		state.add_debt(bridge_debt, 0.008)
 		state.record_ledger("financing_in", bridge_debt)
-		if old_d_b > 0 and old_r_b > 0.0001:
-			state.debt_monthly_rate = (float(old_d_b) * old_r_b + float(bridge_debt) * 0.008) / float(state.debt)
-		else:
-			state.debt_monthly_rate = 0.008
 	else:
 		state.cash += c_delta
-	if c_delta != 0:
-		# 出身背景带来的一次性启动金/安家费属偶发非经营流入
-		state.record_ledger("non_operating", c_delta)
+	var add_ed: int = int(ch.get("debt", 0))
+	if add_ed > 0:
+		var ed_rate: float = float(ch.get("debt_rate", 0.0045))
+		state.add_debt(add_ed, ed_rate)
+	var fin_part: int = mini(c_delta, add_ed) if (c_delta > 0 and add_ed > 0) else 0
+	var non_op_part: int = c_delta - fin_part
+	if fin_part > 0:
+		state.record_ledger("financing_in", fin_part)
+	if non_op_part != 0:
+		state.record_ledger("non_operating", non_op_part)
 	state.add_reputation(r_delta)
 	var rd_p: float = float(ch.get("rd_perm", 0.0)) + float(ch.get("rd_boost", 0.0))
 	if rd_p > 0.0:
-		state.rd_bonus = minf(0.45, state.rd_bonus + rd_p)
+		state.rd_bonus = minf(GameState.RD_BONUS_CAP, state.rd_bonus + rd_p)
 	if float(ch.get("sales_perm", 0.0)) > 0.0:
 		state.sales_bonus += float(ch["sales_perm"])
 	if absf(float(ch.get("sales_temp", 0.0))) > 0.001:
@@ -183,18 +184,6 @@ static func apply_era_choice(state: GameState, choice_idx: int) -> Dictionary:
 		var dl: int = int(ch["loyalty_all"])
 		for m in state.staff:
 			m["loyalty"] = clampi(int(m.get("loyalty", 75)) + dl, 10, 100)
-	if int(ch.get("debt", 0)) > 0:
-		var add_ed: int = int(ch["debt"])
-		var old_d_e: int = state.debt
-		var old_r_e: float = state.debt_monthly_rate
-		var ed_rate: float = float(ch.get("debt_rate", 0.0045))
-		state.debt = old_d_e + add_ed
-		if c_delta > 0:
-			state.record_ledger("financing_in", mini(c_delta, add_ed))
-		if old_d_e > 0 and old_r_e > 0.0001:
-			state.debt_monthly_rate = (float(old_d_e) * old_r_e + float(add_ed) * ed_rate) / float(state.debt)
-		else:
-			state.debt_monthly_rate = ed_rate
 	if float(ch.get("rd_progress", 0.0)) > 0.0 and not state.active_projects.is_empty():
 		var pr_e: Dictionary = OperationsSim.primary_project(state)
 		if not pr_e.is_empty():

@@ -44,6 +44,8 @@ var _labels_dirty: bool = true
 var labels_draw_count: int = 0
 var _cached_sys_phase: float = 0.0
 var _cached_sys_phase_msec: int = -10000
+var _modal_paused: bool = false
+var _modal_pause_countdown: int = 0
 
 var _hd_pill_hq: StyleBoxFlat = null
 var _hd_pill_owned: StyleBoxFlat = null
@@ -80,6 +82,7 @@ func _ready() -> void:
 	_hd_pill_ad = ThemeFactory.make_box(Color(0.28, 0.09, 0.09, 0.95), Color("#F6CE70"), 8, 2, 0, 0, 8)
 	mouse_exited.connect(func() -> void:
 		_dragging = false
+		_reset_touch_state()
 		if _hover_tip != null:
 			_hover_tip.visible = false
 		if _maquette != null:
@@ -795,12 +798,41 @@ func _set_map_filter(fkey: String) -> void:
 		_map_labels_overlay.queue_redraw()
 
 
+func _reset_touch_state() -> void:
+	_touch_points.clear()
+	_multi_touch_active = false
+	_pinch_prev_dist = 0.0
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_dragging = false
+		_reset_touch_state()
+
+
+func set_modal_paused(paused: bool) -> void:
+	if _modal_paused == paused:
+		return
+	_modal_paused = paused
+	if paused:
+		_dragging = false
+		_reset_touch_state()
+		# 留 1 帧让毛玻璃背景完成采样，之后暂停底层 3D SubViewport 重绘以省 GPU/电耗
+		_modal_pause_countdown = 1
+	else:
+		_modal_pause_countdown = 0
+		if _sub_vp != null:
+			_sub_vp.render_target_update_mode = SubViewport.UPDATE_WHEN_PARENT_VISIBLE
+
+
 func bind(p_data: DataLoader, p_state: GameState) -> void:
 	data = p_data
 	state = p_state
 	_selected_landmark_id = -1
 	_hovered_landmark_id = -1
 	_dragging = false
+	_reset_touch_state()
+	set_modal_paused(false)
 	active_filter = "all"
 	sky_mode = "auto"
 	diorama_mode = false
@@ -878,6 +910,12 @@ func spawn_turn_floaters(events: Array) -> void:
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree() or _maquette == null:
+		return
+	if _modal_paused:
+		if _modal_pause_countdown > 0:
+			_modal_pause_countdown -= 1
+		elif _sub_vp != null and _sub_vp.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+			_sub_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return
 	_anim_t += delta
 	# PC 键盘 WASD / 方向键平移与 Q/E 旋转 3D 城市镜头（弹窗打开或输入框聚焦时禁用）

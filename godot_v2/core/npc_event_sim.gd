@@ -637,7 +637,7 @@ static func interact_with_rival(state: GameState, rival_id: int, action: String)
 			if my_power >= rv_power:
 				state.add_reputation(3)
 				rv["reputation"] = maxi(10, int(rv.get("reputation", 25)) - 3)
-				return {"ok": true, "msg": "你在中关村媒体公开叫板 %s（%s），气势压倒对手！我方声望 %s，双方关系降至 %d。" % [rname, ceo, int(rv["relation"]), GameState.fmt_rep_delta(state.rep_last_delta)]}
+				return {"ok": true, "msg": "你在中关村媒体公开叫板 %s（%s），气势压倒对手！我方声望 %s，双方关系降至 %d。" % [rname, ceo, GameState.fmt_rep_delta(state.rep_last_delta), int(rv["relation"])]}
 			state.add_reputation(-2)
 			return {"ok": true, "msg": "向实力更强的 %s 叫板反遭舆论反击，声望 -2，双方关系降至 %d（请谨慎挑衅巨头）。" % [rname, int(rv["relation"])]}
 	return {"ok": false, "msg": "未知商业谈判选项。"}
@@ -1347,7 +1347,7 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			if not member.is_empty():
 				member["biz_skill"] = mini(99, int(member.get("biz_skill", 70)) + 2)
 				member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 6)
-			return {"ok": true, "msg": "海淀高校联合展台人气爆棚！未来 2 月销量 +16%%、声望 %s，%s 商务能力 +2！" % [tname, GameState.fmt_rep_delta(state.rep_last_delta)]}
+			return {"ok": true, "msg": "海淀高校联合展台人气爆棚！未来 2 月销量 +16%%、声望 %s，%s 商务能力 +2！" % [GameState.fmt_rep_delta(state.rep_last_delta), tname]}
 		"steady_sales":
 			state.add_reputation(1)
 			if not member.is_empty():
@@ -1392,21 +1392,15 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			return {"ok": true, "msg": "获批预研资助金 ¥%d，公司声望 %s！" % [p_amt, GameState.fmt_rep_delta(state.rep_last_delta)]}
 		"visitor_bank_loan":
 			var add_loan: int = int(ch.get("loan_amount", 100000))
-			var old_d: int = state.debt
-			var old_r: float = state.debt_monthly_rate
 			state.cash += add_loan
-			state.debt = old_d + add_loan
+			state.add_debt(add_loan, 0.0045)
 			state.record_ledger("financing_in", add_loan)
-			if old_d > 0 and old_r > 0.0001:
-				state.debt_monthly_rate = (float(old_d) * old_r + float(add_loan) * 0.0045) / float(state.debt)
-			else:
-				state.debt_monthly_rate = 0.0045
 			return {"ok": true, "msg": "低息科技成长贷 ¥%d 已放款（月息 %.2f%%），可加速扩张！" % [add_loan, state.debt_monthly_rate * 100.0]}
 		"visitor_decline_bank":
 			state.add_reputation(2)
 			return {"ok": true, "msg": "礼貌谢绝信贷，稳健财务获中关村银行赞誉（声望 %s）。" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"visitor_univ_lab":
-			state.rd_bonus = minf(0.45, state.rd_bonus + 0.02)
+			state.rd_bonus = minf(GameState.RD_BONUS_CAP, state.rd_bonus + 0.02)
 			state.add_reputation(4)
 			for ml in state.staff:
 				if String(ml.get("room", "")) == "lab":
@@ -1454,16 +1448,9 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			return {"ok": true, "msg": "受邀发表信创云架构主题演讲赢得满堂喝彩！声望 %s，研发团队忠诚 +5！" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"visitor_vc_deal":
 			var vc_amt: int = int(ch.get("vc_amount", 120000))
-			var old_d_vc: int = state.debt
-			var old_r_vc: float = state.debt_monthly_rate
 			state.cash += vc_amt
-			state.debt = old_d_vc + vc_amt
-			state.debt_cycle_peak = maxi(state.debt_cycle_peak, state.debt)
+			state.add_debt(vc_amt, 0.0035)
 			state.record_ledger("financing_in", vc_amt)
-			if old_d_vc > 0 and old_r_vc > 0.0001:
-				state.debt_monthly_rate = (float(old_d_vc) * old_r_vc + float(vc_amt) * 0.0035) / float(state.debt)
-			else:
-				state.debt_monthly_rate = 0.0035
 			state.add_reputation(4)
 			return {"ok": true, "msg": "获科创基金战略可转债注资 ¥%d（综合月息 %.2f%%），行业声望 %s！" % [vc_amt, state.debt_monthly_rate * 100.0, GameState.fmt_rep_delta(state.rep_last_delta)]}
 		"visitor_vc_decline":
@@ -1481,7 +1468,7 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			state.add_reputation(2)
 			return {"ok": true, "msg": "已完成线上平台免费入驻，品牌声望 %s，下月销量 +6%%！" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"visitor_cloud_cert":
-			state.rd_bonus = minf(0.45, state.rd_bonus + 0.02)
+			state.rd_bonus = minf(GameState.RD_BONUS_CAP, state.rd_bonus + 0.02)
 			state.add_reputation(5)
 			var p_cc: Dictionary = OperationsSim.primary_project(state)
 			if not p_cc.is_empty():
@@ -1498,7 +1485,7 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			return {"ok": true, "msg": "成功接入北京开放万卡智算集群！主力研发跃升 +26%%、研发全员技术 +2、声望 %s！" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"visitor_ai_open":
 			state.add_reputation(4)
-			state.rd_bonus = minf(0.45, state.rd_bonus + 0.01)
+			state.rd_bonus = minf(GameState.RD_BONUS_CAP, state.rd_bonus + 0.01)
 			return {"ok": true, "msg": "开源工具链赢得海淀开发者社区赞誉！声望 %s、永久研发效率 +1%%！" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"patch_own_prod":
 			var patch_pid: int = int(ch.get("product_id", -1))
@@ -1603,6 +1590,10 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 					break
 			if sold_op.is_empty():
 				return {"ok": true, "msg": "该产品已不在售，版权交割已自动结案。"}
+			var rem_sold_stk: int = maxi(0, int(sold_op.get("stock", 0)))
+			if rem_sold_stk > 0:
+				var sold_cogs: int = GameState.consume_stock_cost(sold_op, false, rem_sold_stk)
+				state.record_ledger("sales_cogs", sold_cogs)
 			OperationsSim._purge_orders_for_own_product(state, s_pid)
 			var kept_roy: Array = []
 			for roy_s in state.active_patent_royalties:

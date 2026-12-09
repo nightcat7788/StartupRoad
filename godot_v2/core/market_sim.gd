@@ -141,12 +141,12 @@ static func price_demand_factor(price_ratio: float, p_tol: float) -> float:
 
 # 给定竞争力档位，求该档位下毛利最高的定价倍率（供 UI 建议价与 tooltip 使用，
 # 与结算共用 price_demand_factor，避免「文案说的」与「数值算的」再次脱节）。
-static func best_price_ratio(p_tol: float, cost_ratio: float = 0.5) -> float:
+static func best_price_ratio(p_tol: float, cost_ratio: float = 0.5, fee_rate: float = 0.0) -> float:
 	var best_r: float = 1.00
 	var best_g: float = -1e9
 	var r: float = 0.70
 	while r <= 1.90:
-		var g: float = r * price_demand_factor(r, p_tol) - cost_ratio
+		var g: float = (r * (1.0 - fee_rate) - cost_ratio) * price_demand_factor(r, p_tol)
 		if g > best_g:
 			best_g = g
 			best_r = r
@@ -170,7 +170,7 @@ static func pricing_advice(prod: Dictionary, is_agency: bool, p_tol: float = 1.1
 	# 标签不再按固定 ratio 阈值硬编码，改为按「该档位下真实毛利」判定：
 	# 旧实现把 0.86 标成「薄利抢市」，但低价只换到量、换不到利润（毛利最低），方向误导。
 	var cost_ratio: float = float(cost_p) / float(maxi(1, ref_p))
-	var best_r: float = best_price_ratio(p_tol, cost_ratio) if not is_agency else 1.14
+	var best_r: float = best_price_ratio(p_tol, cost_ratio, fee_r) if not is_agency else 1.14
 	var tag: String = "稳健均衡"
 	var code: String = "fair"
 	if not is_agency:
@@ -1266,11 +1266,7 @@ static func bulk_restock_plan(state: GameState) -> Dictionary:
 			continue
 		var def_a: int = target_a - stock_a
 		var need_a: int = ag_small if def_a <= int(round(float(ag_small) * 1.2)) else ag_large
-		var uc_a: int = int(ag.get("cost_price", 500))
-		var disc_a: float = 0.88 if need_a >= ag_large else (0.94 if need_a >= ag_small else 1.0)
-		var perk_r_disc: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("agency_restock_disc", 0.0))
-		var tier_r_disc: float = float(agency_tier_info(ag).get("restock_disc", 0.0)) + (0.05 if bool(ag.get("exclusive", false)) else 0.0)
-		var c_a: int = int(round(float(uc_a * need_a) * disc_a * (1.0 - perk_r_disc) * (1.0 - tier_r_disc)))
+		var c_a: int = agency_restock_cost(state, ag, need_a)
 		items.append({"kind": "ag", "id": int(ag["pid"]), "name": String(ag["name"]), "qty": need_a, "cost": c_a, "is_hw": false})
 		total_cost += c_a
 	return {"items": items, "count": items.size(), "total_cost": total_cost}
@@ -1709,6 +1705,7 @@ static func sign_rival_product_agency(state: GameState, data: DataLoader, rival_
 	if state.cash < total_cost:
 		return {"ok": false, "msg": "签约代理【%s】需授权费 ¥%d + 首进 %d 台共 ¥%d，现金不足。" % [String(rp["name"]), sign_fee, qty, total_cost]}
 	state.cash -= total_cost
+	state.record_ledger("operating_expense", sign_fee)
 	state.record_ledger("inventory_purchase", cost_p * qty)
 	var rv: Dictionary = _find_rival_by_id(state, int(terms["rival_id"]))
 	if not rv.is_empty():
@@ -1866,6 +1863,7 @@ static func sign_agency(state: GameState, data: DataLoader, pid: int, initial_qt
 	if state.cash < total_cost:
 		return {"ok": false, "msg": "签约费 ¥%d + 首批 %d 台进货共需 ¥%d，现金不足。" % [sign_fee, qty, total_cost]}
 	state.cash -= total_cost
+	state.record_ledger("operating_expense", sign_fee)
 	state.record_ledger("inventory_purchase", cost_price * qty)
 	var ag_rec: Dictionary = {
 		"pid": pid,
@@ -1891,6 +1889,15 @@ static func sign_agency(state: GameState, data: DataLoader, pid: int, initial_qt
 	return {"ok": true, "msg": "签约代理【%s】并进货 %d 台（总计支出 ¥%d）。" % [String(ag_rec["name"]), qty, total_cost], "agency": ag_rec}
 
 
+static func agency_restock_cost(state: GameState, ag: Dictionary, qty: int) -> int:
+	var unit_c: int = int(ag.get("cost_price", 500))
+	var bp_r: Dictionary = restock_batch_profile(state)
+	var disc: float = 0.88 if qty >= int(bp_r["ag_large"]) else (0.94 if qty >= int(bp_r["ag_small"]) else 1.0)
+	var perk_r_disc: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("agency_restock_disc", 0.0))
+	var tier_r_disc: float = float(agency_tier_info(ag).get("restock_disc", 0.0)) + (0.05 if bool(ag.get("exclusive", false)) else 0.0)
+	return int(round(float(unit_c * qty) * disc * (1.0 - perk_r_disc) * (1.0 - tier_r_disc)))
+
+
 static func restock_agency(state: GameState, pid: int, qty: int) -> Dictionary:
 	if qty <= 0:
 		return {"ok": false, "msg": "进货数量必须大于 0。"}
@@ -1898,14 +1905,9 @@ static func restock_agency(state: GameState, pid: int, qty: int) -> Dictionary:
 		if int(ag.get("pid", -1)) == pid:
 			if bool(ag.get("retired", false)):
 				return {"ok": false, "msg": "【%s】已停产进入清仓期，厂商不再供货，请改签新一代产品。" % String(ag.get("name", ""))}
-			var unit_c: int = int(ag.get("cost_price", 500))
-			# 批量进货折扣（按当年代标准批次：小批 94 折 / 大批 88 折）叠加主角特权与厂商授权返点（核心代理-6% / 区域总代-12%）
-			var bp_r: Dictionary = restock_batch_profile(state)
-			var disc: float = 0.88 if qty >= int(bp_r["ag_large"]) else (0.94 if qty >= int(bp_r["ag_small"]) else 1.0)
-			var perk_r_disc: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("agency_restock_disc", 0.0))
 			var tier_info: Dictionary = agency_tier_info(ag)
 			var tier_r_disc: float = float(tier_info.get("restock_disc", 0.0)) + (0.05 if bool(ag.get("exclusive", false)) else 0.0)
-			var total_c: int = int(round(float(unit_c * qty) * disc * (1.0 - perk_r_disc) * (1.0 - tier_r_disc)))
+			var total_c: int = agency_restock_cost(state, ag, qty)
 			if state.cash < total_c:
 				return {"ok": false, "msg": "进货 %d 台需 ¥%d，当前现金不足。" % [qty, total_c]}
 			state.cash -= total_c
@@ -1921,9 +1923,14 @@ static func set_agency_price(state: GameState, pid: int, new_price: int) -> Dict
 		if int(ag.get("pid", -1)) == pid:
 			var lo: int = int(ag.get("cost_price", 500)) + 20
 			var hi: int = int(ag.get("max_price", lo * 2))
+			var old_p: int = int(ag.get("sell_price", lo))
 			var clamped: int = clampi(new_price, lo, hi)
 			ag["sell_price"] = clamped
-			return {"ok": true, "msg": "【%s】零售价已调整为 ¥%d。" % [String(ag["name"]), clamped]}
+			var note: String = ""
+			if clamped > old_p and int(ag.get("flash_sale_months", 0)) > 0:
+				ag["flash_sale_months"] = 0
+				note = "（已提价，原限时促销自动结束）"
+			return {"ok": true, "msg": "【%s】零售价已调整为 ¥%d%s。" % [String(ag["name"]), clamped, note]}
 	return {"ok": false, "msg": "未找到该代理产品。"}
 
 
@@ -2138,12 +2145,7 @@ static func order_fulfill_preview(state: GameState, od: Dictionary) -> Dictionar
 	var restock_cost: int = 0
 	if deficit > 0 and not target.is_empty():
 		if pkey.begins_with("ag:"):
-			var uc: int = int(target.get("cost_price", 500))
-			var bp_o: Dictionary = restock_batch_profile(state)
-			var disc: float = 0.88 if deficit >= int(bp_o["ag_large"]) else (0.94 if deficit >= int(bp_o["ag_small"]) else 1.0)
-			var perk_r_disc_o: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("agency_restock_disc", 0.0))
-			var tier_r_disc_o: float = float(agency_tier_info(target).get("restock_disc", 0.0)) + (0.05 if bool(target.get("exclusive", false)) else 0.0)
-			restock_cost = int(round(float(uc * deficit) * disc * (1.0 - perk_r_disc_o) * (1.0 - tier_r_disc_o)))
+			restock_cost = agency_restock_cost(state, target, deficit)
 		else:
 			var uc_o: int = int(OperationsSim.restock_unit_cost(state, target)["unit_cost"])
 			restock_cost = uc_o * deficit
@@ -2203,7 +2205,6 @@ static func restock_and_fulfill_order(state: GameState, order_id: int) -> Dictio
 				if not efid.is_empty():
 					state.outsource_used_by_foundry[efid] = int(state.outsource_used_by_foundry.get(efid, 0)) + deficit
 		GameState.add_stock_with_cost(target, pkey.begins_with("ag:"), deficit, rcost)
-		state.record_ledger("inventory_purchase", rcost)
 		var f_res: Dictionary = fulfill_order(state, order_id)
 		if bool(f_res.get("ok", false)):
 			var rev: int = int(f_res.get("revenue", 0))
@@ -2428,6 +2429,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 	var month_rev: int = 0
 	var month_cogs: int = 0
 	var month_units: int = 0
+	var own_salvage_total: int = 0
 
 	# 1. 代理产品结算与清仓退场
 	var kept_agencies: Array = []
@@ -2533,8 +2535,8 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			op["last_month_sold"] = 0
 		if (age_m >= max_life and int(op.get("stock", 0)) <= 0) or age_m >= max_life + 12:
 			var salv_own: int = OperationsSim.salvage_own_product_stock(state, op)
-			if salv_own > 0:
-				month_rev += salv_own
+			# salvage_own_product_stock 已入账 cash/total_revenue/sales_revenue，此处仅累计供月度摘要展示，绝不重复加进 month_rev
+			own_salvage_total += salv_own
 			OperationsSim._purge_orders_for_own_product(state, int(op.get("id", -1)))
 			var salv_txt: String = "（剩余库存按 5 折折价回收 ¥%d）" % salv_own if salv_own > 0 else ""
 			events.append({
@@ -2571,6 +2573,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			"overflow_pct": state.last_store_overflow_pct,
 			"text": "本月门店共售出 %d 台/套，入账 ¥%d！%s" % [month_units, month_rev, ov_tip],
 		})
+	month_rev += own_salvage_total
 
 	var final_agencies: Array = []
 	var renew_managed: Dictionary = (auto_ops_coverage(state)["keys"] as Dictionary) if state.auto_renew_active() else {}

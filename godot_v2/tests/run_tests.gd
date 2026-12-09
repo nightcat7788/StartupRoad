@@ -504,6 +504,114 @@ func _init() -> void:
 	# (d) NpcEventSim.rival_ceo_name maps renamed 博雅照排公司 to 王教授（首席顾问）
 	_assert(NpcEventSim.rival_ceo_name({"id": 2, "name": "博雅照排公司"}) == "王教授（首席顾问）", "Stage 1: rival_ceo_name returns 王教授（首席顾问） for 博雅照排公司")
 
+	# 1c. Audit regression tests (salvage 1x, winter arbitrage, ledger parity, flash-sale reset, pricing, rd_bonus cap, ProfileStore safety)
+	# (1) Own-product auto-retirement salvage credits cash & ledger exactly once (not 2x)
+	var st_sal: GameState = TurnEngine.create_new_game(data, "tsinghua", "残值校验", 7001)
+	st_sal.auto_restock_enabled = false
+	st_sal.own_products.append({
+		"id": 901, "name": "旧版系统 1.0", "category_id": 0, "kind": "software",
+		"sell_price": 500, "fair_price": 500, "unit_cost": 100, "stock": 20, "stock_cost": 2000,
+		"weighted_score": 60, "age_months": 200, "awareness": 10.0, "ad_tier": 0, "channel": 0,
+		"bug_risk": 0, "version": 1, "peak_monthly_sales": 0,
+	})
+	st_sal.reset_month_ledger()
+	var sal_cash0: int = st_sal.cash
+	var sal_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	sal_rng.seed = 7001
+	var sal_ev: Array = []
+	var sal_res: Dictionary = MarketSim.settle_monthly_market(st_sal, data, sal_rng, sal_ev)
+	var sal_rev: int = int(sal_res.get("revenue", 0))
+	var sal_cash_gain: int = st_sal.cash - sal_cash0
+	_assert(st_sal.own_products.is_empty(), "Audit #1: expired own product auto-retires")
+	_assert(sal_cash_gain == sal_rev, "Audit #1: own-product retirement salvage credits cash once (gain=%d rev=%d)" % [sal_cash_gain, sal_rev])
+	_assert(int(st_sal.month_ledger.get("sales_revenue", 0)) == sal_rev, "Audit #1: sales_revenue ledger matches settled revenue")
+
+	# (2) Winter buy/sell arbitrage impossible + purchase rep deduplicated
+	var st_win: GameState = TurnEngine.create_new_game(data, "speculator", "寒冬校验", 7002)
+	st_win.year = 2008
+	st_win.month = 6
+	st_win.cash = 100000000
+	var lm_win: Dictionary = data.landmarks_by_id[2] as Dictionary
+	var win_cash0: int = st_win.cash
+	var win_rep0: int = st_win.reputation
+	var r_buy1: Dictionary = EstateSim.buy_landmark(st_win, data, 2, "hq")
+	var buy_spent: int = win_cash0 - st_win.cash
+	var rep_after_b1: int = st_win.reputation
+	var est_sale_w: int = EstateSim.estimate_sale_price(lm_win, "owned", 2008, 6)
+	_assert(bool(r_buy1["ok"]) and est_sale_w < buy_spent, "Audit #2: winter sale price (%d) < winter buy price (%d)" % [est_sale_w, buy_spent])
+	var r_sell1: Dictionary = EstateSim.sell_owned_site(st_win, data, 2)
+	_assert(bool(r_sell1["ok"]) and st_win.cash < win_cash0, "Audit #2: winter buy->sell round-trip produces net loss (no arbitrage)")
+	var r_buy2: Dictionary = EstateSim.buy_landmark(st_win, data, 2, "hq")
+	_assert(bool(r_buy2["ok"]) and rep_after_b1 > win_rep0 and st_win.reputation == rep_after_b1, "Audit #2: repeat buy of same landmark awards +0 extra rep")
+
+	# (3) Ledger parity: sign_agency, restock_and_fulfill_order, era-event debt split, rival_bid_sell COGS
+	var st_led: GameState = TurnEngine.create_new_game(data, "speculator", "账本校验", 7003)
+	st_led.cash = 500000
+	st_led.reset_month_ledger()
+	var c0_ag: int = st_led.cash
+	var cat_avail: Array = MarketSim.available_catalog(st_led, data)
+	var ag_pid: int = int(cat_avail[0]["pid"])
+	var r_ag: Dictionary = MarketSim.sign_agency(st_led, data, ag_pid, 20)
+	var spent_ag: int = c0_ag - st_led.cash
+	var rec_ag: int = int(st_led.month_ledger.get("operating_expense", 0)) + int(st_led.month_ledger.get("inventory_purchase", 0))
+	_assert(bool(r_ag["ok"]) and spent_ag == rec_ag, "Audit #6: sign_agency cash spent (%d) == opex+inv_purchase (%d)" % [spent_ag, rec_ag])
+
+	st_led.reset_month_ledger()
+	var ag_obj: Dictionary = st_led.agencies[0]
+	ag_obj["stock"] = 0
+	st_led.pending_orders = [{"id": 501, "product_key": "ag:%d" % ag_pid, "product_name": String(ag_obj["name"]), "qty": 10, "unit_price": int(ag_obj["sell_price"]), "client_name": "测试单位", "expires_in": 2}]
+	var c0_ord: int = st_led.cash
+	var r_ord: Dictionary = MarketSim.restock_and_fulfill_order(st_led, 501)
+	var ord_inv: int = int(st_led.month_ledger.get("inventory_purchase", 0))
+	var ord_rev: int = int(st_led.month_ledger.get("sales_revenue", 0))
+	_assert(bool(r_ord["ok"]) and (st_led.cash - c0_ord) == (ord_rev - ord_inv), "Audit #6: restock_and_fulfill_order records inventory_purchase once")
+
+	st_led.reset_month_ledger()
+	st_led.pending_era_event = {"id": "test_loan_ev", "title": "测试信贷", "choices": [{"label": "借贷", "cash": 50000, "debt": 30000}]}
+	var d0_era: int = st_led.debt
+	var r_era: Dictionary = ProgressionSim.apply_era_choice(st_led, 0)
+	_assert(bool(r_era["ok"]) and st_led.debt == d0_era + 30000 and st_led.debt_cycle_peak >= st_led.debt, "Audit #6/#17: era choice add_debt updates debt_cycle_peak")
+	_assert(int(st_led.month_ledger.get("financing_in", 0)) == 30000 and int(st_led.month_ledger.get("non_operating", 0)) == 20000, "Audit #6: era choice splits financing_in and non_operating cleanly")
+
+	# (4) Raising agency price clears flash_sale_months
+	ag_obj["flash_sale_months"] = 2
+	var cur_ag_p: int = int(ag_obj["sell_price"])
+	var r_pr_up: Dictionary = MarketSim.set_agency_price(st_led, ag_pid, cur_ag_p + 100)
+	_assert(bool(r_pr_up["ok"]) and int(ag_obj.get("flash_sale_months", -1)) == 0, "Audit #9a: raising agency price clears active flash_sale_months")
+
+	# (5) best_price_ratio increases monotonically with cost_ratio and fee_rate
+	var br_low_c: float = MarketSim.best_price_ratio(1.0, 0.20, 0.0)
+	var br_hi_c: float = MarketSim.best_price_ratio(1.0, 0.70, 0.0)
+	var br_no_fee: float = MarketSim.best_price_ratio(1.0, 0.40, 0.0)
+	var br_hi_fee: float = MarketSim.best_price_ratio(1.0, 0.40, 0.15)
+	_assert(br_hi_c > br_low_c, "Audit #13: best_price_ratio rises with cost_ratio (%.3f > %.3f)" % [br_hi_c, br_low_c])
+	_assert(br_hi_fee > br_no_fee, "Audit #13: best_price_ratio rises with channel fee_rate (%.3f > %.3f)" % [br_hi_fee, br_no_fee])
+
+	# (6) state.rd_bonus respects GameState.RD_BONUS_CAP
+	var st_cap: GameState = TurnEngine.create_new_game(data, "tsinghua", "研发上限校验", 7004)
+	st_cap.year = 1998
+	st_cap.cash = 5000000
+	st_cap.reputation = 80
+	st_cap.rd_bonus = GameState.RD_BONUS_CAP - 0.01
+	var r_sum: Dictionary = RivalrySim.host_industry_summit(st_cap)
+	_assert(bool(r_sum["ok"]) and st_cap.rd_bonus <= GameState.RD_BONUS_CAP + 0.0001, "Audit #14: host_industry_summit caps rd_bonus at RD_BONUS_CAP (%.3f)" % st_cap.rd_bonus)
+
+	# (7) ProfileStore sanitizes corrupted hall_of_fame and unlocks run achievements
+	var tmp_prof: String = "user://_audit_test_profile.cfg"
+	var bad_cfg: ConfigFile = ConfigFile.new()
+	bad_cfg.set_value("profile", "hall_of_fame", ["corrupted_string", 12345, {"company_name": "正常科技", "score": 88}])
+	bad_cfg.save(tmp_prof)
+	var loaded_p: Dictionary = ProfileStore.load_profile(tmp_prof)
+	var clean_hof: Array = loaded_p.get("hall_of_fame", []) as Array
+	_assert(clean_hof.size() == 1 and String((clean_hof[0] as Dictionary).get("company_name", "")) == "正常科技", "Audit #15b: ProfileStore drops non-Dictionary hall_of_fame entries")
+	var st_ach: GameState = TurnEngine.create_new_game(data, "speculator", "成就校验", 7005)
+	st_ach.cash = 2000000
+	st_ach.ipo_completed = true
+	st_ach.total_own_products_launched = 1
+	var new_achs: Array[String] = ProfileStore.evaluate_run_achievements(st_ach, data, {}, tmp_prof)
+	_assert(new_achs.has("ach_first_million") and new_achs.has("ach_first_own_prod") and new_achs.has("ach_ipo_bell"), "Audit #16: ProfileStore evaluates core run achievements (%s)" % str(new_achs))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_prof))
+
 	# 2. Multi-route 43-year (516 months, 1984 -> 2026) balance simulations!
 	var routes: Array = [
 		{"id": "speculator", "name": "实业+自研+IPO标准线", "seed": 1984},

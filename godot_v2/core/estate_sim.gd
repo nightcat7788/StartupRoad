@@ -970,12 +970,16 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 				existing["rd_speed_bonus"] = float(existing.get("rd_speed_bonus", 0.16)) + 0.12
 			elif ex_r == "factory":
 				existing["factory_capacity"] = int(round(float(int(existing.get("factory_capacity", 420))) * 1.25))
-		state.add_reputation(8)
-		rep_sum += state.rep_last_delta
+		var buy_rep_k1: String = "buy:%d" % landmark_id
+		if not state.leased_rep_awarded.has(buy_rep_k1):
+			state.leased_rep_awarded[buy_rep_k1] = true
+			state.add_reputation(8)
+			rep_sum += state.rep_last_delta
 		refresh_office_tier(state)
 		state.add_chronicle("置业地标", "全款买断【%s】整栋产权（成交价 %s），从此免缴月租！" % [String(existing["name"]), ThemeFactory.fmt_compact_money(buy_price)])
 		var dep_note: String = "（同步退还租赁押金 ¥%d）" % refund_dep if refund_dep > 0 else ""
-		return {"ok": true, "msg": "成功买断 %s 产权%s%s，今后免缴月租并升级至 Lv.%d，声望 %s%s！" % [String(existing["name"]), dep_note, cyc_save_note, int(existing["level"]), GameState.fmt_rep_delta(rep_sum), evicted_msg], "site": existing}
+		var rep_txt1: String = ("，声望 %s" % GameState.fmt_rep_delta(rep_sum)) if not is_zero_approx(rep_sum) else ""
+		return {"ok": true, "msg": "成功买断 %s 产权%s%s，今后免缴月租并升级至 Lv.%d%s%s！" % [String(existing["name"]), dep_note, cyc_save_note, int(existing["level"]), rep_txt1, evicted_msg], "site": existing}
 	var base_fc: int = int(lm.get("factory_capacity", 0))
 	var site: Dictionary = {
 		"landmark_id": landmark_id,
@@ -997,11 +1001,15 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 		ProgressionSim.unlock_feature(state, "factory")
 	elif eff_role == "lab":
 		ProgressionSim.unlock_feature(state, "research")
-	state.add_reputation(8)
-	rep_sum += state.rep_last_delta
+	var buy_rep_k2: String = "buy:%d" % landmark_id
+	if not state.leased_rep_awarded.has(buy_rep_k2):
+		state.leased_rep_awarded[buy_rep_k2] = true
+		state.add_reputation(8)
+		rep_sum += state.rep_last_delta
 	refresh_office_tier(state)
 	state.add_chronicle("置业地标", "全款购入【%s】整栋产权（成交价 %s）作为企业自有资产！" % [String(site["name"]), ThemeFactory.fmt_compact_money(buy_price)])
-	return {"ok": true, "msg": "成功购置 %s%s，声望 %s%s！" % [String(site["name"]), cyc_save_note, GameState.fmt_rep_delta(rep_sum), evicted_msg], "site": site}
+	var rep_txt2: String = ("，声望 %s" % GameState.fmt_rep_delta(rep_sum)) if not is_zero_approx(rep_sum) else ""
+	return {"ok": true, "msg": "成功购置 %s%s%s%s！" % [String(site["name"]), cyc_save_note, rep_txt2, evicted_msg], "site": site}
 
 
 static func buy_vacant_land(state: GameState, data: DataLoader, landmark_id: int) -> Dictionary:
@@ -1038,9 +1046,14 @@ static func buy_vacant_land(state: GameState, data: DataLoader, landmark_id: int
 		"is_vacant_plot": true,
 	}
 	state.owned_sites.append(site)
-	state.add_reputation(4)
+	var land_rep_k: String = "buy:%d" % landmark_id
+	var land_rep_txt: String = ""
+	if not state.leased_rep_awarded.has(land_rep_k):
+		state.leased_rep_awarded[land_rep_k] = true
+		state.add_reputation(4)
+		land_rep_txt = "，声望 %s" % GameState.fmt_rep_delta(state.rep_last_delta)
 	refresh_office_tier(state)
-	return {"ok": true, "msg": "成功拍下【%s】土地产权（%s%s，免月租且逐年升值），声望 %s！随时可开工建楼。" % [site["name"], ThemeFactory.fmt_compact_money(land_price), land_cyc_note, GameState.fmt_rep_delta(state.rep_last_delta)], "site": site}
+	return {"ok": true, "msg": "成功拍下【%s】土地产权（%s%s，免月租且逐年升值）%s！随时可开工建楼。" % [site["name"], ThemeFactory.fmt_compact_money(land_price), land_cyc_note, land_rep_txt], "site": site}
 
 
 static func develop_vacant_land(state: GameState, data: DataLoader, landmark_id: int, role: String = "hq", rush: bool = false) -> Dictionary:
@@ -1298,7 +1311,7 @@ static func total_store_capacity(state: GameState) -> int:
 
 
 static func total_rd_bonus(state: GameState) -> float:
-	var bonus: float = minf(0.45, state.rd_bonus) + float(facility_bonuses(state).get("rd_speed_bonus", 0.0))
+	var bonus: float = minf(GameState.RD_BONUS_CAP, state.rd_bonus) + float(facility_bonuses(state).get("rd_speed_bonus", 0.0))
 	for s in state.owned_sites:
 		bonus += float(s.get("rd_speed_bonus", 0.0))
 	return minf(0.85, bonus)
@@ -1308,8 +1321,9 @@ static func estimate_repurpose_cost(state: GameState) -> int:
 	return _round_estate_money(30000.0 * era_construction_mult(state.year))
 
 
-static func estimate_sale_price(lm: Dictionary, mode: String, year: int) -> int:
-	var mkt_val: int = current_buy_price(lm, year) if not lm.is_empty() else _round_estate_money(1200000.0 * era_property_multiplier(year))
+static func estimate_sale_price(lm: Dictionary, mode: String, year: int, month: int = 6) -> int:
+	# 以当期含宏观周期折价的实付买价为基准再乘 0.85，杜绝寒冬期同回合买低卖高套利
+	var mkt_val: int = effective_buy_price(lm, year, month) if not lm.is_empty() else _round_estate_money(1200000.0 * era_property_multiplier(year) * float(macro_cycle_info(year, month).get("property_mult", 1.0)))
 	if mode == "owned" and is_vacant_plot(lm):
 		mkt_val += int(round(float(current_build_cost(lm, year)) * 0.80))
 	elif mode == "constructing":
@@ -1367,7 +1381,7 @@ static func sell_owned_site(state: GameState, data: DataLoader, landmark_id: int
 		if state.staff.size() > cap_after:
 			return {"ok": false, "msg": "出售后剩余工位（%d）不足以容纳现有 %d 名员工。" % [cap_after, state.staff.size()]}
 		var lm: Dictionary = data.landmarks_by_id.get(landmark_id, {})
-		var sale_price: int = estimate_sale_price(lm, String(s.get("mode", "")), state.year)
+		var sale_price: int = estimate_sale_price(lm, String(s.get("mode", "")), state.year, state.month)
 		var nm: String = String(s.get("name", "物业"))
 		state.owned_sites.remove_at(i)
 		state.cash += sale_price

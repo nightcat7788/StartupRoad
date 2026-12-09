@@ -2,6 +2,7 @@ class_name GameState
 extends RefCounted
 
 const SAVE_VERSION: int = 2
+const RD_BONUS_CAP: float = 0.45
 const AUTOSAVE_PATH: String = "user://zgc_v2_autosave.json"
 const AUTOSAVE_BACKUP_PATH: String = "user://zgc_v2_autosave_prev.json"
 
@@ -169,6 +170,19 @@ func record_ledger(bucket: String, amount: int) -> void:
 	if month_ledger.is_empty():
 		month_ledger = new_month_ledger()
 	month_ledger[bucket] = int(month_ledger.get(bucket, 0)) + amount
+
+
+func add_debt(amount: int, monthly_rate: float) -> void:
+	if amount <= 0:
+		return
+	var old_d: int = debt
+	var old_r: float = debt_monthly_rate
+	debt = old_d + amount
+	debt_cycle_peak = maxi(debt_cycle_peak, debt)
+	if old_d > 0 and old_r > 0.0001:
+		debt_monthly_rate = (float(old_d) * old_r + float(amount) * monthly_rate) / float(debt)
+	else:
+		debt_monthly_rate = monthly_rate
 
 
 static func item_stock_cost(item: Dictionary, is_agency: bool) -> int:

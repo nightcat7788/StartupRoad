@@ -350,11 +350,6 @@ static func get_icon(icon_name: String) -> Texture2D:
 		var tex_p: Texture2D = load(png_path)
 		_icon_cache[icon_name] = tex_p
 		return tex_p
-	var path: String = "res://assets/ui/%s.svg" % icon_name
-	if ResourceLoader.exists(path):
-		var tex: Texture2D = load(path)
-		_icon_cache[icon_name] = tex
-		return tex
 	return null
 
 
@@ -565,20 +560,6 @@ static func style_ghost_button(btn: Button, accent: Color = COL_PRIMARY, radius:
 	btn.add_theme_color_override("font_color", COL_RED if is_danger else COL_TEXT)
 	btn.add_theme_color_override("font_hover_color", hov_c)
 	btn.add_theme_color_override("font_pressed_color", hov_c)
-	btn.add_theme_color_override("font_disabled_color", Color("#7C766A"))
-	btn.add_theme_color_override("icon_normal_color", Color.WHITE)
-	btn.add_theme_color_override("icon_hover_color", Color(1.08, 1.08, 1.08, 1.0))
-
-
-static func style_outlined_button(btn: Button, accent: Color = COL_PRIMARY, radius: int = 7) -> void:
-	var rr: int = clampi(radius, 6, 8)
-	btn.add_theme_stylebox_override("normal", make_box(COL_SURFACE, Color("#B7AFA0"), rr, 1, 11, 6, 0))
-	btn.add_theme_stylebox_override("hover", make_box(COL_SURFACE_HOVER, COL_PRIMARY, rr, 1, 11, 6, 0))
-	btn.add_theme_stylebox_override("pressed", make_box(COL_PRIMARY_SOFT, COL_PRIMARY_HOVER, rr, 1, 11, 6, 0))
-	btn.add_theme_stylebox_override("disabled", make_box(COL_SURFACE_SOFT, COL_BORDER_LIGHT, rr, 1, 11, 6, 0))
-	btn.add_theme_color_override("font_color", COL_PRIMARY)
-	btn.add_theme_color_override("font_hover_color", COL_PRIMARY_HOVER)
-	btn.add_theme_color_override("font_pressed_color", COL_PRIMARY_HOVER)
 	btn.add_theme_color_override("font_disabled_color", Color("#7C766A"))
 	btn.add_theme_color_override("icon_normal_color", Color.WHITE)
 	btn.add_theme_color_override("icon_hover_color", Color(1.08, 1.08, 1.08, 1.0))

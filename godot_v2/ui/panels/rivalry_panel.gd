@@ -291,22 +291,6 @@ static func _render_ma_tab(
 	on_action: Callable,
 	active_rvs: Array
 ) -> void:
-	if not RivalrySim.can_acquire_rivals(state):
-		var lock_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GOLD, ThemeFactory.COL_AMBER_SOFT)
-		box.add_child(lock_card)
-		var lv: VBoxContainer = VBoxContainer.new()
-		lv.add_theme_constant_override("separation", 6)
-		lock_card.add_child(lv)
-		lv.add_child(UiWidgets.make_label("【战略并购 M&A 尚未开放】", 15, ThemeFactory.COL_TEXT, true))
-		var ipo_txt: String = "已完成 IPO" if state.ipo_completed else "尚未 IPO"
-		var desc_l: Label = UiWidgets.make_label(
-			"开放条件（满足任一即可）：1992 年后 / 完成 IPO / 声望 ≥ 45。\n当前状态：%d 年 · 声望 %d · %s。解锁后可直接整体收购中关村友商，接收其核心地标资产、专利研发加速与传奇名将！" % [state.year, state.reputation, ipo_txt],
-			13, ThemeFactory.COL_TEXT_SUB
-		)
-		desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		lv.add_child(desc_l)
-		return
-
 	var fin_hint: String = "已 IPO：可用「60%现金 + 40%并购贷」杠杆并购" if state.ipo_completed else "完成 IPO 后将额外解锁「60%现金 + 40%并购贷」杠杆并购"
 	box.add_child(UiWidgets.make_section_header(
 		"中关村战略并购与资产整合（M&A · 已完成 %d 宗）" % state.ma_deals_done,

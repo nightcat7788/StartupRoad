@@ -168,9 +168,12 @@ static func _render_leaderboard_tab(body: VBoxContainer, hof_runs: Array) -> voi
 		return
 
 	var count_show: int = mini(10, hof_runs.size())
+	var rank_idx: int = 0
 	for i in range(count_show):
+		if not (hof_runs[i] is Dictionary):
+			continue
 		var run: Dictionary = hof_runs[i] as Dictionary
-		var rank_idx: int = i + 1
+		rank_idx += 1
 		var is_top3: bool = rank_idx <= 3
 		var medal_bg: Color = ThemeFactory.COL_GOLD if rank_idx == 1 else (Color("#7B827E") if rank_idx == 2 else (Color("#B46326") if rank_idx == 3 else ThemeFactory.COL_BRAND_NAVY_RAISED))
 		var card_bg: Color = ThemeFactory.COL_AMBER_SOFT if rank_idx == 1 else ThemeFactory.COL_SURFACE

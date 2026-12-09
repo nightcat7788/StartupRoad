@@ -36,6 +36,7 @@ var _btn_talent: Button = null
 var _btn_stocks: Button = null
 var _btn_rivalry: Button = null
 var _btn_newspaper: Button = null
+var _btn_hide_ui: Button = null
 var _dot_market: PanelContainer = null
 var _dot_talent: PanelContainer = null
 var _dot_rivalry: PanelContainer = null
@@ -228,6 +229,8 @@ func _apply_mobile_safe_area() -> void:
 		_diorama_exit_btn.offset_right = -16 - pr
 		_diorama_exit_btn.offset_top = -48 - pb
 		_diorama_exit_btn.offset_bottom = -14 - pb
+	if _office_view != null:
+		_office_view.apply_safe_area(pl, pt, pr, pb)
 
 
 func _process(delta: float) -> void:
@@ -282,7 +285,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	if is_mand:
 		return
-	elif kc == KEY_H and not _panels.visible and active_view == "city":
+	elif kc == KEY_H and not _panels.visible and (_diorama_mode or active_view == "city"):
 		_set_diorama_mode(not _diorama_mode)
 		get_viewport().set_input_as_handled()
 		return
@@ -312,7 +315,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		elif not _panels.visible:
 			_open_ui_panel("stocks")
 		get_viewport().set_input_as_handled()
-	elif kc == KEY_D:
+	elif kc == KEY_V:
 		if _panels.visible and _panels.get("_current_panel") == "rivalry":
 			_panels.close_panel()
 		elif not _panels.visible:
@@ -760,6 +763,12 @@ func _find_first_save_path() -> String:
 
 func _show_start_screen() -> void:
 	state = null
+	if _diorama_mode:
+		_set_diorama_mode(false)
+	if _map_ad_popover != null:
+		_map_ad_popover.visible = false
+	if _panels != null:
+		_panels.bind(data, null)
 	if _cash_tween != null and _cash_tween.is_valid():
 		_cash_tween.kill()
 	if _done_card_tween != null and _done_card_tween.is_valid():
@@ -870,6 +879,13 @@ func _build_game_layer() -> void:
 	_office_view.staff_reassigned.connect(_on_office_staff_reassigned)
 	_game_layer.add_child(_office_view)
 
+	_build_top_hud()
+	_build_map_overlays()
+	_build_bottom_dock_and_turn_pod()
+	_build_modal_panels_layer()
+
+
+func _build_top_hud() -> void:
 	# 2. 顶部悬浮三段式 PC 战略浮岛栏（左：公司与财务 | 中：五大实业场所 | 右：视角/昼夜/设置）
 	var top_margin: MarginContainer = MarginContainer.new()
 	_top_hud_margin = top_margin
@@ -1074,14 +1090,14 @@ func _build_game_layer() -> void:
 	sys_hb.add_theme_constant_override("separation", 3)
 	sys_island.add_child(sys_hb)
 
-	var b_hide_ui: Button = Button.new()
-	b_hide_ui.text = "观景"
-	b_hide_ui.tooltip_text = "隐藏全部 HUD 纯享 3D 中关村城景（快捷键 H）"
-	b_hide_ui.custom_minimum_size = Vector2(40, 26)
-	b_hide_ui.add_theme_font_size_override("font_size", 11)
-	ThemeFactory.style_hud_pill_tab(b_hide_ui, false)
-	b_hide_ui.pressed.connect(func() -> void: _set_diorama_mode(true))
-	sys_hb.add_child(b_hide_ui)
+	_btn_hide_ui = Button.new()
+	_btn_hide_ui.text = "观景"
+	_btn_hide_ui.tooltip_text = "隐藏全部 HUD 纯享 3D 中关村城景（快捷键 H）"
+	_btn_hide_ui.custom_minimum_size = Vector2(40, 26)
+	_btn_hide_ui.add_theme_font_size_override("font_size", 11)
+	ThemeFactory.style_hud_pill_tab(_btn_hide_ui, false)
+	_btn_hide_ui.pressed.connect(func() -> void: _set_diorama_mode(true))
+	sys_hb.add_child(_btn_hide_ui)
 
 	var b_set: Button = UiWidgets.make_icon_button("", "settings")
 	b_set.tooltip_text = "系统设置：存档/读档 (F5)、音乐音量、全屏与退出"
@@ -1115,6 +1131,8 @@ func _build_game_layer() -> void:
 	_guide_box.add_theme_constant_override("separation", 4)
 	_guide_card.add_child(_guide_box)
 
+
+func _build_map_overlays() -> void:
 	# 4. 右下角紧凑 3D 缩放与罗盘微条（紧贴回合舱正上方，照顾触控板用户，开抽屉或切办公视图时自动隐藏）
 	var zoom_island: PanelContainer = PanelContainer.new()
 	_zoom_pod = zoom_island
@@ -1304,6 +1322,8 @@ func _build_game_layer() -> void:
 
 	_city_view.set_hud_occluder_controls([_guide_card, _zoom_pod, _map_filter_bar, _map_ad_btn_wrap, _map_ad_popover])
 
+
+func _build_bottom_dock_and_turn_pod() -> void:
 	# 5. 底部居中悬浮经营功能指挥坞（标准 PC 大亨底栏 · 三段业务分组）
 	var dock_center: CenterContainer = CenterContainer.new()
 	_dock_center = dock_center
@@ -1357,7 +1377,7 @@ func _build_game_layer() -> void:
 
 	_btn_rivalry = UiWidgets.make_icon_button("商战外交", "projects", 82)
 	_btn_rivalry.add_theme_font_size_override("font_size", 12)
-	_btn_rivalry.tooltip_text = "商业情报、海淀法院诉讼与友商掌门谈判 (快捷键 D)"
+	_btn_rivalry.tooltip_text = "商业情报、海淀法院诉讼与友商掌门谈判 (快捷键 V)"
 	ThemeFactory.style_hud_button(_btn_rivalry, ThemeFactory.COL_PRIMARY, 6, 8, 5)
 	_dot_rivalry = UiWidgets.attach_hud_badge_dot(_btn_rivalry, ThemeFactory.COL_RED)
 	_btn_rivalry.pressed.connect(func() -> void: _open_ui_panel("rivalry"))
@@ -1452,6 +1472,8 @@ func _build_game_layer() -> void:
 	_diorama_exit_btn.pressed.connect(func() -> void: _set_diorama_mode(false))
 	_game_layer.add_child(_diorama_exit_btn)
 
+
+func _build_modal_panels_layer() -> void:
 	# 弹窗与抽屉管理层放在独立高优先级 CanvasLayer
 	var modal_layer: CanvasLayer = CanvasLayer.new()
 	modal_layer.layer = 10
@@ -1603,6 +1625,8 @@ func _refresh_map_filter_bar() -> void:
 func _sync_map_overlay_visibility() -> void:
 	var is_lm_drawer: bool = _panels != null and _panels.visible and String(_panels.get("_current_panel")) == "landmark"
 	var show_map_tools: bool = (active_view == "city") and (not _diorama_mode) and (not is_lm_drawer)
+	if _btn_hide_ui != null:
+		_btn_hide_ui.visible = (active_view == "city")
 	if _zoom_pod != null:
 		_zoom_pod.visible = show_map_tools
 	if _map_filter_bar != null:
@@ -1718,6 +1742,7 @@ func _sync_panel_overlay_state() -> void:
 	if _city_view != null:
 		_city_view.set_controls_visible(not is_lm_drawer and not _diorama_mode)
 		_city_view.keyboard_nav_enabled = not _panels.visible
+		_city_view.set_modal_paused(_panels.visible and not is_lm_drawer)
 	_sync_map_overlay_visibility()
 
 
@@ -2028,7 +2053,6 @@ func _enter_game() -> void:
 	if state != null:
 		PlatformBridge.set_rich_presence("%s · %s" % [state.date_string(), state.company_name])
 	_switch_main_view("city")
-	_sync_all_views()
 
 
 func _switch_main_view(v: String) -> void:
@@ -2084,11 +2108,6 @@ func _on_office_zone_clicked(zone_id: String) -> void:
 			_open_ui_panel("report")
 		"estate":
 			_open_ui_panel("estate")
-		"factory_or_map":
-			if state != null and ProgressionSim.is_unlocked(state, "factory"):
-				_open_ui_panel("factory")
-			else:
-				_switch_main_view("city")
 		"city_table":
 			_switch_main_view("city")
 
@@ -2495,7 +2514,6 @@ func _on_advance_quarter() -> void:
 		_maybe_autosave()
 		stepped += 1
 		rev_sum += int(state.last_month_summary.get("revenue", 0))
-		_sync_all_views()
 		_city_view.spawn_turn_floaters(evs)
 		_office_view.spawn_turn_floaters(evs)
 		var q_ach: PackedStringArray = _collect_new_achievement_titles()
@@ -2503,28 +2521,33 @@ func _on_advance_quarter() -> void:
 			quarter_new_ach.append(at_q)
 		var q_pop: bool = _enqueue_turn_notices(evs, q_ach)
 		if state.bankrupt or state.completed_43_years:
+			_sync_all_views()
 			_notice_queue.clear()
 			if _audio != null:
 				_audio.play_sfx("fanfare" if state.completed_43_years else "alert")
 			_open_ui_panel("ending")
 			return
 		if not state.pending_era_event.is_empty():
+			_sync_all_views()
 			_enqueue_monthly_gazette(stepped)
 			if _audio != null:
 				_audio.play_sfx("fanfare")
 			_open_ui_panel("era_event")
 			return
 		if not state.pending_npc_event.is_empty():
+			_sync_all_views()
 			_enqueue_monthly_gazette(stepped)
 			if _audio != null:
 				_audio.play_sfx("advance")
 			_open_ui_panel("npc_event")
 			return
 		if q_pop:
+			_sync_all_views()
 			_enqueue_monthly_gazette(stepped)
 			_drain_notice_queue()
 			_show_toast("季推在第 %d 月收到重要通知自动暂停（当前 %s）" % [stepped, state.date_string()])
 			return
+	_sync_all_views()
 	var got_ach: bool = _check_new_achievements() or (not quarter_new_ach.is_empty())
 	var q_gaz: bool = _enqueue_monthly_gazette(stepped)
 	var q_opened: bool = false

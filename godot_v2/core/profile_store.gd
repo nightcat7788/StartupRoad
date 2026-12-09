@@ -143,7 +143,11 @@ static func load_profile(path: String = "") -> Dictionary:
 		prof["achievements"] = (achs as Dictionary).duplicate(true)
 	var hof: Variant = cfg.get_value("profile", "hall_of_fame", [])
 	if hof is Array:
-		prof["hall_of_fame"] = (hof as Array).duplicate(true)
+		var clean_hof: Array = []
+		for entry in (hof as Array):
+			if entry is Dictionary:
+				clean_hof.append((entry as Dictionary).duplicate(true))
+		prof["hall_of_fame"] = clean_hof
 	var cpro: Variant = cfg.get_value("profile", "completed_protags", {})
 	if cpro is Dictionary:
 		prof["completed_protags"] = (cpro as Dictionary).duplicate(true)
