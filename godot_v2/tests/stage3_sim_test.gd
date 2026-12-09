@@ -1578,3 +1578,20 @@ func _test_category_lifecycle_realworld_sunset(data: DataLoader) -> void:
 	st_c84.year = 2018
 	var c18: Dictionary = RivalAiSim.category_competition_info(st_c84, 0, 80, 1000)
 	_assert(float(c18["comp_factor"]) < float(c84["comp_factor"]) and int(c18["share_pct"]) <= int(c84["share_pct"]), "Era competition: 2018 player hidden edge narrower than 1988 (%.3f < %.3f)" % [float(c18["comp_factor"]), float(c84["comp_factor"])])
+
+	# F-02 时代主线任务线：双路径达成 + 未到年代不触发 + 存档往返
+	var st_q: GameState = TurnEngine.create_new_game(data, "heir", "时代主线", 9801)
+	_assert(String(GuideSteps.active_era_quest(st_q, data).get("id", "")) == "q_pc_era", "Era quest 1984: active quest starts at q_pc_era")
+	st_q.own_products.append({"id": 9811, "name": "先锋字处理", "category_id": 0, "kind": "software", "weighted_score": 78, "sell_price": 800, "base_price": 800, "unit_cost": 120, "stock": 30})
+	var ev_q1: Array = []
+	ProgressionSim.check_milestones(st_q, data, ev_q1)
+	_assert(st_q.completed_era_quests.has("q_pc_era") and not st_q.completed_era_quests.has("q_net_era"), "Era quest 1984: q_pc_era completes via >=75 product while future q_net_era stays locked")
+	_assert(GuideSteps.active_era_quest(st_q, data).is_empty(), "Era quest 1984: no future-era quest shown before 1993")
+	st_q.year = 1995
+	_assert(String(GuideSteps.active_era_quest(st_q, data).get("id", "")) == "q_net_era", "Era quest 1995: unlocks q_net_era once era arrives")
+	st_q.ipo_completed = true
+	var ev_q2: Array = []
+	ProgressionSim.check_milestones(st_q, data, ev_q2)
+	_assert(st_q.completed_era_quests.has("q_net_era"), "Era quest 1995: q_net_era completes via IPO path")
+	var st_q_rt: GameState = GameState.from_dict(st_q.to_dict())
+	_assert(st_q_rt.completed_era_quests.has("q_pc_era") and st_q_rt.completed_era_quests.has("q_net_era"), "Era quest save round-trip preserves completed_era_quests")

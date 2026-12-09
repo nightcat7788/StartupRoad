@@ -2749,7 +2749,60 @@ func _refresh_guide_card() -> void:
 		ptw.tween_property(_guide_card, "scale", Vector2(1.05, 1.05), 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 		ptw.tween_property(_guide_card, "scale", Vector2.ONE, 0.26).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	if next_step.is_empty():
-		_show_onboarding_done_card()
+		if not _onboarding_done_shown or not _onboarding_done_hidden:
+			_show_onboarding_done_card()
+			return
+		var eq: Dictionary = GuideSteps.active_era_quest(state, data)
+		if eq.is_empty():
+			_guide_card.visible = false
+			if _office_view != null:
+				_office_view.set_guide_visible(false)
+			return
+		_guide_box.visible = true
+		if _onboarding_done_card != null and is_instance_valid(_onboarding_done_card):
+			_onboarding_done_card.queue_free()
+			_onboarding_done_card = null
+		var q_row: HBoxContainer = HBoxContainer.new()
+		q_row.add_theme_constant_override("separation", 6)
+		_guide_box.add_child(q_row)
+		q_row.add_child(UiWidgets.make_badge("主线 %d/4" % GuideSteps.era_quests_done_count(state), Color(0.14, 0.56, 0.52, 0.28), Color("#8CE6DA")))
+		var q_lbl: Label = UiWidgets.make_label("%s" % String(eq["title"]), 11, ThemeFactory.COL_HUD_TEXT, true)
+		q_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		q_row.add_child(q_lbl)
+		var q_go: Button = Button.new()
+		q_go.text = "前往推进 →"
+		q_go.custom_minimum_size = Vector2(78, 24)
+		q_go.add_theme_font_size_override("font_size", 11)
+		q_go.add_theme_stylebox_override("normal", ThemeFactory.make_box(Color("#1F7A70"), Color("#7FD8CC"), 5, 1, 8, 2))
+		q_go.add_theme_stylebox_override("hover", ThemeFactory.make_box(Color("#299488"), Color("#B0F2E8"), 5, 1, 8, 2))
+		q_go.add_theme_color_override("font_color", Color("#F2FFFD"))
+		q_go.add_theme_color_override("font_hover_color", Color.WHITE)
+		UiWidgets.attach_button_juice(q_go)
+		var q_mode: String = String(eq["goto"])
+		var q_panel: String = String(eq["panel"])
+		var q_arg: int = int(eq["panel_arg"])
+		q_go.pressed.connect(func() -> void: _guide_goto(q_mode, q_panel, q_arg))
+		q_row.add_child(q_go)
+		var q_fold: Button = Button.new()
+		q_fold.text = "▾" if _guide_collapsed else "▴"
+		q_fold.tooltip_text = "展开/收起时代主线说明"
+		q_fold.custom_minimum_size = Vector2(22, 22)
+		ThemeFactory.style_hud_button(q_fold, Color("#7FD8CC"), 4, 4, 1)
+		q_fold.pressed.connect(func() -> void:
+			_guide_collapsed = not _guide_collapsed
+			_refresh_guide_card()
+		)
+		q_row.add_child(q_fold)
+		if not _guide_collapsed:
+			var g_lbl: Label = UiWidgets.make_label("目标：%s" % String(eq["goal_text"]), 10, Color("#D6D3C9"))
+			g_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_guide_box.add_child(g_lbl)
+			var r_lbl: Label = UiWidgets.make_label("奖励：%s" % String(eq["then"]), 10, ThemeFactory.COL_HUD_MUTED)
+			r_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_guide_box.add_child(r_lbl)
+		_guide_card.visible = true
+		if _office_view != null:
+			_office_view.set_guide_visible(true)
 		return
 
 	# 引导回退（退租 / 解聘后某一步重新变成未完成）：内容盒必须恢复可见，并清掉已过期的完成反馈卡，
@@ -2855,10 +2908,11 @@ func _show_onboarding_done_card() -> void:
 
 
 func _hide_done_card_if_still_done() -> void:
-	# 完成反馈卡的 3 秒窗口到点：只有在仍然「4 步全部完成」时才把引导卡藏掉。
+	# 完成反馈卡的 3 秒窗口到点：若仍为「4 步全部完成」，释放完成卡并无缝接力至当前时代主线。
 	# 若这期间发生了引导回退（退租 / 解聘），引导卡必须留着，否则「立即前往」又点不到。
 	_onboarding_done_hidden = true
+	if _onboarding_done_card != null and is_instance_valid(_onboarding_done_card):
+		_onboarding_done_card.queue_free()
+		_onboarding_done_card = null
 	if state != null and GuideSteps.next_step(state).is_empty():
-		_guide_card.visible = false
-		if _office_view != null:
-			_office_view.set_guide_visible(false)
+		_refresh_guide_card()

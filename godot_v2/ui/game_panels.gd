@@ -2082,6 +2082,36 @@ func _render_report_panel() -> void:
 			tv_a.add_child(UiWidgets.make_label(String(tr_spec["req"]), 10, ThemeFactory.COL_MUTED))
 			th_a.add_child(UiWidgets.make_badge("12月可获奖" if tok else String(tr_spec["cur"]), ThemeFactory.COL_GREEN_SOFT if tok else ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_GREEN_DARK if tok else ThemeFactory.COL_TEXT_SUB))
 
+	# 时代主线任务线（仅展示已到年代的章节，未解锁年代不剧透）
+	var unlocked_qs: Array = []
+	for eq_it in GuideSteps.era_quests(state, data):
+		if int(eq_it.get("unlock_year", 1984)) <= state.year:
+			unlocked_qs.append(eq_it)
+	if not unlocked_qs.is_empty():
+		_modal_body.add_child(UiWidgets.make_section_header("时代主线任务线（已达成 %d / %d）" % [GuideSteps.era_quests_done_count(state), unlocked_qs.size()], "每阶段提供双路径目标，达成即获颁专属荣誉称号与声望"))
+		var q_grid: GridContainer = GridContainer.new()
+		q_grid.columns = 2
+		q_grid.add_theme_constant_override("h_separation", 10)
+		q_grid.add_theme_constant_override("v_separation", 6)
+		_modal_body.add_child(q_grid)
+		for eq_i in unlocked_qs:
+			var q_done: bool = not String(eq_i.get("completed_date", "")).is_empty()
+			var qc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY if q_done else ThemeFactory.COL_BORDER, ThemeFactory.COL_PRIMARY_SOFT if q_done else ThemeFactory.COL_SURFACE_ALT)
+			qc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			q_grid.add_child(qc)
+			var qv: VBoxContainer = VBoxContainer.new()
+			qv.add_theme_constant_override("separation", 3)
+			qc.add_child(qv)
+			var qh: HBoxContainer = HBoxContainer.new()
+			qv.add_child(qh)
+			var qt: Label = UiWidgets.make_label("%s · %s" % [String(eq_i["era_label"]), String(eq_i["title"])], 11, ThemeFactory.COL_TEXT if q_done else ThemeFactory.COL_TEXT_SUB, true)
+			qt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			qh.add_child(qt)
+			qh.add_child(UiWidgets.make_badge(String(eq_i["completed_date"]) if q_done else "进行中", ThemeFactory.COL_PRIMARY if q_done else ThemeFactory.COL_AMBER_SOFT, Color.WHITE if q_done else ThemeFactory.COL_AMBER_HOVER))
+			var qg: Label = UiWidgets.make_label("称号「%s」｜%s" % [String(eq_i["honor_title"]), String(eq_i["goal_text"])], 10, ThemeFactory.COL_MUTED)
+			qg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			qv.add_child(qg)
+
 	# 创业里程碑成就与名人堂快捷入口
 	var ms_hdr: HBoxContainer = HBoxContainer.new()
 	_modal_body.add_child(ms_hdr)

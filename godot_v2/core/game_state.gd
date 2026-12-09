@@ -92,6 +92,7 @@ var pending_era_event: Dictionary = {}
 var triggered_event_ids: Dictionary = {}
 var unlocked_features: Dictionary = {}
 var achieved_milestones: Dictionary = {}
+var completed_era_quests: Dictionary = {}
 var annual_awards: Array = []
 
 var total_revenue: int = 0
@@ -451,6 +452,7 @@ func to_dict() -> Dictionary:
 		"triggered_event_ids": triggered_event_ids.duplicate(true),
 		"unlocked_features": unlocked_features.duplicate(true),
 		"achieved_milestones": achieved_milestones.duplicate(true),
+		"completed_era_quests": completed_era_quests.duplicate(true),
 		"annual_awards": annual_awards.duplicate(true),
 		"total_revenue": total_revenue,
 		"total_patent_income": total_patent_income,
@@ -570,6 +572,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.triggered_event_ids = _dup_dict(d, "triggered_event_ids")
 	st.unlocked_features = _dup_dict(d, "unlocked_features")
 	st.achieved_milestones = _dup_dict(d, "achieved_milestones")
+	st.completed_era_quests = _dup_dict(d, "completed_era_quests")
 	st.annual_awards = _dup_arr(d, "annual_awards")
 	st.total_revenue = int(d.get("total_revenue", 0))
 	var pat_sum_fallback: int = 0

@@ -275,6 +275,26 @@ static func check_milestones(state: GameState, data: DataLoader, events: Array) 
 				"amount": rc,
 				"text": "达成【%s】！奖励资金 ¥%d、声望 %s！" % [String(ms.get("title", "")), rc, GameState.fmt_rep_delta(state.rep_last_delta)],
 			})
+	check_era_quests(state, data, events)
+
+
+static func check_era_quests(state: GameState, data: DataLoader, events: Array) -> void:
+	for q in GuideSteps.era_quests(state, data):
+		var qid: String = String(q.get("id", ""))
+		if int(q.get("unlock_year", 1984)) > state.year or state.completed_era_quests.has(qid):
+			continue
+		if bool(q.get("done", false)):
+			state.completed_era_quests[qid] = state.date_string()
+			var rr: int = int(q.get("reward_rep", 2))
+			state.add_reputation(rr)
+			var honor: String = String(q.get("honor_title", ""))
+			state.add_chronicle("时代主线", "完成【%s · %s】，获颁称号「%s」" % [String(q.get("era_label", "")), String(q.get("title", "")), honor])
+			events.append({
+				"type": "era_quest_done",
+				"room": "boss",
+				"title": "时代主线达成 · %s" % String(q.get("title", "")),
+				"text": "完成【%s】主线目标！获颁称号「%s」、声望 %s！" % [String(q.get("era_label", "")), honor, GameState.fmt_rep_delta(state.rep_last_delta)],
+			})
 
 
 static func annual_award_thresholds(yr: int) -> Dictionary:
