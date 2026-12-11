@@ -99,6 +99,7 @@ var annual_awards: Array = []
 var total_revenue: int = 0
 var total_patent_income: int = 0
 var total_own_products_launched: int = 0
+var total_premium_products: int = 0
 var peak_net_worth: int = 100000
 var bankrupt: bool = false
 var completed_43_years: bool = false
@@ -137,6 +138,8 @@ var month_ledger: Dictionary = {}
 var distributors: Array = []
 var distributor_policy: int = 0
 var vendor_sales_history: Dictionary = {}
+# D8-a 扫档参数：第 3 栋起的年化持有率；运行期配置，不入存档，默认 1.4%。
+var holding_high_annual_rate: float = 0.014
 
 
 static func new_month_ledger() -> Dictionary:
@@ -324,6 +327,12 @@ static func _scaled_rep_delta(delta: float, rep: int) -> float:
 	return delta * rep_gain_rate(rep) if delta > 0.0 else delta
 
 
+func record_premium_threshold_crossing(old_score: int, new_score: int) -> void:
+	# 精品不仅来自首发：后续精装、维护补丁与员工优化首次跨过 80 分也应计入历史。
+	if old_score < 80 and new_score >= 80:
+		total_premium_products += 1
+
+
 func add_chronicle(tag: String, text: String) -> void:
 	var clean_t: String = text.strip_edges()
 	if clean_t.is_empty():
@@ -471,6 +480,7 @@ func to_dict() -> Dictionary:
 		"total_revenue": total_revenue,
 		"total_patent_income": total_patent_income,
 		"total_own_products_launched": total_own_products_launched,
+		"total_premium_products": total_premium_products,
 		"peak_net_worth": peak_net_worth,
 		"bankrupt": bankrupt,
 		"completed_43_years": completed_43_years,
@@ -594,6 +604,11 @@ static func from_dict(d: Dictionary) -> GameState:
 		pat_sum_fallback += int((op_pat as Dictionary).get("patent_income_total", 0))
 	st.total_patent_income = maxi(pat_sum_fallback, int(d.get("total_patent_income", pat_sum_fallback)))
 	st.total_own_products_launched = int(d.get("total_own_products_launched", st.own_products.size()))
+	var premium_fallback: int = 0
+	for op_premium in st.own_products:
+		if int((op_premium as Dictionary).get("weighted_score", 0)) >= 80:
+			premium_fallback += 1
+	st.total_premium_products = maxi(premium_fallback, int(d.get("total_premium_products", premium_fallback)))
 	st.peak_net_worth = int(d.get("peak_net_worth", st.cash))
 	st.bankrupt = bool(d.get("bankrupt", false))
 	st.completed_43_years = bool(d.get("completed_43_years", false))

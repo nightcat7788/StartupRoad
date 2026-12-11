@@ -985,9 +985,14 @@ func _run_ai_43y(data: DataLoader, protag_id: String, seed_val: int, mode: Strin
 			if not bool(res_np.get("ok", false)):
 				NpcEventSim.apply_npc_choice(st, 1)
 
-		# 积极履约订单
+		# 积极履约订单：与真人正常操作一致，现金安全且补货后仍有利润时先补齐再交付，避免机器人故意制造迟交
 		for od in st.pending_orders.duplicate():
-			MarketSim.fulfill_order(st, int(od["id"]))
+			var od_pv: Dictionary = MarketSim.order_fulfill_preview(st, od)
+			var reserve_od: int = 3000 if st.cash < 45000 else 10000
+			if int(od_pv.get("deficit", 0)) > 0 and not bool(od_pv.get("retired_block", false)) and int(od_pv.get("net_gain", 0)) > 0 and st.cash >= int(od_pv.get("restock_cost", 0)) + reserve_od:
+				MarketSim.restock_and_fulfill_order(st, int(od["id"]))
+			else:
+				MarketSim.fulfill_order(st, int(od["id"]))
 
 		# 确保至少有 2 款代理造血（低资金主角灵活小批进货快速滚雪球）
 		if st.agencies.size() < 2 and st.cash >= 10000:
@@ -1174,20 +1179,39 @@ func _test_release_readiness_settings_and_platform() -> void:
 	st_v29.set_auto_ops_mode(3)
 	var st_v29_back: GameState = GameState.from_dict(st_v29.to_dict())
 	_assert(st_v29_back.auto_ops_mode == 3 and st_v29_back.auto_orders_active() and st_v29_back.auto_renew_active() and st_v29_back.auto_raise_active(), "v2.9 Save: auto_ops_mode=3 persists cleanly across save/load")
-	# (2) P0-2 A 档：关闭订单托管时，过期有效订单产生汇总提示且不扣声望，已下架僵尸单不误报
+	# (2) P0-2 A+C 档：首次到期转 7 折迟交并保留 2 月，迟交可履约但最终失效才汇总损失；僵尸单不误报
 	st_v29.set_auto_ops_mode(0)
 	var rep_b4_exp: int = st_v29.reputation
 	st_v29.pending_orders = [
-		{"id": 9101, "kind": "wholesale", "client_name": "过期客户", "product_key": "ag:%d" % p_v29, "product_name": String(st_v29.agencies[0]["name"]), "qty": 10, "unit_price": 1200, "expires_in": 1},
+		{"id": 9101, "kind": "wholesale", "client_name": "迟交客户", "product_key": "ag:%d" % p_v29, "product_name": String(st_v29.agencies[0]["name"]), "qty": 10, "unit_price": 1200, "expires_in": 1},
+		{"id": 9103, "kind": "tender", "client_name": "迟交招标客户", "product_key": "ag:%d" % p_v29, "product_name": String(st_v29.agencies[0]["name"]), "qty": 10, "unit_price": 1200, "expires_in": 1},
 		{"id": 9102, "kind": "wholesale", "client_name": "僵尸客户", "product_key": "ag:999999", "product_name": "已下架", "qty": 20, "unit_price": 5000, "expires_in": 1},
 	]
+	var evs_late: Array = TurnEngine.advance_month(st_v29, d_gp)
+	var late_ev: Dictionary = {}
+	for e_late in evs_late:
+		if String((e_late as Dictionary).get("type", "")) == "orders_late":
+			late_ev = e_late
+	_assert(not late_ev.is_empty() and int(late_ev.get("count", 0)) == 2 and int(late_ev.get("discount_loss", 0)) == 7200, "v2.9 P0-2 C: first expiry converts valid orders to 70% late delivery (ignoring zombie orders)")
+	var late_order: Dictionary = {}
+	for od_late in st_v29.pending_orders:
+		if int((od_late as Dictionary).get("id", -1)) == 9101:
+			late_order = od_late
+	_assert(not late_order.is_empty() and bool(late_order.get("late", false)) and int(late_order.get("unit_price", 0)) == 840 and int(late_order.get("expires_in", 0)) == 2, "v2.9 P0-2 C: late order keeps two months at 70% price")
+	var blocked_late_bid: Dictionary = MarketSim.bid_tender_order(st_v29, d_gp, 9103)
+	_assert(not bool(blocked_late_bid.get("ok", true)), "v2.9 P0-2 C: late tender cannot use +12% bidding")
+	st_v29.agencies[0]["stock"] = 100
+	var cash_b4_late_fulfill: int = st_v29.cash
+	var late_fulfill: Dictionary = MarketSim.fulfill_order(st_v29, 9103)
+	_assert(bool(late_fulfill.get("ok", false)) and int(late_fulfill.get("revenue", 0)) == 8400 and st_v29.cash == cash_b4_late_fulfill + 8400, "v2.9 P0-2 C: late order remains fulfillable at discounted price")
+	_assert(st_v29.reputation == rep_b4_exp, "v2.9 P0-2 C: late conversion and late fulfillment impose no extra reputation change")
+	TurnEngine.advance_month(st_v29, d_gp)
 	var evs_exp: Array = TurnEngine.advance_month(st_v29, d_gp)
 	var exp_ev: Dictionary = {}
 	for e_x in evs_exp:
 		if String((e_x as Dictionary).get("type", "")) == "orders_expired":
 			exp_ev = e_x
-	_assert(not exp_ev.is_empty() and int(exp_ev.get("count", 0)) == 1 and int(exp_ev.get("lost_revenue", 0)) == 12000, "v2.9 P0-2: expired valid order emits orders_expired summary (ignoring zombie orders)")
-	_assert(st_v29.reputation == rep_b4_exp, "v2.9 P0-2: A-tier expired order alert imposes zero reputation penalty")
+	_assert(not exp_ev.is_empty() and int(exp_ev.get("count", 0)) == 1 and int(exp_ev.get("lost_revenue", 0)) == 8400, "v2.9 P0-2 C: unfulfilled late order expires only after its two-month grace period")
 	# (3) P1-1 mode=2 供销托管：现货与缺货订单均可自动交付且无抽成
 	st_v29.set_auto_ops_mode(2)
 	st_v29.agencies[0]["stock"] = 10
@@ -1229,6 +1253,13 @@ func _test_release_readiness_settings_and_platform() -> void:
 	st_v29.staff.append({"id": 9302, "name": "运营总监", "room": "mgmt", "loyalty": 85, "monthly_salary": 1500, "tech_skill": 50, "biz_skill": 78})
 	var cov1: Dictionary = MarketSim.auto_ops_coverage(st_v29)
 	_assert(int(cov1.get("cap", 0)) == 7 and int(cov1.get("overflow", 0)) == 0, "v2.9 P1-2: hiring skilled mgmt staff expands auto-ops cap to 7 and clears overflow")
+	# 公司广告容量提示：高溢出时明确告知先分销/扩容，容量正常后不显示
+	st_v29.company_ad_tier = 3
+	st_v29.last_store_overflow_pct = 50
+	_assert(MarketSim.company_ad_capacity_warning(st_v29).contains("50%"), "Company Ads: high store overflow surfaces capacity conversion warning")
+	st_v29.last_store_overflow_pct = 0
+	_assert(MarketSim.company_ad_capacity_warning(st_v29).is_empty(), "Company Ads: capacity warning clears when sales are not capped")
+	st_v29.company_ad_tier = 0
 
 	# 友商上门求代理/收购我方爆款（授权分成 + 高价卖断）
 	st_gp.own_products.append({

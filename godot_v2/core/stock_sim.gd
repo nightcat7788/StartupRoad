@@ -183,7 +183,7 @@ static func take_bank_loan(state: GameState, data: DataLoader, amount: int) -> D
 	var avail: int = max_bank_credit(state, data)
 	if amount > avail:
 		return {"ok": false, "msg": "中关村银行当前最高可授信额度为 ¥%d。" % avail}
-	var loan_rate: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("loan_rate", 0.0065))
+	var loan_rate: float = 0.0065 * float(EstateSim.protagonist_perk_info(state.protagonist_id).get("loan_rate_mult", 1.0))
 	state.cash += amount
 	state.add_debt(amount, loan_rate)
 	state.record_ledger("financing_in", amount)
@@ -289,6 +289,14 @@ static func _macro_stock_cycle_drift(year: int, month: int) -> float:
 	return 0.0
 
 
+static func player_operating_profit(state: GameState) -> int:
+	if state.last_turn_breakdown.is_empty():
+		return int(state.last_month_summary.get("net_delta", 0))
+	# 玩家股价跟随真实经营利润：主营毛利 + 其他经营收益 − 固定成本 − 当期经营费用。
+	# fixed_cost 由 TurnEngine 在月度结算时统一写入，禁止只凭毛利制造永久正漂移。
+	return int(state.last_turn_breakdown.get("gross_profit", 0)) + int(state.last_turn_breakdown.get("other_operating_rev", 0)) - int(state.last_turn_breakdown.get("fixed_cost", 0)) - int(state.last_turn_breakdown.get("operating_expense", 0))
+
+
 static func settle_monthly_stocks(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array) -> void:
 	if state.stocks.is_empty():
 		init_stocks(state, data)
@@ -313,9 +321,7 @@ static func settle_monthly_stocks(state: GameState, data: DataLoader, rng: Rando
 		elif state.year >= 2020 and cat_id == 20:
 			drift += 0.014
 		elif bool(s.get("is_player", false)):
-			var op_prof: int = int(state.last_turn_breakdown.get("gross_profit", 0)) + int(state.last_turn_breakdown.get("other_operating_rev", 0)) - int(state.last_turn_breakdown.get("fixed_cost", 0))
-			if state.last_turn_breakdown.is_empty():
-				op_prof = int(state.last_month_summary.get("net_delta", 0))
+			var op_prof: int = player_operating_profit(state)
 			drift += 0.012 if op_prof > 0 else -0.014
 
 		var sec_b: float = float(s.get("sector_boost", 0.0))

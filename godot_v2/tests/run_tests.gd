@@ -24,6 +24,74 @@ func _init() -> void:
 	_assert(data.stocks.size() >= 20, "Expected >= 20 industry stocks, got %d" % data.stocks.size())
 	_assert(data.era_events.size() >= 19, "Expected >= 19 era events, got %d" % data.era_events.size())
 	_assert(data.milestones.size() >= 10, "Expected >= 10 milestones, got %d" % data.milestones.size())
+	var dead_grade_count: int = 0
+	var missing_era_hints: int = 0
+	for tal_d in data.talents:
+		dead_grade_count += int((tal_d as Dictionary).has("grade"))
+	for ms_d in data.milestones:
+		missing_era_hints += int(String((ms_d as Dictionary).get("era_hint", "")).is_empty())
+	_assert(dead_grade_count == 0, "E0-a: talent data must not retain dead grade fields")
+	_assert(missing_era_hints == 0 and data.milestones.size() == 16, "F2: all 16 milestones include era_hint")
+	var st_f1: GameState = TurnEngine.create_new_game(data, "speculator", "时代节点", 2027)
+	ProgressionSim.sync_feature_unlocks(st_f1, [])
+	_assert(not st_f1.unlocked_features.has("cat_internet"), "F1: internet notification stays locked before 2000")
+	st_f1.year = 2020
+	st_f1.month = 1
+	st_f1.turn_index = 432
+	ProgressionSim.sync_feature_unlocks(st_f1, [])
+	var f1_all: bool = true
+	for fk in ["ma", "cat_internet", "mega_chain", "cat_phone", "ecom", "cat_cloud", "xinchuang", "cat_ai"]:
+		f1_all = f1_all and st_f1.unlocked_features.has(fk)
+	_assert(f1_all, "F1: all eight late-era feature notifications unlock by 2020")
+	var st_b3: GameState = TurnEngine.create_new_game(data, "speculator", "并购风险", 2028)
+	st_b3.owned_sites = []
+	st_b3.staff = []
+	st_b3.cash = 100000
+	_assert(bool(RivalryPanel.ma_cash_risk_info(st_b3, 50000)["risky"]), "B3: acquisition above 40% cash triggers warning")
+	_assert(not bool(RivalryPanel.ma_cash_risk_info(st_b3, 10000)["risky"]), "B3: affordable acquisition stays clear")
+	st_b3.cash = 20000
+	st_b3.staff = [{"id": 9901, "name": "高薪员工", "monthly_salary": 6000, "room": "lab", "role": "software", "tech_skill": 70, "biz_skill": 50, "loyalty": 80}]
+	_assert(bool(RivalryPanel.ma_cash_risk_info(st_b3, 1000)["risky"]), "B3: remaining cash below six months fixed cost triggers warning")
+	var st_cb_rate: GameState = TurnEngine.create_new_game(data, "comeback", "相对利率", 2029)
+	st_cb_rate.debt = 0
+	st_cb_rate.debt_monthly_rate = 0.0
+	var cb_loan: Dictionary = StockSim.take_bank_loan(st_cb_rate, data, 50000)
+	_assert(bool(cb_loan.get("ok", false)) and is_equal_approx(st_cb_rate.debt_monthly_rate, 0.004875), "comeback: base loan rate receives 0.75 multiplier")
+	var st_hold: GameState = TurnEngine.create_new_game(data, "speculator", "持有成本", 2030)
+	st_hold.owned_sites = [
+		{"landmark_id": 1, "mode": "owned"},
+		{"landmark_id": 2, "mode": "owned"},
+		{"landmark_id": 3, "mode": "owned"},
+		{"landmark_id": 4, "mode": "rent"},
+	]
+	var hold_expect: int = int(round((float(EstateSim.site_market_value(data.landmarks_by_id[1], "owned", 1984)) + float(EstateSim.site_market_value(data.landmarks_by_id[2], "owned", 1984))) * 0.004 / 12.0 + maxf(0.0, float(EstateSim.site_market_value(data.landmarks_by_id[3], "owned", 1984)) - float(EstateSim.current_buy_price(data.landmarks_by_id[3], 1984))) * 0.014 / 12.0))
+	_assert(EstateSim.monthly_holding_cost(st_hold, data) == hold_expect, "D8-a: first two properties use 0.4%% maintenance and third uses high holding rate")
+	var st_premium: GameState = TurnEngine.create_new_game(data, "speculator", "精品存档", 2031)
+	st_premium.total_own_products_launched = 4
+	st_premium.total_premium_products = 2
+	var premium_loaded: GameState = GameState.from_dict(st_premium.to_dict())
+	_assert(premium_loaded.total_premium_products == 2, "A2: premium product history persists through save/load")
+	st_premium.cash = 1000000
+	st_premium.own_products = [{"id": 8801, "name": "临界精品", "weighted_score": 79, "base_price": 1000, "sell_price": 1000, "packaging_upgraded": false}]
+	var premium_up: Dictionary = OperationsSim.upgrade_product_packaging(st_premium, 8801)
+	_assert(bool(premium_up.get("ok", false)) and st_premium.total_premium_products == 3, "A2: post-launch upgrade crossing 80 increments premium history once")
+
+	# 注册流程首处总部选型：默认路线不变，四种场地真实写入新局并随存档保留
+	var st_start_default: GameState = TurnEngine.create_new_game(data, "speculator", "默认首址", 2032)
+	var default_site: Dictionary = st_start_default.owned_sites[0]
+	_assert(int(default_site.get("landmark_id", -1)) == 1 and String(default_site.get("role", "")) == "hq" and int(default_site.get("monthly_rent", 0)) == 2200, "Starter Office: default remains Haidian startup HQ at original rent")
+	_assert(st_start_default.cash == int(data.protagonists_by_id["speculator"]["cash"]) and int(default_site.get("deposit", -1)) == 0, "Starter Office: default start keeps original cash and charges no deposit")
+	var st_start_rd: GameState = TurnEngine.create_new_game(data, "researcher", "科研首址", 2033, 3)
+	var rd_site: Dictionary = st_start_rd.owned_sites[0]
+	_assert(int(rd_site.get("landmark_id", -1)) == 3 and int(rd_site.get("staff_capacity", 0)) == 95 and float(rd_site.get("rd_speed_bonus", 0.0)) >= 0.10, "Starter Office: research HQ applies staff and R&D bonuses")
+	var st_start_rd_back: GameState = GameState.from_dict(st_start_rd.to_dict())
+	_assert(int(st_start_rd_back.owned_sites[0].get("landmark_id", -1)) == 3 and int(st_start_rd_back.owned_sites[0].get("monthly_rent", 0)) == 5200, "Starter Office: selected HQ persists through save/load")
+	var st_start_mall: GameState = TurnEngine.create_new_game(data, "heir", "商业首址", 2034, 0)
+	_assert(int(st_start_mall.owned_sites[0].get("store_capacity", 0)) == 240 and float(EstateSim.district_bonus_summary(st_start_mall, data).get("mall_traffic_mult", 1.0)) > 1.0, "Starter Office: mall HQ activates capacity and commercial traffic")
+	var st_start_big: GameState = TurnEngine.create_new_game(data, "tsinghua", "大空间首址", 2035, 4)
+	_assert(int(st_start_big.owned_sites[0].get("staff_capacity", 0)) == 100 and int(st_start_big.owned_sites[0].get("store_capacity", 0)) == 195, "Starter Office: large HQ applies its actual scale")
+	var st_start_invalid: GameState = TurnEngine.create_new_game(data, "heir", "非法首址", 2036, 14)
+	_assert(int(st_start_invalid.owned_sites[0].get("landmark_id", -1)) == 1, "Starter Office: vacant or invalid HQ falls back to default")
 
 	# 1. Progressive 1984 locks + post-unlock stock trading, bank credit, rivalry spy/lawsuit, era events & V2 save/load roundtrip
 	var st: GameState = TurnEngine.create_new_game(data, "speculator", "中关村先锋", 2026)
@@ -125,7 +193,7 @@ func _init() -> void:
 	st_co.cash = 500000
 	var co_role: String = String(EstateSim.allowed_roles_for_landmark(data.landmarks_by_id[rv_lid])[0])
 	var co_lease: Dictionary = EstateSim.lease_landmark(st_co, data, rv_lid, co_role)
-	var co_up: Dictionary = EstateSim.upgrade_site(st_co, rv_lid)
+	var co_up: Dictionary = EstateSim.upgrade_site(st_co, rv_lid, data)
 	_assert(bool(co_lease["ok"]) and bool(co_up["ok"]), "Multi-tenant office tower allows co-leasing & floor expansion")
 	_assert(not bool(EstateSim.buy_landmark(st_aud, data, 14, "hq")["ok"]), "buy_landmark must reject vacant plot")
 
@@ -216,6 +284,68 @@ func _init() -> void:
 			str([sm_m["gross_profit"], sm_m["month_cash_delta"], sm_m["cash_end"], sm_m["inventory_cost_end"]]),
 			str([sm_a["gross_profit"], sm_a["month_cash_delta"], sm_a["cash_end"], sm_a["inventory_cost_end"]]),
 		])
+	_assert(st_man.last_turn_breakdown.has("fixed_cost") and int(st_man.last_turn_breakdown.get("fixed_cost", -1)) == int(st_man.last_month_summary.get("fixed_cost", -2)),
+		"CODE-1: TurnEngine publishes the exact monthly fixed_cost to stock valuation")
+	st_man.last_turn_breakdown = {"gross_profit": 1000, "other_operating_rev": 100, "fixed_cost": 1500, "operating_expense": 200}
+	_assert(StockSim.player_operating_profit(st_man) == -600, "CODE-1: loss-making month stays negative after fixed and operating expenses")
+	var compound_trait: String = OperationsSim.format_focus_traits(5, 5, 0, 0.055, 1.04, 0)
+	_assert(compound_trait.find("爆款易用") >= 0 and compound_trait.find("性能旗舰") >= 0 and compound_trait.find(" · ") >= 0,
+		"CODE-4: multi-axis product focus displays every triggered trait")
+	_assert(is_equal_approx(OperationsSim.expected_base_q(72.0, 2, 83) + OperationsSim.ITERATION_ALIGN_OFFSET, 86.5), "H1: iteration target preserves predecessor plus V2 step on base_q scale")
+	_assert(OperationsSim.expected_base_q(45.0, 2, 83) < 72.0, "H1: gutted team does not receive free generational step bonus")
+	var st_cap99: GameState = TurnEngine.create_new_game(data, "tsinghua", "封顶校验", 2037)
+	st_cap99.staff = [{"id": 9951, "name": "顶配主程", "role": "software", "room": "lab", "tech_skill": 98, "biz_skill": 80, "loyalty": 95, "monthly_salary": 2000}]
+	st_cap99.own_products = [{"id": 1, "name": "前代神作", "category_id": 0, "kind": "software", "version": 1, "weighted_score": 97, "total_sold": 5000, "stock": 10, "unit_cost": 100, "base_price": 900, "sell_price": 900}]
+	st_cap99.category_max_version["0"] = 1
+	var fc_cap: Dictionary = OperationsSim.project_launch_forecast(st_cap99, data, 0, [4, 3, 3], 9951, 2, 2)
+	_assert(int(fc_cap.get("est_high", 100)) <= 99 and int(fc_cap.get("est_low", 100)) <= 97, "H1: V2+ forecast never exceeds 99 score cap")
+	var st_a2_cap: GameState = TurnEngine.create_new_game(data, "heir", "终局满分", 2038)
+	st_a2_cap.year = 2026
+	st_a2_cap.completed_43_years = true
+	st_a2_cap.total_own_products_launched = 20
+	st_a2_cap.total_premium_products = 10
+	_assert(int(ProgressionSim.evaluate_final_score(st_a2_cap, data).get("own_score", 0)) == 18, "A2: 2026 end-game own_score cap reaches full 18/18")
+	# 审查回归：科研地标(store_capacity=0)作总部扩建与改业态不归零、持有税顺序无关、迟交亏本单不自动倾销、安全垫覆盖广宣/负债、批量调价保留领跑溢价
+	var st_rd_up: GameState = TurnEngine.create_new_game(data, "researcher", "科研总部扩建", 2039, 3)
+	st_rd_up.cash = 5000000
+	var cap_b4_rd_up: int = int(st_rd_up.owned_sites[0].get("store_capacity", 0))
+	var rd_up_res: Dictionary = EstateSim.upgrade_site(st_rd_up, 3, data)
+	_assert(bool(rd_up_res.get("ok", false)) and int(st_rd_up.owned_sites[0].get("store_capacity", 0)) > cap_b4_rd_up, "HQ Zero-Cap Fix: upgrading research HQ (landmark 3) increases store_capacity")
+	EstateSim.buy_landmark(st_rd_up, data, 9, "lab")
+	var rep_to_hq: Dictionary = EstateSim.repurpose_owned_site(st_rd_up, data, 9, "hq")
+	_assert(bool(rep_to_hq.get("ok", false)) and int(EstateSim.get_site_by_landmark(st_rd_up, 9).get("store_capacity", 0)) >= 95, "HQ Zero-Cap Fix: repurposing research tower to HQ keeps >=95 store_capacity")
+	var st_hold_rev: GameState = TurnEngine.create_new_game(data, "speculator", "持有税逆序", 2040)
+	st_hold_rev.year = 2018
+	st_hold_rev.owned_sites = [
+		{"landmark_id": 12, "mode": "owned"},
+		{"landmark_id": 4, "mode": "owned"},
+		{"landmark_id": 1, "mode": "owned"},
+	]
+	var h_cost_a: int = EstateSim.monthly_holding_cost(st_hold_rev, data)
+	st_hold_rev.owned_sites.reverse()
+	var h_cost_b: int = EstateSim.monthly_holding_cost(st_hold_rev, data)
+	_assert(h_cost_a > 0 and h_cost_a == h_cost_b, "D8-a Order Invariance: monthly_holding_cost is independent of purchase order")
+	var st_late_guard: GameState = TurnEngine.create_new_game(data, "heir", "迟交止损", 2041)
+	st_late_guard.cash = 500000
+	st_late_guard.set_auto_ops_mode(2)
+	st_late_guard.agencies = [{"pid": 1, "name": "高成本代理", "cost_price": 750, "retail_price": 1000, "sell_price": 1000, "stock": 30, "stock_cost": 22500, "months_left": 10, "last_month_sold": 20, "retired": false}]
+	st_late_guard.pending_orders = [{"id": 9801, "kind": "wholesale", "client_name": "七折迟交户", "product_key": "ag:1", "product_name": "高成本代理", "qty": 20, "unit_price": 650, "original_unit_price": 930, "late": true, "expires_in": 2}]
+	var pv_loss: Dictionary = MarketSim.order_fulfill_preview(st_late_guard, st_late_guard.pending_orders[0])
+	var ev_loss: Array = []
+	MarketSim._run_auto_orders_if_enabled(st_late_guard, ev_loss, data)
+	_assert(int(pv_loss.get("true_profit", 0)) < 0 and st_late_guard.pending_orders.size() == 1, "Auto-Orders Loss Guard: mode=2 skips below-cost 70% late orders")
+	var res_base: int = MarketSim._auto_ops_safe_reserve(st_late_guard, data)
+	st_late_guard.company_ad_tier = 3
+	st_late_guard.debt = 5000000
+	st_late_guard.debt_monthly_rate = 0.01
+	_assert(MarketSim._auto_ops_safe_reserve(st_late_guard, data) > res_base + 50000, "Auto-Ops Reserve: safe reserve accounts for company ads and debt interest")
+	var st_leader_opt: GameState = TurnEngine.create_new_game(data, "tsinghua", "领跑定价权", 2042)
+	st_leader_opt.reputation = 90
+	st_leader_opt.company_ad_tier = 2
+	st_leader_opt.rival_products = []
+	st_leader_opt.own_products = [{"id": 1, "name": "领跑旗舰", "category_id": 0, "kind": "software", "version": 3, "weighted_score": 95, "base_price": 1000, "sell_price": 1000, "unit_cost": 160, "stock": 200, "awareness": 95.0, "sales_channel": 0}]
+	var opt_leader_r: Dictionary = MarketSim.optimize_all_prices(st_leader_opt, data)
+	_assert(bool(opt_leader_r.get("ok", false)) and int(st_leader_opt.own_products[0]["sell_price"]) >= 1180, "Pricing Power: optimize_all_prices preserves category-leader premium (>=118% fair price)")
 
 	# Bank loan increases cash & financing_in without changing gross_profit
 	var st_ln: GameState = TurnEngine.create_new_game(data, "speculator", "借贷单列", 26203)

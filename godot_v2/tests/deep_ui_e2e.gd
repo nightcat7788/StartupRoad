@@ -154,14 +154,31 @@ func _process(_delta: float) -> bool:
 		return false
 
 	if _step == 3:
-		# 1. 选人界面：点击真实开始按钮进入 1984
+		# 1. 注册界面：选择身世与首处总部，再点击真实开始按钮进入 1984
 		_main.call("_select_protagonist", "heir")
+		var starter_office_btn: Button = _find_button_by_substr(_main, "燕园智研大厦")
+		_assert(starter_office_btn != null, "Start screen: registration offers research HQ selection")
+		if starter_office_btn != null:
+			starter_office_btn.pressed.emit()
+		_assert(int(_main.get("selected_starter_landmark")) == 3, "Start screen: office button updates selected starter HQ")
+		var start_controls_fit: bool = true
+		var start_vp: Vector2 = root.get_visible_rect().size
+		for rec in (_main.get("_protag_cards") as Dictionary).values():
+			var wrap: Control = (rec as Dictionary)["wrap"] as Control
+			var rect: Rect2 = wrap.get_global_rect()
+			start_controls_fit = start_controls_fit and rect.position.x >= 0.0 and rect.end.x <= start_vp.x and rect.end.y <= start_vp.y
+		for office_b in (_main.get("_starter_office_cards") as Dictionary).values():
+			var office_rect: Rect2 = (office_b as Control).get_global_rect()
+			start_controls_fit = start_controls_fit and office_rect.position.x >= 0.0 and office_rect.end.x <= start_vp.x and office_rect.end.y <= start_vp.y
+		_assert(start_controls_fit, "Start screen: all protagonist and starter-office cards stay inside viewport")
+		_main.call("_select_starter_office", 1)
 		var start_btn: Button = _find_button_by_substr(_main, "踏入 1984")
 		_assert(start_btn != null, "Start screen: find '踏入 1984' button")
 		if start_btn != null:
 			start_btn.pressed.emit()
 		var st: GameState = _main.get("state")
 		_assert(st != null and st.protagonist_id == "heir" and st.cash == 200000, "Start screen: heir start initializes ¥200,000")
+		_assert(st != null and not st.owned_sites.is_empty() and int(st.owned_sites[0].get("landmark_id", -1)) == 1, "Start screen: confirmed starter HQ enters new game state")
 		var gc: Control = _main.get("_guide_card")
 		_assert(gc != null, "Guide: 左侧编辑栏内存在引导卡")
 		var gw: Control = _main.get("_guide_wrap")

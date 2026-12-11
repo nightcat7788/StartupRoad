@@ -195,15 +195,19 @@ func _run_ad_channel_scan(data: DataLoader) -> void:
 	st.year = 2010
 	st.turn_index = 312
 	st.cash = 50000000
+	var cat9: Dictionary = data.categories_by_id.get(9, {})
+	var price_m: float = EstateSim.era_product_price_mult(2010, int(cat9.get("unlock_month", 24)), "hardware")
+	var sell_price: int = maxi(280, int(round(float(cat9.get("base_unit_price", 2592)) * price_m * (0.85 + 70.0 / 115.0) / 10.0)) * 10)
+	var unit_cost: int = maxi(70, int(round(float(sell_price) * float(cat9.get("unit_cost_ratio", 0.46)))))
 	var op: Dictionary = {
-		"id": 9002, "name": "扫描机型2", "kind": "hardware", "category_id": 1,
-		"weighted_score": 70, "base_price": 3000, "sell_price": 3000,
-		"unit_cost": 1500, "stock": 100000, "age_months": 6, "awareness": 45.0,
+		"id": 9002, "name": "扫描机型2", "kind": "hardware", "category_id": 9,
+		"weighted_score": 70, "base_price": sell_price, "sell_price": sell_price,
+		"unit_cost": unit_cost, "stock": 100000, "age_months": 6, "awareness": 45.0,
 		"sales_channel": 0, "ad_tier": 0, "version": 1, "protection_level": 0,
 	}
 	st.own_products = [op]
 	print("[ADSCAN] year=2010 单产品，扫广告档位与渠道组合（月度）")
-	print("[ADNOTE] mkt.revenue 已是扣渠道费后的净收入（net_unit_p），故不再重复扣 fee")
+	print("[ADNOTE] mkt.revenue 已是扣渠道费后的净收入（net_unit_p），故不再重复扣 fee；真实 sell_price=%d unit_cost=%d" % [sell_price, unit_cost])
 	for ch in [0, 1, 2]:
 		for ad in [0, 1, 2]:
 			op["sales_channel"] = ch
@@ -218,8 +222,8 @@ func _run_ad_channel_scan(data: DataLoader) -> void:
 			var u: int = int(mkt.get("units", 0))
 			var rev: int = int(mkt.get("revenue", 0))
 			var cost_ym: int = MarketSim.ad_tier_cost(st, ad)
-			# revenue 已扣渠道费；净毛利 = 净收入 - 生产成本 - 广告费
-			var net: int = rev - u * 1500 - cost_ym
+			# revenue 已扣渠道费；净毛利 = 净收入 - 真实公式生产成本 - 广告费
+			var net: int = rev - u * unit_cost - cost_ym
 			print("[ADROW] ch=%d ad=%d units=%-7d netrev=%-12d net=%-12d adcost=%-7d ovf=%d%%" % [
 				ch, ad, u, rev, net, cost_ym, int(st.last_store_overflow_pct),
 			])

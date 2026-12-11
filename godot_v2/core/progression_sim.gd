@@ -9,6 +9,14 @@ const FEATURE_META: Dictionary = {
 	"espionage_law": {"name": "商战暗战与法务", "hint": "1987年03月【中关村版权暗战】事件后解锁"},
 	"stock_market": {"name": "科创股市", "hint": "1990年12月【沪深交易所鸣锣开市】后解锁"},
 	"ipo": {"name": "企业 IPO 上市", "hint": "1992年04月【南巡春风与股份制改造】后解锁"},
+	"ma": {"name": "战略并购 M&A", "hint": "1992年04月 或完成 IPO / 声望达到 45 后解锁"},
+	"cat_internet": {"name": "互联网与即时通讯研发", "hint": "2000年01月 互联网与即时通讯赛道解锁"},
+	"mega_chain": {"name": "全国连锁数码大卖场", "hint": "2001年01月 中央商办大道与全国渠道扩张"},
+	"cat_phone": {"name": "智能手机与移动终端研发", "hint": "2008年01月 智能手机与移动终端赛道解锁"},
+	"ecom": {"name": "电商自营与全国分销", "hint": "2010年01月 电商渠道与自研分销网络"},
+	"cat_cloud": {"name": "云计算与大数据平台研发", "hint": "2013年01月 云计算与大数据赛道解锁"},
+	"xinchuang": {"name": "信创与政企自主生态", "hint": "2018年01月 信创政企合作与自主生态"},
+	"cat_ai": {"name": "大模型与 AI 算力研发", "hint": "2020年01月 大模型与智能算力赛道解锁"},
 }
 
 
@@ -45,6 +53,22 @@ static func is_unlocked(state: GameState, feat: String) -> bool:
 			return state.year > 1990 or (state.year == 1990 and state.month >= 12)
 		"ipo":
 			return state.year > 1992 or (state.year == 1992 and state.month >= 4)
+		"ma":
+			return RivalrySim.can_acquire_rivals(state)
+		"cat_internet":
+			return state.turn_index >= 192
+		"mega_chain":
+			return state.turn_index >= 204
+		"cat_phone":
+			return state.turn_index >= 288
+		"ecom":
+			return state.turn_index >= 312
+		"cat_cloud":
+			return state.turn_index >= 348
+		"xinchuang":
+			return state.turn_index >= 408
+		"cat_ai":
+			return state.turn_index >= 432
 	return true
 
 
@@ -59,7 +83,7 @@ static func unlock_feature(state: GameState, feat: String) -> bool:
 
 static func sync_feature_unlocks(state: GameState, events: Array) -> Array:
 	var newly: Array = []
-	for feat in ["research", "rivalry", "factory", "espionage_law", "stock_market", "ipo"]:
+	for feat in ["research", "rivalry", "factory", "espionage_law", "stock_market", "ipo", "ma", "cat_internet", "mega_chain", "cat_phone", "ecom", "cat_cloud", "xinchuang", "cat_ai"]:
 		if not state.unlocked_features.has(feat) and is_unlocked(state, feat):
 			state.unlocked_features[feat] = state.date_string()
 			newly.append(feat)
@@ -407,12 +431,19 @@ const BANKRUPT_SCORE_RATIO: float = 0.5
 static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictionary:
 	var nw: int = state.net_worth(data)
 	var score: int = 0
-	# 平衡多维度权重：净资产(34) + 里程碑(26) + 自研实业(18) + IPO(8) + 声望(8) + 生态并购/设施/峰会荣誉(10)
-	# 理论上限 104 分。评级阈值按该上限标定，见下方 GRADE_THRESHOLDS。
-	score += mini(34, int(round(log(maxf(10000.0, float(maxi(10000, nw)))) / log(10.0) * 4.0)))
+	# 平衡多维度权重：净资产(20+14) + 里程碑(26) + 自研实业(18) + IPO(8) + 声望(8) + 生态(10)
+	var nw_absolute: int = mini(20, int(round(log(maxf(10000.0, float(maxi(10000, nw)))) / log(10.0) * 2.5)))
+	var rank_info: Dictionary = RivalAiSim.company_rankings(state, data)
+	var rank_n: int = maxi(2, int(rank_info.get("total", 2)))
+	var player_rank: int = clampi(int(rank_info.get("player_rank", rank_n)), 1, rank_n)
+	var nw_rank: int = int(round(14.0 * float(rank_n - player_rank) / float(rank_n - 1)))
+	score += nw_absolute + nw_rank
 	score += milestone_score(state.achieved_milestones.size())
 	var total_own_hist: int = maxi(state.own_products.size(), state.total_own_products_launched)
-	score += mini(18, total_own_hist * 3)
+	var own_raw: int = mini(18, int(round(float(total_own_hist) * 0.5)) + state.total_premium_products)
+	var own_era_cap: int = 18 if state.completed_43_years else clampi(7 + int(round(float(state.year - 2010) * 0.6875)), 2, 18)
+	var own_score: int = mini(own_raw, own_era_cap)
+	score += own_score
 	score += 8 if state.ipo_completed else 0
 	score += mini(8, int(round(float(state.reputation) * 0.08)))
 	var fac_sum: int = EstateSim.facility_level(state, "lab") + EstateSim.facility_level(state, "sales") + EstateSim.facility_level(state, "mgmt")
@@ -520,6 +551,10 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 		"peak_net_worth": maxi(nw, state.peak_net_worth),
 		"total_revenue": state.total_revenue,
 		"own_products": total_own_hist,
+		"premium_products": state.total_premium_products,
+		"nw_absolute": nw_absolute,
+		"nw_rank": nw_rank,
+		"own_score": own_score,
 		"owned_towers": owned_towers,
 		"ma_deals": state.ma_deals_done,
 		"patent_income": patent_total,

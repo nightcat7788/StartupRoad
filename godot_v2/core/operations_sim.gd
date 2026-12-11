@@ -521,6 +521,32 @@ static func product_obsolete_age(max_life: int) -> int:
 	return maxi(max_life - 12, int(round(float(max_life) * 0.80)))
 
 
+static func iteration_quality_floor(prev_best_q: int) -> int:
+	return clampi(prev_best_q, 40, 94)
+
+
+const ITERATION_ALIGN_OFFSET: float = 11.0
+
+
+static func expected_base_q(team_raw: float, ver: int, prev_best_q: int = 0, route_budget_mod: float = 0.0) -> float:
+	var base_q: float = team_raw
+	if ver >= 2 and prev_best_q > 0:
+		var step_bonus: float = maxf(2.0, 4.0 - 0.5 * float(ver - 1))
+		var prev_base_q: float = float(prev_best_q) - ITERATION_ALIGN_OFFSET
+		var team_core: float = team_raw - route_budget_mod
+		if team_core < prev_base_q - 12.0:
+			# 团队实力相对前代基准断层超过 12 分时不给代际递进加分，防裁撤主力后无成本叠满 99。
+			# 预算/路线是玩家当期真实投入，不参与团队实力对折，避免高投入优势被保底再次抹平。
+			base_q = lerpf(team_core, prev_base_q, 0.5) + route_budget_mod
+			if route_budget_mod > 0.0:
+				# 仅真实追加投入可守住前代基准；零投入的断层团队仍会退步。
+				base_q = maxf(base_q, prev_base_q + route_budget_mod)
+		else:
+			var inherited_base: float = prev_base_q + 0.5 * route_budget_mod
+			base_q = maxf(team_raw, inherited_base) + step_bonus
+	return base_q
+
+
 static func predecessor_preview(state: GameState, category_id: int) -> Dictionary:
 	var cat_k: String = str(category_id)
 	var next_ver: int = int(state.category_max_version.get(cat_k, 0)) + 1
@@ -553,7 +579,7 @@ static func predecessor_preview(state: GameState, category_id: int) -> Dictionar
 	# 仅当该品类已有正式上市前代时才继承起步进度与换机潮（防止同品类并发立项白嫖未完工前代加成）
 	var has_pred: bool = shipped_ver >= 1
 	var init_prog: float = (20.0 if next_ver >= 3 else 10.0) if has_pred else 0.0
-	var q_floor: int = clampi(int(round(float(prev_best_q) * 0.75 + 4.0)), 40, 92) if (has_pred and prev_best_q > 0) else 0
+	var q_floor: int = iteration_quality_floor(prev_best_q) if (has_pred and prev_best_q > 0) else 0
 	var wave_months: int = 4 if has_pred else 0
 	var wave_boost: float = clampf(0.16 + float(prev_units) / 4500.0, 0.16, 0.34) if has_pred else 0.0
 	var badge: String = "初代全新立项（V1.0）"
@@ -915,7 +941,11 @@ static func project_launch_forecast(
 	var req_delta: float = clampf((eff_tech - float(category_tech_req(cat))) * 0.25, -8.0, 4.0)
 	var plat_fc: Dictionary = tech_platform_bonuses(state, kind)
 	var plat_q_fc: float = float(int(plat_fc.get("quality_bonus", 0)))
-	var base_q: float = eff_tech * 0.60 + 2.0 + support_syn + minf(14.0, float(next_ver - 1) * 4.0) + rd_b + role_b + spec_b + leg_b + dist_b + fac_b + protag_b + plat_q_fc + float(int((BUDGET_TIERS[bt_i] as Dictionary).get("quality_mod", 0))) + float(int(rt_d.get("quality_mod", 0))) + float(int(ag_exp.get("quality_bonus", 0))) + req_delta
+	var bt_q_fc: float = float(int((BUDGET_TIERS[bt_i] as Dictionary).get("quality_mod", 0)))
+	var rt_q_fc: float = float(int(rt_d.get("quality_mod", 0)))
+	var route_q_mod_fc: float = bt_q_fc + rt_q_fc
+	var team_raw: float = eff_tech * 0.60 + 2.0 + support_syn + rd_b + role_b + spec_b + leg_b + dist_b + fac_b + protag_b + plat_q_fc + route_q_mod_fc + float(int(ag_exp.get("quality_bonus", 0))) + req_delta
+	var base_q: float = expected_base_q(team_raw, next_ver, int(pred.get("prev_best_q", 0)), route_q_mod_fc)
 
 	var align_sum: float = 0.0
 	for i in range(3):
@@ -925,7 +955,7 @@ static func project_launch_forecast(
 	var mid_score: int = clampi(int(round(base_q + align_sum / 10.0 + 1.0)), 36, 98)
 	var q_floor: int = int(pred.get("quality_floor", 0))
 	if next_ver >= 2 and q_floor > 0:
-		mid_score = maxi(mid_score, q_floor)
+		mid_score = clampi(maxi(mid_score, q_floor), 36, 98)
 	var est_low: int = clampi(mid_score - 3, 35, 97)
 	var est_high: int = clampi(mid_score + 4, est_low + 1, 99)
 
@@ -1141,6 +1171,8 @@ static func _launch_finished_project(
 	state.category_max_version[cat_k_fin] = maxi(int(state.category_max_version.get(cat_k_fin, 0)), int(launched["version"]))
 	state.own_products.append(launched)
 	state.total_own_products_launched += 1
+	if int(launched.get("weighted_score", 0)) >= 80:
+		state.total_premium_products += 1
 	state.add_reputation(3 if early_ship else 5)
 	if state.total_own_products_launched == 1 or int(launched["version"]) >= 2 or int(launched["weighted_score"]) >= 78:
 		state.add_chronicle("自研发布", "正式发布自研产品【%s】（%d分 · %s%s）" % [
@@ -1188,6 +1220,17 @@ static func _launch_finished_project(
 		"product_id": int(launched["id"]),
 	})
 	return launched
+
+
+static func format_focus_traits(f0_v: int, f1_v: int, f2_v: int, hype_boost: float, perf_price_mult: float, extra_life: int) -> String:
+	var traits: PackedStringArray = PackedStringArray()
+	if f0_v >= 5:
+		traits.append("爆款易用（首销3月+%d%%）" % int(round(hype_boost * 100.0)))
+	if f1_v >= 5:
+		traits.append("性能旗舰（溢价+%d%%）" % int(round((perf_price_mult - 1.0) * 100.0)))
+	if f2_v >= 5:
+		traits.append("长寿品质（寿命+%d月）" % extra_life)
+	return " · ".join(traits)
 
 
 static func _finalize_product(
@@ -1250,7 +1293,15 @@ static func _finalize_product(
 	var pace_q_mod: float = float(int((RD_WORK_PACES[pace_idx_q] as Dictionary).get("quality_bonus", 0)))
 	var plat_fin: Dictionary = tech_platform_bonuses(state, kind)
 	var plat_q_fin: float = float(int(plat_fin.get("quality_bonus", 0)))
-	var base_q: float = effective_tech * 0.60 + 2.0 + support_syn + minf(14.0, float(ver - 1) * 4.0) + rd_q_from_bonus + role_q_bonus + spec_q_bonus + leg_q_bonus + dist_q_bonus + fac_q_bonus + protag_q_bonus + plat_q_fin + bt_q_mod + rt_q_mod + pace_q_mod + ag_q_bonus + extra_fund_q + qa_q_bonus + bug_q_mod + early_gap_pen + req_q_delta
+	var prev_best_q: int = int(proj.get("prev_best_q", 0))
+	var prev_units: int = int(proj.get("prev_units", 0))
+	for existing_p in state.own_products:
+		if int(existing_p.get("category_id", -1)) == cat_id:
+			prev_best_q = maxi(prev_best_q, int(existing_p.get("weighted_score", 0)))
+			prev_units = maxi(prev_units, int(existing_p.get("total_sold", 0)))
+	var setup_raw: float = effective_tech * 0.60 + 2.0 + support_syn + rd_q_from_bonus + role_q_bonus + spec_q_bonus + leg_q_bonus + dist_q_bonus + fac_q_bonus + protag_q_bonus + plat_q_fin + bt_q_mod + rt_q_mod + ag_q_bonus + req_q_delta
+	var dev_exec_mod: float = pace_q_mod + extra_fund_q + qa_q_bonus + bug_q_mod + early_gap_pen
+	var base_q: float = expected_base_q(setup_raw, ver, prev_best_q, bt_q_mod + rt_q_mod) + dev_exec_mod
 	var dim_scores: Array = []
 	var weighted_sum: float = 0.0
 	var f0_v: int = int(focus[0]) if focus.size() > 0 else 4
@@ -1274,23 +1325,11 @@ static func _finalize_product(
 	var hype_boost: float = clampf(float(f0_v - 4) * 0.055, 0.0, 0.18) if f0_v >= 5 else 0.0
 	var perf_price_mult: float = 1.0 + (clampf(float(f1_v - 4) * 0.04, 0.0, 0.14) if f1_v >= 5 else 0.0)
 	var extra_life: int = mini(14, (f2_v - 4) * 4) if f2_v >= 5 else 0
-	var focus_trait: String = ""
-	if f0_v >= 5:
-		focus_trait = "爆款易用（首销3月+%d%%）" % int(round(hype_boost * 100.0))
-	elif f1_v >= 5:
-		focus_trait = "性能旗舰（溢价+%d%%）" % int(round((perf_price_mult - 1.0) * 100.0))
-	elif f2_v >= 5:
-		focus_trait = "长寿品质（寿命+%d月）" % extra_life
+	var focus_trait: String = format_focus_traits(f0_v, f1_v, f2_v, hype_boost, perf_price_mult, extra_life)
 
-	# V2/V3 代际品质保底与 4 个月换机潮
-	var prev_best_q: int = int(proj.get("prev_best_q", 0))
-	var prev_units: int = int(proj.get("prev_units", 0))
-	for existing_p in state.own_products:
-		if int(existing_p.get("category_id", -1)) == cat_id:
-			prev_best_q = maxi(prev_best_q, int(existing_p.get("weighted_score", 0)))
-			prev_units = maxi(prev_units, int(existing_p.get("total_sold", 0)))
+	# V2+ 代际品质保底与 4 个月换机潮
 	if ver >= 2 and prev_best_q > 0:
-		var q_floor: int = clampi(int(round(float(prev_best_q) * 0.75 + 4.0)), 40, 92)
+		var q_floor: int = iteration_quality_floor(prev_best_q)
 		if weighted_score < q_floor:
 			var lift: int = q_floor - weighted_score
 			weighted_score = q_floor
@@ -1432,7 +1471,7 @@ static func restock_unit_cost(state: GameState, prod: Dictionary) -> Dictionary:
 
 
 static func outsource_limits(state: GameState) -> Dictionary:
-	var cap_s: float = EstateSim.era_capacity_scale(state.year) if state != null else 1.0
+	var cap_s: float = EstateSim.era_factory_capacity_scale(state.year) if state != null else 1.0
 	var best_f: Dictionary = FactorySim.resolve_external_foundry(state) if state != null else {}
 	# 月度总产能上限 = 共享外协总池（最高已解锁档产能），与工厂面板口径完全同源
 	var m_cap: int = int(best_f.get("monthly_cap", maxi(120, int(round(120.0 * cap_s / 10.0)) * 10)))
@@ -1683,7 +1722,9 @@ static func upgrade_product_packaging(state: GameState, prod_id: int) -> Diction
 		state.cash -= cost
 		state.record_ledger("operating_expense", cost)
 		p["packaging_upgraded"] = true
-		p["weighted_score"] = mini(99, int(p.get("weighted_score", 70)) + 3)
+		var old_score: int = int(p.get("weighted_score", 70))
+		p["weighted_score"] = mini(99, old_score + 3)
+		state.record_premium_threshold_crossing(old_score, int(p["weighted_score"]))
 		p["focus_extra_life"] = int(p.get("focus_extra_life", 0)) + 8
 		p["launch_hype_months"] = maxi(int(p.get("launch_hype_months", 0)), 3)
 		p["launch_hype_boost"] = maxf(float(p.get("launch_hype_boost", 0.0)), 0.14)
@@ -1722,7 +1763,9 @@ static func release_maintenance_patch(state: GameState, prod_id: int) -> Diction
 		p["sp_patched"] = true
 		p["bug_risk"] = 0
 		var score_gain: int = 4 if prev_bugs >= 18 else 2
-		p["weighted_score"] = mini(99, int(p.get("weighted_score", 70)) + score_gain)
+		var old_score: int = int(p.get("weighted_score", 70))
+		p["weighted_score"] = mini(99, old_score + score_gain)
+		state.record_premium_threshold_crossing(old_score, int(p["weighted_score"]))
 		p["focus_extra_life"] = int(p.get("focus_extra_life", 0)) + 8
 		p["launch_hype_months"] = maxi(int(p.get("launch_hype_months", 0)), 2)
 		p["launch_hype_boost"] = maxf(float(p.get("launch_hype_boost", 0.0)), 0.10)
@@ -1944,7 +1987,9 @@ static func own_product_competitiveness(state: GameState, _data: DataLoader, pro
 	elif aw < 48.0:
 		advice = "市场热度偏低（%d），建议开启广宣或办发布会打响口碑" % int(round(aw))
 	elif tier == "leader":
-		advice = "已确立品类领跑：最优售价可上探至公允价 %d%%（定价权）、压制同赛道友商 -24%% 销量，适合扩招下游代理商放量！" % int(round(MarketSim.best_price_ratio(1.15 + price_tol_bonus, 0.5) * 100.0))
+		var leader_cost_r: float = float(maxi(1, int(prod.get("unit_cost", 200)))) / float(maxi(1, base_p))
+		var leader_fee_r: float = float((MarketSim.SALES_CHANNELS[ch_idx] as Dictionary).get("fee_rate", 0.0))
+		advice = "已确立品类领跑：最优售价可上探至公允价 %d%%（定价权）、压制同赛道友商 -24%% 销量，适合扩招下游代理商放量！" % int(round(MarketSim.best_price_ratio(1.15 + price_tol_bonus, leader_cost_r, leader_fee_r) * 100.0))
 	else:
 		advice = "表现稳健，补齐软硬生态/行业套装或拓展下游代理商可冲击品类领跑"
 

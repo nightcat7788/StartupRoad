@@ -4,6 +4,26 @@ extends RefCounted
 # 商业情报 (SPY)、法务外交 (LAW) 与战略并购 (M&A) 商战中心面板
 
 
+static func ma_cash_risk_info(state: GameState, price: int, data: DataLoader = null) -> Dictionary:
+	var monthly_fixed: int = TalentSim.total_monthly_payroll(state) + EstateSim.total_monthly_rent(state) + MarketSim.total_monthly_ad_spend(state)
+	if state.debt > 0:
+		monthly_fixed += int(round(float(state.debt) * state.debt_monthly_rate))
+	if state.legal_shield_active:
+		monthly_fixed += RivalrySim.current_shield_fee(state)
+	if data != null:
+		monthly_fixed += EstateSim.monthly_holding_cost(state, data)
+	var remaining: int = state.cash - maxi(0, price)
+	var spend_ratio: float = float(maxi(0, price)) / float(maxi(1, state.cash))
+	var remaining_ratio: float = float(maxi(0, remaining)) / float(maxi(1, state.cash))
+	var risky: bool = state.cash <= 0 or spend_ratio > 0.40 or remaining < monthly_fixed * 6
+	return {
+		"remaining": remaining,
+		"remaining_ratio": remaining_ratio,
+		"monthly_fixed": monthly_fixed,
+		"risky": risky,
+	}
+
+
 static func render(
 	box: VBoxContainer,
 	state: GameState,
@@ -368,6 +388,18 @@ static func _render_ma_tab(
 			)
 			gain_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			mv.add_child(gain_l)
+
+			var risk: Dictionary = ma_cash_risk_info(state, price, data)
+			var is_risky: bool = bool(risk.get("risky", false))
+			var risk_txt: String = "全现金并购后剩余现金 %s（占当前 %d%%）" % [
+				ThemeFactory.fmt_compact_money(int(risk["remaining"])), int(round(float(risk["remaining_ratio"]) * 100.0))
+			]
+			if is_risky:
+				risk_txt += " · 高风险：支出超 40% 或不足 6 个月固定成本"
+			var risk_l: Label = UiWidgets.make_label(risk_txt, 11, ThemeFactory.COL_RED_DARK if is_risky else ThemeFactory.COL_GREEN_DARK, is_risky)
+			risk_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			risk_l.tooltip_text = "现金安全线：并购支出不超过当前现金 40%%，且剩余现金至少覆盖 6 个月固定成本（当前估算 %s/月）" % ThemeFactory.fmt_compact_money(int(risk["monthly_fixed"]))
+			mv.add_child(risk_l)
 
 			var btn_row: HBoxContainer = HBoxContainer.new()
 			btn_row.add_theme_constant_override("separation", 8)

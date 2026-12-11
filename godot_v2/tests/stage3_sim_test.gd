@@ -71,7 +71,7 @@ func _test_districts_and_hotspots(data: DataLoader) -> void:
 	_assert(is_equal_approx(float(d0["mall_traffic_mult"]), 1.0), "District 1984: 0 malls -> traffic mult 1.0")
 	_assert(is_equal_approx(float(d0["office_tender_bonus"]), 0.0), "District 1984: Lv.1 rented starter HQ does not free-ride CBD tender bonus")
 	_assert(is_equal_approx(float(d0["office_credit_bonus"]), 0.0), "District 1984: mixed hotspot inactive before 2001")
-	EstateSim.upgrade_site(st, int(st.owned_sites[0]["landmark_id"]))
+	EstateSim.upgrade_site(st, int(st.owned_sites[0]["landmark_id"]), data)
 	var d0_up: Dictionary = EstateSim.district_bonus_summary(st, data)
 	_assert(is_equal_approx(float(d0_up["office_tender_bonus"]), 0.16), "District 1984: upgraded Lv.2 mixed HQ activates +16% CBD tender rate")
 
@@ -174,7 +174,7 @@ func _test_office_tier_and_facilities(data: DataLoader) -> void:
 
 	# Multi-path agency slot expansion: HQ upgrade (+1) + store lease (+2) / upgrade (+2) / buyout (+1) + cap 36
 	var hq_id: int = int(st.owned_sites[0]["landmark_id"])
-	var up_hq: Dictionary = EstateSim.upgrade_site(st, hq_id)
+	var up_hq: Dictionary = EstateSim.upgrade_site(st, hq_id, data)
 	_assert(bool(up_hq["ok"]) and EstateSim.max_agency_slots(st) == 27, "Agency slots: HQ Lv.1->2 adds +1 slot (26 -> 27, got %d)" % EstateSim.max_agency_slots(st))
 	var mall_lm_id: int = -1
 	for lm_s in data.landmarks:
@@ -184,7 +184,7 @@ func _test_office_tier_and_facilities(data: DataLoader) -> void:
 	if mall_lm_id >= 0:
 		var lr_s: Dictionary = EstateSim.lease_landmark(st, data, mall_lm_id, "store")
 		_assert(bool(lr_s["ok"]) and EstateSim.max_agency_slots(st) == 29, "Agency slots: leasing store adds +2 slots (27 -> 29, got %d)" % EstateSim.max_agency_slots(st))
-		var up_st: Dictionary = EstateSim.upgrade_site(st, mall_lm_id)
+		var up_st: Dictionary = EstateSim.upgrade_site(st, mall_lm_id, data)
 		_assert(bool(up_st["ok"]) and EstateSim.max_agency_slots(st) == 31, "Agency slots: upgrading store Lv.1->2 adds +2 slots (29 -> 31, got %d)" % EstateSim.max_agency_slots(st))
 		st.cash = 5000000
 		var buy_st: Dictionary = EstateSim.buy_landmark(st, data, mall_lm_id, "store")
@@ -387,7 +387,7 @@ func _test_operations_lead_antidilution_and_v2v3_wave(data: DataLoader) -> void:
 
 	var pv2: Dictionary = OperationsSim.predecessor_preview(st_v, 0)
 	_assert(bool(pv2["has_predecessor"]) and int(pv2["next_version"]) == 2 and is_equal_approx(float(pv2["init_progress"]), 10.0), "Operations 3.5: V2 predecessor_preview shows 10% start progress")
-	_assert(int(pv2["quality_floor"]) == int(round(88.0 * 0.75 + 4.0)), "Operations 3.5: V2 quality floor = prev_best_q*0.75 + 4 (got %d)" % int(pv2["quality_floor"]))
+	_assert(int(pv2["quality_floor"]) == 88, "Operations 3.5: H1 V2 quality floor preserves predecessor score (got %d)" % int(pv2["quality_floor"]))
 
 	var st_v2_res: Dictionary = OperationsSim.start_project(st_v, data, 0, "代际文字 2.0", [4, 3, 3], -1, true)
 	_assert(bool(st_v2_res["ok"]) and is_equal_approx(float((st_v2_res["project"] as Dictionary)["progress"]), 10.0), "Operations 3.5: V2 project starts at 10% progress")

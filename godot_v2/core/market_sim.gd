@@ -2,10 +2,9 @@ class_name MarketSim
 extends RefCounted
 
 
-# 单品广宣档位。ad=2 曾是纯亏损按钮：boost 仅比 ad=1 多 15.3%，但每 1% boost
-# 的单价从 222 元涨到 333 元（贵 50%），实测 2010 三渠道 ad1→ad2 全部净亏
-# （-16500 / -13380 / -13800）。改为 boost 1.40 + 费 10000：全渠道边际转正且
-# 递进递减（ad0→ad1 +18000 > ad1→ad2 +15353），避免「无脑拉满」。
+# 单品广宣档位。当前定价与销量公式下，全档边际为正且高档不劣化：
+# ad0→ad1 与 ad1→ad2 均有真实增量收益，高投放不再成为纯亏损按钮；
+# 后期仍需结合产品毛利、渠道和库存判断，而非无脑拉满。
 const AD_TIERS: Array = [
 	{"name": "自然口碑", "cost": 0, "boost": 1.00},
 	{"name": "报刊广宣", "cost": 4000, "boost": 1.18},
@@ -559,7 +558,7 @@ static func _settle_distributors_monthly(state: GameState, data: DataLoader, rng
 
 static func restock_batch_profile(state: GameState) -> Dictionary:
 	var yr: int = state.year if state != null else 1984
-	var cap_s: float = EstateSim.era_capacity_scale(yr)
+	var cap_s: float = EstateSim.era_market_scale(yr)
 	var ag_small: int = _clean_batch_qty(50.0 * cap_s, 50)
 	var ag_large: int = ag_small * 2
 	var low_cash_bar: int = int(round(45000.0 * EstateSim.era_ops_mult(yr)))
@@ -928,6 +927,12 @@ static func company_ad_info(state: GameState, tier: int = -1) -> Dictionary:
 	return d
 
 
+static func company_ad_capacity_warning(state: GameState) -> String:
+	if state == null or state.company_ad_tier <= 0 or state.last_store_overflow_pct <= 15:
+		return ""
+	return "当前门店溢出 %d%%，新增曝光无法完全转化为销量；请先启用分销渠道或扩建门店。" % state.last_store_overflow_pct
+
+
 static func set_company_ad_tier(state: GameState, tier: int, slogan: Variant = null) -> Dictionary:
 	if state == null:
 		return {"ok": false, "msg": "未加载公司状态。"}
@@ -942,10 +947,11 @@ static func set_company_ad_tier(state: GameState, tier: int, slogan: Variant = n
 	if clamped == 0:
 		return {"ok": true, "msg": "已停止公司级全城品牌广告，地图品牌广告位已撤下。"}
 	var pct: int = int(round(float(info["sales_bonus"]) * 100.0))
+	var capacity_warning: String = company_ad_capacity_warning(state)
 	return {
 		"ok": true,
-		"msg": "已开启公司级广告「%s」（月费 ¥%d，全线销量 +%d%%）：%s！" % [
-			String(info["name"]), cost, pct, String(info["spots"])
+		"msg": "已开启公司级广告「%s」（月费 ¥%d，销售需求修正 +%d%%）：%s！%s" % [
+			String(info["name"]), cost, pct, String(info["spots"]), ("（%s）" % capacity_warning) if not capacity_warning.is_empty() else ""
 		],
 	}
 
@@ -964,7 +970,7 @@ static func settle_company_ad_monthly(state: GameState, events: Array) -> void:
 				"type": "company_ad",
 				"room": "market",
 				"title": "全城品牌曝光 · %s" % String(info["name"]),
-				"text": "中关村品牌广告持续发酵：全线销量 +%d%%，企业声望 %s（当前 %s）。" % [
+				"text": "中关村品牌广告持续发酵：销售需求修正 +%d%%，企业声望 %s（当前 %s）。" % [
 					int(round(float(info["sales_bonus"]) * 100.0)), GameState.fmt_rep_delta(state.rep_last_delta), state.fmt_rep()
 				],
 			})
@@ -1297,17 +1303,23 @@ static func execute_bulk_restock(state: GameState) -> Dictionary:
 	return {"ok": true, "msg": "一键补货完成：已为 %d 款低库存商品补齐货源，合计投入 ¥%d！%s" % [done_cnt, spent, skip_txt]}
 
 
-static func optimize_all_prices(state: GameState) -> Dictionary:
-	# 结合当期宏观景气周期给批量上架提供建议定价（景气期吃溢价，寒冬期保走量回笼现金）
+static func optimize_all_prices(state: GameState, data: DataLoader = null) -> Dictionary:
+	# 结合当期宏观景气周期与单品真实竞争力档位（p_tol / 渠道费率 / 成本率）批量校准最优毛利售价
+	var eff_data: DataLoader = EstateSim.resolve_data(data)
 	var cyc: Dictionary = EstateSim.macro_cycle_info(state.year, state.month)
 	var bias: float = float(cyc.get("price_bias", 1.0))
+	var own_bias: float = clampf(1.0 + (bias - 1.0) * 0.5, 0.98, 1.02)
 	var changed: int = 0
 	for op in state.own_products:
 		if int(op.get("flash_sale_months", 0)) > 0:
 			continue
 		var fair_o: int = maxi(280, int(op.get("base_price", op.get("sell_price", 800))))
 		var unit_c: int = int(op.get("unit_cost", 150))
-		var target_o: int = clampi(int(round(float(fair_o) * 1.04 * bias / 10.0)) * 10, unit_c + 40, fair_o * 3)
+		var ci_o: Dictionary = OperationsSim.own_product_competitiveness(state, eff_data, op)
+		var ptol_o: float = 1.15 + float(ci_o.get("price_tol_bonus", 0.0))
+		var padv_o: Dictionary = pricing_advice(op, false, ptol_o)
+		var best_p: int = int(padv_o.get("best_price", fair_o))
+		var target_o: int = clampi(int(round(float(best_p) * own_bias / 10.0)) * 10, unit_c + 40, maxi(unit_c + 240, int(round(float(fair_o) * 2.5))))
 		var cur_o: int = int(op.get("sell_price", fair_o))
 		if abs(target_o - cur_o) >= maxi(10, int(round(float(fair_o) * 0.03))):
 			op["sell_price"] = target_o
@@ -1348,8 +1360,18 @@ static func fulfill_all_ready_orders(state: GameState) -> Dictionary:
 	return {"ok": true, "msg": "一键交付 %d 笔现货大单，合计回款 ¥%d！" % [done_n, total_rev], "count": done_n, "revenue": total_rev}
 
 
-static func _auto_ops_safe_reserve(state: GameState) -> int:
-	var monthly_fixed: int = EstateSim.total_monthly_rent(state) + TalentSim.total_monthly_payroll(state)
+static func _auto_ops_safe_reserve(state: GameState, data: DataLoader = null) -> int:
+	var mgmt_b: Dictionary = TalentSim.mgmt_bonus_summary(state)
+	var fac_b: Dictionary = EstateSim.facility_bonuses(state)
+	var ops_disc: float = clampf(float(mgmt_b.get("cost_discount", 0.0)) + float(fac_b.get("fixed_cost_discount", 0.0)), 0.0, 0.28)
+	var payroll_disc: float = minf(0.10, ops_disc * 0.40)
+	var payroll: int = int(round(float(TalentSim.total_monthly_payroll(state)) * (1.0 - payroll_disc)))
+	var rent: int = int(round(float(EstateSim.total_monthly_rent(state)) * (1.0 - ops_disc)))
+	var ad_spend: int = int(round(float(total_monthly_ad_spend(state)) * (1.0 - ops_disc)))
+	var interest: int = int(round(float(state.debt) * state.debt_monthly_rate)) if state.debt > 0 else 0
+	var shield_cost: int = int(round(float(RivalrySim.current_shield_fee(state)) * (1.0 - ops_disc))) if state.legal_shield_active else 0
+	var holding_cost: int = EstateSim.monthly_holding_cost(state, EstateSim.resolve_data(data))
+	var monthly_fixed: int = payroll + rent + ad_spend + interest + shield_cost + holding_cost
 	return maxi(int(round(25000.0 * EstateSim.era_ops_mult(state.year))), int(round(float(monthly_fixed) * 1.5)))
 
 
@@ -1397,7 +1419,7 @@ static func auto_ops_coverage(state: GameState) -> Dictionary:
 	}
 
 
-static func _run_auto_restock_if_enabled(state: GameState, events: Array) -> void:
+static func _run_auto_restock_if_enabled(state: GameState, events: Array, data: DataLoader = null) -> void:
 	if not state.auto_restock_active():
 		return
 	var plan: Dictionary = bulk_restock_plan(state)
@@ -1406,7 +1428,7 @@ static func _run_auto_restock_if_enabled(state: GameState, events: Array) -> voi
 		return
 	var cov: Dictionary = auto_ops_coverage(state)
 	var managed_keys: Dictionary = cov["keys"]
-	var safe_reserve: int = _auto_ops_safe_reserve(state)
+	var safe_reserve: int = _auto_ops_safe_reserve(state, data)
 	var done_cnt: int = 0
 	var spent: int = 0
 	var skipped_cap: int = 0
@@ -1437,12 +1459,12 @@ static func _run_auto_restock_if_enabled(state: GameState, events: Array) -> voi
 		})
 
 
-static func _run_auto_orders_if_enabled(state: GameState, events: Array) -> void:
+static func _run_auto_orders_if_enabled(state: GameState, events: Array, data: DataLoader = null) -> void:
 	if not state.auto_orders_active() or state.pending_orders.is_empty():
 		return
 	var cov: Dictionary = auto_ops_coverage(state)
 	var managed_keys: Dictionary = cov["keys"]
-	var safe_reserve: int = _auto_ops_safe_reserve(state)
+	var safe_reserve: int = _auto_ops_safe_reserve(state, data)
 	var queue: Array = state.pending_orders.duplicate()
 	queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var ea: int = int(a.get("expires_in", 9))
@@ -1465,14 +1487,18 @@ static func _run_auto_orders_if_enabled(state: GameState, events: Array) -> void
 		if not bool(pv.get("valid", false)):
 			continue
 		var deficit: int = int(pv.get("deficit", 0))
+		var true_profit: int = int(pv.get("true_profit", pv.get("net_gain", 0)))
 		if deficit == 0:
+			# 7 折迟交单若已跌破库存成本，不自动亏本倾销，留给玩家手动决定是否回笼现金
+			if bool(od.get("late", false)) and true_profit < 0:
+				continue
 			var r_ok: Dictionary = fulfill_order(state, oid)
 			if bool(r_ok.get("ok", false)):
 				done_n += 1
 				total_rev += int(r_ok.get("revenue", 0))
 		elif not bool(pv.get("retired_block", false)):
 			var rcost: int = int(pv.get("restock_cost", 0))
-			if int(pv.get("net_gain", 0)) > 0 and state.cash - rcost >= safe_reserve:
+			if true_profit > 0 and int(pv.get("net_gain", 0)) > 0 and state.cash - rcost >= safe_reserve:
 				var r_rf: Dictionary = restock_and_fulfill_order(state, oid)
 				if bool(r_rf.get("ok", false)):
 					done_n += 1
@@ -1829,6 +1855,8 @@ static func acquire_rival_product(state: GameState, data: DataLoader, rival_prod
 	state.next_product_id += 1
 	state.own_products.append(owned_prod)
 	state.total_own_products_launched += 1
+	if int(owned_prod.get("weighted_score", 0)) >= 80:
+		state.total_premium_products += 1
 	state.add_reputation(2)
 	state.add_chronicle("产品收购", "斥资 %s 收购【%s】旗下产品【%s】（%d分），纳入自主产品线！" % [ThemeFactory.fmt_compact_money(buyout_price), rv_nm, String(owned_prod["name"]), qual])
 	return {
@@ -2048,11 +2076,13 @@ static func fulfill_order(state: GameState, order_id: int) -> Dictionary:
 		state.total_revenue += rev
 		state.record_ledger("sales_revenue", rev)
 		state.record_ledger("sales_cogs", od_cogs)
-		var rep_gain_od: int = (2 if state.reputation < 70 else 1) if String(od.get("kind", "")) == "tender" else (1 if state.reputation < 45 else 0)
+		var is_late: bool = bool(od.get("late", false))
+		var rep_gain_od: int = 0 if is_late else ((2 if state.reputation < 70 else 1) if String(od.get("kind", "")) == "tender" else (1 if state.reputation < 45 else 0))
 		if rep_gain_od > 0:
 			state.add_reputation(rep_gain_od)
 		state.pending_orders.remove_at(i)
-		return {"ok": true, "msg": "成功交付 %s【%s】×%d，立即回款 ¥%d！" % [String(od["client_name"]), String(od["product_name"]), qty, rev], "revenue": rev}
+		var delivery_label: String = "迟交履约" if is_late else "成功交付"
+		return {"ok": true, "msg": "%s %s【%s】×%d，立即回款 ¥%d！" % [delivery_label, String(od["client_name"]), String(od["product_name"]), qty, rev], "revenue": rev, "late": is_late}
 	return {"ok": false, "msg": "订单已失效。"}
 
 
@@ -2098,6 +2128,8 @@ static func bid_tender_order(state: GameState, data: DataLoader, order_id: int, 
 			continue
 		if String(od.get("kind", "")) != "tender":
 			return {"ok": false, "msg": "仅重点招标单支持加价议价冲标。"}
+		if bool(od.get("late", false)):
+			return {"ok": false, "msg": "迟交订单已锁定 7 折补救价，不能再加价冲标；请尽快直接交付。"}
 		var pkey: String = String(od.get("product_key", ""))
 		var target: Dictionary = _find_product_by_key(state, pkey)
 		if target.is_empty():
@@ -2137,27 +2169,37 @@ static func bid_tender_order(state: GameState, data: DataLoader, order_id: int, 
 
 static func order_fulfill_preview(state: GameState, od: Dictionary) -> Dictionary:
 	var pkey: String = String(od.get("product_key", ""))
-	var qty: int = int(od.get("qty", 0))
+	var is_ag_pv: bool = pkey.begins_with("ag:")
+	var qty: int = maxi(0, int(od.get("qty", 0)))
 	var unit_price: int = int(od.get("unit_price", 0))
 	var target: Dictionary = _find_product_by_key(state, pkey)
-	var stock: int = int(target.get("stock", 0)) if not target.is_empty() else 0
+	var stock: int = maxi(0, int(target.get("stock", 0))) if not target.is_empty() else 0
 	var deficit: int = maxi(0, qty - stock)
+	var existing_cogs: int = 0
+	if not target.is_empty() and stock > 0 and qty > 0:
+		var take_existing: int = mini(stock, qty)
+		var cur_stock_cost: int = GameState.item_stock_cost(target, is_ag_pv)
+		existing_cogs = cur_stock_cost if take_existing >= stock else clampi(int(round(float(cur_stock_cost) * float(take_existing) / float(stock))), 0, cur_stock_cost)
 	var restock_cost: int = 0
 	if deficit > 0 and not target.is_empty():
-		if pkey.begins_with("ag:"):
+		if is_ag_pv:
 			restock_cost = agency_restock_cost(state, target, deficit)
 		else:
 			var uc_o: int = int(OperationsSim.restock_unit_cost(state, target)["unit_cost"])
 			restock_cost = uc_o * deficit
 	var gross_rev: int = qty * unit_price
+	var total_cogs: int = existing_cogs + restock_cost
 	return {
 		"valid": not target.is_empty(),
-		"retired_block": pkey.begins_with("ag:") and bool(target.get("retired", false)) and deficit > 0,
+		"retired_block": is_ag_pv and bool(target.get("retired", false)) and deficit > 0,
 		"stock": stock,
 		"deficit": deficit,
+		"existing_cogs": existing_cogs,
 		"restock_cost": restock_cost,
+		"total_cogs": total_cogs,
 		"gross_rev": gross_rev,
 		"net_gain": gross_rev - restock_cost,
+		"true_profit": gross_rev - total_cogs,
 	}
 
 
@@ -2231,8 +2273,8 @@ static func _find_product_by_key(state: GameState, pkey: String) -> Dictionary:
 static func settle_monthly_market(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array) -> Dictionary:
 	# 自动补货与供销托管前先同步退市与淘汰标记，避免替已退市或即将淘汰商品买进废库存
 	sync_product_lifecycle_flags(state, data)
-	_run_auto_restock_if_enabled(state, events)
-	_run_auto_orders_if_enabled(state, events)
+	_run_auto_restock_if_enabled(state, events, data)
+	_run_auto_orders_if_enabled(state, events, data)
 	var store_cap: int = EstateSim.total_store_capacity(state)
 	var sales_info: Dictionary = TalentSim.room_power(state, "sales")
 	var sales_count: int = int(sales_info.get("count", 0))
@@ -2622,29 +2664,59 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			final_agencies.append(ag)
 	state.agencies = final_agencies
 
-	# 3. 清理过期及关联产品已下架的僵尸订单（对正常过期的有效订单汇总提醒损失），并生成新的普单 / 大客户招标单
+	# 3. 订单到期先转 7 折迟交并保留 2 个月；迟交仍不履约才最终失效。
+	# 关联产品已下架的僵尸订单直接清理，不误报为经营损失。
 	var active_orders: Array = []
+	var late_cnt: int = 0
+	var late_discount_loss: int = 0
+	var late_recoverable_rev: int = 0
 	var expired_cnt: int = 0
 	var expired_rev: int = 0
 	for od in state.pending_orders:
 		var exp_in: int = int(od.get("expires_in", 1)) - 1
 		var prod_alive: bool = not _find_product_by_key(state, String(od.get("product_key", ""))).is_empty()
-		if exp_in > 0 and prod_alive:
+		if not prod_alive:
+			continue
+		if exp_in > 0:
 			od["expires_in"] = exp_in
 			active_orders.append(od)
-		elif exp_in <= 0 and prod_alive:
+		elif not bool(od.get("late", false)):
+			var old_unit_price: int = maxi(1, int(od.get("unit_price", 1)))
+			var late_unit_price: int = maxi(1, int(round(float(old_unit_price) * 0.70)))
+			var qty_late: int = maxi(0, int(od.get("qty", 0)))
+			od["original_unit_price"] = int(od.get("original_unit_price", old_unit_price))
+			od["unit_price"] = late_unit_price
+			od["late"] = true
+			od["late_since_turn"] = state.turn_index
+			od["expires_in"] = 2
+			active_orders.append(od)
+			late_cnt += 1
+			late_discount_loss += qty_late * (old_unit_price - late_unit_price)
+			late_recoverable_rev += qty_late * late_unit_price
+		else:
 			expired_cnt += 1
 			expired_rev += int(od.get("qty", 0)) * int(od.get("unit_price", 0))
 	state.pending_orders = active_orders
+	if late_cnt > 0:
+		var late_tip: String = "（可开启「供销托管」自动交付，或在卖场订单页一键交付）" if not state.auto_orders_active() else "（托管会按剩余期限优先处理；超出管理容量或触及现金安全垫的订单仍需手动安排）"
+		events.append({
+			"type": "orders_late",
+			"room": "sales",
+			"title": "订单转为迟交 · 7 折保留 2 个月",
+			"count": late_cnt,
+			"discount_loss": late_discount_loss,
+			"recoverable_revenue": late_recoverable_rev,
+			"text": "本月有 %d 笔订单未按期交付，已转为 7 折迟交并保留 2 个月，折让约 %s；现在履约仍可回款 %s。%s" % [late_cnt, ThemeFactory.fmt_compact_money(late_discount_loss), ThemeFactory.fmt_compact_money(late_recoverable_rev), late_tip],
+		})
 	if expired_cnt > 0:
 		var tip_od: String = "（可开启「供销托管」自动交付，或在卖场订单页一键交付）" if not state.auto_orders_active() else "（部分订单因库存/现金安全垫或管理部托管上限未能自动交付，可增招管理部员工或手动补齐）"
 		events.append({
 			"type": "orders_expired",
 			"room": "sales",
-			"title": "订单过期未交付",
+			"title": "迟交订单最终失效",
 			"count": expired_cnt,
 			"lost_revenue": expired_rev,
-			"text": "本月有 %d 笔客户订单过期未交付，错失潜在回款约 %s。%s" % [expired_cnt, ThemeFactory.fmt_compact_money(expired_rev), tip_od],
+			"text": "本月有 %d 笔迟交订单仍未交付，已最终失效，错失回款约 %s。%s" % [expired_cnt, ThemeFactory.fmt_compact_money(expired_rev), tip_od],
 		})
 
 	_spawn_monthly_orders(state, rng, events, data)

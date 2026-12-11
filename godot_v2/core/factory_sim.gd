@@ -55,7 +55,7 @@ static func available_capacity(state: GameState) -> int:
 static func external_foundries_for_state(state: GameState) -> Array:
 	var yr: int = state.year if state != null else 1984
 	var rep: int = state.reputation if state != null else 0
-	var cap_s: float = EstateSim.era_capacity_scale(yr) if state != null else 1.0
+	var cap_s: float = EstateSim.era_factory_capacity_scale(yr) if state != null else 1.0
 	var used_by: Dictionary = state.outsource_used_by_foundry if state != null else {}
 	var pool_cap: int = shared_outsource_pool_cap(state)
 	var pool_used: int = state.outsource_used_this_month if state != null else 0
@@ -118,7 +118,7 @@ static func _foundry_base_rows(yr: int, rep: int, cap_s: float) -> Array:
 static func shared_outsource_pool_cap(state: GameState) -> int:
 	var yr: int = state.year if state != null else 1984
 	var rep: int = state.reputation if state != null else 0
-	var cap_s: float = EstateSim.era_capacity_scale(yr) if state != null else 1.0
+	var cap_s: float = EstateSim.era_factory_capacity_scale(yr) if state != null else 1.0
 	var best_cap: int = 0
 	for f in _foundry_base_rows(yr, rep, cap_s):
 		if bool(f["unlocked"]):
@@ -229,7 +229,7 @@ static func spawn_monthly_oem_contracts(state: GameState, _data: DataLoader, rng
 		var act_rvs: Array = RivalAiSim.active_rivals(state)
 		if not act_rvs.is_empty():
 			client = String(act_rvs[rng.randi_range(0, act_rvs.size() - 1)]["name"])
-		var cap_scale: float = EstateSim.era_capacity_scale(state.year)
+		var cap_scale: float = EstateSim.era_factory_capacity_scale(state.year)
 		var units: int = int(round(float(int(tmpl["units"])) * cap_scale * rng.randf_range(0.85, 1.25) / 10.0)) * 10
 		var gross_fee: int = int(round(float(int(tmpl["fee"])) * rng.randf_range(0.92, 1.16)))
 		var gross_total: int = units * gross_fee

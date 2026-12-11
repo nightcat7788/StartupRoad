@@ -1142,36 +1142,156 @@ class ProductPedestal extends Control:
 
 
 class GameStockGauge extends Control:
+	const DIGIT_SEGMENTS: Dictionary = {
+		"0": [true, true, true, true, true, true, false],
+		"1": [false, true, true, false, false, false, false],
+		"2": [true, true, false, true, true, false, true],
+		"3": [true, true, true, true, false, false, true],
+		"4": [false, true, true, false, false, true, true],
+		"5": [true, false, true, true, false, true, true],
+		"6": [true, false, true, true, true, true, true],
+		"7": [true, true, true, false, false, false, false],
+		"8": [true, true, true, true, true, true, true],
+		"9": [true, true, true, true, false, true, true],
+	}
 	var stock_val: int = 0
 	var cap_ref: int = 120
 	var unit_txt: String = "套"
 	var turns_txt: String = ""
+	var sold_last: int = 0
+	var can_restock: bool = true
+	var months: float = -1.0
+	var _frame_sb: StyleBoxFlat
+	var _inner_sb: StyleBoxFlat
+	var _screen_sb: StyleBoxFlat
 
-	func _init(p_stock: int, p_ref: int = 120, p_unit: String = "套", p_turns: String = "") -> void:
+	func _init(p_stock: int, p_ref: int = 120, p_unit: String = "套", p_turns: String = "", p_sold_last: int = 0, p_can_restock: bool = true) -> void:
 		stock_val = maxi(0, p_stock)
 		cap_ref = maxi(10, p_ref)
 		unit_txt = p_unit
 		turns_txt = p_turns
-		custom_minimum_size = Vector2(76, 26)
+		sold_last = maxi(0, p_sold_last)
+		can_restock = p_can_restock
+		months = float(stock_val) / float(sold_last) if sold_last > 0 else -1.0
+		custom_minimum_size = Vector2(104, 68)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		_frame_sb = ThemeFactory.make_box(Color("#D8CEBA"), Color("#AC956C"), 8, 1, 3, 2, 2)
+		_inner_sb = ThemeFactory.make_box(Color("#E9E0CE"), Color("#B9A984"), 6, 1, 2, 2, 0)
+		_screen_sb = ThemeFactory.make_box(Color("#E6DECA"), Color("#B5A889"), 4, 1, 2, 1, 0)
+		tooltip_text = "当前现货 %d %s\n上月售出 %d %s\n%s\n%s" % [
+			stock_val, unit_txt, sold_last, unit_txt,
+			"按上月销量可售约 %.1f 月" % months if months >= 0.0 else "上月未产生销量，暂无法估算周转",
+			"建议保持至少 2 个月销量作为安全库存" if can_restock else "产品已停产，请优先清仓腾出货架柜位",
+		]
+
+	func _hseg(pos: Vector2, w: float, t: float) -> PackedVector2Array:
+		return PackedVector2Array([
+			pos + Vector2(t * 0.5, 0.0), pos + Vector2(w - t * 0.5, 0.0),
+			pos + Vector2(w, t * 0.5), pos + Vector2(w - t * 0.5, t),
+			pos + Vector2(t * 0.5, t), pos + Vector2(0.0, t * 0.5),
+		])
+
+	func _vseg(pos: Vector2, h: float, t: float) -> PackedVector2Array:
+		return PackedVector2Array([
+			pos + Vector2(t * 0.5, 0.0), pos + Vector2(t, t * 0.5),
+			pos + Vector2(t, h - t * 0.5), pos + Vector2(t * 0.5, h),
+			pos + Vector2(0.0, h - t * 0.5), pos + Vector2(0.0, t * 0.5),
+		])
+
+	func _draw_led_digit(origin: Vector2, digit_size: Vector2, digit: String, col: Color) -> void:
+		var states: Array = DIGIT_SEGMENTS.get(digit, [false, false, false, false, false, false, false])
+		var w: float = digit_size.x
+		var h: float = digit_size.y
+		var t: float = 2.2
+		var mid: float = h * 0.5
+		for i in range(7):
+			var poly: PackedVector2Array
+			match i:
+				0: poly = _hseg(origin + Vector2(1.0, 0.0), w - 2.0, t)
+				1: poly = _vseg(origin + Vector2(w - t, 1.0), mid - 2.0, t)
+				2: poly = _vseg(origin + Vector2(w - t, mid + 0.5), mid - 1.5, t)
+				3: poly = _hseg(origin + Vector2(1.0, h - t), w - 2.0, t)
+				4: poly = _vseg(origin + Vector2(0.0, mid + 0.5), mid - 1.5, t)
+				5: poly = _vseg(origin + Vector2(0.0, 1.0), mid - 2.0, t)
+				6: poly = _hseg(origin + Vector2(1.0, mid - t * 0.5), w - 2.0, t)
+			draw_colored_polygon(poly, Color(col, 0.075))
+			if bool(states[i]):
+				draw_colored_polygon(poly, Color(col, 0.20))
+				draw_colored_polygon(poly, col)
+				var edge: PackedVector2Array = poly.duplicate()
+				edge.append(poly[0])
+				draw_polyline(edge, col.lightened(0.28), 0.45, true)
+
+	func _draw_led_number(text: String, origin: Vector2, digit_size: Vector2, col: Color) -> void:
+		for i in range(text.length()):
+			_draw_led_digit(origin + Vector2(float(i) * (digit_size.x + 3.0), 0.0), digit_size, String(text[i]), col)
+
+	func _draw_screw(pos: Vector2) -> void:
+		draw_circle(pos, 1.8, Color("#8C7C5B"))
+		draw_circle(pos + Vector2(-0.35, -0.35), 1.25, Color("#D2BD8E"))
+		draw_line(pos + Vector2(-0.85, 0.65), pos + Vector2(0.85, -0.65), Color("#6E6047"), 0.65, true)
 
 	func _draw() -> void:
 		var bf: Font = ThemeFactory.get_bold_font()
+		var led_col: Color = Color("#2F6048")
+		var status_txt: String = "%s · 充足" % turns_txt if not turns_txt.is_empty() else "周转待定"
+		if stock_val <= 0:
+			led_col = Color("#A34F43")
+			status_txt = "断货 · 补货" if can_restock else "断货 · 清仓"
+		elif months >= 0.0 and months < 1.0:
+			led_col = Color("#A34F43")
+			status_txt = "%s · 补货" % turns_txt if can_restock else "%s · 清仓" % turns_txt
+		elif months >= 0.0 and months < 2.0:
+			led_col = Color("#96621F")
+			status_txt = "%s · 偏低" % turns_txt
+		var w: float = size.x
+		# 暖石与古铜倒角：外框、内侧凹槽、上下高光与阴影。
+		draw_style_box(_frame_sb, Rect2(Vector2.ZERO, size))
+		draw_line(Vector2(7.0, 2.0), Vector2(w - 7.0, 2.0), Color("#F4EBD6"), 0.8, true)
+		draw_line(Vector2(7.0, size.y - 2.0), Vector2(w - 7.0, size.y - 2.0), Color("#A39578"), 1.0, true)
+		draw_style_box(_inner_sb, Rect2(3.0, 3.0, w - 6.0, size.y - 6.0))
+		_draw_screw(Vector2(5.0, 5.0))
+		_draw_screw(Vector2(w - 5.0, 5.0))
+		_draw_screw(Vector2(5.0, size.y - 5.0))
+		_draw_screw(Vector2(w - 5.0, size.y - 5.0))
+		draw_string(bf, Vector2(10.0, 11.0), "库 存  S T O C K", HORIZONTAL_ALIGNMENT_LEFT, -1, 7, Color("#7C6C50"))
+		# 珐琅灯座、柔光外圈与高光三层结构。
+		draw_circle(Vector2(w - 12.0, 8.0), 3.6, Color("#B4A789"))
+		draw_circle(Vector2(w - 12.0, 8.0), 2.8, Color(led_col, 0.18))
+		draw_circle(Vector2(w - 12.0, 8.0), 1.8, led_col)
+		draw_circle(Vector2(w - 12.5, 7.5), 0.55, Color(1.0, 1.0, 1.0, 0.62))
+		# 象牙 LCD 屏与克制的顶部斜向反光。
+		draw_style_box(_screen_sb, Rect2(8.0, 15.0, w - 16.0, 27.0))
+		var glass: PackedVector2Array = PackedVector2Array([
+			Vector2(10.0, 16.0), Vector2(w - 10.0, 16.0),
+			Vector2(w - 22.0, 21.0), Vector2(10.0, 25.0),
+		])
+		draw_colored_polygon(glass, Color(1.0, 0.98, 0.90, 0.16))
+		draw_line(Vector2(11.0, 16.5), Vector2(w - 11.0, 16.5), Color(1.0, 0.98, 0.90, 0.30), 0.7, true)
+		var value_txt: String = "%02d" % stock_val if stock_val < 100 else str(stock_val)
+		var digit_size: Vector2 = Vector2(10.0, 18.0)
+		var digits_w: float = float(value_txt.length()) * 13.0 - 3.0
+		var digit_x: float = maxf(12.0, (w - 20.0 - digits_w) * 0.5 - 2.0)
+		_draw_led_number(value_txt, Vector2(digit_x, 19.0), digit_size, led_col)
+		draw_string(bf, Vector2(w - 22.0, 34.0), unit_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#6F7465"))
+		# 周转读数与左右细分隔线。
+		draw_line(Vector2(9.0, 45.0), Vector2(w - 9.0, 45.0), Color("#C3B79D"), 0.6, true)
+		draw_string(bf, Vector2(10.0, 55.0), status_txt, HORIZONTAL_ALIGNMENT_LEFT, w - 20.0, 8, led_col)
 		var ratio: float = clampf(float(stock_val) / float(cap_ref), 0.0, 1.0)
-		var col: Color = Color("#398365") if stock_val > 25 else (Color("#C28B34") if stock_val > 0 else Color("#BD5348"))
-		var txt_col: Color = Color("#255C44") if stock_val > 25 else (Color("#82591C") if stock_val > 0 else Color("#933A31"))
-		var lbl: String = "断货!" if stock_val <= 0 else ("%d%s" % [stock_val, unit_txt])
-		if not turns_txt.is_empty() and stock_val > 0:
-			lbl += " " + turns_txt
-		draw_string(bf, Vector2(0.0, 10.0), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, txt_col)
-		var segs: int = 8
+		var segs: int = 10
 		var gap: float = 2.0
-		var sw: float = maxf(3.0, (size.x - gap * float(segs - 1)) / float(segs))
+		var sw: float = maxf(3.0, (w - 20.0 - gap * float(segs - 1)) / float(segs))
 		var lit: int = int(ceil(ratio * float(segs))) if stock_val > 0 else 0
 		for i in range(segs):
-			var r: Rect2 = Rect2(float(i) * (sw + gap), 14.0, sw, 8.0)
-			draw_rect(r, col if i < lit else Color("#DDD6C6"), true)
-			draw_rect(r, col.darkened(0.18) if i < lit else Color("#C4BAA7"), false, 1.0)
+			var x: float = 10.0 + float(i) * (sw + gap)
+			var r: Rect2 = Rect2(x, 60.0, sw, 4.0)
+			draw_rect(r, Color("#C3B8A2"), true)
+			if i < lit:
+				draw_rect(Rect2(x + 0.5, 60.5, sw - 1.0, 3.0), led_col.darkened(0.05), true)
+				draw_line(Vector2(x + 1.0, 60.8), Vector2(x + sw - 1.0, 60.8), led_col.lightened(0.22), 0.65, true)
+			else:
+				draw_line(Vector2(x + 0.5, 60.5), Vector2(x + sw - 0.5, 60.5), Color("#E2D8C3"), 0.55, true)
 
 
 class SlotPipBar extends Control:

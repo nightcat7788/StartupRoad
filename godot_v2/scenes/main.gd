@@ -7,6 +7,7 @@ var data: DataLoader = null
 var state: GameState = null
 var active_view: String = "city"
 var selected_protagonist: String = "speculator"
+var selected_starter_landmark: int = 1
 
 var _start_screen: Control = null
 var _intro_overlay: IntroScrollOverlay = null
@@ -54,6 +55,12 @@ const PRESET_COMPANY_NAMES: Array = [
 	"昆仑数码实业",
 	"信通汉卡科技",
 ]
+const STARTER_OFFICE_OPTIONS: Array = [
+	{"id": 1, "tag": "低租均衡", "desc": "月租最低、85 台门店吞吐，适合稳健起步"},
+	{"id": 3, "tag": "科研办公", "desc": "95 个工位、研发速度 +10%，科研商圈提升产品品质"},
+	{"id": 0, "tag": "商业客流", "desc": "240 台门店吞吐，电子城商圈带来额外客流"},
+	{"id": 4, "tag": "大空间", "desc": "100 个工位、195 台门店吞吐，扩建后激活商办红利"},
+]
 
 var _guide_wrap: Control = null
 var _guide_card: PanelContainer = null
@@ -82,6 +89,7 @@ var _btn_advance_month: Button = null
 var _season_pill: PanelContainer = null
 var _lbl_season_badge: Label = null
 var _protag_cards: Dictionary = {}
+var _starter_office_cards: Dictionary = {}
 var _diorama_mode: bool = false
 var _top_hud_margin: Control = null
 var _dock_center: Control = null
@@ -516,7 +524,7 @@ func _build_start_screen() -> void:
 	# 中部留白呼吸带，充分展示背景建筑与天空画卷
 	var sky_window: Control = Control.new()
 	sky_window.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	sky_window.custom_minimum_size = Vector2(0, 74)
+	sky_window.custom_minimum_size = Vector2(0, 24)
 	outer_vb.add_child(sky_window)
 
 	# 底部停靠磨砂炭橄榄古金选角托盘（与游戏内 PC 浮岛 HUD 一脉相承）
@@ -532,7 +540,7 @@ func _build_start_screen() -> void:
 
 	var tray_hdr: HBoxContainer = HBoxContainer.new()
 	vb.add_child(tray_hdr)
-	tray_hdr.add_child(UiWidgets.make_label("选择你的 1984 创业身世", 15, ThemeFactory.COL_GOLD_LIGHT, true))
+	tray_hdr.add_child(UiWidgets.make_label("01 选择你的 1984 创业身世", 15, ThemeFactory.COL_GOLD_LIGHT, true))
 	var th_spc: Control = Control.new()
 	th_spc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tray_hdr.add_child(th_spc)
@@ -554,7 +562,7 @@ func _build_start_screen() -> void:
 
 		var card: PanelContainer = PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.custom_minimum_size = Vector2(0, 326)
+		card.custom_minimum_size = Vector2(0, 300)
 		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		card.gui_input.connect(func(ev: InputEvent) -> void:
 			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
@@ -622,9 +630,7 @@ func _build_start_screen() -> void:
 			perks.append("研发提速 +%d%%" % int(round(float(p["rd_bonus"]) * 100.0)))
 		if float(p.get("sales_bonus", 0.0)) > 0.0:
 			perks.append("渠道销量 +%d%%" % int(round(float(p["sales_bonus"]) * 100.0)))
-		var p_perk: Dictionary = EstateSim.protagonist_perk_info(pid)
-		if not String(p_perk.get("title", "")).is_empty():
-			perks.append("★ " + String(p_perk["title"]))
+		# 专属特权已在下方独立说明，不再塞入单行徽章，避免长文本把五张人设卡撑出屏幕。
 		if not perks.is_empty():
 			cv.add_child(UiWidgets.make_badge(" · ".join(perks), ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY))
 
@@ -660,12 +666,47 @@ func _build_start_screen() -> void:
 		sel_row.add_child(sel_badge)
 		_protag_cards[pid] = {"card": card, "wrap": card_wrap, "badge": sel_badge, "clear_badge": clear_badge, "accent": acc}
 
+	# 第二步：注册时选定首处总部办公场地，而非进游戏后补选
+	var office_row: HBoxContainer = HBoxContainer.new()
+	office_row.add_theme_constant_override("separation", 10)
+	vb.add_child(office_row)
+	var office_label_box: VBoxContainer = VBoxContainer.new()
+	office_label_box.custom_minimum_size = Vector2(172, 0)
+	office_label_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	office_row.add_child(office_label_box)
+	office_label_box.add_child(UiWidgets.make_label("02 选择初创办公场地", 14, ThemeFactory.COL_GOLD_LIGHT, true))
+	office_label_box.add_child(UiWidgets.make_label("首址免押金 · 月租月末结算", 10, ThemeFactory.COL_HUD_MUTED))
+	_starter_office_cards.clear()
+	for opt in STARTER_OFFICE_OPTIONS:
+		var lid: int = int(opt["id"])
+		var lm: Dictionary = data.landmarks_by_id.get(lid, {})
+		if lm.is_empty():
+			continue
+		var rent: int = EstateSim.current_rent(lm, 1984)
+		var b_office: Button = Button.new()
+		b_office.text = "%s\n%s/月 · %s" % [String(lm.get("name", "初创办公楼")), ThemeFactory.fmt_money(rent), String(opt["tag"])]
+		b_office.tooltip_text = "%s\n%s\n月租 %s，首址免押金，选择后随新公司创建生效" % [String(lm.get("name", "")), String(opt["desc"]), ThemeFactory.fmt_money(rent)]
+		b_office.custom_minimum_size = Vector2(0, 54)
+		b_office.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b_office.add_theme_font_size_override("font_size", 11)
+		b_office.toggle_mode = true
+		ThemeFactory.style_hud_button(b_office, ThemeFactory.COL_PRIMARY, 9, 7, 5)
+		UiWidgets.attach_button_juice(b_office)
+		b_office.pressed.connect(func() -> void:
+			_select_starter_office(lid)
+			if _audio != null:
+				_audio.play_sfx("click")
+		)
+		office_row.add_child(b_office)
+		_starter_office_cards[lid] = b_office
+	_select_starter_office(1)
+
 	# 底部公司命名与旗舰启航行动栏
 	var bot: HBoxContainer = HBoxContainer.new()
 	bot.add_theme_constant_override("separation", 12)
 	vb.add_child(bot)
 
-	bot.add_child(UiWidgets.make_label("创立公司名称", 14, Color("#F1F5F9"), true))
+	bot.add_child(UiWidgets.make_label("03 公司命名", 14, Color("#F1F5F9"), true))
 	_company_input = LineEdit.new()
 	_company_input.text = "华德科技公司"
 	_company_input.custom_minimum_size = Vector2(246, 44)
@@ -718,6 +759,23 @@ func _build_start_screen() -> void:
 	bot.add_child(b_start)
 
 	_select_protagonist("speculator")
+
+
+func _select_starter_office(lid: int) -> void:
+	if not _starter_office_cards.has(lid):
+		return
+	selected_starter_landmark = lid
+	for office_id in _starter_office_cards.keys():
+		var b: Button = _starter_office_cards[office_id] as Button
+		var is_sel: bool = int(office_id) == lid
+		b.button_pressed = is_sel
+		b.modulate = Color.WHITE if is_sel else Color(0.82, 0.86, 0.84, 0.94)
+		b.add_theme_stylebox_override("normal", ThemeFactory.make_box(
+			Color("#3B3425") if is_sel else Color("#202B27"),
+			ThemeFactory.COL_GOLD if is_sel else Color("#58655F"),
+			9, 2 if is_sel else 1, 7, 5, 0
+		))
+		b.add_theme_color_override("font_color", Color("#F6E7C1") if is_sel else Color("#D4DED8"))
 
 
 func _select_protagonist(pid: String) -> void:
@@ -2042,7 +2100,7 @@ func _reset_session_ui_state() -> void:
 
 func _on_start_new_game() -> void:
 	var cname: String = _company_input.text.strip_edges() if _company_input != null else "华德科技公司"
-	state = TurnEngine.create_new_game(data, selected_protagonist, cname, Time.get_ticks_msec())
+	state = TurnEngine.create_new_game(data, selected_protagonist, cname, Time.get_ticks_msec(), selected_starter_landmark)
 	_reset_session_ui_state()
 	_enter_game()
 	if _toast_panel != null:

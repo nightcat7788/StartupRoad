@@ -999,13 +999,13 @@ func _render_estate_overview() -> void:
 			var r_ov: String = String(owned.get("role", ""))
 			var ov_lv: int = int(owned.get("level", 1))
 			if ov_lv < 5:
-				var ov_cost: int = EstateSim.current_upgrade_cost(state, ov_lv)
+				var ov_cost: int = EstateSim.current_upgrade_cost(state, ov_lv, lm, r_ov)
 				var ov_gain: String = "+2柜位" if r_ov == "store" else ("+1柜位" if r_ov == "hq" else ("+12%研发" if r_ov == "lab" else "+260产能"))
 				var b_up_ov: Button = Button.new()
 				b_up_ov.text = "扩建 Lv.%d→%d (%s · %s)" % [ov_lv, ov_lv + 1, ov_gain, ThemeFactory.fmt_compact_money(ov_cost)]
 				ThemeFactory.style_role_button(b_up_ov, "gold", 8)
 				UiWidgets.apply_affordability(b_up_ov, state.cash, ov_cost)
-				b_up_ov.pressed.connect(func() -> void: _notify(EstateSim.upgrade_site(state, lm_id)))
+				b_up_ov.pressed.connect(func() -> void: _notify(EstateSim.upgrade_site(state, lm_id, data)))
 				act.add_child(b_up_ov)
 			if r_ov == "store" or r_ov == "hq":
 				var cur_mgr: Dictionary = EstateSim.get_site_manager(state, owned)
@@ -1466,8 +1466,11 @@ func _render_report_panel() -> void:
 		ms_grid.add_child(mc)
 		var mh: HBoxContainer = HBoxContainer.new()
 		mc.add_child(mh)
-		var ml: Label = UiWidgets.make_label("%s · %s" % [String(ms["title"]), String(ms["desc"])], 12, ThemeFactory.COL_TEXT if done else ThemeFactory.COL_MUTED, done)
+		var era_ms: String = String(ms.get("era_hint", ""))
+		var title_ms: String = ("【%s】" % era_ms) if not era_ms.is_empty() else ""
+		var ml: Label = UiWidgets.make_label("%s%s · %s" % [title_ms, String(ms["title"]), String(ms["desc"])], 12, ThemeFactory.COL_TEXT if done else ThemeFactory.COL_MUTED, done)
 		ml.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ml.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		mh.add_child(ml)
 		mh.add_child(UiWidgets.make_badge(String(state.achieved_milestones.get(mid, "未达成")) if done else "奖%s" % ThemeFactory.fmt_compact_money(int(ms["reward_cash"])), ThemeFactory.COL_GREEN if done else ThemeFactory.COL_AMBER_SOFT, Color.WHITE if done else ThemeFactory.COL_AMBER_HOVER))
 

@@ -1492,7 +1492,9 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			var p_nm_out: String = "主力自研产品"
 			for op_p in state.own_products:
 				if int(op_p.get("id", -1)) == patch_pid:
-					op_p["weighted_score"] = mini(99, int(op_p.get("weighted_score", 70)) + 2)
+					var old_score: int = int(op_p.get("weighted_score", 70))
+					op_p["weighted_score"] = mini(99, old_score + 2)
+					state.record_premium_threshold_crossing(old_score, int(op_p["weighted_score"]))
 					op_p["focus_extra_life"] = int(op_p.get("focus_extra_life", 0)) + 4
 					p_nm_out = String(op_p.get("name", p_nm_out))
 					break

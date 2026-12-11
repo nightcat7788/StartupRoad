@@ -3739,6 +3739,286 @@
       "quality": 94,
       "release_month": 432,
       "retire_month": 516
+    },
+    {
+      "pid": 187,
+      "code": "DOC-26CLOUD",
+      "name": "云章协作在线文档套件",
+      "vendor": "云章科技",
+      "category_id": 0,
+      "cost_price": 1500,
+      "wholesale_price": 1680,
+      "retail_price": 1920,
+      "max_price": 2520,
+      "sign_fee": 7200,
+      "stats": [
+        88,
+        90,
+        92
+      ],
+      "quality": 90,
+      "release_month": 456,
+      "retire_month": 516
+    },
+    {
+      "pid": 188,
+      "code": "DOC-27AI",
+      "name": "云章 AI 智能办公中台",
+      "vendor": "云章科技",
+      "category_id": 0,
+      "cost_price": 2200,
+      "wholesale_price": 2464,
+      "retail_price": 2816,
+      "max_price": 3696,
+      "sign_fee": 9800,
+      "stats": [
+        92,
+        94,
+        95
+      ],
+      "quality": 94,
+      "release_month": 480,
+      "retire_month": 528
+    },
+    {
+      "pid": 189,
+      "code": "FIN-25ERP",
+      "name": "司库云业财税一体化云 ERP",
+      "vendor": "司库云科技",
+      "category_id": 1,
+      "cost_price": 1800,
+      "wholesale_price": 2016,
+      "retail_price": 2304,
+      "max_price": 3024,
+      "sign_fee": 8500,
+      "stats": [
+        89,
+        92,
+        90
+      ],
+      "quality": 91,
+      "release_month": 462,
+      "retire_month": 516
+    },
+    {
+      "pid": 190,
+      "code": "FIN-27TRE",
+      "name": "司库云集团智算司库平台",
+      "vendor": "司库云科技",
+      "category_id": 1,
+      "cost_price": 2600,
+      "wholesale_price": 2912,
+      "retail_price": 3328,
+      "max_price": 4368,
+      "sign_fee": 11800,
+      "stats": [
+        93,
+        95,
+        94
+      ],
+      "quality": 94,
+      "release_month": 486,
+      "retire_month": 528
+    },
+    {
+      "pid": 191,
+      "code": "GAM-25OPEN",
+      "name": "星海跨端开放世界动作网游",
+      "vendor": "星海互动",
+      "category_id": 2,
+      "cost_price": 1700,
+      "wholesale_price": 1904,
+      "retail_price": 2176,
+      "max_price": 2856,
+      "sign_fee": 8800,
+      "stats": [
+        93,
+        90,
+        94
+      ],
+      "quality": 92,
+      "release_month": 462,
+      "retire_month": 516
+    },
+    {
+      "pid": 192,
+      "code": "GAM-27AAA",
+      "name": "极光国产 3A 单机大作",
+      "vendor": "极光互动",
+      "category_id": 2,
+      "cost_price": 2400,
+      "wholesale_price": 2688,
+      "retail_price": 3072,
+      "max_price": 4032,
+      "sign_fee": 12800,
+      "stats": [
+        96,
+        92,
+        96
+      ],
+      "quality": 95,
+      "release_month": 486,
+      "retire_month": 528
+    },
+    {
+      "pid": 193,
+      "code": "TOOL-25LOW",
+      "name": "简工坊低代码效率工坊",
+      "vendor": "简工软件",
+      "category_id": 3,
+      "cost_price": 1350,
+      "wholesale_price": 1512,
+      "retail_price": 1728,
+      "max_price": 2268,
+      "sign_fee": 6800,
+      "stats": [
+        89,
+        91,
+        88
+      ],
+      "quality": 90,
+      "release_month": 462,
+      "retire_month": 516
+    },
+    {
+      "pid": 194,
+      "code": "TOOL-27CUT",
+      "name": "剪安端侧 AI 剪辑与安全助手",
+      "vendor": "剪安科技",
+      "category_id": 3,
+      "cost_price": 1900,
+      "wholesale_price": 2128,
+      "retail_price": 2432,
+      "max_price": 3192,
+      "sign_fee": 9200,
+      "stats": [
+        91,
+        93,
+        94
+      ],
+      "quality": 93,
+      "release_month": 486,
+      "retire_month": 528
+    },
+    {
+      "pid": 195,
+      "code": "PRT-24MAG",
+      "name": "磁极无线电竞外设套装",
+      "vendor": "磁极外设",
+      "category_id": 7,
+      "cost_price": 1600,
+      "wholesale_price": 1792,
+      "retail_price": 2048,
+      "max_price": 2688,
+      "sign_fee": 7900,
+      "stats": [
+        90,
+        89,
+        93
+      ],
+      "quality": 91,
+      "release_month": 456,
+      "retire_month": 516
+    },
+    {
+      "pid": 196,
+      "code": "PRT-27LAS3D",
+      "name": "华洋桌面高速激光 3D 打印机",
+      "vendor": "华洋精密外设",
+      "category_id": 7,
+      "cost_price": 3600,
+      "wholesale_price": 4032,
+      "retail_price": 4608,
+      "max_price": 6048,
+      "sign_fee": 16800,
+      "stats": [
+        92,
+        94,
+        91
+      ],
+      "quality": 93,
+      "release_month": 480,
+      "retire_month": 528
+    },
+    {
+      "pid": 197,
+      "code": "SSD-22PC5",
+      "name": "光速 PCIe 5.0 消费级固态硬盘",
+      "vendor": "光速存储",
+      "category_id": 13,
+      "cost_price": 2100,
+      "wholesale_price": 2352,
+      "retail_price": 2688,
+      "max_price": 3528,
+      "sign_fee": 9900,
+      "stats": [
+        93,
+        92,
+        94
+      ],
+      "quality": 93,
+      "release_month": 444,
+      "retire_month": 516
+    },
+    {
+      "pid": 198,
+      "code": "SSD-25FLASH",
+      "name": "华存储企业级全闪存存储阵列",
+      "vendor": "华存储科技",
+      "category_id": 13,
+      "cost_price": 5800,
+      "wholesale_price": 6496,
+      "retail_price": 7424,
+      "max_price": 9744,
+      "sign_fee": 26800,
+      "stats": [
+        95,
+        96,
+        94
+      ],
+      "quality": 95,
+      "release_month": 474,
+      "retire_month": 528
+    },
+    {
+      "pid": 199,
+      "code": "MB-24DDR5",
+      "name": "磐石旗舰 DDR5 超频主板",
+      "vendor": "磐石主板",
+      "category_id": 15,
+      "cost_price": 2300,
+      "wholesale_price": 2576,
+      "retail_price": 2944,
+      "max_price": 3864,
+      "sign_fee": 10800,
+      "stats": [
+        91,
+        94,
+        90
+      ],
+      "quality": 92,
+      "release_month": 450,
+      "retire_month": 516
+    },
+    {
+      "pid": 200,
+      "code": "MB-27AIWS",
+      "name": "磐石多卡 AI 工作站服务器主板",
+      "vendor": "磐石主板",
+      "category_id": 15,
+      "cost_price": 4200,
+      "wholesale_price": 4704,
+      "retail_price": 5376,
+      "max_price": 7056,
+      "sign_fee": 19800,
+      "stats": [
+        94,
+        96,
+        93
+      ],
+      "quality": 95,
+      "release_month": 480,
+      "retire_month": 528
     }
   ]
 }

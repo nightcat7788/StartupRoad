@@ -466,7 +466,7 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 				"level": 2,
 				"monthly_rent": 0,
 				"staff_capacity": int(lm.get("staff_capacity", 24)) + 8,
-				"store_capacity": int(lm.get("store_capacity", 120)) if eff_role == "store" else (95 if eff_role == "hq" else 0),
+				"store_capacity": int(lm.get("store_capacity", 120)) if eff_role == "store" else (EstateSim.hq_store_capacity_for_level(lm, 2) if eff_role == "hq" else 0),
 				"rd_speed_bonus": 0.25 if eff_role == "lab" else 0.0,
 				"factory_capacity": maxi(560, int(round(float(base_fc) * 1.25))) if eff_role == "factory" else 0,
 			})

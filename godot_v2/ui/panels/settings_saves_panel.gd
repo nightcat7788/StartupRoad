@@ -554,8 +554,11 @@ static func render_ending(box: VBoxContainer, state: GameState, data: DataLoader
 		grid.add_child(mc)
 		var mh: HBoxContainer = HBoxContainer.new()
 		mc.add_child(mh)
-		var ml: Label = UiWidgets.make_label("%s — %s" % [String(ms["title"]), String(ms["desc"])], 12, ThemeFactory.COL_TEXT if done else ThemeFactory.COL_MUTED, done)
+		var era_ms: String = String(ms.get("era_hint", ""))
+		var title_ms: String = ("【%s】" % era_ms) if not era_ms.is_empty() else ""
+		var ml: Label = UiWidgets.make_label("%s%s — %s" % [title_ms, String(ms["title"]), String(ms["desc"])], 12, ThemeFactory.COL_TEXT if done else ThemeFactory.COL_MUTED, done)
 		ml.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ml.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		mh.add_child(ml)
 		mh.add_child(UiWidgets.make_badge(String(state.achieved_milestones.get(mid, "未达成")) if done else "未达成", ThemeFactory.COL_GREEN if done else ThemeFactory.COL_SURFACE_SOFT, Color.WHITE if done else ThemeFactory.COL_MUTED))
 

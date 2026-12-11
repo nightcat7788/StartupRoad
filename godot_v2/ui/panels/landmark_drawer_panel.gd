@@ -367,7 +367,7 @@ static func render(
 			_render_site_manager_card(drawer_body, state, site, lm_id, on_notify)
 
 		var cur_lv: int = int(site["level"])
-		var up_cost: int = EstateSim.current_upgrade_cost(state, cur_lv)
+		var up_cost: int = EstateSim.current_upgrade_cost(state, cur_lv, lm, site_role)
 		var b_up: Button = Button.new()
 		var up_slot_hint: String = "柜位+2 · " if site_role == "store" else ("柜位+1 · " if site_role == "hq" else ("研发+12%% · " if site_role == "lab" else ("产能+260 · " if site_role == "factory" else "")))
 		b_up.text = "已达最高等级 Lv.5" if cur_lv >= 5 else "扩建升级至 Lv.%d（%s费用 %s）" % [cur_lv + 1, up_slot_hint, ThemeFactory.fmt_money(up_cost)]
@@ -376,7 +376,7 @@ static func render(
 		ThemeFactory.style_accent_button(b_up, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
 		if cur_lv < 5:
 			UiWidgets.apply_affordability(b_up, state.cash, up_cost)
-		b_up.pressed.connect(func() -> void: on_notify.call(EstateSim.upgrade_site(state, lm_id)))
+		b_up.pressed.connect(func() -> void: on_notify.call(EstateSim.upgrade_site(state, lm_id, data)))
 		drawer_body.add_child(b_up)
 
 		if not is_own:

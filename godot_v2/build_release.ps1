@@ -345,11 +345,17 @@ if ($buildAnd) {
     }
 
     Write-Host ">>> Signing Android APK via apksigner (v1+v2+v3)..." -ForegroundColor Cyan
-    & $apksigner sign --ks $ksPath --ks-key-alias $AndroidKeyAlias `
-        --ks-pass "pass:$AndroidKeyPass" --key-pass "pass:$AndroidKeyPass" `
-        --out $signedApk $alignedApk
-    if ($LASTEXITCODE -ne 0) {
-        Write-Error "apksigner sign failed with exit code $LASTEXITCODE"
+    $env:ZGC_SIGN_PASS_INTERNAL = $AndroidKeyPass
+    try {
+        & $apksigner sign --ks $ksPath --ks-key-alias $AndroidKeyAlias `
+            --ks-pass env:ZGC_SIGN_PASS_INTERNAL --key-pass env:ZGC_SIGN_PASS_INTERNAL `
+            --out $signedApk $alignedApk
+        $signExitCode = $LASTEXITCODE
+    } finally {
+        Remove-Item Env:ZGC_SIGN_PASS_INTERNAL -ErrorAction SilentlyContinue
+    }
+    if ($signExitCode -ne 0) {
+        Write-Error "apksigner sign failed with exit code $signExitCode"
         exit 1
     }
 
@@ -397,6 +403,25 @@ if ($buildMac) {
     }
     if (-not (Test-Path $macZip)) {
         Write-Error "macOS export succeeded but archive was not created: $macZip"
+        exit 1
+    }
+
+    # Godot 4.3 built-in lipo/code-sign may produce a zero-byte executable on Windows.
+    # Export unsigned, then ad-hoc sign the valid Universal app with portable rcodesign.
+    $rcodesignCandidates = @($env:RCODESIGN_BIN, (Join-Path $repoRoot '.tools\apple-codesign-0.29.0-x86_64-pc-windows-msvc\rcodesign.exe'))
+    $rcodesign = $null
+    foreach ($rc in $rcodesignCandidates) {
+        if ($rc -and (Test-Path $rc)) { $rcodesign = $rc; break }
+    }
+    if (-not $rcodesign) {
+        Write-Error "rcodesign not found. Set RCODESIGN_BIN or install apple-codesign 0.29.0 under .tools."
+        exit 1
+    }
+    $macSignScript = Join-Path $repoRoot 'tools\sign_macos_release.py'
+    Write-Host ">>> Ad-hoc signing macOS Universal app via rcodesign..." -ForegroundColor Cyan
+    & python $macSignScript --zip $macZip --rcodesign $rcodesign
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "macOS rcodesign failed with exit code $LASTEXITCODE"
         exit 1
     }
     if (Test-Path $licenseSrc) {

@@ -6,7 +6,8 @@ static func create_new_game(
 	data: DataLoader,
 	protagonist_id: String = "speculator",
 	company_name: String = "华德科技公司",
-	seed_val: int = 19840101
+	seed_val: int = 19840101,
+	starter_landmark_id: int = 1
 ) -> GameState:
 	var st: GameState = GameState.new()
 	st.rng_seed = seed_val
@@ -23,8 +24,11 @@ static func create_new_game(
 	st.peak_net_worth = st.cash - st.debt
 	st.debt_cycle_peak = st.debt
 
-	# 开局默认在中关村租下起步初创点
-	var starter_lm: Dictionary = data.landmarks_by_id.get(1, data.landmarks[0] if not data.landmarks.is_empty() else {})
+	# 创建公司时选择首处总部；缺省仍是海淀创业小楼，完整保留旧路线。
+	# 创业扶持首址免收押金，月租仍在月末结算；空地、未开放或不允许总部的地标回退默认楼。
+	var starter_lm: Dictionary = data.landmarks_by_id.get(starter_landmark_id, {})
+	if starter_lm.is_empty() or EstateSim.is_vacant_plot(starter_lm) or not EstateSim.is_landmark_open(starter_lm, st.year) or not EstateSim.allowed_roles_for_landmark(starter_lm).has("hq"):
+		starter_lm = data.landmarks_by_id.get(1, data.landmarks[0] if not data.landmarks.is_empty() else {})
 	if not starter_lm.is_empty():
 		var starter_lid: int = int(starter_lm.get("id", 1))
 		st.leased_rep_awarded[str(starter_lid)] = true
@@ -37,10 +41,12 @@ static func create_new_game(
 			"mode": "rent",
 			"role": "hq",
 			"level": 1,
-			"monthly_rent": int(starter_lm.get("monthly_rent", 1800)),
+			"monthly_rent": EstateSim.current_rent(starter_lm, st.year),
+			"deposit": 0,
+			"leased_turn": 0,
 			"staff_capacity": int(starter_lm.get("staff_capacity", 16)),
-			"store_capacity": 85,
-			"rd_speed_bonus": 0.05,
+			"store_capacity": 85 if starter_lid == 1 else maxi(65, int(starter_lm.get("store_capacity", 0))),
+			"rd_speed_bonus": 0.10 if String(starter_lm.get("zone_type", "")) == "rd_office" else 0.05,
 		})
 
 	var styles: Array = ["扩张型", "研发型", "价格战型", "稳健型"]
@@ -149,7 +155,8 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	var ad_spend: int = int(round(float(raw_ad_spend) * (1.0 - ops_disc)))
 	var cost_saved: int = (raw_payroll - payroll) + (raw_rent - rent) + (raw_ad_spend - ad_spend)
 	var interest: int = int(round(float(state.debt) * state.debt_monthly_rate)) if state.debt > 0 else 0
-	var fixed_cost: int = payroll + rent + ad_spend + interest
+	var holding_cost: int = EstateSim.monthly_holding_cost(state, data)
+	var fixed_cost: int = payroll + rent + ad_spend + interest + holding_cost
 	state.cash -= fixed_cost
 
 	var raw_shield_t: int = RivalrySim.current_shield_fee(state) if state.legal_shield_active else 0
@@ -168,7 +175,9 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		"rent": rent,
 		"ad_spend": ad_spend,
 		"interest": interest,
+		"holding_cost": holding_cost,
 		"shield_cost": shield_cost,
+		"fixed_cost": fixed_cost,
 		"cost_saved": cost_saved,
 		"ops_disc_pct": int(round(ops_disc * 100.0)),
 		"sales_mult": float(mkt.get("sales_mult", 1.0)),
@@ -185,7 +194,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		"title": "月度固定支出",
 		"amount": -fixed_cost,
 		"cost_saved": cost_saved,
-		"text": "工资 ¥%d + 房租 ¥%d + 广宣 ¥%d + 利息/法务 ¥%d = -¥%d%s" % [payroll, rent, ad_spend, interest + shield_cost, fixed_cost, save_note],
+		"text": "工资 ¥%d + 房租 ¥%d + 广宣 ¥%d + 利息/法务 ¥%d + 地产持有 ¥%d = -¥%d%s" % [payroll, rent, ad_spend, interest + shield_cost, holding_cost, fixed_cost, save_note],
 	})
 
 	# 5. 全国 20 品类市场容量演进、工厂/外协产能复位与新月 OEM 代工池刷新、员工与 AI 演进
@@ -403,6 +412,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	# other_cash_net 现在是纯残差校验项：理想值恒为 0（任何 >0 都意味着有现金变动漏记账桶）
 	var other_cash_net: int = month_cash_delta - (sales_rev + other_op_rev - fixed_cost - op_exp + non_op - inv_buy + inv_net + fin_net)
 
+	state.last_turn_breakdown["fixed_cost"] = fixed_cost
 	state.last_turn_breakdown["cash_open"] = cash_open
 	state.last_turn_breakdown["month_cash_delta"] = month_cash_delta
 	state.last_turn_breakdown["sales_revenue"] = sales_rev
@@ -431,6 +441,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		"rent": rent,
 		"cost_saved": cost_saved,
 		"interest": interest + shield_cost,
+		"holding_cost": holding_cost,
 		"fixed_cost": fixed_cost,
 		"net_delta": net_delta,
 		"cash_open": cash_open,

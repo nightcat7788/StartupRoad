@@ -124,7 +124,7 @@ static func render_stocks(
 		var lv: VBoxContainer = VBoxContainer.new()
 		lv.add_theme_constant_override("separation", 8)
 		loan_card.add_child(lv)
-		var loan_rate_pct: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("loan_rate", 0.0065)) * 100.0
+		var loan_rate_pct: float = 0.0065 * float(EstateSim.protagonist_perk_info(state.protagonist_id).get("loan_rate_mult", 1.0)) * 100.0
 		lv.add_child(UiWidgets.make_label("中关村海淀科技信用社 · 创业发展贷款（月息 %.2f%%）" % loan_rate_pct, 15, ThemeFactory.COL_TEXT, true))
 		lv.add_child(UiWidgets.make_label("1980 年代资本市场尚未开放，创业公司扩张写字楼、研发新品与清偿高利贷主要依托海淀科技信贷。", 12, ThemeFactory.COL_MUTED))
 		var lb_row: HBoxContainer = HBoxContainer.new()

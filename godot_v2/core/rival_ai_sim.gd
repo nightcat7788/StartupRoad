@@ -232,7 +232,12 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 
 	# 2. 已成立活跃公司随年代复利成长（随年代经济规模扩容，后期头部巨头可达 10–25 亿级，与玩家实业同步博弈）
 	var era_m: float = EstateSim.era_economy_mult(state.year)
-	var damp_base: float = 14000000.0 * era_m
+	var player_nw: float = float(maxi(1, state.net_worth(data)))
+	var era_cap: float = 14000000.0 * era_m
+	var era_floor: float = 4000000.0 * era_m
+	# 玩家领先时阻尼基准随净资产上调（size_damp 更接近 1，竞争保持压迫感）；
+	# 玩家落后时基准下调，放缓头部复利。0.65 用于在新经营/托管口径下保持追赶空间。
+	var damp_base: float = minf(era_cap, maxf(era_floor, player_nw * 0.65))
 	for rv in active_rvs:
 		var cur_c: int = int(rv.get("cash", 200000))
 		var style: String = String(rv.get("style", "稳健型"))

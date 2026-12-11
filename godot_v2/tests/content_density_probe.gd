@@ -52,6 +52,7 @@ func _init() -> void:
 	var data: DataLoader = DataLoader.load_all("res://data")
 
 	_run_static_density(data)
+	_run_catalog_density(data)
 
 	var routes: Array = [
 		{"id": "heir", "seed": 26201},
@@ -165,6 +166,37 @@ func _run_static_density(data: DataLoader) -> void:
 		print("[STATSER] %-10s 后期=%-4d / 总=%-4d (%.1f%%)" % [
 			String(s["name"]), late, total, 100.0 * float(late) / float(maxi(1, total)),
 		])
+
+
+# ============ 代理商品逐年深度 ============
+func _run_catalog_density(data: DataLoader) -> void:
+	var cat_unlock: Dictionary = {}
+	for cat in data.categories:
+		cat_unlock[int(cat.get("id", -1))] = int(cat.get("unlock_month", 0))
+	for p in data.catalog_products:
+		var cid: int = int(p.get("category_id", -1))
+		if int(p.get("pid", -1)) >= 187:
+			_assert(int(p.get("release_month", 0)) > int(cat_unlock.get(cid, 0)), "E3 代理品 %s 上架月必须晚于品类解锁月" % String(p.get("code", p.get("pid", "?"))))
+		_assert(int(p.get("retire_month", 0)) > int(p.get("release_month", 0)), "代理品 %s 退市月必须晚于上架月" % String(p.get("code", p.get("pid", "?"))))
+	var final_count: int = 0
+	var final_cats: Dictionary = {}
+	for yr in range(1984, 2027):
+		var turn: int = (yr - 1984) * 12
+		var count: int = 0
+		var cats: Dictionary = {}
+		for p in data.catalog_products:
+			if int(p.get("release_month", 0)) <= turn and int(p.get("retire_month", 9999)) > turn:
+				count += 1
+				cats[int(p.get("category_id", -1))] = true
+		if yr == 2026:
+			final_count = count
+			final_cats = cats.duplicate()
+		if yr % 4 == 0 or yr == 2026:
+			print("[CATALOG] %d 在售=%d 品类=%d" % [yr, count, cats.size()])
+	print("[CATALOG_FINAL] 2026 在售=%d / 品类=%d（E3 目标 37 / 17）" % [final_count, final_cats.size()])
+	_assert(final_count >= 30, "2026 在售代理品不足 30 款：%d" % final_count)
+	_assert(final_cats.size() >= 14, "2026 在售代理品类不足 14：%d" % final_cats.size())
+	_assert(final_count == 37 and final_cats.size() == 17, "E3 精确目标应为 37 款 / 17 品类，实测 %d / %d" % [final_count, final_cats.size()])
 
 
 # ============ Q2/Q3 动态对齐 ============

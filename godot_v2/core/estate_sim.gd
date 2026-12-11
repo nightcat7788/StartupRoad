@@ -1,6 +1,8 @@
 class_name EstateSim
 extends RefCounted
 
+static var _landmark_data_cache: DataLoader = null
+
 const ROLE_LABELS: Dictionary = {
 	"hq": "公司总部",
 	"store": "专卖卖场",
@@ -29,6 +31,38 @@ const CURVE_RENT: Array = [1.0, 2.0, 4.4, 7.8, 14.5, 24.0, 35.0, 42.0, 48.0]
 const CURVE_MARKET_SCALE: Array = [0.45, 0.72, 1.25, 2.00, 3.00, 4.20, 5.60, 7.00, 8.50]
 # 自研立项研发经费倍率（1984 软件 2.2万 -> 2010 手机 210万 -> 2026 AI 芯片/大模型 750万+）
 const CURVE_RD_COST: Array = [1.0, 1.9, 3.8, 6.2, 9.5, 14.5, 20.5, 25.5, 29.0]
+# 实体卖场/工厂吞吐的独立扩容曲线，与市场需求和补货批次解耦。
+const CAPACITY_YEARS: Array = [1984, 1995, 2000, 2005, 2010, 2016, 2026]
+const CURVE_CAPACITY: Array = [1.0, 1.15, 1.40, 1.65, 1.90, 2.20, 2.50]
+
+
+static func resolve_data(data: DataLoader = null) -> DataLoader:
+	if data != null:
+		return data
+	if _landmark_data_cache == null:
+		_landmark_data_cache = DataLoader.load_all("res://data")
+	return _landmark_data_cache
+
+
+static func _data_or_default(data: DataLoader) -> DataLoader:
+	return resolve_data(data)
+
+
+static func effective_upgrade_base_cap(lm: Dictionary, role: String = "") -> float:
+	var raw_cap: int = int(lm.get("store_capacity", 120)) if not lm.is_empty() else 120
+	if raw_cap <= 0:
+		return 85.0 if role == "hq" else 120.0
+	return float(raw_cap)
+
+
+static func hq_store_capacity_for_level(lm: Dictionary, lvl: int, is_self_built: bool = false) -> int:
+	var raw_sc: int = int(lm.get("store_capacity", 0))
+	var step_hq: float = effective_upgrade_base_cap(lm, "hq") * 0.15
+	if lvl <= 1:
+		return maxi(65, int(round(float(raw_sc) * 0.65))) if raw_sc > 0 else 65
+	var floor_lv2: float = 120.0 if is_self_built else 95.0
+	var lv2_base: float = floor_lv2 if raw_sc <= 0 else maxf(floor_lv2, float(raw_sc) * 0.80)
+	return maxi(65, int(round(lv2_base + float(lvl - 2) * step_hq)))
 
 
 static func _lerp_year_curve(year: int, values: Array) -> float:
@@ -77,7 +111,21 @@ static func era_market_scale(year: int) -> float:
 
 
 static func era_capacity_scale(year: int) -> float:
-	# 卖场吞吐与工厂自动化产能在 1984-1990 保持 1.0x 基础，1990 后随连锁渠道、线上电商与工业自动化同步扩容
+	var n: int = mini(CAPACITY_YEARS.size(), CURVE_CAPACITY.size())
+	if year <= int(CAPACITY_YEARS[0]):
+		return float(CURVE_CAPACITY[0])
+	if year >= int(CAPACITY_YEARS[n - 1]):
+		return float(CURVE_CAPACITY[n - 1])
+	for i in range(n - 1):
+		var y0: int = int(CAPACITY_YEARS[i])
+		var y1: int = int(CAPACITY_YEARS[i + 1])
+		if year >= y0 and year <= y1:
+			var t: float = float(year - y0) / float(maxi(1, y1 - y0))
+			return snappedf(lerpf(float(CURVE_CAPACITY[i]), float(CURVE_CAPACITY[i + 1]), t), 0.05)
+	return float(CURVE_CAPACITY[n - 1])
+
+
+static func era_factory_capacity_scale(year: int) -> float:
 	return maxf(1.0, era_market_scale(year))
 
 
@@ -170,7 +218,7 @@ static func protagonist_perk_info(protagonist_id: String) -> Dictionary:
 		"researcher":
 			return {"title": "院所专利壁垒", "desc": "初代(V1)自研立项费 -30%，诉讼胜率 +10%，专利授权增收 +20%", "rd_v1_cost_disc": 0.30, "lawsuit_win_bonus": 0.10, "patent_bonus": 0.20}
 		"comeback":
-			return {"title": "老商海信用东山", "desc": "银行贷款月息 0.45%，战略并购享 9 折", "loan_rate": 0.0045, "ma_disc": 0.10}
+			return {"title": "老商海信用东山", "desc": "银行新贷款利率 75 折，战略并购享 9 折", "loan_rate_mult": 0.75, "ma_disc": 0.10}
 	return {"title": "中关村创业精神", "desc": "稳健成长"}
 
 
@@ -637,6 +685,43 @@ static func site_market_value(lm: Dictionary, mode: String, year: int) -> int:
 	return base_val
 
 
+static func monthly_holding_cost(state: GameState, data: DataLoader, high_annual_rate: float = -1.0) -> int:
+	# 按当前估值升序固定划定前 2 栋自用基础维护（0.4%/年）与第 3 栋起高档增值持有率，消除购楼/卖楼先后顺序造成的税负跳变。
+	# 土地、在建与已建成物业均按当前估值计入，防止通过囤地或施工状态绕过持有成本。
+	var high_rate: float = state.holding_high_annual_rate if high_annual_rate < 0.0 else high_annual_rate
+	var eff_data: DataLoader = resolve_data(data)
+	var entries: Array = []
+	for s in state.owned_sites:
+		var mode: String = String(s.get("mode", "rent"))
+		if mode not in ["owned", "land_only", "constructing"]:
+			continue
+		var lid: int = int(s.get("landmark_id", -1))
+		var lm: Dictionary = eff_data.landmarks_by_id.get(lid, {}) if eff_data != null else {}
+		var value: float = float(site_market_value(lm, mode, state.year))
+		entries.append({"lid": lid, "mode": mode, "lm": lm, "value": value})
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if not is_equal_approx(float(a["value"]), float(b["value"])):
+			return float(a["value"]) < float(b["value"])
+		return int(a["lid"]) < int(b["lid"])
+	)
+	var total: float = 0.0
+	for owned_count in range(entries.size()):
+		var ent: Dictionary = entries[owned_count]
+		var lm: Dictionary = ent["lm"]
+		var mode: String = String(ent["mode"])
+		var value: float = float(ent["value"])
+		var annual_rate: float = 0.004 if owned_count < 2 else high_rate
+		var taxable_value: float = value
+		if owned_count >= 2 and not lm.is_empty():
+			# 第 3 栋起仅对相对原始年代基准的增值部分累进，避免早期经营现金流尚弱时按全额估值重税致死。
+			var base_value: float = float(current_buy_price(lm, 1984))
+			if mode == "owned" and is_vacant_plot(lm):
+				base_value += float(current_build_cost(lm, 1984))
+			taxable_value = maxf(0.0, value - base_value)
+		total += taxable_value * annual_rate / 12.0
+	return maxi(0, int(round(total)))
+
+
 static func owned_site_monthly_rental_income(lm: Dictionary, mode: String, year: int) -> int:
 	# 买断/自建整栋中关村大厦后，除本公司自用楼层永久免租外，其余富余楼层对外招租产生稳健现金流（年化净租金约 2.16%，低于银行贷息防套利）
 	if mode != "owned":
@@ -902,7 +987,7 @@ static func lease_landmark(state: GameState, data: DataLoader, landmark_id: int,
 		"deposit": deposit,
 		"leased_turn": state.turn_index,
 		"staff_capacity": int(lm.get("staff_capacity", 16)),
-		"store_capacity": int(lm.get("store_capacity", 90)) if role == "store" else (65 if role == "hq" else 0),
+		"store_capacity": int(lm.get("store_capacity", 90)) if role == "store" else (hq_store_capacity_for_level(lm, 1) if role == "hq" else 0),
 		"rd_speed_bonus": (0.20 if String(lm.get("zone_type", "")) == "rd_office" else 0.16) if role == "lab" else 0.0,
 		"factory_capacity": maxi(420, base_fcap) if role == "factory" else 0,
 	}
@@ -965,7 +1050,8 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 			existing["staff_capacity"] = int(existing.get("staff_capacity", 16)) + 8
 			var ex_r: String = String(existing.get("role", "hq"))
 			if ex_r == "store" or ex_r == "hq":
-				existing["store_capacity"] = int(existing.get("store_capacity", 60)) + 30
+				var buy_gain: int = maxi(13, int(round(effective_upgrade_base_cap(lm, ex_r) * (0.25 if ex_r == "store" else 0.15))))
+				existing["store_capacity"] = int(existing.get("store_capacity", 65)) + buy_gain
 			elif ex_r == "lab":
 				existing["rd_speed_bonus"] = float(existing.get("rd_speed_bonus", 0.16)) + 0.12
 			elif ex_r == "factory":
@@ -992,7 +1078,7 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 		"level": 2,
 		"monthly_rent": 0,
 		"staff_capacity": int(lm.get("staff_capacity", 24)) + 8,
-		"store_capacity": int(lm.get("store_capacity", 120)) if eff_role == "store" else (95 if eff_role == "hq" else 0),
+		"store_capacity": int(lm.get("store_capacity", 120)) if eff_role == "store" else (hq_store_capacity_for_level(lm, 2) if eff_role == "hq" else 0),
 		"rd_speed_bonus": 0.25 if eff_role == "lab" else 0.0,
 		"factory_capacity": maxi(560, int(round(float(base_fc) * 1.25))) if eff_role == "factory" else 0,
 	}
@@ -1186,7 +1272,7 @@ static func settle_monthly_construction(state: GameState, data: DataLoader, even
 		s["level"] = 2
 		s["monthly_rent"] = 0
 		s["staff_capacity"] = int(lm.get("staff_capacity", 90)) + 10
-		s["store_capacity"] = int(lm.get("store_capacity", 220)) if eff_role == "store" else (120 if eff_role == "hq" else 0)
+		s["store_capacity"] = int(lm.get("store_capacity", 220)) if eff_role == "store" else (hq_store_capacity_for_level(lm, 2, true) if eff_role == "hq" else 0)
 		s["rd_speed_bonus"] = 0.28 if eff_role == "lab" else 0.0
 		s["factory_capacity"] = maxi(640, base_fc) if eff_role == "factory" else 0
 		if not s.has("tenants"):
@@ -1216,14 +1302,17 @@ static func settle_monthly_construction(state: GameState, data: DataLoader, even
 		refresh_office_tier(state)
 
 
-static func current_upgrade_cost(state: GameState, cur_lvl: int) -> int:
-	# 据点扩建属于室内装修改造与承租扩层，随建安/装修造价指数（1.0x -> 18.5x）增长，绝不倒挂超过买楼价格
-	var raw_u: float = float(15000 * maxi(1, cur_lvl)) * era_construction_mult(state.year)
+static func current_upgrade_cost(state: GameState, cur_lvl: int, lm: Dictionary = {}, role: String = "") -> int:
+	# 扩建费用随真实容量增量缩放：科研/制造地标设为总部时回退 85 基础吞吐基准，避免 0 容量地标扩建失效。
+	var base_cap: float = effective_upgrade_base_cap(lm, role)
+	var increment: float = base_cap * 0.25 if role == "store" else (base_cap * 0.15 if role == "hq" else 85.0)
+	var capacity_price_mult: float = maxf(0.20, increment / 85.0)
+	var raw_u: float = float(15000 * maxi(1, cur_lvl)) * era_construction_mult(state.year) * capacity_price_mult
 	var step_u: float = 10000.0 if raw_u >= 200000.0 else 1000.0
 	return int(round(raw_u / step_u)) * int(step_u)
 
 
-static func upgrade_site(state: GameState, landmark_id: int) -> Dictionary:
+static func upgrade_site(state: GameState, landmark_id: int, data: DataLoader = null) -> Dictionary:
 	var site: Dictionary = get_site_by_landmark(state, landmark_id)
 	if site.is_empty():
 		return {"ok": false, "msg": "尚未入驻该大楼。"}
@@ -1234,16 +1323,20 @@ static func upgrade_site(state: GameState, landmark_id: int) -> Dictionary:
 	var cur_lvl: int = int(site.get("level", 1))
 	if cur_lvl >= 5:
 		return {"ok": false, "msg": "该网点已达到最高 5 级规模。"}
-	var cost: int = current_upgrade_cost(state, cur_lvl)
+	var role: String = String(site.get("role", "hq"))
+	data = _data_or_default(data)
+	var lm: Dictionary = data.landmarks_by_id.get(landmark_id, {})
+	var cost: int = current_upgrade_cost(state, cur_lvl, lm, role)
 	if state.cash < cost:
 		return {"ok": false, "msg": "扩建装修费用需 ¥%d，现金不足。" % cost}
 	state.cash -= cost
 	state.record_ledger("investing_out", cost)
 	site["level"] = cur_lvl + 1
 	site["staff_capacity"] = int(site.get("staff_capacity", 16)) + 8
-	var role: String = String(site.get("role", "hq"))
 	if role == "store" or role == "hq":
-		site["store_capacity"] = int(site.get("store_capacity", 65)) + (85 if role == "store" else 45)
+		var base_cap: float = effective_upgrade_base_cap(lm, role)
+		var cap_gain: int = maxi(1, int(round(base_cap * (0.25 if role == "store" else 0.15))))
+		site["store_capacity"] = int(site.get("store_capacity", 65)) + cap_gain
 	if role == "lab":
 		site["rd_speed_bonus"] = float(site.get("rd_speed_bonus", 0.16)) + 0.12
 	if role == "factory":
@@ -1353,7 +1446,8 @@ static func repurpose_owned_site(state: GameState, data: DataLoader, landmark_id
 	state.record_ledger("investing_out", cost)
 	var lvl: int = maxi(2, int(site.get("level", 2)))
 	site["role"] = new_role
-	site["store_capacity"] = (int(lm.get("store_capacity", 120)) + (lvl - 2) * 85) if new_role == "store" else ((95 + (lvl - 2) * 45) if new_role == "hq" else 0)
+	var base_site_cap: float = effective_upgrade_base_cap(lm, new_role)
+	site["store_capacity"] = int(round(base_site_cap * (1.0 + float(lvl - 2) * 0.25))) if new_role == "store" else (hq_store_capacity_for_level(lm, lvl, bool(site.get("is_vacant_plot", false))) if new_role == "hq" else 0)
 	site["rd_speed_bonus"] = (0.25 + float(lvl - 2) * 0.12) if new_role == "lab" else 0.0
 	var base_fc: int = int(lm.get("factory_capacity", 480))
 	site["factory_capacity"] = (maxi(560, int(round(float(base_fc) * 1.25))) + (lvl - 2) * 260) if new_role == "factory" else 0
@@ -1398,7 +1492,8 @@ static func total_factory_capacity(state: GameState) -> int:
 	if cap <= 0:
 		return 0
 	var fac_mult: float = float(district_bonus_summary(state).get("factory_cap_mult", 1.0))
-	return int(round(float(cap) * fac_mult * era_capacity_scale(state.year)))
+	# 工厂已接近既有产能契约，按 G1 前置检查保留独立自动化扩容曲线。
+	return int(round(float(cap) * fac_mult * era_factory_capacity_scale(state.year)))
 
 
 static func hardware_cost_multiplier(state: GameState) -> float:

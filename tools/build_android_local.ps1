@@ -1,0 +1,24 @@
+param(
+    [switch]$SkipTests
+)
+
+$ErrorActionPreference = 'Stop'
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$passPath = Join-Path $repoRoot '.tools\android\startuproad-release-local.txt'
+$keystorePath = Join-Path $repoRoot '.tools\android\startuproad-release-local-v2.keystore'
+$buildScript = Join-Path $repoRoot 'godot_v2\build_release.ps1'
+
+if (-not (Test-Path $passPath)) {
+    throw "Local Android password file not found: $passPath"
+}
+if (-not (Test-Path $keystorePath)) {
+    throw "Local Android keystore not found: $keystorePath"
+}
+$password = [System.IO.File]::ReadAllText($passPath, [System.Text.Encoding]::UTF8).Trim()
+if (-not $password) {
+    throw 'Local Android password file is empty.'
+}
+
+& $buildScript -Configuration Release -Platform Android -SkipTests:$SkipTests `
+    -AndroidKeystorePath $keystorePath -AndroidKeyPass $password
+exit $LASTEXITCODE
