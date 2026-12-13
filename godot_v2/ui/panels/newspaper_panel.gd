@@ -99,14 +99,14 @@ static func render_newspaper(
 	var ed: Dictionary = state.newspapers[safe_idx]
 
 	var mast_card: PanelContainer = PanelContainer.new()
-	var msb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_NEWSPRINT_CARD, ThemeFactory.COL_NEWSPRINT_INK, 2, 1, 18, 12, 2)
+	var msb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_NEWSPRINT_CARD, ThemeFactory.COL_NEWSPRINT_INK, 2, 1, 14, 8, 2)
 	msb.border_width_top = 4
 	msb.border_width_bottom = 2
 	mast_card.add_theme_stylebox_override("panel", msb)
 	box.add_child(mast_card)
 
 	var mv: VBoxContainer = VBoxContainer.new()
-	mv.add_theme_constant_override("separation", 5)
+	mv.add_theme_constant_override("separation", 3)
 	mast_card.add_child(mv)
 
 	var mtop: HBoxContainer = HBoxContainer.new()
@@ -154,8 +154,8 @@ static func render_newspaper(
 	var top_body: HBoxContainer = HBoxContainer.new()
 	top_body.add_theme_constant_override("separation", 12)
 	mv.add_child(top_body)
-	# 对照设计稿 #10：头版社论插画放大为大幅版面图（原 196×72 读成小缩略图）
-	_add_lead_section(top_body, ed, ed_year, 20, Vector2(280, 122), 4)
+	# 对照设计稿 #10：头版社论插画保持大幅版面感同时为下方三栏情报留出首屏高度
+	_add_lead_section(top_body, ed, ed_year, 19, Vector2(260, 104), 3)
 	if is_current_issue:
 		top_body.add_child(_make_company_flash_card(state))
 

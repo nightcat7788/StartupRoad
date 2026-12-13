@@ -67,7 +67,7 @@ static func render(
 	var mgmt_lvl: int = EstateSim.facility_level(state, "mgmt")
 	var fac_b: Dictionary = EstateSim.facility_bonuses(state)
 	var mfac_bar: PanelContainer = PanelContainer.new()
-	mfac_bar.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_CARD_BORDER, 9, 5))
+	mfac_bar.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_CARD_BORDER, 9, 4))
 	body.add_child(mfac_bar)
 	var mfhb: HFlowContainer = HFlowContainer.new()
 	mfhb.add_theme_constant_override("h_separation", 8)
@@ -195,7 +195,7 @@ static func render(
 				var g1: GridContainer = GridContainer.new()
 				g1.columns = ThemeFactory.responsive_grid_columns(vp_w_t1, 2, 430.0)
 				g1.add_theme_constant_override("h_separation", 12)
-				g1.add_theme_constant_override("v_separation", 12)
+				g1.add_theme_constant_override("v_separation", 7)
 				body.add_child(g1)
 				for m in staff_page:
 					g1.add_child(_build_talent_card(state, data, m, true, on_notify, on_open_chat, on_guide_pulse))
@@ -267,7 +267,7 @@ static func render(
 			var g2: GridContainer = GridContainer.new()
 			g2.columns = ThemeFactory.responsive_grid_columns(vp_w_t4, 2, 430.0)
 			g2.add_theme_constant_override("h_separation", 12)
-			g2.add_theme_constant_override("v_separation", 8)
+			g2.add_theme_constant_override("v_separation", 6)
 			body.add_child(g2)
 			for lc in leg_page:
 				g2.add_child(_build_talent_card(state, data, lc, false, on_notify, on_open_chat, on_guide_pulse, on_open_poach))
@@ -293,17 +293,18 @@ static func _build_talent_card(
 	var loy: int = int(m.get("loyalty", 75))
 	var accent: Color = ThemeFactory.COL_RED if (is_hired and loy < 60) else (ThemeFactory.COL_AMBER if is_leg else ThemeFactory.COL_PRIMARY)
 	var card: PanelContainer = UiWidgets.make_card(accent, ThemeFactory.COL_RED_SOFT if (is_hired and loy < 60) else ThemeFactory.COL_SURFACE)
+	card.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_RED_SOFT if (is_hired and loy < 60) else ThemeFactory.COL_SURFACE, accent, 10, 1, 10, 6, 1))
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 3)
+	vb.add_theme_constant_override("separation", 2)
 	card.add_child(vb)
 
 	var top: HBoxContainer = HBoxContainer.new()
 	top.add_theme_constant_override("separation", 8)
 	vb.add_child(top)
 
-	var av: PanelContainer = UiWidgets.make_portrait_box(ThemeFactory.get_staff_portrait(m), 64, accent, 10)
+	var av: PanelContainer = UiWidgets.make_portrait_box(ThemeFactory.get_staff_portrait(m), 48, accent, 8)
 	top.add_child(av)
 
 	var nb: VBoxContainer = VBoxContainer.new()
@@ -333,15 +334,21 @@ static func _build_talent_card(
 	var t_prof: Dictionary = TalentSim.talent_profile(m)
 	var alma_s: String = String(t_prof.get("alma_mater", ""))
 	var spec_s: String = String(t_prof.get("specialty_label", ""))
-	if not alma_s.is_empty():
-		var prof_lbl: Label = UiWidgets.make_label("出身：%s · 专攻：%s" % [alma_s, spec_s], 11, ThemeFactory.COL_TEXT_SUB)
-		prof_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		nb.add_child(prof_lbl)
-	nb.add_child(UiWidgets.make_label(NpcEventSim.personality_tag(m), 11, ThemeFactory.COL_PRIMARY if not is_leg else ThemeFactory.COL_AMBER_HOVER, true))
+	var ptag_s: String = NpcEventSim.personality_tag(m)
+	var bio_line: String = ("%s · %s · %s" % [alma_s, spec_s, ptag_s]) if not alma_s.is_empty() else ptag_s
+	var prof_lbl: Label = UiWidgets.make_label(bio_line, 11, ThemeFactory.COL_TEXT_SUB)
+	prof_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	prof_lbl.clip_text = true
+	prof_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	prof_lbl.tooltip_text = ("出身：%s · 专攻：%s · %s" % [alma_s, spec_s, ptag_s]) if not alma_s.is_empty() else ptag_s
+	nb.add_child(prof_lbl)
 	var ltrait: Dictionary = TalentSim.legend_trait_bonus(m)
 	if bool(ltrait.get("has_trait", false)) and not String(ltrait.get("label", "")).is_empty():
 		var lt_lbl: Label = UiWidgets.make_label("★ " + String(ltrait["label"]), 11, ThemeFactory.COL_GOLD_DARK, true)
-		lt_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lt_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lt_lbl.clip_text = true
+		lt_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		lt_lbl.tooltip_text = "★ " + String(ltrait["label"])
 		nb.add_child(lt_lbl)
 
 	var badge_col: VBoxContainer = VBoxContainer.new()
@@ -373,22 +380,33 @@ static func _build_talent_card(
 		elif pw_t >= TalentSim.POACH_OFFER_MIN_WILLINGNESS:
 			badge_col.add_child(UiWidgets.make_badge("可递约", ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
 
-	vb.add_child(UiWidgets.make_stat_bar("技术研发", int(m.get("tech_skill", 70)), 100, ThemeFactory.COL_PRIMARY))
-	vb.add_child(UiWidgets.make_stat_bar("商务营销", int(m.get("biz_skill", 70)), 100, ThemeFactory.COL_GREEN_DARK))
+	# 对照设计稿 #06：四维能力条采用紧凑 2×2 网格，让 2×2 人才卡片首屏完整展示不腰斩第 2 行
+	var stat_grid: GridContainer = GridContainer.new()
+	stat_grid.columns = 2
+	stat_grid.add_theme_constant_override("h_separation", 10)
+	stat_grid.add_theme_constant_override("v_separation", 2)
+	vb.add_child(stat_grid)
+	var b_tech: HBoxContainer = UiWidgets.make_stat_bar("技术研发", int(m.get("tech_skill", 70)), 100, ThemeFactory.COL_PRIMARY)
+	b_tech.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stat_grid.add_child(b_tech)
+	var b_biz: HBoxContainer = UiWidgets.make_stat_bar("商务营销", int(m.get("biz_skill", 70)), 100, ThemeFactory.COL_GREEN_DARK)
+	b_biz.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	stat_grid.add_child(b_biz)
 	if is_hired:
-		# 对照设计稿 #06 的第三根能力条：设计稿语义为「管理」，但本作数据模型没有 per-employee 的
-		# 管理 / 领导力数值（state.staff 与 companies_talent.json 仅有 tech_skill / biz_skill /
-		# loyalty / affection），此处不伪造管理数值，改用真实字段 affection（员工默契度）承载该槽位，
-		# 槽位更名为「默契协同」，口径写入 tooltip。
 		var aff_bar: HBoxContainer = UiWidgets.make_stat_bar("默契协同", int(m.get("affection", 40)), 100, ThemeFactory.COL_PURPLE)
+		aff_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		aff_bar.tooltip_text = "口径：员工默契度 affection（0–100，越高表示与团队协作越顺）。设计稿第三根能力条为『管理』，本作数据模型无独立管理字段，此槽位由真实默契度承载。"
-		vb.add_child(aff_bar)
+		stat_grid.add_child(aff_bar)
 	if not is_hired:
-		vb.add_child(UiWidgets.make_stat_bar("团队忠诚", loy, 100, ThemeFactory.COL_RED if loy < 60 else (ThemeFactory.COL_GREEN_DARK if loy >= 80 else ThemeFactory.COL_GOLD)))
+		var b_loy: HBoxContainer = UiWidgets.make_stat_bar("团队忠诚", loy, 100, ThemeFactory.COL_RED if loy < 60 else (ThemeFactory.COL_GREEN_DARK if loy >= 80 else ThemeFactory.COL_GOLD))
+		b_loy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		stat_grid.add_child(b_loy)
 	if not is_hired and not bool(m.get("free_agent", true)) and not bool(m.get("is_generic", false)):
 		var pw_v: int = int(m.get("poach_willingness", 0))
 		var pw_col: Color = ThemeFactory.COL_GREEN_DARK if pw_v >= TalentSim.POACH_OFFER_MIN_WILLINGNESS else (ThemeFactory.COL_AMBER_HOVER if pw_v > 0 else ThemeFactory.COL_MUTED)
-		vb.add_child(UiWidgets.make_stat_bar("跳槽动心", pw_v, 100, pw_col))
+		var b_pw: HBoxContainer = UiWidgets.make_stat_bar("跳槽动心", pw_v, 100, pw_col)
+		b_pw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		stat_grid.add_child(b_pw)
 
 	if is_hired:
 		# 对照设计稿 #06：在职员工展示三列核心凹槽（当前月薪 / 忠诚度 / 在司工龄）+ 加薪稳忠 / 交谈调岗 / 两步防误触解雇

@@ -64,14 +64,14 @@ static func render(
 	var avail_cat: Array = precomputed_avail if not precomputed_avail.is_empty() else MarketSim.available_catalog(state, data)
 	# 顶部双源切换与筛选排序一体化紧凑栏（对照 #01 留出更充裕商品展柜空间）
 	var src_bar: PanelContainer = PanelContainer.new()
-	src_bar.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_CARD_BORDER, 8, 5))
+	src_bar.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_CARD_BORDER, 8, 3))
 	body.add_child(src_bar)
 	var src_vb: VBoxContainer = VBoxContainer.new()
-	src_vb.add_theme_constant_override("separation", 4)
+	src_vb.add_theme_constant_override("separation", 3)
 	src_bar.add_child(src_vb)
 
 	var top_hb: HBoxContainer = HBoxContainer.new()
-	top_hb.add_theme_constant_override("separation", 10)
+	top_hb.add_theme_constant_override("separation", 8)
 	src_vb.add_child(top_hb)
 
 	var source_tabs: PanelContainer = UiWidgets.make_segmented_tab_bar([
@@ -87,12 +87,13 @@ static func render(
 		_render_rival_sourcing(body, src_vb, state, data, on_tab, on_notify, on_open_panel)
 		return
 
-	_render_catalog_sourcing(body, src_vb, avail_cat, state, data, on_tab, on_notify, on_guide_pulse, on_goto_map)
+	_render_catalog_sourcing(body, src_vb, top_hb, avail_cat, state, data, on_tab, on_notify, on_guide_pulse, on_goto_map)
 
 
 static func _render_catalog_sourcing(
 	body: VBoxContainer,
 	console_vb: VBoxContainer,
+	top_hb: HBoxContainer,
 	avail: Array,
 	state: GameState,
 	data: DataLoader,
@@ -171,7 +172,7 @@ static func _render_catalog_sourcing(
 		_reset_page()
 		on_tab.call(2)
 	)
-	filter_hb.add_child(search_box)
+	top_hb.add_child(search_box)
 	# 单一动作键：文案随「当前是否存在生效的筛选/排序/搜索」切换。
 	# 有生效条件时它是「重置」，点击必须清空全部条件；没有生效条件时它是「筛选」，点击执行搜索。
 	# 早期实现先比较 search_box.text 与 search_keyword 再决定分支，导致搜索框里有未提交文本时
@@ -190,7 +191,7 @@ static func _render_catalog_sourcing(
 		_reset_page()
 		on_tab.call(2)
 	)
-	filter_hb.add_child(b_find)
+	top_hb.add_child(b_find)
 
 	# 排序胶囊行（对照图1「排序：预估月利 ↓」）
 	var sort_hb: HBoxContainer = HBoxContainer.new()
@@ -341,7 +342,7 @@ static func _render_catalog_sourcing(
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = ThemeFactory.responsive_grid_columns(vp_w, 2, 430.0)
 	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 12)
+	grid.add_theme_constant_override("v_separation", 8)
 	body.add_child(grid)
 
 	for rec in page_slice:
@@ -362,16 +363,16 @@ static func _render_catalog_sourcing(
 		var card: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(
 			ThemeFactory.COL_GREEN if signed else ThemeFactory.COL_AGENCY,
 			ThemeFactory.COL_SURFACE_SAGE if signed else ThemeFactory.COL_SURFACE_WARM,
-			false, 12, 12
+			false, 10, 7
 		)
 		grid.add_child(card)
 		var outer_h: HBoxContainer = HBoxContainer.new()
-		outer_h.add_theme_constant_override("separation", 12)
+		outer_h.add_theme_constant_override("separation", 10)
 		card.add_child(outer_h)
 
 		var ped_c: UiWidgets.ProductPedestal = UiWidgets.ProductPedestal.new(
 			int(p["category_id"]),
-			96,
+			82,
 			ThemeFactory.COL_GREEN if signed else ThemeFactory.COL_AGENCY,
 			"'%02d" % (rel_yr % 100),
 			ThemeFactory.COL_GREEN_SOFT if signed else ThemeFactory.COL_AGENCY_SOFT,
@@ -382,7 +383,7 @@ static func _render_catalog_sourcing(
 
 		var vb: VBoxContainer = VBoxContainer.new()
 		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		vb.add_theme_constant_override("separation", 5)
+		vb.add_theme_constant_override("separation", 3)
 		outer_h.add_child(vb)
 
 		var title_hb: HBoxContainer = HBoxContainer.new()
@@ -391,6 +392,7 @@ static func _render_catalog_sourcing(
 		var nl: Label = UiWidgets.make_label(String(p["name"]), 16, ThemeFactory.COL_TEXT, true)
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nl.clip_text = true
+		nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		nl.tooltip_text = "%s\n%s" % [String(p["name"]), String(rw_b["brief"])]
 		title_hb.add_child(nl)
 		# 右上角剩余寿命徽章（对照图1「剩2年4月 / 剩1年8月」）
@@ -458,7 +460,7 @@ static func _render_catalog_sourcing(
 		bot.add_child(fee_lbl)
 
 		var btn: Button = Button.new()
-		btn.custom_minimum_size = Vector2(122, ThemeFactory.eff_btn_height(34.0))
+		btn.custom_minimum_size = Vector2(122, ThemeFactory.eff_btn_height(30.0))
 		if signed:
 			btn.text = "✓ 已代理"
 			btn.disabled = true

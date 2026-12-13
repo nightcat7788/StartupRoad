@@ -19,6 +19,10 @@ class DualCostTrendChart extends Control:
 		queue_redraw()
 
 	func _short_date(date_s: String) -> String:
+		if date_s.contains("年"):
+			var yp: PackedStringArray = date_s.split("年", false, 1)
+			if yp.size() == 2:
+				return "%s年%s" % [yp[0].right(2), yp[1]]
 		var parts: PackedStringArray = date_s.replace("-", "/").split("/")
 		if parts.size() >= 2:
 			return "%s.%s" % [parts[0].right(2), parts[1]]
@@ -88,8 +92,8 @@ class DualCostTrendChart extends Control:
 		var lg_y: float = 15.0
 		var lg_x: float = pad_l
 		draw_rect(Rect2(lg_x, lg_y - 9.0, 11, 11), ThemeFactory.COL_PRIMARY, true)
-		draw_string(font, Vector2(lg_x + 16.0, lg_y), "月度总营收(¥万)", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
-		var lx2: float = lg_x + 132.0
+		draw_string(font, Vector2(lg_x + 16.0, lg_y), "月度总营收", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
+		var lx2: float = lg_x + 102.0
 		draw_line(Vector2(lx2, lg_y - 4.0), Vector2(lx2 + 18.0, lg_y - 4.0), ThemeFactory.COL_RED, 2.6)
 		draw_circle(Vector2(lx2 + 9.0, lg_y - 4.0), 3.2, ThemeFactory.COL_RED)
 		draw_string(font, Vector2(lx2 + 23.0, lg_y), "固定成本", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
@@ -399,9 +403,9 @@ static func _render_financial_overview_tab(
 	lq_hdr.add_theme_constant_override("separation", 6)
 	lqv.add_child(lq_hdr)
 	lq_hdr.add_child(UiWidgets.make_badge(String(cur_er.get("era_label", "1984-1992")), ThemeFactory.COL_PRIMARY, Color.WHITE))
-	var lq_tl: Label = UiWidgets.make_label("%s · 阶段主线与替代路径" % String(cur_er.get("title", "电子一条街起步")), ThemeFactory.FONT_CARD_TITLE, ThemeFactory.COL_TEXT, true)
+	var lq_tl: Label = UiWidgets.make_label("%s · 阶段主线" % String(cur_er.get("title", "电子一条街起步")), ThemeFactory.FONT_CARD_TITLE, ThemeFactory.COL_TEXT, true)
 	lq_tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	lq_tl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	lq_tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lq_hdr.add_child(lq_tl)
 	var b_q_goto: Button = Button.new()
 	b_q_goto.text = "查看目标链 →"
@@ -511,25 +515,25 @@ static func _render_financial_overview_tab(
 			sh_r.add_child(st_r_l)
 
 	# 右栏：近 12 个月营收与双轨现金流趋势图 + 中关村全村实时财富榜 Top 5
-	var right_cockpit: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_SURFACE_WARM, false, 11, 9)
+	var right_cockpit: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_SURFACE_WARM, false, 11, 6)
 	right_cockpit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_cockpit.size_flags_stretch_ratio = 1.08
 	hero_split.add_child(right_cockpit)
 	var rcv: VBoxContainer = VBoxContainer.new()
-	rcv.add_theme_constant_override("separation", 7)
+	rcv.add_theme_constant_override("separation", 5)
 	right_cockpit.add_child(rcv)
 
 	rcv.add_child(UiWidgets.make_section_header("近 12 个月营收与现金流趋势", "绿柱=经营收入 · 浅红柱=固定支出 · 折线=月净现金流"))
 	var chart: UiWidgets.CashflowChart = UiWidgets.CashflowChart.new()
-	chart.custom_minimum_size = Vector2(0, 126)
+	chart.custom_minimum_size = Vector2(0, 110)
 	chart.set_history(state.history)
 	rcv.add_child(chart)
 
 	# 对照设计稿 #11：12 根绿色「月度总营收」柱 + 固定成本(红)/运营成本(蓝)双折线
 	# 数据源：state.history 每期的 sales_revenue + other_operating_rev / fixed_cost / operating_expense
-	rcv.add_child(UiWidgets.make_section_header("近 12 个月营收与双轨成本趋势", "绿柱=月度总营收(¥万) · 红线=固定成本(工资/房租/广宣/利息/持有) · 蓝线=运营成本(研发/签约/人才/商战)"))
+	rcv.add_child(UiWidgets.make_section_header("近 12 个月营收与双轨成本趋势", "绿柱=月度总营收 · 红线=固定成本(工资/房租/广宣/利息/持有) · 蓝线=运营成本(研发/签约/人才/商战)"))
 	var dual_chart: DualCostTrendChart = DualCostTrendChart.new()
-	dual_chart.custom_minimum_size = Vector2(0, 190)
+	dual_chart.custom_minimum_size = Vector2(0, 130)
 	dual_chart.set_history(state.history)
 	rcv.add_child(dual_chart)
 

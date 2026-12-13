@@ -155,6 +155,7 @@ var _era_card_foot: Label = null
 var _step2_map_pins: Array = []
 var _protag_cards: Dictionary = {}
 var _starter_office_cards: Dictionary = {}
+var _lbl_wizard_mode_hint: Label = null
 var _diorama_mode: bool = false
 var _top_hud_margin: Control = null
 var _dock_center: Control = null
@@ -1275,8 +1276,10 @@ func _build_wizard_step1_subview() -> void:
 	foot1.add_child(b_back_menu)
 
 	var tip1: Label = UiWidgets.make_label("提示：创业身世决定初始资源、专属天赋与初期发展路线，选定后即可开启时代征程。", 12, ThemeFactory.COL_TEXT)
+	_lbl_wizard_mode_hint = tip1
 	tip1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tip1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tip1.clip_text = true
 	foot1.add_child(tip1)
 
 	_btn_hardcore_toggle = Button.new()
@@ -1908,9 +1911,19 @@ func _refresh_start_wizard_styles() -> void:
 	if _btn_endless_toggle != null:
 		_btn_endless_toggle.text = ("∞ " if selected_endless else "○ ") + "无尽"
 		UiWidgets.style_console_key(_btn_endless_toggle, selected_endless, ThemeFactory.COL_PRIMARY, true)
-
 	var sdef: Dictionary = TurnEngine.SCENARIO_DEFS.get(selected_scenario, TurnEngine.SCENARIO_DEFS["1984"]) as Dictionary
 	var syr: int = int(sdef.get("year", 1984))
+	if _lbl_wizard_mode_hint != null:
+		var stitle_w: String = String(sdef.get("title", "创业启蒙"))
+		var head_w: String = stitle_w if stitle_w.begins_with(str(syr)) else ("%d %s" % [syr, stitle_w])
+		var m_parts: PackedStringArray = PackedStringArray([head_w])
+		if selected_hardcore:
+			m_parts.append("★硬核(资金×80%·月息×1.25·成本×1.12)")
+		if selected_endless:
+			m_parts.append("∞无尽(2027+长青纪元)")
+		if not selected_hardcore and not selected_endless:
+			m_parts.append("常规难度 · 点右侧开关可启用硬核挑战或无尽模式")
+		_lbl_wizard_mode_hint.text = " · ".join(m_parts)
 	if _lbl_step2_date != null:
 		_lbl_step2_date.text = "%d年01月 · 春" % syr
 	var raw_cmult: float = float(sdef.get("cash_mult", 1.0))

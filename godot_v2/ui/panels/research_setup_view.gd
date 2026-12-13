@@ -13,7 +13,7 @@ class BlueprintRadar5 extends Control:
 	var std_values: Array = [50.0, 50.0, 50.0, 50.0, 50.0]
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(360, 166)
+		custom_minimum_size = Vector2(360, 104)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mouse_filter = Control.MOUSE_FILTER_PASS
 
@@ -158,15 +158,14 @@ static func render(
 	for proj in state.active_projects:
 		var is_prio: bool = bool(proj.get("is_priority", false)) and state.active_projects.size() >= 2
 		var p_acc: Color = ThemeFactory.COL_GOLD if is_prio else ThemeFactory.COL_PRIMARY
-		var pc: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(ThemeFactory.COL_SURFACE_WARM, p_acc, Color(0.45, 0.40, 0.32, 0.045), false, 8, 5)
+		var pc: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(ThemeFactory.COL_SURFACE_WARM, p_acc, Color(0.45, 0.40, 0.32, 0.045), false, 8, 4)
 		body.add_child(pc)
 		var pod_h: HBoxContainer = HBoxContainer.new()
-		pod_h.add_theme_constant_override("separation", 8)
+		pod_h.add_theme_constant_override("separation", 6)
 		pc.add_child(pod_h)
 
 		var proj_cid: int = int(proj.get("category_id", 0))
 		var prog_i_p: int = int(round(float(proj["progress"])))
-		pod_h.add_child(UiWidgets.ProductPedestal.new(proj_cid, 52, p_acc, "%d%%" % prog_i_p, ThemeFactory.COL_AMBER_SOFT if is_prio else ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_AMBER_HOVER if is_prio else ThemeFactory.COL_GREEN_DARK))
 
 		var pv: VBoxContainer = VBoxContainer.new()
 		pv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -174,7 +173,7 @@ static func render(
 		pod_h.add_child(pv)
 
 		var th: HBoxContainer = HBoxContainer.new()
-		th.add_theme_constant_override("separation", 8)
+		th.add_theme_constant_override("separation", 6)
 		pv.add_child(th)
 		var cat_fallback: String = String((data.categories_by_id.get(proj_cid, {}) as Dictionary).get("name", "自研"))
 		var bt_i: int = clampi(int(proj.get("budget_tier", 1)), 0, OperationsSim.BUDGET_TIERS.size() - 1)
@@ -188,28 +187,27 @@ static func render(
 		var rem_m_i: int = int(eta_info.get("months_left", 99))
 		var eta_txt: String = "月进+%d%% · 约%d月" % [step_pct_i, rem_m_i] if step_pct_i > 0 else "缺研发人员"
 
-		var p_title_v: VBoxContainer = VBoxContainer.new()
-		p_title_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		p_title_v.add_theme_constant_override("separation", 2)
-		th.add_child(p_title_v)
-		var prio_pre: String = "★ 重点主攻 · " if is_prio else ""
-		var pl: Label = UiWidgets.make_label("%s正在研发：%s（%s）" % [prio_pre, String(proj.get("name", "在研项目")), String(proj.get("category_name", cat_fallback))], 14, ThemeFactory.COL_TEXT, true)
-		pl.clip_text = true
-		p_title_v.add_child(pl)
+		th.add_child(UiWidgets.make_badge("%d%%" % prog_i_p, ThemeFactory.COL_AMBER_SOFT if is_prio else ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_AMBER_HOVER if is_prio else ThemeFactory.COL_GREEN_DARK))
+		var prio_pre: String = "★ 主攻 · " if is_prio else ""
 		var extra_done: bool = bool(proj.get("extra_funded", false))
 		var qa_cnt: int = int(proj.get("qa_passes", 0))
 		var bug_col_p: Color = ThemeFactory.COL_GREEN_DARK if proj_bugs <= 10 else (ThemeFactory.COL_AMBER_HOVER if proj_bugs < 25 else ThemeFactory.COL_RED_DARK)
-		var p_meta: Label = UiWidgets.make_label("主程 %s  |  %s  |  隐患 %d%%  |  %s %s%s%s" % [
+		var pl: Label = UiWidgets.make_label("%s正在研发：%s（%s）" % [prio_pre, String(proj.get("name", "在研项目")), String(proj.get("category_name", cat_fallback))], 13, ThemeFactory.COL_TEXT, true)
+		th.add_child(pl)
+		var p_meta: Label = UiWidgets.make_label("主程 %s · %s · 隐患%d%% · %s%s%s%s" % [
 			p_lead_txt,
 			eta_txt,
 			proj_bugs,
 			bt_name,
 			ThemeFactory.fmt_compact_money(int(proj.get("budget", 0))),
 			" · 封测%d/2" % qa_cnt if qa_cnt > 0 else "",
-			" · 已攻坚(+3品)" if extra_done else "",
+			" · 已攻坚" if extra_done else "",
 		], 11, bug_col_p if proj_bugs >= 25 else ThemeFactory.COL_TEXT_SUB)
+		p_meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		p_meta.clip_text = true
+		p_meta.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		p_meta.tooltip_text = "DOS 研发隐患指数：≤8% 享稳定加分 +2；≥24% 将拉低首发口碑并产生退货损耗，建议先做封测除虫（完整 100% 收尾自动清除 14%）"
-		p_title_v.add_child(p_meta)
+		th.add_child(p_meta)
 
 		var proj_id_cap: int = int(proj.get("id", -1))
 		if lab_staff.size() > 1 or (lab_staff.size() == 1 and p_lead_m.is_empty()):
@@ -328,12 +326,12 @@ static func render(
 		sel_cat = avail_cats[0] if not avail_cats.is_empty() else {}
 
 	# ---------------- 左栏：赛道选择与规格打磨 ----------------
-	var left_card: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_PRIMARY, Color(0.45, 0.40, 0.32, 0.04), false, ThemeFactory.CARD_PAD_X, ThemeFactory.CARD_PAD_Y)
+	var left_card: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_PRIMARY, Color(0.45, 0.40, 0.32, 0.04), false, ThemeFactory.CARD_PAD_X, 6)
 	left_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_card.size_flags_stretch_ratio = 1.05
 	workbench.add_child(left_card)
 	var lv: VBoxContainer = VBoxContainer.new()
-	lv.add_theme_constant_override("separation", ThemeFactory.SPACE_SM)
+	lv.add_theme_constant_override("separation", 5)
 	left_card.add_child(lv)
 	lv.add_child(UiWidgets.make_dark_pine_header_bar("赛道选择与规格打磨", "blueprint", "%d/%d 赛道" % [avail_cats.size(), data.categories.size()], ThemeFactory.FONT_SECTION))
 
@@ -448,7 +446,7 @@ static func render(
 		lv.add_child(radar_scope)
 		var radar: BlueprintRadar5 = BlueprintRadar5.new()
 		radar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		radar.custom_minimum_size = Vector2(360, 166)
+		radar.custom_minimum_size = Vector2(360, 104)
 		radar.set_profile(radar_plan, radar_std)
 		radar.tooltip_text = "五维蓝图方案 vs 赛道主流标尺\n外观易用=%s / 核心性能=%s / 稳定品质=%s（三大规格维立项投入刻度 0-8；赛道标尺取该赛道规格权重）\n技术拓展=主程技术力 %d + 技术平台加持 %d 座（赛道标尺=赛道技术门槛 %d）\n商业前景=赛道景气乘数 %.2f（赛道标尺=常态景气基准 1.00）" % [
 			String(radar_names[0]) if radar_names.size() > 0 else "外观易用",
@@ -469,6 +467,7 @@ static func render(
 		var ver_lbl: Label = UiWidgets.make_label("%s · %s（标尺：%s）" % [String(sel_cat["name"]), ver_tag_s, era_bench], 12, ThemeFactory.COL_TEXT, true)
 		ver_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ver_lbl.clip_text = true
+		ver_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		ver_lbl.tooltip_text = "%s · 市场 %s（容量 %d）" % [String(pred.get("badge", "初代全新立项")), String(mkt_ci["badge"]), int(mkt_ci["capacity"])]
 		ver_row.add_child(ver_lbl)
 		if on_set_focus.is_valid() and radar_targets.size() >= 3:
@@ -486,10 +485,10 @@ static func render(
 			focus_total_rd += maxi(0, int(focus_alloc[i]))
 		var dim_cols: Array = [ThemeFactory.COL_AGENCY, ThemeFactory.COL_GREEN, ThemeFactory.COL_GOLD]
 		var sliders_bay: PanelContainer = PanelContainer.new()
-		sliders_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_BAY_BORDER, 9, 6))
+		sliders_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_BAY_BORDER, 8, 4))
 		lv.add_child(sliders_bay)
 		var sliders_v: VBoxContainer = VBoxContainer.new()
-		sliders_v.add_theme_constant_override("separation", 4)
+		sliders_v.add_theme_constant_override("separation", 2)
 		sliders_bay.add_child(sliders_v)
 		for i in range(mini(3, dims.size())):
 			var d_it: Dictionary = dims[i]
@@ -554,12 +553,12 @@ static func render(
 		lv.add_child(UiWidgets.GoldenRibbonBanner.new("★ %s · %s" % [pos_tag, grade_s], false))
 
 		# ---------------- 右栏：研发团队与立项测算 ----------------
-		var right_card: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_GOLD if kind_s == "hardware" else ThemeFactory.COL_PRIMARY, Color(0.42, 0.38, 0.30, 0.048), true, ThemeFactory.CARD_PAD_X, ThemeFactory.CARD_PAD_Y)
+		var right_card: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_GOLD if kind_s == "hardware" else ThemeFactory.COL_PRIMARY, Color(0.42, 0.38, 0.30, 0.048), true, ThemeFactory.CARD_PAD_X, 6)
 		right_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		right_card.size_flags_stretch_ratio = 1.0
 		workbench.add_child(right_card)
 		var rv: VBoxContainer = VBoxContainer.new()
-		rv.add_theme_constant_override("separation", ThemeFactory.SPACE_SM)
+		rv.add_theme_constant_override("separation", 5)
 		right_card.add_child(rv)
 		var req_ok: bool = lead_tech_v >= tech_req
 		var req_hdr_s: String = "研发 %d人 · 门槛技%d%s" % [lab_staff.size(), tech_req, (" ✓" if req_ok else " 待补强")]
@@ -580,7 +579,7 @@ static func render(
 				var spec_ok_s: bool = TalentSim.is_lead_category_specialist(sm, sel_cid)
 				var s_bg: Color = ThemeFactory.COL_AMBER_SOFT if is_lead_s else ThemeFactory.COL_SURFACE_RAISED
 				var s_bd: Color = ThemeFactory.COL_GOLD if is_lead_s else ThemeFactory.COL_CARD_BORDER
-				slot_pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(s_bg, s_bd, 8, 2 if is_lead_s else 1, 6, 6, 1))
+				slot_pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(s_bg, s_bd, 8, 2 if is_lead_s else 1, 5, 4, 1))
 				slot_pc.mouse_filter = Control.MOUSE_FILTER_PASS
 				slot_pc.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 				slot_pc.tooltip_text = "点击委任 %s 为本项目主程（技术 %d）" % [String(sm.get("name", "")), int(sm.get("tech_skill", 60))]
@@ -602,7 +601,7 @@ static func render(
 				p_tr.texture = ThemeFactory.get_staff_portrait(sm)
 				p_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 				p_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-				p_tr.custom_minimum_size = Vector2(52, 52)
+				p_tr.custom_minimum_size = Vector2(34, 34)
 				p_tr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 				sv.add_child(p_tr)
 				var nm_l: Label = UiWidgets.make_label(String(sm.get("name", "")), 12, ThemeFactory.COL_TEXT, true)
@@ -678,15 +677,15 @@ static func render(
 
 		# 投入档位 + 技术路线 + 前代退役战术拨档槽
 		var tac_bay: PanelContainer = PanelContainer.new()
-		tac_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_BAY_BORDER, 9, 5))
+		tac_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_BAY_BORDER, 8, 4))
 		rv.add_child(tac_bay)
 		var tac_v: VBoxContainer = VBoxContainer.new()
-		tac_v.add_theme_constant_override("separation", 5)
+		tac_v.add_theme_constant_override("separation", 3)
 		tac_bay.add_child(tac_v)
 
 		var sw_row1: HFlowContainer = HFlowContainer.new()
 		sw_row1.add_theme_constant_override("h_separation", 5)
-		sw_row1.add_theme_constant_override("v_separation", 4)
+		sw_row1.add_theme_constant_override("v_separation", 3)
 		tac_v.add_child(sw_row1)
 		sw_row1.add_child(UiWidgets.make_label("投入档位：", 11, ThemeFactory.COL_TEXT_SUB, true))
 		var tier_short: Array = ["精简0.75×", "标准1.0×", "重金1.55×"]
@@ -695,7 +694,7 @@ static func render(
 			var b_bt: Button = Button.new()
 			b_bt.text = ("● " if eff_budget_tier == bti else "") + String(tier_short[bti])
 			b_bt.tooltip_text = "%s：%s" % [String(bt_d["name"]), String(bt_d["desc"])]
-			b_bt.custom_minimum_size = Vector2(72, ThemeFactory.eff_btn_height(26.0))
+			b_bt.custom_minimum_size = Vector2(72, ThemeFactory.eff_btn_height(24.0))
 			UiWidgets.style_console_key(b_bt, eff_budget_tier == bti, ThemeFactory.COL_GOLD, true)
 			b_bt.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 			var bti_cap: int = bti
@@ -705,7 +704,7 @@ static func render(
 
 		var sw_row2: HFlowContainer = HFlowContainer.new()
 		sw_row2.add_theme_constant_override("h_separation", 5)
-		sw_row2.add_theme_constant_override("v_separation", 4)
+		sw_row2.add_theme_constant_override("v_separation", 3)
 		tac_v.add_child(sw_row2)
 		sw_row2.add_child(UiWidgets.make_label("技术路线：", 11, ThemeFactory.COL_TEXT_SUB, true))
 		for rti in range(OperationsSim.RD_ROUTES.size()):
@@ -713,7 +712,7 @@ static func render(
 			var b_rt: Button = Button.new()
 			b_rt.text = ("● " if eff_route == rti else "") + String(rt_d["name"])
 			b_rt.tooltip_text = String(rt_d["desc"])
-			b_rt.custom_minimum_size = Vector2(66, ThemeFactory.eff_btn_height(26.0))
+			b_rt.custom_minimum_size = Vector2(66, ThemeFactory.eff_btn_height(24.0))
 			UiWidgets.style_console_key(b_rt, eff_route == rti, ThemeFactory.COL_PRIMARY, true)
 			b_rt.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 			var rti_cap: int = rti

@@ -194,56 +194,14 @@ func _build_ui() -> void:
 	b_skip_top.pressed.connect(_finish_animated)
 	thb.add_child(b_skip_top)
 
-	# 对照设计图 #16：卷面上方的「四阶段时代历史年表 (1984 - 2022)」鎏金年表条
-	var tl_m: MarginContainer = MarginContainer.new()
-	tl_m.anchor_left = 0.0
-	tl_m.anchor_right = 1.0
-	tl_m.anchor_top = 0.0
-	tl_m.anchor_bottom = 0.0
-	tl_m.offset_top = 88
-	tl_m.offset_bottom = 132
-	tl_m.add_theme_constant_override("margin_left", 36)
-	tl_m.add_theme_constant_override("margin_right", 36)
-	tl_m.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(tl_m)
-
-	var tl_row: HBoxContainer = HBoxContainer.new()
-	tl_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	tl_row.add_theme_constant_override("separation", 9)
-	tl_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tl_m.add_child(tl_row)
-
-	for i in range(CHAPTERS.size()):
-		if i > 0:
-			var tl_line: ColorRect = ColorRect.new()
-			tl_line.color = ThemeFactory.COL_BRASS_FRAME
-			tl_line.custom_minimum_size = Vector2(24, 2)
-			tl_line.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			tl_row.add_child(tl_line)
-		var ch_data: Dictionary = CHAPTERS[i]
-		var tl_node: PanelContainer = PanelContainer.new()
-		tl_node.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tl_node.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE, ThemeFactory.COL_BRASS_FRAME, 9, 1, 11, 3))
-		tl_row.add_child(tl_node)
-		var tl_vb: VBoxContainer = VBoxContainer.new()
-		tl_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tl_vb.add_theme_constant_override("separation", 0)
-		tl_node.add_child(tl_vb)
-		var tl_year: Label = UiWidgets.make_label("%d" % int(ch_data.get("year", 1984)), 13, ThemeFactory.COL_BRASS_FRAME_DARK, true)
-		tl_year.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		tl_vb.add_child(tl_year)
-		var tl_stage: Label = UiWidgets.make_label(String(ch_data.get("stage", "")), 12, ThemeFactory.COL_TEXT_SUB, true)
-		tl_stage.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		tl_vb.add_child(tl_stage)
-
-	# 对照设计图 #16：底部温润亚麻纸古铜卷轴叙事卡（#F5F1E8 + 古铜双线框 + 四阶段时代年表）
+	# 底部温润亚麻纸古铜卷轴叙事卡（#F5F1E8 + 古铜双线框 + 唯一四阶段时代年表，消除上下双时间轴冗余）
 	var bot_m: MarginContainer = MarginContainer.new()
 	bot_m.anchor_left = 0.0
 	bot_m.anchor_right = 1.0
 	bot_m.anchor_top = 1.0
 	bot_m.anchor_bottom = 1.0
-	bot_m.offset_top = -218
-	bot_m.offset_bottom = -16
+	bot_m.offset_top = -188
+	bot_m.offset_bottom = -14
 	bot_m.add_theme_constant_override("margin_left", 42)
 	bot_m.add_theme_constant_override("margin_right", 42)
 	add_child(bot_m)
