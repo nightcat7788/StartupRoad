@@ -362,7 +362,12 @@ func _handle_mobile_back() -> void:
 		_set_diorama_mode(false)
 		return
 	if _start_screen != null and _start_screen.visible:
-		get_tree().quit()
+		if _start_wizard_step == 2:
+			_set_start_wizard_step(1, true)
+		elif _start_wizard_step == 1:
+			_set_start_wizard_step(0, true)
+		else:
+			get_tree().quit()
 		return
 	if state != null:
 		_open_ui_panel("settings")
@@ -420,16 +425,17 @@ func _apply_mobile_safe_area() -> void:
 		_map_district_bar.offset_right = -14 - pr
 		_map_district_bar.offset_top = 100 + pt
 		_map_district_bar.offset_bottom = 132 + pt
+	var ad_top_base: int = 308 if SHOW_ERA_CARD else 140
 	if _map_ad_btn_wrap != null:
 		_map_ad_btn_wrap.offset_left = -216 - pr
 		_map_ad_btn_wrap.offset_right = -14 - pr
-		_map_ad_btn_wrap.offset_top = 308 + pt
-		_map_ad_btn_wrap.offset_bottom = 340 + pt
+		_map_ad_btn_wrap.offset_top = ad_top_base + pt
+		_map_ad_btn_wrap.offset_bottom = ad_top_base + 32 + pt
 	if _map_ad_popover != null:
 		_map_ad_popover.offset_left = -270 - pr
 		_map_ad_popover.offset_right = -14 - pr
-		_map_ad_popover.offset_top = 308 + pt
-		_map_ad_popover.offset_bottom = (666 if (_map_ad_tools_box != null and _map_ad_tools_box.visible) else 566) + pt
+		_map_ad_popover.offset_top = ad_top_base + pt
+		_map_ad_popover.offset_bottom = ad_top_base + (358 if (_map_ad_tools_box != null and _map_ad_tools_box.visible) else 258) + pt
 	var is_touch: bool = ThemeFactory.touch_mode_active
 	if _zoom_pod != null:
 		_zoom_pod.offset_left = (-64 if is_touch else -48) - pr
@@ -779,7 +785,7 @@ func _make_brand_crest_plaque(compact: bool = false) -> PanelContainer:
 		# 铭牌徽记 = 游戏版本号（取自 project.godot 的 config/version，免得每次升版漏改）；「DESIGN SYSTEM V2.8」是设计规范名，不随游戏版本变
 		seal.add_child(UiWidgets.make_label("V" + String(ProjectSettings.get_setting("application/config/version", "2.9.0")).left(3), 11, ThemeFactory.COL_SURFACE_RAISED, true))
 		trow.add_child(seal)
-	vb.add_child(UiWidgets.make_label("中关村启示录 · 1984—2026+" if not compact else "DESIGN SYSTEM V2.8 · 商业模拟", 11, ThemeFactory.COL_GOLD_LIGHT, true))
+	vb.add_child(UiWidgets.make_label("中关村启示录 · 1984—2026+" if not compact else "中关村创业经营模拟 · 1984—2026", 11, ThemeFactory.COL_GOLD_LIGHT, true))
 	return plaque
 
 
@@ -900,7 +906,7 @@ func _build_title_menu_subview() -> void:
 	st_spc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	st_hb.add_child(st_spc)
 	st_hb.add_child(UiWidgets.make_label("创业之路 · 中关村启示录 · 四十年创业史", 12, ThemeFactory.COL_HUD_MUTED, true))
-	st_hb.add_child(UiWidgets.make_label("Startup Road v%s · Design System V2.8" % String(ProjectSettings.get_setting("application/config/version", "2.9.0")), 12, ThemeFactory.COL_GOLD_LIGHT, true))
+	st_hb.add_child(UiWidgets.make_label("Startup Road v%s · 创业之路" % String(ProjectSettings.get_setting("application/config/version", "2.9.0")), 12, ThemeFactory.COL_GOLD_LIGHT, true))
 
 
 func _build_wizard_step1_subview() -> void:
@@ -927,7 +933,7 @@ func _build_wizard_step1_subview() -> void:
 	var top_bar: HBoxContainer = HBoxContainer.new()
 	top_bar.add_theme_constant_override("separation", 9)
 	vb.add_child(top_bar)
-	top_bar.add_child(UiWidgets.OctagonalBrandCrest.new("创业之路", "DESIGN SYSTEM V2.8 · PC TYCOON GAME"))
+	top_bar.add_child(UiWidgets.OctagonalBrandCrest.new("创业之路", "中关村四十三载创业传奇 · 1984—2026"))
 
 	var step_spc_l: Control = Control.new()
 	step_spc_l.custom_minimum_size = Vector2(6, 0)
@@ -2748,10 +2754,11 @@ func _build_map_overlays() -> void:
 	_map_ad_btn_wrap.anchor_right = 1.0
 	_map_ad_btn_wrap.anchor_top = 0.0
 	_map_ad_btn_wrap.anchor_bottom = 0.0
+	var ad_top_init: int = 308 if SHOW_ERA_CARD else 140
 	_map_ad_btn_wrap.offset_left = -216
 	_map_ad_btn_wrap.offset_right = -14
-	_map_ad_btn_wrap.offset_top = 308
-	_map_ad_btn_wrap.offset_bottom = 340
+	_map_ad_btn_wrap.offset_top = ad_top_init
+	_map_ad_btn_wrap.offset_bottom = ad_top_init + 32
 	_map_ad_btn_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_hud_island_box(true, 9, 4, 3, 10))
 	_game_layer.add_child(_map_ad_btn_wrap)
 	_map_ad_btn = Button.new()
@@ -2773,8 +2780,8 @@ func _build_map_overlays() -> void:
 	_map_ad_popover.anchor_bottom = 0.0
 	_map_ad_popover.offset_left = -270
 	_map_ad_popover.offset_right = -14
-	_map_ad_popover.offset_top = 308
-	_map_ad_popover.offset_bottom = 566
+	_map_ad_popover.offset_top = ad_top_init
+	_map_ad_popover.offset_bottom = ad_top_init + 258
 	_game_layer.add_child(_map_ad_popover)
 	var mad_v: VBoxContainer = VBoxContainer.new()
 	mad_v.add_theme_constant_override("separation", 5)
@@ -3290,6 +3297,8 @@ func _build_modal_panels_layer() -> void:
 		_switch_main_view("office")
 	)
 	_panels.panel_closed.connect(func() -> void:
+		if _celebration != null and _celebration.is_playing():
+			_celebration.stop()
 		if state == null:
 			if _city_view != null:
 				_city_view.set_selected_landmark(selected_starter_landmark if (_start_wizard_step == 1 or _start_wizard_step == 2) else -1)
@@ -3303,6 +3312,8 @@ func _build_modal_panels_layer() -> void:
 	)
 	modal_layer.add_child(_panels)
 	_panels.panel_opened.connect(func(opened_pid: String) -> void:
+		if _celebration != null and _celebration.is_playing():
+			_celebration.stop()
 		_sync_panel_overlay_state()
 		_refresh_hub_pills()
 		if opened_pid == "ending":
@@ -5029,6 +5040,8 @@ func _show_onboarding_done_card() -> void:
 	if _onboarding_done_card != null and is_instance_valid(_onboarding_done_card):
 		_onboarding_done_card.queue_free()
 	var box: PanelContainer = PanelContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.custom_minimum_size = Vector2(392, 0)
 	var empty_sb: StyleBoxEmpty = StyleBoxEmpty.new()
 	empty_sb.content_margin_left = 4
 	empty_sb.content_margin_right = 4
@@ -5036,12 +5049,15 @@ func _show_onboarding_done_card() -> void:
 	empty_sb.content_margin_bottom = 3
 	box.add_theme_stylebox_override("panel", empty_sb)
 	var vb: VBoxContainer = VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_theme_constant_override("separation", 4)
 	box.add_child(vb)
 	vb.add_child(UiWidgets.make_label("✓ 起步完成", 13, Color("#F3D084"), true))
 	var hint_s: String = "1984 年 4 月会有一次时代事件弹窗，需要你二选一。" if (state.year == 1984 and state.month < 4) else "后续各年代将陆续触发时代事件弹窗，把握风口抉择。"
 	var hint: Label = UiWidgets.make_label(hint_s, 11, Color("#D6D3C9"))
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hint.custom_minimum_size = Vector2(380, 0)
 	vb.add_child(hint)
 	# 完成反馈卡挂在引导卡上而不是引导内容盒里：引导内容每次刷新都会重建，
 	# 挂进去会被一起清掉，反馈卡就一闪而过。

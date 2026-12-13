@@ -3,65 +3,6 @@ extends RefCounted
 
 # 右侧滑出式写字楼/地标商业抽屉面板
 
-# 对照设计稿 #09：选中地标的「蓝图发光选定环（Blueprint Ring）+ 悬浮名牌」
-# 纯代码绘制，不新增任何图片资源；颜色全部由 ThemeFactory.COL_BLUEPRINT_LINE 令牌派生。
-class SelectionGlowOverlay extends Control:
-	var bldg_name: String = ""
-	var bldg_sub: String = ""
-	var _tag_sb: StyleBoxFlat = null
-
-	func _init(p_name: String = "", p_sub: String = "") -> void:
-		bldg_name = p_name
-		bldg_sub = p_sub
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var tok: Color = ThemeFactory.COL_BLUEPRINT_LINE
-		var glow_c: Color = Color(tok.r, tok.g, tok.b, 0.92)
-		_tag_sb = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, glow_c, 8, 2, 8, 6)
-
-	func _draw() -> void:
-		var w: float = size.x
-		var h: float = size.y
-		if w < 40.0 or h < 40.0:
-			return
-		var tok: Color = ThemeFactory.COL_BLUEPRINT_LINE
-		var glow_c: Color = Color(tok.r, tok.g, tok.b, 0.92)
-		var mid_c: Color = Color(tok.r, tok.g, tok.b, 0.34)
-		var cx: float = w * 0.5
-		var cy: float = h * 0.70
-		var rx: float = minf(w * 0.30, 118.0)
-		var ry: float = rx * 0.34
-		var squash: float = ry / maxf(1.0, rx)
-		# 多层同心椭圆模拟辉光
-		for i in range(5, 0, -1):
-			var f: float = float(i) / 5.0
-			draw_set_transform(Vector2(cx, cy), 0.0, Vector2(1.0, squash))
-			draw_arc(Vector2.ZERO, rx * (0.55 + f * 0.55), 0.0, TAU, 48, Color(tok.r, tok.g, tok.b, 0.05 + (1.0 - f) * 0.16), 2.0)
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		# 蓝图选定环本体 + 四向刻度
-		draw_set_transform(Vector2(cx, cy), 0.0, Vector2(1.0, squash))
-		draw_arc(Vector2.ZERO, rx, 0.0, TAU, 48, glow_c, 2.2)
-		draw_arc(Vector2.ZERO, rx * 0.86, 0.0, TAU, 48, mid_c, 1.4)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		for k in range(4):
-			var ang: float = float(k) * PI * 0.5
-			var dir_v: Vector2 = Vector2(cos(ang), sin(ang) * squash).normalized()
-			draw_line(Vector2(cx, cy) + dir_v * (rx - 7.0), Vector2(cx, cy) + dir_v * (rx + 7.0), glow_c, 1.8)
-		# 悬浮名牌（设计稿：白底蓝框名牌 + 引线指向建筑基座）
-		var bf: Font = ThemeFactory.get_bold_font()
-		var ff: Font = ThemeFactory.get_cjk_font()
-		var t1: Vector2 = bf.get_string_size(bldg_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
-		var t2: Vector2 = ff.get_string_size(bldg_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
-		var bw: float = maxf(t1.x, t2.x) + 22.0
-		var bh: float = 44.0
-		var bx: float = 10.0
-		var by: float = maxf(8.0, h - bh - 10.0)
-		draw_style_box(_tag_sb, Rect2(bx, by, bw, bh))
-		draw_string(bf, Vector2(bx + 11.0, by + 19.0), bldg_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ThemeFactory.COL_BRAND_NAVY)
-		draw_string(ff, Vector2(bx + 11.0, by + 36.0), bldg_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
-		draw_line(Vector2(bx + bw * 0.5, by), Vector2(cx, cy - ry * 0.5), glow_c, 1.6)
-
-
-
 static func render(
 	drawer_body: VBoxContainer,
 	state: GameState,
@@ -88,7 +29,7 @@ static func render(
 	var sub_top_bar: HBoxContainer = HBoxContainer.new()
 	sub_top_bar.add_theme_constant_override("separation", 6)
 	drawer_body.add_child(sub_top_bar)
-	var crumb_l: Label = UiWidgets.make_label("地标地产详情 · Landmark Drawer", 12, ThemeFactory.COL_MUTED, true)
+	var crumb_l: Label = UiWidgets.make_label("地标地产详情", 12, ThemeFactory.COL_MUTED, true)
 	crumb_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sub_top_bar.add_child(crumb_l)
 	var b_cls: Button = Button.new()
@@ -125,21 +66,15 @@ static func render(
 		var fl_cnt: int = int(lm.get("floors", 8))
 		var star_lbl: String = "★★★★★ 地标之王" if fl_cnt >= 22 else ("★★★★ 黄金地段" if (fl_cnt >= 14 or is_vac) else "★★★ 核心旺铺")
 		var z_short: String = ("在建工程 · 剩%d月" % int(site.get("build_months_left", 1))) if is_constructing else ("储备空地 · 可自建" if is_vac_unbuilt_p else ("工业制造基地" if ztype == "factory" else ("科研软件园" if ztype == "rd_office" else ("商业卖场旺铺" if ztype == "mall" else "综合商办核心"))))
-		# 对照设计稿 #09：选中地标叠加「蓝图发光选定环 + 悬浮名牌」（代码绘制，不依赖 3D 沙盘场景节点）
+		# 精简建筑插画台高度（196 -> 144）并移除与顶部标题重复的台内名牌，让租入与整栋买断双键首屏全可见
 		var stage_wrap: Control = Control.new()
-		stage_wrap.custom_minimum_size = Vector2(0, 196)
+		stage_wrap.custom_minimum_size = Vector2(0, 144)
 		stage_wrap.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 		drawer_body.add_child(stage_wrap)
 		var stage: UiWidgets.ArchitecturalPreviewStage = UiWidgets.ArchitecturalPreviewStage.new(btex, z_short, star_lbl, is_vac_unbuilt_p)
 		stage.set_anchors_preset(Control.PRESET_FULL_RECT)
-		stage.custom_minimum_size = Vector2(0, 196)
+		stage.custom_minimum_size = Vector2(0, 144)
 		stage_wrap.add_child(stage)
-		var glow: SelectionGlowOverlay = SelectionGlowOverlay.new(
-			String(lm.get("name", "")),
-			"%s · 街区坐标 (%d, %d)" % [zlabel, int(lm.get("col", 0)), int(lm.get("row", 0))]
-		)
-		glow.set_anchors_preset(Control.PRESET_FULL_RECT)
-		stage_wrap.add_child(glow)
 
 	var cur_r: int = EstateSim.current_rent(lm, state.year)
 	var cur_b: int = EstateSim.effective_buy_price(lm, state.year, state.month)

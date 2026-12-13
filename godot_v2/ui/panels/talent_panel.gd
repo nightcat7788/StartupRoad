@@ -36,7 +36,7 @@ static var sort_mode: String = "default"
 static var page_index: int = 0
 static var mkt_page_index: int = 0
 static var leg_page_index: int = 0
-const MARKET_PAGE_SIZE: int = 8
+const MARKET_PAGE_SIZE: int = 4
 
 
 static func render(
@@ -296,14 +296,14 @@ static func _build_talent_card(
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 5)
+	vb.add_theme_constant_override("separation", 3)
 	card.add_child(vb)
 
 	var top: HBoxContainer = HBoxContainer.new()
-	top.add_theme_constant_override("separation", 10)
+	top.add_theme_constant_override("separation", 8)
 	vb.add_child(top)
 
-	var av: PanelContainer = UiWidgets.make_portrait_box(ThemeFactory.get_staff_portrait(m), 76, accent, 12)
+	var av: PanelContainer = UiWidgets.make_portrait_box(ThemeFactory.get_staff_portrait(m), 64, accent, 10)
 	top.add_child(av)
 
 	var nb: VBoxContainer = VBoxContainer.new()

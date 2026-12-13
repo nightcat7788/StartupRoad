@@ -93,6 +93,7 @@ $envVars['APPDATA'] = $probeAppData
 # 关闭自动画质降档：探针要截 23 张 1920×1080 图，GPU 回读会把帧率拉低，
 # 触发降档会让探针在"非配置画质"下测量，PERF_GATE 与截图结论都会失真。
 $envVars['ZGC_DISABLE_AUTO_QUALITY'] = '1'
+$envVars['ZGC_DUMMY_AUDIO'] = '1'
 $proc = New-Object System.Diagnostics.Process
 $proc.StartInfo = $psi
 [void]$proc.Start()

@@ -141,7 +141,7 @@ static func render(
 		thb.add_child(tb)
 
 	if eff_tab == 0:
-		_render_spy_tab(box, state, data, on_action, rng, law_open)
+		_render_spy_tab(box, state, data, on_action, rng, law_open, on_tab)
 		return
 	if eff_tab == 2:
 		_render_ma_tab(box, state, data, on_action, active_rvs)
@@ -155,8 +155,29 @@ static func _render_spy_tab(
 	data: DataLoader,
 	on_action: Callable,
 	rng: RandomNumberGenerator,
-	law_open: bool
+	law_open: bool,
+	on_tab: Callable = Callable()
 ) -> void:
+	if not state.active_lawsuits.is_empty():
+		var law_alert: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_RED, ThemeFactory.COL_RED_SOFT)
+		box.add_child(law_alert)
+		var la_hb: HBoxContainer = HBoxContainer.new()
+		la_hb.add_theme_constant_override("separation", 10)
+		law_alert.add_child(la_hb)
+		var la_lbl: Label = UiWidgets.make_label("⚠ 海淀法院待处理诉讼 %d 起 — 请尽快出庭应诉或和解，避免缺席判赔与声望受损！" % state.active_lawsuits.size(), 13, ThemeFactory.COL_RED_DARK, true)
+		la_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		la_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		la_hb.add_child(la_lbl)
+		var b_go_law: Button = Button.new()
+		b_go_law.text = "前往法务应诉 →"
+		ThemeFactory.style_role_button(b_go_law, "danger", 7)
+		UiWidgets.attach_button_juice(b_go_law)
+		b_go_law.pressed.connect(func() -> void:
+			if on_tab.is_valid():
+				on_tab.call(1)
+		)
+		la_hb.add_child(b_go_law)
+
 	if law_open:
 		var sh_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GREEN if state.legal_shield_active else ThemeFactory.COL_BORDER, ThemeFactory.COL_GREEN_SOFT if state.legal_shield_active else ThemeFactory.COL_SURFACE)
 		box.add_child(sh_card)

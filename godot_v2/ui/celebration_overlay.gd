@@ -516,6 +516,22 @@ func play_ending_hall(payload: Dictionary) -> void:
 	crest.modulate.a = 0.0
 	_stage.add_child(crest)
 
+	# 不透明深墨绿古铜底板，避免与底层终局弹窗形成双盾章重影
+	var card_bg: Panel = Panel.new()
+	var c_w: float = minf(vs.x - 100.0, 840.0)
+	var c_top: float = maxf(32.0, cy - 256.0)
+	var c_h: float = 460.0
+	card_bg.position = Vector2(cx - c_w * 0.5, c_top)
+	card_bg.size = Vector2(c_w, c_h)
+	card_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card_bg.add_theme_stylebox_override("panel", ThemeFactory.make_hud_island_box(true, 14, 16, 14, 16))
+	_stage.add_child(card_bg)
+	_stage.move_child(card_bg, 0)
+	var skip_end: Label = _mk_label("点击任意处或按 Esc 跳过演播", 12, ThemeFactory.COL_HUD_MUTED, false)
+	skip_end.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_place_center(skip_end, cx, cy + 166.0, c_w - 40.0)
+	_stage.add_child(skip_end)
+
 	# 右：六维 104 分制评分条
 	var bars: Array = []
 	var bar_x: float = cx - 140.0
@@ -527,7 +543,7 @@ func play_ending_hall(payload: Dictionary) -> void:
 		var r_lbl: Label = _mk_label(String(r_d.get("title", "")), ThemeFactory.FONT_META, ThemeFactory.COL_BRAND_CREAM_TEXT, true)
 		_place_center(r_lbl, bar_x + 84.0, bar_y + 1.0, 168.0)
 		r_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		r_lbl.modulate.a = 0.0
+		r_lbl.modulate.a = 0.92
 		_stage.add_child(r_lbl)
 
 		var pb: ProgressBar = ProgressBar.new()
@@ -544,7 +560,7 @@ func play_ending_hall(payload: Dictionary) -> void:
 		var v_lbl: Label = _mk_label("%d/%d" % [r_sc, r_mx], ThemeFactory.FONT_META, ThemeFactory.COL_BRAND_GOLD_HI, true)
 		v_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_place_center(v_lbl, bar_x + 424.0, bar_y + 1.0, 68.0)
-		v_lbl.modulate.a = 0.0
+		v_lbl.modulate.a = 0.92
 		_stage.add_child(v_lbl)
 
 		bars.append({"pb": pb, "lbl": r_lbl, "vlbl": v_lbl, "score": r_sc})
@@ -600,62 +616,60 @@ func play_ending_hall(payload: Dictionary) -> void:
 	tw.tween_callback(_finish_show)
 
 
-## ④ 时代号外历史抉择（轻量）：报纸式滑入 + 红印盖下
+## ④ 时代号外历史抉择（轻量顶部非阻塞横幅）：不遮挡弹窗正文、不拦截点击
 func play_era_headline(payload: Dictionary) -> void:
 	if not _begin_show():
 		return
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scrim.visible = false
 	var vs: Vector2 = _vp()
-	var cy: float = vs.y * 0.5
 
 	var title_s: String = String(payload.get("title", ""))
 	var year_v: int = int(payload.get("year", 0))
 	var desc_s: String = String(payload.get("desc", ""))
 
-	# 报纸卡：普通 Control 承载（PanelContainer 会强制把子节点拉满整卡，红印必须自由定位）
 	var card: Control = Control.new()
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var card_w: float = minf(vs.x - 120.0, 580.0)
-	card.size = Vector2(card_w, 132)
-	card.position = Vector2(-card_w - 40.0, cy - 66.0)
+	var card_w: float = minf(vs.x - 140.0, 620.0)
+	var target_x: float = (vs.x - card_w) * 0.5
+	card.size = Vector2(card_w, 72)
+	card.position = Vector2(target_x, -86.0)
 	_stage.add_child(card)
 
 	var bg: Panel = Panel.new()
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bg.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_NEWSPRINT_CARD, ThemeFactory.COL_NEWSPRINT_RULE, 4, 2, 18, 14, 3))
+	bg.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_NEWSPRINT_CARD, ThemeFactory.COL_NEWSPRINT_RULE, 6, 2, 16, 8, 4))
 	card.add_child(bg)
 
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
+	vb.add_theme_constant_override("separation", 2)
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	vb.size = Vector2(card_w - 40.0, 104.0)
-	vb.position = Vector2(20.0, 14.0)
+	vb.size = Vector2(card_w - 110.0, 56.0)
+	vb.position = Vector2(16.0, 8.0)
 	card.add_child(vb)
 
-	var tag: Label = _mk_label("【时代号外 · %d】" % year_v, ThemeFactory.FONT_META, ThemeFactory.COL_NEWSPRINT_SEAL, true)
+	var tag: Label = _mk_label("【时代号外 · %d】 %s" % [year_v, _trim(title_s, 22)], ThemeFactory.FONT_BODY, ThemeFactory.COL_NEWSPRINT_SEAL, true)
 	vb.add_child(tag)
-	var tl: Label = _mk_label(_trim(title_s, 22), ThemeFactory.FONT_SECTION, ThemeFactory.COL_NEWSPRINT_INK, true)
-	vb.add_child(tl)
-	var dl: Label = _mk_label(_trim(desc_s, 40), ThemeFactory.FONT_META, ThemeFactory.COL_NEWSPRINT_SUB, false)
+	var dl: Label = _mk_label(_trim(desc_s, 34), ThemeFactory.FONT_META, ThemeFactory.COL_NEWSPRINT_SUB, false)
 	vb.add_child(dl)
 
-	# 红印盖下
 	var stamp: UiWidgets.AngledClearStamp = UiWidgets.AngledClearStamp.new("★ 号外", ThemeFactory.COL_NEWSPRINT_SEAL)
-	stamp.size = Vector2(78, 34)
-	stamp.position = Vector2(card_w - 96.0, 14.0)
+	stamp.size = Vector2(74, 30)
+	stamp.position = Vector2(card_w - 90.0, 20.0)
 	stamp.pivot_offset = stamp.size * 0.5
 	stamp.rotation = -0.55
-	stamp.scale = Vector2(1.7, 1.7)
+	stamp.scale = Vector2(1.5, 1.5)
 	stamp.modulate.a = 0.0
 	card.add_child(stamp)
 
 	var tw: Tween = _new_tween()
 	tw.tween_callback(_play_sfx.bind("alert"))
-	tw.tween_property(card, "position:x", 60.0, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(card, "position:y", 10.0, 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(stamp, "modulate:a", 1.0, 0.10)
 	tw.parallel().tween_property(stamp, "scale", Vector2(1.0, 1.0), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(stamp, "rotation", 0.0, 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(maxf(0.0, minf(SHOW_HEADLINE, MAX_SHOW_SECONDS) - 0.22))
+	tw.tween_interval(maxf(0.0, minf(SHOW_HEADLINE, MAX_SHOW_SECONDS) - 0.20))
 	tw.tween_callback(_finish_show)
 
 
@@ -729,6 +743,7 @@ func _begin_show() -> bool:
 		return false
 	_end_show()
 	_playing = true
+	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = true
 	_clear_stage()
 	# 显式铺满视口：overlay 直接挂在 CanvasLayer 下，仅设 anchors 不会自动拉伸，

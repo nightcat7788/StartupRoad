@@ -293,7 +293,7 @@ func _sync_overlay_geometry() -> void:
 	_modal_center.size = vp
 	if _current_panel == "era_event":
 		var era_ch_n: int = (state.pending_era_event.get("choices", []) as Array).size() if state != null else 2
-		var era_h: float = 690.0 if era_ch_n >= 3 else 600.0
+		var era_h: float = 650.0 if era_ch_n >= 3 else 500.0
 		_modal_card.custom_minimum_size = Vector2(minf(830.0, vp.x - 100.0), minf(era_h, vp.y - 68.0))
 	elif _current_panel == "npc_event":
 		var npc_ch_n: int = (state.pending_npc_event.get("choices", []) as Array).size() if state != null else 2
@@ -314,8 +314,8 @@ func _sync_overlay_geometry() -> void:
 		_modal_card.custom_minimum_size = Vector2(UiWidgets.modal_span_width(vp.x, 1040.0), minf(690.0 if (_current_panel == "market" or _current_panel == "stocks") else 660.0, vp.y - 76.0))
 	_modal_card.size = _modal_card.custom_minimum_size
 	_modal_card.pivot_offset = _modal_card.custom_minimum_size * 0.5
-	var dw: float = minf(420.0, vp.x * 0.36)
-	var dh: float = maxf(480.0, vp.y - 156.0)
+	var dw: float = minf(440.0 if ThemeFactory.touch_mode_active else 420.0, vp.x * (0.44 if ThemeFactory.touch_mode_active else 0.36))
+	var dh: float = clampf(vp.y - 148.0, 440.0, vp.y - 96.0)
 	_drawer_card.size = Vector2(dw, dh)
 	_drawer_card.position = Vector2(vp.x - dw - 20.0, 74.0)
 
@@ -395,7 +395,7 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 		elif state != null and state.agencies.is_empty() and state.own_products.is_empty():
 			_market_tab = 2
 	elif panel_id == "hall_of_fame":
-		if arg >= 0 and arg <= 1:
+		if arg >= 0 and arg <= 2:
 			_hof_tab = arg
 	elif panel_id == "research":
 		if arg >= 0 and arg <= 2:

@@ -135,8 +135,7 @@ static func render(
 	krow.add_child(UiWidgets.make_kpi_tile("中关村财富排名", "第 %d / %d 名" % [my_rank, tot_co], ThemeFactory.COL_AMBER_HOVER if my_rank <= 3 else ThemeFactory.COL_AGENCY))
 	krow.add_child(UiWidgets.make_kpi_tile("当前终局预估评级", "%s级 · %d/%d分" % [String(ev_now.get("grade", "C")), int(ev_now.get("score", 0)), int(ev_now.get("score_max", ProgressionSim.SCORE_MAX))], ThemeFactory.COL_GOLD))
 
-	# 对照设计稿 #11 KPI 第二行：上月营业净利（已扣固定与运营双成本）+ 双轨成本拆解
-	# 全部取自真实结算字段：state.last_month_summary 的 gross_profit / fixed_cost / operating_expense
+	# 上月营业净利与双轨成本合并为紧凑单行凹槽条（节省 ~55px 首屏高度，让右侧双图表同屏全可见）
 	var sum_kpi: Dictionary = state.last_month_summary
 	if not sum_kpi.is_empty():
 		var gp_kpi: int = int(sum_kpi.get("gross_profit", int(sum_kpi.get("sales_revenue", 0)) - int(sum_kpi.get("sales_cogs", 0))))
@@ -144,14 +143,19 @@ static func render(
 		var fx_kpi: int = int(sum_kpi.get("fixed_cost", 0))
 		var op_kpi: int = int(sum_kpi.get("operating_expense", 0))
 		var net_op_kpi: int = gp_kpi + other_rev_kpi - fx_kpi - op_kpi
+		var kstrip: PanelContainer = PanelContainer.new()
+		kstrip.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_CARD_BORDER, 10, 4))
+		body.add_child(kstrip)
 		var krow2: HBoxContainer = HBoxContainer.new()
-		krow2.add_theme_constant_override("separation", 10)
-		body.add_child(krow2)
-		krow2.add_child(UiWidgets.make_kpi_tile("上月营业净利", ("%s%s" % ["+" if net_op_kpi >= 0 else "", ThemeFactory.fmt_compact_money(net_op_kpi)]), ThemeFactory.COL_GREEN_DARK if net_op_kpi >= 0 else ThemeFactory.COL_RED_DARK))
-	# 口径同 TurnEngine 月结：fixed_cost = 工资 + 房租 + 广宣 + 利息/法务护盾 + 地产持有；
-	# operating_expense = 研发攻坚/品控/OEM 耗材/代理签约续约/人才招聘培训/商战与事件支出（补货走 inventory_purchase，广宣已计入固定成本）
-		krow2.add_child(UiWidgets.make_kpi_tile("上月固定成本（工资/房租/广宣/利息/持有）", ThemeFactory.fmt_compact_money(fx_kpi), ThemeFactory.COL_RED))
-		krow2.add_child(UiWidgets.make_kpi_tile("上月运营成本（研发/签约/人才/商战）", ThemeFactory.fmt_compact_money(op_kpi), ThemeFactory.COL_AGENCY))
+		krow2.add_theme_constant_override("separation", 12)
+		kstrip.add_child(krow2)
+		krow2.add_child(UiWidgets.make_label("上月营业净利 %s%s" % ["+" if net_op_kpi >= 0 else "", ThemeFactory.fmt_compact_money(net_op_kpi)], 12, ThemeFactory.COL_GREEN_DARK if net_op_kpi >= 0 else ThemeFactory.COL_RED_DARK, true))
+		var l_fx: Label = UiWidgets.make_label("上月固定成本（工资/房租/广宣/利息/持有） %s" % ThemeFactory.fmt_compact_money(fx_kpi), 11, ThemeFactory.COL_RED_DARK, true)
+		l_fx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		krow2.add_child(l_fx)
+		var l_op: Label = UiWidgets.make_label("上月运营成本（研发/签约/人才/商战） %s" % ThemeFactory.fmt_compact_money(op_kpi), 11, ThemeFactory.COL_AGENCY, true)
+		l_op.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		krow2.add_child(l_op)
 		krow2.add_child(UiWidgets.make_badge("已扣固定与运营双成本", ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
 
 	# 顶部页签组：经营总览驾驶舱 / 分年代阶段目标链 / 中关村财富榜 / 里程碑与峰会奖杯
@@ -488,17 +492,16 @@ static func _render_financial_overview_tab(
 			sh_r.add_theme_constant_override("separation", 8)
 			sv_box.add_child(sh_r)
 			var sl_c: Label = UiWidgets.make_label("• " + String(sd_c.get("label", "")), 11, ThemeFactory.COL_TEXT, s_ok)
-			sl_c.custom_minimum_size = Vector2(182, 0)
-			sl_c.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			sl_c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			sl_c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			sl_c.tooltip_text = String(sd_c.get("label", ""))
 			sh_r.add_child(sl_c)
 			var spb: ProgressBar = ProgressBar.new()
 			spb.max_value = 100.0
 			spb.value = 100.0 if s_ok else clampf(float(sd_c.get("ratio", 0.0)) * 100.0, 0.0, 100.0)
 			spb.show_percentage = false
-			spb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			spb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			spb.custom_minimum_size = Vector2(0, 7)
+			spb.custom_minimum_size = Vector2(72, 7)
 			spb.add_theme_stylebox_override("background", ThemeFactory.make_box(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_BAY_BORDER, 3, 0, 0, 0))
 			spb.add_theme_stylebox_override("fill", ThemeFactory.make_box(ThemeFactory.COL_PRIMARY if s_ok else ThemeFactory.COL_GOLD, Color(0, 0, 0, 0), 3, 0, 0, 0))
 			sh_r.add_child(spb)
@@ -518,7 +521,7 @@ static func _render_financial_overview_tab(
 
 	rcv.add_child(UiWidgets.make_section_header("近 12 个月营收与现金流趋势", "绿柱=经营收入 · 浅红柱=固定支出 · 折线=月净现金流"))
 	var chart: UiWidgets.CashflowChart = UiWidgets.CashflowChart.new()
-	chart.custom_minimum_size = Vector2(0, 148)
+	chart.custom_minimum_size = Vector2(0, 126)
 	chart.set_history(state.history)
 	rcv.add_child(chart)
 

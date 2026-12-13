@@ -694,14 +694,8 @@ func refresh_drawer() -> void:
 		var disc_pct: int = int(round(float(fbon.get("fixed_cost_discount", 0.0)) * 100.0))
 		_hq_dept_mgmt_btn.text = "行政管理部 Lv.%d (%s)" % [mgmt_lv, ("降本%d%%" % disc_pct) if disc_pct > 0 else "基础行政"]
 	if _hq_fac_detail != null:
-		var rd_pct_d: int = int(round(float(fbon.get("rd_speed_bonus", 0.0)) * 100.0))
-		var slot_d: int = int(fbon.get("extra_agency_slots", 0))
-		var disc_d: int = int(round(float(fbon.get("fixed_cost_discount", 0.0)) * 100.0))
-		_hq_fac_detail.text = "\n".join([
-			"研发实验室 Lv.%d · 研发速度 +%d%%" % [lab_lv, rd_pct_d],
-			"销售旗舰展厅 Lv.%d · 代理柜位 +%d" % [sales_lv, slot_d],
-			"行政管理部 Lv.%d · 固定杂费 -%d%%" % [mgmt_lv, disc_d],
-		])
+		# 三部门按钮本身已完整展示等级与实效加成，隐藏下方重复的三行明细以减轻对销售展厅的遮挡
+		_hq_fac_detail.visible = false
 
 	for upg_spec in [
 		{"btn": _hq_upg_lab_btn, "dept": "lab", "lv": lab_lv, "max": lab_max},

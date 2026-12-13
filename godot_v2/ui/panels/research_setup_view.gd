@@ -13,7 +13,7 @@ class BlueprintRadar5 extends Control:
 	var std_values: Array = [50.0, 50.0, 50.0, 50.0, 50.0]
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(360, 196)
+		custom_minimum_size = Vector2(360, 166)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mouse_filter = Control.MOUSE_FILTER_PASS
 
@@ -158,19 +158,19 @@ static func render(
 	for proj in state.active_projects:
 		var is_prio: bool = bool(proj.get("is_priority", false)) and state.active_projects.size() >= 2
 		var p_acc: Color = ThemeFactory.COL_GOLD if is_prio else ThemeFactory.COL_PRIMARY
-		var pc: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(ThemeFactory.COL_SURFACE_WARM, p_acc, Color(0.45, 0.40, 0.32, 0.045), false, 10, 7)
+		var pc: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(ThemeFactory.COL_SURFACE_WARM, p_acc, Color(0.45, 0.40, 0.32, 0.045), false, 8, 5)
 		body.add_child(pc)
 		var pod_h: HBoxContainer = HBoxContainer.new()
-		pod_h.add_theme_constant_override("separation", 10)
+		pod_h.add_theme_constant_override("separation", 8)
 		pc.add_child(pod_h)
 
 		var proj_cid: int = int(proj.get("category_id", 0))
 		var prog_i_p: int = int(round(float(proj["progress"])))
-		pod_h.add_child(UiWidgets.ProductPedestal.new(proj_cid, 66, p_acc, "%d%%" % prog_i_p, ThemeFactory.COL_AMBER_SOFT if is_prio else ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_AMBER_HOVER if is_prio else ThemeFactory.COL_GREEN_DARK))
+		pod_h.add_child(UiWidgets.ProductPedestal.new(proj_cid, 52, p_acc, "%d%%" % prog_i_p, ThemeFactory.COL_AMBER_SOFT if is_prio else ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_AMBER_HOVER if is_prio else ThemeFactory.COL_GREEN_DARK))
 
 		var pv: VBoxContainer = VBoxContainer.new()
 		pv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pv.add_theme_constant_override("separation", 4)
+		pv.add_theme_constant_override("separation", 3)
 		pod_h.add_child(pv)
 
 		var th: HBoxContainer = HBoxContainer.new()
@@ -338,9 +338,9 @@ static func render(
 	lv.add_child(UiWidgets.make_dark_pine_header_bar("赛道选择与规格打磨", "blueprint", "%d/%d 赛道" % [avail_cats.size(), data.categories.size()], ThemeFactory.FONT_SECTION))
 
 	var cat_grid: GridContainer = GridContainer.new()
-	cat_grid.columns = 4 if two_col_rd else 3
+	cat_grid.columns = 3 if (not two_col_rd or avail_cats.size() <= 6) else 4
 	cat_grid.add_theme_constant_override("h_separation", 5)
-	cat_grid.add_theme_constant_override("v_separation", 5)
+	cat_grid.add_theme_constant_override("v_separation", 4)
 	lv.add_child(cat_grid)
 	for c in avail_cats:
 		var cid: int = int(c["id"])
@@ -348,7 +348,8 @@ static func render(
 		var is_hw_c: bool = String(c.get("kind", "software")) == "hardware"
 		var lc_tile: Dictionary = OperationsSim.category_lifecycle(state, c)
 		var is_declining: bool = String(lc_tile.get("phase", "alive")) == "decline"
-		var short_nm: String = String(c["name"]).split("/")[0].split("(")[0].split("与")[0].left(5)
+		var raw_nm_c: String = String(c["name"]).split("/")[0].split("(")[0].split("与")[0]
+		var short_nm: String = raw_nm_c.left(6) if raw_nm_c.length() <= 6 else raw_nm_c.replace("软件", "").left(6)
 		var cb: Button = Button.new()
 		cb.text = (short_nm + " ✓" if is_sel_c else short_nm) + ((" ·%d月" % int(lc_tile.get("months_left", 0))) if is_declining else "")
 		cb.icon = ThemeFactory.get_product_tex(cid)
@@ -447,7 +448,7 @@ static func render(
 		lv.add_child(radar_scope)
 		var radar: BlueprintRadar5 = BlueprintRadar5.new()
 		radar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		radar.custom_minimum_size = Vector2(360, 196)
+		radar.custom_minimum_size = Vector2(360, 166)
 		radar.set_profile(radar_plan, radar_std)
 		radar.tooltip_text = "五维蓝图方案 vs 赛道主流标尺\n外观易用=%s / 核心性能=%s / 稳定品质=%s（三大规格维立项投入刻度 0-8；赛道标尺取该赛道规格权重）\n技术拓展=主程技术力 %d + 技术平台加持 %d 座（赛道标尺=赛道技术门槛 %d）\n商业前景=赛道景气乘数 %.2f（赛道标尺=常态景气基准 1.00）" % [
 			String(radar_names[0]) if radar_names.size() > 0 else "外观易用",
