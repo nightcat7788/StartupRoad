@@ -310,6 +310,8 @@ static func start_agency_flash_sale(state: GameState, pid: int) -> Dictionary:
 		var promo_p: int = maxi(cost_p + 20, int(round(float(old_p) * 0.78 / 10.0)) * 10)
 		ag["sell_price"] = promo_p
 		ag["flash_sale_months"] = 2
+		ag["pre_flash_price"] = old_p
+		ag["flash_promo_price"] = promo_p
 		ag["awareness"] = snappedf(minf(100.0, float(ag.get("awareness", 45.0)) + 5.0), 0.5)
 		return {
 			"ok": true,
@@ -900,6 +902,8 @@ static func set_product_ad_tier(state: GameState, product_key: String, tier: int
 	var target: Dictionary = _find_product_by_key(state, product_key)
 	if target.is_empty():
 		return {"ok": false, "msg": "未找到该在售产品。"}
+	if bool(target.get("retired", false)) or bool(target.get("obsolete", false)):
+		return {"ok": false, "msg": "【%s】已停产清仓 / 技术老化，不再投放广宣。" % String(target.get("name", ""))}
 	var clamped: int = clampi(tier, 0, AD_TIERS.size() - 1)
 	target["ad_tier"] = clamped
 	var info: Dictionary = AD_TIERS[clamped]
@@ -1126,6 +1130,8 @@ static func start_own_flash_sale(state: GameState, prod_id: int) -> Dictionary:
 		var promo_p: int = maxi(unit_c + 40, int(round(float(old_p) * 0.75 / 10.0)) * 10)
 		p["sell_price"] = promo_p
 		p["flash_sale_months"] = 2
+		p["pre_flash_price"] = old_p
+		p["flash_promo_price"] = promo_p
 		p["awareness"] = snappedf(minf(100.0, float(p.get("awareness", 45.0)) + 6.0), 0.5)
 		return {
 			"ok": true,
@@ -1133,6 +1139,17 @@ static func start_own_flash_sale(state: GameState, prod_id: int) -> Dictionary:
 			"promo_price": promo_p,
 		}
 	return {"ok": false, "msg": "未找到该自研产品。"}
+
+
+static func finish_flash_sale(item: Dictionary) -> void:
+	# 限时特卖只应持续 2 个月：到期时若玩家未另行调价（售价仍是特卖价），把售价还原到特卖前原价。
+	# 否则特卖价会被永久保留，且再次开启特卖会按上一次特卖价复利下探，直到成本线。
+	var promo_p: int = int(item.get("flash_promo_price", -1))
+	var pre_p: int = int(item.get("pre_flash_price", -1))
+	if promo_p >= 0 and pre_p >= 0 and int(item.get("sell_price", -1)) == promo_p:
+		item["sell_price"] = pre_p
+	item.erase("flash_promo_price")
+	item.erase("pre_flash_price")
 
 
 static func total_monthly_ad_spend(state: GameState) -> int:
@@ -1198,6 +1215,16 @@ static func estimate_ad_roi(state: GameState, prod: Dictionary, is_agency: bool,
 	return {"cost": ad_c, "est_gain": est_extra_profit, "net_delta": est_extra_profit - ad_c}
 
 
+static func is_catalog_retired(state: GameState, retire_month: int) -> bool:
+	# 商品退市判定的唯一口径：2027+ 无尽模式下常青现代货架（retire_month >= 516）保持持续供应，不判退市。
+	# 结算、签约、续约、选品大厅、提示面板必须全部走这里，否则常青代理会被月结强制判退市并 5 折清仓。
+	if state == null:
+		return false
+	if state.endless_mode and retire_month >= 516:
+		return false
+	return state.turn_index >= retire_month
+
+
 static func sync_product_lifecycle_flags(state: GameState, data: DataLoader) -> void:
 	for ag in state.agencies:
 		var is_ret: bool = false
@@ -1206,10 +1233,13 @@ static func sync_product_lifecycle_flags(state: GameState, data: DataLoader) -> 
 		elif data != null:
 			var base_cat_p: Dictionary = data.catalog_by_pid.get(int(ag.get("pid", -1)), {})
 			var ret_m: int = int(base_cat_p.get("retire_month", 9999))
-			is_ret = state.turn_index >= ret_m
+			is_ret = is_catalog_retired(state, ret_m)
 		else:
 			is_ret = bool(ag.get("retired", false))
 		ag["retired"] = is_ret
+		if is_ret:
+			# 退市即退出广告：否则月结仍按 ad_tier 计提广宣月费，而广告面板 / 地图广告位已显示未投放
+			ag["ad_tier"] = 0
 	for op in state.own_products:
 		var age_m: int = int(op.get("age_months", 0))
 		var max_life: int = OperationsSim.product_max_life(op, state.year)
@@ -1218,6 +1248,8 @@ static func sync_product_lifecycle_flags(state: GameState, data: DataLoader) -> 
 		if data != null:
 			cat_dead = String(OperationsSim.category_lifecycle(state, data.categories_by_id.get(int(op.get("category_id", -1)), {})).get("phase", "alive")) == "sunset"
 		op["obsolete"] = cat_dead or age_m >= OperationsSim.product_obsolete_age(max_life)
+		if bool(op["obsolete"]):
+			op["ad_tier"] = 0
 
 
 static func bulk_restock_plan(state: GameState) -> Dictionary:
@@ -1561,7 +1593,9 @@ static func auto_restock_exceptions(state: GameState, data: DataLoader) -> Array
 		var ret_left: int = 999
 		if not bool(ag.get("is_rival_agency", false)) and data != null and data.catalog_by_pid.has(int(ag.get("pid", -1))):
 			var bp_c: Dictionary = data.catalog_by_pid[int(ag.get("pid", -1))]
-			ret_left = int(bp_c.get("retire_month", 9999)) - state.turn_index
+			var retire_m: int = int(bp_c.get("retire_month", 9999))
+			# 与 is_catalog_retired 同口径：无尽模式下的常青现代货架（retire_month >= 516）不退市，不报「停产退市」积货
+			ret_left = 999 if (state.endless_mode and retire_m >= 516) else (retire_m - state.turn_index)
 		var near_end: bool = is_ret or ret_left <= 3 or (ml <= 2 and not state.auto_renew_active())
 		var slow_bar: int = maxi(25, int(ag.get("last_month_sold", 0)) * 2)
 		if near_end and stk >= slow_bar:
@@ -1609,11 +1643,12 @@ static func available_catalog(state: GameState, data: DataLoader) -> Array:
 	for p in data.catalog_products:
 		var rel: int = int(p.get("release_month", 0))
 		var ret: int = int(p.get("retire_month", 48))
-		# 严格按上市时间逐步释放，到达淘汰时间立刻下架不再显示！
-		if rel <= state.turn_index and state.turn_index < ret:
+		# 严格按上市时间逐步释放，到达淘汰时间立刻下架；2026+ 无尽模式下常青现代货架（ret >= 516）保持持续供应
+		var endless_evergreen: bool = state.endless_mode and state.turn_index >= 516 and ret >= 516
+		if rel <= state.turn_index and not is_catalog_retired(state, ret):
 			var copy: Dictionary = p.duplicate(true)
 			copy["is_signed"] = signed.has(int(p.get("pid", -1)))
-			copy["months_to_retire"] = ret - state.turn_index
+			copy["months_to_retire"] = maxi(24, ret - state.turn_index) if endless_evergreen else (ret - state.turn_index)
 			copy["release_year"] = 1984 + (rel / 12)
 			out.append(copy)
 	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -1818,8 +1853,9 @@ static func acquire_rival_product(state: GameState, data: DataLoader, rival_prod
 	var dim_scores: Array = [clampi(qual - 1, 38, 98), qual, clampi(qual + 1, 38, 98)]
 	var sell_p: int = maxi(280, int(rp.get("price", 800)))
 	var unit_c: int = maxi(70, int(round(float(sell_p) * float(cat.get("unit_cost_ratio", 0.24)))))
+	# 买断品只推进版本号连续性，不得推进 category_max_version：
+	# 否则下一款自研品会被判定为「已有正式上市前代」，白拿起步进度、换机潮与品质保底。
 	var next_ver: int = maxi(1, int(state.category_max_version.get(str(cat_id), 0)) + 1)
-	state.category_max_version[str(cat_id)] = next_ver
 	var rv_nm: String = String(terms["rival_name"])
 	var owned_prod: Dictionary = {
 		"id": state.next_product_id,
@@ -1828,6 +1864,7 @@ static func acquire_rival_product(state: GameState, data: DataLoader, rival_prod
 		"category_name": String(cat.get("name", "科技")),
 		"kind": kind,
 		"version": next_ver,
+		"acquired_from_rival": true,
 		"dim_names": dim_names,
 		"dim_scores": dim_scores,
 		"weighted_score": qual,
@@ -1854,9 +1891,12 @@ static func acquire_rival_product(state: GameState, data: DataLoader, rival_prod
 	}
 	state.next_product_id += 1
 	state.own_products.append(owned_prod)
-	state.total_own_products_launched += 1
-	if int(owned_prod.get("weighted_score", 0)) >= 80:
-		state.total_premium_products += 1
+	# 买断版权 ≠ 自主研发：产品带 acquired_from_rival 标记，且「正式上市前代」等自研专属逻辑一律排除它。
+	# 若把它计入自研/精品计数，时代任务奖、IPO 门槛、终局自研分等将可纯靠买断白嫖。
+	if not bool(owned_prod.get("acquired_from_rival", false)):
+		state.total_own_products_launched += 1
+		if int(owned_prod.get("weighted_score", 0)) >= 80:
+			state.total_premium_products += 1
 	state.add_reputation(2)
 	state.add_chronicle("产品收购", "斥资 %s 收购【%s】旗下产品【%s】（%d分），纳入自主产品线！" % [ThemeFactory.fmt_compact_money(buyout_price), rv_nm, String(owned_prod["name"]), qual])
 	return {
@@ -1876,7 +1916,7 @@ static func sign_agency(state: GameState, data: DataLoader, pid: int, initial_qt
 	var ret: int = int(p.get("retire_month", 48))
 	if state.turn_index < rel:
 		return {"ok": false, "msg": "【%s】尚未到上市年代（预计 %d年%02d月发布）。" % [String(p.get("name", "")), 1984 + (rel / 12), (rel % 12) + 1]}
-	if state.turn_index >= ret:
+	if is_catalog_retired(state, ret):
 		return {"ok": false, "msg": "【%s】已随技术换代停产淘汰下架，无法新签代理。" % String(p.get("name", ""))}
 	for ag in state.agencies:
 		if int(ag.get("pid", -1)) == pid:
@@ -1957,6 +1997,7 @@ static func set_agency_price(state: GameState, pid: int, new_price: int) -> Dict
 			var note: String = ""
 			if clamped > old_p and int(ag.get("flash_sale_months", 0)) > 0:
 				ag["flash_sale_months"] = 0
+				finish_flash_sale(ag)
 				note = "（已提价，原限时促销自动结束）"
 			return {"ok": true, "msg": "【%s】零售价已调整为 ¥%d%s。" % [String(ag["name"]), clamped, note]}
 	return {"ok": false, "msg": "未找到该代理产品。"}
@@ -1973,8 +2014,8 @@ static func catalog_trend_tag(state: GameState, data: DataLoader, p: Dictionary)
 		src = data.catalog_by_pid[pid]
 	var rel: int = int(src.get("release_month", 0))
 	var ret: int = int(src.get("retire_month", 9999))
-	if state.turn_index >= ret or bool(p.get("retired", false)):
-		return {"code": "clearance", "label": "🏷️ 清仓期", "color": "#C95246"}
+	if is_catalog_retired(state, ret) or bool(p.get("retired", false)):
+		return {"code": "clearance", "label": "▪ 清仓期", "color": "#C95246"}
 	if (ret - state.turn_index) <= 6:
 		return {"code": "fading", "label": "临近退潮", "color": "#C98528"}
 	var cat_info: Dictionary = category_market_info(state, data, int(src.get("category_id", 0)))
@@ -1985,6 +2026,182 @@ static func catalog_trend_tag(state: GameState, data: DataLoader, p: Dictionary)
 	if (state.turn_index - rel) <= 12 and (cat_mult >= 1.08 or int(src.get("quality", 0)) >= era_q_bar):
 		return {"code": "hotspot", "label": "时代风口", "color": "#D94A38"}
 	return {"code": "steady", "label": "稳健在售", "color": "#4C7A67"}
+
+
+# v2.8 代理选品只读经济测算：单台毛利、预估月销、预估月净利、预计回本月数与投资评级
+static func estimate_catalog_economics(state: GameState, data: DataLoader, p: Dictionary) -> Dictionary:
+	var cost_p: int = maxi(1, int(p.get("cost_price", 100)))
+	var retail_p: int = maxi(cost_p, int(p.get("retail_price", cost_p)))
+	var unit_margin: int = maxi(0, retail_p - cost_p)
+	var margin_pct: int = int(round(float(unit_margin) / float(maxi(1, retail_p)) * 100.0))
+	var sign_fee: int = effective_sign_fee(state, p)
+	var init_qty: int = int(restock_batch_profile(state)["ag_init"])
+	var need_cash: int = sign_fee + cost_p * init_qty
+	var m_ret: int = int(p.get("months_to_retire", maxi(1, int(p.get("retire_month", 48)) - (state.turn_index if state != null else 0))))
+
+	var cid: int = int(p.get("category_id", 0))
+	var cat: Dictionary = data.categories_by_id.get(cid, {}) if data != null else {}
+	var kind: String = String(cat.get("kind", "software"))
+	var qual: float = float(p.get("quality", 55))
+	var era_m: float = EstateSim.era_market_scale(state.year) if state != null else 1.0
+	var ttag: Dictionary = catalog_trend_tag(state, data, p) if (state != null and data != null) else {"code": "steady"}
+	var trend_code: String = String(ttag.get("code", "steady"))
+	var trend_mult: float = 1.24 if trend_code == "hotspot" else (0.82 if trend_code == "fading" else 1.0)
+	var seas_mult: float = float(seasonal_demand_info(state.month).get("mult", 1.0)) if state != null else 1.0
+	var store_cap: int = EstateSim.total_store_capacity(state) if state != null else 85
+	var active_cnt: int = maxi(1, (state.agencies.size() + state.own_products.size() + 1) if state != null else 2)
+	var slot_share_cap: int = maxi(12, int(round(float(store_cap) / float(active_cnt) * 1.15)))
+
+	var raw_units: int = maxi(8, int(round((14.0 + qual * 0.34) * sqrt(era_m) * trend_mult * seas_mult)))
+	var est_units: int = mini(slot_share_cap, raw_units)
+	# 计入平均 91 折批量补货返点后的真实单台净毛利
+	var eff_unit_profit: int = maxi(1, retail_p - int(round(float(cost_p) * 0.91)))
+	var est_monthly_profit: int = est_units * eff_unit_profit
+	var payback_months: int = clampi(int(ceil(float(maxi(1, sign_fee)) / float(maxi(1, est_monthly_profit)))), 1, 99)
+	var eff_life: int = mini(24, maxi(1, m_ret))
+	var lifetime_profit_est: int = est_monthly_profit * eff_life - sign_fee
+
+	var roi_grade: String = "steady"
+	var roi_label: String = "稳健现金流"
+	if m_ret <= 5:
+		roi_grade = "sunset"
+		roi_label = "临淘汰慎签"
+	elif payback_months <= 2 and margin_pct >= 26:
+		roi_grade = "high"
+		roi_label = "★ 高回报爆款"
+	elif payback_months <= 3:
+		roi_grade = "good"
+		roi_label = "快速回本"
+
+	return {
+		"kind": kind,
+		"cost_price": cost_p,
+		"retail_price": retail_p,
+		"unit_margin": unit_margin,
+		"margin_pct": margin_pct,
+		"sign_fee": sign_fee,
+		"init_qty": init_qty,
+		"need_cash": need_cash,
+		"months_to_retire": m_ret,
+		"est_monthly_units": est_units,
+		"est_monthly_profit": est_monthly_profit,
+		"payback_months": payback_months,
+		"lifetime_profit_est": lifetime_profit_est,
+		"roi_grade": roi_grade,
+		"roi_label": roi_label,
+	}
+
+
+static func agency_attention_summary(state: GameState, data: DataLoader) -> Dictionary:
+	var out_of_stock: Array[int] = []
+	var expiring_soon: Array[int] = []
+	var retired_clearing: Array[int] = []
+	var overpriced: Array[int] = []
+	var exclusive_ready: Array[int] = []
+	var alert_pids: Dictionary = {}
+	if state == null:
+		return {
+			"total_alerts": 0,
+			"out_of_stock": out_of_stock,
+			"expiring_soon": expiring_soon,
+			"retired_clearing": retired_clearing,
+			"overpriced": overpriced,
+			"exclusive_ready": exclusive_ready,
+			"alert_pids": alert_pids,
+			"expiring_count": 0,
+			"expiring_renew_cost": 0,
+			"retired_count": 0,
+		}
+	var expiring_renew_cost: int = 0
+	for raw_ag in state.agencies:
+		var ag: Dictionary = raw_ag as Dictionary
+		var pid: int = int(ag.get("pid", -1))
+		var stk: int = int(ag.get("stock", 0))
+		var ml: int = int(ag.get("months_left", 12))
+		var ret_m: int = int((data.catalog_by_pid.get(pid, {}) as Dictionary).get("retire_month", 9999)) if data != null else 9999
+		var is_ret: bool = bool(ag.get("retired", false)) or (not bool(ag.get("is_rival_agency", false)) and is_catalog_retired(state, ret_m))
+		if is_ret:
+			retired_clearing.append(pid)
+			alert_pids[pid] = true
+			continue
+		if stk <= 0:
+			out_of_stock.append(pid)
+			alert_pids[pid] = true
+		if ml <= 3:
+			expiring_soon.append(pid)
+			alert_pids[pid] = true
+			# 与 renew_all_expiring_agencies 完全同口径的续约费用，供货架「一键续约临期」按钮展示与置灰
+			var is_rv_exp: bool = bool(ag.get("is_rival_agency", false))
+			var base_exp: Dictionary = {"sign_fee": int(ag.get("sign_fee", 4000))} if is_rv_exp else (data.catalog_by_pid.get(pid, {}) if data != null else {})
+			expiring_renew_cost += agency_renew_fee(base_exp, ag, state)
+		var padv: Dictionary = pricing_advice(ag, true)
+		if String(padv.get("code", "fair")) == "high":
+			overpriced.append(pid)
+			alert_pids[pid] = true
+		if not bool(ag.get("exclusive", false)) and int(agency_tier_info(ag).get("tier", 1)) >= 2:
+			exclusive_ready.append(pid)
+	return {
+		"total_alerts": alert_pids.size(),
+		"out_of_stock": out_of_stock,
+		"expiring_soon": expiring_soon,
+		"retired_clearing": retired_clearing,
+		"overpriced": overpriced,
+		"exclusive_ready": exclusive_ready,
+		"alert_pids": alert_pids,
+		"expiring_count": expiring_soon.size(),
+		"expiring_renew_cost": expiring_renew_cost,
+		"retired_count": retired_clearing.size(),
+	}
+
+
+static func renew_all_expiring_agencies(state: GameState, data: DataLoader, max_months_left: int = 3) -> Dictionary:
+	var renewed: int = 0
+	var spent: int = 0
+	for raw_ag in state.agencies:
+		var ag: Dictionary = raw_ag as Dictionary
+		var pid: int = int(ag.get("pid", -1))
+		if int(ag.get("months_left", 12)) > max_months_left:
+			continue
+		var is_rv_ag: bool = bool(ag.get("is_rival_agency", false))
+		var base_p: Dictionary = {"sign_fee": int(ag.get("sign_fee", 4000))} if is_rv_ag else data.catalog_by_pid.get(pid, {})
+		var fee: int = agency_renew_fee(base_p, ag, state)
+		if state.cash < fee:
+			continue
+		var res: Dictionary = renew_agency(state, data, pid)
+		if bool(res.get("ok", false)):
+			renewed += 1
+			spent += fee
+	if renewed <= 0:
+		return {"ok": false, "msg": "暂无可续约的临期代理（或已停产 / 现金不足）。"}
+	return {"ok": true, "msg": "已一键续约 %d 款临期代理（共支出 %s）。" % [renewed, ThemeFactory.fmt_compact_money(spent)], "count": renewed, "spent": spent}
+
+
+static func liquidate_all_retired_agencies(state: GameState, data: DataLoader) -> Dictionary:
+	var pids_to_clear: Array[int] = []
+	for raw_ag in state.agencies:
+		var ag: Dictionary = raw_ag as Dictionary
+		var pid: int = int(ag.get("pid", -1))
+		var ret_m: int = int((data.catalog_by_pid.get(pid, {}) as Dictionary).get("retire_month", 9999)) if data != null else 9999
+		var is_ret: bool = bool(ag.get("retired", false)) or (not bool(ag.get("is_rival_agency", false)) and is_catalog_retired(state, ret_m))
+		if is_ret:
+			pids_to_clear.append(pid)
+	if pids_to_clear.is_empty():
+		return {"ok": false, "msg": "当前货架无已停产待清仓代理产品。"}
+	var total_payout: int = 0
+	var total_units: int = 0
+	var cleared: int = 0
+	for pid_c in pids_to_clear:
+		var r: Dictionary = clearance_liquidate_agency(state, pid_c)
+		if bool(r.get("ok", false)):
+			cleared += 1
+			total_payout += int(r.get("payout", 0))
+			total_units += int(r.get("units", 0))
+	return {
+		"ok": true,
+		"msg": "已一键清仓 %d 款停产代理（回收库存 %d 台 · 变现 %s），腾出 %d 个柜位！" % [cleared, total_units, ThemeFactory.fmt_compact_money(total_payout), cleared],
+		"count": cleared,
+		"payout": total_payout,
+	}
 
 
 static func clearance_liquidate_agency(state: GameState, pid: int) -> Dictionary:
@@ -2002,6 +2219,10 @@ static func clearance_liquidate_agency(state: GameState, pid: int) -> Dictionary
 		state.record_ledger("sales_revenue", payout)
 		state.record_ledger("sales_cogs", clr_cogs)
 		state.agencies.remove_at(i)
+		state.record_off_shelf(
+			"agency", nm, stock, payout,
+			"售空下架" if stock <= 0 else "65折清仓"
+		)
 		var pkey: String = "ag:%d" % pid
 		var kept_orders: Array = []
 		for od in state.pending_orders:
@@ -2037,7 +2258,7 @@ static func renew_agency(state: GameState, data: DataLoader, pid: int) -> Dictio
 					return {"ok": false, "msg": "友商已停产下架【%s】，无法继续续约。" % String(ag.get("name", ""))}
 			else:
 				var ret: int = int(base_p.get("retire_month", 9999))
-				if state.turn_index >= ret:
+				if is_catalog_retired(state, ret):
 					return {"ok": false, "msg": "【%s】已到达技术淘汰期正式停产，无法继续续约，建议改签新一代产品！" % String(ag.get("name", ""))}
 			var fee: int = agency_renew_fee(base_p, ag, state)
 			if state.cash < fee:
@@ -2065,7 +2286,7 @@ static func fulfill_order(state: GameState, order_id: int) -> Dictionary:
 		if stock < qty:
 			return {"ok": false, "msg": "库存不足（需 %d / 现存 %d），请先补货再履约！" % [qty, stock]}
 		var od_cogs: int = GameState.consume_stock_cost(target, pkey.begins_with("ag:"), qty)
-		var rev: int = qty * unit_price
+		var rev: int = qty * order_net_unit_price(target, pkey.begins_with("ag:"), unit_price)
 		target["total_sold"] = int(target.get("total_sold", 0)) + qty
 		target["total_revenue"] = int(target.get("total_revenue", 0)) + rev
 		if pkey.begins_with("ag:"):
@@ -2091,7 +2312,6 @@ static func tender_bid_preview(state: GameState, data: DataLoader, od: Dictionar
 	var target: Dictionary = _find_product_by_key(state, pkey)
 	var base_u_price: int = int(od.get("unit_price", 0))
 	var bid_unit_price: int = int(round(float(base_u_price) * 1.12))
-	var qty: int = int(od.get("qty", 0))
 	var comp_s: int = int(od.get("comp_score", 68))
 	var prot_lv: int = 0
 	if not target.is_empty():
@@ -2112,10 +2332,12 @@ static func tender_bid_preview(state: GameState, data: DataLoader, od: Dictionar
 	var fac_sales_lv: int = EstateSim.facility_level(state, "sales")
 	var chance: float = 0.42 + clampf(float(comp_s - 50) * 0.0065, -0.08, 0.28) + clampf(float(state.reputation) * 0.0018, 0.0, 0.16) + clampf((sales_biz - 55.0) * 0.0025, -0.04, 0.10) + float(prot_lv) * 0.03 + float(fac_sales_lv) * 0.015
 	var win_pct: int = clampi(int(round(chance * 100.0)), 48, 92)
+	# 成交回款与额外溢价都按 fulfill_order 的净价口径（自研品扣销售渠道让利），否则页面与成功提示会多报 8%~15%
+	var bid_total: int = order_payout(state, od, bid_unit_price)
 	return {
 		"bid_unit_price": bid_unit_price,
-		"bid_total": bid_unit_price * qty,
-		"extra_rev": (bid_unit_price - base_u_price) * qty,
+		"bid_total": bid_total,
+		"extra_rev": bid_total - order_payout(state, od, base_u_price),
 		"win_pct": win_pct,
 		"comp_score": comp_s,
 	}
@@ -2167,12 +2389,30 @@ static func bid_tender_order(state: GameState, data: DataLoader, order_id: int, 
 	return {"ok": false, "msg": "招标单已失效。"}
 
 
+static func order_net_unit_price(target: Dictionary, is_agency: bool, unit_price: int) -> int:
+	# 订单 / 招标 / 托管交付必须与门店结算同一口径扣自研销售渠道让利，
+	# 否则把渠道设成「中关村联销 / 全国总代」再靠订单走量即可白拿 8%~15% 让利。
+	if is_agency or target.is_empty():
+		return unit_price
+	var ch_idx: int = clampi(int(target.get("sales_channel", 0)), 0, SALES_CHANNELS.size() - 1)
+	var fee_r: float = float((SALES_CHANNELS[ch_idx] as Dictionary)["fee_rate"])
+	return int(round(float(unit_price) * (1.0 - fee_r)))
+
+
+static func order_payout(state: GameState, od: Dictionary, unit_price: int = -1) -> int:
+	# 订单成交回款（口径同 fulfill_order）：数量 × 扣自研销售渠道让利后的净单价；传 unit_price 可按任意报价档试算
+	var pkey: String = String(od.get("product_key", ""))
+	var up: int = int(od.get("unit_price", 0)) if unit_price < 0 else unit_price
+	return maxi(0, int(od.get("qty", 0))) * order_net_unit_price(_find_product_by_key(state, pkey), pkey.begins_with("ag:"), up)
+
+
 static func order_fulfill_preview(state: GameState, od: Dictionary) -> Dictionary:
 	var pkey: String = String(od.get("product_key", ""))
 	var is_ag_pv: bool = pkey.begins_with("ag:")
 	var qty: int = maxi(0, int(od.get("qty", 0)))
 	var unit_price: int = int(od.get("unit_price", 0))
 	var target: Dictionary = _find_product_by_key(state, pkey)
+	var net_unit: int = order_net_unit_price(target, is_ag_pv, unit_price)
 	var stock: int = maxi(0, int(target.get("stock", 0))) if not target.is_empty() else 0
 	var deficit: int = maxi(0, qty - stock)
 	var existing_cogs: int = 0
@@ -2187,7 +2427,7 @@ static func order_fulfill_preview(state: GameState, od: Dictionary) -> Dictionar
 		else:
 			var uc_o: int = int(OperationsSim.restock_unit_cost(state, target)["unit_cost"])
 			restock_cost = uc_o * deficit
-	var gross_rev: int = qty * unit_price
+	var gross_rev: int = qty * net_unit
 	var total_cogs: int = existing_cogs + restock_cost
 	return {
 		"valid": not target.is_empty(),
@@ -2197,6 +2437,7 @@ static func order_fulfill_preview(state: GameState, od: Dictionary) -> Dictionar
 		"existing_cogs": existing_cogs,
 		"restock_cost": restock_cost,
 		"total_cogs": total_cogs,
+		"net_unit_price": net_unit,
 		"gross_rev": gross_rev,
 		"net_gain": gross_rev - restock_cost,
 		"true_profit": gross_rev - total_cogs,
@@ -2318,7 +2559,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 	var co_ad_sales_bonus: float = float(co_ad_info.get("sales_bonus", 0.0))
 	var co_ad_aw_gain: float = float(co_ad_info.get("aw_gain", 0.0))
 	var headcount_bonus: float = minf(0.30, float(sales_count) * 0.07)
-	var sales_mult: float = maxf(0.55, 1.0 + state.sales_bonus + state.temp_sales_boost + co_ad_sales_bonus + partner_sales + headcount_bonus + biz_bonus + leg_sales_bonus + fac_sales_bonus + (float(state.reputation) / 260.0))
+	var sales_mult: float = maxf(0.55, 1.0 + state.sales_bonus + state.temp_sales_boost + state.temp_sales_penalty + co_ad_sales_bonus + partner_sales + headcount_bonus + biz_bonus + leg_sales_bonus + fac_sales_bonus + (float(state.reputation) / 260.0))
 
 	# Pass 1：去 SKU 稀释，独立计算每款在售商品的期望月需求（叠加季节波峰、知名度蓄势、三级分销渠道与防盗版/品控因子）
 	var ag_plans: Array = []
@@ -2337,12 +2578,14 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 		else:
 			var base_cat_p: Dictionary = data.catalog_by_pid.get(int(ag.get("pid", -1)), {})
 			var ret_m: int = int(base_cat_p.get("retire_month", 9999))
-			is_retired_era = state.turn_index >= ret_m
+			is_retired_era = is_catalog_retired(state, ret_m)
 		ag["retired"] = is_retired_era
 		var ag_flash_m: int = int(ag.get("flash_sale_months", 0))
 		var ag_flash_mult: float = 1.45 if ag_flash_m > 0 else 1.0
 		if ag_flash_m > 0:
 			ag["flash_sale_months"] = ag_flash_m - 1
+			if ag_flash_m == 1:
+				finish_flash_sale(ag)
 		var ad_t: int = clampi(int(ag.get("ad_tier", 0)), 0, AD_TIERS.size() - 1)
 		var aw_ag: float = _step_product_awareness(ag, ad_t, false)
 		if co_ad_aw_gain > 0.0 and not is_retired_era:
@@ -2396,6 +2639,8 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 		var flash_mult: float = 1.55 if flash_m > 0 else 1.0
 		if flash_m > 0:
 			op["flash_sale_months"] = flash_m - 1
+			if flash_m == 1:
+				finish_flash_sale(op)
 		var ad_to: int = clampi(int(op.get("ad_tier", 0)), 0, AD_TIERS.size() - 1)
 		var ch_idx: int = clampi(int(op.get("sales_channel", 0)), 0, SALES_CHANNELS.size() - 1)
 		var ch_info: Dictionary = sales_channel_info(state, ch_idx)
@@ -2569,7 +2814,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			month_rev += rev
 			month_units += sold
 			var ck: String = str(int(op.get("category_id", 0)))
-			if state.category_markets.has(ck):
+			if state.category_markets.has(ck) and not bool(op.get("acquired_from_rival", false)):
 				var crec: Dictionary = state.category_markets[ck]
 				crec["prev_units"] = maxi(int(crec.get("prev_units", 0)), int(op["total_sold"]))
 				crec["prev_best_q"] = maxi(int(crec.get("prev_best_q", 0)), int(op.get("weighted_score", 0)))
@@ -2683,7 +2928,6 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 		elif not bool(od.get("late", false)):
 			var old_unit_price: int = maxi(1, int(od.get("unit_price", 1)))
 			var late_unit_price: int = maxi(1, int(round(float(old_unit_price) * 0.70)))
-			var qty_late: int = maxi(0, int(od.get("qty", 0)))
 			od["original_unit_price"] = int(od.get("original_unit_price", old_unit_price))
 			od["unit_price"] = late_unit_price
 			od["late"] = true
@@ -2691,11 +2935,12 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			od["expires_in"] = 2
 			active_orders.append(od)
 			late_cnt += 1
-			late_discount_loss += qty_late * (old_unit_price - late_unit_price)
-			late_recoverable_rev += qty_late * late_unit_price
+			# 折让与可回款金额按实际到账口径（自研品扣销售渠道让利），与卖场订单页展示一致
+			late_discount_loss += order_payout(state, od, old_unit_price) - order_payout(state, od, late_unit_price)
+			late_recoverable_rev += order_payout(state, od, late_unit_price)
 		else:
 			expired_cnt += 1
-			expired_rev += int(od.get("qty", 0)) * int(od.get("unit_price", 0))
+			expired_rev += order_payout(state, od)
 	state.pending_orders = active_orders
 	if late_cnt > 0:
 		var late_tip: String = "（可开启「供销托管」自动交付，或在卖场订单页一键交付）" if not state.auto_orders_active() else "（托管会按剩余期限优先处理；超出管理容量或触及现金安全垫的订单仍需手动安排）"

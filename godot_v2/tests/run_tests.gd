@@ -392,6 +392,17 @@ func _init() -> void:
 	st_ex.agencies.append({"pid": 99, "name": "临期滞销机", "cost_price": 500, "sell_price": 800, "stock": 60, "stock_cost": 30000, "months_left": 1, "last_month_sold": 8, "retired": false})
 	var ex_res: Array = MarketSim.auto_restock_exceptions(st_ex, data)
 	_assert(ex_res.size() == 1 and String((ex_res[0] as Dictionary)["kind"]) == "expiring_overstock", "P2-1 Exceptions: detects expiring overstock cleanly")
+	# 无尽模式常青代理（retire_month >= 516）在 2027 之后不退市，不得误报「停产退市」积货（与 is_catalog_retired 同口径）
+	var ever_pid: int = 94
+	var ever_retire: int = int((data.catalog_by_pid.get(ever_pid, {}) as Dictionary).get("retire_month", 0))
+	st_ex.endless_mode = true
+	st_ex.turn_index = ever_retire
+	st_ex.agencies.append({"pid": ever_pid, "name": "常青现代整机", "cost_price": 500, "sell_price": 800, "stock": 60, "stock_cost": 30000, "months_left": 12, "last_month_sold": 8, "retired": false})
+	var ever_flags: int = 0
+	for ex_e in MarketSim.auto_restock_exceptions(st_ex, data):
+		if String((ex_e as Dictionary).get("kind", "")) == "expiring_overstock" and int((ex_e as Dictionary).get("pid", -1)) == ever_pid:
+			ever_flags += 1
+	_assert(ever_retire >= 516 and ever_flags == 0, "P2-1 Exceptions: endless-mode evergreen catalog (retire_month %d) is never flagged as expiring overstock (got %d)" % [ever_retire, ever_flags])
 
 	# 3f. P2 读档 month_ledger 缺桶迁移（保留旧桶数值并补齐全部模板键）
 	var partial_d: Dictionary = st_ex.to_dict()
@@ -609,6 +620,38 @@ func _init() -> void:
 				unl_agg_ev = ev_u
 		_assert(not unl_agg_ev.is_empty() and String(unl_agg_ev.get("text", "")).find("等 %d 款" % expected_unl_108) != -1, "Stage 1: turn 108 aggregates all %d unlocked products cleanly (%s)" % [expected_unl_108, String(unl_agg_ev.get("text", ""))])
 
+	# (b2) 无尽模式下常青现代货架（retire_month >= 516）持续供应：到月的「停产退市」新闻不得误报（与 is_catalog_retired 同口径），
+	#      而 516 之前的正常退市新闻照常播报
+	var ever_retire_months: Array = []
+	for cp_ever in data.catalog_products:
+		var cp_ever_ret: int = int(cp_ever.get("retire_month", -1))
+		if cp_ever_ret >= 516 and not ever_retire_months.has(cp_ever_ret):
+			ever_retire_months.append(cp_ever_ret)
+	ever_retire_months.sort()
+	_assert(ever_retire_months.size() >= 1 and int(ever_retire_months[0]) == 516, "Stage 1 precondition: evergreen catalog retires from turn 516 on (got %s)" % str(ever_retire_months))
+	var st_ever: GameState = TurnEngine.create_new_game(data, "heir", "无尽常青退市", 26210, 1, "1984", false, true)
+	st_ever.cash = 500000
+	var ever_bogus_news: int = 0
+	for ever_m in ever_retire_months:
+		var ever_prev: int = int(ever_m) - 1
+		st_ever.year = 1984 + floori(ever_prev / 12.0)
+		st_ever.month = ever_prev % 12 + 1
+		st_ever.turn_index = ever_prev
+		for ev_ever in TurnEngine.advance_month(st_ever, data):
+			if String(ev_ever.get("type", "")) == "catalog_retired":
+				ever_bogus_news += 1
+	_assert(ever_bogus_news == 0, "Stage 1: endless mode announces no catalog retirement for evergreen products at turns %s (got %d)" % [str(ever_retire_months), ever_bogus_news])
+	var st_ever_ctl: GameState = TurnEngine.create_new_game(data, "heir", "无尽正常退市", 26211, 1, "1984", false, true)
+	st_ever_ctl.cash = 500000
+	st_ever_ctl.year = 1987
+	st_ever_ctl.month = 12
+	st_ever_ctl.turn_index = 47
+	var ever_ctl_ev: Dictionary = {}
+	for ev_ectl in TurnEngine.advance_month(st_ever_ctl, data):
+		if String(ev_ectl.get("type", "")) == "catalog_retired":
+			ever_ctl_ev = ev_ectl
+	_assert(not ever_ctl_ev.is_empty() and String(ever_ctl_ev.get("text", "")).find("等 %d 款" % expected_ret_48) != -1, "Stage 1: endless mode still announces the normal turn-48 retirements (%s)" % String(ever_ctl_ev.get("text", "")))
+
 	# (c) NpcEventSim.apply_npc_choice for boost_rd/boost_sales when staff already fired does NOT deduct cash and closes cleanly
 	var st_fired: GameState = TurnEngine.create_new_game(data, "heir", "离职事件校验", 202607)
 	st_fired.cash = 80000
@@ -763,6 +806,188 @@ func _init() -> void:
 		_assert(total_own_p >= 6, "Route %s should develop multiple products across eras (got %d)" % [String(rt["name"]), total_own_p])
 		_assert(sim_st.achieved_milestones.size() >= 7, "Route %s should unlock >=7 milestones (got %d)" % [String(rt["name"]), sim_st.achieved_milestones.size()])
 		_assert(sim_st.triggered_event_ids.size() == data.era_events.size(), "Route %s should experience all %d era events (got %d)" % [String(rt["name"]), data.era_events.size(), sim_st.triggered_event_ids.size()])
+		_assert(ev_final.has("breakdown"), "V2.8 Ending: evaluate_final_score exposes 6-dimension breakdown array")
+		var bd_arr: Array = ev_final.get("breakdown", [])
+		_assert(bd_arr.size() == 6, "V2.8 Ending: breakdown has exactly 6 dimensions (got %d)" % bd_arr.size())
+		var bd_sum: int = 0
+		var bd_max_sum: int = 0
+		for bd_it in bd_arr:
+			var bd: Dictionary = bd_it as Dictionary
+			var b_sc: int = int(bd.get("score", -1))
+			var b_mx: int = int(bd.get("max", 0))
+			_assert(not String(bd.get("title", "")).is_empty(), "V2.8 Ending: breakdown entry has title")
+			_assert(not String(bd.get("subtitle", "")).is_empty(), "V2.8 Ending: breakdown entry has subtitle")
+			_assert(b_sc >= 0 and b_sc <= b_mx, "V2.8 Ending: breakdown score within 0..max (%d/%d)" % [b_sc, b_mx])
+			bd_sum += b_sc
+			bd_max_sum += b_mx
+		_assert(bd_max_sum == ProgressionSim.SCORE_MAX, "V2.8 Ending: breakdown max sum == SCORE_MAX 104 (got %d)" % bd_max_sum)
+		_assert(bd_sum == int(ev_final.get("raw_score", -1)), "V2.8 Ending: breakdown score sum == raw_score (%d vs %d)" % [bd_sum, int(ev_final.get("raw_score", -1))])
+
+
+	# 3. V2.8 Architecture, Archipelago 48-Lot Map, Agency UX, Era Quests, Scenarios/Hardcore/Endless & Post-IPO Capital
+	_assert(data.landmarks.size() == 36, "V2.8 CityMap: 36 landmarks loaded (got %d)" % data.landmarks.size())
+	var vac_cnt_v28: int = 0
+	for lm_v28 in data.landmarks:
+		if bool((lm_v28 as Dictionary).get("is_vacant_plot", false)):
+			vac_cnt_v28 += 1
+	_assert(vac_cnt_v28 == 16, "V2.8 CityMap: 16 buildable vacant plots across core & expansion islands (got %d)" % vac_cnt_v28)
+	_assert(City3DMaquette.LOT_TO_LANDMARK.size() == 48, "V2.8 3D Archipelago: LOT_TO_LANDMARK has 48 blocks (got %d)" % City3DMaquette.LOT_TO_LANDMARK.size())
+	var mapped_lids: Dictionary = {}
+	for lid_map in City3DMaquette.LOT_TO_LANDMARK:
+		if int(lid_map) >= 0:
+			mapped_lids[int(lid_map)] = true
+	_assert(mapped_lids.size() == 36, "V2.8 3D Archipelago: all 36 landmarks mapped to 3D island lots (got %d)" % mapped_lids.size())
+
+	# Agency Sourcing Economics & Batch Shelf Operations
+	var st_mkt28: GameState = TurnEngine.create_new_game(data, "speculator", "货架经测", 202801)
+	var cat_avail28: Array = MarketSim.available_catalog(st_mkt28, data)
+	_assert(not cat_avail28.is_empty(), "V2.8 Agency: 1984 catalog available")
+	var eco28: Dictionary = MarketSim.estimate_catalog_economics(st_mkt28, data, cat_avail28[0] as Dictionary)
+	_assert(int(eco28.get("est_monthly_units", 0)) > 0 and int(eco28.get("payback_months", 0)) >= 1, "V2.8 Agency: estimate_catalog_economics returns positive units & payback")
+	_assert(int(eco28.get("need_cash", 0)) == int(eco28["sign_fee"]) + int(eco28["cost_price"]) * int(eco28["init_qty"]), "V2.8 Agency: need_cash is the shared UI signing-threshold contract")
+	var hot_contract_tested: bool = false
+	for raw_hot in cat_avail28:
+		var p_hot: Dictionary = raw_hot as Dictionary
+		if String(MarketSim.catalog_trend_tag(st_mkt28, data, p_hot).get("code", "")) != "hotspot":
+			continue
+		var hot_eco: Dictionary = MarketSim.estimate_catalog_economics(st_mkt28, data, p_hot)
+		var hot_raw: int = maxi(8, int(round((14.0 + float(p_hot.get("quality", 55)) * 0.34) * sqrt(EstateSim.era_market_scale(st_mkt28.year)) * 1.24 * float(MarketSim.seasonal_demand_info(st_mkt28.month).get("mult", 1.0)))))
+		var hot_cap: int = maxi(12, int(round(float(EstateSim.total_store_capacity(st_mkt28)) / 2.0 * 1.15)))
+		_assert(int(hot_eco.get("est_monthly_units", 0)) == mini(hot_cap, hot_raw), "V2.8 Agency: hotspot tag actually applies its 1.24x economics multiplier")
+		hot_contract_tested = true
+	_assert(hot_contract_tested, "V2.8 Agency: initial catalog exposes hotspot products for UI filter contract")
+	MarketSim.sign_agency(st_mkt28, data, int((cat_avail28[0] as Dictionary)["pid"]), 10)
+	st_mkt28.agencies[0]["months_left"] = 2
+	st_mkt28.agencies[0]["stock"] = 0
+	var attn28: Dictionary = MarketSim.agency_attention_summary(st_mkt28, data)
+	_assert(int(attn28.get("total_alerts", 0)) >= 1 and (attn28.get("expiring_soon", []) as Array).size() == 1, "V2.8 Agency: agency_attention_summary detects expiring & out-of-stock agencies")
+	var batch_ren: Dictionary = MarketSim.renew_all_expiring_agencies(st_mkt28, data, 3)
+	_assert(bool(batch_ren.get("ok", false)) and int(st_mkt28.agencies[0]["months_left"]) > 6, "V2.8 Agency: renew_all_expiring_agencies renews expiring contracts")
+	st_mkt28.agencies[0]["retired"] = true
+	st_mkt28.agencies[0]["stock"] = 12
+	var batch_liq: Dictionary = MarketSim.liquidate_all_retired_agencies(st_mkt28, data)
+	_assert(bool(batch_liq.get("ok", false)) and st_mkt28.agencies.is_empty(), "V2.8 Agency: liquidate_all_retired_agencies clears retired shelf slots")
+
+	# 4-Era Dual-Path Quests & Reward Claiming
+	_assert(data.era_quests.size() == 4, "V2.8 Quests: 4 era quest stages loaded (got %d)" % data.era_quests.size())
+	var st_q28: GameState = TurnEngine.create_new_game(data, "heir", "目标链测试", 202802)
+	var hud_q0: Dictionary = QuestSim.current_hud_summary(st_q28, data)
+	# 时代 id 取自 data/era_quests.json（era_1984_pc / era_1993_web / era_2001_mobile / era_2013_ai），不硬编码
+	# HUD 摘要字段名以 QuestSim.evaluate_era_status 的返回契约为准：id / main_done
+	var q_first_id: String = String((data.era_quests[0] as Dictionary).get("id", ""))
+	_assert(String(hud_q0.get("id", "")) == q_first_id and not bool(hud_q0.get("main_done", true)), "V2.8 Quests: 1984 starts on era_1980s active quest (got %s, expected %s)" % [String(hud_q0.get("id", "")), q_first_id])
+	st_q28.total_own_products_launched = 2
+	st_q28.reputation = 28
+	st_q28.cash = 200000
+	st_q28.total_revenue = 2000000
+	# 路径A「own_score_and_cash」判定的是真实自研产品加权评分（>=75）与现金（>=5万），计数器不参与判定
+	st_q28.own_products.append({"id": 9101, "name": "自制旗舰 1.0", "category_id": 6, "version": 1, "weighted_score": 78, "quality": 78, "unit_cost": 200, "sell_price": 980, "stock": 120, "awareness": 80.0})
+	st_q28.staff.append({"id": 9101, "name": "研一", "role": "software", "room": "lab", "tech_skill": 75, "biz_skill": 50, "loyalty": 80, "monthly_salary": 400})
+	st_q28.staff.append({"id": 9102, "name": "研二", "role": "hardware", "room": "lab", "tech_skill": 72, "biz_skill": 50, "loyalty": 80, "monthly_salary": 400})
+	QuestSim.step_monthly_quests(st_q28, data, [])
+	var cash_before_q: int = st_q28.cash
+	var clm_q: Dictionary = QuestSim.claim_era_reward(st_q28, data, q_first_id)
+	var q_rec: Dictionary = st_q28.era_quest_progress.get(q_first_id, {}) as Dictionary
+	_assert(bool(clm_q.get("ok", false)) and st_q28.cash > cash_before_q and bool(q_rec.get("claimed", false)) and st_q28.completed_era_quests.has(q_first_id), "V2.8 Quests: claim_era_reward grants cash/title & marks claimed")
+
+	# Multi-Era Scenarios (2000 / 2010), Hardcore Mode & 2027+ Endless Mode
+	var st_2000: GameState = TurnEngine.create_new_game(data, "speculator", "千禧互联网", 202803, 1, "2000", false, false)
+	var st_2010_hc: GameState = TurnEngine.create_new_game(data, "speculator", "移动硬核", 202804, 1, "2010", true, true)
+	_assert(st_2000.year == 2000 and st_2000.turn_index == (2000 - 1984) * 12, "V2.8 Scenario: 2000 scenario starts at 2000-01 (turn %d)" % st_2000.turn_index)
+	_assert(st_2010_hc.year == 2010 and st_2010_hc.hardcore_mode and st_2010_hc.endless_mode, "V2.8 Scenario: 2010 scenario sets hardcore & endless flags")
+	st_2010_hc.year = 2026
+	st_2010_hc.month = 12
+	st_2010_hc.turn_index = (2026 - 1984) * 12 + 11
+	st_2010_hc.cash = 50000000
+	TurnEngine.advance_month(st_2010_hc, data)
+	# 无尽模式语义：跨过 2026-12 后进入 2027-01 且游戏不结束。
+	# 注意 completed_43_years 必须保持 false——TurnEngine.advance_month 在该标志置位时直接返回空数组（终局停摆），
+	# 置位它等同于结束游戏，与无尽模式「持续运转」的设计相反（见 turn_engine.gd:143 / :273）。
+	_assert(st_2010_hc.year == 2027 and st_2010_hc.month == 1 and not st_2010_hc.completed_43_years and not st_2010_hc.bankrupt, "V2.8 Endless: endless_mode crosses 2026-12 into 2027-01 without ending game")
+	var st_short_final: GameState = TurnEngine.create_new_game(data, "speculator", "短剧本终局", 202814, 1, "2010")
+	st_short_final.year = 2026
+	st_short_final.month = 12
+	st_short_final.completed_43_years = true
+	var short_eval: Dictionary = ProgressionSim.evaluate_final_score(st_short_final, data)
+	_assert(int(short_eval.get("years_played", 0)) == 17 and not ProfileStore.is_full_43_year_completion(st_short_final), "V2.8 Scenario: 2010—2026 reports 17 years and is not full 43-year completion")
+	_assert(not ProfileStore.evaluate_run_achievements(st_short_final, data, short_eval).has("ach_full_43_years"), "V2.8 Scenario: short scenario cannot unlock full-history achievement")
+
+	# Post-IPO Share Buyback & Annual Dividend
+	var st_ipo28: GameState = TurnEngine.create_new_game(data, "heir", "资本领航", 202805, 1, "2000")
+	st_ipo28.cash = 80000000
+	st_ipo28.reputation = 85
+	st_ipo28.total_own_products_launched = 4
+	st_ipo28.own_products.append({"id": 1, "name": "旗舰引擎 1.0", "category_id": 6, "version": 1, "weighted_score": 85, "quality": 85, "unit_cost": 200, "sell_price": 980, "stock": 200, "awareness": 80.0})
+	var ipo_r28: Dictionary = StockSim.execute_ipo(st_ipo28, data)
+	_assert(bool(ipo_r28.get("ok", false)) and st_ipo28.ipo_completed, "V2.8 Capital: IPO succeeds for post-IPO capital test")
+	var bb_r28: Dictionary = StockSim.execute_share_buyback(st_ipo28)
+	var div_r28: Dictionary = StockSim.distribute_annual_dividend(st_ipo28)
+	_assert(bool(bb_r28.get("ok", false)) and bool(div_r28.get("ok", false)), "V2.8 Capital: execute_share_buyback & distribute_annual_dividend both succeed post-IPO")
+
+	# PlatformBridge Steamworks 16-Achievement Mapping & Rich Presence
+	# 映射值为 Steamworks API 成就全名（STEAM_ACH_* 前缀），直接作为 setAchievement 参数下发
+	_assert(PlatformBridge.STEAM_ACHIEVEMENT_MAP.size() == 16 and PlatformBridge.mapped_steam_achievement_id("ach_ipo_bell") == "STEAM_ACH_IPO_BELL", "V2.8 PlatformBridge: maps all 16 Steam achievements")
+	_assert(not PlatformBridge.format_game_rich_presence(st_ipo28, data).is_empty(), "V2.8 PlatformBridge: formats Rich Presence status string")
+
+	# InputMap 3D 镜头导航动作：逻辑动作名 + 物理键位绑定（WASD/方向键/QE），供玩家重映射
+	var cam_acts: Array = ["city_pan_right", "city_pan_left", "city_pan_forward", "city_pan_back", "city_yaw_right", "city_yaw_left"]
+	var cam_expect: Dictionary = {
+		"city_pan_right": [KEY_D, KEY_RIGHT],
+		"city_pan_left": [KEY_A, KEY_LEFT],
+		"city_pan_forward": [KEY_W, KEY_UP],
+		"city_pan_back": [KEY_S, KEY_DOWN],
+		"city_yaw_right": [KEY_E],
+		"city_yaw_left": [KEY_Q],
+	}
+	var cam_all_ok: bool = true
+	for act_v in cam_acts:
+		var act: String = String(act_v)
+		if not InputMap.has_action(act):
+			cam_all_ok = false
+			continue
+		var bound: Array = []
+		for ev_v in InputMap.action_get_events(act):
+			var ev: InputEvent = ev_v as InputEvent
+			if ev is InputEventKey:
+				bound.append(int((ev as InputEventKey).physical_keycode))
+		for want_v in (cam_expect[act] as Array):
+			if not bound.has(int(want_v)):
+				cam_all_ok = false
+	_assert(cam_all_ok, "V2.8 InputMap: 6 camera navigation actions bound to WASD/arrows/QE physical keys")
+	Input.action_press("city_pan_right")
+	var axis_r: float = Input.get_axis("city_pan_left", "city_pan_right")
+	Input.action_release("city_pan_right")
+	Input.action_press("city_yaw_left")
+	var axis_y: float = Input.get_axis("city_yaw_left", "city_yaw_right")
+	Input.action_release("city_yaw_left")
+	_assert(is_equal_approx(axis_r, 1.0) and is_equal_approx(axis_y, -1.0), "V2.8 InputMap: camera axes resolve with correct sign (r=%.1f y=%.1f)" % [axis_r, axis_y])
+
+	# V2.8 Audit Regression: ZGC8888 retail trade guard, float cap, quest ledger, 2010 scenario skip, cumulative estate & endless years
+	_assert(not bool(StockSim.buy_stock(st_ipo28, 999, 100).get("ok", true)) and not bool(StockSim.sell_stock(st_ipo28, 999, 100).get("ok", true)), "V2.8 Audit: ZGC8888 blocks direct retail buy/sell")
+	var ps_audit: Dictionary = StockSim._find_player_stock(st_ipo28)
+	ps_audit["total_shares"] = int(ps_audit.get("held_shares", 10000))
+	st_ipo28.last_buyback_turn = -99
+	_assert(not bool(StockSim.execute_share_buyback(st_ipo28).get("ok", true)), "V2.8 Audit: buyback stops once public float is exhausted")
+	_assert(int(st_q28.month_ledger.get("non_operating", 0)) > 0 and int(st_q28.month_ledger.get("other_operating_rev", 0)) == 0, "V2.8 Audit: era quest cash reward books to non_operating")
+	var st_2010_fresh: GameState = TurnEngine.create_new_game(data, "speculator", "二〇一〇开局", 202898, 1, "2010")
+	st_2010_fresh.own_products.append({"id": 9901, "name": "移动终端 1.0", "category_id": 6, "version": 1, "weighted_score": 82, "quality": 82, "unit_cost": 200, "sell_price": 980, "stock": 80, "awareness": 75.0})
+	ProgressionSim.check_milestones(st_2010_fresh, data, [])
+	_assert(String(GuideSteps.active_era_quest(st_2010_fresh, data).get("id", "")) == "q_mobile_era" and not st_2010_fresh.completed_era_quests.has("q_pc_era") and not bool(QuestSim.claim_era_reward(st_2010_fresh, data, q_first_id).get("ok", true)), "V2.8 Audit: 2010 scenario starts on q_mobile_era and skips 80s/90s quests")
+	st_q28.completed_era_quests["q_pc_era"] = "1985年01月"
+	_assert(GuideSteps.era_quests_done_count(st_q28) == 1, "V2.8 Audit: era_quests_done_count deduplicates legacy & V2.8 era IDs")
+	var st_est_ach: GameState = TurnEngine.create_new_game(data, "heir", "置业累计", 202899)
+	for lid_a in [1, 2, 3, 4]:
+		st_est_ach.record_owned_landmark(lid_a)
+	var st_est_rt: GameState = GameState.from_dict(st_est_ach.to_dict())
+	_assert(ProfileStore.evaluate_run_achievements(st_est_rt, data, {}).has("ach_real_estate_tycoon"), "V2.8 Audit: ach_real_estate_tycoon tracks cumulative ever_owned_landmarks across save/load")
+	var st_end2030: GameState = TurnEngine.create_new_game(data, "heir", "无尽年数", 202900, 1, "1984", false, true)
+	st_end2030.year = 2030
+	st_end2030.month = 12
+	st_end2030.last_store_load = 420
+	st_end2030.last_store_cap = 360
+	var st_end_rt: GameState = GameState.from_dict(st_end2030.to_dict())
+	_assert(int(ProgressionSim.evaluate_final_score(st_end_rt, data).get("years_played", 0)) == 47 and st_end_rt.last_store_load == 420 and st_end_rt.last_store_cap == 360, "V2.8 Audit: endless years_played uncapped (47y) & store load/cap round-trip")
+	_assert(OperationsSim.expected_base_q(65.0, 6, 95, 0.0) <= 75.5, "V2.8 Audit: H1 multi-gen iteration base_q converges softly to team capability")
 
 	print("RESULTS: passed=%d failed=%d" % [_passed, _failed])
 	print("[SUITE_COMPLETE]")

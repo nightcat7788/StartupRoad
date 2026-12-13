@@ -23,6 +23,15 @@ jobs:
       - name: Validate JSON data tables
         run: python3 tools/validate_data.py
 
+      - name: Validate Design System V2.8 UI tokens & typography floor
+        run: python3 tools/check_ui_tokens.py
+
+      - name: Guard against inherited-inversion calls (parent calling subclass method)
+        run: python3 tools/check_inheritance_inversion.py godot_v2
+
+      - name: Verify source manifest integrity
+        run: python3 tools/update_source_manifest.py --check
+
       - name: Install Godot 4.3 headless binary
         run: |
           curl -fsSL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o godot.zip

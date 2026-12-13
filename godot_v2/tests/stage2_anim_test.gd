@@ -365,9 +365,29 @@ func _test_profile_store_and_platform_bridge(data: DataLoader) -> void:
 	_assert(not ProfileStore.unlock_achievement("ach_unknown_xyz", tmp_prof), "ProfileStore: unknown achievement id rejected")
 	_assert(ProfileStore.get_unlocked_map(tmp_prof).has("ach_first_million"), "ProfileStore: unlocked achievement persisted to disk")
 
+	# 提前功成身退不算完整通关；正式终局应替换同一局的阶段成绩，而非重复计数。
+	var early_prof: String = tmp_prof + ".early"
+	var st_early: GameState = TurnEngine.create_new_game(data, "speculator", "提前结算回归", 4999)
+	st_early.turn_index = 12
+	ProfileStore.record_hall_of_fame_run(st_early, {"score": 12, "grade": "C", "net_worth": st_early.cash}, early_prof)
+	var early_data: Dictionary = ProfileStore.load_profile(early_prof)
+	_assert((early_data["completed_protags"] as Dictionary).is_empty() and not (early_data["achievements"] as Dictionary).has("ach_all_five_protags"), "ProfileStore: early retirement never counts as protagonist completion")
+	st_early.year = 2026
+	st_early.month = 12
+	st_early.completed_43_years = true
+	ProfileStore.record_hall_of_fame_run(st_early, {"score": 66, "grade": "A", "net_worth": 3000000}, early_prof)
+	var final_data: Dictionary = ProfileStore.load_profile(early_prof)
+	var final_hof: Array = final_data["hall_of_fame"] as Array
+	_assert(final_hof.size() == 1 and int(final_data["runs_completed"]) == 1 and not bool((final_hof[0] as Dictionary).get("early_retirement", true)), "ProfileStore: terminal result replaces early snapshot without double-counting run")
+	_assert((final_data["completed_protags"] as Dictionary).has("speculator") and (final_data["achievements"] as Dictionary).has("ach_full_43_years"), "ProfileStore: genuine 1984—2026 completion records protagonist and full-history achievement")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(early_prof))
+
 	var protags: Array = ["speculator", "heir", "tsinghua", "researcher", "comeback"]
 	for i in range(12):
 		var st_r: GameState = TurnEngine.create_new_game(data, String(protags[i % 5]), "荣耀公司_%d" % i, 5000 + i)
+		st_r.year = 2026
+		st_r.month = 12
+		st_r.completed_43_years = true
 		var sc: int = 40 + ((i * 13) % 60)
 		var er: Dictionary = {"score": sc, "grade": "SSS" if sc >= 95 else "S", "net_worth": 2000000 * (i + 1), "own_products": 4}
 		ProfileStore.record_hall_of_fame_run(st_r, er, tmp_prof)

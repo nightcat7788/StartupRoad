@@ -24,6 +24,8 @@ var stocks: Array = []
 
 var era_events: Array = []
 var milestones: Array = []
+var era_quests: Array = []
+var era_quests_by_id: Dictionary = {}
 var load_errors: Array[String] = []
 
 
@@ -67,6 +69,13 @@ static func load_all(base_dir: String = "res://data") -> DataLoader:
 	var em_json: Dictionary = _read_json(base_dir.path_join("events_milestones.json"), loader.load_errors)
 	loader.era_events = em_json.get("events", [])
 	loader.milestones = em_json.get("milestones", [])
+
+	var eq_path: String = base_dir.path_join("era_quests.json")
+	if FileAccess.file_exists(eq_path):
+		var eq_json: Dictionary = _read_json(eq_path, loader.load_errors)
+		loader.era_quests = eq_json.get("era_quests", [])
+		for item in loader.era_quests:
+			loader.era_quests_by_id[String((item as Dictionary).get("id", ""))] = item
 	return loader
 
 

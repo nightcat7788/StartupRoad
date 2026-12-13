@@ -1,0 +1,188 @@
+{
+  "era_quests": [
+    {
+      "id": "era_1984_pc",
+      "era_label": "1984—1992 PC启蒙期",
+      "title": "电子一条街立足战",
+      "start_year": 1984,
+      "end_year": 1992,
+      "badge_title": "电子街拓荒先锋",
+      "reward_rep": 4,
+      "reward_cash": 45000,
+      "reward_free_expo": false,
+      "main_paths": [
+        {
+          "id": "rd_quality_75",
+          "label": "路径A（自研立牌）：推出首款评分 ≥75 的自研产品并实现正现金流",
+          "kind": "own_score_and_cash",
+          "target_score": 75,
+          "min_cash": 50000
+        },
+        {
+          "id": "agency_rev_150w",
+          "label": "路径B（商贸掘金）：累计营业总收入突破 ¥1,500,000",
+          "kind": "total_revenue",
+          "target": 1500000
+        }
+      ],
+      "side_quests": [
+        {
+          "id": "staff_5",
+          "label": "招兵买马：在职员工团队达到 5 人",
+          "kind": "staff_count",
+          "target": 5
+        },
+        {
+          "id": "site_upgrade_or_two",
+          "label": "拓店扩业：升级任一办公设施/场地 或 拥有 ≥2 处经营网点",
+          "kind": "facility_or_sites",
+          "target": 1
+        },
+        {
+          "id": "core_agency_1",
+          "label": "渠道深耕：培养出 1 款核心/总代级代理产品 或 上市 1 款自研",
+          "kind": "agency_tier2_or_own",
+          "target": 1
+        }
+      ]
+    },
+    {
+      "id": "era_1993_web",
+      "era_label": "1993—2000 互联网浪潮",
+      "title": "股份制与门户扩张",
+      "start_year": 1993,
+      "end_year": 2000,
+      "badge_title": "千禧科技领航者",
+      "reward_rep": 5,
+      "reward_cash": 180000,
+      "reward_free_expo": true,
+      "main_paths": [
+        {
+          "id": "complete_ipo",
+          "label": "路径A（资本敲钟）：带领公司完成科创板 IPO 挂牌上市",
+          "kind": "ipo_completed",
+          "target": 1
+        },
+        {
+          "id": "top_10_rank",
+          "label": "路径B（实业十强）：企业净资产跻身中关村前 10 名",
+          "kind": "net_worth_rank",
+          "target_rank": 10
+        }
+      ],
+      "side_quests": [
+        {
+          "id": "own_property_1",
+          "label": "中关村置业：买断或自建首座自有产权大厦/基地",
+          "kind": "owned_property_count",
+          "target": 1
+        },
+        {
+          "id": "distributor_1",
+          "label": "全国铺货：签约至少 1 家下游分销代理商 或 持有 3 款在售代理",
+          "kind": "distributor_or_agencies",
+          "target": 1
+        },
+        {
+          "id": "dual_flagship",
+          "label": "产品矩阵：累计推出 ≥2 款自研产品 或 签下 1 款区域独家代理",
+          "kind": "own2_or_exclusive1",
+          "target": 2
+        }
+      ]
+    },
+    {
+      "id": "era_2001_mobile",
+      "era_label": "2001—2012 移动互联期",
+      "title": "智能终端与资本并购",
+      "start_year": 2001,
+      "end_year": 2012,
+      "badge_title": "移动浪潮掌舵人",
+      "reward_rep": 6,
+      "reward_cash": 480000,
+      "reward_free_expo": false,
+      "main_paths": [
+        {
+          "id": "modern_flagship_80",
+          "label": "路径A（精品旗舰）：累计拥有 ≥2 款评分 ≥80 的精品自研产品",
+          "kind": "premium_own_count",
+          "target": 2
+        },
+        {
+          "id": "ma_or_nw_3000w",
+          "label": "路径B（资本版图）：完成 1 次友商战略并购 或 净资产突破 ¥3,000万",
+          "kind": "ma_or_net_worth",
+          "target_ma": 1,
+          "target_nw": 30000000
+        }
+      ],
+      "side_quests": [
+        {
+          "id": "stores_2",
+          "label": "连锁渠道：运营 ≥2 座专卖卖场 或 销售展厅设施达 Lv.3",
+          "kind": "stores2_or_sales3",
+          "target": 2
+        },
+        {
+          "id": "stock_or_oem_profit",
+          "label": "多元创收：股市已实现盈利 ≥¥100万 或 OEM代工累计盈利 ≥¥30万",
+          "kind": "stock_or_oem",
+          "target_stock": 1000000,
+          "target_oem": 300000
+        },
+        {
+          "id": "platform_1",
+          "label": "底层技术：攻关掌握至少 1 项核心技术平台",
+          "kind": "tech_platform_count",
+          "target": 1
+        }
+      ]
+    },
+    {
+      "id": "era_2013_ai",
+      "era_label": "2013—2026 硬科技与AI智算",
+      "title": "自主算力与时代登顶",
+      "start_year": 2013,
+      "end_year": 2026,
+      "badge_title": "智算时代缔造者",
+      "reward_rep": 8,
+      "reward_cash": 1200000,
+      "reward_free_expo": true,
+      "main_paths": [
+        {
+          "id": "top_3_rank",
+          "label": "路径A（行业巅峰）：企业净资产登顶中关村前 3 强",
+          "kind": "net_worth_rank",
+          "target_rank": 3
+        },
+        {
+          "id": "empire_nw_15000w",
+          "label": "路径B（亿级巨擘）：企业净资产突破 ¥1.5 亿元且精品自研 ≥3 款",
+          "kind": "nw_and_premium",
+          "target_nw": 150000000,
+          "target_premium": 3
+        }
+      ],
+      "side_quests": [
+        {
+          "id": "platforms_3",
+          "label": "硬核底座：累计掌握 ≥3 项底层核心技术平台",
+          "kind": "tech_platform_count",
+          "target": 3
+        },
+        {
+          "id": "facilities_high",
+          "label": "现代总部：三部门设施总等级达到 ≥8 级",
+          "kind": "facility_total_level",
+          "target": 8
+        },
+        {
+          "id": "annual_award_1",
+          "label": "行业殊荣：至少斩获 1 座中关村年度科技峰会奖杯",
+          "kind": "annual_awards_count",
+          "target": 1
+        }
+      ]
+    }
+  ]
+}

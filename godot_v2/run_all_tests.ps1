@@ -38,6 +38,45 @@ if (-not $godot) {
     exit 1
 }
 
+function Remove-IsolatedDir([string]$Path) {
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path)) { return }
+    try { Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction SilentlyContinue } catch {}
+    if (Test-Path -LiteralPath $Path) {
+        # The console wrapper exits a moment before its child lets go of its shader cache files, and on a long
+        # %TEMP% path those files sit past MAX_PATH where Remove-Item cannot reach: mirror an empty folder over it
+        # with robocopy (long-path aware), then remove the emptied shell. Retry a few times for the file locks.
+        $empty = Join-Path ([System.IO.Path]::GetTempPath()) ('StartupRoad_empty_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        [void](New-Item -ItemType Directory -Force -Path $empty)
+        for ($i = 0; $i -lt 6 -and (Test-Path -LiteralPath $Path); $i++) {
+            & robocopy $empty $Path /MIR /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null
+            try { Remove-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue } catch {}
+            if (Test-Path -LiteralPath $Path) { Start-Sleep -Milliseconds 400 }
+        }
+        try { Remove-Item -LiteralPath $empty -Force -ErrorAction SilentlyContinue } catch {}
+    }
+}
+
+# user:// isolation. Headless suites never write the autosave, but a few cases drop test files into user://
+# (determinism round-trip save, intro-seen flag). Point every child process at a fresh empty APPDATA so the
+# runner never writes into the player's real save folder. Leftover dirs from an aborted run are swept after a day.
+# NOTE: keep these comment lines ASCII-only. Windows PowerShell 5.1 reads BOM-less UTF-8 .ps1 as ANSI/GBK,
+# and a comment ending in a mis-paired CJK byte swallows the NEXT line (the statement below never runs).
+Get-ChildItem -Path ([System.IO.Path]::GetTempPath()) -Directory -Filter 'StartupRoad_ta_*' -ErrorAction SilentlyContinue |
+    Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-1) } |
+    ForEach-Object { Remove-IsolatedDir $_.FullName }
+$testAppData = Join-Path ([System.IO.Path]::GetTempPath()) ("StartupRoad_ta_" + [guid]::NewGuid().ToString("N").Substring(0, 12))
+[void](New-Item -ItemType Directory -Force -Path $testAppData)
+# Godot creates user://shader_cache at startup; when the folder cannot be created it prints an ERROR line,
+# and the gate below treats any ERROR as a failure. Pre-create the project's user dir in the isolated APPDATA.
+$projCfgForTest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'project.godot') -Raw -Encoding UTF8
+if ($projCfgForTest -match 'config/name="([^"]+)"') {
+    [void](New-Item -ItemType Directory -Force -Path (Join-Path $testAppData ('Godot\app_userdata\' + $Matches[1])))
+}
+
+function Remove-TestAppData {
+    Remove-IsolatedDir $testAppData
+}
+
 function Invoke-GodotWithTimeout {
     param(
         [string]$ExePath,
@@ -53,6 +92,14 @@ function Invoke-GodotWithTimeout {
     $psi.CreateNoWindow = $true
     $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8
     $psi.StandardErrorEncoding = [System.Text.Encoding]::UTF8
+    # NOTE: ProcessStartInfo.EnvironmentVariables is lazily initialized in .NET Framework:
+    # the FIRST property access returns $null, so a direct index assignment throws
+    # "Cannot index into a null array" and the child silently inherits the REAL %APPDATA%
+    # (writing into the player's own save folder). Read it into a local first, then read again
+    # to obtain the actual dictionary before assigning.
+    $envVars = $psi.EnvironmentVariables
+    if ($null -eq $envVars) { $envVars = $psi.EnvironmentVariables }
+    $envVars['APPDATA'] = $testAppData
     $proc = New-Object System.Diagnostics.Process
     $proc.StartInfo = $psi
     [void]$proc.Start()
@@ -77,6 +124,21 @@ function Invoke-GodotWithTimeout {
         Text     = ($stdout + "`n" + $stderr)
     }
 }
+
+$checkUiScript = Join-Path $repoRoot 'tools\check_ui_tokens.py'
+if (Test-Path $checkUiScript) {
+    Write-Host ">>> Running Design System V2.8 UI token & typography guard ..."
+    $uiOut = & python $checkUiScript 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[FAIL] check_ui_tokens.py (exit=$LASTEXITCODE)" -ForegroundColor Red
+        Write-Host ($uiOut | Out-String)
+        exit 1
+    }
+    Write-Host "[PASS] check_ui_tokens: $($uiOut | Select-Object -Last 1)" -ForegroundColor Green
+}
+
+Write-Host ">>> Syncing Godot asset import cache (--import) ..."
+[void](Invoke-GodotWithTimeout -ExePath $godot -Arguments "--headless --path `"$PSScriptRoot`" --import" -WallTimeoutSec 45)
 
 $suites = @(
     @{ Name = 'run_tests';        Script = 'res://tests/run_tests.gd';        Timeout = $TimeoutSec },
@@ -127,6 +189,7 @@ if (Test-Path $baselineFile) {
     }
 }
 
+Remove-TestAppData
 if (-not $allOk) {
     exit 1
 }

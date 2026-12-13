@@ -12,8 +12,8 @@ dest_files=["res://.godot/imported/bgm_1990s.ogg-713a29aee5a3d04ba8ae77b39ead6be
 
 [params]
 
-loop=false
+loop=true
 loop_offset=0
-bpm=0
+bpm=150
 beat_count=0
 bar_beats=4

@@ -1,4 +1,4 @@
-# 《创业之路》v2.7.0 商业发行上线清单
+# 《创业之路》v2.9.0 商业发行上线清单
 
 本清单列出从当前已验证发行版迈向正式商店发售（Steam / itch.io / 国内渠道）的最终人工步骤与零改代码扩展入口。
 
@@ -30,7 +30,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1 -Configuration Release -Platform All -CreateZip -SignCertThumbprint "<你的证书SHA1指纹>" -AndroidKeystorePath "<正式发布keystore路径>"
 ```
 
-## 5. 上线前外部盲测检查项（建议 10–20 名目标玩家）
+## 5. 发版前门禁补充（v2.9.0 起）
+- [x] 2026-12-13 已补跑两道不在 `run_all_tests.ps1` 内的门禁：`run_render_probe.ps1` 真实 OpenGL3 渲染通过（23 张截图、`[PERF_GATE_OK]`、`[LAYOUT_OK]`）；`tests/p1_regression.gd` 通过（48 passed / 0 failed）。
+- [ ] 升版后核对 `project.godot` 的 `config/version`、`export_presets.cfg` 的 Windows/Android/macOS 版本字段、`perf-baseline.json` 的 `version` 与 `min_automated_assertions`（取 6 套计数套件的实测总数）、`README.md` 标题与各套件项数、`tools/update_source_manifest.py` 的 `PACKAGE`，最后重新生成 `SOURCE_MANIFEST.json`。
+- [ ] 改过任何 `.ps1` 后用 Windows PowerShell 5.1 实跑一遍并确认关键赋值真的执行：它会把无 BOM 的 UTF-8 脚本按 GBK 读，中文注释行末字节错位时会悄悄吃掉下一行代码（语法检查发现不了）。带中文注释的脚本必须保留 UTF-8 BOM（`run_render_probe.ps1` 已带），新增注释建议直接写英文。
+- [ ] 构建前确认工程树里没有 `godot_v2/Godot/` 这类目录：Godot 进程在 `APPDATA` 为空时会把 `user://` 写进工程目录，而导出预设的 `include_filter="*.json"` 会把这些存档打进发行包。
+
+## 6. 上线前外部盲测检查项（建议 10–20 名目标玩家）
 - [ ] 全新玩家前 15 分钟无外援理解「代理进货 → 招人研发 → 扩建卖场/工厂 → 推进月份」核心循环。
 - [ ] 分别在 1080p、2K（缩放 115%）、4K（缩放 130%）及轻薄本核显（3D 画质「流畅」档）下实机运行无卡顿、无排版遮挡。
 - [ ] 在 Android 真机（20:9 窄屏与常规屏）验证触控平移/双指缩放、市场 5 标签换行高度、顶部宏观周期徽标宽度与地图广告标语输入时的软键盘遮挡。

@@ -7,6 +7,26 @@ signal ad_banner_clicked
 
 const City3DMaquetteScript := preload("res://scenes/city_3d_maquette.gd")
 
+# V2.9 地图标签显隐统一规则（替代旧的 SHOW_MAP_LABELS 总开关）：
+#   · 默认全景且无筛选/无悬停/无选中 → 不画任何铭牌（保留沙盘观感，且跳过每帧脏签名计算）
+#   · 筛选态 → 只画当前筛选相关地标，硬上限 MAX_MAP_LABELS 个
+#   · 悬停/选中 → 始终画该地标铭牌（不受上限约束）
+#   · 新玩家首次进入地图 → 短时间显示关键地标（FIRST_ENTRY_LABEL_SEC，PLACEHOLDER 待 playtest）
+# 关闭时仍保留覆盖层与命中逻辑，地产抽屉、悬停提示和经营面板不受影响。
+const MAX_MAP_LABELS: int = 8
+const FIRST_ENTRY_LABEL_SEC: float = 6.0
+
+# 触屏双指手势参数。
+# 新手实测：捏合缩放时手指的微小角度变化会带着镜头乱转（老死区只有 0.004 弧度 ≈ 0.23°）。
+# 现在改成「双指稳定同向转动」才允许旋转：单帧抖动先被死区滤掉，
+# 再要求连续若干帧同向、且同向累计角度超过约 0.05 弧度（≈3°）才启动，启动后按 1:1 跟手保持平滑。
+const TOUCH_ROT_DEADZONE: float = 0.01     # 单帧角度死区（约 0.6°）：滤掉捏合时的角度抖动
+const TOUCH_ROT_ARM_ACCUM: float = 0.05   # 同向累计阈值（约 3°）：低于它完全不带动镜头
+const TOUCH_ROT_ARM_STREAK: int = 4       # 需要的连续同向帧数（双指是否稳定的判据）
+const TOUCH_ROT_PINCH_FACTOR: float = 2.5 # 正在捏合时阈值放大，避免缩放途中被误判成旋转
+const TOUCH_ROT_GAIN: float = 240.0       # 手指角度 → 镜头偏航的增益（沿用既有手感）
+const TOUCH_PAN_PINCH_DAMP: float = 0.25  # 捏合过程中的中点漂移只按 25% 计入平移
+
 var data: DataLoader = null
 var state: GameState = null
 
@@ -19,6 +39,11 @@ var _touch_points: Dictionary = {}
 var _multi_touch_active: bool = false
 var _pinch_prev_dist: float = 0.0
 var _pinch_prev_mid: Vector2 = Vector2.ZERO
+var _pinch_prev_angle: float = 0.0
+var _rot_accum: float = 0.0
+var _rot_dir: float = 0.0
+var _rot_streak: int = 0
+var _rot_armed: bool = false
 var _hovered_landmark_id: int = -1
 var _selected_landmark_id: int = -1
 
@@ -41,6 +66,7 @@ var _label_hit_rects: Array[Dictionary] = []
 var _hud_occluders: Array[Control] = []
 var _last_labels_sig: String = ""
 var _labels_dirty: bool = true
+var _labels_hint_left: float = 0.0
 var labels_draw_count: int = 0
 var _cached_sys_phase: float = 0.0
 var _cached_sys_phase_msec: int = -10000
@@ -69,17 +95,16 @@ var _floater_3d_box: StyleBoxFlat = null
 func _ready() -> void:
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	_floater_3d_box = ThemeFactory.make_box(Color(0.102, 0.125, 0.118, 0.92), ThemeFactory.COL_GOLD_LIGHT, 7, 1, 0, 0, 4)
-	_hd_pill_hq = ThemeFactory.make_box(Color(0.082, 0.114, 0.102, 0.94), Color("#E6B95E"), 7, 1, 0, 0, 6)
-	_hd_pill_hq.border_width_top = 2
-	_hd_pill_owned = ThemeFactory.make_box(Color(0.094, 0.130, 0.116, 0.92), Color("#C89B42"), 7, 1, 0, 0, 5)
-	_hd_pill_rival = ThemeFactory.make_box(Color(0.165, 0.082, 0.078, 0.92), Color("#C95C4C"), 7, 1, 0, 0, 5)
-	_hd_pill_vacant = ThemeFactory.make_box(Color(0.155, 0.125, 0.074, 0.90), Color("#D2A048"), 6, 1, 0, 0, 4)
-	_hd_pill_neutral = ThemeFactory.make_box(Color(0.080, 0.106, 0.100, 0.86), Color(0.68, 0.74, 0.70, 0.46), 6, 1, 0, 0, 4)
-	_hd_pill_hover = ThemeFactory.make_box(Color(0.114, 0.172, 0.150, 0.96), Color("#F6D078"), 8, 2, 0, 0, 8)
-	_hd_pill_public = ThemeFactory.make_box(Color(0.072, 0.118, 0.106, 0.90), Color(0.56, 0.80, 0.72, 0.72), 6, 1, 0, 0, 4)
-	_hd_pill_street = ThemeFactory.make_box(Color(0.070, 0.098, 0.092, 0.88), Color(0.84, 0.76, 0.58, 0.60), 5, 1, 0, 0, 3)
-	_hd_pill_ad = ThemeFactory.make_box(Color(0.28, 0.09, 0.09, 0.95), Color("#F6CE70"), 8, 2, 0, 0, 8)
+	_floater_3d_box = ThemeFactory.make_box(Color(0.141, 0.204, 0.180, 0.95), ThemeFactory.COL_GOLD_LIGHT, 11, 2, 0, 0, 4)
+	_hd_pill_hq = ThemeFactory.make_box(Color(0.141, 0.212, 0.184, 0.96), Color("#E8C067"), 12, 2, 0, 0, 6)
+	_hd_pill_owned = ThemeFactory.make_box(Color(0.141, 0.208, 0.182, 0.94), Color("#CFA14B"), 12, 2, 0, 0, 5)
+	_hd_pill_rival = ThemeFactory.make_box(Color(0.245, 0.125, 0.115, 0.93), Color("#D26A5A"), 12, 1, 0, 0, 5)
+	_hd_pill_vacant = ThemeFactory.make_box(Color(0.152, 0.216, 0.188, 0.93), Color("#D4A64E"), 12, 1, 0, 0, 4)
+	_hd_pill_neutral = ThemeFactory.make_box(Color(0.145, 0.198, 0.178, 0.89), Color(0.80, 0.72, 0.52, 0.58), 11, 1, 0, 0, 4)
+	_hd_pill_hover = ThemeFactory.make_box(Color(0.165, 0.255, 0.220, 0.98), Color("#F6D482"), 12, 2, 0, 0, 8)
+	_hd_pill_public = ThemeFactory.make_box(Color(0.138, 0.206, 0.182, 0.91), Color(0.65, 0.84, 0.75, 0.75), 11, 1, 0, 0, 4)
+	_hd_pill_street = ThemeFactory.make_box(Color(0.135, 0.188, 0.168, 0.90), Color(0.84, 0.74, 0.54, 0.68), 10, 1, 0, 0, 3)
+	_hd_pill_ad = ThemeFactory.make_box(Color(0.32, 0.12, 0.11, 0.96), Color("#F6CE70"), 12, 2, 0, 0, 8)
 	mouse_exited.connect(func() -> void:
 		_dragging = false
 		_reset_touch_state()
@@ -134,6 +159,8 @@ func _build_3d_maquette_viewport() -> void:
 	# 3D 高清矢量 2D 地标铭牌与路标覆盖层（按显示器原生 DPI 实时投影渲染，静默态脏检查零重绘）
 	_map_labels_overlay = Control.new()
 	_map_labels_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	# 地标铭牌可见性由 _labels_should_draw() 在每帧统一判定（默认隐藏，筛选/悬停/选中/新手首入时才显示）
+	_map_labels_overlay.visible = false
 	_map_labels_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_map_labels_overlay.draw.connect(_draw_3d_map_labels_overlay)
 	add_child(_map_labels_overlay)
@@ -304,6 +331,14 @@ func _compute_labels_dirty_sig() -> String:
 	]
 
 
+func _labels_should_draw() -> bool:
+	if active_filter != "all":
+		return true
+	if _hovered_landmark_id >= 0 or _selected_landmark_id >= 0:
+		return true
+	return _labels_hint_left > 0.0
+
+
 func _draw_3d_map_labels_overlay() -> void:
 	labels_draw_count += 1
 	_label_hit_rects.clear()
@@ -315,8 +350,9 @@ func _draw_3d_map_labels_overlay() -> void:
 	var cam_dist: float = float(_maquette.cam_dist)
 	var is_closeup: bool = cam_dist <= 220.0
 	var is_mid: bool = cam_dist <= 345.0
+	var is_far_archipelago: bool = cam_dist > 590.0
 	var street_alpha: float = clampf((315.0 - cam_dist) / 55.0, 0.0, 1.0)
-	var public_alpha: float = clampf((470.0 - cam_dist) / 70.0, 0.0, 1.0)
+	var public_alpha: float = clampf((695.0 - cam_dist) / 75.0, 0.0, 1.0)
 	var bold_font: Font = ThemeFactory.get_bold_font()
 	var reg_font: Font = ThemeFactory.get_cjk_font()
 
@@ -334,6 +370,11 @@ func _draw_3d_map_labels_overlay() -> void:
 				continue
 			if active_filter == "rival" and not bool(a.get("is_rival", false)):
 				continue
+			if active_filter in ["store", "lab", "factory"]:
+				# V2.9 业态筛选（#31 D1）：只画当前年代已开放且允许该业态的地标铭牌
+				var lm_f: Dictionary = data.landmarks_by_id.get(lid, {}) if data != null else {}
+				if lm_f.is_empty() or not (EstateSim.allowed_roles_for_landmark(lm_f) as Array).has(active_filter):
+					continue
 		if kind == "street" and (street_alpha < 0.05 or active_filter != "all"):
 			continue
 		if kind == "landmark_public" and (public_alpha < 0.05 or active_filter != "all"):
@@ -368,9 +409,11 @@ func _draw_3d_map_labels_overlay() -> void:
 			else:
 				prio = 38
 		elif kind == "landmark_public":
-			prio = 22
+			prio = 60 if int(a.get("priority", 1)) >= 4 else 22
 		else:
 			prio = 12
+		if is_far_archipelago and active_filter == "all" and not is_hl and prio < 50:
+			continue
 		candidates.append({
 			"anchor": a,
 			"scr": scr,
@@ -389,6 +432,7 @@ func _draw_3d_map_labels_overlay() -> void:
 	)
 
 	var placed: Array[Rect2] = []
+	var drawn_n: int = 0
 	var occluder_rects: Array[Rect2] = []
 	var top_safe: float = 72.0
 	var bot_safe: float = size.y - 82.0
@@ -402,6 +446,9 @@ func _draw_3d_map_labels_overlay() -> void:
 				occluder_rects.append(loc_r)
 
 	for cand in candidates:
+		# 标签硬上限：非高亮（悬停/选中）铭牌最多画 MAX_MAP_LABELS 个，避免满屏文字墙
+		if drawn_n >= MAX_MAP_LABELS and not bool(cand["hl"]):
+			continue
 		var a: Dictionary = cand["anchor"]
 		var scr: Vector2 = cand["scr"]
 		var kind: String = cand["kind"]
@@ -606,6 +653,8 @@ func _draw_3d_map_labels_overlay() -> void:
 			continue
 
 		placed.append(pill)
+		if not is_hl:
+			drawn_n += 1
 		if kind == "landmark" and lid >= 0:
 			_label_hit_rects.append({"id": lid, "rect": pill})
 		elif kind == "ad_banner":
@@ -808,6 +857,11 @@ func _reset_touch_state() -> void:
 	_touch_points.clear()
 	_multi_touch_active = false
 	_pinch_prev_dist = 0.0
+	_pinch_prev_angle = 0.0
+	_rot_accum = 0.0
+	_rot_dir = 0.0
+	_rot_streak = 0
+	_rot_armed = false
 
 
 func _notification(what: int) -> void:
@@ -850,6 +904,8 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	if _maquette != null:
 		_maquette.bind(p_data, p_state)
 		_maquette.set_camera_preset("overview", false)
+	# 新玩家首次进入地图：短时间显示关键地标铭牌，帮助建立「地图可交互」的心智
+	_labels_hint_left = FIRST_ENTRY_LABEL_SEC
 	_last_labels_sig = ""
 	_mark_labels_dirty()
 	if _map_labels_overlay != null:
@@ -865,6 +921,23 @@ func set_selected_landmark(lm_id: int) -> void:
 	_mark_labels_dirty()
 	if _map_labels_overlay != null:
 		_map_labels_overlay.queue_redraw()
+
+
+func get_camera_level() -> String:
+	return _maquette.get_camera_level() if _maquette != null else "free"
+
+
+func get_camera_level_label() -> String:
+	return _maquette.get_camera_level_label() if _maquette != null else "自由"
+
+
+func get_camera_preset_key() -> String:
+	return _maquette.get_camera_preset_key() if _maquette != null else ""
+
+
+func set_event_landmarks(ids: Array) -> void:
+	if _maquette != null:
+		_maquette.set_event_landmarks(ids)
 
 
 func clear_floaters() -> void:
@@ -884,6 +957,14 @@ func spawn_celebration_floater(text: String, col: Color = ThemeFactory.COL_PRIMA
 
 func spawn_turn_floaters(events: Array) -> void:
 	_floaters.clear()
+	# P0 事件地标高亮：每次月结按事件重置（新地标竣工 → 朱砂红环，最多 3 个，不叠加不残留）
+	var ev_ids: Array = []
+	for ev_l in events:
+		if String(ev_l.get("type", "")) == "landmark_opened":
+			var lid_ev: int = int(ev_l.get("landmark_id", -1))
+			if lid_ev >= 0 and not ev_ids.has(lid_ev) and ev_ids.size() < 3:
+				ev_ids.append(lid_ev)
+	set_event_landmarks(ev_ids)
 	if state == null or state.owned_sites.is_empty():
 		return
 	var idx: int = 0
@@ -925,23 +1006,34 @@ func _process(delta: float) -> void:
 		return
 	_anim_t += delta
 	# PC 键盘 WASD / 方向键平移与 Q/E 旋转 3D 城市镜头（弹窗打开或输入框聚焦时禁用）
+	# 走 InputMap 逻辑动作（city_pan_* / city_yaw_*），玩家可在设置中重映射
 	if visible and keyboard_nav_enabled:
 		var foc_c: Control = get_viewport().gui_get_focus_owner()
 		if not (foc_c is LineEdit or foc_c is TextEdit):
-			var r_in: float = (1.0 if (Input.is_physical_key_pressed(KEY_D) or Input.is_physical_key_pressed(KEY_RIGHT)) else 0.0) - (1.0 if (Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)) else 0.0)
-			var f_in: float = (1.0 if (Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)) else 0.0) - (1.0 if (Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN)) else 0.0)
-			var y_in: float = (1.0 if Input.is_physical_key_pressed(KEY_E) else 0.0) - (1.0 if Input.is_physical_key_pressed(KEY_Q) else 0.0)
+			var r_in: float = Input.get_axis("city_pan_left", "city_pan_right")
+			var f_in: float = Input.get_axis("city_pan_back", "city_pan_forward")
+			var y_in: float = Input.get_axis("city_yaw_left", "city_yaw_right")
 			if absf(r_in) > 0.0 or absf(f_in) > 0.0 or absf(y_in) > 0.0:
 				_maquette.pan_keyboard(r_in, f_in, y_in, delta)
 	_sync_3d_viewport_resolution()
 	var phase: float = get_day_phase()
 	_maquette.step_simulation(delta, _anim_t, get_night_intensity_for_phase(phase), phase)
+	if _labels_hint_left > 0.0:
+		_labels_hint_left = maxf(0.0, _labels_hint_left - delta)
 	if _map_labels_overlay != null:
-		var lsig: String = _compute_labels_dirty_sig()
-		if _labels_dirty or lsig != _last_labels_sig:
-			_last_labels_sig = lsig
-			_labels_dirty = false
-			_map_labels_overlay.queue_redraw()
+		var want_labels: bool = _labels_should_draw()
+		if _map_labels_overlay.visible != want_labels:
+			_map_labels_overlay.visible = want_labels
+			if not want_labels:
+				_label_hit_rects.clear()
+			_labels_dirty = true
+		# 隐藏期直接跳过脏签名计算（此前每帧白算一次 HUD 遮挡矩形 + 20 字段签名）
+		if want_labels:
+			var lsig: String = _compute_labels_dirty_sig()
+			if _labels_dirty or lsig != _last_labels_sig:
+				_last_labels_sig = lsig
+				_labels_dirty = false
+				_map_labels_overlay.queue_redraw()
 	if not _floaters.is_empty():
 		var alive_3d: Array = []
 		for f3 in _floaters:
@@ -984,6 +1076,37 @@ func get_night_intensity() -> float:
 	return get_night_intensity_for_phase(get_day_phase())
 
 
+# 双指旋转判定：只有「双指稳定同向转动」才带动镜头。
+# 捏合缩放时手指角度的漂移方向是随机的（方向一翻转就重新累计），因此不会被误判成旋转；
+# 一旦锁定（armed）就按 1:1 跟手旋转，方向被噪声打断时立刻解除锁定、重新累计。
+func _update_touch_rotation(cur_ang: float, is_pinching: bool) -> void:
+	if _maquette == null:
+		return
+	var dang: float = wrapf(cur_ang - _pinch_prev_angle, -PI, PI)
+	if absf(dang) <= TOUCH_ROT_DEADZONE:
+		return
+	var sgn: float = 1.0 if dang > 0.0 else -1.0
+	if sgn == _rot_dir:
+		_rot_streak += 1
+		_rot_accum += dang
+	else:
+		_rot_dir = sgn
+		_rot_streak = 1
+		_rot_accum = dang
+	if _rot_armed:
+		_maquette.orbit_by(-dang * TOUCH_ROT_GAIN, 0.0)
+		if _rot_streak < 2:
+			# 同向性被打断（多为抖动）：解除锁定，重新累计后再决定是否恢复旋转
+			_rot_armed = false
+			_rot_accum = 0.0
+		return
+	var need: float = TOUCH_ROT_ARM_ACCUM * (TOUCH_ROT_PINCH_FACTOR if is_pinching else 1.0)
+	if _rot_streak >= TOUCH_ROT_ARM_STREAK and absf(_rot_accum) >= need:
+		_rot_armed = true
+		_rot_accum = 0.0
+		_maquette.orbit_by(-dang * TOUCH_ROT_GAIN, 0.0)
+
+
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var st: InputEventScreenTouch = event
@@ -999,11 +1122,18 @@ func _gui_input(event: InputEvent) -> void:
 				var p1: Vector2 = _touch_points[ks[1]]
 				_pinch_prev_dist = p0.distance_to(p1)
 				_pinch_prev_mid = (p0 + p1) * 0.5
+				_pinch_prev_angle = (p1 - p0).angle()
+				# 新的一组双指手势：旋转判定状态全部归零
+				_rot_accum = 0.0
+				_rot_dir = 0.0
+				_rot_streak = 0
+				_rot_armed = false
 				accept_event()
 		else:
 			_touch_points.erase(st.index)
 			if _touch_points.size() < 2:
 				_pinch_prev_dist = 0.0
+				_pinch_prev_angle = 0.0
 			if _multi_touch_active:
 				if _touch_points.is_empty():
 					_multi_touch_active = false
@@ -1020,14 +1150,23 @@ func _gui_input(event: InputEvent) -> void:
 			var q1: Vector2 = _touch_points[ks2[1]]
 			var dist: float = q0.distance_to(q1)
 			var mid: Vector2 = (q0 + q1) * 0.5
+			var cur_ang: float = (q1 - q0).angle()
 			if _maquette != null:
-				if _pinch_prev_dist > 8.0 and dist > 8.0:
-					_maquette.zoom_by(clampf(_pinch_prev_dist / dist, 0.80, 1.25))
+				var prev_d: float = _pinch_prev_dist
+				# 指距变化超过 1.2% 视为「正在捏合」：此时镜头旋转门槛放大、平移漂移衰减
+				var is_pinching: bool = absf(dist / maxf(prev_d, 1.0) - 1.0) > 0.012
+				if prev_d > 8.0 and dist > 8.0:
+					_maquette.zoom_by(clampf(prev_d / dist, 0.80, 1.25))
+				if prev_d > 24.0 and dist > 24.0:
+					_update_touch_rotation(cur_ang, is_pinching)
 				var dmid: Vector2 = mid - _pinch_prev_mid
 				if dmid.length_squared() > 0.01:
-					_maquette.pan_by(dmid.x, dmid.y)
+					# 捏合时双指中点会自然漂移，全额计入平移会让画面乱跳，按比例衰减
+					var pan_w: float = TOUCH_PAN_PINCH_DAMP if is_pinching else 1.0
+					_maquette.pan_by(dmid.x * pan_w, dmid.y * pan_w)
 			_pinch_prev_dist = dist
 			_pinch_prev_mid = mid
+			_pinch_prev_angle = cur_ang
 			if _hover_tip != null:
 				_hover_tip.visible = false
 			_mark_labels_dirty()
@@ -1117,7 +1256,7 @@ func _update_hover_tip(lid: int, pos: Vector2) -> void:
 	var rv: Dictionary = RivalAiSim.get_rival_site(state, lid)
 	var fl: int = int(lm.get("floors", 12))
 	var rent_v: int = EstateSim.current_rent(lm, state.year)
-	var buy_v: int = EstateSim.current_buy_price(lm, state.year)
+	var buy_v: int = EstateSim.effective_buy_price(lm, state.year, state.month)
 	_hover_tip_title.text = String(lm.get("name", ""))
 	if not site.is_empty():
 		var mode_s: String = String(site.get("mode", ""))
@@ -1139,7 +1278,7 @@ func _update_hover_tip(lid: int, pos: Vector2) -> void:
 			var staff_c: int = int(site.get("staff_capacity", 16))
 			_hover_tip_badge_lbl.text = "我方总部" if is_hq_s else ("我方 Lv.%d" % int(site.get("level", 1)))
 			if role_s == "factory":
-				var fac_c: int = int(round(float(site.get("factory_capacity", 60)) * cap_sc))
+				var fac_c: int = EstateSim.site_factory_capacity(state, int(site.get("factory_capacity", 60)))
 				_hover_tip_meta.text = "%dF · 容纳 %d 人 · 工厂产能 %d/月" % [fl, staff_c, fac_c]
 			else:
 				var st_c: int = int(round(float(site.get("store_capacity", 60)) * cap_sc))
@@ -1191,12 +1330,21 @@ func _update_ad_hover_tip(pos: Vector2) -> void:
 		var ad_txt: String = _maquette.get_airship_ad_text() if _maquette != null else ""
 		if ad_txt.is_empty():
 			ad_txt = slogan if not slogan.is_empty() else state.company_name
-		var tier_nm: String = String(ad_s.get("company_ad_name", "城市广宣"))
-		var sales_pct: int = int(ad_s.get("company_ad_sales_pct", 0))
-		var cost_m: int = int(ad_s.get("company_ad_cost", 0)) + int(ad_s.get("monthly_cost", 0))
+		var co_tier: int = int(ad_s.get("company_ad_tier", 0))
+		var feat_nm: String = String(ad_s.get("featured_name", ""))
+		var feat_lbl: String = String(ad_s.get("featured_tier_label", ""))
+		var feat_pct: int = int(ad_s.get("featured_boost_pct", 0))
+		var cost_m: int = int(ad_s.get("monthly_cost", 0))
 		_hover_tip_title.text = ad_txt
 		_hover_tip_badge_lbl.text = "飞艇广宣" if has_ship_ad else "全城大牌"
-		_hover_tip_meta.text = "%s · 全线销量 +%d%% · 月费 %s" % [tier_nm, sales_pct, ThemeFactory.fmt_compact_money(cost_m)]
+		# 口径同 _sync_airship_ad_visuals：公司级品牌广告看全线销量；只投了单品广宣/仅展销会时，
+		# 横幅挂的是主推单品，提示也要跟着展示该品加成，不能落回“未投放 · +0%”
+		if co_tier > 0:
+			_hover_tip_meta.text = "%s · 全线销量 +%d%% · 月费 %s" % [String(ad_s.get("company_ad_name", "城市广宣")), int(ad_s.get("company_ad_sales_pct", 0)), ThemeFactory.fmt_compact_money(cost_m)]
+		elif not feat_nm.is_empty():
+			_hover_tip_meta.text = "【%s】%s · 该品销量 +%d%% · 月费 %s" % [feat_nm, feat_lbl, feat_pct, ThemeFactory.fmt_compact_money(cost_m)]
+		else:
+			_hover_tip_meta.text = "%s · 全线客流 +%d%% · 月费 %s" % [feat_lbl if not feat_lbl.is_empty() else "展销会", feat_pct, ThemeFactory.fmt_compact_money(cost_m)]
 		_hover_tip_sub.text = "左键点击管理品牌飞艇档位或自定义空中标语"
 	_hover_tip.visible = true
 	_hover_tip.reset_size()

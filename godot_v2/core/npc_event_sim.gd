@@ -234,7 +234,7 @@ static func rival_dialogue_line(state: GameState, rv: Dictionary, context: Strin
 	if ("智核" in nm or "华芯" in nm) and rel >= 0:
 		return "“芯片没有捷径，唯有代际压强研发与良率死磕！%s 能在中关村坚守自主研发，我们打心眼里敬佩！”" % cname
 	if ("灵境" in nm or "启元" in nm) and rel >= 0:
-		return "“大模型和通用智能体正重塑一切软件与硬件！中关村走到今天，咱们一起把国产算力和开源生态推向世界！”" % cname
+		return "“大模型和通用智能体正重塑一切软件与硬件！中关村走到今天，%s 这样的同行越多，咱们越要把国产算力和开源生态推向世界！”" % cname
 	if rel >= 40:
 		return "“%s 老板大驾光临！咱们在中关村也算老战友了，渠道互推、专利授权都可以坐下来敞开聊，合作共赢！”" % cname
 	if rel >= 15:
@@ -1459,7 +1459,8 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 		"visitor_platform_yes":
 			state.temp_sales_boost = maxf(state.temp_sales_boost, 0.18)
 			state.temp_sales_months = maxi(state.temp_sales_months, 3)
-			state.sales_bonus += 0.02
+			# 永久渠道加成与读档端同一上限（GameState.SALES_BONUS_CAP），避免存读往返被单边截断
+			state.sales_bonus = minf(GameState.SALES_BONUS_CAP, state.sales_bonus + 0.02)
 			state.add_reputation(4)
 			return {"ok": true, "msg": "登上国民级线上分发平台首屏推荐！未来 3 月销量 +18%%、永久渠道 +2%%、声望 %s！" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"visitor_platform_free":

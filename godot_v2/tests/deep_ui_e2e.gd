@@ -154,6 +154,40 @@ func _process(_delta: float) -> bool:
 		return false
 
 	if _step == 3:
+		# 0. 主标题菜单首屏 (Step 0) 遮挡命中回归门禁：确保无任何上层兄弟容器拦截菜单点击，且空状态下存档/设置弹窗正常渲染
+		_main.call("_set_start_wizard_step", 0, false)
+		var st_scr: Control = _main.get("_start_screen")
+		var title_v: Control = _main.get("_title_menu_view")
+		var step1_r: Control = _main.get("_wizard_step1_root")
+		var step2_v: Control = _main.get("_wizard_step2_view")
+		_assert(title_v != null and title_v.visible, "Start Menu (Step 0): _title_menu_view is visible")
+		_assert(step1_r != null and not step1_r.visible, "Start Menu (Step 0): _wizard_step1_root is hidden and cannot block clicks")
+		_assert(step2_v != null and not step2_v.visible, "Start Menu (Step 0): _wizard_step2_view is hidden")
+		var step0_unblocked: bool = true
+		if st_scr != null and title_v != null:
+			var past_title: bool = false
+			for ch_s in st_scr.get_children():
+				if ch_s == title_v:
+					past_title = true
+					continue
+				if past_title and (ch_s is Control) and (ch_s as Control).visible and (ch_s as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE:
+					step0_unblocked = false
+		_assert(step0_unblocked, "Start Menu (Step 0): zero visible sibling controls above _title_menu_view intercept mouse input")
+		var saves_menu_btn: Button = _find_button_by_substr(title_v, "多槽位存档管理")
+		_assert(saves_menu_btn != null, "Start Menu (Step 0): finds '多槽位存档管理' button")
+		if saves_menu_btn != null:
+			saves_menu_btn.pressed.emit()
+			var pnls0: Control = _main.get("_panels")
+			var mb0: Control = pnls0.get("_modal_body") if pnls0 != null else null
+			_assert(pnls0 != null and pnls0.visible and mb0 != null and mb0.get_child_count() >= 4, "Start Menu (Step 0): multi-slot saves modal renders cleanly when state == null")
+			if pnls0 != null:
+				pnls0.call("close_panel", true)
+		var new_run_btn: Button = _find_button_by_substr(title_v, "开启新创业征程")
+		_assert(new_run_btn != null, "Start Menu (Step 0): finds '开启新创业征程' button")
+		if new_run_btn != null:
+			new_run_btn.pressed.emit()
+		_assert(int(_main.get("_start_wizard_step")) == 1 and step1_r != null and step1_r.visible, "Start Menu -> Step 1: clicking '开启新创业征程' reveals Step 1 role board")
+
 		# 1. 注册界面：选择身世与首处总部，再点击真实开始按钮进入 1984
 		_main.call("_select_protagonist", "heir")
 		var starter_office_btn: Button = _find_button_by_substr(_main, "燕园智研大厦")
@@ -197,7 +231,7 @@ func _process(_delta: float) -> bool:
 		_assert(city_v != null and svp != null and mq != null and lbl_ov != null, "3D Map: CityMapView mounts SubViewport, City3DMaquette & 2D labels overlay in headless")
 		_assert(svp != null and svp.positional_shadow_atlas_size == 0, "3D Map: positional_shadow_atlas_size disabled (0) to save VRAM")
 		var b_root: Node3D = mq.get("_buildings_root") if mq != null else null
-		_assert(b_root != null and b_root.get_child_count() == 24, "3D Map: builds all 24 city maquette blocks (got %d)" % (b_root.get_child_count() if b_root != null else -1))
+		_assert(b_root != null and b_root.get_child_count() == 48, "3D Map: builds all 48 city maquette blocks across 4 cloud islands (got %d)" % (b_root.get_child_count() if b_root != null else -1))
 		var sig_base: String = String(mq.call("_compute_build_signature"))
 		var st_c: GameState = _main.get("state")
 		var saved_year: int = int(st_c.year)
@@ -280,8 +314,37 @@ func _process(_delta: float) -> bool:
 		var inside_pick: int = int(mq_h.call("pick_landmark_at", Vector2(200.0, 200.0)))
 		cam3d.transform = saved_cam_xf
 		_assert(inside_pick != 1, "3D Picking: camera inside building AABB skips self-hit (got %d)" % inside_pick)
+		var ad_pop_t3: Control = _main.get("_map_ad_popover")
+		var turn_p_t3: Control = _main.get("_turn_pod")
+		_assert(ad_pop_t3 != null and ad_pop_t3.visible, "V2.8 HUD: Brand Promo card is compact and open by default on desktop city map")
+		if ad_pop_t3 != null and turn_p_t3 != null:
+			var ad_r: Rect2 = ad_pop_t3.get_global_rect()
+			_assert(ad_r.size.x <= 284.0 and ad_r.end.y < turn_p_t3.get_global_rect().position.y, "V2.8 HUD: Brand Promo card stays compact (w=%.0f) and clears bottom turn pod" % ad_r.size.x)
+		_main.call("_open_ui_panel", "landmark", 0)
+		_assert(ad_pop_t3 != null and not ad_pop_t3.visible, "V2.8 HUD: opening landmark drawer auto-hides Brand Promo card")
+		_main.get("_panels").call("close_panel")
+		_assert(ad_pop_t3 != null and ad_pop_t3.visible, "V2.8 HUD: closing landmark drawer restores Brand Promo card")
 		_send_key(KEY_TAB)
 		_assert(String(_main.get("active_view")) == "office", "Hotkey Tab switches to office interior view")
+		var off_v_t2: Control = _main.get("_office_view")
+		var hq_b_t2: Control = off_v_t2.get("_hq_badge") if off_v_t2 != null else null
+		_assert(off_v_t2 != null and off_v_t2.modulate.a >= 0.80, "V2.8 Office: switching to office never starts from black/dim (a=%.2f)" % (off_v_t2.modulate.a if off_v_t2 != null else 0.0))
+		_assert(hq_b_t2 != null and hq_b_t2.modulate.a >= 0.99, "V2.8 Office: _hq_badge is immediately opaque on view entry")
+		_assert(off_v_t2 != null and off_v_t2.has_signal("facility_upgrade_requested"), "V2.8 Office: exposes facility_upgrade_requested signal")
+		if off_v_t2 != null and off_v_t2.has_signal("facility_upgrade_requested"):
+			var st_fac_t2: GameState = _main.get("state")
+			var old_cash_t2: int = st_fac_t2.cash
+			var old_rep_t2: int = st_fac_t2.reputation
+			var old_unl_t2: Dictionary = st_fac_t2.unlocked_features.duplicate(true)
+			var old_lvl_t2: int = EstateSim.facility_level(st_fac_t2, "sales")
+			st_fac_t2.cash = maxi(st_fac_t2.cash, 500000)
+			off_v_t2.emit_signal("facility_upgrade_requested", "sales")
+			_assert(EstateSim.facility_level(st_fac_t2, "sales") == old_lvl_t2 + 1, "V2.8 Office: facility_upgrade_requested upgrades facility in-place")
+			st_fac_t2.office_facilities["sales"] = old_lvl_t2
+			st_fac_t2.cash = old_cash_t2
+			st_fac_t2.reputation = old_rep_t2
+			st_fac_t2.unlocked_features = old_unl_t2
+			_main.call("_sync_all_views")
 		_main.call("_on_office_zone_clicked", "mgmt")
 		_assert(bool(_main.get("_panels").visible), "Office zone 'mgmt' click opens Talent modal")
 		var goal_strip: Node = _find_node_with_meta(_main.get("_panels"), "guide_goal_strip")
@@ -306,8 +369,29 @@ func _process(_delta: float) -> bool:
 		# 做完第 1 步后目标立刻推进到第 2 步（卖场签约），人才面板不得再显示过期细条
 		var stale_strip: Node = _find_node_with_meta(_main.get("_panels"), "guide_goal_strip")
 		_assert(stale_strip == null, "Guide: 面板打开期间做完一步后不再显示过期的「当前目标」细条")
+		_main.get("_office_view").call("set_overlay_dimmed", true, true)
 		_send_key(KEY_ESCAPE)
 		_assert(not bool(_main.get("_panels").visible), "Hotkey Esc closes modal cleanly")
+		var hq_after_esc: Control = _main.get("_office_view").get("_hq_badge")
+		_assert(hq_after_esc != null and hq_after_esc.modulate.a >= 0.99, "Fix1_OfficeModalCloseImmediateUndim: closing modal in office view immediately restores _hq_badge alpha=1.0 (got %.2f)" % (hq_after_esc.modulate.a if hq_after_esc != null else 0.0))
+		_assert(_main.has_method("_should_show_map_ad_card") and bool(_main.call("_should_show_map_ad_card", Vector2(1366.0, 820.0))) and not bool(_main.call("_should_show_map_ad_card", Vector2(1024.0, 680.0))), "Fix4_BrandPromoNarrowViewportGuard: _should_show_map_ad_card hides card on narrow/short desktop viewports")
+		var off_pin_v: Control = _main.get("_office_view")
+		var saved_gv_t5: bool = bool(off_pin_v.get("_guide_visible"))
+		off_pin_v.call("set_guide_visible", true)
+		_assert(off_pin_v.has_method("compute_zone_pin_rect") and (off_pin_v.call("compute_zone_pin_rect", "lab", Rect2(0, 0, 1366, 820), 168.0, 28.0) as Rect2).position.x >= 454.0, "Audit2_OfficeLabPinClearsGuideCard: lab room pin clears _guide_card (x>=454) when guide is visible")
+		off_pin_v.call("set_guide_visible", saved_gv_t5)
+		_main.call("_switch_main_view", "city")
+		ThemeFactory.set_touch_mode(true)
+		_main.call("_sync_map_overlay_visibility")
+		var ad_pop_tm: Control = _main.get("_map_ad_popover")
+		var tm_default_hidden: bool = (ad_pop_tm != null and not ad_pop_tm.visible)
+		_main.call("_toggle_map_ad_popover")
+		var tm_manual_opened: bool = (ad_pop_tm != null and ad_pop_tm.visible)
+		_main.call("_toggle_map_ad_popover", false)
+		ThemeFactory.set_touch_mode(false)
+		_main.call("_toggle_map_ad_popover", true)
+		_main.call("_switch_main_view", "office")
+		_assert(tm_default_hidden and tm_manual_opened, "Audit2_TouchModeAdToggleOpensCard: Brand Promo button still opens popover manually in touch/narrow mode")
 		_completed_steps += 1
 		return false
 
@@ -329,11 +413,31 @@ func _process(_delta: float) -> bool:
 			tab_cat.pressed.emit()
 		var sign_b: Button = _find_button_by_substr(_main.get("_panels"), "签约+首进")
 		_assert(sign_b != null, "Market catalog: find '签约+首进' button")
+		var fee_l_probe: Label = _find_label_by_substr(_main.get("_panels"), "首进门槛")
+		var margin_l_probe: Label = _find_label_by_substr(_main.get("_panels"), "+¥2,320")
+		_assert(fee_l_probe != null and not fee_l_probe.clip_text and margin_l_probe != null and not margin_l_probe.clip_text, "Fix3_MarketSourcingNoClip: sourcing card footer and compact triplet bay avoid raw clip_text mid-glyph truncation")
 		_assert(sign_b != null and not sign_b.has_meta("guide_pulsed"), "Guide: 同一次打开内重渲染不再脉冲")
 		if sign_b != null:
 			sign_b.pressed.emit()
 		var st: GameState = _main.get("state")
 		_assert(st.agencies.size() == 1, "Market catalog: clicking '签约+首进' adds 1 agency")
+		# 卖场筛选契约放在引导脉冲断言之后，避免额外打开面板干扰引导状态。
+		var filter_cash: int = st.cash
+		st.cash = 0
+		_main.call("_open_ui_panel", "market", 2)
+		var afford_filter: Button = _find_button_by_substr(_main.get("_panels"), "可即签")
+		_assert(afford_filter != null and afford_filter.text.find("(0)") >= 0, "Market Filters: zero cash produces zero affordable unsigned products")
+		var expected_hotspots: int = 0
+		var filter_data: DataLoader = _main.get("data")
+		for raw_filter_p in MarketSim.available_catalog(st, filter_data):
+			if String(MarketSim.catalog_trend_tag(st, filter_data, raw_filter_p as Dictionary).get("code", "")) == "hotspot":
+				expected_hotspots += 1
+		var hotspot_filter: Button = _find_button_by_substr(_main.get("_panels"), "风口热销")
+		_assert(hotspot_filter != null and hotspot_filter.text.find("(%d)" % expected_hotspots) >= 0 and expected_hotspots > 0, "Market Filters: hotspot count matches simulation tags")
+		if afford_filter != null:
+			afford_filter.pressed.emit()
+		_assert(_find_button_by_substr(_main.get("_panels"), "签约+首进") == null, "Market Filters: affordable view hides unaffordable signing actions")
+		st.cash = filter_cash
 		_send_key(KEY_ESCAPE)
 		_completed_steps += 1
 		return false
@@ -341,6 +445,9 @@ func _process(_delta: float) -> bool:
 	if _step == 9:
 		# 4. 三维研发面板：点击立项按钮启动自研项目
 		_main.call("_open_ui_panel", "research")
+		_assert(_find_label_by_substr(_main.get("_panels"), "赛道选择与规格打磨") != null, "V2.8 Research: left column header '赛道选择与规格打磨' present")
+		_assert(_find_label_by_substr(_main.get("_panels"), "研发团队与立项测算") != null, "V2.8 Research: right column header '研发团队与立项测算' present")
+		_assert(_find_label_by_substr(_main.get("_panels"), "预计成品品质") != null, "V2.8 Research: 3-column metric bay '预计成品品质' present")
 		var launch_b: Button = _find_button_by_substr(_main.get("_panels"), "立项启动研发")
 		_assert(launch_b != null, "Research modal: find '立项启动研发' button")
 		_assert(launch_b != null and launch_b.has_meta("guide_pulsed"), "Guide: 立项启动目标按钮被脉冲高亮")
@@ -377,16 +484,44 @@ func _process(_delta: float) -> bool:
 		st.year = 1991
 		st.month = 1
 		_main.call("_open_ui_panel", "stocks")
+		_assert(_find_label_by_substr(_main.get("_panels"), "公司可用现金") != null, "V2.8 Finance: 1991 stocks modal displays '公司可用现金' top KPI")
+		_assert(_find_label_by_substr(_main.get("_panels"), "中关村证券交易所 · 实时行情与交易") != null, "V2.8 Finance: left column header '中关村证券交易所 · 实时行情与交易' present")
+		_assert(_find_label_by_substr(_main.get("_panels"), "本公司市值管理") != null, "V2.8 Finance: right column header '本公司市值管理' present")
 		var buy_b: Button = _find_button_by_substr(_main.get("_panels"), "买入 100 股")
 		_assert(buy_b != null, "Stocks modal (1991): find '买入 100 股' button")
 		if buy_b != null:
 			buy_b.pressed.emit()
 		_assert(st.stock_portfolio_value() > 0, "Stocks modal (1991): buying 100 shares increases portfolio value")
+		var held_flt_b: Button = _find_button_by_substr(_main.get("_panels"), "已持仓")
+		_assert(held_flt_b != null, "Fix2_StocksFilterAndLiveMarketCap: stock exchange filter pill '已持仓' present")
+		if held_flt_b != null:
+			held_flt_b.pressed.emit()
+			_assert(_count_labels_with_substr(_main.get("_panels"), "ZGC60") == 1, "Fix2_StocksFilterAndLiveMarketCap: '已持仓' filter narrows list to 1 held stock")
+			var all_flt_b: Button = _find_button_by_substr(_main.get("_panels"), "全部")
+			if all_flt_b != null:
+				all_flt_b.pressed.emit()
 		var sell_b: Button = _find_button_by_substr(_main.get("_panels"), "卖出 100 股")
 		_assert(sell_b != null, "Stocks modal (1991): '卖出 100 股' enabled after purchase")
 		if sell_b != null:
 			sell_b.pressed.emit()
 		_assert(st.stock_portfolio_value() == 0, "Stocks modal (1991): selling 100 shares clears position")
+		var held_empty_b: Button = _find_button_by_substr(_main.get("_panels"), "已持仓")
+		if held_empty_b != null:
+			held_empty_b.pressed.emit()
+		_assert(_find_button_by_substr(_main.get("_panels"), "买入 100 股") == null and _find_button_by_substr(_main.get("_panels"), "显示全部挂牌股票") != null, "Audit2_StockFilterResetAndEmptyFilterClean: empty stock filter hides mismatched trade controls and offers reset button")
+		var reset_flt_b: Button = _find_button_by_substr(_main.get("_panels"), "显示全部挂牌股票")
+		if reset_flt_b != null:
+			reset_flt_b.pressed.emit()
+		var saved_ipo_f2: bool = st.ipo_completed
+		var saved_val_f2: int = st.ipo_valuation
+		st.ipo_completed = true
+		st.ipo_valuation = 3000000
+		st.stocks.append({"id": 999, "code": "ZGC8888", "name": "华德(本公司)", "category_id": 0, "price": 30.0, "prev_price": 28.0, "history": [18.0, 24.0, 30.0], "held_shares": 50000, "total_shares": 200000, "is_player": true})
+		_main.call("_open_ui_panel", "stocks")
+		_assert(_find_label_by_substr(_main.get("_panels"), "¥600.0万") != null and _find_label_by_substr(_main.get("_panels"), "创始人持股 25.0%") != null, "Audit2_BuybackAbove10PctOwnership: >10% founder ownership keeps true total_shares market cap (¥600.0万) and 25.0% ratio")
+		st.stocks.pop_back()
+		st.ipo_completed = saved_ipo_f2
+		st.ipo_valuation = saved_val_f2
 		st.year = 1984
 		st.month = 1
 		_send_key(KEY_ESCAPE)
@@ -475,10 +610,10 @@ func _process(_delta: float) -> bool:
 		var slot3_backup: PackedByteArray = FileAccess.get_file_as_bytes(slot3_abs) if had_slot3 else PackedByteArray()
 		_main.call("_open_ui_panel", "saves")
 		var save_btns: Array = []
-		_collect_buttons(_main.get("_panels"), "保存到此槽", save_btns)
+		_collect_buttons_any(_main.get("_panels"), ["保存到此槽", "覆盖存档槽"], save_btns)
 		_assert(save_btns.size() == 3, "Saves modal: renders 3 save slot buttons")
 		if save_btns.size() == 3:
-			(save_btns[2] as Button).pressed.emit()
+			_press_with_confirm(save_btns[2] as Button)
 		_send_key(KEY_ESCAPE)
 		_send_key(KEY_SPACE)
 		var p_s5: Control = _main.get("_panels")
@@ -502,7 +637,7 @@ func _process(_delta: float) -> bool:
 		_collect_buttons(_main.get("_panels"), "载入存档", load_btns)
 		_assert(load_btns.size() >= 1, "Saves modal: slot 3 load button enabled after save")
 		if load_btns.size() >= 1:
-			(load_btns[load_btns.size() - 1] as Button).pressed.emit()
+			_press_with_confirm(load_btns[load_btns.size() - 1] as Button)
 		var st_rel: GameState = _main.get("state")
 		_assert(st_rel.month == 4, "Saves modal: loading slot 3 restores month 4 cleanly")
 		if had_slot3:
@@ -621,6 +756,7 @@ func _process(_delta: float) -> bool:
 		_main.call("_show_intro_scroll")
 		var intro_ov: Control = _main.get("_intro_overlay")
 		_assert(intro_ov != null and intro_ov.visible, "Intro Scroll Overlay: opens on demand")
+		_assert(_find_label_by_substr(intro_ov, "中关村四十年创业史画卷") != null, "V2.8 Intro Scroll: renders warm parchment scroll title '中关村四十年创业史画卷'")
 		intro_ov.call("jump_to_progress", 0.55)
 		intro_ov.call("_finish")
 		_assert(not intro_ov.visible, "Intro Scroll Overlay: closes cleanly on finish")
@@ -988,6 +1124,7 @@ func _process(_delta: float) -> bool:
 		_main.call("_open_ui_panel", "report")
 		_assert(bool(panels_er.visible) and String(panels_er.get("_current_panel")) == "report", "Report modal: opens cleanly")
 		_assert(_find_label_by_substr(panels_er, "公司净资产") != null and _find_label_by_substr(panels_er, "中关村财富排名") != null, "Report modal: renders financial & ranking KPI tiles")
+		_assert(_find_label_by_substr(panels_er, "当前终局预估评级") != null and _find_label_by_substr(panels_er, "双轨主线任务") != null, "V2.8 Cockpit: renders final grade forecast KPI and 4-era dual-track quest cockpit")
 		_assert(_find_cashflow_chart(panels_er.get("_modal_body")) != null, "Report modal: renders CashflowChart widget")
 		_assert(_find_label_by_substr(panels_er, "实时财富榜") != null and _find_label_by_substr(panels_er, "创业里程碑成就") != null, "Report modal: renders company rankings and milestones")
 		var hof_b: Button = _find_button_by_substr(panels_er, "中关村名人堂评价")
@@ -995,6 +1132,9 @@ func _process(_delta: float) -> bool:
 		if hof_b != null:
 			hof_b.pressed.emit()
 		_assert(bool(panels_er.visible) and String(panels_er.get("_current_panel")) == "ending", "Report modal: clicking Hall of Fame button opens ending panel")
+		_assert(_find_label_by_substr(panels_er, "净资产绝对值+排名") != null and _find_label_by_substr(panels_er, "并购与制造生态") != null, "V2.8 Ending: renders 6-dimension 104-point progress breakdown")
+		var eco_sub_l: Label = _find_label_by_substr(panels_er, "峰会大奖")
+		_assert(eco_sub_l != null and (eco_sub_l.get_parent() as Control).custom_minimum_size.x >= 238.0, "WrapUp1_EndingSubtitleFit: ending breakdown label column >=238px so '峰会大奖' fits without ellipsis")
 		_send_key(KEY_ESCAPE)
 		_assert(not bool(panels_er.visible), "Report flow: Esc closes ending panel cleanly")
 		_completed_steps += 1
@@ -1065,8 +1205,113 @@ func _process(_delta: float) -> bool:
 		var cat_tab_b: Button = _find_button_by_substr(panels_cap, "时代货架")
 		if cat_tab_b != null:
 			cat_tab_b.pressed.emit()
+		# 分页契约（对照图1「‹ 1/10 ›」）：每页固定 PAGE_SIZE 张，总页数 = ceil(总数 / PAGE_SIZE)，
+		# 末页补齐余数且不为空；翻到末页后仍不得出现 24-card 硬截断。
+		var pg_sz: int = MarketSourcingView.PAGE_SIZE_DESKTOP
+		var pg_exp: int = int(ceil(float(avail_47.size()) / float(pg_sz)))
 		var cat_grid: GridContainer = _find_first_grid(panels_cap.get("_modal_body"))
-		_assert(cat_grid != null and cat_grid.get_child_count() == avail_47.size(), "Catalog Uncapped: renders ALL %d available_catalog cards without 24-card cap (got %d)" % [avail_47.size(), cat_grid.get_child_count() if cat_grid != null else -1])
+		_assert(cat_grid != null and cat_grid.get_child_count() == pg_sz, "Catalog Paging: page 1 renders exactly %d cards (got %d)" % [pg_sz, cat_grid.get_child_count() if cat_grid != null else -1])
+		# 页码栏由 _dock_modal_action 停靠到固定操作区（不在 _modal_body 内），故从面板根节点查找。
+		var pg_root: Control = panels_cap
+		var pg_lbl_1: Label = _find_label_by_substr(pg_root, "1/%d" % pg_exp)
+		_assert(pg_lbl_1 != null, "Catalog Paging: footer shows '1/%d' page indicator" % pg_exp)
+		# 置灰箭头需用 _find_any_button_by_substr（_find_button_by_substr 会跳过 disabled 按钮）
+		var prev_b_1: Button = _find_any_button_by_substr(pg_root, "‹")
+		_assert(prev_b_1 != null and prev_b_1.disabled, "Catalog Paging: prev arrow disabled on first page")
+		var next_b_1: Button = _find_any_button_by_substr(pg_root, "›")
+		_assert(next_b_1 != null and not next_b_1.disabled, "Catalog Paging: next arrow enabled on first page")
+		# 页码栏必须停在滚动区之外，否则每页 4 张卡片占满首屏时翻页箭头需滚动才能触达。
+		var pager_node: Node = pg_root.find_child("MarketPagerAction", true, false)
+		_assert(pager_node != null and pager_node.get_parent() == panels_cap.get("_modal_action_host"), "Catalog Paging: pager docked to fixed action host outside scroll area")
+		# 逐页翻到底：累计渲染卡片数必须等于全部可代理商品数（无 24-card 硬截断）
+		var seen_cards: int = cat_grid.get_child_count() if cat_grid != null else 0
+		var last_page_ok: bool = true
+		for pg_i in range(1, pg_exp):
+			var nb: Button = _find_any_button_by_substr(pg_root, "›")
+			if nb == null:
+				last_page_ok = false
+				break
+			nb.pressed.emit()
+			var g_cur: GridContainer = _find_first_grid(panels_cap.get("_modal_body"))
+			if g_cur == null:
+				last_page_ok = false
+				break
+			seen_cards += g_cur.get_child_count()
+			var exp_n: int = pg_sz if pg_i < pg_exp - 1 else avail_47.size() - pg_sz * (pg_exp - 1)
+			if g_cur.get_child_count() != exp_n:
+				last_page_ok = false
+		_assert(last_page_ok and seen_cards == avail_47.size(), "Catalog Paging: paging through all %d pages surfaces ALL %d cards without 24-card cap (got %d)" % [pg_exp, avail_47.size(), seen_cards])
+		var next_b_last: Button = _find_any_button_by_substr(pg_root, "›")
+		_assert(next_b_last != null and next_b_last.disabled, "Catalog Paging: next arrow disabled on last page")
+		var pg_lbl_last: Label = _find_label_by_substr(pg_root, "%d/%d" % [pg_exp, pg_exp])
+		_assert(pg_lbl_last != null, "Catalog Paging: footer shows '%d/%d' on last page" % [pg_exp, pg_exp])
+		_send_key(KEY_ESCAPE)
+
+		# (a-2) 翻页后必须把外层模态滚动容器带回顶部。
+		# 页脚被 _dock_modal_action 停靠到固定操作区后，按钮已不在滚动区的祖先链上，
+		# 只靠「向上找 ScrollContainer」必然落空——翻页后用户仍停在底部，看不到新页首行。
+		_main.call("_open_ui_panel", "market")
+		var cat_tab_b2: Button = _find_button_by_substr(panels_cap, "时代货架")
+		if cat_tab_b2 != null:
+			cat_tab_b2.pressed.emit()
+		var modal_scroll_ref: ScrollContainer = panels_cap.get("_modal_scroll")
+		_assert(modal_scroll_ref != null, "Catalog Paging: panel exposes its modal scroll container")
+		if modal_scroll_ref != null:
+			modal_scroll_ref.scroll_vertical = 120
+			var nb2: Button = _find_any_button_by_substr(panels_cap, "›")
+			_assert(nb2 != null, "Catalog Paging: next arrow found for scroll-reset check")
+			if nb2 != null:
+				# 必须确认找到的是卖场分页器的箭头（它在 MarketPagerAction 页脚里），
+				# 否则点到的可能是面板里别的「›」按钮，断言会假失败。
+				var in_pager: bool = false
+				var probe_n: Node = nb2
+				while probe_n != null:
+					if String(probe_n.name) == "MarketPagerAction":
+						in_pager = true
+						break
+					probe_n = probe_n.get_parent()
+				_assert(in_pager, "Catalog Paging: the '›' arrow belongs to the market pager footer")
+				if in_pager:
+					nb2.pressed.emit()
+			_assert(modal_scroll_ref.scroll_vertical == 0,
+				"Catalog Paging: paging resets the modal scroll container to top (got %d, max=%d)" % [modal_scroll_ref.scroll_vertical, modal_scroll_ref.get_v_scroll_bar().max_value])
+		_send_key(KEY_ESCAPE)
+
+		# (a-3) 卖场「重置」键：搜索框里有未提交文本时，点「重置」必须清空全部筛选条件，
+		# 不能反过来执行搜索（早期实现先比较 search_box.text 与 search_keyword 再决定分支，
+		# 于是筛选/排序没清掉，反而把搜索词写了进去）。
+		_main.call("_open_ui_panel", "market")
+		var cat_tab_b3: Button = _find_button_by_substr(panels_cap, "时代货架")
+		if cat_tab_b3 != null:
+			cat_tab_b3.pressed.emit()
+		var modal_scroll_ref2: ScrollContainer = panels_cap.get("_modal_scroll")
+		_assert(modal_scroll_ref2 != null, "Catalog Paging: panel exposes its modal scroll container (2)")
+		_assert(UiWidgets.modal_scroll == modal_scroll_ref2,
+			"Catalog Paging: UiWidgets.modal_scroll is registered to the panel's modal scroll container")
+		var pager_resolve: ScrollContainer = UiWidgets.resolve_modal_scroll(panels_cap.find_child("MarketPagerAction", true, false))
+		_assert(pager_resolve == modal_scroll_ref2,
+			"Catalog Paging: resolve_modal_scroll returns the panel scroll container for the docked pager")
+		# 先制造一个生效的分类筛选，使页脚按钮文案变为「重置」
+		var hw_pill: Button = _find_any_button_by_substr(panels_cap, "硬件")
+		if hw_pill != null:
+			hw_pill.pressed.emit()
+		var reset_btn: Button = _find_any_button_by_substr(panels_cap, "重置")
+		_assert(reset_btn != null, "Catalog Filters: '重置' button appears once a filter is active")
+		if reset_btn != null:
+			# 往搜索框敲入未提交的文本
+			var sb_node: LineEdit = null
+			for le_c in panels_cap.find_children("*", "LineEdit", true, false):
+				if (le_c as LineEdit).visible:
+					sb_node = le_c as LineEdit
+					break
+			_assert(sb_node != null, "Catalog Filters: sourcing view exposes a search box")
+			if sb_node != null:
+				sb_node.text = "永动机"
+				reset_btn.pressed.emit()
+				_assert(MarketSourcingView.cat_filter == "all" and MarketSourcingView.sort_mode == "default" and MarketSourcingView.search_keyword.is_empty(),
+					"Catalog Filters: '重置' clears filter/sort/search even when the search box holds unsubmitted text (filter=%s sort=%s search='%s')" % [MarketSourcingView.cat_filter, MarketSourcingView.sort_mode, MarketSourcingView.search_keyword])
+		# 筛选/排序/搜索是 static 状态：复位失败时会把残留筛选带进后续断言，必须无条件清干净。
+		MarketSourcingView.reset_filters()
 		_send_key(KEY_ESCAPE)
 
 		# (b) 2010-06 有 >16 位在职传奇名将，友商名将录必须全量渲染而非截断在 16 位
@@ -1163,10 +1408,21 @@ func _process(_delta: float) -> bool:
 		for ai in range(mini(cur_max_ag, ag_avail_s3.size())):
 			MarketSim.sign_agency(st_s3, data_s3, int(ag_avail_s3[ai]["pid"]), 15)
 		_assert(st_s3.agencies.size() == cur_max_ag and ag_avail_s3.size() > cur_max_ag, "Agency Slot E2E precondition: filled %d/%d slots with remaining unsigned catalog" % [st_s3.agencies.size(), cur_max_ag])
-		var cat_tab_b: Button = _find_button_by_substr(panels_s3, "时代货架")
+		var cat_tab_b: Button = _find_button_by_substr(panels_s3, "签约进货大厅")
 		if cat_tab_b != null:
 			cat_tab_b.pressed.emit()
-		var full_btn: Button = _find_any_button_by_substr(panels_s3, "柜位已满")
+		# 分页后首页可能全是「已代理」卡片：逐页翻查，直到找到未签约产品的置灰「柜位已满」CTA。
+		var full_btn: Button = null
+		var full_scan_guard: int = 0
+		while full_btn == null and full_scan_guard < 60:
+			full_btn = _find_any_button_by_substr(panels_s3, "柜位已满")
+			if full_btn != null:
+				break
+			var nb_full: Button = _find_any_button_by_substr(panels_s3, "›")
+			if nb_full == null or nb_full.disabled:
+				break
+			nb_full.pressed.emit()
+			full_scan_guard += 1
 		var goto_free_b: Button = _find_button_by_substr(panels_s3, "去货架清仓腾位")
 		_assert(full_btn != null and full_btn.disabled, "Agency Slot E2E: full catalog shows disabled '柜位已满' CTA")
 		_assert(goto_free_b != null, "Agency Slot E2E: full catalog shows '去货架清仓腾位' banner button")
@@ -1177,7 +1433,9 @@ func _process(_delta: float) -> bool:
 		var pre_free_cnt: int = st_s3.agencies.size()
 		if early_clr_b != null:
 			early_clr_b.pressed.emit()
-		_assert(st_s3.agencies.size() == pre_free_cnt - 1, "Agency Slot E2E: clicking '清仓腾位' immediately frees 1 slot (%d -> %d)" % [pre_free_cnt, st_s3.agencies.size()])
+			if bool(early_clr_b.get_meta("_confirm_armed", false)):
+				early_clr_b.pressed.emit()
+		_assert(st_s3.agencies.size() == pre_free_cnt - 1, "Agency Slot E2E: two-step confirming '清仓腾位' frees 1 slot (%d -> %d)" % [pre_free_cnt, st_s3.agencies.size()])
 		st_s3.owned_sites = saved_sites_b2
 		st_s3.office_facilities["sales"] = saved_sales_fac_b2
 		_send_key(KEY_ESCAPE)
@@ -1193,6 +1451,7 @@ func _process(_delta: float) -> bool:
 		_assert(ma_tab_b != null, "Stage 3 E2E: find M&A tab in rivalry modal")
 		if ma_tab_b != null:
 			ma_tab_b.pressed.emit()
+		_assert(_find_label_by_substr(panels_s3, "友商估值") != null and _find_label_by_substr(panels_s3, "收购总报价") != null, "V2.8 M&A: renders 3-column '友商估值 / 收购总报价 / 并购收益' metric bay")
 		var ma_buy_b: Button = _find_button_by_substr(panels_s3, "全现金并购")
 		_assert(ma_buy_b != null, "Stage 3 E2E: find '全现金并购' button in M&A tab")
 		if ma_buy_b != null:
@@ -1453,6 +1712,8 @@ func _process(_delta: float) -> bool:
 		_main.call("_enqueue_turn_notices", mock_evs)
 		_assert(bool(_main.call("_drain_notice_queue")), "Important Notice Modal: drains queued lawsuit_alert into popup dialog")
 		_assert(bool(panels_s3.visible) and String(panels_s3.get("_current_panel")) == "important_notice", "Important Notice Modal: opens important_notice panel")
+		var notice_card: Control = panels_s3.get("_modal_card") as Control
+		_assert(notice_card != null and is_equal_approx(notice_card.custom_minimum_size.y, 420.0), "Important Notice Modal: item-count height branch is reachable (single item=420px)")
 		var go_law_btn: Button = _find_button_by_substr(panels_s3, "前往商战法务")
 		_assert(go_law_btn != null, "Important Notice Modal: renders direct '前往商战法务' action CTA")
 		if go_law_btn != null:
@@ -1482,7 +1743,10 @@ func _process(_delta: float) -> bool:
 				_send_key(KEY_ENTER)
 
 		# 24. 验证卖场智能工具栏（批量应用建议价 + 自动补货切换）、下游分销代理招募与团队低忠预警一键稳忠 UI
+		_main.call("_open_ui_panel", "market", 0)
+		_assert(_find_label_by_substr(panels_s3, "货架总货值") != null and _find_label_by_substr(panels_s3, "上月销售毛利") != null and _find_label_by_substr(panels_s3, "综合毛利率") != null, "Market Shelf UX: renders inventory value, monthly gross profit and margin triplet")
 		_main.call("_open_ui_panel", "market", 4)
+		_assert(panels_s3.find_child("DistributorSlotPips", true, false) != null, "Market Distributor UX: renders signed/available slot indicator")
 		var dist_rec_b: Button = _find_button_by_substr(panels_s3, "招募签约")
 		_assert(dist_rec_b != null, "Market Distributor Tab: renders '招募签约' button for downstream distributor")
 		if dist_rec_b != null:
@@ -1510,11 +1774,42 @@ func _process(_delta: float) -> bool:
 			st_s3.staff[0]["loyalty"] = 48
 			st_s3.staff[0]["last_raise_turn"] = -99
 			_main.call("_open_ui_panel", "talent", 0)
+			_assert(_find_label_by_substr(panels_s3, "当前月薪") != null and _find_button_by_substr(panels_s3, "解雇") != null, "V2.8 Talent: hired staff card renders 3-col salary/loyalty bay and 2-step '解雇' button")
+			_assert(_find_label_by_substr(panels_s3, "团队忠诚") == null, "WrapUp2_HiredTalentNoDupLoyalty: hired staff card omits redundant '团队忠诚' bar above loyalty triplet cell")
+			var t3_spot: Vector2 = (_main.get("_office_view").get("TIER_LAYOUTS")[3]["empty_spots"]["sales"] as Vector2)
+			var t3_guest0: Vector2 = (_main.get("_office_view").get("TIER_LAYOUTS")[3]["guest_slots"][0] as Vector2)
+			_assert(t3_spot.distance_to(t3_guest0) >= 0.08, "WrapUp3_Tier3SalesChipClearance: Tier-3 sales empty-desk anchor clears ambient guest slot (dist=%.3f)" % t3_spot.distance_to(t3_guest0))
+			var npc_card_probe: PanelContainer = UiWidgets.make_framed_npc_card(null, "五通科技公司 · 段总", "扩张型掌门")
+			var npc_clipped: bool = false
+			for ch_n in npc_card_probe.find_children("*", "Label", true, false):
+				if (ch_n as Label).clip_text:
+					npc_clipped = true
+			npc_card_probe.free()
+			_assert(not npc_clipped, "V2.8 Dialog: make_framed_npc_card wraps captions cleanly without clip_text truncation")
 			var b_stab_ui: Button = _find_button_by_substr(panels_s3, "一键加薪稳忠")
 			_assert(b_stab_ui != null, "Talent Panel: renders low-loyalty warning bar and '一键加薪稳忠' button")
 			if b_stab_ui != null:
 				b_stab_ui.pressed.emit()
 			_assert(int(st_s3.staff[0]["loyalty"]) > 48, "Talent Panel: clicking '一键加薪稳忠' lifts staff loyalty")
+			_send_key(KEY_ESCAPE)
+
+		# 24-2. 人才面板分页：翻页后必须把外层模态滚动容器带回顶部。
+		# 早期实现的回退查找从场景根做广度优先，会命中办公室视图里的员工头像条
+		#（vertical_scroll_mode=SHOW_NEVER），模态滚动容器永不归零，且每次翻页都遍历整棵场景树。
+		if st_s3.staff.size() >= 6:
+			_main.call("_open_ui_panel", "talent", 0)
+			var t_scroll_ref: ScrollContainer = panels_s3.get("_modal_scroll")
+			_assert(t_scroll_ref != null, "Staff Paging: talent panel exposes its modal scroll container")
+			if t_scroll_ref != null:
+				var t_pager_node: Node = panels_s3.find_child("TalentPagerAction", true, false)
+				_assert(t_pager_node != null, "Staff Paging: talent pager footer exists")
+				var t_next: Button = _find_any_button_by_substr(panels_s3, "›")
+				_assert(t_next != null and not t_next.disabled, "Staff Paging: talent next arrow enabled")
+				if t_next != null and not t_next.disabled:
+					t_scroll_ref.scroll_vertical = 120
+					t_next.pressed.emit()
+					_assert(t_scroll_ref.scroll_vertical == 0,
+						"Staff Paging: paging resets the modal scroll container to top (got %d)" % t_scroll_ref.scroll_vertical)
 			_send_key(KEY_ESCAPE)
 
 		# 25. 验证研发中心「技术栈与生态」第三页签攻关 + 在研项目 ETA 与三态节奏切换
@@ -1619,6 +1914,343 @@ func _process(_delta: float) -> bool:
 		_assert(_find_label_by_substr(panels_bid, "月薪 ¥") == null, "Rival Bid Popup Guard: external rival CEO dialog does NOT display bogus employee salary")
 		if not bid_btns.is_empty():
 			(bid_btns[2] as Button).pressed.emit()
+
+		# 27. 固定底部操作区与真实终局无尽按钮：首屏可见、点击后解除回合并进入 2027
+		_main.call("_open_ui_panel", "research", 0)
+		var rd_margin: Control = panels_bid.get("_modal_action_margin") as Control
+		var rd_host: VBoxContainer = panels_bid.get("_modal_action_host") as VBoxContainer
+		_assert(rd_margin != null and rd_margin.visible and rd_host != null and rd_host.get_child_count() == 1 and rd_host.get_child(0).name == "RDLaunchAction", "Research UX: launch name+CTA stays docked outside scrolling body")
+		var mc_rd: Control = panels_bid.get("_modal_card") as Control
+		if rd_host != null and rd_host.get_child_count() == 1 and mc_rd != null:
+			var action_rect: Rect2 = (rd_host.get_child(0) as Control).get_global_rect()
+			_assert(action_rect.end.y <= mc_rd.get_global_rect().end.y and action_rect.end.x <= mc_rd.get_global_rect().end.x, "Research UX: docked launch CTA remains fully inside modal viewport")
+
+		var st_s3: GameState = _main.get("state")
+		# 提前评价后仍须允许正式终局更新战绩，两个状态分别去重。
+		st_s3.year = 1985
+		st_s3.month = 1
+		st_s3.turn_index = 12
+		st_s3.completed_43_years = false
+		st_s3.bankrupt = false
+		st_s3.hof_recorded = false
+		st_s3.hof_terminal_recorded = false
+		_main.call("_open_ui_panel", "ending")
+		_assert(st_s3.hof_recorded and not st_s3.hof_terminal_recorded, "Ending UX: early evaluation records snapshot but not terminal completion")
+		panels_bid.close_panel()
+		st_s3.year = 2026
+		st_s3.month = 12
+		st_s3.turn_index = 515
+		st_s3.cash = 50000000
+		st_s3.endless_mode = false
+		st_s3.completed_43_years = true
+		st_s3.pending_era_event = {}
+		st_s3.pending_npc_event = {}
+		_main.call("_open_ui_panel", "ending")
+		_assert(st_s3.hof_terminal_recorded, "Ending UX: formal terminal state still records after early evaluation")
+		var end_margin: Control = panels_bid.get("_modal_action_margin") as Control
+		var end_host: VBoxContainer = panels_bid.get("_modal_action_host") as VBoxContainer
+		_assert(end_margin != null and end_margin.visible and end_host != null and end_host.get_child_count() == 1 and end_host.get_child(0).name == "EndingActions", "Ending UX: endless/continue/restart actions stay docked outside scrolling body")
+		var endless_b: Button = _find_button_by_substr(panels_bid, "开启 2027+ 无尽长青模式")
+		_assert(endless_b != null, "Ending UX: real endless CTA is available in docked action bar")
+		if endless_b != null:
+			endless_b.pressed.emit()
+		_assert(st_s3.endless_mode and not st_s3.completed_43_years, "Ending UX: clicking endless CTA clears completed_43_years without invalid property writes")
+		_main.call("_on_advance_month")
+		_assert(st_s3.year == 2027 and st_s3.month == 1 and not st_s3.completed_43_years, "Ending UX: next real turn advances into 2027 after enabling endless mode")
+
+		# 28. 货架页紧凑重排（对照设计图 #02）：只留 4 款常青代理，下一帧布局沉淀后校验
+		st_s3.agencies.clear()
+		st_s3.own_products.clear()
+		for pid_sh in [94, 95, 96, 97]:
+			MarketSim.sign_agency(st_s3, _main.get("data"), int(pid_sh), 30)
+		MarketShelfView.shelf_filter = "all"
+		MarketShelfView.shelf_page = "live"
+		# 无头模式默认画布是 1366x1366，必须钉到设计分辨率后量「两排卡片是否放得下」
+		root.size = Vector2i(1366, 820)
+		_main.call("_open_ui_panel", "market", 0)
+		return false
+
+	if _step == 41:
+		# 窗口改尺寸后留一帧让容器重新排版
+		return false
+
+	if _step == 42:
+		var panels_sh: Control = _main.get("_panels")
+		var st_sh: GameState = _main.get("state")
+		var data_sh: DataLoader = _main.get("data")
+		var mc_sh: Control = panels_sh.get("_modal_card") as Control
+		if mc_sh != null:
+			mc_sh.scale = Vector2.ONE
+		var scroll_sh: Control = panels_sh.get("_modal_scroll") as Control
+		var vp_rect_sh: Rect2 = scroll_sh.get_global_rect()
+		_assert(st_sh.agencies.size() == 4 and not MarketSim.is_catalog_retired(st_sh, 516), "Shelf Compact precondition: 4 evergreen agencies signed in endless 2027 (got %d)" % st_sh.agencies.size())
+		var grid_sh: GridContainer = _find_first_grid(panels_sh.get("_modal_body"))
+		var cards_sh: int = grid_sh.get_child_count() if grid_sh != null else 0
+		var all_visible_sh: bool = grid_sh != null and cards_sh >= 4 and grid_sh.columns == 2
+		var dbg_sh: String = "cards=%d" % cards_sh
+		if grid_sh != null:
+			for card_sh in grid_sh.get_children():
+				var cr_sh: Rect2 = (card_sh as Control).get_global_rect()
+				if cr_sh.end.y > vp_rect_sh.end.y + 1.0 or cr_sh.position.y < vp_rect_sh.position.y - 1.0:
+					all_visible_sh = false
+					dbg_sh = "card_bottom=%.0f viewport_bottom=%.0f cards=%d" % [cr_sh.end.y, vp_rect_sh.end.y, cards_sh]
+		_assert(all_visible_sh, "Shelf Compact: two rows of shelf cards sit fully inside the scroll viewport without scrolling (%s)" % dbg_sh)
+		_assert(_find_any_button_by_substr(panels_sh, "65折一键清仓") == null, "Shelf Evergreen: endless-mode evergreen agency is not presented as discontinued clearance")
+		# 无尽模式 2027 后常青代理不退市：托管例外里不得再出现针对它们的「停产退市积货」误报
+		var bogus_exc_sh: int = 0
+		for ex_sh in MarketSim.auto_restock_exceptions(st_sh, data_sh):
+			if String((ex_sh as Dictionary).get("kind", "")) == "expiring_overstock":
+				bogus_exc_sh += 1
+		_assert(bogus_exc_sh == 0, "Shelf Evergreen: endless-mode evergreen agencies raise no bogus 'expiring overstock' ops exception (got %d)" % bogus_exc_sh)
+		var cands_sh: Array = []
+		_collect_buttons(panels_sh, "补货", cands_sh)
+		var restock_sh: Array = []
+		for b_sh in cands_sh:
+			if String((b_sh as Button).text).find("自动补货") == -1:
+				restock_sh.append(b_sh)
+		_assert(restock_sh.size() == 4, "Shelf Evergreen: every evergreen agency card keeps its restock button (got %d)" % restock_sh.size())
+		var price_bef_sh: Array = [int(st_sh.agencies[0].get("sell_price", 0)), int(st_sh.agencies[1].get("sell_price", 0))]
+		var up_btns_sh: Array = []
+		_collect_buttons(panels_sh, "+5%", up_btns_sh)
+		_assert(up_btns_sh.size() == 4, "Shelf Compact: each agency card renders its own price stepper (got %d)" % up_btns_sh.size())
+		if up_btns_sh.size() == 4:
+			(up_btns_sh[1] as Button).pressed.emit()
+		_assert(int(st_sh.agencies[1].get("sell_price", 0)) > int(price_bef_sh[1]) and int(st_sh.agencies[0].get("sell_price", 0)) == int(price_bef_sh[0]), "Shelf Compact: '+5%' on the 2nd card reprices only the 2nd agency")
+		var stock_bef_sh: Array = [int(st_sh.agencies[0].get("stock", 0)), int(st_sh.agencies[1].get("stock", 0))]
+		cands_sh.clear()
+		_collect_buttons(panels_sh, "补货", cands_sh)
+		var restock_sh2: Array = []
+		for b_sh2 in cands_sh:
+			if String((b_sh2 as Button).text).find("自动补货") == -1:
+				restock_sh2.append(b_sh2)
+		if not restock_sh2.is_empty():
+			(restock_sh2[0] as Button).pressed.emit()
+		_assert(int(st_sh.agencies[0].get("stock", 0)) > int(stock_bef_sh[0]) and int(st_sh.agencies[1].get("stock", 0)) == int(stock_bef_sh[1]), "Shelf Compact: restocking from the 1st card adds stock only to the 1st agency")
+		st_sh.agencies[0]["months_left"] = 2
+		_main.call("_open_ui_panel", "market", 0)
+		var renew_sh: Button = _find_button_by_substr(panels_sh, "续约 (")
+		_assert(renew_sh != null, "Shelf Compact: expiring agency card exposes its renew button")
+		if renew_sh != null:
+			renew_sh.pressed.emit()
+		_assert(int(st_sh.agencies[0].get("months_left", 0)) > 2, "Shelf Compact: renewing from the 1st card extends the 1st agency contract")
+		MarketShelfView.shelf_page = "offshelf"
+		panels_sh.call("bind", data_sh, st_sh)
+		_main.call("_open_ui_panel", "market", 0)
+		_assert(_find_label_by_substr(panels_sh, "货架总货值") != null, "Shelf Compact: re-binding a save or new game opens the live shelf, not the warehouse page")
+		st_sh.agencies.clear()
+		_main.call("_open_ui_panel", "market", 0)
+		var pg_btn_sh: Button = _find_any_button_by_substr(panels_sh, "下架/仓库")
+		_assert(pg_btn_sh != null, "Shelf Compact: empty shelf still exposes the '下架/仓库' page switch")
+		if pg_btn_sh != null:
+			pg_btn_sh.pressed.emit()
+		_assert(_find_label_by_substr(panels_sh, "近期下架与清仓流水") != null, "Shelf Compact: warehouse log stays reachable from an empty shelf")
+
+		# 月报开着时推进下一月：close_panel(true) 经 panel_closed 自动弹出新一期月报后，不得再叠「结算完成」提示条
+		_main.call("_on_start_new_game")
+		var audio_gt: Node = _main.get("_audio")
+		if audio_gt != null:
+			audio_gt.set("popup_notice_mode", "all")
+		var panels_gt: Node = _main.get("_panels")
+		_main.call("_on_advance_month")
+		var guard_gt: int = 0
+		while panels_gt != null and bool(panels_gt.get("visible")) and String(panels_gt.get("_current_panel")) != "monthly_gazette" and guard_gt < 8:
+			guard_gt += 1
+			panels_gt.call("close_panel", true)
+			_main.call("_drain_notice_queue")
+		var gazette_open_gt: bool = panels_gt != null and bool(panels_gt.get("visible")) and String(panels_gt.get("_current_panel")) == "monthly_gazette"
+		_assert(gazette_open_gt, "Gazette Rollover: precondition - last month's gazette is open before the next advance")
+		var toast_gt: Control = _main.get("_toast_panel")
+		if toast_gt != null:
+			toast_gt.visible = false
+		if gazette_open_gt:
+			_main.call("_on_advance_month")
+			var fresh_gt: bool = panels_gt != null and bool(panels_gt.get("visible")) and String(panels_gt.get("_current_panel")) == "monthly_gazette"
+			_assert(fresh_gt, "Gazette Rollover: advancing with last month's gazette open re-opens the fresh gazette")
+			_assert(toast_gt == null or not toast_gt.visible, "Gazette Rollover: no settlement toast is stacked over the auto-reopened gazette")
+
+		# 开局向导第 2 步点「?」观赏画卷：看完回到原步骤，而不是退回主菜单
+		_main.call("_show_start_screen")
+		_main.call("_set_start_wizard_step", 2, false)
+		_main.call("_show_intro_scroll")
+		var intro_wz: Control = _main.get("_intro_overlay")
+		_assert(intro_wz != null and intro_wz.visible, "Wizard Intro: '?' on wizard step 2 opens the era scroll")
+		if intro_wz != null:
+			intro_wz.call("_finish")
+		var step2_wz: Control = _main.get("_wizard_step2_view")
+		_assert(int(_main.get("_start_wizard_step")) == 2 and step2_wz != null and step2_wz.visible, "Wizard Intro: finishing the era scroll returns to wizard step 2 instead of the title menu")
+
+		# ── 界面口径回归（2.9 深度审查）：面板上的数字与按钮状态必须与模拟层同源 ──
+		var data_q: DataLoader = _main.get("data")
+		var st_q: GameState = TurnEngine.create_new_game(data_q, "heir", "界面口径测企", 9820)
+		st_q.cash = 20000000
+		var cands_q: Array = TalentSim.available_candidates(st_q, data_q)
+		if not cands_q.is_empty():
+			TalentSim.hire_talent(st_q, data_q, int((cands_q[0] as Dictionary).get("id", -1)), "lab")
+		var op_q: Dictionary = {
+			"id": 9801, "name": "口径测试品", "category_id": 0, "kind": "software", "version": 1,
+			"weighted_score": 70, "base_price": 1000, "sell_price": 1000, "unit_cost": 200, "stock": 500,
+			"awareness": 60.0, "protection_level": 0, "sales_channel": 2, "bug_risk": 0, "age_months": 1,
+		}
+		st_q.own_products.append(op_q)
+		st_q.set_auto_ops_mode(0)
+		TurnEngine.advance_month(st_q, data_q)
+		st_q.pending_orders = [{"id": 9802, "kind": "wholesale", "client_name": "口径客户", "product_key": "own:9801", "product_name": "口径测试品", "qty": 40, "unit_price": 1000, "expires_in": 3}]
+		_main.set("state", st_q)
+		_main.call("_enter_game")
+		var panels_q: Control = _main.get("_panels")
+
+		# 订单页回款 = 扣自研渠道让利后的净额（15% 总代渠道：1000 → 850/台）
+		_main.call("_open_ui_panel", "market", 1)
+		var net_q: String = ThemeFactory.fmt_compact_money(34000)
+		var gross_q: String = ThemeFactory.fmt_compact_money(40000)
+		var go_q: Button = _find_any_button_by_substr(panels_q, "立即交付回款 " + net_q)
+		_assert(go_q != null, "Orders Net 1: the deliver button quotes the net payout after the 15%% channel fee (%s)" % net_q)
+		_assert(_find_any_button_by_substr(panels_q, "立即交付回款 " + gross_q) == null and _find_label_by_substr(panels_q, "渠道让利后 ¥850/台") != null, "Orders Net 2: the gross figure is gone and the per-unit net price is spelled out")
+
+		# 地标抽屉的工厂产能走工厂扩产曲线（2026 年 8.5x），不是卖场吞吐曲线（2.5x）
+		st_q.year = 2026
+		var fac_lm_q: int = -1
+		for lm_q in data_q.landmarks:
+			var lm_dq: Dictionary = lm_q as Dictionary
+			var lid_q: int = int(lm_dq.get("id", -1))
+			if EstateSim.is_landmark_open(lm_dq, st_q.year) and not EstateSim.is_vacant_plot(lm_dq) and EstateSim.allowed_roles_for_landmark(lm_dq).has("factory") and EstateSim.get_site_by_landmark(st_q, lid_q).is_empty() and RivalAiSim.get_rival_site(st_q, lid_q).is_empty():
+				fac_lm_q = lid_q
+				break
+		var lease_q: Dictionary = EstateSim.lease_landmark(st_q, data_q, fac_lm_q, "factory") if fac_lm_q >= 0 else {"ok": false, "msg": "no leasable factory landmark"}
+		var fac_site_q: Dictionary = EstateSim.get_site_by_landmark(st_q, fac_lm_q) if fac_lm_q >= 0 else {}
+		var fac_base_q: int = int(fac_site_q.get("factory_capacity", 0))
+		var cap_q: int = EstateSim.site_factory_capacity(st_q, fac_base_q)
+		var cap_wrong_q: int = int(round(float(fac_base_q) * EstateSim.era_capacity_scale(st_q.year)))
+		_main.call("_open_ui_panel", "landmark", fac_lm_q)
+		_assert(bool(lease_q.get("ok", false)) and fac_base_q > 0 and cap_q != cap_wrong_q, "Drawer Capacity 1: precondition - a leased factory exists and the two capacity curves disagree (%s)" % str(lease_q.get("msg", "")))
+		_assert(fac_base_q > 0 and _find_label_by_substr(panels_q, "%d台/月" % cap_q) != null and _find_label_by_substr(panels_q, "%d台/月" % cap_wrong_q) == null, "Drawer Capacity 2: the landmark drawer shows the factory-curve monthly capacity %d, not the store-curve %d" % [cap_q, cap_wrong_q])
+
+		# 已入驻的租赁据点卡显示合同月租，而不是当年市场承租价
+		_main.call("_open_ui_panel", "estate", 2)
+		var hq_q: Dictionary = st_q.owned_sites[0]
+		var rent_txt_q: String = "%s/月" % ThemeFactory.fmt_compact_money(int(hq_q.get("monthly_rent", 0)))
+		var mkt_rent_q: int = EstateSim.current_rent(data_q.landmarks_by_id.get(int(hq_q.get("landmark_id", -1)), {}), st_q.year)
+		_assert(String(hq_q.get("mode", "")) == "rent" and mkt_rent_q != int(hq_q.get("monthly_rent", 0)), "Estate Rent 1: precondition - the market rent has drifted away from the signed contract rent")
+		_assert(_find_label_by_substr(panels_q, "我方合同月租") != null and _find_label_by_substr(panels_q, rent_txt_q) != null and _find_label_by_substr(panels_q, "年承租价") == null, "Estate Rent 2: the leased-site card shows the contract rent %s instead of the %d market quote" % [rent_txt_q, mkt_rent_q])
+
+		# 商报「创刊于」= 公司成立年，不随滚动保留的最近 24 期漂移
+		var np_n_q: int = st_q.newspapers.size()
+		if np_n_q > 0:
+			(st_q.newspapers[np_n_q - 1] as Dictionary)["year"] = 1999
+		_main.call("_open_ui_panel", "newspaper", -1)
+		_assert(np_n_q > 0 and st_q.start_year == 1984 and _find_label_by_substr(panels_q, "创刊于 1984 年") != null and _find_label_by_substr(panels_q, "创刊于 1999") == null, "Gazette Founding Year: the masthead keeps the founding year even when the oldest retained issue is newer")
+
+		# 月报 KPI 的成本口径文案与月结字段一致
+		_main.call("_open_ui_panel", "report", 0)
+		_assert(not st_q.last_month_summary.is_empty() and _find_label_by_substr(panels_q, "上月固定成本（工资/房租/广宣/利息/持有）") != null and _find_label_by_substr(panels_q, "上月运营成本（研发/签约/人才/商战）") != null, "Report Cost Labels: KPI tiles name the real cost buckets (ads sit in fixed cost, restock is not operating expense)")
+
+		# 没有研发工程师把关品控时，「一键排满高利 OEM」置灰而不是点了必败
+		st_q.oem_contracts = [{"id": 9803, "units": 100, "total_profit": 5000, "gross_total": 9000, "material_cost": 4000, "client_name": "口径委办厂", "item_name": "口径测试模组", "rep_gain": 1, "category_id": 15}]
+		var lab_ids_q: Array = []
+		for m_q in st_q.staff:
+			if String(m_q.get("room", "")) == "lab":
+				lab_ids_q.append(int(m_q.get("id", -1)))
+				m_q["room"] = "sales"
+		_main.call("_open_ui_panel", "factory", -1)
+		var fill_q: Button = _find_any_button_by_substr(panels_q, "一键排满高利 OEM")
+		_assert(fill_q != null and fill_q.disabled, "OEM Fill 1: 'fill the line with OEM' is disabled while no lab engineer can run QC")
+		for m_q2 in st_q.staff:
+			if lab_ids_q.has(int(m_q2.get("id", -1))):
+				m_q2["room"] = "lab"
+		_main.call("_open_ui_panel", "factory", -1)
+		var fill_q2: Button = _find_any_button_by_substr(panels_q, "一键排满高利 OEM")
+		_assert(not lab_ids_q.is_empty() and fill_q2 != null and not fill_q2.disabled, "OEM Fill 2: the button re-enables once a lab engineer is staffed")
+
+		# 月净现金流为负时只出一个负号（金额格式化自带「−」）
+		var sum_q: Dictionary = st_q.last_month_summary
+		sum_q["sales_revenue"] = 1000
+		sum_q["other_operating_rev"] = 0
+		sum_q["investing_in"] = 0
+		sum_q["financing_in"] = 0
+		sum_q["fixed_cost"] = 765000
+		sum_q["operating_expense"] = 0
+		sum_q["inventory_purchase"] = 0
+		sum_q["investing_out"] = 0
+		sum_q["financing_out"] = 0
+		_main.call("_open_ui_panel", "stocks", -1)
+		var net_title_q: Label = _find_label_by_substr(panels_q, "月净现金流")
+		var net_val_q: String = ""
+		if net_title_q != null and net_title_q.get_parent() is HBoxContainer:
+			for sib_q in (net_title_q.get_parent() as HBoxContainer).get_children():
+				if sib_q is Label and sib_q != net_title_q and String((sib_q as Label).text).find("万") != -1:
+					net_val_q = String((sib_q as Label).text)
+		_assert(net_val_q == ThemeFactory.fmt_compact_money(-764000) + " ↘" and _count_labels_with_substr(panels_q, "−−") == 0, "Net Cash Sign: negative monthly net cash prints a single minus (got '%s')" % net_val_q)
+
+		# 友商会谈：2 个月冷却期内除「设宴结盟」外的动作置灰；关系不足时联促/购专利置灰
+		var rv_q: Dictionary = {}
+		for r_q in st_q.rivals:
+			if int(r_q.get("found_year", 1984)) <= st_q.year and not RivalrySim.is_rival_acquired(st_q, int(r_q.get("id", -1))):
+				rv_q = r_q
+				break
+		var rid_q: int = int(rv_q.get("id", -1))
+		rv_q["relation"] = 30
+		rv_q["last_diplomacy_turn"] = st_q.turn_index
+		rv_q["last_befriend_turn"] = -99
+		_main.call("_open_ui_panel", "rival_interact", rid_q)
+		var bf_q: Button = _find_any_button_by_substr(panels_q, "设宴结盟")
+		var pr_q: Button = _find_any_button_by_substr(panels_q, "签署联促")
+		var lc_q: Button = _find_any_button_by_substr(panels_q, "洽购专利")
+		var pc_q: Button = _find_any_button_by_substr(panels_q, "公开叫板")
+		_assert(not rv_q.is_empty() and bf_q != null and not bf_q.disabled and pr_q != null and pr_q.disabled and lc_q != null and lc_q.disabled and pc_q != null and pc_q.disabled and not String(pc_q.tooltip_text).is_empty(), "Diplomacy Cooldown: during the 2-month cooldown every action except the banquet is disabled with a reason")
+		rv_q["last_diplomacy_turn"] = st_q.turn_index - 5
+		rv_q["relation"] = 30
+		_main.call("_open_ui_panel", "rival_interact", rid_q)
+		var pr_q2: Button = _find_any_button_by_substr(panels_q, "签署联促")
+		var lc_q2: Button = _find_any_button_by_substr(panels_q, "洽购专利")
+		_assert(pr_q2 != null and not pr_q2.disabled and lc_q2 != null and lc_q2.disabled and String(lc_q2.tooltip_text).find("在研项目") != -1, "Diplomacy Gates: past the cooldown with relation 30 the joint promo is clickable, while buying a patent stays disabled without a project")
+		rv_q["relation"] = 5
+		_main.call("_open_ui_panel", "rival_interact", rid_q)
+		var pr_q3: Button = _find_any_button_by_substr(panels_q, "签署联促")
+		_assert(pr_q3 != null and pr_q3.disabled and String(pr_q3.tooltip_text).find("+20") != -1, "Diplomacy Gates: joint promo is disabled below relation +20 and says so")
+
+		# 挖角攻心：声望不达标时四项攻心置灰（同 TalentSim.approach_poach_target 的门槛）
+		st_q.reputation = 0
+		var tid_q: int = -1
+		var min_rep_q: int = 0
+		for t_q in data_q.talents_by_id.values():
+			var t_dq: Dictionary = t_q as Dictionary
+			if bool(t_dq.get("free_agent", true)) or int(t_dq.get("appear_year", 1984)) > st_q.year:
+				continue
+			var ps_q: Dictionary = TalentSim.get_poach_state(st_q, data_q, int(t_dq.get("id", -1)))
+			if int(ps_q.get("min_rep", 0)) > 0 and not (ps_q.get("employer", {}) as Dictionary).is_empty():
+				tid_q = int(t_dq.get("id", -1))
+				min_rep_q = int(ps_q.get("min_rep", 0))
+				break
+		_main.call("_open_ui_panel", "poach_negotiate", tid_q)
+		var po_q: Button = _find_any_button_by_substr(panels_q, "声望不足（需 %d）" % min_rep_q)
+		_assert(tid_q >= 0 and po_q != null and po_q.disabled, "Poach Reputation Gate: approach buttons are disabled with the required reputation while the company falls short")
+
+		# 赛道已退市的产品点「迭代」：明确拒绝，不再静默切到别的赛道却沿用旧品名
+		panels_q.call("close_panel", true)
+		st_q.turn_index = 600
+		var sun_cid_q: int = -1
+		for c_q in data_q.categories:
+			var sm_q: int = int((c_q as Dictionary).get("sunset_month", -1))
+			if sm_q >= 0 and st_q.turn_index >= sm_q:
+				sun_cid_q = int((c_q as Dictionary).get("id", -1))
+				break
+		panels_q.call("_start_upgrade_for_product", {"id": 9899, "name": "退市赛道测试品", "category_id": sun_cid_q, "version": 1})
+		var toast_lbl_q: Label = _main.get("_toast_lbl") as Label
+		var rd_open_q: bool = bool(panels_q.get("visible")) and String(panels_q.get("_current_panel")) == "research"
+		_assert(sun_cid_q >= 0 and not rd_open_q and toast_lbl_q != null and String(toast_lbl_q.text).find("无法再迭代下一代") != -1, "Sunset Iterate: iterating a product whose track has left the market is refused with an explanation instead of silently switching tracks")
+
+		# 只投了单品广宣时，飞艇悬浮提示展示主推单品的加成，而不是「未投放 · +0%」
+		st_q.company_ad_tier = 0
+		op_q["ad_tier"] = 2
+		op_q["obsolete"] = false
+		var cv_q: Control = _main.get("_city_view") as Control
+		var meta_lbl_q: Label = null
+		if cv_q != null:
+			meta_lbl_q = cv_q.get("_hover_tip_meta") as Label
+			cv_q.call("_update_ad_hover_tip", Vector2(120.0, 120.0))
+		var meta_txt_q: String = String(meta_lbl_q.text) if meta_lbl_q != null else ""
+		_assert(String(meta_txt_q).find("未投放") == -1 and String(meta_txt_q).find("口径测试品") != -1 and String(meta_txt_q).find("+") != -1, "Ad Hover Tip: with only product ads running the airship tip names the featured product and its boost (got '%s')" % meta_txt_q)
+
 		_assert(_completed_steps == 21, "P0-1 Step Sentinel: all 21 E2E steps completed without silent skip (%d/21)" % _completed_steps)
 		print("DEEP_UI_E2E_SENTINEL: steps=%d/21" % _completed_steps)
 		print("DEEP_UI_E2E_RESULTS: passed=%d failed=%d" % [_passed, _failed])
@@ -1668,3 +2300,25 @@ func _collect_buttons(root_node: Node, substr: String, out: Array) -> void:
 			out.append(b)
 	for ch in root_node.get_children():
 		_collect_buttons(ch, substr, out)
+
+
+func _collect_buttons_any(root_node: Node, substrs: Array, out: Array) -> void:
+	# 保持树序收集匹配任一子串的可用按钮（存档槽按钮在空槽/占用槽文案不同）
+	if root_node is Button:
+		var b: Button = root_node
+		if b.visible and not b.disabled:
+			for s in substrs:
+				if b.text.find(String(s)) != -1:
+					out.append(b)
+					break
+	for ch in root_node.get_children():
+		_collect_buttons_any(ch, substrs, out)
+
+
+func _press_with_confirm(b: Button) -> void:
+	# 两步防误触按钮（UiWidgets.make_confirm_action_button）需点击两次才真正执行
+	if b == null:
+		return
+	b.pressed.emit()
+	if b.has_meta("_confirm_armed"):
+		b.pressed.emit()

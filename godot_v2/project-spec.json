@@ -1,0 +1,36 @@
+{
+  "requiredDirs": [
+    "scenes",
+    "core",
+    "ui",
+    "data",
+    "assets",
+    "tests"
+  ],
+  "recommendedDirs": [],
+  "requiredFiles": [
+    "project.godot"
+  ],
+  "requireImportMeta": true,
+  "scanAbsolutePaths": true,
+  "scanDanglingRefs": true,
+  "refAllowlist": [
+    "res://assets/art/products/cat_*.png",
+    "res://assets/audio/bgm_*.ogg",
+    "res://assets/audio/bgm_*.wav",
+    "res://assets/fonts/cjk_bold.ttf",
+    "res://assets/fonts/cjk_bold.otf",
+    "res://assets/fonts/cjk_regular.ttf",
+    "res://assets/fonts/cjk_regular.otf",
+    "res://assets/fonts/NotoSansSC-Bold.otf",
+    "res://assets/fonts/NotoSansSC-Bold.ttf",
+    "res://assets/fonts/NotoSansSC-Regular.otf",
+    "res://assets/fonts/NotoSansSC-Regular.ttf",
+    "res://assets/ui/icon_*.png",
+    "res://assets/shaders/*.gdshader"
+  ],
+  "requireFrozenDesign": false,
+  "traceMarker": "@trace",
+  "checkLogPath": "",
+  "ignore": []
+}

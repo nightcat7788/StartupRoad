@@ -2,25 +2,48 @@ class_name TurnEngine
 extends RefCounted
 
 
+const SCENARIO_DEFS: Dictionary = {
+	"1984": {"year": 1984, "title": "1984 中关村拓荒", "cash_mult": 1.0, "rep_add": 0, "starter_staff": 0, "sales_fac": 0},
+	"2000": {"year": 2000, "title": "2000 互联网浪潮", "cash_mult": 16.0, "rep_add": 18, "starter_staff": 3, "sales_fac": 1},
+	"2010": {"year": 2010, "title": "2010 移动互联网", "cash_mult": 55.0, "rep_add": 30, "starter_staff": 4, "sales_fac": 2},
+}
+
+
 static func create_new_game(
 	data: DataLoader,
 	protagonist_id: String = "speculator",
 	company_name: String = "华德科技公司",
 	seed_val: int = 19840101,
-	starter_landmark_id: int = 1
+	starter_landmark_id: int = 1,
+	scenario_id: String = "1984",
+	hardcore_mode: bool = false,
+	endless_mode: bool = false
 ) -> GameState:
 	var st: GameState = GameState.new()
+	var scen_key: String = scenario_id if SCENARIO_DEFS.has(scenario_id) else "1984"
+	var scen: Dictionary = SCENARIO_DEFS[scen_key]
+	st.scenario_id = scen_key
+	st.start_year = int(scen["year"])
+	st.year = st.start_year
+	st.month = 1
+	st.turn_index = (st.year - 1984) * 12
+	st.hardcore_mode = hardcore_mode
+	st.endless_mode = endless_mode
 	st.rng_seed = seed_val
 	st.company_name = company_name.strip_edges() if not company_name.strip_edges().is_empty() else "华德科技公司"
 	var p: Dictionary = data.protagonists_by_id.get(protagonist_id, data.protagonists[0] if not data.protagonists.is_empty() else {})
 	st.protagonist_id = String(p.get("id", protagonist_id))
 	st.protagonist_title = String(p.get("title", "中关村创业者"))
-	st.cash = int(p.get("cash", 100000))
-	st.debt = int(p.get("debt", 0))
-	st.debt_monthly_rate = float(p.get("debt_monthly_rate", 0.0))
-	st.reputation = int(p.get("reputation", 14))
-	st.rd_bonus = float(p.get("rd_bonus", 0.0))
-	st.sales_bonus = float(p.get("sales_bonus", 0.0))
+	var base_cash: int = int(round(float(int(p.get("cash", 100000))) * float(scen["cash_mult"])))
+	if hardcore_mode:
+		base_cash = maxi(15000, int(round(float(base_cash) * 0.80)))
+	st.cash = base_cash
+	st.debt = int(round(float(int(p.get("debt", 0))) * (1.0 if scen_key == "1984" else float(scen["cash_mult"]) * 0.55)))
+	st.debt_monthly_rate = float(p.get("debt_monthly_rate", 0.0)) * (StockSim.HARDCORE_LOAN_MULT if hardcore_mode else 1.0)
+	st.reputation = mini(65, int(p.get("reputation", 14)) + int(scen["rep_add"]))
+	st.rd_bonus = minf(GameState.RD_BONUS_CAP, float(p.get("rd_bonus", 0.0)))
+	st.sales_bonus = minf(GameState.SALES_BONUS_CAP, float(p.get("sales_bonus", 0.0)))
+	st.office_facilities["sales"] = int(scen["sales_fac"])
 	st.peak_net_worth = st.cash - st.debt
 	st.debt_cycle_peak = st.debt
 
@@ -73,9 +96,23 @@ static func create_new_game(
 	var init_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	init_rng.seed = seed_val + 909
 	NpcEventSim.refresh_generic_candidates(st, init_rng)
+	# 中后期剧本（2000/2010）开局自动配备初创班底并同步历史时代解锁
+	var init_staff_n: int = int(scen.get("starter_staff", 0))
+	for si in range(mini(init_staff_n, st.generic_candidates.size())):
+		var cand: Dictionary = (st.generic_candidates[si] as Dictionary).duplicate(true)
+		var role_s: String = String(cand.get("role", "software"))
+		cand["room"] = "sales" if role_s == "sales" else ("mgmt" if role_s == "management" else "lab")
+		cand["loyalty"] = maxi(78, int(cand.get("loyalty", 78)))
+		st.staff.append(cand)
+	if init_staff_n > 0:
+		NpcEventSim.refresh_generic_candidates(st, init_rng)
+		var dummy_ev: Array = []
+		ProgressionSim.sync_feature_unlocks(st, dummy_ev)
 	FactorySim.spawn_monthly_oem_contracts(st, data, init_rng)
 	st.reset_month_ledger()
-	st.add_chronicle("创业启航", "以【%s】身世创立%s，正式踏入 1984 中关村电子一条街！" % [st.protagonist_title, st.company_name])
+	var mode_tag: String = (" · 硬核挑战" if hardcore_mode else "") + (" · 无尽模式" if endless_mode else "")
+	st.add_chronicle("创业启航", "以【%s】身世创立%s，正式踏入 %d %s%s！" % [st.protagonist_title, st.company_name, st.year, String(scen["title"]), mode_tag])
+	PlatformBridge.update_game_rich_presence(st, data)
 	return st
 
 
@@ -117,6 +154,11 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		state.temp_sales_months -= 1
 		if state.temp_sales_months <= 0:
 			state.temp_sales_boost = 0.0
+	# 负向销量惩罚独立到期（与正向增益互不干扰）
+	if state.temp_sales_penalty_months > 0:
+		state.temp_sales_penalty_months -= 1
+		if state.temp_sales_penalty_months <= 0:
+			state.temp_sales_penalty = 0.0
 
 	# 2. 研发项目推进、在建大楼施工推进、新品上市、对外专利版税与自有大厦物业/NPC租客收租结算
 	OperationsSim.settle_monthly_research(state, data, rng, events)
@@ -139,10 +181,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 			"text": "旗下自有产权大厦富余楼层对外招租，本月净收物业租金 %s%s！" % [ThemeFactory.fmt_compact_money(property_rev), npc_note_m],
 		})
 
-	# 3. 科创股市波动与年终分红
-	StockSim.settle_monthly_stocks(state, data, rng, events)
-
-	# 4. 固定运营支出（工资 + 写字楼月租 + 产品广告费 + 债务利息 + 法务防火墙；管理部与设施折减租金/广宣与部分薪酬杂费）
+	# 3. 固定运营支出（工资 + 写字楼月租 + 产品广告费 + 债务利息 + 法务防火墙；管理部与设施折减租金/广宣与部分薪酬杂费）
 	var raw_payroll: int = TalentSim.total_monthly_payroll(state)
 	var raw_rent: int = EstateSim.total_monthly_rent(state)
 	var raw_ad_spend: int = MarketSim.total_monthly_ad_spend(state)
@@ -154,6 +193,10 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	var rent: int = int(round(float(raw_rent) * (1.0 - ops_disc)))
 	var ad_spend: int = int(round(float(raw_ad_spend) * (1.0 - ops_disc)))
 	var cost_saved: int = (raw_payroll - payroll) + (raw_rent - rent) + (raw_ad_spend - ad_spend)
+	if state.hardcore_mode:
+		# 硬核挑战持续经营压力：物业房租与渠道广宣成本上浮 12%，使硬核难度贯穿全周期而非仅限开局现金折扣
+		rent = int(round(float(rent) * 1.12))
+		ad_spend = int(round(float(ad_spend) * 1.12))
 	var interest: int = int(round(float(state.debt) * state.debt_monthly_rate)) if state.debt > 0 else 0
 	var holding_cost: int = EstateSim.monthly_holding_cost(state, data)
 	var fixed_cost: int = payroll + rent + ad_spend + interest + holding_cost
@@ -186,6 +229,11 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		"fac_sales_bonus": float(mkt.get("fac_sales_bonus", 0.0)),
 		"overflow_pct": int(mkt.get("overflow_pct", 0)),
 	}
+	# 股价必须读取本结算月经营结果；此时销售账与固定支出均已齐备，不再滞后一个月。
+	state.last_turn_breakdown["gross_profit"] = int(state.month_ledger.get("sales_revenue", 0)) - int(state.month_ledger.get("sales_cogs", 0))
+	state.last_turn_breakdown["other_operating_rev"] = int(state.month_ledger.get("other_operating_rev", 0))
+	state.last_turn_breakdown["operating_expense"] = int(state.month_ledger.get("operating_expense", 0))
+	StockSim.settle_monthly_stocks(state, data, rng, events)
 
 	var save_note: String = "（管理部/设施降本省 ¥%d）" % cost_saved if cost_saved > 0 else ""
 	events.append({
@@ -233,20 +281,39 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 			state.month = 1
 			state.year += 1
 
-	if not state.bankrupt and state.year > 2026:
+	if not state.bankrupt and state.year > 2026 and not state.endless_mode:
+		# 终局回合：此刻年份已推进到 2027，先跑一次时代目标结算再回拨年份。
+		# 否则 step-5 整段被跳过，quest_sim 的「防漏领」自动补发（要求 state.year > end_year）
+		# 在标准 43 年流程里永远触发不了，era_2013_ai 等最后一个时代的主线奖励拿不到补发。
+		QuestSim.step_monthly_quests(state, data, events)
 		state.year = 2026
 		state.month = 12
+		# turn_index 必须与日期一起回拨：它是「距 1984-01 的月数」口径的全局计数器，
+		# 品类/功能解锁门禁、商品上市与退市月、股息年度、租约持有月数全部按它判定。
+		# 只回拨年月而留下 turn_index = 516 会让无尽模式此后永久错开一个月：
+		# 门禁提前一月生效、retire_month=516 的常青商品退市播报被跳过、12 月股息对同一显示月重复派发。
+		state.turn_index = (state.year - 1984) * 12 + (state.month - 1)
 		state.completed_43_years = true
+		var full_history: bool = state.start_year <= 1984
 		events.append({
 			"type": "era_complete",
 			"room": "boss",
-			"title": "四十三载中关村传奇圆满收官！",
-			"text": "1984—2026 完整四十三载中国科技史已走完，请查收名人堂终局评价！",
+			"title": "四十三载中关村传奇圆满收官！" if full_history else "%d—2026 时代剧本圆满收官！" % state.start_year,
+			"text": "1984—2026 完整四十三载中国科技史已走完，请查收名人堂终局评价（亦可开启 2027+ 无尽经营模式）！" if full_history else "从 %d 到 2026 的时代经营征程已完成，请查收名人堂终局评价（亦可开启 2027+ 无尽经营模式）！" % state.start_year,
 		})
 	elif not state.bankrupt:
+		if state.year == 2027 and state.month == 1 and not state.hof_43y_recorded:
+			state.hof_43y_recorded = true
+			events.append({
+				"type": "endless_milestone",
+				"room": "boss",
+				"title": "迈入 2027+ 无尽未来科技纪元！",
+				"text": "贵公司已跨越 2026 历史节点进入无尽经营模式，现代常青科技货架与市场竞争将持续运转！",
+			})
 		MarketSim.sync_product_lifecycle_flags(state, data)
 		ProgressionSim.check_era_events(state, data, events)
 		ProgressionSim.sync_feature_unlocks(state, events)
+		QuestSim.step_monthly_quests(state, data, events)
 		NpcEventSim.step_monthly_growth_and_events(state, rng, events)
 
 		# 时代渐进播报：新地标竣工、商圈红利迁移专题、新友商创立、传奇人物登场、新研发赛道与新股 IPO 挂牌
@@ -279,6 +346,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 					events.append({
 						"type": "landmark_opened",
 						"room": "mgmt",
+						"landmark_id": int(lm.get("id", -1)),
 						"title": "中关村新地标竣工",
 						"text": "【%s】（%s · %d层）今日正式落成招商，可前往大地图查看！" % [String(lm.get("name", "")), String(lm.get("zone_label", "写字楼")), int(lm.get("floors", 12))],
 					})
@@ -332,9 +400,11 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		var unlocked_items: Array = []
 		var retired_names: Array = []
 		for p in data.catalog_products:
+			var p_retire_m: int = int(p.get("retire_month", -1))
 			if int(p.get("release_month", -1)) == state.turn_index:
 				unlocked_items.append(p)
-			elif int(p.get("retire_month", -1)) == state.turn_index:
+			elif p_retire_m == state.turn_index and MarketSim.is_catalog_retired(state, p_retire_m):
+				# 无尽模式下的常青现代货架（retire_month >= 516）到月仍在售：不播「停产退市」，与结算/签约/选品同口径
 				retired_names.append(String(p.get("name", "")))
 		if unlocked_items.size() == 1:
 			var p0: Dictionary = unlocked_items[0]
@@ -376,7 +446,8 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	if not state.bankrupt:
 		ProgressionSim.check_milestones(state, data, events)
 		if state.completed_43_years:
-			state.add_chronicle("传奇收官", "完整跨越 1984—2026 四十三载中国科技创业史，公司净资产达 %s！" % ThemeFactory.fmt_compact_money(state.net_worth(data)))
+			var history_txt: String = "完整跨越 1984—2026 四十三载中国科技创业史" if state.start_year <= 1984 else "完成 %d—2026 时代剧本" % state.start_year
+			state.add_chronicle("传奇收官", "%s，公司净资产达 %s！" % [history_txt, ThemeFactory.fmt_compact_money(state.net_worth(data))])
 
 	# 高位声望自然维护放在评奖与里程碑之后判定，确保当季新品/获奖/里程碑都能正确抵消衰减
 	if not state.bankrupt and state.reputation > 84 and settled_turn % 3 == 2:
@@ -471,4 +542,5 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		state.history.remove_at(0)
 	state.reset_month_ledger()
 	RivalAiSim.publish_monthly_newspaper(state, data, mkt, events)
+	PlatformBridge.update_game_rich_presence(state, data)
 	return events

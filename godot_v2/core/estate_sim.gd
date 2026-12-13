@@ -1045,6 +1045,7 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 			existing["deposit"] = 0
 		existing["mode"] = "owned"
 		existing["monthly_rent"] = 0
+		state.record_owned_landmark(landmark_id)
 		if was_lv < 2:
 			existing["level"] = 2
 			existing["staff_capacity"] = int(existing.get("staff_capacity", 16)) + 8
@@ -1083,6 +1084,7 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 		"factory_capacity": maxi(560, int(round(float(base_fc) * 1.25))) if eff_role == "factory" else 0,
 	}
 	state.owned_sites.append(site)
+	state.record_owned_landmark(landmark_id)
 	if eff_role == "factory":
 		ProgressionSim.unlock_feature(state, "factory")
 	elif eff_role == "lab":
@@ -1269,6 +1271,7 @@ static func settle_monthly_construction(state: GameState, data: DataLoader, even
 		s["name"] = built_name
 		s["mode"] = "owned"
 		s["role"] = eff_role
+		state.record_owned_landmark(lid)
 		s["level"] = 2
 		s["monthly_rent"] = 0
 		s["staff_capacity"] = int(lm.get("staff_capacity", 90)) + 10
@@ -1372,7 +1375,8 @@ static func terminate_lease(state: GameState, landmark_id: int) -> Dictionary:
 		state.owned_sites.remove_at(i)
 		state.cash += refund
 		state.record_ledger("investing_in", refund)
-		refresh_office_tier(state, early_breach)
+		# 退租属于资产处置：档位按剩余据点与现金重算（提前解约的惩罚仍由押金违约金承担）
+		refresh_office_tier(state)
 		if early_breach:
 			return {"ok": true, "msg": "已提前解约【%s】（租期未满 3 个月扣 50%% 违约金 ¥%d），退还剩余押金 ¥%d。" % [nm, penalty, refund], "refund": refund, "penalty": penalty}
 		return {"ok": true, "msg": "已办结【%s】退租解约，全额退还押金 ¥%d，月度固定租金压力已减轻。" % [nm, refund], "refund": refund, "penalty": 0}
@@ -1496,6 +1500,12 @@ static func total_factory_capacity(state: GameState) -> int:
 	return int(round(float(cap) * fac_mult * era_factory_capacity_scale(state.year)))
 
 
+static func site_factory_capacity(state: GameState, base_cap: int) -> int:
+	# 单座工厂的实际月产能：与 total_factory_capacity 同一公式（年代扩产曲线 × 风口区加成），供逐厂展示用
+	var fac_mult: float = float(district_bonus_summary(state).get("factory_cap_mult", 1.0))
+	return int(round(float(base_cap) * fac_mult * era_factory_capacity_scale(state.year)))
+
+
 static func hardware_cost_multiplier(state: GameState) -> float:
 	var fcap: int = 0
 	for s in state.owned_sites:
@@ -1525,7 +1535,9 @@ static func office_tier_requirements(state: GameState) -> Dictionary:
 	}
 
 
-static func refresh_office_tier(state: GameState, allow_downgrade: bool = false) -> void:
+static func refresh_office_tier(state: GameState, allow_downgrade: bool = true) -> void:
+	# 档位必须实时反映当前资产与现金：默认允许降档。
+	# 旧实现默认只升不降（maxi），导致卖光地产、花光现金后仍永久保留 Lv.3 的 +4 工位 / +4 代理位 / 忠诚护盾 / 招标加价。
 	var req: Dictionary = office_tier_requirements(state)
 	var has_owned: bool = bool(req["has_owned"])
 	var built_cnt: int = int(req["built_cnt"])

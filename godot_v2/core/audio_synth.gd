@@ -9,6 +9,13 @@ const SETTINGS_PATH: String = "user://zgc_v2_settings.cfg"
 # 供将来做整体响度再平衡时只改这一处，而不是去改各声部的硬编码系数。
 const MASTER_GAIN: float = 1.0
 
+static var active_instance: AudioSynth = null
+
+
+static func play_ui(sfx_key: String = "click") -> void:
+	if active_instance != null and is_instance_valid(active_instance):
+		active_instance.play_sfx(sfx_key)
+
 var muted: bool = false
 var sfx_muted: bool = false
 var bgm_muted: bool = false
@@ -23,6 +30,7 @@ var window_mode: String = "windowed"
 var ui_scale: float = 1.0
 var graphics_quality: String = "high"
 var sky_mode: String = "auto"
+var touch_ui_mode: String = "auto"
 var current_era: String = "1980s"
 var _loaded_bgm_era: String = ""
 
@@ -75,6 +83,8 @@ const DRUM_KITS: Dictionary = {
 # 四大时代原创编曲（Hz）。drums 每步 1 字符：k=底鼓 s=军鼓 h=踩镲 .=休止
 const ERA_THEMES: Dictionary = {
 	"1980s": {
+		"bpm": 120,
+		"time_sig": "4/4",
 		"step_dur": 0.32,
 		"wave": "epiano",
 		"drum_kit": "chip",
@@ -102,6 +112,8 @@ const ERA_THEMES: Dictionary = {
 		},
 	},
 	"1990s": {
+		"bpm": 150,
+		"time_sig": "4/4",
 		"step_dur": 0.27,
 		"wave": "retro_fm",
 		"drum_kit": "fm",
@@ -129,6 +141,8 @@ const ERA_THEMES: Dictionary = {
 		},
 	},
 	"2000s": {
+		"bpm": 135,
+		"time_sig": "4/4",
 		"step_dur": 0.25,
 		"wave": "urban_pulse",
 		"drum_kit": "electro",
@@ -156,6 +170,8 @@ const ERA_THEMES: Dictionary = {
 		},
 	},
 	"2020s": {
+		"bpm": 120,
+		"time_sig": "4/4",
 		"step_dur": 0.29,
 		"wave": "ai_ambient",
 		"drum_kit": "ambient",
@@ -186,6 +202,7 @@ const ERA_THEMES: Dictionary = {
 
 
 func _ready() -> void:
+	active_instance = self
 	if OS.has_feature("mobile"):
 		graphics_quality = "medium"
 	if not _audio_enabled():
@@ -241,6 +258,9 @@ func load_settings(cfg_path: String = SETTINGS_PATH) -> void:
 	graphics_quality = saved_gq if saved_gq in ["low", "medium", "high"] else default_gq
 	var saved_sky: String = String(cfg.get_value("display", "sky_mode", "auto"))
 	sky_mode = saved_sky if saved_sky in ["auto", "day", "dusk", "night"] else "auto"
+	var saved_tm: String = String(cfg.get_value("display", "touch_ui_mode", "auto"))
+	touch_ui_mode = saved_tm if saved_tm in ["auto", "on", "off"] else "auto"
+	ThemeFactory.set_touch_mode(is_touch_ui_active())
 	if DisplayServer.get_name() != "headless":
 		_apply_window_mode()
 		_apply_ui_scale()
@@ -261,7 +281,23 @@ func save_settings(cfg_path: String = SETTINGS_PATH) -> void:
 	cfg.set_value("display", "ui_scale", ui_scale)
 	cfg.set_value("display", "graphics_quality", graphics_quality)
 	cfg.set_value("display", "sky_mode", sky_mode)
+	cfg.set_value("display", "touch_ui_mode", touch_ui_mode)
 	cfg.save(cfg_path)
+
+
+func is_touch_ui_active() -> bool:
+	if touch_ui_mode == "on":
+		return true
+	if touch_ui_mode == "off":
+		return false
+	return OS.has_feature("mobile")
+
+
+func set_touch_ui_mode(mode: String) -> void:
+	touch_ui_mode = mode if mode in ["auto", "on", "off"] else "auto"
+	ThemeFactory.set_touch_mode(is_touch_ui_active())
+	if DisplayServer.get_name() != "headless":
+		save_settings()
 
 
 func _effective_bgm_db() -> float:
@@ -385,11 +421,15 @@ func _apply_ui_scale() -> void:
 
 
 func _exit_tree() -> void:
+	if active_instance == self:
+		active_instance = null
 	_shutdown_audio()
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
+		if active_instance == self:
+			active_instance = null
 		_shutdown_audio()
 	elif (what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED) and _has_audio_device():
 		AudioServer.set_bus_mute(0, true)
@@ -585,6 +625,12 @@ func _load_bgm_override(era_key: String) -> AudioStream:
 			return res_o as AudioStream
 		if res_o is AudioStream:
 			return res_o as AudioStream
+	var abs_ogg: String = ProjectSettings.globalize_path(ogg_path)
+	if FileAccess.file_exists(abs_ogg):
+		var direct_ogg: AudioStreamOggVorbis = AudioStreamOggVorbis.load_from_file(abs_ogg)
+		if direct_ogg != null:
+			direct_ogg.loop = true
+			return direct_ogg
 	var wav_path: String = "res://assets/audio/bgm_%s.wav" % era_key
 	if ResourceLoader.exists(wav_path):
 		var res_w: Resource = ResourceLoader.load(wav_path)

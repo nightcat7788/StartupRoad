@@ -1,0 +1,790 @@
+class_name FinanceStocksView
+extends RefCounted
+
+# Design System V2.8 对照设计稿 #05 & #23：中关村证券交易所行情终端、IPO 市值管理与商业银行双轨授信子视图（零裸色值）
+static var stock_filter: String = "all"
+
+
+static func reset_view_state() -> void:
+	stock_filter = "all"
+
+
+static func _stock_matches_filter(s: Dictionary, data: DataLoader, flt: String) -> bool:
+	if flt == "all" or flt.is_empty():
+		return true
+	if flt == "held":
+		return int(s.get("held_shares", 0)) > 0
+	var cid: int = int(s.get("category_id", 0))
+	var cat: Dictionary = data.categories_by_id.get(cid, {})
+	var kind: String = String(cat.get("kind", "software"))
+	var nm: String = String(cat.get("name", ""))
+	if flt == "ai_comm":
+		return nm.find("通信") != -1 or nm.find("网络") != -1 or nm.find("AI") != -1 or nm.find("智能") != -1 or nm.find("芯片") != -1 or nm.find("云") != -1
+	if flt == "hardware":
+		return kind == "hardware"
+	if flt == "software":
+		return kind == "software"
+	return true
+
+
+class StockSparkChart extends Control:
+	var stock: Dictionary = {}
+	var _bg_box: StyleBoxFlat = null
+
+	func _init() -> void:
+		_bg_box = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 9, 1, 0, 0)
+		custom_minimum_size = Vector2(0, 176)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tooltip_text = "日K分时图：K 线由月度收盘序列派生（开=前收，高/低=相邻月极值，量柱=价格变动幅度派生），并非交易所真实 OHLC 与成交量。"
+
+	func set_stock(s: Dictionary) -> void:
+		stock = s
+		queue_redraw()
+
+	func _draw() -> void:
+		var font: Font = ThemeFactory.get_cjk_font()
+		var bold_f: Font = ThemeFactory.get_bold_font()
+		draw_style_box(_bg_box, Rect2(Vector2.ZERO, size))
+		if stock.is_empty():
+			return
+		var hist: Array = stock.get("history", [])
+		if hist.size() < 2:
+			return
+		var cur_p: float = float(stock.get("price", 0.0))
+		var prev_p: float = float(stock.get("prev_price", cur_p))
+		var held_n: int = int(stock.get("held_shares", 0))
+		var avg_cost: float = float(stock.get("avg_cost", 0.0))
+		var is_up: bool = cur_p >= prev_p
+		var line_col: Color = ThemeFactory.COL_STOCK_UP if is_up else ThemeFactory.COL_STOCK_DOWN
+
+		var pad_l: float = 56.0
+		var pad_r: float = 16.0
+		var pad_t: float = 30.0
+		var pad_b: float = 24.0
+		var vol_h: float = 22.0
+		var pw: float = maxf(80.0, size.x - pad_l - pad_r)
+		var ph: float = maxf(40.0, size.y - pad_t - pad_b - vol_h - 6.0)
+
+		var lo: float = float(hist[0])
+		var hi: float = float(hist[0])
+		for v in hist:
+			lo = minf(lo, float(v))
+			hi = maxf(hi, float(v))
+		if held_n > 0 and avg_cost > 0.0:
+			lo = minf(lo, avg_cost)
+			hi = maxf(hi, avg_cost)
+		var span: float = maxf(2.0, (hi - lo) * 1.28)
+		var base_lo: float = maxf(0.0, lo - span * 0.14)
+
+		# 对照 #05：暖白工程图纸纵横细网格线 + 左侧价格标尺
+		var grid_c: Color = Color(0.50, 0.45, 0.36, 0.16)
+		for g in range(4):
+			var f: float = float(g) / 3.0
+			var gy: float = pad_t + ph * (1.0 - f)
+			draw_line(Vector2(pad_l, gy), Vector2(pad_l + pw, gy), grid_c, 1.0)
+			draw_string(font, Vector2(6, gy + 4), "¥%.1f" % (base_lo + span * f), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_MUTED)
+		for vg in range(1, 6):
+			var vx: float = pad_l + pw * (float(vg) / 6.0)
+			draw_line(Vector2(vx, pad_t), Vector2(vx, pad_t + ph), Color(0.50, 0.45, 0.36, 0.10), 1.0)
+
+		if held_n > 0 and avg_cost > 0.0:
+			var ay: float = pad_t + ph * (1.0 - clampf((avg_cost - base_lo) / span, 0.0, 1.0))
+			draw_dashed_line(Vector2(pad_l, ay), Vector2(pad_l + pw, ay), ThemeFactory.COL_GOLD, 1.4, 5.0)
+			draw_string(bold_f, Vector2(pad_l + 4, ay - 4), "持仓均价 ¥%.2f" % avg_cost, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_GOLD_DARK)
+
+		# 对照设计稿 #05：日 K 分时（红绿蜡烛 + MA5 均线 + 底部红绿量柱）
+		# 数据口径：K 线由月度收盘序列派生 —— 开=前收，高/低=相邻月极值，量柱=价格变动幅度派生；
+		# 属派生序列，并非交易所真实 OHLC 与成交量（tooltip 内已注明）。
+		var n: int = hist.size()
+		var slot_w: float = pw / float(maxi(1, n - 1))
+		var body_w: float = clampf(slot_w * 0.54, 2.0, 9.0)
+		var vol_top: float = pad_t + ph + 4.0
+		var ma_pts: PackedVector2Array = PackedVector2Array()
+		for i in range(n):
+			var c_v: float = float(hist[i])
+			var o_v: float = float(hist[i - 1]) if i > 0 else c_v
+			var hi_v: float = maxf(o_v, c_v)
+			var lo_v: float = minf(o_v, c_v)
+			if i + 1 < n:
+				hi_v = maxf(hi_v, float(hist[i + 1]))
+			if i > 0:
+				lo_v = minf(lo_v, float(hist[i - 1]))
+			var up_c: bool = c_v >= o_v
+			var k_col: Color = ThemeFactory.COL_STOCK_UP if up_c else ThemeFactory.COL_STOCK_DOWN
+			var px: float = pad_l + slot_w * float(i)
+			var y_hi: float = pad_t + ph * (1.0 - clampf((hi_v - base_lo) / span, 0.0, 1.0))
+			var y_lo: float = pad_t + ph * (1.0 - clampf((lo_v - base_lo) / span, 0.0, 1.0))
+			var y_o: float = pad_t + ph * (1.0 - clampf((o_v - base_lo) / span, 0.0, 1.0))
+			var y_c: float = pad_t + ph * (1.0 - clampf((c_v - base_lo) / span, 0.0, 1.0))
+			draw_line(Vector2(px, y_hi), Vector2(px, y_lo), k_col, 1.0)
+			var body_y: float = minf(y_o, y_c)
+			var body_h: float = maxf(1.5, absf(y_o - y_c))
+			draw_rect(Rect2(px - body_w * 0.5, body_y, body_w, body_h), k_col, true)
+			# 底部量柱（红涨绿跌，高度由价格变动幅度派生）
+			var prev_v: float = float(hist[maxi(0, i - 1)])
+			var vh: float = clampf(absf(c_v - prev_v) / maxf(0.5, span) * vol_h, 1.5, vol_h)
+			draw_rect(Rect2(px - body_w * 0.5, vol_top + vol_h - vh, body_w, vh), Color(k_col.r, k_col.g, k_col.b, 0.55), true)
+			# MA5 均线
+			if i >= 4:
+				var ma_sum: float = 0.0
+				for k in range(5):
+					ma_sum += float(hist[i - 4 + k])
+				var ma_v: float = ma_sum / 5.0
+				ma_pts.append(Vector2(px, pad_t + ph * (1.0 - clampf((ma_v - base_lo) / span, 0.0, 1.0))))
+		if ma_pts.size() >= 2:
+			draw_polyline(ma_pts, ThemeFactory.COL_RED_DARK, 1.6, true)
+
+		var last_v: float = float(hist[n - 1])
+		var last_pt: Vector2 = Vector2(pad_l + slot_w * float(n - 1), pad_t + ph * (1.0 - clampf((last_v - base_lo) / span, 0.0, 1.0)))
+		draw_circle(last_pt, 4.8, Color(line_col.r, line_col.g, line_col.b, 0.32))
+		draw_circle(last_pt, 3.4, line_col)
+		draw_circle(last_pt, 1.5, Color.WHITE)
+
+		var months_back: int = maxi(1, n - 1)
+		draw_string(font, Vector2(pad_l, size.y - 6), "−%d月" % months_back, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
+		if months_back >= 4:
+			var mid_s: String = "−%d月" % (months_back / 2)
+			draw_string(font, Vector2(pad_l + pw * 0.5 - 14.0, size.y - 6), mid_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
+		draw_string(bold_f, Vector2(pad_l + pw - 24.0, size.y - 6), "本月", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT)
+
+		var pct: float = ((cur_p - prev_p) / maxf(0.01, prev_p)) * 100.0
+		var sign_p: String = "+" if pct >= 0.0 else "−"
+		draw_string(bold_f, Vector2(10, 19), "%s (%s) · 价格走势图（日K）" % [String(stock["name"]), String(stock["code"])], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT)
+		var price_s: String = "¥%.2f  %s%.1f%%" % [cur_p, sign_p, absf(pct)]
+		var pr_w: float = bold_f.get_string_size(price_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		draw_string(bold_f, Vector2(size.x - pr_w - 12.0, 19), price_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, line_col)
+		draw_string(bold_f, Vector2(size.x - pr_w - 54.0, 19), "MA5", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_RED_DARK)
+
+
+static func _make_cashflow_card(parent: VBoxContainer, accent: Color, bg: Color, border: Color, title: String, value: String, subs: Array, highlight: bool) -> void:
+	# 双轨现金流月度盈亏总览的纵向卡（对照设计稿 #23：流入轨 / 流出轨 / 月净现金流绿底高亮）
+	var pc: PanelContainer = PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(bg, border, 8, 1, 12, 7, 1 if highlight else 0))
+	parent.add_child(pc)
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 2)
+	pc.add_child(vb)
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	vb.add_child(row)
+	var tl: Label = UiWidgets.make_label(title, 13, ThemeFactory.COL_TEXT, true)
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(tl)
+	var vl: Label = UiWidgets.make_label(value, 15, accent, true)
+	vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	vl.clip_text = true
+	row.add_child(vl)
+	if not subs.is_empty():
+		var sub_row: HBoxContainer = HBoxContainer.new()
+		sub_row.add_theme_constant_override("separation", 10)
+		vb.add_child(sub_row)
+		for s in subs:
+			var sl: Label = UiWidgets.make_label(String(s), 12, ThemeFactory.COL_TEXT_SUB)
+			sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			sub_row.add_child(sl)
+
+
+static func render_credit_overview(box: VBoxContainer, state: GameState, data: DataLoader, compact: bool = false, on_action: Callable = Callable()) -> void:
+	# 对照设计稿 #23：双轨现金流月度盈亏总览 + 中关村商业银行授信计量槽 + 借贷业务操作区
+	# 所有金额均取自 state.last_month_summary / state.debt / StockSim.max_bank_credit 真实字段
+	var sum: Dictionary = state.last_month_summary
+	var sales_in: int = int(sum.get("sales_revenue", 0)) + int(sum.get("other_operating_rev", 0))
+	var cap_in: int = int(sum.get("investing_in", 0)) + int(sum.get("financing_in", 0))
+	var inflow: int = sales_in + cap_in
+	var fixed_out: int = int(sum.get("fixed_cost", 0))
+	var oper_out: int = int(sum.get("operating_expense", 0)) + int(sum.get("inventory_purchase", 0))
+	var cap_out: int = int(sum.get("investing_out", 0)) + int(sum.get("financing_out", 0))
+	var outflow: int = fixed_out + oper_out + cap_out
+	var net_cash: int = inflow - outflow
+	var avail_cr: int = StockSim.max_bank_credit(state, data)
+	var credit_limit: int = maxi(1, avail_cr + state.debt)
+	var used_pct: float = clampf(float(state.debt) / float(credit_limit) * 100.0, 0.0, 100.0)
+	var card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_TEAL, ThemeFactory.COL_SURFACE_WARM)
+	box.add_child(card)
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 5 if compact else 6)
+	card.add_child(vb)
+
+	# ---- 双轨现金流月度盈亏总览（三张纵向卡）----
+	_make_cashflow_card(vb, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_SURFACE, ThemeFactory.COL_CARD_BORDER, "流入 / 收入轨", "+%s ↗" % ThemeFactory.fmt_compact_money(inflow), [
+		"月销售与分销总入账 %s" % ThemeFactory.fmt_compact_money(sales_in),
+		"投资与融资入账 %s" % ThemeFactory.fmt_compact_money(cap_in),
+	], false)
+	# 口径同 TurnEngine 月结：fixed_cost 含薪资/房租/广宣/利息与法务护盾/地产持有；广告不在运营支出里
+	_make_cashflow_card(vb, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_SURFACE, ThemeFactory.COL_CARD_BORDER, "流出 / 支出轨", "-%s" % ThemeFactory.fmt_compact_money(outflow), [
+		"固定支出(薪资/房租/广宣/息费/持有) -%s" % ThemeFactory.fmt_compact_money(fixed_out),
+		"运营支出(补货/研发/签约/商战) -%s" % ThemeFactory.fmt_compact_money(oper_out),
+	], false)
+	if cap_out > 0:
+		_make_cashflow_card(vb, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_BORDER_LIGHT, "投资与融资支出", "-%s" % ThemeFactory.fmt_compact_money(cap_out), [], false)
+	_make_cashflow_card(vb, ThemeFactory.COL_GREEN_DARK if net_cash >= 0 else ThemeFactory.COL_RED_DARK, ThemeFactory.COL_GREEN_SOFT if net_cash >= 0 else ThemeFactory.COL_SURFACE_DANGER, ThemeFactory.COL_GREEN if net_cash >= 0 else ThemeFactory.COL_RED_DARK, "月净现金流", ("+" if net_cash >= 0 else "") + ThemeFactory.fmt_compact_money(net_cash) + (" ↗" if net_cash >= 0 else " ↘"), [], true)
+
+	# ---- 中关村商业银行 · 信贷授信额度计量槽 ----
+	var loan_rate_pct: float = StockSim.effective_bank_loan_monthly_rate(state) * 100.0
+	var cr_hdr: Label = UiWidgets.make_label("中关村商业银行 · 当前已用贷款 %s / 最高授信额度 %s · 科技扶持低息 %.2f%%/月" % [
+		ThemeFactory.fmt_compact_money(state.debt),
+		ThemeFactory.fmt_compact_money(credit_limit),
+		loan_rate_pct,
+	], 12, ThemeFactory.COL_TEXT, true)
+	cr_hdr.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cr_hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_child(cr_hdr)
+	var meter: ProgressBar = ProgressBar.new()
+	meter.max_value = 100.0
+	meter.value = used_pct
+	meter.show_percentage = false
+	meter.custom_minimum_size = Vector2(0, 7)
+	meter.add_theme_stylebox_override("background", ThemeFactory.make_box(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_BAY_BORDER, 4, 0, 0, 0))
+	meter.add_theme_stylebox_override("fill", ThemeFactory.make_box(ThemeFactory.COL_GOLD, Color(0, 0, 0, 0), 4, 0, 0, 0))
+	vb.add_child(meter)
+	# 计量槽两侧读数（对照设计稿：已用金额(占比) / 剩余可贷额度）
+	var meter_row: HBoxContainer = HBoxContainer.new()
+	meter_row.add_theme_constant_override("separation", 8)
+	vb.add_child(meter_row)
+	var used_l: Label = UiWidgets.make_label("已用 %s (%.1f%%)" % [ThemeFactory.fmt_compact_money(state.debt), used_pct], 12, ThemeFactory.COL_AMBER_HOVER, true)
+	used_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	meter_row.add_child(used_l)
+	var rest_l: Label = UiWidgets.make_label("剩余可贷额度 %s" % ThemeFactory.fmt_compact_money(maxi(0, credit_limit - state.debt)), 12, ThemeFactory.COL_GREEN_DARK, true)
+	rest_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rest_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	meter_row.add_child(rest_l)
+	var meter_lbl: Label = UiWidgets.make_label("授信已用 %.1f%% · 负债 %s / 额度 %s · 剩余可用 %s" % [used_pct, ThemeFactory.fmt_compact_money(state.debt), ThemeFactory.fmt_compact_money(credit_limit), ThemeFactory.fmt_compact_money(maxi(0, credit_limit - state.debt))], 11, ThemeFactory.COL_TEXT_SUB)
+	meter_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	meter_lbl.clip_text = true
+	vb.add_child(meter_lbl)
+
+	# ---- 借贷业务操作区（申请低息科技贷 / 追加授信 / 提前还款 / 一键全额清偿）----
+	if on_action.is_valid():
+		var op_hdr: Label = UiWidgets.make_label("借贷业务操作区", 13, ThemeFactory.COL_TEXT, true)
+		vb.add_child(op_hdr)
+		var op_grid: GridContainer = GridContainer.new()
+		op_grid.columns = 2
+		op_grid.add_theme_constant_override("h_separation", 8)
+		op_grid.add_theme_constant_override("v_separation", 6)
+		vb.add_child(op_grid)
+		for amt in [500000, 1000000]:
+			var b_loan: Button = Button.new()
+			b_loan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b_loan.clip_text = true
+			b_loan.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			b_loan.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(30.0))
+			b_loan.text = ("低息科技贷 +%s" % ThemeFactory.fmt_compact_money(amt)) if amt == 500000 else ("追加低息授信 +%s" % ThemeFactory.fmt_compact_money(amt))
+			b_loan.tooltip_text = "中关村银行科技发展贷：资金即时到账，按当前月息 %.2f%% 计息（受最高授信额度约束）" % loan_rate_pct
+			if amt > avail_cr:
+				b_loan.disabled = true
+				b_loan.tooltip_text = "超出当前剩余可贷额度 %s" % ThemeFactory.fmt_compact_money(avail_cr)
+			else:
+				ThemeFactory.style_role_button(b_loan, "gold" if amt == 500000 else "secondary", 7)
+				var amt_cap: int = amt
+				b_loan.pressed.connect(func() -> void: on_action.call(StockSim.take_bank_loan(state, data, amt_cap), "cash"))
+			op_grid.add_child(b_loan)
+		var repay_pre: int = mini(state.debt, 250000)
+		var b_pre: Button = Button.new()
+		b_pre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b_pre.clip_text = true
+		b_pre.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		b_pre.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(30.0))
+		b_pre.text = "提前还款 %s" % ThemeFactory.fmt_compact_money(repay_pre)
+		b_pre.tooltip_text = "提前偿还部分银行低息贷款（越早偿还越省利息），剩余负债 %s" % ThemeFactory.fmt_compact_money(maxi(0, state.debt - repay_pre))
+		if state.debt <= 0:
+			b_pre.disabled = true
+			b_pre.tooltip_text = "当前无银行负债，无需提前还款"
+		else:
+			ThemeFactory.style_ghost_button(b_pre, ThemeFactory.COL_PRIMARY)
+			UiWidgets.apply_affordability(b_pre, state.cash, repay_pre)
+			var pre_cap: int = repay_pre
+			b_pre.pressed.connect(func() -> void: on_action.call(TurnEngine.repay_debt(state, pre_cap), "cash"))
+		op_grid.add_child(b_pre)
+		var b_clear: Button = Button.new()
+		b_clear.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b_clear.clip_text = true
+		b_clear.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		b_clear.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(30.0))
+		b_clear.text = "✓ 一键全额清偿 %s" % ThemeFactory.fmt_compact_money(state.debt)
+		b_clear.tooltip_text = "一次性清偿全部银行负债，净空授信额度、利息归零"
+		if state.debt <= 0:
+			b_clear.disabled = true
+			b_clear.tooltip_text = "当前无银行负债，授信额度已全额可用"
+		else:
+			ThemeFactory.style_role_button(b_clear, "positive", 7)
+			UiWidgets.apply_affordability(b_clear, state.cash, state.debt)
+			b_clear.pressed.connect(func() -> void: on_action.call(TurnEngine.repay_debt(state, state.debt), "fanfare"))
+		op_grid.add_child(b_clear)
+
+
+static func render_stocks(
+	box: VBoxContainer,
+	state: GameState,
+	data: DataLoader,
+	selected_stock_id: int,
+	on_select: Callable,
+	on_action: Callable
+) -> void:
+	if state.stocks.is_empty():
+		StockSim.init_stocks(state, data)
+
+	# 1990-12 沪深开市前：海淀科技信用社银行信贷视图
+	if not StockSim.is_market_open(state):
+		var bk_row: HBoxContainer = HBoxContainer.new()
+		bk_row.add_theme_constant_override("separation", 10)
+		box.add_child(bk_row)
+		bk_row.add_child(UiWidgets.make_kpi_tile("公司可用现金", ThemeFactory.fmt_money(state.cash), ThemeFactory.COL_GREEN_DARK))
+		bk_row.add_child(UiWidgets.make_kpi_tile("当前银行/高利负债", ThemeFactory.fmt_money(state.debt), ThemeFactory.COL_RED_DARK if state.debt > 0 else ThemeFactory.COL_MUTED))
+		bk_row.add_child(UiWidgets.make_kpi_tile("银行最高可贷额度", ThemeFactory.fmt_compact_money(StockSim.max_bank_credit(state, data)), ThemeFactory.COL_TEAL))
+		bk_row.add_child(UiWidgets.make_kpi_tile("证券交易所状态", "筹建中 (1990-12开市)", ThemeFactory.COL_AMBER_HOVER))
+		render_credit_overview(box, state, data)
+
+		var loan_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_TEAL, ThemeFactory.COL_SURFACE)
+		box.add_child(loan_card)
+		var lv: VBoxContainer = VBoxContainer.new()
+		lv.add_theme_constant_override("separation", 8)
+		loan_card.add_child(lv)
+		var loan_rate_pct: float = StockSim.effective_bank_loan_monthly_rate(state) * 100.0
+		lv.add_child(UiWidgets.make_label("中关村海淀科技信用社 · 创业发展贷款（月息 %.2f%%）" % loan_rate_pct, 15, ThemeFactory.COL_TEXT, true))
+		lv.add_child(UiWidgets.make_label("1980 年代资本市场尚未开放，创业公司扩张写字楼、研发新品与清偿高利贷主要依托海淀科技信贷。", 12, ThemeFactory.COL_MUTED))
+		var lb_row: HFlowContainer = HFlowContainer.new()
+		lb_row.add_theme_constant_override("h_separation", 10)
+		lb_row.add_theme_constant_override("v_separation", 6)
+		lv.add_child(lb_row)
+		var avail_cr: int = StockSim.max_bank_credit(state, data)
+		var loan_opts: Array = [50000, 100000, 200000]
+		if avail_cr >= 1000000:
+			var l1: int = maxi(100000, int(round(float(avail_cr) * 0.20 / 50000.0)) * 50000)
+			var l2: int = maxi(l1 * 2, int(round(float(avail_cr) * 0.50 / 100000.0)) * 100000)
+			var l3: int = maxi(l2, int(round(float(avail_cr) / 100000.0)) * 100000)
+			loan_opts = [l1, l2, mini(avail_cr, l3)]
+		for amt in loan_opts:
+			var bl: Button = Button.new()
+			bl.text = "申请科技贷 +%s" % ThemeFactory.fmt_compact_money(amt)
+			ThemeFactory.style_accent_button(bl, ThemeFactory.COL_TEAL, ThemeFactory.COL_TEAL.lightened(0.1))
+			var av: int = amt
+			if av > avail_cr:
+				bl.disabled = true
+				bl.tooltip_text = "超出当前可用授信额度（剩余 %s）" % ThemeFactory.fmt_compact_money(avail_cr)
+			bl.pressed.connect(func() -> void: on_action.call(StockSim.take_bank_loan(state, data, av), "cash"))
+			lb_row.add_child(bl)
+		if state.debt > 0:
+			var rep_part: int = mini(state.debt, maxi(50000, int(round(float(state.debt) * 0.35 / 10000.0)) * 10000))
+			var b_rep1: Button = Button.new()
+			b_rep1.text = "偿还 %s 债务" % ThemeFactory.fmt_compact_money(rep_part)
+			ThemeFactory.style_ghost_button(b_rep1, ThemeFactory.COL_GREEN_DARK)
+			UiWidgets.apply_affordability(b_rep1, state.cash, rep_part)
+			b_rep1.pressed.connect(func() -> void: on_action.call(TurnEngine.repay_debt(state, rep_part), "cash"))
+			lb_row.add_child(b_rep1)
+			var b_rep_all: Button = Button.new()
+			b_rep_all.text = "结清全部债务"
+			ThemeFactory.style_ghost_button(b_rep_all, ThemeFactory.COL_PRIMARY)
+			UiWidgets.apply_affordability(b_rep_all, state.cash, state.debt)
+			b_rep_all.pressed.connect(func() -> void: on_action.call(TurnEngine.repay_debt(state, state.debt), "fanfare"))
+			lb_row.add_child(b_rep_all)
+
+		var pre_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_AMBER_SOFT)
+		box.add_child(pre_card)
+		var pv: VBoxContainer = VBoxContainer.new()
+		pv.add_theme_constant_override("separation", 5)
+		pre_card.add_child(pv)
+		pv.add_child(UiWidgets.make_label("历史预告 · 中国证券交易所筹建中（预计 1990年12月 鸣锣开市）", 14, ThemeFactory.COL_AMBER_HOVER, true))
+		var pd: Label = UiWidgets.make_label("• 1990年12月：上海/深圳证券交易所正式开业，本面板升级为【科创股市】，首批 6 只中关村科技股率先挂牌！\n• 1992年04月：南巡春风与股份制改造浪潮开启，正式开放【企业敲钟 IPO 上市】通道！\n• 1992—2020年：更多电脑、网络、移动与 AI 算力新股将随时代风口陆续 IPO 登陆主板。", 12, ThemeFactory.COL_TEXT_SUB)
+		pd.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		pv.add_child(pd)
+		return
+
+	# ---------------- 1990-12 开市后：对照设计稿 #05 金融与资本中心 ----------------
+	var listed: Array = StockSim.listed_stocks(state)
+	var pval: int = state.stock_portfolio_value()
+	var upnl: int = StockSim.portfolio_unrealized_pnl(state)
+	var fmt_top: Callable = func(v: int) -> String:
+		return ThemeFactory.fmt_compact_money(v) if absi(v) >= 10000000 else ThemeFactory.fmt_money(v)
+
+	# 顶部 4 张核心英雄 KPI 牌（公司可用现金 / 持仓总市值 / 持仓浮动盈亏 / 银行最高可贷额度）
+	var krow: HBoxContainer = HBoxContainer.new()
+	krow.add_theme_constant_override("separation", 10)
+	box.add_child(krow)
+	krow.add_child(UiWidgets.make_kpi_tile("公司可用现金", fmt_top.call(state.cash), ThemeFactory.COL_GOLD))
+	krow.add_child(UiWidgets.make_kpi_tile("持仓总市值", fmt_top.call(pval), ThemeFactory.COL_AGENCY))
+	var pnl_txt: String = "%s%s" % ["+" if upnl >= 0 else "", fmt_top.call(upnl)]
+	krow.add_child(UiWidgets.make_kpi_tile("持仓浮动盈亏", pnl_txt, ThemeFactory.COL_RED_DARK if upnl >= 0 else ThemeFactory.COL_GREEN_DARK))
+	krow.add_child(UiWidgets.make_kpi_tile("银行最高可贷额度", ThemeFactory.fmt_compact_money(StockSim.max_bank_credit(state, data)), ThemeFactory.COL_PRIMARY))
+
+	var vp_w_fin: float = box.get_viewport_rect().size.x if box.is_inside_tree() else 1366.0
+	var two_col_fin: bool = ThemeFactory.responsive_grid_columns(vp_w_fin, 2, 440.0) >= 2
+	var split: BoxContainer = HBoxContainer.new() if two_col_fin else VBoxContainer.new()
+	split.add_theme_constant_override("separation", 12)
+	box.add_child(split)
+
+	# ---------------- 左栏：中关村证券交易所 · 实时行情与交易 ----------------
+	var exch_card: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(ThemeFactory.COL_AGENCY, ThemeFactory.COL_SURFACE_WARM, false, 10, 8)
+	exch_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	exch_card.size_flags_stretch_ratio = 1.25
+	split.add_child(exch_card)
+	var ex_v: VBoxContainer = VBoxContainer.new()
+	ex_v.add_theme_constant_override("separation", 7)
+	exch_card.add_child(ex_v)
+	ex_v.add_child(UiWidgets.make_dark_pine_header_bar("中关村证券交易所 · 实时行情与交易", "finance", "已挂牌 %d/%d 股" % [listed.size(), state.stocks.size()]))
+
+	if listed.is_empty():
+		var emp_s: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
+		ex_v.add_child(emp_s)
+		emp_s.add_child(UiWidgets.make_label("当前尚无已挂牌交易的科创个股，请推进月度等待新股挂牌上市。", 12, ThemeFactory.COL_MUTED))
+	else:
+		var sel_stock: Dictionary = StockSim.get_stock(state, selected_stock_id)
+		# 生效选中 id 放在数组里：GDScript 的 lambda 对局部 int 是按值捕获的，
+		# 放在数组里才是按引用捕获，筛选回调才能读到「当前真正显示的那只」。
+		var sel_id_holder: Array = [selected_stock_id]
+		if sel_stock.is_empty() or not StockSim.is_stock_listed(state, sel_stock):
+			sel_stock = listed[0]
+			selected_stock_id = int(sel_stock["id"])
+			sel_id_holder[0] = selected_stock_id
+
+		var cnt_hw: int = 0
+		var cnt_sw: int = 0
+		var cnt_ai: int = 0
+		var cnt_held: int = 0
+		for sk_c in listed:
+			var scd: Dictionary = sk_c as Dictionary
+			if _stock_matches_filter(scd, data, "hardware"):
+				cnt_hw += 1
+			if _stock_matches_filter(scd, data, "software"):
+				cnt_sw += 1
+			if _stock_matches_filter(scd, data, "ai_comm"):
+				cnt_ai += 1
+			if _stock_matches_filter(scd, data, "held"):
+				cnt_held += 1
+		var filter_pills: HFlowContainer = UiWidgets.make_filter_pill_bar([
+			{"id": "all", "label": "全部 (%d)" % listed.size(), "accent": ThemeFactory.COL_AGENCY},
+			{"id": "hardware", "label": "电子硬件 (%d)" % cnt_hw, "accent": ThemeFactory.COL_GOLD},
+			{"id": "software", "label": "软件 (%d)" % cnt_sw, "accent": ThemeFactory.COL_PRIMARY},
+			{"id": "ai_comm", "label": "芯片通信AI (%d)" % cnt_ai, "accent": ThemeFactory.COL_AGENCY},
+			{"id": "held", "label": "已持仓 (%d)" % cnt_held, "accent": ThemeFactory.COL_AMBER},
+		], stock_filter, func(sel_f: Variant) -> void:
+			stock_filter = String(sel_f)
+			# 用 sel_id_holder 里「当前真正显示的那只」回传，而不是入参 selected_stock_id：
+			# 入参是渲染入口时的旧值，筛选后选中项已改到首次匹配股，回传旧值会让上层选中态与
+			# 列表高亮对不上（选中项在「首次匹配股↔原股」之间跳变）。
+			on_select.call(int(sel_id_holder[0]))
+		, ThemeFactory.COL_AGENCY, true)
+		ex_v.add_child(filter_pills)
+
+		var shown_stocks: Array = []
+		for sk_f in listed:
+			if _stock_matches_filter(sk_f as Dictionary, data, stock_filter):
+				shown_stocks.append(sk_f)
+		if not shown_stocks.is_empty() and not _stock_matches_filter(sel_stock, data, stock_filter):
+			sel_stock = shown_stocks[0] as Dictionary
+			selected_stock_id = int(sel_stock["id"])
+			sel_id_holder[0] = selected_stock_id
+
+		# 表格表头细条
+		var tbl_hdr: HBoxContainer = HBoxContainer.new()
+		tbl_hdr.add_theme_constant_override("separation", 8)
+		ex_v.add_child(tbl_hdr)
+		var h_c1: Label = UiWidgets.make_label("股票代码及名称", 11, ThemeFactory.COL_MUTED, true)
+		h_c1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tbl_hdr.add_child(h_c1)
+		var h_c2: Label = UiWidgets.make_label("板块", 11, ThemeFactory.COL_MUTED, true)
+		h_c2.custom_minimum_size = Vector2(56, 0)
+		tbl_hdr.add_child(h_c2)
+		var h_c3: Label = UiWidgets.make_label("最新价", 11, ThemeFactory.COL_MUTED, true)
+		h_c3.custom_minimum_size = Vector2(58, 0)
+		h_c3.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		tbl_hdr.add_child(h_c3)
+		var h_c4: Label = UiWidgets.make_label("涨跌幅", 11, ThemeFactory.COL_MUTED, true)
+		h_c4.custom_minimum_size = Vector2(58, 0)
+		h_c4.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		tbl_hdr.add_child(h_c4)
+		var h_c5: Label = UiWidgets.make_label("持仓", 11, ThemeFactory.COL_MUTED, true)
+		h_c5.custom_minimum_size = Vector2(64, 0)
+		h_c5.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		tbl_hdr.add_child(h_c5)
+
+		var list_scroll: ScrollContainer = ScrollContainer.new()
+		list_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		list_scroll.custom_minimum_size = Vector2(0, 128)
+		list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+		ex_v.add_child(list_scroll)
+
+		var list_v: VBoxContainer = VBoxContainer.new()
+		list_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		list_v.add_theme_constant_override("separation", 4)
+		list_scroll.add_child(list_v)
+
+		if shown_stocks.is_empty():
+			var emp_f_hb: HBoxContainer = HBoxContainer.new()
+			emp_f_hb.add_theme_constant_override("separation", 8)
+			list_v.add_child(emp_f_hb)
+			var emp_f_l: Label = UiWidgets.make_label("当前筛选分类暂无对应股票，可切回【全部】浏览完整挂牌列表。", 12, ThemeFactory.COL_MUTED)
+			emp_f_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			emp_f_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			emp_f_hb.add_child(emp_f_l)
+			var b_reset_sf: Button = Button.new()
+			b_reset_sf.text = "显示全部挂牌股票"
+			ThemeFactory.style_role_button(b_reset_sf, "agency", 6)
+			b_reset_sf.pressed.connect(func() -> void:
+				stock_filter = "all"
+				on_select.call(selected_stock_id)
+			)
+			emp_f_hb.add_child(b_reset_sf)
+
+		for i in range(shown_stocks.size()):
+			var s: Dictionary = shown_stocks[i]
+			var sid: int = int(s["id"])
+			var cur_p: float = float(s["price"])
+			var prev_p: float = float(s["prev_price"])
+			var pct: float = ((cur_p - prev_p) / maxf(0.01, prev_p)) * 100.0
+			var is_up_row: bool = pct >= 0.0
+			var held: int = int(s.get("held_shares", 0))
+			var is_sel: bool = (sid == selected_stock_id)
+			var cat: Dictionary = data.categories_by_id.get(int(s.get("category_id", 0)), {})
+			var short_c: String = String(cat.get("name", "科技")).split("/")[0].split("(")[0].left(4)
+
+			# 对照 #05：告别旧版纯黑暗条，采用暖白纸面行 + 选中态暖琥珀金框
+			var row_p: PanelContainer = PanelContainer.new()
+			row_p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			var rbg: Color = ThemeFactory.COL_AMBER_SOFT if is_sel else ThemeFactory.COL_SURFACE_RAISED
+			var rbd: Color = ThemeFactory.COL_GOLD if is_sel else ThemeFactory.COL_BORDER_LIGHT
+			var row_sb: StyleBoxFlat = ThemeFactory.make_box(rbg, rbd, 7, 2 if is_sel else 1, 9, 5, 1 if is_sel else 0)
+			row_p.add_theme_stylebox_override("panel", row_sb)
+			row_p.gui_input.connect(func(ev: InputEvent) -> void:
+				if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+					on_select.call(sid)
+			)
+			list_v.add_child(row_p)
+
+			var rh: HBoxContainer = HBoxContainer.new()
+			rh.add_theme_constant_override("separation", 6)
+			rh.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row_p.add_child(rh)
+
+			var code_l: Label = UiWidgets.make_label(("✓ " if is_sel else "") + String(s["code"]), 11, ThemeFactory.COL_AMBER_HOVER if is_sel else ThemeFactory.COL_MUTED, true)
+			code_l.custom_minimum_size = Vector2(72, 0)
+			code_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			rh.add_child(code_l)
+
+			var nm_l: Label = UiWidgets.make_label(String(s["name"]), 13, ThemeFactory.COL_BRAND_NAVY if is_sel else ThemeFactory.COL_TEXT, true)
+			nm_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			nm_l.clip_text = true
+			nm_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			rh.add_child(nm_l)
+
+			var cat_b: PanelContainer = UiWidgets.make_badge(short_c, ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_TEXT_SUB)
+			cat_b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			rh.add_child(cat_b)
+
+			var pr_l: Label = UiWidgets.make_label("¥%.2f" % cur_p, 13, ThemeFactory.COL_TEXT, true)
+			pr_l.custom_minimum_size = Vector2(56, 0)
+			pr_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			pr_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			rh.add_child(pr_l)
+
+			var pct_s: String = "%s%.1f%%" % ["+" if is_up_row else "−", absf(pct)]
+			var pct_badge: PanelContainer = UiWidgets.make_badge(pct_s, ThemeFactory.COL_RED_SOFT if is_up_row else ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_RED_DARK if is_up_row else ThemeFactory.COL_GREEN_DARK)
+			pct_badge.custom_minimum_size = Vector2(56, 0)
+			pct_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			rh.add_child(pct_badge)
+
+			var held_l: Label = UiWidgets.make_label(("持%d股" % held) if held > 0 else "—", 11, ThemeFactory.COL_AMBER_HOVER if held > 0 else ThemeFactory.COL_MUTED, held > 0)
+			held_l.custom_minimum_size = Vector2(62, 0)
+			held_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			held_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			rh.add_child(held_l)
+
+		if not shown_stocks.is_empty():
+			# 暖白网格证券走势图
+			var spark: StockSparkChart = StockSparkChart.new()
+			spark.set_stock(sel_stock)
+			ex_v.add_child(spark)
+
+			# 交易操作栏
+			var held_n: int = int(sel_stock.get("held_shares", 0))
+			var avg_c: float = float(sel_stock.get("avg_cost", 0.0))
+			var cur_val: int = int(round(float(held_n) * float(sel_stock.get("price", 0.0))))
+			var pos_lbl: Label = UiWidgets.make_label("交易操作（当前持仓：%d 股  ·  均价：%s  ·  市值：%s  ·  累计落袋：%s%s）" % [
+				held_n,
+				("¥%.2f" % avg_c) if held_n > 0 else "—",
+				ThemeFactory.fmt_compact_money(cur_val),
+				"+" if state.stock_realized_profit >= 0 else "",
+				ThemeFactory.fmt_compact_money(state.stock_realized_profit),
+			], 11, ThemeFactory.COL_TEXT_SUB, true)
+			pos_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			ex_v.add_child(pos_lbl)
+
+			if bool(sel_stock.get("is_player", false)) or int(sel_stock.get("id", -1)) == 999:
+				var lock_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GOLD, ThemeFactory.COL_AMBER_SOFT)
+				ex_v.add_child(lock_card)
+				var lock_lbl: Label = UiWidgets.make_label("上市公司合规监管：创始人原始股与公司库存股（ZGC8888）不可通过二级市场散户通道直接买卖；请使用右侧【本公司市值管理】执行股份回购或派发年度分红。", 12, ThemeFactory.COL_AMBER_HOVER, true)
+				lock_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				lock_card.add_child(lock_lbl)
+			else:
+				var sel_id_cap: int = int(sel_stock["id"])
+				var sel_pr_f: float = maxf(1.0, float(sel_stock.get("price", 10.0)))
+				var fee_free_ui: bool = bool(EstateSim.protagonist_perk_info(state.protagonist_id).get("stock_fee_free", false))
+				var est_buy_total: Callable = func(sh_n: int) -> int:
+					var g_f: float = sel_pr_f * float(sh_n)
+					var f_i: int = 0 if fee_free_ui else maxi(10, int(round(g_f * StockSim.TRADE_FEE_RATE)))
+					return int(ceil(g_f)) + f_i
+
+				var buy_row: HBoxContainer = HBoxContainer.new()
+				buy_row.add_theme_constant_override("separation", 6)
+				ex_v.add_child(buy_row)
+				for qty in [100, 500, 2000]:
+					var bb: Button = Button.new()
+					bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					bb.text = "买入 %d 股" % qty
+					ThemeFactory.style_accent_button(bb, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_RED)
+					var qv: int = qty
+					UiWidgets.apply_affordability(bb, state.cash, int(est_buy_total.call(qv)))
+					bb.pressed.connect(func() -> void: on_action.call(StockSim.buy_stock(state, sel_id_cap, qv), "cash"))
+					buy_row.add_child(bb)
+				for pct_it in [{"lbl": "10%仓", "r": 0.10}, {"lbl": "30%仓", "r": 0.30}]:
+					var bp: Button = Button.new()
+					bp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					var eff_unit_f: float = sel_pr_f * (1.0 if fee_free_ui else (1.0 + StockSim.TRADE_FEE_RATE))
+					var sh_p: int = maxi(100, int(floor((float(maxi(0, state.cash)) * float(pct_it["r"])) / eff_unit_f / 100.0)) * 100)
+					bp.text = String(pct_it["lbl"])
+					bp.tooltip_text = "按当前现金 %s 买入约 %d 股" % [String(pct_it["lbl"]), sh_p]
+					ThemeFactory.style_ghost_button(bp, ThemeFactory.COL_RED_DARK, 8)
+					UiWidgets.apply_affordability(bp, state.cash, int(est_buy_total.call(sh_p)))
+					var sh_cap: int = sh_p
+					bp.pressed.connect(func() -> void: on_action.call(StockSim.buy_stock(state, sel_id_cap, sh_cap), "cash"))
+					buy_row.add_child(bp)
+
+				var sell_row: HBoxContainer = HBoxContainer.new()
+				sell_row.add_theme_constant_override("separation", 6)
+				ex_v.add_child(sell_row)
+				var b_s1: Button = Button.new()
+				b_s1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				b_s1.text = "卖出 100 股"
+				b_s1.disabled = held_n < 100
+				ThemeFactory.style_accent_button(b_s1, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
+				b_s1.pressed.connect(func() -> void: on_action.call(StockSim.sell_stock(state, sel_id_cap, 100), "cash"))
+				sell_row.add_child(b_s1)
+
+				var b_shalf: Button = Button.new()
+				b_shalf.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				b_shalf.text = "卖出半仓"
+				b_shalf.disabled = held_n <= 0
+				ThemeFactory.style_accent_button(b_shalf, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
+				b_shalf.pressed.connect(func() -> void: on_action.call(StockSim.sell_stock(state, sel_id_cap, maxi(1, held_n / 2)), "cash"))
+				sell_row.add_child(b_shalf)
+
+				var b_sall: Button = Button.new()
+				b_sall.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				b_sall.text = "全部清仓"
+				b_sall.disabled = held_n <= 0
+				ThemeFactory.style_role_button(b_sall, "danger", 7)
+				b_sall.pressed.connect(func() -> void: on_action.call(StockSim.sell_stock(state, sel_id_cap, held_n), "cash"))
+				sell_row.add_child(b_sall)
+
+		var nxt_unlisted: Dictionary = StockSim.next_unlisted_stock(state)
+		if not nxt_unlisted.is_empty():
+			ex_v.add_child(UiWidgets.make_label("下批新股 IPO 预告：%d年%02d月【%s】等陆续挂牌" % [
+				int(nxt_unlisted.get("list_year", 1992)), int(nxt_unlisted.get("list_month", 5)), String(nxt_unlisted.get("name", ""))
+			], 11, ThemeFactory.COL_MUTED))
+
+	# ---------------- 右栏：本公司市值管理（IPO / 回购 / 分红）+ 银行授信 ----------------
+	var right_col: VBoxContainer = VBoxContainer.new()
+	right_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_col.size_flags_stretch_ratio = 0.92
+	right_col.add_theme_constant_override("separation", 10)
+	split.add_child(right_col)
+
+	var ipo_req: Dictionary = StockSim.ipo_requirements(state, data)
+	var ipo_open: bool = bool(ipo_req.get("open", false))
+	var ipo_card: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(
+		ThemeFactory.COL_GOLD if (state.ipo_completed or bool(ipo_req["eligible"])) else ThemeFactory.COL_PRIMARY,
+		ThemeFactory.COL_SURFACE_WARM,
+		true, 10, 8
+	)
+	right_col.add_child(ipo_card)
+	var iv: VBoxContainer = VBoxContainer.new()
+	iv.add_theme_constant_override("separation", 8)
+	ipo_card.add_child(iv)
+	var ipo_hdr_r: String = "代码 ZGC8888" if state.ipo_completed else ("主板通道开放" if ipo_open else "1992-04开放")
+	iv.add_child(UiWidgets.make_dark_pine_header_bar("本公司市值管理 · " + ("已上市" if state.ipo_completed else "IPO 筹备"), "trophy", ipo_hdr_r))
+
+	if state.ipo_completed:
+		var own_sh: int = 0
+		var total_sh: int = 0
+		var own_pr: float = 18.0
+		for sk_p in state.stocks:
+			if bool(sk_p.get("is_player", false)) or int(sk_p.get("id", -1)) == 999:
+				own_sh = int(sk_p.get("held_shares", 0))
+				total_sh = int(sk_p.get("total_shares", 0))
+				own_pr = float(sk_p.get("price", 18.0))
+				break
+		var eff_tot_sh: int = maxi(own_sh, total_sh) if total_sh > 0 else maxi(1, own_sh) * 10
+		var own_eq_val: int = int(round(float(own_sh) * own_pr))
+		var mkt_cap_est: int = int(round(float(eff_tot_sh) * own_pr)) if total_sh > 0 or own_sh > 0 else state.ipo_valuation
+		var founder_pct: float = clampf(float(own_sh) * 100.0 / float(maxi(1, eff_tot_sh)), 0.0, 100.0)
+		var float_pct: float = maxf(0.0, 100.0 - founder_pct)
+		var conf_tag: String = "强劲 AA" if state.reputation >= 75 else ("稳健 A" if state.reputation >= 50 else "观察 B")
+		iv.add_child(UiWidgets.make_label("%s 股份有限公司（ZGC8888 · 主板上市）" % state.company_name, 12, ThemeFactory.COL_TEXT_SUB, true))
+		iv.add_child(UiWidgets.make_metric_triplet_bay([
+			{"label": "当前股价", "value": "¥%.2f" % own_pr, "sub": "创始人持 %d股" % own_sh, "color": ThemeFactory.COL_TEXT},
+			{"label": "总市值", "value": ThemeFactory.fmt_compact_money(mkt_cap_est), "sub": "持股市值 %s" % ThemeFactory.fmt_compact_money(own_eq_val), "color": ThemeFactory.COL_GOLD_DARK},
+			{"label": "市场信心", "value": conf_tag, "sub": "声望 %s" % state.fmt_rep(), "color": ThemeFactory.COL_PRIMARY},
+		], true))
+		var struct_lbl: Label = UiWidgets.make_label("创始人持股 %.1f%%  |  公众流通 %.1f%%  |  总股本 %s股" % [founder_pct, float_pct, ThemeFactory.fmt_compact_money(eff_tot_sh).trim_prefix("¥")], 11, ThemeFactory.COL_MUTED, true)
+		struct_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		iv.add_child(struct_lbl)
+
+		var bb_pv: Dictionary = StockSim.share_buyback_preview(state)
+		var bb_cd: int = int(bb_pv.get("cooldown_left", 0))
+		var bb_exhausted: bool = bool(bb_pv.get("float_exhausted", false))
+		var bb_cost: int = int(bb_pv.get("cost", 500000))
+		var b_bb: Button = Button.new()
+		b_bb.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(36.0))
+		b_bb.text = "公众流通股已全额回购" if bb_exhausted else (("股份回购冷却中（剩 %d 个月）" % bb_cd) if bb_cd > 0 else ("发起股份回购（%s · 提振股价+声望）" % ThemeFactory.fmt_compact_money(bb_cost)))
+		b_bb.tooltip_text = "二级市场股份回购：按市价回购公众流通股、股价拉升约 +%.1f%%、声望 +3（6 个月冷却）" % float(bb_pv.get("price_boost_pct", 0.5))
+		ThemeFactory.style_role_button(b_bb, "gold", 7)
+		if bb_exhausted or bb_cd > 0 or not bool(bb_pv.get("can_afford", false)):
+			b_bb.disabled = true
+		b_bb.pressed.connect(func() -> void: on_action.call(StockSim.execute_share_buyback(state), "fanfare"))
+		iv.add_child(b_bb)
+
+		var dv_pv: Dictionary = StockSim.annual_dividend_preview(state)
+		var dv_paid: bool = bool(dv_pv.get("already_paid", false))
+		var dv_cost: int = int(dv_pv.get("cost", 250000))
+		var b_dv: Button = Button.new()
+		b_dv.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(36.0))
+		b_dv.text = ("%d 年度股东分红已派发" % state.year) if dv_paid else ("派发年度股东分红（%s · 声望+4）" % ThemeFactory.fmt_compact_money(dv_cost))
+		b_dv.tooltip_text = "向公众股东派发年度现金分红：股价稳步上扬 +4.5%、声望 +4（每年限 1 次，要求现金 ≥ 2 倍分红额）"
+		ThemeFactory.style_role_button(b_dv, "positive", 7)
+		if dv_paid or not bool(dv_pv.get("can_afford", false)):
+			b_dv.disabled = true
+		b_dv.pressed.connect(func() -> void: on_action.call(StockSim.distribute_annual_dividend(state), "fanfare"))
+		iv.add_child(b_dv)
+	else:
+		if ipo_open:
+			iv.add_child(UiWidgets.make_label("主板敲钟上市资格核验（达成全部 4 项即可 IPO 募资）：", 12, ThemeFactory.COL_TEXT, true))
+		else:
+			var wait_l: Label = UiWidgets.make_label("企业 IPO 上市通道将于 1992年04月 南巡股份制改造浪潮后正式开放（可提前对照筹备上市指标）：", 12, ThemeFactory.COL_AMBER_HOVER, true)
+			wait_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			iv.add_child(wait_l)
+		var req_grid: GridContainer = GridContainer.new()
+		req_grid.columns = 2
+		req_grid.add_theme_constant_override("h_separation", 6)
+		req_grid.add_theme_constant_override("v_separation", 6)
+		iv.add_child(req_grid)
+		for req_it in [
+			{"t": "净资产 ≥ %s" % ThemeFactory.fmt_compact_money(int(ipo_req.get("need_net_worth", 3000000))), "ok": bool(ipo_req["ok_nw"])},
+			{"t": "企业声望 ≥ 60", "ok": bool(ipo_req["ok_rep"])},
+			{"t": "自研上市 ≥ 2款", "ok": bool(ipo_req["ok_prod"])},
+			{"t": "负债 ≤ 25%净资产", "ok": bool(ipo_req.get("ok_debt", true))},
+		]:
+			var rok: bool = bool(req_it["ok"])
+			var rb: Control = UiWidgets.make_badge(("✓ " if rok else "○ ") + String(req_it["t"]), ThemeFactory.COL_GREEN_SOFT if rok else ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_GREEN_DARK if rok else ThemeFactory.COL_TEXT_SUB)
+			rb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			req_grid.add_child(rb)
+
+		var b_ipo: Button = Button.new()
+		b_ipo.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(36.0))
+		b_ipo.text = "敲钟 IPO 上市（募集巨额资本）" if ipo_open else "待 1992年04月 开放主板 IPO 通道"
+		b_ipo.disabled = (not ipo_open) or (not bool(ipo_req["eligible"]))
+		ThemeFactory.style_role_button(b_ipo, "gold", 7)
+		b_ipo.pressed.connect(func() -> void: on_action.call(StockSim.execute_ipo(state, data), "fanfare"))
+		iv.add_child(b_ipo)
+
+	# 右栏下方：双轨现金流与商业银行授信操作卡（对照 #23，内部已内聚 2×2 借贷/提前还贷/一键全额清偿操作区）
+	render_credit_overview(right_col, state, data, true, on_action)

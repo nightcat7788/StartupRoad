@@ -402,6 +402,56 @@ func _test_operations_lead_antidilution_and_v2v3_wave(data: DataLoader) -> void:
 	_assert(int(v2_prod.get("upgrade_wave_months", 0)) == 4 and float(v2_prod.get("upgrade_wave_boost", 0.0)) >= 0.16 and float(v2_prod.get("upgrade_wave_boost", 0.0)) <= 0.34, "Operations 3.5: V2 launches with 4-month upgrade wave boost (m=%d boost=%.2f)" % [int(v2_prod.get("upgrade_wave_months", 0)), float(v2_prod.get("upgrade_wave_boost", 0.0))])
 	_assert(int(v2_prod["weighted_score"]) >= int(pv2["quality_floor"]), "Operations 3.5: V2 respects quality floor")
 
+	# 2b. 买断品（acquired_from_rival）不算「正式上市前代」：下一代不得白拿品质保底 / 换机潮 / 前代底蕴
+	var st_bq: GameState = TurnEngine.create_new_game(data, "heir", "买断前代测试", 3021)
+	st_bq.cash = 2000000
+	st_bq.staff.append({"id": 7771, "name": "买断测试主程", "room": "lab", "role": "software", "tech_skill": 45, "biz_skill": 40, "monthly_salary": 3000, "loyalty": 80})
+	st_bq.own_products.append({
+		"id": 9901, "name": "买断劲品 1.0", "category_id": 0, "kind": "software", "version": 1, "acquired_from_rival": true,
+		"weighted_score": 92, "total_sold": 8000, "unit_cost": 100, "stock": 40, "stock_cost": 4000,
+		"base_price": 900, "sell_price": 900, "age_months": 3, "launch_year": st_bq.year, "bug_risk": 4,
+		"protection_level": 0, "sales_channel": 0, "awareness": 60.0,
+	})
+	var pv_bq: Dictionary = OperationsSim.predecessor_preview(st_bq, 0)
+	_assert(not bool(pv_bq["has_predecessor"]) and int(pv_bq["quality_floor"]) == 0 and int(pv_bq["wave_months"]) == 0 and int(pv_bq["next_version"]) == 2, "Operations 3.5: bought rival product is not a shipped predecessor in preview (no floor / no wave, version stays continuous)")
+	var rng_bq: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_bq.seed = 777
+	MarketSim.settle_monthly_market(st_bq, data, rng_bq, [])
+	_assert(int((st_bq.category_markets.get("0", {}) as Dictionary).get("prev_best_q", 0)) < 92, "Operations 3.5: monthly settlement never books a bought product's score as category heritage")
+	var res_bq: Dictionary = OperationsSim.start_project(st_bq, data, 0, "自研二代", [4, 3, 3], 7771, true)
+	_assert(bool(res_bq["ok"]) and is_zero_approx(float((res_bq["project"] as Dictionary)["progress"])), "Operations 3.5: own project after a buyout starts without inherited progress")
+	(res_bq["project"] as Dictionary)["progress"] = 100.0
+	OperationsSim.settle_monthly_research(st_bq, data, rng_bq, [])
+	var own_bq: Dictionary = {}
+	for p_bq in st_bq.own_products:
+		if not bool((p_bq as Dictionary).get("acquired_from_rival", false)):
+			own_bq = p_bq
+	var bq_score: int = int(own_bq.get("weighted_score", -1))
+	_assert(not own_bq.is_empty() and int(own_bq.get("version", 0)) == 2 and bq_score > 0 and bq_score < 80, "Operations 3.5: launch after a buyout gets no bought-product quality floor (got %d)" % bq_score)
+	_assert(int(own_bq.get("upgrade_wave_months", -1)) == 0 and is_zero_approx(float(own_bq.get("upgrade_wave_boost", -1.0))), "Operations 3.5: no upgrade wave without a shipped predecessor")
+	var her_bq: Dictionary = st_bq.category_markets.get("0", {})
+	_assert(int(her_bq.get("prev_best_q", 0)) == bq_score and int(her_bq.get("prev_units", 8000)) < 8000, "Operations 3.5: retire-on-launch never books the bought product as heritage")
+	# 主动下架买断品同样不写前代底蕴
+	st_bq.own_products.append({
+		"id": 9902, "name": "买断劲品 2.0", "category_id": 0, "kind": "software", "version": 1, "acquired_from_rival": true,
+		"weighted_score": 95, "total_sold": 9000, "unit_cost": 100, "stock": 10, "stock_cost": 1000,
+		"base_price": 900, "sell_price": 900, "age_months": 3, "launch_year": st_bq.year, "bug_risk": 4,
+		"protection_level": 0, "sales_channel": 0, "awareness": 60.0,
+	})
+	var ret_bq: Dictionary = OperationsSim.retire_own_product(st_bq, 9902)
+	_assert(bool(ret_bq["ok"]) and int((st_bq.category_markets.get("0", {}) as Dictionary).get("prev_best_q", 0)) == bq_score, "Operations 3.5: retiring a bought product leaves category heritage untouched")
+
+	# 2c. 追加攻坚经费：临近完工时不得倒扣进度
+	var st_inj: GameState = TurnEngine.create_new_game(data, "heir", "追加经费测试", 3022)
+	st_inj.cash = 3000000
+	st_inj.staff.append({"id": 7791, "name": "经费测试主程", "room": "lab", "role": "software", "tech_skill": 55, "biz_skill": 50, "monthly_salary": 3000, "loyalty": 80})
+	var res_inj: Dictionary = OperationsSim.start_project(st_inj, data, 0, "临门一脚", [4, 3, 3], 7791)
+	var proj_inj: Dictionary = res_inj["project"]
+	proj_inj["progress"] = 99.0
+	var cash_inj: int = st_inj.cash
+	var inj_r: Dictionary = OperationsSim.inject_project_funding(st_inj, int(proj_inj["id"]))
+	_assert(bool(inj_r["ok"]) and st_inj.cash == cash_inj - int(inj_r["cost"]) and float(proj_inj["progress"]) >= 99.0, "DOS R&D: inject_project_funding never lowers progress of a near-complete project")
+
 	# Verify upgrade_wave_months decrements monthly in MarketSim
 	var rng_w: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng_w.seed = 777
@@ -489,6 +539,19 @@ func _test_npc_immersion_and_newspaper_quotes(data: DataLoader) -> void:
 	var d_ma: String = NpcEventSim.rival_dialogue_line(st, st.rivals[0], "ma_negotiation")
 	var d_pw: String = NpcEventSim.rival_dialogue_line(st, st.rivals[0], "price_war")
 	_assert(not d_ma.is_empty() and d_ma != d_pw, "NPC 3.7: rival_dialogue_line supports ma_negotiation & price_war contexts")
+
+	# 每条友商专属台词都必须是完整台词（非空、含引号、含公司名）。
+	# 判据说明：格式串缺占位符却仍 % cname 时，Godot 报 "not all arguments converted" 并把结果回退为参数本身，
+	# 台词会退化成裸公司名（无引号、无正文），因此额外断言必须以「引号开头」且长度足够。
+	for rv_dl in st.rivals:
+		var d_rel: String = NpcEventSim.rival_dialogue_line(st, rv_dl)
+		var rv_nm: String = String(rv_dl.get("name", "?"))
+		_assert(not d_rel.is_empty() and d_rel.begins_with("“"), "NPC 3.7: rival_dialogue_line is a full quoted line for %s" % rv_nm)
+		_assert(d_rel.find(st.company_name) != -1, "NPC 3.7: rival_dialogue_line carries company name for %s" % rv_nm)
+	# 定向覆盖 2021 年后才成立的 AI 时代友商（开局 rivals 里不存在，须显式构造）
+	for late_nm in ["灵境智能算力", "启元智能科技"]:
+		var d_late: String = NpcEventSim.rival_dialogue_line(st, {"name": late_nm, "relation": 20, "style": "研发型", "cash": 3200000})
+		_assert(d_late.begins_with("“") and d_late.length() > 30 and d_late.find(st.company_name) != -1, "NPC 3.7: %s AI-era dialogue is a full line with company name" % late_nm)
 
 	# Staff situational dialogues + legend dialogue + office bubbles
 	var m_qiu: Dictionary = {"id": 28, "name": "谢伯川", "room": "lab", "loyalty": 90, "affection": 50, "tech_skill": 97, "biz_skill": 91}
@@ -1185,9 +1248,22 @@ func _test_dos_rd_and_sales_deep_upgrade(data: DataLoader) -> void:
 	_assert(rt_st != null and rt_st.last_expo_turn == st.last_expo_turn and int(rt_st.own_products[0].get("protection_level", 0)) == 2, "DOS Save Compat: last_expo_turn and own_product DOS fields roundtrip cleanly")
 
 	# 7. Phase 2 DOS R&D & Sales: Launch Forecast, Era Ads, Ecosystem Synergy, Flash Sale, Newspaper Wire
+	# 注：forecast 的预算/路线差异需在「团队实力尚未超越前代基准」时观察——
+	# 当团队已超越前代时，V2+ 代际品质保底（quality_floor，前代 score 托底）会按设计抹平该差异，
+	# 此时各档位 mid_score 同为保底值属预期行为（见 operations_sim.gd:952 / :1328）。
 	var fc_lo: Dictionary = OperationsSim.project_launch_forecast(st, data, 0, [4, 3, 3], 9401, 0, 0)
 	var fc_hi: Dictionary = OperationsSim.project_launch_forecast(st, data, 0, [4, 3, 3], 9401, 2, 2)
-	_assert(not fc_lo.is_empty() and int(fc_hi["mid_score"]) > int(fc_lo["mid_score"]) and int(fc_hi["est_high"]) >= int(fc_hi["est_low"]), "DOS Forecast: heavy/core route predicts higher score than lean/mass (%d vs %d)" % [int(fc_hi["mid_score"]), int(fc_lo["mid_score"])])
+	_assert(not fc_lo.is_empty() and int(fc_hi["est_high"]) >= int(fc_hi["est_low"]), "DOS Forecast: estimate interval is well-ordered")
+	# 构造「团队未超越前代」的独立场景，验证重金攻坚+底层硬核确实预测出更高评分
+	var st_fc: GameState = TurnEngine.create_new_game(data, "researcher", "Forecast差异校验", 9421)
+	st_fc.year = 1996
+	st_fc.turn_index = 144
+	st_fc.staff.append({"id": 9421, "name": "资深主程", "role": "software", "room": "lab", "tech_skill": 86, "biz_skill": 55, "loyalty": 90, "monthly_salary": 1000})
+	st_fc.own_products.append({"id": 1, "name": "前代普通品", "category_id": 0, "version": 1, "weighted_score": 55, "quality": 55, "unit_cost": 200, "sell_price": 980, "stock": 200, "awareness": 80.0})
+	st_fc.category_max_version["0"] = 1
+	var fc_lo2: Dictionary = OperationsSim.project_launch_forecast(st_fc, data, 0, [4, 3, 3], 9421, 0, 0)
+	var fc_hi2: Dictionary = OperationsSim.project_launch_forecast(st_fc, data, 0, [4, 3, 3], 9421, 2, 2)
+	_assert(not fc_lo2.is_empty() and int(fc_hi2["mid_score"]) > int(fc_lo2["mid_score"]), "DOS Forecast: heavy/core route predicts higher score than lean/mass (%d vs %d)" % [int(fc_hi2.get("mid_score", 0)), int(fc_lo2.get("mid_score", 0))])
 	st.year = 1988
 	var ad88: String = MarketSim.ad_tier_label(st, 2, false)
 	st.year = 2005
@@ -1503,6 +1579,27 @@ func _test_category_lifecycle_realworld_sunset(data: DataLoader) -> void:
 			in_plan = true
 	_assert(not in_plan, "Lifecycle: auto-restock plan skips sunset-category own product")
 
+	# 退市 / 老化的存量品退出广告：广宣月费不再计提，且不能再对它新开广告（否则广告面板显示 ¥0 而账上照扣）
+	var st_ad: GameState = GameState.from_dict(st97.to_dict())
+	st_ad.own_products.append({"id": 9702, "name": "老汉卡二代", "category_id": 11, "kind": "hardware", "version": 1, "weighted_score": 82, "sell_price": 1200, "base_price": 1200, "unit_cost": 420, "stock": 30, "age_months": 3, "ad_tier": 2, "obsolete": false})
+	var dead_pid_ad: int = -1
+	for cp_ad in data.catalog_products:
+		if int(cp_ad.get("retire_month", 9999)) <= st_ad.turn_index:
+			dead_pid_ad = int(cp_ad["pid"])
+			break
+	_assert(dead_pid_ad >= 0, "Lifecycle ads: precondition - a catalog product already retired in 1997")
+	if dead_pid_ad >= 0:
+		st_ad.agencies.append({"id": 9703, "name": "退市代理", "pid": dead_pid_ad, "ad_tier": 1, "retired": false, "months_left": 6, "stock": 20})
+	MarketSim.sync_product_lifecycle_flags(st_ad, data)
+	var ag_dead_ad: Dictionary = {}
+	for ag_ad in st_ad.agencies:
+		if int((ag_ad as Dictionary).get("id", -1)) == 9703:
+			ag_dead_ad = ag_ad
+	_assert(int(st_ad.own_products[0].get("ad_tier", -1)) == 0 and not ag_dead_ad.is_empty() and bool(ag_dead_ad.get("retired", false)) and int(ag_dead_ad.get("ad_tier", -1)) == 0, "Lifecycle ads: retired / obsolete stock exits advertising when its lifecycle flags sync")
+	_assert(MarketSim.total_monthly_ad_spend(st_ad) == 0, "Lifecycle ads: total_monthly_ad_spend no longer bills ads on retired / obsolete stock")
+	var ad_dead_r: Dictionary = MarketSim.set_product_ad_tier(st_ad, "own:9702", 1)
+	_assert(not bool(ad_dead_r.get("ok", false)) and int(st_ad.own_products[0].get("ad_tier", -1)) == 0, "Lifecycle ads: set_product_ad_tier refuses retired / obsolete targets")
+
 	# 景气乘数叠加：退市后 category_market_info.mult 应低于原 0.88 下限（生命周期乘数不受景气窄带钳制）
 	var mkt97: Dictionary = MarketSim.category_market_info(st97, data, 11)
 	_assert(float(mkt97["mult"]) < 0.5 and String(mkt97["badge"]).contains("退市"), "Lifecycle: market mult %.3f < 0.5 with 退市 badge (got %s)" % [float(mkt97["mult"]), String(mkt97["badge"])])
@@ -1607,3 +1704,78 @@ func _test_category_lifecycle_realworld_sunset(data: DataLoader) -> void:
 		stk_cat_set[int(sk_c.get("category_id", -1))] = true
 	_assert(stk_cat_set.size() == data.categories.size(), "Stocks cover all %d tech categories (got %d)" % [data.categories.size(), stk_cat_set.size()])
 	_assert(ProgressionSim.GRADE_S == 80 and ProgressionSim.GRADE_SS == 94 and ProgressionSim.GRADE_SSS == 100, "Grade thresholds cleanly separate S(80) / SS(94) / SSS(100)")
+
+	# 数值口径回归：界面展示的数字必须与模拟层实际结算同源（2.9 深度审查修正）
+	# (1) 单厂月产能走工厂专用扩产曲线（同 total_factory_capacity），不能用卖场吞吐的 era_capacity_scale
+	var st_fc: GameState = TurnEngine.create_new_game(data, "heir", "产能口径测企", 9813)
+	var sites_bak_fc: Array = st_fc.owned_sites
+	st_fc.owned_sites = [{"landmark_id": 777, "name": "口径测试工厂", "mode": "owned", "role": "factory", "level": 1, "factory_capacity": 1000, "staff_capacity": 30, "store_capacity": 0, "monthly_rent": 0}]
+	st_fc.year = 2026
+	var fac_mult_fc: float = float(EstateSim.district_bonus_summary(st_fc).get("factory_cap_mult", 1.0))
+	var one_fac_cap: int = EstateSim.site_factory_capacity(st_fc, 1000)
+	_assert(EstateSim.era_factory_capacity_scale(2026) > EstateSim.era_capacity_scale(2026) * 3.0, "Factory Capacity 1: precondition - by 2026 the factory curve outruns the store curve (%.2fx vs %.2fx)" % [EstateSim.era_factory_capacity_scale(2026), EstateSim.era_capacity_scale(2026)])
+	_assert(one_fac_cap == int(round(1000.0 * fac_mult_fc * EstateSim.era_factory_capacity_scale(2026))) and one_fac_cap != int(round(1000.0 * fac_mult_fc * EstateSim.era_capacity_scale(2026))), "Factory Capacity 2: single-factory monthly capacity follows the factory curve (%d vs store-curve %d)" % [one_fac_cap, int(round(1000.0 * fac_mult_fc * EstateSim.era_capacity_scale(2026)))])
+	_assert(EstateSim.total_factory_capacity(st_fc) == one_fac_cap, "Factory Capacity 3: per-site capacity equals total_factory_capacity for a lone factory")
+	st_fc.year = 1984
+	_assert(EstateSim.site_factory_capacity(st_fc, 1000) == 1000, "Factory Capacity 4: 1984 capacity stays at the 1.0x base")
+	st_fc.owned_sites = sites_bak_fc
+
+	# (2) 订单回款口径：自研品按销售渠道让利后的净价结算——履约预览、冲标预览、迟交事件都不得再报毛额
+	var st_on: GameState = TurnEngine.create_new_game(data, "heir", "订单口径测企", 9814)
+	var op_on: Dictionary = {
+		"id": 9701, "name": "渠道让利测试品", "category_id": 0, "kind": "software", "version": 1,
+		"weighted_score": 70, "base_price": 1000, "sell_price": 1000, "unit_cost": 200, "stock": 500,
+		"awareness": 60.0, "protection_level": 0, "sales_channel": 2, "bug_risk": 0, "age_months": 1,
+	}
+	st_on.own_products.append(op_on)
+	var od_on: Dictionary = {"id": 9702, "kind": "wholesale", "client_name": "口径客户", "product_key": "own:9701", "product_name": "渠道让利测试品", "qty": 40, "unit_price": 1000, "expires_in": 3}
+	var pv_on: Dictionary = MarketSim.order_fulfill_preview(st_on, od_on)
+	_assert(int(pv_on.get("net_unit_price", -1)) == 850 and int(pv_on.get("gross_rev", -1)) == 34000, "Order Payout 1: own-product order preview reports net unit price and net revenue (850 x 40 = 34000, not 40000)")
+	_assert(MarketSim.order_payout(st_on, od_on) == 34000, "Order Payout 2: order_payout returns the net amount")
+	st_on.pending_orders.append(od_on)
+	var cash_on: int = st_on.cash
+	var ful_on: Dictionary = MarketSim.fulfill_order(st_on, 9702)
+	_assert(bool(ful_on.get("ok", false)) and int(ful_on.get("revenue", 0)) == 34000 and st_on.cash == cash_on + 34000, "Order Payout 3: fulfilling the order pays exactly the previewed net amount")
+	var od_tb: Dictionary = {"id": 9703, "kind": "tender", "client_name": "冲标客户", "product_key": "own:9701", "product_name": "渠道让利测试品", "qty": 40, "unit_price": 1000, "expires_in": 3}
+	var bpv_on: Dictionary = MarketSim.tender_bid_preview(st_on, data, od_tb)
+	_assert(int(bpv_on.get("bid_unit_price", 0)) == 1120 and int(bpv_on.get("bid_total", -1)) == 38080 and int(bpv_on.get("extra_rev", -1)) == 4080, "Order Payout 4: tender bid preview nets out the channel fee (bid %d / extra %d, not 44800 / 4800)" % [int(bpv_on.get("bid_total", -1)), int(bpv_on.get("extra_rev", -1))])
+	var ag_sig_on: Dictionary = MarketSim.sign_agency(st_on, data, int(MarketSim.available_catalog(st_on, data)[0]["pid"]), 20)
+	var ag_on: Dictionary = st_on.agencies[0] if not st_on.agencies.is_empty() else {}
+	var od_ag: Dictionary = {"id": 9704, "kind": "wholesale", "client_name": "代理客户", "product_key": "ag:%d" % int(ag_on.get("pid", -1)), "product_name": String(ag_on.get("name", "代理品")), "qty": 10, "unit_price": 1000, "expires_in": 3}
+	_assert(bool(ag_sig_on.get("ok", false)) and MarketSim.order_payout(st_on, od_ag) == 10000, "Order Payout 5: agency products keep the full contract price (no channel fee)")
+
+	# (3) 迟交 7 折事件里的「仍可回款」与折让同样按净额
+	var st_lt: GameState = TurnEngine.create_new_game(data, "heir", "迟交口径测企", 9815)
+	var op_lt: Dictionary = {
+		"id": 9711, "name": "迟交口径测试品", "category_id": 0, "kind": "software", "version": 1,
+		"weighted_score": 70, "base_price": 1000, "sell_price": 1000, "unit_cost": 200, "stock": 500,
+		"awareness": 60.0, "protection_level": 0, "sales_channel": 2, "bug_risk": 0, "age_months": 1,
+	}
+	st_lt.own_products.append(op_lt)
+	st_lt.set_auto_ops_mode(0)
+	st_lt.pending_orders = [{"id": 9712, "kind": "wholesale", "client_name": "迟交客户", "product_key": "own:9711", "product_name": "迟交口径测试品", "qty": 10, "unit_price": 1000, "expires_in": 1}]
+	var late_ev_on: Dictionary = {}
+	for ev_lt in TurnEngine.advance_month(st_lt, data):
+		if String((ev_lt as Dictionary).get("type", "")) == "orders_late":
+			late_ev_on = ev_lt
+	_assert(not late_ev_on.is_empty() and int(late_ev_on.get("recoverable_revenue", -1)) == 5950 and int(late_ev_on.get("discount_loss", -1)) == 2550, "Order Payout 6: late-delivery event reports net recoverable 5950 and net discount 2550 (15%% fee product, got %s / %s)" % [str(late_ev_on.get("recoverable_revenue", "none")), str(late_ev_on.get("discount_loss", "none"))])
+
+	# (4) 新项目工期预估把「立项后多 1 个并行项目」的分摊算进去（同 settle_monthly_research 的共享除数）
+	var st_eta: GameState = TurnEngine.create_new_game(data, "heir", "工期预估测企", 9816)
+	st_eta.cash = 3000000
+	var cands_eta: Array = TalentSim.available_candidates(st_eta, data)
+	if not cands_eta.is_empty():
+		TalentSim.hire_talent(st_eta, data, int(cands_eta[0]["id"]), "lab")
+	EstateSim.lease_landmark(st_eta, data, 2, "lab")
+	var sp1: Dictionary = OperationsSim.start_project(st_eta, data, 0, "预估甲", [4, 3, 3])
+	var sp2: Dictionary = OperationsSim.start_project(st_eta, data, 1, "预估乙", [4, 3, 3])
+	if bool(sp1.get("ok", false)) and bool(sp2.get("ok", false)) and st_eta.active_projects.size() == 2:
+		var p_new: Dictionary = st_eta.active_projects[1]
+		var eta_launched: Dictionary = OperationsSim.estimate_project_monthly_step(st_eta, data, p_new)
+		st_eta.active_projects.pop_back()
+		var eta_plain: Dictionary = OperationsSim.estimate_project_monthly_step(st_eta, data, p_new)
+		var eta_extra: Dictionary = OperationsSim.estimate_project_monthly_step(st_eta, data, p_new, 1)
+		_assert(int(eta_plain.get("months_left", 0)) < int(eta_launched.get("months_left", 0)), "Project ETA 1: precondition - ignoring the incoming project understates the real duration (%d vs %d months)" % [int(eta_plain.get("months_left", 0)), int(eta_launched.get("months_left", 0))])
+		_assert(int(eta_extra.get("months_left", -1)) == int(eta_launched.get("months_left", -2)) and is_equal_approx(float(eta_extra.get("step_pct", 0.0)), float(eta_launched.get("step_pct", 1.0))), "Project ETA 2: preview with count_extra=1 matches the estimate once the project is really launched")
+	else:
+		_assert(false, "Project ETA 0: precondition - two projects can be launched for the estimate check (%s / %s)" % [str(sp1.get("msg", "")), str(sp2.get("msg", ""))])

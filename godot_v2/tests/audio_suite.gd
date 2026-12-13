@@ -79,6 +79,7 @@ func _run_static_checks() -> void:
 			uniq[str((secs[sk] as Dictionary)["melody"])] = true
 		_assert(uniq.size() >= 3, "编曲 %s: 四段 melody 至少 3 种不同（实际 %d）" % [String(era), uniq.size()])
 		_assert(AudioSynth.DRUM_KITS.has(String(cfg.get("drum_kit", ""))), "编曲 %s: drum_kit 必须在 DRUM_KITS 中" % String(era))
+		_assert(int(cfg.get("bpm", 0)) >= 90 and not String(cfg.get("time_sig", "")).is_empty(), "编曲 %s: 必须声明显式 bpm 与 time_sig" % String(era))
 
 	# —— 循环接缝与电平 ——
 	for era in ERAS:
@@ -248,10 +249,13 @@ func _on_bgm_fade_finished() -> void:
 	var expected: AudioStream = (_audio.get("_bgm_cache") as Dictionary).get(_audio.current_era, null) as AudioStream
 	_assert(expected != null and player.stream == expected,
 		"淡入: 结束后主 player 应持有当前时代（%s）的流" % _audio.current_era)
-	_assert(ResourceLoader.exists("res://assets/audio/bgm_1990s.ogg"), "覆写轨: 1990s 必须提供 OGG 文件，禁止回退到未压缩 WAV")
-	var s90: AudioStream = (_audio.get("_bgm_cache") as Dictionary).get("1990s", null) as AudioStream
-	var is_ov90: bool = s90 is AudioStreamOggVorbis and (s90 as AudioStreamOggVorbis).loop
-	_assert(is_ov90, "覆写轨: 1990s 应命中外部 OGG 循环 BGM 覆写文件")
+	for era_ov in ERAS:
+		var ogg_p: String = "res://assets/audio/bgm_%s.ogg" % String(era_ov)
+		var has_f: bool = ResourceLoader.exists(ogg_p) or FileAccess.file_exists(ProjectSettings.globalize_path(ogg_p))
+		_assert(has_f, "覆写轨: %s 必须提供 OGG 实录配乐文件" % String(era_ov))
+		var s_ov: AudioStream = (_audio.get("_bgm_cache") as Dictionary).get(String(era_ov), null) as AudioStream
+		var is_ov: bool = s_ov is AudioStreamOggVorbis and (s_ov as AudioStreamOggVorbis).loop
+		_assert(is_ov, "覆写轨: %s 应命中外部 OGG 循环 BGM 覆写文件" % String(era_ov))
 	_assert(player_next != null and player_next.stream == null, "淡入: 结束后待命 player 应已清空")
 	_assert(_audio.get("_loaded_bgm_era") == _audio.current_era, "淡入: 结束后已加载时代应与当前时代一致")
 	if _curve_enabled:

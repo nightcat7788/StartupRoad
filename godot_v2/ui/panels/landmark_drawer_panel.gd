@@ -3,6 +3,64 @@ extends RefCounted
 
 # 右侧滑出式写字楼/地标商业抽屉面板
 
+# 对照设计稿 #09：选中地标的「蓝图发光选定环（Blueprint Ring）+ 悬浮名牌」
+# 纯代码绘制，不新增任何图片资源；颜色全部由 ThemeFactory.COL_BLUEPRINT_LINE 令牌派生。
+class SelectionGlowOverlay extends Control:
+	var bldg_name: String = ""
+	var bldg_sub: String = ""
+	var _tag_sb: StyleBoxFlat = null
+
+	func _init(p_name: String = "", p_sub: String = "") -> void:
+		bldg_name = p_name
+		bldg_sub = p_sub
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var tok: Color = ThemeFactory.COL_BLUEPRINT_LINE
+		var glow_c: Color = Color(tok.r, tok.g, tok.b, 0.92)
+		_tag_sb = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, glow_c, 8, 2, 8, 6)
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		if w < 40.0 or h < 40.0:
+			return
+		var tok: Color = ThemeFactory.COL_BLUEPRINT_LINE
+		var glow_c: Color = Color(tok.r, tok.g, tok.b, 0.92)
+		var mid_c: Color = Color(tok.r, tok.g, tok.b, 0.34)
+		var cx: float = w * 0.5
+		var cy: float = h * 0.70
+		var rx: float = minf(w * 0.30, 118.0)
+		var ry: float = rx * 0.34
+		var squash: float = ry / maxf(1.0, rx)
+		# 多层同心椭圆模拟辉光
+		for i in range(5, 0, -1):
+			var f: float = float(i) / 5.0
+			draw_set_transform(Vector2(cx, cy), 0.0, Vector2(1.0, squash))
+			draw_arc(Vector2.ZERO, rx * (0.55 + f * 0.55), 0.0, TAU, 48, Color(tok.r, tok.g, tok.b, 0.05 + (1.0 - f) * 0.16), 2.0)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		# 蓝图选定环本体 + 四向刻度
+		draw_set_transform(Vector2(cx, cy), 0.0, Vector2(1.0, squash))
+		draw_arc(Vector2.ZERO, rx, 0.0, TAU, 48, glow_c, 2.2)
+		draw_arc(Vector2.ZERO, rx * 0.86, 0.0, TAU, 48, mid_c, 1.4)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		for k in range(4):
+			var ang: float = float(k) * PI * 0.5
+			var dir_v: Vector2 = Vector2(cos(ang), sin(ang) * squash).normalized()
+			draw_line(Vector2(cx, cy) + dir_v * (rx - 7.0), Vector2(cx, cy) + dir_v * (rx + 7.0), glow_c, 1.8)
+		# 悬浮名牌（设计稿：白底蓝框名牌 + 引线指向建筑基座）
+		var bf: Font = ThemeFactory.get_bold_font()
+		var ff: Font = ThemeFactory.get_cjk_font()
+		var t1: Vector2 = bf.get_string_size(bldg_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
+		var t2: Vector2 = ff.get_string_size(bldg_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
+		var bw: float = maxf(t1.x, t2.x) + 22.0
+		var bh: float = 44.0
+		var bx: float = 10.0
+		var by: float = maxf(8.0, h - bh - 10.0)
+		draw_style_box(_tag_sb, Rect2(bx, by, bw, bh))
+		draw_string(bf, Vector2(bx + 11.0, by + 19.0), bldg_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ThemeFactory.COL_BRAND_NAVY)
+		draw_string(ff, Vector2(bx + 11.0, by + 36.0), bldg_sub, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
+		draw_line(Vector2(bx + bw * 0.5, by), Vector2(cx, cy - ry * 0.5), glow_c, 1.6)
+
+
 
 static func render(
 	drawer_body: VBoxContainer,
@@ -26,77 +84,90 @@ static func render(
 	var ztype: String = String(lm.get("zone_type", "mixed"))
 	var zlabel: String = String(lm.get("zone_label", EstateSim.ZONE_LABELS.get(ztype, "综合商办写字楼")))
 
-	var cap: PanelContainer = PanelContainer.new()
-	var cap_acc: Color = Color("#63C2B0") if ztype == "factory" else Color("#DFB462")
-	var cap_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#1C2421"), cap_acc, 10, 1, 14, 11, 4)
-	cap_sb.border_width_bottom = 2
-	cap.add_theme_stylebox_override("panel", cap_sb)
-	drawer_body.add_child(cap)
+	# 对照规范图 #09 01-Landmark Drawer：暖麻执政官抽屉抬头 + 512x512 统一描边建筑插画台 + MetricTripletBay
+	var sub_top_bar: HBoxContainer = HBoxContainer.new()
+	sub_top_bar.add_theme_constant_override("separation", 6)
+	drawer_body.add_child(sub_top_bar)
+	var crumb_l: Label = UiWidgets.make_label("地标地产详情 · Landmark Drawer", 12, ThemeFactory.COL_MUTED, true)
+	crumb_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sub_top_bar.add_child(crumb_l)
+	var b_cls: Button = Button.new()
+	b_cls.text = "✕"
+	b_cls.tooltip_text = "关闭抽屉 (Esc)"
+	b_cls.custom_minimum_size = Vector2(30, 30)
+	ThemeFactory.style_close_brass_button(b_cls)
+	UiWidgets.attach_button_juice(b_cls)
+	b_cls.pressed.connect(on_close)
+	sub_top_bar.add_child(b_cls)
+
+	var div_hdr: ColorRect = ColorRect.new()
+	div_hdr.color = ThemeFactory.COL_CARD_BORDER
+	div_hdr.custom_minimum_size = Vector2(0, 1)
+	drawer_body.add_child(div_hdr)
 
 	var top_h: HBoxContainer = HBoxContainer.new()
-	top_h.add_theme_constant_override("separation", 8)
-	cap.add_child(top_h)
+	top_h.add_theme_constant_override("separation", 10)
+	drawer_body.add_child(top_h)
+	top_h.add_child(UiWidgets.make_inline_icon("factory" if ztype == "factory" else "estate", 32))
 	var t_box: VBoxContainer = VBoxContainer.new()
 	t_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t_box.add_theme_constant_override("separation", 2)
 	top_h.add_child(t_box)
-	t_box.add_child(UiWidgets.make_label(String(lm["name"]), 19, Color("#F8FAFC"), true))
-	t_box.add_child(UiWidgets.make_label("%s · 坐标 (%d, %d)" % [zlabel, int(lm["col"]), int(lm["row"])], 12, cap_acc, true))
-	var b_cls: Button = Button.new()
-	b_cls.text = "关闭"
-	b_cls.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ThemeFactory.style_close_dark_button(b_cls)
-	UiWidgets.attach_button_juice(b_cls)
-	b_cls.pressed.connect(on_close)
-	top_h.add_child(b_cls)
+	t_box.add_child(UiWidgets.make_label(String(lm["name"]), 19, ThemeFactory.COL_TEXT, true))
+	t_box.add_child(UiWidgets.make_label("%s · 街区坐标 (%d, %d)" % [zlabel, int(lm["col"]), int(lm["row"])], 12, ThemeFactory.COL_TEXT_SUB, true))
 
 	var is_vac: bool = EstateSim.is_vacant_plot(lm)
 	var is_constructing: bool = (not site.is_empty() and String(site.get("mode", "")) == "constructing")
 	var built_r: String = String(site.get("role", "")) if (not site.is_empty() and String(site.get("mode", "")) == "owned") else ""
 	var is_vac_unbuilt_p: bool = is_vac and built_r.is_empty()
-	var btex: Texture2D = ThemeFactory.get_building_tex_for_landmark(lm, built_r)
+	var btex: Texture2D = ThemeFactory.get_starter_office_art(lm_id, lm) if lm_id in [0, 1, 3, 4] else ThemeFactory.get_building_tex_for_landmark(lm, built_r)
 	if btex != null:
 		var fl_cnt: int = int(lm.get("floors", 8))
 		var star_lbl: String = "★★★★★ 地标之王" if fl_cnt >= 22 else ("★★★★ 黄金地段" if (fl_cnt >= 14 or is_vac) else "★★★ 核心旺铺")
 		var z_short: String = ("在建工程 · 剩%d月" % int(site.get("build_months_left", 1))) if is_constructing else ("储备空地 · 可自建" if is_vac_unbuilt_p else ("工业制造基地" if ztype == "factory" else ("科研软件园" if ztype == "rd_office" else ("商业卖场旺铺" if ztype == "mall" else "综合商办核心"))))
-		var stage: UiWidgets.BlueprintPreviewStage = UiWidgets.BlueprintPreviewStage.new(btex, z_short, cap_acc, star_lbl, is_vac_unbuilt_p)
-		stage.custom_minimum_size = Vector2(0, 108)
-		drawer_body.add_child(stage)
+		# 对照设计稿 #09：选中地标叠加「蓝图发光选定环 + 悬浮名牌」（代码绘制，不依赖 3D 沙盘场景节点）
+		var stage_wrap: Control = Control.new()
+		stage_wrap.custom_minimum_size = Vector2(0, 196)
+		stage_wrap.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+		drawer_body.add_child(stage_wrap)
+		var stage: UiWidgets.ArchitecturalPreviewStage = UiWidgets.ArchitecturalPreviewStage.new(btex, z_short, star_lbl, is_vac_unbuilt_p)
+		stage.set_anchors_preset(Control.PRESET_FULL_RECT)
+		stage.custom_minimum_size = Vector2(0, 196)
+		stage_wrap.add_child(stage)
+		var glow: SelectionGlowOverlay = SelectionGlowOverlay.new(
+			String(lm.get("name", "")),
+			"%s · 街区坐标 (%d, %d)" % [zlabel, int(lm.get("col", 0)), int(lm.get("row", 0))]
+		)
+		glow.set_anchors_preset(Control.PRESET_FULL_RECT)
+		stage_wrap.add_child(glow)
 
-	var g: GridContainer = GridContainer.new()
-	g.columns = 2
-	g.add_theme_constant_override("h_separation", 8)
-	g.add_theme_constant_override("v_separation", 7)
-	drawer_body.add_child(g)
 	var cur_r: int = EstateSim.current_rent(lm, state.year)
 	var cur_b: int = EstateSim.effective_buy_price(lm, state.year, state.month)
 	var cur_bc: int = EstateSim.current_build_cost(lm, state.year)
 	var cap_sc: float = EstateSim.era_capacity_scale(state.year)
+	# 工厂产能走独立扩产曲线（同 EstateSim.total_factory_capacity），不能用卖场吞吐的 era_capacity_scale
+	var fac_sc: float = EstateSim.era_factory_capacity_scale(state.year)
 	var is_fac_zone: bool = ztype == "factory"
 	var is_vac_unbuilt: bool = is_vac and (site.is_empty() or EstateSim.is_site_inactive(String(site.get("mode", ""))))
 	if is_vac_unbuilt:
-		g.add_child(UiWidgets.make_kpi_tile("规划容积 / 工位", "可建 %d 层 · %d 人" % [int(lm["floors"]), int(lm["staff_capacity"])], ThemeFactory.COL_TEXT))
-		if is_fac_zone:
-			g.add_child(UiWidgets.make_kpi_tile("自建工厂产能", "%d 台/月" % int(round(float(int(lm.get("factory_capacity", 760))) * cap_sc)), ThemeFactory.COL_TEAL))
-		else:
-			g.add_child(UiWidgets.make_kpi_tile("自建卖场吞吐", "%d 台/月" % int(round(float(int(lm["store_capacity"])) * cap_sc)) if int(lm["store_capacity"]) > 0 else "专精研发中心", ThemeFactory.COL_PRIMARY))
-		g.add_child(UiWidgets.make_kpi_tile("%d年土地拍价" % state.year, ThemeFactory.fmt_compact_money(cur_b), ThemeFactory.COL_AMBER_HOVER))
-		g.add_child(UiWidgets.make_kpi_tile("%d年建安造价" % state.year, ThemeFactory.fmt_compact_money(cur_bc), ThemeFactory.COL_GREEN_DARK))
+		var cap_lbl_v: String = ("%d台/月" % int(round(float(int(lm.get("factory_capacity", 760))) * fac_sc))) if is_fac_zone else (("%d台/月" % int(round(float(int(lm["store_capacity"])) * cap_sc))) if int(lm["store_capacity"]) > 0 else "专精科研")
+		drawer_body.add_child(UiWidgets.make_metric_triplet_bay([
+			{"label": "规划规模", "value": "%d层·%d人" % [int(lm["floors"]), int(lm["staff_capacity"])]},
+			{"label": "工厂产能" if is_fac_zone else "卖场吞吐", "value": cap_lbl_v, "color": ThemeFactory.COL_PRIMARY},
+			{"label": "%d土地拍价" % state.year, "value": ThemeFactory.fmt_compact_money(cur_b), "sub": "建安 " + ThemeFactory.fmt_compact_money(cur_bc), "color": ThemeFactory.COL_GOLD_DARK},
+		], true))
 	else:
-		g.add_child(UiWidgets.make_kpi_tile("建筑层高 / 工位", "%d 层 · %d 人" % [int(lm["floors"]), int(site.get("staff_capacity", lm["staff_capacity"])) if not site.is_empty() else int(lm["staff_capacity"])], ThemeFactory.COL_TEXT))
-		if is_fac_zone:
-			g.add_child(UiWidgets.make_kpi_tile("工厂月产能", "%d 台/月" % int(round(float(int(site.get("factory_capacity", lm.get("factory_capacity", 480)))) * cap_sc)), ThemeFactory.COL_TEAL))
-		else:
-			var eff_store_cap: int = int(site.get("store_capacity", lm["store_capacity"])) if not site.is_empty() else int(lm["store_capacity"])
-			g.add_child(UiWidgets.make_kpi_tile("卖场月吞吐", "%d 台/月" % int(round(float(eff_store_cap) * cap_sc)) if eff_store_cap > 0 else "纯科研办公楼", ThemeFactory.COL_PRIMARY))
+		var eff_staff_c: int = int(site.get("staff_capacity", lm["staff_capacity"])) if not site.is_empty() else int(lm["staff_capacity"])
+		var eff_store_cap: int = int(site.get("store_capacity", lm["store_capacity"])) if not site.is_empty() else int(lm["store_capacity"])
+		var cap_lbl_b: String = ("%d台/月" % EstateSim.site_factory_capacity(state, int(site.get("factory_capacity", lm.get("factory_capacity", 480))))) if is_fac_zone else (("%d台/月" % int(round(float(eff_store_cap) * cap_sc))) if eff_store_cap > 0 else "纯科研楼")
 		var is_owned_now: bool = (not site.is_empty() and String(site.get("mode", "")) == "owned")
 		var owned_rent_inc: int = int(EstateSim.site_monthly_rental_breakdown(state, data, site)["total"]) if is_owned_now else EstateSim.owned_site_monthly_rental_income(lm, "owned", state.year)
-		g.add_child(UiWidgets.make_kpi_tile(
-			"自有物业月收租" if is_owned_now else "%d年承租月租" % state.year,
-			("+%s/月" % ThemeFactory.fmt_compact_money(owned_rent_inc)) if is_owned_now else ThemeFactory.fmt_money(cur_r),
-			ThemeFactory.COL_GREEN_DARK if is_owned_now else ThemeFactory.COL_TEXT_SUB
-		))
-		g.add_child(UiWidgets.make_kpi_tile("%d年整栋市价" % state.year, ThemeFactory.fmt_compact_money(EstateSim.site_market_value(lm, "owned", state.year)), ThemeFactory.COL_AMBER_HOVER))
+		var mkt_val_s: String = ThemeFactory.fmt_compact_money(EstateSim.site_market_value(lm, "owned", state.year))
+		drawer_body.add_child(UiWidgets.make_metric_triplet_bay([
+			{"label": "建筑规模", "value": "%d层·%d人" % [int(lm["floors"]), eff_staff_c]},
+			{"label": "工厂产能" if is_fac_zone else "卖场吞吐", "value": cap_lbl_b, "color": ThemeFactory.COL_PRIMARY},
+			{"label": "物业月收租" if is_owned_now else "承租月租", "value": ("+%s" % ThemeFactory.fmt_compact_money(owned_rent_inc)) if is_owned_now else ThemeFactory.fmt_compact_money(cur_r), "sub": "估值 " + mkt_val_s, "color": ThemeFactory.COL_GREEN_DARK if is_owned_now else ThemeFactory.COL_TEXT},
+		], true))
 
 	var dinfo: Dictionary = EstateSim.landmark_district_info(lm, state.year)
 	var is_hot_d: bool = bool(dinfo.get("is_hotspot", false))
@@ -120,7 +191,7 @@ static func render(
 	))
 	var dist_perk: Label = UiWidgets.make_label(
 		String(dinfo.get("hotspot_perk", "")) if is_hot_d else ("红利期 %s" % String(dinfo.get("hotspot_window", ""))),
-		11, Color("#9A3412") if is_hot_d else ThemeFactory.COL_MUTED, is_hot_d
+		11, ThemeFactory.COL_RED_DARK if is_hot_d else ThemeFactory.COL_MUTED, is_hot_d
 	)
 	dist_perk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dist_perk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -130,7 +201,7 @@ static func render(
 	dv_d.add_child(dist_base)
 
 	var roi_strip: PanelContainer = PanelContainer.new()
-	roi_strip.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#FAF5E8"), Color("#E6D2A2"), 9, 1, 11, 6))
+	roi_strip.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_WARNING_BORDER, 9, 1, 11, 6))
 	drawer_body.add_child(roi_strip)
 	var roi_txt: String = ""
 	var est_rent_inc: int = EstateSim.owned_site_monthly_rental_income(lm, "owned", state.year)
@@ -144,7 +215,7 @@ static func render(
 		roi_txt = "整栋产权收益：永久免缴自用月租 %s + 余层对外月收租 %s · 享中关村核心写字楼长期升值与银行授信抵押" % [
 			ThemeFactory.fmt_compact_money(cur_r), ThemeFactory.fmt_compact_money(est_rent_inc)
 		]
-	var roi_l: Label = UiWidgets.make_label(roi_txt, 11, Color("#854D0E"), true)
+	var roi_l: Label = UiWidgets.make_label(roi_txt, 11, ThemeFactory.COL_AMBER_HOVER, true)
 	roi_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	roi_strip.add_child(roi_l)
 
@@ -202,7 +273,7 @@ static func render(
 		con_pb.value = float(done_bm)
 		con_pb.show_percentage = false
 		con_pb.custom_minimum_size = Vector2(0, 12)
-		con_pb.add_theme_stylebox_override("background", ThemeFactory.make_box(Color("#E5D8BA"), Color("#C8B48A"), 5, 1, 0, 0))
+		con_pb.add_theme_stylebox_override("background", ThemeFactory.make_box(ThemeFactory.COL_WARNING_BORDER, ThemeFactory.COL_WARNING_BORDER, 5, 1, 0, 0))
 		con_pb.add_theme_stylebox_override("fill", ThemeFactory.make_box(ThemeFactory.COL_AMBER_HOVER, Color(0, 0, 0, 0), 5, 0, 0, 0))
 		conv.add_child(con_pb)
 		var con_info: Label = UiWidgets.make_label(
@@ -250,7 +321,7 @@ static func render(
 		b_norm_m.text = "常规工期 (6–9月)"
 		b_norm_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b_norm_m.custom_minimum_size = Vector2(0, 28)
-		b_norm_m.add_theme_font_size_override("font_size", 11)
+		b_norm_m.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 		if not build_rush_mode:
 			ThemeFactory.style_accent_button(b_norm_m, ThemeFactory.COL_BRAND_NAVY, ThemeFactory.COL_BRAND_NAVY_HOVER, ThemeFactory.COL_BRAND_CREAM_TEXT, 7)
 		else:
@@ -261,7 +332,7 @@ static func render(
 		b_rush_m.text = "赶工提速 (+25%造价 · 缩至4–6月)"
 		b_rush_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b_rush_m.custom_minimum_size = Vector2(0, 28)
-		b_rush_m.add_theme_font_size_override("font_size", 11)
+		b_rush_m.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 		if build_rush_mode:
 			ThemeFactory.style_accent_button(b_rush_m, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER, Color.WHITE, 7)
 		else:
@@ -278,7 +349,7 @@ static func render(
 			var r_lbl: String = String(EstateSim.ROLE_LABELS.get(r_key, "旗舰大楼"))
 			var r_mo: int = EstateSim.construction_months_for(r_key, build_rush_mode)
 			var r_icon: String = "market" if r_key == "store" else ("research" if r_key == "lab" else ("factory" if r_key == "factory" else "estate"))
-			var r_col: Color = ThemeFactory.COL_GREEN_DARK if r_key == "store" else (ThemeFactory.COL_PRIMARY if r_key == "lab" else (ThemeFactory.COL_TEAL if r_key == "factory" else Color("#B45309")))
+			var r_col: Color = ThemeFactory.COL_GREEN_DARK if r_key == "store" else (ThemeFactory.COL_PRIMARY if r_key == "lab" else (ThemeFactory.COL_TEAL if r_key == "factory" else ThemeFactory.COL_AMBER_HOVER))
 			var b_dev: Button = UiWidgets.make_icon_button("%s【%s】（%d个月 · %s）" % [act_prefix, r_lbl, r_mo, ThemeFactory.fmt_compact_money(cost_dev)], r_icon)
 			b_dev.custom_minimum_size = Vector2(0, 40)
 			ThemeFactory.style_accent_button(b_dev, r_col, r_col.lightened(0.1))
@@ -313,7 +384,7 @@ static func render(
 			drawer_body.add_child(b_lab)
 
 		if allowed_r.has("factory"):
-			var scaled_fac_cap: int = int(round(float(maxi(420, int(lm.get("factory_capacity", 480)))) * cap_sc))
+			var scaled_fac_cap: int = int(round(float(maxi(420, int(lm.get("factory_capacity", 480)))) * fac_sc))
 			var b_fac: Button = UiWidgets.make_icon_button("租入开设【生产工厂】（月产能 %d · 押金 %s）" % [scaled_fac_cap, ThemeFactory.fmt_money(cur_r)], "factory")
 			b_fac.custom_minimum_size = Vector2(0, 40)
 			ThemeFactory.style_accent_button(b_fac, ThemeFactory.COL_TEAL, ThemeFactory.COL_TEAL.lightened(0.1))
@@ -369,7 +440,7 @@ static func render(
 		var cur_lv: int = int(site["level"])
 		var up_cost: int = EstateSim.current_upgrade_cost(state, cur_lv, lm, site_role)
 		var b_up: Button = Button.new()
-		var up_slot_hint: String = "柜位+2 · " if site_role == "store" else ("柜位+1 · " if site_role == "hq" else ("研发+12%% · " if site_role == "lab" else ("产能+260 · " if site_role == "factory" else "")))
+		var up_slot_hint: String = "柜位+2 · " if site_role == "store" else ("柜位+1 · " if site_role == "hq" else ("研发+12% · " if site_role == "lab" else (("产能+%d · " % EstateSim.site_factory_capacity(state, 260)) if site_role == "factory" else "")))
 		b_up.text = "已达最高等级 Lv.5" if cur_lv >= 5 else "扩建升级至 Lv.%d（%s费用 %s）" % [cur_lv + 1, up_slot_hint, ThemeFactory.fmt_money(up_cost)]
 		b_up.custom_minimum_size = Vector2(0, 44)
 		b_up.disabled = cur_lv >= 5
@@ -427,11 +498,11 @@ static func render(
 				drawer_body.add_child(rep_row)
 			if state.owned_sites.size() > 1 and not (site_role == "hq" and EstateSim.sites_by_role(state, "hq").size() <= 1):
 				var sale_est: int = EstateSim.estimate_sale_price(lm, String(site.get("mode", "")), state.year, state.month)
-				var b_sell_s: Button = Button.new()
-				b_sell_s.text = "挂牌出售物业变现（到手 %s）" % ThemeFactory.fmt_compact_money(sale_est)
-				b_sell_s.custom_minimum_size = Vector2(0, 32)
-				ThemeFactory.style_ghost_button(b_sell_s, ThemeFactory.COL_RED_DARK, 8)
-				b_sell_s.pressed.connect(func() -> void: on_notify.call(EstateSim.sell_owned_site(state, data, lm_id), "cash"))
+				var b_sell_s: Button = UiWidgets.make_confirm_action_button(
+					"挂牌出售物业变现（到手 %s）" % ThemeFactory.fmt_compact_money(sale_est),
+					"确认售出该据点？不可撤销",
+					func() -> void: on_notify.call(EstateSim.sell_owned_site(state, data, lm_id), "cash"),
+					"ghost_danger", 3.0, 32.0)
 				drawer_body.add_child(b_sell_s)
 
 
@@ -448,14 +519,14 @@ static func _render_npc_tenants_card(
 ) -> void:
 	var max_ts: int = EstateSim.max_tenant_slots(lm)
 	var cur_tenants: Array = site.get("tenants", []) as Array
-	var t_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GOLD, Color("#FBF7EC"))
+	var t_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GOLD, ThemeFactory.COL_SURFACE_WARM)
 	drawer_body.add_child(t_card)
 	var tv: VBoxContainer = VBoxContainer.new()
 	tv.add_theme_constant_override("separation", 6)
 	t_card.add_child(tv)
 	tv.add_child(UiWidgets.make_label(
 		"富余楼层对外招租 NPC（%d / %d 席 · 额外月租 +%s）" % [cur_tenants.size(), max_ts, ThemeFactory.fmt_compact_money(npc_inc_st)],
-		12, Color("#78480B"), true
+		12, ThemeFactory.COL_GOLD_DARK, true
 	))
 	for raw_tn in cur_tenants:
 		var tn: Dictionary = raw_tn as Dictionary
@@ -482,7 +553,7 @@ static func _render_npc_tenants_card(
 		var b_tvis: Button = Button.new()
 		b_tvis.text = "拜访"
 		b_tvis.custom_minimum_size = Vector2(44, 24)
-		b_tvis.add_theme_font_size_override("font_size", 11)
+		b_tvis.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 		ThemeFactory.style_ghost_button(b_tvis, ThemeFactory.COL_PRIMARY, 6)
 		b_tvis.pressed.connect(func() -> void: on_open_panel.call("rival_interact", t_rid))
 		t_row.add_child(b_tvis)
@@ -490,7 +561,7 @@ static func _render_npc_tenants_card(
 		b_evict.text = "清退"
 		b_evict.tooltip_text = "提前解除租约腾出席位（双方外交关系 -12）"
 		b_evict.custom_minimum_size = Vector2(44, 24)
-		b_evict.add_theme_font_size_override("font_size", 11)
+		b_evict.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 		ThemeFactory.style_ghost_button(b_evict, ThemeFactory.COL_RED_DARK, 6)
 		b_evict.pressed.connect(func() -> void: on_notify.call(EstateSim.evict_npc_tenant(state, lm_id, t_rid), "click"))
 		t_row.add_child(b_evict)
@@ -521,7 +592,7 @@ static func _render_npc_tenants_card(
 				var b_rent_out: Button = Button.new()
 				b_rent_out.text = "招租 +%s/月" % ThemeFactory.fmt_compact_money(int(cand["monthly_rent"]))
 				b_rent_out.custom_minimum_size = Vector2(104, 24)
-				b_rent_out.add_theme_font_size_override("font_size", 11)
+				b_rent_out.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 				ThemeFactory.style_role_button(b_rent_out, "positive", 6)
 				b_rent_out.pressed.connect(func() -> void: on_notify.call(EstateSim.lease_out_to_npc(state, data, lm_id, c_rid), "cash"))
 				c_row.add_child(b_rent_out)
@@ -554,7 +625,7 @@ static func _render_site_manager_card(
 	var b_mgr: Button = Button.new()
 	b_mgr.custom_minimum_size = Vector2(0, 28)
 	b_mgr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b_mgr.add_theme_font_size_override("font_size", 11)
+	b_mgr.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 	if sales_list.is_empty():
 		b_mgr.text = "销售部暂无人员（请先招入销售）"
 		b_mgr.disabled = true
@@ -581,7 +652,7 @@ static func _render_site_manager_card(
 		var b_clr_m: Button = Button.new()
 		b_clr_m.text = "卸任"
 		b_clr_m.custom_minimum_size = Vector2(56, 28)
-		b_clr_m.add_theme_font_size_override("font_size", 11)
+		b_clr_m.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 		ThemeFactory.style_ghost_button(b_clr_m, ThemeFactory.COL_RED_DARK, 7)
 		b_clr_m.pressed.connect(func() -> void: on_notify.call(EstateSim.assign_site_manager(state, lm_id, -1)))
 		mgr_row.add_child(b_clr_m)
@@ -596,7 +667,7 @@ static func _render_occupants_card(
 	on_open_panel: Callable
 ) -> void:
 	var occ_card: PanelContainer = PanelContainer.new()
-	occ_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#F7F5EF"), Color("#D5CEC0"), 10, 1, 12, 8))
+	occ_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_HUD_MUTED, 10, 1, 12, 8))
 	drawer_body.add_child(occ_card)
 	var ov: VBoxContainer = VBoxContainer.new()
 	ov.add_theme_constant_override("separation", 5)
@@ -606,8 +677,8 @@ static func _render_occupants_card(
 	oh.add_theme_constant_override("separation", 6)
 	ov.add_child(oh)
 	var status_txt: String = "招商中"
-	var status_bg: Color = Color("#EAE6DC")
-	var status_fg: Color = Color("#64748B")
+	var status_bg: Color = ThemeFactory.COL_SURFACE_ALT
+	var status_fg: Color = ThemeFactory.COL_TEXT_SUB
 	var people_btns: Array = []
 	var summary_txt: String = "此刻楼内暂无企业入驻，租入或买断即可开启办公。"
 
@@ -633,10 +704,9 @@ static func _render_occupants_card(
 			summary_txt = "%d 人此刻在这里 · 卖场迎客中（月吞吐 %d 台）" % [matching_staff.size(), int(round(float(int(site.get("store_capacity", 90))) * sc_occ))]
 		elif role_o == "factory":
 			status_txt = "量产运转中"
-			status_bg = Color("#CCFBF1")
+			status_bg = ThemeFactory.COL_GREEN_SOFT
 			status_fg = ThemeFactory.COL_TEAL
-			var fc_occ: float = EstateSim.era_capacity_scale(state.year)
-			summary_txt = "%d 人此刻在这里 · 产线运转中（月产能 %d 台）" % [matching_staff.size(), int(round(float(int(site.get("factory_capacity", 480))) * fc_occ))]
+			summary_txt = "%d 人此刻在这里 · 产线运转中（月产能 %d 台）" % [matching_staff.size(), EstateSim.site_factory_capacity(state, int(site.get("factory_capacity", 480)))]
 		else:
 			status_txt = "总部运转中"
 			status_bg = ThemeFactory.COL_AMBER_SOFT
@@ -700,10 +770,10 @@ static func _render_occupants_card(
 			pb.text = String(pb_it["label"])
 			pb.tooltip_text = String(pb_it["tip"])
 			pb.custom_minimum_size = Vector2(0, 24)
-			pb.add_theme_font_size_override("font_size", 11)
+			pb.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 			pb.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_SURFACE, ThemeFactory.COL_BORDER, 7, 1, 8, 2, 0))
-			pb.add_theme_stylebox_override("hover", ThemeFactory.make_box(Color("#1C2421"), ThemeFactory.COL_HUD_GOLD_BORDER, 7, 1, 8, 2, 0))
+			pb.add_theme_stylebox_override("hover", ThemeFactory.make_box(ThemeFactory.COL_DARK_CARD, ThemeFactory.COL_HUD_GOLD_BORDER, 7, 1, 8, 2, 0))
 			pb.add_theme_color_override("font_color", ThemeFactory.COL_TEXT)
-			pb.add_theme_color_override("font_hover_color", Color("#FAF8F3"))
+			pb.add_theme_color_override("font_hover_color", ThemeFactory.COL_SURFACE_RAISED)
 			pb.pressed.connect(pb_it["cb"])
 			pflow.add_child(pb)

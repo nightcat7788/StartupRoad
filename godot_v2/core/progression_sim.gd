@@ -36,7 +36,7 @@ static func is_unlocked(state: GameState, feat: String) -> bool:
 					return true
 			return false
 		"rivalry":
-			return state.year > 1985 or (state.year == 1985 and state.month >= 4) or state.reputation >= 24 or state.total_own_products_launched >= 1
+			return state.year > 1985 or (state.year == 1985 and state.month >= 4) or state.reputation >= 24 or state.self_developed_product_count() >= 1
 		"factory":
 			if state.year >= 1986 or EstateSim.total_factory_capacity(state) > 0:
 				return true
@@ -195,15 +195,18 @@ static func apply_era_choice(state: GameState, choice_idx: int) -> Dictionary:
 	if rd_p > 0.0:
 		state.rd_bonus = minf(GameState.RD_BONUS_CAP, state.rd_bonus + rd_p)
 	if float(ch.get("sales_perm", 0.0)) > 0.0:
-		state.sales_bonus += float(ch["sales_perm"])
+		# 与读档端同一上限（GameState.SALES_BONUS_CAP），运行时与存读往返保持对称
+		state.sales_bonus = minf(GameState.SALES_BONUS_CAP, state.sales_bonus + float(ch["sales_perm"]))
 	if absf(float(ch.get("sales_temp", 0.0))) > 0.001:
 		var st_v: float = float(ch["sales_temp"])
 		if st_v > 0.0:
 			state.temp_sales_boost = maxf(state.temp_sales_boost, st_v)
 			state.temp_sales_months = maxi(state.temp_sales_months, 4)
 		else:
-			state.temp_sales_boost = st_v
-			state.temp_sales_months = 4
+			# 负向惩罚写入独立槽位并用 minf 合并（取最重的一个），
+			# 不再与正向增益共用一格——否则下一次正向 maxf 合并会把惩罚直接抹掉。
+			state.temp_sales_penalty = minf(state.temp_sales_penalty, st_v)
+			state.temp_sales_penalty_months = 4
 	if int(ch.get("loyalty_all", 0)) != 0:
 		var dl: int = int(ch["loyalty_all"])
 		for m in state.staff:
@@ -253,7 +256,7 @@ static func check_milestones(state: GameState, data: DataLoader, events: Array) 
 
 	var conds: Dictionary = {
 		"ms_first_team": state.staff.size() >= 2,
-		"ms_first_product": maxi(state.own_products.size(), state.total_own_products_launched) >= 1,
+		"ms_first_product": state.self_developed_product_count() >= 1,
 		"ms_million_club": nw >= 1000000,
 		"ms_own_tower": has_owned_tower,
 		"ms_ace_product": max_score >= 85,
@@ -293,12 +296,18 @@ static func check_milestones(state: GameState, data: DataLoader, events: Array) 
 
 
 static func check_era_quests(state: GameState, data: DataLoader, events: Array) -> void:
+	var v28_quests_active: bool = data != null and not data.era_quests.is_empty()
 	for q in GuideSteps.era_quests(state, data):
 		var qid: String = String(q.get("id", ""))
+		if state.start_year > int(q.get("end_year", 2026)):
+			continue
 		if int(q.get("unlock_year", 1984)) > state.year or state.completed_era_quests.has(qid):
 			continue
 		if bool(q.get("done", false)):
 			state.completed_era_quests[qid] = state.date_string()
+			# V2.8 启用 QuestSim 四时代目标链时仅同步旧版完成键以兼容旧查询，声望、编年史与弹窗统一归口 QuestSim。
+			if v28_quests_active:
+				continue
 			var rr: int = int(q.get("reward_rep", 2))
 			state.add_reputation(rr)
 			var honor: String = String(q.get("honor_title", ""))
@@ -437,17 +446,25 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 	var rank_n: int = maxi(2, int(rank_info.get("total", 2)))
 	var player_rank: int = clampi(int(rank_info.get("player_rank", rank_n)), 1, rank_n)
 	var nw_rank: int = int(round(14.0 * float(rank_n - player_rank) / float(rank_n - 1)))
-	score += nw_absolute + nw_rank
-	score += milestone_score(state.achieved_milestones.size())
-	var total_own_hist: int = maxi(state.own_products.size(), state.total_own_products_launched)
-	var own_raw: int = mini(18, int(round(float(total_own_hist) * 0.5)) + state.total_premium_products)
+	var nw_pts: int = nw_absolute + nw_rank
+	score += nw_pts
+	var ms_pts: int = milestone_score(state.achieved_milestones.size())
+	score += ms_pts
+	var total_own_hist: int = state.self_developed_product_count()
+	# 自研计分口径（数值优化 A · 方案 A2）：累计自研数 × 1 + 精品数 × 2，上限 18 分。
+	# 累计自研数用历史累计口径（含已退市品）；精品数用 state.total_premium_products，
+	# 即历史上 weighted_score ≥ 80 的自研品累计数（含已退市品与后期精装跨过 80 分的品）。
+	var own_raw: int = mini(18, total_own_hist + state.total_premium_products * 2)
 	var own_era_cap: int = 18 if state.completed_43_years else clampi(7 + int(round(float(state.year - 2010) * 0.6875)), 2, 18)
 	var own_score: int = mini(own_raw, own_era_cap)
 	score += own_score
-	score += 8 if state.ipo_completed else 0
-	score += mini(8, int(round(float(state.reputation) * 0.08)))
+	var ipo_pts: int = 8 if state.ipo_completed else 0
+	score += ipo_pts
+	var rep_pts: int = mini(8, int(round(float(state.reputation) * 0.08)))
+	score += rep_pts
 	var fac_sum: int = EstateSim.facility_level(state, "lab") + EstateSim.facility_level(state, "sales") + EstateSim.facility_level(state, "mgmt")
-	score += mini(10, state.ma_deals_done * 3 + mini(4, fac_sum / 2) + mini(3, state.annual_awards.size() / 2) + (1 if state.total_oem_profit >= 100000 else 0))
+	var eco_pts: int = mini(10, state.ma_deals_done * 3 + mini(4, fac_sum / 2) + mini(3, state.annual_awards.size() / 2) + (1 if state.total_oem_profit >= 100000 else 0))
+	score += eco_pts
 	# 破产局的分数按 BANKRUPT_SCORE_RATIO 折算：分项都真实发生过，但经营中断、
 	# 资产需打折变现，不折算会出现「97 分 + 评级 D」的自相矛盾展示。
 	var raw_score: int = score
@@ -563,5 +580,49 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 		"milestones_total": data.milestones.size(),
 		"ipo": state.ipo_completed,
 		"ipo_year": state.ipo_year if state.ipo_year > 0 else (state.year if state.ipo_completed else 0),
-		"years_played": clampi(state.year - 1984 + (1 if state.month >= 12 else 0), 1, 43),
+		"years_played": maxi(1, state.year - state.start_year + (1 if state.month >= 12 else 0)),
+		"breakdown": [
+			{
+				"id": "net_worth",
+				"title": "净资产绝对值+排名",
+				"subtitle": "净资产 %s · 排名 %d/%d" % [ThemeFactory.fmt_compact_money(nw), player_rank, rank_n],
+				"score": nw_pts,
+				"max": 34,
+			},
+			{
+				"id": "milestones",
+				"title": "时代里程碑",
+				"subtitle": "已达成 %d / %d 项时代印记" % [state.achieved_milestones.size(), data.milestones.size()],
+				"score": ms_pts,
+				"max": 26,
+			},
+			{
+				"id": "own_rd",
+				"title": "自研实业与精品",
+				"subtitle": "累计自研 %d 款 · 精品 %d 款" % [total_own_hist, state.total_premium_products],
+				"score": own_score,
+				"max": 18,
+			},
+			{
+				"id": "ipo",
+				"title": "敲钟上市IPO",
+				"subtitle": ("已成功敲钟上市 (%d年)" % (state.ipo_year if state.ipo_year > 0 else state.year)) if state.ipo_completed else "尚未完成主板敲钟上市",
+				"score": ipo_pts,
+				"max": 8,
+			},
+			{
+				"id": "reputation",
+				"title": "企业声望",
+				"subtitle": "当前行业声望 %d / 100" % state.reputation,
+				"score": rep_pts,
+				"max": 8,
+			},
+			{
+				"id": "ecosystem",
+				"title": "并购与制造生态",
+				"subtitle": "战略并购 %d 家 · 设施总级 %d · 峰会大奖 %d" % [state.ma_deals_done, fac_sum, state.annual_awards.size()],
+				"score": eco_pts,
+				"max": 10,
+			},
+		],
 	}

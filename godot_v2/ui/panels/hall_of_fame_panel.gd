@@ -3,6 +3,89 @@ extends RefCounted
 
 # 中关村创业名人堂（跨局成就图鉴 + 历代企业家荣耀榜）与商业合规关于致谢面板
 
+# 对照设计稿 #23：大幅金属勋章插画（代码绘制，不新增任何图片资源）
+# 已解锁 = 暖金金属盘 + 艾草绿绶带 + 内嵌真实成就图标；未解锁 = 灰化金属盘 + 锁扣
+class MetalMedal extends Control:
+	var unlocked: bool = false
+	var emblem: Texture2D = null
+	var rank_text: String = ""
+	var medal_col: Color = ThemeFactory.COL_GOLD
+
+	func _init(p_unlocked: bool = false, p_emblem: Texture2D = null, p_col: Color = ThemeFactory.COL_GOLD, p_rank: String = "") -> void:
+		unlocked = p_unlocked
+		emblem = p_emblem
+		medal_col = p_col
+		rank_text = p_rank
+		custom_minimum_size = Vector2(78, 78)
+		size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _draw() -> void:
+		var w: float = size.x
+		var h: float = size.y
+		var cx: float = w * 0.5
+		var cy: float = h * 0.44
+		var r: float = minf(w, h) * 0.32
+		var base_c: Color = medal_col if unlocked else ThemeFactory.COL_MEDAL_SILVER
+		var dark_c: Color = base_c.darkened(0.34)
+		var lite_c: Color = base_c.lightened(0.30)
+		var rib_c: Color = ThemeFactory.COL_PRIMARY if unlocked else ThemeFactory.COL_BORDER
+		# 两条下垂绶带
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(cx - r * 0.50, cy + r * 0.60), Vector2(cx - r * 0.08, cy + r * 0.56),
+			Vector2(cx - r * 0.20, cy + r * 1.42), Vector2(cx - r * 0.64, cy + r * 1.26),
+		]), rib_c)
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(cx + r * 0.50, cy + r * 0.60), Vector2(cx + r * 0.08, cy + r * 0.56),
+			Vector2(cx + r * 0.20, cy + r * 1.42), Vector2(cx + r * 0.64, cy + r * 1.26),
+		]), rib_c)
+		# 金属盘：外深环 + 主色盘 + 高光内环（金属反光层次）
+		draw_circle(Vector2(cx, cy), r, dark_c)
+		draw_circle(Vector2(cx, cy), r * 0.90, base_c)
+		draw_circle(Vector2(cx, cy), r * 0.76, lite_c)
+		draw_circle(Vector2(cx, cy), r * 0.68, base_c)
+		if emblem != null:
+			var em: Vector2 = emblem.get_size()
+			var sc: float = minf(r * 1.05 / maxf(1.0, em.x), r * 1.05 / maxf(1.0, em.y))
+			var dw: float = em.x * sc
+			var dh: float = em.y * sc
+			var mod_c: Color = ThemeFactory.COL_BRAND_CREAM_TEXT if unlocked else Color(0.80, 0.80, 0.76, 0.62)
+			draw_texture_rect(emblem, Rect2(cx - dw * 0.5, cy - dh * 0.5, dw, dh), false, mod_c)
+		elif not rank_text.is_empty():
+			var bf: Font = ThemeFactory.get_bold_font()
+			var ts: Vector2 = bf.get_string_size(rank_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
+			draw_string(bf, Vector2(cx - ts.x * 0.5, cy + ts.y * 0.35), rank_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ThemeFactory.COL_BRAND_CREAM_TEXT if unlocked else ThemeFactory.COL_TEXT_SUB)
+		if not unlocked:
+			# 未解锁：中央锁扣
+			draw_arc(Vector2(cx, cy), r * 0.32, PI, TAU, 18, ThemeFactory.COL_TEXT_SUB, 2.2)
+			draw_rect(Rect2(cx - r * 0.23, cy, r * 0.46, r * 0.32), ThemeFactory.COL_TEXT_SUB, true)
+
+
+
+static func build_ending_gala_payload(state: GameState, data: DataLoader) -> Dictionary:
+	# 终局成就殿堂演出的真实数据打包（六维 104 分制分项 + 总分 + 评级 + 企业称号 + 商业流派）。
+	# 全部取自 ProgressionSim.evaluate_final_score 的终局评定结果，绝不虚构任何分数。
+	if state == null or data == null:
+		return {}
+	var ev: Dictionary = ProgressionSim.evaluate_final_score(state, data)
+	var rows: Array = []
+	for bd_raw in ev.get("breakdown", []):
+		var bd_d: Dictionary = bd_raw as Dictionary
+		rows.append({
+			"title": String(bd_d.get("title", "")),
+			"score": int(bd_d.get("score", 0)),
+			"max": int(bd_d.get("max", 1)),
+		})
+	return {
+		"company": state.company_name,
+		"grade": String(ev.get("grade", "")),
+		"rank_title": String(ev.get("rank_title", "")),
+		"archetype_tag": String(ev.get("archetype_tag", "")),
+		"score": int(ev.get("score", 0)),
+		"score_max": int(ev.get("score_max", ProgressionSim.SCORE_MAX)),
+		"rows": rows,
+	}
+
 
 static func render_hall_of_fame(
 	body: VBoxContainer,
@@ -20,25 +103,16 @@ static func render_hall_of_fame(
 			unlocked_cnt += 1
 
 	# 统一圆角槽底双页签（外层模态标题已展示名人堂主副标题，此处不重复叠双层深色横幅）
-	var tab_bar: PanelContainer = PanelContainer.new()
-	tab_bar.add_theme_stylebox_override("panel", ThemeFactory.make_tab_track_box())
-	body.add_child(tab_bar)
-	var thb: HBoxContainer = HBoxContainer.new()
-	thb.add_theme_constant_override("separation", 6)
-	tab_bar.add_child(thb)
+	# 对照设计稿 #23：第三段签「关于致谢与合规声明」并入名人堂页签组（原先只有两段）
+	body.add_child(UiWidgets.make_segmented_tab_bar([
+		{"id": 0, "label": "商业成就图鉴 (%d / %d)" % [unlocked_cnt, total_ach], "icon": "trophy"},
+		{"id": 1, "label": "历代企业家荣耀榜 (%d / 10)" % hof_runs.size(), "icon": "report"},
+		{"id": 2, "label": "关于致谢与合规声明", "icon": "news"},
+	], active_tab, on_tab, ThemeFactory.COL_PRIMARY))
 
-	var tabs: Array[String] = [
-		"商业成就图鉴 (%d / %d)" % [unlocked_cnt, total_ach],
-		"历代企业家荣耀榜 (%d / 10)" % hof_runs.size(),
-	]
-	for i in range(tabs.size()):
-		var tb: Button = Button.new()
-		tb.text = tabs[i]
-		ThemeFactory.style_pill_tab(tb, active_tab == i, ThemeFactory.COL_GOLD_DARK)
-		var idx: int = i
-		tb.pressed.connect(func() -> void: on_tab.call(idx))
-		thb.add_child(tb)
-
+	if active_tab == 2:
+		render_credits(body)
+		return
 	if active_tab == 0:
 		_render_achievements_tab(body, unlocked_map, unlocked_cnt, total_ach)
 	else:
@@ -75,6 +149,10 @@ static func _render_achievements_tab(
 	var pl: Label = UiWidgets.make_label("商业传奇成就收集进度", 14, ThemeFactory.COL_TEXT, true)
 	pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ph.add_child(pl)
+	var st_lbl_ach: String = "Steam 成就已同步" if PlatformBridge.is_steam_active() else "本地档案 · Steam 映射就绪"
+	ph.add_child(UiWidgets.make_badge(st_lbl_ach, ThemeFactory.COL_AGENCY_SOFT, ThemeFactory.COL_AGENCY_DARK))
+	# 对照设计稿 #23：页签行右侧的「Steamworks 联动: N/M」真实同步计数
+	ph.add_child(UiWidgets.make_badge("Steamworks 联动: %d/%d" % [unlocked_cnt, total_ach], ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
 	ph.add_child(UiWidgets.make_label("%d / %d（%d%%）" % [unlocked_cnt, total_ach, pct], 13, ThemeFactory.COL_GOLD_DARK, true))
 
 	var pb: ProgressBar = ProgressBar.new()
@@ -85,8 +163,9 @@ static func _render_achievements_tab(
 	pb.add_theme_stylebox_override("fill", ThemeFactory.make_box(ThemeFactory.COL_GOLD, Color(0, 0, 0, 0), 5, 0, 0, 0))
 	pv.add_child(pb)
 
+	var vp_w_hof: float = body.get_viewport_rect().size.x if body.is_inside_tree() else 1280.0
 	var grid: GridContainer = GridContainer.new()
-	grid.columns = 2
+	grid.columns = ThemeFactory.responsive_grid_columns(vp_w_hof, 2, 430.0)
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 10)
 	body.add_child(grid)
@@ -96,7 +175,7 @@ static func _render_achievements_tab(
 		var done: bool = _is_unlocked(unlocked_map, aid)
 		var card_bg: Color = ThemeFactory.COL_AMBER_SOFT if done else ThemeFactory.COL_SURFACE_ALT
 		var card_acc: Color = ThemeFactory.COL_GOLD if done else ThemeFactory.COL_BORDER
-		var card: PanelContainer = UiWidgets.make_card(card_acc, card_bg)
+		var card: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(card_acc, card_bg, done, 12, 9)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(card)
 
@@ -104,27 +183,12 @@ static func _render_achievements_tab(
 		row.add_theme_constant_override("separation", 10)
 		card.add_child(row)
 
-		var icon_wrap: PanelContainer = PanelContainer.new()
-		icon_wrap.custom_minimum_size = Vector2(40, 40)
-		icon_wrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		icon_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(
-			Color("#FEF3C7") if done else ThemeFactory.COL_SURFACE_SOFT,
-			ThemeFactory.COL_GOLD if done else ThemeFactory.COL_BORDER_LIGHT,
-			10, 1, 8, 8
-		))
-		row.add_child(icon_wrap)
 		var icon_name: String = String(ach.get("icon", "report"))
 		var tex: Texture2D = ThemeFactory.get_icon(icon_name)
 		if tex == null:
 			tex = ThemeFactory.get_icon("report")
-		if tex != null:
-			var tr: TextureRect = TextureRect.new()
-			tr.texture = tex
-			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			tr.custom_minimum_size = Vector2(22, 22)
-			tr.modulate = ThemeFactory.COL_GOLD_DARK if done else Color("#94A3B8")
-			icon_wrap.add_child(tr)
+		# 对照设计稿 #23：成就图鉴改为大幅金属勋章插画（代码绘制，无新增图片资源）
+		row.add_child(MetalMedal.new(done, tex, ThemeFactory.COL_GOLD))
 
 		var tv: VBoxContainer = VBoxContainer.new()
 		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -175,7 +239,7 @@ static func _render_leaderboard_tab(body: VBoxContainer, hof_runs: Array) -> voi
 		var run: Dictionary = hof_runs[i] as Dictionary
 		rank_idx += 1
 		var is_top3: bool = rank_idx <= 3
-		var medal_bg: Color = ThemeFactory.COL_GOLD if rank_idx == 1 else (Color("#7B827E") if rank_idx == 2 else (Color("#B46326") if rank_idx == 3 else ThemeFactory.COL_BRAND_NAVY_RAISED))
+		var medal_bg: Color = ThemeFactory.COL_GOLD if rank_idx == 1 else (ThemeFactory.COL_MEDAL_SILVER if rank_idx == 2 else (ThemeFactory.COL_MEDAL_BRONZE if rank_idx == 3 else ThemeFactory.COL_BRAND_NAVY_RAISED))
 		var card_bg: Color = ThemeFactory.COL_AMBER_SOFT if rank_idx == 1 else ThemeFactory.COL_SURFACE
 		var card: PanelContainer = UiWidgets.make_card(medal_bg if is_top3 else ThemeFactory.COL_BORDER, card_bg)
 		body.add_child(card)
@@ -184,16 +248,11 @@ static func _render_leaderboard_tab(body: VBoxContainer, hof_runs: Array) -> voi
 		hb.add_theme_constant_override("separation", 12)
 		card.add_child(hb)
 
-		var medal: PanelContainer = PanelContainer.new()
-		medal.custom_minimum_size = Vector2(46, 46)
-		medal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		medal.add_theme_stylebox_override("panel", ThemeFactory.make_box(medal_bg, Color.WHITE if is_top3 else ThemeFactory.COL_HUD_BORDER, 12, 1, 0, 0, 2))
-		hb.add_child(medal)
 		var medal_txt: String = "1ST" if rank_idx == 1 else ("2ND" if rank_idx == 2 else ("3RD" if rank_idx == 3 else "#%d" % rank_idx))
-		var ml: Label = UiWidgets.make_label(medal_txt, 14 if is_top3 else 13, Color.WHITE, true)
-		ml.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		ml.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		medal.add_child(ml)
+		# 对照设计稿 #23：荣耀榜行首改用同一套金属勋章插画（1ST/2ND/3RD 刻在金属盘上）
+		var medal: MetalMedal = MetalMedal.new(true, null, medal_bg, medal_txt)
+		medal.custom_minimum_size = Vector2(58, 58)
+		hb.add_child(medal)
 
 		var info_v: VBoxContainer = VBoxContainer.new()
 		info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -213,6 +272,13 @@ static func _render_leaderboard_tab(body: VBoxContainer, hof_runs: Array) -> voi
 			title_h.add_child(UiWidgets.make_badge(rtitle, ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_TEXT_SUB))
 		# 破产局打红标：其 score 已按 BANKRUPT_SCORE_RATIO 折算，且在榜单中恒排在
 		# 所有通关局之后（见 ProfileStore._hof_ranks_before），标记可避免误读为 bug
+		if bool(run.get("hardcore_mode", false)):
+			title_h.add_child(UiWidgets.make_badge("★ 硬核", ThemeFactory.COL_RED_DARK, Color.WHITE))
+		var sc_id_r: String = String(run.get("scenario_id", "1984"))
+		if sc_id_r != "1984" and not sc_id_r.is_empty():
+			title_h.add_child(UiWidgets.make_badge("%s剧本" % sc_id_r, ThemeFactory.COL_AGENCY_SOFT, ThemeFactory.COL_AGENCY_DARK))
+		if bool(run.get("endless_mode", false)):
+			title_h.add_child(UiWidgets.make_badge("无尽长青", ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
 		var is_bk: bool = bool(run.get("bankrupt", false))
 		if is_bk:
 			title_h.add_child(UiWidgets.make_badge("资金链断裂", ThemeFactory.COL_RED_DARK, Color.WHITE))
@@ -251,11 +317,11 @@ static func _render_leaderboard_tab(body: VBoxContainer, hof_runs: Array) -> voi
 
 
 static func render_credits(body: VBoxContainer) -> void:
-	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "2.7.0"))
+	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "2.9.0"))
 
 	# 1. 品牌与版本主卡片（深海蓝金行政质感 + 官方图形徽标与横版字标）
 	var hero: PanelContainer = PanelContainer.new()
-	var hero_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#1C2421"), ThemeFactory.COL_HUD_GOLD_BORDER, 14, 1, 18, 12, 6)
+	var hero_sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_DARK_CARD, ThemeFactory.COL_HUD_GOLD_BORDER, 14, 1, 18, 12, 6)
 	hero_sb.border_width_bottom = 2
 	hero.add_theme_stylebox_override("panel", hero_sb)
 	body.add_child(hero)
@@ -283,7 +349,7 @@ static func render_credits(body: VBoxContainer) -> void:
 	var htop: HBoxContainer = HBoxContainer.new()
 	htop.add_theme_constant_override("separation", 10)
 	hv.add_child(htop)
-	htop.add_child(UiWidgets.make_label("《创业之路》", 22, Color("#FFF9E8"), true))
+	htop.add_child(UiWidgets.make_label("《创业之路》", 22, ThemeFactory.COL_SURFACE_WARNING, true))
 	htop.add_child(UiWidgets.make_badge("v%s · 1984 典藏版" % ver_s, ThemeFactory.COL_GOLD, Color.WHITE))
 	hv.add_child(UiWidgets.make_label("1984 — 2026  ·  中关村实景沙盘与现代科技公司双主视图商业模拟经营游戏", 13, ThemeFactory.COL_HUD_MUTED))
 
@@ -293,7 +359,7 @@ static func render_credits(body: VBoxContainer) -> void:
 		wwrap.custom_minimum_size = Vector2(186, 70)
 		wwrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		wwrap.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-		wwrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color("#141B18"), ThemeFactory.COL_GOLD, 10, 1, 0, 0))
+		wwrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_DARK_CARD, ThemeFactory.COL_GOLD, 10, 1, 0, 0))
 		hero_h.add_child(wwrap)
 		var wtr: TextureRect = TextureRect.new()
 		wtr.texture = wide_tex

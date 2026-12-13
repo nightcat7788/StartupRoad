@@ -292,7 +292,8 @@ static func _calc_project_monthly_gain(
 	avg_tech: float,
 	lab_count: int,
 	partner_rd: float,
-	share_div: float
+	share_div: float,
+	proj_count: int = -1
 ) -> float:
 	var cat_id: int = int(proj.get("category_id", 0))
 	var cat: Dictionary = data.categories_by_id.get(cat_id, {})
@@ -318,22 +319,25 @@ static func _calc_project_monthly_gain(
 		0.42, 1.55
 	)
 	var prio_mult: float = 1.0
-	if state.active_projects.size() >= 2:
+	# proj_count < 0 时取当前在研数；工期预估预览“即将立项”的项目时传入立项后的数量，优先级系数才与月结一致
+	if (proj_count if proj_count >= 0 else state.active_projects.size()) >= 2:
 		prio_mult = 1.20 if bool(proj.get("is_priority", false)) else 0.85
 	var speed_mult: float = clampf(raw_spd * prio_mult, 0.38, 1.75)
 	return maxf(0.35, speed_mult / share_div)
 
 
-static func estimate_project_monthly_step(state: GameState, data: DataLoader, proj: Dictionary) -> Dictionary:
+static func estimate_project_monthly_step(state: GameState, data: DataLoader, proj: Dictionary, count_extra: int = 0) -> Dictionary:
 	var lab_info: Dictionary = TalentSim.room_power(state, "lab")
 	var lab_count: int = int(lab_info.get("count", 0))
 	if lab_count <= 0:
 		return {"step_pct": 0.0, "months_left": 99}
 	var avg_tech: float = float(lab_info.get("avg_tech", 55.0))
 	var partner_rd: float = minf(0.24, float(NpcEventSim.partner_bonus_count(state, "lab")) * 0.08)
-	var proj_cnt: int = maxi(1, state.active_projects.size())
+	# count_extra：预览“即将立项”的新项目时传 1，把立项后的并行分摊与非优先级减速都算进去（同 settle_monthly_research），
+	# 否则已有项目在跑时预估工期会明显偏短
+	var proj_cnt: int = maxi(1, state.active_projects.size() + maxi(0, count_extra))
 	var share_div: float = 1.0 + float(maxi(0, proj_cnt - 1)) * 0.40
-	var monthly_gain: float = _calc_project_monthly_gain(state, data, proj, avg_tech, lab_count, partner_rd, share_div)
+	var monthly_gain: float = _calc_project_monthly_gain(state, data, proj, avg_tech, lab_count, partner_rd, share_div, proj_cnt)
 	var total_m: float = maxf(4.0, float(proj.get("total_months", 7)))
 	var step_pct: float = (monthly_gain / total_m) * 100.0
 	var rem_pct: float = maxf(0.0, 100.0 - float(proj.get("progress", 0.0)))
@@ -503,7 +507,7 @@ static func product_base_life(prod: Dictionary, current_year: int = 1984) -> int
 	var is_hw: bool = String(prod.get("kind", "software")) == "hardware"
 	var launch_y: int = int(prod.get("launch_year", 0))
 	if launch_y <= 0:
-		launch_y = clampi(current_year - int(prod.get("age_months", 0)) / 12, 1984, 2026)
+		launch_y = maxi(1984, current_year - int(prod.get("age_months", 0)) / 12)
 	if launch_y <= 1993:
 		return 60 if is_hw else 66
 	if launch_y <= 2003:
@@ -531,19 +535,17 @@ const ITERATION_ALIGN_OFFSET: float = 11.0
 static func expected_base_q(team_raw: float, ver: int, prev_best_q: int = 0, route_budget_mod: float = 0.0) -> float:
 	var base_q: float = team_raw
 	if ver >= 2 and prev_best_q > 0:
-		var step_bonus: float = maxf(2.0, 4.0 - 0.5 * float(ver - 1))
+		var step_bonus: float = clampf(4.0 - 0.5 * float(ver - 1), 0.5, 3.5)
 		var prev_base_q: float = float(prev_best_q) - ITERATION_ALIGN_OFFSET
 		var team_core: float = team_raw - route_budget_mod
 		if team_core < prev_base_q - 12.0:
-			# 团队实力相对前代基准断层超过 12 分时不给代际递进加分，防裁撤主力后无成本叠满 99。
-			# 预算/路线是玩家当期真实投入，不参与团队实力对折，避免高投入优势被保底再次抹平。
-			base_q = lerpf(team_core, prev_base_q, 0.5) + route_budget_mod
-			if route_budget_mod > 0.0:
-				# 仅真实追加投入可守住前代基准；零投入的断层团队仍会退步。
-				base_q = maxf(base_q, prev_base_q + route_budget_mod)
+			# 团队实力相对前代基准断层超过 12 分时不给代际递进加分，防裁撤主力后无成本叠满 99
+			base_q = lerpf(team_raw, prev_base_q, 0.5)
 		else:
-			var inherited_base: float = prev_base_q + 0.5 * route_budget_mod
-			base_q = maxf(team_raw, inherited_base) + step_bonus
+			# 软收敛上限：前代执行加成（加班/重金/品控）不可脱离真实研发班底在多代迭代中无限棘轮上推
+			var soft_cap: float = team_raw + 7.5
+			var inherited_base: float = minf(prev_base_q + 0.5 * route_budget_mod, soft_cap)
+			base_q = minf(90.0, maxf(team_raw, inherited_base) + step_bonus)
 	return base_q
 
 
@@ -565,8 +567,11 @@ static func predecessor_preview(state: GameState, category_id: int) -> Dictionar
 	for p in state.own_products:
 		if int(p.get("category_id", -1)) == category_id:
 			var pv_i: int = int(p.get("version", 1))
-			shipped_ver = maxi(shipped_ver, pv_i)
 			next_ver = maxi(next_ver, pv_i + 1)
+			if bool(p.get("acquired_from_rival", false)):
+				# 买断品只保证版本号连续，不算「正式上市前代」：不得继承起步进度 / 换机潮 / 品质保底
+				continue
+			shipped_ver = maxi(shipped_ver, pv_i)
 			prev_best_q = maxi(prev_best_q, int(p.get("weighted_score", 0)))
 			active_units_sum += int(p.get("total_sold", 0))
 			prev_ids.append(int(p.get("id", -1)))
@@ -791,8 +796,11 @@ static func inject_project_funding(state: GameState, proj_id: int) -> Dictionary
 		state.record_ledger("operating_expense", add_cost)
 		proj["extra_funded"] = true
 		proj["budget"] = int(proj.get("budget", 0)) + add_cost
-		proj["progress"] = minf(96.0, float(proj.get("progress", 0.0)) + 10.0)
-		return {"ok": true, "msg": "已为【%s】追加攻坚经费 ¥%d：进度立刻 +10%%，成品品质额外 +3！" % [String(proj["name"]), add_cost], "cost": add_cost}
+		# 进度封顶 96% 且只增不减：临近完工的项目追加经费只买品质 +3，不得倒扣进度
+		var prog_before: float = float(proj.get("progress", 0.0))
+		proj["progress"] = maxf(prog_before, minf(96.0, prog_before + 10.0))
+		var prog_gain: int = int(round(float(proj["progress"]) - prog_before))
+		return {"ok": true, "msg": "已为【%s】追加攻坚经费 ¥%d：进度立刻 +%d%%，成品品质额外 +3！" % [String(proj["name"]), add_cost, prog_gain], "cost": add_cost}
 	return {"ok": false, "msg": "未找到该在研项目。"}
 
 
@@ -1160,7 +1168,8 @@ static func _launch_finished_project(
 		var kept_p: Array = []
 		for old_p in state.own_products:
 			if int(old_p.get("category_id", -1)) == cat_id and int(old_p.get("version", 1)) < int(launched["version"]):
-				_record_category_heritage(state, cat_id, int(old_p.get("weighted_score", 0)), int(old_p.get("total_sold", 0)))
+				if not bool(old_p.get("acquired_from_rival", false)):
+					_record_category_heritage(state, cat_id, int(old_p.get("weighted_score", 0)), int(old_p.get("total_sold", 0)))
 				salvage_own_product_stock(state, old_p)
 				_purge_orders_for_own_product(state, int(old_p.get("id", -1)))
 				retired_old_names.append(String(old_p.get("name", "")))
@@ -1295,10 +1304,15 @@ static func _finalize_product(
 	var plat_q_fin: float = float(int(plat_fin.get("quality_bonus", 0)))
 	var prev_best_q: int = int(proj.get("prev_best_q", 0))
 	var prev_units: int = int(proj.get("prev_units", 0))
+	# 「正式上市前代」与 predecessor_preview 同一规则：买断品（acquired_from_rival）只保证版本号连续，
+	# 其评分 / 销量不算前代底蕴，也不得让下一代仅凭版本号白拿换机潮
+	var has_pred_fin: bool = int(state.category_max_version.get(str(cat_id), 0)) >= 1
 	for existing_p in state.own_products:
-		if int(existing_p.get("category_id", -1)) == cat_id:
-			prev_best_q = maxi(prev_best_q, int(existing_p.get("weighted_score", 0)))
-			prev_units = maxi(prev_units, int(existing_p.get("total_sold", 0)))
+		if int(existing_p.get("category_id", -1)) != cat_id or bool(existing_p.get("acquired_from_rival", false)):
+			continue
+		has_pred_fin = true
+		prev_best_q = maxi(prev_best_q, int(existing_p.get("weighted_score", 0)))
+		prev_units = maxi(prev_units, int(existing_p.get("total_sold", 0)))
 	var setup_raw: float = effective_tech * 0.60 + 2.0 + support_syn + rd_q_from_bonus + role_q_bonus + spec_q_bonus + leg_q_bonus + dist_q_bonus + fac_q_bonus + protag_q_bonus + plat_q_fin + bt_q_mod + rt_q_mod + ag_q_bonus + req_q_delta
 	var dev_exec_mod: float = pace_q_mod + extra_fund_q + qa_q_bonus + bug_q_mod + early_gap_pen
 	var base_q: float = expected_base_q(setup_raw, ver, prev_best_q, bt_q_mod + rt_q_mod) + dev_exec_mod
@@ -1336,8 +1350,9 @@ static func _finalize_product(
 			for i in range(dim_scores.size()):
 				dim_scores[i] = clampi(int(dim_scores[i]) + lift, 35, 99)
 
-	var wave_months: int = 4 if ver >= 2 else 0
-	var wave_boost: float = clampf(0.16 + float(prev_units) / 4500.0, 0.16, 0.34) if ver >= 2 else 0.0
+	var iter_wave: bool = ver >= 2 and has_pred_fin
+	var wave_months: int = 4 if iter_wave else 0
+	var wave_boost: float = clampf(0.16 + float(prev_units) / 4500.0, 0.16, 0.34) if iter_wave else 0.0
 	_record_category_heritage(state, cat_id, weighted_score, prev_units)
 
 	var base_unit_price: int = int(cat.get("base_unit_price", 800))
@@ -1557,9 +1572,11 @@ static func retire_own_product(state: GameState, prod_id: int) -> Dictionary:
 			var p_ret: Dictionary = state.own_products[i]
 			var nm: String = String(p_ret.get("name", "自研产品"))
 			var salv: int = salvage_own_product_stock(state, p_ret)
-			_record_category_heritage(state, int(p_ret.get("category_id", 0)), int(p_ret.get("weighted_score", 0)), int(p_ret.get("total_sold", 0)))
+			if not bool(p_ret.get("acquired_from_rival", false)):
+				_record_category_heritage(state, int(p_ret.get("category_id", 0)), int(p_ret.get("weighted_score", 0)), int(p_ret.get("total_sold", 0)))
 			_purge_orders_for_own_product(state, prod_id)
 			state.own_products.remove_at(i)
+			state.record_off_shelf("own", nm, int(p_ret.get("stock", 0)), salv, "主动下架")
 			var salv_s: String = "（余货按 5 折回收 ¥%d）" % salv if salv > 0 else ""
 			return {"ok": true, "msg": "已将老一代自研产品【%s】主动下架停产%s，腾出货架聚焦新品。" % [nm, salv_s], "salvage": salv}
 	return {"ok": false, "msg": "未找到该自研产品。"}
@@ -1578,6 +1595,8 @@ static func set_own_product_price(state: GameState, prod_id: int, new_price: int
 				p["flash_sale_months"] = 0
 				cancelled_flash = true
 			p["sell_price"] = clamped
+			if cancelled_flash:
+				MarketSim.finish_flash_sale(p)
 			var fl_note: String = "（提价已提前结束限时特卖）" if cancelled_flash else ""
 			return {"ok": true, "msg": "【%s】零售价已调整为 ¥%d（合理区间 ¥%d–¥%d）%s。" % [String(p["name"]), clamped, min_p, max_p, fl_note]}
 	return {"ok": false, "msg": "未找到该自研产品。"}

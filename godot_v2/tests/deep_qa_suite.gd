@@ -288,6 +288,70 @@ func _test_exploit_and_boundary_guards(data: DataLoader) -> void:
 			has_orphan = true
 	_assert(not has_orphan, "Boundary: expired agency MUST purge orphan pending_orders referencing ag:58")
 
+	# 8. 买断友商版权 ≠ 自主研发：不得计入自研/精品计数
+	#    否则时代任务奖、IPO「≥2 款产品」门槛、终局自研分都能纯靠买断白嫖。
+	var st_buy: GameState = TurnEngine.create_new_game(data, "speculator", "买断计数测试", 707)
+	st_buy.cash = 90000000
+	for _i in range(24):
+		TurnEngine.advance_month(st_buy, data)
+	if st_buy.rival_products.is_empty():
+		var cat_b: Dictionary = {}
+		for c in data.categories:
+			cat_b = c
+			break
+		var rv_b: Dictionary = {}
+		for r in st_buy.rivals:
+			rv_b = r
+			break
+		var rng_b: RandomNumberGenerator = RandomNumberGenerator.new()
+		rng_b.seed = 424242
+		st_buy.rival_products.append(RivalAiSim._create_rival_product(st_buy, rv_b, cat_b, rng_b, false))
+	var rp_b: Dictionary = st_buy.rival_products[0] as Dictionary
+	var own_before: int = st_buy.total_own_products_launched
+	var prem_before: int = st_buy.total_premium_products
+	var buy_b: Dictionary = MarketSim.acquire_rival_product(st_buy, data, int(rp_b.get("id", -1)))
+	_assert(bool(buy_b.get("ok", false)), "Buyout: acquiring a rival product succeeds")
+	_assert(st_buy.total_own_products_launched == own_before,
+		"Buyout: acquired rival product MUST NOT count as self-developed launch (before=%d after=%d)" % [own_before, st_buy.total_own_products_launched])
+	_assert(st_buy.total_premium_products == prem_before,
+		"Buyout: acquired rival product MUST NOT count as premium launch (before=%d after=%d)" % [prem_before, st_buy.total_premium_products])
+	_assert(st_buy.self_developed_product_count() == own_before,
+		"Buyout: self_developed_product_count() excludes acquired products (got %d, expected %d)" % [st_buy.self_developed_product_count(), own_before])
+
+	# 9. 负向销量惩罚不得被正向增益的 maxf 合并抹除
+	#    （早期实现让两者共用一个槽：maxf(-0.10, 0.14) = 0.14，2008 金融危机之类的惩罚形同虚设）
+	var st_pen: GameState = TurnEngine.create_new_game(data, "speculator", "销量惩罚测试", 808)
+	st_pen.sales_bonus = 0.0
+	st_pen.temp_sales_boost = 0.0
+	st_pen.temp_sales_months = 0
+	st_pen.temp_sales_penalty = 0.0
+	st_pen.temp_sales_penalty_months = 0
+	# 走真实时代抉择路径写入负向惩罚（1989 税务稽查的「收缩边际门店」= 4 月销量 -4%）
+	var pen_ev: Dictionary = {}
+	for e_ck in data.era_events:
+		if String(e_ck.get("id", "")) == "ev_1989_tax_audit":
+			pen_ev = e_ck
+			break
+	_assert(not pen_ev.is_empty(), "Sales penalty: ev_1989_tax_audit era event is available")
+	if not pen_ev.is_empty():
+		var pen_idx: int = -1
+		for i_ck in range((pen_ev.get("choices", []) as Array).size()):
+			if float((pen_ev["choices"][i_ck] as Dictionary).get("sales_temp", 0.0)) < -0.001:
+				pen_idx = i_ck
+				break
+		_assert(pen_idx >= 0, "Sales penalty: tax audit exposes a negative sales_temp choice")
+		if pen_idx >= 0:
+			st_pen.pending_era_event = {"title": "税务稽查", "choices": pen_ev.get("choices", [])}
+			ProgressionSim.apply_era_choice(st_pen, pen_idx)
+			_assert(st_pen.temp_sales_penalty < 0.0,
+				"Sales penalty: negative era choice writes into the dedicated penalty slot (got %f)" % st_pen.temp_sales_penalty)
+			var pen_keep: float = st_pen.temp_sales_penalty
+			st_pen.temp_sales_boost = maxf(st_pen.temp_sales_boost, 0.14)  # 正向增益合并
+			_assert(is_equal_approx(st_pen.temp_sales_penalty, pen_keep),
+				"Sales penalty: positive maxf merge MUST NOT cancel the negative penalty (before=%f after=%f)" % [pen_keep, st_pen.temp_sales_penalty])
+			_assert(st_pen.temp_sales_boost > 0.0,
+				"Sales penalty: positive boost still applies independently (got %f)" % st_pen.temp_sales_boost)
+
 
 func _test_era_events_and_modern_unlocks(data: DataLoader) -> void:
 	_assert(data.era_events.size() >= 19, "Data: >= 19 historical era events loaded (got %d)" % data.era_events.size())
@@ -382,6 +446,21 @@ func _test_save_integrity_and_corruption(data: DataLoader) -> void:
 	_assert(GameState.load_from_file(bad_p) == null, "Corruption: broken JSON returns null safely")
 	_assert(not bool(GameState.slot_meta(bad_p)["exists"]), "Corruption: slot_meta reports exists=false on broken JSON")
 	_assert(GameState.load_from_file("user://non_existent_zgc_slot_999.json") == null, "Corruption: missing file returns null safely")
+	# 语义损坏：外层 JSON 合法，但嵌套记录、日期与关键数值非法时必须安全迁移而非脚本报错
+	var semantic_bad: GameState = GameState.from_dict({
+		"save_version": 2, "year": -4, "month": 99, "turn_index": -7,
+		"cash": {"bad": true}, "reputation": 999, "rep_progress": {"bad": true},
+		"next_product_id": [], "month_ledger": {"sales_revenue": {"bad": true}},
+		"active_patent_royalties": [17, {"product_id": 1, "months_left": 3}],
+		"chronicle": ["bad", {"date": "1984年01月", "text": "有效大事"}],
+		"own_products": [42, {"id": 1, "weighted_score": 80}],
+		"staff": ["bad", {"id": 2, "name": "有效员工"}],
+	})
+	_assert(semantic_bad != null and semantic_bad.year == 1984 and semantic_bad.month == 12 and semantic_bad.turn_index == 0, "Corruption: semantic dates and turn index are clamped to valid ranges")
+	_assert(semantic_bad != null and semantic_bad.cash == 100000 and semantic_bad.reputation == 100, "Corruption: invalid scalar types and out-of-range reputation fall back safely")
+	_assert(semantic_bad != null and semantic_bad.own_products.size() == 1 and semantic_bad.staff.size() == 1, "Corruption: nested non-dictionary records are filtered without script errors")
+	_assert(semantic_bad != null and semantic_bad.rep_progress == 0.0 and semantic_bad.next_product_id == 1 and int(semantic_bad.month_ledger.get("sales_revenue", -1)) == 0, "Corruption: scalar fields and ledger buckets reject wrong JSON types without script errors")
+	_assert(semantic_bad != null and semantic_bad.active_patent_royalties.size() == 1 and semantic_bad.chronicle.size() == 1, "Corruption: royalty and chronicle collections retain only valid dictionary records")
 
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_p))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(bad_p))
@@ -420,8 +499,23 @@ func _test_bankruptcy_and_ending_state_machine(data: DataLoader) -> void:
 	st_fin.turn_index = 515
 	TurnEngine.advance_month(st_fin, data)
 	_assert(st_fin.completed_43_years and st_fin.year == 2026 and st_fin.month == 12, "Ending: 2026-12 advance sets completed_43_years")
+	# turn_index 与年月必须同口径：终局把日期回拨到 2026-12，计数器也要回到 (2026-1984)*12+11 = 515，
+	# 否则无尽模式此后永久错开一个月（门禁提前、12 月股息对同一显示月重复派发、常青品退市播报被跳过）。
+	_assert(st_fin.turn_index == 515, "Ending: turn_index rolls back with the date (expected 515, got %d)" % st_fin.turn_index)
 	var evs_post: Array = TurnEngine.advance_month(st_fin, data)
-	_assert(evs_post.is_empty() and st_fin.turn_index == 516, "Ending: post-43y advance_month is strictly locked")
+	_assert(evs_post.is_empty() and st_fin.turn_index == 515, "Ending: post-43y advance_month is strictly locked")
+
+	# 无尽模式接续：解除终局锁定后，下一回合必须从 516 继续，日期推进到 2027-01
+	var st_endless: GameState = TurnEngine.create_new_game(data, "heir", "无尽接续测试", 2222)
+	st_endless.year = 2026
+	st_endless.month = 12
+	st_endless.turn_index = 515
+	TurnEngine.advance_month(st_endless, data)
+	st_endless.endless_mode = true
+	st_endless.completed_43_years = false
+	TurnEngine.advance_month(st_endless, data)
+	_assert(st_endless.turn_index == 516 and st_endless.year == 2027 and st_endless.month == 1,
+		"Ending: endless mode continues at 516 / 2027-01 (got %d / %d-%02d)" % [st_endless.turn_index, st_endless.year, st_endless.month])
 
 
 func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
@@ -716,7 +810,7 @@ func _test_rival_ai_newspaper_and_audio_extensions(data: DataLoader) -> void:
 	mq_qa.bind(data, st_int)
 	var qa_vehs: Array = mq_qa.get("_vehicles")
 	var qa_peds: Array = mq_qa.get("_peds")
-	_assert(qa_vehs.size() == 32 and qa_peds.size() == 48 and mq_qa._buildings_root.get_child_count() == 24, "3D CityMap Traffic: 24 blocks, 32 vehicles & 48 peds initialized")
+	_assert(qa_vehs.size() == 32 and qa_peds.size() == 48 and mq_qa._buildings_root.get_child_count() == 48, "3D CityMap Traffic: 48 blocks, 32 core vehicles & 48 peds initialized")
 	var init_t_qa: Array[float] = []
 	for c0 in qa_vehs:
 		init_t_qa.append(float((c0 as Dictionary)["t"]))
@@ -1429,6 +1523,49 @@ func _test_audit_regressions(data: DataLoader) -> void:
 		if String((e5 as Dictionary).get("type", "")) == "stock_dividend":
 			got_self_div = true
 	_assert(not got_self_div and st5.cash == c_post_ipo, "Audit #5: December IPO locks same-month self-stock dividend")
+
+	# Audit #5b: 本公司股票（ZGC8888）永不参与 12 月被动分红——公司是分红付款方而非收款方，凭空派现等于印钱；
+	# 对照组：持股满月的友商股票照常分红（防止修过头）
+	var st5b: GameState = TurnEngine.create_new_game(data, "heir", "自股分红审计", 70051)
+	st5b.year = 1995
+	st5b.month = 11
+	st5b.turn_index = 130
+	st5b.reputation = 85
+	st5b.cash = 10000000
+	st5b.own_products.append({"id": 611, "name": "自股旗舰", "category_id": 0, "kind": "software", "weighted_score": 90, "stock": 10, "base_price": 800, "sell_price": 800, "unit_cost": 100})
+	st5b.own_products.append({"id": 612, "name": "自股二号", "category_id": 1, "kind": "software", "weighted_score": 88, "stock": 10, "base_price": 900, "sell_price": 900, "unit_cost": 100})
+	var ipo_r5b: Dictionary = StockSim.execute_ipo(st5b, data)
+	_assert(bool(ipo_r5b.get("ok", false)), "Audit #5b: precondition - company listed before its first December")
+	var ps5b: Dictionary = StockSim._find_player_stock(st5b)
+	var npc5b: Dictionary = st5b.stocks[1] if st5b.stocks.size() > 1 else {}
+	ps5b["last_buy_turn"] = -99
+	ps5b["bought_this_turn_idx"] = -99
+	st5b.month = 12
+	var cash_pre5b: int = st5b.cash
+	var evs5b: Array = []
+	var rng5b: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng5b.seed = 56
+	StockSim.settle_monthly_stocks(st5b, data, rng5b, evs5b)
+	var own_div5b: bool = false
+	for e5b in evs5b:
+		if String((e5b as Dictionary).get("type", "")) == "stock_dividend":
+			own_div5b = true
+	_assert(not own_div5b and st5b.cash == cash_pre5b and st5b.stock_realized_profit == 0, "Audit #5b: own company stock (ZGC8888) never pays the player a passive December dividend")
+	if not npc5b.is_empty():
+		npc5b["list_year"] = 1990
+		npc5b["list_month"] = 1
+		npc5b["held_shares"] = 1000
+		npc5b["last_buy_turn"] = -99
+		npc5b["bought_this_turn_idx"] = -99
+		st5b.month = 12
+		var cash_pre5c: int = st5b.cash
+		var evs5c: Array = []
+		StockSim.settle_monthly_stocks(st5b, data, rng5b, evs5c)
+		var npc_div5b: bool = false
+		for e5c in evs5c:
+			if String((e5c as Dictionary).get("type", "")) == "stock_dividend":
+				npc_div5b = true
+		_assert(npc_div5b and st5b.cash > cash_pre5c, "Audit #5b: seasoned rival-stock holdings still receive the December dividend")
 
 	# Audit #6: 闪促期间提价立即撤销闪促 + 强制退役残值清仓
 	var st6: GameState = TurnEngine.create_new_game(data, "heir", "审计回归6", 7006)

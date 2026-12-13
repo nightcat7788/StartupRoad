@@ -2,6 +2,8 @@ class_name StockSim
 extends RefCounted
 
 const TRADE_FEE_RATE: float = 0.002
+const BASE_BANK_LOAN_MONTHLY_RATE: float = 0.0065
+const HARDCORE_LOAN_MULT: float = 1.25
 
 
 static func init_stocks(state: GameState, data: DataLoader) -> void:
@@ -95,6 +97,8 @@ static func buy_stock(state: GameState, stock_id: int, shares: int) -> Dictionar
 	var st: Dictionary = get_stock(state, stock_id)
 	if st.is_empty():
 		return {"ok": false, "msg": "未找到该股票。"}
+	if bool(st.get("is_player", false)) or int(st.get("id", -1)) == 999:
+		return {"ok": false, "msg": "本公司股票（ZGC8888）受创始人持股与上市公司合规监管约束，请通过右侧【本公司市值管理】执行股份回购或年度分红。"}
 	if not is_stock_listed(state, st):
 		return {"ok": false, "msg": "【%s】尚未挂牌上市（预计 %d年%02d月 IPO）。" % [String(st.get("name", "")), int(st.get("list_year", 1992)), int(st.get("list_month", 1))]}
 	var price: float = float(st.get("price", 10.0))
@@ -133,6 +137,8 @@ static func sell_stock(state: GameState, stock_id: int, shares: int) -> Dictiona
 	var st: Dictionary = get_stock(state, stock_id)
 	if st.is_empty():
 		return {"ok": false, "msg": "未找到该股票。"}
+	if bool(st.get("is_player", false)) or int(st.get("id", -1)) == 999:
+		return {"ok": false, "msg": "本公司股票（ZGC8888）属创始人原始股及公司回购持仓，不可通过散户通道直接抛售减持。"}
 	var held: int = int(st.get("held_shares", 0))
 	var sell_n: int = mini(held, shares)
 	if sell_n <= 0:
@@ -177,13 +183,20 @@ static func max_bank_credit(state: GameState, data: DataLoader) -> int:
 	return maxi(0, limit - state.debt)
 
 
+static func effective_bank_loan_monthly_rate(state: GameState) -> float:
+	var hc_mult: float = HARDCORE_LOAN_MULT if (state != null and state.hardcore_mode) else 1.0
+	var pid: String = state.protagonist_id if state != null else ""
+	var perk_mult: float = float(EstateSim.protagonist_perk_info(pid).get("loan_rate_mult", 1.0))
+	return BASE_BANK_LOAN_MONTHLY_RATE * perk_mult * hc_mult
+
+
 static func take_bank_loan(state: GameState, data: DataLoader, amount: int) -> Dictionary:
 	if amount <= 0:
 		return {"ok": false, "msg": "贷款金额必须大于 0。"}
 	var avail: int = max_bank_credit(state, data)
 	if amount > avail:
 		return {"ok": false, "msg": "中关村银行当前最高可授信额度为 ¥%d。" % avail}
-	var loan_rate: float = 0.0065 * float(EstateSim.protagonist_perk_info(state.protagonist_id).get("loan_rate_mult", 1.0))
+	var loan_rate: float = effective_bank_loan_monthly_rate(state)
 	state.cash += amount
 	state.add_debt(amount, loan_rate)
 	state.record_ledger("financing_in", amount)
@@ -195,7 +208,7 @@ static func ipo_requirements(state: GameState, data: DataLoader) -> Dictionary:
 	var ipo_open: bool = is_ipo_open(state)
 	var ok_nw: bool = nw >= 3000000
 	var ok_rep: bool = state.reputation >= 60
-	var ok_prod: bool = maxi(state.own_products.size(), state.total_own_products_launched) >= 2
+	var ok_prod: bool = state.self_developed_product_count() >= 2
 	var ok_debt: bool = state.debt <= nw / 4
 	return {
 		"open": ipo_open,
@@ -242,6 +255,7 @@ static func execute_ipo(state: GameState, data: DataLoader) -> Dictionary:
 		"history": [ipo_price, ipo_price, ipo_price, ipo_price],
 		"held_shares": founder_shares,
 		"avg_cost": ipo_price,
+		"total_shares": maxi(founder_shares * 10, int(round(float(state.ipo_valuation) / maxf(1.0, ipo_price)))),
 		"last_buy_turn": state.turn_index,
 		"bought_this_turn_idx": state.turn_index,
 		"bought_this_turn_shares": founder_shares,
@@ -266,6 +280,153 @@ static func execute_ipo(state: GameState, data: DataLoader) -> Dictionary:
 		"founder_shares": founder_shares,
 		"ipo_price": ipo_price,
 		"founder_equity_val": founder_equity_val,
+	}
+
+
+static func _find_player_stock(state: GameState) -> Dictionary:
+	for s in state.stocks:
+		var sd: Dictionary = s as Dictionary
+		if bool(sd.get("is_player", false)) or int(sd.get("id", -1)) == 999:
+			return sd
+	return {}
+
+
+static func _buyback_plan(ps: Dictionary, cost: int) -> Dictionary:
+	# 回购按市价成交并严格受公众流通股本（total_shares - held_shares）约束：
+	# 既杜绝创始人持股超逾总股本 100%，也在公众流通盘低于 25% 时平滑收敛拉盘幅度。
+	var old_p: float = maxf(1.0, float(ps.get("price", 40.0)))
+	var high_p: float = float(ps.get("high", old_p * 3.0))
+	if ps.is_empty():
+		return {"old_p": old_p, "new_p": old_p, "boost": 0.0, "add_shares": 0, "actual_cost": cost, "max_float": 0}
+	var held_sh: int = maxi(0, int(ps.get("held_shares", 10000)))
+	var raw_tot: int = int(ps.get("total_shares", 0))
+	var eff_tot: int = maxi(held_sh, raw_tot) if raw_tot > 0 else maxi(1, held_sh) * 10
+	var max_float: int = maxi(0, eff_tot - held_sh)
+	if max_float <= 0:
+		return {"old_p": old_p, "new_p": old_p, "boost": 0.0, "add_shares": 0, "actual_cost": 0, "max_float": 0}
+	var mkt_cap: float = maxf(1.0, float(eff_tot) * old_p)
+	var float_ratio: float = clampf(float(max_float) / float(maxi(1, eff_tot)), 0.0, 1.0)
+	var float_damp: float = clampf(float_ratio / 0.25, 0.15, 1.0)
+	var boost: float = clampf(0.085 * float(cost) / mkt_cap, 0.005, 0.085) * float_damp
+	var new_p: float = snappedf(minf(high_p, old_p * (1.0 + boost)), 0.01)
+	var raw_shares: int = maxi(1, int(round(float(cost) / maxf(0.01, new_p))))
+	var add_shares: int = mini(max_float, raw_shares)
+	var actual_cost: int = cost if add_shares == raw_shares else mini(cost, maxi(1, int(round(float(add_shares) * new_p))))
+	return {"old_p": old_p, "new_p": new_p, "boost": boost, "add_shares": add_shares, "actual_cost": actual_cost, "max_float": max_float}
+
+
+static func share_buyback_preview(state: GameState) -> Dictionary:
+	var ps: Dictionary = _find_player_stock(state)
+	var cd_left: int = maxi(0, 6 - (state.turn_index - state.last_buyback_turn))
+	var base_cost: int = maxi(400000, int(round(350000.0 * EstateSim.era_ops_mult(state.year))))
+	if not ps.is_empty():
+		base_cost = maxi(base_cost, int(round(float(ps.get("price", 40.0)) * 1200.0)))
+	var safe_floor: int = maxi(150000, int(state.last_turn_breakdown.get("fixed_cost", 50000)) * 3)
+	var plan: Dictionary = _buyback_plan(ps, base_cost)
+	var eff_cost: int = int(plan.get("actual_cost", base_cost)) if int(plan.get("max_float", 0)) > 0 else base_cost
+	var float_exhausted: bool = not ps.is_empty() and int(plan.get("max_float", 0)) <= 0
+	return {
+		"available": state.ipo_completed and not ps.is_empty() and cd_left == 0 and not float_exhausted,
+		"float_exhausted": float_exhausted,
+		"cooldown_left": cd_left,
+		"cost": eff_cost,
+		"can_afford": (not float_exhausted) and state.cash >= eff_cost + safe_floor,
+		"safe_floor": safe_floor,
+		"price_boost_pct": int(round(float(plan["boost"]) * 1000.0)) / 10.0,
+		"add_shares": int(plan["add_shares"]),
+		"rep_gain": 3,
+	}
+
+
+static func execute_share_buyback(state: GameState) -> Dictionary:
+	if not state.ipo_completed:
+		return {"ok": false, "msg": "仅限已完成 IPO 上市的企业发起股份回购。"}
+	var ps: Dictionary = _find_player_stock(state)
+	if ps.is_empty():
+		return {"ok": false, "msg": "未找到本公司挂牌股票记录。"}
+	var pv: Dictionary = share_buyback_preview(state)
+	if bool(pv.get("float_exhausted", false)):
+		return {"ok": false, "msg": "本公司公众流通股已全部回购完毕，无需继续回购。"}
+	if int(pv["cooldown_left"]) > 0:
+		return {"ok": false, "msg": "股份回购冷却中（还需等待 %d 个月）。" % int(pv["cooldown_left"])}
+	var cost: int = int(pv["cost"])
+	var safe_f: int = int(pv["safe_floor"])
+	if state.cash < cost:
+		return {"ok": false, "msg": "回购需资金 %s，当前现金不足。" % ThemeFactory.fmt_compact_money(cost)}
+	if state.cash < cost + safe_f:
+		return {"ok": false, "msg": "为保障经营安全，回购后须保留至少 3 个月固定支出安全垫（%s）。" % ThemeFactory.fmt_compact_money(safe_f)}
+	var plan: Dictionary = _buyback_plan(ps, cost)
+	var add_shares: int = int(plan["add_shares"])
+	var actual_cost: int = int(plan.get("actual_cost", cost))
+	if add_shares <= 0 or actual_cost <= 0:
+		return {"ok": false, "msg": "本公司公众流通股已全部回购完毕，无需继续回购。"}
+	cost = actual_cost
+	state.cash -= cost
+	state.record_ledger("financing_out", cost)
+	state.last_buyback_turn = state.turn_index
+	var old_p: float = float(plan["old_p"])
+	var new_p: float = float(plan["new_p"])
+	var boost_pct: float = float(plan["boost"]) * 100.0
+	var prev_held: int = maxi(0, int(ps.get("held_shares", 10000)))
+	var prev_avg: float = float(ps.get("avg_cost", old_p))
+	var next_held: int = prev_held + add_shares
+	ps["prev_price"] = old_p
+	ps["price"] = new_p
+	ps["high"] = maxf(float(ps.get("high", new_p)), new_p * 1.15)
+	ps["avg_cost"] = snappedf(((float(prev_held) * prev_avg) + float(cost)) / float(maxi(1, next_held)), 0.01)
+	ps["held_shares"] = next_held
+	state.ipo_valuation = int(round(float(state.ipo_valuation) * 1.08))
+	state.add_reputation(3)
+	state.add_chronicle("股份回购", "斥资 %s 实施二级市场股份回购，本公司股价拉升至 ¥%.2f（+%.1f%%），市场信心大振！" % [
+		ThemeFactory.fmt_compact_money(cost), new_p, boost_pct
+	])
+	return {
+		"ok": true,
+		"msg": "股份回购完成！耗资 %s 按市价增持 %d 股，本公司股价升至 ¥%.2f（+%.1f%%，声望 %s）！" % [
+			ThemeFactory.fmt_compact_money(cost), add_shares, new_p, boost_pct, GameState.fmt_rep_delta(state.rep_last_delta)
+		],
+	}
+
+
+static func annual_dividend_preview(state: GameState) -> Dictionary:
+	var already_this_year: bool = (state.last_dividend_year == state.year)
+	var cost: int = maxi(250000, int(round(220000.0 * EstateSim.era_ops_mult(state.year))))
+	return {
+		"available": state.ipo_completed and not already_this_year,
+		"already_paid": already_this_year,
+		"cost": cost,
+		"can_afford": state.cash >= cost * 2,
+		"rep_gain": 4,
+	}
+
+
+static func distribute_annual_dividend(state: GameState) -> Dictionary:
+	if not state.ipo_completed:
+		return {"ok": false, "msg": "公司上市后方可派发公众股东年度分红。"}
+	var pv: Dictionary = annual_dividend_preview(state)
+	if bool(pv["already_paid"]):
+		return {"ok": false, "msg": "%d 年度股东分红已派发完毕，请明年再议。" % state.year}
+	var cost: int = int(pv["cost"])
+	if state.cash < cost * 2:
+		return {"ok": false, "msg": "派发年度分红（%s）要求账面现金充裕（至少 2 倍分红额）。" % ThemeFactory.fmt_compact_money(cost)}
+	state.cash -= cost
+	state.record_ledger("financing_out", cost)
+	state.last_dividend_year = state.year
+	var ps: Dictionary = _find_player_stock(state)
+	if not ps.is_empty():
+		var p0: float = float(ps.get("price", 30.0))
+		ps["prev_price"] = p0
+		ps["price"] = snappedf(p0 * 1.045, 0.01)
+		ps["sector_boost"] = float(ps.get("sector_boost", 0.04)) + 0.01
+	state.add_reputation(4)
+	state.add_chronicle("股东分红", "慷慨派发 %d 年度股东现金分红 %s，企业美誉度与长期估值稳步提升！" % [
+		state.year, ThemeFactory.fmt_compact_money(cost)
+	])
+	return {
+		"ok": true,
+		"msg": "已派发 %d 年度股东分红 %s！长期投资者信心增强，股价稳步上扬，行业声望 %s！" % [
+			state.year, ThemeFactory.fmt_compact_money(cost), GameState.fmt_rep_delta(state.rep_last_delta)
+		],
 	}
 
 
@@ -320,7 +481,7 @@ static func settle_monthly_stocks(state: GameState, data: DataLoader, rng: Rando
 			drift += 0.010
 		elif state.year >= 2020 and cat_id == 20:
 			drift += 0.014
-		elif bool(s.get("is_player", false)):
+		if bool(s.get("is_player", false)):
 			var op_prof: int = player_operating_profit(state)
 			drift += 0.012 if op_prof > 0 else -0.014
 
@@ -340,7 +501,10 @@ static func settle_monthly_stocks(state: GameState, data: DataLoader, rng: Rando
 		var new_p: float = snappedf(clampf(old_p * (1.0 + chg), lo_b, hi_b), 0.01)
 
 		# 每年 12 月向持股满 1 月以上的老股派发 2.5% 年度股息并按合资格持股占比等值除权，避免误伤当月新买股本金
-		if state.month == 12 and int(s.get("held_shares", 0)) > 0:
+		# 本公司股票（ZGC8888 创始人原始股 / 回购库存股）不参与：公司是分红付款方而非收款方，
+		# 对公众股东的分红由 distribute_annual_dividend 单独建模，否则等于凭空增发现金
+		var is_own_stock: bool = bool(s.get("is_player", false)) or int(s.get("id", -1)) == 999
+		if state.month == 12 and int(s.get("held_shares", 0)) > 0 and not is_own_stock:
 			var held_n: int = int(s.get("held_shares", 0))
 			var bought_now: int = int(s.get("bought_this_turn_shares", 0)) if int(s.get("bought_this_turn_idx", -99)) == state.turn_index else (held_n if int(s.get("last_buy_turn", -99)) == state.turn_index else 0)
 			var elig_sh: int = maxi(0, held_n - bought_now)

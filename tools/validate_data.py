@@ -22,6 +22,7 @@ DATA_FILES = (
     "city_map.json",
     "companies_talent.json",
     "events_milestones.json",
+    "era_quests.json",
 )
 
 BANNED_TRADEMARKS = (
@@ -147,6 +148,7 @@ def validate_all(data_dir: Path = DATA_DIR) -> tuple[list[str], dict[str, int]]:
     em = loaded["events_milestones.json"]
     events = em.get("events")
     milestones = em.get("milestones")
+    era_quests = loaded["era_quests.json"].get("era_quests")
 
     list_collections = [
         ("protagonists.json:protagonists", protagonists),
@@ -159,6 +161,7 @@ def validate_all(data_dir: Path = DATA_DIR) -> tuple[list[str], dict[str, int]]:
         ("companies_talent.json:stocks", stocks),
         ("events_milestones.json:events", events),
         ("events_milestones.json:milestones", milestones),
+        ("era_quests.json:era_quests", era_quests),
     ]
     for label, coll in list_collections:
         if not isinstance(coll, list) or len(coll) == 0:
@@ -189,6 +192,15 @@ def validate_all(data_dir: Path = DATA_DIR) -> tuple[list[str], dict[str, int]]:
     _check_unique_ids(stocks, "id", "stocks", errors)
     _check_unique_ids(events, "id", "era_events", errors)
     _check_unique_ids(milestones, "id", "milestones", errors)
+    _check_unique_ids(era_quests, "id", "era_quests", errors)
+    for idx, eq in enumerate(era_quests):
+        eq_id = eq.get("id", f"idx={idx}")
+        sy, ey = eq.get("start_year"), eq.get("end_year")
+        if not isinstance(sy, int) or not isinstance(ey, int) or not (1984 <= sy <= ey <= 2026):
+            errors.append(f"era_quests[{eq_id}]: invalid year range ({sy!r}..{ey!r})")
+        mps = eq.get("main_paths")
+        if not isinstance(mps, list) or len(mps) < 2:
+            errors.append(f"era_quests[{eq_id}]: expected >= 2 alternative main_paths")
 
     # 4. Category dims weight sum == 10 & lifecycle bounds (unlock < peak < sunset)
     for idx, cat in enumerate(categories):
@@ -400,6 +412,7 @@ def validate_all(data_dir: Path = DATA_DIR) -> tuple[list[str], dict[str, int]]:
         "stocks": len(stocks),
         "era_events": len(events),
         "milestones": len(milestones),
+        "era_quests": len(era_quests),
     }
     return errors, counts
 
@@ -413,7 +426,7 @@ def main() -> int:
         return 1
 
     summary = ", ".join(f"{k}={v}" for k, v in counts.items())
-    print(f"DATA VALIDATION PASSED (6 files, 0 errors, 0 trademark hits): {summary}")
+    print(f"DATA VALIDATION PASSED ({len(DATA_FILES)} files, 0 errors, 0 trademark hits): {summary}")
     return 0
 
 

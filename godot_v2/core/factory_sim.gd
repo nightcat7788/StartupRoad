@@ -266,13 +266,17 @@ static func accept_oem_contract(state: GameState, contract_id: int) -> Dictionar
 		if avail < units:
 			return {"ok": false, "msg": "本月工厂空闲产能不足（需 %d / 仅剩 %d 台），请扩建工厂或下月再接！" % [units, avail]}
 		var profit: int = int(c.get("total_profit", 0))
+		var gross_total: int = maxi(profit, int(c.get("gross_total", profit)))
+		var mat_cost: int = maxi(0, gross_total - profit)
 		# 每月通过 OEM 代工最多累积 +1 声望（首单生效），避免单月接 3 单高速刷满声望
 		var rep_g: int = int(c.get("rep_gain", 1)) if state.factory_used_this_month == 0 else 0
 		state.factory_used_this_month += units
 		state.cash += profit
-		state.total_revenue += profit
+		state.total_revenue += gross_total
 		state.total_oem_profit += profit
-		state.record_ledger("other_operating_rev", profit)
+		state.record_ledger("other_operating_rev", gross_total)
+		if mat_cost > 0:
+			state.record_ledger("operating_expense", mat_cost)
 		if rep_g > 0:
 			state.add_reputation(rep_g)
 		state.oem_contracts.remove_at(i)

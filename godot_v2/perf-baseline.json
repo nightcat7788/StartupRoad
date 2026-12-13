@@ -1,26 +1,26 @@
 {
-  "version": "2.7.0",
+  "version": "2.9.0",
   "renderer": "gl_compatibility",
   "resolution": "1366x820",
   "reference_gpu": "Intel Arc 130T GPU (OpenGL 3.3.0)",
   "probe_script": "res://tests/render_probe.gd",
   "measured": {
-    "3d_blocks": 24,
-    "3d_labels": 31,
+    "3d_blocks": 48,
+    "3d_labels": 47,
     "subviewport": "1600x960",
-    "labels_draws": 22,
-    "office_static_draws": 2,
-    "office_static_req": 2,
+    "labels_draws": 27,
+    "office_static_draws": 3,
+    "office_static_req": 3,
     "probe_frames": 206,
-    "layout_checks": 25,
+    "layout_checks": 29,
     "layout_violations": 0,
-    "wall_ms": 19917
+    "wall_ms": 24264
   },
   "budgets": {
     "max_3d_multimesh_batches": 80,
     "max_labels_draws_in_probe": 32,
     "max_office_static_redraws": 4,
     "max_layout_violations": 0,
-    "min_automated_assertions": 1599
+    "min_automated_assertions": 2175
   }
 }

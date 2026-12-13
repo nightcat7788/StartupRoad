@@ -9,6 +9,9 @@ const EDITION_TAGS_00S: Array = ["标准版", "专业版", "企业版", "旗舰�
 const EDITION_TAGS_10S: Array = ["专业版", "旗舰版", "企业版", "云端版", "移动版", "生态版"]
 const EDITION_TAGS_20S: Array = ["专业版", "旗舰版", "企业版", "云端版", "智算版", "AI Pro"]
 
+# 并购预览风险提示的红色阈值（文档 NUMERIC-OPTIMIZATION-B §3 方案 B3：占净资产超过 40% 转红）
+const MA_RISK_WARN_PCT: float = 40.0
+
 
 static func active_rivals(state: GameState) -> Array:
 	var out: Array = []
@@ -218,7 +221,8 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 		var base_u: float = 28.0 + float(qual) * 0.85
 		var age_decay: float = clampf(1.12 - float(age) * 0.022, 0.25, 1.12)
 		var player_press: float = 0.76 if player_leader_cats.has(int(rp.get("category_id", -1))) else 1.0
-		var m_sales: int = maxi(5, int(round(base_u * age_decay * player_press * rng.randf_range(0.82, 1.24))))
+		var hc_rival_press: float = 1.12 if state.hardcore_mode else 1.0
+		var m_sales: int = maxi(5, int(round(base_u * age_decay * player_press * hc_rival_press * rng.randf_range(0.82, 1.24))))
 		rp["monthly_sales"] = m_sales
 		rp["total_sold"] = int(rp.get("total_sold", 0)) + m_sales
 		var rv_owner: Dictionary = rival_by_id.get(int(rp.get("rival_id", -1)), {})
@@ -232,18 +236,15 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 
 	# 2. 已成立活跃公司随年代复利成长（随年代经济规模扩容，后期头部巨头可达 10–25 亿级，与玩家实业同步博弈）
 	var era_m: float = EstateSim.era_economy_mult(state.year)
-	var player_nw: float = float(maxi(1, state.net_worth(data)))
-	var era_cap: float = 14000000.0 * era_m
-	var era_floor: float = 4000000.0 * era_m
-	# 玩家领先时阻尼基准随净资产上调（size_damp 更接近 1，竞争保持压迫感）；
-	# 玩家落后时基准下调，放缓头部复利。0.65 用于在新经营/托管口径下保持追赶空间。
-	var damp_base: float = minf(era_cap, maxf(era_floor, player_nw * 0.65))
+	# 阻尼基准 damp_base：数值优化 B 文档 §3 方案 B1 / §4 数值表的唯一变量；
+	# 口径统一由 _damp_base() 提供，仿真与界面提示共用同一实现，避免两份公式漂移。
+	var damp_base: float = _damp_base(state, data)
 	for rv in active_rvs:
 		var cur_c: int = int(rv.get("cash", 200000))
 		var style: String = String(rv.get("style", "稳健型"))
 		var growth_rate: float = 0.0112 if style == "扩张型" else (0.0098 if style == "研发型" else (0.0072 if style == "价格战型" else 0.0085))
 		var size_damp: float = 1.0 / (1.0 + float(cur_c) / damp_base)
-		var eff_rate: float = growth_rate * size_damp
+		var eff_rate: float = growth_rate * size_damp * (1.12 if state.hardcore_mode else 1.0)
 		var compound_gain: int = int(round(float(cur_c) * rng.randf_range(-0.0025, eff_rate * 2.0)))
 		var flat_delta: int = int(round(float(rng.randi_range(-6000, 34000)) * era_m))
 		var delta: int = compound_gain + flat_delta
@@ -659,3 +660,141 @@ static func _create_rival_product(
 	}
 	state.next_rival_prod_id += 1
 	return prod
+
+
+# 友商复利阻尼基准（数值优化 B 文档 §3 方案 B1 / §4 数值表：本方案唯一变量 damp_base）
+# 玩家领先时基准随净资产上调（size_damp 更接近 1，竞争压迫感保持）；
+# 玩家落后时基准下调，放缓头部复利。0.70 系数经 2 主角 × 6 种子回归：
+# basic 终局 lead 中位数约 1.03×、均值约 0.98×，保留落后种子的追赶空间。
+# 年代上下限：400 万 × era_economy_mult ≤ damp_base ≤ 1400 万 × era_economy_mult。
+static func _damp_base(state: GameState, data: DataLoader) -> float:
+	var era_m: float = EstateSim.era_economy_mult(state.year)
+	var era_cap: float = 14000000.0 * era_m
+	var era_floor: float = 4000000.0 * era_m
+	var player_nw: float = float(maxi(1, state.net_worth(data)))
+	return minf(era_cap, maxf(era_floor, player_nw * 0.70))
+
+
+# 后期竞争压力提示（数值优化 B 文档 §2 归因一 / §3 方案 B1 / §6 验收门）
+# 只读算术：把「玩家 vs 榜首友商」的三种口径与当前阻尼基准一次算好交给界面，
+# 不参与月结结算，不改变友商既有行为。
+# 三种口径（文档 §2 归因一）：
+#   榜单口径   玩家 = 净资产（现金 - 负债 + 股票 + 地产 + 库存）；友商 = 现金 + 声望 × 3000 × era_ops_mult
+#   同口径对比 玩家改用「现金 + 声望项」，剔除地产/股票带来的口径不对称
+#   现金口径   玩家净资产 ÷ 榜首友商现金
+static func late_game_pressure_hint(state: GameState, data: DataLoader) -> Dictionary:
+	var ops: float = EstateSim.era_ops_mult(state.year)
+	var era_m: float = EstateSim.era_economy_mult(state.year)
+	var nw: int = state.net_worth(data)
+	var player_rep_term: int = int(round(float(state.reputation) * 3000.0 * ops))
+	var top_name: String = "—"
+	var top_value: int = 0
+	var top_cash: int = 0
+	var top_rep: int = 0
+	var max_cash: int = 0
+	for rv in active_rivals(state):
+		var rv_cash: int = int(rv.get("cash", 200000))
+		var rv_rep: int = int(rv.get("reputation", 25))
+		var rv_value: int = rv_cash + int(round(float(rv_rep) * 3000.0 * ops))
+		max_cash = maxi(max_cash, rv_cash)
+		if rv_value > top_value:
+			top_value = rv_value
+			top_cash = rv_cash
+			top_rep = rv_rep
+			top_name = String(rv.get("name", "友商"))
+	var lead_nw: float = float(nw) / float(maxi(1, top_value))
+	var lead_cash: float = float(nw) / float(maxi(1, top_cash))
+	var player_same_basis: int = state.cash + player_rep_term
+	var lead_same_basis: float = float(player_same_basis) / float(maxi(1, top_value))
+	# 文档 §6 验收带：2026 lead 目标 0.95×–1.35×，低于 0.90× 判为落后警戒
+	var band: String = "达标"
+	if lead_nw < 0.90:
+		band = "严重落后"
+	elif lead_nw < 0.95:
+		band = "落后"
+	elif lead_nw > 1.35:
+		band = "大幅领先"
+	var rk: Dictionary = company_rankings(state, data)
+	return {
+		"year": state.year,
+		"date": state.date_string(),
+		"player_net_worth": nw,
+		"player_cash": state.cash,
+		"player_debt": state.debt,
+		"player_reputation": state.reputation,
+		"player_rank": int(rk.get("player_rank", 0)),
+		"rival_total": int(rk.get("total", 0)),
+		"top_rival_name": top_name,
+		"top_rival_cash": top_cash,
+		"top_rival_reputation": top_rep,
+		"top_rival_value": top_value,
+		"max_rival_cash": max_cash,
+		"lead_nw": lead_nw,
+		"lead_cash": lead_cash,
+		"lead_same_basis": lead_same_basis,
+		"player_same_basis": player_same_basis,
+		"gap_to_leader": maxi(0, top_value - nw),
+		"damp_base": _damp_base(state, data),
+		"era_cap": 14000000.0 * era_m,
+		"era_floor": 4000000.0 * era_m,
+		"era_economy_mult": era_m,
+		"band": band,
+		"hint_text": "你的净资产为榜首友商【%s】评估值的 %.2f 倍（文档 §6 目标带 0.95–1.35×）；按友商同口径为 %.2f 倍，仅按现金口径为 %.2f 倍。" % [
+			top_name, lead_nw, lead_same_basis, lead_cash,
+		],
+	}
+
+
+# 并购现金风险提示（数值优化 B 文档 §3 方案 B3）
+# 文档要求在并购预览面板补一条硬提示：「并购后现金将降至 X，占净资产 Y%」，且 Y > 40% 时转红色。
+# 本函数只做算术，不改并购定价；preview 即 RivalrySim.ma_buyout_preview() 的返回值。
+# 文档未写死 Y 的口径（字面读法＝剩余现金占净资产比；风险读法＝并购支出占净资产比），
+# 故两种口径都算好交给界面取用，danger 统一按「并购支出占净资产比」判定（支出越大越危险）。
+static func ma_cash_risk_hint(
+	state: GameState,
+	data: DataLoader,
+	preview: Dictionary,
+	use_financing: bool = false
+) -> Dictionary:
+	var nw: int = maxi(1, state.net_worth(data))
+	var price: int = maxi(0, int(preview.get("buyout_price", 0)))
+	var fin_cash: int = maxi(0, int(preview.get("finance_cash", 0)))
+	var fin_loan: int = maxi(0, int(preview.get("finance_loan", 0)))
+	var all_cash: Dictionary = _ma_cash_scenario(state, nw, price, 0)
+	var financed: Dictionary = _ma_cash_scenario(state, nw, fin_cash, fin_loan)
+	var current: Dictionary = financed if (use_financing and fin_cash > 0) else all_cash
+	return {
+		"ok": bool(preview.get("ok", false)),
+		"buyout_price": price,
+		"net_worth": nw,
+		"cash_before": state.cash,
+		"warn_threshold_pct": MA_RISK_WARN_PCT,
+		"all_cash": all_cash,
+		"financed": financed,
+		"pay_cash": int(current.get("pay_cash", 0)),
+		"cash_after": int(current.get("cash_after", 0)),
+		"cost_ratio_pct": float(current.get("cost_ratio_pct", 0.0)),
+		"cash_ratio_pct": float(current.get("cash_ratio_pct", 0.0)),
+		"danger": bool(current.get("danger", false)),
+		"text": String(current.get("text", "")),
+	}
+
+
+# 单个并购付款方案的现金与净资产测算（全现金 / 60% 现金 + 40% 并购贷）
+static func _ma_cash_scenario(state: GameState, nw: int, pay_cash: int, add_loan: int) -> Dictionary:
+	var cash_after: int = state.cash - pay_cash
+	var nw_after: int = nw - pay_cash + add_loan
+	var cost_ratio: float = float(pay_cash) / float(nw) * 100.0
+	var cash_ratio: float = float(maxi(0, cash_after)) / float(nw) * 100.0
+	return {
+		"pay_cash": pay_cash,
+		"add_loan": add_loan,
+		"cash_after": cash_after,
+		"net_worth_after": nw_after,
+		"cost_ratio_pct": cost_ratio,
+		"cash_ratio_pct": cash_ratio,
+		"danger": cost_ratio > MA_RISK_WARN_PCT,
+		"text": "并购后现金将降至 %s（本次并购支出占净资产 %.1f%%，超过 %.0f%% 需警惕现金流断裂）。" % [
+			ThemeFactory.fmt_compact_money(maxi(0, cash_after)), cost_ratio, MA_RISK_WARN_PCT,
+		],
+	}

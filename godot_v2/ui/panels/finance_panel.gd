@@ -1,102 +1,15 @@
 class_name FinancePanel
 extends RefCounted
 
-# 科创股市、银行信贷、公司 IPO 资本终端与自有生产工厂/代工中心
+# 科创股市、银行信贷、公司 IPO 资本终端（子模块 FinanceStocksView）与自有生产工厂/代工中心
+const _StocksView = preload("res://ui/panels/finance_stocks_view.gd")
+
+# 对照设计稿 #12《生产制造中心》：三大页签（自研硬件排产与产能 / 合作代工厂切换 / 承接外部 OEM 代工订单）
+static var factory_tab: int = 0
 
 
-class StockSparkChart extends Control:
-	var stock: Dictionary = {}
-	var _bg_box: StyleBoxFlat = null
-
-	func _init() -> void:
-		_bg_box = ThemeFactory.make_box(Color("#1C2421"), ThemeFactory.COL_HUD_GOLD_BORDER, 12, 1, 0, 0)
-		custom_minimum_size = Vector2(0, 194)
-		size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	func set_stock(s: Dictionary) -> void:
-		stock = s
-		queue_redraw()
-
-	func _draw() -> void:
-		var font: Font = ThemeFactory.get_cjk_font()
-		var bold_f: Font = ThemeFactory.get_bold_font()
-		draw_style_box(_bg_box, Rect2(Vector2.ZERO, size))
-		if stock.is_empty():
-			return
-		var hist: Array = stock.get("history", [])
-		if hist.size() < 2:
-			return
-		var cur_p: float = float(stock.get("price", 0.0))
-		var prev_p: float = float(stock.get("prev_price", cur_p))
-		var held_n: int = int(stock.get("held_shares", 0))
-		var avg_cost: float = float(stock.get("avg_cost", 0.0))
-		var is_up: bool = cur_p >= prev_p
-		var line_col: Color = Color("#E36B5A") if is_up else Color("#4FB585")
-
-		var pad_l: float = 56.0
-		var pad_r: float = 16.0
-		var pad_t: float = 34.0
-		var pad_b: float = 24.0
-		var pw: float = maxf(80.0, size.x - pad_l - pad_r)
-		var ph: float = maxf(50.0, size.y - pad_t - pad_b)
-
-		var lo: float = float(hist[0])
-		var hi: float = float(hist[0])
-		for v in hist:
-			lo = minf(lo, float(v))
-			hi = maxf(hi, float(v))
-		if held_n > 0 and avg_cost > 0.0:
-			lo = minf(lo, avg_cost)
-			hi = maxf(hi, avg_cost)
-		var span: float = maxf(2.0, (hi - lo) * 1.28)
-		var base_lo: float = maxf(0.0, lo - span * 0.14)
-
-		for g in range(4):
-			var f: float = float(g) / 3.0
-			var gy: float = pad_t + ph * (1.0 - f)
-			draw_line(Vector2(pad_l, gy), Vector2(pad_l + pw, gy), Color(1.0, 1.0, 1.0, 0.09), 1.0)
-			draw_string(font, Vector2(8, gy + 4), "¥%.1f" % (base_lo + span * f), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#94A3B8"))
-
-		if held_n > 0 and avg_cost > 0.0:
-			var ay: float = pad_t + ph * (1.0 - clampf((avg_cost - base_lo) / span, 0.0, 1.0))
-			draw_dashed_line(Vector2(pad_l, ay), Vector2(pad_l + pw, ay), ThemeFactory.COL_GOLD_LIGHT, 1.4, 5.0)
-			draw_string(bold_f, Vector2(pad_l + 4, ay - 4), "均价 ¥%.2f" % avg_cost, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_GOLD_LIGHT)
-
-		var pts: PackedVector2Array = PackedVector2Array()
-		var n: int = hist.size()
-		for i in range(n):
-			var px: float = pad_l + pw * (float(i) / float(maxi(1, n - 1)))
-			var py: float = pad_t + ph * (1.0 - clampf((float(hist[i]) - base_lo) / span, 0.0, 1.0))
-			pts.append(Vector2(px, py))
-
-		var bot_y: float = pad_t + ph
-		var area_c: Color = Color(line_col.r, line_col.g, line_col.b, 0.18)
-		for si in range(pts.size() - 1):
-			var p0: Vector2 = pts[si]
-			var p1: Vector2 = pts[si + 1]
-			if absf(p1.x - p0.x) < 0.5:
-				continue
-			if (bot_y - p0.y) > 0.5 or (bot_y - p1.y) > 0.5:
-				draw_colored_polygon(PackedVector2Array([p0, p1, Vector2(p1.x, bot_y), Vector2(p0.x, bot_y)]), area_c)
-		draw_polyline(pts, line_col, 2.5, true)
-		var last_pt: Vector2 = pts[pts.size() - 1]
-		draw_circle(last_pt, 5.0, Color(line_col.r, line_col.g, line_col.b, 0.35))
-		draw_circle(last_pt, 3.6, line_col)
-		draw_circle(last_pt, 1.6, Color.WHITE)
-
-		var months_back: int = maxi(1, n - 1)
-		draw_string(font, Vector2(pad_l, size.y - 7), "−%d月" % months_back, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#64748B"))
-		if months_back >= 4:
-			var mid_s: String = "−%d月" % (months_back / 2)
-			draw_string(font, Vector2(pad_l + pw * 0.5 - 14.0, size.y - 7), mid_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#64748B"))
-		draw_string(bold_f, Vector2(pad_l + pw - 22.0, size.y - 7), "本月", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#CBD5E1"))
-
-		var pct: float = ((cur_p - prev_p) / maxf(0.01, prev_p)) * 100.0
-		var sign_p: String = "+" if pct >= 0.0 else "−"
-		draw_string(bold_f, Vector2(12, 21), "%s  %s" % [String(stock["name"]), String(stock["code"])], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#F8FAFC"))
-		var price_s: String = "¥%.2f  %s%.1f%%" % [cur_p, sign_p, absf(pct)]
-		var pr_w: float = bold_f.get_string_size(price_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-		draw_string(bold_f, Vector2(size.x - pr_w - 14.0, 21), price_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, line_col)
+static func reset_view_state() -> void:
+	factory_tab = 0
 
 
 static func render_stocks(
@@ -107,324 +20,13 @@ static func render_stocks(
 	on_select: Callable,
 	on_action: Callable
 ) -> void:
-	if state.stocks.is_empty():
-		StockSim.init_stocks(state, data)
-
-	if not StockSim.is_market_open(state):
-		var bk_row: HBoxContainer = HBoxContainer.new()
-		bk_row.add_theme_constant_override("separation", 10)
-		box.add_child(bk_row)
-		bk_row.add_child(UiWidgets.make_kpi_tile("公司可用现金", ThemeFactory.fmt_money(state.cash), ThemeFactory.COL_GREEN_DARK))
-		bk_row.add_child(UiWidgets.make_kpi_tile("当前银行/高利负债", ThemeFactory.fmt_money(state.debt), ThemeFactory.COL_RED_DARK if state.debt > 0 else ThemeFactory.COL_MUTED))
-		bk_row.add_child(UiWidgets.make_kpi_tile("银行最高可贷额度", ThemeFactory.fmt_compact_money(StockSim.max_bank_credit(state, data)), ThemeFactory.COL_TEAL))
-		bk_row.add_child(UiWidgets.make_kpi_tile("证券交易所状态", "筹建中 (1990-12开市)", ThemeFactory.COL_AMBER_HOVER))
-
-		var loan_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_TEAL, ThemeFactory.COL_SURFACE)
-		box.add_child(loan_card)
-		var lv: VBoxContainer = VBoxContainer.new()
-		lv.add_theme_constant_override("separation", 8)
-		loan_card.add_child(lv)
-		var loan_rate_pct: float = 0.0065 * float(EstateSim.protagonist_perk_info(state.protagonist_id).get("loan_rate_mult", 1.0)) * 100.0
-		lv.add_child(UiWidgets.make_label("中关村海淀科技信用社 · 创业发展贷款（月息 %.2f%%）" % loan_rate_pct, 15, ThemeFactory.COL_TEXT, true))
-		lv.add_child(UiWidgets.make_label("1980 年代资本市场尚未开放，创业公司扩张写字楼、研发新品与清偿高利贷主要依托海淀科技信贷。", 12, ThemeFactory.COL_MUTED))
-		var lb_row: HBoxContainer = HBoxContainer.new()
-		lb_row.add_theme_constant_override("separation", 10)
-		lv.add_child(lb_row)
-		var avail_cr: int = StockSim.max_bank_credit(state, data)
-		var loan_opts: Array = [50000, 100000, 200000]
-		if avail_cr >= 1000000:
-			var l1: int = maxi(100000, int(round(float(avail_cr) * 0.20 / 50000.0)) * 50000)
-			var l2: int = maxi(l1 * 2, int(round(float(avail_cr) * 0.50 / 100000.0)) * 100000)
-			var l3: int = maxi(l2, int(round(float(avail_cr) / 100000.0)) * 100000)
-			loan_opts = [l1, l2, mini(avail_cr, l3)]
-		for amt in loan_opts:
-			var bl: Button = Button.new()
-			bl.text = "申请科技贷 +%s" % ThemeFactory.fmt_compact_money(amt)
-			ThemeFactory.style_accent_button(bl, ThemeFactory.COL_TEAL, ThemeFactory.COL_TEAL.lightened(0.1))
-			var av: int = amt
-			if av > avail_cr:
-				bl.disabled = true
-				bl.tooltip_text = "超出当前可用授信额度（剩余 %s）" % ThemeFactory.fmt_compact_money(avail_cr)
-			bl.pressed.connect(func() -> void: on_action.call(StockSim.take_bank_loan(state, data, av), "cash"))
-			lb_row.add_child(bl)
-		if state.debt > 0:
-			var rep_part: int = mini(state.debt, maxi(50000, int(round(float(state.debt) * 0.35 / 10000.0)) * 10000))
-			var b_rep1: Button = Button.new()
-			b_rep1.text = "偿还 %s 债务" % ThemeFactory.fmt_compact_money(rep_part)
-			ThemeFactory.style_ghost_button(b_rep1, ThemeFactory.COL_GREEN_DARK)
-			UiWidgets.apply_affordability(b_rep1, state.cash, rep_part)
-			b_rep1.pressed.connect(func() -> void: on_action.call(TurnEngine.repay_debt(state, rep_part), "cash"))
-			lb_row.add_child(b_rep1)
-			var b_rep_all: Button = Button.new()
-			b_rep_all.text = "结清全部债务"
-			ThemeFactory.style_ghost_button(b_rep_all, ThemeFactory.COL_PRIMARY)
-			UiWidgets.apply_affordability(b_rep_all, state.cash, state.debt)
-			b_rep_all.pressed.connect(func() -> void: on_action.call(TurnEngine.repay_debt(state, state.debt), "fanfare"))
-			lb_row.add_child(b_rep_all)
-
-		var pre_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_AMBER_SOFT)
-		box.add_child(pre_card)
-		var pv: VBoxContainer = VBoxContainer.new()
-		pv.add_theme_constant_override("separation", 5)
-		pre_card.add_child(pv)
-		pv.add_child(UiWidgets.make_label("历史预告 · 中国证券交易所筹建中（预计 1990年12月 鸣锣开市）", 14, ThemeFactory.COL_AMBER_HOVER, true))
-		var pd: Label = UiWidgets.make_label("• 1990年12月：上海/深圳证券交易所正式开业，本面板升级为【科创股市】，首批 6 只中关村科技股率先挂牌！\n• 1992年04月：南巡春风与股份制改造浪潮开启，正式开放【企业敲钟 IPO 上市】通道！\n• 1992—2020年：更多电脑、网络、移动与 AI 算力新股将随时代风口陆续 IPO 登陆主板。", 12, ThemeFactory.COL_TEXT_SUB)
-		pd.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		pv.add_child(pd)
-		return
-
-	var listed: Array = StockSim.listed_stocks(state)
-	var krow: HBoxContainer = HBoxContainer.new()
-	krow.add_theme_constant_override("separation", 10)
-	box.add_child(krow)
-	var pval: int = state.stock_portfolio_value()
-	var upnl: int = StockSim.portfolio_unrealized_pnl(state)
-	krow.add_child(UiWidgets.make_kpi_tile("持仓总市值", ThemeFactory.fmt_money(pval), ThemeFactory.COL_PRIMARY))
-	krow.add_child(UiWidgets.make_kpi_tile("持仓浮动盈亏", "%s%s" % ["+" if upnl >= 0 else "", ThemeFactory.fmt_money(upnl)], ThemeFactory.COL_RED_DARK if upnl >= 0 else ThemeFactory.COL_GREEN_DARK))
-	krow.add_child(UiWidgets.make_kpi_tile("累计股市收益", "%s%s" % ["+" if state.stock_realized_profit >= 0 else "", ThemeFactory.fmt_money(state.stock_realized_profit)], ThemeFactory.COL_AMBER_HOVER))
-	krow.add_child(UiWidgets.make_kpi_tile("中关村银行可贷额度", ThemeFactory.fmt_compact_money(StockSim.max_bank_credit(state, data)), ThemeFactory.COL_TEAL))
-
-	var ipo_req: Dictionary = StockSim.ipo_requirements(state, data)
-	var ipo_open: bool = bool(ipo_req.get("open", false))
-	var cap_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER if bool(ipo_req["eligible"]) or state.ipo_completed else ThemeFactory.COL_PRIMARY, ThemeFactory.COL_AMBER_SOFT if state.ipo_completed else ThemeFactory.COL_SURFACE)
-	box.add_child(cap_card)
-	var chb: HBoxContainer = HBoxContainer.new()
-	chb.add_theme_constant_override("separation", 8)
-	cap_card.add_child(chb)
-
-	if state.ipo_completed:
-		var own_sh: int = 0
-		var own_eq_val: int = 0
-		for sk_p in state.stocks:
-			if bool(sk_p.get("is_player", false)):
-				own_sh = int(sk_p.get("held_shares", 0))
-				own_eq_val = int(round(float(own_sh) * float(sk_p.get("price", 0.0))))
-				break
-		var sh_note: String = " · 创始人持股 %d 股（账面 %s，计入净资产不可直接补货）" % [own_sh, ThemeFactory.fmt_compact_money(own_eq_val)] if own_sh > 0 else ""
-		var ilbl: Label = UiWidgets.make_label("★ 公司已上市（ZGC8888 · 估值 %s）%s" % [ThemeFactory.fmt_compact_money(state.ipo_valuation), sh_note], 12, ThemeFactory.COL_AMBER_HOVER, true)
-		ilbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		ilbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		chb.add_child(ilbl)
-	elif ipo_open:
-		chb.add_child(UiWidgets.make_label("IPO 门槛：", 12, ThemeFactory.COL_TEXT, true))
-		for req_it in [
-			{"t": "净资产≥%s" % ThemeFactory.fmt_compact_money(int(ipo_req.get("need_net_worth", 3000000))), "ok": bool(ipo_req["ok_nw"])},
-			{"t": "声望≥60", "ok": bool(ipo_req["ok_rep"])},
-			{"t": "自研≥2款", "ok": bool(ipo_req["ok_prod"])},
-			{"t": "负债≤25%净资产", "ok": bool(ipo_req.get("ok_debt", true))},
-		]:
-			var rok: bool = bool(req_it["ok"])
-			chb.add_child(UiWidgets.make_badge(("✓ " if rok else "○ ") + String(req_it["t"]), ThemeFactory.COL_GREEN_SOFT if rok else ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_GREEN_DARK if rok else ThemeFactory.COL_MUTED))
-		var sp_ipo: Control = Control.new()
-		sp_ipo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		chb.add_child(sp_ipo)
-	else:
-		var ilbl2: Label = UiWidgets.make_label("企业 IPO 上市通道将于 1992年04月 南巡股份制改造浪潮后正式开放", 12, ThemeFactory.COL_TEXT_SUB, true)
-		ilbl2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		chb.add_child(ilbl2)
-
-	if not state.ipo_completed and ipo_open:
-		var b_ipo: Button = Button.new()
-		b_ipo.text = "敲钟 IPO 上市"
-		b_ipo.disabled = not bool(ipo_req["eligible"])
-		ThemeFactory.style_accent_button(b_ipo, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
-		b_ipo.pressed.connect(func() -> void: on_action.call(StockSim.execute_ipo(state, data), "fanfare"))
-		chb.add_child(b_ipo)
-
-	var cr_avail_s: int = StockSim.max_bank_credit(state, data)
-	var loan_chunk: int = mini(cr_avail_s, maxi(100000, int(round(float(cr_avail_s) * 0.20 / 100000.0)) * 100000)) if cr_avail_s >= 500000 else (cr_avail_s if cr_avail_s > 0 else 50000)
-	var b_loan: Button = Button.new()
-	b_loan.text = "科技贷 +%s" % ThemeFactory.fmt_compact_money(loan_chunk)
-	b_loan.disabled = cr_avail_s <= 0
-	ThemeFactory.style_ghost_button(b_loan, ThemeFactory.COL_TEAL)
-	b_loan.pressed.connect(func() -> void: on_action.call(StockSim.take_bank_loan(state, data, loan_chunk), "cash"))
-	chb.add_child(b_loan)
-	if state.debt > 0:
-		var b_repay_s: Button = Button.new()
-		var rep_amt: int = mini(state.debt, maxi(100000, int(round(float(state.debt) * 0.50 / 100000.0)) * 100000))
-		b_repay_s.text = "还贷 %s" % ThemeFactory.fmt_compact_money(rep_amt)
-		ThemeFactory.style_ghost_button(b_repay_s, ThemeFactory.COL_RED_DARK)
-		UiWidgets.apply_affordability(b_repay_s, state.cash, rep_amt)
-		b_repay_s.pressed.connect(func() -> void: on_action.call(TurnEngine.repay_debt(state, rep_amt), "cash"))
-		chb.add_child(b_repay_s)
-
-	var split: HBoxContainer = HBoxContainer.new()
-	split.add_theme_constant_override("separation", 14)
-	box.add_child(split)
-
-	var left_scroll: ScrollContainer = ScrollContainer.new()
-	left_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_scroll.custom_minimum_size = Vector2(0, 344)
-	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	split.add_child(left_scroll)
-
-	var left_v: VBoxContainer = VBoxContainer.new()
-	left_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left_v.add_theme_constant_override("separation", 6)
-	left_scroll.add_child(left_v)
-
-	if listed.is_empty():
-		var emp_s: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
-		left_v.add_child(emp_s)
-		emp_s.add_child(UiWidgets.make_label("当前尚无已挂牌交易的科创个股，请推进月度等待新股挂牌上市。", 12, ThemeFactory.COL_MUTED))
-		return
-
-	var sel_stock: Dictionary = StockSim.get_stock(state, selected_stock_id)
-	if sel_stock.is_empty() or not StockSim.is_stock_listed(state, sel_stock):
-		sel_stock = listed[0]
-		selected_stock_id = int(sel_stock["id"])
-
-	for i in range(listed.size()):
-		var s: Dictionary = listed[i]
-		var sid: int = int(s["id"])
-		var cur_p: float = float(s["price"])
-		var prev_p: float = float(s["prev_price"])
-		var pct: float = ((cur_p - prev_p) / maxf(0.01, prev_p)) * 100.0
-		var is_up_row: bool = pct >= 0.0
-		var held: int = int(s.get("held_shares", 0))
-		var is_sel: bool = (sid == selected_stock_id)
-		var cat: Dictionary = data.categories_by_id.get(int(s.get("category_id", 0)), {})
-		var short_c: String = String(cat.get("name", "科技")).split("/")[0].split("(")[0]
-
-		var row_p: PanelContainer = PanelContainer.new()
-		row_p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		var rbg: Color = Color("#1C2421") if is_sel else ThemeFactory.COL_SURFACE
-		var rbd: Color = ThemeFactory.COL_GOLD if is_sel else ThemeFactory.COL_CARD_BORDER
-		row_p.add_theme_stylebox_override("panel", ThemeFactory.make_box(rbg, rbd, 10, 1, 11, 7, 3 if is_sel else 1))
-		row_p.gui_input.connect(func(ev: InputEvent) -> void:
-			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-				on_select.call(sid)
-		)
-		left_v.add_child(row_p)
-
-		var rh: HBoxContainer = HBoxContainer.new()
-		rh.add_theme_constant_override("separation", 8)
-		rh.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row_p.add_child(rh)
-
-		var code_l: Label = UiWidgets.make_label(String(s["code"]), 11, ThemeFactory.COL_GOLD_LIGHT if is_sel else ThemeFactory.COL_MUTED, true)
-		code_l.custom_minimum_size = Vector2(62, 0)
-		code_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rh.add_child(code_l)
-
-		var nm_l: Label = UiWidgets.make_label(String(s["name"]), 13, Color.WHITE if is_sel else ThemeFactory.COL_TEXT, true)
-		nm_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nm_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rh.add_child(nm_l)
-
-		var cat_b: PanelContainer = UiWidgets.make_badge(short_c, Color(1, 1, 1, 0.12) if is_sel else ThemeFactory.COL_SURFACE_SOFT, Color("#CBD5E1") if is_sel else ThemeFactory.COL_MUTED)
-		cat_b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rh.add_child(cat_b)
-
-		if held > 0:
-			var hb_tag: PanelContainer = UiWidgets.make_badge("持%d股" % held, ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER)
-			hb_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			rh.add_child(hb_tag)
-
-		var pr_l: Label = UiWidgets.make_label("¥%.2f" % cur_p, 13, Color.WHITE if is_sel else ThemeFactory.COL_TEXT, true)
-		pr_l.custom_minimum_size = Vector2(62, 0)
-		pr_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		pr_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rh.add_child(pr_l)
-
-		var pct_s: String = "%s%.1f%%" % ["+" if is_up_row else "−", absf(pct)]
-		var pct_badge: PanelContainer = UiWidgets.make_badge(pct_s, Color("#F6E3DF") if is_up_row else Color("#E3EFE6"), Color("#B4432F") if is_up_row else Color("#2F7A50"))
-		pct_badge.custom_minimum_size = Vector2(58, 0)
-		pct_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		rh.add_child(pct_badge)
-
-	var nxt_unlisted: Dictionary = StockSim.next_unlisted_stock(state)
-	if not nxt_unlisted.is_empty():
-		left_v.add_child(UiWidgets.make_label("已挂牌 %d / %d 股 · 下批新股 IPO：%d年%02d月【%s】等" % [
-			listed.size(), state.stocks.size(), int(nxt_unlisted.get("list_year", 1992)), int(nxt_unlisted.get("list_month", 5)), String(nxt_unlisted.get("name", ""))
-		], 11, ThemeFactory.COL_MUTED))
-
-	var right_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_SURFACE)
-	right_card.custom_minimum_size = Vector2(430, 0)
-	right_card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	split.add_child(right_card)
-	var rv: VBoxContainer = VBoxContainer.new()
-	rv.add_theme_constant_override("separation", 10)
-	right_card.add_child(rv)
-
-	var spark: StockSparkChart = StockSparkChart.new()
-	spark.set_stock(sel_stock)
-	rv.add_child(spark)
-
-	var held_n: int = int(sel_stock.get("held_shares", 0))
-	var avg_c: float = float(sel_stock.get("avg_cost", 0.0))
-	var cur_val: int = int(round(float(held_n) * float(sel_stock.get("price", 0.0))))
-	var hk: HBoxContainer = HBoxContainer.new()
-	hk.add_theme_constant_override("separation", 8)
-	rv.add_child(hk)
-	hk.add_child(UiWidgets.make_kpi_tile("当前持仓", "%d 股" % held_n, ThemeFactory.COL_TEXT))
-	hk.add_child(UiWidgets.make_kpi_tile("持仓均价", "¥%.2f" % avg_c if held_n > 0 else "—", ThemeFactory.COL_MUTED))
-	hk.add_child(UiWidgets.make_kpi_tile("持仓市值", ThemeFactory.fmt_compact_money(cur_val), ThemeFactory.COL_PRIMARY))
-
-	var sel_id_cap: int = int(sel_stock["id"])
-	var sel_pr_f: float = maxf(1.0, float(sel_stock.get("price", 10.0)))
-	var fee_free_ui: bool = bool(EstateSim.protagonist_perk_info(state.protagonist_id).get("stock_fee_free", false))
-	var est_buy_total: Callable = func(sh_n: int) -> int:
-		var g_f: float = sel_pr_f * float(sh_n)
-		var f_i: int = 0 if fee_free_ui else maxi(10, int(round(g_f * StockSim.TRADE_FEE_RATE)))
-		return int(ceil(g_f)) + f_i
-	var buy_row: HBoxContainer = HBoxContainer.new()
-	buy_row.add_theme_constant_override("separation", 6)
-	rv.add_child(buy_row)
-	for qty in [100, 500, 2000]:
-		var bb: Button = Button.new()
-		bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		bb.text = "买入 %d 股" % qty
-		ThemeFactory.style_accent_button(bb, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_RED)
-		var qv: int = qty
-		UiWidgets.apply_affordability(bb, state.cash, int(est_buy_total.call(qv)))
-		bb.pressed.connect(func() -> void: on_action.call(StockSim.buy_stock(state, sel_id_cap, qv), "cash"))
-		buy_row.add_child(bb)
-	for pct_it in [{"lbl": "10%仓", "r": 0.10}, {"lbl": "30%仓", "r": 0.30}]:
-		var bp: Button = Button.new()
-		bp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var eff_unit_f: float = sel_pr_f * (1.0 if fee_free_ui else (1.0 + StockSim.TRADE_FEE_RATE))
-		var sh_p: int = maxi(100, int(floor((float(maxi(0, state.cash)) * float(pct_it["r"])) / eff_unit_f / 100.0)) * 100)
-		bp.text = String(pct_it["lbl"])
-		bp.tooltip_text = "按当前现金 %s 买入约 %d 股" % [String(pct_it["lbl"]), sh_p]
-		ThemeFactory.style_ghost_button(bp, ThemeFactory.COL_RED_DARK, 8)
-		UiWidgets.apply_affordability(bp, state.cash, int(est_buy_total.call(sh_p)))
-		var sh_cap: int = sh_p
-		bp.pressed.connect(func() -> void: on_action.call(StockSim.buy_stock(state, sel_id_cap, sh_cap), "cash"))
-		buy_row.add_child(bp)
-
-	var sell_row: HBoxContainer = HBoxContainer.new()
-	sell_row.add_theme_constant_override("separation", 8)
-	rv.add_child(sell_row)
-	var b_s1: Button = Button.new()
-	b_s1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b_s1.text = "卖出 100 股"
-	b_s1.disabled = held_n < 100
-	ThemeFactory.style_accent_button(b_s1, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
-	b_s1.pressed.connect(func() -> void: on_action.call(StockSim.sell_stock(state, sel_id_cap, 100), "cash"))
-	sell_row.add_child(b_s1)
-
-	var b_shalf: Button = Button.new()
-	b_shalf.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b_shalf.text = "卖出半仓"
-	b_shalf.disabled = held_n <= 0
-	ThemeFactory.style_accent_button(b_shalf, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
-	b_shalf.pressed.connect(func() -> void: on_action.call(StockSim.sell_stock(state, sel_id_cap, maxi(1, held_n / 2)), "cash"))
-	sell_row.add_child(b_shalf)
-
-	var b_sall: Button = Button.new()
-	b_sall.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	b_sall.text = "全部清仓"
-	b_sall.disabled = held_n <= 0
-	ThemeFactory.style_ghost_button(b_sall, ThemeFactory.COL_GREEN_DARK)
-	b_sall.pressed.connect(func() -> void: on_action.call(StockSim.sell_stock(state, sel_id_cap, held_n), "cash"))
-	sell_row.add_child(b_sall)
+	_StocksView.render_stocks(box, state, data, selected_stock_id, on_select, on_action)
 
 
 static func render_factory(
 	box: VBoxContainer,
 	state: GameState,
-	_data: DataLoader,
+	data: DataLoader,
 	on_action: Callable,
 	on_goto_map: Callable,
 	on_goto_research: Callable = Callable(),
@@ -456,10 +58,48 @@ static func render_factory(
 	krow.add_child(UiWidgets.make_kpi_tile("自有硬件制造成本", "直降 %d%%" % disc_pct if disc_pct > 0 else "代工 %.2f× (+%d%%)" % [af_mult, int(round((af_mult - 1.0) * 100.0))], ThemeFactory.COL_GREEN_DARK if disc_pct > 0 else ThemeFactory.COL_TEXT_SUB))
 	krow.add_child(UiWidgets.make_kpi_tile("累计 OEM 代工净利", ThemeFactory.fmt_compact_money(state.total_oem_profit), ThemeFactory.COL_AMBER_HOVER))
 
+	# ---------------- 对照设计稿 #12：三大页签 ----------------
+	# 页签 1 自研硬件排产与产能 / 页签 2 合作代工厂切换 / 页签 3 承接外部 OEM 代工订单
+	var unlocked_foundries: int = 0
+	for ef_cnt in ext_foundries:
+		if bool((ef_cnt as Dictionary).get("unlocked", false)):
+			unlocked_foundries += 1
+	var tab_labels: Array = [
+		"自研硬件排产与产能",
+		"合作代工厂切换 (%d家)" % unlocked_foundries,
+		"承接外部OEM代工订单 (%d)" % state.oem_contracts.size(),
+	]
+	var tab1_v: VBoxContainer = VBoxContainer.new()
+	tab1_v.add_theme_constant_override("separation", 8)
+	var tab2_v: VBoxContainer = VBoxContainer.new()
+	tab2_v.add_theme_constant_override("separation", 8)
+	var tab3_v: VBoxContainer = VBoxContainer.new()
+	tab3_v.add_theme_constant_override("separation", 8)
+	var tab_roots: Array = [tab1_v, tab2_v, tab3_v]
+	var tab_btns: Array = []
+	var tab_bar: HBoxContainer = HBoxContainer.new()
+	tab_bar.add_theme_constant_override("separation", 6)
+	box.add_child(tab_bar)
+	for ti in range(tab_labels.size()):
+		var tb: Button = Button.new()
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(36.0))
+		tb.add_theme_font_override("font", ThemeFactory.get_bold_font())
+		tb.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(13))
+		tab_bar.add_child(tb)
+		tab_btns.append(tb)
+	for r_tab in tab_roots:
+		box.add_child(r_tab)
+	for ti2 in range(tab_btns.size()):
+		var tb2: Button = tab_btns[ti2]
+		var ti2_cap: int = ti2
+		tb2.pressed.connect(func() -> void: _switch_factory_tab(tab_roots, tab_btns, tab_labels, ti2_cap))
+	_switch_factory_tab(tab_roots, tab_btns, tab_labels, factory_tab)
+
 	var cap_bar: UiWidgets.FactoryCapacityBar = null
 	if total_cap <= 0:
 		var cta_c: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_TEAL, ThemeFactory.COL_PRIMARY_SOFT)
-		box.add_child(cta_c)
+		tab2_v.add_child(cta_c)
 		var ch: HBoxContainer = HBoxContainer.new()
 		ch.add_theme_constant_override("separation", 12)
 		cta_c.add_child(ch)
@@ -478,7 +118,7 @@ static func render_factory(
 		ch.add_child(b_map)
 	else:
 		var cap_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_TEAL, ThemeFactory.COL_SURFACE_ALT)
-		box.add_child(cap_card)
+		tab1_v.add_child(cap_card)
 		var cap_v: VBoxContainer = VBoxContainer.new()
 		cap_v.add_theme_constant_override("separation", 6)
 		cap_card.add_child(cap_v)
@@ -499,14 +139,68 @@ static func render_factory(
 		cap_bar = UiWidgets.FactoryCapacityBar.new(state.factory_used_this_month, total_cap)
 		cap_v.add_child(cap_bar)
 
-	var split: HBoxContainer = HBoxContainer.new()
-	split.add_theme_constant_override("separation", 12)
-	box.add_child(split)
+		# 对照设计稿 #12《生产制造中心》：自有工厂「扩建升级卡」
+		# 真实数据：等级 site.level（上限 Lv.5，见 EstateSim.upgrade_site）、费用 EstateSim.current_upgrade_cost、
+		# 产能增量沿用 EstateSim.upgrade_site 的 factory 分支（基础 +260 台/级，再按 EstateSim.site_factory_capacity 换算成实际月产能）
+		var up_hdr: HBoxContainer = HBoxContainer.new()
+		up_hdr.add_theme_constant_override("separation", 8)
+		tab1_v.add_child(up_hdr)
+		var up_sh: VBoxContainer = UiWidgets.make_section_header("自有工厂扩建升级（Lv.1 → Lv.5 上限）", "扩建即时生效：产能与工位同步提升，无工期")
+		up_sh.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		up_hdr.add_child(up_sh)
+		for f_site in factories:
+			var f_lid: int = int(f_site.get("landmark_id", -1))
+			var f_lv: int = int(f_site.get("level", 1))
+			var f_cap: int = int(f_site.get("factory_capacity", 0))
+			var f_lm: Dictionary = data.landmarks_by_id.get(f_lid, {}) if data != null else {}
+			var up_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_TEAL, ThemeFactory.COL_SURFACE_ALT)
+			tab1_v.add_child(up_card)
+			var up_v: VBoxContainer = VBoxContainer.new()
+			up_v.add_theme_constant_override("separation", 6)
+			up_card.add_child(up_v)
+			var up_row: HBoxContainer = HBoxContainer.new()
+			up_row.add_theme_constant_override("separation", 8)
+			up_v.add_child(up_row)
+			var up_lbl: Label = UiWidgets.make_label("扩建%s 至 Lv.%d" % [String(f_site.get("name", "自有工厂")), f_lv + 1], 14, ThemeFactory.COL_TEXT, true)
+			up_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			up_row.add_child(up_lbl)
+			var up_cost: int = EstateSim.current_upgrade_cost(state, f_lv, f_lm, "factory")
+			if f_lv >= 5:
+				up_row.add_child(UiWidgets.make_badge("已达最高等级 Lv.5", ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
+			var up_cap_now: int = EstateSim.site_factory_capacity(state, f_cap)
+			var up_cap_next: int = EstateSim.site_factory_capacity(state, f_cap + 260)
+			up_v.add_child(UiWidgets.make_metric_triplet_bay([
+				{"label": "扩建费用", "value": ThemeFactory.fmt_compact_money(up_cost), "color": ThemeFactory.COL_AMBER_HOVER},
+				{"label": "月产能", "value": "%d → %d 台" % [up_cap_now, up_cap_next], "color": ThemeFactory.COL_PRIMARY},
+				{"label": "扩建后等级", "value": "Lv.%d" % (f_lv + 1), "color": ThemeFactory.COL_TEXT},
+			], true))
+			var up_btn_row: HBoxContainer = HBoxContainer.new()
+			up_btn_row.add_theme_constant_override("separation", 8)
+			up_v.add_child(up_btn_row)
+			var b_up: Button = Button.new()
+			b_up.text = "立即扩建"
+			b_up.custom_minimum_size = Vector2(120, 34)
+			if f_lv >= 5:
+				b_up.disabled = true
+				b_up.tooltip_text = "该工厂已达最高等级 Lv.5"
+				ThemeFactory.style_ghost_button(b_up, ThemeFactory.COL_MUTED)
+			else:
+				ThemeFactory.style_accent_button(b_up, ThemeFactory.COL_TEAL, ThemeFactory.COL_TEAL.lightened(0.1), Color.WHITE, 8)
+				UiWidgets.attach_button_juice(b_up)
+				UiWidgets.apply_affordability(b_up, state.cash, up_cost)
+				b_up.pressed.connect(func() -> void: on_action.call(EstateSim.upgrade_site(state, f_lid, data), "cash"))
+			up_btn_row.add_child(b_up)
+			var up_note: Label = UiWidgets.make_label("扩建即时生效：月产能 +%d 台、工位 +8 人/级（口径同 EstateSim.upgrade_site）" % (up_cap_next - up_cap_now), 12, ThemeFactory.COL_TEXT_SUB)
+			up_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			# autowrap Label 在 HBox 里必须 EXPAND_FILL：否则 HBox 只给最小宽度（趋近 0），
+			# 文字会被压成 1 字宽的竖条，卡片高度暴涨 500px 以上。
+			up_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			up_btn_row.add_child(up_note)
 
 	var left_v: VBoxContainer = VBoxContainer.new()
 	left_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_v.add_theme_constant_override("separation", 8)
-	split.add_child(left_v)
+	tab3_v.add_child(left_v)
 	var oem_hdr: HBoxContainer = HBoxContainer.new()
 	oem_hdr.add_theme_constant_override("separation", 8)
 	left_v.add_child(oem_hdr)
@@ -517,7 +211,13 @@ static func render_factory(
 		var b_fill_oem: Button = Button.new()
 		b_fill_oem.text = "一键排满高利 OEM"
 		b_fill_oem.custom_minimum_size = Vector2(138, 30)
-		b_fill_oem.disabled = avail_cap <= 0
+		# 与单笔「接单」按钮同一前置：有空闲产能 + 研发室至少 1 名工程师品控（FactorySim.accept_best_oem_fill 的门槛）
+		var has_qc_eng_fill: bool = int(TalentSim.room_power(state, "lab").get("count", 0)) >= 1
+		b_fill_oem.disabled = avail_cap <= 0 or not has_qc_eng_fill
+		if avail_cap <= 0:
+			b_fill_oem.tooltip_text = "本月工厂空闲产能为 0，无法再承接 OEM 委托"
+		elif not has_qc_eng_fill:
+			b_fill_oem.tooltip_text = "须在研发室配置至少 1 名工程师负责品控方可接单"
 		ThemeFactory.style_accent_button(b_fill_oem, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN, Color.WHITE, 8)
 		b_fill_oem.pressed.connect(func() -> void: on_action.call(FactorySim.accept_best_oem_fill(state), "cash"))
 		oem_hdr.add_child(b_fill_oem)
@@ -590,43 +290,43 @@ static func render_factory(
 	var right_v: VBoxContainer = VBoxContainer.new()
 	right_v.custom_minimum_size = Vector2(400, 0)
 	right_v.add_theme_constant_override("separation", 8)
-	split.add_child(right_v)
+	tab1_v.add_child(right_v)
 	right_v.add_child(UiWidgets.make_section_header(
 		"自有硬件排产 · 自有工厂 / 外部代工" if total_cap > 0 else "外部代工厂委托生产（无需先建厂）",
 		"优先使用低成本自有产线，满产时也可临时委外代工" if total_cap > 0 else "挑选现成外部代工厂直接委产上市硬件，日后再建自有工厂降本"
 	))
 
-	if total_cap <= 0 or avail_cap < 100:
-		var ext_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER if total_cap <= 0 else ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
-		right_v.add_child(ext_card)
-		var ext_v: VBoxContainer = VBoxContainer.new()
-		ext_v.add_theme_constant_override("separation", 5)
-		ext_card.add_child(ext_v)
-		ext_v.add_child(UiWidgets.make_label("外部合作代工厂（点击切换委产厂）", 12, ThemeFactory.COL_TEXT, true))
-		var pool_cap_n: int = FactorySim.shared_outsource_pool_cap(state)
-		var pool_used_n: int = state.outsource_used_this_month
-		ext_v.add_child(UiWidgets.make_label("共享外协月产能池 %d 台（已用 %d · 剩 %d）· 各厂另有自身接单上限" % [pool_cap_n, pool_used_n, maxi(0, pool_cap_n - pool_used_n)], 10, ThemeFactory.COL_TEXT_SUB))
-		for ef in ext_foundries:
-			var ef_id: String = String(ef["id"])
-			var ef_unlk: bool = bool(ef["unlocked"])
-			if not ef_unlk:
-				continue
-			var is_sel_ef: bool = (ef_id == af_id)
-			var b_ef: Button = Button.new()
-			b_ef.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			b_ef.custom_minimum_size = Vector2(0, 32)
-			b_ef.add_theme_font_size_override("font_size", 11)
-			var ef_rem: int = int(ef["remaining_cap"])
-			var ef_own: int = int(ef.get("own_remaining_cap", 0))
-			var ef_pool: int = int(ef.get("pool_remaining_cap", 0))
-			var lim_note: String = "该厂已接满" if ef_own <= 0 else ("共享池已满" if ef_pool <= 0 else "可接")
-			b_ef.text = "%s%s · +%d%% · 本厂剩%d/%d台 · %s" % ["✓ " if is_sel_ef else "", String(ef["name"]), int(ef["markup_pct"]), ef_rem, int(ef["monthly_cap"]), lim_note]
-			b_ef.tooltip_text = "%s（单批 %d / %d 台）\n本厂本月已接 %d 台，自身还剩 %d 台；共享池还剩 %d 台。实际可接 %d 台。" % [String(ef["desc"]), int(ef["batch_small"]), int(ef["batch_large"]), int(ef.get("used_this_month", 0)), ef_own, ef_pool, ef_rem]
-			ThemeFactory.style_role_button(b_ef, "navy" if is_sel_ef else "secondary", 7)
-			if on_select_foundry.is_valid():
-				var fid_cap: String = ef_id
-				b_ef.pressed.connect(func() -> void: on_select_foundry.call(fid_cap))
-			ext_v.add_child(b_ef)
+	# 对照设计稿 #12：页签 2「合作代工厂切换」—— 外部代工厂清单常驻该页签
+	var ext_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER if total_cap <= 0 else ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
+	tab2_v.add_child(ext_card)
+	var ext_v: VBoxContainer = VBoxContainer.new()
+	ext_v.add_theme_constant_override("separation", 5)
+	ext_card.add_child(ext_v)
+	ext_v.add_child(UiWidgets.make_label("外部合作代工厂（点击切换委产厂）", 12, ThemeFactory.COL_TEXT, true))
+	var pool_cap_n: int = FactorySim.shared_outsource_pool_cap(state)
+	var pool_used_n: int = state.outsource_used_this_month
+	ext_v.add_child(UiWidgets.make_label("共享外协月产能池 %d 台（已用 %d · 剩 %d）· 各厂另有自身接单上限" % [pool_cap_n, pool_used_n, maxi(0, pool_cap_n - pool_used_n)], 12, ThemeFactory.COL_TEXT_SUB))
+	for ef in ext_foundries:
+		var ef_id: String = String(ef["id"])
+		var ef_unlk: bool = bool(ef["unlocked"])
+		if not ef_unlk:
+			continue
+		var is_sel_ef: bool = (ef_id == af_id)
+		var b_ef: Button = Button.new()
+		b_ef.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b_ef.custom_minimum_size = Vector2(0, 32)
+		b_ef.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
+		var ef_rem: int = int(ef["remaining_cap"])
+		var ef_own: int = int(ef.get("own_remaining_cap", 0))
+		var ef_pool: int = int(ef.get("pool_remaining_cap", 0))
+		var lim_note: String = "该厂已接满" if ef_own <= 0 else ("共享池已满" if ef_pool <= 0 else "可接")
+		b_ef.text = "%s%s · +%d%% · 本厂剩%d/%d台 · %s" % ["✓ " if is_sel_ef else "", String(ef["name"]), int(ef["markup_pct"]), ef_rem, int(ef["monthly_cap"]), lim_note]
+		b_ef.tooltip_text = "%s（单批 %d / %d 台）\n本厂本月已接 %d 台，自身还剩 %d 台；共享池还剩 %d 台。实际可接 %d 台。" % [String(ef["desc"]), int(ef["batch_small"]), int(ef["batch_large"]), int(ef.get("used_this_month", 0)), ef_own, ef_pool, ef_rem]
+		ThemeFactory.style_role_button(b_ef, "navy" if is_sel_ef else "secondary", 7)
+		if on_select_foundry.is_valid():
+			var fid_cap: String = ef_id
+			b_ef.pressed.connect(func() -> void: on_select_foundry.call(fid_cap))
+		ext_v.add_child(b_ef)
 
 	var hw_prods: Array = []
 	for op in state.own_products:
@@ -768,3 +468,20 @@ static func render_factory(
 					UiWidgets.apply_affordability(b_ext2, state.cash, ext_c * q2_eff)
 					b_ext2.pressed.connect(func() -> void: on_action.call(FactorySim.commission_external_foundry(state, hpid, af_id, q2_eff), "cash"))
 				hbr.add_child(b_ext2)
+
+
+static func _switch_factory_tab(roots: Array, btns: Array, labels: Array, idx: int) -> void:
+	# 生产制造中心页签切换（对照设计稿 #12）：仅切换可见性与页签签样式，不触发整面板重绘
+	factory_tab = clampi(idx, 0, maxi(0, roots.size() - 1))
+	for i in range(roots.size()):
+		var r: Control = roots[i]
+		if is_instance_valid(r):
+			r.visible = (i == factory_tab)
+	for j in range(btns.size()):
+		var b: Button = btns[j]
+		if not is_instance_valid(b):
+			continue
+		var is_act: bool = (j == factory_tab)
+		if j < labels.size():
+			b.text = ("✓ " if is_act else "") + String(labels[j])
+		ThemeFactory.style_pill_tab(b, is_act, ThemeFactory.COL_TEAL)

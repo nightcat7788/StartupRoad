@@ -131,6 +131,11 @@ static func _is_known_achievement(ach_id: String) -> bool:
 	return false
 
 
+static func is_full_43_year_completion(state: GameState) -> bool:
+	# 2000/2010 短剧本到达 2026 属于完成该剧本，不等于亲历完整 1984—2026 历程。
+	return state != null and not state.bankrupt and state.completed_43_years and state.start_year <= 1984
+
+
 static func load_profile(path: String = "") -> Dictionary:
 	var prof: Dictionary = _default_profile()
 	if _should_skip_io(path):
@@ -198,7 +203,7 @@ static func _apply_achievement_checks(
 	var achs: Dictionary = prof.get("achievements", {})
 	var nw: int = int(eval_res.get("net_worth", state.net_worth(data) if data != null else (state.cash - state.debt)))
 	var peak_nw: int = maxi(nw, state.peak_net_worth)
-	var own_total: int = maxi(state.own_products.size(), state.total_own_products_launched)
+	var own_total: int = state.self_developed_product_count()
 
 	var max_ver: int = 0
 	for v in state.category_max_version.values():
@@ -207,9 +212,14 @@ static func _apply_achievement_checks(
 		max_ver = maxi(max_ver, int(op.get("version", 1)))
 
 	var owned_hq_cnt: int = 0
-	for s in state.owned_sites:
+	var cum_owned_ids: Dictionary = state.ever_owned_landmarks.duplicate()
+	for idx_s in range(state.owned_sites.size()):
+		var s: Dictionary = state.owned_sites[idx_s]
 		if String(s.get("mode", "")) == "owned":
 			owned_hq_cnt += 1
+			var lid_s: int = int(s.get("landmark_id", -1))
+			cum_owned_ids[str(lid_s) if lid_s >= 0 else ("idx_%d" % idx_s)] = true
+	var cum_owned_hq_cnt: int = maxi(owned_hq_cnt, cum_owned_ids.size())
 
 	var legend_cnt: int = 0
 	for m in state.staff:
@@ -228,14 +238,14 @@ static func _apply_achievement_checks(
 		"ach_first_million": peak_nw >= 1000000,
 		"ach_first_own_prod": own_total >= 1,
 		"ach_v3_master": max_ver >= 3,
-		"ach_first_hq_owned": owned_hq_cnt >= 1,
-		"ach_real_estate_tycoon": owned_hq_cnt >= 4,
+		"ach_first_hq_owned": cum_owned_hq_cnt >= 1,
+		"ach_real_estate_tycoon": cum_owned_hq_cnt >= 4,
 		"ach_ipo_bell": state.ipo_completed,
 		"ach_stock_guru": state.stock_realized_profit >= 5000000,
 		"ach_first_ma": ma_done >= 1,
 		"ach_lawsuit_champ": state.lawsuits_won >= 3,
 		"ach_five_partners": NpcEventSim.partner_bonus_count(state) >= 5,
-		"ach_full_43_years": state.completed_43_years,
+		"ach_full_43_years": is_full_43_year_completion(state),
 		"ach_grade_sss": String(eval_res.get("grade", "")) == "SSS",
 		"ach_all_five_protags": cpro.size() >= protag_target,
 		"ach_hardware_factory": EstateSim.total_factory_capacity(state) > 0 and state.total_oem_profit >= 100000,
@@ -298,31 +308,44 @@ static func record_hall_of_fame_run(
 		"company_name": state.company_name,
 		"protagonist_id": state.protagonist_id,
 		"protagonist_title": state.protagonist_title,
+		"scenario_id": state.scenario_id,
+		"hardcore_mode": state.hardcore_mode,
 		"score": int(eval_res.get("score", 0)),
 		"grade": String(eval_res.get("grade", "C")),
 		"rank_title": String(eval_res.get("rank_title", "")),
 		"net_worth": int(eval_res.get("net_worth", state.cash - state.debt)),
 		"ipo_completed": state.ipo_completed,
 		"ipo_year": int(eval_res.get("ipo_year", state.year if state.ipo_completed else 0)),
-		"own_products": int(eval_res.get("own_products", maxi(state.own_products.size(), state.total_own_products_launched))),
+		"own_products": int(eval_res.get("own_products", state.self_developed_product_count())),
 		"ma_deals": ma_done,
 		"milestones_done": int(eval_res.get("milestones_done", state.achieved_milestones.size())),
 		"end_date": state.date_string(),
 		"completed_43_years": state.completed_43_years,
 		"bankrupt": state.bankrupt,
+		"run_seed": state.rng_seed,
+		"early_retirement": not state.bankrupt and not state.completed_43_years,
 		"recorded_at": Time.get_date_string_from_system(),
 	}
-	hof.append(entry)
+	var replaced_early: bool = false
+	if state.bankrupt or state.completed_43_years:
+		for hi in range(hof.size()):
+			var old: Dictionary = hof[hi] as Dictionary
+			if int(old.get("run_seed", -1)) == state.rng_seed and bool(old.get("early_retirement", false)):
+				hof[hi] = entry
+				replaced_early = true
+				break
+	if not replaced_early:
+		hof.append(entry)
+		prof["runs_completed"] = int(prof.get("runs_completed", 0)) + 1
 	hof.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return _hof_ranks_before(a, b)
 	)
 	if hof.size() > MAX_HALL_OF_FAME:
 		hof = hof.slice(0, MAX_HALL_OF_FAME)
 	prof["hall_of_fame"] = hof
-	prof["runs_completed"] = int(prof.get("runs_completed", 0)) + 1
 
 	var cpro: Dictionary = prof.get("completed_protags", {})
-	if not state.bankrupt and not state.protagonist_id.is_empty():
+	if is_full_43_year_completion(state) and not state.protagonist_id.is_empty():
 		cpro[state.protagonist_id] = true
 	prof["completed_protags"] = cpro
 

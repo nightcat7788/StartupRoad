@@ -3,6 +3,9 @@ extends RefCounted
 
 const SAVE_VERSION: int = 2
 const RD_BONUS_CAP: float = 0.45
+# 永久销量加成上限：与 RD_BONUS_CAP 同口径，运行时写入点与读档钳制必须用同一个常量。
+# 旧写法只有读档端夹到 2.0、运行期无上限，存读一趟就会把超出的部分静默截断（往返不对称）。
+const SALES_BONUS_CAP: float = 2.0
 const AUTOSAVE_PATH: String = "user://zgc_v2_autosave.json"
 const AUTOSAVE_BACKUP_PATH: String = "user://zgc_v2_autosave_prev.json"
 
@@ -32,8 +35,14 @@ var rep_progress: float = 0.0
 var rep_last_delta: float = 0.0
 var rd_bonus: float = 0.0
 var sales_bonus: float = 0.0
+# 临时销量增益（正向）：所有正向增益源用 maxf 合并，取其中最强的一个。
 var temp_sales_boost: float = 0.0
 var temp_sales_months: int = 0
+# 临时销量惩罚（负向）：与增益分槽存放。早期实现让两者共用一个槽，
+# 正向源的 maxf 合并会把负值直接抹成正值，负向抉择（如 2008 金融危机 -10%）形同虚设。
+# 惩罚单独用 minf 合并（取最重的一个），到期独立清零。
+var temp_sales_penalty: float = 0.0
+var temp_sales_penalty_months: int = 0
 var office_tier: int = 1
 
 var next_project_id: int = 1
@@ -50,6 +59,8 @@ var hired_talent_ids: Dictionary = {}
 var agencies: Array = []
 var active_projects: Array = []
 var own_products: Array = []
+# 下架/仓库流水：记录已清仓或主动下架的商品，便于卖场「下架/仓库」页签回溯
+var off_shelf_log: Array = []
 var pending_orders: Array = []
 var rivals: Array = []
 var rival_products: Array = []
@@ -104,6 +115,8 @@ var peak_net_worth: int = 100000
 var bankrupt: bool = false
 var completed_43_years: bool = false
 var hof_recorded: bool = false
+# 提前退休可留下阶段战绩，但正式通关/破产必须能再写入一次最终结果。
+var hof_terminal_recorded: bool = false
 var leased_rep_awarded: Dictionary = {}
 
 # Stage 3 (v2.3) 扩展：三部门设施、战略并购、卖场客流溢出统计
@@ -112,7 +125,7 @@ var acquired_rival_ids: Dictionary = {}
 var ma_deals_done: int = 0
 var last_store_overflow_pct: int = 0
 # 上月门店总负载（各产品 raw 销量 × 渠道 store_load_ratio 之和）与门店容量，
-# 供 UI 推演「升级渠道后溢出可降多少」。运行时派生，不入存档（同 last_store_overflow_pct 语义）。
+# 供 UI 推演「升级渠道后溢出可降多少」并随存档持久化保留读档首月参考值。
 var last_store_load: int = 0
 var last_store_cap: int = 0
 
@@ -138,8 +151,20 @@ var month_ledger: Dictionary = {}
 var distributors: Array = []
 var distributor_policy: int = 0
 var vendor_sales_history: Dictionary = {}
-# D8-a 扫档参数：第 3 栋起的年化持有率；运行期配置，不入存档，默认 1.4%。
+# D8-a 扫档参数：第 3 栋起的年化持有率；默认 1.4%，随存档持久化防止自定义难度读档回退。
 var holding_high_annual_rate: float = 0.014
+# 历史累计曾拥有过完整产权的地标集合（landmark_id 字符串 -> true），使「地产大亨」成就与持有税优化出售解耦。
+var ever_owned_landmarks: Dictionary = {}
+
+# v2.8 新增：多剧本开局、硬核/无尽模式、分年代阶段目标链与上市后市值管理
+var scenario_id: String = "1984"
+var start_year: int = 1984
+var hardcore_mode: bool = false
+var endless_mode: bool = false
+var hof_43y_recorded: bool = false
+var era_quest_progress: Dictionary = {}
+var last_buyback_turn: int = -99
+var last_dividend_year: int = 0
 
 
 static func new_month_ledger() -> Dictionary:
@@ -327,10 +352,27 @@ static func _scaled_rep_delta(delta: float, rep: int) -> float:
 	return delta * rep_gain_rate(rep) if delta > 0.0 else delta
 
 
+func record_owned_landmark(lm_id: int) -> void:
+	if lm_id >= 0:
+		ever_owned_landmarks[str(lm_id)] = true
+
+
 func record_premium_threshold_crossing(old_score: int, new_score: int) -> void:
 	# 精品不仅来自首发：后续精装、维护补丁与员工优化首次跨过 80 分也应计入历史。
 	if old_score < 80 and new_score >= 80:
 		total_premium_products += 1
+
+
+# 自研口径的累计产品数：只计真正自主研发的上市产品。
+# 买断友商版权的产品带 acquired_from_rival 标记，不算自研——否则时代任务奖、IPO 门槛、
+# 终局自研分等都能靠买断白嫖。total_own_products_launched 是历史累计口径（含已退市品），
+# own_products.size() 是当前在架口径，这里取两者较大值，与既有 maxi(...) 写法保持一致。
+func self_developed_product_count() -> int:
+	var cur_count: int = 0
+	for op in own_products:
+		if not bool((op as Dictionary).get("acquired_from_rival", false)):
+			cur_count += 1
+	return maxi(cur_count, total_own_products_launched)
 
 
 func add_chronicle(tag: String, text: String) -> void:
@@ -405,6 +447,28 @@ func net_worth(data: DataLoader) -> int:
 	return int(asset_breakdown(data)["net_worth"])
 
 
+# 记录一条下架/清仓流水（保留最近 60 条），供卖场「下架/仓库」页签回溯
+func record_off_shelf(
+	kind: String,
+	prod_name: String,
+	units: int,
+	payout: int,
+	reason: String
+) -> void:
+	off_shelf_log.append({
+		"kind": kind,
+		"name": prod_name,
+		"units": maxi(0, units),
+		"payout": payout,
+		"reason": reason,
+		"year": year,
+		"month": month,
+		"turn_index": turn_index,
+	})
+	while off_shelf_log.size() > 60:
+		off_shelf_log.pop_front()
+
+
 func to_dict() -> Dictionary:
 	return {
 		"save_version": SAVE_VERSION,
@@ -424,6 +488,8 @@ func to_dict() -> Dictionary:
 		"sales_bonus": sales_bonus,
 		"temp_sales_boost": temp_sales_boost,
 		"temp_sales_months": temp_sales_months,
+		"temp_sales_penalty": temp_sales_penalty,
+		"temp_sales_penalty_months": temp_sales_penalty_months,
 		"office_tier": office_tier,
 		"next_project_id": next_project_id,
 		"next_product_id": next_product_id,
@@ -438,6 +504,7 @@ func to_dict() -> Dictionary:
 		"agencies": agencies.duplicate(true),
 		"active_projects": active_projects.duplicate(true),
 		"own_products": own_products.duplicate(true),
+		"off_shelf_log": off_shelf_log.duplicate(true),
 		"pending_orders": pending_orders.duplicate(true),
 		"rivals": rivals.duplicate(true),
 		"rival_products": rival_products.duplicate(true),
@@ -485,11 +552,14 @@ func to_dict() -> Dictionary:
 		"bankrupt": bankrupt,
 		"completed_43_years": completed_43_years,
 		"hof_recorded": hof_recorded,
+		"hof_terminal_recorded": hof_terminal_recorded,
 		"leased_rep_awarded": leased_rep_awarded.duplicate(true),
 		"office_facilities": office_facilities.duplicate(true),
 		"acquired_rival_ids": acquired_rival_ids.duplicate(true),
 		"ma_deals_done": ma_deals_done,
 		"last_store_overflow_pct": last_store_overflow_pct,
+		"last_store_load": last_store_load,
+		"last_store_cap": last_store_cap,
 		"auto_renew_agencies": auto_renew_agencies,
 		"auto_restock_enabled": auto_restock_enabled,
 		"auto_ops_mode": auto_ops_mode,
@@ -507,6 +577,16 @@ func to_dict() -> Dictionary:
 		"distributors": distributors.duplicate(true),
 		"distributor_policy": distributor_policy,
 		"vendor_sales_history": vendor_sales_history.duplicate(true),
+		"holding_high_annual_rate": holding_high_annual_rate,
+		"ever_owned_landmarks": ever_owned_landmarks.duplicate(true),
+		"scenario_id": scenario_id,
+		"start_year": start_year,
+		"hardcore_mode": hardcore_mode,
+		"endless_mode": endless_mode,
+		"hof_43y_recorded": hof_43y_recorded,
+		"era_quest_progress": era_quest_progress.duplicate(true),
+		"last_buyback_turn": last_buyback_turn,
+		"last_dividend_year": last_dividend_year,
 	}
 
 
@@ -520,99 +600,142 @@ static func _dup_dict(d: Dictionary, key: String) -> Dictionary:
 	return (raw as Dictionary).duplicate(true) if raw is Dictionary else {}
 
 
+static func _dup_record_array(d: Dictionary, key: String) -> Array:
+	var out: Array = []
+	var raw: Variant = d.get(key, [])
+	if not raw is Array:
+		return out
+	for item in raw:
+		if item is Dictionary:
+			out.append((item as Dictionary).duplicate(true))
+	return out
+
+
+static func _safe_int(value: Variant, fallback: int, low: int, high: int) -> int:
+	if not (value is int or value is float or value is String):
+		return fallback
+	var number: int = int(value)
+	return clampi(number, low, high)
+
+
+static func _safe_float(value: Variant, fallback: float, low: float, high: float) -> float:
+	if not (value is int or value is float or value is String):
+		return fallback
+	var number: float = float(value)
+	if is_nan(number) or is_inf(number):
+		return fallback
+	return clampf(number, low, high)
+
+
 static func from_dict(d: Dictionary) -> GameState:
-	var sv: int = int(d.get("save_version", 1))
+	var sv: int = _safe_int(d.get("save_version", 1), 1, 1, 1000000)
 	if sv > SAVE_VERSION:
 		push_warning("GameState: save_version %d is newer than supported version %d" % [sv, SAVE_VERSION])
 		return null
 	var st: GameState = GameState.new()
-	st.year = int(d.get("year", 1984))
-	st.month = int(d.get("month", 1))
-	st.turn_index = int(d.get("turn_index", 0))
-	st.rng_seed = int(d.get("rng_seed", 19840101))
+	st.year = _safe_int(d.get("year", 1984), 1984, 1984, 9999)
+	st.month = _safe_int(d.get("month", 1), 1, 1, 12)
+	st.turn_index = _safe_int(d.get("turn_index", 0), 0, 0, 1000000)
+	st.rng_seed = _safe_int(d.get("rng_seed", 19840101), 19840101, -1000000000, 1000000000)
 	st.company_name = String(d.get("company_name", "华德科技公司"))
 	st.protagonist_id = String(d.get("protagonist_id", "speculator"))
 	st.protagonist_title = String(d.get("protagonist_title", "南下商海实业客"))
-	st.cash = int(d.get("cash", 100000))
-	st.debt = int(d.get("debt", 0))
-	st.debt_monthly_rate = float(d.get("debt_monthly_rate", 0.0))
-	st.reputation = int(d.get("reputation", 14))
+	st.cash = _safe_int(d.get("cash", 100000), 100000, -1000000000000000, 1000000000000000)
+	st.debt = _safe_int(d.get("debt", 0), 0, 0, 1000000000000000)
+	st.debt_monthly_rate = _safe_float(d.get("debt_monthly_rate", 0.0), 0.0, 0.0, 1.0)
+	st.reputation = _safe_int(d.get("reputation", 14), 14, 0, 100)
 	# 旧存档无 rep_progress：按 0 处理（不足 1 点的折算余额丢失，不影响既有声望值）
-	st.rep_progress = clampf(float(d.get("rep_progress", 0.0)), 0.0, 0.999)
-	st.rd_bonus = float(d.get("rd_bonus", 0.0))
-	st.sales_bonus = float(d.get("sales_bonus", 0.0))
-	st.temp_sales_boost = float(d.get("temp_sales_boost", 0.0))
-	st.temp_sales_months = int(d.get("temp_sales_months", 0))
-	st.office_tier = int(d.get("office_tier", 1))
-	st.next_project_id = int(d.get("next_project_id", 1))
-	st.next_product_id = int(d.get("next_product_id", 1))
-	st.next_order_id = int(d.get("next_order_id", 1))
-	st.next_lawsuit_id = int(d.get("next_lawsuit_id", 1))
-	st.next_rival_prod_id = int(d.get("next_rival_prod_id", 1))
-	st.next_generic_talent_id = int(d.get("next_generic_talent_id", 10001))
-	st.next_oem_id = int(d.get("next_oem_id", 1))
-	st.owned_sites = _dup_arr(d, "owned_sites")
-	st.staff = _dup_arr(d, "staff")
+	st.rep_progress = _safe_float(d.get("rep_progress", 0.0), 0.0, 0.0, 0.999)
+	st.rd_bonus = _safe_float(d.get("rd_bonus", 0.0), 0.0, 0.0, RD_BONUS_CAP)
+	st.sales_bonus = _safe_float(d.get("sales_bonus", 0.0), 0.0, 0.0, SALES_BONUS_CAP)
+	# 时代抉择的负向 sales_temp 是真实生效的销量惩罚，读档下限必须允许负值，
+	# 否则存一次再读一次档就能无损甩掉 -4%~-10% 的惩罚。
+	# 旧存档把负值存在 temp_sales_boost 里：必须先取原始值再钳制，否则负值在钳制时就被抹成 0，
+	# 后面的旧档迁移分支永远走不到。
+	var raw_boost: float = _safe_float(d.get("temp_sales_boost", 0.0), 0.0, -1.0, 2.0)
+	var raw_boost_months: int = _safe_int(d.get("temp_sales_months", 0), 0, 0, 120)
+	st.temp_sales_boost = maxf(0.0, raw_boost)
+	st.temp_sales_months = raw_boost_months
+	st.temp_sales_penalty = _safe_float(d.get("temp_sales_penalty", 0.0), 0.0, -1.0, 0.0)
+	st.temp_sales_penalty_months = _safe_int(d.get("temp_sales_penalty_months", 0), 0, 0, 120)
+	if st.temp_sales_penalty <= 0.0 and raw_boost < 0.0:
+		# 旧档迁移：负向惩罚原本与正向增益共用一个槽
+		st.temp_sales_penalty = raw_boost
+		st.temp_sales_penalty_months = raw_boost_months
+		st.temp_sales_boost = 0.0
+		st.temp_sales_months = 0
+	st.office_tier = _safe_int(d.get("office_tier", 1), 1, 1, 3)
+	st.next_project_id = _safe_int(d.get("next_project_id", 1), 1, 1, 1000000000)
+	st.next_product_id = _safe_int(d.get("next_product_id", 1), 1, 1, 1000000000)
+	st.next_order_id = _safe_int(d.get("next_order_id", 1), 1, 1, 1000000000)
+	st.next_lawsuit_id = _safe_int(d.get("next_lawsuit_id", 1), 1, 1, 1000000000)
+	st.next_rival_prod_id = _safe_int(d.get("next_rival_prod_id", 1), 1, 1, 1000000000)
+	st.next_generic_talent_id = _safe_int(d.get("next_generic_talent_id", 10001), 10001, 1, 1000000000)
+	st.next_oem_id = _safe_int(d.get("next_oem_id", 1), 1, 1, 1000000000)
+	st.owned_sites = _dup_record_array(d, "owned_sites")
+	st.staff = _dup_record_array(d, "staff")
 	st.hired_talent_ids = _dup_dict(d, "hired_talent_ids")
-	st.agencies = _dup_arr(d, "agencies")
-	st.active_projects = _dup_arr(d, "active_projects")
-	st.own_products = _dup_arr(d, "own_products")
-	st.pending_orders = _dup_arr(d, "pending_orders")
-	st.rivals = _dup_arr(d, "rivals")
-	st.rival_products = _dup_arr(d, "rival_products")
+	st.agencies = _dup_record_array(d, "agencies")
+	st.active_projects = _dup_record_array(d, "active_projects")
+	st.own_products = _dup_record_array(d, "own_products")
+	st.off_shelf_log = _dup_record_array(d, "off_shelf_log")
+	st.pending_orders = _dup_record_array(d, "pending_orders")
+	st.rivals = _dup_record_array(d, "rivals")
+	st.rival_products = _dup_record_array(d, "rival_products")
 	st.rival_sites = _dup_dict(d, "rival_sites")
 	st.category_markets = _dup_dict(d, "category_markets")
-	st.generic_candidates = _dup_arr(d, "generic_candidates")
+	st.generic_candidates = _dup_record_array(d, "generic_candidates")
 	st.pending_npc_event = _dup_dict(d, "pending_npc_event")
-	st.npc_events_resolved = int(d.get("npc_events_resolved", 0))
-	st.newspapers = _dup_arr(d, "newspapers")
+	st.npc_events_resolved = _safe_int(d.get("npc_events_resolved", 0), 0, 0, 1000000)
+	st.newspapers = _dup_record_array(d, "newspapers")
 	st.newspaper_unread = bool(d.get("newspaper_unread", false))
-	st.oem_contracts = _dup_arr(d, "oem_contracts")
-	st.factory_used_this_month = int(d.get("factory_used_this_month", 0))
-	st.outsource_used_this_month = int(d.get("outsource_used_this_month", 0))
+	st.oem_contracts = _dup_record_array(d, "oem_contracts")
+	st.factory_used_this_month = _safe_int(d.get("factory_used_this_month", 0), 0, 0, 1000000000)
+	st.outsource_used_this_month = _safe_int(d.get("outsource_used_this_month", 0), 0, 0, 1000000000)
 	# 旧存档无按厂分账字段时按空账本迁移（缺失的厂视为本月零接单）
 	var obf_raw: Variant = d.get("outsource_used_by_foundry", {})
 	st.outsource_used_by_foundry = _dup_dict(d, "outsource_used_by_foundry") if (obf_raw is Dictionary) else {}
-	st.total_oem_profit = int(d.get("total_oem_profit", 0))
-	st.last_debt_rep_year = int(d.get("last_debt_rep_year", 0))
-	st.debt_cycle_peak = maxi(st.debt, int(d.get("debt_cycle_peak", st.debt)))
+	st.total_oem_profit = _safe_int(d.get("total_oem_profit", 0), 0, 0, 1000000000000000)
+	st.last_debt_rep_year = _safe_int(d.get("last_debt_rep_year", 0), 0, 0, 9999)
+	st.debt_cycle_peak = maxi(st.debt, _safe_int(d.get("debt_cycle_peak", st.debt), st.debt, 0, 1000000000000000))
 	st.spy_last_turn_by_op = _dup_dict(d, "spy_last_turn_by_op")
 	st.category_max_version = _dup_dict(d, "category_max_version")
-	st.history = _dup_arr(d, "history")
+	st.history = _dup_record_array(d, "history")
 	st.last_month_summary = _dup_dict(d, "last_month_summary")
-	st.stocks = _dup_arr(d, "stocks")
-	st.stock_realized_profit = int(d.get("stock_realized_profit", 0))
+	st.stocks = _dup_record_array(d, "stocks")
+	st.stock_realized_profit = _safe_int(d.get("stock_realized_profit", 0), 0, -1000000000000000, 1000000000000000)
 	st.ipo_completed = bool(d.get("ipo_completed", false))
-	st.ipo_valuation = int(d.get("ipo_valuation", 0))
-	st.ipo_year = int(d.get("ipo_year", 0))
+	st.ipo_valuation = _safe_int(d.get("ipo_valuation", 0), 0, 0, 1000000000000000)
+	st.ipo_year = _safe_int(d.get("ipo_year", 0), 0, 0, 9999)
 	st.legal_shield_active = bool(d.get("legal_shield_active", false))
-	st.intel_reports = _dup_arr(d, "intel_reports")
-	st.active_lawsuits = _dup_arr(d, "active_lawsuits")
+	st.intel_reports = _dup_record_array(d, "intel_reports")
+	st.active_lawsuits = _dup_record_array(d, "active_lawsuits")
 	st.poach_discount_ids = _dup_dict(d, "poach_discount_ids")
 	st.poach_talks = _dup_dict(d, "poach_talks")
-	st.spy_ops_done = int(d.get("spy_ops_done", 0))
-	st.lawsuits_won = int(d.get("lawsuits_won", 0))
+	st.spy_ops_done = _safe_int(d.get("spy_ops_done", 0), 0, 0, 1000000)
+	st.lawsuits_won = _safe_int(d.get("lawsuits_won", 0), 0, 0, 1000000)
 	st.pending_era_event = _dup_dict(d, "pending_era_event")
 	st.triggered_event_ids = _dup_dict(d, "triggered_event_ids")
 	st.unlocked_features = _dup_dict(d, "unlocked_features")
 	st.achieved_milestones = _dup_dict(d, "achieved_milestones")
 	st.completed_era_quests = _dup_dict(d, "completed_era_quests")
-	st.annual_awards = _dup_arr(d, "annual_awards")
-	st.total_revenue = int(d.get("total_revenue", 0))
+	st.annual_awards = _dup_record_array(d, "annual_awards")
+	st.total_revenue = _safe_int(d.get("total_revenue", 0), 0, 0, 1000000000000000)
 	var pat_sum_fallback: int = 0
 	for op_pat in st.own_products:
-		pat_sum_fallback += int((op_pat as Dictionary).get("patent_income_total", 0))
-	st.total_patent_income = maxi(pat_sum_fallback, int(d.get("total_patent_income", pat_sum_fallback)))
-	st.total_own_products_launched = int(d.get("total_own_products_launched", st.own_products.size()))
+		pat_sum_fallback += _safe_int((op_pat as Dictionary).get("patent_income_total", 0), 0, 0, 1000000000000000)
+	st.total_patent_income = maxi(pat_sum_fallback, _safe_int(d.get("total_patent_income", pat_sum_fallback), pat_sum_fallback, 0, 1000000000000000))
+	st.total_own_products_launched = _safe_int(d.get("total_own_products_launched", st.own_products.size()), st.own_products.size(), 0, 1000000)
 	var premium_fallback: int = 0
 	for op_premium in st.own_products:
-		if int((op_premium as Dictionary).get("weighted_score", 0)) >= 80:
+		if _safe_int((op_premium as Dictionary).get("weighted_score", 0), 0, 0, 100) >= 80:
 			premium_fallback += 1
-	st.total_premium_products = maxi(premium_fallback, int(d.get("total_premium_products", premium_fallback)))
-	st.peak_net_worth = int(d.get("peak_net_worth", st.cash))
+	st.total_premium_products = maxi(premium_fallback, _safe_int(d.get("total_premium_products", premium_fallback), premium_fallback, 0, 1000000))
+	st.peak_net_worth = _safe_int(d.get("peak_net_worth", st.cash), st.cash, -1000000000000000, 1000000000000000)
 	st.bankrupt = bool(d.get("bankrupt", false))
 	st.completed_43_years = bool(d.get("completed_43_years", false))
 	st.hof_recorded = bool(d.get("hof_recorded", false))
+	st.hof_terminal_recorded = bool(d.get("hof_terminal_recorded", st.hof_recorded and (st.bankrupt or st.completed_43_years)))
 	st.leased_rep_awarded = _dup_dict(d, "leased_rep_awarded")
 	if st.leased_rep_awarded.is_empty():
 		for os_l in st.owned_sites:
@@ -631,12 +754,14 @@ static func from_dict(d: Dictionary) -> GameState:
 		st.office_facilities = {"lab": 0, "sales": 0, "mgmt": 0}
 	var acq_raw: Variant = d.get("acquired_rival_ids", {})
 	st.acquired_rival_ids = (acq_raw as Dictionary).duplicate(true) if acq_raw is Dictionary else {}
-	st.ma_deals_done = int(d.get("ma_deals_done", 0))
-	st.last_store_overflow_pct = int(d.get("last_store_overflow_pct", 0))
+	st.ma_deals_done = _safe_int(d.get("ma_deals_done", 0), 0, 0, 1000000)
+	st.last_store_overflow_pct = _safe_int(d.get("last_store_overflow_pct", 0), 0, 0, 999)
+	st.last_store_load = _safe_int(d.get("last_store_load", 0), 0, 0, 1000000000)
+	st.last_store_cap = _safe_int(d.get("last_store_cap", 0), 0, 0, 1000000000)
 	st.auto_renew_agencies = bool(d.get("auto_renew_agencies", false))
 	st.auto_restock_enabled = bool(d.get("auto_restock_enabled", false))
 	if d.has("auto_ops_mode"):
-		st.auto_ops_mode = clampi(int(d.get("auto_ops_mode", 0)), 0, 3)
+		st.auto_ops_mode = _safe_int(d.get("auto_ops_mode", 0), 0, 0, 3)
 	else:
 		st.auto_ops_mode = 1 if st.auto_restock_enabled else 0
 	st.quiet_visitors = bool(d.get("quiet_visitors", false))
@@ -645,23 +770,38 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.mission_used_turns = (mut_raw as Dictionary).duplicate(true) if mut_raw is Dictionary else {}
 	var ltb_raw: Variant = d.get("last_turn_breakdown", {})
 	st.last_turn_breakdown = (ltb_raw as Dictionary).duplicate(true) if ltb_raw is Dictionary else {}
-	var apr_raw: Variant = d.get("active_patent_royalties", [])
-	st.active_patent_royalties = (apr_raw as Array).duplicate(true) if apr_raw is Array else []
-	var chr_raw: Variant = d.get("chronicle", [])
-	st.chronicle = (chr_raw as Array).duplicate(true) if chr_raw is Array else []
-	st.last_expo_turn = int(d.get("last_expo_turn", -99))
-	st.company_ad_tier = clampi(int(d.get("company_ad_tier", 0)), 0, 3)
+	st.active_patent_royalties = _dup_record_array(d, "active_patent_royalties")
+	st.chronicle = _dup_record_array(d, "chronicle")
+	st.last_expo_turn = _safe_int(d.get("last_expo_turn", -99), -99, -99, 1000000)
+	st.company_ad_tier = _safe_int(d.get("company_ad_tier", 0), 0, 0, 3)
 	st.company_ad_slogan = String(d.get("company_ad_slogan", "")).strip_edges().left(16)
-	st.month_cash_open = int(d.get("month_cash_open", st.cash))
+	st.month_cash_open = _safe_int(d.get("month_cash_open", st.cash), st.cash, -1000000000000000, 1000000000000000)
 	var ml_merged: Dictionary = new_month_ledger()
 	var ml_raw: Variant = d.get("month_ledger", {})
 	if ml_raw is Dictionary:
 		for k in (ml_raw as Dictionary).keys():
-			ml_merged[String(k)] = int((ml_raw as Dictionary)[k])
+			ml_merged[String(k)] = _safe_int((ml_raw as Dictionary)[k], 0, -1000000000000000, 1000000000000000)
 	st.month_ledger = ml_merged
-	st.distributors = _dup_arr(d, "distributors")
-	st.distributor_policy = clampi(int(d.get("distributor_policy", 0)), 0, 2)
+	st.distributors = _dup_record_array(d, "distributors")
+	st.distributor_policy = _safe_int(d.get("distributor_policy", 0), 0, 0, 2)
 	st.vendor_sales_history = _dup_dict(d, "vendor_sales_history")
+	st.holding_high_annual_rate = _safe_float(d.get("holding_high_annual_rate", 0.014), 0.014, 0.0, 0.50)
+	st.ever_owned_landmarks = _dup_dict(d, "ever_owned_landmarks")
+	for os_eo in st.owned_sites:
+		var os_d: Dictionary = os_eo as Dictionary
+		if String(os_d.get("mode", "")) == "owned":
+			st.record_owned_landmark(int(os_d.get("landmark_id", -1)))
+	st.scenario_id = String(d.get("scenario_id", "1984"))
+	st.start_year = _safe_int(d.get("start_year", 1984), 1984, 1984, 9999)
+	st.hardcore_mode = bool(d.get("hardcore_mode", false))
+	st.endless_mode = bool(d.get("endless_mode", false))
+	# 旧存档没有 hof_43y_recorded 字段时按 false 处理：该字段语义是「已进入 2027 无尽里程碑」
+	# （turn_engine 在 2027 年 1 月置位并播报 endless_milestone），与 hof_recorded「已写入名人堂快照」
+	# 不是一回事。用 hof_recorded 兜底会让旧档一旦写过名人堂就永远收不到无尽里程碑播报。
+	st.hof_43y_recorded = bool(d.get("hof_43y_recorded", false))
+	st.era_quest_progress = _dup_dict(d, "era_quest_progress")
+	st.last_buyback_turn = _safe_int(d.get("last_buyback_turn", -99), -99, -99, 1000000)
+	st.last_dividend_year = _safe_int(d.get("last_dividend_year", 0), 0, 0, 9999)
 	return st
 
 
@@ -732,7 +872,9 @@ func save_autosave(primary_path: String = AUTOSAVE_PATH, backup_path: String = A
 			# 轮转前校验旧主档 JSON 合法性，防止已损坏主档覆盖最后一份完好备份
 			var check_json: JSON = JSON.new()
 			if check_json.parse(prev_bytes.get_string_from_utf8()) == OK and check_json.data is Dictionary:
-				_write_bytes_atomic(backup_path, prev_bytes)
+				var check_state: GameState = GameState.from_dict(check_json.data as Dictionary)
+				if check_state != null:
+					_write_bytes_atomic(backup_path, prev_bytes)
 	return save_to_file(primary_path)
 
 
@@ -762,12 +904,12 @@ static func slot_meta(path: String) -> Dictionary:
 	if json.parse(raw_txt) != OK or not (json.data is Dictionary):
 		return {"exists": false}
 	var d: Dictionary = json.data as Dictionary
-	var sv: int = int(d.get("save_version", 1))
+	var sv: int = _safe_int(d.get("save_version", 1), 1, 1, 1000000)
 	if sv > SAVE_VERSION:
 		return {"exists": false}
-	var yr: int = int(d.get("year", 1984))
-	var mo: int = int(d.get("month", 1))
-	var unix_t: int = int(d.get("saved_unix", 0))
+	var yr: int = _safe_int(d.get("year", 1984), 1984, 1984, 9999)
+	var mo: int = _safe_int(d.get("month", 1), 1, 1, 12)
+	var unix_t: int = _safe_int(d.get("saved_unix", 0), 0, 0, 9223372036854775807)
 	if unix_t <= 0:
 		unix_t = int(FileAccess.get_modified_time(path))
 	var saved_at_s: String = String(d.get("saved_at", ""))
@@ -777,9 +919,9 @@ static func slot_meta(path: String) -> Dictionary:
 		"exists": true,
 		"company_name": String(d.get("company_name", "华德科技公司")),
 		"date": "%d年%02d月" % [yr, mo],
-		"cash": int(d.get("cash", 100000)),
+		"cash": _safe_int(d.get("cash", 100000), 100000, -1000000000000000, 1000000000000000),
 		"ipo": bool(d.get("ipo_completed", false)),
-		"turn_index": int(d.get("turn_index", 0)),
+		"turn_index": _safe_int(d.get("turn_index", 0), 0, 0, 1000000),
 		"saved_unix": unix_t,
 		"saved_at": saved_at_s,
 	}

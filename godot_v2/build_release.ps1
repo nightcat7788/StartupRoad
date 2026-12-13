@@ -3,6 +3,9 @@ param(
     [string]$Configuration = 'Release',
     [ValidateSet('Windows', 'Android', 'macOS', 'All')]
     [string]$Platform = 'Windows',
+    [ValidateSet('Standalone', 'Steam', 'Both')]
+    [string]$Target = 'Standalone',
+    [int]$SteamAppId = 0,
     [switch]$SkipTests,
     [switch]$CreateZip,
     [string]$SignCertThumbprint = '',
@@ -104,6 +107,7 @@ $peVersion = if ($appVersion -match '^\d+\.\d+\.\d+$') { "$appVersion.0" } else 
 $exportFlag = if ($Configuration -eq 'Release') { '--export-release' } else { '--export-debug' }
 $buildsRoot = Join-Path $projectDir 'builds'
 $licenseSrc = Join-Path $repoRoot 'THIRD_PARTY_LICENSES.txt'
+$fontLicenseSrc = Join-Path $projectDir 'assets\fonts\LICENSE-OFL-1.1.txt'
 
 if ($buildWin) {
     if ($Configuration -eq 'Release') {
@@ -116,6 +120,9 @@ if ($buildWin) {
         $outExe = Join-Path $outDir 'StartupRoad_debug.exe'
     }
 
+    if ($Target -eq 'Steam') {
+        $outDir = Join-Path $projectDir 'builds\win64_steam'
+    }
     if (Test-Path $outDir) {
         Remove-Item -Path $outDir -Recurse -Force
     }
@@ -183,6 +190,9 @@ if ($buildWin) {
 
     if (Test-Path $licenseSrc) {
         Copy-Item -Force -Path $licenseSrc -Destination (Join-Path $outDir 'THIRD_PARTY_LICENSES.txt')
+    }
+    if (Test-Path $fontLicenseSrc) {
+        Copy-Item -Force -Path $fontLicenseSrc -Destination (Join-Path $outDir 'LICENSE-OFL-1.1.txt')
     }
 
     $shaOutPath = Join-Path $outDir 'SHA256SUMS.txt'
@@ -370,6 +380,9 @@ if ($buildAnd) {
     if (Test-Path $licenseSrc) {
         Copy-Item -Force -Path $licenseSrc -Destination (Join-Path $andDir 'THIRD_PARTY_LICENSES.txt')
     }
+    if (Test-Path $fontLicenseSrc) {
+        Copy-Item -Force -Path $fontLicenseSrc -Destination (Join-Path $andDir 'LICENSE-OFL-1.1.txt')
+    }
 
     $andShaPath = Join-Path $andDir 'SHA256SUMS.txt'
     $andShaLines = @()
@@ -408,7 +421,7 @@ if ($buildMac) {
 
     # Godot 4.3 built-in lipo/code-sign may produce a zero-byte executable on Windows.
     # Export unsigned, then ad-hoc sign the valid Universal app with portable rcodesign.
-    $rcodesignCandidates = @($env:RCODESIGN_BIN, (Join-Path $repoRoot '.tools\apple-codesign-0.29.0-x86_64-pc-windows-msvc\rcodesign.exe'))
+    $rcodesignCandidates = @($env:RCODESIGN_BIN, (Join-Path $repoRoot '.tools\apple-codesign-0.29.0-x86_64-pc-windows-msvc\rcodesign.exe'), 'C:\YQwork\zgcv2\.tools\apple-codesign-0.29.0-x86_64-pc-windows-msvc\rcodesign.exe')
     $rcodesign = $null
     foreach ($rc in $rcodesignCandidates) {
         if ($rc -and (Test-Path $rc)) { $rcodesign = $rc; break }
@@ -426,6 +439,9 @@ if ($buildMac) {
     }
     if (Test-Path $licenseSrc) {
         Copy-Item -Force -Path $licenseSrc -Destination (Join-Path $macDir 'THIRD_PARTY_LICENSES.txt')
+    }
+    if (Test-Path $fontLicenseSrc) {
+        Copy-Item -Force -Path $fontLicenseSrc -Destination (Join-Path $macDir 'LICENSE-OFL-1.1.txt')
     }
 
     $macShaPath = Join-Path $macDir 'SHA256SUMS.txt'
@@ -454,6 +470,18 @@ if ($topPkgs) {
     }
     [System.IO.File]::WriteAllText($zipShaPath, ($zipShaLines -join "`n") + "`n", (New-Object System.Text.UTF8Encoding($false)))
     Write-Host ">>> Updated release manifest: $zipShaPath" -ForegroundColor Cyan
+}
+
+if ($buildWin -and ($Target -eq 'Steam' -or $Target -eq 'Both')) {
+    $steamOut = Join-Path $projectDir 'builds\win64_steam'
+    if ($Target -eq 'Both') {
+        if (Test-Path $steamOut) { Remove-Item -Path $steamOut -Recurse -Force }
+        Copy-Item -Path (Join-Path $projectDir 'builds\win64') -Destination $steamOut -Recurse -Force
+    }
+    if ($SteamAppId -gt 0) {
+        [System.IO.File]::WriteAllText((Join-Path $steamOut 'steam_appid.txt'), "$SteamAppId", [System.Text.Encoding]::ASCII)
+    }
+    Write-Host ">>> Steamworks build track ready at: $steamOut" -ForegroundColor Green
 }
 
 Write-Host "BUILD COMPLETE." -ForegroundColor Cyan

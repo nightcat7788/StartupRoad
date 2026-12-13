@@ -186,8 +186,8 @@ static func resolve_lawsuit(state: GameState, lawsuit_id: int, strategy: String,
 		var opp: String = String(lw.get("opponent", "友商"))
 
 		if strategy == "settle":
-			state.active_lawsuits.remove_at(i)
 			if kind == "plaintiff":
+				state.active_lawsuits.remove_at(i)
 				var got: int = int(round(float(claim) * 0.48))
 				state.cash += got
 				state.record_ledger("non_operating", got)
@@ -196,6 +196,10 @@ static func resolve_lawsuit(state: GameState, lawsuit_id: int, strategy: String,
 				return {"ok": true, "msg": "与 %s 庭外和解，快速收回版权授权费 ¥%d！" % [opp, got]}
 			else:
 				var pay: int = int(round(float(claim) * 0.55))
+				# 应诉和解是真金白银的赔付：现金不足必须拒绝，否则一次点击即可把现金扣穿并触发破产终局
+				if state.cash < pay:
+					return {"ok": false, "msg": "庭外和解需赔付 ¥%d，当前现金不足，无法和解（可先筹资或改选强硬开庭）。" % pay}
+				state.active_lawsuits.remove_at(i)
 				state.cash -= pay
 				state.record_ledger("non_operating", -pay)
 				return {"ok": true, "msg": "与 %s 达成庭外和解，赔付 ¥%d 结案止损。" % [opp, pay]}
@@ -397,6 +401,7 @@ static func ma_buyout_preview(state: GameState, data: DataLoader, rival_id: int)
 		"valuation": base_val,
 		"premium": premium,
 		"tier_label": tier_label,
+		"relation": rel,
 		"buyout_price": buyout_price,
 		"can_finance": state.ipo_completed,
 		"finance_cash": finance_cash,
@@ -470,6 +475,7 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 				"rd_speed_bonus": 0.25 if eff_role == "lab" else 0.0,
 				"factory_capacity": maxi(560, int(round(float(base_fc) * 1.25))) if eff_role == "factory" else 0,
 			})
+			state.record_owned_landmark(lid)
 			transferred_sites.append(String(lm.get("name", "写字楼")))
 
 	# 2. 清空被并购友商竞品与未结诉讼，并将专利沉淀为封顶研发经验加成
@@ -636,8 +642,10 @@ static func host_industry_summit(state: GameState) -> Dictionary:
 	var rd_step: float = 0.03 if state.rd_bonus < GameState.RD_BONUS_CAP else 0.0
 	state.rd_bonus = minf(GameState.RD_BONUS_CAP, state.rd_bonus + rd_step)
 	var rd_gain: float = maxf(0.0, state.rd_bonus - prev_rd_s)
+	var prev_sl_s: float = state.sales_bonus
 	var sl_gain: float = 0.025 if state.sales_bonus < 0.85 else 0.01
-	state.sales_bonus += sl_gain
+	state.sales_bonus = minf(GameState.SALES_BONUS_CAP, state.sales_bonus + sl_gain)
+	var sl_real: float = maxf(0.0, state.sales_bonus - prev_sl_s)
 	state.add_reputation(8)
 	state.temp_sales_boost = maxf(state.temp_sales_boost, 0.20)
 	state.temp_sales_months = maxi(state.temp_sales_months, 3)
@@ -671,7 +679,7 @@ static func host_industry_summit(state: GameState) -> Dictionary:
 			ThemeFactory.fmt_compact_money(cost),
 			ThemeFactory.fmt_compact_money(dues),
 			int(round(rd_gain * 100.0)),
-			sl_gain * 100.0,
+			sl_real * 100.0,
 			GameState.fmt_rep_delta(state.rep_last_delta),
 		],
 		"cost": cost,

@@ -97,14 +97,16 @@ static func era_quests(state: GameState, data: DataLoader = null) -> Array:
 	return [
 		{
 			"id": "q_pc_era",
+			"v28_id": "era_1984_pc",
 			"era_label": "1984–1992 · PC 创业时代",
 			"unlock_year": 1984,
+			"end_year": 1992,
 			"title": "PC 时代立足",
 			"honor_title": "中关村第一代硬核创客",
 			"goal_text": "自研评分 ≥75，或招募 ≥5 人并签下首家分销商",
 			"then": "获得「中关村第一代硬核创客」称号与声望 +2",
-			"done": state.completed_era_quests.has("q_pc_era") or c_pc,
-			"completed_date": String(state.completed_era_quests.get("q_pc_era", "")),
+			"done": state.completed_era_quests.has("q_pc_era") or state.completed_era_quests.has("era_1984_pc") or c_pc,
+			"completed_date": String(state.completed_era_quests.get("q_pc_era", state.completed_era_quests.get("era_1984_pc", ""))),
 			"reward_rep": 2,
 			"panel": "research",
 			"panel_arg": -1,
@@ -112,14 +114,16 @@ static func era_quests(state: GameState, data: DataLoader = null) -> Array:
 		},
 		{
 			"id": "q_net_era",
+			"v28_id": "era_1993_web",
 			"era_label": "1993–2000 · 互联网浪潮",
 			"unlock_year": 1993,
+			"end_year": 2000,
 			"title": "资本与地标突围",
 			"honor_title": "中关村上市新锐",
 			"goal_text": "完成公司 IPO 上市，或买断地标且净资产进全村前 10",
 			"then": "获得「中关村上市新锐」称号与声望 +2",
-			"done": state.completed_era_quests.has("q_net_era") or c_net,
-			"completed_date": String(state.completed_era_quests.get("q_net_era", "")),
+			"done": state.completed_era_quests.has("q_net_era") or state.completed_era_quests.has("era_1993_web") or c_net,
+			"completed_date": String(state.completed_era_quests.get("q_net_era", state.completed_era_quests.get("era_1993_web", ""))),
 			"reward_rep": 2,
 			"panel": "stocks",
 			"panel_arg": -1,
@@ -127,14 +131,16 @@ static func era_quests(state: GameState, data: DataLoader = null) -> Array:
 		},
 		{
 			"id": "q_mobile_era",
+			"v28_id": "era_2001_mobile",
 			"era_label": "2001–2012 · 移动与云时代",
 			"unlock_year": 2001,
+			"end_year": 2012,
 			"title": "生态并购扩张",
 			"honor_title": "移动互联生态巨头",
 			"goal_text": "自研互联/移动/云产品，或并购 1 家友商，或炒股净赚 ¥300 万",
 			"then": "获得「移动互联生态巨头」称号与声望 +2",
-			"done": state.completed_era_quests.has("q_mobile_era") or c_mob,
-			"completed_date": String(state.completed_era_quests.get("q_mobile_era", "")),
+			"done": state.completed_era_quests.has("q_mobile_era") or state.completed_era_quests.has("era_2001_mobile") or c_mob,
+			"completed_date": String(state.completed_era_quests.get("q_mobile_era", state.completed_era_quests.get("era_2001_mobile", ""))),
 			"reward_rep": 2,
 			"panel": "research",
 			"panel_arg": -1,
@@ -142,14 +148,16 @@ static func era_quests(state: GameState, data: DataLoader = null) -> Array:
 		},
 		{
 			"id": "q_ai_era",
+			"v28_id": "era_2013_ai",
 			"era_label": "2013–2026 · AI 算力纪元",
 			"unlock_year": 2013,
+			"end_year": 2026,
 			"title": "登顶全球智算高地",
 			"honor_title": "中关村四十载传奇宗师",
 			"goal_text": "自研云/AI 旗舰并登顶第 1，或三部门设施满 12 级且净资产 ≥ ¥2 亿",
 			"then": "获得「中关村四十载传奇宗师」称号与声望 +2",
-			"done": state.completed_era_quests.has("q_ai_era") or c_ai,
-			"completed_date": String(state.completed_era_quests.get("q_ai_era", "")),
+			"done": state.completed_era_quests.has("q_ai_era") or state.completed_era_quests.has("era_2013_ai") or c_ai,
+			"completed_date": String(state.completed_era_quests.get("q_ai_era", state.completed_era_quests.get("era_2013_ai", ""))),
 			"reward_rep": 2,
 			"panel": "rivalry",
 			"panel_arg": -1,
@@ -160,10 +168,36 @@ static func era_quests(state: GameState, data: DataLoader = null) -> Array:
 
 static func active_era_quest(state: GameState, data: DataLoader = null) -> Dictionary:
 	for q in era_quests(state, data):
-		if int(q["unlock_year"]) <= state.year and not state.completed_era_quests.has(String(q["id"])):
+		if state.start_year > int(q.get("end_year", 2026)):
+			continue
+		var qid: String = String(q["id"])
+		var vid: String = String(q.get("v28_id", ""))
+		if int(q["unlock_year"]) <= state.year and not state.completed_era_quests.has(qid) and (vid.is_empty() or not state.completed_era_quests.has(vid)):
 			return q
 	return {}
 
 
 static func era_quests_done_count(state: GameState) -> int:
-	return state.completed_era_quests.size()
+	if state == null:
+		return 0
+	var pairs: Array = [
+		["q_pc_era", "era_1984_pc"],
+		["q_net_era", "era_1993_web"],
+		["q_mobile_era", "era_2001_mobile"],
+		["q_ai_era", "era_2013_ai"],
+	]
+	var known: Dictionary = {}
+	var cnt: int = 0
+	for pair in pairs:
+		var p_arr: Array = pair as Array
+		var k0: String = String(p_arr[0])
+		var k1: String = String(p_arr[1])
+		known[k0] = true
+		known[k1] = true
+		if state.completed_era_quests.has(k0) or state.completed_era_quests.has(k1):
+			cnt += 1
+	for raw_k in state.completed_era_quests.keys():
+		var ks: String = String(raw_k)
+		if not known.has(ks):
+			cnt += 1
+	return cnt

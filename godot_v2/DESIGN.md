@@ -109,3 +109,9 @@ A strict **4-tier corner radius scale** eliminates visual clashes (such as sharp
 * ❌ **No Mismatched Corner Radii:** Never nest `2px` sharp tabs inside `20px` pill tracks or `3px` harsh close buttons inside `18px` rounded shells.
 * ❌ **No Colliding Gold & Green CTA Roles:** High-impact commercial CTAs (`gold`) must read distinctly as Warm Antique Brass (`#B57D24`), separate from standard Deep Sage (`#2F5E4E`) workflow commits.
 * ❌ **No Unbounded Single-Row `HBoxContainer` Overflows:** Never pack 4+ badges or 4+ buttons into a non-wrapping `HBoxContainer` inside a modal or 2-column card.
+
+## 7. V2.8 Semantic Token & Modular Panel Architecture
+
+* **Zero Raw Hex in Panels (`tools/check_ui_tokens.py`):** All 18 sub-panels under `res://ui/panels/` as well as `game_panels.gd` and `v2_panels.gd` reference semantic tokens from `ThemeFactory` (`#F5F1E8` warm sandstone `COL_SURFACE`, `#E6E0D3` recessed bay `COL_BAY_BG`, `#34423D` charcoal navy `COL_BRAND_NAVY`, `#3B6E5C` sage self-R&D `COL_PRIMARY`, `#457388` slate-blue agency `COL_AGENCY`, `#B37E2F` matte brass `COL_GOLD`, `#B55246` terracotta danger `COL_RED`) with zero raw `Color("#...")` literals.
+* **5-Tier Typography Scale & Touch Big-Button Adaptation:** Standardized on `FONT_HERO (20)` / `FONT_SECTION (16)` / `FONT_CARD_TITLE (14)` / `FONT_BODY (13)` / `FONT_META (12)` with `ThemeFactory.eff_font_size()`, `ThemeFactory.eff_btn_height()`, and `ThemeFactory.responsive_grid_columns()` across all management modals.
+* **Standardized V2.8 Composite Widgets (`UiWidgets`):** `make_segmented_tab_bar`, `make_filter_pill_bar`, `make_stage_card`, `make_metric_triplet_bay`, and two-step `make_confirm_action_button`.

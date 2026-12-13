@@ -1,0 +1,67 @@
+"""Generate or verify SOURCE_MANIFEST.json for the current v2.9.0 source tree."""
+
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+MANIFEST_PATH = ROOT / "SOURCE_MANIFEST.json"
+PACKAGE = "StartupRoad_v2.9.0_source"
+SKIP_PARTS = {".git", ".godot", ".tools", ".workbuddy", ".tmp", "__pycache__", "builds", "reference", "artifacts"}
+
+
+def collect_manifest() -> dict:
+    files = []
+    for path in sorted(ROOT.rglob("*")):
+        if not path.is_file() or any(part in SKIP_PARTS for part in path.parts):
+            continue
+        relative = path.relative_to(ROOT).as_posix()
+        if relative == "SOURCE_MANIFEST.json" or relative.endswith((".log", ".DS_Store", ".pyc", ".pyo")):
+            continue
+        data = path.read_bytes()
+        files.append({"path": relative, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()})
+    files.sort(key=lambda item: (item["path"].lower(), item["path"]))
+    return {
+        "package": PACKAGE,
+        "file_count": len(files),
+        "uncompressed_bytes": sum(item["size"] for item in files),
+        "files": files,
+    }
+
+
+def main() -> int:
+    expected = collect_manifest()
+    if "--check" not in sys.argv:
+        MANIFEST_PATH.write_text(json.dumps(expected, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(f"SOURCE MANIFEST UPDATED: {expected['file_count']} files, {expected['uncompressed_bytes']} bytes")
+        return 0
+
+    if not MANIFEST_PATH.is_file():
+        print("SOURCE MANIFEST CHECK FAILED: SOURCE_MANIFEST.json is missing")
+        return 1
+    actual = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+    if actual == expected:
+        print(f"SOURCE MANIFEST CHECK PASSED: {expected['file_count']} files, 0 differences")
+        return 0
+
+    expected_files = {item["path"]: item for item in expected["files"]}
+    actual_files = {item["path"]: item for item in actual.get("files", [])}
+    changed = sorted(path for path in expected_files.keys() & actual_files.keys() if expected_files[path] != actual_files[path])
+    missing = sorted(expected_files.keys() - actual_files.keys())
+    extra = sorted(actual_files.keys() - expected_files.keys())
+    print(json.dumps({
+        "expected_package": PACKAGE,
+        "actual_package": actual.get("package"),
+        "expected_file_count": expected["file_count"],
+        "actual_file_count": actual.get("file_count"),
+        "changed": changed,
+        "missing": missing,
+        "extra": extra,
+    }, ensure_ascii=False, indent=2))
+    print("SOURCE MANIFEST CHECK FAILED: run python tools/update_source_manifest.py")
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

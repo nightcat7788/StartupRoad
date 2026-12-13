@@ -88,6 +88,16 @@ func _get_bottom_dock_bar() -> Control:
 	return p3 as Control
 
 
+func _check_map_overlays(stage_tag: String) -> void:
+	# V2.9 #31 右侧/左上浮卡越界检查：筛选条、分区镜头条、时代目标卡、广宣浮卡、经营指挥条、镜头微条
+	# 此前只查顶栏与底栏，这些浮卡贴边或互相压盖不会被发现
+	var names: Array = ["_map_filter_bar", "_map_filter_popup", "_map_district_bar", "_era_card", "_map_ad_popover", "_map_ad_btn_wrap", "_cmd_strip", "_zoom_pod"]
+	for nm in names:
+		var c: Control = _main.get(String(nm)) as Control
+		if c != null:
+			_check_control_bounds("%s:%s" % [String(nm), stage_tag], c)
+
+
 func _check_hud_and_dock(stage_tag: String) -> void:
 	var top_bar: Control = _get_top_hud_bar()
 	_check_control_bounds("top_hud:%s" % stage_tag, top_bar)
@@ -96,6 +106,11 @@ func _check_hud_and_dock(stage_tag: String) -> void:
 			var ch: Control = top_bar.get_child(ci) as Control
 			if ch != null and ch.is_visible_in_tree():
 				_check_control_bounds("top_hud_child_%d:%s" % [ci, stage_tag], ch)
+				# 违规时把每个子项的矩形与最小宽度打出来，便于定位是谁把顶栏撑宽（此前 1457px 视口会掩盖这类溢出）
+				for vi in range(_layout_violations.size()):
+					if String(_layout_violations[vi]).begins_with("top_hud:%s" % stage_tag):
+						print("[LAYOUT_DIAG] top_hud_child_%d rect=%s min=%s" % [ci, str(ch.get_global_rect()), str(ch.get_combined_minimum_size())])
+						break
 	var dock_bar: Control = _get_bottom_dock_bar()
 	_check_control_bounds("bottom_dock:%s" % stage_tag, dock_bar)
 	if dock_bar != null:
@@ -120,9 +135,19 @@ func _check_open_panel(panel_tag: String) -> void:
 func _process(_delta: float) -> bool:
 	_frame += 1
 	if _frame == 1:
+		# P0-5：固定设计基准逻辑视口（perf-baseline.json 的 resolution = 1366×820）。
+		# 探针窗口会被机器屏幕尺寸裁切（例如 1366×768 的屏幕放不下 1366×820 的窗口），
+		# 在 stretch aspect=expand 下逻辑视口会被横向拉宽成 1457×820，布局门禁与截图都不是设计基准。
+		# 这里显式钉住 content_scale 并改用 KEEP（窗口不够大时留黑边），让逻辑视口恒等于设计基准。
+		root.content_scale_size = Vector2i(1366, 820)
+		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 		var packed: PackedScene = load("res://scenes/main.tscn")
 		_main = packed.instantiate()
 		root.add_child(_main)
+		# 探针截图需不受执行机器当前时钟昼夜影响：auto 模式固定在正午日景，夜景由 02b 显式切 night
+		var cv_init: Control = _main.get("_city_view")
+		if cv_init != null:
+			cv_init.set("use_system_clock_sky", false)
 	elif _frame == 6:
 		_save_shot("01_start.png")
 		_main.call("_select_protagonist", "speculator")
@@ -181,6 +206,11 @@ func _process(_delta: float) -> bool:
 		_check_open_panel("landmark_drawer")
 		_save_shot("03_city_drawer.png")
 		_main.get("_panels").call("close_panel")
+		_main.call("_switch_main_view", "office")
+	elif _frame == 33:
+		# 月结弹窗可能在关闭地标抽屉后重新排队弹出；先清空通知并强制关闭，确保截图是真正的总部内景。
+		_main.get("_notice_queue").clear()
+		_main.get("_panels").call("close_panel", true)
 		_main.call("_switch_main_view", "office")
 	elif _frame == 34:
 		_save_shot("04_office_interior.png")
@@ -346,6 +376,9 @@ func _process(_delta: float) -> bool:
 	elif _frame == 200:
 		_save_shot("24_guide_done_card.png")
 		_main.get("_guide_card").visible = false
+	elif _frame == 205:
+		# 打开筛选下拉，供下一帧的越界检查覆盖（下拉默认收起，不打开就查不到）
+		_main.call("_toggle_map_filter_popup", true)
 	elif _frame == 206:
 		# 分层渲染统计（Task 7）：与 Task 1 的 [RENDER_BASELINE] 同探针、同二进制、同命令对比。
 		# 前缀字段与任务书 Step 4 的格式完全一致；尾部追加的是「对比必需的额外计数」：
@@ -386,8 +419,23 @@ func _process(_delta: float) -> bool:
 						else:
 							print("[PERF_GATE_OK] labels_draws=%d<=%d office_static_req=%d<=%d layout_violations=%d<=%d" % [lbl_draws_n, max_ld, off_req_n, max_os, _layout_violations.size(), max_lv])
 		_check_hud_and_dock("late_2022")
+		_check_map_overlays("late_2022")
+		_main.call("_toggle_map_filter_popup", false)
 		_save_shot("23_city_map_2022_future.png")
 		var vp_final: Vector2 = _viewport_size()
+		# P0-5：逻辑视口必须等于设计基准，否则截图与布局结论不可比（此前会静默跑在 1457×820 上）
+		if FileAccess.file_exists("res://perf-baseline.json"):
+			var pb_v: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://perf-baseline.json"))
+			if pb_v is Dictionary:
+				var res_s: String = String((pb_v as Dictionary).get("resolution", "1366x820"))
+				var res_parts: PackedStringArray = res_s.split("x")
+				if res_parts.size() == 2:
+					var want_w: float = float(res_parts[0])
+					var want_h: float = float(res_parts[1])
+					if absf(vp_final.x - want_w) > 0.5 or absf(vp_final.y - want_h) > 0.5:
+						var vmsg: String = "viewport res=%dx%d expected=%dx%d" % [int(round(vp_final.x)), int(round(vp_final.y)), int(want_w), int(want_h)]
+						_layout_violations.append(vmsg)
+						printerr("[LAYOUT_VIOLATION] " + vmsg)
 		if _layout_violations.is_empty() and perf_gate_ok:
 			print("[LAYOUT_OK] res=%dx%d checks=%d" % [int(round(vp_final.x)), int(round(vp_final.y)), _layout_checks])
 			print("[PASS] Captured all 23 real OpenGL V2 5-Hub screenshots cleanly.")

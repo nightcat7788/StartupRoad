@@ -1,0 +1,4 @@
+# Godot 4 可重建导入缓存（引擎自动生成，与机器相关，不进版本管理）
+.godot/
+# 导出产物（由 build_release.ps1 生成，位于 godot_v2/builds/）
+builds/

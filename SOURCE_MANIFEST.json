@@ -1,0 +1,2077 @@
+{
+  "package": "StartupRoad_v2.9.0_source",
+  "file_count": 414,
+  "uncompressed_bytes": 106655042,
+  "files": [
+    {
+      "path": ".gitattributes",
+      "size": 339,
+      "sha256": "8ba8123ddfb2298086eca3354044c8b4744f39ad12b5d7ecd6b9172d10d82637"
+    },
+    {
+      "path": ".github/workflows/ci.yml",
+      "size": 3315,
+      "sha256": "4e8f981b6862dc95831553a604a54e1960f86422321bfa80d42903a36baa8263"
+    },
+    {
+      "path": ".gitignore",
+      "size": 164,
+      "sha256": "f592e4cba554cbb9d97e2363d478fa6b6c78684b571e88109d80ffa970e029f6"
+    },
+    {
+      "path": ".ref_24.jpg",
+      "size": 2610102,
+      "sha256": "f2a69696b0f35056f1f57b06632731b2a0fd97a65dc0998ab2bcb56c66e853e9"
+    },
+    {
+      "path": ".ref_25.jpg",
+      "size": 2967847,
+      "sha256": "c37bdd92ec00a844fe403d48f1e6bc7862b7b3f07590ba9739768d647bc0aab6"
+    },
+    {
+      "path": ".ref_31.jpg",
+      "size": 3181129,
+      "sha256": "67bff8b32c5b90eac38c516456286a7cdac0f48f2d1bbfcebc72160deb1bfde1"
+    },
+    {
+      "path": ".ui_overview_part1.jpg",
+      "size": 1506353,
+      "sha256": "cc770fde5bd267de0310ebfccf15269a292920f07b15411a56890233e24553a7"
+    },
+    {
+      "path": ".ui_overview_part2.jpg",
+      "size": 1367951,
+      "sha256": "f1acb5782060bd7b387384c8c67aedbb7b2eff8d2a0e9e34fd6b06845dc20d77"
+    },
+    {
+      "path": "docs/RELEASE_CHECKLIST.md",
+      "size": 4829,
+      "sha256": "b3b2f1fc9618d98c8666f9b6ed4d6cb6e74fe8ff4c1d9c9837b8b3b62d8d5f5c"
+    },
+    {
+      "path": "docs/reviews/3D-MAP-OPTIMIZATION-DESIGN-V2.9-2026-12-12.md",
+      "size": 21566,
+      "sha256": "329a9b920987ba4cee2d7bcc505df2ae81e83ad547b0495f5fe5218a956df644"
+    },
+    {
+      "path": "docs/reviews/AUDIO-SCENE-MAPPING-V1.0.md",
+      "size": 12359,
+      "sha256": "9a67c110292ba8ece6ef3a474d3c4b45f44ba2c9fe84ef00957d786035d831fe"
+    },
+    {
+      "path": "docs/reviews/CODE-QUALITY-REVIEW-V2.6.md",
+      "size": 40657,
+      "sha256": "bf53153693713b512ac31a38dbe68d22b9e0a532cb1165b3621902c6c3bec658"
+    },
+    {
+      "path": "docs/reviews/CODE-REVIEW-2026-12-04.md",
+      "size": 58559,
+      "sha256": "409022fafadcaab0433b66dec23d7d0a44651414191b196246977cf83d013a2b"
+    },
+    {
+      "path": "docs/reviews/ECONOMY-LOOP-REVIEW-V2.6.md",
+      "size": 6704,
+      "sha256": "e58a5d5bba54372d770f8d4c264f1ad92f7f24bbbc98b59b5ee3bbf3726f55e5"
+    },
+    {
+      "path": "docs/reviews/GAMEPLAY-AND-NUMERIC-DESIGN-V2.9.md",
+      "size": 18895,
+      "sha256": "c55d286ac1aa5d7d9325d3dc749d1391646e8a86c8b2437f39ea5eb9000f8f25"
+    },
+    {
+      "path": "docs/reviews/IMPROVEMENT-PLAN-V2.6.md",
+      "size": 17518,
+      "sha256": "1ff8d2bed6d2c47b299f1d011b5a2ec22af2b13ac69776d7714eef7b14a8f088"
+    },
+    {
+      "path": "docs/reviews/MASTER-DESIGN-DOC-V3.0.md",
+      "size": 31271,
+      "sha256": "b9951365234c9274d2267c00c39b4863ebff318302677c471dd77d4ef5c58599"
+    },
+    {
+      "path": "docs/reviews/NUMERIC-AND-CONTENT-FIX-PLAN-V2.8.md",
+      "size": 25721,
+      "sha256": "3a651abeadaa8fbb726c8db9748b39731b330fb5b7cbad7882596b12aff9a4fa"
+    },
+    {
+      "path": "docs/reviews/NUMERIC-OPTIMIZATION-A-SCORE-V1.0.md",
+      "size": 10256,
+      "sha256": "d624ed24ada8475c909420d20fc60155041c5e0add825cff22ba691279d5bef7"
+    },
+    {
+      "path": "docs/reviews/NUMERIC-OPTIMIZATION-B-COMPETITION-V1.0.md",
+      "size": 11905,
+      "sha256": "adba0c220429821cec72477d66be72280361fc1722af10ff46b572fa627410fb"
+    },
+    {
+      "path": "docs/reviews/NUMERIC-OPTIMIZATION-C-AD-CHANNEL-V1.0.md",
+      "size": 12717,
+      "sha256": "0153f0ccfdaa46f003b739b78f69f4220b0f8f3952cc1cdbb2dd013a91bc2f48"
+    },
+    {
+      "path": "docs/reviews/NUMERIC-OPTIMIZATION-D-ECONOMY-V1.0.md",
+      "size": 35136,
+      "sha256": "761445e2c9970f17b7c5b368b2292b04defc73ddfc676fa1d0a375bc7fb6afbf"
+    },
+    {
+      "path": "docs/reviews/NUMERIC-OPTIMIZATION-E-CONTENT-V1.0.md",
+      "size": 35118,
+      "sha256": "55faccc8384e5eb1e914677bef8c077aca708f11cb73c299eb8f95cb1caf9506"
+    },
+    {
+      "path": "docs/reviews/NUMERIC-OPTIMIZATION-F-LATE-GAME-V1.0.md",
+      "size": 14204,
+      "sha256": "6d7691e9464e1d254cdeb829a9854fc142ec7ee8c11b0c0b4dca9fdb949e2c23"
+    },
+    {
+      "path": "docs/reviews/NUMERIC-OPTIMIZATION-G-SITE-SCALE-V1.0.md",
+      "size": 16699,
+      "sha256": "6aa4b9a70db7b56b4b2458d03b3271c556fa4e717ea97474f41825ef4dcc4b0c"
+    },
+    {
+      "path": "docs/reviews/NUMERIC-OPTIMIZATION-H-ITERATION-V1.0.md",
+      "size": 12567,
+      "sha256": "dc1d10e196cd25ae7c1309faf33682da8ea9dd84b38dffa6c7f32e53a64e6d11"
+    },
+    {
+      "path": "docs/reviews/NUMERIC-OPTIMIZATION-INDEX-V1.0.md",
+      "size": 33571,
+      "sha256": "22c1faf80e1627c3feb74bd3ff29b08011a5340ec8608035c24b1c390c4f9fa9"
+    },
+    {
+      "path": "docs/reviews/PRODUCT-RETIREMENT-PLAN-V1.0.md",
+      "size": 24993,
+      "sha256": "b70a3391f84e7ea6044a6a0c889d54cca958e2d827ffe7a018b85d3f1a7eaa3a"
+    },
+    {
+      "path": "docs/reviews/UI-DESIGN-FREEZE-V2.9-AND-VISUAL-DIFF-MATRIX-2026-12-12.md",
+      "size": 23803,
+      "sha256": "c2e58036b6716d47f6d4f3f0c5b73ad21412848a7e83c59fa403f476cd398cf7"
+    },
+    {
+      "path": "docs/reviews/UI-DESIGN-LIBRARY-V2.8-DRAFT-REVIEW-2026-12-12.md",
+      "size": 10353,
+      "sha256": "24f9ec122730a8880b60f57b3f7d50ffb2b83107451e750ae622171b732d3b72"
+    },
+    {
+      "path": "docs/superpowers/plans/2026-12-11-v28-ui-and-maquette-alignment.md",
+      "size": 41378,
+      "sha256": "6415a170843e5b3cc07af644d8bf1e8d1d1d439016db19489c69a3ce56c0ae3c"
+    },
+    {
+      "path": "docs/superpowers/specs/2026-12-11-v28-ui-and-maquette-alignment-design.md",
+      "size": 27746,
+      "sha256": "4160946e01f101374d9373efc1daf92faf77cf63469a1d092862f9d981302580"
+    },
+    {
+      "path": "godot_v2/.gitignore",
+      "size": 186,
+      "sha256": "8e75ae9d38b785c1b6b8ddc8d7da55f1950adc9a1c1b251d2a0c1381ff354d80"
+    },
+    {
+      "path": "godot_v2/assets/art/banners/era_1980s.png",
+      "size": 506411,
+      "sha256": "726a5d749a4ee74c49696183e75157fa7c02ca04714bd2ce22331bd4c1eef1e8"
+    },
+    {
+      "path": "godot_v2/assets/art/banners/era_1980s.png.import",
+      "size": 780,
+      "sha256": "77fec1765a2093effe1fd8b0bc2bb73efa7105e74ee834e79a8be349c3baa381"
+    },
+    {
+      "path": "godot_v2/assets/art/banners/era_1990s.png",
+      "size": 493746,
+      "sha256": "3fc64e653d72b77463d1660c9d581814a20eff8c5f07e96556edd234237172d7"
+    },
+    {
+      "path": "godot_v2/assets/art/banners/era_1990s.png.import",
+      "size": 779,
+      "sha256": "f80cc84fc492a46f62f35787fdfa6e5906abe1bb3c674d24333880e46701768e"
+    },
+    {
+      "path": "godot_v2/assets/art/banners/era_2000s.png",
+      "size": 500125,
+      "sha256": "35edea73d2dc2ffc60f0f5f68ce61fd20fcb84844f175ca2fbb3bfbf7931473c"
+    },
+    {
+      "path": "godot_v2/assets/art/banners/era_2000s.png.import",
+      "size": 780,
+      "sha256": "17b206e1efacd1280459593b86e9f91311461e3b39c4d5cd417c7f270822089d"
+    },
+    {
+      "path": "godot_v2/assets/art/banners/era_2020s.png",
+      "size": 500114,
+      "sha256": "eedfcaa617542a19b24662b5f04d70f2ad4f4444aa99949919de7254bcee83f7"
+    },
+    {
+      "path": "godot_v2/assets/art/banners/era_2020s.png.import",
+      "size": 780,
+      "sha256": "a0cf1542402df7763d97304757a9381a96ffd19217fd3b561c741511e5e5844d"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_ai_campus.png",
+      "size": 382748,
+      "sha256": "f5853492a02ad7d9eaa9f2ec3b7f9a9a2d69904d159ca4ab5900238ee15db9c5"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_ai_campus.png.import",
+      "size": 797,
+      "sha256": "b1fb9e50bccacdcd3a6bfcf9ac55be78ebd0429a639bf14f38c759fad1684cc7"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_bank_hq.png",
+      "size": 243018,
+      "sha256": "21bcae95aa13f2920e034e77a73d8a993ff12e4677eb9b6486d77c8b70a1090c"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_bank_hq.png.import",
+      "size": 791,
+      "sha256": "72419971f52678a7ddf93a4a6f2ccae6499f4c638689b52c2ec6ccaa22ac8be1"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_electronics_mart.png",
+      "size": 304516,
+      "sha256": "b2304adc5be598cdf28d178ec8ad6ebd2505bd8b91b828891480f674c5967313"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_electronics_mart.png.import",
+      "size": 818,
+      "sha256": "b9e324e43b655a7e03a36aee00297702c8fde44ca1fa99328474521617f62392"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_factory.png",
+      "size": 269946,
+      "sha256": "4ab3526ab565bfaca38df6e6c560e7f3d68f5e952980670a47e6d7c76e081b04"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_factory.png.import",
+      "size": 791,
+      "sha256": "855a8289ff23de388c52b440e389428299207bfc46b0a71d22026a8fb855b6f2"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_office.png",
+      "size": 287657,
+      "sha256": "db1455ea4fc80a82aea0a5ce4a3eb330c4b36b142a78c0deaa2240693254cfe0"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_office.png.import",
+      "size": 788,
+      "sha256": "9757052da820ae91670ff839844a34956be4cfd15cfc10f266e3f2474337c572"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_plaza.png",
+      "size": 212680,
+      "sha256": "46217ee9dc9dbb291a3e96fd64984855aec71aecd527a22f6c2274eb2ed10744"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_plaza.png.import",
+      "size": 785,
+      "sha256": "37534aae3115792f9896c1e33b3adccbfa287a27ad866901f54e5d8fd19751c5"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_shop.png",
+      "size": 301702,
+      "sha256": "46a182658bc3de1d089d7185646aae4bfe3d70438e9c35d2d5f1f778ea3179b2"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_shop.png.import",
+      "size": 782,
+      "sha256": "02be36084b786f16e48affbe773a7e2a2c806cc9a15b8d566fb2ef0b268d24b4"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_software.png",
+      "size": 271192,
+      "sha256": "68c0e7cd841e02d285c788c9520fda0d261ee4c4b07d0859e0148405422b544d"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_software.png.import",
+      "size": 793,
+      "sha256": "75c234154eff37b77d519c68d6a570a0ff234ee2782de608e8aeda5d846612c0"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_twintower.png",
+      "size": 284386,
+      "sha256": "3669fc8864f39562fb668b4a0b7c493c095e0c6cb62f2e85d545a55a7238e66e"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_twintower.png.import",
+      "size": 796,
+      "sha256": "685503a57c008051ea267f4862596e88fcbe523424e7ecfde53863dbe019ec91"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_university.png",
+      "size": 308437,
+      "sha256": "791302e4eb181c060851edb10815d4d4a293f63d11998170e6ee9fc6facb7971"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_university.png.import",
+      "size": 799,
+      "sha256": "e31067541eef1c765b8705e2ff6ed97e5cb43af798b21d93327beadca26b431c"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_v2_factory_campus.png",
+      "size": 269194,
+      "sha256": "30cbd98df8e45a8c9d64d1d328498078747e6e86c336421d94547c1c38e7a678"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_v2_factory_campus.png.import",
+      "size": 821,
+      "sha256": "4115b8b00bb68504a1bd007502f3b301fbe8dc656f2dd222e98d8d47adf09747"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_v2_mall_flagship.png",
+      "size": 263263,
+      "sha256": "27b842774177cd894a61eda0a88fbb7d866caf4ccb756d550eecc1cb205920ac"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_v2_mall_flagship.png.import",
+      "size": 818,
+      "sha256": "92675d4797e502d2c329528af6d8d835d01eb7a3a3ab63d6e9c2933db7613b69"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_v2_rd_tower.png",
+      "size": 213321,
+      "sha256": "12b06c7a1487329333511e6dcd416723943b2de21b5744839c3960aa5af07560"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_v2_rd_tower.png.import",
+      "size": 802,
+      "sha256": "17dd1af54b7c6191778e4c4bc3f02ca9501992d3e345ea429ccbb095e5aea931"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_v2_startup_hq.png",
+      "size": 244883,
+      "sha256": "299df3ea0a42404996a901d503b0d788558174e23b2c0d5104ef5984cca03c43"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/bldg_v2_startup_hq.png.import",
+      "size": 808,
+      "sha256": "d83b9d75525e18cdd61f82701d1f856ec49532d8c4ac779cdfb466672065e154"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/starter_office_0.png",
+      "size": 180162,
+      "sha256": "ff5e37c20170f8097a18ac117a4e3601c4df2a077d8c1bc63ca02085924ea2da"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/starter_office_0.png.import",
+      "size": 803,
+      "sha256": "104d8ecd104ca510f7a3630f72c64ebf05acc2d43e03c7d43cc749be1145265c"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/starter_office_1.png",
+      "size": 182054,
+      "sha256": "4b3aa56df998db957323d9da8ff0d6dc06e7c75a9095ddd78a1ab1be407d7e79"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/starter_office_1.png.import",
+      "size": 803,
+      "sha256": "5d5629d0dbe79aea35c907c73b0a4313ebfde1b95398411abfe62fb54d8e5a59"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/starter_office_3.png",
+      "size": 155980,
+      "sha256": "1009ed8338798e4a33b61564930931a3ac9be9986a2712d452b9113dc8aab6f1"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/starter_office_3.png.import",
+      "size": 803,
+      "sha256": "238ab85fa648fa33a5b536f457eaa913ef56a918a28053cd3e03ebde85e17dfc"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/starter_office_4.png",
+      "size": 147233,
+      "sha256": "dfbef067230721c6a25c702a95634de906495ca41fbdb5d95838842140b8257d"
+    },
+    {
+      "path": "godot_v2/assets/art/buildings/starter_office_4.png.import",
+      "size": 803,
+      "sha256": "ee4b77f5a3b7e355c433cf80d3af23b08836e92a6bbc7d41d95449a69fc20716"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_admin_f.png",
+      "size": 31527,
+      "sha256": "a297706bccaa0e20dea244260e4ead450848006f7dcb24319af357610c85cf64"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_admin_f.png.import",
+      "size": 792,
+      "sha256": "9e503cbfbb18d6863c0ae085e05762ec540ea1b04f16270d05b78961dace772a"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_advisor.png",
+      "size": 39791,
+      "sha256": "b308105263327df28342c499b0fc25f09fd8dfd4e49ebcea5c20590d6a6e56fc"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_advisor.png.import",
+      "size": 791,
+      "sha256": "93d08c247890bfa17e24f00c8acaee946c24e378f6b0ab4634f236f1c4874494"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_boss.png",
+      "size": 35023,
+      "sha256": "8f9027fdbac461ae31020683be3b4da4de7702d1b0bf008cf35fbec5068a3f5c"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_boss.png.import",
+      "size": 782,
+      "sha256": "5d8304e7df56933824b9e6b01521582d1ded8b3d4967e741aa4be308c5b7a2c7"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_guest_f.png",
+      "size": 36135,
+      "sha256": "e8ac14e64ec7a993a18df031985874411ee48cbacc6ba88ac0d1413f15b3b59f"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_guest_f.png.import",
+      "size": 791,
+      "sha256": "bbf8b27bca4d5570ba29b53357c30697ab26b13fcc8261fd5cc73f82d3e7c8ce"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_guest_m.png",
+      "size": 36544,
+      "sha256": "885496d36f10f172666b28d014c66817419eba28af755eb21da4af62e2c9f746"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_guest_m.png.import",
+      "size": 791,
+      "sha256": "43c01e1e8db9113e55aef8ffeb72bedc3c482f28753dfa98f59ebd8c5a969385"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_mgmt_f.png",
+      "size": 32468,
+      "sha256": "733114e9ccd0b52c14d3a6db08fb272a422ebd327c01025ba20ffe11d2a5ad28"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_mgmt_f.png.import",
+      "size": 788,
+      "sha256": "ab8c7a416ebcf4ce3543899d98df274fa7fad64aef78a39adf89cd690851c2da"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_mgmt_m.png",
+      "size": 32160,
+      "sha256": "3416a2eb3252a03c5156f2ed35edb3819a7ef57e7edf3d991386a9b71b7383bc"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_mgmt_m.png.import",
+      "size": 789,
+      "sha256": "aef1ea4d9a7484feb5daab1d7d4074ab20e3fd4a6dce4d26af35c1dca66cdeeb"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_rd_f.png",
+      "size": 33430,
+      "sha256": "c218f4b327143124395735e59bc776e1f1234dd27747b0c3b73cb26dc4ae5377"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_rd_f.png.import",
+      "size": 783,
+      "sha256": "b0c9b70536d29fb6f152ba7b80dfc0fb75d541dc72483f630110d345ace57a5c"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_rd_f2.png",
+      "size": 28664,
+      "sha256": "02648aa6c6466ae5e09b1d5714b61fa997d7aad766819a811179a72c6f7f6289"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_rd_f2.png.import",
+      "size": 786,
+      "sha256": "660fc0e314d2f323f39d3f3c32b6ca08d04e7fe6264f00bfb69132a93c579099"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_rd_m.png",
+      "size": 36581,
+      "sha256": "07591a957eda763e3921b4be787cf5a734c5f1390578cefa6a9cb128a30c1da1"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_rd_m.png.import",
+      "size": 783,
+      "sha256": "5d09ee81c711c3d5ce5514c6ae114b19cbc7f0c3ff9f97bcdcb5253672d71822"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_rd_m2.png",
+      "size": 35961,
+      "sha256": "49e3aa14a91eb5dd302cdb09680a7ba8c7ef6828f1fef636568b56a6bf63f689"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_rd_m2.png.import",
+      "size": 786,
+      "sha256": "3634e31e34d0ecd152a4213d6142518b4dcea3903986907045f5cef3fe02c726"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_rd_m3.png",
+      "size": 30797,
+      "sha256": "c98fa09f985187e45ec93e87678c4702d89b26039460f8a2081139fefc5da848"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_rd_m3.png.import",
+      "size": 785,
+      "sha256": "2c096d4912ebc25020cf14871a2d596a19957b0e692575ad0fbd7c29ffcc2560"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_sales_f.png",
+      "size": 31112,
+      "sha256": "3e3ec41c5ca234aed089815e47cc9f3e48b64f160b3c949bcd816fcd29b954ff"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_sales_f.png.import",
+      "size": 792,
+      "sha256": "9fa7aeeb68238debe64d236e9ebd6d03b23fb31a598d0cc34b16a7ed73f3e996"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_sales_f2.png",
+      "size": 32743,
+      "sha256": "67ff3696627baa2ccc086c8dc151eaa6b8e52761f013494d378e2564919a6e34"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_sales_f2.png.import",
+      "size": 795,
+      "sha256": "c50610df0ff39863858e66fa51cf59f9c5dadc96bf0e2d425290f266d3bca33e"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_sales_m.png",
+      "size": 36527,
+      "sha256": "c63e59af3ec8d86f22addcc1712fb752df3ace8a93aa6c1c1e0ea639b2d887cb"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_sales_m.png.import",
+      "size": 792,
+      "sha256": "3121ff4fb0cb60e2a5b4e474309aa5cd3e4256aea48cff645e1dceaaa98d0465"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_sales_m2.png",
+      "size": 36027,
+      "sha256": "3f7f913ca78ca2d2dfb78fc82f89af120ab06c24e98968460754b1ce4de41068"
+    },
+    {
+      "path": "godot_v2/assets/art/characters/char_sales_m2.png.import",
+      "size": 794,
+      "sha256": "8f7cbebab3ecb391f5a2de3b72fbf3e3affd3fc0cf40e80779139a518a96a1e0"
+    },
+    {
+      "path": "godot_v2/assets/art/intro_scroll_v2.png",
+      "size": 2627765,
+      "sha256": "3092f1c43995e51122ded1be7380aedb092e1de9bbe1c62cd0449f86fa0514c1"
+    },
+    {
+      "path": "godot_v2/assets/art/intro_scroll_v2.png.import",
+      "size": 790,
+      "sha256": "e19c089160564e92413e81f29d92eb447365a5d253e4bd3c0e1d250c86c2f9d6"
+    },
+    {
+      "path": "godot_v2/assets/art/office/office_hq_bg.png",
+      "size": 2486271,
+      "sha256": "b510200f2eb2f9c3da41ea3ff75a74c6c161649462a8d6ec5f935403a3fc9b6a"
+    },
+    {
+      "path": "godot_v2/assets/art/office/office_hq_bg.png.import",
+      "size": 787,
+      "sha256": "46480bed0640273f978b9d56e0d22664bd0ed80a7014404f2ff189aed1e52cc3"
+    },
+    {
+      "path": "godot_v2/assets/art/office/office_tier1_bg.png",
+      "size": 2474974,
+      "sha256": "1dcad4c576cee29d7e3867a182b08b9e0df1c39f15ed9538fc8e7e57e19b15f0"
+    },
+    {
+      "path": "godot_v2/assets/art/office/office_tier1_bg.png.import",
+      "size": 797,
+      "sha256": "1d9e9996fe74ca30abb69fef07f12f3df896b733138ec721c2bb5db119d03c67"
+    },
+    {
+      "path": "godot_v2/assets/art/office/office_tier3_bg.png",
+      "size": 2377465,
+      "sha256": "bb431d8efcefcd607298bbfa5ce004d59d228e7078f7c64ab2ff2b8acb8430d0"
+    },
+    {
+      "path": "godot_v2/assets/art/office/office_tier3_bg.png.import",
+      "size": 797,
+      "sha256": "028d84eb629b306b469e0b184b68a1820544ef0320acb125ee516b676904c527"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/protag_comeback.png",
+      "size": 67980,
+      "sha256": "1b3fc984a5ec6622da3ee6e605b6231a4e6ddcd15438388bf5a3eefa85e6c225"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/protag_comeback.png.import",
+      "size": 799,
+      "sha256": "5f717911474804fac5b113691cdd751b5c03932a5bbbafa3979a1fc2a11fe650"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/protag_half_comeback.png",
+      "size": 154115,
+      "sha256": "d1cd8d2b22a9acd89e478a039386c171a1ea2207740f059b4f83332431116521"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/protag_half_comeback.png.import",
+      "size": 815,
+      "sha256": "91cd6454ece45babd481983159885e4d7f222f8432914ddddfc249a125399c8a"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/protag_half_heir.png",
+      "size": 149578,
+      "sha256": "1c9b2836b60905feb1604aef7e223dc5c4a8e91484a9b4d57fde21520dbfb1a2"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/protag_half_heir.png.import",
+      "size": 803,
+      "sha256": "d85baaa5d708a549387f3cafdfd381838814e5882311aeb96c243d73ab16dccf"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/protag_half_researcher.png",
+      "size": 146912,
+      "sha256": "019fbd108457bde1a7635bbb3659595889ae1a0c450f295d628bb9fcc7cfd531"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/protag_half_researcher.png.import",
+      "size": 821,
+      "sha256": "a9f8cf226e119e20b77a9b2f706645ab35459bae8ae70efd7c34a37d52aaee8b"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/protag_half_speculator.png",
+      "size": 139060,
+      "sha256": "a95fd6aa4d28b9512762623a8c96b7ee3fdebc8f423319a67735cbb6733d51d3"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/protag_half_speculator.png.import",
+      "size": 821,
+      "sha256": "fadb146707b8f54f34a80eff20b463775043836641f5e868684feb07ec2a5035"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/protag_half_tsinghua.png",
+      "size": 136092,
+      "sha256": "3523ebe0172a57f740f97fcbcfab49e3c95a9c76696cc8a0320e908386556f2f"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/protag_half_tsinghua.png.import",
+      "size": 815,
+      "sha256": "b803c9fdfd75db2f7e7f97be03896722bc96c12963ad74168fc02fec39635004"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/protag_heir.png",
+      "size": 62729,
+      "sha256": "35693a8272908ba19ddddd2504cf40d2b2deb79c95aef08fc47518c20f6c39f3"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/protag_heir.png.import",
+      "size": 787,
+      "sha256": "155243fe8de8c6e5c4e87871de658e1f91f9fe22ef772f21fd873de34395b256"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/protag_researcher.png",
+      "size": 64587,
+      "sha256": "9f4a790d1ea2f6330c6f5509c4aa0c11acbd19f3fbafb9b2a29af53d03e8d042"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/protag_researcher.png.import",
+      "size": 806,
+      "sha256": "8d710f3091771f7fd75f9d3a6863ab42a94b2057cf10363fa524637cafcfe881"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/protag_speculator.png",
+      "size": 66581,
+      "sha256": "7d11313a660d791ceecc732e923cce99ec75b557d411314138c7a8f32506adb8"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/protag_speculator.png.import",
+      "size": 806,
+      "sha256": "d73e16c6239688d3f1a8f6d41d2f6c2f00ac3359811bb96685d075fc7aea0667"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/protag_tsinghua.png",
+      "size": 65893,
+      "sha256": "c5eee956e947bde73ede20b900f5a0c7be82bb3cab6a23a117a62503d2e2f884"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/protag_tsinghua.png.import",
+      "size": 800,
+      "sha256": "44863694ebca0a5ea8382f1f3c635baef284a71b02ac5dfc430ce2730154e04a"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_00.png",
+      "size": 62907,
+      "sha256": "dfb987bfbc8ae457d4b462e202f64273748abcb233e1741db048209691ffa689"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_00.png.import",
+      "size": 779,
+      "sha256": "5cf8d81887058695622ac9affbaa11a9bc2c7150853b608582928d10b391cf1a"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_01.png",
+      "size": 60423,
+      "sha256": "2b810d0521255c005682c31b279faad13a634184ec06f981b0daed01533f31c2"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_01.png.import",
+      "size": 779,
+      "sha256": "f23b68776bc68656008ab8f209292851365b88064786ad6ffc2e835c39d6a814"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_02.png",
+      "size": 66334,
+      "sha256": "dcc6bc67a761f99aaccf0da86e517a4ffa3cb322626f847fe08a4a678c722ee3"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_02.png.import",
+      "size": 779,
+      "sha256": "a5f8f4efcb637fb05cb81e76d8446569307b508037474848e30487497fd9d4b4"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_03.png",
+      "size": 70439,
+      "sha256": "ba845332195c675ed2654c514fe0dc7e7e94efc9726f773285f4e8369b0a47c6"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_03.png.import",
+      "size": 778,
+      "sha256": "8bcd7b75a6361b7d89dd2e95300602e07ce9c2069837fcc853d2c04308186fa6"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_04.png",
+      "size": 64891,
+      "sha256": "c77f3ecbd564bab8e7752236ceb338b2dc2e4b3ece7721ddbee2c84779b227f9"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_04.png.import",
+      "size": 779,
+      "sha256": "73a58a06afbbca4799e37ae139221a001cb44c9d6a5515e7d1756d49253545d3"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_05.png",
+      "size": 65358,
+      "sha256": "4e525ac1f6631523c7c826125d56288e5b389987d0f2b16e60a9b5d30b7dc2a8"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_05.png.import",
+      "size": 778,
+      "sha256": "843437d92a252ed2aacc78422ad405eac0045c7fbdf5119ff8792d81d69cee45"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_06.png",
+      "size": 67476,
+      "sha256": "1c238912734a92a557658964fc5f9fbdfd522025376119c10927707d0f39e0c9"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_06.png.import",
+      "size": 779,
+      "sha256": "0ed8bc1cf6e13bd380264094dc9f9ca998110f3820f85ae9933db4855c430f89"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_07.png",
+      "size": 68828,
+      "sha256": "03bd70a0bb0992fc2f901377e246362a810cff654c3271887544bc6b42cac4d4"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_07.png.import",
+      "size": 779,
+      "sha256": "044aff3518141372538c11e1015f23d7813e208688afcb7e4a722571ffd4efe9"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_08.png",
+      "size": 68858,
+      "sha256": "d64cc7a250c1d56dda44daf192a76be6de39267269a571742ae6b3a590704cc2"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_08.png.import",
+      "size": 779,
+      "sha256": "df84f11ce208e0ba0166e5374e7bf8c68d7d0be108a294fdcc95d09afca88e17"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_09.png",
+      "size": 62261,
+      "sha256": "42fc2012507f9dc85f6d1e8f43a03465cfb3994ccaebc5a8cc1c00982e547cc1"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_09.png.import",
+      "size": 779,
+      "sha256": "57a8f84153e9870b63e4e9bda9e1651ef753f0b30bbd6154c7432e7c9cd5f04e"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_10.png",
+      "size": 62959,
+      "sha256": "712c8b7805e6fa6c5602c27c18cad8be7780a5bd530ae4eb6de95ef7158f07d1"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_10.png.import",
+      "size": 778,
+      "sha256": "29c9d24a35a3266924eda96f82e716dc71c7543ddefc51bc9615cb1c7811268c"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_11.png",
+      "size": 64192,
+      "sha256": "9718e6bdaeb293289001da3e74b23097434806a174ad89e57462247d1d170968"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_11.png.import",
+      "size": 779,
+      "sha256": "0a9f1d34d0a4839f9ce8bb938135a653168030a8c110d282e149b111639f1de9"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_12.png",
+      "size": 66559,
+      "sha256": "5fd2df35a36259f7c70f2288a316197febf24eb72968d10a45f7c1456664e2ed"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_12.png.import",
+      "size": 779,
+      "sha256": "81456dc23d3e1af423dfd99dad6fd7950303fa830f0f34002e451df29f03c352"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_13.png",
+      "size": 64385,
+      "sha256": "d686266c6d1c3e101d9a73b634592c879fad24b409c34e3a232f3e8b755fe2a3"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_13.png.import",
+      "size": 779,
+      "sha256": "3ef0079c0dcc8b4da491c823473626b588b4ed75dacd117af1dc3a93e0cf3c66"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_14.png",
+      "size": 68504,
+      "sha256": "1f9a802de6c8bcff8314e690763e7c9e2c48f59c807fa8f0691947c0b9051688"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_14.png.import",
+      "size": 779,
+      "sha256": "f1a087c06643c75bd07c3282802ddab9250f7c1362e3d7b965a4bc580d8fbd59"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_15.png",
+      "size": 63041,
+      "sha256": "0fc7c1311b7c4856c760c100e14d35a261df1637886a63aa291e5905b2f1d9f0"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_15.png.import",
+      "size": 778,
+      "sha256": "1f2f2fa496481b2f7ea62f581229fa2693d7c3c25eb73be13464c9e285f185bf"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_16.png",
+      "size": 59948,
+      "sha256": "22ec838bbc5179e8777ac9af04dd8cbdd6826d40fa8f91e80e18ef9cd3822820"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_16.png.import",
+      "size": 779,
+      "sha256": "bc6c13f20b59ebcf3038bd69e894560edde5f8777056b2796bee3ca943b243bf"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_17.png",
+      "size": 63909,
+      "sha256": "9c3ba9592278bb53b18c572b8c03ac8f36ecbdb50f95630d5128ccf1ac267721"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_17.png.import",
+      "size": 778,
+      "sha256": "4caef6e72f6e855bdeb0856c4788b36e49abc6512e4edc344779cacad3f640b9"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_18.png",
+      "size": 66446,
+      "sha256": "da5e71dc8286b85c0be391c6a194591a26a723f2256acec109e15dfbd90c3f1e"
+    },
+    {
+      "path": "godot_v2/assets/art/portraits/staff_18.png.import",
+      "size": 778,
+      "sha256": "9e9fa7de35e21ac67a237c078fe0ee15454407028d4609615ffa32d8b5f23dd0"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_0.png",
+      "size": 52665,
+      "sha256": "dc59ae1d2ee30846dff4a994e6c4d8d7dbbfeed62eac979ab8834be7954d4fa7"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_0.png.import",
+      "size": 769,
+      "sha256": "b692ce42a7c4f0f652285e8c6366e1cd845492ff671acc6d4ae82a130ee7897a"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_1.png",
+      "size": 54915,
+      "sha256": "9496c6a0ef524d76ea71e3027c16e2fdbc0f952683e456f9ba0080acd9b0a47e"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_1.png.import",
+      "size": 769,
+      "sha256": "058c8ceb3077c9500b3dc4fff28b6cf61915c0d01b1ea2f6ed9cc8c48dca740c"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_10.png",
+      "size": 34122,
+      "sha256": "ec764003a12517a1e0383f503dd3da5aecb3787e49ef81fb6a1c839440481ea7"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_10.png.import",
+      "size": 772,
+      "sha256": "9514c9642471b19fcd75667875adb4d5f3feb26baa39fe54ed51aac4c94ba000"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_11.png",
+      "size": 34437,
+      "sha256": "56f0b8cd862e27d47033c92e4a0b8f3e12cd0f622189fd238e15815efc4a11e5"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_11.png.import",
+      "size": 772,
+      "sha256": "664b0726f0a6d38ee600f224e23b264485739584bd5f21981892788db1400e66"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_12.png",
+      "size": 36144,
+      "sha256": "07ae336e4974877faf57ed80317bb00fa1646b2ba8c4e225455da4ea885c612e"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_12.png.import",
+      "size": 772,
+      "sha256": "6f59b69ec6e7893f75bf1d32ff158cd4ca8be5b9be378fca471eb72cb4367722"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_13.png",
+      "size": 33514,
+      "sha256": "0246abbdf3b34a761682ee993038efcc28db81faf0184c12168468571a4aee00"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_13.png.import",
+      "size": 771,
+      "sha256": "1fd6dd7b97927a8cfca131724cd3acceea819479e70d2ccbf1bfebf1430649ed"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_15.png",
+      "size": 40486,
+      "sha256": "11ff665161077ce5fa23ef03e98775c1f6ab9d0c940f713cbad8a621ecfd5c81"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_15.png.import",
+      "size": 771,
+      "sha256": "c0c5bb98e96df9c9f16fb8771600bef9c333186238ba3e3eebf537710b393e7f"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_16.png",
+      "size": 41069,
+      "sha256": "5060549e6fa33cc1b3c42d4f8c067eb84ac01ce4f24fa9ac0e1b60e607460099"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_16.png.import",
+      "size": 772,
+      "sha256": "ebb37a58669072895d1ad7c611fa26f8411f92246c5cae013022032896d69604"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_17.png",
+      "size": 57467,
+      "sha256": "596f2b5342e699a1f6d10aa2c17146b8c6d4aa73539f78d4c0bf17bbce6a3b9c"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_17.png.import",
+      "size": 772,
+      "sha256": "ebc2b9b10b4079ac4fa71f0cebcef0d547ad36e9288c3403a80fa53469ca127c"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_18.png",
+      "size": 40588,
+      "sha256": "93100f6b42290f21d881dbd2e061c6009d68285c4d89af7ffc2dd6fc6d99b91c"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_18.png.import",
+      "size": 772,
+      "sha256": "5ff1e92b7a03eceed3853bbbccadf7e0b8872d3d5664bd25fe340a071ac2eb4e"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_19.png",
+      "size": 51261,
+      "sha256": "59ad2ca7ae2feed60ab95bab8f7459c9a968f6fa2398c1230bad0d301db949ef"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_19.png.import",
+      "size": 772,
+      "sha256": "6a716efb90addc57824fa211ea391d3917a57e9efc1c2768811c55575046ed6a"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_2.png",
+      "size": 56168,
+      "sha256": "e1672308bd95664c1360284b8b69645bb6ec989661948d86b82dcdffdfbdf0d9"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_2.png.import",
+      "size": 769,
+      "sha256": "c6bae77b00c57c12f1d9301f475df6ed3fad7a886bcb952064730243160cc481"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_20.png",
+      "size": 42161,
+      "sha256": "72e3651268cf959a620b6c0b2ac06e97aeebae2ddda5dfb42f02348343c674da"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_20.png.import",
+      "size": 771,
+      "sha256": "99d36ef3fb05fe599ed281154adad6d9ac1219d7e2371cdfd3b1f1e53db120f0"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_3.png",
+      "size": 51624,
+      "sha256": "c25e934f25145e79089712ae7afe9b256e55bc31684e8b0a94f4d6407abfe0b5"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_3.png.import",
+      "size": 769,
+      "sha256": "4b515b31464cb25d4c5bfe26d4e30407b216301cfdc2b1a48714baf5ff48cf87"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_4.png",
+      "size": 54594,
+      "sha256": "cffb33bb2284200886cfb651866ee739f62cc2ae73b60da531c4d3ab4eefd3cb"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_4.png.import",
+      "size": 769,
+      "sha256": "4222aa1e5fc821ea3bb5a99b48f83734f865f079a33e7a875905386e910da11f"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_5.png",
+      "size": 53149,
+      "sha256": "5925fd0c16cc7e3e79846cd24a28e0dcdd9acff0079ec18f03463a803ccda939"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_5.png.import",
+      "size": 769,
+      "sha256": "716b84d4def3c91d591592935e98575bae3250cce0dddc3b06f6de94e6135b4b"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_6.png",
+      "size": 59399,
+      "sha256": "1317f5356dbba2ecc3988165ef21a63534b3ebd682aae0b0776c7573973af6ea"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_6.png.import",
+      "size": 769,
+      "sha256": "944335edbb647151eff0ff7a5cf0ebbde1d4b43df0fa71db4d33e8b6e30395fc"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_7.png",
+      "size": 46566,
+      "sha256": "050e8e391d095b56802c5c6e4c60632faacdd3e7ef2aac15d8d203e7860b8b55"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_7.png.import",
+      "size": 769,
+      "sha256": "a299cc5833419d91251c972c35ecdcc0a40d57bbf82da27b20a098a76dbc3ce7"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_8.png",
+      "size": 36599,
+      "sha256": "2c92a59ec126256bf7b81fd7cb581673db9db8ea9f1aa800f65018f5bd0d113c"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_8.png.import",
+      "size": 769,
+      "sha256": "a00629e9be25077a95f19a82d3b23795396d54efe7ab737f4e010e74047efd24"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_9.png",
+      "size": 36706,
+      "sha256": "a29fc88bc30c22a97e4c03f57c25d3dbeca585501f29e1206825b4ec127aa0de"
+    },
+    {
+      "path": "godot_v2/assets/art/products/cat_9.png.import",
+      "size": 768,
+      "sha256": "3521a490e7718134789f5c07d9c6f6d89840be8bdecdc421bd5d1adedf9fa9be"
+    },
+    {
+      "path": "godot_v2/assets/art/title_key_art_v2.png",
+      "size": 2698817,
+      "sha256": "bf8f463a92a51866cdc120796778cec572b36d30be614fbabf5bdb5f56a80b9d"
+    },
+    {
+      "path": "godot_v2/assets/art/title_key_art_v2.png.import",
+      "size": 793,
+      "sha256": "15d90639b35d56fad21aa8dfc3eaf62ebfea99e4d713e1762467fade67d42cf9"
+    },
+    {
+      "path": "godot_v2/assets/audio/bgm_1980s.ogg",
+      "size": 552535,
+      "sha256": "5ff00e9ccfbd371781c3ea94d22ea60c272cde48f2f56736c7be509424f411ac"
+    },
+    {
+      "path": "godot_v2/assets/audio/bgm_1980s.ogg.import",
+      "size": 394,
+      "sha256": "581d2198a679967f4c3a2ae2a2229a77096cf3c33a59424d60e4511aeb467cdc"
+    },
+    {
+      "path": "godot_v2/assets/audio/bgm_1990s.ogg",
+      "size": 561384,
+      "sha256": "28ec9cdb6d38a3dd52475fcc006ca761c1963d78e9b406cd7af8fbb00d98019a"
+    },
+    {
+      "path": "godot_v2/assets/audio/bgm_1990s.ogg.import",
+      "size": 396,
+      "sha256": "4e7ebc05452b0ff15cd133b86ba64165c09d788c688883e238ae37f1cef05c91"
+    },
+    {
+      "path": "godot_v2/assets/audio/bgm_2000s.ogg",
+      "size": 595961,
+      "sha256": "f817f339aff3a07e05ab141a13b520dd4d6b08f3671df965f38703efe4f5d7c9"
+    },
+    {
+      "path": "godot_v2/assets/audio/bgm_2000s.ogg.import",
+      "size": 394,
+      "sha256": "aec3400ed746670fd07ac1430c5428cbb798f134a9505d40992d0af1a5d95c04"
+    },
+    {
+      "path": "godot_v2/assets/audio/bgm_2020s.ogg",
+      "size": 540723,
+      "sha256": "65e12dc486ee07457eaed9a15aa5a5c6fe903126beacdd083189a797d7881290"
+    },
+    {
+      "path": "godot_v2/assets/audio/bgm_2020s.ogg.import",
+      "size": 394,
+      "sha256": "147962aea3f80a412798a69562f8f6a785d93d963edfc6463fd6b0ee1f3149e2"
+    },
+    {
+      "path": "godot_v2/assets/branding/app_icon.ico",
+      "size": 150270,
+      "sha256": "b01990081effcb3137320c5beb33bee2ede9b82a227fe758350af45d8b99fb50"
+    },
+    {
+      "path": "godot_v2/assets/branding/app_icon.png",
+      "size": 400050,
+      "sha256": "15cc22a9a1a3a0978a351611a5625144725ff65b9c9793166fc4d97a1e17dbd2"
+    },
+    {
+      "path": "godot_v2/assets/branding/app_icon.png.import",
+      "size": 774,
+      "sha256": "ed9526844f0a6ec5cead1d82a9789b35ba9a081fbdb8c5dbc94790dba5360133"
+    },
+    {
+      "path": "godot_v2/assets/branding/brand_logo_banner.png",
+      "size": 895004,
+      "sha256": "beec8c87c7f36034e2f60190687722b9e5e8fc02751130e09bc6e69a69d3042b"
+    },
+    {
+      "path": "godot_v2/assets/branding/brand_logo_banner.png.import",
+      "size": 801,
+      "sha256": "5921434fbc79866603031b3880927a2b484df25ac07b87e55ce8babf4d96be69"
+    },
+    {
+      "path": "godot_v2/assets/branding/brand_logo_wide.png",
+      "size": 725244,
+      "sha256": "cb043031954baf35a1354d64c8aaa6485b2b78c72992fc21b3a4ed94088ab29c"
+    },
+    {
+      "path": "godot_v2/assets/branding/brand_logo_wide.png.import",
+      "size": 794,
+      "sha256": "ea49508e623812c8f8e7d2cdeedb6178e73539c1020048ecba3c685eaec5a677"
+    },
+    {
+      "path": "godot_v2/assets/fonts/LICENSE-OFL-1.1.txt",
+      "size": 4425,
+      "sha256": "5ea4cd1e533cb971dcbe782a0322daf62a0c8773ff41618be07cd9d502bbae49"
+    },
+    {
+      "path": "godot_v2/assets/fonts/NotoSansSC-VF.ttf",
+      "size": 17773244,
+      "sha256": "763146584cf0710223441356b4395e279021b0806c196614377a7a0174ae074a"
+    },
+    {
+      "path": "godot_v2/assets/fonts/NotoSansSC-VF.ttf.import",
+      "size": 719,
+      "sha256": "0ce6ac65512d53aff4f07c74f84e3e01909a9fd6235c00d3b650f2c62d9730d3"
+    },
+    {
+      "path": "godot_v2/assets/shaders/frosted_backdrop.gdshader",
+      "size": 2083,
+      "sha256": "24aab69f2eddf4087f6cecbdef6d9e9be18cda96591f8bf7c1c94523c1db6414"
+    },
+    {
+      "path": "godot_v2/assets/shaders/intro_atmosphere.gdshader",
+      "size": 2835,
+      "sha256": "bd5272f94d6cd045aec6fe72dbdbcf90f073c8ce14cecd521ad6bb7f0bc02951"
+    },
+    {
+      "path": "godot_v2/assets/shaders/parchment_grain.gdshader",
+      "size": 1542,
+      "sha256": "9c9c818a5a16541c821a9d1ab7947f5583d959a78e3a5644c1b4dc455ce1ccba"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_advance.png",
+      "size": 7778,
+      "sha256": "9605f50fa6cf6cab4c005425b974cfeae34fc09200333a1fcc76bd1205eac242"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_advance.png.import",
+      "size": 780,
+      "sha256": "01c62b05947a189ccf37be2da27151c90d247e123323f705deb1bb5853acd527"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_blueprint.png",
+      "size": 5341,
+      "sha256": "cc9f10f10ef1b67eae36c386cc7dabce898db371a7b20febfc668a7113ed6f81"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_blueprint.png.import",
+      "size": 786,
+      "sha256": "7ff8d1e7bc02609d019f36750f77d340c940faec92faa58712f2246d5e2edcb8"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_company.png",
+      "size": 2525,
+      "sha256": "5fe1b93142394308be8db8c98d7ce008c0f0e26d4e6b086867ee100bc72587aa"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_company.png.import",
+      "size": 780,
+      "sha256": "5a71481e098cc417116db3c1f7b7de7c9fb1d4d12e5265f60de542aeaa7f9451"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_dashboard.png",
+      "size": 2708,
+      "sha256": "bc5703f072ac447384bbdb2418f51634fd00e60c12f21fb2f99a417b8073492e"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_dashboard.png.import",
+      "size": 786,
+      "sha256": "73cf832c1345ec0b15e7e8590146408fa9ffc8967d29b61bb0a20286d41e48ba"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_estate.png",
+      "size": 9373,
+      "sha256": "1c671d7b1f6710680b2b2c2761bfb2b82a42bae4a00315e6acb3f340c0c95131"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_estate.png.import",
+      "size": 777,
+      "sha256": "65148d912d3debf22f7dbf8ec57bf38ef49ed9ec902299a51cfe77c3b60c9955"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_factory.png",
+      "size": 10127,
+      "sha256": "e8b0ea5efe907e132b8d82378701a991c7ac99ecdaa03f9fce7624cd2291463c"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_factory.png.import",
+      "size": 780,
+      "sha256": "58a58659d6f8db6ad1a659cbc7fa8a4aa631a06e267e1dd26c168d48047a6fef"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_finance.png",
+      "size": 11603,
+      "sha256": "c37552ee4e03441d8e36c4cde4c5410182cbd314fdf2f77f45f33ba922691897"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_finance.png.import",
+      "size": 780,
+      "sha256": "714000b65cea94d49215a21075eb836c8943d37e0088e013e9c2f4e2ea0a8df6"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_market.png",
+      "size": 11685,
+      "sha256": "28336c82dcc9ac0e5255ce72367c7eeb07201532b35c0436402a182634b2d2bc"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_market.png.import",
+      "size": 777,
+      "sha256": "10c87e307dba51357e8330c2732ce2e918013dda78802579dcb625c17333807f"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_news.png",
+      "size": 9629,
+      "sha256": "8e43a70261aa03a22d8da785ad646c07e4c8ed7df9b189068d8f777683fbbf2a"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_news.png.import",
+      "size": 771,
+      "sha256": "89ec83146d4ef57215e039892409101efcc0c2ec1bb38f7f1f6c25de9e0d7c24"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_projects.png",
+      "size": 4436,
+      "sha256": "1ff74db0a5f88272b696d3ff96df6b65a77849dfd1696855f8c5566f1ac62b6a"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_projects.png.import",
+      "size": 783,
+      "sha256": "447ec6e74917fb2eae5bb77f0fe16d987096ff15290d121031e94012596c41b4"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_promo.png",
+      "size": 4431,
+      "sha256": "39110c69926a1578aaee6ba63a5538b8b4ab8657c50201ecbd2e97de5307b4bb"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_promo.png.import",
+      "size": 774,
+      "sha256": "4826363ac3b06e02c236b7bc1a81741a4816802b1bb882c3101c37ba6c1ff398"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_report.png",
+      "size": 2242,
+      "sha256": "3962fa8f536881e39f30e0a8834d3863a49db7239e680027398bdbbca9cdb021"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_report.png.import",
+      "size": 777,
+      "sha256": "4f551b03562d9ee58d1ed6d1b7abf00d490407b8b5772fec44a89c8ca21c9bec"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_research.png",
+      "size": 11987,
+      "sha256": "c79cb6d3918b7e640d28334612f7aaf371f2d7bf9422e6345fe0438ad2d8f270"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_research.png.import",
+      "size": 783,
+      "sha256": "ed1b1a780453020617e131162f13e99127ac77c05a05c2ec3a78993f2d9828d9"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_save.png",
+      "size": 2105,
+      "sha256": "ca795c19bcffec722e01b0a163df1380198622e3cf8c652841d3adaacff4b6ff"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_save.png.import",
+      "size": 770,
+      "sha256": "31abeeba20e18135afcd2a7bcc4d2cd636bcc3dc9c889b06fef99fa3fd845127"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_settings.png",
+      "size": 9183,
+      "sha256": "39f8c980211ddfbd32292e6815e5465b35cec4e5dba52394da7b16a3c1e69ab1"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_settings.png.import",
+      "size": 783,
+      "sha256": "5bdbe44a890eab9b06c9f14badb7f323c5e0716c7a114f191e73e261bb922d11"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_talent.png",
+      "size": 10097,
+      "sha256": "e7be192b02f04b86b15df83ff6b088ac5c51b5a3f99d1a5b0b00b913de6f823e"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_talent.png.import",
+      "size": 776,
+      "sha256": "9c50be827cebc1ab8b49293032dd2fc06f1626ae4709d499eda66119ea928fb2"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_trophy.png",
+      "size": 11487,
+      "sha256": "7ba1268369191fc724b87ccb5c4cde6e59a037425d5c7e77703f3a9ca59a9867"
+    },
+    {
+      "path": "godot_v2/assets/ui/icon_trophy.png.import",
+      "size": 776,
+      "sha256": "442cb42f198f3fcd7797ce29497ce481652b147c8f22fa9ee489d370f3e7e09f"
+    },
+    {
+      "path": "godot_v2/assets/videos/era1_sheet.jpg",
+      "size": 1993526,
+      "sha256": "be2686098619989a846972eb3a13f755f4e0e9f461a5ca28ae4f5da9eb400979"
+    },
+    {
+      "path": "godot_v2/assets/videos/era1_sheet.jpg.import",
+      "size": 1015,
+      "sha256": "5f99f8c4d07363a2cb0896a71dd5b3a89c169dee9034ff342e792db2b7bd5d06"
+    },
+    {
+      "path": "godot_v2/assets/videos/era2_sheet.jpg",
+      "size": 1922981,
+      "sha256": "8affcde99d6d06eced4beac72676b4770b4b68f5f901476dde1643266718db6b"
+    },
+    {
+      "path": "godot_v2/assets/videos/era2_sheet.jpg.import",
+      "size": 1015,
+      "sha256": "91e8737b9d8d3832c1df8b7d35150b1cf37cc214fda08a593217d120e83a76e0"
+    },
+    {
+      "path": "godot_v2/assets/videos/era3_sheet.jpg",
+      "size": 1881452,
+      "sha256": "e416d0c1f6255f3ac409ce649bbde3652517bb65f4df0e8c3194a873cec1790b"
+    },
+    {
+      "path": "godot_v2/assets/videos/era3_sheet.jpg.import",
+      "size": 1015,
+      "sha256": "99fd56ecebbae61d9df92524af115d918afea06e47e230dff54b3f0a566491ec"
+    },
+    {
+      "path": "godot_v2/assets/videos/era4_sheet.jpg",
+      "size": 1871693,
+      "sha256": "fada1e226e30a989f22ad40071600549e9c6ffcbbf95fb210f5b9e9a9e461d47"
+    },
+    {
+      "path": "godot_v2/assets/videos/era4_sheet.jpg.import",
+      "size": 1015,
+      "sha256": "6226e888ec7840b30fe7c7bbbbc4251dc088a6fb9c770b27c7176bc3ccaf9fc0"
+    },
+    {
+      "path": "godot_v2/assets/videos/gala_sheet_a.jpg",
+      "size": 1715509,
+      "sha256": "59d4788702c0af74114da69336e2cd297ff286cb244eaeb4d9080ea74a272a83"
+    },
+    {
+      "path": "godot_v2/assets/videos/gala_sheet_a.jpg.import",
+      "size": 1025,
+      "sha256": "5326341cfa10783cfa728e536a6ebe29e7570567faeb8cf43e8b73ab32cc9513"
+    },
+    {
+      "path": "godot_v2/assets/videos/gala_sheet_b.jpg",
+      "size": 1714442,
+      "sha256": "850ab0610abfeb1215a48daec88e1708034c1f83b512982b70e39038435d3024"
+    },
+    {
+      "path": "godot_v2/assets/videos/gala_sheet_b.jpg.import",
+      "size": 1025,
+      "sha256": "9c0a385639373bc0691552bcf8bd32506a3e5bdb2d11fb8de00a4aedd14e119a"
+    },
+    {
+      "path": "godot_v2/assets/videos/ipo_bell_sheet.jpg",
+      "size": 3901786,
+      "sha256": "c4b03bb7944525fce11cbc9557aaf3e4bd42e4c24e42f1662abae3802bc6c6ac"
+    },
+    {
+      "path": "godot_v2/assets/videos/ipo_bell_sheet.jpg.import",
+      "size": 1035,
+      "sha256": "cf8b5213fd3eb3230d817590fa4496241dd9be876c81a68fd56dada56e6dbfa0"
+    },
+    {
+      "path": "godot_v2/build_release.ps1",
+      "size": 22948,
+      "sha256": "e31b1c9b0ce5d01cf2b9e48447af8c16c4a66efe1413b5ee885cdb6a55f954ad"
+    },
+    {
+      "path": "godot_v2/code-review-check.json",
+      "size": 3639,
+      "sha256": "c0bd9362807c313f2062263c6f0f131dbe88679c2cb5802707323fd3dfca5128"
+    },
+    {
+      "path": "godot_v2/core/audio_synth.gd",
+      "size": 36228,
+      "sha256": "22ef5b79dc3cc5fa936dee9e15657adbcc9b6effc30596cb147db0285b11f3ce"
+    },
+    {
+      "path": "godot_v2/core/data_loader.gd",
+      "size": 3577,
+      "sha256": "3ad1fa91387f0d4fe203a8364299079e20f297d4381db5c9111508c5382a59f3"
+    },
+    {
+      "path": "godot_v2/core/estate_sim.gd",
+      "size": 71692,
+      "sha256": "879146faed2cb08d67e605f8ea1e0d29730b5bfa8ab9412e1d1a809f3f763a76"
+    },
+    {
+      "path": "godot_v2/core/factory_sim.gd",
+      "size": 16558,
+      "sha256": "2c482bf0de4923de0a8ae271193f474d2360a49c62b895a935752bd18e448272"
+    },
+    {
+      "path": "godot_v2/core/game_feel_config.gd",
+      "size": 1190,
+      "sha256": "e71ce461df663ce7ec37735185b2badbd93241c726109ac1f5b5f274ff4e942f"
+    },
+    {
+      "path": "godot_v2/core/game_state.gd",
+      "size": 40162,
+      "sha256": "e544dc528189194fd134985e3a7da2a14abe82a6af1a2eabb6a5ab3e81cd9d32"
+    },
+    {
+      "path": "godot_v2/core/guide_steps.gd",
+      "size": 7946,
+      "sha256": "f63fa9b1855fd740dc1100d44f346d38a723272fcba5eaaeca38b7554642d9b2"
+    },
+    {
+      "path": "godot_v2/core/hud_flow_controller.gd",
+      "size": 742,
+      "sha256": "91e879711c2238e98eb3045ee902d61729d06dbd0ea6aaff63ffc02c615c1587"
+    },
+    {
+      "path": "godot_v2/core/market_sim.gd",
+      "size": 155150,
+      "sha256": "c3fff5433f123a9ccedc995740c178a07a86d1e9f9fc8ab2a50c42f7fc09a2d8"
+    },
+    {
+      "path": "godot_v2/core/notice_flow_controller.gd",
+      "size": 758,
+      "sha256": "53e3fe1ae5d74755e32fdd96ab78d90614f25d3c5518699fda31d1f3fdb28f73"
+    },
+    {
+      "path": "godot_v2/core/npc_event_sim.gd",
+      "size": 95153,
+      "sha256": "c63f1d62ba98b2fba7ea2ae9aa77c4d8063f2b1197b0ef48bb91f40b9982312d"
+    },
+    {
+      "path": "godot_v2/core/operations_sim.gd",
+      "size": 103321,
+      "sha256": "4c9d0d806f6c1d0dc2383fef62444d6ef37c6e28d8c5b5935270ae5408de291f"
+    },
+    {
+      "path": "godot_v2/core/platform_bridge.gd",
+      "size": 6221,
+      "sha256": "b0fb772bafa00ea54b0582a74d7a6760a26c209f62d94ac490c22f0612d2ab4c"
+    },
+    {
+      "path": "godot_v2/core/profile_store.gd",
+      "size": 12291,
+      "sha256": "b0f2c3e1b65e87ce2c4edfbc0184f5b75b66f27bf08bf7cde36ad286f1b4d87e"
+    },
+    {
+      "path": "godot_v2/core/progression_sim.gd",
+      "size": 29391,
+      "sha256": "895fe7f43c558b566085a14d53cb554bf7d7976253b8f13c7dc990e491158913"
+    },
+    {
+      "path": "godot_v2/core/quest_sim.gd",
+      "size": 17492,
+      "sha256": "dfbab958cb4c39e8871dddddfa44a4be52ebea758ea3282568c7908e712ba9e2"
+    },
+    {
+      "path": "godot_v2/core/rival_ai_sim.gd",
+      "size": 38241,
+      "sha256": "5354eb494be8e91fb241928c01c29715621bc9d70dc3bcf24336e71886f27484"
+    },
+    {
+      "path": "godot_v2/core/rivalry_sim.gd",
+      "size": 34663,
+      "sha256": "d750934917503db6c601847bfbd074c460a9b76401d087f4fb56c9ee3b80d7c6"
+    },
+    {
+      "path": "godot_v2/core/save_flow_controller.gd",
+      "size": 2306,
+      "sha256": "30586247ffe9b32497dc2478fd0cadabc311df4fd53ca15b79665f18b0bc8e1d"
+    },
+    {
+      "path": "godot_v2/core/start_flow_controller.gd",
+      "size": 1270,
+      "sha256": "8838b1def684cf7ee31b0b88e4cf819c4ff78508a50869c94d24ac31b24404fa"
+    },
+    {
+      "path": "godot_v2/core/stock_sim.gd",
+      "size": 25199,
+      "sha256": "fe56317c73e029a3686f88112f970738ddac905f2bfe33ddc6242c0c899c79b8"
+    },
+    {
+      "path": "godot_v2/core/talent_sim.gd",
+      "size": 61345,
+      "sha256": "13479f9b6145d8c9773d7c4e54367b8cb083998a131f55f45e3f20cd9ceaa119"
+    },
+    {
+      "path": "godot_v2/core/turn_engine.gd",
+      "size": 27593,
+      "sha256": "e5208b7d521f774a970c01a1556fd2eb10ad8a78119a36120b17e5e702ccad40"
+    },
+    {
+      "path": "godot_v2/data/catalog_products.json",
+      "size": 85985,
+      "sha256": "882144a9afca866e31e489e4c2f3c56ba87cdc6682fff7522ac61b8b5b0a2d41"
+    },
+    {
+      "path": "godot_v2/data/categories.json",
+      "size": 11216,
+      "sha256": "cbbe3dad02d79ecc7cdfa32704e71d5146b6bbc08ca991e1384b67cde9c079ec"
+    },
+    {
+      "path": "godot_v2/data/city_map.json",
+      "size": 79222,
+      "sha256": "b3ffa18d9aa354d5c250330949d98353a3aa43e37f4304c0408c365355fa0edd"
+    },
+    {
+      "path": "godot_v2/data/companies_talent.json",
+      "size": 57711,
+      "sha256": "e2bc7c0f6472bf29d86c74759bdb184259747d79d30c6e48b0e5b0382f4f100d"
+    },
+    {
+      "path": "godot_v2/data/era_quests.json",
+      "size": 5913,
+      "sha256": "c6f26f6f7504a0573e06c349e76aaca84f810c9bc22d0a9b260851493760fd74"
+    },
+    {
+      "path": "godot_v2/data/events_milestones.json",
+      "size": 51512,
+      "sha256": "a294340d0f10132043f942763c33916599b7851da981839207913942cbe490af"
+    },
+    {
+      "path": "godot_v2/data/protagonists.json",
+      "size": 2916,
+      "sha256": "9faa14ea525b3c5629291b9c77519034edf2cfb8724b48032b78d285ef7205d7"
+    },
+    {
+      "path": "godot_v2/DESIGN.md",
+      "size": 12493,
+      "sha256": "7743abf9534e9e06c756ce16772107ff8a68e6f44f44959a30061d3e2c809450"
+    },
+    {
+      "path": "godot_v2/docs/final-closure-report-v2.9.md",
+      "size": 2032,
+      "sha256": "b7098e95e89ecc34b3b6e09c2bb00792e2063bcb5f23c74f907685f0a07e4df3"
+    },
+    {
+      "path": "godot_v2/docs/final-code-content-review-v2.9.md",
+      "size": 5975,
+      "sha256": "db4f576e8e62d069585bedf40a5629ef39f1804aa20d50d044ac180f87af852e"
+    },
+    {
+      "path": "godot_v2/docs/p1-a0-state-snapshot.md",
+      "size": 7082,
+      "sha256": "0b0ceb95fa2001e820c361aedf70b0386c981bbda439512d1095e8b5537dba44"
+    },
+    {
+      "path": "godot_v2/docs/p1-a1-read-audit.md",
+      "size": 8524,
+      "sha256": "076099bcd5155a5df4447f05a0e55ac72fa360bc4b58bac05ef45757c9eb0784"
+    },
+    {
+      "path": "godot_v2/docs/p1-code-review-plan.md",
+      "size": 9791,
+      "sha256": "f2df0c9432ab070b64f16c4d1bc46d380475e8743596a6a680d6148741224b3b"
+    },
+    {
+      "path": "godot_v2/export_presets.cfg",
+      "size": 5592,
+      "sha256": "e3d96fc7182ed399e545c99b993adc3457aef7f239c53959e5da7386cb683236"
+    },
+    {
+      "path": "godot_v2/final-code-content-check.json",
+      "size": 3639,
+      "sha256": "028dd316273bb7e89d98df32414ec312b41b553f9fcdbeb80dbef5a7abc17cf1"
+    },
+    {
+      "path": "godot_v2/launch_zgc_v2.bat",
+      "size": 88,
+      "sha256": "0e96f044f736e82888db6d0f0b48e621fd66133c007d6cb524bb4a5b946f5a6b"
+    },
+    {
+      "path": "godot_v2/perf-baseline.json",
+      "size": 689,
+      "sha256": "e8e5f6f2e28d608b339f3497fcd059956c69697a6f72a15a9787a9c49926b921"
+    },
+    {
+      "path": "godot_v2/project-spec.json",
+      "size": 920,
+      "sha256": "45339f34cf04e942ecb0ec9941201d40e174488ff5d2feb6059e077057038deb"
+    },
+    {
+      "path": "godot_v2/project.godot",
+      "size": 5078,
+      "sha256": "167e999142f83a91105f0354ffd657af0b3eb4e9f76eae426e7b4e2cd7ca31e4"
+    },
+    {
+      "path": "godot_v2/run_all_tests.ps1",
+      "size": 9527,
+      "sha256": "7c0f83e0df65055ba1380fc217137661035455b62b36287224d6ee384a5e9ae9"
+    },
+    {
+      "path": "godot_v2/run_render_probe.ps1",
+      "size": 6982,
+      "sha256": "5ec94759901620861a24530215c29a7866f560cbe8721cf2690bac358bf8f1a5"
+    },
+    {
+      "path": "godot_v2/scenes/city_3d_maquette.gd",
+      "size": 12990,
+      "sha256": "6cb992f71c7f5f86b64da80fe6e73e16b45cd02eecbdc76d90888376084b2e18"
+    },
+    {
+      "path": "godot_v2/scenes/city_map_view.gd",
+      "size": 56303,
+      "sha256": "0011528ef22ab61ea55b160ad56ec665c180a2d03c31585be8836f45656acd1d"
+    },
+    {
+      "path": "godot_v2/scenes/intro_atmosphere.gd",
+      "size": 5391,
+      "sha256": "218e1bcb8307f4b42c3730c686e4060749b15108b3c2b1a0917d52c22339d66a"
+    },
+    {
+      "path": "godot_v2/scenes/intro_scroll_overlay.gd",
+      "size": 30223,
+      "sha256": "74a1c01d8ac99cc2ec23f9b6d202977fc1eac75f726d542790795fb4ad1e45da"
+    },
+    {
+      "path": "godot_v2/scenes/landmark_build_context.gd",
+      "size": 718,
+      "sha256": "3faaf9a1d7772635c60944b6a1078ac12c4ba858fc732433d120998ab9703df5"
+    },
+    {
+      "path": "godot_v2/scenes/main.gd",
+      "size": 220348,
+      "sha256": "59c952c4a965e31067140b46e14351187c10010b21c627e3be3d4efb872a76c0"
+    },
+    {
+      "path": "godot_v2/scenes/main.tscn",
+      "size": 282,
+      "sha256": "1442bae7825010103717813623ebd489a3667d97821a2d98055b5b96386b9bcc"
+    },
+    {
+      "path": "godot_v2/scenes/maquette/maquette_buildings.gd",
+      "size": 144842,
+      "sha256": "11d6744a737b500acff43c0f99eba382adba71245d186b081ff51f1339fa82be"
+    },
+    {
+      "path": "godot_v2/scenes/maquette/maquette_core.gd",
+      "size": 82925,
+      "sha256": "4a5cfbd19a556c34468196aab8e19e633b8d814d220166a2711fd5b17a2bb448"
+    },
+    {
+      "path": "godot_v2/scenes/maquette/maquette_materials.gd",
+      "size": 43374,
+      "sha256": "c245f1682b00e18cca01a244f85cc810745dd93c6a84c0da046ef02d2809f964"
+    },
+    {
+      "path": "godot_v2/scenes/maquette/maquette_terrain.gd",
+      "size": 68178,
+      "sha256": "1c9c44ef655dc27db5fa8fd4e106d843797190fd334666774db180011a21898f"
+    },
+    {
+      "path": "godot_v2/scenes/maquette/maquette_traffic.gd",
+      "size": 43201,
+      "sha256": "223bfaf72d73759eaefd66ed5c5003ad3a5deedcec08f80ef034bee718f79e2b"
+    },
+    {
+      "path": "godot_v2/scenes/office_interior_view.gd",
+      "size": 95575,
+      "sha256": "f78595deda2f72b9c3ef592b6193e6281cebd5c9b623cd64fd3208c8c5a5cea4"
+    },
+    {
+      "path": "godot_v2/tests/audio_suite.gd",
+      "size": 16672,
+      "sha256": "2930097a58844bcfa46ebbd67211b6695a4e40acaa93248ba72a6b0acd5cb870"
+    },
+    {
+      "path": "godot_v2/tests/compile_shaders.gd",
+      "size": 2097,
+      "sha256": "c2da1e71fe865f23ca2c4b9e1bdfd5f3c78c85861147957a9481470e86a386d8"
+    },
+    {
+      "path": "godot_v2/tests/content_density_probe.gd",
+      "size": 13943,
+      "sha256": "773b0f2449cdcc16ea9403b543b27134935003440098cd2cd53bc04218c8fc81"
+    },
+    {
+      "path": "godot_v2/tests/d1_credit_sens_probe.gd",
+      "size": 8737,
+      "sha256": "a317b678087f333243135295529089781c44d5feb0bef98e73016027bf7b5bbc"
+    },
+    {
+      "path": "godot_v2/tests/d7_loan_rate_sens_probe.gd",
+      "size": 13997,
+      "sha256": "9a10d295773a86388f546e86020212690387191a78695bcb73869eba6688e79a"
+    },
+    {
+      "path": "godot_v2/tests/d8_holding_cost_probe.gd",
+      "size": 2791,
+      "sha256": "ea9c1c827da0a7b055f1651cb298554cdf2c37b6c40cec520a2ff8f2ac3be2f1"
+    },
+    {
+      "path": "godot_v2/tests/deep_qa_suite.gd",
+      "size": 107344,
+      "sha256": "c02ba098a9214fc21e55d072ee5ce2c87fba919cc0816a4f05894d536d003453"
+    },
+    {
+      "path": "godot_v2/tests/deep_ui_e2e.gd",
+      "size": 147762,
+      "sha256": "b18318963a6f9d30397c5dc2a17a1fd6e36c4739e10b1d0773d1d1dc7e12020d"
+    },
+    {
+      "path": "godot_v2/tests/design_diag_probe.gd",
+      "size": 17105,
+      "sha256": "ae6bd55c59a404f6382ff95d77d6851cd9f8bd1914cf1eb3f02fd6c22917285e"
+    },
+    {
+      "path": "godot_v2/tests/economy_diag_probe.gd",
+      "size": 16891,
+      "sha256": "c2dc533e73d38fa145119890c1a4810bb5f3e809f5763666c3455839bd943849"
+    },
+    {
+      "path": "godot_v2/tests/export_bgm_wav.gd",
+      "size": 1697,
+      "sha256": "31b454bdcb0b4fef90337f58e1d1c544c955ae279c4e70b55dd50aefd4489b0b"
+    },
+    {
+      "path": "godot_v2/tests/grade_distribution_probe.gd",
+      "size": 9020,
+      "sha256": "544153cf338bdd5aade3a9b4b8f52adbe0a59ec62c7043a8fddcfcb33ca9f4c5"
+    },
+    {
+      "path": "godot_v2/tests/iterate_v2_probe.gd",
+      "size": 10723,
+      "sha256": "3d05f4e1309168b5ef2e46a33647c89566fd22fdbb8507b7437e98d047e42eec"
+    },
+    {
+      "path": "godot_v2/tests/late_game_roi_probe.gd",
+      "size": 16320,
+      "sha256": "a627702b036efc2e68ad6f09e48a347343dbae90e8fa86e4380297cec6d4ec3f"
+    },
+    {
+      "path": "godot_v2/tests/micromanage_probe.gd",
+      "size": 19501,
+      "sha256": "6e4c6b2bf3c64b52f53888c1606642d31ff6c30345f856357e654002ee6eeb68"
+    },
+    {
+      "path": "godot_v2/tests/numeric_audit_probe.gd",
+      "size": 15232,
+      "sha256": "d5a9484fb06c2a25982f0ae97b4c76fc965e28c14f1dd22bd6fe3c946d805f7d"
+    },
+    {
+      "path": "godot_v2/tests/p1_regression.gd",
+      "size": 20743,
+      "sha256": "d4373b93816dbce2e056076e218d7df827a014e6d3575988df67817de24f5ae5"
+    },
+    {
+      "path": "godot_v2/tests/render_probe.gd",
+      "size": 21720,
+      "sha256": "50d0144341ad88cf516d06a7c2dcbe44faccdf14e66d22b371da1e3ed27e5238"
+    },
+    {
+      "path": "godot_v2/tests/rep_supply_probe.gd",
+      "size": 7050,
+      "sha256": "b52bb06c756b4e5b10770095849f9b48fe0621d61d499a38442c2c5fba9a9807"
+    },
+    {
+      "path": "godot_v2/tests/reputation_curve_probe.gd",
+      "size": 9986,
+      "sha256": "21a23ed38c734d9c7289b6087a47cf4cb31982cc89288587bef57112c0ece9f5"
+    },
+    {
+      "path": "godot_v2/tests/rival_site_balance_probe.gd",
+      "size": 8749,
+      "sha256": "70f320447ed8eeda1d7cc5c39d2490c8013e224678999b70dd8b326cb65eb5c5"
+    },
+    {
+      "path": "godot_v2/tests/run_tests.gd",
+      "size": 77124,
+      "sha256": "648f3cf89b433b54e74feedb6be24cba3f0bca838d26a59f74efd11ae23bb55f"
+    },
+    {
+      "path": "godot_v2/tests/site_scale_probe.gd",
+      "size": 11946,
+      "sha256": "e6c213f47243f390b5192d5ac9fad9d7427838b93fb8c1fba236a58c53578548"
+    },
+    {
+      "path": "godot_v2/tests/stage2_anim_test.gd",
+      "size": 36698,
+      "sha256": "6c648c30b0987b6bfdbe940852e4ceb99e143abb3851231515ebaf66d42512bb"
+    },
+    {
+      "path": "godot_v2/tests/stage3_sim_test.gd",
+      "size": 133755,
+      "sha256": "cd0ba073be5b7c333c60891676bd53d71adda3e758df2db48e8d47d9cdf5388c"
+    },
+    {
+      "path": "godot_v2/tests/ui_smoke_test.gd",
+      "size": 1658,
+      "sha256": "86f3a7b6c9814e1eefa22eda2128276cc2fec8374f85e9d136818d4c5ac7df68"
+    },
+    {
+      "path": "godot_v2/ui/celebration_overlay.gd",
+      "size": 33228,
+      "sha256": "d75d0f70184bf5b45537d891659a8979cae80a4776c4d04c6fb9fccbc3727cfe"
+    },
+    {
+      "path": "godot_v2/ui/game_panels.gd",
+      "size": 42197,
+      "sha256": "46aada5485db405f83d5531dce5247323429708308556f6f4e508e012e2998cc"
+    },
+    {
+      "path": "godot_v2/ui/panels/estate_panel.gd",
+      "size": 24955,
+      "sha256": "52c229ad697e255e6744b6beb2ad61625fee76b8f84be5008b1b94e9684086d6"
+    },
+    {
+      "path": "godot_v2/ui/panels/event_dialog_panel.gd",
+      "size": 32298,
+      "sha256": "d06a32ad977df413c565a3a45c9003c0995f4ba7c02e23fd987998ddf9cd0c48"
+    },
+    {
+      "path": "godot_v2/ui/panels/finance_panel.gd",
+      "size": 28332,
+      "sha256": "9d428f96404079bcd61830a1fce6296052c5e1995156a08221534252053fa48a"
+    },
+    {
+      "path": "godot_v2/ui/panels/finance_stocks_view.gd",
+      "size": 45262,
+      "sha256": "eb7dedb8d06ef58e845b59de23ce2b044c6a89b74e21a3346f40ff7894c57a30"
+    },
+    {
+      "path": "godot_v2/ui/panels/hall_of_fame_panel.gd",
+      "size": 20873,
+      "sha256": "f0b8abe42fc7380bdf7cf62330d4d33adcb3ad1daba2a807be123d4a5e54724c"
+    },
+    {
+      "path": "godot_v2/ui/panels/interaction_panel.gd",
+      "size": 36664,
+      "sha256": "a98c1309a3945544556d2b7b5f7e8884df29439d55ea530f97942b0eec3e8d5f"
+    },
+    {
+      "path": "godot_v2/ui/panels/landmark_drawer_panel.gd",
+      "size": 45466,
+      "sha256": "2bb0c51883c7f57dad9022c40e81f7ec29c564595bcc3e0970b9bca699c6af34"
+    },
+    {
+      "path": "godot_v2/ui/panels/market/market_distributors_view.gd",
+      "size": 13653,
+      "sha256": "2e309c03428daf551236ed92390f6f6af588867c2e6133b54d183a74d7df7837"
+    },
+    {
+      "path": "godot_v2/ui/panels/market/market_orders_view.gd",
+      "size": 11782,
+      "sha256": "d091140091d6b0e9cc7ff3788767e2ceabe6ab08eaa238bf5df749babeda883e"
+    },
+    {
+      "path": "godot_v2/ui/panels/market/market_shelf_cards.gd",
+      "size": 33024,
+      "sha256": "a5a30d6f3bbb2e7a3a608716521592c32417e4d1466ee210117712bec1b4b375"
+    },
+    {
+      "path": "godot_v2/ui/panels/market/market_shelf_console.gd",
+      "size": 18294,
+      "sha256": "21ed780cf2d543b63deff0a770481b04d4a197cd6ebe03f16d62d2ef265b65fb"
+    },
+    {
+      "path": "godot_v2/ui/panels/market/market_shelf_view.gd",
+      "size": 6032,
+      "sha256": "8d1452f1e92e1a628ffb2f0d8049d6251b6b88b680d21eb8c74e8b6c0764dd4f"
+    },
+    {
+      "path": "godot_v2/ui/panels/market/market_sourcing_view.gd",
+      "size": 32819,
+      "sha256": "9ad172b2a85dd562e7008a6fa42a9786c5cf305ba3795e827b8eacabae69457a"
+    },
+    {
+      "path": "godot_v2/ui/panels/market_panel.gd",
+      "size": 10101,
+      "sha256": "07e7159fa129a1bb91a7f15bb4be58cbff28e8e225af65f11cbdb7dec6f963f0"
+    },
+    {
+      "path": "godot_v2/ui/panels/newspaper_panel.gd",
+      "size": 37375,
+      "sha256": "da2c2dc596228392e5c323a10154142b66ae561c43429f3f37dc8c726e3e98d0"
+    },
+    {
+      "path": "godot_v2/ui/panels/report_panel.gd",
+      "size": 53620,
+      "sha256": "de8ff0a2547a5bf091681905c6a16ef855cb51369b1c1e334769e28a9fa71503"
+    },
+    {
+      "path": "godot_v2/ui/panels/research_panel.gd",
+      "size": 30418,
+      "sha256": "cfa52f668fde3edaf08935f9e0e729e1304b94841a41a62cc35fd0b7f0c35cf4"
+    },
+    {
+      "path": "godot_v2/ui/panels/research_setup_view.gd",
+      "size": 45211,
+      "sha256": "c16b21ede5daf75fae220190ea9f25e48b3ff84e47dd5d4110a43f7acf148744"
+    },
+    {
+      "path": "godot_v2/ui/panels/rivalry_panel.gd",
+      "size": 38760,
+      "sha256": "8ea6b60180643d2e38dcb5d4cb384eeebd12a8faac70699b6a980d3a96fd93b6"
+    },
+    {
+      "path": "godot_v2/ui/panels/settings_saves_panel.gd",
+      "size": 37866,
+      "sha256": "2a4031975f2798ef6a31e9d06906253250b924be75c37e15ad29a199dda03f4a"
+    },
+    {
+      "path": "godot_v2/ui/panels/talent_panel.gd",
+      "size": 41415,
+      "sha256": "77f12bcc0f456c7d819ff53dac89cba0f935be9c65c07eb44e480dcc191b0b41"
+    },
+    {
+      "path": "godot_v2/ui/theme_factory.gd",
+      "size": 42869,
+      "sha256": "b0edf58d1fbe05d598259e2b4abefc21704a4129234e4aea5eda9f1e26c09ecd"
+    },
+    {
+      "path": "godot_v2/ui/ui_widgets.gd",
+      "size": 119662,
+      "sha256": "d0b0e77c3aa2bd054d587e0844b058e215abf35012c452d3bf6d4bef0d7f88dd"
+    },
+    {
+      "path": "godot_v2/ui/v2_panels.gd",
+      "size": 6255,
+      "sha256": "c3204125e9158d4053fa9322642be01e8ac47bb2c354ee0709724ab1518d7daf"
+    },
+    {
+      "path": "README.md",
+      "size": 10954,
+      "sha256": "19efc1ff98b45d0fd641ef2d4baf503d8541e31bb36430f4148e04ac0a80b54d"
+    },
+    {
+      "path": "THIRD_PARTY_LICENSES.txt",
+      "size": 3587,
+      "sha256": "3ea1ea2c54d68aae716795bf19f4b03020b672e151d0578c4369597bd12d42ea"
+    },
+    {
+      "path": "tools/build_android_local.ps1",
+      "size": 871,
+      "sha256": "9018e0e078cd3d5a657e99d6e661654b55ea44fb25a534e7d0aafcb7c152ed3f"
+    },
+    {
+      "path": "tools/check_inheritance_inversion.py",
+      "size": 4933,
+      "sha256": "27cdedf62f9dd2b342716177be2c9ea6c84687e4e2a59ee39f18b1bb287ae64f"
+    },
+    {
+      "path": "tools/check_ui_tokens.py",
+      "size": 5760,
+      "sha256": "15e2768f82b9c09a1e4c8ecfcae5337af97c6a8bb6c0186c6bb56bdcf20b7d36"
+    },
+    {
+      "path": "tools/regen_h3_videos.ps1",
+      "size": 12161,
+      "sha256": "6f279387300a1aec5f51cdaf40943784ae31e1e9e10e3d0e4698d86247980ce9"
+    },
+    {
+      "path": "tools/sign_macos_release.py",
+      "size": 4203,
+      "sha256": "0ea5642c3abfb7619e271268ddfb13f0d937d605ae37630f63d182b6412e7e35"
+    },
+    {
+      "path": "tools/update_source_manifest.py",
+      "size": 2711,
+      "sha256": "450fe49b2babd0aec8b2129619eb6beb43f8b5b33cc2e38f43e79c0ce941f928"
+    },
+    {
+      "path": "tools/validate_data.py",
+      "size": 17517,
+      "sha256": "895fc67e49ef87801f264b5d1077ae9a3cabf2257f1c62ebdea2f764a3822404"
+    },
+    {
+      "path": "videos/IPO敲钟上市.mp4",
+      "size": 3460721,
+      "sha256": "931daeb38e673147418fc58713b0bd837ed69c0d3906c031945270b02abd4abc"
+    },
+    {
+      "path": "videos/新品上市盛典.mp4",
+      "size": 2369811,
+      "sha256": "fed39445cafffd5134d74db0defc1e1a87b918b19be95559b379cf619fbfaeda"
+    },
+    {
+      "path": "videos/新品上市盛典.ogv",
+      "size": 9335110,
+      "sha256": "14d20950af321717c510440b2f541eca85b1a6d1ba9e04f62e40f7bafba4db79"
+    },
+    {
+      "path": "videos/新品上市盛典.webm",
+      "size": 3222041,
+      "sha256": "7c7ff02ec70e73cea3911cd3cadb710a271438f637d40127064c9c0bc52e7dc2"
+    },
+    {
+      "path": "videos/时代切片_1984.mp4",
+      "size": 1983590,
+      "sha256": "75d2ec4576569c130b3b504cf1815890916cb56ab15b10ba367dd90c70ddf15e"
+    },
+    {
+      "path": "videos/时代切片_1990s.mp4",
+      "size": 3795744,
+      "sha256": "57a8624f258343b2e1cdfad4dbd0136d55a652d1238073948154dd3852bd7af8"
+    },
+    {
+      "path": "videos/时代切片_2000s.mp4",
+      "size": 2777854,
+      "sha256": "ed2a347a934cc24617129f1572ecd8a9256f0b2124ae67ae81787b96266fb996"
+    },
+    {
+      "path": "videos/时代切片_2020s.mp4",
+      "size": 3462275,
+      "sha256": "8a7a59e4594f1c5ad0711d2c77f63f29318688e049e30cab3b56e619f5fbc4a2"
+    }
+  ]
+}
