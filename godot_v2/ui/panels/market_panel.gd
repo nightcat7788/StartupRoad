@@ -137,7 +137,8 @@ static func render(
 		mbadges.free()
 
 	# V2.8 统一四段式 SegmentedTabBar；页签顺序对照参考图 01：我的在售货架 → 签约进货大厅 → 订单与招标 → 下游分销渠道
-	var avail_cat_cnt: int = MarketSim.available_catalog(state, data).size()
+	var avail_cat_list: Array = MarketSim.available_catalog(state, data)
+	var avail_cat_cnt: int = avail_cat_list.size()
 	var top_active_id: int = 2 if (active_tab == 2 or active_tab == 3) else (4 if active_tab >= 4 else active_tab)
 	var tab_items: Array = [
 		{"id": 0, "label": "我的在售货架 (%d)" % (state.agencies.size() + state.own_products.size()), "icon": "market", "accent": ThemeFactory.COL_PRIMARY},
@@ -154,7 +155,7 @@ static func render(
 	elif active_tab == 1:
 		MarketOrdersView.render(body, state, data, on_notify)
 	elif active_tab == 2 or active_tab == 3:
-		MarketSourcingView.render(body, state, data, active_tab, on_tab, on_notify, on_open_panel, on_guide_pulse, on_goto_map)
+		MarketSourcingView.render(body, state, data, active_tab, on_tab, on_notify, on_open_panel, on_guide_pulse, on_goto_map, avail_cat_list)
 	else:
 		MarketDistributorsView.render(body, state, data, on_notify, on_open_panel)
 

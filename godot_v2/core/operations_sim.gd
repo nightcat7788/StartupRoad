@@ -1571,12 +1571,13 @@ static func retire_own_product(state: GameState, prod_id: int) -> Dictionary:
 		if int(state.own_products[i].get("id", -1)) == prod_id:
 			var p_ret: Dictionary = state.own_products[i]
 			var nm: String = String(p_ret.get("name", "自研产品"))
+			var rem_stk: int = maxi(0, int(p_ret.get("stock", 0)))
 			var salv: int = salvage_own_product_stock(state, p_ret)
 			if not bool(p_ret.get("acquired_from_rival", false)):
 				_record_category_heritage(state, int(p_ret.get("category_id", 0)), int(p_ret.get("weighted_score", 0)), int(p_ret.get("total_sold", 0)))
 			_purge_orders_for_own_product(state, prod_id)
 			state.own_products.remove_at(i)
-			state.record_off_shelf("own", nm, int(p_ret.get("stock", 0)), salv, "主动下架")
+			state.record_off_shelf("own", nm, rem_stk, salv, "主动下架")
 			var salv_s: String = "（余货按 5 折回收 ¥%d）" % salv if salv > 0 else ""
 			return {"ok": true, "msg": "已将老一代自研产品【%s】主动下架停产%s，腾出货架聚焦新品。" % [nm, salv_s], "salvage": salv}
 	return {"ok": false, "msg": "未找到该自研产品。"}
@@ -1743,7 +1744,8 @@ static func upgrade_product_packaging(state: GameState, prod_id: int) -> Diction
 		p["packaging_upgraded"] = true
 		var old_score: int = int(p.get("weighted_score", 70))
 		p["weighted_score"] = mini(99, old_score + 3)
-		state.record_premium_threshold_crossing(old_score, int(p["weighted_score"]))
+		if not bool(p.get("acquired_from_rival", false)):
+			state.record_premium_threshold_crossing(old_score, int(p["weighted_score"]))
 		p["focus_extra_life"] = int(p.get("focus_extra_life", 0)) + 8
 		p["launch_hype_months"] = maxi(int(p.get("launch_hype_months", 0)), 3)
 		p["launch_hype_boost"] = maxf(float(p.get("launch_hype_boost", 0.0)), 0.14)
@@ -1784,7 +1786,8 @@ static func release_maintenance_patch(state: GameState, prod_id: int) -> Diction
 		var score_gain: int = 4 if prev_bugs >= 18 else 2
 		var old_score: int = int(p.get("weighted_score", 70))
 		p["weighted_score"] = mini(99, old_score + score_gain)
-		state.record_premium_threshold_crossing(old_score, int(p["weighted_score"]))
+		if not bool(p.get("acquired_from_rival", false)):
+			state.record_premium_threshold_crossing(old_score, int(p["weighted_score"]))
 		p["focus_extra_life"] = int(p.get("focus_extra_life", 0)) + 8
 		p["launch_hype_months"] = maxi(int(p.get("launch_hype_months", 0)), 2)
 		p["launch_hype_boost"] = maxf(float(p.get("launch_hype_boost", 0.0)), 0.10)

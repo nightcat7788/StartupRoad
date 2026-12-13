@@ -251,13 +251,13 @@ P1-A0 → P1-A1 → P1-C（先测控制器）
 ## 每步固定验收命令
 
 ```bash
-python "C:/Users/FLY/.workbuddy/plugins/marketplaces/experts/plugins/godot-game-suite/skills/godot-game-suite/scripts/check_godot_project.py" \
-  "C:/Users/FLY/Downloads/StartupRoad/godot_v2" \
-  --spec "C:/Users/FLY/Downloads/StartupRoad/godot_v2/project-spec.json"
+python check_godot_project.py \
+  "./godot_v2" \
+  --spec "./godot_v2/project-spec.json"
 ```
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "C:\Users\FLY\Downloads\StartupRoad\godot_v2\run_all_tests.ps1"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File ".\godot_v2\run_all_tests.ps1"
 ```
 
 ## 三项最终验收标准

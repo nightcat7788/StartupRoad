@@ -1094,11 +1094,12 @@ func _update_touch_rotation(cur_ang: float, is_pinching: bool) -> void:
 		_rot_streak = 1
 		_rot_accum = dang
 	if _rot_armed:
-		_maquette.orbit_by(-dang * TOUCH_ROT_GAIN, 0.0)
 		if _rot_streak < 2:
-			# 同向性被打断（多为抖动）：解除锁定，重新累计后再决定是否恢复旋转
+			# 同向性被打断（多为抖动）：立即解除锁定，不应用该反向抖动帧
 			_rot_armed = false
 			_rot_accum = 0.0
+			return
+		_maquette.orbit_by(-dang * TOUCH_ROT_GAIN, 0.0)
 		return
 	var need: float = TOUCH_ROT_ARM_ACCUM * (TOUCH_ROT_PINCH_FACTOR if is_pinching else 1.0)
 	if _rot_streak >= TOUCH_ROT_ARM_STREAK and absf(_rot_accum) >= need:
@@ -1110,6 +1111,17 @@ func _update_touch_rotation(cur_ang: float, is_pinching: bool) -> void:
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var st: InputEventScreenTouch = event
+		if st.canceled:
+			_touch_points.clear()
+			_multi_touch_active = false
+			_dragging = false
+			_pinch_prev_dist = 0.0
+			_pinch_prev_angle = 0.0
+			_rot_accum = 0.0
+			_rot_dir = 0.0
+			_rot_streak = 0
+			_rot_armed = false
+			return
 		if st.pressed:
 			_touch_points[st.index] = st.position
 			if _touch_points.size() >= 2:

@@ -208,12 +208,22 @@ static func _is_touch_exempt(node: Node, root: Node) -> bool:
 #     放大后会撑破固定高度的布局预算」（如引导卡 102px 槽位、固定 32px 高的地图筛选条）。
 # 宽度说明：custom_minimum_size.x == 0 表示「宽度由容器填充决定」，不参与热区下限，
 #     否则会把双列网格 / 窄屏单列的可用宽度挤掉；只有写死了窄宽度（>0 且 < min_px）的按钮才加宽。
+static func _collect_ui_buttons(node: Node, out: Array[Button]) -> void:
+	if node is SubViewport or node is SubViewportContainer:
+		return
+	if node is Button:
+		out.append(node as Button)
+	for ch in node.get_children():
+		_collect_ui_buttons(ch, out)
+
+
 static func enforce_touch_targets(root: Node, min_px: float = 42.0) -> int:
 	if root == null or not ThemeFactory.touch_mode_active:
 		return 0
 	var touched: int = 0
-	for node in root.find_children("*", "Button", true, false):
-		var btn: Button = node as Button
+	var btns: Array[Button] = []
+	_collect_ui_buttons(root, btns)
+	for btn in btns:
 		if btn == null or not btn.is_inside_tree():
 			continue
 		if _is_touch_exempt(btn, root):
@@ -517,158 +527,6 @@ class CashflowChart extends Control:
 					draw_string(font, Vector2(lbl_x, lbl_y), rev_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ThemeFactory.COL_GREEN_DARK)
 
 
-# 品类市场份额三段可视化占比条（我方蓝 vs 头号劲敌红 vs 其余灰）
-class MarketShareBar extends Control:
-	var player_pct: int = 35
-	var rival_pct: int = 25
-	var rival_name: String = ""
-	var dark_mode: bool = false
-	var _bg_box: StyleBoxFlat = null
-	var _fg_box: StyleBoxFlat = null
-
-	func _init(p_pct: int = 35, r_pct: int = 25, r_name: String = "", p_dark: bool = false) -> void:
-		player_pct = clampi(p_pct, 0, 100)
-		rival_pct = clampi(r_pct, 0, maxi(0, 100 - player_pct))
-		rival_name = r_name
-		dark_mode = p_dark
-		_bg_box = ThemeFactory.make_box(Color("#DFD8C8"), Color("#CCC3B1"), 4, 1, 0, 0)
-		_fg_box = ThemeFactory.make_box(Color("#3A785E") if player_pct >= 45 else Color("#46788E"), Color(0, 0, 0, 0), 4, 0, 0, 0)
-		custom_minimum_size = Vector2(0, 28 if dark_mode else 32)
-		size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	func _draw() -> void:
-		var bold_f: Font = ThemeFactory.get_bold_font()
-		var cjk_f: Font = ThemeFactory.get_cjk_font()
-		var top_txt: String = "我方市占 %d%%" % player_pct
-		var p_col: Color = ThemeFactory.COL_GREEN_DARK if player_pct >= 45 else Color("#325D70")
-		draw_string(bold_f, Vector2(0, 11), top_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, p_col)
-		var right_txt: String = "劲敌：%s (%d%%)" % [rival_name, rival_pct] if not rival_name.is_empty() else "蓝海赛道 · 暂无强劲同品"
-		var rw: float = cjk_f.get_string_size(right_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-		var r_col: Color = ThemeFactory.COL_RED_DARK if not rival_name.is_empty() else ThemeFactory.COL_PRIMARY
-		draw_string(cjk_f, Vector2(maxf(92.0, size.x - rw), 11), right_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, r_col)
-
-		var bar_y: float = 16.0
-		var bar_h: float = 8.0 if dark_mode else 9.0
-		var bw: float = maxf(40.0, size.x)
-		draw_style_box(_bg_box, Rect2(0, bar_y, bw, bar_h))
-		var pw: float = bw * (float(player_pct) / 100.0)
-		if pw > 2.0:
-			draw_style_box(_fg_box, Rect2(0, bar_y, pw, bar_h))
-		var rw_bar: float = bw * (float(rival_pct) / 100.0)
-		if rw_bar > 2.0:
-			draw_rect(Rect2(pw + 1.5, bar_y, minf(rw_bar, maxf(0.0, bw - pw - 1.5)), bar_h), Color("#C26054"), true)
-
-
-# 研发三轴侧重雷达图（暖纸工程图面：鼠尾草绿投入多边形 vs 古铜虚线市场偏好）
-class SpecRadarChart extends Control:
-	var dim_names: Array = ["维度一", "维度二", "维度三"]
-	var target_w: Array = [4, 3, 3]
-	var player_w: Array = [4, 3, 3]
-	var _bg_box: StyleBoxFlat = null
-
-	func _init(names: Array = [], targets: Array = [], player: Array = []) -> void:
-		if names.size() >= 3:
-			dim_names = names
-		if targets.size() >= 3:
-			target_w = targets
-		if player.size() >= 3:
-			player_w = player
-		_bg_box = ThemeFactory.make_box(ThemeFactory.COL_BLUEPRINT_BG, Color("#17344E"), 8, 2, 0, 0)
-		custom_minimum_size = Vector2(184, 116)
-
-	func _draw() -> void:
-		var bold_f: Font = ThemeFactory.get_bold_font()
-		draw_style_box(_bg_box, Rect2(Vector2.ZERO, size))
-		# 工程蓝图青白细网格底纹（对照设计图 #04 研发中心深蓝图纸台）
-		var gcol: Color = ThemeFactory.COL_BLUEPRINT_LINE
-		var gx: float = 16.0
-		while gx < size.x - 4.0:
-			draw_line(Vector2(gx, 3.0), Vector2(gx, size.y - 3.0), gcol, 1.0)
-			gx += 16.0
-		var gy: float = 16.0
-		while gy < size.y - 4.0:
-			draw_line(Vector2(3.0, gy), Vector2(size.x - 3.0, gy), gcol, 1.0)
-			gy += 16.0
-		draw_rect(Rect2(4.0, 4.0, maxf(0.0, size.x - 8.0), maxf(0.0, size.y - 8.0)), Color(0.82, 0.93, 1.0, 0.24), false, 1.0)
-
-		var wide_mode: bool = size.x >= 300.0
-		if wide_mode:
-			# 对照设计图 #04：左侧绘制等距工程白线包装/硬件线框图与标尺引线，右侧绘制大尺寸蓝图雷达
-			var iso_c: Vector2 = Vector2(size.x * 0.24, size.y * 0.50)
-			var iw: float = minf(42.0, size.x * 0.10)
-			var ih: float = minf(24.0, size.y * 0.15)
-			var idp: float = minf(44.0, size.y * 0.28)
-			var wf_hi: Color = Color(0.86, 0.95, 1.0, 0.72)
-			var wf_lo: Color = Color(0.76, 0.90, 1.0, 0.36)
-			var p_top: Vector2 = iso_c + Vector2(0.0, -ih - idp * 0.5)
-			var p_l: Vector2 = iso_c + Vector2(-iw, -idp * 0.5)
-			var p_r: Vector2 = iso_c + Vector2(iw, -idp * 0.5)
-			var p_mid: Vector2 = iso_c + Vector2(0.0, ih - idp * 0.5)
-			var p_bl: Vector2 = p_l + Vector2(0.0, idp)
-			var p_br: Vector2 = p_r + Vector2(0.0, idp)
-			var p_bm: Vector2 = p_mid + Vector2(0.0, idp)
-			draw_polyline(PackedVector2Array([p_top, p_r, p_mid, p_l, p_top]), wf_hi, 1.5, true)
-			draw_polyline(PackedVector2Array([p_l, p_bl, p_bm, p_br, p_r]), wf_hi, 1.5, true)
-			draw_line(p_mid, p_bm, wf_hi, 1.5)
-			draw_dashed_line(p_top, p_top + Vector2(0.0, idp), wf_lo, 1.0, 3.0)
-			# 顶部封箱分界线与尺寸标尺
-			draw_line((p_top + p_l) * 0.5, (p_r + p_mid) * 0.5, wf_lo, 1.1)
-			draw_line(p_bl + Vector2(-8.0, 4.0), p_bm + Vector2(-8.0, 4.0), wf_lo, 1.0)
-			draw_line(p_r + Vector2(10.0, 0.0), p_r + Vector2(30.0, 0.0), wf_lo, 1.0)
-			draw_line(p_r + Vector2(10.0, 6.0), p_r + Vector2(26.0, 6.0), wf_lo, 1.0)
-			draw_line(p_br + Vector2(10.0, -4.0), p_br + Vector2(28.0, -4.0), wf_lo, 1.0)
-			draw_line(Vector2(size.x * 0.44, 12.0), Vector2(size.x * 0.44, size.y - 12.0), Color(0.82, 0.94, 1.0, 0.18), 1.0)
-
-		var ctr: Vector2 = Vector2(size.x * (0.71 if wide_mode else 0.5), size.y * 0.50)
-		var rad: float = minf(size.x * (0.17 if wide_mode else 0.21), size.y * (0.31 if wide_mode else 0.25))
-		var angs: Array = [-PI * 0.5, PI * 0.1667, PI * 0.8333]
-
-		# 同心蓝图网格三角
-		for ring in [0.35, 0.68, 1.0]:
-			var rpts: PackedVector2Array = PackedVector2Array()
-			for a in angs:
-				rpts.append(ctr + Vector2(cos(a), sin(a)) * (rad * float(ring)))
-			rpts.append(rpts[0])
-			draw_polyline(rpts, Color(0.82, 0.94, 1.0, 0.20 if ring < 1.0 else 0.42), 1.0, true)
-		for a in angs:
-			draw_line(ctr, ctr + Vector2(cos(a), sin(a)) * rad, Color(0.82, 0.94, 1.0, 0.26), 1.0)
-
-		# 市场目标权重（鎏金虚线三角）
-		var tpts: PackedVector2Array = PackedVector2Array()
-		var ppts: PackedVector2Array = PackedVector2Array()
-		for i in range(3):
-			var a: float = float(angs[i])
-			var tf: float = clampf(float(target_w[i]) / 7.5, 0.18, 1.0)
-			var pf: float = clampf(float(player_w[i]) / 7.5, 0.18, 1.0)
-			tpts.append(ctr + Vector2(cos(a), sin(a)) * (rad * tf))
-			ppts.append(ctr + Vector2(cos(a), sin(a)) * (rad * pf))
-		draw_colored_polygon(tpts, Color(0.95, 0.78, 0.36, 0.16))
-		for i in range(3):
-			draw_dashed_line(tpts[i], tpts[(i + 1) % 3], Color("#F4CC70"), 1.6, 4.0)
-
-		# 玩家当前投入（翠青蓝图高亮多边形 + 节点）
-		draw_colored_polygon(ppts, Color(0.42, 0.90, 0.72, 0.30))
-		var pclosed: PackedVector2Array = PackedVector2Array(ppts)
-		pclosed.append(ppts[0])
-		draw_polyline(pclosed, Color("#7CF0C2"), 2.2, true)
-		for pt in ppts:
-			draw_circle(pt, 3.4, Color("#F4CC70"))
-			draw_circle(pt, 1.5, Color.WHITE)
-
-		var l_top: String = String(dim_names[0]).left(4)
-		var l_br: String = String(dim_names[1]).left(4)
-		var l_bl: String = String(dim_names[2]).left(4)
-		var w0: float = bold_f.get_string_size(l_top, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-		draw_string(bold_f, Vector2(ctr.x - w0 * 0.5, ctr.y - rad - 5.0), l_top, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#F4F8FC"))
-		draw_string(bold_f, Vector2(ctr.x + rad * 0.88, ctr.y + rad * 0.74), l_br, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#D8EBF8"))
-		var w2: float = bold_f.get_string_size(l_bl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-		draw_string(bold_f, Vector2(ctr.x - rad * 0.88 - w2, ctr.y + rad * 0.74), l_bl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#D8EBF8"))
-		draw_string(bold_f, Vector2(8, size.y - 7), "青:投入", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#7CF0C2"))
-		var lg_r: String = "金:主流"
-		var lg_rw: float = bold_f.get_string_size(lg_r, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
-		draw_string(bold_f, Vector2(size.x - lg_rw - 8, size.y - 7), lg_r, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#F4CC70"))
-
-
 # 友商外交关系阶梯光谱条（敌对 -60 ← 中立 0 → 战略盟友 +40）
 class RelationSpectrumBar extends Control:
 	var relation: int = 0
@@ -807,71 +665,6 @@ class MilestoneBar extends Control:
 		draw_string(bold_f, Vector2(size.x - vw, by + 8), vs, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, bar_col.darkened(0.1))
 
 
-# 地标抽屉专用：带建筑蓝图底纹、地段星级与规划标签的商业建筑预览舞台
-class BlueprintPreviewStage extends Control:
-	var btex: Texture2D = null
-	var zone_text: String = ""
-	var zone_col: Color = ThemeFactory.COL_PRIMARY
-	var star_text: String = "★★★ 核心旺铺"
-	var is_vacant_unbuilt: bool = false
-	var _bg_sb: StyleBoxFlat = null
-	var _badge_l_sb: StyleBoxFlat = null
-	var _badge_r_sb: StyleBoxFlat = null
-
-	func _init(p_tex: Texture2D, p_zone: String, p_zcol: Color, p_stars: String, p_vac: bool) -> void:
-		btex = p_tex
-		zone_text = p_zone
-		zone_col = p_zcol
-		star_text = p_stars
-		is_vacant_unbuilt = p_vac
-		var base_bg: Color = Color("#EAEFE6") if is_vacant_unbuilt else Color("#EFEBE0")
-		_bg_sb = ThemeFactory.make_box(base_bg, Color("#CFC7B6") if not is_vacant_unbuilt else Color("#B8CEBE"), 12, 1, 0, 0)
-		_badge_l_sb = ThemeFactory.make_box(Color(0.102, 0.125, 0.118, 0.90), zone_col, 8, 1, 0, 0)
-		_badge_r_sb = ThemeFactory.make_box(Color(0.102, 0.125, 0.118, 0.90), ThemeFactory.COL_GOLD_LIGHT, 8, 1, 0, 0)
-		custom_minimum_size = Vector2(0, 126)
-		size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	func _draw() -> void:
-		var bold_f: Font = ThemeFactory.get_bold_font()
-		var rect: Rect2 = Rect2(Vector2.ZERO, size)
-		draw_style_box(_bg_sb, rect)
-		# 暖石建筑图集坐标网格底纹
-		var grid_col: Color = Color(0.22, 0.39, 0.32, 0.10) if is_vacant_unbuilt else Color(0.42, 0.36, 0.25, 0.10)
-		var step: float = 20.0
-		var gx: float = step
-		while gx < size.x - 4.0:
-			draw_line(Vector2(gx, 4.0), Vector2(gx, size.y - 4.0), grid_col, 1.0)
-			gx += step
-		var gy: float = step
-		while gy < size.y - 4.0:
-			draw_line(Vector2(4.0, gy), Vector2(size.x - 4.0, gy), grid_col, 1.0)
-			gy += step
-		# 柔和暖阳地基椭圆投影
-		var cx: float = size.x * 0.5
-		var base_y: float = size.y - 18.0
-		draw_set_transform(Vector2(cx, base_y), 0.0, Vector2(1.0, 0.24))
-		draw_circle(Vector2.ZERO, 66.0, Color(0.08, 0.16, 0.28, 0.12))
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		# 居中高清 2.5D 大厦插画
-		if btex != null:
-			var tsz: Vector2 = btex.get_size()
-			var max_h: float = size.y - 16.0
-			var max_w: float = size.x * 0.66
-			var sc: float = minf(max_h / maxf(1.0, tsz.y), max_w / maxf(1.0, tsz.x))
-			var dw: float = tsz.x * sc
-			var dh: float = tsz.y * sc
-			var dst: Rect2 = Rect2(cx - dw * 0.5, size.y - dh - 9.0, dw, dh)
-			draw_texture_rect(btex, dst, false, Color(1, 1, 1, 0.80 if is_vacant_unbuilt else 1.0))
-		# 左上角规划分区徽章
-		var lw: float = bold_f.get_string_size(zone_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 16.0
-		draw_style_box(_badge_l_sb, Rect2(8.0, 8.0, lw, 20.0))
-		draw_string(bold_f, Vector2(16.0, 22.0), zone_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#F8FAFC"))
-		# 右下角地段评级徽章
-		var rw: float = bold_f.get_string_size(star_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 16.0
-		draw_style_box(_badge_r_sb, Rect2(size.x - rw - 8.0, size.y - 28.0, rw, 20.0))
-		draw_string(bold_f, Vector2(size.x - rw, size.y - 14.0), star_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_GOLD_LIGHT)
-
-
 # 生产工厂月产能实时监控条（带内嵌文字与 OEM 悬停产能预演色段）
 class FactoryCapacityBar extends Control:
 	var used_units: int = 0
@@ -938,22 +731,6 @@ static func make_recessed_bay(
 	var sb: StyleBoxFlat = ThemeFactory.make_box(bg, border, 6, 1, pad_x, pad_y, 0)
 	sb.border_width_bottom = 1
 	return sb
-
-
-static func make_console_metric(label_txt: String, val_txt: String, val_col: Color = ThemeFactory.COL_TEXT, compact: bool = false) -> PanelContainer:
-	var pc: PanelContainer = PanelContainer.new()
-	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pc.add_theme_stylebox_override("panel", make_recessed_bay(Color("#E6E0D3"), Color("#CFC6B4"), 9 if compact else 10, 3 if compact else 5))
-	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 1 if compact else 2)
-	pc.add_child(vb)
-	var lbl: Label = make_label(label_txt, 10, ThemeFactory.COL_MUTED, true)
-	lbl.add_theme_font_size_override("font_size", 10)
-	vb.add_child(lbl)
-	var vl: Label = make_label(val_txt, 13 if compact else 14, val_col, true)
-	vl.clip_text = true
-	vb.add_child(vl)
-	return pc
 
 
 static func style_console_key(btn: Button, active: bool = false, accent: Color = ThemeFactory.COL_GOLD, compact: bool = true) -> void:
@@ -1035,49 +812,6 @@ static func make_v_divider(col: Color = Color(0.55, 0.50, 0.40, 0.30), h: int = 
 	cr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	cr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return cr
-
-
-static func make_score_shield(score_txt: String, sub_txt: String, bg: Color, fg: Color = Color("#2A322E")) -> PanelContainer:
-	var pc: PanelContainer = PanelContainer.new()
-	pc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var sb: StyleBoxFlat = ThemeFactory.make_box(bg, fg.lerp(bg, 0.55), 6, 1, 9, 4, 1)
-	sb.border_width_top = 2
-	pc.add_theme_stylebox_override("panel", sb)
-	var vb: VBoxContainer = VBoxContainer.new()
-	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", 0)
-	pc.add_child(vb)
-	var l1: Label = make_label(score_txt, 14, fg, true)
-	l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	vb.add_child(l1)
-	if not sub_txt.is_empty():
-		var l2: Label = make_label(sub_txt, 9, Color(fg.r, fg.g, fg.b, 0.85), true)
-		l2.add_theme_font_size_override("font_size", 9)
-		l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		vb.add_child(l2)
-	return pc
-
-
-static func make_mini_stat_bar(lbl_txt: String, val: int, fill_col: Color) -> HBoxContainer:
-	var hb: HBoxContainer = HBoxContainer.new()
-	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hb.add_theme_constant_override("separation", 5)
-	var l0: Label = make_label("%s %d" % [lbl_txt, val], 10, fill_col.darkened(0.22), true)
-	l0.add_theme_font_size_override("font_size", 10)
-	l0.custom_minimum_size = Vector2(32, 0)
-	hb.add_child(l0)
-	var pb: ProgressBar = ProgressBar.new()
-	pb.min_value = 0.0
-	pb.max_value = 100.0
-	pb.value = clampf(float(val), 0.0, 100.0)
-	pb.show_percentage = false
-	pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	pb.custom_minimum_size = Vector2(34, 6)
-	pb.add_theme_stylebox_override("background", ThemeFactory.make_box(Color("#DDD6C6"), Color("#C9C0AD"), 3, 1, 0, 0))
-	pb.add_theme_stylebox_override("fill", ThemeFactory.make_box(fill_col, Color(0, 0, 0, 0), 3, 0, 0, 0))
-	hb.add_child(pb)
-	return hb
 
 
 class SegmentedPipMeter extends Control:
@@ -1335,159 +1069,6 @@ class ProductPedestal extends Control:
 				var br: Rect2 = Rect2(w - bw - 2.0, 2.0, bw, bh)
 				draw_style_box(_badge_sb, br)
 				draw_string(bf, Vector2(br.position.x + 5.0, br.position.y + 12.0), badge_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, badge_fg)
-
-
-class GameStockGauge extends Control:
-	const DIGIT_SEGMENTS: Dictionary = {
-		"0": [true, true, true, true, true, true, false],
-		"1": [false, true, true, false, false, false, false],
-		"2": [true, true, false, true, true, false, true],
-		"3": [true, true, true, true, false, false, true],
-		"4": [false, true, true, false, false, true, true],
-		"5": [true, false, true, true, false, true, true],
-		"6": [true, false, true, true, true, true, true],
-		"7": [true, true, true, false, false, false, false],
-		"8": [true, true, true, true, true, true, true],
-		"9": [true, true, true, true, false, true, true],
-	}
-	var stock_val: int = 0
-	var cap_ref: int = 120
-	var unit_txt: String = "套"
-	var turns_txt: String = ""
-	var sold_last: int = 0
-	var can_restock: bool = true
-	var months: float = -1.0
-	var _frame_sb: StyleBoxFlat
-	var _inner_sb: StyleBoxFlat
-	var _screen_sb: StyleBoxFlat
-
-	func _init(p_stock: int, p_ref: int = 120, p_unit: String = "套", p_turns: String = "", p_sold_last: int = 0, p_can_restock: bool = true) -> void:
-		stock_val = maxi(0, p_stock)
-		cap_ref = maxi(10, p_ref)
-		unit_txt = p_unit
-		turns_txt = p_turns
-		sold_last = maxi(0, p_sold_last)
-		can_restock = p_can_restock
-		months = float(stock_val) / float(sold_last) if sold_last > 0 else -1.0
-		custom_minimum_size = Vector2(104, 68)
-		size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		mouse_filter = Control.MOUSE_FILTER_STOP
-		_frame_sb = ThemeFactory.make_box(Color("#D8CEBA"), Color("#AC956C"), 8, 1, 3, 2, 2)
-		_inner_sb = ThemeFactory.make_box(Color("#E9E0CE"), Color("#B9A984"), 6, 1, 2, 2, 0)
-		_screen_sb = ThemeFactory.make_box(Color("#E6DECA"), Color("#B5A889"), 4, 1, 2, 1, 0)
-		tooltip_text = "当前现货 %d %s\n上月售出 %d %s\n%s\n%s" % [
-			stock_val, unit_txt, sold_last, unit_txt,
-			"按上月销量可售约 %.1f 月" % months if months >= 0.0 else "上月未产生销量，暂无法估算周转",
-			"建议保持至少 2 个月销量作为安全库存" if can_restock else "产品已停产，请优先清仓腾出货架柜位",
-		]
-
-	func _hseg(pos: Vector2, w: float, t: float) -> PackedVector2Array:
-		return PackedVector2Array([
-			pos + Vector2(t * 0.5, 0.0), pos + Vector2(w - t * 0.5, 0.0),
-			pos + Vector2(w, t * 0.5), pos + Vector2(w - t * 0.5, t),
-			pos + Vector2(t * 0.5, t), pos + Vector2(0.0, t * 0.5),
-		])
-
-	func _vseg(pos: Vector2, h: float, t: float) -> PackedVector2Array:
-		return PackedVector2Array([
-			pos + Vector2(t * 0.5, 0.0), pos + Vector2(t, t * 0.5),
-			pos + Vector2(t, h - t * 0.5), pos + Vector2(t * 0.5, h),
-			pos + Vector2(0.0, h - t * 0.5), pos + Vector2(0.0, t * 0.5),
-		])
-
-	func _draw_led_digit(origin: Vector2, digit_size: Vector2, digit: String, col: Color) -> void:
-		var states: Array = DIGIT_SEGMENTS.get(digit, [false, false, false, false, false, false, false])
-		var w: float = digit_size.x
-		var h: float = digit_size.y
-		var t: float = 2.2
-		var mid: float = h * 0.5
-		for i in range(7):
-			var poly: PackedVector2Array
-			match i:
-				0: poly = _hseg(origin + Vector2(1.0, 0.0), w - 2.0, t)
-				1: poly = _vseg(origin + Vector2(w - t, 1.0), mid - 2.0, t)
-				2: poly = _vseg(origin + Vector2(w - t, mid + 0.5), mid - 1.5, t)
-				3: poly = _hseg(origin + Vector2(1.0, h - t), w - 2.0, t)
-				4: poly = _vseg(origin + Vector2(0.0, mid + 0.5), mid - 1.5, t)
-				5: poly = _vseg(origin + Vector2(0.0, 1.0), mid - 2.0, t)
-				6: poly = _hseg(origin + Vector2(1.0, mid - t * 0.5), w - 2.0, t)
-			draw_colored_polygon(poly, Color(col, 0.075))
-			if bool(states[i]):
-				draw_colored_polygon(poly, Color(col, 0.20))
-				draw_colored_polygon(poly, col)
-				var edge: PackedVector2Array = poly.duplicate()
-				edge.append(poly[0])
-				draw_polyline(edge, col.lightened(0.28), 0.45, true)
-
-	func _draw_led_number(text: String, origin: Vector2, digit_size: Vector2, col: Color) -> void:
-		for i in range(text.length()):
-			_draw_led_digit(origin + Vector2(float(i) * (digit_size.x + 3.0), 0.0), digit_size, String(text[i]), col)
-
-	func _draw_screw(pos: Vector2) -> void:
-		draw_circle(pos, 1.8, Color("#8C7C5B"))
-		draw_circle(pos + Vector2(-0.35, -0.35), 1.25, Color("#D2BD8E"))
-		draw_line(pos + Vector2(-0.85, 0.65), pos + Vector2(0.85, -0.65), Color("#6E6047"), 0.65, true)
-
-	func _draw() -> void:
-		var bf: Font = ThemeFactory.get_bold_font()
-		var led_col: Color = Color("#2F6048")
-		var status_txt: String = "%s · 充足" % turns_txt if not turns_txt.is_empty() else "周转待定"
-		if stock_val <= 0:
-			led_col = Color("#A34F43")
-			status_txt = "断货 · 补货" if can_restock else "断货 · 清仓"
-		elif months >= 0.0 and months < 1.0:
-			led_col = Color("#A34F43")
-			status_txt = "%s · 补货" % turns_txt if can_restock else "%s · 清仓" % turns_txt
-		elif months >= 0.0 and months < 2.0:
-			led_col = Color("#96621F")
-			status_txt = "%s · 偏低" % turns_txt
-		var w: float = size.x
-		# 暖石与古铜倒角：外框、内侧凹槽、上下高光与阴影。
-		draw_style_box(_frame_sb, Rect2(Vector2.ZERO, size))
-		draw_line(Vector2(7.0, 2.0), Vector2(w - 7.0, 2.0), Color("#F4EBD6"), 0.8, true)
-		draw_line(Vector2(7.0, size.y - 2.0), Vector2(w - 7.0, size.y - 2.0), Color("#A39578"), 1.0, true)
-		draw_style_box(_inner_sb, Rect2(3.0, 3.0, w - 6.0, size.y - 6.0))
-		_draw_screw(Vector2(5.0, 5.0))
-		_draw_screw(Vector2(w - 5.0, 5.0))
-		_draw_screw(Vector2(5.0, size.y - 5.0))
-		_draw_screw(Vector2(w - 5.0, size.y - 5.0))
-		draw_string(bf, Vector2(10.0, 11.0), "库 存  S T O C K", HORIZONTAL_ALIGNMENT_LEFT, -1, 7, Color("#7C6C50"))
-		# 珐琅灯座、柔光外圈与高光三层结构。
-		draw_circle(Vector2(w - 12.0, 8.0), 3.6, Color("#B4A789"))
-		draw_circle(Vector2(w - 12.0, 8.0), 2.8, Color(led_col, 0.18))
-		draw_circle(Vector2(w - 12.0, 8.0), 1.8, led_col)
-		draw_circle(Vector2(w - 12.5, 7.5), 0.55, Color(1.0, 1.0, 1.0, 0.62))
-		# 象牙 LCD 屏与克制的顶部斜向反光。
-		draw_style_box(_screen_sb, Rect2(8.0, 15.0, w - 16.0, 27.0))
-		var glass: PackedVector2Array = PackedVector2Array([
-			Vector2(10.0, 16.0), Vector2(w - 10.0, 16.0),
-			Vector2(w - 22.0, 21.0), Vector2(10.0, 25.0),
-		])
-		draw_colored_polygon(glass, Color(1.0, 0.98, 0.90, 0.16))
-		draw_line(Vector2(11.0, 16.5), Vector2(w - 11.0, 16.5), Color(1.0, 0.98, 0.90, 0.30), 0.7, true)
-		var value_txt: String = "%02d" % stock_val if stock_val < 100 else str(stock_val)
-		var digit_size: Vector2 = Vector2(10.0, 18.0)
-		var digits_w: float = float(value_txt.length()) * 13.0 - 3.0
-		var digit_x: float = maxf(12.0, (w - 20.0 - digits_w) * 0.5 - 2.0)
-		_draw_led_number(value_txt, Vector2(digit_x, 19.0), digit_size, led_col)
-		draw_string(bf, Vector2(w - 22.0, 34.0), unit_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#6F7465"))
-		# 周转读数与左右细分隔线。
-		draw_line(Vector2(9.0, 45.0), Vector2(w - 9.0, 45.0), Color("#C3B79D"), 0.6, true)
-		draw_string(bf, Vector2(10.0, 55.0), status_txt, HORIZONTAL_ALIGNMENT_LEFT, w - 20.0, 8, led_col)
-		var ratio: float = clampf(float(stock_val) / float(cap_ref), 0.0, 1.0)
-		var segs: int = 10
-		var gap: float = 2.0
-		var sw: float = maxf(3.0, (w - 20.0 - gap * float(segs - 1)) / float(segs))
-		var lit: int = int(ceil(ratio * float(segs))) if stock_val > 0 else 0
-		for i in range(segs):
-			var x: float = 10.0 + float(i) * (sw + gap)
-			var r: Rect2 = Rect2(x, 60.0, sw, 4.0)
-			draw_rect(r, Color("#C3B8A2"), true)
-			if i < lit:
-				draw_rect(Rect2(x + 0.5, 60.5, sw - 1.0, 3.0), led_col.darkened(0.05), true)
-				draw_line(Vector2(x + 1.0, 60.8), Vector2(x + sw - 1.0, 60.8), led_col.lightened(0.22), 0.65, true)
-			else:
-				draw_line(Vector2(x + 0.5, 60.5), Vector2(x + sw - 0.5, 60.5), Color("#E2D8C3"), 0.55, true)
 
 
 class SlotPipBar extends Control:
@@ -2180,19 +1761,7 @@ class AngledClearStamp extends Control:
 # Design System V2.8 全界面通用高级视觉积木（#09 / #13 / #14 / #15 / #20 / #21 / #31）
 # ==============================================================================
 static func attach_brass_hud_rivets(panel: Control) -> void:
-	if panel == null or bool(panel.get_meta("_v28_hud_rivets", false)):
-		return
-	panel.set_meta("_v28_hud_rivets", true)
-	panel.draw.connect(func() -> void:
-		var w: float = panel.size.x
-		var h: float = panel.size.y
-		if w < 36.0 or h < 24.0:
-			return
-		panel.draw_rect(Rect2(3.5, 3.5, w - 7.0, h - 8.0), Color(0.90, 0.75, 0.44, 0.26), false, 1.0)
-		for pt in [Vector2(6.5, 6.5), Vector2(w - 6.5, 6.5), Vector2(6.5, h - 7.5), Vector2(w - 6.5, h - 7.5)]:
-			panel.draw_circle(pt, 2.1, Color("#7A561B"))
-			panel.draw_circle(pt + Vector2(-0.3, -0.3), 1.3, Color("#E7C87E"))
-	)
+	ThemeFactory.attach_brass_rivets(panel)
 
 
 class GoldenRibbonBanner extends Control:

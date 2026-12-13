@@ -1510,7 +1510,9 @@ func _process(_delta: float) -> bool:
 		_assert(cancel_ui_b != null, "DOS R&D E2E: find '中止止损' button on active project")
 		if cancel_ui_b != null:
 			cancel_ui_b.pressed.emit()
-		_assert(st_s3.active_projects.is_empty(), "DOS R&D E2E: clicking '中止止损' aborts active project cleanly")
+			_assert(not st_s3.active_projects.is_empty(), "DOS R&D E2E: 1st click on '中止止损' arms 2-step confirm without aborting")
+			cancel_ui_b.pressed.emit()
+		_assert(st_s3.active_projects.is_empty(), "DOS R&D E2E: 2nd click on '中止止损' aborts active project cleanly")
 
 		# 切至「自研图鉴与专利」页签测试专利授权、精装改版与一键迭代 V2
 		st_s3.own_products.clear()

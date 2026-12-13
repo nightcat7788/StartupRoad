@@ -3,10 +3,12 @@ extends RefCounted
 
 # Design System V2.8 对照设计稿 #05 & #23：中关村证券交易所行情终端、IPO 市值管理与商业银行双轨授信子视图（零裸色值）
 static var stock_filter: String = "all"
+static var _stock_list_scroll_y: int = 0
 
 
 static func reset_view_state() -> void:
 	stock_filter = "all"
+	_stock_list_scroll_y = 0
 
 
 static func _stock_matches_filter(s: Dictionary, data: DataLoader, flt: String) -> bool:
@@ -263,19 +265,24 @@ static func render_credit_overview(box: VBoxContainer, state: GameState, data: D
 		op_grid.add_theme_constant_override("h_separation", 8)
 		op_grid.add_theme_constant_override("v_separation", 6)
 		vb.add_child(op_grid)
-		for amt in [500000, 1000000]:
+		var loan_tiers: Array[int] = [500000, 1000000]
+		if avail_cr >= 50000 and avail_cr < 500000:
+			var lo_dyn: int = maxi(50000, int(floor(float(avail_cr) / 10000.0)) * 10000)
+			loan_tiers = [lo_dyn, 500000]
+		for ti_l in range(loan_tiers.size()):
+			var amt: int = loan_tiers[ti_l]
 			var b_loan: Button = Button.new()
 			b_loan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b_loan.clip_text = true
 			b_loan.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			b_loan.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(30.0))
-			b_loan.text = ("低息科技贷 +%s" % ThemeFactory.fmt_compact_money(amt)) if amt == 500000 else ("追加低息授信 +%s" % ThemeFactory.fmt_compact_money(amt))
+			b_loan.text = ("低息科技贷 +%s" % ThemeFactory.fmt_compact_money(amt)) if ti_l == 0 else ("追加低息授信 +%s" % ThemeFactory.fmt_compact_money(amt))
 			b_loan.tooltip_text = "中关村银行科技发展贷：资金即时到账，按当前月息 %.2f%% 计息（受最高授信额度约束）" % loan_rate_pct
 			if amt > avail_cr:
 				b_loan.disabled = true
 				b_loan.tooltip_text = "超出当前剩余可贷额度 %s" % ThemeFactory.fmt_compact_money(avail_cr)
 			else:
-				ThemeFactory.style_role_button(b_loan, "gold" if amt == 500000 else "secondary", 7)
+				ThemeFactory.style_role_button(b_loan, "gold" if ti_l == 0 else "secondary", 7)
 				var amt_cap: int = amt
 				b_loan.pressed.connect(func() -> void: on_action.call(StockSim.take_bank_loan(state, data, amt_cap), "cash"))
 			op_grid.add_child(b_loan)
@@ -538,16 +545,22 @@ static func render_stocks(
 			var cat: Dictionary = data.categories_by_id.get(int(s.get("category_id", 0)), {})
 			var short_c: String = String(cat.get("name", "科技")).split("/")[0].split("(")[0].left(4)
 
-			# 对照 #05：告别旧版纯黑暗条，采用暖白纸面行 + 选中态暖琥珀金框
+			# 对照 #05：暖白纸面行 + 选中态暖琥珀金框；触屏下松手且无拖动才选中，避免劫持列表滑动
 			var row_p: PanelContainer = PanelContainer.new()
 			row_p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			row_p.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(30.0))
 			var rbg: Color = ThemeFactory.COL_AMBER_SOFT if is_sel else ThemeFactory.COL_SURFACE_RAISED
 			var rbd: Color = ThemeFactory.COL_GOLD if is_sel else ThemeFactory.COL_BORDER_LIGHT
 			var row_sb: StyleBoxFlat = ThemeFactory.make_box(rbg, rbd, 7, 2 if is_sel else 1, 9, 5, 1 if is_sel else 0)
 			row_p.add_theme_stylebox_override("panel", row_sb)
+			var down_pt: Array = [Vector2(-9999.0, -9999.0)]
 			row_p.gui_input.connect(func(ev: InputEvent) -> void:
-				if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-					on_select.call(sid)
+				if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+					if ev.pressed:
+						down_pt[0] = ev.position
+					elif ev.position.distance_to(down_pt[0]) < 10.0:
+						_stock_list_scroll_y = list_scroll.scroll_vertical
+						on_select.call(sid)
 			)
 			list_v.add_child(row_p)
 
@@ -589,6 +602,8 @@ static func render_stocks(
 			held_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			rh.add_child(held_l)
 
+		if _stock_list_scroll_y > 0:
+			list_scroll.set_deferred("scroll_vertical", _stock_list_scroll_y)
 		if not shown_stocks.is_empty():
 			# 暖白网格证券走势图
 			var spark: StockSparkChart = StockSparkChart.new()

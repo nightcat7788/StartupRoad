@@ -254,6 +254,10 @@ static func render(
 		b_ex_n.custom_minimum_size = Vector2(0.0, ThemeFactory.eff_btn_height(ROW_H))
 		UiWidgets.style_console_key(b_ex_n, true, ThemeFactory.COL_AMBER, true)
 		UiWidgets.attach_button_juice(b_ex_n)
+		var ex_msg: String = "；".join(ex_tips)
+		b_ex_n.pressed.connect(func() -> void:
+			on_notify.call({"ok": true, "msg": ex_msg}, "click")
+		)
 		row2.add_child(b_ex_n)
 		if has_rd_conflict:
 			var b_pause_a: Button = Button.new()

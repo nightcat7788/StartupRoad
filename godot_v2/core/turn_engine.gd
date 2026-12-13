@@ -139,6 +139,26 @@ static func repay_debt(state: GameState, amount: int) -> Dictionary:
 	return {"ok": true, "msg": "成功偿还债务 ¥%d，剩余负债 ¥%d。%s" % [pay, state.debt, rep_note]}
 
 
+static func estimate_monthly_fixed_cost(state: GameState, data: DataLoader = null) -> int:
+	var raw_payroll: int = TalentSim.total_monthly_payroll(state)
+	var raw_rent: int = EstateSim.total_monthly_rent(state)
+	var raw_ad_spend: int = MarketSim.total_monthly_ad_spend(state)
+	var mgmt_b: Dictionary = TalentSim.mgmt_bonus_summary(state)
+	var fac_b: Dictionary = EstateSim.facility_bonuses(state)
+	var ops_disc: float = clampf(float(mgmt_b.get("cost_discount", 0.0)) + float(fac_b.get("fixed_cost_discount", 0.0)), 0.0, 0.28)
+	var payroll_disc: float = minf(0.10, ops_disc * 0.40)
+	var payroll: int = int(round(float(raw_payroll) * (1.0 - payroll_disc)))
+	var rent: int = int(round(float(raw_rent) * (1.0 - ops_disc)))
+	var ad_spend: int = int(round(float(raw_ad_spend) * (1.0 - ops_disc)))
+	if state.hardcore_mode:
+		rent = int(round(float(rent) * 1.12))
+		ad_spend = int(round(float(ad_spend) * 1.12))
+	var interest: int = int(round(float(state.debt) * state.debt_monthly_rate)) if state.debt > 0 else 0
+	var holding_cost: int = EstateSim.monthly_holding_cost(state, EstateSim.resolve_data(data))
+	var shield_cost: int = int(round(float(RivalrySim.current_shield_fee(state)) * (1.0 - ops_disc))) if state.legal_shield_active else 0
+	return payroll + rent + ad_spend + interest + holding_cost + shield_cost
+
+
 static func advance_month(state: GameState, data: DataLoader) -> Array:
 	if state.bankrupt or state.completed_43_years:
 		return []

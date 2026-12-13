@@ -54,6 +54,7 @@ jobs:
             res://tests/audio_suite.gd \
             res://tests/stage2_anim_test.gd \
             res://tests/stage3_sim_test.gd \
+            res://tests/p1_regression.gd \
             res://tests/compile_shaders.gd; do
             echo ">>> Running ${suite}"
             suite_rc=0
@@ -67,7 +68,7 @@ jobs:
               echo "::error::Missing [SUITE_COMPLETE] sentinel in ${suite}"
               exit 1
             fi
-            if printf '%s\n' "${out}" | grep -Eq "(SCRIPT ERROR|Parse Error|SHADER ERROR|USER ERROR|ObjectDB instances leaked|failed=[1-9])"; then
+            if printf '%s\n' "${out}" | grep -Eq "(SCRIPT ERROR|Parse Error|SHADER ERROR|USER ERROR|(^|[[:space:]])ERROR:|ObjectDB instances leaked|failed=[1-9])"; then
               echo "::error::Runtime error, leak, or assertion failure in ${suite}"
               exit 1
             fi

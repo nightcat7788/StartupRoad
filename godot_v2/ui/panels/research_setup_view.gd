@@ -298,12 +298,15 @@ static func render(
 			b_pw.pressed.connect(func() -> void: on_notify.call(OperationsSim.set_project_work_pace(state, proj_id_cap, pi_cap), "click"))
 			act_h.add_child(b_pw)
 
-		var b_cancel: Button = Button.new()
-		b_cancel.text = "中止止损"
-		b_cancel.tooltip_text = "中止该项目研发，按未完成比例退还 40% 剩余预算"
-		b_cancel.custom_minimum_size = Vector2(68, ThemeFactory.eff_btn_height(28.0))
-		UiWidgets.style_console_key(b_cancel, false, ThemeFactory.COL_RED, true)
-		b_cancel.pressed.connect(func() -> void: on_notify.call(OperationsSim.cancel_project(state, proj_id_cap), "cash"))
+		var b_cancel: Button = UiWidgets.make_confirm_action_button(
+			"中止止损",
+			"确认中止?",
+			func() -> void: on_notify.call(OperationsSim.cancel_project(state, proj_id_cap), "cash"),
+			"ghost_danger",
+			3.0,
+			28.0
+		)
+		b_cancel.tooltip_text = "中止该项目研发，按未完成比例退还 40% 剩余预算（再次点击确认，防误触）"
 		act_h.add_child(b_cancel)
 
 	# 3. Design System V2.8 对照设计稿 #04：平衡双栏立项工坊
@@ -577,9 +580,13 @@ static func render(
 				slot_pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(s_bg, s_bd, 8, 2 if is_lead_s else 1, 6, 6, 1))
 				slot_pc.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 				slot_pc.tooltip_text = "点击委任 %s 为本项目主程（技术 %d）" % [String(sm.get("name", "")), int(sm.get("tech_skill", 60))]
+				var lead_down: Array = [Vector2(-9999.0, -9999.0)]
 				slot_pc.gui_input.connect(func(ev: InputEvent) -> void:
-					if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and sm_id != eff_lead_id:
-						on_select_lead.call(sm_id)
+					if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+						if ev.pressed:
+							lead_down[0] = ev.position
+						elif ev.position.distance_to(lead_down[0]) < 10.0 and sm_id != eff_lead_id:
+							on_select_lead.call(sm_id)
 				)
 				var sv: VBoxContainer = VBoxContainer.new()
 				sv.mouse_filter = Control.MOUSE_FILTER_IGNORE

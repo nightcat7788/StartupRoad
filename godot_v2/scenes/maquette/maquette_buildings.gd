@@ -883,7 +883,7 @@ func _build_landmark_factory_architecture(ctx: LandmarkBuildContext) -> void:
 		_add_box(ctx.root_n, Vector3(25.0, 14.8, 14.5), anx_ctr, _mat_civic_cream)
 		_add_horizontal_bands(ctx.root_n, 25.0, 14.8, 14.5, anx_ctr, 3, 0.42, 0.44, _mat_trim_light)
 		_add_3d_punched_windows(ctx.root_n, 25.0, 14.8, 14.5, anx_ctr, 4, 2, ctx.lid * 17 + 3, false, 15, 3)
-		_add_entrance_canopy(ctx.root_n, 25.0, 14.5, 0.72, 1.0, _mat_roof_warm, _mat_metal_bright)
+		_add_entrance_porch(ctx.root_n, Vector3(-8.0, 0.0, 24.75), 9.0, 0.72, Vector3(0.0, 0.0, 1.0), _mat_roof_warm, _mat_metal_bright)
 		_add_parapet_roof(ctx.root_n, 25.0, 14.5, 15.6, Vector2(-8.0, 17.5), _mat_roof_warm, _mat_roof_slate, "service")
 		for silo in [{"x": 12.8, "r": 2.9, "h": 11.0}, {"x": 18.8, "r": 2.5, "h": 9.4}]:
 			var sx_s: float = float(silo["x"])
@@ -900,7 +900,7 @@ func _build_landmark_factory_architecture(ctx: LandmarkBuildContext) -> void:
 		_add_roof_sign(ctx.root_n, ctx.sign_name, Vector3(-5.0, 21.0, 10.0), ctx.is_owned, not ctx.rival_name.is_empty())
 		ctx.top_h = 22.5
 
-	elif ctx.lid == 13 or (ctx.is_custom_dev and ctx.role == "factory"):
+	elif ctx.lid in [13, 25] or (ctx.is_custom_dev and ctx.role == "factory"):
 		# ======================================================================
 		# 工厂 2：永丰精密制造园（全新现代洁净室芯片/精密制造园区：银白洁净主厂房 + 光伏顶棚 + 3联冷却塔 + 高架银色管廊 + 蓝玻中控楼）
 		# ======================================================================

@@ -58,6 +58,30 @@ static func render_factory(
 	krow.add_child(UiWidgets.make_kpi_tile("自有硬件制造成本", "直降 %d%%" % disc_pct if disc_pct > 0 else "代工 %.2f× (+%d%%)" % [af_mult, int(round((af_mult - 1.0) * 100.0))], ThemeFactory.COL_GREEN_DARK if disc_pct > 0 else ThemeFactory.COL_TEXT_SUB))
 	krow.add_child(UiWidgets.make_kpi_tile("累计 OEM 代工净利", ThemeFactory.fmt_compact_money(state.total_oem_profit), ThemeFactory.COL_AMBER_HOVER))
 
+	var cap_bar: UiWidgets.FactoryCapacityBar = null
+	if total_cap > 0:
+		var cap_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_TEAL, ThemeFactory.COL_SURFACE_ALT)
+		box.add_child(cap_card)
+		var cap_v: VBoxContainer = VBoxContainer.new()
+		cap_v.add_theme_constant_override("separation", 6)
+		cap_card.add_child(cap_v)
+		var ch2: HBoxContainer = HBoxContainer.new()
+		cap_v.add_child(ch2)
+		var f_names: Array = []
+		for f in factories:
+			f_names.append("%s(Lv.%d)" % [String(f["name"]), int(f["level"])])
+		var flbl: Label = UiWidgets.make_label("在产基地：%s" % (" · ".join(f_names) if not f_names.is_empty() else "自有买断大楼附带产线"), 13, ThemeFactory.COL_TEXT, true)
+		flbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ch2.add_child(flbl)
+		var b_more: Button = Button.new()
+		b_more.text = "地图扩建工厂 →"
+		ThemeFactory.style_ghost_button(b_more, ThemeFactory.COL_TEAL, 8)
+		UiWidgets.attach_button_juice(b_more)
+		b_more.pressed.connect(on_goto_map)
+		ch2.add_child(b_more)
+		cap_bar = UiWidgets.FactoryCapacityBar.new(state.factory_used_this_month, total_cap)
+		cap_v.add_child(cap_bar)
+
 	# ---------------- 对照设计稿 #12：三大页签 ----------------
 	# 页签 1 自研硬件排产与产能 / 页签 2 合作代工厂切换 / 页签 3 承接外部 OEM 代工订单
 	var unlocked_foundries: int = 0
@@ -96,7 +120,6 @@ static func render_factory(
 		tb2.pressed.connect(func() -> void: _switch_factory_tab(tab_roots, tab_btns, tab_labels, ti2_cap))
 	_switch_factory_tab(tab_roots, tab_btns, tab_labels, factory_tab)
 
-	var cap_bar: UiWidgets.FactoryCapacityBar = null
 	if total_cap <= 0:
 		var cta_c: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_TEAL, ThemeFactory.COL_PRIMARY_SOFT)
 		tab2_v.add_child(cta_c)
@@ -108,7 +131,7 @@ static func render_factory(
 		cv.add_theme_constant_override("separation", 3)
 		ch.add_child(cv)
 		cv.add_child(UiWidgets.make_label("外部代工起步模式 · 资金充裕后再自建工厂", 15, ThemeFactory.COL_TEXT, true))
-		var cd: Label = UiWidgets.make_label("当前可直接在右侧选用现成【外部合作代工厂】委托生产自研硬件；等规模起来后再到【地图】租建自有工厂，即可直降 15%~36% 成本并承接左侧高利 OEM 订单！", 12, ThemeFactory.COL_TEXT_SUB)
+		var cd: Label = UiWidgets.make_label("当前可直接在下方选用现成【外部合作代工厂】委托生产自研硬件；等规模起来后再到【地图】租建自有工厂，即可直降 15%~36% 成本并承接高利 OEM 订单！", 12, ThemeFactory.COL_TEXT_SUB)
 		cd.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cv.add_child(cd)
 		var b_map: Button = UiWidgets.make_icon_button("去地图选址建厂 →", "estate", 168)
@@ -117,28 +140,6 @@ static func render_factory(
 		b_map.pressed.connect(on_goto_map)
 		ch.add_child(b_map)
 	else:
-		var cap_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_TEAL, ThemeFactory.COL_SURFACE_ALT)
-		tab1_v.add_child(cap_card)
-		var cap_v: VBoxContainer = VBoxContainer.new()
-		cap_v.add_theme_constant_override("separation", 6)
-		cap_card.add_child(cap_v)
-		var ch2: HBoxContainer = HBoxContainer.new()
-		cap_v.add_child(ch2)
-		var f_names: Array = []
-		for f in factories:
-			f_names.append("%s(Lv.%d)" % [String(f["name"]), int(f["level"])])
-		var flbl: Label = UiWidgets.make_label("在产基地：%s" % (" · ".join(f_names) if not f_names.is_empty() else "自有买断大楼附带产线"), 13, ThemeFactory.COL_TEXT, true)
-		flbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		ch2.add_child(flbl)
-		var b_more: Button = Button.new()
-		b_more.text = "地图扩建工厂 →"
-		ThemeFactory.style_ghost_button(b_more, ThemeFactory.COL_TEAL, 8)
-		UiWidgets.attach_button_juice(b_more)
-		b_more.pressed.connect(on_goto_map)
-		ch2.add_child(b_more)
-		cap_bar = UiWidgets.FactoryCapacityBar.new(state.factory_used_this_month, total_cap)
-		cap_v.add_child(cap_bar)
-
 		# 对照设计稿 #12《生产制造中心》：自有工厂「扩建升级卡」
 		# 真实数据：等级 site.level（上限 Lv.5，见 EstateSim.upgrade_site）、费用 EstateSim.current_upgrade_cost、
 		# 产能增量沿用 EstateSim.upgrade_site 的 factory 分支（基础 +260 台/级，再按 EstateSim.site_factory_capacity 换算成实际月产能）
@@ -161,26 +162,35 @@ static func render_factory(
 			var up_row: HBoxContainer = HBoxContainer.new()
 			up_row.add_theme_constant_override("separation", 8)
 			up_v.add_child(up_row)
-			var up_lbl: Label = UiWidgets.make_label("扩建%s 至 Lv.%d" % [String(f_site.get("name", "自有工厂")), f_lv + 1], 14, ThemeFactory.COL_TEXT, true)
+			var is_max_f: bool = f_lv >= 5
+			var f_title: String = ("%s（已满级 Lv.5）" % String(f_site.get("name", "自有工厂"))) if is_max_f else ("扩建%s 至 Lv.%d" % [String(f_site.get("name", "自有工厂")), f_lv + 1])
+			var up_lbl: Label = UiWidgets.make_label(f_title, 14, ThemeFactory.COL_TEXT, true)
 			up_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			up_row.add_child(up_lbl)
 			var up_cost: int = EstateSim.current_upgrade_cost(state, f_lv, f_lm, "factory")
-			if f_lv >= 5:
+			if is_max_f:
 				up_row.add_child(UiWidgets.make_badge("已达最高等级 Lv.5", ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
 			var up_cap_now: int = EstateSim.site_factory_capacity(state, f_cap)
 			var up_cap_next: int = EstateSim.site_factory_capacity(state, f_cap + 260)
-			up_v.add_child(UiWidgets.make_metric_triplet_bay([
-				{"label": "扩建费用", "value": ThemeFactory.fmt_compact_money(up_cost), "color": ThemeFactory.COL_AMBER_HOVER},
-				{"label": "月产能", "value": "%d → %d 台" % [up_cap_now, up_cap_next], "color": ThemeFactory.COL_PRIMARY},
-				{"label": "扩建后等级", "value": "Lv.%d" % (f_lv + 1), "color": ThemeFactory.COL_TEXT},
-			], true))
+			if is_max_f:
+				up_v.add_child(UiWidgets.make_metric_triplet_bay([
+					{"label": "当前状态", "value": "满级产线", "color": ThemeFactory.COL_AMBER_HOVER},
+					{"label": "当前月产能", "value": "%d 台" % up_cap_now, "color": ThemeFactory.COL_PRIMARY},
+					{"label": "工厂等级", "value": "Lv.5 (上限)", "color": ThemeFactory.COL_TEXT},
+				], true))
+			else:
+				up_v.add_child(UiWidgets.make_metric_triplet_bay([
+					{"label": "扩建费用", "value": ThemeFactory.fmt_compact_money(up_cost), "color": ThemeFactory.COL_AMBER_HOVER},
+					{"label": "月产能", "value": "%d → %d 台" % [up_cap_now, up_cap_next], "color": ThemeFactory.COL_PRIMARY},
+					{"label": "扩建后等级", "value": "Lv.%d" % (f_lv + 1), "color": ThemeFactory.COL_TEXT},
+				], true))
 			var up_btn_row: HBoxContainer = HBoxContainer.new()
 			up_btn_row.add_theme_constant_override("separation", 8)
 			up_v.add_child(up_btn_row)
 			var b_up: Button = Button.new()
-			b_up.text = "立即扩建"
+			b_up.text = "已满级" if is_max_f else "立即扩建"
 			b_up.custom_minimum_size = Vector2(120, 34)
-			if f_lv >= 5:
+			if is_max_f:
 				b_up.disabled = true
 				b_up.tooltip_text = "该工厂已达最高等级 Lv.5"
 				ThemeFactory.style_ghost_button(b_up, ThemeFactory.COL_MUTED)
@@ -190,7 +200,8 @@ static func render_factory(
 				UiWidgets.apply_affordability(b_up, state.cash, up_cost)
 				b_up.pressed.connect(func() -> void: on_action.call(EstateSim.upgrade_site(state, f_lid, data), "cash"))
 			up_btn_row.add_child(b_up)
-			var up_note: Label = UiWidgets.make_label("扩建即时生效：月产能 +%d 台、工位 +8 人/级（口径同 EstateSim.upgrade_site）" % (up_cap_next - up_cap_now), 12, ThemeFactory.COL_TEXT_SUB)
+			var up_note_s: String = "该厂区已达最高等级 Lv.5，当前月产能 %d 台。" % up_cap_now if is_max_f else ("扩建即时生效：月产能 +%d 台、工位 +8 人/级（口径同 EstateSim.upgrade_site）" % (up_cap_next - up_cap_now))
+			var up_note: Label = UiWidgets.make_label(up_note_s, 12, ThemeFactory.COL_TEXT_SUB)
 			up_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			# autowrap Label 在 HBox 里必须 EXPAND_FILL：否则 HBox 只给最小宽度（趋近 0），
 			# 文字会被压成 1 字宽的竖条，卡片高度暴涨 500px 以上。
@@ -254,7 +265,7 @@ static func render_factory(
 			ov.add_child(UiWidgets.make_label(String(c["item_name"]), 14, ThemeFactory.COL_TEXT, true))
 			var gross_t: int = int(c.get("gross_total", prof))
 			var mat_c: int = int(c.get("material_cost", 0))
-			ov.add_child(UiWidgets.make_label("委托方：%s · 需产能 %d 台（品控需≥1工程师）" % [String(c["client_name"]), units], 11, ThemeFactory.COL_MUTED))
+			ov.add_child(UiWidgets.make_label("委托方：%s · 需 %d / 剩 %d 台（品控需≥1工程师）" % [String(c["client_name"]), units, avail_cap], 11, ThemeFactory.COL_MUTED))
 			var eff_oem_rep: int = 0 if state.factory_used_this_month > 0 else int(c["rep_gain"])
 			var rep_oem_txt: String = "声望+%d" % eff_oem_rep if eff_oem_rep > 0 else "声望+0(本月已获)"
 			ov.add_child(UiWidgets.make_label("合同 %s − 耗材 %s = 净赚 %s · %s" % [ThemeFactory.fmt_compact_money(gross_t), ThemeFactory.fmt_compact_money(mat_c), ThemeFactory.fmt_money(prof), rep_oem_txt], 12, ThemeFactory.COL_GREEN_DARK, true))

@@ -137,6 +137,18 @@ if (Test-Path $checkUiScript) {
     Write-Host "[PASS] check_ui_tokens: $($uiOut | Select-Object -Last 1)" -ForegroundColor Green
 }
 
+$checkInhScript = Join-Path $repoRoot 'tools\check_inheritance_inversion.py'
+if (Test-Path $checkInhScript) {
+    Write-Host ">>> Running inheritance-inversion guard ..."
+    $inhOut = & python $checkInhScript $PSScriptRoot 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[FAIL] check_inheritance_inversion.py (exit=$LASTEXITCODE)" -ForegroundColor Red
+        Write-Host ($inhOut | Out-String)
+        exit 1
+    }
+    Write-Host "[PASS] check_inheritance_inversion: $($inhOut | Select-Object -Last 1)" -ForegroundColor Green
+}
+
 Write-Host ">>> Syncing Godot asset import cache (--import) ..."
 [void](Invoke-GodotWithTimeout -ExePath $godot -Arguments "--headless --path `"$PSScriptRoot`" --import" -WallTimeoutSec 45)
 
@@ -148,6 +160,7 @@ $suites = @(
     @{ Name = 'audio_suite';      Script = 'res://tests/audio_suite.gd';      Timeout = $TimeoutSec },
     @{ Name = 'stage2_anim_test'; Script = 'res://tests/stage2_anim_test.gd'; Timeout = $TimeoutSec },
     @{ Name = 'stage3_sim_test';  Script = 'res://tests/stage3_sim_test.gd';  Timeout = $TimeoutSec },
+    @{ Name = 'p1_regression';    Script = 'res://tests/p1_regression.gd';    Timeout = $TimeoutSec },
     @{ Name = 'compile_shaders';  Script = 'res://tests/compile_shaders.gd';  Timeout = $TimeoutSec }
 )
 

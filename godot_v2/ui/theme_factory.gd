@@ -178,19 +178,6 @@ static func responsive_grid_columns(viewport_w: float, desktop_cols: int = 2, mi
 	return maxi(1, desktop_cols)
 
 
-# 界面共享 Shader 材质（按名称缓存，同类控件共用一个实例）。文件缺失时返回 null，调用方保持无材质即可。
-static func get_ui_shader_material(shader_name: String) -> ShaderMaterial:
-	if _shader_mat_cache.has(shader_name):
-		return _shader_mat_cache[shader_name]
-	var path: String = "res://assets/shaders/%s.gdshader" % shader_name
-	if not ResourceLoader.exists(path):
-		return null
-	var sm: ShaderMaterial = ShaderMaterial.new()
-	sm.shader = load(path)
-	_shader_mat_cache[shader_name] = sm
-	return sm
-
-
 const FEMALE_STAFF_PORTRAITS: Array = [5, 6, 8, 10, 13, 15, 18]
 const MALE_STAFF_PORTRAITS: Array = [0, 1, 2, 3, 4, 7, 9, 11, 12, 14, 16, 17]
 const MALE_YOUNG_PORTRAITS: Array = [0, 1, 7, 9, 11, 16, 17]
@@ -874,10 +861,6 @@ static func style_close_brass_button(btn: Button) -> void:
 	btn.add_theme_color_override("font_color", Color("#232B27"))
 	btn.add_theme_color_override("font_hover_color", Color.WHITE)
 	btn.add_theme_color_override("font_pressed_color", Color.WHITE)
-
-
-static func style_close_dark_button(btn: Button) -> void:
-	style_close_brass_button(btn)
 
 
 static func style_segmented_tab(btn: Button, active: bool, underline_col: Color = COL_PRIMARY, pad_x: int = 14, pad_y: int = 0, touch_min_h: int = 0) -> void:

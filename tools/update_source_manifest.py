@@ -2,20 +2,45 @@
 
 import hashlib
 import json
+import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_PATH = ROOT / "SOURCE_MANIFEST.json"
 PACKAGE = "StartupRoad_v2.9.0_source"
-SKIP_PARTS = {".git", ".godot", ".tools", ".workbuddy", ".tmp", "__pycache__", "builds", "reference", "artifacts"}
+SKIP_PARTS = {
+    ".git", ".godot", ".tools", ".workbuddy", ".zcode", ".superpowers",
+    ".tmp", "__pycache__", "builds", "reference", "artifacts", "audio_out", "videos",
+}
+
+
+def _iter_source_paths() -> list[Path]:
+    if (ROOT / ".git").exists():
+        res = subprocess.run(
+            ["git", "-C", str(ROOT), "ls-files", "-z"],
+            capture_output=True,
+            check=False,
+        )
+        if res.returncode == 0 and res.stdout:
+            out: list[Path] = []
+            for raw in res.stdout.split(b"\0"):
+                if not raw:
+                    continue
+                rel = raw.decode("utf-8", errors="surrogateescape")
+                p = ROOT / rel
+                if p.is_file() and not any(part in SKIP_PARTS for part in p.relative_to(ROOT).parts):
+                    out.append(p)
+            return out
+    return [
+        p for p in sorted(ROOT.rglob("*"))
+        if p.is_file() and not any(part in SKIP_PARTS for part in p.relative_to(ROOT).parts)
+    ]
 
 
 def collect_manifest() -> dict:
     files = []
-    for path in sorted(ROOT.rglob("*")):
-        if not path.is_file() or any(part in SKIP_PARTS for part in path.parts):
-            continue
+    for path in _iter_source_paths():
         relative = path.relative_to(ROOT).as_posix()
         if relative == "SOURCE_MANIFEST.json" or relative.endswith((".log", ".DS_Store", ".pyc", ".pyo")):
             continue

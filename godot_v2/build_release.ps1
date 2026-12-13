@@ -113,16 +113,17 @@ if ($buildWin) {
     if ($Configuration -eq 'Release') {
         $preset = 'Windows Desktop'
         $outDir = Join-Path $projectDir 'builds\win64'
-        $outExe = Join-Path $outDir 'StartupRoad.exe'
+        $exeName = 'StartupRoad.exe'
     } else {
         $preset = 'Windows Desktop (Debug Console)'
         $outDir = Join-Path $projectDir 'builds\win64_debug'
-        $outExe = Join-Path $outDir 'StartupRoad_debug.exe'
+        $exeName = 'StartupRoad_debug.exe'
     }
 
     if ($Target -eq 'Steam') {
         $outDir = Join-Path $projectDir 'builds\win64_steam'
     }
+    $outExe = Join-Path $outDir $exeName
     if (Test-Path $outDir) {
         Remove-Item -Path $outDir -Recurse -Force
     }
@@ -338,18 +339,25 @@ if ($buildAnd) {
 
     $ksPath = $AndroidKeystorePath
     if (-not $ksPath) {
-        $ksDir = if (Test-Path 'C:\YQwork\zgcv2\.tools\android') { 'C:\YQwork\zgcv2\.tools\android' } else { Join-Path $repoRoot '.tools\android' }
+        $localKsDir = Join-Path $repoRoot '.tools\android'
+        $ksDir = if (Test-Path $localKsDir) { $localKsDir } elseif (Test-Path 'C:\YQwork\zgcv2\.tools\android') { 'C:\YQwork\zgcv2\.tools\android' } else { $localKsDir }
         New-Item -ItemType Directory -Path $ksDir -Force | Out-Null
         $ksPath = Join-Path $ksDir 'startuproad-release.keystore'
     }
     if (-not (Test-Path $ksPath)) {
         Write-Host ">>> Generating local Android signing keystore: $ksPath ..." -ForegroundColor Cyan
-        & $keytool -genkeypair -v -keystore $ksPath -storetype PKCS12 -alias $AndroidKeyAlias `
-            -keyalg RSA -keysize 2048 -validity 10000 `
-            -storepass $AndroidKeyPass -keypass $AndroidKeyPass `
-            -dname "CN=Startup Road Studio, OU=Games, O=Startup Road, L=Beijing, ST=Beijing, C=CN"
-        if ($LASTEXITCODE -ne 0) {
-            Write-Error "keytool failed with exit code $LASTEXITCODE"
+        $env:ZGC_SIGN_PASS_INTERNAL = $AndroidKeyPass
+        try {
+            & $keytool -genkeypair -v -keystore $ksPath -storetype PKCS12 -alias $AndroidKeyAlias `
+                -keyalg RSA -keysize 2048 -validity 10000 `
+                -storepass:env ZGC_SIGN_PASS_INTERNAL -keypass:env ZGC_SIGN_PASS_INTERNAL `
+                -dname "CN=Startup Road Studio, OU=Games, O=Startup Road, L=Beijing, ST=Beijing, C=CN"
+            $ktExitCode = $LASTEXITCODE
+        } finally {
+            Remove-Item Env:ZGC_SIGN_PASS_INTERNAL -ErrorAction SilentlyContinue
+        }
+        if ($ktExitCode -ne 0) {
+            Write-Error "keytool failed with exit code $ktExitCode"
             exit 1
         }
     }
@@ -476,7 +484,7 @@ if ($buildWin -and ($Target -eq 'Steam' -or $Target -eq 'Both')) {
     $steamOut = Join-Path $projectDir 'builds\win64_steam'
     if ($Target -eq 'Both') {
         if (Test-Path $steamOut) { Remove-Item -Path $steamOut -Recurse -Force }
-        Copy-Item -Path (Join-Path $projectDir 'builds\win64') -Destination $steamOut -Recurse -Force
+        Copy-Item -Path $outDir -Destination $steamOut -Recurse -Force
     }
     if ($SteamAppId -gt 0) {
         [System.IO.File]::WriteAllText((Join-Path $steamOut 'steam_appid.txt'), "$SteamAppId", [System.Text.Encoding]::ASCII)

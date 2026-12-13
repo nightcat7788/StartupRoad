@@ -42,7 +42,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1
 python tools/validate_data.py
 ```
 
-一键运行全部 8 套自动化测试（自动探测 Godot 4.3，内置挂钟超时防挂死、完成哨兵 `[SUITE_COMPLETE]`、全量 `ERROR:`/`SHADER ERROR`/脚本报错、ObjectDB 泄漏与 `perf-baseline.json` 断言基线强校验，6 套计数测试共 2,175 项断言，满足 `perf-baseline.json` 自动化断言基线，另有 UI 冒烟与着色器编译（3 份 `.gdshader` + 7 段内联 3D 着色器）2 套独立检查，不计入断言数）：
+一键运行全部 9 套自动化测试（自动探测 Godot 4.3，内置挂钟超时防挂死、完成哨兵 `[SUITE_COMPLETE]`、全量 `ERROR:`/`SHADER ERROR`/脚本报错、ObjectDB 泄漏与 `perf-baseline.json` 断言基线强校验，7 套计数测试共 2,226 项断言，满足 `perf-baseline.json` 自动化断言基线，另有 UI 冒烟与着色器编译（2 份 `.gdshader` + 7 段内联 3D 着色器）2 套独立检查，不计入断言数）：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\run_all_tests.ps1
@@ -54,13 +54,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\run_all_tests.ps1
 # 1. 单元测试、统一月账、投资账桶、旧存档迁移、存读档确定性与 43 年多路线平衡（254 项）
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/run_tests.gd
 
-# 2. 深度对抗、边界、原子自动存档与 5 主角蒙特卡洛（703 项）
+# 2. 深度对抗、边界、原子自动存档与 5 主角蒙特卡洛（714 项）
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/deep_qa_suite.gd
 
 # 3. UI 生命周期冒烟测试
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/ui_smoke_test.gd
 
-# 4. 深度 GUI 端到端交互与弹窗溢出守卫测试（404 项）
+# 4. 深度 GUI 端到端交互与弹窗溢出守卫测试（415 项）
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/deep_ui_e2e.gd
 
 # 5. 四时代程序化音频与交叉淡入测试（161 项）
@@ -72,7 +72,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\run_all_tests.ps1
 # 7. 商业模拟深化、自研竞争力、双向代理商、外部代工与招标竞标回归测试（526 项）
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/stage3_sim_test.gd
 
-# 8. 全量 .gdshader 与内联 3D 着色器编译检查
+# 8. P1 缺陷专项回归套件（50 项，已接入 run_all_tests.ps1 与 CI；隔离 APPDATA 运行）
+.\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/p1_regression.gd
+
+# 9. 全量 .gdshader 与内联 3D 着色器编译检查
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/compile_shaders.gd
 
 # OpenGL 3.3 全场景实机截屏与布局越界探针（基准分辨率 1366×820，可通过环境变量 ZGC_SHOT_DIR 指定输出目录）
@@ -89,8 +92,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\run_all_tests.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\run_render_probe.ps1
 ```
 
-P1 回归套件不在 8 套自动化门禁里，需手工单独运行；它会写/删**真实存档目录**的存档槽 3，
-所以槽位 3 已有存档时会直接拒绝运行（退出码 2），不覆盖玩家进度：
+P1 回归套件已接入 `run_all_tests.ps1` 与 CI（通过隔离 `APPDATA` 保护真实存档）；手工单独运行时若槽位 3 已有存档仍会主动退出（退出码 2），不会覆盖玩家进度：
 
 ```powershell
 .\.tools\godot\Godot_v4.3-stable_win64_console.exe --headless --path godot_v2 -s res://tests/p1_regression.gd

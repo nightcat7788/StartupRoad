@@ -1,6 +1,28 @@
 extends "res://scenes/maquette/maquette_buildings.gd"
 
 # 3D 城市沙盘活城交通层（主岛 32 辆零碰撞车流 + 12 辆跨云大桥穿梭车流 + 48 行人 + 巡航飞艇）
+var _veh_arr_ns: PackedByteArray = PackedByteArray()
+var _veh_arr_dir: PackedFloat32Array = PackedFloat32Array()
+var _veh_arr_axis: PackedFloat32Array = PackedFloat32Array()
+var _veh_arr_off: PackedFloat32Array = PackedFloat32Array()
+var _veh_arr_t: PackedFloat32Array = PackedFloat32Array()
+var _veh_arr_spd: PackedFloat32Array = PackedFloat32Array()
+var _veh_arr_cspd: PackedFloat32Array = PackedFloat32Array()
+var _veh_arr_hl: PackedFloat32Array = PackedFloat32Array()
+var _veh_arr_hw: PackedFloat32Array = PackedFloat32Array()
+var _veh_arr_lim: PackedFloat32Array = PackedFloat32Array()
+
+static var _SC_BODY: Basis = Basis.from_scale(Vector3(0.76, 1.04, 0.42))
+static var _SC_HEAD: Basis = Basis.from_scale(Vector3(0.58, 0.64, 0.56))
+static var _SC_HAIR: Basis = Basis.from_scale(Vector3(0.64, 0.48, 0.62))
+static var _SC_LEG: Basis = Basis.from_scale(Vector3(0.26, 1.08, 0.28))
+static var _SC_ARM: Basis = Basis.from_scale(Vector3(0.21, 0.90, 0.22))
+static var _SC_SHIN: Basis = Basis.from_scale(Vector3(0.24, 0.72, 0.26))
+static var _SC_PROP: Basis = Basis.from_scale(Vector3(0.14, 0.44, 0.56))
+static var _SC_SHADOW_SIT: Basis = Basis.from_scale(Vector3(0.95, 0.04, 0.95))
+static var _SC_SHADOW_BIKE: Basis = Basis.from_scale(Vector3(0.92, 0.04, 2.25))
+static var _SC_SHADOW_WALK: Basis = Basis.from_scale(Vector3(1.06, 0.04, 1.06))
+static var _ZERO_XF: Transform3D = Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO)
 
 func _build_vehicles_and_pedestrians() -> void:
 	_vehicles.clear()
@@ -424,41 +446,42 @@ func _step_vehicles(delta: float) -> void:
 	var rot_n90: Basis = Basis(Vector3.UP, -PI * 0.5)
 	var dt_s: float = clampf(delta, 0.0, 0.06)
 	var v_cnt: int = _vehicles.size()
-	# O(N) 预提取类型化标量快照，消除 O(N^2) 内层循环约 8,000 次/帧字符串字典寻键开销
-	var arr_ns: PackedByteArray = PackedByteArray()
-	var arr_dir: PackedFloat32Array = PackedFloat32Array()
-	var arr_axis: PackedFloat32Array = PackedFloat32Array()
-	var arr_off: PackedFloat32Array = PackedFloat32Array()
-	var arr_t: PackedFloat32Array = PackedFloat32Array()
-	var arr_spd: PackedFloat32Array = PackedFloat32Array()
-	var arr_cspd: PackedFloat32Array = PackedFloat32Array()
-	var arr_hl: PackedFloat32Array = PackedFloat32Array()
-	var arr_hw: PackedFloat32Array = PackedFloat32Array()
-	var arr_lim: PackedFloat32Array = PackedFloat32Array()
+	# O(N) 预提取类型化标量快照（复用实例级缓冲数组，零每帧分配）
 	if dt_s > 0.0 and v_cnt > 0:
-		arr_ns.resize(v_cnt)
-		arr_dir.resize(v_cnt)
-		arr_axis.resize(v_cnt)
-		arr_off.resize(v_cnt)
-		arr_t.resize(v_cnt)
-		arr_spd.resize(v_cnt)
-		arr_cspd.resize(v_cnt)
-		arr_hl.resize(v_cnt)
-		arr_hw.resize(v_cnt)
-		arr_lim.resize(v_cnt)
+		if _veh_arr_ns.size() != v_cnt:
+			_veh_arr_ns.resize(v_cnt)
+			_veh_arr_dir.resize(v_cnt)
+			_veh_arr_axis.resize(v_cnt)
+			_veh_arr_off.resize(v_cnt)
+			_veh_arr_t.resize(v_cnt)
+			_veh_arr_spd.resize(v_cnt)
+			_veh_arr_cspd.resize(v_cnt)
+			_veh_arr_hl.resize(v_cnt)
+			_veh_arr_hw.resize(v_cnt)
+			_veh_arr_lim.resize(v_cnt)
 		for k in range(v_cnt):
 			var vk: Dictionary = _vehicles[k]
-			arr_ns[k] = 1 if bool(vk["ns"]) else 0
-			arr_dir[k] = float(vk["dir"])
-			arr_axis[k] = float(vk["axis"])
-			arr_off[k] = float(vk["off"])
-			arr_t[k] = float(vk["t"])
+			_veh_arr_ns[k] = 1 if bool(vk["ns"]) else 0
+			_veh_arr_dir[k] = float(vk["dir"])
+			_veh_arr_axis[k] = float(vk["axis"])
+			_veh_arr_off[k] = float(vk["off"])
+			_veh_arr_t[k] = float(vk["t"])
 			var bs_k: float = float(vk["speed"])
-			arr_spd[k] = bs_k
-			arr_cspd[k] = float(vk.get("cur_speed", bs_k))
-			arr_hl[k] = float(vk.get("half_len", 2.2))
-			arr_hw[k] = float(vk.get("half_w", 1.05))
-			arr_lim[k] = float(vk["limit"])
+			_veh_arr_spd[k] = bs_k
+			_veh_arr_cspd[k] = float(vk.get("cur_speed", bs_k))
+			_veh_arr_hl[k] = float(vk.get("half_len", 2.2))
+			_veh_arr_hw[k] = float(vk.get("half_w", 1.05))
+			_veh_arr_lim[k] = float(vk["limit"])
+	var arr_ns: PackedByteArray = _veh_arr_ns
+	var arr_dir: PackedFloat32Array = _veh_arr_dir
+	var arr_axis: PackedFloat32Array = _veh_arr_axis
+	var arr_off: PackedFloat32Array = _veh_arr_off
+	var arr_t: PackedFloat32Array = _veh_arr_t
+	var arr_spd: PackedFloat32Array = _veh_arr_spd
+	var arr_cspd: PackedFloat32Array = _veh_arr_cspd
+	var arr_hl: PackedFloat32Array = _veh_arr_hl
+	var arr_hw: PackedFloat32Array = _veh_arr_hw
+	var arr_lim: PackedFloat32Array = _veh_arr_lim
 	for vi in range(v_cnt):
 		var v: Dictionary = _vehicles[vi]
 		var v_ns: bool = (arr_ns[vi] == 1) if dt_s > 0.0 else bool(v["ns"])
@@ -573,63 +596,56 @@ func _step_vehicles(delta: float) -> void:
 func _write_resident_pose(slot: int, base_p: Vector3, yaw: float, swing: float, bob: float, pose_mode: int, has_prop: bool) -> void:
 	# pose_mode: 0=步行, 1=候车亭/长椅落座, 2=单车骑行
 	var rot_y: Basis = Basis(Vector3.UP, yaw)
-	var sc_body: Basis = Basis.from_scale(Vector3(0.76, 1.04, 0.42))
-	var sc_head: Basis = Basis.from_scale(Vector3(0.58, 0.64, 0.56))
-	var sc_hair: Basis = Basis.from_scale(Vector3(0.64, 0.48, 0.62))
-	var sc_leg: Basis = Basis.from_scale(Vector3(0.26, 1.08, 0.28))
-	var sc_arm: Basis = Basis.from_scale(Vector3(0.21, 0.90, 0.22))
-	var zero_xf: Transform3D = Transform3D(Basis.from_scale(Vector3.ZERO), Vector3.ZERO)
 
 	if pose_mode == 1:
 		# 落座姿态（端坐木椅 + 小腿自然垂直着地 + 轻微左右转头张望，消除斜直僵硬长腿）
-		_ped_shadow_mm.set_instance_transform(slot, Transform3D(Basis.from_scale(Vector3(0.95, 0.04, 0.95)), Vector3(base_p.x, base_p.y + 0.03, base_p.z)))
-		var sc_shin: Basis = Basis.from_scale(Vector3(0.24, 0.72, 0.26))
-		_ped_leg_l_mm.set_instance_transform(slot, Transform3D(rot_y * sc_shin, base_p + rot_y * Vector3(-0.19, 0.42, 0.34)))
-		_ped_leg_r_mm.set_instance_transform(slot, Transform3D(rot_y * sc_shin, base_p + rot_y * Vector3(0.19, 0.42, 0.34)))
-		_ped_body_mm.set_instance_transform(slot, Transform3D(rot_y * sc_body, base_p + rot_y * Vector3(0.0, 1.12, 0.04)))
+		_ped_shadow_mm.set_instance_transform(slot, Transform3D(_SC_SHADOW_SIT, Vector3(base_p.x, base_p.y + 0.03, base_p.z)))
+		_ped_leg_l_mm.set_instance_transform(slot, Transform3D(rot_y * _SC_SHIN, base_p + rot_y * Vector3(-0.19, 0.42, 0.34)))
+		_ped_leg_r_mm.set_instance_transform(slot, Transform3D(rot_y * _SC_SHIN, base_p + rot_y * Vector3(0.19, 0.42, 0.34)))
+		_ped_body_mm.set_instance_transform(slot, Transform3D(rot_y * _SC_BODY, base_p + rot_y * Vector3(0.0, 1.12, 0.04)))
 		var arm_s: Basis = rot_y * Basis(Vector3.RIGHT, -0.42)
-		_ped_arm_l_mm.set_instance_transform(slot, Transform3D(arm_s * sc_arm, base_p + rot_y * Vector3(-0.48, 1.50, 0.06) + arm_s * Vector3(0.0, -0.36, 0.0)))
-		_ped_arm_r_mm.set_instance_transform(slot, Transform3D(arm_s * sc_arm, base_p + rot_y * Vector3(0.48, 1.50, 0.06) + arm_s * Vector3(0.0, -0.36, 0.0)))
+		_ped_arm_l_mm.set_instance_transform(slot, Transform3D(arm_s * _SC_ARM, base_p + rot_y * Vector3(-0.48, 1.50, 0.06) + arm_s * Vector3(0.0, -0.36, 0.0)))
+		_ped_arm_r_mm.set_instance_transform(slot, Transform3D(arm_s * _SC_ARM, base_p + rot_y * Vector3(0.48, 1.50, 0.06) + arm_s * Vector3(0.0, -0.36, 0.0)))
 		var head_rot: Basis = rot_y * Basis(Vector3.UP, swing * 0.24)
-		_ped_head_mm.set_instance_transform(slot, Transform3D(head_rot * sc_head, base_p + rot_y * Vector3(0.0, 1.94, 0.06)))
-		_ped_hair_mm.set_instance_transform(slot, Transform3D(head_rot * sc_hair, base_p + rot_y * Vector3(0.0, 2.08, 0.01)))
-		_ped_prop_mm.set_instance_transform(slot, zero_xf)
+		_ped_head_mm.set_instance_transform(slot, Transform3D(head_rot * _SC_HEAD, base_p + rot_y * Vector3(0.0, 1.94, 0.06)))
+		_ped_hair_mm.set_instance_transform(slot, Transform3D(head_rot * _SC_HAIR, base_p + rot_y * Vector3(0.0, 2.08, 0.01)))
+		_ped_prop_mm.set_instance_transform(slot, _ZERO_XF)
 		return
 
 	if pose_mode == 2:
 		# 骑行姿态（躯干前倾 + 双臂前伸握把 + 双腿交替踩踏）
-		_ped_shadow_mm.set_instance_transform(slot, Transform3D(Basis.from_scale(Vector3(0.92, 0.04, 2.25)), Vector3(base_p.x, base_p.y + 0.04, base_p.z)))
+		_ped_shadow_mm.set_instance_transform(slot, Transform3D(_SC_SHADOW_BIKE, Vector3(base_p.x, base_p.y + 0.04, base_p.z)))
 		var leg_cl: Basis = rot_y * Basis(Vector3.RIGHT, -0.42 + swing * 0.48)
 		var leg_cr: Basis = rot_y * Basis(Vector3.RIGHT, -0.42 - swing * 0.48)
-		_ped_leg_l_mm.set_instance_transform(slot, Transform3D(leg_cl * sc_leg, base_p + rot_y * Vector3(-0.20, 1.18, -0.14) + leg_cl * Vector3(0.0, -0.48, 0.0)))
-		_ped_leg_r_mm.set_instance_transform(slot, Transform3D(leg_cr * sc_leg, base_p + rot_y * Vector3(0.20, 1.18, -0.14) + leg_cr * Vector3(0.0, -0.48, 0.0)))
+		_ped_leg_l_mm.set_instance_transform(slot, Transform3D(leg_cl * _SC_LEG, base_p + rot_y * Vector3(-0.20, 1.18, -0.14) + leg_cl * Vector3(0.0, -0.48, 0.0)))
+		_ped_leg_r_mm.set_instance_transform(slot, Transform3D(leg_cr * _SC_LEG, base_p + rot_y * Vector3(0.20, 1.18, -0.14) + leg_cr * Vector3(0.0, -0.48, 0.0)))
 		var torso_c: Basis = rot_y * Basis(Vector3.RIGHT, 0.26)
-		_ped_body_mm.set_instance_transform(slot, Transform3D(torso_c * sc_body, base_p + rot_y * Vector3(0.0, 1.66 + bob, -0.02)))
+		_ped_body_mm.set_instance_transform(slot, Transform3D(torso_c * _SC_BODY, base_p + rot_y * Vector3(0.0, 1.66 + bob, -0.02)))
 		var arm_c: Basis = rot_y * Basis(Vector3.RIGHT, -0.96)
-		_ped_arm_l_mm.set_instance_transform(slot, Transform3D(arm_c * sc_arm, base_p + rot_y * Vector3(-0.44, 2.00 + bob, 0.12) + arm_c * Vector3(0.0, -0.42, 0.0)))
-		_ped_arm_r_mm.set_instance_transform(slot, Transform3D(arm_c * sc_arm, base_p + rot_y * Vector3(0.44, 2.00 + bob, 0.12) + arm_c * Vector3(0.0, -0.42, 0.0)))
-		_ped_head_mm.set_instance_transform(slot, Transform3D(rot_y * sc_head, base_p + rot_y * Vector3(0.0, 2.44 + bob, 0.18)))
-		_ped_hair_mm.set_instance_transform(slot, Transform3D(rot_y * sc_hair, base_p + rot_y * Vector3(0.0, 2.58 + bob, 0.13)))
-		_ped_prop_mm.set_instance_transform(slot, zero_xf)
+		_ped_arm_l_mm.set_instance_transform(slot, Transform3D(arm_c * _SC_ARM, base_p + rot_y * Vector3(-0.44, 2.00 + bob, 0.12) + arm_c * Vector3(0.0, -0.42, 0.0)))
+		_ped_arm_r_mm.set_instance_transform(slot, Transform3D(arm_c * _SC_ARM, base_p + rot_y * Vector3(0.44, 2.00 + bob, 0.12) + arm_c * Vector3(0.0, -0.42, 0.0)))
+		_ped_head_mm.set_instance_transform(slot, Transform3D(rot_y * _SC_HEAD, base_p + rot_y * Vector3(0.0, 2.44 + bob, 0.18)))
+		_ped_hair_mm.set_instance_transform(slot, Transform3D(rot_y * _SC_HAIR, base_p + rot_y * Vector3(0.0, 2.58 + bob, 0.13)))
+		_ped_prop_mm.set_instance_transform(slot, _ZERO_XF)
 		return
 
 	# 默认步行姿态（接触投影 + 异相摆腿 + 反向摆臂 + 选配公文包）
-	_ped_shadow_mm.set_instance_transform(slot, Transform3D(Basis.from_scale(Vector3(1.06, 0.04, 1.06)), Vector3(base_p.x, base_p.y + 0.03, base_p.z)))
+	_ped_shadow_mm.set_instance_transform(slot, Transform3D(_SC_SHADOW_WALK, Vector3(base_p.x, base_p.y + 0.03, base_p.z)))
 	var leg_l: Basis = rot_y * Basis(Vector3.RIGHT, swing)
 	var leg_r: Basis = rot_y * Basis(Vector3.RIGHT, -swing)
-	_ped_leg_l_mm.set_instance_transform(slot, Transform3D(leg_l * sc_leg, base_p + rot_y * Vector3(-0.19, 1.10, 0.0) + leg_l * Vector3(0.0, -0.52, 0.0)))
-	_ped_leg_r_mm.set_instance_transform(slot, Transform3D(leg_r * sc_leg, base_p + rot_y * Vector3(0.19, 1.10, 0.0) + leg_r * Vector3(0.0, -0.52, 0.0)))
-	_ped_body_mm.set_instance_transform(slot, Transform3D(rot_y * sc_body, base_p + rot_y * Vector3(0.0, 1.62 + bob, 0.0)))
+	_ped_leg_l_mm.set_instance_transform(slot, Transform3D(leg_l * _SC_LEG, base_p + rot_y * Vector3(-0.19, 1.10, 0.0) + leg_l * Vector3(0.0, -0.52, 0.0)))
+	_ped_leg_r_mm.set_instance_transform(slot, Transform3D(leg_r * _SC_LEG, base_p + rot_y * Vector3(0.19, 1.10, 0.0) + leg_r * Vector3(0.0, -0.52, 0.0)))
+	_ped_body_mm.set_instance_transform(slot, Transform3D(rot_y * _SC_BODY, base_p + rot_y * Vector3(0.0, 1.62 + bob, 0.0)))
 	var arm_l: Basis = rot_y * Basis(Vector3.RIGHT, -swing * 0.78)
 	var arm_r: Basis = rot_y * Basis(Vector3.RIGHT, 0.08 if has_prop else (swing * 0.78))
-	_ped_arm_l_mm.set_instance_transform(slot, Transform3D(arm_l * sc_arm, base_p + rot_y * Vector3(-0.49, 2.04 + bob, 0.0) + arm_l * Vector3(0.0, -0.40, 0.0)))
-	_ped_arm_r_mm.set_instance_transform(slot, Transform3D(arm_r * sc_arm, base_p + rot_y * Vector3(0.49, 2.04 + bob, 0.0) + arm_r * Vector3(0.0, -0.40, 0.0)))
-	_ped_head_mm.set_instance_transform(slot, Transform3D(rot_y * sc_head, base_p + rot_y * Vector3(0.0, 2.46 + bob, 0.0)))
-	_ped_hair_mm.set_instance_transform(slot, Transform3D(rot_y * sc_hair, base_p + rot_y * Vector3(0.0, 2.60 + bob, -0.05)))
+	_ped_arm_l_mm.set_instance_transform(slot, Transform3D(arm_l * _SC_ARM, base_p + rot_y * Vector3(-0.49, 2.04 + bob, 0.0) + arm_l * Vector3(0.0, -0.40, 0.0)))
+	_ped_arm_r_mm.set_instance_transform(slot, Transform3D(arm_r * _SC_ARM, base_p + rot_y * Vector3(0.49, 2.04 + bob, 0.0) + arm_r * Vector3(0.0, -0.40, 0.0)))
+	_ped_head_mm.set_instance_transform(slot, Transform3D(rot_y * _SC_HEAD, base_p + rot_y * Vector3(0.0, 2.46 + bob, 0.0)))
+	_ped_hair_mm.set_instance_transform(slot, Transform3D(rot_y * _SC_HAIR, base_p + rot_y * Vector3(0.0, 2.60 + bob, -0.05)))
 	if has_prop:
-		_ped_prop_mm.set_instance_transform(slot, Transform3D(rot_y * Basis.from_scale(Vector3(0.14, 0.44, 0.56)), base_p + rot_y * Vector3(0.56, 1.06 + bob, 0.06)))
+		_ped_prop_mm.set_instance_transform(slot, Transform3D(rot_y * _SC_PROP, base_p + rot_y * Vector3(0.56, 1.06 + bob, 0.06)))
 	else:
-		_ped_prop_mm.set_instance_transform(slot, zero_xf)
+		_ped_prop_mm.set_instance_transform(slot, _ZERO_XF)
 
 func _step_pedestrians(delta: float) -> void:
 	if _ped_body_mm == null:
@@ -668,10 +684,20 @@ func _step_pedestrians(delta: float) -> void:
 		var yaw_s: float = (0.0 if d_s > 0.0 else PI) if is_z_ax else (PI * 0.5 if d_s > 0.0 else -PI * 0.5)
 		_write_resident_pose(int(sp["slot"]), pos_s, yaw_s, w_s * 0.46, bob_s, 0, bool(sp.get("prop", false)))
 
-	# 3. 12 位公交候车亭与沿河长椅落座居民
+	# 3. 12 位公交候车亭与沿河长椅落座居民（躯干/四肢仅首帧写入，后续每帧仅更新头部与发型微转）
 	for qp in _seated_peds:
 		var look_w: float = sin(_anim_t * 0.75 + float(qp["phase"]))
-		_write_resident_pose(int(qp["slot"]), Vector3(float(qp["x"]), float(qp["y"]), float(qp["z"])), float(qp["yaw"]), look_w, 0.0, 1, false)
+		var q_slot: int = int(qp["slot"])
+		var q_pos: Vector3 = Vector3(float(qp["x"]), float(qp["y"]), float(qp["z"]))
+		var q_yaw: float = float(qp["yaw"])
+		if not bool(qp.get("inited", false)):
+			qp["inited"] = true
+			_write_resident_pose(q_slot, q_pos, q_yaw, look_w, 0.0, 1, false)
+		else:
+			var rot_yq: Basis = Basis(Vector3.UP, q_yaw)
+			var head_rot_q: Basis = rot_yq * Basis(Vector3.UP, look_w * 0.24)
+			_ped_head_mm.set_instance_transform(q_slot, Transform3D(head_rot_q * _SC_HEAD, q_pos + rot_yq * Vector3(0.0, 1.94, 0.06)))
+			_ped_hair_mm.set_instance_transform(q_slot, Transform3D(head_rot_q * _SC_HAIR, q_pos + rot_yq * Vector3(0.0, 2.08, 0.01)))
 
 	# 4. 12 位中关村单车骑行流（双轮 + 车架 + 车把 + 前倾踩踏骑手）
 	var wheel_rot_z: Basis = Basis(Vector3.FORWARD, PI * 0.5)

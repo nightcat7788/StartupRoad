@@ -403,13 +403,18 @@ func _apply_mobile_safe_area() -> void:
 	if _guide_wrap != null:
 		_guide_wrap.offset_left = 14 + pl
 		_guide_wrap.offset_right = 434 + pl
-		_guide_wrap.offset_top = 74 + pt
-		_guide_wrap.offset_bottom = 176 + pt
+		_guide_wrap.offset_top = 104 + pt
+		_guide_wrap.offset_bottom = 206 + pt
 	if _map_filter_bar != null:
-		_map_filter_bar.offset_left = -336 - pr
-		_map_filter_bar.offset_right = -14 - pr
+		_map_filter_bar.offset_left = 14 + pl
+		_map_filter_bar.offset_right = 234 + pl
 		_map_filter_bar.offset_top = 64 + pt
 		_map_filter_bar.offset_bottom = 96 + pt
+	if _map_filter_popup != null:
+		_map_filter_popup.offset_left = 14 + pl
+		_map_filter_popup.offset_right = 234 + pl
+		_map_filter_popup.offset_top = 100 + pt
+		_map_filter_popup.offset_bottom = 340 + pt
 	if _map_district_bar != null:
 		_map_district_bar.offset_left = -336 - pr
 		_map_district_bar.offset_right = -14 - pr
@@ -429,7 +434,7 @@ func _apply_mobile_safe_area() -> void:
 	if _zoom_pod != null:
 		_zoom_pod.offset_left = (-64 if is_touch else -48) - pr
 		_zoom_pod.offset_right = -14 - pr
-		_zoom_pod.offset_top = (-306 if is_touch else -242) - pb
+		_zoom_pod.offset_top = (-360 if is_touch else -242) - pb
 		_zoom_pod.offset_bottom = -68 - pb
 	if _cmd_strip != null:
 		_cmd_strip.offset_left = -280 - pr
@@ -2929,7 +2934,7 @@ func _build_era_quest_card() -> void:
 
 
 func _refresh_era_quest_card() -> void:
-	if _era_card == null:
+	if _era_card == null or not SHOW_ERA_CARD:
 		return
 	if state == null or data == null:
 		_era_card.visible = false
@@ -3732,14 +3737,6 @@ func _on_save_slot(slot: int) -> void:
 		if _audio != null:
 			_audio.play_sfx("alert")
 		_show_toast("存盘失败：%s" % _save_flow.save_fail_reason())
-
-
-func _save_fail_reason() -> String:
-	if state == null:
-		return "当前没有进行中的对局。"
-	if state.bankrupt:
-		return "公司已破产，无法存盘。"
-	return "存档写入失败，请检查磁盘空间与存档目录权限。"
 
 
 func _on_load_slot(slot: int) -> void:
@@ -4655,9 +4652,8 @@ func _on_advance_quarter() -> void:
 
 
 func _sync_all_views() -> void:
-	# HUD 会随状态重建部分控件：事件驱动地补一次触控热区兜底（不是每帧调用）
-	_apply_touch_targets()
 	if state == null:
+		_apply_touch_targets()
 		return
 	_lbl_company.text = "创业之路"
 	if _lbl_rank_badge != null:
@@ -4665,7 +4661,7 @@ func _sync_all_views() -> void:
 		var prk: int = int(rk_hud.get("player_rank", 9))
 		var tot_co: int = int(rk_hud.get("total", 9))
 		_lbl_rank_badge.text = "#1 榜首" if prk == 1 else "#%d/%d" % [prk, tot_co]
-	if _lbl_city_pulse != null and _city_view != null:
+	if SHOW_CITY_PULSE and _lbl_city_pulse != null and _city_view != null:
 		var lcs: Dictionary = _city_view.get_living_city_stats()
 		var v_n: int = int(lcs.get("vehicles", 32))
 		var p_n: int = int(lcs.get("total_people", 96))
@@ -4680,8 +4676,10 @@ func _sync_all_views() -> void:
 			]
 	_lbl_era.text = "%s · %s" % [state.company_name, state.era_label()]
 	_lbl_date.text = state.date_string()
-	_refresh_command_strip()
-	_refresh_era_quest_card()
+	if SHOW_TIME_STRIP:
+		_refresh_command_strip()
+	if SHOW_ERA_CARD:
+		_refresh_era_quest_card()
 	_refresh_milestone_ribbon()
 	if _lbl_season_badge != null and _season_pill != null:
 		var mo: int = clampi(state.month, 1, 12)
@@ -4825,6 +4823,8 @@ func _sync_all_views() -> void:
 	_city_view.queue_redraw()
 	_office_view.refresh_drawer()
 	_office_view.queue_redraw()
+	# 所有 HUD / 引导卡 / 员工抽屉重建完成后再执行一次触控热区兜底，避免新按钮漏扫
+	_apply_touch_targets()
 
 
 func _sync_celebration_baseline() -> void:

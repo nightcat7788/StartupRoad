@@ -2,6 +2,7 @@
 .DS_Store
 .workbuddy/
 .zcode/
+.superpowers/
 .tmp/
 
 # Godot 4 可重建导入缓存、导出产物与本地便携引擎
@@ -9,3 +10,4 @@ godot_v2/.godot/
 godot_v2/builds/
 .tools/
 audio_out/
+videos/

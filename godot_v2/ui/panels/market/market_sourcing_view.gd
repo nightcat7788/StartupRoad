@@ -58,9 +58,10 @@ static func render(
 	on_notify: Callable,
 	on_open_panel: Callable,
 	on_guide_pulse: Callable,
-	on_goto_map: Callable = Callable()
+	on_goto_map: Callable = Callable(),
+	precomputed_avail: Array = []
 ) -> void:
-	var avail_cat: Array = MarketSim.available_catalog(state, data)
+	var avail_cat: Array = precomputed_avail if not precomputed_avail.is_empty() else MarketSim.available_catalog(state, data)
 	# 顶部双源切换与筛选排序一体化紧凑栏（对照 #01 留出更充裕商品展柜空间）
 	var src_bar: PanelContainer = PanelContainer.new()
 	src_bar.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_CARD_BORDER, 8, 5))

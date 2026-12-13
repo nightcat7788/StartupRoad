@@ -1393,17 +1393,7 @@ static func fulfill_all_ready_orders(state: GameState) -> Dictionary:
 
 
 static func _auto_ops_safe_reserve(state: GameState, data: DataLoader = null) -> int:
-	var mgmt_b: Dictionary = TalentSim.mgmt_bonus_summary(state)
-	var fac_b: Dictionary = EstateSim.facility_bonuses(state)
-	var ops_disc: float = clampf(float(mgmt_b.get("cost_discount", 0.0)) + float(fac_b.get("fixed_cost_discount", 0.0)), 0.0, 0.28)
-	var payroll_disc: float = minf(0.10, ops_disc * 0.40)
-	var payroll: int = int(round(float(TalentSim.total_monthly_payroll(state)) * (1.0 - payroll_disc)))
-	var rent: int = int(round(float(EstateSim.total_monthly_rent(state)) * (1.0 - ops_disc)))
-	var ad_spend: int = int(round(float(total_monthly_ad_spend(state)) * (1.0 - ops_disc)))
-	var interest: int = int(round(float(state.debt) * state.debt_monthly_rate)) if state.debt > 0 else 0
-	var shield_cost: int = int(round(float(RivalrySim.current_shield_fee(state)) * (1.0 - ops_disc))) if state.legal_shield_active else 0
-	var holding_cost: int = EstateSim.monthly_holding_cost(state, EstateSim.resolve_data(data))
-	var monthly_fixed: int = payroll + rent + ad_spend + interest + shield_cost + holding_cost
+	var monthly_fixed: int = TurnEngine.estimate_monthly_fixed_cost(state, data)
 	return maxi(int(round(25000.0 * EstateSim.era_ops_mult(state.year))), int(round(float(monthly_fixed) * 1.5)))
 
 
@@ -1561,7 +1551,7 @@ static func auto_restock_exceptions(state: GameState, data: DataLoader) -> Array
 		var plan_cost: int = int(plan.get("total_cost", 0))
 		var plan_cnt: int = (plan.get("items", []) as Array).size()
 		if plan_cost > 0 and plan_cnt > 0:
-			var avail_cats: Array = OperationsSim.available_categories(state, data)
+			var avail_cats: Array = OperationsSim.rd_open_categories(state, data)
 			var min_rd_cost: int = -1
 			var min_rd_name: String = ""
 			for cat in avail_cats:
@@ -2582,10 +2572,9 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 		ag["retired"] = is_retired_era
 		var ag_flash_m: int = int(ag.get("flash_sale_months", 0))
 		var ag_flash_mult: float = 1.45 if ag_flash_m > 0 else 1.0
+		var ag_end_flash: bool = (ag_flash_m == 1)
 		if ag_flash_m > 0:
 			ag["flash_sale_months"] = ag_flash_m - 1
-			if ag_flash_m == 1:
-				finish_flash_sale(ag)
 		var ad_t: int = clampi(int(ag.get("ad_tier", 0)), 0, AD_TIERS.size() - 1)
 		var aw_ag: float = _step_product_awareness(ag, ad_t, false)
 		if co_ad_aw_gain > 0.0 and not is_retired_era:
@@ -2615,7 +2604,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			var raw_f: float = 17.5 * mkt_era_scale * price_tier_vol * sales_mult * price_factor * comp_f * mkt_f * ad_boost * aw_mult * district_traffic_mult * retire_decay * tier_sales_m * excl_m * ag_flash_mult * season_mult * rng.randf_range(0.92, 1.12)
 			raw_u = mini(stock, maxi(1, int(round(raw_f))))
 			total_store_load += raw_u
-		ag_plans.append({"ag": ag, "is_retired": is_retired_era, "raw": raw_u, "comp": comp_ag})
+		ag_plans.append({"ag": ag, "is_retired": is_retired_era, "raw": raw_u, "comp": comp_ag, "end_flash": ag_end_flash})
 
 	for op in state.own_products:
 		var age_m: int = int(op.get("age_months", 0)) + 1
@@ -2637,10 +2626,9 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			op["launch_hype_months"] = hype_m - 1
 		var flash_m: int = int(op.get("flash_sale_months", 0))
 		var flash_mult: float = 1.55 if flash_m > 0 else 1.0
+		var own_end_flash: bool = (flash_m == 1)
 		if flash_m > 0:
 			op["flash_sale_months"] = flash_m - 1
-			if flash_m == 1:
-				finish_flash_sale(op)
 		var ad_to: int = clampi(int(op.get("ad_tier", 0)), 0, AD_TIERS.size() - 1)
 		var ch_idx: int = clampi(int(op.get("sales_channel", 0)), 0, SALES_CHANNELS.size() - 1)
 		var ch_info: Dictionary = sales_channel_info(state, ch_idx)
@@ -2701,7 +2689,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 					"title": "盗版分流预警",
 					"text": "海淀街头出现【%s】盗版拷贝，正版销量遭分流 -%d%%！建议在自研图鉴升级反盗版加密防护。" % [String(op.get("name", "")), int(round(p_drag_val * 100.0))],
 				})
-		own_plans.append({"op": op, "age_m": age_m, "max_life": max_life, "raw": raw_u_o, "comp": comp_o, "ch": ch_info})
+		own_plans.append({"op": op, "age_m": age_m, "max_life": max_life, "raw": raw_u_o, "comp": comp_o, "ch": ch_info, "end_flash": own_end_flash})
 
 	# Pass 2：卖场总容量作为真实软天花板（采用联销/全国分销的自研新品可由外部渠道分担客流负载）
 	var cap_scale: float = 1.0
@@ -2758,6 +2746,8 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			month_units += sold
 		else:
 			ag["last_month_sold"] = 0
+		if bool(item.get("end_flash", false)):
+			finish_flash_sale(ag)
 		var left: int = int(ag.get("months_left", 12)) - 1
 		if is_retired_era:
 			left = mini(left, 2)
@@ -2820,6 +2810,8 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 				crec["prev_best_q"] = maxi(int(crec.get("prev_best_q", 0)), int(op.get("weighted_score", 0)))
 		else:
 			op["last_month_sold"] = 0
+		if bool(item_o.get("end_flash", false)):
+			finish_flash_sale(op)
 		if (age_m >= max_life and int(op.get("stock", 0)) <= 0) or age_m >= max_life + 12:
 			var salv_own: int = OperationsSim.salvage_own_product_stock(state, op)
 			# salvage_own_product_stock 已入账 cash/total_revenue/sales_revenue，此处仅累计供月度摘要展示，绝不重复加进 month_rev

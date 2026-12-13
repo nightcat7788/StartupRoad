@@ -1242,7 +1242,7 @@ static func best_store_manager(state: GameState, exclude_ids: Array = []) -> Dic
 static func run_auto_stabilize_if_enabled(state: GameState, events: Array) -> void:
 	if not state.auto_raise_active() or state.staff.is_empty():
 		return
-	var monthly_fixed: int = EstateSim.total_monthly_rent(state) + total_monthly_payroll(state)
+	var monthly_fixed: int = TurnEngine.estimate_monthly_fixed_cost(state)
 	var safe_reserve: int = maxi(int(round(25000.0 * EstateSim.era_ops_mult(state.year))), int(round(float(monthly_fixed) * 1.5)))
 	if state.cash < safe_reserve:
 		return

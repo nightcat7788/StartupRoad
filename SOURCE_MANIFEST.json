@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
-  "file_count": 414,
-  "uncompressed_bytes": 106655042,
+  "file_count": 370,
+  "uncompressed_bytes": 49400920,
   "files": [
     {
       "path": ".gitattributes",
@@ -10,38 +10,13 @@
     },
     {
       "path": ".github/workflows/ci.yml",
-      "size": 3315,
-      "sha256": "4e8f981b6862dc95831553a604a54e1960f86422321bfa80d42903a36baa8263"
+      "size": 3380,
+      "sha256": "382abf7e9811cec506221c4bec5ef5584f85ef15cc2edcb75da2d8f42a1dfdb7"
     },
     {
       "path": ".gitignore",
-      "size": 164,
-      "sha256": "f592e4cba554cbb9d97e2363d478fa6b6c78684b571e88109d80ffa970e029f6"
-    },
-    {
-      "path": ".ref_24.jpg",
-      "size": 2610102,
-      "sha256": "f2a69696b0f35056f1f57b06632731b2a0fd97a65dc0998ab2bcb56c66e853e9"
-    },
-    {
-      "path": ".ref_25.jpg",
-      "size": 2967847,
-      "sha256": "c37bdd92ec00a844fe403d48f1e6bc7862b7b3f07590ba9739768d647bc0aab6"
-    },
-    {
-      "path": ".ref_31.jpg",
-      "size": 3181129,
-      "sha256": "67bff8b32c5b90eac38c516456286a7cdac0f48f2d1bbfcebc72160deb1bfde1"
-    },
-    {
-      "path": ".ui_overview_part1.jpg",
-      "size": 1506353,
-      "sha256": "cc770fde5bd267de0310ebfccf15269a292920f07b15411a56890233e24553a7"
-    },
-    {
-      "path": ".ui_overview_part2.jpg",
-      "size": 1367951,
-      "sha256": "f1acb5782060bd7b387384c8c67aedbb7b2eff8d2a0e9e34fd6b06845dc20d77"
+      "size": 186,
+      "sha256": "df5c36626e8d1b1c6241ec7ceb6ad1ba4b132e8ac3c258c18f1336ae0d3ee18b"
     },
     {
       "path": "docs/RELEASE_CHECKLIST.md",
@@ -1189,11 +1164,6 @@
       "sha256": "bd5272f94d6cd045aec6fe72dbdbcf90f073c8ce14cecd521ad6bb7f0bc02951"
     },
     {
-      "path": "godot_v2/assets/shaders/parchment_grain.gdshader",
-      "size": 1542,
-      "sha256": "9c9c818a5a16541c821a9d1ab7947f5583d959a78e3a5644c1b4dc455ce1ccba"
-    },
-    {
       "path": "godot_v2/assets/ui/icon_advance.png",
       "size": 7778,
       "sha256": "9605f50fa6cf6cab4c005425b974cfeae34fc09200333a1fcc76bd1205eac242"
@@ -1364,84 +1334,9 @@
       "sha256": "442cb42f198f3fcd7797ce29497ce481652b147c8f22fa9ee489d370f3e7e09f"
     },
     {
-      "path": "godot_v2/assets/videos/era1_sheet.jpg",
-      "size": 1993526,
-      "sha256": "be2686098619989a846972eb3a13f755f4e0e9f461a5ca28ae4f5da9eb400979"
-    },
-    {
-      "path": "godot_v2/assets/videos/era1_sheet.jpg.import",
-      "size": 1015,
-      "sha256": "5f99f8c4d07363a2cb0896a71dd5b3a89c169dee9034ff342e792db2b7bd5d06"
-    },
-    {
-      "path": "godot_v2/assets/videos/era2_sheet.jpg",
-      "size": 1922981,
-      "sha256": "8affcde99d6d06eced4beac72676b4770b4b68f5f901476dde1643266718db6b"
-    },
-    {
-      "path": "godot_v2/assets/videos/era2_sheet.jpg.import",
-      "size": 1015,
-      "sha256": "91e8737b9d8d3832c1df8b7d35150b1cf37cc214fda08a593217d120e83a76e0"
-    },
-    {
-      "path": "godot_v2/assets/videos/era3_sheet.jpg",
-      "size": 1881452,
-      "sha256": "e416d0c1f6255f3ac409ce649bbde3652517bb65f4df0e8c3194a873cec1790b"
-    },
-    {
-      "path": "godot_v2/assets/videos/era3_sheet.jpg.import",
-      "size": 1015,
-      "sha256": "99fd56ecebbae61d9df92524af115d918afea06e47e230dff54b3f0a566491ec"
-    },
-    {
-      "path": "godot_v2/assets/videos/era4_sheet.jpg",
-      "size": 1871693,
-      "sha256": "fada1e226e30a989f22ad40071600549e9c6ffcbbf95fb210f5b9e9a9e461d47"
-    },
-    {
-      "path": "godot_v2/assets/videos/era4_sheet.jpg.import",
-      "size": 1015,
-      "sha256": "6226e888ec7840b30fe7c7bbbbc4251dc088a6fb9c770b27c7176bc3ccaf9fc0"
-    },
-    {
-      "path": "godot_v2/assets/videos/gala_sheet_a.jpg",
-      "size": 1715509,
-      "sha256": "59d4788702c0af74114da69336e2cd297ff286cb244eaeb4d9080ea74a272a83"
-    },
-    {
-      "path": "godot_v2/assets/videos/gala_sheet_a.jpg.import",
-      "size": 1025,
-      "sha256": "5326341cfa10783cfa728e536a6ebe29e7570567faeb8cf43e8b73ab32cc9513"
-    },
-    {
-      "path": "godot_v2/assets/videos/gala_sheet_b.jpg",
-      "size": 1714442,
-      "sha256": "850ab0610abfeb1215a48daec88e1708034c1f83b512982b70e39038435d3024"
-    },
-    {
-      "path": "godot_v2/assets/videos/gala_sheet_b.jpg.import",
-      "size": 1025,
-      "sha256": "9c0a385639373bc0691552bcf8bd32506a3e5bdb2d11fb8de00a4aedd14e119a"
-    },
-    {
-      "path": "godot_v2/assets/videos/ipo_bell_sheet.jpg",
-      "size": 3901786,
-      "sha256": "c4b03bb7944525fce11cbc9557aaf3e4bd42e4c24e42f1662abae3802bc6c6ac"
-    },
-    {
-      "path": "godot_v2/assets/videos/ipo_bell_sheet.jpg.import",
-      "size": 1035,
-      "sha256": "cf8b5213fd3eb3230d817590fa4496241dd9be876c81a68fd56dada56e6dbfa0"
-    },
-    {
       "path": "godot_v2/build_release.ps1",
-      "size": 22948,
-      "sha256": "e31b1c9b0ce5d01cf2b9e48447af8c16c4a66efe1413b5ee885cdb6a55f954ad"
-    },
-    {
-      "path": "godot_v2/code-review-check.json",
-      "size": 3639,
-      "sha256": "c0bd9362807c313f2062263c6f0f131dbe88679c2cb5802707323fd3dfca5128"
+      "size": 23258,
+      "sha256": "1cd19b100950510cc3f0118ce4fa63f63909d575b6d5b0d705cf93681efc16e4"
     },
     {
       "path": "godot_v2/core/audio_synth.gd",
@@ -1470,8 +1365,8 @@
     },
     {
       "path": "godot_v2/core/game_state.gd",
-      "size": 40162,
-      "sha256": "e544dc528189194fd134985e3a7da2a14abe82a6af1a2eabb6a5ab3e81cd9d32"
+      "size": 40221,
+      "sha256": "5c173122e474163bd9b3c46acdffc9c47f761fd89fdaed1b6cfbc6071f6c59b9"
     },
     {
       "path": "godot_v2/core/guide_steps.gd",
@@ -1485,8 +1380,8 @@
     },
     {
       "path": "godot_v2/core/market_sim.gd",
-      "size": 155150,
-      "sha256": "c3fff5433f123a9ccedc995740c178a07a86d1e9f9fc8ab2a50c42f7fc09a2d8"
+      "size": 154400,
+      "sha256": "6609880f66351e7ac713f64009e2d656ba346144c47f76656f093dfea8f9f7ae"
     },
     {
       "path": "godot_v2/core/notice_flow_controller.gd",
@@ -1495,13 +1390,13 @@
     },
     {
       "path": "godot_v2/core/npc_event_sim.gd",
-      "size": 95153,
-      "sha256": "c63f1d62ba98b2fba7ea2ae9aa77c4d8063f2b1197b0ef48bb91f40b9982312d"
+      "size": 95212,
+      "sha256": "2c003db3206b82889c1d8d245c21644f425527931fe84543c5a38948d1331643"
     },
     {
       "path": "godot_v2/core/operations_sim.gd",
-      "size": 103321,
-      "sha256": "4c9d0d806f6c1d0dc2383fef62444d6ef37c6e28d8c5b5935270ae5408de291f"
+      "size": 103466,
+      "sha256": "a482deed1e99cbd1cdea6b6ba3cd89819aa81777bdda3a876a2e0e1d0dbfe553"
     },
     {
       "path": "godot_v2/core/platform_bridge.gd",
@@ -1520,13 +1415,13 @@
     },
     {
       "path": "godot_v2/core/quest_sim.gd",
-      "size": 17492,
-      "sha256": "dfbab958cb4c39e8871dddddfa44a4be52ebea758ea3282568c7908e712ba9e2"
+      "size": 17886,
+      "sha256": "174bccf8e6a25fd30a95adea3d2e891dcee5a8f3645eeed335b942f1ca09d293"
     },
     {
       "path": "godot_v2/core/rival_ai_sim.gd",
-      "size": 38241,
-      "sha256": "5354eb494be8e91fb241928c01c29715621bc9d70dc3bcf24336e71886f27484"
+      "size": 32488,
+      "sha256": "ac043c70ba9e0840f4aa2b8533ec621be95192c06157ee6c6dda0859f5484ae1"
     },
     {
       "path": "godot_v2/core/rivalry_sim.gd",
@@ -1535,8 +1430,8 @@
     },
     {
       "path": "godot_v2/core/save_flow_controller.gd",
-      "size": 2306,
-      "sha256": "30586247ffe9b32497dc2478fd0cadabc311df4fd53ca15b79665f18b0bc8e1d"
+      "size": 2444,
+      "sha256": "8244fa21b07c5ae864dfb35500b3a1c4ded9a1a626579ce10f389d57dcb4a7ce"
     },
     {
       "path": "godot_v2/core/start_flow_controller.gd",
@@ -1550,13 +1445,13 @@
     },
     {
       "path": "godot_v2/core/talent_sim.gd",
-      "size": 61345,
-      "sha256": "13479f9b6145d8c9773d7c4e54367b8cb083998a131f55f45e3f20cd9ceaa119"
+      "size": 61324,
+      "sha256": "06e6c3cb6d39f5205ed82f9e760bebd9b2a71ce4ee2d8fb947d07cf8701acd74"
     },
     {
       "path": "godot_v2/core/turn_engine.gd",
-      "size": 27593,
-      "sha256": "e5208b7d521f774a970c01a1556fd2eb10ad8a78119a36120b17e5e702ccad40"
+      "size": 28903,
+      "sha256": "c06a5eb99e19395b1f9f5e22189eb09ba4a40bf8a6eda5cb07c7186de1a10d59"
     },
     {
       "path": "godot_v2/data/catalog_products.json",
@@ -1580,8 +1475,8 @@
     },
     {
       "path": "godot_v2/data/era_quests.json",
-      "size": 5913,
-      "sha256": "c6f26f6f7504a0573e06c349e76aaca84f810c9bc22d0a9b260851493760fd74"
+      "size": 5912,
+      "sha256": "f66fa6965a1b10bdca59ec350a5994028c0274bbaa402da737b3788bddc029c1"
     },
     {
       "path": "godot_v2/data/events_milestones.json",
@@ -1620,18 +1515,13 @@
     },
     {
       "path": "godot_v2/docs/p1-code-review-plan.md",
-      "size": 9791,
-      "sha256": "f2df0c9432ab070b64f16c4d1bc46d380475e8743596a6a680d6148741224b3b"
+      "size": 9580,
+      "sha256": "b8ee0a11ded103908c795c62f24ff5b67fde9690fbe638ae044fd684f8eb63f8"
     },
     {
       "path": "godot_v2/export_presets.cfg",
-      "size": 5592,
-      "sha256": "e3d96fc7182ed399e545c99b993adc3457aef7f239c53959e5da7386cb683236"
-    },
-    {
-      "path": "godot_v2/final-code-content-check.json",
-      "size": 3639,
-      "sha256": "028dd316273bb7e89d98df32414ec312b41b553f9fcdbeb80dbef5a7abc17cf1"
+      "size": 5897,
+      "sha256": "204ee85a3dc2a903dcfe7343c81cdd055d1bb722fd091ae6d5a65c81d6b9d7e7"
     },
     {
       "path": "godot_v2/launch_zgc_v2.bat",
@@ -1641,7 +1531,7 @@
     {
       "path": "godot_v2/perf-baseline.json",
       "size": 689,
-      "sha256": "e8e5f6f2e28d608b339f3497fcd059956c69697a6f72a15a9787a9c49926b921"
+      "sha256": "48cc5f6da4debe8b01d38f84f08d665955d0aa2ec6dfac936a71ca8ebd4d3552"
     },
     {
       "path": "godot_v2/project-spec.json",
@@ -1655,8 +1545,8 @@
     },
     {
       "path": "godot_v2/run_all_tests.ps1",
-      "size": 9527,
-      "sha256": "7c0f83e0df65055ba1380fc217137661035455b62b36287224d6ee384a5e9ae9"
+      "size": 10168,
+      "sha256": "3b06a77647062808770b3f32d7006a352d24716075d368a5eeb0f608904b8f74"
     },
     {
       "path": "godot_v2/run_render_probe.ps1",
@@ -1670,8 +1560,8 @@
     },
     {
       "path": "godot_v2/scenes/city_map_view.gd",
-      "size": 56303,
-      "sha256": "0011528ef22ab61ea55b160ad56ec665c180a2d03c31585be8836f45656acd1d"
+      "size": 56541,
+      "sha256": "f6ab9da05d087d39f3f0f5a41bcb1f42d60d5d4882439f8e520e0210a73a0b79"
     },
     {
       "path": "godot_v2/scenes/intro_atmosphere.gd",
@@ -1680,8 +1570,8 @@
     },
     {
       "path": "godot_v2/scenes/intro_scroll_overlay.gd",
-      "size": 30223,
-      "sha256": "74a1c01d8ac99cc2ec23f9b6d202977fc1eac75f726d542790795fb4ad1e45da"
+      "size": 30303,
+      "sha256": "1d914efb8cb9ce5a8fed4008f13a5f09afab537c8475850620dc0ec842380cb6"
     },
     {
       "path": "godot_v2/scenes/landmark_build_context.gd",
@@ -1690,8 +1580,8 @@
     },
     {
       "path": "godot_v2/scenes/main.gd",
-      "size": 220348,
-      "sha256": "59c952c4a965e31067140b46e14351187c10010b21c627e3be3d4efb872a76c0"
+      "size": 220421,
+      "sha256": "3710dda20342dbd81fd5efd0bc9bdb8c30cd52e68bd06ded0311e3a8dc5ce959"
     },
     {
       "path": "godot_v2/scenes/main.tscn",
@@ -1700,13 +1590,13 @@
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_buildings.gd",
-      "size": 144842,
-      "sha256": "11d6744a737b500acff43c0f99eba382adba71245d186b081ff51f1339fa82be"
+      "size": 144886,
+      "sha256": "32dcceaffa708fc865be1ada9f00bdbc5aca0043616962bf93bd1ec834bedcb8"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_core.gd",
-      "size": 82925,
-      "sha256": "4a5cfbd19a556c34468196aab8e19e633b8d814d220166a2711fd5b17a2bb448"
+      "size": 83010,
+      "sha256": "a372cf859f307e824c6134bfeb5794da97b8df3c70ab94c0dea7607fbfae3c92"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_materials.gd",
@@ -1720,13 +1610,13 @@
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_traffic.gd",
-      "size": 43201,
-      "sha256": "223bfaf72d73759eaefd66ed5c5003ad3a5deedcec08f80ef034bee718f79e2b"
+      "size": 44728,
+      "sha256": "51f919540502ec134ee6d25ddb54d480b957324bd0c3ac99ec4b691e7ed06e5d"
     },
     {
       "path": "godot_v2/scenes/office_interior_view.gd",
-      "size": 95575,
-      "sha256": "f78595deda2f72b9c3ef592b6193e6281cebd5c9b623cd64fd3208c8c5a5cea4"
+      "size": 94942,
+      "sha256": "555e505e8773e7755bc4309df025aebcf99bd5ca8ff9ea4b22a8db66e09b145e"
     },
     {
       "path": "godot_v2/tests/audio_suite.gd",
@@ -1739,44 +1629,14 @@
       "sha256": "c2da1e71fe865f23ca2c4b9e1bdfd5f3c78c85861147957a9481470e86a386d8"
     },
     {
-      "path": "godot_v2/tests/content_density_probe.gd",
-      "size": 13943,
-      "sha256": "773b0f2449cdcc16ea9403b543b27134935003440098cd2cd53bc04218c8fc81"
-    },
-    {
-      "path": "godot_v2/tests/d1_credit_sens_probe.gd",
-      "size": 8737,
-      "sha256": "a317b678087f333243135295529089781c44d5feb0bef98e73016027bf7b5bbc"
-    },
-    {
-      "path": "godot_v2/tests/d7_loan_rate_sens_probe.gd",
-      "size": 13997,
-      "sha256": "9a10d295773a86388f546e86020212690387191a78695bcb73869eba6688e79a"
-    },
-    {
-      "path": "godot_v2/tests/d8_holding_cost_probe.gd",
-      "size": 2791,
-      "sha256": "ea9c1c827da0a7b055f1651cb298554cdf2c37b6c40cec520a2ff8f2ac3be2f1"
-    },
-    {
       "path": "godot_v2/tests/deep_qa_suite.gd",
       "size": 107344,
       "sha256": "c02ba098a9214fc21e55d072ee5ce2c87fba919cc0816a4f05894d536d003453"
     },
     {
       "path": "godot_v2/tests/deep_ui_e2e.gd",
-      "size": 147762,
-      "sha256": "b18318963a6f9d30397c5dc2a17a1fd6e36c4739e10b1d0773d1d1dc7e12020d"
-    },
-    {
-      "path": "godot_v2/tests/design_diag_probe.gd",
-      "size": 17105,
-      "sha256": "ae6bd55c59a404f6382ff95d77d6851cd9f8bd1914cf1eb3f02fd6c22917285e"
-    },
-    {
-      "path": "godot_v2/tests/economy_diag_probe.gd",
-      "size": 16891,
-      "sha256": "c2dc533e73d38fa145119890c1a4810bb5f3e809f5763666c3455839bd943849"
+      "size": 147926,
+      "sha256": "7d922f334e65fc0131124e885d567107f2fc7d757b52e64c60871a68fc103f13"
     },
     {
       "path": "godot_v2/tests/export_bgm_wav.gd",
@@ -1789,44 +1649,14 @@
       "sha256": "544153cf338bdd5aade3a9b4b8f52adbe0a59ec62c7043a8fddcfcb33ca9f4c5"
     },
     {
-      "path": "godot_v2/tests/iterate_v2_probe.gd",
-      "size": 10723,
-      "sha256": "3d05f4e1309168b5ef2e46a33647c89566fd22fdbb8507b7437e98d047e42eec"
-    },
-    {
-      "path": "godot_v2/tests/late_game_roi_probe.gd",
-      "size": 16320,
-      "sha256": "a627702b036efc2e68ad6f09e48a347343dbae90e8fa86e4380297cec6d4ec3f"
-    },
-    {
-      "path": "godot_v2/tests/micromanage_probe.gd",
-      "size": 19501,
-      "sha256": "6e4c6b2bf3c64b52f53888c1606642d31ff6c30345f856357e654002ee6eeb68"
-    },
-    {
-      "path": "godot_v2/tests/numeric_audit_probe.gd",
-      "size": 15232,
-      "sha256": "d5a9484fb06c2a25982f0ae97b4c76fc965e28c14f1dd22bd6fe3c946d805f7d"
-    },
-    {
       "path": "godot_v2/tests/p1_regression.gd",
-      "size": 20743,
-      "sha256": "d4373b93816dbce2e056076e218d7df827a014e6d3575988df67817de24f5ae5"
+      "size": 21343,
+      "sha256": "5ddb5ea2054877c8b408f29b3ea7bbe68f39245cc55a3ae40d09432bdec905aa"
     },
     {
       "path": "godot_v2/tests/render_probe.gd",
       "size": 21720,
       "sha256": "50d0144341ad88cf516d06a7c2dcbe44faccdf14e66d22b371da1e3ed27e5238"
-    },
-    {
-      "path": "godot_v2/tests/rep_supply_probe.gd",
-      "size": 7050,
-      "sha256": "b52bb06c756b4e5b10770095849f9b48fe0621d61d499a38442c2c5fba9a9807"
-    },
-    {
-      "path": "godot_v2/tests/reputation_curve_probe.gd",
-      "size": 9986,
-      "sha256": "21a23ed38c734d9c7289b6087a47cf4cb31982cc89288587bef57112c0ece9f5"
     },
     {
       "path": "godot_v2/tests/rival_site_balance_probe.gd",
@@ -1837,11 +1667,6 @@
       "path": "godot_v2/tests/run_tests.gd",
       "size": 77124,
       "sha256": "648f3cf89b433b54e74feedb6be24cba3f0bca838d26a59f74efd11ae23bb55f"
-    },
-    {
-      "path": "godot_v2/tests/site_scale_probe.gd",
-      "size": 11946,
-      "sha256": "e6c213f47243f390b5192d5ac9fad9d7427838b93fb8c1fba236a58c53578548"
     },
     {
       "path": "godot_v2/tests/stage2_anim_test.gd",
@@ -1860,18 +1685,18 @@
     },
     {
       "path": "godot_v2/ui/celebration_overlay.gd",
-      "size": 33228,
-      "sha256": "d75d0f70184bf5b45537d891659a8979cae80a4776c4d04c6fb9fccbc3727cfe"
+      "size": 33590,
+      "sha256": "1d556ec2f913efdbe8b54768d9d82514960554c7995d34a5a67ef89fcb444d21"
     },
     {
       "path": "godot_v2/ui/game_panels.gd",
       "size": 42197,
-      "sha256": "46aada5485db405f83d5531dce5247323429708308556f6f4e508e012e2998cc"
+      "sha256": "f4ba348b153bdc4ad7840cce491db556791269ccca69f06e19b80264599c488c"
     },
     {
       "path": "godot_v2/ui/panels/estate_panel.gd",
-      "size": 24955,
-      "sha256": "52c229ad697e255e6744b6beb2ad61625fee76b8f84be5008b1b94e9684086d6"
+      "size": 24958,
+      "sha256": "ae93646ce6180ffdea4d79a194370321bf928d80a46526ee137119af531c37d7"
     },
     {
       "path": "godot_v2/ui/panels/event_dialog_panel.gd",
@@ -1880,13 +1705,13 @@
     },
     {
       "path": "godot_v2/ui/panels/finance_panel.gd",
-      "size": 28332,
-      "sha256": "9d428f96404079bcd61830a1fce6296052c5e1995156a08221534252053fa48a"
+      "size": 29060,
+      "sha256": "878fc28d78fd0a8b42df77a2bee16f28048b41a20b93890fab2134751de25d6f"
     },
     {
       "path": "godot_v2/ui/panels/finance_stocks_view.gd",
-      "size": 45262,
-      "sha256": "eb7dedb8d06ef58e845b59de23ce2b044c6a89b74e21a3346f40ff7894c57a30"
+      "size": 45982,
+      "sha256": "298c61d5375eb5a1c2205a432e496d1c9df17b996d0d1728c44b9a76bc8a7089"
     },
     {
       "path": "godot_v2/ui/panels/hall_of_fame_panel.gd",
@@ -1920,8 +1745,8 @@
     },
     {
       "path": "godot_v2/ui/panels/market/market_shelf_console.gd",
-      "size": 18294,
-      "sha256": "21ed780cf2d543b63deff0a770481b04d4a197cd6ebe03f16d62d2ef265b65fb"
+      "size": 18438,
+      "sha256": "bebdc5e62b49f1b55ad9e133db84bb35bb4a86fc36a2a20bd8e078fd0843eff9"
     },
     {
       "path": "godot_v2/ui/panels/market/market_shelf_view.gd",
@@ -1930,23 +1755,23 @@
     },
     {
       "path": "godot_v2/ui/panels/market/market_sourcing_view.gd",
-      "size": 32819,
-      "sha256": "9ad172b2a85dd562e7008a6fa42a9786c5cf305ba3795e827b8eacabae69457a"
+      "size": 32910,
+      "sha256": "79a635dd224ae0ef2f382358b3845b0c77ae376cf95b488020351b5fe75479d0"
     },
     {
       "path": "godot_v2/ui/panels/market_panel.gd",
-      "size": 10101,
-      "sha256": "07e7159fa129a1bb91a7f15bb4be58cbff28e8e225af65f11cbdb7dec6f963f0"
+      "size": 10161,
+      "sha256": "13ce49274e0ad4001b759be9616e72db8de7109ee9e40e7c227f1730b8156c97"
     },
     {
       "path": "godot_v2/ui/panels/newspaper_panel.gd",
-      "size": 37375,
-      "sha256": "da2c2dc596228392e5c323a10154142b66ae561c43429f3f37dc8c726e3e98d0"
+      "size": 37554,
+      "sha256": "ffd80d73d4a9e455a379aec05eed7254c50be0a971eba08f3a207a9297cedc11"
     },
     {
       "path": "godot_v2/ui/panels/report_panel.gd",
-      "size": 53620,
-      "sha256": "de8ff0a2547a5bf091681905c6a16ef855cb51369b1c1e334769e28a9fa71503"
+      "size": 53632,
+      "sha256": "c8050d46f4ada4d78a3135c4fc60ce35683c9fd93816b898850010be059cd606"
     },
     {
       "path": "godot_v2/ui/panels/research_panel.gd",
@@ -1955,8 +1780,8 @@
     },
     {
       "path": "godot_v2/ui/panels/research_setup_view.gd",
-      "size": 45211,
-      "sha256": "c16b21ede5daf75fae220190ea9f25e48b3ff84e47dd5d4110a43f7acf148744"
+      "size": 45291,
+      "sha256": "c25b6928943c30a30cca0557c2093bec603e230aeadcb3e1d2829808b1718b8b"
     },
     {
       "path": "godot_v2/ui/panels/rivalry_panel.gd",
@@ -1975,13 +1800,13 @@
     },
     {
       "path": "godot_v2/ui/theme_factory.gd",
-      "size": 42869,
-      "sha256": "b0edf58d1fbe05d598259e2b4abefc21704a4129234e4aea5eda9f1e26c09ecd"
+      "size": 42234,
+      "sha256": "9db5c44a6a16666be105f24f9b72c1d12fe2efa93a1900e7d6cb2133e7125d09"
     },
     {
       "path": "godot_v2/ui/ui_widgets.gd",
-      "size": 119662,
-      "sha256": "d0b0e77c3aa2bd054d587e0844b058e215abf35012c452d3bf6d4bef0d7f88dd"
+      "size": 98022,
+      "sha256": "d30e61f9bb8042f1063aa0ec73e75be1d5db7aefbee516b4e059a6ed80c6eeae"
     },
     {
       "path": "godot_v2/ui/v2_panels.gd",
@@ -1990,8 +1815,8 @@
     },
     {
       "path": "README.md",
-      "size": 10954,
-      "sha256": "19efc1ff98b45d0fd641ef2d4baf503d8541e31bb36430f4148e04ac0a80b54d"
+      "size": 11164,
+      "sha256": "95b52936b10b6a85bd3180ec7f2a5102ecdbb8362587ef3417d08566e3c029d4"
     },
     {
       "path": "THIRD_PARTY_LICENSES.txt",
@@ -2000,8 +1825,8 @@
     },
     {
       "path": "tools/build_android_local.ps1",
-      "size": 871,
-      "sha256": "9018e0e078cd3d5a657e99d6e661654b55ea44fb25a534e7d0aafcb7c152ed3f"
+      "size": 1010,
+      "sha256": "cbc591afb73b6d0e30cf4c66dfdb6bcd296282074cd211672a1b1f57ac4f354c"
     },
     {
       "path": "tools/check_inheritance_inversion.py",
@@ -2014,64 +1839,19 @@
       "sha256": "15e2768f82b9c09a1e4c8ecfcae5337af97c6a8bb6c0186c6bb56bdcf20b7d36"
     },
     {
-      "path": "tools/regen_h3_videos.ps1",
-      "size": 12161,
-      "sha256": "6f279387300a1aec5f51cdaf40943784ae31e1e9e10e3d0e4698d86247980ce9"
-    },
-    {
       "path": "tools/sign_macos_release.py",
       "size": 4203,
       "sha256": "0ea5642c3abfb7619e271268ddfb13f0d937d605ae37630f63d182b6412e7e35"
     },
     {
       "path": "tools/update_source_manifest.py",
-      "size": 2711,
-      "sha256": "450fe49b2babd0aec8b2129619eb6beb43f8b5b33cc2e38f43e79c0ce941f928"
+      "size": 3511,
+      "sha256": "bee53197b727d94279e29d06b78212f366a5926dbe5beb78af7be1c75e113b33"
     },
     {
       "path": "tools/validate_data.py",
       "size": 17517,
       "sha256": "895fc67e49ef87801f264b5d1077ae9a3cabf2257f1c62ebdea2f764a3822404"
-    },
-    {
-      "path": "videos/IPO敲钟上市.mp4",
-      "size": 3460721,
-      "sha256": "931daeb38e673147418fc58713b0bd837ed69c0d3906c031945270b02abd4abc"
-    },
-    {
-      "path": "videos/新品上市盛典.mp4",
-      "size": 2369811,
-      "sha256": "fed39445cafffd5134d74db0defc1e1a87b918b19be95559b379cf619fbfaeda"
-    },
-    {
-      "path": "videos/新品上市盛典.ogv",
-      "size": 9335110,
-      "sha256": "14d20950af321717c510440b2f541eca85b1a6d1ba9e04f62e40f7bafba4db79"
-    },
-    {
-      "path": "videos/新品上市盛典.webm",
-      "size": 3222041,
-      "sha256": "7c7ff02ec70e73cea3911cd3cadb710a271438f637d40127064c9c0bc52e7dc2"
-    },
-    {
-      "path": "videos/时代切片_1984.mp4",
-      "size": 1983590,
-      "sha256": "75d2ec4576569c130b3b504cf1815890916cb56ab15b10ba367dd90c70ddf15e"
-    },
-    {
-      "path": "videos/时代切片_1990s.mp4",
-      "size": 3795744,
-      "sha256": "57a8624f258343b2e1cdfad4dbd0136d55a652d1238073948154dd3852bd7af8"
-    },
-    {
-      "path": "videos/时代切片_2000s.mp4",
-      "size": 2777854,
-      "sha256": "ed2a347a934cc24617129f1572ecd8a9256f0b2124ae67ae81787b96266fb996"
-    },
-    {
-      "path": "videos/时代切片_2020s.mp4",
-      "size": 3462275,
-      "sha256": "8a7a59e4594f1c5ad0711d2c77f63f29318688e049e30cab3b56e619f5fbc4a2"
     }
   ]
 }

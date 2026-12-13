@@ -603,20 +603,20 @@ func _add_street_shop_row(parent: Node3D, ctr: Vector3, face_len: float, base_y:
 		var glow_mat: Material = glow_pick[absi(seed_v * 3 + bi) % glow_pick.size()]
 		var bp: Vector3 = ctr + lrot * Vector3(u, 0.0, 0.0)
 		# 石材门槛 + 深凹橱窗洞 + 室内暖光 + 木质营业柜台
-		_sbo(parent, lrot, Vector3(bay_w - 0.8, 0.40, 0.48), bp + Vector3(0.0, base_y + 0.20, 0.16), _mat_concrete, false)
-		_sbo(parent, lrot, Vector3(bay_w - 1.05, 2.20, 0.28), bp + Vector3(0.0, base_y + 1.45, 0.11), _mat_window_reveal, false)
-		_sbo(parent, lrot, Vector3(bay_w - 1.55, 1.80, 0.24), bp + Vector3(0.0, base_y + 1.42, 0.22), _mat_lobby_glow, false)
-		_sbo(parent, lrot, Vector3(bay_w - 2.10, 0.70, 0.20), bp + Vector3(0.0, base_y + 0.78, 0.38), _mat_timber, false)
+		_sbo(parent, lrot, Vector3(bay_w - 0.8, 0.40, 0.48), bp + lrot * Vector3(0.0, base_y + 0.20, 0.16), _mat_concrete, false)
+		_sbo(parent, lrot, Vector3(bay_w - 1.05, 2.20, 0.28), bp + lrot * Vector3(0.0, base_y + 1.45, 0.11), _mat_window_reveal, false)
+		_sbo(parent, lrot, Vector3(bay_w - 1.55, 1.80, 0.24), bp + lrot * Vector3(0.0, base_y + 1.42, 0.22), _mat_lobby_glow, false)
+		_sbo(parent, lrot, Vector3(bay_w - 2.10, 0.70, 0.20), bp + lrot * Vector3(0.0, base_y + 0.78, 0.38), _mat_timber, false)
 		# 外挑彩色斜雨棚（绕切向倾斜 0.26rad）+ 下沿垂帘
-		_sbo(parent, lrot, Vector3(bay_w - 0.60, 0.18, 1.95), bp + Vector3(0.0, base_y + 2.80, 1.02), awn_mat, true, 0.26)
-		_sbo(parent, lrot, Vector3(bay_w - 0.60, 0.34, 0.14), bp + Vector3(0.0, base_y + 2.46, 1.90), awn_mat, false)
+		_sbo(parent, lrot, Vector3(bay_w - 0.60, 0.18, 1.95), bp + lrot * Vector3(0.0, base_y + 2.80, 1.02), awn_mat, true, 0.26)
+		_sbo(parent, lrot, Vector3(bay_w - 0.60, 0.34, 0.14), bp + lrot * Vector3(0.0, base_y + 2.46, 1.90), awn_mat, false)
 		# 暗底店招灯箱 + 发光灯带
-		_sbo(parent, lrot, Vector3(bay_w - 0.95, 0.72, 0.32), bp + Vector3(0.0, base_y + 3.44, 0.26), _mat_dark_iron, false)
-		_sbo(parent, lrot, Vector3(bay_w - 1.45, 0.26, 0.36), bp + Vector3(0.0, base_y + 3.44, 0.30), glow_mat, false)
+		_sbo(parent, lrot, Vector3(bay_w - 0.95, 0.72, 0.32), bp + lrot * Vector3(0.0, base_y + 3.44, 0.26), _mat_dark_iron, false)
+		_sbo(parent, lrot, Vector3(bay_w - 1.45, 0.26, 0.36), bp + lrot * Vector3(0.0, base_y + 3.44, 0.30), glow_mat, false)
 		# 开间间壁石柱
-		_sbo(parent, lrot, Vector3(0.44, 3.50, 0.46), bp - lrot * Vector3(bay_w * 0.5, 0.0, 0.0) + Vector3(0.0, base_y + 1.75, 0.20), _mat_trim_light, true)
+		_sbo(parent, lrot, Vector3(0.44, 3.50, 0.46), bp + lrot * Vector3(-bay_w * 0.5, base_y + 1.75, 0.20), _mat_trim_light, true)
 	# 连续挑檐眉板：统合整排店面的商业唇线
-	_sbo(parent, lrot, Vector3(span + 0.70, 0.34, 1.30), ctr + lrot * Vector3(u_center, 0.0, 0.0) + Vector3(0.0, base_y + 3.92, 0.54), _mat_trim_light, true)
+	_sbo(parent, lrot, Vector3(span + 0.70, 0.34, 1.30), ctr + lrot * Vector3(u_center, base_y + 3.92, 0.54), _mat_trim_light, true)
 
 
 func _add_entrance_porch(parent: Node3D, ctr: Vector3, face_len: float, base_y: float, nrm: Vector3, canopy_mat: Material, trim_mat: Material) -> void:
@@ -628,13 +628,13 @@ func _add_entrance_porch(parent: Node3D, ctr: Vector3, face_len: float, base_y: 
 	for st_i in range(3):
 		var st_h: float = 0.63 - float(st_i) * 0.21
 		var st_d: float = 1.2 + float(st_i) * 0.9
-		_sbo(parent, lrot, Vector3(pw + 0.6 + float(st_i) * 0.6, st_h, st_d), ctr + Vector3(0.0, base_y + st_h * 0.5, 0.34 + st_d * 0.5), _mat_trim_light, false)
+		_sbo(parent, lrot, Vector3(pw + 0.6 + float(st_i) * 0.6, st_h, st_d), ctr + lrot * Vector3(0.0, base_y + st_h * 0.5, 0.34 + st_d * 0.5), _mat_trim_light, false)
 	# 深凹暗框门厅 + 双层高暖光玻璃门 + 竖梃横梁
-	_sbo(parent, lrot, Vector3(pw * 0.92, 3.50, 0.90), ctr + Vector3(0.0, base_y + 1.90, 0.18), _mat_window_reveal, false)
-	_sbo(parent, lrot, Vector3(pw * 0.82, 3.05, 0.76), ctr + Vector3(0.0, base_y + 1.95, 0.30), _mat_lobby_glow, false)
-	_sbo(parent, lrot, Vector3(pw * 0.86, 0.18, 0.86), ctr + Vector3(0.0, base_y + 3.28, 0.36), _mat_dark_iron, false)
+	_sbo(parent, lrot, Vector3(pw * 0.92, 3.50, 0.90), ctr + lrot * Vector3(0.0, base_y + 1.90, 0.18), _mat_window_reveal, false)
+	_sbo(parent, lrot, Vector3(pw * 0.82, 3.05, 0.76), ctr + lrot * Vector3(0.0, base_y + 1.95, 0.30), _mat_lobby_glow, false)
+	_sbo(parent, lrot, Vector3(pw * 0.86, 0.18, 0.86), ctr + lrot * Vector3(0.0, base_y + 3.28, 0.36), _mat_dark_iron, false)
 	for mx_e in [-pw * 0.24, 0.0, pw * 0.24]:
-		_sbo(parent, lrot, Vector3(0.22, 3.12, 0.86), ctr + Vector3(0.0, base_y + 1.95, 0.34), _mat_dark_iron, false)
+		_sbo(parent, lrot, Vector3(0.22, 3.12, 0.86), ctr + lrot * Vector3(mx_e, base_y + 1.95, 0.34), _mat_dark_iron, false)
 	for hdl_s in [-0.34, 0.34]:
 		_sbo(parent, lrot, Vector3(0.10, 0.72, 0.14), ctr + lrot * Vector3(hdl_s, 0.0, 0.78) + Vector3(0.0, base_y + 1.30, 0.0), trim_mat, false)
 	# 双侧石材门墩柱 + 柱帽
@@ -642,9 +642,9 @@ func _add_entrance_porch(parent: Node3D, ctr: Vector3, face_len: float, base_y: 
 		_sbo(parent, lrot, Vector3(1.05, 3.90, 1.15), ctr + lrot * Vector3(sx * pw * 0.5, 0.0, 0.62) + Vector3(0.0, base_y + 1.95, 0.0), _mat_trim_light, true)
 		_sbo(parent, lrot, Vector3(1.28, 0.32, 1.38), ctr + lrot * Vector3(sx * pw * 0.5, 0.0, 0.62) + Vector3(0.0, base_y + 4.00, 0.0), trim_mat, false)
 	# 外挑雨棚 + 檐板压顶 + 檐下暖光灯带 + 两根金属支承柱
-	_sbo(parent, lrot, Vector3(pw + 1.7, 0.52, 3.20), ctr + Vector3(0.0, base_y + 4.02, 2.35), canopy_mat, true)
-	_sbo(parent, lrot, Vector3(pw + 2.0, 0.20, 3.45), ctr + Vector3(0.0, base_y + 4.32, 2.35), trim_mat, false)
-	_sbo(parent, lrot, Vector3(pw * 0.84, 0.16, 0.40), ctr + Vector3(0.0, base_y + 3.70, 3.70), _mat_led_gold, false)
+	_sbo(parent, lrot, Vector3(pw + 1.7, 0.52, 3.20), ctr + lrot * Vector3(0.0, base_y + 4.02, 2.35), canopy_mat, true)
+	_sbo(parent, lrot, Vector3(pw + 2.0, 0.20, 3.45), ctr + lrot * Vector3(0.0, base_y + 4.32, 2.35), trim_mat, false)
+	_sbo(parent, lrot, Vector3(pw * 0.84, 0.16, 0.40), ctr + lrot * Vector3(0.0, base_y + 3.70, 3.70), _mat_led_gold, false)
 	for sx in [-1.0, 1.0]:
 		_cyl(parent, 0.30, 3.80, ctr + lrot * Vector3(sx * pw * 0.42, 0.0, 3.45) + Vector3(0.0, base_y + 1.95, 0.0), trim_mat, true)
 
@@ -740,9 +740,9 @@ func _add_facade_base_band(parent: Node3D, ctr: Vector3, w: float, d: float, bas
 		var lrot: Basis = Basis(Vector3.UP, atan2(nrm.x, nrm.z))
 		var fp: Vector3 = ctr + fc
 		# 幕墙/基座面板 + 上下压边线脚
-		_sbo(parent, lrot, Vector3(flen - 0.4, band_h, 0.26), fp + Vector3(0.0, base_y + band_h * 0.5, 0.10), panel_m, false)
-		_sbo(parent, lrot, Vector3(flen - 0.2, 0.22, 0.40), fp + Vector3(0.0, base_y + band_h + 0.10, 0.14), _mat_trim_light, false)
-		_sbo(parent, lrot, Vector3(flen - 0.2, 0.26, 0.44), fp + Vector3(0.0, base_y + 0.13, 0.16), _mat_trim_light, false)
+		_sbo(parent, lrot, Vector3(flen - 0.4, band_h, 0.26), fp + lrot * Vector3(0.0, base_y + band_h * 0.5, 0.10), panel_m, false)
+		_sbo(parent, lrot, Vector3(flen - 0.2, 0.22, 0.40), fp + lrot * Vector3(0.0, base_y + band_h + 0.10, 0.14), _mat_trim_light, false)
+		_sbo(parent, lrot, Vector3(flen - 0.2, 0.26, 0.44), fp + lrot * Vector3(0.0, base_y + 0.13, 0.16), _mat_trim_light, false)
 		# 竖向分格铝梃（玻璃幕墙）/ 深色勒脚竖缝（砖石基座）
 		var n_mull: int = maxi(2, int(flen / 3.2))
 		for mi_x in range(n_mull + 1):

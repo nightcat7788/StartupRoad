@@ -34,12 +34,20 @@ static func _eval_condition(state: GameState, data: DataLoader, cond: Dictionary
 			var min_c: int = int(cond.get("min_cash", 50000))
 			var best_sc: int = 0
 			for op in state.own_products:
-				best_sc = maxi(best_sc, int((op as Dictionary).get("weighted_score", 0)))
+				var op_d: Dictionary = op as Dictionary
+				if bool(op_d.get("acquired_from_rival", false)):
+					continue
+				best_sc = maxi(best_sc, int(op_d.get("weighted_score", 0)))
 			var ok_sc: bool = best_sc >= tgt_sc and state.cash >= min_c
+			var prog_s: String = "最高%d/%d分" % [best_sc, tgt_sc]
+			var ratio_s: float = clampf(float(best_sc) / float(maxi(1, tgt_sc)), 0.0, 1.0)
+			if best_sc >= tgt_sc and state.cash < min_c:
+				prog_s = "最高%d/%d分 · 现金需≥%s" % [best_sc, tgt_sc, ThemeFactory.fmt_compact_money(min_c)]
+				ratio_s = 0.95
 			return {
 				"done": ok_sc,
-				"progress_text": "最高%d/%d分" % [best_sc, tgt_sc],
-				"ratio": clampf(float(best_sc) / float(maxi(1, tgt_sc)), 0.0, 1.0),
+				"progress_text": prog_s,
+				"ratio": ratio_s,
 			}
 		"total_revenue":
 			var tgt_rev: int = maxi(1, int(cond.get("target", 1500000)))
@@ -285,21 +293,23 @@ static func step_monthly_quests(state: GameState, data: DataLoader, events: Arra
 		var st_q: Dictionary = evaluate_era_status(state, data, q)
 		var rec: Dictionary = (state.era_quest_progress.get(eid, {}) as Dictionary).duplicate(true)
 		var was_done: bool = bool(rec.get("main_done", false)) or state.completed_era_quests.has(eid)
+		var past_era: bool = state.year > int(q.get("end_year", 2026))
 		if bool(st_q["main_done"]) and not was_done:
 			rec["main_done"] = true
 			rec["done_date"] = state.date_string()
 			state.completed_era_quests[eid] = state.date_string()
 			state.era_quest_progress[eid] = rec
-			events.append({
-				"type": "era_quest_ready",
-				"room": "boss",
-				"title": "时代主线达成 · %s" % String(q.get("title", "")),
-				"text": "已达成【%s】阶段主线目标！可在右上主线浮岛或【总裁驾驶舱 → 时代目标链】领取称号「%s」与阶段奖励。" % [
-					String(q.get("era_label", "")), String(q.get("badge_title", ""))
-				],
-			})
+			if not past_era:
+				events.append({
+					"type": "era_quest_ready",
+					"room": "boss",
+					"title": "时代主线达成 · %s" % String(q.get("title", "")),
+					"text": "已达成【%s】阶段主线目标！可在右上主线浮岛或【总裁驾驶舱 → 时代目标链】领取称号「%s」与阶段奖励。" % [
+						String(q.get("era_label", "")), String(q.get("badge_title", ""))
+					],
+				})
 		# 跨过该年代末年时，若已达成但玩家忘记手动点领奖，自动补发防漏领
-		if state.year > int(q.get("end_year", 2026)) and bool(st_q["main_done"]) and not bool(rec.get("claimed", false)):
+		if past_era and bool(st_q["main_done"]) and not bool(rec.get("claimed", false)):
 			claim_era_reward(state, data, eid)
 
 

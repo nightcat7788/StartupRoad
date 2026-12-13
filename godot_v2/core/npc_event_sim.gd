@@ -1495,7 +1495,8 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 				if int(op_p.get("id", -1)) == patch_pid:
 					var old_score: int = int(op_p.get("weighted_score", 70))
 					op_p["weighted_score"] = mini(99, old_score + 2)
-					state.record_premium_threshold_crossing(old_score, int(op_p["weighted_score"]))
+					if not bool(op_p.get("acquired_from_rival", false)):
+						state.record_premium_threshold_crossing(old_score, int(op_p["weighted_score"]))
 					op_p["focus_extra_life"] = int(op_p.get("focus_extra_life", 0)) + 4
 					p_nm_out = String(op_p.get("name", p_nm_out))
 					break

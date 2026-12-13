@@ -150,12 +150,14 @@ static func render_newspaper(
 
 	var ed_year: int = int(ed.get("year", int(String(ed.get("date", "1984")).left(4))))
 	# 报头右上：本月我司经营快报卡（对照设计稿 #10 新增板块，数据全部来自 state.last_month_summary）
+	var is_current_issue: bool = (safe_idx == 0)
 	var top_body: HBoxContainer = HBoxContainer.new()
 	top_body.add_theme_constant_override("separation", 12)
 	mv.add_child(top_body)
 	# 对照设计稿 #10：头版社论插画放大为大幅版面图（原 196×72 读成小缩略图）
 	_add_lead_section(top_body, ed, ed_year, 20, Vector2(280, 122), 4)
-	top_body.add_child(_make_company_flash_card(state))
+	if is_current_issue:
+		top_body.add_child(_make_company_flash_card(state))
 
 	var mid_h: HBoxContainer = HBoxContainer.new()
 	mid_h.add_theme_constant_override("separation", 12)
@@ -215,21 +217,22 @@ static func render_newspaper(
 			sh.add_child(UiWidgets.make_label("¥%.2f" % float(sb.get("price", 0.0)), 12, ThemeFactory.COL_NEWSPRINT_SUB))
 			sh.add_child(UiWidgets.make_badge("%s%.1f%%" % ["+" if up else "", chg], ThemeFactory.COL_RED_SOFT if up else ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_RED_DARK if up else ThemeFactory.COL_GREEN_DARK))
 
-	var mid_rule: ColorRect = ColorRect.new()
-	mid_rule.color = ThemeFactory.COL_NEWSPRINT_RULE
-	mid_rule.custom_minimum_size = Vector2(0, 1)
-	rv.add_child(mid_rule)
-	rv.add_child(UiWidgets.make_label("中关村活跃友商实力三甲（现金榜）", 13, ThemeFactory.COL_NEWSPRINT_INK, true))
-	var top_rvs: Array = act_rvs.duplicate()
-	top_rvs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("cash", 0)) > int(b.get("cash", 0)))
-	for ri in range(mini(3, top_rvs.size())):
-		var trv: Dictionary = top_rvs[ri]
-		var rvh: HBoxContainer = HBoxContainer.new()
-		rv.add_child(rvh)
-		var rvl: Label = UiWidgets.make_label("%d. %s" % [ri + 1, String(trv.get("name", ""))], 12, ThemeFactory.COL_NEWSPRINT_INK, true)
-		rvl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		rvh.add_child(rvl)
-		rvh.add_child(UiWidgets.make_label("现金 %s · 声望 %d" % [ThemeFactory.fmt_compact_money(int(trv.get("cash", 0))), int(trv.get("reputation", 25))], 11, ThemeFactory.COL_NEWSPRINT_SUB))
+	if is_current_issue:
+		var mid_rule: ColorRect = ColorRect.new()
+		mid_rule.color = ThemeFactory.COL_NEWSPRINT_RULE
+		mid_rule.custom_minimum_size = Vector2(0, 1)
+		rv.add_child(mid_rule)
+		rv.add_child(UiWidgets.make_label("中关村活跃友商实力三甲（现金榜）", 13, ThemeFactory.COL_NEWSPRINT_INK, true))
+		var top_rvs: Array = act_rvs.duplicate()
+		top_rvs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("cash", 0)) > int(b.get("cash", 0)))
+		for ri in range(mini(3, top_rvs.size())):
+			var trv: Dictionary = top_rvs[ri]
+			var rvh: HBoxContainer = HBoxContainer.new()
+			rv.add_child(rvh)
+			var rvl: Label = UiWidgets.make_label("%d. %s" % [ri + 1, String(trv.get("name", ""))], 12, ThemeFactory.COL_NEWSPRINT_INK, true)
+			rvl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			rvh.add_child(rvl)
+			rvh.add_child(UiWidgets.make_label("现金 %s · 声望 %d" % [ThemeFactory.fmt_compact_money(int(trv.get("cash", 0))), int(trv.get("reputation", 25))], 11, ThemeFactory.COL_NEWSPRINT_SUB))
 
 	var bot_h: HBoxContainer = HBoxContainer.new()
 	bot_h.add_theme_constant_override("separation", 12)
@@ -259,8 +262,9 @@ static func render_newspaper(
 		cl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cwv.add_child(cl)
 
-	# 右下新增板块：中关村科创股龙虎榜（6 行实时行情，股市未开市时仅给占位说明）
-	bot_h.add_child(_make_stock_leader_card(state, false))
+	# 仅最新一期且尚未在右栏展示过股市龙虎榜时附带实时科创股卡片（避免往期串入当年数据或同页双榜）
+	if is_current_issue and sboard.is_empty():
+		bot_h.add_child(_make_stock_leader_card(state, false))
 
 
 static func render_monthly_gazette(

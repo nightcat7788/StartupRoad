@@ -331,24 +331,8 @@ func _compute_bg_rect(view_size: Vector2, tier: int) -> Rect2:
 	return Rect2((view_size.x - dw) * 0.5, (view_size.y - dh) * 0.5, dw, dh)
 
 
-func _make_glass_box(radius: int = 12, border_col: Color = ThemeFactory.COL_HUD_GOLD_BORDER, pad_x: int = 12, pad_y: int = 9, bg_a: float = 0.90) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = Color(0.102, 0.125, 0.118, bg_a)
-	sb.border_color = border_col
-	sb.set_border_width_all(1)
-	sb.border_width_top = 2
-	sb.set_corner_radius_all(radius)
-	sb.content_margin_left = pad_x
-	sb.content_margin_right = pad_x
-	sb.content_margin_top = pad_y
-	sb.content_margin_bottom = pad_y
-	sb.shadow_color = Color(0.03, 0.05, 0.04, 0.42)
-	sb.shadow_size = 14
-	sb.shadow_offset = Vector2(0, 5)
-	return sb
-
-
 var _overlay_dimmed: bool = false
+var _dimmed_settled: bool = false
 var _dim_tween: Tween = null
 
 
@@ -381,6 +365,7 @@ func set_overlay_dimmed(on: bool, immediate: bool = false) -> void:
 	# 弹窗打开时同步淡出「总部设施浮卡 / 员工调岗浮卡」并暂停绘制房间微标
 	if _overlay_dimmed != on:
 		_overlay_dimmed = on
+		_dimmed_settled = false
 		queue_redraw()
 	if _dim_tween != null and _dim_tween.is_valid():
 		_dim_tween.kill()
@@ -900,7 +885,7 @@ func _rebuild_staff_rail() -> void:
 	# 动态收敛左下胶囊宽度（最多展示 6 个头像不溢出，超出自动横向滚动）
 	var slots: int = state.staff.size() + 1
 	var target_w: float = clampf(float(slots) * 62.0 + 26.0, 204.0, 412.0)
-	_staff_dock.offset_right = 14.0 + target_w
+	_staff_dock.offset_right = 14.0 + float(_safe_pl) + target_w
 
 
 func _rebuild_staff_popover() -> void:
@@ -1077,6 +1062,8 @@ func _process(delta: float) -> void:
 	_sync_static_layer()
 	if not is_visible_in_tree():
 		return
+	if _overlay_dimmed and _dimmed_settled and _floaters.is_empty():
+		return
 	_anim_t += delta
 	_pending_anim_dt = minf(0.1, _pending_anim_dt + delta)
 	if not _floaters.is_empty():
@@ -1089,6 +1076,8 @@ func _process(delta: float) -> void:
 	_step_ambient_bubble(delta)
 	if visible:
 		queue_redraw()
+		if _overlay_dimmed:
+			_dimmed_settled = true
 
 
 func _step_ambient_bubble(delta: float) -> void:
@@ -1508,10 +1497,6 @@ func _draw() -> void:
 	for zid in rooms_cfg.keys():
 		if _overlay_dimmed:
 			break
-		var rcfg: Dictionary = rooms_cfg[zid]
-		var pin_c: Vector2 = _norm_pt(bg_rect, rcfg["pin"])
-		if _guide_visible and String(zid) == "lab":
-			pin_c = Vector2(maxf(pin_c.x + 76.0, 504.0), maxf(pin_c.y - 14.0, 96.0))
 		var zc: Color = zone_meta[zid]["c"]
 		var hov: bool = (_hovered_zone == String(zid))
 		var lift_y: float = -3.0 if hov else 0.0

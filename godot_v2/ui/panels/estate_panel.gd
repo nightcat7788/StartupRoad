@@ -43,7 +43,7 @@ static func render(
 
 	var tab_items: Array = [
 		{"id": 0, "label": "全部开放 (%d)" % open_lms.size(), "icon": "estate"},
-		{"id": 1, "label": "待拍/待建空地 (%d)" % open_vacant_avail.size(), "icon": "map", "accent": ThemeFactory.COL_GOLD},
+		{"id": 1, "label": "待拍/待建空地 (%d)" % open_vacant_avail.size(), "icon": "estate", "accent": ThemeFactory.COL_GOLD},
 		{"id": 2, "label": "我方资产 (%d)" % own_lms.size(), "icon": "company"},
 		{"id": 3, "label": "成熟写字楼 (%d)" % built_lms.size(), "icon": "estate"},
 	]

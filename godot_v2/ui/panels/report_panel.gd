@@ -65,7 +65,7 @@ class DualCostTrendChart extends Control:
 			var frac: float = float(g) / 4.0
 			var gy: float = pad_t + plot_h * (1.0 - frac)
 			draw_line(Vector2(pad_l, gy), Vector2(pad_l + plot_w, gy), ThemeFactory.COL_BORDER_LIGHT, 1.0)
-			draw_string(font, Vector2(6.0, gy + 4.0), "%d万" % int(round(top_v * frac / 10000.0)), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_MUTED)
+			draw_string(font, Vector2(4.0, gy + 4.0), ThemeFactory.fmt_compact_money(int(round(top_v * frac))), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_MUTED)
 		var eff_slots: int = maxi(4, n)
 		var step: float = plot_w / float(eff_slots)
 		var offset_x: float = pad_l + (plot_w - step * float(n)) * 0.5

@@ -285,14 +285,11 @@ func add_reputation(delta: int) -> int:
 	var target: float = _scaled_rep_delta(float(delta), before)
 	if target == 0.0:
 		return 0
-	rep_progress += target
-	var whole: int = int(floor(rep_progress))
-	if whole == 0:
-		rep_last_delta = target
-		return 0
-	rep_progress -= float(whole)
-	reputation = clampi(before + whole, 0, 100)
-	rep_last_delta = float(reputation - before) + (rep_progress - pool_before)
+	var before_val: float = float(before) + pool_before
+	var after_val: float = clampf(before_val + target, 0.0, 100.0)
+	reputation = int(floor(after_val))
+	rep_progress = after_val - float(reputation)
+	rep_last_delta = after_val - before_val
 	return reputation - before
 
 
@@ -728,7 +725,8 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.total_own_products_launched = _safe_int(d.get("total_own_products_launched", st.own_products.size()), st.own_products.size(), 0, 1000000)
 	var premium_fallback: int = 0
 	for op_premium in st.own_products:
-		if _safe_int((op_premium as Dictionary).get("weighted_score", 0), 0, 0, 100) >= 80:
+		var op_pm_d: Dictionary = op_premium as Dictionary
+		if not bool(op_pm_d.get("acquired_from_rival", false)) and _safe_int(op_pm_d.get("weighted_score", 0), 0, 0, 100) >= 80:
 			premium_fallback += 1
 	st.total_premium_products = maxi(premium_fallback, _safe_int(d.get("total_premium_products", premium_fallback), premium_fallback, 0, 1000000))
 	st.peak_net_worth = _safe_int(d.get("peak_net_worth", st.cash), st.cash, -1000000000000000, 1000000000000000)

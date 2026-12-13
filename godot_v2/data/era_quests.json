@@ -13,7 +13,7 @@
       "main_paths": [
         {
           "id": "rd_quality_75",
-          "label": "路径A（自研立牌）：推出首款评分 ≥75 的自研产品并实现正现金流",
+          "label": "路径A（自研立牌）：推出首款评分 ≥75 的自研产品且现金 ≥ ¥5万",
           "kind": "own_score_and_cash",
           "target_score": 75,
           "min_cash": 50000

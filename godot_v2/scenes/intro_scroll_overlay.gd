@@ -121,9 +121,6 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
 	_build_ui()
-	# 预取首段与次段时代短片：把解码开销放在开场片头之前，章节切换时即可瞬时换片
-	_ensure_era(0)
-	_ensure_era(1)
 
 
 func _build_ui() -> void:
@@ -423,6 +420,9 @@ func start_playback(audio_ref: AudioSynth = null, p_restore_year: int = -1) -> v
 	_kill_pulse()
 	_active = true
 	visible = true
+	# 仅在真正播放片头时再解码首段与次段时代短片，避免续档启动白占移动端显存
+	_ensure_era(0)
+	_ensure_era(1)
 	# 首帧即把章节 0 的文字与时代配乐落定（不播转场），片头标题卡随后盖上来
 	_sync_layout(0.0, true)
 	_start_title_phase()
@@ -808,6 +808,10 @@ func _finish() -> void:
 	_kill_pulse()
 	_hide_title_instant()
 	_pause_era_video()
+	if _era_rect != null:
+		_era_rect.texture = null
+	_era_anims.clear()
+	_era_chap = -1
 	visible = false
 	modulate.a = 1.0
 	if _audio_ref != null:

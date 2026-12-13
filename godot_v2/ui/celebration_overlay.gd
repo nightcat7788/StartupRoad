@@ -215,6 +215,8 @@ func play_launch_gala(payload: Dictionary) -> void:
 	var has_gala_video: bool = gala_anim != null
 	var gala_bg: TextureRect = null
 	if has_gala_video:
+		gala_anim.current_frame = 0
+		gala_anim.pause = false
 		gala_bg = TextureRect.new()
 		gala_bg.texture = gala_anim
 		gala_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -372,6 +374,8 @@ func play_ipo_bell(payload: Dictionary) -> void:
 	var has_ipo_video: bool = ipo_anim != null
 	var ipo_bg: TextureRect = null
 	if has_ipo_video:
+		ipo_anim.current_frame = 0
+		ipo_anim.pause = false
 		ipo_bg = TextureRect.new()
 		ipo_bg.texture = ipo_anim
 		ipo_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -568,22 +572,21 @@ func play_ending_hall(payload: Dictionary) -> void:
 	tw.parallel().tween_property(crest, "modulate:a", 1.0, 0.16)
 	tw.parallel().tween_property(title, "modulate:a", 1.0, 0.24)
 	elapsed += 0.38
-	var first_done: bool = false
-	for b_raw in bars:
-		var b_d: Dictionary = b_raw as Dictionary
+	for bi_bar in range(bars.size()):
+		var b_d: Dictionary = bars[bi_bar] as Dictionary
 		var pb2: ProgressBar = b_d["pb"] as ProgressBar
 		var l2: Label = b_d["lbl"] as Label
 		var vl2: Label = b_d["vlbl"] as Label
 		var sc2: int = int(b_d["score"])
-		if not first_done:
-			first_done = true
+		if bi_bar == 0:
 			tw.tween_property(pb2, "value", float(sc2), 0.22)
 			tw.parallel().tween_property(l2, "modulate:a", 1.0, 0.18)
 			tw.parallel().tween_property(vl2, "modulate:a", 1.0, 0.18)
 		else:
-			tw.parallel().tween_property(pb2, "value", float(sc2), 0.22).set_delay(0.06)
-			tw.parallel().tween_property(l2, "modulate:a", 1.0, 0.18).set_delay(0.06)
-			tw.parallel().tween_property(vl2, "modulate:a", 1.0, 0.18).set_delay(0.06)
+			var dly: float = 0.06 * float(bi_bar)
+			tw.parallel().tween_property(pb2, "value", float(sc2), 0.22).set_delay(dly)
+			tw.parallel().tween_property(l2, "modulate:a", 1.0, 0.18).set_delay(dly)
+			tw.parallel().tween_property(vl2, "modulate:a", 1.0, 0.18).set_delay(dly)
 	elapsed += 0.22 + 0.06 * float(maxi(0, bars.size() - 1))
 	tw.tween_property(total, "modulate:a", 1.0, 0.14)
 	if score > 0:
@@ -762,6 +765,14 @@ func _kill_tween_ref(tw: Tween) -> void:
 
 func _teardown() -> void:
 	_playing = false
+	if _gala_anim_cache != null:
+		_gala_anim_cache.pause = true
+		_gala_anim_cache.current_frame = 0
+		_gala_anim_cache = null
+	if _ipo_anim_cache != null:
+		_ipo_anim_cache.pause = true
+		_ipo_anim_cache.current_frame = 0
+		_ipo_anim_cache = null
 	_clear_stage()
 	if _scrim != null:
 		_scrim.visible = false

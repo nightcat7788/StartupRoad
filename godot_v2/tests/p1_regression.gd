@@ -130,13 +130,21 @@ func _t3_flash_sale(data: DataLoader) -> void:
 	st.own_products.append(_own_product(9001, 1000, 0, 500))
 	var r: Dictionary = MarketSim.start_own_flash_sale(st, 9001)
 	_assert(bool(r.get("ok", false)) and int(st.own_products[0]["sell_price"]) == 750, "P1-3 前置：特卖开启后售价 75 折 = 750")
-	for _i in range(2):
-		TurnEngine.advance_month(st, data)
+	TurnEngine.advance_month(st, data)
+	var m1_rev: int = int(st.own_products[0].get("total_revenue", 0))
+	TurnEngine.advance_month(st, data)
 	var op: Dictionary = st.own_products[0]
+	var m2_sold: int = int(op.get("last_month_sold", 0))
+	var m2_rev: int = int(op.get("total_revenue", 0)) - m1_rev
+	_assert(m2_sold > 0 and m2_rev == m2_sold * 750, "P1-3 第 2 月清仓结算必须按 75 折 750 元计价（实测 sold=%d rev=%d）" % [m2_sold, m2_rev])
 	_assert(int(op.get("flash_sale_months", -1)) == 0, "P1-3 前置：2 个月后特卖结束")
 	_assert(int(op.get("sell_price", 0)) == 1000, "P1-3 特卖结束后售价必须还原为 1000（修复前永久停在 %d）" % int(op.get("sell_price", 0)))
 	var r2: Dictionary = MarketSim.start_own_flash_sale(st, 9001)
 	_assert(bool(r2.get("ok", false)) and int(st.own_products[0]["sell_price"]) == 750, "P1-3 再次特卖必须从原价起算（修复前复利下探）")
+	st.reputation = 100
+	st.rep_progress = 0.0
+	st.add_reputation(5)
+	_assert(st.rep_value() <= 100.0 and st.rep_last_delta >= 0.0, "P1-3 声望封顶 100 后不得溢出或报负增量（val=%.2f delta=%.2f）" % [st.rep_value(), st.rep_last_delta])
 
 
 # ---------------------------------------------------------------- P1-4

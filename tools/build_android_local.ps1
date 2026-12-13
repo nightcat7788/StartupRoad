@@ -19,6 +19,12 @@ if (-not $password) {
     throw 'Local Android password file is empty.'
 }
 
-& $buildScript -Configuration Release -Platform Android -SkipTests:$SkipTests `
-    -AndroidKeystorePath $keystorePath -AndroidKeyPass $password
-exit $LASTEXITCODE
+$env:ZGC_ANDROID_KEY_PASS = $password
+try {
+    & $buildScript -Configuration Release -Platform Android -SkipTests:$SkipTests `
+        -AndroidKeystorePath $keystorePath
+    $buildExit = $LASTEXITCODE
+} finally {
+    Remove-Item Env:ZGC_ANDROID_KEY_PASS -ErrorAction SilentlyContinue
+}
+exit $buildExit
