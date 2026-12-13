@@ -34,6 +34,9 @@ const SORT_OPTIONS: Array = [
 static var dept_filter: String = "all"
 static var sort_mode: String = "default"
 static var page_index: int = 0
+static var mkt_page_index: int = 0
+static var leg_page_index: int = 0
+const MARKET_PAGE_SIZE: int = 8
 
 
 static func render(
@@ -211,6 +214,10 @@ static func render(
 				g_gen.add_child(_build_talent_card(state, data, gc, false, on_notify, on_open_chat, on_guide_pulse))
 
 		if not mkt_cands.is_empty():
+			var mkt_pg_total: int = maxi(1, int(ceil(float(mkt_cands.size()) / float(MARKET_PAGE_SIZE))))
+			mkt_page_index = clampi(mkt_page_index, 0, mkt_pg_total - 1)
+			var mkt_start: int = mkt_page_index * MARKET_PAGE_SIZE
+			var mkt_page: Array = mkt_cands.slice(mkt_start, mini(mkt_start + MARKET_PAGE_SIZE, mkt_cands.size()))
 			body.add_child(UiWidgets.make_section_header("中关村在野专才（直接签约 · 共 %d 位）" % mkt_cands.size(), "具备较强实战经验的自由工程师与销售专才，支付 1 倍月薪即可直接入职"))
 			var vp_w_t3: float = body.get_viewport_rect().size.x if body.is_inside_tree() else 1280.0
 			var g_mk: GridContainer = GridContainer.new()
@@ -218,9 +225,13 @@ static func render(
 			g_mk.add_theme_constant_override("h_separation", 12)
 			g_mk.add_theme_constant_override("v_separation", 10)
 			body.add_child(g_mk)
-			# 完整渲染全部在野专才，确保计数与可见卡片 100% 一致
-			for mc in mkt_cands:
+			for mc in mkt_page:
 				g_mk.add_child(_build_talent_card(state, data, mc, false, on_notify, on_open_chat, on_guide_pulse))
+			if mkt_pg_total > 1:
+				body.add_child(_build_list_pager(mkt_page_index, mkt_pg_total, MARKET_PAGE_SIZE, mkt_cands.size(), "共 %d 位在野专才" % mkt_cands.size(), "提示：支付 1 倍月薪即可直接签约入职，按年代持续解锁新专才。", func(next_p: int) -> void:
+					mkt_page_index = next_p
+					on_tab.call(1)
+				))
 
 		var tip_c: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_AMBER_SOFT)
 		body.add_child(tip_c)
@@ -248,15 +259,23 @@ static func render(
 			body.add_child(ec)
 			ec.add_child(UiWidgets.make_label("当前年代所有已履新传奇名将均已为您效力！", 13, ThemeFactory.COL_MUTED))
 		else:
+			var leg_pg_total: int = maxi(1, int(ceil(float(leg_cands.size()) / float(MARKET_PAGE_SIZE))))
+			leg_page_index = clampi(leg_page_index, 0, leg_pg_total - 1)
+			var leg_start: int = leg_page_index * MARKET_PAGE_SIZE
+			var leg_page: Array = leg_cands.slice(leg_start, mini(leg_start + MARKET_PAGE_SIZE, leg_cands.size()))
 			var vp_w_t4: float = body.get_viewport_rect().size.x if body.is_inside_tree() else 1280.0
 			var g2: GridContainer = GridContainer.new()
 			g2.columns = ThemeFactory.responsive_grid_columns(vp_w_t4, 2, 430.0)
 			g2.add_theme_constant_override("h_separation", 12)
 			g2.add_theme_constant_override("v_separation", 8)
 			body.add_child(g2)
-			# 完整渲染全部现役传奇名将（消除 16 人硬截断）
-			for lc in leg_cands:
+			for lc in leg_page:
 				g2.add_child(_build_talent_card(state, data, lc, false, on_notify, on_open_chat, on_guide_pulse, on_open_poach))
+			if leg_pg_total > 1:
+				body.add_child(_build_list_pager(leg_page_index, leg_pg_total, MARKET_PAGE_SIZE, leg_cands.size(), "共 %d 位现役传奇名将" % leg_cands.size(), "提示：可翻页浏览全部现役传奇，无需硬截断即可完整查阅。", func(next_p: int) -> void:
+					leg_page_index = next_p
+					on_tab.call(2)
+				))
 
 
 static func _build_talent_card(
@@ -673,13 +692,18 @@ static func _build_staff_toolbar(state: GameState, on_tab: Callable) -> PanelCon
 	return bar
 
 
-# 分页页脚：‹ 1/N ›（首页左箭头置灰 / 末页右箭头置灰）+ 共 N 个在职员工 + 提示语
+# 分页页脚：‹ 1/N ›（首页左箭头置灰 / 末页右箭头置灰）+ 计数 + 提示语
 static func _build_staff_pager(total_n: int, on_tab: Callable) -> PanelContainer:
 	var pg_size: int = _staff_page_size()
 	var pg_total: int = _staff_page_count(total_n)
+	return _build_list_pager(page_index, pg_total, pg_size, total_n, "共 %d 个在职员工" % total_n, "提示：员工忠诚度过低可能被同行挖角，可通过谈心或加薪稳定忠诚度。", func(next_p: int) -> void:
+		page_index = next_p
+		on_tab.call(0)
+	)
+
+
+static func _build_list_pager(cur_pg: int, pg_total: int, pg_size: int, total_n: int, count_text: String, tip_text: String, on_page: Callable) -> PanelContainer:
 	var foot_bar: PanelContainer = PanelContainer.new()
-	# 节点名 TalentPagerAction：若后续需要把页脚置底固定（如卖场页脚那样），
-	# 可在 GamePanels 中调用 _dock_modal_action("TalentPagerAction")，本文件不改动 GamePanels。
 	foot_bar.name = "TalentPagerAction"
 	foot_bar.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_CARD_BORDER, 10, 6))
 	var foot_hb: HBoxContainer = HBoxContainer.new()
@@ -694,45 +718,43 @@ static func _build_staff_pager(total_n: int, on_tab: Callable) -> PanelContainer
 	b_prev.text = "‹"
 	b_prev.tooltip_text = "上一页"
 	b_prev.custom_minimum_size = Vector2(28, ThemeFactory.eff_btn_height(26.0))
-	b_prev.disabled = page_index <= 0
+	b_prev.disabled = cur_pg <= 0
 	ThemeFactory.style_ghost_button(b_prev, ThemeFactory.COL_PRIMARY, 6)
 	b_prev.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(14))
 	b_prev.pressed.connect(func() -> void:
 		var sc_p: ScrollContainer = _find_scroll(b_prev)
-		page_index = maxi(0, page_index - 1)
-		on_tab.call(0)
+		on_page.call(maxi(0, cur_pg - 1))
 		if sc_p != null:
 			sc_p.scroll_vertical = 0
 	)
 	pg_hb.add_child(b_prev)
 
-	var pg_lbl: Label = UiWidgets.make_label("%d/%d" % [page_index + 1, pg_total], ThemeFactory.FONT_META, ThemeFactory.COL_TEXT, true)
+	var pg_lbl: Label = UiWidgets.make_label("%d/%d" % [cur_pg + 1, pg_total], ThemeFactory.FONT_META, ThemeFactory.COL_TEXT, true)
 	pg_lbl.custom_minimum_size = Vector2(46, 0)
 	pg_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	pg_lbl.tooltip_text = "第 %d / %d 页 · 每页 %d 人 · 共 %d 人" % [page_index + 1, pg_total, pg_size, total_n]
+	pg_lbl.tooltip_text = "第 %d / %d 页 · 每页 %d 人 · 共 %d 人" % [cur_pg + 1, pg_total, pg_size, total_n]
 	pg_hb.add_child(pg_lbl)
 
 	var b_next: Button = Button.new()
 	b_next.text = "›"
 	b_next.tooltip_text = "下一页"
 	b_next.custom_minimum_size = Vector2(28, ThemeFactory.eff_btn_height(26.0))
-	b_next.disabled = page_index >= pg_total - 1
+	b_next.disabled = cur_pg >= pg_total - 1
 	ThemeFactory.style_ghost_button(b_next, ThemeFactory.COL_PRIMARY, 6)
 	b_next.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(14))
 	b_next.pressed.connect(func() -> void:
 		var sc_n: ScrollContainer = _find_scroll(b_next)
-		page_index = mini(pg_total - 1, page_index + 1)
-		on_tab.call(0)
+		on_page.call(mini(pg_total - 1, cur_pg + 1))
 		if sc_n != null:
 			sc_n.scroll_vertical = 0
 	)
 	pg_hb.add_child(b_next)
 
 	foot_hb.add_child(VSeparator.new())
-	var cnt_lbl: Label = UiWidgets.make_label("共 %d 个在职员工" % total_n, ThemeFactory.FONT_META, ThemeFactory.COL_TEXT, true)
+	var cnt_lbl: Label = UiWidgets.make_label(count_text, ThemeFactory.FONT_META, ThemeFactory.COL_TEXT, true)
 	cnt_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot_hb.add_child(cnt_lbl)
-	var tip_lbl: Label = UiWidgets.make_label("提示：员工忠诚度过低可能被同行挖角，可通过谈心或加薪稳定忠诚度。", ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
+	var tip_lbl: Label = UiWidgets.make_label(tip_text, ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
 	foot_hb.add_child(tip_lbl)
 	return foot_bar
 

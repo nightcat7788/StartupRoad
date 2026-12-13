@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 370,
-  "uncompressed_bytes": 49400920,
+  "uncompressed_bytes": 49397798,
   "files": [
     {
       "path": ".gitattributes",
@@ -530,8 +530,8 @@
     },
     {
       "path": "godot_v2/assets/art/intro_scroll_v2.png.import",
-      "size": 790,
-      "sha256": "e19c089160564e92413e81f29d92eb447365a5d253e4bd3c0e1d250c86c2f9d6"
+      "size": 791,
+      "sha256": "212232e1666d00b4a7f1b86d459f48558800d30ee63ee63d70b38d757768d520"
     },
     {
       "path": "godot_v2/assets/art/office/office_hq_bg.png",
@@ -540,8 +540,8 @@
     },
     {
       "path": "godot_v2/assets/art/office/office_hq_bg.png.import",
-      "size": 787,
-      "sha256": "46480bed0640273f978b9d56e0d22664bd0ed80a7014404f2ff189aed1e52cc3"
+      "size": 788,
+      "sha256": "aa0893676d5d62961c6e88e9f6abd4825f9696a39133fc39517a0aba6a10f8f2"
     },
     {
       "path": "godot_v2/assets/art/office/office_tier1_bg.png",
@@ -550,8 +550,8 @@
     },
     {
       "path": "godot_v2/assets/art/office/office_tier1_bg.png.import",
-      "size": 797,
-      "sha256": "1d9e9996fe74ca30abb69fef07f12f3df896b733138ec721c2bb5db119d03c67"
+      "size": 798,
+      "sha256": "4e307d8bb0a1f9e79d40f75638163198586c574e20e12893c18ccab790107d2d"
     },
     {
       "path": "godot_v2/assets/art/office/office_tier3_bg.png",
@@ -560,8 +560,8 @@
     },
     {
       "path": "godot_v2/assets/art/office/office_tier3_bg.png.import",
-      "size": 797,
-      "sha256": "028d84eb629b306b469e0b184b68a1820544ef0320acb125ee516b676904c527"
+      "size": 798,
+      "sha256": "629dfe8c09bb4dd334d502e51cefcf8ab4abf49a4fb70728aa505888b35c6470"
     },
     {
       "path": "godot_v2/assets/art/portraits/protag_comeback.png",
@@ -1060,8 +1060,8 @@
     },
     {
       "path": "godot_v2/assets/art/title_key_art_v2.png.import",
-      "size": 793,
-      "sha256": "15d90639b35d56fad21aa8dfc3eaf62ebfea99e4d713e1762467fade67d42cf9"
+      "size": 794,
+      "sha256": "4cd56a9546b2811b2aede008888d0b4d7cf462733f18858903c8c7f039fac470"
     },
     {
       "path": "godot_v2/assets/audio/bgm_1980s.ogg",
@@ -1340,8 +1340,8 @@
     },
     {
       "path": "godot_v2/core/audio_synth.gd",
-      "size": 36228,
-      "sha256": "22ef5b79dc3cc5fa936dee9e15657adbcc9b6effc30596cb147db0285b11f3ce"
+      "size": 36428,
+      "sha256": "2b8468884f55b9370ff70520bc4fcc5a278ffcf661a5ac4014802a8f0ae835ce"
     },
     {
       "path": "godot_v2/core/data_loader.gd",
@@ -1635,8 +1635,8 @@
     },
     {
       "path": "godot_v2/tests/deep_ui_e2e.gd",
-      "size": 147926,
-      "sha256": "7d922f334e65fc0131124e885d567107f2fc7d757b52e64c60871a68fc103f13"
+      "size": 148386,
+      "sha256": "28ef778d3006c32fc2f6fe0d6a5d1eaeb3f467559ba2270c3b322f7060af7c36"
     },
     {
       "path": "godot_v2/tests/export_bgm_wav.gd",
@@ -1700,18 +1700,18 @@
     },
     {
       "path": "godot_v2/ui/panels/event_dialog_panel.gd",
-      "size": 32298,
-      "sha256": "d06a32ad977df413c565a3a45c9003c0995f4ba7c02e23fd987998ddf9cd0c48"
+      "size": 31878,
+      "sha256": "497785056d341205dde73b1859a38ec8a0dd37da2e15a2a6da515a88b88706bb"
     },
     {
       "path": "godot_v2/ui/panels/finance_panel.gd",
-      "size": 29060,
-      "sha256": "878fc28d78fd0a8b42df77a2bee16f28048b41a20b93890fab2134751de25d6f"
+      "size": 29022,
+      "sha256": "60efdb118dca1c3ae1b20346c7fe047636cd65194b3651a11c87cf9080ee0128"
     },
     {
       "path": "godot_v2/ui/panels/finance_stocks_view.gd",
-      "size": 45982,
-      "sha256": "298c61d5375eb5a1c2205a432e496d1c9df17b996d0d1728c44b9a76bc8a7089"
+      "size": 46024,
+      "sha256": "59642371003e8c02f6790918ed8a0a98431ae411ad54d6b21a732534d81e5222"
     },
     {
       "path": "godot_v2/ui/panels/hall_of_fame_panel.gd",
@@ -1720,8 +1720,8 @@
     },
     {
       "path": "godot_v2/ui/panels/interaction_panel.gd",
-      "size": 36664,
-      "sha256": "a98c1309a3945544556d2b7b5f7e8884df29439d55ea530f97942b0eec3e8d5f"
+      "size": 36299,
+      "sha256": "246497cd00c9e91f24d15d19f4f9d3652dd1ae2ea83348a851c73cb0273910f7"
     },
     {
       "path": "godot_v2/ui/panels/landmark_drawer_panel.gd",
@@ -1770,8 +1770,8 @@
     },
     {
       "path": "godot_v2/ui/panels/report_panel.gd",
-      "size": 53632,
-      "sha256": "c8050d46f4ada4d78a3135c4fc60ce35683c9fd93816b898850010be059cd606"
+      "size": 51778,
+      "sha256": "2591a6b082f2d93c1bd4285e888bedb8df0110c27b1c12f6c4fbdbb745295ef6"
     },
     {
       "path": "godot_v2/ui/panels/research_panel.gd",
@@ -1780,13 +1780,13 @@
     },
     {
       "path": "godot_v2/ui/panels/research_setup_view.gd",
-      "size": 45291,
-      "sha256": "c25b6928943c30a30cca0557c2093bec603e230aeadcb3e1d2829808b1718b8b"
+      "size": 45416,
+      "sha256": "7c9be4f66c1599425e3ecd36f15b7e8f28a4bbe2635712e9b5f1eea2dff352fd"
     },
     {
       "path": "godot_v2/ui/panels/rivalry_panel.gd",
-      "size": 38760,
-      "sha256": "8ea6b60180643d2e38dcb5d4cb384eeebd12a8faac70699b6a980d3a96fd93b6"
+      "size": 36145,
+      "sha256": "26f7491b8d84277de14abf101f6675a1d6b7195f40830f839afa8274c00405fa"
     },
     {
       "path": "godot_v2/ui/panels/settings_saves_panel.gd",
@@ -1795,8 +1795,8 @@
     },
     {
       "path": "godot_v2/ui/panels/talent_panel.gd",
-      "size": 41415,
-      "sha256": "77f12bcc0f456c7d819ff53dac89cba0f935be9c65c07eb44e480dcc191b0b41"
+      "size": 42753,
+      "sha256": "06ccf516078e39ea7416744b64eae9a2687001a9acadb0d81e6fd11b692a354f"
     },
     {
       "path": "godot_v2/ui/theme_factory.gd",

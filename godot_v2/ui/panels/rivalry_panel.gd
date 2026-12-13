@@ -4,48 +4,6 @@ extends RefCounted
 # 商业情报 (SPY)、法务外交 (LAW) 与战略并购 (M&A) 商战中心面板
 
 
-# 友商关系光谱条（-100 敌对 → 0 中立 → +100 盟友）
-# 只读刻度可视化：友商关系由玩法事件驱动，玩家不可拖动，故鼠标一律穿透。
-class RelationSpectrum extends Control:
-	var relation: int = 0
-	var _track_box: StyleBoxFlat = null
-
-	func _init(rel_v: int = 0) -> void:
-		relation = clampi(rel_v, -100, 100)
-		_track_box = ThemeFactory.make_box(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_BORDER_LIGHT, 5, 1, 0, 0)
-		custom_minimum_size = Vector2(0, 34)
-		size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func _draw() -> void:
-		var f: Font = ThemeFactory.get_cjk_font()
-		var bf: Font = ThemeFactory.get_bold_font()
-		var fs: int = ThemeFactory.eff_font_size(12)
-		var bw: float = maxf(140.0, size.x)
-		var by: float = 5.0
-		var bh: float = 9.0
-		# 底槽：左半敌对红区 / 右半盟友绿区
-		draw_style_box(_track_box, Rect2(0.0, by, bw, bh))
-		draw_rect(Rect2(0.0, by, bw * 0.5, bh), ThemeFactory.COL_RED_SOFT, true)
-		draw_rect(Rect2(bw * 0.5, by, bw * 0.5, bh), ThemeFactory.COL_GREEN_SOFT, true)
-		# 中立 0 刻度线
-		var x_zero: float = bw * 0.5
-		draw_line(Vector2(x_zero, by - 4.0), Vector2(x_zero, by + bh + 4.0), ThemeFactory.COL_TEXT_SUB, 1.5)
-		# 当前关系标记（-100 → +100 线性映射）
-		var frac: float = clampf((float(relation) + 100.0) / 200.0, 0.02, 0.98)
-		var mx: float = bw * frac
-		var mcol: Color = ThemeFactory.COL_GREEN_DARK if relation >= 15 else (ThemeFactory.COL_RED_DARK if relation <= -10 else ThemeFactory.COL_PRIMARY)
-		draw_rect(Rect2(minf(mx, x_zero), by, absf(mx - x_zero), bh), mcol, true)
-		draw_circle(Vector2(mx, by + bh * 0.5), 6.0, mcol)
-		draw_circle(Vector2(mx, by + bh * 0.5), 2.4, ThemeFactory.COL_SURFACE_RAISED)
-		# 刻度文案（12px 可读底线）
-		draw_string(f, Vector2(0.0, by + bh + 17.0), "敌对 −100", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ThemeFactory.COL_RED_DARK)
-		var zw: float = f.get_string_size("中立 0", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		draw_string(f, Vector2(x_zero - zw * 0.5, by + bh + 17.0), "中立 0", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ThemeFactory.COL_TEXT_SUB)
-		var aw: float = bf.get_string_size("盟友 +100", HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		draw_string(bf, Vector2(bw - aw, by + bh + 17.0), "盟友 +100", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ThemeFactory.COL_GREEN_DARK)
-
-
 static func _rival_by_id(state: GameState, rvid: int) -> Dictionary:
 	for rv in state.rivals:
 		if int(rv.get("id", -1)) == rvid:
@@ -109,15 +67,11 @@ static func _make_relation_spectrum_row(rel: int) -> Control:
 	# 设计稿 #07 关系光谱行：只读刻度条（-100 敌对 → 0 中立 → +100 盟友）。
 	# 数值不重复标注：外交卡与并购卡的标题行已带「关系 ±N」，再挂一枚数值标签只会把卡片最小宽度
 	# 撑到超出模态框（双列网格被拉宽、右列被裁边）。
-	return RelationSpectrum.new(rel)
+	return UiWidgets.RelationSpectrumBar.new(rel)
 
 
 static func ma_cash_risk_info(state: GameState, price: int, data: DataLoader = null) -> Dictionary:
-	var monthly_fixed: int = TalentSim.total_monthly_payroll(state) + EstateSim.total_monthly_rent(state) + MarketSim.total_monthly_ad_spend(state)
-	if state.debt > 0:
-		monthly_fixed += int(round(float(state.debt) * state.debt_monthly_rate))
-	if state.legal_shield_active:
-		monthly_fixed += RivalrySim.current_shield_fee(state)
+	var monthly_fixed: int = TurnEngine.estimate_monthly_fixed_cost(state, data)
 	if data != null:
 		monthly_fixed += EstateSim.monthly_holding_cost(state, data)
 	var remaining: int = state.cash - maxi(0, price)

@@ -200,7 +200,7 @@ static func render_factory(
 				UiWidgets.apply_affordability(b_up, state.cash, up_cost)
 				b_up.pressed.connect(func() -> void: on_action.call(EstateSim.upgrade_site(state, f_lid, data), "cash"))
 			up_btn_row.add_child(b_up)
-			var up_note_s: String = "该厂区已达最高等级 Lv.5，当前月产能 %d 台。" % up_cap_now if is_max_f else ("扩建即时生效：月产能 +%d 台、工位 +8 人/级（口径同 EstateSim.upgrade_site）" % (up_cap_next - up_cap_now))
+			var up_note_s: String = "该厂区已达最高等级 Lv.5，当前月产能 %d 台。" % up_cap_now if is_max_f else ("扩建即时生效：月产能 +%d 台、工位 +8 人/级" % (up_cap_next - up_cap_now))
 			var up_note: Label = UiWidgets.make_label(up_note_s, 12, ThemeFactory.COL_TEXT_SUB)
 			up_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			# autowrap Label 在 HBox 里必须 EXPAND_FILL：否则 HBox 只给最小宽度（趋近 0），
@@ -350,7 +350,7 @@ static func render_factory(
 		ehv.add_theme_constant_override("separation", 7)
 		e_hw.add_child(ehv)
 		ehv.add_child(UiWidgets.make_label("暂无自有硬件自研产品", 14, ThemeFactory.COL_TEXT, true))
-		var ehd: Label = UiWidgets.make_label("前往【研发中心】立项硬件赛道（如软盘驱动器、显卡、汉卡、主板、CPU 或 AI 算力卡）上市后，即可在此由自有工厂低成本量产，同时可先承接左侧 OEM 硬件代工稳定盈利！", 12, ThemeFactory.COL_TEXT_SUB)
+		var ehd: Label = UiWidgets.make_label("前往【研发中心】立项硬件赛道（如软盘驱动器、显卡、汉卡、主板、CPU 或 AI 算力卡）上市后，即可在此由自有工厂低成本量产，同时可先承接外部 OEM 硬件代工稳定盈利！", 12, ThemeFactory.COL_TEXT_SUB)
 		ehd.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		ehv.add_child(ehd)
 		if on_goto_research.is_valid():

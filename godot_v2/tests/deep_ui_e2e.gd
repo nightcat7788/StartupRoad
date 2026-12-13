@@ -1325,7 +1325,11 @@ func _process(_delta: float) -> bool:
 		if leg_tab_b != null:
 			leg_tab_b.pressed.emit()
 		var leg_grid: GridContainer = _find_first_grid(panels_cap.get("_modal_body"))
-		_assert(leg_grid != null and leg_grid.get_child_count() == legs_2010.size(), "Rival Legends Uncapped: renders ALL %d rival_legends cards without 16-card cap (got %d)" % [legs_2010.size(), leg_grid.get_child_count() if leg_grid != null else -1])
+		var exp_leg_pg: int = mini(TalentPanel.MARKET_PAGE_SIZE, legs_2010.size())
+		var exp_leg_pages: int = maxi(1, int(ceil(float(legs_2010.size()) / float(TalentPanel.MARKET_PAGE_SIZE))))
+		var has_leg_total: bool = _find_label_by_substr(panels_cap, "共 %d 位现役传奇名将" % legs_2010.size()) != null
+		var has_leg_pager: bool = _find_label_by_substr(panels_cap, "1/%d" % exp_leg_pages) != null
+		_assert(leg_grid != null and leg_grid.get_child_count() == exp_leg_pg and has_leg_total and has_leg_pager, "Rival Legends Uncapped: paginates all %d rival_legends across %d pages without 16-card cap (page1=%d)" % [legs_2010.size(), exp_leg_pages, leg_grid.get_child_count() if leg_grid != null else -1])
 		# (c) 验多轮挖角谈判全链路：友商名将录不再一步强挖，点击「密约洽谈挖角」打开 poach_negotiate 弹窗并可执行攻心公关
 		var saved_rep_p: int = st_cap.reputation
 		var saved_cash_p: int = st_cap.cash

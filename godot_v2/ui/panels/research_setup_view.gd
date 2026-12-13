@@ -84,7 +84,7 @@ class BlueprintRadar5 extends Control:
 			var dir2: Vector2 = Vector2(cos(float(angs[i])), sin(float(angs[i])))
 			var lp: Vector2 = ctr + dir2 * (rad + 12.0)
 			var lsz: Vector2 = bf.get_string_size(String(axes[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
-			var off: Vector2 = Vector2(-lsz.x * 0.5, -lsz.y - 3.0)
+			var off: Vector2 = Vector2(-lsz.x * 0.5, 4.0)
 			if i == 1:
 				off = Vector2(4.0, -lsz.y * 0.5)
 			elif i == 2:
@@ -93,7 +93,9 @@ class BlueprintRadar5 extends Control:
 				off = Vector2(-lsz.x * 0.8, 3.0)
 			elif i == 4:
 				off = Vector2(-lsz.x - 4.0, -lsz.y * 0.5)
-			draw_string(bf, lp + off, String(axes[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, label_c)
+			var draw_p: Vector2 = lp + off
+			draw_p.y = maxf(14.0, draw_p.y)
+			draw_string(bf, draw_p, String(axes[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, label_c)
 		# 图例：金色=立项蓝图方案，乳白=赛道主流标尺
 		draw_string(bf, Vector2(8.0, size.y - 8.0), "金:蓝图方案", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_GOLD_LIGHT)
 		var lg: String = "乳白:赛道标尺"
@@ -578,14 +580,15 @@ static func render(
 				var s_bg: Color = ThemeFactory.COL_AMBER_SOFT if is_lead_s else ThemeFactory.COL_SURFACE_RAISED
 				var s_bd: Color = ThemeFactory.COL_GOLD if is_lead_s else ThemeFactory.COL_CARD_BORDER
 				slot_pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(s_bg, s_bd, 8, 2 if is_lead_s else 1, 6, 6, 1))
+				slot_pc.mouse_filter = Control.MOUSE_FILTER_PASS
 				slot_pc.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 				slot_pc.tooltip_text = "点击委任 %s 为本项目主程（技术 %d）" % [String(sm.get("name", "")), int(sm.get("tech_skill", 60))]
 				var lead_down: Array = [Vector2(-9999.0, -9999.0)]
 				slot_pc.gui_input.connect(func(ev: InputEvent) -> void:
 					if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
 						if ev.pressed:
-							lead_down[0] = ev.position
-						elif ev.position.distance_to(lead_down[0]) < 10.0 and sm_id != eff_lead_id:
+							lead_down[0] = ev.global_position
+						elif ev.global_position.distance_to(lead_down[0]) < 10.0 and sm_id != eff_lead_id:
 							on_select_lead.call(sm_id)
 				)
 				var sv: VBoxContainer = VBoxContainer.new()

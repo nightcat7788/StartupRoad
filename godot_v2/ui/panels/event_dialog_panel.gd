@@ -97,7 +97,7 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 			dv.add_child(wl2)
 
 		# 右侧类型标签（设计稿 #13 01：战略重投·研发基地 / 产学研合作·引智 / 渠道稳健·过桥贷防破产 的语义位）
-		var type_tag: PanelContainer = _badge_12(String(c_style["tag"]), c_style["bg"], c_style["fg"])
+		var type_tag: PanelContainer = UiWidgets.make_badge(String(c_style["tag"]), c_style["bg"], c_style["fg"])
 		type_tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		dh.add_child(type_tag)
 
@@ -618,12 +618,3 @@ static func _era_choice_style(ch: Dictionary, can_pick: bool, em_debt: int) -> D
 	if cash_gain < 0:
 		return {"icon": "finance", "tag": "重投入·现金消耗", "bg": ThemeFactory.COL_SURFACE_SOFT, "fg": ThemeFactory.COL_TEXT_SUB}
 	return {"icon": "projects", "tag": "稳健经营·守成", "bg": ThemeFactory.COL_SURFACE_SOFT, "fg": ThemeFactory.COL_MUTED}
-
-
-# 本轮新增的胶囊印签统一按 12px 起排（UiWidgets.make_badge 内部默认 11px，此处仅抬字号，不改色不改文案）
-static func _badge_12(text: String, bg: Color, fg: Color) -> PanelContainer:
-	var pc: PanelContainer = UiWidgets.make_badge(text, bg, fg)
-	var lbl: Label = pc.get_child(0) as Label
-	if lbl != null:
-		lbl.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
-	return pc

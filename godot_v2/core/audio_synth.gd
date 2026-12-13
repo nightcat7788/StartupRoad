@@ -533,7 +533,13 @@ func _duck_bgm() -> void:
 # 在进程退出时无法回收（Godot 会打印 "ObjectDB instances leaked" 警告）。
 # 与 _audio_enabled() 分工：_audio_enabled() 决定"能否创建播放器与合成"，本函数决定"能否启动播放"。
 func _has_audio_device() -> bool:
-	return DisplayServer.get_name() != "headless"
+	if DisplayServer.get_name() == "headless":
+		return false
+	var args: PackedStringArray = OS.get_cmdline_args()
+	for i in range(args.size() - 1):
+		if args[i] == "--audio-driver" and args[i + 1].to_lower() == "dummy":
+			return false
+	return true
 
 
 # 仅在有真实音频设备时才启动 BGM 播放（headless 下为空操作，只挂流、不出声）。

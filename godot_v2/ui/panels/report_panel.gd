@@ -658,18 +658,8 @@ static func _render_financial_overview_tab(
 	aw_flow.add_theme_constant_override("separation", 8)
 	awv.add_child(aw_flow)
 	for ai in range(mini(2, state.annual_awards.size())):
-		var aw: Dictionary = state.annual_awards[ai]
-		var aw_r: PanelContainer = PanelContainer.new()
-		aw_r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		aw_r.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_AMBER, 8, 1, 10, 5))
+		var aw_r: PanelContainer = _build_award_row(state.annual_awards[ai], true)
 		aw_flow.add_child(aw_r)
-		var aw_vb: VBoxContainer = VBoxContainer.new()
-		aw_vb.add_theme_constant_override("separation", 2)
-		aw_r.add_child(aw_vb)
-		aw_vb.add_child(UiWidgets.make_label("%d 年度峰会 · 全村第 %d 名（奖金 %s）" % [int(aw["year"]), int(aw.get("rank", 1)), ThemeFactory.fmt_compact_money(int(aw.get("bonus_cash", 0)))], ThemeFactory.FONT_META, ThemeFactory.COL_AMBER_HOVER, true))
-		var al: Label = UiWidgets.make_label(" · ".join(aw.get("awards", [])), ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
-		al.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		aw_vb.add_child(al)
 	if state.annual_awards.is_empty():
 		var best_own_sc: int = 0
 		for op_sc in state.own_products:
@@ -694,26 +684,7 @@ static func _render_financial_overview_tab(
 	ms_hdr.add_child(b_hof)
 
 	var vp_w: float = body.get_viewport_rect().size.x if body.is_inside_tree() else 1280.0
-	var ms_grid: GridContainer = GridContainer.new()
-	ms_grid.columns = ThemeFactory.responsive_grid_columns(vp_w, 2, 430.0)
-	ms_grid.add_theme_constant_override("h_separation", 10)
-	ms_grid.add_theme_constant_override("v_separation", 6)
-	body.add_child(ms_grid)
-	for ms in data.milestones:
-		var mid: String = String(ms["id"])
-		var done: bool = state.achieved_milestones.has(mid)
-		var mc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GREEN if done else ThemeFactory.COL_BORDER, ThemeFactory.COL_GREEN_SOFT if done else ThemeFactory.COL_SURFACE_ALT)
-		mc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		ms_grid.add_child(mc)
-		var mh: HBoxContainer = HBoxContainer.new()
-		mc.add_child(mh)
-		var era_ms: String = String(ms.get("era_hint", ""))
-		var title_ms: String = ("【%s】" % era_ms) if not era_ms.is_empty() else ""
-		var ml: Label = UiWidgets.make_label("%s%s · %s" % [title_ms, String(ms["title"]), String(ms["desc"])], ThemeFactory.FONT_META, ThemeFactory.COL_TEXT if done else ThemeFactory.COL_MUTED, done)
-		ml.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		ml.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		mh.add_child(ml)
-		mh.add_child(UiWidgets.make_badge(String(state.achieved_milestones.get(mid, "未达成")) if done else "奖%s" % ThemeFactory.fmt_compact_money(int(ms["reward_cash"])), ThemeFactory.COL_GREEN if done else ThemeFactory.COL_AMBER_SOFT, Color.WHITE if done else ThemeFactory.COL_AMBER_HOVER))
+	body.add_child(_build_milestones_grid(state, data, vp_w))
 
 	if not state.chronicle.is_empty():
 		body.add_child(UiWidgets.make_section_header("企业创业编年史（共记录 %d 项大事记）" % state.chronicle.size(), "自动铭刻创立、自研神作、专利授权、地标置业、战略并购、敲钟上市与时代抉择"))
@@ -835,11 +806,36 @@ static func _render_milestones_awards_tab(body: VBoxContainer, state: GameState,
 		ThemeFactory.FONT_SECTION
 	))
 	var vp_w_ms: float = body.get_viewport_rect().size.x if body.is_inside_tree() else 1366.0
+	body.add_child(_build_milestones_grid(state, data, vp_w_ms))
+
+	var aw_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_AMBER_SOFT)
+	body.add_child(aw_card)
+	var awv: VBoxContainer = VBoxContainer.new()
+	awv.add_theme_constant_override("separation", 6)
+	aw_card.add_child(awv)
+	awv.add_child(UiWidgets.make_section_header("年度中关村科技峰会奖杯陈列（已获 %d 届大奖）" % state.annual_awards.size(), "每年 12 月评选：最佳自研科技、最佳雇主与商业领航者大奖"))
+	if state.annual_awards.is_empty():
+		# V2.8 统一空态块：尚未获奖时展示空态块，与其他面板空态保持同形
+		awv.add_child(UiWidgets.make_empty_state("尚未获得峰会大奖", "每年 12 月按自研评分、团队口碑与净资产排名评选。", "", true))
+	for aw in state.annual_awards:
+		awv.add_child(_build_award_row(aw, false))
+
+	var act_ms: HBoxContainer = HBoxContainer.new()
+	act_ms.add_theme_constant_override("separation", 10)
+	body.add_child(act_ms)
+	var b_hof_ms: Button = Button.new()
+	b_hof_ms.text = "前往名人堂查看 %d 项成就 →" % ProfileStore.ACHIEVEMENTS.size()
+	ThemeFactory.style_role_button(b_hof_ms, "gold", 7)
+	UiWidgets.attach_button_juice(b_hof_ms)
+	b_hof_ms.pressed.connect(func() -> void: on_open_panel.call("hall_of_fame", 0))
+	act_ms.add_child(b_hof_ms)
+
+
+static func _build_milestones_grid(state: GameState, data: DataLoader, vp_w: float) -> GridContainer:
 	var grid_ms: GridContainer = GridContainer.new()
-	grid_ms.columns = ThemeFactory.responsive_grid_columns(vp_w_ms, 2, 430.0)
+	grid_ms.columns = ThemeFactory.responsive_grid_columns(vp_w, 2, 430.0)
 	grid_ms.add_theme_constant_override("h_separation", 10)
 	grid_ms.add_theme_constant_override("v_separation", 6)
-	body.add_child(grid_ms)
 	for ms in data.milestones:
 		var mid: String = String(ms["id"])
 		var done: bool = state.achieved_milestones.has(mid)
@@ -856,34 +852,19 @@ static func _render_milestones_awards_tab(body: VBoxContainer, state: GameState,
 		ml.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		mh.add_child(ml)
 		mh.add_child(UiWidgets.make_badge(String(state.achieved_milestones.get(mid, "未达成")) if done else "奖%s" % ThemeFactory.fmt_compact_money(int(ms["reward_cash"])), ThemeFactory.COL_GREEN if done else ThemeFactory.COL_AMBER_SOFT, Color.WHITE if done else ThemeFactory.COL_AMBER_HOVER))
+	return grid_ms
 
-	var aw_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_AMBER_SOFT)
-	body.add_child(aw_card)
-	var awv: VBoxContainer = VBoxContainer.new()
-	awv.add_theme_constant_override("separation", 6)
-	aw_card.add_child(awv)
-	awv.add_child(UiWidgets.make_section_header("年度中关村科技峰会奖杯陈列（已获 %d 届大奖）" % state.annual_awards.size(), "每年 12 月评选：最佳自研科技、最佳雇主与商业领航者大奖"))
-	if state.annual_awards.is_empty():
-		# V2.8 统一空态块：尚未获奖时展示空态块，与其他面板空态保持同形
-		awv.add_child(UiWidgets.make_empty_state("尚未获得峰会大奖", "每年 12 月按自研评分、团队口碑与净资产排名评选。", "", true))
-	for aw in state.annual_awards:
-		var aw_r: PanelContainer = PanelContainer.new()
-		aw_r.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_AMBER, 8, 1, 10, 5))
-		awv.add_child(aw_r)
-		var aw_vb: VBoxContainer = VBoxContainer.new()
-		aw_vb.add_theme_constant_override("separation", 2)
-		aw_r.add_child(aw_vb)
-		aw_vb.add_child(UiWidgets.make_label("%d 年度峰会 · 全村第 %d 名（奖金 %s）" % [int(aw["year"]), int(aw.get("rank", 1)), ThemeFactory.fmt_compact_money(int(aw.get("bonus_cash", 0)))], ThemeFactory.FONT_META, ThemeFactory.COL_AMBER_HOVER, true))
-		var al: Label = UiWidgets.make_label(" · ".join(aw.get("awards", [])), ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
-		al.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		aw_vb.add_child(al)
 
-	var act_ms: HBoxContainer = HBoxContainer.new()
-	act_ms.add_theme_constant_override("separation", 10)
-	body.add_child(act_ms)
-	var b_hof_ms: Button = Button.new()
-	b_hof_ms.text = "前往名人堂查看 %d 项成就 →" % ProfileStore.ACHIEVEMENTS.size()
-	ThemeFactory.style_role_button(b_hof_ms, "gold", 7)
-	UiWidgets.attach_button_juice(b_hof_ms)
-	b_hof_ms.pressed.connect(func() -> void: on_open_panel.call("hall_of_fame", 0))
-	act_ms.add_child(b_hof_ms)
+static func _build_award_row(aw: Dictionary, expand_h: bool) -> PanelContainer:
+	var aw_r: PanelContainer = PanelContainer.new()
+	if expand_h:
+		aw_r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	aw_r.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_AMBER, 8, 1, 10, 5))
+	var aw_vb: VBoxContainer = VBoxContainer.new()
+	aw_vb.add_theme_constant_override("separation", 2)
+	aw_r.add_child(aw_vb)
+	aw_vb.add_child(UiWidgets.make_label("%d 年度峰会 · 全村第 %d 名（奖金 %s）" % [int(aw["year"]), int(aw.get("rank", 1)), ThemeFactory.fmt_compact_money(int(aw.get("bonus_cash", 0)))], ThemeFactory.FONT_META, ThemeFactory.COL_AMBER_HOVER, true))
+	var al: Label = UiWidgets.make_label(" · ".join(aw.get("awards", [])), ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
+	al.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	aw_vb.add_child(al)
+	return aw_r

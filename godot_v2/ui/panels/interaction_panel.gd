@@ -181,9 +181,9 @@ static func render_rival_interact(
 	if rel >= 10:
 		unlocked_items.append("专利授权")
 	if unlocked_items.is_empty():
-		rel_row.add_child(_badge_12("未解锁合作（专利授权需关系≥10 · 渠道联促需≥20）", ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_MUTED))
+		rel_row.add_child(UiWidgets.make_badge("未解锁合作（专利授权需关系≥10 · 渠道联促需≥20）", ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_MUTED))
 	else:
-		rel_row.add_child(_badge_12("已解锁 %s" % " · ".join(unlocked_items), ThemeFactory.COL_GOLD, Color.WHITE))
+		rel_row.add_child(UiWidgets.make_badge("已解锁 %s" % " · ".join(unlocked_items), ThemeFactory.COL_GOLD, Color.WHITE))
 
 	var rv_legs: Array = TalentSim.legends_for_company(state, data, rival_id)
 	var leg_suffix: String = ""
@@ -323,13 +323,13 @@ static func render_rival_interact(
 			tag_row.add_theme_constant_override("h_separation", 6)
 			tag_row.add_theme_constant_override("v_separation", 4)
 			rpv.add_child(tag_row)
-			tag_row.add_child(_badge_12("★ 评分 %d" % rp_qual, ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
+			tag_row.add_child(UiWidgets.make_badge("★ 评分 %d" % rp_qual, ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
 			if rel >= 25:
-				tag_row.add_child(_badge_12("关系友好 · 版权88折", ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
+				tag_row.add_child(UiWidgets.make_badge("关系友好 · 版权88折", ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
 			elif rel <= -20:
-				tag_row.add_child(_badge_12("敌对关系 · 版权118%溢价", ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_RED_DARK))
+				tag_row.add_child(UiWidgets.make_badge("敌对关系 · 版权118%溢价", ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_RED_DARK))
 			else:
-				tag_row.add_child(_badge_12("关系中立 · 无折扣", ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_MUTED))
+				tag_row.add_child(UiWidgets.make_badge("关系中立 · 无折扣", ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_MUTED))
 			rpv.add_child(UiWidgets.make_label("核心技术：%s · 研发方：%s" % [rp_name, String(rp2.get("rival_name", String(rv["name"])))], 12, ThemeFactory.COL_TEXT_SUB))
 			rpv.add_child(UiWidgets.make_label("进价 ¥%d → 零售 ¥%d · 授权费 %s · 版权买断价 %s" % [int(t2["cost_price"]), int(t2["retail_price"]), ThemeFactory.fmt_compact_money(int(t2["sign_fee"])), ThemeFactory.fmt_compact_money(buy2)], 12, ThemeFactory.COL_MUTED))
 			var rpa: HFlowContainer = HFlowContainer.new()
@@ -613,12 +613,3 @@ static func render_poach_negotiate(
 	hint_f.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint_f.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	frow.add_child(hint_f)
-
-
-# 本轮新增的胶囊印签统一按 12px 起排（UiWidgets.make_badge 内部默认 11px，此处仅抬字号，不改色不改文案）
-static func _badge_12(text: String, bg: Color, fg: Color) -> PanelContainer:
-	var pc: PanelContainer = UiWidgets.make_badge(text, bg, fg)
-	var lbl: Label = pc.get_child(0) as Label
-	if lbl != null:
-		lbl.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
-	return pc

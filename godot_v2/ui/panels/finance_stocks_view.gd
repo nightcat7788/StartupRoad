@@ -174,7 +174,6 @@ static func _make_cashflow_card(parent: VBoxContainer, accent: Color, bg: Color,
 	row.add_child(tl)
 	var vl: Label = UiWidgets.make_label(value, 15, accent, true)
 	vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	vl.clip_text = true
 	row.add_child(vl)
 	if not subs.is_empty():
 		var sub_row: HBoxContainer = HBoxContainer.new()
@@ -545,8 +544,9 @@ static func render_stocks(
 			var cat: Dictionary = data.categories_by_id.get(int(s.get("category_id", 0)), {})
 			var short_c: String = String(cat.get("name", "科技")).split("/")[0].split("(")[0].left(4)
 
-			# 对照 #05：暖白纸面行 + 选中态暖琥珀金框；触屏下松手且无拖动才选中，避免劫持列表滑动
+			# 对照 #05：暖白纸面行 + 选中态暖琥珀金框；触屏下放行滚动，松手且全局位移 < 10px 才选中
 			var row_p: PanelContainer = PanelContainer.new()
+			row_p.mouse_filter = Control.MOUSE_FILTER_PASS
 			row_p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			row_p.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(30.0))
 			var rbg: Color = ThemeFactory.COL_AMBER_SOFT if is_sel else ThemeFactory.COL_SURFACE_RAISED
@@ -557,8 +557,8 @@ static func render_stocks(
 			row_p.gui_input.connect(func(ev: InputEvent) -> void:
 				if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
 					if ev.pressed:
-						down_pt[0] = ev.position
-					elif ev.position.distance_to(down_pt[0]) < 10.0:
+						down_pt[0] = ev.global_position
+					elif ev.global_position.distance_to(down_pt[0]) < 10.0:
 						_stock_list_scroll_y = list_scroll.scroll_vertical
 						on_select.call(sid)
 			)
