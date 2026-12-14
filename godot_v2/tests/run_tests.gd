@@ -805,7 +805,12 @@ func _init() -> void:
 		_assert(sim_st.ipo_completed, "Route %s should reach IPO within 43 years" % String(rt["name"]))
 		_assert(total_own_p >= 6, "Route %s should develop multiple products across eras (got %d)" % [String(rt["name"]), total_own_p])
 		_assert(sim_st.achieved_milestones.size() >= 7, "Route %s should unlock >=7 milestones (got %d)" % [String(rt["name"]), sim_st.achieved_milestones.size()])
-		_assert(sim_st.triggered_event_ids.size() == data.era_events.size(), "Route %s should experience all %d era events (got %d)" % [String(rt["name"]), data.era_events.size(), sim_st.triggered_event_ids.size()])
+		var base_era_cnt: int = 0
+		for ev_b in data.era_events:
+			var ev_bd: Dictionary = ev_b as Dictionary
+			if String(ev_bd.get("protagonist_id", "")).is_empty() and String(ev_bd.get("requires_flag", "")).is_empty():
+				base_era_cnt += 1
+		_assert(sim_st.triggered_event_ids.size() >= base_era_cnt + 2, "Route %s should experience all %d base era events + >=2 exclusive/chain events (got %d)" % [String(rt["name"]), base_era_cnt, sim_st.triggered_event_ids.size()])
 		_assert(ev_final.has("breakdown"), "V2.8 Ending: evaluate_final_score exposes 6-dimension breakdown array")
 		var bd_arr: Array = ev_final.get("breakdown", [])
 		_assert(bd_arr.size() == 6, "V2.8 Ending: breakdown has exactly 6 dimensions (got %d)" % bd_arr.size())

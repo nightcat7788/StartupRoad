@@ -379,6 +379,7 @@ def validate_all(data_dir: Path = DATA_DIR) -> tuple[list[str], dict[str, int]]:
     valid_choice_keys = {
         "label", "cash", "rep", "rd_perm", "sales_perm", "sales_temp",
         "loyalty_all", "debt", "debt_rate", "rd_progress", "rival_rel",
+        "set_flag",
     }
     for idx, ev in enumerate(events):
         eid = ev.get("id", f"idx={idx}")

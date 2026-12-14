@@ -1055,6 +1055,10 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 		if rng.randf() < 0.35 and try_spawn_rival_product_bid(state, rng, events):
 			return
 
+	# v3.1 真两难商业危机（与常规访客错峰触发、仅当公司现金流健康时出现，避免新手期死锁）
+	if crisis_m.is_empty() and state.turn_index >= 18 and try_spawn_business_crisis(state, rng, events):
+		return
+
 	var target_m: Dictionary = crisis_m
 	var ev_kind: String = "poach_crisis" if not crisis_m.is_empty() else ""
 
@@ -1638,10 +1642,218 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			if not member.is_empty():
 				member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 3)
 			return {"ok": true, "msg": "口头肯定了 %s 的贡献并许诺年底激励（零支出，忠诚 +3）。" % tname}
+		"crisis_recall_full":
+			state.add_reputation(4)
+			var rp_id: int = int(ch.get("product_id", -1))
+			for op_rc in state.own_products:
+				if int(op_rc.get("id", -1)) == rp_id:
+					op_rc["awareness"] = minf(100.0, float(op_rc.get("awareness", 50.0)) + 8.0)
+					break
+			state.record_decision("crisis", "批次品控危机", "主动召回补偿", {"summary": "斥资 %s 守住口碑（声望 %s）" % [ThemeFactory.fmt_compact_money(cost), GameState.fmt_rep_delta(state.rep_last_delta)], "tone": "good"})
+			state.add_chronicle("品控担当", "面对批次缺陷主动斥资 %s 全额召回，赢回用户信任！" % ThemeFactory.fmt_compact_money(cost))
+			return {"ok": true, "msg": "已启动全额召回与换新方案！虽然破费 ¥%d，但赢得消费者交口称赞（声望 %s）！" % [cost, GameState.fmt_rep_delta(state.rep_last_delta)]}
+		"crisis_recall_cover":
+			state.add_reputation(-6)
+			state.temp_sales_penalty = minf(state.temp_sales_penalty, -0.10)
+			state.temp_sales_penalty_months = maxi(state.temp_sales_penalty_months, 3)
+			state.story_flags["covered_recall"] = true
+			state.record_decision("crisis", "批次品控危机", "内部静默返修", {"summary": "保住现金，但声望 -6、3月销量 -10%（埋下口碑隐患）", "tone": "bad"})
+			return {"ok": true, "msg": "已选择静默返修压下舆情：虽省下现金，但负面口碑发酵（声望 -6，未来 3 月销量 -10%%）。"}
+		"crisis_supply_buy":
+			state.temp_sales_boost = maxf(state.temp_sales_boost, 0.08)
+			state.temp_sales_months = maxi(state.temp_sales_months, 2)
+			state.add_reputation(3)
+			state.record_decision("crisis", "上游断供涨价", "高价锁现货保供", {"summary": "斥资 %s 保住交付（2月销量 +8%%，声望 +3）" % ThemeFactory.fmt_compact_money(cost), "tone": "good"})
+			return {"ok": true, "msg": "高价锁定现货渠道确保不断货！客户赞誉交付稳健（未来 2 月销量 +8%%，声望 %s）。" % GameState.fmt_rep_delta(state.rep_last_delta)}
+		"crisis_supply_alt":
+			state.temp_sales_penalty = minf(state.temp_sales_penalty, -0.12)
+			state.temp_sales_penalty_months = maxi(state.temp_sales_penalty_months, 2)
+			var pr_alt: Dictionary = OperationsSim.primary_project(state)
+			var alt_note: String = ""
+			if not pr_alt.is_empty():
+				pr_alt["progress"] = minf(98.0, float(pr_alt.get("progress", 0.0)) + 14.0)
+				alt_note = "倒逼【%s】国产替代攻关进度 +14%%！" % String(pr_alt["name"])
+			else:
+				state.rd_bonus = minf(GameState.RD_BONUS_CAP, state.rd_bonus + 0.01)
+				alt_note = "倒逼团队沉淀替代方案（永久研发 +1%%）！"
+			state.record_decision("crisis", "上游断供涨价", "暂缓出货换替代方案", {"summary": "2月销量 -12%，但" + alt_note, "tone": "warn"})
+			return {"ok": true, "msg": "选择暂缓出货改换国产替代方案：未来 2 月销量 -12%%，但%s" % alt_note}
+		"crisis_spinoff_retain":
+			if not member.is_empty():
+				member["loyalty"] = mini(100, int(member.get("loyalty", 70)) + 24)
+				member["monthly_salary"] = int(round(float(int(member.get("monthly_salary", 600))) * 1.15))
+			for m_sr in state.staff:
+				m_sr["loyalty"] = mini(100, int(m_sr.get("loyalty", 75)) + 6)
+			state.add_reputation(2)
+			state.record_decision("crisis", "核心骨干单飞预警", "重金期权挽留", {"summary": "留住 %s，全员忠诚 +6、声望 +2" % tname, "tone": "good"})
+			return {"ok": true, "msg": "重金授予期权并提拔 %s！不仅留住核心骨干，更稳住全员军心（全员忠诚 +6）！" % tname}
+		"crisis_spinoff_bless":
+			for i_sb in range(state.staff.size()):
+				if int(state.staff[i_sb].get("id", -1)) == tid:
+					state.staff.remove_at(i_sb)
+					break
+			state.add_reputation(5)
+			state.temp_sales_boost = maxf(state.temp_sales_boost, 0.10)
+			state.temp_sales_months = maxi(state.temp_sales_months, 3)
+			state.record_decision("crisis", "核心骨干单飞预警", "大度祝福生态合作", {"summary": "%s 离职创业，但获生态反哺（声望 +5，3月销量 +10%）" % tname, "tone": "good"})
+			state.add_chronicle("大度格局", "支持骨干 %s 内部孵化外出创业并达成上下游协作，赢得中关村美誉！" % tname)
+			return {"ok": true, "msg": "大度祝福 %s 出去闯荡并签下生态协作协议：团队惜别一员大将，但收获满村口碑（声望 %s，3月销量 +10%%）！" % [tname, GameState.fmt_rep_delta(state.rep_last_delta)]}
+		"crisis_spinoff_enforce":
+			if not member.is_empty():
+				member["loyalty"] = clampi(int(member.get("loyalty", 70)) - 22, 15, 100)
+			for m_se in state.staff:
+				m_se["loyalty"] = clampi(int(m_se.get("loyalty", 75)) - 6, 15, 100)
+			state.record_decision("crisis", "核心骨干单飞预警", "竞业协议强硬压制", {"summary": "零成本强留 %s，但全员忠诚 -6" % tname, "tone": "bad"})
+			return {"ok": true, "msg": "动用竞业条款强行叫停 %s 创业计划：人员暂留，但内部气氛骤冷（该员工忠诚 -22，全员忠诚 -6）。" % tname}
+		"crisis_default_sue":
+			var rec_amt: int = int(ch.get("recover_amount", 0))
+			state.cash += rec_amt
+			state.record_ledger("non_operating", rec_amt)
+			state.add_reputation(2)
+			state.temp_sales_penalty = minf(state.temp_sales_penalty, -0.08)
+			state.temp_sales_penalty_months = maxi(state.temp_sales_penalty_months, 2)
+			state.record_decision("crisis", "渠道坏账违约", "法务追讨清退", {"summary": "追回 %s，但短期渠道震荡（2月销量 -8%%）" % ThemeFactory.fmt_compact_money(rec_amt), "tone": "warn"})
+			return {"ok": true, "msg": "法务强硬介入追回 %s 欠款并清退违约渠道，但下游渠道短期观望（2月销量 -8%%）。" % ThemeFactory.fmt_compact_money(rec_amt)}
+		"crisis_default_grace":
+			var loss_amt: int = int(ch.get("loss_amount", 0))
+			var pay_l: int = mini(loss_amt, maxi(0, state.cash / 5))
+			if pay_l > 0:
+				state.cash -= pay_l
+				state.record_ledger("non_operating", -pay_l)
+			state.add_reputation(5)
+			state.temp_sales_boost = maxf(state.temp_sales_boost, 0.10)
+			state.temp_sales_months = maxi(state.temp_sales_months, 3)
+			state.record_decision("crisis", "渠道坏账违约", "宽限账期共渡难关", {"summary": "计提坏账 %s，换取渠道死忠（声望 +5，3月销量 +10%%）" % ThemeFactory.fmt_compact_money(pay_l), "tone": "good"})
+			return {"ok": true, "msg": "宽限账期并计提 %s 坏账，讲义气的口碑传遍中关村渠道圈（声望 %s，3月销量 +10%%）！" % [ThemeFactory.fmt_compact_money(pay_l), GameState.fmt_rep_delta(state.rep_last_delta)]}
+		"crisis_pr_fight":
+			state.add_reputation(6)
+			for op_pf in state.own_products:
+				op_pf["awareness"] = minf(100.0, float(op_pf.get("awareness", 50.0)) + 12.0)
+			state.record_decision("crisis", "恶意舆论抹黑", "硬核发布会辟谣", {"summary": "斥资 %s 彻底反转舆情（声望 +6，热度 +12）" % ThemeFactory.fmt_compact_money(cost), "tone": "good"})
+			return {"ok": true, "msg": "召开硬核拆机评测发布会当场打假！舆情彻底反转（声望 %s，自研全线热度 +12）！" % GameState.fmt_rep_delta(state.rep_last_delta)}
+		"crisis_pr_ignore":
+			state.add_reputation(-4)
+			var pr_ig: Dictionary = OperationsSim.primary_project(state)
+			if not pr_ig.is_empty():
+				pr_ig["progress"] = minf(98.0, float(pr_ig.get("progress", 0.0)) + 12.0)
+			state.record_decision("crisis", "恶意舆论抹黑", "冷处理专注研发", {"summary": "零支出但声望 -4，主力在研 +12%", "tone": "warn"})
+			return {"ok": true, "msg": "选择不打口水战、埋头做产品：短期声望 -4，主力在研项目提速 +12%%。"}
 		_:
 			if not member.is_empty():
 				member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 10)
 			return {"ok": true, "msg": "已发放慰问补贴，%s 深受鼓舞（忠诚 +10）。" % tname}
+
+
+static func try_spawn_business_crisis(state: GameState, rng: RandomNumberGenerator, events: Array) -> bool:
+	if state == null or not state.pending_npc_event.is_empty():
+		return false
+	var last_ct: int = int(state.story_flags.get("last_crisis_turn", -99))
+	if state.turn_index - last_ct < 11:
+		return false
+	# 现金极度紧绷时不落井下石，防止新手期或困难开局直接死锁破产
+	var safe_cash: int = maxi(40000, int(round(32000.0 * EstateSim.era_ops_mult(state.year))))
+	if state.cash < safe_cash:
+		return false
+	if rng.randf() >= 0.42:
+		return false
+	var ops_m: float = EstateSim.era_ops_mult(state.year)
+	var pool: Array[String] = ["supply_shortage", "channel_default", "pr_storm"]
+	if not state.own_products.is_empty():
+		pool.append("quality_recall")
+	if state.staff.size() >= 5:
+		pool.append("exec_spinoff")
+	var pick_kind: String = pool[rng.randi_range(0, pool.size() - 1)]
+	state.story_flags["last_crisis_turn"] = state.turn_index
+
+	match pick_kind:
+		"quality_recall":
+			var op_r: Dictionary = state.own_products[0] as Dictionary
+			var op_nm: String = String(op_r.get("name", "自研新品"))
+			var rc_cost: int = maxi(10000, int(round(14000.0 * ops_m / 1000.0)) * 1000)
+			state.pending_npc_event = {
+				"kind": "crisis_quality_recall",
+				"staff_id": -1,
+				"staff_name": "品控主管",
+				"staff_member": {"id": 8, "name": "品控主管", "gender": "女", "age": 33, "tech_skill": 86, "biz_skill": 70, "loyalty": 99, "monthly_salary": 0, "trait": "质量保障负责人"},
+				"title": "【突发危机】%s 曝出批次品控隐患！" % op_nm,
+				"dialogue": "“老板紧急情况！质检复核发现【%s】近期出货批次存在偶发稳定性缺陷，已有大客户致电反馈。公开召回要赔一大笔钱，压下来又怕日后暴雷，您拍板吧！”" % op_nm,
+				"choices": [
+					{"label": "主动公开召回并免费换新（¥%d）" % rc_cost, "desc": "忍痛承担 ¥%d 召回成本，但守住口碑（声望 +4，产品热度 +8）。" % rc_cost, "action": "crisis_recall_full", "cost": rc_cost, "product_id": int(op_r.get("id", -1))},
+					{"label": "内部静默返修、暂不公告（¥0）", "desc": "保住当下现金流，但口碑受损（声望 -6，3月销量 -10%，且可能埋下长期隐患）。", "action": "crisis_recall_cover", "cost": 0},
+				],
+			}
+		"supply_shortage":
+			var sp_cost: int = maxi(12000, int(round(16000.0 * ops_m / 1000.0)) * 1000)
+			state.pending_npc_event = {
+				"kind": "crisis_supply_shortage",
+				"staff_id": -1,
+				"staff_name": "供应链总监",
+				"staff_member": {"id": 10, "name": "供应链总监", "gender": "男", "age": 38, "tech_skill": 78, "biz_skill": 88, "loyalty": 99, "monthly_salary": 0, "trait": "上游采供与物料调度"},
+				"title": "【突发危机】上游核心元器件断供涨价！",
+				"dialogue": "“老板，海外上游晶圆与关键组件突发紧缺，现货报价一夜暴涨！要么加价抢一批现货保交付，要么先放缓发货、倒逼咱们研发改用替代方案！”",
+				"choices": [
+					{"label": "加价锁定上游现货保供应（¥%d）" % sp_cost, "desc": "支付 ¥%d 锁货费，客户赞誉交付稳健（2月销量 +8%%，声望 +3）。" % sp_cost, "action": "crisis_supply_buy", "cost": sp_cost},
+					{"label": "暂缓交付、倒逼国产替代攻关（¥0）", "desc": "零额外支出，未来 2 月销量 -12%，但主力在研进度 +14%（无在研则永久研发 +1%）。", "action": "crisis_supply_alt", "cost": 0},
+				],
+			}
+		"exec_spinoff":
+			var lead_m: Dictionary = state.staff[rng.randi_range(0, state.staff.size() - 1)] as Dictionary
+			for m_cand in state.staff:
+				if int(m_cand.get("tech_skill", 0)) + int(m_cand.get("biz_skill", 0)) > int(lead_m.get("tech_skill", 0)) + int(lead_m.get("biz_skill", 0)):
+					lead_m = m_cand
+			var l_nm: String = String(lead_m.get("name", "核心骨干"))
+			var l_id: int = int(lead_m.get("id", -1))
+			var keep_c: int = maxi(12000, int(lead_m.get("monthly_salary", 800)) * 6)
+			state.pending_npc_event = {
+				"kind": "crisis_exec_spinoff",
+				"staff_id": l_id,
+				"staff_name": l_nm,
+				"staff_member": lead_m.duplicate(true),
+				"title": "【突发危机】骨干 %s 萌生单飞创业念头！" % l_nm,
+				"dialogue": "“老板，跟您干了这么久学到很多……最近有投资人找到我，想投我出去单干。我知道这事让您为难，您给我指条明路吧。”",
+				"choices": [
+					{"label": "重金期权挽留并加薪 15%%（¥%d）" % keep_c, "desc": "留住 %s（忠诚 +24），全员军心大振（全员忠诚 +6，声望 +2）。" % l_nm, "action": "crisis_spinoff_retain", "cost": keep_c},
+					{"label": "大度支持孵化、签生态协作（¥0，离职）", "desc": "%s 离职创业，但好聚好散赢得满村赞誉（声望 +5，3月销量 +10%）。" % l_nm, "action": "crisis_spinoff_bless", "cost": 0},
+					{"label": "动用竞业协议强硬叫停（¥0）", "desc": "零支出强行留人，但对方忠诚 -22、全员忠诚 -6。", "action": "crisis_spinoff_enforce", "cost": 0},
+				],
+			}
+		"channel_default":
+			var bad_amt: int = maxi(10000, int(round(15000.0 * ops_m / 1000.0)) * 1000)
+			var rec_amt: int = int(round(float(bad_amt) * 0.55 / 500.0)) * 500
+			state.pending_npc_event = {
+				"kind": "crisis_channel_default",
+				"staff_id": -1,
+				"staff_name": "财务总监",
+				"staff_member": {"id": 14, "name": "财务总监", "gender": "女", "age": 37, "tech_skill": 68, "biz_skill": 92, "loyalty": 99, "monthly_salary": 0, "trait": "风控与应收账款管理"},
+				"title": "【突发危机】下游渠道商资金链断裂、账期违约！",
+				"dialogue": "“老板，一家合作多年的区域大代理商突然资金吃紧，拖欠咱们约 ¥%d 货款。法务强追能收回一半但可能吓跑一批渠道，宽限账期就要扛下坏账损失！”" % bad_amt,
+				"choices": [
+					{"label": "法务强硬追讨并清退渠道（追回 +¥%d）" % rec_amt, "desc": "追回 ¥%d 现金、声望 +2，但下游渠道震荡（2月销量 -8%%）。" % rec_amt, "action": "crisis_default_sue", "cost": 0, "recover_amount": rec_amt},
+					{"label": "宽限账期共渡难关（计提坏账损失）", "desc": "承担坏账减计，但重情重义的口碑传遍渠道圈（声望 +5，3月销量 +10%）。", "action": "crisis_default_grace", "cost": 0, "loss_amount": bad_amt},
+				],
+			}
+		_:
+			var pr_cost: int = maxi(10000, int(round(13000.0 * ops_m / 1000.0)) * 1000)
+			state.pending_npc_event = {
+				"kind": "crisis_pr_storm",
+				"staff_id": -1,
+				"staff_name": "公关经理",
+				"staff_member": {"id": 16, "name": "公关经理", "gender": "男", "age": 31, "tech_skill": 65, "biz_skill": 90, "loyalty": 99, "monthly_salary": 0, "trait": "品牌危机公关"},
+				"title": "【突发危机】竞争对手暗中散播负面评测！",
+				"dialogue": "“老板不好了！市面上突然冒出一堆针对 %s 主力产品的恶意拆解与不实传言，背后隐约有友商推波助澜。咱们是立刻开硬核发布会正面打假，还是冷处理埋头研发？”" % state.company_name,
+				"choices": [
+					{"label": "召开硬核拆机评测发布会辟谣（¥%d）" % pr_cost, "desc": "斥资 ¥%d 彻底反转舆情（声望 +6，自研全线热度 +12）。" % pr_cost, "action": "crisis_pr_fight", "cost": pr_cost},
+					{"label": "不打口水战，专注打磨下一代（¥0）", "desc": "零支出但短期声望 -4，团队凝聚力转向研发（主力在研 +12%）。", "action": "crisis_pr_ignore", "cost": 0},
+				],
+			}
+
+	events.append({
+		"type": "npc_event",
+		"room": "boss",
+		"title": String(state.pending_npc_event["title"]),
+		"text": "突发商业危机！请立即前往总裁办拍板处置。",
+	})
+	return true
 
 
 static func try_spawn_rival_product_bid(state: GameState, rng: RandomNumberGenerator, events: Array) -> bool:

@@ -4019,6 +4019,286 @@
       "quality": 95,
       "release_month": 480,
       "retire_month": 528
+    },
+    {
+      "pid": 201,
+      "code": "SW-05SEC",
+      "name": "玄盾个人安全卫士 2005",
+      "vendor": "玄盾软件",
+      "category_id": 2,
+      "cost_price": 110,
+      "wholesale_price": 145,
+      "retail_price": 198,
+      "max_price": 288,
+      "sign_fee": 4200,
+      "stats": [
+        76,
+        82,
+        78
+      ],
+      "quality": 79,
+      "release_month": 254,
+      "retire_month": 336
+    },
+    {
+      "pid": 202,
+      "code": "NB-06DUO",
+      "name": "神行双核轻薄商务本 S6",
+      "vendor": "神行微机",
+      "category_id": 16,
+      "cost_price": 3600,
+      "wholesale_price": 4180,
+      "retail_price": 4880,
+      "max_price": 6200,
+      "sign_fee": 11500,
+      "stats": [
+        80,
+        81,
+        79
+      ],
+      "quality": 80,
+      "release_month": 268,
+      "retire_month": 348
+    },
+    {
+      "pid": 203,
+      "code": "WEB-07IM",
+      "name": "飞鸿即时通讯与空间 2.0",
+      "vendor": "云帆互动网络",
+      "category_id": 17,
+      "cost_price": 160,
+      "wholesale_price": 215,
+      "retail_price": 298,
+      "max_price": 420,
+      "sign_fee": 6500,
+      "stats": [
+        82,
+        85,
+        81
+      ],
+      "quality": 83,
+      "release_month": 278,
+      "retire_month": 384
+    },
+    {
+      "pid": 204,
+      "code": "ST-07USB",
+      "name": "迅捷高速闪存盘 16G 商务版",
+      "vendor": "迅捷存储",
+      "category_id": 13,
+      "cost_price": 190,
+      "wholesale_price": 245,
+      "retail_price": 320,
+      "max_price": 440,
+      "sign_fee": 5400,
+      "stats": [
+        79,
+        80,
+        82
+      ],
+      "quality": 80,
+      "release_month": 282,
+      "retire_month": 366
+    },
+    {
+      "pid": 205,
+      "code": "NB-08NET",
+      "name": "灵犀校园便携上网本 N8",
+      "vendor": "灵犀数码",
+      "category_id": 16,
+      "cost_price": 1650,
+      "wholesale_price": 1980,
+      "retail_price": 2390,
+      "max_price": 3150,
+      "sign_fee": 8200,
+      "stats": [
+        78,
+        77,
+        83
+      ],
+      "quality": 79,
+      "release_month": 292,
+      "retire_month": 360
+    },
+    {
+      "pid": 206,
+      "code": "PH-09T3G",
+      "name": "星河全触屏 3G 智能手机 M1",
+      "vendor": "星河移动终端",
+      "category_id": 18,
+      "cost_price": 1380,
+      "wholesale_price": 1680,
+      "retail_price": 2080,
+      "max_price": 2790,
+      "sign_fee": 10800,
+      "stats": [
+        83,
+        82,
+        84
+      ],
+      "quality": 83,
+      "release_month": 304,
+      "retire_month": 378
+    },
+    {
+      "pid": 207,
+      "code": "NET-09WIFI",
+      "name": "海通双频千兆无线路由器",
+      "vendor": "海通通信",
+      "category_id": 10,
+      "cost_price": 260,
+      "wholesale_price": 330,
+      "retail_price": 428,
+      "max_price": 580,
+      "sign_fee": 6200,
+      "stats": [
+        81,
+        84,
+        80
+      ],
+      "quality": 82,
+      "release_month": 308,
+      "retire_month": 408
+    },
+    {
+      "pid": 208,
+      "code": "MB-10P55",
+      "name": "磐石全固态电容游戏主板 P10",
+      "vendor": "磐石主板",
+      "category_id": 15,
+      "cost_price": 680,
+      "wholesale_price": 810,
+      "retail_price": 980,
+      "max_price": 1290,
+      "sign_fee": 7800,
+      "stats": [
+        84,
+        83,
+        82
+      ],
+      "quality": 83,
+      "release_month": 316,
+      "retire_month": 396
+    },
+    {
+      "pid": 209,
+      "code": "PH-11PAD",
+      "name": "星河高清触控平板电脑 Tab9",
+      "vendor": "星河移动终端",
+      "category_id": 18,
+      "cost_price": 1520,
+      "wholesale_price": 1840,
+      "retail_price": 2280,
+      "max_price": 2990,
+      "sign_fee": 11800,
+      "stats": [
+        84,
+        85,
+        86
+      ],
+      "quality": 85,
+      "release_month": 328,
+      "retire_month": 408
+    },
+    {
+      "pid": 210,
+      "code": "WEB-11O2O",
+      "name": "智汇同城商盟与移动收银套件",
+      "vendor": "智汇生活服务",
+      "category_id": 17,
+      "cost_price": 240,
+      "wholesale_price": 310,
+      "retail_price": 420,
+      "max_price": 590,
+      "sign_fee": 8600,
+      "stats": [
+        85,
+        84,
+        86
+      ],
+      "quality": 85,
+      "release_month": 332,
+      "retire_month": 432
+    },
+    {
+      "pid": 211,
+      "code": "ST-12SSD",
+      "name": "迅捷 SATA3 高速固态硬盘 256G",
+      "vendor": "迅捷存储",
+      "category_id": 13,
+      "cost_price": 580,
+      "wholesale_price": 710,
+      "retail_price": 880,
+      "max_price": 1180,
+      "sign_fee": 9200,
+      "stats": [
+        87,
+        86,
+        85
+      ],
+      "quality": 86,
+      "release_month": 340,
+      "retire_month": 432
+    },
+    {
+      "pid": 212,
+      "code": "PH-13S4G",
+      "name": "星河极速 4G 金属旗舰手机 S3",
+      "vendor": "星河移动终端",
+      "category_id": 18,
+      "cost_price": 1780,
+      "wholesale_price": 2160,
+      "retail_price": 2680,
+      "max_price": 3490,
+      "sign_fee": 13200,
+      "stats": [
+        88,
+        87,
+        88
+      ],
+      "quality": 88,
+      "release_month": 352,
+      "retire_month": 438
+    },
+    {
+      "pid": 213,
+      "code": "CLD-13ENT",
+      "name": "擎天政企私有云管理平台 1.0",
+      "vendor": "擎天企业云",
+      "category_id": 19,
+      "cost_price": 1450,
+      "wholesale_price": 1850,
+      "retail_price": 2480,
+      "max_price": 3450,
+      "sign_fee": 14500,
+      "stats": [
+        87,
+        89,
+        86
+      ],
+      "quality": 87,
+      "release_month": 354,
+      "retire_month": 456
+    },
+    {
+      "pid": 214,
+      "code": "SW-14BI",
+      "name": "数海商业智能数据分析套件",
+      "vendor": "擎天企业云",
+      "category_id": 19,
+      "cost_price": 960,
+      "wholesale_price": 1240,
+      "retail_price": 1680,
+      "max_price": 2360,
+      "sign_fee": 12600,
+      "stats": [
+        88,
+        88,
+        87
+      ],
+      "quality": 88,
+      "release_month": 366,
+      "retire_month": 468
     }
   ]
 }

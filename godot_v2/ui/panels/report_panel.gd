@@ -878,6 +878,18 @@ static func _render_milestones_awards_tab(body: VBoxContainer, state: GameState,
 		"每达成一项里程碑自动奖励现金与声望并同步解锁 Steam 成就；年度峰会奖杯按每年 12 月评奖记录永久陈列",
 		ThemeFactory.FONT_SECTION
 	))
+	var pg: Dictionary = ProgressionSim.protagonist_goal_info(state, data)
+	var pg_done: bool = bool(pg.get("done", false))
+	var pg_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GREEN if pg_done else ThemeFactory.COL_GOLD, ThemeFactory.COL_GREEN_SOFT if pg_done else ThemeFactory.COL_SURFACE_WARM)
+	body.add_child(pg_card)
+	var pg_row: HBoxContainer = HBoxContainer.new()
+	pg_row.add_theme_constant_override("separation", 8)
+	pg_card.add_child(pg_row)
+	var pg_lbl: Label = UiWidgets.make_label("【%s · 专属人生目标】%s：%s" % [state.protagonist_title, String(pg.get("title", "")), String(pg.get("desc", ""))], 12, ThemeFactory.COL_GREEN_DARK if pg_done else ThemeFactory.COL_TEXT, true)
+	pg_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pg_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pg_row.add_child(pg_lbl)
+	pg_row.add_child(UiWidgets.make_badge("✓ 已圆梦 (+6声望·终局加分)" if pg_done else "进行中 (奖+6声望)", ThemeFactory.COL_GREEN if pg_done else ThemeFactory.COL_AMBER_SOFT, Color.WHITE if pg_done else ThemeFactory.COL_AMBER_HOVER))
 	var vp_w_ms: float = body.get_viewport_rect().size.x if body.is_inside_tree() else 1366.0
 	body.add_child(_build_milestones_grid(state, data, vp_w_ms))
 

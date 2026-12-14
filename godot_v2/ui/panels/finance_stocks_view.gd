@@ -846,6 +846,53 @@ static func render_stocks(
 			b_dv.disabled = true
 		b_dv.pressed.connect(func() -> void: on_action.call(StockSim.distribute_annual_dividend(state), "fanfare"))
 		iv.add_child(b_dv)
+
+		# v3.1 定向增发募资（要现金 vs 要市值/口碑的真实资本权衡）
+		var so_pv: Dictionary = StockSim.secondary_offering_preview(state, data)
+		var so_cd: int = int(so_pv.get("cooldown_left", 0))
+		var so_amt: int = int(so_pv.get("raise_amount", 600000))
+		var b_so: Button = Button.new()
+		b_so.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(34.0))
+		b_so.text = ("定向增发冷却中（剩 %d 个月）" % so_cd) if so_cd > 0 else ("发起定向增发募资（+%s · 股价-10%%）" % ThemeFactory.fmt_compact_money(so_amt))
+		b_so.tooltip_text = "向机构定向增发新股快速补充现金 %s，但会稀释 12%% 股本、短期打压股价 -10%% 与声望 -3（18 个月冷却）" % ThemeFactory.fmt_compact_money(so_amt)
+		ThemeFactory.style_role_button(b_so, "neutral", 7)
+		if so_cd > 0:
+			b_so.disabled = true
+		b_so.pressed.connect(func() -> void: on_action.call(StockSim.execute_secondary_offering(state, data), "coin"))
+		iv.add_child(b_so)
+
+		# v3.1 年度业绩指引对赌（1-9 月发布承诺，12 月开奖）
+		var g_info: Dictionary = StockSim.ipo_guidance_info(state)
+		if bool(g_info.get("active", false)):
+			var g_cur: Dictionary = g_info.get("current", {}) as Dictionary
+			var g_prog: int = int(g_info.get("progress_rev", 0))
+			var g_tgt: int = maxi(1, int(g_info.get("target_rev", 1)))
+			var g_pct: int = mini(100, int(round(float(g_prog) * 100.0 / float(g_tgt))))
+			var g_lbl: Label = UiWidgets.make_label("本年业绩指引【%s】：%s / %s（%d%% · 12月兑现）" % [
+				String(g_cur.get("label", "")), ThemeFactory.fmt_compact_money(g_prog), ThemeFactory.fmt_compact_money(g_tgt), g_pct
+			], 11, ThemeFactory.COL_GREEN_DARK if g_pct >= 100 else ThemeFactory.COL_PRIMARY, true)
+			g_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			iv.add_child(g_lbl)
+		elif bool(g_info.get("available", false)):
+			iv.add_child(UiWidgets.make_label("发布 %d 年度业绩指引（12 月考核：兑现涨股价/失约回调）：" % state.year, 11, ThemeFactory.COL_TEXT_SUB, true))
+			var g_row: HBoxContainer = HBoxContainer.new()
+			g_row.add_theme_constant_override("separation", 5)
+			iv.add_child(g_row)
+			for t_raw in (g_info.get("tiers", []) as Array):
+				var td: Dictionary = t_raw as Dictionary
+				var t_id: String = String(td.get("tier", "balanced"))
+				var bt: Button = Button.new()
+				bt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				bt.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(30.0))
+				bt.text = String(td.get("label", ""))
+				bt.tooltip_text = "目标营收 %s：达标股价 +%d%%/声望 +%d；未达标股价 %d%%/声望 %d" % [
+					ThemeFactory.fmt_compact_money(int(td.get("target", 0))), int(td.get("win_p", 0)), int(td.get("win_r", 0)), int(td.get("lose_p", 0)), int(td.get("lose_r", 0))
+				]
+				ThemeFactory.style_role_button(bt, "gold" if t_id == "aggressive" else ("positive" if t_id == "balanced" else "neutral"), 6)
+				bt.pressed.connect(func() -> void: on_action.call(StockSim.set_ipo_guidance(state, t_id), "click"))
+				g_row.add_child(bt)
+		elif bool(g_info.get("settled_this_year", false)):
+			iv.add_child(UiWidgets.make_label("%d 年度业绩指引已于 12 月结算完毕，明年 1 月可再发布。" % state.year, 11, ThemeFactory.COL_MUTED))
 	else:
 		if ipo_open:
 			iv.add_child(UiWidgets.make_label("主板敲钟上市资格核验（达成全部 4 项即可 IPO 募资）：", 12, ThemeFactory.COL_TEXT, true))

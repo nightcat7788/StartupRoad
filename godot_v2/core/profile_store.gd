@@ -310,6 +310,7 @@ static func record_hall_of_fame_run(
 		"protagonist_title": state.protagonist_title,
 		"scenario_id": state.scenario_id,
 		"hardcore_mode": state.hardcore_mode,
+		"challenge_mode": state.challenge_mode,
 		"score": int(eval_res.get("score", 0)),
 		"grade": String(eval_res.get("grade", "C")),
 		"rank_title": String(eval_res.get("rank_title", "")),

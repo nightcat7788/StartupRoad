@@ -1699,3 +1699,73 @@ func _test_audit_regressions(data: DataLoader) -> void:
 				opp_conflict_noted = true
 	_assert(al_kinds.get("ready_launch", "") == "opportunity" and al_kinds.get("active_lawsuit", "") == "threat" and al_kinds.get("low_loyalty", "") == "threat" and al_kinds.get("cash_crunch", "") == "threat", "v3.0.1 Dual-Channel Alerts: separates opportunity (ready_launch) vs threat (lawsuit/loyalty/cash)")
 	_assert(opp_cnt_al <= 2 and opp_conflict_noted, "v3.0.1 Alert Conflict: caps opportunities <= 2 and surfaces cash-crunch tension on opportunity")
+
+	# v3.1 玩法与内容全面深化回归：因果链、高光拍板、商业危机、IPO 业绩指引+定增、价格战反制、并购整合、主角目标与多周目挑战词条
+	var st_31: GameState = TurnEngine.create_new_game(data, "tsinghua", "深度玩法测企", 3101, 1, "1984", false, false, "pure_rd")
+	var pure_block: Dictionary = MarketSim.sign_agency(st_31, data, int(MarketSim.available_catalog(st_31, data)[0]["pid"]), 10)
+	_assert(not bool(pure_block.get("ok", true)) and String(pure_block.get("msg", "")).find("纯自研") != -1, "v3.1 Challenge pure_rd: blocks external agency signing")
+	var st_nl: GameState = TurnEngine.create_new_game(data, "heir", "零贷测企", 3102, 1, "1984", false, false, "no_loan")
+	var nl_block: Dictionary = StockSim.take_bank_loan(st_nl, data, 50000)
+	_assert(not bool(nl_block.get("ok", true)) and String(nl_block.get("msg", "")).find("零借贷") != -1, "v3.1 Challenge no_loan: blocks new bank loans")
+
+	# 因果链与高光拍板 + 主角专属事件
+	st_31.challenge_mode = ""
+	st_31.cash = 500000
+	st_31.story_flags["chain_1995_self_kernel"] = true
+	st_31.year = 2002
+	st_31.month = 7
+	st_31.pending_era_event = {}
+	var ev_chain_out: Array = []
+	ProgressionSim.check_era_events(st_31, data, ev_chain_out)
+	_assert(String(st_31.pending_era_event.get("id", "")) == "ev_chain_kernel_payoff", "v3.1 Causal Chain: chain_1995_self_kernel triggers ev_chain_kernel_payoff in 2002-07")
+	ProgressionSim.apply_era_choice(st_31, 0)
+	st_31.pending_era_event = {}
+	st_31.year = 1994
+	st_31.month = 2
+	st_31.set_auto_ops_mode(3)
+	var ev_hl_out: Array = []
+	ProgressionSim.check_highlight_decisions(st_31, data, ev_hl_out)
+	_assert(bool(st_31.pending_era_event.get("is_highlight", false)), "v3.1 Highlight Decision: triggers mandatory 1993+ corporate reform highlight decision")
+	var hl_res: Dictionary = ProgressionSim.apply_era_choice(st_31, 1)
+	_assert(bool(hl_res.get("ok", false)) and st_31.auto_ops_mode == 3 and String(hl_res.get("msg", "")).find("保持") != -1, "v3.1 Highlight Decision: preserves autopilot mode after manual decision")
+
+	# IPO 业绩指引对赌 + 定向增发募资
+	var st_ipo: GameState = TurnEngine.create_new_game(data, "speculator", "上市博弈测企", 3103)
+	st_ipo.year = 1996
+	st_ipo.month = 3
+	st_ipo.turn_index = 146
+	st_ipo.cash = 4500000
+	st_ipo.reputation = 75
+	st_ipo.total_own_products_launched = 3
+	StockSim.init_stocks(st_ipo, data)
+	var ipo_exec: Dictionary = StockSim.execute_ipo(st_ipo, data)
+	_assert(bool(ipo_exec.get("ok", false)), "v3.1 IPO Setup: executes IPO cleanly")
+	var g_set: Dictionary = StockSim.set_ipo_guidance(st_ipo, "balanced")
+	_assert(bool(g_set.get("ok", false)) and not st_ipo.ipo_guidance.is_empty(), "v3.1 IPO Guidance: sets annual revenue guidance")
+	st_ipo.total_revenue += int(st_ipo.ipo_guidance.get("target_rev", 500000)) + 100000
+	st_ipo.month = 12
+	var ev_g: Array = []
+	StockSim.settle_annual_ipo_guidance(st_ipo, ev_g)
+	_assert(bool(st_ipo.ipo_guidance.get("settled", false)) and not ev_g.is_empty() and String((ev_g[0] as Dictionary).get("title", "")).find("兑现") != -1, "v3.1 IPO Guidance: December settlement rewards beaten target")
+	var so_res: Dictionary = StockSim.execute_secondary_offering(st_ipo, data)
+	_assert(bool(so_res.get("ok", false)) and int(so_res.get("raised", 0)) >= 600000, "v3.1 Secondary Offering: raises cash with dilution and cooldown")
+
+	# 友商价格战压制与一键反击 + 激进并购整合期
+	st_ipo.rival_price_war = {"rival_name": "测试敌手", "category_id": 0, "product_name": "测试王牌", "months_left": 3}
+	var ci_pw: Dictionary = RivalAiSim.category_competition_info(st_ipo, 0, 80, 1000)
+	_assert(bool(ci_pw.get("price_war_active", false)), "v3.1 Rival Price War: category_competition_info applies price war pressure")
+	var cw_res: Dictionary = RivalrySim.counter_price_war(st_ipo, "brand")
+	_assert(bool(cw_res.get("ok", false)) and st_ipo.rival_price_war.is_empty(), "v3.1 Rival Price War: brand counter resolves active price war")
+	var act_rv_31: Array = RivalAiSim.active_rivals(st_ipo)
+	if not act_rv_31.is_empty():
+		st_ipo.cash = 50000000
+		var ma_agg: Dictionary = RivalrySim.acquire_rival(st_ipo, data, int((act_rv_31[0] as Dictionary)["id"]), false, "aggressive")
+		_assert(bool(ma_agg.get("ok", false)) and String(st_ipo.ma_integration.get("mode", "")) == "aggressive", "v3.1 M&A Integration: aggressive buyout activates 3-month integration state")
+
+	# 主角专属目标与 SAVE_VERSION=3 向后兼容往返
+	st_31.total_premium_products = 2
+	var ev_pg: Array = []
+	ProgressionSim.check_protagonist_goal(st_31, data, ev_pg)
+	_assert(st_31.protag_goal_done and not ev_pg.is_empty(), "v3.1 Protagonist Goal: tsinghua completes exclusive goal at 2 premium products")
+	var rt_31: GameState = GameState.from_dict(st_31.to_dict())
+	_assert(rt_31 != null and rt_31.protag_goal_done and bool(rt_31.story_flags.get("chain_1995_self_kernel", false)), "v3.1 Save Round-Trip: preserves story_flags and protag_goal_done")

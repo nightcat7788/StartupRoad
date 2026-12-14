@@ -18,6 +18,7 @@ var selected_starter_landmark: int = 1
 var selected_scenario: String = "1984"
 var selected_hardcore: bool = false
 var selected_endless: bool = false
+var selected_challenge: String = ""
 var _start_wizard_step: int = 1
 # 开局向导内点「?」观赏画卷时记下的原步骤：画卷看完回到该步，而不是退回主菜单（0 = 无需恢复）
 var _intro_return_step: int = 0
@@ -46,6 +47,7 @@ var _btn_wizard_nav: Button = null
 var _scenario_btns: Dictionary = {}
 var _btn_hardcore_toggle: Button = null
 var _btn_endless_toggle: Button = null
+var _btn_challenge_toggle: Button = null
 var _office_card_UIs: Dictionary = {}
 
 var _start_screen: Control = null
@@ -1306,6 +1308,19 @@ func _build_wizard_step1_subview() -> void:
 	UiWidgets.attach_button_juice(_btn_endless_toggle)
 	foot1.add_child(_btn_endless_toggle)
 
+	_btn_challenge_toggle = Button.new()
+	_btn_challenge_toggle.tooltip_text = "多周目挑战词条（点击循环切换）：常规 / 纯自研挑战（禁止签代理）/ 零借贷纯净（禁止银行新贷）"
+	_btn_challenge_toggle.custom_minimum_size = Vector2(92, 28)
+	_btn_challenge_toggle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_btn_challenge_toggle.pressed.connect(func() -> void:
+		selected_challenge = _start_flow.cycle_challenge_mode() if _start_flow != null else ("pure_rd" if selected_challenge.is_empty() else ("no_loan" if selected_challenge == "pure_rd" else ""))
+		if _audio != null:
+			_audio.play_sfx("click")
+		_refresh_start_wizard_styles()
+	)
+	UiWidgets.attach_button_juice(_btn_challenge_toggle)
+	foot1.add_child(_btn_challenge_toggle)
+
 	# [ENTER] 实体内凹键帽提示牌（对照图1右下角 [ENTER] 键帽标识）
 	var enter_cap: PanelContainer = PanelContainer.new()
 	enter_cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -1908,6 +1923,10 @@ func _refresh_start_wizard_styles() -> void:
 	if _btn_endless_toggle != null:
 		_btn_endless_toggle.text = ("∞ " if selected_endless else "○ ") + "无尽"
 		UiWidgets.style_console_key(_btn_endless_toggle, selected_endless, ThemeFactory.COL_PRIMARY, true)
+	if _btn_challenge_toggle != null:
+		var ch_on: bool = not selected_challenge.is_empty()
+		_btn_challenge_toggle.text = "⚡ 纯自研" if selected_challenge == "pure_rd" else ("⚡ 零借贷" if selected_challenge == "no_loan" else "○ 词条")
+		UiWidgets.style_console_key(_btn_challenge_toggle, ch_on, ThemeFactory.COL_GOLD, true)
 	var sdef: Dictionary = TurnEngine.SCENARIO_DEFS.get(selected_scenario, TurnEngine.SCENARIO_DEFS["1984"]) as Dictionary
 	var syr: int = int(sdef.get("year", 1984))
 	if _lbl_wizard_mode_hint != null:
@@ -1918,8 +1937,12 @@ func _refresh_start_wizard_styles() -> void:
 			m_parts.append("★硬核(资金×80%·月息×1.25·成本×1.12)")
 		if selected_endless:
 			m_parts.append("∞无尽(2027+长青纪元)")
-		if not selected_hardcore and not selected_endless:
-			m_parts.append("常规难度 · 点右侧开关可启用硬核挑战或无尽模式")
+		if selected_challenge == "pure_rd":
+			m_parts.append("⚡纯自研(禁签外部代理)")
+		elif selected_challenge == "no_loan":
+			m_parts.append("⚡零借贷(禁银行贷款)")
+		if not selected_hardcore and not selected_endless and selected_challenge.is_empty():
+			m_parts.append("常规难度 · 点右侧开关可启用硬核/无尽/挑战词条")
 		_lbl_wizard_mode_hint.text = " · ".join(m_parts)
 	if _lbl_step2_date != null:
 		_lbl_step2_date.text = "%d年01月 · 春" % syr
@@ -4334,7 +4357,7 @@ func _reset_session_ui_state() -> void:
 
 func _on_start_new_game() -> void:
 	var cname: String = _company_input.text.strip_edges() if _company_input != null else "华德科技公司"
-	state = TurnEngine.create_new_game(data, selected_protagonist, cname, Time.get_ticks_msec(), selected_starter_landmark, selected_scenario, selected_hardcore, selected_endless)
+	state = TurnEngine.create_new_game(data, selected_protagonist, cname, Time.get_ticks_msec(), selected_starter_landmark, selected_scenario, selected_hardcore, selected_endless, selected_challenge)
 	_reset_session_ui_state()
 	_enter_game()
 	if _toast_panel != null:

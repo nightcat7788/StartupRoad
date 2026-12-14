@@ -191,6 +191,8 @@ static func effective_bank_loan_monthly_rate(state: GameState) -> float:
 
 
 static func take_bank_loan(state: GameState, data: DataLoader, amount: int) -> Dictionary:
+	if state.challenge_mode == "no_loan":
+		return {"ok": false, "msg": "【零借贷纯净挑战】已开启：本局禁止向银行申请新贷款！"}
 	if amount <= 0:
 		return {"ok": false, "msg": "贷款金额必须大于 0。"}
 	var avail: int = max_bank_credit(state, data)
@@ -430,6 +432,170 @@ static func distribute_annual_dividend(state: GameState) -> Dictionary:
 	}
 
 
+static func secondary_offering_preview(state: GameState, data: DataLoader) -> Dictionary:
+	var ps: Dictionary = _find_player_stock(state)
+	var cd_left: int = maxi(0, 18 - (state.turn_index - state.last_offering_turn))
+	var nw: int = state.net_worth(data) if data != null else state.cash
+	var era_cap: int = maxi(15000000, int(round(9000000.0 * EstateSim.era_economy_mult(state.year))))
+	var raise_amt: int = clampi(int(round(float(maxi(1000000, nw)) * 0.18 / 10000.0)) * 10000, 600000, era_cap)
+	return {
+		"available": state.ipo_completed and not ps.is_empty() and cd_left == 0,
+		"cooldown_left": cd_left,
+		"raise_amount": raise_amt,
+		"price_drop_pct": 10.0,
+		"rep_cost": 3,
+	}
+
+
+static func execute_secondary_offering(state: GameState, data: DataLoader) -> Dictionary:
+	if not state.ipo_completed:
+		return {"ok": false, "msg": "仅限已完成 IPO 上市的企业发起定向增发募资。"}
+	var ps: Dictionary = _find_player_stock(state)
+	if ps.is_empty():
+		return {"ok": false, "msg": "未找到本公司挂牌股票记录。"}
+	var pv: Dictionary = secondary_offering_preview(state, data)
+	if int(pv["cooldown_left"]) > 0:
+		return {"ok": false, "msg": "定向增发窗口冷却中（还需等待 %d 个月）。" % int(pv["cooldown_left"])}
+	var raise_amt: int = int(pv["raise_amount"])
+	state.cash += raise_amt
+	state.record_ledger("financing_in", raise_amt)
+	state.last_offering_turn = state.turn_index
+	var old_p: float = maxf(2.0, float(ps.get("price", 30.0)))
+	var lo_b: float = maxf(4.0, float(ps.get("low", 6.0)))
+	var new_p: float = snappedf(maxf(lo_b, old_p * 0.90), 0.01)
+	ps["prev_price"] = old_p
+	ps["price"] = new_p
+	var cur_tot: int = maxi(10000, int(ps.get("total_shares", 100000)))
+	ps["total_shares"] = int(round(float(cur_tot) * 1.12))
+	state.add_reputation(-3)
+	state.add_chronicle("定向增发", "完成二次定向增发募资 %s，股本扩容 12%%、股价短期回调至 ¥%.2f。" % [ThemeFactory.fmt_compact_money(raise_amt), new_p])
+	state.record_decision("secondary_offering", "定向增发募资", "增发募资 %s" % ThemeFactory.fmt_compact_money(raise_amt), {
+		"summary": "到账 %s，股价回调 -10%% 至 ¥%.2f（声望 -3）" % [ThemeFactory.fmt_compact_money(raise_amt), new_p],
+		"tone": "warn",
+	})
+	return {
+		"ok": true,
+		"msg": "定向增发完成！到账现金 %s，股本稀释 12%%、本公司股价回调至 ¥%.2f（-10%%，声望 -3）。" % [ThemeFactory.fmt_compact_money(raise_amt), new_p],
+		"raised": raise_amt,
+	}
+
+
+static func _estimate_recent_monthly_rev(state: GameState) -> int:
+	var n: int = mini(6, state.history.size())
+	if n > 0:
+		var sum_r: int = 0
+		for i in range(state.history.size() - n, state.history.size()):
+			sum_r += maxi(0, int((state.history[i] as Dictionary).get("revenue", 0)))
+		return maxi(30000, int(round(float(sum_r) / float(n))))
+	return maxi(30000, int(round(120000.0 * EstateSim.era_ops_mult(state.year))))
+
+
+static func ipo_guidance_info(state: GameState) -> Dictionary:
+	var g: Dictionary = state.ipo_guidance
+	var active: bool = state.ipo_completed and not g.is_empty() and int(g.get("year", 0)) == state.year and not bool(g.get("settled", false))
+	var rem_months: int = maxi(1, 13 - state.month)
+	var base_m: int = _estimate_recent_monthly_rev(state)
+	var base_rem: int = base_m * rem_months
+	var tiers: Array = [
+		{"tier": "conservative", "label": "稳健 +10%", "target": int(round(float(base_rem) * 1.10 / 10000.0)) * 10000, "win_p": 6, "win_r": 3, "lose_p": -8, "lose_r": -2},
+		{"tier": "balanced", "label": "进取 +25%", "target": int(round(float(base_rem) * 1.25 / 10000.0)) * 10000, "win_p": 14, "win_r": 6, "lose_p": -14, "lose_r": -4},
+		{"tier": "aggressive", "label": "激进 +45%", "target": int(round(float(base_rem) * 1.45 / 10000.0)) * 10000, "win_p": 24, "win_r": 10, "lose_p": -22, "lose_r": -6},
+	]
+	var cur_prog: int = maxi(0, state.total_revenue - int(g.get("start_total_rev", state.total_revenue))) if active else 0
+	var already_done_year: bool = not g.is_empty() and int(g.get("year", 0)) == state.year and bool(g.get("settled", false))
+	return {
+		"available": state.ipo_completed and not active and not already_done_year and state.month <= 9,
+		"active": active,
+		"settled_this_year": already_done_year,
+		"current": g,
+		"progress_rev": cur_prog,
+		"target_rev": int(g.get("target_rev", 0)) if active else 0,
+		"tiers": tiers,
+	}
+
+
+static func set_ipo_guidance(state: GameState, tier: String) -> Dictionary:
+	if not state.ipo_completed:
+		return {"ok": false, "msg": "仅限 IPO 上市公司发布年度业绩指引。"}
+	var info: Dictionary = ipo_guidance_info(state)
+	if not bool(info.get("available", false)):
+		return {"ok": false, "msg": "本年度业绩指引已发布或已过发布窗口（每年 1–9 月开放）。"}
+	var chosen: Dictionary = {}
+	for t_raw in (info.get("tiers", []) as Array):
+		var td: Dictionary = t_raw as Dictionary
+		if String(td.get("tier", "")) == tier:
+			chosen = td
+			break
+	if chosen.is_empty():
+		return {"ok": false, "msg": "无效的业绩指引档位。"}
+	var target_r: int = maxi(50000, int(chosen["target"]))
+	state.ipo_guidance = {
+		"year": state.year,
+		"tier": tier,
+		"label": String(chosen["label"]),
+		"target_rev": target_r,
+		"start_total_rev": state.total_revenue,
+		"win_p": int(chosen["win_p"]),
+		"win_r": int(chosen["win_r"]),
+		"lose_p": int(chosen["lose_p"]),
+		"lose_r": int(chosen["lose_r"]),
+		"settled": false,
+	}
+	state.add_chronicle("业绩指引", "向科创板发布 %d 年度业绩指引【%s】（年末前目标营收 %s）！" % [state.year, String(chosen["label"]), ThemeFactory.fmt_compact_money(target_r)])
+	state.record_decision("ipo_guidance", "%d 年度业绩指引" % state.year, String(chosen["label"]), {
+		"summary": "承诺年底前实现营收 %s（12 月开奖）" % ThemeFactory.fmt_compact_money(target_r),
+		"tone": "info",
+	})
+	return {
+		"ok": true,
+		"msg": "已向资本市场发布 %d 年度业绩指引【%s】：年末前营收达 %s 将获股价 +%d%%、声望 +%d；未达标则回调 %d%%！" % [
+			state.year, String(chosen["label"]), ThemeFactory.fmt_compact_money(target_r), int(chosen["win_p"]), int(chosen["win_r"]), int(chosen["lose_p"])
+		],
+	}
+
+
+static func settle_annual_ipo_guidance(state: GameState, events: Array) -> void:
+	if not state.ipo_completed or state.month != 12 or state.ipo_guidance.is_empty():
+		return
+	var g: Dictionary = state.ipo_guidance
+	if bool(g.get("settled", false)) or int(g.get("year", 0)) != state.year:
+		return
+	g["settled"] = true
+	var actual_rev: int = maxi(0, state.total_revenue - int(g.get("start_total_rev", state.total_revenue)))
+	var target_rev: int = maxi(1, int(g.get("target_rev", 1)))
+	var beat: bool = actual_rev >= target_rev
+	var ps: Dictionary = _find_player_stock(state)
+	var pct: int = int(g.get("win_p", 10)) if beat else int(g.get("lose_p", -10))
+	var rep_d: int = int(g.get("win_r", 4)) if beat else int(g.get("lose_r", -3))
+	if not ps.is_empty():
+		var p0: float = maxf(2.0, float(ps.get("price", 30.0)))
+		var lo_b: float = maxf(4.0, float(ps.get("low", 6.0)))
+		var hi_b: float = maxf(lo_b * 5.0, float(ps.get("high", 260.0)) * (1.0 + float(state.turn_index) / 300.0))
+		ps["prev_price"] = p0
+		ps["price"] = snappedf(clampf(p0 * (1.0 + float(pct) / 100.0), lo_b, hi_b), 0.01)
+	state.add_reputation(rep_d)
+	var res_txt: String = (
+		"%d 年度业绩指引【%s】超额兑现（实际 %s / 目标 %s）！股价飙升 +%d%%、声望 %s！" % [
+			state.year, String(g.get("label", "")), ThemeFactory.fmt_compact_money(actual_rev), ThemeFactory.fmt_compact_money(target_rev), pct, GameState.fmt_rep_delta(state.rep_last_delta)
+		]
+	) if beat else (
+		"%d 年度业绩指引【%s】未能兑现（实际 %s / 目标 %s）！机构下调评级，股价回调 %d%%、声望 %d。" % [
+			state.year, String(g.get("label", "")), ThemeFactory.fmt_compact_money(actual_rev), ThemeFactory.fmt_compact_money(target_rev), pct, rep_d
+		]
+	)
+	state.add_chronicle("财报兑现" if beat else "财报失约", res_txt)
+	state.record_decision("ipo_guidance_result", "%d 年报考核" % state.year, "兑现指引" if beat else "未达指引", {
+		"summary": res_txt,
+		"tone": "good" if beat else "bad",
+	})
+	events.append({
+		"type": "ipo_guidance_settled",
+		"room": "boss",
+		"title": "%d 年报业绩指引%s" % [state.year, "兑现" if beat else "失约"],
+		"text": res_txt,
+	})
+
+
 static func boost_sector(state: GameState, category_id: int, delta_boost: float) -> void:
 	# 仅向已上市股票施加板块冲击，避免开市前冻结累积到首月集中爆冲
 	for s in state.stocks:
@@ -531,3 +697,4 @@ static func settle_monthly_stocks(state: GameState, data: DataLoader, rng: Rando
 			"amount": dividend_total,
 			"text": "年末持股分红到账 ¥%d！" % dividend_total,
 		})
+	settle_annual_ipo_guidance(state, events)

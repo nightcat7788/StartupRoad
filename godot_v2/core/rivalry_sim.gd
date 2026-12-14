@@ -264,6 +264,62 @@ static func settle_monthly_rivalry(state: GameState, rng: RandomNumberGenerator,
 			kept.append(lw)
 	state.active_lawsuits = kept
 
+	# v3.1 并购整合期步进（平稳融合圆满加忠诚与声望 / 激进吸收消化文化摩擦）
+	if not state.ma_integration.is_empty():
+		var m_left: int = int(state.ma_integration.get("months_left", 0)) - 1
+		var ma_mode: String = String(state.ma_integration.get("mode", "steady"))
+		var ma_rn: String = String(state.ma_integration.get("rival_name", "并购团队"))
+		if ma_mode == "aggressive":
+			for m_ma in state.staff:
+				m_ma["loyalty"] = clampi(int(m_ma.get("loyalty", 75)) - 2, 20, 100)
+		if m_left <= 0:
+			state.ma_integration = {}
+			if ma_mode == "steady":
+				state.add_reputation(2)
+				for m_ok in state.staff:
+					m_ok["loyalty"] = mini(100, int(m_ok.get("loyalty", 75)) + 4)
+				events.append({"type": "ma_integrated", "room": "mgmt", "title": "并购整合圆满收官", "text": "原【%s】业务与研发团队已顺利融合，全员忠诚 +4、声望 %s！" % [ma_rn, GameState.fmt_rep_delta(state.rep_last_delta)]})
+			else:
+				events.append({"type": "ma_integrated", "room": "mgmt", "title": "激进并购整合结束", "text": "【%s】激进吸收阵痛期结束，内部团队秩序恢复正常。" % ma_rn})
+		else:
+			state.ma_integration["months_left"] = m_left
+
+	# v3.1 友商定向价格战步进与触发（当我方自研爆款市占 >= 62% 时，友商可发起 3 个月价格狙击）
+	if not state.rival_price_war.is_empty():
+		var pw_left: int = int(state.rival_price_war.get("months_left", 0)) - 1
+		if pw_left <= 0:
+			var pw_rn: String = String(state.rival_price_war.get("rival_name", "友商"))
+			state.rival_price_war = {}
+			events.append({"type": "price_war_end", "room": "sales", "title": "定向价格战收兵", "text": "【%s】的补贴战无力维继，品类价格秩序恢复正常。" % pw_rn})
+		else:
+			state.rival_price_war["months_left"] = pw_left
+	elif state.turn_index >= 18 and not state.own_products.is_empty() and rng.randf() < 0.09:
+		var act_rvs_pw: Array = RivalAiSim.active_rivals(state)
+		if not act_rvs_pw.is_empty():
+			for op_pw in state.own_products:
+				var op_d: Dictionary = op_pw as Dictionary
+				if int(op_d.get("stock", 0)) <= 0 or bool(op_d.get("obsolete", false)) or int(op_d.get("weighted_score", 0)) < 76:
+					continue
+				var cid_pw: int = int(op_d.get("category_id", -1))
+				var ci_pw: Dictionary = RivalAiSim.category_competition_info(state, cid_pw, int(op_d.get("weighted_score", 76)), int(op_d.get("sell_price", 1000)))
+				if int(ci_pw.get("share_pct", 0)) >= 62 and int(ci_pw.get("rival_count", 0)) > 0:
+					var attacker_pw: String = String(ci_pw.get("top_rival_name", ""))
+					if attacker_pw.is_empty():
+						attacker_pw = String((act_rvs_pw[0] as Dictionary).get("name", "中关村友商"))
+					state.rival_price_war = {
+						"rival_name": attacker_pw,
+						"category_id": cid_pw,
+						"product_name": String(op_d.get("name", "主力产品")),
+						"months_left": 3,
+					}
+					events.append({
+						"type": "rival_price_war",
+						"room": "sales",
+						"title": "友商发起定向价格战！",
+						"text": "【%s】针对我方高市占爆款【%s】发动 3 个月补贴价格战（该品类需求 -14%%），可前往【商战法务】一键反击！" % [attacker_pw, String(op_d.get("name", "主力产品"))],
+					})
+					break
+
 	if not ProgressionSim.is_unlocked(state, "espionage_law"):
 		return shield_cost
 
@@ -418,7 +474,30 @@ static func ma_buyout_preview(state: GameState, data: DataLoader, rival_id: int)
 	}
 
 
-static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use_financing: bool = false) -> Dictionary:
+static func counter_price_war(state: GameState, strategy: String) -> Dictionary:
+	if state.rival_price_war.is_empty() or int(state.rival_price_war.get("months_left", 0)) <= 0:
+		return {"ok": false, "msg": "当前并无活跃的友商价格战。"}
+	var rv_nm: String = String(state.rival_price_war.get("rival_name", "友商"))
+	var prod_nm: String = String(state.rival_price_war.get("product_name", "主力产品"))
+	if strategy == "brand":
+		var cost: int = maxi(12000, int(round(16000.0 * EstateSim.era_ops_mult(state.year) / 1000.0)) * 1000)
+		if state.cash < cost:
+			return {"ok": false, "msg": "发起品牌护城河反击需 ¥%d，当前现金不足。" % cost}
+		state.cash -= cost
+		state.record_ledger("operating_expense", cost)
+		state.rival_price_war = {}
+		state.add_reputation(3)
+		state.record_decision("price_war", rv_nm, "品牌护城河反击", {"summary": "斥资 %s 瓦解针对【%s】的价格战，声望 +3" % [ThemeFactory.fmt_compact_money(cost), prod_nm], "tone": "good"})
+		return {"ok": true, "msg": "投入 %s 升级售后质保与渠道返利，成功击退【%s】价格战（声望 %s）！" % [ThemeFactory.fmt_compact_money(cost), rv_nm, GameState.fmt_rep_delta(state.rep_last_delta)]}
+	# match: 让利硬刚，零现金投入但短期毛利承压
+	state.rival_price_war = {}
+	state.temp_sales_penalty = minf(state.temp_sales_penalty, -0.05)
+	state.temp_sales_penalty_months = maxi(state.temp_sales_penalty_months, 2)
+	state.record_decision("price_war", rv_nm, "让利硬刚平息价格战", {"summary": "零现金逼退【%s】，短期全渠道承压 -5%%（2月）" % rv_nm, "tone": "warn"})
+	return {"ok": true, "msg": "跟进限时促销硬刚【%s】，迫使对方停止价格战（未来 2 月全渠道短期承压 -5%%）。" % rv_nm}
+
+
+static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use_financing: bool = false, integration_mode: String = "steady") -> Dictionary:
 	if not can_acquire_rivals(state):
 		return {"ok": false, "msg": "战略并购需进入 1992 年后、或已完成 IPO 上市、或行业声望达到 45！"}
 	var pv: Dictionary = ma_buyout_preview(state, data, rival_id)
@@ -578,10 +657,22 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 	state.newspaper_unread = true
 
 	var fin_note: String = "（60% 现金 + 40% 并购贷）" if use_financing else "（全现金交割）"
-	state.record_decision("buyout", rname, "战略并购", {"price": buyout_price, "summary": "%s，成交价 %s" % [asset_desc, ThemeFactory.fmt_compact_money(buyout_price)], "tone": "good"})
+	var eff_int_mode: String = "aggressive" if integration_mode == "aggressive" else "steady"
+	var int_note: String = ""
+	if eff_int_mode == "aggressive":
+		var synergy_cash: int = int(round(float(buyout_price) * 0.10 / 1000.0)) * 1000
+		state.cash += synergy_cash
+		state.record_ledger("investing_in", synergy_cash)
+		state.rd_bonus = minf(GameState.RD_BONUS_CAP, state.rd_bonus + 0.01)
+		state.ma_integration = {"rival_name": rname, "months_left": 3, "mode": "aggressive"}
+		int_note = "（激进吸收：立即回笼资产 %s + 额外研发 +1%%，进入 3 月团队磨合期）" % ThemeFactory.fmt_compact_money(synergy_cash)
+	else:
+		state.ma_integration = {"rival_name": rname, "months_left": 3, "mode": "steady"}
+		int_note = "（平稳融合：3 月后圆满收官再获全员忠诚 +4、声望 +2）"
+	state.record_decision("buyout", rname, "战略并购·%s" % ("激进吸收" if eff_int_mode == "aggressive" else "平稳融合"), {"price": buyout_price, "summary": "%s，成交价 %s%s" % [asset_desc, ThemeFactory.fmt_compact_money(buyout_price), int_note], "tone": "good"})
 	return {
 		"ok": true,
-		"msg": "战略并购【%s】圆满交割%s！%s，声望 %s！" % [rname, fin_note, asset_desc, GameState.fmt_rep_delta(state.rep_last_delta)],
+		"msg": "战略并购【%s】圆满交割%s！%s%s，声望 %s！" % [rname, fin_note, asset_desc, int_note, GameState.fmt_rep_delta(state.rep_last_delta)],
 		"buyout_price": buyout_price,
 		"acquired_sites": transferred_sites,
 		"recruited_legends": recruited_names,

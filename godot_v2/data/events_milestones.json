@@ -364,13 +364,15 @@
           "label": "砸重金升级图形化研发引擎（-¥75,000 · 研发效率永久+8% · 声望+10）",
           "cash": -75000,
           "rep": 10,
-          "rd_perm": 0.08
+          "rd_perm": 0.08,
+          "set_flag": "chain_1995_self_kernel"
         },
         {
           "label": "联合国产软件厂商共抗外敌（-¥23,000 · 全员忠诚+12 · 声望+8）",
           "cash": -23000,
           "rep": 8,
-          "loyalty_all": 12
+          "loyalty_all": 12,
+          "set_flag": "chain_1995_adapt_foreign"
         }
       ]
     },
@@ -500,7 +502,8 @@
           "label": "稳守实业现金流并吸纳外溢人才（-¥63,000 · 全员忠诚+10 · 声望+8）",
           "cash": -63000,
           "rep": 8,
-          "loyalty_all": 10
+          "loyalty_all": 10,
+          "set_flag": "chain_2000_bold_web"
         },
         {
           "label": "趁低潮重仓布局互联网与即时通讯（-¥150,000 · 渠道永久+6% · 声望+12）",
@@ -672,7 +675,8 @@
           "label": "重资卡位智能手机供应链（-¥23万 · 研发+6% · 声望+12）",
           "cash": -230000,
           "rep": 12,
-          "rd_perm": 0.06
+          "rd_perm": 0.06,
+          "set_flag": "chain_2008_mobile_early"
         },
         {
           "label": "借盛会东风大促数码与软件（+¥36万 · 声望+6）",
@@ -1388,6 +1392,343 @@
           "cash": 830000,
           "rep": 10,
           "loyalty_all": 12
+        }
+      ]
+    },
+    {
+      "id": "ev_chain_kernel_payoff",
+      "year": 2002,
+      "month": 7,
+      "requires_flag": "chain_1995_self_kernel",
+      "category_id": 0,
+      "sector_boost": 0.08,
+      "title": "【因果回响】七年磨一剑：自研底层迎来政企信创大单！",
+      "desc": "1995 年你顶住压力坚持保留自主底层架构，如今政企信息化招标将自主可控列为加分项，当年埋下的技术火种正式开花结果！",
+      "choices": [
+        {
+          "label": "趁势发布自主技术白皮书，拿下行业标杆（+¥80,000，声望+7，研发+2%）",
+          "cash": 80000,
+          "rep": 7,
+          "rd_perm": 0.02
+        },
+        {
+          "label": "重奖当年坚守底层的老研发班底（+¥30,000，全员忠诚+10，声望+4）",
+          "cash": 30000,
+          "rep": 4,
+          "loyalty_all": 10
+        }
+      ]
+    },
+    {
+      "id": "ev_chain_web_harvest",
+      "year": 2005,
+      "month": 8,
+      "requires_flag": "chain_2000_bold_web",
+      "category_id": 17,
+      "sector_boost": 0.1,
+      "title": "【因果回响】2000 泡沫抄底开花：宽带门户流量爆发！",
+      "desc": "当年科网寒冬里你逆势布局互联网，如今宽带普及率翻倍，当年低价积累的线上入口与用户池迎来爆发变现期！",
+      "choices": [
+        {
+          "label": "全面开启商业化变现收割（+¥140,000，声望+5，4月销量+14%）",
+          "cash": 140000,
+          "rep": 5,
+          "sales_temp": 0.14
+        },
+        {
+          "label": "把流量反哺新研发产品矩阵（+¥50,000，主力在研+25%，声望+4）",
+          "cash": 50000,
+          "rep": 4,
+          "rd_progress": 25.0
+        }
+      ]
+    },
+    {
+      "id": "ev_chain_mobile_dominance",
+      "year": 2013,
+      "month": 4,
+      "requires_flag": "chain_2008_mobile_early",
+      "category_id": 18,
+      "sector_boost": 0.1,
+      "title": "【因果回响】4G 换机潮爆发：2008 提前卡位终成霸主！",
+      "desc": "2008 年移动黎明期你果断提前押注智能终端与移动生态，如今 4G 全民换机潮来临，你的先发专利与渠道口碑全面兑现！",
+      "choices": [
+        {
+          "label": "趁热推出移动生态旗舰矩阵（+¥220,000，声望+8，4月销量+16%）",
+          "cash": 220000,
+          "rep": 8,
+          "sales_temp": 0.16
+        },
+        {
+          "label": "开放移动开发者联盟夯实壁垒（+¥80,000，永久研发+3%，声望+6）",
+          "cash": 80000,
+          "rep": 6,
+          "rd_perm": 0.03
+        }
+      ]
+    },
+    {
+      "id": "ev_chain_recall_boomerang",
+      "year": 1998,
+      "month": 10,
+      "requires_flag": "covered_recall",
+      "category_id": 0,
+      "sector_boost": -0.05,
+      "title": "【因果回旋镖】当年静默返修旧账遭媒体深挖曝光！",
+      "desc": "当年你选择压下批次品控隐患的消息，如今被行业周刊记者翻出旧档公开报道，中关村消费者纷纷要求给个说法！",
+      "choices": [
+        {
+          "label": "公开致歉并设立质量保障基金（-¥45,000，声望+3，彻底翻篇）",
+          "cash": -45000,
+          "rep": 3
+        },
+        {
+          "label": "坚持冷处理不回应（¥0，声望-8，4月销量-12%）",
+          "cash": 0,
+          "rep": -8,
+          "sales_temp": -0.12
+        }
+      ]
+    },
+    {
+      "id": "ev_protag_comeback_1",
+      "year": 1986,
+      "month": 6,
+      "protagonist_id": "comeback",
+      "category_id": 0,
+      "sector_boost": 0.0,
+      "title": "【老商海专属】昔日债主登门试探：雪耻还是缓兵？",
+      "desc": "几位当年一起闯荡的老债主听说你在中关村东山再起，亲自登门喝茶，话里话外试探你如今的底气与还款诚意。",
+      "choices": [
+        {
+          "label": "当场结清一笔诚意款立信中关村（-¥18,000，声望+8，全员忠诚+6）",
+          "cash": -18000,
+          "rep": 8,
+          "loyalty_all": 6
+        },
+        {
+          "label": "摆出账本承诺分期倍偿，稳住现金流（¥0，声望+2，4月销量+8%）",
+          "cash": 0,
+          "rep": 2,
+          "sales_temp": 0.08
+        }
+      ]
+    },
+    {
+      "id": "ev_protag_comeback_2",
+      "year": 1997,
+      "month": 9,
+      "protagonist_id": "comeback",
+      "category_id": 0,
+      "sector_boost": 0.04,
+      "title": "【老商海专属】商海旧友携华东总代大单回头投奔！",
+      "desc": "当年见证你从谷底爬起的老伙计们如今各霸一方，听说你在海淀站稳脚跟，主动带着华东渠道资源前来结盟。",
+      "choices": [
+        {
+          "label": "签下华东老友渠道盟约（+¥65,000，永久销售+2%，声望+5）",
+          "cash": 65000,
+          "rep": 5,
+          "sales_perm": 0.02
+        },
+        {
+          "label": "把让利全给一线老员工分红（+¥20,000，全员忠诚+10，声望+4）",
+          "cash": 20000,
+          "rep": 4,
+          "loyalty_all": 10
+        }
+      ]
+    },
+    {
+      "id": "ev_protag_tsinghua_1",
+      "year": 1987,
+      "month": 5,
+      "protagonist_id": "tsinghua",
+      "category_id": 0,
+      "sector_boost": 0.04,
+      "title": "【高校才女专属】母校计算机系邀约共建青年极客社！",
+      "desc": "学院路母校导师致电，赞赏你把论文算法写进了真实商品，想把你设为创业导师并向你的研发室定向推荐尖子生。",
+      "choices": [
+        {
+          "label": "出资设立学院路青年极客奖学金（-¥12,000，永久研发+3%，声望+6）",
+          "cash": -12000,
+          "rep": 6,
+          "rd_perm": 0.03
+        },
+        {
+          "label": "亲赴礼堂做免费技术公开课（¥0，主力在研+18%，声望+4）",
+          "cash": 0,
+          "rep": 4,
+          "rd_progress": 18.0
+        }
+      ]
+    },
+    {
+      "id": "ev_protag_tsinghua_2",
+      "year": 2001,
+      "month": 4,
+      "protagonist_id": "tsinghua",
+      "category_id": 17,
+      "sector_boost": 0.06,
+      "title": "【高校才女专属】海外顶级实验室邀约联合制定标准！",
+      "desc": "你主导的自主算法在国际评测中脱颖而出，硅谷与海淀高校联合标准工作组邀请贵司作为核心起草方参与标准制定。",
+      "choices": [
+        {
+          "label": "重金投入主导行业标准制定（-¥40,000，永久研发+3%，声望+9）",
+          "cash": -40000,
+          "rep": 9,
+          "rd_perm": 0.03
+        },
+        {
+          "label": "开源核心评测集换取全球口碑（¥0，声望+6，全员忠诚+6）",
+          "cash": 0,
+          "rep": 6,
+          "loyalty_all": 6
+        }
+      ]
+    },
+    {
+      "id": "ev_protag_researcher_1",
+      "year": 1986,
+      "month": 10,
+      "protagonist_id": "researcher",
+      "category_id": 11,
+      "sector_boost": 0.05,
+      "title": "【院所骨干专属】老院所闲置专利成果开放转化招标！",
+      "desc": "你曾效力多年的科研院所启动科技成果产业化试点，老同事第一时间通知你：有一批沉睡在档案柜里的实用专利正对外低价转让。",
+      "choices": [
+        {
+          "label": "买断转化老院所核心专利包（-¥15,000，永久研发+3%，主力在研+20%）",
+          "cash": -15000,
+          "rep": 5,
+          "rd_perm": 0.03,
+          "rd_progress": 20.0
+        },
+        {
+          "label": "采用产学研分成零首付合作（¥0，声望+4，全员忠诚+5）",
+          "cash": 0,
+          "rep": 4,
+          "loyalty_all": 5
+        }
+      ]
+    },
+    {
+      "id": "ev_protag_researcher_2",
+      "year": 2004,
+      "month": 7,
+      "protagonist_id": "researcher",
+      "category_id": 16,
+      "sector_boost": 0.06,
+      "title": "【院所骨干专属】国家重点工程指定自主研发承研方！",
+      "desc": "凭借你多年来扎实严谨的工程履历，海淀重大科研专项组向贵司抛出橄榄枝，不仅给专项补贴，更带来极高背书。",
+      "choices": [
+        {
+          "label": "立军令状承接专项攻关（+¥120,000，声望+8，主力在研+16%）",
+          "cash": 120000,
+          "rep": 8,
+          "rd_progress": 16.0
+        },
+        {
+          "label": "联合上下游友商协同交付（+¥60,000，友商关系+12，声望+5）",
+          "cash": 60000,
+          "rep": 5,
+          "rival_rel": 12
+        }
+      ]
+    },
+    {
+      "id": "ev_protag_heir_1",
+      "year": 1988,
+      "month": 3,
+      "protagonist_id": "heir",
+      "category_id": 10,
+      "sector_boost": 0.04,
+      "title": "【海外传承专属】家族海外商社发来亚太采购直通车！",
+      "desc": "家族长辈看到你在中关村踏实做实业而非纸上谈兵，决定把香港与新加坡的电子元器件及海外经销人脉开放给你。",
+      "choices": [
+        {
+          "label": "打通跨境元器件与经销专线（+¥55,000，永久销售+2%，声望+4）",
+          "cash": 55000,
+          "rep": 4,
+          "sales_perm": 0.02
+        },
+        {
+          "label": "引荐海外工程顾问驻场带队（¥0，永久研发+2%，全员忠诚+6）",
+          "cash": 0,
+          "rep": 5,
+          "rd_perm": 0.02,
+          "loyalty_all": 6
+        }
+      ]
+    },
+    {
+      "id": "ev_protag_heir_2",
+      "year": 2003,
+      "month": 11,
+      "protagonist_id": "heir",
+      "category_id": 16,
+      "sector_boost": 0.05,
+      "title": "【海外传承专属】亚太科技产业基金邀约联合设园！",
+      "desc": "你在中关村买楼建业的名声传到海外华人商界，亚太科技基金邀请你牵头成立海淀产业协同基金。",
+      "choices": [
+        {
+          "label": "共同设立产业协同基金（+¥180,000，声望+7，友商关系+10）",
+          "cash": 180000,
+          "rep": 7,
+          "rival_rel": 10
+        },
+        {
+          "label": "坚持独立主业品牌，换取海外旗舰展位（¥0，4月销量+16%，声望+6）",
+          "cash": 0,
+          "rep": 6,
+          "sales_temp": 0.16
+        }
+      ]
+    },
+    {
+      "id": "ev_protag_speculator_1",
+      "year": 1987,
+      "month": 11,
+      "protagonist_id": "speculator",
+      "category_id": 1,
+      "sector_boost": 0.05,
+      "title": "【南下实业客专属】华南特区外贸展爆单潮！",
+      "desc": "你早年南下闯荡积累的珠三角商帮人脉传来急讯：一批紧俏电子件与整机订单正寻找可靠的中关村伙伴联合吃下！",
+      "choices": [
+        {
+          "label": "亲自南下敲定南北联动大单（+¥48,000，4月销量+14%，声望+4）",
+          "cash": 48000,
+          "rep": 4,
+          "sales_temp": 0.14
+        },
+        {
+          "label": "把商帮渠道沉淀为长期代理网（¥0，永久销售+2%，声望+5）",
+          "cash": 0,
+          "rep": 5,
+          "sales_perm": 0.02
+        }
+      ]
+    },
+    {
+      "id": "ev_protag_speculator_2",
+      "year": 1999,
+      "month": 8,
+      "protagonist_id": "speculator",
+      "category_id": 17,
+      "sector_boost": 0.06,
+      "title": "【南下实业客专属】全渠道商业帝国大考：实体还是触网？",
+      "desc": "你在全国铺开的经销商网络已成气候，但互联网直销浪潮汹涌而至。经销商们在大会上集体追问你的表态！",
+      "choices": [
+        {
+          "label": "推出线上线下同价融合方案（-¥30,000，永久销售+3%，声望+7）",
+          "cash": -30000,
+          "rep": 7,
+          "sales_perm": 0.03
+        },
+        {
+          "label": "稳住线下渠道盘，发年度返点稳军心（+¥40,000，全员忠诚+8，声望+4）",
+          "cash": 40000,
+          "rep": 4,
+          "loyalty_all": 8
         }
       ]
     }

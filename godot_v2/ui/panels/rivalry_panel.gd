@@ -117,6 +117,44 @@ static func render(
 	var rv_kpi_val: String = ("%d 家 · 已并购 %d" % [active_rv_cnt, ma_done]) if ma_done > 0 else ("%d 家" % active_rv_cnt)
 	krow.add_child(UiWidgets.make_kpi_tile("活跃中关村友商", rv_kpi_val, ThemeFactory.COL_AMBER_HOVER))
 
+	# v3.1 友商定向价格战应急反制条（仅激活时展示，平常 0 占地）
+	if not state.rival_price_war.is_empty() and int(state.rival_price_war.get("months_left", 0)) > 0:
+		var pw_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_RED_DARK, ThemeFactory.COL_RED_SOFT)
+		box.add_child(pw_card)
+		var pw_h: HBoxContainer = HBoxContainer.new()
+		pw_h.add_theme_constant_override("separation", 8)
+		pw_card.add_child(pw_h)
+		var pw_cost: int = maxi(12000, int(round(16000.0 * EstateSim.era_ops_mult(state.year) / 1000.0)) * 1000)
+		var pw_lbl: Label = UiWidgets.make_label("⚡ 价格战警戒：【%s】正针对【%s】补贴狙击（剩 %d 月 · 品类需求 -14%%）" % [
+			String(state.rival_price_war.get("rival_name", "友商")), String(state.rival_price_war.get("product_name", "主力产品")), int(state.rival_price_war.get("months_left", 1))
+		], 12, ThemeFactory.COL_RED_DARK, true)
+		pw_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pw_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		pw_h.add_child(pw_lbl)
+		var b_pw_brand: Button = Button.new()
+		b_pw_brand.text = "品牌护城河反击 (%s)" % ThemeFactory.fmt_compact_money(pw_cost)
+		b_pw_brand.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(30.0))
+		ThemeFactory.style_role_button(b_pw_brand, "gold", 6)
+		UiWidgets.apply_affordability(b_pw_brand, state.cash, pw_cost)
+		b_pw_brand.pressed.connect(func() -> void: on_action.call(RivalrySim.counter_price_war(state, "brand"), "fanfare"))
+		pw_h.add_child(b_pw_brand)
+		var b_pw_match: Button = Button.new()
+		b_pw_match.text = "让利硬刚 (¥0)"
+		b_pw_match.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(30.0))
+		ThemeFactory.style_role_button(b_pw_match, "danger", 6)
+		b_pw_match.pressed.connect(func() -> void: on_action.call(RivalrySim.counter_price_war(state, "match"), "click"))
+		pw_h.add_child(b_pw_match)
+
+	# v3.1 并购整合期进度提示条（仅激活时展示）
+	if not state.ma_integration.is_empty() and int(state.ma_integration.get("months_left", 0)) > 0:
+		var mi_mode: String = String(state.ma_integration.get("mode", "steady"))
+		var mi_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER_HOVER if mi_mode == "aggressive" else ThemeFactory.COL_PRIMARY, ThemeFactory.COL_SURFACE_SOFT)
+		box.add_child(mi_card)
+		var mi_txt: String = ("并购整合期【%s · 激进吸收】：剩 %d 个月（文化磨合期全员月忠 -2）" if mi_mode == "aggressive" else "并购整合期【%s · 平稳融合】：剩 %d 个月（收官奖全员忠诚 +4、声望 +2）") % [
+			String(state.ma_integration.get("rival_name", "友商")), int(state.ma_integration.get("months_left", 1))
+		]
+		mi_card.add_child(UiWidgets.make_label(mi_txt, 11, ThemeFactory.COL_TEXT, true))
+
 	# 顶部页签分流胶囊（仅展示已解锁模块：情报商战 / 外交法务 / 已解锁时展示战略并购 M&A）
 	var tab_bar: PanelContainer = PanelContainer.new()
 	tab_bar.add_theme_stylebox_override("panel", ThemeFactory.make_tab_track_box())
@@ -727,9 +765,22 @@ static func _render_ma_tab(
 				ThemeFactory.style_role_button(b_fin, "positive", 7)
 				UiWidgets.apply_affordability(b_fin, state.cash, f_cash)
 				b_fin.pressed.connect(func() -> void:
-					on_action.call(RivalrySim.acquire_rival(state, data, rvid, true), "fanfare")
+					on_action.call(RivalrySim.acquire_rival(state, data, rvid, true, "steady"), "fanfare")
 				)
 				btn_row.add_child(b_fin)
+
+			if not high_risk_ma:
+				var b_agg: Button = Button.new()
+				b_agg.text = "激进吸收并购 (+10%%资产回笼)"
+				b_agg.tooltip_text = "全现金并购并激进吸收：立刻回笼 10%% 资产变现 + 额外研发 +1%%，但进入 3 个月文化磨合期（全员月忠 -2）"
+				b_agg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				b_agg.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(34.0))
+				ThemeFactory.style_role_button(b_agg, "neutral", 7)
+				UiWidgets.apply_affordability(b_agg, state.cash, price)
+				b_agg.pressed.connect(func() -> void:
+					on_action.call(RivalrySim.acquire_rival(state, data, rvid, false, "aggressive"), "fanfare")
+				)
+				btn_row.add_child(b_agg)
 
 	_append_acquired_recap(box, state)
 

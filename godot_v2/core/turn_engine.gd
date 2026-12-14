@@ -17,7 +17,8 @@ static func create_new_game(
 	starter_landmark_id: int = 1,
 	scenario_id: String = "1984",
 	hardcore_mode: bool = false,
-	endless_mode: bool = false
+	endless_mode: bool = false,
+	challenge_mode: String = ""
 ) -> GameState:
 	var st: GameState = GameState.new()
 	var scen_key: String = scenario_id if SCENARIO_DEFS.has(scenario_id) else "1984"
@@ -29,6 +30,7 @@ static func create_new_game(
 	st.turn_index = (st.year - 1984) * 12
 	st.hardcore_mode = hardcore_mode
 	st.endless_mode = endless_mode
+	st.challenge_mode = challenge_mode if challenge_mode in ["", "pure_rd", "no_loan"] else ""
 	st.rng_seed = seed_val
 	st.company_name = company_name.strip_edges() if not company_name.strip_edges().is_empty() else "华德科技公司"
 	var p: Dictionary = data.protagonists_by_id.get(protagonist_id, data.protagonists[0] if not data.protagonists.is_empty() else {})
@@ -465,6 +467,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	EstateSim.refresh_office_tier(state)
 	if not state.bankrupt:
 		ProgressionSim.check_milestones(state, data, events)
+		ProgressionSim.check_protagonist_goal(state, data, events)
 		if state.completed_43_years:
 			var history_txt: String = "完整跨越 1984—2026 四十三载中国科技创业史" if state.start_year <= 1984 else "完成 %d—2026 时代剧本" % state.start_year
 			state.add_chronicle("传奇收官", "%s，公司净资产达 %s！" % [history_txt, ThemeFactory.fmt_compact_money(state.net_worth(data))])

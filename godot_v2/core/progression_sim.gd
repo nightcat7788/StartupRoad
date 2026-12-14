@@ -101,11 +101,23 @@ static func sync_feature_unlocks(state: GameState, events: Array) -> Array:
 static func check_era_events(state: GameState, data: DataLoader, events: Array) -> void:
 	if not state.pending_era_event.is_empty():
 		return
+	var cur_ym: int = state.year * 12 + state.month
 	for ev in data.era_events:
 		var eid: String = String(ev.get("id", ""))
 		if state.triggered_event_ids.has(eid):
 			continue
-		if int(ev.get("year", 0)) == state.year and int(ev.get("month", 0)) == state.month:
+		var req_protag: String = String(ev.get("protagonist_id", ""))
+		if not req_protag.is_empty() and req_protag != state.protagonist_id:
+			continue
+		var req_flag: String = String(ev.get("requires_flag", ""))
+		if not req_flag.is_empty() and not bool(state.story_flags.get(req_flag, false)):
+			continue
+		var ev_y: int = int(ev.get("year", 0))
+		var ev_m: int = int(ev.get("month", 0))
+		var ev_ym: int = ev_y * 12 + ev_m
+		var is_conditional: bool = (not req_protag.is_empty()) or (not req_flag.is_empty())
+		var date_ok: bool = (ev_y == state.year and ev_m == state.month) or (is_conditional and cur_ym >= ev_ym and cur_ym <= ev_ym + 18)
+		if date_ok:
 			state.triggered_event_ids[eid] = true
 			state.pending_era_event = ev.duplicate(true)
 			var ufeat: String = String(ev.get("unlock_feature", ""))
@@ -130,7 +142,142 @@ static func check_era_events(state: GameState, data: DataLoader, events: Array) 
 				"title": String(ev.get("title", "时代大事件")),
 				"text": String(ev.get("desc", "")),
 			})
-			break
+			return
+	check_highlight_decisions(state, data, events)
+
+
+static func check_highlight_decisions(state: GameState, data: DataLoader, events: Array) -> void:
+	# v3.1 高光拍板节点（提案 §3.4）：在全托管长跑的关键战略分水岭强制交回人手拍板，拍板后保留原托管设置
+	if not state.pending_era_event.is_empty():
+		return
+	var ops_m: float = EstateSim.era_ops_mult(state.year)
+	var hl_ev: Dictionary = {}
+	var hl_key: String = ""
+	if state.year >= 1993 and state.year <= 1998 and not bool(state.story_flags.get("hl_1993_corp", false)):
+		hl_key = "hl_1993_corp"
+		var corp_fee: int = int(round(25000.0 * ops_m / 1000.0)) * 1000
+		hl_ev = {
+			"id": hl_key,
+			"is_highlight": true,
+			"year": state.year,
+			"month": state.month,
+			"title": "【高光拍板】股份制改制与资本化路线抉择",
+			"desc": "1990 年代中关村迎来现代企业改制大潮。作为掌门人，你要拍板公司下一个十年的治理与资本路线：",
+			"choices": [
+				{"label": "全面推行规范股份制，冲刺上市（-%s，声望+6，研发+2%%）" % ThemeFactory.fmt_compact_money(corp_fee), "cash": -corp_fee, "rep": 6, "rd_perm": 0.02, "set_flag": "route_capital_ipo"},
+				{"label": "坚守实业自持股权，利润留存团队（¥0，全员忠诚+8，声望+3）", "cash": 0, "rep": 3, "loyalty_all": 8, "set_flag": "route_industrial_steady"},
+			],
+		}
+	elif not state.ipo_completed and not bool(state.story_flags.get("hl_ipo_ready", false)) and bool(StockSim.ipo_requirements(state, data).get("eligible", false)):
+		hl_key = "hl_ipo_ready"
+		var roadshow_c: int = int(round(40000.0 * ops_m / 1000.0)) * 1000
+		hl_ev = {
+			"id": hl_key,
+			"is_highlight": true,
+			"year": state.year,
+			"month": state.month,
+			"title": "【高光拍板】公司已达科创板 IPO 敲钟门槛！",
+			"desc": "保荐券商与中关村管委会发来上市辅导通过函：公司净资产、声望与自研产品线已全面达标，请你亲自定调上市节奏！",
+			"choices": [
+				{"label": "启动全国路演预热，准备择机敲钟（-%s，声望+7，销量+12%%）" % ThemeFactory.fmt_compact_money(roadshow_c), "cash": -roadshow_c, "rep": 7, "sales_temp": 0.12, "set_flag": "ipo_roadshow_done"},
+				{"label": "先打磨王牌新品再登台，不急于一时（¥0，在研+22%%，声望+3）", "cash": 0, "rep": 3, "rd_progress": 22.0},
+			],
+		}
+	elif state.year >= 1996 and state.ma_deals_done == 0 and not bool(state.story_flags.get("hl_ma_titan", false)) and RivalrySim.can_acquire_rivals(state) and state.net_worth(data) >= int(round(1200000.0 * ops_m)):
+		hl_key = "hl_ma_titan"
+		var ma_prep: int = int(round(35000.0 * ops_m / 1000.0)) * 1000
+		hl_ev = {
+			"id": hl_key,
+			"is_highlight": true,
+			"year": state.year,
+			"month": state.month,
+			"title": "【高光拍板】行业洗牌期：外部并购还是内生深耕？",
+			"desc": "多家老牌中关村友商在技术换代中显露疲态，投资银行送来并购标的清单。你要如何定调公司的扩张战略？",
+			"choices": [
+				{"label": "成立战略投资部，布局行业并购（-%s，研发+2%%，声望+5）" % ThemeFactory.fmt_compact_money(ma_prep), "cash": -ma_prep, "rep": 5, "rd_perm": 0.02, "set_flag": "strategy_ma_focus"},
+				{"label": "拒绝资本诱惑，重注内部自研攻关（¥0，在研+24%%，全员忠诚+6）", "cash": 0, "rep": 3, "rd_progress": 24.0, "loyalty_all": 6, "set_flag": "strategy_organic_rd"},
+			],
+		}
+	elif state.turn_index >= 36 and not bool(state.story_flags.get("hl_top3_crown", false)) and int(RivalAiSim.company_rankings(state, data).get("player_rank", 99)) <= 3:
+		hl_key = "hl_top3_crown"
+		hl_ev = {
+			"id": hl_key,
+			"is_highlight": true,
+			"year": state.year,
+			"month": state.month,
+			"title": "【高光拍板】跻身中关村前三甲：生态扩张还是技术封神？",
+			"desc": "%s 正式杀入中关村企业实力榜前三！全行业都在看你下一步怎么出牌：" % state.company_name,
+			"choices": [
+				{"label": "打响全国生态品牌战役（销量+16%% 持续4月，声望+6）", "cash": 0, "rep": 6, "sales_temp": 0.16, "set_flag": "crown_eco_expansion"},
+				{"label": "沉淀底层核心技术护城河（永久研发+3%%，全员忠诚+6）", "cash": 0, "rep": 4, "rd_perm": 0.03, "loyalty_all": 6, "set_flag": "crown_tech_moat"},
+			],
+		}
+	elif state.year >= 2024 and not state.completed_43_years and not bool(state.story_flags.get("hl_2024_sprint", false)):
+		hl_key = "hl_2024_sprint"
+		var sprint_c: int = int(round(60000.0 * ops_m / 1000.0)) * 1000
+		hl_ev = {
+			"id": hl_key,
+			"is_highlight": true,
+			"year": state.year,
+			"month": state.month,
+			"title": "【高光拍板】最后三年终局冲刺：定鼎 43 年传奇！",
+			"desc": "距离 2026 年底 43 年时代答卷只剩最后三年。站在 AI 算力浪潮之巅，请你亲自拍板收官战略：",
+			"choices": [
+				{"label": "All-in 冲刺时代王座（-%s，全渠道销量+18%%，研发+3%%，声望+8）" % ThemeFactory.fmt_compact_money(sprint_c), "cash": -sprint_c, "rep": 8, "rd_perm": 0.03, "sales_temp": 0.18, "set_flag": "sprint_allin"},
+				{"label": "稳守百年基业与团队传承（¥0，全员忠诚+10，声望+5）", "cash": 0, "rep": 5, "loyalty_all": 10, "set_flag": "sprint_legacy"},
+			],
+		}
+	if not hl_ev.is_empty():
+		state.story_flags[hl_key] = true
+		state.pending_era_event = hl_ev
+		events.append({
+			"type": "highlight_decision",
+			"room": "boss",
+			"title": String(hl_ev["title"]),
+			"text": String(hl_ev["desc"]),
+		})
+
+
+static func protagonist_goal_info(state: GameState, data: DataLoader) -> Dictionary:
+	# 5 位主角各自的专属创业目标（达成一次获声望+6、编年史纪念与终局 +3 附加荣誉分）
+	var pid: String = state.protagonist_id
+	var nw: int = state.net_worth(data) if data != null else state.cash
+	match pid:
+		"comeback":
+			var done_c: bool = state.debt == 0 and nw >= 500000
+			return {"id": "comeback_clear", "title": "雪耻清债·东山再起", "desc": "彻底还清全部债务且公司净资产突破 ¥50 万", "done": state.protag_goal_done or done_c, "cond_met": done_c}
+		"tsinghua":
+			var done_t: bool = state.total_premium_products >= 2
+			return {"id": "tsinghua_ace", "title": "学院派技术标杆", "desc": "累计打造 2 款 80 分以上的自研精品", "done": state.protag_goal_done or done_t, "cond_met": done_t}
+		"researcher":
+			var done_r: bool = state.total_patent_income >= 80000 or state.rd_tech_platforms.size() >= 2
+			return {"id": "researcher_patent", "title": "院所成果产业化", "desc": "累计专利/授权收入达 ¥8 万，或建成 2 项核心技术底座", "done": state.protag_goal_done or done_r, "cond_met": done_r}
+		"heir":
+			var owned_cnt: int = 0
+			for s in state.owned_sites:
+				if String((s as Dictionary).get("mode", "")) == "owned":
+					owned_cnt += 1
+			var done_h: bool = owned_cnt >= 2 or state.ma_deals_done >= 1
+			return {"id": "heir_empire", "title": "中关村实业新地标", "desc": "拥有 2 处全产权地标，或完成 1 起战略并购", "done": state.protag_goal_done or done_h, "cond_met": done_h}
+		_:
+			var done_s: bool = state.ipo_completed or state.total_revenue >= 5000000
+			return {"id": "speculator_boom", "title": "商海弄潮·敲钟破局", "desc": "累计总营收突破 ¥500 万，或成功完成 IPO 上市", "done": state.protag_goal_done or done_s, "cond_met": done_s}
+
+
+static func check_protagonist_goal(state: GameState, data: DataLoader, events: Array) -> void:
+	if state.protag_goal_done:
+		return
+	var gi: Dictionary = protagonist_goal_info(state, data)
+	if bool(gi.get("cond_met", false)):
+		state.protag_goal_done = true
+		state.add_reputation(6)
+		state.add_chronicle("主角夙愿", "达成【%s】专属创业目标：%s（声望 %s）！" % [String(gi["title"]), String(gi["desc"]), GameState.fmt_rep_delta(state.rep_last_delta)])
+		events.append({
+			"type": "protagonist_goal",
+			"room": "boss",
+			"title": "达成专属目标 · %s" % String(gi["title"]),
+			"text": "完成【%s】专属人生目标（%s），行业声望 %s！" % [state.protagonist_title, String(gi["desc"]), GameState.fmt_rep_delta(state.rep_last_delta)],
+		})
 
 
 static func era_choice_affordability(state: GameState, choices: Array, choice_idx: int) -> Dictionary:
@@ -219,12 +366,24 @@ static func apply_era_choice(state: GameState, choice_idx: int) -> Dictionary:
 		var d_rel: int = int(ch["rival_rel"])
 		for rv_e in RivalAiSim.active_rivals(state):
 			rv_e["relation"] = clampi(int(rv_e.get("relation", 0)) + d_rel, -100, 100)
+	var set_f: String = String(ch.get("set_flag", ""))
+	if not set_f.is_empty():
+		state.story_flags[set_f] = true
+	var was_highlight: bool = bool(state.pending_era_event.get("is_highlight", false))
 	state.pending_era_event = {}
 	var ch_short: String = String(ch.get("label", "")).split("（")[0].split("(")[0].strip_edges()
-	state.add_chronicle("时代抉择", "面对【%s】，拍板执行「%s」" % [title, ch_short])
+	state.add_chronicle("高光拍板" if was_highlight else "时代抉择", "面对【%s】，拍板执行「%s」" % [title, ch_short])
+	state.record_decision("highlight" if was_highlight else "era_event", title, ch_short, {
+		"summary": "拍板「%s」（声望 %s）" % [ch_short, GameState.fmt_rep_delta(state.rep_last_delta)],
+		"tone": "good" if r_delta >= 0 else "warn",
+	})
+	var auto_restore_note: String = ""
+	if was_highlight and state.auto_ops_mode > 0:
+		var mode_names: Array = ["手动经营", "自动补货", "供销托管", "全权托管"]
+		auto_restore_note = " 已自动保持【%s】运行。" % String(mode_names[clampi(state.auto_ops_mode, 0, 3)])
 	if bridge_debt > 0:
-		return {"ok": true, "msg": "【%s】已启动应急过桥贷 %s 渡过资金缺口，决策落地生效！" % [title, ThemeFactory.fmt_compact_money(bridge_debt)]}
-	return {"ok": true, "msg": "【%s】战略决策已落地生效！" % title}
+		return {"ok": true, "msg": "【%s】已启动应急过桥贷 %s 渡过资金缺口，决策落地生效！%s" % [title, ThemeFactory.fmt_compact_money(bridge_debt), auto_restore_note]}
+	return {"ok": true, "msg": "【%s】战略决策已落地生效！%s" % [title, auto_restore_note]}
 
 
 static func check_milestones(state: GameState, data: DataLoader, events: Array) -> void:
@@ -463,7 +622,7 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 	var rep_pts: int = mini(8, int(round(float(state.reputation) * 0.08)))
 	score += rep_pts
 	var fac_sum: int = EstateSim.facility_level(state, "lab") + EstateSim.facility_level(state, "sales") + EstateSim.facility_level(state, "mgmt")
-	var eco_pts: int = mini(10, state.ma_deals_done * 3 + mini(4, fac_sum / 2) + mini(3, state.annual_awards.size() / 2) + (1 if state.total_oem_profit >= 100000 else 0))
+	var eco_pts: int = mini(10, state.ma_deals_done * 3 + mini(4, fac_sum / 2) + mini(3, state.annual_awards.size() / 2) + (1 if state.total_oem_profit >= 100000 else 0) + (1 if state.protag_goal_done else 0))
 	score += eco_pts
 	# 破产局的分数按 BANKRUPT_SCORE_RATIO 折算：分项都真实发生过，但经营中断、
 	# 资产需打折变现，不折算会出现「97 分 + 评级 D」的自相矛盾展示。

@@ -173,6 +173,14 @@ var hof_43y_recorded: bool = false
 var era_quest_progress: Dictionary = {}
 var last_buyback_turn: int = -99
 var last_dividend_year: int = 0
+# v3.1 玩法深化：跨事件因果链标记、IPO 年度业绩指引与定增冷却、并购整合期、友商定向价格战、多周目挑战词条、主角专属目标
+var story_flags: Dictionary = {}
+var ipo_guidance: Dictionary = {}
+var last_offering_turn: int = -99
+var ma_integration: Dictionary = {}
+var rival_price_war: Dictionary = {}
+var challenge_mode: String = ""
+var protag_goal_done: bool = false
 
 
 static func new_month_ledger() -> Dictionary:
@@ -627,6 +635,13 @@ func to_dict() -> Dictionary:
 		"era_quest_progress": era_quest_progress.duplicate(true),
 		"last_buyback_turn": last_buyback_turn,
 		"last_dividend_year": last_dividend_year,
+		"story_flags": story_flags.duplicate(true),
+		"ipo_guidance": ipo_guidance.duplicate(true),
+		"last_offering_turn": last_offering_turn,
+		"ma_integration": ma_integration.duplicate(true),
+		"rival_price_war": rival_price_war.duplicate(true),
+		"challenge_mode": challenge_mode,
+		"protag_goal_done": protag_goal_done,
 	}
 
 
@@ -853,6 +868,14 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.era_quest_progress = _dup_dict(d, "era_quest_progress")
 	st.last_buyback_turn = _safe_int(d.get("last_buyback_turn", -99), -99, -99, 1000000)
 	st.last_dividend_year = _safe_int(d.get("last_dividend_year", 0), 0, 0, 9999)
+	st.story_flags = _dup_dict(d, "story_flags")
+	st.ipo_guidance = _dup_dict(d, "ipo_guidance")
+	st.last_offering_turn = _safe_int(d.get("last_offering_turn", -99), -99, -99, 1000000)
+	st.ma_integration = _dup_dict(d, "ma_integration")
+	st.rival_price_war = _dup_dict(d, "rival_price_war")
+	var raw_cm: String = String(d.get("challenge_mode", ""))
+	st.challenge_mode = raw_cm if raw_cm in ["", "pure_rd", "no_loan"] else ""
+	st.protag_goal_done = bool(d.get("protag_goal_done", false))
 	return st
 
 

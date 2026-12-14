@@ -383,6 +383,38 @@
       "reputation": 56,
       "tech_focus": 20,
       "found_year": 2024
+    },
+    {
+      "id": 50,
+      "name": "云帆互动网络",
+      "initial_cash": 620000,
+      "reputation": 34,
+      "tech_focus": 17,
+      "found_year": 2006
+    },
+    {
+      "id": 51,
+      "name": "星河移动终端",
+      "initial_cash": 980000,
+      "reputation": 38,
+      "tech_focus": 18,
+      "found_year": 2009
+    },
+    {
+      "id": 52,
+      "name": "智汇生活服务",
+      "initial_cash": 1150000,
+      "reputation": 36,
+      "tech_focus": 17,
+      "found_year": 2011
+    },
+    {
+      "id": 53,
+      "name": "擎天企业云",
+      "initial_cash": 1480000,
+      "reputation": 42,
+      "tech_focus": 19,
+      "found_year": 2013
     }
   ],
   "talents": [
@@ -2068,6 +2100,108 @@
       "employer_title": "移动终端系统与应用框架主程",
       "legendary": true,
       "appear_year": 2008
+    },
+    {
+      "id": 99,
+      "name": "顾青岚",
+      "gender": "女",
+      "age": 29,
+      "role": "software",
+      "tech_skill": 89,
+      "biz_skill": 68,
+      "loyalty": 80,
+      "monthly_salary": 860,
+      "free_agent": false,
+      "employer_cid": 50,
+      "employer_name": "云帆互动网络",
+      "employer_title": "高并发即时通讯架构师",
+      "legendary": true,
+      "appear_year": 2007
+    },
+    {
+      "id": 100,
+      "name": "陆鸣宇",
+      "gender": "男",
+      "age": 32,
+      "role": "hardware",
+      "tech_skill": 91,
+      "biz_skill": 64,
+      "loyalty": 77,
+      "monthly_salary": 920,
+      "free_agent": false,
+      "employer_cid": 51,
+      "employer_name": "星河移动终端",
+      "employer_title": "智能机射频与整机总工",
+      "legendary": true,
+      "appear_year": 2009
+    },
+    {
+      "id": 101,
+      "name": "程思远",
+      "gender": "男",
+      "age": 31,
+      "role": "sales",
+      "tech_skill": 64,
+      "biz_skill": 90,
+      "loyalty": 82,
+      "monthly_salary": 840,
+      "free_agent": true,
+      "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "全国电商与线下渠道操盘手",
+      "legendary": true,
+      "appear_year": 2010
+    },
+    {
+      "id": 102,
+      "name": "唐若溪",
+      "gender": "女",
+      "age": 33,
+      "role": "management",
+      "tech_skill": 72,
+      "biz_skill": 89,
+      "loyalty": 83,
+      "monthly_salary": 880,
+      "free_agent": false,
+      "employer_cid": 52,
+      "employer_name": "智汇生活服务",
+      "employer_title": "千城运营与组织增长副总裁",
+      "legendary": true,
+      "appear_year": 2011
+    },
+    {
+      "id": 103,
+      "name": "萧维钧",
+      "gender": "男",
+      "age": 34,
+      "role": "software",
+      "tech_skill": 93,
+      "biz_skill": 66,
+      "loyalty": 79,
+      "monthly_salary": 960,
+      "free_agent": false,
+      "employer_cid": 53,
+      "employer_name": "擎天企业云",
+      "employer_title": "分布式存储与容器调度首席",
+      "legendary": true,
+      "appear_year": 2013
+    },
+    {
+      "id": 104,
+      "name": "贺知行",
+      "gender": "男",
+      "age": 28,
+      "role": "hardware",
+      "tech_skill": 88,
+      "biz_skill": 70,
+      "loyalty": 84,
+      "monthly_salary": 820,
+      "free_agent": true,
+      "employer_cid": 0,
+      "employer_name": "",
+      "employer_title": "4G 通信基带与物联网硬件专家",
+      "legendary": true,
+      "appear_year": 2014
     }
   ],
   "stocks": [
@@ -2499,6 +2633,39 @@
       "low_price": 8.5,
       "list_year": 1993,
       "list_month": 4
+    },
+    {
+      "id": 39,
+      "code": "ZGC6040",
+      "name": "云帆互动",
+      "category_id": 17,
+      "base_price": 42.0,
+      "high_price": 148.0,
+      "low_price": 11.0,
+      "list_year": 2007,
+      "list_month": 6
+    },
+    {
+      "id": 40,
+      "code": "ZGC6041",
+      "name": "星河终端",
+      "category_id": 18,
+      "base_price": 54.0,
+      "high_price": 186.0,
+      "low_price": 14.0,
+      "list_year": 2010,
+      "list_month": 9
+    },
+    {
+      "id": 41,
+      "code": "ZGC6042",
+      "name": "擎天云科",
+      "category_id": 19,
+      "base_price": 66.0,
+      "high_price": 220.0,
+      "low_price": 18.0,
+      "list_year": 2014,
+      "list_month": 5
     }
   ]
 }

@@ -10,6 +10,7 @@ var starter_landmark_id: int = 1
 var scenario_id: String = "1984"
 var hardcore_mode: bool = false
 var endless_mode: bool = false
+var challenge_mode: String = ""
 
 
 func reset() -> void:
@@ -19,6 +20,7 @@ func reset() -> void:
 	scenario_id = "1984"
 	hardcore_mode = false
 	endless_mode = false
+	challenge_mode = ""
 
 
 func set_step(step_num: int) -> int:
@@ -49,3 +51,14 @@ func toggle_hardcore() -> bool:
 func toggle_endless() -> bool:
 	endless_mode = not endless_mode
 	return endless_mode
+
+
+func cycle_challenge_mode() -> String:
+	match challenge_mode:
+		"":
+			challenge_mode = "pure_rd"
+		"pure_rd":
+			challenge_mode = "no_loan"
+		_:
+			challenge_mode = ""
+	return challenge_mode

@@ -175,6 +175,14 @@ static func category_competition_info(
 		var rel: float = player_power / maxf(1.0, avg_rival)
 		comp_factor = clampf(0.84 + (rel - 0.72) * 0.34, 0.82, 1.22)
 
+	var price_war_hit: bool = (
+		not state.rival_price_war.is_empty()
+		and int(state.rival_price_war.get("months_left", 0)) > 0
+		and int(state.rival_price_war.get("category_id", -1)) == category_id
+	)
+	if price_war_hit:
+		comp_factor *= 0.86
+
 	return {
 		"comp_factor": comp_factor,
 		"share_pct": share_pct,
@@ -185,6 +193,7 @@ static func category_competition_info(
 		"top_rival_price": top_rival_price,
 		"avg_rival_quality": int(round(rival_qual_sum / float(count))) if count > 0 else 0,
 		"avg_rival_price": int(round(rival_price_sum / float(count))) if count > 0 else 0,
+		"price_war_active": price_war_hit,
 	}
 
 

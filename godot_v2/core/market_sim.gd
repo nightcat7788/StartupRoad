@@ -1901,6 +1901,8 @@ static func acquire_rival_product(state: GameState, data: DataLoader, rival_prod
 
 
 static func sign_agency(state: GameState, data: DataLoader, pid: int, initial_qty: int = 25) -> Dictionary:
+	if state.challenge_mode == "pure_rd":
+		return {"ok": false, "msg": "【纯自研挑战】已开启：本局禁止签约外部代理，请专注自主研发！"}
 	if not data.catalog_by_pid.has(pid):
 		return {"ok": false, "msg": "货架中不存在该商品。"}
 	var p: Dictionary = data.catalog_by_pid[pid]
@@ -2549,6 +2551,18 @@ static func monthly_decision_alerts(state: GameState, data: DataLoader) -> Array
 			"severity": "high",
 			"title": "海淀法务诉讼待应对（%d 宗）" % state.active_lawsuits.size(),
 			"detail": "涉诉方【%s】· 前往商战与法务中心应诉或和解。" % String(lw.get("opponent", lw.get("rival_name", "友商"))),
+			"goto_panel": "rivalry",
+			"goto_tab": 0,
+			"goto_view": "",
+		})
+	# 2b. [威胁·高优] 友商定向价格战狙击
+	if not state.rival_price_war.is_empty() and int(state.rival_price_war.get("months_left", 0)) > 0:
+		threats.append({
+			"kind": "rival_price_war",
+			"channel": "threat",
+			"severity": "high",
+			"title": "友商定向价格战：%s" % String(state.rival_price_war.get("rival_name", "友商")),
+			"detail": "针对【%s】发动补贴战（剩 %d 月 · 需求 -14%%），前往商战面板反击。" % [String(state.rival_price_war.get("product_name", "主力产品")), int(state.rival_price_war.get("months_left", 1))],
 			"goto_panel": "rivalry",
 			"goto_tab": 0,
 			"goto_view": "",
