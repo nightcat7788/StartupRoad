@@ -560,7 +560,139 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	state.history.append(summary)
 	if state.history.size() > 120:
 		state.history.remove_at(0)
+	_build_last_auto_ops_report(state, events)
+	_settle_decision_receipts(state, events)
 	state.reset_month_ledger()
 	RivalAiSim.publish_monthly_newspaper(state, data, mkt, events)
 	PlatformBridge.update_game_rich_presence(state, data)
 	return events
+
+
+static func _build_last_auto_ops_report(state: GameState, events: Array) -> void:
+	# 汇总本月真实执行的托管动作硬数字（绝不编造反事实估算），打破托管黑箱
+	var rep: Dictionary = {
+		"date": state.date_string(),
+		"active_count": state.active_autopilot_count(),
+		"restock_count": 0,
+		"restock_cost": 0,
+		"orders_count": 0,
+		"orders_rev": 0,
+		"orders_net": 0,
+		"renew_count": 0,
+		"renew_cost": 0,
+		"raise_count": 0,
+		"raise_add_payroll": 0,
+		"pricing_count": 0,
+		"total_actions": 0,
+	}
+	for ev_raw in events:
+		if not (ev_raw is Dictionary):
+			continue
+		var ev: Dictionary = ev_raw as Dictionary
+		match String(ev.get("type", "")):
+			"auto_restock":
+				rep["restock_count"] = int(rep["restock_count"]) + int(ev.get("count", 1))
+				rep["restock_cost"] = int(rep["restock_cost"]) + int(ev.get("cost", absi(int(ev.get("amount", 0)))))
+			"auto_orders":
+				rep["orders_count"] = int(rep["orders_count"]) + int(ev.get("count", 1))
+				rep["orders_rev"] = int(rep["orders_rev"]) + int(ev.get("revenue", 0))
+				rep["orders_net"] = int(rep["orders_net"]) + int(ev.get("amount", 0))
+			"agency_renewed":
+				rep["renew_count"] = int(rep["renew_count"]) + 1
+				rep["renew_cost"] = int(rep["renew_cost"]) + int(ev.get("cost", 0))
+			"auto_raise":
+				rep["raise_count"] = int(rep["raise_count"]) + int(ev.get("count", 1))
+				rep["raise_add_payroll"] = int(rep["raise_add_payroll"]) + int(ev.get("add_payroll", 0))
+			"auto_pricing":
+				rep["pricing_count"] = int(rep["pricing_count"]) + int(ev.get("count", 1))
+	rep["total_actions"] = int(rep["restock_count"]) + int(rep["orders_count"]) + int(rep["renew_count"]) + int(rep["raise_count"]) + int(rep["pricing_count"])
+	state.last_auto_ops_report = rep
+
+
+static func _settle_decision_receipts(state: GameState, events: Array) -> void:
+	# 将上月玩家拍板的战略决策与本月实际结算结果配对，形成闭环回执（最多保留 3 条）
+	var receipts: Array = []
+	if state.pending_decisions.is_empty():
+		state.last_decision_receipts = receipts
+		return
+	var launched_names: Dictionary = {}
+	for ev_raw in events:
+		if ev_raw is Dictionary and String((ev_raw as Dictionary).get("type", "")) == "product_launched":
+			var pnm: String = String((ev_raw as Dictionary).get("name", ""))
+			if not pnm.is_empty():
+				launched_names[pnm] = true
+	var start_idx: int = maxi(0, state.pending_decisions.size() - 3)
+	for i in range(start_idx, state.pending_decisions.size()):
+		var dec: Dictionary = state.pending_decisions[i] as Dictionary
+		var dk: String = String(dec.get("kind", ""))
+		var target: String = String(dec.get("target", ""))
+		var act: String = String(dec.get("action", "战略决策"))
+		var meta: Dictionary = dec.get("meta", {}) if dec.get("meta", {}) is Dictionary else {}
+		var outcome: String = ""
+		var tone: String = "neutral"
+		match dk:
+			"launch_own":
+				var pid_o: int = int(meta.get("prod_id", -1))
+				var sold_o: int = 0
+				var rev_o: int = 0
+				for op_r in state.own_products:
+					var op: Dictionary = op_r as Dictionary
+					if int(op.get("id", -2)) == pid_o or String(op.get("name", "")) == target:
+						sold_o = int(op.get("last_month_sold", 0))
+						rev_o = sold_o * int(op.get("sell_price", 0))
+						break
+				outcome = "首月售出 %d 套 · 入账约 %s" % [sold_o, ThemeFactory.fmt_compact_money(rev_o)] if sold_o > 0 else "已上架铺货，待口碑爬坡（下月续看销量）"
+				tone = "good" if sold_o > 0 else "neutral"
+			"sign_agency":
+				var pid_a: int = int(meta.get("pid", -1))
+				var sold_a: int = 0
+				var rev_a: int = 0
+				for ag_r in state.agencies:
+					var ag: Dictionary = ag_r as Dictionary
+					if int(ag.get("pid", -2)) == pid_a or String(ag.get("name", "")) == target:
+						sold_a = int(ag.get("last_month_sold", 0))
+						rev_a = sold_a * int(ag.get("sell_price", 0))
+						break
+				var cost_a: int = int(meta.get("cost", 0))
+				outcome = "首月售出 %d 台 · 回款约 %s（签约投入 %s）" % [sold_a, ThemeFactory.fmt_compact_money(rev_a), ThemeFactory.fmt_compact_money(cost_a)] if sold_a > 0 else "已上柜铺货，首月销量平淡，建议检查定价或广宣"
+				tone = "good" if sold_a > 0 else "warn"
+			"start_rd", "rd_sprint", "rd_qa":
+				var proj_id: int = int(meta.get("proj_id", -1))
+				var found_p: Dictionary = {}
+				for pr_r in state.active_projects:
+					var pr: Dictionary = pr_r as Dictionary
+					if int(pr.get("id", -2)) == proj_id or String(pr.get("name", "")) == target:
+						found_p = pr
+						break
+				if not found_p.is_empty():
+					var now_p: int = int(round(float(found_p.get("progress", 0.0))))
+					outcome = "进行中（当前进度 %d%%），下月继续回执" % now_p
+					tone = "good" if now_p >= 80 else "neutral"
+				elif launched_names.has(target):
+					outcome = "已于本月正式完工上市！"
+					tone = "good"
+				else:
+					outcome = "项目已结项/变更，请查看自研产品列表"
+			"lawsuit", "buyout":
+				outcome = String(meta.get("summary", "已于上月落地执行"))
+				tone = String(meta.get("tone", "neutral"))
+			"expand_estate":
+				var role_e: String = String(meta.get("role", "store"))
+				if role_e == "store" or role_e == "hq":
+					var ov: int = state.last_store_overflow_pct
+					outcome = "新柜位/吞吐已生效 · 本月客流溢流 %d%%" % ov
+					tone = "good" if ov <= 15 else "warn"
+				else:
+					outcome = "设施已投入运营（投入 %s），团队与产能上限同步生效" % ThemeFactory.fmt_compact_money(int(meta.get("cost", 0)))
+					tone = "good"
+			_:
+				outcome = "决策已落地执行"
+		receipts.append({
+			"kind": dk,
+			"target": target,
+			"action": act,
+			"outcome": outcome,
+			"tone": tone,
+		})
+	state.last_decision_receipts = receipts
+	state.pending_decisions.clear()

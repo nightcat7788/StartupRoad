@@ -2,6 +2,7 @@ class_name ReportPanel
 extends RefCounted
 
 # 总裁驾驶舱：财务经营年报 + 分年代双路径阶段目标链（从 GamePanels 模块化抽离，Design System V2.8 零裸色值）
+static var _receipts_collapsed: bool = false
 
 # 对照设计稿 #11：近 12 个月「月度总营收」绿柱 + 固定成本(红)/运营成本(蓝)双折线的双轨成本趋势图
 # 数据全部来自 state.history 每期结算字段（sales_revenue + other_operating_rev / fixed_cost / operating_expense），
@@ -338,6 +339,41 @@ static func _render_financial_overview_tab(
 	on_notify: Callable,
 	on_open_panel: Callable
 ) -> void:
+	if state.turn_index > 0:
+		var rcp_list: Array = state.last_decision_receipts
+		var has_rcp: bool = not rcp_list.is_empty()
+		var rcp_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY if has_rcp else ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_RAISED if has_rcp else ThemeFactory.COL_SURFACE_ALT)
+		body.add_child(rcp_card)
+		var rcp_v: VBoxContainer = VBoxContainer.new()
+		rcp_v.add_theme_constant_override("separation", 4)
+		rcp_card.add_child(rcp_v)
+		var rcp_hdr: HBoxContainer = HBoxContainer.new()
+		rcp_hdr.add_theme_constant_override("separation", 8)
+		rcp_v.add_child(rcp_hdr)
+		var rcp_title_txt: String = ("上月战略拍板回执（%d 项）" % rcp_list.size()) if has_rcp else "上月战略拍板回执：上月无重大拍板，常规运营稳步推进。"
+		var rcp_t: Label = UiWidgets.make_label(rcp_title_txt, ThemeFactory.FONT_META, ThemeFactory.COL_TEXT if has_rcp else ThemeFactory.COL_TEXT_SUB, has_rcp)
+		rcp_t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rcp_t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rcp_hdr.add_child(rcp_t)
+		if has_rcp:
+			var b_fold: Button = Button.new()
+			b_fold.text = "展开" if _receipts_collapsed else "收起"
+			b_fold.custom_minimum_size = Vector2(52, 22)
+			ThemeFactory.style_accent_button(b_fold, ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_BORDER, ThemeFactory.COL_TEXT, 5)
+			b_fold.pressed.connect(func() -> void:
+				_receipts_collapsed = not _receipts_collapsed
+				on_tab.call(0)
+			)
+			rcp_hdr.add_child(b_fold)
+			if not _receipts_collapsed:
+				for rc_raw in rcp_list.slice(0, 3):
+					var rc: Dictionary = rc_raw as Dictionary
+					var tone_s: String = String(rc.get("tone", "neutral"))
+					var rc_col: Color = ThemeFactory.COL_GREEN_DARK if tone_s == "good" else (ThemeFactory.COL_RED_DARK if tone_s == "bad" else (ThemeFactory.COL_AMBER_HOVER if tone_s == "warn" else ThemeFactory.COL_TEXT))
+					var rl: Label = UiWidgets.make_label("• 【%s · %s】→ %s" % [String(rc.get("action", "")), String(rc.get("target", "")), String(rc.get("outcome", ""))], ThemeFactory.FONT_META, rc_col, tone_s == "good" or tone_s == "bad")
+					rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					rcp_v.add_child(rl)
+
 	if state.debt > 0:
 		var dcard: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_RED, ThemeFactory.COL_RED_SOFT)
 		body.add_child(dcard)
@@ -652,7 +688,37 @@ static func _render_financial_overview_tab(
 			inv_buy_s,
 		], ThemeFactory.FONT_META, ThemeFactory.COL_TEXT, true)
 		bd_l1.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		bd_card.add_child(bd_l1)
+		var bd_vb: VBoxContainer = VBoxContainer.new()
+		bd_vb.add_theme_constant_override("separation", 4)
+		bd_card.add_child(bd_vb)
+		bd_vb.add_child(bd_l1)
+		# v3.0.1 负现金流最大出血点自动高亮（sources/sinks 归因补齐）
+		var net_m_cf: int = int(bd.get("month_cash_delta", int(state.last_month_summary.get("net_delta", 0))))
+		if net_m_cf < 0:
+			var sinks: Array = [
+				{"lbl": "团队工资", "val": int(bd.get("payroll", 0))},
+				{"lbl": "地标房租", "val": int(bd.get("rent", 0))},
+				{"lbl": "广宣投放", "val": int(bd.get("ad_spend", 0))},
+				{"lbl": "利息与法务", "val": int(bd.get("interest", 0)) + int(bd.get("shield_cost", 0))},
+				{"lbl": "进货补库", "val": inv_buy_v},
+				{"lbl": "研发与经营费用", "val": int(bd.get("operating_expense", 0))},
+			]
+			var top_sink_lbl: String = ""
+			var top_sink_val: int = 0
+			var total_sink: int = 0
+			for sk in sinks:
+				var sv: int = maxi(0, int((sk as Dictionary)["val"]))
+				total_sink += sv
+				if sv > top_sink_val:
+					top_sink_val = sv
+					top_sink_lbl = String((sk as Dictionary)["lbl"])
+			if top_sink_val > 0 and total_sink > 0:
+				var sink_pct: int = int(round(float(top_sink_val) * 100.0 / float(total_sink)))
+				var sink_l: Label = UiWidgets.make_label("⚠ 亏损归因：本月净流出 %s · 最大单一支出为【%s】%s（占总支出 %d%%），建议优先优化该项。" % [
+					ThemeFactory.fmt_compact_money(-net_m_cf), top_sink_lbl, ThemeFactory.fmt_compact_money(top_sink_val), sink_pct
+				], ThemeFactory.FONT_META, ThemeFactory.COL_RED_DARK, true)
+				sink_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				bd_vb.add_child(sink_l)
 
 	# 年度中关村科技峰会荣誉柜
 	var aw_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_AMBER_SOFT)

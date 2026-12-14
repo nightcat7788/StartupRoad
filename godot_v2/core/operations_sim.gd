@@ -768,6 +768,7 @@ static func start_project(
 	var lead_hint: String = "（主程：%s）" % eff_lead_name if not eff_lead_name.is_empty() else ""
 	var tier_lbl: String = String((BUDGET_TIERS[tier_clamped] as Dictionary)["name"])
 	var inherit_hint: String = " 继承前代底蕴起步 +%d%%！" % int(proj["progress"]) if float(proj["progress"]) > 0.0 else ""
+	state.record_decision("start_rd", proj_name, "自研立项", {"proj_id": int(proj["id"]), "cost": dev_cost, "prog_after": float(proj["progress"])})
 	return {"ok": true, "msg": "已立项自研【%s】%s（%s ¥%d），预计 %d 个月完成。%s%s" % [proj_name, lead_hint, tier_lbl, dev_cost, int(proj["total_months"]), inherit_hint, fac_hint], "project": proj}
 
 
@@ -800,6 +801,7 @@ static func inject_project_funding(state: GameState, proj_id: int) -> Dictionary
 		var prog_before: float = float(proj.get("progress", 0.0))
 		proj["progress"] = maxf(prog_before, minf(96.0, prog_before + 10.0))
 		var prog_gain: int = int(round(float(proj["progress"]) - prog_before))
+		state.record_decision("rd_sprint", String(proj["name"]), "研发攻坚注资", {"proj_id": proj_id, "cost": add_cost, "prog_after": float(proj["progress"]), "prog_gain": prog_gain})
 		return {"ok": true, "msg": "已为【%s】追加攻坚经费 ¥%d：进度立刻 +%d%%，成品品质额外 +3！" % [String(proj["name"]), add_cost, prog_gain], "cost": add_cost}
 	return {"ok": false, "msg": "未找到该在研项目。"}
 
@@ -836,6 +838,7 @@ static func run_project_qa(state: GameState, proj_id: int) -> Dictionary:
 		proj["progress"] = minf(99.0, prog + 4.0)
 		var is_hw: bool = String(proj.get("kind", "software")) == "hardware"
 		var act_lbl: String = "样机压力联调" if is_hw else "封测除虫"
+		state.record_decision("rd_qa", String(proj["name"]), act_lbl, {"proj_id": proj_id, "cost": qa_cost, "bug_before": bugs, "bug_after": new_bugs})
 		return {
 			"ok": true,
 			"msg": "【%s】完成第 %d 轮%s（支出 ¥%d）：隐患 %d%% → %d%%，品质打磨 +2，进度 +4%%！" % [
@@ -883,6 +886,7 @@ static func early_release_project(
 			l_uc,
 			ThemeFactory.fmt_compact_money(l_val),
 		]
+		state.record_decision("launch_own", String(launched["name"]), "RC 抢先发售", {"prod_id": int(launched.get("id", -1)), "score": int(launched["weighted_score"])})
 		return {
 			"ok": true,
 			"msg": msg_s,

@@ -2278,8 +2278,17 @@ func _process(_delta: float) -> bool:
 		if b_price_ap != null:
 			b_price_ap.pressed.emit()
 		_assert(st_q.auto_ops_mode == 3 and st_q.auto_fair_pricing_active() and st_q.active_autopilot_count() == 5, "v3.0 M3 HUD: popover toggles full autopilot + auto_fair_pricing to 5/5")
-		var b_go_ap: Button = _find_any_button_by_substr(pop_ap_q, "前往")
-		_assert(b_go_ap != null, "v3.0 M3 HUD: popover lists clickable decision alert jump button")
+		var b_rep_tab_ap: Button = _find_any_button_by_substr(pop_ap_q, "上月战报")
+		_assert(b_rep_tab_ap != null, "v3.0.1 HUD: autopilot popover exposes Last-Month Report tab")
+		if b_rep_tab_ap != null:
+			b_rep_tab_ap.pressed.emit()
+		var b_todo_tab_ap: Button = _find_any_button_by_substr(pop_ap_q, "本月待办")
+		if b_todo_tab_ap != null:
+			b_todo_tab_ap.pressed.emit()
+		var b_go_ap: Button = _find_any_button_by_substr(pop_ap_q, "应对")
+		if b_go_ap == null:
+			b_go_ap = _find_any_button_by_substr(pop_ap_q, "抓住")
+		_assert(b_go_ap != null, "v3.0.1 HUD: popover lists dual-channel action jump button (应对/抓住)")
 		if b_go_ap != null:
 			b_go_ap.pressed.emit()
 		_assert(pop_ap_q != null and not pop_ap_q.visible and bool(panels_q.get("visible")), "v3.0 M3 HUD: clicking decision jump closes L1 popover and opens target workbench")

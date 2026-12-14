@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 373,
-  "uncompressed_bytes": 49480356,
+  "uncompressed_bytes": 49505586,
   "files": [
     {
       "path": ".gitattributes",
@@ -1360,8 +1360,8 @@
     },
     {
       "path": "godot_v2/core/estate_sim.gd",
-      "size": 71692,
-      "sha256": "879146faed2cb08d67e605f8ea1e0d29730b5bfa8ab9412e1d1a809f3f763a76"
+      "size": 72236,
+      "sha256": "9a6bb06c45ea236f503c5b8837b2c5c3559300ce57165b5dc485730ed04204f5"
     },
     {
       "path": "godot_v2/core/factory_sim.gd",
@@ -1375,8 +1375,8 @@
     },
     {
       "path": "godot_v2/core/game_state.gd",
-      "size": 41731,
-      "sha256": "e176f591fa9b96fd3546a7aaad5db3741a837fb2d51ffc56a5ce3998c4d06568"
+      "size": 42801,
+      "sha256": "919780e3a45fa22beaf8feedb7825188ed3604e17d1112bb1aeb76c068810cc4"
     },
     {
       "path": "godot_v2/core/guide_steps.gd",
@@ -1390,8 +1390,8 @@
     },
     {
       "path": "godot_v2/core/market_sim.gd",
-      "size": 159343,
-      "sha256": "ed439668a9e6420195702eb90a08e90acccf8b18e803ec63c24f47350d23de0c"
+      "size": 163782,
+      "sha256": "69aa36165cc00525d74ad84ab1c385f23f4e03062eb933e5674b31637a8aae3c"
     },
     {
       "path": "godot_v2/core/notice_flow_controller.gd",
@@ -1405,8 +1405,8 @@
     },
     {
       "path": "godot_v2/core/operations_sim.gd",
-      "size": 103466,
-      "sha256": "a482deed1e99cbd1cdea6b6ba3cd89819aa81777bdda3a876a2e0e1d0dbfe553"
+      "size": 104112,
+      "sha256": "1fe5e3e9c579ec9fe3860e87082ab00fc65a5679ea30ab07d98ba3967c6e93eb"
     },
     {
       "path": "godot_v2/core/platform_bridge.gd",
@@ -1435,8 +1435,8 @@
     },
     {
       "path": "godot_v2/core/rivalry_sim.gd",
-      "size": 34663,
-      "sha256": "d750934917503db6c601847bfbd074c460a9b76401d087f4fb56c9ee3b80d7c6"
+      "size": 36098,
+      "sha256": "6b5af2e354f14b2792a0cf1a7d2d351a673162a8786b8de3ca6482ff8a4c4eab"
     },
     {
       "path": "godot_v2/core/save_flow_controller.gd",
@@ -1460,8 +1460,8 @@
     },
     {
       "path": "godot_v2/core/turn_engine.gd",
-      "size": 28903,
-      "sha256": "c06a5eb99e19395b1f9f5e22189eb09ba4a40bf8a6eda5cb07c7186de1a10d59"
+      "size": 34770,
+      "sha256": "2fd164f18d2a2da381b2070d657305ffd2c69b7106712e6a76217d66af388b31"
     },
     {
       "path": "godot_v2/data/catalog_products.json",
@@ -1590,8 +1590,8 @@
     },
     {
       "path": "godot_v2/scenes/main.gd",
-      "size": 234608,
-      "sha256": "af320b4128f572a242778790e71448dc2b5c207a45c2737b87943ad632ae4cbd"
+      "size": 240013,
+      "sha256": "dac8f01df1be01fa3f817894e6150b6c4eb5cbb1edc739976b3092ffb28b617e"
     },
     {
       "path": "godot_v2/scenes/main.tscn",
@@ -1640,13 +1640,13 @@
     },
     {
       "path": "godot_v2/tests/deep_qa_suite.gd",
-      "size": 111220,
-      "sha256": "c442392e5642fa0e11ca34b474261b34d7a0d1e610a80c3581cc707266011218"
+      "size": 112665,
+      "sha256": "a734cacecdb703b13d96749638567f23806bd216ae9b23fa11fc7db7817e63dc"
     },
     {
       "path": "godot_v2/tests/deep_ui_e2e.gd",
-      "size": 150900,
-      "sha256": "d424cd3540ecba5c8485a523cf6a6d57a2ebc6742251002ad7f8f40afabca570"
+      "size": 151370,
+      "sha256": "e85a444335829b5512665999c420fba93ddc277df3e8fe0fdfbc125ff0234171"
     },
     {
       "path": "godot_v2/tests/export_bgm_wav.gd",
@@ -1780,8 +1780,8 @@
     },
     {
       "path": "godot_v2/ui/panels/report_panel.gd",
-      "size": 51877,
-      "sha256": "854dee292b1cf8ecc685bc1d776e138ec4561fa76f6f69af528b434eea5019eb"
+      "size": 55786,
+      "sha256": "ec479af5774508fac54168f789a59d860f9f54099c59a2d999f85f9779d977f6"
     },
     {
       "path": "godot_v2/ui/panels/research_panel.gd",

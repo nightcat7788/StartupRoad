@@ -1000,6 +1000,7 @@ static func lease_landmark(state: GameState, data: DataLoader, landmark_id: int,
 		state.leased_rep_awarded[lid_k_l] = true
 		state.add_reputation(2)
 	refresh_office_tier(state)
+	state.record_decision("expand_estate", String(site["name"]), "租入%s" % String(ROLE_LABELS.get(role, role)), {"landmark_id": landmark_id, "role": role, "cost": deposit, "rent": monthly_rent})
 	var co_tip: String = (" · 与【%s】同楼合租" % co_rival_nm) if not co_rival_nm.is_empty() else ""
 	return {"ok": true, "msg": "成功租入 %s（%s%s），支付可退押金 ¥%d（月租 ¥%d 将于月末结算，可继续扩建楼层）。" % [site["name"], ROLE_LABELS.get(role, role), co_tip, deposit, monthly_rent], "site": site}
 
@@ -1063,6 +1064,7 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 			state.add_reputation(8)
 			rep_sum += state.rep_last_delta
 		refresh_office_tier(state)
+		state.record_decision("expand_estate", String(existing["name"]), "买断产权", {"landmark_id": landmark_id, "role": String(existing.get("role", "hq")), "cost": buy_price, "rent": 0})
 		state.add_chronicle("置业地标", "全款买断【%s】整栋产权（成交价 %s），从此免缴月租！" % [String(existing["name"]), ThemeFactory.fmt_compact_money(buy_price)])
 		var dep_note: String = "（同步退还租赁押金 ¥%d）" % refund_dep if refund_dep > 0 else ""
 		var rep_txt1: String = ("，声望 %s" % GameState.fmt_rep_delta(rep_sum)) if not is_zero_approx(rep_sum) else ""
@@ -1095,6 +1097,7 @@ static func buy_landmark(state: GameState, data: DataLoader, landmark_id: int, r
 		state.add_reputation(8)
 		rep_sum += state.rep_last_delta
 	refresh_office_tier(state)
+	state.record_decision("expand_estate", String(site["name"]), "全款购入地标", {"landmark_id": landmark_id, "role": eff_role, "cost": buy_price, "rent": 0})
 	state.add_chronicle("置业地标", "全款购入【%s】整栋产权（成交价 %s）作为企业自有资产！" % [String(site["name"]), ThemeFactory.fmt_compact_money(buy_price)])
 	var rep_txt2: String = ("，声望 %s" % GameState.fmt_rep_delta(rep_sum)) if not is_zero_approx(rep_sum) else ""
 	return {"ok": true, "msg": "成功购置 %s%s%s%s！" % [String(site["name"]), cyc_save_note, rep_txt2, evicted_msg], "site": site}

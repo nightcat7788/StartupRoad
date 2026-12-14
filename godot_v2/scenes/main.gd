@@ -189,6 +189,7 @@ var _btn_autopilot: Button = null
 var _dot_autopilot: PanelContainer = null
 var _autopilot_popover: PanelContainer = null
 var _autopilot_body: VBoxContainer = null
+var _autopilot_tab: int = 0
 var _autosave_path_override: String = ""
 var _autosave_backup_override: String = ""
 var _last_autosave_turn: int = -1
@@ -2922,7 +2923,7 @@ func _build_map_overlays() -> void:
 	_autopilot_popover.offset_left = -356
 	_autopilot_popover.offset_right = -14
 	_autopilot_popover.offset_top = 60
-	_autopilot_popover.offset_bottom = 432
+	_autopilot_popover.offset_bottom = 478
 	_game_layer.add_child(_autopilot_popover)
 	var ap_root: VBoxContainer = VBoxContainer.new()
 	ap_root.add_theme_constant_override("separation", 7)
@@ -3703,7 +3704,88 @@ func _refresh_autopilot_ui() -> void:
 	div_ap.custom_minimum_size = Vector2(0, 1)
 	_autopilot_body.add_child(div_ap)
 
-	_autopilot_body.add_child(UiWidgets.make_label("本月真决策待办（%d）" % alerts.size(), 12, ThemeFactory.COL_TEXT, true))
+	var ap_rep: Dictionary = state.last_auto_ops_report
+	var rep_tot: int = int(ap_rep.get("total_actions", 0))
+	var tab_row_ap: HBoxContainer = HBoxContainer.new()
+	tab_row_ap.add_theme_constant_override("separation", 6)
+	_autopilot_body.add_child(tab_row_ap)
+	for t_spec in [
+		{"id": 0, "t": "本月待办 (%d)" % alerts.size()},
+		{"id": 1, "t": "上月战报 (%d)" % rep_tot},
+	]:
+		var tid_ap: int = int(t_spec["id"])
+		var tb_ap: Button = Button.new()
+		tb_ap.text = String(t_spec["t"])
+		tb_ap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb_ap.custom_minimum_size = Vector2(0, 26)
+		UiWidgets.style_console_key(tb_ap, _autopilot_tab == tid_ap, ThemeFactory.COL_PRIMARY, true)
+		tb_ap.pressed.connect(func() -> void:
+			_autopilot_tab = tid_ap
+			_refresh_autopilot_ui()
+		)
+		tab_row_ap.add_child(tb_ap)
+
+	if _autopilot_tab == 1:
+		var rep_lines: Array[String] = []
+		var r_cnt: int = int(ap_rep.get("restock_count", 0))
+		if r_cnt > 0:
+			rep_lines.append("• 自动补货 %d 款低库存商品（投入 %s）" % [r_cnt, ThemeFactory.fmt_compact_money(int(ap_rep.get("restock_cost", 0)))])
+		var o_cnt: int = int(ap_rep.get("orders_count", 0))
+		if o_cnt > 0:
+			rep_lines.append("• 供销自动交单 %d 笔（回款 %s）" % [o_cnt, ThemeFactory.fmt_compact_money(int(ap_rep.get("orders_rev", 0)))])
+		var tail_parts: Array[String] = []
+		if int(ap_rep.get("renew_count", 0)) > 0:
+			tail_parts.append("续约 %d 单" % int(ap_rep.get("renew_count", 0)))
+		if int(ap_rep.get("raise_count", 0)) > 0:
+			tail_parts.append("稳忠 %d 人" % int(ap_rep.get("raise_count", 0)))
+		if int(ap_rep.get("pricing_count", 0)) > 0:
+			tail_parts.append("调价 %d 款" % int(ap_rep.get("pricing_count", 0)))
+		if not tail_parts.is_empty():
+			rep_lines.append("• 日常维护：" + " · ".join(tail_parts))
+		if rep_lines.is_empty():
+			var idle_c: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
+			_autopilot_body.add_child(idle_c)
+			idle_c.add_child(UiWidgets.make_label("上月托管无需介入（或尚未开启托管策略）。", 11, ThemeFactory.COL_TEXT_SUB, true))
+		else:
+			var rep_c: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GREEN, ThemeFactory.COL_SURFACE_SAGE)
+			_autopilot_body.add_child(rep_c)
+			var rep_vb: VBoxContainer = VBoxContainer.new()
+			rep_vb.add_theme_constant_override("separation", 3)
+			rep_c.add_child(rep_vb)
+			rep_vb.add_child(UiWidgets.make_label("上月托管实绩（共执行 %d 项）" % rep_tot, 12, ThemeFactory.COL_GREEN_DARK, true))
+			for rl in rep_lines.slice(0, 3):
+				var r_lbl: Label = UiWidgets.make_label(rl, 11, ThemeFactory.COL_TEXT)
+				r_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				rep_vb.add_child(r_lbl)
+		var rcp_c: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_SURFACE_RAISED)
+		_autopilot_body.add_child(rcp_c)
+		var rcp_vb: VBoxContainer = VBoxContainer.new()
+		rcp_vb.add_theme_constant_override("separation", 3)
+		rcp_c.add_child(rcp_vb)
+		var rcp_hdr: HBoxContainer = HBoxContainer.new()
+		rcp_vb.add_child(rcp_hdr)
+		var rcp_t: Label = UiWidgets.make_label("上月拍板回执", 12, ThemeFactory.COL_TEXT, true)
+		rcp_t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rcp_hdr.add_child(rcp_t)
+		var b_rep_go: Button = Button.new()
+		b_rep_go.text = "看板详情"
+		b_rep_go.custom_minimum_size = Vector2(62, 22)
+		ThemeFactory.style_accent_button(b_rep_go, ThemeFactory.COL_AGENCY, ThemeFactory.COL_AGENCY_HOVER, Color.WHITE, 5)
+		b_rep_go.pressed.connect(func() -> void:
+			_toggle_autopilot_popover(false)
+			_open_ui_panel("report", 0)
+		)
+		rcp_hdr.add_child(b_rep_go)
+		if state.last_decision_receipts.is_empty():
+			rcp_vb.add_child(UiWidgets.make_label("上月无重大拍板，常规运营稳步推进。", 11, ThemeFactory.COL_TEXT_SUB))
+		else:
+			for ri in range(mini(2, state.last_decision_receipts.size())):
+				var rc: Dictionary = state.last_decision_receipts[ri] as Dictionary
+				var r_row: Label = UiWidgets.make_label("• %s【%s】→ %s" % [String(rc.get("action", "")), String(rc.get("target", "")), String(rc.get("outcome", ""))], 11, ThemeFactory.COL_TEXT)
+				r_row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				rcp_vb.add_child(r_row)
+		return
+
 	if alerts.is_empty():
 		var ok_c: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_SOFT)
 		_autopilot_body.add_child(ok_c)
@@ -3713,7 +3795,11 @@ func _refresh_autopilot_ui() -> void:
 		for ai in range(shown_a):
 			var al: Dictionary = alerts[ai] as Dictionary
 			var is_hi: bool = String(al.get("severity", "info")) == "high"
-			var ac: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_RED if is_hi else ThemeFactory.COL_GOLD, ThemeFactory.COL_SURFACE_RAISED)
+			var is_opp: bool = String(al.get("channel", "threat")) == "opportunity"
+			var border_c: Color = ThemeFactory.COL_GREEN if is_opp else (ThemeFactory.COL_RED if is_hi else ThemeFactory.COL_GOLD)
+			var title_c: Color = ThemeFactory.COL_GREEN_DARK if is_opp else (ThemeFactory.COL_RED_DARK if is_hi else ThemeFactory.COL_TEXT)
+			var chan_tag: String = "[机会] " if is_opp else "[威胁] "
+			var ac: PanelContainer = UiWidgets.make_card(border_c, ThemeFactory.COL_SURFACE_RAISED)
 			_autopilot_body.add_child(ac)
 			var ahb: HBoxContainer = HBoxContainer.new()
 			ahb.add_theme_constant_override("separation", 6)
@@ -3722,7 +3808,7 @@ func _refresh_autopilot_ui() -> void:
 			avb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			avb.add_theme_constant_override("separation", 1)
 			ahb.add_child(avb)
-			avb.add_child(UiWidgets.make_label(String(al.get("title", "")), 12, ThemeFactory.COL_RED_DARK if is_hi else ThemeFactory.COL_TEXT, true))
+			avb.add_child(UiWidgets.make_label(chan_tag + String(al.get("title", "")), 12, title_c, true))
 			var dl_a: Label = UiWidgets.make_label(String(al.get("detail", "")), 11, ThemeFactory.COL_TEXT_SUB)
 			dl_a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			avb.add_child(dl_a)
@@ -3730,10 +3816,15 @@ func _refresh_autopilot_ui() -> void:
 			var g_tab: int = int(al.get("goto_tab", 0))
 			var g_view: String = String(al.get("goto_view", ""))
 			var b_go: Button = Button.new()
-			b_go.text = "前往"
+			b_go.text = "抓住" if is_opp else "应对"
 			b_go.custom_minimum_size = Vector2(46, 26)
 			b_go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			ThemeFactory.style_accent_button(b_go, ThemeFactory.COL_AGENCY, ThemeFactory.COL_AGENCY_HOVER, Color.WHITE, 6)
+			if is_opp:
+				ThemeFactory.style_accent_button(b_go, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER, Color.WHITE, 6)
+			elif is_hi:
+				ThemeFactory.style_accent_button(b_go, ThemeFactory.COL_RED, ThemeFactory.COL_RED_DARK, Color.WHITE, 6)
+			else:
+				ThemeFactory.style_accent_button(b_go, ThemeFactory.COL_AGENCY, ThemeFactory.COL_AGENCY_HOVER, Color.WHITE, 6)
 			b_go.pressed.connect(func() -> void:
 				_toggle_autopilot_popover(false)
 				if not g_panel.is_empty():
@@ -4823,6 +4914,18 @@ func _on_advance_quarter() -> void:
 			_drain_notice_queue()
 			_show_toast("季推在第 %d 月收到重要通知自动暂停（当前 %s）" % [stepped, state.date_string()])
 			return
+		# v3.0.1 掌控感保底：+3月连推途中若出现高优真决策（新品可发售/诉讼/低忠/现金告急），暂停连推交回玩家拍板
+		if stepped < 3:
+			var hi_al: Dictionary = {}
+			for al_q in MarketSim.monthly_decision_alerts(state, data):
+				if String((al_q as Dictionary).get("severity", "info")) == "high":
+					hi_al = al_q as Dictionary
+					break
+			if not hi_al.is_empty():
+				_sync_all_views()
+				_enqueue_monthly_gazette(stepped)
+				_show_toast("季推在第 %d 月检测到关键决策【%s】，已暂停交回您拍板（托管策略保持生效）" % [stepped, String(hi_al.get("title", "重要决策"))])
+				return
 	_sync_all_views()
 	var got_ach: bool = _check_new_achievements() or (not quarter_new_ach.is_empty())
 	var q_gaz: bool = _enqueue_monthly_gazette(stepped)

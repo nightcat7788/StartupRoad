@@ -138,6 +138,10 @@ var auto_restock_enabled: bool = false
 var auto_ops_mode: int = 0
 # v3.0 运营自动驾驶扩展：智能公允调价（每月结算前自动按当季行情与竞争力校准售价）
 var auto_fair_pricing: bool = false
+# v3.0.1 决策反馈闭环：上月真实托管战报 + 本月战略拍板队列 + 上月拍板结果回执（均向后兼容 SAVE_VERSION=3 旧档）
+var last_auto_ops_report: Dictionary = {}
+var pending_decisions: Array = []
+var last_decision_receipts: Array = []
 var quiet_visitors: bool = false
 var rd_tech_platforms: Array = []
 var mission_used_turns: Dictionary = {}
@@ -436,6 +440,18 @@ func active_autopilot_count() -> int:
 	return n
 
 
+func record_decision(kind: String, target: String, action: String, meta: Dictionary = {}) -> void:
+	pending_decisions.append({
+		"kind": kind,
+		"target": target,
+		"action": action,
+		"turn": turn_index,
+		"meta": meta.duplicate(true),
+	})
+	if pending_decisions.size() > 4:
+		pending_decisions.remove_at(0)
+
+
 func date_string() -> String:
 	return "%d年%02d月" % [year, month]
 
@@ -584,6 +600,9 @@ func to_dict() -> Dictionary:
 		"auto_restock_enabled": auto_restock_enabled,
 		"auto_ops_mode": auto_ops_mode,
 		"auto_fair_pricing": auto_fair_pricing,
+		"last_auto_ops_report": last_auto_ops_report.duplicate(true),
+		"pending_decisions": pending_decisions.duplicate(true),
+		"last_decision_receipts": last_decision_receipts.duplicate(true),
 		"quiet_visitors": quiet_visitors,
 		"rd_tech_platforms": rd_tech_platforms.duplicate(),
 		"mission_used_turns": mission_used_turns.duplicate(true),
@@ -792,6 +811,10 @@ static func from_dict(d: Dictionary) -> GameState:
 	else:
 		st.auto_ops_mode = 1 if st.auto_restock_enabled else 0
 	st.auto_fair_pricing = bool(d.get("auto_fair_pricing", false))
+	var laor_raw: Variant = d.get("last_auto_ops_report", {})
+	st.last_auto_ops_report = (laor_raw as Dictionary).duplicate(true) if laor_raw is Dictionary else {}
+	st.pending_decisions = _dup_record_array(d, "pending_decisions")
+	st.last_decision_receipts = _dup_record_array(d, "last_decision_receipts")
 	st.quiet_visitors = bool(d.get("quiet_visitors", false))
 	st.rd_tech_platforms = _dup_arr(d, "rd_tech_platforms")
 	var mut_raw: Variant = d.get("mission_used_turns", {})

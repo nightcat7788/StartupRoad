@@ -1476,6 +1476,8 @@ static func _run_auto_restock_if_enabled(state: GameState, events: Array, data: 
 			"type": "auto_restock",
 			"room": "sales",
 			"title": "自动补货执行",
+			"count": done_cnt,
+			"cost": spent,
 			"amount": -spent,
 			"text": "托管补货已为 %d 款低库存商品自动补齐货源（投入 ¥%d，保留安全现金垫）。%s" % [done_cnt, spent, cap_note],
 		})
@@ -1944,6 +1946,7 @@ static func sign_agency(state: GameState, data: DataLoader, pid: int, initial_qt
 	}
 	state.agencies.append(ag_rec)
 	state.add_reputation(1)
+	state.record_decision("sign_agency", String(ag_rec["name"]), "签约新品代理", {"pid": pid, "cost": total_cost})
 	return {"ok": true, "msg": "签约代理【%s】并进货 %d 台（总计支出 ¥%d）。" % [String(ag_rec["name"]), qty, total_cost], "agency": ag_rec}
 
 
@@ -2256,7 +2259,7 @@ static func renew_agency(state: GameState, data: DataLoader, pid: int) -> Dictio
 			state.cash -= fee
 			state.record_ledger("operating_expense", fee)
 			ag["months_left"] = int(ag.get("months_left", 0)) + 12
-			return {"ok": true, "msg": "【%s】已续约 12 个月（费用 ¥%d）。" % [String(ag["name"]), fee]}
+			return {"ok": true, "msg": "【%s】已续约 12 个月（费用 ¥%d）。" % [String(ag["name"]), fee], "fee": fee}
 	return {"ok": false, "msg": "未找到该代理产品。"}
 
 
@@ -2509,52 +2512,57 @@ static func _run_auto_fair_pricing_if_enabled(state: GameState, events: Array, d
 	if bool(res.get("ok", false)) and changed > 0:
 		events.append({
 			"type": "auto_pricing",
+			"count": changed,
 			"text": "智能公允调价：已按当季行情自动校准 %d 款在售商品售价。" % changed,
 		})
 
 
 static func monthly_decision_alerts(state: GameState, data: DataLoader) -> Array:
-	# v3.0 月度「真决策待办」聚合：日常机械运营静默跑完，只在会改变战略走向时高亮红点提示
-	var alerts: Array = []
+	# v3.0.1 月度「威胁 / 机会」双通道真决策聚合：威胁报险(应对) + 机会窗口(抓住，最多 2 条防刷屏)
+	var threats: Array = []
+	var opps: Array = []
 	if state == null:
-		return alerts
-	# 1. 新品研发已达 80% RC 封测或 100% 就绪可发售
+		return []
+	# 1. [机会·高优] 新品研发已达 80% RC 封测或 100% 就绪可发售
 	for p_raw in state.active_projects:
 		var p: Dictionary = p_raw as Dictionary
 		var prog: float = float(p.get("progress", 0.0))
 		if prog >= 80.0:
 			var p_nm: String = String(p.get("name", "在研新品"))
-			alerts.append({
+			opps.append({
 				"kind": "ready_launch",
+				"channel": "opportunity",
 				"severity": "high",
-				"title": "新品可封测/发售：%s" % p_nm,
-				"detail": "研发进度已达 %d%%，前往研发工坊确认发售或冲刺封测。" % int(round(prog)),
+				"title": "新品发售窗口：%s" % p_nm,
+				"detail": "研发进度已达 %d%%，可立刻抢发卡位或封测打磨。" % int(round(prog)),
 				"goto_panel": "research",
 				"goto_tab": 0,
 				"goto_view": "",
 			})
 			break
-	# 2. 活跃法务诉讼待应对
+	# 2. [威胁·高优] 活跃法务诉讼待应对
 	if not state.active_lawsuits.is_empty():
 		var lw: Dictionary = state.active_lawsuits[0] as Dictionary
-		alerts.append({
+		threats.append({
 			"kind": "active_lawsuit",
+			"channel": "threat",
 			"severity": "high",
 			"title": "海淀法务诉讼待应对（%d 宗）" % state.active_lawsuits.size(),
-			"detail": "涉诉方【%s】· 前往商战与法务中心应诉或和解。" % String(lw.get("rival_name", "友商")),
+			"detail": "涉诉方【%s】· 前往商战与法务中心应诉或和解。" % String(lw.get("opponent", lw.get("rival_name", "友商"))),
 			"goto_panel": "rivalry",
 			"goto_tab": 0,
 			"goto_view": "",
 		})
-	# 3. 核心员工低忠离职/被挖角风险
+	# 3. [威胁·高优] 核心员工低忠离职/被挖角风险
 	var low_loy_names: Array[String] = []
 	for m_raw in state.staff:
 		var m: Dictionary = m_raw as Dictionary
 		if int(m.get("loyalty", 80)) < 55:
 			low_loy_names.append(String(m.get("name", "员工")))
 	if not low_loy_names.is_empty():
-		alerts.append({
+		threats.append({
 			"kind": "low_loyalty",
+			"channel": "threat",
 			"severity": "high",
 			"title": "员工低忠预警（%d 人 <55）" % low_loy_names.size(),
 			"detail": "%s 忠诚度偏低，建议稳忠加薪或开启全托管。" % "、".join(low_loy_names.slice(0, 3)),
@@ -2562,13 +2570,15 @@ static func monthly_decision_alerts(state: GameState, data: DataLoader) -> Array
 			"goto_tab": 0,
 			"goto_view": "",
 		})
-	# 4. 现金流紧张告警（低于 2 个月固定开销或现金告负）
+	# 4. [威胁·高优] 现金流紧张告警（低于 2 个月固定开销或现金告负）
 	var fixed_cost: int = int(EstateSim.total_monthly_rent(state))
 	for m_s in state.staff:
 		fixed_cost += int((m_s as Dictionary).get("monthly_salary", 0))
-	if state.cash < 0 or (fixed_cost > 0 and state.cash < fixed_cost * 2):
-		alerts.append({
+	var has_cash_crunch: bool = state.cash < 0 or (fixed_cost > 0 and state.cash < fixed_cost * 2)
+	if has_cash_crunch:
+		threats.append({
 			"kind": "cash_crunch",
+			"channel": "threat",
 			"severity": "high",
 			"title": "现金流警戒 · 余额 %s" % ThemeFactory.fmt_compact_money(state.cash),
 			"detail": "当前现金不足 2 月固定开销（约 %s/月），建议回笼资金或申请信贷。" % ThemeFactory.fmt_compact_money(fixed_cost),
@@ -2576,13 +2586,14 @@ static func monthly_decision_alerts(state: GameState, data: DataLoader) -> Array
 			"goto_tab": 0,
 			"goto_view": "",
 		})
-	# 5. 托管例外提醒（复用 auto_restock_exceptions，零重复逻辑）
+	# 5. [威胁·提示] 托管例外提醒（复用 auto_restock_exceptions，零重复逻辑）
 	for ex_raw in auto_restock_exceptions(state, data):
 		var ex: Dictionary = ex_raw as Dictionary
 		var ek: String = String(ex.get("kind", ""))
 		var g_panel: String = "research" if ek == "rd_budget_conflict" else ("talent" if ek == "auto_ops_cap_exceeded" else "market")
-		alerts.append({
+		threats.append({
 			"kind": ek,
+			"channel": "threat",
 			"severity": "info",
 			"title": String(ex.get("title", "托管例外提醒")),
 			"detail": String(ex.get("text", "")),
@@ -2590,7 +2601,71 @@ static func monthly_decision_alerts(state: GameState, data: DataLoader) -> Array
 			"goto_tab": 0,
 			"goto_view": "",
 		})
-	# 6. 地标扩建时机提示（货架满载且现金充裕，跳过开局首月以免打扰新手引导）
+	# 6. [机会] 失血友商抄底并购窗口（复用 RivalrySim.ma_buyout_preview，零重复逻辑）
+	if state.turn_index >= 2 and data != null and RivalrySim.can_acquire_rivals(state):
+		var best_ma: Dictionary = {}
+		for r_raw in state.rivals:
+			var r_d: Dictionary = r_raw as Dictionary
+			var rid: int = int(r_d.get("id", -1))
+			if rid < 0 or RivalrySim.is_rival_acquired(state, rid):
+				continue
+			if int(r_d.get("found_year", 1984)) > state.year:
+				continue
+			var pv_m: Dictionary = RivalrySim.ma_buyout_preview(state, data, rid)
+			if not bool(pv_m.get("ok", false)):
+				continue
+			var prem: float = float(pv_m.get("premium", 1.35))
+			var need_cash: int = int(pv_m.get("finance_cash", pv_m.get("buyout_price", 0))) if state.ipo_completed else int(pv_m.get("buyout_price", 0))
+			if prem <= 1.20 and state.cash >= need_cash:
+				if best_ma.is_empty() or int(pv_m.get("buyout_price", 0)) < int(best_ma.get("buyout_price", 0)):
+					best_ma = pv_m
+		if not best_ma.is_empty():
+			opps.append({
+				"kind": "rival_buyout_window",
+				"channel": "opportunity",
+				"severity": "info",
+				"title": "抄底并购窗口：%s" % String(best_ma.get("rival_name", "友商")),
+				"detail": "%s · 净对价约 %s，可顺势收入地标与研发加成。" % [String(best_ma.get("tier_label", "折价窗口")), ThemeFactory.fmt_compact_money(int(best_ma.get("buyout_price", 0)))],
+				"goto_panel": "rivalry",
+				"goto_tab": 2,
+				"goto_view": "",
+			})
+	# 7. [机会] 时代蓝海热品刚解锁可抢签（空柜位且现金足够）
+	if state.turn_index >= 2 and data != null:
+		var max_ag_s: int = EstateSim.max_agency_slots(state)
+		if state.agencies.size() < max_ag_s:
+			var signed_pids: Dictionary = {}
+			for ag_s in state.agencies:
+				signed_pids[int((ag_s as Dictionary).get("pid", -1))] = true
+			var best_cat: Dictionary = {}
+			var best_margin: int = 0
+			for p_cat_raw in available_catalog(state, data):
+				var p_cat: Dictionary = p_cat_raw as Dictionary
+				var pid_c: int = int(p_cat.get("pid", -1))
+				if signed_pids.has(pid_c):
+					continue
+				var rel_m: int = int(p_cat.get("release_month", 0))
+				if state.turn_index - rel_m > 8:
+					continue
+				var need_c: int = effective_sign_fee(state, p_cat) + int(p_cat.get("cost_price", 600)) * 20
+				if state.cash < need_c:
+					continue
+				var mgn: int = int(p_cat.get("retail_price", 0)) - int(p_cat.get("cost_price", 0))
+				if mgn > best_margin:
+					best_margin = mgn
+					best_cat = p_cat
+			if not best_cat.is_empty():
+				opps.append({
+					"kind": "era_hot_product",
+					"channel": "opportunity",
+					"severity": "info",
+					"title": "时代新品可抢签：%s" % String(best_cat.get("name", "新品")),
+					"detail": "刚上市蓝海窗口（单台毛利约 %s），现有空柜位可优先抢占首波红利。" % ThemeFactory.fmt_compact_money(best_margin),
+					"goto_panel": "market",
+					"goto_tab": 2,
+					"goto_view": "",
+				})
+	# 8. [机会] 地标扩建时机提示（货架满载且现金充裕，跳过开局首月以免打扰新手引导）
 	if state.turn_index >= 2 and data != null:
 		var used_slots: int = state.agencies.size() + state.own_products.size()
 		var max_slots: int = EstateSim.max_agency_slots(state)
@@ -2606,8 +2681,9 @@ static func monthly_decision_alerts(state: GameState, data: DataLoader) -> Array
 				if r_lm > 0 and r_lm < cheapest_r:
 					cheapest_r = r_lm
 			if cheapest_r < 999999999 and state.cash >= cheapest_r * 3:
-				alerts.append({
+				opps.append({
 					"kind": "expand_ready",
+					"channel": "opportunity",
 					"severity": "info",
 					"title": "卖场柜位已满（%d/%d）可扩建地标" % [used_slots, max_slots],
 					"detail": "资金充裕，可在 3D 沙盘租入新专卖卖场或升级总部扩充柜位。",
@@ -2615,6 +2691,27 @@ static func monthly_decision_alerts(state: GameState, data: DataLoader) -> Array
 					"goto_tab": 0,
 					"goto_view": "city",
 				})
+	# 机会通道上限 2 条，避免提醒通胀；若同月现金告警则明示张力
+	if opps.size() > 2:
+		opps = opps.slice(0, 2)
+	if has_cash_crunch:
+		for op_i in range(opps.size()):
+			var op_d: Dictionary = opps[op_i] as Dictionary
+			op_d["detail"] = String(op_d.get("detail", "")) + "（现金偏紧，请量力押注）"
+	# 排序：高优提醒（含新品发售窗口与高危威胁）在前，常规机会紧随其后，保证威胁与机会同屏可见
+	var alerts: Array = []
+	for a_hi in opps:
+		if String((a_hi as Dictionary).get("severity", "info")) == "high":
+			alerts.append(a_hi)
+	for t_hi in threats:
+		if String((t_hi as Dictionary).get("severity", "info")) == "high":
+			alerts.append(t_hi)
+	for a_lo in opps:
+		if String((a_lo as Dictionary).get("severity", "info")) != "high":
+			alerts.append(a_lo)
+	for t_lo in threats:
+		if String((t_lo as Dictionary).get("severity", "info")) != "high":
+			alerts.append(t_lo)
 	return alerts
 
 
@@ -2987,6 +3084,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 					"type": "agency_renewed",
 					"room": "sales",
 					"title": "代理自动续约",
+					"cost": int(r_auto.get("fee", 0)),
 					"text": String(r_auto.get("msg", "")),
 				})
 		if left <= 0:

@@ -1669,8 +1669,16 @@ func _test_audit_regressions(data: DataLoader) -> void:
 			saw_ap_ev = true
 			break
 	_assert(saw_ap_ev and int(st_m3_rt.agencies[0]["sell_price"]) > cost_m3 + 20, "v3.0 M3 Autopilot: auto_fair_pricing recalibrates skewed price on monthly advance")
+	_assert(int(st_m3_rt.last_auto_ops_report.get("pricing_count", 0)) >= 1 and int(st_m3_rt.last_auto_ops_report.get("total_actions", 0)) >= 1, "v3.0.1 Autopilot Report: aggregates real executed auto_pricing count into last_auto_ops_report")
+	_assert(st_m3_rt.last_decision_receipts.size() >= 1 and st_m3_rt.pending_decisions.is_empty(), "v3.0.1 Decision Receipt: settles prior sign_agency decision into receipt and clears pending queue")
+	var legacy_v3_d: Dictionary = st_m3_rt.to_dict()
+	legacy_v3_d.erase("last_auto_ops_report")
+	legacy_v3_d.erase("pending_decisions")
+	legacy_v3_d.erase("last_decision_receipts")
+	var st_v3_compat: GameState = GameState.from_dict(legacy_v3_d)
+	_assert(st_v3_compat != null and st_v3_compat.last_auto_ops_report.is_empty() and st_v3_compat.last_decision_receipts.is_empty(), "v3.0.1 Save Compat: SAVE_VERSION=3 dict without new feedback keys loads cleanly")
 
-	# 月度真决策待办：平静局零告警；注入 4 类真危机后精确命中
+	# 月度真决策待办：平静局零告警；注入 4 类危机与机会后验证双通道与现金冲突提示
 	var st_al: GameState = TurnEngine.create_new_game(data, "heir", "待办测企", 3031)
 	_assert(MarketSim.monthly_decision_alerts(st_al, data).is_empty(), "v3.0 M3 Alerts: calm opening month produces zero decision alerts")
 	st_al.active_projects.append({"id": 1, "name": "星火OS", "progress": 85.0})
@@ -1679,6 +1687,15 @@ func _test_audit_regressions(data: DataLoader) -> void:
 	st_al.cash = -5000
 	var al_list: Array = MarketSim.monthly_decision_alerts(st_al, data)
 	var al_kinds: Dictionary = {}
+	var opp_cnt_al: int = 0
+	var opp_conflict_noted: bool = false
 	for al_i in al_list:
-		al_kinds[String((al_i as Dictionary).get("kind", ""))] = true
-	_assert(al_kinds.has("ready_launch") and al_kinds.has("active_lawsuit") and al_kinds.has("low_loyalty") and al_kinds.has("cash_crunch"), "v3.0 M3 Alerts: detects ready_launch, active_lawsuit, low_loyalty, and cash_crunch cleanly")
+		var ad: Dictionary = al_i as Dictionary
+		var ak: String = String(ad.get("kind", ""))
+		al_kinds[ak] = String(ad.get("channel", ""))
+		if String(ad.get("channel", "")) == "opportunity":
+			opp_cnt_al += 1
+			if String(ad.get("detail", "")).find("现金偏紧") != -1:
+				opp_conflict_noted = true
+	_assert(al_kinds.get("ready_launch", "") == "opportunity" and al_kinds.get("active_lawsuit", "") == "threat" and al_kinds.get("low_loyalty", "") == "threat" and al_kinds.get("cash_crunch", "") == "threat", "v3.0.1 Dual-Channel Alerts: separates opportunity (ready_launch) vs threat (lawsuit/loyalty/cash)")
+	_assert(opp_cnt_al <= 2 and opp_conflict_noted, "v3.0.1 Alert Conflict: caps opportunities <= 2 and surfaces cash-crunch tension on opportunity")

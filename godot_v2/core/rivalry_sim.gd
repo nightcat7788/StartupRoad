@@ -193,6 +193,7 @@ static func resolve_lawsuit(state: GameState, lawsuit_id: int, strategy: String,
 				state.record_ledger("non_operating", got)
 				state.lawsuits_won += 1
 				state.add_reputation(2)
+				state.record_decision("lawsuit", opp, "维权和解", {"net": got, "summary": "收回授权费 %s，声望 +2" % ThemeFactory.fmt_compact_money(got), "tone": "good"})
 				return {"ok": true, "msg": "与 %s 庭外和解，快速收回版权授权费 ¥%d！" % [opp, got]}
 			else:
 				var pay: int = int(round(float(claim) * 0.55))
@@ -202,6 +203,7 @@ static func resolve_lawsuit(state: GameState, lawsuit_id: int, strategy: String,
 				state.active_lawsuits.remove_at(i)
 				state.cash -= pay
 				state.record_ledger("non_operating", -pay)
+				state.record_decision("lawsuit", opp, "应诉和解止损", {"net": -pay, "summary": "赔付 %s 结案止损，未伤声望" % ThemeFactory.fmt_compact_money(pay), "tone": "neutral"})
 				return {"ok": true, "msg": "与 %s 达成庭外和解，赔付 ¥%d 结案止损。" % [opp, pay]}
 
 		# 聘请金牌律师强硬开庭（律师费按年代与标的额浮动，胜率封顶 84% 保持博弈张力）
@@ -220,16 +222,20 @@ static func resolve_lawsuit(state: GameState, lawsuit_id: int, strategy: String,
 				state.record_ledger("non_operating", claim)
 				state.lawsuits_won += 1
 				state.add_reputation(6)
+				state.record_decision("lawsuit", opp, "维权开庭胜诉", {"net": claim - lawyer_fee, "summary": "获赔 %s（净 +%s），声望大涨" % [ThemeFactory.fmt_compact_money(claim), ThemeFactory.fmt_compact_money(claim - lawyer_fee)], "tone": "good"})
 				return {"ok": true, "msg": "海淀法院一审胜诉！%s 须赔偿我方侵权损失 ¥%d，行业声望 %s！" % [opp, claim, GameState.fmt_rep_delta(state.rep_last_delta)]}
+			state.record_decision("lawsuit", opp, "维权开庭未获赔", {"net": -lawyer_fee, "summary": "支出律师费 %s，已形成震慑" % ThemeFactory.fmt_compact_money(lawyer_fee), "tone": "warn"})
 			return {"ok": true, "msg": "因取证不足未能全额获赔，但震慑了 %s（律师费 ¥%d）。" % [opp, lawyer_fee]}
 		else:
 			if won:
 				state.lawsuits_won += 1
 				state.add_reputation(4)
+				state.record_decision("lawsuit", opp, "强硬应诉胜诉", {"net": -lawyer_fee, "summary": "驳回索赔 %s，仅支律师费 %s" % [ThemeFactory.fmt_compact_money(claim), ThemeFactory.fmt_compact_money(lawyer_fee)], "tone": "good"})
 				return {"ok": true, "msg": "金牌律师抗辩大获全胜！驳回 %s 全部诉讼请求，免赔结案！" % opp}
 			state.cash -= claim
 			state.record_ledger("non_operating", -claim)
 			state.add_reputation(-4)
+			state.record_decision("lawsuit", opp, "开庭抗辩败诉", {"net": -(claim + lawyer_fee), "summary": "败诉赔付 %s，声望 -4" % ThemeFactory.fmt_compact_money(claim), "tone": "bad"})
 			return {"ok": true, "msg": "败诉赔付 %s ¥%d（已从现金扣除），建议开启企业法务防火墙。" % [opp, claim]}
 	return {"ok": false, "msg": "案件已结案。"}
 
@@ -572,6 +578,7 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 	state.newspaper_unread = true
 
 	var fin_note: String = "（60% 现金 + 40% 并购贷）" if use_financing else "（全现金交割）"
+	state.record_decision("buyout", rname, "战略并购", {"price": buyout_price, "summary": "%s，成交价 %s" % [asset_desc, ThemeFactory.fmt_compact_money(buyout_price)], "tone": "good"})
 	return {
 		"ok": true,
 		"msg": "战略并购【%s】圆满交割%s！%s，声望 %s！" % [rname, fin_note, asset_desc, GameState.fmt_rep_delta(state.rep_last_delta)],
