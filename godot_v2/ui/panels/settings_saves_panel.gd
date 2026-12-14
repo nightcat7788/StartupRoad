@@ -415,7 +415,7 @@ static func render_settings(
 			audio.save_settings()
 	)
 
-	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "2.9.0"))
+	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "3.0.0"))
 	var save_v: VBoxContainer = _make_setting_card(col_right, "存档与提醒", "v%s · %s" % [ver_s, PlatformBridge.get_platform_summary()])
 
 	# F5 在面板关闭时直接把当前进度写入存档槽 1（无二次确认），文案必须如实说明
