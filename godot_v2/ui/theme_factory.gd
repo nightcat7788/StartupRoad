@@ -1,111 +1,111 @@
 class_name ThemeFactory
 extends RefCounted
 
-# 低蓝光护眼「暖沙亚麻·哑光古铜」全游戏统一配色系统 V2.8（柔化纯白眩光、消除暗黑荧光疲劳，与暖阳 3D 城景自然融合）
-const COL_SURFACE: Color = Color("#F5F1E8")
-const COL_SURFACE_RAISED: Color = Color("#FFFDF8")
-const COL_SURFACE_WARM: Color = Color("#F8F4EC")
-const COL_SURFACE_ALT: Color = Color("#E7E1D4")
-const COL_SURFACE_SOFT: Color = Color("#DED7C8")
-const COL_SURFACE_HOVER: Color = Color("#ECE6D9")
-const COL_SURFACE_SAGE: Color = Color("#EBF2EE")
-const COL_SURFACE_AGENCY: Color = Color("#EBF1F4")
-const COL_SURFACE_WARNING: Color = Color("#F8F0E0")
-const COL_SURFACE_DANGER: Color = Color("#F6ECEA")
-const COL_SURFACE_MUTED: Color = Color("#EDE7DB")
-const COL_MODAL_CANVAS: Color = Color("#EAE4D8")
-const COL_CARD_BORDER: Color = Color("#D4CCBC")
-const COL_BORDER: Color = Color("#C4BAA7")
-const COL_BORDER_LIGHT: Color = Color("#DED7C8")
+# v3.0 现代 3D 沙盘统一配色系统（磨砂瓷白 #F7F9FC · 深海黑蓝 #152238 · 电光蓝 #2563EB · 鎏金 #F59E0B · 翡翠绿 #10B981 · 珊瑚红 #EF4444）
+const COL_SURFACE: Color = Color("#F7F9FC")
+const COL_SURFACE_RAISED: Color = Color("#FFFFFF")
+const COL_SURFACE_WARM: Color = Color("#F1F5F9")
+const COL_SURFACE_ALT: Color = Color("#E8EFF7")
+const COL_SURFACE_SOFT: Color = Color("#DCE4EF")
+const COL_SURFACE_HOVER: Color = Color("#EBF2FA")
+const COL_SURFACE_SAGE: Color = Color("#ECFDF5")
+const COL_SURFACE_AGENCY: Color = Color("#EFF6FF")
+const COL_SURFACE_WARNING: Color = Color("#FFFBEB")
+const COL_SURFACE_DANGER: Color = Color("#FEF2F2")
+const COL_SURFACE_MUTED: Color = Color("#EDF2F7")
+const COL_MODAL_CANVAS: Color = Color("#EFF4FA")
+const COL_CARD_BORDER: Color = Color("#CBD5E1")
+const COL_BORDER: Color = Color("#94A3B8")
+const COL_BORDER_LIGHT: Color = Color("#E2E8F0")
 
 # 内嵌凹槽与中性键帽令牌
-const COL_BAY_BG: Color = Color("#E6E0D3")
-const COL_BAY_SOFT: Color = Color("#EDE8DC")
-const COL_BAY_BORDER: Color = Color("#CFC6B4")
-const COL_NEUTRAL_KEY: Color = Color("#F2EEE4")
-const COL_NEUTRAL_KEY_BORDER: Color = Color("#CCC3B2")
-const COL_INK_OUTLINE: Color = Color("#28332F")
+const COL_BAY_BG: Color = Color("#EBF0F7")
+const COL_BAY_SOFT: Color = Color("#F1F5F9")
+const COL_BAY_BORDER: Color = Color("#CBD5E1")
+const COL_NEUTRAL_KEY: Color = Color("#F8FAFC")
+const COL_NEUTRAL_KEY_BORDER: Color = Color("#CBD5E1")
+const COL_INK_OUTLINE: Color = Color("#152238")
 
-# 品牌核心色（柔和暖炭绿墨 + 哑光古铜金 + 柔陶朱砂）
-const COL_BRAND_NAVY: Color = Color("#34423D")
-const COL_BRAND_NAVY_RAISED: Color = Color("#40504A")
-const COL_BRAND_NAVY_HOVER: Color = Color("#4C5E57")
-const COL_BRAND_GOLD_HI: Color = Color("#CFA052")
-const COL_BRAND_CINNABAR: Color = Color("#B55246")
-const COL_BRAND_CREAM_TEXT: Color = Color("#F5F1E8")
+# 品牌核心色（深海黑蓝 + 鎏金 + 珊瑚红）
+const COL_BRAND_NAVY: Color = Color("#152238")
+const COL_BRAND_NAVY_RAISED: Color = Color("#1E2F4D")
+const COL_BRAND_NAVY_HOVER: Color = Color("#283D63")
+const COL_BRAND_GOLD_HI: Color = Color("#FBBF24")
+const COL_BRAND_CINNABAR: Color = Color("#EF4444")
+const COL_BRAND_CREAM_TEXT: Color = Color("#F8FAFC")
 
 # 深色浮层与暗色信息卡令牌
-const COL_DARK_CARD: Color = Color("#1F2825")
-const COL_DARK_SURFACE: Color = Color("#28332F")
-const COL_DARK_TEXT: Color = Color("#F3EFE6")
-const COL_DARK_MUTED: Color = Color("#B8C0BB")
-const COL_DARK_GOLD: Color = Color("#DFB462")
+const COL_DARK_CARD: Color = Color("#0F172A")
+const COL_DARK_SURFACE: Color = Color("#152238")
+const COL_DARK_TEXT: Color = Color("#F8FAFC")
+const COL_DARK_MUTED: Color = Color("#94A3B8")
+const COL_DARK_GOLD: Color = Color("#FBBF24")
 
-# PC 单机大亨级半透明柔炭浮岛 HUD 材质（较深绿黑适度提亮柔化，与明亮 3D 城景过渡更顺眼）
-const COL_HUD_BG: Color = Color(0.138, 0.186, 0.168, 0.94)
-const COL_HUD_SURFACE: Color = Color(0.180, 0.238, 0.215, 0.94)
-const COL_HUD_SURFACE_HOVER: Color = Color(0.235, 0.305, 0.276, 0.97)
-const COL_HUD_BORDER: Color = Color(0.76, 0.60, 0.31, 0.68)
-const COL_HUD_GOLD_BORDER: Color = Color(0.84, 0.67, 0.36, 0.92)
-const COL_BRASS_FRAME: Color = Color("#C59643")
-const COL_BRASS_FRAME_DARK: Color = Color("#7A561B")
-const COL_BRASS_FRAME_HI: Color = Color("#ECD08B")
-const COL_BLUEPRINT_BG: Color = Color("#214768")
-const COL_BLUEPRINT_LINE: Color = Color(0.74, 0.88, 0.98, 0.20)
-const COL_HUD_TEXT: Color = Color("#F2EEE6")
-const COL_HUD_MUTED: Color = Color("#B6BEB9")
-const COL_GOLD: Color = Color("#B37E2F")
-const COL_GOLD_LIGHT: Color = Color("#CFA052")
-const COL_GOLD_DARK: Color = Color("#865B1C")
+# v3.0 现代半透明深海磨砂浮岛 HUD 材质（与晴空 3D 建筑沙盘高度融合，通透克制）
+const COL_HUD_BG: Color = Color(0.082, 0.133, 0.220, 0.90)
+const COL_HUD_SURFACE: Color = Color(0.118, 0.184, 0.302, 0.90)
+const COL_HUD_SURFACE_HOVER: Color = Color(0.165, 0.255, 0.412, 0.96)
+const COL_HUD_BORDER: Color = Color(0.56, 0.72, 0.94, 0.34)
+const COL_HUD_GOLD_BORDER: Color = Color(0.961, 0.620, 0.043, 0.88)
+const COL_BRASS_FRAME: Color = Color("#94A3B8")
+const COL_BRASS_FRAME_DARK: Color = Color("#475569")
+const COL_BRASS_FRAME_HI: Color = Color("#FBBF24")
+const COL_BLUEPRINT_BG: Color = Color("#0F2342")
+const COL_BLUEPRINT_LINE: Color = Color(0.38, 0.76, 0.98, 0.22)
+const COL_HUD_TEXT: Color = Color("#F8FAFC")
+const COL_HUD_MUTED: Color = Color("#94A3B8")
+const COL_GOLD: Color = Color("#F59E0B")
+const COL_GOLD_LIGHT: Color = Color("#FBBF24")
+const COL_GOLD_DARK: Color = Color("#B45309")
 
-# 1984 经典报刊纸面色板（《中关村商报》）
-const COL_NEWSPRINT: Color = Color("#EFE8D8")
-const COL_NEWSPRINT_CARD: Color = Color("#F7F2E6")
-const COL_NEWSPRINT_RULE: Color = Color("#C8BDA7")
-const COL_NEWSPRINT_INK: Color = Color("#282420")
-const COL_NEWSPRINT_CRIMSON: Color = Color("#8F292B")
-const COL_NEWSPRINT_SUB: Color = Color("#5C5248")
-const COL_NEWSPRINT_MUTED: Color = Color("#7A6F63")
-const COL_NEWSPRINT_ALT: Color = Color("#E8DFCE")
-const COL_NEWSPRINT_SEAL: Color = Color("#6E1616")
-const COL_STOCK_UP: Color = Color("#E36B5A")
-const COL_STOCK_DOWN: Color = Color("#4FB585")
-const COL_MEDAL_SILVER: Color = Color("#7B827E")
-const COL_MEDAL_BRONZE: Color = Color("#B46326")
+# 杂志感报刊纸面色板（《中关村商报》清爽杂志白底）
+const COL_NEWSPRINT: Color = Color("#F8FAFC")
+const COL_NEWSPRINT_CARD: Color = Color("#FFFFFF")
+const COL_NEWSPRINT_RULE: Color = Color("#CBD5E1")
+const COL_NEWSPRINT_INK: Color = Color("#0F172A")
+const COL_NEWSPRINT_CRIMSON: Color = Color("#DC2626")
+const COL_NEWSPRINT_SUB: Color = Color("#475569")
+const COL_NEWSPRINT_MUTED: Color = Color("#64748B")
+const COL_NEWSPRINT_ALT: Color = Color("#F1F5F9")
+const COL_NEWSPRINT_SEAL: Color = Color("#B91C1C")
+const COL_STOCK_UP: Color = Color("#EF4444")
+const COL_STOCK_DOWN: Color = Color("#10B981")
+const COL_MEDAL_SILVER: Color = Color("#64748B")
+const COL_MEDAL_BRONZE: Color = Color("#D97706")
 
-# 低饱和莫兰迪语义色（自研鼠尾草绿 / 代理青灰蓝 / 哑光黄铜 / 陶土朱砂）
-const COL_PRIMARY: Color = Color("#3B6E5C")
-const COL_PRIMARY_HOVER: Color = Color("#2D5648")
-const COL_PRIMARY_SOFT: Color = Color("#DCE8E1")
-const COL_POSITIVE_BORDER: Color = Color("#B2CDBE")
+# v3.0 现代清晰语义色（翡翠绿 / 电光蓝 / 鎏金 / 珊瑚红）
+const COL_PRIMARY: Color = Color("#059669")
+const COL_PRIMARY_HOVER: Color = Color("#047857")
+const COL_PRIMARY_SOFT: Color = Color("#D1FAE5")
+const COL_POSITIVE_BORDER: Color = Color("#6EE7B7")
 
-const COL_AGENCY: Color = Color("#457388")
-const COL_AGENCY_HOVER: Color = Color("#345B6E")
-const COL_AGENCY_DARK: Color = Color("#2B4D5E")
-const COL_AGENCY_SOFT: Color = Color("#DFECEF")
-const COL_AGENCY_BORDER: Color = Color("#A9C3CE")
+const COL_AGENCY: Color = Color("#2563EB")
+const COL_AGENCY_HOVER: Color = Color("#1D4ED8")
+const COL_AGENCY_DARK: Color = Color("#1E40AF")
+const COL_AGENCY_SOFT: Color = Color("#DBEAFE")
+const COL_AGENCY_BORDER: Color = Color("#93C5FD")
 
-const COL_AMBER: Color = Color("#B37E2F")
-const COL_AMBER_HOVER: Color = Color("#80571B")
-const COL_AMBER_SOFT: Color = Color("#F3EAD6")
-const COL_WARNING_BORDER: Color = Color("#D8BC82")
+const COL_AMBER: Color = Color("#D97706")
+const COL_AMBER_HOVER: Color = Color("#B45309")
+const COL_AMBER_SOFT: Color = Color("#FEF3C7")
+const COL_WARNING_BORDER: Color = Color("#FCD34D")
 
-const COL_GREEN: Color = Color("#327858")
-const COL_GREEN_DARK: Color = Color("#245C43")
-const COL_GREEN_SOFT: Color = Color("#DFECE4")
+const COL_GREEN: Color = Color("#10B981")
+const COL_GREEN_DARK: Color = Color("#047857")
+const COL_GREEN_SOFT: Color = Color("#D1FAE5")
 
-const COL_RED: Color = Color("#B55246")
-const COL_RED_DARK: Color = Color("#8F3B31")
-const COL_RED_SOFT: Color = Color("#F3E2DF")
-const COL_DANGER_BORDER: Color = Color("#DCACA4")
+const COL_RED: Color = Color("#EF4444")
+const COL_RED_DARK: Color = Color("#DC2626")
+const COL_RED_SOFT: Color = Color("#FEE2E2")
+const COL_DANGER_BORDER: Color = Color("#FCA5A5")
 
-const COL_PURPLE: Color = Color("#5D6188")
-const COL_PURPLE_SOFT: Color = Color("#E7E8F1")
+const COL_PURPLE: Color = Color("#6366F1")
+const COL_PURPLE_SOFT: Color = Color("#E0E7FF")
 
-const COL_TEAL: Color = Color("#3F7085")
-const COL_TEXT: Color = Color("#2A322E")
-const COL_TEXT_SUB: Color = Color("#4E5954")
-const COL_MUTED: Color = Color("#6E7872")
+const COL_TEAL: Color = Color("#0284C7")
+const COL_TEXT: Color = Color("#0F172A")
+const COL_TEXT_SUB: Color = Color("#475569")
+const COL_MUTED: Color = Color("#64748B")
 
 # Design System V2.8 五级严格字号阶梯（正文/辅助底线 >= 12px）
 const FONT_HERO: int = 20
@@ -592,28 +592,27 @@ static func make_tab_track_box() -> StyleBoxFlat:
 	return sb
 
 
-static func make_hud_island_box(gold_accent: bool = false, radius: int = 10, pad_x: int = 10, pad_y: int = 5, shadow: int = 14) -> StyleBoxFlat:
-	# 对照定稿主界面 #31 与总部内景 #14：全顶底 HUD 浮岛统一采用深松炭绿底 + 2px 哑光古铜金边线
-	var bd_c: Color = COL_BRASS_FRAME_HI if gold_accent else COL_BRASS_FRAME
-	var bg_c: Color = Color(0.141, 0.204, 0.180, 0.96)
-	var sb: StyleBoxFlat = make_box(bg_c, bd_c, radius, 2, pad_x, pad_y, shadow)
-	sb.border_width_bottom = 3
-	sb.shadow_color = Color(0.03, 0.05, 0.04, 0.44)
+static func make_hud_island_box(gold_accent: bool = false, radius: int = 13, pad_x: int = 10, pad_y: int = 5, shadow: int = 14) -> StyleBoxFlat:
+	# v3.0 现代半透明深海磨砂 HUD 药丸浮岛（告别旧版粗古铜框）
+	var bd_c: Color = COL_HUD_GOLD_BORDER if gold_accent else COL_HUD_BORDER
+	var bg_c: Color = COL_HUD_BG
+	var sb: StyleBoxFlat = make_box(bg_c, bd_c, maxi(radius, 12), 1, pad_x, pad_y, shadow)
+	sb.border_width_bottom = 2
+	sb.shadow_color = Color(0.03, 0.06, 0.12, 0.34)
 	sb.shadow_offset = Vector2(0, 4)
 	return sb
 
 
-static func make_brass_hud_panel(radius: int = 11, pad_x: int = 10, pad_y: int = 5, border_w: int = 2) -> StyleBoxFlat:
-	# Design System V2.8 定稿 #31 古铜铆钉 HUD 壳体（深松炭绿底 + 双层古铜立体描边）
-	var sb: StyleBoxFlat = make_box(Color(0.145, 0.208, 0.184, 0.97), COL_BRASS_FRAME, radius, border_w, pad_x, pad_y, 12)
-	sb.border_width_bottom = maxi(border_w + 1, 3)
-	sb.shadow_color = Color(0.03, 0.05, 0.04, 0.46)
+static func make_brass_hud_panel(radius: int = 13, pad_x: int = 10, pad_y: int = 5, border_w: int = 1) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = make_box(COL_HUD_BG, COL_HUD_BORDER, maxi(radius, 12), border_w, pad_x, pad_y, 12)
+	sb.border_width_bottom = maxi(border_w + 1, 2)
+	sb.shadow_color = Color(0.03, 0.06, 0.12, 0.34)
 	sb.shadow_offset = Vector2(0, 4)
 	return sb
 
 
-static func attach_brass_rivets(panel: Control, accent: Color = COL_BRASS_FRAME_HI) -> void:
-	# 在古铜 HUD 浮岛四角绘制克制的高光铆钉与内嵌细金线，呼应 #31 定稿质感
+static func attach_brass_rivets(panel: Control, _accent: Color = COL_HUD_BORDER) -> void:
+	# v3.0 现代磨砂浮岛顶部 1px 玻璃高光细线（彻底移除旧式复古圆头黄铜铆钉）
 	if panel == null or panel.has_meta("brass_rivets_attached"):
 		return
 	panel.set_meta("brass_rivets_attached", true)
@@ -621,26 +620,15 @@ static func attach_brass_rivets(panel: Control, accent: Color = COL_BRASS_FRAME_
 		if not is_instance_valid(panel):
 			return
 		var sz: Vector2 = panel.size
-		if sz.x < 36.0 or sz.y < 22.0:
+		if sz.x < 36.0 or sz.y < 18.0:
 			return
-		var inner_c: Color = Color(accent.r, accent.g, accent.b, 0.30)
-		panel.draw_rect(Rect2(4.0, 4.0, sz.x - 8.0, sz.y - 8.0), inner_c, false, 1.0)
-		var r_col: Color = Color(accent.r, accent.g, accent.b, 0.78)
-		var r_sh: Color = Color(0.18, 0.14, 0.07, 0.70)
-		for pt in [
-			Vector2(7.0, 7.0),
-			Vector2(sz.x - 7.0, 7.0),
-			Vector2(7.0, sz.y - 7.0),
-			Vector2(sz.x - 7.0, sz.y - 7.0),
-		]:
-			panel.draw_circle(pt + Vector2(0.0, 0.8), 2.1, r_sh)
-			panel.draw_circle(pt, 1.8, r_col)
+		panel.draw_line(Vector2(14.0, 1.5), Vector2(sz.x - 14.0, 1.5), Color(1.0, 1.0, 1.0, 0.16), 1.0)
 	)
 
 
-static func make_linen_hud_box(radius: int = 12, pad_x: int = 8, pad_y: int = 5) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = make_box(COL_SURFACE, COL_BRASS_FRAME, radius, 2, pad_x, pad_y, 10)
-	sb.shadow_color = Color(0.06, 0.07, 0.06, 0.28)
+static func make_linen_hud_box(radius: int = 14, pad_x: int = 8, pad_y: int = 5) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = make_box(Color(0.969, 0.976, 0.988, 0.94), COL_CARD_BORDER, maxi(radius, 12), 1, pad_x, pad_y, 10)
+	sb.shadow_color = Color(0.06, 0.10, 0.18, 0.18)
 	sb.shadow_offset = Vector2(0, 3)
 	return sb
 
@@ -696,53 +684,52 @@ static func button_role_for(c: Color) -> String:
 	return "navy"
 
 
-static func style_role_button(btn: Button, role: String, radius: int = 7) -> void:
-	# Design System V2.8 五角色严格语义分色：
-	# gold = 哑光黄铜 · positive = 自研鼠尾草绿 · agency = 代理青灰蓝 · navy = 炭绿墨 · danger = 陶土朱砂
-	var rr: int = clampi(radius, 6, 8)
+static func style_role_button(btn: Button, role: String, radius: int = 9) -> void:
+	# v3.0 现代立体微倒角按钮（鎏金 / 翡翠绿 / 电光蓝 / 深海蓝 / 珊瑚红），告别旧式斜角黄铜贴片
+	var rr: int = clampi(radius, 8, 12)
 	var bg: Color = COL_BRAND_NAVY
 	var hov: Color = COL_BRAND_NAVY_HOVER
-	var edge: Color = COL_BRAND_NAVY.darkened(0.08)
-	var txt: Color = Color("#F8F6F0")
+	var edge: Color = COL_BRAND_NAVY.darkened(0.24)
+	var txt: Color = Color.WHITE
 	match role:
 		"gold":
 			bg = COL_GOLD
-			hov = Color("#986823")
+			hov = Color("#D97706")
 			edge = COL_GOLD_DARK
-			txt = Color("#FBF8F1")
+			txt = COL_BRAND_NAVY
 		"positive":
 			bg = COL_PRIMARY
 			hov = COL_PRIMARY_HOVER
-			edge = Color("#264B3E")
-			txt = Color("#F7F5EF")
+			edge = Color("#065F46")
+			txt = Color.WHITE
 		"agency":
 			bg = COL_AGENCY
 			hov = COL_AGENCY_HOVER
 			edge = COL_AGENCY_DARK
-			txt = Color("#F8FAFB")
+			txt = Color.WHITE
 		"danger":
 			bg = COL_RED
-			hov = Color("#954036")
-			edge = COL_RED_DARK
-			txt = Color("#FCF5F3")
+			hov = COL_RED_DARK
+			edge = Color("#991B1B")
+			txt = Color.WHITE
 		"secondary":
 			bg = COL_SURFACE_ALT
 			hov = COL_SURFACE_HOVER
-			edge = COL_BORDER
+			edge = COL_CARD_BORDER
 			txt = COL_TEXT
 	var py: int = 9 if touch_mode_active else 6
-	var sb_n: StyleBoxFlat = make_bevel_box(bg, edge.darkened(0.12), rr, 3, 14, py, 2)
-	sb_n.shadow_color = Color(0.14, 0.12, 0.09, 0.16)
-	var sb_h: StyleBoxFlat = make_bevel_box(hov, edge.darkened(0.06), rr, 3, 14, py, 3)
-	sb_h.shadow_color = Color(0.14, 0.12, 0.09, 0.20)
+	var sb_n: StyleBoxFlat = make_bevel_box(bg, edge, rr, 3, 14, py, 2)
+	sb_n.shadow_color = Color(0.06, 0.10, 0.18, 0.16)
+	var sb_h: StyleBoxFlat = make_bevel_box(hov, edge, rr, 3, 14, py, 3)
+	sb_h.shadow_color = Color(0.06, 0.10, 0.18, 0.22)
 	btn.add_theme_stylebox_override("normal", sb_n)
 	btn.add_theme_stylebox_override("hover", sb_h)
-	btn.add_theme_stylebox_override("pressed", make_box(bg.darkened(0.14), bg.darkened(0.22), rr, 1, 14, py + 1, 0))
+	btn.add_theme_stylebox_override("pressed", make_box(bg.darkened(0.12), edge, rr, 1, 14, py + 1, 0))
 	btn.add_theme_stylebox_override("disabled", make_box(COL_SURFACE_SOFT, COL_BORDER_LIGHT, rr, 1, 13, py, 0))
 	btn.add_theme_color_override("font_color", txt)
 	btn.add_theme_color_override("font_hover_color", txt)
 	btn.add_theme_color_override("font_pressed_color", txt)
-	btn.add_theme_color_override("font_disabled_color", Color("#7C766A"))
+	btn.add_theme_color_override("font_disabled_color", COL_MUTED)
 	btn.add_theme_color_override("icon_normal_color", Color.WHITE)
 	btn.add_theme_color_override("icon_hover_color", Color(1.08, 1.08, 1.08, 1.0))
 	btn.add_theme_color_override("icon_pressed_color", Color(0.92, 0.92, 0.92, 1.0))
@@ -755,19 +742,8 @@ static func style_role_button(btn: Button, role: String, radius: int = 7) -> voi
 				return
 			var r_cur: String = String(btn.get_meta("_v28_btn_role", ""))
 			if r_cur in ["positive", "gold", "agency", "danger", "navy"] and btn.size.x >= 44.0 and btn.size.y >= 26.0:
-				# 内层 1px 精工浅金/象牙微高光线框（对照规范图 #03 05-一级核心按钮）
-				var hi_c: Color = Color(1.0, 0.96, 0.86, 0.22) if r_cur in ["positive", "gold"] else Color(1.0, 1.0, 1.0, 0.16)
-				btn.draw_rect(Rect2(2.5, 2.5, btn.size.x - 5.0, maxf(10.0, btn.size.y - 7.0)), hi_c, false, 1.0)
-				# 主核心绿按钮右下角标志性哑光黄铜斜切金角镶片（对照规范图 #03『开始投产』右下金角）
-				if r_cur == "positive" and btn.size.x >= 96.0 and btn.size.y >= 34.0:
-					var bw: float = btn.size.x
-					var bh: float = btn.size.y - 3.0
-					btn.draw_colored_polygon(PackedVector2Array([
-						Vector2(bw - 14.0, bh),
-						Vector2(bw - 2.0, bh - 12.0),
-						Vector2(bw - 2.0, bh - 2.0),
-						Vector2(bw - 4.0, bh),
-					]), Color("#C9963E"))
+				var hi_c: Color = Color(1.0, 1.0, 1.0, 0.24)
+				btn.draw_line(Vector2(10.0, 2.0), Vector2(btn.size.x - 10.0, 2.0), hi_c, 1.2)
 		)
 	if touch_mode_active and btn.custom_minimum_size.y < 42.0:
 		btn.custom_minimum_size.y = 42.0
@@ -828,37 +804,36 @@ static func style_hud_pill_tab(btn: Button, active: bool) -> void:
 	btn.focus_mode = Control.FOCUS_NONE
 	var py: int = 8 if touch_mode_active else 5
 	if active:
-		var sb_n: StyleBoxFlat = make_box(Color(0.24, 0.34, 0.29, 0.94), COL_DARK_GOLD, 6, 0, 10, py, 0)
-		sb_n.border_width_bottom = 2
-		var sb_h: StyleBoxFlat = make_box(Color(0.28, 0.40, 0.34, 0.98), Color("#F0CA7A"), 6, 0, 10, py, 0)
-		sb_h.border_width_bottom = 2
+		var sb_n: StyleBoxFlat = make_box(COL_AGENCY, COL_AGENCY_HOVER, 9, 1, 10, py, 2)
+		var sb_h: StyleBoxFlat = make_box(COL_AGENCY_HOVER, COL_AGENCY_DARK, 9, 1, 10, py, 2)
 		btn.add_theme_stylebox_override("normal", sb_n)
 		btn.add_theme_stylebox_override("hover", sb_h)
 		btn.add_theme_stylebox_override("pressed", sb_n)
-		btn.add_theme_color_override("font_color", Color("#FFF8E8"))
+		btn.add_theme_color_override("font_color", Color.WHITE)
 		btn.add_theme_color_override("font_hover_color", Color.WHITE)
-		btn.add_theme_color_override("font_pressed_color", Color("#F0CA7A"))
+		btn.add_theme_color_override("font_pressed_color", Color.WHITE)
 		btn.add_theme_color_override("icon_normal_color", Color.WHITE)
 		btn.add_theme_color_override("icon_hover_color", Color(1.10, 1.10, 1.10, 1.0))
 	else:
-		btn.add_theme_stylebox_override("normal", make_box(Color(1, 1, 1, 0), Color(0, 0, 0, 0), 6, 0, 9, py, 0))
-		btn.add_theme_stylebox_override("hover", make_box(COL_HUD_SURFACE_HOVER, Color(0, 0, 0, 0), 6, 0, 9, py, 0))
-		btn.add_theme_stylebox_override("pressed", make_box(COL_HUD_SURFACE, Color(0, 0, 0, 0), 6, 0, 9, py, 0))
+		btn.add_theme_stylebox_override("normal", make_box(Color(1, 1, 1, 0), Color(0, 0, 0, 0), 9, 0, 9, py, 0))
+		btn.add_theme_stylebox_override("hover", make_box(COL_HUD_SURFACE_HOVER, Color(0, 0, 0, 0), 9, 0, 9, py, 0))
+		btn.add_theme_stylebox_override("pressed", make_box(COL_HUD_SURFACE, Color(0, 0, 0, 0), 9, 0, 9, py, 0))
 		btn.add_theme_color_override("font_color", COL_HUD_MUTED)
 		btn.add_theme_color_override("font_hover_color", COL_HUD_TEXT)
-		btn.add_theme_color_override("icon_normal_color", Color(0.92, 0.92, 0.90, 0.88))
+		btn.add_theme_color_override("icon_normal_color", Color(0.92, 0.94, 0.98, 0.88))
 		btn.add_theme_color_override("icon_hover_color", Color.WHITE)
 
 
 static func style_close_brass_button(btn: Button) -> void:
+	# v3.0 统一珊瑚红圆形关闭键（×）
 	btn.focus_mode = Control.FOCUS_NONE
-	var sb_n: StyleBoxFlat = make_bevel_box(Color("#C99B49"), Color("#7E591D"), 7, 2, 8, 4, 1)
-	var sb_h: StyleBoxFlat = make_bevel_box(Color("#B55246"), Color("#7D3128"), 7, 2, 8, 4, 2)
-	var sb_p: StyleBoxFlat = make_box(Color("#943D33"), Color("#6C261E"), 7, 1, 8, 5, 0)
+	var sb_n: StyleBoxFlat = make_bevel_box(COL_RED, COL_RED_DARK, 18, 2, 6, 4, 2)
+	var sb_h: StyleBoxFlat = make_bevel_box(COL_RED_DARK, Color("#991B1B"), 18, 2, 6, 4, 3)
+	var sb_p: StyleBoxFlat = make_box(Color("#991B1B"), Color("#7F1D1D"), 18, 1, 6, 5, 0)
 	btn.add_theme_stylebox_override("normal", sb_n)
 	btn.add_theme_stylebox_override("hover", sb_h)
 	btn.add_theme_stylebox_override("pressed", sb_p)
-	btn.add_theme_color_override("font_color", Color("#232B27"))
+	btn.add_theme_color_override("font_color", Color.WHITE)
 	btn.add_theme_color_override("font_hover_color", Color.WHITE)
 	btn.add_theme_color_override("font_pressed_color", Color.WHITE)
 

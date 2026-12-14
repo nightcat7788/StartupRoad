@@ -220,10 +220,10 @@ func _process(_delta: float) -> bool:
 		var gc_sb: StyleBox = gc.get_theme_stylebox("panel")
 		_assert(gc_sb is StyleBoxFlat and (gc_sb as StyleBoxFlat).bg_color.a >= 0.95, "Guide: 引导卡底色不透明度 ≥0.95")
 		_assert(gc.has_theme_stylebox_override("panel"), "Guide: 引导卡保留自定义建筑编辑风 panel 样式")
-		var want_bg: Color = Color(0.102, 0.125, 0.118, 0.96)
+		var want_bg: Color = ThemeFactory.COL_HUD_BG
 		var got_bg: Color = (gc_sb as StyleBoxFlat).bg_color
 		var bg_dist: float = Vector3(got_bg.r - want_bg.r, got_bg.g - want_bg.g, got_bg.b - want_bg.b).length()
-		_assert(bg_dist <= 0.05, "Guide: 引导卡底色为磨砂炭墨 PC 浮岛材质")
+		_assert(bg_dist <= 0.05, "Guide: 引导卡底色为 v3.0 深海磨砂浮岛材质")
 		var city_v: Control = _main.get("_city_view")
 		var svp: SubViewport = city_v.get("_sub_vp") if city_v != null else null
 		var mq: Node3D = city_v.get("_maquette") if city_v != null else null
@@ -316,14 +316,15 @@ func _process(_delta: float) -> bool:
 		_assert(inside_pick != 1, "3D Picking: camera inside building AABB skips self-hit (got %d)" % inside_pick)
 		var ad_pop_t3: Control = _main.get("_map_ad_popover")
 		var turn_p_t3: Control = _main.get("_turn_pod")
-		_assert(ad_pop_t3 != null and ad_pop_t3.visible, "V2.8 HUD: Brand Promo card is compact and open by default on desktop city map")
+		_assert(ad_pop_t3 != null and not ad_pop_t3.visible, "V3.0 Minimal HUD: Brand Promo card is hidden by default to keep 3D city unobstructed")
+		_main.call("_toggle_map_ad_popover", true)
 		if ad_pop_t3 != null and turn_p_t3 != null:
 			var ad_r: Rect2 = ad_pop_t3.get_global_rect()
-			_assert(ad_r.size.x <= 284.0 and ad_r.end.y < turn_p_t3.get_global_rect().position.y, "V2.8 HUD: Brand Promo card stays compact (w=%.0f) and clears bottom turn pod" % ad_r.size.x)
+			_assert(ad_pop_t3.visible and ad_r.size.x <= 284.0 and ad_r.end.y < turn_p_t3.get_global_rect().position.y, "V3.0 HUD: Brand Promo popover opens on demand, stays compact (w=%.0f) and clears bottom turn pod" % ad_r.size.x)
 		_main.call("_open_ui_panel", "landmark", 0)
-		_assert(ad_pop_t3 != null and not ad_pop_t3.visible, "V2.8 HUD: opening landmark drawer auto-hides Brand Promo card")
+		_assert(ad_pop_t3 != null and not ad_pop_t3.visible, "V3.0 HUD: opening landmark drawer auto-hides Brand Promo popover")
 		_main.get("_panels").call("close_panel")
-		_assert(ad_pop_t3 != null and ad_pop_t3.visible, "V2.8 HUD: closing landmark drawer restores Brand Promo card")
+		_assert(ad_pop_t3 != null and not ad_pop_t3.visible, "V3.0 Minimal HUD: closing landmark drawer keeps 3D city unobstructed")
 		_send_key(KEY_TAB)
 		_assert(String(_main.get("active_view")) == "office", "Hotkey Tab switches to office interior view")
 		var off_v_t2: Control = _main.get("_office_view")

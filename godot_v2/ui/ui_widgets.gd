@@ -63,12 +63,12 @@ static func make_badge(text: String, bg: Color, fg: Color) -> PanelContainer:
 static func make_kpi_tile(title: String, value: String, accent: Color = ThemeFactory.COL_TEXT, bg: Color = ThemeFactory.COL_SURFACE) -> PanelContainer:
 	var pc: PanelContainer = PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	# Design System V2.8 英雄数据牌（对照设计图 #05 金融中心）：暖白纸面 + 左侧 5px 全高语义脊线 + 清晰大字号读数
-	var spine_col: Color = accent if accent.s > 0.18 else ThemeFactory.COL_GOLD
-	var sb_k: StyleBoxFlat = ThemeFactory.make_box(Color("#FAF7F0") if bg == ThemeFactory.COL_SURFACE else bg, ThemeFactory.COL_CARD_BORDER, 9, 1, 16, 10, 3)
-	sb_k.border_width_left = 5
+	# v3.0 现代纯净瓷白英雄 KPI 卡片（纯白高留白 + 左侧语义色条 + 深海黑蓝大号读数）
+	var spine_col: Color = accent if accent.s > 0.18 else ThemeFactory.COL_AGENCY
+	var sb_k: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED if bg == ThemeFactory.COL_SURFACE else bg, ThemeFactory.COL_CARD_BORDER, 12, 1, 16, 10, 4)
+	sb_k.border_width_left = 4
 	sb_k.border_color = ThemeFactory.COL_CARD_BORDER
-	sb_k.shadow_color = Color(0.14, 0.12, 0.09, 0.08)
+	sb_k.shadow_color = Color(0.06, 0.10, 0.18, 0.08)
 	pc.add_theme_stylebox_override("panel", sb_k)
 	pc.draw.connect(func() -> void:
 		pc.draw_rect(Rect2(1.0, 3.0, 4.5, maxf(0.0, pc.size.y - 6.0)), spine_col, true)
@@ -872,15 +872,11 @@ class SegmentedPipMeter extends Control:
 # 原生 PC 大亨级自定义绘制护眼游戏台组件（暖石实体托盘 + 哑光古铜边角卡扣 + 柔和博物馆展台）
 # ==============================================================================
 class BrassModalShell extends PanelContainer:
-	# Design System V2.8 标志性古铜包角铆钉暖麻大画框（对照 #01/#02/#04/#05/#06/#11/#19/#24/#25 全部设计图外框）
+	# v3.0 现代磨砂瓷白悬浮工作台外框（16px 大圆角、清透蓝灰微边线与深邃软影，彻底告别复古黄铜铆钉角扣）
 	var canvas_col: Color = ThemeFactory.COL_SURFACE
-	var brass_col: Color = ThemeFactory.COL_BRASS_FRAME
-	var brass_dark: Color = ThemeFactory.COL_BRASS_FRAME_DARK
-	var brass_hi: Color = ThemeFactory.COL_BRASS_FRAME_HI
 	var _outer_sb: StyleBoxFlat
-	var _inner_sb: StyleBoxFlat
 
-	func _init(p_canvas: Color = ThemeFactory.COL_SURFACE, pad_x: int = 6, pad_y: int = 6) -> void:
+	func _init(p_canvas: Color = ThemeFactory.COL_SURFACE, pad_x: int = 4, pad_y: int = 4) -> void:
 		canvas_col = p_canvas
 		var content_sb: StyleBoxFlat = StyleBoxFlat.new()
 		content_sb.bg_color = Color(0, 0, 0, 0)
@@ -898,27 +894,10 @@ class BrassModalShell extends PanelContainer:
 			queue_redraw()
 
 	func _rebuild_boxes() -> void:
-		_outer_sb = ThemeFactory.make_box(brass_col, brass_dark, 14, 2, 0, 0, 26)
+		_outer_sb = ThemeFactory.make_box(canvas_col, ThemeFactory.COL_CARD_BORDER, 16, 2, 0, 0, 28)
 		_outer_sb.border_width_bottom = 3
-		_outer_sb.shadow_color = Color(0.05, 0.06, 0.05, 0.42)
-		_outer_sb.shadow_offset = Vector2(0, 8)
-		_inner_sb = ThemeFactory.make_box(canvas_col, Color("#CFC5B0"), 10, 1, 0, 0, 0)
-
-	func _draw_corner_clasp(cx: float, cy: float, sx: float, sy: float) -> void:
-		var arm: float = 22.0
-		var th: float = 6.5
-		# L 型古铜包角金属片
-		draw_rect(Rect2(minf(cx, cx + sx * arm), minf(cy, cy + sy * th), arm, th), brass_col, true)
-		draw_rect(Rect2(minf(cx, cx + sx * th), minf(cy, cy + sy * arm), th, arm), brass_col, true)
-		draw_line(Vector2(cx, cy), Vector2(cx + sx * arm, cy), brass_hi, 1.3)
-		draw_line(Vector2(cx, cy), Vector2(cx, cy + sy * arm), brass_hi, 1.3)
-		draw_line(Vector2(cx + sx * th, cy + sy * th), Vector2(cx + sx * arm, cy + sy * th), brass_dark, 1.1)
-		draw_line(Vector2(cx + sx * th, cy + sy * th), Vector2(cx + sx * th, cy + sy * arm), brass_dark, 1.1)
-		# 立体圆头黄铜铆钉
-		var rv: Vector2 = Vector2(cx + sx * 9.5, cy + sy * 9.5)
-		draw_circle(rv + Vector2(0.0, 0.8), 3.4, brass_dark)
-		draw_circle(rv, 3.0, brass_col.lightened(0.10))
-		draw_circle(rv + Vector2(-0.8, -0.8), 1.1, brass_hi)
+		_outer_sb.shadow_color = Color(0.04, 0.08, 0.16, 0.32)
+		_outer_sb.shadow_offset = Vector2(0, 10)
 
 	func _draw() -> void:
 		var w: float = size.x
@@ -926,36 +905,29 @@ class BrassModalShell extends PanelContainer:
 		if w < 24.0 or h < 24.0:
 			return
 		draw_style_box(_outer_sb, Rect2(0, 0, w, h))
-		draw_line(Vector2(14.0, 2.0), Vector2(w - 14.0, 2.0), brass_hi, 1.2)
-		draw_style_box(_inner_sb, Rect2(5.0, 5.0, w - 10.0, h - 10.0))
-		draw_rect(Rect2(8.0, 8.0, w - 16.0, h - 16.0), Color("#E3DAC8"), false, 1.0)
-		_draw_corner_clasp(1.5, 1.5, 1.0, 1.0)
-		_draw_corner_clasp(w - 1.5, 1.5, -1.0, 1.0)
-		_draw_corner_clasp(1.5, h - 1.5, 1.0, -1.0)
-		_draw_corner_clasp(w - 1.5, h - 1.5, -1.0, -1.0)
+		# 顶部 1.5px 晴空玻璃高光线
+		draw_line(Vector2(18.0, 2.0), Vector2(w - 18.0, 2.0), Color(1.0, 1.0, 1.0, 0.78), 1.5)
 
 
 class GameStageFrame extends PanelContainer:
-	# 对照规范图 #03 04-阶段卡片解剖 StageCard Anatomy（自研·绿框 #3B6E5C / 代理·蓝框 #457388 / 独家·金框 #B37E2F）：
-	# 外层全周 3px 鲜明语义色厚圆角外框 + 3px 浅语义色衬垫环 + 内层 #FAF7F0 暖白精工内卡（含 1px 暖砂细边）
-	var bg_col: Color = Color("#FAF7F0")
-	var accent_col: Color = Color("#3B6E5C")
-	var grid_col: Color = Color(0.45, 0.40, 0.32, 0.048)
+	# v3.0 现代纯净瓷白展台卡片（纯白面板 + 清爽 1.5px 边框 + 顶部 3px 语义色强调线 + 柔和悬浮投影）
+	var bg_col: Color = ThemeFactory.COL_SURFACE_RAISED
+	var accent_col: Color = ThemeFactory.COL_AGENCY
+	var grid_col: Color = Color(0.15, 0.25, 0.42, 0.045)
 	var draw_grid: bool = false
 	var pad_x: int = 12
 	var pad_y: int = 10
 	var _outer_sb: StyleBoxFlat
-	var _inner_sb: StyleBoxFlat
 
 	func _init(
-		p_bg: Color = Color("#FAF7F0"),
-		p_accent: Color = Color("#3B6E5C"),
-		p_grid: Color = Color(0.45, 0.40, 0.32, 0.048),
+		p_bg: Color = ThemeFactory.COL_SURFACE_RAISED,
+		p_accent: Color = ThemeFactory.COL_AGENCY,
+		p_grid: Color = Color(0.15, 0.25, 0.42, 0.045),
 		p_draw_grid: bool = false,
 		p_px: int = 12,
 		p_py: int = 10
 	) -> void:
-		bg_col = Color("#FAF7F0") if p_bg == ThemeFactory.COL_SURFACE or p_bg == ThemeFactory.COL_SURFACE_WARM else p_bg
+		bg_col = ThemeFactory.COL_SURFACE_RAISED if (p_bg == ThemeFactory.COL_SURFACE or p_bg == ThemeFactory.COL_SURFACE_WARM) else p_bg
 		accent_col = p_accent
 		grid_col = p_grid
 		draw_grid = p_draw_grid
@@ -963,27 +935,24 @@ class GameStageFrame extends PanelContainer:
 		pad_y = p_py
 		var sb: StyleBoxFlat = StyleBoxFlat.new()
 		sb.bg_color = Color(0, 0, 0, 0)
-		sb.content_margin_left = pad_x + 4
-		sb.content_margin_right = pad_x + 4
+		sb.content_margin_left = pad_x + 2
+		sb.content_margin_right = pad_x + 2
 		sb.content_margin_top = pad_y + 3
-		sb.content_margin_bottom = pad_y + 3
+		sb.content_margin_bottom = pad_y + 2
 		add_theme_stylebox_override("panel", sb)
 		var is_neutral: bool = accent_col.s < 0.14
-		var frame_c: Color = Color("#C4BAA7") if is_neutral else accent_col
-		var moat_c: Color = Color("#EDE7DB") if is_neutral else frame_c.lerp(Color("#FAF7F0"), 0.78)
-		_outer_sb = ThemeFactory.make_box(moat_c, frame_c, 11, 3, 0, 0, 4)
-		_outer_sb.shadow_color = Color(0.16, 0.14, 0.10, 0.10)
-		_outer_sb.shadow_offset = Vector2(0, 2)
-		var inner_bd: Color = Color("#D8D0BF") if is_neutral else frame_c.lerp(Color("#D8D0BF"), 0.65)
-		_inner_sb = ThemeFactory.make_box(bg_col, inner_bd, 8, 1, 0, 0, 0)
+		var bd_c: Color = ThemeFactory.COL_CARD_BORDER if is_neutral else accent_col.lerp(ThemeFactory.COL_CARD_BORDER, 0.55)
+		_outer_sb = ThemeFactory.make_box(bg_col, bd_c, 12, 1, 0, 0, 5)
+		_outer_sb.border_width_top = 3 if not is_neutral else 1
+		if not is_neutral:
+			_outer_sb.border_color = accent_col
+		_outer_sb.shadow_color = Color(0.06, 0.10, 0.18, 0.08)
+		_outer_sb.shadow_offset = Vector2(0, 3)
 
 	func _draw() -> void:
 		var w: float = size.x
 		var h: float = size.y
 		draw_style_box(_outer_sb, Rect2(0.0, 0.0, w, h))
-		var inset: float = 5.0
-		if w > inset * 2.0 + 4.0 and h > inset * 2.0 + 4.0:
-			draw_style_box(_inner_sb, Rect2(inset, inset, w - inset * 2.0, h - inset * 2.0))
 		if draw_grid and w > 40.0 and h > 40.0:
 			var step: float = 22.0
 			var gx: float = step
@@ -1023,8 +992,8 @@ class ProductPedestal extends Control:
 		dimmed = p_dimmed
 		custom_minimum_size = Vector2(p_size, p_size)
 		size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var rim_p: Color = Color("#CFC6B4").lerp(accent_col, 0.30)
-		_box_sb = ThemeFactory.make_box(Color("#E9E3D6"), rim_p, 8, 1, 0, 0, 1)
+		var rim_p: Color = ThemeFactory.COL_CARD_BORDER.lerp(accent_col, 0.32)
+		_box_sb = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_WARM, rim_p, 11, 1, 0, 0, 2)
 		_box_sb.border_width_top = 2
 		_box_sb.border_width_bottom = 2
 		if not badge_txt.is_empty():
@@ -1052,12 +1021,12 @@ class ProductPedestal extends Control:
 			Vector2(cx, py_bot - 5.0),
 			Vector2(cx - rx, py_mid),
 		])
-		draw_colored_polygon(top_face, Color("#F6F1E4"))
+		draw_colored_polygon(top_face, ThemeFactory.COL_SURFACE_RAISED)
 		# 展台左前受光侧面
 		draw_colored_polygon(PackedVector2Array([
 			Vector2(cx - rx, py_mid), Vector2(cx, py_bot - 5.0),
 			Vector2(cx, py_bot + 1.0), Vector2(cx - rx, py_mid + 6.0),
-		]), Color("#DDD4C0"))
+		]), ThemeFactory.COL_SURFACE_SOFT)
 		# 展台右前背光侧面
 		draw_colored_polygon(PackedVector2Array([
 			Vector2(cx, py_bot - 5.0), Vector2(cx + rx, py_mid),

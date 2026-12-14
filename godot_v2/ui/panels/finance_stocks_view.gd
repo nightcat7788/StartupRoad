@@ -35,7 +35,7 @@ class StockSparkChart extends Control:
 
 	func _init() -> void:
 		_bg_box = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 9, 1, 0, 0)
-		custom_minimum_size = Vector2(0, 148)
+		custom_minimum_size = Vector2(0, 118)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tooltip_text = "日K分时图：K 线由月度收盘序列派生（开=前收，高/低=相邻月极值，量柱=价格变动幅度派生），并非交易所真实 OHLC 与成交量。"
 
@@ -517,7 +517,7 @@ static func render_stocks(
 
 		var list_scroll: ScrollContainer = ScrollContainer.new()
 		list_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		list_scroll.custom_minimum_size = Vector2(0, 104)
+		list_scroll.custom_minimum_size = Vector2(0, 88)
 		list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 		ex_v.add_child(list_scroll)
 
@@ -685,6 +685,59 @@ static func render_stocks(
 				ThemeFactory.style_accent_button(b_s1, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
 				b_s1.pressed.connect(func() -> void: on_action.call(StockSim.sell_stock(state, sel_id_cap, 100), "cash"))
 				sell_row.add_child(b_s1)
+
+				# v3.0 零键盘吸附仓位滑块（0% / 25% / 50% / 75% / 100%）：鼠标与 Android 触屏一键拖动建仓/减仓
+				var sl_card: PanelContainer = PanelContainer.new()
+				sl_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_BORDER_LIGHT, 10, 1, 10, 6))
+				ex_v.add_child(sl_card)
+				var sl_hb: HBoxContainer = HBoxContainer.new()
+				sl_hb.add_theme_constant_override("separation", 8)
+				sl_card.add_child(sl_hb)
+				var eff_unit_sl: float = sel_pr_f * (1.0 if fee_free_ui else (1.0 + StockSim.TRADE_FEE_RATE))
+				var sl_pct_state: Array = [25]
+				var sl_lbl: Label = UiWidgets.make_label("仓位滑块 25%", 12, ThemeFactory.COL_BRAND_NAVY, true)
+				sl_lbl.custom_minimum_size = Vector2(96, 0)
+				sl_hb.add_child(sl_lbl)
+				var pos_slider: HSlider = HSlider.new()
+				pos_slider.min_value = 0.0
+				pos_slider.max_value = 100.0
+				pos_slider.step = 25.0
+				pos_slider.value = 25.0
+				pos_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				pos_slider.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				sl_hb.add_child(pos_slider)
+				var b_sl_buy: Button = Button.new()
+				b_sl_buy.text = "按比例买"
+				ThemeFactory.style_role_button(b_sl_buy, "gold", 8)
+				var b_sl_sell: Button = Button.new()
+				b_sl_sell.text = "按比例卖"
+				ThemeFactory.style_ghost_button(b_sl_sell, ThemeFactory.COL_PRIMARY, 8)
+				var sync_slider_btns: Callable = func(val_f: float) -> void:
+					var pv: int = int(round(val_f))
+					sl_pct_state[0] = pv
+					var buy_sh: int = int(floor((float(maxi(0, state.cash)) * (float(pv) / 100.0)) / eff_unit_sl / 100.0)) * 100
+					var sell_sh: int = int(round(float(held_n) * (float(pv) / 100.0)))
+					sl_lbl.text = "仓位 %d%%" % pv
+					b_sl_buy.text = "买 %d股" % buy_sh if buy_sh > 0 else "按比例买"
+					b_sl_buy.disabled = pv <= 0 or buy_sh <= 0 or state.cash < int(est_buy_total.call(buy_sh))
+					b_sl_sell.text = "卖 %d股" % sell_sh if sell_sh > 0 else "按比例卖"
+					b_sl_sell.disabled = pv <= 0 or held_n <= 0 or sell_sh <= 0
+				pos_slider.value_changed.connect(sync_slider_btns)
+				sync_slider_btns.call(25.0)
+				b_sl_buy.pressed.connect(func() -> void:
+					var pv_b: int = int(sl_pct_state[0])
+					var b_sh: int = int(floor((float(maxi(0, state.cash)) * (float(pv_b) / 100.0)) / eff_unit_sl / 100.0)) * 100
+					if b_sh > 0:
+						on_action.call(StockSim.buy_stock(state, sel_id_cap, b_sh), "cash")
+				)
+				b_sl_sell.pressed.connect(func() -> void:
+					var pv_s: int = int(sl_pct_state[0])
+					var s_sh: int = held_n if pv_s >= 100 else maxi(1, int(round(float(held_n) * (float(pv_s) / 100.0))))
+					if held_n > 0 and s_sh > 0:
+						on_action.call(StockSim.sell_stock(state, sel_id_cap, mini(held_n, s_sh)), "cash")
+				)
+				sl_hb.add_child(b_sl_buy)
+				sl_hb.add_child(b_sl_sell)
 
 				var b_shalf: Button = Button.new()
 				b_shalf.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -13,7 +13,7 @@ class BlueprintRadar5 extends Control:
 	var std_values: Array = [50.0, 50.0, 50.0, 50.0, 50.0]
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(360, 104)
+		custom_minimum_size = Vector2(360, 96)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mouse_filter = Control.MOUSE_FILTER_PASS
 
@@ -42,7 +42,7 @@ class BlueprintRadar5 extends Control:
 		while gy < h - 4.0:
 			draw_line(Vector2(3.0, gy), Vector2(w - 3.0, gy), gcol, 1.0)
 			gy += 16.0
-		_draw_iso_box(Vector2(w * 0.17, h * 0.50))
+		_draw_iso_box(Vector2(w * 0.17, h * 0.43))
 		# 五边形雷达网（3 层）
 		var ctr: Vector2 = Vector2(w * 0.63, h * 0.46)
 		var rad: float = minf(w * 0.20, h * 0.33)
@@ -70,14 +70,15 @@ class BlueprintRadar5 extends Control:
 		for i in range(n):
 			poly.append(ctr + Vector2(cos(float(angs[i])), sin(float(angs[i]))) * (rad * clampf(float(plan_values[i]) / 100.0, 0.08, 1.0)))
 		var fill_c: Color = ThemeFactory.COL_GOLD
-		fill_c.a = 0.24
+		fill_c.a = 0.28
 		draw_colored_polygon(poly, fill_c)
 		var closed: PackedVector2Array = poly.duplicate()
 		closed.append(poly[0])
-		draw_polyline(closed, ThemeFactory.COL_GOLD_LIGHT, 2.0, true)
+		draw_polyline(closed, ThemeFactory.COL_GOLD_LIGHT, 2.4, true)
 		for pt in poly:
-			draw_circle(pt, 3.2, ThemeFactory.COL_GOLD_LIGHT)
-			draw_circle(pt, 1.4, ThemeFactory.COL_BRAND_CREAM_TEXT)
+			draw_circle(pt, 4.2, ThemeFactory.COL_AGENCY_BORDER)
+			draw_circle(pt, 2.8, ThemeFactory.COL_GOLD_LIGHT)
+			draw_circle(pt, 1.3, ThemeFactory.COL_BRAND_CREAM_TEXT)
 		# 轴名（五维通用命名，对照设计稿 #04）
 		var label_c: Color = ThemeFactory.COL_BRAND_CREAM_TEXT
 		for i in range(n):
@@ -102,13 +103,16 @@ class BlueprintRadar5 extends Control:
 		draw_string(bf, Vector2(size.x - bf.get_string_size(lg, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x - 8.0, size.y - 8.0), lg, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, label_c)
 
 	func _draw_iso_box(c: Vector2) -> void:
-		# 等距工程线框（设计稿 #04 蓝图左侧包装盒体）
-		var iw: float = minf(38.0, size.x * 0.07)
-		var ih: float = minf(21.0, size.y * 0.13)
-		var dp: float = minf(40.0, size.y * 0.25)
-		var hi: Color = ThemeFactory.COL_BRAND_CREAM_TEXT
-		hi.a = 0.62
+		# v3.0 3D 全息青蓝投影线框与悬浮基座光环
+		var iw: float = minf(36.0, size.x * 0.07)
+		var ih: float = minf(20.0, size.y * 0.13)
+		var dp: float = minf(34.0, size.y * 0.25)
+		var hi: Color = ThemeFactory.COL_AGENCY_BORDER
+		hi.a = 0.88
 		var lo: Color = ThemeFactory.COL_BLUEPRINT_LINE
+		var base_ring_c: Color = ThemeFactory.COL_GOLD_LIGHT
+		base_ring_c.a = 0.42
+		draw_arc(c + Vector2(0.0, dp * 0.45), iw * 0.92, 0.0, TAU, 28, base_ring_c, 1.3, true)
 		var p_top: Vector2 = c + Vector2(0.0, -ih - dp * 0.5)
 		var p_l: Vector2 = c + Vector2(-iw, -dp * 0.5)
 		var p_r: Vector2 = c + Vector2(iw, -dp * 0.5)
@@ -116,11 +120,15 @@ class BlueprintRadar5 extends Control:
 		var p_bl: Vector2 = p_l + Vector2(0.0, dp)
 		var p_br: Vector2 = p_r + Vector2(0.0, dp)
 		var p_bm: Vector2 = p_mid + Vector2(0.0, dp)
-		draw_polyline(PackedVector2Array([p_top, p_r, p_mid, p_l, p_top]), hi, 1.4, true)
-		draw_polyline(PackedVector2Array([p_l, p_bl, p_bm, p_br, p_r]), hi, 1.4, true)
-		draw_line(p_mid, p_bm, hi, 1.4)
+		var fill_top: Color = ThemeFactory.COL_AGENCY
+		fill_top.a = 0.22
+		draw_colored_polygon(PackedVector2Array([p_top, p_r, p_mid, p_l]), fill_top)
+		draw_polyline(PackedVector2Array([p_top, p_r, p_mid, p_l, p_top]), hi, 1.7, true)
+		draw_polyline(PackedVector2Array([p_l, p_bl, p_bm, p_br, p_r]), hi, 1.7, true)
+		draw_line(p_mid, p_bm, hi, 1.7)
 		draw_dashed_line(p_top, p_top + Vector2(0.0, dp), lo, 1.0, 3.0)
-		draw_line(p_br + Vector2(8.0, -2.0), p_br + Vector2(24.0, -2.0), lo, 1.0)
+		for vpt in [p_top, p_l, p_r, p_mid, p_bm]:
+			draw_circle(vpt, 2.2, ThemeFactory.COL_GOLD_LIGHT)
 
 
 static func render(

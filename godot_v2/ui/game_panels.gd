@@ -163,7 +163,8 @@ func _sync_guide_goal_strip() -> void:
 func _ready() -> void:
 	visible = false
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_STOP
+	# v3.0 双层交互容器：根节点透传鼠标，由 _backdrop 按 L1(非模态抽屉)/L2(底栏直切)/强制弹窗分层控制
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	_backdrop = ColorRect.new()
 	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -309,12 +310,15 @@ func _sync_overlay_geometry() -> void:
 	var vp: Vector2 = get_viewport_rect().size
 	if vp.x < 100.0:
 		vp = Vector2(1366.0, 820.0)
+	var is_drawer_geom: bool = (_current_panel == "landmark")
+	var keep_dock_open: bool = (not is_drawer_geom) and (not is_mandatory_panel()) and not (_current_panel in ["product_launch", "important_notice", "monthly_gazette", "poach_negotiate"])
+	var dock_reserve: float = (74.0 if ThemeFactory.touch_mode_active else 66.0) if keep_dock_open else 0.0
 	position = Vector2.ZERO
 	size = vp
 	_backdrop.position = Vector2.ZERO
-	_backdrop.size = vp
+	_backdrop.size = Vector2(vp.x, maxf(120.0, vp.y - dock_reserve))
 	_modal_center.position = Vector2.ZERO
-	_modal_center.size = vp
+	_modal_center.size = Vector2(vp.x, maxf(120.0, vp.y - dock_reserve))
 	if _current_panel == "era_event":
 		var era_ch_n: int = (state.pending_era_event.get("choices", []) as Array).size() if state != null else 2
 		var era_h: float = 650.0 if era_ch_n >= 3 else 500.0
@@ -335,7 +339,9 @@ func _sync_overlay_geometry() -> void:
 		var notice_h: float = clampf(250.0 + float((_notice_payload.get("items", []) as Array).size()) * 108.0, 420.0, 660.0)
 		_modal_card.custom_minimum_size = Vector2(minf(1000.0, vp.x - 80.0), minf(notice_h, vp.y - 76.0))
 	else:
-		_modal_card.custom_minimum_size = Vector2(UiWidgets.modal_span_width(vp.x, 1040.0), minf(690.0 if (_current_panel == "market" or _current_panel == "stocks") else 660.0, vp.y - 76.0))
+		var max_work_h: float = maxf(480.0, vp.y - dock_reserve - 20.0)
+		var pref_h: float = 708.0 if (_current_panel in ["market", "stocks", "research", "newspaper", "rivalry"]) else 668.0
+		_modal_card.custom_minimum_size = Vector2(UiWidgets.modal_span_width(vp.x, 1080.0), minf(pref_h, max_work_h))
 	_modal_card.size = _modal_card.custom_minimum_size
 	_modal_card.pivot_offset = _modal_card.custom_minimum_size * 0.5
 	var dw: float = minf(440.0 if ThemeFactory.touch_mode_active else 420.0, vp.x * (0.44 if ThemeFactory.touch_mode_active else 0.36))
@@ -435,17 +441,18 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 		_close_btn.visible = not is_mandatory_panel()
 	_sync_overlay_geometry()
 	var is_drawer: bool = (panel_id == "landmark")
-	_backdrop.color = Color(0.05, 0.07, 0.06, 0.18 if is_drawer else 0.56)
+	# L1 非模态情景抽屉：关闭全局遮罩让玩家可边旋转缩放 3D 活城边操作地标；Android 触屏关闭整屏模糊保 60fps
+	_backdrop.visible = not is_drawer
+	_backdrop.color = Color(0.05, 0.09, 0.16, 0.44 if not ThemeFactory.touch_mode_active else 0.56)
 	if _backdrop_shader_mat == null and _backdrop.material is ShaderMaterial:
 		_backdrop_shader_mat = _backdrop.material as ShaderMaterial
-	if is_drawer:
-		# 抽屉模式无需磨砂模糊：卸掉 ShaderMaterial 彻底跳过整屏 hint_screen_texture 拷贝
+	if is_drawer or ThemeFactory.touch_mode_active:
 		_backdrop.material = null
 	elif _backdrop_shader_mat != null:
 		_backdrop.material = _backdrop_shader_mat
-		_backdrop_shader_mat.set_shader_parameter("blur_px", 6.5)
-		_backdrop_shader_mat.set_shader_parameter("vignette", 0.5)
-		_backdrop_shader_mat.set_shader_parameter("desaturate", 0.28)
+		_backdrop_shader_mat.set_shader_parameter("blur_px", 5.0)
+		_backdrop_shader_mat.set_shader_parameter("vignette", 0.38)
+		_backdrop_shader_mat.set_shader_parameter("desaturate", 0.16)
 	_modal_center.visible = not is_drawer
 	_drawer_card.visible = is_drawer
 	if _modal_scroll != null:

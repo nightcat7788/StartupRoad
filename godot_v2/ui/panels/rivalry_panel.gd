@@ -1,6 +1,8 @@
 class_name RivalryPanel
 extends RefCounted
 
+static var _selected_rival_id: int = -1
+
 # 商业情报 (SPY)、法务外交 (LAW) 与战略并购 (M&A) 商战中心面板
 
 
@@ -392,51 +394,123 @@ static func _render_diplomacy_law_tab(
 				lhb.add_child(b_set)
 
 	var top_dip: Array = active_rvs.duplicate()
-	box.add_child(UiWidgets.make_section_header("中关村头部友商掌门外交（当前活跃 %d 家）" % top_dip.size(), "举办茶话会结盟可打通渠道联促与合法专利授权，避免敌对偷袭；已并购友商自动移出竞争名单"))
-	var vp_w_rv: float = box.get_viewport_rect().size.x if box.is_inside_tree() else 1280.0
-	var dip_grid: GridContainer = GridContainer.new()
-	dip_grid.columns = ThemeFactory.responsive_grid_columns(vp_w_rv, 2, 430.0)
-	dip_grid.add_theme_constant_override("h_separation", 10)
-	dip_grid.add_theme_constant_override("v_separation", 8)
-	box.add_child(dip_grid)
+	box.add_child(UiWidgets.make_section_header("中关村友商掌门外交谈判台（活跃 %d 家）" % top_dip.size(), "左侧点选劲敌，右侧直视掌门档案、关系光谱并一键发起登门谈判或茶话结盟"))
 	top_dip.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("cash", 0)) > int(b.get("cash", 0)))
-	for ri in range(mini(8, top_dip.size())):
-		var rv: Dictionary = top_dip[ri]
-		var rvid: int = int(rv.get("id", -1))
-		var rel: int = int(rv.get("relation", 0))
-		var rel_lbl: String = RivalrySim.relation_label(rel)
-		var rel_col: Color = ThemeFactory.COL_GREEN_DARK if rel >= 15 else (ThemeFactory.COL_RED_DARK if rel <= -10 else ThemeFactory.COL_MUTED)
-		var dc: PanelContainer = UiWidgets.make_card(rel_col, ThemeFactory.COL_SURFACE)
-		dc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		dip_grid.add_child(dc)
-		var dh: HBoxContainer = HBoxContainer.new()
-		dh.add_theme_constant_override("separation", 8)
-		dc.add_child(dh)
-		var dv: VBoxContainer = VBoxContainer.new()
-		dv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		dv.add_theme_constant_override("separation", 2)
-		dh.add_child(dv)
-		var nt: HBoxContainer = HBoxContainer.new()
-		nt.add_theme_constant_override("separation", 6)
-		dv.add_child(nt)
-		nt.add_child(UiWidgets.make_label(String(rv.get("name", "")), 13, ThemeFactory.COL_TEXT, true))
-		nt.add_child(UiWidgets.make_badge(String(rv.get("style", "稳健型")), ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_TEXT_SUB))
-		# 设计稿 #07：主营业务胶囊（真实在售品类 / 技术焦点赛道）
-		dv.add_child(_make_business_pill(state, data, rvid))
-		var rsign_u: String = "+" if rel > 0 else ("−" if rel < 0 else "")
-		dv.add_child(UiWidgets.make_label("现金 %s · 关系 %s%d（%s）" % [ThemeFactory.fmt_compact_money(int(rv.get("cash", 0))), rsign_u, absi(rel), rel_lbl], 11, rel_col, true))
-		# 设计稿 #07：关系光谱条（-100 敌对 → 0 中立 → +100 盟友，只读）
-		dv.add_child(_make_relation_spectrum_row(rel))
+	if not top_dip.is_empty():
+		var sel_rv: Dictionary = top_dip[0]
+		for cand in top_dip:
+			if int((cand as Dictionary).get("id", -1)) == _selected_rival_id:
+				sel_rv = cand as Dictionary
+				break
+		_selected_rival_id = int(sel_rv.get("id", -1))
+
+		# v3.0 Master-Detail 商战外交台：左侧劲敌竖列表 + 右侧掌门全息谈判台
+		var md_hb: HBoxContainer = HBoxContainer.new()
+		md_hb.add_theme_constant_override("separation", 12)
+		box.add_child(md_hb)
+
+		var rail_card: PanelContainer = PanelContainer.new()
+		rail_card.custom_minimum_size = Vector2(268, 0)
+		rail_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_CARD_BORDER, 12, 1, 8, 8))
+		md_hb.add_child(rail_card)
+		var rail_vb: VBoxContainer = VBoxContainer.new()
+		rail_vb.add_theme_constant_override("separation", 5)
+		rail_card.add_child(rail_vb)
+		for ri in range(mini(7, top_dip.size())):
+			var rv_i: Dictionary = top_dip[ri]
+			var rvid_i: int = int(rv_i.get("id", -1))
+			var rel_i: int = int(rv_i.get("relation", 0))
+			var is_sel_r: bool = (rvid_i == _selected_rival_id)
+			var rb_row: Button = Button.new()
+			rb_row.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			rb_row.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(34.0))
+			var r_tag_s: String = RivalrySim.relation_label(rel_i)
+			rb_row.text = "%s%s  [%s]" % ["▸ " if is_sel_r else "", String(rv_i.get("name", "")), r_tag_s]
+			rb_row.clip_text = true
+			rb_row.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			ThemeFactory.style_segmented_tab(rb_row, is_sel_r, ThemeFactory.COL_AGENCY, 10, 5)
+			UiWidgets.attach_button_juice(rb_row)
+			var rvid_cap: int = rvid_i
+			rb_row.pressed.connect(func() -> void:
+				_selected_rival_id = rvid_cap
+				on_action.call({"ok": true, "msg": ""}, "click")
+			)
+			rail_vb.add_child(rb_row)
+
+		var sel_id: int = int(sel_rv.get("id", -1))
+		var sel_rel: int = int(sel_rv.get("relation", 0))
+		var sel_rel_lbl: String = RivalrySim.relation_label(sel_rel)
+		var sel_rel_col: Color = ThemeFactory.COL_GREEN_DARK if sel_rel >= 15 else (ThemeFactory.COL_RED_DARK if sel_rel <= -10 else ThemeFactory.COL_AGENCY)
+		var stage_card: PanelContainer = UiWidgets.make_stage_card(sel_rel_col, ThemeFactory.COL_SURFACE_RAISED, false, 14, 12)
+		stage_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		md_hb.add_child(stage_card)
+		var st_vb: VBoxContainer = VBoxContainer.new()
+		st_vb.add_theme_constant_override("separation", 10)
+		stage_card.add_child(st_vb)
+
+		var st_top: HBoxContainer = HBoxContainer.new()
+		st_top.add_theme_constant_override("separation", 14)
+		st_vb.add_child(st_top)
+		var ceo_mem: Dictionary = NpcEventSim.rival_ceo_portrait_member(sel_rv)
+		var ceo_nm: String = String(ceo_mem.get("name", "企业掌门"))
+		st_top.add_child(UiWidgets.make_framed_npc_card(
+			ThemeFactory.get_staff_portrait(ceo_mem),
+			ceo_nm,
+			"%s · %s" % [String(sel_rv.get("name", "")), String(sel_rv.get("style", "稳健型"))],
+			sel_rel_col
+		))
+
+		var info_v: VBoxContainer = VBoxContainer.new()
+		info_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		info_v.add_theme_constant_override("separation", 6)
+		st_top.add_child(info_v)
+		var title_hb: HBoxContainer = HBoxContainer.new()
+		title_hb.add_theme_constant_override("separation", 8)
+		info_v.add_child(title_hb)
+		title_hb.add_child(UiWidgets.make_label(String(sel_rv.get("name", "")), 18, ThemeFactory.COL_TEXT, true))
+		title_hb.add_child(UiWidgets.make_badge(sel_rel_lbl, ThemeFactory.COL_GREEN_SOFT if sel_rel >= 15 else (ThemeFactory.COL_RED_SOFT if sel_rel <= -10 else ThemeFactory.COL_AGENCY_SOFT), sel_rel_col))
+		info_v.add_child(_make_business_pill(state, data, sel_id))
+		var rsign_u: String = "+" if sel_rel > 0 else ("−" if sel_rel < 0 else "")
+		info_v.add_child(UiWidgets.make_label("资金储备 %s  ·  行业声望 %d  ·  双方关系 %s%d" % [
+			ThemeFactory.fmt_compact_money(int(sel_rv.get("cash", 0))),
+			int(sel_rv.get("reputation", 25)),
+			rsign_u,
+			absi(sel_rel),
+		], 13, ThemeFactory.COL_TEXT_SUB, true))
+		info_v.add_child(_make_relation_spectrum_row(sel_rel))
+
+		var quote_card: PanelContainer = PanelContainer.new()
+		quote_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_BORDER_LIGHT, 10, 1, 12, 8))
+		st_vb.add_child(quote_card)
+		var quote_txt: String = "“中关村蛋糕足够大，贵司若有诚意，随时可谈渠道联促与技术合作。”" if sel_rel >= 15 else ("“贵司近期锋芒太盛，若想相安无事，不妨当面把边界划清楚。”" if sel_rel <= -10 else "“商场如战场，保持沟通比贸然摩擦更划算，欢迎来我司会谈。”")
+		var q_lbl: Label = UiWidgets.make_label("%s：%s" % [ceo_nm, quote_txt], 12, ThemeFactory.COL_TEXT_SUB)
+		q_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		quote_card.add_child(q_lbl)
+
+		var act_hb: HBoxContainer = HBoxContainer.new()
+		act_hb.add_theme_constant_override("separation", 10)
+		st_vb.add_child(act_hb)
 		var b_bf: Button = Button.new()
 		b_bf.text = "登门谈判 →"
-		ThemeFactory.style_accent_button(b_bf, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER, Color.WHITE, 8)
+		b_bf.custom_minimum_size = Vector2(148, ThemeFactory.eff_btn_height(38.0))
+		ThemeFactory.style_role_button(b_bf, "gold", 9)
+		UiWidgets.attach_button_juice(b_bf)
 		b_bf.pressed.connect(func() -> void:
 			if on_visit_rival.is_valid():
-				on_visit_rival.call(rvid)
+				on_visit_rival.call(sel_id)
 			else:
-				on_action.call(RivalrySim.befriend_rival(state, rvid), "fanfare")
+				on_action.call(RivalrySim.befriend_rival(state, sel_id), "fanfare")
 		)
-		dh.add_child(b_bf)
+		act_hb.add_child(b_bf)
+
+		var b_tea: Button = Button.new()
+		b_tea.text = "举办行业茶话会（改善关系）"
+		b_tea.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(38.0))
+		b_tea.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ThemeFactory.style_ghost_button(b_tea, ThemeFactory.COL_AGENCY, 9)
+		UiWidgets.attach_button_juice(b_tea)
+		b_tea.pressed.connect(func() -> void: on_action.call(RivalrySim.befriend_rival(state, sel_id), "fanfare"))
+		act_hb.add_child(b_tea)
 
 	_append_acquired_recap(box, state)
 

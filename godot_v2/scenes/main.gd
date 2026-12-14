@@ -76,6 +76,7 @@ var _btn_research: Button = null
 var _btn_factory: Button = null
 var _btn_talent: Button = null
 var _btn_stocks: Button = null
+var _btn_report: Button = null
 var _btn_rivalry: Button = null
 var _btn_newspaper: Button = null
 var _btn_hide_ui: Button = null
@@ -980,7 +981,7 @@ func _build_wizard_step1_subview() -> void:
 
 	var scen_track: PanelContainer = PanelContainer.new()
 	scen_track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var scen_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#E6DFD0"), Color("#C6BBA5"), 15, 1, 3, 2, 0)
+	var scen_sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_CARD_BORDER, 15, 1, 3, 2, 0)
 	scen_track.add_theme_stylebox_override("panel", scen_sb)
 	top_bar.add_child(scen_track)
 	var scen_hb: HBoxContainer = HBoxContainer.new()
@@ -1019,16 +1020,16 @@ func _build_wizard_step1_subview() -> void:
 	var b_close_top: Button = Button.new()
 	b_close_top.text = "✕"
 	b_close_top.tooltip_text = "返回主菜单"
-	b_close_top.custom_minimum_size = Vector2(32, 32)
+	b_close_top.custom_minimum_size = Vector2(34, 34)
 	b_close_top.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	UiWidgets.style_console_key(b_close_top, false, ThemeFactory.COL_GOLD, true)
+	ThemeFactory.style_close_brass_button(b_close_top)
 	UiWidgets.attach_button_juice(b_close_top)
 	b_close_top.pressed.connect(func() -> void: _set_start_wizard_step(0, true))
 	top_bar.add_child(b_close_top)
 
-	# 顶栏下 1px 暖砂横线（对照图1顶栏分隔细线）
+	# 顶栏下 1px 清爽分隔细线
 	var top_div1: ColorRect = ColorRect.new()
-	top_div1.color = Color("#D5CCB9")
+	top_div1.color = ThemeFactory.COL_CARD_BORDER
 	top_div1.custom_minimum_size = Vector2(0, 1)
 	vb.add_child(top_div1)
 
@@ -2289,7 +2290,7 @@ func _build_top_hud() -> void:
 	var cash_cap: PanelContainer = PanelContainer.new()
 	cash_cap.tooltip_text = "点击打开【总裁看板】查看现金流归因与财务报表 (R)"
 	cash_cap.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	cash_cap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.06, 0.085, 0.078, 0.72), Color(0.42, 0.80, 0.62, 0.28), 6, 1, 7, 3))
+	cash_cap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.05, 0.09, 0.16, 0.72), Color(0.20, 0.83, 0.60, 0.36), 8, 1, 8, 3))
 	cash_cap.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			_open_ui_panel("report")
@@ -2324,7 +2325,7 @@ func _build_top_hud() -> void:
 	var rep_cap: PanelContainer = PanelContainer.new()
 	rep_cap.tooltip_text = "点击进入【公司总部】查看团队、总部等级与部门脉搏 (快捷键 2)"
 	rep_cap.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	rep_cap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.06, 0.085, 0.078, 0.62), ThemeFactory.COL_HUD_BORDER, 6, 1, 7, 3))
+	rep_cap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.05, 0.09, 0.16, 0.62), ThemeFactory.COL_HUD_BORDER, 8, 1, 8, 3))
 	rep_cap.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			if _panels.visible:
@@ -2432,8 +2433,9 @@ func _build_top_hud() -> void:
 	_guide_card = PanelContainer.new()
 	_guide_card.custom_minimum_size = Vector2(416, 0)
 	_guide_card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	var gc_sb: StyleBoxFlat = ThemeFactory.make_box(Color(0.102, 0.125, 0.118, 0.96), ThemeFactory.COL_HUD_GOLD_BORDER, 9, 1, 11, 6, 12)
-	gc_sb.border_width_left = 3
+	var gc_bg: Color = Color(ThemeFactory.COL_HUD_BG.r, ThemeFactory.COL_HUD_BG.g, ThemeFactory.COL_HUD_BG.b, 0.96)
+	var gc_sb: StyleBoxFlat = ThemeFactory.make_box(gc_bg, ThemeFactory.COL_HUD_GOLD_BORDER, 13, 1, 12, 6, 12)
+	gc_sb.border_width_left = 4
 	_guide_card.add_theme_stylebox_override("panel", gc_sb)
 	_guide_wrap.add_child(_guide_card)
 
@@ -2782,6 +2784,7 @@ func _build_map_overlays() -> void:
 	_map_ad_btn.add_theme_font_size_override("font_size", 12)
 	_map_ad_btn.add_theme_font_override("font", ThemeFactory.get_bold_font())
 	ThemeFactory.style_hud_pill_tab(_map_ad_btn, false)
+	_map_ad_btn.add_theme_color_override("font_color", ThemeFactory.COL_HUD_TEXT)
 	_map_ad_btn.pressed.connect(func() -> void: _toggle_map_ad_popover())
 	_map_ad_btn_wrap.add_child(_map_ad_btn)
 
@@ -3050,12 +3053,11 @@ func _build_bottom_dock_and_turn_pod() -> void:
 	dhb.add_theme_constant_override("separation", 5)
 	dock.add_child(dhb)
 
-	# 基准 #31 底部指挥坞 7 项：卖场管理 / 仓储物流 / 研发中心 / 财务报表 / 市场推广 / 人才招聘 / 地产品牌
-	# （「仓储物流」对应本工程的生产工厂面板、「市场推广」对应全城品牌广宣，命名按本工程实际功能取准）
-	_btn_market = UiWidgets.make_icon_button("卖场管理", "market", 82)
+	# v3.0 精简底部核心中枢指挥坞（去除冗余的广宣/地产入口——广宣点空中飞艇、地产点 3D 大楼直达；支持 L2 面板开启时一键直切）
+	_btn_market = UiWidgets.make_icon_button("卖场管理", "market", 86)
 	_btn_market.add_theme_font_size_override("font_size", 12)
 	_btn_market.tooltip_text = "中关村卖场与代理签约大厅：签约时代代理产品、在售货架、广宣与招标大单 (快捷键 3)"
-	ThemeFactory.style_hud_button(_btn_market, ThemeFactory.COL_PRIMARY, 6, 8, 5)
+	ThemeFactory.style_hud_button(_btn_market, ThemeFactory.COL_PRIMARY, 9, 10, 5)
 	_dot_market = UiWidgets.attach_hud_badge_dot(_btn_market, ThemeFactory.COL_RED)
 	_btn_market.pressed.connect(func() -> void: _open_ui_panel("market"))
 	dhb.add_child(_btn_market)
@@ -3063,16 +3065,24 @@ func _build_bottom_dock_and_turn_pod() -> void:
 	_btn_factory = UiWidgets.make_icon_button("生产工厂", "factory", 82)
 	_btn_factory.add_theme_font_size_override("font_size", 12)
 	_btn_factory.tooltip_text = "生产工厂：自有硬件低成本量产与承接中关村 OEM 硬件代工赚钱 (快捷键 5)"
-	ThemeFactory.style_hud_button(_btn_factory, ThemeFactory.COL_PRIMARY, 6, 8, 5)
+	ThemeFactory.style_hud_button(_btn_factory, ThemeFactory.COL_PRIMARY, 9, 10, 5)
 	_btn_factory.pressed.connect(func() -> void: _open_ui_panel("factory"))
 	dhb.add_child(_btn_factory)
 
-	_btn_research = UiWidgets.make_icon_button("研发中心", "research", 82)
+	_btn_research = UiWidgets.make_icon_button("研发中心", "research", 86)
 	_btn_research.add_theme_font_size_override("font_size", 12)
-	_btn_research.tooltip_text = "自研产品研发中心：三档预算、优先项目、专利授权与三维权重工坊 (快捷键 4)"
-	ThemeFactory.style_hud_button(_btn_research, ThemeFactory.COL_PRIMARY, 6, 8, 5)
+	_btn_research.tooltip_text = "自研产品研发中心：全息三维立项台、在研项目与专利平台 (快捷键 4)"
+	ThemeFactory.style_hud_button(_btn_research, ThemeFactory.COL_PRIMARY, 9, 10, 5)
 	_btn_research.pressed.connect(func() -> void: _open_ui_panel("research"))
 	dhb.add_child(_btn_research)
+
+	_btn_talent = UiWidgets.make_icon_button("人才招聘", "talent", 86)
+	_btn_talent.add_theme_font_size_override("font_size", 12)
+	_btn_talent.tooltip_text = "团队管理、海淀招聘会与传奇名将招募/互动 (快捷键 T)"
+	ThemeFactory.style_hud_button(_btn_talent, ThemeFactory.COL_PRIMARY, 9, 10, 5)
+	_dot_talent = UiWidgets.attach_hud_badge_dot(_btn_talent, ThemeFactory.COL_AMBER)
+	_btn_talent.pressed.connect(func() -> void: _open_ui_panel("talent"))
+	dhb.add_child(_btn_talent)
 
 	var d_sep1: ColorRect = ColorRect.new()
 	d_sep1.color = ThemeFactory.COL_HUD_BORDER
@@ -3080,19 +3090,19 @@ func _build_bottom_dock_and_turn_pod() -> void:
 	d_sep1.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	dhb.add_child(d_sep1)
 
-	var b_rep: Button = UiWidgets.make_icon_button("财务报表", "report", 82)
-	b_rep.add_theme_font_size_override("font_size", 12)
-	b_rep.tooltip_text = "现金流趋势图、全村财富榜、公司编年史与成就 (快捷键 R)"
-	ThemeFactory.style_hud_button(b_rep, ThemeFactory.COL_PRIMARY, 6, 8, 5)
-	b_rep.pressed.connect(func() -> void: _open_ui_panel("report"))
-	dhb.add_child(b_rep)
+	_btn_stocks = UiWidgets.make_icon_button("银行信贷", "finance", 86)
+	_btn_stocks.add_theme_font_size_override("font_size", 12)
+	_btn_stocks.tooltip_text = "科技股交易、银行信贷与敲钟 IPO (快捷键 B)"
+	ThemeFactory.style_hud_button(_btn_stocks, ThemeFactory.COL_PRIMARY, 9, 10, 5)
+	_btn_stocks.pressed.connect(func() -> void: _open_ui_panel("stocks"))
+	dhb.add_child(_btn_stocks)
 
-	var b_ad: Button = UiWidgets.make_icon_button("品牌广宣", "promo", 82)
-	b_ad.add_theme_font_size_override("font_size", 12)
-	b_ad.tooltip_text = "在中关村 3D 地图上投放公司级全城品牌广告（街景灯箱 / 电子城巨幕 / 广告飞艇）"
-	ThemeFactory.style_hud_button(b_ad, ThemeFactory.COL_PRIMARY, 6, 8, 5)
-	b_ad.pressed.connect(func() -> void: _open_map_ad_from_dock())
-	dhb.add_child(b_ad)
+	_btn_report = UiWidgets.make_icon_button("总裁看板", "report", 86)
+	_btn_report.add_theme_font_size_override("font_size", 12)
+	_btn_report.tooltip_text = "现金流趋势图、全村财富榜、公司编年史与成就 (快捷键 R)"
+	ThemeFactory.style_hud_button(_btn_report, ThemeFactory.COL_PRIMARY, 9, 10, 5)
+	_btn_report.pressed.connect(func() -> void: _open_ui_panel("report"))
+	dhb.add_child(_btn_report)
 
 	var d_sep2: ColorRect = ColorRect.new()
 	d_sep2.color = ThemeFactory.COL_HUD_BORDER
@@ -3100,47 +3110,18 @@ func _build_bottom_dock_and_turn_pod() -> void:
 	d_sep2.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	dhb.add_child(d_sep2)
 
-	_btn_talent = UiWidgets.make_icon_button("人才招聘", "talent", 86)
-	_btn_talent.add_theme_font_size_override("font_size", 12)
-	_btn_talent.tooltip_text = "团队管理、海淀招聘会与传奇名将招募/互动 (快捷键 T)"
-	ThemeFactory.style_hud_button(_btn_talent, ThemeFactory.COL_PRIMARY, 6, 8, 5)
-	_dot_talent = UiWidgets.attach_hud_badge_dot(_btn_talent, ThemeFactory.COL_AMBER)
-	_btn_talent.pressed.connect(func() -> void: _open_ui_panel("talent"))
-	dhb.add_child(_btn_talent)
-
-	var b_est: Button = UiWidgets.make_icon_button("地产品牌", "estate", 82)
-	b_est.add_theme_font_size_override("font_size", 12)
-	b_est.tooltip_text = "中关村 20 座时代地标大厦 + 16 块跨岛可拍购储备空地（囤地升值与自建大楼）"
-	ThemeFactory.style_hud_button(b_est, ThemeFactory.COL_PRIMARY, 6, 8, 5)
-	b_est.pressed.connect(func() -> void: _open_ui_panel("estate"))
-	dhb.add_child(b_est)
-
-	# 基准 #31 无对应项的三个面板入口：保留在指挥坞末组，避免对齐基准时丢失功能入口
-	var d_sep3: ColorRect = ColorRect.new()
-	d_sep3.color = ThemeFactory.COL_HUD_BORDER
-	d_sep3.custom_minimum_size = Vector2(1, 20)
-	d_sep3.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	dhb.add_child(d_sep3)
-
-	_btn_stocks = UiWidgets.make_icon_button("银行信贷", "finance", 82)
-	_btn_stocks.add_theme_font_size_override("font_size", 12)
-	_btn_stocks.tooltip_text = "科技股交易、银行信贷与敲钟 IPO (快捷键 B)"
-	ThemeFactory.style_hud_button(_btn_stocks, ThemeFactory.COL_PRIMARY, 6, 8, 5)
-	_btn_stocks.pressed.connect(func() -> void: _open_ui_panel("stocks"))
-	dhb.add_child(_btn_stocks)
-
-	_btn_rivalry = UiWidgets.make_icon_button("商战外交", "projects", 82)
+	_btn_rivalry = UiWidgets.make_icon_button("商战外交", "projects", 86)
 	_btn_rivalry.add_theme_font_size_override("font_size", 12)
 	_btn_rivalry.tooltip_text = "商业情报、海淀法院诉讼与友商掌门谈判 (快捷键 V)"
-	ThemeFactory.style_hud_button(_btn_rivalry, ThemeFactory.COL_PRIMARY, 6, 8, 5)
+	ThemeFactory.style_hud_button(_btn_rivalry, ThemeFactory.COL_PRIMARY, 9, 10, 5)
 	_dot_rivalry = UiWidgets.attach_hud_badge_dot(_btn_rivalry, ThemeFactory.COL_RED)
 	_btn_rivalry.pressed.connect(func() -> void: _open_ui_panel("rivalry"))
 	dhb.add_child(_btn_rivalry)
 
-	_btn_newspaper = UiWidgets.make_icon_button("中关村商报", "news", 90)
+	_btn_newspaper = UiWidgets.make_icon_button("中关村商报", "news", 92)
 	_btn_newspaper.add_theme_font_size_override("font_size", 12)
 	_btn_newspaper.tooltip_text = "每月《中关村商报》头条、热销榜与股市龙虎榜 (快捷键 N)"
-	ThemeFactory.style_hud_button(_btn_newspaper, ThemeFactory.COL_PRIMARY, 6, 8, 5)
+	ThemeFactory.style_hud_button(_btn_newspaper, ThemeFactory.COL_PRIMARY, 9, 10, 5)
 	_dot_newspaper = UiWidgets.attach_hud_badge_dot(_btn_newspaper, ThemeFactory.COL_RED)
 	_btn_newspaper.pressed.connect(func() -> void: _open_ui_panel("newspaper"))
 	dhb.add_child(_btn_newspaper)
@@ -3493,7 +3474,8 @@ func _sync_map_overlay_visibility() -> void:
 		_sync_map_ad_popover_height()
 	if (not show_map_tools) or any_panel:
 		_map_ad_manual_open = false
-	var show_ad_card: bool = show_map_tools and (not any_panel) and (_map_ad_manual_open or ((not _map_ad_user_collapsed) and _should_show_map_ad_card(vp_sz_now)))
+	# v3.0 极简 3D 主城：彻底移除右侧默认常驻广宣大框，仅由点击飞艇/灯箱/底栏广宣主动唤出 L1 情景浮卡
+	var show_ad_card: bool = show_map_tools and (not any_panel) and _map_ad_manual_open
 	if _map_ad_popover != null:
 		var was_vis: bool = _map_ad_popover.visible
 		_map_ad_popover.visible = show_ad_card
@@ -3682,9 +3664,27 @@ func _open_ui_panel(pid: String, arg: int = -1) -> void:
 
 func _refresh_hub_pills() -> void:
 	var cur_p: String = String(_panels.get("_current_panel")) if (_panels != null and _panels.visible) else ""
-	# 顶栏视图舱只剩「地图 / 公司」；卖场 / 研发 / 工厂已下沉到底部指挥坞，不再走 pill 高亮
 	ThemeFactory.style_hud_pill_tab(_btn_city, cur_p.is_empty() and active_view == "city")
 	ThemeFactory.style_hud_pill_tab(_btn_office, cur_p.is_empty() and active_view == "office")
+	# v3.0 底部工作台同步高亮：打开任意 L2 工作台时，底栏对应中枢亮电光蓝，支持一键直切
+	var dock_map: Dictionary = {
+		"market": _btn_market,
+		"factory": _btn_factory,
+		"research": _btn_research,
+		"talent": _btn_talent,
+		"stocks": _btn_stocks,
+		"report": _btn_report,
+		"rivalry": _btn_rivalry,
+		"newspaper": _btn_newspaper,
+	}
+	for k in dock_map.keys():
+		var db: Button = dock_map[k] as Button
+		if db == null:
+			continue
+		if cur_p == String(k):
+			ThemeFactory.style_hud_pill_tab(db, true)
+		elif String(k) != _guide_highlighted_dock_panel:
+			ThemeFactory.style_hud_button(db, ThemeFactory.COL_PRIMARY, 9, 10, 5)
 
 
 func _open_map_ad_from_dock() -> void:
