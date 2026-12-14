@@ -1,0 +1,85 @@
+{
+  "schema_version": "3.0.0",
+  "description": "Startup Road v3.0 external .glb architectural model hot-swap manifest. Drop any <archetype_id>.glb into res://assets/models/buildings/ to replace the procedural sculptural mesh automatically.",
+  "coordinate_convention": {
+    "up_axis": "+Y",
+    "front_axis": "+Z",
+    "base_y": 0.0,
+    "auto_fit_footprint_max_xz": [46.0, 56.0],
+    "recommended_triangle_budget": 12000
+  },
+  "archetypes": [
+    {
+      "id": "hq_stepped_green",
+      "name": "三阶绿植退台总部 (Starter HQ)",
+      "file": "res://assets/models/buildings/hq_stepped_green.glb",
+      "fallback": "procedural_stepped_green_hq"
+    },
+    {
+      "id": "hq_twin_skybridge",
+      "name": "非对称空中连桥双塔 (Twin Skybridge Towers)",
+      "file": "res://assets/models/buildings/hq_twin_skybridge.glb",
+      "fallback": "procedural_twin_skybridge"
+    },
+    {
+      "id": "hq_diamond_tower",
+      "name": "钻石水晶塔冠摩天旗舰塔 (Diamond-Crown Flagship Tower)",
+      "file": "res://assets/models/buildings/hq_diamond_tower.glb",
+      "fallback": "procedural_diamond_crown_tower"
+    },
+    {
+      "id": "mall_curved_led",
+      "name": "曲面 LED 环绕电子城 (Curved LED Electronics Mall)",
+      "file": "res://assets/models/buildings/mall_curved_led.glb",
+      "fallback": "procedural_curved_led_mall"
+    },
+    {
+      "id": "mall_glass_pavilion",
+      "name": "极简全景玻璃旗舰馆 (Minimalist Glass Flagship Pavilion)",
+      "file": "res://assets/models/buildings/mall_glass_pavilion.glb",
+      "fallback": "procedural_glass_pavilion"
+    },
+    {
+      "id": "mall_digital_hub",
+      "name": "星火穹顶数码广场 (Digital Hub Mall)",
+      "file": "res://assets/models/buildings/mall_digital_hub.glb",
+      "fallback": "procedural_digital_hub"
+    },
+    {
+      "id": "mall_tech_arcade",
+      "name": "硅谷生态商街 (Tech Arcade)",
+      "file": "res://assets/models/buildings/mall_tech_arcade.glb",
+      "fallback": "procedural_tech_arcade"
+    },
+    {
+      "id": "rd_stepped_eco",
+      "name": "三阶生态软件研发园 (Stepped Eco Software Park)",
+      "file": "res://assets/models/buildings/rd_stepped_eco.glb",
+      "fallback": "procedural_stepped_eco_rd"
+    },
+    {
+      "id": "rd_ring_campus",
+      "name": "环形 AI 未来总部园区 (Circular Ring AI Campus)",
+      "file": "res://assets/models/buildings/rd_ring_campus.glb",
+      "fallback": "procedural_ring_ai_campus"
+    },
+    {
+      "id": "factory_sawtooth",
+      "name": "锯齿天窗洁净电子工场 (Sawtooth Cleanroom Factory)",
+      "file": "res://assets/models/buildings/factory_sawtooth.glb",
+      "fallback": "procedural_sawtooth_factory"
+    },
+    {
+      "id": "factory_wafer_fab",
+      "name": "精密芯片制造晶圆厂 (Wafer Fab Campus)",
+      "file": "res://assets/models/buildings/factory_wafer_fab.glb",
+      "fallback": "procedural_wafer_fab"
+    },
+    {
+      "id": "civic_compute_gate",
+      "name": "中关村算力之门广场 (Compute Gate Plaza)",
+      "file": "res://assets/models/buildings/civic_compute_gate.glb",
+      "fallback": "procedural_compute_gate"
+    }
+  ]
+}

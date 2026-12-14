@@ -10,19 +10,19 @@ func _create_hd_texture(img: Image, gen_mipmaps: bool = true) -> ImageTexture:
 
 
 func _init_materials() -> void:
-	# 1. 深钴蓝反射玻璃幕墙塔楼（干净高反光深蓝幕墙，无白粉发灰、无高频摩尔噪点）
-	var glass_pair: Array = _make_curtain_wall_textures(Color("#1A3F68"), Color("#6898C4"), Color("#132E4D"), Color("#B8E4FF"), Color("#FFE0A8"), 10, 10, 11, 0.13, 0.34, 0.12)
+	# 1. 晴空深蓝反射玻璃幕墙塔楼（v3.0 现代晴空建筑色板：清透蓝绿高反光幕墙，无白粉发灰、无高频摩尔噪点）
+	var glass_pair: Array = _make_curtain_wall_textures(Color("#1A4A72"), Color("#74B2DC"), Color("#133350"), Color("#C4ECFF"), Color("#FFE2AC"), 10, 10, 11, 0.13, 0.34, 0.12)
 	_mat_glass_tower = StandardMaterial3D.new()
 	_mat_glass_tower.albedo_texture = glass_pair[0]
 	_mat_glass_tower.roughness = 1.0
 	_mat_glass_tower.roughness_texture = glass_pair[3]
-	_mat_glass_tower.metallic = 0.60
+	_mat_glass_tower.metallic = 0.64
 	_mat_glass_tower.normal_enabled = true
 	_mat_glass_tower.normal_texture = glass_pair[2]
 	_mat_glass_tower.normal_scale = 0.35
 	_mat_glass_tower.clearcoat_enabled = true
-	_mat_glass_tower.clearcoat = 0.64
-	_mat_glass_tower.clearcoat_roughness = 0.07
+	_mat_glass_tower.clearcoat = 0.72
+	_mat_glass_tower.clearcoat_roughness = 0.06
 	_mat_glass_tower.emission_enabled = true
 	_mat_glass_tower.emission_operator = StandardMaterial3D.EMISSION_OP_MULTIPLY
 	_mat_glass_tower.emission_texture = glass_pair[1]
@@ -32,19 +32,19 @@ func _init_materials() -> void:
 	_mat_glass_tower.uv1_scale = Vector3(0.044, 0.044, 0.044)
 	_mat_glass_tower.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
-	# 2. 古铜砂金竖脊写字楼（缎面金属古铜框架 + 深烟熏暖棕玻璃，白昼细腻拉丝、入夜无缝衔接织网金肋）
-	var bronze_pair: Array = _make_curtain_wall_textures(Color("#9A7142"), Color("#BE9662"), Color("#291F16"), Color("#FFE0A2"), Color("#FFD080"), 12, 10, 19, 0.15, 0.36, 0.10)
+	# 2. 香槟砂金竖脊写字楼（缎面香槟金框架 + 烟熏深蓝棕玻璃，白昼清朗金属、入夜无缝衔接织网金肋）
+	var bronze_pair: Array = _make_curtain_wall_textures(Color("#AD844C"), Color("#D2AE72"), Color("#24201A"), Color("#FFE4AA"), Color("#FFD286"), 12, 10, 19, 0.15, 0.36, 0.10)
 	_mat_bronze_tower = StandardMaterial3D.new()
 	_mat_bronze_tower.albedo_texture = bronze_pair[0]
 	_mat_bronze_tower.roughness = 1.0
 	_mat_bronze_tower.roughness_texture = bronze_pair[3]
-	_mat_bronze_tower.metallic = 0.60
+	_mat_bronze_tower.metallic = 0.62
 	_mat_bronze_tower.normal_enabled = true
 	_mat_bronze_tower.normal_texture = bronze_pair[2]
 	_mat_bronze_tower.normal_scale = 0.38
 	_mat_bronze_tower.clearcoat_enabled = true
-	_mat_bronze_tower.clearcoat = 0.44
-	_mat_bronze_tower.clearcoat_roughness = 0.14
+	_mat_bronze_tower.clearcoat = 0.48
+	_mat_bronze_tower.clearcoat_roughness = 0.12
 	_mat_bronze_tower.emission_enabled = true
 	_mat_bronze_tower.emission_operator = StandardMaterial3D.EMISSION_OP_MULTIPLY
 	_mat_bronze_tower.emission_texture = bronze_pair[1]
@@ -54,27 +54,25 @@ func _init_materials() -> void:
 	_mat_bronze_tower.uv1_scale = Vector3(0.044, 0.044, 0.044)
 	_mat_bronze_tower.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
-	# 3. 暖石灰干挂石材办公楼（纯石材错缝墙面；窗户改由 _add_facade_windows 生成真 3D 凹窗）
-	# 粗糙度 0.91 / 金属度 0.01：与玻璃幕墙楼（金属度 0.60 + 清漆 0.64）形成明确的砖石 / 玻璃材质分野
-	_mat_stone_tower = _make_pbr_mat(Color("#B6AB98"), _make_surface_pbr_textures(Color("#B6AB98"), 0.05, 0.012, 29, "stone"), 0.91, 0.01, 0.34, 0.088)
+	# 3. 晴白浅灰干挂石材办公楼（雪花石膏暖白石材，ACES white=6.0 下清透不冲白）
+	_mat_stone_tower = _make_pbr_mat(Color("#CCC7BE"), _make_surface_pbr_textures(Color("#CCC7BE"), 0.04, 0.010, 29, "stone"), 0.88, 0.02, 0.30, 0.088)
 
-	# 4. 赭褐红砖旗舰商业综合体（错缝面砖 + 浅色灰缝；窗户为真 3D 凹窗）
-	# 粗糙度 0.94 / 金属度 0.0 / 法线 0.62：全哑光厚砖面，绝不反光，彻底区别于玻璃幕墙
-	_mat_mall_brick = _make_pbr_mat(Color("#8A5646"), _make_surface_pbr_textures(Color("#8A5646"), 0.05, 0.010, 47, "brick"), 0.94, 0.0, 0.62, 0.11)
-	_mat_mall_roof = _make_simple_mat(Color("#4E2E24"), 0.80, 0.04)
+	# 4. 现代暖陶砖商业综合体（干净暖赤陶砂岩 + 浅灰勾缝，告别老旧沉闷暗褐）
+	_mat_mall_brick = _make_pbr_mat(Color("#9E6854"), _make_surface_pbr_textures(Color("#9E6854"), 0.05, 0.010, 47, "brick"), 0.91, 0.0, 0.56, 0.11)
+	_mat_mall_roof = _make_simple_mat(Color("#4A342E"), 0.80, 0.04)
 
-	# 5. 社区退台与公建哑光暖石灰抹灰（严控 sRGB 0.68-0.75，彻底根治白昼高光冲白，保留高清石板拼缝与石膏微粒质感）
-	var plaster_pbr: Array = _make_surface_pbr_textures(Color("#BAB3A7"), 0.05, 0.012, 701, "plaster")
-	var plaster_warm_pbr: Array = _make_surface_pbr_textures(Color("#BFAF9B"), 0.05, 0.012, 709, "plaster")
-	var civic_pbr: Array = _make_surface_pbr_textures(Color("#C2B8A6"), 0.04, 0.010, 719, "plaster")
-	_mat_housing_plaster = _make_pbr_mat(Color("#BAB3A7"), plaster_pbr, 0.90, 0.02, 0.16, 0.065)
-	_mat_housing_plaster_warm = _make_pbr_mat(Color("#BFAF9B"), plaster_warm_pbr, 0.90, 0.02, 0.16, 0.065)
-	_mat_civic_cream = _make_pbr_mat(Color("#C2B8A6"), civic_pbr, 0.88, 0.02, 0.15, 0.065)
-	_mat_civic_roof_sage = _make_simple_mat(Color("#5E6F68"), 0.86, 0.04)
+	# 5. 现代象牙白退台与公建石膏抹灰（sRGB 0.78-0.82 明净雪花石膏感，配合 ACES 绝不死白）
+	var plaster_pbr: Array = _make_surface_pbr_textures(Color("#CECAC2"), 0.04, 0.010, 701, "plaster")
+	var plaster_warm_pbr: Array = _make_surface_pbr_textures(Color("#D0C3B1"), 0.04, 0.010, 709, "plaster")
+	var civic_pbr: Array = _make_surface_pbr_textures(Color("#D2CCC2"), 0.04, 0.008, 719, "plaster")
+	_mat_housing_plaster = _make_pbr_mat(Color("#CECAC2"), plaster_pbr, 0.88, 0.02, 0.15, 0.065)
+	_mat_housing_plaster_warm = _make_pbr_mat(Color("#D0C3B1"), plaster_warm_pbr, 0.88, 0.02, 0.15, 0.065)
+	_mat_civic_cream = _make_pbr_mat(Color("#D2CCC2"), civic_pbr, 0.86, 0.02, 0.14, 0.065)
+	_mat_civic_roof_sage = _make_simple_mat(Color("#5C7874"), 0.84, 0.05)
 	_mat_housing_wall = _mat_housing_plaster
 
-	# 6. 精密制造车间压型钢板（竖向波纹肋；高侧采光窗为真 3D）
-	_mat_factory_wall = _make_pbr_mat(Color("#B4AEA4"), _make_surface_pbr_textures(Color("#B4AEA4"), 0.04, 0.008, 91, "ribbed"), 0.62, 0.22, 0.46, 0.10)
+	# 6. 精密洁净制造车间铝塑/压型钢板（明亮银灰现代科技厂房质感）
+	_mat_factory_wall = _make_pbr_mat(Color("#C6C9CE"), _make_surface_pbr_textures(Color("#C6C9CE"), 0.04, 0.008, 91, "ribbed"), 0.56, 0.28, 0.42, 0.10)
 	# 夜间墙面微弱暖色泛光（由 apply_atmosphere 按夜色调节），避免砖石立面入夜死黑
 	for wall_m in [_mat_stone_tower, _mat_mall_brick, _mat_factory_wall]:
 		(wall_m as StandardMaterial3D).emission_enabled = true
@@ -84,43 +82,43 @@ func _init_materials() -> void:
 	_mat_factory_wall.emission = Color("#363636")
 
 	# 高清程序化建筑铺装与矿物表面纹理（石板拼缝人行道 / 细粒沥青路面 / 修剪条纹球场草坪 / 屋面油毡分缝 / 建筑抹灰，全带 Mipmap 与 16x 各向异性）
-	var concrete_pbr: Array = _make_surface_pbr_textures(Color("#B6AEA0"), 0.07, 0.020, 101, "paving")
-	var asphalt_pbr: Array = _make_surface_pbr_textures(Color("#4E565B"), 0.12, 0.035, 202, "asphalt")
-	var turf_pbr: Array = _make_surface_pbr_textures(Color("#567446"), 0.14, 0.012, 303, "turf")
-	var mint_pbr: Array = _make_surface_pbr_textures(Color("#8AB49E"), 0.05, 0.012, 404, "plaster")
-	var roof_pbr: Array = _make_surface_pbr_textures(Color("#5E6061"), 0.09, 0.025, 505, "roof")
-	var earth_pbr: Array = _make_surface_pbr_textures(Color("#B8A382"), 0.12, 0.028, 606, "earth")
+	var concrete_pbr: Array = _make_surface_pbr_textures(Color("#C4C2BC"), 0.06, 0.018, 101, "paving")
+	var asphalt_pbr: Array = _make_surface_pbr_textures(Color("#485058"), 0.12, 0.032, 202, "asphalt")
+	var turf_pbr: Array = _make_surface_pbr_textures(Color("#587F4C"), 0.14, 0.012, 303, "turf")
+	var mint_pbr: Array = _make_surface_pbr_textures(Color("#86B8C2"), 0.05, 0.012, 404, "plaster")
+	var roof_pbr: Array = _make_surface_pbr_textures(Color("#5E6268"), 0.09, 0.025, 505, "roof")
+	var earth_pbr: Array = _make_surface_pbr_textures(Color("#BBA788"), 0.12, 0.028, 606, "earth")
 
-	_mat_concrete = _make_pbr_mat(Color("#B6AEA0"), concrete_pbr, 0.90, 0.0, 0.22, 0.062)
-	_mat_mint_stone = _make_pbr_mat(Color("#8AB49E"), mint_pbr, 0.86, 0.03, 0.14, 0.065)
-	_mat_roof_slate = _make_pbr_mat(Color("#5E6061"), roof_pbr, 0.86, 0.04, 0.20, 0.09)
-	_mat_vacant_earth = _make_pbr_mat(Color("#B8A382"), earth_pbr, 0.94, 0.0, 0.24, 0.09)
+	_mat_concrete = _make_pbr_mat(Color("#C4C2BC"), concrete_pbr, 0.88, 0.0, 0.20, 0.062)
+	_mat_mint_stone = _make_pbr_mat(Color("#86B8C2"), mint_pbr, 0.84, 0.04, 0.14, 0.065)
+	_mat_roof_slate = _make_pbr_mat(Color("#5E6268"), roof_pbr, 0.85, 0.05, 0.20, 0.09)
+	_mat_vacant_earth = _make_pbr_mat(Color("#BBA788"), earth_pbr, 0.94, 0.0, 0.24, 0.09)
 	_mat_hoarding_emerald = _make_simple_mat(Color("#23493B"), 0.70, 0.08)
-	_mat_roof_warm = _make_simple_mat(Color("#765042"), 0.84, 0.02)
-	_mat_asphalt = _make_pbr_mat(Color("#4E565B"), asphalt_pbr, 0.88, 0.02, 0.28, 0.07)
-	_mat_road_mark = _make_simple_mat(Color("#CECFC8"), 0.84, 0.0)
-	_mat_foliage_b = _make_simple_mat(Color("#48733C"), 0.95, 0.0)
+	_mat_roof_warm = _make_simple_mat(Color("#7C5646"), 0.84, 0.02)
+	_mat_asphalt = _make_pbr_mat(Color("#485058"), asphalt_pbr, 0.88, 0.02, 0.28, 0.07)
+	_mat_road_mark = _make_simple_mat(Color("#D8DAD4"), 0.82, 0.0)
+	_mat_foliage_b = _make_simple_mat(Color("#4C7E42"), 0.94, 0.0)
 	_mat_trunk = _make_simple_mat(Color("#4F3B2C"), 0.92, 0.0)
-	_mat_red_flag = _make_simple_mat(Color("#BF3B30"), 0.68, 0.0)
-	_mat_hq_gold = _make_simple_mat(Color("#B88838"), 0.36, 0.50)
+	_mat_red_flag = _make_simple_mat(Color("#CC3F34"), 0.66, 0.0)
+	_mat_hq_gold = _make_simple_mat(Color("#CCA04A"), 0.32, 0.56)
 	_mat_hq_gold.emission_enabled = true
-	_mat_hq_gold.emission = Color("#D8A852")
+	_mat_hq_gold.emission = Color("#E8B95C")
 	_mat_hq_gold.emission_energy_multiplier = 0.0
-	_mat_rival_red = _make_simple_mat(Color("#8F382E"), 0.54, 0.10)
-	_mat_track_terra = _make_simple_mat(Color("#8E4B3A"), 0.88, 0.0)
-	_mat_pitch_green = _make_pbr_mat(Color("#526C44"), turf_pbr, 0.94, 0.0, 0.20, 0.05)
-	_mat_ghost_clay = _make_simple_mat(Color("#B8B3AA"), 0.94, 0.0)
+	_mat_rival_red = _make_simple_mat(Color("#9A3D34"), 0.52, 0.12)
+	_mat_track_terra = _make_simple_mat(Color("#96503E"), 0.88, 0.0)
+	_mat_pitch_green = _make_pbr_mat(Color("#54784A"), turf_pbr, 0.94, 0.0, 0.20, 0.05)
+	_mat_ghost_clay = _make_simple_mat(Color("#BEB9B0"), 0.94, 0.0)
 
 	# 香槟金建筑细檐灯带（白昼缎面香槟金，入夜柔亮不冲白）
-	_mat_led_gold = _make_simple_mat(Color("#C6A46E"), 0.34, 0.42)
+	_mat_led_gold = _make_simple_mat(Color("#D6B06C"), 0.30, 0.48)
 	_mat_led_gold.emission_enabled = true
-	_mat_led_gold.emission = Color("#F2C87E")
+	_mat_led_gold.emission = Color("#F5CE82")
 	_mat_led_gold.emission_energy_multiplier = 0.0
 
 	# 冰蓝塔冠微光饰条
-	_mat_canal_rim = _make_simple_mat(Color("#5E92B6"), 0.28, 0.22)
+	_mat_canal_rim = _make_simple_mat(Color("#5CA4D0"), 0.26, 0.28)
 	_mat_canal_rim.emission_enabled = true
-	_mat_canal_rim.emission = Color("#74BCE6")
+	_mat_canal_rim.emission = Color("#74C8F2")
 	_mat_canal_rim.emission_energy_multiplier = 0.0
 
 	_mat_lamp_bulb = _make_simple_mat(Color("#FFEEC2"), 0.30, 0.0)
@@ -138,10 +136,10 @@ func _init_materials() -> void:
 	_mat_car_taillight.emission = Color("#F44C40")
 	_mat_car_taillight.emission_energy_multiplier = 0.0
 
-	# 建筑细部共享材质（日景中明度暖石/拉丝古铜金属/深蓝灰光伏，杜绝纯白过曝与哑光泥塑感）
-	_mat_trim_light = _make_simple_mat(Color("#B8B1A4"), 0.72, 0.06)
-	_mat_trim_bronze = _make_simple_mat(Color("#B2874E"), 0.26, 0.72)
-	_mat_trim_blue = _make_simple_mat(Color("#7AA2C6"), 0.28, 0.56)
+	# 建筑细部共享材质（v3.0 雪花石膏白饰条 / 香槟金金属肋 / 晴空蓝钢框架）
+	_mat_trim_light = _make_simple_mat(Color("#D4D1CA"), 0.68, 0.06)
+	_mat_trim_bronze = _make_simple_mat(Color("#C69A56"), 0.24, 0.74)
+	_mat_trim_blue = _make_simple_mat(Color("#6EB0DC"), 0.24, 0.58)
 	_mat_skylight_glass = _make_simple_mat(Color("#1F3340"), 0.14, 0.38)
 	_mat_skylight_glass.clearcoat_enabled = true
 	_mat_skylight_glass.clearcoat = 0.45
@@ -168,8 +166,9 @@ func _init_materials() -> void:
 	_mat_beacon_red.emission = Color("#FF4E40")
 	_mat_beacon_red.emission_energy_multiplier = 0.0
 
-	# 精修特效材质：无光照防冲白宝蓝商场大屏 / 织网香槟金塔与冰蓝塔夜景幕墙 / 柔和路灯光晕 / 摩天轮细圈
+	# 精修特效材质：无光照防冲白宝蓝商场大屏 / 曲面环绕 LED 幕墙 / 织网香槟金塔与冰蓝塔夜景幕墙 / 柔和路灯光晕 / 摩天轮细圈
 	_mat_mall_screen = _make_mall_screen_material()
+	_mat_curved_led = _make_curved_led_material()
 	_tower_lightshow_mat = _make_lattice_shader_material(Color("#C98E42"), Color("#F5C36A"), 34.0, 44.0, 14.0, true, 0.90)
 	_gold_lattice_upper_mat = _make_lattice_shader_material(Color("#C48A3E"), Color("#EDBA64"), 26.0, 28.0, 7.0, false, 0.88)
 	_blue_lattice_mat = _make_lattice_shader_material(Color("#2D6BA8"), Color("#68B6EE"), 28.0, 40.0, 13.0, false, 0.70)
@@ -265,6 +264,7 @@ void fragment() {
 	_mat_foliage_vc.vertex_color_use_as_albedo = true
 	_mat_foliage_vc.vertex_color_is_srgb = true
 	_mat_foliage_vc.roughness = 0.92
+	_build_sculptural_unit_meshes()
 
 
 func _make_simple_mat(col: Color, rough: float = 0.75, metal: float = 0.0) -> StandardMaterial3D:
@@ -837,6 +837,38 @@ func _make_poster_material() -> StandardMaterial3D:
 	_mat_poster.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return _mat_poster
 
+
+
+func _make_curved_led_material() -> ShaderMaterial:
+	# 现代曲面环绕 LED 电子幕墙着色器（青蓝科技底色 + 琥珀金流光扫描带 + 暗金属上下边框，gl_compatibility 安全）
+	var sh: Shader = Shader.new()
+	_curved_led_shader = sh
+	sh.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+uniform float u_night : hint_range(0.0, 1.0) = 0.0;
+void fragment() {
+	vec2 uv = UV;
+	float border_y = smoothstep(0.0, 0.06, uv.y) * smoothstep(1.0, 0.94, uv.y);
+	float border_x = smoothstep(0.0, 0.025, uv.x) * smoothstep(1.0, 0.975, uv.x);
+	float mask = border_x * border_y;
+	vec3 bg = mix(vec3(0.06, 0.16, 0.34), vec3(0.08, 0.38, 0.66), uv.y * 0.72 + 0.28 * sin(uv.x * 6.28318));
+	float sweep = pow(max(0.0, sin((uv.x * 4.2 - uv.y * 1.4) * 3.14159 - TIME * 1.35)), 6.0);
+	float grid_x = smoothstep(0.90, 0.98, abs(sin(uv.x * 42.0)));
+	float grid_y = smoothstep(0.92, 0.99, abs(sin(uv.y * 18.0)));
+	float ribbon = smoothstep(0.04, 0.0, abs(uv.y - 0.52 - 0.10 * sin(uv.x * 9.0 - TIME * 1.6)));
+	vec3 accent_cyan = vec3(0.24, 0.78, 0.98);
+	vec3 accent_gold = vec3(0.98, 0.74, 0.24);
+	vec3 screen_col = bg + accent_cyan * (sweep * 0.42 + grid_x * 0.08 + grid_y * 0.06) + accent_gold * ribbon * 0.52;
+	float luma = mix(0.88, 1.18, smoothstep(0.20, 0.85, u_night));
+	vec3 frame_col = mix(vec3(0.14, 0.17, 0.22), vec3(0.76, 0.60, 0.34), smoothstep(0.92, 0.99, abs(uv.y * 2.0 - 1.0)));
+	ALBEDO = mix(frame_col, screen_col * luma, mask);
+}
+"""
+	var sm: ShaderMaterial = ShaderMaterial.new()
+	sm.shader = sh
+	sm.set_shader_parameter("u_night", 0.0)
+	return sm
 
 
 func _make_contact_ao_material(spread: float, strength: float) -> ShaderMaterial:

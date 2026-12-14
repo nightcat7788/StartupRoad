@@ -70,6 +70,8 @@ func get_inline_shaders() -> Dictionary:
 		"lattice": _lattice_shader,
 		"ferris_chaser": _ferris_shader,
 		"contact_ao": _ao_shader,
+		"selection_ring": _selection_ring_shader,
+		"curved_led": _curved_led_shader,
 	}
 
 
@@ -92,14 +94,14 @@ func set_event_landmarks(ids: Array) -> void:
 
 func set_selected_landmark(lm_id: int) -> void:
 	_selected_id = lm_id
-	_update_ring_transform(_highlight_ring, _selected_id, 0.35)
+	_update_ring_transform(_highlight_ring, _selected_id, 0.86)
 
 
 func set_hovered_landmark(lm_id: int) -> void:
 	if _hovered_id == lm_id:
 		return
 	_hovered_id = lm_id
-	_update_ring_transform(_hover_ring, _hovered_id, 0.28)
+	_update_ring_transform(_hover_ring, _hovered_id, 0.80)
 
 
 func set_filter(fkey: String) -> void:
@@ -291,11 +293,11 @@ func step_simulation(delta: float, anim_time: float, night_intensity: float, day
 	_step_pedestrians(delta)
 	_step_launch_crowd_and_fx(delta, anim_time)
 	_step_fountain_and_airship(anim_time, night_intensity)
-	var pulse_s: float = 1.0 + 0.018 * sin(anim_time * 4.2)
+	var pulse_s: float = 1.0 + 0.009 * sin(anim_time * 3.6)
 	if _highlight_ring != null and _highlight_ring.visible:
 		_highlight_ring.scale = Vector3(pulse_s, 1.0, pulse_s)
 	# 悬停环保持静止（只读提示，不与选中环抢注意力）；事件环用更慢的呼吸脉动区分两者
-	var ev_pulse: float = 1.0 + 0.026 * sin(anim_time * 2.4)
+	var ev_pulse: float = 1.0 + 0.016 * sin(anim_time * 2.4)
 	for er_i in _event_rings:
 		if er_i != null and er_i.visible:
 			er_i.scale = Vector3(ev_pulse, 1.0, ev_pulse)

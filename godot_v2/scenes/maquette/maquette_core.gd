@@ -202,6 +202,15 @@ var _mat_awning_mats: Array[StandardMaterial3D] = []
 var _unit_box_mesh: BoxMesh = null
 var _unit_cyl_mesh: CylinderMesh = null
 var _unit_sphere_mesh: SphereMesh = null
+var _unit_prism_mesh: PrismMesh = null
+var _mesh_diamond_crown: ArrayMesh = null
+var _mesh_curved_led_arc: ArrayMesh = null
+var _mesh_ring_campus: ArrayMesh = null
+var _selection_ring_shader: Shader = null
+var _curved_led_shader: Shader = null
+var _mat_curved_led: ShaderMaterial = null
+var _glb_scene_cache: Dictionary = {}
+var _glb_missing_cache: Dictionary = {}
 
 # 细部合批（MultiMesh）、真 3D 窗体材质、接触暗影与动态阴影贴合
 var _batch: Dictionary = {}
@@ -1010,6 +1019,211 @@ func _cyl(parent: Node3D, radius: float, height: float, pos: Vector3, mat: Mater
 func _cylb(parent: Node3D, radius: float, height: float, pos: Vector3, mat: Material) -> void:
 	if not _batch_add(parent, _unit_cyl_mesh, mat, Transform3D(Basis.from_scale(Vector3(radius * 2.0, height, radius * 2.0)), pos), Color.WHITE, true):
 		var _mi_cb: MeshInstance3D = _add_cylinder(parent, radius, height, pos, mat)
+
+
+func _prism(parent: Node3D, sz: Vector3, pos: Vector3, mat: Material, cast_shadow: bool = false, rot: Vector3 = Vector3.ZERO) -> void:
+	if _unit_prism_mesh == null:
+		return
+	var bs: Basis = Basis.from_scale(sz) if rot == Vector3.ZERO else (Basis.from_euler(rot) * Basis.from_scale(sz))
+	if not _batch_add(parent, _unit_prism_mesh, mat, Transform3D(bs, pos), Color.WHITE, cast_shadow):
+		var mi_p: MeshInstance3D = MeshInstance3D.new()
+		mi_p.mesh = _unit_prism_mesh
+		mi_p.transform = Transform3D(bs, pos)
+		mi_p.material_override = mat
+		mi_p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(mi_p)
+
+
+func _batch_mesh(parent: Node3D, mesh: Mesh, sz: Vector3, pos: Vector3, mat: Material, cast_shadow: bool = false, rot: Vector3 = Vector3.ZERO) -> void:
+	if mesh == null:
+		return
+	var bs: Basis = Basis.from_scale(sz) if rot == Vector3.ZERO else (Basis.from_euler(rot) * Basis.from_scale(sz))
+	if not _batch_add(parent, mesh, mat, Transform3D(bs, pos), Color.WHITE, cast_shadow):
+		var mi_m: MeshInstance3D = MeshInstance3D.new()
+		mi_m.mesh = mesh
+		mi_m.transform = Transform3D(bs, pos)
+		mi_m.material_override = mat
+		mi_m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		parent.add_child(mi_m)
+
+
+func _build_sculptural_unit_meshes() -> void:
+	# 1. 锯齿采光/折面体通用三角棱柱
+	_unit_prism_mesh = PrismMesh.new()
+	_unit_prism_mesh.size = Vector3.ONE
+	_unit_prism_mesh.left_to_right = 0.5
+
+	# 2. 八面切角钻石塔冠（高度 1.0，底部半径 0.50，腰线外扩 0.54，顶收斜切峰顶）
+	var st_d: SurfaceTool = SurfaceTool.new()
+	st_d.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sides_d: int = 8
+	var y_bot: float = -0.5
+	var y_mid: float = 0.08
+	var y_top: float = 0.50
+	var r_bot: float = 0.50
+	var r_mid: float = 0.54
+	var apex: Vector3 = Vector3(0.0, y_top, 0.0)
+	for i in range(sides_d):
+		var a0: float = float(i) * TAU / float(sides_d) + PI / 8.0
+		var a1: float = float(i + 1) * TAU / float(sides_d) + PI / 8.0
+		var b0: Vector3 = Vector3(cos(a0) * r_bot, y_bot, sin(a0) * r_bot)
+		var b1: Vector3 = Vector3(cos(a1) * r_bot, y_bot, sin(a1) * r_bot)
+		var m0: Vector3 = Vector3(cos(a0) * r_mid, y_mid, sin(a0) * r_mid)
+		var m1: Vector3 = Vector3(cos(a1) * r_mid, y_mid, sin(a1) * r_mid)
+		var u0: float = float(i) / float(sides_d)
+		var u1: float = float(i + 1) / float(sides_d)
+		# Lower facet quad (outward winding)
+		st_d.set_uv(Vector2(u0, 0.0)); st_d.add_vertex(b0)
+		st_d.set_uv(Vector2(u0, 0.58)); st_d.add_vertex(m0)
+		st_d.set_uv(Vector2(u1, 0.58)); st_d.add_vertex(m1)
+		st_d.set_uv(Vector2(u0, 0.0)); st_d.add_vertex(b0)
+		st_d.set_uv(Vector2(u1, 0.58)); st_d.add_vertex(m1)
+		st_d.set_uv(Vector2(u1, 0.0)); st_d.add_vertex(b1)
+		# Upper tapered crystal facet to apex
+		st_d.set_uv(Vector2(u0, 0.58)); st_d.add_vertex(m0)
+		st_d.set_uv(Vector2((u0 + u1) * 0.5, 1.0)); st_d.add_vertex(apex)
+		st_d.set_uv(Vector2(u1, 0.58)); st_d.add_vertex(m1)
+	st_d.generate_normals()
+	_mesh_diamond_crown = st_d.commit()
+
+	# 3. 12 段外凸曲面 90° 环绕 LED 幕墙弧面（半径 0.5，高 1.0，朝 +X/+Z 象限外凸）
+	var st_a: SurfaceTool = SurfaceTool.new()
+	st_a.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs_a: int = 12
+	for i in range(segs_a):
+		var t0: float = float(i) / float(segs_a)
+		var t1: float = float(i + 1) / float(segs_a)
+		var ang0: float = lerpf(-PI * 0.25, PI * 0.25, t0)
+		var ang1: float = lerpf(-PI * 0.25, PI * 0.25, t1)
+		var p00: Vector3 = Vector3(sin(ang0) * 0.5, -0.5, cos(ang0) * 0.5)
+		var p01: Vector3 = Vector3(sin(ang0) * 0.5, 0.5, cos(ang0) * 0.5)
+		var p10: Vector3 = Vector3(sin(ang1) * 0.5, -0.5, cos(ang1) * 0.5)
+		var p11: Vector3 = Vector3(sin(ang1) * 0.5, 0.5, cos(ang1) * 0.5)
+		st_a.set_uv(Vector2(t0, 0.0)); st_a.add_vertex(p00)
+		st_a.set_uv(Vector2(t1, 1.0)); st_a.add_vertex(p11)
+		st_a.set_uv(Vector2(t0, 1.0)); st_a.add_vertex(p01)
+		st_a.set_uv(Vector2(t0, 0.0)); st_a.add_vertex(p00)
+		st_a.set_uv(Vector2(t1, 0.0)); st_a.add_vertex(p10)
+		st_a.set_uv(Vector2(t1, 1.0)); st_a.add_vertex(p11)
+	st_a.generate_normals()
+	_mesh_curved_led_arc = st_a.commit()
+
+	# 4. 24 段中空圆环科技总部大楼主体（外径 1.0，内径 0.62，高 1.0，含外立面/内庭院立面/屋顶环面）
+	var st_r: SurfaceTool = SurfaceTool.new()
+	st_r.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var segs_r: int = 24
+	var r_out: float = 0.50
+	var r_in: float = 0.31
+	for i in range(segs_r):
+		var a0: float = float(i) * TAU / float(segs_r)
+		var a1: float = float(i + 1) * TAU / float(segs_r)
+		var u0: float = float(i) / float(segs_r)
+		var u1: float = float(i + 1) / float(segs_r)
+		var ob0: Vector3 = Vector3(cos(a0) * r_out, -0.5, sin(a0) * r_out)
+		var ob1: Vector3 = Vector3(cos(a1) * r_out, -0.5, sin(a1) * r_out)
+		var ot0: Vector3 = Vector3(cos(a0) * r_out, 0.5, sin(a0) * r_out)
+		var ot1: Vector3 = Vector3(cos(a1) * r_out, 0.5, sin(a1) * r_out)
+		var ib0: Vector3 = Vector3(cos(a0) * r_in, -0.5, sin(a0) * r_in)
+		var ib1: Vector3 = Vector3(cos(a1) * r_in, -0.5, sin(a1) * r_in)
+		var it0: Vector3 = Vector3(cos(a0) * r_in, 0.5, sin(a0) * r_in)
+		var it1: Vector3 = Vector3(cos(a1) * r_in, 0.5, sin(a1) * r_in)
+		# Outer wall
+		st_r.set_uv(Vector2(u0, 0.0)); st_r.add_vertex(ob0)
+		st_r.set_uv(Vector2(u0, 1.0)); st_r.add_vertex(ot0)
+		st_r.set_uv(Vector2(u1, 1.0)); st_r.add_vertex(ot1)
+		st_r.set_uv(Vector2(u0, 0.0)); st_r.add_vertex(ob0)
+		st_r.set_uv(Vector2(u1, 1.0)); st_r.add_vertex(ot1)
+		st_r.set_uv(Vector2(u1, 0.0)); st_r.add_vertex(ob1)
+		# Inner courtyard wall (inward-facing)
+		st_r.set_uv(Vector2(u0, 0.0)); st_r.add_vertex(ib0)
+		st_r.set_uv(Vector2(u1, 1.0)); st_r.add_vertex(it1)
+		st_r.set_uv(Vector2(u0, 1.0)); st_r.add_vertex(it0)
+		st_r.set_uv(Vector2(u0, 0.0)); st_r.add_vertex(ib0)
+		st_r.set_uv(Vector2(u1, 0.0)); st_r.add_vertex(ib1)
+		st_r.set_uv(Vector2(u1, 1.0)); st_r.add_vertex(it1)
+		# Flat roof deck ring
+		st_r.set_uv(Vector2(u0, 0.0)); st_r.add_vertex(ot0)
+		st_r.set_uv(Vector2(u0, 1.0)); st_r.add_vertex(it0)
+		st_r.set_uv(Vector2(u1, 1.0)); st_r.add_vertex(it1)
+		st_r.set_uv(Vector2(u0, 0.0)); st_r.add_vertex(ot0)
+		st_r.set_uv(Vector2(u1, 1.0)); st_r.add_vertex(it1)
+		st_r.set_uv(Vector2(u1, 0.0)); st_r.add_vertex(ot1)
+	st_r.generate_normals()
+	_mesh_ring_campus = st_r.commit()
+
+
+func _collect_subtree_aabb(node: Node, parent_xf: Transform3D, out_aabb: Array) -> void:
+	var cur_xf: Transform3D = parent_xf
+	if node is Node3D:
+		cur_xf = parent_xf * (node as Node3D).transform
+	if node is MeshInstance3D:
+		var mi: MeshInstance3D = node as MeshInstance3D
+		if mi.mesh != null:
+			var local_b: AABB = mi.mesh.get_aabb()
+			var corners: Array[Vector3] = [
+				local_b.position,
+				local_b.position + Vector3(local_b.size.x, 0.0, 0.0),
+				local_b.position + Vector3(0.0, local_b.size.y, 0.0),
+				local_b.position + Vector3(0.0, 0.0, local_b.size.z),
+				local_b.position + Vector3(local_b.size.x, local_b.size.y, 0.0),
+				local_b.position + Vector3(local_b.size.x, 0.0, local_b.size.z),
+				local_b.position + Vector3(0.0, local_b.size.y, local_b.size.z),
+				local_b.position + local_b.size,
+			]
+			for c in corners:
+				var wc: Vector3 = cur_xf * c
+				if out_aabb.is_empty():
+					out_aabb.append(AABB(wc, Vector3.ZERO))
+				else:
+					out_aabb[0] = (out_aabb[0] as AABB).expand(wc)
+	for ch in node.get_children():
+		_collect_subtree_aabb(ch, cur_xf, out_aabb)
+
+
+func _try_mount_glb_building(ctx: LandmarkBuildContext, archetype_id: String, target_h: float = 0.0) -> bool:
+	# 外包/美术 .glb 建筑热插拔挂载器：目录存在 res://assets/models/buildings/<archetype_id>.glb 时自动替换程序化几何
+	if archetype_id.is_empty() or _glb_missing_cache.has(archetype_id):
+		return false
+	var path: String = "res://assets/models/buildings/%s.glb" % archetype_id
+	var packed: PackedScene = _glb_scene_cache.get(archetype_id, null) as PackedScene
+	if packed == null:
+		if not ResourceLoader.exists(path):
+			_glb_missing_cache[archetype_id] = true
+			return false
+		var loaded: Resource = ResourceLoader.load(path)
+		if not (loaded is PackedScene):
+			_glb_missing_cache[archetype_id] = true
+			return false
+		packed = loaded as PackedScene
+		_glb_scene_cache[archetype_id] = packed
+	var inst: Node = packed.instantiate()
+	if not (inst is Node3D):
+		inst.free()
+		return false
+	var glb_root: Node3D = inst as Node3D
+	glb_root.name = "Glb_%s" % archetype_id
+	var holder: Node3D = Node3D.new()
+	holder.name = "GlbHolder_%s" % archetype_id
+	holder.add_child(glb_root)
+	ctx.root_n.add_child(holder)
+	var aabb_box: Array = []
+	_collect_subtree_aabb(glb_root, Transform3D.IDENTITY, aabb_box)
+	if not aabb_box.is_empty():
+		var b: AABB = aabb_box[0] as AABB
+		var max_w: float = LOT_W - 8.0
+		var max_d: float = LOT_D - 8.0
+		var sx: float = max_w / maxf(0.1, b.size.x)
+		var sz: float = max_d / maxf(0.1, b.size.z)
+		var s: float = minf(sx, sz)
+		if target_h > 1.0 and b.size.y > 0.1:
+			s = minf(s, target_h / b.size.y)
+		glb_root.scale = Vector3.ONE * s
+		var center_xz: Vector3 = b.position + b.size * 0.5
+		glb_root.position = Vector3(-center_xz.x * s, 0.72 - b.position.y * s, -center_xz.z * s)
+		ctx.top_h = 0.72 + b.size.y * s
+	else:
+		ctx.top_h = maxf(24.0, target_h)
+	return true
 
 
 func _add_ground_ao(parent: Node3D, pos: Vector3, size: Vector2, soft: bool = false) -> void:

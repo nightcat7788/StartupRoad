@@ -174,11 +174,11 @@ void sky() {
 	_env.sky = sky
 	# 关键修复：将环境光与夜空解耦 + ACES 高光宽容度 white=6.0，彻底根治白昼高光冲白与夜景墙体死黑
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_env.ambient_light_color = Color("#D6D4C8")
-	_env.ambient_light_energy = 0.42
+	_env.ambient_light_color = Color("#DCE2E8")
+	_env.ambient_light_energy = 0.45
 	_env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	_env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	_env.tonemap_exposure = 0.82
+	_env.tonemap_exposure = 0.85
 	_env.tonemap_white = 6.0
 	# 极克制丝滑光学泛光（日景归零、夜景仅轻吻高光灯点）
 	_env.glow_enabled = true
@@ -206,8 +206,8 @@ void sky() {
 	add_child(_sun)
 
 	_fill_light = DirectionalLight3D.new()
-	_fill_light.light_color = Color("#C2D4E2")
-	_fill_light.light_energy = 0.20
+	_fill_light.light_color = Color("#C6DCF0")
+	_fill_light.light_energy = 0.24
 	_fill_light.shadow_enabled = false
 	_fill_light.rotation_degrees = Vector3(-36.0, -142.0, 0.0)
 	add_child(_fill_light)
@@ -242,10 +242,12 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 		_sky_mat.set_shader_parameter("u_dusk", dusk)
 		_sky_mat.set_shader_parameter("u_sun_dir", sun_dir)
 	if _env != null:
-		# 日景暖阳沙盘曝光 0.82（white=6.0 不冲白）；夜景回落至 0.32 冷灰环境光，让暖金灯带与建筑洗墙立体分层
-		_env.ambient_light_color = Color("#D6D4C8").lerp(Color("#C99E80"), dusk * 0.60).lerp(Color("#556A88"), n)
-		_env.ambient_light_energy = lerpf(0.42, 0.32, n)
-		_env.tonemap_exposure = lerpf(0.82, 0.94, n)
+		# v3.0 日景晴空明朗沙盘曝光 0.85（white=6.0 不冲白）；夜景回落至 0.34 冷蓝环境光，让暖金与青蓝灯带立体分层
+		var era_t: float = clampf(float(_era_year() - 1984) / 30.0, 0.0, 1.0)
+		var day_amb: Color = Color("#DEDAD0").lerp(Color("#DCE4EE"), era_t)
+		_env.ambient_light_color = day_amb.lerp(Color("#C99E80"), dusk * 0.60).lerp(Color("#556A88"), n)
+		_env.ambient_light_energy = lerpf(0.45, 0.34, n)
+		_env.tonemap_exposure = lerpf(0.85, 0.94, n)
 		_env.glow_intensity = lerpf(0.0, 0.26, maxf(night_glow, dusk * 0.45))
 		_env.glow_bloom = lerpf(0.0, 0.08, maxf(night_glow, dusk * 0.35))
 	if _sun != null:
@@ -255,13 +257,15 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 			_sun.shadow_opacity = 0.62
 			_sun.rotation_degrees = Vector3(-42.0, 128.0, 0.0)
 		else:
-			_sun.light_color = Color("#FFECD2").lerp(Color("#FFA668"), dusk * 0.88)
-			_sun.light_energy = 1.04 * daylight * (1.0 - 0.24 * dusk)
-			_sun.shadow_opacity = 0.85
+			var era_sun_t: float = clampf(float(_era_year() - 1984) / 30.0, 0.0, 1.0)
+			var day_sun_col: Color = Color("#FFF0DA").lerp(Color("#F4F8FF"), era_sun_t)
+			_sun.light_color = day_sun_col.lerp(Color("#FFA668"), dusk * 0.88)
+			_sun.light_energy = 1.06 * daylight * (1.0 - 0.24 * dusk)
+			_sun.shadow_opacity = 0.86
 			_sun.rotation_degrees = Vector3(elev_deg, azim_deg, 0.0)
 	if _fill_light != null:
-		_fill_light.light_color = Color("#C2D4E2").lerp(Color("#7C94B8"), n)
-		_fill_light.light_energy = lerpf(0.20, 0.16, n)
+		_fill_light.light_color = Color("#C6DCF0").lerp(Color("#7C94B8"), n)
+		_fill_light.light_energy = lerpf(0.24, 0.16, n)
 		_fill_light.rotation_degrees = Vector3(-34.0, -142.0, 0.0)
 
 	# 白昼零自发光、入夜克制精准分级点亮（所有材质严守 < 1.35 不冲白，还原博物馆级沙盘色彩）
@@ -293,6 +297,8 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 	if _mat_mall_screen != null:
 		var scr_luma: float = lerpf(0.92, 1.12, night_glow)
 		_mat_mall_screen.albedo_color = Color(scr_luma, scr_luma * 1.02, scr_luma * 1.05, 1.0)
+	if _mat_curved_led != null:
+		_mat_curved_led.set_shader_parameter("u_night", n)
 	if _mat_ad_campaign_board != null:
 		var ad_luma: float = lerpf(0.94, 1.16, night_glow)
 		_mat_ad_campaign_board.albedo_color = Color(ad_luma * 1.04, ad_luma, ad_luma * 0.95, 1.0)
@@ -420,16 +426,16 @@ void fragment() {
 	float bank_dist = 0.5 - abs(UV.x - 0.5);
 	float bank_ao = mix(0.70, 1.0, smoothstep(0.015, 0.14, bank_dist));
 	float shallow = 1.0 - smoothstep(0.04, 0.24, bank_dist);
-	// 低饱和岩青水色（sRGB ≈ #688F92 → #82A6A6）
-	vec3 col_day = mix(vec3(0.130, 0.275, 0.290), vec3(0.200, 0.365, 0.370), rip * 0.55 + shallow * 0.45);
-	vec3 col_dusk = mix(vec3(0.09, 0.17, 0.21), vec3(0.15, 0.23, 0.27), rip);
-	vec3 col_night = mix(vec3(0.050, 0.100, 0.155), vec3(0.075, 0.140, 0.205), rip);
+	// v3.0 晴空碧蓝运河水色（日景清透青蓝渐变，告别灰暗浑浊）
+	vec3 col_day = mix(vec3(0.105, 0.345, 0.435), vec3(0.210, 0.495, 0.565), rip * 0.55 + shallow * 0.45);
+	vec3 col_dusk = mix(vec3(0.09, 0.19, 0.25), vec3(0.16, 0.26, 0.31), rip);
+	vec3 col_night = mix(vec3(0.048, 0.105, 0.165), vec3(0.075, 0.150, 0.220), rip);
 	vec3 c = u_night < 0.5 ? mix(col_day, col_dusk, u_night * 2.0) : mix(col_dusk, col_night, (u_night - 0.5) * 2.0);
 	c *= bank_ao;
 	float f_r = length(vec2((UV.x - 0.5) * 35.0, (UV.y - 0.5) * 490.0));
 	float f_ring = sin(f_r * 1.6 - TIME * 2.2) * exp(-f_r * 0.085) * 0.5 + 0.5;
-	float f_foam = smoothstep(13.0, 9.2, f_r) * (0.35 + 0.35 * rip);
-	c = mix(c, vec3(0.72, 0.86, 0.90), f_foam * (1.0 - u_night * 0.65));
+	float f_foam = smoothstep(13.0, 9.2, f_r) * (0.38 + 0.36 * rip);
+	c = mix(c, vec3(0.78, 0.92, 0.96), f_foam * (1.0 - u_night * 0.65));
 	float edge_rim = smoothstep(0.39, 0.50, abs(UV.x - 0.5));
 	float n_mask = smoothstep(0.24, 0.84, u_night);
 	float warm_band = pow(max(0.0, sin(UV.y * 36.0 + sin(TIME * 0.95 + UV.x * 12.0) * 0.85)), 4.0) * smoothstep(0.10, 0.46, abs(UV.x - 0.5));
@@ -445,9 +451,9 @@ void fragment() {
 	float nx_w = gx * 0.55 * (1.0 - far_k) * (1.0 - 0.55 * n_mask);
 	float nz_w = gz * 0.55 * (1.0 - far_k) * (1.0 - 0.55 * n_mask);
 	NORMAL = normalize(NORMAL + TANGENT * nx_w + BINORMAL * nz_w);
-	ROUGHNESS = mix(0.13, 0.30, n_mask) + far_k * 0.10;
-	METALLIC = mix(0.20, 0.08, n_mask);
-	SPECULAR = mix(0.48, 0.15, n_mask);
+	ROUGHNESS = mix(0.09, 0.26, n_mask) + far_k * 0.10;
+	METALLIC = mix(0.24, 0.08, n_mask);
+	SPECULAR = mix(0.60, 0.16, n_mask);
 	// 夜间菲涅尔边光 + 月光底色，让上游河道轮廓可辨
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	sub_blue += vec3(0.035, 0.060, 0.095) + vec3(0.06, 0.09, 0.14) * fres;
@@ -1070,32 +1076,32 @@ func _apply_atmosphere_era() -> void:
 
 
 func _build_ferris_wheel(root_n: Node3D) -> void:
-	# 中关村科创展示穹顶 & 旋转双星轨科技光环（2002+ 取代违和游乐场摩天轮，复用 _ferris_chaser_mat 零多余着色器）
+	# 中关村科创展示穹顶 & 旋转双星轨科技光环（2002+ 东南象限独立落位，与 DNA 雕塑/算力之门保持 >34m 等轴横向净距零叠影）
 	var dome_base: Node3D = Node3D.new()
-	dome_base.position = Vector3(10.5, 1.0, -10.5)
+	dome_base.position = Vector3(11.5, 1.0, 5.5)
 	root_n.add_child(dome_base)
 	# 双层圆形石阶展台 + 玻璃钢架科创穹顶馆
-	_cyl(dome_base, 11.2, 0.85, Vector3(0.0, 0.42, 0.0), _mat_concrete, true)
-	_cyl(dome_base, 9.6, 2.8, Vector3(0.0, 2.25, 0.0), _mat_skylight_glass, true)
-	_cyl(dome_base, 10.1, 0.36, Vector3(0.0, 3.72, 0.0), _mat_metal_bright, false)
-	_cyl(dome_base, 10.25, 0.18, Vector3(0.0, 3.98, 0.0), _mat_canal_rim, false)
+	_cyl(dome_base, 8.8, 0.85, Vector3(0.0, 0.42, 0.0), _mat_concrete, true)
+	_cyl(dome_base, 7.6, 2.8, Vector3(0.0, 2.25, 0.0), _mat_skylight_glass, true)
+	_cyl(dome_base, 8.1, 0.36, Vector3(0.0, 3.72, 0.0), _mat_metal_bright, false)
+	_cyl(dome_base, 8.25, 0.18, Vector3(0.0, 3.98, 0.0), _mat_canal_rim, false)
 	# 玻璃网格穹顶壳 + 8 道放射金属肋拱
-	var dome_r: float = 8.4
+	var dome_r: float = 6.8
 	_sph(dome_base, dome_r, Vector3(0.0, 3.6, 0.0), _mat_skylight_glass)
 	for ri in range(8):
 		var ra: float = float(ri) * PI / 4.0
-		_tbs(dome_base, Vector3(0.28, dome_r * 1.05, dome_r * 2.02), Vector3(0.0, 7.6, 0.0), _mat_metal_bright, false, Vector3(0.0, ra, 0.0))
+		_tbs(dome_base, Vector3(0.28, dome_r * 1.05, dome_r * 2.02), Vector3(0.0, 7.0, 0.0), _mat_metal_bright, false, Vector3(0.0, ra, 0.0))
 	# 穹顶中央发光塔冠柱
-	_cyl(dome_base, 0.55, 6.5, Vector3(0.0, 12.6, 0.0), _mat_metal_bright, false)
-	_sph(dome_base, 1.05, Vector3(0.0, 16.0, 0.0), _mat_canal_rim)
+	_cyl(dome_base, 0.50, 5.8, Vector3(0.0, 11.4, 0.0), _mat_metal_bright, false)
+	_sph(dome_base, 0.95, Vector3(0.0, 14.5, 0.0), _mat_canal_rim)
 
 	# 悬浮旋转双星轨科技光环（全部合批为 3 个 MultiMesh，复用 _ferris_chaser_mat 追逐流光）
 	_ferris_rotor = Node3D.new()
 	_ferris_rotor.set_meta("no_batch", true)
-	_ferris_rotor.position = Vector3(0.0, 14.5, 0.0)
+	_ferris_rotor.position = Vector3(0.0, 13.0, 0.0)
 	dome_base.add_child(_ferris_rotor)
-	var r_out: float = 11.4
-	var r_in: float = 8.8
+	var r_out: float = 9.0
+	var r_in: float = 7.0
 	var seg_out: float = TAU * r_out / 36.0 + 0.14
 	var seg_in: float = TAU * r_in / 32.0 + 0.12
 	var xfs_outer: Array[Transform3D] = []

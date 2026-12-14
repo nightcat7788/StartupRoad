@@ -227,8 +227,8 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 	_batch_end()
 	_refresh_launch_crowd_layout()
 	_apply_atmosphere_era()
-	_update_ring_transform(_highlight_ring, _selected_id, 0.35)
-	_update_ring_transform(_hover_ring, _hovered_id, 0.28)
+	_update_ring_transform(_highlight_ring, _selected_id, 0.86)
+	_update_ring_transform(_hover_ring, _hovered_id, 0.80)
 	_update_event_rings(_event_ids)
 
 func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: Dictionary, rival_name: String, lot_i: int, dimmed: bool) -> float:
@@ -254,12 +254,16 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 	ctx.is_custom_dev = bool(lm.get("is_vacant_plot", false))
 	ctx.rival_name = rival_name
 	ctx.lot_i = lot_i
+	ctx.site_level = int(owned_site.get("level", 1)) if ctx.is_owned else 1
 	ctx.dimmed = dimmed
 
 	# 街区石材基座垫层
 	_add_box(ctx.root_n, Vector3(LOT_W - 2.0, 0.72, LOT_D - 2.0), Vector3(0.0, 0.36, 0.0), _mat_concrete)
 
-	if ctx.lid in [0, 6, 18, 19, 12, 7, 11]:
+	var glb_arch_id: String = _resolve_building_archetype(ctx)
+	if _try_mount_glb_building(ctx, glb_arch_id, ctx.h_main):
+		_add_roof_sign(ctx.root_n, ctx.sign_name, Vector3(0.0, ctx.top_h + 2.4, 0.0), ctx.is_owned, not ctx.rival_name.is_empty())
+	elif ctx.lid in [0, 6, 18, 19, 12, 7, 11]:
 		_build_landmark_mall_architecture(ctx)
 	elif ctx.lid in [1, 4, 3, 9]:
 		_build_landmark_tower_architecture(ctx)
@@ -286,67 +290,93 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 			_add_mall_launch_celebration(ctx.root_n, ctx.center, ctx.top_h, String(_launch_summary.get("product_name", "新品首发")))
 	return ctx.top_h
 
+func _resolve_building_archetype(ctx: LandmarkBuildContext) -> String:
+	if ctx.lid == 0:
+		return "mall_curved_led"
+	if ctx.lid == 1:
+		return "hq_diamond_tower" if (ctx.glass_era or ctx.site_level >= 2) else "hq_stepped_green"
+	if ctx.lid == 4:
+		return "hq_twin_skybridge" if ctx.glass_era else "hq_stepped_green"
+	if ctx.lid == 3:
+		return "rd_ring_campus" if (ctx.glass_era or ctx.site_level >= 2) else "rd_stepped_eco"
+	if ctx.lid == 2:
+		return "factory_sawtooth"
+	if ctx.lid in [13, 25]:
+		return "factory_wafer_fab"
+	if ctx.role == "store" or ctx.zt == "mall":
+		return "mall_glass_pavilion" if ctx.lid % 2 == 0 else "mall_curved_led"
+	if ctx.role == "lab" or ctx.zt == "rd_office":
+		return "rd_stepped_eco" if ctx.lid % 2 == 0 else "rd_ring_campus"
+	if ctx.role == "factory":
+		return "factory_sawtooth" if ctx.lid % 2 == 0 else "factory_wafer_fab"
+	return "hq_stepped_green"
+
+
 func _build_landmark_mall_architecture(ctx: LandmarkBuildContext) -> void:
 	if ctx.lid == 0:
 		# ======================================================================
-		# 卖场 1：硅街电子城（暖赭赤陶珠宝盒 + 精致古铜壁柱 + 宝蓝天际线巨幕 + 双装机玻璃体验舱）
+		# 卖场 1：硅街电子城（v3.0 #04 雕塑级曲面 LED 环绕电子商城：雪白石材双层退台 + 12 段外凸曲面环绕 LED 幕墙 + 玻璃采光顶舱）
 		# ======================================================================
-		var mall_w: float = 44.0
-		var mall_h: float = 15.6
-		var mall_d: float = 48.0
-		_tbs(ctx.root_n, Vector3(mall_w + 2.8, 0.85, mall_d + 2.8), Vector3(0.0, 1.15, 0.0), _mat_trim_light, true)
+		var mall_w: float = 42.0
+		var mall_h: float = 15.8
+		var mall_d: float = 46.0
+		_tbs(ctx.root_n, Vector3(mall_w + 3.2, 0.85, mall_d + 3.2), Vector3(0.0, 1.15, 0.0), _mat_trim_light, true)
 		var mall_base: float = 1.58
-		_add_box(ctx.root_n, Vector3(mall_w, mall_h, mall_d), Vector3(0.0, mall_base + mall_h * 0.5, 0.0), _mat_mall_brick)
+		var body_mat: Material = _mat_stone_tower if (ctx.glass_era or ctx.site_level >= 2) else _mat_civic_cream
+		_add_box(ctx.root_n, Vector3(mall_w, mall_h, mall_d), Vector3(0.0, mall_base + mall_h * 0.5, 0.0), body_mat)
+		# 外挑白石环绕楼层水平飘带 + 香槟金流光嵌条
 		for fi_m in range(1, 5):
 			var fy_m: float = mall_base + float(fi_m) * (mall_h / 4.0)
-			_tbs(ctx.root_n, Vector3(mall_w + 1.15, 0.44, mall_d + 1.15), Vector3(0.0, fy_m, 0.0), _mat_trim_light if fi_m < 4 else _mat_trim_bronze, true)
-			_tbs(ctx.root_n, Vector3(mall_w + 0.72, 0.16, mall_d + 0.72), Vector3(0.0, fy_m - 0.28, 0.0), _mat_led_gold, false)
-		for csx in [-1.0, 1.0]:
-			for csz in [-1.0, 1.0]:
-				_tbs(ctx.root_n, Vector3(1.35, mall_h + 0.6, 1.35), Vector3(csx * (mall_w * 0.5 - 0.05), mall_base + mall_h * 0.5, csz * (mall_d * 0.5 - 0.05)), _mat_trim_bronze, true)
+			_tbs(ctx.root_n, Vector3(mall_w + 1.4, 0.42, mall_d + 1.4), Vector3(0.0, fy_m, 0.0), _mat_trim_light if fi_m < 4 else _mat_trim_bronze, true)
+			_tbs(ctx.root_n, Vector3(mall_w + 0.85, 0.16, mall_d + 0.85), Vector3(0.0, fy_m - 0.26, 0.0), _mat_led_gold, false)
+		# 运河侧标志性 12 段外凸曲面 90° 环绕 LED 幕墙（底部深铁结构挑梁承托 + 着色器香槟金上下框，与北侧平屏清晰分缝）
 		var screen_dir_x: float = -1.0 if ctx.center.x > 0.0 else 1.0
+		var arc_rot_y: float = -PI * 0.25 if screen_dir_x < 0.0 else PI * 0.25
+		var arc_x: float = screen_dir_x * (mall_w * 0.5 - 5.0)
+		var arc_z: float = mall_d * 0.5 - 5.0
+		var arc_h: float = 9.2
+		var arc_y: float = mall_base + 9.2
+		_cyl(ctx.root_n, 8.95, 0.72, Vector3(arc_x, arc_y - arc_h * 0.5 - 0.36, arc_z), _mat_dark_iron, true)
+		_cyl(ctx.root_n, 8.95, 0.52, Vector3(arc_x, arc_y + arc_h * 0.5 + 0.26, arc_z), _mat_trim_bronze, false)
+		_batch_mesh(ctx.root_n, _mesh_curved_led_arc, Vector3(17.8, arc_h, 17.8), Vector3(arc_x, arc_y, arc_z), _mat_curved_led, false, Vector3(0.0, arc_rot_y, 0.0))
+		# 背面与南侧现代通透幕墙凹窗
 		var screen_x: float = screen_dir_x * (mall_w * 0.5 + 0.48)
 		var mall_ctr: Vector3 = Vector3(0.0, mall_base + mall_h * 0.5, 0.0)
-		_add_facade_windows(ctx.root_n, mall_w, mall_h, mall_d, mall_ctr, ctx.lid * 13 + 3, {"style": "brick", "fl_h": 3.9, "skip_bottom": 3.9, "skip_top": 0.0, "faces": 3, "pitch": 4.2, "bands": false, "lit_pct": 46})
-		_add_facade_windows(ctx.root_n, mall_w, mall_h, mall_d, mall_ctr, ctx.lid * 13 + 7, {"style": "brick", "fl_h": 3.9, "skip_bottom": 7.8, "skip_top": 0.0, "faces": (4 if screen_dir_x < 0.0 else 8), "pitch": 4.2, "bands": false, "lit_pct": 46})
-		_add_facade_windows(ctx.root_n, mall_w, mall_h, mall_d, mall_ctr, ctx.lid * 13 + 11, {"style": "brick", "fl_h": 3.9, "skip_bottom": 3.9, "skip_top": 0.0, "faces": (8 if screen_dir_x < 0.0 else 4), "pitch": 4.2, "bands": false, "lit_pct": 46, "gap_x": 13.4})
-		# 砖石楼基座带（石材勒脚 + 深色竖缝）：与玻璃幕墙楼反光基座形成明确材质分野
-		_add_facade_base_band(ctx.root_n, Vector3(0.0, 0.0, 0.0), mall_w, mall_d, mall_base, 3.2, false, 3)
-		_tbs(ctx.root_n, Vector3(0.55, 3.4, mall_d - 6.0), Vector3(screen_dir_x * (mall_w * 0.5 + 0.10), mall_base + 1.75, 0.0), _mat_lobby_glow, false)
-		for mz in range(-20, 21, 8):
-			_tbs(ctx.root_n, Vector3(1.02, 3.65, 0.68), Vector3(screen_dir_x * (mall_w * 0.5 + 0.28), mall_base + 1.85, float(mz)), _mat_trim_bronze, true)
+		_add_facade_windows(ctx.root_n, mall_w, mall_h, mall_d, mall_ctr, ctx.lid * 13 + 3, {"style": "plaster", "fl_h": 3.9, "skip_bottom": 3.9, "skip_top": 0.0, "faces": 3, "pitch": 4.2, "bands": false, "lit_pct": 52})
+		_add_facade_windows(ctx.root_n, mall_w, mall_h, mall_d, mall_ctr, ctx.lid * 13 + 7, {"style": "plaster", "fl_h": 3.9, "skip_bottom": 7.8, "skip_top": 0.0, "faces": (4 if screen_dir_x < 0.0 else 8), "pitch": 4.2, "bands": false, "lit_pct": 52})
+		_add_facade_windows(ctx.root_n, mall_w, mall_h, mall_d, mall_ctr, ctx.lid * 13 + 11, {"style": "plaster", "fl_h": 3.9, "skip_bottom": 3.9, "skip_top": 0.0, "faces": (8 if screen_dir_x < 0.0 else 4), "pitch": 4.2, "bands": false, "lit_pct": 52, "gap_x": 13.4})
+		_add_facade_base_band(ctx.root_n, Vector3(0.0, 0.0, 0.0), mall_w, mall_d, mall_base, 3.4, true, 3)
+		_tbs(ctx.root_n, Vector3(0.55, 3.6, mall_d - 6.0), Vector3(screen_dir_x * (mall_w * 0.5 + 0.10), mall_base + 1.85, 0.0), _mat_lobby_glow, false)
+		for mz in range(-18, 19, 9):
+			_tbs(ctx.root_n, Vector3(0.95, 3.85, 0.58), Vector3(screen_dir_x * (mall_w * 0.5 + 0.28), mall_base + 1.95, float(mz)), _mat_trim_bronze, true)
 		_add_shopfront_podium(ctx.root_n, mall_w, mall_d, mall_base, ctx.lid + 5, -screen_dir_x)
-		_add_entrance_canopy(ctx.root_n, mall_w, mall_d, mall_base, 1.0, _mat_trim_bronze, _mat_trim_bronze)
-		for kz in [-14.0, 14.0]:
-			var kx: float = screen_dir_x * (mall_w * 0.5 + 4.2)
-			_tbs(ctx.root_n, Vector3(3.0, 2.35, 4.6), Vector3(kx, mall_base + 1.15, kz), _mat_skylight_glass, true)
-			_tbs(ctx.root_n, Vector3(3.12, 1.15, 3.7), Vector3(kx + screen_dir_x * 0.10, mall_base + 1.25, kz), _mat_lobby_glow, false)
-			_tbs(ctx.root_n, Vector3(3.6, 0.34, 5.2), Vector3(kx, mall_base + 2.48, kz), _mat_dark_iron, true)
-			_tbs(ctx.root_n, Vector3(3.72, 0.18, 5.32), Vector3(kx, mall_base + 2.68, kz), _mat_canal_rim, false)
-		_tbs(ctx.root_n, Vector3(0.95, 9.0, 25.4), Vector3(screen_x - screen_dir_x * 0.14, mall_base + 8.6, 0.0), _mat_dark_iron, true)
+		_add_entrance_canopy(ctx.root_n, mall_w, mall_d, mall_base, 1.0, _mat_trim_light, _mat_trim_bronze)
+		# 运河主面品牌巨幕（与转角曲面屏留出 2.6m 建筑立柱分缝，广告投放时切换品牌广告图）
+		_tbs(ctx.root_n, Vector3(0.92, 8.6, 20.4), Vector3(screen_x - screen_dir_x * 0.14, mall_base + 8.8, -7.2), _mat_dark_iron, true)
 		var scr_q: QuadMesh = QuadMesh.new()
-		scr_q.size = Vector2(23.8, 7.8)
+		scr_q.size = Vector2(19.2, 7.4)
 		var scr_mi: MeshInstance3D = MeshInstance3D.new()
 		scr_mi.mesh = scr_q
-		scr_mi.position = Vector3(screen_x + screen_dir_x * 0.36, mall_base + 8.6, 0.0)
+		scr_mi.position = Vector3(screen_x + screen_dir_x * 0.36, mall_base + 8.8, -7.2)
 		scr_mi.rotation.y = (-PI * 0.5) if screen_dir_x < 0.0 else (PI * 0.5)
 		var mall_ad_active: bool = bool(_ad_summary.get("has_mall_screen_and_arch", false))
-		scr_mi.material_override = _make_ad_campaign_material() if mall_ad_active else (_mat_mall_screen if _era_year() >= 2003 else _make_poster_material())
+		scr_mi.material_override = _make_ad_campaign_material() if mall_ad_active else (_mat_curved_led if _era_year() >= 2003 else _mat_mall_screen)
 		scr_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ctx.root_n.add_child(scr_mi)
 		if mall_ad_active and not ctx.dimmed:
-			_tbs(ctx.root_n, Vector3(1.18, 0.52, 26.4), Vector3(screen_x, mall_base + 13.45, 0.0), _mat_led_gold, false)
-			_tbs(ctx.root_n, Vector3(1.18, 0.40, 26.4), Vector3(screen_x, mall_base + 3.92, 0.0), _mat_led_gold, false)
-			_register_ad_banner_anchor(ctx.center + Vector3(screen_x + screen_dir_x * 2.5, mall_base + 15.2, 0.0), "mall")
-		_tbs(ctx.root_n, Vector3(1.05, 0.36, 25.8), Vector3(screen_x, mall_base + 13.25, 0.0), _mat_trim_bronze, false)
-		_tbs(ctx.root_n, Vector3(1.05, 0.24, 25.8), Vector3(screen_x, mall_base + 4.05, 0.0), _mat_trim_bronze, false)
-		_tbs(ctx.root_n, Vector3(0.88, 2.6, 16.5), Vector3(screen_dir_x * (mall_w * 0.5 - 0.9), mall_base + mall_h + 2.1, 0.0), _mat_mall_roof, true)
-		_tbs(ctx.root_n, Vector3(0.96, 0.26, 17.0), Vector3(screen_dir_x * (mall_w * 0.5 - 0.9), mall_base + mall_h + 3.45, 0.0), _mat_trim_bronze, false)
-		_tbs(ctx.root_n, Vector3(0.96, 0.22, 17.0), Vector3(screen_dir_x * (mall_w * 0.5 - 0.9), mall_base + mall_h + 0.85, 0.0), _mat_led_gold, false)
+			_tbs(ctx.root_n, Vector3(1.18, 0.52, 21.2), Vector3(screen_x, mall_base + 13.4, -7.2), _mat_led_gold, false)
+			_tbs(ctx.root_n, Vector3(1.18, 0.40, 21.2), Vector3(screen_x, mall_base + 4.2, -7.2), _mat_led_gold, false)
+			_register_ad_banner_anchor(ctx.center + Vector3(screen_x + screen_dir_x * 2.5, mall_base + 15.2, -7.2), "mall")
+		# 二层退台空中玻璃中庭冠舱 + 露台绿植
 		var mall_roof_y: float = mall_base + mall_h
-		_add_parapet_roof(ctx.root_n, mall_w, mall_d, mall_roof_y, Vector2.ZERO, _mat_mall_roof, _mat_roof_slate, "skylight")
-		ctx.top_h = mall_roof_y + 4.8
-		_add_roof_sign(ctx.root_n, ctx.sign_name, Vector3(0.0, ctx.top_h + 2.6, 0.0), ctx.is_owned, not ctx.rival_name.is_empty())
+		_add_parapet_roof(ctx.root_n, mall_w, mall_d, mall_roof_y, Vector2.ZERO, _mat_trim_light, _mat_roof_slate, "none")
+		_add_terrace_planters(ctx.root_n, mall_w - 3.0, mall_d - 3.0, mall_roof_y + 0.35, Vector2.ZERO, _mat_trim_light)
+		_add_box(ctx.root_n, Vector3(24.0, 4.4, 28.0), Vector3(0.0, mall_roof_y + 2.2, -1.0), _mat_skylight_glass)
+		_add_vertical_fins(ctx.root_n, 24.2, 4.4, 28.2, Vector3(0.0, mall_roof_y + 2.2, -1.0), 6, 7, 0.28, 0.28, _mat_trim_bronze)
+		_tbs(ctx.root_n, Vector3(25.4, 0.46, 29.4), Vector3(0.0, mall_roof_y + 4.55, -1.0), _mat_trim_light, true)
+		_tbs(ctx.root_n, Vector3(25.8, 0.18, 29.8), Vector3(0.0, mall_roof_y + 4.86, -1.0), _mat_canal_rim, false)
+		ctx.top_h = mall_roof_y + 5.6
+		_add_roof_sign(ctx.root_n, ctx.sign_name, Vector3(0.0, ctx.top_h + 2.4, 0.0), ctx.is_owned, not ctx.rival_name.is_empty())
 		_scatter_lot_trees(ctx.root_n, [Vector3(21.0, 0.72, 24.0), Vector3(-21.0, 0.72, 24.0), Vector3(21.0, 0.72, -24.0)])
 
 	elif ctx.lid == 6:
@@ -560,80 +590,94 @@ func _build_landmark_mall_architecture(ctx: LandmarkBuildContext) -> void:
 func _build_landmark_tower_architecture(ctx: LandmarkBuildContext) -> void:
 	if ctx.lid == 1:
 		# ======================================================================
-		# 总部 1：海淀创业小楼（早期：红砖四合院式U形创业大楼+钟楼门头与旗杆 / 1998+：香槟金织网摩天旗舰尖塔）
+		# 总部 1：海淀创业总部（v3.0 #01 三阶绿植退台总部 -> 1998+/Lv2+ #03 钻石塔冠摩天旗舰塔）
 		# ======================================================================
-		if not ctx.glass_era:
-			var e1_fl: int = maxi(8, ctx.floors)
-			var e1_h: float = clampf(float(e1_fl) * 2.85, 22.0, 48.0)
+		if not ctx.glass_era and ctx.site_level < 2:
 			var b1_y: float = 1.5
-			_tbs(ctx.root_n, Vector3(40.0, 0.85, 40.0), Vector3(0.0, 1.1, 0.0), _mat_trim_light, true)
-			# U 形对称侧翼 + 主红砖中楼（带白石角柱与坡顶门头钟楼，绝不与昆仑/科研楼撞脸）
-			var c1_ctr: Vector3 = Vector3(0.0, b1_y + e1_h * 0.5, -5.0)
-			_add_box(ctx.root_n, Vector3(28.0, e1_h, 20.0), c1_ctr, _mat_mall_brick)
-			_add_facade_windows(ctx.root_n, 28.0, e1_h, 20.0, c1_ctr, ctx.lid * 29 + 3, {"style": "brick", "fl_h": 3.1, "skip_bottom": 3.4, "skip_top": 0.8, "pitch": 3.4, "lit_pct": 42})
-			for wx1 in [-13.5, 13.5]:
-				var w1_h: float = e1_h * 0.62
-				var w1_ctr: Vector3 = Vector3(wx1, b1_y + w1_h * 0.5, 9.0)
-				_add_box(ctx.root_n, Vector3(11.0, w1_h, 18.0), w1_ctr, _mat_mall_brick)
-				_add_3d_punched_windows(ctx.root_n, 11.0, w1_h, 18.0, w1_ctr, 2, 3, ctx.lid * 29 + int(absf(wx1)), false, 15, 3)
-				_add_parapet_roof(ctx.root_n, 11.0, 18.0, b1_y + w1_h, Vector2(wx1, 9.0), _mat_trim_light, _mat_roof_slate, "none")
-			_add_entrance_canopy(ctx.root_n, 16.0, 16.0, b1_y, 1.0, _mat_hq_gold if ctx.is_owned else _mat_roof_warm, _mat_trim_light)
-			var r1_y: float = b1_y + e1_h
+			_tbs(ctx.root_n, Vector3(42.0, 0.85, 44.0), Vector3(0.0, 1.1, 0.0), _mat_trim_light, true)
+			# 一阶：通透双层玻璃裙房 + 浅白挑檐露台 + 生态绿植花带
+			var t1_h: float = 9.2
+			var t1_ctr: Vector3 = Vector3(0.0, b1_y + t1_h * 0.5, 2.0)
+			_add_box(ctx.root_n, Vector3(38.0, t1_h, 36.0), t1_ctr, _mat_stone_tower)
+			_tbs(ctx.root_n, Vector3(38.4, 3.8, 36.4), Vector3(0.0, b1_y + 2.0, 2.0), _mat_lobby_glow, false)
+			_add_vertical_fins(ctx.root_n, 38.4, t1_h, 36.4, t1_ctr, 8, 8, 0.45, 0.42, _mat_trim_light)
+			_add_entrance_canopy(ctx.root_n, 38.0, 36.0, b1_y, 1.0, _mat_hq_gold if ctx.is_owned else _mat_trim_bronze, _mat_trim_light)
+			var y1_top: float = b1_y + t1_h
+			_tbs(ctx.root_n, Vector3(39.4, 0.48, 37.4), Vector3(0.0, y1_top + 0.18, 2.0), _mat_trim_light, true)
+			_add_terrace_planters(ctx.root_n, 36.6, 34.6, y1_top + 0.42, Vector2(0.0, 2.0), _mat_trim_light)
+			# 二阶：错位退台雪白石材与暖陶嵌板中段办公体 + 空中露台花园
+			var t2_h: float = 11.4
+			var t2_ctr: Vector3 = Vector3(-3.0, y1_top + t2_h * 0.5, -3.5)
+			_add_box(ctx.root_n, Vector3(26.0, t2_h, 24.0), t2_ctr, _mat_civic_cream)
+			_add_horizontal_bands(ctx.root_n, 26.8, t2_h, 24.8, t2_ctr, 3, 0.44, 0.55, _mat_trim_light, _mat_trim_bronze)
+			_add_facade_windows(ctx.root_n, 26.0, t2_h, 24.0, t2_ctr, ctx.lid * 29 + 3, {"style": "plaster", "fl_h": 3.5, "skip_bottom": 0.8, "skip_top": 0.6, "pitch": 3.4, "lit_pct": 48})
+			var y2_top: float = y1_top + t2_h
+			_tbs(ctx.root_n, Vector3(27.2, 0.46, 25.2), Vector3(-3.0, y2_top + 0.16, -3.5), _mat_trim_bronze, true)
+			_add_terrace_planters(ctx.root_n, 24.6, 22.6, y2_top + 0.40, Vector2(-3.0, -3.5), _mat_trim_light)
+			# 三阶：退台玻璃总部核心冠亭 + 折面采光顶 + 荣誉旗杆
+			var t3_h: float = 8.4
+			var t3_ctr: Vector3 = Vector3(-5.0, y2_top + t3_h * 0.5, -6.0)
+			_add_box(ctx.root_n, Vector3(16.0, t3_h, 15.0), t3_ctr, _mat_glass_tower)
+			_add_vertical_fins(ctx.root_n, 16.2, t3_h, 15.2, t3_ctr, 5, 5, 0.26, 0.34, _mat_trim_bronze)
+			var r1_y: float = y2_top + t3_h
 			var c1_crown: Material = _mat_hq_gold if ctx.is_owned else (_mat_rival_red if not ctx.rival_name.is_empty() else _mat_trim_bronze)
-			_add_parapet_roof(ctx.root_n, 28.0, 20.0, r1_y, Vector2(0.0, -5.0), c1_crown, _mat_roof_slate, "service")
-			# 屋顶红砖阁楼与旗杆
-			_add_box(ctx.root_n, Vector3(11.0, 4.8, 9.0), Vector3(0.0, r1_y + 2.4, -5.0), _mat_civic_cream)
-			_tbs(ctx.root_n, Vector3(11.8, 0.5, 9.8), Vector3(0.0, r1_y + 4.9, -5.0), c1_crown, false)
-			_cyl(ctx.root_n, 0.24, 7.5, Vector3(0.0, r1_y + 8.6, -5.0), _mat_hq_gold, false)
-			_tbs(ctx.root_n, Vector3(2.8, 1.5, 0.18), Vector3(1.5, r1_y + 11.4, -5.0), _mat_red_flag, false)
-			ctx.top_h = r1_y + 11.8
-			_add_roof_sign(ctx.root_n, ctx.sign_name, Vector3(0.0, ctx.top_h + 2.2, -5.0), ctx.is_owned, not ctx.rival_name.is_empty())
-			_scatter_lot_trees(ctx.root_n, [Vector3(0.0, 0.72, 16.5), Vector3(-20.5, 0.72, 22.5), Vector3(20.5, 0.72, 22.5)])
+			_tbs(ctx.root_n, Vector3(17.4, 0.54, 16.4), Vector3(-5.0, r1_y + 0.25, -6.0), c1_crown, true)
+			_tbs(ctx.root_n, Vector3(17.8, 0.18, 16.8), Vector3(-5.0, r1_y + 0.62, -6.0), _mat_led_gold, false)
+			_prism(ctx.root_n, Vector3(12.0, 3.6, 11.0), Vector3(-5.0, r1_y + 2.3, -6.0), _mat_trim_light, true)
+			_tbs(ctx.root_n, Vector3(9.6, 1.4, 11.2), Vector3(-5.0, r1_y + 1.4, -6.0), _mat_skylight_glass, false)
+			_cyl(ctx.root_n, 0.22, 6.8, Vector3(4.5, y2_top + 3.6, 4.5), _mat_hq_gold, false)
+			_tbs(ctx.root_n, Vector3(2.8, 1.5, 0.18), Vector3(5.9, y2_top + 6.2, 4.5), _mat_red_flag, false)
+			ctx.top_h = r1_y + 5.2
+			_add_roof_sign(ctx.root_n, ctx.sign_name, Vector3(-5.0, ctx.top_h + 2.2, -6.0), ctx.is_owned, not ctx.rival_name.is_empty())
+			_scatter_lot_trees(ctx.root_n, [Vector3(14.0, 0.72, 18.5), Vector3(-20.5, 0.72, 22.5), Vector3(20.5, 0.72, 22.5)])
 		else:
-			var tw_h: float = clampf(ctx.h_main * (1.06 if ctx.is_hq else 1.02), 54.0, 96.0)
+			var tw_h: float = clampf(ctx.h_main * (1.06 if ctx.is_hq else 1.02), 54.0, 94.0)
 			if not ctx.is_hq:
-				tw_h = clampf(54.0 + float(state.office_tier) * 10.0, 54.0, 92.0)
-			var base_w: float = 32.0
-			var base_d: float = 36.0
-			var pod_h_g: float = 5.6
-			_tbs(ctx.root_n, Vector3(base_w + 3.0, 1.0, base_d + 3.0), Vector3(0.0, 1.2, 0.0), _mat_trim_light, true)
+				tw_h = clampf(54.0 + float(state.office_tier) * 10.0, 54.0, 90.0)
+			var base_w: float = 34.0
+			var base_d: float = 38.0
+			var pod_h_g: float = 6.2
+			_tbs(ctx.root_n, Vector3(base_w + 3.2, 1.0, base_d + 3.2), Vector3(0.0, 1.2, 0.0), _mat_trim_light, true)
 			var b_y: float = 1.7
 			_add_box(ctx.root_n, Vector3(base_w, pod_h_g, base_d), Vector3(0.0, b_y + pod_h_g * 0.5, 0.0), _mat_stone_tower)
-			_tbs(ctx.root_n, Vector3(base_w + 0.35, 3.8, base_d + 0.35), Vector3(0.0, b_y + 2.1, 0.0), _mat_lobby_glow, false)
-			_add_vertical_fins(ctx.root_n, base_w + 0.2, 4.6, base_d + 0.2, Vector3(0.0, b_y + 2.4, 0.0), 7, 8, 0.92, 0.65, _mat_trim_light)
-			_tbs(ctx.root_n, Vector3(base_w + 1.4, 0.52, base_d + 1.4), Vector3(0.0, b_y + pod_h_g, 0.0), _mat_trim_bronze, true)
+			_tbs(ctx.root_n, Vector3(base_w + 0.35, 4.2, base_d + 0.35), Vector3(0.0, b_y + 2.2, 0.0), _mat_lobby_glow, false)
+			_add_vertical_fins(ctx.root_n, base_w + 0.2, 5.0, base_d + 0.2, Vector3(0.0, b_y + 2.6, 0.0), 7, 8, 0.82, 0.60, _mat_trim_light)
+			_tbs(ctx.root_n, Vector3(base_w + 1.6, 0.52, base_d + 1.6), Vector3(0.0, b_y + pod_h_g, 0.0), _mat_trim_bronze, true)
+			_add_terrace_planters(ctx.root_n, base_w - 1.4, base_d - 1.4, b_y + pod_h_g + 0.35, Vector2.ZERO, _mat_trim_light)
 			_add_shopfront_podium(ctx.root_n, base_w, base_d, b_y, ctx.lid + 3)
 			_add_entrance_canopy(ctx.root_n, base_w, base_d, b_y, 1.0, _mat_trim_bronze, _mat_trim_bronze)
 			var low_y0: float = b_y + pod_h_g
-			var low_h: float = tw_h * 0.68
+			var low_h: float = tw_h * 0.64
 			var low_w: float = 25.0
 			var low_d: float = 28.0
 			var low_ctr: Vector3 = Vector3(0.0, low_y0 + low_h * 0.5, -1.5)
-			_add_box(ctx.root_n, Vector3(low_w, low_h, low_d), low_ctr, _mat_bronze_tower)
-			_add_vertical_fins(ctx.root_n, low_w, low_h, low_d, low_ctr, 9, 10, 0.28, 0.36, _mat_trim_bronze)
-			_add_horizontal_bands(ctx.root_n, low_w, low_h, low_d, low_ctr, 5, 0.32, 0.40, _mat_trim_bronze)
-			_add_tower_lattice_wrap(ctx.root_n, low_w, low_h, low_d, low_ctr, _tower_lightshow_mat, 0.40)
+			_add_box(ctx.root_n, Vector3(low_w, low_h, low_d), low_ctr, _mat_glass_tower)
+			_add_vertical_fins(ctx.root_n, low_w, low_h, low_d, low_ctr, 9, 10, 0.28, 0.40, _mat_trim_bronze)
+			_add_horizontal_bands(ctx.root_n, low_w, low_h, low_d, low_ctr, 5, 0.34, 0.42, _mat_trim_bronze)
+			_add_tower_lattice_wrap(ctx.root_n, low_w, low_h, low_d, low_ctr, _tower_lightshow_mat, 0.42)
 			var set_y: float = low_y0 + low_h
-			_tbs(ctx.root_n, Vector3(low_w + 1.0, 0.44, low_d + 1.0), Vector3(0.0, set_y + 0.16, -1.5), _mat_trim_bronze, true)
-			_tbs(ctx.root_n, Vector3(low_w + 0.65, 0.14, low_d + 0.65), Vector3(0.0, set_y + 0.42, -1.5), _mat_led_gold, false)
-			var up_w: float = 20.2
-			var up_d: float = 22.8
-			var up_h: float = tw_h * 0.32
+			_tbs(ctx.root_n, Vector3(low_w + 1.2, 0.46, low_d + 1.2), Vector3(0.0, set_y + 0.16, -1.5), _mat_trim_bronze, true)
+			_tbs(ctx.root_n, Vector3(low_w + 0.72, 0.16, low_d + 0.72), Vector3(0.0, set_y + 0.46, -1.5), _mat_led_gold, false)
+			var up_w: float = 19.6
+			var up_d: float = 21.8
+			var up_h: float = tw_h * 0.28
 			var up_ctr: Vector3 = Vector3(0.0, set_y + 0.45 + up_h * 0.5, -1.5)
 			_add_box(ctx.root_n, Vector3(up_w, up_h, up_d), up_ctr, _mat_bronze_tower)
-			_add_vertical_fins(ctx.root_n, up_w, up_h, up_d, up_ctr, 7, 8, 0.24, 0.32, _mat_trim_bronze)
-			_add_horizontal_bands(ctx.root_n, up_w, up_h, up_d, up_ctr, 2, 0.28, 0.34, _mat_trim_bronze)
+			_add_vertical_fins(ctx.root_n, up_w, up_h, up_d, up_ctr, 7, 8, 0.24, 0.34, _mat_trim_bronze)
 			_add_tower_lattice_wrap(ctx.root_n, up_w, up_h, up_d, up_ctr, _gold_lattice_upper_mat, 0.36)
 			_add_crown_office_windows(ctx.root_n, up_w, up_h, up_d, up_ctr, ctx.lid * 17 + 5)
 			var roof_yg: float = set_y + 0.5 + up_h
 			var crown_g: Material = _mat_hq_gold if ctx.is_owned else (_mat_rival_red if not ctx.rival_name.is_empty() else _mat_trim_bronze)
-			_add_parapet_roof(ctx.root_n, up_w, up_d, roof_yg, Vector2(0.0, -1.5), crown_g, _mat_roof_slate, "helipad")
-			_tbs(ctx.root_n, Vector3(up_w + 0.75, 0.22, up_d + 0.75), Vector3(0.0, roof_yg + 0.12, -1.5), _mat_led_gold, false)
-			if ctx.is_hq:
-				_cyl(ctx.root_n, 0.32, 8.5, Vector3(-6.2, roof_yg + 5.2, -8.2), _mat_hq_gold, false)
-				_tbs(ctx.root_n, Vector3(0.56, 0.56, 0.56), Vector3(-6.2, roof_yg + 9.8, -8.2), _mat_beacon_red, false)
-			ctx.top_h = roof_yg + (7.5 if ctx.is_hq else 3.8)
-			_add_roof_sign(ctx.root_n, ctx.sign_name, Vector3(0.0, roof_yg + (11.2 if ctx.is_hq else 5.8), -1.5), ctx.is_owned, not ctx.rival_name.is_empty())
+			_tbs(ctx.root_n, Vector3(up_w + 1.1, 0.55, up_d + 1.1), Vector3(0.0, roof_yg + 0.22, -1.5), crown_g, true)
+			_tbs(ctx.root_n, Vector3(up_w + 0.85, 0.24, up_d + 0.85), Vector3(0.0, roof_yg + 0.62, -1.5), _mat_led_gold, false)
+			# v3.0 #03 八面切角钻石水晶塔冠 + 香槟金塔尖信标
+			var cr_h: float = 14.5
+			_batch_mesh(ctx.root_n, _mesh_diamond_crown, Vector3(up_w * 0.96, cr_h, up_d * 0.96), Vector3(0.0, roof_yg + 0.5 + cr_h * 0.5, -1.5), _mat_glass_tower, true)
+			_batch_mesh(ctx.root_n, _mesh_diamond_crown, Vector3(up_w * 1.01, 1.4, up_d * 1.01), Vector3(0.0, roof_yg + 1.8, -1.5), _mat_led_gold, false)
+			_cyl(ctx.root_n, 0.34, 8.8, Vector3(0.0, roof_yg + cr_h + 4.4, -1.5), _mat_hq_gold, false)
+			_sph(ctx.root_n, 0.72, Vector3(0.0, roof_yg + cr_h + 9.0, -1.5), _mat_beacon_red)
+			ctx.top_h = roof_yg + cr_h + 8.5
+			_add_roof_sign(ctx.root_n, ctx.sign_name, Vector3(0.0, ctx.top_h + 2.4, -1.5), ctx.is_owned, not ctx.rival_name.is_empty())
 			_scatter_lot_trees(ctx.root_n, [Vector3(-20.0, 0.72, 23.0), Vector3(20.0, 0.72, 23.0), Vector3(-20.0, 0.72, -23.0), Vector3(20.0, 0.72, -23.0)])
 
 	elif ctx.lid == 4:
@@ -696,12 +740,14 @@ func _build_landmark_tower_architecture(ctx: LandmarkBuildContext) -> void:
 			_add_tower_lattice_wrap(ctx.root_n, 13.6, b4b_h, 21.0, b4b_ctr, _blue_lattice_mat, 0.38)
 			var r4b: float = 0.72 + p4m_h + b4b_h
 			_add_parapet_roof(ctx.root_n, 13.6, 21.0, r4b, Vector2(9.4, 5.5), cr4m, _mat_roof_slate, "garden")
-			# 空中云端大堂连廊
-			var sl4_y: float = 0.72 + p4m_h + b4b_h * 0.66
-			_tbs(ctx.root_n, Vector3(11.0, 4.4, 8.8), Vector3(0.0, sl4_y, 0.5), _mat_skylight_glass, true)
-			_tbs(ctx.root_n, Vector3(11.4, 0.44, 9.2), Vector3(0.0, sl4_y + 2.35, 0.5), _mat_metal_bright, true)
-			_tbs(ctx.root_n, Vector3(11.4, 0.44, 9.2), Vector3(0.0, sl4_y - 2.35, 0.5), _mat_metal_bright, true)
-			ctx.top_h = r4a + 5.2
+			# 空中双层云端连桥大堂 + 香槟金结构框
+			var sl4_y: float = 0.72 + p4m_h + b4b_h * 0.64
+			_tbs(ctx.root_n, Vector3(11.6, 5.2, 9.6), Vector3(0.0, sl4_y, 0.5), _mat_skylight_glass, true)
+			_tbs(ctx.root_n, Vector3(12.2, 0.52, 10.2), Vector3(0.0, sl4_y + 2.75, 0.5), _mat_trim_bronze, true)
+			_tbs(ctx.root_n, Vector3(12.2, 0.52, 10.2), Vector3(0.0, sl4_y - 2.75, 0.5), _mat_trim_bronze, true)
+			_tbs(ctx.root_n, Vector3(12.4, 0.18, 10.4), Vector3(0.0, sl4_y, 0.5), _mat_led_gold, false)
+			_prism(ctx.root_n, Vector3(14.0, 6.2, 24.0), Vector3(-9.2, r4a + 3.2, -4.5), _mat_glass_tower, false)
+			ctx.top_h = r4a + 7.2
 			_add_roof_sign(ctx.root_n, ctx.sign_name, Vector3(-4.0, ctx.top_h + 2.4, -4.5), ctx.is_owned, not ctx.rival_name.is_empty())
 			_scatter_lot_trees(ctx.root_n, [Vector3(-20.0, 0.72, 23.0), Vector3(20.0, 0.72, -23.0), Vector3(20.0, 0.72, 23.0)])
 
@@ -737,55 +783,31 @@ func _build_landmark_tower_architecture(ctx: LandmarkBuildContext) -> void:
 			_add_roof_sign(ctx.root_n, ctx.sign_name, Vector3(0.0, ctx.top_h + 2.0, -7.0), ctx.is_owned, not ctx.rival_name.is_empty())
 			_scatter_lot_trees(ctx.root_n, [Vector3(-6.0, 0.72, 16.0), Vector3(6.0, 0.72, 16.0), Vector3(-20.0, 0.72, -22.0), Vector3(20.0, 0.72, -22.0)])
 		else:
-			var pod_h: float = 6.2
-			_add_box(ctx.root_n, Vector3(38.0, pod_h, 42.0), Vector3(0.0, 0.72 + pod_h * 0.5, 0.0), _mat_civic_cream)
-			_add_horizontal_bands(ctx.root_n, 38.0, pod_h, 42.0, Vector3(0.0, 0.72 + pod_h * 0.5, 0.0), 1, 0.40, 0.46, _mat_trim_light)
-			_add_parapet_roof(ctx.root_n, 38.0, 42.0, 0.72 + pod_h, Vector2.ZERO, _mat_trim_light, _mat_concrete, "none")
-			_add_terrace_planters(ctx.root_n, 36.2, 40.2, 0.72 + pod_h + 0.25, Vector2.ZERO, _mat_trim_light)
-			_add_shopfront_podium(ctx.root_n, 38.0, 42.0, 0.72, ctx.lid + 11)
-			_add_entrance_canopy(ctx.root_n, 38.0, 42.0, 0.72, 1.0, _mat_skylight_glass, _mat_trim_blue)
-			var t1_h: float = clampf(ctx.h_main * 0.96, 56.0, 86.0)
-			var t1_w: float = 20.0
-			var t1_d: float = 23.0
-			var t1_ctr: Vector3 = Vector3(-8.2, 0.72 + pod_h + t1_h * 0.5, -5.5)
-			_add_box(ctx.root_n, Vector3(t1_w, t1_h, t1_d), t1_ctr, _mat_glass_tower)
-			_add_vertical_fins(ctx.root_n, t1_w, t1_h, t1_d, t1_ctr, 11, 12, 0.22, 0.42, _mat_trim_blue)
-			_add_horizontal_bands(ctx.root_n, t1_w, t1_h, t1_d, t1_ctr, 5, 0.40, 0.44, _mat_trim_blue)
-			_add_tower_lattice_wrap(ctx.root_n, t1_w, t1_h, t1_d, t1_ctr, _blue_lattice_mat, 0.44)
-			for s_sp in [-1.0, 1.0]:
-				_tbs(ctx.root_n, Vector3(0.76, t1_h, 0.62), Vector3(t1_ctr.x, t1_ctr.y, t1_ctr.z + s_sp * (t1_d * 0.5 + 0.24)), _mat_metal_bright, true)
-				_tbs(ctx.root_n, Vector3(0.62, t1_h, 0.76), Vector3(t1_ctr.x + s_sp * (t1_w * 0.5 + 0.24), t1_ctr.y, t1_ctr.z), _mat_metal_bright, true)
-			var t2_h: float = 26.0
-			var t2_ctr: Vector3 = Vector3(9.5, 0.72 + pod_h + t2_h * 0.5, 7.5)
-			_add_box(ctx.root_n, Vector3(17.0, t2_h, 20.0), t2_ctr, _mat_mint_stone)
-			_add_horizontal_bands(ctx.root_n, 17.0, t2_h, 20.0, t2_ctr, 4, 0.36, 0.42, _mat_trim_light)
-			_add_3d_punched_windows(ctx.root_n, 17.0, t2_h, 20.0, t2_ctr, 3, 4, ctx.lid * 31 + 7, true, 15, 4)
-			for csx in [-1.0, 1.0]:
-				for csz in [-1.0, 1.0]:
-					_tbs(ctx.root_n, Vector3(0.82, t2_h + 0.3, 0.82), Vector3(t2_ctr.x + csx * 8.2, t2_ctr.y, t2_ctr.z + csz * 9.7), _mat_mint_glow, false)
-			_tbs(ctx.root_n, Vector3(17.6, 1.0, 20.6), Vector3(9.5, 0.72 + pod_h + t2_h - 0.60, 7.5), _mat_mint_glow, false)
-			_add_parapet_roof(ctx.root_n, 17.0, 20.0, 0.72 + pod_h + t2_h, Vector2(9.5, 7.5), _mat_trim_light, _mat_roof_slate, "helipad")
-			var br_y: float = 0.72 + pod_h + t2_h * 0.58
-			_tbs(ctx.root_n, Vector3(10.0, 3.0, 5.2), Vector3(0.8, br_y, 1.2), _mat_skylight_glass, true)
-			_tbs(ctx.root_n, Vector3(10.4, 0.46, 5.7), Vector3(0.8, br_y - 1.6, 1.2), _mat_metal_bright, true)
-			_tbs(ctx.root_n, Vector3(10.4, 0.46, 5.7), Vector3(0.8, br_y + 1.6, 1.2), _mat_trim_blue, true)
-			var roof1_y: float = 0.72 + pod_h + t1_h
-			_add_parapet_roof(ctx.root_n, t1_w, t1_d, roof1_y, Vector2(t1_ctr.x, t1_ctr.z), _mat_trim_blue, _mat_roof_slate, "service")
-			var crown_glow: Material = _mat_hq_gold if ctx.is_owned else _mat_canal_rim
-			for csx in [-1.0, 1.0]:
-				for csz in [-1.0, 1.0]:
-					_tbs(ctx.root_n, Vector3(0.64, 4.0, 0.64), Vector3(t1_ctr.x + csx * 9.5, roof1_y + 2.0, t1_ctr.z + csz * 11.0), _mat_trim_blue, true)
-			_tbs(ctx.root_n, Vector3(t1_w + 0.4, 0.32, 0.48), Vector3(t1_ctr.x, roof1_y + 3.8, t1_ctr.z + 11.1), crown_glow, false)
-			_tbs(ctx.root_n, Vector3(t1_w + 0.4, 0.32, 0.48), Vector3(t1_ctr.x, roof1_y + 3.8, t1_ctr.z - 11.1), crown_glow, false)
-			_tbs(ctx.root_n, Vector3(0.48, 0.32, t1_d + 0.4), Vector3(t1_ctr.x + 9.6, roof1_y + 3.8, t1_ctr.z), crown_glow, false)
-			_tbs(ctx.root_n, Vector3(0.48, 0.32, t1_d + 0.4), Vector3(t1_ctr.x - 9.6, roof1_y + 3.8, t1_ctr.z), crown_glow, false)
-			_cyl(ctx.root_n, 2.2, 1.6, Vector3(t1_ctr.x + 4.2, roof1_y + 1.2, t1_ctr.z - 5.2), _mat_trim_light, true)
-			_sph(ctx.root_n, 2.6, Vector3(t1_ctr.x + 4.2, roof1_y + 3.2, t1_ctr.z - 5.2), _mat_sign_panel)
-			_cyl(ctx.root_n, 0.32, 3.4, Vector3(t1_ctr.x - 4.8, roof1_y + 2.1, t1_ctr.z + 5.0), _mat_metal_bright, false)
-			_cyl(ctx.root_n, 2.1, 0.32, Vector3(t1_ctr.x - 4.8, roof1_y + 4.0, t1_ctr.z + 5.0), _mat_metal_bright, false, Vector3(0.55, 0.4, 0.0))
-			ctx.top_h = roof1_y + 5.8
-			_add_roof_sign(ctx.root_n, ctx.sign_name, Vector3(t1_ctr.x, roof1_y + 6.8, t1_ctr.z), ctx.is_owned, not ctx.rival_name.is_empty())
-			_scatter_lot_trees(ctx.root_n, [Vector3(19.5, 0.72, -21.0), Vector3(-19.5, 0.72, 21.0), Vector3(19.5, 0.72, 21.0)])
+			# v3.0 #09 环形 AI 未来总部园区（24 段中空玻璃大圆环 + 雪白挑檐环圈 + 中央绿洲镜面水景庭院 + 悬空青金数据光环）
+			var ring_d: float = 44.0
+			var ring_h: float = 14.5
+			var ring_y: float = 0.72 + ring_h * 0.5
+			_batch_mesh(ctx.root_n, _mesh_ring_campus, Vector3(ring_d, ring_h, ring_d), Vector3(0.0, ring_y, 0.0), _mat_glass_tower, true)
+			# 三层雪白雕塑环带与挑檐遮阳翼（赋予苹果公园/未来智研环式建筑层次）
+			for ry_f in [0.72 + 4.8, 0.72 + 9.6, 0.72 + ring_h + 0.25]:
+				_batch_mesh(ctx.root_n, _mesh_ring_campus, Vector3(ring_d + 1.6, 0.62, ring_d + 1.6), Vector3(0.0, ry_f, 0.0), _mat_trim_light, false)
+			_batch_mesh(ctx.root_n, _mesh_ring_campus, Vector3(ring_d + 2.0, 0.24, ring_d + 2.0), Vector3(0.0, 0.72 + ring_h + 0.68, 0.0), _mat_hq_gold if ctx.is_owned else _mat_canal_rim, false)
+			# 中央生态庭院草坪 + 圆形碧蓝镜面水池 + 核心量子晶柱
+			_cyl(ctx.root_n, 13.0, 0.34, Vector3(0.0, 0.90, 0.0), _mat_pitch_green, false)
+			_cyl(ctx.root_n, 7.6, 0.44, Vector3(0.0, 1.02, 0.0), _mat_skylight_glass, false)
+			_cyl(ctx.root_n, 8.1, 0.26, Vector3(0.0, 1.05, 0.0), _mat_trim_light, false)
+			_batch_mesh(ctx.root_n, _mesh_diamond_crown, Vector3(5.2, 8.5, 5.2), Vector3(0.0, 5.4, 0.0), _mat_canal_rim, false)
+			# 南侧玻璃入园门厅连廊
+			_tbs(ctx.root_n, Vector3(11.0, 4.6, 8.5), Vector3(0.0, 0.72 + 2.3, 22.0), _mat_skylight_glass, true)
+			_tbs(ctx.root_n, Vector3(12.2, 0.46, 9.4), Vector3(0.0, 0.72 + 4.8, 22.0), _mat_trim_light, true)
+			_tbs(ctx.root_n, Vector3(12.4, 0.18, 9.6), Vector3(0.0, 0.72 + 5.1, 22.0), _mat_led_gold, false)
+			# 屋顶环形光伏阵 + 旋转数据天线核
+			for sa_i in range(8):
+				var sang: float = float(sa_i) * TAU / 8.0
+				_tbs(ctx.root_n, Vector3(5.2, 0.24, 3.4), Vector3(cos(sang) * 18.0, 0.72 + ring_h + 1.05, sin(sang) * 18.0), _mat_solar, false, Vector3(0.18, -sang, 0.0))
+			ctx.top_h = 0.72 + ring_h + 4.2
+			_add_roof_sign(ctx.root_n, ctx.sign_name, Vector3(0.0, ctx.top_h + 3.2, 0.0), ctx.is_owned, not ctx.rival_name.is_empty())
+			_scatter_lot_trees(ctx.root_n, [Vector3(21.0, 0.72, -23.0), Vector3(-21.0, 0.72, -23.0), Vector3(-21.0, 0.72, 23.0), Vector3(21.0, 0.72, 23.0), Vector3(-9.5, 1.0, 4.5), Vector3(9.5, 1.0, -4.5)])
 
 	elif ctx.lid == 9:
 		# ======================================================================
@@ -867,10 +889,12 @@ func _build_landmark_factory_architecture(ctx: LandmarkBuildContext) -> void:
 		_add_facade_windows(ctx.root_n, 41.0, 10.2, 31.0, Vector3(0.0, 5.82, -8.0), ctx.lid * 19 + 9, {"style": "factory", "fins_x": 6, "fins_z": 5, "skip_bottom": 5.6, "skip_top": 0.9, "fl_h": 3.4, "bands": false, "lit_pct": 52})
 		for si in range(-2, 3):
 			var sx_f: float = float(si) * 7.8
-			_tbs(ctx.root_n, Vector3(7.7, 0.52, 31.0), Vector3(sx_f, 12.2, -8.0), _mat_roof_warm, true, Vector3(0.0, 0.0, 0.28))
-			_tbs(ctx.root_n, Vector3(0.38, 2.2, 30.4), Vector3(sx_f + 3.55, 11.95, -8.0), _mat_skylight_glass, false)
-			_cyl(ctx.root_n, 0.65, 1.05, Vector3(sx_f - 1.4, 13.1, -14.0), _mat_metal_bright, false)
-			_cyl(ctx.root_n, 0.65, 1.05, Vector3(sx_f - 1.4, 13.1, -2.0), _mat_metal_bright, false)
+			# v3.0 #10 雕塑级棱柱锯齿北光天窗（替代旧倾斜扁盒，立体三角洁净屋顶轮廓）
+			_prism(ctx.root_n, Vector3(7.6, 3.4, 30.8), Vector3(sx_f, 12.6, -8.0), _mat_trim_light, true)
+			_tbs(ctx.root_n, Vector3(0.42, 2.7, 30.2), Vector3(sx_f + 3.48, 12.25, -8.0), _mat_skylight_glass, false)
+			_tbs(ctx.root_n, Vector3(0.28, 0.24, 30.8), Vector3(sx_f, 14.35, -8.0), _mat_trim_blue, false)
+			_cyl(ctx.root_n, 0.62, 1.05, Vector3(sx_f - 1.6, 13.8, -14.0), _mat_metal_bright, false)
+			_cyl(ctx.root_n, 0.62, 1.05, Vector3(sx_f - 1.6, 13.8, -2.0), _mat_metal_bright, false)
 		_tbs(ctx.root_n, Vector3(19.5, 1.05, 3.2), Vector3(-4.0, 1.25, 9.2), _mat_concrete, true)
 		_tbs(ctx.root_n, Vector3(19.7, 0.30, 0.32), Vector3(-4.0, 1.72, 10.8), _mat_safety_yellow, false)
 		_tbs(ctx.root_n, Vector3(19.0, 0.45, 4.4), Vector3(-4.0, 5.4, 9.8), _mat_metal_bright, true)
@@ -1046,33 +1070,32 @@ func _build_custom_store_architecture(ctx: LandmarkBuildContext) -> void:
 		# ======================================================================
 		var sb: float = 1.4
 		if ctx.lid % 2 == 0:
-			# 变体 A：星光玻璃中庭旗舰卖场 + 悬挑发光展厅层 + 转角数码灯柱
-			_tbs(ctx.root_n, Vector3(42.0, 0.7, 44.0), Vector3(0.0, 1.05, 0.0), _mat_trim_light, true)
-			_add_box(ctx.root_n, Vector3(39.0, 8.8, 41.0), Vector3(0.0, sb + 4.4, 0.0), _mat_civic_cream)
-			_tbs(ctx.root_n, Vector3(39.4, 4.2, 41.4), Vector3(0.0, sb + 2.2, 0.0), _mat_lobby_glow, false)
-			_add_shopfront_podium(ctx.root_n, 39.0, 41.0, sb, ctx.lid + 23)
-			_add_entrance_canopy(ctx.root_n, 39.0, 41.0, sb, 1.0, _mat_trim_bronze, _mat_trim_bronze)
-			_add_box(ctx.root_n, Vector3(34.0, 7.6, 36.0), Vector3(0.0, sb + 8.8 + 3.8, 0.0), _mat_skylight_glass)
-			_add_vertical_fins(ctx.root_n, 34.2, 7.6, 36.2, Vector3(0.0, sb + 12.6, 0.0), 7, 7, 0.34, 0.34, _mat_trim_bronze)
-			var rm_a: float = sb + 16.4
-			_tbs(ctx.root_n, Vector3(35.4, 0.65, 37.4), Vector3(0.0, rm_a + 0.3, 0.0), _mat_hq_gold if ctx.is_owned else _mat_trim_bronze, false)
-			_tbs(ctx.root_n, Vector3(35.8, 0.24, 37.8), Vector3(0.0, rm_a + 0.75, 0.0), _mat_led_gold, false)
-			_add_parapet_roof(ctx.root_n, 34.0, 36.0, rm_a + 0.6, Vector2.ZERO, _mat_trim_bronze, _mat_roof_slate, "skylight")
-			ctx.top_h = rm_a + 5.2
+			# v3.0 #05 极简全景玻璃旗舰体验馆（薄挑雪白悬挑屋顶板 + 360° 全景玻璃展厅 + 暖金室内光带）
+			_tbs(ctx.root_n, Vector3(44.0, 0.72, 46.0), Vector3(0.0, 1.06, 0.0), _mat_trim_light, true)
+			_add_box(ctx.root_n, Vector3(36.0, 10.6, 38.0), Vector3(0.0, sb + 5.3, 0.0), _mat_glass_tower)
+			_tbs(ctx.root_n, Vector3(36.4, 4.6, 38.4), Vector3(0.0, sb + 2.5, 0.0), _mat_lobby_glow, false)
+			_add_vertical_fins(ctx.root_n, 36.2, 10.6, 38.2, Vector3(0.0, sb + 5.3, 0.0), 8, 9, 0.24, 0.28, _mat_trim_light)
+			# 大出挑超薄悬挑洁白石材旗舰屋檐 + 底部香槟金光槽
+			var rm_a: float = sb + 10.6
+			_tbs(ctx.root_n, Vector3(43.2, 0.92, 45.2), Vector3(0.0, rm_a + 0.46, 0.0), _mat_trim_light, true)
+			_tbs(ctx.root_n, Vector3(43.6, 0.22, 45.6), Vector3(0.0, rm_a + 1.02, 0.0), _mat_hq_gold if ctx.is_owned else _mat_led_gold, false)
+			_batch_mesh(ctx.root_n, _mesh_diamond_crown, Vector3(14.0, 4.6, 14.0), Vector3(0.0, rm_a + 3.2, 0.0), _mat_skylight_glass, false)
+			ctx.top_h = rm_a + 6.0
 		else:
-			# 变体 B：三阶梯退台数码商业中心 + 发光霓虹环带 + 屋顶露天展演台
+			# v3.0 #04 雕塑级曲面 LED 退台商业中心（白石三阶退台 + 转角 12 段外凸曲面 LED 环绕屏 + 生态空中花带）
 			_tbs(ctx.root_n, Vector3(43.0, 0.7, 45.0), Vector3(0.0, 1.05, 0.0), _mat_trim_light, true)
-			_add_box(ctx.root_n, Vector3(40.0, 6.2, 42.0), Vector3(0.0, sb + 3.1, 0.0), _mat_housing_plaster_warm)
-			_tbs(ctx.root_n, Vector3(40.4, 3.6, 42.4), Vector3(0.0, sb + 1.9, 0.0), _mat_lobby_glow, false)
+			_add_box(ctx.root_n, Vector3(40.0, 6.4, 42.0), Vector3(0.0, sb + 3.2, 0.0), _mat_stone_tower)
+			_tbs(ctx.root_n, Vector3(40.4, 3.8, 42.4), Vector3(0.0, sb + 2.0, 0.0), _mat_lobby_glow, false)
 			_add_shopfront_podium(ctx.root_n, 40.0, 42.0, sb, ctx.lid + 31)
 			_add_entrance_canopy(ctx.root_n, 40.0, 42.0, sb, 1.0, _mat_trim_blue, _mat_trim_bronze)
-			_add_box(ctx.root_n, Vector3(32.0, 5.8, 34.0), Vector3(0.0, sb + 6.2 + 2.9, -1.0), _mat_stone_tower)
-			_tbs(ctx.root_n, Vector3(32.6, 0.34, 34.6), Vector3(0.0, sb + 12.1, -1.0), _mat_canal_rim, false)
-			_add_terrace_planters(ctx.root_n, 38.0, 40.0, sb + 6.45, Vector2.ZERO, _mat_trim_light)
-			_add_box(ctx.root_n, Vector3(22.0, 5.4, 24.0), Vector3(0.0, sb + 12.0 + 2.7, -2.0), _mat_skylight_glass)
-			_tbs(ctx.root_n, Vector3(22.8, 0.32, 24.8), Vector3(0.0, sb + 17.5, -2.0), _mat_led_gold, false)
-			_add_parapet_roof(ctx.root_n, 22.0, 24.0, sb + 17.4, Vector2(0.0, -2.0), _mat_trim_bronze, _mat_roof_slate, "garden")
-			ctx.top_h = sb + 21.5
+			_add_box(ctx.root_n, Vector3(32.0, 6.2, 34.0), Vector3(0.0, sb + 6.4 + 3.1, -1.0), _mat_civic_cream)
+			_batch_mesh(ctx.root_n, _mesh_curved_led_arc, Vector3(18.0, 5.8, 18.0), Vector3(11.5, sb + 9.4, 12.5), _mat_curved_led, false, Vector3(0.0, PI * 0.25, 0.0))
+			_tbs(ctx.root_n, Vector3(32.8, 0.36, 34.8), Vector3(0.0, sb + 12.7, -1.0), _mat_canal_rim, false)
+			_add_terrace_planters(ctx.root_n, 38.0, 40.0, sb + 6.65, Vector2.ZERO, _mat_trim_light)
+			_add_box(ctx.root_n, Vector3(22.0, 5.4, 24.0), Vector3(0.0, sb + 12.6 + 2.7, -2.0), _mat_skylight_glass)
+			_tbs(ctx.root_n, Vector3(22.8, 0.32, 24.8), Vector3(0.0, sb + 18.1, -2.0), _mat_led_gold, false)
+			_add_parapet_roof(ctx.root_n, 22.0, 24.0, sb + 18.0, Vector2(0.0, -2.0), _mat_trim_bronze, _mat_roof_slate, "garden")
+			ctx.top_h = sb + 22.0
 		_add_roof_sign(ctx.root_n, ctx.sign_name, Vector3(0.0, ctx.top_h + 2.4, 0.0), ctx.is_owned, not ctx.rival_name.is_empty())
 		_scatter_lot_trees(ctx.root_n, [Vector3(-20.0, 0.72, 23.0), Vector3(20.0, 0.72, 23.0), Vector3(20.0, 0.72, -23.0)])
 
@@ -1091,29 +1114,32 @@ func _build_custom_lab_architecture(ctx: LandmarkBuildContext) -> void:
 		_add_roof_equipment_kit(ctx.root_n, Vector3(0.0, 0.0, 16.5), 0.72 + pl_h + 0.32, 1, ctx.lid * 5 + 21)
 		var yl_b: float = 0.72 + pl_h
 		if ctx.lid % 2 == 0:
-			var lh_a: float = clampf(ctx.h_main * 0.68, 30.0, 56.0)
-			var l_ctr: Vector3 = Vector3(-4.0, yl_b + lh_a * 0.5, -3.0)
-			_add_box(ctx.root_n, Vector3(23.0, lh_a, 24.0), l_ctr, _mat_glass_tower)
-			_add_vertical_fins(ctx.root_n, 23.0, lh_a, 24.0, l_ctr, 8, 8, 0.24, 0.36, _mat_metal_bright)
-			_add_tower_lattice_wrap(ctx.root_n, 23.0, lh_a, 24.0, l_ctr, _blue_lattice_mat, 0.40)
-			var rl_a: float = yl_b + lh_a
-			_add_parapet_roof(ctx.root_n, 23.0, 24.0, rl_a, Vector2(-4.0, -3.0), _mat_trim_blue, _mat_roof_slate, "service")
-			for pv_l in range(-1, 2):
-				_tbs(ctx.root_n, Vector3(4.2, 0.24, 10.0), Vector3(11.0, yl_b + 1.0, float(pv_l) * 10.5), _mat_solar, false, Vector3(0.0, 0.0, 0.24))
-			ctx.top_h = rl_a + 4.8
-			_add_roof_sign(ctx.root_n, ctx.sign_name, Vector3(-4.0, ctx.top_h + 2.2, -3.0), ctx.is_owned, not ctx.rival_name.is_empty())
+			# v3.0 #08 三阶生态软件研发园（错落退台白石绿洲露台 + 蓝玻中庭 + 折面采光顶）
+			var l1_h: float = 11.0
+			_add_box(ctx.root_n, Vector3(30.0, l1_h, 30.0), Vector3(-2.0, yl_b + l1_h * 0.5, -2.0), _mat_glass_tower)
+			_add_vertical_fins(ctx.root_n, 30.2, l1_h, 30.2, Vector3(-2.0, yl_b + l1_h * 0.5, -2.0), 8, 8, 0.24, 0.36, _mat_trim_light)
+			_tbs(ctx.root_n, Vector3(31.2, 0.44, 31.2), Vector3(-2.0, yl_b + l1_h + 0.16, -2.0), _mat_trim_light, true)
+			_add_terrace_planters(ctx.root_n, 29.2, 29.2, yl_b + l1_h + 0.42, Vector2(-2.0, -2.0), _mat_trim_light)
+			var l2_h: float = 10.5
+			var y_l2: float = yl_b + l1_h
+			_add_box(ctx.root_n, Vector3(21.0, l2_h, 21.0), Vector3(2.5, y_l2 + l2_h * 0.5, -5.0), _mat_mint_stone)
+			_add_horizontal_bands(ctx.root_n, 21.6, l2_h, 21.6, Vector3(2.5, y_l2 + l2_h * 0.5, -5.0), 3, 0.34, 0.42, _mat_trim_light)
+			var rl_a: float = y_l2 + l2_h
+			_tbs(ctx.root_n, Vector3(22.2, 0.44, 22.2), Vector3(2.5, rl_a + 0.18, -5.0), _mat_trim_blue, true)
+			_prism(ctx.root_n, Vector3(16.0, 4.2, 16.0), Vector3(2.5, rl_a + 2.3, -5.0), _mat_trim_light, true)
+			ctx.top_h = rl_a + 5.2
+			_add_roof_sign(ctx.root_n, ctx.sign_name, Vector3(2.5, ctx.top_h + 2.2, -5.0), ctx.is_owned, not ctx.rival_name.is_empty())
 		else:
-			var lh_b1: float = 20.0
-			var lh_b2: float = 16.0
-			_add_box(ctx.root_n, Vector3(28.0, lh_b1, 28.0), Vector3(0.0, yl_b + lh_b1 * 0.5, -2.0), _mat_mint_stone)
-			_add_horizontal_bands(ctx.root_n, 28.2, lh_b1, 28.2, Vector3(0.0, yl_b + lh_b1 * 0.5, -2.0), 4, 0.36, 0.42, _mat_trim_light)
-			_add_3d_punched_windows(ctx.root_n, 28.0, lh_b1, 28.0, Vector3(0.0, yl_b + lh_b1 * 0.5, -2.0), 5, 5, ctx.lid * 23 + 3, true, 15, 4)
-			_add_box(ctx.root_n, Vector3(18.0, lh_b2, 18.0), Vector3(3.0, yl_b + lh_b1 + lh_b2 * 0.5, -4.0), _mat_glass_tower)
-			_add_vertical_fins(ctx.root_n, 18.0, lh_b2, 18.0, Vector3(3.0, yl_b + lh_b1 + lh_b2 * 0.5, -4.0), 6, 6, 0.24, 0.32, _mat_mint_glow)
-			var rl_b: float = yl_b + lh_b1 + lh_b2
-			_add_parapet_roof(ctx.root_n, 18.0, 18.0, rl_b, Vector2(3.0, -4.0), _mat_mint_glow, _mat_roof_slate, "helipad")
-			ctx.top_h = rl_b + 4.8
-			_add_roof_sign(ctx.root_n, ctx.sign_name, Vector3(3.0, ctx.top_h + 2.2, -4.0), ctx.is_owned, not ctx.rival_name.is_empty())
+			# v3.0 #09 环形 AI 科研总部园区（中空圆环建筑 + 中央碧蓝镜面水池）
+			var cr_h: float = 13.5
+			_batch_mesh(ctx.root_n, _mesh_ring_campus, Vector3(38.0, cr_h, 38.0), Vector3(0.0, yl_b + cr_h * 0.5, -1.0), _mat_glass_tower, true)
+			_batch_mesh(ctx.root_n, _mesh_ring_campus, Vector3(39.2, 0.58, 39.2), Vector3(0.0, yl_b + cr_h + 0.25, -1.0), _mat_trim_light, false)
+			_batch_mesh(ctx.root_n, _mesh_ring_campus, Vector3(39.6, 0.22, 39.6), Vector3(0.0, yl_b + cr_h + 0.62, -1.0), _mat_canal_rim, false)
+			_cyl(ctx.root_n, 9.8, 0.36, Vector3(0.0, yl_b + 0.22, -1.0), _mat_pitch_green, false)
+			_cyl(ctx.root_n, 5.6, 0.44, Vector3(0.0, yl_b + 0.36, -1.0), _mat_skylight_glass, false)
+			var rl_b: float = yl_b + cr_h
+			ctx.top_h = rl_b + 3.8
+			_add_roof_sign(ctx.root_n, ctx.sign_name, Vector3(0.0, ctx.top_h + 2.4, -1.0), ctx.is_owned, not ctx.rival_name.is_empty())
 		_scatter_lot_trees(ctx.root_n, [Vector3(-20.0, 0.72, 22.0), Vector3(20.0, 0.72, 22.0), Vector3(20.0, 0.72, -22.0)])
 
 func _build_custom_office_architecture(ctx: LandmarkBuildContext) -> void:
@@ -1808,15 +1834,15 @@ func _build_civic_plaza_lot(center: Vector3) -> void:
 	for gz_c in [-24.0, 24.0]:
 		_tbs(root_n, Vector3(14.0, 0.45, 5.0), Vector3(-16.0, 1.15, gz_c), _mat_pitch_green, false)
 
-	# 1. 中关村广场灵魂图腾：「生命」双螺旋 DNA 科创雕塑（三层圆形石阶 + 连续缠绕香槟金/科技青蓝双螺旋丝带 + 银色碱基连杆 + 顶部光核）
-	var mon_pos: Vector3 = Vector3(-9.5, 1.0, 3.0)
-	_cyl(root_n, 7.2, 0.65, mon_pos + Vector3(0.0, 0.32, 0.0), _mat_concrete, true)
-	_cyl(root_n, 5.4, 0.95, mon_pos + Vector3(0.0, 0.95, 0.0), _mat_trim_light, true)
-	_cyl(root_n, 4.2, 0.28, mon_pos + Vector3(0.0, 1.50, 0.0), _mat_canal_rim, false)
-	_cyl(root_n, 2.8, 0.42, mon_pos + Vector3(0.0, 1.75, 0.0), _mat_dark_iron, true)
+	# 1. 中关村广场灵魂图腾：「生命」双螺旋 DNA 科创雕塑（中偏西落位，与东南穹顶/西北算力之门在等轴视线下呈三足鼎立零叠影）
+	var mon_pos: Vector3 = Vector3(-12.5, 1.0, -4.5)
+	_cyl(root_n, 6.2, 0.65, mon_pos + Vector3(0.0, 0.32, 0.0), _mat_concrete, true)
+	_cyl(root_n, 4.8, 0.95, mon_pos + Vector3(0.0, 0.95, 0.0), _mat_trim_light, true)
+	_cyl(root_n, 3.8, 0.28, mon_pos + Vector3(0.0, 1.50, 0.0), _mat_canal_rim, false)
+	_cyl(root_n, 2.5, 0.42, mon_pos + Vector3(0.0, 1.75, 0.0), _mat_dark_iron, true)
 	var helix_steps: int = 34
-	var helix_r: float = 3.0
-	var helix_h: float = 21.6
+	var helix_r: float = 2.6
+	var helix_h: float = 20.4
 	for hi in range(helix_steps):
 		var frac: float = float(hi) / float(helix_steps - 1)
 		var ang: float = frac * TAU * 1.90
@@ -1836,6 +1862,17 @@ func _build_civic_plaza_lot(center: Vector3) -> void:
 	# 2. 广场东北部「中关村科创展示穹顶 & 旋转星轨光环」（2002 年起建成，此前为开阔学术广场）
 	if _era_year() >= 2002:
 		_build_ferris_wheel(root_n)
+
+	# 2b. v3.0 #12 算力之门香槟金迎宾拱门（西北主轴入口独立框景，与东北穹顶保持 >16m 净距绝不穿插）
+	var gate_x: float = -12.5
+	var gate_z: float = -24.5
+	for gx_s in [-1.0, 1.0]:
+		_tbs(root_n, Vector3(1.3, 10.6, 2.0), Vector3(gate_x + gx_s * 5.2, 6.3, gate_z), _mat_trim_bronze, true)
+		_tbs(root_n, Vector3(0.32, 9.8, 2.16), Vector3(gate_x + gx_s * 5.2, 6.3, gate_z), _mat_led_gold, false)
+	_tbs(root_n, Vector3(13.2, 1.4, 2.4), Vector3(gate_x, 12.1, gate_z), _mat_trim_light, true)
+	_tbs(root_n, Vector3(13.6, 0.28, 2.55), Vector3(gate_x, 12.95, gate_z), _mat_canal_rim, false)
+	_prism(root_n, Vector3(10.6, 2.0, 2.0), Vector3(gate_x, 13.9, gate_z), _mat_trim_light, true)
+	_tbs(root_n, Vector3(5.6, 0.34, 2.2), Vector3(gate_x, 15.0, gate_z), _mat_hq_gold, false)
 
 	# 3. 广场南侧「车库咖啡 & 创业大街极客玻璃展亭」（浅石吧台底座 + 三面通透暖光玻璃窗格与银灰竖框 + 悬挑平顶 + 露天咖啡座）
 	for bi in range(3):
@@ -2002,40 +2039,98 @@ func _add_roof_sign(parent: Node3D, text_s: String, pos: Vector3, is_owned: bool
 	})
 
 # ==============================================================================
-# 选中 / 悬停 / 事件 3D 发光线框（V2.9 视觉语义统一，对齐 ThemeFactory 语义色）
-#   选中 = 古铜金（COL_GOLD #B37E2F，高价值动作与选中态专用，最粗最亮且带脉动）
-#   悬停 = 鼠尾草绿（COL_PRIMARY #3B6E5C，只读提示，最细最暗且不脉动）
-#   事件 = 朱砂红（COL_RED #B55246，需要玩家处理的 P0 事件）
-# 三者在线宽 / 亮度 / 是否脉动上都不同，保证「悬停 ≠ 选中 ≠ 事件」一眼可分。
+# 选中 / 悬停 / 事件 3D 全息 SDF 地面光环（v3.0 现代建筑沙盘视觉语义）
+#   选中 = 科技青外环 (#0EA5E9) + 琥珀金内环 (#F59E0B) + 四角全息标尺 + 流光扫描
+#   悬停 = 清透冰蓝细角标 (#38BDF8)，静止不抢主焦点
+#   事件 = 珊瑚红 (#EF4444) + 琥珀金警示内环，呼吸脉动
+# 全部基于 2 三角形 PlaneMesh + 解析 SDF 着色器，贴合地块边缘外廓，绝不侵入建筑基座与车道。
 # ==============================================================================
 func _build_selection_rings() -> void:
-	_highlight_ring = _make_ring_mesh(Color("#B37E2F"), Color("#CFA052"), 2.2, 0.70, 0.40, 1.6)
+	_highlight_ring = _make_ring_mesh(Color("#00B4FF"), Color("#F59E0B"), 3.2, 1.35, 0.98, 1.0)
 	_highlight_ring.visible = false
 	_fx_root.add_child(_highlight_ring)
 
-	_hover_ring = _make_ring_mesh(Color("#3B6E5C"), Color("#5E9C86"), 1.0, 0.32, 0.24, 0.9)
+	_hover_ring = _make_ring_mesh(Color("#38BDF8"), Color("#7DD3FC"), 2.2, 0.85, 0.78, 0.0)
 	_hover_ring.visible = false
 	_fx_root.add_child(_hover_ring)
 
 	_event_rings.clear()
 	for _ei in range(3):
-		var er: MeshInstance3D = _make_ring_mesh(Color("#B55246"), Color("#D9736A"), 1.6, 0.50, 0.34, 1.4)
+		var er: MeshInstance3D = _make_ring_mesh(Color("#EF4444"), Color("#F59E0B"), 2.8, 1.15, 0.94, 0.80)
 		er.visible = false
 		_fx_root.add_child(er)
 		_event_rings.append(er)
 
-func _make_ring_mesh(col: Color, emit_c: Color, expand: float, thick: float, alpha: float, energy: float) -> MeshInstance3D:
+func _make_ring_mesh(outer_col: Color, inner_col: Color, expand: float, ring_w: float, alpha_max: float, pulse_amt: float) -> MeshInstance3D:
+	if _selection_ring_shader == null:
+		_selection_ring_shader = Shader.new()
+		_selection_ring_shader.code = """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+uniform vec3 u_outer_col : source_color = vec3(0.0, 0.706, 1.0);
+uniform vec3 u_inner_col : source_color = vec3(0.961, 0.620, 0.043);
+uniform float u_ring_w = 1.35;
+uniform float u_alpha = 0.98;
+uniform float u_pulse = 1.0;
+uniform vec2 u_half = vec2(28.6, 33.6);
+
+float sd_round_box(vec2 p, vec2 b, float r) {
+	vec2 q = abs(p) - b + vec2(r);
+	return length(max(q, vec2(0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+
+void fragment() {
+	vec2 p = (UV - vec2(0.5)) * 2.0 * u_half;
+	float sd_out = sd_round_box(p, u_half - vec2(1.15), 3.6);
+	float sd_in = sd_round_box(p, u_half - vec2(2.85), 2.5);
+	float w_out = 0.56 * u_ring_w;
+	float w_in = 0.30 * u_ring_w;
+	float outer_line = 1.0 - smoothstep(w_out * 0.48, w_out * 1.25, abs(sd_out));
+	float inner_line = 1.0 - smoothstep(w_in * 0.48, w_in * 1.35, abs(sd_in));
+	// 深海蓝衬底阴影带：保证在晴朗白昼浅灰混凝土地面上青金双环与角标依然醒目锐利
+	float shadow_band = (1.0 - smoothstep(w_out * 1.15, w_out * 2.65, abs(sd_out))) * 0.46;
+	float outer_halo = exp(-abs(sd_out) * 0.72) * 0.42;
+
+	// 四角加粗 L 形全息准星角标（覆盖四角外廓，强化 3D 沙盘建筑锁定质感）
+	vec2 ap = abs(p);
+	float near_x = smoothstep(u_half.x - 11.8, u_half.x - 9.8, ap.x);
+	float near_y = smoothstep(u_half.y - 11.8, u_half.y - 9.8, ap.y);
+	float corner_zone = near_x * near_y;
+	float corner_bar = (1.0 - smoothstep(0.68, 1.22, abs(sd_out + 0.12))) * corner_zone;
+
+	// 沿外框游走的脉冲高光
+	float ang = atan(p.y, p.x);
+	float scan = 0.5 + 0.5 * sin(ang * 2.0 - TIME * 2.6);
+	float pulse_boost = 1.0 + u_pulse * (0.34 * scan + 0.14 * sin(TIME * 3.8));
+
+	float line_energy = clamp(max(outer_line, max(inner_line * 0.95, corner_bar)), 0.0, 1.0);
+	float total_a = clamp(max(line_energy, max(outer_halo, shadow_band)) * u_alpha, 0.0, 1.0);
+	if (total_a < 0.015) {
+		discard;
+	}
+	vec3 ring_col = mix(u_outer_col, u_inner_col, clamp(inner_line * 0.88 + corner_bar * 0.55, 0.0, 1.0));
+	vec3 base_col = mix(vec3(0.04, 0.09, 0.16), ring_col * (1.38 * pulse_boost), clamp(line_energy + outer_halo * 0.65, 0.0, 1.0));
+	ALBEDO = base_col;
+	ALPHA = total_a;
+}
+"""
 	var mi: MeshInstance3D = MeshInstance3D.new()
-	var bm: BoxMesh = BoxMesh.new()
-	bm.size = Vector3(LOT_W + expand, thick, LOT_D + expand)
-	mi.mesh = bm
-	var m: StandardMaterial3D = StandardMaterial3D.new()
-	m.albedo_color = Color(col.r, col.g, col.b, alpha)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.emission_enabled = true
-	m.emission = emit_c
-	m.emission_energy_multiplier = energy
-	mi.material_override = m
+	var pm: PlaneMesh = PlaneMesh.new()
+	var sz_x: float = LOT_W + expand
+	var sz_z: float = LOT_D + expand
+	pm.size = Vector2(sz_x, sz_z)
+	mi.mesh = pm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var sm: ShaderMaterial = ShaderMaterial.new()
+	sm.shader = _selection_ring_shader
+	sm.set_shader_parameter("u_outer_col", outer_col)
+	sm.set_shader_parameter("u_inner_col", inner_col)
+	sm.set_shader_parameter("u_ring_w", ring_w)
+	sm.set_shader_parameter("u_alpha", alpha_max)
+	sm.set_shader_parameter("u_pulse", pulse_amt)
+	sm.set_shader_parameter("u_half", Vector2(sz_x * 0.5, sz_z * 0.5))
+	sm.render_priority = 2
+	mi.material_override = sm
 	return mi
 
 func _update_ring_transform(ring: MeshInstance3D, lid: int, y_pos: float) -> void:
@@ -2051,7 +2146,7 @@ func _update_ring_transform(ring: MeshInstance3D, lid: int, y_pos: float) -> voi
 func _update_event_rings(ids: Array) -> void:
 	for i in range(_event_rings.size()):
 		var lid: int = int(ids[i]) if i < ids.size() else -1
-		_update_ring_transform(_event_rings[i], lid, 0.42)
+		_update_ring_transform(_event_rings[i], lid, 0.90)
 
 # ==============================================================================
 # 32 辆 3D 车流（公交/出租/轿车）、48 位运河步道行人、夜间巡航发光飞艇

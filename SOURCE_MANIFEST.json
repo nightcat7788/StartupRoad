@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 370,
-  "uncompressed_bytes": 49407402,
+  "uncompressed_bytes": 49424176,
   "files": [
     {
       "path": ".gitattributes",
@@ -1555,8 +1555,8 @@
     },
     {
       "path": "godot_v2/scenes/city_3d_maquette.gd",
-      "size": 12990,
-      "sha256": "6cb992f71c7f5f86b64da80fe6e73e16b45cd02eecbdc76d90888376084b2e18"
+      "size": 13070,
+      "sha256": "6491c9f53a856908ab39a438edf950f786020be578b20216f7486ee824d9d914"
     },
     {
       "path": "godot_v2/scenes/city_map_view.gd",
@@ -1575,8 +1575,8 @@
     },
     {
       "path": "godot_v2/scenes/landmark_build_context.gd",
-      "size": 718,
-      "sha256": "3faaf9a1d7772635c60944b6a1078ac12c4ba858fc732433d120998ab9703df5"
+      "size": 742,
+      "sha256": "8d1f6bbe636d3c815854f4299888cece85b9712607eb6bbf2370db9e61a5d39d"
     },
     {
       "path": "godot_v2/scenes/main.gd",
@@ -1590,23 +1590,23 @@
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_buildings.gd",
-      "size": 144886,
-      "sha256": "32dcceaffa708fc865be1ada9f00bdbc5aca0043616962bf93bd1ec834bedcb8"
+      "size": 149873,
+      "sha256": "6a5e1934491d4daab1409d51c5b4d1237fe6d7095b8498a3770da9d9e00132dd"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_core.gd",
-      "size": 83010,
-      "sha256": "a372cf859f307e824c6134bfeb5794da97b8df3c70ab94c0dea7607fbfae3c92"
+      "size": 92875,
+      "sha256": "f69da482be433df80b92b3afffa44d629544b953ac00b20096d557881c89a1e6"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_materials.gd",
-      "size": 43374,
-      "sha256": "c245f1682b00e18cca01a244f85cc810745dd93c6a84c0da046ef02d2809f964"
+      "size": 44786,
+      "sha256": "ece79161a9f179d05b20c965a6c31a5f6d94fafeaf45d6fe4db5b48dd05d444f"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_terrain.gd",
-      "size": 68178,
-      "sha256": "1c9c44ef655dc27db5fa8fd4e106d843797190fd334666774db180011a21898f"
+      "size": 68584,
+      "sha256": "9cf8ccc604a9b217b4067a1246bfce31a4c6a23eb9145b99c234c8e8a863a296"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_traffic.gd",
