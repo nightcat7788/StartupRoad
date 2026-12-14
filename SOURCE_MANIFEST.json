@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 373,
-  "uncompressed_bytes": 49475057,
+  "uncompressed_bytes": 49480356,
   "files": [
     {
       "path": ".gitattributes",
@@ -1600,8 +1600,8 @@
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_buildings.gd",
-      "size": 149873,
-      "sha256": "6a5e1934491d4daab1409d51c5b4d1237fe6d7095b8498a3770da9d9e00132dd"
+      "size": 155172,
+      "sha256": "af2b6594abf5eb53f6ad32cf46ac0ca523f23d3370e44a3ae7642844063cbbf9"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_core.gd",
