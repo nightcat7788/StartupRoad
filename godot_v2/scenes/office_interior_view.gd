@@ -60,9 +60,9 @@ class OfficeStaticLayer extends Control:
 		if bg_tex != null:
 			if material is ShaderMaterial:
 				var sm: ShaderMaterial = material as ShaderMaterial
-				# Lv.1/Lv.2 偏暖奶油木质墙面需更强日光校准，Lv.3 仅需中和木饰面暖黄
-				sm.set_shader_parameter("u_strength", 0.86 if tier <= 2 else 0.64)
-				sm.set_shader_parameter("u_warm_desat", 0.68 if tier <= 2 else 0.52)
+				# Lv.1/Lv.2 奶油黄墙与蜂蜜木需强白平衡拉齐至现代浅灰白橡木，Lv.3 仅轻度去木墙暖黄
+				sm.set_shader_parameter("u_strength", 0.94 if tier <= 2 else 0.68)
+				sm.set_shader_parameter("u_warm_desat", 0.90 if tier <= 2 else 0.62)
 			# 背景贴图矩形必须与父层算出的完全一致（否则人物落点会与背景错位）
 			draw_texture_rect(bg_tex, owner_view._compute_bg_rect(s, tier), false, Color.WHITE)
 		# 顶部与底部克制冷蓝过渡带（柔和衔接 Opt1 午夜深蓝 HUD）
@@ -282,7 +282,7 @@ func _build_static_layer() -> void:
 	# 背景贴图会把人物整片盖掉。show_behind_parent 让静态层画到父层之后。
 	# 注意：实测不能用 z_index=-1 —— 同一画布里 z<0 的图层会被主场景背景整个盖掉。
 	_static_layer.show_behind_parent = true
-	_static_layer.material = ThemeFactory.make_opt1_daylight_material(0.86, 0.68, 0.035)
+	_static_layer.material = ThemeFactory.make_opt1_daylight_material(0.94, 0.90, 0.045)
 	add_child(_static_layer)
 	_apply_static_layer_rect()
 

@@ -130,8 +130,8 @@ func _build_ui() -> void:
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 
-	# 等比横向运镜全景长卷（接入 Opt1 晴空日光白平衡，消除偏黄怀旧雾）
-	var scroll_grade: ShaderMaterial = ThemeFactory.make_opt1_daylight_material(0.80, 0.64, 0.03)
+	# 等比横向运镜全景长卷（接入 Opt1 晴空日光白平衡 v2，彻底去怀旧黄褐雾）
+	var scroll_grade: ShaderMaterial = ThemeFactory.make_opt1_daylight_material(0.88, 0.82, 0.04)
 	_scroll_tex = TextureRect.new()
 	_scroll_tex.texture = ThemeFactory.get_intro_scroll_tex()
 	_scroll_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
-  "file_count": 371,
-  "uncompressed_bytes": 49427878,
+  "file_count": 372,
+  "uncompressed_bytes": 49429278,
   "files": [
     {
       "path": ".gitattributes",
@@ -1169,6 +1169,11 @@
       "sha256": "bd5272f94d6cd045aec6fe72dbdbcf90f073c8ce14cecd521ad6bb7f0bc02951"
     },
     {
+      "path": "godot_v2/assets/shaders/opt1_daylight_grade.gdshader",
+      "size": 1338,
+      "sha256": "108240bb34194d7e292c8ada015e29fbb5e8eca49f35876a06ab16a69623f3d9"
+    },
+    {
       "path": "godot_v2/assets/ui/icon_advance.png",
       "size": 7778,
       "sha256": "9605f50fa6cf6cab4c005425b974cfeae34fc09200333a1fcc76bd1205eac242"
@@ -1575,8 +1580,8 @@
     },
     {
       "path": "godot_v2/scenes/intro_scroll_overlay.gd",
-      "size": 28607,
-      "sha256": "2c198ef09d00ac8ddb1aa5d2dc8b5d0e6b88687975215352726d8e4f63b50a33"
+      "size": 28613,
+      "sha256": "2aab62ce824d825df9541d912ee029670a2a592f4b645987fc3d451f24267f14"
     },
     {
       "path": "godot_v2/scenes/landmark_build_context.gd",
@@ -1601,17 +1606,17 @@
     {
       "path": "godot_v2/scenes/maquette/maquette_core.gd",
       "size": 92875,
-      "sha256": "382ec91a9c0c1c880f2af4ad8e519a19f58fa2928d52f732efb3fa3cd63f28c4"
+      "sha256": "d6d281605b1711227e7dc312af63ef070901485d4e695f75330871161ebc7c2b"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_materials.gd",
-      "size": 44678,
-      "sha256": "ab7d386b9bc311fe67ee094f6bb87a308f24b9fe306635bbc42caea8a15768b2"
+      "size": 44663,
+      "sha256": "07181e6e3571e4945a0fe0e6eb6fc6ea61358d143cd1470b6a8232f4eb8a4e09"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_terrain.gd",
-      "size": 68759,
-      "sha256": "11f9b6178c131ac04ab6f2a326bc32b199ca90005b07a1416699eeb96be083eb"
+      "size": 68761,
+      "sha256": "e24627b4ea8c015284a51d90befd79afbcc9d73d56474d3165ebfd970c40efef"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_traffic.gd",
@@ -1620,8 +1625,8 @@
     },
     {
       "path": "godot_v2/scenes/office_interior_view.gd",
-      "size": 95238,
-      "sha256": "e102ca681e80cfff3302d0cc5d934cae6d466dced0f0f0bd8c9e493465842b7c"
+      "size": 95259,
+      "sha256": "937ed263d3589335e2f69fbc693dabdc81c812552b4a29debb079be36b0bea96"
     },
     {
       "path": "godot_v2/tests/audio_suite.gd",
@@ -1696,7 +1701,7 @@
     {
       "path": "godot_v2/ui/game_panels.gd",
       "size": 44360,
-      "sha256": "d124b27f4c833b13f8a688d898a450063a14c6ddeb4dc686fd95911934d10a7e"
+      "sha256": "844fdab0550566fdfa3d9b13163eee5600f86d5839f630c85609650761435233"
     },
     {
       "path": "godot_v2/ui/panels/estate_panel.gd",
@@ -1805,8 +1810,8 @@
     },
     {
       "path": "godot_v2/ui/theme_factory.gd",
-      "size": 41414,
-      "sha256": "3e3fa4ddac0ba1608db68b2dc4c2c8baff5a46ea7bae05e12e1ae69a54d663e6"
+      "size": 41462,
+      "sha256": "ea08b79fd0b1f07a435d579fc3dc5f296f8d9066feec035efce0d3be83bcae20"
     },
     {
       "path": "godot_v2/ui/ui_widgets.gd",

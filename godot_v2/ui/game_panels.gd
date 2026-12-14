@@ -443,7 +443,7 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 	var is_drawer: bool = (panel_id == "landmark")
 	# L1 非模态情景抽屉：关闭全局遮罩让玩家可边旋转缩放 3D 活城边操作地标；Android 触屏关闭整屏模糊保 60fps
 	_backdrop.visible = not is_drawer
-	_backdrop.color = Color(0.05, 0.09, 0.16, 0.44 if not ThemeFactory.touch_mode_active else 0.56)
+	_backdrop.color = Color(0.08, 0.13, 0.20, 0.54 if not ThemeFactory.touch_mode_active else 0.64)
 	if _backdrop_shader_mat == null and _backdrop.material is ShaderMaterial:
 		_backdrop_shader_mat = _backdrop.material as ShaderMaterial
 	if is_drawer or ThemeFactory.touch_mode_active:
@@ -452,7 +452,7 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 		_backdrop.material = _backdrop_shader_mat
 		_backdrop_shader_mat.set_shader_parameter("blur_px", 5.0)
 		_backdrop_shader_mat.set_shader_parameter("vignette", 0.38)
-		_backdrop_shader_mat.set_shader_parameter("desaturate", 0.16)
+		_backdrop_shader_mat.set_shader_parameter("desaturate", 0.55)
 	_modal_center.visible = not is_drawer
 	_drawer_card.visible = is_drawer
 	if _modal_scroll != null:

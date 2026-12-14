@@ -1643,7 +1643,7 @@ func _sync_airship_ad_visuals() -> void:
 # ==============================================================================
 func _scatter_lot_trees(parent: Node3D, pts: Array) -> void:
 	# 千人小镇式行道树：石材树池 + 土壤面 + 树干 + 4 簇环形 + 1 簇顶冠扰动二十面体树冠（实例色差）+ 树下接触暗影，全部合批
-	var palette: Array[Color] = [Color("#4A7A3A"), Color("#568842"), Color("#3D6B32"), Color("#639448"), Color("#47723B"), Color("#548140")]
+	var palette: Array[Color] = [Color("#547849"), Color("#5E8250"), Color("#486B41"), Color("#678A56"), Color("#51724A"), Color("#5B7D4E")]
 	for i in range(pts.size()):
 		var p: Vector3 = pts[i]
 		var seed_t: int = absi(int(round(p.x * 13.0 + p.z * 7.0)) + i * 29)
