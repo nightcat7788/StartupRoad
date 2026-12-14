@@ -2501,11 +2501,129 @@ static func _find_product_by_key(state: GameState, pkey: String) -> Dictionary:
 	return {}
 
 
+static func _run_auto_fair_pricing_if_enabled(state: GameState, events: Array, data: DataLoader = null) -> void:
+	if state == null or not state.auto_fair_pricing_active():
+		return
+	var res: Dictionary = optimize_all_prices(state, data)
+	var changed: int = int(res.get("changed", 0))
+	if bool(res.get("ok", false)) and changed > 0:
+		events.append({
+			"type": "auto_pricing",
+			"text": "智能公允调价：已按当季行情自动校准 %d 款在售商品售价。" % changed,
+		})
+
+
+static func monthly_decision_alerts(state: GameState, data: DataLoader) -> Array:
+	# v3.0 月度「真决策待办」聚合：日常机械运营静默跑完，只在会改变战略走向时高亮红点提示
+	var alerts: Array = []
+	if state == null:
+		return alerts
+	# 1. 新品研发已达 80% RC 封测或 100% 就绪可发售
+	for p_raw in state.active_projects:
+		var p: Dictionary = p_raw as Dictionary
+		var prog: float = float(p.get("progress", 0.0))
+		if prog >= 80.0:
+			var p_nm: String = String(p.get("name", "在研新品"))
+			alerts.append({
+				"kind": "ready_launch",
+				"severity": "high",
+				"title": "新品可封测/发售：%s" % p_nm,
+				"detail": "研发进度已达 %d%%，前往研发工坊确认发售或冲刺封测。" % int(round(prog)),
+				"goto_panel": "research",
+				"goto_tab": 0,
+				"goto_view": "",
+			})
+			break
+	# 2. 活跃法务诉讼待应对
+	if not state.active_lawsuits.is_empty():
+		var lw: Dictionary = state.active_lawsuits[0] as Dictionary
+		alerts.append({
+			"kind": "active_lawsuit",
+			"severity": "high",
+			"title": "海淀法务诉讼待应对（%d 宗）" % state.active_lawsuits.size(),
+			"detail": "涉诉方【%s】· 前往商战与法务中心应诉或和解。" % String(lw.get("rival_name", "友商")),
+			"goto_panel": "rivalry",
+			"goto_tab": 0,
+			"goto_view": "",
+		})
+	# 3. 核心员工低忠离职/被挖角风险
+	var low_loy_names: Array[String] = []
+	for m_raw in state.staff:
+		var m: Dictionary = m_raw as Dictionary
+		if int(m.get("loyalty", 80)) < 55:
+			low_loy_names.append(String(m.get("name", "员工")))
+	if not low_loy_names.is_empty():
+		alerts.append({
+			"kind": "low_loyalty",
+			"severity": "high",
+			"title": "员工低忠预警（%d 人 <55）" % low_loy_names.size(),
+			"detail": "%s 忠诚度偏低，建议稳忠加薪或开启全托管。" % "、".join(low_loy_names.slice(0, 3)),
+			"goto_panel": "talent",
+			"goto_tab": 0,
+			"goto_view": "",
+		})
+	# 4. 现金流紧张告警（低于 2 个月固定开销或现金告负）
+	var fixed_cost: int = int(EstateSim.total_monthly_rent(state))
+	for m_s in state.staff:
+		fixed_cost += int((m_s as Dictionary).get("monthly_salary", 0))
+	if state.cash < 0 or (fixed_cost > 0 and state.cash < fixed_cost * 2):
+		alerts.append({
+			"kind": "cash_crunch",
+			"severity": "high",
+			"title": "现金流警戒 · 余额 %s" % ThemeFactory.fmt_compact_money(state.cash),
+			"detail": "当前现金不足 2 月固定开销（约 %s/月），建议回笼资金或申请信贷。" % ThemeFactory.fmt_compact_money(fixed_cost),
+			"goto_panel": "finance",
+			"goto_tab": 0,
+			"goto_view": "",
+		})
+	# 5. 托管例外提醒（复用 auto_restock_exceptions，零重复逻辑）
+	for ex_raw in auto_restock_exceptions(state, data):
+		var ex: Dictionary = ex_raw as Dictionary
+		var ek: String = String(ex.get("kind", ""))
+		var g_panel: String = "research" if ek == "rd_budget_conflict" else ("talent" if ek == "auto_ops_cap_exceeded" else "market")
+		alerts.append({
+			"kind": ek,
+			"severity": "info",
+			"title": String(ex.get("title", "托管例外提醒")),
+			"detail": String(ex.get("text", "")),
+			"goto_panel": g_panel,
+			"goto_tab": 0,
+			"goto_view": "",
+		})
+	# 6. 地标扩建时机提示（货架满载且现金充裕，跳过开局首月以免打扰新手引导）
+	if state.turn_index >= 2 and data != null:
+		var used_slots: int = state.agencies.size() + state.own_products.size()
+		var max_slots: int = EstateSim.max_agency_slots(state)
+		if max_slots > 0 and used_slots >= max_slots:
+			var cheapest_r: int = 999999999
+			for lm_raw in data.landmarks:
+				var lm_d: Dictionary = lm_raw as Dictionary
+				if not EstateSim.is_landmark_open(lm_d, state.year) or EstateSim.is_vacant_plot(lm_d):
+					continue
+				if not EstateSim.get_site_by_landmark(state, int(lm_d["id"])).is_empty():
+					continue
+				var r_lm: int = EstateSim.current_rent(lm_d, state.year)
+				if r_lm > 0 and r_lm < cheapest_r:
+					cheapest_r = r_lm
+			if cheapest_r < 999999999 and state.cash >= cheapest_r * 3:
+				alerts.append({
+					"kind": "expand_ready",
+					"severity": "info",
+					"title": "卖场柜位已满（%d/%d）可扩建地标" % [used_slots, max_slots],
+					"detail": "资金充裕，可在 3D 沙盘租入新专卖卖场或升级总部扩充柜位。",
+					"goto_panel": "",
+					"goto_tab": 0,
+					"goto_view": "city",
+				})
+	return alerts
+
+
 static func settle_monthly_market(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array) -> Dictionary:
 	# 自动补货与供销托管前先同步退市与淘汰标记，避免替已退市或即将淘汰商品买进废库存
 	sync_product_lifecycle_flags(state, data)
 	_run_auto_restock_if_enabled(state, events, data)
 	_run_auto_orders_if_enabled(state, events, data)
+	_run_auto_fair_pricing_if_enabled(state, events, data)
 	var store_cap: int = EstateSim.total_store_capacity(state)
 	var sales_info: Dictionary = TalentSim.room_power(state, "sales")
 	var sales_count: int = int(sales_info.get("count", 0))

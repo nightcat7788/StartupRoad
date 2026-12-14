@@ -1,7 +1,9 @@
 class_name GameState
 extends RefCounted
 
-const SAVE_VERSION: int = 2
+const SAVE_VERSION: int = 3
+const MIN_SAVE_VERSION: int = 3
+static var last_load_error: String = ""
 const RD_BONUS_CAP: float = 0.45
 # 永久销量加成上限：与 RD_BONUS_CAP 同口径，运行时写入点与读档钳制必须用同一个常量。
 # 旧写法只有读档端夹到 2.0、运行期无上限，存读一趟就会把超出的部分静默截断（往返不对称）。
@@ -134,6 +136,8 @@ var auto_renew_agencies: bool = false
 var auto_restock_enabled: bool = false
 # v2.9 分级托管策略：0=全手动 / 1=自动补货 / 2=供销托管(补货+订单) / 3=全托管(补货+订单+续约+加薪稳忠)
 var auto_ops_mode: int = 0
+# v3.0 运营自动驾驶扩展：智能公允调价（每月结算前自动按当季行情与竞争力校准售价）
+var auto_fair_pricing: bool = false
 var quiet_visitors: bool = false
 var rd_tech_platforms: Array = []
 var mission_used_turns: Dictionary = {}
@@ -413,6 +417,25 @@ func auto_raise_active() -> bool:
 	return auto_ops_mode >= 3
 
 
+func auto_fair_pricing_active() -> bool:
+	return auto_fair_pricing
+
+
+func active_autopilot_count() -> int:
+	var n: int = 0
+	if auto_restock_active():
+		n += 1
+	if auto_orders_active():
+		n += 1
+	if auto_renew_active():
+		n += 1
+	if auto_raise_active():
+		n += 1
+	if auto_fair_pricing_active():
+		n += 1
+	return n
+
+
 func date_string() -> String:
 	return "%d年%02d月" % [year, month]
 
@@ -560,6 +583,7 @@ func to_dict() -> Dictionary:
 		"auto_renew_agencies": auto_renew_agencies,
 		"auto_restock_enabled": auto_restock_enabled,
 		"auto_ops_mode": auto_ops_mode,
+		"auto_fair_pricing": auto_fair_pricing,
 		"quiet_visitors": quiet_visitors,
 		"rd_tech_platforms": rd_tech_platforms.duplicate(),
 		"mission_used_turns": mission_used_turns.duplicate(true),
@@ -625,8 +649,13 @@ static func _safe_float(value: Variant, fallback: float, low: float, high: float
 
 
 static func from_dict(d: Dictionary) -> GameState:
+	last_load_error = ""
 	var sv: int = _safe_int(d.get("save_version", 1), 1, 1, 1000000)
+	if sv < MIN_SAVE_VERSION:
+		last_load_error = "该存档为旧版 v%d 格式，v3.0 全新架构不再兼容 v2.x 旧档，请开启新局或覆盖该槽位。" % sv
+		return null
 	if sv > SAVE_VERSION:
+		last_load_error = "该存档来自更新版本（v%d），当前 v%d 无法读取。" % [sv, SAVE_VERSION]
 		push_warning("GameState: save_version %d is newer than supported version %d" % [sv, SAVE_VERSION])
 		return null
 	var st: GameState = GameState.new()
@@ -762,6 +791,7 @@ static func from_dict(d: Dictionary) -> GameState:
 		st.auto_ops_mode = _safe_int(d.get("auto_ops_mode", 0), 0, 0, 3)
 	else:
 		st.auto_ops_mode = 1 if st.auto_restock_enabled else 0
+	st.auto_fair_pricing = bool(d.get("auto_fair_pricing", false))
 	st.quiet_visitors = bool(d.get("quiet_visitors", false))
 	st.rd_tech_platforms = _dup_arr(d, "rd_tech_platforms")
 	var mut_raw: Variant = d.get("mission_used_turns", {})
@@ -877,16 +907,20 @@ func save_autosave(primary_path: String = AUTOSAVE_PATH, backup_path: String = A
 
 
 static func load_from_file(path: String) -> GameState:
+	last_load_error = ""
 	if not FileAccess.file_exists(path):
+		last_load_error = "存档文件不存在。"
 		return null
 	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
 	if f == null:
+		last_load_error = "无法打开存档文件。"
 		return null
 	var raw_txt: String = f.get_as_text()
 	f.close()
 	var json: JSON = JSON.new()
 	if json.parse(raw_txt) == OK and json.data is Dictionary:
 		return GameState.from_dict(json.data as Dictionary)
+	last_load_error = "存档文件内容已损坏，无法解析。"
 	return null
 
 
@@ -895,16 +929,18 @@ static func slot_meta(path: String) -> Dictionary:
 		return {"exists": false}
 	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
 	if f == null:
-		return {"exists": false}
+		return {"exists": false, "error": "无法读取存档文件"}
 	var raw_txt: String = f.get_as_text()
 	f.close()
 	var json: JSON = JSON.new()
 	if json.parse(raw_txt) != OK or not (json.data is Dictionary):
-		return {"exists": false}
+		return {"exists": false, "error": "存档文件已损坏，无法解析"}
 	var d: Dictionary = json.data as Dictionary
 	var sv: int = _safe_int(d.get("save_version", 1), 1, 1, 1000000)
+	if sv < MIN_SAVE_VERSION:
+		return {"exists": false, "legacy_version": sv, "error": "旧版 v%d 存档（v3.0 全新架构不兼容，请开启新局或覆盖）" % sv}
 	if sv > SAVE_VERSION:
-		return {"exists": false}
+		return {"exists": false, "future_version": sv, "error": "更新版本 v%d 存档（当前 v%d 无法读取）" % [sv, SAVE_VERSION]}
 	var yr: int = _safe_int(d.get("year", 1984), 1984, 1984, 9999)
 	var mo: int = _safe_int(d.get("month", 1), 1, 1, 12)
 	var unix_t: int = _safe_int(d.get("saved_unix", 0), 0, 0, 9223372036854775807)

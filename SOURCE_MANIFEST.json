@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 372,
-  "uncompressed_bytes": 49429278,
+  "uncompressed_bytes": 49450077,
   "files": [
     {
       "path": ".gitattributes",
@@ -1375,8 +1375,8 @@
     },
     {
       "path": "godot_v2/core/game_state.gd",
-      "size": 40221,
-      "sha256": "5c173122e474163bd9b3c46acdffc9c47f761fd89fdaed1b6cfbc6071f6c59b9"
+      "size": 41731,
+      "sha256": "e176f591fa9b96fd3546a7aaad5db3741a837fb2d51ffc56a5ce3998c4d06568"
     },
     {
       "path": "godot_v2/core/guide_steps.gd",
@@ -1390,8 +1390,8 @@
     },
     {
       "path": "godot_v2/core/market_sim.gd",
-      "size": 154400,
-      "sha256": "6609880f66351e7ac713f64009e2d656ba346144c47f76656f093dfea8f9f7ae"
+      "size": 159343,
+      "sha256": "ed439668a9e6420195702eb90a08e90acccf8b18e803ec63c24f47350d23de0c"
     },
     {
       "path": "godot_v2/core/notice_flow_controller.gd",
@@ -1590,8 +1590,8 @@
     },
     {
       "path": "godot_v2/scenes/main.gd",
-      "size": 226182,
-      "sha256": "ac7f3c14972a78e22ec221460f30febc9d0b59fd0707907c82a2a505759f1b6b"
+      "size": 234608,
+      "sha256": "1daddc97818826096c7b1a1322507ea982115cf87c6642e84b1f6f8bcc140481"
     },
     {
       "path": "godot_v2/scenes/main.tscn",
@@ -1640,13 +1640,13 @@
     },
     {
       "path": "godot_v2/tests/deep_qa_suite.gd",
-      "size": 107843,
-      "sha256": "482264bac3944662614efc29d9f0ecc55fd887045777274c71403c04b902fd3a"
+      "size": 111220,
+      "sha256": "c442392e5642fa0e11ca34b474261b34d7a0d1e610a80c3581cc707266011218"
     },
     {
       "path": "godot_v2/tests/deep_ui_e2e.gd",
-      "size": 148493,
-      "sha256": "72c7019561e1ab15872138d04a550db3bc72a3401bb22c644bfb50c023a6e7dc"
+      "size": 150900,
+      "sha256": "d424cd3540ecba5c8485a523cf6a6d57a2ebc6742251002ad7f8f40afabca570"
     },
     {
       "path": "godot_v2/tests/export_bgm_wav.gd",
@@ -1685,8 +1685,8 @@
     },
     {
       "path": "godot_v2/tests/stage3_sim_test.gd",
-      "size": 133755,
-      "sha256": "cd0ba073be5b7c333c60891676bd53d71adda3e758df2db48e8d47d9cdf5388c"
+      "size": 133802,
+      "sha256": "c9a82611d3133adb97dd45fc36de13ed2b53712f2fe09561bac8a64a776c0ba9"
     },
     {
       "path": "godot_v2/tests/ui_smoke_test.gd",
@@ -1800,8 +1800,8 @@
     },
     {
       "path": "godot_v2/ui/panels/settings_saves_panel.gd",
-      "size": 37866,
-      "sha256": "2a4031975f2798ef6a31e9d06906253250b924be75c37e15ad29a199dda03f4a"
+      "size": 37955,
+      "sha256": "307c5e379348a76234f3474f8ca47718fd8c88887e640eee728b6c7c809a16d2"
     },
     {
       "path": "godot_v2/ui/panels/talent_panel.gd",

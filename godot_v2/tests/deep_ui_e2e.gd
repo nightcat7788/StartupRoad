@@ -2258,6 +2258,37 @@ func _process(_delta: float) -> bool:
 		var meta_txt_q: String = String(meta_lbl_q.text) if meta_lbl_q != null else ""
 		_assert(String(meta_txt_q).find("未投放") == -1 and String(meta_txt_q).find("口径测试品") != -1 and String(meta_txt_q).find("+") != -1, "Ad Hover Tip: with only product ads running the airship tip names the featured product and its boost (got '%s')" % meta_txt_q)
 
+		_assert(String(meta_txt_q).find("未投放") == -1 and String(meta_txt_q).find("口径测试品") != -1 and String(meta_txt_q).find("+") != -1, "Ad Hover Tip: with only product ads running the airship tip names the featured product and its boost (got '%s')" % meta_txt_q)
+
+		# v3.0 M3 UI E2E: L1 非模态运营自动驾驶浮卡、真决策红点跳转与底部 5 坞跨面板直切
+		var btn_ap_q: Button = _main.get("_btn_autopilot") as Button
+		var pop_ap_q: Control = _main.get("_autopilot_popover") as Control
+		var dot_ap_q: Control = _main.get("_dot_autopilot") as Control
+		_assert(btn_ap_q != null and pop_ap_q != null, "v3.0 M3 HUD: top bar mounts Autopilot pill and L1 non-modal popover")
+		st_q.staff.append({"id": 9901, "name": "李关键", "loyalty": 42, "monthly_salary": 1800, "room": "lab"})
+		_main.call("_sync_all_views")
+		_assert(dot_ap_q != null and dot_ap_q.visible, "v3.0 M3 HUD: low-loyalty staff triggers Autopilot high-priority red dot")
+		if btn_ap_q != null:
+			btn_ap_q.pressed.emit()
+		_assert(pop_ap_q != null and pop_ap_q.visible and not bool(panels_q.get("visible")), "v3.0 M3 HUD: clicking Autopilot opens L1 non-modal popover without opening blocking modal")
+		var b_full_ap: Button = _find_any_button_by_substr(pop_ap_q, "全权托管")
+		var b_price_ap: Button = _find_any_button_by_substr(pop_ap_q, "智能公允调价")
+		if b_full_ap != null:
+			b_full_ap.pressed.emit()
+		if b_price_ap != null:
+			b_price_ap.pressed.emit()
+		_assert(st_q.auto_ops_mode == 3 and st_q.auto_fair_pricing_active() and st_q.active_autopilot_count() == 5, "v3.0 M3 HUD: popover toggles full autopilot + auto_fair_pricing to 5/5")
+		var b_go_ap: Button = _find_any_button_by_substr(pop_ap_q, "前往")
+		_assert(b_go_ap != null, "v3.0 M3 HUD: popover lists clickable decision alert jump button")
+		if b_go_ap != null:
+			b_go_ap.pressed.emit()
+		_assert(pop_ap_q != null and not pop_ap_q.visible and bool(panels_q.get("visible")), "v3.0 M3 HUD: clicking decision jump closes L1 popover and opens target workbench")
+		# 5 坞跨工作台直切（不先关窗直接从人才切资本）
+		var btn_stk_q: Button = _main.get("_btn_stocks") as Button
+		if btn_stk_q != null:
+			btn_stk_q.pressed.emit()
+		_assert(bool(panels_q.get("visible")) and String(panels_q.get("_current_panel")) == "stocks", "v3.0 M3 L2 Dock: clicking dock hub switches workbenches directly without closing first")
+
 		_assert(_completed_steps == 21, "P0-1 Step Sentinel: all 21 E2E steps completed without silent skip (%d/21)" % _completed_steps)
 		print("DEEP_UI_E2E_SENTINEL: steps=%d/21" % _completed_steps)
 		print("DEEP_UI_E2E_RESULTS: passed=%d failed=%d" % [_passed, _failed])

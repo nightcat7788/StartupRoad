@@ -448,7 +448,7 @@ func _test_save_integrity_and_corruption(data: DataLoader) -> void:
 	_assert(GameState.load_from_file("user://non_existent_zgc_slot_999.json") == null, "Corruption: missing file returns null safely")
 	# 语义损坏：外层 JSON 合法，但嵌套记录、日期与关键数值非法时必须安全迁移而非脚本报错
 	var semantic_bad: GameState = GameState.from_dict({
-		"save_version": 2, "year": -4, "month": 99, "turn_index": -7,
+		"save_version": GameState.SAVE_VERSION, "year": -4, "month": 99, "turn_index": -7,
 		"cash": {"bad": true}, "reputation": 999, "rep_progress": {"bad": true},
 		"next_product_id": [], "month_ledger": {"sales_revenue": {"bad": true}},
 		"active_patent_royalties": [17, {"product_id": 1, "months_left": 3}],
@@ -1636,3 +1636,49 @@ func _test_audit_regressions(data: DataLoader) -> void:
 	_assert(st15_rt.achieved_milestones.has("ms_first_product"), "Audit #15: ms_first_product unlocks via total_own_products_launched after retirement")
 	var score15: Dictionary = ProgressionSim.evaluate_final_score(st15_rt, data)
 	_assert(int(score15.get("ipo_year", 0)) == 1999, "Audit #15: evaluate_final_score exposes exact ipo_year")
+
+	# v3.0 M3: SAVE_VERSION=3 旧档友好拒绝 + 智能公允调价 + 月度真决策待办引擎
+	_assert(GameState.SAVE_VERSION == 3 and GameState.MIN_SAVE_VERSION == 3, "v3.0 M3 Save: SAVE_VERSION upgraded cleanly to 3")
+	var v2_legacy_st: GameState = GameState.from_dict({"save_version": 2, "year": 1992, "company_name": "旧版企业"})
+	_assert(v2_legacy_st == null and GameState.last_load_error.find("旧版 v2") != -1, "v3.0 M3 Save: legacy v2 dict rejected with clear Chinese version error")
+	var v2_tmp_p: String = "user://zgc_v3_legacy_test_tmp.json"
+	var f_v2: FileAccess = FileAccess.open(v2_tmp_p, FileAccess.WRITE)
+	if f_v2 != null:
+		f_v2.store_string("{\"save_version\": 2, \"year\": 1992, \"company_name\": \"旧版文件\"}")
+		f_v2.close()
+	var v2_meta: Dictionary = GameState.slot_meta(v2_tmp_p)
+	_assert(not bool(v2_meta.get("exists", true)) and int(v2_meta.get("legacy_version", 0)) == 2 and String(v2_meta.get("error", "")).find("v2") != -1, "v3.0 M3 Save: slot_meta flags legacy v2 save with user-facing error")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(v2_tmp_p))
+
+	var st_m3: GameState = TurnEngine.create_new_game(data, "heir", "自动驾驶测企", 3030)
+	st_m3.cash = 900000
+	var p_m3: int = int(MarketSim.available_catalog(st_m3, data)[0]["pid"])
+	MarketSim.sign_agency(st_m3, data, p_m3, 30)
+	st_m3.set_auto_ops_mode(3)
+	st_m3.auto_fair_pricing = true
+	_assert(st_m3.active_autopilot_count() == 5, "v3.0 M3 Autopilot: full mode + auto_fair_pricing reports 5/5 active")
+	var st_m3_rt: GameState = GameState.from_dict(st_m3.to_dict())
+	_assert(st_m3_rt != null and st_m3_rt.auto_fair_pricing_active() and st_m3_rt.active_autopilot_count() == 5, "v3.0 M3 Save: v3 round-trip preserves auto_fair_pricing and 5/5 autopilot state")
+	# 故意把售价调偏，推进一月应触发智能公允调价并自动校准
+	var cost_m3: int = int(st_m3_rt.agencies[0]["cost_price"])
+	st_m3_rt.agencies[0]["sell_price"] = cost_m3 + 20
+	var tr_m3: Array = TurnEngine.advance_month(st_m3_rt, data)
+	var saw_ap_ev: bool = false
+	for ev_m3 in tr_m3:
+		if String((ev_m3 as Dictionary).get("type", "")) == "auto_pricing":
+			saw_ap_ev = true
+			break
+	_assert(saw_ap_ev and int(st_m3_rt.agencies[0]["sell_price"]) > cost_m3 + 20, "v3.0 M3 Autopilot: auto_fair_pricing recalibrates skewed price on monthly advance")
+
+	# 月度真决策待办：平静局零告警；注入 4 类真危机后精确命中
+	var st_al: GameState = TurnEngine.create_new_game(data, "heir", "待办测企", 3031)
+	_assert(MarketSim.monthly_decision_alerts(st_al, data).is_empty(), "v3.0 M3 Alerts: calm opening month produces zero decision alerts")
+	st_al.active_projects.append({"id": 1, "name": "星火OS", "progress": 85.0})
+	st_al.active_lawsuits.append({"rival_name": "宏达微电子", "claim": 50000})
+	st_al.staff.append({"id": 999, "name": "张核心", "loyalty": 40, "monthly_salary": 2000, "room": "lab"})
+	st_al.cash = -5000
+	var al_list: Array = MarketSim.monthly_decision_alerts(st_al, data)
+	var al_kinds: Dictionary = {}
+	for al_i in al_list:
+		al_kinds[String((al_i as Dictionary).get("kind", ""))] = true
+	_assert(al_kinds.has("ready_launch") and al_kinds.has("active_lawsuit") and al_kinds.has("low_loyalty") and al_kinds.has("cash_crunch"), "v3.0 M3 Alerts: detects ready_launch, active_lawsuit, low_loyalty, and cash_crunch cleanly")

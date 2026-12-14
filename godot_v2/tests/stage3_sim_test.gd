@@ -39,9 +39,9 @@ func _init() -> void:
 
 
 func _test_gamestate_backward_compat(data: DataLoader) -> void:
-	# Old v2 dict lacking Stage 3 fields must load cleanly with safe defaults
+	# Partial v3 dict lacking optional fields must load cleanly with safe defaults
 	var old_v2: Dictionary = {
-		"save_version": 2,
+		"save_version": GameState.SAVE_VERSION,
 		"year": 1990,
 		"month": 5,
 		"company_name": "旧档科技",
@@ -838,7 +838,7 @@ func _test_commercial_chronicle_events_endings(data: DataLoader) -> void:
 func _test_code_audit_bugfix_regressions(data: DataLoader) -> void:
 	# 1. GameState.from_dict() survives null / wrong-type container fields
 	var bad_save: Dictionary = {
-		"save_version": 2,
+		"save_version": GameState.SAVE_VERSION,
 		"year": 1995,
 		"month": 6,
 		"agencies": null,

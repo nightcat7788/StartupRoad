@@ -95,12 +95,13 @@ static func render_saves(box: VBoxContainer, state: GameState, on_save_slot: Cal
 		hb.add_child(info_v)
 		info_v.add_child(UiWidgets.make_label("存档槽 %d · %s" % [slot, String(meta.get("company_name", "空槽位")) if exists else ("无法读取的存档" if unreadable else "空槽位")], 15, ThemeFactory.COL_TEXT, true))
 		var ts_m: String = String(meta.get("saved_at", ""))
+		var err_m: String = String(meta.get("error", ""))
 		var sub_s: String = "%s  ·  现金 %s%s%s" % [
 			String(meta.get("date", "")),
 			ThemeFactory.fmt_money(int(meta.get("cash", 0))),
 			"  ·  已IPO上市" if bool(meta.get("ipo", false)) else "",
 			("  ·  保存于 %s" % ts_m) if not ts_m.is_empty() else "",
-		] if exists else ("文件存在但无法读取（存档版本不兼容或已损坏）" if unreadable else "尚无存档记录")
+		] if exists else ((err_m if not err_m.is_empty() else "文件存在但无法读取（存档版本不兼容或已损坏）") if unreadable else "尚无存档记录")
 		info_v.add_child(UiWidgets.make_label(sub_s, 12, ThemeFactory.COL_MUTED))
 
 		var s_idx: int = slot

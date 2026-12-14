@@ -185,6 +185,10 @@ var _map_ad_cap_badge: PanelContainer = null
 var _map_ad_cap_lbl: Label = null
 var _map_ad_tools_box: VBoxContainer = null
 var _map_ad_tools_toggle: Button = null
+var _btn_autopilot: Button = null
+var _dot_autopilot: PanelContainer = null
+var _autopilot_popover: PanelContainer = null
+var _autopilot_body: VBoxContainer = null
 var _autosave_path_override: String = ""
 var _autosave_backup_override: String = ""
 var _last_autosave_turn: int = -1
@@ -546,6 +550,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		if _map_ad_tools_box != null:
 			_map_ad_tools_box.visible = false
 		_sync_map_ad_popover_height()
+		get_viewport().set_input_as_handled()
+		return
+	if kc == KEY_ESCAPE and _autopilot_popover != null and _autopilot_popover.visible:
+		_toggle_autopilot_popover(false)
 		get_viewport().set_input_as_handled()
 		return
 	if kc == KEY_ESCAPE and _diorama_mode:
@@ -2388,6 +2396,18 @@ func _build_top_hud() -> void:
 	sys_hb.add_theme_constant_override("separation", 3)
 	sys_island.add_child(sys_hb)
 
+	_btn_autopilot = Button.new()
+	_btn_autopilot.text = "托管"
+	_btn_autopilot.tooltip_text = "运营自动驾驶与本月真决策待办（L1 非模态浮卡，不遮挡 3D 城景）"
+	_btn_autopilot.custom_minimum_size = Vector2(52, 26)
+	_btn_autopilot.add_theme_font_size_override("font_size", 11)
+	_btn_autopilot.add_theme_font_override("font", ThemeFactory.get_bold_font())
+	ThemeFactory.style_hud_pill_tab(_btn_autopilot, false)
+	_btn_autopilot.pressed.connect(func() -> void: _toggle_autopilot_popover())
+	sys_hb.add_child(_btn_autopilot)
+	_dot_autopilot = UiWidgets.attach_hud_badge_dot(_btn_autopilot, ThemeFactory.COL_RED)
+	_dot_autopilot.visible = false
+
 	_btn_hide_ui = Button.new()
 	_btn_hide_ui.text = "观景"
 	_btn_hide_ui.tooltip_text = "隐藏全部 HUD 纯享 3D 中关村城景（快捷键 H）"
@@ -2892,8 +2912,37 @@ func _build_map_overlays() -> void:
 	)
 	mad_ft.add_child(b_go_mkt)
 
+	# 4d. v3.0 L1 非模态「运营自动驾驶 & 本月真决策待办」浮卡（不遮挡、不锁 3D 镜头）
+	_autopilot_popover = UiWidgets.BrassModalShell.new(ThemeFactory.COL_SURFACE, 10, 10)
+	_autopilot_popover.visible = false
+	_autopilot_popover.anchor_left = 1.0
+	_autopilot_popover.anchor_right = 1.0
+	_autopilot_popover.anchor_top = 0.0
+	_autopilot_popover.anchor_bottom = 0.0
+	_autopilot_popover.offset_left = -356
+	_autopilot_popover.offset_right = -14
+	_autopilot_popover.offset_top = 60
+	_autopilot_popover.offset_bottom = 432
+	_game_layer.add_child(_autopilot_popover)
+	var ap_root: VBoxContainer = VBoxContainer.new()
+	ap_root.add_theme_constant_override("separation", 7)
+	_autopilot_popover.add_child(ap_root)
+	var ap_hdr_bar: PanelContainer = UiWidgets.make_dark_pine_header_bar("运营自动驾驶 · 本月真决策", "settings")
+	ap_root.add_child(ap_hdr_bar)
+	var ap_hdr_hb: HBoxContainer = ap_hdr_bar.get_child(0) as HBoxContainer
+	var ap_close: Button = Button.new()
+	ap_close.text = "收起"
+	ap_close.custom_minimum_size = Vector2(40, 22)
+	ap_close.add_theme_font_size_override("font_size", 11)
+	ThemeFactory.style_hud_button(ap_close, ThemeFactory.COL_GOLD, 5, 5, 2)
+	ap_close.pressed.connect(func() -> void: _toggle_autopilot_popover(false))
+	ap_hdr_hb.add_child(ap_close)
+	_autopilot_body = VBoxContainer.new()
+	_autopilot_body.add_theme_constant_override("separation", 6)
+	ap_root.add_child(_autopilot_body)
+
 	_build_era_quest_card()
-	_city_view.set_hud_occluder_controls([_guide_card, _cmd_strip, _zoom_pod, _city_pulse_pill, _map_filter_bar, _map_filter_popup, _map_district_bar, _map_ad_btn_wrap, _map_ad_popover, _era_card])
+	_city_view.set_hud_occluder_controls([_guide_card, _cmd_strip, _zoom_pod, _city_pulse_pill, _map_filter_bar, _map_filter_popup, _map_district_bar, _map_ad_btn_wrap, _map_ad_popover, _autopilot_popover, _era_card])
 
 
 func _build_era_quest_card() -> void:
@@ -3569,6 +3618,132 @@ func _sync_command_strip_visibility() -> void:
 	_cmd_strip.visible = SHOW_TIME_STRIP and (not _diorama_mode) and vp_w >= 1280.0
 
 
+func _toggle_autopilot_popover(force_state: Variant = null) -> void:
+	if _autopilot_popover == null:
+		return
+	var next_v: bool = (not _autopilot_popover.visible) if force_state == null else bool(force_state)
+	_autopilot_popover.visible = next_v
+	if next_v:
+		if _map_ad_popover != null and _map_ad_popover.visible:
+			_toggle_map_ad_popover(false)
+		_refresh_autopilot_ui()
+		if _audio != null:
+			_audio.play_sfx("click")
+	else:
+		_refresh_autopilot_ui()
+
+
+func _refresh_autopilot_ui() -> void:
+	if state == null:
+		return
+	var alerts: Array = MarketSim.monthly_decision_alerts(state, data)
+	var hi_cnt: int = 0
+	for a_raw in alerts:
+		if String((a_raw as Dictionary).get("severity", "info")) == "high":
+			hi_cnt += 1
+	var on_cnt: int = state.active_autopilot_count()
+	if _btn_autopilot != null:
+		var is_open: bool = _autopilot_popover != null and _autopilot_popover.visible
+		if alerts.size() > 0:
+			_btn_autopilot.text = "托管·%d" % alerts.size()
+		elif on_cnt > 0:
+			_btn_autopilot.text = "托管 %d/5" % on_cnt
+		else:
+			_btn_autopilot.text = "托管"
+		ThemeFactory.style_hud_pill_tab(_btn_autopilot, is_open or on_cnt > 0)
+	if _dot_autopilot != null:
+		_dot_autopilot.visible = hi_cnt > 0
+	if _autopilot_popover == null or not _autopilot_popover.visible or _autopilot_body == null:
+		return
+	for ch in _autopilot_body.get_children():
+		ch.queue_free()
+
+	var cov: Dictionary = MarketSim.auto_ops_coverage(state)
+	_autopilot_body.add_child(UiWidgets.make_label(
+		"已启 %d/5 项策略 · 管理部月托管上限 %d 款" % [on_cnt, int(cov.get("cap", 3))],
+		11, ThemeFactory.COL_TEXT_SUB, true
+	))
+	var mode_row: HBoxContainer = HBoxContainer.new()
+	mode_row.add_theme_constant_override("separation", 4)
+	_autopilot_body.add_child(mode_row)
+	for m_spec in [
+		{"m": 0, "t": "手动", "tip": "关闭全部月度托管"},
+		{"m": 1, "t": "自动补货", "tip": "低库存商品自动安全补货"},
+		{"m": 2, "t": "供销托管", "tip": "自动补货 + 现货订单自动履约"},
+		{"m": 3, "t": "全权托管", "tip": "补货 + 交单 + 代理自动续约 + 低忠自动稳忠"},
+	]:
+		var mv: int = int(m_spec["m"])
+		var mb: Button = Button.new()
+		mb.text = String(m_spec["t"])
+		mb.tooltip_text = String(m_spec["tip"])
+		mb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		mb.custom_minimum_size = Vector2(0, 28)
+		UiWidgets.style_console_key(mb, state.auto_ops_mode == mv, ThemeFactory.COL_AGENCY, true)
+		mb.pressed.connect(func() -> void:
+			state.set_auto_ops_mode(mv)
+			_show_toast("运营自动驾驶已切换至【%s】。" % String(m_spec["t"]))
+			_sync_all_views()
+		)
+		mode_row.add_child(mb)
+
+	var b_price: Button = Button.new()
+	b_price.text = ("✓ 智能公允调价：已开启（每月自动校准建议价）" if state.auto_fair_pricing_active() else "○ 智能公允调价：已关闭（点击开启自动校准）")
+	b_price.custom_minimum_size = Vector2(0, 30)
+	b_price.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UiWidgets.style_console_key(b_price, state.auto_fair_pricing_active(), ThemeFactory.COL_PRIMARY, true)
+	b_price.pressed.connect(func() -> void:
+		state.auto_fair_pricing = not state.auto_fair_pricing
+		_show_toast("智能公允调价已%s。" % ("开启" if state.auto_fair_pricing else "关闭"))
+		_sync_all_views()
+	)
+	_autopilot_body.add_child(b_price)
+
+	var div_ap: ColorRect = ColorRect.new()
+	div_ap.color = ThemeFactory.COL_CARD_BORDER
+	div_ap.custom_minimum_size = Vector2(0, 1)
+	_autopilot_body.add_child(div_ap)
+
+	_autopilot_body.add_child(UiWidgets.make_label("本月真决策待办（%d）" % alerts.size(), 12, ThemeFactory.COL_TEXT, true))
+	if alerts.is_empty():
+		var ok_c: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_SOFT)
+		_autopilot_body.add_child(ok_c)
+		ok_c.add_child(UiWidgets.make_label("本月无紧急真决策，常规运营可安心推进月度。", 11, ThemeFactory.COL_PRIMARY_HOVER, true))
+	else:
+		var shown_a: int = mini(4, alerts.size())
+		for ai in range(shown_a):
+			var al: Dictionary = alerts[ai] as Dictionary
+			var is_hi: bool = String(al.get("severity", "info")) == "high"
+			var ac: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_RED if is_hi else ThemeFactory.COL_GOLD, ThemeFactory.COL_SURFACE_RAISED)
+			_autopilot_body.add_child(ac)
+			var ahb: HBoxContainer = HBoxContainer.new()
+			ahb.add_theme_constant_override("separation", 6)
+			ac.add_child(ahb)
+			var avb: VBoxContainer = VBoxContainer.new()
+			avb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			avb.add_theme_constant_override("separation", 1)
+			ahb.add_child(avb)
+			avb.add_child(UiWidgets.make_label(String(al.get("title", "")), 12, ThemeFactory.COL_RED_DARK if is_hi else ThemeFactory.COL_TEXT, true))
+			var dl_a: Label = UiWidgets.make_label(String(al.get("detail", "")), 11, ThemeFactory.COL_TEXT_SUB)
+			dl_a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			avb.add_child(dl_a)
+			var g_panel: String = String(al.get("goto_panel", ""))
+			var g_tab: int = int(al.get("goto_tab", 0))
+			var g_view: String = String(al.get("goto_view", ""))
+			var b_go: Button = Button.new()
+			b_go.text = "前往"
+			b_go.custom_minimum_size = Vector2(46, 26)
+			b_go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			ThemeFactory.style_accent_button(b_go, ThemeFactory.COL_AGENCY, ThemeFactory.COL_AGENCY_HOVER, Color.WHITE, 6)
+			b_go.pressed.connect(func() -> void:
+				_toggle_autopilot_popover(false)
+				if not g_panel.is_empty():
+					_open_ui_panel(g_panel, g_tab)
+				elif not g_view.is_empty():
+					_switch_main_view(g_view)
+			)
+			ahb.add_child(b_go)
+
+
 func _set_diorama_mode(on: bool) -> void:
 	_diorama_mode = _hud_flow.set_diorama(on) if _hud_flow != null else on
 	if _top_hud_margin != null:
@@ -3579,6 +3754,8 @@ func _set_diorama_mode(on: bool) -> void:
 		_turn_pod.visible = not on
 	if _guide_wrap != null:
 		_guide_wrap.visible = not on
+	if on and _autopilot_popover != null:
+		_autopilot_popover.visible = false
 	_sync_map_overlay_visibility()
 	if _city_view != null:
 		_city_view.set_diorama_mode(on)
@@ -3636,6 +3813,8 @@ func _open_ui_panel(pid: String, arg: int = -1) -> void:
 	if _banner_panel != null:
 		_banner_panel.visible = false
 		_banner_timer = 0.0
+	if _autopilot_popover != null and _autopilot_popover.visible:
+		_autopilot_popover.visible = false
 	if _guide_card != null:
 		_guide_card.visible = false
 		if _office_view != null:
@@ -3759,7 +3938,8 @@ func _on_load_slot(slot: int) -> void:
 	if loaded == null:
 		if _audio != null:
 			_audio.play_sfx("alert")
-		_show_toast("该存档文件无效或版本不兼容，无法载入。")
+		var err_s: String = GameState.last_load_error if not GameState.last_load_error.is_empty() else "该存档文件无效或版本不兼容，无法载入。"
+		_show_toast(err_s)
 		return
 	state = loaded
 	_save_flow.state = state
@@ -4044,6 +4224,8 @@ func _reset_session_ui_state() -> void:
 		_notice_flow.clear()
 	_guide_first_pulse_done = false
 	_hof_recorded_for_run = false
+	if _autopilot_popover != null:
+		_autopilot_popover.visible = false
 	_map_ad_user_collapsed = false
 	_map_ad_manual_open = false
 	if _map_ad_tools_box != null:
@@ -4827,6 +5009,7 @@ func _sync_all_views() -> void:
 	_refresh_hub_pills()
 	_refresh_map_filter_bar()
 	_refresh_map_ad_ui()
+	_refresh_autopilot_ui()
 	if _audio != null:
 		_audio.set_era_year(state.year)
 	PlatformBridge.update_game_rich_presence(state, data)
