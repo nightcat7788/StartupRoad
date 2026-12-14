@@ -14,7 +14,9 @@ param(
     [Parameter(Mandatory = $true)][AllowEmptyString()][string[]]$OutputPaths,
     [double]$KeyThreshold = 92.0,
     [double]$FeatherWidth = 38.0,
-    [double]$MarginRatio = 0.08
+    [double]$MarginRatio = 0.08,
+    [int]$CellInsetPx = 0,
+    [switch]$AlignBottom
 )
 
 $ErrorActionPreference = 'Stop'
@@ -47,6 +49,7 @@ public static class ZgcAssetMatting
         double keyThreshold,
         double featherWidth,
         double marginRatio,
+        bool alignBottom,
         string outPath)
     {
         int w = cellRect.Width;
@@ -289,12 +292,13 @@ public static class ZgcAssetMatting
                     g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                     g.CompositingQuality = CompositingQuality.HighQuality;
 
-                    double avail = outSize * (1.0 - 2.0 * marginRatio);
-                    double scale = Math.Min(avail / bw, avail / bh);
+                    double availW = outSize * (1.0 - 2.0 * marginRatio);
+                    double availH = outSize * (alignBottom ? (1.0 - marginRatio) : (1.0 - 2.0 * marginRatio));
+                    double scale = Math.Min(availW / bw, availH / bh);
                     int dw = Math.Max(1, (int)Math.Round(bw * scale));
                     int dh = Math.Max(1, (int)Math.Round(bh * scale));
                     int ox = (outSize - dw) / 2;
-                    int oy = (outSize - dh) / 2;
+                    int oy = alignBottom ? (outSize - dh) : ((outSize - dh) / 2);
                     g.DrawImage(cell, new Rectangle(ox, oy, dw, dh), new Rectangle(minX, minY, bw, bh), GraphicsUnit.Pixel);
                 }
                 string dir = System.IO.Path.GetDirectoryName(outPath);
@@ -316,8 +320,9 @@ try {
         if ([string]::IsNullOrWhiteSpace($outP)) { continue }
         $c = $i % $Cols
         $r = [math]::Floor($i / $Cols)
-        $rect = New-Object System.Drawing.Rectangle ($c * $cellW), ($r * $cellH), $cellW, $cellH
-        [ZgcAssetMatting]::ProcessCell($sheet, $rect, $OutSize, $KeyThreshold, $FeatherWidth, $MarginRatio, $outP)
+        $ins = [math]::Max(0, $CellInsetPx)
+        $rect = New-Object System.Drawing.Rectangle ($c * $cellW + $ins), ($r * $cellH + $ins), ($cellW - 2 * $ins), ($cellH - 2 * $ins)
+        [ZgcAssetMatting]::ProcessCell($sheet, $rect, $OutSize, $KeyThreshold, $FeatherWidth, $MarginRatio, [bool]$AlignBottom, $outP)
     }
     Write-Output "SLICED $($OutputPaths.Count) assets (${OutSize}x${OutSize}) from $SheetPath"
 } finally {

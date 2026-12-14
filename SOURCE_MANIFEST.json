@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
-  "file_count": 372,
-  "uncompressed_bytes": 49403383,
+  "file_count": 373,
+  "uncompressed_bytes": 49475057,
   "files": [
     {
       "path": ".gitattributes",
@@ -565,8 +565,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/protag_comeback.png",
-      "size": 67980,
-      "sha256": "1b3fc984a5ec6622da3ee6e605b6231a4e6ddcd15438388bf5a3eefa85e6c225"
+      "size": 69545,
+      "sha256": "6b1cdc0528536800b089f0b13d3671f1e3a75446ccf6eae62aef5cd333e33e06"
     },
     {
       "path": "godot_v2/assets/art/portraits/protag_comeback.png.import",
@@ -575,8 +575,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/protag_half_comeback.png",
-      "size": 154115,
-      "sha256": "d1cd8d2b22a9acd89e478a039386c171a1ea2207740f059b4f83332431116521"
+      "size": 143932,
+      "sha256": "81dfb8d7aa9bef1038b8d8179a7ba5d47f8b03e6c973d1f78e28c6d5b8d33fa7"
     },
     {
       "path": "godot_v2/assets/art/portraits/protag_half_comeback.png.import",
@@ -585,8 +585,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/protag_half_heir.png",
-      "size": 149578,
-      "sha256": "1c9b2836b60905feb1604aef7e223dc5c4a8e91484a9b4d57fde21520dbfb1a2"
+      "size": 135279,
+      "sha256": "ea334da79b1e31a50536387d39dc833682f589c5d5def7fd94ced9f7da99d37f"
     },
     {
       "path": "godot_v2/assets/art/portraits/protag_half_heir.png.import",
@@ -595,8 +595,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/protag_half_researcher.png",
-      "size": 146912,
-      "sha256": "019fbd108457bde1a7635bbb3659595889ae1a0c450f295d628bb9fcc7cfd531"
+      "size": 151386,
+      "sha256": "b1f76a9d18dff5e7efab7d17a226b7d6607a3bdd2ee22cb1047f2699bd1a7351"
     },
     {
       "path": "godot_v2/assets/art/portraits/protag_half_researcher.png.import",
@@ -605,8 +605,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/protag_half_speculator.png",
-      "size": 139060,
-      "sha256": "a95fd6aa4d28b9512762623a8c96b7ee3fdebc8f423319a67735cbb6733d51d3"
+      "size": 143157,
+      "sha256": "8eb69148da27ed8be5abc126f970bec4b1c83b1f8a82acb46c944067782603c1"
     },
     {
       "path": "godot_v2/assets/art/portraits/protag_half_speculator.png.import",
@@ -615,8 +615,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/protag_half_tsinghua.png",
-      "size": 136092,
-      "sha256": "3523ebe0172a57f740f97fcbcfab49e3c95a9c76696cc8a0320e908386556f2f"
+      "size": 155619,
+      "sha256": "f767e58d52f203eb5b05119a4a1d74f3f14031c1e83ce4155cf843da6ee6e70d"
     },
     {
       "path": "godot_v2/assets/art/portraits/protag_half_tsinghua.png.import",
@@ -625,8 +625,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/protag_heir.png",
-      "size": 62729,
-      "sha256": "35693a8272908ba19ddddd2504cf40d2b2deb79c95aef08fc47518c20f6c39f3"
+      "size": 64833,
+      "sha256": "ff8688d272ecf38a78a1cd6f77a99ae5afc4fd8985a06f68c1d45550cbf13647"
     },
     {
       "path": "godot_v2/assets/art/portraits/protag_heir.png.import",
@@ -635,8 +635,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/protag_researcher.png",
-      "size": 64587,
-      "sha256": "9f4a790d1ea2f6330c6f5509c4aa0c11acbd19f3fbafb9b2a29af53d03e8d042"
+      "size": 67321,
+      "sha256": "21d0d2a1c11caff093109c62ad3b1041ce8fc3533ef6f3d1a880b544e545b1d4"
     },
     {
       "path": "godot_v2/assets/art/portraits/protag_researcher.png.import",
@@ -645,8 +645,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/protag_speculator.png",
-      "size": 66581,
-      "sha256": "7d11313a660d791ceecc732e923cce99ec75b557d411314138c7a8f32506adb8"
+      "size": 66073,
+      "sha256": "a2ceced476ac27c62cb4d0a4f369b007577fd6dc0028104daef18bd357eebb49"
     },
     {
       "path": "godot_v2/assets/art/portraits/protag_speculator.png.import",
@@ -655,8 +655,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/protag_tsinghua.png",
-      "size": 65893,
-      "sha256": "c5eee956e947bde73ede20b900f5a0c7be82bb3cab6a23a117a62503d2e2f884"
+      "size": 77703,
+      "sha256": "2bf20676cafe75001adda6288f860c7e6806e0205679027e76db83d8c7486012"
     },
     {
       "path": "godot_v2/assets/art/portraits/protag_tsinghua.png.import",
@@ -665,8 +665,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_00.png",
-      "size": 62907,
-      "sha256": "dfb987bfbc8ae457d4b462e202f64273748abcb233e1741db048209691ffa689"
+      "size": 61754,
+      "sha256": "d0c53242aff626cf94f4d192319809ebf8f1db7fbdba3f2086dfd2ceb77f15fc"
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_00.png.import",
@@ -675,8 +675,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_01.png",
-      "size": 60423,
-      "sha256": "2b810d0521255c005682c31b279faad13a634184ec06f981b0daed01533f31c2"
+      "size": 64548,
+      "sha256": "5322d0dece866c9893e414dcb613b8de2cad2fda5294faebefd4687363c6e920"
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_01.png.import",
@@ -685,8 +685,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_02.png",
-      "size": 66334,
-      "sha256": "dcc6bc67a761f99aaccf0da86e517a4ffa3cb322626f847fe08a4a678c722ee3"
+      "size": 67466,
+      "sha256": "96ecbf8092ab278f18f7aa3a231e14aa3b72d2905d3820a6f515cbbd7d5266c5"
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_02.png.import",
@@ -695,8 +695,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_03.png",
-      "size": 70439,
-      "sha256": "ba845332195c675ed2654c514fe0dc7e7e94efc9726f773285f4e8369b0a47c6"
+      "size": 70905,
+      "sha256": "f5532764b2dec951ba0ae82d1b5f6752688c158424ce32d9ec355958a0765dbb"
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_03.png.import",
@@ -705,8 +705,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_04.png",
-      "size": 64891,
-      "sha256": "c77f3ecbd564bab8e7752236ceb338b2dc2e4b3ece7721ddbee2c84779b227f9"
+      "size": 68218,
+      "sha256": "9daf7cd414d3e9e205d8d7b10816cbe07c2edf51a32865e894cc02f742d72edf"
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_04.png.import",
@@ -715,8 +715,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_05.png",
-      "size": 65358,
-      "sha256": "4e525ac1f6631523c7c826125d56288e5b389987d0f2b16e60a9b5d30b7dc2a8"
+      "size": 69724,
+      "sha256": "b9a7a6a1066875f510befa0e7cfc511e6251dc16ffd77aeb19a2a26e6eb08ce1"
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_05.png.import",
@@ -725,8 +725,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_06.png",
-      "size": 67476,
-      "sha256": "1c238912734a92a557658964fc5f9fbdfd522025376119c10927707d0f39e0c9"
+      "size": 74498,
+      "sha256": "e03a93f9dda4028d9d57dc329fd82dc41d35f1dce0178e0d5d6f0644786253e4"
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_06.png.import",
@@ -735,8 +735,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_07.png",
-      "size": 68828,
-      "sha256": "03bd70a0bb0992fc2f901377e246362a810cff654c3271887544bc6b42cac4d4"
+      "size": 68546,
+      "sha256": "fd880659a17a38c0501a844efa8d8fbbe8a852bfdc0030cc0aca5501f528847c"
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_07.png.import",
@@ -745,8 +745,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_08.png",
-      "size": 68858,
-      "sha256": "d64cc7a250c1d56dda44daf192a76be6de39267269a571742ae6b3a590704cc2"
+      "size": 62026,
+      "sha256": "b52493e51b4c9ec475fa92949681ca22a821ab0675e3282b7d7d4689994a46b7"
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_08.png.import",
@@ -755,8 +755,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_09.png",
-      "size": 62261,
-      "sha256": "42fc2012507f9dc85f6d1e8f43a03465cfb3994ccaebc5a8cc1c00982e547cc1"
+      "size": 65099,
+      "sha256": "2bda3e9ab3e63ea94fef90858cc438bcd75dcbcebadb3f9f82d93de02d1da198"
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_09.png.import",
@@ -765,8 +765,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_10.png",
-      "size": 62959,
-      "sha256": "712c8b7805e6fa6c5602c27c18cad8be7780a5bd530ae4eb6de95ef7158f07d1"
+      "size": 63598,
+      "sha256": "875376378a0ebae4cabe6dd77dc59163dd1936d2335626d0efdb6c9b62b3429c"
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_10.png.import",
@@ -775,8 +775,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_11.png",
-      "size": 64192,
-      "sha256": "9718e6bdaeb293289001da3e74b23097434806a174ad89e57462247d1d170968"
+      "size": 67761,
+      "sha256": "9fe05a5929785a7da22351fc85ac35b66ef0caaa10221a1a0f711f47af255df7"
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_11.png.import",
@@ -785,8 +785,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_12.png",
-      "size": 66559,
-      "sha256": "5fd2df35a36259f7c70f2288a316197febf24eb72968d10a45f7c1456664e2ed"
+      "size": 66792,
+      "sha256": "ec2d5350a7e0f98e331329c1f62d0713bee0655dab97a1184633fdea67ad1d3c"
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_12.png.import",
@@ -795,8 +795,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_13.png",
-      "size": 64385,
-      "sha256": "d686266c6d1c3e101d9a73b634592c879fad24b409c34e3a232f3e8b755fe2a3"
+      "size": 69321,
+      "sha256": "7b9af43a6259c15622e0b6fc3f36e0a5b65e102cbaa001627a5e376addfd7f87"
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_13.png.import",
@@ -805,8 +805,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_14.png",
-      "size": 68504,
-      "sha256": "1f9a802de6c8bcff8314e690763e7c9e2c48f59c807fa8f0691947c0b9051688"
+      "size": 66107,
+      "sha256": "d9287f811c9936308fb460b58b6ba89f6f70361e0f4bd065c802585190a61cac"
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_14.png.import",
@@ -815,8 +815,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_15.png",
-      "size": 63041,
-      "sha256": "0fc7c1311b7c4856c760c100e14d35a261df1637886a63aa291e5905b2f1d9f0"
+      "size": 71587,
+      "sha256": "0d7e8db795c7fd2578f8fffe6447c3f753b3747ea3c467fe51e72603a9fe5274"
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_15.png.import",
@@ -825,8 +825,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_16.png",
-      "size": 59948,
-      "sha256": "22ec838bbc5179e8777ac9af04dd8cbdd6826d40fa8f91e80e18ef9cd3822820"
+      "size": 67529,
+      "sha256": "20ea540ee030634447bb1e00f991902638f96294fe3f7fbefc72b893e59509fb"
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_16.png.import",
@@ -835,8 +835,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_17.png",
-      "size": 63909,
-      "sha256": "9c3ba9592278bb53b18c572b8c03ac8f36ecbdb50f95630d5128ccf1ac267721"
+      "size": 65214,
+      "sha256": "6a9858d332a6ed9735d6e054d085a4c8d8e853dc38725a98979b5282f5246480"
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_17.png.import",
@@ -845,8 +845,8 @@
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_18.png",
-      "size": 66446,
-      "sha256": "da5e71dc8286b85c0be391c6a194591a26a723f2256acec109e15dfbd90c3f1e"
+      "size": 63695,
+      "sha256": "fcd4ef7ea56f8eec6895627168157b3a86e46bb66c1a848ba6a4a7d977f7017c"
     },
     {
       "path": "godot_v2/assets/art/portraits/staff_18.png.import",
@@ -1832,6 +1832,11 @@
       "path": "THIRD_PARTY_LICENSES.txt",
       "size": 3587,
       "sha256": "3ea1ea2c54d68aae716795bf19f4b03020b672e151d0578c4369597bd12d42ea"
+    },
+    {
+      "path": "tools/asset_pipeline_v3.ps1",
+      "size": 13683,
+      "sha256": "8336c4e3ea3eb56c3bfd2fe11cc3fc6bb70efdcd7304d74e55c78d817320b6fe"
     },
     {
       "path": "tools/build_android_local.ps1",
