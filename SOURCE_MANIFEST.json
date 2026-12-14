@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 381,
-  "uncompressed_bytes": 50944267,
+  "uncompressed_bytes": 52419545,
   "files": [
     {
       "path": ".gitattributes",
@@ -325,8 +325,8 @@
     },
     {
       "path": "godot_v2/assets/art/buildings/starter_office_0.png",
-      "size": 180162,
-      "sha256": "ff5e37c20170f8097a18ac117a4e3601c4df2a077d8c1bc63ca02085924ea2da"
+      "size": 531146,
+      "sha256": "1fa46ecb719be35bda5cccc713c43e5a39873256845b6050bed41afc70cf50a7"
     },
     {
       "path": "godot_v2/assets/art/buildings/starter_office_0.png.import",
@@ -335,8 +335,8 @@
     },
     {
       "path": "godot_v2/assets/art/buildings/starter_office_1.png",
-      "size": 182054,
-      "sha256": "4b3aa56df998db957323d9da8ff0d6dc06e7c75a9095ddd78a1ab1be407d7e79"
+      "size": 525128,
+      "sha256": "c1a4258af53eaa4713e528b8146590f701b7df1924aa7f51eeb0c57f62b34a73"
     },
     {
       "path": "godot_v2/assets/art/buildings/starter_office_1.png.import",
@@ -345,8 +345,8 @@
     },
     {
       "path": "godot_v2/assets/art/buildings/starter_office_3.png",
-      "size": 155980,
-      "sha256": "1009ed8338798e4a33b61564930931a3ac9be9986a2712d452b9113dc8aab6f1"
+      "size": 526607,
+      "sha256": "d408f77bcef224c9caaaed4bee9d2a17648081fd57e6c7bb7bc8f31ed70e86bc"
     },
     {
       "path": "godot_v2/assets/art/buildings/starter_office_3.png.import",
@@ -355,8 +355,8 @@
     },
     {
       "path": "godot_v2/assets/art/buildings/starter_office_4.png",
-      "size": 147233,
-      "sha256": "dfbef067230721c6a25c702a95634de906495ca41fbdb5d95838842140b8257d"
+      "size": 557689,
+      "sha256": "a0aa8d637452284c552bcf7fb6bbaab81fab6403a2fa0b4ac9d17771b2ee3024"
     },
     {
       "path": "godot_v2/assets/art/buildings/starter_office_4.png.import",
@@ -1500,8 +1500,8 @@
     },
     {
       "path": "godot_v2/core/turn_engine.gd",
-      "size": 34953,
-      "sha256": "bd76e130c449d2a4b88122ccaa24178c3a03529d83316ec73f3f59d344235069"
+      "size": 34988,
+      "sha256": "84d9dd48c5b8f7ef7cdc8101fca032f3e160e34c2b2b1625a2a220467fa78f4f"
     },
     {
       "path": "godot_v2/data/catalog_products.json",
@@ -1665,8 +1665,8 @@
     },
     {
       "path": "godot_v2/scenes/office_interior_view.gd",
-      "size": 90202,
-      "sha256": "b4da171ee145323f774aa4754bb2df6e4148d15562b96b0db631739f9c6e3182"
+      "size": 90304,
+      "sha256": "816e61f6555a81b40e835276c676d601be4d023dfd10f3827f6f0398be3e1637"
     },
     {
       "path": "godot_v2/tests/audio_suite.gd",

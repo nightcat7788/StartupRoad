@@ -110,6 +110,7 @@ static func create_new_game(
 		NpcEventSim.refresh_generic_candidates(st, init_rng)
 		var dummy_ev: Array = []
 		ProgressionSim.sync_feature_unlocks(st, dummy_ev)
+	EstateSim.refresh_office_tier(st)
 	FactorySim.spawn_monthly_oem_contracts(st, data, init_rng)
 	st.reset_month_ledger()
 	var mode_tag: String = (" · 硬核挑战" if hardcore_mode else "") + (" · 无尽模式" if endless_mode else "")

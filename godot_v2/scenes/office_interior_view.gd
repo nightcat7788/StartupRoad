@@ -53,7 +53,7 @@ class OfficeStaticLayer extends Control:
 		if owner_view == null or owner_view.state == null:
 			return
 		var s: Vector2 = size
-		var tier: int = clampi(owner_view.state.office_tier, 1, 3)
+		var tier: int = owner_view._visual_tier()
 		# 1. 全新深海午夜蓝 4 层大厦纵切面（原汁原味直出高对比建筑暖光，不再套用旧版强偏色滤镜）
 		draw_rect(Rect2(Vector2.ZERO, s), Color(0.055, 0.098, 0.165, 1.0), true)
 		var bg_tex: Texture2D = ThemeFactory.get_office_bg_tex(tier)
@@ -300,11 +300,20 @@ func _apply_static_layer_rect() -> void:
 	_static_layer.offset_bottom = 0.0
 
 
+func _visual_tier() -> int:
+	if state == null:
+		return 1
+	var base_t: int = clampi(state.office_tier, 1, 3)
+	if state.year >= 2016:
+		return maxi(base_t, 3)
+	if state.year >= 1998:
+		return maxi(base_t, 2)
+	return base_t
+
+
 func _static_cache_key() -> String:
-	# 缓存键 = 背景贴图档位 + 窗口尺寸（总部没有相机变换，相机参数不进键）
-	var tier: int = 1
-	if state != null:
-		tier = clampi(state.office_tier, 1, 3)
+	# 缓存键 = 时代视觉档位 + 窗口尺寸（总部没有相机变换，相机参数不进键）
+	var tier: int = _visual_tier()
 	return "o:%d:%dx%d" % [tier, int(size.x), int(size.y)]
 
 
@@ -1185,7 +1194,7 @@ func _norm_rect(bg: Rect2, nr: Rect2) -> Rect2:
 
 
 func compute_zone_pin_rect(zid: String, bg_rect: Rect2, chip_w: float, chip_h: float, lift_y: float = 0.0) -> Rect2:
-	var tier: int = clampi(state.office_tier, 1, 3) if state != null else 1
+	var tier: int = _visual_tier()
 	var layout: Dictionary = TIER_LAYOUTS.get(tier, TIER_LAYOUTS[1])
 	var rooms_cfg: Dictionary = layout["rooms"]
 	var rcfg: Dictionary = rooms_cfg.get(zid, {"pin": Vector2(0.055, 0.5)})
@@ -1203,7 +1212,7 @@ func _draw() -> void:
 	if state == null:
 		return
 	var bold_font: Font = ThemeFactory.get_bold_font()
-	var tier: int = clampi(state.office_tier, 1, 3)
+	var tier: int = _visual_tier()
 	var layout: Dictionary = TIER_LAYOUTS.get(tier, TIER_LAYOUTS[1])
 	_staff_rects.clear()
 	_ambient_rects.clear()
