@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 373,
-  "uncompressed_bytes": 47468921,
+  "uncompressed_bytes": 47468999,
   "files": [
     {
       "path": ".gitattributes",
@@ -1805,8 +1805,8 @@
     },
     {
       "path": "godot_v2/ui/panels/talent_panel.gd",
-      "size": 44152,
-      "sha256": "a11c385a6ed2ba6a5a8b5b6ebbf0a815e16db7701890a99403dd6d80c665a3ef"
+      "size": 44230,
+      "sha256": "68b71964f77d1d3fe6cbf3505a2a03acd04af7fbbbfcce6a6c937ddd3b051764"
     },
     {
       "path": "godot_v2/ui/theme_factory.gd",

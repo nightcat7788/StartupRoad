@@ -384,11 +384,12 @@ static func _build_talent_card(
 		elif pw_t >= TalentSim.POACH_OFFER_MIN_WILLINGNESS:
 			badge_col.add_child(UiWidgets.make_badge("可递约", ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
 
-	# 对照设计稿 #06：四维能力条采用紧凑 2×2 网格，让 2×2 人才卡片首屏完整展示不腰斩第 2 行
+	# 3 项属性统一单列 3 排对齐（无半空行），仅带「跳槽动心」第 4 项的友商在职名将采用 2×2 满格
+	var has_poach_bar: bool = (not is_hired) and (not bool(m.get("free_agent", true))) and (not bool(m.get("is_generic", false)))
 	var stat_grid: GridContainer = GridContainer.new()
-	stat_grid.columns = 2
+	stat_grid.columns = 2 if has_poach_bar else 1
 	stat_grid.add_theme_constant_override("h_separation", 10)
-	stat_grid.add_theme_constant_override("v_separation", 2)
+	stat_grid.add_theme_constant_override("v_separation", 3)
 	vb.add_child(stat_grid)
 	var b_tech: HBoxContainer = UiWidgets.make_stat_bar("技术研发", int(m.get("tech_skill", 70)), 100, ThemeFactory.COL_PRIMARY)
 	b_tech.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -405,7 +406,7 @@ static func _build_talent_card(
 		var b_loy: HBoxContainer = UiWidgets.make_stat_bar("团队忠诚", loy, 100, ThemeFactory.COL_RED if loy < 60 else (ThemeFactory.COL_GREEN_DARK if loy >= 80 else ThemeFactory.COL_GOLD))
 		b_loy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		stat_grid.add_child(b_loy)
-	if not is_hired and not bool(m.get("free_agent", true)) and not bool(m.get("is_generic", false)):
+	if has_poach_bar:
 		var pw_v: int = int(m.get("poach_willingness", 0))
 		var pw_col: Color = ThemeFactory.COL_GREEN_DARK if pw_v >= TalentSim.POACH_OFFER_MIN_WILLINGNESS else (ThemeFactory.COL_AMBER_HOVER if pw_v > 0 else ThemeFactory.COL_MUTED)
 		var b_pw: HBoxContainer = UiWidgets.make_stat_bar("跳槽动心", pw_v, 100, pw_col)
