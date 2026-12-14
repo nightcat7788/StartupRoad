@@ -225,7 +225,7 @@ const TIER_LAYOUTS: Dictionary = {
 			"lab": {"rect": Rect2(0.10, 0.345, 0.60, 0.185), "pin": Vector2(0.050, 0.440)},
 			"mgmt": {"rect": Rect2(0.10, 0.54, 0.365, 0.185), "pin": Vector2(0.050, 0.635)},
 			"sales": {"rect": Rect2(0.10, 0.735, 0.365, 0.185), "pin": Vector2(0.050, 0.828)},
-			"city_table": {"rect": Rect2(0.47, 0.55, 0.23, 0.370), "pin": Vector2(0.578, 0.618)},
+			"city_table": {"rect": Rect2(0.47, 0.55, 0.23, 0.370), "pin": Vector2(0.578, 0.785)},
 		},
 		"empty_spots": {"lab": Vector2(0.490, 0.518), "sales": Vector2(0.355, 0.896), "mgmt": Vector2(0.310, 0.716)},
 		"lab_slots": [Vector2(0.265, 0.518), Vector2(0.360, 0.518), Vector2(0.440, 0.518), Vector2(0.580, 0.518)],
@@ -538,7 +538,8 @@ func _build_hq_badge() -> void:
 	pulse_v.add_child(_hq_prog)
 
 	_hq_goal = UiWidgets.make_label("据点 1/2 · 团队 2/5 · 现金 30万 升Lv.2", 11, ThemeFactory.COL_HUD_MUTED)
-	_hq_goal.clip_text = true
+	_hq_goal.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hq_goal.clip_text = false
 	pulse_v.add_child(_hq_goal)
 
 	_hq_live_status = UiWidgets.make_label("研发待启 · 展厅0款", 11, ThemeFactory.COL_GOLD_LIGHT, true)
@@ -723,6 +724,10 @@ func refresh_drawer() -> void:
 			ub.tooltip_text = "升级至 Lv.%d（费用 %s）" % [cur_l + 1, ThemeFactory.fmt_money(next_cost)]
 			ThemeFactory.style_role_button(ub, "gold", 6)
 			UiWidgets.apply_affordability(ub, state.cash, next_cost)
+			if ub.disabled:
+				# 暗底侧栏上的禁用态使用沉稳暗石板灰，不再反白抢戏
+				ub.add_theme_stylebox_override("disabled", ThemeFactory.make_box(Color(0.14, 0.20, 0.28, 0.85), Color(0.28, 0.37, 0.48, 0.60), 6, 1, 8, 4))
+				ub.add_theme_color_override("font_disabled_color", Color(0.55, 0.64, 0.74, 0.90))
 
 	# 底部凹槽保留实时经营告警（研发进度 / 展厅缺货）
 	if _hq_live_status != null:
@@ -739,7 +744,7 @@ func refresh_drawer() -> void:
 				zero_b += 1
 		var sale_s: String = ("展厅缺货 %d款" % zero_b) if zero_b > 0 else ("展厅在售 %d款" % shelf_b.size())
 		_hq_live_status.text = "%s  ·  %s" % [rd_s, sale_s]
-		_hq_live_status.add_theme_color_override("font_color", Color("#FCA5A5") if zero_b > 0 else ThemeFactory.COL_GOLD_LIGHT)
+		_hq_live_status.add_theme_color_override("font_color", ThemeFactory.COL_GOLD_LIGHT)
 	_reposition_hq_badge()
 
 	# 若已选员工已离职则自动收起浮卡
@@ -2003,11 +2008,8 @@ func _staff_status_info(member: Dictionary) -> Dictionary:
 		txt = "忠诚稳定"
 		col = ThemeFactory.COL_PRIMARY
 	var bubble: String = ""
-	if loy >= 60:
-		if is_lead:
-			bubble = "研发灵感就绪"
-		elif loy >= 75:
-			bubble = "忠诚稳定"
+	if loy >= 60 and is_lead:
+		bubble = "研发灵感就绪"
 	return {
 		"text": txt,
 		"bubble": bubble,

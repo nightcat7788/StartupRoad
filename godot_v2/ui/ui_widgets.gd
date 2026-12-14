@@ -148,21 +148,24 @@ static func pulse_highlight(b: Button) -> void:
 		var cur_sb: StyleBox = b.get_theme_stylebox(st_name)
 		if cur_sb is StyleBoxFlat:
 			var hl_sb: StyleBoxFlat = (cur_sb as StyleBoxFlat).duplicate() as StyleBoxFlat
-			hl_sb.border_width_left = maxi(2, hl_sb.border_width_left)
-			hl_sb.border_width_top = maxi(2, hl_sb.border_width_top)
-			hl_sb.border_width_right = maxi(2, hl_sb.border_width_right)
-			hl_sb.border_width_bottom = maxi(2, hl_sb.border_width_bottom)
+			hl_sb.border_width_left = maxi(3, hl_sb.border_width_left)
+			hl_sb.border_width_top = maxi(3, hl_sb.border_width_top)
+			hl_sb.border_width_right = maxi(3, hl_sb.border_width_right)
+			hl_sb.border_width_bottom = maxi(3, hl_sb.border_width_bottom)
+			hl_sb.corner_radius_top_left = maxi(7, hl_sb.corner_radius_top_left)
+			hl_sb.corner_radius_top_right = maxi(7, hl_sb.corner_radius_top_right)
+			hl_sb.corner_radius_bottom_left = maxi(7, hl_sb.corner_radius_bottom_left)
+			hl_sb.corner_radius_bottom_right = maxi(7, hl_sb.corner_radius_bottom_right)
 			hl_sb.border_color = ThemeFactory.COL_GOLD_LIGHT
-			hl_sb.shadow_color = Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, 0.45)
-			hl_sb.shadow_size = maxi(5, hl_sb.shadow_size)
+			hl_sb.shadow_size = 0
 			b.add_theme_stylebox_override(st_name, hl_sb)
 	# 锚点等一次布局后再定（控件入树前 size 为 0，此时定锚点会停在左上角）
 	set_center_pivot(b)
 	var tw: Tween = _start_scale_tween(b)
 	b.set_meta("guide_pulse_tween", tw)
-	tw.tween_property(b, "scale", Vector2(1.06, 1.06), 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(b, "scale", Vector2(1.03, 1.03), 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tw.tween_property(b, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(b, "scale", Vector2(1.06, 1.06), 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(b, "scale", Vector2(1.03, 1.03), 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tw.tween_property(b, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
@@ -424,10 +427,10 @@ class CashflowChart extends Control:
 		var slice: Array = history.slice(maxi(0, history.size() - 12))
 		var pad_l: float = 72.0
 		var pad_r: float = 24.0
-		var pad_t: float = 30.0
-		var pad_b: float = 34.0
+		var pad_t: float = 28.0
+		var pad_b: float = 36.0
 		var plot_w: float = maxf(120.0, size.x - pad_l - pad_r)
-		var plot_h: float = maxf(70.0, size.y - pad_t - pad_b)
+		var plot_h: float = maxf(64.0, size.y - pad_t - pad_b)
 
 		var max_v: float = 10000.0
 		var min_v: float = 0.0
@@ -487,15 +490,21 @@ class CashflowChart extends Control:
 			var rev_y: float = pad_t + plot_h * ((max_v - rev_val) / span)
 			var exp_y: float = pad_t + plot_h * ((max_v - float(int(rec.get("fixed_cost", 0)))) / span)
 			var net_v: float = float(int(rec.get("month_cash_delta", rec.get("net_delta", 0))))
-			var net_y: float = pad_t + plot_h * ((max_v - net_v) / span)
+			var net_y: float = clampf(pad_t + plot_h * ((max_v - net_v) / span), pad_t + 4.0, pad_t + plot_h - 6.0)
 
 			draw_rect(Rect2(cx - bar_w - 2.0, rev_y, bar_w, maxf(2.0, zero_y - rev_y)), ThemeFactory.COL_GREEN, true)
-			draw_rect(Rect2(cx + 2.0, exp_y, bar_w, maxf(2.0, zero_y - exp_y)), Color("#F87171"), true)
+			draw_rect(Rect2(cx + 2.0, exp_y, bar_w, maxf(2.0, zero_y - exp_y)), ThemeFactory.COL_RED.lightened(0.24), true)
 			line_pts.append(Vector2(cx, net_y))
 			line_neg.append(net_v < 0.0)
 
-			var dstr: String = String(rec.get("date", "")).right(3)
-			draw_string(font, Vector2(cx - 12, size.y - 10), dstr, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_MUTED)
+			var raw_d: String = String(rec.get("date", ""))
+			var dstr: String = raw_d.right(3)
+			if raw_d.contains("年"):
+				var yp_c: PackedStringArray = raw_d.split("年", false, 1)
+				if yp_c.size() == 2:
+					dstr = "%s.%s" % [yp_c[0].right(2), yp_c[1].replace("月", "")]
+			var dw_c: float = font.get_string_size(dstr, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+			draw_string(font, Vector2(cx - dw_c * 0.5, size.y - 8.0), dstr, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_MUTED)
 
 		if line_pts.size() >= 2:
 			# 逐段凸多边形面积填充（跨零自动拆分，彻底杜绝自交多边形三角剖分报错）

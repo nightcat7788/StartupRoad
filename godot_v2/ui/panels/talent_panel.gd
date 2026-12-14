@@ -212,7 +212,7 @@ static func render(
 			var g_gen: GridContainer = GridContainer.new()
 			g_gen.columns = ThemeFactory.responsive_grid_columns(vp_w_t2, 2, 430.0)
 			g_gen.add_theme_constant_override("h_separation", 12)
-			g_gen.add_theme_constant_override("v_separation", 10)
+			g_gen.add_theme_constant_override("v_separation", 5)
 			body.add_child(g_gen)
 			for gc in state.generic_candidates:
 				g_gen.add_child(_build_talent_card(state, data, gc, false, on_notify, on_open_chat, on_guide_pulse))
@@ -227,7 +227,7 @@ static func render(
 			var g_mk: GridContainer = GridContainer.new()
 			g_mk.columns = ThemeFactory.responsive_grid_columns(vp_w_t3, 2, 430.0)
 			g_mk.add_theme_constant_override("h_separation", 12)
-			g_mk.add_theme_constant_override("v_separation", 10)
+			g_mk.add_theme_constant_override("v_separation", 5)
 			body.add_child(g_mk)
 			for mc in mkt_page:
 				g_mk.add_child(_build_talent_card(state, data, mc, false, on_notify, on_open_chat, on_guide_pulse))
@@ -297,18 +297,18 @@ static func _build_talent_card(
 	var loy: int = int(m.get("loyalty", 75))
 	var accent: Color = ThemeFactory.COL_RED if (is_hired and loy < 60) else (ThemeFactory.COL_AMBER if is_leg else ThemeFactory.COL_PRIMARY)
 	var card: PanelContainer = UiWidgets.make_card(accent, ThemeFactory.COL_RED_SOFT if (is_hired and loy < 60) else ThemeFactory.COL_SURFACE)
-	card.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_RED_SOFT if (is_hired and loy < 60) else ThemeFactory.COL_SURFACE, accent, 10, 1, 10, 6, 1))
+	card.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_RED_SOFT if (is_hired and loy < 60) else ThemeFactory.COL_SURFACE, accent, 10, 1, 9, 4, 1))
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 2)
+	vb.add_theme_constant_override("separation", 1)
 	card.add_child(vb)
 
 	var top: HBoxContainer = HBoxContainer.new()
 	top.add_theme_constant_override("separation", 8)
 	vb.add_child(top)
 
-	var av: PanelContainer = UiWidgets.make_portrait_box(ThemeFactory.get_staff_portrait(m), 48, accent, 8)
+	var av: PanelContainer = UiWidgets.make_portrait_box(ThemeFactory.get_staff_portrait(m), 38, accent, 8)
 	top.add_child(av)
 
 	var nb: VBoxContainer = VBoxContainer.new()
@@ -388,8 +388,8 @@ static func _build_talent_card(
 	var has_poach_bar: bool = (not is_hired) and (not bool(m.get("free_agent", true))) and (not bool(m.get("is_generic", false)))
 	var stat_grid: GridContainer = GridContainer.new()
 	stat_grid.columns = 2 if has_poach_bar else 1
-	stat_grid.add_theme_constant_override("h_separation", 10)
-	stat_grid.add_theme_constant_override("v_separation", 3)
+	stat_grid.add_theme_constant_override("h_separation", 18 if has_poach_bar else 10)
+	stat_grid.add_theme_constant_override("v_separation", 1)
 	vb.add_child(stat_grid)
 	var b_tech: HBoxContainer = UiWidgets.make_stat_bar("技术研发", int(m.get("tech_skill", 70)), 100, ThemeFactory.COL_PRIMARY)
 	b_tech.size_flags_horizontal = Control.SIZE_EXPAND_FILL

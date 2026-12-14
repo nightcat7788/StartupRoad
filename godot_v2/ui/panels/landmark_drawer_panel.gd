@@ -112,8 +112,8 @@ static func render(
 	dv_d.add_child(dh_d)
 	dh_d.add_child(UiWidgets.make_badge(
 		String(dinfo.get("badge", "核心片区")),
-		ThemeFactory.COL_GOLD if is_hot_d else ThemeFactory.COL_AGENCY,
-		ThemeFactory.COL_BRAND_NAVY if is_hot_d else Color.WHITE
+		ThemeFactory.COL_AMBER_SOFT if is_hot_d else ThemeFactory.COL_AGENCY,
+		ThemeFactory.COL_GOLD_DARK if is_hot_d else Color.WHITE
 	))
 	var dist_perk: Label = UiWidgets.make_label(
 		String(dinfo.get("hotspot_perk", "")) if is_hot_d else ("红利期 %s" % String(dinfo.get("hotspot_window", ""))),

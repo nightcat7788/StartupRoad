@@ -238,7 +238,7 @@ static func render_newspaper(
 		rv.add_child(UiWidgets.make_label("当季海淀热门赛道风向标（%d 年高景气品类）" % ed_year, 13, ThemeFactory.COL_NEWSPRINT_CRIMSON, true))
 		_render_hot_products_board(rv, _data, ed_year, true)
 		if is_current_issue and StockSim.is_market_open(state):
-			rv.add_child(_make_stock_leader_card(state, false))
+			right_page.add_child(_make_stock_leader_card(state, false))
 	else:
 		rv.add_child(UiWidgets.make_label("科创股市龙虎榜（领涨 / 领跌）", 13, ThemeFactory.COL_NEWSPRINT_CRIMSON, true))
 		for sb_idx in range(mini(4, sboard.size())):
@@ -589,10 +589,12 @@ static func _make_company_flash_card(state: GameState) -> PanelContainer:
 	var opex_v: int = int(sum.get("operating_expense", 0))
 	var gp_v: int = int(sum.get("gross_profit", 0))
 	var other_v: int = int(sum.get("other_operating_rev", 0))
-	# 月净利口径与 StockSim.player_operating_profit 一致：销售毛利 + 其他经营收益 − 固定支出 − 运营支出
+	var cogs_v: int = maxi(0, rev_v - gp_v)
 	var net_v: int = gp_v + other_v - fixed_v - opex_v
 	var spend_v: int = fixed_v + opex_v
 	_add_flash_row(v, "上月总营收", ("+" if rev_v > 0 else "") + ThemeFactory.fmt_compact_money(rev_v), ThemeFactory.COL_GREEN_DARK)
+	if cogs_v > 0:
+		_add_flash_row(v, "销售进货成本", "-" + ThemeFactory.fmt_compact_money(cogs_v), ThemeFactory.COL_NEWSPRINT_SUB)
 	var spend_txt: String = ThemeFactory.fmt_compact_money(spend_v)
 	if spend_v > 0:
 		spend_txt = "-" + spend_txt

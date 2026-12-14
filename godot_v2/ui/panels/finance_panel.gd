@@ -75,7 +75,8 @@ static func render_factory(
 		ch2.add_child(flbl)
 		var b_more: Button = Button.new()
 		b_more.text = "地图扩建工厂 →"
-		ThemeFactory.style_ghost_button(b_more, ThemeFactory.COL_TEAL, 8)
+		b_more.custom_minimum_size = Vector2(128, 30)
+		ThemeFactory.style_role_button(b_more, "secondary", 8)
 		UiWidgets.attach_button_juice(b_more)
 		b_more.pressed.connect(on_goto_map)
 		ch2.add_child(b_more)
@@ -188,14 +189,15 @@ static func render_factory(
 			up_btn_row.add_theme_constant_override("separation", 8)
 			up_v.add_child(up_btn_row)
 			var b_up: Button = Button.new()
-			b_up.text = "已满级" if is_max_f else "立即扩建"
-			b_up.custom_minimum_size = Vector2(120, 34)
+			var can_up_now: bool = (not is_max_f) and state.cash >= up_cost
+			b_up.text = "已满级" if is_max_f else ("立即扩建" if can_up_now else "现金不足 · 差%s" % ThemeFactory.fmt_compact_money(up_cost - state.cash))
+			b_up.custom_minimum_size = Vector2(148 if not can_up_now and not is_max_f else 120, 34)
 			if is_max_f:
 				b_up.disabled = true
 				b_up.tooltip_text = "该工厂已达最高等级 Lv.5"
 				ThemeFactory.style_ghost_button(b_up, ThemeFactory.COL_MUTED)
 			else:
-				ThemeFactory.style_accent_button(b_up, ThemeFactory.COL_TEAL, ThemeFactory.COL_TEAL.lightened(0.1), Color.WHITE, 8)
+				ThemeFactory.style_role_button(b_up, "primary", 8)
 				UiWidgets.attach_button_juice(b_up)
 				UiWidgets.apply_affordability(b_up, state.cash, up_cost)
 				b_up.pressed.connect(func() -> void: on_action.call(EstateSim.upgrade_site(state, f_lid, data), "cash"))
@@ -358,9 +360,11 @@ static func render_factory(
 			var b_go_rd: Button = Button.new()
 			b_go_rd.text = "前往研发中心立项硬件 →" if rd_ok else "招募研发员以开启研发中心"
 			b_go_rd.disabled = not rd_ok
-			b_go_rd.custom_minimum_size = Vector2(0, 36)
+			b_go_rd.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			b_go_rd.custom_minimum_size = Vector2(236, 36)
+			ThemeFactory.style_role_button(b_go_rd, "primary" if rd_ok else "secondary", 8)
 			if rd_ok:
-				ThemeFactory.style_accent_button(b_go_rd, ThemeFactory.COL_TEAL, ThemeFactory.COL_TEAL.lightened(0.1), Color.WHITE, 9)
+				UiWidgets.attach_button_juice(b_go_rd)
 				b_go_rd.pressed.connect(on_goto_research)
 			ehv.add_child(b_go_rd)
 

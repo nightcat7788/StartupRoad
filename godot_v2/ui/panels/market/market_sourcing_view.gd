@@ -144,11 +144,11 @@ static func _render_catalog_sourcing(
 
 	var filter_items: Array = [
 		{"id": "all", "label": "全部 (%d)" % avail.size(), "accent": ThemeFactory.COL_AGENCY},
-		{"id": "software", "label": "软件 (%d)" % cnt_sw, "accent": ThemeFactory.COL_PRIMARY},
-		{"id": "hardware", "label": "硬件 (%d)" % cnt_hw, "accent": ThemeFactory.COL_GOLD},
-		{"id": "rising", "label": "风口热销 (%d)" % cnt_rising, "accent": ThemeFactory.COL_GREEN},
+		{"id": "software", "label": "软件 (%d)" % cnt_sw, "accent": ThemeFactory.COL_AGENCY},
+		{"id": "hardware", "label": "硬件 (%d)" % cnt_hw, "accent": ThemeFactory.COL_AGENCY},
+		{"id": "rising", "label": "风口热销 (%d)" % cnt_rising, "accent": ThemeFactory.COL_PRIMARY},
 		{"id": "affordable", "label": "可即签 (%d)" % cnt_afford, "accent": ThemeFactory.COL_AGENCY},
-		{"id": "hide_signed", "label": "隐藏已代理 (%d)" % cnt_signed, "accent": ThemeFactory.COL_GOLD},
+		{"id": "hide_signed", "label": "隐藏已代理 (%d)" % cnt_signed, "accent": ThemeFactory.COL_TEXT_SUB},
 	]
 	var pill_bar: HFlowContainer = UiWidgets.make_filter_pill_bar(filter_items, cat_filter, func(sel_f: Variant) -> void:
 		cat_filter = String(sel_f)
@@ -202,7 +202,7 @@ static func _render_catalog_sourcing(
 		{"id": "default", "label": "时代默认", "accent": ThemeFactory.COL_AGENCY},
 		{"id": "profit_desc", "label": "预估月利↓", "accent": ThemeFactory.COL_GREEN},
 		{"id": "payback_asc", "label": "回本最快↑", "accent": ThemeFactory.COL_PRIMARY},
-		{"id": "margin_desc", "label": "单台毛利↓", "accent": ThemeFactory.COL_GOLD},
+		{"id": "margin_desc", "label": "单台毛利↓", "accent": ThemeFactory.COL_AGENCY},
 		{"id": "entry_asc", "label": "首进门槛↑", "accent": ThemeFactory.COL_AGENCY},
 		{"id": "life_desc", "label": "剩余寿命↓", "accent": ThemeFactory.COL_AGENCY},
 	]

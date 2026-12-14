@@ -302,6 +302,11 @@ static func render_product_launch(
 	# 核心双栏盛典舞台：左 镀金盾形月桂勋章 | 右 5轴暖金综合评测雷达图
 	var stage_card: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(ThemeFactory.COL_GOLD, ThemeFactory.COL_SURFACE, false, 16, 10)
 	box.add_child(stage_card)
+	if DisplayServer.get_name() != "headless":
+		stage_card.scale = Vector2(0.92, 0.92)
+		stage_card.call_deferred("set_pivot_offset", Vector2(320.0, 96.0))
+		var ltw: Tween = stage_card.create_tween()
+		ltw.tween_property(stage_card, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	var center_split: HBoxContainer = HBoxContainer.new()
 	center_split.add_theme_constant_override("separation", 18)
 	stage_card.add_child(center_split)
@@ -361,10 +366,11 @@ static func render_product_launch(
 
 	# 三列商业上市核心规格槽（MetricTripletBay）
 	var bug_txt: String = "零隐患 · 稳定" if bug_risk <= 0 else ("%d%% · 良好" % bug_risk if bug_risk < 18 else "%d%% · 需打补丁" % bug_risk)
+	var hype_txt: String = "S级爆款 · 全城热议" if score >= 88 else ("A级力作 · 迅速走量" if score >= 78 else ("稳定放量 · 值得推广" if score >= 65 else "试水初版 · 建议迭代"))
 	box.add_child(UiWidgets.make_metric_triplet_bay([
 		{"label": "首发零售定价", "value": ThemeFactory.fmt_money(sell_p), "sub": "单位成本 " + ThemeFactory.fmt_money(unit_c), "color": ThemeFactory.COL_PRIMARY},
-		{"label": "单套预估毛利", "value": "+" + ThemeFactory.fmt_money(margin_p), "sub": "品质状态：" + bug_txt, "color": ThemeFactory.COL_GREEN_DARK},
-		{"label": "首批压盘铺货", "value": "%d 套" % stock_n, "sub": "硬件产线补货" if is_hw_launch else "软件随时压盘", "color": ThemeFactory.COL_TEXT},
+		{"label": "单套预估毛利", "value": "+" + ThemeFactory.fmt_money(margin_p), "sub": hype_txt, "color": ThemeFactory.COL_GREEN_DARK},
+		{"label": "首批压盘铺货", "value": "%d 套" % stock_n, "sub": ("品质 " + bug_txt + (" · 产线补货" if is_hw_launch else " · 随时压盘")), "color": ThemeFactory.COL_TEXT},
 	]))
 
 	if not retired_names.is_empty():

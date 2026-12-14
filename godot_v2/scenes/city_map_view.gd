@@ -614,17 +614,19 @@ func _draw_3d_map_labels_overlay() -> void:
 				continue
 			pill.position.y = maxf(top_safe, bot_safe - box_h)
 
-		# 智能防重叠与 HUD 避让（高优先级铭牌支持纵向+横向绕开左上引导卡与邻近标签，确保总部/重点地标绝不被遮挡）
+		# 智能防重叠与 HUD 避让（所有地标铭牌支持纵向+横向轻量避让，杜绝高密度建筑群铭牌堆叠）
 		var overlaps: bool = false
 		for pr in placed:
-			if pr.grow(4.0).intersects(pill):
+			if pr.grow(6.0).intersects(pill):
 				overlaps = true
 				break
-		if overlaps and (is_hl or prio >= 40):
+		if overlaps and (is_hl or prio >= 20):
 			var try_offs: Array[Vector2] = [
-				Vector2(0.0, -28.0), Vector2(0.0, 26.0), Vector2(0.0, 56.0),
-				Vector2(0.0, -54.0), Vector2(128.0, 0.0), Vector2(-128.0, 0.0),
-				Vector2(156.0, 42.0), Vector2(0.0, 96.0), Vector2(180.0, 88.0),
+				Vector2(0.0, -26.0), Vector2(0.0, 26.0),
+				Vector2(96.0, -18.0), Vector2(-96.0, -18.0),
+				Vector2(0.0, -52.0), Vector2(0.0, 52.0),
+				Vector2(128.0, 12.0), Vector2(-128.0, 12.0),
+				Vector2(156.0, 42.0), Vector2(0.0, 92.0), Vector2(180.0, 84.0),
 			]
 			for off_v in try_offs:
 				var cx_p: float = clampf(pill.position.x + off_v.x, 14.0, maxf(14.0, size.x - pill.size.x - 14.0))
@@ -634,7 +636,7 @@ func _draw_3d_map_labels_overlay() -> void:
 					continue
 				var hit2: bool = false
 				for pr2 in placed:
-					if pr2.grow(3.0).intersects(cand_r):
+					if pr2.grow(5.0).intersects(cand_r):
 						hit2 = true
 						break
 				if not hit2:

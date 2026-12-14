@@ -122,7 +122,7 @@ static func render(
 static func render_page_switch(host: Control, state: GameState, on_tab: Callable) -> void:
 	var live_cnt: int = state.own_products.size() + state.agencies.size()
 	var page_flow: Control = UiWidgets.make_filter_pill_bar([
-		{"id": "live", "label": "我的在售货架 (%d)" % live_cnt, "accent": ThemeFactory.COL_PRIMARY},
+		{"id": "live", "label": "在售中 (%d)" % live_cnt, "accent": ThemeFactory.COL_PRIMARY},
 		{"id": "offshelf", "label": "下架/仓库 (%d)" % state.off_shelf_log.size(), "accent": ThemeFactory.COL_PRIMARY},
 	], shelf_page, func(sel_id: Variant) -> void:
 		shelf_page = String(sel_id)

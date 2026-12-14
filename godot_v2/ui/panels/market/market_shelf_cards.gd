@@ -60,29 +60,26 @@ static func _shell(grid: GridContainer, accent: Color, bg: Color, ribbon: Array)
 	var wrap: Control = Control.new()
 	wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_child(wrap)
-	var card: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(accent, bg, false, 10, 6)
+	var card: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(accent, bg, false, 10, 7)
 	wrap.add_child(card)
 	card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	card.offset_top = RIBBON_LIFT
+	card.offset_top = 0.0
 	var sync_size: Callable = func() -> void:
-		wrap.custom_minimum_size = card.get_combined_minimum_size() + Vector2(0.0, RIBBON_LIFT)
+		wrap.custom_minimum_size = card.get_combined_minimum_size()
 	card.minimum_size_changed.connect(sync_size)
 	sync_size.call()
-	if not String(ribbon[0]).is_empty():
-		var rb: PanelContainer = PanelContainer.new()
-		rb.add_theme_stylebox_override("panel", ThemeFactory.make_box(ribbon[1], (ribbon[1] as Color).darkened(0.22), 4, 1, 8, 1, 1))
-		rb.add_child(UiWidgets.make_label(String(ribbon[0]), ThemeFactory.FONT_META, ribbon[2], true))
-		rb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		wrap.add_child(rb)
-		rb.position = Vector2(14.0, 0.0)
 	var main: HBoxContainer = HBoxContainer.new()
 	main.add_theme_constant_override("separation", 10)
 	card.add_child(main)
 	var left: VBoxContainer = VBoxContainer.new()
 	left.custom_minimum_size = Vector2(LEFT_COL_W, 0.0)
 	left.alignment = BoxContainer.ALIGNMENT_CENTER
-	left.add_theme_constant_override("separation", 2)
+	left.add_theme_constant_override("separation", 3)
 	main.add_child(left)
+	if not String(ribbon[0]).is_empty():
+		var rb: PanelContainer = UiWidgets.make_badge(String(ribbon[0]), ribbon[1], ribbon[2])
+		rb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		left.add_child(rb)
 	var right: VBoxContainer = VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right.add_theme_constant_override("separation", 2)
@@ -252,7 +249,7 @@ static func make_own_card(
 		rib = ["赛道已退市" if is_sunset else "技术老化", ThemeFactory.COL_RED if is_sunset else ThemeFactory.COL_AMBER, ThemeFactory.COL_BRAND_CREAM_TEXT]
 	elif is_bb:
 		rib = ["★ 爆款自研", ThemeFactory.COL_GOLD, ThemeFactory.COL_BRAND_CREAM_TEXT]
-	var cols: Dictionary = _shell(grid, ThemeFactory.COL_GOLD if is_bb else ThemeFactory.COL_PRIMARY, ThemeFactory.COL_SURFACE_WARM, rib)
+	var cols: Dictionary = _shell(grid, ThemeFactory.COL_GOLD if is_bb else ThemeFactory.COL_PRIMARY, ThemeFactory.COL_SURFACE_RAISED, rib)
 	var left: VBoxContainer = cols["left"]
 	var right: VBoxContainer = cols["right"]
 	var sc_o_i: int = int(op["weighted_score"])
@@ -393,12 +390,12 @@ static func make_agency_card(
 	elif t_lv >= 3:
 		rib = ["★ 畅销代理", ThemeFactory.COL_GOLD, ThemeFactory.COL_BRAND_CREAM_TEXT]
 	var ped_col: Color = ThemeFactory.COL_GOLD if (is_excl_ag or ml <= 3) else ThemeFactory.COL_AGENCY
-	var cols: Dictionary = _shell(grid, ThemeFactory.COL_GOLD if is_excl_ag else ThemeFactory.COL_AGENCY, ThemeFactory.COL_SURFACE_WARNING if is_ret_ag else ThemeFactory.COL_SURFACE_AGENCY, rib)
+	var cols: Dictionary = _shell(grid, ThemeFactory.COL_GOLD if is_excl_ag else ThemeFactory.COL_AGENCY, ThemeFactory.COL_SURFACE_RAISED, rib)
 	var left: VBoxContainer = cols["left"]
 	var right: VBoxContainer = cols["right"]
-	_stock_block(left, ag, true, not is_ret_ag, "清仓" if is_ret_ag else "剩%d月" % ml, ped_col,
-		ThemeFactory.COL_AMBER_SOFT if (is_excl_ag or ml <= 3) else ThemeFactory.COL_AGENCY_SOFT,
-		ThemeFactory.COL_AMBER_HOVER if (is_excl_ag or ml <= 3 or t_lv >= 3) else ThemeFactory.COL_AGENCY_DARK)
+	_stock_block(left, ag, true, not is_ret_ag, ("断货" if stk_a_val <= 0 else "停产") if is_ret_ag else "剩%d月" % ml, ped_col,
+		ThemeFactory.COL_RED_SOFT if (is_ret_ag or stk_a_val <= 0) else (ThemeFactory.COL_AMBER_SOFT if (is_excl_ag or ml <= 3) else ThemeFactory.COL_AGENCY_SOFT),
+		ThemeFactory.COL_RED_DARK if (is_ret_ag or stk_a_val <= 0) else (ThemeFactory.COL_AMBER_HOVER if (is_excl_ag or ml <= 3 or t_lv >= 3) else ThemeFactory.COL_AGENCY_DARK))
 
 	var st_badges: Array = []
 	if ag_fls_mo > 0:
@@ -421,7 +418,9 @@ static func make_agency_card(
 		sh_a, (" · 头号劲敌 %s" % top_rna) if not top_rna.is_empty() else "",
 		"、".join(st_lines) if not st_lines.is_empty() else "常规在售",
 	]
-	var title_h: HBoxContainer = _title_row(right, String(ag["name"]), name_tip, int(net_a["gross_profit"]), sold_a_last, "台")
+	var disp_gp_a: int = 0 if stk_a_val <= 0 else int(net_a["gross_profit"])
+	var disp_sold_a: int = 0 if stk_a_val <= 0 else sold_a_last
+	var title_h: HBoxContainer = _title_row(right, String(ag["name"]), name_tip, disp_gp_a, disp_sold_a, "台")
 	if not is_ret_ag and not is_excl_ag and t_lv >= 2:
 		var ex_cost: int = MarketSim.agency_exclusive_cost(state, ag)
 		var b_excl: Button = _key("签独家 %s" % ThemeFactory.fmt_compact_money(ex_cost), false, ThemeFactory.COL_AMBER, "核心/区域总代专属特权：进货返点再减 -5%、销量 +16%、免疫友商低价压制、大单派发翻倍", func() -> void: on_notify.call(MarketSim.upgrade_agency_exclusive(state, pid), "unlock"))
@@ -469,10 +468,12 @@ static func make_agency_card(
 		b_clr.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b_clr.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b_clr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b_clr.add_theme_stylebox_override("disabled", UiWidgets.make_recessed_bay(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_WARNING_BORDER, 7, 4))
-		b_clr.add_theme_color_override("font_disabled_color", ThemeFactory.COL_AMBER_HOVER)
+		b_clr.add_theme_stylebox_override("disabled", UiWidgets.make_recessed_bay(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_CARD_BORDER, 7, 4))
+		b_clr.add_theme_color_override("font_disabled_color", ThemeFactory.COL_TEXT_SUB)
 		brow.add_child(b_clr)
-		brow.add_child(_role_btn("65折一键清仓", "danger", "按进价 65 折一次性变现剩余 %d 台并腾出 1 个代理柜位" % stk_a_val, func() -> void: on_notify.call(MarketSim.clearance_liquidate_agency(state, pid), "cash"), true))
+		var liq_lbl: String = "移出货架腾位" if stk_a_val <= 0 else "65折一键清仓"
+		var liq_tip: String = "当前已无库存，点击立即移出货架并腾出 1 个代理柜位" if stk_a_val <= 0 else "按进价 65 折一次性变现剩余 %d 台并腾出 1 个代理柜位" % stk_a_val
+		brow.add_child(_role_btn(liq_lbl, "neutral" if stk_a_val <= 0 else "danger", liq_tip, func() -> void: on_notify.call(MarketSim.clearance_liquidate_agency(state, pid), "cash"), true))
 	else:
 		var bp_a: Dictionary = MarketSim.restock_batch_profile(state)
 		var q_sm: int = int(bp_a["ag_small"])

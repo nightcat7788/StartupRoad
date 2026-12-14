@@ -295,10 +295,15 @@ func _ready() -> void:
 	_drawer_card.add_child(d_scroll)
 	_drawer_scroll = d_scroll
 
+	var d_pad: MarginContainer = MarginContainer.new()
+	d_pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	d_pad.add_theme_constant_override("margin_left", 6)
+	d_pad.add_theme_constant_override("margin_right", 6)
+	d_scroll.add_child(d_pad)
 	_drawer_body = VBoxContainer.new()
 	_drawer_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_drawer_body.add_theme_constant_override("separation", 6)
-	d_scroll.add_child(_drawer_body)
+	d_pad.add_child(_drawer_body)
 
 	get_viewport().size_changed.connect(func() -> void:
 		if visible:

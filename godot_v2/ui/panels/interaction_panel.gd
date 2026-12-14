@@ -68,7 +68,8 @@ static func render_staff_chat(
 	loy_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	loy_bar.size_flags_vertical = Control.SIZE_SHRINK_END
 	bars_h.add_child(loy_bar)
-	var aff_bar: UiWidgets.MilestoneBar = UiWidgets.MilestoneBar.new("合伙默契", aff, 100, 80, "★80合伙人", ThemeFactory.COL_AMBER_HOVER if is_partner else ThemeFactory.COL_PURPLE)
+	var aff_bar: UiWidgets.MilestoneBar = UiWidgets.MilestoneBar.new("合伙默契", aff, 100, 80, "★80合伙人", ThemeFactory.COL_GOLD_DARK if is_partner else ThemeFactory.COL_PURPLE)
+	aff_bar.tooltip_text = "合伙默契（0–100 分制，达 80 分即可晋升核心合伙人）"
 	bars_h.add_child(aff_bar)
 
 	# 2x2 老板主动互动选项卡片（主次分明：推荐免费谈心主推实色，付费项采用精致描边色块降噪）
@@ -216,41 +217,6 @@ static func render_rival_interact(
 		{"id": "pressure_clash", "icon": "promo", "title": "媒体喊话 · 正面叫板", "cost_val": 0, "cost": "免费 (关系−22)", "desc": "实力占优时震慑对手夺取声望 +3；若对手更强则可能反遭舆论反噬。", "btn": "公开叫板", "col": ThemeFactory.COL_RED_DARK},
 	]
 	for ra in r_acts:
-		var rc: PanelContainer = UiWidgets.make_card(ra["col"], ThemeFactory.COL_SURFACE)
-		rc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_child(rc)
-		# 卡片结构对齐设计稿 #21 01：左侧专属图标位 + 中部标题/说明 + 右侧独立按钮（不再是底部整宽按钮）
-		var rrow: HBoxContainer = HBoxContainer.new()
-		rrow.add_theme_constant_override("separation", 10)
-		rc.add_child(rrow)
-		var ric: PanelContainer = PanelContainer.new()
-		ric.custom_minimum_size = Vector2(40, 40)
-		ric.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		ric.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ra["col"], 20, 1, 6, 6))
-		ric.add_child(UiWidgets.make_inline_icon(String(ra["icon"]), 24))
-		rrow.add_child(ric)
-		var rvv: VBoxContainer = VBoxContainer.new()
-		rvv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		rvv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		rvv.add_theme_constant_override("separation", 3)
-		rrow.add_child(rvv)
-		# 标题 + 费用徽章：改用流式排版，窄屏时费用徽章自动换行，绝不横向溢出卡片
-		var rth: HFlowContainer = HFlowContainer.new()
-		rth.add_theme_constant_override("h_separation", 6)
-		rth.add_theme_constant_override("v_separation", 3)
-		rvv.add_child(rth)
-		var rtl: Label = UiWidgets.make_label(String(ra["title"]), 14, ThemeFactory.COL_TEXT, true)
-		rtl.size_flags_horizontal = Control.SIZE_FILL
-		rth.add_child(rtl)
-		rth.add_child(UiWidgets.make_badge(String(ra["cost"]), ThemeFactory.COL_SURFACE_SOFT, ra["col"]))
-		var rdl: Label = UiWidgets.make_label(String(ra["desc"]), 12, ThemeFactory.COL_MUTED)
-		rdl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		rdl.custom_minimum_size = Vector2(0, 34)
-		rvv.add_child(rdl)
-		var rb: Button = Button.new()
-		rb.text = String(ra["btn"])
-		rb.custom_minimum_size = Vector2(104, 32)
-		rb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var raid: String = String(ra["id"])
 		var ra_block: String = ""
 		match raid:
@@ -269,16 +235,53 @@ static func render_rival_interact(
 					ra_block = "当前无在研项目，暂无需购买专利技术授权"
 		if ra_block.is_empty() and raid != "befriend" and dip_cd_left > 0:
 			ra_block = dip_cd_tip
+		var ra_unafford: bool = int(ra["cost_val"]) > 0 and state.cash < int(ra["cost_val"])
+		var ra_locked: bool = (not ra_block.is_empty()) or ra_unafford
+		var rc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER if ra_locked else ra["col"], ThemeFactory.COL_SURFACE_RAISED)
+		rc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(rc)
+		var card_vb: VBoxContainer = VBoxContainer.new()
+		card_vb.add_theme_constant_override("separation", 8)
+		rc.add_child(card_vb)
+		var rrow: HBoxContainer = HBoxContainer.new()
+		rrow.add_theme_constant_override("separation", 10)
+		card_vb.add_child(rrow)
+		var ric: PanelContainer = PanelContainer.new()
+		ric.custom_minimum_size = Vector2(36, 36)
+		ric.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ric.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_BORDER if ra_locked else ra["col"], 18, 1, 5, 5))
+		ric.add_child(UiWidgets.make_inline_icon(String(ra["icon"]), 22))
+		rrow.add_child(ric)
+		var rvv: VBoxContainer = VBoxContainer.new()
+		rvv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rvv.add_theme_constant_override("separation", 3)
+		rrow.add_child(rvv)
+		var rth: HFlowContainer = HFlowContainer.new()
+		rth.add_theme_constant_override("h_separation", 6)
+		rth.add_theme_constant_override("v_separation", 3)
+		rvv.add_child(rth)
+		var rtl: Label = UiWidgets.make_label(String(ra["title"]), 14, ThemeFactory.COL_TEXT, true)
+		rth.add_child(rtl)
+		var pill_bg: Color = ThemeFactory.COL_RED_SOFT if ra_locked else ThemeFactory.COL_SURFACE_SOFT
+		var pill_fg: Color = ThemeFactory.COL_RED_DARK if ra_locked else ra["col"]
+		rth.add_child(UiWidgets.make_badge(String(ra["cost"]), pill_bg, pill_fg))
+		var rdl: Label = UiWidgets.make_label(String(ra["desc"]), 12, ThemeFactory.COL_TEXT_SUB)
+		rdl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rvv.add_child(rdl)
+		var rb: Button = Button.new()
+		rb.text = String(ra["btn"])
+		rb.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(32.0))
+		rb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if not ra_block.is_empty():
 			rb.disabled = true
 			rb.tooltip_text = ra_block
-			ThemeFactory.style_ghost_button(rb, ThemeFactory.COL_MUTED)
+			ThemeFactory.style_role_button(rb, "neutral", 7)
 		else:
 			ThemeFactory.style_accent_button(rb, ra["col"], (ra["col"] as Color).lightened(0.1))
 			if int(ra["cost_val"]) > 0:
 				UiWidgets.apply_affordability(rb, state.cash, int(ra["cost_val"]))
 		rb.pressed.connect(func() -> void: on_action.call(NpcEventSim.interact_with_rival(state, rival_id, raid), "fanfare"))
-		rrow.add_child(rb)
+		card_vb.add_child(rb)
 
 	# 该友商在售新品列表：支持直接洽谈代理分销或单品版权收购
 	var rv_prods: Array = []

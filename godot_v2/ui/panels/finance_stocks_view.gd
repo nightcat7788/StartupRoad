@@ -92,12 +92,12 @@ class StockSparkChart extends Control:
 		if held_n > 0 and avg_cost > 0.0:
 			var ay: float = pad_t + ph * (1.0 - clampf((avg_cost - base_lo) / span, 0.0, 1.0))
 			draw_dashed_line(Vector2(pad_l, ay), Vector2(pad_l + pw, ay), ThemeFactory.COL_GOLD, 1.4, 5.0)
-			var avg_s: String = "持仓均价 ¥%.2f" % avg_cost
-			var avg_sz: Vector2 = bold_f.get_string_size(avg_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
-			var tag_x: float = pad_l + pw - avg_sz.x - 10.0
-			var tag_y: float = clampf(ay - 17.0, pad_t + 2.0, pad_t + ph - 16.0)
-			draw_rect(Rect2(tag_x - 4.0, tag_y, avg_sz.x + 8.0, 16.0), Color(ThemeFactory.COL_SURFACE_RAISED.r, ThemeFactory.COL_SURFACE_RAISED.g, ThemeFactory.COL_SURFACE_RAISED.b, 0.90), true)
-			draw_string(bold_f, Vector2(tag_x, tag_y + 12.0), avg_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_GOLD_DARK)
+			var avg_s: String = "均价 ¥%.2f" % avg_cost
+			var avg_sz: Vector2 = bold_f.get_string_size(avg_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+			var tag_x: float = pad_l + 6.0
+			var tag_y: float = pad_t + 3.0
+			draw_rect(Rect2(tag_x - 4.0, tag_y, avg_sz.x + 8.0, 15.0), Color(ThemeFactory.COL_SURFACE_RAISED.r, ThemeFactory.COL_SURFACE_RAISED.g, ThemeFactory.COL_SURFACE_RAISED.b, 0.92), true)
+			draw_string(bold_f, Vector2(tag_x, tag_y + 11.0), avg_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_GOLD_DARK)
 
 		# 对照设计稿 #05：日 K 分时（红绿蜡烛 + MA5 均线 + 底部红绿量柱）
 		# 数据口径：K 线由月度收盘序列派生 —— 开=前收，高/低=相邻月极值，量柱=价格变动幅度派生；
@@ -156,7 +156,7 @@ class StockSparkChart extends Control:
 
 		var pct: float = ((cur_p - prev_p) / maxf(0.01, prev_p)) * 100.0
 		var sign_p: String = "+" if pct >= 0.0 else "−"
-		draw_string(bold_f, Vector2(10, 19), "%s (%s) · 价格走势图（日K）" % [String(stock["name"]), String(stock["code"])], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT)
+		draw_string(bold_f, Vector2(10, 19), "%s (%s) · 月度股价走势" % [String(stock["name"]), String(stock["code"])], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT)
 		var price_s: String = "¥%.2f  %s%.1f%%" % [cur_p, sign_p, absf(pct)]
 		var pr_w: float = bold_f.get_string_size(price_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 		draw_string(bold_f, Vector2(size.x - pr_w - 12.0, 19), price_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, line_col)
@@ -752,7 +752,7 @@ static func render_stocks(
 						"全部清仓",
 						"确认清仓?",
 						func() -> void: on_action.call(StockSim.sell_stock(state, sel_id_cap, held_n), "cash"),
-						"danger",
+						"navy",
 						3.0,
 						28.0
 					)
@@ -764,7 +764,7 @@ static func render_stocks(
 					b_sall_dis.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 					b_sall_dis.text = "全部清仓"
 					b_sall_dis.disabled = true
-					ThemeFactory.style_role_button(b_sall_dis, "danger", 7)
+					ThemeFactory.style_role_button(b_sall_dis, "navy", 7)
 					sell_row.add_child(b_sall_dis)
 
 		var nxt_unlisted: Dictionary = StockSim.next_unlisted_stock(state)

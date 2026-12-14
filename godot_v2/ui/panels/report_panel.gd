@@ -23,7 +23,7 @@ class DualCostTrendChart extends Control:
 		if date_s.contains("年"):
 			var yp: PackedStringArray = date_s.split("年", false, 1)
 			if yp.size() == 2:
-				return "%s年%s" % [yp[0].right(2), yp[1]]
+				return "%s.%s" % [yp[0].right(2), yp[1].replace("月", "")]
 		var parts: PackedStringArray = date_s.replace("-", "/").split("/")
 		if parts.size() >= 2:
 			return "%s.%s" % [parts[0].right(2), parts[1]]
@@ -41,9 +41,9 @@ class DualCostTrendChart extends Control:
 			return
 		var pad_l: float = 56.0
 		var pad_r: float = 14.0
-		var pad_t: float = 36.0
+		var pad_t: float = 34.0
 		var plot_w: float = maxf(120.0, size.x - pad_l - pad_r)
-		var plot_h: float = maxf(70.0, size.y - pad_t - 28.0)
+		var plot_h: float = maxf(64.0, size.y - pad_t - 30.0)
 		var n: int = slice.size()
 		var revs: Array = []
 		var fixeds: Array = []
@@ -86,8 +86,8 @@ class DualCostTrendChart extends Control:
 			draw_rect(Rect2(cx - bar_w * 0.5, pad_t + plot_h - bh, bar_w, maxf(2.0, bh)), ThemeFactory.COL_PRIMARY, true)
 			if i % lbl_step == 0:
 				var dstr: String = String(dts[i])
-				var dw: float = font.get_string_size(dstr, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-				draw_string(font, Vector2(cx - dw * 0.5, size.y - 9.0), dstr, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_MUTED)
+				var dw: float = font.get_string_size(dstr, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+				draw_string(font, Vector2(cx - dw * 0.5, size.y - 8.0), dstr, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_MUTED)
 		_draw_series(fixeds, offset_x, step, pad_t, plot_h, top_v, ThemeFactory.COL_RED)
 		_draw_series(ops, offset_x, step, pad_t, plot_h, top_v, ThemeFactory.COL_AGENCY)
 		var lg_y: float = 15.0
@@ -432,7 +432,7 @@ static func _render_financial_overview_tab(
 	left_quest_card.size_flags_stretch_ratio = 0.96
 	hero_split.add_child(left_quest_card)
 	var lqv: VBoxContainer = VBoxContainer.new()
-	lqv.add_theme_constant_override("separation", 8)
+	lqv.add_theme_constant_override("separation", 6)
 	left_quest_card.add_child(lqv)
 
 	var lq_hdr: HBoxContainer = HBoxContainer.new()
@@ -481,10 +481,10 @@ static func _render_financial_overview_tab(
 
 	# 双轨主线任务凹槽（路径A / 或 OR / 路径B + 领奖按钮）
 	var dual_bay: PanelContainer = PanelContainer.new()
-	dual_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 9, 8))
+	dual_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 9, 6))
 	lqv.add_child(dual_bay)
 	var dv: VBoxContainer = VBoxContainer.new()
-	dv.add_theme_constant_override("separation", 5)
+	dv.add_theme_constant_override("separation", 4)
 	dual_bay.add_child(dv)
 	dv.add_child(UiWidgets.make_label("双轨主线任务（达成任意一条即可完成本阶段）", 12, ThemeFactory.COL_TEXT_SUB, true))
 	var paths_cur: Array = cur_er.get("paths", [])
@@ -522,7 +522,7 @@ static func _render_financial_overview_tab(
 	var sides_cur: Array = cur_er.get("sides", [])
 	if not sides_cur.is_empty():
 		var sv_box: VBoxContainer = VBoxContainer.new()
-		sv_box.add_theme_constant_override("separation", 4)
+		sv_box.add_theme_constant_override("separation", 3)
 		lqv.add_child(sv_box)
 		sv_box.add_child(UiWidgets.make_label("阶段支线加成进度（完成越多领奖奖金越高）", 11, ThemeFactory.COL_TEXT_SUB, true))
 		for sd_it in sides_cur:
@@ -556,12 +556,12 @@ static func _render_financial_overview_tab(
 	right_cockpit.size_flags_stretch_ratio = 1.08
 	hero_split.add_child(right_cockpit)
 	var rcv: VBoxContainer = VBoxContainer.new()
-	rcv.add_theme_constant_override("separation", 5)
+	rcv.add_theme_constant_override("separation", 4)
 	right_cockpit.add_child(rcv)
 
 	rcv.add_child(UiWidgets.make_section_header("近 12 个月营收与现金流趋势", "绿柱=经营收入 · 浅红柱=固定支出 · 折线=月净现金流"))
 	var chart: UiWidgets.CashflowChart = UiWidgets.CashflowChart.new()
-	chart.custom_minimum_size = Vector2(0, 110)
+	chart.custom_minimum_size = Vector2(0, 108)
 	chart.set_history(state.history)
 	rcv.add_child(chart)
 
@@ -569,7 +569,7 @@ static func _render_financial_overview_tab(
 	# 数据源：state.history 每期的 sales_revenue + other_operating_rev / fixed_cost / operating_expense
 	rcv.add_child(UiWidgets.make_section_header("近 12 个月营收与双轨成本趋势", "绿柱=月度总营收 · 红线=固定成本(工资/房租/广宣/利息/持有) · 蓝线=运营成本(研发/签约/人才/商战)"))
 	var dual_chart: DualCostTrendChart = DualCostTrendChart.new()
-	dual_chart.custom_minimum_size = Vector2(0, 130)
+	dual_chart.custom_minimum_size = Vector2(0, 124)
 	dual_chart.set_history(state.history)
 	rcv.add_child(dual_chart)
 
