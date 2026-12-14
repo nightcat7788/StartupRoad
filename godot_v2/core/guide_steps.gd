@@ -7,13 +7,16 @@ extends RefCounted
 
 static func steps(state: GameState) -> Array:
 	var research_open: bool = ProgressionSim.is_unlocked(state, "research")
+	var syr: int = state.start_year if state.start_year > 0 else 1984
 	return [
 		{
 			"key": "hire",
+			"short_title": "招人才",
 			"done": state.staff.size() >= 1,
 			"label": "招募首位研发/销售人才",
 			"why": "没有员工就没有产出；招研发员会顺带开启【研发中心】",
 			"then": "解锁研发中心入口；每月开始有工资支出",
+			"hint": "点击金框「招入研发」顺带解锁研发中心",
 			"panel": "talent",
 			"panel_arg": 1,
 			"goto": "panel",
@@ -21,10 +24,12 @@ static func steps(state: GameState) -> Array:
 		},
 		{
 			"key": "agency",
+			"short_title": "签爆款",
 			"done": state.agencies.size() >= 1 or state.own_products.size() >= 1 or state.total_revenue > 0,
-			"label": "去卖场签约首款 1984 代理爆款",
+			"label": "去卖场签约首款 %d 代理爆款" % syr,
 			"why": "代理是低风险现金流：先卖别人的货攒第一桶金",
 			"then": "解锁月度回款；招标订单开始出现",
+			"hint": "点击金框「签约+首进」锁定首月现金流",
 			"panel": "market",
 			"panel_arg": 2,
 			"goto": "panel",
@@ -32,10 +37,12 @@ static func steps(state: GameState) -> Array:
 		},
 		{
 			"key": "project",
+			"short_title": "立自研",
 			"done": (state.active_projects.size() + state.own_products.size()) >= 1,
 			"label": "立项首款自主研发软硬件新品" if research_open else "先招一名研发员以开启研发中心",
 			"why": "自研才有高毛利与声望，是长期主力",
 			"then": "解锁自研产品定价与补货；研发进度按月推进",
+			"hint": "选好赛道后点击底部金框「立项启动」" if research_open else "先点击金框「招入研发」开启研发中心",
 			"panel": "research" if research_open else "talent",
 			"panel_arg": -1 if research_open else 1,
 			"goto": "panel",
@@ -43,10 +50,12 @@ static func steps(state: GameState) -> Array:
 		},
 		{
 			"key": "site",
+			"short_title": "扩地标",
 			"done": state.owned_sites.size() >= 2,
 			"label": "在中关村大地图扩租第 2 座地标楼",
 			"why": "多一处场地 = 多 2 个代理货架位，或多 1 个研发并行槽",
 			"then": "解锁代理位/研发槽位上限提升",
+			"hint": "点击底部金框「租入」扩充柜位或研发槽",
 			"panel": "landmark",
 			"panel_arg": -1,
 			"goto": "map",

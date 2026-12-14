@@ -102,7 +102,11 @@ static func render(
 		var m_def: Dictionary = ((EstateSim.FACILITY_DEFS["mgmt"] as Dictionary)["levels"] as Array)[m_next - 1]
 		b_mfac.text = "升级行政 Lv.%d (%s)" % [m_next, ThemeFactory.fmt_compact_money(m_cost)]
 		b_mfac.tooltip_text = "升级「%s」：%s" % [String(m_def.get("name", "设施")), String(m_def.get("desc", ""))]
-		ThemeFactory.style_role_button(b_mfac, "gold", 7)
+		# 新手尚未招募首位员工时降级为次级样式，避免亮金按钮抢夺「招入研发」焦点误花启动资金
+		if state.staff.is_empty():
+			ThemeFactory.style_ghost_button(b_mfac, ThemeFactory.COL_AMBER_HOVER, 7)
+		else:
+			ThemeFactory.style_role_button(b_mfac, "gold", 7)
 		UiWidgets.apply_affordability(b_mfac, state.cash, m_cost)
 		b_mfac.pressed.connect(func() -> void: on_notify.call(EstateSim.upgrade_office_facility(state, "mgmt"), "unlock"))
 	mfhb.add_child(b_mfac)
@@ -529,9 +533,10 @@ static func _build_talent_card(
 			brow.add_child(b_poach)
 		else:
 			var full_seats: bool = state.staff.size() >= EstateSim.total_staff_capacity(state)
+			var fee_tag: String = ThemeFactory.fmt_compact_money(fee)
 			var b_lab: Button = Button.new()
-			b_lab.text = "%s研发" % verb_s
-			b_lab.tooltip_text = "%s至研发实验室（需 %s）" % [verb_s, ThemeFactory.fmt_compact_money(fee)]
+			b_lab.text = "%s研发 %s" % [verb_s, fee_tag]
+			b_lab.tooltip_text = "%s至研发实验室（支付 1 倍月薪 %s，顺带开启研发中心）" % [verb_s, fee_tag]
 			b_lab.custom_minimum_size = Vector2(0, 30)
 			ThemeFactory.style_accent_button(b_lab, ThemeFactory.COL_AMBER_HOVER if not is_free else ThemeFactory.COL_PRIMARY, ThemeFactory.COL_AMBER if not is_free else ThemeFactory.COL_PRIMARY_HOVER)
 			UiWidgets.apply_affordability(b_lab, state.cash, fee, full_seats)
@@ -541,7 +546,8 @@ static func _build_talent_card(
 			on_guide_pulse.call(b_lab, "hire_lab")
 			brow.add_child(b_lab)
 			var b_sal: Button = Button.new()
-			b_sal.text = "%s销售" % verb_s
+			b_sal.text = "%s销售 %s" % [verb_s, fee_tag]
+			b_sal.tooltip_text = "%s至销售部（支付 1 倍月薪 %s）" % [verb_s, fee_tag]
 			b_sal.custom_minimum_size = Vector2(0, 30)
 			ThemeFactory.style_accent_button(b_sal, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
 			UiWidgets.apply_affordability(b_sal, state.cash, fee, full_seats)
@@ -550,7 +556,8 @@ static func _build_talent_card(
 			b_sal.pressed.connect(func() -> void: on_notify.call(NpcEventSim.hire_generic_candidate(state, tid, "sales") if is_gen else TalentSim.hire_talent(state, data, tid, "sales")))
 			brow.add_child(b_sal)
 			var b_mg: Button = Button.new()
-			b_mg.text = "%s管理" % verb_s
+			b_mg.text = "%s管理 %s" % [verb_s, fee_tag]
+			b_mg.tooltip_text = "%s至管理部（支付 1 倍月薪 %s）" % [verb_s, fee_tag]
 			b_mg.custom_minimum_size = Vector2(0, 30)
 			ThemeFactory.style_accent_button(b_mg, ThemeFactory.COL_PURPLE, ThemeFactory.COL_PURPLE.lightened(0.1))
 			UiWidgets.apply_affordability(b_mg, state.cash, fee, full_seats)

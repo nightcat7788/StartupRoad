@@ -25,6 +25,9 @@ var _guide_goal_label: String = ""
 var _guide_goal_panel: String = ""
 var _guide_target_key: String = ""
 var _guide_pulsed_key: String = ""
+var _guide_step_idx: int = 0
+var _guide_step_total: int = 4
+var _guide_goal_hint: String = ""
 
 var _backdrop: ColorRect = null
 var _backdrop_shader_mat: ShaderMaterial = null
@@ -75,13 +78,16 @@ var _notice_payload: Dictionary = {}
 var _notice_remaining: int = 0
 
 
-func set_guide_goal(label: String, panel_id: String, target_key: String) -> void:
+func set_guide_goal(label: String, panel_id: String, target_key: String, step_idx: int = 0, step_total: int = 4, hint: String = "") -> void:
 	# 目标未变则原地不动：避免每次状态变更都拆掉重建细条节点（节点身份丢失会打断其上挂着的动画）
-	if label == _guide_goal_label and panel_id == _guide_goal_panel and target_key == _guide_target_key:
+	if label == _guide_goal_label and panel_id == _guide_goal_panel and target_key == _guide_target_key and step_idx == _guide_step_idx and hint == _guide_goal_hint:
 		return
 	_guide_goal_label = label
 	_guide_goal_panel = panel_id
 	_guide_target_key = target_key
+	_guide_step_idx = step_idx
+	_guide_step_total = maxi(1, step_total)
+	_guide_goal_hint = hint
 	_sync_guide_goal_strip()
 
 func request_map_for_role(role: String, lease_only: bool = false) -> void:
@@ -89,19 +95,37 @@ func request_map_for_role(role: String, lease_only: bool = false) -> void:
 	_goto_map_for_role(role, lease_only)
 
 
-# 面板顶部「当前目标」细条：显示当前这一步要做什么（仅当所在面板就是该步目标面板时渲染）
+# 面板顶部「当前目标」细条：显示当前这一步要做什么 + 步骤进度 + 行动指引（仅当所在面板就是该步目标面板时渲染）
 func _build_guide_goal_strip() -> Control:
 	var box: PanelContainer = PanelContainer.new()
 	box.set_meta("guide_goal_strip", true)
-	box.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER, 10, 1, 12, 6))
+	var sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_GOLD, 9, 1, 12, 6)
+	sb.border_width_left = 3
+	box.add_theme_stylebox_override("panel", sb)
+	var is_narrow_drawer: bool = (_current_panel == "landmark")
+	var vb_s: VBoxContainer = VBoxContainer.new()
+	vb_s.add_theme_constant_override("separation", 3)
+	box.add_child(vb_s)
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.add_theme_constant_override("separation", 8)
-	box.add_child(hb)
-	hb.add_child(UiWidgets.make_badge("当前目标", ThemeFactory.COL_AMBER, Color.WHITE))
+	vb_s.add_child(hb)
+	var badge_txt: String = ("当前目标 %d/%d" % [_guide_step_idx, _guide_step_total]) if _guide_step_idx > 0 else "当前目标"
+	hb.add_child(UiWidgets.make_badge(badge_txt, ThemeFactory.COL_AMBER_HOVER, Color.WHITE))
 	var lbl: Label = UiWidgets.make_label(_guide_goal_label, 12, ThemeFactory.COL_TEXT, true)
 	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(lbl)
+	if not _guide_goal_hint.is_empty():
+		var hint_l: Label = UiWidgets.make_label("▸ " + _guide_goal_hint, 11, ThemeFactory.COL_AMBER_HOVER, true)
+		hint_l.tooltip_text = _guide_goal_hint
+		if is_narrow_drawer:
+			hint_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			hint_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			vb_s.add_child(hint_l)
+		else:
+			hint_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			hint_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			hb.add_child(hint_l)
 	return box
 
 

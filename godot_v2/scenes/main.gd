@@ -112,6 +112,7 @@ var _onboarding_done_hidden: bool = false
 var _onboarding_done_card: PanelContainer = null
 var _done_card_tween: Tween = null
 var _guide_first_pulse_done: bool = false
+var _guide_highlighted_dock_panel: String = ""
 var _hof_recorded_for_run: bool = false
 var _toast_panel: PanelContainer = null
 var _toast_lbl: Label = null
@@ -2437,7 +2438,7 @@ func _build_top_hud() -> void:
 	_guide_wrap.add_child(_guide_card)
 
 	_guide_box = VBoxContainer.new()
-	_guide_box.add_theme_constant_override("separation", 4)
+	_guide_box.add_theme_constant_override("separation", 3)
 	_guide_card.add_child(_guide_box)
 
 
@@ -4883,12 +4884,24 @@ func _refresh_guide_card() -> void:
 		ch.queue_free()
 	if state == null:
 		_guide_card.visible = false
+		_sync_guide_dock_highlight("")
 		return
 	# 「当前目标」细条会渲染在面板内部，因此必须先更新目标，再按可见性规则决定引导卡去留，
 	# 否则面板开着时做完一步，目标仍停留在旧的那一步。
+	var all_steps: Array = GuideSteps.steps(state)
+	var done_n: int = GuideSteps.done_count(state)
 	var next_step: Dictionary = GuideSteps.next_step(state)
+	var step_num: int = 0 if next_step.is_empty() else mini(done_n + 1, all_steps.size())
 	if _panels != null:
-		_panels.set_guide_goal(String(next_step.get("label", "")), String(next_step.get("panel", "")), String(next_step.get("target_key", "")))
+		_panels.set_guide_goal(
+			String(next_step.get("label", "")),
+			String(next_step.get("panel", "")),
+			String(next_step.get("target_key", "")),
+			step_num,
+			all_steps.size(),
+			String(next_step.get("hint", ""))
+		)
+	_sync_guide_dock_highlight("" if next_step.is_empty() else String(next_step.get("panel", "")))
 	if (_panels != null and _panels.visible) or (_toast_panel != null and _toast_panel.visible):
 		_guide_card.visible = false
 		if _office_view != null:
@@ -4990,9 +5003,12 @@ func _refresh_guide_card() -> void:
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	_guide_box.add_child(row)
-	row.add_child(UiWidgets.make_badge("起步 %d/4" % GuideSteps.done_count(state), Color(0.84, 0.65, 0.28, 0.24), Color("#F3D084")))
-	var step_lbl: Label = UiWidgets.make_label("下一步：%s" % String(next_step["label"]), 11, ThemeFactory.COL_HUD_TEXT, true)
+	row.add_child(UiWidgets.make_badge("起步 %d/4" % done_n, Color(0.84, 0.65, 0.28, 0.28), Color("#F7DC94")))
+	var step_lbl: Label = UiWidgets.make_label("下一步：%s" % String(next_step["label"]), 12, ThemeFactory.COL_HUD_TEXT, true)
 	step_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	step_lbl.clip_text = true
+	step_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	step_lbl.tooltip_text = String(next_step["label"])
 	row.add_child(step_lbl)
 	var go_b: Button = Button.new()
 	go_b.text = "立即前往 →"
@@ -5011,7 +5027,7 @@ func _refresh_guide_card() -> void:
 	var b_fold: Button = Button.new()
 	b_fold.text = "▾" if _guide_collapsed else "▴"
 	b_fold.tooltip_text = "展开/收起引导说明"
-	b_fold.custom_minimum_size = Vector2(22, 22)
+	b_fold.custom_minimum_size = Vector2(24, 24)
 	ThemeFactory.style_hud_button(b_fold, ThemeFactory.COL_GOLD, 4, 4, 1)
 	b_fold.pressed.connect(func() -> void:
 		_guide_collapsed = not _guide_collapsed
@@ -5020,10 +5036,31 @@ func _refresh_guide_card() -> void:
 	row.add_child(b_fold)
 
 	if not _guide_collapsed:
-		var why_lbl: Label = UiWidgets.make_label("为什么：%s" % String(next_step["why"]), 10, Color("#D6D3C9"))
+		# 4 段可视化起步路线胶囊条（已完成=鼠尾草绿 / 当前步=亮金高亮 / 待办=柔和暗灰）
+		var prog_row: HBoxContainer = HBoxContainer.new()
+		prog_row.add_theme_constant_override("separation", 4)
+		_guide_box.add_child(prog_row)
+		var next_key_s: String = String(next_step.get("key", ""))
+		for si in range(all_steps.size()):
+			var st_i: Dictionary = all_steps[si] as Dictionary
+			var st_done: bool = bool(st_i.get("done", false))
+			var st_cur: bool = (not st_done and String(st_i.get("key", "")) == next_key_s)
+			var seg_bg: Color = Color(0.16, 0.42, 0.34, 0.42) if st_done else (Color(0.83, 0.61, 0.22, 0.30) if st_cur else Color(0.18, 0.22, 0.20, 0.72))
+			var seg_bd: Color = Color("#58B99B") if st_done else (Color("#F0CA7A") if st_cur else Color(0.32, 0.38, 0.35, 0.55))
+			var seg_fg: Color = Color("#A7F3D0") if st_done else (Color("#FCE4A6") if st_cur else Color("#9AA7A0"))
+			var seg_pc: PanelContainer = PanelContainer.new()
+			seg_pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			seg_pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(seg_bg, seg_bd, 4, 1, 5, 1))
+			var seg_pre: String = "✓ " if st_done else ("▸ %d." % (si + 1) if st_cur else "%d." % (si + 1))
+			var seg_l: Label = UiWidgets.make_label("%s%s" % [seg_pre, String(st_i.get("short_title", ""))], 10, seg_fg, st_cur or st_done)
+			seg_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			seg_pc.add_child(seg_l)
+			prog_row.add_child(seg_pc)
+
+		var why_lbl: Label = UiWidgets.make_label("为何做：%s" % String(next_step["why"]), 11, Color("#ECE7DA"))
 		why_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_guide_box.add_child(why_lbl)
-		var then_lbl: Label = UiWidgets.make_label("做完会怎样：%s" % String(next_step["then"]), 10, ThemeFactory.COL_HUD_MUTED)
+		var then_lbl: Label = UiWidgets.make_label("完成后：%s" % String(next_step["then"]), 11, Color("#9AD8C8"))
 		then_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_guide_box.add_child(then_lbl)
 
@@ -5036,10 +5073,31 @@ func _guide_goto(goto_mode: String, panel_id: String, panel_arg: int) -> void:
 	_open_ui_panel(panel_id, panel_arg)
 
 
+func _sync_guide_dock_highlight(target_panel: String) -> void:
+	# 底部导航坞同步高亮当前引导对应的入口按钮，帮助新手建立「功能入口在哪」的空间记忆
+	var mapped: String = target_panel if target_panel in ["talent", "market", "research"] else ""
+	if mapped == _guide_highlighted_dock_panel:
+		return
+	var dock_map: Dictionary = {
+		"talent": _btn_talent,
+		"market": _btn_market,
+		"research": _btn_research,
+	}
+	if not _guide_highlighted_dock_panel.is_empty():
+		var prev_b: Button = dock_map.get(_guide_highlighted_dock_panel, null) as Button
+		if prev_b != null and is_instance_valid(prev_b):
+			ThemeFactory.style_hud_button(prev_b, ThemeFactory.COL_PRIMARY, 6, 8, 5)
+	_guide_highlighted_dock_panel = mapped
+	if not mapped.is_empty():
+		var cur_b: Button = dock_map.get(mapped, null) as Button
+		if cur_b != null and is_instance_valid(cur_b):
+			ThemeFactory.style_hud_button(cur_b, ThemeFactory.COL_GOLD, 6, 8, 5)
+
+
 func _show_onboarding_done_card() -> void:
-	# 4 步全部完成后的一次性反馈：确认起步完成，并预告下一个强制弹窗，避免新手被突然打断
+	# 4 步全部完成后的一次性反馈：确认起步完成、引导推进首月闭环并预告下一个时代事件弹窗
 	if _onboarding_done_shown:
-		# 已经显示过：3 秒展示窗口内的刷新不该把反馈卡重新藏回去；
+		# 已经显示过：展示窗口内的刷新不该把反馈卡重新藏回去；
 		# 但完成卡节点若已被回退逻辑释放，就绝不能把引导卡设为可见（否则玩家看到一张空卡）
 		if not _onboarding_done_hidden and _onboarding_done_card != null and is_instance_valid(_onboarding_done_card):
 			_guide_card.visible = true
@@ -5065,9 +5123,36 @@ func _show_onboarding_done_card() -> void:
 	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vb.add_theme_constant_override("separation", 4)
 	box.add_child(vb)
-	vb.add_child(UiWidgets.make_label("✓ 起步完成", 13, Color("#F3D084"), true))
-	var hint_s: String = "1984 年 4 月会有一次时代事件弹窗，需要你二选一。" if (state.year == 1984 and state.month < 4) else "后续各年代将陆续触发时代事件弹窗，把握风口抉择。"
-	var hint: Label = UiWidgets.make_label(hint_s, 11, Color("#D6D3C9"))
+	var hdr_h: HBoxContainer = HBoxContainer.new()
+	hdr_h.add_theme_constant_override("separation", 6)
+	vb.add_child(hdr_h)
+	var done_t: Label = UiWidgets.make_label("✓ 起步完成 · 核心经营闭环已打通", 12, Color("#F7DC94"), true)
+	done_t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr_h.add_child(done_t)
+	var b_adv_now: Button = Button.new()
+	b_adv_now.text = "推进首月 →"
+	b_adv_now.tooltip_text = "立即结算本月经营并进入下一月（等同点击右下角「推进1月」或按 Space）"
+	b_adv_now.custom_minimum_size = Vector2(78, 24)
+	b_adv_now.add_theme_font_size_override("font_size", 11)
+	b_adv_now.add_theme_stylebox_override("normal", ThemeFactory.make_box(Color("#D49B38"), Color("#F0CA7A"), 5, 1, 8, 2))
+	b_adv_now.add_theme_stylebox_override("hover", ThemeFactory.make_box(Color("#E2AC4A"), Color("#FFF0C0"), 5, 1, 8, 2))
+	b_adv_now.add_theme_color_override("font_color", Color("#17201C"))
+	b_adv_now.add_theme_color_override("font_hover_color", Color("#101714"))
+	UiWidgets.attach_button_juice(b_adv_now)
+	b_adv_now.pressed.connect(func() -> void:
+		_hide_done_card_if_still_done()
+		_on_advance_month()
+	)
+	hdr_h.add_child(b_adv_now)
+	var b_close_d: Button = Button.new()
+	b_close_d.text = "×"
+	b_close_d.tooltip_text = "收起完成提示并进入时代主线"
+	b_close_d.custom_minimum_size = Vector2(24, 24)
+	ThemeFactory.style_hud_button(b_close_d, ThemeFactory.COL_GOLD, 4, 4, 1)
+	b_close_d.pressed.connect(_hide_done_card_if_still_done)
+	hdr_h.add_child(b_close_d)
+	var hint_s: String = "点击「推进首月」或右下角「推进1月」结算本月；1984 年 4 月会有一次时代事件弹窗，需要你二选一。" if (state.year == 1984 and state.month < 4) else "点击「推进首月」或右下角「推进1月」推进经营；后续各年代将陆续触发时代事件弹窗，把握风口抉择。"
+	var hint: Label = UiWidgets.make_label(hint_s, 11, Color("#E5E0D2"))
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hint.custom_minimum_size = Vector2(380, 0)
@@ -5080,10 +5165,18 @@ func _show_onboarding_done_card() -> void:
 	_guide_card.visible = true
 	if _office_view != null:
 		_office_view.set_guide_visible(true)
+	# 轻推右下角「推进1月」做视线牵引（不改动按钮文案或 guide_pulsed 标记）
+	if _btn_advance_month != null and is_instance_valid(_btn_advance_month):
+		UiWidgets.set_center_pivot(_btn_advance_month)
+		var adv_tw: Tween = create_tween()
+		adv_tw.tween_property(_btn_advance_month, "scale", Vector2(1.07, 1.07), 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		adv_tw.tween_property(_btn_advance_month, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		adv_tw.tween_property(_btn_advance_month, "scale", Vector2(1.07, 1.07), 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		adv_tw.tween_property(_btn_advance_month, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	if _done_card_tween != null and _done_card_tween.is_valid():
 		_done_card_tween.kill()
 	_done_card_tween = create_tween()
-	_done_card_tween.tween_interval(3.0)
+	_done_card_tween.tween_interval(6.0)
 	_done_card_tween.tween_callback(_hide_done_card_if_still_done)
 
 

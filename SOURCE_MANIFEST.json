@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 370,
-  "uncompressed_bytes": 49398121,
+  "uncompressed_bytes": 49407402,
   "files": [
     {
       "path": ".gitattributes",
@@ -1370,8 +1370,8 @@
     },
     {
       "path": "godot_v2/core/guide_steps.gd",
-      "size": 7946,
-      "sha256": "f63fa9b1855fd740dc1100d44f346d38a723272fcba5eaaeca38b7554642d9b2"
+      "size": 8488,
+      "sha256": "3458e23556f48f9cbceb84472ac908a0048d19ad2e6d45e4189b4298835be3f6"
     },
     {
       "path": "godot_v2/core/hud_flow_controller.gd",
@@ -1580,8 +1580,8 @@
     },
     {
       "path": "godot_v2/scenes/main.gd",
-      "size": 221898,
-      "sha256": "b44c16456c59379953d874d47a5dfa2030cc13568b36514adc2cf089e2646d47"
+      "size": 227233,
+      "sha256": "8f0c1992f61b2b9e44dd294fc6e437952dd458326ffddef00607858bb4f83f78"
     },
     {
       "path": "godot_v2/scenes/main.tscn",
@@ -1630,8 +1630,8 @@
     },
     {
       "path": "godot_v2/tests/deep_qa_suite.gd",
-      "size": 107344,
-      "sha256": "c02ba098a9214fc21e55d072ee5ce2c87fba919cc0816a4f05894d536d003453"
+      "size": 107843,
+      "sha256": "482264bac3944662614efc29d9f0ecc55fd887045777274c71403c04b902fd3a"
     },
     {
       "path": "godot_v2/tests/deep_ui_e2e.gd",
@@ -1690,8 +1690,8 @@
     },
     {
       "path": "godot_v2/ui/game_panels.gd",
-      "size": 42303,
-      "sha256": "be5952eadabab99a774a305b5777ed13721c1490742152521f002c3f0c63e4ea"
+      "size": 43532,
+      "sha256": "4970b378dc983dd79ef2d7eee2174158631d35d80d689fabdb264de84c10fb76"
     },
     {
       "path": "godot_v2/ui/panels/estate_panel.gd",
@@ -1725,8 +1725,8 @@
     },
     {
       "path": "godot_v2/ui/panels/landmark_drawer_panel.gd",
-      "size": 42361,
-      "sha256": "9f15bc18f61f5c6cab9b93de63b85680a504cfd696d9aa97340b353fd9296e57"
+      "size": 42568,
+      "sha256": "fa7a883c3026321c9d06cc6e0df5ae619e8249ac70a357d4fee0477d389fc7a0"
     },
     {
       "path": "godot_v2/ui/panels/market/market_distributors_view.gd",
@@ -1795,8 +1795,8 @@
     },
     {
       "path": "godot_v2/ui/panels/talent_panel.gd",
-      "size": 43619,
-      "sha256": "4df096b707ffa13206c61e491bfef3370031bdd5d16b01598f92326d0a62fe5a"
+      "size": 44153,
+      "sha256": "aa408a9fe9dde1e97f8deb1a2b09820bcb24402bb47cddf4adc4a95d1e99b73b"
     },
     {
       "path": "godot_v2/ui/theme_factory.gd",
@@ -1805,8 +1805,8 @@
     },
     {
       "path": "godot_v2/ui/ui_widgets.gd",
-      "size": 98022,
-      "sha256": "d30e61f9bb8042f1063aa0ec73e75be1d5db7aefbee516b4e059a6ed80c6eeae"
+      "size": 98957,
+      "sha256": "515ea4bf5a423dd488279e9178aaf7af5b562f27a5ddc6f8b68337b52db9b091"
     },
     {
       "path": "godot_v2/ui/v2_panels.gd",

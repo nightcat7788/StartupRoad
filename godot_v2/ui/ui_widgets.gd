@@ -141,6 +141,21 @@ static func pulse_highlight(b: Button) -> void:
 	b.set_meta("guide_pulsed", true)
 	# 脉冲计数与 tween 句柄：测试要能区分「脉冲真的在动」与「只打了个标记」
 	b.set_meta("guide_pulse_count", int(b.get_meta("guide_pulse_count", 0)) + 1)
+	# 持续视觉高亮：缩放动画结束后仍保留亮金描边、外发光与星标，让新手一眼锁定该点哪个按钮
+	if not b.text.is_empty() and not b.text.begins_with("★"):
+		b.text = "★ " + b.text
+	for st_name in ["normal", "hover"]:
+		var cur_sb: StyleBox = b.get_theme_stylebox(st_name)
+		if cur_sb is StyleBoxFlat:
+			var hl_sb: StyleBoxFlat = (cur_sb as StyleBoxFlat).duplicate() as StyleBoxFlat
+			hl_sb.border_width_left = maxi(2, hl_sb.border_width_left)
+			hl_sb.border_width_top = maxi(2, hl_sb.border_width_top)
+			hl_sb.border_width_right = maxi(2, hl_sb.border_width_right)
+			hl_sb.border_width_bottom = maxi(2, hl_sb.border_width_bottom)
+			hl_sb.border_color = ThemeFactory.COL_GOLD_LIGHT
+			hl_sb.shadow_color = Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, 0.45)
+			hl_sb.shadow_size = maxi(5, hl_sb.shadow_size)
+			b.add_theme_stylebox_override(st_name, hl_sb)
 	# 锚点等一次布局后再定（控件入树前 size 为 0，此时定锚点会停在左上角）
 	set_center_pivot(b)
 	var tw: Tween = _start_scale_tween(b)

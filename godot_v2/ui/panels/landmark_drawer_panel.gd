@@ -66,14 +66,14 @@ static func render(
 		var fl_cnt: int = int(lm.get("floors", 8))
 		var star_lbl: String = "★★★★★ 地标之王" if fl_cnt >= 22 else ("★★★★ 黄金地段" if (fl_cnt >= 14 or is_vac) else "★★★ 核心旺铺")
 		var z_short: String = ("在建工程 · 剩%d月" % int(site.get("build_months_left", 1))) if is_constructing else ("储备空地 · 可自建" if is_vac_unbuilt_p else ("工业制造基地" if ztype == "factory" else ("科研软件园" if ztype == "rd_office" else ("商业卖场旺铺" if ztype == "mall" else "综合商办核心"))))
-		# 精简建筑插画台高度（196 -> 144）并移除与顶部标题重复的台内名牌，让租入与整栋买断双键首屏全可见
+		# 精简建筑插画台高度（144 -> 124）为顶部引导细条与底部双操作键留出舒适底边距
 		var stage_wrap: Control = Control.new()
-		stage_wrap.custom_minimum_size = Vector2(0, 144)
+		stage_wrap.custom_minimum_size = Vector2(0, 124)
 		stage_wrap.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 		drawer_body.add_child(stage_wrap)
 		var stage: UiWidgets.ArchitecturalPreviewStage = UiWidgets.ArchitecturalPreviewStage.new(btex, z_short, star_lbl, is_vac_unbuilt_p)
 		stage.set_anchors_preset(Control.PRESET_FULL_RECT)
-		stage.custom_minimum_size = Vector2(0, 144)
+		stage.custom_minimum_size = Vector2(0, 124)
 		stage_wrap.add_child(stage)
 
 	var cur_r: int = EstateSim.current_rent(lm, state.year)
@@ -130,13 +130,13 @@ static func render(
 	)
 	dist_perk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dist_perk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dh_d.add_child(dist_perk)
+	dv_d.add_child(dist_perk)
 	var dist_base: Label = UiWidgets.make_label("片区常驻：" + String(dinfo.get("base_perk", "")), 11, ThemeFactory.COL_TEXT_SUB)
 	dist_base.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dv_d.add_child(dist_base)
 
 	var roi_strip: PanelContainer = PanelContainer.new()
-	roi_strip.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_WARNING_BORDER, 9, 1, 11, 6))
+	roi_strip.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_WARNING_BORDER, 9, 1, 10, 4))
 	drawer_body.add_child(roi_strip)
 	var roi_txt: String = ""
 	var est_rent_inc: int = EstateSim.owned_site_monthly_rental_income(lm, "owned", state.year)
@@ -301,8 +301,10 @@ static func render(
 		hdr_l_d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		drawer_body.add_child(hdr_l_d)
 		if allowed_r.has("store"):
-			var b_store: Button = UiWidgets.make_icon_button("租入开设【专卖卖场】（代理柜位+2 · 押金 %s）" % ThemeFactory.fmt_money(cur_r), "market")
+			var b_store: Button = UiWidgets.make_icon_button("租入【专卖卖场】· 柜位+2 · 押金 %s" % ThemeFactory.fmt_money(cur_r), "market")
 			b_store.custom_minimum_size = Vector2(0, 40)
+			b_store.clip_text = true
+			b_store.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			ThemeFactory.style_role_button(b_store, "navy")
 			UiWidgets.apply_affordability(b_store, state.cash, cur_r)
 			on_guide_pulse.call(b_store, "lease_site")
@@ -310,8 +312,10 @@ static func render(
 			drawer_body.add_child(b_store)
 
 		if allowed_r.has("lab"):
-			var b_lab: Button = UiWidgets.make_icon_button("租入开设【研发中心】（并行槽位+1 · 押金 %s）" % ThemeFactory.fmt_money(cur_r), "research")
+			var b_lab: Button = UiWidgets.make_icon_button("租入【研发中心】· 并行+1 · 押金 %s" % ThemeFactory.fmt_money(cur_r), "research")
 			b_lab.custom_minimum_size = Vector2(0, 40)
+			b_lab.clip_text = true
+			b_lab.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			ThemeFactory.style_accent_button(b_lab, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
 			UiWidgets.apply_affordability(b_lab, state.cash, cur_r)
 			on_guide_pulse.call(b_lab, "lease_site")
@@ -320,8 +324,10 @@ static func render(
 
 		if allowed_r.has("factory"):
 			var scaled_fac_cap: int = int(round(float(maxi(420, int(lm.get("factory_capacity", 480)))) * fac_sc))
-			var b_fac: Button = UiWidgets.make_icon_button("租入开设【生产工厂】（月产能 %d · 押金 %s）" % [scaled_fac_cap, ThemeFactory.fmt_money(cur_r)], "factory")
+			var b_fac: Button = UiWidgets.make_icon_button("租入【生产工厂】· 产能%d · 押金 %s" % [scaled_fac_cap, ThemeFactory.fmt_money(cur_r)], "factory")
 			b_fac.custom_minimum_size = Vector2(0, 40)
+			b_fac.clip_text = true
+			b_fac.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			ThemeFactory.style_accent_button(b_fac, ThemeFactory.COL_TEAL, ThemeFactory.COL_TEAL.lightened(0.1))
 			UiWidgets.apply_affordability(b_fac, state.cash, cur_r)
 			on_guide_pulse.call(b_fac, "lease_site")
