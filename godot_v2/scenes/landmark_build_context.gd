@@ -16,6 +16,7 @@ var h_main: float = 20.0
 var sign_name: String = ""
 var era_y: int = 1984
 var glass_era: bool = false
+var map_era: int = 0 # 0=1984砖瓦朝晖 / 1=2000千禧银玻 / 2=2020智算未来青金城
 var is_custom_dev: bool = false
 var rival_name: String = ""
 var lot_i: int = 0

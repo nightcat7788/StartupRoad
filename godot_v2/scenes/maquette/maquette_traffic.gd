@@ -338,9 +338,92 @@ func _build_vehicles_and_pedestrians() -> void:
 			"phase": float(lpi) * 0.67,
 		})
 	# 首帧立即将全部 32 辆车与 96 位居民/骑行者就位至道路、公交亭与运河步道，彻底消除零点堆叠穿帮
+	_init_drones()
+	_sync_traffic_era()
 	_step_vehicles(0.0)
 	_step_pedestrians(0.0)
 	_init_bridge_vehicles()
+
+
+func _sync_traffic_era() -> void:
+	# 按三年代演进实时更新车队色板与 2020 无人机群显隐（仅在跨年代时执行，零每帧开销）
+	var era_idx: int = _map_era()
+	if _veh_body_mm != null and not _vehicles.is_empty():
+		var pal_1984: Array[Color] = [
+			Color("#6B8468"), Color("#3A76A8"), Color("#D6C69C"),
+			Color("#964E48"), Color("#647482"), Color("#DCD5C2"),
+		]
+		var pal_2000: Array[Color] = [
+			Color("#F4F8FB"), Color("#1E88A8"), Color("#E6B43C"),
+			Color("#D66853"), Color("#567085"), Color("#E8EEF2"),
+		]
+		var pal_2020: Array[Color] = [
+			Color("#F4F8FC"), Color("#1F5A8A"), Color("#6CC4EE"),
+			Color("#C6D2DE"), Color("#DFC285"), Color("#E8F2F9"),
+		]
+		var pal: Array[Color] = pal_1984 if era_idx == 0 else (pal_2000 if era_idx == 1 else pal_2020)
+		for vi in range(_vehicles.size()):
+			var v: Dictionary = _vehicles[vi]
+			var i: int = int(v["idx"])
+			var is_bus: bool = int(v["bus_idx"]) >= 0
+			var is_taxi: bool = int(v["taxi_idx"]) >= 0
+			var col_b: Color = pal[1] if is_bus else (pal[2] if is_taxi else pal[i % pal.size()])
+			_veh_body_mm.set_instance_color(i, col_b)
+	if _drone_body_mmi != null:
+		_drone_body_mmi.visible = (era_idx >= 2)
+	if _drone_glow_mmi != null:
+		_drone_glow_mmi.visible = (era_idx >= 2)
+
+
+func _init_drones() -> void:
+	# 2020+ 智算未来城低空自主巡航无人机群（8 架合批为 2 个 MultiMesh，仅 +2 Draw Calls）
+	_drones.clear()
+	if _vehicles_root == null:
+		return
+	var drone_cnt: int = 8
+	_drone_body_mm = _make_dyn_mmi(_vehicles_root, _unit_box_mesh, _mat_trim_light, drone_cnt, false, false)
+	_drone_body_mmi = _vehicles_root.get_child(_vehicles_root.get_child_count() - 1) as MultiMeshInstance3D
+	_drone_glow_mm = _make_dyn_mmi(_vehicles_root, _unit_sphere_mesh, _mat_canal_rim, drone_cnt, false, false)
+	_drone_glow_mmi = _vehicles_root.get_child(_vehicles_root.get_child_count() - 1) as MultiMeshInstance3D
+	var drone_routes: Array = [
+		{"cx": 0.0, "cz": -40.0, "rx": 115.0, "rz": 165.0, "alt": 38.0, "spd": 0.34, "ph": 0.0},
+		{"cx": 0.0, "cz": 40.0, "rx": 92.0, "rz": 135.0, "alt": 46.0, "spd": -0.28, "ph": 1.4},
+		{"cx": 140.0, "cz": -60.0, "rx": 145.0, "rz": 95.0, "alt": 34.0, "spd": 0.31, "ph": 2.6},
+		{"cx": -130.0, "cz": 20.0, "rx": 140.0, "rz": 105.0, "alt": 40.0, "spd": -0.26, "ph": 3.8},
+		{"cx": 0.0, "cz": -210.0, "rx": 120.0, "rz": 140.0, "alt": 42.0, "spd": 0.30, "ph": 4.9},
+		{"cx": 30.0, "cz": 10.0, "rx": 65.0, "rz": 120.0, "alt": 31.0, "spd": -0.38, "ph": 5.5},
+		{"cx": -60.0, "cz": -90.0, "rx": 90.0, "rz": 80.0, "alt": 49.0, "spd": 0.33, "ph": 0.9},
+		{"cx": 85.0, "cz": 75.0, "rx": 88.0, "rz": 92.0, "alt": 36.0, "spd": -0.32, "ph": 2.1},
+	]
+	for di in range(drone_cnt):
+		_drones.append(drone_routes[di] as Dictionary)
+	var show_d: bool = _map_era() >= 2
+	_drone_body_mmi.visible = show_d
+	_drone_glow_mmi.visible = show_d
+	_step_drones(0.0)
+
+
+func _step_drones(t: float) -> void:
+	if _drone_body_mm == null or _drone_glow_mm == null or _drones.is_empty():
+		return
+	if _drone_body_mmi != null and not _drone_body_mmi.visible:
+		return
+	var body_sc: Basis = Basis.from_scale(Vector3(2.4, 0.42, 2.4))
+	var glow_sc: Basis = Basis.from_scale(Vector3(0.85, 0.42, 0.85))
+	for di in range(_drones.size()):
+		var dr: Dictionary = _drones[di]
+		var ang: float = t * float(dr["spd"]) + float(dr["ph"])
+		var rx: float = float(dr["rx"])
+		var rz: float = float(dr["rz"])
+		var px: float = float(dr["cx"]) + cos(ang) * rx
+		var pz: float = float(dr["cz"]) + sin(ang) * rz
+		var py: float = float(dr["alt"]) + sin(t * 1.6 + float(di)) * 2.2
+		var vx: float = -sin(ang) * rx * float(dr["spd"])
+		var vz: float = cos(ang) * rz * float(dr["spd"])
+		var yaw: float = atan2(vx, vz)
+		var rot_b: Basis = Basis(Vector3.UP, yaw)
+		_drone_body_mm.set_instance_transform(di, Transform3D(rot_b * body_sc, Vector3(px, py, pz)))
+		_drone_glow_mm.set_instance_transform(di, Transform3D(rot_b * glow_sc, Vector3(px, py - 0.32, pz)))
 
 func get_living_city_stats() -> Dictionary:
 	var launch_cnt: int = _launch_peds.size() if (_launch_ped_body_mmi != null and _launch_ped_body_mmi.visible) else 0
@@ -573,6 +656,23 @@ func _step_vehicles(delta: float) -> void:
 		else:
 			car_xf = Transform3D(rot_p90 if v_dir > 0.0 else rot_n90, Vector3(t_draw, 0.22, v_lane_coord))
 		var i: int = int(v["idx"])
+		var hide_1984: bool = (_map_era() == 0) and (i % 2 == 1) and (int(v["bus_idx"]) < 0)
+		var hidden_xf: Transform3D = Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -200.0, 0.0))
+		if hide_1984:
+			_veh_body_mm.set_instance_transform(i, hidden_xf)
+			_veh_hl_mm.set_instance_transform(i, hidden_xf)
+			_veh_tl_mm.set_instance_transform(i, hidden_xf)
+			_veh_pool_mm.set_instance_transform(i, hidden_xf)
+			var w_base_h: int = i * 4
+			for wi_h in range(4):
+				_veh_wheel_mm.set_instance_transform(w_base_h + wi_h, hidden_xf)
+			var si_h: int = int(v["sedan_idx"])
+			if si_h >= 0:
+				_veh_cabin_mm.set_instance_transform(si_h, hidden_xf)
+			var ti_h: int = int(v["taxi_idx"])
+			if ti_h >= 0:
+				_veh_taxi_sign_mm.set_instance_transform(ti_h, hidden_xf)
+			continue
 		_veh_body_mm.set_instance_transform(i, car_xf * (v["xf_body"] as Transform3D))
 		_veh_hl_mm.set_instance_transform(i, car_xf * (v["xf_hl"] as Transform3D))
 		_veh_tl_mm.set_instance_transform(i, car_xf * (v["xf_tl"] as Transform3D))
@@ -757,6 +857,7 @@ func _step_fountain_and_airship(t: float, _night: float) -> void:
 		_mat_beacon_red.emission_energy_multiplier = 2.85 if pulse_on else 0.18
 	if _fountain_light != null and _last_night_val > 0.25:
 		_fountain_light.light_color = Color.from_hsv(fposmod(t * 0.035, 1.0), 0.52, 1.0)
+	_step_drones(t)
 
 func _init_bridge_vehicles() -> void:
 	_bridge_vehicles.clear()

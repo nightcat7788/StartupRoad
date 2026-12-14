@@ -255,9 +255,15 @@ var _hovered_id: int = -1
 var _active_filter: String = "all"
 var _last_build_sig: String = ""
 var _last_night_val: float = -1.0
+var _last_map_era: int = -1
 var _anim_t: float = 0.0
 
 var _vehicles: Array[Dictionary] = []
+var _drones: Array[Dictionary] = []
+var _drone_body_mm: MultiMesh = null
+var _drone_glow_mm: MultiMesh = null
+var _drone_body_mmi: MultiMeshInstance3D = null
+var _drone_glow_mmi: MultiMeshInstance3D = null
 var _peds: Array[Dictionary] = []
 var _street_peds: Array[Dictionary] = []
 var _seated_peds: Array[Dictionary] = []
@@ -901,6 +907,15 @@ func _add_apartment_balconies(parent: Node3D, w: float, h: float, d: float, ctr:
 # ==============================================================================
 func _era_year() -> int:
 	return state.year if state != null else 2026
+
+
+func _map_era() -> int:
+	var y: int = _era_year()
+	if y >= 2016:
+		return 2
+	if y >= 1998:
+		return 1
+	return 0
 
 
 

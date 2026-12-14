@@ -15,6 +15,7 @@ func _setup_environment_and_camera() -> void:
 shader_type sky;
 uniform float u_night : hint_range(0.0, 1.0) = 0.0;
 uniform float u_dusk : hint_range(0.0, 1.0) = 0.0;
+uniform float u_era : hint_range(0.0, 2.0) = 0.0;
 uniform vec3 u_sun_dir = vec3(0.55, 0.65, 0.52);
 uniform float u_clouds_enabled = 1.0;
 
@@ -79,8 +80,11 @@ void sky() {
 	vec3 sun_d = normalize(u_sun_dir);
 	vec3 moon_d = normalize(vec3(-0.48, 0.44, -0.76));
 
-	vec3 day_hor = vec3(0.84, 0.89, 0.93);
-	vec3 day_zen = vec3(0.52, 0.68, 0.82);
+	// 三年代晴空色温演进：1984 春日暖晨青 -> 2000 千禧晴空蓝灰 -> 2020 智算晶透晨蓝
+	float era_01 = clamp(u_era, 0.0, 1.0);
+	float era_12 = clamp(u_era - 1.0, 0.0, 1.0);
+	vec3 day_hor = mix(mix(vec3(0.89, 0.88, 0.84), vec3(0.84, 0.89, 0.93), era_01), vec3(0.80, 0.90, 0.96), era_12);
+	vec3 day_zen = mix(mix(vec3(0.55, 0.72, 0.83), vec3(0.52, 0.68, 0.82), era_01), vec3(0.41, 0.66, 0.87), era_12);
 	vec3 dusk_hor = vec3(0.86, 0.56, 0.38);
 	vec3 dusk_zen = vec3(0.18, 0.25, 0.42);
 	vec3 night_hor = vec3(0.012, 0.022, 0.042);
@@ -119,8 +123,9 @@ void sky() {
 	// 每像素约 5 次高度场采样（44 次哈希），全屏背景像素开销下降约 6 倍且团块/明暗结构清晰。
 	float sea_vis = clamp(1.0 - 0.72 * smoothstep(0.45, 0.85, u_night), 0.0, 1.0);
 	if (d.y < -0.010 && sea_vis > 0.01) {
-		// Opt1 柔和晴空淡蓝灰天底（对齐参考图克制明朗天空色温，不发荧光青）
-		vec3 abyss = mix(vec3(0.68, 0.78, 0.87), vec3(0.05, 0.08, 0.14), u_night);
+		// 三年代云海天底色温：1984 暖象牙淡青 -> 2000 Opt1 柔和淡蓝灰 -> 2020 晶透冰蓝云海
+		vec3 day_abyss = mix(mix(vec3(0.75, 0.81, 0.85), vec3(0.68, 0.78, 0.87), era_01), vec3(0.62, 0.80, 0.92), era_12);
+		vec3 abyss = mix(day_abyss, vec3(0.05, 0.08, 0.14), u_night);
 		col = mix(col, abyss, smoothstep(-0.02, -0.45, d.y) * 0.80);
 		if (u_clouds_enabled > 0.5) {
 			// 以相机位置为射线原点（云海随镜头平移，浮岛真正「悬」在一层云毯之上）
@@ -225,9 +230,11 @@ void sky() {
 
 func apply_atmosphere(night: float, day_phase: float) -> void:
 	var n: float = clampf(night, 0.0, 1.0)
-	if absf(n - _last_night_val) < 0.004 and _last_night_val >= 0.0:
+	var era_idx: int = _map_era()
+	if absf(n - _last_night_val) < 0.004 and _last_night_val >= 0.0 and era_idx == _last_map_era:
 		return
 	_last_night_val = n
+	_last_map_era = era_idx
 	var dusk: float = clampf(1.0 - absf(n - 0.5) * 2.1, 0.0, 1.0)
 	var daylight: float = clampf(1.0 - n * 1.45, 0.0, 1.0)
 	var moonlight: float = smoothstep(0.56, 0.94, n)
@@ -243,16 +250,16 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 	if _sky_mat != null:
 		_sky_mat.set_shader_parameter("u_night", n)
 		_sky_mat.set_shader_parameter("u_dusk", dusk)
+		_sky_mat.set_shader_parameter("u_era", float(era_idx))
 		_sky_mat.set_shader_parameter("u_sun_dir", sun_dir)
 	if _env != null:
-		# v3.0 Opt1 静谧建筑沙盘曝光 0.76（杜绝广场水泥过曝泛白，与参考图柔和明暗完全对齐）
-		var era_t: float = clampf(float(_era_year() - 1984) / 30.0, 0.0, 1.0)
-		var day_amb: Color = Color("#CFD9E4").lerp(Color("#D4DFEA"), era_t)
+		# 三年代昼间环境光色温：1984 暖晨沙石 -> 2000 清朗晴空 -> 2020 晶透晨蓝
+		var day_amb: Color = Color("#DCD6CA") if era_idx == 0 else (Color("#CFD9E4") if era_idx == 1 else Color("#C4DCEF"))
 		_env.ambient_light_color = day_amb.lerp(Color("#C99E80"), dusk * 0.60).lerp(Color("#556A88"), n)
-		_env.ambient_light_energy = lerpf(0.40, 0.34, n)
-		_env.tonemap_exposure = lerpf(0.76, 0.94, n)
-		_env.glow_intensity = lerpf(0.0, 0.26, maxf(night_glow, dusk * 0.45))
-		_env.glow_bloom = lerpf(0.0, 0.08, maxf(night_glow, dusk * 0.35))
+		_env.ambient_light_energy = lerpf(0.41 if era_idx == 2 else 0.40, 0.34, n)
+		_env.tonemap_exposure = lerpf(0.77 if era_idx == 0 else (0.76 if era_idx == 1 else 0.78), 0.94, n)
+		_env.glow_intensity = lerpf(0.08 if era_idx == 2 else 0.0, 0.28 if era_idx == 2 else 0.26, maxf(night_glow, dusk * 0.45))
+		_env.glow_bloom = lerpf(0.02 if era_idx == 2 else 0.0, 0.08, maxf(night_glow, dusk * 0.35))
 	if _sun != null:
 		if moonlight > 0.02:
 			_sun.light_color = Color("#A8C0E0")
@@ -260,16 +267,30 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 			_sun.shadow_opacity = 0.62
 			_sun.rotation_degrees = Vector3(-42.0, 128.0, 0.0)
 		else:
-			var era_sun_t: float = clampf(float(_era_year() - 1984) / 30.0, 0.0, 1.0)
-			var day_sun_col: Color = Color("#F8F6F0").lerp(Color("#F4F7FA"), era_sun_t)
+			var day_sun_col: Color = Color("#FFF0D8") if era_idx == 0 else (Color("#F6F9FC") if era_idx == 1 else Color("#EAF4FF"))
 			_sun.light_color = day_sun_col.lerp(Color("#FFA668"), dusk * 0.88)
-			_sun.light_energy = 1.02 * daylight * (1.0 - 0.24 * dusk)
+			_sun.light_energy = (1.03 if era_idx == 0 else (1.02 if era_idx == 1 else 1.05)) * daylight * (1.0 - 0.24 * dusk)
 			_sun.shadow_opacity = 0.88
 			_sun.rotation_degrees = Vector3(elev_deg, azim_deg, 0.0)
 	if _fill_light != null:
-		_fill_light.light_color = Color("#C6DCF0").lerp(Color("#7C94B8"), n)
+		var fill_day: Color = Color("#D6DFEC") if era_idx == 0 else (Color("#C6DCF0") if era_idx == 1 else Color("#B4DCFA"))
+		_fill_light.light_color = fill_day.lerp(Color("#7C94B8"), n)
 		_fill_light.light_energy = lerpf(0.24, 0.16, n)
 		_fill_light.rotation_degrees = Vector3(-34.0, -142.0, 0.0)
+
+	# 三年代共享地景与建筑基础材质实时色板演进（O(1) 零贴图重烘烤）
+	if _mat_concrete != null:
+		_mat_concrete.albedo_color = Color("#C4BEB3") if era_idx == 0 else (Color("#B4BCC6") if era_idx == 1 else Color("#C2CCD7"))
+	if _mat_housing_plaster != null:
+		_mat_housing_plaster.albedo_color = Color("#CBC2B4") if era_idx == 0 else (Color("#C5CAD2") if era_idx == 1 else Color("#CFD8E2"))
+	if _mat_housing_plaster_warm != null:
+		_mat_housing_plaster_warm.albedo_color = Color("#C9AA8E") if era_idx == 0 else (Color("#C7CBD2") if era_idx == 1 else Color("#C6D2DF"))
+	if _mat_civic_cream != null:
+		_mat_civic_cream.albedo_color = Color("#D0C7B7") if era_idx == 0 else (Color("#C9CED5") if era_idx == 1 else Color("#D3DDE7"))
+	if _mat_pitch_green != null:
+		_mat_pitch_green.albedo_color = Color("#5B7E4A") if era_idx == 0 else (Color("#50724A") if era_idx == 1 else Color("#468262"))
+	if _mat_asphalt != null:
+		_mat_asphalt.albedo_color = Color("#52575E") if era_idx == 0 else (Color("#47515C") if era_idx == 1 else Color("#3E4B5B"))
 
 	# 白昼零自发光、入夜克制精准分级点亮（所有材质严守 < 1.35 不冲白，还原博物馆级沙盘色彩）
 	var win_e: float = 0.98 * night_glow
@@ -287,8 +308,8 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 		_bm_glass.emission_energy_multiplier = 0.55 * night_glow
 	if _mat_poster != null:
 		_mat_poster.emission_energy_multiplier = 0.32 * night_glow
-	_mat_led_gold.emission_energy_multiplier = 0.94 * night_glow
-	_mat_hq_gold.emission_energy_multiplier = 0.42 * night_glow
+	_mat_led_gold.emission_energy_multiplier = lerpf(0.18 if era_idx == 2 else 0.0, 1.02 if era_idx == 2 else 0.94, night_glow)
+	_mat_hq_gold.emission_energy_multiplier = lerpf(0.10 if era_idx == 2 else 0.0, 0.46, night_glow)
 	if _mat_skylight_glass != null:
 		_mat_skylight_glass.emission_energy_multiplier = 0.34 * night_glow
 	if _mat_lobby_glow != null:
@@ -296,7 +317,7 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 	if _mat_sign_panel != null:
 		_mat_sign_panel.emission_energy_multiplier = 0.42 * night_glow
 	if _mat_canal_rim != null:
-		_mat_canal_rim.emission_energy_multiplier = 0.76 * night_glow
+		_mat_canal_rim.emission_energy_multiplier = lerpf(0.45 if era_idx == 2 else 0.0, 1.05 if era_idx == 2 else 0.76, night_glow)
 	if _mat_mall_screen != null:
 		var scr_luma: float = lerpf(0.92, 1.12, night_glow)
 		_mat_mall_screen.albedo_color = Color(scr_luma, scr_luma * 1.02, scr_luma * 1.05, 1.0)
@@ -1070,11 +1091,22 @@ func _build_central_fountain(parent: Node3D) -> void:
 # ==============================================================================
 
 func _apply_atmosphere_era() -> void:
-	# 城市巡航飞艇全年代常驻中关村天际线（未投放时为银金招商飞艇，开启 3 档品牌飞艇/2 档单品广告/展销会时展开红金拖尾横幅与空中标语）
+	# 1. 同步三年代天空色温、日光、共享地面/绿植材质与 2020 智慧微光
+	var era_now: int = _map_era()
+	if era_now != _last_map_era:
+		apply_atmosphere(maxf(0.0, _last_night_val), 0.25)
+		if has_method("_sync_traffic_era"):
+			call("_sync_traffic_era")
+	# 2. 城市巡航飞艇全年代常驻中关村天际线（保留用户显式要求：点开地图随时可见飞艇）
 	if _airship != null:
 		if not _airship.visible:
 			_airship.visible = true
 		_sync_airship_ad_visuals()
+	# 3. 2020+ 智算未来城低空自主巡航无人机群显隐
+	if _drone_body_mmi != null:
+		_drone_body_mmi.visible = (era_now >= 2)
+	if _drone_glow_mmi != null:
+		_drone_glow_mmi.visible = (era_now >= 2)
 
 
 

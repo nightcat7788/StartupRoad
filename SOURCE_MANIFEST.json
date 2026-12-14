@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 373,
-  "uncompressed_bytes": 47468999,
+  "uncompressed_bytes": 47479036,
   "files": [
     {
       "path": ".gitattributes",
@@ -1585,8 +1585,8 @@
     },
     {
       "path": "godot_v2/scenes/landmark_build_context.gd",
-      "size": 742,
-      "sha256": "8d1f6bbe636d3c815854f4299888cece85b9712607eb6bbf2370db9e61a5d39d"
+      "size": 835,
+      "sha256": "057ba45005bac7e75abcf373ac58dbbbc48c3559c37ea7157a681cf22b94830a"
     },
     {
       "path": "godot_v2/scenes/main.gd",
@@ -1600,13 +1600,13 @@
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_buildings.gd",
-      "size": 155172,
-      "sha256": "af2b6594abf5eb53f6ad32cf46ac0ca523f23d3370e44a3ae7642844063cbbf9"
+      "size": 157350,
+      "sha256": "471b2be82d65944bf491ec798019e7fe10440e06908bef9cddb5bf5bdefcd90d"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_core.gd",
-      "size": 92875,
-      "sha256": "d6d281605b1711227e7dc312af63ef070901485d4e695f75330871161ebc7c2b"
+      "size": 93238,
+      "sha256": "9381d62f240b7f285d31b144cc177b11fdab70dac3591e337a06744de556efd8"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_materials.gd",
@@ -1615,13 +1615,13 @@
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_terrain.gd",
-      "size": 68761,
-      "sha256": "e24627b4ea8c015284a51d90befd79afbcc9d73d56474d3165ebfd970c40efef"
+      "size": 71291,
+      "sha256": "68199df9c0886d6a333cd0eef1a8aceb954fff458beee1b7e37a8b8c71504739"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_traffic.gd",
-      "size": 44728,
-      "sha256": "51f919540502ec134ee6d25ddb54d480b957324bd0c3ac99ec4b691e7ed06e5d"
+      "size": 49601,
+      "sha256": "a395ea9d288adad6fa7a66f34bea2994cf9d68c63e5a522b6da0618369d8e963"
     },
     {
       "path": "godot_v2/scenes/office_interior_view.gd",
