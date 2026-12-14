@@ -134,7 +134,7 @@ func _build_3d_maquette_viewport() -> void:
 	_sub_vp = SubViewport.new()
 	_sub_vp.own_world_3d = true
 	_sub_vp.handle_input_locally = false
-	_sub_vp.msaa_3d = Viewport.MSAA_4X
+	_sub_vp.msaa_3d = Viewport.MSAA_2X
 	# 高画质仅用 MSAA：FXAA 会把窗框/铺装缝等细部整体糊化
 	_sub_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	# 场景零点光源/聚光灯，关闭 positional shadow atlas 省去 16~64MB 闲置显存
@@ -245,8 +245,8 @@ func _sync_3d_viewport_resolution() -> void:
 			max_w = 1920 if is_mobile else 2560
 			max_h = 1080 if is_mobile else 1440
 		_:
-			# 小窗平滑超采至 1600px 宽，1600px 以上 1:1 原生像素；移动端封顶 2400x1200 防高分屏过热
-			mult = 1.0 if is_mobile else clampf(1600.0 / maxf(phys_w, 1.0), 1.0, 1.25)
+			# 1:1 原生高清物理像素（免除 1.25× 超采显存与像素填充浪费，帧率大涨同时边缘依旧锐利）
+			mult = 1.0
 			max_w = 2400 if is_mobile else 3840
 			max_h = 1200 if is_mobile else 2160
 	# 统一等比缩放封顶，确保超宽屏/竖屏下 SubViewport 宽高比与 TextureRect 严格一致
@@ -817,7 +817,7 @@ func set_graphics_quality(tier: String) -> void:
 				_sub_vp.positional_shadow_atlas_size = 0
 				_sub_vp.scaling_3d_scale = 1.0
 			_:
-				_sub_vp.msaa_3d = Viewport.MSAA_4X
+				_sub_vp.msaa_3d = Viewport.MSAA_2X
 				_sub_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 				_sub_vp.positional_shadow_atlas_size = 0
 				_sub_vp.scaling_3d_scale = 1.0

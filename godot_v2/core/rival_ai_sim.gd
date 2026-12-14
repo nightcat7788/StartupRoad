@@ -72,7 +72,18 @@ static func init_rivals(state: GameState, data: DataLoader) -> void:
 	publish_monthly_newspaper(state, data, {"revenue": 0, "units": 0}, init_events)
 
 
+static var _rankings_cache_sig: String = ""
+static var _rankings_cache_val: Dictionary = {}
+
+
 static func company_rankings(state: GameState, data: DataLoader) -> Dictionary:
+	var rk_sig: String = "%d:%d:%d:%d:%d:%d:%d:%d:%d:%s:%d" % [
+		state.get_instance_id(), state.year, state.turn_index, state.cash, state.debt, state.reputation,
+		state.owned_sites.size(), state.rivals.size(), 1 if state.ipo_completed else 0,
+		state.company_name, state.stock_portfolio_value()
+	]
+	if rk_sig == _rankings_cache_sig and not _rankings_cache_val.is_empty():
+		return _rankings_cache_val
 	var list: Array = []
 	var player_nw: int = state.net_worth(data)
 	list.append({
@@ -110,13 +121,16 @@ static func company_rankings(state: GameState, data: DataLoader) -> Dictionary:
 			if i > 0:
 				gap_to_next = maxi(0, int(list[i - 1]["value"]) - player_nw)
 			break
-	return {
+	var out_rk: Dictionary = {
 		"list": list,
 		"total": list.size(),
 		"player_rank": player_rank,
 		"gap_to_next": gap_to_next,
 		"leader_name": String(list[0]["name"]) if not list.is_empty() else state.company_name,
 	}
+	_rankings_cache_sig = rk_sig
+	_rankings_cache_val = out_rk
+	return out_rk
 
 
 static func get_rival_site(state: GameState, landmark_id: int) -> Dictionary:

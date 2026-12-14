@@ -540,8 +540,15 @@ func _dock_modal_action(action_name: String) -> void:
 		_modal_action_margin.visible = true
 func refresh() -> void:
 	_refresh_panel_content()
-	UiWidgets.strip_button_focus(self)
-	UiWidgets.enforce_touch_targets(self)  # 触控热区兜底：面板里写死小尺寸的按钮在触屏下统一抬到 42px
+	var active_root: Node = _drawer_body if _current_panel == "landmark" else _modal_body
+	if active_root != null:
+		UiWidgets.strip_button_focus(active_root)
+		if ThemeFactory.touch_mode_active:
+			UiWidgets.enforce_touch_targets(active_root)
+	if _modal_action_host != null and _modal_action_host.visible:
+		UiWidgets.strip_button_focus(_modal_action_host)
+		if ThemeFactory.touch_mode_active:
+			UiWidgets.enforce_touch_targets(_modal_action_host)
 
 func _refresh_panel_content() -> void:
 	if not visible:

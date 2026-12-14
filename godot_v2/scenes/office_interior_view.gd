@@ -57,34 +57,34 @@ class OfficeStaticLayer extends Control:
 		var y: int = owner_view.state.year
 		var dec_era: int = 3 if y >= 2014 else (2 if y >= 2003 else (1 if y >= 1993 else 0))
 		var night_v: float = clampf(owner_view._atmo_night, 0.0, 1.0)
-		# 1. 四时代 + 城市昼夜同步天幕底色（1984 暖晨蓝灰 -> 1993 千禧晴蓝 -> 2003 现代瓷蓝 -> 2014+ 智算晶蓝；入夜平滑过渡至深海午夜蓝）
+		# 1. 四时代 + 城市昼夜同步 Opt1 日间晴空天幕（与三档全新日间建筑纵切原画边缘无缝融合，入夜平滑过渡至暮色/深海蓝）
 		var day_skies: Array[Color] = [
-			Color(0.24, 0.30, 0.38, 1.0),
-			Color(0.18, 0.28, 0.40, 1.0),
-			Color(0.15, 0.27, 0.42, 1.0),
-			Color(0.11, 0.24, 0.39, 1.0),
+			Color("#C3DCEA"),
+			Color("#B6D7EC"),
+			Color("#A7D2EC"),
+			Color("#9ACCEB"),
 		]
-		var night_sky: Color = Color(0.055, 0.098, 0.165, 1.0)
+		var night_sky: Color = Color(0.08, 0.14, 0.24, 1.0)
 		var base_bg: Color = day_skies[dec_era].lerp(night_sky, night_v)
 		draw_rect(Rect2(Vector2.ZERO, s), base_bg, true)
 		var bg_tex: Texture2D = ThemeFactory.get_office_bg_tex(tier)
 		if bg_tex != null:
 			# 背景贴图矩形必须与父层算出的完全一致（否则人物落点会与背景错位）
 			var tint_day: Array[Color] = [
-				Color(1.03, 0.99, 0.94, 1.0),
-				Color(1.01, 1.01, 1.00, 1.0),
-				Color(0.99, 1.01, 1.04, 1.0),
-				Color(0.97, 1.02, 1.06, 1.0),
+				Color(1.02, 1.00, 0.97, 1.0),
+				Color(1.00, 1.00, 1.00, 1.0),
+				Color(0.99, 1.00, 1.02, 1.0),
+				Color(0.98, 1.01, 1.03, 1.0),
 			]
-			var tex_mod: Color = tint_day[dec_era].lerp(Color(0.94, 0.96, 1.0, 1.0), night_v)
+			var tex_mod: Color = tint_day[dec_era].lerp(Color(0.76, 0.82, 0.94, 1.0), night_v * 0.85)
 			draw_texture_rect(bg_tex, owner_view._compute_bg_rect(s, tier), false, tex_mod)
-		# 顶部与底部极轻微氛围暗边（平滑衔接 HUD，绝不压暗楼体暖光）
-		var rim_c: Color = Color(0.04, 0.08, 0.14, 1.0)
+		# 极轻顶部/底部大气柔光过渡（保持晴空通透感，同时衬托顶部/底部深海磨砂 HUD）
+		var rim_c: Color = Color(0.07, 0.13, 0.22, 1.0)
 		for gi in range(4):
 			var frac_t: float = 1.0 - float(gi) / 4.0
-			draw_rect(Rect2(0, float(gi) * 12.0, s.x, 13.0), Color(rim_c.r, rim_c.g, rim_c.b, 0.18 * frac_t), true)
+			draw_rect(Rect2(0, float(gi) * 11.0, s.x, 12.0), Color(rim_c.r, rim_c.g, rim_c.b, 0.12 * frac_t), true)
 			var frac_b: float = float(gi + 1) / 4.0
-			draw_rect(Rect2(0, s.y - 54.0 + float(gi) * 13.0, s.x, 14.0), Color(rim_c.r, rim_c.g, rim_c.b, 0.22 * frac_b), true)
+			draw_rect(Rect2(0, s.y - 48.0 + float(gi) * 12.0, s.x, 13.0), Color(rim_c.r, rim_c.g, rim_c.b, 0.14 * frac_b), true)
 
 
 var data: DataLoader = null
@@ -200,61 +200,61 @@ const STAFF_CHAR_POOLS: Dictionary = {
 	"mgmt_m": ["char_mgmt_m", "char_sales_m2", "char_rd_m2", "char_rd_m3", "char_sales_m", "char_rd_m"],
 }
 
-# 三档大厦纵切面 16:9 生产底图的精确水平 4 层归一化坐标（4F 总裁室 / 3F 研发室 / 2F 协作层 / 1F 展厅+沙盘；右侧 30% 留白停靠统一侧栏）
+# 三档日间 Opt1 大厦纵切面 16:9 生产底图的精确水平 4 层归一化坐标（实测平直地板落脚线校准）
 const TIER_LAYOUTS: Dictionary = {
 	1: {
-		"char_scale": 0.104,
+		"char_scale": 0.102,
 		"rooms": {
-			"boss": {"rect": Rect2(0.11, 0.18, 0.56, 0.185), "pin": Vector2(0.052, 0.275)},
-			"lab": {"rect": Rect2(0.11, 0.37, 0.56, 0.175), "pin": Vector2(0.052, 0.458)},
-			"mgmt": {"rect": Rect2(0.11, 0.555, 0.56, 0.170), "pin": Vector2(0.052, 0.640)},
-			"sales": {"rect": Rect2(0.11, 0.735, 0.33, 0.175), "pin": Vector2(0.052, 0.822)},
-			"city_table": {"rect": Rect2(0.45, 0.735, 0.22, 0.175), "pin": Vector2(0.555, 0.772)},
+			"boss": {"rect": Rect2(0.15, 0.14, 0.52, 0.190), "pin": Vector2(0.052, 0.240)},
+			"lab": {"rect": Rect2(0.15, 0.35, 0.52, 0.180), "pin": Vector2(0.052, 0.440)},
+			"mgmt": {"rect": Rect2(0.15, 0.55, 0.52, 0.185), "pin": Vector2(0.052, 0.642)},
+			"sales": {"rect": Rect2(0.15, 0.75, 0.29, 0.190), "pin": Vector2(0.052, 0.842)},
+			"city_table": {"rect": Rect2(0.45, 0.75, 0.22, 0.190), "pin": Vector2(0.555, 0.805)},
 		},
-		"empty_spots": {"lab": Vector2(0.450, 0.534), "sales": Vector2(0.365, 0.892), "mgmt": Vector2(0.420, 0.714)},
-		"lab_slots": [Vector2(0.305, 0.534), Vector2(0.405, 0.534), Vector2(0.515, 0.534), Vector2(0.605, 0.534)],
-		"sales_slots": [Vector2(0.300, 0.892), Vector2(0.395, 0.892), Vector2(0.348, 0.892)],
-		"guest_slots": [Vector2(0.265, 0.892), Vector2(0.415, 0.892)],
-		"mgmt_slots": [Vector2(0.335, 0.714), Vector2(0.495, 0.714), Vector2(0.585, 0.714)],
-		"admin_pos": Vector2(0.265, 0.714),
-		"boss_pos": Vector2(0.420, 0.354),
-		"advisor_pos": Vector2(0.490, 0.892),
+		"empty_spots": {"lab": Vector2(0.455, 0.525), "sales": Vector2(0.365, 0.902), "mgmt": Vector2(0.420, 0.732)},
+		"lab_slots": [Vector2(0.280, 0.525), Vector2(0.385, 0.525), Vector2(0.495, 0.525), Vector2(0.595, 0.525)],
+		"sales_slots": [Vector2(0.270, 0.902), Vector2(0.370, 0.902), Vector2(0.320, 0.902)],
+		"guest_slots": [Vector2(0.235, 0.902), Vector2(0.400, 0.902)],
+		"mgmt_slots": [Vector2(0.325, 0.732), Vector2(0.470, 0.732), Vector2(0.585, 0.732)],
+		"admin_pos": Vector2(0.245, 0.732),
+		"boss_pos": Vector2(0.420, 0.325),
+		"advisor_pos": Vector2(0.490, 0.902),
 	},
 	2: {
-		"char_scale": 0.104,
+		"char_scale": 0.102,
 		"rooms": {
-			"boss": {"rect": Rect2(0.09, 0.16, 0.60, 0.200), "pin": Vector2(0.050, 0.262)},
-			"lab": {"rect": Rect2(0.09, 0.37, 0.60, 0.175), "pin": Vector2(0.050, 0.456)},
-			"mgmt": {"rect": Rect2(0.09, 0.555, 0.60, 0.175), "pin": Vector2(0.050, 0.642)},
-			"sales": {"rect": Rect2(0.09, 0.74, 0.37, 0.180), "pin": Vector2(0.050, 0.828)},
-			"city_table": {"rect": Rect2(0.47, 0.74, 0.22, 0.180), "pin": Vector2(0.575, 0.778)},
+			"boss": {"rect": Rect2(0.14, 0.15, 0.48, 0.190), "pin": Vector2(0.050, 0.248)},
+			"lab": {"rect": Rect2(0.14, 0.355, 0.48, 0.180), "pin": Vector2(0.050, 0.445)},
+			"mgmt": {"rect": Rect2(0.14, 0.55, 0.48, 0.180), "pin": Vector2(0.050, 0.640)},
+			"sales": {"rect": Rect2(0.14, 0.745, 0.27, 0.185), "pin": Vector2(0.050, 0.835)},
+			"city_table": {"rect": Rect2(0.42, 0.745, 0.20, 0.185), "pin": Vector2(0.520, 0.798)},
 		},
-		"empty_spots": {"lab": Vector2(0.440, 0.532), "sales": Vector2(0.360, 0.898), "mgmt": Vector2(0.390, 0.716)},
-		"lab_slots": [Vector2(0.295, 0.532), Vector2(0.395, 0.532), Vector2(0.485, 0.532), Vector2(0.590, 0.532)],
-		"sales_slots": [Vector2(0.285, 0.898), Vector2(0.390, 0.898), Vector2(0.335, 0.898)],
-		"guest_slots": [Vector2(0.245, 0.898), Vector2(0.425, 0.898)],
-		"mgmt_slots": [Vector2(0.310, 0.716), Vector2(0.450, 0.716), Vector2(0.565, 0.716)],
-		"admin_pos": Vector2(0.245, 0.716),
-		"boss_pos": Vector2(0.385, 0.351),
-		"advisor_pos": Vector2(0.510, 0.898),
+		"empty_spots": {"lab": Vector2(0.425, 0.530), "sales": Vector2(0.340, 0.900), "mgmt": Vector2(0.385, 0.725)},
+		"lab_slots": [Vector2(0.245, 0.530), Vector2(0.350, 0.530), Vector2(0.460, 0.530), Vector2(0.560, 0.530)],
+		"sales_slots": [Vector2(0.240, 0.900), Vector2(0.345, 0.900), Vector2(0.295, 0.900)],
+		"guest_slots": [Vector2(0.205, 0.900), Vector2(0.375, 0.900)],
+		"mgmt_slots": [Vector2(0.295, 0.725), Vector2(0.425, 0.725), Vector2(0.545, 0.725)],
+		"admin_pos": Vector2(0.220, 0.725),
+		"boss_pos": Vector2(0.375, 0.334),
+		"advisor_pos": Vector2(0.465, 0.900),
 	},
 	3: {
-		"char_scale": 0.104,
+		"char_scale": 0.100,
 		"rooms": {
-			"boss": {"rect": Rect2(0.10, 0.15, 0.60, 0.185), "pin": Vector2(0.050, 0.246)},
-			"lab": {"rect": Rect2(0.10, 0.345, 0.60, 0.185), "pin": Vector2(0.050, 0.440)},
-			"mgmt": {"rect": Rect2(0.10, 0.54, 0.365, 0.185), "pin": Vector2(0.050, 0.635)},
-			"sales": {"rect": Rect2(0.10, 0.735, 0.365, 0.185), "pin": Vector2(0.050, 0.828)},
-			"city_table": {"rect": Rect2(0.47, 0.55, 0.23, 0.370), "pin": Vector2(0.578, 0.785)},
+			"boss": {"rect": Rect2(0.11, 0.14, 0.56, 0.180), "pin": Vector2(0.050, 0.232)},
+			"lab": {"rect": Rect2(0.11, 0.33, 0.56, 0.175), "pin": Vector2(0.050, 0.420)},
+			"mgmt": {"rect": Rect2(0.11, 0.52, 0.335, 0.180), "pin": Vector2(0.050, 0.612)},
+			"sales": {"rect": Rect2(0.11, 0.71, 0.335, 0.175), "pin": Vector2(0.050, 0.802)},
+			"city_table": {"rect": Rect2(0.45, 0.53, 0.22, 0.355), "pin": Vector2(0.558, 0.772)},
 		},
-		"empty_spots": {"lab": Vector2(0.490, 0.518), "sales": Vector2(0.355, 0.896), "mgmt": Vector2(0.310, 0.716)},
-		"lab_slots": [Vector2(0.265, 0.518), Vector2(0.360, 0.518), Vector2(0.440, 0.518), Vector2(0.580, 0.518)],
-		"sales_slots": [Vector2(0.265, 0.896), Vector2(0.385, 0.896), Vector2(0.325, 0.896)],
-		"guest_slots": [Vector2(0.225, 0.896), Vector2(0.420, 0.896)],
-		"mgmt_slots": [Vector2(0.250, 0.716), Vector2(0.345, 0.716), Vector2(0.415, 0.716)],
-		"admin_pos": Vector2(0.215, 0.716),
-		"boss_pos": Vector2(0.340, 0.324),
-		"advisor_pos": Vector2(0.505, 0.896),
+		"empty_spots": {"lab": Vector2(0.475, 0.499), "sales": Vector2(0.340, 0.880), "mgmt": Vector2(0.305, 0.692)},
+		"lab_slots": [Vector2(0.245, 0.499), Vector2(0.345, 0.499), Vector2(0.450, 0.499), Vector2(0.575, 0.499)],
+		"sales_slots": [Vector2(0.240, 0.880), Vector2(0.365, 0.880), Vector2(0.305, 0.880)],
+		"guest_slots": [Vector2(0.195, 0.880), Vector2(0.400, 0.880)],
+		"mgmt_slots": [Vector2(0.245, 0.692), Vector2(0.330, 0.692), Vector2(0.405, 0.692)],
+		"admin_pos": Vector2(0.185, 0.692),
+		"boss_pos": Vector2(0.335, 0.315),
+		"advisor_pos": Vector2(0.495, 0.880),
 	},
 }
 

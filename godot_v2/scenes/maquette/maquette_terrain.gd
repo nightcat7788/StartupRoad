@@ -186,8 +186,17 @@ void sky() {
 	_env.ambient_light_energy = 0.40
 	_env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	_env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	_env.tonemap_exposure = 0.76
+	_env.tonemap_exposure = 0.80
 	_env.tonemap_white = 6.0
+	# 博物馆沙盘级远景空气透视景深雾（仅柔和晕化 500m 外的浮岛与云海天际，近中景建筑 100% 锐利清透）
+	_env.fog_enabled = true
+	_env.fog_mode = Environment.FOG_MODE_DEPTH
+	_env.fog_light_color = Color("#CFE2F2")
+	_env.fog_light_energy = 1.0
+	_env.fog_density = 0.36
+	_env.fog_depth_begin = 500.0
+	_env.fog_depth_end = 1580.0
+	_env.fog_depth_curve = 1.25
 	# 极克制丝滑光学泛光（日景归零、夜景仅轻吻高光灯点）
 	_env.glow_enabled = true
 	_env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
@@ -204,12 +213,11 @@ void sky() {
 	_sun.shadow_enabled = true
 	_sun.shadow_bias = 0.04
 	_sun.shadow_normal_bias = 0.95
-	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	_sun.directional_shadow_split_1 = 0.14
-	_sun.directional_shadow_split_2 = 0.34
-	_sun.directional_shadow_split_3 = 0.62
+	# 2 分割级联阴影：全岛阴影画质无损，GPU 每帧阴影渲染通道减半 (-50%)
+	_sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	_sun.directional_shadow_split_1 = 0.28
 	_sun.directional_shadow_blend_splits = true
-	_sun.directional_shadow_max_distance = 760.0
+	_sun.directional_shadow_max_distance = 680.0
 	_sun.rotation_degrees = Vector3(-46.0, 34.0, 0.0)
 	add_child(_sun)
 
@@ -260,8 +268,11 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 		var day_amb_arr: Array[Color] = [Color("#DFD6C7"), Color("#D4DCE4"), Color("#CBDAE8"), Color("#C2DCF0")]
 		var day_amb: Color = day_amb_arr[clampi(dec_era, 0, 3)]
 		_env.ambient_light_color = day_amb.lerp(Color("#C99E80"), dusk * 0.60).lerp(Color("#556A88"), n)
-		_env.ambient_light_energy = lerpf(0.41 if dec_era >= 3 else 0.40, 0.34, n)
-		_env.tonemap_exposure = lerpf(0.77 if dec_era == 0 else (0.76 if dec_era <= 2 else 0.78), 0.94, n)
+		_env.ambient_light_energy = lerpf(0.44 if dec_era >= 3 else 0.43, 0.34, n)
+		_env.tonemap_exposure = lerpf(0.80 if dec_era == 0 else (0.79 if dec_era <= 2 else 0.81), 0.94, n)
+		var fog_day_arr: Array[Color] = [Color("#DFDDD4"), Color("#D2DFEA"), Color("#C9DEF0"), Color("#C0DDF4")]
+		_env.fog_light_color = fog_day_arr[clampi(dec_era, 0, 3)].lerp(Color("#C98A68"), dusk * 0.65).lerp(Color("#121D30"), n)
+		_env.fog_density = lerpf(0.36, 0.48, maxf(n, dusk * 0.5))
 		_env.glow_intensity = lerpf(0.08 if dec_era >= 3 else 0.0, 0.28 if dec_era >= 3 else 0.26, maxf(night_glow, dusk * 0.45))
 		_env.glow_bloom = lerpf(0.02 if dec_era >= 3 else 0.0, 0.08, maxf(night_glow, dusk * 0.35))
 	if _sun != null:

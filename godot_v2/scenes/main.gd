@@ -72,6 +72,9 @@ var _streak_pill: PanelContainer = null
 var _lbl_streak: Label = null
 var _last_profit_streak: int = 0
 var _last_announced_decade_era: int = -1
+var _office_sync_dirty: bool = true
+var _city_3d_sync_dirty: bool = true
+var _last_rich_presence_sig: String = ""
 var _lbl_debt: Label = null
 var _debt_wrap: Control = null
 var _lbl_rep: Label = null
@@ -3366,6 +3369,10 @@ func _build_modal_panels_layer() -> void:
 		_reposition_toast()
 		_refresh_hub_pills()
 		_refresh_guide_card()
+		if _city_3d_sync_dirty and active_view == "city":
+			_city_3d_sync_dirty = false
+			_city_view.refresh_3d_buildings()
+			_city_view.queue_redraw()
 		_drain_notice_queue()
 	)
 	modal_layer.add_child(_panels)
@@ -3599,6 +3606,8 @@ func _refresh_map_ad_ui() -> void:
 			var p_cnt: int = int(ad_s["active_count"])
 			_map_ad_btn.text = ("公司广告（单品%d款）" % p_cnt) if p_cnt > 0 else "公司广告投放"
 			ThemeFactory.style_hud_pill_tab(_map_ad_btn, false)
+	if _map_ad_popover == null or not _map_ad_popover.visible:
+		return
 	if _map_ad_status_lbl != null:
 		if co_t > 0:
 			_map_ad_status_lbl.text = "当前：%s（月费 %s · 全线销量 +%d%% · 地图实时可见）" % [
@@ -4295,7 +4304,7 @@ func _animate_cash_display(target_cash: int, instant: bool = false) -> void:
 		if _lbl_cash != null:
 			_lbl_cash.text = ThemeFactory.fmt_money(v)
 	, start_v, target_cash, GameFeelConfig.CASH_ROLL_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	if abs(delta_v) >= 500:
+	if delta_v > 0 or abs(delta_v) >= 5000:
 		if _lbl_cash.has_meta("_pulse_tw"):
 			var prev_ctw: Variant = _lbl_cash.get_meta("_pulse_tw")
 			if prev_ctw is Tween and (prev_ctw as Tween).is_valid():
@@ -4306,16 +4315,16 @@ func _animate_cash_display(target_cash: int, instant: bool = false) -> void:
 		if delta_v > 0:
 			var hi_scale: float = 1.14 if delta_v >= 20000 else 1.09
 			_lbl_cash.add_theme_color_override("font_color", Color("#FFF3B0") if delta_v >= 20000 else Color("#BBF7D0"))
-			ptw_c.tween_property(_lbl_cash, "scale", Vector2(hi_scale, hi_scale), 0.11).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-			ptw_c.tween_property(_lbl_cash, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			ptw_c.tween_property(_lbl_cash, "scale", Vector2(hi_scale, hi_scale), 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			ptw_c.tween_property(_lbl_cash, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 			ptw_c.tween_callback(func() -> void:
 				if _lbl_cash != null:
 					_lbl_cash.add_theme_color_override("font_color", Color("#7CE3AF"))
 			)
-		elif abs(delta_v) >= 5000:
+		else:
 			_lbl_cash.add_theme_color_override("font_color", Color("#FCA5A5"))
 			ptw_c.tween_property(_lbl_cash, "scale", Vector2(0.95, 0.95), 0.08)
-			ptw_c.tween_property(_lbl_cash, "scale", Vector2.ONE, 0.15)
+			ptw_c.tween_property(_lbl_cash, "scale", Vector2.ONE, 0.14)
 			ptw_c.tween_callback(func() -> void:
 				if _lbl_cash != null:
 					_lbl_cash.add_theme_color_override("font_color", Color("#7CE3AF"))
@@ -4352,6 +4361,9 @@ func _reset_session_ui_state() -> void:
 	_onboarding_done_card = null
 	_last_profit_streak = 0
 	_last_announced_decade_era = -1
+	_office_sync_dirty = true
+	_city_3d_sync_dirty = true
+	_last_rich_presence_sig = ""
 	_last_autosave_turn = -1
 	if _save_flow != null:
 		_save_flow.bind(state)
@@ -4452,6 +4464,9 @@ func _switch_main_view(v: String) -> void:
 			_office_view.set_atmosphere_night(_city_view.get_night_intensity())
 		var is_lm_now: bool = _panels != null and _panels.visible and String(_panels.get("_current_panel")) == "landmark"
 		_office_view.set_overlay_dimmed(_panels != null and _panels.visible and not is_lm_now, true)
+		_office_sync_dirty = true
+	else:
+		_city_3d_sync_dirty = true
 	_sync_all_views()
 
 
@@ -5190,13 +5205,25 @@ func _sync_all_views() -> void:
 	_refresh_autopilot_ui()
 	if _audio != null:
 		_audio.set_era_year(state.year)
-	PlatformBridge.update_game_rich_presence(state, data)
+	var rp_sig: String = "%d:%d:%d:%s" % [state.turn_index, state.office_tier, 1 if state.ipo_completed else 0, state.company_name]
+	if rp_sig != _last_rich_presence_sig:
+		_last_rich_presence_sig = rp_sig
+		PlatformBridge.update_game_rich_presence(state, data)
 
 	_refresh_guide_card()
-	_city_view.refresh_3d_buildings()
-	_city_view.queue_redraw()
-	_office_view.refresh_drawer()
-	_office_view.queue_redraw()
+	var modal_covers_city: bool = _panels != null and _panels.visible and String(_panels.get("_current_panel")) != "landmark"
+	if active_view == "city" and not modal_covers_city:
+		_city_3d_sync_dirty = false
+		_city_view.refresh_3d_buildings()
+		_city_view.queue_redraw()
+	else:
+		_city_3d_sync_dirty = true
+	if active_view == "office":
+		_office_sync_dirty = false
+		_office_view.refresh_drawer()
+		_office_view.queue_redraw()
+	else:
+		_office_sync_dirty = true
 	# 所有 HUD / 引导卡 / 员工抽屉重建完成后再执行一次触控热区兜底，避免新按钮漏扫
 	_apply_touch_targets()
 

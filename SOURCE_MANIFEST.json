@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 381,
-  "uncompressed_bytes": 51529211,
+  "uncompressed_bytes": 51174682,
   "files": [
     {
       "path": ".gitattributes",
@@ -575,8 +575,8 @@
     },
     {
       "path": "godot_v2/assets/art/office/office_hq_bg.png",
-      "size": 1902319,
-      "sha256": "103a1d911980ed99b8d501f6d4f86460cff3c62202cd246b4272c3db56aa8bfd"
+      "size": 1460540,
+      "sha256": "b3eef01644435e694e30a496eddc5e2d144fe5f969189eddfa561e0a4fc5bb98"
     },
     {
       "path": "godot_v2/assets/art/office/office_hq_bg.png.import",
@@ -585,8 +585,8 @@
     },
     {
       "path": "godot_v2/assets/art/office/office_tier1_bg.png",
-      "size": 1587337,
-      "sha256": "52b743ef450f8d510ebba916777eb39a4c8fc3bd0270b2c580b48fa85f6e6204"
+      "size": 1761161,
+      "sha256": "fccdb9dc94df8b8cb4fe678c68d09988c4a449c9fc1b678c8cdea711eaa7d53c"
     },
     {
       "path": "godot_v2/assets/art/office/office_tier1_bg.png.import",
@@ -595,8 +595,8 @@
     },
     {
       "path": "godot_v2/assets/art/office/office_tier3_bg.png",
-      "size": 1567205,
-      "sha256": "cdf50f9e27fec04b322af66be9c9fb12c260ad5cfe7c716ad24e800d5506d09a"
+      "size": 1478189,
+      "sha256": "4c41748b42dccda3f06347cf17bae68c4b7a3002e370a288adbf7184b807213e"
     },
     {
       "path": "godot_v2/assets/art/office/office_tier3_bg.png.import",
@@ -1411,7 +1411,7 @@
     {
       "path": "godot_v2/core/game_feel_config.gd",
       "size": 1190,
-      "sha256": "e71ce461df663ce7ec37735185b2badbd93241c726109ac1f5b5f274ff4e942f"
+      "sha256": "7c53ec807e9f05f3c27c631660cf354fb90c1efeabf2efb0da0f4dd368c87b12"
     },
     {
       "path": "godot_v2/core/game_state.gd",
@@ -1470,8 +1470,8 @@
     },
     {
       "path": "godot_v2/core/rival_ai_sim.gd",
-      "size": 32768,
-      "sha256": "ceaf37f65eb2d8e1a6450a759908e6189f660c70c696f58a63a18e028c58c83a"
+      "size": 33355,
+      "sha256": "5efad13db014b7dcd1559742ad8be77b1853613cdabd73f424559dbced449b74"
     },
     {
       "path": "godot_v2/core/rivalry_sim.gd",
@@ -1591,7 +1591,7 @@
     {
       "path": "godot_v2/project.godot",
       "size": 5077,
-      "sha256": "8f4849daa097e4ec8c02a30f30d3cea19e9e75d64a62a2612b298aef7d4abb9f"
+      "sha256": "0846be067972a50d72680d651f583704eaccbf1c7e1ca21e5e5dcc3a7fb2fb65"
     },
     {
       "path": "godot_v2/run_all_tests.ps1",
@@ -1610,8 +1610,8 @@
     },
     {
       "path": "godot_v2/scenes/city_map_view.gd",
-      "size": 56852,
-      "sha256": "37570dda33735ca374666af1659ff85b9d0e91fc6193692f45f63fa53b9961dc"
+      "size": 56796,
+      "sha256": "927047e73d94d2ebd85214115bba1bd62ea73383b701dd4a41bcb2eb1a122c71"
     },
     {
       "path": "godot_v2/scenes/intro_atmosphere.gd",
@@ -1630,8 +1630,8 @@
     },
     {
       "path": "godot_v2/scenes/main.gd",
-      "size": 245100,
-      "sha256": "d754311bfdbbf46228748053d06056a040575442b6f430cc540d884f1d5c6bed"
+      "size": 246119,
+      "sha256": "4e826604dfd369bf8dc99c3e86ab4b8f81e362b763d9e421d1d0e3f0fbfa7432"
     },
     {
       "path": "godot_v2/scenes/main.tscn",
@@ -1655,8 +1655,8 @@
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_terrain.gd",
-      "size": 71998,
-      "sha256": "557c68a7be71e7c9b042e282cbccf465bf4caeac72aeb1026a9dfa1104b2cbc9"
+      "size": 72693,
+      "sha256": "a8e68224369ddef90688415f15814cb4891a1cc70013a95115df5ce73f973b4c"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_traffic.gd",
@@ -1665,8 +1665,8 @@
     },
     {
       "path": "godot_v2/scenes/office_interior_view.gd",
-      "size": 92082,
-      "sha256": "1e08883842a0561a5b2606f0746b10a1fb4b9531f4f18f131dadbf072dfa82fc"
+      "size": 91994,
+      "sha256": "6e33b258efe0085ca1e0937265137ec505fe6a80ef6ee45d3fdbe68f83ccf15b"
     },
     {
       "path": "godot_v2/tests/audio_suite.gd",
@@ -1740,8 +1740,8 @@
     },
     {
       "path": "godot_v2/ui/game_panels.gd",
-      "size": 43646,
-      "sha256": "555228d55cb4c9d65b8b870d96851468982147ea2e2e81f6c937a498b31a1367"
+      "size": 43931,
+      "sha256": "0c02446fe00404c99eb7248434acc00c268ff4682a7482e76bf06392bb567d71"
     },
     {
       "path": "godot_v2/ui/panels/estate_panel.gd",
