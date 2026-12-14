@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 381,
-  "uncompressed_bytes": 52419545,
+  "uncompressed_bytes": 51516111,
   "files": [
     {
       "path": ".gitattributes",
@@ -1095,8 +1095,8 @@
     },
     {
       "path": "godot_v2/assets/art/title_key_art_v2.png",
-      "size": 2698817,
-      "sha256": "bf8f463a92a51866cdc120796778cec572b36d30be614fbabf5bdb5f56a80b9d"
+      "size": 1795384,
+      "sha256": "3e5059318c8d33779554ab389677c5e6adab1a38d69ed5c3c77a9d0d95a10255"
     },
     {
       "path": "godot_v2/assets/art/title_key_art_v2.png.import",
@@ -1630,8 +1630,8 @@
     },
     {
       "path": "godot_v2/scenes/main.gd",
-      "size": 241434,
-      "sha256": "ed846f88d353251f7fa35b8bac79e136abe1aa131812f0de41a8001cc0b5f00c"
+      "size": 241433,
+      "sha256": "4e7ecbd656868aab381f3efde48e604fae63d934532ce329f3e41b791f18e598"
     },
     {
       "path": "godot_v2/scenes/main.tscn",

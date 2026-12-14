@@ -685,10 +685,10 @@ func _build_start_screen() -> void:
 
 	var grad: Gradient = Gradient.new()
 	grad.colors = PackedColorArray([
-		Color(0.08, 0.10, 0.09, 0.08),
-		Color(0.08, 0.10, 0.09, 0.14),
-		Color(0.08, 0.10, 0.09, 0.34),
-		Color(0.08, 0.10, 0.09, 0.58),
+		Color(0.06, 0.11, 0.18, 0.0),
+		Color(0.06, 0.11, 0.18, 0.02),
+		Color(0.06, 0.11, 0.18, 0.10),
+		Color(0.06, 0.11, 0.18, 0.28),
 	])
 	grad.offsets = PackedFloat32Array([0.0, 0.35, 0.72, 1.0])
 	var gtex: GradientTexture2D = GradientTexture2D.new()
