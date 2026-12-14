@@ -95,16 +95,17 @@ var _floater_3d_box: StyleBoxFlat = null
 func _ready() -> void:
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	_floater_3d_box = ThemeFactory.make_box(Color(0.141, 0.204, 0.180, 0.95), ThemeFactory.COL_GOLD_LIGHT, 11, 2, 0, 0, 4)
-	_hd_pill_hq = ThemeFactory.make_box(Color(0.141, 0.212, 0.184, 0.96), Color("#E8C067"), 12, 2, 0, 0, 6)
-	_hd_pill_owned = ThemeFactory.make_box(Color(0.141, 0.208, 0.182, 0.94), Color("#CFA14B"), 12, 2, 0, 0, 5)
-	_hd_pill_rival = ThemeFactory.make_box(Color(0.245, 0.125, 0.115, 0.93), Color("#D26A5A"), 12, 1, 0, 0, 5)
-	_hd_pill_vacant = ThemeFactory.make_box(Color(0.152, 0.216, 0.188, 0.93), Color("#D4A64E"), 12, 1, 0, 0, 4)
-	_hd_pill_neutral = ThemeFactory.make_box(Color(0.145, 0.198, 0.178, 0.89), Color(0.80, 0.72, 0.52, 0.58), 11, 1, 0, 0, 4)
-	_hd_pill_hover = ThemeFactory.make_box(Color(0.165, 0.255, 0.220, 0.98), Color("#F6D482"), 12, 2, 0, 0, 8)
-	_hd_pill_public = ThemeFactory.make_box(Color(0.138, 0.206, 0.182, 0.91), Color(0.65, 0.84, 0.75, 0.75), 11, 1, 0, 0, 4)
-	_hd_pill_street = ThemeFactory.make_box(Color(0.135, 0.188, 0.168, 0.90), Color(0.84, 0.74, 0.54, 0.68), 10, 1, 0, 0, 3)
-	_hd_pill_ad = ThemeFactory.make_box(Color(0.32, 0.12, 0.11, 0.96), Color("#F6CE70"), 12, 2, 0, 0, 8)
+	# v3.0 Opt1 3D 沙盘全图建筑浮标牌（统一深海黑蓝磨砂底 + 六色语义亮边框，彻底替换旧暗松绿底）
+	_floater_3d_box = ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_GOLD_LIGHT, 12, 2, 0, 0, 5)
+	_hd_pill_hq = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.96), ThemeFactory.COL_GOLD_LIGHT, 12, 2, 0, 0, 7)
+	_hd_pill_owned = ThemeFactory.make_box(Color(0.082, 0.145, 0.240, 0.94), ThemeFactory.COL_GREEN, 12, 2, 0, 0, 5)
+	_hd_pill_rival = ThemeFactory.make_box(Color(0.220, 0.082, 0.105, 0.94), ThemeFactory.COL_RED, 12, 1, 0, 0, 5)
+	_hd_pill_vacant = ThemeFactory.make_box(Color(0.095, 0.145, 0.235, 0.94), ThemeFactory.COL_GOLD, 12, 1, 0, 0, 4)
+	_hd_pill_neutral = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.88), ThemeFactory.COL_HUD_BORDER, 11, 1, 0, 0, 4)
+	_hd_pill_hover = ThemeFactory.make_box(Color(0.110, 0.195, 0.340, 0.98), ThemeFactory.COL_GOLD_LIGHT, 12, 2, 0, 0, 9)
+	_hd_pill_public = ThemeFactory.make_box(Color(0.082, 0.145, 0.235, 0.91), ThemeFactory.COL_AGENCY_BORDER, 11, 1, 0, 0, 4)
+	_hd_pill_street = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.86), ThemeFactory.COL_HUD_BORDER, 10, 1, 0, 0, 3)
+	_hd_pill_ad = ThemeFactory.make_box(Color(0.28, 0.09, 0.12, 0.96), ThemeFactory.COL_GOLD_LIGHT, 12, 2, 0, 0, 8)
 	mouse_exited.connect(func() -> void:
 		_dragging = false
 		_reset_touch_state()
@@ -177,7 +178,7 @@ func _build_3d_maquette_viewport() -> void:
 	_hover_tip.visible = false
 	_hover_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hover_tip.custom_minimum_size = Vector2(264, 0)
-	var ht_sb: StyleBoxFlat = ThemeFactory.make_box(Color(0.102, 0.125, 0.118, 0.94), ThemeFactory.COL_HUD_GOLD_BORDER, 8, 1, 12, 9, 10)
+	var ht_sb: StyleBoxFlat = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.95), ThemeFactory.COL_AGENCY, 11, 1, 12, 9, 12)
 	ht_sb.border_width_top = 2
 	_hover_tip.add_theme_stylebox_override("panel", ht_sb)
 	add_child(_hover_tip)

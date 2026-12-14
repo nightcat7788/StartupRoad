@@ -517,25 +517,25 @@ static func build_app_theme() -> Theme:
 	th.set_stylebox("panel", "PanelContainer", make_box(COL_SURFACE, COL_CARD_BORDER, 10, 1, 14, 12, 0))
 	th.set_stylebox("normal", "LineEdit", make_box(COL_SURFACE_RAISED, COL_BORDER, 7, 1, 12, 8))
 	th.set_stylebox("focus", "LineEdit", make_box(Color.WHITE, COL_PRIMARY, 7, 2, 12, 8))
-	var tip_sb: StyleBoxFlat = make_box(Color(0.102, 0.125, 0.118, 0.96), COL_HUD_GOLD_BORDER, 8, 1, 11, 7, 8)
-	tip_sb.shadow_color = Color(0.06, 0.05, 0.04, 0.36)
+	var tip_sb: StyleBoxFlat = make_box(COL_HUD_BG, COL_HUD_GOLD_BORDER, 8, 1, 11, 7, 8)
+	tip_sb.shadow_color = Color(0.05, 0.09, 0.16, 0.36)
 	th.set_stylebox("panel", "TooltipPanel", tip_sb)
 
-	# 暖石建筑风高辨识细滚动条（确保长弹窗一眼感知可滚动）
-	var sb_grab: StyleBoxFlat = make_box(Color("#BDB6A6"), Color(0, 0, 0, 0), 4, 0, 0, 0)
-	var sb_grab_h: StyleBoxFlat = make_box(Color("#8E8574"), Color(0, 0, 0, 0), 4, 0, 0, 0)
-	var sb_grab_p: StyleBoxFlat = make_box(COL_PRIMARY, Color(0, 0, 0, 0), 4, 0, 0, 0)
-	var sb_track: StyleBoxFlat = make_box(Color("#EAE5DA"), Color("#DDD7C9"), 4, 1, 4, 2)
+	# Opt1 清爽冷灰高辨识细滚动条
+	var sb_grab: StyleBoxFlat = make_box(COL_BORDER, Color(0, 0, 0, 0), 4, 0, 0, 0)
+	var sb_grab_h: StyleBoxFlat = make_box(COL_TEXT_SUB, Color(0, 0, 0, 0), 4, 0, 0, 0)
+	var sb_grab_p: StyleBoxFlat = make_box(COL_AGENCY, Color(0, 0, 0, 0), 4, 0, 0, 0)
+	var sb_track: StyleBoxFlat = make_box(COL_SURFACE_WARM, COL_BORDER_LIGHT, 4, 1, 4, 2)
 	th.set_stylebox("grabber", "VScrollBar", sb_grab)
 	th.set_stylebox("grabber_highlight", "VScrollBar", sb_grab_h)
 	th.set_stylebox("grabber_pressed", "VScrollBar", sb_grab_p)
 	th.set_stylebox("scroll", "VScrollBar", sb_track)
 
-	# 进度条与滑条：暖石轨道 + 鼠尾草墨绿填充
-	th.set_stylebox("background", "ProgressBar", make_box(Color("#E3DDD0"), Color("#D2CBB9"), 3, 1, 0, 0))
-	th.set_stylebox("fill", "ProgressBar", make_box(COL_PRIMARY, Color(0, 0, 0, 0), 3, 0, 0, 0))
+	# 进度条与滑条：Opt1 浅蓝灰凹轨 + 现代语义填充
+	th.set_stylebox("background", "ProgressBar", make_box(COL_BAY_BG, COL_CARD_BORDER, 4, 1, 0, 0))
+	th.set_stylebox("fill", "ProgressBar", make_box(COL_PRIMARY, Color(0, 0, 0, 0), 4, 0, 0, 0))
 
-	th.set_stylebox("slider", "HSlider", make_box(Color("#D9D2C4"), Color(0, 0, 0, 0), 3, 0, 0, 3))
+	th.set_stylebox("slider", "HSlider", make_box(COL_SURFACE_SOFT, Color(0, 0, 0, 0), 3, 0, 0, 3))
 	th.set_stylebox("grabber_area", "HSlider", make_box(COL_PRIMARY, Color(0, 0, 0, 0), 3, 0, 0, 3))
 	th.set_stylebox("grabber_area_highlight", "HSlider", make_box(COL_PRIMARY_HOVER, Color(0, 0, 0, 0), 3, 0, 0, 3))
 	th.set_icon("grabber", "HSlider", _make_slider_grabber(COL_PRIMARY, COL_SURFACE_RAISED))
@@ -818,7 +818,7 @@ static func style_hud_pill_tab(btn: Button, active: bool) -> void:
 		btn.add_theme_stylebox_override("normal", make_box(Color(1, 1, 1, 0), Color(0, 0, 0, 0), 9, 0, 9, py, 0))
 		btn.add_theme_stylebox_override("hover", make_box(COL_HUD_SURFACE_HOVER, Color(0, 0, 0, 0), 9, 0, 9, py, 0))
 		btn.add_theme_stylebox_override("pressed", make_box(COL_HUD_SURFACE, Color(0, 0, 0, 0), 9, 0, 9, py, 0))
-		btn.add_theme_color_override("font_color", COL_HUD_MUTED)
+		btn.add_theme_color_override("font_color", Color(0.84, 0.89, 0.96, 0.94))
 		btn.add_theme_color_override("font_hover_color", COL_HUD_TEXT)
 		btn.add_theme_color_override("icon_normal_color", Color(0.92, 0.94, 0.98, 0.88))
 		btn.add_theme_color_override("icon_hover_color", Color.WHITE)

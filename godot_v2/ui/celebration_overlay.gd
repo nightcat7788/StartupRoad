@@ -553,8 +553,8 @@ func play_ending_hall(payload: Dictionary) -> void:
 		pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pb.size = Vector2(210, 10)
 		pb.position = Vector2(bar_x + 176.0, bar_y + 3.0)
-		pb.add_theme_stylebox_override("background", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_WARNING_BORDER, 4, 1, 0, 0))
-		pb.add_theme_stylebox_override("fill", ThemeFactory.make_box(ThemeFactory.COL_BRAND_GOLD_HI, ThemeFactory.COL_GOLD, 4, 0, 0, 0))
+		pb.add_theme_stylebox_override("background", ThemeFactory.make_box(ThemeFactory.COL_BRAND_NAVY_RAISED, ThemeFactory.COL_HUD_BORDER, 4, 1, 0, 0))
+		pb.add_theme_stylebox_override("fill", ThemeFactory.make_box(ThemeFactory.COL_GOLD, ThemeFactory.COL_GOLD_LIGHT, 4, 0, 0, 0))
 		_stage.add_child(pb)
 
 		var v_lbl: Label = _mk_label("%d/%d" % [r_sc, r_mx], ThemeFactory.FONT_META, ThemeFactory.COL_BRAND_GOLD_HI, true)
@@ -594,15 +594,10 @@ func play_ending_hall(payload: Dictionary) -> void:
 		var l2: Label = b_d["lbl"] as Label
 		var vl2: Label = b_d["vlbl"] as Label
 		var sc2: int = int(b_d["score"])
-		if bi_bar == 0:
-			tw.tween_property(pb2, "value", float(sc2), 0.22)
-			tw.parallel().tween_property(l2, "modulate:a", 1.0, 0.18)
-			tw.parallel().tween_property(vl2, "modulate:a", 1.0, 0.18)
-		else:
-			var dly: float = 0.06 * float(bi_bar)
-			tw.parallel().tween_property(pb2, "value", float(sc2), 0.22).set_delay(dly)
-			tw.parallel().tween_property(l2, "modulate:a", 1.0, 0.18).set_delay(dly)
-			tw.parallel().tween_property(vl2, "modulate:a", 1.0, 0.18).set_delay(dly)
+		var dly: float = 0.05 * float(bi_bar)
+		tw.parallel().tween_property(pb2, "value", float(sc2), 0.26).set_delay(dly)
+		tw.parallel().tween_property(l2, "modulate:a", 1.0, 0.18).set_delay(dly)
+		tw.parallel().tween_property(vl2, "modulate:a", 1.0, 0.18).set_delay(dly)
 	elapsed += 0.22 + 0.06 * float(maxi(0, bars.size() - 1))
 	tw.tween_property(total, "modulate:a", 1.0, 0.14)
 	if score > 0:

@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 371,
-  "uncompressed_bytes": 49431108,
+  "uncompressed_bytes": 49426495,
   "files": [
     {
       "path": ".gitattributes",
@@ -1565,8 +1565,8 @@
     },
     {
       "path": "godot_v2/scenes/city_map_view.gd",
-      "size": 56541,
-      "sha256": "f6ab9da05d087d39f3f0f5a41bcb1f42d60d5d4882439f8e520e0210a73a0b79"
+      "size": 56700,
+      "sha256": "5f6eb9e557214b0754901b14424fcf4b9f26ebc0309a07c1a9b7bbd83b10cc93"
     },
     {
       "path": "godot_v2/scenes/intro_atmosphere.gd",
@@ -1585,8 +1585,8 @@
     },
     {
       "path": "godot_v2/scenes/main.gd",
-      "size": 226742,
-      "sha256": "0501694e8b13f5d77006eaccc41fa96cd35a152bffa48236c902b0a356d411ff"
+      "size": 226124,
+      "sha256": "3741512e5929d3a7c44e05e4dff7fe47e9cc9894f9eec1edc690bffdebf07b86"
     },
     {
       "path": "godot_v2/scenes/main.tscn",
@@ -1620,8 +1620,8 @@
     },
     {
       "path": "godot_v2/scenes/office_interior_view.gd",
-      "size": 94628,
-      "sha256": "b0c7a9189e7fb85d18c1a9fadcdae5ea3939cda0bb4fc9aff08c0611dfcf3e59"
+      "size": 94770,
+      "sha256": "5bdd674ad81265bf492d293293075502abe81df833a6e35bf21631464dd74ca5"
     },
     {
       "path": "godot_v2/tests/audio_suite.gd",
@@ -1690,8 +1690,8 @@
     },
     {
       "path": "godot_v2/ui/celebration_overlay.gd",
-      "size": 34281,
-      "sha256": "188b59e4629c36f5d2422c265e20221c6910562037694632197444a4d365b58e"
+      "size": 34074,
+      "sha256": "16802a2e3bf5f2e2d8ca0884831e1610a1a897cc66bd03661630fc0f06046c03"
     },
     {
       "path": "godot_v2/ui/game_panels.gd",
@@ -1805,13 +1805,13 @@
     },
     {
       "path": "godot_v2/ui/theme_factory.gd",
-      "size": 40811,
-      "sha256": "fdbbb8186495e5d50e6a86fc4dbb03b2ab588b726f933e7d5249cb015a2c55c3"
+      "size": 40752,
+      "sha256": "5a5de667374748fa24d116b17c504a4a3585adb1c0aac6a2a747c341c6b0d7fa"
     },
     {
       "path": "godot_v2/ui/ui_widgets.gd",
-      "size": 97154,
-      "sha256": "e1b07fffd07de1c11e00706d181d0dd93f45532c111882d749b387c138a049e6"
+      "size": 93124,
+      "sha256": "353bda1958cdf5024aeb9e1c282331d98be28d245d24a258c32099098a7a4fe0"
     },
     {
       "path": "godot_v2/ui/v2_panels.gd",

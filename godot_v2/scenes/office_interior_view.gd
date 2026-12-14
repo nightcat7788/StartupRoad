@@ -242,15 +242,16 @@ const TIER_LAYOUTS: Dictionary = {
 func _ready() -> void:
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	_draw_pin_box = ThemeFactory.make_box(Color(0.980, 0.972, 0.945, 0.95), Color("#C7B58F"), 8, 1, 0, 0, 6)
-	_draw_pin_hover_box = ThemeFactory.make_box(Color(0.102, 0.125, 0.118, 0.96), ThemeFactory.COL_GOLD_LIGHT, 8, 2, 0, 0, 10)
-	_draw_ambient_tag_box = ThemeFactory.make_box(Color(0.102, 0.125, 0.118, 0.72), Color(0.84, 0.80, 0.72, 0.32), 6, 1, 0, 0, 2)
-	_draw_name_box = ThemeFactory.make_box(Color(0.102, 0.125, 0.118, 0.90), ThemeFactory.COL_HUD_GOLD_BORDER, 8, 1, 0, 0, 4)
-	_draw_alert_box = ThemeFactory.make_box(Color("#913327"), Color("#F5B7AE"), 8, 1, 0, 0, 3)
-	_draw_hover_box = ThemeFactory.make_box(Color(0.980, 0.968, 0.935, 0.98), ThemeFactory.COL_BRASS_FRAME, 10, 2, 0, 0, 10)
-	_draw_floater_box = ThemeFactory.make_box(Color(0.141, 0.204, 0.180, 0.95), ThemeFactory.COL_GOLD_LIGHT, 12, 2, 0, 0, 6)
-	_draw_bubble_box = ThemeFactory.make_box(Color(0.984, 0.972, 0.940, 0.97), Color("#C59643"), 11, 2, 0, 0, 6)
-	_draw_status_box = ThemeFactory.make_box(Color(0.984, 0.972, 0.940, 0.97), ThemeFactory.COL_BRASS_FRAME, 11, 2, 0, 0, 6)
+	# v3.0 Opt1 总部实景空间标注与气泡（瓷白卡面 + 深海黑蓝浮标 + 六色语义描边）
+	_draw_pin_box = ThemeFactory.make_box(Color(0.969, 0.976, 0.988, 0.95), ThemeFactory.COL_CARD_BORDER, 10, 1, 0, 0, 6)
+	_draw_pin_hover_box = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.96), ThemeFactory.COL_GOLD_LIGHT, 10, 2, 0, 0, 10)
+	_draw_ambient_tag_box = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.90), ThemeFactory.COL_HUD_BORDER, 7, 1, 0, 0, 2)
+	_draw_name_box = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.92), ThemeFactory.COL_AGENCY_BORDER, 9, 1, 0, 0, 4)
+	_draw_alert_box = ThemeFactory.make_box(ThemeFactory.COL_RED_DARK, ThemeFactory.COL_DANGER_BORDER, 9, 1, 0, 0, 3)
+	_draw_hover_box = ThemeFactory.make_box(Color(0.985, 0.990, 0.996, 0.98), ThemeFactory.COL_AGENCY, 11, 2, 0, 0, 10)
+	_draw_floater_box = ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_GOLD_LIGHT, 12, 2, 0, 0, 6)
+	_draw_bubble_box = ThemeFactory.make_box(Color(1.0, 1.0, 1.0, 0.97), ThemeFactory.COL_AGENCY, 11, 2, 0, 0, 6)
+	_draw_status_box = ThemeFactory.make_box(Color(0.975, 0.984, 0.996, 0.97), ThemeFactory.COL_CARD_BORDER, 11, 2, 0, 0, 6)
 	_bubble_rng.seed = 19840915
 	mouse_exited.connect(func() -> void:
 		if not _hovered_zone.is_empty() or _hovered_staff_id >= 0 or not _hovered_ambient.is_empty() or _hovered_empty_desk >= 0:
@@ -390,8 +391,8 @@ func _build_hq_badge() -> void:
 	_hq_badge.anchor_top = 0.0
 	_hq_badge.anchor_bottom = 0.0
 	_hq_badge.custom_minimum_size = Vector2(342, 0)
-	var hq_sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_SURFACE, ThemeFactory.COL_BRASS_FRAME, 11, 2, 0, 0, 12)
-	hq_sb.shadow_color = Color(0.08, 0.07, 0.05, 0.28)
+	var hq_sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_SURFACE, ThemeFactory.COL_CARD_BORDER, 13, 2, 0, 0, 12)
+	hq_sb.shadow_color = Color(0.05, 0.10, 0.22, 0.22)
 	_hq_badge.add_theme_stylebox_override("panel", hq_sb)
 	add_child(_hq_badge)
 	_reposition_hq_badge()
@@ -403,10 +404,10 @@ func _build_hq_badge() -> void:
 	var cap_bar: PanelContainer = PanelContainer.new()
 	var cap_sb: StyleBoxFlat = StyleBoxFlat.new()
 	cap_sb.bg_color = ThemeFactory.COL_BRAND_NAVY
-	cap_sb.border_color = ThemeFactory.COL_BRASS_FRAME
+	cap_sb.border_color = ThemeFactory.COL_AGENCY
 	cap_sb.border_width_bottom = 2
-	cap_sb.corner_radius_top_left = 9
-	cap_sb.corner_radius_top_right = 9
+	cap_sb.corner_radius_top_left = 11
+	cap_sb.corner_radius_top_right = 11
 	cap_sb.content_margin_left = 11
 	cap_sb.content_margin_right = 9
 	cap_sb.content_margin_top = 7
@@ -585,8 +586,8 @@ func _build_staff_dock_and_popover() -> void:
 	_staff_popover.offset_bottom = 252.0
 	_staff_popover.custom_minimum_size = Vector2(322, 0)
 	_staff_popover.visible = false
-	var pop_sb: StyleBoxFlat = ThemeFactory.make_box(Color("#FAF7F0"), ThemeFactory.COL_BRASS_FRAME, 11, 2, 13, 11, 12)
-	pop_sb.shadow_color = Color(0.10, 0.08, 0.05, 0.24)
+	var pop_sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_SURFACE, ThemeFactory.COL_AGENCY, 11, 2, 13, 11, 12)
+	pop_sb.shadow_color = Color(0.08, 0.13, 0.22, 0.22)
 	_staff_popover.add_theme_stylebox_override("panel", pop_sb)
 	add_child(_staff_popover)
 
@@ -1451,9 +1452,9 @@ func _draw() -> void:
 			var e_idx: int = _empty_desk_rects.size()
 			_empty_desk_rects.append({"rect": er, "room": String(esp["room"]), "label": elbl})
 			var e_hov: bool = (_hovered_empty_desk == e_idx)
-			var bg_c: Color = Color(0.980, 0.968, 0.935, 0.96) if e_hov else Color(0.102, 0.125, 0.118, 0.90)
-			var bd_c: Color = ThemeFactory.COL_GOLD_LIGHT if e_hov else Color("#E5C072")
-			var tx_c: Color = ThemeFactory.COL_BRAND_NAVY if e_hov else Color("#FBF0D4")
+			var bg_c: Color = ThemeFactory.COL_SURFACE_RAISED if e_hov else Color(0.082, 0.133, 0.220, 0.92)
+			var bd_c: Color = ThemeFactory.COL_AGENCY if e_hov else ThemeFactory.COL_GOLD_LIGHT
+			var tx_c: Color = ThemeFactory.COL_BRAND_NAVY if e_hov else ThemeFactory.COL_HUD_TEXT
 			draw_rect(er, bg_c, true)
 			_draw_dashed_rect(er, bd_c, 1.8 if e_hov else 1.4, 5.0, 3.0)
 			var etw: float = bold_font.get_string_size(elbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
