@@ -379,7 +379,8 @@ func _process(_delta: float) -> bool:
 		var off_pin_v: Control = _main.get("_office_view")
 		var saved_gv_t5: bool = bool(off_pin_v.get("_guide_visible"))
 		off_pin_v.call("set_guide_visible", true)
-		_assert(off_pin_v.has_method("compute_zone_pin_rect") and (off_pin_v.call("compute_zone_pin_rect", "lab", Rect2(0, 0, 1366, 820), 168.0, 28.0) as Rect2).position.x >= 454.0, "Audit2_OfficeLabPinClearsGuideCard: lab room pin clears _guide_card (x>=454) when guide is visible")
+		var lab_pin_t5: Rect2 = off_pin_v.call("compute_zone_pin_rect", "lab", Rect2(0, 0, 1366, 820), 120.0, 28.0) as Rect2
+		_assert(off_pin_v.has_method("compute_zone_pin_rect") and not lab_pin_t5.intersects(Rect2(14.0, 104.0, 426.0, 106.0)), "Audit2_OfficeLabPinClearsGuideCard: lab floor pin clears _guide_card when guide is visible")
 		off_pin_v.call("set_guide_visible", saved_gv_t5)
 		_main.call("_switch_main_view", "city")
 		ThemeFactory.set_touch_mode(true)

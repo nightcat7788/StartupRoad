@@ -54,23 +54,18 @@ class OfficeStaticLayer extends Control:
 			return
 		var s: Vector2 = size
 		var tier: int = clampi(owner_view.state.office_tier, 1, 3)
-		# 1. 100% 全宽无裁切 2.5D 现代科技公司全景剖面舞台（Opt1 午夜深蓝底边 + 冷瓷日光白平衡）
-		draw_rect(Rect2(Vector2.ZERO, s), ThemeFactory.COL_BRAND_NAVY, true)
+		# 1. 全新深海午夜蓝 4 层大厦纵切面（原汁原味直出高对比建筑暖光，不再套用旧版强偏色滤镜）
+		draw_rect(Rect2(Vector2.ZERO, s), Color(0.055, 0.098, 0.165, 1.0), true)
 		var bg_tex: Texture2D = ThemeFactory.get_office_bg_tex(tier)
 		if bg_tex != null:
-			if material is ShaderMaterial:
-				var sm: ShaderMaterial = material as ShaderMaterial
-				# Lv.1/Lv.2 奶油黄墙与蜂蜜木需强白平衡拉齐至现代浅灰白橡木，Lv.3 仅轻度去木墙暖黄
-				sm.set_shader_parameter("u_strength", 0.94 if tier <= 2 else 0.68)
-				sm.set_shader_parameter("u_warm_desat", 0.90 if tier <= 2 else 0.62)
 			# 背景贴图矩形必须与父层算出的完全一致（否则人物落点会与背景错位）
 			draw_texture_rect(bg_tex, owner_view._compute_bg_rect(s, tier), false, Color.WHITE)
-		# 顶部与底部克制冷蓝过渡带（柔和衔接 Opt1 午夜深蓝 HUD）
-		for gi in range(5):
-			var frac_t: float = 1.0 - float(gi) / 5.0
-			draw_rect(Rect2(0, float(gi) * 11.0, s.x, 12.0), Color(0.06, 0.11, 0.19, 0.22 * frac_t), true)
-			var frac_b: float = float(gi + 1) / 5.0
-			draw_rect(Rect2(0, s.y - 68.0 + float(gi) * 13.0, s.x, 14.0), Color(0.06, 0.11, 0.19, 0.24 * frac_b), true)
+		# 顶部与底部极轻微暮色暗边（平滑衔接午夜蓝 HUD，绝不压暗楼体暖光）
+		for gi in range(4):
+			var frac_t: float = 1.0 - float(gi) / 4.0
+			draw_rect(Rect2(0, float(gi) * 12.0, s.x, 13.0), Color(0.04, 0.08, 0.14, 0.18 * frac_t), true)
+			var frac_b: float = float(gi + 1) / 4.0
+			draw_rect(Rect2(0, s.y - 54.0 + float(gi) * 13.0, s.x, 14.0), Color(0.04, 0.08, 0.14, 0.22 * frac_b), true)
 
 
 var data: DataLoader = null
@@ -128,7 +123,7 @@ var _safe_pr: int = 0
 var _safe_pt: int = 0
 
 var _staff_dock: PanelContainer = null
-var _staff_rail: HBoxContainer = null
+var _staff_rail: GridContainer = null
 var _staff_rail_sig: String = ""
 var _staff_popover: PanelContainer = null
 var _popover_body: VBoxContainer = null
@@ -185,61 +180,61 @@ const STAFF_CHAR_POOLS: Dictionary = {
 	"mgmt_m": ["char_mgmt_m", "char_sales_m2", "char_rd_m2", "char_rd_m3", "char_sales_m", "char_rd_m"],
 }
 
-# 三档总部 16:9 完整无裁切底图的精确归一化坐标（房间热区严禁跨层重叠，防止点击错开与桌面/隔断穿模）
+# 三档大厦纵切面 16:9 生产底图的精确水平 4 层归一化坐标（4F 总裁室 / 3F 研发室 / 2F 协作层 / 1F 展厅+沙盘；右侧 30% 留白停靠统一侧栏）
 const TIER_LAYOUTS: Dictionary = {
 	1: {
-		"char_scale": 0.164,
+		"char_scale": 0.104,
 		"rooms": {
-			"lab": {"rect": Rect2(0.04, 0.06, 0.45, 0.42), "pin": Vector2(0.32, 0.17)},
-			"sales": {"rect": Rect2(0.51, 0.06, 0.45, 0.42), "pin": Vector2(0.61, 0.24)},
-			"mgmt": {"rect": Rect2(0.04, 0.48, 0.33, 0.46), "pin": Vector2(0.14, 0.50)},
-			"boss": {"rect": Rect2(0.37, 0.48, 0.30, 0.46), "pin": Vector2(0.50, 0.51)},
-			"city_table": {"rect": Rect2(0.67, 0.48, 0.29, 0.46), "pin": Vector2(0.80, 0.51)},
+			"boss": {"rect": Rect2(0.11, 0.18, 0.56, 0.185), "pin": Vector2(0.052, 0.275)},
+			"lab": {"rect": Rect2(0.11, 0.37, 0.56, 0.175), "pin": Vector2(0.052, 0.458)},
+			"mgmt": {"rect": Rect2(0.11, 0.555, 0.56, 0.170), "pin": Vector2(0.052, 0.640)},
+			"sales": {"rect": Rect2(0.11, 0.735, 0.33, 0.175), "pin": Vector2(0.052, 0.822)},
+			"city_table": {"rect": Rect2(0.45, 0.735, 0.22, 0.175), "pin": Vector2(0.555, 0.772)},
 		},
-		"empty_spots": {"lab": Vector2(0.320, 0.335), "sales": Vector2(0.735, 0.450), "mgmt": Vector2(0.315, 0.815)},
-		"lab_slots": [Vector2(0.285, 0.360), Vector2(0.340, 0.320), Vector2(0.220, 0.415), Vector2(0.165, 0.455)],
-		"sales_slots": [Vector2(0.575, 0.445), Vector2(0.755, 0.435), Vector2(0.802, 0.412)],
-		"guest_slots": [Vector2(0.660, 0.515), Vector2(0.708, 0.475)],
-		"mgmt_slots": [Vector2(0.342, 0.812), Vector2(0.302, 0.768), Vector2(0.230, 0.732)],
-		"admin_pos": Vector2(0.415, 0.805),
-		"boss_pos": Vector2(0.475, 0.855),
-		"advisor_pos": Vector2(0.710, 0.815),
+		"empty_spots": {"lab": Vector2(0.450, 0.534), "sales": Vector2(0.365, 0.892), "mgmt": Vector2(0.420, 0.714)},
+		"lab_slots": [Vector2(0.305, 0.534), Vector2(0.405, 0.534), Vector2(0.515, 0.534), Vector2(0.605, 0.534)],
+		"sales_slots": [Vector2(0.300, 0.892), Vector2(0.395, 0.892), Vector2(0.348, 0.892)],
+		"guest_slots": [Vector2(0.265, 0.892), Vector2(0.415, 0.892)],
+		"mgmt_slots": [Vector2(0.335, 0.714), Vector2(0.495, 0.714), Vector2(0.585, 0.714)],
+		"admin_pos": Vector2(0.265, 0.714),
+		"boss_pos": Vector2(0.420, 0.354),
+		"advisor_pos": Vector2(0.490, 0.892),
 	},
 	2: {
-		"char_scale": 0.152,
+		"char_scale": 0.104,
 		"rooms": {
-			"lab": {"rect": Rect2(0.04, 0.08, 0.46, 0.43), "pin": Vector2(0.32, 0.17)},
-			"sales": {"rect": Rect2(0.50, 0.10, 0.45, 0.41), "pin": Vector2(0.62, 0.245)},
-			"mgmt": {"rect": Rect2(0.03, 0.51, 0.38, 0.43), "pin": Vector2(0.14, 0.50)},
-			"boss": {"rect": Rect2(0.41, 0.51, 0.31, 0.43), "pin": Vector2(0.56, 0.56)},
-			"city_table": {"rect": Rect2(0.72, 0.51, 0.26, 0.45), "pin": Vector2(0.86, 0.488)},
+			"boss": {"rect": Rect2(0.09, 0.16, 0.60, 0.200), "pin": Vector2(0.050, 0.262)},
+			"lab": {"rect": Rect2(0.09, 0.37, 0.60, 0.175), "pin": Vector2(0.050, 0.456)},
+			"mgmt": {"rect": Rect2(0.09, 0.555, 0.60, 0.175), "pin": Vector2(0.050, 0.642)},
+			"sales": {"rect": Rect2(0.09, 0.74, 0.37, 0.180), "pin": Vector2(0.050, 0.828)},
+			"city_table": {"rect": Rect2(0.47, 0.74, 0.22, 0.180), "pin": Vector2(0.575, 0.778)},
 		},
-		"empty_spots": {"lab": Vector2(0.380, 0.395), "sales": Vector2(0.775, 0.505), "mgmt": Vector2(0.295, 0.655)},
-		"lab_slots": [Vector2(0.358, 0.460), Vector2(0.405, 0.495), Vector2(0.386, 0.345), Vector2(0.342, 0.305)],
-		"sales_slots": [Vector2(0.615, 0.505), Vector2(0.795, 0.455), Vector2(0.742, 0.420)],
-		"guest_slots": [Vector2(0.702, 0.525), Vector2(0.760, 0.575)],
-		"mgmt_slots": [Vector2(0.230, 0.625), Vector2(0.365, 0.650), Vector2(0.295, 0.645)],
-		"admin_pos": Vector2(0.495, 0.460),
-		"boss_pos": Vector2(0.465, 0.845),
-		"advisor_pos": Vector2(0.835, 0.678),
+		"empty_spots": {"lab": Vector2(0.440, 0.532), "sales": Vector2(0.360, 0.898), "mgmt": Vector2(0.390, 0.716)},
+		"lab_slots": [Vector2(0.295, 0.532), Vector2(0.395, 0.532), Vector2(0.485, 0.532), Vector2(0.590, 0.532)],
+		"sales_slots": [Vector2(0.285, 0.898), Vector2(0.390, 0.898), Vector2(0.335, 0.898)],
+		"guest_slots": [Vector2(0.245, 0.898), Vector2(0.425, 0.898)],
+		"mgmt_slots": [Vector2(0.310, 0.716), Vector2(0.450, 0.716), Vector2(0.565, 0.716)],
+		"admin_pos": Vector2(0.245, 0.716),
+		"boss_pos": Vector2(0.385, 0.351),
+		"advisor_pos": Vector2(0.510, 0.898),
 	},
 	3: {
-		"char_scale": 0.132,
+		"char_scale": 0.104,
 		"rooms": {
-			"lab": {"rect": Rect2(0.03, 0.06, 0.48, 0.40), "pin": Vector2(0.32, 0.16)},
-			"sales": {"rect": Rect2(0.51, 0.08, 0.45, 0.39), "pin": Vector2(0.58, 0.235)},
-			"mgmt": {"rect": Rect2(0.03, 0.46, 0.36, 0.48), "pin": Vector2(0.15, 0.49)},
-			"boss": {"rect": Rect2(0.39, 0.47, 0.29, 0.47), "pin": Vector2(0.49, 0.50)},
-			"city_table": {"rect": Rect2(0.68, 0.47, 0.29, 0.48), "pin": Vector2(0.81, 0.50)},
+			"boss": {"rect": Rect2(0.10, 0.15, 0.60, 0.185), "pin": Vector2(0.050, 0.246)},
+			"lab": {"rect": Rect2(0.10, 0.345, 0.60, 0.185), "pin": Vector2(0.050, 0.440)},
+			"mgmt": {"rect": Rect2(0.10, 0.54, 0.365, 0.185), "pin": Vector2(0.050, 0.635)},
+			"sales": {"rect": Rect2(0.10, 0.735, 0.365, 0.185), "pin": Vector2(0.050, 0.828)},
+			"city_table": {"rect": Rect2(0.47, 0.55, 0.23, 0.370), "pin": Vector2(0.578, 0.618)},
 		},
-		"empty_spots": {"lab": Vector2(0.185, 0.375), "sales": Vector2(0.618, 0.335), "mgmt": Vector2(0.170, 0.705)},
-		"lab_slots": [Vector2(0.302, 0.268), Vector2(0.185, 0.395), Vector2(0.348, 0.358), Vector2(0.085, 0.432)],
-		"sales_slots": [Vector2(0.692, 0.405), Vector2(0.870, 0.415), Vector2(0.935, 0.475)],
-		"guest_slots": [Vector2(0.798, 0.435), Vector2(0.700, 0.305)],
-		"mgmt_slots": [Vector2(0.145, 0.700), Vector2(0.335, 0.630), Vector2(0.195, 0.710)],
-		"admin_pos": Vector2(0.432, 0.488),
-		"boss_pos": Vector2(0.480, 0.805),
-		"advisor_pos": Vector2(0.715, 0.790),
+		"empty_spots": {"lab": Vector2(0.490, 0.518), "sales": Vector2(0.355, 0.896), "mgmt": Vector2(0.310, 0.716)},
+		"lab_slots": [Vector2(0.265, 0.518), Vector2(0.360, 0.518), Vector2(0.440, 0.518), Vector2(0.580, 0.518)],
+		"sales_slots": [Vector2(0.265, 0.896), Vector2(0.385, 0.896), Vector2(0.325, 0.896)],
+		"guest_slots": [Vector2(0.225, 0.896), Vector2(0.420, 0.896)],
+		"mgmt_slots": [Vector2(0.250, 0.716), Vector2(0.345, 0.716), Vector2(0.415, 0.716)],
+		"admin_pos": Vector2(0.215, 0.716),
+		"boss_pos": Vector2(0.340, 0.324),
+		"advisor_pos": Vector2(0.505, 0.896),
 	},
 }
 
@@ -247,9 +242,9 @@ const TIER_LAYOUTS: Dictionary = {
 func _ready() -> void:
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	# v3.0 Opt1 总部实景空间标注与气泡（瓷白卡面 + 深海黑蓝浮标 + 六色语义描边）
-	_draw_pin_box = ThemeFactory.make_box(Color(0.969, 0.976, 0.988, 0.95), ThemeFactory.COL_CARD_BORDER, 10, 1, 0, 0, 6)
-	_draw_pin_hover_box = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.96), ThemeFactory.COL_GOLD_LIGHT, 10, 2, 0, 0, 10)
+	# v3.0.2 大厦纵切面深海午夜蓝磨砂楼层索引标与气泡（高对比、零白底刺眼）
+	_draw_pin_box = ThemeFactory.make_box(Color(0.075, 0.125, 0.205, 0.92), Color(0.34, 0.46, 0.60, 0.78), 10, 1, 0, 0, 8)
+	_draw_pin_hover_box = ThemeFactory.make_box(Color(0.11, 0.18, 0.29, 0.97), ThemeFactory.COL_GOLD_LIGHT, 10, 2, 0, 0, 12)
 	_draw_ambient_tag_box = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.90), ThemeFactory.COL_HUD_BORDER, 7, 1, 0, 0, 2)
 	_draw_name_box = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.92), ThemeFactory.COL_AGENCY_BORDER, 9, 1, 0, 0, 4)
 	_draw_alert_box = ThemeFactory.make_box(ThemeFactory.COL_RED_DARK, ThemeFactory.COL_DANGER_BORDER, 9, 1, 0, 0, 3)
@@ -282,7 +277,6 @@ func _build_static_layer() -> void:
 	# 背景贴图会把人物整片盖掉。show_behind_parent 让静态层画到父层之后。
 	# 注意：实测不能用 z_index=-1 —— 同一画布里 z<0 的图层会被主场景背景整个盖掉。
 	_static_layer.show_behind_parent = true
-	_static_layer.material = ThemeFactory.make_opt1_daylight_material(0.94, 0.90, 0.045)
 	add_child(_static_layer)
 	_apply_static_layer_rect()
 
@@ -353,19 +347,12 @@ func set_guide_visible(vis: bool) -> void:
 func _reposition_hq_badge() -> void:
 	if _hq_badge == null:
 		return
-	if _guide_visible:
-		# 新手引导卡占据左上时，设施升级卡平滑移至右上，保证零重叠
-		_hq_badge.anchor_left = 1.0
-		_hq_badge.anchor_right = 1.0
-		_hq_badge.offset_left = -356.0 - float(_safe_pr)
-		_hq_badge.offset_right = -14.0 - float(_safe_pr)
-	else:
-		# 对照设计图 #14：常态锚定左上 HUD 下方
-		_hq_badge.anchor_left = 0.0
-		_hq_badge.anchor_right = 0.0
-		_hq_badge.offset_left = 14.0 + float(_safe_pl)
-		_hq_badge.offset_right = 356.0 + float(_safe_pl)
-	_hq_badge.offset_top = 68.0 + float(_safe_pt)
+	# 纵切面大厦固定占左侧 9%–70%，右侧 30% 为专属暮色管理区，统一侧栏常驻右侧零遮挡楼层
+	_hq_badge.anchor_left = 1.0
+	_hq_badge.anchor_right = 1.0
+	_hq_badge.offset_left = -352.0 - float(_safe_pr)
+	_hq_badge.offset_right = -14.0 - float(_safe_pr)
+	_hq_badge.offset_top = 66.0 + float(_safe_pt)
 
 
 func set_overlay_dimmed(on: bool, immediate: bool = false) -> void:
@@ -392,13 +379,13 @@ func set_overlay_dimmed(on: bool, immediate: bool = false) -> void:
 
 
 func _build_hq_badge() -> void:
-	# 对照设计图 #14 总部内景：深松墨绿顶帽 + 哑光古铜边框 + 暖亚麻底面「三部门设施升级浮卡」
+	# v3.0.2 深海午夜蓝磨砂统一右侧总部管理栏：设施升级 + 状态条 + 在编团队头像与招贤合体，0% 遮挡左侧 4 层大厦主体
 	_hq_badge = PanelContainer.new()
 	_hq_badge.anchor_top = 0.0
 	_hq_badge.anchor_bottom = 0.0
-	_hq_badge.custom_minimum_size = Vector2(342, 0)
-	var hq_sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_SURFACE, ThemeFactory.COL_CARD_BORDER, 13, 2, 0, 0, 12)
-	hq_sb.shadow_color = Color(0.05, 0.10, 0.22, 0.22)
+	_hq_badge.custom_minimum_size = Vector2(338, 0)
+	var hq_sb: StyleBoxFlat = ThemeFactory.make_box(Color(0.068, 0.114, 0.190, 0.93), Color(0.32, 0.44, 0.58, 0.72), 14, 1, 0, 0, 16)
+	hq_sb.shadow_color = Color(0.02, 0.05, 0.12, 0.42)
 	_hq_badge.add_theme_stylebox_override("panel", hq_sb)
 	add_child(_hq_badge)
 	_reposition_hq_badge()
@@ -409,15 +396,15 @@ func _build_hq_badge() -> void:
 
 	var cap_bar: PanelContainer = PanelContainer.new()
 	var cap_sb: StyleBoxFlat = StyleBoxFlat.new()
-	cap_sb.bg_color = ThemeFactory.COL_BRAND_NAVY
-	cap_sb.border_color = ThemeFactory.COL_AGENCY
-	cap_sb.border_width_bottom = 2
-	cap_sb.corner_radius_top_left = 11
-	cap_sb.corner_radius_top_right = 11
-	cap_sb.content_margin_left = 11
-	cap_sb.content_margin_right = 9
-	cap_sb.content_margin_top = 7
-	cap_sb.content_margin_bottom = 7
+	cap_sb.bg_color = Color(0.095, 0.155, 0.245, 0.96)
+	cap_sb.border_color = Color(0.84, 0.64, 0.28, 0.45)
+	cap_sb.border_width_bottom = 1
+	cap_sb.corner_radius_top_left = 13
+	cap_sb.corner_radius_top_right = 13
+	cap_sb.content_margin_left = 12
+	cap_sb.content_margin_right = 10
+	cap_sb.content_margin_top = 9
+	cap_sb.content_margin_bottom = 9
 	cap_bar.add_theme_stylebox_override("panel", cap_sb)
 	outer_vb.add_child(cap_bar)
 
@@ -433,7 +420,7 @@ func _build_hq_badge() -> void:
 	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top_r.add_child(ic)
 
-	_hq_title = UiWidgets.make_label("Lv.1 创业起步间", 13, ThemeFactory.COL_BRAND_CREAM_TEXT, true)
+	_hq_title = UiWidgets.make_label("Lv.1 创业起步楼", 14, ThemeFactory.COL_BRAND_CREAM_TEXT, true)
 	_hq_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hq_title.clip_text = true
 	top_r.add_child(_hq_title)
@@ -441,11 +428,11 @@ func _build_hq_badge() -> void:
 	var b_map: Button = Button.new()
 	b_map.text = "←3D沙盘"
 	b_map.tooltip_text = "切换回中关村 3D 实景大地图 (快捷键 1 / Tab)"
-	b_map.custom_minimum_size = Vector2(62, 24)
+	b_map.custom_minimum_size = Vector2(64, 24)
 	b_map.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	b_map.add_theme_font_size_override("font_size", 11)
 	b_map.add_theme_font_override("font", ThemeFactory.get_bold_font())
-	ThemeFactory.style_hud_button(b_map, ThemeFactory.COL_GOLD, 6, 6, 2)
+	ThemeFactory.style_hud_button(b_map, ThemeFactory.COL_AGENCY, 6, 6, 2)
 	UiWidgets.attach_button_juice(b_map)
 	b_map.pressed.connect(func() -> void: zone_clicked.emit("city_table"))
 	top_r.add_child(b_map)
@@ -462,28 +449,31 @@ func _build_hq_badge() -> void:
 	top_r.add_child(_hq_exp_btn)
 
 	var body_m: MarginContainer = MarginContainer.new()
-	body_m.add_theme_constant_override("margin_left", 10)
-	body_m.add_theme_constant_override("margin_right", 10)
-	body_m.add_theme_constant_override("margin_top", 8)
-	body_m.add_theme_constant_override("margin_bottom", 8)
+	body_m.add_theme_constant_override("margin_left", 11)
+	body_m.add_theme_constant_override("margin_right", 11)
+	body_m.add_theme_constant_override("margin_top", 10)
+	body_m.add_theme_constant_override("margin_bottom", 11)
 	outer_vb.add_child(body_m)
 
 	var vb: VBoxContainer = VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 6)
+	vb.add_theme_constant_override("separation", 8)
 	body_m.add_child(vb)
 
-	# 对照 #14：三部门横向设施行（点击行打开对应管理面板，右侧古铜键一键原地升级）
+	# 三部门设施深蓝槽卡（左进部门 / 右香槟金一键升级）
 	for dept_spec in [
-		{"key": "lab", "zone": "lab", "col": ThemeFactory.COL_PRIMARY, "init": "研发实验室 Lv.0"},
-		{"key": "sales", "zone": "sales", "col": ThemeFactory.COL_AGENCY, "init": "销售旗舰展厅 Lv.0"},
+		{"key": "lab", "zone": "lab", "col": ThemeFactory.COL_AGENCY, "init": "研发实验室 Lv.0"},
+		{"key": "sales", "zone": "sales", "col": ThemeFactory.COL_PRIMARY, "init": "销售旗舰展厅 Lv.0"},
 		{"key": "mgmt", "zone": "mgmt", "col": ThemeFactory.COL_GOLD, "init": "行政管理部 Lv.0"},
 	]:
 		var dkey: String = String(dept_spec["key"])
 		var dzone: String = String(dept_spec["zone"])
 		var dcol: Color = dept_spec["col"]
+		var row_card: PanelContainer = PanelContainer.new()
+		row_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.105, 0.165, 0.255, 0.88), Color(0.28, 0.39, 0.52, 0.55), 9, 1, 7, 5))
+		vb.add_child(row_card)
 		var row: HBoxContainer = HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
-		vb.add_child(row)
+		row_card.add_child(row)
 
 		var lbl_btn: Button = Button.new()
 		lbl_btn.text = String(dept_spec["init"])
@@ -493,13 +483,13 @@ func _build_hq_badge() -> void:
 		lbl_btn.clip_text = true
 		lbl_btn.add_theme_font_size_override("font_size", 12)
 		lbl_btn.add_theme_font_override("font", ThemeFactory.get_bold_font())
-		UiWidgets.style_console_key(lbl_btn, false, dcol, true)
+		ThemeFactory.style_hud_button(lbl_btn, dcol, 6, 6, 3)
 		lbl_btn.pressed.connect(func() -> void: zone_clicked.emit(dzone))
 		row.add_child(lbl_btn)
 
 		var upg_btn: Button = Button.new()
 		upg_btn.text = "升级"
-		upg_btn.custom_minimum_size = Vector2(72, 28)
+		upg_btn.custom_minimum_size = Vector2(82, 28)
 		upg_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		upg_btn.add_theme_font_size_override("font_size", 11)
 		upg_btn.add_theme_font_override("font", ThemeFactory.get_bold_font())
@@ -518,16 +508,15 @@ func _build_hq_badge() -> void:
 			_hq_dept_mgmt_btn = lbl_btn
 			_hq_upg_mgmt_btn = upg_btn
 
-	# 对照设计图 #14：设施等级明细行（Lv.N + 完整实效文案，来源 EstateSim.facility_bonuses 真值）
-	_hq_fac_detail = UiWidgets.make_label("", 12, ThemeFactory.COL_TEXT_SUB)
-	_hq_fac_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hq_fac_detail = UiWidgets.make_label("", 11, ThemeFactory.COL_HUD_MUTED)
+	_hq_fac_detail.visible = false
 	vb.add_child(_hq_fac_detail)
 
 	var pulse_p: PanelContainer = PanelContainer.new()
-	pulse_p.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_BAY_BORDER, 8, 5))
+	pulse_p.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.095, 0.150, 0.235, 0.85), Color(0.26, 0.37, 0.50, 0.50), 9, 1, 9, 7))
 	vb.add_child(pulse_p)
 	var pulse_v: VBoxContainer = VBoxContainer.new()
-	pulse_v.add_theme_constant_override("separation", 3)
+	pulse_v.add_theme_constant_override("separation", 4)
 	pulse_p.add_child(pulse_v)
 
 	_hq_prog = ProgressBar.new()
@@ -535,65 +524,67 @@ func _build_hq_badge() -> void:
 	_hq_prog.value = 35.0
 	_hq_prog.show_percentage = false
 	_hq_prog.custom_minimum_size = Vector2(0, 5)
-	_hq_prog.add_theme_stylebox_override("background", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_BAY_BORDER, 3, 1, 0, 0))
-	_hq_prog.add_theme_stylebox_override("fill", ThemeFactory.make_box(ThemeFactory.COL_PRIMARY, Color(0, 0, 0, 0), 3, 0, 0, 0))
+	_hq_prog.add_theme_stylebox_override("background", ThemeFactory.make_box(Color(0.18, 0.26, 0.36, 0.9), Color(0, 0, 0, 0), 3, 0, 0, 0))
+	_hq_prog.add_theme_stylebox_override("fill", ThemeFactory.make_box(ThemeFactory.COL_GOLD, Color(0, 0, 0, 0), 3, 0, 0, 0))
 	pulse_v.add_child(_hq_prog)
 
-	_hq_goal = UiWidgets.make_label("据点 1/2 · 团队 2/5 · 现金 30万 升Lv.2", 11, ThemeFactory.COL_TEXT_SUB)
+	_hq_goal = UiWidgets.make_label("据点 1/2 · 团队 2/5 · 现金 30万 升Lv.2", 11, ThemeFactory.COL_HUD_MUTED)
 	_hq_goal.clip_text = true
 	pulse_v.add_child(_hq_goal)
 
-	_hq_live_status = UiWidgets.make_label("研发待启 · 展厅0款", 11, ThemeFactory.COL_PRIMARY, true)
+	_hq_live_status = UiWidgets.make_label("研发待启 · 展厅0款", 11, ThemeFactory.COL_GOLD_LIGHT, true)
 	_hq_live_status.clip_text = true
 	pulse_v.add_child(_hq_live_status)
 
-	_hq_pulse = UiWidgets.make_label("工位 2/30  ·  月薪 ¥1,480  ·  均忠诚 75分", 11, ThemeFactory.COL_TEXT, true)
+	_hq_pulse = UiWidgets.make_label("工位 2/30  ·  月薪 ¥1,480  ·  均忠诚 75分", 11, ThemeFactory.COL_HUD_TEXT, true)
 	pulse_v.add_child(_hq_pulse)
+
+	# 统一合体：在编团队网格（内嵌在右侧管理栏下半段，告别旧版左下遮挡浮框）
+	var team_div: ColorRect = ColorRect.new()
+	team_div.color = Color(0.32, 0.44, 0.58, 0.35)
+	team_div.custom_minimum_size = Vector2(0, 1)
+	vb.add_child(team_div)
+
+	var team_hdr_row: HBoxContainer = HBoxContainer.new()
+	team_hdr_row.add_theme_constant_override("separation", 6)
+	vb.add_child(team_hdr_row)
+	var team_hdr: Label = UiWidgets.make_label("在编团队 · 点击调岗 / 交谈", 12, ThemeFactory.COL_BRAND_CREAM_TEXT, true)
+	team_hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	team_hdr_row.add_child(team_hdr)
+
+	var team_sc: ScrollContainer = ScrollContainer.new()
+	team_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	team_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	team_sc.custom_minimum_size = Vector2(0, 152)
+	vb.add_child(team_sc)
+
+	_staff_rail = GridContainer.new()
+	_staff_rail.columns = 5
+	_staff_rail.add_theme_constant_override("h_separation", 8)
+	_staff_rail.add_theme_constant_override("v_separation", 8)
+	_staff_rail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	team_sc.add_child(_staff_rail)
 
 
 func _build_staff_dock_and_popover() -> void:
+	# 旧版左下浮框已合体进右侧统一管理栏，保留隐藏占位节点确保兼容所有外部引用
 	_staff_dock = PanelContainer.new()
-	_staff_dock.anchor_left = 0.0
-	_staff_dock.anchor_top = 1.0
-	_staff_dock.anchor_bottom = 1.0
-	_staff_dock.offset_left = 14.0
-	_staff_dock.offset_top = -182.0
-	_staff_dock.offset_bottom = -68.0
-	_staff_dock.add_theme_stylebox_override("panel", ThemeFactory.make_hud_island_box(false, 12, 12, 7, 14))
-	UiWidgets.attach_brass_hud_rivets(_staff_dock)
+	_staff_dock.visible = false
 	add_child(_staff_dock)
-
-	var dock_vb: VBoxContainer = VBoxContainer.new()
-	dock_vb.add_theme_constant_override("separation", 4)
-	_staff_dock.add_child(dock_vb)
-
-	var dock_hdr: Label = UiWidgets.make_label("在编团队 · 点击头像调岗 / 交谈", 11, ThemeFactory.COL_HUD_TEXT, true)
-	dock_vb.add_child(dock_hdr)
-
-	var sc: ScrollContainer = ScrollContainer.new()
-	sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	sc.custom_minimum_size = Vector2(180, 76)
-	dock_vb.add_child(sc)
-
-	_staff_rail = HBoxContainer.new()
-	_staff_rail.add_theme_constant_override("separation", 10)
-	_staff_rail.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	sc.add_child(_staff_rail)
 
 	_staff_popover = PanelContainer.new()
 	_staff_popover.anchor_left = 1.0
 	_staff_popover.anchor_right = 1.0
 	_staff_popover.anchor_top = 0.0
 	_staff_popover.anchor_bottom = 0.0
-	_staff_popover.offset_left = -336.0
-	_staff_popover.offset_right = -14.0
-	_staff_popover.offset_top = 68.0
-	_staff_popover.offset_bottom = 252.0
+	_staff_popover.offset_left = -684.0
+	_staff_popover.offset_right = -362.0
+	_staff_popover.offset_top = 66.0
+	_staff_popover.offset_bottom = 266.0
 	_staff_popover.custom_minimum_size = Vector2(322, 0)
 	_staff_popover.visible = false
 	var pop_sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_SURFACE, ThemeFactory.COL_AGENCY, 11, 2, 13, 11, 12)
-	pop_sb.shadow_color = Color(0.08, 0.13, 0.22, 0.22)
+	pop_sb.shadow_color = Color(0.08, 0.13, 0.22, 0.28)
 	_staff_popover.add_theme_stylebox_override("panel", pop_sb)
 	add_child(_staff_popover)
 
@@ -608,14 +599,10 @@ func apply_safe_area(pl: int, pt: int, pr: int, pb: int) -> void:
 	_safe_pt = pt
 	_reposition_hq_badge()
 	if _staff_popover != null:
-		_staff_popover.offset_left = -336.0 - float(pr)
-		_staff_popover.offset_right = -14.0 - float(pr)
-		_staff_popover.offset_top = 68.0 + float(pt)
-		_staff_popover.offset_bottom = 260.0 + float(pt)
-	if _staff_dock != null:
-		_staff_dock.offset_left = 14.0 + float(pl)
-		_staff_dock.offset_top = -182.0 - float(pb)
-		_staff_dock.offset_bottom = -68.0 - float(pb)
+		_staff_popover.offset_left = -684.0 - float(pr)
+		_staff_popover.offset_right = -362.0 - float(pr)
+		_staff_popover.offset_top = 66.0 + float(pt)
+		_staff_popover.offset_bottom = 266.0 + float(pt)
 
 
 func bind(p_data: DataLoader, p_state: GameState) -> void:
@@ -743,7 +730,7 @@ func refresh_drawer() -> void:
 				zero_b += 1
 		var sale_s: String = ("展厅缺货 %d款" % zero_b) if zero_b > 0 else ("展厅在售 %d款" % shelf_b.size())
 		_hq_live_status.text = "%s  ·  %s" % [rd_s, sale_s]
-		_hq_live_status.add_theme_color_override("font_color", ThemeFactory.COL_RED_DARK if zero_b > 0 else ThemeFactory.COL_PRIMARY)
+		_hq_live_status.add_theme_color_override("font_color", Color("#FCA5A5") if zero_b > 0 else ThemeFactory.COL_GOLD_LIGHT)
 	_reposition_hq_badge()
 
 	# 若已选员工已离职则自动收起浮卡
@@ -783,25 +770,20 @@ func _refresh_draw_cache() -> void:
 		for m_c in grp:
 			var mid_c: int = int((m_c as Dictionary).get("id", -1))
 			_cached_staff_char_keys[mid_c] = pick_staff_char_key(m_c as Dictionary, used_keys)
-	var rd_pref: String = ("研发室 Lv.%d" % lab_fac_lv) if lab_fac_lv > 0 else "研发室"
-	var rd_tag: String = ("%s · %d人 · 待筹建" % [rd_pref, _cached_lab_staff.size()]) if _cached_lab_staff.size() > 0 else ("%s · 待筹建" % rd_pref)
-	if rd_open:
-		if not state.active_projects.is_empty():
-			var p0: Dictionary = state.active_projects[0]
-			rd_tag = "%s · %d人 · %d%%" % [rd_pref, _cached_lab_staff.size(), int(round(float(p0.get("progress", 0))))]
-		else:
-			rd_tag = "%s · %d人 · 可立项" % [rd_pref, _cached_lab_staff.size()]
-	var sales_pref: String = ("展厅 Lv.%d" % sales_fac_lv) if sales_fac_lv > 0 else "展厅"
-	var sales_tag: String = ("%s · %d人 · 缺货%d款" % [sales_pref, _cached_sales_staff.size(), zero_cnt]) if zero_cnt > 0 else ("%s · %d人 · 在售%d款" % [sales_pref, _cached_sales_staff.size(), shelf.size()])
-	var mgmt_disc_pct: int = int(round(clampf(float(TalentSim.mgmt_bonus_summary(state).get("cost_discount", 0.0)) + float(EstateSim.facility_bonuses(state).get("fixed_cost_discount", 0.0)), 0.0, 0.28) * 100.0))
-	var mgmt_pref: String = ("协作区 Lv.%d" % mgmt_fac_lv) if mgmt_fac_lv > 0 else "协作区"
-	var mgmt_tag: String = "%s · %d人 · 降本-%d%%" % [mgmt_pref, _cached_mgmt_staff.size(), mgmt_disc_pct] if mgmt_disc_pct > 0 else (("%s · %d人" % [mgmt_pref, _cached_mgmt_staff.size()]) if _cached_mgmt_staff.size() > 0 else ("%s · 招贤" % mgmt_pref))
+	var rd_tag: String = "3F 研发室"
+	if rd_open and not state.active_projects.is_empty():
+		var p0: Dictionary = state.active_projects[0]
+		rd_tag = "3F 研发 %d%%" % int(round(float(p0.get("progress", 0))))
+	elif _cached_lab_staff.size() > 0:
+		rd_tag = "3F 研发·%d人" % _cached_lab_staff.size()
+	var sales_tag: String = ("1F 展厅·缺%d" % zero_cnt) if zero_cnt > 0 else ("1F 展厅·%d款" % shelf.size())
+	var mgmt_tag: String = ("2F 协作·%d人" % _cached_mgmt_staff.size()) if _cached_mgmt_staff.size() > 0 else "2F 协作层"
 	_cached_zone_meta = {
-		"lab": {"t": rd_tag, "c": ThemeFactory.COL_GOLD if rd_open else Color("#94A3B8"), "stars": lab_fac_lv},
-		"sales": {"t": sales_tag, "c": ThemeFactory.COL_BRAND_CINNABAR if zero_cnt > 0 else ThemeFactory.COL_GOLD, "stars": mini(3, sales_fac_lv)},
-		"mgmt": {"t": mgmt_tag, "c": ThemeFactory.COL_GOLD, "stars": mgmt_fac_lv},
-		"boss": {"t": "总裁室 · 驾驶舱", "c": ThemeFactory.COL_GOLD, "stars": 0},
-		"city_table": {"t": "中关村沙盘 · 切地图", "c": ThemeFactory.COL_PRIMARY, "stars": 0},
+		"boss": {"t": "4F 总裁室", "c": ThemeFactory.COL_GOLD, "stars": 0},
+		"lab": {"t": rd_tag, "c": Color("#60A5FA") if rd_open else Color("#94A3B8"), "stars": 0},
+		"mgmt": {"t": mgmt_tag, "c": ThemeFactory.COL_GOLD, "stars": 0},
+		"sales": {"t": sales_tag, "c": Color("#F87171") if zero_cnt > 0 else Color("#34D399"), "stars": 0},
+		"city_table": {"t": "1F 沙盘 · 切地图", "c": Color("#38BDF8"), "stars": 0},
 	}
 
 
@@ -835,7 +817,7 @@ func _rebuild_staff_rail() -> void:
 		av_btn.texture_normal = _get_ringed_portrait(ThemeFactory.get_staff_portrait(m), loy, _room_accent(r_key), is_sel)
 		av_btn.ignore_texture_size = true
 		av_btn.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
-		av_btn.custom_minimum_size = Vector2(52, 52)
+		av_btn.custom_minimum_size = Vector2(46, 46)
 		av_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		av_btn.tooltip_text = "%s（%s · 忠诚%d）\n点击展开调岗 / 交谈" % [String(m.get("name", "")), _short_room(r_key), loy]
 		av_btn.pressed.connect(func() -> void:
@@ -858,16 +840,16 @@ func _rebuild_staff_rail() -> void:
 
 	var b_add: Button = Button.new()
 	b_add.text = "+"
-	b_add.custom_minimum_size = Vector2(52, 52)
-	b_add.add_theme_font_size_override("font_size", 22)
+	b_add.custom_minimum_size = Vector2(46, 46)
+	b_add.add_theme_font_size_override("font_size", 20)
 	b_add.add_theme_font_override("font", ThemeFactory.get_bold_font())
 	var add_n: StyleBoxFlat = StyleBoxFlat.new()
-	add_n.bg_color = Color(0.85, 0.61, 0.17, 0.14)
+	add_n.bg_color = Color(0.85, 0.61, 0.17, 0.16)
 	add_n.border_color = ThemeFactory.COL_HUD_GOLD_BORDER
 	add_n.set_border_width_all(2)
-	add_n.set_corner_radius_all(26)
+	add_n.set_corner_radius_all(23)
 	var add_h: StyleBoxFlat = add_n.duplicate()
-	add_h.bg_color = Color(0.85, 0.61, 0.17, 0.30)
+	add_h.bg_color = Color(0.85, 0.61, 0.17, 0.34)
 	add_h.border_color = ThemeFactory.COL_GOLD_LIGHT
 	b_add.add_theme_stylebox_override("normal", add_n)
 	b_add.add_theme_stylebox_override("hover", add_h)
@@ -882,11 +864,6 @@ func _rebuild_staff_rail() -> void:
 	var hire_l: Label = UiWidgets.make_label("招贤", 11, ThemeFactory.COL_GOLD_LIGHT, true)
 	hire_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hire_v.add_child(hire_l)
-
-	# 动态收敛左下胶囊宽度（最多展示 6 个头像不溢出，超出自动横向滚动）
-	var slots: int = state.staff.size() + 1
-	var target_w: float = clampf(float(slots) * 62.0 + 26.0, 204.0, 412.0)
-	_staff_dock.offset_right = 14.0 + float(_safe_pl) + target_w
 
 
 func _rebuild_staff_popover() -> void:
@@ -1211,14 +1188,14 @@ func compute_zone_pin_rect(zid: String, bg_rect: Rect2, chip_w: float, chip_h: f
 	var tier: int = clampi(state.office_tier, 1, 3) if state != null else 1
 	var layout: Dictionary = TIER_LAYOUTS.get(tier, TIER_LAYOUTS[1])
 	var rooms_cfg: Dictionary = layout["rooms"]
-	var rcfg: Dictionary = rooms_cfg.get(zid, {"pin": Vector2(0.5, 0.5)})
+	var rcfg: Dictionary = rooms_cfg.get(zid, {"pin": Vector2(0.055, 0.5)})
 	var pin_c: Vector2 = _norm_pt(bg_rect, rcfg["pin"])
-	if _guide_visible and zid == "lab":
-		pin_c = Vector2(maxf(pin_c.x + 76.0, 504.0), maxf(pin_c.y - 14.0, 96.0))
 	var vp_w: float = size.x if size.x > 10.0 else bg_rect.size.x
-	var min_x: float = 456.0 if (_guide_visible and zid == "lab") else 14.0
-	var chip_x: float = clampf(pin_c.x - chip_w * 0.5, min_x, maxf(min_x, vp_w - chip_w - 14.0))
+	var chip_x: float = 10.0 if zid != "city_table" else clampf(pin_c.x - chip_w * 0.5, 14.0, maxf(14.0, vp_w - chip_w - 368.0))
 	var chip_y: float = maxf(76.0, pin_c.y - chip_h * 0.5 + lift_y)
+	# 新手引导卡可见时自动避让左上 (14..440, 100..212)，保证楼层索引条零重叠
+	if _guide_visible and chip_x < 448.0 and chip_y < 214.0:
+		chip_y = 218.0
 	return Rect2(chip_x, chip_y, chip_w, chip_h)
 
 
@@ -1297,7 +1274,7 @@ func _draw() -> void:
 	var guest_keys: Array = ["char_guest_m", "char_guest_f"]
 	for ci in range(mini(guest_slots.size(), guest_keys.size())):
 		var base_g: Vector2 = _norm_pt(bg_rect, guest_slots[ci])
-		var g_pat: Dictionary = _sample_patrol_state(_anim_t + float(ci) * 5.3, 15.0 + float(ci) * 2.4, 0.42, Vector2(12.0, 3.0))
+		var g_pat: Dictionary = _sample_patrol_state(_anim_t + float(ci) * 5.3, 15.0 + float(ci) * 2.4, 0.42, Vector2(18.0, 0.0))
 		var gpos: Vector2 = base_g + (g_pat["offset"] as Vector2)
 		var gspd: float = float(g_pat["speed"])
 		actors.append({
@@ -1317,7 +1294,7 @@ func _draw() -> void:
 
 	var mgmt_slots: Array = layout["mgmt_slots"]
 	for i in range(mini(mgmt_slots.size(), mgmt_staff.size())):
-		var m_pat: Dictionary = _sample_patrol_state(_anim_t + float(i) * 4.8, 16.5 + float(i) * 2.0, 0.48, Vector2(10.0, 2.0))
+		var m_pat: Dictionary = _sample_patrol_state(_anim_t + float(i) * 4.8, 16.5 + float(i) * 2.0, 0.48, Vector2(16.0, 0.0))
 		var mp: Vector2 = _norm_pt(bg_rect, mgmt_slots[i]) + (m_pat["offset"] as Vector2)
 		var mspd: float = float(m_pat["speed"])
 		var mid_m: int = int(mgmt_staff[i].get("id", i))
@@ -1334,8 +1311,8 @@ func _draw() -> void:
 			"dept_col": Color("#A78BFA"),
 		})
 
-	# 行政前台（在协作区门口自然漫步并从容停驻，避免原地抽搐折返）
-	var a_pat: Dictionary = _sample_patrol_state(_anim_t + 2.1, 17.5, 0.50, Vector2(12.0, 2.0))
+	# 行政前台（在协作层平层地面自然漫步）
+	var a_pat: Dictionary = _sample_patrol_state(_anim_t + 2.1, 17.5, 0.50, Vector2(18.0, 0.0))
 	var admin_p: Vector2 = _norm_pt(bg_rect, layout["admin_pos"]) + (a_pat["offset"] as Vector2)
 	var admin_spd: float = float(a_pat["speed"])
 	actors.append({
@@ -1406,65 +1383,7 @@ func _draw() -> void:
 			if not _overlay_dimmed and String(_hovered_ambient.get("label", "")) != a_lbl:
 				_draw_ambient_role_tag(feet, String(act.get("short_role", "")), bool(act["vip"]), bold_font)
 
-	# 3b. 空工位虚线鎏金招贤热区（使用专用空位坐标 + 动态避让所有角色立绘与头像栏，绝不穿模叠字）
-	if not _overlay_dimmed and state.staff.size() < _cached_staff_cap:
-		var empty_spots: Dictionary = layout.get("empty_spots", {})
-		var empty_specs: Array = []
-		if lab_staff.size() < lab_slots.size():
-			var l_norm: Vector2 = empty_spots.get("lab", lab_slots[lab_staff.size()])
-			empty_specs.append({"pt": _norm_pt(bg_rect, l_norm), "label": "+ 招研发", "room": "lab"})
-		if sales_staff.size() < sales_slots.size():
-			var s_norm: Vector2 = empty_spots.get("sales", sales_slots[sales_staff.size()])
-			empty_specs.append({"pt": _norm_pt(bg_rect, s_norm), "label": "+ 招销售", "room": "sales"})
-		if mgmt_staff.size() < mgmt_slots.size():
-			var m_norm: Vector2 = empty_spots.get("mgmt", mgmt_slots[mgmt_staff.size()])
-			empty_specs.append({"pt": _norm_pt(bg_rect, m_norm), "label": "+ 招管理", "room": "mgmt"})
-		var dock_r: Rect2 = _staff_dock.get_rect().grow(8.0) if (_staff_dock != null and _staff_dock.visible) else Rect2()
-		var occupied_rects: Array = []
-		if _hq_badge != null and _hq_badge.visible and _hq_badge.modulate.a > 0.1:
-			occupied_rects.append(_hq_badge.get_rect().grow(6.0))
-		for sr_k in _staff_rects.keys():
-			occupied_rects.append((_staff_rects[sr_k] as Rect2).grow(6.0))
-		for amb_it in _ambient_rects:
-			occupied_rects.append((amb_it["rect"] as Rect2).grow(6.0))
-		for ei in range(empty_specs.size()):
-			var esp: Dictionary = empty_specs[ei]
-			var elbl: String = String(esp["label"])
-			var ew: float = bold_font.get_string_size(elbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 18.0
-			var eh: float = 22.0
-			var ept: Vector2 = esp["pt"]
-			var base_x: float = clampf(ept.x - ew * 0.5, 16.0, maxf(16.0, size.x - ew - 16.0))
-			var base_y: float = clampf(ept.y - 24.0, 96.0, size.y - 108.0)
-			var er: Rect2 = Rect2(base_x, base_y, ew, eh)
-			if dock_r.size.x > 0.0 and er.intersects(dock_r):
-				er.position.y = maxf(96.0, dock_r.position.y - eh - 8.0)
-			# 若与任意在场人物或浮卡碰撞，自动尝试周边避让偏移
-			for off_try in [Vector2.ZERO, Vector2(-64.0, 0.0), Vector2(64.0, 0.0), Vector2(0.0, -34.0), Vector2(0.0, 32.0), Vector2(-92.0, -24.0)]:
-				var cand: Rect2 = Rect2(
-					clampf(er.position.x + off_try.x, 16.0, maxf(16.0, size.x - ew - 16.0)),
-					clampf(er.position.y + off_try.y, 96.0, size.y - 108.0),
-					ew, eh
-				)
-				if dock_r.size.x > 0.0 and cand.intersects(dock_r):
-					continue
-				var hits_actor: bool = false
-				for occ in occupied_rects:
-					if (occ as Rect2).intersects(cand):
-						hits_actor = true
-						break
-				if not hits_actor:
-					er = cand
-					break
-			var e_idx: int = _empty_desk_rects.size()
-			_empty_desk_rects.append({"rect": er, "room": String(esp["room"]), "label": elbl})
-			var e_hov: bool = (_hovered_empty_desk == e_idx)
-			var bg_c: Color = ThemeFactory.COL_SURFACE_RAISED if e_hov else Color(0.082, 0.133, 0.220, 0.92)
-			var bd_c: Color = ThemeFactory.COL_AGENCY if e_hov else ThemeFactory.COL_GOLD_LIGHT
-			var tx_c: Color = ThemeFactory.COL_BRAND_NAVY if e_hov else ThemeFactory.COL_HUD_TEXT
-			draw_rect(er, bg_c, true)
-			_draw_dashed_rect(er, bd_c, 1.8 if e_hov else 1.4, 5.0, 3.0)
-			var etw: float = bold_font.get_string_size(elbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-			draw_string(bold_font, Vector2(er.position.x + (er.size.x - etw) * 0.5, er.position.y + 15.0), elbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, tx_c)
+	# 3b. 招贤入口已统一整合进右侧深海蓝管理栏「+ 招贤」，不再在楼层墙面堆叠杂乱虚线标签
 
 	# 3c. 研发室首名在岗工程师头顶实时项目迷你进度条（直觉感知在研脉冲）
 	if not _overlay_dimmed and not state.active_projects.is_empty() and not lab_staff.is_empty():
@@ -1522,16 +1441,16 @@ func _draw() -> void:
 				Vector2(tip_cx, tip_y + 5.0),
 			]), ThemeFactory.COL_GOLD_LIGHT)
 		else:
-			_draw_pin_box.border_color = Color("#B89F72") if zc == ThemeFactory.COL_GOLD else Color(zc.r, zc.g, zc.b, 0.72)
+			_draw_pin_box.border_color = Color(zc.r, zc.g, zc.b, 0.65)
 			draw_style_box(_draw_pin_box, chip)
-			draw_rect(Rect2(chip.position.x + 6.0, chip.position.y + 1.5, chip.size.x - 12.0, 2.5), zc, true)
-		var dot_r: float = (3.6 + sin(_anim_t * 6.0) * 0.4) if hov else 3.0
-		draw_circle(chip.position + Vector2(11.0, chip_h * 0.5 + 1.0), dot_r, ThemeFactory.COL_GOLD_LIGHT if hov else zc)
-		var txt_col: Color = Color.WHITE if hov else ThemeFactory.COL_BRAND_NAVY
-		var star_col: Color = ThemeFactory.COL_GOLD_LIGHT if hov else ThemeFactory.COL_GOLD_DARK
-		draw_string(bold_font, chip.position + Vector2(19.0, chip_h * 0.5 + 5.0), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, txt_col)
+			draw_rect(Rect2(chip.position.x + 2.0, chip.position.y + 5.0, 3.0, chip.size.y - 10.0), zc, true)
+		var dot_r: float = (3.4 + sin(_anim_t * 6.0) * 0.4) if hov else 2.8
+		draw_circle(chip.position + Vector2(12.0, chip_h * 0.5 + 0.5), dot_r, ThemeFactory.COL_GOLD_LIGHT if hov else zc)
+		var txt_col: Color = ThemeFactory.COL_GOLD_LIGHT if hov else ThemeFactory.COL_HUD_TEXT
+		var star_col: Color = ThemeFactory.COL_GOLD_LIGHT
+		draw_string(bold_font, chip.position + Vector2(20.0, chip_h * 0.5 + 4.5), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, txt_col)
 		if not star_txt.is_empty():
-			draw_string(bold_font, chip.position + Vector2(19.0 + lw, chip_h * 0.5 + 5.0), star_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, star_col)
+			draw_string(bold_font, chip.position + Vector2(20.0 + lw, chip_h * 0.5 + 4.5), star_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, star_col)
 
 	# 4b. 轻量员工环境气泡（严格绘制在动态父层，绝不触发静态层重绘）
 	if not _active_bubble.is_empty() and _draw_bubble_box != null:

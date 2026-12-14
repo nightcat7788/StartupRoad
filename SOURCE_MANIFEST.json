@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 373,
-  "uncompressed_bytes": 49755771,
+  "uncompressed_bytes": 47468921,
   "files": [
     {
       "path": ".gitattributes",
@@ -535,8 +535,8 @@
     },
     {
       "path": "godot_v2/assets/art/office/office_hq_bg.png",
-      "size": 2486271,
-      "sha256": "b510200f2eb2f9c3da41ea3ff75a74c6c161649462a8d6ec5f935403a3fc9b6a"
+      "size": 1902319,
+      "sha256": "103a1d911980ed99b8d501f6d4f86460cff3c62202cd246b4272c3db56aa8bfd"
     },
     {
       "path": "godot_v2/assets/art/office/office_hq_bg.png.import",
@@ -545,8 +545,8 @@
     },
     {
       "path": "godot_v2/assets/art/office/office_tier1_bg.png",
-      "size": 2474974,
-      "sha256": "1dcad4c576cee29d7e3867a182b08b9e0df1c39f15ed9538fc8e7e57e19b15f0"
+      "size": 1587337,
+      "sha256": "52b743ef450f8d510ebba916777eb39a4c8fc3bd0270b2c580b48fa85f6e6204"
     },
     {
       "path": "godot_v2/assets/art/office/office_tier1_bg.png.import",
@@ -555,8 +555,8 @@
     },
     {
       "path": "godot_v2/assets/art/office/office_tier3_bg.png",
-      "size": 2377465,
-      "sha256": "bb431d8efcefcd607298bbfa5ce004d59d228e7078f7c64ab2ff2b8acb8430d0"
+      "size": 1567205,
+      "sha256": "cdf50f9e27fec04b322af66be9c9fb12c260ad5cfe7c716ad24e800d5506d09a"
     },
     {
       "path": "godot_v2/assets/art/office/office_tier3_bg.png.import",
@@ -1625,8 +1625,8 @@
     },
     {
       "path": "godot_v2/scenes/office_interior_view.gd",
-      "size": 95259,
-      "sha256": "937ed263d3589335e2f69fbc693dabdc81c812552b4a29debb079be36b0bea96"
+      "size": 90202,
+      "sha256": "b4da171ee145323f774aa4754bb2df6e4148d15562b96b0db631739f9c6e3182"
     },
     {
       "path": "godot_v2/tests/audio_suite.gd",
@@ -1645,8 +1645,8 @@
     },
     {
       "path": "godot_v2/tests/deep_ui_e2e.gd",
-      "size": 151370,
-      "sha256": "e85a444335829b5512665999c420fba93ddc277df3e8fe0fdfbc125ff0234171"
+      "size": 151426,
+      "sha256": "69a44af7b35089ef502b8bf72cd5a571553ba622c423e7e95e09f08bcbe2db5a"
     },
     {
       "path": "godot_v2/tests/export_bgm_wav.gd",
