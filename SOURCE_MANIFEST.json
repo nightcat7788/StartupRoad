@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 373,
-  "uncompressed_bytes": 49505586,
+  "uncompressed_bytes": 49755771,
   "files": [
     {
       "path": ".gitattributes",
@@ -1120,8 +1120,8 @@
     },
     {
       "path": "godot_v2/assets/branding/brand_logo_banner.png",
-      "size": 895004,
-      "sha256": "beec8c87c7f36034e2f60190687722b9e5e8fc02751130e09bc6e69a69d3042b"
+      "size": 1199377,
+      "sha256": "1b30ff168daa98d34062da897525d42ecc657a1f47d14c9b49c796fdb7abd9dd"
     },
     {
       "path": "godot_v2/assets/branding/brand_logo_banner.png.import",
@@ -1130,8 +1130,8 @@
     },
     {
       "path": "godot_v2/assets/branding/brand_logo_wide.png",
-      "size": 725244,
-      "sha256": "cb043031954baf35a1354d64c8aaa6485b2b78c72992fc21b3a4ed94088ab29c"
+      "size": 671057,
+      "sha256": "8b0cec6925974a402df440afc130345449abd6aff612e17971a85c9bf990b257"
     },
     {
       "path": "godot_v2/assets/branding/brand_logo_wide.png.import",
@@ -1550,8 +1550,8 @@
     },
     {
       "path": "godot_v2/project.godot",
-      "size": 5078,
-      "sha256": "3eb1325aa5f6a96f6e3decbeb5aedf25aea8bd484f52b230080bb886ab8e29c2"
+      "size": 5077,
+      "sha256": "321bfc0887be753ee1067de8cc0d9f7c94a7e17830c7bc554bdbcf8454863ef9"
     },
     {
       "path": "godot_v2/run_all_tests.ps1",
