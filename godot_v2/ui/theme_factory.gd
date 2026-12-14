@@ -45,8 +45,8 @@ const COL_DARK_GOLD: Color = Color("#FBBF24")
 const COL_HUD_BG: Color = Color(0.082, 0.133, 0.220, 0.90)
 const COL_HUD_SURFACE: Color = Color(0.118, 0.184, 0.302, 0.90)
 const COL_HUD_SURFACE_HOVER: Color = Color(0.165, 0.255, 0.412, 0.96)
-const COL_HUD_BORDER: Color = Color(0.56, 0.72, 0.94, 0.34)
-const COL_HUD_GOLD_BORDER: Color = Color(0.961, 0.620, 0.043, 0.88)
+const COL_HUD_BORDER: Color = Color(0.62, 0.76, 0.94, 0.32)
+const COL_HUD_GOLD_BORDER: Color = Color(0.961, 0.620, 0.043, 0.52)
 const COL_BRASS_FRAME: Color = Color("#94A3B8")
 const COL_BRASS_FRAME_DARK: Color = Color("#475569")
 const COL_BRASS_FRAME_HI: Color = Color("#FBBF24")
@@ -58,16 +58,16 @@ const COL_GOLD: Color = Color("#F59E0B")
 const COL_GOLD_LIGHT: Color = Color("#FBBF24")
 const COL_GOLD_DARK: Color = Color("#B45309")
 
-# 杂志感报刊纸面色板（《中关村商报》清爽杂志白底）
-const COL_NEWSPRINT: Color = Color("#F8FAFC")
+# 杂志感报刊纸面色板（《中关村商报》Opt1 午夜深蓝×电光蓝现代商业刊）
+const COL_NEWSPRINT: Color = Color("#F7F9FC")
 const COL_NEWSPRINT_CARD: Color = Color("#FFFFFF")
 const COL_NEWSPRINT_RULE: Color = Color("#CBD5E1")
 const COL_NEWSPRINT_INK: Color = Color("#0F172A")
-const COL_NEWSPRINT_CRIMSON: Color = Color("#DC2626")
+const COL_NEWSPRINT_CRIMSON: Color = Color("#152238")
 const COL_NEWSPRINT_SUB: Color = Color("#475569")
 const COL_NEWSPRINT_MUTED: Color = Color("#64748B")
-const COL_NEWSPRINT_ALT: Color = Color("#F1F5F9")
-const COL_NEWSPRINT_SEAL: Color = Color("#B91C1C")
+const COL_NEWSPRINT_ALT: Color = Color("#EFF4FA")
+const COL_NEWSPRINT_SEAL: Color = Color("#2563EB")
 const COL_STOCK_UP: Color = Color("#EF4444")
 const COL_STOCK_DOWN: Color = Color("#10B981")
 const COL_MEDAL_SILVER: Color = Color("#64748B")
@@ -85,9 +85,9 @@ const COL_AGENCY_DARK: Color = Color("#1E40AF")
 const COL_AGENCY_SOFT: Color = Color("#DBEAFE")
 const COL_AGENCY_BORDER: Color = Color("#93C5FD")
 
-const COL_AMBER: Color = Color("#D97706")
-const COL_AMBER_HOVER: Color = Color("#B45309")
-const COL_AMBER_SOFT: Color = Color("#FEF3C7")
+const COL_AMBER: Color = Color("#E59500")
+const COL_AMBER_HOVER: Color = Color("#C27803")
+const COL_AMBER_SOFT: Color = Color("#FEF9E7")
 const COL_WARNING_BORDER: Color = Color("#FCD34D")
 
 const COL_GREEN: Color = Color("#10B981")
@@ -99,8 +99,8 @@ const COL_RED_DARK: Color = Color("#DC2626")
 const COL_RED_SOFT: Color = Color("#FEE2E2")
 const COL_DANGER_BORDER: Color = Color("#FCA5A5")
 
-const COL_PURPLE: Color = Color("#6366F1")
-const COL_PURPLE_SOFT: Color = Color("#E0E7FF")
+const COL_PURPLE: Color = Color("#2563EB")
+const COL_PURPLE_SOFT: Color = Color("#EFF6FF")
 
 const COL_TEAL: Color = Color("#0284C7")
 const COL_TEXT: Color = Color("#0F172A")
@@ -593,11 +593,11 @@ static func make_tab_track_box() -> StyleBoxFlat:
 
 
 static func make_hud_island_box(gold_accent: bool = false, radius: int = 13, pad_x: int = 10, pad_y: int = 5, shadow: int = 14) -> StyleBoxFlat:
-	# v3.0 现代半透明深海磨砂 HUD 药丸浮岛（告别旧版粗古铜框）
-	var bd_c: Color = COL_HUD_GOLD_BORDER if gold_accent else COL_HUD_BORDER
+	# v3.0 Opt1 现代半透明深海磨砂 HUD 药丸浮岛（克制冷银蓝细边，避免橙金全包框）
+	var bd_c: Color = Color(0.76, 0.86, 0.98, 0.44) if gold_accent else COL_HUD_BORDER
 	var bg_c: Color = COL_HUD_BG
 	var sb: StyleBoxFlat = make_box(bg_c, bd_c, maxi(radius, 12), 1, pad_x, pad_y, shadow)
-	sb.border_width_bottom = 2
+	sb.border_width_bottom = 1
 	sb.shadow_color = Color(0.03, 0.06, 0.12, 0.34)
 	sb.shadow_offset = Vector2(0, 4)
 	return sb
@@ -916,6 +916,22 @@ static func apply_disabled_state(btn: Button, reason: String = "") -> void:
 	btn.mouse_default_cursor_shape = Control.CURSOR_ARROW
 	if not reason.is_empty():
 		btn.tooltip_text = reason
+
+
+static var _opt1_daylight_shader: Shader = null
+
+
+static func make_opt1_daylight_material(strength: float = 0.72, warm_desat: float = 0.58, lift: float = 0.03) -> ShaderMaterial:
+	if _opt1_daylight_shader == null:
+		_opt1_daylight_shader = load("res://assets/shaders/opt1_daylight_grade.gdshader") as Shader
+	if _opt1_daylight_shader == null:
+		return null
+	var mat: ShaderMaterial = ShaderMaterial.new()
+	mat.shader = _opt1_daylight_shader
+	mat.set_shader_parameter("u_strength", strength)
+	mat.set_shader_parameter("u_warm_desat", warm_desat)
+	mat.set_shader_parameter("u_lift", lift)
+	return mat
 
 
 static func fmt_money(val: int) -> String:

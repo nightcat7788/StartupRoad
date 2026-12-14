@@ -309,11 +309,10 @@ static func make_stat_bar(label_text: String, val: int, max_val: int, bar_col: C
 
 
 static func make_card(accent_left: Color = Color(0, 0, 0, 0), bg: Color = ThemeFactory.COL_SURFACE) -> PanelContainer:
-	# v3.0 Opt1 瓷白语义展柜卡：纯白卡面 + 清晰冷灰边框 + 左侧 4px 现代语义脊条
+	# v3.0 Opt1 瓷白语义展柜卡：纯白卡面 + 克制冷灰细边框 + 左侧 4px 现代语义脊条
 	var pc: PanelContainer = PanelContainer.new()
 	var has_acc: bool = accent_left.a > 0.01 and accent_left.s > 0.15
-	var rim_c: Color = accent_left.lerp(ThemeFactory.COL_CARD_BORDER, 0.36) if has_acc else ThemeFactory.COL_CARD_BORDER
-	var sb: StyleBoxFlat = ThemeFactory.make_box(bg, rim_c, 10, 2 if has_acc else 1, 15, 11, 4)
+	var sb: StyleBoxFlat = ThemeFactory.make_box(bg, ThemeFactory.COL_CARD_BORDER, 10, 1, 15, 11, 4)
 	sb.shadow_color = Color(0.08, 0.13, 0.22, 0.08)
 	pc.add_theme_stylebox_override("panel", sb)
 	if has_acc:
@@ -456,19 +455,19 @@ class CashflowChart extends Control:
 			var frac: float = float(g) / 4.0
 			var val: float = min_v + span * frac
 			var gy: float = pad_t + plot_h * (1.0 - frac)
-			draw_line(Vector2(pad_l, gy), Vector2(pad_l + plot_w, gy), Color("#E2D7C2"), 1.0)
+			draw_line(Vector2(pad_l, gy), Vector2(pad_l + plot_w, gy), ThemeFactory.COL_BORDER_LIGHT, 1.0)
 			if not (min_v < 0.0 and absf(gy - zero_y) < 11.0):
 				draw_string(font, Vector2(6, gy + 4), ThemeFactory.fmt_compact_money(int(round(val))), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_MUTED)
 
 		# 醒目 ¥0 零基线（特别是存在负净变动时）
 		if min_v < 0.0:
-			draw_dashed_line(Vector2(pad_l, zero_y), Vector2(pad_l + plot_w, zero_y), Color("#8C8576"), 1.4, 5.0)
-			draw_string(font, Vector2(pad_l - 22, zero_y + 4), "¥0", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#6B6F7C"))
+			draw_dashed_line(Vector2(pad_l, zero_y), Vector2(pad_l + plot_w, zero_y), ThemeFactory.COL_BORDER, 1.4, 5.0)
+			draw_string(font, Vector2(pad_l - 22, zero_y + 4), "¥0", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_MUTED)
 
 		# 顶部图例
 		draw_rect(Rect2(pad_l, 8, 10, 10), ThemeFactory.COL_GREEN, true)
 		draw_string(font, Vector2(pad_l + 15, 17), "月度营收", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_TEXT_SUB)
-		draw_rect(Rect2(pad_l + 82, 8, 10, 10), Color("#D9A396"), true)
+		draw_rect(Rect2(pad_l + 82, 8, 10, 10), Color("#F87171"), true)
 		draw_string(font, Vector2(pad_l + 97, 17), "固定支出", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_TEXT_SUB)
 		draw_line(Vector2(pad_l + 168, 13), Vector2(pad_l + 186, 13), ThemeFactory.COL_PRIMARY, 2.4)
 		draw_string(font, Vector2(pad_l + 192, 17), "整月现金净变动（含手动进货/融资，负值标红）", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_TEXT_SUB)
@@ -491,7 +490,7 @@ class CashflowChart extends Control:
 			var net_y: float = pad_t + plot_h * ((max_v - net_v) / span)
 
 			draw_rect(Rect2(cx - bar_w - 2.0, rev_y, bar_w, maxf(2.0, zero_y - rev_y)), ThemeFactory.COL_GREEN, true)
-			draw_rect(Rect2(cx + 2.0, exp_y, bar_w, maxf(2.0, zero_y - exp_y)), Color("#D9A396"), true)
+			draw_rect(Rect2(cx + 2.0, exp_y, bar_w, maxf(2.0, zero_y - exp_y)), Color("#F87171"), true)
 			line_pts.append(Vector2(cx, net_y))
 			line_neg.append(net_v < 0.0)
 
@@ -547,7 +546,7 @@ class RelationSpectrumBar extends Control:
 
 	func _init(rel_v: int = 0) -> void:
 		relation = clampi(rel_v, -60, 60)
-		_bg_box = ThemeFactory.make_box(Color("#E5E0D5"), Color(0, 0, 0, 0), 4, 0, 0, 0)
+		_bg_box = ThemeFactory.make_box(ThemeFactory.COL_BAY_BG, Color(0, 0, 0, 0), 4, 0, 0, 0)
 		custom_minimum_size = Vector2(0, 28)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
@@ -645,7 +644,7 @@ class MilestoneBar extends Control:
 		milestone_val = clampi(p_ms, 1, max_val)
 		milestone_tag = p_tag
 		bar_col = p_col
-		_track_sb = ThemeFactory.make_box(Color("#E5DDD0"), Color(0, 0, 0, 0), 5, 0, 0, 0)
+		_track_sb = ThemeFactory.make_box(ThemeFactory.COL_BAY_BG, Color(0, 0, 0, 0), 5, 0, 0, 0)
 		_fill_sb = ThemeFactory.make_box(bar_col, Color(0, 0, 0, 0), 5, 0, 0, 0)
 		custom_minimum_size = Vector2(0, 28)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -690,9 +689,9 @@ class FactoryCapacityBar extends Control:
 	func _init(p_used: int, p_total: int) -> void:
 		used_units = maxi(0, p_used)
 		total_units = maxi(1, p_total)
-		_track_sb = ThemeFactory.make_box(Color("#EAE5D8"), Color("#CFC8B8"), 8, 1, 0, 0)
-		_used_sb = ThemeFactory.make_box(ThemeFactory.COL_TEAL, Color(0, 0, 0, 0), 7, 0, 0, 0)
-		_prev_sb = ThemeFactory.make_box(Color(0.84, 0.62, 0.22, 0.52), Color(0.72, 0.49, 0.14, 0.90), 7, 1, 0, 0)
+		_track_sb = ThemeFactory.make_box(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_CARD_BORDER, 8, 1, 0, 0)
+		_used_sb = ThemeFactory.make_box(ThemeFactory.COL_AGENCY, Color(0, 0, 0, 0), 7, 0, 0, 0)
+		_prev_sb = ThemeFactory.make_box(Color(0.961, 0.620, 0.043, 0.45), ThemeFactory.COL_GOLD, 7, 1, 0, 0)
 		custom_minimum_size = Vector2(0, 26)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
@@ -727,7 +726,7 @@ class FactoryCapacityBar extends Control:
 		else:
 			txt = "已排产 %d / %d 台（利用率 %d%%）· 剩余空闲 %d 台" % [used_units, total_units, int(round(float(used_units) * 100.0 / float(total_units))), free_u]
 		var tw: float = bold_f.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
-		var tcol: Color = Color.WHITE if (used_w > size.x * 0.56) else Color("#274C3E")
+		var tcol: Color = Color.WHITE if (used_w > size.x * 0.56) else ThemeFactory.COL_BRAND_NAVY
 		draw_string(bold_f, Vector2((size.x - tw) * 0.5, size.y * 0.5 + 4.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, tcol)
 
 
@@ -851,10 +850,10 @@ class SegmentedPipMeter extends Control:
 			var sx: float = float(i) * (seg_w + gap)
 			var r: Rect2 = Rect2(sx, bar_y, seg_w, bar_h)
 			var on: bool = i < filled
-			draw_rect(r, fill_col if on else Color("#DDD6C6"), true)
+			draw_rect(r, fill_col if on else ThemeFactory.COL_SURFACE_SOFT, true)
 			if on:
 				draw_rect(Rect2(sx + 1.0, bar_y + 1.0, maxf(1.0, seg_w - 2.0), 2.0), fill_col.lightened(0.24), true)
-			draw_rect(r, fill_col.darkened(0.18) if on else Color("#C4BAA7"), false, 1.0)
+			draw_rect(r, fill_col.darkened(0.18) if on else ThemeFactory.COL_CARD_BORDER, false, 1.0)
 		# 在市场目标权重处绘制古铜基准准星刻度，直觉提示主流甜点位
 		if target_val >= 1 and target_val <= total:
 			var tx: float = float(target_val - 1) * (seg_w + gap) + seg_w * 0.5
@@ -939,11 +938,10 @@ class GameStageFrame extends PanelContainer:
 		sb.content_margin_bottom = pad_y + 2
 		add_theme_stylebox_override("panel", sb)
 		var is_neutral: bool = accent_col.s < 0.14
-		var bd_c: Color = ThemeFactory.COL_CARD_BORDER if is_neutral else accent_col.lerp(ThemeFactory.COL_CARD_BORDER, 0.55)
-		_outer_sb = ThemeFactory.make_box(bg_col, bd_c, 12, 1, 0, 0, 5)
+		_outer_sb = ThemeFactory.make_box(bg_col, ThemeFactory.COL_CARD_BORDER, 12, 1, 0, 0, 5)
 		_outer_sb.border_width_top = 3 if not is_neutral else 1
 		if not is_neutral:
-			_outer_sb.border_color = accent_col
+			_outer_sb.border_color = ThemeFactory.COL_CARD_BORDER
 		_outer_sb.shadow_color = Color(0.06, 0.10, 0.18, 0.08)
 		_outer_sb.shadow_offset = Vector2(0, 3)
 
@@ -951,6 +949,8 @@ class GameStageFrame extends PanelContainer:
 		var w: float = size.x
 		var h: float = size.y
 		draw_style_box(_outer_sb, Rect2(0.0, 0.0, w, h))
+		if accent_col.s >= 0.14 and w > 32.0:
+			draw_line(Vector2(12.0, 1.5), Vector2(w - 12.0, 1.5), accent_col, 3.0)
 		if draw_grid and w > 40.0 and h > 40.0:
 			var step: float = 22.0
 			var gx: float = step
@@ -965,10 +965,10 @@ class GameStageFrame extends PanelContainer:
 
 class ProductPedestal extends Control:
 	var tex: Texture2D = null
-	var accent_col: Color = Color("#B37E2F")
+	var accent_col: Color = ThemeFactory.COL_AGENCY
 	var badge_txt: String = ""
-	var badge_bg: Color = Color("#DFECE4")
-	var badge_fg: Color = Color("#245C43")
+	var badge_bg: Color = ThemeFactory.COL_AGENCY_SOFT
+	var badge_fg: Color = ThemeFactory.COL_AGENCY_DARK
 	var dimmed: bool = false
 	var _box_sb: StyleBoxFlat
 	var _badge_sb: StyleBoxFlat
@@ -976,10 +976,10 @@ class ProductPedestal extends Control:
 	func _init(
 		category_id: int,
 		p_size: int = 76,
-		p_accent: Color = Color("#B37E2F"),
+		p_accent: Color = ThemeFactory.COL_AGENCY,
 		p_badge: String = "",
-		p_badge_bg: Color = Color("#DFECE4"),
-		p_badge_fg: Color = Color("#245C43"),
+		p_badge_bg: Color = ThemeFactory.COL_AGENCY_SOFT,
+		p_badge_fg: Color = ThemeFactory.COL_AGENCY_DARK,
 		p_dimmed: bool = false
 	) -> void:
 		tex = ThemeFactory.get_product_tex(category_id)
@@ -990,10 +990,7 @@ class ProductPedestal extends Control:
 		dimmed = p_dimmed
 		custom_minimum_size = Vector2(p_size, p_size)
 		size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var rim_p: Color = ThemeFactory.COL_CARD_BORDER.lerp(accent_col, 0.32)
-		_box_sb = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_WARM, rim_p, 11, 1, 0, 0, 2)
-		_box_sb.border_width_top = 2
-		_box_sb.border_width_bottom = 2
+		_box_sb = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_CARD_BORDER, 11, 1, 0, 0, 2)
 		if not badge_txt.is_empty():
 			_badge_sb = ThemeFactory.make_box(badge_bg, badge_fg.lerp(badge_bg, 0.55), 4, 1, 0, 0)
 
@@ -1001,7 +998,7 @@ class ProductPedestal extends Control:
 		var w: float = size.x
 		var h: float = size.y
 		draw_style_box(_box_sb, Rect2(Vector2.ZERO, size))
-		# 2.5D 等距砂岩实体展台基座（对照设计图 #01 与 #02 左侧立体斜切产品展台）
+		# Opt1 2.5D 冷瓷展示基座（清爽瓷白顶面 + 冷灰蓝倒角）
 		var cx: float = w * 0.5
 		var py_top: float = h - 22.0
 		var py_mid: float = h - 13.0
@@ -1011,8 +1008,8 @@ class ProductPedestal extends Control:
 		draw_colored_polygon(PackedVector2Array([
 			Vector2(cx, py_mid - 3.0), Vector2(cx + rx + 2.0, py_mid + 3.0),
 			Vector2(cx, py_bot + 3.0), Vector2(cx - rx - 2.0, py_mid + 3.0),
-		]), Color(0.18, 0.15, 0.10, 0.14))
-		# 展台顶面（菱形暖象牙台面）
+		]), Color(0.08, 0.13, 0.22, 0.11))
+		# 展台顶面（菱形纯净瓷白台面）
 		var top_face: PackedVector2Array = PackedVector2Array([
 			Vector2(cx, py_top),
 			Vector2(cx + rx, py_mid),
@@ -1024,19 +1021,19 @@ class ProductPedestal extends Control:
 		draw_colored_polygon(PackedVector2Array([
 			Vector2(cx - rx, py_mid), Vector2(cx, py_bot - 5.0),
 			Vector2(cx, py_bot + 1.0), Vector2(cx - rx, py_mid + 6.0),
-		]), ThemeFactory.COL_SURFACE_SOFT)
+		]), ThemeFactory.COL_SURFACE_ALT)
 		# 展台右前背光侧面
 		draw_colored_polygon(PackedVector2Array([
 			Vector2(cx, py_bot - 5.0), Vector2(cx + rx, py_mid),
 			Vector2(cx + rx, py_mid + 6.0), Vector2(cx, py_bot + 1.0),
-		]), Color("#C4B89F"))
-		draw_polyline(PackedVector2Array([Vector2(cx - rx, py_mid), Vector2(cx, py_top), Vector2(cx + rx, py_mid), Vector2(cx, py_bot - 5.0), Vector2(cx - rx, py_mid)]), Color("#B6A88D"), 1.0, true)
+		]), ThemeFactory.COL_CARD_BORDER)
+		draw_polyline(PackedVector2Array([Vector2(cx - rx, py_mid), Vector2(cx, py_top), Vector2(cx + rx, py_mid), Vector2(cx, py_bot - 5.0), Vector2(cx - rx, py_mid)]), ThemeFactory.COL_BORDER, 1.0, true)
 		# 产品高清彩绘主图（悬浮安放于 2.5D 展台正上方）
 		if tex != null:
 			var pad: float = 8.0
 			var tw: float = w - pad * 2.0
 			var th: float = h - pad * 2.0 - 7.0
-			var mod_c: Color = Color(0.70, 0.70, 0.68, 0.60) if dimmed else Color.WHITE
+			var mod_c: Color = Color(0.70, 0.74, 0.80, 0.60) if dimmed else Color.WHITE
 			draw_texture_rect(tex, Rect2(pad, maxf(3.0, pad - 4.0), tw, th), false, mod_c)
 		# 右下或右上时代钢印/评分角标
 		if not badge_txt.is_empty():
@@ -1044,7 +1041,7 @@ class ProductPedestal extends Control:
 			var is_yr_stamp: bool = badge_txt.begins_with("'")
 			var tsz: Vector2 = bf.get_string_size(badge_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
 			if is_yr_stamp:
-				draw_string(bf, Vector2(w - tsz.x - 4.0, h - 4.0), badge_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#7A705E"))
+				draw_string(bf, Vector2(w - tsz.x - 4.0, h - 4.0), badge_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_BRAND_NAVY)
 			else:
 				var bw: float = tsz.x + 10.0
 				var bh: float = 16.0
@@ -1069,11 +1066,11 @@ class SlotPipBar extends Control:
 		var show_n: int = mini(total, 12)
 		var lit_n: int = int(round(float(used) * float(show_n) / float(total)))
 		var full: bool = used >= total
-		var on_c: Color = Color("#C28A32") if full else Color("#3D8266")
+		var on_c: Color = ThemeFactory.COL_GOLD if full else ThemeFactory.COL_GREEN
 		for i in range(show_n):
 			var r: Rect2 = Rect2(float(i) * 10.0, 4.0, 7.5, 10.0)
-			draw_rect(r, on_c if i < lit_n else Color("#D6CFC0"), true)
-			draw_rect(r, on_c.darkened(0.18) if i < lit_n else Color("#BFB5A2"), false, 1.0)
+			draw_rect(r, on_c if i < lit_n else ThemeFactory.COL_SURFACE_SOFT, true)
+			draw_rect(r, on_c.darkened(0.18) if i < lit_n else ThemeFactory.COL_CARD_BORDER, false, 1.0)
 		var tx: float = float(show_n) * 10.0 + 5.0
 		draw_string(bf, Vector2(tx, 13.0), "%d/%d" % [used, total], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_AMBER_HOVER if full else ThemeFactory.COL_TEXT)
 
@@ -1089,7 +1086,7 @@ class GameMilestoneBar extends Control:
 		accent = p_accent
 		custom_minimum_size = Vector2(160, 22)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_track_sb = ThemeFactory.make_box(Color("#DFD8C8"), Color("#C8BFA9"), 5, 1, 0, 0)
+		_track_sb = ThemeFactory.make_box(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_CARD_BORDER, 5, 1, 0, 0)
 		_fill_sb = ThemeFactory.make_box(accent, Color(0, 0, 0, 0), 4, 0, 0, 0)
 
 	func _draw() -> void:
@@ -1433,14 +1430,14 @@ static func make_confirm_action_button(
 		b.set_meta("_confirm_ratio", 0.0)
 		b.text = disp_norm
 		if normal_role in ["ghost_danger", "console_danger", "warning"]:
-			var sb_wn: StyleBoxFlat = ThemeFactory.make_bevel_box(Color("#F8F1E1"), Color("#D5AE65"), 7, 2, 11, 5, 1)
-			var sb_wh: StyleBoxFlat = ThemeFactory.make_bevel_box(Color("#F3E6CA"), Color("#B37E2F"), 7, 2, 11, 5, 1)
+			var sb_wn: StyleBoxFlat = ThemeFactory.make_bevel_box(ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_DANGER_BORDER, 7, 1, 11, 5, 1)
+			var sb_wh: StyleBoxFlat = ThemeFactory.make_bevel_box(ThemeFactory.COL_RED_SOFT.darkened(0.05), ThemeFactory.COL_RED, 7, 1, 11, 5, 1)
 			b.add_theme_stylebox_override("normal", sb_wn)
 			b.add_theme_stylebox_override("hover", sb_wh)
-			b.add_theme_stylebox_override("pressed", ThemeFactory.make_box(Color("#EAD9B5"), Color("#9B6A21"), 7, 1, 11, 6, 0))
-			b.add_theme_color_override("font_color", Color("#8C5A17"))
-			b.add_theme_color_override("font_hover_color", Color("#6E440E"))
-			b.add_theme_color_override("font_pressed_color", Color("#6E440E"))
+			b.add_theme_stylebox_override("pressed", ThemeFactory.make_box(ThemeFactory.COL_RED_SOFT.darkened(0.10), ThemeFactory.COL_RED_DARK, 7, 1, 11, 6, 0))
+			b.add_theme_color_override("font_color", ThemeFactory.COL_RED_DARK)
+			b.add_theme_color_override("font_hover_color", ThemeFactory.COL_RED_DARK)
+			b.add_theme_color_override("font_pressed_color", ThemeFactory.COL_RED_DARK)
 		elif normal_role == "ghost":
 			ThemeFactory.style_ghost_button(b, ThemeFactory.COL_PRIMARY, 7)
 		else:
@@ -1600,9 +1597,9 @@ class StraddlingBadgeCard extends MarginContainer:
 		_rebuild_cached_boxes()
 
 	func _rebuild_cached_boxes() -> void:
-		var fill_c: Color = ThemeFactory.COL_BRAND_NAVY if is_dark_prestige else (ThemeFactory.COL_SURFACE_WARNING if is_selected else ThemeFactory.COL_SURFACE_RAISED)
+		var fill_c: Color = ThemeFactory.COL_BRAND_NAVY if is_dark_prestige else ThemeFactory.COL_SURFACE_RAISED
 		var out_bd: Color = ThemeFactory.COL_GOLD if is_selected else (ThemeFactory.COL_GOLD_LIGHT if is_dark_prestige else ThemeFactory.COL_CARD_BORDER)
-		var in_bd: Color = ThemeFactory.COL_WARNING_BORDER if is_selected else (Color(0.38, 0.65, 0.98, 0.30) if is_dark_prestige else ThemeFactory.COL_BORDER_LIGHT)
+		var in_bd: Color = ThemeFactory.COL_GOLD_LIGHT if is_selected else (Color(0.38, 0.65, 0.98, 0.30) if is_dark_prestige else ThemeFactory.COL_BORDER_LIGHT)
 		_sb_outer = ThemeFactory.make_box(fill_c, out_bd, 14, 3 if is_selected else 1, 0, 0, 14 if is_selected else 4)
 		_sb_outer.shadow_color = Color(0.96, 0.62, 0.04, 0.28) if is_selected else Color(0.06, 0.10, 0.18, 0.10)
 		_sb_outer.shadow_offset = Vector2(0, 3)

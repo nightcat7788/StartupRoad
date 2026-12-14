@@ -54,18 +54,23 @@ class OfficeStaticLayer extends Control:
 			return
 		var s: Vector2 = size
 		var tier: int = clampi(owner_view.state.office_tier, 1, 3)
-		# 1. 100% 全宽无裁切 2.5D 现代科技公司全景剖面舞台
-		draw_rect(Rect2(Vector2.ZERO, s), Color("#151C19"), true)
+		# 1. 100% 全宽无裁切 2.5D 现代科技公司全景剖面舞台（Opt1 午夜深蓝底边 + 冷瓷日光白平衡）
+		draw_rect(Rect2(Vector2.ZERO, s), ThemeFactory.COL_BRAND_NAVY, true)
 		var bg_tex: Texture2D = ThemeFactory.get_office_bg_tex(tier)
 		if bg_tex != null:
+			if material is ShaderMaterial:
+				var sm: ShaderMaterial = material as ShaderMaterial
+				# Lv.1/Lv.2 偏暖奶油木质墙面需更强日光校准，Lv.3 仅需中和木饰面暖黄
+				sm.set_shader_parameter("u_strength", 0.86 if tier <= 2 else 0.64)
+				sm.set_shader_parameter("u_warm_desat", 0.68 if tier <= 2 else 0.52)
 			# 背景贴图矩形必须与父层算出的完全一致（否则人物落点会与背景错位）
 			draw_texture_rect(bg_tex, owner_view._compute_bg_rect(s, tier), false, Color.WHITE)
-		# 顶部与底部轻柔暖炭过渡带（柔和衔接 HUD 而不压暗 2.5D 温暖内景）
+		# 顶部与底部克制冷蓝过渡带（柔和衔接 Opt1 午夜深蓝 HUD）
 		for gi in range(5):
 			var frac_t: float = 1.0 - float(gi) / 5.0
-			draw_rect(Rect2(0, float(gi) * 11.0, s.x, 12.0), Color(0.08, 0.10, 0.09, 0.20 * frac_t), true)
+			draw_rect(Rect2(0, float(gi) * 11.0, s.x, 12.0), Color(0.06, 0.11, 0.19, 0.22 * frac_t), true)
 			var frac_b: float = float(gi + 1) / 5.0
-			draw_rect(Rect2(0, s.y - 68.0 + float(gi) * 13.0, s.x, 14.0), Color(0.08, 0.10, 0.09, 0.24 * frac_b), true)
+			draw_rect(Rect2(0, s.y - 68.0 + float(gi) * 13.0, s.x, 14.0), Color(0.06, 0.11, 0.19, 0.24 * frac_b), true)
 
 
 var data: DataLoader = null
@@ -277,6 +282,7 @@ func _build_static_layer() -> void:
 	# 背景贴图会把人物整片盖掉。show_behind_parent 让静态层画到父层之后。
 	# 注意：实测不能用 z_index=-1 —— 同一画布里 z<0 的图层会被主场景背景整个盖掉。
 	_static_layer.show_behind_parent = true
+	_static_layer.material = ThemeFactory.make_opt1_daylight_material(0.86, 0.68, 0.035)
 	add_child(_static_layer)
 	_apply_static_layer_rect()
 

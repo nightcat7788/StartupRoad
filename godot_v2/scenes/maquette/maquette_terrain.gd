@@ -79,8 +79,8 @@ void sky() {
 	vec3 sun_d = normalize(u_sun_dir);
 	vec3 moon_d = normalize(vec3(-0.48, 0.44, -0.76));
 
-	vec3 day_hor = vec3(0.84, 0.88, 0.89);
-	vec3 day_zen = vec3(0.32, 0.56, 0.78);
+	vec3 day_hor = vec3(0.78, 0.90, 0.99);
+	vec3 day_zen = vec3(0.28, 0.58, 0.92);
 	vec3 dusk_hor = vec3(0.86, 0.56, 0.38);
 	vec3 dusk_zen = vec3(0.18, 0.25, 0.42);
 	vec3 night_hor = vec3(0.012, 0.022, 0.042);
@@ -119,9 +119,9 @@ void sky() {
 	// 每像素约 5 次高度场采样（44 次哈希），全屏背景像素开销下降约 6 倍且团块/明暗结构清晰。
 	float sea_vis = clamp(1.0 - 0.72 * smoothstep(0.45, 0.85, u_night), 0.0, 1.0);
 	if (d.y < -0.010 && sea_vis > 0.01) {
-		// 云层之下的柔和远山云雾底色（消除日景生硬暗蓝断层，令四岛自然浮于绵密云海之上）
-		vec3 abyss = mix(vec3(0.64, 0.72, 0.80), vec3(0.06, 0.08, 0.13), u_night);
-		col = mix(col, abyss, smoothstep(-0.03, -0.55, d.y) * 0.72);
+		// Opt1 清透蔚蓝天空底色（浮岛下方露出明朗晴空蓝，配合蓬松白积云形成通透阳光感）
+		vec3 abyss = mix(vec3(0.46, 0.72, 0.94), vec3(0.05, 0.08, 0.14), u_night);
+		col = mix(col, abyss, smoothstep(-0.02, -0.45, d.y) * 0.82);
 		if (u_clouds_enabled > 0.5) {
 			// 以相机位置为射线原点（云海随镜头平移，浮岛真正「悬」在一层云毯之上）
 			vec3 ro = POSITION;
@@ -149,13 +149,16 @@ void sky() {
 			// 隆起高度提亮（团块感）+ 高频蓬松细节微调
 			float lift = smoothstep(0.26, 0.82, h);
 			float puff = vnoise2(xz * 0.0380 + vec2(0.0, TIME * 0.0062)) - 0.5;
-			float lit = clamp(pow(sun_face, 0.72) * 0.78 + 0.30 * lift + 0.12 * puff - 0.04, 0.0, 1.0);
-			vec3 cl_sh = mix(mix(vec3(0.26, 0.33, 0.47), vec3(0.22, 0.18, 0.27), u_dusk), vec3(0.03, 0.045, 0.08), smoothstep(0.5, 0.9, u_night));
-			vec3 cl_lt = mix(mix(vec3(1.02, 1.00, 0.95), vec3(1.42, 0.72, 0.38), u_dusk), vec3(0.16, 0.20, 0.30), smoothstep(0.5, 0.9, u_night));
-			vec3 c = mix(cl_sh, cl_lt, lit);
-			// 远处云海融入地平线雾（空气透视），近处保留清晰团块
-			float fog = smoothstep(1200.0, 5600.0, t);
-			c = mix(c, mix(abyss, col, 0.40), fog * 0.92);
+			float lit = clamp(pow(sun_face, 0.72) * 0.76 + 0.30 * lift + 0.12 * puff - 0.02, 0.0, 1.0);
+			vec3 cl_sh = mix(mix(vec3(0.66, 0.80, 0.94), vec3(0.28, 0.22, 0.32), u_dusk), vec3(0.04, 0.06, 0.11), smoothstep(0.5, 0.9, u_night));
+			vec3 cl_lt = mix(mix(vec3(1.04, 1.05, 1.07), vec3(1.42, 0.72, 0.38), u_dusk), vec3(0.18, 0.23, 0.34), smoothstep(0.5, 0.9, u_night));
+			// 蓬松白积云团块间保留晴朗蔚蓝天隙（彻底告别阴天灰云毯）
+			float cloud_cov = smoothstep(0.38, 0.66, h + 0.14 * puff);
+			vec3 sky_gap = mix(abyss, hor_c, smoothstep(-0.35, -0.02, d.y) * 0.60);
+			vec3 c = mix(sky_gap, mix(cl_sh, cl_lt, lit), cloud_cov);
+			// 远处云海融入地平线晴空雾
+			float fog = smoothstep(1300.0, 5600.0, t);
+			c = mix(c, mix(abyss, hor_c, 0.55), fog * 0.88);
 			float horizon_fade = smoothstep(-0.010, -0.075, d.y);
 			col = mix(col, c, horizon_fade * sea_vis);
 		}
@@ -174,11 +177,11 @@ void sky() {
 	_env.sky = sky
 	# 关键修复：将环境光与夜空解耦 + ACES 高光宽容度 white=6.0，彻底根治白昼高光冲白与夜景墙体死黑
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_env.ambient_light_color = Color("#DCE2E8")
-	_env.ambient_light_energy = 0.45
+	_env.ambient_light_color = Color("#D4E4F4")
+	_env.ambient_light_energy = 0.38
 	_env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	_env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	_env.tonemap_exposure = 0.85
+	_env.tonemap_exposure = 0.83
 	_env.tonemap_white = 6.0
 	# 极克制丝滑光学泛光（日景归零、夜景仅轻吻高光灯点）
 	_env.glow_enabled = true
@@ -191,8 +194,8 @@ void sky() {
 	add_child(we)
 
 	_sun = DirectionalLight3D.new()
-	_sun.light_color = Color("#FFECD2")
-	_sun.light_energy = 1.04
+	_sun.light_color = Color("#FFFBF4")
+	_sun.light_energy = 1.14
 	_sun.shadow_enabled = true
 	_sun.shadow_bias = 0.04
 	_sun.shadow_normal_bias = 0.95
@@ -242,12 +245,12 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 		_sky_mat.set_shader_parameter("u_dusk", dusk)
 		_sky_mat.set_shader_parameter("u_sun_dir", sun_dir)
 	if _env != null:
-		# v3.0 日景晴空明朗沙盘曝光 0.85（white=6.0 不冲白）；夜景回落至 0.34 冷蓝环境光，让暖金与青蓝灯带立体分层
+		# v3.0 Opt1 清朗晴空沙盘曝光 0.83 + 立体蓝灰阴影对比；夜景维持冷蓝环境光分层
 		var era_t: float = clampf(float(_era_year() - 1984) / 30.0, 0.0, 1.0)
-		var day_amb: Color = Color("#DEDAD0").lerp(Color("#DCE4EE"), era_t)
+		var day_amb: Color = Color("#D4E4F4").lerp(Color("#DCE8F6"), era_t)
 		_env.ambient_light_color = day_amb.lerp(Color("#C99E80"), dusk * 0.60).lerp(Color("#556A88"), n)
-		_env.ambient_light_energy = lerpf(0.45, 0.34, n)
-		_env.tonemap_exposure = lerpf(0.85, 0.94, n)
+		_env.ambient_light_energy = lerpf(0.38, 0.34, n)
+		_env.tonemap_exposure = lerpf(0.83, 0.94, n)
 		_env.glow_intensity = lerpf(0.0, 0.26, maxf(night_glow, dusk * 0.45))
 		_env.glow_bloom = lerpf(0.0, 0.08, maxf(night_glow, dusk * 0.35))
 	if _sun != null:
@@ -258,10 +261,10 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 			_sun.rotation_degrees = Vector3(-42.0, 128.0, 0.0)
 		else:
 			var era_sun_t: float = clampf(float(_era_year() - 1984) / 30.0, 0.0, 1.0)
-			var day_sun_col: Color = Color("#FFF0DA").lerp(Color("#F4F8FF"), era_sun_t)
+			var day_sun_col: Color = Color("#FFFBF4").lerp(Color("#F6FAFF"), era_sun_t)
 			_sun.light_color = day_sun_col.lerp(Color("#FFA668"), dusk * 0.88)
-			_sun.light_energy = 1.06 * daylight * (1.0 - 0.24 * dusk)
-			_sun.shadow_opacity = 0.86
+			_sun.light_energy = 1.14 * daylight * (1.0 - 0.24 * dusk)
+			_sun.shadow_opacity = 0.92
 			_sun.rotation_degrees = Vector3(elev_deg, azim_deg, 0.0)
 	if _fill_light != null:
 		_fill_light.light_color = Color("#C6DCF0").lerp(Color("#7C94B8"), n)
@@ -355,11 +358,11 @@ func _build_static_island_and_canal() -> void:
 	_batch_begin(base, base)
 
 	var mat_slab_top: StandardMaterial3D = _mat_concrete
-	var mat_slab_side: StandardMaterial3D = _make_simple_mat(Color("#7A6E60"), 0.88, 0.04)
-	var mat_plinth_rim: StandardMaterial3D = _make_simple_mat(Color("#4E4A44"), 0.82, 0.10)
-	var mat_embank: StandardMaterial3D = _make_simple_mat(Color("#887D6F"), 0.88, 0.0)
-	var mat_wet_line: StandardMaterial3D = _make_simple_mat(Color("#364642"), 0.36, 0.06)
-	var mat_walk: StandardMaterial3D = _make_simple_mat(Color("#BFB7A8"), 0.92, 0.0)
+	var mat_slab_side: StandardMaterial3D = _make_simple_mat(Color("#5C6876"), 0.88, 0.04)
+	var mat_plinth_rim: StandardMaterial3D = _make_simple_mat(Color("#384352"), 0.82, 0.10)
+	var mat_embank: StandardMaterial3D = _make_simple_mat(Color("#6C7886"), 0.88, 0.0)
+	var mat_wet_line: StandardMaterial3D = _make_simple_mat(Color("#2D4A54"), 0.36, 0.06)
+	var mat_walk: StandardMaterial3D = _make_simple_mat(Color("#C6CFD9"), 0.92, 0.0)
 
 	# 东西两岸主基座 + 悬浮沙盘外缘深灰倒角包边（杜绝白昼人行道边缘融进天空）
 	var bank_w: float = SLAB_W * 0.5 - CANAL_HALF_W
@@ -426,8 +429,8 @@ void fragment() {
 	float bank_dist = 0.5 - abs(UV.x - 0.5);
 	float bank_ao = mix(0.70, 1.0, smoothstep(0.015, 0.14, bank_dist));
 	float shallow = 1.0 - smoothstep(0.04, 0.24, bank_dist);
-	// v3.0 晴空碧蓝运河水色（日景清透青蓝渐变，告别灰暗浑浊）
-	vec3 col_day = mix(vec3(0.105, 0.345, 0.435), vec3(0.210, 0.495, 0.565), rip * 0.55 + shallow * 0.45);
+	// v3.0 Opt1 深邃清透蔚蓝运河水色（对照参考图水体明度与反光质感）
+	vec3 col_day = mix(vec3(0.085, 0.305, 0.455), vec3(0.155, 0.455, 0.595), rip * 0.55 + shallow * 0.45);
 	vec3 col_dusk = mix(vec3(0.09, 0.19, 0.25), vec3(0.16, 0.26, 0.31), rip);
 	vec3 col_night = mix(vec3(0.048, 0.105, 0.165), vec3(0.075, 0.150, 0.220), rip);
 	vec3 c = u_night < 0.5 ? mix(col_day, col_dusk, u_night * 2.0) : mix(col_dusk, col_night, (u_night - 0.5) * 2.0);

@@ -98,9 +98,9 @@ func _ready() -> void:
 	# v3.0 Opt1 3D 沙盘全图建筑浮标牌（统一深海黑蓝磨砂底 + 六色语义亮边框，彻底替换旧暗松绿底）
 	_floater_3d_box = ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_GOLD_LIGHT, 12, 2, 0, 0, 5)
 	_hd_pill_hq = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.96), ThemeFactory.COL_GOLD_LIGHT, 12, 2, 0, 0, 7)
-	_hd_pill_owned = ThemeFactory.make_box(Color(0.082, 0.145, 0.240, 0.94), ThemeFactory.COL_GREEN, 12, 2, 0, 0, 5)
-	_hd_pill_rival = ThemeFactory.make_box(Color(0.220, 0.082, 0.105, 0.94), ThemeFactory.COL_RED, 12, 1, 0, 0, 5)
-	_hd_pill_vacant = ThemeFactory.make_box(Color(0.095, 0.145, 0.235, 0.94), ThemeFactory.COL_GOLD, 12, 1, 0, 0, 4)
+	_hd_pill_owned = ThemeFactory.make_box(Color(0.082, 0.145, 0.240, 0.94), ThemeFactory.COL_GREEN, 12, 1, 0, 0, 5)
+	_hd_pill_rival = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.94), Color(0.937, 0.267, 0.267, 0.58), 12, 1, 0, 0, 5)
+	_hd_pill_vacant = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.92), Color(0.961, 0.620, 0.043, 0.58), 12, 1, 0, 0, 4)
 	_hd_pill_neutral = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.88), ThemeFactory.COL_HUD_BORDER, 11, 1, 0, 0, 4)
 	_hd_pill_hover = ThemeFactory.make_box(Color(0.110, 0.195, 0.340, 0.98), ThemeFactory.COL_GOLD_LIGHT, 12, 2, 0, 0, 9)
 	_hd_pill_public = ThemeFactory.make_box(Color(0.082, 0.145, 0.235, 0.91), ThemeFactory.COL_AGENCY_BORDER, 11, 1, 0, 0, 4)
@@ -461,10 +461,10 @@ func _draw_3d_map_labels_overlay() -> void:
 		var tag_txt: String = ""
 		var sub_txt: String = ""
 		var style: StyleBoxFlat = _hd_pill_neutral
-		var title_col: Color = Color("#F3EFE6")
-		var tag_col: Color = Color("#D9C59A")
-		var tag_bg: Color = Color(0.84, 0.69, 0.42, 0.20)
-		var ptr_col: Color = Color(0.82, 0.72, 0.50, 0.78)
+		var title_col: Color = ThemeFactory.COL_HUD_TEXT
+		var tag_col: Color = Color("#CBD5E1")
+		var tag_bg: Color = Color(0.145, 0.388, 0.922, 0.28)
+		var ptr_col: Color = Color(0.62, 0.76, 0.94, 0.80)
 		var alpha_m: float = 1.0
 
 		if kind == "street":
@@ -549,34 +549,34 @@ func _draw_3d_map_labels_overlay() -> void:
 			elif is_riv_a:
 				if not is_hl:
 					style = _hd_pill_rival
-					title_col = Color("#FFE4DE")
-					ptr_col = Color("#D96858")
+					title_col = ThemeFactory.COL_HUD_TEXT
+					ptr_col = Color(0.937, 0.38, 0.38, 0.85)
 				var rnm: String = String(a.get("rival_name", "友商"))
 				tag_txt = rnm.left(4) if rnm.length() > 4 else rnm
-				tag_col = Color("#FFB8AA")
-				tag_bg = Color(0.82, 0.30, 0.24, 0.32)
+				tag_col = Color("#FECACA")
+				tag_bg = Color(0.75, 0.20, 0.22, 0.46)
 				if is_closeup or is_hl:
 					sub_txt = "友商驻扎 · %dF · 余层可租" % fl_i
 			elif is_vac_a:
 				if not is_hl:
 					style = _hd_pill_vacant
-					title_col = Color("#FFF0C8")
-					ptr_col = Color("#E6AE48")
+					title_col = ThemeFactory.COL_HUD_TEXT
+					ptr_col = ThemeFactory.COL_GOLD_LIGHT
 				var bp_v: int = int(a.get("buy_price", 0))
 				tag_txt = ("待拍 %s" % ThemeFactory.fmt_compact_money(bp_v)) if bp_v > 0 else "待拍空地"
-				tag_col = Color("#FFE39A")
-				tag_bg = Color(0.86, 0.60, 0.16, 0.34)
+				tag_col = Color("#FDE68A")
+				tag_bg = Color(0.961, 0.620, 0.043, 0.28)
 				if is_closeup or is_hl or active_filter == "vacant":
 					sub_txt = "可拍购自建 · %s · 免月租" % String(a.get("zone_label", "储备地块"))
 			else:
 				if not is_hl:
 					style = _hd_pill_neutral
-					title_col = Color("#F2EFE6")
-					ptr_col = Color(0.74, 0.80, 0.76, 0.72)
+					title_col = ThemeFactory.COL_HUD_TEXT
+					ptr_col = Color(0.62, 0.76, 0.94, 0.78)
 				if is_mid or is_hl:
 					tag_txt = "旗舰" if lid == 0 else "招商"
-					tag_col = Color("#A8D8C2")
-					tag_bg = Color(0.26, 0.56, 0.46, 0.25)
+					tag_col = Color("#93C5FD")
+					tag_bg = Color(0.145, 0.388, 0.922, 0.32)
 				if is_closeup or is_hl:
 					sub_txt = "4F · 旗舰商业卖场" if lid == 0 else ("%dF · %s" % [fl_i, String(a.get("zone_label", "商办地标"))])
 
@@ -733,7 +733,7 @@ func _draw_3d_floaters_overlay() -> void:
 		var sz: Vector2 = fnt.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
 		var p: Vector2 = base_scr + Vector2(-sz.x * 0.5, -68.0 - float(idx) * 32.0 - prog * 48.0)
 		var rect: Rect2 = Rect2(p - Vector2(11.0, 15.0), sz + Vector2(22.0, 11.0))
-		_floater_3d_box.bg_color = Color(0.102, 0.125, 0.118, 0.92 * alpha)
+		_floater_3d_box.bg_color = Color(0.082, 0.133, 0.220, 0.92 * alpha)
 		_floater_3d_box.border_color = Color(col.r, col.g, col.b, 0.78 * alpha)
 		_floater_overlay.draw_style_box(_floater_3d_box, rect)
 		_floater_overlay.draw_string(fnt, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(col.r, col.g, col.b, alpha))

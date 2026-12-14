@@ -25,13 +25,20 @@ static func render(
 	var ztype: String = String(lm.get("zone_type", "mixed"))
 	var zlabel: String = String(lm.get("zone_label", EstateSim.ZONE_LABELS.get(ztype, "综合商办写字楼")))
 
-	# 对照规范图 #09 01-Landmark Drawer：暖麻执政官抽屉抬头 + 512x512 统一描边建筑插画台 + MetricTripletBay
-	var sub_top_bar: HBoxContainer = HBoxContainer.new()
-	sub_top_bar.add_theme_constant_override("separation", 6)
-	drawer_body.add_child(sub_top_bar)
-	var crumb_l: Label = UiWidgets.make_label("地标地产详情", 12, ThemeFactory.COL_MUTED, true)
-	crumb_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sub_top_bar.add_child(crumb_l)
+	# v3.0 Opt1 地标详情抽屉顶栏（午夜深蓝抬头与上下 HUD 呼应，对照 opt1_drawer_3d_ring_upgrade.jpg）
+	var hdr_bar: PanelContainer = PanelContainer.new()
+	hdr_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_BRAND_NAVY, ThemeFactory.COL_HUD_BORDER, 10, 1, 12, 9, 4))
+	drawer_body.add_child(hdr_bar)
+	var top_h: HBoxContainer = HBoxContainer.new()
+	top_h.add_theme_constant_override("separation", 10)
+	hdr_bar.add_child(top_h)
+	top_h.add_child(UiWidgets.make_inline_icon("factory" if ztype == "factory" else "estate", 30))
+	var t_box: VBoxContainer = VBoxContainer.new()
+	t_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	t_box.add_theme_constant_override("separation", 2)
+	top_h.add_child(t_box)
+	t_box.add_child(UiWidgets.make_label(String(lm["name"]), 18, ThemeFactory.COL_HUD_TEXT, true))
+	t_box.add_child(UiWidgets.make_label("%s · 街区坐标 (%d, %d)" % [zlabel, int(lm["col"]), int(lm["row"])], 11, ThemeFactory.COL_HUD_MUTED, true))
 	var b_cls: Button = Button.new()
 	b_cls.text = "✕"
 	b_cls.tooltip_text = "关闭抽屉 (Esc)"
@@ -39,23 +46,7 @@ static func render(
 	ThemeFactory.style_close_brass_button(b_cls)
 	UiWidgets.attach_button_juice(b_cls)
 	b_cls.pressed.connect(on_close)
-	sub_top_bar.add_child(b_cls)
-
-	var div_hdr: ColorRect = ColorRect.new()
-	div_hdr.color = ThemeFactory.COL_CARD_BORDER
-	div_hdr.custom_minimum_size = Vector2(0, 1)
-	drawer_body.add_child(div_hdr)
-
-	var top_h: HBoxContainer = HBoxContainer.new()
-	top_h.add_theme_constant_override("separation", 10)
-	drawer_body.add_child(top_h)
-	top_h.add_child(UiWidgets.make_inline_icon("factory" if ztype == "factory" else "estate", 32))
-	var t_box: VBoxContainer = VBoxContainer.new()
-	t_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t_box.add_theme_constant_override("separation", 2)
-	top_h.add_child(t_box)
-	t_box.add_child(UiWidgets.make_label(String(lm["name"]), 19, ThemeFactory.COL_TEXT, true))
-	t_box.add_child(UiWidgets.make_label("%s · 街区坐标 (%d, %d)" % [zlabel, int(lm["col"]), int(lm["row"])], 12, ThemeFactory.COL_TEXT_SUB, true))
+	top_h.add_child(b_cls)
 
 	var is_vac: bool = EstateSim.is_vacant_plot(lm)
 	var is_constructing: bool = (not site.is_empty() and String(site.get("mode", "")) == "constructing")
@@ -108,8 +99,8 @@ static func render(
 	var is_hot_d: bool = bool(dinfo.get("is_hotspot", false))
 	var dist_card: PanelContainer = PanelContainer.new()
 	dist_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(
-		ThemeFactory.COL_AMBER_SOFT if is_hot_d else ThemeFactory.COL_PRIMARY_SOFT,
-		ThemeFactory.COL_AMBER if is_hot_d else ThemeFactory.COL_PRIMARY.lightened(0.45),
+		ThemeFactory.COL_SURFACE_RAISED,
+		ThemeFactory.COL_CARD_BORDER,
 		9, 1, 10, 6
 	))
 	drawer_body.add_child(dist_card)
@@ -121,12 +112,12 @@ static func render(
 	dv_d.add_child(dh_d)
 	dh_d.add_child(UiWidgets.make_badge(
 		String(dinfo.get("badge", "核心片区")),
-		ThemeFactory.COL_AMBER_HOVER if is_hot_d else ThemeFactory.COL_PRIMARY,
-		Color.WHITE
+		ThemeFactory.COL_GOLD if is_hot_d else ThemeFactory.COL_AGENCY,
+		ThemeFactory.COL_BRAND_NAVY if is_hot_d else Color.WHITE
 	))
 	var dist_perk: Label = UiWidgets.make_label(
 		String(dinfo.get("hotspot_perk", "")) if is_hot_d else ("红利期 %s" % String(dinfo.get("hotspot_window", ""))),
-		11, ThemeFactory.COL_RED_DARK if is_hot_d else ThemeFactory.COL_MUTED, is_hot_d
+		11, ThemeFactory.COL_TEXT if is_hot_d else ThemeFactory.COL_MUTED, is_hot_d
 	)
 	dist_perk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dist_perk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -136,7 +127,7 @@ static func render(
 	dv_d.add_child(dist_base)
 
 	var roi_strip: PanelContainer = PanelContainer.new()
-	roi_strip.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_WARNING_BORDER, 9, 1, 10, 4))
+	roi_strip.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE, ThemeFactory.COL_CARD_BORDER, 9, 1, 10, 5))
 	drawer_body.add_child(roi_strip)
 	var roi_txt: String = ""
 	var est_rent_inc: int = EstateSim.owned_site_monthly_rental_income(lm, "owned", state.year)
@@ -150,7 +141,7 @@ static func render(
 		roi_txt = "整栋产权收益：永久免缴自用月租 %s + 余层对外月收租 %s · 享中关村核心写字楼长期升值与银行授信抵押" % [
 			ThemeFactory.fmt_compact_money(cur_r), ThemeFactory.fmt_compact_money(est_rent_inc)
 		]
-	var roi_l: Label = UiWidgets.make_label(roi_txt, 11, ThemeFactory.COL_AMBER_HOVER, true)
+	var roi_l: Label = UiWidgets.make_label(roi_txt, 11, ThemeFactory.COL_TEXT_SUB, true)
 	roi_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	roi_strip.add_child(roi_l)
 
@@ -305,7 +296,7 @@ static func render(
 			b_store.custom_minimum_size = Vector2(0, 40)
 			b_store.clip_text = true
 			b_store.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			ThemeFactory.style_role_button(b_store, "navy")
+			ThemeFactory.style_accent_button(b_store, ThemeFactory.COL_AGENCY, ThemeFactory.COL_AGENCY_HOVER)
 			UiWidgets.apply_affordability(b_store, state.cash, cur_r)
 			on_guide_pulse.call(b_store, "lease_site")
 			b_store.pressed.connect(func() -> void: on_notify.call(EstateSim.lease_landmark(state, data, lm_id, "store")))
@@ -338,7 +329,7 @@ static func render(
 		var buy_slot_hint: String = " · 代理柜位+5" if buy_role == "store" else (" · 代理柜位+1" if buy_role == "hq" else "")
 		var b_buy: Button = UiWidgets.make_icon_button("整栋买断产权（%s%s · 升值免租）" % [ThemeFactory.fmt_compact_money(cur_b), buy_slot_hint], "estate")
 		b_buy.custom_minimum_size = Vector2(0, 40)
-		ThemeFactory.style_accent_button(b_buy, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
+		ThemeFactory.style_accent_button(b_buy, ThemeFactory.COL_BRAND_NAVY, ThemeFactory.COL_BRAND_NAVY_HOVER)
 		UiWidgets.apply_affordability(b_buy, state.cash, cur_b)
 		b_buy.pressed.connect(func() -> void: on_notify.call(EstateSim.buy_landmark(state, data, lm_id, buy_role)))
 		drawer_body.add_child(b_buy)

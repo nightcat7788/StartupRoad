@@ -2650,7 +2650,7 @@ func _build_map_overlays() -> void:
 	_map_filter_bar.offset_right = 234
 	_map_filter_bar.offset_top = 64
 	_map_filter_bar.offset_bottom = 96
-	_map_filter_bar.add_theme_stylebox_override("panel", ThemeFactory.make_linen_hud_box(13, 6, 4))
+	_map_filter_bar.add_theme_stylebox_override("panel", ThemeFactory.make_hud_island_box(false, 11, 5, 3, 12))
 	_game_layer.add_child(_map_filter_bar)
 	var fhb: HBoxContainer = HBoxContainer.new()
 	fhb.add_theme_constant_override("separation", 4)
@@ -2663,7 +2663,8 @@ func _build_map_overlays() -> void:
 	_map_filter_capsule_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_map_filter_capsule_btn.add_theme_font_size_override("font_size", 12)
 	_map_filter_capsule_btn.add_theme_font_override("font", ThemeFactory.get_bold_font())
-	ThemeFactory.style_linen_pill_tab(_map_filter_capsule_btn, true, ThemeFactory.COL_PRIMARY)
+	ThemeFactory.style_hud_pill_tab(_map_filter_capsule_btn, false)
+	_map_filter_capsule_btn.add_theme_color_override("font_color", ThemeFactory.COL_HUD_TEXT)
 	_map_filter_capsule_btn.pressed.connect(func() -> void: _toggle_map_filter_popup())
 	fhb.add_child(_map_filter_capsule_btn)
 
@@ -2678,7 +2679,7 @@ func _build_map_overlays() -> void:
 	_map_filter_popup.offset_top = 100
 	_map_filter_popup.offset_bottom = 340
 	_map_filter_popup.visible = false
-	_map_filter_popup.add_theme_stylebox_override("panel", ThemeFactory.make_linen_hud_box(13, 8, 6))
+	_map_filter_popup.add_theme_stylebox_override("panel", ThemeFactory.make_hud_island_box(false, 11, 8, 6, 14))
 	_game_layer.add_child(_map_filter_popup)
 	var fvb: VBoxContainer = VBoxContainer.new()
 	fvb.add_theme_constant_override("separation", 4)
@@ -2702,7 +2703,7 @@ func _build_map_overlays() -> void:
 		fb.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		fb.add_theme_font_size_override("font_size", 12)
 		fb.add_theme_font_override("font", ThemeFactory.get_bold_font())
-		ThemeFactory.style_linen_pill_tab(fb, fk == "all")
+		ThemeFactory.style_hud_pill_tab(fb, fk == "all")
 		fb.pressed.connect(func() -> void: _on_map_filter_clicked(fk))
 		fvb.add_child(fb)
 		_map_filter_btns[fk] = fb
@@ -3409,7 +3410,7 @@ func _refresh_map_filter_bar() -> void:
 			var nm: String = "专卖卖场" if key_s == "store" else ("科研大厦" if key_s == "lab" else "智造工厂")
 			base_t = ("%s(%d)" % [nm, rc]) if rc > 0 else nm
 		fb.text = ("✓ " + base_t) if key_s == cur_f else base_t
-		ThemeFactory.style_linen_pill_tab(fb, key_s == cur_f, ThemeFactory.COL_PRIMARY)
+		ThemeFactory.style_hud_pill_tab(fb, key_s == cur_f)
 	# 下拉胶囊显示当前筛选项（含计数），地图上只占一个入口
 	if _map_filter_capsule_btn != null:
 		var cur_lbl: String = "全部街区"

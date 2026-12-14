@@ -25,6 +25,7 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 		tr.texture = b_tex
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		tr.material = ThemeFactory.make_opt1_daylight_material(0.76, 0.62, 0.03)
 		art_ov.add_child(tr)
 
 		var badge_tag: PanelContainer = UiWidgets.make_badge("【时代号外 · %d】" % ev_year, ThemeFactory.COL_SURFACE, ThemeFactory.COL_BRAND_NAVY)

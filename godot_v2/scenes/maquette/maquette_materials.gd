@@ -54,20 +54,20 @@ func _init_materials() -> void:
 	_mat_bronze_tower.uv1_scale = Vector3(0.044, 0.044, 0.044)
 	_mat_bronze_tower.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
-	# 3. 晴白浅灰干挂石材办公楼（雪花石膏暖白石材，ACES white=6.0 下清透不冲白）
-	_mat_stone_tower = _make_pbr_mat(Color("#CCC7BE"), _make_surface_pbr_textures(Color("#CCC7BE"), 0.04, 0.010, 29, "stone"), 0.88, 0.02, 0.30, 0.088)
+	# 3. 晴白浅灰干挂石材办公楼（雪花石膏冷白石材，ACES white=6.0 下清透不冲白）
+	_mat_stone_tower = _make_pbr_mat(Color("#CFD4DC"), _make_surface_pbr_textures(Color("#CFD4DC"), 0.04, 0.010, 29, "stone"), 0.88, 0.02, 0.30, 0.088)
 
 	# 4. 现代暖陶砖商业综合体（干净暖赤陶砂岩 + 浅灰勾缝，告别老旧沉闷暗褐）
 	_mat_mall_brick = _make_pbr_mat(Color("#9E6854"), _make_surface_pbr_textures(Color("#9E6854"), 0.05, 0.010, 47, "brick"), 0.91, 0.0, 0.56, 0.11)
 	_mat_mall_roof = _make_simple_mat(Color("#4A342E"), 0.80, 0.04)
 
-	# 5. 现代象牙白退台与公建石膏抹灰（sRGB 0.78-0.82 明净雪花石膏感，配合 ACES 绝不死白）
-	var plaster_pbr: Array = _make_surface_pbr_textures(Color("#CECAC2"), 0.04, 0.010, 701, "plaster")
-	var plaster_warm_pbr: Array = _make_surface_pbr_textures(Color("#D0C3B1"), 0.04, 0.010, 709, "plaster")
-	var civic_pbr: Array = _make_surface_pbr_textures(Color("#D2CCC2"), 0.04, 0.008, 719, "plaster")
-	_mat_housing_plaster = _make_pbr_mat(Color("#CECAC2"), plaster_pbr, 0.88, 0.02, 0.15, 0.065)
-	_mat_housing_plaster_warm = _make_pbr_mat(Color("#D0C3B1"), plaster_warm_pbr, 0.88, 0.02, 0.15, 0.065)
-	_mat_civic_cream = _make_pbr_mat(Color("#D2CCC2"), civic_pbr, 0.86, 0.02, 0.14, 0.065)
+	# 5. Opt1 现代雪花石膏白退台与公建抹灰
+	var plaster_pbr: Array = _make_surface_pbr_textures(Color("#D0D5DD"), 0.04, 0.010, 701, "plaster")
+	var plaster_warm_pbr: Array = _make_surface_pbr_textures(Color("#D2D5DB"), 0.04, 0.010, 709, "plaster")
+	var civic_pbr: Array = _make_surface_pbr_textures(Color("#D4D9E0"), 0.04, 0.008, 719, "plaster")
+	_mat_housing_plaster = _make_pbr_mat(Color("#D0D5DD"), plaster_pbr, 0.88, 0.02, 0.15, 0.065)
+	_mat_housing_plaster_warm = _make_pbr_mat(Color("#D2D5DB"), plaster_warm_pbr, 0.88, 0.02, 0.15, 0.065)
+	_mat_civic_cream = _make_pbr_mat(Color("#D4D9E0"), civic_pbr, 0.86, 0.02, 0.14, 0.065)
 	_mat_civic_roof_sage = _make_simple_mat(Color("#5C7874"), 0.84, 0.05)
 	_mat_housing_wall = _mat_housing_plaster
 
@@ -81,24 +81,24 @@ func _init_materials() -> void:
 	_mat_mall_brick.emission = Color("#5A3A2C")
 	_mat_factory_wall.emission = Color("#363636")
 
-	# 高清程序化建筑铺装与矿物表面纹理（石板拼缝人行道 / 细粒沥青路面 / 修剪条纹球场草坪 / 屋面油毡分缝 / 建筑抹灰，全带 Mipmap 与 16x 各向异性）
-	var concrete_pbr: Array = _make_surface_pbr_textures(Color("#C4C2BC"), 0.06, 0.018, 101, "paving")
-	var asphalt_pbr: Array = _make_surface_pbr_textures(Color("#485058"), 0.12, 0.032, 202, "asphalt")
-	var turf_pbr: Array = _make_surface_pbr_textures(Color("#587F4C"), 0.14, 0.012, 303, "turf")
+	# 高清程序化建筑铺装与矿物表面纹理（Opt1 冷瓷石板人行道 / 深板岩沥青 / 沉稳翠绿球场草坪 / 建筑冷灰空地碎石）
+	var concrete_pbr: Array = _make_surface_pbr_textures(Color("#C4CBD4"), 0.06, 0.018, 101, "paving")
+	var asphalt_pbr: Array = _make_surface_pbr_textures(Color("#3A434E"), 0.12, 0.032, 202, "asphalt")
+	var turf_pbr: Array = _make_surface_pbr_textures(Color("#46733B"), 0.14, 0.012, 303, "turf")
 	var mint_pbr: Array = _make_surface_pbr_textures(Color("#86B8C2"), 0.05, 0.012, 404, "plaster")
-	var roof_pbr: Array = _make_surface_pbr_textures(Color("#5E6268"), 0.09, 0.025, 505, "roof")
-	var earth_pbr: Array = _make_surface_pbr_textures(Color("#BBA788"), 0.12, 0.028, 606, "earth")
+	var roof_pbr: Array = _make_surface_pbr_textures(Color("#545C66"), 0.09, 0.025, 505, "roof")
+	var earth_pbr: Array = _make_surface_pbr_textures(Color("#B8C3CE"), 0.10, 0.024, 606, "earth")
 
-	_mat_concrete = _make_pbr_mat(Color("#C4C2BC"), concrete_pbr, 0.88, 0.0, 0.20, 0.062)
+	_mat_concrete = _make_pbr_mat(Color("#C4CBD4"), concrete_pbr, 0.88, 0.0, 0.20, 0.062)
 	_mat_mint_stone = _make_pbr_mat(Color("#86B8C2"), mint_pbr, 0.84, 0.04, 0.14, 0.065)
-	_mat_roof_slate = _make_pbr_mat(Color("#5E6268"), roof_pbr, 0.85, 0.05, 0.20, 0.09)
-	_mat_vacant_earth = _make_pbr_mat(Color("#BBA788"), earth_pbr, 0.94, 0.0, 0.24, 0.09)
-	_mat_hoarding_emerald = _make_simple_mat(Color("#23493B"), 0.70, 0.08)
-	_mat_roof_warm = _make_simple_mat(Color("#7C5646"), 0.84, 0.02)
-	_mat_asphalt = _make_pbr_mat(Color("#485058"), asphalt_pbr, 0.88, 0.02, 0.28, 0.07)
-	_mat_road_mark = _make_simple_mat(Color("#D8DAD4"), 0.82, 0.0)
-	_mat_foliage_b = _make_simple_mat(Color("#4C7E42"), 0.94, 0.0)
-	_mat_trunk = _make_simple_mat(Color("#4F3B2C"), 0.92, 0.0)
+	_mat_roof_slate = _make_pbr_mat(Color("#545C66"), roof_pbr, 0.85, 0.05, 0.20, 0.09)
+	_mat_vacant_earth = _make_pbr_mat(Color("#B8C3CE"), earth_pbr, 0.94, 0.0, 0.24, 0.09)
+	_mat_hoarding_emerald = _make_simple_mat(Color("#1E3A5F"), 0.70, 0.08)
+	_mat_roof_warm = _make_simple_mat(Color("#6A7380"), 0.84, 0.02)
+	_mat_asphalt = _make_pbr_mat(Color("#3A434E"), asphalt_pbr, 0.88, 0.02, 0.28, 0.07)
+	_mat_road_mark = _make_simple_mat(Color("#E2E8F0"), 0.82, 0.0)
+	_mat_foliage_b = _make_simple_mat(Color("#3E6E36"), 0.94, 0.0)
+	_mat_trunk = _make_simple_mat(Color("#4A443E"), 0.92, 0.0)
 	_mat_red_flag = _make_simple_mat(Color("#CC3F34"), 0.66, 0.0)
 	_mat_hq_gold = _make_simple_mat(Color("#CCA04A"), 0.32, 0.56)
 	_mat_hq_gold.emission_enabled = true
@@ -106,7 +106,7 @@ func _init_materials() -> void:
 	_mat_hq_gold.emission_energy_multiplier = 0.0
 	_mat_rival_red = _make_simple_mat(Color("#9A3D34"), 0.52, 0.12)
 	_mat_track_terra = _make_simple_mat(Color("#96503E"), 0.88, 0.0)
-	_mat_pitch_green = _make_pbr_mat(Color("#54784A"), turf_pbr, 0.94, 0.0, 0.20, 0.05)
+	_mat_pitch_green = _make_pbr_mat(Color("#426D38"), turf_pbr, 0.94, 0.0, 0.20, 0.05)
 	_mat_ghost_clay = _make_simple_mat(Color("#BEB9B0"), 0.94, 0.0)
 
 	# 香槟金建筑细檐灯带（白昼缎面香槟金，入夜柔亮不冲白）

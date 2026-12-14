@@ -790,7 +790,7 @@ static func _dept_tag_colors(room_key: String) -> Array:
 		"sales":
 			return [ThemeFactory.COL_AGENCY, Color.WHITE]
 		"mgmt":
-			return [ThemeFactory.COL_AMBER_HOVER, Color.WHITE]
+			return [ThemeFactory.COL_BRAND_NAVY, Color.WHITE]
 		"lab":
 			return [ThemeFactory.COL_PRIMARY, Color.WHITE]
 	return [ThemeFactory.COL_PRIMARY, Color.WHITE]

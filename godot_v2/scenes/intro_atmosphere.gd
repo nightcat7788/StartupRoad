@@ -9,12 +9,12 @@ const LEAF_LIFETIME: float = 9.0
 const DUST_DEFAULT: float = 0.55
 const VIGNETTE_DEFAULT: float = 0.42
 
-# 四个时代的洗色（RGB + 强度）：1984 暖黄 → 1994 暖橙 → 2005 中性偏冷 → 2022 冷青
+# 四个时代的洗色（Opt1 清朗晴空冷蓝递进，告别怀旧暖黄罩层）
 const ERA_TINTS: Array = [
-	Color(1.0, 0.86, 0.60, 0.10),
-	Color(1.0, 0.82, 0.66, 0.08),
-	Color(0.82, 0.88, 0.98, 0.08),
-	Color(0.62, 0.84, 0.96, 0.10),
+	Color(0.84, 0.91, 1.0, 0.08),
+	Color(0.80, 0.90, 1.0, 0.08),
+	Color(0.76, 0.88, 1.0, 0.09),
+	Color(0.68, 0.86, 0.98, 0.10),
 ]
 # 落叶强度：前两个时代有银杏，2014 年后淡出
 const ERA_LEAF: Array = [1.0, 0.8, 0.35, 0.0]

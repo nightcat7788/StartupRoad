@@ -130,12 +130,14 @@ func _build_ui() -> void:
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 
-	# 等比横向运镜全景长卷（尺寸与缩放由 _sync_layout 每帧计算）
+	# 等比横向运镜全景长卷（接入 Opt1 晴空日光白平衡，消除偏黄怀旧雾）
+	var scroll_grade: ShaderMaterial = ThemeFactory.make_opt1_daylight_material(0.80, 0.64, 0.03)
 	_scroll_tex = TextureRect.new()
 	_scroll_tex.texture = ThemeFactory.get_intro_scroll_tex()
 	_scroll_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_scroll_tex.stretch_mode = TextureRect.STRETCH_SCALE
 	_scroll_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scroll_tex.material = scroll_grade
 	add_child(_scroll_tex)
 
 	# 时代切片视频层：铺在全屏、盖住全景长卷；图集缺失时保持隐藏（全景平移兜底）
@@ -144,6 +146,7 @@ func _build_ui() -> void:
 	_era_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_era_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_era_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_era_rect.material = scroll_grade
 	_era_rect.visible = false
 	add_child(_era_rect)
 
