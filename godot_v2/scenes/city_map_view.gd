@@ -578,7 +578,7 @@ func _draw_3d_map_labels_overlay() -> void:
 					tag_col = Color("#93C5FD")
 					tag_bg = Color(0.145, 0.388, 0.922, 0.32)
 				if is_closeup or is_hl:
-					sub_txt = "4F · 旗舰商业卖场" if lid == 0 else ("%dF · %s" % [fl_i, String(a.get("zone_label", "商办地标"))])
+					sub_txt = "%dF · 旗舰商业卖场" % fl_i if lid == 0 else ("%dF · %s" % [fl_i, String(a.get("zone_label", "商办地标"))])
 
 		var fsize: int = 11 if kind == "street" else (12 if kind == "landmark_public" else (13 if (is_hl or is_closeup or prio >= 75) else (12 if is_mid else 11)))
 		var use_fnt: Font = bold_font if (kind != "street" or is_closeup) else reg_font
@@ -716,7 +716,7 @@ func _draw_3d_floaters_overlay() -> void:
 	if state != null and not state.owned_sites.is_empty():
 		hq_id = int(state.owned_sites[0].get("landmark_id", 1))
 	var vp_scr: Vector2 = _maquette.project_landmark_screen_pos(hq_id)
-	var base_scr: Vector2 = _subvp_to_local_pos(vp_scr) if vp_scr.x >= -100.0 else (size * Vector2(0.45, 0.42))
+	var base_scr: Vector2 = (_subvp_to_local_pos(vp_scr) + Vector2(0.0, -38.0)) if vp_scr.x >= -100.0 else (size * Vector2(0.45, 0.36))
 	var fnt: Font = ThemeFactory.get_bold_font()
 	for idx in range(_floaters.size()):
 		var fl: Dictionary = _floaters[idx]

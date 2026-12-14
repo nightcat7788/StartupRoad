@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 381,
-  "uncompressed_bytes": 51520634,
+  "uncompressed_bytes": 51529211,
   "files": [
     {
       "path": ".gitattributes",
@@ -1610,8 +1610,8 @@
     },
     {
       "path": "godot_v2/scenes/city_map_view.gd",
-      "size": 56820,
-      "sha256": "0d75effbde28d07b3d0c93720b093c84ecae18fda54ce7226d2f9d09e70019e9"
+      "size": 56852,
+      "sha256": "37570dda33735ca374666af1659ff85b9d0e91fc6193692f45f63fa53b9961dc"
     },
     {
       "path": "godot_v2/scenes/intro_atmosphere.gd",
@@ -1630,8 +1630,8 @@
     },
     {
       "path": "godot_v2/scenes/main.gd",
-      "size": 243577,
-      "sha256": "fd1f2b37661a33fae1a552f6ad2364b0143698d6e9c13487750fe516fe43630e"
+      "size": 245100,
+      "sha256": "d754311bfdbbf46228748053d06056a040575442b6f430cc540d884f1d5c6bed"
     },
     {
       "path": "godot_v2/scenes/main.tscn",
@@ -1645,8 +1645,8 @@
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_core.gd",
-      "size": 91550,
-      "sha256": "2ce274e864a466b877ce2519c58f4aa0a4b2e1c5ee9580e346c91c3538fa917a"
+      "size": 91848,
+      "sha256": "e38ca52aea9d742f97c4852b3aa1365e0d1ace4c45237c21118724f168e4ac2b"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_materials.gd",
@@ -1655,18 +1655,18 @@
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_terrain.gd",
-      "size": 71291,
-      "sha256": "68199df9c0886d6a333cd0eef1a8aceb954fff458beee1b7e37a8b8c71504739"
+      "size": 71998,
+      "sha256": "557c68a7be71e7c9b042e282cbccf465bf4caeac72aeb1026a9dfa1104b2cbc9"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_traffic.gd",
-      "size": 48655,
-      "sha256": "1764f559ff3b0ca9862b01fa61943999a00608d10f0807e26f3a8f48bfcca35a"
+      "size": 50749,
+      "sha256": "cac977b4f9eb17df5db6cd85f6d561b0dfd4bc37ee4136d5e781ca62999803c1"
     },
     {
       "path": "godot_v2/scenes/office_interior_view.gd",
-      "size": 90606,
-      "sha256": "e7b930644e8ce80395dc373c1e60ece4d10ffa2df6debfab57364e9a60c6fdde"
+      "size": 92082,
+      "sha256": "1e08883842a0561a5b2606f0746b10a1fb4b9531f4f18f131dadbf072dfa82fc"
     },
     {
       "path": "godot_v2/tests/audio_suite.gd",
@@ -1740,8 +1740,8 @@
     },
     {
       "path": "godot_v2/ui/game_panels.gd",
-      "size": 43588,
-      "sha256": "662f36c7da1341ae5f957f4185bc3748779724234defb67f24430fe6f564c1d8"
+      "size": 43646,
+      "sha256": "555228d55cb4c9d65b8b870d96851468982147ea2e2e81f6c937a498b31a1367"
     },
     {
       "path": "godot_v2/ui/panels/estate_panel.gd",
@@ -1790,8 +1790,8 @@
     },
     {
       "path": "godot_v2/ui/panels/market/market_shelf_cards.gd",
-      "size": 33246,
-      "sha256": "ffe0b99a73c4f3184af464d25d04703fda1c50730d721beda36a51ec341acef4"
+      "size": 33315,
+      "sha256": "0fea124654502d52f361b4f3b64b85af2511db0045afabf92b7d12fc20898adb"
     },
     {
       "path": "godot_v2/ui/panels/market/market_shelf_console.gd",
@@ -1810,8 +1810,8 @@
     },
     {
       "path": "godot_v2/ui/panels/market_panel.gd",
-      "size": 10161,
-      "sha256": "13ce49274e0ad4001b759be9616e72db8de7109ee9e40e7c227f1730b8156c97"
+      "size": 10117,
+      "sha256": "ffa107557efca6b62eb8cb1be5a6020a851cff66156fc426ee203dadae192a5e"
     },
     {
       "path": "godot_v2/ui/panels/newspaper_panel.gd",
@@ -1820,18 +1820,18 @@
     },
     {
       "path": "godot_v2/ui/panels/report_panel.gd",
-      "size": 56899,
-      "sha256": "8f28644a7f05c71c55c7090cd74bdf0d64a79c7d8d8c3fc3a7f0d241e40e6d18"
+      "size": 57557,
+      "sha256": "2d95dce1793cd04bc02578eed1df6c5ec75ad8eccab104132bcae5a632593143"
     },
     {
       "path": "godot_v2/ui/panels/research_panel.gd",
-      "size": 30418,
-      "sha256": "cfa52f668fde3edaf08935f9e0e729e1304b94841a41a62cc35fd0b7f0c35cf4"
+      "size": 31025,
+      "sha256": "66d5b39a4901168756963c0409eeca20eaf61273f8803358c389ace5aaf22350"
     },
     {
       "path": "godot_v2/ui/panels/research_setup_view.gd",
-      "size": 45779,
-      "sha256": "0c99df468f6d0adbd2fd5a3155b0ae03c73a0e4a2f06f73475e2891ed3f25ed4"
+      "size": 46563,
+      "sha256": "7c3e261174a57a8f3e31af9b84bde6e9d866dbe635b23dd22482606cc821fef5"
     },
     {
       "path": "godot_v2/ui/panels/rivalry_panel.gd",
@@ -1845,8 +1845,8 @@
     },
     {
       "path": "godot_v2/ui/panels/talent_panel.gd",
-      "size": 44252,
-      "sha256": "40e153b19f79a06dfecfdd808a803a377e3fc9ff07a8d70f8a3f86914fc7f06d"
+      "size": 44567,
+      "sha256": "040c0785dc4f2317935db76df872ce402965912b84a5f949671cd85c2e1b27c6"
     },
     {
       "path": "godot_v2/ui/theme_factory.gd",

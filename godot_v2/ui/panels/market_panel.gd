@@ -40,7 +40,7 @@ static func render(
 	var m_ihb: HBoxContainer = HBoxContainer.new()
 	m_ihb.add_theme_constant_override("separation", 8)
 	m_info_bay.add_child(m_ihb)
-	var ml_info: Label = UiWidgets.make_label("%s  ·  月吞吐 %d台" % [store_scale_txt, EstateSim.total_store_capacity(state)], ThemeFactory.FONT_META, ThemeFactory.COL_TEXT, true)
+	var ml_info: Label = UiWidgets.make_label("%s  ·  代理柜位" % store_scale_txt, ThemeFactory.FONT_META, ThemeFactory.COL_TEXT, true)
 	ml_info.mouse_filter = Control.MOUSE_FILTER_STOP
 	ml_info.tooltip_text = "代理柜位构成：总部基础 %d + 总部档位 %d + 总部扩建 %d + 销售展厅设施 %d + 专卖卖场(含升级/买断) %d（上限 %d 款）" % [
 		int(slot_bd.get("base", 4)),

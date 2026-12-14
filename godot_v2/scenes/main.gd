@@ -71,6 +71,7 @@ var _lbl_net_delta: Label = null
 var _streak_pill: PanelContainer = null
 var _lbl_streak: Label = null
 var _last_profit_streak: int = 0
+var _last_announced_decade_era: int = -1
 var _lbl_debt: Label = null
 var _debt_wrap: Control = null
 var _lbl_rep: Label = null
@@ -907,7 +908,7 @@ func _build_title_menu_subview() -> void:
 	_title_menu_view.add_child(status_bar)
 	var st_hb: HBoxContainer = HBoxContainer.new()
 	status_bar.add_child(st_hb)
-	var plat_txt: String = "● Steamworks 已连接 · 云存档同步正常" if PlatformBridge.is_steam_active() else "● 独立发行版就绪 · 本地多槽位存档与成就保护已启用"
+	var plat_txt: String = "● Steamworks 已连接 · 云存档同步正常" if PlatformBridge.is_steam_active() else "● 1984–2026 中关村创业史诗 · 本地多槽位存档保护"
 	var l_plat: Label = UiWidgets.make_label(plat_txt, 12, Color("#9FE3BE") if PlatformBridge.is_steam_active() else ThemeFactory.COL_HUD_TEXT, true)
 	st_hb.add_child(l_plat)
 	# 对照设计图 #16 底部『系统与版本状态栏』：左状态 / 中标题副标 / 右版本
@@ -3275,6 +3276,8 @@ func _build_modal_panels_layer() -> void:
 		if _city_view != null and _audio != null:
 			_city_view.set_sky_mode(_audio.sky_mode)
 			_city_view.set_graphics_quality(_audio.graphics_quality)
+			if _office_view != null:
+				_office_view.set_atmosphere_night(_city_view.get_night_intensity())
 		_note_quality_source(false)
 	)
 	_panels.save_slot_requested.connect(_on_save_slot)
@@ -4348,6 +4351,7 @@ func _reset_session_ui_state() -> void:
 		_onboarding_done_card.queue_free()
 	_onboarding_done_card = null
 	_last_profit_streak = 0
+	_last_announced_decade_era = -1
 	_last_autosave_turn = -1
 	if _save_flow != null:
 		_save_flow.bind(state)
@@ -4418,6 +4422,7 @@ func _enter_game() -> void:
 		_city_view.set_sky_mode(_audio.sky_mode)
 		_city_view.set_graphics_quality(_audio.graphics_quality)
 	if state != null:
+		_last_announced_decade_era = 3 if state.year >= 2014 else (2 if state.year >= 2003 else (1 if state.year >= 1993 else 0))
 		PlatformBridge.update_game_rich_presence(state, data)
 	_switch_main_view("city")
 
@@ -4443,6 +4448,8 @@ func _switch_main_view(v: String) -> void:
 	target_ctrl.set_meta("_view_fade_tw", tw)
 	tw.tween_property(target_ctrl, "modulate:a", 1.0, 0.08)
 	if v == "office":
+		if _city_view != null:
+			_office_view.set_atmosphere_night(_city_view.get_night_intensity())
 		var is_lm_now: bool = _panels != null and _panels.visible and String(_panels.get("_current_panel")) == "landmark"
 		_office_view.set_overlay_dimmed(_panels != null and _panels.visible and not is_lm_now, true)
 	_sync_all_views()
@@ -4880,6 +4887,21 @@ func _on_advance_month() -> void:
 
 	var sum: Dictionary = state.last_month_summary
 	var net_v: int = int(sum.get("month_cash_delta", sum.get("net_delta", 0)))
+	var cur_dec_era: int = 3 if state.year >= 2014 else (2 if state.year >= 2003 else (1 if state.year >= 1993 else 0))
+	if _last_announced_decade_era >= 0 and cur_dec_era > _last_announced_decade_era:
+		_last_announced_decade_era = cur_dec_era
+		var era_banners: Dictionary = {
+			1: ["城市风貌跃迁 · 1993 电脑城崛起", "中关村步入 PC 与电子卖场黄金十年：玻璃幕墙拔地而起，黄的士与商旅车流穿梭街头！"],
+			2: ["城市风貌跃迁 · 2003 移动互联时代", "海淀科创走廊全面焕新：弧形巨幕地标点亮街区，现代写字楼群与创新园区加速崛起！"],
+			3: ["城市风貌跃迁 · 2014 AI 科创之城", "中关村迈入智算未来：新能源车流、共享单车与低空自主无人机巡航闪耀全城天际线！"],
+		}
+		if era_banners.has(cur_dec_era):
+			var eb: Array = era_banners[cur_dec_era]
+			_city_view.spawn_celebration_floater("★ %s ★" % String(eb[0]), ThemeFactory.COL_GOLD)
+			if not opened_notice:
+				_show_milestone_banner(String(eb[0]), String(eb[1]))
+	elif _last_announced_decade_era < 0:
+		_last_announced_decade_era = cur_dec_era
 	var streak_now: int = _calc_profit_streak()
 	if state.history.size() == 1 and net_v > 0:
 		var opener_msg: String = "★ 首月开门红！净入 +%s ★" % ThemeFactory.fmt_compact_money(net_v)

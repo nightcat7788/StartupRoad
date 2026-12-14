@@ -3,6 +3,7 @@ extends RefCounted
 
 # 总裁驾驶舱：财务经营年报 + 分年代双路径阶段目标链（从 GamePanels 模块化抽离，Design System V2.8 零裸色值）
 static var _receipts_collapsed: bool = false
+static var _chart_mode: String = "cashflow"
 
 # 对照设计稿 #11：近 12 个月「月度总营收」绿柱 + 固定成本(红)/运营成本(蓝)双折线的双轨成本趋势图
 # 数据全部来自 state.history 每期结算字段（sales_revenue + other_operating_rev / fixed_cost / operating_expense），
@@ -339,10 +340,10 @@ static func _render_financial_overview_tab(
 	on_notify: Callable,
 	on_open_panel: Callable
 ) -> void:
-	if state.turn_index > 0:
+	if state.turn_index > 0 and not state.last_decision_receipts.is_empty():
 		var rcp_list: Array = state.last_decision_receipts
-		var has_rcp: bool = not rcp_list.is_empty()
-		var rcp_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY if has_rcp else ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_RAISED if has_rcp else ThemeFactory.COL_SURFACE_ALT)
+		var has_rcp: bool = true
+		var rcp_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY, ThemeFactory.COL_SURFACE_RAISED)
 		body.add_child(rcp_card)
 		var rcp_v: VBoxContainer = VBoxContainer.new()
 		rcp_v.add_theme_constant_override("separation", 4)
@@ -350,8 +351,7 @@ static func _render_financial_overview_tab(
 		var rcp_hdr: HBoxContainer = HBoxContainer.new()
 		rcp_hdr.add_theme_constant_override("separation", 8)
 		rcp_v.add_child(rcp_hdr)
-		var rcp_title_txt: String = ("上月战略拍板回执（%d 项）" % rcp_list.size()) if has_rcp else "上月战略拍板回执：上月无重大拍板，常规运营稳步推进。"
-		var rcp_t: Label = UiWidgets.make_label(rcp_title_txt, ThemeFactory.FONT_META, ThemeFactory.COL_TEXT if has_rcp else ThemeFactory.COL_TEXT_SUB, has_rcp)
+		var rcp_t: Label = UiWidgets.make_label("上月战略拍板回执（%d 项）" % rcp_list.size(), ThemeFactory.FONT_META, ThemeFactory.COL_TEXT, true)
 		rcp_t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rcp_t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		rcp_hdr.add_child(rcp_t)
@@ -439,7 +439,7 @@ static func _render_financial_overview_tab(
 	lq_hdr.add_theme_constant_override("separation", 6)
 	lqv.add_child(lq_hdr)
 	lq_hdr.add_child(UiWidgets.make_badge(String(cur_er.get("era_label", "1984-1992")), ThemeFactory.COL_PRIMARY, Color.WHITE))
-	var lq_tl: Label = UiWidgets.make_label("%s · 阶段主线" % String(cur_er.get("title", "电子一条街起步")), ThemeFactory.FONT_CARD_TITLE, ThemeFactory.COL_TEXT, true)
+	var lq_tl: Label = UiWidgets.make_label(String(cur_er.get("title", "电子一条街起步")), ThemeFactory.FONT_CARD_TITLE, ThemeFactory.COL_TEXT, true)
 	lq_tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lq_tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lq_hdr.add_child(lq_tl)
@@ -559,19 +559,44 @@ static func _render_financial_overview_tab(
 	rcv.add_theme_constant_override("separation", 4)
 	right_cockpit.add_child(rcv)
 
-	rcv.add_child(UiWidgets.make_section_header("近 12 个月营收与现金流趋势", "绿柱=经营收入 · 浅红柱=固定支出 · 折线=月净现金流"))
-	var chart: UiWidgets.CashflowChart = UiWidgets.CashflowChart.new()
-	chart.custom_minimum_size = Vector2(0, 108)
-	chart.set_history(state.history)
-	rcv.add_child(chart)
-
-	# 对照设计稿 #11：12 根绿色「月度总营收」柱 + 固定成本(红)/运营成本(蓝)双折线
-	# 数据源：state.history 每期的 sales_revenue + other_operating_rev / fixed_cost / operating_expense
-	rcv.add_child(UiWidgets.make_section_header("近 12 个月营收与双轨成本趋势", "绿柱=月度总营收 · 红线=固定成本(工资/房租/广宣/利息/持有) · 蓝线=运营成本(研发/签约/人才/商战)"))
-	var dual_chart: DualCostTrendChart = DualCostTrendChart.new()
-	dual_chart.custom_minimum_size = Vector2(0, 124)
-	dual_chart.set_history(state.history)
-	rcv.add_child(dual_chart)
+	# 合一高清趋势图（216px 舒展视图 + 2 档一键切换，彻底告别两张 108px 小图挤压重叠）
+	var ch_hdr: HBoxContainer = HBoxContainer.new()
+	ch_hdr.add_theme_constant_override("separation", 8)
+	rcv.add_child(ch_hdr)
+	var is_cf_mode: bool = (_chart_mode != "dual_cost")
+	var ch_sh: VBoxContainer = UiWidgets.make_section_header(
+		"近 12 个月营收与现金流趋势" if is_cf_mode else "近 12 个月营收与双轨成本趋势",
+		"绿柱=营收 · 浅红柱=固定支出 · 折线=月净变动" if is_cf_mode else "绿柱=总营收 · 红线=固定成本 · 蓝线=运营成本"
+	)
+	ch_sh.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ch_hdr.add_child(ch_sh)
+	var mode_sw: HBoxContainer = HBoxContainer.new()
+	mode_sw.add_theme_constant_override("separation", 4)
+	mode_sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ch_hdr.add_child(mode_sw)
+	for m_it in [{"id": "cashflow", "lbl": "现金流"}, {"id": "dual_cost", "lbl": "双轨成本"}]:
+		var mb: Button = Button.new()
+		mb.text = String(m_it["lbl"])
+		mb.custom_minimum_size = Vector2(68, 24)
+		mb.add_theme_font_size_override("font_size", 11)
+		var is_act_m: bool = (String(m_it["id"]) == ("cashflow" if is_cf_mode else "dual_cost"))
+		UiWidgets.style_console_key(mb, is_act_m, ThemeFactory.COL_PRIMARY, false)
+		var mid_cap: String = String(m_it["id"])
+		mb.pressed.connect(func() -> void:
+			_chart_mode = mid_cap
+			on_tab.call(0)
+		)
+		mode_sw.add_child(mb)
+	if is_cf_mode:
+		var chart: UiWidgets.CashflowChart = UiWidgets.CashflowChart.new()
+		chart.custom_minimum_size = Vector2(0, 212)
+		chart.set_history(state.history)
+		rcv.add_child(chart)
+	else:
+		var dual_chart: DualCostTrendChart = DualCostTrendChart.new()
+		dual_chart.custom_minimum_size = Vector2(0, 212)
+		dual_chart.set_history(state.history)
+		rcv.add_child(dual_chart)
 
 	var gap_v: int = int(rk.get("gap_to_next", 0))
 	var tot_co_rep: int = int(rk.get("total", rk.get("list", []).size()))

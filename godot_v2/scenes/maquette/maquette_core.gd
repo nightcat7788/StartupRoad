@@ -918,6 +918,18 @@ func _map_era() -> int:
 	return 0
 
 
+func _city_decade_era() -> int:
+	# 4 阶段历史城市风貌演进：0=1984-1992 电子一条街 / 1=1993-2002 电脑城崛起 / 2=2003-2013 移动互联 / 3=2014-2026 AI 科创城
+	var y: int = _era_year()
+	if y >= 2014:
+		return 3
+	if y >= 2003:
+		return 2
+	if y >= 1993:
+		return 1
+	return 0
+
+
 
 func _batch_begin(scope: Node3D, target: Node3D = null) -> void:
 	_batch.clear()

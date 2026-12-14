@@ -400,7 +400,7 @@ static func _build_talent_card(
 	if is_hired:
 		var aff_bar: HBoxContainer = UiWidgets.make_stat_bar("默契协同", int(m.get("affection", 40)), 100, ThemeFactory.COL_PURPLE)
 		aff_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		aff_bar.tooltip_text = "口径：员工默契度 affection（0–100，越高表示与团队协作越顺）。设计稿第三根能力条为『管理』，本作数据模型无独立管理字段，此槽位由真实默契度承载。"
+		aff_bar.tooltip_text = "员工与团队协作默契度（0–100）：达到 80 可晋升为核心合伙人，解锁团队全线协作加成。"
 		stat_grid.add_child(aff_bar)
 	if not is_hired:
 		var b_loy: HBoxContainer = UiWidgets.make_stat_bar("团队忠诚", loy, 100, ThemeFactory.COL_RED if loy < 60 else (ThemeFactory.COL_GREEN_DARK if loy >= 80 else ThemeFactory.COL_GOLD))
@@ -535,11 +535,17 @@ static func _build_talent_card(
 		else:
 			var full_seats: bool = state.staff.size() >= EstateSim.total_staff_capacity(state)
 			var fee_tag: String = ThemeFactory.fmt_compact_money(fee)
+			var is_rec_lab: bool = dept_key == "lab"
+			var is_rec_sal: bool = dept_key == "sales"
+			var is_rec_mg: bool = dept_key == "mgmt"
 			var b_lab: Button = Button.new()
 			b_lab.text = "%s研发 %s" % [verb_s, fee_tag]
 			b_lab.tooltip_text = "%s至研发实验室（支付 1 倍月薪 %s，顺带开启研发中心）" % [verb_s, fee_tag]
 			b_lab.custom_minimum_size = Vector2(0, 30)
-			ThemeFactory.style_accent_button(b_lab, ThemeFactory.COL_AMBER_HOVER if not is_free else ThemeFactory.COL_PRIMARY, ThemeFactory.COL_AMBER if not is_free else ThemeFactory.COL_PRIMARY_HOVER)
+			if is_rec_lab or not is_free:
+				ThemeFactory.style_accent_button(b_lab, ThemeFactory.COL_AMBER_HOVER if not is_free else ThemeFactory.COL_PRIMARY, ThemeFactory.COL_AMBER if not is_free else ThemeFactory.COL_PRIMARY_HOVER)
+			else:
+				ThemeFactory.style_role_button(b_lab, "secondary", 7)
 			UiWidgets.apply_affordability(b_lab, state.cash, fee, full_seats)
 			if full_seats:
 				b_lab.tooltip_text = "办公工位已满（%d/%d），请先扩建写字楼" % [state.staff.size(), EstateSim.total_staff_capacity(state)]
@@ -550,7 +556,10 @@ static func _build_talent_card(
 			b_sal.text = "%s销售 %s" % [verb_s, fee_tag]
 			b_sal.tooltip_text = "%s至销售部（支付 1 倍月薪 %s）" % [verb_s, fee_tag]
 			b_sal.custom_minimum_size = Vector2(0, 30)
-			ThemeFactory.style_accent_button(b_sal, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
+			if is_rec_sal:
+				ThemeFactory.style_accent_button(b_sal, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
+			else:
+				ThemeFactory.style_role_button(b_sal, "secondary", 7)
 			UiWidgets.apply_affordability(b_sal, state.cash, fee, full_seats)
 			if full_seats:
 				b_sal.tooltip_text = "办公工位已满（%d/%d），请先扩建写字楼" % [state.staff.size(), EstateSim.total_staff_capacity(state)]
@@ -560,7 +569,10 @@ static func _build_talent_card(
 			b_mg.text = "%s管理 %s" % [verb_s, fee_tag]
 			b_mg.tooltip_text = "%s至管理部（支付 1 倍月薪 %s）" % [verb_s, fee_tag]
 			b_mg.custom_minimum_size = Vector2(0, 30)
-			ThemeFactory.style_accent_button(b_mg, ThemeFactory.COL_PURPLE, ThemeFactory.COL_PURPLE.lightened(0.1))
+			if is_rec_mg:
+				ThemeFactory.style_accent_button(b_mg, ThemeFactory.COL_PURPLE, ThemeFactory.COL_PURPLE.lightened(0.1))
+			else:
+				ThemeFactory.style_role_button(b_mg, "secondary", 7)
 			UiWidgets.apply_affordability(b_mg, state.cash, fee, full_seats)
 			if full_seats:
 				b_mg.tooltip_text = "办公工位已满（%d/%d），请先扩建写字楼" % [state.staff.size(), EstateSim.total_staff_capacity(state)]

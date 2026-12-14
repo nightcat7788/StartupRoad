@@ -231,10 +231,12 @@ void sky() {
 func apply_atmosphere(night: float, day_phase: float) -> void:
 	var n: float = clampf(night, 0.0, 1.0)
 	var era_idx: int = _map_era()
-	if absf(n - _last_night_val) < 0.004 and _last_night_val >= 0.0 and era_idx == _last_map_era:
+	var dec_era: int = _city_decade_era()
+	var era_key: int = era_idx * 10 + dec_era
+	if absf(n - _last_night_val) < 0.004 and _last_night_val >= 0.0 and era_key == _last_map_era:
 		return
 	_last_night_val = n
-	_last_map_era = era_idx
+	_last_map_era = era_key
 	var dusk: float = clampf(1.0 - absf(n - 0.5) * 2.1, 0.0, 1.0)
 	var daylight: float = clampf(1.0 - n * 1.45, 0.0, 1.0)
 	var moonlight: float = smoothstep(0.56, 0.94, n)
@@ -250,16 +252,18 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 	if _sky_mat != null:
 		_sky_mat.set_shader_parameter("u_night", n)
 		_sky_mat.set_shader_parameter("u_dusk", dusk)
-		_sky_mat.set_shader_parameter("u_era", float(era_idx))
+		# 四时代天空色温连续插值（0.0=1984 暖晨 -> 0.67=1993 千禧 -> 1.33=2003 晴蓝 -> 2.0=2014+ 智算晶蓝）
+		_sky_mat.set_shader_parameter("u_era", float(dec_era) * 0.6667)
 		_sky_mat.set_shader_parameter("u_sun_dir", sun_dir)
 	if _env != null:
-		# 三年代昼间环境光色温：1984 暖晨沙石 -> 2000 清朗晴空 -> 2020 晶透晨蓝
-		var day_amb: Color = Color("#DCD6CA") if era_idx == 0 else (Color("#CFD9E4") if era_idx == 1 else Color("#C4DCEF"))
+		# 四时代昼间环境光色温：1984 暖晨沙石 -> 1993 朗润米蓝 -> 2003 现代瓷蓝 -> 2014+ 晶透晨蓝
+		var day_amb_arr: Array[Color] = [Color("#DFD6C7"), Color("#D4DCE4"), Color("#CBDAE8"), Color("#C2DCF0")]
+		var day_amb: Color = day_amb_arr[clampi(dec_era, 0, 3)]
 		_env.ambient_light_color = day_amb.lerp(Color("#C99E80"), dusk * 0.60).lerp(Color("#556A88"), n)
-		_env.ambient_light_energy = lerpf(0.41 if era_idx == 2 else 0.40, 0.34, n)
-		_env.tonemap_exposure = lerpf(0.77 if era_idx == 0 else (0.76 if era_idx == 1 else 0.78), 0.94, n)
-		_env.glow_intensity = lerpf(0.08 if era_idx == 2 else 0.0, 0.28 if era_idx == 2 else 0.26, maxf(night_glow, dusk * 0.45))
-		_env.glow_bloom = lerpf(0.02 if era_idx == 2 else 0.0, 0.08, maxf(night_glow, dusk * 0.35))
+		_env.ambient_light_energy = lerpf(0.41 if dec_era >= 3 else 0.40, 0.34, n)
+		_env.tonemap_exposure = lerpf(0.77 if dec_era == 0 else (0.76 if dec_era <= 2 else 0.78), 0.94, n)
+		_env.glow_intensity = lerpf(0.08 if dec_era >= 3 else 0.0, 0.28 if dec_era >= 3 else 0.26, maxf(night_glow, dusk * 0.45))
+		_env.glow_bloom = lerpf(0.02 if dec_era >= 3 else 0.0, 0.08, maxf(night_glow, dusk * 0.35))
 	if _sun != null:
 		if moonlight > 0.02:
 			_sun.light_color = Color("#A8C0E0")
@@ -267,30 +271,38 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 			_sun.shadow_opacity = 0.62
 			_sun.rotation_degrees = Vector3(-42.0, 128.0, 0.0)
 		else:
-			var day_sun_col: Color = Color("#FFF0D8") if era_idx == 0 else (Color("#F6F9FC") if era_idx == 1 else Color("#EAF4FF"))
+			var day_sun_arr: Array[Color] = [Color("#FFF0D4"), Color("#FBF8F2"), Color("#F2F7FC"), Color("#E6F3FF")]
+			var day_sun_col: Color = day_sun_arr[clampi(dec_era, 0, 3)]
 			_sun.light_color = day_sun_col.lerp(Color("#FFA668"), dusk * 0.88)
-			_sun.light_energy = (1.03 if era_idx == 0 else (1.02 if era_idx == 1 else 1.05)) * daylight * (1.0 - 0.24 * dusk)
+			_sun.light_energy = (1.03 if dec_era == 0 else (1.02 if dec_era <= 2 else 1.05)) * daylight * (1.0 - 0.24 * dusk)
 			_sun.shadow_opacity = 0.88
 			_sun.rotation_degrees = Vector3(elev_deg, azim_deg, 0.0)
 	if _fill_light != null:
-		var fill_day: Color = Color("#D6DFEC") if era_idx == 0 else (Color("#C6DCF0") if era_idx == 1 else Color("#B4DCFA"))
+		var fill_arr: Array[Color] = [Color("#DADEE8"), Color("#CEE0EE"), Color("#C2DCF2"), Color("#B0DAFA")]
+		var fill_day: Color = fill_arr[clampi(dec_era, 0, 3)]
 		_fill_light.light_color = fill_day.lerp(Color("#7C94B8"), n)
 		_fill_light.light_energy = lerpf(0.24, 0.16, n)
 		_fill_light.rotation_degrees = Vector3(-34.0, -142.0, 0.0)
 
-	# 三年代共享地景与建筑基础材质实时色板演进（O(1) 零贴图重烘烤）
+	# 四时代共享地景与建筑基础材质实时色板演进（O(1) 零贴图重烘烤）
 	if _mat_concrete != null:
-		_mat_concrete.albedo_color = Color("#C4BEB3") if era_idx == 0 else (Color("#B4BCC6") if era_idx == 1 else Color("#C2CCD7"))
+		var conc_arr: Array[Color] = [Color("#C6BEB1"), Color("#BCBFC4"), Color("#B6C0CA"), Color("#C2CDD8")]
+		_mat_concrete.albedo_color = conc_arr[clampi(dec_era, 0, 3)]
 	if _mat_housing_plaster != null:
-		_mat_housing_plaster.albedo_color = Color("#CBC2B4") if era_idx == 0 else (Color("#C5CAD2") if era_idx == 1 else Color("#CFD8E2"))
+		var pl_arr: Array[Color] = [Color("#CDC2B2"), Color("#C8C7C4"), Color("#C6CDD5"), Color("#D0DAE4")]
+		_mat_housing_plaster.albedo_color = pl_arr[clampi(dec_era, 0, 3)]
 	if _mat_housing_plaster_warm != null:
-		_mat_housing_plaster_warm.albedo_color = Color("#C9AA8E") if era_idx == 0 else (Color("#C7CBD2") if era_idx == 1 else Color("#C6D2DF"))
+		var plw_arr: Array[Color] = [Color("#CCA98B"), Color("#CBBAA8"), Color("#C6CCD4"), Color("#C6D3E0")]
+		_mat_housing_plaster_warm.albedo_color = plw_arr[clampi(dec_era, 0, 3)]
 	if _mat_civic_cream != null:
-		_mat_civic_cream.albedo_color = Color("#D0C7B7") if era_idx == 0 else (Color("#C9CED5") if era_idx == 1 else Color("#D3DDE7"))
+		var cc_arr: Array[Color] = [Color("#D2C7B5"), Color("#CECBBF"), Color("#CAD0D8"), Color("#D4DFE8")]
+		_mat_civic_cream.albedo_color = cc_arr[clampi(dec_era, 0, 3)]
 	if _mat_pitch_green != null:
-		_mat_pitch_green.albedo_color = Color("#5B7E4A") if era_idx == 0 else (Color("#50724A") if era_idx == 1 else Color("#468262"))
+		var pg_arr: Array[Color] = [Color("#5D7F48"), Color("#567A4B"), Color("#4D7953"), Color("#448464")]
+		_mat_pitch_green.albedo_color = pg_arr[clampi(dec_era, 0, 3)]
 	if _mat_asphalt != null:
-		_mat_asphalt.albedo_color = Color("#52575E") if era_idx == 0 else (Color("#47515C") if era_idx == 1 else Color("#3E4B5B"))
+		var as_arr: Array[Color] = [Color("#54585E"), Color("#4E555E"), Color("#45505C"), Color("#3D4B5B")]
+		_mat_asphalt.albedo_color = as_arr[clampi(dec_era, 0, 3)]
 
 	# 白昼零自发光、入夜克制精准分级点亮（所有材质严守 < 1.35 不冲白，还原博物馆级沙盘色彩）
 	var win_e: float = 0.98 * night_glow
@@ -1091,9 +1103,11 @@ func _build_central_fountain(parent: Node3D) -> void:
 # ==============================================================================
 
 func _apply_atmosphere_era() -> void:
-	# 1. 同步三年代天空色温、日光、共享地面/绿植材质与 2020 智慧微光
+	# 1. 同步四时代天空色温、日光、共享地面/绿植材质、车队/服饰/单车与 2020 智慧微光
 	var era_now: int = _map_era()
-	if era_now != _last_map_era:
+	var dec_now: int = _city_decade_era()
+	var era_key: int = era_now * 10 + dec_now
+	if era_key != _last_map_era:
 		apply_atmosphere(maxf(0.0, _last_night_val), 0.25)
 		if has_method("_sync_traffic_era"):
 			call("_sync_traffic_era")

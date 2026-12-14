@@ -176,13 +176,13 @@ static func _price_bay(right: VBoxContainer, price_s: String, cost_s: String, ti
 
 
 # 广宣行：「广告」+ 三档键；tail 追加该卡片特有的尾随动作（促销 / 清仓腾位）
-static func _ad_row(right: VBoxContainer, state: GameState, prod: Dictionary, is_agency: bool, pkey: String, accent: Color, notify: Callable, tail: Array) -> void:
+static func _ad_row(right: VBoxContainer, state: GameState, prod: Dictionary, is_agency: bool, pkey: String, accent: Color, notify: Callable, tail: Array, is_retired_override: bool = false) -> void:
 	var hb: HBoxContainer = _row(right, 5)
 	var l_ad: Label = UiWidgets.make_label("广告", ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB, true)
 	l_ad.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(l_ad)
 	# 已退市 / 老化的存量品不再投放广宣（与 MarketSim.set_product_ad_tier 的拒绝同口径）：不给可点的档位键
-	if bool(prod.get("retired", false)) or bool(prod.get("obsolete", false)):
+	if is_retired_override or bool(prod.get("retired", false)) or bool(prod.get("obsolete", false)):
 		var l_off: Label = UiWidgets.make_label("已停产 · 停投", ThemeFactory.FONT_META, ThemeFactory.COL_MUTED)
 		l_off.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		hb.add_child(l_off)
@@ -507,7 +507,7 @@ static func make_agency_card(
 		b_liq.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b_liq.tooltip_text = "库存已清空，两次点击移出货架并腾出 1 个代理柜位" if ag_stock <= 0 else "两步防误触：按进价 65 折变现剩余 %d 台库存（约 %s）并腾出 1 个代理柜位" % [ag_stock, ThemeFactory.fmt_compact_money(est_salvage)]
 		tail.append(b_liq)
-	_ad_row(right, state, ag, true, "ag:%d" % pid, ThemeFactory.COL_AGENCY, on_notify, tail)
+	_ad_row(right, state, ag, true, "ag:%d" % pid, ThemeFactory.COL_AGENCY, on_notify, tail, is_ret_ag)
 
 
 # 实付 ÷ 原价得到的真实折扣（含批量、主角与等级返点），用于补货键上的「N折」

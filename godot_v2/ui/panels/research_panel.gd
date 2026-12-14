@@ -29,7 +29,8 @@ static func render(
 	on_upgrade_product: Callable = Callable(),
 	rd_route: int = 1,
 	on_select_route: Callable = Callable(),
-	on_goto_hire: Callable = Callable()
+	on_goto_hire: Callable = Callable(),
+	on_goto_map: Callable = Callable()
 ) -> LineEdit:
 	var lab: Dictionary = TalentSim.room_power(state, "lab")
 	var labs: Array = EstateSim.sites_by_role(state, "lab")
@@ -85,6 +86,14 @@ static func render(
 		UiWidgets.apply_affordability(b_fac, state.cash, fac_cost)
 		b_fac.pressed.connect(func() -> void: on_notify.call(EstateSim.upgrade_office_facility(state, "lab"), "unlock"))
 	stat_strip.add_child(b_fac)
+	if on_goto_map.is_valid():
+		var b_rd_map: Button = UiWidgets.make_icon_button("地图扩建研发 →", "estate", 0.0)
+		b_rd_map.custom_minimum_size = Vector2(128, ThemeFactory.eff_btn_height(28.0))
+		b_rd_map.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b_rd_map.tooltip_text = "前往中关村 3D 地图租入或购置独立研发中心，增加并行研发项目上限"
+		UiWidgets.style_console_key(b_rd_map, false, ThemeFactory.COL_GOLD, true)
+		b_rd_map.pressed.connect(func() -> void: on_goto_map.call("lab"))
+		stat_strip.add_child(b_rd_map)
 
 	var fhb: HBoxContainer = HBoxContainer.new()
 	fhb.add_theme_constant_override("separation", 6)
@@ -146,7 +155,8 @@ static func render(
 		on_set_focus,
 		on_select_budget,
 		on_select_route,
-		on_goto_hire
+		on_goto_hire,
+		on_goto_map
 	)
 
 
@@ -412,7 +422,7 @@ static func _render_own_products_tab(
 			ThemeFactory.style_ghost_button(b_promo, ThemeFactory.COL_MUTED, 7)
 		else:
 			b_promo.text = "办新品发布会 (%s)" % ThemeFactory.fmt_compact_money(promo_cost)
-			b_promo.tooltip_text = "DOS 经典新品推介会：热度 +30、3 月热销 +16%、声望 +2，并现场斩获 1 笔机构大单"
+			b_promo.tooltip_text = "举办新品推介会：热度 +30、3 月热销 +16%、声望 +2，并现场斩获 1 笔机构大单"
 			ThemeFactory.style_accent_button(b_promo, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER, Color.WHITE, 7)
 			UiWidgets.apply_affordability(b_promo, state.cash, promo_cost)
 			b_promo.pressed.connect(func() -> void: on_notify.call(MarketSim.run_product_launch_event(state, data, oid), "unlock"))

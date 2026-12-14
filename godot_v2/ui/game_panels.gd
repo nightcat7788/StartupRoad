@@ -973,7 +973,8 @@ func _render_research_panel() -> void:
 			_rd_route = ridx
 			sfx_requested.emit("click")
 			refresh(),
-		func() -> void: open_panel("talent", 1)
+		func() -> void: open_panel("talent", 1),
+		func(role: String) -> void: request_map_for_role(role)
 	)
 
 func _adjust_focus(idx: int, delta_v: int) -> void:

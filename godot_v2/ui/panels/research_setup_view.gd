@@ -42,10 +42,9 @@ class BlueprintRadar5 extends Control:
 		while gy < h - 4.0:
 			draw_line(Vector2(3.0, gy), Vector2(w - 3.0, gy), gcol, 1.0)
 			gy += 16.0
-		_draw_iso_box(Vector2(w * 0.17, h * 0.43))
-		# 五边形雷达网（3 层）
-		var ctr: Vector2 = Vector2(w * 0.63, h * 0.46)
-		var rad: float = minf(w * 0.20, h * 0.33)
+		# 五边形雷达网居中舒展渲染（3 层，释放全幅空间让五轴数值清晰易读）
+		var ctr: Vector2 = Vector2(w * 0.50, h * 0.48)
+		var rad: float = minf(w * 0.24, h * 0.35)
 		var angs: Array = []
 		for i in range(n):
 			angs.append(-PI * 0.5 + float(i) * TAU / float(n))
@@ -154,7 +153,8 @@ static func render(
 	on_set_focus: Callable,
 	on_select_budget: Callable,
 	on_select_route: Callable,
-	on_goto_hire: Callable
+	on_goto_hire: Callable,
+	on_goto_map: Callable = Callable()
 ) -> LineEdit:
 	# 收集在职研发人员供项目主程切换
 	var lab_staff: Array = []
@@ -214,7 +214,7 @@ static func render(
 		p_meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		p_meta.clip_text = true
 		p_meta.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		p_meta.tooltip_text = "DOS 研发隐患指数：≤8% 享稳定加分 +2；≥24% 将拉低首发口碑并产生退货损耗，建议先做封测除虫（完整 100% 收尾自动清除 14%）"
+		p_meta.tooltip_text = "研发品质隐患指数：≤8% 享稳定加分 +2；≥24% 将拉低首发口碑并产生退货损耗，建议先做封测除虫（完整 100% 收尾自动清除 14%）"
 		th.add_child(p_meta)
 
 		var proj_id_cap: int = int(proj.get("id", -1))
@@ -784,11 +784,23 @@ static func render(
 		rd_name_edit.text_changed.connect(func(nt: String) -> void: on_name_changed.call(nt))
 		launch_row.add_child(rd_name_edit)
 
-		var go_btn: Button = UiWidgets.make_icon_button("先去招募研发工程师 →" if lab_staff.is_empty() else "立项启动研发（%s）" % ThemeFactory.fmt_money(eff_dev_cost), "research", 224)
+		var slots_full_rd: bool = state.active_projects.size() >= max_rd
+		var go_txt: String = "先去招募研发工程师 →" if lab_staff.is_empty() else (
+			"并行槽已满 (%d/%d) · 地图扩建研发 →" % [state.active_projects.size(), max_rd] if slots_full_rd else "立项启动研发（%s）" % ThemeFactory.fmt_money(eff_dev_cost)
+		)
+		var go_btn: Button = UiWidgets.make_icon_button(go_txt, "estate" if (slots_full_rd and not lab_staff.is_empty()) else "research", 232)
 		if lab_staff.is_empty() and on_goto_hire.is_valid():
 			ThemeFactory.style_role_button(go_btn, "gold", 6)
 			go_btn.tooltip_text = "研发实验室当前暂无技术人员，点击直接前往【海淀人才市场】招募研发工程师"
 			go_btn.pressed.connect(func() -> void: on_goto_hire.call())
+		elif slots_full_rd:
+			ThemeFactory.style_role_button(go_btn, "gold", 6)
+			go_btn.tooltip_text = "当前并行研发槽位已满（%d/%d），前往 3D 地图租入或购置独立研发中心即可扩充并行上限" % [state.active_projects.size(), max_rd]
+			if on_goto_map.is_valid():
+				go_btn.pressed.connect(func() -> void: on_goto_map.call("lab"))
+			else:
+				go_btn.disabled = true
+				ThemeFactory.apply_disabled_state(go_btn)
 		else:
 			ThemeFactory.style_role_button(go_btn, "positive", 6)
 			UiWidgets.apply_affordability(go_btn, state.cash, eff_dev_cost)

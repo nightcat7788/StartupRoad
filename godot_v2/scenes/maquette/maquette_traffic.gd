@@ -346,22 +346,28 @@ func _build_vehicles_and_pedestrians() -> void:
 
 
 func _sync_traffic_era() -> void:
-	# 按三年代演进实时更新车队色板与 2020 无人机群显隐（仅在跨年代时执行，零每帧开销）
+	# 按 4 时代演进实时更新车队涂装、居民服饰色板、中关村单车（80s 凤凰黑绿 -> 2014+ 共享单车彩车）与低空无人机显隐
 	var era_idx: int = _map_era()
+	var dec_era: int = _city_decade_era()
 	if _veh_body_mm != null and not _vehicles.is_empty():
-		var pal_1984: Array[Color] = [
+		var pal_84: Array[Color] = [
 			Color("#6B8468"), Color("#3A76A8"), Color("#D6C69C"),
 			Color("#964E48"), Color("#647482"), Color("#DCD5C2"),
 		]
-		var pal_2000: Array[Color] = [
+		var pal_93: Array[Color] = [
+			Color("#EEF3F8"), Color("#2B7CB3"), Color("#F2C94C"),
+			Color("#C95B48"), Color("#5C7388"), Color("#E6EAEF"),
+		]
+		var pal_03: Array[Color] = [
 			Color("#F4F8FB"), Color("#1E88A8"), Color("#E6B43C"),
-			Color("#D66853"), Color("#567085"), Color("#E8EEF2"),
+			Color("#D66853"), Color("#3A4F63"), Color("#DCE5EE"),
 		]
-		var pal_2020: Array[Color] = [
-			Color("#F4F8FC"), Color("#1F5A8A"), Color("#6CC4EE"),
-			Color("#C6D2DE"), Color("#DFC285"), Color("#E8F2F9"),
+		var pal_14: Array[Color] = [
+			Color("#F6FAFE"), Color("#1E689A"), Color("#4CC5F0"),
+			Color("#C6D4E2"), Color("#DFC285"), Color("#E4F3FC"),
 		]
-		var pal: Array[Color] = pal_1984 if era_idx == 0 else (pal_2000 if era_idx == 1 else pal_2020)
+		var pals: Array = [pal_84, pal_93, pal_03, pal_14]
+		var pal: Array[Color] = pals[clampi(dec_era, 0, 3)]
 		for vi in range(_vehicles.size()):
 			var v: Dictionary = _vehicles[vi]
 			var i: int = int(v["idx"])
@@ -369,6 +375,30 @@ func _sync_traffic_era() -> void:
 			var is_taxi: bool = int(v["taxi_idx"]) >= 0
 			var col_b: Color = pal[1] if is_bus else (pal[2] if is_taxi else pal[i % pal.size()])
 			_veh_body_mm.set_instance_color(i, col_b)
+	if _ped_body_mm != null and _ped_arm_l_mm != null and _ped_arm_r_mm != null:
+		# 居民服饰四时代变迁：80s 蓝绿工装 -> 90s 商旅西装 -> 00s 现代通勤 -> 10s-20s 科创潮服
+		var coats_84: Array[Color] = [Color("#2B4962"), Color("#4B6448"), Color("#6E6A58"), Color("#3E5469"), Color("#8C6D4C"), Color("#4A5D5E")]
+		var coats_93: Array[Color] = [Color("#2E485E"), Color("#B9634B"), Color("#3B7A75"), Color("#C59142"), Color("#4D6B57"), Color("#7E5A68")]
+		var coats_03: Array[Color] = [Color("#365470"), Color("#E6DFD1"), Color("#2E7D87"), Color("#C86452"), Color("#56667A"), Color("#D4A14C")]
+		var coats_14: Array[Color] = [Color("#E9EEF4"), Color("#3B82A6"), Color("#3AA688"), Color("#475569"), Color("#59B8D8"), Color("#E2C686")]
+		var coat_pals: Array = [coats_84, coats_93, coats_03, coats_14]
+		var cp_sel: Array[Color] = coat_pals[clampi(dec_era, 0, 3)]
+		var total_p: int = _ped_body_mm.instance_count
+		for ri in range(total_p):
+			var c_coat: Color = cp_sel[(ri * 3 + (ri / 5)) % cp_sel.size()]
+			var c_arm: Color = c_coat.darkened(0.06)
+			_ped_body_mm.set_instance_color(ri, c_coat)
+			_ped_arm_l_mm.set_instance_color(ri, c_arm)
+			_ped_arm_r_mm.set_instance_color(ri, c_arm)
+	if _bike_frame_mm != null and not _cyclists.is_empty():
+		var bikes_84: Array[Color] = [Color("#20262A"), Color("#23493B"), Color("#2C3E4A"), Color("#33383C")]
+		var bikes_03: Array[Color] = [Color("#3C627A"), Color("#8E4239"), Color("#2F5A4B"), Color("#C9A255")]
+		var bikes_14: Array[Color] = [Color("#FACC15"), Color("#38BDF8"), Color("#34D399"), Color("#FB923C")]
+		var bpal: Array[Color] = bikes_84 if dec_era <= 1 else (bikes_03 if dec_era == 2 else bikes_14)
+		for ci in range(_cyclists.size()):
+			var bcol: Color = bpal[ci % bpal.size()]
+			_bike_frame_mm.set_instance_color(ci * 2, bcol)
+			_bike_frame_mm.set_instance_color(ci * 2 + 1, bcol)
 	if _drone_body_mmi != null:
 		_drone_body_mmi.visible = (era_idx >= 2)
 	if _drone_glow_mmi != null:

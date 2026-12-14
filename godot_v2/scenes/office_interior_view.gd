@@ -54,22 +54,42 @@ class OfficeStaticLayer extends Control:
 			return
 		var s: Vector2 = size
 		var tier: int = owner_view._visual_tier()
-		# 1. 全新深海午夜蓝 4 层大厦纵切面（原汁原味直出高对比建筑暖光，不再套用旧版强偏色滤镜）
-		draw_rect(Rect2(Vector2.ZERO, s), Color(0.055, 0.098, 0.165, 1.0), true)
+		var y: int = owner_view.state.year
+		var dec_era: int = 3 if y >= 2014 else (2 if y >= 2003 else (1 if y >= 1993 else 0))
+		var night_v: float = clampf(owner_view._atmo_night, 0.0, 1.0)
+		# 1. 四时代 + 城市昼夜同步天幕底色（1984 暖晨蓝灰 -> 1993 千禧晴蓝 -> 2003 现代瓷蓝 -> 2014+ 智算晶蓝；入夜平滑过渡至深海午夜蓝）
+		var day_skies: Array[Color] = [
+			Color(0.24, 0.30, 0.38, 1.0),
+			Color(0.18, 0.28, 0.40, 1.0),
+			Color(0.15, 0.27, 0.42, 1.0),
+			Color(0.11, 0.24, 0.39, 1.0),
+		]
+		var night_sky: Color = Color(0.055, 0.098, 0.165, 1.0)
+		var base_bg: Color = day_skies[dec_era].lerp(night_sky, night_v)
+		draw_rect(Rect2(Vector2.ZERO, s), base_bg, true)
 		var bg_tex: Texture2D = ThemeFactory.get_office_bg_tex(tier)
 		if bg_tex != null:
 			# 背景贴图矩形必须与父层算出的完全一致（否则人物落点会与背景错位）
-			draw_texture_rect(bg_tex, owner_view._compute_bg_rect(s, tier), false, Color.WHITE)
-		# 顶部与底部极轻微暮色暗边（平滑衔接午夜蓝 HUD，绝不压暗楼体暖光）
+			var tint_day: Array[Color] = [
+				Color(1.03, 0.99, 0.94, 1.0),
+				Color(1.01, 1.01, 1.00, 1.0),
+				Color(0.99, 1.01, 1.04, 1.0),
+				Color(0.97, 1.02, 1.06, 1.0),
+			]
+			var tex_mod: Color = tint_day[dec_era].lerp(Color(0.94, 0.96, 1.0, 1.0), night_v)
+			draw_texture_rect(bg_tex, owner_view._compute_bg_rect(s, tier), false, tex_mod)
+		# 顶部与底部极轻微氛围暗边（平滑衔接 HUD，绝不压暗楼体暖光）
+		var rim_c: Color = Color(0.04, 0.08, 0.14, 1.0)
 		for gi in range(4):
 			var frac_t: float = 1.0 - float(gi) / 4.0
-			draw_rect(Rect2(0, float(gi) * 12.0, s.x, 13.0), Color(0.04, 0.08, 0.14, 0.18 * frac_t), true)
+			draw_rect(Rect2(0, float(gi) * 12.0, s.x, 13.0), Color(rim_c.r, rim_c.g, rim_c.b, 0.18 * frac_t), true)
 			var frac_b: float = float(gi + 1) / 4.0
-			draw_rect(Rect2(0, s.y - 54.0 + float(gi) * 13.0, s.x, 14.0), Color(0.04, 0.08, 0.14, 0.22 * frac_b), true)
+			draw_rect(Rect2(0, s.y - 54.0 + float(gi) * 13.0, s.x, 14.0), Color(rim_c.r, rim_c.g, rim_c.b, 0.22 * frac_b), true)
 
 
 var data: DataLoader = null
 var state: GameState = null
+var _atmo_night: float = 0.0
 
 var _zone_rects: Dictionary = {}
 var _zone_pins: Dictionary = {}
@@ -300,6 +320,15 @@ func _apply_static_layer_rect() -> void:
 	_static_layer.offset_bottom = 0.0
 
 
+func set_atmosphere_night(night_val: float) -> void:
+	var n: float = clampf(night_val, 0.0, 1.0)
+	var prev_bucket: int = int(round(_atmo_night * 2.0))
+	var next_bucket: int = int(round(n * 2.0))
+	_atmo_night = n
+	if visible and prev_bucket != next_bucket and _static_layer != null:
+		_static_layer.queue_redraw()
+
+
 func _visual_tier() -> int:
 	if state == null:
 		return 1
@@ -433,18 +462,6 @@ func _build_hq_badge() -> void:
 	_hq_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hq_title.clip_text = true
 	top_r.add_child(_hq_title)
-
-	var b_map: Button = Button.new()
-	b_map.text = "←3D沙盘"
-	b_map.tooltip_text = "切换回中关村 3D 实景大地图 (快捷键 1 / Tab)"
-	b_map.custom_minimum_size = Vector2(64, 24)
-	b_map.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	b_map.add_theme_font_size_override("font_size", 11)
-	b_map.add_theme_font_override("font", ThemeFactory.get_bold_font())
-	ThemeFactory.style_hud_button(b_map, ThemeFactory.COL_AGENCY, 6, 6, 2)
-	UiWidgets.attach_button_juice(b_map)
-	b_map.pressed.connect(func() -> void: zone_clicked.emit("city_table"))
-	top_r.add_child(b_map)
 
 	_hq_exp_btn = Button.new()
 	_hq_exp_btn.text = "扩建"
@@ -650,7 +667,10 @@ func refresh_drawer() -> void:
 	if state == null or data == null or _hq_badge == null:
 		return
 	var tier: int = clampi(state.office_tier, 1, 3)
+	var y_hq: int = state.year
+	var era_tag_hq: String = "AI智算时代" if y_hq >= 2014 else ("移动互联时代" if y_hq >= 2003 else ("电脑城时代" if y_hq >= 1993 else "电子街起步"))
 	_hq_title.text = "Lv.%d %s" % [tier, _tier_name(tier)]
+	_hq_title.tooltip_text = "%d年 · %s · 总部实景剖面随年代与资产规模演进" % [y_hq, era_tag_hq]
 	if _hq_exp_btn != null:
 		if tier >= 3:
 			_hq_exp_btn.text = "设施"
@@ -725,9 +745,9 @@ func refresh_drawer() -> void:
 			ThemeFactory.style_role_button(ub, "gold", 6)
 			UiWidgets.apply_affordability(ub, state.cash, next_cost)
 			if ub.disabled:
-				# 暗底侧栏上的禁用态使用沉稳暗石板灰，不再反白抢戏
-				ub.add_theme_stylebox_override("disabled", ThemeFactory.make_box(Color(0.14, 0.20, 0.28, 0.85), Color(0.28, 0.37, 0.48, 0.60), 6, 1, 8, 4))
-				ub.add_theme_color_override("font_disabled_color", Color(0.55, 0.64, 0.74, 0.90))
+				# 暗底侧栏上的禁用态使用沉稳暗石板灰（高对比可读，不反白抢戏）
+				ub.add_theme_stylebox_override("disabled", ThemeFactory.make_box(Color(0.15, 0.22, 0.31, 0.90), Color(0.32, 0.43, 0.56, 0.68), 6, 1, 8, 4))
+				ub.add_theme_color_override("font_disabled_color", Color(0.71, 0.79, 0.87, 0.94))
 
 	# 底部凹槽保留实时经营告警（研发进度 / 展厅缺货）
 	if _hq_live_status != null:
@@ -1427,6 +1447,15 @@ func _draw() -> void:
 			draw_rect(Rect2(pb_r.position.x + 6.0, pb_r.position.y + 13.0, tr_w, 2.5), Color(1, 1, 1, 0.16), true)
 			draw_rect(Rect2(pb_r.position.x + 6.0, pb_r.position.y + 13.0, maxf(3.0, tr_w * pct_val / 100.0), 2.5), ThemeFactory.COL_GOLD, true)
 
+	# 3d. 2014+ 智算时代 1F 全息城市沙盘微光脉冲环（零每帧对象分配）
+	if not _overlay_dimmed and state.year >= 2014 and rooms_cfg.has("city_table"):
+		var ct_cfg: Dictionary = rooms_cfg["city_table"] as Dictionary
+		var ct_pt: Vector2 = _norm_pt(bg_rect, ct_cfg.get("pin", Vector2(0.58, 0.78))) + Vector2(0.0, 14.0)
+		var holo_p: float = 0.5 + 0.5 * sin(_anim_t * 2.4)
+		var r_h: float = 20.0 + holo_p * 8.0
+		var holo_c: Color = Color(0.28, 0.84, 0.96, 0.28 * (1.0 - holo_p * 0.45))
+		draw_arc(ct_pt, r_h, 0.0, TAU, 28, holo_c, 1.5, true)
+
 	# 4. 建筑风房间铭牌置顶绘制（暖白博物纸底 + 2.5px 语义顶条 + 墨绿字，自动避让左上任务引导卡）
 	for zid in rooms_cfg.keys():
 		if _overlay_dimmed:
@@ -2005,7 +2034,7 @@ func _staff_status_info(member: Dictionary) -> Dictionary:
 		txt = "研发灵感就绪"
 		col = ThemeFactory.COL_GOLD
 	elif loy >= 75:
-		txt = "忠诚稳定"
+		txt = "状态良好"
 		col = ThemeFactory.COL_PRIMARY
 	var bubble: String = ""
 	if loy >= 60 and is_lead:
