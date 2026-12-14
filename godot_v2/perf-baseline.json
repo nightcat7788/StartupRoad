@@ -1,5 +1,5 @@
 {
-  "version": "3.0.0",
+  "version": "3.1.0",
   "renderer": "gl_compatibility",
   "resolution": "1366x820",
   "reference_gpu": "Intel Arc 130T GPU (OpenGL 3.3.0)",
