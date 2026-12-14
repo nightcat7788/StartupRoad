@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 373,
-  "uncompressed_bytes": 47561398,
+  "uncompressed_bytes": 47558536,
   "files": [
     {
       "path": ".gitattributes",
@@ -1580,8 +1580,8 @@
     },
     {
       "path": "godot_v2/scenes/intro_scroll_overlay.gd",
-      "size": 28613,
-      "sha256": "2aab62ce824d825df9541d912ee029670a2a592f4b645987fc3d451f24267f14"
+      "size": 25751,
+      "sha256": "15205af74f277573c608a44a39befe9a47469290d615a14a999e425a10cbe798"
     },
     {
       "path": "godot_v2/scenes/landmark_build_context.gd",
