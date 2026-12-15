@@ -19,7 +19,7 @@ const COMPANY_AD_TIERS: Array = [
 	{"tier": 3, "name": "全城飞艇霸屏", "short": "飞艇霸屏", "cost": 55000, "sales_bonus": 0.18, "rep_gain": 2, "rep_every": 1, "rep_cap": 95, "aw_gain": 6.0, "spots": "电子城巨幕 + 跨河金拱 + 鎏金广告飞艇巡航"},
 ]
 
-# DOS 经典三级自研销售渠道：零抽成直营 / 中关村联销分摊客流 / 全国总代分销破吞吐上限
+# 三级自研铺货模式（单品级）：决定自有门店客流分担比例与让利幅度，与下游区域分销网络叠加生效
 const SALES_CHANNELS: Array = [
 	{"idx": 0, "name": "总部直销", "fee_rate": 0.00, "vol_mult": 1.00, "store_load_ratio": 1.00, "desc": "零渠道抽成（100%留存毛利），全量占用自有门店吞吐"},
 	{"idx": 1, "name": "中关村联销", "fee_rate": 0.08, "vol_mult": 1.24, "store_load_ratio": 0.65, "desc": "分销让利 8% · 销量 +24% · 35% 销量走外部摊位不挤占自有门店"},

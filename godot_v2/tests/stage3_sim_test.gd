@@ -1923,3 +1923,42 @@ func _test_category_lifecycle_realworld_sunset(data: DataLoader) -> void:
 	var st_sp88: GameState = TurnEngine.create_new_game(data, "speculator", "间谍平衡测企", 9923)
 	st_sp88.year = 1988
 	_assert(RivalrySim.spy_op_cost(st_sp88, "tech_espionage") < NpcEventSim.rival_license_cost(st_sp88), "Phase 2A Espionage Rebalance: tech_espionage costs less than legal patent_license (%d < %d)" % [RivalrySim.spy_op_cost(st_sp88, "tech_espionage"), NpcEventSim.rival_license_cost(st_sp88)])
+
+	# v3.2 Late protagonist arcs (2010–2024): every protagonist has >= 2 late events & 2010 scenario fires them
+	var late_protag_counts: Dictionary = {}
+	for ev_p in data.era_events:
+		var epd: Dictionary = ev_p as Dictionary
+		var rpid: String = String(epd.get("protagonist_id", ""))
+		if not rpid.is_empty() and int(epd.get("year", 0)) >= 2010:
+			late_protag_counts[rpid] = int(late_protag_counts.get(rpid, 0)) + 1
+	var all_protags_covered: bool = true
+	for pr_d in data.protagonists:
+		var pid_c: String = String((pr_d as Dictionary).get("id", ""))
+		if int(late_protag_counts.get(pid_c, 0)) < 2:
+			all_protags_covered = false
+	_assert(all_protags_covered, "v3.2 Late Protagonist Arcs: all 5 protagonists have >= 2 exclusive events in 2010-2024 (%s)" % str(late_protag_counts))
+	var st_p10: GameState = TurnEngine.create_new_game(data, "tsinghua", "后期剧情测企", 9924, 1, "2010")
+	st_p10.year = 2011
+	st_p10.month = 5
+	st_p10.pending_era_event = {}
+	var ev_p10: Array = []
+	ProgressionSim.check_era_events(st_p10, data, ev_p10)
+	_assert(String(st_p10.pending_era_event.get("id", "")) == "ev_protag_tsinghua_3", "v3.2 Late Protagonist Arc: 2010 scenario triggers ev_protag_tsinghua_3 in 2011-05")
+
+	# v3.2 Late talent legendary scarcity calibration (2014-2026 ratio in 45%..70%, no 93% inflation)
+	var late_tal_total: int = 0
+	var late_tal_leg: int = 0
+	for td_l in data.talents:
+		var t_dict: Dictionary = td_l as Dictionary
+		if int(t_dict.get("appear_year", 1984)) >= 2014:
+			late_tal_total += 1
+			if bool(t_dict.get("legendary", false)):
+				late_tal_leg += 1
+	var late_leg_ratio: float = float(late_tal_leg) / float(maxi(1, late_tal_total))
+	_assert(late_tal_total >= 20 and late_leg_ratio >= 0.45 and late_leg_ratio <= 0.70, "v3.2 Talent Scarcity: 2014+ legendary ratio calibrated in 45%%..70%% (got %d/%d = %.1f%%)" % [late_tal_leg, late_tal_total, late_leg_ratio * 100.0])
+
+	# v3.2 NoticeFlowController.classify_important_event extraction sanity
+	var nc_danger: Dictionary = NoticeFlowController.classify_important_event({"type": "lawsuit_alert", "title": "法务警报", "text": "test"})
+	var nc_gold: Dictionary = NoticeFlowController.classify_important_event({"type": "era_quest_ready", "title": "时代主线", "text": "test"})
+	var nc_info: Dictionary = NoticeFlowController.classify_important_event({"type": "stock_ipo", "title": "新股上市", "text": "test"})
+	_assert(String(nc_danger.get("severity", "")) == "danger" and String(nc_gold.get("severity", "")) == "gold" and String(nc_info.get("severity", "")) == "info", "v3.2 NoticeFlowController: classify_important_event routes danger/gold/info cleanly")

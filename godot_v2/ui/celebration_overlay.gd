@@ -300,7 +300,7 @@ func play_launch_gala(payload: Dictionary) -> void:
 	tw.tween_property(ribbon, "scale", Vector2(1.0, 1.0), 0.42).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(ribbon, "modulate:a", 1.0, 0.18)
 	elapsed += 0.42
-	tw.tween_callback(_play_sfx.bind("fanfare"))
+	tw.tween_callback(_play_sfx.bind("launch_hit"))
 	tw.tween_property(crest, "scale", Vector2(1.0, 1.0), 0.36).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(crest, "modulate:a", 1.0, 0.14)
 	elapsed += 0.36
@@ -456,7 +456,7 @@ func play_ipo_bell(payload: Dictionary) -> void:
 		bell.swing = sin(t * TAU * 2.3) * exp(-t * 3.2) * 0.9
 		bell.queue_redraw()
 	tw.parallel().tween_method(swing_fn, 0.0, 1.0, 0.70).set_delay(0.15)
-	tw.parallel().tween_callback(_play_sfx.bind("fanfare")).set_delay(0.15)
+	tw.parallel().tween_callback(_play_sfx.bind("ipo_bell")).set_delay(0.15)
 	elapsed += 0.85
 	tw.tween_property(val_lbl, "modulate:a", 1.0, 0.12)
 	if valuation > 0:

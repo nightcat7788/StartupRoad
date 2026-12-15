@@ -1741,7 +1741,7 @@
       "employer_cid": 0,
       "employer_name": "",
       "employer_title": "移动生态增长操盘手",
-      "legendary": true,
+      "legendary": false,
       "appear_year": 2015
     },
     {
@@ -1758,7 +1758,7 @@
       "employer_cid": 0,
       "employer_name": "",
       "employer_title": "政企数字化战略副总裁",
-      "legendary": true,
+      "legendary": false,
       "appear_year": 2018
     },
     {
@@ -1809,7 +1809,7 @@
       "employer_cid": 0,
       "employer_name": "",
       "employer_title": "云原生容器架构师",
-      "legendary": true,
+      "legendary": false,
       "appear_year": 2015
     },
     {
@@ -1826,7 +1826,7 @@
       "employer_cid": 0,
       "employer_name": "",
       "employer_title": "GPU 异构加速主程",
-      "legendary": true,
+      "legendary": false,
       "appear_year": 2016
     },
     {
@@ -1843,7 +1843,7 @@
       "employer_cid": 0,
       "employer_name": "",
       "employer_title": "政企信创大客户总监",
-      "legendary": true,
+      "legendary": false,
       "appear_year": 2017
     },
     {
@@ -1860,7 +1860,7 @@
       "employer_cid": 0,
       "employer_name": "",
       "employer_title": "全球供应链与合规副总裁",
-      "legendary": true,
+      "legendary": false,
       "appear_year": 2018
     },
     {
@@ -1877,7 +1877,7 @@
       "employer_cid": 0,
       "employer_name": "",
       "employer_title": "5G 基带与射频首席工程师",
-      "legendary": true,
+      "legendary": false,
       "appear_year": 2019
     },
     {
@@ -1894,7 +1894,7 @@
       "employer_cid": 0,
       "employer_name": "",
       "employer_title": "分布式湖仓数据库主程",
-      "legendary": true,
+      "legendary": false,
       "appear_year": 2020
     },
     {
@@ -1945,7 +1945,7 @@
       "employer_cid": 0,
       "employer_name": "",
       "employer_title": "智算中心产融运营总监",
-      "legendary": true,
+      "legendary": false,
       "appear_year": 2023
     },
     {
@@ -2200,7 +2200,7 @@
       "employer_cid": 0,
       "employer_name": "",
       "employer_title": "4G 通信基带与物联网硬件专家",
-      "legendary": true,
+      "legendary": false,
       "appear_year": 2014
     }
   ],

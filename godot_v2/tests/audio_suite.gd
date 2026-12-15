@@ -181,6 +181,13 @@ func _run_runtime_checks() -> void:
 	_audio.play_sfx("click")
 	var sfx_cache: Dictionary = _audio.get("_sfx_cache")
 	_assert(sfx_cache.has("click"), "SFX: play_sfx(\"click\") 应合成并缓存 click 音效流")
+	for special_k in ["ipo_bell", "launch_hit", "fanfare"]:
+		_audio.play_sfx(String(special_k))
+		_assert(sfx_cache.has(String(special_k)), "SFX: %s 应合成并缓存" % String(special_k))
+		var sw: AudioStreamWAV = sfx_cache.get(String(special_k)) as AudioStreamWAV
+		_assert(sw != null and _peak_abs(sw.data) > 500, "SFX: %s 波形非静音且无异常" % String(special_k))
+	_audio.play_sfx("warn")
+	_assert(sfx_cache.has("alert"), "SFX: warn 别名应归一映射到 alert 音效流")
 	var sfx_players: Array = _audio.get("_sfx_players")
 	_assert(not sfx_players.is_empty() and (sfx_players[0] as AudioStreamPlayer).stream != null,
 		"SFX: click 音效流应已挂到 SFX player 上（且播放必须经过 _sfx_play_if_device 守卫）")

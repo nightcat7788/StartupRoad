@@ -675,24 +675,30 @@ func _on_bgm_ready(era_key: String, wav: AudioStream) -> void:
 
 
 func _get_sfx_wav(kind: String) -> AudioStreamWAV:
-	if _sfx_cache.has(kind):
-		return _sfx_cache[kind]
+	var norm_kind: String = "alert" if kind == "warn" else kind
+	if _sfx_cache.has(norm_kind):
+		return _sfx_cache[norm_kind]
+	# 每项格式：[主频或和弦频数组, 时长(秒), 振幅, 音色模式(可选: "tone"|"bell")]
 	var notes: Array = []
-	match kind:
+	match norm_kind:
 		"click":
 			notes = [[680.0, 0.032, 0.26]]
 		"hover":
 			notes = [[920.0, 0.018, 0.14]]
 		"cash":
-			notes = [[784.0, 0.050, 0.30], [1046.5, 0.090, 0.34]]
+			notes = [[784.0, 0.050, 0.30], [[1046.5, 1318.51], 0.095, 0.34]]
 		"unlock":
-			notes = [[523.25, 0.055, 0.28], [659.25, 0.055, 0.30], [783.99, 0.055, 0.32], [987.77, 0.065, 0.32], [1174.66, 0.14, 0.36]]
+			notes = [[523.25, 0.055, 0.28], [659.25, 0.055, 0.30], [783.99, 0.055, 0.32], [987.77, 0.065, 0.32], [[1174.66, 1567.98], 0.15, 0.36]]
 		"fanfare":
-			notes = [[523.25, 0.06, 0.30], [659.25, 0.06, 0.30], [783.99, 0.06, 0.32], [1046.5, 0.12, 0.35]]
+			notes = [[523.25, 0.065, 0.30], [659.25, 0.065, 0.30], [783.99, 0.065, 0.32], [[523.25, 659.25, 783.99, 1046.5], 0.22, 0.38]]
+		"launch_hit":
+			notes = [[587.33, 0.055, 0.28], [739.99, 0.055, 0.30], [880.0, 0.060, 0.32], [[587.33, 880.0, 1174.66, 1479.98], 0.26, 0.38]]
+		"ipo_bell":
+			notes = [[523.25, 0.16, 0.38, "bell"], [659.25, 0.16, 0.38, "bell"], [[523.25, 659.25, 783.99, 1046.5], 0.34, 0.40, "bell"]]
 		"advance":
 			notes = [[440.0, 0.042, 0.24], [587.33, 0.065, 0.27]]
 		"alert":
-			notes = [[330.0, 0.07, 0.32], [261.63, 0.095, 0.30]]
+			notes = [[[330.0, 392.0], 0.075, 0.32], [[261.63, 311.13], 0.11, 0.30]]
 		_:
 			return null
 
@@ -703,16 +709,26 @@ func _get_sfx_wav(kind: String) -> AudioStreamWAV:
 	pcm.resize(total_frames * 2)
 	var write_idx: int = 0
 	for n in notes:
-		var freq: float = float(n[0])
+		var raw_f: Variant = n[0]
+		var freqs: Array = raw_f if raw_f is Array else [float(raw_f)]
 		var frames: int = maxi(1, int(round(float(SAMPLE_RATE) * float(n[1]))))
 		var amp: float = float(n[2])
+		var is_bell: bool = n.size() >= 4 and String(n[3]) == "bell"
+		var inv_n: float = 1.0 / maxf(1.0, sqrt(float(freqs.size())))
 		for i in range(frames):
 			var t: float = float(i) / float(SAMPLE_RATE)
 			var frac: float = float(i) / float(frames)
-			var env: float = minf(frac * 24.0, 1.0) * pow(1.0 - frac, 1.35)
-			# 叠加基频 + 柔和二次/三次泛音，告别生硬单调正弦滴答
-			var wave_v: float = sin(TAU * freq * t) * 0.76 + sin(TAU * freq * 2.0 * t) * 0.18 + sin(TAU * freq * 3.0 * t) * 0.06
-			var s: int = clampi(int(round(wave_v * amp * env * 32767.0)), -32768, 32767)
+			var env: float = (minf(frac * 60.0, 1.0) * exp(-frac * 3.6) * (1.0 - frac * 0.15)) if is_bell else (minf(frac * 24.0, 1.0) * pow(1.0 - frac, 1.35))
+			var wave_v: float = 0.0
+			for f_val in freqs:
+				var freq: float = float(f_val)
+				if is_bell:
+					# 金属铜钟泛音比（1 : 2 : 2.756 : 3），模拟交易所敲钟共鸣
+					wave_v += sin(TAU * freq * t) * 0.62 + sin(TAU * freq * 2.0 * t) * 0.20 + sin(TAU * freq * 2.756 * t) * 0.12 + sin(TAU * freq * 3.0 * t) * 0.06
+				else:
+					# 叠加基频 + 柔和二次/三次泛音，告别生硬单调正弦滴答
+					wave_v += sin(TAU * freq * t) * 0.76 + sin(TAU * freq * 2.0 * t) * 0.18 + sin(TAU * freq * 3.0 * t) * 0.06
+			var s: int = clampi(int(round(wave_v * inv_n * amp * env * 32767.0)), -32768, 32767)
 			pcm.encode_s16(write_idx * 2, s)
 			write_idx += 1
 
@@ -721,7 +737,7 @@ func _get_sfx_wav(kind: String) -> AudioStreamWAV:
 	wav.mix_rate = SAMPLE_RATE
 	wav.stereo = false
 	wav.data = pcm
-	_sfx_cache[kind] = wav
+	_sfx_cache[norm_kind] = wav
 	return wav
 
 

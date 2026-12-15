@@ -88,7 +88,7 @@ static func render(
 	dist_pips.name = "DistributorSlotPips"
 	dist_pips.tooltip_text = "全国分销合作柜位：已签约 %d 家 / 当前开放 %d 家，不占自有门店客流上限" % [state.distributors.size(), avail.size()]
 	head_top.add_child(dist_pips)
-	var sub_l: Label = UiWidgets.make_label("推出高竞争力自研产品后，可招募各地代理商替你分销铺货：每月自动批量提走自研现货、不占用自有门店客流上限，打通研发→工厂→全国渠道闭环。", ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
+	var sub_l: Label = UiWidgets.make_label("与单品「直营/联销/总代」铺货档叠加生效：签约各地分销伙伴后，对方每月按团队与门店履约带宽额外批量提走自研现货、不占自有门店零售上限。", ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
 	sub_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hv.add_child(sub_l)
 
