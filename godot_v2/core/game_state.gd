@@ -4,7 +4,8 @@ extends RefCounted
 const SAVE_VERSION: int = 3
 const MIN_SAVE_VERSION: int = 3
 static var last_load_error: String = ""
-const RD_BONUS_CAP: float = 0.45
+const RD_BONUS_CAP: float = 0.75
+const RD_BONUS_SOFT_CAP: float = 0.45
 # 永久销量加成上限：与 RD_BONUS_CAP 同口径，运行时写入点与读档钳制必须用同一个常量。
 # 旧写法只有读档端夹到 2.0、运行期无上限，存读一趟就会把超出的部分静默截断（往返不对称）。
 const SALES_BONUS_CAP: float = 2.0
@@ -177,6 +178,8 @@ var last_dividend_year: int = 0
 var story_flags: Dictionary = {}
 var ipo_guidance: Dictionary = {}
 var last_offering_turn: int = -99
+var ipo_offering_count: int = 0
+var ipo_external_equity_pct: float = 0.0
 var ma_integration: Dictionary = {}
 var rival_price_war: Dictionary = {}
 var challenge_mode: String = ""
@@ -276,15 +279,54 @@ func asset_breakdown(data: DataLoader) -> Dictionary:
 			var lm: Dictionary = data.landmarks_by_id.get(int(s.get("landmark_id", -1)), {}) if data != null else {}
 			estate_v += EstateSim.site_market_value(lm, m_s, year)
 	var inv_v: int = total_inventory_cost()
-	var nw: int = cash - debt + stock_v + estate_v + inv_v
+	var gross_nw: int = cash - debt + stock_v + estate_v + inv_v
+	# 定向增发引入外部机构股权后，创始人真实净资产按剩余股比折算（未增发时 100% 不变）
+	var ext_pct: float = clampf(ipo_external_equity_pct, 0.0, 0.45)
+	var nw: int = int(round(float(gross_nw) * (1.0 - ext_pct))) if (ext_pct > 0.0001 and gross_nw > 0) else gross_nw
 	return {
 		"cash": cash,
 		"debt": debt,
 		"stock_value": stock_v,
 		"estate_value": estate_v,
 		"inventory_cost": inv_v,
+		"gross_net_worth": gross_nw,
+		"founder_equity_pct": 1.0 - ext_pct,
 		"net_worth": nw,
 	}
+
+
+func add_rd_bonus(delta: float) -> Dictionary:
+	# 永久研发加成统一写入入口：0..0.45 全额生效，0.45..0.75 递减 50% 生效；满帽后溢出转成主力研发进度或研发专项返还
+	if delta <= 0.0:
+		return {"added": 0.0, "overflow_prog": 0.0, "overflow_cash": 0, "capped": rd_bonus >= RD_BONUS_CAP - 0.0001}
+	var before: float = rd_bonus
+	var rem: float = delta
+	var gained: float = 0.0
+	if rd_bonus < RD_BONUS_SOFT_CAP:
+		var room_lo: float = RD_BONUS_SOFT_CAP - rd_bonus
+		var take_lo: float = minf(rem, room_lo)
+		rd_bonus += take_lo
+		gained += take_lo
+		rem -= take_lo
+	if rem > 0.0 and rd_bonus < RD_BONUS_CAP:
+		var room_hi: float = RD_BONUS_CAP - rd_bonus
+		var take_hi: float = minf(rem * 0.5, room_hi)
+		rd_bonus += take_hi
+		gained += take_hi
+		rem -= take_hi * 2.0
+	rd_bonus = minf(RD_BONUS_CAP, rd_bonus)
+	var ov_prog: float = 0.0
+	var ov_cash: int = 0
+	if rem > 0.001:
+		var pr_ov: Dictionary = OperationsSim.primary_project(self)
+		if not pr_ov.is_empty():
+			ov_prog = clampf(rem * 220.0, 5.0, 15.0)
+			pr_ov["progress"] = minf(98.0, float(pr_ov.get("progress", 0.0)) + ov_prog)
+		else:
+			ov_cash = int(round(maxf(8000.0, rem * 400000.0) * EstateSim.era_ops_mult(year) / 1000.0)) * 1000
+			cash += ov_cash
+			record_ledger("non_operating", ov_cash)
+	return {"added": rd_bonus - before, "overflow_prog": ov_prog, "overflow_cash": ov_cash, "capped": rd_bonus >= RD_BONUS_CAP - 0.0001}
 
 
 func add_reputation(delta: int) -> int:
@@ -638,6 +680,8 @@ func to_dict() -> Dictionary:
 		"story_flags": story_flags.duplicate(true),
 		"ipo_guidance": ipo_guidance.duplicate(true),
 		"last_offering_turn": last_offering_turn,
+		"ipo_offering_count": ipo_offering_count,
+		"ipo_external_equity_pct": ipo_external_equity_pct,
 		"ma_integration": ma_integration.duplicate(true),
 		"rival_price_war": rival_price_war.duplicate(true),
 		"challenge_mode": challenge_mode,
@@ -871,6 +915,8 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.story_flags = _dup_dict(d, "story_flags")
 	st.ipo_guidance = _dup_dict(d, "ipo_guidance")
 	st.last_offering_turn = _safe_int(d.get("last_offering_turn", -99), -99, -99, 1000000)
+	st.ipo_offering_count = _safe_int(d.get("ipo_offering_count", 0), 0, 0, 10)
+	st.ipo_external_equity_pct = _safe_float(d.get("ipo_external_equity_pct", 0.0), 0.0, 0.0, 0.45)
 	st.ma_integration = _dup_dict(d, "ma_integration")
 	st.rival_price_war = _dup_dict(d, "rival_price_war")
 	var raw_cm: String = String(d.get("challenge_mode", ""))

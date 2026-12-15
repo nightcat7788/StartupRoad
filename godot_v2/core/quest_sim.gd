@@ -255,7 +255,8 @@ static func evaluate_era_status(state: GameState, data: DataLoader, era_def: Dic
 			"ratio": float(ev_s["ratio"]),
 		})
 
-	var skipped_scen: bool = state.start_year > era_ey
+	# 开局年份 >= 时代截止年时跳过该旧时代（如 2000 剧本跳过 1993-2000 阶段，避免 12 个月被迫完成 IPO 死局）
+	var skipped_scen: bool = state.start_year >= era_ey
 	var locked_future: bool = state.year < era_sy
 	return {
 		"id": eid,
@@ -285,8 +286,8 @@ static func step_monthly_quests(state: GameState, data: DataLoader, events: Arra
 		var q: Dictionary = raw_q as Dictionary
 		var eid: String = String(q.get("id", ""))
 		var sy: int = int(q.get("start_year", 1984))
-		# 若开局剧本直接晚于该年代（例如 2000 剧本跳过 80s），不追溯发放旧年代奖励
-		if state.start_year > int(q.get("end_year", 2026)):
+		# 若开局剧本晚于或刚好落在时代末年（如 2000 剧本跳过 1993-2000 阶段），不追溯且避免 12 月死局
+		if state.start_year >= int(q.get("end_year", 2026)):
 			continue
 		if state.year < sy:
 			continue
@@ -319,7 +320,7 @@ static func claim_era_reward(state: GameState, data: DataLoader, era_id: String)
 	var q: Dictionary = data.era_quests_by_id.get(era_id, {})
 	if q.is_empty():
 		return {"ok": false, "msg": "未找到对应时代目标。"}
-	if state.start_year > int(q.get("end_year", 2026)):
+	if state.start_year >= int(q.get("end_year", 2026)):
 		return {"ok": false, "msg": "当前开局剧本已跳过该历史年代阶段。"}
 	if state.year < int(q.get("start_year", 1984)):
 		return {"ok": false, "msg": "该历史年代阶段尚未开启。"}

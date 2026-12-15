@@ -274,6 +274,11 @@ static func _render_leaderboard_tab(body: VBoxContainer, hof_runs: Array) -> voi
 		# 所有通关局之后（见 ProfileStore._hof_ranks_before），标记可避免误读为 bug
 		if bool(run.get("hardcore_mode", false)):
 			title_h.add_child(UiWidgets.make_badge("★ 硬核", ThemeFactory.COL_RED_DARK, Color.WHITE))
+		var ch_m_r: String = String(run.get("challenge_mode", ""))
+		if ch_m_r == "pure_rd":
+			title_h.add_child(UiWidgets.make_badge("⚡ 纯自研", ThemeFactory.COL_GREEN_DARK, Color.WHITE))
+		elif ch_m_r == "no_loan":
+			title_h.add_child(UiWidgets.make_badge("⚡ 零借贷", ThemeFactory.COL_GOLD_DARK, Color.WHITE))
 		var sc_id_r: String = String(run.get("scenario_id", "1984"))
 		if sc_id_r != "1984" and not sc_id_r.is_empty():
 			title_h.add_child(UiWidgets.make_badge("%s剧本" % sc_id_r, ThemeFactory.COL_AGENCY_SOFT, ThemeFactory.COL_AGENCY_DARK))

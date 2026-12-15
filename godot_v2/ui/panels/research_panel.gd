@@ -348,8 +348,9 @@ static func _render_own_products_tab(
 			ThemeFactory.style_ghost_button(b_pat, ThemeFactory.COL_MUTED, 7)
 		else:
 			b_pat.text = "专利授权 (%d/2 · 收%s)" % [lic_cnt, ThemeFactory.fmt_compact_money(int(offer["upfront"]))]
-			b_pat.tooltip_text = "向友商对外授权核心专利：立刻到账 %s + 未来 12 个月每月收版税 %s（预计总创收 %s，关系+15，声望+3）" % [
+			b_pat.tooltip_text = "向友商对外授权核心专利：立刻到账 %s + 未来 %d 个月每月收版税 %s（预计总创收 %s，关系+15，声望+3，自销稀释 -14%%）" % [
 				ThemeFactory.fmt_compact_money(int(offer["upfront"])),
+				int(offer.get("months", 6)),
 				ThemeFactory.fmt_compact_money(int(offer["monthly_royalty"])),
 				ThemeFactory.fmt_compact_money(int(offer["total_est"])),
 			]

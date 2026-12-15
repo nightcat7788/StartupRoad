@@ -847,16 +847,24 @@ static func render_stocks(
 		b_dv.pressed.connect(func() -> void: on_action.call(StockSim.distribute_annual_dividend(state), "fanfare"))
 		iv.add_child(b_dv)
 
-		# v3.1 定向增发募资（要现金 vs 要市值/口碑的真实资本权衡）
+		# v3.1 定向增发募资（要现金 vs 要股权/市值/口碑的真实资本权衡）
 		var so_pv: Dictionary = StockSim.secondary_offering_preview(state, data)
 		var so_cd: int = int(so_pv.get("cooldown_left", 0))
+		var so_rem: int = int(so_pv.get("remaining_uses", 0))
+		var so_max: int = int(so_pv.get("max_uses", StockSim.MAX_SECONDARY_OFFERINGS))
 		var so_amt: int = int(so_pv.get("raise_amount", 600000))
+		var so_dil: int = int(so_pv.get("equity_dilution_pct", 10))
 		var b_so: Button = Button.new()
 		b_so.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(34.0))
-		b_so.text = ("定向增发冷却中（剩 %d 个月）" % so_cd) if so_cd > 0 else ("发起定向增发募资（+%s · 股价-10%%）" % ThemeFactory.fmt_compact_money(so_amt))
-		b_so.tooltip_text = "向机构定向增发新股快速补充现金 %s，但会稀释 12%% 股本、短期打压股价 -10%% 与声望 -3（18 个月冷却）" % ThemeFactory.fmt_compact_money(so_amt)
+		if so_rem <= 0:
+			b_so.text = "定向增发额度已用尽（%d/%d）" % [so_max, so_max]
+		elif so_cd > 0:
+			b_so.text = "定向增发冷却中（剩 %d 个月 · 余 %d/%d 次）" % [so_cd, so_rem, so_max]
+		else:
+			b_so.text = "定向增发募资（+%s · 稀释%d%% · 余%d次）" % [ThemeFactory.fmt_compact_money(so_amt), so_dil, so_rem]
+		b_so.tooltip_text = "向机构定向增发新股净募资 %s，但会真实稀释 %d%% 创始人净股权、打压股价 -14%% 与声望 -5（36 个月冷却，终身限 %d 次）" % [ThemeFactory.fmt_compact_money(so_amt), so_dil, so_max]
 		ThemeFactory.style_role_button(b_so, "neutral", 7)
-		if so_cd > 0:
+		if so_cd > 0 or so_rem <= 0:
 			b_so.disabled = true
 		b_so.pressed.connect(func() -> void: on_action.call(StockSim.execute_secondary_offering(state, data), "coin"))
 		iv.add_child(b_so)

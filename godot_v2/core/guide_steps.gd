@@ -8,6 +8,34 @@ extends RefCounted
 static func steps(state: GameState) -> Array:
 	var research_open: bool = ProgressionSim.is_unlocked(state, "research")
 	var syr: int = state.start_year if state.start_year > 0 else 1984
+	var is_pure_rd: bool = state.challenge_mode == "pure_rd"
+	var step2: Dictionary = {
+		"key": "agency",
+		"short_title": "签爆款",
+		"done": state.agencies.size() >= 1 or state.own_products.size() >= 1 or state.total_revenue > 0,
+		"label": "去卖场签约首款 %d 代理爆款" % syr,
+		"why": "代理是低风险现金流：先卖别人的货攒第一桶金",
+		"then": "解锁月度回款；招标订单开始出现",
+		"hint": "点击金框「签约+首进」锁定首月现金流",
+		"panel": "market",
+		"panel_arg": 2,
+		"goto": "panel",
+		"target_key": "sign_agency",
+	}
+	if is_pure_rd:
+		step2 = {
+			"key": "agency",
+			"short_title": "首自研",
+			"done": state.own_products.size() >= 1 or state.active_projects.size() >= 1,
+			"label": "【纯自研】立项并推出首款自主研发产品",
+			"why": "纯自研挑战禁止外部代理，首款自研新品就是第一桶金",
+			"then": "研发竣工后自动上架开卖，开启自研现金流",
+			"hint": "进入研发中心选择低门槛软件赛道立即立项" if research_open else "先招一名研发员开启研发中心",
+			"panel": "research" if research_open else "talent",
+			"panel_arg": -1 if research_open else 1,
+			"goto": "panel",
+			"target_key": "start_project" if research_open else "hire_lab",
+		}
 	return [
 		{
 			"key": "hire",
@@ -22,19 +50,7 @@ static func steps(state: GameState) -> Array:
 			"goto": "panel",
 			"target_key": "hire_lab",
 		},
-		{
-			"key": "agency",
-			"short_title": "签爆款",
-			"done": state.agencies.size() >= 1 or state.own_products.size() >= 1 or state.total_revenue > 0,
-			"label": "去卖场签约首款 %d 代理爆款" % syr,
-			"why": "代理是低风险现金流：先卖别人的货攒第一桶金",
-			"then": "解锁月度回款；招标订单开始出现",
-			"hint": "点击金框「签约+首进」锁定首月现金流",
-			"panel": "market",
-			"panel_arg": 2,
-			"goto": "panel",
-			"target_key": "sign_agency",
-		},
+		step2,
 		{
 			"key": "project",
 			"short_title": "立自研",

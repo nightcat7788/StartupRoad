@@ -31,9 +31,9 @@ const CURVE_RENT: Array = [1.0, 2.0, 4.4, 7.8, 14.5, 24.0, 35.0, 42.0, 48.0]
 const CURVE_MARKET_SCALE: Array = [0.45, 0.72, 1.25, 2.00, 3.00, 4.20, 5.60, 7.00, 8.50]
 # 自研立项研发经费倍率（1984 软件 2.2万 -> 2010 手机 210万 -> 2026 AI 芯片/大模型 750万+）
 const CURVE_RD_COST: Array = [1.0, 1.9, 3.8, 6.2, 9.5, 14.5, 20.5, 25.5, 29.0]
-# 实体卖场/工厂吞吐的独立扩容曲线，与市场需求和补货批次解耦。
+# 实体卖场吞吐扩容曲线：收窄与市场需求的后期剪刀差，同时仍低于工厂量产曲线以保持门店扩建策略价值
 const CAPACITY_YEARS: Array = [1984, 1995, 2000, 2005, 2010, 2016, 2026]
-const CURVE_CAPACITY: Array = [1.0, 1.15, 1.40, 1.65, 1.90, 2.20, 2.50]
+const CURVE_CAPACITY: Array = [1.0, 1.45, 2.10, 3.00, 4.10, 5.10, 6.00]
 
 
 static func resolve_data(data: DataLoader = null) -> DataLoader:

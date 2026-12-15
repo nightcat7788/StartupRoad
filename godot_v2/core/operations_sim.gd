@@ -747,6 +747,8 @@ static func start_project(
 		"budget_tier": tier_clamped,
 		"rd_route": route_clamped,
 		"work_pace": 1,
+		"pace_q_weighted_sum": 0.0,
+		"pace_q_weight": 0.0,
 		"agency_q_bonus": int(ag_exp.get("quality_bonus", 0)),
 		"bug_risk": init_bugs,
 		"qa_passes": 0,
@@ -1095,8 +1097,15 @@ static func settle_monthly_research(state: GameState, data: DataLoader, rng: Ran
 		var monthly_gain: float = _calc_project_monthly_gain(state, data, proj, avg_tech, lab_count, partner_rd, share_div)
 
 		var total_m: float = maxf(4.0, float(proj.get("total_months", effective_base_dev_months(cat))))
-		var next_p: float = float(proj.get("progress", 0.0)) + (monthly_gain / total_m) * 100.0
-		proj["progress"] = minf(100.0, next_p)
+		var prev_p: float = float(proj.get("progress", 0.0))
+		var next_p: float = minf(100.0, prev_p + (monthly_gain / total_m) * 100.0)
+		var prog_delta: float = maxf(0.0, next_p - prev_p)
+		proj["progress"] = next_p
+		# 按月度实际推进进度加权累计节奏品质修正，封死「前 85% 冲刺、末月切精雕」白嫖漏洞
+		if prog_delta > 0.001:
+			var pace_q_m: float = float(int(pace_d.get("quality_bonus", 0)))
+			proj["pace_q_weighted_sum"] = float(proj.get("pace_q_weighted_sum", 0.0)) + pace_q_m * prog_delta
+			proj["pace_q_weight"] = float(proj.get("pace_q_weight", 0.0)) + prog_delta
 		# 每月编码/硬件试制累积少量复杂度隐患（高技术、精雕打磨与底层硬核路线隐患更低；冲刺赶工会增隐患并小幅消耗主程精力）
 		var bug_add: int = 3 + int(pace_d.get("bug_delta", 0))
 		if rt_idx == 0:
@@ -1303,7 +1312,8 @@ static func _finalize_product(
 	var tech_req_q: int = category_tech_req(cat)
 	var req_q_delta: float = clampf((effective_tech - float(tech_req_q)) * 0.25, -8.0, 4.0)
 	var pace_idx_q: int = clampi(int(proj.get("work_pace", 1)), 0, RD_WORK_PACES.size() - 1)
-	var pace_q_mod: float = float(int((RD_WORK_PACES[pace_idx_q] as Dictionary).get("quality_bonus", 0)))
+	var pace_q_weight: float = float(proj.get("pace_q_weight", 0.0))
+	var pace_q_mod: float = (float(proj.get("pace_q_weighted_sum", 0.0)) / pace_q_weight) if pace_q_weight > 0.01 else float(int((RD_WORK_PACES[pace_idx_q] as Dictionary).get("quality_bonus", 0)))
 	var plat_fin: Dictionary = tech_platform_bonuses(state, kind)
 	var plat_q_fin: float = float(int(plat_fin.get("quality_bonus", 0)))
 	var prev_best_q: int = int(proj.get("prev_best_q", 0))
@@ -1614,23 +1624,28 @@ static func estimate_patent_license_offer(state: GameState, data: DataLoader, pr
 	var cat: Dictionary = data.categories_by_id.get(int(prod.get("category_id", 0)), {})
 	var coeff: float = float(cat.get("coeff", 2.0))
 	var base_p: int = int(prod.get("base_price", prod.get("sell_price", 800)))
-	var ops_m: float = EstateSim.era_ops_mult(state.year)
-	var q_factor: float = clampf(float(score - 60) / 25.0, 0.45, 1.55)
-	var base_dev_ref: float = float(int(cat.get("dev_cost", 20000))) * EstateSim.era_rd_cost_mult(state.year)
-	var raw_upfront: int = int(round(float(base_p) * (10.0 + coeff * 2.4) * q_factor * maxf(1.0, ops_m * 0.85) / 1000.0)) * 1000
+	# 锚定产品自身立项年代与原始研发投入，堵死“1984 古董产品囤到 2024 按 29 倍卖专利”套利漏洞
+	var ref_year: int = int(prod.get("launch_year", state.year))
+	var ops_m: float = EstateSim.era_ops_mult(ref_year)
+	var q_factor: float = clampf(float(score - 60) / 25.0, 0.45, 1.45)
+	var recorded_dev: int = int(prod.get("dev_cost", 0))
+	var base_dev_ref: float = float(recorded_dev) if recorded_dev > 0 else float(int(cat.get("dev_cost", 20000))) * EstateSim.era_rd_cost_mult(ref_year)
 	var pat_perk: float = 1.0 + float(EstateSim.protagonist_perk_info(state.protagonist_id).get("patent_bonus", 0.0))
 	var route_pat_m: float = float(prod.get("patent_mult", 1.0)) * float(tech_platform_bonuses(state).get("patent_mult", 1.0))
-	var capped_upfront: int = clampi(raw_upfront, 20000, maxi(50000, int(round(base_dev_ref * 1.95 / 1000.0)) * 1000))
-	var upfront: int = int(round(float(capped_upfront) * pat_perk * route_pat_m / 1000.0)) * 1000
-	var monthly_royalty: int = maxi(3000, int(round(float(upfront) * 0.12 / 500.0)) * 500)
+	# 倍率乘在封顶之前，单次首付锚定原始研发投入 0.65x（院所专家身份可放宽至 0.65x * pat_perk），杜绝零销售白嫖 4-14x 暴利
+	var raw_upfront: int = int(round(float(base_p) * (8.0 + coeff * 1.8) * q_factor * maxf(1.0, ops_m * 0.75) * pat_perk * route_pat_m / 1000.0)) * 1000
+	var max_upfront: int = maxi(12000, int(round(base_dev_ref * 0.65 * pat_perk / 1000.0)) * 1000)
+	var min_upfront: int = mini(max_upfront, maxi(8000, int(round(base_dev_ref * 0.25 / 1000.0)) * 1000))
+	var upfront: int = clampi(raw_upfront, min_upfront, max_upfront)
+	var monthly_royalty: int = maxi(1500, int(round(float(upfront) * 0.05 / 500.0)) * 500)
 	return {
 		"can_license": can_lic,
 		"licensed_count": licensed.size(),
 		"max_licenses": 2,
 		"upfront": upfront,
 		"monthly_royalty": monthly_royalty,
-		"months": 12,
-		"total_est": upfront + monthly_royalty * 12,
+		"months": 6,
+		"total_est": upfront + monthly_royalty * 6,
 	}
 
 
@@ -1646,20 +1661,27 @@ static func license_out_product_patent(state: GameState, data: DataLoader, prod_
 			return {"ok": false, "msg": "【%s】已对外授权给 2 家中关村厂商，达到单品专利授权上限。" % String(p["name"])}
 		if state.turn_index - int(p.get("last_patent_turn", -99)) < 3:
 			return {"ok": false, "msg": "【%s】近期刚签过专利授权，3 个月后可再次对外开放授权。" % String(p["name"])}
+		var offer: Dictionary = estimate_patent_license_offer(state, data, p)
+		var upfront: int = int(offer["upfront"])
+		var monthly_r: int = int(offer["monthly_royalty"])
+		var roy_months: int = int(offer.get("months", 6))
 		var best_rv: Dictionary = {}
+		var fallback_rv: Dictionary = {}
 		for rv in RivalAiSim.active_rivals(state):
 			var rid: int = int(rv.get("id", -1))
 			if licensed.has(rid) or int(rv.get("relation", 0)) < -10:
 				continue
-			if best_rv.is_empty() or int(rv.get("cash", 0)) > int(best_rv.get("cash", 0)):
+			if fallback_rv.is_empty() or int(rv.get("cash", 0)) > int(fallback_rv.get("cash", 0)):
+				fallback_rv = rv
+			if int(rv.get("cash", 0)) >= upfront and (best_rv.is_empty() or int(rv.get("cash", 0)) > int(best_rv.get("cash", 0))):
 				best_rv = rv
 		if best_rv.is_empty():
-			return {"ok": false, "msg": "当前暂无符合合作关系（关系 ≥ -10）的潜在被授权友商，请先举办茶话会缓和关系。"}
-		var offer: Dictionary = estimate_patent_license_offer(state, data, p)
-		var upfront: int = int(offer["upfront"])
-		var monthly_r: int = int(offer["monthly_royalty"])
+			if fallback_rv.is_empty():
+				return {"ok": false, "msg": "当前暂无符合合作关系（关系 ≥ -10）的潜在被授权友商，请先举办茶话会缓和关系。"}
+			return {"ok": false, "msg": "潜在合作友商现金流紧张，暂无法承担首期授权费 %s。" % ThemeFactory.fmt_compact_money(upfront)}
 		var rvid: int = int(best_rv["id"])
 		var rv_name: String = String(best_rv["name"])
+		best_rv["cash"] = maxi(0, int(best_rv.get("cash", 0)) - upfront)
 		licensed.append(rvid)
 		p["patent_licensed_rivals"] = licensed
 		p["last_patent_turn"] = state.turn_index
@@ -1677,12 +1699,12 @@ static func license_out_product_patent(state: GameState, data: DataLoader, prod_
 			"rival_id": rvid,
 			"rival_name": rv_name,
 			"monthly_fee": monthly_r,
-			"months_left": 12,
+			"months_left": roy_months,
 		})
-		state.add_chronicle("专利授权", "向【%s】对外授权《%s》核心专利（首期 %s + 12月版税）" % [rv_name, String(p["name"]), ThemeFactory.fmt_compact_money(upfront)])
+		state.add_chronicle("专利授权", "向【%s】对外授权《%s》核心专利（首期 %s + %d月版税）" % [rv_name, String(p["name"]), ThemeFactory.fmt_compact_money(upfront), roy_months])
 		return {
 			"ok": true,
-			"msg": "成功向【%s】授权《%s》核心专利！首期授权费 ¥%d 即刻到账，未来 12 个月每月再收专利版税 ¥%d（关系 +15 · 声望 %s）！" % [rv_name, String(p["name"]), upfront, monthly_r, GameState.fmt_rep_delta(state.rep_last_delta)],
+			"msg": "成功向【%s】授权《%s》核心专利！首期授权费 ¥%d 即刻到账，未来 %d 个月每月再收专利版税 ¥%d（关系 +15 · 声望 %s · 自销稀释 -14%%）！" % [rv_name, String(p["name"]), upfront, roy_months, monthly_r, GameState.fmt_rep_delta(state.rep_last_delta)],
 			"upfront": upfront,
 			"monthly_royalty": monthly_r,
 		}

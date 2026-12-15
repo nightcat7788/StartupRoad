@@ -79,8 +79,12 @@ static func create_new_game(
 		var c: Dictionary = data.companies[i]
 		var fy: int = int(c.get("found_year", 1984))
 		var base_rc: int = int(c.get("initial_cash", 200000))
-		# 后期新锐巨头（found_year > 1984）按创立年代经济体量起步，避免 2010s-2020s 独角兽沦为末位小厂
-		var scaled_rc: int = base_rc if fy <= 1984 else int(round(float(base_rc) * EstateSim.era_economy_mult(fy) * 1.6 / 10000.0)) * 10000
+		# 中后期剧本（2000/2010）下，老牌友商按开局年份经济体量 + 资历溢价起步，避免 1984 巨头反比 2010 新创矮 85 倍
+		var eff_yr: int = maxi(st.start_year, fy)
+		var scaled_rc: int = base_rc
+		if eff_yr > 1984:
+			var seniority_m: float = 1.6 + (minf(0.85, float(st.start_year - fy) * 0.04) if fy < st.start_year else 0.0)
+			scaled_rc = int(round(float(base_rc) * EstateSim.era_economy_mult(eff_yr) * seniority_m / 10000.0)) * 10000
 		st.rivals.append({
 			"id": int(c.get("id", 0)),
 			"name": String(c.get("name", "")),
@@ -157,6 +161,8 @@ static func estimate_monthly_fixed_cost(state: GameState, data: DataLoader = nul
 		rent = int(round(float(rent) * 1.12))
 		ad_spend = int(round(float(ad_spend) * 1.12))
 	var interest: int = int(round(float(state.debt) * state.debt_monthly_rate)) if state.debt > 0 else 0
+	var overdraft_fee: int = int(round(float(-state.cash) * 0.025)) if state.cash < 0 else 0
+	interest += overdraft_fee
 	var holding_cost: int = EstateSim.monthly_holding_cost(state, EstateSim.resolve_data(data))
 	var shield_cost: int = int(round(float(RivalrySim.current_shield_fee(state)) * (1.0 - ops_disc))) if state.legal_shield_active else 0
 	return payroll + rent + ad_spend + interest + holding_cost + shield_cost
@@ -221,6 +227,8 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		rent = int(round(float(rent) * 1.12))
 		ad_spend = int(round(float(ad_spend) * 1.12))
 	var interest: int = int(round(float(state.debt) * state.debt_monthly_rate)) if state.debt > 0 else 0
+	var overdraft_fee: int = int(round(float(-state.cash) * 0.025)) if state.cash < 0 else 0
+	interest += overdraft_fee
 	var holding_cost: int = EstateSim.monthly_holding_cost(state, data)
 	var fixed_cost: int = payroll + rent + ad_spend + interest + holding_cost
 	state.cash -= fixed_cost
@@ -284,8 +292,10 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 
 	# 先做本结算月资金链破产判定，杜绝 2026-12 资不抵债却靠 completed_43_years 蒙混通关
 	var bk_ops_m: float = EstateSim.era_ops_mult(state.year)
-	var bk_cash_bar: int = -int(round(200000.0 * bk_ops_m / 10000.0)) * 10000
-	var bk_liq_bar: int = -int(round(100000.0 * bk_ops_m / 10000.0)) * 10000
+	var bk_cash_base: float = 45000.0 if state.hardcore_mode else 80000.0
+	var bk_liq_base: float = 25000.0 if state.hardcore_mode else 45000.0
+	var bk_cash_bar: int = -int(round(bk_cash_base * bk_ops_m / 5000.0)) * 5000
+	var bk_liq_bar: int = -int(round(bk_liq_base * bk_ops_m / 5000.0)) * 5000
 	if state.cash < bk_cash_bar and (state.cash + state.stock_portfolio_value()) < bk_liq_bar:
 		state.bankrupt = true
 		events.append({

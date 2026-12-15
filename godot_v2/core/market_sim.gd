@@ -471,6 +471,13 @@ static func _settle_distributors_monthly(state: GameState, data: DataLoader, rng
 	var rebate: float = float(pol.get("rebate", 0.10))
 	var pol_vol_m: float = float(pol.get("vol_mult", 1.0))
 	var mkt_scale: float = EstateSim.era_market_scale(state.year)
+	# 下游分销需受企业销售/技术运维带宽与渠道体量约束，杜绝单款软件零门店靠分销商月入数千万
+	var sales_cnt_d: int = int(TalentSim.room_power(state, "sales").get("count", 0))
+	var lab_cnt_d: int = int(TalentSim.room_power(state, "lab").get("count", 0))
+	var cap_s_d: float = EstateSim.era_capacity_scale(state.year)
+	var store_cap_d: int = EstateSim.total_store_capacity(state)
+	var dist_bw_rem: int = maxi(90, int(round(120.0 + float(sales_cnt_d * 45 + lab_cnt_d * 25) * maxf(1.0, cap_s_d * 0.55) + float(store_cap_d) * 0.60)))
+	var bw_capped: bool = false
 	var tot_u: int = 0
 	var tot_rev: int = 0
 	var tot_cogs: int = 0
@@ -514,8 +521,19 @@ static func _settle_distributors_monthly(state: GameState, data: DataLoader, rng
 		var price_tier_d: float = clampf(pow(1600.0 / base_ref_d, 0.35), 0.50, 1.35)
 		var raw_pull: float = float(int(dist.get("base_units", 28))) * mkt_scale * price_tier_d * pol_vol_m * tier_m * pref_m * float(best_ci.get("dist_pull_mult", 0.90)) * season_mult * rng.randf_range(0.90, 1.12)
 		var avail_stk: int = int(best_op.get("stock", 0))
-		var pulled: int = mini(avail_stk, maxi(1, int(round(raw_pull))))
-		var net_unit: int = maxi(int(best_op.get("unit_cost", 100)) + 20, int(round(float(int(best_op.get("sell_price", 1000))) * (1.0 - rebate))))
+		var want_pull: int = mini(avail_stk, maxi(1, int(round(raw_pull))))
+		if dist_bw_rem <= 0:
+			bw_capped = true
+			dist["last_month_sold"] = 0
+			dist["last_month_rev"] = 0
+			dist["last_product"] = String(best_op.get("name", ""))
+			continue
+		if want_pull > dist_bw_rem:
+			bw_capped = true
+		var pulled: int = mini(want_pull, dist_bw_rem)
+		dist_bw_rem -= pulled
+		# 分销渠道含 4% 履约运维与技术支持成本，不再零成本无上限白嫖
+		var net_unit: int = maxi(int(best_op.get("unit_cost", 100)) + 20, int(round(float(int(best_op.get("sell_price", 1000))) * (1.0 - rebate - 0.04))))
 		var rev: int = pulled * net_unit
 		var cogs_d: int = GameState.consume_stock_cost(best_op, false, pulled)
 		best_op["total_sold"] = int(best_op.get("total_sold", 0)) + pulled
@@ -547,13 +565,14 @@ static func _settle_distributors_monthly(state: GameState, data: DataLoader, rng
 			})
 	if tot_u > 0:
 		var who_txt: String = "、".join(active_names) + ("等 %d 家" % state.distributors.size() if state.distributors.size() > 3 else "")
+		var bw_note: String = "（触达渠道履约带宽上限，增聘销售/研发或扩建卖场可进一步释放分销量）" if bw_capped else "（由团队渠道支持履约）"
 		events.append({
 			"type": "distributor_sales",
 			"room": "sales",
 			"title": "下游代理商提货回款",
 			"amount": tot_rev,
 			"units": tot_u,
-			"text": "%s 下游分销代理商本月批量提走 %d 套自研现货，渠道回款 %s（不占用自有门店客流）！" % [who_txt, tot_u, ThemeFactory.fmt_compact_money(tot_rev)],
+			"text": "%s 下游分销代理商本月批量提走 %d 套自研现货，渠道净回款 %s%s！" % [who_txt, tot_u, ThemeFactory.fmt_compact_money(tot_rev), bw_note],
 		})
 	return {"units": tot_u, "revenue": tot_rev, "cogs": tot_cogs}
 
@@ -1739,6 +1758,8 @@ static func rival_product_terms(state: GameState, data: DataLoader, rp: Dictiona
 
 
 static func sign_rival_product_agency(state: GameState, data: DataLoader, rival_prod_id: int, initial_qty: int = -1) -> Dictionary:
+	if state.challenge_mode == "pure_rd":
+		return {"ok": false, "msg": "【纯自研挑战】已开启：本局禁止代理任何外部或友商产品，请专注自主研发！"}
 	var rp: Dictionary = _find_rival_product(state, rival_prod_id)
 	if rp.is_empty():
 		return {"ok": false, "msg": "该友商产品已下架或已被收购。"}
@@ -2901,9 +2922,9 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			var mkt_fo: float = float(category_market_info(state, data, int(op.get("category_id", 0)))["mult"])
 			comp_o = RivalAiSim.category_competition_info(state, int(op.get("category_id", 0)), int(op.get("weighted_score", 68)), int(op.get("sell_price", 1000)))
 			var comp_of: float = float(comp_o.get("comp_factor", 1.0)) * float(comp_eval.get("demand_mult", 1.0))
-			# 对外专利授权给友商后，每授权 1 家轻度稀释自有直销量 -6%（换取高额前期与版税收入）
+			# 对外专利授权给友商后，每授权 1 家稀释自有直销量 -14%（真实权衡授权现金与终端市占）
 			var pat_lic_cnt: int = (op.get("patent_licensed_rivals", []) as Array).size()
-			var pat_dilute: float = maxf(0.84, 1.0 - float(pat_lic_cnt) * 0.06)
+			var pat_dilute: float = maxf(0.72, 1.0 - float(pat_lic_cnt) * 0.14)
 			var suite_mult: float = 1.0 + float(suite_cat_map.get(int(op.get("category_id", -1)), 0.0))
 			var raw_fo: float = 24.0 * mkt_era_scale * price_tier_o * sales_mult * score_f * age_decay * price_factor * comp_of * mkt_fo * ad_boosto * aw_mult_o * ch_vol_m * prot_net_m * eco_mult * suite_mult * flash_mult * district_traffic_mult * wave_mult * hype_mult * pat_dilute * season_mult * rng.randf_range(0.94, 1.15)
 			raw_u_o = mini(stock, maxi(1, int(round(raw_fo))))

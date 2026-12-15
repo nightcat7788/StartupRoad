@@ -503,6 +503,8 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 	var pv: Dictionary = ma_buyout_preview(state, data, rival_id)
 	if not bool(pv.get("ok", false)):
 		return pv
+	if use_financing and state.challenge_mode == "no_loan":
+		return {"ok": false, "msg": "【零借贷纯净挑战】已开启：本局禁止使用并购配套贷款，请改用全现金交割！"}
 	if use_financing and not state.ipo_completed:
 		return {"ok": false, "msg": "「60% 现金 + 40% 并购贷」仅在公司完成 IPO 上市后开放！"}
 
@@ -575,9 +577,8 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 			kept_rp.append(rp)
 	state.rival_products = kept_rp
 	var rd_boost: float = float(pv["rd_boost"])
-	var prev_rd: float = state.rd_bonus
-	state.rd_bonus = minf(GameState.RD_BONUS_CAP, state.rd_bonus + rd_boost)
-	var actual_rd_gain: float = maxf(0.0, state.rd_bonus - prev_rd)
+	var rd_ma_res: Dictionary = state.add_rd_bonus(rd_boost)
+	var actual_rd_gain: float = maxf(0.0, float(rd_ma_res.get("added", 0.0)))
 
 	# 3. 留任或半价解锁最多 2 名原友商传奇名将
 	EstateSim.refresh_office_tier(state)
@@ -663,7 +664,7 @@ static func acquire_rival(state: GameState, data: DataLoader, rival_id: int, use
 		var synergy_cash: int = int(round(float(buyout_price) * 0.10 / 1000.0)) * 1000
 		state.cash += synergy_cash
 		state.record_ledger("investing_in", synergy_cash)
-		state.rd_bonus = minf(GameState.RD_BONUS_CAP, state.rd_bonus + 0.01)
+		state.add_rd_bonus(0.01)
 		state.ma_integration = {"rival_name": rname, "months_left": 3, "mode": "aggressive"}
 		int_note = "（激进吸收：立即回笼资产 %s + 额外研发 +1%%，进入 3 月团队磨合期）" % ThemeFactory.fmt_compact_money(synergy_cash)
 	else:
@@ -736,10 +737,8 @@ static func host_industry_summit(state: GameState) -> Dictionary:
 	state.mission_used_turns["last_summit_turn"] = state.turn_index
 	var hosted: int = int(state.mission_used_turns.get("summits_hosted", 0)) + 1
 	state.mission_used_turns["summits_hosted"] = hosted
-	var prev_rd_s: float = state.rd_bonus
-	var rd_step: float = 0.03 if state.rd_bonus < GameState.RD_BONUS_CAP else 0.0
-	state.rd_bonus = minf(GameState.RD_BONUS_CAP, state.rd_bonus + rd_step)
-	var rd_gain: float = maxf(0.0, state.rd_bonus - prev_rd_s)
+	var rd_sum_res: Dictionary = state.add_rd_bonus(0.03)
+	var rd_gain: float = maxf(0.0, float(rd_sum_res.get("added", 0.0)))
 	var prev_sl_s: float = state.sales_bonus
 	var sl_gain: float = 0.025 if state.sales_bonus < 0.85 else 0.01
 	state.sales_bonus = minf(GameState.SALES_BONUS_CAP, state.sales_bonus + sl_gain)

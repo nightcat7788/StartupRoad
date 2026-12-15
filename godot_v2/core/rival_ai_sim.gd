@@ -61,12 +61,12 @@ static func init_rivals(state: GameState, data: DataLoader) -> void:
 			var prod: Dictionary = _create_rival_product(state, rv2, cat, rng, true)
 			state.rival_products.append(prod)
 
-	# 3. 发行创刊号《中关村商报 · 第 1 期 · 1984年01月》
+	# 3. 发行创刊号《中关村商报 · 第 1 期》
 	var init_events: Array = [
 		{
 			"type": "rival_news",
 			"title": "电子一条街创刊号",
-			"text": "1984 年初春，%s 正式在中关村挂牌启航，与首批 %d 家科技创业企业同台角逐中国信息技术大潮。" % [state.company_name, active_rvs.size()],
+			"text": "%d 年初春，%s 正式在中关村挂牌启航，与首批 %d 家科技创业企业同台角逐中国信息技术大潮。" % [state.year, state.company_name, active_rvs.size()],
 		}
 	]
 	publish_monthly_newspaper(state, data, {"revenue": 0, "units": 0}, init_events)

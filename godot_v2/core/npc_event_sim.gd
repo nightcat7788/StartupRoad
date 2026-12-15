@@ -1262,6 +1262,8 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 	var tid: int = int(ev.get("staff_id", -1))
 	var tname: String = String(ev.get("staff_name", "员工"))
 
+	if state.challenge_mode == "no_loan" and action in ["visitor_bank_loan", "visitor_vc_deal"]:
+		return {"ok": false, "msg": "【零借贷纯净挑战】已开启：本局禁止接受银行低息贷款或可转债借款，请选择谢绝方案！"}
 	if cost > 0 and state.cash < cost:
 		return {"ok": false, "msg": "执行该决策需要 ¥%d，当前现金不足（可选择零成本或低成本方案）。" % cost}
 
@@ -1404,7 +1406,7 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			state.add_reputation(2)
 			return {"ok": true, "msg": "礼貌谢绝信贷，稳健财务获中关村银行赞誉（声望 %s）。" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"visitor_univ_lab":
-			state.rd_bonus = minf(GameState.RD_BONUS_CAP, state.rd_bonus + 0.02)
+			state.add_rd_bonus(0.02)
 			state.add_reputation(4)
 			for ml in state.staff:
 				if String(ml.get("room", "")) == "lab":
@@ -1473,7 +1475,7 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			state.add_reputation(2)
 			return {"ok": true, "msg": "已完成线上平台免费入驻，品牌声望 %s，下月销量 +6%%！" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"visitor_cloud_cert":
-			state.rd_bonus = minf(GameState.RD_BONUS_CAP, state.rd_bonus + 0.02)
+			state.add_rd_bonus(0.02)
 			state.add_reputation(5)
 			var p_cc: Dictionary = OperationsSim.primary_project(state)
 			if not p_cc.is_empty():
@@ -1490,7 +1492,7 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 			return {"ok": true, "msg": "成功接入北京开放万卡智算集群！主力研发跃升 +26%%、研发全员技术 +2、声望 %s！" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"visitor_ai_open":
 			state.add_reputation(4)
-			state.rd_bonus = minf(GameState.RD_BONUS_CAP, state.rd_bonus + 0.01)
+			state.add_rd_bonus(0.01)
 			return {"ok": true, "msg": "开源工具链赢得海淀开发者社区赞誉！声望 %s、永久研发效率 +1%%！" % GameState.fmt_rep_delta(state.rep_last_delta)}
 		"patch_own_prod":
 			var patch_pid: int = int(ch.get("product_id", -1))
@@ -1674,7 +1676,7 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 				pr_alt["progress"] = minf(98.0, float(pr_alt.get("progress", 0.0)) + 14.0)
 				alt_note = "倒逼【%s】国产替代攻关进度 +14%%！" % String(pr_alt["name"])
 			else:
-				state.rd_bonus = minf(GameState.RD_BONUS_CAP, state.rd_bonus + 0.01)
+				state.add_rd_bonus(0.01)
 				alt_note = "倒逼团队沉淀替代方案（永久研发 +1%%）！"
 			state.record_decision("crisis", "上游断供涨价", "暂缓出货换替代方案", {"summary": "2月销量 -12%，但" + alt_note, "tone": "warn"})
 			return {"ok": true, "msg": "选择暂缓出货改换国产替代方案：未来 2 月销量 -12%%，但%s" % alt_note}

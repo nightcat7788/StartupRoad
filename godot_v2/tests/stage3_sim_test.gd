@@ -753,7 +753,7 @@ func _test_dos_rd_mechanics(data: DataLoader) -> void:
 	op0["weighted_score"] = 84
 	var cash_pre_pat: int = st_a.cash
 	var lic1: Dictionary = OperationsSim.license_out_product_patent(st_a, data, op0_id)
-	_assert(bool(lic1["ok"]) and st_a.cash > cash_pre_pat and st_a.active_patent_royalties.size() == 1, "DOS R&D: patent licensing pays upfront and registers 12m royalty")
+	_assert(bool(lic1["ok"]) and st_a.cash > cash_pre_pat and st_a.active_patent_royalties.size() == 1, "DOS R&D: patent licensing pays upfront and registers 6m royalty")
 	_assert(not bool(OperationsSim.license_out_product_patent(st_a, data, op0_id)["ok"]), "DOS R&D: patent licensing enforces 3-month cooldown")
 	st_a.turn_index += 3
 	var lic2: Dictionary = OperationsSim.license_out_product_patent(st_a, data, op0_id)
@@ -764,7 +764,7 @@ func _test_dos_rd_mechanics(data: DataLoader) -> void:
 	var roy_events: Array = []
 	var cash_pre_roy: int = st_a.cash
 	var paid_roy: int = OperationsSim.settle_monthly_patent_royalties(st_a, roy_events)
-	_assert(paid_roy > 0 and st_a.cash == cash_pre_roy + paid_roy and int(st_a.active_patent_royalties[0]["months_left"]) == 11, "DOS R&D: settle_monthly_patent_royalties pays monthly fee and decrements months_left")
+	_assert(paid_roy > 0 and st_a.cash == cash_pre_roy + paid_roy and int(st_a.active_patent_royalties[0]["months_left"]) == 5, "DOS R&D: settle_monthly_patent_royalties pays monthly fee and decrements months_left")
 	# Save/load round-trip preserves active_patent_royalties
 	var rt_pat: GameState = GameState.from_dict(st_a.to_dict())
 	_assert(rt_pat != null and rt_pat.active_patent_royalties.size() == 2, "DOS R&D: GameState save/load preserves active_patent_royalties")
@@ -1713,7 +1713,7 @@ func _test_category_lifecycle_realworld_sunset(data: DataLoader) -> void:
 	st_fc.year = 2026
 	var fac_mult_fc: float = float(EstateSim.district_bonus_summary(st_fc).get("factory_cap_mult", 1.0))
 	var one_fac_cap: int = EstateSim.site_factory_capacity(st_fc, 1000)
-	_assert(EstateSim.era_factory_capacity_scale(2026) > EstateSim.era_capacity_scale(2026) * 3.0, "Factory Capacity 1: precondition - by 2026 the factory curve outruns the store curve (%.2fx vs %.2fx)" % [EstateSim.era_factory_capacity_scale(2026), EstateSim.era_capacity_scale(2026)])
+	_assert(EstateSim.era_factory_capacity_scale(2026) > EstateSim.era_capacity_scale(2026) * 1.3, "Factory Capacity 1: precondition - by 2026 the factory curve outruns the store curve (%.2fx vs %.2fx)" % [EstateSim.era_factory_capacity_scale(2026), EstateSim.era_capacity_scale(2026)])
 	_assert(one_fac_cap == int(round(1000.0 * fac_mult_fc * EstateSim.era_factory_capacity_scale(2026))) and one_fac_cap != int(round(1000.0 * fac_mult_fc * EstateSim.era_capacity_scale(2026))), "Factory Capacity 2: single-factory monthly capacity follows the factory curve (%d vs store-curve %d)" % [one_fac_cap, int(round(1000.0 * fac_mult_fc * EstateSim.era_capacity_scale(2026)))])
 	_assert(EstateSim.total_factory_capacity(st_fc) == one_fac_cap, "Factory Capacity 3: per-site capacity equals total_factory_capacity for a lone factory")
 	st_fc.year = 1984
@@ -1779,3 +1779,103 @@ func _test_category_lifecycle_realworld_sunset(data: DataLoader) -> void:
 		_assert(int(eta_extra.get("months_left", -1)) == int(eta_launched.get("months_left", -2)) and is_equal_approx(float(eta_extra.get("step_pct", 0.0)), float(eta_launched.get("step_pct", 1.0))), "Project ETA 2: preview with count_extra=1 matches the estimate once the project is really launched")
 	else:
 		_assert(false, "Project ETA 0: precondition - two projects can be launched for the estimate check (%s / %s)" % [str(sp1.get("msg", "")), str(sp2.get("msg", ""))])
+
+	# =====================================================================
+	# Phase 1 Commercial P0 Economy & Scenario Anti-Exploit Regressions
+	# =====================================================================
+	# (A) Overdraft penalty interest (2.5%/mo) & tightened bankruptcy floor
+	var st_od: GameState = TurnEngine.create_new_game(data, "speculator", "透支测试", 9901)
+	st_od.cash = -20000
+	var fc_neg: int = TurnEngine.estimate_monthly_fixed_cost(st_od, data)
+	st_od.cash = 20000
+	var fc_pos: int = TurnEngine.estimate_monthly_fixed_cost(st_od, data)
+	_assert(fc_neg - fc_pos == 500, "P0-1 Overdraft: negative cash (-20k) incurs 2.5%% monthly penalty interest (+500, got +%d)" % (fc_neg - fc_pos))
+	var st_od_hc: GameState = TurnEngine.create_new_game(data, "speculator", "硬核破产线", 9902, 1, "1984", true)
+	st_od_hc.cash = -50000
+	TurnEngine.advance_month(st_od_hc, data)
+	_assert(st_od_hc.bankrupt, "P0-1 Bankruptcy Floor: hardcore mode triggers bankruptcy below -45k cash")
+
+	# (B) Secondary offering dilutes real founder net worth (no 346:1 cash printer) + 3-use cap
+	var st_so: GameState = TurnEngine.create_new_game(data, "speculator", "定增防刷测企", 9903)
+	st_so.year = 2020
+	st_so.turn_index = 432
+	st_so.cash = 500000000
+	st_so.reputation = 85
+	st_so.total_own_products_launched = 4
+	StockSim.init_stocks(st_so, data)
+	StockSim.execute_ipo(st_so, data)
+	var nw_before_so: int = st_so.net_worth(data)
+	var so_r1: Dictionary = StockSim.execute_secondary_offering(st_so, data)
+	var nw_after_so: int = st_so.net_worth(data)
+	_assert(bool(so_r1.get("ok", false)) and nw_after_so <= nw_before_so, "P0-2 Secondary Offering: dilutes founder equity so net worth cannot jump from thin air (%d -> %d)" % [nw_before_so, nw_after_so])
+	st_so.ipo_offering_count = StockSim.MAX_SECONDARY_OFFERINGS
+	st_so.last_offering_turn = -99
+	var so_cap_blk: Dictionary = StockSim.execute_secondary_offering(st_so, data)
+	_assert(not bool(so_cap_blk.get("ok", true)), "P0-2 Secondary Offering: blocks beyond lifetime cap (%d)" % StockSim.MAX_SECONDARY_OFFERINGS)
+
+	# (C) Patent vintage anchoring & buyer rival cash deduction
+	var st_pat: GameState = TurnEngine.create_new_game(data, "speculator", "专利防套利", 9904)
+	st_pat.year = 2024
+	st_pat.turn_index = 480
+	var old_84_prod: Dictionary = {"id": 991, "name": "1984老软件", "category_id": 0, "kind": "software", "weighted_score": 85, "base_price": 800, "sell_price": 800, "dev_cost": 22200, "launch_year": 1984, "patent_licensed_rivals": []}
+	st_pat.own_products.append(old_84_prod)
+	var off_84_in_24: Dictionary = OperationsSim.estimate_patent_license_offer(st_pat, data, old_84_prod)
+	_assert(int(off_84_in_24["upfront"]) <= 20000 and int(off_84_in_24["months"]) == 6, "P0-3 Patent Vintage: 1984 product held to 2024 stays anchored to 1984 dev_cost (upfront=%d, months=%d)" % [int(off_84_in_24["upfront"]), int(off_84_in_24["months"])])
+	var rv_rich0: Dictionary = RivalAiSim.active_rivals(st_pat)[0]
+	var rv_cash_pre: int = int(rv_rich0.get("cash", 0))
+	for rv_k in RivalAiSim.active_rivals(st_pat):
+		if int(rv_k.get("cash", 0)) > rv_cash_pre:
+			rv_rich0 = rv_k
+			rv_cash_pre = int(rv_k.get("cash", 0))
+	var pat_exec: Dictionary = OperationsSim.license_out_product_patent(st_pat, data, 991)
+	_assert(bool(pat_exec.get("ok", false)) and int(rv_rich0.get("cash", 0)) == rv_cash_pre - int(pat_exec.get("upfront", 0)), "P0-3 Patent Buyer Cash: deducts upfront license fee from buyer rival")
+
+	# (D) R&D pace weighted accrual prevents last-month polish exploit
+	var st_pw: GameState = TurnEngine.create_new_game(data, "tsinghua", "节奏防切测企", 9905)
+	st_pw.cash = 500000
+	var c_pw: Array = TalentSim.market_candidates(st_pw, data)
+	TalentSim.hire_talent(st_pw, data, int(c_pw[0]["id"]), "lab")
+	OperationsSim.start_project(st_pw, data, 0, "冲刺切精雕", [4, 3, 3])
+	var pr_pw: Dictionary = st_pw.active_projects[0]
+	pr_pw["work_pace"] = 2
+	var rng_pw: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_pw.seed = 9905
+	for _mi in range(4):
+		if not st_pw.active_projects.is_empty():
+			OperationsSim.settle_monthly_research(st_pw, data, rng_pw, [])
+	if not st_pw.active_projects.is_empty():
+		pr_pw["work_pace"] = 0
+		var avg_pace_q: float = float(pr_pw.get("pace_q_weighted_sum", 0.0)) / maxf(0.01, float(pr_pw.get("pace_q_weight", 0.0)))
+		_assert(avg_pace_q < 0.0, "P0-6 R&D Pace Accrual: sprinting accrues negative weighted quality (%.2f), blocking last-month polish switch" % avg_pace_q)
+
+	# (E) 2000/2010 scenario parity, RD_BONUS_CAP=0.75 overflow & challenge mode loopholes
+	var st_2010: GameState = TurnEngine.create_new_game(data, "heir", "千禧后测企", 9906, 1, "2010")
+	var old_giant_cash: int = 0
+	var new_startup_cash: int = 0
+	for rv_10 in st_2010.rivals:
+		if int(rv_10.get("found_year", 1984)) == 1984 and old_giant_cash == 0:
+			old_giant_cash = int(rv_10.get("cash", 0))
+		if int(rv_10.get("found_year", 1984)) == 2010 and new_startup_cash == 0:
+			new_startup_cash = int(rv_10.get("cash", 0))
+	_assert(old_giant_cash >= new_startup_cash / 2 and old_giant_cash >= 5000000, "P0 Scenario 2010: 1984 incumbents scaled to 2010 economy (%d vs 2010 startup %d)" % [old_giant_cash, new_startup_cash])
+	_assert(String((st_2010.newspapers[0] as Dictionary).get("rival_news", [""])[0]).find("2010 年初春") != -1, "P0 Scenario 2010: inaugural newspaper uses start year instead of hardcoded 1984")
+	var ipo_10: Dictionary = StockSim.ipo_requirements(st_2010, data)
+	_assert(int(ipo_10.get("need_net_worth", 0)) > 10000000, "P0 Scenario 2010: IPO net-worth bar scales with start year (need=%d)" % int(ipo_10.get("need_net_worth", 0)))
+	var st_2000: GameState = TurnEngine.create_new_game(data, "speculator", "千禧测企", 9907, 1, "2000")
+	var q_93: Dictionary = QuestSim.evaluate_era_status(st_2000, data, data.era_quests_by_id["era_1993_web"])
+	_assert(not bool(q_93.get("can_claim", true)) and not bool(q_93.get("main_done", true)), "P0 Scenario 2000: skips era_1993_web instead of 12-month IPO trap")
+	var st_cap_ov: GameState = TurnEngine.create_new_game(data, "tsinghua", "研发满帽", 9908)
+	st_cap_ov.rd_bonus = GameState.RD_BONUS_CAP
+	var cash_ov_pre: int = st_cap_ov.cash
+	var ov_res: Dictionary = st_cap_ov.add_rd_bonus(0.05)
+	_assert(GameState.RD_BONUS_CAP >= 0.74 and int(ov_res.get("overflow_cash", 0)) > 0 and st_cap_ov.cash > cash_ov_pre, "P0 RD_BONUS_CAP: raised to 0.75 and overflow converts into rebate instead of +0.0%%")
+	var st_pr: GameState = TurnEngine.create_new_game(data, "tsinghua", "纯研严守", 9909, 1, "1984", false, false, "pure_rd")
+	if not st_pr.rival_products.is_empty():
+		var pr_rv_blk: Dictionary = MarketSim.sign_rival_product_agency(st_pr, data, int((st_pr.rival_products[0] as Dictionary)["id"]), 10)
+		_assert(not bool(pr_rv_blk.get("ok", true)), "P0 Challenge pure_rd: blocks rival product agency loophole")
+	var st_nl2: GameState = TurnEngine.create_new_game(data, "heir", "零贷严守", 9910, 1, "1984", false, false, "no_loan")
+	st_nl2.pending_npc_event = {"id": "test_bank", "title": "银行", "choices": [{"label": "贷", "action": "visitor_bank_loan", "loan_amount": 50000}]}
+	var nl_v_blk: Dictionary = NpcEventSim.apply_npc_choice(st_nl2, 0)
+	_assert(not bool(nl_v_blk.get("ok", true)) and st_nl2.debt == 0 and not st_nl2.pending_npc_event.is_empty(), "P0 Challenge no_loan: blocks visitor low-interest bank loan bypass and preserves modal")
+	var nl_era_aff: Dictionary = ProgressionSim.era_choice_affordability(st_nl2, [{"label": "借贷", "cash": 50000, "debt": 50000}], 0)
+	_assert(not bool(nl_era_aff.get("allowed", true)), "P0 Challenge no_loan: blocks era event debt choices")

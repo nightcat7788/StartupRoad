@@ -284,13 +284,18 @@ static func era_choice_affordability(state: GameState, choices: Array, choice_id
 	if choice_idx < 0 or choice_idx >= choices.size():
 		return {"allowed": false, "emergency_debt": 0, "reason": "无效抉择项"}
 	var ch: Dictionary = choices[choice_idx]
+	if state.challenge_mode == "no_loan" and int(ch.get("debt", 0)) > 0:
+		return {"allowed": false, "emergency_debt": 0, "reason": "【零借贷纯净挑战】已开启：禁止选择新增借贷方案！"}
 	var c_delta: int = int(ch.get("cash", 0))
 	if c_delta >= 0:
 		return {"allowed": true, "emergency_debt": 0, "reason": ""}
 	var need: int = -c_delta
 	var min_need: int = need
 	for other in choices:
-		var oc: int = int((other as Dictionary).get("cash", 0))
+		var od: Dictionary = other as Dictionary
+		if state.challenge_mode == "no_loan" and int(od.get("debt", 0)) > 0:
+			continue
+		var oc: int = int(od.get("cash", 0))
 		min_need = mini(min_need, maxi(0, -oc))
 	if state.cash >= need:
 		return {"allowed": true, "emergency_debt": 0, "reason": ""}
@@ -300,8 +305,11 @@ static func era_choice_affordability(state: GameState, choices: Array, choice_id
 			"emergency_debt": 0,
 			"reason": "现金不足（需 %s · 当前 %s），请改选低成本方案" % [ThemeFactory.fmt_compact_money(need), ThemeFactory.fmt_compact_money(state.cash)],
 		}
-	# 若所有选项均需支出且现金均不足：允许最低成本保底方案，缺口自动转为应急过桥贷款以防强制弹窗死锁或直接破产
-	var safe_floor: int = -int(round(120000.0 * EstateSim.era_ops_mult(state.year)))
+	# 若所有选项均需支出且现金均不足：允许最低成本保底方案；零借贷模式不自动生成债务，其余模式缺口转为应急过桥贷（保护线高于破产线）
+	if state.challenge_mode == "no_loan":
+		return {"allowed": true, "emergency_debt": 0, "reason": ""}
+	var floor_base: float = 25000.0 if state.hardcore_mode else 45000.0
+	var safe_floor: int = -int(round(floor_base * EstateSim.era_ops_mult(state.year)))
 	var max_cash_pay: int = maxi(0, state.cash - safe_floor)
 	var bridge: int = maxi(0, need - max_cash_pay)
 	return {"allowed": true, "emergency_debt": bridge, "reason": ""}
@@ -340,7 +348,7 @@ static func apply_era_choice(state: GameState, choice_idx: int) -> Dictionary:
 	state.add_reputation(r_delta)
 	var rd_p: float = float(ch.get("rd_perm", 0.0)) + float(ch.get("rd_boost", 0.0))
 	if rd_p > 0.0:
-		state.rd_bonus = minf(GameState.RD_BONUS_CAP, state.rd_bonus + rd_p)
+		state.add_rd_bonus(rd_p)
 	if float(ch.get("sales_perm", 0.0)) > 0.0:
 		# 与读档端同一上限（GameState.SALES_BONUS_CAP），运行时与存读往返保持对称
 		state.sales_bonus = minf(GameState.SALES_BONUS_CAP, state.sales_bonus + float(ch["sales_perm"]))
@@ -622,7 +630,9 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 	var rep_pts: int = mini(8, int(round(float(state.reputation) * 0.08)))
 	score += rep_pts
 	var fac_sum: int = EstateSim.facility_level(state, "lab") + EstateSim.facility_level(state, "sales") + EstateSim.facility_level(state, "mgmt")
-	var eco_pts: int = mini(10, state.ma_deals_done * 3 + mini(4, fac_sum / 2) + mini(3, state.annual_awards.size() / 2) + (1 if state.total_oem_profit >= 100000 else 0) + (1 if state.protag_goal_done else 0))
+	var protag_bonus_pts: int = 3 if state.protag_goal_done else 0
+	var challenge_bonus_pts: int = (2 if state.hardcore_mode else 0) + (2 if not state.challenge_mode.is_empty() else 0)
+	var eco_pts: int = mini(10, state.ma_deals_done * 3 + mini(3, fac_sum / 2) + mini(2, state.annual_awards.size() / 2) + (1 if state.total_oem_profit >= 100000 else 0) + protag_bonus_pts + challenge_bonus_pts)
 	score += eco_pts
 	# 破产局的分数按 BANKRUPT_SCORE_RATIO 折算：分项都真实发生过，但经营中断、
 	# 资产需打折变现，不折算会出现「97 分 + 评级 D」的自相矛盾展示。
@@ -779,7 +789,13 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 			{
 				"id": "ecosystem",
 				"title": "并购与制造生态",
-				"subtitle": "战略并购 %d 家 · 设施总级 %d · 峰会大奖 %d" % [state.ma_deals_done, fac_sum, state.annual_awards.size()],
+				"subtitle": "并购 %d 家 · 设施 %d 级 · 峰会大奖 %d%s%s" % [
+					state.ma_deals_done,
+					fac_sum,
+					state.annual_awards.size(),
+					" · 夙愿+3" if state.protag_goal_done else "",
+					" · 挑战+%d" % challenge_bonus_pts if challenge_bonus_pts > 0 else "",
+				],
 				"score": eco_pts,
 				"max": 10,
 			},

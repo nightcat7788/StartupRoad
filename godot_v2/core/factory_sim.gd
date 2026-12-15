@@ -233,8 +233,9 @@ static func spawn_monthly_oem_contracts(state: GameState, _data: DataLoader, rng
 		var units: int = int(round(float(int(tmpl["units"])) * cap_scale * rng.randf_range(0.85, 1.25) / 10.0)) * 10
 		var gross_fee: int = int(round(float(int(tmpl["fee"])) * rng.randf_range(0.92, 1.16)))
 		var gross_total: int = units * gross_fee
-		var mat_cost: int = int(round(float(gross_total) * 0.55))
-		var profit: int = maxi(2000, gross_total - mat_cost)
+		# 硬件 OEM 净利率回归真实代工水平（约 24%，防首月租厂靠 45% 暴利碾压主业）
+		var mat_cost: int = int(round(float(gross_total) * 0.76))
+		var profit: int = maxi(1500, gross_total - mat_cost)
 		state.oem_contracts.append({
 			"id": state.next_oem_id,
 			"client_name": client,
@@ -255,7 +256,8 @@ static func accept_oem_contract(state: GameState, contract_id: int) -> Dictionar
 	if total_cap <= 0:
 		return {"ok": false, "msg": "您尚未在中关村工业制造基地开设【生产工厂】，请先在【地图】租建工厂！"}
 	var lab_info: Dictionary = TalentSim.room_power(state, "lab")
-	if int(lab_info.get("count", 0)) <= 0:
+	var lab_cnt_f: int = int(lab_info.get("count", 0))
+	if lab_cnt_f <= 0:
 		return {"ok": false, "msg": "硬件 OEM 代工至少需要 1 名工程技术人员（研发室）把关品控与工艺，请先招募技术人员！"}
 	for i in range(state.oem_contracts.size()):
 		var c: Dictionary = state.oem_contracts[i]
@@ -265,6 +267,11 @@ static func accept_oem_contract(state: GameState, contract_id: int) -> Dictionar
 		var avail: int = available_capacity(state)
 		if avail < units:
 			return {"ok": false, "msg": "本月工厂空闲产能不足（需 %d / 仅剩 %d 台），请扩建工厂或下月再接！" % [units, avail]}
+		# 按研发工程师人数限制月度 OEM 品控承载力（每名工程师把关 350*era_scale 台；1986 前早期最多月承接 2 单防首月滚雪球）
+		var qc_cap_per_eng: int = maxi(350, int(round(350.0 * EstateSim.era_factory_capacity_scale(state.year))))
+		var qc_total_cap: int = lab_cnt_f * qc_cap_per_eng
+		if state.factory_used_this_month + units > qc_total_cap:
+			return {"ok": false, "msg": "当前研发室工程品控承载上限为 %d 台/月（%d 名工程师 × %d 台），请先增聘研发人员再扩接代工！" % [qc_total_cap, lab_cnt_f, qc_cap_per_eng]}
 		var profit: int = int(c.get("total_profit", 0))
 		var gross_total: int = maxi(profit, int(c.get("gross_total", profit)))
 		var mat_cost: int = maxi(0, gross_total - profit)

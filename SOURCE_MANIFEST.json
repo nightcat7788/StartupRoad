@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 381,
-  "uncompressed_bytes": 51174682,
+  "uncompressed_bytes": 51193483,
   "files": [
     {
       "path": ".gitattributes",
@@ -1400,13 +1400,13 @@
     },
     {
       "path": "godot_v2/core/estate_sim.gd",
-      "size": 72236,
-      "sha256": "9a6bb06c45ea236f503c5b8837b2c5c3559300ce57165b5dc485730ed04204f5"
+      "size": 72289,
+      "sha256": "e64b4668d99d8ced1fe47959e46c4d5d4e88ff15feba09d1420dc344d29a4ce2"
     },
     {
       "path": "godot_v2/core/factory_sim.gd",
-      "size": 16558,
-      "sha256": "2c482bf0de4923de0a8ae271193f474d2360a49c62b895a935752bd18e448272"
+      "size": 17286,
+      "sha256": "5ed90db0a56b6a7a9ebf645bf9d9d128d106a991449dd04aeeb7178a4ac2c740"
     },
     {
       "path": "godot_v2/core/game_feel_config.gd",
@@ -1415,13 +1415,13 @@
     },
     {
       "path": "godot_v2/core/game_state.gd",
-      "size": 44020,
-      "sha256": "e164ae2c6db47512d5c19ffa5bd90db303d954cd77310a1a1f0dc919a770427b"
+      "size": 46206,
+      "sha256": "b94ad7a27f3c2b5ee9f804f59b33e926a3a71fa281a5877c2548be6eac79e2eb"
     },
     {
       "path": "godot_v2/core/guide_steps.gd",
-      "size": 8488,
-      "sha256": "3458e23556f48f9cbceb84472ac908a0048d19ad2e6d45e4189b4298835be3f6"
+      "size": 9278,
+      "sha256": "603ae22b8f29fbf550c677c18550b01c3f45a19cd221194c27537529fc6764ef"
     },
     {
       "path": "godot_v2/core/hud_flow_controller.gd",
@@ -1430,8 +1430,8 @@
     },
     {
       "path": "godot_v2/core/market_sim.gd",
-      "size": 164593,
-      "sha256": "8292c3106d229fadc8ea903dbb958c94672a053925490cd09fd63d0030eb58c9"
+      "size": 165927,
+      "sha256": "fe6b51775b1f1d25b771eb2d5d4f6cb0655261733ae39f1c3e8d8b4bd2a567bf"
     },
     {
       "path": "godot_v2/core/notice_flow_controller.gd",
@@ -1440,13 +1440,13 @@
     },
     {
       "path": "godot_v2/core/npc_event_sim.gd",
-      "size": 110932,
-      "sha256": "39537853f63fad7ef020304c3fb7f1c0a63e1a271b00f9956bcba29057e5a1a5"
+      "size": 111004,
+      "sha256": "6b0c53c3b79f0d423c951d093235bf6a62045e920b041ba64f9938faec6e20b1"
     },
     {
       "path": "godot_v2/core/operations_sim.gd",
-      "size": 104112,
-      "sha256": "1fe5e3e9c579ec9fe3860e87082ab00fc65a5679ea30ab07d98ba3967c6e93eb"
+      "size": 105863,
+      "sha256": "0543803645749739dd3b5c4487f07e3d06d85f357b331f57aeea883609f19afc"
     },
     {
       "path": "godot_v2/core/platform_bridge.gd",
@@ -1460,23 +1460,23 @@
     },
     {
       "path": "godot_v2/core/progression_sim.gd",
-      "size": 39094,
-      "sha256": "deb40a4268b344a3d0578b230ada6768806cd33a43653292e492ae9ff8426df2"
+      "size": 39903,
+      "sha256": "feeccfb8a4e8e5a93c293d20be155b3330028f77d007027315465d625f56c7c9"
     },
     {
       "path": "godot_v2/core/quest_sim.gd",
-      "size": 17886,
-      "sha256": "174bccf8e6a25fd30a95adea3d2e891dcee5a8f3645eeed335b942f1ca09d293"
+      "size": 18054,
+      "sha256": "2ecfe1efc3071739701fe5196e25efe75838163fa2e8fedaab597066019d4ea6"
     },
     {
       "path": "godot_v2/core/rival_ai_sim.gd",
-      "size": 33355,
-      "sha256": "5efad13db014b7dcd1559742ad8be77b1853613cdabd73f424559dbced449b74"
+      "size": 33349,
+      "sha256": "7cf620d3f7f056eb13880d814002d9182b4b5f62132f11cb061de78bd86fb4af"
     },
     {
       "path": "godot_v2/core/rivalry_sim.gd",
-      "size": 42084,
-      "sha256": "672c30c2564e73936cc40921a6ffaa66cf62db9bf3b118cb4b11ec0f6e32c834"
+      "size": 42066,
+      "sha256": "0392e8e05c1676de155e4f9173a268fc149e0cb535710554426500d9c539d184"
     },
     {
       "path": "godot_v2/core/save_flow_controller.gd",
@@ -1490,8 +1490,8 @@
     },
     {
       "path": "godot_v2/core/stock_sim.gd",
-      "size": 33768,
-      "sha256": "31ead5dc6b4d2dddf4b04f4f191c83df0451234b84413182ef337850e32c75ec"
+      "size": 35671,
+      "sha256": "e2613d589c3f4244230eb12fb5ab9687ef474d583932ddee42ef1b471b282fe2"
     },
     {
       "path": "godot_v2/core/talent_sim.gd",
@@ -1500,8 +1500,8 @@
     },
     {
       "path": "godot_v2/core/turn_engine.gd",
-      "size": 34988,
-      "sha256": "84d9dd48c5b8f7ef7cdc8101fca032f3e160e34c2b2b1625a2a220467fa78f4f"
+      "size": 35572,
+      "sha256": "fc195865a78576c451270fd792c048dda0232bea85c964f249f528bbc0f9d115"
     },
     {
       "path": "godot_v2/data/catalog_products.json",
@@ -1725,8 +1725,8 @@
     },
     {
       "path": "godot_v2/tests/stage3_sim_test.gd",
-      "size": 133802,
-      "sha256": "c9a82611d3133adb97dd45fc36de13ed2b53712f2fe09561bac8a64a776c0ba9"
+      "size": 141445,
+      "sha256": "e2f507d2251e283c9f7fbdc48a95153ca37f856533c318953f041440be820ff4"
     },
     {
       "path": "godot_v2/tests/ui_smoke_test.gd",
@@ -1760,13 +1760,13 @@
     },
     {
       "path": "godot_v2/ui/panels/finance_stocks_view.gd",
-      "size": 53500,
-      "sha256": "9dc0a8cf9b6297583e5ac9f07d00dca516b8e6e5ad8e51ec6e2ab925885ac2b5"
+      "size": 53932,
+      "sha256": "458a7de899bcb0f95d1481faac9958735b06a79b74ba22eb5595d7db67062cda"
     },
     {
       "path": "godot_v2/ui/panels/hall_of_fame_panel.gd",
-      "size": 20873,
-      "sha256": "a2beb2c2a40bc45e4dfac6fe7d11a4c5263301f6702b6c7bf3c8768dbf4fb7c9"
+      "size": 21191,
+      "sha256": "f68286b733965a9dcd8bac75dacaed513924ee71087484537ed30f760f1ba342"
     },
     {
       "path": "godot_v2/ui/panels/interaction_panel.gd",
@@ -1825,8 +1825,8 @@
     },
     {
       "path": "godot_v2/ui/panels/research_panel.gd",
-      "size": 31025,
-      "sha256": "66d5b39a4901168756963c0409eeca20eaf61273f8803358c389ace5aaf22350"
+      "size": 31079,
+      "sha256": "8b15f43a69a314aac8b8d07926dd858b8723fc8f801e58c349d58bdd4539746d"
     },
     {
       "path": "godot_v2/ui/panels/research_setup_view.gd",

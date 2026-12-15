@@ -208,7 +208,10 @@ static func take_bank_loan(state: GameState, data: DataLoader, amount: int) -> D
 static func ipo_requirements(state: GameState, data: DataLoader) -> Dictionary:
 	var nw: int = state.net_worth(data)
 	var ipo_open: bool = is_ipo_open(state)
-	var ok_nw: bool = nw >= 3000000
+	var need_nw: int = 3000000
+	if state.start_year > 1984:
+		need_nw = int(round(3000000.0 * maxf(1.0, EstateSim.era_economy_mult(state.start_year) * 0.25) / 100000.0)) * 100000
+	var ok_nw: bool = nw >= need_nw
 	var ok_rep: bool = state.reputation >= 60
 	var ok_prod: bool = state.self_developed_product_count() >= 2
 	var ok_debt: bool = state.debt <= nw / 4
@@ -216,7 +219,7 @@ static func ipo_requirements(state: GameState, data: DataLoader) -> Dictionary:
 		"open": ipo_open,
 		"eligible": ipo_open and (not state.ipo_completed) and ok_nw and ok_rep and ok_prod and ok_debt,
 		"net_worth": nw,
-		"need_net_worth": 3000000,
+		"need_net_worth": need_nw,
 		"ok_nw": ok_nw,
 		"ok_rep": ok_rep,
 		"ok_prod": ok_prod,
@@ -231,7 +234,7 @@ static func execute_ipo(state: GameState, data: DataLoader) -> Dictionary:
 		return {"ok": false, "msg": "贵公司已完成 IPO 上市！"}
 	var req: Dictionary = ipo_requirements(state, data)
 	if not bool(req["eligible"]):
-		return {"ok": false, "msg": "尚未满足上市条件（需净资产≥¥300万、声望≥60、自研≥2款且负债率低）。"}
+		return {"ok": false, "msg": "尚未满足上市条件（需净资产≥%s、声望≥60、自研≥2款且负债率低）。" % ThemeFactory.fmt_compact_money(int(req["need_net_worth"]))}
 	var nw: int = int(req["net_worth"])
 	var raise_cap: int = maxi(25000000, int(round(12000000.0 * EstateSim.era_economy_mult(state.year))))
 	var raise_cash: int = clampi(int(round(float(nw) * 0.42)), 1500000, raise_cap)
@@ -432,18 +435,32 @@ static func distribute_annual_dividend(state: GameState) -> Dictionary:
 	}
 
 
+const MAX_SECONDARY_OFFERINGS: int = 3
+
+
 static func secondary_offering_preview(state: GameState, data: DataLoader) -> Dictionary:
 	var ps: Dictionary = _find_player_stock(state)
-	var cd_left: int = maxi(0, 18 - (state.turn_index - state.last_offering_turn))
-	var nw: int = state.net_worth(data) if data != null else state.cash
-	var era_cap: int = maxi(15000000, int(round(9000000.0 * EstateSim.era_economy_mult(state.year))))
-	var raise_amt: int = clampi(int(round(float(maxi(1000000, nw)) * 0.18 / 10000.0)) * 10000, 600000, era_cap)
+	var cd_left: int = maxi(0, 36 - (state.turn_index - state.last_offering_turn))
+	var rem_uses: int = maxi(0, MAX_SECONDARY_OFFERINGS - state.ipo_offering_count)
+	var ab: Dictionary = state.asset_breakdown(data) if data != null else {"gross_net_worth": state.cash, "net_worth": state.cash}
+	var gross_nw: int = maxi(1000000, int(ab.get("gross_net_worth", state.cash)))
+	var era_cap: int = maxi(10000000, int(round(5000000.0 * EstateSim.era_economy_mult(state.year))))
+	var gross_raise: int = clampi(int(round(float(gross_nw) * 0.11 / 10000.0)) * 10000, 650000, era_cap)
+	var fee: int = int(round(float(gross_raise) * 0.06 / 1000.0)) * 1000
+	var raise_amt: int = maxi(600000, gross_raise - fee)
+	# 新股发行按真实投后股比稀释创始人权益，杜绝空手印净资产
+	var dilute_share: float = clampf(float(gross_raise) / float(gross_nw + gross_raise), 0.08, 0.14)
 	return {
-		"available": state.ipo_completed and not ps.is_empty() and cd_left == 0,
+		"available": state.ipo_completed and not ps.is_empty() and cd_left == 0 and rem_uses > 0,
 		"cooldown_left": cd_left,
+		"remaining_uses": rem_uses,
+		"max_uses": MAX_SECONDARY_OFFERINGS,
 		"raise_amount": raise_amt,
-		"price_drop_pct": 10.0,
-		"rep_cost": 3,
+		"underwriting_fee": fee,
+		"equity_dilution_pct": int(round(dilute_share * 100.0)),
+		"equity_dilution_ratio": dilute_share,
+		"price_drop_pct": 14.0,
+		"rep_cost": 5,
 	}
 
 
@@ -454,28 +471,39 @@ static func execute_secondary_offering(state: GameState, data: DataLoader) -> Di
 	if ps.is_empty():
 		return {"ok": false, "msg": "未找到本公司挂牌股票记录。"}
 	var pv: Dictionary = secondary_offering_preview(state, data)
+	if int(pv["remaining_uses"]) <= 0:
+		return {"ok": false, "msg": "本公司已累计完成 %d 次定向增发，达到上市企业终身增发上限。" % MAX_SECONDARY_OFFERINGS}
 	if int(pv["cooldown_left"]) > 0:
 		return {"ok": false, "msg": "定向增发窗口冷却中（还需等待 %d 个月）。" % int(pv["cooldown_left"])}
 	var raise_amt: int = int(pv["raise_amount"])
+	var dilute_r: float = float(pv["equity_dilution_ratio"])
 	state.cash += raise_amt
 	state.record_ledger("financing_in", raise_amt)
 	state.last_offering_turn = state.turn_index
+	state.ipo_offering_count += 1
+	# 按投后比例扣减创始人净股权，并同步稀释外部持股结构
+	var cur_founder: float = 1.0 - clampf(state.ipo_external_equity_pct, 0.0, 0.45)
+	var new_founder: float = maxf(0.55, cur_founder * (1.0 - dilute_r))
+	state.ipo_external_equity_pct = clampf(1.0 - new_founder, 0.0, 0.45)
 	var old_p: float = maxf(2.0, float(ps.get("price", 30.0)))
 	var lo_b: float = maxf(4.0, float(ps.get("low", 6.0)))
-	var new_p: float = snappedf(maxf(lo_b, old_p * 0.90), 0.01)
+	var new_p: float = snappedf(maxf(lo_b, old_p * 0.86), 0.01)
 	ps["prev_price"] = old_p
 	ps["price"] = new_p
 	var cur_tot: int = maxi(10000, int(ps.get("total_shares", 100000)))
-	ps["total_shares"] = int(round(float(cur_tot) * 1.12))
-	state.add_reputation(-3)
-	state.add_chronicle("定向增发", "完成二次定向增发募资 %s，股本扩容 12%%、股价短期回调至 ¥%.2f。" % [ThemeFactory.fmt_compact_money(raise_amt), new_p])
-	state.record_decision("secondary_offering", "定向增发募资", "增发募资 %s" % ThemeFactory.fmt_compact_money(raise_amt), {
-		"summary": "到账 %s，股价回调 -10%% 至 ¥%.2f（声望 -3）" % [ThemeFactory.fmt_compact_money(raise_amt), new_p],
+	ps["total_shares"] = int(round(float(cur_tot) / maxf(0.80, 1.0 - dilute_r)))
+	state.add_reputation(-5)
+	var founder_pct_i: int = int(round(new_founder * 100.0))
+	state.add_chronicle("定向增发", "完成第 %d 次定向增发实收 %s（出让机构股比，我方持股降至 %d%%），股价回调至 ¥%.2f。" % [state.ipo_offering_count, ThemeFactory.fmt_compact_money(raise_amt), founder_pct_i, new_p])
+	state.record_decision("secondary_offering", "定向增发募资", "第 %d 次增发实收 %s" % [state.ipo_offering_count, ThemeFactory.fmt_compact_money(raise_amt)], {
+		"summary": "净到账 %s，创始人股比降至 %d%%，股价 -14%% 至 ¥%.2f（声望 -5）" % [ThemeFactory.fmt_compact_money(raise_amt), founder_pct_i, new_p],
 		"tone": "warn",
 	})
 	return {
 		"ok": true,
-		"msg": "定向增发完成！到账现金 %s，股本稀释 12%%、本公司股价回调至 ¥%.2f（-10%%，声望 -3）。" % [ThemeFactory.fmt_compact_money(raise_amt), new_p],
+		"msg": "定向增发完成（%d/%d）！扣除承销费后净到账 %s，创始人股权稀释至 %d%%，股价回调至 ¥%.2f（-14%%，声望 -5）。" % [
+			state.ipo_offering_count, MAX_SECONDARY_OFFERINGS, ThemeFactory.fmt_compact_money(raise_amt), founder_pct_i, new_p
+		],
 		"raised": raise_amt,
 	}
 
