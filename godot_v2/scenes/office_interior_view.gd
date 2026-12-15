@@ -166,6 +166,7 @@ var _cached_staff_cap: int = 16
 var _draw_cache_dirty: bool = true
 
 static var _circle_portrait_cache: Dictionary = {}
+static var _char_bust_cache: Dictionary = {}
 static var _ring_portrait_cache: Dictionary = {}
 static var _ring_portrait_lru: Array[String] = []
 
@@ -777,9 +778,10 @@ func refresh_drawer() -> void:
 	if _selected_staff_id >= 0 and _find_staff(_selected_staff_id).is_empty():
 		_selected_staff_id = -1
 
+	# 先刷新员工站立立绘键，再重建右侧在编团队与弹卡，确保头像与楼层人物 100% 一致
+	_refresh_draw_cache()
 	_rebuild_staff_rail()
 	_rebuild_staff_popover()
-	_refresh_draw_cache()
 
 
 func _refresh_draw_cache() -> void:
@@ -834,7 +836,8 @@ func _rebuild_staff_rail() -> void:
 	for m_sig in state.staff:
 		var tid_s: int = int(m_sig.get("id", 0))
 		var loy_b: int = int(round(float(clampi(int(m_sig.get("loyalty", 80)), 0, 100)) / 5.0))
-		sig_parts.append("%d:%s:%d:%s" % [tid_s, String(m_sig.get("room", "lab")), loy_b, String(m_sig.get("name", ""))])
+		var ck_s: String = String(_cached_staff_char_keys.get(tid_s, ""))
+		sig_parts.append("%d:%s:%d:%s:%s" % [tid_s, String(m_sig.get("room", "lab")), loy_b, String(m_sig.get("name", "")), ck_s])
 	var sig: String = "|".join(sig_parts)
 	if sig == _staff_rail_sig and _staff_rail.get_child_count() > 0:
 		return
@@ -854,7 +857,7 @@ func _rebuild_staff_rail() -> void:
 		_staff_rail.add_child(item_v)
 
 		var av_btn: TextureButton = TextureButton.new()
-		av_btn.texture_normal = _get_ringed_portrait(ThemeFactory.get_staff_portrait(m), loy, _room_accent(r_key), is_sel)
+		av_btn.texture_normal = _get_ringed_portrait(_staff_portrait_tex(m), loy, _room_accent(r_key), is_sel)
 		av_btn.ignore_texture_size = true
 		av_btn.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
 		av_btn.custom_minimum_size = Vector2(46, 46)
@@ -940,7 +943,7 @@ func _rebuild_staff_popover() -> void:
 	_popover_body.add_child(top_h)
 
 	var av: TextureRect = TextureRect.new()
-	av.texture = _get_ringed_portrait(ThemeFactory.get_staff_portrait(m), loy, _room_accent(r_key), true)
+	av.texture = _get_ringed_portrait(_staff_portrait_tex(m), loy, _room_accent(r_key), true)
 	av.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	av.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	av.custom_minimum_size = Vector2(46, 46)
@@ -1907,13 +1910,92 @@ func _draw_staff_hover_card(anchor_top: Vector2, member: Dictionary, bold_font: 
 	var cy: float = maxf(76.0, anchor_top.y - card_h - 6.0)
 	var r: Rect2 = Rect2(cx, cy, card_w, card_h)
 	draw_style_box(_draw_hover_box, r)
-	var ctex: Texture2D = _get_circle_portrait(ThemeFactory.get_staff_portrait(member))
+	var ctex: Texture2D = _get_circle_portrait(_staff_portrait_tex(member))
 	if ctex != null:
 		draw_texture_rect(ctex, Rect2(r.position + Vector2(9.0, 11.0), Vector2(40.0, 40.0)), false)
 	var r_key: String = String(member.get("room", "lab"))
 	draw_string(bold_font, r.position + Vector2(56.0, 22.0), "%s · %s" % [String(member.get("name", "")), _short_room(r_key)], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ThemeFactory.COL_TEXT)
 	draw_string(bold_font, r.position + Vector2(56.0, 38.0), "技%d · 商%d · 忠%d" % [int(member.get("tech_skill", 60)), int(member.get("biz_skill", 60)), int(member.get("loyalty", 80))], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_TEXT_SUB)
 	draw_string(bold_font, r.position + Vector2(56.0, 53.0), "点击调岗 / 深度交谈 →", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_PRIMARY)
+
+
+func _staff_portrait_tex(member: Dictionary) -> Texture2D:
+	var tid: int = int(member.get("id", -1))
+	var ck: String = String(_cached_staff_char_keys.get(tid, ""))
+	if ck.is_empty():
+		ck = pick_staff_char_key(member, {})
+	var bust: Texture2D = _get_char_bust_tex(ck)
+	if bust != null:
+		return bust
+	return ThemeFactory.get_staff_portrait(member)
+
+
+static func _get_char_bust_tex(char_key: String) -> Texture2D:
+	if char_key.is_empty():
+		return null
+	if _char_bust_cache.has(char_key):
+		return _char_bust_cache[char_key]
+	var tex: Texture2D = ThemeFactory.get_office_char_tex(char_key)
+	if tex == null:
+		return null
+	var src: Image = tex.get_image()
+	if src == null:
+		return null
+	src = src.duplicate()
+	if src.is_compressed():
+		src.decompress()
+	src.convert(Image.FORMAT_RGBA8)
+	var sw: int = src.get_width()
+	var sh: int = src.get_height()
+	if sw <= 8 or sh <= 8:
+		return null
+	# 扫描立绘头部实像素：定位头顶与头部水平质心（兼容略偏左/偏右站姿如 char_sales_m / char_rd_m）
+	var top_y: int = sh
+	for y in range(0, sh, 2):
+		var hit_row: bool = false
+		for x in range(0, sw, 2):
+			if src.get_pixel(x, y).a > 0.12:
+				top_y = y
+				hit_row = true
+				break
+		if hit_row:
+			break
+	if top_y >= sh:
+		top_y = 0
+	var head_end: int = mini(sh - 1, top_y + int(round(float(sh) * 0.24)))
+	var sum_x: float = 0.0
+	var cnt_x: int = 0
+	for y2 in range(top_y, head_end + 1, 2):
+		for x2 in range(0, sw, 2):
+			if src.get_pixel(x2, y2).a > 0.12:
+				sum_x += float(x2)
+				cnt_x += 1
+	var head_cx: float = (sum_x / float(cnt_x)) if cnt_x > 0 else (float(sw) * 0.5)
+	var crop_sz: int = clampi(int(round(float(sh) * 0.34)), 48, sw)
+	var x0: int = clampi(int(round(head_cx - float(crop_sz) * 0.5)), 0, maxi(0, sw - crop_sz))
+	var y0: int = clampi(top_y - 4, 0, maxi(0, sh - crop_sz))
+	var out: Image = Image.create(crop_sz, crop_sz, false, Image.FORMAT_RGBA8)
+	var half_f: float = float(crop_sz) * 0.5
+	var bg_in: Color = Color(0.92, 0.95, 0.96, 1.0)
+	var bg_out: Color = Color(0.79, 0.85, 0.89, 1.0)
+	for oy in range(crop_sz):
+		for ox in range(crop_sz):
+			var dx: float = (float(ox) + 0.5 - half_f) / half_f
+			var dy: float = (float(oy) + 0.5 - half_f) / half_f
+			var rad_t: float = clampf(sqrt(dx * dx + dy * dy), 0.0, 1.0)
+			var bg_c: Color = bg_in.lerp(bg_out, rad_t * rad_t)
+			var sp: Color = src.get_pixel(x0 + ox, y0 + oy)
+			var a: float = sp.a
+			var blended: Color = Color(
+				bg_c.r * (1.0 - a) + sp.r * a,
+				bg_c.g * (1.0 - a) + sp.g * a,
+				bg_c.b * (1.0 - a) + sp.b * a,
+				1.0
+			)
+			out.set_pixel(ox, oy, blended)
+	var out_tex: ImageTexture = ImageTexture.create_from_image(out)
+	_char_bust_cache[char_key] = out_tex
+	return out_tex
 
 
 static func _get_circle_portrait(tex: Texture2D) -> Texture2D:

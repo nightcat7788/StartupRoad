@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 381,
-  "uncompressed_bytes": 51411504,
+  "uncompressed_bytes": 51414607,
   "files": [
     {
       "path": ".gitattributes",
@@ -1665,8 +1665,8 @@
     },
     {
       "path": "godot_v2/scenes/office_interior_view.gd",
-      "size": 92779,
-      "sha256": "507d63b560b461ff2eb9daf580bb06c9fb8324fcf409c6fea365c7df29062ddc"
+      "size": 95669,
+      "sha256": "dbce80dbc44d81941ac2bee72055b1ad453604bb8dd2105d4e820c11b24b1e92"
     },
     {
       "path": "godot_v2/tests/audio_suite.gd",
@@ -1685,8 +1685,8 @@
     },
     {
       "path": "godot_v2/tests/deep_ui_e2e.gd",
-      "size": 152127,
-      "sha256": "2fd8e200142a23ee74331f8257ef40ea8c510d61f9c88c623212560fa987ecc3"
+      "size": 152340,
+      "sha256": "ef25120323394ba8e73b406e6ccabd696d8965d685c35009f8ef26cb02bf89ac"
     },
     {
       "path": "godot_v2/tests/export_bgm_wav.gd",

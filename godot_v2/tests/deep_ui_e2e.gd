@@ -294,6 +294,8 @@ func _process(_delta: float) -> bool:
 			off_st.office_tier = off_tier
 			off_st.year = off_year
 			_assert(off_key0 != off_key1, "RenderLayer: 总部档位变化使静态层缓存键失效")
+			var bust_t: Texture2D = OfficeInteriorView._get_char_bust_tex("char_sales_m")
+			_assert(bust_t != null and bust_t.get_width() >= 48, "PortraitAlign: 在编团队头像与楼层人物立绘同源裁切有效")
 		_completed_steps += 1
 		return false
 
