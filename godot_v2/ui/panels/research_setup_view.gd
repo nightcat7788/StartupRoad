@@ -57,29 +57,28 @@ class BlueprintRadar5 extends Control:
 			draw_polyline(rpts, ring_c, 1.0, true)
 		for i in range(n):
 			draw_line(ctr, ctr + Vector2(cos(float(angs[i])), sin(float(angs[i]))) * rad, ring_c, 1.0)
-		# 赛道主流标尺多边形（乳白，真实赛道权重 / 技术门槛 / 常态景气基准）
+		# 赛道主流标尺多边形（钢蓝虚框感，与浅瓷蓝图网格形成高对比可读性）
 		var std_poly: PackedVector2Array = PackedVector2Array()
 		for i in range(n):
 			std_poly.append(ctr + Vector2(cos(float(angs[i])), sin(float(angs[i]))) * (rad * clampf(float(std_values[i]) / 100.0, 0.08, 1.0)))
 		var std_closed: PackedVector2Array = std_poly.duplicate()
 		std_closed.append(std_poly[0])
-		draw_polyline(std_closed, ThemeFactory.COL_BRAND_CREAM_TEXT, 1.6, true)
-		# 立项蓝图方案多边形（金色）
+		draw_polyline(std_closed, ThemeFactory.COL_AGENCY, 1.8, true)
+		# 立项蓝图方案多边形（香槟金）
 		var poly: PackedVector2Array = PackedVector2Array()
 		for i in range(n):
 			poly.append(ctr + Vector2(cos(float(angs[i])), sin(float(angs[i]))) * (rad * clampf(float(plan_values[i]) / 100.0, 0.08, 1.0)))
 		var fill_c: Color = ThemeFactory.COL_GOLD
-		fill_c.a = 0.28
+		fill_c.a = 0.24
 		draw_colored_polygon(poly, fill_c)
 		var closed: PackedVector2Array = poly.duplicate()
 		closed.append(poly[0])
-		draw_polyline(closed, ThemeFactory.COL_GOLD_LIGHT, 2.4, true)
+		draw_polyline(closed, ThemeFactory.COL_GOLD, 2.4, true)
 		for pt in poly:
-			draw_circle(pt, 4.2, ThemeFactory.COL_AGENCY_BORDER)
-			draw_circle(pt, 2.8, ThemeFactory.COL_GOLD_LIGHT)
-			draw_circle(pt, 1.3, ThemeFactory.COL_BRAND_CREAM_TEXT)
-		# 轴名（五维通用命名，对照设计稿 #04）
-		var label_c: Color = ThemeFactory.COL_BRAND_CREAM_TEXT
+			draw_circle(pt, 4.0, ThemeFactory.COL_SURFACE_RAISED)
+			draw_circle(pt, 2.8, ThemeFactory.COL_GOLD)
+		# 轴名（深墨清晰易读）
+		var label_c: Color = ThemeFactory.COL_TEXT
 		for i in range(n):
 			var dir2: Vector2 = Vector2(cos(float(angs[i])), sin(float(angs[i])))
 			var lp: Vector2 = ctr + dir2 * (rad + 12.0)
@@ -96,10 +95,10 @@ class BlueprintRadar5 extends Control:
 			var draw_p: Vector2 = lp + off
 			draw_p.y = maxf(14.0, draw_p.y)
 			draw_string(bf, draw_p, String(axes[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, label_c)
-		# 图例：金色=立项蓝图方案，乳白=赛道主流标尺
-		draw_string(bf, Vector2(8.0, size.y - 8.0), "金:蓝图方案", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_GOLD_LIGHT)
-		var lg: String = "乳白:赛道标尺"
-		draw_string(bf, Vector2(size.x - bf.get_string_size(lg, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x - 8.0, size.y - 8.0), lg, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, label_c)
+		# 图例：金色=立项蓝图方案，钢蓝=赛道主流标尺
+		draw_string(bf, Vector2(8.0, size.y - 8.0), "金:蓝图方案", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_GOLD_DARK)
+		var lg: String = "蓝:赛道标尺"
+		draw_string(bf, Vector2(size.x - bf.get_string_size(lg, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x - 8.0, size.y - 8.0), lg, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_AGENCY_DARK)
 
 	func _draw_iso_box(c: Vector2) -> void:
 		# v3.0 3D 全息青蓝投影线框与悬浮基座光环
@@ -450,7 +449,7 @@ static func render(
 		radar_std.append(40.0)
 		var radar_scope: PanelContainer = PanelContainer.new()
 		radar_scope.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		radar_scope.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_BLUEPRINT_BG, ThemeFactory.COL_BRAND_NAVY, 9, 2, 4, 4))
+		radar_scope.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_BLUEPRINT_BG, ThemeFactory.COL_CARD_BORDER, 9, 1, 4, 4))
 		lv.add_child(radar_scope)
 		var radar: BlueprintRadar5 = BlueprintRadar5.new()
 		radar.size_flags_horizontal = Control.SIZE_EXPAND_FILL

@@ -307,7 +307,7 @@ static func _render_spy_tab(
 		var sb: Button = Button.new()
 		sb.text = String(sd["btn"])
 		sb.custom_minimum_size = Vector2(0, 36)
-		ThemeFactory.style_role_button(sb, "navy")
+		ThemeFactory.style_role_button(sb, ThemeFactory.button_role_for(sd["col"] as Color))
 		var cost_v: int = int(sd["cost_val"])
 		UiWidgets.apply_affordability(sb, state.cash, cost_v)
 		var op_id: String = String(sd["id"])
@@ -324,13 +324,13 @@ static func _render_spy_tab(
 		for i in range(mini(4, state.intel_reports.size())):
 			var rep: Dictionary = state.intel_reports[i]
 			var rc: PanelContainer = PanelContainer.new()
-			rc.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_DARK_CARD, ThemeFactory.COL_HUD_GOLD_BORDER, 10, 1, 14, 9, 4))
+			rc.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_WARNING_BORDER, 10, 1, 14, 9, 2))
 			box.add_child(rc)
 			var rh_i: HBoxContainer = HBoxContainer.new()
 			rh_i.add_theme_constant_override("separation", 10)
 			rc.add_child(rh_i)
-			rh_i.add_child(UiWidgets.make_badge(String(rep["kind"]), Color(0.85, 0.61, 0.17, 0.25), ThemeFactory.COL_GOLD_LIGHT))
-			var rl_i: Label = UiWidgets.make_label(String(rep["text"]), 12, ThemeFactory.COL_HUD_TEXT)
+			rh_i.add_child(UiWidgets.make_badge(String(rep["kind"]), ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
+			var rl_i: Label = UiWidgets.make_label(String(rep["text"]), 12, ThemeFactory.COL_TEXT)
 			rl_i.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			rl_i.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			rh_i.add_child(rl_i)

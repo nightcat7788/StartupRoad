@@ -257,7 +257,7 @@ static func _render_catalog_sourcing(
 				b_exp_slot.pressed.connect(func() -> void: on_notify.call(EstateSim.upgrade_site(state, up_id, data), "unlock"))
 			else:
 				b_exp_slot.text = "去地图新开卖场 +2柜位 →"
-				ThemeFactory.style_role_button(b_exp_slot, "navy", 6)
+				ThemeFactory.style_role_button(b_exp_slot, "agency", 6)
 				b_exp_slot.pressed.connect(func() -> void: on_goto_map.call("store"))
 		fhb.add_child(b_exp_slot)
 		var b_free: Button = Button.new()

@@ -98,7 +98,7 @@ func _ready() -> void:
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	# v3.0 Opt1 3D 沙盘全图建筑浮标牌（统一深海黑蓝磨砂底 + 六色语义亮边框，彻底替换旧暗松绿底）
-	_floater_3d_box = ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_GOLD_LIGHT, 12, 2, 0, 0, 5)
+	_floater_3d_box = ThemeFactory.make_box(Color(0.114, 0.173, 0.243, 0.92), ThemeFactory.COL_GOLD_LIGHT, 12, 2, 0, 0, 5)
 	_hd_pill_hq = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.96), ThemeFactory.COL_GOLD_LIGHT, 12, 2, 0, 0, 7)
 	_hd_pill_owned = ThemeFactory.make_box(Color(0.082, 0.145, 0.240, 0.94), ThemeFactory.COL_GREEN, 12, 1, 0, 0, 5)
 	_hd_pill_rival = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.94), Color(0.937, 0.267, 0.267, 0.58), 12, 1, 0, 0, 5)
@@ -205,7 +205,7 @@ func _build_2d_overlays() -> void:
 	ht_hdr.add_theme_constant_override("separation", 8)
 	ht_hdr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	htv.add_child(ht_hdr)
-	_hover_tip_title = UiWidgets.make_label("", 14, ThemeFactory.COL_HUD_TEXT, true)
+	_hover_tip_title = UiWidgets.make_label("", 14, ThemeFactory.COL_DARK_TEXT, true)
 	_hover_tip_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hover_tip_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ht_hdr.add_child(_hover_tip_title)
@@ -220,7 +220,7 @@ func _build_2d_overlays() -> void:
 	_hover_tip_meta = UiWidgets.make_label("", 11, Color("#F3D084"), true)
 	_hover_tip_meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	htv.add_child(_hover_tip_meta)
-	_hover_tip_sub = UiWidgets.make_label("", 11, ThemeFactory.COL_HUD_MUTED)
+	_hover_tip_sub = UiWidgets.make_label("", 11, ThemeFactory.COL_DARK_MUTED)
 	_hover_tip_sub.custom_minimum_size = Vector2(240, 0)
 	_hover_tip_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hover_tip_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -475,7 +475,7 @@ func _draw_3d_map_labels_overlay() -> void:
 		var tag_txt: String = ""
 		var sub_txt: String = ""
 		var style: StyleBoxFlat = _hd_pill_neutral
-		var title_col: Color = ThemeFactory.COL_HUD_TEXT
+		var title_col: Color = ThemeFactory.COL_DARK_TEXT
 		var tag_col: Color = Color("#CBD5E1")
 		var tag_bg: Color = Color(0.145, 0.388, 0.922, 0.28)
 		var ptr_col: Color = Color(0.62, 0.76, 0.94, 0.80)
@@ -563,7 +563,7 @@ func _draw_3d_map_labels_overlay() -> void:
 			elif is_riv_a:
 				if not is_hl:
 					style = _hd_pill_rival
-					title_col = ThemeFactory.COL_HUD_TEXT
+					title_col = ThemeFactory.COL_DARK_TEXT
 					ptr_col = Color(0.937, 0.38, 0.38, 0.85)
 				var rnm: String = String(a.get("rival_name", "友商"))
 				tag_txt = rnm.left(4) if rnm.length() > 4 else rnm
@@ -574,7 +574,7 @@ func _draw_3d_map_labels_overlay() -> void:
 			elif is_vac_a:
 				if not is_hl:
 					style = _hd_pill_vacant
-					title_col = ThemeFactory.COL_HUD_TEXT
+					title_col = ThemeFactory.COL_DARK_TEXT
 					ptr_col = ThemeFactory.COL_GOLD_LIGHT
 				var bp_v: int = int(a.get("buy_price", 0))
 				tag_txt = ("待拍 %s" % ThemeFactory.fmt_compact_money(bp_v)) if bp_v > 0 else "待拍空地"
@@ -585,7 +585,7 @@ func _draw_3d_map_labels_overlay() -> void:
 			else:
 				if not is_hl:
 					style = _hd_pill_neutral
-					title_col = ThemeFactory.COL_HUD_TEXT
+					title_col = ThemeFactory.COL_DARK_TEXT
 					ptr_col = Color(0.62, 0.76, 0.94, 0.78)
 				if is_mid or is_hl:
 					tag_txt = "旗舰" if lid == 0 else "招商"

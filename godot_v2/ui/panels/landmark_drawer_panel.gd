@@ -25,9 +25,9 @@ static func render(
 	var ztype: String = String(lm.get("zone_type", "mixed"))
 	var zlabel: String = String(lm.get("zone_label", EstateSim.ZONE_LABELS.get(ztype, "综合商办写字楼")))
 
-	# v3.0 Opt1 地标详情抽屉顶栏（午夜深蓝抬头与上下 HUD 呼应，对照 opt1_drawer_3d_ring_upgrade.jpg）
+	# Opt1 地标详情抽屉顶栏（统一浅瓷白抬头，与全部弹窗一致）
 	var hdr_bar: PanelContainer = PanelContainer.new()
-	hdr_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_BRAND_NAVY, ThemeFactory.COL_HUD_BORDER, 10, 1, 12, 9, 4))
+	hdr_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 10, 1, 12, 9, 2))
 	drawer_body.add_child(hdr_bar)
 	var top_h: HBoxContainer = HBoxContainer.new()
 	top_h.add_theme_constant_override("separation", 10)
@@ -37,8 +37,8 @@ static func render(
 	t_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t_box.add_theme_constant_override("separation", 2)
 	top_h.add_child(t_box)
-	t_box.add_child(UiWidgets.make_label(String(lm["name"]), 18, ThemeFactory.COL_HUD_TEXT, true))
-	t_box.add_child(UiWidgets.make_label("%s · 街区坐标 (%d, %d)" % [zlabel, int(lm["col"]), int(lm["row"])], 11, ThemeFactory.COL_HUD_MUTED, true))
+	t_box.add_child(UiWidgets.make_label(String(lm["name"]), 18, ThemeFactory.COL_TEXT, true))
+	t_box.add_child(UiWidgets.make_label("%s · 街区坐标 (%d, %d)" % [zlabel, int(lm["col"]), int(lm["row"])], 11, ThemeFactory.COL_TEXT_SUB, true))
 	var b_cls: Button = Button.new()
 	b_cls.text = "✕"
 	b_cls.tooltip_text = "关闭抽屉 (Esc)"
@@ -704,8 +704,8 @@ static func _render_occupants_card(
 			pb.custom_minimum_size = Vector2(0, 24)
 			pb.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 			pb.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_SURFACE, ThemeFactory.COL_BORDER, 7, 1, 8, 2, 0))
-			pb.add_theme_stylebox_override("hover", ThemeFactory.make_box(ThemeFactory.COL_DARK_CARD, ThemeFactory.COL_HUD_GOLD_BORDER, 7, 1, 8, 2, 0))
+			pb.add_theme_stylebox_override("hover", ThemeFactory.make_box(ThemeFactory.COL_AGENCY_SOFT, ThemeFactory.COL_AGENCY, 7, 1, 8, 2, 0))
 			pb.add_theme_color_override("font_color", ThemeFactory.COL_TEXT)
-			pb.add_theme_color_override("font_hover_color", ThemeFactory.COL_SURFACE_RAISED)
+			pb.add_theme_color_override("font_hover_color", ThemeFactory.COL_AGENCY_DARK)
 			pb.pressed.connect(pb_it["cb"])
 			pflow.add_child(pb)

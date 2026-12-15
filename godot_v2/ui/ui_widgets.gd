@@ -326,17 +326,20 @@ static func make_card(accent_left: Color = Color(0, 0, 0, 0), bg: Color = ThemeF
 
 
 static func make_dark_pine_header_bar(title_txt: String, icon_name: String = "", right_txt: String = "", title_size: int = ThemeFactory.FONT_CARD_TITLE) -> PanelContainer:
-	# v3.0 Opt1 深海黑蓝标题横幅（深海蓝底 + 亮蓝底棱 + 纯白粗体）
+	# Opt1 统一浅瓷白分区抬头条（浅灰蓝瓷底 + 建筑钢蓝左竖条 + 深墨粗体，彻底清除旧版黑蓝横块）
 	var bar: PanelContainer = PanelContainer.new()
 	var sb: StyleBoxFlat = StyleBoxFlat.new()
-	sb.bg_color = ThemeFactory.COL_BRAND_NAVY
-	sb.border_color = ThemeFactory.COL_AGENCY
-	sb.border_width_bottom = 2
-	sb.corner_radius_top_left = 10
-	sb.corner_radius_top_right = 10
+	sb.bg_color = ThemeFactory.COL_SURFACE_ALT
+	sb.border_color = ThemeFactory.COL_CARD_BORDER
+	sb.border_width_top = 1
+	sb.border_width_right = 1
+	sb.border_width_bottom = 1
+	sb.border_width_left = 3
+	sb.corner_radius_top_left = 8
+	sb.corner_radius_top_right = 8
 	sb.corner_radius_bottom_left = 4
 	sb.corner_radius_bottom_right = 4
-	sb.content_margin_left = 12
+	sb.content_margin_left = 11
 	sb.content_margin_right = 12
 	sb.content_margin_top = 7
 	sb.content_margin_bottom = 7
@@ -346,11 +349,11 @@ static func make_dark_pine_header_bar(title_txt: String, icon_name: String = "",
 	bar.add_child(hb)
 	if not icon_name.is_empty():
 		hb.add_child(make_icon_badge(icon_name, 18))
-	var tl: Label = make_label(title_txt, title_size, ThemeFactory.COL_BRAND_CREAM_TEXT, true)
+	var tl: Label = make_label(title_txt, title_size, ThemeFactory.COL_TEXT, true)
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(tl)
 	if not right_txt.is_empty():
-		hb.add_child(make_label(right_txt, 12, ThemeFactory.COL_GOLD_LIGHT, true))
+		hb.add_child(make_label(right_txt, 12, ThemeFactory.COL_AGENCY_DARK, true))
 	return bar
 
 
@@ -1510,27 +1513,25 @@ class OctagonalBrandCrest extends Control:
 		custom_minimum_size = Vector2(218, 50)
 		size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_sb_main = ThemeFactory.make_box(ThemeFactory.COL_BRAND_NAVY, ThemeFactory.COL_AGENCY, 14, 2, 0, 0, 8)
+		_sb_main = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_AGENCY, 14, 2, 0, 0, 6)
 		_sb_main.border_width_bottom = 3
-		_sb_main.shadow_color = Color(0.05, 0.10, 0.22, 0.26)
+		_sb_main.shadow_color = Color(0.08, 0.13, 0.22, 0.16)
 		_sb_main.shadow_offset = Vector2(0, 3)
 
 	func _draw() -> void:
 		var w: float = size.x
 		var h: float = size.y
 		draw_style_box(_sb_main, Rect2(2.0, 1.0, maxf(60.0, w - 4.0), maxf(30.0, h - 2.0)))
-		draw_line(Vector2(18.0, 3.0), Vector2(w - 18.0, 3.0), Color(1.0, 1.0, 1.0, 0.22), 1.2)
-		# 左右鎏金科技徽点
-		draw_circle(Vector2(18.0, h * 0.5), 3.6, ThemeFactory.COL_GOLD_LIGHT)
-		draw_circle(Vector2(w - 18.0, h * 0.5), 3.6, ThemeFactory.COL_GOLD_LIGHT)
+		draw_circle(Vector2(18.0, h * 0.5), 3.6, ThemeFactory.COL_GOLD)
+		draw_circle(Vector2(w - 18.0, h * 0.5), 3.6, ThemeFactory.COL_GOLD)
 		var bf: Font = ThemeFactory.get_bold_font()
 		var t_fs: int = 20
 		var t_sz: Vector2 = bf.get_string_size(title_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, t_fs)
 		var tx: float = (w - t_sz.x) * 0.5
-		draw_string(bf, Vector2(tx, 27.0), title_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, t_fs, Color.WHITE)
+		draw_string(bf, Vector2(tx, 27.0), title_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, t_fs, ThemeFactory.COL_TEXT)
 		var s_fs: int = 9
 		var s_sz: Vector2 = bf.get_string_size(sub_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, s_fs)
-		draw_string(bf, Vector2((w - s_sz.x) * 0.5, h - 8.5), sub_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, s_fs, ThemeFactory.COL_GOLD_LIGHT)
+		draw_string(bf, Vector2((w - s_sz.x) * 0.5, h - 8.5), sub_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, s_fs, ThemeFactory.COL_GOLD_DARK)
 
 
 class OrnamentalBannerHeader extends Control:
@@ -1706,8 +1707,8 @@ class GoldenRibbonBanner extends Control:
 		custom_minimum_size = Vector2(0, 36 if p_compact else 44)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_sb_main = ThemeFactory.make_box(ThemeFactory.COL_BRAND_NAVY, ThemeFactory.COL_GOLD, 12, 2, 0, 0, 6)
-		_sb_main.shadow_color = Color(0.05, 0.10, 0.22, 0.24)
+		_sb_main = ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_GOLD, 12, 1, 0, 0, 3)
+		_sb_main.shadow_color = Color(0.08, 0.13, 0.22, 0.12)
 
 	func _draw() -> void:
 		var bf: Font = ThemeFactory.get_bold_font()
@@ -1720,11 +1721,11 @@ class GoldenRibbonBanner extends Control:
 		var rx: float = (w - rw) * 0.5
 		var ry: float = 2.0
 		draw_style_box(_sb_main, Rect2(rx, ry, rw, rh))
-		draw_circle(Vector2(rx + 18.0, ry + rh * 0.5), 3.6, ThemeFactory.COL_GOLD_LIGHT)
-		draw_circle(Vector2(rx + rw - 18.0, ry + rh * 0.5), 3.6, ThemeFactory.COL_GOLD_LIGHT)
+		draw_circle(Vector2(rx + 18.0, ry + rh * 0.5), 3.6, ThemeFactory.COL_GOLD)
+		draw_circle(Vector2(rx + rw - 18.0, ry + rh * 0.5), 3.6, ThemeFactory.COL_GOLD)
 		var tx: float = (w - tsz.x) * 0.5
 		var ty: float = ry + rh * 0.5 + float(fs) * 0.36
-		draw_string(bf, Vector2(tx, ty), text_str, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ThemeFactory.COL_GOLD_LIGHT)
+		draw_string(bf, Vector2(tx, ty), text_str, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ThemeFactory.COL_GOLD_DARK)
 
 
 class GoldenLaunchCrest extends Control:
@@ -1981,7 +1982,7 @@ static func make_framed_npc_card(
 	var pc: PanelContainer = PanelContainer.new()
 	pc.custom_minimum_size = Vector2(142, 158)
 	pc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var sb: StyleBoxFlat = ThemeFactory.make_box(Color("#E6ECF0"), ThemeFactory.COL_BRAND_NAVY, 10, 2, 6, 6, 3)
+	var sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 10, 1, 6, 6, 3)
 	pc.add_theme_stylebox_override("panel", sb)
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 4)

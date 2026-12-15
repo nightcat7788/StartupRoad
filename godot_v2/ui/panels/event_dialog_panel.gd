@@ -14,7 +14,7 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 		var art_frame: PanelContainer = PanelContainer.new()
 		art_frame.custom_minimum_size = Vector2(0, 156)
 		art_frame.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-		art_frame.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_BRAND_NAVY, 11, 2, 0, 0, 4))
+		art_frame.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_CARD_BORDER, 11, 1, 0, 0, 4))
 		box.add_child(art_frame)
 
 		var art_ov: Control = Control.new()
@@ -198,7 +198,7 @@ static func render_npc_event(box: VBoxContainer, state: GameState, on_choose: Ca
 		elif is_rival_bid and i == 1:
 			ThemeFactory.style_role_button(btn, "gold", 7)
 		else:
-			ThemeFactory.style_role_button(btn, "navy", 7)
+			ThemeFactory.style_role_button(btn, "agency", 7)
 		if ch_cost > 0 and has_free_ch:
 			UiWidgets.apply_affordability(btn, state.cash, ch_cost)
 		if not btn.disabled:

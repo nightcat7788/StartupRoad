@@ -677,7 +677,7 @@ static func render_stocks(
 						"全部清仓",
 						"确认清仓?",
 						func() -> void: on_action.call(StockSim.sell_stock(state, sel_id_cap, held_n), "cash"),
-						"navy",
+						"danger",
 						3.0,
 						28.0
 					)
@@ -689,7 +689,7 @@ static func render_stocks(
 					b_sall_dis.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 					b_sall_dis.text = "全部清仓"
 					b_sall_dis.disabled = true
-					ThemeFactory.style_role_button(b_sall_dis, "navy", 7)
+					ThemeFactory.style_role_button(b_sall_dis, "secondary", 7)
 					buy_row.add_child(b_sall_dis)
 
 				# v3.0 零键盘吸附仓位滑块（0% / 25% / 50% / 75% / 100%）：鼠标与 Android 触屏一键拖动建仓/减仓

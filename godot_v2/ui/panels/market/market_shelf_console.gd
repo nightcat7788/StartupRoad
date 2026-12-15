@@ -204,7 +204,7 @@ static func render(
 		bm.text = ("● " if is_on else "○ ") + String(md["lbl"])
 		bm.custom_minimum_size = Vector2(0.0, ThemeFactory.eff_btn_height(ROW_H))
 		bm.tooltip_text = String(md["tip"])
-		var m_col: Color = ThemeFactory.COL_BRAND_NAVY_RAISED if m_id == 0 else (ThemeFactory.COL_PRIMARY if m_id < 3 else ThemeFactory.COL_AGENCY)
+		var m_col: Color = ThemeFactory.COL_TEXT_SUB if m_id == 0 else (ThemeFactory.COL_PRIMARY if m_id < 3 else ThemeFactory.COL_AGENCY)
 		UiWidgets.style_console_key(bm, is_on, m_col, true)
 		UiWidgets.attach_button_juice(bm)
 		var cap_m_id: int = m_id

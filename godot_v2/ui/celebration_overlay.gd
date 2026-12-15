@@ -137,7 +137,7 @@ func _ready() -> void:
 
 	_scrim = ColorRect.new()
 	_scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_scrim.color = ThemeFactory.COL_HUD_BG
+	_scrim.color = Color(0.08, 0.13, 0.20, 0.78)
 	_scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_scrim.modulate.a = 0.0
 	add_child(_scrim)
@@ -281,7 +281,7 @@ func play_launch_gala(payload: Dictionary) -> void:
 		sub_parts.append("首发定价 " + ThemeFactory.fmt_money(sell_price))
 	if stock_n > 0:
 		sub_parts.append("首批铺货 %d 套" % stock_n)
-	var sub: Label = _mk_label(" · ".join(sub_parts), ThemeFactory.FONT_META, ThemeFactory.COL_HUD_MUTED, false)
+	var sub: Label = _mk_label(" · ".join(sub_parts), ThemeFactory.FONT_META, ThemeFactory.COL_DARK_MUTED, false)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.modulate.a = 0.0
 	if has_gala_video:
@@ -494,7 +494,7 @@ func play_ending_hall(payload: Dictionary) -> void:
 	var title: Label = _mk_label(
 		"终局成就殿堂 · %s%s" % [company, (" · " + rank_title) if not rank_title.is_empty() else ""],
 		ThemeFactory.FONT_SECTION,
-		ThemeFactory.COL_BRAND_CREAM_TEXT,
+		ThemeFactory.COL_TEXT,
 		true
 	)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -516,7 +516,7 @@ func play_ending_hall(payload: Dictionary) -> void:
 	crest.modulate.a = 0.0
 	_stage.add_child(crest)
 
-	# 不透明深墨绿古铜底板，避免与底层终局弹窗形成双盾章重影
+	# Opt1 瓷白鎏金仪式底板（与底层名人堂彻底统一色调）
 	var card_bg: Panel = Panel.new()
 	var c_w: float = minf(vs.x - 100.0, 840.0)
 	var c_top: float = maxf(32.0, cy - 256.0)
@@ -524,10 +524,10 @@ func play_ending_hall(payload: Dictionary) -> void:
 	card_bg.position = Vector2(cx - c_w * 0.5, c_top)
 	card_bg.size = Vector2(c_w, c_h)
 	card_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card_bg.add_theme_stylebox_override("panel", ThemeFactory.make_hud_island_box(true, 14, 16, 14, 16))
+	card_bg.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_GOLD, 16, 2, 16, 14, 18))
 	_stage.add_child(card_bg)
 	_stage.move_child(card_bg, 0)
-	var skip_end: Label = _mk_label("点击任意处或按 Esc 跳过演播", 12, ThemeFactory.COL_HUD_MUTED, false)
+	var skip_end: Label = _mk_label("点击任意处或按 Esc 跳过演播", 12, ThemeFactory.COL_MUTED, false)
 	skip_end.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_place_center(skip_end, cx, cy + 166.0, c_w - 40.0)
 	_stage.add_child(skip_end)
@@ -540,10 +540,10 @@ func play_ending_hall(payload: Dictionary) -> void:
 		var r_d: Dictionary = r_raw as Dictionary
 		var r_sc: int = maxi(0, int(r_d.get("score", 0)))
 		var r_mx: int = maxi(1, int(r_d.get("max", 1)))
-		var r_lbl: Label = _mk_label(String(r_d.get("title", "")), ThemeFactory.FONT_META, ThemeFactory.COL_BRAND_CREAM_TEXT, true)
+		var r_lbl: Label = _mk_label(String(r_d.get("title", "")), ThemeFactory.FONT_META, ThemeFactory.COL_TEXT, true)
 		_place_center(r_lbl, bar_x + 84.0, bar_y + 1.0, 168.0)
 		r_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		r_lbl.modulate.a = 0.92
+		r_lbl.modulate.a = 0.96
 		_stage.add_child(r_lbl)
 
 		var pb: ProgressBar = ProgressBar.new()
@@ -553,14 +553,14 @@ func play_ending_hall(payload: Dictionary) -> void:
 		pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pb.size = Vector2(210, 10)
 		pb.position = Vector2(bar_x + 176.0, bar_y + 3.0)
-		pb.add_theme_stylebox_override("background", ThemeFactory.make_box(ThemeFactory.COL_BRAND_NAVY_RAISED, ThemeFactory.COL_HUD_BORDER, 4, 1, 0, 0))
+		pb.add_theme_stylebox_override("background", ThemeFactory.make_box(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_BAY_BORDER, 4, 1, 0, 0))
 		pb.add_theme_stylebox_override("fill", ThemeFactory.make_box(ThemeFactory.COL_GOLD, ThemeFactory.COL_GOLD_LIGHT, 4, 0, 0, 0))
 		_stage.add_child(pb)
 
-		var v_lbl: Label = _mk_label("%d/%d" % [r_sc, r_mx], ThemeFactory.FONT_META, ThemeFactory.COL_BRAND_GOLD_HI, true)
+		var v_lbl: Label = _mk_label("%d/%d" % [r_sc, r_mx], ThemeFactory.FONT_META, ThemeFactory.COL_GOLD_DARK, true)
 		v_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_place_center(v_lbl, bar_x + 424.0, bar_y + 1.0, 68.0)
-		v_lbl.modulate.a = 0.92
+		v_lbl.modulate.a = 0.96
 		_stage.add_child(v_lbl)
 
 		bars.append({"pb": pb, "lbl": r_lbl, "vlbl": v_lbl, "score": r_sc})
@@ -571,7 +571,7 @@ func play_ending_hall(payload: Dictionary) -> void:
 	var total: Label = _mk_label(
 		total_txt,
 		26,
-		ThemeFactory.COL_BRAND_GOLD_HI,
+		ThemeFactory.COL_GOLD_DARK,
 		true
 	)
 	total.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -701,7 +701,7 @@ func play_milestone(payload: Dictionary) -> void:
 
 	var note: Label = null
 	if not text_s.is_empty():
-		note = _mk_label(_trim(text_s, 40), ThemeFactory.FONT_META, ThemeFactory.COL_HUD_TEXT, false)
+		note = _mk_label(_trim(text_s, 40), ThemeFactory.FONT_META, ThemeFactory.COL_DARK_TEXT, false)
 		# 轻量演出没有遮罩：文字直接压在 3D 城市上，深色字在夜景/暗背景上几乎不可读，
 		# 改用浅色字 + 深色描边，保证任何背景下都看得清。
 		note.add_theme_color_override("font_outline_color", ThemeFactory.COL_DARK_CARD)

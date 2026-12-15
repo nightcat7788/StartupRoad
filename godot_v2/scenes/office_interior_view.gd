@@ -263,14 +263,14 @@ const TIER_LAYOUTS: Dictionary = {
 func _ready() -> void:
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	# v3.0.2 大厦纵切面深海午夜蓝磨砂楼层索引标与气泡（高对比、零白底刺眼）
-	_draw_pin_box = ThemeFactory.make_box(Color(0.075, 0.125, 0.205, 0.92), Color(0.34, 0.46, 0.60, 0.78), 10, 1, 0, 0, 8)
-	_draw_pin_hover_box = ThemeFactory.make_box(Color(0.11, 0.18, 0.29, 0.97), ThemeFactory.COL_GOLD_LIGHT, 10, 2, 0, 0, 12)
-	_draw_ambient_tag_box = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.90), ThemeFactory.COL_HUD_BORDER, 7, 1, 0, 0, 2)
-	_draw_name_box = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.92), ThemeFactory.COL_AGENCY_BORDER, 9, 1, 0, 0, 4)
+	# Opt1 统一日间磨砂瓷白楼层索引标与气泡（与顶部/底部 HUD、全部弹窗完全一致）
+	_draw_pin_box = ThemeFactory.make_box(Color(0.965, 0.978, 0.992, 0.94), ThemeFactory.COL_CARD_BORDER, 10, 1, 0, 0, 6)
+	_draw_pin_hover_box = ThemeFactory.make_box(Color(0.99, 0.995, 1.0, 0.98), ThemeFactory.COL_AGENCY, 10, 2, 0, 0, 10)
+	_draw_ambient_tag_box = ThemeFactory.make_box(Color(0.965, 0.976, 0.988, 0.92), ThemeFactory.COL_CARD_BORDER, 7, 1, 0, 0, 2)
+	_draw_name_box = ThemeFactory.make_box(Color(0.975, 0.984, 0.994, 0.95), ThemeFactory.COL_AGENCY_BORDER, 9, 1, 0, 0, 3)
 	_draw_alert_box = ThemeFactory.make_box(ThemeFactory.COL_RED_DARK, ThemeFactory.COL_DANGER_BORDER, 9, 1, 0, 0, 3)
 	_draw_hover_box = ThemeFactory.make_box(Color(0.985, 0.990, 0.996, 0.98), ThemeFactory.COL_AGENCY, 11, 2, 0, 0, 10)
-	_draw_floater_box = ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_GOLD_LIGHT, 12, 2, 0, 0, 6)
+	_draw_floater_box = ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_GOLD, 12, 1, 0, 0, 6)
 	_draw_bubble_box = ThemeFactory.make_box(Color(1.0, 1.0, 1.0, 0.97), ThemeFactory.COL_AGENCY, 11, 2, 0, 0, 6)
 	_draw_status_box = ThemeFactory.make_box(Color(0.975, 0.984, 0.996, 0.97), ThemeFactory.COL_CARD_BORDER, 11, 2, 0, 0, 6)
 	_bubble_rng.seed = 19840915
@@ -423,13 +423,13 @@ func set_overlay_dimmed(on: bool, immediate: bool = false) -> void:
 
 
 func _build_hq_badge() -> void:
-	# v3.0.2 深海午夜蓝磨砂统一右侧总部管理栏：设施升级 + 状态条 + 在编团队头像与招贤合体，0% 遮挡左侧 4 层大厦主体
+	# Opt1 统一日间磨砂瓷白右侧总部管理栏：设施升级 + 状态条 + 在编团队头像与招贤合体，0% 遮挡左侧 4 层大厦主体
 	_hq_badge = PanelContainer.new()
 	_hq_badge.anchor_top = 0.0
 	_hq_badge.anchor_bottom = 0.0
 	_hq_badge.custom_minimum_size = Vector2(338, 0)
-	var hq_sb: StyleBoxFlat = ThemeFactory.make_box(Color(0.068, 0.114, 0.190, 0.93), Color(0.32, 0.44, 0.58, 0.72), 14, 1, 0, 0, 16)
-	hq_sb.shadow_color = Color(0.02, 0.05, 0.12, 0.42)
+	var hq_sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_HUD_BORDER, 14, 1, 0, 0, 12)
+	hq_sb.shadow_color = Color(0.08, 0.13, 0.22, 0.18)
 	_hq_badge.add_theme_stylebox_override("panel", hq_sb)
 	add_child(_hq_badge)
 	_reposition_hq_badge()
@@ -440,8 +440,8 @@ func _build_hq_badge() -> void:
 
 	var cap_bar: PanelContainer = PanelContainer.new()
 	var cap_sb: StyleBoxFlat = StyleBoxFlat.new()
-	cap_sb.bg_color = Color(0.095, 0.155, 0.245, 0.96)
-	cap_sb.border_color = Color(0.84, 0.64, 0.28, 0.45)
+	cap_sb.bg_color = ThemeFactory.COL_SURFACE_ALT
+	cap_sb.border_color = ThemeFactory.COL_CARD_BORDER
 	cap_sb.border_width_bottom = 1
 	cap_sb.corner_radius_top_left = 13
 	cap_sb.corner_radius_top_right = 13
@@ -464,7 +464,7 @@ func _build_hq_badge() -> void:
 	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top_r.add_child(ic)
 
-	_hq_title = UiWidgets.make_label("Lv.1 创业起步楼", 14, ThemeFactory.COL_BRAND_CREAM_TEXT, true)
+	_hq_title = UiWidgets.make_label("Lv.1 创业起步楼", 14, ThemeFactory.COL_TEXT, true)
 	_hq_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hq_title.clip_text = true
 	top_r.add_child(_hq_title)
@@ -501,7 +501,7 @@ func _build_hq_badge() -> void:
 		var dzone: String = String(dept_spec["zone"])
 		var dcol: Color = dept_spec["col"]
 		var row_card: PanelContainer = PanelContainer.new()
-		row_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.105, 0.165, 0.255, 0.88), Color(0.28, 0.39, 0.52, 0.55), 9, 1, 7, 5))
+		row_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 9, 1, 7, 5))
 		vb.add_child(row_card)
 		var row: HBoxContainer = HBoxContainer.new()
 		row.add_theme_constant_override("separation", 6)
@@ -545,7 +545,7 @@ func _build_hq_badge() -> void:
 	vb.add_child(_hq_fac_detail)
 
 	var pulse_p: PanelContainer = PanelContainer.new()
-	pulse_p.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.095, 0.150, 0.235, 0.85), Color(0.26, 0.37, 0.50, 0.50), 9, 1, 9, 7))
+	pulse_p.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_CARD_BORDER, 9, 1, 9, 7))
 	vb.add_child(pulse_p)
 	var pulse_v: VBoxContainer = VBoxContainer.new()
 	pulse_v.add_theme_constant_override("separation", 4)
@@ -556,7 +556,7 @@ func _build_hq_badge() -> void:
 	_hq_prog.value = 35.0
 	_hq_prog.show_percentage = false
 	_hq_prog.custom_minimum_size = Vector2(0, 5)
-	_hq_prog.add_theme_stylebox_override("background", ThemeFactory.make_box(Color(0.18, 0.26, 0.36, 0.9), Color(0, 0, 0, 0), 3, 0, 0, 0))
+	_hq_prog.add_theme_stylebox_override("background", ThemeFactory.make_box(ThemeFactory.COL_BAY_BG, Color(0, 0, 0, 0), 3, 0, 0, 0))
 	_hq_prog.add_theme_stylebox_override("fill", ThemeFactory.make_box(ThemeFactory.COL_GOLD, Color(0, 0, 0, 0), 3, 0, 0, 0))
 	pulse_v.add_child(_hq_prog)
 
@@ -565,7 +565,7 @@ func _build_hq_badge() -> void:
 	_hq_goal.clip_text = false
 	pulse_v.add_child(_hq_goal)
 
-	_hq_live_status = UiWidgets.make_label("研发待启 · 展厅0款", 11, ThemeFactory.COL_GOLD_LIGHT, true)
+	_hq_live_status = UiWidgets.make_label("研发待启 · 展厅0款", 11, ThemeFactory.COL_GOLD_DARK, true)
 	_hq_live_status.clip_text = true
 	pulse_v.add_child(_hq_live_status)
 
@@ -574,14 +574,14 @@ func _build_hq_badge() -> void:
 
 	# 统一合体：在编团队网格（内嵌在右侧管理栏下半段，告别旧版左下遮挡浮框）
 	var team_div: ColorRect = ColorRect.new()
-	team_div.color = Color(0.32, 0.44, 0.58, 0.35)
+	team_div.color = ThemeFactory.COL_CARD_BORDER
 	team_div.custom_minimum_size = Vector2(0, 1)
 	vb.add_child(team_div)
 
 	var team_hdr_row: HBoxContainer = HBoxContainer.new()
 	team_hdr_row.add_theme_constant_override("separation", 6)
 	vb.add_child(team_hdr_row)
-	var team_hdr: Label = UiWidgets.make_label("在编团队 · 点击调岗 / 交谈", 12, ThemeFactory.COL_BRAND_CREAM_TEXT, true)
+	var team_hdr: Label = UiWidgets.make_label("在编团队 · 点击调岗 / 交谈", 12, ThemeFactory.COL_TEXT, true)
 	team_hdr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	team_hdr_row.add_child(team_hdr)
 
@@ -752,9 +752,8 @@ func refresh_drawer() -> void:
 			ThemeFactory.style_role_button(ub, "gold", 6)
 			UiWidgets.apply_affordability(ub, state.cash, next_cost)
 			if ub.disabled:
-				# 暗底侧栏上的禁用态使用沉稳暗石板灰（高对比可读，不反白抢戏）
-				ub.add_theme_stylebox_override("disabled", ThemeFactory.make_box(Color(0.15, 0.22, 0.31, 0.90), Color(0.32, 0.43, 0.56, 0.68), 6, 1, 8, 4))
-				ub.add_theme_color_override("font_disabled_color", Color(0.71, 0.79, 0.87, 0.94))
+				ub.add_theme_stylebox_override("disabled", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_BORDER_LIGHT, 6, 1, 8, 4))
+				ub.add_theme_color_override("font_disabled_color", ThemeFactory.COL_MUTED)
 
 	# 底部凹槽保留实时经营告警（研发进度 / 展厅缺货）
 	if _hq_live_status != null:
@@ -771,7 +770,7 @@ func refresh_drawer() -> void:
 				zero_b += 1
 		var sale_s: String = ("展厅缺货 %d款" % zero_b) if zero_b > 0 else ("展厅在售 %d款" % shelf_b.size())
 		_hq_live_status.text = "%s  ·  %s" % [rd_s, sale_s]
-		_hq_live_status.add_theme_color_override("font_color", ThemeFactory.COL_GOLD_LIGHT)
+		_hq_live_status.add_theme_color_override("font_color", ThemeFactory.COL_GOLD_DARK)
 	_reposition_hq_badge()
 
 	# 若已选员工已离职则自动收起浮卡
@@ -822,9 +821,9 @@ func _refresh_draw_cache() -> void:
 	var mgmt_tag: String = ("2F 协作·%d人" % _cached_mgmt_staff.size()) if _cached_mgmt_staff.size() > 0 else "2F 协作层"
 	_cached_zone_meta = {
 		"boss": {"t": "4F 总裁室", "c": ThemeFactory.COL_GOLD, "stars": 0},
-		"lab": {"t": rd_tag, "c": Color("#60A5FA") if rd_open else Color("#94A3B8"), "stars": 0},
+		"lab": {"t": rd_tag, "c": ThemeFactory.COL_AGENCY if rd_open else ThemeFactory.COL_MUTED, "stars": 0},
 		"mgmt": {"t": mgmt_tag, "c": ThemeFactory.COL_GOLD, "stars": 0},
-		"sales": {"t": sales_tag, "c": Color("#F87171") if zero_cnt > 0 else Color("#34D399"), "stars": 0},
+		"sales": {"t": sales_tag, "c": ThemeFactory.COL_RED if zero_cnt > 0 else ThemeFactory.COL_GREEN, "stars": 0},
 		"city_table": {"t": "1F 沙盘 · 切地图", "c": Color("#38BDF8"), "stars": 0},
 	}
 
@@ -871,7 +870,7 @@ func _rebuild_staff_rail() -> void:
 		)
 		item_v.add_child(av_btn)
 
-		var nm_l: Label = UiWidgets.make_label(String(m.get("name", "")), 11, ThemeFactory.COL_GOLD_LIGHT if is_sel else Color("#F1F5F9"), true)
+		var nm_l: Label = UiWidgets.make_label(String(m.get("name", "")), 11, ThemeFactory.COL_GOLD_DARK if is_sel else ThemeFactory.COL_TEXT, true)
 		nm_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		item_v.add_child(nm_l)
 
@@ -887,24 +886,24 @@ func _rebuild_staff_rail() -> void:
 	b_add.add_theme_font_size_override("font_size", 20)
 	b_add.add_theme_font_override("font", ThemeFactory.get_bold_font())
 	var add_n: StyleBoxFlat = StyleBoxFlat.new()
-	add_n.bg_color = Color(0.85, 0.61, 0.17, 0.16)
-	add_n.border_color = ThemeFactory.COL_HUD_GOLD_BORDER
+	add_n.bg_color = ThemeFactory.COL_AMBER_SOFT
+	add_n.border_color = ThemeFactory.COL_GOLD
 	add_n.set_border_width_all(2)
 	add_n.set_corner_radius_all(23)
 	var add_h: StyleBoxFlat = add_n.duplicate()
-	add_h.bg_color = Color(0.85, 0.61, 0.17, 0.34)
-	add_h.border_color = ThemeFactory.COL_GOLD_LIGHT
+	add_h.bg_color = ThemeFactory.COL_GOLD
+	add_h.border_color = ThemeFactory.COL_GOLD_DARK
 	b_add.add_theme_stylebox_override("normal", add_n)
 	b_add.add_theme_stylebox_override("hover", add_h)
 	b_add.add_theme_stylebox_override("pressed", add_h)
-	b_add.add_theme_color_override("font_color", ThemeFactory.COL_GOLD_LIGHT)
+	b_add.add_theme_color_override("font_color", ThemeFactory.COL_GOLD_DARK)
 	b_add.add_theme_color_override("font_hover_color", Color.WHITE)
 	b_add.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b_add.tooltip_text = "前往海淀人才市场 / 名将录招贤纳士"
 	b_add.pressed.connect(func() -> void: zone_clicked.emit("mgmt"))
 	hire_v.add_child(b_add)
 
-	var hire_l: Label = UiWidgets.make_label("招贤", 11, ThemeFactory.COL_GOLD_LIGHT, true)
+	var hire_l: Label = UiWidgets.make_label("招贤", 11, ThemeFactory.COL_GOLD_DARK, true)
 	hire_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hire_v.add_child(hire_l)
 
@@ -1056,18 +1055,18 @@ func spawn_turn_floaters(events: Array) -> void:
 		var room: String = String(ev.get("room", "boss"))
 		var anchor: Vector2 = _zone_center(room)
 		if t == "store_sales":
-			_floaters.append({"pos": anchor + Vector2(0, -24), "text": "+%s 门店回款" % ThemeFactory.fmt_money(int(ev.get("amount", 0))), "color": Color("#34D399"), "age": 0.0, "ttl": 2.2})
+			_floaters.append({"pos": anchor + Vector2(0, -24), "text": "+%s 门店回款" % ThemeFactory.fmt_money(int(ev.get("amount", 0))), "color": ThemeFactory.COL_GREEN_DARK, "age": 0.0, "ttl": 2.2})
 		elif t == "research_completed":
-			_floaters.append({"pos": anchor + Vector2(0, -30), "text": "自研上市 · %s" % String(ev.get("title", "")), "color": Color("#60A5FA"), "age": 0.0, "ttl": 2.6})
+			_floaters.append({"pos": anchor + Vector2(0, -30), "text": "自研上市 · %s" % String(ev.get("title", "")), "color": ThemeFactory.COL_AGENCY_DARK, "age": 0.0, "ttl": 2.6})
 		elif t == "research_progress":
-			_floaters.append({"pos": anchor + Vector2(0, -14 - idx * 30), "text": String(ev.get("text", "研发推进")), "color": Color("#A78BFA"), "age": 0.0, "ttl": 2.0})
+			_floaters.append({"pos": anchor + Vector2(0, -14 - idx * 30), "text": String(ev.get("text", "研发推进")), "color": ThemeFactory.COL_PURPLE, "age": 0.0, "ttl": 2.0})
 			idx += 1
 		elif t == "fixed_expense":
 			var amt: int = int(ev.get("amount", 0))
 			if amt < 0:
-				_floaters.append({"pos": _zone_center("boss") + Vector2(0, -16), "text": "%s 固定支出" % ThemeFactory.fmt_money(amt), "color": Color("#F87171"), "age": 0.0, "ttl": 2.0})
+				_floaters.append({"pos": _zone_center("boss") + Vector2(0, -16), "text": "%s 固定支出" % ThemeFactory.fmt_money(amt), "color": ThemeFactory.COL_RED_DARK, "age": 0.0, "ttl": 2.0})
 		elif t == "staff_left":
-			_floaters.append({"pos": _zone_center("mgmt") + Vector2(0, -24), "text": String(ev.get("title", "人才流失")), "color": Color("#F87171"), "age": 0.0, "ttl": 2.6})
+			_floaters.append({"pos": _zone_center("mgmt") + Vector2(0, -24), "text": String(ev.get("title", "人才流失")), "color": ThemeFactory.COL_RED_DARK, "age": 0.0, "ttl": 2.6})
 
 
 func _zone_center(room_key: String) -> Vector2:
@@ -1293,7 +1292,7 @@ func _draw() -> void:
 			"pose": "work",
 			"flip_h": (i % 2 == 1),
 			"move_speed": 0.0,
-			"dept_col": Color("#60A5FA"),
+			"dept_col": ThemeFactory.COL_AGENCY,
 		})
 
 	var sales_slots: Array = layout["sales_slots"]
@@ -1310,7 +1309,7 @@ func _draw() -> void:
 			"pose": "pitch",
 			"flip_h": (i == 1),
 			"move_speed": 0.0,
-			"dept_col": Color("#34D399"),
+			"dept_col": ThemeFactory.COL_GREEN,
 		})
 
 	var guest_slots: Array = layout["guest_slots"]
@@ -1351,7 +1350,7 @@ func _draw() -> void:
 			"pose": "walk" if mspd > 0.25 else "work",
 			"flip_h": bool(m_pat["flip_h"]),
 			"move_speed": mspd,
-			"dept_col": Color("#A78BFA"),
+			"dept_col": ThemeFactory.COL_PURPLE,
 		})
 
 	# 行政前台（在协作层平层地面自然漫步）
@@ -1451,9 +1450,9 @@ func _draw() -> void:
 			draw_style_box(_draw_name_box, pb_r)
 			var pt_txt: String = "研发 %d%%" % int(round(pct_val))
 			var ptw: float = bold_font.get_string_size(pt_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
-			draw_string(bold_font, Vector2(pb_r.position.x + (pb_r.size.x - ptw) * 0.5, pb_r.position.y + 10.5), pt_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ThemeFactory.COL_GOLD_LIGHT)
+			draw_string(bold_font, Vector2(pb_r.position.x + (pb_r.size.x - ptw) * 0.5, pb_r.position.y + 10.5), pt_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ThemeFactory.COL_GOLD_DARK)
 			var tr_w: float = pb_r.size.x - 12.0
-			draw_rect(Rect2(pb_r.position.x + 6.0, pb_r.position.y + 13.0, tr_w, 2.5), Color(1, 1, 1, 0.16), true)
+			draw_rect(Rect2(pb_r.position.x + 6.0, pb_r.position.y + 13.0, tr_w, 2.5), ThemeFactory.COL_BAY_BG, true)
 			draw_rect(Rect2(pb_r.position.x + 6.0, pb_r.position.y + 13.0, maxf(3.0, tr_w * pct_val / 100.0), 2.5), ThemeFactory.COL_GOLD, true)
 
 	# 3d. 2014+ 智算时代 1F 全息城市沙盘微光脉冲环（零每帧对象分配）
@@ -1483,7 +1482,7 @@ func _draw() -> void:
 		var chip: Rect2 = compute_zone_pin_rect(String(zid), bg_rect, chip_w, chip_h, lift_y)
 		_zone_pins[zid] = chip
 		if hov:
-			_draw_pin_hover_box.border_color = ThemeFactory.COL_GOLD_LIGHT
+			_draw_pin_hover_box.border_color = ThemeFactory.COL_AGENCY
 			draw_style_box(_draw_pin_hover_box, chip)
 			var tip_cx: float = chip.get_center().x
 			var tip_y: float = chip.end.y
@@ -1491,15 +1490,15 @@ func _draw() -> void:
 				Vector2(tip_cx - 5.0, tip_y - 1.0),
 				Vector2(tip_cx + 5.0, tip_y - 1.0),
 				Vector2(tip_cx, tip_y + 5.0),
-			]), ThemeFactory.COL_GOLD_LIGHT)
+			]), ThemeFactory.COL_AGENCY)
 		else:
 			_draw_pin_box.border_color = Color(zc.r, zc.g, zc.b, 0.65)
 			draw_style_box(_draw_pin_box, chip)
 			draw_rect(Rect2(chip.position.x + 2.0, chip.position.y + 5.0, 3.0, chip.size.y - 10.0), zc, true)
 		var dot_r: float = (3.4 + sin(_anim_t * 6.0) * 0.4) if hov else 2.8
-		draw_circle(chip.position + Vector2(12.0, chip_h * 0.5 + 0.5), dot_r, ThemeFactory.COL_GOLD_LIGHT if hov else zc)
-		var txt_col: Color = ThemeFactory.COL_GOLD_LIGHT if hov else ThemeFactory.COL_HUD_TEXT
-		var star_col: Color = ThemeFactory.COL_GOLD_LIGHT
+		draw_circle(chip.position + Vector2(12.0, chip_h * 0.5 + 0.5), dot_r, ThemeFactory.COL_AGENCY if hov else zc)
+		var txt_col: Color = ThemeFactory.COL_AGENCY_DARK if hov else ThemeFactory.COL_TEXT
+		var star_col: Color = ThemeFactory.COL_GOLD_DARK
 		draw_string(bold_font, chip.position + Vector2(20.0, chip_h * 0.5 + 4.5), lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, txt_col)
 		if not star_txt.is_empty():
 			draw_string(bold_font, chip.position + Vector2(20.0 + lw, chip_h * 0.5 + 4.5), star_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, star_col)
@@ -1544,22 +1543,22 @@ func _draw() -> void:
 								br_b.position.y = zrect.end.y + 6.0
 				br_b.position.x = clampf(br_b.position.x, 14.0, maxf(14.0, size.x - b_w - 14.0))
 				br_b.position.y = clampf(br_b.position.y, 70.0, maxf(70.0, size.y - b_h - 92.0))
-				_draw_bubble_box.bg_color = Color(0.992, 0.984, 0.960, 0.98 * b_alpha)
-				_draw_bubble_box.border_color = Color(0.20, 0.25, 0.23, 0.82 * b_alpha)
+				_draw_bubble_box.bg_color = Color(0.988, 0.992, 0.998, 0.97 * b_alpha)
+				_draw_bubble_box.border_color = Color(ThemeFactory.COL_AGENCY.r, ThemeFactory.COL_AGENCY.g, ThemeFactory.COL_AGENCY.b, 0.72 * b_alpha)
 				draw_style_box(_draw_bubble_box, br_b)
 				var tail_x: float = clampf(sr_b.get_center().x, br_b.position.x + 12.0, br_b.end.x - 12.0)
 				draw_colored_polygon(PackedVector2Array([
 					Vector2(tail_x - 5.0, br_b.end.y - 1.0),
 					Vector2(tail_x + 5.0, br_b.end.y - 1.0),
 					Vector2(tail_x, br_b.end.y + 5.5),
-				]), Color(0.984, 0.972, 0.940, 0.97 * b_alpha))
-				draw_string(bold_font, Vector2(br_b.position.x + 9.0, br_b.position.y + 16.0), b_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.12, 0.16, 0.14, b_alpha))
+				]), Color(0.988, 0.992, 0.998, 0.97 * b_alpha))
+				draw_string(bold_font, Vector2(br_b.position.x + 9.0, br_b.position.y + 16.0), b_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(ThemeFactory.COL_TEXT.r, ThemeFactory.COL_TEXT.g, ThemeFactory.COL_TEXT.b, b_alpha))
 
 	# 5. 悬停环境角色时才浮现轻盈身份标签（常态保持画布纯粹干净）
 	if not _hovered_ambient.is_empty():
 		var a_feet: Vector2 = _hovered_ambient["feet"]
 		var a_lbl: String = String(_hovered_ambient["label"])
-		var a_col: Color = ThemeFactory.COL_GOLD_LIGHT if bool(_hovered_ambient.get("vip", false)) else Color("#CBD5E1")
+		var a_col: Color = ThemeFactory.COL_GOLD if bool(_hovered_ambient.get("vip", false)) else ThemeFactory.COL_CARD_BORDER
 		_draw_mini_nameplate(a_feet, a_lbl, a_col, -1, bold_font)
 
 	# 6. 悬停在职员工时浮现精致头像快览卡
@@ -1578,7 +1577,7 @@ func _draw() -> void:
 		var txt: String = String(fl["text"])
 		var ts: Vector2 = bold_font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
 		var fr: Rect2 = Rect2(fp.x - ts.x * 0.5 - 12, fp.y - ts.y - 5, ts.x + 24, ts.y + 12)
-		_draw_floater_box.bg_color = Color(0.102, 0.125, 0.118, 0.95 * a)
+		_draw_floater_box.bg_color = Color(ThemeFactory.COL_HUD_BG.r, ThemeFactory.COL_HUD_BG.g, ThemeFactory.COL_HUD_BG.b, 0.96 * a)
 		_draw_floater_box.border_color = Color(col.r, col.g, col.b, a)
 		draw_style_box(_draw_floater_box, fr)
 		draw_string(bold_font, Vector2(fr.position.x + 12, fr.position.y + ts.y + 2), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(col.r, col.g, col.b, a))
@@ -1706,7 +1705,7 @@ func _draw_staff_actor(feet: Vector2, ch_h: float, member: Dictionary, char_key_
 	var is_leg: bool = bool(member.get("legendary", false))
 	var is_partner: bool = int(member.get("affection", 40)) >= 80
 	var loy: int = clampi(int(member.get("loyalty", 80)), 0, 100)
-	var ring_c: Color = ThemeFactory.COL_GOLD_LIGHT if (is_hov or is_sel) else (Color("#F87171") if loy < 60 else (ThemeFactory.COL_GOLD if (is_leg or is_partner) else dept_col))
+	var ring_c: Color = ThemeFactory.COL_GOLD if (is_hov or is_sel) else (ThemeFactory.COL_RED if loy < 60 else (ThemeFactory.COL_GOLD if (is_leg or is_partner) else dept_col))
 
 	var char_key: String = char_key_in if not char_key_in.is_empty() else pick_staff_char_key(member, {})
 	var body_r: Rect2 = _draw_painterly_person(feet, ch_h, char_key, pose, flip_t, _anim_t + float(tid) * 1.1, is_leg or is_partner, is_hov, is_sel, move_speed, walk_phase)
@@ -1741,7 +1740,7 @@ func _draw_staff_actor(feet: Vector2, ch_h: float, member: Dictionary, char_key_
 				Vector2(tail_cx - 4.5, brr.end.y - 1.0),
 				Vector2(tail_cx + 4.5, brr.end.y - 1.0),
 				Vector2(tail_cx, brr.end.y + 5.0),
-			]), Color(0.984, 0.972, 0.940, 0.97))
+			]), Color(0.975, 0.984, 0.996, 0.97))
 			draw_circle(brr.position + Vector2(9.0, 11.0), 3.2, st_col)
 			draw_string(bold_font, brr.position + Vector2(17.0, 15.5), st_bubble, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_BRAND_NAVY)
 
@@ -1861,7 +1860,7 @@ func _draw_ambient_role_tag(feet_pos: Vector2, role_s: String, is_vip: bool, bol
 		return
 	_draw_ambient_tag_box.border_color = Color(ThemeFactory.COL_HUD_GOLD_BORDER.r, ThemeFactory.COL_HUD_GOLD_BORDER.g, ThemeFactory.COL_HUD_GOLD_BORDER.b, 0.55) if is_vip else Color(0.72, 0.78, 0.88, 0.28)
 	draw_style_box(_draw_ambient_tag_box, tr)
-	var tc: Color = ThemeFactory.COL_GOLD_LIGHT if is_vip else Color(0.78, 0.84, 0.92, 0.82)
+	var tc: Color = ThemeFactory.COL_GOLD_DARK if is_vip else ThemeFactory.COL_TEXT_SUB
 	draw_string(bold_font, Vector2(tr.position.x + 6.0, tr.position.y + 11.0), role_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, tc)
 
 
@@ -1894,11 +1893,11 @@ func _draw_mini_nameplate(feet_pos: Vector2, nm: String, border_c: Color, loy: i
 	_draw_name_box.border_color = border_c
 	draw_style_box(_draw_name_box, nr)
 	var real_w: float = bold_font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-	draw_string(bold_font, Vector2(nr.position.x + (nr.size.x - real_w) * 0.5, nr.position.y + 12.0), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#F8FAFC"))
+	draw_string(bold_font, Vector2(nr.position.x + (nr.size.x - real_w) * 0.5, nr.position.y + 12.0), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_TEXT)
 	if has_bar:
-		var loy_col: Color = Color("#34D399") if loy >= 80 else (Color("#FBBF24") if loy >= 60 else Color("#F87171"))
+		var loy_col: Color = ThemeFactory.COL_GREEN if loy >= 80 else (ThemeFactory.COL_GOLD if loy >= 60 else ThemeFactory.COL_RED)
 		var bw: float = nr.size.x - 14.0
-		draw_rect(Rect2(nr.position.x + 7.0, nr.position.y + 15.5, bw, 2.5), Color(1, 1, 1, 0.18), true)
+		draw_rect(Rect2(nr.position.x + 7.0, nr.position.y + 15.5, bw, 2.5), ThemeFactory.COL_BAY_BG, true)
 		draw_rect(Rect2(nr.position.x + 7.0, nr.position.y + 15.5, maxf(4.0, bw * float(loy) / 100.0), 2.5), loy_col, true)
 	return nr
 

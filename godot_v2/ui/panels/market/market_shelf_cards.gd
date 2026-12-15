@@ -366,7 +366,7 @@ static func make_own_card(
 		for ci in range(MarketSim.SALES_CHANNELS.size()):
 			var ch_d: Dictionary = MarketSim.sales_channel_info(state, ci)
 			var ci_cap: int = ci
-			ch_r.add_child(_key(String(ch_d["name"]).left(4), cur_ch == ci, ThemeFactory.COL_BRAND_NAVY_RAISED if ci == 0 else ThemeFactory.COL_PRIMARY,
+			ch_r.add_child(_key(String(ch_d["name"]).left(4), cur_ch == ci, ThemeFactory.COL_AGENCY if ci == 0 else ThemeFactory.COL_PRIMARY,
 				"%s（渠道抽成 -%d%% · 销量 +%d%%）：%s" % [String(ch_d["name"]), int(round(float(ch_d["fee_rate"]) * 100.0)), int(round((float(ch_d["vol_mult"]) - 1.0) * 100.0)), String(ch_d["desc"])],
 				func() -> void: on_notify.call(MarketSim.set_own_product_channel(state, oid, ci_cap), "click"), true))
 		var act_r: HBoxContainer = _row(dv_o, 4)

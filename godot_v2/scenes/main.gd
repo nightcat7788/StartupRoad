@@ -768,12 +768,11 @@ func _prelayout_hidden_wizard_views() -> void:
 
 
 func _make_brand_crest_plaque(compact: bool = false) -> PanelContainer:
-	# v3.0 Opt1 深海黑蓝现代品牌主铭牌（高反光蓝金外框 + 电光蓝版本徽签）
+	# Opt1 统一日间瓷白品牌主铭牌（高质感浅瓷底 + 建筑钢蓝/鎏金细边）
 	var plaque: PanelContainer = PanelContainer.new()
-	var outer_sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_BRAND_NAVY, ThemeFactory.COL_AGENCY, 16 if not compact else 12, 2, 12 if not compact else 8, 10 if not compact else 6, 14)
+	var outer_sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_AGENCY, 16 if not compact else 12, 2, 12 if not compact else 8, 10 if not compact else 6, 10)
 	outer_sb.border_width_bottom = 3
 	plaque.add_theme_stylebox_override("panel", outer_sb)
-	ThemeFactory.attach_brass_rivets(plaque)
 
 	var hb: HBoxContainer = HBoxContainer.new()
 	hb.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -794,14 +793,14 @@ func _make_brand_crest_plaque(compact: bool = false) -> PanelContainer:
 	var trow: HBoxContainer = HBoxContainer.new()
 	trow.add_theme_constant_override("separation", 8)
 	vb.add_child(trow)
-	trow.add_child(UiWidgets.make_label("创业之路", 22 if compact else 32, Color.WHITE, true))
+	trow.add_child(UiWidgets.make_label("创业之路", 22 if compact else 32, ThemeFactory.COL_TEXT, true))
 	if not compact:
 		var seal: PanelContainer = PanelContainer.new()
 		seal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		seal.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AGENCY, ThemeFactory.COL_AGENCY_BORDER, 7, 1, 8, 2))
 		seal.add_child(UiWidgets.make_label("V" + String(ProjectSettings.get_setting("application/config/version", "3.1.0")).left(3), 11, Color.WHITE, true))
 		trow.add_child(seal)
-	vb.add_child(UiWidgets.make_label("中关村启示录 · 1984—2026+" if not compact else "中关村创业经营模拟 · 1984—2026", 11, ThemeFactory.COL_GOLD_LIGHT, true))
+	vb.add_child(UiWidgets.make_label("中关村启示录 · 1984—2026+" if not compact else "中关村创业经营模拟 · 1984—2026", 11, ThemeFactory.COL_GOLD_DARK, true))
 	return plaque
 
 
@@ -907,14 +906,14 @@ func _build_title_menu_subview() -> void:
 	status_bar.anchor_bottom = 1.0
 	status_bar.offset_top = -34
 	status_bar.offset_bottom = 0
-	var sb_st: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_BRAND_NAVY, ThemeFactory.COL_BRASS_FRAME, 0, 0, 24, 6)
+	var sb_st: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_HUD_BORDER, 0, 0, 24, 6)
 	sb_st.border_width_top = 1
 	status_bar.add_theme_stylebox_override("panel", sb_st)
 	_title_menu_view.add_child(status_bar)
 	var st_hb: HBoxContainer = HBoxContainer.new()
 	status_bar.add_child(st_hb)
 	var plat_txt: String = "● Steamworks 已连接 · 云存档同步正常" if PlatformBridge.is_steam_active() else "● 1984–2026 中关村创业史诗 · 本地多槽位存档保护"
-	var l_plat: Label = UiWidgets.make_label(plat_txt, 12, Color("#9FE3BE") if PlatformBridge.is_steam_active() else ThemeFactory.COL_HUD_TEXT, true)
+	var l_plat: Label = UiWidgets.make_label(plat_txt, 12, ThemeFactory.COL_PRIMARY if PlatformBridge.is_steam_active() else ThemeFactory.COL_HUD_TEXT, true)
 	st_hb.add_child(l_plat)
 	# 对照设计图 #16 底部『系统与版本状态栏』：左状态 / 中标题副标 / 右版本
 	var st_spc: Control = Control.new()
@@ -922,7 +921,7 @@ func _build_title_menu_subview() -> void:
 	st_spc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	st_hb.add_child(st_spc)
 	st_hb.add_child(UiWidgets.make_label("中关村启示录 · 四十三载科技创业史", 12, ThemeFactory.COL_HUD_MUTED, true))
-	st_hb.add_child(UiWidgets.make_label("Startup Road v%s" % String(ProjectSettings.get_setting("application/config/version", "3.1.0")), 12, ThemeFactory.COL_GOLD_LIGHT, true))
+	st_hb.add_child(UiWidgets.make_label("Startup Road v%s" % String(ProjectSettings.get_setting("application/config/version", "3.1.0")), 12, ThemeFactory.COL_GOLD_DARK, true))
 
 
 func _build_wizard_step1_subview() -> void:
@@ -1344,7 +1343,7 @@ func _build_wizard_step1_subview() -> void:
 	_btn_wizard_nav.custom_minimum_size = Vector2(216, 38)
 	_btn_wizard_nav.add_theme_font_override("font", ThemeFactory.get_bold_font())
 	_btn_wizard_nav.add_theme_font_size_override("font_size", 14)
-	ThemeFactory.style_role_button(_btn_wizard_nav, "navy", 8)
+	ThemeFactory.style_role_button(_btn_wizard_nav, "agency", 8)
 	UiWidgets.attach_button_juice(_btn_wizard_nav)
 	_btn_wizard_nav.pressed.connect(func() -> void: _set_start_wizard_step(2, true))
 	foot1.add_child(_btn_wizard_nav)
@@ -1465,7 +1464,7 @@ func _build_wizard_step2_subview() -> void:
 		1: {"acc": ThemeFactory.COL_GOLD, "pill_bg": ThemeFactory.COL_AMBER_SOFT, "pill_fg": ThemeFactory.COL_AMBER_HOVER, "pill": "低租均衡 · 新手首选", "prestige_dark": false, "desc": "综合稳健 · 研发提速 +5%"},
 		3: {"acc": ThemeFactory.COL_AGENCY, "pill_bg": ThemeFactory.COL_AGENCY, "pill_fg": Color.WHITE, "pill": "科研办公 · 自研首选", "prestige_dark": false, "desc": "科研商圈 · 研发提速 +10%"},
 		0: {"acc": ThemeFactory.COL_PRIMARY, "pill_bg": ThemeFactory.COL_PRIMARY, "pill_fg": Color.WHITE, "pill": "商业客流 · 代理首选", "prestige_dark": false, "desc": "电子城核心 · 高客流展柜"},
-		4: {"acc": ThemeFactory.COL_BRAND_NAVY, "pill_bg": ThemeFactory.COL_BRAND_NAVY, "pill_fg": ThemeFactory.COL_GOLD_LIGHT, "pill": "旗舰大空间 · 一步到位", "prestige_dark": false, "desc": "甲级商办 · 扩建激活红利"},
+		4: {"acc": ThemeFactory.COL_AGENCY, "pill_bg": ThemeFactory.COL_AGENCY_SOFT, "pill_fg": ThemeFactory.COL_AGENCY_DARK, "pill": "旗舰大空间 · 一步到位", "prestige_dark": false, "desc": "甲级商办 · 扩建激活红利"},
 	}
 
 	_starter_office_cards.clear()
@@ -1804,7 +1803,7 @@ func _refresh_step2_map_pins() -> void:
 			pb.add_theme_color_override("font_color", ThemeFactory.COL_BRAND_NAVY)
 		var nl: Label = pin_d.get("num_lbl", null) as Label
 		if nl != null:
-			nl.add_theme_color_override("font_color", ThemeFactory.COL_BRAND_NAVY if is_sel else ThemeFactory.COL_BRASS_FRAME_HI)
+			nl.add_theme_color_override("font_color", ThemeFactory.COL_BRAND_NAVY)
 
 
 func _ensure_step2_3d_backdrop(enable_3d: bool) -> void:
@@ -2277,9 +2276,9 @@ func _build_top_hud() -> void:
 	_lbl_company = UiWidgets.make_label("创业之路", 13, ThemeFactory.COL_HUD_TEXT, true)
 	b_top.add_child(_lbl_company)
 	var rk_wrap: PanelContainer = PanelContainer.new()
-	rk_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.84, 0.65, 0.28, 0.24), ThemeFactory.COL_HUD_GOLD_BORDER, 4, 1, 5, 1))
+	rk_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_WARNING_BORDER, 4, 1, 5, 1))
 	b_top.add_child(rk_wrap)
-	_lbl_rank_badge = UiWidgets.make_label("#9/9", 10, Color("#F3D084"), true)
+	_lbl_rank_badge = UiWidgets.make_label("#9/9", 10, ThemeFactory.COL_GOLD_DARK, true)
 	rk_wrap.add_child(_lbl_rank_badge)
 	_lbl_era = UiWidgets.make_label("1984-1989 · 中关村起步", 10, ThemeFactory.COL_HUD_MUTED)
 	bv.add_child(_lbl_era)
@@ -2299,25 +2298,25 @@ func _build_top_hud() -> void:
 	dv_col.add_child(date_row)
 	_season_pill = PanelContainer.new()
 	_season_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_season_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.24, 0.34, 0.36, 0.65), Color(0.75, 0.84, 0.88, 0.45), 3, 1, 4, 0))
-	_lbl_season_badge = UiWidgets.make_label("冬", 12, Color("#E4F0F4"), true)
+	_season_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AGENCY_SOFT, ThemeFactory.COL_AGENCY_BORDER, 3, 1, 4, 0))
+	_lbl_season_badge = UiWidgets.make_label("冬", 12, ThemeFactory.COL_AGENCY_DARK, true)
 	_season_pill.add_child(_lbl_season_badge)
 	date_row.add_child(_season_pill)
-	_lbl_date = UiWidgets.make_label("1984年01月", 13, Color("#F3D084"), true)
+	_lbl_date = UiWidgets.make_label("1984年01月", 13, ThemeFactory.COL_TEXT, true)
 	date_row.add_child(_lbl_date)
 	_year_prog_bar = ProgressBar.new()
 	_year_prog_bar.max_value = 12.0
 	_year_prog_bar.value = 1.0
 	_year_prog_bar.show_percentage = false
 	_year_prog_bar.custom_minimum_size = Vector2(82, 3)
-	_year_prog_bar.add_theme_stylebox_override("background", ThemeFactory.make_box(Color(1, 1, 1, 0.14), Color(0, 0, 0, 0), 1, 0, 0, 0))
-	_year_prog_bar.add_theme_stylebox_override("fill", ThemeFactory.make_box(Color("#DFB462"), Color(0, 0, 0, 0), 1, 0, 0, 0))
+	_year_prog_bar.add_theme_stylebox_override("background", ThemeFactory.make_box(ThemeFactory.COL_BAY_BG, Color(0, 0, 0, 0), 1, 0, 0, 0))
+	_year_prog_bar.add_theme_stylebox_override("fill", ThemeFactory.make_box(ThemeFactory.COL_GOLD, Color(0, 0, 0, 0), 1, 0, 0, 0))
 	dv_col.add_child(_year_prog_bar)
 
 	var cash_cap: PanelContainer = PanelContainer.new()
 	cash_cap.tooltip_text = "点击打开【总裁看板】查看现金流归因与财务报表 (R)"
 	cash_cap.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	cash_cap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.05, 0.09, 0.16, 0.72), Color(0.20, 0.83, 0.60, 0.36), 8, 1, 8, 3))
+	cash_cap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_POSITIVE_BORDER, 8, 1, 8, 3))
 	cash_cap.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			_open_ui_panel("report")
@@ -2326,35 +2325,35 @@ func _build_top_hud() -> void:
 	cash_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cash_hb.add_theme_constant_override("separation", 5)
 	cash_cap.add_child(cash_hb)
-	_lbl_cash = UiWidgets.make_label("¥100,000", 15, Color("#7CE3AF"), true)
+	_lbl_cash = UiWidgets.make_label("¥100,000", 15, ThemeFactory.COL_GREEN_DARK, true)
 	cash_hb.add_child(_lbl_cash)
 	_net_delta_pill = PanelContainer.new()
 	_net_delta_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_net_delta_pill.visible = false
 	_net_delta_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_net_delta_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.14, 0.56, 0.38, 0.28), Color(0.42, 0.85, 0.65, 0.50), 4, 1, 5, 1))
-	_lbl_net_delta = UiWidgets.make_label("待结算/月", 12, Color("#8CECC0"), true)
+	_net_delta_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_POSITIVE_BORDER, 4, 1, 5, 1))
+	_lbl_net_delta = UiWidgets.make_label("待结算/月", 12, ThemeFactory.COL_PRIMARY, true)
 	_net_delta_pill.add_child(_lbl_net_delta)
 	cash_hb.add_child(_net_delta_pill)
 	_streak_pill = PanelContainer.new()
 	_streak_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_streak_pill.visible = false
 	_streak_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_streak_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.84, 0.62, 0.16, 0.24), Color(0.96, 0.78, 0.36, 0.60), 4, 1, 5, 1))
-	_lbl_streak = UiWidgets.make_label("", 11, ThemeFactory.COL_GOLD_LIGHT, true)
+	_streak_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_WARNING_BORDER, 4, 1, 5, 1))
+	_lbl_streak = UiWidgets.make_label("", 11, ThemeFactory.COL_GOLD_DARK, true)
 	_streak_pill.add_child(_lbl_streak)
 	cash_hb.add_child(_streak_pill)
 
 	_debt_wrap = HBoxContainer.new()
 	_debt_wrap.add_theme_constant_override("separation", 3)
-	_debt_wrap.add_child(UiWidgets.make_label("债", 10, Color("#F59E96")))
-	_lbl_debt = UiWidgets.make_label("¥0", 12, Color("#FCA5A5"), true)
+	_debt_wrap.add_child(UiWidgets.make_label("债", 10, ThemeFactory.COL_RED_DARK))
+	_lbl_debt = UiWidgets.make_label("¥0", 12, ThemeFactory.COL_RED, true)
 	_debt_wrap.add_child(_lbl_debt)
 
 	var rep_cap: PanelContainer = PanelContainer.new()
 	rep_cap.tooltip_text = "点击进入【公司总部】查看团队、总部等级与部门脉搏 (快捷键 2)"
 	rep_cap.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	rep_cap.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.05, 0.09, 0.16, 0.62), ThemeFactory.COL_HUD_BORDER, 8, 1, 8, 3))
+	rep_cap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_CARD_BORDER, 8, 1, 8, 3))
 	rep_cap.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			if _panels.visible:
@@ -2537,7 +2536,7 @@ func _build_command_strip() -> void:
 	_btn_time_ff.pressed.connect(_on_advance_quarter)
 	thb.add_child(_btn_time_ff)
 
-	_lbl_time_paused = UiWidgets.make_label("时间已暂停", 12, ThemeFactory.COL_GOLD_LIGHT, true)
+	_lbl_time_paused = UiWidgets.make_label("时间已暂停", 12, ThemeFactory.COL_GOLD_DARK, true)
 	_lbl_time_paused.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_lbl_time_paused.visible = false
 	thb.add_child(_lbl_time_paused)
@@ -2779,8 +2778,8 @@ func _build_map_overlays() -> void:
 	dhb_isl.alignment = BoxContainer.ALIGNMENT_CENTER
 	_map_district_bar.add_child(dhb_isl)
 	_map_district_btns.clear()
-	# P0-2 当前镜头层级提示：午夜蓝底上用清晰浅金/冰白字，高对比零发虚
-	_map_lens_label = UiWidgets.make_label("全景", 11, ThemeFactory.COL_GOLD_LIGHT, true)
+	# 当前镜头层级提示：中性石板灰标签（不与激活钢蓝片区胶囊争抢视觉焦点）
+	_map_lens_label = UiWidgets.make_label("全景", 11, ThemeFactory.COL_MUTED, true)
 	_map_lens_label.tooltip_text = "当前镜头层级：全景 / 区域 / 街景 / 顶视 / 聚焦（选中地标）/ 自由（手动移动镜头后）"
 	_map_lens_label.custom_minimum_size = Vector2(28, 24)
 	_map_lens_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -3003,7 +3002,7 @@ func _build_era_quest_card() -> void:
 	var era_hdr_hb: HBoxContainer = era_hdr.get_child(0) as HBoxContainer
 	if era_hdr_hb != null and era_hdr_hb.get_child_count() >= 2:
 		_era_card_hdr_title = era_hdr_hb.get_child(1) as Label
-	_era_card_rank = UiWidgets.make_label("— 名", 12, ThemeFactory.COL_GOLD_LIGHT, true)
+	_era_card_rank = UiWidgets.make_label("— 名", 12, ThemeFactory.COL_GOLD_DARK, true)
 	era_hdr_hb.add_child(_era_card_rank)
 
 	_era_card_title = UiWidgets.make_label("", 13, ThemeFactory.COL_BRAND_NAVY, true)
@@ -4167,8 +4166,8 @@ func _build_milestone_banner() -> void:
 	_banner_panel = PanelContainer.new()
 	_banner_panel.visible = false
 	_banner_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var ban_sb: StyleBoxFlat = ThemeFactory.make_bevel_box(ThemeFactory.COL_BRAND_NAVY, ThemeFactory.COL_GOLD, 12, 3, 24, 9, 12)
-	ban_sb.shadow_color = Color(0.05, 0.10, 0.22, 0.34)
+	var ban_sb: StyleBoxFlat = ThemeFactory.make_bevel_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_GOLD, 12, 2, 24, 9, 12)
+	ban_sb.shadow_color = Color(0.06, 0.12, 0.22, 0.18)
 	_banner_panel.add_theme_stylebox_override("panel", ban_sb)
 	UiWidgets.attach_brass_hud_rivets(_banner_panel)
 	wrap.add_child(_banner_panel)
@@ -4179,10 +4178,10 @@ func _build_milestone_banner() -> void:
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_banner_panel.add_child(vb)
 
-	_banner_title = UiWidgets.make_label("", 15, ThemeFactory.COL_GOLD_LIGHT, true)
+	_banner_title = UiWidgets.make_label("", 15, ThemeFactory.COL_GOLD_DARK, true)
 	_banner_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(_banner_title)
-	_banner_sub = UiWidgets.make_label("", 12, ThemeFactory.COL_HUD_TEXT, true)
+	_banner_sub = UiWidgets.make_label("", 12, ThemeFactory.COL_TEXT, true)
 	_banner_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	vb.add_child(_banner_sub)
 
@@ -4321,20 +4320,20 @@ func _animate_cash_display(target_cash: int, instant: bool = false) -> void:
 		_lbl_cash.set_meta("_pulse_tw", ptw_c)
 		if delta_v > 0:
 			var hi_scale: float = 1.14 if delta_v >= 20000 else 1.09
-			_lbl_cash.add_theme_color_override("font_color", Color("#FFF3B0") if delta_v >= 20000 else Color("#BBF7D0"))
+			_lbl_cash.add_theme_color_override("font_color", ThemeFactory.COL_GOLD_DARK if delta_v >= 20000 else ThemeFactory.COL_PRIMARY)
 			ptw_c.tween_property(_lbl_cash, "scale", Vector2(hi_scale, hi_scale), 0.10).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			ptw_c.tween_property(_lbl_cash, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 			ptw_c.tween_callback(func() -> void:
 				if _lbl_cash != null:
-					_lbl_cash.add_theme_color_override("font_color", Color("#7CE3AF"))
+					_lbl_cash.add_theme_color_override("font_color", ThemeFactory.COL_GREEN_DARK)
 			)
 		else:
-			_lbl_cash.add_theme_color_override("font_color", Color("#FCA5A5"))
+			_lbl_cash.add_theme_color_override("font_color", ThemeFactory.COL_RED)
 			ptw_c.tween_property(_lbl_cash, "scale", Vector2(0.95, 0.95), 0.08)
 			ptw_c.tween_property(_lbl_cash, "scale", Vector2.ONE, 0.14)
 			ptw_c.tween_callback(func() -> void:
 				if _lbl_cash != null:
-					_lbl_cash.add_theme_color_override("font_color", Color("#7CE3AF"))
+					_lbl_cash.add_theme_color_override("font_color", ThemeFactory.COL_GREEN_DARK)
 			)
 
 
@@ -4961,14 +4960,17 @@ func _sync_all_views() -> void:
 		var cyc_code: String = String(cyc_hud.get("code", "steady"))
 		var cyc_short: String = String(cyc_hud.get("short", "稳健"))
 		_lbl_season_badge.text = ("%s·%s" % [s_txt, cyc_short]) if cyc_code != "steady" else s_txt
+		s_bg = ThemeFactory.COL_SURFACE_ALT
+		s_bd = ThemeFactory.COL_CARD_BORDER
+		s_fg = ThemeFactory.COL_TEXT_SUB
 		if cyc_code == "winter":
-			s_bg = Color(0.16, 0.28, 0.44, 0.80)
-			s_bd = Color(0.55, 0.78, 0.96, 0.72)
-			s_fg = Color("#CFEAFF")
+			s_bg = ThemeFactory.COL_AGENCY_SOFT
+			s_bd = ThemeFactory.COL_AGENCY_BORDER
+			s_fg = ThemeFactory.COL_AGENCY_DARK
 		elif cyc_code == "boom":
-			s_bg = Color(0.54, 0.24, 0.14, 0.80)
-			s_bd = Color(0.96, 0.76, 0.38, 0.78)
-			s_fg = Color("#FFE8A6")
+			s_bg = ThemeFactory.COL_AMBER_SOFT
+			s_bd = ThemeFactory.COL_WARNING_BORDER
+			s_fg = ThemeFactory.COL_GOLD_DARK
 		_lbl_season_badge.add_theme_color_override("font_color", s_fg)
 		_season_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(s_bg, s_bd, 3, 1, 5, 0))
 		_season_pill.tooltip_text = "%d年宏观景气【%s】· %s\n中关村物价指数：薪酬 %.1f× · 商业CPI %.1f× · 地价 %.1f× · 写字楼租金 %.1f×" % [
@@ -4983,12 +4985,12 @@ func _sync_all_views() -> void:
 		var nd: int = int(state.last_month_summary.get("month_cash_delta", state.last_month_summary.get("net_delta", 0)))
 		var is_pos: bool = nd >= 0
 		_lbl_net_delta.text = "%s%s%s/月" % ["▲ " if is_pos else "▼ ", "+" if is_pos else "", ThemeFactory.fmt_compact_money(nd)]
-		_lbl_net_delta.add_theme_color_override("font_color", Color("#8CECC0") if is_pos else Color("#FCA5A5"))
+		_lbl_net_delta.add_theme_color_override("font_color", ThemeFactory.COL_GREEN_DARK if is_pos else ThemeFactory.COL_RED_DARK)
 		if _net_delta_pill != null:
 			_net_delta_pill.visible = true
 			_net_delta_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(
-				Color(0.14, 0.56, 0.38, 0.28) if is_pos else Color(0.68, 0.22, 0.18, 0.32),
-				Color(0.42, 0.85, 0.65, 0.50) if is_pos else Color(0.92, 0.45, 0.42, 0.55),
+				ThemeFactory.COL_SURFACE_RAISED if is_pos else ThemeFactory.COL_RED_SOFT,
+				ThemeFactory.COL_POSITIVE_BORDER if is_pos else ThemeFactory.COL_DANGER_BORDER,
 				4, 1, 5, 1
 			))
 	else:
@@ -4997,7 +4999,7 @@ func _sync_all_views() -> void:
 		_lbl_net_delta.add_theme_color_override("font_color", ThemeFactory.COL_HUD_MUTED)
 		if _net_delta_pill != null:
 			_net_delta_pill.visible = true
-			_net_delta_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.06, 0.085, 0.078, 0.62), ThemeFactory.COL_HUD_BORDER, 4, 1, 5, 1))
+			_net_delta_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 4, 1, 5, 1))
 	if _streak_pill != null and _lbl_streak != null:
 		var cur_streak: int = _calc_profit_streak()
 		_streak_pill.visible = cur_streak >= 2
@@ -5267,7 +5269,7 @@ func _refresh_guide_card() -> void:
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	_guide_box.add_child(row)
-	row.add_child(UiWidgets.make_badge("起步 %d/4" % done_n, Color(0.961, 0.620, 0.043, 0.24), ThemeFactory.COL_GOLD.lightened(0.32)))
+	row.add_child(UiWidgets.make_badge("起步 %d/4" % done_n, ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_GOLD_DARK))
 	var step_lbl: Label = UiWidgets.make_label("▸ %s" % String(next_step["label"]), 12, ThemeFactory.COL_HUD_TEXT, true)
 	step_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	step_lbl.clip_text = true
@@ -5278,10 +5280,10 @@ func _refresh_guide_card() -> void:
 	go_b.text = "立即前往 →"
 	go_b.custom_minimum_size = Vector2(78, 24)
 	go_b.add_theme_font_size_override("font_size", 11)
-	go_b.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_GOLD, ThemeFactory.COL_GOLD.lightened(0.32), 6, 1, 8, 2))
-	go_b.add_theme_stylebox_override("hover", ThemeFactory.make_box(ThemeFactory.COL_GOLD.lightened(0.10), Color.WHITE, 6, 1, 8, 2))
-	go_b.add_theme_color_override("font_color", ThemeFactory.COL_HUD_BG)
-	go_b.add_theme_color_override("font_hover_color", ThemeFactory.COL_HUD_BG)
+	go_b.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_GOLD, ThemeFactory.COL_GOLD_DARK, 6, 1, 8, 2))
+	go_b.add_theme_stylebox_override("hover", ThemeFactory.make_box(ThemeFactory.COL_GOLD.lightened(0.08), ThemeFactory.COL_GOLD_DARK, 6, 1, 8, 2))
+	go_b.add_theme_color_override("font_color", ThemeFactory.COL_BRAND_NAVY)
+	go_b.add_theme_color_override("font_hover_color", ThemeFactory.COL_BRAND_NAVY)
 	UiWidgets.attach_button_juice(go_b)
 	var g_mode: String = String(next_step["goto"])
 	var p_open: String = String(next_step["panel"])
@@ -5309,9 +5311,9 @@ func _refresh_guide_card() -> void:
 			var st_i: Dictionary = all_steps[si] as Dictionary
 			var st_done: bool = bool(st_i.get("done", false))
 			var st_cur: bool = (not st_done and String(st_i.get("key", "")) == next_key_s)
-			var seg_bg: Color = Color(0.16, 0.42, 0.34, 0.42) if st_done else (Color(0.83, 0.61, 0.22, 0.30) if st_cur else Color(0.18, 0.22, 0.20, 0.72))
-			var seg_bd: Color = Color("#58B99B") if st_done else (Color("#F0CA7A") if st_cur else Color(0.32, 0.38, 0.35, 0.55))
-			var seg_fg: Color = Color("#A7F3D0") if st_done else (Color("#FCE4A6") if st_cur else Color("#9AA7A0"))
+			var seg_bg: Color = ThemeFactory.COL_PRIMARY_SOFT if st_done else (ThemeFactory.COL_AMBER_SOFT if st_cur else ThemeFactory.COL_SURFACE_ALT)
+			var seg_bd: Color = ThemeFactory.COL_POSITIVE_BORDER if st_done else (ThemeFactory.COL_WARNING_BORDER if st_cur else ThemeFactory.COL_CARD_BORDER)
+			var seg_fg: Color = ThemeFactory.COL_GREEN_DARK if st_done else (ThemeFactory.COL_GOLD_DARK if st_cur else ThemeFactory.COL_MUTED)
 			var seg_pc: PanelContainer = PanelContainer.new()
 			seg_pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			seg_pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(seg_bg, seg_bd, 4, 1, 5, 1))
@@ -5321,10 +5323,10 @@ func _refresh_guide_card() -> void:
 			seg_pc.add_child(seg_l)
 			prog_row.add_child(seg_pc)
 
-		var why_lbl: Label = UiWidgets.make_label("为何做：%s" % String(next_step["why"]), 11, Color("#ECE7DA"))
+		var why_lbl: Label = UiWidgets.make_label("为何做：%s" % String(next_step["why"]), 11, ThemeFactory.COL_TEXT)
 		why_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_guide_box.add_child(why_lbl)
-		var then_lbl: Label = UiWidgets.make_label("完成后：%s" % String(next_step["then"]), 11, Color("#9AD8C8"))
+		var then_lbl: Label = UiWidgets.make_label("完成后：%s" % String(next_step["then"]), 11, ThemeFactory.COL_PRIMARY)
 		then_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_guide_box.add_child(then_lbl)
 
@@ -5390,7 +5392,7 @@ func _show_onboarding_done_card() -> void:
 	var hdr_h: HBoxContainer = HBoxContainer.new()
 	hdr_h.add_theme_constant_override("separation", 6)
 	vb.add_child(hdr_h)
-	var done_t: Label = UiWidgets.make_label("✓ 起步完成 · 核心经营闭环已打通", 12, Color("#F7DC94"), true)
+	var done_t: Label = UiWidgets.make_label("✓ 起步完成 · 核心经营闭环已打通", 12, ThemeFactory.COL_GREEN_DARK, true)
 	done_t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr_h.add_child(done_t)
 	var b_adv_now: Button = Button.new()
@@ -5416,7 +5418,7 @@ func _show_onboarding_done_card() -> void:
 	b_close_d.pressed.connect(_hide_done_card_if_still_done)
 	hdr_h.add_child(b_close_d)
 	var hint_s: String = "点击「推进首月」或右下角「推进1月」结算本月；1984 年 4 月会有一次时代事件弹窗，需要你二选一。" if (state.year == 1984 and state.month < 4) else "点击「推进首月」或右下角「推进1月」推进经营；后续各年代将陆续触发时代事件弹窗，把握风口抉择。"
-	var hint: Label = UiWidgets.make_label(hint_s, 11, Color("#E5E0D2"))
+	var hint: Label = UiWidgets.make_label(hint_s, 11, ThemeFactory.COL_TEXT_SUB)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hint.custom_minimum_size = Vector2(380, 0)

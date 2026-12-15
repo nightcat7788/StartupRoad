@@ -324,9 +324,9 @@ static func _render_leaderboard_tab(body: VBoxContainer, hof_runs: Array) -> voi
 static func render_credits(body: VBoxContainer) -> void:
 	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "3.1.0"))
 
-	# 1. 品牌与版本主卡片（深海蓝金行政质感 + 官方图形徽标与横版字标）
+	# 1. 品牌与版本主卡片（Opt1 浅瓷白鎏金典藏卡）
 	var hero: PanelContainer = PanelContainer.new()
-	var hero_sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_DARK_CARD, ThemeFactory.COL_HUD_GOLD_BORDER, 14, 1, 18, 12, 6)
+	var hero_sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_GOLD, 14, 1, 18, 12, 4)
 	hero_sb.border_width_bottom = 2
 	hero.add_theme_stylebox_override("panel", hero_sb)
 	body.add_child(hero)
@@ -354,9 +354,9 @@ static func render_credits(body: VBoxContainer) -> void:
 	var htop: HBoxContainer = HBoxContainer.new()
 	htop.add_theme_constant_override("separation", 10)
 	hv.add_child(htop)
-	htop.add_child(UiWidgets.make_label("《创业之路》", 22, ThemeFactory.COL_SURFACE_WARNING, true))
+	htop.add_child(UiWidgets.make_label("《创业之路》", 22, ThemeFactory.COL_TEXT, true))
 	htop.add_child(UiWidgets.make_badge("v%s · 1984 典藏版" % ver_s, ThemeFactory.COL_GOLD, Color.WHITE))
-	hv.add_child(UiWidgets.make_label("1984 — 2026  ·  中关村实景沙盘与现代科技公司双主视图商业模拟经营游戏", 13, ThemeFactory.COL_HUD_MUTED))
+	hv.add_child(UiWidgets.make_label("1984 — 2026  ·  中关村实景沙盘与现代科技公司双主视图商业模拟经营游戏", 13, ThemeFactory.COL_TEXT_SUB))
 
 	var wide_tex: Texture2D = ThemeFactory.get_brand_logo_wide_tex()
 	if wide_tex != null:
@@ -364,7 +364,7 @@ static func render_credits(body: VBoxContainer) -> void:
 		wwrap.custom_minimum_size = Vector2(186, 70)
 		wwrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		wwrap.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-		wwrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_DARK_CARD, ThemeFactory.COL_GOLD, 10, 1, 0, 0))
+		wwrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_CARD_BORDER, 10, 1, 0, 0))
 		hero_h.add_child(wwrap)
 		var wtr: TextureRect = TextureRect.new()
 		wtr.texture = wide_tex

@@ -63,8 +63,8 @@ static func _add_lead_section(parent: Container, ed: Dictionary, ed_year: int, h
 static func _make_issue_seal(issue_no: int) -> PanelContainer:
 	var issue_seal: PanelContainer = PanelContainer.new()
 	issue_seal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	issue_seal.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_BRAND_NAVY, ThemeFactory.COL_HUD_BORDER, 4, 1, 9, 3))
-	issue_seal.add_child(UiWidgets.make_label("第 %03d 期" % issue_no, 11, ThemeFactory.COL_HUD_TEXT, true))
+	issue_seal.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_CARD_BORDER, 4, 1, 9, 3))
+	issue_seal.add_child(UiWidgets.make_label("第 %03d 期" % issue_no, 11, ThemeFactory.COL_TEXT, true))
 	return issue_seal
 
 
@@ -516,7 +516,7 @@ static func _render_hot_products_board(rv: VBoxContainer, data: DataLoader, ed_y
 			th_row.add_child(th_hb)
 		else:
 			rv.add_child(th_hb)
-		th_hb.add_child(UiWidgets.make_badge("领涨" if shown_cnt == 0 else "热销", ThemeFactory.COL_AGENCY if shown_cnt == 0 else ThemeFactory.COL_BRAND_NAVY, Color.WHITE))
+		th_hb.add_child(UiWidgets.make_badge("领涨" if shown_cnt == 0 else "热销", ThemeFactory.COL_AGENCY if shown_cnt == 0 else ThemeFactory.COL_GOLD, Color.WHITE))
 		var tnl: Label = UiWidgets.make_label("%s · %s" % [c_nm, String(ap.get("name", ""))], 11, ThemeFactory.COL_NEWSPRINT_INK, true)
 		tnl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if not boxed:

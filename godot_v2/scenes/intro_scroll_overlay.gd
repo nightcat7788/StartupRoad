@@ -177,7 +177,7 @@ func _build_ui() -> void:
 	b_skip_top.text = "跳过开场 (Esc)"
 	b_skip_top.custom_minimum_size = Vector2(128, 34)
 	b_skip_top.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ThemeFactory.style_hud_button(b_skip_top, ThemeFactory.COL_GOLD, 9, 12, 5)
+	ThemeFactory.style_ghost_button(b_skip_top, ThemeFactory.COL_AGENCY, 9)
 	b_skip_top.pressed.connect(_finish_animated)
 	thb.add_child(b_skip_top)
 
@@ -192,7 +192,7 @@ func _build_ui() -> void:
 	_outro_badge.offset_right = 210
 	_outro_badge.offset_top = 92
 	_outro_badge.offset_bottom = 160
-	_outro_badge.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.08, 0.14, 0.22, 0.84), ThemeFactory.COL_GOLD, 14, 2, 22, 10, 12))
+	_outro_badge.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.96, 0.98, 0.99, 0.94), ThemeFactory.COL_GOLD, 14, 2, 22, 10, 12))
 	_outro_badge.visible = false
 	add_child(_outro_badge)
 	var ov: VBoxContainer = VBoxContainer.new()

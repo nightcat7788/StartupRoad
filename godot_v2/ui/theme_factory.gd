@@ -41,19 +41,19 @@ const COL_DARK_TEXT: Color = Color("#F4F7FA")
 const COL_DARK_MUTED: Color = Color("#94A6BA")
 const COL_DARK_GOLD: Color = Color("#E6B84C")
 
-# v3.0 Opt1 半透明板岩深蓝磨砂 HUD 浮岛（与参考图克制冷灰蓝 HUD 完全一致）
-const COL_HUD_BG: Color = Color(0.114, 0.173, 0.243, 0.90)
-const COL_HUD_SURFACE: Color = Color(0.155, 0.228, 0.318, 0.90)
-const COL_HUD_SURFACE_HOVER: Color = Color(0.200, 0.288, 0.396, 0.96)
-const COL_HUD_BORDER: Color = Color(0.66, 0.78, 0.90, 0.32)
-const COL_HUD_GOLD_BORDER: Color = Color(0.84, 0.62, 0.18, 0.50)
+# Opt1 统一半透明日间磨砂瓷白 HUD 浮岛（与全部弹窗、启程页、画卷保持 100% 统一视觉语言）
+const COL_HUD_BG: Color = Color(0.961, 0.973, 0.988, 0.94)
+const COL_HUD_SURFACE: Color = Color(0.918, 0.941, 0.969, 0.95)
+const COL_HUD_SURFACE_HOVER: Color = Color(0.865, 0.905, 0.953, 0.98)
+const COL_HUD_BORDER: Color = Color(0.76, 0.82, 0.89, 0.92)
+const COL_HUD_GOLD_BORDER: Color = Color(0.79, 0.56, 0.12, 0.72)
 const COL_BRASS_FRAME: Color = Color("#98A7B8")
 const COL_BRASS_FRAME_DARK: Color = Color("#4E5F73")
-const COL_BRASS_FRAME_HI: Color = Color("#E6B84C")
-const COL_BLUEPRINT_BG: Color = Color("#1E2D3F")
-const COL_BLUEPRINT_LINE: Color = Color(0.45, 0.72, 0.92, 0.20)
-const COL_HUD_TEXT: Color = Color("#F4F7FA")
-const COL_HUD_MUTED: Color = Color("#9EB0C4")
+const COL_BRASS_FRAME_HI: Color = Color("#C98E1E")
+const COL_BLUEPRINT_BG: Color = Color("#F5F8FC")
+const COL_BLUEPRINT_LINE: Color = Color(0.17, 0.42, 0.69, 0.22)
+const COL_HUD_TEXT: Color = Color("#182534")
+const COL_HUD_MUTED: Color = Color("#4A5C70")
 const COL_GOLD: Color = Color("#C98E1E")
 const COL_GOLD_LIGHT: Color = Color("#E6B84C")
 const COL_GOLD_DARK: Color = Color("#85580A")
@@ -592,22 +592,21 @@ static func make_tab_track_box() -> StyleBoxFlat:
 	return sb
 
 
-static func make_hud_island_box(gold_accent: bool = false, radius: int = 13, pad_x: int = 10, pad_y: int = 5, shadow: int = 14) -> StyleBoxFlat:
-	# v3.0 Opt1 现代半透明深海磨砂 HUD 药丸浮岛（克制冷银蓝细边，避免橙金全包框）
-	var bd_c: Color = Color(0.76, 0.86, 0.98, 0.44) if gold_accent else COL_HUD_BORDER
-	var bg_c: Color = COL_HUD_BG
-	var sb: StyleBoxFlat = make_box(bg_c, bd_c, maxi(radius, 12), 1, pad_x, pad_y, shadow)
+static func make_hud_island_box(gold_accent: bool = false, radius: int = 13, pad_x: int = 10, pad_y: int = 5, shadow: int = 12) -> StyleBoxFlat:
+	# Opt1 日间磨砂瓷白 HUD 浮岛（柔白磨砂底 + 浅灰蓝/鎏金细边 + 克制投影）
+	var bd_c: Color = COL_HUD_GOLD_BORDER if gold_accent else COL_HUD_BORDER
+	var sb: StyleBoxFlat = make_box(COL_HUD_BG, bd_c, maxi(radius, 12), 1, pad_x, pad_y, shadow)
 	sb.border_width_bottom = 1
-	sb.shadow_color = Color(0.03, 0.06, 0.12, 0.34)
-	sb.shadow_offset = Vector2(0, 4)
+	sb.shadow_color = Color(0.08, 0.13, 0.22, 0.16)
+	sb.shadow_offset = Vector2(0, 3)
 	return sb
 
 
 static func make_brass_hud_panel(radius: int = 13, pad_x: int = 10, pad_y: int = 5, border_w: int = 1) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = make_box(COL_HUD_BG, COL_HUD_BORDER, maxi(radius, 12), border_w, pad_x, pad_y, 12)
-	sb.border_width_bottom = maxi(border_w + 1, 2)
-	sb.shadow_color = Color(0.03, 0.06, 0.12, 0.34)
-	sb.shadow_offset = Vector2(0, 4)
+	var sb: StyleBoxFlat = make_box(COL_HUD_BG, COL_HUD_BORDER, maxi(radius, 12), border_w, pad_x, pad_y, 10)
+	sb.border_width_bottom = maxi(border_w, 1)
+	sb.shadow_color = Color(0.08, 0.13, 0.22, 0.16)
+	sb.shadow_offset = Vector2(0, 3)
 	return sb
 
 
@@ -687,9 +686,9 @@ static func button_role_for(c: Color) -> String:
 static func style_role_button(btn: Button, role: String, radius: int = 9) -> void:
 	# v3.0 现代立体微倒角按钮（鎏金 / 翡翠绿 / 电光蓝 / 深海蓝 / 珊瑚红），告别旧式斜角黄铜贴片
 	var rr: int = clampi(radius, 8, 12)
-	var bg: Color = COL_BRAND_NAVY
-	var hov: Color = COL_BRAND_NAVY_HOVER
-	var edge: Color = COL_BRAND_NAVY.darkened(0.24)
+	var bg: Color = Color("#34506B")
+	var hov: Color = Color("#284058")
+	var edge: Color = Color("#1F3347")
 	var txt: Color = Color.WHITE
 	match role:
 		"gold":
@@ -697,7 +696,7 @@ static func style_role_button(btn: Button, role: String, radius: int = 9) -> voi
 			hov = Color("#D97706")
 			edge = COL_GOLD_DARK
 			txt = COL_BRAND_NAVY
-		"positive":
+		"positive", "primary":
 			bg = COL_PRIMARY
 			hov = COL_PRIMARY_HOVER
 			edge = Color("#065F46")
@@ -712,7 +711,7 @@ static func style_role_button(btn: Button, role: String, radius: int = 9) -> voi
 			hov = COL_RED_DARK
 			edge = Color("#991B1B")
 			txt = Color.WHITE
-		"secondary":
+		"secondary", "neutral":
 			bg = COL_SURFACE_ALT
 			hov = COL_SURFACE_HOVER
 			edge = COL_CARD_BORDER
@@ -754,28 +753,26 @@ static func style_accent_button(btn: Button, bg: Color, _hover: Color, _text_col
 
 
 static func style_ghost_button(btn: Button, accent: Color = COL_PRIMARY, radius: int = 7) -> void:
-	# 对照规范图 #03 05-三级幽灵按钮 Ghost Buttons：暖麻净底 + 1.5~2px #34423D 极深墨绿（或语义色）利落描边
-	# 幽灵按钮是面板内的次级操作点，一律不夺取键盘焦点：
-	# 否则玩家点过之后焦点留在按钮上，Tab 会被焦点控件吞掉，main.gd 的 KEY_TAB 导航快捷键收不到事件。
+	# Opt1 轻盈幽灵次级按钮：瓷白净底 + 1px 柔和细边，悬停泛语义淡彩，不抢主按钮视觉焦点
 	var role: String = button_role_for(accent)
 	var is_danger: bool = role == "danger"
 	var is_agency: bool = role == "agency"
-	var hov_c: Color = COL_RED_DARK if is_danger else (COL_AGENCY_HOVER if is_agency else COL_BRAND_NAVY)
+	var hov_c: Color = COL_RED_DARK if is_danger else (COL_AGENCY_HOVER if is_agency else COL_PRIMARY_HOVER)
 	var rr: int = clampi(radius, 6, 8)
-	var edge_c: Color = COL_RED if is_danger else (COL_AGENCY if is_agency else COL_BRAND_NAVY)
+	var edge_c: Color = COL_DANGER_BORDER if is_danger else (COL_AGENCY_BORDER if is_agency else COL_CARD_BORDER)
 	var hov_bg: Color = COL_RED_SOFT if is_danger else (COL_AGENCY_SOFT if is_agency else COL_SURFACE_HOVER)
-	var hov_bd: Color = COL_RED_DARK if is_danger else (COL_AGENCY_DARK if is_agency else COL_PRIMARY)
+	var hov_bd: Color = COL_RED if is_danger else (COL_AGENCY if is_agency else COL_PRIMARY)
 	var py: int = 8 if touch_mode_active else 6
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.set_meta("_v28_btn_role", "ghost")
-	btn.add_theme_stylebox_override("normal", make_box(COL_SURFACE_WARM, edge_c, rr, 2, 12, py, 0))
-	btn.add_theme_stylebox_override("hover", make_box(hov_bg, hov_bd, rr, 2, 12, py, 0))
-	btn.add_theme_stylebox_override("pressed", make_box(COL_AGENCY_SOFT if is_agency else COL_PRIMARY_SOFT, hov_c, rr, 2, 12, py, 0))
+	btn.add_theme_stylebox_override("normal", make_box(COL_SURFACE_RAISED, edge_c, rr, 1, 12, py, 0))
+	btn.add_theme_stylebox_override("hover", make_box(hov_bg, hov_bd, rr, 1, 12, py, 0))
+	btn.add_theme_stylebox_override("pressed", make_box(COL_AGENCY_SOFT if is_agency else COL_PRIMARY_SOFT, hov_c, rr, 1, 12, py, 0))
 	btn.add_theme_stylebox_override("disabled", make_box(COL_SURFACE_ALT, COL_BORDER_LIGHT, rr, 1, 12, py, 0))
-	btn.add_theme_color_override("font_color", COL_RED_DARK if is_danger else (COL_AGENCY_DARK if is_agency else COL_BRAND_NAVY))
+	btn.add_theme_color_override("font_color", COL_RED_DARK if is_danger else (COL_AGENCY_DARK if is_agency else COL_TEXT))
 	btn.add_theme_color_override("font_hover_color", hov_c)
 	btn.add_theme_color_override("font_pressed_color", hov_c)
-	btn.add_theme_color_override("font_disabled_color", Color("#7C766A"))
+	btn.add_theme_color_override("font_disabled_color", COL_MUTED)
 	btn.add_theme_color_override("icon_normal_color", Color.WHITE)
 	btn.add_theme_color_override("icon_hover_color", Color(1.08, 1.08, 1.08, 1.0))
 	if touch_mode_active and btn.custom_minimum_size.y < 40.0:
@@ -783,20 +780,26 @@ static func style_ghost_button(btn: Button, accent: Color = COL_PRIMARY, radius:
 
 
 static func style_hud_button(btn: Button, accent: Color = COL_PRIMARY, radius: int = 6, pad_x: int = 9, pad_y: int = 5) -> void:
-	var is_danger: bool = button_role_for(accent) == "danger"
+	var role: String = button_role_for(accent)
+	var is_danger: bool = role == "danger"
+	var is_gold: bool = role == "gold"
 	var rr: int = clampi(radius, 4, 8)
 	var py: int = pad_y + (3 if touch_mode_active else 0)
 	btn.focus_mode = Control.FOCUS_NONE
-	btn.add_theme_stylebox_override("normal", make_box(COL_HUD_SURFACE, COL_HUD_BORDER if not is_danger else Color(0.80, 0.36, 0.32, 0.55), rr, 1, pad_x, py, 0))
-	btn.add_theme_stylebox_override("hover", make_box(COL_HUD_SURFACE_HOVER if not is_danger else Color(0.45, 0.16, 0.14, 0.92), COL_HUD_GOLD_BORDER if not is_danger else Color("#E57368"), rr, 1, pad_x, py, 0))
-	btn.add_theme_stylebox_override("pressed", make_box(COL_HUD_BG, COL_GOLD_LIGHT, rr, 1, pad_x, py, 0))
-	btn.add_theme_stylebox_override("disabled", make_box(Color(0.12, 0.14, 0.13, 0.45), Color(0.8, 0.8, 0.75, 0.12), rr, 1, pad_x, py, 0))
-	btn.add_theme_color_override("font_color", Color("#F8B4AC") if is_danger else COL_HUD_TEXT)
-	btn.add_theme_color_override("font_hover_color", Color.WHITE)
-	btn.add_theme_color_override("font_pressed_color", COL_GOLD_LIGHT)
-	btn.add_theme_color_override("font_disabled_color", Color("#6A7470"))
+	var n_bg: Color = COL_AMBER_SOFT if is_gold else (COL_RED_SOFT if is_danger else COL_HUD_SURFACE)
+	var n_bd: Color = COL_HUD_GOLD_BORDER if is_gold else (COL_DANGER_BORDER if is_danger else COL_HUD_BORDER)
+	var h_bg: Color = COL_RED_SOFT.darkened(0.06) if is_danger else COL_HUD_SURFACE_HOVER
+	var h_bd: Color = COL_RED if is_danger else (COL_GOLD if is_gold else COL_AGENCY)
+	btn.add_theme_stylebox_override("normal", make_box(n_bg, n_bd, rr, 1, pad_x, py, 0))
+	btn.add_theme_stylebox_override("hover", make_box(h_bg, h_bd, rr, 1, pad_x, py, 0))
+	btn.add_theme_stylebox_override("pressed", make_box(COL_AGENCY_SOFT, COL_AGENCY, rr, 1, pad_x, py, 0))
+	btn.add_theme_stylebox_override("disabled", make_box(COL_SURFACE_ALT, COL_BORDER_LIGHT, rr, 1, pad_x, py, 0))
+	btn.add_theme_color_override("font_color", COL_RED_DARK if is_danger else (COL_GOLD_DARK if is_gold else COL_HUD_TEXT))
+	btn.add_theme_color_override("font_hover_color", COL_RED_DARK if is_danger else COL_AGENCY_DARK)
+	btn.add_theme_color_override("font_pressed_color", COL_AGENCY_DARK)
+	btn.add_theme_color_override("font_disabled_color", COL_MUTED)
 	btn.add_theme_color_override("icon_normal_color", Color.WHITE)
-	btn.add_theme_color_override("icon_hover_color", Color(1.10, 1.10, 1.10, 1.0))
+	btn.add_theme_color_override("icon_hover_color", Color(1.06, 1.06, 1.06, 1.0))
 	btn.add_theme_color_override("icon_pressed_color", Color(0.92, 0.92, 0.92, 1.0))
 
 
@@ -813,15 +816,15 @@ static func style_hud_pill_tab(btn: Button, active: bool) -> void:
 		btn.add_theme_color_override("font_hover_color", Color.WHITE)
 		btn.add_theme_color_override("font_pressed_color", Color.WHITE)
 		btn.add_theme_color_override("icon_normal_color", Color.WHITE)
-		btn.add_theme_color_override("icon_hover_color", Color(1.10, 1.10, 1.10, 1.0))
+		btn.add_theme_color_override("icon_hover_color", Color(1.08, 1.08, 1.08, 1.0))
 	else:
 		btn.add_theme_stylebox_override("normal", make_box(Color(1, 1, 1, 0), Color(0, 0, 0, 0), 9, 0, 9, py, 0))
 		btn.add_theme_stylebox_override("hover", make_box(COL_HUD_SURFACE_HOVER, Color(0, 0, 0, 0), 9, 0, 9, py, 0))
 		btn.add_theme_stylebox_override("pressed", make_box(COL_HUD_SURFACE, Color(0, 0, 0, 0), 9, 0, 9, py, 0))
-		btn.add_theme_color_override("font_color", Color(0.84, 0.89, 0.96, 0.94))
+		btn.add_theme_color_override("font_color", COL_TEXT_SUB)
 		btn.add_theme_color_override("font_hover_color", COL_HUD_TEXT)
-		btn.add_theme_color_override("icon_normal_color", Color(0.92, 0.94, 0.98, 0.88))
-		btn.add_theme_color_override("icon_hover_color", Color.WHITE)
+		btn.add_theme_color_override("icon_normal_color", Color.WHITE)
+		btn.add_theme_color_override("icon_hover_color", Color(1.06, 1.06, 1.06, 1.0))
 
 
 static func style_close_brass_button(btn: Button) -> void:
