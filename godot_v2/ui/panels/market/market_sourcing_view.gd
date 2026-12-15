@@ -108,7 +108,7 @@ static func _render_catalog_sourcing(
 	var cnt_hw: int = 0
 	var cnt_rising: int = 0
 	var cnt_afford: int = 0
-	var cnt_signed: int = 0
+	var cnt_unsigned: int = 0
 	for raw_p in avail:
 		var p: Dictionary = raw_p as Dictionary
 		var cat: Dictionary = data.categories_by_id.get(int(p.get("category_id", 0)), {})
@@ -124,8 +124,8 @@ static func _render_catalog_sourcing(
 			cnt_sw += 1
 		if tcode == "hotspot":
 			cnt_rising += 1
-		if signed:
-			cnt_signed += 1
+		if not signed:
+			cnt_unsigned += 1
 		if not signed and state.cash >= entry_cost:
 			cnt_afford += 1
 		enriched.append({
@@ -147,8 +147,8 @@ static func _render_catalog_sourcing(
 		{"id": "software", "label": "软件 (%d)" % cnt_sw, "accent": ThemeFactory.COL_AGENCY},
 		{"id": "hardware", "label": "硬件 (%d)" % cnt_hw, "accent": ThemeFactory.COL_AGENCY},
 		{"id": "rising", "label": "风口热销 (%d)" % cnt_rising, "accent": ThemeFactory.COL_PRIMARY},
-		{"id": "affordable", "label": "可即签 (%d)" % cnt_afford, "accent": ThemeFactory.COL_AGENCY},
-		{"id": "hide_signed", "label": "隐藏已代理 (%d)" % cnt_signed, "accent": ThemeFactory.COL_TEXT_SUB},
+		{"id": "affordable", "label": "可即签 (%d)" % cnt_afford, "accent": ThemeFactory.COL_AGENCY, "tooltip": "尚未代理且当前现金足够立即签约的商品"},
+		{"id": "hide_signed", "label": "未代理 (%d)" % cnt_unsigned, "accent": ThemeFactory.COL_AGENCY, "tooltip": "只看尚未签约代理的新品（滤除已在货架上售卖的商品）"},
 	]
 	var pill_bar: HFlowContainer = UiWidgets.make_filter_pill_bar(filter_items, cat_filter, func(sel_f: Variant) -> void:
 		cat_filter = String(sel_f)
