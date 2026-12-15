@@ -652,8 +652,9 @@ static func render_stocks(
 
 				var buy_row: HBoxContainer = HBoxContainer.new()
 				buy_row.add_theme_constant_override("separation", 6)
+				# 精简双排交易台：第 1 行 4 枚高频快捷键（买100 / 买500 / 卖100 / 全部清仓），第 2 行吸附仓位滑块（25%–100% 买卖）
 				ex_v.add_child(buy_row)
-				for qty in [100, 500, 2000]:
+				for qty in [100, 500]:
 					var bb: Button = Button.new()
 					bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 					bb.text = "买入 %d 股" % qty
@@ -662,29 +663,34 @@ static func render_stocks(
 					UiWidgets.apply_affordability(bb, state.cash, int(est_buy_total.call(qv)))
 					bb.pressed.connect(func() -> void: on_action.call(StockSim.buy_stock(state, sel_id_cap, qv), "cash"))
 					buy_row.add_child(bb)
-				for pct_it in [{"lbl": "10%仓", "r": 0.10}, {"lbl": "30%仓", "r": 0.30}]:
-					var bp: Button = Button.new()
-					bp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-					var eff_unit_f: float = sel_pr_f * (1.0 if fee_free_ui else (1.0 + StockSim.TRADE_FEE_RATE))
-					var sh_p: int = maxi(100, int(floor((float(maxi(0, state.cash)) * float(pct_it["r"])) / eff_unit_f / 100.0)) * 100)
-					bp.text = String(pct_it["lbl"])
-					bp.tooltip_text = "按当前现金 %s 买入约 %d 股" % [String(pct_it["lbl"]), sh_p]
-					ThemeFactory.style_ghost_button(bp, ThemeFactory.COL_RED_DARK, 8)
-					UiWidgets.apply_affordability(bp, state.cash, int(est_buy_total.call(sh_p)))
-					var sh_cap: int = sh_p
-					bp.pressed.connect(func() -> void: on_action.call(StockSim.buy_stock(state, sel_id_cap, sh_cap), "cash"))
-					buy_row.add_child(bp)
 
-				var sell_row: HBoxContainer = HBoxContainer.new()
-				sell_row.add_theme_constant_override("separation", 6)
-				ex_v.add_child(sell_row)
 				var b_s1: Button = Button.new()
 				b_s1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				b_s1.text = "卖出 100 股"
 				b_s1.disabled = held_n < 100
 				ThemeFactory.style_accent_button(b_s1, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
 				b_s1.pressed.connect(func() -> void: on_action.call(StockSim.sell_stock(state, sel_id_cap, 100), "cash"))
-				sell_row.add_child(b_s1)
+				buy_row.add_child(b_s1)
+
+				if held_n > 0:
+					var b_sall: Button = UiWidgets.make_confirm_action_button(
+						"全部清仓",
+						"确认清仓?",
+						func() -> void: on_action.call(StockSim.sell_stock(state, sel_id_cap, held_n), "cash"),
+						"navy",
+						3.0,
+						28.0
+					)
+					b_sall.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					b_sall.tooltip_text = "卖出当前该股票全部 %d 股持仓（再次点击确认，防误触）" % held_n
+					buy_row.add_child(b_sall)
+				else:
+					var b_sall_dis: Button = Button.new()
+					b_sall_dis.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+					b_sall_dis.text = "全部清仓"
+					b_sall_dis.disabled = true
+					ThemeFactory.style_role_button(b_sall_dis, "navy", 7)
+					buy_row.add_child(b_sall_dis)
 
 				# v3.0 零键盘吸附仓位滑块（0% / 25% / 50% / 75% / 100%）：鼠标与 Android 触屏一键拖动建仓/减仓
 				var sl_card: PanelContainer = PanelContainer.new()
@@ -738,34 +744,6 @@ static func render_stocks(
 				)
 				sl_hb.add_child(b_sl_buy)
 				sl_hb.add_child(b_sl_sell)
-
-				var b_shalf: Button = Button.new()
-				b_shalf.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				b_shalf.text = "卖出半仓"
-				b_shalf.disabled = held_n <= 0
-				ThemeFactory.style_accent_button(b_shalf, ThemeFactory.COL_GREEN_DARK, ThemeFactory.COL_GREEN)
-				b_shalf.pressed.connect(func() -> void: on_action.call(StockSim.sell_stock(state, sel_id_cap, maxi(1, held_n / 2)), "cash"))
-				sell_row.add_child(b_shalf)
-
-				if held_n > 0:
-					var b_sall: Button = UiWidgets.make_confirm_action_button(
-						"全部清仓",
-						"确认清仓?",
-						func() -> void: on_action.call(StockSim.sell_stock(state, sel_id_cap, held_n), "cash"),
-						"navy",
-						3.0,
-						28.0
-					)
-					b_sall.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-					b_sall.tooltip_text = "卖出当前该股票全部 %d 股持仓（再次点击确认，防误触）" % held_n
-					sell_row.add_child(b_sall)
-				else:
-					var b_sall_dis: Button = Button.new()
-					b_sall_dis.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-					b_sall_dis.text = "全部清仓"
-					b_sall_dis.disabled = true
-					ThemeFactory.style_role_button(b_sall_dis, "navy", 7)
-					sell_row.add_child(b_sall_dis)
 
 		var nxt_unlisted: Dictionary = StockSim.next_unlisted_stock(state)
 		if not nxt_unlisted.is_empty():

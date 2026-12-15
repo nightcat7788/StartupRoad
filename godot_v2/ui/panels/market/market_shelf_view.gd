@@ -12,6 +12,7 @@ static var shelf_page: String = "live"
 static func reset_view_state() -> void:
 	shelf_filter = "all"
 	shelf_page = "live"
+	MarketShelfCards.reset_expanded_state()
 
 
 static func _own_needs_attention(op: Dictionary) -> bool:
@@ -111,9 +112,9 @@ static func render(
 	body.add_child(grid)
 
 	for op in shown_own:
-		MarketShelfCards.make_own_card(grid, op, state, data, on_notify, on_open_panel, on_upgrade_product)
+		MarketShelfCards.make_own_card(grid, op, state, data, on_notify, on_open_panel, on_upgrade_product, on_tab)
 	for ag in shown_ag:
-		MarketShelfCards.make_agency_card(grid, ag, state, data, on_notify)
+		MarketShelfCards.make_agency_card(grid, ag, state, data, on_notify, on_tab)
 
 
 

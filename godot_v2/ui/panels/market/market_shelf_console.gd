@@ -137,7 +137,7 @@ static func render(
 		UiWidgets.style_console_key(b_expo, false, ThemeFactory.COL_GOLD, true)
 	else:
 		b_expo.text = "办展销订货会 (%s)" % ThemeFactory.fmt_compact_money(expo_cost)
-		b_expo.tooltip_text = "DOS 中关村电脑展销订货会：全货架热度 +12、未来 2 月全店客流 +14%、声望 +1，并现场签下 1–2 笔渠道批发单（半年冷却）"
+		b_expo.tooltip_text = "中关村电脑展销订货会：全货架热度 +12、未来 2 月全店客流 +14%、声望 +1，并现场签下 1–2 笔渠道批发单（半年冷却）"
 		UiWidgets.style_console_key(b_expo, false, ThemeFactory.COL_AMBER, true)
 		UiWidgets.apply_affordability(b_expo, state.cash, expo_cost)
 		b_expo.pressed.connect(func() -> void: on_notify.call(MarketSim.run_expo_campaign(state, data), "unlock"))
@@ -185,7 +185,11 @@ static func render(
 	cap_lbl_ui.tooltip_text = "管理部托管上限：基础 3 款 + 每名管理部员工扩充 3–4 款。当前在售 %d 款%s。\n总现货 %d · 累计营收 %s" % [
 		tot_m, ("，有 %d 款超出上限需手动照看或增招管理部人才" % ov_m) if ov_m > 0 else "，全部在托管覆盖范围内", tot_stock, ThemeFactory.fmt_compact_money(tot_rev_all)
 	]
-	row2.add_child(cap_lbl_ui)
+	var vp_w_c: float = body.get_viewport_rect().size.x if body.is_inside_tree() else 1280.0
+	if not ThemeFactory.touch_mode_active and vp_w_c >= 1120.0:
+		row2.add_child(cap_lbl_ui)
+	else:
+		cap_lbl_ui.free()
 
 	var mode_defs: Array = [
 		{"m": 0, "lbl": "手动", "tip": "全手动经营：补货、交付订单、代理续约与加薪均由玩家亲自操作"},

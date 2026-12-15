@@ -8,6 +8,12 @@ extends RefCounted
 const RIBBON_LIFT: float = 6.0
 const LEFT_COL_W: float = 112.0
 const ROW_H: float = 28.0
+# 单卡渐进披露展开状态（键为 "own:<id>" / "ag:<pid>"），切存档或清空货架时由 MarketShelfView.reset_view_state 复位
+static var expanded_cards: Dictionary = {}
+
+
+static func reset_expanded_state() -> void:
+	expanded_cards.clear()
 
 
 static func _row(parent: VBoxContainer, sep: int = 4) -> HBoxContainer:
@@ -218,7 +224,8 @@ static func make_own_card(
 	data: DataLoader,
 	on_notify: Callable,
 	on_open_panel: Callable,
-	on_upgrade_product: Callable
+	on_upgrade_product: Callable,
+	on_refresh: Callable = Callable()
 ) -> void:
 	var oid: int = int(op["id"])
 	var is_hw_op: bool = String(op.get("kind", "software")) == "hardware"
@@ -284,39 +291,33 @@ static func make_own_card(
 		"、".join(st_lines) if not st_lines.is_empty() else "常规在售",
 	]
 	var title_h: HBoxContainer = _title_row(right, String(op["name"]), name_tip, int(net_o["gross_profit"]), sold_o_last, "套")
-	if on_upgrade_product.is_valid():
-		var op_upg_cap: Dictionary = op
-		title_h.add_child(_key("迭代V%d" % (int(op.get("version", 1)) + 1), false, ThemeFactory.COL_GOLD, "跳转研发中心立项下一代版本（自动继承底蕴与预填名称）", func() -> void: on_upgrade_product.call(op_upg_cap)))
-	if is_hw_op:
-		var has_fac_hdr: bool = EstateSim.total_factory_capacity(state) > 0
-		title_h.add_child(_key("工厂→" if has_fac_hdr else "代工→", false, ThemeFactory.COL_GREEN, "前往工厂中心排产或切换合作代工厂", func() -> void: on_open_panel.call("factory")))
+	var card_k_o: String = "own:%d" % oid
+	var is_exp_o: bool = bool(expanded_cards.get(card_k_o, false))
+	var b_mgr_o: Button = _key("收起 ▴" if is_exp_o else "管理 ▾", is_exp_o, ThemeFactory.COL_GOLD, "展开或收起低频高级操作（渠道切换、迭代下一代、工厂排产、新品发布会、公允价与详单）", func() -> void:
+		expanded_cards[card_k_o] = not is_exp_o
+		if on_refresh.is_valid():
+			on_refresh.call(0)
+	)
+	title_h.add_child(b_mgr_o)
 
-	# 第二行：渠道拨档（与代理卡的厂商行等高）+ 1 枚最高优先级状态徽章
-	var meta: HBoxContainer = _row(right, 5)
-	var l_ch: Label = UiWidgets.make_label("渠道", ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB, true)
-	l_ch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	meta.add_child(l_ch)
+	# 第二行：当前渠道胶囊 + 1 枚最高优先级状态徽章（默认不再平铺 3 个渠道按钮，视觉降噪）
 	var cur_ch: int = clampi(int(op.get("sales_channel", 0)), 0, MarketSim.SALES_CHANNELS.size() - 1)
-	for ci in range(MarketSim.SALES_CHANNELS.size()):
-		var ch_d: Dictionary = MarketSim.sales_channel_info(state, ci)
-		var ci_cap: int = ci
-		meta.add_child(_key(String(ch_d["name"]).left(4), cur_ch == ci, ThemeFactory.COL_BRAND_NAVY_RAISED if ci == 0 else ThemeFactory.COL_PRIMARY,
-			"%s（渠道抽成 -%d%% · 销量 +%d%%）：%s" % [String(ch_d["name"]), int(round(float(ch_d["fee_rate"]) * 100.0)), int(round((float(ch_d["vol_mult"]) - 1.0) * 100.0)), String(ch_d["desc"])],
-			func() -> void: on_notify.call(MarketSim.set_own_product_channel(state, oid, ci_cap), "click"), true))
+	var cur_ch_d: Dictionary = MarketSim.sales_channel_info(state, cur_ch)
+	var meta: HBoxContainer = _row(right, 5)
+	_badge(meta, "渠道·%s" % String(cur_ch_d["name"]).left(4), ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_TEXT_SUB, "%s（点击右上「管理 ▾」可切换渠道）" % String(cur_ch_d["desc"]))
 	if not st_badges.is_empty():
 		_badge(meta, String(st_badges[0][0]), st_badges[0][1], st_badges[0][2], "、".join(st_lines))
 
-	# 价格舱：售价 · 本价 | -5% / 公允 / 最优 / +5%
+	# 价格舱（高频主控 ①）：售价 · 本价 | -5% / 最优 / +5%
 	var price_tip: String = "当前零售价 ¥%d · 单位成本 ¥%d\n公允价 ¥%d（净毛利率约 %d%%） · 最优价 ¥%d" % [
 		int(op["sell_price"]), int(op["unit_cost"]), int(padv_o["fair_price"]), int(padv_o["margin_pct"]), int(padv_o["best_price"])]
 	_price_bay(right, "售价 ¥%d" % int(op["sell_price"]), "成本 %s" % ThemeFactory.fmt_compact_money(int(op["unit_cost"])), price_tip, [
 		_key("-5%", false, ThemeFactory.COL_GOLD, "下调 5%", func() -> void: on_notify.call(OperationsSim.set_own_product_price(state, oid, int(round(float(op["sell_price"]) * 0.95))), "click")),
-		_key("公允", false, ThemeFactory.COL_GREEN, "一键回调至公允价 ¥%d（净毛利率约 %d%%）" % [int(padv_o["fair_price"]), int(padv_o["margin_pct"])], func() -> void: on_notify.call(OperationsSim.set_own_product_price(state, oid, int(padv_o["fair_price"])), "click")),
 		_key("最优", false, ThemeFactory.COL_AMBER, "按当前竞争力（%s）一键设为毛利最高价 ¥%d" % [ci_tier, int(padv_o["best_price"])], func() -> void: on_notify.call(OperationsSim.set_own_product_price(state, oid, int(padv_o["best_price"])), "click")),
 		_key("+5%", false, ThemeFactory.COL_GOLD, "上调 5%", func() -> void: on_notify.call(OperationsSim.set_own_product_price(state, oid, int(round(float(op["sell_price"]) * 1.05))), "click")),
 	])
 
-	# 主操作行：补货/量产 + 限时清仓 + 发布会 + 两步下架
+	# 主操作行（高频主控 ②）：补货/量产 + 限时清仓 + 老化下架
 	var brow: HBoxContainer = _row(right, 5)
 	var bp_o: Dictionary = MarketSim.restock_batch_profile(state)
 	var own_b_q: int = int(bp_o["own_batch"])
@@ -344,15 +345,45 @@ static func make_own_card(
 		brow.add_child(b_add)
 	if stk_o_val >= 15 and flash_mo <= 0:
 		brow.add_child(_key("限时清仓", false, ThemeFactory.COL_AMBER, "售价 75 折并开启 2 个月限时清仓特卖（去化提速 +55%，热度 +6）", func() -> void: on_notify.call(MarketSim.start_own_flash_sale(state, oid), "cash")))
-	if state.turn_index - int(op.get("last_launch_promo_turn", -99)) >= 12:
-		var p_ev_c: int = MarketSim.launch_event_cost(state, op)
-		var b_lpr: Button = _key("发布会 %s" % ThemeFactory.fmt_compact_money(p_ev_c), false, ThemeFactory.COL_AMBER, "举办新品发布会：热度 +30、3 月热销 +16%、声望 +2，并现场收获 1 笔机构大单", func() -> void: on_notify.call(MarketSim.run_product_launch_event(state, data, oid), "unlock"), true)
-		UiWidgets.apply_affordability(b_lpr, state.cash, p_ev_c)
-		brow.add_child(b_lpr)
 	if is_obs:
 		brow.add_child(UiWidgets.make_confirm_action_button("下架", "确认下架?", func() -> void: on_notify.call(OperationsSim.retire_own_product(state, oid)), "ghost_danger", 2.6, ROW_H))
 
+	# 广宣行（高频主控 ③）
 	_ad_row(right, state, op, false, "own:%d" % oid, ThemeFactory.COL_GOLD, on_notify, [])
+
+	# 低频管理抽屉（点击右上「管理 ▾」展开：渠道切换 + 迭代/工厂/发布会/公允价/触屏详单）
+	if is_exp_o:
+		var dr_o: PanelContainer = PanelContainer.new()
+		dr_o.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_BAY_BORDER, 7, 5))
+		right.add_child(dr_o)
+		var dv_o: VBoxContainer = VBoxContainer.new()
+		dv_o.add_theme_constant_override("separation", 5)
+		dr_o.add_child(dv_o)
+		var ch_r: HBoxContainer = _row(dv_o, 4)
+		var l_ch: Label = UiWidgets.make_label("渠道", ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB, true)
+		l_ch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ch_r.add_child(l_ch)
+		for ci in range(MarketSim.SALES_CHANNELS.size()):
+			var ch_d: Dictionary = MarketSim.sales_channel_info(state, ci)
+			var ci_cap: int = ci
+			ch_r.add_child(_key(String(ch_d["name"]).left(4), cur_ch == ci, ThemeFactory.COL_BRAND_NAVY_RAISED if ci == 0 else ThemeFactory.COL_PRIMARY,
+				"%s（渠道抽成 -%d%% · 销量 +%d%%）：%s" % [String(ch_d["name"]), int(round(float(ch_d["fee_rate"]) * 100.0)), int(round((float(ch_d["vol_mult"]) - 1.0) * 100.0)), String(ch_d["desc"])],
+				func() -> void: on_notify.call(MarketSim.set_own_product_channel(state, oid, ci_cap), "click"), true))
+		var act_r: HBoxContainer = _row(dv_o, 4)
+		act_r.add_child(_key("公允价", false, ThemeFactory.COL_GREEN, "一键回调至公允价 ¥%d（净毛利率约 %d%%）" % [int(padv_o["fair_price"]), int(padv_o["margin_pct"])], func() -> void: on_notify.call(OperationsSim.set_own_product_price(state, oid, int(padv_o["fair_price"])), "click")))
+		if on_upgrade_product.is_valid():
+			var op_upg_cap: Dictionary = op
+			act_r.add_child(_key("迭代V%d" % (int(op.get("version", 1)) + 1), false, ThemeFactory.COL_GOLD, "跳转研发中心立项下一代版本（自动继承底蕴与预填名称）", func() -> void: on_upgrade_product.call(op_upg_cap), true))
+		if is_hw_op:
+			var has_fac_hdr: bool = EstateSim.total_factory_capacity(state) > 0
+			act_r.add_child(_key("工厂→" if has_fac_hdr else "代工→", false, ThemeFactory.COL_GREEN, "前往工厂中心排产或切换合作代工厂", func() -> void: on_open_panel.call("factory")))
+		if state.turn_index - int(op.get("last_launch_promo_turn", -99)) >= 12:
+			var p_ev_c: int = MarketSim.launch_event_cost(state, op)
+			var b_lpr: Button = _key("发布会 %s" % ThemeFactory.fmt_compact_money(p_ev_c), false, ThemeFactory.COL_AMBER, "举办新品发布会：热度 +30、3 月热销 +16%、声望 +2，并现场收获 1 笔机构大单", func() -> void: on_notify.call(MarketSim.run_product_launch_event(state, data, oid), "unlock"), true)
+			UiWidgets.apply_affordability(b_lpr, state.cash, p_ev_c)
+			act_r.add_child(b_lpr)
+		if ThemeFactory.touch_mode_active:
+			act_r.add_child(_key("详情(i)", false, ThemeFactory.COL_AGENCY, "查看该自研产品的完整毛利、ROI 与市占详情", func() -> void: on_notify.call({"ok": true, "msg": name_tip.replace("\n", " ｜ ")}, "click")))
 
 
 static func make_agency_card(
@@ -360,7 +391,8 @@ static func make_agency_card(
 	ag: Dictionary,
 	state: GameState,
 	data: DataLoader,
-	on_notify: Callable
+	on_notify: Callable,
+	on_refresh: Callable = Callable()
 ) -> void:
 	var pid: int = int(ag["pid"])
 	var ml: int = int(ag["months_left"])
@@ -421,11 +453,15 @@ static func make_agency_card(
 	var disp_gp_a: int = 0 if stk_a_val <= 0 else int(net_a["gross_profit"])
 	var disp_sold_a: int = 0 if stk_a_val <= 0 else sold_a_last
 	var title_h: HBoxContainer = _title_row(right, String(ag["name"]), name_tip, disp_gp_a, disp_sold_a, "台")
-	if not is_ret_ag and not is_excl_ag and t_lv >= 2:
-		var ex_cost: int = MarketSim.agency_exclusive_cost(state, ag)
-		var b_excl: Button = _key("签独家 %s" % ThemeFactory.fmt_compact_money(ex_cost), false, ThemeFactory.COL_AMBER, "核心/区域总代专属特权：进货返点再减 -5%、销量 +16%、免疫友商低价压制、大单派发翻倍", func() -> void: on_notify.call(MarketSim.upgrade_agency_exclusive(state, pid), "unlock"))
-		UiWidgets.apply_affordability(b_excl, state.cash, ex_cost)
-		title_h.add_child(b_excl)
+	var card_k_a: String = "ag:%d" % pid
+	var is_exp_a: bool = (not is_ret_ag) and bool(expanded_cards.get(card_k_a, false))
+	if not is_ret_ag:
+		var b_mgr_a: Button = _key("收起 ▴" if is_exp_a else "管理 ▾", is_exp_a, ThemeFactory.COL_GOLD, "展开或收起低频高级操作（大批量进货、限时促销、签约区域独家与详单）", func() -> void:
+			expanded_cards[card_k_a] = not is_exp_a
+			if on_refresh.is_valid():
+				on_refresh.call(0)
+		)
+		title_h.add_child(b_mgr_a)
 
 	# 第二行：授权等级 + 厂商 · 约剩合约月数 + 最多 2 枚状态徽章
 	var meta: HBoxContainer = _row(right, 6)
@@ -477,37 +513,53 @@ static func make_agency_card(
 	else:
 		var bp_a: Dictionary = MarketSim.restock_batch_profile(state)
 		var q_sm: int = int(bp_a["ag_small"])
-		var q_lg: int = int(bp_a["ag_large"])
 		var perk_ag_d: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("agency_restock_disc", 0.0))
 		var tier_ag_d: float = float(t_ag.get("restock_disc", 0.0)) + (0.05 if is_excl_ag else 0.0)
 		var cost_sm: int = int(round(float(cp_ag * q_sm) * 0.94 * (1.0 - perk_ag_d) * (1.0 - tier_ag_d)))
-		var cost_lg: int = int(round(float(cp_ag * q_lg) * 0.88 * (1.0 - perk_ag_d) * (1.0 - tier_ag_d)))
 		var has_renew: bool = ml <= 4
 		var renew_fee: int = MarketSim.agency_renew_fee(base_p, ag, state)
-		var b50: Button = _role_btn("补货 +%d台%s" % [q_sm, "" if has_renew else "（%d折）" % _eff_disc(cost_sm, cp_ag * q_sm)], "agency", "补货 %d 台实付 %s（含批量及渠道返点）" % [q_sm, ThemeFactory.fmt_compact_money(cost_sm)], func() -> void: on_notify.call(MarketSim.restock_agency(state, pid, q_sm), "cash"), true)
+		var b50: Button = _role_btn("补货 +%d台（%d折）" % [q_sm, _eff_disc(cost_sm, cp_ag * q_sm)], "agency", "补货 %d 台实付 %s（含批量及渠道返点；大批量进货请点右上「管理 ▾」）" % [q_sm, ThemeFactory.fmt_compact_money(cost_sm)], func() -> void: on_notify.call(MarketSim.restock_agency(state, pid, q_sm), "cash"), true)
 		UiWidgets.apply_affordability(b50, state.cash, cost_sm)
 		brow.add_child(b50)
-		var b100: Button = _key("大批 +%d台%s" % [q_lg, "" if has_renew else "（%d折）" % _eff_disc(cost_lg, cp_ag * q_lg)], false, ThemeFactory.COL_GOLD, "补货 %d 台实付 %s（含批量及渠道返点）" % [q_lg, ThemeFactory.fmt_compact_money(cost_lg)], func() -> void: on_notify.call(MarketSim.restock_agency(state, pid, q_lg), "cash"), true)
-		UiWidgets.apply_affordability(b100, state.cash, cost_lg)
-		brow.add_child(b100)
 		if has_renew:
 			var br: Button = _role_btn("续约 (%s)" % ThemeFactory.fmt_compact_money(renew_fee), "positive" if ml <= 2 else "gold", "合约仅剩 %d 个月：续约 12 个月，授权费 %s" % [ml, ThemeFactory.fmt_compact_money(renew_fee)], func() -> void: on_notify.call(MarketSim.renew_agency(state, data, pid), "cash"))
 			UiWidgets.apply_affordability(br, state.cash, renew_fee)
 			brow.add_child(br)
-
-	# 广宣行：广告三档 + 促销 + 两步清仓腾位
-	var tail: Array = []
-	if not is_ret_ag:
-		var ag_stock: int = maxi(0, stk_a_val)
-		var est_salvage: int = ag_stock * maxi(1, int(round(float(cp_ag) * 0.65)))
-		if ag_stock >= 15 and ag_fls_mo <= 0:
-			tail.append(_key("促销", false, ThemeFactory.COL_RED, "售价 78 折开启 2 个月冲量促销（去化提速 +45%，热度 +5）", func() -> void: on_notify.call(MarketSim.start_agency_flash_sale(state, pid), "cash")))
+		var ag_stock_br: int = maxi(0, stk_a_val)
+		var est_salv_br: int = ag_stock_br * maxi(1, int(round(float(cp_ag) * 0.65)))
 		var b_liq: Button = UiWidgets.make_confirm_action_button("清仓腾位", "确认65折变现?", func() -> void: on_notify.call(MarketSim.clearance_liquidate_agency(state, pid), "cash"), "ghost_danger", 2.8, ROW_H)
 		b_liq.alignment = HORIZONTAL_ALIGNMENT_CENTER
-		b_liq.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b_liq.tooltip_text = "库存已清空，两次点击移出货架并腾出 1 个代理柜位" if ag_stock <= 0 else "两步防误触：按进价 65 折变现剩余 %d 台库存（约 %s）并腾出 1 个代理柜位" % [ag_stock, ThemeFactory.fmt_compact_money(est_salvage)]
-		tail.append(b_liq)
-	_ad_row(right, state, ag, true, "ag:%d" % pid, ThemeFactory.COL_AGENCY, on_notify, tail, is_ret_ag)
+		b_liq.tooltip_text = "库存已清空，两次点击移出货架并腾出 1 个代理柜位" if ag_stock_br <= 0 else "两步防误触：按进价 65 折变现剩余 %d 台库存（约 %s）并腾出 1 个代理柜位" % [ag_stock_br, ThemeFactory.fmt_compact_money(est_salv_br)]
+		brow.add_child(b_liq)
+
+	# 广宣行（高频主控 ③）：纯净三档广告，不再混塞促销/清仓
+	_ad_row(right, state, ag, true, "ag:%d" % pid, ThemeFactory.COL_AGENCY, on_notify, [], is_ret_ag)
+
+	# 代理卡低频管理抽屉（大批量补货 / 限时促销 / 签约区域独家 / 触屏详单）
+	if is_exp_a:
+		var bp_e: Dictionary = MarketSim.restock_batch_profile(state)
+		var q_lg_e: int = int(bp_e["ag_large"])
+		var perk_e: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("agency_restock_disc", 0.0))
+		var tier_e: float = float(t_ag.get("restock_disc", 0.0)) + (0.05 if is_excl_ag else 0.0)
+		var cost_lg_e: int = int(round(float(cp_ag * q_lg_e) * 0.88 * (1.0 - perk_e) * (1.0 - tier_e)))
+		var dr_a: PanelContainer = PanelContainer.new()
+		dr_a.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_BAY_BORDER, 7, 5))
+		right.add_child(dr_a)
+		var act_a: HBoxContainer = HBoxContainer.new()
+		act_a.add_theme_constant_override("separation", 4)
+		dr_a.add_child(act_a)
+		var b100: Button = _key("大批 +%d台（%d折）" % [q_lg_e, _eff_disc(cost_lg_e, cp_ag * q_lg_e)], false, ThemeFactory.COL_GOLD, "大批量补货 %d 台实付 %s（含批量及渠道返点）" % [q_lg_e, ThemeFactory.fmt_compact_money(cost_lg_e)], func() -> void: on_notify.call(MarketSim.restock_agency(state, pid, q_lg_e), "cash"), true)
+		UiWidgets.apply_affordability(b100, state.cash, cost_lg_e)
+		act_a.add_child(b100)
+		if stk_a_val >= 15 and ag_fls_mo <= 0:
+			act_a.add_child(_key("限时促销", false, ThemeFactory.COL_RED, "售价 78 折开启 2 个月冲量促销（去化提速 +45%，热度 +5）", func() -> void: on_notify.call(MarketSim.start_agency_flash_sale(state, pid), "cash")))
+		if not is_excl_ag and t_lv >= 2:
+			var ex_cost: int = MarketSim.agency_exclusive_cost(state, ag)
+			var b_excl: Button = _key("签独家 %s" % ThemeFactory.fmt_compact_money(ex_cost), false, ThemeFactory.COL_AMBER, "核心/区域总代专属特权：进货返点再减 -5%、销量 +16%、免疫友商低价压制、大单派发翻倍", func() -> void: on_notify.call(MarketSim.upgrade_agency_exclusive(state, pid), "unlock"), true)
+			UiWidgets.apply_affordability(b_excl, state.cash, ex_cost)
+			act_a.add_child(b_excl)
+		if ThemeFactory.touch_mode_active:
+			act_a.add_child(_key("详情(i)", false, ThemeFactory.COL_AGENCY, "查看该代理产品的毛利、进货返点与市占详情", func() -> void: on_notify.call({"ok": true, "msg": name_tip.replace("\n", " ｜ ")}, "click")))
 
 
 # 实付 ÷ 原价得到的真实折扣（含批量、主角与等级返点），用于补货键上的「N折」

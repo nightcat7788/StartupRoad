@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 381,
-  "uncompressed_bytes": 51204766,
+  "uncompressed_bytes": 51208619,
   "files": [
     {
       "path": ".gitattributes",
@@ -1630,8 +1630,8 @@
     },
     {
       "path": "godot_v2/scenes/main.gd",
-      "size": 246119,
-      "sha256": "4e826604dfd369bf8dc99c3e86ab4b8f81e362b763d9e421d1d0e3f0fbfa7432"
+      "size": 247160,
+      "sha256": "15123154d17411949eb8d09884ac5355519d4d66eee85af451915c7c7a943853"
     },
     {
       "path": "godot_v2/scenes/main.tscn",
@@ -1685,8 +1685,8 @@
     },
     {
       "path": "godot_v2/tests/deep_ui_e2e.gd",
-      "size": 151426,
-      "sha256": "69a44af7b35089ef502b8bf72cd5a571553ba622c423e7e95e09f08bcbe2db5a"
+      "size": 151806,
+      "sha256": "3063d89bfa5aff65b31f4bc20ea26a7a4cfa9c7562b28900df0d7e3f9075522a"
     },
     {
       "path": "godot_v2/tests/export_bgm_wav.gd",
@@ -1760,8 +1760,8 @@
     },
     {
       "path": "godot_v2/ui/panels/finance_stocks_view.gd",
-      "size": 53932,
-      "sha256": "458a7de899bcb0f95d1481faac9958735b06a79b74ba22eb5595d7db67062cda"
+      "size": 52671,
+      "sha256": "530145b4fa2478c6f894b3ba78af9c80d761c9191e92e463cda7e6e6dfe28571"
     },
     {
       "path": "godot_v2/ui/panels/hall_of_fame_panel.gd",
@@ -1790,18 +1790,18 @@
     },
     {
       "path": "godot_v2/ui/panels/market/market_shelf_cards.gd",
-      "size": 33315,
-      "sha256": "0fea124654502d52f361b4f3b64b85af2511db0045afabf92b7d12fc20898adb"
+      "size": 36776,
+      "sha256": "301f02cde86535377cdc9dfa1f17ce2e3f39543d498bb8032f0cee7446b8b81b"
     },
     {
       "path": "godot_v2/ui/panels/market/market_shelf_console.gd",
-      "size": 18438,
-      "sha256": "bebdc5e62b49f1b55ad9e133db84bb35bb4a86fc36a2a20bd8e078fd0843eff9"
+      "size": 18613,
+      "sha256": "e4379760884fb568118a19f00fb72b9909199ff89d29deb465a8f5701e487704"
     },
     {
       "path": "godot_v2/ui/panels/market/market_shelf_view.gd",
-      "size": 6023,
-      "sha256": "792a881535ebe94ead2168cbe5ed95b06c79362e3b110f8b7437264986332438"
+      "size": 6080,
+      "sha256": "1b225f87c1fd142bb093f11c129831989af7b62f2b113cfad2db2111245b24e8"
     },
     {
       "path": "godot_v2/ui/panels/market/market_sourcing_view.gd",

@@ -437,23 +437,26 @@ func _apply_mobile_safe_area() -> void:
 		_map_filter_popup.offset_right = 234 + pl
 		_map_filter_popup.offset_top = 100 + pt
 		_map_filter_popup.offset_bottom = 340 + pt
+	var is_touch: bool = ThemeFactory.touch_mode_active
 	if _map_district_bar != null:
-		_map_district_bar.offset_left = -336 - pr
+		_map_district_bar.offset_left = (-380 if is_touch else -336) - pr
 		_map_district_bar.offset_right = -14 - pr
 		_map_district_bar.offset_top = 100 + pt
-		_map_district_bar.offset_bottom = 132 + pt
-	var ad_top_base: int = 308 if SHOW_ERA_CARD else 140
+		_map_district_bar.offset_bottom = (140 if is_touch else 132) + pt
+		for db_t in _map_district_btns.values():
+			if db_t is Button:
+				(db_t as Button).custom_minimum_size.y = 32.0 if is_touch else 24.0
+	var ad_top_base: int = (316 if is_touch else 308) if SHOW_ERA_CARD else (148 if is_touch else 140)
 	if _map_ad_btn_wrap != null:
 		_map_ad_btn_wrap.offset_left = -216 - pr
 		_map_ad_btn_wrap.offset_right = -14 - pr
 		_map_ad_btn_wrap.offset_top = ad_top_base + pt
-		_map_ad_btn_wrap.offset_bottom = ad_top_base + 32 + pt
+		_map_ad_btn_wrap.offset_bottom = ad_top_base + (38 if is_touch else 32) + pt
 	if _map_ad_popover != null:
 		_map_ad_popover.offset_left = -270 - pr
 		_map_ad_popover.offset_right = -14 - pr
 		_map_ad_popover.offset_top = ad_top_base + pt
 		_map_ad_popover.offset_bottom = ad_top_base + (358 if (_map_ad_tools_box != null and _map_ad_tools_box.visible) else 258) + pt
-	var is_touch: bool = ThemeFactory.touch_mode_active
 	if _zoom_pod != null:
 		_zoom_pod.offset_left = (-64 if is_touch else -48) - pr
 		_zoom_pod.offset_right = -14 - pr
@@ -5150,28 +5153,37 @@ func _sync_all_views() -> void:
 	var law_open: bool = ProgressionSim.is_unlocked(state, "espionage_law")
 	var stk_open: bool = StockSim.is_market_open(state)
 
-	var mkt_lbl: String = "卖场" if fac_open else "卖场·代理"
+	var compact_dock: bool = ThemeFactory.touch_mode_active and get_viewport_rect().size.x <= 1180.0
+	var dock_min_w: float = 62.0 if compact_dock else 86.0
+	for db_dock in [_btn_market, _btn_factory, _btn_research, _btn_talent, _btn_stocks, _btn_report, _btn_rivalry, _btn_newspaper]:
+		if db_dock != null:
+			db_dock.custom_minimum_size.x = dock_min_w
+	var mkt_lbl: String = "卖场" if (fac_open or compact_dock) else "卖场·代理"
 	_btn_market.text = "卖场(%d)" % state.pending_orders.size() if not state.pending_orders.is_empty() else mkt_lbl
 	if _btn_research != null:
 		_btn_research.visible = rd_open
-		var rd_lbl: String = "研发" if fac_open else "研发中心"
+		var rd_lbl: String = "研发" if (fac_open or compact_dock) else "研发中心"
 		_btn_research.text = "研发(%d)" % state.active_projects.size() if not state.active_projects.is_empty() else rd_lbl
 	if _btn_factory != null:
 		_btn_factory.visible = fac_open
 		var fcap_now: int = EstateSim.total_factory_capacity(state)
 		_btn_factory.text = "工厂(%d)" % state.oem_contracts.size() if (fcap_now > 0 and not state.oem_contracts.is_empty()) else "工厂"
-	_btn_talent.text = ("人才招聘(%d)" if state.year < 1988 else "传奇人才(%d)") % state.staff.size()
+	_btn_talent.text = ("人才(%d)" if compact_dock else ("人才招聘(%d)" if state.year < 1988 else "传奇人才(%d)")) % state.staff.size()
 	if _btn_stocks != null:
-		_btn_stocks.text = "科创股市" if stk_open else "银行信贷"
+		_btn_stocks.text = ("股市" if stk_open else "信贷") if compact_dock else ("科创股市" if stk_open else "银行信贷")
 		_btn_stocks.tooltip_text = "行业联动科技股、银行信贷与敲钟 IPO" if stk_open else "中关村银行科技贷与还贷（沪深交易所 1990年12月 开市）"
+	if _btn_report != null:
+		_btn_report.text = "看板" if compact_dock else "总裁看板"
 	if _btn_rivalry != null:
 		_btn_rivalry.visible = riv_open
-		if law_open:
+		if compact_dock:
+			_btn_rivalry.text = "法务(%d)" % state.active_lawsuits.size() if (law_open and not state.active_lawsuits.is_empty()) else ("法务" if law_open else "商战")
+		elif law_open:
 			_btn_rivalry.text = "商战法务(%d)" % state.active_lawsuits.size() if not state.active_lawsuits.is_empty() else "商战法务"
 		else:
 			_btn_rivalry.text = "商战外交"
 	if _btn_newspaper != null:
-		_btn_newspaper.text = "中关村商报"
+		_btn_newspaper.text = "商报" if compact_dock else "中关村商报"
 	if _dot_market != null:
 		var has_stockout: bool = false
 		for ag_ck in state.agencies:

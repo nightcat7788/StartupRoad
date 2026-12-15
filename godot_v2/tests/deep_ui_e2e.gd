@@ -1618,10 +1618,15 @@ func _process(_delta: float) -> bool:
 		if expo_ui_b != null:
 			expo_ui_b.pressed.emit()
 		_assert(st_s3.last_expo_turn == st_s3.turn_index, "DOS Phase2 E2E: clicking '办展销订货会' activates expo campaign")
+		# 渐进披露抽屉验证：点击自研卡右上「管理 ▾」展开渠道切换，再点击全国总代与限时清仓
+		var mgr_ui_b: Button = _find_button_by_substr(panels_s3, "管理 ▾")
+		_assert(mgr_ui_b != null, "DOS Phase2 E2E: find progressive-disclosure '管理 ▾' button on own product card")
+		if mgr_ui_b != null:
+			mgr_ui_b.pressed.emit()
 		var ch_nat_b: Button = _find_button_by_substr(panels_s3, "全国总代")
 		if ch_nat_b == null:
 			ch_nat_b = _find_button_by_substr(panels_s3, "全网+全")
-		_assert(ch_nat_b != null, "DOS Phase2 E2E: find national distribution channel button on own product card")
+		_assert(ch_nat_b != null, "DOS Phase2 E2E: find national distribution channel button inside expanded '管理 ▾' drawer")
 		if ch_nat_b != null:
 			ch_nat_b.pressed.emit()
 		var fls_ui_b: Button = _find_button_by_substr(panels_s3, "限时清仓")
