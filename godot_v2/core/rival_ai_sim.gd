@@ -683,13 +683,14 @@ static func _create_rival_product(
 
 
 # 友商复利阻尼基准（数值优化 B 文档 §3 方案 B1 / §4 数值表：本方案唯一变量 damp_base）
-# 玩家领先时基准随净资产上调（size_damp 更接近 1，竞争压迫感保持）；
-# 玩家落后时基准下调，放缓头部复利。0.70 系数经 2 主角 × 6 种子回归：
-# basic 终局 lead 中位数约 1.03×、均值约 0.98×，保留落后种子的追赶空间。
+# 跟随型 rubber-band：友商渐近规模锚定在玩家净资产的 k 倍附近，玩家领先时友商同步变强保持压迫感，
+# 玩家落后时基准下调放缓头部复利。k = 0.85（审计 §10，12-15 自 0.70 上调）：
+# 同 bot 12 局（2 主角 × 6 种子）回归，lead ≥ 0.98× 封顶局 8 → 6、分布整体下移（0.78–1.00×）、零绝望局零破产。
+# 注：k 下调会放松友商（size_damp 变小），方向勿反——12-15 曾误测 0.60 证伪。
 # 年代上下限：400 万 × era_economy_mult ≤ damp_base ≤ 1400 万 × era_economy_mult。
 static func _damp_base(state: GameState, data: DataLoader) -> float:
 	var era_m: float = EstateSim.era_economy_mult(state.year)
 	var era_cap: float = 14000000.0 * era_m
 	var era_floor: float = 4000000.0 * era_m
 	var player_nw: float = float(maxi(1, state.net_worth(data)))
-	return minf(era_cap, maxf(era_floor, player_nw * 0.70))
+	return minf(era_cap, maxf(era_floor, player_nw * 0.85))

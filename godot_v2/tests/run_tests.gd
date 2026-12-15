@@ -206,7 +206,8 @@ func _init() -> void:
 	var st_econ_h: GameState = TurnEngine.create_new_game(data, "heir", "物价校验", 198401)
 	_assert(not bool(EstateSim.buy_landmark(st_econ_h, data, 1, "hq")["ok"]), "Economy: Turn-1 heir (¥20万) cannot buy out 8F starter building #1 (¥120万)")
 	var p_ts_26: int = EstateSim.current_buy_price(data.landmarks_by_id[12], 2026)
-	_assert(p_ts_26 >= 350000000 and p_ts_26 <= 600000000, "Economy: 2026 26F flagship #12 天枢科技广场 priced realistically at ¥3.5亿-¥6亿 (got %d)" % p_ts_26)
+	# D5′（审计 §11）：CURVE_PROPERTY 55× → 30×，2026 旗舰 26F 从 ¥3.5-6 亿回调至 ¥2-3 亿（年化 ≈ 8%）
+	_assert(p_ts_26 >= 200000000 and p_ts_26 <= 300000000, "Economy: 2026 26F flagship #12 天枢科技广场 priced realistically at ¥2亿-¥3亿 after D5' curve (got %d)" % p_ts_26)
 	var lm_king: Dictionary = data.landmarks_by_id[21]
 	var k_land84: int = EstateSim.current_buy_price(lm_king, 1984)
 	var k_bld84: int = EstateSim.current_build_cost(lm_king, 1984)
