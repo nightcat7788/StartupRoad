@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 381,
-  "uncompressed_bytes": 51236379,
+  "uncompressed_bytes": 51411504,
   "files": [
     {
       "path": ".gitattributes",
@@ -585,8 +585,8 @@
     },
     {
       "path": "godot_v2/assets/art/office/office_tier1_bg.png",
-      "size": 1761161,
-      "sha256": "fccdb9dc94df8b8cb4fe678c68d09988c4a449c9fc1b678c8cdea711eaa7d53c"
+      "size": 1935180,
+      "sha256": "5a455483184fd13fb5aa89351bfe16f963f1bd5ed44d6fd2ecc8b46436f01afd"
     },
     {
       "path": "godot_v2/assets/art/office/office_tier1_bg.png.import",
@@ -1665,8 +1665,8 @@
     },
     {
       "path": "godot_v2/scenes/office_interior_view.gd",
-      "size": 91994,
-      "sha256": "6e33b258efe0085ca1e0937265137ec505fe6a80ef6ee45d3fdbe68f83ccf15b"
+      "size": 92779,
+      "sha256": "507d63b560b461ff2eb9daf580bb06c9fb8324fcf409c6fea365c7df29062ddc"
     },
     {
       "path": "godot_v2/tests/audio_suite.gd",
@@ -1685,8 +1685,8 @@
     },
     {
       "path": "godot_v2/tests/deep_ui_e2e.gd",
-      "size": 151806,
-      "sha256": "3063d89bfa5aff65b31f4bc20ea26a7a4cfa9c7562b28900df0d7e3f9075522a"
+      "size": 152127,
+      "sha256": "2fd8e200142a23ee74331f8257ef40ea8c510d61f9c88c623212560fa987ecc3"
     },
     {
       "path": "godot_v2/tests/export_bgm_wav.gd",

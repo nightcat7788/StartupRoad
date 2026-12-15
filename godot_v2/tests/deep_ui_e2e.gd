@@ -279,13 +279,20 @@ func _process(_delta: float) -> bool:
 			var off_req0: int = int(sl.get("static_redraw_requests"))
 			off_v.call("_sync_static_layer")
 			_assert(int(sl.get("static_redraw_requests")) == off_req0, "RenderLayer: 总部静态层在缓存键未变时不重绘")
-			# 缓存键随总部档位（背景贴图档位）变化而失效
-			var off_key0: String = String(sl.call("_static_cache_key"))
+			# 缓存键随总部视觉档位变化而失效；同时验证 1984-1990 年代上限封顶（不提前跳现代玻璃楼）
 			var off_st: GameState = off_v.get("state")
 			var off_tier: int = int(off_st.office_tier)
-			off_st.office_tier = clampi(off_tier + 1, 1, 3)
+			var off_year: int = int(off_st.year)
+			off_st.year = 1988
+			off_st.office_tier = 3
+			_assert(int(off_v.call("_visual_tier")) == 1, "EraCap: 1984-1990 即使 office_tier=3 视觉仍锁定 1984 红砖老楼")
+			off_st.year = 2006
+			off_st.office_tier = 1
+			var off_key0: String = String(sl.call("_static_cache_key"))
+			off_st.office_tier = 2
 			var off_key1: String = String(sl.call("_static_cache_key"))
 			off_st.office_tier = off_tier
+			off_st.year = off_year
 			_assert(off_key0 != off_key1, "RenderLayer: 总部档位变化使静态层缓存键失效")
 		_completed_steps += 1
 		return false

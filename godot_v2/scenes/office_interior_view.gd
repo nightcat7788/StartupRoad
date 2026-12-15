@@ -59,7 +59,7 @@ class OfficeStaticLayer extends Control:
 		var night_v: float = clampf(owner_view._atmo_night, 0.0, 1.0)
 		# 1. 四时代 + 城市昼夜同步 Opt1 日间晴空天幕（与三档全新日间建筑纵切原画边缘无缝融合，入夜平滑过渡至暮色/深海蓝）
 		var day_skies: Array[Color] = [
-			Color("#C3DCEA"),
+			Color("#D8E2E0"),
 			Color("#B6D7EC"),
 			Color("#A7D2EC"),
 			Color("#9ACCEB"),
@@ -71,7 +71,7 @@ class OfficeStaticLayer extends Control:
 		if bg_tex != null:
 			# 背景贴图矩形必须与父层算出的完全一致（否则人物落点会与背景错位）
 			var tint_day: Array[Color] = [
-				Color(1.02, 1.00, 0.97, 1.0),
+				Color(1.03, 1.00, 0.95, 1.0),
 				Color(1.00, 1.00, 1.00, 1.0),
 				Color(0.99, 1.00, 1.02, 1.0),
 				Color(0.98, 1.01, 1.03, 1.0),
@@ -333,15 +333,20 @@ func _visual_tier() -> int:
 	if state == null:
 		return 1
 	var base_t: int = clampi(state.office_tier, 1, 3)
+	# 年代视觉上限保护：1984-1990 严守红砖绿墙裙老院所楼（不因早年扩租提前穿越进现代玻璃大厦）；
+	# 1991-2004 最高展示千禧商业写字楼（Lv.2）；2005+ 全面开放现代智算旗舰中庭（Lv.3）
+	if state.year <= 1990:
+		return 1
+	if state.year <= 2004:
+		var t_mid: int = mini(base_t, 2)
+		return maxi(t_mid, 2) if state.year >= 1998 else t_mid
 	if state.year >= 2016:
 		return maxi(base_t, 3)
-	if state.year >= 1998:
-		return maxi(base_t, 2)
 	return base_t
 
 
 func _static_cache_key() -> String:
-	# 缓存键 = 时代视觉档位 + 窗口尺寸（总部没有相机变换，相机参数不进键）
+	# 缓存键 = 时代视觉档位 + 窗口尺寸（总部没有相机变换，且 1984-1990 视觉档位恒锁 1 避免多余重绘）
 	var tier: int = _visual_tier()
 	return "o:%d:%dx%d" % [tier, int(size.x), int(size.y)]
 
@@ -680,7 +685,8 @@ func refresh_drawer() -> void:
 			ThemeFactory.style_role_button(_hq_exp_btn, "gold", 7)
 
 	var prog_f: float = 1.0
-	var goal_s: String = "云端旗舰总部 · 声望 %s/100 · 净资产 %s" % [state.fmt_rep(), ThemeFactory.fmt_compact_money(state.net_worth(data))]
+	var max_label_hq: String = "中关村实业老总部" if y_hq <= 1990 else ("海淀科创总部大厦" if y_hq <= 2004 else "现代旗舰总部")
+	var goal_s: String = "%s · 声望 %s/100 · 净资产 %s" % [max_label_hq, state.fmt_rep(), ThemeFactory.fmt_compact_money(state.net_worth(data))]
 	var tier_req: Dictionary = EstateSim.office_tier_requirements(state)
 	var built_n: int = int(tier_req["built_cnt"])
 	var t2_cash: int = maxi(1, int(tier_req["tier2_cash"]))
@@ -2060,11 +2066,18 @@ func _find_staff(tid: int) -> Dictionary:
 
 
 func _tier_name(tier: int) -> String:
+	var y_now: int = state.year if state != null else 1984
+	if y_now <= 1990:
+		if tier <= 1:
+			return "红砖创业起步间"
+		if tier == 2:
+			return "红砖院所扩编楼"
+		return "中关村实业老总部"
 	if tier <= 1:
 		return "创业起步间"
 	if tier == 2:
 		return "科技写字楼整层"
-	return "现代旗舰总部"
+	return "海淀科创总部大厦" if y_now <= 2004 else "现代旗舰总部"
 
 
 func _short_room(r_key: String) -> String:
