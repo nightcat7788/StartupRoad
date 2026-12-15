@@ -51,7 +51,7 @@ var _btn_challenge_toggle: Button = null
 var _office_card_UIs: Dictionary = {}
 
 var _start_screen: Control = null
-var _intro_overlay: IntroScrollOverlay = null
+var _intro_overlay: Control = null
 var _game_layer: Control = null
 var _city_view: CityMapView = null
 var _office_view: OfficeInteriorView = null
@@ -238,7 +238,6 @@ func _ready() -> void:
 	_known_quality = _audio.graphics_quality
 	_build_game_layer()
 	_build_start_screen()
-	_build_intro_overlay()
 	_build_toast()
 	_build_milestone_banner()
 	_build_celebration_overlay()
@@ -2130,11 +2129,14 @@ func _show_start_screen() -> void:
 			_btn_start_main.call_deferred("grab_focus")
 
 
-func _build_intro_overlay() -> void:
+func _ensure_intro_overlay() -> void:
+	if _intro_overlay != null:
+		return
 	var intro_layer: CanvasLayer = CanvasLayer.new()
 	intro_layer.layer = 20
 	add_child(intro_layer)
-	_intro_overlay = IntroScrollOverlay.new()
+	var intro_sc: GDScript = load("res://scenes/intro_scroll_overlay.gd") as GDScript
+	_intro_overlay = intro_sc.new()
 	_intro_overlay.theme = theme
 	_intro_overlay.finished.connect(func() -> void:
 		_mark_intro_seen()
@@ -2145,6 +2147,7 @@ func _build_intro_overlay() -> void:
 
 
 func _show_intro_scroll() -> void:
+	_ensure_intro_overlay()
 	var foc_now: Control = get_viewport().gui_get_focus_owner()
 	if foc_now != null:
 		foc_now.release_focus()
@@ -2181,8 +2184,9 @@ func _build_game_layer() -> void:
 	_game_layer.visible = false
 	add_child(_game_layer)
 
-	# 1. 100% 全屏满铺 3D 城市沙盘与办公室实景（完全占据整个窗口，无任何网页留白与边框）
+	# 1. 100% 全屏满铺 3D 城市沙盘与办公室实景（冷启动标题页期间延迟建图，进局/进 Step2 时按需即建）
 	_city_view = CityMapView.new()
+	_city_view.defer_3d_init = true
 	_city_view.use_system_clock_sky = true
 	_city_view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_city_view.landmark_clicked.connect(func(lm_id: int) -> void:

@@ -5,7 +5,9 @@ signal landmark_clicked(landmark_id: int)
 signal landmark_hovered(landmark_id: int)
 signal ad_banner_clicked
 
-const City3DMaquetteScript := preload("res://scenes/city_3d_maquette.gd")
+# 懒加载 3D 沙盘脚本缓存：避免标题页冷启动 load(main.tscn) 时强制解析 5 层 3D 脚本链（省 ~880ms）
+static var _maquette_script_cache: GDScript = null
+var defer_3d_init: bool = false
 
 # V2.9 地图标签显隐统一规则（替代旧的 SHOW_MAP_LABELS 总开关）：
 #   · 默认全景且无筛选/无悬停/无选中 → 不画任何铭牌（保留沙盘观感，且跳过每帧脏签名计算）
@@ -126,10 +128,16 @@ func _ready() -> void:
 		_sync_3d_viewport_resolution()
 		_mark_labels_dirty()
 	)
-	_build_3d_maquette_viewport()
+	_build_2d_overlays()
+	if not defer_3d_init:
+		ensure_3d_maquette_ready()
 
 
-func _build_3d_maquette_viewport() -> void:
+func ensure_3d_maquette_ready() -> void:
+	if _sub_vp != null and _maquette != null:
+		return
+	if _maquette_script_cache == null:
+		_maquette_script_cache = load("res://scenes/city_3d_maquette.gd") as GDScript
 	# 原生实机物理像素 SubViewport + TextureRect 渲染管线（实机与无头测试统一走同一 3D 沙盘）
 	_sub_vp = SubViewport.new()
 	_sub_vp.own_world_3d = true
@@ -141,8 +149,9 @@ func _build_3d_maquette_viewport() -> void:
 	_sub_vp.positional_shadow_atlas_size = 0
 	_sub_vp.render_target_update_mode = SubViewport.UPDATE_WHEN_PARENT_VISIBLE
 	add_child(_sub_vp)
+	move_child(_sub_vp, 0)
 
-	_maquette = City3DMaquetteScript.new()
+	_maquette = _maquette_script_cache.new()
 	_sub_vp.add_child(_maquette)
 
 	_vp_rect = TextureRect.new()
@@ -153,10 +162,15 @@ func _build_3d_maquette_viewport() -> void:
 	_vp_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_vp_rect.texture = _sub_vp.get_texture()
 	add_child(_vp_rect)
+	move_child(_vp_rect, 1)
 
+	set_graphics_quality(_graphics_quality)
+	set_sky_mode(sky_mode)
 	_sync_3d_viewport_resolution()
 	call_deferred("_sync_3d_viewport_resolution")
 
+
+func _build_2d_overlays() -> void:
 	# 3D 高清矢量 2D 地标铭牌与路标覆盖层（按显示器原生 DPI 实时投影渲染，静默态脏检查零重绘）
 	_map_labels_overlay = Control.new()
 	_map_labels_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -889,6 +903,7 @@ func set_modal_paused(paused: bool) -> void:
 
 
 func bind(p_data: DataLoader, p_state: GameState) -> void:
+	ensure_3d_maquette_ready()
 	data = p_data
 	state = p_state
 	_selected_landmark_id = -1
