@@ -1197,6 +1197,16 @@ func _test_guide_steps(data: DataLoader) -> void:
 	# 第 4 步走地图跳转，目标面板是地标抽屉
 	_assert(String(steps2[3]["goto"]) == "map" and String(steps2[3]["panel"]) == "landmark", "GuideSteps: 第 4 步走地图跳转且目标为地标抽屉")
 	_assert(String(steps2[3]["target_key"]) == "lease_site", "GuideSteps: 第 4 步高亮目标为租入按钮")
+	# D-10 L3：第 4 步 why 必须讲清「门店吞吐」（原文案只提货架位/研发槽，玩家不知道扩楼能释放销量）
+	_assert(String(steps2[3]["why"]).contains("吞吐"), "GuideSteps: 第 4 步 why 讲门店吞吐而非仅货架位")
+	_assert(String(steps2[3]["label"]).contains("升级"), "GuideSteps: 第 4 步 label 提示升级主店也算完成")
+	# 单站升级到 Lv2 也算 done（D-10d：升级是释放吞吐的主路径）
+	var st_up: GameState = TurnEngine.create_new_game(data, "speculator", "引导升级", 4244)
+	st_up.staff.append({"id": 1})
+	st_up.agencies.append({"pid": 58})
+	st_up.active_projects.append({"id": 1})
+	st_up.owned_sites = [{"landmark_id": 0, "level": 2}]
+	_assert(GuideSteps.done_count(st_up) == 4 and GuideSteps.next_step(st_up).is_empty(), "GuideSteps: upgrading the sole site to Lv2 completes step 4 without a 2nd site")
 	# 全部完成
 	st.staff.append({"id": 1})
 	st.agencies.append({"pid": 58})
@@ -1359,6 +1369,28 @@ func _test_release_readiness_settings_and_platform() -> void:
 	st_v29.last_store_overflow_pct = 0
 	_assert(MarketSim.company_ad_capacity_warning(st_v29).is_empty(), "Company Ads: capacity warning clears when sales are not capped")
 	st_v29.company_ad_tier = 0
+	# D-10 L1：溢出收益估算口径（§13.11 G2）——load=200/cap=100 → units_lost=100；毛利 10000、门店件 50 → 20000/月
+	st_v29.last_store_overflow_pct = 100
+	st_v29.last_store_load = 200
+	st_v29.last_store_cap = 100
+	st_v29.last_turn_breakdown = {"gross_profit": 10000, "units": 50, "dist_units": 0}
+	var g_hint: Dictionary = MarketSim.store_overflow_gain_hint(st_v29)
+	_assert(int(g_hint.get("units_lost", 0)) == 100, "D-10 L1: units_lost = load - cap when overflow is 100%")
+	_assert(int(g_hint.get("yuan_per_month", 0)) == 20000, "D-10 L1: yuan/month = unit_gp * units_lost (10000/50 * 100)")
+	_assert(String(g_hint.get("text", "")).contains("每月多赚") and String(g_hint.get("text", "")).contains("20,000"), "D-10 L1: hint text carries compact monthly gain")
+	# 分销件摊薄分母 → 单件毛利下降（保守方向）
+	st_v29.last_turn_breakdown = {"gross_profit": 10000, "units": 50, "dist_units": 50}
+	_assert(int(MarketSim.store_overflow_gain_hint(st_v29).get("yuan_per_month", 0)) == 10000, "D-10 L1: distributor units dilute per-unit margin (conservative)")
+	# 零销量/零毛利 → 金额为 0、text 为空，不误报
+	st_v29.last_turn_breakdown = {"gross_profit": 0, "units": 0, "dist_units": 0}
+	var g_zero: Dictionary = MarketSim.store_overflow_gain_hint(st_v29)
+	_assert(int(g_zero.get("yuan_per_month", -1)) == 0 and String(g_zero.get("text", "")).is_empty(), "D-10 L1: zero sales yields zero gain and no text")
+	# ≤15% 或 null → 空字典；广告警告回落到无金额措辞
+	st_v29.last_store_overflow_pct = 15
+	_assert(MarketSim.store_overflow_gain_hint(st_v29).is_empty(), "D-10 L1: overflow <= 15 returns empty")
+	_assert(MarketSim.store_overflow_gain_hint(null).is_empty(), "D-10 L1: null state returns empty")
+	st_v29.last_store_overflow_pct = 0
+	st_v29.last_store_load = 0
 
 	# 友商上门求代理/收购我方爆款（授权分成 + 高价卖断）
 	st_gp.own_products.append({

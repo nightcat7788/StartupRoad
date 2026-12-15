@@ -954,7 +954,38 @@ static func company_ad_info(state: GameState, tier: int = -1) -> Dictionary:
 static func company_ad_capacity_warning(state: GameState) -> String:
 	if state == null or state.company_ad_tier <= 0 or state.last_store_overflow_pct <= 15:
 		return ""
+	var gain: Dictionary = store_overflow_gain_hint(state)
+	if not String(gain.get("text", "")).is_empty():
+		return "当前门店溢出 %d%%，新增曝光无法完全转化为销量；%s" % [state.last_store_overflow_pct, String(gain["text"])]
 	return "当前门店溢出 %d%%，新增曝光无法完全转化为销量；请先启用分销渠道或扩建门店。" % state.last_store_overflow_pct
+
+
+# 门店溢出 → 扩建收益估算（D-10 引导修复：把「建议扩建」升级为「扩建后每月多赚约 ¥Y」）
+# 口径：被砍件数 = load − cap；每件毛利 = 当月总毛利 / (门店成交件 + 分销件)——分销不占门店容量，
+# 把它的毛利摊进分母只会低估门店件毛利（保守方向）。缺货月 load 低、overflow 不响，此处不会误报。
+static func store_overflow_gain_hint(state: GameState) -> Dictionary:
+	if state == null or state.last_store_overflow_pct <= 15:
+		return {}
+	var pct: int = state.last_store_overflow_pct
+	var load_i: int = maxi(0, state.last_store_load)
+	var units_lost: int = int(round(float(load_i) * float(pct) / float(100 + pct)))
+	if units_lost <= 0:
+		return {}
+	var bd: Dictionary = state.last_turn_breakdown
+	var gp: int = int(bd.get("gross_profit", 0))
+	var denom: int = int(bd.get("units", 0)) + int(bd.get("dist_units", 0))
+	var yuan_per_month: int = 0
+	if denom > 0 and gp > 0:
+		yuan_per_month = int(round(float(gp) * float(units_lost) / float(denom)))
+	var text: String = ""
+	if yuan_per_month >= 10000:
+		text = "扩建后每月多赚约 %s" % ThemeFactory.fmt_compact_money(yuan_per_month)
+	return {
+		"pct": pct,
+		"units_lost": units_lost,
+		"yuan_per_month": yuan_per_month,
+		"text": text,
+	}
 
 
 static func set_company_ad_tier(state: GameState, tier: int, slogan: Variant = null) -> Dictionary:

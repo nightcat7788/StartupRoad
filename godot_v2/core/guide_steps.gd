@@ -36,6 +36,12 @@ static func steps(state: GameState) -> Array:
 			"goto": "panel",
 			"target_key": "start_project" if research_open else "hire_lab",
 		}
+	# 第 4 步：扩租地标或升级主店均算完成（D-10d 取证：升级主店是释放门店吞吐的主路径，3–13 个月回本）
+	var site_upgraded: bool = false
+	for s_site in state.owned_sites:
+		if int(s_site.get("level", 1)) >= 2:
+			site_upgraded = true
+			break
 	return [
 		{
 			"key": "hire",
@@ -66,12 +72,12 @@ static func steps(state: GameState) -> Array:
 		},
 		{
 			"key": "site",
-			"short_title": "扩地标",
-			"done": state.owned_sites.size() >= 2,
-			"label": "在中关村大地图扩租第 2 座地标楼",
-			"why": "多一处场地 = 多 2 个代理货架位，或多 1 个研发并行槽",
-			"then": "解锁代理位/研发槽位上限提升",
-			"hint": "点击底部金框「租入」扩充柜位或研发槽",
+			"short_title": "扩卖场",
+			"done": state.owned_sites.size() >= 2 or site_upgraded,
+			"label": "扩租第 2 座地标楼，或升级现有卖场",
+			"why": "门店吞吐是硬天花板：溢出的客流会被直接砍掉，扩建/升级后释放的销量当月就能回款",
+			"then": "释放被容量砍掉的销量；另多 2 个代理柜位或多 1 个研发槽",
+			"hint": "卖场抽屉里点「升级」扩建主店，或底部金框「租入」扩充柜位",
 			"panel": "landmark",
 			"panel_arg": -1,
 			"goto": "map",

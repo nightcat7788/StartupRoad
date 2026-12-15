@@ -702,3 +702,68 @@ STOP：S1 own2 破产；S2 basic Δnw 超出 ±15%；S3 全现金囤楼 < 0.85×
 **广告方向（D-10b）**：供给解锁后是否有效留 D-10b′，优先级降为低——B 组已 4× 满足门，广告边际价值待单独测。
 
 **囤楼 2× 的最终归宿**：basic 6.47 亿时囤楼 2.15× 是「唯一的高回报选项」；供给解锁后主业 26 亿，囤楼占比自然降到 <10%。**D5′ 30× 曲线 + 本轮引导修复后，囤楼问题闭合**，无需再动地产端。
+
+### 13.11 L1 + L3 引导面修复（预注册契约，写死于改码前；用户裁定「L1 先做，L3 也一起做」）
+
+**取证（改码前，只读）**
+
+- **L2 销账**：`market_sim.gd:581` `restock_batch_profile` 已把全部 UI 默认批量挂在 `era_market_scale`（自研 80×、代理 60×、工厂 120×），`market_shelf_cards` / `market_sourcing_view` 均从它取值。187 个缺货月是 **bot 硬编码 100 件/月**所致，玩家点按钮拿到的默认值随年代缩放。**不需要改。**
+- **L3 改为「修正」而非「加步」**：`guide_steps.gd:67-79` 现有第 4 步「扩地标」的 `why` 写的是「多 2 个代理货架位，或多 1 个研发并行槽」——**通篇没有「门店吞吐」**。玩家照做后不知道扩楼能释放溢出销量。加第 5 步会改 `_guide_step_total=4` 和 `deep_qa_suite.gd:1174` 的 `size()==4` 断言；修正文案零结构改动。
+- **金额口径陷阱**：`gross_profit` 含分销毛利（`_settle_distributors_monthly` 不占门店容量，`market_sim.gd:3085`）；`last_store_load` 是 **stock 截断后**的负载（`raw_u_o = mini(stock, raw_fo)`，`:2933`）——缺货月 load 低、overflow 不响，但玩家在丢钱。所以金额只能用**门店实际成交件数**做分母，且只在 overflow>0 时显示。
+
+**实现定义**
+
+- 新增 `GameState.last_store_units_sold: int`（Pass 2 门店实际成交件数，**不含分销**；存档 `to_dict/from_dict` 向后兼容默认 0）。
+- 新增 `MarketSim.store_overflow_gain_hint(state) -> Dictionary`，返回 `{pct, units_lost, yuan_per_month, text}`：
+  - `pct = last_store_overflow_pct`，`pct <= 15` 返回空字典（与 `company_ad_capacity_warning` 同阈值）
+  - `units_lost = round(last_store_load × pct / (100 + pct))`（= load − cap）
+  - `unit_gp = last_turn_breakdown.gross_profit / max(1, last_store_units_sold + 分销件数)`；分母 ≤ 0 时 `yuan_per_month = 0`
+  - `yuan_per_month = unit_gp × units_lost`；`< 1 万`时 text 为空（噪音）
+  - `text = "门店溢出 %d%% · 扩建后每月多赚约 ¥%s"`
+- 四条调用链接入：`company_ad_capacity_warning`（`:957`）、`main.gd:3681` 地图标签、`main.gd:5132` 卖场按钮 tooltip、`turn_engine.gd:697` 扩建回执。原「建议扩建」措辞保留为 fallback（金额为空时）。
+- `guide_steps.gd` 第 4 步：`why` → 「门店吞吐是硬天花板：溢出 X% 的客流会被直接砍掉；多一处场地释放被砍的销量」，`then` → 「释放被容量砍掉的销量；多 2 个代理柜位或多 1 个研发槽」。`done` 判定扩为 `owned_sites.size() >= 2` **或** 任一 site `level >= 2`（升级主店也算完成——D-10d 证明升级是主路径）。
+- 新增断言：`deep_qa_suite` 中 `store_overflow_gain_hint` 四组（≤15 空 / >15 有金额 / 零销量金额为 0 / 缺 state 空）；`_test_guide_steps` 补「第 4 步 why 含『吞吐』」+「单站升级到 Lv2 也算 done」。
+
+**验收门**
+
+| 门 | 判据 |
+|---|---|
+| **G1 文案** | 四处调用点在 overflow>15 时含「每月多赚」或「溢出」+ 金额；≤15 时无金额 |
+| **G2 口径** | 构造 load=200/cap=100/门店件 50/毛利 10000 → units_lost=100、yuan=20000/月；分销件 50 时 yuan 降为 13333（毛利被摊薄，保守方向） |
+| **G3 结构** | `GuideSteps.steps()` 仍 4 步；现有 2416 断言全绿；`_guide_step_total` 不动 |
+| **G4 兼容** | 旧档（无 `last_store_units_sold`）`from_dict` 不报错，默认 0 |
+
+**STOP 条件**：若 G2 口径与 Pass 2 实际砍单逻辑不符（如 `cap_scale` 不是等比砍），**停止改码**，回到取证。
+
+### 13.12 L1 + L3 结果：**四门全 PASS**，280 个溢出月零漏报零误报
+
+**单元断言**（`deep_qa_suite` +10 条）：G2 口径 load=200/cap=100/毛利 10000/门店件 50 → `units_lost=100`、`yuan=20000/月`；分销件 50 摊薄 → 10000（保守方向）；零销量 → 金额 0、text 空；≤15% 或 null → 空字典。G3：`GuideSteps.steps()` 仍 4 步，全量 **2426 全绿**（2416 + 10）。G4：零存档改动（复用 `last_turn_breakdown.units / dist_units`，未加字段）。
+
+**端到端**（真实局 seed 77031，basic bot，43 年）：
+
+| 年月 | 溢出 | load/cap | 提示 |
+|---|---|---|---|
+| 1986/01 | 21% | 108/89 | 扩建后每月多赚约 ¥21,928 |
+| 1992/01 | 185% | 316/111 | ¥54.0 万 |
+| 2002/01 | 112% | 415/196 | ¥58.8 万 |
+| 2008/01 | 22% | 357/293 | ¥17.4 万 |
+| 2010–2026 | 0% | 230/332→502 | （不亮） |
+
+**溢出 >15% 月数 = 280，提示点亮月数 = 280**。首次溢出 1985/09 = 首次点亮；2009 年溢出归零提示同步熄灭。峰值月增益 **¥134.6 万**。对照 §13.7 扩建费（1989 年 ~1.5 万/级），玩家看到「花 1.5 万、每月多赚 2 万」的行动动机是明确的。
+
+**与契约的一处偏差**：§13.11 写的四条调用链，实际落地**三条**——`turn_engine.gd:697` 扩建回执不改。原因：回执是扩建**之后**的，溢出 ≤15 时 `gain_hint` 返回空，>15 时语义应是「仍需再扩」而非「扩建后多赚」，金额提示在此处不成立。如实记录，不追认第四条。
+
+**2009 年后不亮是正确行为**：那段的「售罄 100%」是补货阈值问题（L2 已核实：UI 默认批量已挂 `era_scale`，缺货是 bot 硬编码所致），不是容量问题，L1 不该管。
+
+**改动面**：`market_sim.gd`（+`store_overflow_gain_hint`，`company_ad_capacity_warning` 接入）、`main.gd` 两处标签/tooltip、`guide_steps.gd` 第 4 步 why/then/label/hint 重写 + `done` 扩为「≥2 站 **或** 任一站 Lv≥2」、`deep_qa_suite.gd` +10 断言。**零数值改动、零存档改动。**
+
+### 13.13 D-10 闭合
+
+四轮数值取证（§13.1–13.9）+ 两项引导修复（§13.11–13.12）后，D-10 关闭：
+- 主业回报本身健康（毛利率 61.4%），扩店 ROI 全游戏最高（3–13 个月回本）
+- 玩家感知不到的原因是「溢出只是少赚不是亏」+「预警不说金额」→ L1 已修
+- 教程没讲吞吐 → L3 已修
+- 补货默认值已挂年代 → L2 本来就对
+- 囤楼 2× 随主业 26 亿自然闭合，地产端封板
+
+**遗留**：D-10b′（供给解锁后广告边际价值）优先级低；E1′ Modem `unlock_month` 待裁；A1+A2 评分锚点须按 30× 曲线重算。

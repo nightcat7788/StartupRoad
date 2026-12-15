@@ -3678,7 +3678,8 @@ func _refresh_map_ad_ui() -> void:
 			UiWidgets.style_console_key(b, false, ThemeFactory.COL_GOLD, false)
 	if _map_ad_cap_badge != null and _map_ad_cap_lbl != null:
 		if state.last_store_overflow_pct > 0:
-			_map_ad_cap_lbl.text = "客流溢出 %d%% · 建议扩建" % state.last_store_overflow_pct
+			var gain_hint: String = String(MarketSim.store_overflow_gain_hint(state).get("text", ""))
+			_map_ad_cap_lbl.text = ("客流溢出 %d%% · %s" % [state.last_store_overflow_pct, gain_hint]) if not gain_hint.is_empty() else ("客流溢出 %d%% · 建议扩建" % state.last_store_overflow_pct)
 			_map_ad_cap_badge.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_RED, ThemeFactory.COL_RED_DARK, 10, 1, 8, 3))
 		else:
 			_map_ad_cap_lbl.text = "门店吞吐充足 · 无溢出"
@@ -5129,7 +5130,8 @@ func _sync_all_views() -> void:
 		if has_stockout:
 			_btn_market.tooltip_text = "【断货提醒】有在售商品库存归零，请尽快补货！ (快捷键 3)"
 		elif state.last_store_overflow_pct > 0:
-			_btn_market.tooltip_text = "【客流溢出 +%d%%】卖场吞吐饱和，建议前往地图扩建卖场！ (快捷键 3)" % state.last_store_overflow_pct
+			var gain_tip: String = String(MarketSim.store_overflow_gain_hint(state).get("text", ""))
+			_btn_market.tooltip_text = ("【客流溢出 +%d%%】卖场吞吐饱和，%s！ (快捷键 3)" % [state.last_store_overflow_pct, gain_tip]) if not gain_tip.is_empty() else ("【客流溢出 +%d%%】卖场吞吐饱和，建议前往地图扩建卖场！ (快捷键 3)" % state.last_store_overflow_pct)
 		elif not state.pending_orders.is_empty():
 			_btn_market.tooltip_text = "有 %d 笔待履约机构大单，点击交付回款！ (快捷键 3)" % state.pending_orders.size()
 		else:
