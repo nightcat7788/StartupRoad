@@ -1166,6 +1166,20 @@ func _process(_delta: float) -> bool:
 		_assert(_find_label_by_substr(panels_er, "当前终局预估评级") != null and _find_label_by_substr(panels_er, "双轨主线任务") != null, "V2.8 Cockpit: renders final grade forecast KPI and 4-era dual-track quest cockpit")
 		_assert(_find_cashflow_chart(panels_er.get("_modal_body")) != null, "Report modal: renders CashflowChart widget")
 		_assert(_find_label_by_substr(panels_er, "实时财富榜") != null and _find_label_by_substr(panels_er, "创业里程碑成就") != null, "Report modal: renders company rankings and milestones")
+		var ev_diag: Dictionary = ProgressionSim.evaluate_final_score(st_er, data_er)
+		_assert(_find_live_label_by_substr(panels_er, "终局六维冲榜诊断卡") != null, "Cockpit Diagnosis: renders 6-dimension diagnosis card in report overview")
+		var bd_diag: Array = ev_diag.get("breakdown", [])
+		var all_bd_ok: bool = bd_diag.size() == 6
+		for bd_it in bd_diag:
+			var bd_t: String = String((bd_it as Dictionary).get("title", ""))
+			if bd_t.is_empty() or _find_live_label_by_substr(panels_er, bd_t) == null:
+				all_bd_ok = false
+				break
+		_assert(all_bd_ok, "Cockpit Diagnosis: renders all 6 score breakdown dimensions")
+		if ev_diag.has("next_grade") and not String(ev_diag.get("next_grade", "")).is_empty() and int(ev_diag.get("points_to_next_grade", 0)) > 0:
+			_assert(_find_live_label_by_substr(panels_er, "还差") != null, "Cockpit Diagnosis: renders points_to_next_grade gap prompt")
+		var sc_btn_chk: Button = _find_button_by_substr(panels_er, "提升【")
+		_assert(_find_live_label_by_substr(panels_er, "短板冲榜直达") != null and sc_btn_chk != null, "Cockpit Diagnosis: renders bottleneck shortcut buttons for non-bankrupt non-SSS state")
 		var hof_b: Button = _find_button_by_substr(panels_er, "中关村名人堂评价")
 		_assert(hof_b != null, "Report modal: find '中关村名人堂评价' button")
 		if hof_b != null:
@@ -1176,6 +1190,33 @@ func _process(_delta: float) -> bool:
 		_assert(eco_sub_l != null and (eco_sub_l.get_parent() as Control).custom_minimum_size.x >= 238.0, "WrapUp1_EndingSubtitleFit: ending breakdown label column >=238px so '峰会大奖' fits without ellipsis")
 		_send_key(KEY_ESCAPE)
 		_assert(not bool(panels_er.visible), "Report flow: Esc closes ending panel cleanly")
+
+		# 验证短板冲榜直达按钮跳转有效性（不触发 unknown panel_id 错误）
+		_main.call("_open_ui_panel", "report", 0)
+		var sc_btn_go: Button = _find_button_by_substr(panels_er, "提升【")
+		if sc_btn_go != null:
+			sc_btn_go.pressed.emit()
+		var cur_p_after_sc: String = String(panels_er.get("_current_panel"))
+		var rep_tab_after_sc: int = int(panels_er.get("_report_tab"))
+		_assert(bool(panels_er.visible) and (cur_p_after_sc in ["research", "stocks", "market", "rivalry"] or (cur_p_after_sc == "report" and rep_tab_after_sc == 3)), "Cockpit Diagnosis: shortcut button navigates cleanly to valid panel/tab (got '%s' tab=%d)" % [cur_p_after_sc, rep_tab_after_sc])
+		panels_er.call("close_panel", true)
+
+		# 验证破产态诊断卡：展示 0.5x 折算说明，隐藏下一评级提示与短板冲榜直达按钮（显式切回 tab 0 并恢复）
+		var saved_bk_er: bool = st_er.bankrupt
+		st_er.bankrupt = true
+		_main.call("_open_ui_panel", "report", 0)
+		_assert(_find_live_label_by_substr(panels_er, "已破产") != null and _find_live_label_by_substr(panels_er, "折算前") != null, "Cockpit Diagnosis (Bankrupt): shows bankrupt 0.5x pre-discount score hint")
+		_assert(_find_live_label_by_substr(panels_er, "短板冲榜直达") == null and _find_live_label_by_substr(panels_er, "还差") == null and _find_button_by_substr(panels_er, "提升【") == null, "Cockpit Diagnosis (Bankrupt): hides next-grade prompt and bottleneck shortcuts")
+		st_er.bankrupt = saved_bk_er
+		panels_er.call("close_panel", true)
+
+		# 验证首次晋升轻提示横幅非阻塞弹出
+		_main.call("_show_milestone_banner", "企业评级晋升 · A级", "综合实力跨入【A级 · 中关村实力实业家】（70/104分）！")
+		var banner_p_er: Control = _main.get("_banner_panel") as Control
+		_assert(banner_p_er != null and banner_p_er.visible and not bool(panels_er.visible), "Grade Promotion Banner: non-blocking milestone banner shows without opening modal")
+		if banner_p_er != null:
+			banner_p_er.visible = false
+		_main.set("_banner_timer", 0.0)
 		_completed_steps += 1
 		return false
 

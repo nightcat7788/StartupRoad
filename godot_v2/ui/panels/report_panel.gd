@@ -199,7 +199,7 @@ static func render(
 		_render_milestones_awards_tab(body, state, data, on_open_panel)
 		return
 
-	_render_financial_overview_tab(body, era_rep, rk, my_rank, state, data, on_tab, on_notify, on_open_panel)
+	_render_financial_overview_tab(body, era_rep, rk, my_rank, state, data, on_tab, on_notify, on_open_panel, ev_now)
 
 
 static func _render_era_quests_tab(
@@ -338,8 +338,11 @@ static func _render_financial_overview_tab(
 	data: DataLoader,
 	on_tab: Callable,
 	on_notify: Callable,
-	on_open_panel: Callable
+	on_open_panel: Callable,
+	ev_now: Dictionary = {}
 ) -> void:
+	if ev_now.is_empty():
+		ev_now = ProgressionSim.evaluate_final_score(state, data)
 	if state.turn_index > 0 and not state.last_decision_receipts.is_empty():
 		var rcp_list: Array = state.last_decision_receipts
 		var has_rcp: bool = true
@@ -744,6 +747,21 @@ static func _render_financial_overview_tab(
 				], ThemeFactory.FONT_META, ThemeFactory.COL_RED_DARK, true)
 				sink_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				bd_vb.add_child(sink_l)
+
+	# 终局六维冲榜诊断卡（复用 UiWidgets 共享六维进度行，非破产/非SSS 提供短板冲榜直达）
+	body.add_child(UiWidgets.make_score_diagnosis_card(ev_now, state.bankrupt, func(bd_id: String) -> void:
+		match bd_id:
+			"own_rd":
+				on_open_panel.call("research")
+			"ipo":
+				on_open_panel.call("stocks")
+			"net_worth", "reputation":
+				on_open_panel.call("market")
+			"ecosystem":
+				on_open_panel.call("rivalry")
+			"milestones":
+				on_tab.call(3)
+	))
 
 	# 年度中关村科技峰会荣誉柜
 	var aw_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_AMBER_SOFT)
