@@ -644,7 +644,7 @@ static func _render_financial_overview_tab(
 		var mhb: HBoxContainer = HBoxContainer.new()
 		mhb.add_theme_constant_override("separation", 6)
 		me_row.add_child(mhb)
-		mhb.add_child(UiWidgets.make_badge("第%d名" % my_rank, ThemeFactory.COL_GOLD, Color.WHITE))
+		mhb.add_child(UiWidgets.make_badge("第%d名" % my_rank, ThemeFactory.COL_GOLD, ThemeFactory.COL_BRAND_NAVY))
 		var mnl: Label = UiWidgets.make_label("★ %s（我方企业）" % String(me_c["name"]), 12, ThemeFactory.COL_AMBER_HOVER, true)
 		mnl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mhb.add_child(mnl)

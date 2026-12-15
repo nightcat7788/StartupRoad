@@ -556,20 +556,42 @@ func _unhandled_key_input(event: InputEvent) -> void:
 				_set_start_wizard_step(0, true)
 				get_viewport().set_input_as_handled()
 		return
-	if kc == KEY_ESCAPE and _map_ad_popover != null and _map_ad_popover.visible and ((_map_ad_slogan_edit != null and foc == _map_ad_slogan_edit) or (_map_ad_tools_box != null and _map_ad_tools_box.visible)):
-		if foc != null:
-			foc.release_focus()
-		if _map_ad_tools_box != null:
-			_map_ad_tools_box.visible = false
-		_sync_map_ad_popover_height()
+	if kc == KEY_ESCAPE and _map_ad_popover != null and _map_ad_popover.visible:
+		if (_map_ad_slogan_edit != null and foc == _map_ad_slogan_edit) or (_map_ad_tools_box != null and _map_ad_tools_box.visible):
+			if foc != null:
+				foc.release_focus()
+			if _map_ad_tools_box != null:
+				_map_ad_tools_box.visible = false
+			_sync_map_ad_popover_height()
+		else:
+			_toggle_map_ad_popover(false)
+		if _audio != null:
+			_audio.play_sfx("click")
+		get_viewport().set_input_as_handled()
+		return
+	if kc == KEY_ESCAPE and _map_filter_popup != null and _map_filter_popup.visible:
+		_map_filter_popup.visible = false
+		if _audio != null:
+			_audio.play_sfx("click")
 		get_viewport().set_input_as_handled()
 		return
 	if kc == KEY_ESCAPE and _autopilot_popover != null and _autopilot_popover.visible:
 		_toggle_autopilot_popover(false)
+		if _audio != null:
+			_audio.play_sfx("click")
+		get_viewport().set_input_as_handled()
+		return
+	if kc == KEY_ESCAPE and _office_view != null and _office_view.visible and _office_view.close_staff_popover():
+		if _audio != null:
+			_audio.play_sfx("click")
 		get_viewport().set_input_as_handled()
 		return
 	if kc == KEY_ESCAPE and _diorama_mode:
 		_set_diorama_mode(false)
+		get_viewport().set_input_as_handled()
+		return
+	if kc == KEY_ESCAPE and state != null and (_panels == null or not _panels.visible):
+		_open_ui_panel("settings")
 		get_viewport().set_input_as_handled()
 		return
 	if foc is LineEdit or foc is TextEdit:
@@ -646,12 +668,24 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		else:
 			_show_toast("【生产工厂】尚未解锁：1986年01月产业基地招商或立项首款硬件后开启！")
 		get_viewport().set_input_as_handled()
-	elif kc == KEY_SPACE and not _panels.visible:
+	elif kc == KEY_SPACE and not _panels.visible and not _has_open_popover():
 		if event.shift_pressed:
 			_on_advance_quarter()
 		else:
 			_on_advance_month()
 		get_viewport().set_input_as_handled()
+
+
+func _has_open_popover() -> bool:
+	if _map_filter_popup != null and _map_filter_popup.visible:
+		return true
+	if _map_ad_popover != null and _map_ad_popover.visible:
+		return true
+	if _autopilot_popover != null and _autopilot_popover.visible:
+		return true
+	if _office_view != null and _office_view.visible and _office_view.has_open_staff_popover():
+		return true
+	return false
 
 
 # ==============================================================================
@@ -1110,10 +1144,11 @@ func _build_wizard_step1_subview() -> void:
 		row.add_child(card_wrap)
 
 		var badge_txt_p: String = "%s · 声望%d" % [String(p["tag"]), int(p["reputation"])]
+		var badge_fg_p: Color = ThemeFactory.COL_BRAND_NAVY if acc == ThemeFactory.COL_GOLD else Color.WHITE
 		var card: UiWidgets.StraddlingBadgeCard = UiWidgets.StraddlingBadgeCard.new(
 			badge_txt_p,
 			acc,
-			Color.WHITE,
+			badge_fg_p,
 			ThemeFactory.COL_CARD_BORDER,
 			false,
 			12,
@@ -2787,7 +2822,7 @@ func _build_map_overlays() -> void:
 	dhb_isl.add_child(_map_lens_label)
 	for dspec in [
 		{"k": "core", "t": "主岛", "tip": "镜头回到中关村核心主岛（24 街区）"},
-		{"k": "overview", "t": "群岛全景", "tip": "拉远俯瞰中关村主岛 + 三大跨云桥副岛（48 街区全景，对照设计稿 #31）"},
+		{"k": "overview", "t": "群岛全景", "tip": "拉远俯瞰中关村主岛 + 三大跨云桥副岛（48 街区全景）"},
 		{"k": "wudaokou", "t": "五道口", "tip": "镜头跨桥飞向东侧【五道口科研副岛】"},
 		{"k": "shangdi", "t": "上地", "tip": "镜头跨桥飞向北侧【上地信息产业副岛】"},
 		{"k": "yongfeng", "t": "永丰", "tip": "镜头跨桥飞向西侧【永丰智造新城副岛】"},
@@ -3495,7 +3530,8 @@ func _refresh_map_filter_bar() -> void:
 			base_t = "友商版图"
 		elif role_cnt.has(key_s):
 			var rc: int = int(role_cnt[key_s])
-			var nm: String = "专卖卖场" if key_s == "store" else ("科研大厦" if key_s == "lab" else "智造工厂")
+			var is_early_f: bool = state != null and state.year < 1995
+			var nm: String = "专卖卖场" if key_s == "store" else (("科研院所" if is_early_f else "科研大厦") if key_s == "lab" else ("生产工厂" if is_early_f else "智造工厂"))
 			base_t = ("%s(%d)" % [nm, rc]) if rc > 0 else nm
 		fb.text = ("✓ " + base_t) if key_s == cur_f else base_t
 		ThemeFactory.style_hud_pill_tab(fb, key_s == cur_f)
@@ -3962,8 +3998,9 @@ func _open_ui_panel(pid: String, arg: int = -1) -> void:
 
 func _refresh_hub_pills() -> void:
 	var cur_p: String = String(_panels.get("_current_panel")) if (_panels != null and _panels.visible) else ""
-	ThemeFactory.style_hud_pill_tab(_btn_city, cur_p.is_empty() and active_view == "city")
-	ThemeFactory.style_hud_pill_tab(_btn_office, cur_p.is_empty() and active_view == "office")
+	var show_view_active: bool = cur_p.is_empty() or cur_p == "landmark"
+	ThemeFactory.style_hud_pill_tab(_btn_city, show_view_active and active_view == "city")
+	ThemeFactory.style_hud_pill_tab(_btn_office, show_view_active and active_view == "office")
 	# v3.0 底部工作台同步高亮：打开任意 L2 工作台时，底栏对应中枢亮电光蓝，支持一键直切
 	var dock_map: Dictionary = {
 		"market": _btn_market,
@@ -4780,21 +4817,7 @@ func _on_advance_month() -> void:
 
 	var sum: Dictionary = state.last_month_summary
 	var net_v: int = int(sum.get("month_cash_delta", sum.get("net_delta", 0)))
-	var cur_dec_era: int = 3 if state.year >= 2014 else (2 if state.year >= 2003 else (1 if state.year >= 1993 else 0))
-	if _last_announced_decade_era >= 0 and cur_dec_era > _last_announced_decade_era:
-		_last_announced_decade_era = cur_dec_era
-		var era_banners: Dictionary = {
-			1: ["城市风貌跃迁 · 1993 电脑城崛起", "中关村步入 PC 与电子卖场黄金十年：玻璃幕墙拔地而起，黄的士与商旅车流穿梭街头！"],
-			2: ["城市风貌跃迁 · 2003 移动互联时代", "海淀科创走廊全面焕新：弧形巨幕地标点亮街区，现代写字楼群与创新园区加速崛起！"],
-			3: ["城市风貌跃迁 · 2014 AI 科创之城", "中关村迈入智算未来：新能源车流、共享单车与低空自主无人机巡航闪耀全城天际线！"],
-		}
-		if era_banners.has(cur_dec_era):
-			var eb: Array = era_banners[cur_dec_era]
-			_city_view.spawn_celebration_floater("★ %s ★" % String(eb[0]), ThemeFactory.COL_GOLD)
-			if not opened_notice:
-				_show_milestone_banner(String(eb[0]), String(eb[1]))
-	elif _last_announced_decade_era < 0:
-		_last_announced_decade_era = cur_dec_era
+	_check_decade_era_transition(opened_notice)
 	var streak_now: int = _calc_profit_streak()
 	if state.history.size() == 1 and net_v > 0:
 		var opener_msg: String = "★ 首月开门红！净入 +%s ★" % ThemeFactory.fmt_compact_money(net_v)
@@ -4892,17 +4915,45 @@ func _on_advance_quarter() -> void:
 			# 同 _on_advance_month：自动弹出新一期月报后不再叠「季度连推完成」提示条
 			q_opened = _panels.visible
 		q_opened = _drain_notice_queue() or q_opened
+	var did_decade_banner: bool = _check_decade_era_transition(q_opened)
 	if not q_opened and not quarter_new_ach.is_empty():
 		_show_milestone_banner("成就解锁", "已解锁商业成就：%s" % "、".join(quarter_new_ach))
 		if _audio != null:
 			_audio.play_sfx("unlock")
-	elif not got_ach and _audio != null:
+	elif not got_ach and not did_decade_banner and _audio != null:
 		_audio.play_sfx("advance")
 	if not q_opened:
 		var q_net: int = state.cash - cash_start
 		_show_toast("季度连推 %d 个月完成（至 %s）· 累计营收 %s · 净变动 %s%s" % [
 			stepped, state.date_string(), ThemeFactory.fmt_compact_money(rev_sum), "+" if q_net >= 0 else "", ThemeFactory.fmt_compact_money(q_net)
 		])
+
+
+func _check_decade_era_transition(opened_notice: bool) -> bool:
+	if state == null:
+		return false
+	var cur_dec_era: int = 3 if state.year >= 2014 else (2 if state.year >= 2003 else (1 if state.year >= 1993 else 0))
+	if _last_announced_decade_era < 0:
+		_last_announced_decade_era = cur_dec_era
+		return false
+	if cur_dec_era <= _last_announced_decade_era:
+		return false
+	_last_announced_decade_era = cur_dec_era
+	var era_banners: Dictionary = {
+		1: ["城市风貌跃迁 · 1993 电脑城崛起", "中关村步入 PC 与电子卖场黄金十年：玻璃幕墙拔地而起，黄的士与商旅车流穿梭街头！"],
+		2: ["城市风貌跃迁 · 2003 移动互联时代", "海淀科创走廊全面焕新：弧形巨幕地标点亮街区，现代写字楼群与创新园区加速崛起！"],
+		3: ["城市风貌跃迁 · 2014 AI 科创之城", "中关村迈入智算未来：新能源车流、共享单车与低空自主无人机巡航闪耀全城天际线！"],
+	}
+	if not era_banners.has(cur_dec_era):
+		return false
+	var eb: Array = era_banners[cur_dec_era]
+	if _city_view != null:
+		_city_view.spawn_celebration_floater("★ %s ★" % String(eb[0]), ThemeFactory.COL_GOLD)
+	if not opened_notice:
+		_show_milestone_banner(String(eb[0]), String(eb[1]))
+		if _audio != null:
+			_audio.play_sfx("unlock")
+	return true
 
 
 func _sync_all_views() -> void:

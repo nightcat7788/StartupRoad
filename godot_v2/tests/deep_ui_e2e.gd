@@ -308,6 +308,34 @@ func _process(_delta: float) -> bool:
 		var lm_boxes: Dictionary = mq_h.get("_landmark_boxes")
 		var anchors_all: Array = mq_h.call("get_map_label_anchors")
 		_assert(lm_boxes.size() >= 14 and anchors_all.size() >= 14, "3D Map: landmark hitboxes (%d) & label anchors (%d) populated" % [lm_boxes.size(), anchors_all.size()])
+		# 1984 副岛铭牌时代一致性 + 浮卡拦截 Space / Esc 级联关闭回归校验
+		var has_84_island_sub: bool = false
+		var has_anachronistic_ai: bool = false
+		for anc_i in anchors_all:
+			var sub_s: String = String((anc_i as Dictionary).get("sub", ""))
+			if sub_s.find("学院路高校与院所协作区") != -1:
+				has_84_island_sub = true
+			if sub_s.find("智算AI") != -1:
+				has_anachronistic_ai = true
+		_assert(has_84_island_sub and not has_anachronistic_ai, "Era1984: 1984 expansion island labels use period-accurate subtitles")
+		var flt_pop: Control = _main.get("_map_filter_popup")
+		if flt_pop != null:
+			var turn_before_pop: int = int((_main.get("state") as GameState).turn_index)
+			flt_pop.visible = true
+			_send_key(KEY_SPACE)
+			_assert(int((_main.get("state") as GameState).turn_index) == turn_before_pop, "PopoverGuard: Space does not advance month while filter popup is open")
+			_send_key(KEY_ESCAPE)
+			_assert(not flt_pop.visible, "PopoverGuard: Esc closes open map filter popup")
+		# 弹窗切页自动复位滚动条
+		var pnl_sc_chk: GamePanels = _main.get("_panels")
+		if pnl_sc_chk != null:
+			_main.call("_open_ui_panel", "market")
+			var m_sc: ScrollContainer = pnl_sc_chk.get("_modal_scroll")
+			if m_sc != null:
+				m_sc.scroll_vertical = 180
+				pnl_sc_chk.call("_switch_tab_and_refresh")
+				_assert(m_sc.scroll_vertical == 0, "ModalErgonomics: switching modal tab resets scroll_vertical to 0")
+			_send_key(KEY_ESCAPE)
 		# 幽灵白模筛选：非目标楼宇的装饰光幕/人行道光斑贴片必须隐藏而非刷成灰白实体板，同时保留其铭牌锚点供悬停高亮
 		city_v.call("set_map_filter", "own")
 		var anchors_own: Array = mq_h.call("get_map_label_anchors")

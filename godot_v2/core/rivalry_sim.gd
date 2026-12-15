@@ -233,20 +233,20 @@ static func resolve_lawsuit(state: GameState, lawsuit_id: int, strategy: String,
 				state.lawsuits_won += 1
 				state.add_reputation(6)
 				state.record_decision("lawsuit", opp, "维权开庭胜诉", {"net": claim - lawyer_fee, "summary": "获赔 %s（净 +%s），声望大涨" % [ThemeFactory.fmt_compact_money(claim), ThemeFactory.fmt_compact_money(claim - lawyer_fee)], "tone": "good"})
-				return {"ok": true, "msg": "海淀法院一审胜诉！%s 须赔偿我方侵权损失 ¥%d，行业声望 %s！" % [opp, claim, GameState.fmt_rep_delta(state.rep_last_delta)]}
+				return {"ok": true, "won": true, "msg": "海淀法院一审胜诉！%s 须赔偿我方侵权损失 ¥%d，行业声望 %s！" % [opp, claim, GameState.fmt_rep_delta(state.rep_last_delta)]}
 			state.record_decision("lawsuit", opp, "维权开庭未获赔", {"net": -lawyer_fee, "summary": "支出律师费 %s，已形成震慑" % ThemeFactory.fmt_compact_money(lawyer_fee), "tone": "warn"})
-			return {"ok": true, "msg": "因取证不足未能全额获赔，但震慑了 %s（律师费 ¥%d）。" % [opp, lawyer_fee]}
+			return {"ok": true, "won": false, "msg": "因取证不足未能全额获赔，但震慑了 %s（律师费 ¥%d）。" % [opp, lawyer_fee]}
 		else:
 			if won:
 				state.lawsuits_won += 1
 				state.add_reputation(4)
 				state.record_decision("lawsuit", opp, "强硬应诉胜诉", {"net": -lawyer_fee, "summary": "驳回索赔 %s，仅支律师费 %s" % [ThemeFactory.fmt_compact_money(claim), ThemeFactory.fmt_compact_money(lawyer_fee)], "tone": "good"})
-				return {"ok": true, "msg": "金牌律师抗辩大获全胜！驳回 %s 全部诉讼请求，免赔结案！" % opp}
+				return {"ok": true, "won": true, "msg": "金牌律师抗辩大获全胜！驳回 %s 全部诉讼请求，免赔结案！" % opp}
 			state.cash -= claim
 			state.record_ledger("non_operating", -claim)
 			state.add_reputation(-4)
 			state.record_decision("lawsuit", opp, "开庭抗辩败诉", {"net": -(claim + lawyer_fee), "summary": "败诉赔付 %s，声望 -4" % ThemeFactory.fmt_compact_money(claim), "tone": "bad"})
-			return {"ok": true, "msg": "败诉赔付 %s ¥%d（已从现金扣除），建议开启企业法务防火墙。" % [opp, claim]}
+			return {"ok": true, "won": false, "msg": "败诉赔付 %s ¥%d（已从现金扣除），建议开启企业法务防火墙。" % [opp, claim]}
 	return {"ok": false, "msg": "案件已结案。"}
 
 

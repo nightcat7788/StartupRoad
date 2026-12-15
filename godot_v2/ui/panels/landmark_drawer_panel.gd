@@ -299,7 +299,7 @@ static func render(
 			ThemeFactory.style_accent_button(b_store, ThemeFactory.COL_AGENCY, ThemeFactory.COL_AGENCY_HOVER)
 			UiWidgets.apply_affordability(b_store, state.cash, cur_r)
 			on_guide_pulse.call(b_store, "lease_site")
-			b_store.pressed.connect(func() -> void: on_notify.call(EstateSim.lease_landmark(state, data, lm_id, "store")))
+			b_store.pressed.connect(func() -> void: on_notify.call(EstateSim.lease_landmark(state, data, lm_id, "store"), "unlock"))
 			drawer_body.add_child(b_store)
 
 		if allowed_r.has("lab"):
@@ -310,7 +310,7 @@ static func render(
 			ThemeFactory.style_accent_button(b_lab, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
 			UiWidgets.apply_affordability(b_lab, state.cash, cur_r)
 			on_guide_pulse.call(b_lab, "lease_site")
-			b_lab.pressed.connect(func() -> void: on_notify.call(EstateSim.lease_landmark(state, data, lm_id, "lab")))
+			b_lab.pressed.connect(func() -> void: on_notify.call(EstateSim.lease_landmark(state, data, lm_id, "lab"), "unlock"))
 			drawer_body.add_child(b_lab)
 
 		if allowed_r.has("factory"):
@@ -322,16 +322,16 @@ static func render(
 			ThemeFactory.style_accent_button(b_fac, ThemeFactory.COL_TEAL, ThemeFactory.COL_TEAL.lightened(0.1))
 			UiWidgets.apply_affordability(b_fac, state.cash, cur_r)
 			on_guide_pulse.call(b_fac, "lease_site")
-			b_fac.pressed.connect(func() -> void: on_notify.call(EstateSim.lease_landmark(state, data, lm_id, "factory")))
+			b_fac.pressed.connect(func() -> void: on_notify.call(EstateSim.lease_landmark(state, data, lm_id, "factory"), "unlock"))
 			drawer_body.add_child(b_fac)
 
 		var buy_role: String = "factory" if is_fac_zone else ("lab" if ztype == "rd_office" else ("store" if ztype == "mall" else "hq"))
 		var buy_slot_hint: String = " · 代理柜位+5" if buy_role == "store" else (" · 代理柜位+1" if buy_role == "hq" else "")
 		var b_buy: Button = UiWidgets.make_icon_button("整栋买断产权（%s%s · 升值免租）" % [ThemeFactory.fmt_compact_money(cur_b), buy_slot_hint], "estate")
 		b_buy.custom_minimum_size = Vector2(0, 40)
-		ThemeFactory.style_accent_button(b_buy, ThemeFactory.COL_BRAND_NAVY, ThemeFactory.COL_BRAND_NAVY_HOVER)
+		ThemeFactory.style_role_button(b_buy, "gold")
 		UiWidgets.apply_affordability(b_buy, state.cash, cur_b)
-		b_buy.pressed.connect(func() -> void: on_notify.call(EstateSim.buy_landmark(state, data, lm_id, buy_role)))
+		b_buy.pressed.connect(func() -> void: on_notify.call(EstateSim.buy_landmark(state, data, lm_id, buy_role), "fanfare"))
 		drawer_body.add_child(b_buy)
 	else:
 		var st_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GREEN, ThemeFactory.COL_GREEN_SOFT)
@@ -379,7 +379,7 @@ static func render(
 		ThemeFactory.style_accent_button(b_up, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
 		if cur_lv < 5:
 			UiWidgets.apply_affordability(b_up, state.cash, up_cost)
-		b_up.pressed.connect(func() -> void: on_notify.call(EstateSim.upgrade_site(state, lm_id, data)))
+		b_up.pressed.connect(func() -> void: on_notify.call(EstateSim.upgrade_site(state, lm_id, data), "unlock"))
 		drawer_body.add_child(b_up)
 
 		if not is_own:
@@ -393,7 +393,7 @@ static func render(
 			b_buy2.custom_minimum_size = Vector2(0, 40)
 			ThemeFactory.style_accent_button(b_buy2, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
 			UiWidgets.apply_affordability(b_buy2, state.cash, cur_b)
-			b_buy2.pressed.connect(func() -> void: on_notify.call(EstateSim.buy_landmark(state, data, lm_id, String(site["role"]))))
+			b_buy2.pressed.connect(func() -> void: on_notify.call(EstateSim.buy_landmark(state, data, lm_id, String(site["role"])), "fanfare"))
 			drawer_body.add_child(b_buy2)
 			if state.owned_sites.size() > 1 and not (site_role == "hq" and EstateSim.sites_by_role(state, "hq").size() <= 1):
 				var dep_ref: int = int(site.get("deposit", int(site.get("monthly_rent", 0))))

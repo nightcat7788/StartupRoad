@@ -118,7 +118,7 @@ static func render_factory(
 	for ti2 in range(tab_btns.size()):
 		var tb2: Button = tab_btns[ti2]
 		var ti2_cap: int = ti2
-		tb2.pressed.connect(func() -> void: _switch_factory_tab(tab_roots, tab_btns, tab_labels, ti2_cap))
+		tb2.pressed.connect(func() -> void: _switch_factory_tab(tab_roots, tab_btns, tab_labels, ti2_cap, true))
 	_switch_factory_tab(tab_roots, tab_btns, tab_labels, factory_tab)
 
 	if total_cap <= 0:
@@ -335,7 +335,7 @@ static func render_factory(
 		var lim_note: String = "该厂已接满" if ef_own <= 0 else ("共享池已满" if ef_pool <= 0 else "可接")
 		b_ef.text = "%s%s · +%d%% · 本厂剩%d/%d台 · %s" % ["✓ " if is_sel_ef else "", String(ef["name"]), int(ef["markup_pct"]), ef_rem, int(ef["monthly_cap"]), lim_note]
 		b_ef.tooltip_text = "%s（单批 %d / %d 台）\n本厂本月已接 %d 台，自身还剩 %d 台；共享池还剩 %d 台。实际可接 %d 台。" % [String(ef["desc"]), int(ef["batch_small"]), int(ef["batch_large"]), int(ef.get("used_this_month", 0)), ef_own, ef_pool, ef_rem]
-		ThemeFactory.style_role_button(b_ef, "navy" if is_sel_ef else "secondary", 7)
+		ThemeFactory.style_role_button(b_ef, "agency" if is_sel_ef else "secondary", 7)
 		if on_select_foundry.is_valid():
 			var fid_cap: String = ef_id
 			b_ef.pressed.connect(func() -> void: on_select_foundry.call(fid_cap))
@@ -485,8 +485,8 @@ static func render_factory(
 				hbr.add_child(b_ext2)
 
 
-static func _switch_factory_tab(roots: Array, btns: Array, labels: Array, idx: int) -> void:
-	# 生产制造中心页签切换（对照设计稿 #12）：仅切换可见性与页签签样式，不触发整面板重绘
+static func _switch_factory_tab(roots: Array, btns: Array, labels: Array, idx: int, reset_scroll: bool = false) -> void:
+	# 生产制造中心页签切换（对照设计稿 #12）：仅切换可见性与页签样式，不触发整面板重绘
 	factory_tab = clampi(idx, 0, maxi(0, roots.size() - 1))
 	for i in range(roots.size()):
 		var r: Control = roots[i]
@@ -500,3 +500,7 @@ static func _switch_factory_tab(roots: Array, btns: Array, labels: Array, idx: i
 		if j < labels.size():
 			b.text = ("✓ " if is_act else "") + String(labels[j])
 		ThemeFactory.style_pill_tab(b, is_act, ThemeFactory.COL_TEAL)
+	if reset_scroll and not roots.is_empty() and is_instance_valid(roots[0]):
+		var sc: ScrollContainer = UiWidgets.resolve_modal_scroll(roots[0])
+		if sc != null:
+			sc.scroll_vertical = 0

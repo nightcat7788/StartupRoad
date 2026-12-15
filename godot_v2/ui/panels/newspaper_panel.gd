@@ -516,7 +516,7 @@ static func _render_hot_products_board(rv: VBoxContainer, data: DataLoader, ed_y
 			th_row.add_child(th_hb)
 		else:
 			rv.add_child(th_hb)
-		th_hb.add_child(UiWidgets.make_badge("领涨" if shown_cnt == 0 else "热销", ThemeFactory.COL_AGENCY if shown_cnt == 0 else ThemeFactory.COL_GOLD, Color.WHITE))
+		th_hb.add_child(UiWidgets.make_badge("领涨" if shown_cnt == 0 else "热销", ThemeFactory.COL_AGENCY if shown_cnt == 0 else ThemeFactory.COL_GOLD, Color.WHITE if shown_cnt == 0 else ThemeFactory.COL_BRAND_NAVY))
 		var tnl: Label = UiWidgets.make_label("%s · %s" % [c_nm, String(ap.get("name", ""))], 11, ThemeFactory.COL_NEWSPRINT_INK, true)
 		tnl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if not boxed:

@@ -242,7 +242,7 @@ static func render_settings(
 			var b_wm: Button = Button.new()
 			b_wm.text = String(wm_it["t"])
 			b_wm.custom_minimum_size = Vector2(int(wm_it["w"]), 28)
-			ThemeFactory.style_role_button(b_wm, "navy" if cur_wm == wm_k else "secondary", 7)
+			ThemeFactory.style_role_button(b_wm, "agency" if cur_wm == wm_k else "secondary", 7)
 			b_wm.pressed.connect(func() -> void:
 				if audio != null:
 					audio.set_window_mode(wm_k)
@@ -264,7 +264,7 @@ static func render_settings(
 		var b_sc: Button = Button.new()
 		b_sc.text = String(sc_it["t"])
 		b_sc.custom_minimum_size = Vector2(int(sc_it["w"]), 28)
-		ThemeFactory.style_role_button(b_sc, "navy" if is_sc_cur else "secondary", 7)
+		ThemeFactory.style_role_button(b_sc, "agency" if is_sc_cur else "secondary", 7)
 		b_sc.pressed.connect(func() -> void:
 			if audio != null:
 				audio.set_ui_scale(sc_v)
@@ -283,7 +283,7 @@ static func render_settings(
 		var b_gq: Button = Button.new()
 		b_gq.text = String(gq_it["t"])
 		b_gq.custom_minimum_size = Vector2(int(gq_it["w"]), 28)
-		ThemeFactory.style_role_button(b_gq, "navy" if cur_gq == gq_k else "secondary", 7)
+		ThemeFactory.style_role_button(b_gq, "agency" if cur_gq == gq_k else "secondary", 7)
 		b_gq.pressed.connect(func() -> void:
 			if audio != null:
 				audio.set_graphics_quality(gq_k)
@@ -303,7 +303,7 @@ static func render_settings(
 		var b_sk: Button = Button.new()
 		b_sk.text = String(sk_it["t"])
 		b_sk.custom_minimum_size = Vector2(int(sk_it["w"]), 28)
-		ThemeFactory.style_role_button(b_sk, "navy" if cur_sky == sk_k else "secondary", 7)
+		ThemeFactory.style_role_button(b_sk, "agency" if cur_sky == sk_k else "secondary", 7)
 		b_sk.pressed.connect(func() -> void:
 			if audio != null:
 				audio.set_sky_mode(sk_k)
@@ -322,7 +322,7 @@ static func render_settings(
 		var b_tm: Button = Button.new()
 		b_tm.text = String(tm_it["t"])
 		b_tm.custom_minimum_size = Vector2(int(tm_it["w"]), 28)
-		ThemeFactory.style_role_button(b_tm, "navy" if cur_tm == tm_k else "secondary", 7)
+		ThemeFactory.style_role_button(b_tm, "agency" if cur_tm == tm_k else "secondary", 7)
 		b_tm.pressed.connect(func() -> void:
 			if audio != null:
 				audio.set_touch_ui_mode(tm_k)
@@ -341,7 +341,7 @@ static func render_settings(
 	var bm_off: bool = audio != null and audio.bgm_muted
 	b_bm.text = "音乐关" if bm_off else "音乐开"
 	b_bm.custom_minimum_size = Vector2(70, 28)
-	ThemeFactory.style_role_button(b_bm, "danger" if bm_off else "navy", 7)
+	ThemeFactory.style_role_button(b_bm, "danger" if bm_off else "agency", 7)
 	b_bm.pressed.connect(func() -> void:
 		if audio != null:
 			audio.toggle_bgm()
@@ -383,7 +383,7 @@ static func render_settings(
 	var sx_off: bool = audio != null and audio.sfx_muted
 	b_sx.text = "音效关" if sx_off else "音效开"
 	b_sx.custom_minimum_size = Vector2(70, 28)
-	ThemeFactory.style_role_button(b_sx, "danger" if sx_off else "navy", 7)
+	ThemeFactory.style_role_button(b_sx, "danger" if sx_off else "agency", 7)
 	b_sx.pressed.connect(func() -> void:
 		if audio != null:
 			audio.toggle_sfx()
@@ -448,7 +448,7 @@ static func render_settings(
 		var b_as_i: Button = Button.new()
 		b_as_i.text = String(as_it["t"])
 		b_as_i.custom_minimum_size = Vector2(int(as_it["w"]), 28)
-		ThemeFactory.style_role_button(b_as_i, "navy" if cur_iv == iv_val else "secondary", 7)
+		ThemeFactory.style_role_button(b_as_i, "agency" if cur_iv == iv_val else "secondary", 7)
 		b_as_i.pressed.connect(func() -> void:
 			if audio != null:
 				audio.set_auto_save_interval(iv_val)
@@ -466,7 +466,7 @@ static func render_settings(
 		var b_pm: Button = Button.new()
 		b_pm.text = String(pm_it["t"])
 		b_pm.custom_minimum_size = Vector2(int(pm_it["w"]), 28)
-		ThemeFactory.style_role_button(b_pm, "navy" if cur_pm == pm_k else "secondary", 7)
+		ThemeFactory.style_role_button(b_pm, "agency" if cur_pm == pm_k else "secondary", 7)
 		b_pm.pressed.connect(func() -> void:
 			if audio != null:
 				audio.set_popup_notice_mode(pm_k)

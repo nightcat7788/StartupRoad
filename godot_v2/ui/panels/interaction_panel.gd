@@ -44,7 +44,7 @@ static func render_staff_chat(
 	hv.add_child(nh)
 	nh.add_child(UiWidgets.make_label("【员工谈心 · 团队互动】%s" % String(member["name"]), 17, ThemeFactory.COL_TEXT, true))
 	if is_partner:
-		nh.add_child(UiWidgets.make_badge("★ 创业合伙人 (+8%常驻)", ThemeFactory.COL_GOLD, Color.WHITE))
+		nh.add_child(UiWidgets.make_badge("★ 创业合伙人 (+8%常驻)", ThemeFactory.COL_GOLD, ThemeFactory.COL_BRAND_NAVY))
 
 	hv.add_child(UiWidgets.SpeechQuoteBox.new(NpcEventSim.staff_dialogue_line(state, member), accent))
 
@@ -184,7 +184,7 @@ static func render_rival_interact(
 	if unlocked_items.is_empty():
 		rel_row.add_child(UiWidgets.make_badge("未解锁合作（专利授权需关系≥10 · 渠道联促需≥20）", ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_MUTED))
 	else:
-		rel_row.add_child(UiWidgets.make_badge("已解锁 %s" % " · ".join(unlocked_items), ThemeFactory.COL_GOLD, Color.WHITE))
+		rel_row.add_child(UiWidgets.make_badge("已解锁 %s" % " · ".join(unlocked_items), ThemeFactory.COL_GOLD, ThemeFactory.COL_BRAND_NAVY))
 
 	var rv_legs: Array = TalentSim.legends_for_company(state, data, rival_id)
 	var leg_suffix: String = ""
@@ -539,7 +539,7 @@ static func render_poach_negotiate(
 		var rb: Button = Button.new()
 		rb.text = "研发室" if rk_s == "lab" else ("销售展厅" if rk_s == "sales" else "管理部")
 		rb.custom_minimum_size = Vector2(76, 28)
-		ThemeFactory.style_role_button(rb, "navy" if target_room == rk_s else "secondary", 7)
+		ThemeFactory.style_role_button(rb, "agency" if target_room == rk_s else "secondary", 7)
 		rb.pressed.connect(func() -> void: on_select_room.call(rk_s))
 		s2_hdr.add_child(rb)
 

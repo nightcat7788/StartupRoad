@@ -720,7 +720,8 @@ func refresh_drawer() -> void:
 		_hq_dept_lab_btn.text = "研发实验室 Lv.%d (%s)" % [lab_lv, ("+%d%%研速" % rd_bonus_pct) if rd_bonus_pct > 0 else "基础工位"]
 	if _hq_dept_sales_btn != null:
 		var slot_bonus: int = int(fbon.get("extra_agency_slots", 0))
-		_hq_dept_sales_btn.text = "销售旗舰展厅 Lv.%d (%s)" % [sales_lv, ("+%d柜位" % slot_bonus) if slot_bonus > 0 else "基础展柜"]
+		var sales_nm: String = "门市销售柜台" if y_hq <= 1990 else "销售旗舰展厅"
+		_hq_dept_sales_btn.text = "%s Lv.%d (%s)" % [sales_nm, sales_lv, ("+%d柜位" % slot_bonus) if slot_bonus > 0 else "基础展柜"]
 	if _hq_dept_mgmt_btn != null:
 		var disc_pct: int = int(round(float(fbon.get("fixed_cost_discount", 0.0)) * 100.0))
 		_hq_dept_mgmt_btn.text = "行政管理部 Lv.%d (%s)" % [mgmt_lv, ("降本%d%%" % disc_pct) if disc_pct > 0 else "基础行政"]
@@ -906,6 +907,19 @@ func _rebuild_staff_rail() -> void:
 	var hire_l: Label = UiWidgets.make_label("招贤", 11, ThemeFactory.COL_GOLD_DARK, true)
 	hire_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hire_v.add_child(hire_l)
+
+
+func has_open_staff_popover() -> bool:
+	return _staff_popover != null and _staff_popover.visible
+
+
+func close_staff_popover() -> bool:
+	if _selected_staff_id < 0 and not has_open_staff_popover():
+		return false
+	_selected_staff_id = -1
+	_rebuild_staff_popover()
+	queue_redraw()
+	return true
 
 
 func _rebuild_staff_popover() -> void:

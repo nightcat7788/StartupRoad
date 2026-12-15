@@ -148,7 +148,7 @@ static func render_npc_event(box: VBoxContainer, state: GameState, on_choose: Ca
 	meta_flow.add_theme_constant_override("v_separation", 4)
 	hv.add_child(meta_flow)
 	if is_rival_bid:
-		meta_flow.add_child(UiWidgets.make_badge("友商掌门 · 代理与版权洽购", ThemeFactory.COL_GOLD, Color.WHITE))
+		meta_flow.add_child(UiWidgets.make_badge("友商掌门 · 代理与版权洽购", ThemeFactory.COL_GOLD, ThemeFactory.COL_BRAND_NAVY))
 		meta_flow.add_child(UiWidgets.make_badge("当前现金 %s" % ThemeFactory.fmt_compact_money(state.cash), ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_TEXT_SUB))
 	elif is_visitor:
 		meta_flow.add_child(UiWidgets.make_badge("外部商界贵宾 · 会客室洽谈", ThemeFactory.COL_AGENCY_SOFT, ThemeFactory.COL_AGENCY_DARK))
@@ -560,7 +560,7 @@ static func render_important_notice(
 	var b_done: Button = Button.new()
 	b_done.text = "查看下一条通知 (%d) →" % remaining_count if remaining_count > 0 else "确认并关闭 (Esc)"
 	b_done.custom_minimum_size = Vector2(176, 38)
-	ThemeFactory.style_role_button(b_done, "navy", 7)
+	ThemeFactory.style_role_button(b_done, "agency", 7)
 	UiWidgets.attach_button_juice(b_done)
 	b_done.pressed.connect(on_continue)
 	fh.add_child(b_done)

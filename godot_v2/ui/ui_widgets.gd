@@ -1805,7 +1805,7 @@ class GoldenLaunchCrest extends Control:
 		# 大字号核心评分与等级
 		var v_fs: int = 26 if main_val.length() <= 4 else 21
 		var v_sz: Vector2 = bf.get_string_size(main_val, HORIZONTAL_ALIGNMENT_LEFT, -1, v_fs)
-		draw_string(bf, Vector2(cx - v_sz.x * 0.5, sy + 44.0), main_val, HORIZONTAL_ALIGNMENT_LEFT, -1, v_fs, ThemeFactory.COL_GOLD.lightened(0.28))
+		draw_string(bf, Vector2(cx - v_sz.x * 0.5, sy + 44.0), main_val, HORIZONTAL_ALIGNMENT_LEFT, -1, v_fs, ThemeFactory.COL_GOLD_DARK)
 		var t_fs: int = 12
 		var t_sz: Vector2 = bf.get_string_size(tier_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, t_fs)
 		draw_string(bf, Vector2(cx - t_sz.x * 0.5, sy + 64.0), tier_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, t_fs, ThemeFactory.COL_HUD_TEXT)
@@ -1816,7 +1816,7 @@ class GoldenLaunchCrest extends Control:
 			var rbw: float = clampf(r_sz.x + 22.0, 112.0, w - 12.0)
 			var rbr: Rect2 = Rect2(cx - rbw * 0.5, sy + 74.0, rbw, 22.0)
 			draw_style_box(_sb_ribbon, rbr)
-			draw_string(bf, Vector2(cx - r_sz.x * 0.5, rbr.position.y + 15.5), r_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_HUD_BG)
+			draw_string(bf, Vector2(cx - r_sz.x * 0.5, rbr.position.y + 15.5), r_str, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_BRAND_NAVY)
 		# 底部特质铭带
 		if not trait_txt.is_empty():
 			var tr_sz: Vector2 = bf.get_string_size(trait_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)

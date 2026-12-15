@@ -233,9 +233,9 @@ static func render(
 				traf_sub = "该片区红利：" + String(d_info_e.get("base_perk", ""))
 			vb.add_child(UiWidgets.make_metric_triplet_bay([
 				{"label": "满租率", "value": occ_val, "sub": occ_sub, "color": occ_col,
-					"tooltip": "口径：已入驻 NPC 租客席位 ÷ 可租席位（EstateSim.max_tenant_slots）；我方租用、在建与囤地物业没有对外招租席位"},
+					"tooltip": "已入驻商户租客席位 ÷ 整栋可对外招租席位；在租、在建与待开发储备地暂不对外招租"},
 				{"label": "客流指数", "value": traf_val, "sub": traf_sub, "color": traf_col,
-					"tooltip": "口径：商业卖场片区单座门店客流需求加成（EstateSim.DISTRICT_META 的 base_perk / hot_perk：常态 +10%/座，1984–1997 红利期 +16%/座，公司内合计上限 +24%）；本作无独立客流统计字段"},
+					"tooltip": "商业卖场片区单座门店的零售需求加成（常态 +10%/座，1984–1997 黄金红利期 +16%/座，全公司合计上限 +24%）"},
 			], true))
 
 		var act: HFlowContainer = HFlowContainer.new()

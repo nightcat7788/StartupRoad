@@ -318,12 +318,18 @@ func _sync_overlay_geometry() -> void:
 	var is_drawer_geom: bool = (_current_panel == "landmark")
 	var keep_dock_open: bool = (not is_drawer_geom) and (not is_mandatory_panel()) and not (_current_panel in ["product_launch", "important_notice", "monthly_gazette", "poach_negotiate"])
 	var dock_reserve: float = (74.0 if ThemeFactory.touch_mode_active else 66.0) if keep_dock_open else 0.0
-	position = Vector2.ZERO
-	size = vp
-	_backdrop.position = Vector2.ZERO
-	_backdrop.size = Vector2(vp.x, maxf(120.0, vp.y - dock_reserve))
-	_modal_center.position = Vector2.ZERO
-	_modal_center.size = Vector2(vp.x, maxf(120.0, vp.y - dock_reserve))
+	offset_left = 0.0
+	offset_top = 0.0
+	offset_right = 0.0
+	offset_bottom = 0.0
+	_backdrop.offset_left = 0.0
+	_backdrop.offset_top = 0.0
+	_backdrop.offset_right = 0.0
+	_backdrop.offset_bottom = -dock_reserve
+	_modal_center.offset_left = 0.0
+	_modal_center.offset_top = 0.0
+	_modal_center.offset_right = 0.0
+	_modal_center.offset_bottom = -dock_reserve
 	if _current_panel == "era_event":
 		var era_ch_n: int = (state.pending_era_event.get("choices", []) as Array).size() if state != null else 2
 		var era_h: float = 650.0 if era_ch_n >= 3 else 500.0
@@ -486,9 +492,19 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 func close_panel(force: bool = false) -> void:
 	if not force and is_mandatory_panel():
 		return
+	var was_open: bool = visible
 	visible = false
 	_current_panel = ""
+	if was_open and not force:
+		sfx_requested.emit("click")
 	panel_closed.emit()
+
+
+func _switch_tab_and_refresh() -> void:
+	if _modal_scroll != null:
+		_modal_scroll.scroll_vertical = 0
+	sfx_requested.emit("click")
+	refresh()
 
 
 func _on_backdrop_input(ev: InputEvent) -> void:
@@ -585,8 +601,7 @@ func _refresh_panel_content() -> void:
 			_hof_tab,
 			func(idx: int) -> void:
 				_hof_tab = idx
-				sfx_requested.emit("click")
-				refresh()
+				_switch_tab_and_refresh()
 		)
 		return
 	if _current_panel == "credits":
@@ -677,8 +692,7 @@ func _refresh_panel_content() -> void:
 				_rivalry_tab,
 				func(tidx: int) -> void:
 					_rivalry_tab = tidx
-					sfx_requested.emit("click")
-					refresh()
+					_switch_tab_and_refresh()
 			)
 		"staff_chat":
 			_set_modal_header("办公室一对一交谈 · 员工羁绊与任务委派", "与麾下干将谈心、发红包、委派专项攻坚或夜校进修，默契满 80 晋升【创业合伙人】", "talent")
@@ -761,8 +775,7 @@ func _refresh_panel_content() -> void:
 				_modal_body, state, data, _newspaper_idx,
 				func(next_idx: int) -> void:
 					_newspaper_idx = next_idx
-					sfx_requested.emit("click")
-					refresh()
+					_switch_tab_and_refresh()
 			)
 		"product_launch":
 			var lp_early: bool = bool(_notice_payload.get("early_ship", false))
@@ -880,8 +893,7 @@ func _render_estate_overview() -> void:
 		_estate_tab,
 		func(idx: int) -> void:
 			_estate_tab = idx
-			sfx_requested.emit("click")
-			refresh(),
+			_switch_tab_and_refresh(),
 		_notify,
 		func(lm_id: int, role_f: String) -> void: map_landmark_requested.emit(lm_id, role_f)
 	)
@@ -897,7 +909,7 @@ func _render_market_panel() -> void:
 		_market_tab,
 		func(idx: int) -> void:
 			_market_tab = idx
-			refresh(),
+			_switch_tab_and_refresh(),
 		_notify,
 		open_panel,
 		func(role: String) -> void: _goto_map_for_role(role),
@@ -968,8 +980,7 @@ func _render_research_panel() -> void:
 		_rd_budget_tier,
 		func(tidx: int) -> void:
 			_rd_tab = tidx
-			sfx_requested.emit("click")
-			refresh(),
+			_switch_tab_and_refresh(),
 		func(btier: int) -> void:
 			_rd_budget_tier = btier
 			sfx_requested.emit("click")
@@ -1006,8 +1017,7 @@ func _render_talent_panel() -> void:
 		_modal_body, state, data, _talent_tab,
 		func(tidx: int) -> void:
 			_talent_tab = tidx
-			sfx_requested.emit("click")
-			refresh(),
+			_switch_tab_and_refresh(),
 		_notify, func(tid: int) -> void: open_panel("staff_chat", tid),
 		_guide_pulse, func(tid: int) -> void: open_panel("poach_negotiate", tid)
 	)
@@ -1018,7 +1028,6 @@ func _render_report_panel() -> void:
 		_modal_body, state, data, _report_tab,
 		func(idx: int) -> void:
 			_report_tab = idx
-			sfx_requested.emit("click")
-			refresh(),
+			_switch_tab_and_refresh(),
 		_notify, open_panel
 	)

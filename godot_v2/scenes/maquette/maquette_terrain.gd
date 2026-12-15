@@ -1219,18 +1219,21 @@ func _build_expansion_islands_and_cloud_bridges(base: Node3D, pool_pts: Array[Ve
 		{
 			"ctr": EAST_ISLAND_CENTER, "w": EAST_ISLAND_W, "d": EAST_ISLAND_D, "h": 13.5,
 			"title": "东翼 · 五道口科研岛", "sub": "智算AI与高校科研扩建新区",
+			"sub_84": "学院路高校与院所协作区", "sub_95": "五道口科研与产学研新区",
 			"road_xs": [238.0, 314.0, 390.0], "road_zs": [-200.0, -120.0, -40.0, 40.0, 120.0],
 			"wf_pos": Vector3(EAST_ISLAND_CENTER.x + EAST_ISLAND_W * 0.5 - 0.5, -1.2, -40.0), "wf_rot": PI * 0.5,
 		},
 		{
 			"ctr": NORTH_ISLAND_CENTER, "w": NORTH_ISLAND_W, "d": NORTH_ISLAND_D, "h": 13.5,
 			"title": "北翼 · 上地科创扩建区", "sub": "软件园、数码港与互联网总部基地",
+			"sub_84": "海淀北郊规划储备区", "sub_95": "上地信息产业与软件园区",
 			"road_xs": [-164.0, -85.0, 0.0, 85.0, 164.0], "road_zs": [-454.0, -376.0, -298.0],
 			"wf_pos": Vector3(0.0, -1.2, NORTH_ISLAND_CENTER.z - NORTH_ISLAND_D * 0.5 + 0.5), "wf_rot": PI,
 		},
 		{
 			"ctr": WEST_ISLAND_CENTER, "w": WEST_ISLAND_W, "d": WEST_ISLAND_D, "h": 13.5,
 			"title": "西翼 · 永丰智造新区", "sub": "晶圆芯片、车联工场与高端智造基地",
+			"sub_84": "西郊工业规划储备地", "sub_95": "永丰科技产业制造基地",
 			"road_xs": [-390.0, -314.0, -238.0], "road_zs": [-120.0, -40.0, 40.0, 120.0, 200.0],
 			"wf_pos": Vector3(WEST_ISLAND_CENTER.x - WEST_ISLAND_W * 0.5 + 0.5, -1.2, 40.0), "wf_rot": -PI * 0.5,
 		},
@@ -1295,6 +1298,8 @@ func _build_expansion_islands_and_cloud_bridges(base: Node3D, pool_pts: Array[Ve
 			"id": -50,
 			"title": String(isl["title"]),
 			"sub": String(isl["sub"]),
+			"sub_84": String(isl["sub_84"]),
+			"sub_95": String(isl["sub_95"]),
 			"world_pos": Vector3(ic.x, 12.0, ic.z),
 			"priority": 4,
 		})

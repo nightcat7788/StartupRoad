@@ -295,11 +295,11 @@ func _resolve_building_archetype(ctx: LandmarkBuildContext) -> String:
 	if ctx.lid == 0:
 		return "mall_curved_led"
 	if ctx.lid == 1:
-		return "hq_diamond_tower" if (ctx.glass_era or ctx.site_level >= 2) else "hq_stepped_green"
+		return "hq_diamond_tower" if (ctx.glass_era or (ctx.era_y >= 1995 and ctx.site_level >= 2)) else "hq_stepped_green"
 	if ctx.lid == 4:
 		return "hq_twin_skybridge" if ctx.glass_era else "hq_stepped_green"
 	if ctx.lid == 3:
-		return "rd_ring_campus" if (ctx.glass_era or ctx.site_level >= 2) else "rd_stepped_eco"
+		return "rd_ring_campus" if (ctx.glass_era or (ctx.era_y >= 1995 and ctx.site_level >= 2)) else "rd_stepped_eco"
 	if ctx.lid == 2:
 		return "factory_sawtooth"
 	if ctx.lid in [13, 25]:
@@ -687,7 +687,7 @@ func _build_landmark_tower_architecture(ctx: LandmarkBuildContext) -> void:
 		# ======================================================================
 		# 总部 1：海淀创业总部（v3.0 #01 三阶绿植退台总部 -> 1998+/Lv2+ #03 钻石塔冠摩天旗舰塔）
 		# ======================================================================
-		if not ctx.glass_era and ctx.site_level < 2:
+		if not ctx.glass_era and (ctx.era_y < 1995 or ctx.site_level < 2):
 			var b1_y: float = 1.5
 			_tbs(ctx.root_n, Vector3(42.0, 0.85, 44.0), Vector3(0.0, 1.1, 0.0), _mat_trim_light, true)
 			# 一阶：通透双层玻璃裙房 + 浅白挑檐露台 + 生态绿植花带

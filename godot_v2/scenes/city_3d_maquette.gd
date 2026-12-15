@@ -347,7 +347,14 @@ func project_world_pos(world_pt: Vector3) -> Vector2:
 func get_map_label_anchors() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	out.append_array(_map_label_anchors)
-	out.append_array(_static_label_anchors)
+	var ey: int = _era_year()
+	for sa in _static_label_anchors:
+		if sa.has("sub_84"):
+			var copy_sa: Dictionary = sa.duplicate()
+			copy_sa["sub"] = String(sa["sub_84"]) if ey < 1995 else (String(sa["sub_95"]) if ey < 2014 else String(sa["sub"]))
+			out.append(copy_sa)
+		else:
+			out.append(sa)
 	return out
 
 

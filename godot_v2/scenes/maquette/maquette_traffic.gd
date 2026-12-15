@@ -2,6 +2,7 @@ extends "res://scenes/maquette/maquette_buildings.gd"
 
 # 3D 城市沙盘活城交通层（主岛 32 辆零碰撞车流 + 12 辆跨云大桥穿梭车流 + 48 行人 + 巡航飞艇）
 var _veh_arr_ns: PackedByteArray = PackedByteArray()
+var _veh_arr_hide: PackedByteArray = PackedByteArray()
 var _veh_arr_dir: PackedFloat32Array = PackedFloat32Array()
 var _veh_arr_axis: PackedFloat32Array = PackedFloat32Array()
 var _veh_arr_off: PackedFloat32Array = PackedFloat32Array()
@@ -375,6 +376,9 @@ func _sync_traffic_era() -> void:
 			var is_taxi: bool = int(v["taxi_idx"]) >= 0
 			var col_b: Color = pal[1] if is_bus else (pal[2] if is_taxi else pal[i % pal.size()])
 			_veh_body_mm.set_instance_color(i, col_b)
+		if _bridge_veh_body_mm != null and not _bridge_vehicles.is_empty():
+			for bi in range(_bridge_vehicles.size()):
+				_bridge_veh_body_mm.set_instance_color(bi, pal[bi % pal.size()])
 	if _ped_body_mm != null and _ped_arm_l_mm != null and _ped_arm_r_mm != null:
 		# 居民服饰四时代变迁：80s 蓝绿工装 -> 90s 商旅西装 -> 00s 现代通勤 -> 10s-20s 科创潮服
 		var coats_84: Array[Color] = [Color("#2B4962"), Color("#4B6448"), Color("#6E6A58"), Color("#3E5469"), Color("#8C6D4C"), Color("#4A5D5E")]
@@ -457,8 +461,17 @@ func _step_drones(t: float) -> void:
 
 func get_living_city_stats() -> Dictionary:
 	var launch_cnt: int = _launch_peds.size() if (_launch_ped_body_mmi != null and _launch_ped_body_mmi.visible) else 0
+	var vis_veh: int = _vehicles.size() + _bridge_vehicles.size()
+	if _map_era() == 0:
+		vis_veh = 0
+		for v_s in _vehicles:
+			if not ((int(v_s["idx"]) % 2 == 1) and (int(v_s["bus_idx"]) < 0)):
+				vis_veh += 1
+		for bi_s in range(_bridge_vehicles.size()):
+			if bi_s % 2 == 0:
+				vis_veh += 1
 	return {
-		"vehicles": _vehicles.size() + _bridge_vehicles.size(),
+		"vehicles": vis_veh,
 		"walkers": _peds.size() + _street_peds.size(),
 		"seated": _seated_peds.size(),
 		"cyclists": _cyclists.size(),
@@ -560,6 +573,13 @@ func _step_vehicles(delta: float) -> void:
 	var dt_s: float = clampf(delta, 0.0, 0.06)
 	var v_cnt: int = _vehicles.size()
 	# O(N) 预提取类型化标量快照（复用实例级缓冲数组，零每帧分配）
+	var is_era0: bool = (_map_era() == 0)
+	var hidden_xf: Transform3D = Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -200.0, 0.0))
+	if _veh_arr_hide.size() != v_cnt:
+		_veh_arr_hide.resize(v_cnt)
+	for kh in range(v_cnt):
+		var vkh: Dictionary = _vehicles[kh]
+		_veh_arr_hide[kh] = 1 if (is_era0 and (int(vkh["idx"]) % 2 == 1) and (int(vkh["bus_idx"]) < 0)) else 0
 	if dt_s > 0.0 and v_cnt > 0:
 		if _veh_arr_ns.size() != v_cnt:
 			_veh_arr_ns.resize(v_cnt)
@@ -586,6 +606,7 @@ func _step_vehicles(delta: float) -> void:
 			_veh_arr_hw[k] = float(vk.get("half_w", 1.05))
 			_veh_arr_lim[k] = float(vk["limit"])
 	var arr_ns: PackedByteArray = _veh_arr_ns
+	var arr_hide: PackedByteArray = _veh_arr_hide
 	var arr_dir: PackedFloat32Array = _veh_arr_dir
 	var arr_axis: PackedFloat32Array = _veh_arr_axis
 	var arr_off: PackedFloat32Array = _veh_arr_off
@@ -597,6 +618,8 @@ func _step_vehicles(delta: float) -> void:
 	var arr_lim: PackedFloat32Array = _veh_arr_lim
 	for vi in range(v_cnt):
 		var v: Dictionary = _vehicles[vi]
+		var i: int = int(v["idx"])
+		var v_hidden: bool = (arr_hide[vi] == 1)
 		var v_ns: bool = (arr_ns[vi] == 1) if dt_s > 0.0 else bool(v["ns"])
 		var v_dir: float = arr_dir[vi] if dt_s > 0.0 else float(v["dir"])
 		var v_axis: float = arr_axis[vi] if dt_s > 0.0 else float(v["axis"])
@@ -615,7 +638,8 @@ func _step_vehicles(delta: float) -> void:
 		if dt_s > 0.0:
 			var v_ns_b: int = arr_ns[vi]
 			for oi in range(v_cnt):
-				if oi == vi:
+				# 可见车绝不为 1984 隐身车让行（杜绝空路口刹停）；隐身车仍避让真实车辆以防切年代显现时叠车
+				if oi == vi or (not v_hidden and arr_hide[oi] == 1):
 					continue
 				var o_ns_b: int = arr_ns[oi]
 				var o_dir: float = arr_dir[oi]
@@ -679,16 +703,7 @@ func _step_vehicles(delta: float) -> void:
 				t_next += span
 			v["t"] = t_next
 			arr_t[vi] = t_next
-		var t_draw: float = float(v["t"])
-		var car_xf: Transform3D
-		if v_ns:
-			car_xf = Transform3D(rot_0 if v_dir > 0.0 else rot_pi, Vector3(v_lane_coord, 0.22, t_draw))
-		else:
-			car_xf = Transform3D(rot_p90 if v_dir > 0.0 else rot_n90, Vector3(t_draw, 0.22, v_lane_coord))
-		var i: int = int(v["idx"])
-		var hide_1984: bool = (_map_era() == 0) and (i % 2 == 1) and (int(v["bus_idx"]) < 0)
-		var hidden_xf: Transform3D = Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -200.0, 0.0))
-		if hide_1984:
+		if v_hidden:
 			_veh_body_mm.set_instance_transform(i, hidden_xf)
 			_veh_hl_mm.set_instance_transform(i, hidden_xf)
 			_veh_tl_mm.set_instance_transform(i, hidden_xf)
@@ -703,6 +718,12 @@ func _step_vehicles(delta: float) -> void:
 			if ti_h >= 0:
 				_veh_taxi_sign_mm.set_instance_transform(ti_h, hidden_xf)
 			continue
+		var t_draw: float = float(v["t"])
+		var car_xf: Transform3D
+		if v_ns:
+			car_xf = Transform3D(rot_0 if v_dir > 0.0 else rot_pi, Vector3(v_lane_coord, 0.22, t_draw))
+		else:
+			car_xf = Transform3D(rot_p90 if v_dir > 0.0 else rot_n90, Vector3(t_draw, 0.22, v_lane_coord))
 		_veh_body_mm.set_instance_transform(i, car_xf * (v["xf_body"] as Transform3D))
 		_veh_hl_mm.set_instance_transform(i, car_xf * (v["xf_hl"] as Transform3D))
 		_veh_tl_mm.set_instance_transform(i, car_xf * (v["xf_tl"] as Transform3D))
@@ -949,7 +970,17 @@ func _init_bridge_vehicles() -> void:
 func _step_bridge_vehicles(delta: float) -> void:
 	if _bridge_vehicles.is_empty() or _bridge_veh_body_mm == null:
 		return
+	var is_era0: bool = (_map_era() == 0)
+	var hidden_xf: Transform3D = Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0.0, -200.0, 0.0))
 	for i in range(_bridge_vehicles.size()):
+		if is_era0 and (i % 2 == 1):
+			_bridge_veh_body_mm.set_instance_transform(i, hidden_xf)
+			_bridge_veh_cabin_mm.set_instance_transform(i, hidden_xf)
+			_bridge_veh_hl_mm.set_instance_transform(i * 2, hidden_xf)
+			_bridge_veh_hl_mm.set_instance_transform(i * 2 + 1, hidden_xf)
+			_bridge_veh_tl_mm.set_instance_transform(i * 2, hidden_xf)
+			_bridge_veh_tl_mm.set_instance_transform(i * 2 + 1, hidden_xf)
+			continue
 		var bv: Dictionary = _bridge_vehicles[i]
 		var min_t: float = float(bv["min_t"])
 		var max_t: float = float(bv["max_t"])

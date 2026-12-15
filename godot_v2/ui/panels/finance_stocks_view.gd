@@ -844,7 +844,7 @@ static func render_stocks(
 		ThemeFactory.style_role_button(b_so, "neutral", 7)
 		if so_cd > 0 or so_rem <= 0:
 			b_so.disabled = true
-		b_so.pressed.connect(func() -> void: on_action.call(StockSim.execute_secondary_offering(state, data), "coin"))
+		b_so.pressed.connect(func() -> void: on_action.call(StockSim.execute_secondary_offering(state, data), "cash"))
 		iv.add_child(b_so)
 
 		# v3.1 年度业绩指引对赌（1-9 月发布承诺，12 月开奖）

@@ -355,7 +355,7 @@ static func render_credits(body: VBoxContainer) -> void:
 	htop.add_theme_constant_override("separation", 10)
 	hv.add_child(htop)
 	htop.add_child(UiWidgets.make_label("《创业之路》", 22, ThemeFactory.COL_TEXT, true))
-	htop.add_child(UiWidgets.make_badge("v%s · 1984 典藏版" % ver_s, ThemeFactory.COL_GOLD, Color.WHITE))
+	htop.add_child(UiWidgets.make_badge("v%s · 1984 典藏版" % ver_s, ThemeFactory.COL_GOLD, ThemeFactory.COL_BRAND_NAVY))
 	hv.add_child(UiWidgets.make_label("1984 — 2026  ·  中关村实景沙盘与现代科技公司双主视图商业模拟经营游戏", 13, ThemeFactory.COL_TEXT_SUB))
 
 	var wide_tex: Texture2D = ThemeFactory.get_brand_logo_wide_tex()

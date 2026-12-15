@@ -549,7 +549,7 @@ static func _build_talent_card(
 			UiWidgets.apply_affordability(b_lab, state.cash, fee, full_seats)
 			if full_seats:
 				b_lab.tooltip_text = "办公工位已满（%d/%d），请先扩建写字楼" % [state.staff.size(), EstateSim.total_staff_capacity(state)]
-			b_lab.pressed.connect(func() -> void: on_notify.call(NpcEventSim.hire_generic_candidate(state, tid, "lab") if is_gen else TalentSim.hire_talent(state, data, tid, "lab")))
+			b_lab.pressed.connect(func() -> void: on_notify.call(NpcEventSim.hire_generic_candidate(state, tid, "lab") if is_gen else TalentSim.hire_talent(state, data, tid, "lab"), "unlock"))
 			on_guide_pulse.call(b_lab, "hire_lab")
 			brow.add_child(b_lab)
 			var b_sal: Button = Button.new()
@@ -563,7 +563,7 @@ static func _build_talent_card(
 			UiWidgets.apply_affordability(b_sal, state.cash, fee, full_seats)
 			if full_seats:
 				b_sal.tooltip_text = "办公工位已满（%d/%d），请先扩建写字楼" % [state.staff.size(), EstateSim.total_staff_capacity(state)]
-			b_sal.pressed.connect(func() -> void: on_notify.call(NpcEventSim.hire_generic_candidate(state, tid, "sales") if is_gen else TalentSim.hire_talent(state, data, tid, "sales")))
+			b_sal.pressed.connect(func() -> void: on_notify.call(NpcEventSim.hire_generic_candidate(state, tid, "sales") if is_gen else TalentSim.hire_talent(state, data, tid, "sales"), "unlock"))
 			brow.add_child(b_sal)
 			var b_mg: Button = Button.new()
 			b_mg.text = "%s管理 %s" % [verb_s, fee_tag]
@@ -576,7 +576,7 @@ static func _build_talent_card(
 			UiWidgets.apply_affordability(b_mg, state.cash, fee, full_seats)
 			if full_seats:
 				b_mg.tooltip_text = "办公工位已满（%d/%d），请先扩建写字楼" % [state.staff.size(), EstateSim.total_staff_capacity(state)]
-			b_mg.pressed.connect(func() -> void: on_notify.call(NpcEventSim.hire_generic_candidate(state, tid, "mgmt") if is_gen else TalentSim.hire_talent(state, data, tid, "mgmt")))
+			b_mg.pressed.connect(func() -> void: on_notify.call(NpcEventSim.hire_generic_candidate(state, tid, "mgmt") if is_gen else TalentSim.hire_talent(state, data, tid, "mgmt"), "unlock"))
 			brow.add_child(b_mg)
 	return card
 

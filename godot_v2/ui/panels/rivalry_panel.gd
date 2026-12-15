@@ -262,7 +262,7 @@ static func _render_spy_tab(
 		if bool(sm_info["can_host"]):
 			b_sm.text = "主办生态标准峰会"
 			ThemeFactory.style_accent_button(b_sm, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER, Color.WHITE, 8)
-			b_sm.pressed.connect(func() -> void: on_action.call(RivalrySim.host_industry_summit(state), "milestone"))
+			b_sm.pressed.connect(func() -> void: on_action.call(RivalrySim.host_industry_summit(state), "fanfare"))
 		else:
 			b_sm.text = String(sm_info["reason"]).left(14)
 			b_sm.tooltip_text = String(sm_info["reason"])
@@ -391,7 +391,10 @@ static func _render_diplomacy_law_tab(
 			UiWidgets.attach_button_juice(b_ip)
 			var pl_id: int = int(pl_case.get("id", -1))
 			UiWidgets.apply_affordability(b_ip, state.cash, int(pl_est.get("lawyer_fee", 0)))
-			b_ip.pressed.connect(func() -> void: on_action.call(RivalrySim.resolve_lawsuit(state, pl_id, "litigate", rng), "fanfare"))
+			b_ip.pressed.connect(func() -> void:
+				var lres: Dictionary = RivalrySim.resolve_lawsuit(state, pl_id, "litigate", rng)
+				on_action.call(lres, "fanfare" if bool(lres.get("won", false)) else "alert")
+			)
 		ip_btn_row.add_child(b_ip)
 		if state.active_lawsuits.is_empty():
 			var lc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE)
@@ -419,7 +422,10 @@ static func _render_diplomacy_law_tab(
 				b_lit.text = "律师开庭 (%s·胜%d%%)" % [ThemeFactory.fmt_compact_money(law_fee), int(est_law["win_pct"])]
 				ThemeFactory.style_accent_button(b_lit, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
 				UiWidgets.apply_affordability(b_lit, state.cash, law_fee)
-				b_lit.pressed.connect(func() -> void: on_action.call(RivalrySim.resolve_lawsuit(state, lwid, "litigate", rng), "fanfare"))
+				b_lit.pressed.connect(func() -> void:
+					var lres2: Dictionary = RivalrySim.resolve_lawsuit(state, lwid, "litigate", rng)
+					on_action.call(lres2, "fanfare" if bool(lres2.get("won", false)) else "alert")
+				)
 				lhb.add_child(b_lit)
 
 				var b_set: Button = Button.new()
