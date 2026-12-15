@@ -1407,7 +1407,8 @@ static func total_store_capacity(state: GameState) -> int:
 		cap += int(s.get("store_capacity", 0))
 	var fac_extra: int = int(facility_bonuses(state).get("extra_store_capacity", 0))
 	var base_cap: int = maxi(65, cap) + fac_extra
-	return int(round(float(base_cap) * era_capacity_scale(state.year)))
+	var era_b: Dictionary = ProgressionSim.era_and_strategy_bonuses(state)
+	return int(round(float(base_cap) * era_capacity_scale(state.year) * float(era_b.get("store_cap_mult", 1.0))))
 
 
 static func total_rd_bonus(state: GameState) -> float:

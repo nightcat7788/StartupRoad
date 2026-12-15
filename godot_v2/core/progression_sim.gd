@@ -11,11 +11,11 @@ const FEATURE_META: Dictionary = {
 	"ipo": {"name": "企业 IPO 上市", "hint": "1992年04月【南巡春风与股份制改造】后解锁"},
 	"ma": {"name": "战略并购 M&A", "hint": "1992年04月 或完成 IPO / 声望达到 45 后解锁"},
 	"cat_internet": {"name": "互联网与即时通讯研发", "hint": "2000年01月 互联网与即时通讯赛道解锁"},
-	"mega_chain": {"name": "全国连锁数码大卖场", "hint": "2001年01月 中央商办大道与全国渠道扩张"},
+	"mega_chain": {"name": "全国连锁数码大卖场", "hint": "2001年01月 解锁多店连锁协同（≥2 处商办/卖场总吞吐 +15%）"},
 	"cat_phone": {"name": "智能手机与移动终端研发", "hint": "2008年01月 智能手机与移动终端赛道解锁"},
-	"ecom": {"name": "电商自营与全国分销", "hint": "2010年01月 电商渠道与自研分销网络"},
+	"ecom": {"name": "电商自营与全国分销", "hint": "2010年01月 解锁线上直营减负（自研实体客流负荷 -35%、分销带宽 +15%）"},
 	"cat_cloud": {"name": "云计算与大数据平台研发", "hint": "2013年01月 云计算与大数据赛道解锁"},
-	"xinchuang": {"name": "信创与政企自主生态", "hint": "2018年01月 信创政企合作与自主生态"},
+	"xinchuang": {"name": "信创与政企自主生态", "hint": "2018年01月 解锁政企信创集采长单（招标频率 +18%、单量 +25%、单价 +16%）"},
 	"cat_ai": {"name": "大模型与 AI 算力研发", "hint": "2020年01月 大模型与智能算力赛道解锁"},
 }
 
@@ -81,6 +81,62 @@ static func unlock_feature(state: GameState, feat: String) -> bool:
 	return true
 
 
+static func era_and_strategy_bonuses(state: GameState) -> Dictionary:
+	# 聚合 2001+ 三大时代解锁（mega_chain / ecom / xinchuang）与 9 个高光战略抉择 Flag 的真实数值回响
+	if state == null:
+		return {
+			"mega_chain_active": false, "ecom_active": false, "xinchuang_active": false,
+			"store_cap_mult": 1.0, "ecom_store_load_mult": 1.0, "dist_bw_mult": 1.0,
+			"tender_prob_bonus": 0.0, "tender_qty_mult": 1.0, "tender_price_bonus": 0.0,
+			"sales_mult_bonus": 0.0, "rd_quality_bonus": 0, "ops_cost_discount": 0.0,
+			"ipo_raise_mult": 1.0, "ipo_price_mult": 1.0, "credit_mult_bonus": 0.0,
+			"ma_discount": 0.0, "patent_mult_bonus": 0.0,
+		}
+	var sf: Dictionary = state.story_flags
+	var commercial_sites: int = 0
+	for s in state.owned_sites:
+		var rl: String = String((s as Dictionary).get("role", ""))
+		if rl == "hq" or rl == "store":
+			commercial_sites += 1
+	var mega_on: bool = is_unlocked(state, "mega_chain") and commercial_sites >= 2
+	var ecom_on: bool = is_unlocked(state, "ecom")
+	var xc_on: bool = is_unlocked(state, "xinchuang")
+
+	var store_cap_mult: float = 1.15 if mega_on else 1.0
+	var ecom_load_m: float = 0.65 if ecom_on else 1.0
+	var dist_bw_m: float = (1.15 if ecom_on else 1.0) + (0.10 if bool(sf.get("crown_eco_expansion", false)) else 0.0)
+	var tender_prob: float = 0.18 if xc_on else 0.0
+	var tender_qty_m: float = 1.25 if xc_on else 1.0
+	var tender_price: float = (0.16 if xc_on else 0.0) + (0.08 if bool(sf.get("sprint_allin", false)) else 0.0)
+	var sales_b: float = (0.06 if bool(sf.get("crown_eco_expansion", false)) else 0.0) + (0.08 if bool(sf.get("sprint_allin", false)) else 0.0)
+	var rd_q: int = (2 if bool(sf.get("strategy_organic_rd", false)) else 0) + (3 if bool(sf.get("crown_tech_moat", false)) else 0) + (2 if bool(sf.get("sprint_legacy", false)) else 0)
+	var ops_d: float = (0.03 if bool(sf.get("route_industrial_steady", false)) else 0.0) + (0.04 if bool(sf.get("sprint_legacy", false)) else 0.0)
+	var ipo_raise_m: float = 1.0 + (0.08 if bool(sf.get("route_capital_ipo", false)) else 0.0) + (0.06 if bool(sf.get("ipo_roadshow_done", false)) else 0.0)
+	var ipo_price_m: float = 1.10 if bool(sf.get("ipo_roadshow_done", false)) else 1.0
+	var credit_b: float = 0.10 if bool(sf.get("route_capital_ipo", false)) else 0.0
+	var ma_disc: float = 0.08 if bool(sf.get("strategy_ma_focus", false)) else 0.0
+	var pat_b: float = 0.10 if bool(sf.get("crown_tech_moat", false)) else 0.0
+	return {
+		"mega_chain_active": mega_on,
+		"ecom_active": ecom_on,
+		"xinchuang_active": xc_on,
+		"store_cap_mult": store_cap_mult,
+		"ecom_store_load_mult": ecom_load_m,
+		"dist_bw_mult": dist_bw_m,
+		"tender_prob_bonus": tender_prob,
+		"tender_qty_mult": tender_qty_m,
+		"tender_price_bonus": tender_price,
+		"sales_mult_bonus": sales_b,
+		"rd_quality_bonus": rd_q,
+		"ops_cost_discount": ops_d,
+		"ipo_raise_mult": ipo_raise_m,
+		"ipo_price_mult": ipo_price_m,
+		"credit_mult_bonus": credit_b,
+		"ma_discount": ma_disc,
+		"patent_mult_bonus": pat_b,
+	}
+
+
 static func sync_feature_unlocks(state: GameState, events: Array) -> Array:
 	var newly: Array = []
 	for feat in ["research", "rivalry", "factory", "espionage_law", "stock_market", "ipo", "ma", "cat_internet", "mega_chain", "cat_phone", "ecom", "cat_cloud", "xinchuang", "cat_ai"]:
@@ -116,7 +172,8 @@ static func check_era_events(state: GameState, data: DataLoader, events: Array) 
 		var ev_m: int = int(ev.get("month", 0))
 		var ev_ym: int = ev_y * 12 + ev_m
 		var is_conditional: bool = (not req_protag.is_empty()) or (not req_flag.is_empty())
-		var date_ok: bool = (ev_y == state.year and ev_m == state.month) or (is_conditional and cur_ym >= ev_ym and cur_ym <= ev_ym + 18)
+		var is_dyn_win: bool = bool(ev.get("dynamic_window", false))
+		var date_ok: bool = (ev_y == state.year and ev_m == state.month) or (is_conditional and cur_ym >= ev_ym and (is_dyn_win or cur_ym <= ev_ym + 18))
 		if date_ok:
 			state.triggered_event_ids[eid] = true
 			state.pending_era_event = ev.duplicate(true)

@@ -1327,7 +1327,7 @@ static func _finalize_product(
 		has_pred_fin = true
 		prev_best_q = maxi(prev_best_q, int(existing_p.get("weighted_score", 0)))
 		prev_units = maxi(prev_units, int(existing_p.get("total_sold", 0)))
-	var setup_raw: float = effective_tech * 0.60 + 2.0 + support_syn + rd_q_from_bonus + role_q_bonus + spec_q_bonus + leg_q_bonus + dist_q_bonus + fac_q_bonus + protag_q_bonus + plat_q_fin + bt_q_mod + rt_q_mod + ag_q_bonus + req_q_delta
+	var setup_raw: float = effective_tech * 0.60 + 2.0 + support_syn + rd_q_from_bonus + role_q_bonus + spec_q_bonus + leg_q_bonus + dist_q_bonus + fac_q_bonus + protag_q_bonus + float(int(ProgressionSim.era_and_strategy_bonuses(state).get("rd_quality_bonus", 0))) + plat_q_fin + bt_q_mod + rt_q_mod + ag_q_bonus + req_q_delta
 	var dev_exec_mod: float = pace_q_mod + extra_fund_q + qa_q_bonus + bug_q_mod + early_gap_pen
 	var base_q: float = expected_base_q(setup_raw, ver, prev_best_q, bt_q_mod + rt_q_mod) + dev_exec_mod
 	var dim_scores: Array = []
@@ -1630,7 +1630,7 @@ static func estimate_patent_license_offer(state: GameState, data: DataLoader, pr
 	var q_factor: float = clampf(float(score - 60) / 25.0, 0.45, 1.45)
 	var recorded_dev: int = int(prod.get("dev_cost", 0))
 	var base_dev_ref: float = float(recorded_dev) if recorded_dev > 0 else float(int(cat.get("dev_cost", 20000))) * EstateSim.era_rd_cost_mult(ref_year)
-	var pat_perk: float = 1.0 + float(EstateSim.protagonist_perk_info(state.protagonist_id).get("patent_bonus", 0.0))
+	var pat_perk: float = 1.0 + float(EstateSim.protagonist_perk_info(state.protagonist_id).get("patent_bonus", 0.0)) + float(ProgressionSim.era_and_strategy_bonuses(state).get("patent_mult_bonus", 0.0))
 	var route_pat_m: float = float(prod.get("patent_mult", 1.0)) * float(tech_platform_bonuses(state).get("patent_mult", 1.0))
 	# 倍率乘在封顶之前，单次首付锚定原始研发投入 0.65x（院所专家身份可放宽至 0.65x * pat_perk），杜绝零销售白嫖 4-14x 暴利
 	var raw_upfront: int = int(round(float(base_p) * (8.0 + coeff * 1.8) * q_factor * maxf(1.0, ops_m * 0.75) * pat_perk * route_pat_m / 1000.0)) * 1000

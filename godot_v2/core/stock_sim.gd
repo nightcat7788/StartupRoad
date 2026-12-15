@@ -2,7 +2,7 @@ class_name StockSim
 extends RefCounted
 
 const TRADE_FEE_RATE: float = 0.002
-const BASE_BANK_LOAN_MONTHLY_RATE: float = 0.0065
+const BASE_BANK_LOAN_MONTHLY_RATE: float = 0.0090
 const HARDCORE_LOAN_MULT: float = 1.25
 
 
@@ -85,8 +85,8 @@ static func get_stock(state: GameState, stock_id: int) -> Dictionary:
 
 
 static func max_position_value_per_stock(state: GameState) -> int:
-	# 单只股票持仓上限随年代扩容（1991≈¥350万 -> 2005≈¥1,020万 -> 2026≈¥2,700万），让股市辅助资本运作而不替代主业
-	return int(round(2000000.0 * EstateSim.era_economy_mult(state.year) / 100000.0)) * 100000
+	# 单只股票持仓上限随物价 CPI 扩容（1991≈¥350万 -> 2005≈¥880万 -> 2026≈¥2,720万），让股市辅助资本运作而不替代主业
+	return int(round(1700000.0 * EstateSim.era_ops_mult(state.year) / 100000.0)) * 100000
 
 
 static func buy_stock(state: GameState, stock_id: int, shares: int) -> Dictionary:
@@ -178,7 +178,7 @@ static func max_bank_credit(state: GameState, data: DataLoader) -> int:
 	var base_cap: int = int(round(15000000.0 * econ_m))
 	var max_cap: int = int(round(20000000.0 * econ_m))
 	var base_limit: float = float(clampi(int(round(float(nw) * 0.45)) + int(round(float(state.reputation) * 2500.0 * ops_m)), 100000, base_cap))
-	var credit_mult: float = 1.0 + float(TalentSim.mgmt_bonus_summary(state).get("credit_bonus", 0.0)) + float(EstateSim.district_bonus_summary(state, data).get("office_credit_bonus", 0.0))
+	var credit_mult: float = 1.0 + float(TalentSim.mgmt_bonus_summary(state).get("credit_bonus", 0.0)) + float(EstateSim.district_bonus_summary(state, data).get("office_credit_bonus", 0.0)) + float(ProgressionSim.era_and_strategy_bonuses(state).get("credit_mult_bonus", 0.0))
 	var limit: int = clampi(int(round(base_limit * credit_mult)), 100000, max_cap)
 	return maxi(0, limit - state.debt)
 
@@ -236,16 +236,17 @@ static func execute_ipo(state: GameState, data: DataLoader) -> Dictionary:
 	if not bool(req["eligible"]):
 		return {"ok": false, "msg": "尚未满足上市条件（需净资产≥%s、声望≥60、自研≥2款且负债率低）。" % ThemeFactory.fmt_compact_money(int(req["need_net_worth"]))}
 	var nw: int = int(req["net_worth"])
+	var strat_ipo: Dictionary = ProgressionSim.era_and_strategy_bonuses(state)
 	var raise_cap: int = maxi(25000000, int(round(12000000.0 * EstateSim.era_economy_mult(state.year))))
-	var raise_cash: int = clampi(int(round(float(nw) * 0.42)), 1500000, raise_cap)
+	var raise_cash: int = clampi(int(round(float(nw) * 0.42 * float(strat_ipo.get("ipo_raise_mult", 1.0)))), 1500000, raise_cap)
 	state.cash += raise_cash
 	state.record_ledger("financing_in", raise_cash)
 	state.ipo_completed = true
-	state.ipo_valuation = nw * 3
+	state.ipo_valuation = int(round(float(nw) * 3.0 * float(strat_ipo.get("ipo_price_mult", 1.0))))
 	state.ipo_year = state.year
 	state.add_reputation(15)
 	# 在科创股市正式挂牌本公司股票（第 21 只）
-	var ipo_price: float = snappedf(clampf(float(nw) / maxf(60000.0, 45000.0 * EstateSim.era_ops_mult(state.year)), 28.0, 260.0), 0.01)
+	var ipo_price: float = snappedf(clampf(float(nw) * float(strat_ipo.get("ipo_price_mult", 1.0)) / maxf(60000.0, 45000.0 * EstateSim.era_ops_mult(state.year)), 28.0, 260.0), 0.01)
 	var founder_shares: int = 10000
 	var founder_equity_val: int = int(round(float(founder_shares) * ipo_price))
 	state.stocks.insert(0, {

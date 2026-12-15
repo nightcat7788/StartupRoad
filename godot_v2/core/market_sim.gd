@@ -476,7 +476,8 @@ static func _settle_distributors_monthly(state: GameState, data: DataLoader, rng
 	var lab_cnt_d: int = int(TalentSim.room_power(state, "lab").get("count", 0))
 	var cap_s_d: float = EstateSim.era_capacity_scale(state.year)
 	var store_cap_d: int = EstateSim.total_store_capacity(state)
-	var dist_bw_rem: int = maxi(90, int(round(120.0 + float(sales_cnt_d * 45 + lab_cnt_d * 25) * maxf(1.0, cap_s_d * 0.55) + float(store_cap_d) * 0.60)))
+	var era_b_d: Dictionary = ProgressionSim.era_and_strategy_bonuses(state)
+	var dist_bw_rem: int = maxi(90, int(round((120.0 + float(sales_cnt_d * 45 + lab_cnt_d * 25) * maxf(1.0, cap_s_d * 0.55) + float(store_cap_d) * 0.60) * float(era_b_d.get("dist_bw_mult", 1.0)))))
 	var bw_capped: bool = false
 	var tot_u: int = 0
 	var tot_rev: int = 0
@@ -2926,9 +2927,12 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			var pat_lic_cnt: int = (op.get("patent_licensed_rivals", []) as Array).size()
 			var pat_dilute: float = maxf(0.72, 1.0 - float(pat_lic_cnt) * 0.14)
 			var suite_mult: float = 1.0 + float(suite_cat_map.get(int(op.get("category_id", -1)), 0.0))
-			var raw_fo: float = 24.0 * mkt_era_scale * price_tier_o * sales_mult * score_f * age_decay * price_factor * comp_of * mkt_fo * ad_boosto * aw_mult_o * ch_vol_m * prot_net_m * eco_mult * suite_mult * flash_mult * district_traffic_mult * wave_mult * hype_mult * pat_dilute * season_mult * rng.randf_range(0.94, 1.15)
+			var strat_b_o: Dictionary = ProgressionSim.era_and_strategy_bonuses(state)
+			var strat_sales_m: float = 1.0 + float(strat_b_o.get("sales_mult_bonus", 0.0))
+			var raw_fo: float = 24.0 * mkt_era_scale * price_tier_o * sales_mult * strat_sales_m * score_f * age_decay * price_factor * comp_of * mkt_fo * ad_boosto * aw_mult_o * ch_vol_m * prot_net_m * eco_mult * suite_mult * flash_mult * district_traffic_mult * wave_mult * hype_mult * pat_dilute * season_mult * rng.randf_range(0.94, 1.15)
 			raw_u_o = mini(stock, maxi(1, int(round(raw_fo))))
-			total_store_load += maxi(1, int(round(float(raw_u_o) * float(ch_info["store_load_ratio"]))))
+			var eff_load_ratio: float = float(ch_info["store_load_ratio"]) * float(strat_b_o.get("ecom_store_load_mult", 1.0))
+			total_store_load += maxi(1, int(round(float(raw_u_o) * eff_load_ratio)))
 			# 软件盗版高发预警（每 8 月最多提示一次，引导升级反盗版加密）
 			var p_drag_val: float = float(prot_drag.get("piracy_pct", 0.0))
 			if p_drag_val >= 0.07 and (state.turn_index - int(op.get("last_piracy_alert_turn", -99))) >= 8:
@@ -3298,12 +3302,16 @@ static func _spawn_monthly_orders(state: GameState, rng: RandomNumberGenerator, 
 	var dist_o: Dictionary = EstateSim.district_bonus_summary(state, data)
 	var mgmt_o: Dictionary = TalentSim.mgmt_bonus_summary(state)
 	var tier_o: Dictionary = EstateSim.office_tier_bonuses(state)
-	var extra_tender_prob: float = clampf(float(dist_o.get("office_tender_bonus", 0.0)) + float(mgmt_o.get("tender_bonus", 0.0)), 0.0, 0.45)
+	var strat_o: Dictionary = ProgressionSim.era_and_strategy_bonuses(state)
+	var extra_tender_prob: float = clampf(float(dist_o.get("office_tender_bonus", 0.0)) + float(mgmt_o.get("tender_bonus", 0.0)) + float(strat_o.get("tender_prob_bonus", 0.0)), 0.0, 0.65)
 	var spawn_tender: bool = (state.turn_index % 2 == 1) or (rng.randf() < extra_tender_prob)
 	if spawn_tender and state.pending_orders.size() < 4:
 		var item2: Dictionary = _pick_weighted_order_item(pool, rng)
-		var qty2: int = _clean_batch_qty(float(45 + (state.turn_index % 4) * 20) * mkt_ord_scale, 18)
-		var tender_price_mult: float = 1.0 + float(dist_o.get("office_tender_price_bonus", 0.0)) + float(tier_o.get("tender_price_bonus", 0.0)) + float(EstateSim.protagonist_perk_info(state.protagonist_id).get("tender_price_bonus", 0.0))
+		var is_own_t: bool = String(item2["key"]).begins_with("own:")
+		var xc_qty_m: float = float(strat_o.get("tender_qty_mult", 1.0)) if is_own_t else 1.0
+		var xc_price_b: float = float(strat_o.get("tender_price_bonus", 0.0)) if is_own_t else 0.0
+		var qty2: int = _clean_batch_qty(float(45 + (state.turn_index % 4) * 20) * mkt_ord_scale * xc_qty_m, 18)
+		var tender_price_mult: float = 1.0 + float(dist_o.get("office_tender_price_bonus", 0.0)) + float(tier_o.get("tender_price_bonus", 0.0)) + float(EstateSim.protagonist_perk_info(state.protagonist_id).get("tender_price_bonus", 0.0)) + xc_price_b
 		var price2: int = int(round(float(item2["price"]) * rng.randf_range(1.04, 1.12) * tender_price_mult))
 		var tender: Dictionary = {
 			"id": state.next_order_id,

@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 381,
-  "uncompressed_bytes": 51193483,
+  "uncompressed_bytes": 51204766,
   "files": [
     {
       "path": ".gitattributes",
@@ -1400,8 +1400,8 @@
     },
     {
       "path": "godot_v2/core/estate_sim.gd",
-      "size": 72289,
-      "sha256": "e64b4668d99d8ced1fe47959e46c4d5d4e88ff15feba09d1420dc344d29a4ce2"
+      "size": 72403,
+      "sha256": "3265eaebaf7400fe0108f51a19b1be930dc65e31c7a675b6c9046bfcbeb57b00"
     },
     {
       "path": "godot_v2/core/factory_sim.gd",
@@ -1430,8 +1430,8 @@
     },
     {
       "path": "godot_v2/core/market_sim.gd",
-      "size": 165927,
-      "sha256": "fe6b51775b1f1d25b771eb2d5d4f6cb0655261733ae39f1c3e8d8b4bd2a567bf"
+      "size": 166709,
+      "sha256": "814e1e6c5ee25c510f0cf8e38d9c10543f5f82ca1e65e7c9ca0e697931713bb1"
     },
     {
       "path": "godot_v2/core/notice_flow_controller.gd",
@@ -1445,8 +1445,8 @@
     },
     {
       "path": "godot_v2/core/operations_sim.gd",
-      "size": 105863,
-      "sha256": "0543803645749739dd3b5c4487f07e3d06d85f357b331f57aeea883609f19afc"
+      "size": 106037,
+      "sha256": "eaeed3a9c39d5adf19cc2609ea164cacedf8a994ed21499e9344bfd9a7ac3fe5"
     },
     {
       "path": "godot_v2/core/platform_bridge.gd",
@@ -1460,8 +1460,8 @@
     },
     {
       "path": "godot_v2/core/progression_sim.gd",
-      "size": 39903,
-      "sha256": "feeccfb8a4e8e5a93c293d20be155b3330028f77d007027315465d625f56c7c9"
+      "size": 43096,
+      "sha256": "a5d1cadd0b3055a1127b508433e4cfc0e54a5824df9ddfe31c1c854bd0dfff17"
     },
     {
       "path": "godot_v2/core/quest_sim.gd",
@@ -1475,8 +1475,8 @@
     },
     {
       "path": "godot_v2/core/rivalry_sim.gd",
-      "size": 42066,
-      "sha256": "0392e8e05c1676de155e4f9173a268fc149e0cb535710554426500d9c539d184"
+      "size": 43016,
+      "sha256": "5c59af4bb5cb48ed9b155d7fff029651c53fdfa335f0800874463b8d12959ade"
     },
     {
       "path": "godot_v2/core/save_flow_controller.gd",
@@ -1490,8 +1490,8 @@
     },
     {
       "path": "godot_v2/core/stock_sim.gd",
-      "size": 35671,
-      "sha256": "e2613d589c3f4244230eb12fb5ab9687ef474d583932ddee42ef1b471b282fe2"
+      "size": 35991,
+      "sha256": "492b9e11974f43d295a5cc441c5fa04ee01c3bed53644e1e409a613e85896767"
     },
     {
       "path": "godot_v2/core/talent_sim.gd",
@@ -1500,13 +1500,13 @@
     },
     {
       "path": "godot_v2/core/turn_engine.gd",
-      "size": 35572,
-      "sha256": "fc195865a78576c451270fd792c048dda0232bea85c964f249f528bbc0f9d115"
+      "size": 35744,
+      "sha256": "b59f034a945dca6c0f4b04978cd56c6c3292c7c176ba2e919f9d782db9c0ab92"
     },
     {
       "path": "godot_v2/data/catalog_products.json",
       "size": 96413,
-      "sha256": "d30a1ee931e4bf06cd469354af1c817ec5ca87602daf1af88aa8265772d9169a"
+      "sha256": "cd75bec6e9af13160ce23b6933a69e79b10b58f37c17989d26cc512c69e7e106"
     },
     {
       "path": "godot_v2/data/categories.json",
@@ -1530,8 +1530,8 @@
     },
     {
       "path": "godot_v2/data/events_milestones.json",
-      "size": 65585,
-      "sha256": "7fd668d7fd1f3ade039fbf83972fd4d7194b1dc8a147075eeb72402677cd26d7"
+      "size": 67388,
+      "sha256": "edea64c289582e7969fd4f799bfb4ec12c1ead5aee3fe6ae0ef3166dcfef3734"
     },
     {
       "path": "godot_v2/data/protagonists.json",
@@ -1715,8 +1715,8 @@
     },
     {
       "path": "godot_v2/tests/run_tests.gd",
-      "size": 77381,
-      "sha256": "1a09d5d1a5b03f462b952151839f5621b3cc20f83822d62b04b82c3147dd35ba"
+      "size": 77416,
+      "sha256": "5383f8628612b6d03d340d5bea8b5a7a8d80ac2483f8496da5733a358982fdc9"
     },
     {
       "path": "godot_v2/tests/stage2_anim_test.gd",
@@ -1725,8 +1725,8 @@
     },
     {
       "path": "godot_v2/tests/stage3_sim_test.gd",
-      "size": 141445,
-      "sha256": "e2f507d2251e283c9f7fbdc48a95153ca37f856533c318953f041440be820ff4"
+      "size": 145185,
+      "sha256": "12cf37f8747c81c854757eb43857a89056c36b8f5201c5534f01a3a887ab9d2c"
     },
     {
       "path": "godot_v2/tests/ui_smoke_test.gd",

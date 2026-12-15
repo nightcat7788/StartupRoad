@@ -56,7 +56,7 @@ func _init() -> void:
 	st_cb_rate.debt = 0
 	st_cb_rate.debt_monthly_rate = 0.0
 	var cb_loan: Dictionary = StockSim.take_bank_loan(st_cb_rate, data, 50000)
-	_assert(bool(cb_loan.get("ok", false)) and is_equal_approx(st_cb_rate.debt_monthly_rate, 0.004875), "comeback: base loan rate receives 0.75 multiplier")
+	_assert(bool(cb_loan.get("ok", false)) and is_equal_approx(st_cb_rate.debt_monthly_rate, StockSim.BASE_BANK_LOAN_MONTHLY_RATE * 0.75), "comeback: base loan rate receives 0.75 multiplier")
 	var st_hold: GameState = TurnEngine.create_new_game(data, "speculator", "持有成本", 2030)
 	st_hold.owned_sites = [
 		{"landmark_id": 1, "mode": "owned"},

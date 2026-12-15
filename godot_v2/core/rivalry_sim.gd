@@ -14,7 +14,8 @@ static func current_befriend_cost(state: GameState) -> int:
 
 
 static func spy_op_cost(state: GameState, op_type: String) -> int:
-	var base_c: int = 8000 if op_type == "market_intel" else (24000 if op_type == "tech_espionage" else 4500)
+	# 逆向技术情报调低于合法专利许可（¥15k vs ¥18k）并给更高进度爆发，形成“低价高风险 vs 合规稳健”的真实策略博弈
+	var base_c: int = 8000 if op_type == "market_intel" else (15000 if op_type == "tech_espionage" else 4500)
 	return int(round(float(base_c) * EstateSim.era_ops_mult(state.year) / 500.0)) * 500
 
 
@@ -117,14 +118,14 @@ static func run_spy_operation(state: GameState, data: DataLoader, op_type: Strin
 		state.spy_ops_done += 1
 		state.spy_last_turn_by_op[op_type] = state.turn_index
 		var proj: Dictionary = OperationsSim.primary_project(state)
-		proj["progress"] = minf(98.0, float(proj.get("progress", 0.0)) + 28.0)
-		var caught_prob: float = 0.14 if state.legal_shield_active else 0.28
+		proj["progress"] = minf(98.0, float(proj.get("progress", 0.0)) + 34.0)
+		var caught_prob: float = 0.12 if state.legal_shield_active else 0.24
 		if rng.randf() < caught_prob:
 			state.add_reputation(-8)
 			var fine_v: int = int(round(65000.0 * EstateSim.era_ops_mult(state.year) / 1000.0)) * 1000
 			_spawn_lawsuit(state, "defense", "友商联合法务部", "商业技术秘密纠纷", fine_v)
-			return {"ok": true, "msg": "【%s】研发进度飙升 +28%%，但行动暴露！声望 -8 并收到友商法院传票，请尽快在法务区应诉。" % String(proj["name"])}
-		var txt2: String = "%s 机密：成功获取友商架构参考，【%s】研发进度跃升 +28%%！" % [state.date_string(), String(proj["name"])]
+			return {"ok": true, "msg": "【%s】研发进度飙升 +34%%，但行动暴露！声望 -8 并收到友商法院传票，请尽快在法务区应诉。" % String(proj["name"])}
+		var txt2: String = "%s 机密：成功获取友商架构参考，【%s】研发进度跃升 +34%%！" % [state.date_string(), String(proj["name"])]
 		state.intel_reports.insert(0, {"date": state.date_string(), "kind": "技术情报", "text": txt2})
 		if state.intel_reports.size() > 8:
 			state.intel_reports.resize(8)
@@ -167,7 +168,16 @@ static func run_spy_operation(state: GameState, data: DataLoader, op_type: Strin
 			pt_rec["last_talk_turn"] = state.turn_index - 1
 		pt_rec["last_feedback"] = "“猎头朋友已帮您递过话了，我对贵司颇有兴趣，不妨详谈条件。”"
 		state.poach_talks[tkey_p] = pt_rec
-		var txt3: String = "%s 猎头线报：已秘密接洽友商高管【%s】，跳槽动心度直涨 +35%%、挖角违约金享 5 折且免声望门槛！" % [state.date_string(), String(target["name"])]
+		# 猎头渗透不再零风险白嫖：有概率被原雇主察觉导致外交关系恶化与轻微口碑受损（法务防火墙可降险）
+		var poach_risk: float = 0.12 if state.legal_shield_active else 0.22
+		var exposed_note: String = ""
+		if rng.randf() < poach_risk:
+			var emp_cid_ex: int = int(target.get("employer_cid", 0))
+			if emp_cid_ex > 0:
+				adjust_rival_relation(state, emp_cid_ex, -18)
+			state.add_reputation(-3)
+			exposed_note = "（注意：走漏风声遭原雇主抗议，对方关系 -18、声望 -3）"
+		var txt3: String = "%s 猎头线报：已秘密接洽友商高管【%s】，跳槽动心度直涨 +35%%、挖角违约金享 5 折且免声望门槛！%s" % [state.date_string(), String(target["name"]), exposed_note]
 		state.intel_reports.insert(0, {"date": state.date_string(), "kind": "猎头渗透", "text": txt3})
 		if state.intel_reports.size() > 8:
 			state.intel_reports.resize(8)
@@ -449,6 +459,10 @@ static func ma_buyout_preview(state: GameState, data: DataLoader, rival_id: int)
 	if ma_disc > 0.0:
 		premium = maxf(1.02, snappedf(premium * (1.0 - ma_disc), 0.01))
 		tier_label += " · 老商海9折"
+	var strat_ma_disc: float = float(ProgressionSim.era_and_strategy_bonuses(state).get("ma_discount", 0.0))
+	if strat_ma_disc > 0.0:
+		premium = maxf(1.00, snappedf(premium * (1.0 - strat_ma_disc), 0.01))
+		tier_label += " · 战投部折让"
 
 	var buyout_price: int = int(round(float(base_val) * premium / 10000.0)) * 10000
 	var finance_cash: int = int(round(float(buyout_price) * 0.60))

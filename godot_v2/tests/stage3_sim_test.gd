@@ -1879,3 +1879,47 @@ func _test_category_lifecycle_realworld_sunset(data: DataLoader) -> void:
 	_assert(not bool(nl_v_blk.get("ok", true)) and st_nl2.debt == 0 and not st_nl2.pending_npc_event.is_empty(), "P0 Challenge no_loan: blocks visitor low-interest bank loan bypass and preserves modal")
 	var nl_era_aff: Dictionary = ProgressionSim.era_choice_affordability(st_nl2, [{"label": "借贷", "cash": 50000, "debt": 50000}], 0)
 	_assert(not bool(nl_era_aff.get("allowed", true)), "P0 Challenge no_loan: blocks era event debt choices")
+
+	# =====================================================================
+	# Phase 2A 1993-2026 Era Mechanics, Highlight Flags & Strategy Rebalance
+	# =====================================================================
+	var st_p2a: GameState = TurnEngine.create_new_game(data, "speculator", "后半程测企", 9920)
+	st_p2a.year = 2019
+	st_p2a.turn_index = 420
+	st_p2a.owned_sites.append({"landmark_id": 6, "name": "二号卖场", "mode": "rent", "role": "store", "level": 1, "staff_capacity": 12, "store_capacity": 120, "monthly_rent": 4000})
+	var eb_2019: Dictionary = ProgressionSim.era_and_strategy_bonuses(st_p2a)
+	_assert(bool(eb_2019.get("mega_chain_active", false)) and is_equal_approx(float(eb_2019.get("store_cap_mult", 1.0)), 1.15), "Phase 2A mega_chain: active in 2001+ with >=2 commercial sites (+15%% store cap)")
+	_assert(bool(eb_2019.get("ecom_active", false)) and float(eb_2019.get("ecom_store_load_mult", 1.0)) < 0.70 and float(eb_2019.get("dist_bw_mult", 1.0)) >= 1.14, "Phase 2A ecom: cuts physical store load -35%% and boosts distributor bandwidth +15%%")
+	_assert(bool(eb_2019.get("xinchuang_active", false)) and float(eb_2019.get("tender_qty_mult", 1.0)) >= 1.24 and float(eb_2019.get("tender_price_bonus", 0.0)) >= 0.15, "Phase 2A xinchuang: boosts government tender frequency, qty, and price")
+	for fl_k in ["route_capital_ipo", "route_industrial_steady", "ipo_roadshow_done", "strategy_ma_focus", "strategy_organic_rd", "crown_eco_expansion", "crown_tech_moat", "sprint_allin", "sprint_legacy"]:
+		st_p2a.story_flags[fl_k] = true
+	var eb_flags: Dictionary = ProgressionSim.era_and_strategy_bonuses(st_p2a)
+	_assert(int(eb_flags.get("rd_quality_bonus", 0)) == 7 and float(eb_flags.get("ma_discount", 0.0)) >= 0.079 and float(eb_flags.get("ops_cost_discount", 0.0)) >= 0.069 and float(eb_flags.get("ipo_raise_mult", 1.0)) >= 1.13, "Phase 2A Highlight Flags: all 9 strategic decision flags produce active gameplay payoffs")
+
+	# Dynamic recall boomerang window (triggers in 2005 even past 1998-10 + 18m) & 2007/2012 blank-year coverage
+	var st_rb: GameState = TurnEngine.create_new_game(data, "speculator", "动态反噬测企", 9921)
+	st_rb.year = 2005
+	st_rb.month = 3
+	st_rb.story_flags["covered_recall"] = true
+	st_rb.pending_era_event = {}
+	var ev_rb_out: Array = []
+	ProgressionSim.check_era_events(st_rb, data, ev_rb_out)
+	_assert(String(st_rb.pending_era_event.get("id", "")) == "ev_chain_recall_boomerang", "Phase 2A Dynamic Recall: ev_chain_recall_boomerang triggers in 2005 after late cover-up")
+	var has_2007_ev: bool = false
+	var has_2012_ev: bool = false
+	for ev_y_chk in data.era_events:
+		var yy_c: int = int((ev_y_chk as Dictionary).get("year", 0))
+		if yy_c == 2007:
+			has_2007_ev = true
+		elif yy_c == 2012:
+			has_2012_ev = true
+	_assert(has_2007_ev and has_2012_ev, "Phase 2A Blank Years: both 2007 and 2012 now have historical era events")
+
+	# Stock single-position cap 6x bug fixed (~27.2M in 2026) & espionage cheaper than legal patent_license
+	var st_stk26: GameState = TurnEngine.create_new_game(data, "speculator", "股市上限测企", 9922)
+	st_stk26.year = 2026
+	var cap_26: int = StockSim.max_position_value_per_stock(st_stk26)
+	_assert(cap_26 >= 24000000 and cap_26 <= 32000000, "Phase 2A Stock Cap: 2026 single-stock cap matches ~27.2M design spec (got %d)" % cap_26)
+	var st_sp88: GameState = TurnEngine.create_new_game(data, "speculator", "间谍平衡测企", 9923)
+	st_sp88.year = 1988
+	_assert(RivalrySim.spy_op_cost(st_sp88, "tech_espionage") < NpcEventSim.rival_license_cost(st_sp88), "Phase 2A Espionage Rebalance: tech_espionage costs less than legal patent_license (%d < %d)" % [RivalrySim.spy_op_cost(st_sp88, "tech_espionage"), NpcEventSim.rival_license_cost(st_sp88)])
