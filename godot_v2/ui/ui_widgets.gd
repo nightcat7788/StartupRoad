@@ -2032,3 +2032,188 @@ static func make_framed_npc_card(
 		sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		tv.add_child(sl)
 	return pc
+
+
+static func score_breakdown_icon(bd_id: String) -> String:
+	match bd_id:
+		"net_worth":
+			return "finance"
+		"milestones":
+			return "trophy"
+		"own_rd":
+			return "research"
+		"ipo":
+			return "market"
+		"reputation":
+			return "company"
+		"ecosystem":
+			return "factory"
+	return "report"
+
+
+static func make_score_breakdown_rows(breakdown: Array, compact: bool = false) -> VBoxContainer:
+	var bdv: VBoxContainer = VBoxContainer.new()
+	bdv.add_theme_constant_override("separation", 5 if compact else 6)
+	bdv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var icon_box_sz: int = 26 if compact else 30
+	var icon_sz: int = 16 if compact else 18
+	var icon_pad: int = 4 if compact else 5
+	var lbl_min_w: float = 216.0 if compact else 244.0
+	for bd_raw in breakdown:
+		if not (bd_raw is Dictionary):
+			continue
+		var bd_d: Dictionary = bd_raw as Dictionary
+		var b_sc: int = maxi(0, int(bd_d.get("score", 0)))
+		var b_mx: int = maxi(1, int(bd_d.get("max", 1)))
+		var b_pct: int = clampi(int(round(float(b_sc) * 100.0 / float(b_mx))), 0, 100)
+		var brow_d: HBoxContainer = HBoxContainer.new()
+		brow_d.add_theme_constant_override("separation", 8 if compact else 10)
+		bdv.add_child(brow_d)
+
+		var bd_icon_wrap: PanelContainer = PanelContainer.new()
+		bd_icon_wrap.custom_minimum_size = Vector2(icon_box_sz, icon_box_sz)
+		bd_icon_wrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bd_icon_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_GOLD, 8, 1, icon_pad, icon_pad))
+		brow_d.add_child(bd_icon_wrap)
+		bd_icon_wrap.add_child(make_inline_icon(score_breakdown_icon(String(bd_d.get("id", ""))), icon_sz))
+
+		var b_lbl_v: VBoxContainer = VBoxContainer.new()
+		# 非 compact 时保持 >=244px 以确保终局殿堂副标题列完整显示（E2E 校验 >= 238px）
+		b_lbl_v.custom_minimum_size = Vector2(lbl_min_w, 0.0)
+		b_lbl_v.add_theme_constant_override("separation", 1)
+		brow_d.add_child(b_lbl_v)
+		var bt_l: Label = make_label(String(bd_d.get("title", "")), 12, ThemeFactory.COL_TEXT, true)
+		bt_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		b_lbl_v.add_child(bt_l)
+		var bs_l: Label = make_label(String(bd_d.get("subtitle", "")), 11, ThemeFactory.COL_MUTED)
+		bs_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		b_lbl_v.add_child(bs_l)
+
+		var b_pb: ProgressBar = ProgressBar.new()
+		b_pb.max_value = float(b_mx)
+		b_pb.value = float(mini(b_sc, b_mx))
+		b_pb.show_percentage = false
+		b_pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b_pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		b_pb.custom_minimum_size = Vector2(0, 8 if compact else 9)
+		b_pb.add_theme_stylebox_override("background", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_WARNING_BORDER, 4, 1, 0, 0))
+		b_pb.add_theme_stylebox_override("fill", ThemeFactory.make_box(ThemeFactory.COL_BRAND_GOLD_HI, Color(0, 0, 0, 0), 4, 0, 0, 0))
+		brow_d.add_child(b_pb)
+
+		var sc_val_l: Label = make_label("%d/%d" % [b_sc, b_mx], 12, ThemeFactory.COL_TEXT, true)
+		sc_val_l.custom_minimum_size = Vector2(44, 0)
+		sc_val_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		brow_d.add_child(sc_val_l)
+
+		var pct_val_l: Label = make_label("%d%%" % b_pct, 12, ThemeFactory.COL_GOLD_DARK, true)
+		pct_val_l.custom_minimum_size = Vector2(38, 0)
+		pct_val_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		brow_d.add_child(pct_val_l)
+	return bdv
+
+
+static func make_score_diagnosis_card(
+	ev_now: Dictionary,
+	is_bankrupt: bool,
+	on_shortcut: Callable = Callable()
+) -> GameStageFrame:
+	var grade_s: String = String(ev_now.get("grade", "C"))
+	var score_v: int = int(ev_now.get("score", 0))
+	var score_max_v: int = int(ev_now.get("score_max", 104))
+	var raw_score_v: int = int(ev_now.get("raw_score", score_v))
+	var rank_title_s: String = String(ev_now.get("rank_title", ""))
+	var next_grade_s: String = String(ev_now.get("next_grade", ""))
+	var next_thr_v: int = int(ev_now.get("next_grade_threshold", 0))
+	var pts_to_next_v: int = int(ev_now.get("points_to_next_grade", 0))
+
+	var accent_c: Color = ThemeFactory.COL_RED if is_bankrupt else ThemeFactory.COL_GOLD
+	var bg_c: Color = ThemeFactory.COL_RED_SOFT if is_bankrupt else ThemeFactory.COL_SURFACE_WARM
+	var card: GameStageFrame = make_stage_card(accent_c, bg_c, not is_bankrupt and grade_s == "SSS", ThemeFactory.CARD_PAD_X, ThemeFactory.CARD_PAD_Y)
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	card.add_child(vb)
+
+	var hdr: HBoxContainer = HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 8)
+	vb.add_child(hdr)
+	hdr.add_child(make_inline_icon("trophy", 18))
+	hdr.add_child(make_label("终局六维冲榜诊断卡", ThemeFactory.FONT_CARD_TITLE, ThemeFactory.COL_TEXT, true))
+
+	var is_high_grade: bool = (not is_bankrupt) and (grade_s in ["SSS", "SS", "S"])
+	var badge_bg: Color = ThemeFactory.COL_RED if is_bankrupt else (ThemeFactory.COL_GOLD if is_high_grade else ThemeFactory.COL_PRIMARY)
+	var badge_fg: Color = ThemeFactory.COL_BRAND_NAVY if is_high_grade else Color.WHITE
+	var badge_txt: String = ("%s级 · %s" % [grade_s, rank_title_s]) if not rank_title_s.is_empty() else ("%s级" % grade_s)
+	hdr.add_child(make_badge(badge_txt, badge_bg, badge_fg))
+	hdr.add_child(make_label("%d/%d分" % [score_v, score_max_v], ThemeFactory.FONT_CARD_TITLE, ThemeFactory.COL_RED_DARK if is_bankrupt else ThemeFactory.COL_AMBER_HOVER, true))
+
+	var status_txt: String = ""
+	var status_col: Color = ThemeFactory.COL_TEXT_SUB
+	if is_bankrupt:
+		status_txt = "已破产（D级 · 0.5×折算，折算前 %d 分）" % raw_score_v
+		status_col = ThemeFactory.COL_RED_DARK
+	elif not next_grade_s.is_empty() and pts_to_next_v > 0:
+		status_txt = ("距 %s 级（%d分）还差 %d 分" % [next_grade_s, next_thr_v, pts_to_next_v]) if next_thr_v > 0 else ("距 %s 级还差 %d 分" % [next_grade_s, pts_to_next_v])
+		status_col = ThemeFactory.COL_AMBER_HOVER
+	elif grade_s == "SSS":
+		status_txt = "✦ 已登顶 SSS 终局殿堂"
+		status_col = ThemeFactory.COL_GOLD_DARK
+	else:
+		# 兼容兜底：当 core 尚未返回 next_grade 时优雅降级展示当前等级与六维明细
+		status_txt = "当前 %s 级 · 六维实时积分" % grade_s
+		status_col = ThemeFactory.COL_TEXT_SUB
+
+	var status_l: Label = make_label(status_txt, ThemeFactory.FONT_META, status_col, true)
+	status_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	status_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	status_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hdr.add_child(status_l)
+
+	var bd_arr: Array = ev_now.get("breakdown", [])
+	var bay: PanelContainer = PanelContainer.new()
+	bay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bay.add_theme_stylebox_override("panel", make_recessed_bay(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 10, 8))
+	vb.add_child(bay)
+	bay.add_child(make_score_breakdown_rows(bd_arr, true))
+
+	if not is_bankrupt and grade_s != "SSS" and on_shortcut.is_valid():
+		var gaps: Array[Dictionary] = []
+		for bd_raw in bd_arr:
+			if not (bd_raw is Dictionary):
+				continue
+			var bd_d: Dictionary = bd_raw as Dictionary
+			var mx: int = maxi(0, int(bd_d.get("max", 0)))
+			var sc: int = maxi(0, int(bd_d.get("score", 0)))
+			var rem: int = mx - sc
+			if rem > 0:
+				gaps.append({
+					"id": String(bd_d.get("id", "")),
+					"title": String(bd_d.get("title", "")),
+					"gap": rem,
+				})
+		gaps.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return int(a.get("gap", 0)) > int(b.get("gap", 0))
+		)
+		if not gaps.is_empty():
+			var act_row: HFlowContainer = HFlowContainer.new()
+			act_row.add_theme_constant_override("h_separation", 8)
+			act_row.add_theme_constant_override("v_separation", 6)
+			vb.add_child(act_row)
+			var hint_l: Label = make_label("短板冲榜直达：", ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB, true)
+			hint_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			act_row.add_child(hint_l)
+			for gi in range(mini(2, gaps.size())):
+				var g_d: Dictionary = gaps[gi]
+				var gid: String = String(g_d["id"])
+				var gtitle: String = String(g_d["title"])
+				var grem: int = int(g_d["gap"])
+				var btn: Button = Button.new()
+				btn.text = "提升【%s】(+%d分空间) →" % [gtitle, grem]
+				btn.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(30.0))
+				btn.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
+				ThemeFactory.style_ghost_button(btn, ThemeFactory.COL_PRIMARY, 7)
+				attach_button_juice(btn)
+				var gid_cap: String = gid
+				btn.pressed.connect(func() -> void: on_shortcut.call(gid_cap))
+				act_row.add_child(btn)
+
+	return card

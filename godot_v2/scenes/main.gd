@@ -131,6 +131,7 @@ var _banner_panel: PanelContainer = null
 var _banner_title: Label = null
 var _banner_sub: Label = null
 var _banner_timer: float = 0.0
+var _pending_grade_banner: Dictionary = {}
 var _displayed_cash: int = 0
 var _cash_initialized: bool = false
 var _cash_tween: Tween = null
@@ -2118,6 +2119,7 @@ func _show_start_screen() -> void:
 	if _banner_panel != null:
 		_banner_panel.visible = false
 		_banner_timer = 0.0
+	_pending_grade_banner.clear()
 	_start_screen.visible = true
 	_game_layer.visible = false
 	var return_step: int = _intro_return_step
@@ -3415,6 +3417,12 @@ func _build_modal_panels_layer() -> void:
 			_city_view.refresh_3d_buildings()
 			_city_view.queue_redraw()
 		_drain_notice_queue()
+		if (_panels == null or not _panels.visible) and not _pending_grade_banner.is_empty():
+			var gp_b: Dictionary = _pending_grade_banner.duplicate(true)
+			_pending_grade_banner.clear()
+			_show_milestone_banner(String(gp_b.get("title", "企业评级晋升")), String(gp_b.get("text", "")))
+			if _audio != null:
+				_audio.play_sfx("fanfare")
 	)
 	modal_layer.add_child(_panels)
 	_panels.panel_opened.connect(func(opened_pid: String) -> void:
@@ -3981,6 +3989,7 @@ func _open_ui_panel(pid: String, arg: int = -1) -> void:
 	if _banner_panel != null:
 		_banner_panel.visible = false
 		_banner_timer = 0.0
+	_pending_grade_banner.clear()
 	if _autopilot_popover != null and _autopilot_popover.visible:
 		_autopilot_popover.visible = false
 	if _guide_card != null:
@@ -4413,6 +4422,7 @@ func _reset_session_ui_state() -> void:
 		_save_flow.bind(state)
 		_save_flow.last_autosave_turn = -1
 	_notice_queue.clear()
+	_pending_grade_banner.clear()
 	if _notice_flow != null:
 		_notice_flow.clear()
 	_guide_first_pulse_done = false
@@ -4432,6 +4442,7 @@ func _reset_session_ui_state() -> void:
 	if _banner_panel != null:
 		_banner_panel.visible = false
 		_banner_timer = 0.0
+	_pending_grade_banner.clear()
 
 
 func _on_start_new_game() -> void:
@@ -4756,6 +4767,7 @@ func _on_advance_month() -> void:
 	var has_fanfare: bool = false
 	var has_alert: bool = false
 	var banner_ev: Dictionary = {}
+	var grade_promo_ev: Dictionary = {}
 	var milestone_celebrated: bool = false
 	for ev in events:
 		var et: String = String(ev.get("type", ""))
@@ -4767,6 +4779,9 @@ func _on_advance_month() -> void:
 			has_fanfare = true
 			if banner_ev.is_empty():
 				banner_ev = ev
+		elif et == "grade_promoted":
+			has_fanfare = true
+			grade_promo_ev = ev as Dictionary
 		elif et in ["lawsuit_alert", "spy_hit", "staff_left", "bankrupt"]:
 			has_alert = true
 		elif et == "era_quest_ready":
@@ -4818,6 +4833,15 @@ func _on_advance_month() -> void:
 
 	var sum: Dictionary = state.last_month_summary
 	var net_v: int = int(sum.get("month_cash_delta", sum.get("net_delta", 0)))
+	if not grade_promo_ev.is_empty():
+		if _city_view != null:
+			_city_view.spawn_celebration_floater("★ %s ★" % String(grade_promo_ev.get("title", "企业评级晋升")), ThemeFactory.COL_GOLD)
+		if opened_notice or (_panels != null and _panels.visible):
+			_pending_grade_banner = grade_promo_ev.duplicate(true)
+		else:
+			_show_milestone_banner(String(grade_promo_ev.get("title", "企业评级晋升")), String(grade_promo_ev.get("text", "")))
+			if _audio != null and has_unlock:
+				_audio.play_sfx("fanfare")
 	_check_decade_era_transition(opened_notice)
 	var streak_now: int = _calc_profit_streak()
 	if state.history.size() == 1 and net_v > 0:
@@ -4846,6 +4870,7 @@ func _on_advance_quarter() -> void:
 	var rev_sum: int = 0
 	var cash_start: int = state.cash
 	var quarter_new_ach: PackedStringArray = PackedStringArray()
+	var quarter_grade_ev: Dictionary = {}
 	for _q in range(3):
 		if state.bankrupt or state.completed_43_years:
 			_notice_queue.clear()
@@ -4863,6 +4888,9 @@ func _on_advance_quarter() -> void:
 		rev_sum += int(state.last_month_summary.get("revenue", 0))
 		_city_view.spawn_turn_floaters(evs)
 		_office_view.spawn_turn_floaters(evs)
+		for q_ev in evs:
+			if String((q_ev as Dictionary).get("type", "")) == "grade_promoted":
+				quarter_grade_ev = (q_ev as Dictionary).duplicate(true)
 		var q_ach: PackedStringArray = _collect_new_achievement_titles()
 		for at_q in q_ach:
 			quarter_new_ach.append(at_q)
@@ -4917,11 +4945,20 @@ func _on_advance_quarter() -> void:
 			q_opened = _panels.visible
 		q_opened = _drain_notice_queue() or q_opened
 	var did_decade_banner: bool = _check_decade_era_transition(q_opened)
+	if not quarter_grade_ev.is_empty():
+		if _city_view != null:
+			_city_view.spawn_celebration_floater("★ %s ★" % String(quarter_grade_ev.get("title", "企业评级晋升")), ThemeFactory.COL_GOLD)
+		if q_opened or (_panels != null and _panels.visible):
+			_pending_grade_banner = quarter_grade_ev.duplicate(true)
+		else:
+			_show_milestone_banner(String(quarter_grade_ev.get("title", "企业评级晋升")), String(quarter_grade_ev.get("text", "")))
+			if _audio != null:
+				_audio.play_sfx("fanfare")
 	if not q_opened and not quarter_new_ach.is_empty():
 		_show_milestone_banner("成就解锁", "已解锁商业成就：%s" % "、".join(quarter_new_ach))
 		if _audio != null:
 			_audio.play_sfx("unlock")
-	elif not got_ach and not did_decade_banner and _audio != null:
+	elif quarter_grade_ev.is_empty() and not got_ach and not did_decade_banner and _audio != null:
 		_audio.play_sfx("advance")
 	if not q_opened:
 		var q_net: int = state.cash - cash_start

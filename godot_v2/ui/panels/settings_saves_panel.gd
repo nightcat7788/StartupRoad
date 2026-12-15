@@ -595,61 +595,8 @@ static func render_ending(box: VBoxContainer, state: GameState, data: DataLoader
 	bd_bay.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bd_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 10, 10))
 	hh.add_child(bd_bay)
-	var bdv: VBoxContainer = VBoxContainer.new()
-	bdv.add_theme_constant_override("separation", 6)
-	bd_bay.add_child(bdv)
-
 	var bd_arr: Array = ev.get("breakdown", [])
-	for bd_raw in bd_arr:
-		var bd_d: Dictionary = bd_raw as Dictionary
-		var b_sc: int = maxi(0, int(bd_d.get("score", 0)))
-		var b_mx: int = maxi(1, int(bd_d.get("max", 1)))
-		var b_pct: int = clampi(int(round(float(b_sc) * 100.0 / float(b_mx))), 0, 100)
-		var brow_d: HBoxContainer = HBoxContainer.new()
-		brow_d.add_theme_constant_override("separation", 10)
-		bdv.add_child(brow_d)
-
-		var b_lbl_v: VBoxContainer = VBoxContainer.new()
-		b_lbl_v.custom_minimum_size = Vector2(244, 0)
-		b_lbl_v.add_theme_constant_override("separation", 1)
-		# 对照设计稿 #15：六维评分行左侧补专属图标（金钱袋 / 奖杯 / 芯片 / 上市 / 声望 / 生态）
-		# 图标作为独立列放在标签列之前，不改动标签列宽度（E2E 校验副标题列 >= 238px）
-		var bd_icon_wrap: PanelContainer = PanelContainer.new()
-		bd_icon_wrap.custom_minimum_size = Vector2(30, 30)
-		bd_icon_wrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		bd_icon_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_GOLD, 8, 1, 5, 5))
-		brow_d.add_child(bd_icon_wrap)
-		bd_icon_wrap.add_child(UiWidgets.make_inline_icon(_ending_row_icon(String(bd_d.get("id", ""))), 18))
-		brow_d.add_child(b_lbl_v)
-		var bt_l: Label = UiWidgets.make_label(String(bd_d.get("title", "")), 12, ThemeFactory.COL_TEXT, true)
-		bt_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		b_lbl_v.add_child(bt_l)
-		var bs_l: Label = UiWidgets.make_label(String(bd_d.get("subtitle", "")), 11, ThemeFactory.COL_MUTED)
-		bs_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		b_lbl_v.add_child(bs_l)
-
-		var b_pb: ProgressBar = ProgressBar.new()
-		b_pb.max_value = float(b_mx)
-		b_pb.value = float(mini(b_sc, b_mx))
-		b_pb.show_percentage = false
-		b_pb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b_pb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		b_pb.custom_minimum_size = Vector2(0, 9)
-		# 对照设计稿 #15：六条 104 分制评分条统一为暖金黄，不再按完成度切换蓝/绿
-		var fill_c: Color = ThemeFactory.COL_BRAND_GOLD_HI
-		b_pb.add_theme_stylebox_override("background", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_WARNING_BORDER, 4, 1, 0, 0))
-		b_pb.add_theme_stylebox_override("fill", ThemeFactory.make_box(fill_c, Color(0, 0, 0, 0), 4, 0, 0, 0))
-		brow_d.add_child(b_pb)
-
-		var sc_val_l: Label = UiWidgets.make_label("%d/%d" % [b_sc, b_mx], 12, ThemeFactory.COL_TEXT, true)
-		sc_val_l.custom_minimum_size = Vector2(44, 0)
-		sc_val_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		brow_d.add_child(sc_val_l)
-
-		var pct_val_l: Label = UiWidgets.make_label("%d%%" % b_pct, 12, ThemeFactory.COL_GOLD_DARK, true)
-		pct_val_l.custom_minimum_size = Vector2(38, 0)
-		pct_val_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		brow_d.add_child(pct_val_l)
+	bd_bay.add_child(UiWidgets.make_score_breakdown_rows(bd_arr, false))
 
 	# 对照设计稿 #15：评分条下方的「N/16 商业成就已同步至 Steamworks」联动脉标
 	var ach_map_end: Dictionary = ProfileStore.get_unlocked_map()
@@ -753,24 +700,6 @@ static func render_ending(box: VBoxContainer, state: GameState, data: DataLoader
 	var end_pad: Control = Control.new()
 	end_pad.custom_minimum_size = Vector2(0, 8)
 	box.add_child(end_pad)
-
-
-# 对照设计稿 #15：六维 104 分制评分行的专属图标（真实 breakdown id → 现有图标资源）
-static func _ending_row_icon(bd_id: String) -> String:
-	match bd_id:
-		"net_worth":
-			return "finance"
-		"milestones":
-			return "trophy"
-		"own_rd":
-			return "research"
-		"ipo":
-			return "market"
-		"reputation":
-			return "company"
-		"ecosystem":
-			return "factory"
-	return "report"
 
 
 # Steam 商业成就解锁判定（与名人堂同一口径：布尔 / 非空字符串 / 非空值）
