@@ -135,6 +135,7 @@ var _airship_ad_text: String = ""
 var _ferris_rotor: Node3D = null
 var _starfield_mi: MultiMeshInstance3D = null
 var _fountain_jets: Array[MeshInstance3D] = []
+var _fountain_arch_root: Node3D = null
 var _fountain_light: OmniLight3D = null
 var _waterfall_mat: ShaderMaterial = null
 

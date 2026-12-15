@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 381,
-  "uncompressed_bytes": 51223428,
+  "uncompressed_bytes": 51236379,
   "files": [
     {
       "path": ".gitattributes",
@@ -1640,13 +1640,13 @@
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_buildings.gd",
-      "size": 155074,
-      "sha256": "489fc5270748780461ed4729791f42ade3da475db1ddfac79d93c3bff7edc2f5"
+      "size": 166685,
+      "sha256": "c4206f26dc9e8948323058c74596e1570a160d45a23f1929b3edd34ad6c5da8b"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_core.gd",
-      "size": 91848,
-      "sha256": "e38ca52aea9d742f97c4852b3aa1365e0d1ace4c45237c21118724f168e4ac2b"
+      "size": 91887,
+      "sha256": "72e029a4b22b3517c58cae5cd7a31534c77c0b30364c43c1a6bd185c278823d5"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_materials.gd",
@@ -1655,8 +1655,8 @@
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_terrain.gd",
-      "size": 72693,
-      "sha256": "a8e68224369ddef90688415f15814cb4891a1cc70013a95115df5ce73f973b4c"
+      "size": 73994,
+      "sha256": "c38959bdd57f40033638b6ce564f3fca9d85f06dad92e003201126b10c3a05e7"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_traffic.gd",

@@ -80,11 +80,11 @@ void sky() {
 	vec3 sun_d = normalize(u_sun_dir);
 	vec3 moon_d = normalize(vec3(-0.48, 0.44, -0.76));
 
-	// 三年代晴空色温演进：1984 春日暖晨青 -> 2000 千禧晴空蓝灰 -> 2020 智算晶透晨蓝
+	// 三年代晴空色温演进：1984 暖阳麦金复古晨光 -> 2000 千禧晴空蓝灰 -> 2020 智算晶透晨蓝
 	float era_01 = clamp(u_era, 0.0, 1.0);
 	float era_12 = clamp(u_era - 1.0, 0.0, 1.0);
-	vec3 day_hor = mix(mix(vec3(0.89, 0.88, 0.84), vec3(0.84, 0.89, 0.93), era_01), vec3(0.80, 0.90, 0.96), era_12);
-	vec3 day_zen = mix(mix(vec3(0.55, 0.72, 0.83), vec3(0.52, 0.68, 0.82), era_01), vec3(0.41, 0.66, 0.87), era_12);
+	vec3 day_hor = mix(mix(vec3(0.92, 0.87, 0.78), vec3(0.84, 0.89, 0.93), era_01), vec3(0.80, 0.90, 0.96), era_12);
+	vec3 day_zen = mix(mix(vec3(0.62, 0.74, 0.80), vec3(0.52, 0.68, 0.82), era_01), vec3(0.41, 0.66, 0.87), era_12);
 	vec3 dusk_hor = vec3(0.86, 0.56, 0.38);
 	vec3 dusk_zen = vec3(0.18, 0.25, 0.42);
 	vec3 night_hor = vec3(0.012, 0.022, 0.042);
@@ -264,13 +264,13 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 		_sky_mat.set_shader_parameter("u_era", float(dec_era) * 0.6667)
 		_sky_mat.set_shader_parameter("u_sun_dir", sun_dir)
 	if _env != null:
-		# 四时代昼间环境光色温：1984 暖晨沙石 -> 1993 朗润米蓝 -> 2003 现代瓷蓝 -> 2014+ 晶透晨蓝
-		var day_amb_arr: Array[Color] = [Color("#DFD6C7"), Color("#D4DCE4"), Color("#CBDAE8"), Color("#C2DCF0")]
+		# 四时代昼间环境光色温：1984 暖黄院所日光 -> 1993 朗润米蓝 -> 2003 现代瓷蓝 -> 2014+ 晶透晨蓝
+		var day_amb_arr: Array[Color] = [Color("#E4D4B9"), Color("#D4DCE4"), Color("#CBDAE8"), Color("#C2DCF0")]
 		var day_amb: Color = day_amb_arr[clampi(dec_era, 0, 3)]
 		_env.ambient_light_color = day_amb.lerp(Color("#C99E80"), dusk * 0.60).lerp(Color("#556A88"), n)
 		_env.ambient_light_energy = lerpf(0.44 if dec_era >= 3 else 0.43, 0.34, n)
 		_env.tonemap_exposure = lerpf(0.80 if dec_era == 0 else (0.79 if dec_era <= 2 else 0.81), 0.94, n)
-		var fog_day_arr: Array[Color] = [Color("#DFDDD4"), Color("#D2DFEA"), Color("#C9DEF0"), Color("#C0DDF4")]
+		var fog_day_arr: Array[Color] = [Color("#E6DCC8"), Color("#D2DFEA"), Color("#C9DEF0"), Color("#C0DDF4")]
 		_env.fog_light_color = fog_day_arr[clampi(dec_era, 0, 3)].lerp(Color("#C98A68"), dusk * 0.65).lerp(Color("#121D30"), n)
 		_env.fog_density = lerpf(0.36, 0.48, maxf(n, dusk * 0.5))
 		_env.glow_intensity = lerpf(0.08 if dec_era >= 3 else 0.0, 0.28 if dec_era >= 3 else 0.26, maxf(night_glow, dusk * 0.45))
@@ -282,38 +282,54 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 			_sun.shadow_opacity = 0.62
 			_sun.rotation_degrees = Vector3(-42.0, 128.0, 0.0)
 		else:
-			var day_sun_arr: Array[Color] = [Color("#FFF0D4"), Color("#FBF8F2"), Color("#F2F7FC"), Color("#E6F3FF")]
+			var day_sun_arr: Array[Color] = [Color("#FFE8C2"), Color("#FBF8F2"), Color("#F2F7FC"), Color("#E6F3FF")]
 			var day_sun_col: Color = day_sun_arr[clampi(dec_era, 0, 3)]
 			_sun.light_color = day_sun_col.lerp(Color("#FFA668"), dusk * 0.88)
 			_sun.light_energy = (1.03 if dec_era == 0 else (1.02 if dec_era <= 2 else 1.05)) * daylight * (1.0 - 0.24 * dusk)
 			_sun.shadow_opacity = 0.88
 			_sun.rotation_degrees = Vector3(elev_deg, azim_deg, 0.0)
 	if _fill_light != null:
-		var fill_arr: Array[Color] = [Color("#DADEE8"), Color("#CEE0EE"), Color("#C2DCF2"), Color("#B0DAFA")]
+		var fill_arr: Array[Color] = [Color("#E3DAC8"), Color("#CEE0EE"), Color("#C2DCF2"), Color("#B0DAFA")]
 		var fill_day: Color = fill_arr[clampi(dec_era, 0, 3)]
 		_fill_light.light_color = fill_day.lerp(Color("#7C94B8"), n)
 		_fill_light.light_energy = lerpf(0.24, 0.16, n)
 		_fill_light.rotation_degrees = Vector3(-34.0, -142.0, 0.0)
 
-	# 四时代共享地景与建筑基础材质实时色板演进（O(1) 零贴图重烘烤）
+	# 四时代共享地景与建筑基础材质实时色板演进（O(1) 零贴图重烘烤；1984 强调红砖、水刷石、煤渣土与旧灰柏油）
 	if _mat_concrete != null:
-		var conc_arr: Array[Color] = [Color("#C6BEB1"), Color("#BCBFC4"), Color("#B6C0CA"), Color("#C2CDD8")]
+		var conc_arr: Array[Color] = [Color("#C2B59F"), Color("#BCBFC4"), Color("#B6C0CA"), Color("#C2CDD8")]
 		_mat_concrete.albedo_color = conc_arr[clampi(dec_era, 0, 3)]
 	if _mat_housing_plaster != null:
-		var pl_arr: Array[Color] = [Color("#CDC2B2"), Color("#C8C7C4"), Color("#C6CDD5"), Color("#D0DAE4")]
+		var pl_arr: Array[Color] = [Color("#C9B89C"), Color("#C8C7C4"), Color("#C6CDD5"), Color("#D0DAE4")]
 		_mat_housing_plaster.albedo_color = pl_arr[clampi(dec_era, 0, 3)]
 	if _mat_housing_plaster_warm != null:
-		var plw_arr: Array[Color] = [Color("#CCA98B"), Color("#CBBAA8"), Color("#C6CCD4"), Color("#C6D3E0")]
+		var plw_arr: Array[Color] = [Color("#B67050"), Color("#C6A68C"), Color("#C6CCD4"), Color("#C6D3E0")]
 		_mat_housing_plaster_warm.albedo_color = plw_arr[clampi(dec_era, 0, 3)]
 	if _mat_civic_cream != null:
-		var cc_arr: Array[Color] = [Color("#D2C7B5"), Color("#CECBBF"), Color("#CAD0D8"), Color("#D4DFE8")]
+		var cc_arr: Array[Color] = [Color("#CBB89A"), Color("#CECBBF"), Color("#CAD0D8"), Color("#D4DFE8")]
 		_mat_civic_cream.albedo_color = cc_arr[clampi(dec_era, 0, 3)]
+	if _mat_stone_tower != null:
+		var st_arr: Array[Color] = [Color("#B5A999"), Color("#C0C4C8"), Color("#C6CFD8"), Color("#CFD9E3")]
+		_mat_stone_tower.albedo_color = st_arr[clampi(dec_era, 0, 3)]
+	if _mat_trim_blue != null:
+		var tb_arr: Array[Color] = [Color("#627270"), Color("#4B7490"), Color("#3973A8"), Color("#2E82C6")]
+		_mat_trim_blue.albedo_color = tb_arr[clampi(dec_era, 0, 3)]
 	if _mat_pitch_green != null:
-		var pg_arr: Array[Color] = [Color("#5D7F48"), Color("#567A4B"), Color("#4D7953"), Color("#448464")]
+		var pg_arr: Array[Color] = [Color("#688148"), Color("#567A4B"), Color("#4D7953"), Color("#448464")]
 		_mat_pitch_green.albedo_color = pg_arr[clampi(dec_era, 0, 3)]
+	if _mat_track_terra != null:
+		# 1984-1992 煤渣黄土操场 -> 1993-2002 早期砖红跑道 -> 2003+ 现代塑胶红跑道
+		var tr_arr: Array[Color] = [Color("#9E8D75"), Color("#A66750"), Color("#B65742"), Color("#BA5540")]
+		_mat_track_terra.albedo_color = tr_arr[clampi(dec_era, 0, 3)]
+	if _mat_vacant_earth != null:
+		# 1984-1992 暖黄海淀农田土 -> 2003+ 城市规划平整地基
+		var ve_arr: Array[Color] = [Color("#BDA784"), Color("#B8B0A0"), Color("#B2BCC6"), Color("#B2BCC6")]
+		_mat_vacant_earth.albedo_color = ve_arr[clampi(dec_era, 0, 3)]
 	if _mat_asphalt != null:
-		var as_arr: Array[Color] = [Color("#54585E"), Color("#4E555E"), Color("#45505C"), Color("#3D4B5B")]
+		var as_arr: Array[Color] = [Color("#6C6962"), Color("#565B62"), Color("#45505C"), Color("#3D4B5B")]
 		_mat_asphalt.albedo_color = as_arr[clampi(dec_era, 0, 3)]
+	if _fountain_arch_root != null:
+		_fountain_arch_root.visible = (_era_year() >= 1995)
 
 	# 白昼零自发光、入夜克制精准分级点亮（所有材质严守 < 1.35 不冲白，还原博物馆级沙盘色彩）
 	var win_e: float = 0.98 * night_glow
@@ -1089,7 +1105,11 @@ func _build_central_fountain(parent: Node3D) -> void:
 		f_root.add_child(j)
 		_fountain_jets.append(j)
 
-	# 科技城数字水幕双交叉银灰弧形拱环（环抱中央喷泉，强化中关村科技地标感）
+	# 科技城数字水幕双交叉银灰弧形拱环（1995 年起建成，1984-1994 保留朴素石砌水池）
+	_fountain_arch_root = Node3D.new()
+	_fountain_arch_root.set_meta("no_batch", true)
+	_fountain_arch_root.visible = (_era_year() >= 1995)
+	f_root.add_child(_fountain_arch_root)
 	var arch_r: float = 10.2
 	for arch_idx in range(2):
 		var yaw_a: float = float(arch_idx) * (PI * 0.5) + PI * 0.25
@@ -1099,7 +1119,7 @@ func _build_central_fountain(parent: Node3D) -> void:
 			var r_h: float = sin(phi) * arch_r
 			var r_y: float = 1.2 + cos(phi) * arch_r
 			var p_arch: Vector3 = Vector3(cos(yaw_a) * r_h, r_y, sin(yaw_a) * r_h)
-			_tbs(f_root, Vector3(0.44, 0.44, 2.15), p_arch, _mat_metal_bright if seg_a % 2 == 0 else _mat_canal_rim, false, Vector3(phi, yaw_a + PI * 0.5, 0.0))
+			_tbs(_fountain_arch_root, Vector3(0.44, 0.44, 2.15), p_arch, _mat_metal_bright if seg_a % 2 == 0 else _mat_canal_rim, false, Vector3(phi, yaw_a + PI * 0.5, 0.0))
 
 	_fountain_light = OmniLight3D.new()
 	_fountain_light.position = Vector3(0.0, 6.5, 0.0)
