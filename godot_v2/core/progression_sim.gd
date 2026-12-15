@@ -638,17 +638,18 @@ static func milestone_score(done_count: int) -> int:
 	return mini(26, 16 + int(round(float(n - 8) * 10.0 / 8.0)))
 
 
-# 终局评级阈值。满分 104（净资产 34 + 里程碑 26 + 自研 18 + IPO 8 + 声望 8 + 生态 10）。
-# 标定依据（tests/grade_distribution_probe.gd 实测 43 年长跑）：
-#   · 只做主业（basic：代理+自研+IPO，不并购不升设施）稳定 92 分 → 落 S（海淀科技领军巨头）
-#   · 升满三部门设施（partial）稳定 96–97 分 → 落 SS（中关村传奇教父）
-#   · 全力 bot（full：并购 + 设施 + 峰会）可达 100–101 分 → SSS（中国科技时代缔造者）
+# 终局评级阈值。满分 104（净资产绝对+排名 34 + 里程碑 26 + 自研 18 + IPO 8 + 声望 8 + 生态 10）。
+# 标定依据（tests/grade_distribution_probe.gd 12 局 43 年长跑实测）：
+#   · basic（主业代理+自研+IPO，不升设施不并购）：81–88 分 → 稳落 S（海淀科技领军巨头）
+#   · partial（主业 + 设施满级 + 2 栋自有地标，不并购）：91–93 分 → 稳落 SS（中关村传奇教父）
+#   · full（主业 + 设施 + 理性并购 3 家）：94–95 分 → 稳落 SSS（中国科技时代缔造者），距 104 满分保留 9 分大师冲榜空间
+#   · 2010→2026 后 16 年自然爬坡 +6~+9 分（均 +7.33 分），无生硬年代硬顶
 # 改阈值前必须先跑 grade_distribution_probe.gd 重取分布，不要凭感觉调。
-const GRADE_SSS: int = 100
-const GRADE_SS: int = 94
-const GRADE_S: int = 80
-const GRADE_A: int = 62
-const GRADE_B: int = 44
+const GRADE_SSS: int = 94
+const GRADE_SS: int = 90
+const GRADE_S: int = 78
+const GRADE_A: int = 60
+const GRADE_B: int = 42
 
 # 终局综合得分上限（净资产 34 + 里程碑 26 + 自研 18 + IPO 8 + 声望 8 + 生态 10）。
 # UI 展示「得分 / SCORE_MAX」必须读这个常量，不要硬编码 100。
@@ -661,26 +662,104 @@ const SCORE_MAX: int = 104
 const BANKRUPT_SCORE_RATIO: float = 0.5
 
 
+static func net_worth_absolute_score(nw: int) -> int:
+	# 拉长高净资产对数爬坡：1万→2、10万→5、100万→8、1000万→11、1亿→14、2.5亿→16、8亿→17、10亿→18、25亿→19、50亿→20
+	if nw <= 0:
+		return 0
+	var log_nw: float = log(maxf(10000.0, float(nw))) / log(10.0)
+	return clampi(int(round((log_nw - 3.5) * 3.2)), 1, 20)
+
+
+static func rank_score(player_rank: int, rank_total: int) -> int:
+	# 头部陡峭梯度：仅第 1 名可得满分 14，第 2=12、第 3=10、第 4=9、第 5=8，第 6..N 线性递减至末位 1 分
+	var n: int = maxi(2, rank_total)
+	var r: int = clampi(player_rank, 1, n)
+	if r == 1:
+		return 14
+	if r == n:
+		return 1
+	match r:
+		2:
+			return 12
+		3:
+			return 10
+		4:
+			return 9
+		5:
+			return 8
+		_:
+			return clampi(1 + int(round(6.0 * float(n - r) / float(maxi(1, n - 5)))), 1, 7)
+
+
+static func own_rd_score(total_own_hist: int, total_premium: int) -> int:
+	# 移除生硬的年代硬顶；拉大普通自研(0.2)与历史精品(weighted_score>=80，含已退市，额外+0.75)权重差，上限 18 分
+	var h: int = maxi(0, total_own_hist)
+	var p: int = maxi(0, total_premium)
+	return mini(18, int(floor(float(h) * 0.2 + float(p) * 0.75)))
+
+
+static func grade_rank_index(grade: String) -> int:
+	match grade:
+		"D":
+			return 0
+		"C":
+			return 1
+		"B":
+			return 2
+		"A":
+			return 3
+		"S":
+			return 4
+		"SS":
+			return 5
+		"SSS":
+			return 6
+		_:
+			return 0
+
+
+static func check_grade_promotion(state: GameState, data: DataLoader, events: Array) -> void:
+	if state == null or state.bankrupt or state.turn_index < 1:
+		return
+	var ev_score: Dictionary = evaluate_final_score(state, data)
+	var g: String = String(ev_score.get("grade", "C"))
+	var cur_idx: int = grade_rank_index(g)
+	if state.highest_grade_rank < 0:
+		# 旧存档首次加载：按当前局评估评级静默初始化，不误发历史晋升提示
+		state.highest_grade_rank = cur_idx
+		return
+	if cur_idx > state.highest_grade_rank and cur_idx >= 3:
+		state.highest_grade_rank = cur_idx
+		var title: String = String(ev_score.get("rank_title", ""))
+		var sc: int = int(ev_score.get("score", 0))
+		state.add_chronicle("评级晋升", "综合实力首次跨入【%s级 · %s】（%d/%d分）！" % [g, title, sc, SCORE_MAX])
+		events.append({
+			"type": "grade_promoted",
+			"room": "boss",
+			"grade": g,
+			"rank_title": title,
+			"score": sc,
+			"score_max": SCORE_MAX,
+			"title": "企业评级晋升 · %s级" % g,
+			"text": "综合实力跨入【%s级 · %s】（%d/%d分）！" % [g, title, sc, SCORE_MAX],
+		})
+
+
 static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictionary:
 	var nw: int = state.net_worth(data)
 	var score: int = 0
 	# 平衡多维度权重：净资产(20+14) + 里程碑(26) + 自研实业(18) + IPO(8) + 声望(8) + 生态(10)
-	var nw_absolute: int = mini(20, int(round(log(maxf(10000.0, float(maxi(10000, nw)))) / log(10.0) * 2.5)))
+	var nw_absolute: int = net_worth_absolute_score(nw)
 	var rank_info: Dictionary = RivalAiSim.company_rankings(state, data)
 	var rank_n: int = maxi(2, int(rank_info.get("total", 2)))
 	var player_rank: int = clampi(int(rank_info.get("player_rank", rank_n)), 1, rank_n)
-	var nw_rank: int = int(round(14.0 * float(rank_n - player_rank) / float(rank_n - 1)))
+	var nw_rank: int = rank_score(player_rank, rank_n)
 	var nw_pts: int = nw_absolute + nw_rank
 	score += nw_pts
 	var ms_pts: int = milestone_score(state.achieved_milestones.size())
 	score += ms_pts
 	var total_own_hist: int = state.self_developed_product_count()
-	# 自研计分口径（数值优化 A · 方案 A2）：累计自研数 × 1 + 精品数 × 2，上限 18 分。
-	# 累计自研数用历史累计口径（含已退市品）；精品数用 state.total_premium_products，
-	# 即历史上 weighted_score ≥ 80 的自研品累计数（含已退市品与后期精装跨过 80 分的品）。
-	var own_raw: int = mini(18, total_own_hist + state.total_premium_products * 2)
-	var own_era_cap: int = 18 if state.completed_43_years else clampi(7 + int(round(float(state.year - 2010) * 0.6875)), 2, 18)
-	var own_score: int = mini(own_raw, own_era_cap)
+	var own_score: int = own_rd_score(total_own_hist, state.total_premium_products)
 	score += own_score
 	var ipo_pts: int = 8 if state.ipo_completed else 0
 	score += ipo_pts
@@ -700,30 +779,45 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 	var grade: String = "C"
 	var rank_title: String = "中关村拓荒行者"
 	var comment: String = "你亲历了中关村电子一条街的风云变幻，留下了宝贵的创业足迹。"
+	var next_grade: String = "B"
+	var next_grade_threshold: int = GRADE_B
 	if state.bankrupt:
 		grade = "D"
 		rank_title = "折戟商海的追梦人"
 		comment = "资金链的残酷考验让你遗憾止步，但中关村永远欢迎东山再起的创业者。"
+		next_grade = ""
+		next_grade_threshold = 0
 	elif score >= GRADE_SSS:
 		grade = "SSS"
 		rank_title = "中国科技时代缔造者"
 		comment = "从 1984 年中关村一间写字楼起步，你横跨 PC、互联网、移动互联与 AI 算力四代浪潮，铸就了载入史册的科技帝国！"
+		next_grade = ""
+		next_grade_threshold = 0
 	elif score >= GRADE_SS:
 		grade = "SS"
 		rank_title = "中关村传奇教父"
 		comment = "实业自研与资本运作双轮驱动，敲钟上市并打造多款现象级产品，你的名字已镌刻在中关村名人堂！"
+		next_grade = "SSS"
+		next_grade_threshold = GRADE_SSS
 	elif score >= GRADE_S:
 		grade = "S"
 		rank_title = "海淀科技领军巨头"
 		comment = "稳扎稳打跨越时代周期，拥有强大的研发团队与地标资产，是一方科技霸主。"
+		next_grade = "SS"
+		next_grade_threshold = GRADE_SS
 	elif score >= GRADE_A:
 		grade = "A"
 		rank_title = "中关村实力实业家"
 		comment = "经营稳健、盈利丰厚，在中关村激烈商战中站稳了脚跟。"
+		next_grade = "S"
+		next_grade_threshold = GRADE_S
 	elif score >= GRADE_B:
 		grade = "B"
 		rank_title = "中关村成长创业者"
 		comment = "已经建立起健康的业务与团队，再多布局自研与资本市场即可实现跨越！"
+		next_grade = "A"
+		next_grade_threshold = GRADE_A
+	var points_to_next_grade: int = maxi(0, next_grade_threshold - score) if not next_grade.is_empty() else 0
 
 	# 动态计算商业流派称号与专属终局评语，赋予多周目差异化叙事成就感
 	var owned_towers: int = 0
@@ -786,6 +880,9 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 		"raw_score": raw_score,
 		"score_max": SCORE_MAX,
 		"grade": grade,
+		"next_grade": next_grade,
+		"next_grade_threshold": next_grade_threshold,
+		"points_to_next_grade": points_to_next_grade,
 		"rank_title": rank_title,
 		"archetype_tag": archetype_tag,
 		"epilogue": epilogue,

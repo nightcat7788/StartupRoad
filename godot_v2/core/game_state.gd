@@ -184,6 +184,8 @@ var ma_integration: Dictionary = {}
 var rival_price_war: Dictionary = {}
 var challenge_mode: String = ""
 var protag_goal_done: bool = false
+# 终局评级首次晋升记录：-1 = 未初始化（旧存档首次加载静默校准），0..6 = D/C/B/A/S/SS/SSS
+var highest_grade_rank: int = -1
 
 
 static func new_month_ledger() -> Dictionary:
@@ -686,6 +688,7 @@ func to_dict() -> Dictionary:
 		"rival_price_war": rival_price_war.duplicate(true),
 		"challenge_mode": challenge_mode,
 		"protag_goal_done": protag_goal_done,
+		"highest_grade_rank": highest_grade_rank,
 	}
 
 
@@ -922,6 +925,7 @@ static func from_dict(d: Dictionary) -> GameState:
 	var raw_cm: String = String(d.get("challenge_mode", ""))
 	st.challenge_mode = raw_cm if raw_cm in ["", "pure_rd", "no_loan"] else ""
 	st.protag_goal_done = bool(d.get("protag_goal_done", false))
+	st.highest_grade_rank = _safe_int(d.get("highest_grade_rank", -1), -1, -1, 6)
 	return st
 
 

@@ -1703,7 +1703,7 @@ func _test_category_lifecycle_realworld_sunset(data: DataLoader) -> void:
 	for sk_c in data.stocks:
 		stk_cat_set[int(sk_c.get("category_id", -1))] = true
 	_assert(stk_cat_set.size() == data.categories.size(), "Stocks cover all %d tech categories (got %d)" % [data.categories.size(), stk_cat_set.size()])
-	_assert(ProgressionSim.GRADE_S == 80 and ProgressionSim.GRADE_SS == 94 and ProgressionSim.GRADE_SSS == 100, "Grade thresholds cleanly separate S(80) / SS(94) / SSS(100)")
+	_assert(ProgressionSim.GRADE_S == 78 and ProgressionSim.GRADE_SS == 90 and ProgressionSim.GRADE_SSS == 94, "Grade thresholds cleanly separate S(78) / SS(90) / SSS(94)")
 
 	# 数值口径回归：界面展示的数字必须与模拟层实际结算同源（2.9 深度审查修正）
 	# (1) 单厂月产能走工厂专用扩产曲线（同 total_factory_capacity），不能用卖场吞吐的 era_capacity_scale

@@ -48,6 +48,7 @@ static func create_new_game(
 	st.office_facilities["sales"] = int(scen["sales_fac"])
 	st.peak_net_worth = st.cash - st.debt
 	st.debt_cycle_peak = st.debt
+	st.highest_grade_rank = 2
 
 	# 创建公司时选择首处总部；缺省仍是海淀创业小楼，完整保留旧路线。
 	# 创业扶持首址免收押金，月租仍在月末结算；空地、未开放或不允许总部的地标回退默认楼。
@@ -479,6 +480,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	if not state.bankrupt:
 		ProgressionSim.check_milestones(state, data, events)
 		ProgressionSim.check_protagonist_goal(state, data, events)
+		ProgressionSim.check_grade_promotion(state, data, events)
 		if state.completed_43_years:
 			var history_txt: String = "完整跨越 1984—2026 四十三载中国科技创业史" if state.start_year <= 1984 else "完成 %d—2026 时代剧本" % state.start_year
 			state.add_chronicle("传奇收官", "%s，公司净资产达 %s！" % [history_txt, ThemeFactory.fmt_compact_money(state.net_worth(data))])

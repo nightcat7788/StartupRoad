@@ -304,8 +304,10 @@ func _init() -> void:
 	st_a2_cap.year = 2026
 	st_a2_cap.completed_43_years = true
 	st_a2_cap.total_own_products_launched = 20
-	st_a2_cap.total_premium_products = 10
-	_assert(int(ProgressionSim.evaluate_final_score(st_a2_cap, data).get("own_score", 0)) == 18, "A2: 2026 end-game own_score cap reaches full 18/18")
+	st_a2_cap.total_premium_products = 0
+	_assert(int(ProgressionSim.evaluate_final_score(st_a2_cap, data).get("own_score", 0)) == 4, "A2: mass-spamming 20 non-premium products cannot cap own_score (got 4/18)")
+	st_a2_cap.total_premium_products = 19
+	_assert(int(ProgressionSim.evaluate_final_score(st_a2_cap, data).get("own_score", 0)) == 18, "A2: sustained premium portfolio reaches full 18/18 own_score")
 	# 审查回归：科研地标(store_capacity=0)作总部扩建与改业态不归零、持有税顺序无关、迟交亏本单不自动倾销、安全垫覆盖广宣/负债、批量调价保留领跑溢价
 	var st_rd_up: GameState = TurnEngine.create_new_game(data, "researcher", "科研总部扩建", 2039, 3)
 	st_rd_up.cash = 5000000
@@ -450,16 +452,13 @@ func _init() -> void:
 	_assert(bool(train_r.get("ok", false)) and opx_paid > 0 and opx_bucket == opx_paid,
 		"P2 Operating Expense Ledger: staff training cash outflow lands in operating_expense (paid=%d bucket=%d)" % [opx_paid, opx_bucket])
 
-	# 3g2b. 评级阈值契约：满分 104，SSS 必须近乎满分（实测：只做主业 93 分，全力 101-102 分）
-	# 阈值单调递增且留有缺口，否则评级会重新饱和（v2.6 旧阈值 SSS>=95 让 93 分也能 SSS）
-	_assert(ProgressionSim.GRADE_SSS > ProgressionSim.GRADE_SS and ProgressionSim.GRADE_SS > ProgressionSim.GRADE_S and ProgressionSim.GRADE_S > ProgressionSim.GRADE_A and ProgressionSim.GRADE_A > ProgressionSim.GRADE_B,
-		"P2 Grade Thresholds: SSS>SS>S>A>B strictly decreasing (%d>%d>%d>%d>%d)" % [ProgressionSim.GRADE_SSS, ProgressionSim.GRADE_SS, ProgressionSim.GRADE_S, ProgressionSim.GRADE_A, ProgressionSim.GRADE_B])
-	# 关键区分度：主业 bot(92) 判 S、设施进阶(96) 判 SS、全力满生态(100+) 判 SSS —— 三档分明
-	_assert(92 >= ProgressionSim.GRADE_S and 92 < ProgressionSim.GRADE_SS and 96 >= ProgressionSim.GRADE_SS and 96 < ProgressionSim.GRADE_SSS,
-		"P2 Grade Distinction: basic(92)->S, partial(96)->SS, full(100+)->SSS (SSS>=%d SS>=%d S>=%d)" % [ProgressionSim.GRADE_SSS, ProgressionSim.GRADE_SS, ProgressionSim.GRADE_S])
-	# 满分 104 的构成：34+26+18+8+8+10；SSS 门槛不得高于满分，否则 SSS 永不可达
-	_assert(ProgressionSim.GRADE_SSS <= 104,
-		"P2 Grade Reachability: SSS threshold must be reachable within the 104-point maximum (got %d)" % ProgressionSim.GRADE_SSS)
+	# 3g2b. 评级阈值契约：满分 104，重标定后三档清晰无交叉（实测 basic 81-88 -> S，partial 91-93 -> SS，full 94-95 -> SSS）
+	_assert(ProgressionSim.GRADE_SSS > ProgressionSim.GRADE_SS and ProgressionSim.GRADE_SS > ProgressionSim.GRADE_S and ProgressionSim.GRADE_S > ProgressionSim.GRADE_A and ProgressionSim.GRADE_A > ProgressionSim.GRADE_B and ProgressionSim.GRADE_B > 0,
+		"P2 Grade Thresholds: SSS>SS>S>A>B>0 strictly decreasing (%d>%d>%d>%d>%d)" % [ProgressionSim.GRADE_SSS, ProgressionSim.GRADE_SS, ProgressionSim.GRADE_S, ProgressionSim.GRADE_A, ProgressionSim.GRADE_B])
+	_assert(81 >= ProgressionSim.GRADE_S and 88 < ProgressionSim.GRADE_SS and 91 >= ProgressionSim.GRADE_SS and 93 < ProgressionSim.GRADE_SSS and 94 >= ProgressionSim.GRADE_SSS,
+		"P2 Grade Distinction: basic(81..88)->S, partial(91..93)->SS, full(94+)->SSS (SSS>=%d SS>=%d S>=%d)" % [ProgressionSim.GRADE_SSS, ProgressionSim.GRADE_SS, ProgressionSim.GRADE_S])
+	_assert(ProgressionSim.GRADE_SSS <= ProgressionSim.SCORE_MAX,
+		"P2 Grade Reachability: SSS threshold must be reachable within SCORE_MAX=%d (got %d)" % [ProgressionSim.SCORE_MAX, ProgressionSim.GRADE_SSS])
 
 	# 3g3. 非经营损益桶：偶发流入/流出（诉讼获赔、峰会奖金等）必须进 non_operating，不得抬高 other_operating_rev（会影响股价估值）
 	var st_nop: GameState = TurnEngine.create_new_game(data, "engineer", "非经营损益桶", 26208)
@@ -994,6 +993,135 @@ func _init() -> void:
 	var st_end_rt: GameState = GameState.from_dict(st_end2030.to_dict())
 	_assert(int(ProgressionSim.evaluate_final_score(st_end_rt, data).get("years_played", 0)) == 47 and st_end_rt.last_store_load == 420 and st_end_rt.last_store_cap == 360, "V2.8 Audit: endless years_played uncapped (47y) & store load/cap round-trip")
 	_assert(OperationsSim.expected_base_q(65.0, 6, 95, 0.0) <= 75.5, "V2.8 Audit: H1 multi-gen iteration base_q converges softly to team capability")
+
+	# 4. 终局评分曲线重构、next_grade 元数据、首次晋升与四态边界回归
+	# 4a. 净资产绝对分曲线：1 亿不再顶满，10 亿 / 25 亿 / 50 亿持续保留正边际
+	var nw_100m: int = ProgressionSim.net_worth_absolute_score(100000000)
+	var nw_1b: int = ProgressionSim.net_worth_absolute_score(1000000000)
+	var nw_2500m: int = ProgressionSim.net_worth_absolute_score(2500000000)
+	var nw_5b: int = ProgressionSim.net_worth_absolute_score(5000000000)
+	_assert(ProgressionSim.net_worth_absolute_score(0) == 0 and nw_100m < 18 and nw_100m < nw_1b and nw_1b < nw_2500m and nw_2500m < nw_5b and nw_5b == 20,
+		"Endgame Curve: nw_absolute keeps positive late-game slope (1e8=%d < 1e9=%d < 2.5e9=%d < 5e9=%d)" % [nw_100m, nw_1b, nw_2500m, nw_5b])
+	# 4b. 全村排名陡峭头部梯度：仅第 1 名 = 14，第 2-5 名清晰递减，末位 = 1，单调不增
+	var rk_1: int = ProgressionSim.rank_score(1, 53)
+	var rk_2: int = ProgressionSim.rank_score(2, 53)
+	var rk_3: int = ProgressionSim.rank_score(3, 53)
+	var rk_4: int = ProgressionSim.rank_score(4, 53)
+	var rk_5: int = ProgressionSim.rank_score(5, 53)
+	var rk_6: int = ProgressionSim.rank_score(6, 53)
+	var rk_last: int = ProgressionSim.rank_score(53, 53)
+	var rk_mono: bool = true
+	var rk_prev: int = 99
+	for r_i in range(1, 54):
+		var cur_r: int = ProgressionSim.rank_score(r_i, 53)
+		if cur_r > rk_prev:
+			rk_mono = false
+		rk_prev = cur_r
+	_assert(rk_1 == 14 and rk_2 == 12 and rk_3 == 10 and rk_4 == 9 and rk_5 == 8 and rk_6 < 8 and rk_last == 1 and rk_mono,
+		"Endgame Curve: rank_score steep top gradient (1=%d 2=%d 3=%d 4=%d 5=%d 6=%d 53=%d mono=%s)" % [rk_1, rk_2, rk_3, rk_4, rk_5, rk_6, rk_last, str(rk_mono)])
+	# 4c. 自研实业与精品权重：移除 own_era_cap，年代无关且精品权重显著高于普通铺量
+	var st_own_yr: GameState = TurnEngine.create_new_game(data, "tsinghua", "自研权重回归", 202901)
+	st_own_yr.total_own_products_launched = 12
+	st_own_yr.total_premium_products = 8
+	st_own_yr.year = 1995
+	var own_1995: int = int(ProgressionSim.evaluate_final_score(st_own_yr, data).get("own_score", -1))
+	st_own_yr.year = 2025
+	var own_2025: int = int(ProgressionSim.evaluate_final_score(st_own_yr, data).get("own_score", -1))
+	_assert(own_1995 == own_2025 and own_1995 == ProgressionSim.own_rd_score(12, 8) and ProgressionSim.own_rd_score(18, 0) < ProgressionSim.own_rd_score(10, 10),
+		"Endgame Curve: own_rd_score era-independent (%d==%d) & rewards premium over spam (%d < %d)" % [own_1995, own_2025, ProgressionSim.own_rd_score(18, 0), ProgressionSim.own_rd_score(10, 10)])
+	# 4d. grade_rank_index 与 next_grade / next_grade_threshold / points_to_next_grade 元数据
+	_assert(ProgressionSim.grade_rank_index("D") == 0 and ProgressionSim.grade_rank_index("C") == 1 and ProgressionSim.grade_rank_index("B") == 2 and ProgressionSim.grade_rank_index("A") == 3 and ProgressionSim.grade_rank_index("S") == 4 and ProgressionSim.grade_rank_index("SS") == 5 and ProgressionSim.grade_rank_index("SSS") == 6,
+		"Endgame Meta: grade_rank_index exact 0..6 mapping")
+	var st_meta: GameState = TurnEngine.create_new_game(data, "heir", "元数据回归", 202902)
+	var ev_c: Dictionary = ProgressionSim.evaluate_final_score(st_meta, data)
+	_assert(String(ev_c.get("grade", "")) == "C" and String(ev_c.get("next_grade", "")) == "B" and int(ev_c.get("next_grade_threshold", 0)) == ProgressionSim.GRADE_B and int(ev_c.get("points_to_next_grade", -1)) == maxi(0, ProgressionSim.GRADE_B - int(ev_c.get("score", 0))),
+		"Endgame Meta: C-grade exposes next_grade=B and exact points_to_next_grade")
+	# 推到 SSS 满级
+	st_meta.cash = 6000000000
+	st_meta.reputation = 100
+	st_meta.ipo_completed = true
+	st_meta.total_own_products_launched = 20
+	st_meta.total_premium_products = 20
+	st_meta.ma_deals_done = 4
+	for ms_m in data.milestones:
+		st_meta.achieved_milestones[String((ms_m as Dictionary).get("id", ""))] = "2025年01月"
+	var ev_sss: Dictionary = ProgressionSim.evaluate_final_score(st_meta, data)
+	_assert(String(ev_sss.get("grade", "")) == "SSS" and String(ev_sss.get("next_grade", "x")) == "" and int(ev_sss.get("next_grade_threshold", -1)) == 0 and int(ev_sss.get("points_to_next_grade", -1)) == 0,
+		"Endgame Meta: SSS grade returns empty next_grade and 0 threshold/gap")
+	# 破产态：D 级、0.5x 折算、next_grade 为空且不触发晋升
+	st_meta.bankrupt = true
+	st_meta.highest_grade_rank = 2
+	st_meta.turn_index = 10
+	var ev_bk: Dictionary = ProgressionSim.evaluate_final_score(st_meta, data)
+	var bk_promo_evs: Array = []
+	ProgressionSim.check_grade_promotion(st_meta, data, bk_promo_evs)
+	_assert(String(ev_bk.get("grade", "")) == "D" and int(ev_bk.get("score", -1)) == int(floor(float(int(ev_bk.get("raw_score", 0))) * ProgressionSim.BANKRUPT_SCORE_RATIO)) and String(ev_bk.get("next_grade", "x")) == "" and int(ev_bk.get("next_grade_threshold", -1)) == 0 and int(ev_bk.get("points_to_next_grade", -1)) == 0 and bk_promo_evs.is_empty(),
+		"Endgame Boundary: bankrupt applies 0.5x ratio, clears next_grade, and suppresses promotion")
+	# 4e. 旧存档静默初始化：缺失 highest_grade_rank -> -1，首次检查静默对齐不发事件，再次升级才触发
+	var st_legacy_src: GameState = TurnEngine.create_new_game(data, "tsinghua", "旧档静默", 202903)
+	st_legacy_src.turn_index = 24
+	st_legacy_src.cash = 150000000
+	st_legacy_src.reputation = 75
+	st_legacy_src.ipo_completed = true
+	st_legacy_src.total_own_products_launched = 8
+	st_legacy_src.total_premium_products = 6
+	for mi_l in range(mini(8, data.milestones.size())):
+		st_legacy_src.achieved_milestones[String((data.milestones[mi_l] as Dictionary).get("id", ""))] = "1995年01月"
+	var legacy_dict: Dictionary = st_legacy_src.to_dict()
+	legacy_dict.erase("highest_grade_rank")
+	var st_legacy: GameState = GameState.from_dict(legacy_dict)
+	_assert(st_legacy.highest_grade_rank == -1, "Legacy Save: missing highest_grade_rank defaults to -1")
+	var leg_evs_1: Array = []
+	var leg_chr_before: int = st_legacy.chronicle.size()
+	ProgressionSim.check_grade_promotion(st_legacy, data, leg_evs_1)
+	var leg_cur_g: String = String(ProgressionSim.evaluate_final_score(st_legacy, data).get("grade", ""))
+	_assert(leg_evs_1.is_empty() and st_legacy.chronicle.size() == leg_chr_before and st_legacy.highest_grade_rank == ProgressionSim.grade_rank_index(leg_cur_g) and st_legacy.highest_grade_rank >= 3,
+		"Legacy Save: first promotion check silently initializes highest_grade_rank=%d (%s) with 0 events" % [st_legacy.highest_grade_rank, leg_cur_g])
+	# 4f. 新局首次晋升、波动不重复触发与存档往返
+	var st_promo: GameState = TurnEngine.create_new_game(data, "heir", "晋升回归", 202904)
+	_assert(st_promo.highest_grade_rank == 2, "New Game: highest_grade_rank initializes to 2 (B)")
+	st_promo.turn_index = 12
+	st_promo.cash = 120000000
+	st_promo.reputation = 75
+	st_promo.ipo_completed = true
+	st_promo.total_own_products_launched = 8
+	st_promo.total_premium_products = 6
+	for mi_p in range(mini(8, data.milestones.size())):
+		st_promo.achieved_milestones[String((data.milestones[mi_p] as Dictionary).get("id", ""))] = "1992年01月"
+	var p_evs_1: Array = []
+	ProgressionSim.check_grade_promotion(st_promo, data, p_evs_1)
+	var p_ev0: Dictionary = p_evs_1[0] as Dictionary if not p_evs_1.is_empty() else {}
+	var promo_rank_1: int = st_promo.highest_grade_rank
+	_assert(p_evs_1.size() == 1 and String(p_ev0.get("type", "")) == "grade_promoted" and int(p_ev0.get("score_max", 0)) == ProgressionSim.SCORE_MAX and not String(p_ev0.get("grade", "")).is_empty() and promo_rank_1 >= 3,
+		"Grade Promotion: first cross into A+ emits grade_promoted with expected payload (rank=%d)" % promo_rank_1)
+	# 回落再重返同级不重复触发
+	st_promo.cash = 10000
+	var p_evs_dip: Array = []
+	ProgressionSim.check_grade_promotion(st_promo, data, p_evs_dip)
+	st_promo.cash = 120000000
+	var p_evs_ret: Array = []
+	ProgressionSim.check_grade_promotion(st_promo, data, p_evs_ret)
+	var st_promo_rt: GameState = GameState.from_dict(st_promo.to_dict())
+	_assert(p_evs_dip.is_empty() and p_evs_ret.is_empty() and st_promo_rt.highest_grade_rank == promo_rank_1,
+		"Grade Promotion: dip & return does not duplicate banner and round-trips highest_grade_rank")
+	# 4g. 无尽模式 (2027+) 正常评估与晋升
+	var st_end_grade: GameState = TurnEngine.create_new_game(data, "heir", "无尽评级", 202905, 1, "1984", false, true)
+	st_end_grade.year = 2030
+	st_end_grade.month = 6
+	st_end_grade.turn_index = (2030 - 1984) * 12 + 5
+	st_end_grade.cash = 6000000000
+	st_end_grade.reputation = 98
+	st_end_grade.ipo_completed = true
+	st_end_grade.total_own_products_launched = 20
+	st_end_grade.total_premium_products = 20
+	st_end_grade.ma_deals_done = 4
+	for ms_e in data.milestones:
+		st_end_grade.achieved_milestones[String((ms_e as Dictionary).get("id", ""))] = "2028年01月"
+	var end_evs: Array = []
+	ProgressionSim.check_grade_promotion(st_end_grade, data, end_evs)
+	var ev_end_g: Dictionary = ProgressionSim.evaluate_final_score(st_end_grade, data)
+	_assert(String(ev_end_g.get("grade", "")) == "SSS" and String(ev_end_g.get("next_grade", "x")) == "" and end_evs.size() == 1 and String((end_evs[0] as Dictionary).get("grade", "")) == "SSS",
+		"Endless Mode: 2027+ evaluates SSS cleanly and promotes when reaching new highest tier")
 
 	print("RESULTS: passed=%d failed=%d" % [_passed, _failed])
 	print("[SUITE_COMPLETE]")
