@@ -16,13 +16,13 @@ func _init_materials() -> void:
 	_mat_glass_tower.albedo_texture = glass_pair[0]
 	_mat_glass_tower.roughness = 1.0
 	_mat_glass_tower.roughness_texture = glass_pair[3]
-	_mat_glass_tower.metallic = 0.64
+	_mat_glass_tower.metallic = 0.72
 	_mat_glass_tower.normal_enabled = true
 	_mat_glass_tower.normal_texture = glass_pair[2]
-	_mat_glass_tower.normal_scale = 0.35
+	_mat_glass_tower.normal_scale = 0.38
 	_mat_glass_tower.clearcoat_enabled = true
-	_mat_glass_tower.clearcoat = 0.72
-	_mat_glass_tower.clearcoat_roughness = 0.06
+	_mat_glass_tower.clearcoat = 0.84
+	_mat_glass_tower.clearcoat_roughness = 0.04
 	_mat_glass_tower.emission_enabled = true
 	_mat_glass_tower.emission_operator = StandardMaterial3D.EMISSION_OP_MULTIPLY
 	_mat_glass_tower.emission_texture = glass_pair[1]
@@ -38,13 +38,13 @@ func _init_materials() -> void:
 	_mat_bronze_tower.albedo_texture = bronze_pair[0]
 	_mat_bronze_tower.roughness = 1.0
 	_mat_bronze_tower.roughness_texture = bronze_pair[3]
-	_mat_bronze_tower.metallic = 0.62
+	_mat_bronze_tower.metallic = 0.70
 	_mat_bronze_tower.normal_enabled = true
 	_mat_bronze_tower.normal_texture = bronze_pair[2]
-	_mat_bronze_tower.normal_scale = 0.38
+	_mat_bronze_tower.normal_scale = 0.40
 	_mat_bronze_tower.clearcoat_enabled = true
-	_mat_bronze_tower.clearcoat = 0.48
-	_mat_bronze_tower.clearcoat_roughness = 0.12
+	_mat_bronze_tower.clearcoat = 0.62
+	_mat_bronze_tower.clearcoat_roughness = 0.10
 	_mat_bronze_tower.emission_enabled = true
 	_mat_bronze_tower.emission_operator = StandardMaterial3D.EMISSION_OP_MULTIPLY
 	_mat_bronze_tower.emission_texture = bronze_pair[1]
@@ -58,7 +58,7 @@ func _init_materials() -> void:
 	_mat_stone_tower = _make_pbr_mat(Color("#C4C9D0"), _make_surface_pbr_textures(Color("#C4C9D0"), 0.04, 0.010, 29, "stone"), 0.88, 0.02, 0.30, 0.088)
 
 	# 4. 现代暖陶砖商业综合体（干净暖赤陶砂岩 + 浅灰勾缝，告别老旧沉闷暗褐）
-	_mat_mall_brick = _make_pbr_mat(Color("#9E6854"), _make_surface_pbr_textures(Color("#9E6854"), 0.05, 0.010, 47, "brick"), 0.91, 0.0, 0.56, 0.11)
+	_mat_mall_brick = _make_pbr_mat(Color("#A8644E"), _make_surface_pbr_textures(Color("#A8644E"), 0.05, 0.010, 47, "brick"), 0.86, 0.0, 0.58, 0.11)
 	_mat_mall_roof = _make_simple_mat(Color("#4A342E"), 0.80, 0.04)
 
 	# 5. Opt1 柔和雪花石膏白退台与公建抹灰

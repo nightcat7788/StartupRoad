@@ -268,13 +268,13 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 		var day_amb_arr: Array[Color] = [Color("#E4D4B9"), Color("#D4DCE4"), Color("#CBDAE8"), Color("#C2DCF0")]
 		var day_amb: Color = day_amb_arr[clampi(dec_era, 0, 3)]
 		_env.ambient_light_color = day_amb.lerp(Color("#C99E80"), dusk * 0.60).lerp(Color("#556A88"), n)
-		_env.ambient_light_energy = lerpf(0.44 if dec_era >= 3 else 0.43, 0.34, n)
-		_env.tonemap_exposure = lerpf(0.80 if dec_era == 0 else (0.79 if dec_era <= 2 else 0.81), 0.94, n)
+		_env.ambient_light_energy = lerpf(0.39 if dec_era >= 3 else 0.38, 0.34, n)
+		_env.tonemap_exposure = lerpf(0.83 if dec_era == 0 else (0.82 if dec_era <= 2 else 0.84), 0.94, n)
 		var fog_day_arr: Array[Color] = [Color("#E6DCC8"), Color("#D2DFEA"), Color("#C9DEF0"), Color("#C0DDF4")]
 		_env.fog_light_color = fog_day_arr[clampi(dec_era, 0, 3)].lerp(Color("#C98A68"), dusk * 0.65).lerp(Color("#121D30"), n)
 		_env.fog_density = lerpf(0.36, 0.48, maxf(n, dusk * 0.5))
-		_env.glow_intensity = lerpf(0.08 if dec_era >= 3 else 0.0, 0.28 if dec_era >= 3 else 0.26, maxf(night_glow, dusk * 0.45))
-		_env.glow_bloom = lerpf(0.02 if dec_era >= 3 else 0.0, 0.08, maxf(night_glow, dusk * 0.35))
+		_env.glow_intensity = lerpf(0.08 if dec_era >= 3 else (0.04 if dec_era == 2 else 0.0), 0.28 if dec_era >= 3 else 0.26, maxf(night_glow, dusk * 0.45))
+		_env.glow_bloom = lerpf(0.02 if dec_era >= 2 else 0.0, 0.08, maxf(night_glow, dusk * 0.35))
 	if _sun != null:
 		if moonlight > 0.02:
 			_sun.light_color = Color("#A8C0E0")
@@ -282,11 +282,11 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 			_sun.shadow_opacity = 0.62
 			_sun.rotation_degrees = Vector3(-42.0, 128.0, 0.0)
 		else:
-			var day_sun_arr: Array[Color] = [Color("#FFE8C2"), Color("#FBF8F2"), Color("#F2F7FC"), Color("#E6F3FF")]
+			var day_sun_arr: Array[Color] = [Color("#FFE6BC"), Color("#FCF8F0"), Color("#F2F7FC"), Color("#E6F4FF")]
 			var day_sun_col: Color = day_sun_arr[clampi(dec_era, 0, 3)]
 			_sun.light_color = day_sun_col.lerp(Color("#FFA668"), dusk * 0.88)
-			_sun.light_energy = (1.03 if dec_era == 0 else (1.02 if dec_era <= 2 else 1.05)) * daylight * (1.0 - 0.24 * dusk)
-			_sun.shadow_opacity = 0.88
+			_sun.light_energy = (1.14 if dec_era == 0 else (1.12 if dec_era <= 2 else 1.16)) * daylight * (1.0 - 0.24 * dusk)
+			_sun.shadow_opacity = 0.92
 			_sun.rotation_degrees = Vector3(elev_deg, azim_deg, 0.0)
 	if _fill_light != null:
 		var fill_arr: Array[Color] = [Color("#E3DAC8"), Color("#CEE0EE"), Color("#C2DCF2"), Color("#B0DAFA")]

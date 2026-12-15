@@ -593,42 +593,47 @@ static func make_tab_track_box() -> StyleBoxFlat:
 
 
 static func make_hud_island_box(gold_accent: bool = false, radius: int = 13, pad_x: int = 10, pad_y: int = 5, shadow: int = 12) -> StyleBoxFlat:
-	# Opt1 日间磨砂瓷白 HUD 浮岛（柔白磨砂底 + 浅灰蓝/鎏金细边 + 克制投影）
+	# Opt1 实体微立体磨砂瓷白 HUD 浮岛（柔和瓷面 + 细香槟金/冷石板边 + 3px 物理底棱厚度 + 柔和接地影）
 	var bd_c: Color = COL_HUD_GOLD_BORDER if gold_accent else COL_HUD_BORDER
-	var sb: StyleBoxFlat = make_box(COL_HUD_BG, bd_c, maxi(radius, 12), 1, pad_x, pad_y, shadow)
-	sb.border_width_bottom = 1
-	sb.shadow_color = Color(0.08, 0.13, 0.22, 0.16)
-	sb.shadow_offset = Vector2(0, 3)
+	var sb: StyleBoxFlat = make_box(COL_HUD_BG, bd_c, maxi(radius, 11), 1, pad_x, pad_y, maxi(shadow, 10))
+	sb.border_width_bottom = 3
+	sb.shadow_color = Color(0.06, 0.11, 0.20, 0.20)
+	sb.shadow_offset = Vector2(0, 4)
 	return sb
 
 
 static func make_brass_hud_panel(radius: int = 13, pad_x: int = 10, pad_y: int = 5, border_w: int = 1) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = make_box(COL_HUD_BG, COL_HUD_BORDER, maxi(radius, 12), border_w, pad_x, pad_y, 10)
-	sb.border_width_bottom = maxi(border_w, 1)
-	sb.shadow_color = Color(0.08, 0.13, 0.22, 0.16)
-	sb.shadow_offset = Vector2(0, 3)
+	var sb: StyleBoxFlat = make_box(COL_HUD_BG, COL_HUD_BORDER, maxi(radius, 11), border_w, pad_x, pad_y, 11)
+	sb.border_width_bottom = maxi(border_w + 2, 3)
+	sb.shadow_color = Color(0.06, 0.11, 0.20, 0.20)
+	sb.shadow_offset = Vector2(0, 4)
 	return sb
 
 
-static func attach_brass_rivets(panel: Control, _accent: Color = COL_HUD_BORDER) -> void:
-	# v3.0 现代磨砂浮岛顶部 1px 玻璃高光细线（彻底移除旧式复古圆头黄铜铆钉）
+static func attach_brass_rivets(panel: Control, accent: Color = COL_GOLD) -> void:
+	# v3.2 商业单机微立体浮岛精饰：顶部瓷白镜面高光线 + 四角极细香槟金拉丝倒角装饰线（绝不显页游平面感）
 	if panel == null or panel.has_meta("brass_rivets_attached"):
 		return
 	panel.set_meta("brass_rivets_attached", true)
+	var trim_c: Color = Color(accent.r, accent.g, accent.b, 0.48)
 	panel.draw.connect(func() -> void:
 		if not is_instance_valid(panel):
 			return
 		var sz: Vector2 = panel.size
-		if sz.x < 36.0 or sz.y < 18.0:
+		if sz.x < 40.0 or sz.y < 18.0:
 			return
-		panel.draw_line(Vector2(14.0, 1.5), Vector2(sz.x - 14.0, 1.5), Color(1.0, 1.0, 1.0, 0.16), 1.0)
+		panel.draw_line(Vector2(14.0, 1.5), Vector2(sz.x - 14.0, 1.5), Color(1.0, 1.0, 1.0, 0.72), 1.2)
+		var tick: float = minf(12.0, sz.x * 0.12)
+		panel.draw_line(Vector2(10.0, 1.5), Vector2(10.0 + tick, 1.5), trim_c, 1.6)
+		panel.draw_line(Vector2(sz.x - 10.0 - tick, 1.5), Vector2(sz.x - 10.0, 1.5), trim_c, 1.6)
 	)
 
 
 static func make_linen_hud_box(radius: int = 14, pad_x: int = 8, pad_y: int = 5) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = make_box(Color(0.969, 0.976, 0.988, 0.94), COL_CARD_BORDER, maxi(radius, 12), 1, pad_x, pad_y, 10)
-	sb.shadow_color = Color(0.06, 0.10, 0.18, 0.18)
-	sb.shadow_offset = Vector2(0, 3)
+	var sb: StyleBoxFlat = make_box(Color(0.969, 0.976, 0.988, 0.95), COL_CARD_BORDER, maxi(radius, 11), 1, pad_x, pad_y, 12)
+	sb.border_width_bottom = 3
+	sb.shadow_color = Color(0.06, 0.10, 0.18, 0.22)
+	sb.shadow_offset = Vector2(0, 4)
 	return sb
 
 
@@ -717,13 +722,14 @@ static func style_role_button(btn: Button, role: String, radius: int = 9) -> voi
 			edge = COL_CARD_BORDER
 			txt = COL_TEXT
 	var py: int = 9 if touch_mode_active else 6
-	var sb_n: StyleBoxFlat = make_bevel_box(bg, edge, rr, 3, 14, py, 2)
-	sb_n.shadow_color = Color(0.06, 0.10, 0.18, 0.16)
-	var sb_h: StyleBoxFlat = make_bevel_box(hov, edge, rr, 3, 14, py, 3)
-	sb_h.shadow_color = Color(0.06, 0.10, 0.18, 0.22)
+	var bevel_d: int = 4 if role == "gold" else 3
+	var sb_n: StyleBoxFlat = make_bevel_box(bg, edge, rr, bevel_d, 14, py, 3)
+	sb_n.shadow_color = Color(0.06, 0.10, 0.18, 0.22 if role == "gold" else 0.16)
+	var sb_h: StyleBoxFlat = make_bevel_box(hov, edge, rr, bevel_d, 14, py, 4)
+	sb_h.shadow_color = Color(0.06, 0.10, 0.18, 0.26 if role == "gold" else 0.22)
 	btn.add_theme_stylebox_override("normal", sb_n)
 	btn.add_theme_stylebox_override("hover", sb_h)
-	btn.add_theme_stylebox_override("pressed", make_box(bg.darkened(0.12), edge, rr, 1, 14, py + 1, 0))
+	btn.add_theme_stylebox_override("pressed", make_box(bg.darkened(0.10), edge, rr, 1, 14, py + 2, 0))
 	btn.add_theme_stylebox_override("disabled", make_box(COL_SURFACE_SOFT, COL_BORDER_LIGHT, rr, 1, 13, py, 0))
 	btn.add_theme_color_override("font_color", txt)
 	btn.add_theme_color_override("font_hover_color", txt)
@@ -740,9 +746,9 @@ static func style_role_button(btn: Button, role: String, radius: int = 9) -> voi
 			if btn.disabled:
 				return
 			var r_cur: String = String(btn.get_meta("_v28_btn_role", ""))
-			if r_cur in ["positive", "gold", "agency", "danger", "navy"] and btn.size.x >= 44.0 and btn.size.y >= 26.0:
-				var hi_c: Color = Color(1.0, 1.0, 1.0, 0.24)
-				btn.draw_line(Vector2(10.0, 2.0), Vector2(btn.size.x - 10.0, 2.0), hi_c, 1.2)
+			if r_cur in ["positive", "primary", "gold", "agency", "danger", "navy"] and btn.size.x >= 44.0 and btn.size.y >= 26.0:
+				var hi_c: Color = Color(1.0, 0.97, 0.86, 0.42) if r_cur == "gold" else Color(1.0, 1.0, 1.0, 0.28)
+				btn.draw_line(Vector2(10.0, 2.0), Vector2(btn.size.x - 10.0, 2.0), hi_c, 1.4)
 		)
 	if touch_mode_active and btn.custom_minimum_size.y < 42.0:
 		btn.custom_minimum_size.y = 42.0
@@ -807,11 +813,14 @@ static func style_hud_pill_tab(btn: Button, active: bool) -> void:
 	btn.focus_mode = Control.FOCUS_NONE
 	var py: int = 8 if touch_mode_active else 5
 	if active:
-		var sb_n: StyleBoxFlat = make_box(COL_AGENCY, COL_AGENCY_HOVER, 9, 1, 10, py, 2)
-		var sb_h: StyleBoxFlat = make_box(COL_AGENCY_HOVER, COL_AGENCY_DARK, 9, 1, 10, py, 2)
+		var sb_n: StyleBoxFlat = make_box(COL_AGENCY, COL_AGENCY_DARK, 9, 1, 10, py, 3)
+		sb_n.border_width_bottom = 3
+		sb_n.shadow_color = Color(0.08, 0.24, 0.48, 0.22)
+		var sb_h: StyleBoxFlat = make_box(COL_AGENCY_HOVER, COL_AGENCY_DARK, 9, 1, 10, py, 3)
+		sb_h.border_width_bottom = 3
 		btn.add_theme_stylebox_override("normal", sb_n)
 		btn.add_theme_stylebox_override("hover", sb_h)
-		btn.add_theme_stylebox_override("pressed", sb_n)
+		btn.add_theme_stylebox_override("pressed", make_box(COL_AGENCY_DARK, COL_AGENCY_DARK, 9, 1, 10, py + 1, 0))
 		btn.add_theme_color_override("font_color", Color.WHITE)
 		btn.add_theme_color_override("font_hover_color", Color.WHITE)
 		btn.add_theme_color_override("font_pressed_color", Color.WHITE)
@@ -855,18 +864,21 @@ static func style_segmented_tab(btn: Button, active: bool, underline_col: Color 
 		var sb_a: StyleBoxFlat = StyleBoxFlat.new()
 		sb_a.bg_color = COL_SURFACE_RAISED
 		sb_a.border_color = ul
-		sb_a.border_width_left = 0
-		sb_a.border_width_right = 0
-		sb_a.border_width_top = 0
-		sb_a.border_width_bottom = 2
-		sb_a.set_corner_radius_all(6)
+		sb_a.border_width_left = 1
+		sb_a.border_width_right = 1
+		sb_a.border_width_top = 1
+		sb_a.border_width_bottom = 3
+		sb_a.corner_radius_top_left = 8
+		sb_a.corner_radius_top_right = 8
+		sb_a.corner_radius_bottom_left = 4
+		sb_a.corner_radius_bottom_right = 4
 		sb_a.content_margin_left = pad_x
 		sb_a.content_margin_right = pad_x
 		sb_a.content_margin_top = py
 		sb_a.content_margin_bottom = py
-		sb_a.shadow_color = COL_TAB_SHADOW
-		sb_a.shadow_size = 3
-		sb_a.shadow_offset = Vector2(0, 1)
+		sb_a.shadow_color = Color(0.06, 0.11, 0.20, 0.14)
+		sb_a.shadow_size = 4
+		sb_a.shadow_offset = Vector2(0, 2)
 		btn.add_theme_stylebox_override("normal", sb_a)
 		btn.add_theme_stylebox_override("hover", sb_a)
 		btn.add_theme_stylebox_override("pressed", sb_a)
