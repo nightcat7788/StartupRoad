@@ -387,6 +387,8 @@ static func render_product_launch(
 			team_row.add_child(UiWidgets.make_badge("套装协同·%s +%d%%" % [String(ps_pl["name"]), int(ps_pl["bonus_pct"])], ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY))
 	var launch_rep_gain: int = 2 if not acq_from.is_empty() else (3 if early_ship else 5)
 	team_row.add_child(UiWidgets.make_badge("企业声望 +%d" % launch_rep_gain, ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
+	if not state.distributors.is_empty():
+		team_row.add_child(UiWidgets.make_badge("同步铺货 %d 家分销商" % state.distributors.size(), ThemeFactory.COL_AGENCY_SOFT, ThemeFactory.COL_AGENCY_DARK))
 
 	# 三列商业上市核心规格槽（MetricTripletBay）
 	var bug_txt: String = "零隐患 · 稳定" if bug_risk <= 0 else ("%d%% · 良好" % bug_risk if bug_risk < 18 else "%d%% · 需打补丁" % bug_risk)
@@ -401,6 +403,10 @@ static func render_product_launch(
 		var ret_l: Label = UiWidgets.make_label("代际传承：前代【%s】已自动退役下架，老用户口碑已继承至新品。" % "、".join(retired_names), 12, ThemeFactory.COL_TEXT_SUB)
 		ret_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		box.add_child(ret_l)
+	if not state.distributors.is_empty():
+		var dist_sync_l: Label = UiWidgets.make_label("渠道联发：已自动同步给 %d 家签约下游分销商，次月起批量从现货提货铺向全国市场。" % state.distributors.size(), 12, ThemeFactory.COL_AGENCY_DARK, true)
+		dist_sync_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(dist_sync_l)
 
 	# 底部庆典行动按钮组
 	var act_flow: HFlowContainer = HFlowContainer.new()

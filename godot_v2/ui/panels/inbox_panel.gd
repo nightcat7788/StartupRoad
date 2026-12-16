@@ -14,7 +14,8 @@ static func render(
 	body: VBoxContainer,
 	state: GameState,
 	on_refresh: Callable,
-	on_changed: Callable = Callable()
+	on_changed: Callable = Callable(),
+	on_open_panel: Callable = Callable()
 ) -> void:
 	if state == null:
 		body.add_child(UiWidgets.make_empty_state("暂无消息记录", "进入游戏后将自动归档重要情报。"))
@@ -123,6 +124,28 @@ static func render(
 		var date_l: Label = UiWidgets.make_label(String(it.get("date", "")), ThemeFactory.FONT_META, ThemeFactory.COL_MUTED)
 		date_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		hdr.add_child(date_l)
+
+		var act_p: String = String(it.get("action_panel", ""))
+		if not act_p.is_empty() and on_open_panel.is_valid():
+			var act_a: int = int(it.get("action_arg", -1))
+			var act_l: String = String(it.get("action_label", "前往处理 →"))
+			var b_go: Button = Button.new()
+			b_go.name = "InboxJumpBtn_%d" % msg_id
+			b_go.text = act_l if not act_l.is_empty() else "前往处理 →"
+			b_go.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(26.0))
+			b_go.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			b_go.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
+			ThemeFactory.style_ghost_button(b_go, accent_c, 6)
+			UiWidgets.attach_button_juice(b_go)
+			var p_cap: String = act_p
+			var a_cap: int = act_a
+			b_go.pressed.connect(func() -> void:
+				state.mark_all_inbox_read()
+				if on_changed.is_valid():
+					on_changed.call()
+				on_open_panel.call(p_cap, a_cap)
+			)
+			hdr.add_child(b_go)
 
 		var b_del: Button = Button.new()
 		b_del.name = "InboxDelBtn_%d" % msg_id

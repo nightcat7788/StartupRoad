@@ -857,7 +857,7 @@ func _refresh_panel_content() -> void:
 				_notice_remaining
 			)
 		"inbox":
-			_set_modal_header("重要消息中心 · 挖角、跳槽与时代大事件", "集中留存挖角、员工跳槽、时代大事件与重大经营快报，支持按类筛选与随时删除", "news"); V2Panels.render_inbox(_modal_body, state, func() -> void: refresh(), func() -> void: state_changed.emit(""))
+			_set_modal_header("重要消息中心 · 挖角、跳槽与时代大事件", "集中留存挖角、员工跳槽、时代大事件与重大经营快报，支持按类筛选与随时删除", "news"); V2Panels.render_inbox(_modal_body, state, func() -> void: refresh(), func() -> void: state_changed.emit(""), open_panel)
 		_:
 			push_error("GamePanels.refresh: unknown panel_id '%s'" % _current_panel)
 			close_panel(true)

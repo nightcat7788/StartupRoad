@@ -166,7 +166,10 @@ static func render(
 		var l_op: Label = UiWidgets.make_label("上月运营成本（研发/签约/人才/商战） %s" % ThemeFactory.fmt_compact_money(op_kpi), 11, ThemeFactory.COL_AGENCY, true)
 		l_op.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		krow2.add_child(l_op)
-		krow2.add_child(UiWidgets.make_badge("已扣固定与运营双成本", ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
+		var rw_rep: Dictionary = TurnEngine.cash_runway_info(state, data)
+		var rw_col_bg: Color = ThemeFactory.COL_RED_SOFT if String(rw_rep["status"]) == "danger" else (ThemeFactory.COL_AMBER_SOFT if String(rw_rep["status"]) == "warn" else ThemeFactory.COL_GREEN_SOFT)
+		var rw_col_fg: Color = ThemeFactory.COL_RED_DARK if String(rw_rep["status"]) == "danger" else (ThemeFactory.COL_AMBER_HOVER if String(rw_rep["status"]) == "warn" else ThemeFactory.COL_GREEN_DARK)
+		krow2.add_child(UiWidgets.make_badge("安全垫 %s · 月耗%s" % [String(rw_rep["label"]), ThemeFactory.fmt_compact_money(int(rw_rep["fixed_cost"]))], rw_col_bg, rw_col_fg))
 
 	# 顶部页签组：经营总览驾驶舱 / 分年代阶段目标链 / 中关村财富榜 / 里程碑与峰会奖杯
 	var era_rep: Array = QuestSim.all_eras_report(state, data)

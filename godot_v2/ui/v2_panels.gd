@@ -145,8 +145,8 @@ static func reset_inbox_view_state() -> void:
 	_InboxPanel.reset_view_state()
 
 
-static func render_inbox(box: VBoxContainer, state: GameState, on_refresh: Callable, on_changed: Callable = Callable()) -> void:
-	_InboxPanel.render(box, state, on_refresh, on_changed)
+static func render_inbox(box: VBoxContainer, state: GameState, on_refresh: Callable, on_changed: Callable = Callable(), on_open_panel: Callable = Callable()) -> void:
+	_InboxPanel.render(box, state, on_refresh, on_changed, on_open_panel)
 
 
 static func compute_modal_context_summary(panel_id: String, state: GameState, data: DataLoader) -> String:

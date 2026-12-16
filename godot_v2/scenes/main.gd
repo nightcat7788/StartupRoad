@@ -66,6 +66,7 @@ var _lbl_era: Label = null
 var _lbl_date: Label = null
 var _year_prog_bar: ProgressBar = null
 var _lbl_cash: Label = null
+var _cash_cap: PanelContainer = null
 var _net_delta_pill: PanelContainer = null
 var _lbl_net_delta: Label = null
 var _streak_pill: PanelContainer = null
@@ -2374,6 +2375,7 @@ func _build_top_hud() -> void:
 	dv_col.add_child(_year_prog_bar)
 
 	var cash_cap: PanelContainer = PanelContainer.new()
+	_cash_cap = cash_cap
 	cash_cap.tooltip_text = "点击打开【总裁看板】查看现金流归因与财务报表 (R)"
 	cash_cap.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	cash_cap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_POSITIVE_BORDER, 8, 1, 8, 3))
@@ -4903,7 +4905,7 @@ func _enqueue_turn_notices(events: Array, ach_titles: PackedStringArray = Packed
 			var mi_type: String = String(mi.get("type", ""))
 			var mi_tag: String = String(mi.get("category_tag", "重要快报"))
 			var mi_cat: String = "talent" if (mi_type.contains("poach") or mi_type.contains("staff") or mi_tag.contains("人才") or mi_tag.contains("挖角") or mi_tag.contains("跳槽")) else ("event" if (mi_type.contains("era") or mi_type.contains("milestone") or mi_type.contains("achievement") or mi_type.contains("crisis")) else "biz")
-			state.add_inbox_message(mi_cat, mi_tag, String(mi.get("title", mi_tag)), String(mi.get("text", "")), String(mi.get("severity", "info")))
+			state.add_inbox_message(mi_cat, mi_tag, String(mi.get("title", mi_tag)), String(mi.get("text", "")), String(mi.get("severity", "info")), String(mi.get("action_panel", "")), int(mi.get("action_arg", -1)), String(mi.get("action_label", "")))
 	if not merged.is_empty():
 		_notice_queue.append({
 			"panel": "important_notice",
@@ -5396,17 +5398,36 @@ func _sync_all_views() -> void:
 		if _net_delta_pill != null:
 			_net_delta_pill.visible = true
 			_net_delta_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 4, 1, 5, 1))
+	if _cash_cap != null:
+		var rw_i: Dictionary = TurnEngine.cash_runway_info(state, data)
+		var rw_st: String = String(rw_i["status"])
+		_cash_cap.tooltip_text = "月固定开销约 %s（工资/房租/广宣/利息）· 现金安全垫：%s\n点击打开【总裁看板】查看详细财务报表 (R)" % [ThemeFactory.fmt_compact_money(int(rw_i["fixed_cost"])), String(rw_i["label"])]
+		var cc_bg: Color = ThemeFactory.COL_RED_SOFT if rw_st == "danger" else (ThemeFactory.COL_AMBER_SOFT if rw_st == "warn" else ThemeFactory.COL_PRIMARY_SOFT)
+		var cc_bd: Color = ThemeFactory.COL_DANGER_BORDER if rw_st == "danger" else (ThemeFactory.COL_WARNING_BORDER if rw_st == "warn" else ThemeFactory.COL_POSITIVE_BORDER)
+		_cash_cap.add_theme_stylebox_override("panel", ThemeFactory.make_box(cc_bg, cc_bd, 8, 1, 8, 3))
 	if _streak_pill != null and _lbl_streak != null:
 		var cur_streak: int = _calc_profit_streak()
-		_streak_pill.visible = cur_streak >= 2
-		if cur_streak >= 2:
-			_lbl_streak.text = ("🔥 连盈%d月" if cur_streak >= 6 else "★ 连盈%d月") % cur_streak
-			_streak_pill.tooltip_text = "公司已连续 %d 个月实现净现金流/经营盈利！保持爆款供货与成本纪律，继续连胜！" % cur_streak
-			if cur_streak > _last_profit_streak and DisplayServer.get_name() != "headless":
-				UiWidgets.set_center_pivot(_streak_pill)
-				var stw: Tween = _streak_pill.create_tween()
-				stw.tween_property(_streak_pill, "scale", Vector2(1.16, 1.16), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-				stw.tween_property(_streak_pill, "scale", Vector2.ONE, 0.16)
+		var rw_p: Dictionary = TurnEngine.cash_runway_info(state, data)
+		var rw_warn: bool = String(rw_p["status"]) != "safe"
+		if rw_warn:
+			_streak_pill.visible = true
+			var is_d_rw: bool = String(rw_p["status"]) == "danger"
+			_lbl_streak.text = "⚠ %s" % String(rw_p["label"])
+			_lbl_streak.add_theme_color_override("font_color", ThemeFactory.COL_RED_DARK if is_d_rw else ThemeFactory.COL_AMBER_HOVER)
+			_streak_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_RED_SOFT if is_d_rw else ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_DANGER_BORDER if is_d_rw else ThemeFactory.COL_WARNING_BORDER, 4, 1, 5, 1))
+			_streak_pill.tooltip_text = "月固定开销约 %s，当前现金安全垫仅 %s，请注意回款与成本控制！" % [ThemeFactory.fmt_compact_money(int(rw_p["fixed_cost"])), String(rw_p["label"])]
+		else:
+			_streak_pill.visible = cur_streak >= 2
+			if cur_streak >= 2:
+				_lbl_streak.text = ("🔥 连盈%d月" if cur_streak >= 6 else "★ 连盈%d月") % cur_streak
+				_lbl_streak.add_theme_color_override("font_color", ThemeFactory.COL_GOLD_DARK)
+				_streak_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_WARNING_BORDER, 4, 1, 5, 1))
+				_streak_pill.tooltip_text = "公司已连续 %d 个月实现净现金流/经营盈利！保持爆款供货与成本纪律，继续连胜！" % cur_streak
+				if cur_streak > _last_profit_streak and DisplayServer.get_name() != "headless":
+					UiWidgets.set_center_pivot(_streak_pill)
+					var stw: Tween = _streak_pill.create_tween()
+					stw.tween_property(_streak_pill, "scale", Vector2(1.16, 1.16), 0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+					stw.tween_property(_streak_pill, "scale", Vector2.ONE, 0.16)
 		_last_profit_streak = cur_streak
 	_debt_wrap.visible = state.debt > 0
 	_lbl_debt.text = ThemeFactory.fmt_compact_money(state.debt)

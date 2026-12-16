@@ -147,6 +147,14 @@ static func repay_debt(state: GameState, amount: int) -> Dictionary:
 	return {"ok": true, "msg": "成功偿还债务 ¥%d，剩余负债 ¥%d。%s" % [pay, state.debt, rep_note]}
 
 
+static func cash_runway_info(state: GameState, data: DataLoader = null) -> Dictionary:
+	var fixed_m: int = estimate_monthly_fixed_cost(state, data)
+	var months: int = 99 if fixed_m <= 0 else (0 if state.cash <= 0 else int(floor(float(state.cash) / float(fixed_m))))
+	var status: String = "danger" if (state.cash < 0 or months < 2) else ("warn" if months < 4 else "safe")
+	var label: String = "现金告急" if state.cash < 0 else ("可撑%d月" % months if months < 36 else "资金充裕")
+	return {"fixed_cost": fixed_m, "months": months, "status": status, "label": label}
+
+
 static func estimate_monthly_fixed_cost(state: GameState, data: DataLoader = null) -> int:
 	var raw_payroll: int = TalentSim.total_monthly_payroll(state)
 	var raw_rent: int = EstateSim.total_monthly_rent(state)

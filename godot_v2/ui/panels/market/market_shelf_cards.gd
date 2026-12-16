@@ -350,7 +350,17 @@ static func render_own_inspector(
 	iter_r.add_theme_constant_override("h_separation", 8)
 	iter_r.add_theme_constant_override("v_separation", 6)
 	sec_ch.add_child(iter_r)
-	if on_upgrade_product.is_valid():
+	var succ_proj: Dictionary = {}
+	var op_cid: int = int(op.get("category_id", -1))
+	for ap_s in state.active_projects:
+		if int((ap_s as Dictionary).get("category_id", -2)) == op_cid:
+			succ_proj = ap_s as Dictionary
+			break
+	if not succ_proj.is_empty():
+		var sp_pct: int = int(round(float(succ_proj.get("progress", 0.0))))
+		var b_succ: Button = _key("继任版「%s」研发中 (%d%%) →" % [String(succ_proj.get("name", "V%d" % (int(op.get("version", 1)) + 1))), sp_pct], true, ThemeFactory.COL_PRIMARY, "同赛道继任新品正在研发实验室攻关中，点击前往研发中心查看进度", func() -> void: on_open_panel.call("research", 0))
+		iter_r.add_child(b_succ)
+	elif on_upgrade_product.is_valid():
 		var op_upg_cap: Dictionary = op
 		iter_r.add_child(_key("立项迭代 V%d →" % (int(op.get("version", 1)) + 1), false, ThemeFactory.COL_GOLD, "跳转研发中心立项下一代版本（自动继承底蕴与预填名称）", func() -> void: on_upgrade_product.call(op_upg_cap)))
 	if state.turn_index - int(op.get("last_launch_promo_turn", -99)) >= 12:

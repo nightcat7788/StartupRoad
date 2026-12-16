@@ -937,6 +937,50 @@ static func low_loyalty_staff(state: GameState, threshold: int = 60) -> Array:
 	return out
 
 
+static func underpaid_staff_summary(state: GameState) -> Dictionary:
+	var list: Array = []
+	var add_sum: int = 0
+	for m_raw in state.staff:
+		var m: Dictionary = m_raw as Dictionary
+		var mi: Dictionary = staff_mood_info(state, m)
+		if bool(mi["needs_raise"]):
+			var cur_s: int = int(m.get("monthly_salary", 600))
+			var tgt_s: int = maxi(cur_s + 100, int(mi["fair_salary"]))
+			list.append({"id": int(m.get("id", -1)), "target": tgt_s, "delta": tgt_s - cur_s})
+			add_sum += tgt_s - cur_s
+	return {"list": list, "count": list.size(), "add_payroll": add_sum}
+
+
+static func raise_underpaid_to_market(state: GameState) -> Dictionary:
+	var sum_d: Dictionary = underpaid_staff_summary(state)
+	var list: Array = sum_d["list"] as Array
+	if list.is_empty():
+		return {"ok": false, "msg": "当前全员薪酬均匹配市场行情，暂无欠薪待调员工！"}
+	var cnt: int = 0
+	var add_p: int = 0
+	for item_raw in list:
+		var it: Dictionary = item_raw as Dictionary
+		var tid_u: int = int(it["id"])
+		var tgt_u: int = int(it["target"])
+		for m_raw in state.staff:
+			var m: Dictionary = m_raw as Dictionary
+			if int(m.get("id", -1)) == tid_u:
+				if int(m.get("last_raise_turn", -99)) == state.turn_index:
+					break
+				var old_u: int = int(m.get("monthly_salary", 600))
+				m["monthly_salary"] = tgt_u
+				m["loyalty"] = mini(100, int(m.get("loyalty", 70)) + 14)
+				m["mood"] = mini(100, int(m.get("mood", 70)) + 24)
+				m["needs_raise"] = false
+				m["last_raise_turn"] = state.turn_index
+				cnt += 1
+				add_p += maxi(0, tgt_u - old_u)
+				break
+	if cnt <= 0:
+		return {"ok": false, "msg": "欠薪员工本月均已调过薪，建议举办全员团建安抚情绪！"}
+	return {"ok": true, "msg": "已一键按市场行情为 %d 名员工调薪（月薪合计 +%s），全员情绪 +24、忠诚 +14！" % [cnt, ThemeFactory.fmt_compact_money(add_p)], "count": cnt, "add_payroll": add_p}
+
+
 static func stabilize_low_loyalty_staff(state: GameState, threshold: int = 60, pct: float = 0.12) -> Dictionary:
 	var low_list: Array = low_loyalty_staff(state, threshold)
 	if low_list.is_empty():
@@ -968,6 +1012,29 @@ static func raise_salary(state: GameState, talent_id: int, pct: float = 0.2) -> 
 			m["last_raise_turn"] = state.turn_index
 			return {"ok": true, "msg": "已为 %s 调薪至 ¥%d/月，忠诚升至 %d、情绪回升至 %d。" % [String(m["name"]), new_s, int(m["loyalty"]), int(m["mood"])]}
 	return {"ok": false, "msg": "未找到该员工。"}
+
+
+static func _describe_vacated_roles(state: GameState, tid: int) -> Dictionary:
+	var notes: PackedStringArray = PackedStringArray()
+	var ap: String = "talent"; var aa: int = 0; var al: String = "查看团队 →"
+	var ex_r: String = executive_role_of(state, tid)
+	if not ex_r.is_empty():
+		var code: String = ex_r.to_upper()
+		notes.append("高管职位【%s】已空缺" % code)
+		ap = "talent"; aa = 0; al = "任命新%s →" % code
+	for p in state.active_projects:
+		var pd: Dictionary = p as Dictionary
+		if int(pd.get("lead_talent_id", -1)) == tid:
+			notes.append("在研项目【%s】主程空缺" % String(pd.get("name", "项目")))
+			if ex_r.is_empty():
+				ap = "research"; aa = 0; al = "指派新主程 →"
+	for s in state.owned_sites:
+		var sd: Dictionary = s as Dictionary
+		if int(sd.get("manager_talent_id", -1)) == tid:
+			notes.append("据点【%s】店长空缺" % String(sd.get("name", "卖场")))
+			if notes.size() == 1:
+				ap = "estate"; aa = 0; al = "安排新店长 →"
+	return {"note": (" ⚠ %s，请尽快安排接班人！" % "、".join(notes)) if not notes.is_empty() else "", "panel": ap, "arg": aa, "label": al}
 
 
 static func _clear_talent_assignments(state: GameState, talent_id: int, new_room: String = "") -> void:
@@ -1606,13 +1673,14 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 			var step_sal: float = 100.0 if cur_ms >= 3000 else 10.0
 			m["monthly_salary"] = maxi(cur_ms + 20, int(round(float(cur_ms) * eff_raise / step_sal)) * int(step_sal))
 			if int(m["age"]) >= 62:
-				retirees.append(int(m.get("id", -1)))
+				var r_tid: int = int(m.get("id", -1))
+				retirees.append(r_tid)
+				var vac_r: Dictionary = _describe_vacated_roles(state, r_tid)
 				state.add_reputation(4)
-				var ret_txt: String = "%s 年满 %d 岁功成身退、光荣退休！多年来为 %s 培养了大批新人，行业声望 %s。" % [String(m.get("name", "")), int(m["age"]), state.company_name, GameState.fmt_rep_delta(state.rep_last_delta)]
+				var ret_txt: String = "%s 年满 %d 岁功成身退、光荣退休！多年来为 %s 培养了大批新人，行业声望 %s。%s" % [String(m.get("name", "")), int(m["age"]), state.company_name, GameState.fmt_rep_delta(state.rep_last_delta), String(vac_r["note"])]
 				if bool(m.get("legendary", false)):
-					state.add_chronicle("功勋荣退", "传奇元老【%s】年满 %d 岁功成身退，为%s薪火相传留下宝贵底蕴！" % [String(m.get("name", "")), int(m["age"]), state.company_name])
-				else:
-					state.add_inbox_message("talent", "功勋荣退", "%s 光荣退休（%d岁）" % [String(m.get("name", "")), int(m["age"])], ret_txt, "gold")
+					state.add_chronicle("功勋荣退", "传奇元老【%s】年满 %d 岁功成身退，为%s薪火相传留下宝贵底蕴！%s" % [String(m.get("name", "")), int(m["age"]), state.company_name, String(vac_r["note"])])
+				state.add_inbox_message("talent", "功勋荣退", "%s 光荣退休（%d岁）" % [String(m.get("name", "")), int(m["age"])], ret_txt, "gold", String(vac_r["panel"]), int(vac_r["arg"]), String(vac_r["label"]))
 				events.append({
 					"type": "staff_retired",
 					"room": String(m.get("room", "mgmt")),
@@ -1680,9 +1748,11 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 		m["loyalty"] = loy
 		var poach_prob: float = (0.18 if is_leg else 0.10) * (1.25 if NpcEventSim.staff_archetype(m) == "ambitious_star" else 1.0)
 		if loy < 48 and rng.randf() < poach_prob:
-			leavers.append(int(m.get("id", -1)))
-			var left_txt: String = "%s 因忠诚度偏低（%d · 情绪 %d）被中关村竞品高薪挖走！" % [String(m.get("name", "")), loy, cur_mood]
-			state.add_inbox_message("talent", "员工跳槽", "%s 被竞品高薪挖走" % String(m.get("name", "")), left_txt, "danger")
+			var l_tid: int = int(m.get("id", -1))
+			leavers.append(l_tid)
+			var vac_l: Dictionary = _describe_vacated_roles(state, l_tid)
+			var left_txt: String = "%s 因忠诚度偏低（%d · 情绪 %d）被中关村竞品高薪挖走！%s" % [String(m.get("name", "")), loy, cur_mood, String(vac_l["note"])]
+			state.add_inbox_message("talent", "员工跳槽", "%s 被竞品高薪挖走" % String(m.get("name", "")), left_txt, "danger", String(vac_l["panel"]), int(vac_l["arg"]), String(vac_l["label"]))
 			events.append({
 				"type": "staff_left",
 				"room": String(m.get("room", "lab")),

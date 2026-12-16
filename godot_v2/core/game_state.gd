@@ -466,7 +466,7 @@ func add_chronicle(tag: String, text: String) -> void:
 	add_inbox_message(cat_in, tag, tag, clean_t, sev_in)
 
 
-func add_inbox_message(category: String, tag: String, title: String, text: String, severity: String = "info") -> void:
+func add_inbox_message(category: String, tag: String, title: String, text: String, severity: String = "info", action_panel: String = "", action_arg: int = -1, action_label: String = "") -> void:
 	var clean_t: String = text.strip_edges()
 	var clean_title: String = title.strip_edges()
 	if clean_t.is_empty() and clean_title.is_empty():
@@ -476,17 +476,34 @@ func add_inbox_message(category: String, tag: String, title: String, text: Strin
 		var prev: Dictionary = inbox_messages[i] as Dictionary
 		if String(prev.get("date", "")) == ds and String(prev.get("text", "")) == clean_t and String(prev.get("title", "")) == clean_title:
 			return
+	var eff_cat: String = category if category in ["talent", "event", "biz"] else "biz"
+	var ap: String = action_panel
+	var aa: int = action_arg
+	var al: String = action_label
+	if ap.is_empty():
+		if eff_cat == "talent":
+			var to_leg: bool = tag.contains("挖角受挫") or tag.contains("猎头")
+			ap = "talent"; aa = 2 if to_leg else 0; al = "前往名将录 →" if to_leg else "查看团队 →"
+		elif tag.contains("主线") or tag.contains("里程碑") or tag.contains("问鼎"):
+			ap = "report"; aa = 1; al = "查看目标链 →"
+		elif tag.contains("发布") or tag.contains("爆款") or tag.contains("分销"):
+			ap = "market"; aa = 0; al = "查看货架 →"
+		elif tag.contains("置业") or tag.contains("竣工") or tag.contains("招商"):
+			ap = "estate"; aa = 0; al = "查看地产 →"
 	var msg_id: int = next_inbox_id
 	next_inbox_id += 1
 	inbox_messages.insert(0, {
 		"id": msg_id,
 		"date": ds,
-		"category": category if category in ["talent", "event", "biz"] else "biz",
+		"category": eff_cat,
 		"severity": severity if severity in ["danger", "gold", "info"] else "info",
 		"tag": tag if not tag.is_empty() else "消息",
 		"title": clean_title if not clean_title.is_empty() else tag,
 		"text": clean_t,
 		"read": false,
+		"action_panel": ap,
+		"action_arg": aa,
+		"action_label": al,
 	})
 	if inbox_messages.size() > 80:
 		inbox_messages.resize(80)

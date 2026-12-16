@@ -573,8 +573,9 @@ static func team_building_all(state: GameState) -> Dictionary:
 	var fac_aff: int = int(EstateSim.facility_bonuses(state).get("affection_bonus", 0))
 	for m in state.staff:
 		m["loyalty"] = mini(100, int(m.get("loyalty", 75)) + 10)
+		m["mood"] = mini(100, int(m.get("mood", 75)) + 18)
 		m["affection"] = mini(100, int(m.get("affection", 40)) + 8 + fac_aff)
-	return {"ok": true, "msg": "全员中关村聚餐团建圆满举办（花费 ¥%d）：全部 %d 名员工忠诚 +10、默契 +%d！" % [cost, state.staff.size(), 8 + fac_aff]}
+	return {"ok": true, "msg": "全员中关村聚餐团建圆满举办（花费 ¥%d）：全部 %d 名员工情绪 +18、忠诚 +10、默契 +%d！" % [cost, state.staff.size(), 8 + fac_aff]}
 
 
 static func interact_with_rival(state: GameState, rival_id: int, action: String) -> Dictionary:
@@ -896,6 +897,8 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 
 	# 3. 触发在职 NPC 职场互动对话事件（前中期每 4 月、1996 后放缓至每 6 月防弹窗疲劳；挖角危机不受静默开关屏蔽）
 	if not state.pending_era_event.is_empty() or not state.pending_npc_event.is_empty():
+		return
+	if try_spawn_company_anniversary(state):
 		return
 	if state.staff.is_empty():
 		return
@@ -1442,6 +1445,36 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 		return _apply_exec_arc_choice(state, ev, ch, member, cost, action, tname)
 
 	match action:
+		"anniv_bonus":
+			var yr_a: int = int(ev.get("anniv_years", 5))
+			for m_ab in state.staff:
+				m_ab["mood"] = mini(100, int(m_ab.get("mood", 75)) + 28)
+				m_ab["loyalty"] = mini(100, int(m_ab.get("loyalty", 75)) + 16)
+				m_ab["affection"] = mini(100, int(m_ab.get("affection", 40)) + 10)
+				m_ab["needs_raise"] = false
+			state.add_reputation(4)
+			var msg_ab: String = "【%d 周年盛典】向全体 %d 名员工发放功勋纪念红包（%s）：全员情绪 +28、忠诚 +16、默契 +10，声望 %s！" % [yr_a, state.staff.size(), ThemeFactory.fmt_compact_money(cost), GameState.fmt_rep_delta(state.rep_last_delta)]
+			state.add_chronicle("%d周年庆" % yr_a, msg_ab)
+			return {"ok": true, "msg": msg_ab}
+		"anniv_gala":
+			var yr_g: int = int(ev.get("anniv_years", 5))
+			state.temp_sales_boost = maxf(state.temp_sales_boost, 0.18)
+			state.temp_sales_months = maxi(state.temp_sales_months, 3)
+			state.add_reputation(6)
+			for m_ag in state.staff:
+				m_ag["mood"] = mini(100, int(m_ag.get("mood", 75)) + 12)
+			var msg_ag: String = "【%d 周年盛典】中关村行业答谢峰会盛大举行（%s）：未来 3 个月全渠道销量 +18%%、声望 %s，全员情绪 +12！" % [yr_g, ThemeFactory.fmt_compact_money(cost), GameState.fmt_rep_delta(state.rep_last_delta)]
+			state.add_chronicle("%d周年庆" % yr_g, msg_ag)
+			return {"ok": true, "msg": msg_ag}
+		"anniv_letter":
+			var yr_l: int = int(ev.get("anniv_years", 5))
+			state.add_reputation(2)
+			for m_al in state.staff:
+				m_al["mood"] = mini(100, int(m_al.get("mood", 75)) + 10)
+				m_al["loyalty"] = mini(100, int(m_al.get("loyalty", 75)) + 6)
+			var msg_al: String = "【%d 周年盛典】发表总裁致全员公开信，重温创业初心：全员情绪 +10、忠诚 +6、声望 %s！" % [yr_l, GameState.fmt_rep_delta(state.rep_last_delta)]
+			state.add_chronicle("%d周年庆" % yr_l, msg_al)
+			return {"ok": true, "msg": msg_al}
 		"salary_approve":
 			var ask_s: int = int(ev.get("ask_salary", 0))
 			if not member.is_empty():
@@ -2093,6 +2126,36 @@ static func try_spawn_rival_product_bid(state: GameState, rng: RandomNumberGener
 		"title": String(state.pending_npc_event["title"]),
 		"text": "%s 掌门%s登门洽谈【%s】代理与版权收购！" % [rv_name, ceo_name, op_name],
 	})
+	return true
+
+
+static func try_spawn_company_anniversary(state: GameState) -> bool:
+	if state == null or state.month != 1:
+		return false
+	var sy: int = state.start_year if state.start_year > 0 else 1984
+	var yrs: int = state.year - sy
+	if not (yrs in [5, 10, 20, 30, 40]):
+		return false
+	var fkey: String = "anniv_%d" % yrs
+	if bool(state.story_flags.get(fkey, false)):
+		return false
+	state.story_flags[fkey] = true
+	var ops_m: float = EstateSim.era_ops_mult(state.year)
+	var bonus_c: int = maxi(3000, int(round(float(maxi(3, state.staff.size())) * 900.0 * ops_m / 500.0)) * 500)
+	var gala_c: int = maxi(6000, int(round(9000.0 * ops_m / 500.0)) * 500)
+	state.pending_npc_event = {
+		"kind": "company_anniversary",
+		"anniv_years": yrs,
+		"staff_id": -1,
+		"staff_name": "公司行政委员会",
+		"title": "【%d 周年创业盛典】%s 砥砺前行 %d 载！" % [yrs, state.company_name, yrs],
+		"dialogue": "“时光荏苒，转眼间 %s 已在中关村扎根 %d 年！团队上下与渠道伙伴都在期待今年的周年庆典，请总裁拍板庆祝方案：”" % [state.company_name, yrs],
+		"choices": [
+			{"label": "发周年功勋红包与纪念章（%s）" % ThemeFactory.fmt_compact_money(bonus_c), "desc": "全员情绪 +28、忠诚 +16、默契 +10，行业声望 +4，彻底激发老中青团队凝聚力。", "action": "anniv_bonus", "cost": bonus_c},
+			{"label": "举办中关村行业答谢峰会（%s）" % ThemeFactory.fmt_compact_money(gala_c), "desc": "邀请渠道商与媒体共庆，未来 3 个月全渠道销量 +18%、声望 +6、全员情绪 +12。", "action": "anniv_gala", "cost": gala_c},
+			{"label": "发表总裁创业纪念公开信（¥0）", "desc": "轻装简行、厉行节约：全员情绪 +10、忠诚 +6、声望 +2。", "action": "anniv_letter", "cost": 0},
+		],
+	}
 	return true
 
 

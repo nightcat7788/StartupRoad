@@ -580,30 +580,30 @@ static func _render_poach_actions(
 
 
 static func _build_team_manage_menu(state: GameState, low_loy: Array, on_notify: Callable) -> MenuButton:
-	var mgmt_lvl: int = EstateSim.facility_level(state, "mgmt")
-	var fac_b: Dictionary = EstateSim.facility_bonuses(state)
-	var tb_cost: int = NpcEventSim.team_building_cost(state)
-	var items: Array = []
-	if mgmt_lvl >= 3:
-		items.append({"id": "upgrade_mgmt", "label": "行政设施 Lv.3 已满级", "disabled": true})
+	var mgmt_lvl: int = EstateSim.facility_level(state, "mgmt"); var fac_b: Dictionary = EstateSim.facility_bonuses(state)
+	var tb_cost: int = NpcEventSim.team_building_cost(state); var items: Array = []
+	if mgmt_lvl >= 3: items.append({"id": "upgrade_mgmt", "label": "行政设施 Lv.3 已满级", "disabled": true})
 	else:
 		var m_cost: int = EstateSim.facility_upgrade_cost(state, "mgmt", mgmt_lvl + 1)
 		items.append({"id": "upgrade_mgmt", "label": "升级行政 Lv.%d (%s)" % [mgmt_lvl + 1, ThemeFactory.fmt_compact_money(m_cost)], "disabled": state.cash < m_cost})
-	items.append({"id": "team_building", "label": "全员团建 (%s · 忠+10 默契+%d)" % [ThemeFactory.fmt_compact_money(tb_cost), 8 + int(fac_b.get("affection_bonus", 0))], "disabled": state.staff.is_empty() or state.cash < tb_cost})
-	items.append({"separator": true, "label": "军心与日程"})
+	items.append({"id": "team_building", "label": "全员团建 (%s · 情绪+18 忠+10 默契+%d)" % [ThemeFactory.fmt_compact_money(tb_cost), 8 + int(fac_b.get("affection_bonus", 0))], "disabled": state.staff.is_empty() or state.cash < tb_cost})
+	items.append({"separator": true, "label": "军心与薪酬"})
+	var up_sum: Dictionary = TalentSim.underpaid_staff_summary(state)
+	var up_n: int = int(up_sum["count"])
+	items.append({"id": "raise_market", "label": "一键按行情调薪 (%d人欠薪 · +%s/月)" % [up_n, ThemeFactory.fmt_compact_money(int(up_sum["add_payroll"]))] if up_n > 0 else "全员薪酬已达市场行情", "disabled": up_n <= 0})
 	items.append({"id": "toggle_quiet", "label": "常规访客免打扰：已开启" if state.quiet_visitors else "常规访客免打扰：已关闭", "disabled": false})
 	items.append({"id": "stabilize_low", "label": "一键加薪稳忠 +12%% (%d人低忠)" % low_loy.size() if not low_loy.is_empty() else "全员忠诚良好 (≥60)", "disabled": low_loy.is_empty()})
-
 	var mb: MenuButton = UiWidgets.make_batch_menu_button("团队管理 ▾", items, func(pick_id: String) -> void:
 		match pick_id:
 			"upgrade_mgmt": on_notify.call(EstateSim.upgrade_office_facility(state, "mgmt"), "unlock")
 			"team_building": on_notify.call(NpcEventSim.team_building_all(state), "fanfare")
+			"raise_market": on_notify.call(TalentSim.raise_underpaid_to_market(state), "cash")
 			"toggle_quiet":
 				state.quiet_visitors = not state.quiet_visitors
 				on_notify.call({"ok": true, "msg": "已开启【常规访客免打扰】：仅在核心员工挖角危机时弹窗提醒！" if state.quiet_visitors else "已关闭【常规访客免打扰】，恢复全部职场访客互动。"}, "click")
 			"stabilize_low": on_notify.call(TalentSim.stabilize_low_loyalty_staff(state, 60, 0.12), "cash")
 	, ThemeFactory.COL_PRIMARY, "TalentManageMenu")
-	UiWidgets.attach_hud_badge_dot(mb, ThemeFactory.COL_RED).visible = not low_loy.is_empty()
+	UiWidgets.attach_hud_badge_dot(mb, ThemeFactory.COL_RED).visible = (not low_loy.is_empty()) or (up_n > 0)
 	return mb
 
 

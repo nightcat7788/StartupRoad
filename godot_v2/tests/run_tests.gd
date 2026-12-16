@@ -1299,6 +1299,37 @@ func _init() -> void:
 	var r_wu: Dictionary = TalentSim.raise_salary(st_lc, 99102, 0.25)
 	_assert(bool(r_wu.get("ok", false)) and int(wu_m.get("mood", 0)) >= 65 and not bool(wu_m.get("needs_raise", true)), "Staff Lifecycle 5: raising salary boosts mood (+24) and clears needs_raise")
 
+	# 5 项体验细节升级单测：空缺接班提醒、一键按行情调薪+团建情绪回血、现金安全垫、周年庆典
+	st_lc.clear_inbox_messages("all")
+	st_lc.staff = [
+		{"id": 99201, "name": "退休CTO", "age": 61, "role": "hardware", "room": "lab", "tech_skill": 92, "biz_skill": 75, "loyalty": 90, "mood": 85, "monthly_salary": 2200, "legendary": true},
+		{"id": 99202, "name": "欠薪骨干", "age": 29, "role": "sales", "room": "sales", "tech_skill": 55, "biz_skill": 84, "loyalty": 68, "mood": 45, "monthly_salary": 350, "needs_raise": true, "legendary": false},
+	]
+	st_lc.executives["cto"] = 99201
+	st_lc.year = 1998; st_lc.month = 1; st_lc.turn_index = 168
+	TalentSim.settle_monthly_loyalty(st_lc, lc_rng, [])
+	var has_vac_cto: bool = false
+	for im_v in st_lc.inbox_messages:
+		var imd: Dictionary = im_v as Dictionary
+		if String(imd.get("text", "")).contains("CTO") and String(imd.get("action_panel", "")) == "talent":
+			has_vac_cto = true
+	_assert(has_vac_cto, "Polish 1: retiring CTO archives vacated-role alert with direct jump to talent panel")
+	var r_mkt_up: Dictionary = TalentSim.raise_underpaid_to_market(st_lc)
+	_assert(bool(r_mkt_up.get("ok", false)) and int(r_mkt_up.get("count", 0)) == 1 and not bool(st_lc.staff[0].get("needs_raise", true)), "Polish 2a: raise_underpaid_to_market brings underpaid staff to market rate")
+	st_lc.cash = 100000; st_lc.staff[0]["mood"] = 60
+	var r_tb_m: Dictionary = NpcEventSim.team_building_all(st_lc)
+	_assert(bool(r_tb_m.get("ok", false)) and int(st_lc.staff[0].get("mood", 0)) == 78, "Polish 2b: team_building_all lifts staff mood by +18")
+	st_lc.cash = 3000
+	var rw_low: Dictionary = TurnEngine.cash_runway_info(st_lc, data)
+	st_lc.cash = 500000
+	var rw_ok: Dictionary = TurnEngine.cash_runway_info(st_lc, data)
+	_assert(String(rw_low["status"]) in ["warn", "danger"] and String(rw_ok["status"]) == "safe", "Polish 3: cash_runway_info classifies tight vs healthy runway accurately")
+	st_lc.start_year = 1984; st_lc.year = 1989; st_lc.month = 1; st_lc.pending_npc_event = {}; st_lc.cash = 200000
+	var anniv_ok: bool = NpcEventSim.try_spawn_company_anniversary(st_lc)
+	_assert(anniv_ok and String(st_lc.pending_npc_event.get("kind", "")) == "company_anniversary", "Polish 4a: 5-year anniversary spawns company_anniversary event")
+	var anniv_res: Dictionary = NpcEventSim.apply_npc_choice(st_lc, 0)
+	_assert(bool(anniv_res.get("ok", false)) and int(st_lc.staff[0].get("mood", 0)) >= 95, "Polish 4b: choosing anniversary bonus lifts team mood & archives chronicle")
+
 	print("RESULTS: passed=%d failed=%d" % [_passed, _failed])
 	print("[SUITE_COMPLETE]")
 	quit(0 if _failed == 0 else 1)
