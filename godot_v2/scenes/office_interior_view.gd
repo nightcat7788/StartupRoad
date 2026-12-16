@@ -1228,7 +1228,8 @@ func spawn_floating_gain(text: String, col: Color, world_hint: String = "") -> v
 		hint_room = "mgmt"
 	var stagger_y: float = float(_fl_active_count % 4) * 26.0
 	var stagger_x: float = (float(_fl_active_count % 3) - 1.0) * 18.0
-	var anchor: Vector2 = _zone_center(hint_room) + Vector2(stagger_x, -26.0 - stagger_y)
+	var cheer_avoid_y: float = 28.0 if (_cheer_ttl > 0.0 and _cheer_age < _cheer_ttl) else 0.0
+	var anchor: Vector2 = _zone_center(hint_room) + Vector2(stagger_x, -22.0 + cheer_avoid_y - stagger_y)
 	_push_pooled_floater(anchor, text, col, 1.6)
 
 
@@ -1247,7 +1248,7 @@ func trigger_celebration_burst(label_text: String = "") -> void:
 	_cheer_label = label_text if not label_text.is_empty() else "★ 全员欢呼！ ★"
 	_cheer_age = 0.0
 	_cheer_ttl = 2.1
-	_cheer_pos = origin + Vector2(0.0, -24.0)
+	_cheer_pos = origin + Vector2(0.0, -56.0)
 	var warm_ivory: Color = Color(1.0, 0.96, 0.80, 1.0)
 	_bp_active_count = BURST_PARTICLE_CAP
 	for j in range(BURST_PARTICLE_CAP):

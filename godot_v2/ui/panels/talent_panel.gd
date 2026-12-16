@@ -600,10 +600,10 @@ static func _build_team_manage_menu(state: GameState, low_loy: Array, on_notify:
 
 
 static func _build_executive_cabinet(state: GameState, on_tab: Callable, on_notify: Callable) -> PanelContainer:
-	var wrap: PanelContainer = _make_bay_panel(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_WARNING_BORDER, 10, 6)
+	var wrap: PanelContainer = _make_bay_panel(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_WARNING_BORDER, 10, 4)
 	wrap.name = "ExecutiveCabinetBar"
 	wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var vb: VBoxContainer = _vbox(5, wrap)
+	var vb: VBoxContainer = _vbox(3, wrap)
 
 	var seated_cnt: int = 0
 	for rk_v in TalentSim.EXECUTIVE_ORDER:
@@ -636,10 +636,10 @@ static func _build_executive_cabinet(state: GameState, on_tab: Callable, on_noti
 		var fit_desc: String = String(def.get("fit_desc", ""))
 		var holder: Dictionary = TalentSim.executive_member(state, rk)
 		if not holder.is_empty():
-			var scard: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(ThemeFactory.COL_GOLD, ThemeFactory.COL_SURFACE_RAISED, false, 8, 6)
+			var scard: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(ThemeFactory.COL_GOLD, ThemeFactory.COL_SURFACE_RAISED, false, 8, 4)
 			scard.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			grid.add_child(scard)
-			var svb: VBoxContainer = _vbox(4, scard)
+			var svb: VBoxContainer = _vbox(2, scard)
 			var top_h: HBoxContainer = _hbox(6, svb)
 			top_h.add_child(UiWidgets.make_portrait_box(ThemeFactory.get_staff_portrait(holder), 32, ThemeFactory.COL_GOLD, 7))
 			var nv: VBoxContainer = _vbox(1, top_h)
@@ -660,11 +660,11 @@ static func _build_executive_cabinet(state: GameState, on_tab: Callable, on_noti
 			fit_row.add_child(_fit_label(UiWidgets.make_label(String(fit.get("effect_summary", "")), 11, ThemeFactory.COL_TEXT_SUB), false, "%s\n适任条件：%s" % [full_desc, fit_desc]))
 		else:
 			var vcard: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GOLD_LIGHT, ThemeFactory.COL_AMBER_SOFT)
-			vcard.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_WARNING_BORDER, 9, 1, 8, 6, 1))
+			vcard.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_WARNING_BORDER, 9, 1, 8, 4, 1))
 			vcard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			vcard.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			grid.add_child(vcard)
-			var vvb: VBoxContainer = _vbox(4, vcard)
+			var vvb: VBoxContainer = _vbox(2, vcard)
 			var vtop: HBoxContainer = _hbox(6, vvb)
 			vtop.add_child(UiWidgets.make_badge(code, ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_GOLD_DARK))
 			vtop.add_child(_fit_label(UiWidgets.make_label("%s · 空缺" % title_s, 12, ThemeFactory.COL_TEXT, true)))

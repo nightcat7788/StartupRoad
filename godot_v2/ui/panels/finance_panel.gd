@@ -223,11 +223,11 @@ static func _build_factory_pulse_bar(state: GameState, factory_cnt: int, total_c
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell.add_theme_constant_override("separation", 5)
 		var kl: Label = UiWidgets.make_label(String(cd["k"]), 12, ThemeFactory.COL_TEXT_SUB)
-		kl.clip_text = true
-		kl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		kl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		cell.add_child(kl)
 		var vl: Label = UiWidgets.make_label(String(cd["v"]), 13, cd["c"] as Color, true)
 		vl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		vl.clip_text = true
 		vl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
