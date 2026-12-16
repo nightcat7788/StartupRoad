@@ -187,7 +187,9 @@ static func effective_bank_loan_monthly_rate(state: GameState) -> float:
 	var hc_mult: float = HARDCORE_LOAN_MULT if (state != null and state.hardcore_mode) else 1.0
 	var pid: String = state.protagonist_id if state != null else ""
 	var perk_mult: float = float(EstateSim.protagonist_perk_info(pid).get("loan_rate_mult", 1.0))
-	return BASE_BANK_LOAN_MONTHLY_RATE * perk_mult * hc_mult
+	var exec_disc: float = float(TalentSim.executive_bonus_summary(state).get("loan_rate_discount", 0.0)) if state != null else 0.0
+	var cfo_mult: float = maxf(0.50, 1.0 - exec_disc)
+	return BASE_BANK_LOAN_MONTHLY_RATE * perk_mult * hc_mult * cfo_mult
 
 
 static func take_bank_loan(state: GameState, data: DataLoader, amount: int) -> Dictionary:

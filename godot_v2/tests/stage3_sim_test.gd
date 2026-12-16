@@ -32,6 +32,7 @@ func _init() -> void:
 	_test_three_pillars_realworld_design(data)
 	_test_dos_rd_and_sales_deep_upgrade(data)
 	_test_category_lifecycle_realworld_sunset(data)
+	_test_legend_c_suite_executives(data)
 
 	print("STAGE3_SIM_RESULTS: passed=%d failed=%d" % [_passed, _failed])
 	print("[SUITE_COMPLETE]")
@@ -1962,3 +1963,281 @@ func _test_category_lifecycle_realworld_sunset(data: DataLoader) -> void:
 	var nc_gold: Dictionary = NoticeFlowController.classify_important_event({"type": "era_quest_ready", "title": "时代主线", "text": "test"})
 	var nc_info: Dictionary = NoticeFlowController.classify_important_event({"type": "stock_ipo", "title": "新股上市", "text": "test"})
 	_assert(String(nc_danger.get("severity", "")) == "danger" and String(nc_gold.get("severity", "")) == "gold" and String(nc_info.get("severity", "")) == "info", "v3.2 NoticeFlowController: classify_important_event routes danger/gold/info cleanly")
+
+
+func _test_legend_c_suite_executives(data: DataLoader) -> void:
+	# 1. Backward compatibility & save sanitization
+	var old_dict: Dictionary = {
+		"save_version": GameState.SAVE_VERSION,
+		"year": 1992,
+		"month": 3,
+		"company_name": "旧档高管测企",
+		"cash": 300000,
+	}
+	var st_old: GameState = GameState.from_dict(old_dict)
+	_assert(
+		st_old != null
+		and int(st_old.executives.get("cto", 0)) == -1
+		and int(st_old.executives.get("coo", 0)) == -1
+		and int(st_old.executives.get("cfo", 0)) == -1,
+		"C-Suite Save 1: old save lacking executives initializes to {-1,-1,-1}"
+	)
+
+	var st: GameState = TurnEngine.create_new_game(data, "heir", "内阁测企", 9951)
+	st.cash = 5000000
+	st.reputation = 60
+	var leg_cto: Dictionary = {
+		"id": 9001, "name": "谢伯川", "gender": "男", "age": 30, "role": "software", "room": "lab",
+		"tech_skill": 95, "biz_skill": 65, "loyalty": 70, "affection": 45, "monthly_salary": 2000, "legendary": true,
+	}
+	var leg_coo: Dictionary = {
+		"id": 9002, "name": "孙致和", "gender": "男", "age": 34, "role": "sales", "room": "sales",
+		"tech_skill": 60, "biz_skill": 92, "loyalty": 70, "affection": 45, "monthly_salary": 2200, "legendary": true,
+	}
+	var leg_cfo: Dictionary = {
+		"id": 9003, "name": "顾明涛", "gender": "男", "age": 38, "role": "mgmt", "room": "mgmt",
+		"tech_skill": 62, "biz_skill": 90, "loyalty": 70, "affection": 45, "monthly_salary": 2400, "legendary": true,
+	}
+	var normal_emp: Dictionary = {
+		"id": 9004, "name": "普通员工甲", "gender": "男", "age": 26, "role": "software", "room": "lab",
+		"tech_skill": 80, "biz_skill": 60, "loyalty": 80, "affection": 40, "monthly_salary": 1000, "legendary": false,
+	}
+	st.staff = [leg_cto, leg_coo, leg_cfo, normal_emp]
+
+	# 2. Eligibility & fit info
+	var bad_app: Dictionary = TalentSim.appoint_executive(st, 9004, "cto")
+	_assert(not bool(bad_app.get("ok", true)), "C-Suite Eligibility: non-legendary staff cannot be appointed")
+
+	var fit_cto_m: Dictionary = TalentSim.executive_fit_info(leg_cto, "cto")
+	var fit_cto_x: Dictionary = TalentSim.executive_fit_info(leg_cto, "coo")
+	var fit_cfo_m: Dictionary = TalentSim.executive_fit_info(leg_cfo, "cfo")
+	_assert(bool(fit_cto_m.get("matched", false)) and is_equal_approx(float(fit_cto_m.get("scale", 0.0)), 1.0), "C-Suite Fit: software legend matches CTO at 1.0x")
+	_assert(not bool(fit_cto_x.get("matched", true)) and is_equal_approx(float(fit_cto_x.get("scale", 0.0)), 0.6), "C-Suite Fit: software/low-biz legend cross-fits COO at 0.6x")
+	_assert(bool(fit_cfo_m.get("matched", false)) and is_equal_approx(float(fit_cfo_m.get("scale", 0.0)), 1.0), "C-Suite Fit: mgmt legend matches CFO at 1.0x")
+
+	# 3. Appointment, stipend (+15%), loyalty (+12 once per turn), chronicle, save round-trip & sanitization
+	var base_payroll: int = TalentSim.total_monthly_payroll(st)
+	_assert(base_payroll == 7600, "C-Suite Payroll 1: baseline payroll without executives is 7600 (got %d)" % base_payroll)
+	var chron_before: int = st.chronicle.size()
+	var app_cto: Dictionary = TalentSim.appoint_executive(st, 9001, "cto")
+	_assert(bool(app_cto.get("ok", false)) and TalentSim.executive_role_of(st, 9001) == "cto", "C-Suite Appoint 1: CTO appointed cleanly")
+	_assert(int(leg_cto["loyalty"]) == 82, "C-Suite Appoint 2: first appointment boosts loyalty +12 (70 -> 82, got %d)" % int(leg_cto["loyalty"]))
+	_assert(st.chronicle.size() == chron_before + 1, "C-Suite Appoint 3: first CTO appointment records chronicle")
+	_assert(TalentSim.effective_monthly_salary(st, leg_cto) == 2300, "C-Suite Payroll 2: CTO effective salary gets +15%% stipend (2000 -> 2300, got %d)" % TalentSim.effective_monthly_salary(st, leg_cto))
+	_assert(TalentSim.total_monthly_payroll(st) == 7900, "C-Suite Payroll 3: total_monthly_payroll includes +15%% stipend (7900, got %d)" % TalentSim.total_monthly_payroll(st))
+
+	# Room reassignment keeps executive seat
+	var mv_room: Dictionary = TalentSim.reassign_room(st, 9001, "mgmt")
+	_assert(bool(mv_room.get("ok", false)) and TalentSim.executive_role_of(st, 9001) == "cto", "C-Suite Room: reassigning room preserves executive role")
+	leg_cto["room"] = "lab"
+
+	# Auto-move + same-turn anti-farm
+	var move_coo: Dictionary = TalentSim.appoint_executive(st, 9001, "coo")
+	_assert(bool(move_coo.get("ok", false)) and int(st.executives["cto"]) == -1 and int(st.executives["coo"]) == 9001, "C-Suite Move: appointing CTO to COO vacates CTO and fills COO")
+	_assert(int(leg_cto["loyalty"]) == 82, "C-Suite Anti-Farm: moving seat in same turn does not re-grant +12 loyalty (got %d)" % int(leg_cto["loyalty"]))
+
+	# Replacement drops outgoing executive loyalty by -6 (floor 20)
+	leg_cto["loyalty"] = 24
+	var rep_coo: Dictionary = TalentSim.appoint_executive(st, 9002, "coo")
+	_assert(bool(rep_coo.get("ok", false)) and int(st.executives["coo"]) == 9002 and int(leg_cto["loyalty"]) == 20, "C-Suite Replace: displaced exec loses -6 loyalty floored at 20 (got %d)" % int(leg_cto["loyalty"]))
+
+	# Dismiss restores salary & drops loyalty -6
+	var dis_coo: Dictionary = TalentSim.dismiss_executive(st, "coo")
+	_assert(bool(dis_coo.get("ok", false)) and int(st.executives["coo"]) == -1 and TalentSim.effective_monthly_salary(st, leg_coo) == 2200, "C-Suite Dismiss: dismissing COO clears seat and restores base salary")
+	_assert(int(leg_coo["loyalty"]) == 76, "C-Suite Dismiss Loyalty: 82 -> 76 (got %d)" % int(leg_coo["loyalty"]))
+
+	# Re-appoint CTO (no duplicate chronicle) & test save round-trip + malformed save sanitization
+	var chron_before2: int = st.chronicle.size()
+	TalentSim.appoint_executive(st, 9001, "cto")
+	_assert(st.chronicle.size() == chron_before2, "C-Suite Chronicle: second CTO appointment does not duplicate first-time chronicle")
+	TalentSim.appoint_executive(st, 9002, "coo")
+	TalentSim.appoint_executive(st, 9003, "cfo")
+	var rt_d: Dictionary = st.to_dict()
+	var st_rt: GameState = GameState.from_dict(rt_d)
+	_assert(
+		st_rt != null
+		and int(st_rt.executives["cto"]) == 9001
+		and int(st_rt.executives["coo"]) == 9002
+		and int(st_rt.executives["cfo"]) == 9003,
+		"C-Suite Save 2: round-trip preserves all 3 executive seats"
+	)
+	var bad_d: Dictionary = st.to_dict()
+	bad_d["executives"] = {"cto": 9004, "coo": 999999, "cfo": 9001}
+	var st_san: GameState = GameState.from_dict(bad_d)
+	_assert(
+		st_san != null
+		and int(st_san.executives["cto"]) == -1
+		and int(st_san.executives["coo"]) == -1
+		and int(st_san.executives["cfo"]) == 9001,
+		"C-Suite Save 3: from_dict strips non-legendary and missing executive ids while keeping valid legend"
+	)
+
+	# 4. CTO Simulation Hooks (RD speed, RD quality, own factory & external foundry HW cost)
+	var st_cto: GameState = TurnEngine.create_new_game(data, "heir", "CTO测企", 9952)
+	st_cto.cash = 5000000
+	st_cto.reputation = 40
+	var cto_leg: Dictionary = leg_cto.duplicate(true)
+	var cto_cross: Dictionary = leg_coo.duplicate(true)
+	cto_cross["room"] = "sales"
+	st_cto.staff = [cto_leg, cto_cross]
+	var hw_proj: Dictionary = {"id": 1, "name": "汉卡测试", "category_id": 11, "kind": "hardware", "version": 1, "total_months": 8, "progress": 10.0, "budget_tier": 1, "rd_route": 1, "work_pace": 1, "lead_talent_id": 9001, "is_priority": true}
+	st_cto.active_projects = [hw_proj]
+	var step_no_cto: float = float(OperationsSim.estimate_project_monthly_step(st_cto, data, hw_proj)["step_pct"])
+	var fc_no_cto: int = int(OperationsSim.project_launch_forecast(st_cto, data, 11, [4, 3, 3], 9001, 1, 1)["mid_score"])
+	var hw_prod: Dictionary = {"id": 1, "name": "汉卡硬件", "category_id": 11, "kind": "hardware", "unit_cost": 1000, "sell_price": 2000, "stock": 10}
+	var fnd_no_cto: int = int(FactorySim.foundry_unit_cost(st_cto, hw_prod, "haidian_coop")["unit_cost"])
+	EstateSim.lease_landmark(st_cto, data, 2, "factory")
+	var own_hw_no_cto: int = int(OperationsSim.restock_unit_cost(st_cto, hw_prod)["unit_cost"])
+
+	TalentSim.appoint_executive(st_cto, 9002, "cto")
+	var step_cross_cto: float = float(OperationsSim.estimate_project_monthly_step(st_cto, data, hw_proj)["step_pct"])
+	var fnd_cross_cto: int = int(FactorySim.foundry_unit_cost(st_cto, hw_prod, "haidian_coop")["unit_cost"])
+
+	TalentSim.appoint_executive(st_cto, 9001, "cto")
+	var step_full_cto: float = float(OperationsSim.estimate_project_monthly_step(st_cto, data, hw_proj)["step_pct"])
+	var fc_full_cto: int = int(OperationsSim.project_launch_forecast(st_cto, data, 11, [4, 3, 3], 9001, 1, 1)["mid_score"])
+	var fnd_full_cto: int = int(FactorySim.foundry_unit_cost(st_cto, hw_prod, "haidian_coop")["unit_cost"])
+	var own_hw_full_cto: int = int(OperationsSim.restock_unit_cost(st_cto, hw_prod)["unit_cost"])
+	_assert(step_full_cto > step_cross_cto and step_cross_cto > step_no_cto, "C-Suite CTO Speed: full (%.2f) > cross (%.2f) > none (%.2f)" % [step_full_cto, step_cross_cto, step_no_cto])
+	_assert(fc_full_cto > fc_no_cto, "C-Suite CTO Quality: launch forecast rises with CTO (%d -> %d)" % [fc_no_cto, fc_full_cto])
+	_assert(fnd_full_cto < fnd_cross_cto and fnd_cross_cto < fnd_no_cto, "C-Suite CTO Foundry Cost: full (%d) < cross (%d) < none (%d)" % [fnd_full_cto, fnd_cross_cto, fnd_no_cto])
+	_assert(own_hw_full_cto < own_hw_no_cto, "C-Suite CTO Own Factory Cost: drops with CTO (%d -> %d)" % [own_hw_no_cto, own_hw_full_cto])
+
+	# 5. COO Simulation Hooks (auto_ops_cap, sales_mult, distributor bandwidth)
+	var st_coo: GameState = TurnEngine.create_new_game(data, "heir", "COO测企", 9953)
+	st_coo.cash = 5000000
+	st_coo.reputation = 50
+	st_coo.staff = [leg_coo.duplicate(true), leg_cto.duplicate(true)]
+	var cap_no_coo: int = int(TalentSim.mgmt_bonus_summary(st_coo)["auto_ops_cap"])
+	var rng_m1: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_m1.seed = 4242
+	var mkt_no_coo: Dictionary = MarketSim.settle_monthly_market(st_coo, data, rng_m1, [])
+	var sm_no_coo: float = float(mkt_no_coo["sales_mult"])
+
+	TalentSim.appoint_executive(st_coo, 9001, "coo")
+	var cap_cross_coo: int = int(TalentSim.mgmt_bonus_summary(st_coo)["auto_ops_cap"])
+	TalentSim.appoint_executive(st_coo, 9002, "coo")
+	var cap_full_coo: int = int(TalentSim.mgmt_bonus_summary(st_coo)["auto_ops_cap"])
+	var rng_m2: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_m2.seed = 4242
+	var mkt_full_coo: Dictionary = MarketSim.settle_monthly_market(st_coo, data, rng_m2, [])
+	var sm_full_coo: float = float(mkt_full_coo["sales_mult"])
+	_assert(cap_cross_coo == cap_no_coo + 2 and cap_full_coo == cap_no_coo + 3, "C-Suite COO AutoOps: base=%d cross=%d full=%d" % [cap_no_coo, cap_cross_coo, cap_full_coo])
+	_assert(sm_full_coo >= sm_no_coo + 0.075, "C-Suite COO SalesMult: increases +0.08 (%.2f -> %.2f)" % [sm_no_coo, sm_full_coo])
+
+	# Distributor bandwidth check under tight bandwidth cap
+	var st_dbw: GameState = TurnEngine.create_new_game(data, "heir", "带宽测企", 9954)
+	st_dbw.staff = [leg_coo.duplicate(true)]
+	st_dbw.own_products = [{
+		"id": 1, "name": "爆款软件", "category_id": 0, "kind": "software", "version": 1,
+		"weighted_score": 95, "base_price": 600, "sell_price": 600, "unit_cost": 100, "stock": 5000,
+		"awareness": 95.0, "protection_level": 1, "sales_channel": 0, "bug_risk": 0, "age_months": 1,
+	}]
+	st_dbw.distributors = [
+		{"id": "d1", "name": "总代A", "kind_pref": "software", "base_units": 600, "total_sold": 0},
+		{"id": "d2", "name": "总代B", "kind_pref": "software", "base_units": 600, "total_sold": 0},
+	]
+	var rng_d1: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_d1.seed = 777
+	var d_res_none: Dictionary = MarketSim._settle_distributors_monthly(st_dbw, data, rng_d1, [], 1.0)
+	st_dbw.own_products[0]["stock"] = 5000
+	TalentSim.appoint_executive(st_dbw, 9002, "coo")
+	var rng_d2: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_d2.seed = 777
+	var d_res_coo: Dictionary = MarketSim._settle_distributors_monthly(st_dbw, data, rng_d2, [], 1.0)
+	_assert(int(d_res_coo["units"]) > int(d_res_none["units"]), "C-Suite COO DistBW: distributor pulled units expand +20%% under cap (%d -> %d)" % [int(d_res_none["units"]), int(d_res_coo["units"])])
+
+	# 6. CFO Simulation Hooks (mgmt cost_discount/credit_bonus, max_bank_credit, loan monthly rate)
+	var st_cfo: GameState = TurnEngine.create_new_game(data, "heir", "CFO测企", 9955)
+	st_cfo.cash = 1000000
+	st_cfo.reputation = 50
+	st_cfo.staff = [leg_cfo.duplicate(true), leg_cto.duplicate(true)]
+	var mg_no_cfo: Dictionary = TalentSim.mgmt_bonus_summary(st_cfo)
+	var cred_no_cfo: int = StockSim.max_bank_credit(st_cfo, data)
+	var rate_no_cfo: float = StockSim.effective_bank_loan_monthly_rate(st_cfo)
+
+	TalentSim.appoint_executive(st_cfo, 9001, "cfo")
+	var mg_cross_cfo: Dictionary = TalentSim.mgmt_bonus_summary(st_cfo)
+	var rate_cross_cfo: float = StockSim.effective_bank_loan_monthly_rate(st_cfo)
+
+	TalentSim.appoint_executive(st_cfo, 9003, "cfo")
+	var mg_full_cfo: Dictionary = TalentSim.mgmt_bonus_summary(st_cfo)
+	var cred_full_cfo: int = StockSim.max_bank_credit(st_cfo, data)
+	var rate_full_cfo: float = StockSim.effective_bank_loan_monthly_rate(st_cfo)
+	_assert(is_equal_approx(float(mg_full_cfo["cost_discount"]), float(mg_no_cfo["cost_discount"]) + 0.06), "C-Suite CFO CostDisc: +6%% added cleanly (%.3f -> %.3f)" % [float(mg_no_cfo["cost_discount"]), float(mg_full_cfo["cost_discount"])])
+	_assert(is_equal_approx(float(mg_cross_cfo["cost_discount"]), float(mg_no_cfo["cost_discount"]) + 0.04), "C-Suite CFO Cross CostDisc: +4%% added cleanly")
+	_assert(cred_full_cfo > cred_no_cfo, "C-Suite CFO BankCredit: max_bank_credit rises (%d -> %d)" % [cred_no_cfo, cred_full_cfo])
+	_assert(is_equal_approx(rate_cross_cfo, rate_no_cfo * 0.91) and is_equal_approx(rate_full_cfo, rate_no_cfo * 0.85), "C-Suite CFO LoanRate: cross=-9%% full=-15%% (%.5f / %.5f / %.5f)" % [rate_no_cfo, rate_cross_cfo, rate_full_cfo])
+
+	# 7. Loyalty immunity & poach crisis threshold (<58 vs <72) & zero dangling IDs on fire/retire/spinoff
+	var st_loy: GameState = TurnEngine.create_new_game(data, "speculator", "稳忠测企", 9956)
+	st_loy.cash = 100000
+	st_loy.turn_index = 10
+	st_loy.year = 1986
+	st_loy.month = 5
+	var m_loy: Dictionary = {
+		"id": 9101, "name": "方凌霄", "gender": "男", "age": 30, "role": "software", "room": "lab",
+		"tech_skill": 92, "biz_skill": 75, "loyalty": 65, "affection": 40, "monthly_salary": 2000, "legendary": true,
+	}
+	st_loy.staff = [m_loy]
+	# Non-exec at loyalty 65 (<72) triggers poach_crisis
+	var rng_ev1: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_ev1.seed = 123
+	NpcEventSim.step_monthly_growth_and_events(st_loy, rng_ev1, [])
+	_assert(String(st_loy.pending_npc_event.get("kind", "")) == "poach_crisis", "C-Suite Poach 1: non-exec legend at loyalty 65 triggers poach_crisis")
+	st_loy.pending_npc_event = {}
+	# Appoint executive -> loyalty 65 (>=58) does NOT trigger poach_crisis, and immune to natural decay
+	TalentSim.appoint_executive(st_loy, 9101, "cto")
+	m_loy["loyalty"] = 65
+	st_loy.quiet_visitors = true
+	var rng_ev2: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_ev2.seed = 123
+	NpcEventSim.step_monthly_growth_and_events(st_loy, rng_ev2, [])
+	_assert(st_loy.pending_npc_event.is_empty(), "C-Suite Poach 2: active exec at loyalty 65 (>=58) avoids poach_crisis")
+	m_loy["loyalty"] = 55
+	var rng_ev3: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_ev3.seed = 123
+	NpcEventSim.step_monthly_growth_and_events(st_loy, rng_ev3, [])
+	_assert(String(st_loy.pending_npc_event.get("kind", "")) == "poach_crisis", "C-Suite Poach 3: active exec at loyalty 55 (<58) still triggers poach_crisis")
+	st_loy.pending_npc_event = {}
+
+	# Monthly natural loyalty decay immunity
+	m_loy["loyalty"] = 65
+	var rng_ld: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_ld.seed = 999
+	TalentSim.settle_monthly_loyalty(st_loy, rng_ld, [])
+	_assert(int(m_loy["loyalty"]) >= 65, "C-Suite Loyalty Immunity: executive does not suffer natural monthly decay (got %d)" % int(m_loy["loyalty"]))
+
+	# Fire clears executive seat
+	TalentSim.fire_talent(st_loy, 9101)
+	_assert(int(st_loy.executives["cto"]) == -1, "C-Suite Cleanup 1: fire_talent clears executive seat")
+
+	# Retirement clears executive seat
+	var m_ret: Dictionary = {
+		"id": 9102, "name": "秦怀先", "gender": "男", "age": 61, "role": "software", "room": "lab",
+		"tech_skill": 95, "biz_skill": 70, "loyalty": 90, "affection": 50, "monthly_salary": 2000, "legendary": true,
+	}
+	st_loy.staff = [m_ret]
+	TalentSim.appoint_executive(st_loy, 9102, "cto")
+	st_loy.month = 1
+	st_loy.turn_index = 12
+	var rng_ret: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_ret.seed = 555
+	TalentSim.settle_monthly_loyalty(st_loy, rng_ret, [])
+	_assert(int(st_loy.executives["cto"]) == -1 and st_loy.staff.is_empty(), "C-Suite Cleanup 2: retirement clears executive seat with zero dangling id")
+
+	# Spinoff departure clears executive seat
+	var m_sp: Dictionary = {
+		"id": 9103, "name": "严光华", "gender": "男", "age": 40, "role": "hardware", "room": "lab",
+		"tech_skill": 96, "biz_skill": 72, "loyalty": 75, "affection": 50, "monthly_salary": 2000, "legendary": true,
+	}
+	st_loy.staff = [m_sp]
+	TalentSim.appoint_executive(st_loy, 9103, "cto")
+	st_loy.pending_npc_event = {
+		"kind": "crisis_spinoff",
+		"staff_id": 9103,
+		"staff_name": "严光华",
+		"choices": [{"action": "crisis_spinoff_bless", "cost": 0}],
+	}
+	var sp_res: Dictionary = NpcEventSim.apply_npc_choice(st_loy, 0)
+	_assert(bool(sp_res.get("ok", false)) and int(st_loy.executives["cto"]) == -1, "C-Suite Cleanup 3: spinoff leave clears executive seat with zero dangling id")

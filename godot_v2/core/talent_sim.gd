@@ -6,6 +6,31 @@ const ROOM_LABELS: Dictionary = {
 	"sales": "销售展厅",
 	"mgmt": "战略管理部",
 }
+const EXECUTIVE_ORDER: Array[String] = ["cto", "coo", "cfo"]
+const EXECUTIVE_STIPEND_RATE: float = 0.15
+const EXECUTIVE_DEFS: Dictionary = {
+	"cto": {
+		"code": "CTO",
+		"title": "首席技术官",
+		"short": "CTO · 首席技术官",
+		"full_desc": "研发进度 +10% · 自研品质 +3 · 硬件成本 -4%",
+		"fit_desc": "契合：软件/硬件名将 或 技术 ≥ 88",
+	},
+	"coo": {
+		"code": "COO",
+		"title": "首席运营官",
+		"short": "COO · 首席运营官",
+		"full_desc": "全线销量 +8% · 分销带宽 +20% · 托管上限 +3",
+		"fit_desc": "契合：销售/管理名将 或 商务 ≥ 88",
+	},
+	"cfo": {
+		"code": "CFO",
+		"title": "首席财务官",
+		"short": "CFO · 首席财务官",
+		"full_desc": "固定支出 -6% · 银行授信 +15% · 贷款月息 -15%",
+		"fit_desc": "契合：管理名将 / 财务资本特质 或 商务 ≥ 85",
+	},
+}
 const POACH_MIN_REP: int = 28
 const POACH_MASTER_EXTRA_REP: int = 10
 const POACH_SALARY_MULT: int = 12
@@ -910,6 +935,10 @@ static func _clear_talent_assignments(state: GameState, talent_id: int, new_room
 			if int(p.get("lead_talent_id", -1)) == talent_id:
 				p["lead_talent_id"] = -1
 				p["lead_name"] = ""
+	if new_room.is_empty():
+		for rk in EXECUTIVE_ORDER:
+			if int(state.executives.get(rk, -1)) == talent_id:
+				state.executives[rk] = -1
 
 
 static func reassign_room(state: GameState, talent_id: int, new_room: String) -> Dictionary:
@@ -942,10 +971,260 @@ static func fire_talent(state: GameState, talent_id: int) -> Dictionary:
 	return {"ok": false, "msg": "未找到该员工。"}
 
 
+static func executive_role_of(state: GameState, talent_id: int) -> String:
+	if state == null or talent_id < 0:
+		return ""
+	for rk in EXECUTIVE_ORDER:
+		if int(state.executives.get(rk, -1)) == talent_id:
+			return rk
+	return ""
+
+
+static func executive_member(state: GameState, role_key: String) -> Dictionary:
+	if state == null or not EXECUTIVE_DEFS.has(role_key):
+		return {}
+	var tid: int = int(state.executives.get(role_key, -1))
+	if tid < 0:
+		return {}
+	for m in state.staff:
+		var md: Dictionary = m as Dictionary
+		if int(md.get("id", -1)) == tid and bool(md.get("legendary", false)):
+			return md
+	return {}
+
+
+static func executive_fit_info(member: Dictionary, role_key: String) -> Dictionary:
+	var role: String = String(member.get("role", ""))
+	var tech: int = int(member.get("tech_skill", 0))
+	var biz: int = int(member.get("biz_skill", 0))
+	var matched: bool = false
+	match role_key:
+		"cto":
+			matched = (role == "software" or role == "hardware" or tech >= 88)
+		"coo":
+			matched = (role == "sales" or role == "mgmt" or biz >= 88)
+		"cfo":
+			var tb: Dictionary = legend_trait_bonus(member, "mgmt")
+			var has_fin_trait: bool = float(tb.get("credit_bonus", 0.0)) > 0.0 or float(tb.get("mgmt_cost_mult", 1.0)) > 1.0
+			matched = (role == "mgmt" or has_fin_trait or biz >= 85)
+		_:
+			return {"matched": false, "scale": 0.0, "label": "未知席位", "effect_summary": ""}
+	var scale: float = 1.0 if matched else 0.6
+	var label: String = "专长契合 100%" if matched else "跨界暂代 60%"
+	var summary: String = ""
+	match role_key:
+		"cto":
+			summary = "研发进度 +%d%% · 自研品质 +%d · 硬件成本 -%d%%" % [
+				10 if matched else 6,
+				3 if matched else 2,
+				4 if matched else 2,
+			]
+		"coo":
+			summary = "全线销量 +%d%% · 分销带宽 +%d%% · 托管上限 +%d" % [
+				8 if matched else 5,
+				20 if matched else 12,
+				3 if matched else 2,
+			]
+		"cfo":
+			summary = "固定支出 -%d%% · 银行授信 +%d%% · 贷款月息 -%d%%" % [
+				6 if matched else 4,
+				15 if matched else 9,
+				15 if matched else 9,
+			]
+	return {
+		"matched": matched,
+		"scale": scale,
+		"label": label,
+		"effect_summary": summary,
+	}
+
+
+static func executive_bonus_summary(state: GameState) -> Dictionary:
+	var res: Dictionary = {
+		"cto_id": -1,
+		"coo_id": -1,
+		"cfo_id": -1,
+		"cto_scale": 0.0,
+		"coo_scale": 0.0,
+		"cfo_scale": 0.0,
+		"rd_speed_bonus": 0.0,
+		"rd_quality_bonus": 0,
+		"hw_cost_discount": 0.0,
+		"sales_mult_bonus": 0.0,
+		"dist_bw_bonus": 0.0,
+		"auto_ops_bonus": 0,
+		"fixed_cost_discount": 0.0,
+		"credit_bonus": 0.0,
+		"loan_rate_discount": 0.0,
+	}
+	if state == null:
+		return res
+	var cto_m: Dictionary = executive_member(state, "cto")
+	if not cto_m.is_empty():
+		var fit_cto: Dictionary = executive_fit_info(cto_m, "cto")
+		var m_cto: bool = bool(fit_cto["matched"])
+		res["cto_id"] = int(cto_m.get("id", -1))
+		res["cto_scale"] = float(fit_cto["scale"])
+		res["rd_speed_bonus"] = 0.10 if m_cto else 0.06
+		res["rd_quality_bonus"] = 3 if m_cto else 2
+		res["hw_cost_discount"] = 0.04 if m_cto else 0.02
+	var coo_m: Dictionary = executive_member(state, "coo")
+	if not coo_m.is_empty():
+		var fit_coo: Dictionary = executive_fit_info(coo_m, "coo")
+		var m_coo: bool = bool(fit_coo["matched"])
+		res["coo_id"] = int(coo_m.get("id", -1))
+		res["coo_scale"] = float(fit_coo["scale"])
+		res["sales_mult_bonus"] = 0.08 if m_coo else 0.05
+		res["dist_bw_bonus"] = 0.20 if m_coo else 0.12
+		res["auto_ops_bonus"] = 3 if m_coo else 2
+	var cfo_m: Dictionary = executive_member(state, "cfo")
+	if not cfo_m.is_empty():
+		var fit_cfo: Dictionary = executive_fit_info(cfo_m, "cfo")
+		var m_cfo: bool = bool(fit_cfo["matched"])
+		res["cfo_id"] = int(cfo_m.get("id", -1))
+		res["cfo_scale"] = float(fit_cfo["scale"])
+		res["fixed_cost_discount"] = 0.06 if m_cfo else 0.04
+		res["credit_bonus"] = 0.15 if m_cfo else 0.09
+		res["loan_rate_discount"] = 0.15 if m_cfo else 0.09
+	return res
+
+
+static func effective_monthly_salary(state: GameState, member: Dictionary) -> int:
+	var base: int = int(member.get("monthly_salary", 0))
+	if state == null or member.is_empty():
+		return base
+	var tid: int = int(member.get("id", -1))
+	if not executive_role_of(state, tid).is_empty():
+		return int(round(float(base) * (1.0 + EXECUTIVE_STIPEND_RATE)))
+	return base
+
+
+static func appoint_executive(state: GameState, talent_id: int, role_key: String) -> Dictionary:
+	if state == null:
+		return {"ok": false, "msg": "游戏状态无效。"}
+	if not EXECUTIVE_DEFS.has(role_key):
+		return {"ok": false, "msg": "未知的高管席位：%s。" % role_key}
+	var target_m: Dictionary = {}
+	for m in state.staff:
+		var md: Dictionary = m as Dictionary
+		if int(md.get("id", -1)) == talent_id:
+			target_m = md
+			break
+	if target_m.is_empty():
+		return {"ok": false, "msg": "未找到该在职员工。"}
+	if not bool(target_m.get("legendary", false)):
+		return {"ok": false, "msg": "仅限已入职传奇名将可任命为公司高管。"}
+	for rk in EXECUTIVE_ORDER:
+		if not state.executives.has(rk):
+			state.executives[rk] = -1
+	var def: Dictionary = EXECUTIVE_DEFS[role_key] as Dictionary
+	var short_title: String = String(def.get("short", role_key.to_upper()))
+	var nm: String = String(target_m.get("name", "名将"))
+	var old_role: String = executive_role_of(state, talent_id)
+	if old_role == role_key:
+		return {"ok": false, "msg": "%s 当前已任 %s。" % [nm, short_title]}
+
+	# 若本人已任他职，自动移任（清空原席位）
+	if not old_role.is_empty():
+		state.executives[old_role] = -1
+
+	# 若目标席位已有人，自动换任并使被顶替者忠诚 -6（下限 20）
+	var replaced_name: String = ""
+	var prev_tid: int = int(state.executives.get(role_key, -1))
+	if prev_tid >= 0 and prev_tid != talent_id:
+		for m_prev in state.staff:
+			var mpd: Dictionary = m_prev as Dictionary
+			if int(mpd.get("id", -1)) == prev_tid:
+				mpd["loyalty"] = maxi(20, int(mpd.get("loyalty", 75)) - 6)
+				replaced_name = String(mpd.get("name", ""))
+				break
+
+	state.executives[role_key] = talent_id
+	var got_boost: bool = false
+	if int(target_m.get("last_exec_boost_turn", -99)) != state.turn_index:
+		target_m["loyalty"] = mini(100, int(target_m.get("loyalty", 75)) + 12)
+		target_m["last_exec_boost_turn"] = state.turn_index
+		got_boost = true
+
+	var fit: Dictionary = executive_fit_info(target_m, role_key)
+	var first_flag: String = "exec_first_%s" % role_key
+	if not bool(state.story_flags.get(first_flag, false)):
+		state.story_flags[first_flag] = true
+		state.add_chronicle(
+			"高管内阁",
+			"任命传奇名将【%s】出任%s首任 %s（%s）！" % [
+				nm,
+				state.company_name,
+				short_title,
+				String(fit["label"]),
+			]
+		)
+
+	var notes: PackedStringArray = PackedStringArray()
+	if not old_role.is_empty():
+		var old_code: String = String((EXECUTIVE_DEFS[old_role] as Dictionary).get("code", old_role.to_upper()))
+		notes.append("由原 %s 移任" % old_code)
+	if not replaced_name.is_empty():
+		notes.append("原任 %s 卸任（忠诚 -6）" % replaced_name)
+	if got_boost:
+		notes.append("忠诚 +12（现 %d）" % int(target_m["loyalty"]))
+	else:
+		notes.append("本月高管任命激励已领取")
+	notes.append("职务津贴 +15%%（月薪 ¥%d）" % effective_monthly_salary(state, target_m))
+	return {
+		"ok": true,
+		"msg": "已任命 %s 出任 %s（%s · %s；%s）。" % [
+			nm,
+			short_title,
+			String(fit["label"]),
+			String(fit["effect_summary"]),
+			"，".join(notes),
+		],
+		"role": role_key,
+		"member": target_m,
+		"fit": fit,
+		"moved_from": old_role,
+		"replaced_name": replaced_name,
+		"loyalty_boosted": got_boost,
+	}
+
+
+static func dismiss_executive(state: GameState, role_key: String) -> Dictionary:
+	if state == null:
+		return {"ok": false, "msg": "游戏状态无效。"}
+	if not EXECUTIVE_DEFS.has(role_key):
+		return {"ok": false, "msg": "未知的高管席位：%s。" % role_key}
+	var def: Dictionary = EXECUTIVE_DEFS[role_key] as Dictionary
+	var short_title: String = String(def.get("short", role_key.to_upper()))
+	var tid: int = int(state.executives.get(role_key, -1))
+	if tid < 0:
+		return {"ok": false, "msg": "%s 席位当前空缺。" % short_title}
+	state.executives[role_key] = -1
+	var nm: String = "该高管"
+	var loy_after: int = 0
+	for m in state.staff:
+		var md: Dictionary = m as Dictionary
+		if int(md.get("id", -1)) == tid:
+			nm = String(md.get("name", nm))
+			md["loyalty"] = maxi(20, int(md.get("loyalty", 75)) - 6)
+			loy_after = int(md["loyalty"])
+			break
+	return {
+		"ok": true,
+		"msg": "已解除 %s 的 %s 职务（忠诚 -6%s，月薪恢复基础档）。" % [
+			nm,
+			short_title,
+			" → %d" % loy_after if loy_after > 0 else "",
+		],
+		"role": role_key,
+		"talent_id": tid,
+	}
+
+
 static func total_monthly_payroll(state: GameState) -> int:
 	var total: int = 0
 	for m in state.staff:
-		total += int(m.get("monthly_salary", 0))
+		total += effective_monthly_salary(state, m as Dictionary)
 	return total
 
 
@@ -1171,8 +1450,11 @@ static func mgmt_bonus_summary(state: GameState) -> Dictionary:
 			loyalty_shield_mult = 0.5
 		credit_bonus = clampf(float(cnt) * (0.045 + clampf((avg_biz - 55.0) * 0.001, 0.0, 0.035)) + extra_credit + float(mgmt_partners) * 0.03, 0.0, 0.24)
 		tender_bonus = clampf(float(cnt) * (0.050 + clampf((avg_biz - 55.0) * 0.001, 0.0, 0.035)) + extra_tender, 0.0, 0.22)
+	var exec_b: Dictionary = executive_bonus_summary(state)
+	cost_discount = clampf(cost_discount + float(exec_b.get("fixed_cost_discount", 0.0)), 0.0, 0.24)
+	credit_bonus = clampf(credit_bonus + float(exec_b.get("credit_bonus", 0.0)), 0.0, 0.39)
 	var per_mgmt_cap: int = 4 if (cnt > 0 and avg_biz >= 72.0) else 3
-	var auto_ops_cap: int = 3 + cnt * per_mgmt_cap
+	var auto_ops_cap: int = 3 + cnt * per_mgmt_cap + int(exec_b.get("auto_ops_bonus", 0))
 	return {
 		"count": cnt,
 		"avg_biz": avg_biz,
@@ -1297,8 +1579,9 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 		var arch_drift: int = NpcEventSim.staff_archetype_loyalty_drift(state, m)
 		var cash_comfort: int = int(round(250000.0 * EstateSim.era_economy_mult(state.year)))
 		var esop_active: bool = int(m.get("esop_until_turn", -1)) > state.turn_index
+		var is_exec: bool = not executive_role_of(state, int(m.get("id", -1))).is_empty()
 		var raw_drift: int = (-1 if (is_leg and loy < 85) else (1 if state.cash > cash_comfort else 0)) + arch_drift
-		var drift: int = maxi(0, raw_drift) if (aff >= 80 or esop_active) else raw_drift
+		var drift: int = maxi(0, raw_drift) if (aff >= 80 or esop_active or is_exec) else raw_drift
 		# 总部阶梯护盾 + 战略管理部组织护盾缓解自然流失
 		if drift < 0 and state.cash >= 0:
 			drift = mini(0, drift + tier_shield)

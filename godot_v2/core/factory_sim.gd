@@ -147,8 +147,9 @@ static func foundry_unit_cost(state: GameState, prod: Dictionary, foundry_id: St
 		if String(m.get("room", "")) == "lab":
 			leg_hw_disc = maxf(leg_hw_disc, float(TalentSim.legend_trait_bonus(m, "hardware").get("hw_cost_discount", 0.0)))
 	var plat_hw_disc: float = float(OperationsSim.tech_platform_bonuses(state, "hardware").get("hw_cost_disc", 0.0))
+	var cto_hw_disc: float = float(TalentSim.executive_bonus_summary(state).get("hw_cost_discount", 0.0))
 	# 外部代工折扣下限锁在 0.68（高于自有工厂下限 0.54），确保后期自建工厂始终更具成本优势
-	mult = maxf(0.68, mult - leg_hw_disc - plat_hw_disc)
+	mult = maxf(0.68, mult - leg_hw_disc - plat_hw_disc - cto_hw_disc)
 	var unit_c: int = maxi(40, int(round(float(int(prod.get("unit_cost", 100))) * mult)))
 	return {"unit_cost": unit_c, "mult": mult, "foundry": f}
 

@@ -477,7 +477,8 @@ static func _settle_distributors_monthly(state: GameState, data: DataLoader, rng
 	var cap_s_d: float = EstateSim.era_capacity_scale(state.year)
 	var store_cap_d: int = EstateSim.total_store_capacity(state)
 	var era_b_d: Dictionary = ProgressionSim.era_and_strategy_bonuses(state)
-	var dist_bw_rem: int = maxi(90, int(round((120.0 + float(sales_cnt_d * 45 + lab_cnt_d * 25) * maxf(1.0, cap_s_d * 0.55) + float(store_cap_d) * 0.60) * float(era_b_d.get("dist_bw_mult", 1.0)))))
+	var exec_dist_bw_mult: float = 1.0 + float(TalentSim.executive_bonus_summary(state).get("dist_bw_bonus", 0.0))
+	var dist_bw_rem: int = maxi(90, int(round((120.0 + float(sales_cnt_d * 45 + lab_cnt_d * 25) * maxf(1.0, cap_s_d * 0.55) + float(store_cap_d) * 0.60) * float(era_b_d.get("dist_bw_mult", 1.0)) * exec_dist_bw_mult)))
 	var bw_capped: bool = false
 	var tot_u: int = 0
 	var tot_rev: int = 0
@@ -2638,9 +2639,7 @@ static func monthly_decision_alerts(state: GameState, data: DataLoader) -> Array
 			"goto_view": "",
 		})
 	# 4. [威胁·高优] 现金流紧张告警（低于 2 个月固定开销或现金告负）
-	var fixed_cost: int = int(EstateSim.total_monthly_rent(state))
-	for m_s in state.staff:
-		fixed_cost += int((m_s as Dictionary).get("monthly_salary", 0))
+	var fixed_cost: int = int(EstateSim.total_monthly_rent(state)) + TalentSim.total_monthly_payroll(state)
 	var has_cash_crunch: bool = state.cash < 0 or (fixed_cost > 0 and state.cash < fixed_cost * 2)
 	if has_cash_crunch:
 		threats.append({
@@ -2831,7 +2830,8 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 	var co_ad_sales_bonus: float = float(co_ad_info.get("sales_bonus", 0.0))
 	var co_ad_aw_gain: float = float(co_ad_info.get("aw_gain", 0.0))
 	var headcount_bonus: float = minf(0.30, float(sales_count) * 0.07)
-	var sales_mult: float = maxf(0.55, 1.0 + state.sales_bonus + state.temp_sales_boost + state.temp_sales_penalty + co_ad_sales_bonus + partner_sales + headcount_bonus + biz_bonus + leg_sales_bonus + fac_sales_bonus + (float(state.reputation) / 260.0))
+	var exec_sales_bonus: float = float(TalentSim.executive_bonus_summary(state).get("sales_mult_bonus", 0.0))
+	var sales_mult: float = maxf(0.55, 1.0 + state.sales_bonus + state.temp_sales_boost + state.temp_sales_penalty + co_ad_sales_bonus + partner_sales + headcount_bonus + biz_bonus + leg_sales_bonus + exec_sales_bonus + fac_sales_bonus + (float(state.reputation) / 260.0))
 
 	# Pass 1：去 SKU 稀释，独立计算每款在售商品的期望月需求（叠加季节波峰、知名度蓄势、三级分销渠道与防盗版/品控因子）
 	var ag_plans: Array = []
