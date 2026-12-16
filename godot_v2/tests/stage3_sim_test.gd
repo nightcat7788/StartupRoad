@@ -33,6 +33,7 @@ func _init() -> void:
 	_test_dos_rd_and_sales_deep_upgrade(data)
 	_test_category_lifecycle_realworld_sunset(data)
 	_test_legend_c_suite_executives(data)
+	_test_executive_story_arcs(data)
 
 	print("STAGE3_SIM_RESULTS: passed=%d failed=%d" % [_passed, _failed])
 	print("[SUITE_COMPLETE]")
@@ -2241,3 +2242,253 @@ func _test_legend_c_suite_executives(data: DataLoader) -> void:
 	}
 	var sp_res: Dictionary = NpcEventSim.apply_npc_choice(st_loy, 0)
 	_assert(bool(sp_res.get("ok", false)) and int(st_loy.executives["cto"]) == -1, "C-Suite Cleanup 3: spinoff leave clears executive seat with zero dangling id")
+
+
+func _test_executive_story_arcs(data: DataLoader) -> void:
+	# Helper closures via inline fixtures for deterministic testing of all 3 executive 2-act arcs
+	var make_exec_state: Callable = func(seed_v: int, yr: int = 1990) -> GameState:
+		var st_e: GameState = TurnEngine.create_new_game(data, "heir", "高管剧情测企", seed_v)
+		st_e.year = yr
+		st_e.month = 1
+		st_e.turn_index = (yr - 1984) * 12
+		st_e.cash = 5000000
+		st_e.reputation = 40
+		st_e.staff = [
+			{"id": 9201, "name": "谢伯川", "gender": "男", "age": 31, "role": "software", "room": "lab", "tech_skill": 90, "biz_skill": 65, "loyalty": 72, "affection": 45, "monthly_salary": 2000, "legendary": true},
+			{"id": 9202, "name": "孙致和", "gender": "男", "age": 34, "role": "sales", "room": "sales", "tech_skill": 60, "biz_skill": 90, "loyalty": 72, "affection": 45, "monthly_salary": 2200, "legendary": true},
+			{"id": 9203, "name": "顾明涛", "gender": "男", "age": 38, "role": "mgmt", "room": "mgmt", "tech_skill": 62, "biz_skill": 88, "loyalty": 72, "affection": 45, "monthly_salary": 2400, "legendary": true},
+			{"id": 9204, "name": "研发助手", "gender": "男", "age": 26, "role": "software", "room": "lab", "tech_skill": 70, "biz_skill": 55, "loyalty": 75, "affection": 40, "monthly_salary": 800, "legendary": false},
+		]
+		return st_e
+
+	var has_zero_cost_choice: Callable = func(ev: Dictionary) -> bool:
+		for c_raw in (ev.get("choices", []) as Array):
+			if int((c_raw as Dictionary).get("cost", -1)) == 0:
+				return true
+		return false
+
+	# 1. CTO Branch A (overhaul -> tech-moat breakthrough), tenure pacing (>=3m), era-event gate, save round-trip, no re-trigger
+	var st_cto_a: GameState = make_exec_state.call(9961, 1990)
+	TalentSim.appoint_executive(st_cto_a, 9201, "cto")
+	var base_turn: int = st_cto_a.turn_index
+	var ev_buf: Array = []
+	# Turn 0, 1, 2 after appointment must NOT fire Act 1
+	_assert(not NpcEventSim.try_spawn_executive_arc(st_cto_a, ev_buf), "ExecArc CTO: tenure 0m records seen_turn without firing")
+	_assert(int(st_cto_a.story_flags.get("exec_arc_seen_turn_cto", -1)) == base_turn, "ExecArc CTO: stores exec_arc_seen_turn_cto in story_flags")
+	st_cto_a.turn_index = base_turn + 2
+	_assert(not NpcEventSim.try_spawn_executive_arc(st_cto_a, ev_buf), "ExecArc CTO: tenure 2m (<3m) does not fire Act 1")
+	# Era event open at tenure 3m blocks spawning
+	st_cto_a.turn_index = base_turn + 3
+	st_cto_a.pending_era_event = {"id": "dummy_era"}
+	_assert(not NpcEventSim.try_spawn_executive_arc(st_cto_a, ev_buf), "ExecArc CTO: blocked while pending_era_event is open")
+	st_cto_a.pending_era_event = {}
+	# Now Act 1 fires cleanly
+	var fired_cto1: bool = NpcEventSim.try_spawn_executive_arc(st_cto_a, ev_buf)
+	var ev_cto1: Dictionary = st_cto_a.pending_npc_event
+	_assert(
+		fired_cto1
+		and String(ev_cto1.get("kind", "")) == "exec_arc_cto_1"
+		and String(ev_cto1.get("exec_role", "")) == "cto"
+		and String(ev_cto1.get("exec_code", "")) == "CTO"
+		and String(ev_cto1.get("exec_role_label", "")) == "首席技术官"
+		and int(ev_cto1.get("arc_step", 0)) == 1
+		and int(ev_cto1.get("staff_id", -1)) == 9201
+		and not (ev_cto1.get("staff_member", {}) as Dictionary).is_empty()
+		and bool(has_zero_cost_choice.call(ev_cto1)),
+		"ExecArc CTO Act1: payload keys match EventDialogPanel contract and include zero-cost option"
+	)
+	var cto1_cost: int = int(((ev_cto1["choices"] as Array)[0] as Dictionary).get("cost", 0))
+	var cash_pre_c1: int = st_cto_a.cash
+	var chron_pre_c1: int = st_cto_a.chronicle.size()
+	var res_c1: Dictionary = NpcEventSim.apply_npc_choice(st_cto_a, 0)
+	_assert(
+		bool(res_c1.get("ok", false))
+		and st_cto_a.cash == cash_pre_c1 - cto1_cost
+		and bool(st_cto_a.story_flags.get("exec_arc_cto_act1_done", false))
+		and String(st_cto_a.story_flags.get("exec_arc_cto_branch", "")) == "overhaul"
+		and st_cto_a.chronicle.size() == chron_pre_c1 + 1,
+		"ExecArc CTO Act1 overhaul: deducts cost, records story_flags & chronicle"
+	)
+	var cto_delay: int = int(st_cto_a.story_flags.get("exec_arc_cto_act2_delay", 0))
+	_assert(cto_delay >= 6 and cto_delay <= 10, "ExecArc CTO: Act 2 delay in 6..10 months (got %d)" % cto_delay)
+
+	# Save round-trip between Act 1 and Act 2 preserves story_flags cleanly
+	var st_cto_rt: GameState = GameState.from_dict(st_cto_a.to_dict())
+	st_cto_rt.turn_index = int(st_cto_rt.story_flags["exec_arc_cto_act1_turn"]) + cto_delay - 1
+	_assert(not NpcEventSim.try_spawn_executive_arc(st_cto_rt, ev_buf), "ExecArc CTO Act2: does not fire 1 month early")
+	st_cto_rt.turn_index = int(st_cto_rt.story_flags["exec_arc_cto_act1_turn"]) + cto_delay
+	var fired_cto2: bool = NpcEventSim.try_spawn_executive_arc(st_cto_rt, ev_buf)
+	var ev_cto2: Dictionary = st_cto_rt.pending_npc_event
+	_assert(
+		fired_cto2
+		and String(ev_cto2.get("kind", "")) == "exec_arc_cto_2"
+		and int(ev_cto2.get("arc_step", 0)) == 2
+		and bool(has_zero_cost_choice.call(ev_cto2)),
+		"ExecArc CTO Act2 overhaul: spawns after save round-trip at exact delay with zero-cost choice"
+	)
+	var rd_pre_c2: float = st_cto_rt.rd_bonus
+	var rep_pre_c2: float = st_cto_rt.rep_value()
+	var chron_pre_c2: int = st_cto_rt.chronicle.size()
+	var res_c2: Dictionary = NpcEventSim.apply_npc_choice(st_cto_rt, 0)
+	_assert(
+		bool(res_c2.get("ok", false))
+		and st_cto_rt.rd_bonus > rd_pre_c2 + 0.015
+		and st_cto_rt.rep_value() > rep_pre_c2
+		and bool(st_cto_rt.story_flags.get("exec_arc_cto_act2_done", false))
+		and st_cto_rt.chronicle.size() == chron_pre_c2 + 1,
+		"ExecArc CTO Act2 moat: grants permanent rd_bonus, rep, chronicle & marks act2_done"
+	)
+	st_cto_rt.turn_index += 24
+	_assert(not NpcEventSim.try_spawn_executive_arc(st_cto_rt, ev_buf), "ExecArc CTO: never re-triggers after Act 2 completion")
+
+	# 2. CTO Branch B (rush -> technical debt fire-fighting with zero-cost recovery)
+	var st_cto_b: GameState = make_exec_state.call(9962, 1990)
+	st_cto_b.active_projects = [{"id": 1, "name": "自研内核", "progress": 20.0, "is_priority": true}]
+	TalentSim.appoint_executive(st_cto_b, 9201, "cto")
+	NpcEventSim.try_spawn_executive_arc(st_cto_b, ev_buf)
+	st_cto_b.turn_index += 3
+	NpcEventSim.try_spawn_executive_arc(st_cto_b, ev_buf)
+	var cash_pre_cb1: int = st_cto_b.cash
+	var res_cb1: Dictionary = NpcEventSim.apply_npc_choice(st_cto_b, 1)
+	_assert(
+		bool(res_cb1.get("ok", false))
+		and st_cto_b.cash == cash_pre_cb1
+		and is_equal_approx(float((st_cto_b.active_projects[0] as Dictionary)["progress"]), 34.0)
+		and String(st_cto_b.story_flags.get("exec_arc_cto_branch", "")) == "rush",
+		"ExecArc CTO Act1 rush: zero-cost option accelerates active project +14%"
+	)
+	st_cto_b.turn_index = int(st_cto_b.story_flags["exec_arc_cto_act1_turn"]) + int(st_cto_b.story_flags["exec_arc_cto_act2_delay"])
+	_assert(NpcEventSim.try_spawn_executive_arc(st_cto_b, ev_buf), "ExecArc CTO Act2 rush: spawns tech-debt fire-fighting event")
+	var ev_cb2: Dictionary = st_cto_b.pending_npc_event
+	_assert(
+		String(((ev_cb2["choices"] as Array)[1] as Dictionary).get("action", "")) == "exec_arc_cto_2_debt_patch"
+		and bool(has_zero_cost_choice.call(ev_cb2)),
+		"ExecArc CTO Act2 rush: offers realistic zero-cost debt recovery option"
+	)
+	var cash_pre_cb2: int = st_cto_b.cash
+	var res_cb2: Dictionary = NpcEventSim.apply_npc_choice(st_cto_b, 1)
+	_assert(bool(res_cb2.get("ok", false)) and st_cto_b.cash == cash_pre_cb2 and bool(st_cto_b.story_flags.get("exec_arc_cto_act2_done", false)), "ExecArc CTO Act2 debt_patch: resolves cleanly at zero cash cost")
+
+	# 3. COO Arc — Branch A (blitz -> channel surge) & Branch B (steady -> lean inventory consolidation)
+	var st_coo_a: GameState = make_exec_state.call(9963, 1994)
+	TalentSim.appoint_executive(st_coo_a, 9202, "coo")
+	NpcEventSim.try_spawn_executive_arc(st_coo_a, ev_buf)
+	st_coo_a.turn_index += 3
+	_assert(NpcEventSim.try_spawn_executive_arc(st_coo_a, ev_buf), "ExecArc COO Act1: fires after 3m tenure")
+	var ev_coo1: Dictionary = st_coo_a.pending_npc_event
+	_assert(
+		String(ev_coo1.get("kind", "")) == "exec_arc_coo_1"
+		and String(ev_coo1.get("exec_code", "")) == "COO"
+		and String(ev_coo1.get("exec_role_label", "")) == "首席运营官"
+		and bool(has_zero_cost_choice.call(ev_coo1)),
+		"ExecArc COO Act1: metadata & zero-cost guard verified"
+	)
+	var res_coo1: Dictionary = NpcEventSim.apply_npc_choice(st_coo_a, 0)
+	_assert(bool(res_coo1.get("ok", false)) and st_coo_a.temp_sales_boost >= 0.10 and String(st_coo_a.story_flags.get("exec_arc_coo_branch", "")) == "blitz", "ExecArc COO Act1 blitz: grants temp sales boost")
+	st_coo_a.turn_index = int(st_coo_a.story_flags["exec_arc_coo_act1_turn"]) + int(st_coo_a.story_flags["exec_arc_coo_act2_delay"])
+	_assert(NpcEventSim.try_spawn_executive_arc(st_coo_a, ev_buf) and String(st_coo_a.pending_npc_event.get("kind", "")) == "exec_arc_coo_2", "ExecArc COO Act2 blitz: fires channel surge event")
+	var cash_pre_coo2: int = st_coo_a.cash
+	var res_coo2: Dictionary = NpcEventSim.apply_npc_choice(st_coo_a, 1) # dividend choice
+	_assert(bool(res_coo2.get("ok", false)) and st_coo_a.cash > cash_pre_coo2 and bool(st_coo_a.story_flags.get("exec_arc_coo_act2_done", false)), "ExecArc COO Act2 dividend: pays cash dividend & completes arc")
+
+	var st_coo_b: GameState = make_exec_state.call(9964, 1994)
+	TalentSim.appoint_executive(st_coo_b, 9202, "coo")
+	NpcEventSim.try_spawn_executive_arc(st_coo_b, ev_buf)
+	st_coo_b.turn_index += 3
+	NpcEventSim.try_spawn_executive_arc(st_coo_b, ev_buf)
+	NpcEventSim.apply_npc_choice(st_coo_b, 1) # steady
+	st_coo_b.turn_index = int(st_coo_b.story_flags["exec_arc_coo_act1_turn"]) + int(st_coo_b.story_flags["exec_arc_coo_act2_delay"])
+	_assert(NpcEventSim.try_spawn_executive_arc(st_coo_b, ev_buf), "ExecArc COO Act2 steady: fires inventory consolidation")
+	var cash_pre_coob2: int = st_coo_b.cash
+	var res_coob2: Dictionary = NpcEventSim.apply_npc_choice(st_coo_b, 1) # lean salvage
+	_assert(bool(res_coob2.get("ok", false)) and st_coo_b.cash > cash_pre_coob2 and bool(st_coo_b.story_flags.get("exec_arc_coo_act2_done", false)), "ExecArc COO Act2 lean consolidation: recovers salvage cash cleanly")
+
+	# 4. CFO Arc — Branch A (warchest -> capital harvest) & Branch B (audit -> compliance victory)
+	var st_cfo_a: GameState = make_exec_state.call(9965, 2002)
+	TalentSim.appoint_executive(st_cfo_a, 9203, "cfo")
+	NpcEventSim.try_spawn_executive_arc(st_cfo_a, ev_buf)
+	st_cfo_a.turn_index += 3
+	_assert(NpcEventSim.try_spawn_executive_arc(st_cfo_a, ev_buf), "ExecArc CFO Act1: fires after 3m tenure")
+	var ev_cfo1: Dictionary = st_cfo_a.pending_npc_event
+	_assert(
+		String(ev_cfo1.get("kind", "")) == "exec_arc_cfo_1"
+		and String(ev_cfo1.get("exec_code", "")) == "CFO"
+		and String(ev_cfo1.get("exec_role_label", "")) == "首席财务官"
+		and bool(has_zero_cost_choice.call(ev_cfo1)),
+		"ExecArc CFO Act1: metadata & zero-cost guard verified"
+	)
+	var cfo1_cost_2002: int = int(((ev_cfo1["choices"] as Array)[0] as Dictionary).get("cost", 0))
+	NpcEventSim.apply_npc_choice(st_cfo_a, 0) # warchest
+	st_cfo_a.turn_index = int(st_cfo_a.story_flags["exec_arc_cfo_act1_turn"]) + int(st_cfo_a.story_flags["exec_arc_cfo_act2_delay"])
+	_assert(NpcEventSim.try_spawn_executive_arc(st_cfo_a, ev_buf) and String(st_cfo_a.pending_npc_event.get("kind", "")) == "exec_arc_cfo_2", "ExecArc CFO Act2 warchest: fires capital harvest")
+	var cash_pre_cfo2: int = st_cfo_a.cash
+	var res_cfo2: Dictionary = NpcEventSim.apply_npc_choice(st_cfo_a, 0)
+	_assert(bool(res_cfo2.get("ok", false)) and st_cfo_a.cash > cash_pre_cfo2 and bool(st_cfo_a.story_flags.get("exec_arc_cfo_act2_done", false)), "ExecArc CFO Act2 harvest: delivers capital dividend")
+
+	var st_cfo_b: GameState = make_exec_state.call(9966, 2018)
+	TalentSim.appoint_executive(st_cfo_b, 9203, "cfo")
+	NpcEventSim.try_spawn_executive_arc(st_cfo_b, ev_buf)
+	st_cfo_b.turn_index += 3
+	NpcEventSim.try_spawn_executive_arc(st_cfo_b, ev_buf)
+	var cfo1_cost_2018: int = int(((st_cfo_b.pending_npc_event["choices"] as Array)[0] as Dictionary).get("cost", 0))
+	_assert(cfo1_cost_2018 > cfo1_cost_2002, "ExecArc Era Scaling: 2018 CFO cost (%d) > 2002 cost (%d)" % [cfo1_cost_2018, cfo1_cost_2002])
+	NpcEventSim.apply_npc_choice(st_cfo_b, 1) # audit
+	st_cfo_b.turn_index = int(st_cfo_b.story_flags["exec_arc_cfo_act1_turn"]) + int(st_cfo_b.story_flags["exec_arc_cfo_act2_delay"])
+	_assert(NpcEventSim.try_spawn_executive_arc(st_cfo_b, ev_buf), "ExecArc CFO Act2 audit: fires compliance victory")
+	var cfo_loy_pre: int = int((st_cfo_b.staff[2] as Dictionary)["loyalty"])
+	var other_loy_pre: int = int((st_cfo_b.staff[3] as Dictionary)["loyalty"])
+	var res_cfob2: Dictionary = NpcEventSim.apply_npc_choice(st_cfo_b, 1) # prestige
+	_assert(
+		bool(res_cfob2.get("ok", false))
+		and int((st_cfo_b.staff[2] as Dictionary)["loyalty"]) == mini(100, cfo_loy_pre + 10)
+		and int((st_cfo_b.staff[3] as Dictionary)["loyalty"]) == mini(100, other_loy_pre + 6)
+		and bool(st_cfo_b.story_flags.get("exec_arc_cfo_act2_done", false)),
+		"ExecArc CFO Act2 audit prestige: boosts CFO loyalty +10 and other staff +6 without double-add"
+	)
+
+	# 5. Dismissed-executive guard: Act 2 safely skipped if executive dismissed/fired, AND open modal closes without cost
+	var st_dis: GameState = make_exec_state.call(9967, 1992)
+	TalentSim.appoint_executive(st_dis, 9201, "cto")
+	NpcEventSim.try_spawn_executive_arc(st_dis, ev_buf)
+	st_dis.turn_index += 3
+	NpcEventSim.try_spawn_executive_arc(st_dis, ev_buf)
+	# Dismiss CTO while Act 1 modal is STILL open -> resolving closes safely with 0 cash deducted
+	TalentSim.dismiss_executive(st_dis, "cto")
+	var cash_pre_dis1: int = st_dis.cash
+	var res_dis1: Dictionary = NpcEventSim.apply_npc_choice(st_dis, 0)
+	_assert(
+		bool(res_dis1.get("ok", false))
+		and st_dis.cash == cash_pre_dis1
+		and st_dis.pending_npc_event.is_empty()
+		and not bool(st_dis.story_flags.get("exec_arc_cto_act1_done", false)),
+		"ExecArc Guard 1: dismissing executive while Act 1 open closes modal with zero cash deducted"
+	)
+	# Now re-appoint, finish Act 1, then dismiss BEFORE Act 2 -> Act 2 safely skipped without error
+	TalentSim.appoint_executive(st_dis, 9201, "cto")
+	st_dis.turn_index += 2
+	NpcEventSim.try_spawn_executive_arc(st_dis, ev_buf)
+	st_dis.turn_index += 3
+	_assert(NpcEventSim.try_spawn_executive_arc(st_dis, ev_buf), "ExecArc Guard 2a: re-appointed executive triggers Act 1 after 3m")
+	NpcEventSim.apply_npc_choice(st_dis, 0)
+	TalentSim.dismiss_executive(st_dis, "cto")
+	st_dis.turn_index = int(st_dis.story_flags["exec_arc_cto_act1_turn"]) + 10
+	_assert(
+		not NpcEventSim.try_spawn_executive_arc(st_dis, ev_buf) and st_dis.pending_npc_event.is_empty(),
+		"ExecArc Guard 2b: dismissed executive safely skips Act 2 with zero error"
+	)
+
+	# 6. Old save lacking story_flags & executives runs try_spawn_executive_arc safely
+	var st_legacy: GameState = GameState.from_dict({"save_version": GameState.SAVE_VERSION, "year": 1995, "month": 6, "company_name": "老档科技", "cash": 500000})
+	_assert(st_legacy != null and not NpcEventSim.try_spawn_executive_arc(st_legacy, ev_buf), "ExecArc Legacy Save: old save without story_flags/executives skips cleanly")
+
+	# 7. Integration via step_monthly_growth_and_events (triggers off regular cadence after 3m tenure)
+	var st_step: GameState = make_exec_state.call(9968, 1998)
+	TalentSim.appoint_executive(st_step, 9202, "coo")
+	var rng_step: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_step.seed = 42
+	st_step.turn_index = 171 # 171 % 6 == 3 (off regular cadence)
+	NpcEventSim.step_monthly_growth_and_events(st_step, rng_step, ev_buf)
+	_assert(st_step.pending_npc_event.is_empty(), "ExecArc Monthly Step: tenure 0m records seen_turn without firing")
+	st_step.turn_index = 174 # +3m, still off regular cadence (174 % 6 == 0)
+	NpcEventSim.step_monthly_growth_and_events(st_step, rng_step, ev_buf)
+	_assert(String(st_step.pending_npc_event.get("kind", "")) == "exec_arc_coo_1", "ExecArc Monthly Step: step_monthly_growth_and_events fires COO Act 1 at +3m")
