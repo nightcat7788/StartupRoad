@@ -541,21 +541,20 @@ static func render(
 		}
 		# 第 4 个参数 = 1：这是尚未立项的新项目，立项后 active_projects 会多 1，并行分摊要按立项后的数量算
 		var eta_prev: Dictionary = OperationsSim.estimate_project_monthly_step(state, data, est_proj_preview, 1)
-		var fc: Dictionary = OperationsSim.project_launch_forecast(state, data, sel_cid, focus_alloc, eff_lead_id, eff_budget_tier, eff_route)
+		var focus_budget: int = int(pred.get("focus_budget", 10))
+		var eff_focus: Array = OperationsSim.normalize_focus_alloc(focus_alloc, focus_budget)
+		var fc: Dictionary = OperationsSim.project_launch_forecast(state, data, sel_cid, eff_focus, eff_lead_id, eff_budget_tier, eff_route)
 
 		var radar_names: Array = []
 		var radar_targets: Array = []
-		var diff_sum: int = 0
 		for i in range(mini(3, dims.size())):
 			var d_it0: Dictionary = dims[i]
-			var mw0: int = int(d_it0["weight"])
-			diff_sum += absi(int(focus_alloc[i]) - mw0)
 			radar_names.append(String(d_it0["name"]))
-			radar_targets.append(mw0)
+			radar_targets.append(int(d_it0["weight"]))
 
 		# 对照设计稿 #04：全宽 #214768 工程蓝图画板（左等距结构线框 + 右五维蓝图雷达）
 		# 五维数值全部取自真实 state / sim 字段（不虚构任何数字）：
-		#   外观易用 / 核心性能 / 稳定品质 = 三大规格维立项投入刻度（focus_alloc 0-8）
+		#   外观易用 / 核心性能 / 稳定品质 = 三大规格维立项投入刻度（focus_alloc 1-8，代际配额 V1=10..V5+=18）
 		#   技术拓展 = 主程技术力 + 已解锁技术平台加持
 		#   商业前景 = 赛道景气乘数（category_market_info.mult）归一化
 		# 乳白标尺多边形 = 赛道三大规格维权重 + 赛道技术门槛 + 常态景气基准线
@@ -563,7 +562,7 @@ static func render(
 		var radar_plan: Array = []
 		var radar_std: Array = []
 		for i in range(mini(3, dims.size())):
-			var fa_v: int = int(focus_alloc[i]) if i < focus_alloc.size() else 0
+			var fa_v: int = int(eff_focus[i]) if i < eff_focus.size() else 0
 			radar_plan.append(clampf(float(fa_v) / 8.0 * 100.0, 0.0, 100.0))
 			radar_std.append(clampf(float(radar_targets[i]) / 8.0 * 100.0, 0.0, 100.0))
 		var plat_cnt_rd: int = int(plat_b_ui.get("count", 0))
@@ -596,24 +595,25 @@ static func render(
 		ver_row.add_theme_constant_override("separation", 6)
 		lv.add_child(ver_row)
 		var ver_tag_s: String = "代际迭代 V%d" % int(pred.get("next_version", 1)) if has_pred else "初代立项 V1.0"
-		var ver_lbl: Label = UiWidgets.make_label("%s · %s（标尺：%s）" % [String(sel_cat["name"]), ver_tag_s, era_bench], 12, ThemeFactory.COL_TEXT, true)
+		var pts_tag_s: String = "配额 %d 点(代际+%d)" % [focus_budget, focus_budget - 10] if focus_budget > 10 else "配额 10 点"
+		var ver_lbl: Label = UiWidgets.make_label("%s · %s · %s（标尺：%s）" % [String(sel_cat["name"]), ver_tag_s, pts_tag_s, era_bench], 12, ThemeFactory.COL_TEXT, true)
 		ver_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ver_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		ver_lbl.tooltip_text = "%s · 市场 %s（容量 %d）" % [String(pred.get("badge", "初代全新立项")), String(mkt_ci["badge"]), int(mkt_ci["capacity"])]
+		ver_lbl.tooltip_text = "%s · 市场 %s（容量 %d）\n代际研发配额：V1=10点 / V2=12点 / V3=14点 / V4=16点 / V5+=18点（达标不扣分，超标解锁卖点特质）" % [String(pred.get("badge", "初代全新立项")), String(mkt_ci["badge"]), int(mkt_ci["capacity"])]
 		ver_row.add_child(ver_lbl)
 		if on_set_focus.is_valid() and radar_targets.size() >= 3:
 			var b_fit: Button = Button.new()
 			b_fit.text = "一键贴合主流"
 			b_fit.custom_minimum_size = Vector2(92, ThemeFactory.eff_btn_height(26.0))
 			UiWidgets.style_console_key(b_fit, false, ThemeFactory.COL_AMBER, true)
-			var tgt_copy: Array = [int(radar_targets[0]), int(radar_targets[1]), int(radar_targets[2])]
+			var tgt_copy: Array = OperationsSim.recommended_focus_for_category(sel_cat, focus_budget)
 			b_fit.pressed.connect(func() -> void: on_set_focus.call(tgt_copy))
 			ver_row.add_child(b_fit)
 
-		# 三轴权重刻度打磨器（对照设计稿 #04：三条权重滑杆 + 40%/40%/20% 占比）
-		var focus_total_rd: int = 0
-		for i in range(mini(3, focus_alloc.size())):
-			focus_total_rd += maxi(0, int(focus_alloc[i]))
+		# 三轴权重刻度打磨器（代际配额 V1=10..V5+=18，单轴 1..8）
+		var focus_total_rd: int = int(eff_focus[0]) + int(eff_focus[1]) + int(eff_focus[2])
+		var min_axis_rd: int = maxi(1, focus_budget - 16)
+		var max_axis_rd: int = mini(8, focus_budget - 2)
 		var dim_cols: Array = [ThemeFactory.COL_AGENCY, ThemeFactory.COL_GREEN, ThemeFactory.COL_GOLD]
 		var sliders_bay: PanelContainer = PanelContainer.new()
 		sliders_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_BAY_BORDER, 8, 4))
@@ -624,7 +624,7 @@ static func render(
 		for i in range(mini(3, dims.size())):
 			var d_it: Dictionary = dims[i]
 			var mw: int = int(d_it["weight"])
-			var my_f: int = int(focus_alloc[i])
+			var my_f: int = int(eff_focus[i])
 			var dr: HBoxContainer = HBoxContainer.new()
 			dr.add_theme_constant_override("separation", 6)
 			sliders_v.add_child(dr)
@@ -638,9 +638,11 @@ static func render(
 			b_m.custom_minimum_size = Vector2(26, ThemeFactory.eff_btn_height(26.0))
 			UiWidgets.style_console_key(b_m, false, ThemeFactory.COL_GOLD, true)
 			b_m.add_theme_font_size_override("font_size", 14)
-			b_m.disabled = my_f <= 1
+			b_m.disabled = my_f <= min_axis_rd
 			var di: int = i
-			b_m.pressed.connect(func() -> void: on_adjust_focus.call(di, -1))
+			b_m.pressed.connect(func() -> void:
+				if on_set_focus.is_valid(): on_set_focus.call(OperationsSim.adjust_focus_alloc(eff_focus, di, -1, focus_budget))
+				else: on_adjust_focus.call(di, -1))
 			dr.add_child(b_m)
 
 			dr.add_child(UiWidgets.SegmentedPipMeter.new(my_f, 8, dim_cols[i], mw))
@@ -650,8 +652,10 @@ static func render(
 			b_p.custom_minimum_size = Vector2(26, ThemeFactory.eff_btn_height(26.0))
 			UiWidgets.style_console_key(b_p, false, ThemeFactory.COL_GOLD, true)
 			b_p.add_theme_font_size_override("font_size", 14)
-			b_p.disabled = my_f >= 8
-			b_p.pressed.connect(func() -> void: on_adjust_focus.call(di, 1))
+			b_p.disabled = my_f >= max_axis_rd
+			b_p.pressed.connect(func() -> void:
+				if on_set_focus.is_valid(): on_set_focus.call(OperationsSim.adjust_focus_alloc(eff_focus, di, 1, focus_budget))
+				else: on_adjust_focus.call(di, 1))
 			dr.add_child(b_p)
 
 			var vl: Label = UiWidgets.make_label("%d/8" % my_f, 12, dim_cols[i].darkened(0.20), true)
@@ -659,29 +663,24 @@ static func render(
 			vl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			dr.add_child(vl)
 
-			# 对照设计稿 #04：三维投入占比百分比（真实 focus_alloc 分配，如 40%/40%/20%）
-			var share_pct: int = 0
-			if focus_total_rd > 0:
-				share_pct = int(round(float(my_f) / float(focus_total_rd) * 100.0))
+			var share_pct: int = int(round(float(my_f) / float(maxi(1, focus_total_rd)) * 100.0))
 			var pl: Label = UiWidgets.make_label("%d%%" % share_pct, 12, dim_cols[i], true)
 			pl.custom_minimum_size = Vector2(44, 0)
 			pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			dr.add_child(pl)
 
-		var grade_s: String = "S级·完美契合" if diff_sum == 0 else ("A级·精准切入" if diff_sum <= 2 else "B级·差异定位")
-		var f0_p: int = int(focus_alloc[0]) if focus_alloc.size() > 0 else 4
-		var f1_p: int = int(focus_alloc[1]) if focus_alloc.size() > 1 else 3
-		var f2_p: int = int(focus_alloc[2]) if focus_alloc.size() > 2 else 3
+		var grade_s: String = OperationsSim.focus_grade_label(dims, eff_focus)
+		var f0_p: int = int(eff_focus[0]); var f1_p: int = int(eff_focus[1]); var f2_p: int = int(eff_focus[2])
 		var pos_tag: String = "均衡主流定位"
-		# 对照设计稿 #04：复合定位徽章「★ 爆款易用 · 性能旗舰」
-		# 复用 OperationsSim.format_focus_traits（与立项落地时的三维特质串同源同数值）
 		var hype_boost_rd: float = clampf(float(f0_p - 4) * 0.055, 0.0, 0.18) if f0_p >= 5 else 0.0
 		var perf_mult_rd: float = 1.0 + (clampf(float(f1_p - 4) * 0.04, 0.0, 0.14) if f1_p >= 5 else 0.0)
 		var life_rd: int = mini(14, (f2_p - 4) * 4) if f2_p >= 5 else 0
 		var trait_s: String = OperationsSim.format_focus_traits(f0_p, f1_p, f2_p, hype_boost_rd, perf_mult_rd, life_rd)
 		if not trait_s.is_empty():
 			pos_tag = trait_s
-		lv.add_child(UiWidgets.GoldenRibbonBanner.new("★ %s · %s" % [pos_tag, grade_s], false))
+		var ribbon_rd: UiWidgets.GoldenRibbonBanner = UiWidgets.GoldenRibbonBanner.new("★ %s · %s" % [pos_tag, grade_s], false)
+		ribbon_rd.tooltip_text = ribbon_rd.text_str
+		lv.add_child(ribbon_rd)
 
 		# ---------------- 右栏：研发团队与立项测算 ----------------
 		var right_card: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_GOLD if kind_s == "hardware" else ThemeFactory.COL_PRIMARY, Color(0.42, 0.38, 0.30, 0.048), true, ThemeFactory.CARD_PAD_X, 6)
@@ -986,7 +985,7 @@ static func render(
 			go_btn.pressed.connect(func() -> void:
 				var nm: String = edit_ref.text if is_instance_valid(edit_ref) else name_draft
 				var eff_retire: bool = (cb_ret_ref.button_pressed if is_instance_valid(cb_ret_ref) else ret_cap) and has_pred
-				var res_rd: Dictionary = OperationsSim.start_project(state, data, sel_cid, nm, focus_alloc, eff_lead_id, eff_retire, bt_launch, rt_launch)
+				var res_rd: Dictionary = OperationsSim.start_project(state, data, sel_cid, nm, eff_focus, eff_lead_id, eff_retire, bt_launch, rt_launch)
 				if bool(res_rd.get("ok", false)):
 					setup_mode = "active"
 					on_clear_draft.call()

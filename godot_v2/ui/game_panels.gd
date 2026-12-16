@@ -972,11 +972,8 @@ func _start_upgrade_for_product(op: Dictionary) -> void:
 		_notify({"ok": false, "msg": "【%s】所属赛道「%s」已进入退市期，无法再迭代下一代；请到研发台改选在售赛道立项新品。" % [String(op.get("name", "")), String(cat_d.get("name", "该品类"))]})
 		return
 	_rd_selected_cat = cid
-	var dims_d: Array = cat_d.get("dims", [])
-	if dims_d.size() >= 3:
-		_rd_focus = [int(dims_d[0].get("weight", 4)), int(dims_d[1].get("weight", 3)), int(dims_d[2].get("weight", 3))]
-	else:
-		_rd_focus = [4, 3, 3]
+	var fb_up: int = int(OperationsSim.predecessor_preview(state, cid).get("focus_budget", 10))
+	_rd_focus = OperationsSim.recommended_focus_for_category(cat_d, fb_up)
 	_rd_name_draft = OperationsSim.suggest_upgrade_name(String(op.get("name", "")), next_ver)
 	_rd_lead_id = int(op.get("lead_talent_id", -1))
 	_rd_retire_prev = true
@@ -989,9 +986,10 @@ func _render_research_panel() -> void:
 	_rd_name_edit = ResearchPanel.render(
 		_modal_body, state, data, _rd_selected_cat, _rd_focus, _rd_name_draft, _rd_lead_id, _rd_retire_prev,
 		func(cid: int) -> void:
-			_rd_selected_cat = cid; _rd_focus = [4, 3, 3]; _rd_lead_id = -1; _rd_retire_prev = false
-			ResearchSetupView.reset_view_state()
-			refresh(),
+			_rd_selected_cat = cid; _rd_lead_id = -1; _rd_retire_prev = false
+			var fb_sel: int = int(OperationsSim.predecessor_preview(state, cid).get("focus_budget", 10))
+			_rd_focus = OperationsSim.recommended_focus_for_category(data.categories_by_id.get(cid, {}), fb_sel)
+			ResearchSetupView.reset_view_state(); refresh(),
 		_adjust_focus, func(nt: String) -> void: _rd_name_draft = nt,
 		func(lid: int) -> void:
 			_rd_lead_id = lid; sfx_requested.emit("click"); refresh(),
@@ -1012,16 +1010,11 @@ func _render_research_panel() -> void:
 	)
 
 func _adjust_focus(idx: int, delta_v: int) -> void:
-	var nxt: int = clampi(int(_rd_focus[idx]) + delta_v, 1, 8)
-	if nxt == int(_rd_focus[idx]):
+	var fb: int = int(OperationsSim.predecessor_preview(state, _rd_selected_cat).get("focus_budget", 10))
+	var nxt_f: Array = OperationsSim.adjust_focus_alloc(_rd_focus, idx, delta_v, fb)
+	if nxt_f == _rd_focus:
 		return
-	var other: int = (idx + 1) % 3
-	if int(_rd_focus[other]) - delta_v < 1 or int(_rd_focus[other]) - delta_v > 8:
-		other = (idx + 2) % 3
-	if int(_rd_focus[other]) - delta_v < 1 or int(_rd_focus[other]) - delta_v > 8:
-		return
-	_rd_focus[idx] = nxt
-	_rd_focus[other] = int(_rd_focus[other]) - delta_v
+	_rd_focus = nxt_f
 	refresh()
 
 

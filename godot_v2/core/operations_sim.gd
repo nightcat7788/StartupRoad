@@ -555,6 +555,104 @@ static func expected_base_q(team_raw: float, ver: int, prev_best_q: int = 0, rou
 	return base_q
 
 
+static func focus_budget_for_version(ver: int) -> int:
+	return clampi(10 + maxi(0, ver - 1) * 2, 10, 18)
+
+
+static func normalize_focus_alloc(focus_alloc: Array, budget: int = 10) -> Array:
+	var target: int = clampi(budget, 3, 24)
+	var out: Array = [
+		clampi(int(focus_alloc[0]) if focus_alloc.size() > 0 else 4, 1, 8),
+		clampi(int(focus_alloc[1]) if focus_alloc.size() > 1 else 3, 1, 8),
+		clampi(int(focus_alloc[2]) if focus_alloc.size() > 2 else 3, 1, 8),
+	]
+	var total: int = int(out[0]) + int(out[1]) + int(out[2])
+	while total < target:
+		var pick: int = -1
+		for i in range(3):
+			if int(out[i]) < 8 and (pick < 0 or int(out[i]) < int(out[pick])):
+				pick = i
+		if pick < 0:
+			break
+		out[pick] = int(out[pick]) + 1
+		total += 1
+	while total > target:
+		var pick: int = -1
+		for i in range(2, -1, -1):
+			if int(out[i]) > 1 and (pick < 0 or int(out[i]) > int(out[pick])):
+				pick = i
+		if pick < 0:
+			break
+		out[pick] = int(out[pick]) - 1
+		total -= 1
+	return out
+
+
+static func recommended_focus_for_category(cat: Dictionary, budget: int = 10) -> Array:
+	var dims: Array = cat.get("dims", [])
+	var w: Array = [
+		clampi(int(dims[0].get("weight", 4)) if dims.size() > 0 else 4, 1, 8),
+		clampi(int(dims[1].get("weight", 3)) if dims.size() > 1 else 3, 1, 8),
+		clampi(int(dims[2].get("weight", 3)) if dims.size() > 2 else 3, 1, 8),
+	]
+	var out: Array = w.duplicate()
+	var target: int = clampi(budget, 3, 24)
+	var total: int = int(out[0]) + int(out[1]) + int(out[2])
+	while total < target:
+		var best_i: int = -1
+		var best_score: float = -9999.0
+		for i in range(3):
+			if int(out[i]) >= 8:
+				continue
+			var sc: float = float(w[i]) * 2.0 - float(int(out[i]) - int(w[i])) * 2.5
+			if best_i < 0 or sc > best_score + 0.001 or (absf(sc - best_score) <= 0.001 and int(w[i]) > int(w[best_i])):
+				best_i = i
+				best_score = sc
+		if best_i < 0:
+			break
+		out[best_i] = int(out[best_i]) + 1
+		total += 1
+	return normalize_focus_alloc(out, target)
+
+
+static func adjust_focus_alloc(focus_alloc: Array, idx: int, delta_v: int, budget: int = 10) -> Array:
+	var cur: Array = normalize_focus_alloc(focus_alloc, budget)
+	if idx < 0 or idx > 2 or delta_v == 0:
+		return cur
+	var nxt: int = clampi(int(cur[idx]) + delta_v, 1, 8)
+	if nxt == int(cur[idx]):
+		return cur
+	var other: int = (idx + 1) % 3
+	if int(cur[other]) - delta_v < 1 or int(cur[other]) - delta_v > 8:
+		other = (idx + 2) % 3
+	if int(cur[other]) - delta_v < 1 or int(cur[other]) - delta_v > 8:
+		return cur
+	cur[idx] = nxt
+	cur[other] = int(cur[other]) - delta_v
+	return cur
+
+
+static func focus_dim_align_bonus(f_player: int, w_market: int) -> float:
+	if f_player < w_market:
+		return 10.0 - float(w_market - f_player) * 3.0
+	return 10.0 + minf(2.5, float(f_player - w_market) * 0.55)
+
+
+static func focus_grade_label(dims: Array, focus_alloc: Array) -> String:
+	var deficit: int = 0
+	var surplus: int = 0
+	for i in range(mini(3, dims.size())):
+		var mw: int = int((dims[i] as Dictionary).get("weight", 3))
+		var fp: int = int(focus_alloc[i]) if i < focus_alloc.size() else 3
+		deficit += maxi(0, mw - fp)
+		surplus += maxi(0, fp - mw)
+	if deficit == 0:
+		if surplus >= 6:
+			return "S+级·旗舰超标"
+		return "S级·全面超标" if surplus >= 2 else "S级·完美契合"
+	return "A级·精准切入" if deficit <= 1 else "B级·差异定位"
+
+
 static func predecessor_preview(state: GameState, category_id: int) -> Dictionary:
 	var cat_k: String = str(category_id)
 	var next_ver: int = int(state.category_max_version.get(cat_k, 0)) + 1
@@ -593,6 +691,7 @@ static func predecessor_preview(state: GameState, category_id: int) -> Dictionar
 	var q_floor: int = iteration_quality_floor(prev_best_q) if (has_pred and prev_best_q > 0) else 0
 	var wave_months: int = 4 if has_pred else 0
 	var wave_boost: float = clampf(0.16 + float(prev_units) / 4500.0, 0.16, 0.34) if has_pred else 0.0
+	var focus_budget: int = focus_budget_for_version(next_ver) if has_pred else 10
 	var badge: String = "初代全新立项（V1.0）"
 	if has_pred:
 		if q_floor > 0:
@@ -611,6 +710,7 @@ static func predecessor_preview(state: GameState, category_id: int) -> Dictionar
 		"quality_floor": q_floor,
 		"wave_months": wave_months,
 		"wave_boost": wave_boost,
+		"focus_budget": focus_budget,
 		"badge": badge,
 	}
 
@@ -717,10 +817,12 @@ static func start_project(
 	if proj_name.is_empty():
 		proj_name = suggest_product_name(state, cat, next_ver)
 
-	# 规范化三项玩家侧重分配（严格保证每维 1..8 且总和恒等于 10）
-	var f0: int = clampi(int(focus_alloc[0]) if focus_alloc.size() > 0 else 4, 1, 8)
-	var f1: int = clampi(int(focus_alloc[1]) if focus_alloc.size() > 1 else 3, 1, 9 - f0)
-	var f2: int = 10 - f0 - f1
+	# 规范化三项玩家侧重分配（按代际配额 V1=10 / V2=12 / V3=14 / V4=16 / V5+=18，每维 1..8）
+	var focus_budget: int = int(pred.get("focus_budget", 10))
+	var norm_f: Array = normalize_focus_alloc(focus_alloc, focus_budget)
+	var f0: int = int(norm_f[0])
+	var f1: int = int(norm_f[1])
+	var f2: int = int(norm_f[2])
 
 	var tech_req_init: int = category_tech_req(cat)
 	var lead_tech_init: int = int(lead_member.get("tech_skill", 55)) if not lead_member.is_empty() else 55
@@ -968,11 +1070,12 @@ static func project_launch_forecast(
 	var team_raw: float = eff_tech * 0.60 + 2.0 + support_syn + rd_b + role_b + spec_b + leg_b + cto_q_fc + dist_b + fac_b + protag_b + plat_q_fc + route_q_mod_fc + float(int(ag_exp.get("quality_bonus", 0))) + req_delta
 	var base_q: float = expected_base_q(team_raw, next_ver, int(pred.get("prev_best_q", 0)), route_q_mod_fc)
 
+	var eff_focus_fc: Array = normalize_focus_alloc(focus_alloc, int(pred.get("focus_budget", 10)))
 	var align_sum: float = 0.0
 	for i in range(3):
 		var wm: int = int(dims[i].get("weight", 3)) if i < dims.size() else 3
-		var fp: int = int(focus_alloc[i]) if i < focus_alloc.size() else 3
-		align_sum += (10.0 - absf(float(fp - wm)) * 2.0) * float(wm)
+		var fp: int = int(eff_focus_fc[i]) if i < eff_focus_fc.size() else 3
+		align_sum += focus_dim_align_bonus(fp, wm) * float(wm)
 	var mid_score: int = clampi(int(round(base_q + align_sum / 10.0 + 1.0)), 36, 98)
 	var q_floor: int = int(pred.get("quality_floor", 0))
 	if next_ver >= 2 and q_floor > 0:
@@ -981,7 +1084,7 @@ static func project_launch_forecast(
 	var est_high: int = clampi(mid_score + 4, est_low + 1, 99)
 
 	var base_p: int = int(cat.get("base_unit_price", 800))
-	var f1_v: int = int(focus_alloc[1]) if focus_alloc.size() > 1 else 3
+	var f1_v: int = int(eff_focus_fc[1]) if eff_focus_fc.size() > 1 else 3
 	var perf_m: float = 1.0 + (clampf(float(f1_v - 4) * 0.04, 0.0, 0.14) if f1_v >= 5 else 0.0)
 	var plat_price_m_fc: float = float(plat_fc.get("price_mult", 1.0))
 	var cpi_price_m_fc: float = EstateSim.era_product_price_mult(state.year, int(cat.get("unlock_month", 0)), kind)
@@ -1346,8 +1449,8 @@ static func _finalize_product(
 	for i in range(3):
 		var w_market: int = int(dims[i].get("weight", 3)) if i < dims.size() else 3
 		var f_player: int = int(focus[i]) if i < focus.size() else 3
-		# 玩家研发投入侧重与三维权重契合度带来爆发分，同时允许偏科换取真实差异化定位收益
-		var align_bonus: float = 10.0 - absf(float(f_player - w_market)) * 2.0
+		# 玩家研发投入：低于赛道标尺扣分，达标拿满分，V2+ 超标额外增分并解锁卖点特质
+		var align_bonus: float = focus_dim_align_bonus(f_player, w_market)
 		var raw_s: float = base_q + align_bonus + rng.randf_range(-3.0, 5.0)
 		var sc: int = clampi(int(round(raw_s)), 32, 99)
 		dim_scores.append(sc)

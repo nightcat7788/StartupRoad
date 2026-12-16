@@ -292,6 +292,29 @@ func _init() -> void:
 	var compound_trait: String = OperationsSim.format_focus_traits(5, 5, 0, 0.055, 1.04, 0)
 	_assert(compound_trait.find("爆款易用") >= 0 and compound_trait.find("性能旗舰") >= 0 and compound_trait.find(" · ") >= 0,
 		"CODE-4: multi-axis product focus displays every triggered trait")
+	_assert(OperationsSim.focus_budget_for_version(1) == 10 and OperationsSim.focus_budget_for_version(2) == 12 and OperationsSim.focus_budget_for_version(3) == 14 and OperationsSim.focus_budget_for_version(4) == 16 and OperationsSim.focus_budget_for_version(5) == 18 and OperationsSim.focus_budget_for_version(7) == 18,
+		"GenFocus: version budgets follow V1=10, V2=12, V3=14, V4=16, V5+=18 cap")
+	var cat0_f: Dictionary = data.categories_by_id.get(0, {})
+	var rec_v2: Array = OperationsSim.recommended_focus_for_category(cat0_f, 12)
+	var rec_v5: Array = OperationsSim.recommended_focus_for_category(cat0_f, 18)
+	_assert(int(rec_v2[0]) + int(rec_v2[1]) + int(rec_v2[2]) == 12 and int(rec_v5[0]) + int(rec_v5[1]) + int(rec_v5[2]) == 18,
+		"GenFocus: recommended_focus_for_category allocates full V2=12 / V5=18 budget (got %s / %s)" % [str(rec_v2), str(rec_v5)])
+	_assert(OperationsSim.focus_dim_align_bonus(6, 4) > OperationsSim.focus_dim_align_bonus(4, 4) and OperationsSim.focus_dim_align_bonus(2, 4) < OperationsSim.focus_dim_align_bonus(4, 4),
+		"GenFocus: exceeding benchmark gives bonus while shortfall below benchmark penalizes")
+	var adj_v5: Array = OperationsSim.adjust_focus_alloc(rec_v5, 0, 1, 18)
+	_assert(int(adj_v5[0]) + int(adj_v5[1]) + int(adj_v5[2]) == 18 and int(adj_v5[0]) == mini(8, int(rec_v5[0]) + 1),
+		"GenFocus: adjust_focus_alloc preserves V5 budget=18")
+	var st_gf: GameState = TurnEngine.create_new_game(data, "tsinghua", "代际配额校验", 2049)
+	st_gf.cash = 300000
+	st_gf.staff = [{"id": 9961, "name": "代际主程", "role": "software", "room": "lab", "tech_skill": 82, "biz_skill": 60, "loyalty": 90, "monthly_salary": 1200}]
+	st_gf.own_products = [{"id": 1, "name": "初代文字 1.0", "category_id": 0, "kind": "software", "version": 1, "weighted_score": 78, "total_sold": 300, "stock": 10, "unit_cost": 100, "base_price": 800, "sell_price": 800}]
+	st_gf.category_max_version["0"] = 1
+	var pv_gf: Dictionary = OperationsSim.predecessor_preview(st_gf, 0)
+	_assert(int(pv_gf.get("focus_budget", 0)) == 12, "GenFocus: shipped V1 grants focus_budget=12 for V2")
+	var r_gf_v2: Dictionary = OperationsSim.start_project(st_gf, data, 0, "二代文字 2.0", rec_v2, 9961)
+	var f_gf_v2: Array = (r_gf_v2.get("project", {}) as Dictionary).get("focus", [])
+	_assert(bool(r_gf_v2.get("ok", false)) and int(f_gf_v2[0]) + int(f_gf_v2[1]) + int(f_gf_v2[2]) == 12,
+		"GenFocus: V2 start_project persists full 12-point focus allocation (got %s)" % str(f_gf_v2))
 	_assert(is_equal_approx(OperationsSim.expected_base_q(72.0, 2, 83) + OperationsSim.ITERATION_ALIGN_OFFSET, 86.5), "H1: iteration target preserves predecessor plus V2 step on base_q scale")
 	_assert(OperationsSim.expected_base_q(45.0, 2, 83) < 72.0, "H1: gutted team does not receive free generational step bonus")
 	var st_cap99: GameState = TurnEngine.create_new_game(data, "tsinghua", "封顶校验", 2037)

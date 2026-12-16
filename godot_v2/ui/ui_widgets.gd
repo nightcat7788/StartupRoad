@@ -1785,17 +1785,24 @@ class GoldenRibbonBanner extends Control:
 		var w: float = size.x
 		var h: float = size.y
 		var fs: int = ThemeFactory.eff_font_size(14 if compact else 16)
+		var max_rw: float = maxf(240.0, w - 16.0)
 		var tsz: Vector2 = bf.get_string_size(text_str, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-		var rw: float = clampf(tsz.x + 64.0, 240.0, maxf(240.0, w - 24.0))
+		while fs > 11 and tsz.x > max_rw - 48.0:
+			fs -= 1
+			tsz = bf.get_string_size(text_str, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+		var rw: float = clampf(tsz.x + 56.0, 240.0, max_rw)
 		var rh: float = h - 4.0
 		var rx: float = (w - rw) * 0.5
 		var ry: float = 2.0
 		draw_style_box(_sb_main, Rect2(rx, ry, rw, rh))
-		draw_circle(Vector2(rx + 18.0, ry + rh * 0.5), 3.6, ThemeFactory.COL_GOLD)
-		draw_circle(Vector2(rx + rw - 18.0, ry + rh * 0.5), 3.6, ThemeFactory.COL_GOLD)
-		var tx: float = (w - tsz.x) * 0.5
+		draw_circle(Vector2(rx + 16.0, ry + rh * 0.5), 3.6, ThemeFactory.COL_GOLD)
+		draw_circle(Vector2(rx + rw - 16.0, ry + rh * 0.5), 3.6, ThemeFactory.COL_GOLD)
+		var avail_w: float = maxf(40.0, rw - 44.0)
+		var disp_s: String = text_str
+		while disp_s.length() > 4 and bf.get_string_size(disp_s, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > avail_w:
+			disp_s = disp_s.left(disp_s.length() - 2) + "…"
 		var ty: float = ry + rh * 0.5 + float(fs) * 0.36
-		draw_string(bf, Vector2(tx, ty), text_str, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ThemeFactory.COL_GOLD_DARK)
+		draw_string(bf, Vector2(rx + 22.0, ty), disp_s, HORIZONTAL_ALIGNMENT_CENTER, avail_w, fs, ThemeFactory.COL_GOLD_DARK)
 
 
 class GoldenLaunchCrest extends Control:

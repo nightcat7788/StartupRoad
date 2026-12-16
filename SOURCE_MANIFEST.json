@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 408,
-  "uncompressed_bytes": 58146010,
+  "uncompressed_bytes": 58152650,
   "files": [
     {
       "path": ".agents/specs/20261215-endgame-score-rebalance-ui.md",
@@ -1535,8 +1535,8 @@
     },
     {
       "path": "godot_v2/core/operations_sim.gd",
-      "size": 107368,
-      "sha256": "bd9c5f157f9015f60c2229dc0ae60ef5fe1037e16c1cad914dc42577b5d8f02f"
+      "size": 110924,
+      "sha256": "2d9edcb651ef07afa4e6fdfd9cf061db2e054eff88b3b8b222a77d79f3fd48c3"
     },
     {
       "path": "godot_v2/core/platform_bridge.gd",
@@ -1845,8 +1845,8 @@
     },
     {
       "path": "godot_v2/tests/run_tests.gd",
-      "size": 98827,
-      "sha256": "497dadfdf1fed0bb751c469c75d51f8114523f40ab6f678169a26a8eb9f53c9c"
+      "size": 101306,
+      "sha256": "6730356643d2f4531c1a4e1b814c2360f374415ca702dcdfe9f872401f7a9bf7"
     },
     {
       "path": "godot_v2/tests/stage2_anim_test.gd",
@@ -1870,8 +1870,8 @@
     },
     {
       "path": "godot_v2/ui/game_panels.gd",
-      "size": 48133,
-      "sha256": "6f75e363ad728c4ec04ad84400f88208304e5a5eaa44f461505e7099302a5fb1"
+      "size": 48098,
+      "sha256": "02bd79aae9cc5c4a484470f0e1276a4f4272dc456eb3224361c1b674863ac4d2"
     },
     {
       "path": "godot_v2/ui/panels/estate_panel.gd",
@@ -1965,8 +1965,8 @@
     },
     {
       "path": "godot_v2/ui/panels/research_setup_view.gd",
-      "size": 55031,
-      "sha256": "4e064f8257a8111e25c423a3bf577652c986cab31fe90862fd511e0dc365ff50"
+      "size": 55302,
+      "sha256": "9e2b7fa45e4ccece169a943eee2487aaa80a87b84b60e6644ab6556cc1cf08ca"
     },
     {
       "path": "godot_v2/ui/panels/rivalry_panel.gd",
@@ -1990,8 +1990,8 @@
     },
     {
       "path": "godot_v2/ui/ui_widgets.gd",
-      "size": 124895,
-      "sha256": "8206939d039867255a1cea51557b657b290949611fe8d5e28b2295d5a5a0d130"
+      "size": 125264,
+      "sha256": "d8e2094ea7dfde1eceaaa98cb742a1c592c1adbe6855be6b3f84f6960258aa89"
     },
     {
       "path": "godot_v2/ui/v2_panels.gd",
