@@ -9,7 +9,9 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 	if ev.is_empty():
 		return
 	var ev_year: int = int(ev.get("year", state.year))
-	var b_tex: Texture2D = ThemeFactory.get_era_banner_tex(ev_year)
+	var raw_art_key: Variant = ev.get("art_key", "")
+	var art_key: String = String(raw_art_key) if raw_art_key != null else ""
+	var b_tex: Texture2D = ThemeFactory.get_era_banner_tex(ev_year, art_key)
 	if b_tex != null:
 		var art_frame: PanelContainer = PanelContainer.new()
 		art_frame.custom_minimum_size = Vector2(0, 156)
@@ -28,9 +30,19 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 		tr.material = ThemeFactory.make_opt1_daylight_material(0.76, 0.62, 0.03)
 		art_ov.add_child(tr)
 
+		var badge_row: HBoxContainer = HBoxContainer.new()
+		badge_row.position = Vector2(12, 10)
+		badge_row.add_theme_constant_override("separation", ThemeFactory.SPACE_SM)
+		art_ov.add_child(badge_row)
+
 		var badge_tag: PanelContainer = UiWidgets.make_badge("【时代号外 · %d】" % ev_year, ThemeFactory.COL_SURFACE, ThemeFactory.COL_BRAND_NAVY)
-		badge_tag.position = Vector2(12, 10)
-		art_ov.add_child(badge_tag)
+		badge_row.add_child(badge_tag)
+
+		var raw_chain_tag: Variant = ev.get("chain_tag", "")
+		var chain_tag: String = String(raw_chain_tag) if raw_chain_tag != null else ""
+		if not chain_tag.is_empty():
+			var chain_badge: PanelContainer = UiWidgets.make_badge(chain_tag, ThemeFactory.COL_GOLD, ThemeFactory.COL_BRAND_NAVY)
+			badge_row.add_child(chain_badge)
 
 	var title_box: VBoxContainer = VBoxContainer.new()
 	title_box.add_theme_constant_override("separation", 5)
@@ -121,17 +133,22 @@ static func render_npc_event(box: VBoxContainer, state: GameState, on_choose: Ca
 		return
 	var member: Dictionary = ev.get("staff_member", {})
 	var ev_kind: String = String(ev.get("kind", ""))
+	var is_exec_arc: bool = ev_kind.begins_with("exec_arc_")
 	var is_crisis: bool = ev_kind == "poach_crisis"
 	var is_rival_bid: bool = ev_kind == "rival_product_bid"
-	var is_visitor: bool = ev_kind.begins_with("visitor_") or int(ev.get("staff_id", -1)) < 0
-	var accent: Color = ThemeFactory.COL_RED if is_crisis else (ThemeFactory.COL_GOLD if is_rival_bid else ThemeFactory.COL_PRIMARY)
+	var is_visitor: bool = (not is_exec_arc) and (ev_kind.begins_with("visitor_") or int(ev.get("staff_id", -1)) < 0)
+	var accent: Color = ThemeFactory.COL_RED if is_crisis else (ThemeFactory.COL_GOLD if (is_rival_bid or is_exec_arc) else ThemeFactory.COL_PRIMARY)
 
 	var hh: HBoxContainer = HBoxContainer.new()
 	hh.add_theme_constant_override("separation", 14)
 	box.add_child(hh)
 
 	var nm_line: String = String(member.get("name", "商界来宾"))
-	var sub_role: String = "友商掌门" if is_rival_bid else ("商界贵宾" if is_visitor else NpcEventSim.personality_tag(member))
+	var raw_exec_role: Variant = ev.get("exec_role_label", "传奇高管")
+	var exec_role_lbl: String = String(raw_exec_role) if raw_exec_role != null else "传奇高管"
+	if exec_role_lbl.is_empty():
+		exec_role_lbl = "传奇高管"
+	var sub_role: String = "友商掌门" if is_rival_bid else (exec_role_lbl if is_exec_arc else ("商界贵宾" if is_visitor else NpcEventSim.personality_tag(member)))
 	hh.add_child(UiWidgets.make_framed_npc_card(ThemeFactory.get_staff_portrait(member), nm_line, sub_role, accent))
 
 	var hv: VBoxContainer = VBoxContainer.new()
@@ -147,6 +164,13 @@ static func render_npc_event(box: VBoxContainer, state: GameState, on_choose: Ca
 	meta_flow.add_theme_constant_override("h_separation", 8)
 	meta_flow.add_theme_constant_override("v_separation", 4)
 	hv.add_child(meta_flow)
+	if is_exec_arc:
+		var raw_exec_code: Variant = ev.get("exec_code", "高管")
+		var exec_code: String = String(raw_exec_code) if raw_exec_code != null else "高管"
+		if exec_code.is_empty():
+			exec_code = "高管"
+		var arc_step: int = int(ev.get("arc_step", 1))
+		meta_flow.add_child(UiWidgets.make_badge("【%s 专属战略剧情 · 第%d/2幕】" % [exec_code, arc_step], ThemeFactory.COL_GOLD, ThemeFactory.COL_BRAND_NAVY))
 	if is_rival_bid:
 		meta_flow.add_child(UiWidgets.make_badge("友商掌门 · 代理与版权洽购", ThemeFactory.COL_GOLD, ThemeFactory.COL_BRAND_NAVY))
 		meta_flow.add_child(UiWidgets.make_badge("当前现金 %s" % ThemeFactory.fmt_compact_money(state.cash), ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_TEXT_SUB))
@@ -158,7 +182,7 @@ static func render_npc_event(box: VBoxContainer, state: GameState, on_choose: Ca
 			int(member.get("tech_skill", 65)),
 			int(member.get("biz_skill", 65)),
 			int(member.get("loyalty", 75)),
-			int(member.get("monthly_salary", 600)),
+			TalentSim.effective_monthly_salary(state, member) if member.has("monthly_salary") else 600,
 		], 12, ThemeFactory.COL_TEXT_SUB, true))
 
 	hv.add_child(UiWidgets.SpeechQuoteBox.new(String(ev.get("dialogue", "")), accent))
