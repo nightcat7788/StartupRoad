@@ -166,23 +166,19 @@ static func _render_staff_tab(
 		var exec_code: String = String((TalentSim.EXECUTIVE_DEFS.get(exec_role, {}) as Dictionary).get("code", exec_role.to_upper())) if is_exec else ""
 		var dept_key: String = _staff_dept(m)
 		var dcols: Array = _dept_tag_colors(dept_key)
-		var loy: int = int(m.get("loyalty", 75))
-		var is_low: bool = loy < LOW_LOYALTY_THRESHOLD
-		var is_part: bool = int(m.get("affection", 40)) >= 80
-		var b2_txt: String = "低忠预警" if is_low else (String(_DEPT_LABELS.get(dept_key, "研发部")) if is_exec else ("合伙人" if is_part else ""))
-		var b2_bg: Color = ThemeFactory.COL_RED_SOFT if is_low else (ThemeFactory.COL_SURFACE_ALT if is_exec else ThemeFactory.COL_AMBER_SOFT)
-		var b2_fg: Color = ThemeFactory.COL_RED_DARK if is_low else (ThemeFactory.COL_TEXT_SUB if is_exec else ThemeFactory.COL_GOLD_DARK)
+		var loy: int = int(m.get("loyalty", 75)); var is_low: bool = loy < LOW_LOYALTY_THRESHOLD
+		var mi_r: Dictionary = TalentSim.staff_mood_info(state, m); var is_need_r: bool = bool(mi_r["needs_raise"]) or int(mi_r["mood"]) < 48
+		var is_ret_soon: bool = int(m.get("age", 28)) >= 60; var is_part: bool = int(m.get("affection", 40)) >= 80
+		var b2_txt: String = "低忠预警" if is_low else (String(mi_r["label"]) if is_need_r else ("临退·%d岁" % int(m.get("age", 60)) if is_ret_soon else (String(_DEPT_LABELS.get(dept_key, "研发部")) if is_exec else ("合伙人" if is_part else ""))))
+		var b2_bg: Color = ThemeFactory.COL_RED_SOFT if (is_low or int(mi_r["mood"]) < 42) else (ThemeFactory.COL_AMBER_SOFT if (is_need_r or is_ret_soon or is_part) else ThemeFactory.COL_SURFACE_ALT)
+		var b2_fg: Color = ThemeFactory.COL_RED_DARK if (is_low or int(mi_r["mood"]) < 42) else (ThemeFactory.COL_AMBER_HOVER if (is_need_r or is_ret_soon) else (ThemeFactory.COL_TEXT_SUB if is_exec else ThemeFactory.COL_GOLD_DARK))
 		left_vbox.add_child(UiWidgets.make_master_list_row(
-			"%s（%d岁）" % [String(m.get("name", "")), int(m.get("age", 28))],
-			exec_code if is_exec else String(_DEPT_LABELS.get(dept_key, "研发部")),
+			"%s（%d岁）" % [String(m.get("name", "")), int(m.get("age", 28))], exec_code if is_exec else String(_DEPT_LABELS.get(dept_key, "研发部")),
 			ThemeFactory.COL_GOLD if is_exec else (dcols[0] as Color), Color.WHITE if is_exec else (dcols[1] as Color),
-			"%s · 忠%d" % [ThemeFactory.fmt_money(TalentSim.effective_monthly_salary(state, m)), loy],
-			ThemeFactory.COL_RED_DARK if is_low else (ThemeFactory.COL_GOLD_DARK if is_exec else ThemeFactory.COL_TEXT),
-			tid == selected_staff_id,
-			func() -> void: _left_scroll_y = left_scroll.scroll_vertical; selected_staff_id = tid; narrow_detail_open = true; on_tab.call(0),
+			"%s · 忠%d" % [ThemeFactory.fmt_money(TalentSim.effective_monthly_salary(state, m)), loy], ThemeFactory.COL_RED_DARK if is_low else (ThemeFactory.COL_GOLD_DARK if is_exec else ThemeFactory.COL_TEXT),
+			tid == selected_staff_id, func() -> void: _left_scroll_y = left_scroll.scroll_vertical; selected_staff_id = tid; narrow_detail_open = true; on_tab.call(0),
 			ThemeFactory.get_staff_portrait(m), String(TalentSim.ROOM_LABELS.get(dept_key, "研发室")),
-			ThemeFactory.COL_RED if is_low else (ThemeFactory.COL_GOLD if is_exec else ThemeFactory.COL_PRIMARY),
-			b2_txt, b2_bg, b2_fg
+			ThemeFactory.COL_RED if is_low else (ThemeFactory.COL_GOLD if is_exec else ThemeFactory.COL_PRIMARY), b2_txt, b2_bg, b2_fg
 		))
 	_register_list_nav(staff_filtered, 0, left_scroll, on_tab)
 	_render_detail_inspector(right_vbox, state, data, sel_member, true, on_notify, on_open_chat, on_guide_pulse, on_open_poach)
@@ -388,8 +384,10 @@ static func _render_detail_inspector(
 	stat_grid.add_theme_constant_override("v_separation", 4)
 	stat_bay.add_child(stat_grid)
 	var bars: Array = [["技术研发", int(m.get("tech_skill", 70)), ThemeFactory.COL_PRIMARY], ["商务营销", int(m.get("biz_skill", 70)), ThemeFactory.COL_GREEN_DARK]]
+	var mi_d: Dictionary = TalentSim.staff_mood_info(state, m) if is_hired else {}
 	if is_hired:
 		bars.append(["默契协同", int(m.get("affection", 40)), ThemeFactory.COL_PURPLE])
+		bars.append(["当前情绪", int(mi_d.get("mood", 78)), mi_d.get("color", ThemeFactory.COL_TEXT_SUB) as Color])
 	else:
 		bars.append(["团队忠诚", loy, ThemeFactory.COL_RED if loy < LOW_LOYALTY_THRESHOLD else (ThemeFactory.COL_GREEN_DARK if loy >= 80 else ThemeFactory.COL_GOLD)])
 	if has_poach_bar:
@@ -404,13 +402,13 @@ static func _render_detail_inspector(
 		stat_grid.add_child(bs)
 
 	if is_hired:
-		var tenure_m: int = maxi(1, int(m.get("months_worked", 0)) + 1)
-		var tenure_s: String = ("%d年" % (tenure_m / 12)) if tenure_m >= 12 else ("%d月" % tenure_m)
-		var loy_tag: String = "低忠预警" if loy < LOW_LOYALTY_THRESHOLD else ("忠诚稳定" if loy >= 80 else "平稳")
+		var tenure_m: int = maxi(1, int(m.get("months_worked", 0)) + 1); var tenure_s: String = ("%d年" % (tenure_m / 12)) if tenure_m >= 12 else ("%d月" % tenure_m)
+		var age_v: int = int(m.get("age", 28)); var need_r_d: bool = bool(mi_d.get("needs_raise", false))
+		var sal_sub: String = ("行情约%s·需加薪" % ThemeFactory.fmt_compact_money(int(mi_d.get("fair_salary", 600)))) if need_r_d else ("含+15%津贴" if is_exec else "")
 		right_vbox.add_child(UiWidgets.make_metric_triplet_bay([
-			{"label": "当前月薪", "value": eff_sal_s, "sub": "含+15%津贴" if is_exec else "", "color": ThemeFactory.COL_GOLD_DARK if is_exec else ThemeFactory.COL_TEXT, "tooltip": "基础月薪 %s%s" % [base_sal_s, (" + %s 津贴 +15%% = %s" % [exec_code, eff_sal_s]) if is_exec else ""]},
-			{"label": "忠诚度", "value": "%d [%s]" % [loy, loy_tag], "color": ThemeFactory.COL_RED_DARK if loy < LOW_LOYALTY_THRESHOLD else ThemeFactory.COL_GREEN_DARK},
-			{"label": "在司工龄", "value": tenure_s, "color": ThemeFactory.COL_TEXT_SUB},
+			{"label": "当前月薪", "value": eff_sal_s, "sub": sal_sub, "color": ThemeFactory.COL_RED_DARK if need_r_d else (ThemeFactory.COL_GOLD_DARK if is_exec else ThemeFactory.COL_TEXT), "tooltip": "基础月薪 %s · 市场行情约 %s%s" % [base_sal_s, ThemeFactory.fmt_compact_money(int(mi_d.get("fair_salary", 600))), (" · 含 %s 津贴 +15%%" % exec_code) if is_exec else ""]},
+			{"label": "忠诚 · 情绪", "value": "忠%d · %s" % [loy, String(mi_d.get("label", "平稳"))], "color": ThemeFactory.COL_RED_DARK if (loy < LOW_LOYALTY_THRESHOLD or int(mi_d.get("mood", 78)) < 42) else (mi_d.get("color", ThemeFactory.COL_GREEN_DARK) as Color)},
+			{"label": "年龄 · 工龄", "value": "%d岁 · %s" % [age_v, tenure_s], "sub": ("预计%d年后退休" % maxi(1, 62 - age_v)) if age_v >= 55 else "", "color": ThemeFactory.COL_AMBER_HOVER if age_v >= 60 else ThemeFactory.COL_TEXT_SUB},
 		], false))
 		_render_hired_actions(right_vbox, state, m, tid, is_leg, exec_role, on_notify, on_open_chat)
 	elif not has_poach_bar:
@@ -439,9 +437,10 @@ static func _render_hired_actions(
 ) -> void:
 	var row1: HFlowContainer = _make_action_flow(_make_action_section(right_vbox, "激励培养", ThemeFactory.COL_PRIMARY))
 	var raised_now: bool = int(m.get("last_raise_turn", -99)) == state.turn_index
-	var b_r: Button = _make_btn("已调薪" if raised_now else "加薪稳忠 (+20%)", 30.0, "月薪上调 20%（至少 +¥100/月），忠诚度立刻 +14")
+	var need_r_btn: bool = bool(TalentSim.staff_mood_info(state, m).get("needs_raise", false))
+	var b_r: Button = _make_btn("已调薪" if raised_now else ("★ 批准加薪 (+20%)" if need_r_btn else "加薪稳忠 (+20%)"), 30.0, "月薪上调 20%（至少 +¥100/月），忠诚 +14、情绪 +24")
 	b_r.disabled = raised_now
-	ThemeFactory.style_role_button(b_r, "positive", 8)
+	ThemeFactory.style_role_button(b_r, "gold" if (need_r_btn and not raised_now) else "positive", 8)
 	b_r.pressed.connect(func() -> void: on_notify.call(TalentSim.raise_salary(state, tid, 0.2)))
 	row1.add_child(b_r)
 

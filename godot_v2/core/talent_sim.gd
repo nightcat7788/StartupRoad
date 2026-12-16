@@ -171,8 +171,10 @@ static func grant_equity_incentive(state: GameState, talent_id: int) -> Dictiona
 			state.record_ledger("operating_expense", cost)
 			m["loyalty"] = mini(100, int(m.get("loyalty", 75)) + 20)
 			m["affection"] = mini(100, int(m.get("affection", 40)) + 15)
+			m["mood"] = mini(100, int(m.get("mood", 78)) + 20)
+			m["needs_raise"] = false
 			m["esop_until_turn"] = state.turn_index + 12
-			return {"ok": true, "msg": "已授予 %s 核心骨干期权激励（支出 ¥%d）：忠诚 +20（现 %d）、默契 +15，未来 12 个月锁定军心不衰减！" % [String(m["name"]), cost, int(m["loyalty"])]}
+			return {"ok": true, "msg": "已授予 %s 核心骨干期权激励（支出 ¥%d）：忠诚 +20（现 %d）、情绪 +20、默契 +15，未来 12 个月锁定军心不衰减！" % [String(m["name"]), cost, int(m["loyalty"])]}
 	return {"ok": false, "msg": "未找到该在职员工。"}
 
 
@@ -662,12 +664,13 @@ static func submit_poach_offer(state: GameState, data: DataLoader, talent_id: in
 		"id": talent_id,
 		"name": String(t.get("name", "工程师")),
 		"gender": String(t.get("gender", "男")),
-		"age": int(t.get("age", 26)),
+		"age": current_talent_age(state, t),
 		"role": String(t.get("role", "software")),
 		"room": assigned_room,
 		"tech_skill": int(t.get("tech_skill", 70)),
 		"biz_skill": int(t.get("biz_skill", 70)),
 		"loyalty": int(prev["init_loyalty"]),
+		"mood": 82,
 		"affection": 55 if package_tier == "partner" else 42,
 		"monthly_salary": int(prev["new_salary"]),
 		"legendary": bool(t.get("legendary", false)),
@@ -728,9 +731,45 @@ static func tick_monthly_poach_talks(state: GameState) -> void:
 		state.poach_talks.erase(ck)
 
 
+static func current_talent_age(state: GameState, t: Dictionary) -> int:
+	var base_a: int = int(t.get("age", 28))
+	if state == null:
+		return base_a
+	var app_y: int = int(t.get("appear_year", state.year))
+	return base_a + maxi(0, state.year - app_y)
+
+
+static func expected_fair_salary(state: GameState, m: Dictionary) -> int:
+	var peak_sk: int = maxi(int(m.get("tech_skill", 65)), int(m.get("biz_skill", 65)))
+	var is_leg: bool = bool(m.get("legendary", false))
+	var base_w: float = (300.0 + float(maxi(0, peak_sk - 55)) * 14.0) * (1.45 if is_leg else 1.0)
+	var mult_w: float = EstateSim.era_wage_mult(state.year) if state != null else 1.0
+	return maxi(300, int(round(base_w * mult_w / 50.0)) * 50)
+
+
+static func staff_mood_info(state: GameState, m: Dictionary) -> Dictionary:
+	var mood_v: int = clampi(int(m.get("mood", 78)), 0, 100)
+	var cur_s: int = int(m.get("monthly_salary", 600))
+	var fair_s: int = expected_fair_salary(state, m)
+	var underpaid: bool = cur_s < int(round(float(fair_s) * 0.85))
+	var needs_r: bool = bool(m.get("needs_raise", false)) or (underpaid and mood_v < 68)
+	var lbl: String = "状态平稳"
+	var col: Color = ThemeFactory.COL_TEXT_SUB
+	if mood_v >= 82 and not needs_r:
+		lbl = "干劲十足"; col = ThemeFactory.COL_GREEN_DARK
+	elif mood_v < 42:
+		lbl = "急需加薪" if needs_r else "情绪低落"; col = ThemeFactory.COL_RED_DARK
+	elif needs_r:
+		lbl = "期望加薪"; col = ThemeFactory.COL_AMBER_HOVER
+	elif mood_v < 58:
+		lbl = "略显疲惫"; col = ThemeFactory.COL_AMBER_HOVER
+	return {"mood": mood_v, "label": lbl, "color": col, "fair_salary": fair_s, "underpaid": underpaid, "needs_raise": needs_r}
+
+
 static func _decorate_candidate(state: GameState, t: Dictionary) -> Dictionary:
 	var tid: int = int(t.get("id", -1))
 	var copy: Dictionary = t.duplicate(true)
+	copy["age"] = current_talent_age(state, t)
 	var is_free: bool = bool(t.get("free_agent", true))
 	var sal: int = _poach_scaled_salary(state, t)
 	copy["monthly_salary"] = sal
@@ -762,6 +801,8 @@ static func market_candidates(state: GameState, data: DataLoader) -> Array:
 			continue
 		if int(t.get("appear_year", 1984)) > state.year:
 			continue
+		if current_talent_age(state, t) >= 62:
+			continue
 		if not bool(t.get("free_agent", true)):
 			continue
 		out.append(_decorate_candidate(state, t))
@@ -779,6 +820,8 @@ static func rival_legends(state: GameState, data: DataLoader) -> Array:
 		if state.hired_talent_ids.has(str(tid)):
 			continue
 		if int(t.get("appear_year", 1984)) > state.year:
+			continue
+		if current_talent_age(state, t) >= 62:
 			continue
 		if bool(t.get("free_agent", true)):
 			continue
@@ -920,8 +963,10 @@ static func raise_salary(state: GameState, talent_id: int, pct: float = 0.2) -> 
 			var new_s: int = maxi(old_s + 100, int(round(float(old_s) * (1.0 + pct))))
 			m["monthly_salary"] = new_s
 			m["loyalty"] = mini(100, int(m.get("loyalty", 70)) + 14)
+			m["mood"] = mini(100, int(m.get("mood", 78)) + 24)
+			m["needs_raise"] = false
 			m["last_raise_turn"] = state.turn_index
-			return {"ok": true, "msg": "已为 %s 调薪至 ¥%d/月，忠诚度提升至 %d。" % [String(m["name"]), new_s, int(m["loyalty"])]}
+			return {"ok": true, "msg": "已为 %s 调薪至 ¥%d/月，忠诚升至 %d、情绪回升至 %d。" % [String(m["name"]), new_s, int(m["loyalty"]), int(m["mood"])]}
 	return {"ok": false, "msg": "未找到该员工。"}
 
 
@@ -1563,15 +1608,53 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 			if int(m["age"]) >= 62:
 				retirees.append(int(m.get("id", -1)))
 				state.add_reputation(4)
+				var ret_txt: String = "%s 年满 %d 岁功成身退、光荣退休！多年来为 %s 培养了大批新人，行业声望 %s。" % [String(m.get("name", "")), int(m["age"]), state.company_name, GameState.fmt_rep_delta(state.rep_last_delta)]
 				if bool(m.get("legendary", false)):
 					state.add_chronicle("功勋荣退", "传奇元老【%s】年满 %d 岁功成身退，为%s薪火相传留下宝贵底蕴！" % [String(m.get("name", "")), int(m["age"]), state.company_name])
+				else:
+					state.add_inbox_message("talent", "功勋荣退", "%s 光荣退休（%d岁）" % [String(m.get("name", "")), int(m["age"])], ret_txt, "gold")
 				events.append({
 					"type": "staff_retired",
 					"room": String(m.get("room", "mgmt")),
 					"title": "功勋元老光荣退休",
-					"text": "%s 年满 %d 岁功成身退、光荣退休！多年来为 %s 培养了大批新人，行业声望 %s。" % [String(m.get("name", "")), int(m["age"]), state.company_name, GameState.fmt_rep_delta(state.rep_last_delta)],
+					"text": ret_txt,
 				})
 				continue
+			elif int(m["age"]) >= 60:
+				var rem_y: int = maxi(1, 62 - int(m["age"]))
+				state.add_inbox_message("talent", "临近退休", "%s 临近退休（%d岁）" % [String(m.get("name", "")), int(m["age"])], "在职老将 %s 已年满 %d 岁，预计 %d 年后退休，建议提前物色接班人做好传帮带。" % [String(m.get("name", "")), int(m["age"]), rem_y], "info")
+		# 动态情绪与市场薪酬公平度结算（冲刺赶工/欠薪/低薪都会拉低情绪并触发加薪诉求，反向影响忠诚与被挖风险）
+		var cur_mood: int = clampi(int(m.get("mood", 78)), 0, 100)
+		var cur_sal_m: int = int(m.get("monthly_salary", 600))
+		var fair_sal_m: int = expected_fair_salary(state, m)
+		var is_crunch_m: bool = false
+		var mid_m: int = int(m.get("id", -1))
+		for ap_m in state.active_projects:
+			var ap_d: Dictionary = ap_m as Dictionary
+			if int(ap_d.get("work_pace", 1)) == 2 and (String(m.get("room", "")) == "lab" or int(ap_d.get("lead_talent_id", -1)) == mid_m):
+				is_crunch_m = true
+				break
+		var mood_d: int = 0
+		if cur_sal_m < int(round(float(fair_sal_m) * 0.85)):
+			mood_d -= 5
+			m["needs_raise"] = true
+		elif cur_sal_m >= int(round(float(fair_sal_m) * 1.05)):
+			mood_d += 3
+			m["needs_raise"] = false
+		else:
+			if cur_mood < 74 and not is_crunch_m:
+				mood_d += 2
+			if cur_sal_m >= int(round(float(fair_sal_m) * 0.92)):
+				m["needs_raise"] = false
+		if is_crunch_m:
+			mood_d -= 5
+		if state.cash < 0:
+			mood_d -= 8
+		cur_mood = clampi(cur_mood + mood_d, 10, 100)
+		m["mood"] = cur_mood
+		if cur_mood < 48 and bool(m.get("needs_raise", false)) and (state.turn_index - int(m.get("last_mood_alert_turn", -99))) >= 6:
+			m["last_mood_alert_turn"] = state.turn_index
+			state.add_inbox_message("talent", "情绪预警", "%s 情绪低落并期望加薪" % String(m.get("name", "")), "%s 当前情绪 %d、月薪 ¥%d（同档行情约 ¥%d），建议尽快调薪或谈心稳军心，谨防被竞品挖角！" % [String(m.get("name", "")), cur_mood, cur_sal_m, fair_sal_m], "danger")
 		var loy: int = int(m.get("loyalty", 75))
 		var is_leg: bool = bool(m.get("legendary", false))
 		# 传奇高能人才若不关注容易被对手盯上；已成创业合伙人(affection>=80)绝不自然流失！
@@ -1579,8 +1662,9 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 		var arch_drift: int = NpcEventSim.staff_archetype_loyalty_drift(state, m)
 		var cash_comfort: int = int(round(250000.0 * EstateSim.era_economy_mult(state.year)))
 		var esop_active: bool = int(m.get("esop_until_turn", -1)) > state.turn_index
-		var is_exec: bool = not executive_role_of(state, int(m.get("id", -1))).is_empty()
-		var raw_drift: int = (-1 if (is_leg and loy < 85) else (1 if state.cash > cash_comfort else 0)) + arch_drift
+		var is_exec: bool = not executive_role_of(state, mid_m).is_empty()
+		var mood_loy_d: int = -2 if cur_mood < 45 else (1 if cur_mood >= 85 else 0)
+		var raw_drift: int = (-1 if (is_leg and loy < 85) else (1 if state.cash > cash_comfort else 0)) + arch_drift + mood_loy_d
 		var drift: int = maxi(0, raw_drift) if (aff >= 80 or esop_active or is_exec) else raw_drift
 		# 总部阶梯护盾 + 战略管理部组织护盾缓解自然流失
 		if drift < 0 and state.cash >= 0:
@@ -1597,12 +1681,14 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 		var poach_prob: float = (0.18 if is_leg else 0.10) * (1.25 if NpcEventSim.staff_archetype(m) == "ambitious_star" else 1.0)
 		if loy < 48 and rng.randf() < poach_prob:
 			leavers.append(int(m.get("id", -1)))
+			var left_txt: String = "%s 因忠诚度偏低（%d · 情绪 %d）被中关村竞品高薪挖走！" % [String(m.get("name", "")), loy, cur_mood]
+			state.add_inbox_message("talent", "员工跳槽", "%s 被竞品高薪挖走" % String(m.get("name", "")), left_txt, "danger")
 			events.append({
 				"type": "staff_left",
 				"room": String(m.get("room", "lab")),
 				"staff_name": String(m.get("name", "")),
 				"title": "人才流失警报",
-				"text": "%s 因忠诚度偏低（%d）被中关村竞品高薪挖走！" % [String(m.get("name", "")), loy],
+				"text": left_txt,
 			})
 	for rtid in retirees:
 		for i in range(state.staff.size() - 1, -1, -1):

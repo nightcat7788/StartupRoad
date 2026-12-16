@@ -452,7 +452,8 @@ static func interact_with_staff(state: GameState, talent_id: int, action: String
 					state.add_reputation(1)
 					bonus_txt = " 士气大振，公司口碑 %s！" % GameState.fmt_rep_delta(state.rep_last_delta)
 			var partner_txt: String = " ★ 晋升【创业合伙人】（常驻效能 +8%）！" if (not was_partner and int(member["affection"]) >= 80) else ""
-			return {"ok": true, "msg": "与 %s 促膝长谈：忠诚 +%d，默契度升至 %d。%s%s" % [nm, loy_add, int(member["affection"]), bonus_txt, partner_txt]}
+			member["mood"] = mini(100, int(member.get("mood", 78)) + 12)
+			return {"ok": true, "msg": "与 %s 促膝长谈：忠诚 +%d，情绪 +12，默契度升至 %d。%s%s" % [nm, loy_add, int(member["affection"]), bonus_txt, partner_txt]}
 
 		"dinner_bonus":
 			var bonus_cost: int = staff_dinner_cost(state)
@@ -462,9 +463,10 @@ static func interact_with_staff(state: GameState, talent_id: int, action: String
 			state.record_ledger("operating_expense", bonus_cost)
 			member["last_chat_turn"] = state.turn_index
 			member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 16)
+			member["mood"] = mini(100, int(member.get("mood", 78)) + 18)
 			member["affection"] = mini(100, cur_aff + 18 + fac_aff_bonus)
 			var partner_txt2: String = " ★ 晋升【创业合伙人】（常驻效能 +8%）！" if (not was_partner and int(member["affection"]) >= 80) else ""
-			return {"ok": true, "msg": "请 %s 吃海淀涮羊肉并发绩效红包（¥%d）：忠诚 +16，默契度升至 %d！%s" % [nm, bonus_cost, int(member["affection"]), partner_txt2]}
+			return {"ok": true, "msg": "请 %s 吃海淀涮羊肉并发绩效红包（¥%d）：忠诚 +16，情绪 +18，默契度升至 %d！%s" % [nm, bonus_cost, int(member["affection"]), partner_txt2]}
 
 		"assign_mission":
 			var mission_cost: int = staff_mission_cost(state)
@@ -900,8 +902,9 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 	var cadence: int = 4 if state.year < 1996 else 6
 	var on_npc_cadence: bool = state.turn_index >= 6 and (state.turn_index % cadence == 2)
 
-	# 优先检查是否有低忠诚(<72，在任高管内阁降至 <58)传奇员工触发“友商重金挖角”真实危机（静默常规访客时仍会提醒危机）
+	# 优先检查低忠诚员工触发“友商重金挖角”真实危机（先查传奇骨干，再查普通在职骨干，静默开关不屏蔽危机）
 	var crisis_m: Dictionary = {}
+	var salary_req_m: Dictionary = {}
 	if on_npc_cadence:
 		for m_c in state.staff:
 			var m_cd: Dictionary = m_c as Dictionary
@@ -909,6 +912,19 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 				var poach_bar: int = 58 if not TalentSim.executive_role_of(state, int(m_cd.get("id", -1))).is_empty() else 72
 				if int(m_cd.get("loyalty", 80)) < poach_bar:
 					crisis_m = m_cd
+					break
+		if crisis_m.is_empty():
+			for m_c2 in state.staff:
+				var m_cd2: Dictionary = m_c2 as Dictionary
+				if int(m_cd2.get("loyalty", 80)) < 56 and int(m_cd2.get("months_worked", 0)) >= 3:
+					crisis_m = m_cd2
+					break
+		if crisis_m.is_empty():
+			for m_s in state.staff:
+				var m_sd: Dictionary = m_s as Dictionary
+				var mi_s: Dictionary = TalentSim.staff_mood_info(state, m_sd)
+				if bool(mi_s.get("needs_raise", false)) and int(mi_s.get("mood", 78)) < 54 and (state.turn_index - int(m_sd.get("last_salary_demand_turn", -99))) >= 6:
+					salary_req_m = m_sd
 					break
 
 	# 传奇高管个人 2 幕战略剧情链（在任满 3 月触发第 1 幕，6–10 月后仍在任触发第 2 幕；挖角危机优先处理）
@@ -1125,8 +1141,8 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 	if crisis_m.is_empty() and state.turn_index >= 18 and try_spawn_business_crisis(state, rng, events):
 		return
 
-	var target_m: Dictionary = crisis_m
-	var ev_kind: String = "poach_crisis" if not crisis_m.is_empty() else ""
+	var target_m: Dictionary = crisis_m if not crisis_m.is_empty() else salary_req_m
+	var ev_kind: String = "poach_crisis" if not crisis_m.is_empty() else ("salary_demand" if not salary_req_m.is_empty() else "")
 
 	if target_m.is_empty():
 		target_m = state.staff[rng.randi_range(0, state.staff.size() - 1)]
@@ -1146,6 +1162,34 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 	var rv_name: String = String(act_rvs_n[rng.randi_range(0, act_rvs_n.size() - 1)]["name"]) if not act_rvs_n.is_empty() else "中关村友商"
 
 	match ev_kind:
+		"salary_demand":
+			target_m["last_salary_demand_turn"] = state.turn_index
+			var cur_sd_sal: int = int(target_m.get("monthly_salary", 600))
+			var fair_sd_sal: int = TalentSim.expected_fair_salary(state, target_m)
+			var ask_sal: int = maxi(cur_sd_sal + 100, int(round(maxf(float(cur_sd_sal) * 1.18, float(fair_sd_sal)) / 50.0)) * 50)
+			state.pending_npc_event = {
+				"kind": "salary_demand",
+				"staff_id": tid,
+				"staff_name": tname,
+				"staff_member": target_m.duplicate(true),
+				"ask_salary": ask_sal,
+				"title": "【员工加薪诉求】%s 登门沟通薪酬期望" % tname,
+				"dialogue": "“老板，最近物价和同行薪资涨得很快，我在这边干得挺拼，现在月薪 ¥%d 比市场行情（约 ¥%d）低了不少，心里有点落差，您看能不能给我涨到 ¥%d/月？”" % [cur_sd_sal, fair_sd_sal, ask_sal],
+				"choices": [
+					{
+						"label": "批准调薪至 ¥%d/月（情绪 +28 · 忠诚 +14）" % ask_sal,
+						"desc": "立刻兑现市场公平薪酬，%s 干劲大振，大幅降低被友商挖角风险。" % tname,
+						"action": "salary_approve",
+						"cost": 0,
+					},
+					{
+						"label": "暂缓调薪、勉励共渡难关（¥0）",
+						"desc": "不增加月薪开支，但 %s 情绪 -10、忠诚 -8，后续可能萌生跳槽念头。" % tname,
+						"action": "salary_defer",
+						"cost": 0,
+					},
+				],
+			}
 		"poach_crisis":
 			var bonus_cost: int = maxi(4000, int(target_m.get("monthly_salary", 600)) * 4)
 			state.pending_npc_event = {
@@ -1398,18 +1442,40 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 		return _apply_exec_arc_choice(state, ev, ch, member, cost, action, tname)
 
 	match action:
+		"salary_approve":
+			var ask_s: int = int(ev.get("ask_salary", 0))
+			if not member.is_empty():
+				var cur_ms2: int = int(member.get("monthly_salary", 600))
+				member["monthly_salary"] = maxi(cur_ms2 + 100, ask_s if ask_s > cur_ms2 else int(round(float(cur_ms2) * 1.18)))
+				member["mood"] = mini(100, int(member.get("mood", 70)) + 28)
+				member["loyalty"] = mini(100, int(member.get("loyalty", 70)) + 14)
+				member["needs_raise"] = false
+				member["last_raise_turn"] = state.turn_index
+			var msg_sa: String = "已批准 %s 调薪至 ¥%d/月：情绪回升至 %d、忠诚度升至 %d！" % [tname, int(member.get("monthly_salary", ask_s)), int(member.get("mood", 90)), int(member.get("loyalty", 85))]
+			state.add_inbox_message("talent", "批准加薪", "批准 %s 调薪诉求" % tname, msg_sa, "gold")
+			return {"ok": true, "msg": msg_sa}
+		"salary_defer":
+			if not member.is_empty():
+				member["mood"] = maxi(10, int(member.get("mood", 55)) - 10)
+				member["loyalty"] = maxi(10, int(member.get("loyalty", 65)) - 8)
+			var msg_sd: String = "暂缓了 %s 的调薪请求（情绪降至 %d、忠诚降至 %d），建议资金宽裕时尽快安抚。" % [tname, int(member.get("mood", 45)), int(member.get("loyalty", 57))]
+			state.add_inbox_message("talent", "情绪预警", "暂缓 %s 加薪诉求" % tname, msg_sd, "danger")
+			return {"ok": true, "msg": msg_sd}
 		"retain_paid":
 			if not member.is_empty():
 				var old_s: int = int(member.get("monthly_salary", 600))
 				member["monthly_salary"] = maxi(old_s + 100, int(round(float(old_s) * 1.2)))
 				member["loyalty"] = mini(100, int(member.get("loyalty", 70)) + 22)
-			var msg_rp: String = "成功高薪稳住 %s！忠诚度大幅提升至 %d，干劲十足！" % [tname, int(member.get("loyalty", 90))]
+				member["mood"] = mini(100, int(member.get("mood", 70)) + 24)
+				member["needs_raise"] = false
+			var msg_rp: String = "成功高薪稳住 %s！忠诚度大幅提升至 %d、情绪回升至 %d，干劲十足！" % [tname, int(member.get("loyalty", 90)), int(member.get("mood", 92))]
 			state.add_inbox_message("talent", "挖角化解", "高薪稳住 %s" % tname, msg_rp, "gold")
 			return {"ok": true, "msg": msg_rp}
 		"retain_talk":
 			if not member.is_empty() and (state.reputation >= 25 or int(member.get("loyalty", 60)) >= 58):
 				member["loyalty"] = mini(100, int(member.get("loyalty", 60)) + 6)
-				var msg_rt: String = "%s 被你的创业宏图打动，决定留下共创中关村辉煌（忠诚 +6）！" % tname
+				member["mood"] = mini(100, int(member.get("mood", 70)) + 8)
+				var msg_rt: String = "%s 被你的创业宏图打动，决定留下共创中关村辉煌（忠诚 +6、情绪 +8）！" % tname
 				state.add_inbox_message("talent", "挖角化解", "挽留 %s 成功" % tname, msg_rt, "gold")
 				return {"ok": true, "msg": msg_rt}
 			if not member.is_empty():

@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 408,
-  "uncompressed_bytes": 58117427,
+  "uncompressed_bytes": 58129407,
   "files": [
     {
       "path": ".agents/specs/20261215-endgame-score-rebalance-ui.md",
@@ -1530,8 +1530,8 @@
     },
     {
       "path": "godot_v2/core/npc_event_sim.gd",
-      "size": 152989,
-      "sha256": "0f39f2edd021ea3c1e2a4d1c362ff16ab070c610eb4f73a38b20541e62ea02b5"
+      "size": 156830,
+      "sha256": "286a1f52f1d3ac00d25e41fd83ffd217abcb81abca2e5a3896f42379e32fb4fe"
     },
     {
       "path": "godot_v2/core/operations_sim.gd",
@@ -1585,8 +1585,8 @@
     },
     {
       "path": "godot_v2/core/talent_sim.gd",
-      "size": 71902,
-      "sha256": "399edff66af4e3bb6717e6ba6cffc23b239416ecd0c6795b49138ebcb0648ace"
+      "size": 76399,
+      "sha256": "a90f4992b7d41b1e199fa4397bc0628f0d17d2096788df1b394a1391f8953e99"
     },
     {
       "path": "godot_v2/core/turn_engine.gd",
@@ -1845,8 +1845,8 @@
     },
     {
       "path": "godot_v2/tests/run_tests.gd",
-      "size": 93973,
-      "sha256": "e1024e9963cecb617c720aee9d250c85c2cf507a7caf8ca4426e04777eabdc23"
+      "size": 96291,
+      "sha256": "6475b00a8e4723a32dbbe95b75d4e8c065835fbc0e2805450873730830758702"
     },
     {
       "path": "godot_v2/tests/stage2_anim_test.gd",
@@ -1980,8 +1980,8 @@
     },
     {
       "path": "godot_v2/ui/panels/talent_panel.gd",
-      "size": 60998,
-      "sha256": "2866a2a508cde8a7272fe10ea3645d41a0e6bc52f6870d70c5402de4bc801dea"
+      "size": 62322,
+      "sha256": "a5e2816a0dfda2315f42ac391df400bde52397749c919e3aec2ab5d3af09000f"
     },
     {
       "path": "godot_v2/ui/theme_factory.gd",

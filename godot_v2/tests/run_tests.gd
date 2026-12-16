@@ -1271,6 +1271,34 @@ func _init() -> void:
 	_assert(String(st_hl_ai.pending_era_event.get("id", "")) == "hl_2024_sprint" and String(st_hl_ai.pending_era_event.get("art_key", "")) == "event_ai_compute" and not hl_ai_evs.is_empty() and String((hl_ai_evs[0] as Dictionary).get("art_key", "")) == "event_ai_compute",
 		"Wave 2 Highlight: hl_2024_sprint attaches art_key=event_ai_compute")
 
+	# 员工全生命周期单测：随年代动态长岁/62岁退休/情绪与市场薪资差距/加薪诉求与消息中心归档
+	var st_lc: GameState = TurnEngine.create_new_game(data, "speculator", "员工周期测试", 202955)
+	var sample_t: Dictionary = data.talents[0] as Dictionary
+	var age_1984: int = TalentSim.current_talent_age(st_lc, sample_t)
+	st_lc.year = 2004
+	var age_2004: int = TalentSim.current_talent_age(st_lc, sample_t)
+	_assert(age_2004 > age_1984, "Staff Lifecycle 1: candidate age grows dynamically with era year (%d -> %d)" % [age_1984, age_2004])
+	st_lc.year = 2000; st_lc.month = 1; st_lc.turn_index = 192; st_lc.clear_inbox_messages("all")
+	st_lc.staff = [
+		{"id": 99101, "name": "老周", "age": 61, "role": "software", "room": "lab", "tech_skill": 85, "biz_skill": 60, "loyalty": 85, "mood": 80, "monthly_salary": 2000, "legendary": false},
+		{"id": 99102, "name": "小吴", "age": 30, "role": "sales", "room": "sales", "tech_skill": 55, "biz_skill": 82, "loyalty": 70, "mood": 50, "monthly_salary": 400, "legendary": false},
+	]
+	var lc_evs: Array = []
+	var lc_rng: RandomNumberGenerator = RandomNumberGenerator.new(); lc_rng.seed = 42
+	TalentSim.settle_monthly_loyalty(st_lc, lc_rng, lc_evs)
+	_assert(st_lc.staff.size() == 1 and String(st_lc.staff[0]["name"]) == "小吴", "Staff Lifecycle 2: 61yo staff ages to 62 on Jan and retires cleanly")
+	var wu_m: Dictionary = st_lc.staff[0] as Dictionary
+	_assert(int(wu_m.get("age", 0)) == 31 and int(wu_m.get("mood", 99)) < 50 and bool(wu_m.get("needs_raise", false)), "Staff Lifecycle 3: underpaid staff ages +1, drops mood (%d), and flags needs_raise" % int(wu_m.get("mood", 0)))
+	var has_ret_msg: bool = false
+	var has_mood_msg: bool = false
+	for im_lc in st_lc.inbox_messages:
+		var tg_lc: String = String((im_lc as Dictionary).get("tag", ""))
+		if tg_lc == "功勋荣退": has_ret_msg = true
+		if tg_lc == "情绪预警": has_mood_msg = true
+	_assert(has_ret_msg and has_mood_msg, "Staff Lifecycle 4: retirement and low-mood raise warning both archive into inbox_messages")
+	var r_wu: Dictionary = TalentSim.raise_salary(st_lc, 99102, 0.25)
+	_assert(bool(r_wu.get("ok", false)) and int(wu_m.get("mood", 0)) >= 65 and not bool(wu_m.get("needs_raise", true)), "Staff Lifecycle 5: raising salary boosts mood (+24) and clears needs_raise")
+
 	print("RESULTS: passed=%d failed=%d" % [_passed, _failed])
 	print("[SUITE_COMPLETE]")
 	quit(0 if _failed == 0 else 1)
