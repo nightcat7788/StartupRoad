@@ -42,7 +42,11 @@ static func render(
 	var b_cls: Button = Button.new()
 	b_cls.text = "✕"
 	b_cls.tooltip_text = "关闭抽屉 (Esc)"
-	b_cls.custom_minimum_size = Vector2(30, 30)
+	b_cls.custom_minimum_size = Vector2(34, 34)
+	b_cls.size_flags_horizontal = Control.SIZE_SHRINK_END
+	b_cls.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b_cls.add_theme_font_override("font", ThemeFactory.get_bold_font())
+	b_cls.add_theme_font_size_override("font_size", 15)
 	ThemeFactory.style_close_brass_button(b_cls)
 	UiWidgets.attach_button_juice(b_cls)
 	b_cls.pressed.connect(on_close)

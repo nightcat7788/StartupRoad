@@ -847,11 +847,14 @@ static func style_hud_pill_tab(btn: Button, active: bool) -> void:
 
 
 static func style_close_brass_button(btn: Button) -> void:
-	# v3.0 统一珊瑚红圆形关闭键（×）
+	# v3.0 统一珊瑚红正圆关闭键（×）：零内边距+99圆角+防纵向拉伸，杜绝被 HBox 拉成椭圆
 	btn.focus_mode = Control.FOCUS_NONE
-	var sb_n: StyleBoxFlat = make_bevel_box(COL_RED, COL_RED_DARK, 18, 2, 6, 4, 2)
-	var sb_h: StyleBoxFlat = make_bevel_box(COL_RED_DARK, Color("#991B1B"), 18, 2, 6, 4, 3)
-	var sb_p: StyleBoxFlat = make_box(Color("#991B1B"), Color("#7F1D1D"), 18, 1, 6, 5, 0)
+	btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if btn.size_flags_vertical == Control.SIZE_FILL:
+		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var sb_n: StyleBoxFlat = make_bevel_box(COL_RED, COL_RED_DARK, 99, 2, 0, 0, 2)
+	var sb_h: StyleBoxFlat = make_bevel_box(COL_RED_DARK, Color("#991B1B"), 99, 2, 0, 0, 3)
+	var sb_p: StyleBoxFlat = make_box(Color("#991B1B"), Color("#7F1D1D"), 99, 1, 0, 1, 0)
 	btn.add_theme_stylebox_override("normal", sb_n)
 	btn.add_theme_stylebox_override("hover", sb_h)
 	btn.add_theme_stylebox_override("pressed", sb_p)
