@@ -2529,14 +2529,11 @@ func _build_top_hud() -> void:
 	_guide_card = PanelContainer.new()
 	_guide_card.custom_minimum_size = Vector2(416, 0)
 	_guide_card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	var gc_bg: Color = Color(ThemeFactory.COL_HUD_BG.r, ThemeFactory.COL_HUD_BG.g, ThemeFactory.COL_HUD_BG.b, 0.96)
-	var gc_sb: StyleBoxFlat = ThemeFactory.make_box(gc_bg, ThemeFactory.COL_HUD_GOLD_BORDER, 13, 1, 12, 6, 12)
-	gc_sb.border_width_left = 4
-	_guide_card.add_theme_stylebox_override("panel", gc_sb)
+	_guide_card.add_theme_stylebox_override("panel", ThemeFactory.make_hud_island_box(false, 12, 12, 9, 10))
 	_guide_wrap.add_child(_guide_card)
 
 	_guide_box = VBoxContainer.new()
-	_guide_box.add_theme_constant_override("separation", 3)
+	_guide_box.add_theme_constant_override("separation", 6)
 	_guide_card.add_child(_guide_box)
 
 
@@ -5570,21 +5567,27 @@ func _refresh_guide_card() -> void:
 			_onboarding_done_card = null
 		var can_clm_q: bool = bool(qs.get("can_claim", false))
 		var pct_q: int = int(round(float(qs.get("best_ratio", 0.0)) * 100.0))
+		_guide_card.add_theme_stylebox_override("panel", ThemeFactory.make_hud_island_box(can_clm_q, 12, 12, 9, 10))
+		var era_lbl_txt: String = String(qs.get("era_label", ""))
+		var title_txt: String = String(qs.get("title", ""))
 		var q_row: HBoxContainer = HBoxContainer.new()
 		q_row.add_theme_constant_override("separation", 6)
 		_guide_box.add_child(q_row)
 		q_row.add_child(UiWidgets.make_badge(
-			"★可领奖" if can_clm_q else ("主线 %d%%" % pct_q),
-			ThemeFactory.COL_GOLD if can_clm_q else Color(0.14, 0.56, 0.52, 0.28),
-			Color.WHITE if can_clm_q else Color("#8CE6DA")
+			"★ 可领奖" if can_clm_q else ("主线 %d%%" % pct_q),
+			ThemeFactory.COL_GOLD if can_clm_q else ThemeFactory.COL_PRIMARY_SOFT,
+			Color.WHITE if can_clm_q else ThemeFactory.COL_GREEN_DARK
 		))
-		var q_lbl: Label = UiWidgets.make_label("%s · %s" % [String(qs.get("era_label", "")), String(qs.get("title", ""))], 12, ThemeFactory.COL_HUD_TEXT, true)
+		var q_lbl: Label = UiWidgets.make_label(title_txt if not title_txt.is_empty() else era_lbl_txt, 13, ThemeFactory.COL_HUD_TEXT, true)
 		q_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		q_lbl.clip_text = true
+		q_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		q_lbl.tooltip_text = "%s · %s" % [era_lbl_txt, title_txt]
 		q_row.add_child(q_lbl)
 		var q_go: Button = Button.new()
 		q_go.text = "★ 领取称号" if can_clm_q else "目标链 →"
-		q_go.custom_minimum_size = Vector2(82, 24)
+		q_go.custom_minimum_size = Vector2(78, 26)
+		q_go.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(11))
 		if can_clm_q:
 			ThemeFactory.style_role_button(q_go, "gold", 6)
 			var q_eid_cap: String = String(qs.get("id", ""))
@@ -5603,29 +5606,93 @@ func _refresh_guide_card() -> void:
 		var q_fold: Button = Button.new()
 		q_fold.text = "▾" if _guide_collapsed else "▴"
 		q_fold.tooltip_text = "展开/收起双路径时代目标说明"
-		q_fold.custom_minimum_size = Vector2(22, 22)
-		ThemeFactory.style_hud_button(q_fold, ThemeFactory.COL_GOLD, 4, 4, 1)
+		q_fold.custom_minimum_size = Vector2(26, 26)
+		ThemeFactory.style_hud_button(q_fold, ThemeFactory.COL_PRIMARY, 6, 4, 2)
 		q_fold.pressed.connect(func() -> void:
 			_guide_collapsed = not _guide_collapsed
 			_refresh_guide_card()
 		)
 		q_row.add_child(q_fold)
 		if not _guide_collapsed:
+			var meta_row: HBoxContainer = HBoxContainer.new()
+			meta_row.add_theme_constant_override("separation", 6)
+			_guide_box.add_child(meta_row)
+			var era_sub: Label = UiWidgets.make_label(era_lbl_txt, 11, ThemeFactory.COL_TEXT_SUB, true)
+			era_sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			era_sub.clip_text = true
+			era_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			meta_row.add_child(era_sub)
+			var mode_hint: Label = UiWidgets.make_label(
+				"已达成 · 点击上方领奖" if can_clm_q else "任一路径达成即通关",
+				11,
+				ThemeFactory.COL_GOLD_DARK if can_clm_q else ThemeFactory.COL_MUTED,
+				can_clm_q
+			)
+			meta_row.add_child(mode_hint)
+
+			var q_pb: ProgressBar = ProgressBar.new()
+			q_pb.min_value = 0.0
+			q_pb.max_value = 100.0
+			q_pb.value = float(clampi(pct_q, 0, 100))
+			q_pb.show_percentage = false
+			q_pb.custom_minimum_size = Vector2(0, 5)
+			q_pb.add_theme_stylebox_override("background", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, Color.TRANSPARENT, 3, 0, 0, 0))
+			q_pb.add_theme_stylebox_override("fill", ThemeFactory.make_box(ThemeFactory.COL_GOLD if can_clm_q else ThemeFactory.COL_PRIMARY, Color.TRANSPARENT, 3, 0, 0, 0))
+			_guide_box.add_child(q_pb)
+
 			var paths_q: Array = qs.get("paths", [])
 			for pi_q in range(mini(2, paths_q.size())):
 				var pd_q: Dictionary = paths_q[pi_q] as Dictionary
-				var p_lbl: Label = UiWidgets.make_label("%s路线%s：%s（%s）" % [
-					"✓ " if bool(pd_q.get("done", false)) else "○ ",
-					"A" if pi_q == 0 else "B",
-					String(pd_q.get("label", "")),
-					String(pd_q.get("progress_text", "")),
-				], 12, Color("#A7F3D0") if bool(pd_q.get("done", false)) else Color("#D6D3C9"))
-				p_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				_guide_box.add_child(p_lbl)
-			var r_lbl: Label = UiWidgets.make_label("支线已成 %d/%d · 称号「%s」" % [
-				int(qs.get("sides_done", 0)), int(qs.get("sides_total", 3)), String(qs.get("badge_title", ""))
-			], 12, ThemeFactory.COL_HUD_MUTED)
-			_guide_box.add_child(r_lbl)
+				var p_done: bool = bool(pd_q.get("done", false))
+				var p_ratio: float = float(pd_q.get("ratio", 0.0))
+				var p_parsed: Dictionary = _split_quest_path_label(String(pd_q.get("label", "")), pi_q)
+				var p_card: PanelContainer = PanelContainer.new()
+				p_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(
+					ThemeFactory.COL_PRIMARY_SOFT if p_done else ThemeFactory.COL_SURFACE_RAISED,
+					ThemeFactory.COL_POSITIVE_BORDER if p_done else ThemeFactory.COL_BORDER_LIGHT,
+					8, 1, 9, 5
+				))
+				var p_vb: VBoxContainer = VBoxContainer.new()
+				p_vb.add_theme_constant_override("separation", 2)
+				p_card.add_child(p_vb)
+				var p_top: HBoxContainer = HBoxContainer.new()
+				p_top.add_theme_constant_override("separation", 6)
+				p_vb.add_child(p_top)
+				var tag_col: Color = ThemeFactory.COL_GREEN_DARK if p_done else (ThemeFactory.COL_AGENCY_DARK if pi_q == 0 else ThemeFactory.COL_GOLD_DARK)
+				var tag_lbl: Label = UiWidgets.make_label("%s %s" % ["✓" if p_done else "●", String(p_parsed["tag"])], 12, tag_col, true)
+				tag_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				tag_lbl.clip_text = true
+				tag_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+				p_top.add_child(tag_lbl)
+				var prog_col: Color = ThemeFactory.COL_GREEN_DARK if p_done else (ThemeFactory.COL_AGENCY_DARK if p_ratio >= 0.6 else ThemeFactory.COL_TEXT_SUB)
+				var prog_lbl: Label = UiWidgets.make_label(String(pd_q.get("progress_text", "")), 12, prog_col, p_done or p_ratio >= 0.6)
+				prog_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+				p_top.add_child(prog_lbl)
+				var desc_txt: String = String(p_parsed["desc"])
+				if not desc_txt.is_empty():
+					var p_desc: Label = UiWidgets.make_label(desc_txt, 12, ThemeFactory.COL_GREEN_DARK if p_done else ThemeFactory.COL_TEXT)
+					p_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+					p_vb.add_child(p_desc)
+				_guide_box.add_child(p_card)
+
+			var foot_row: HBoxContainer = HBoxContainer.new()
+			foot_row.add_theme_constant_override("separation", 6)
+			_guide_box.add_child(foot_row)
+			var sides_done_q: int = int(qs.get("sides_done", 0))
+			var sides_tot_q: int = int(qs.get("sides_total", 3))
+			var s_lbl: Label = UiWidgets.make_label(
+				"支线 %d/%d" % [sides_done_q, sides_tot_q],
+				12,
+				ThemeFactory.COL_GREEN_DARK if sides_done_q >= sides_tot_q else ThemeFactory.COL_TEXT_SUB,
+				sides_done_q >= sides_tot_q
+			)
+			foot_row.add_child(s_lbl)
+			var r_lbl: Label = UiWidgets.make_label("称号「%s」" % String(qs.get("badge_title", "")), 12, ThemeFactory.COL_GOLD_DARK, true)
+			r_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			r_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			r_lbl.clip_text = true
+			r_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			foot_row.add_child(r_lbl)
 		_guide_card.visible = true
 		if _office_view != null:
 			_office_view.set_guide_visible(true)
@@ -5633,6 +5700,7 @@ func _refresh_guide_card() -> void:
 
 	# 引导回退（退租 / 解聘后某一步重新变成未完成）：内容盒必须恢复可见，并清掉已过期的完成反馈卡，
 	# 否则引导卡会显示出来却是空的、「立即前往」点不到。
+	_guide_card.add_theme_stylebox_override("panel", ThemeFactory.make_hud_island_box(false, 12, 12, 9, 10))
 	_guide_box.visible = true
 	if _onboarding_done_card != null and is_instance_valid(_onboarding_done_card):
 		_onboarding_done_card.queue_free()
@@ -5665,8 +5733,8 @@ func _refresh_guide_card() -> void:
 	var b_fold: Button = Button.new()
 	b_fold.text = "▾" if _guide_collapsed else "▴"
 	b_fold.tooltip_text = "展开/收起引导说明"
-	b_fold.custom_minimum_size = Vector2(24, 24)
-	ThemeFactory.style_hud_button(b_fold, ThemeFactory.COL_GOLD, 4, 4, 1)
+	b_fold.custom_minimum_size = Vector2(26, 26)
+	ThemeFactory.style_hud_button(b_fold, ThemeFactory.COL_PRIMARY, 6, 4, 2)
 	b_fold.pressed.connect(func() -> void:
 		_guide_collapsed = not _guide_collapsed
 		_refresh_guide_card()
@@ -5701,6 +5769,25 @@ func _refresh_guide_card() -> void:
 		var then_lbl: Label = UiWidgets.make_label("完成后：%s" % String(next_step["then"]), 11, ThemeFactory.COL_PRIMARY)
 		then_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_guide_box.add_child(then_lbl)
+
+
+func _split_quest_path_label(raw_label: String, idx: int) -> Dictionary:
+	var letter: String = "A" if idx == 0 else "B"
+	var tag: String = "路线%s" % letter
+	var desc: String = raw_label.strip_edges()
+	var sep_pos: int = desc.find("：")
+	if sep_pos < 0:
+		sep_pos = desc.find(":")
+	if sep_pos > 0:
+		var head: String = desc.substr(0, sep_pos).strip_edges()
+		desc = desc.substr(sep_pos + 1).strip_edges()
+		var lp: int = head.find("（")
+		var rp: int = head.find("）")
+		if lp >= 0 and rp > lp + 1:
+			tag = "路线%s · %s" % [letter, head.substr(lp + 1, rp - lp - 1).strip_edges()]
+		elif not head.is_empty():
+			tag = head
+	return {"tag": tag, "desc": desc}
 
 
 func _guide_goto(goto_mode: String, panel_id: String, panel_arg: int) -> void:
@@ -5770,12 +5857,12 @@ func _show_onboarding_done_card() -> void:
 	var b_adv_now: Button = Button.new()
 	b_adv_now.text = "推进首月 →"
 	b_adv_now.tooltip_text = "立即结算本月经营并进入下一月（等同点击右下角「推进1月」或按 Space）"
-	b_adv_now.custom_minimum_size = Vector2(78, 24)
-	b_adv_now.add_theme_font_size_override("font_size", 11)
-	b_adv_now.add_theme_stylebox_override("normal", ThemeFactory.make_box(Color("#D49B38"), Color("#F0CA7A"), 5, 1, 8, 2))
-	b_adv_now.add_theme_stylebox_override("hover", ThemeFactory.make_box(Color("#E2AC4A"), Color("#FFF0C0"), 5, 1, 8, 2))
-	b_adv_now.add_theme_color_override("font_color", Color("#17201C"))
-	b_adv_now.add_theme_color_override("font_hover_color", Color("#101714"))
+	b_adv_now.custom_minimum_size = Vector2(78, 26)
+	b_adv_now.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(11))
+	b_adv_now.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_GOLD, ThemeFactory.COL_GOLD_DARK, 6, 1, 8, 2))
+	b_adv_now.add_theme_stylebox_override("hover", ThemeFactory.make_box(ThemeFactory.COL_GOLD.lightened(0.08), ThemeFactory.COL_GOLD_DARK, 6, 1, 8, 2))
+	b_adv_now.add_theme_color_override("font_color", ThemeFactory.COL_BRAND_NAVY)
+	b_adv_now.add_theme_color_override("font_hover_color", ThemeFactory.COL_BRAND_NAVY)
 	UiWidgets.attach_button_juice(b_adv_now)
 	b_adv_now.pressed.connect(func() -> void:
 		_hide_done_card_if_still_done()
@@ -5785,8 +5872,8 @@ func _show_onboarding_done_card() -> void:
 	var b_close_d: Button = Button.new()
 	b_close_d.text = "×"
 	b_close_d.tooltip_text = "收起完成提示并进入时代主线"
-	b_close_d.custom_minimum_size = Vector2(24, 24)
-	ThemeFactory.style_hud_button(b_close_d, ThemeFactory.COL_GOLD, 4, 4, 1)
+	b_close_d.custom_minimum_size = Vector2(26, 26)
+	ThemeFactory.style_hud_button(b_close_d, ThemeFactory.COL_PRIMARY, 6, 4, 2)
 	b_close_d.pressed.connect(_hide_done_card_if_still_done)
 	hdr_h.add_child(b_close_d)
 	var hint_s: String = "点击「推进首月」或右下角「推进1月」结算本月；1984 年 4 月会有一次时代事件弹窗，需要你二选一。" if (state.year == 1984 and state.month < 4) else "点击「推进首月」或右下角「推进1月」推进经营；后续各年代将陆续触发时代事件弹窗，把握风口抉择。"

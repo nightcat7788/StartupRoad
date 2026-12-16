@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 407,
-  "uncompressed_bytes": 58074929,
+  "uncompressed_bytes": 58079430,
   "files": [
     {
       "path": ".agents/specs/20261215-endgame-score-rebalance-ui.md",
@@ -1720,8 +1720,8 @@
     },
     {
       "path": "godot_v2/scenes/main.gd",
-      "size": 260684,
-      "sha256": "282d91fc4eb1aae2609efa590b7d7bae5598bf9d60b0f26b8d3589b7c190f1f5"
+      "size": 265185,
+      "sha256": "ca883f9fbc872d0e6726a4a4b349700d337b01cc286301ccbc165b38607ef073"
     },
     {
       "path": "godot_v2/scenes/main.tscn",
