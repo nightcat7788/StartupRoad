@@ -5,14 +5,17 @@ extends RefCounted
 
 
 class DashedFrame extends PanelContainer:
-	# 对照设计稿 #18「未签约招募卡」：金色圆角虚线外框（StyleBoxFlat 不支持虚线，故自绘）
+	# 未签约招募卡 / 待解锁预览卡：圆角虚线外框（StyleBoxFlat 不支持虚线，故自绘）
 	var dash_color: Color = ThemeFactory.COL_AMBER
 	var dash_w: float = 2.0
 	var corner_r: float = 11.0
 
-	func _init() -> void:
+	func _init(bg: Color = ThemeFactory.COL_SURFACE_WARM, p_dash_color: Color = ThemeFactory.COL_AMBER) -> void:
+		dash_color = p_dash_color
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_WARM, Color(0, 0, 0, 0), 11, 0, 13, 11, 0))
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		size_flags_vertical = Control.SIZE_EXPAND_FILL
+		add_theme_stylebox_override("panel", ThemeFactory.make_box(bg, Color(0, 0, 0, 0), 11, 0, 12, 9, 0))
 
 	func _draw() -> void:
 		if size.x < 24.0 or size.y < 24.0:
@@ -30,9 +33,10 @@ class DashedFrame extends PanelContainer:
 				continue
 			var t: float = 0.0
 			while t < seg_len - 0.01:
-				var step: float = minf(period - phase, seg_len - t)
+				var limit: float = on_len if phase < on_len else period
+				var step: float = minf(limit - phase, seg_len - t)
 				if phase < on_len:
-					draw_line(a.lerp(b, t / seg_len), a.lerp(b, (t + step) / seg_len), dash_color, dash_w)
+					draw_line(a.lerp(b, t / seg_len), a.lerp(b, (t + step) / seg_len), dash_color, dash_w, true)
 				t += step
 				phase += step
 				if phase >= period - 0.01:
@@ -83,6 +87,8 @@ static func render(
 		state.distributors.size(), avail.size(), last_d_u, ThemeFactory.fmt_compact_money(last_d_rev)
 	], ThemeFactory.FONT_CARD_TITLE, ThemeFactory.COL_TEXT, true)
 	head_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head_title.clip_text = true
+	head_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	head_top.add_child(head_title)
 	var dist_pips: UiWidgets.SlotPipBar = UiWidgets.SlotPipBar.new(state.distributors.size(), avail.size())
 	dist_pips.name = "DistributorSlotPips"
@@ -116,13 +122,18 @@ static func render(
 	pol_desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hv.add_child(pol_desc_l)
 
-	if state.own_products.is_empty():
+	var active_own_cnt: int = 0
+	for op_chk in state.own_products:
+		if not bool((op_chk as Dictionary).get("obsolete", false)):
+			active_own_cnt += 1
+
+	if active_own_cnt <= 0:
 		var emp_o: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_AMBER, ThemeFactory.COL_AMBER_SOFT)
 		body.add_child(emp_o)
 		var ev_o: HBoxContainer = HBoxContainer.new()
 		ev_o.add_theme_constant_override("separation", 10)
 		emp_o.add_child(ev_o)
-		var el_o: Label = UiWidgets.make_label("当前尚未上市自研产品：请先在研发中心立项推出首款自研新品，即可开启招募全国代理商！", ThemeFactory.FONT_META, ThemeFactory.COL_AMBER_HOVER, true)
+		var el_o: Label = UiWidgets.make_label("当前尚无在售自研产品：请先在研发中心立项推出首款自研新品，即可开启招募全国代理商！", ThemeFactory.FONT_META, ThemeFactory.COL_AMBER_HOVER, true)
 		el_o.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		el_o.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		ev_o.add_child(el_o)
@@ -139,74 +150,86 @@ static func render(
 		)
 		ev_o.add_child(b_rd)
 
-	var visible_dists: Array = []
-	for raw_d_chk in avail:
-		var dc: Dictionary = raw_d_chk as Dictionary
-		if bool(dc.get("signed", false)) or bool(dc.get("can_recruit", false)):
-			visible_dists.append(dc)
+	# 展示当前年代全部已开放分销商（与抬头「已签约 X / Y 家」一致），按 已签约 → 可招募 → 待解锁 排序
+	var ordered_dists: Array = []
+	for bucket in range(3):
+		for raw_d_chk in avail:
+			var dc: Dictionary = raw_d_chk as Dictionary
+			var d_signed: bool = bool(dc.get("signed", false))
+			var d_rec: bool = bool(dc.get("can_recruit", false))
+			var b_idx: int = 0 if d_signed else (1 if d_rec else 2)
+			if b_idx == bucket:
+				ordered_dists.append(dc)
 
-	if visible_dists.is_empty() and not state.own_products.is_empty():
+	if ordered_dists.is_empty():
 		var emp_d: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
 		body.add_child(emp_d)
-		var emp_d_l: Label = UiWidgets.make_label("当前暂无已达合作门槛的全国分销商，提升企业声望或自研产品竞争力后将陆续开放签约。", ThemeFactory.FONT_META, ThemeFactory.COL_MUTED)
+		var emp_d_l: Label = UiWidgets.make_label("当前年代暂无开放的全国分销商，随年代演进将陆续解锁合作渠道。", ThemeFactory.FONT_META, ThemeFactory.COL_MUTED)
 		emp_d_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		emp_d.add_child(emp_d_l)
+		return
 
 	var vp_w: float = body.get_viewport_rect().size.x if body.is_inside_tree() else 1280.0
 	var grid: GridContainer = GridContainer.new()
-	grid.columns = ThemeFactory.responsive_grid_columns(vp_w, 2, 430.0)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.columns = 1 if ordered_dists.size() == 1 else ThemeFactory.responsive_grid_columns(vp_w, 2, 430.0)
 	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 12)
+	grid.add_theme_constant_override("v_separation", 10)
 	body.add_child(grid)
 
-	for raw_it in visible_dists:
+	for raw_it in ordered_dists:
 		var it: Dictionary = raw_it as Dictionary
 		var did: String = String(it["id"])
 		var is_signed: bool = bool(it["signed"])
+		var can_rec: bool = bool(it["can_recruit"])
 		var rec: Dictionary = it.get("record", {}) as Dictionary
 		var vb: VBoxContainer = VBoxContainer.new()
-		vb.add_theme_constant_override("separation", 6)
+		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		vb.add_theme_constant_override("separation", 5)
 		if is_signed:
 			var card: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(
 				ThemeFactory.COL_GREEN,
 				ThemeFactory.COL_SURFACE_SAGE,
-				false, 11, 9
+				false, 11, 8
 			)
+			card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 			grid.add_child(card)
 			card.add_child(vb)
 		else:
-			# 对照设计稿 #18：未签约「可招募」渠道卡改用金色圆角虚线外框
-			var d_card: DashedFrame = DashedFrame.new()
-			d_card.dash_color = ThemeFactory.COL_AMBER
+			var d_bg: Color = ThemeFactory.COL_SURFACE_WARM if can_rec else ThemeFactory.COL_SURFACE_ALT
+			var d_col: Color = ThemeFactory.COL_AMBER if can_rec else ThemeFactory.COL_BORDER
+			var d_card: DashedFrame = DashedFrame.new(d_bg, d_col)
 			grid.add_child(d_card)
 			d_card.add_child(vb)
 
-		# 标题行：名称 + 右上角渠道编号（对照图3「#457388 / 华东长三角数网」）
+		# 标题行：渠道名称 + 右上角开放年份标签（避免暴露内部英文 ID）
 		var title_row: HBoxContainer = HBoxContainer.new()
 		title_row.add_theme_constant_override("separation", 8)
 		vb.add_child(title_row)
-		var title_l: Label = UiWidgets.make_label(String(it["name"]), 16, ThemeFactory.COL_TEXT, true)
+		var title_l: Label = UiWidgets.make_label(String(it["name"]), 16, ThemeFactory.COL_TEXT if (is_signed or can_rec) else ThemeFactory.COL_TEXT_SUB, true)
 		title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		title_row.add_child(title_l)
-		title_row.add_child(UiWidgets.make_label("#%s" % did.to_upper(), ThemeFactory.FONT_META, ThemeFactory.COL_MUTED, true))
+		title_row.add_child(UiWidgets.make_label("%d年开放" % int(it.get("open_year", 1984)), ThemeFactory.FONT_META, ThemeFactory.COL_MUTED, true))
 
-		# 状态徽章行（对照图3：核心总代·正常履约 / ▲连续断货预警 / 可招募·条件）
+		# 状态徽章行（正常履约 / ▲连续断货预警 / 可招募 / 条件未达）
 		var tags: HFlowContainer = HFlowContainer.new()
 		tags.add_theme_constant_override("h_separation", 5)
 		tags.add_theme_constant_override("v_separation", 4)
 		vb.add_child(tags)
+		var starve_m: int = int(rec.get("starve_months", 0)) if is_signed else 0
+		var t_d: Dictionary = MarketSim.distributor_tier_info(rec) if is_signed else {}
 		if is_signed:
-			var starve_m: int = int(rec.get("starve_months", 0))
 			if starve_m >= 2:
 				tags.add_child(UiWidgets.make_badge("▲ 连续断货预警", ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
 			else:
 				tags.add_child(UiWidgets.make_badge("正常履约", ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
 		else:
 			tags.add_child(UiWidgets.make_badge(
-				"可招募" if bool(it["can_recruit"]) else "条件未达",
-				ThemeFactory.COL_AMBER_SOFT if bool(it["can_recruit"]) else ThemeFactory.COL_SURFACE_ALT,
-				ThemeFactory.COL_AMBER_HOVER if bool(it["can_recruit"]) else ThemeFactory.COL_TEXT_SUB
+				"可招募" if can_rec else "条件未达",
+				ThemeFactory.COL_AMBER_SOFT if can_rec else ThemeFactory.COL_SURFACE,
+				ThemeFactory.COL_AMBER_HOVER if can_rec else ThemeFactory.COL_MUTED
 			))
 		tags.add_child(UiWidgets.make_badge(String(it["region"]), ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY))
 		var pref_k: String = String(it.get("kind_pref", "any"))
@@ -217,7 +240,6 @@ static func render(
 		else:
 			tags.add_child(UiWidgets.make_badge("全品类通吃", ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_TEXT_SUB))
 		if is_signed:
-			var t_d: Dictionary = MarketSim.distributor_tier_info(rec)
 			var t_lv_d: int = int(t_d.get("tier", 1))
 			tags.add_child(UiWidgets.make_badge(
 				String(t_d["label"]) + ((" +%d%%量" % int(round(float(t_d["vol_bonus"]) * 100.0))) if t_lv_d > 1 else ""),
@@ -235,17 +257,25 @@ static func render(
 
 		if is_signed:
 			var lp: String = String(rec.get("last_product", ""))
+			var lm_sold: int = int(rec.get("last_month_sold", 0))
+			var lm_rev: int = int(rec.get("last_month_rev", 0))
+			var sold_col: Color = ThemeFactory.COL_AMBER_HOVER if starve_m >= 2 else (ThemeFactory.COL_MUTED if lm_sold <= 0 else ThemeFactory.COL_PRIMARY)
+			var rev_col: Color = ThemeFactory.COL_AMBER_HOVER if starve_m >= 2 else (ThemeFactory.COL_MUTED if lm_rev <= 0 else ThemeFactory.COL_GREEN_DARK)
 			vb.add_child(UiWidgets.make_metric_triplet_bay([
-				{"label": "上月提货", "value": "%d 套" % int(rec.get("last_month_sold", 0)), "color": ThemeFactory.COL_PRIMARY},
-				{"label": "上月回款", "value": ThemeFactory.fmt_compact_money(int(rec.get("last_month_rev", 0))), "color": ThemeFactory.COL_GREEN_DARK},
+				{"label": "上月提货", "value": "%d 套" % lm_sold, "color": sold_col},
+				{"label": "上月回款", "value": ThemeFactory.fmt_compact_money(lm_rev), "color": rev_col},
 				{"label": "累计分销%s" % (("·" + lp.left(4)) if not lp.is_empty() else ""), "value": "%d 套 (%s)" % [int(rec.get("total_sold", 0)), ThemeFactory.fmt_compact_money(int(rec.get("total_revenue", 0)))], "color": ThemeFactory.COL_TEXT},
 			], true))
 		else:
 			vb.add_child(UiWidgets.make_metric_triplet_bay([
-				{"label": "预计月提货", "value": "~%d 套/月" % int(it["est_monthly_units"]), "color": ThemeFactory.COL_PRIMARY},
-				{"label": "渠道签约费", "value": ThemeFactory.fmt_compact_money(int(it["sign_cost"])), "color": ThemeFactory.COL_AMBER_HOVER},
-				{"label": "渠道性质", "value": "不占门店客流", "color": ThemeFactory.COL_GREEN_DARK},
+				{"label": "预计月提货", "value": "~%d 套/月" % int(it["est_monthly_units"]), "color": ThemeFactory.COL_PRIMARY if can_rec else ThemeFactory.COL_TEXT_SUB},
+				{"label": "渠道签约费", "value": ThemeFactory.fmt_compact_money(int(it["sign_cost"])), "color": ThemeFactory.COL_AMBER_HOVER if can_rec else ThemeFactory.COL_TEXT_SUB},
+				{"label": "渠道性质", "value": "不占门店客流", "color": ThemeFactory.COL_GREEN_DARK if can_rec else ThemeFactory.COL_MUTED},
 			], true))
+
+		var spacer: Control = Control.new()
+		spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		vb.add_child(spacer)
 
 		var act_h: HBoxContainer = HBoxContainer.new()
 		act_h.add_theme_constant_override("separation", 8)
@@ -261,10 +291,31 @@ static func render(
 				28.0
 			)
 			act_h.add_child(b_term)
-		elif bool(it["can_recruit"]):
+			var prog_txt: String = ""
+			var prog_col: Color = ThemeFactory.COL_MUTED
+			if starve_m >= 2:
+				prog_txt = "已连续断货 %d 个月 · 请补足自研现货" % starve_m
+				prog_col = ThemeFactory.COL_AMBER_HOVER
+			else:
+				var nxt_u: int = int(t_d.get("next_units", 0))
+				var cur_u: int = int(t_d.get("sold", 0))
+				if nxt_u > cur_u:
+					var nxt_nm: String = "核心伙伴" if int(t_d.get("tier", 1)) == 1 else "战略总代"
+					prog_txt = "距「%s」还差 %d 套" % [nxt_nm, nxt_u - cur_u]
+				else:
+					prog_txt = "已晋级最高「战略总代」· 提货量 +30%"
+					prog_col = ThemeFactory.COL_GREEN_DARK
+			var prog_l: Label = UiWidgets.make_label(prog_txt, ThemeFactory.FONT_META, prog_col, starve_m >= 2)
+			prog_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			prog_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			prog_l.clip_text = true
+			prog_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			act_h.add_child(prog_l)
+		elif can_rec:
 			var s_cost: int = int(it["sign_cost"])
 			var b_rec: Button = Button.new()
 			b_rec.text = "招募签约 (%s)" % ThemeFactory.fmt_compact_money(s_cost)
+			b_rec.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b_rec.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(30.0))
 			ThemeFactory.style_role_button(b_rec, "positive", 6)
 			UiWidgets.attach_button_juice(b_rec)
@@ -273,9 +324,13 @@ static func render(
 			b_rec.pressed.connect(func() -> void: on_notify.call(MarketSim.recruit_distributor(state, data, did_cap2), "unlock"))
 			act_h.add_child(b_rec)
 		else:
+			var lk_msg: String = String(it.get("lock_reason", "未满足条件"))
 			var b_lk: Button = Button.new()
-			b_lk.text = String(it.get("lock_reason", "未满足条件"))
+			b_lk.text = lk_msg
+			b_lk.tooltip_text = lk_msg
 			b_lk.disabled = true
+			b_lk.clip_text = true
+			b_lk.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			b_lk.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b_lk.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(28.0))
 			ThemeFactory.style_ghost_button(b_lk, ThemeFactory.COL_MUTED, 7)

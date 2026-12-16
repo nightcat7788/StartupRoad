@@ -128,7 +128,7 @@ static func render(
 		mbadges.add_child(ov_b)
 	if not state.distributors.is_empty():
 		var dist_pol_i: Dictionary = MarketSim.distributor_policy_info(state.distributor_policy)
-		var dist_b: Control = UiWidgets.make_badge("下游代理 %d家 · %s" % [state.distributors.size(), String(dist_pol_i["name"])], ThemeFactory.COL_AGENCY_SOFT, ThemeFactory.COL_AGENCY_DARK)
+		var dist_b: Control = UiWidgets.make_badge("下游代理 %d 家 · %s" % [state.distributors.size(), String(dist_pol_i["name"])], ThemeFactory.COL_AGENCY_SOFT, ThemeFactory.COL_AGENCY_DARK)
 		dist_b.tooltip_text = "已签约 %d 家下游分销代理商（%s），每月自动从自研现货批量提货，不占用自有门店客流上限" % [state.distributors.size(), String(dist_pol_i["desc"])]
 		mbadges.add_child(dist_b)
 	if mbadges.get_child_count() > 0:

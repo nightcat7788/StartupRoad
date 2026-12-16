@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 392,
-  "uncompressed_bytes": 51610199,
+  "uncompressed_bytes": 51613027,
   "files": [
     {
       "path": ".agents/specs/20261215-endgame-score-rebalance-ui.md",
@@ -1835,8 +1835,8 @@
     },
     {
       "path": "godot_v2/ui/panels/market/market_distributors_view.gd",
-      "size": 13958,
-      "sha256": "e99231c0f12e08aeb0f08bcc2bd3788c59b95ce8ef01bbc0544bd491a4a9af0d"
+      "size": 16785,
+      "sha256": "b7f6bca1625acfc2a6471a82b4f855e7d89fe024201266554a2612f26b5944e1"
     },
     {
       "path": "godot_v2/ui/panels/market/market_orders_view.gd",
@@ -1865,8 +1865,8 @@
     },
     {
       "path": "godot_v2/ui/panels/market_panel.gd",
-      "size": 10117,
-      "sha256": "ffa107557efca6b62eb8cb1be5a6020a851cff66156fc426ee203dadae192a5e"
+      "size": 10118,
+      "sha256": "b11d51affac3a2ededc569006dc8a3daba417850c42405d1bd91a56c6c6e8f60"
     },
     {
       "path": "godot_v2/ui/panels/newspaper_panel.gd",
