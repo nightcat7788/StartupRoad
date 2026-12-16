@@ -27,7 +27,7 @@ static func render(
 
 	# Opt1 地标详情抽屉顶栏（统一浅瓷白抬头，与全部弹窗一致）
 	var hdr_bar: PanelContainer = PanelContainer.new()
-	hdr_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 10, 1, 12, 9, 2))
+	hdr_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 10, 1, 12, 7, 2))
 	drawer_body.add_child(hdr_bar)
 	var top_h: HBoxContainer = HBoxContainer.new()
 	top_h.add_theme_constant_override("separation", 10)
@@ -61,14 +61,14 @@ static func render(
 		var fl_cnt: int = int(lm.get("floors", 8))
 		var star_lbl: String = "★★★★★ 地标之王" if fl_cnt >= 22 else ("★★★★ 黄金地段" if (fl_cnt >= 14 or is_vac) else "★★★ 核心旺铺")
 		var z_short: String = ("在建工程 · 剩%d月" % int(site.get("build_months_left", 1))) if is_constructing else ("储备空地 · 可自建" if is_vac_unbuilt_p else ("工业制造基地" if ztype == "factory" else ("科研软件园" if ztype == "rd_office" else ("商业卖场旺铺" if ztype == "mall" else "综合商办核心"))))
-		# 精简建筑插画台高度（144 -> 124）为顶部引导细条与底部双操作键留出舒适底边距
+		# 精简建筑插画台高度（124 -> 112）为顶部引导细条与底部店长操作键留出充足首屏空间
 		var stage_wrap: Control = Control.new()
-		stage_wrap.custom_minimum_size = Vector2(0, 124)
+		stage_wrap.custom_minimum_size = Vector2(0, 112)
 		stage_wrap.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 		drawer_body.add_child(stage_wrap)
 		var stage: UiWidgets.ArchitecturalPreviewStage = UiWidgets.ArchitecturalPreviewStage.new(btex, z_short, star_lbl, is_vac_unbuilt_p)
 		stage.set_anchors_preset(Control.PRESET_FULL_RECT)
-		stage.custom_minimum_size = Vector2(0, 124)
+		stage.custom_minimum_size = Vector2(0, 112)
 		stage_wrap.add_child(stage)
 
 	var cur_r: int = EstateSim.current_rent(lm, state.year)
@@ -105,7 +105,7 @@ static func render(
 	dist_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(
 		ThemeFactory.COL_SURFACE_RAISED,
 		ThemeFactory.COL_CARD_BORDER,
-		9, 1, 10, 6
+		9, 1, 10, 5
 	))
 	drawer_body.add_child(dist_card)
 	var dv_d: VBoxContainer = VBoxContainer.new()
@@ -344,7 +344,8 @@ static func render(
 		st_card.add_child(sv)
 		var is_own: bool = String(site["mode"]) == "owned"
 		var site_role: String = String(site.get("role", ""))
-		sv.add_child(UiWidgets.make_label("已入驻 · %s · Lv.%d" % [String(EstateSim.ROLE_LABELS.get(site_role, "据点")), int(site["level"])], 15, ThemeFactory.COL_GREEN_DARK, true))
+		var disp_lv: int = maxi(int(site.get("level", 1)), state.office_tier) if site_role == "hq" else int(site.get("level", 1))
+		sv.add_child(UiWidgets.make_label("已入驻 · %s · Lv.%d" % [String(EstateSim.ROLE_LABELS.get(site_role, "据点")), disp_lv], 15, ThemeFactory.COL_GREEN_DARK, true))
 		var r_bd_st: Dictionary = EstateSim.site_monthly_rental_breakdown(state, data, site) if is_own else {}
 		var own_inc_st: int = int(r_bd_st.get("total", 0))
 		var npc_inc_st: int = int(r_bd_st.get("npc_rent", 0))
@@ -361,9 +362,14 @@ static func render(
 		rs_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		sv.add_child(rs_lbl)
 		if site_role == "hq":
-			var b_enter_off: Button = UiWidgets.make_icon_button("进入公司总部实景 →", "dashboard")
-			b_enter_off.custom_minimum_size = Vector2(0, 38)
-			ThemeFactory.style_role_button(b_enter_off, "gold")
+			var b_enter_off: Button = Button.new()
+			b_enter_off.text = "进入公司总部实景 →"
+			b_enter_off.alignment = HORIZONTAL_ALIGNMENT_CENTER
+			b_enter_off.custom_minimum_size = Vector2(0, 34)
+			b_enter_off.add_theme_font_override("font", ThemeFactory.get_bold_font())
+			b_enter_off.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(13))
+			ThemeFactory.style_role_button(b_enter_off, "gold", 8)
+			UiWidgets.attach_button_juice(b_enter_off)
 			b_enter_off.pressed.connect(on_office_view)
 			drawer_body.add_child(b_enter_off)
 
@@ -549,7 +555,7 @@ static func _render_site_manager_card(
 	var mgr_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GOLD if not mgr.is_empty() else ThemeFactory.COL_BORDER, ThemeFactory.COL_AMBER_SOFT if not mgr.is_empty() else ThemeFactory.COL_SURFACE_ALT)
 	drawer_body.add_child(mgr_card)
 	var mv: VBoxContainer = VBoxContainer.new()
-	mv.add_theme_constant_override("separation", 6)
+	mv.add_theme_constant_override("separation", 4)
 	mgr_card.add_child(mv)
 	var mgr_txt: String = "坐镇店长：%s（商务 %d）" % [String(mgr.get("name", "")), int(mgr.get("biz_skill", 60))] if not mgr.is_empty() else "坐镇店长：暂未指派（派驻销售骨干可强化门店转化）"
 	var mgr_lbl: Label = UiWidgets.make_label(mgr_txt, 12, ThemeFactory.COL_TEXT, true)
@@ -603,7 +609,7 @@ static func _render_occupants_card(
 	on_open_panel: Callable
 ) -> void:
 	var occ_card: PanelContainer = PanelContainer.new()
-	occ_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_HUD_MUTED, 10, 1, 12, 8))
+	occ_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_HUD_MUTED, 10, 1, 12, 6))
 	drawer_body.add_child(occ_card)
 	var ov: VBoxContainer = VBoxContainer.new()
 	ov.add_theme_constant_override("separation", 5)
