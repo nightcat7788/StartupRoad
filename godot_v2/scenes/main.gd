@@ -127,6 +127,10 @@ var _hof_recorded_for_run: bool = false
 var _toast_panel: PanelContainer = null
 var _toast_lbl: Label = null
 var _toast_timer: float = 0.0
+const ROUTINE_TOAST_MAX: int = 3
+const ROUTINE_TOAST_TTL: float = 4.5
+var _toast_stack: VBoxContainer = null
+var _routine_toasts: Array[Dictionary] = []
 var _banner_panel: PanelContainer = null
 var _banner_title: Label = null
 var _banner_sub: Label = null
@@ -213,6 +217,7 @@ var _notice_queue: Array = []
 var _seen_ipo_celebration: bool = false
 var _seen_ma_count: int = 0
 var _seen_summit_count: int = 0
+var _seen_exec_map: Dictionary = {"cto": -1, "coo": -1, "cfo": -1}
 
 # 自动画质降档（卡顿兜底）：连续 AUTO_QUALITY_LOW_SECONDS 秒低于 AUTO_QUALITY_LOW_FPS 时降一档。
 # 只降不升（避免来回抖动）；玩家手动改过画质后（graphics_quality 值发生变化）永久交还控制权。
@@ -489,6 +494,11 @@ func _apply_mobile_safe_area() -> void:
 		_diorama_exit_btn.offset_right = -16 - pr
 		_diorama_exit_btn.offset_top = -48 - pb
 		_diorama_exit_btn.offset_bottom = -14 - pb
+	if _toast_stack != null:
+		_toast_stack.offset_left = -418.0 - float(pr)
+		_toast_stack.offset_right = -64.0 - float(pr)
+		_toast_stack.offset_top = -246.0 - float(pb)
+		_toast_stack.offset_bottom = -70.0 - float(pb)
 	if _office_view != null:
 		_office_view.apply_safe_area(pl, pt, pr, pb)
 
@@ -512,6 +522,8 @@ func _process(delta: float) -> void:
 		if _banner_timer <= 0.0 and _banner_panel != null:
 			_banner_panel.visible = false
 			_refresh_milestone_ribbon()
+	if not _routine_toasts.is_empty():
+		_step_routine_toasts(delta)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -3304,6 +3316,7 @@ func _build_bottom_dock_and_turn_pod() -> void:
 	ThemeFactory.style_hud_button(_diorama_exit_btn, ThemeFactory.COL_GOLD, 8, 10, 5)
 	_diorama_exit_btn.pressed.connect(func() -> void: _set_diorama_mode(false))
 	_game_layer.add_child(_diorama_exit_btn)
+	_build_routine_toast_stack()
 
 
 func _build_modal_panels_layer() -> void:
@@ -3383,6 +3396,9 @@ func _build_modal_panels_layer() -> void:
 		}
 		_panels.open_notice_panel("product_launch", pl_payload, _notice_queue.size())
 		_play_launch_gala_celebration(prod_dict)
+		var pname_fx: String = String(prod_dict.get("name", "自研新品"))
+		_trigger_active_floating_gain("★ 新品首发 · %s" % pname_fx, ThemeFactory.COL_GOLD_LIGHT, "lab")
+		_trigger_office_celebration("★ 新品首发 · %s ★" % pname_fx)
 	)
 	_panels.ipo_completed_in_ui.connect(func(raised_cash: int) -> void:
 		var ipo_payload: Dictionary = {
@@ -3400,6 +3416,8 @@ func _build_modal_panels_layer() -> void:
 		}
 		_panels.open_notice_panel("important_notice", ipo_payload, _notice_queue.size())
 		_play_ipo_celebration(raised_cash)
+		_trigger_active_floating_gain("★ 敲钟上市 +%s" % ThemeFactory.fmt_compact_money(raised_cash), ThemeFactory.COL_GOLD_LIGHT, "boss")
+		_trigger_office_celebration("★ 敲钟上市 · %s ★" % (state.company_name if state != null else "本公司"))
 	)
 	_panels.office_view_requested.connect(func() -> void:
 		_panels.close_panel()
@@ -3937,6 +3955,8 @@ func _set_diorama_mode(on: bool) -> void:
 		_turn_pod.visible = not on
 	if _guide_wrap != null:
 		_guide_wrap.visible = not on
+	if _toast_stack != null:
+		_toast_stack.visible = not on
 	if on and _autopilot_popover != null:
 		_autopilot_popover.visible = false
 	_sync_map_overlay_visibility()
@@ -4207,6 +4227,146 @@ func _show_toast(msg: String) -> void:
 	UiWidgets.animate_fade_in(_toast_panel)
 
 
+func _build_routine_toast_stack() -> void:
+	if _game_layer == null or _toast_stack != null:
+		return
+	_toast_stack = VBoxContainer.new()
+	_toast_stack.name = "RoutineToastStack"
+	_toast_stack.anchor_left = 1.0
+	_toast_stack.anchor_right = 1.0
+	_toast_stack.anchor_top = 1.0
+	_toast_stack.anchor_bottom = 1.0
+	_toast_stack.offset_left = -418.0
+	_toast_stack.offset_right = -64.0
+	_toast_stack.offset_top = -246.0
+	_toast_stack.offset_bottom = -70.0
+	_toast_stack.alignment = BoxContainer.ALIGNMENT_END
+	_toast_stack.add_theme_constant_override("separation", 6)
+	_toast_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_game_layer.add_child(_toast_stack)
+
+
+func _clear_routine_toasts() -> void:
+	for entry in _routine_toasts:
+		var node_v: Variant = entry.get("node", null)
+		if node_v is Control and is_instance_valid(node_v):
+			var ctrl: Control = node_v as Control
+			if ctrl.get_parent() != null:
+				ctrl.get_parent().remove_child(ctrl)
+			ctrl.queue_free()
+	_routine_toasts.clear()
+
+
+func _dismiss_routine_toast_entry(idx: int) -> void:
+	if idx < 0 or idx >= _routine_toasts.size():
+		return
+	var entry: Dictionary = _routine_toasts[idx]
+	_routine_toasts.remove_at(idx)
+	var node_v: Variant = entry.get("node", null)
+	if node_v is Control and is_instance_valid(node_v):
+		var ctrl: Control = node_v as Control
+		if ctrl.get_parent() != null:
+			ctrl.get_parent().remove_child(ctrl)
+		ctrl.queue_free()
+
+
+func _on_routine_toast_clicked(card: Control, target_panel: String, target_arg: int) -> void:
+	for i in range(_routine_toasts.size() - 1, -1, -1):
+		if _routine_toasts[i].get("node", null) == card:
+			_dismiss_routine_toast_entry(i)
+			break
+	if _audio != null:
+		_audio.play_sfx("click")
+	if not target_panel.is_empty():
+		_open_ui_panel(target_panel, target_arg)
+
+
+func _push_routine_toast(text: String, accent_col: Color, target_panel: String = "newspaper", target_arg: int = -1) -> void:
+	if _toast_stack == null or text.strip_edges().is_empty():
+		return
+	while _routine_toasts.size() >= ROUTINE_TOAST_MAX:
+		_dismiss_routine_toast_entry(0)
+	var card: PanelContainer = PanelContainer.new()
+	card.mouse_filter = Control.MOUSE_FILTER_PASS
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	card.custom_minimum_size = Vector2(336.0, 36.0)
+	var norm_sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, Color(accent_col.r, accent_col.g, accent_col.b, 0.72), 9, 1, 12, 7, 8)
+	norm_sb.border_width_left = 3
+	var hov_sb: StyleBoxFlat = norm_sb.duplicate() as StyleBoxFlat
+	hov_sb.border_color = accent_col
+	hov_sb.bg_color = ThemeFactory.COL_HUD_BG.lightened(0.06)
+	card.add_theme_stylebox_override("panel", norm_sb)
+
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(row)
+
+	var lbl: Label = UiWidgets.make_label(text, 12, ThemeFactory.COL_HUD_TEXT, true)
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lbl.clip_text = true
+	lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(lbl)
+
+	var cta: Label = UiWidgets.make_label("详阅 →", 11, accent_col, true)
+	cta.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(cta)
+
+	card.mouse_entered.connect(func() -> void:
+		card.add_theme_stylebox_override("panel", hov_sb)
+	)
+	card.mouse_exited.connect(func() -> void:
+		card.add_theme_stylebox_override("panel", norm_sb)
+	)
+	card.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton:
+			var mb: InputEventMouseButton = ev as InputEventMouseButton
+			if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+				card.accept_event()
+				_on_routine_toast_clicked(card, target_panel, target_arg)
+	)
+
+	_toast_stack.add_child(card)
+	_routine_toasts.append({
+		"node": card,
+		"age": 0.0,
+		"ttl": ROUTINE_TOAST_TTL,
+	})
+	UiWidgets.animate_fade_in(card)
+
+
+func _step_routine_toasts(delta: float) -> void:
+	for i in range(_routine_toasts.size() - 1, -1, -1):
+		var entry: Dictionary = _routine_toasts[i]
+		var nxt_age: float = float(entry.get("age", 0.0)) + delta
+		var ttl: float = maxf(0.1, float(entry.get("ttl", ROUTINE_TOAST_TTL)))
+		var node_v: Variant = entry.get("node", null)
+		if nxt_age >= ttl or not (node_v is Control) or not is_instance_valid(node_v):
+			_dismiss_routine_toast_entry(i)
+		else:
+			entry["age"] = nxt_age
+			var rem: float = ttl - nxt_age
+			if rem < 0.45:
+				(node_v as Control).modulate.a = clampf(rem / 0.45, 0.0, 1.0)
+
+
+func _trigger_active_floating_gain(text: String, col: Color, world_hint: String = "") -> void:
+	if text.is_empty():
+		return
+	if active_view == "office":
+		if _office_view != null and _office_view.visible:
+			_office_view.spawn_floating_gain(text, col, world_hint)
+	elif active_view == "city":
+		if _city_view != null and _city_view.visible:
+			_city_view.spawn_floating_gain(text, col, world_hint)
+
+
+func _trigger_office_celebration(label_text: String) -> void:
+	if active_view == "office" and _office_view != null and _office_view.visible:
+		_office_view.trigger_celebration_burst(label_text)
+
+
 func _build_milestone_banner() -> void:
 	var b_layer: CanvasLayer = CanvasLayer.new()
 	b_layer.layer = 8
@@ -4436,6 +4596,7 @@ func _reset_session_ui_state() -> void:
 		_save_flow.last_autosave_turn = -1
 	_notice_queue.clear()
 	_pending_grade_banner.clear()
+	_clear_routine_toasts()
 	if _notice_flow != null:
 		_notice_flow.clear()
 	_guide_first_pulse_done = false
@@ -4817,7 +4978,27 @@ func _on_advance_month() -> void:
 
 	var new_ach_titles: PackedStringArray = _collect_new_achievement_titles()
 	var queued_pop: bool = _enqueue_turn_notices(events, new_ach_titles)
-	var queued_gazette: bool = _enqueue_monthly_gazette(1)
+	var gaz_prio: Dictionary = NoticeFlowController.classify_monthly_gazette_priority(state, events)
+	var gazette_already_open: bool = _panels != null and _panels.visible and String(_panels.get("_current_panel")) == "monthly_gazette"
+	var should_pop_gazette: bool = gazette_already_open or bool(gaz_prio.get("interrupt", false))
+	var queued_gazette: bool = _enqueue_monthly_gazette(1) if should_pop_gazette else false
+
+	# 活态演出：仅对当前可见视图触发轻量飘字与办公欢呼
+	var sum_fx: Dictionary = state.last_month_summary
+	var net_fx: int = int(sum_fx.get("month_cash_delta", sum_fx.get("net_delta", 0)))
+	if net_fx > 0:
+		_trigger_active_floating_gain("+%s" % ThemeFactory.fmt_compact_money(net_fx), ThemeFactory.COL_GOLD_LIGHT, "boss")
+	elif net_fx < 0:
+		_trigger_active_floating_gain("%s" % ThemeFactory.fmt_compact_money(net_fx), Color(0.95, 0.45, 0.40, 1.0), "boss")
+	var dist_fx_amt: int = int(gaz_prio.get("dist_amount", 0))
+	if dist_fx_amt > 0:
+		_trigger_active_floating_gain("分销回款 +%s" % ThemeFactory.fmt_compact_money(dist_fx_amt), ThemeFactory.COL_GOLD_LIGHT, "sales")
+	for ev_fx in events:
+		if String((ev_fx as Dictionary).get("type", "")) == "research_completed":
+			var prod_fx_nm: String = String((ev_fx as Dictionary).get("title", "自研新品"))
+			_trigger_active_floating_gain("★ 新品首发 · %s" % prod_fx_nm, ThemeFactory.COL_GOLD_LIGHT, "lab")
+			_trigger_office_celebration("★ 新品首发 · %s ★" % prod_fx_nm)
+			break
 
 	if state.bankrupt or state.completed_43_years:
 		_notice_queue.clear()
@@ -4870,9 +5051,19 @@ func _on_advance_month() -> void:
 	if not opened_notice:
 		var sign_s: String = "+" if net_v >= 0 else ""
 		var as_tag: String = " · 已自动存盘" if did_autosave else ""
-		_show_toast("%s 结算完成 · 营收 %s · 净变动 %s%s%s" % [
-			state.date_string(), ThemeFactory.fmt_money(int(sum.get("revenue", 0))), sign_s, ThemeFactory.fmt_money(net_v), as_tag
-		])
+		if not should_pop_gazette:
+			var dist_s: String = (" · 分销 +%s" % ThemeFactory.fmt_compact_money(dist_fx_amt)) if dist_fx_amt > 0 else ""
+			var auto_n: int = int(gaz_prio.get("auto_ops_count", 0))
+			var auto_s: String = " · 托管已执行" if (dist_s.is_empty() and auto_n > 0) else ""
+			var accent_c: Color = ThemeFactory.COL_GOLD if net_v >= 0 else ThemeFactory.COL_AGENCY
+			var toast_txt: String = "📰 %s商报 · 净利 %s%s%s%s" % [
+				state.date_string(), sign_s, ThemeFactory.fmt_compact_money(net_v), dist_s, auto_s
+			]
+			_push_routine_toast(toast_txt, accent_c, "newspaper", -1)
+		else:
+			_show_toast("%s 结算完成 · 营收 %s · 净变动 %s%s%s" % [
+				state.date_string(), ThemeFactory.fmt_money(int(sum.get("revenue", 0))), sign_s, ThemeFactory.fmt_money(net_v), as_tag
+			])
 
 
 func _on_advance_quarter() -> void:
@@ -4886,6 +5077,9 @@ func _on_advance_quarter() -> void:
 	var cash_start: int = state.cash
 	var quarter_new_ach: PackedStringArray = PackedStringArray()
 	var quarter_grade_ev: Dictionary = {}
+	var quarter_high_prio: bool = false
+	var quarter_dist_amt: int = 0
+	var quarter_auto_ops: int = 0
 	for _q in range(3):
 		if state.bankrupt or state.completed_43_years:
 			_notice_queue.clear()
@@ -4909,6 +5103,11 @@ func _on_advance_quarter() -> void:
 		var q_ach: PackedStringArray = _collect_new_achievement_titles()
 		for at_q in q_ach:
 			quarter_new_ach.append(at_q)
+		var q_m_prio: Dictionary = NoticeFlowController.classify_monthly_gazette_priority(state, evs)
+		if bool(q_m_prio.get("interrupt", false)):
+			quarter_high_prio = true
+		quarter_dist_amt += int(q_m_prio.get("dist_amount", 0))
+		quarter_auto_ops += int(q_m_prio.get("auto_ops_count", 0))
 		var q_pop: bool = _enqueue_turn_notices(evs, q_ach)
 		if state.bankrupt or state.completed_43_years:
 			_sync_all_views()
@@ -4970,7 +5169,16 @@ func _on_advance_quarter() -> void:
 				return
 	_sync_all_views()
 	var got_ach: bool = _check_new_achievements() or (not quarter_new_ach.is_empty())
-	var q_gaz: bool = _enqueue_monthly_gazette(stepped)
+	var q_gazette_open: bool = _panels != null and _panels.visible and String(_panels.get("_current_panel")) == "monthly_gazette"
+	var q_should_pop: bool = q_gazette_open or quarter_high_prio or got_ach
+	var q_gaz: bool = _enqueue_monthly_gazette(stepped) if q_should_pop else false
+	var q_net_fx: int = state.cash - cash_start
+	if q_net_fx > 0:
+		_trigger_active_floating_gain("+%s" % ThemeFactory.fmt_compact_money(q_net_fx), ThemeFactory.COL_GOLD_LIGHT, "boss")
+	elif q_net_fx < 0:
+		_trigger_active_floating_gain("%s" % ThemeFactory.fmt_compact_money(q_net_fx), Color(0.95, 0.45, 0.40, 1.0), "boss")
+	if quarter_dist_amt > 0:
+		_trigger_active_floating_gain("分销回款 +%s" % ThemeFactory.fmt_compact_money(quarter_dist_amt), ThemeFactory.COL_GOLD_LIGHT, "sales")
 	var q_opened: bool = false
 	if q_gaz:
 		if _panels != null and _panels.visible and String(_panels.get("_current_panel")) == "monthly_gazette":
@@ -4998,9 +5206,17 @@ func _on_advance_quarter() -> void:
 		_audio.play_sfx("advance")
 	if not q_opened:
 		var q_net: int = state.cash - cash_start
-		_show_toast("季度连推 %d 个月完成（至 %s）· 累计营收 %s · 净变动 %s%s" % [
-			stepped, state.date_string(), ThemeFactory.fmt_compact_money(rev_sum), "+" if q_net >= 0 else "", ThemeFactory.fmt_compact_money(q_net)
-		])
+		if not q_should_pop:
+			var q_dist_s: String = (" · 分销 +%s" % ThemeFactory.fmt_compact_money(quarter_dist_amt)) if quarter_dist_amt > 0 else ""
+			var q_auto_s: String = " · 托管已执行" if (q_dist_s.is_empty() and quarter_auto_ops > 0) else ""
+			var q_toast: String = "📰 %s 季报（连推%d月）· 净变动 %s%s%s%s" % [
+				state.date_string(), stepped, "+" if q_net >= 0 else "", ThemeFactory.fmt_compact_money(q_net), q_dist_s, q_auto_s
+			]
+			_push_routine_toast(q_toast, ThemeFactory.COL_GOLD if q_net >= 0 else ThemeFactory.COL_AGENCY, "newspaper", -1)
+		else:
+			_show_toast("季度连推 %d 个月完成（至 %s）· 累计营收 %s · 净变动 %s%s" % [
+				stepped, state.date_string(), ThemeFactory.fmt_compact_money(rev_sum), "+" if q_net >= 0 else "", ThemeFactory.fmt_compact_money(q_net)
+			])
 
 
 func _check_decade_era_transition(opened_notice: bool) -> bool:
@@ -5250,6 +5466,11 @@ func _sync_celebration_baseline() -> void:
 	_seen_ipo_celebration = state.ipo_completed
 	_seen_ma_count = state.ma_deals_done
 	_seen_summit_count = int(state.mission_used_turns.get("summits_hosted", 0))
+	_seen_exec_map = {
+		"cto": int(state.executives.get("cto", -1)),
+		"coo": int(state.executives.get("coo", -1)),
+		"cfo": int(state.executives.get("cfo", -1)),
+	}
 
 
 func _check_major_celebrations() -> void:
@@ -5259,15 +5480,32 @@ func _check_major_celebrations() -> void:
 		_seen_ipo_celebration = true
 		_city_view.spawn_celebration_floater("★ 敲钟上市成功 · %s ★" % state.company_name, ThemeFactory.COL_PRIMARY)
 		_show_milestone_banner("敲钟上市成功！", "%s 正式登陆科创资本市场，市值与声望全面跃升！" % state.company_name)
+		_trigger_office_celebration("★ 敲钟上市 · %s ★" % state.company_name)
 	if state.ma_deals_done > _seen_ma_count:
 		_seen_ma_count = state.ma_deals_done
 		_city_view.spawn_celebration_floater("★ 战略并购圆满交割（累计 %d 家）★" % state.ma_deals_done, ThemeFactory.COL_PRIMARY)
 		_show_milestone_banner("战略并购圆满交割！", "友商核心地标与传奇人才已并入 %s 版图！" % state.company_name)
+		_trigger_office_celebration("★ 战略并购圆满交割 ★")
 	var cur_sum: int = int(state.mission_used_turns.get("summits_hosted", 0))
 	if cur_sum > _seen_summit_count:
 		_seen_summit_count = cur_sum
 		_city_view.spawn_celebration_floater("★ 第 %d 届行业标准峰会圆满落幕 ★" % cur_sum, ThemeFactory.COL_PRIMARY)
 		_show_milestone_banner("行业标准峰会引爆全城！", "%s 确立行业技术话语权，全线研发与渠道红利生效！" % state.company_name)
+		_trigger_office_celebration("★ 行业标准峰会圆满落幕 ★")
+	for rk_ex in ["cto", "coo", "cfo"]:
+		var cur_eid: int = int(state.executives.get(rk_ex, -1))
+		var prev_eid: int = int(_seen_exec_map.get(rk_ex, -1))
+		if cur_eid != prev_eid:
+			_seen_exec_map[rk_ex] = cur_eid
+			if cur_eid >= 0:
+				var exec_nm: String = "高管"
+				for sm_ex in state.staff:
+					if int((sm_ex as Dictionary).get("id", -1)) == cur_eid:
+						exec_nm = String((sm_ex as Dictionary).get("name", "高管"))
+						break
+				var role_up: String = String(rk_ex).to_upper()
+				_trigger_active_floating_gain("★ 任命 %s · %s" % [role_up, exec_nm], ThemeFactory.COL_GOLD_LIGHT, "mgmt")
+				_trigger_office_celebration("★ 任命 %s · %s ★" % [role_up, exec_nm])
 
 
 func _refresh_guide_card() -> void:

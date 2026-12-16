@@ -55,7 +55,7 @@ class OfficeStaticLayer extends Control:
 		var s: Vector2 = size
 		var tier: int = owner_view._visual_tier()
 		var y: int = owner_view.state.year
-		var dec_era: int = 3 if y >= 2014 else (2 if y >= 2003 else (1 if y >= 1993 else 0))
+		var dec_era: int = OfficeInteriorView.decade_visual_era(y)
 		var night_v: float = clampf(owner_view._atmo_night, 0.0, 1.0)
 		# 1. 四时代 + 城市昼夜同步 Opt1 日间晴空天幕（与三档全新日间建筑纵切原画边缘无缝融合，入夜平滑过渡至暮色/深海蓝）
 		var day_skies: Array[Color] = [
@@ -113,7 +113,34 @@ var _scratch_ring_25: PackedVector2Array = PackedVector2Array()
 var _scratch_shadow_16: PackedVector2Array = PackedVector2Array()
 var last_select_ring_alpha: float = 0.0
 var last_select_ring_scale: float = 1.0
-var _floaters: Array = []
+const FLOATER_POOL_CAP: int = 12
+const BURST_PARTICLE_CAP: int = 16
+const RD_SPARK_COUNT: int = 6
+
+# 固定容量预分配飘字与欢呼微粒子对象池（严格零每帧分配）
+var _fx_pools_ready: bool = false
+var _fl_active: PackedByteArray = PackedByteArray()
+var _fl_pos: PackedVector2Array = PackedVector2Array()
+var _fl_age: PackedFloat32Array = PackedFloat32Array()
+var _fl_ttl: PackedFloat32Array = PackedFloat32Array()
+var _fl_col: PackedColorArray = PackedColorArray()
+var _fl_text: PackedStringArray = PackedStringArray()
+var _fl_active_count: int = 0
+var _fl_next_slot: int = 0
+
+var _bp_active: PackedByteArray = PackedByteArray()
+var _bp_pos: PackedVector2Array = PackedVector2Array()
+var _bp_vel: PackedVector2Array = PackedVector2Array()
+var _bp_age: PackedFloat32Array = PackedFloat32Array()
+var _bp_ttl: PackedFloat32Array = PackedFloat32Array()
+var _bp_size: PackedFloat32Array = PackedFloat32Array()
+var _bp_col: PackedColorArray = PackedColorArray()
+var _bp_active_count: int = 0
+var _cheer_label: String = ""
+var _cheer_age: float = 0.0
+var _cheer_ttl: float = 0.0
+var _cheer_pos: Vector2 = Vector2.ZERO
+
 var _bubble_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _bubble_cooldown: float = 4.0
 var _active_bubble: Dictionary = {}
@@ -277,6 +304,7 @@ func _ready() -> void:
 	_draw_bubble_box = ThemeFactory.make_box(Color(1.0, 1.0, 1.0, 0.97), ThemeFactory.COL_AGENCY, 11, 2, 0, 0, 6)
 	_draw_status_box = ThemeFactory.make_box(Color(0.975, 0.984, 0.996, 0.97), ThemeFactory.COL_CARD_BORDER, 11, 2, 0, 0, 6)
 	_draw_exec_tag_box = ThemeFactory.make_box(ThemeFactory.COL_GOLD, ThemeFactory.COL_GOLD_DARK, 5, 1, 0, 0, 0)
+	_ensure_fx_pools()
 	_bubble_rng.seed = 19840915
 	mouse_exited.connect(func() -> void:
 		if not _hovered_zone.is_empty() or _hovered_staff_id >= 0 or not _hovered_ambient.is_empty() or _hovered_empty_desk >= 0:
@@ -666,9 +694,31 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	_bubble_cooldown = 4.0
 	if state != null:
 		_bubble_rng.seed = state.rng_seed + 1984
-	_floaters.clear()
+	clear_floaters()
 	refresh_drawer()
 	queue_redraw()
+
+
+static func era_label_for_year(y: int) -> String:
+	if y >= 2020:
+		return "AI智算时代"
+	if y >= 2010:
+		return "移动互联时代"
+	if y >= 2001:
+		return "宽带互联时代"
+	if y >= 1993:
+		return "电脑城时代"
+	return "电子街起步"
+
+
+static func decade_visual_era(y: int) -> int:
+	if y >= 2020:
+		return 3
+	if y >= 2010:
+		return 2
+	if y >= 1993:
+		return 1
+	return 0
 
 
 func refresh_drawer() -> void:
@@ -678,7 +728,7 @@ func refresh_drawer() -> void:
 		return
 	var tier: int = clampi(state.office_tier, 1, 3)
 	var y_hq: int = state.year
-	var era_tag_hq: String = "AI智算时代" if y_hq >= 2014 else ("移动互联时代" if y_hq >= 2003 else ("电脑城时代" if y_hq >= 1993 else "电子街起步"))
+	var era_tag_hq: String = era_label_for_year(y_hq)
 	_hq_title.text = "Lv.%d %s" % [tier, _tier_name(tier)]
 	_hq_title.tooltip_text = "%d年 · %s · 总部实景剖面随年代与资产规模演进" % [y_hq, era_tag_hq]
 	if _hq_exp_btn != null:
@@ -1086,31 +1136,163 @@ func _rebuild_staff_popover() -> void:
 	_popover_body.add_child(b_chat)
 
 
+func _ensure_fx_pools() -> void:
+	if _fx_pools_ready:
+		return
+	_fx_pools_ready = true
+	_fl_active.resize(FLOATER_POOL_CAP)
+	_fl_pos.resize(FLOATER_POOL_CAP)
+	_fl_age.resize(FLOATER_POOL_CAP)
+	_fl_ttl.resize(FLOATER_POOL_CAP)
+	_fl_col.resize(FLOATER_POOL_CAP)
+	_fl_text.resize(FLOATER_POOL_CAP)
+	for i in range(FLOATER_POOL_CAP):
+		_fl_active[i] = 0
+		_fl_pos[i] = Vector2.ZERO
+		_fl_age[i] = 0.0
+		_fl_ttl[i] = 1.6
+		_fl_col[i] = ThemeFactory.COL_GOLD
+		_fl_text[i] = ""
+	_fl_active_count = 0
+	_fl_next_slot = 0
+
+	_bp_active.resize(BURST_PARTICLE_CAP)
+	_bp_pos.resize(BURST_PARTICLE_CAP)
+	_bp_vel.resize(BURST_PARTICLE_CAP)
+	_bp_age.resize(BURST_PARTICLE_CAP)
+	_bp_ttl.resize(BURST_PARTICLE_CAP)
+	_bp_size.resize(BURST_PARTICLE_CAP)
+	_bp_col.resize(BURST_PARTICLE_CAP)
+	for j in range(BURST_PARTICLE_CAP):
+		_bp_active[j] = 0
+		_bp_pos[j] = Vector2.ZERO
+		_bp_vel[j] = Vector2.ZERO
+		_bp_age[j] = 0.0
+		_bp_ttl[j] = 1.0
+		_bp_size[j] = 3.0
+		_bp_col[j] = ThemeFactory.COL_GOLD_LIGHT
+	_bp_active_count = 0
+	_cheer_label = ""
+	_cheer_age = 0.0
+	_cheer_ttl = 0.0
+
+
+func _push_pooled_floater(pos: Vector2, text: String, col: Color, ttl: float) -> void:
+	if text.is_empty():
+		return
+	_ensure_fx_pools()
+	var slot: int = -1
+	for i in range(FLOATER_POOL_CAP):
+		var cand: int = (_fl_next_slot + i) % FLOATER_POOL_CAP
+		if _fl_active[cand] == 0:
+			slot = cand
+			break
+	if slot < 0:
+		slot = _fl_next_slot
+	else:
+		_fl_active_count += 1
+	_fl_next_slot = (slot + 1) % FLOATER_POOL_CAP
+	_fl_active[slot] = 1
+	_fl_pos[slot] = pos
+	_fl_age[slot] = 0.0
+	_fl_ttl[slot] = maxf(0.2, ttl)
+	_fl_col[slot] = col
+	_fl_text[slot] = text
+	queue_redraw()
+
+
 func clear_floaters() -> void:
-	_floaters.clear()
+	_ensure_fx_pools()
+	for i in range(FLOATER_POOL_CAP):
+		_fl_active[i] = 0
+	_fl_active_count = 0
+	for j in range(BURST_PARTICLE_CAP):
+		_bp_active[j] = 0
+	_bp_active_count = 0
+	_cheer_label = ""
+	_cheer_age = 0.0
+	_cheer_ttl = 0.0
+	queue_redraw()
+
+
+func spawn_floating_gain(text: String, col: Color, world_hint: String = "") -> void:
+	if text.is_empty():
+		return
+	_ensure_fx_pools()
+	var hint_room: String = "boss"
+	if world_hint == "lab" or world_hint == "research":
+		hint_room = "lab"
+	elif world_hint == "sales" or world_hint == "mall" or world_hint == "distributor":
+		hint_room = "sales"
+	elif world_hint == "mgmt" or world_hint == "talent":
+		hint_room = "mgmt"
+	var stagger_y: float = float(_fl_active_count % 4) * 26.0
+	var stagger_x: float = (float(_fl_active_count % 3) - 1.0) * 18.0
+	var anchor: Vector2 = _zone_center(hint_room) + Vector2(stagger_x, -26.0 - stagger_y)
+	_push_pooled_floater(anchor, text, col, 1.6)
+
+
+func trigger_celebration_burst(label_text: String = "") -> void:
+	_ensure_fx_pools()
+	var origin: Vector2 = _zone_center("boss") + Vector2(0.0, -18.0)
+	if not _staff_rects.is_empty():
+		var sum_p: Vector2 = Vector2.ZERO
+		var cnt_p: int = 0
+		for sr_v in _staff_rects.values():
+			var sr: Rect2 = sr_v as Rect2
+			sum_p += Vector2(sr.get_center().x, sr.position.y - 8.0)
+			cnt_p += 1
+		if cnt_p > 0:
+			origin = sum_p / float(cnt_p)
+	_cheer_label = label_text if not label_text.is_empty() else "★ 全员欢呼！ ★"
+	_cheer_age = 0.0
+	_cheer_ttl = 2.1
+	_cheer_pos = origin + Vector2(0.0, -24.0)
+	var warm_ivory: Color = Color(1.0, 0.96, 0.80, 1.0)
+	_bp_active_count = BURST_PARTICLE_CAP
+	for j in range(BURST_PARTICLE_CAP):
+		var ang: float = -PI * 0.88 + (float(j) / float(BURST_PARTICLE_CAP - 1)) * (PI * 0.76)
+		var spd: float = 42.0 + float((j * 29) % 44)
+		var jitter_x: float = (float((j * 17) % 11) - 5.0) * 7.0
+		var jitter_y: float = (float((j * 13) % 7) - 3.0) * 4.0
+		_bp_active[j] = 1
+		_bp_pos[j] = origin + Vector2(jitter_x, jitter_y)
+		_bp_vel[j] = Vector2(cos(ang) * spd, sin(ang) * spd - 22.0)
+		_bp_age[j] = 0.0
+		_bp_ttl[j] = 1.05 + float(j % 4) * 0.16
+		_bp_size[j] = 2.6 + float(j % 3) * 1.1
+		if j % 3 == 0:
+			_bp_col[j] = ThemeFactory.COL_GOLD
+		elif j % 3 == 1:
+			_bp_col[j] = ThemeFactory.COL_GOLD_LIGHT
+		else:
+			_bp_col[j] = warm_ivory
 	queue_redraw()
 
 
 func spawn_turn_floaters(events: Array) -> void:
-	_floaters.clear()
+	_ensure_fx_pools()
+	for i in range(FLOATER_POOL_CAP):
+		_fl_active[i] = 0
+	_fl_active_count = 0
 	var idx: int = 0
 	for ev in events:
 		var t: String = String(ev.get("type", ""))
 		var room: String = String(ev.get("room", "boss"))
 		var anchor: Vector2 = _zone_center(room)
 		if t == "store_sales":
-			_floaters.append({"pos": anchor + Vector2(0, -24), "text": "+%s 门店回款" % ThemeFactory.fmt_money(int(ev.get("amount", 0))), "color": ThemeFactory.COL_GREEN_DARK, "age": 0.0, "ttl": 2.2})
+			_push_pooled_floater(anchor + Vector2(0, -24), "+%s 门店回款" % ThemeFactory.fmt_money(int(ev.get("amount", 0))), ThemeFactory.COL_GREEN_DARK, 2.0)
 		elif t == "research_completed":
-			_floaters.append({"pos": anchor + Vector2(0, -30), "text": "自研上市 · %s" % String(ev.get("title", "")), "color": ThemeFactory.COL_AGENCY_DARK, "age": 0.0, "ttl": 2.6})
+			_push_pooled_floater(anchor + Vector2(0, -30), "自研上市 · %s" % String(ev.get("title", "")), ThemeFactory.COL_AGENCY_DARK, 2.4)
 		elif t == "research_progress":
-			_floaters.append({"pos": anchor + Vector2(0, -14 - idx * 30), "text": String(ev.get("text", "研发推进")), "color": ThemeFactory.COL_PURPLE, "age": 0.0, "ttl": 2.0})
+			_push_pooled_floater(anchor + Vector2(0, -14 - idx * 28), String(ev.get("text", "研发推进")), ThemeFactory.COL_PURPLE, 1.8)
 			idx += 1
 		elif t == "fixed_expense":
 			var amt: int = int(ev.get("amount", 0))
 			if amt < 0:
-				_floaters.append({"pos": _zone_center("boss") + Vector2(0, -16), "text": "%s 固定支出" % ThemeFactory.fmt_money(amt), "color": ThemeFactory.COL_RED_DARK, "age": 0.0, "ttl": 2.0})
+				_push_pooled_floater(_zone_center("boss") + Vector2(0, -16), "%s 固定支出" % ThemeFactory.fmt_money(amt), ThemeFactory.COL_RED_DARK, 1.8)
 		elif t == "staff_left":
-			_floaters.append({"pos": _zone_center("mgmt") + Vector2(0, -24), "text": String(ev.get("title", "人才流失")), "color": ThemeFactory.COL_RED_DARK, "age": 0.0, "ttl": 2.6})
+			_push_pooled_floater(_zone_center("mgmt") + Vector2(0, -24), String(ev.get("title", "人才流失")), ThemeFactory.COL_RED_DARK, 2.4)
 
 
 func _zone_center(room_key: String) -> Vector2:
@@ -1126,17 +1308,40 @@ func _process(delta: float) -> void:
 	_sync_static_layer()
 	if not is_visible_in_tree():
 		return
-	if _overlay_dimmed and _dimmed_settled and _floaters.is_empty():
+	if _overlay_dimmed and _dimmed_settled and _fl_active_count == 0 and _bp_active_count == 0 and _cheer_ttl <= 0.0:
 		return
 	_anim_t += delta
 	_pending_anim_dt = minf(0.1, _pending_anim_dt + delta)
-	if not _floaters.is_empty():
-		var alive: Array = []
-		for f in _floaters:
-			f["age"] = float(f["age"]) + delta
-			if float(f["age"]) < float(f["ttl"]):
-				alive.append(f)
-		_floaters = alive
+	if _fl_active_count > 0:
+		for i in range(FLOATER_POOL_CAP):
+			if _fl_active[i] == 0:
+				continue
+			var nxt_a: float = _fl_age[i] + delta
+			if nxt_a >= _fl_ttl[i]:
+				_fl_active[i] = 0
+				_fl_active_count -= 1
+			else:
+				_fl_age[i] = nxt_a
+	if _bp_active_count > 0:
+		for j in range(BURST_PARTICLE_CAP):
+			if _bp_active[j] == 0:
+				continue
+			var nxt_ba: float = _bp_age[j] + delta
+			if nxt_ba >= _bp_ttl[j]:
+				_bp_active[j] = 0
+				_bp_active_count -= 1
+			else:
+				_bp_age[j] = nxt_ba
+				var v_cur: Vector2 = _bp_vel[j]
+				v_cur.y += 58.0 * delta
+				v_cur.x *= maxf(0.0, 1.0 - 1.4 * delta)
+				_bp_vel[j] = v_cur
+				_bp_pos[j] = _bp_pos[j] + v_cur * delta
+	if _cheer_ttl > 0.0:
+		_cheer_age += delta
+		if _cheer_age >= _cheer_ttl:
+			_cheer_ttl = 0.0
+			_cheer_label = ""
 	_step_ambient_bubble(delta)
 	if visible:
 		queue_redraw()
@@ -1499,8 +1704,27 @@ func _draw() -> void:
 			draw_rect(Rect2(pb_r.position.x + 6.0, pb_r.position.y + 13.0, tr_w, 2.5), ThemeFactory.COL_BAY_BG, true)
 			draw_rect(Rect2(pb_r.position.x + 6.0, pb_r.position.y + 13.0, maxf(3.0, tr_w * pct_val / 100.0), 2.5), ThemeFactory.COL_GOLD, true)
 
-	# 3d. 2014+ 智算时代 1F 全息城市沙盘微光脉冲环（零每帧对象分配）
-	if not _overlay_dimmed and state.year >= 2014 and rooms_cfg.has("city_table"):
+	# 3d. 在研项目 3F 研发室桌面周期性金色灵感星点微动效（纯数学参数，零分配）
+	if not _overlay_dimmed and not state.active_projects.is_empty() and rooms_cfg.has("lab"):
+		var lab_r_fx: Rect2 = _zone_rects.get("lab", Rect2())
+		if lab_r_fx.size.x > 40.0 and lab_r_fx.size.y > 20.0:
+			var gold_c: Color = ThemeFactory.COL_GOLD_LIGHT
+			for si in range(RD_SPARK_COUNT):
+				var sp_phase: float = fposmod(_anim_t * 0.58 + float(si) * 0.173, 1.0)
+				var sp_a: float = sin(sp_phase * PI)
+				if sp_a <= 0.04:
+					continue
+				var sx_u: float = 0.16 + float(si) * 0.135 + sin(_anim_t * 1.1 + float(si) * 2.1) * 0.015
+				var sy_base: float = lab_r_fx.position.y + lab_r_fx.size.y * 0.62
+				var sp_pt: Vector2 = Vector2(lab_r_fx.position.x + lab_r_fx.size.x * sx_u, sy_base - sp_phase * 22.0)
+				var sp_rad: float = 2.2 + sp_a * 2.0
+				draw_circle(sp_pt, sp_rad * 2.1, Color(gold_c.r, gold_c.g, gold_c.b, 0.18 * sp_a))
+				draw_line(sp_pt + Vector2(-sp_rad * 1.6, 0.0), sp_pt + Vector2(sp_rad * 1.6, 0.0), Color(gold_c.r, gold_c.g, gold_c.b, 0.78 * sp_a), 1.2, true)
+				draw_line(sp_pt + Vector2(0.0, -sp_rad * 1.6), sp_pt + Vector2(0.0, sp_rad * 1.6), Color(gold_c.r, gold_c.g, gold_c.b, 0.78 * sp_a), 1.2, true)
+				draw_circle(sp_pt, 1.5, Color(1.0, 0.98, 0.88, 0.92 * sp_a))
+
+	# 3e. 2020+ AI智算时代 1F 全息城市沙盘微光脉冲环（零每帧对象分配）
+	if not _overlay_dimmed and state.year >= 2020 and rooms_cfg.has("city_table"):
 		var ct_cfg: Dictionary = rooms_cfg["city_table"] as Dictionary
 		var ct_pt: Vector2 = _norm_pt(bg_rect, ct_cfg.get("pin", Vector2(0.58, 0.78))) + Vector2(0.0, 14.0)
 		var holo_p: float = 0.5 + 0.5 * sin(_anim_t * 2.4)
@@ -1612,19 +1836,51 @@ func _draw() -> void:
 			var hr: Rect2 = _staff_rects[_hovered_staff_id]
 			_draw_staff_hover_card(Vector2(hr.get_center().x, hr.position.y - 6.0), m_hov, bold_font)
 
-	# 7. 回合经营飘字演出胶囊
-	for fl in _floaters:
-		var prog: float = float(fl["age"]) / float(fl["ttl"])
-		var fp: Vector2 = fl["pos"] + Vector2(0, -prog * 44.0)
-		var col: Color = fl["color"]
-		var a: float = clampf(1.35 - prog * 1.25, 0.0, 1.0)
-		var txt: String = String(fl["text"])
-		var ts: Vector2 = bold_font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
-		var fr: Rect2 = Rect2(fp.x - ts.x * 0.5 - 12, fp.y - ts.y - 5, ts.x + 24, ts.y + 12)
-		_draw_floater_box.bg_color = Color(ThemeFactory.COL_HUD_BG.r, ThemeFactory.COL_HUD_BG.g, ThemeFactory.COL_HUD_BG.b, 0.96 * a)
-		_draw_floater_box.border_color = Color(col.r, col.g, col.b, a)
-		draw_style_box(_draw_floater_box, fr)
-		draw_string(bold_font, Vector2(fr.position.x + 12, fr.position.y + ts.y + 2), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(col.r, col.g, col.b, a))
+	# 7. 欢呼爆发暖金光晕微粒子 + 欢呼气泡（固定 16 槽预分配，零分配）
+	if _bp_active_count > 0:
+		for j in range(BURST_PARTICLE_CAP):
+			if _bp_active[j] == 0:
+				continue
+			var bp_prog: float = clampf(_bp_age[j] / maxf(0.1, _bp_ttl[j]), 0.0, 1.0)
+			var bp_a: float = clampf((1.0 - bp_prog) * 1.35, 0.0, 1.0)
+			var bp_c: Color = _bp_col[j]
+			var bp_pt: Vector2 = _bp_pos[j]
+			var bp_r: float = _bp_size[j] * (1.0 - bp_prog * 0.35)
+			draw_circle(bp_pt, bp_r * 2.4, Color(bp_c.r, bp_c.g, bp_c.b, 0.22 * bp_a))
+			draw_circle(bp_pt, bp_r, Color(bp_c.r, bp_c.g, bp_c.b, 0.94 * bp_a))
+
+	if _cheer_ttl > 0.0 and not _cheer_label.is_empty():
+		var ch_prog: float = clampf(_cheer_age / _cheer_ttl, 0.0, 1.0)
+		var ch_a: float = clampf(minf(_cheer_age / 0.16, (_cheer_ttl - _cheer_age) / 0.42), 0.0, 1.0)
+		var ch_rise: float = (1.0 - (1.0 - ch_prog) * (1.0 - ch_prog)) * 28.0
+		var ch_ts: Vector2 = bold_font.get_string_size(_cheer_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
+		var ch_x: float = clampf(_cheer_pos.x - ch_ts.x * 0.5 - 14.0, 16.0, maxf(16.0, size.x - ch_ts.x - 44.0))
+		var ch_y: float = maxf(76.0, _cheer_pos.y - ch_rise - ch_ts.y - 8.0)
+		var ch_r: Rect2 = Rect2(ch_x, ch_y, ch_ts.x + 28.0, ch_ts.y + 14.0)
+		_draw_floater_box.bg_color = Color(ThemeFactory.COL_HUD_BG.r, ThemeFactory.COL_HUD_BG.g, ThemeFactory.COL_HUD_BG.b, 0.96 * ch_a)
+		_draw_floater_box.border_color = Color(ThemeFactory.COL_GOLD_LIGHT.r, ThemeFactory.COL_GOLD_LIGHT.g, ThemeFactory.COL_GOLD_LIGHT.b, ch_a)
+		draw_style_box(_draw_floater_box, ch_r)
+		draw_string(bold_font, Vector2(ch_r.position.x + 14.0, ch_r.position.y + ch_ts.y + 3.0), _cheer_label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(ThemeFactory.COL_GOLD_LIGHT.r, ThemeFactory.COL_GOLD_LIGHT.g, ThemeFactory.COL_GOLD_LIGHT.b, ch_a))
+
+	# 8. 回合经营飘字演出胶囊（固定容量对象池，零每帧分配）
+	if _fl_active_count > 0:
+		for i in range(FLOATER_POOL_CAP):
+			if _fl_active[i] == 0:
+				continue
+			var prog: float = clampf(_fl_age[i] / maxf(0.1, _fl_ttl[i]), 0.0, 1.0)
+			var ease_rise: float = (1.0 - (1.0 - prog) * (1.0 - prog)) * 52.0
+			var fp: Vector2 = _fl_pos[i] + Vector2(0.0, -ease_rise)
+			var col: Color = _fl_col[i]
+			var a: float = clampf(minf(_fl_age[i] / 0.14, (1.0 - prog) * 1.45), 0.0, 1.0)
+			var txt: String = _fl_text[i]
+			var ts: Vector2 = bold_font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14)
+			var fr_x: float = clampf(fp.x - ts.x * 0.5 - 12.0, 14.0, maxf(14.0, size.x - ts.x - 38.0))
+			var fr_y: float = maxf(72.0, fp.y - ts.y - 5.0)
+			var fr: Rect2 = Rect2(fr_x, fr_y, ts.x + 24.0, ts.y + 12.0)
+			_draw_floater_box.bg_color = Color(ThemeFactory.COL_HUD_BG.r, ThemeFactory.COL_HUD_BG.g, ThemeFactory.COL_HUD_BG.b, 0.96 * a)
+			_draw_floater_box.border_color = Color(col.r, col.g, col.b, a)
+			draw_style_box(_draw_floater_box, fr)
+			draw_string(bold_font, Vector2(fr.position.x + 12.0, fr.position.y + ts.y + 2.0), txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(col.r, col.g, col.b, a))
 
 
 static func _sample_patrol_state(t: float, period: float, pause_frac: float, span: Vector2) -> Dictionary:
