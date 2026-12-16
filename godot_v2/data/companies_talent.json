@@ -2137,7 +2137,7 @@
     },
     {
       "id": 101,
-      "name": "程思远",
+      "name": "周思远",
       "gender": "男",
       "age": 31,
       "role": "sales",
@@ -2182,7 +2182,7 @@
       "free_agent": false,
       "employer_cid": 53,
       "employer_name": "擎天企业云",
-      "employer_title": "分布式存储与容器调度首席",
+      "employer_title": "分布式存储与集群调度首席",
       "legendary": true,
       "appear_year": 2013
     },

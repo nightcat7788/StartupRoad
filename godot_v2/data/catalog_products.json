@@ -657,8 +657,8 @@
         28
       ],
       "quality": 31,
-      "release_month": 37,
-      "retire_month": 91
+      "release_month": 13,
+      "retire_month": 61
     },
     {
       "pid": 33,
@@ -677,8 +677,8 @@
         36
       ],
       "quality": 45,
-      "release_month": 70,
-      "retire_month": 112
+      "release_month": 40,
+      "retire_month": 94
     },
     {
       "pid": 34,
@@ -697,8 +697,8 @@
         43
       ],
       "quality": 47,
-      "release_month": 78,
-      "retire_month": 126
+      "release_month": 50,
+      "retire_month": 104
     },
     {
       "pid": 35,
@@ -717,8 +717,8 @@
         49
       ],
       "quality": 54,
-      "release_month": 101,
-      "retire_month": 155
+      "release_month": 74,
+      "retire_month": 134
     },
     {
       "pid": 36,
@@ -737,8 +737,8 @@
         55
       ],
       "quality": 59,
-      "release_month": 125,
-      "retire_month": 167
+      "release_month": 105,
+      "retire_month": 165
     },
     {
       "pid": 37,
@@ -757,7 +757,7 @@
         66
       ],
       "quality": 68,
-      "release_month": 144,
+      "release_month": 132,
       "retire_month": 192
     },
     {
@@ -777,8 +777,8 @@
         31
       ],
       "quality": 30,
-      "release_month": 35,
-      "retire_month": 89
+      "release_month": 17,
+      "retire_month": 65
     },
     {
       "pid": 39,
@@ -797,8 +797,8 @@
         44
       ],
       "quality": 42,
-      "release_month": 75,
-      "retire_month": 117
+      "release_month": 33,
+      "retire_month": 81
     },
     {
       "pid": 40,
@@ -817,8 +817,8 @@
         39
       ],
       "quality": 38,
-      "release_month": 80,
-      "retire_month": 128
+      "release_month": 54,
+      "retire_month": 108
     },
     {
       "pid": 41,
@@ -837,8 +837,8 @@
         53
       ],
       "quality": 55,
-      "release_month": 115,
-      "retire_month": 169
+      "release_month": 84,
+      "retire_month": 138
     },
     {
       "pid": 42,
@@ -857,8 +857,8 @@
         55
       ],
       "quality": 57,
-      "release_month": 120,
-      "retire_month": 162
+      "release_month": 90,
+      "retire_month": 144
     },
     {
       "pid": 43,
@@ -877,8 +877,8 @@
         57
       ],
       "quality": 58,
-      "release_month": 122,
-      "retire_month": 170
+      "release_month": 96,
+      "retire_month": 150
     },
     {
       "pid": 44,
@@ -897,8 +897,8 @@
         60
       ],
       "quality": 60,
-      "release_month": 132,
-      "retire_month": 186
+      "release_month": 111,
+      "retire_month": 168
     },
     {
       "pid": 45,
@@ -917,8 +917,8 @@
         64
       ],
       "quality": 63,
-      "release_month": 137,
-      "retire_month": 179
+      "release_month": 120,
+      "retire_month": 174
     },
     {
       "pid": 46,
@@ -937,8 +937,8 @@
         65
       ],
       "quality": 64,
-      "release_month": 139,
-      "retire_month": 187
+      "release_month": 124,
+      "retire_month": 178
     },
     {
       "pid": 47,
@@ -957,8 +957,8 @@
         66
       ],
       "quality": 65,
-      "release_month": 141,
-      "retire_month": 195
+      "release_month": 128,
+      "retire_month": 180
     },
     {
       "pid": 48,
@@ -977,8 +977,8 @@
         68
       ],
       "quality": 69,
-      "release_month": 146,
-      "retire_month": 188
+      "release_month": 137,
+      "retire_month": 194
     },
     {
       "pid": 49,
@@ -997,8 +997,8 @@
         31
       ],
       "quality": 33,
-      "release_month": 44,
-      "retire_month": 92
+      "release_month": 20,
+      "retire_month": 68
     },
     {
       "pid": 50,
@@ -1017,8 +1017,8 @@
         30
       ],
       "quality": 33,
-      "release_month": 66,
-      "retire_month": 120
+      "release_month": 27,
+      "retire_month": 75
     },
     {
       "pid": 51,
@@ -1037,8 +1037,8 @@
         32
       ],
       "quality": 42,
-      "release_month": 99,
-      "retire_month": 141
+      "release_month": 61,
+      "retire_month": 115
     },
     {
       "pid": 52,
@@ -1057,8 +1057,8 @@
         45
       ],
       "quality": 48,
-      "release_month": 104,
-      "retire_month": 152
+      "release_month": 67,
+      "retire_month": 121
     },
     {
       "pid": 53,
@@ -1077,8 +1077,8 @@
         50
       ],
       "quality": 56,
-      "release_month": 129,
-      "retire_month": 183
+      "release_month": 101,
+      "retire_month": 155
     },
     {
       "pid": 54,
@@ -1097,8 +1097,8 @@
         57
       ],
       "quality": 60,
-      "release_month": 134,
-      "retire_month": 176
+      "release_month": 115,
+      "retire_month": 171
     },
     {
       "pid": 55,
@@ -1703,7 +1703,7 @@
     {
       "pid": 85,
       "code": "NETBOOK",
-      "name": "轻翼超极本移动办公机",
+      "name": "轻翼超轻薄商务笔记本",
       "vendor": "京城微机",
       "category_id": 18,
       "cost_price": 4400,
@@ -1897,7 +1897,7 @@
         90
       ],
       "quality": 91,
-      "release_month": 426,
+      "release_month": 429,
       "retire_month": 516
     },
     {
@@ -2057,8 +2057,8 @@
         45
       ],
       "quality": 46,
-      "release_month": 72,
-      "retire_month": 204
+      "release_month": 101,
+      "retire_month": 216
     },
     {
       "pid": 103,
@@ -2097,8 +2097,8 @@
         58
       ],
       "quality": 58,
-      "release_month": 96,
-      "retire_month": 192
+      "release_month": 132,
+      "retire_month": 216
     },
     {
       "pid": 105,
@@ -2263,7 +2263,7 @@
     {
       "pid": 113,
       "code": "VR-2016",
-      "name": "幻境 4K 一体式智能头显",
+      "name": "幻境沉浸式 VR 虚拟现实头显",
       "vendor": "星火数码",
       "category_id": 7,
       "cost_price": 2800,
@@ -2297,8 +2297,8 @@
         89
       ],
       "quality": 89,
-      "release_month": 414,
-      "retire_month": 504
+      "release_month": 426,
+      "retire_month": 510
     },
     {
       "pid": 115,
@@ -2443,7 +2443,7 @@
     {
       "pid": 122,
       "code": "MM-04",
-      "name": "宽带互动数字影视与慕课制作台",
+      "name": "宽带互动数字影视与远程教学制作台",
       "vendor": "星火科教",
       "category_id": 4,
       "cost_price": 1100,
@@ -2643,7 +2643,7 @@
     {
       "pid": 132,
       "code": "OFF-06",
-      "name": "协同政企文档云办公套件 2006",
+      "name": "协同政企文档 OA 办公套件 2006",
       "vendor": "中科软体",
       "category_id": 0,
       "cost_price": 1280,
@@ -2663,7 +2663,7 @@
     {
       "pid": 133,
       "code": "SEC-07",
-      "name": "全网端云一体化反病毒与防火墙",
+      "name": "全网联动反病毒与企业防火墙",
       "vendor": "华新互联",
       "category_id": 3,
       "cost_price": 1070,
@@ -2743,7 +2743,7 @@
     {
       "pid": 137,
       "code": "GAME-13",
-      "name": "星游跨端开放世界手游引擎授权",
+      "name": "星游 3D 移动游戏商业引擎授权",
       "vendor": "星游互娱科技",
       "category_id": 2,
       "cost_price": 2450,
@@ -2763,7 +2763,7 @@
     {
       "pid": 138,
       "code": "CLD-14",
-      "name": "企业级分布式弹性容器云平台",
+      "name": "企业级分布式弹性虚拟化云平台",
       "vendor": "云帆数据计算",
       "category_id": 19,
       "cost_price": 3400,
@@ -3023,7 +3023,7 @@
     {
       "pid": 151,
       "code": "UTL-06",
-      "name": "云盾企业终端安全卫士",
+      "name": "盾甲企业终端安全卫士",
       "vendor": "燕园安全实验室",
       "category_id": 3,
       "cost_price": 780,
@@ -3243,7 +3243,7 @@
     {
       "pid": 162,
       "code": "FIN-10ERP",
-      "name": "星桥集团业财云 ERP 平台",
+      "name": "星桥集团网络版 ERP 平台",
       "vendor": "星桥软件",
       "category_id": 1,
       "cost_price": 2600,
@@ -3397,8 +3397,8 @@
         92
       ],
       "quality": 92,
-      "release_month": 408,
-      "retire_month": 492
+      "release_month": 426,
+      "retire_month": 504
     },
     {
       "pid": 170,
@@ -3577,13 +3577,13 @@
         46
       ],
       "quality": 46,
-      "release_month": 94,
-      "retire_month": 192
+      "release_month": 60,
+      "retire_month": 180
     },
     {
       "pid": 179,
       "code": "FDD-98ZIP",
-      "name": "华存储 100M 便携磁碟与 USB 软驱",
+      "name": "华存储 100M 便携高速磁碟驱动器",
       "vendor": "华存储科技",
       "category_id": 8,
       "cost_price": 760,
@@ -3997,7 +3997,7 @@
         90
       ],
       "quality": 92,
-      "release_month": 450,
+      "release_month": 454,
       "retire_month": 516
     },
     {
@@ -4025,7 +4025,7 @@
       "code": "SW-05SEC",
       "name": "玄盾个人安全卫士 2005",
       "vendor": "玄盾软件",
-      "category_id": 2,
+      "category_id": 3,
       "cost_price": 110,
       "wholesale_price": 145,
       "retail_price": 198,
@@ -4083,7 +4083,7 @@
     {
       "pid": 204,
       "code": "ST-07USB",
-      "name": "迅捷高速闪存盘 16G 商务版",
+      "name": "迅捷高速闪存盘 4G 商务版",
       "vendor": "迅捷存储",
       "category_id": 13,
       "cost_price": 190,
@@ -4143,7 +4143,7 @@
     {
       "pid": 207,
       "code": "NET-09WIFI",
-      "name": "海通双频千兆无线路由器",
+      "name": "海通 300M 高速无线路由器",
       "vendor": "海通通信",
       "category_id": 10,
       "cost_price": 260,
@@ -4257,8 +4257,8 @@
         88
       ],
       "quality": 88,
-      "release_month": 352,
-      "retire_month": 438
+      "release_month": 361,
+      "retire_month": 445
     },
     {
       "pid": 213,

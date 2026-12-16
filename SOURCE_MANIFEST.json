@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 393,
-  "uncompressed_bytes": 51673230,
+  "uncompressed_bytes": 51674097,
   "files": [
     {
       "path": ".agents/specs/20261215-endgame-score-rebalance-ui.md",
@@ -1465,8 +1465,8 @@
     },
     {
       "path": "godot_v2/core/operations_sim.gd",
-      "size": 106506,
-      "sha256": "a8829075e7d3d18abdfaf278994fe1149ac011b8b2d7ec9d415d84408ea563be"
+      "size": 107368,
+      "sha256": "bd9c5f157f9015f60c2229dc0ae60ef5fe1037e16c1cad914dc42577b5d8f02f"
     },
     {
       "path": "godot_v2/core/platform_bridge.gd",
@@ -1491,7 +1491,7 @@
     {
       "path": "godot_v2/core/rival_ai_sim.gd",
       "size": 33555,
-      "sha256": "a034451e5affec610a9e5123ccef83bede63c994b037452e3b7d956ccb75ce4e"
+      "sha256": "20655a9033a219f829059e63fff81d12935956494e144255a3020a65abd507ce"
     },
     {
       "path": "godot_v2/core/rivalry_sim.gd",
@@ -1525,8 +1525,8 @@
     },
     {
       "path": "godot_v2/data/catalog_products.json",
-      "size": 96413,
-      "sha256": "cd75bec6e9af13160ce23b6933a69e79b10b58f37c17989d26cc512c69e7e106"
+      "size": 96418,
+      "sha256": "1deec9210f5e5a28c7e8ea9233e943cfbb070455581625ebed293ce26c9ec408"
     },
     {
       "path": "godot_v2/data/categories.json",
@@ -1541,7 +1541,7 @@
     {
       "path": "godot_v2/data/companies_talent.json",
       "size": 64309,
-      "sha256": "4bfea38c7f4b815d44006cffa87737e91ed96c778a366d00fe21305ba2d27915"
+      "sha256": "1b9592b9860fd32d48cd27c2e4d6dd3ed37abdf474d66fb26c7ab5157e027258"
     },
     {
       "path": "godot_v2/data/era_quests.json",

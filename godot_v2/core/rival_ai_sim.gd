@@ -644,7 +644,7 @@ static func _create_rival_product(
 	var cat_name: String = String(cat.get("name", "科技系统"))
 	var clean_cat: String = cat_name.split("/")[0].strip_edges().left(4)
 	var ver_num: int = 1 + (state.turn_index / 48) + rng.randi_range(0, 1)
-	var tag_pool: Array = EDITION_TAGS_80S_90S if state.year < 2000 else (EDITION_TAGS_00S if state.year < 2010 else (EDITION_TAGS_10S if state.year < 2018 else EDITION_TAGS_20S))
+	var tag_pool: Array = EDITION_TAGS_80S_90S if state.year < 2000 else (EDITION_TAGS_00S if state.year < 2010 else (EDITION_TAGS_10S if state.year < 2021 else EDITION_TAGS_20S))
 	var tag_idx: int = rng.randi_range(0, tag_pool.size() - 1)
 	var existing_names: Dictionary = {}
 	for ep in state.rival_products:
