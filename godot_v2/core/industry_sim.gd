@@ -1,0 +1,1164 @@
+class_name IndustrySim
+extends RefCounted
+
+# Phase A 中期规则引擎：
+# - A1-a 行业标准之战（1997.03 / 2003.06 / 2012.03 / 2019.09）
+# - A1-b 技术断崖抉择（11->0 / 8->13 / 12->17 / 10->18 / 13->19）
+# - A1-c 资本寒冬洗牌（2001 / 2008 / 2022 年 3 月）
+# - 统一事件动作分发 apply_choice_action（std_* / cliff_* / winter_* / liquidity_*）
+# - 月报幕与商战面板聚合查询 active_summary
+
+const STANDARD_WAR_DEFS: Array = [
+	{
+		"id": "std_1997",
+		"year": 1997,
+		"month": 3,
+		"cats": [0, 3, 11],
+		"name": "中文信息处理平台标准",
+		"base_fund": 180000,
+		"desc": "中文视窗化与办公工具全面换代之际，中关村各大厂商围绕中文编码、字库接口与办公文件格式展开行业标准争夺战。",
+	},
+	{
+		"id": "std_2003",
+		"year": 2003,
+		"month": 6,
+		"cats": [17, 12],
+		"name": "即时通讯与移动互联协议",
+		"base_fund": 220000,
+		"desc": "宽带普及引爆即时通讯与网络接入大潮，谁主导底层通信协议与互联标准，谁就能在未来八年收取全行业生态授权红利。",
+	},
+	{
+		"id": "std_2012",
+		"year": 2012,
+		"month": 3,
+		"cats": [18, 19],
+		"name": "移动云生态开放架构",
+		"base_fund": 260000,
+		"desc": "智能手机与云计算正重构产业底座，行业联盟正在遴选新一代移动云开放架构与终端互联标准。",
+	},
+	{
+		"id": "std_2019",
+		"year": 2019,
+		"month": 9,
+		"cats": [19, 20],
+		"name": "国产大模型与智算互联",
+		"base_fund": 320000,
+		"desc": "国产智算集群与大模型生态进入定标窗口期，算力互联协议与云端框架标准将决定未来十年的产业话语权。",
+	},
+]
+
+const WINTER_YEARS: Array[int] = [2001, 2008, 2022]
+const STANDARD_WAR_DURATION: int = 12
+const STANDARD_HOLD_DURATION: int = 96
+const STANDARD_ROYALTY_RATE: float = 0.04
+const STANDARD_LOSER_DURATION: int = 36
+const STANDARD_LOSER_DEMAND_DURATION: int = 24
+const CLIFF_SUCCESS_WINDOW: int = 24
+const CLIFF_BUYOUT_DURATION: int = 6
+const WINTER_DISTRESS_DURATION: int = 6
+
+
+# ---------- 兼容独立工作区与合入后的 GameState 字段安全读写 ----------
+
+static func _get_arr(state: GameState, prop: StringName) -> Array:
+	if state == null:
+		return []
+	var raw: Variant = state.get(prop)
+	if raw is Array:
+		return raw as Array
+	if state.has_meta(prop):
+		var m: Variant = state.get_meta(prop)
+		if m is Array:
+			return m as Array
+	var empty: Array = []
+	state.set_meta(prop, empty)
+	return empty
+
+
+static func _set_arr(state: GameState, prop: StringName, val: Array) -> void:
+	if state == null:
+		return
+	if state.get(prop) != null:
+		state.set(prop, val)
+	else:
+		state.set_meta(prop, val)
+
+
+static func _get_dict(state: GameState, prop: StringName) -> Dictionary:
+	if state == null:
+		return {}
+	var raw: Variant = state.get(prop)
+	if raw is Dictionary:
+		return raw as Dictionary
+	if state.has_meta(prop):
+		var m: Variant = state.get_meta(prop)
+		if m is Dictionary:
+			return m as Dictionary
+	var empty: Dictionary = {}
+	state.set_meta(prop, empty)
+	return empty
+
+
+static func _set_dict(state: GameState, prop: StringName, val: Dictionary) -> void:
+	if state == null:
+		return
+	if state.get(prop) != null:
+		state.set(prop, val)
+	else:
+		state.set_meta(prop, val)
+
+
+static func _get_int(state: GameState, prop: StringName, fallback: int = 0) -> int:
+	if state == null:
+		return fallback
+	var raw: Variant = state.get(prop)
+	if raw != null:
+		return int(raw)
+	if state.has_meta(prop):
+		return int(state.get_meta(prop))
+	return fallback
+
+
+static func _set_int(state: GameState, prop: StringName, val: int) -> void:
+	if state == null:
+		return
+	if state.get(prop) != null:
+		state.set(prop, val)
+	else:
+		state.set_meta(prop, val)
+
+
+static func get_standard_wars(state: GameState) -> Array:
+	return _get_arr(state, &"standard_wars")
+
+
+static func get_standards_held(state: GameState) -> Array:
+	return _get_arr(state, &"standards_held")
+
+
+static func get_cliff_decisions(state: GameState) -> Dictionary:
+	return _get_dict(state, &"cliff_decisions")
+
+
+static func get_cliff_buyout_discounts(state: GameState) -> Dictionary:
+	return _get_dict(state, &"cliff_buyout_discounts")
+
+
+static func get_winter_distressed_rivals(state: GameState) -> Dictionary:
+	return _get_dict(state, &"winter_distressed_rivals")
+
+
+static func get_winter_credit_penalty_year(state: GameState) -> int:
+	return _get_int(state, &"winter_credit_penalty_year", 0)
+
+
+static func _std_war_mult(state: GameState) -> float:
+	if state == null:
+		return 1.0
+	var b: Dictionary = ProgressionSim.era_and_strategy_bonuses(state)
+	return maxf(0.5, float(b.get("std_war_mult", 1.0)))
+
+
+static func recent_avg_gross_profit(state: GameState) -> int:
+	if state == null:
+		return 0
+	var n: int = mini(3, state.history.size())
+	if n > 0:
+		var total: int = 0
+		for i in range(state.history.size() - n, state.history.size()):
+			var rec: Dictionary = state.history[i] as Dictionary
+			total += maxi(0, int(rec.get("gross_profit", 0)))
+		var avg_h: int = int(round(float(total) / float(n)))
+		if avg_h > 0:
+			return avg_h
+	return maxi(0, int(state.last_turn_breakdown.get("gross_profit", 0)))
+
+
+static func estimate_alliance_fund(state: GameState, base_fund: int) -> int:
+	if state == null:
+		return maxi(50000, base_fund)
+	var econ_m: float = EstateSim.era_economy_mult(state.year)
+	var gp3: int = recent_avg_gross_profit(state)
+	var lo: int = maxi(50000, int(round(0.5 * float(base_fund) * econ_m / 10000.0)) * 10000)
+	var hi: int = int(round(0.25 * float(maxi(0, state.cash)) / 10000.0)) * 10000
+	if hi < lo:
+		return lo
+	var raw_f: int = int(round(float(maxi(0, 3 * gp3)) / 10000.0)) * 10000
+	return clampi(raw_f, lo, hi)
+
+
+static func _category_names_str(data: DataLoader, cats: Array) -> String:
+	var names: PackedStringArray = PackedStringArray()
+	for cid_v in cats:
+		var cid: int = int(cid_v)
+		var c: Dictionary = data.categories_by_id.get(cid, {}) if data != null else {}
+		var nm: String = String(c.get("name", "赛道#%d" % cid))
+		names.append(nm.split("/")[0].strip_edges())
+	return " / ".join(names)
+
+
+static func _median_rival_cash(active_rvs: Array) -> int:
+	if active_rvs.is_empty():
+		return 200000
+	var vals: Array[int] = []
+	for rv in active_rvs:
+		vals.append(maxi(1, int((rv as Dictionary).get("cash", 200000))))
+	vals.sort()
+	var mid: int = vals.size() / 2
+	if vals.size() % 2 == 1:
+		return vals[mid]
+	return (vals[mid - 1] + vals[mid]) / 2
+
+
+static func _has_war_id(wars: Array, wid: String) -> bool:
+	for w in wars:
+		if String((w as Dictionary).get("id", "")) == wid:
+			return true
+	return false
+
+
+static func _has_cat(cats: Array, cid: int) -> bool:
+	for v in cats:
+		if int(v) == cid:
+			return true
+	return false
+
+
+# ---------- 月度统一推进入口（由 TurnEngine.advance_month 在友商演化后调用） ----------
+
+static func step_monthly(state: GameState, data: DataLoader, rng: RandomNumberGenerator, events: Array) -> void:
+	if state == null:
+		return
+	var eff_data: DataLoader = EstateSim.resolve_data(data)
+	var eff_rng: RandomNumberGenerator = rng
+	if eff_rng == null:
+		eff_rng = RandomNumberGenerator.new()
+		eff_rng.seed = state.rng_seed + state.turn_index * 6131 + 29
+
+	# 1. 推进进行中的行业标准之战 & 结算已持标的月度授权费
+	_step_active_standard_wars(state, eff_data, eff_rng, events)
+	_settle_standard_royalties(state, eff_data, events)
+
+	# 2. 追踪技术断崖 24 月转型成功与清理过期并购折扣
+	_step_tech_cliffs(state, eff_data, events)
+	_cleanup_winter_distressed(state)
+
+	# 3. 触发新的中期规则弹窗（每次最多占位 1 个 pending_era_event，不覆盖已有事件）
+	_check_standard_war_triggers(state, eff_data, events)
+	_check_capital_winter_trigger(state, eff_data, events)
+	_check_tech_cliff_triggers(state, eff_data, events)
+
+
+# ---------- A1-a 行业标准之战 ----------
+
+static func _check_standard_war_triggers(state: GameState, data: DataLoader, events: Array) -> void:
+	if not state.pending_era_event.is_empty():
+		return
+	var wars: Array = _get_arr(state, &"standard_wars")
+	var cur_ym: int = state.year * 12 + state.month
+	for wdef_v in STANDARD_WAR_DEFS:
+		var wdef: Dictionary = wdef_v as Dictionary
+		var wid: String = String(wdef.get("id", ""))
+		if wid.is_empty() or _has_war_id(wars, wid) or state.triggered_event_ids.has(wid):
+			continue
+		var target_ym: int = int(wdef.get("year", 9999)) * 12 + int(wdef.get("month", 1))
+		if cur_ym < target_ym or cur_ym > target_ym + 3:
+			continue
+		state.triggered_event_ids[wid] = true
+		var w_name: String = String(wdef.get("name", "行业技术标准"))
+		var cats: Array = (wdef.get("cats", []) as Array).duplicate()
+		var base_f: int = int(wdef.get("base_fund", 200000))
+		var fund: int = estimate_alliance_fund(state, base_f)
+		var cats_txt: String = _category_names_str(data, cats)
+		var desc_txt: String = "%s\n竞争赛道：%s。为期 12 个月的标准制定角力正式打响：胜方持标 96 个月并按月抽取友商 4%% 标准授权费（声望+6）；若参战落败将面临 24 月品类需求 -10%% 与 36 月 2%% 授权费代价。" % [
+			String(wdef.get("desc", "")),
+			cats_txt,
+		]
+		var ev: Dictionary = {
+			"id": wid,
+			"is_highlight": true,
+			"neutral_idx": 0,
+			"year": state.year,
+			"month": state.month,
+			"chain_tag": "行业标准之战",
+			"title": "【行业标准之战】%s" % w_name,
+			"desc": desc_txt,
+			"choices": [
+				{
+					"label": "袖手观望，专注主营业务（¥0 · 零成本不参战 · 胜负与己无关）",
+					"action": "std_watch",
+					"war_id": wid,
+					"war_name": w_name,
+					"cats": cats,
+				},
+				{
+					"label": "牵头组建产业联盟基金（出资 %s · 一次性注入强力联盟积分）" % ThemeFactory.fmt_compact_money(fund),
+					"action": "std_fund",
+					"war_id": wid,
+					"war_name": w_name,
+					"cats": cats,
+					"fund": fund,
+					"base_fund": base_f,
+				},
+				{
+					"label": "专利授权换取同业盟友（对外授权最多2家友商 · 关系+15 · 自销稀释-14%%/家）",
+					"action": "std_ally",
+					"war_id": wid,
+					"war_name": w_name,
+					"cats": cats,
+					"base_fund": base_f,
+				},
+			],
+		}
+		state.pending_era_event = ev
+		events.append({
+			"type": "standard_war_start",
+			"room": "boss",
+			"title": String(ev["title"]),
+			"text": desc_txt,
+		})
+		return
+
+
+static func _step_active_standard_wars(state: GameState, _data: DataLoader, rng: RandomNumberGenerator, events: Array) -> void:
+	var wars: Array = _get_arr(state, &"standard_wars")
+	if wars.is_empty():
+		return
+	var active_rvs: Array = RivalAiSim.active_rivals(state)
+	var med_cash: int = _median_rival_cash(active_rvs)
+	var rv_cash_by_id: Dictionary = {}
+	var ally_cnt: int = 0
+	for rv_v in active_rvs:
+		var rv: Dictionary = rv_v as Dictionary
+		rv_cash_by_id[int(rv.get("id", -1))] = int(rv.get("cash", 200000))
+		if int(rv.get("relation", 0)) >= 15:
+			ally_cnt += 1
+	var eff_allies: int = mini(6, ally_cnt)
+	var std_mult: float = _std_war_mult(state)
+	var changed: bool = false
+
+	for i in range(wars.size()):
+		var w: Dictionary = wars[i] as Dictionary
+		if String(w.get("status", "")) != "active":
+			continue
+		changed = true
+		var cats: Array = w.get("cats", []) as Array
+
+		# 我方月度积分：在售自研 (score-60)/4 + 6*盟友数（技术流派乘 std_war_mult）
+		var prod_pts: float = 0.0
+		for op_v in state.own_products:
+			var op: Dictionary = op_v as Dictionary
+			if bool(op.get("obsolete", false)):
+				continue
+			if int(op.get("stock", 0)) <= 0 and int(op.get("last_month_sold", 0)) <= 0:
+				continue
+			if _has_cat(cats, int(op.get("category_id", -1))):
+				prod_pts += maxf(0.0, float(int(op.get("weighted_score", 0)) - 60) / 4.0)
+		var p_add: float = (prod_pts + 6.0 * float(eff_allies)) * std_mult
+
+		# 对手阵营月度积分：同赛道友商竞品 (q-60)/4，乘领头友商现金/中位数开方（上限 1.6）
+		var r_prod_pts: float = 0.0
+		var leader_cash: int = med_cash
+		for rp_v in state.rival_products:
+			var rp: Dictionary = rp_v as Dictionary
+			var rid: int = int(rp.get("rival_id", -1))
+			if RivalrySim.is_rival_acquired(state, rid):
+				continue
+			if _has_cat(cats, int(rp.get("category_id", -1))):
+				r_prod_pts += maxf(0.0, float(int(rp.get("quality", 60)) - 60) / 4.0)
+				leader_cash = maxi(leader_cash, int(rv_cash_by_id.get(rid, med_cash)))
+		if r_prod_pts <= 0.1:
+			r_prod_pts = 4.5
+		var cash_mult: float = clampf(sqrt(float(maxi(1, leader_cash)) / float(maxi(1, med_cash))), 0.85, 1.60)
+		var r_add: float = r_prod_pts * cash_mult
+
+		var p_score: float = float(w.get("p_score", 0.0)) + p_add
+		var r_score: float = float(w.get("r_score", 0.0)) + r_add
+		var share: float = clampf(p_score / maxf(1.0, p_score + r_score), 0.0, 1.0)
+		w["p_score"] = snappedf(p_score, 0.01)
+		w["r_score"] = snappedf(r_score, 0.01)
+		w["share"] = snappedf(share, 0.001)
+
+		if state.turn_index >= int(w.get("end_turn", 0)):
+			var won: bool = false
+			if share >= 0.55:
+				won = true
+			elif share <= 0.40:
+				won = false
+			else:
+				won = rng.randf() < share
+			var w_name: String = String(w.get("name", "行业标准"))
+			var share_pct: int = int(round(share * 100.0))
+			if won:
+				w["status"] = "won"
+				w["winner"] = "player"
+				w["loser_until"] = -1
+				var held: Array = _get_arr(state, &"standards_held")
+				held.append({
+					"id": String(w.get("id", "")),
+					"name": w_name,
+					"cats": cats.duplicate(),
+					"until_turn": state.turn_index + STANDARD_HOLD_DURATION,
+					"royalty_rate": STANDARD_ROYALTY_RATE,
+					"last_monthly_royalty": 0,
+				})
+				_set_arr(state, &"standards_held", held)
+				state.add_reputation(6)
+				state.add_chronicle("行业定标", "主导赢得【%s】行业标准之战（最终份额 %d%%），持标 96 个月享全行业 4%% 授权费！" % [w_name, share_pct])
+				events.append({
+					"type": "standard_war_won",
+					"room": "boss",
+					"title": "行业定标胜出 · %s" % w_name,
+					"text": "我方以 %d%% 标准影响力赢得【%s】！未来 96 个月将按月向同赛道友商收取 4%% 标准授权费，产品竞争力 +6%%，声望 %s！" % [
+						share_pct, w_name, GameState.fmt_rep_delta(state.rep_last_delta)
+					],
+				})
+			else:
+				w["status"] = "lost"
+				w["winner"] = "rival"
+				w["loser_until"] = state.turn_index + STANDARD_LOSER_DURATION
+				w["demand_penalty_until"] = state.turn_index + STANDARD_LOSER_DEMAND_DURATION
+				state.add_chronicle("标准落败", "在【%s】行业标准之战中落败（最终份额 %d%%），相关赛道需求承压且需缴纳 36 月授权费。" % [w_name, share_pct])
+				events.append({
+					"type": "standard_war_lost",
+					"room": "boss",
+					"title": "标准之战失利 · %s" % w_name,
+					"text": "【%s】标准定型由对手阵营胜出（我方份额 %d%%）：未来 24 个月相关赛道需求 -10%%，且需连续 36 个月缴纳 2%% 营收授权费。" % [w_name, share_pct],
+				})
+		wars[i] = w
+
+	if changed:
+		_set_arr(state, &"standard_wars", wars)
+
+
+static func _settle_standard_royalties(state: GameState, _data: DataLoader, events: Array) -> int:
+	var held: Array = _get_arr(state, &"standards_held")
+	if held.is_empty():
+		return 0
+	var era_s_mult: float = EstateSim.era_market_scale(state.year)
+	var total_royalty: int = 0
+	var active_names: PackedStringArray = PackedStringArray()
+	var touched: bool = false
+
+	for i in range(held.size()):
+		var sh: Dictionary = held[i] as Dictionary
+		if int(sh.get("until_turn", -1)) < state.turn_index:
+			if int(sh.get("last_monthly_royalty", 0)) != 0:
+				sh["last_monthly_royalty"] = 0
+				held[i] = sh
+				touched = true
+			continue
+		var cats: Array = sh.get("cats", []) as Array
+		var rate: float = float(sh.get("royalty_rate", STANDARD_ROYALTY_RATE))
+		var est_cat_rev: float = 0.0
+		for rp_v in state.rival_products:
+			var rp: Dictionary = rp_v as Dictionary
+			if RivalrySim.is_rival_acquired(state, int(rp.get("rival_id", -1))):
+				continue
+			if _has_cat(cats, int(rp.get("category_id", -1))):
+				var m_sales: int = maxi(10, int(rp.get("monthly_sales", 60)))
+				var r_price: int = maxi(200, int(rp.get("price", 800)))
+				est_cat_rev += float(m_sales * r_price) * era_s_mult
+		var fee: int = int(round(est_cat_rev * rate))
+		sh["last_monthly_royalty"] = fee
+		held[i] = sh
+		touched = true
+		if fee > 0:
+			total_royalty += fee
+			active_names.append(String(sh.get("name", "行业标准")))
+
+	if touched:
+		_set_arr(state, &"standards_held", held)
+
+	if total_royalty > 0:
+		state.cash += total_royalty
+		state.total_revenue += total_royalty
+		state.total_patent_income += total_royalty
+		state.record_ledger("other_operating_rev", total_royalty)
+		events.append({
+			"type": "standard_royalty",
+			"room": "finance",
+			"title": "行业标准授权费入账",
+			"amount": total_royalty,
+			"text": "持标标准【%s】本月向同赛道友商收取 4%% 标准授权费，共入账 %s！" % [
+				"、".join(active_names),
+				ThemeFactory.fmt_compact_money(total_royalty),
+			],
+		})
+	return total_royalty
+
+
+# ---------- A1-b 技术断崖抉择 ----------
+
+static func _player_cat_exposure(state: GameState, cid: int) -> Dictionary:
+	var has_own: bool = false
+	var has_ag: bool = false
+	var cat_rev: int = 0
+	var total_rev: int = 0
+	var best_q: int = int((state.category_markets.get(str(cid), {}) as Dictionary).get("prev_best_q", 0))
+	for op_v in state.own_products:
+		var op: Dictionary = op_v as Dictionary
+		if bool(op.get("obsolete", false)):
+			continue
+		var rev_o: int = int(op.get("last_month_sold", 0)) * int(op.get("sell_price", 0))
+		total_rev += rev_o
+		if int(op.get("category_id", -1)) == cid:
+			has_own = true
+			cat_rev += rev_o
+			best_q = maxi(best_q, int(op.get("weighted_score", 0)))
+	for ag_v in state.agencies:
+		var ag: Dictionary = ag_v as Dictionary
+		var rev_a: int = int(ag.get("last_month_sold", 0)) * int(ag.get("sell_price", 0))
+		total_rev += rev_a
+		if int(ag.get("category_id", -1)) == cid:
+			has_ag = true
+			cat_rev += rev_a
+	var share: float = float(cat_rev) / float(total_rev) if total_rev > 0 else (1.0 if has_own else 0.0)
+	return {
+		"has_own": has_own,
+		"has_ag": has_ag,
+		"share": share,
+		"best_q": maxi(62, best_q),
+	}
+
+
+static func _pick_successor_leader_rival(state: GameState, succ_id: int) -> Dictionary:
+	var active_rvs: Array = RivalAiSim.active_rivals(state)
+	if active_rvs.is_empty():
+		return {}
+	var score_by_rv: Dictionary = {}
+	for rp_v in state.rival_products:
+		var rp: Dictionary = rp_v as Dictionary
+		var rid: int = int(rp.get("rival_id", -1))
+		if RivalrySim.is_rival_acquired(state, rid):
+			continue
+		if int(rp.get("category_id", -1)) == succ_id:
+			score_by_rv[rid] = int(score_by_rv.get(rid, 0)) + maxi(1, int(rp.get("quality", 60)))
+	var best_rv: Dictionary = {}
+	var best_score: int = -1
+	for rv_v in active_rvs:
+		var rv: Dictionary = rv_v as Dictionary
+		var rid: int = int(rv.get("id", -1))
+		var sc: int = int(score_by_rv.get(rid, 0)) * 10
+		if int(rv.get("tech_focus", -1)) == succ_id:
+			sc += 200
+		sc += mini(150, int(rv.get("reputation", 25)) * 2)
+		if sc > best_score or (sc == best_score and int(rv.get("cash", 0)) > int(best_rv.get("cash", 0))):
+			best_score = sc
+			best_rv = rv
+	return best_rv
+
+
+static func _check_tech_cliff_triggers(state: GameState, data: DataLoader, events: Array) -> void:
+	if not state.pending_era_event.is_empty() or data == null:
+		return
+	var cliffs: Dictionary = _get_dict(state, &"cliff_decisions")
+	for cat_v in data.categories:
+		var cat: Dictionary = cat_v as Dictionary
+		var peak_m: int = int(cat.get("peak_month", -1))
+		var succ_id: int = int(cat.get("successor_id", -1))
+		if peak_m < 0 or succ_id < 0:
+			continue
+		var cid: int = int(cat.get("id", -1))
+		var ck: String = str(cid)
+		var ev_id: String = "cliff_" + ck
+		if cliffs.has(ck) or state.triggered_event_ids.has(ev_id):
+			continue
+		var sunset_m: int = int(cat.get("sunset_month", peak_m + 36))
+		if state.turn_index < peak_m or state.turn_index > mini(sunset_m - 1, peak_m + 6):
+			continue
+		var exp: Dictionary = _player_cat_exposure(state, cid)
+		var has_own: bool = bool(exp.get("has_own", false))
+		var has_ag: bool = bool(exp.get("has_ag", false))
+		var rev_share: float = float(exp.get("share", 0.0))
+		if not has_own and not (has_ag and rev_share >= 0.15):
+			continue
+
+		state.triggered_event_ids[ev_id] = true
+		var cat_name: String = String(cat.get("name", "传统赛道"))
+		var succ_cat: Dictionary = data.categories_by_id.get(succ_id, {})
+		var succ_name: String = String(succ_cat.get("name", "继任赛道"))
+		var old_best_q: int = int(exp.get("best_q", 68))
+		var pivot_raw: float = 0.5 * float(OperationsSim.estimate_project_cost(state, data, succ_id, 1, 1))
+		var pivot_step: float = 10000.0 if pivot_raw >= 100000.0 else 1000.0
+		var pivot_cost: int = maxi(10000, int(round(pivot_raw / pivot_step)) * int(pivot_step))
+		var leader_rv: Dictionary = _pick_successor_leader_rival(state, succ_id)
+		var rv_id: int = int(leader_rv.get("id", -1))
+		var rv_name: String = String(leader_rv.get("name", "继任赛道头部友商"))
+		var months_left: int = maxi(1, sunset_m - state.turn_index)
+		var note: String = String(cat.get("sunset_note", "新一代替代技术全面成熟"))
+		var desc_txt: String = "【%s】已达产业巅峰并步入退潮（%s），预计 %d 个月后正式退市。继任赛道为【%s】，请在 24 个月内完成代际跨越（上市 ≥75 分继任自研计入生态转型成功）：" % [
+			cat_name, note, months_left, succ_name
+		]
+		var ev: Dictionary = {
+			"id": ev_id,
+			"is_highlight": true,
+			"neutral_idx": 0,
+			"year": state.year,
+			"month": state.month,
+			"chain_tag": "技术断崖抉择",
+			"title": "【技术断崖】%s 退潮，代际转型如何抉择？" % cat_name,
+			"desc": desc_txt,
+			"choices": [
+				{
+					"label": "顺势收割存量现金牛（¥0 · 衰退期该品类价格容忍度+10%%）",
+					"action": "cliff_harvest",
+					"old_cat_id": cid,
+					"old_cat_name": cat_name,
+					"successor_id": succ_id,
+					"successor_name": succ_name,
+					"old_best_q": old_best_q,
+				},
+				{
+					"label": "押注继任赛道【%s】（投入 %s · 跨品类继承口碑 %d 分 · 研发提速+20%%）" % [succ_name, ThemeFactory.fmt_compact_money(pivot_cost), maxi(50, old_best_q - 8)],
+					"action": "cliff_pivot",
+					"old_cat_id": cid,
+					"old_cat_name": cat_name,
+					"successor_id": succ_id,
+					"successor_name": succ_name,
+					"old_best_q": old_best_q,
+					"pivot_cost": pivot_cost,
+				},
+				{
+					"label": "并购继任赛道领头羊【%s】（¥0预付 · 6个月内并购享85折特惠）" % rv_name,
+					"action": "cliff_buyout",
+					"old_cat_id": cid,
+					"old_cat_name": cat_name,
+					"successor_id": succ_id,
+					"successor_name": succ_name,
+					"old_best_q": old_best_q,
+					"rival_id": rv_id,
+					"rival_name": rv_name,
+				},
+			],
+		}
+		state.pending_era_event = ev
+		events.append({
+			"type": "tech_cliff_trigger",
+			"room": "lab",
+			"title": String(ev["title"]),
+			"text": desc_txt,
+		})
+		return
+
+
+static func _step_tech_cliffs(state: GameState, data: DataLoader, events: Array) -> void:
+	var cliffs: Dictionary = _get_dict(state, &"cliff_decisions")
+	var changed: bool = false
+	for ck_v in cliffs.keys():
+		var ck: String = String(ck_v)
+		var cd: Dictionary = cliffs[ck] as Dictionary
+		if bool(cd.get("resolved", false)):
+			continue
+		var trig_t: int = int(cd.get("trigger_turn", 0))
+		var succ_id: int = int(cd.get("successor_id", -1))
+		if state.turn_index <= trig_t + CLIFF_SUCCESS_WINDOW:
+			var hit_name: String = ""
+			var hit_score: int = 0
+			for op_v in state.own_products:
+				var op: Dictionary = op_v as Dictionary
+				if bool(op.get("acquired_from_rival", false)):
+					continue
+				if int(op.get("category_id", -1)) != succ_id:
+					continue
+				var sc: int = int(op.get("weighted_score", 0))
+				var launch_t: int = state.turn_index - int(op.get("age_months", 0))
+				if sc >= 75 and launch_t >= trig_t:
+					hit_name = String(op.get("name", "继任新品"))
+					hit_score = sc
+					break
+			if not hit_name.is_empty():
+				cd["resolved"] = true
+				cd["success"] = true
+				cliffs[ck] = cd
+				changed = true
+				var cur_cnt: int = _get_int(state, &"cliff_success_count", 0)
+				_set_int(state, &"cliff_success_count", cur_cnt + 1)
+				state.add_reputation(4)
+				var succ_cat: Dictionary = data.categories_by_id.get(succ_id, {}) if data != null else {}
+				var succ_nm: String = String(succ_cat.get("name", "继任赛道"))
+				state.add_chronicle("跨越断崖", "24 个月内成功推出【%s】王牌自研《%s》（%d 分），圆满完成代际跨越！" % [succ_nm, hit_name, hit_score])
+				events.append({
+					"type": "tech_cliff_success",
+					"room": "lab",
+					"title": "技术断崖转型成功 · %s" % succ_nm,
+					"text": "自研新品《%s》（%d 分）在 24 个月窗口内成功抢滩【%s】，生态转型得分 +1，声望 %s！" % [
+						hit_name, hit_score, succ_nm, GameState.fmt_rep_delta(state.rep_last_delta)
+					],
+				})
+		else:
+			cd["resolved"] = true
+			cd["success"] = false
+			cliffs[ck] = cd
+			changed = true
+	if changed:
+		_set_dict(state, &"cliff_decisions", cliffs)
+
+	var disc: Dictionary = _get_dict(state, &"cliff_buyout_discounts")
+	if not disc.is_empty():
+		var disc_changed: bool = false
+		for rk_v in disc.keys().duplicate():
+			var rk: String = String(rk_v)
+			if int(disc.get(rk, -1)) < state.turn_index or RivalrySim.is_rival_acquired(state, int(rk)):
+				disc.erase(rk)
+				disc_changed = true
+		if disc_changed:
+			_set_dict(state, &"cliff_buyout_discounts", disc)
+
+
+# ---------- A1-c 资本寒冬洗牌 ----------
+
+static func _check_capital_winter_trigger(state: GameState, data: DataLoader, events: Array) -> void:
+	if state.year not in WINTER_YEARS:
+		return
+	if state.month < 3 or state.month > 5:
+		return
+	var ev_id: String = "winter_%d" % state.year
+	if state.triggered_event_ids.has(ev_id):
+		return
+	if not state.pending_era_event.is_empty():
+		return
+
+	state.triggered_event_ids[ev_id] = true
+	var active_rvs: Array = RivalAiSim.active_rivals(state)
+	var med_cash: int = _median_rival_cash(active_rvs)
+	var distress_bar: int = int(round(float(med_cash) * 0.40))
+	var distressed: Dictionary = _get_dict(state, &"winter_distressed_rivals")
+	var distressed_names: PackedStringArray = PackedStringArray()
+	for rv_v in active_rvs:
+		var rv: Dictionary = rv_v as Dictionary
+		var rv_cash: int = int(rv.get("cash", 0))
+		var rv_rep: int = int(rv.get("reputation", 25))
+		if rv_cash < distress_bar and rv_rep < 50:
+			var rvid: int = int(rv.get("id", -1))
+			if rvid >= 0:
+				distressed[str(rvid)] = state.turn_index + WINTER_DISTRESS_DURATION
+				distressed_names.append(String(rv.get("name", "友商")))
+	_set_dict(state, &"winter_distressed_rivals", distressed)
+
+	var fixed_c: int = TurnEngine.estimate_monthly_fixed_cost(state, data)
+	var runway_m: float = float(state.cash) / float(maxi(1, fixed_c))
+	var credit_hit: bool = runway_m < 6.0
+	if credit_hit:
+		_set_int(state, &"winter_credit_penalty_year", state.year)
+
+	var rv_note: String = "【%s】等 %d 家弱势友商现金流告急，未来 6 个月开放 6 折并购抄底窗口！" % [
+		"、".join(distressed_names.slice(0, mini(3, distressed_names.size()))),
+		distressed_names.size(),
+	] if not distressed_names.is_empty() else "行业融资骤冷，多家中小厂商被迫收缩扩张。"
+	var cred_note: String = "⚠ 我方现金仅够覆盖 %.1f 个月固定支出（< 6 月安全线），%d 年银行授信额度收紧 -30%%！" % [runway_m, state.year] if credit_hit else "✓ 我方现金储备充裕（可覆盖 %.1f 个月固定支出），顺利通过寒冬流动性压力测试！" % runway_m
+	var desc_txt: String = "%d 年资本寒冬席卷中关村！%s\n%s" % [state.year, rv_note, cred_note]
+	var ev: Dictionary = {
+		"id": ev_id,
+		"is_highlight": true,
+		"neutral_idx": 0,
+		"year": state.year,
+		"month": state.month,
+		"chain_tag": "资本寒冬洗牌",
+		"title": "【资本寒冬 · %d】行业大洗牌与逆周期抄底" % state.year,
+		"desc": desc_txt,
+		"choices": [
+			{
+				"label": "持币观望，严守现金流安全垫（¥0 · 稳健过冬）",
+				"action": "winter_hold",
+				"year": state.year,
+			},
+			{
+				"label": "逆周期出手抄底，锁定 6 折待售友商（前往商战并购 · 声望+2）",
+				"action": "winter_hunt",
+				"year": state.year,
+			},
+		],
+	}
+	state.pending_era_event = ev
+	events.append({
+		"type": "capital_winter_shakeout",
+		"room": "boss",
+		"title": String(ev["title"]),
+		"text": desc_txt,
+	})
+
+
+static func _cleanup_winter_distressed(state: GameState) -> void:
+	var distressed: Dictionary = _get_dict(state, &"winter_distressed_rivals")
+	if distressed.is_empty():
+		return
+	var changed: bool = false
+	for rk_v in distressed.keys().duplicate():
+		var rk: String = String(rk_v)
+		if int(distressed.get(rk, -1)) < state.turn_index or RivalrySim.is_rival_acquired(state, int(rk)):
+			distressed.erase(rk)
+			changed = true
+	if changed:
+		_set_dict(state, &"winter_distressed_rivals", distressed)
+
+
+# ---------- 统一动作分发执行器（供 ProgressionSim.apply_era_choice 转发） ----------
+
+static func apply_choice_action(state: GameState, data: DataLoader, ch: Dictionary) -> Dictionary:
+	if state == null or ch.is_empty():
+		return {"ok": false, "msg": "无效的战略动作参数。"}
+	var action: String = String(ch.get("action", ""))
+	if action.is_empty():
+		return {"ok": true, "msg": ""}
+	var eff_data: DataLoader = EstateSim.resolve_data(data)
+
+	match action:
+		"std_watch":
+			return _act_std_watch(state, ch)
+		"std_fund":
+			return _act_std_fund(state, ch)
+		"std_ally":
+			return _act_std_ally(state, eff_data, ch)
+		"cliff_harvest":
+			return _act_cliff_harvest(state, ch)
+		"cliff_pivot":
+			return _act_cliff_pivot(state, ch)
+		"cliff_buyout":
+			return _act_cliff_buyout(state, ch)
+		"winter_hold":
+			return {"ok": true, "msg": "决定在 %d 年资本寒冬中持币观望，静待周期回暖。" % int(ch.get("year", state.year))}
+		"winter_hunt":
+			state.add_reputation(2)
+			return {
+				"ok": true,
+				"msg": "启动逆周期抄底战略（声望 %s）！请前往【商战中心 → 战略并购 / 标准与洗牌】查看 6 折待售友商。" % GameState.fmt_rep_delta(state.rep_last_delta),
+				"open_panel": "rivalry",
+			}
+		"liquidity_sell":
+			return _act_liquidity_sell(state, eff_data, ch)
+		"liquidity_bridge":
+			return _act_liquidity_bridge(state, eff_data, ch)
+		"liquidity_hold":
+			return _act_liquidity_hold(state)
+	return {"ok": true, "msg": ""}
+
+
+static func _act_std_watch(state: GameState, ch: Dictionary) -> Dictionary:
+	var wars: Array = _get_arr(state, &"standard_wars")
+	var wid: String = String(ch.get("war_id", "std_custom"))
+	var w_name: String = String(ch.get("war_name", "行业标准"))
+	if not _has_war_id(wars, wid):
+		wars.append({
+			"id": wid,
+			"name": w_name,
+			"cats": (ch.get("cats", []) as Array).duplicate(),
+			"start_turn": state.turn_index,
+			"end_turn": state.turn_index,
+			"status": "watched",
+			"mode": "watch",
+			"fund": 0,
+			"p_score": 0.0,
+			"r_score": 0.0,
+			"share": 0.0,
+			"winner": "rival",
+			"loser_until": -1,
+		})
+		_set_arr(state, &"standard_wars", wars)
+	return {"ok": true, "msg": "选择在【%s】标准战中袖手观望，零成本零风险。" % w_name}
+
+
+static func _act_std_fund(state: GameState, ch: Dictionary) -> Dictionary:
+	var wars: Array = _get_arr(state, &"standard_wars")
+	var wid: String = String(ch.get("war_id", "std_custom"))
+	var w_name: String = String(ch.get("war_name", "行业标准"))
+	var cats: Array = (ch.get("cats", []) as Array).duplicate()
+	var fund: int = maxi(0, int(ch.get("fund", 0)))
+	var paid: int = mini(maxi(0, state.cash), fund) if fund > 0 else 0
+	if paid > 0:
+		state.cash -= paid
+		state.record_ledger("investing_out", paid)
+	var econ_m: float = EstateSim.era_economy_mult(state.year)
+	var base_f: float = float(maxi(50000, int(ch.get("base_fund", 200000))))
+	var f_ref: float = maxf(50000.0, 0.5 * base_f * econ_m)
+	var std_mult: float = _std_war_mult(state)
+	var fund_pts: float = 25.0 * (log(1.0 + float(paid) / f_ref) / log(2.0)) * std_mult if paid > 0 else 0.0
+	if not _has_war_id(wars, wid):
+		wars.append({
+			"id": wid,
+			"name": w_name,
+			"cats": cats,
+			"start_turn": state.turn_index,
+			"end_turn": state.turn_index + STANDARD_WAR_DURATION,
+			"status": "active",
+			"mode": "fund",
+			"fund": paid,
+			"p_score": snappedf(fund_pts, 0.01),
+			"r_score": 10.0,
+			"share": snappedf(fund_pts / maxf(1.0, fund_pts + 10.0), 0.001),
+			"winner": "",
+			"loser_until": -1,
+		})
+		_set_arr(state, &"standard_wars", wars)
+	state.add_chronicle("标准之战", "斥资 %s 牵头组建【%s】产业联盟基金，12 个月标准角力打响！" % [ThemeFactory.fmt_compact_money(paid), w_name])
+	return {"ok": true, "msg": "已出资 %s 牵头组建【%s】联盟基金（首期注入 %.1f 联盟积分），前往【商战中心→标准与洗牌】可追踪实时份额！" % [ThemeFactory.fmt_compact_money(paid), w_name, fund_pts]}
+
+
+static func _act_std_ally(state: GameState, data: DataLoader, ch: Dictionary) -> Dictionary:
+	var wars: Array = _get_arr(state, &"standard_wars")
+	var wid: String = String(ch.get("war_id", "std_custom"))
+	var w_name: String = String(ch.get("war_name", "行业标准"))
+	var cats: Array = (ch.get("cats", []) as Array).duplicate()
+	var allies_gained: int = 0
+	var licensed_ids: Dictionary = {}
+
+	# 优先复用 OperationsSim.license_out_product_patent 对外授权同品类在售自研产品
+	var cand_prods: Array = []
+	for op_v in state.own_products:
+		var op: Dictionary = op_v as Dictionary
+		if not bool(op.get("obsolete", false)) and _has_cat(cats, int(op.get("category_id", -1))):
+			cand_prods.append(op)
+	for op_v2 in state.own_products:
+		var op2: Dictionary = op_v2 as Dictionary
+		if not bool(op2.get("obsolete", false)) and not _has_cat(cats, int(op2.get("category_id", -1))):
+			cand_prods.append(op2)
+
+	for op_c in cand_prods:
+		if allies_gained >= 2:
+			break
+		var op_d: Dictionary = op_c as Dictionary
+		var res_lic: Dictionary = OperationsSim.license_out_product_patent(state, data, int(op_d.get("id", -1)))
+		if bool(res_lic.get("ok", false)):
+			allies_gained += 1
+			for lrid in (op_d.get("patent_licensed_rivals", []) as Array):
+				licensed_ids[int(lrid)] = true
+
+	# 若常规专利冷却/数量不足 2 家，补签标准交叉授权盟约（关系 +15 并记入自研稀释列表）
+	if allies_gained < 2:
+		var active_rvs: Array = RivalAiSim.active_rivals(state)
+		active_rvs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("relation", 0)) > int(b.get("relation", 0)))
+		for rv_v in active_rvs:
+			if allies_gained >= 2:
+				break
+			var rv: Dictionary = rv_v as Dictionary
+			var rid: int = int(rv.get("id", -1))
+			if rid < 0 or licensed_ids.has(rid):
+				continue
+			RivalrySim.adjust_rival_relation(state, rid, 15)
+			licensed_ids[rid] = true
+			if not cand_prods.is_empty():
+				var p0: Dictionary = cand_prods[0] as Dictionary
+				var pl: Array = (p0.get("patent_licensed_rivals", []) as Array)
+				if not pl.has(rid):
+					pl.append(rid)
+					p0["patent_licensed_rivals"] = pl
+			allies_gained += 1
+
+	var std_mult: float = _std_war_mult(state)
+	var init_p: float = 6.0 * float(allies_gained) * std_mult
+	if not _has_war_id(wars, wid):
+		wars.append({
+			"id": wid,
+			"name": w_name,
+			"cats": cats,
+			"start_turn": state.turn_index,
+			"end_turn": state.turn_index + STANDARD_WAR_DURATION,
+			"status": "active",
+			"mode": "ally",
+			"fund": 0,
+			"p_score": snappedf(init_p, 0.01),
+			"r_score": 10.0,
+			"share": snappedf(init_p / maxf(1.0, init_p + 10.0), 0.001),
+			"winner": "",
+			"loser_until": -1,
+		})
+		_set_arr(state, &"standard_wars", wars)
+	state.add_chronicle("专利结盟", "在【%s】标准战中通过专利交叉授权拉拢 %d 家友商入盟（关系+15）！" % [w_name, allies_gained])
+	return {"ok": true, "msg": "已通过专利授权与 %d 家友商达成【%s】标准同盟（关系 +15），12 个月标准角力正式开启！" % [allies_gained, w_name]}
+
+
+static func _act_cliff_harvest(state: GameState, ch: Dictionary) -> Dictionary:
+	var cliffs: Dictionary = _get_dict(state, &"cliff_decisions")
+	var cid: int = int(ch.get("old_cat_id", -1))
+	var succ_id: int = int(ch.get("successor_id", -1))
+	cliffs[str(cid)] = {
+		"choice": 0,
+		"successor_id": succ_id,
+		"old_best_q": int(ch.get("old_best_q", 68)),
+		"trigger_turn": state.turn_index,
+		"resolved": false,
+	}
+	_set_dict(state, &"cliff_decisions", cliffs)
+	return {"ok": true, "msg": "拍板顺势收割【%s】存量红利：衰退期该品类价格容忍度 +10%%。" % String(ch.get("old_cat_name", "旧赛道"))}
+
+
+static func _act_cliff_pivot(state: GameState, ch: Dictionary) -> Dictionary:
+	var cliffs: Dictionary = _get_dict(state, &"cliff_decisions")
+	var cid: int = int(ch.get("old_cat_id", -1))
+	var succ_id: int = int(ch.get("successor_id", -1))
+	var old_best_q: int = int(ch.get("old_best_q", 68))
+	var pivot_cost: int = maxi(0, int(ch.get("pivot_cost", 0)))
+	var paid: int = mini(maxi(0, state.cash), pivot_cost) if pivot_cost > 0 else 0
+	if paid > 0:
+		state.cash -= paid
+		state.record_ledger("investing_out", paid)
+	cliffs[str(cid)] = {
+		"choice": 1,
+		"successor_id": succ_id,
+		"old_best_q": old_best_q,
+		"trigger_turn": state.turn_index,
+		"resolved": false,
+	}
+	_set_dict(state, &"cliff_decisions", cliffs)
+	var succ_nm: String = String(ch.get("successor_name", "继任赛道"))
+	state.add_chronicle("押注转型", "面对【%s】技术断崖，投入 %s 押注继任赛道【%s】（跨品类口碑继承 +20%% 研速）！" % [
+		String(ch.get("old_cat_name", "旧赛道")), ThemeFactory.fmt_compact_money(paid), succ_nm
+	])
+	return {"ok": true, "msg": "已投入 %s 押注继任赛道【%s】：下款继任自研将继承 %d 分口碑并享 +20%% 研速，24 月内推出 ≥75 分新品即完成转型！" % [
+		ThemeFactory.fmt_compact_money(paid), succ_nm, maxi(50, old_best_q - 8)
+	]}
+
+
+static func _act_cliff_buyout(state: GameState, ch: Dictionary) -> Dictionary:
+	var cliffs: Dictionary = _get_dict(state, &"cliff_decisions")
+	var cid: int = int(ch.get("old_cat_id", -1))
+	var succ_id: int = int(ch.get("successor_id", -1))
+	var rv_id: int = int(ch.get("rival_id", -1))
+	var rv_name: String = String(ch.get("rival_name", "头部友商"))
+	cliffs[str(cid)] = {
+		"choice": 2,
+		"successor_id": succ_id,
+		"old_best_q": int(ch.get("old_best_q", 68)),
+		"trigger_turn": state.turn_index,
+		"resolved": false,
+		"rival_id": rv_id,
+		"rival_name": rv_name,
+	}
+	_set_dict(state, &"cliff_decisions", cliffs)
+	if rv_id >= 0:
+		var disc: Dictionary = _get_dict(state, &"cliff_buyout_discounts")
+		disc[str(rv_id)] = state.turn_index + CLIFF_BUYOUT_DURATION
+		_set_dict(state, &"cliff_buyout_discounts", disc)
+	return {
+		"ok": true,
+		"msg": "已锁定【%s】85 折并购窗口（有效 6 个月），请前往【商战中心 → 战略并购】发起收购！" % rv_name,
+		"open_panel": "rivalry",
+	}
+
+
+static func _call_estate_method(method_name: String, args: Array) -> Variant:
+	var est_scr: Script = load("res://core/estate_sim.gd") as Script
+	if est_scr != null and est_scr.has_method(method_name):
+		return est_scr.callv(method_name, args)
+	return {}
+
+
+static func _act_liquidity_sell(state: GameState, data: DataLoader, ch: Dictionary) -> Dictionary:
+	var lc: Dictionary = _get_dict(state, &"liquidity_crisis")
+	var fixed_c: int = int(ch.get("fixed_c", lc.get("fixed_c", TurnEngine.estimate_monthly_fixed_cost(state, data))))
+	var target_cash: int = int(ch.get("target_cash", lc.get("target_cash", maxi(0, fixed_c * 3))))
+	var sale_factor: float = float(ch.get("sale_factor", 0.80))
+	var res_v: Variant = _call_estate_method("execute_emergency_liquidation", [state, data, target_cash, sale_factor])
+	_set_dict(state, &"liquidity_crisis", {})
+	if res_v is Dictionary and not (res_v as Dictionary).is_empty():
+		return res_v as Dictionary
+	return {"ok": true, "msg": "已启动紧急资产变卖止血方案，回笼现金渡过流动性危机。"}
+
+
+static func _act_liquidity_bridge(state: GameState, data: DataLoader, ch: Dictionary) -> Dictionary:
+	var lc: Dictionary = _get_dict(state, &"liquidity_crisis")
+	var fixed_c: int = int(ch.get("fixed_c", lc.get("fixed_c", TurnEngine.estimate_monthly_fixed_cost(state, data))))
+	var deficit: int = int(ch.get("deficit", lc.get("deficit", maxi(0, -state.cash))))
+	var res_v: Variant = _call_estate_method("execute_bridge_loan", [state, data, deficit, fixed_c])
+	if res_v is Dictionary and bool((res_v as Dictionary).get("ok", false)):
+		_set_dict(state, &"liquidity_crisis", {})
+		return res_v as Dictionary
+	# 若无足够不动产抵押导致过桥贷失败，安全回退为紧急变卖止血
+	var target_cash: int = int(ch.get("target_cash", lc.get("target_cash", maxi(0, fixed_c * 3))))
+	var fb_v: Variant = _call_estate_method("execute_emergency_liquidation", [state, data, target_cash, 0.80])
+	_set_dict(state, &"liquidity_crisis", {})
+	if fb_v is Dictionary and not (fb_v as Dictionary).is_empty():
+		return fb_v as Dictionary
+	return {"ok": true, "msg": "抵押物不足以发放过桥贷，已自动转为紧急变卖资产止血。"}
+
+
+static func _act_liquidity_hold(state: GameState) -> Dictionary:
+	var lc: Dictionary = _get_dict(state, &"liquidity_crisis")
+	lc["stage"] = 2
+	lc["turn"] = state.turn_index
+	_set_dict(state, &"liquidity_crisis", lc)
+	return {"ok": true, "msg": "选择硬扛一个月：若下月现金仍低于警戒线，系统将按 65 折强制变卖资产止血（声望 -8）！"}
+
+
+# ---------- 月报幕与商战面板聚合摘要 ----------
+
+static func active_summary(state: GameState) -> Dictionary:
+	if state == null:
+		return {
+			"active_war": {},
+			"war_name": "",
+			"war_share_pct": -1,
+			"war_months_left": 0,
+			"standards_held_count": 0,
+			"standards_active_count": 0,
+			"monthly_std_royalty": 0,
+			"active_cliff_count": 0,
+			"cliff_months_left": -1,
+			"cliff_success_count": 0,
+			"distressed_count": 0,
+			"curtain_line": "",
+		}
+	var wars: Array = _get_arr(state, &"standard_wars")
+	var active_war: Dictionary = {}
+	for w_v in wars:
+		var w: Dictionary = w_v as Dictionary
+		if String(w.get("status", "")) == "active":
+			active_war = w
+			break
+	var war_name: String = String(active_war.get("name", ""))
+	var war_share_pct: int = int(round(float(active_war.get("share", 0.0)) * 100.0)) if not active_war.is_empty() else -1
+	var war_months_left: int = maxi(0, int(active_war.get("end_turn", state.turn_index)) - state.turn_index) if not active_war.is_empty() else 0
+
+	var held: Array = _get_arr(state, &"standards_held")
+	var held_active: int = 0
+	var monthly_roy: int = 0
+	for sh_v in held:
+		var sh: Dictionary = sh_v as Dictionary
+		if int(sh.get("until_turn", -1)) >= state.turn_index:
+			held_active += 1
+			monthly_roy += maxi(0, int(sh.get("last_monthly_royalty", 0)))
+
+	var cliffs: Dictionary = _get_dict(state, &"cliff_decisions")
+	var active_cliff_cnt: int = 0
+	var min_cliff_m: int = -1
+	for ck_v in cliffs.keys():
+		var cd: Dictionary = cliffs[ck_v] as Dictionary
+		if bool(cd.get("resolved", false)):
+			continue
+		var rem_m: int = maxi(0, int(cd.get("trigger_turn", 0)) + CLIFF_SUCCESS_WINDOW - state.turn_index)
+		active_cliff_cnt += 1
+		if min_cliff_m < 0 or rem_m < min_cliff_m:
+			min_cliff_m = rem_m
+
+	var distressed: Dictionary = _get_dict(state, &"winter_distressed_rivals")
+	var distressed_cnt: int = 0
+	for rk_v in distressed.keys():
+		var rk: String = String(rk_v)
+		if int(distressed.get(rk, -1)) >= state.turn_index and not RivalrySim.is_rival_acquired(state, int(rk)):
+			distressed_cnt += 1
+
+	var parts: PackedStringArray = PackedStringArray()
+	if war_share_pct >= 0:
+		var trend_arrow: String = "↑" if war_share_pct >= 55 else ("↓" if war_share_pct <= 40 else "→")
+		parts.append("标准份额 %d%% %s（剩%d月）" % [war_share_pct, trend_arrow, war_months_left])
+	elif held_active > 0:
+		parts.append("持标 %d 项（月授权 %s）" % [held_active, ThemeFactory.fmt_compact_money(monthly_roy)])
+	if min_cliff_m >= 0:
+		parts.append("断崖转型剩 %d 月" % min_cliff_m)
+	if distressed_cnt > 0:
+		parts.append("寒冬6折待购 %d 家" % distressed_cnt)
+
+	return {
+		"active_war": active_war,
+		"war_name": war_name,
+		"war_share_pct": war_share_pct,
+		"war_months_left": war_months_left,
+		"standards_held_count": held.size(),
+		"standards_active_count": held_active,
+		"monthly_std_royalty": monthly_roy,
+		"active_cliff_count": active_cliff_cnt,
+		"cliff_months_left": min_cliff_m,
+		"cliff_success_count": _get_int(state, &"cliff_success_count", 0),
+		"distressed_count": distressed_cnt,
+		"curtain_line": " · ".join(parts),
+	}

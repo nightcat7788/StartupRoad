@@ -235,6 +235,7 @@
       "unlock_month": 12,
       "peak_month": 216,
       "sunset_month": 276,
+      "successor_id": 13,
       "sunset_note": "U 盘与刻录光驱普及，戴尔 2003 年起取消软驱标配"
     },
     {
@@ -287,7 +288,11 @@
           "weight": 3
         }
       ],
-      "unlock_month": 48
+      "unlock_month": 48,
+      "peak_month": 276,
+      "sunset_month": 324,
+      "successor_id": 18,
+      "sunset_note": "主板高度集成与移动终端普及，独立声网卡退出主流消费市场"
     },
     {
       "id": 11,
@@ -316,6 +321,7 @@
       "unlock_month": 24,
       "peak_month": 120,
       "sunset_month": 144,
+      "successor_id": 0,
       "sunset_note": "486 微机搭配中文 Windows 内置软字库，汉卡失去存在必要"
     },
     {
@@ -345,6 +351,7 @@
       "unlock_month": 72,
       "peak_month": 240,
       "sunset_month": 288,
+      "successor_id": 17,
       "sunset_note": "ADSL 宽带 2005 年超越拨号用户，56K 猫退出家用主流"
     },
     {
@@ -371,7 +378,11 @@
           "weight": 3
         }
       ],
-      "unlock_month": 96
+      "unlock_month": 96,
+      "peak_month": 312,
+      "sunset_month": 372,
+      "successor_id": 19,
+      "sunset_note": "高速宽带云存储与固态闪存普及，传统光驱退出主流市场"
     },
     {
       "id": 15,
