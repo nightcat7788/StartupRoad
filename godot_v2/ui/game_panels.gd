@@ -311,6 +311,57 @@ func _ready() -> void:
 	)
 
 
+func _input(event: InputEvent) -> void:
+	if not visible or not (event is InputEventKey):
+		return
+	var kev: InputEventKey = event as InputEventKey
+	if not kev.pressed or (kev.keycode != KEY_UP and kev.keycode != KEY_DOWN):
+		return
+	var vp: Viewport = get_viewport()
+	if vp == null:
+		return
+	var foc: Control = vp.gui_get_focus_owner()
+	if foc is LineEdit or foc is TextEdit:
+		return
+	if UiWidgets.step_master_nav(-1 if kev.keycode == KEY_UP else 1):
+		vp.set_input_as_handled()
+
+
+func _find_master_detail_split(node: Node) -> Control:
+	if node == null:
+		return null
+	if node is Control and node.has_meta("master_detail_split"):
+		return node as Control
+	for ch in node.get_children():
+		var hit: Control = _find_master_detail_split(ch)
+		if hit != null:
+			return hit
+	return null
+
+
+func _fit_master_detail_layout() -> void:
+	if _modal_body == null or _current_panel == "landmark":
+		return
+	var md_split: Control = _find_master_detail_split(_modal_body)
+	if md_split == null:
+		_modal_body.size_flags_vertical = Control.SIZE_FILL
+		return
+	_modal_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var act_h: float = 48.0 if (_modal_action_margin != null and _modal_action_margin.visible) else 0.0
+	var scroll_h: float = maxf(300.0, _modal_card.custom_minimum_size.y - 112.0 - act_h)
+	var sib_h: float = 0.0
+	for ch in _modal_body.get_children():
+		if not (ch is Control) or not (ch as Control).visible:
+			continue
+		if ch == md_split or ch.is_ancestor_of(md_split):
+			continue
+		sib_h += (ch as Control).get_combined_minimum_size().y + 11.0
+	var base_h: float = float(md_split.get_meta("md_base_min_h", md_split.custom_minimum_size.y))
+	md_split.custom_minimum_size.y = minf(base_h, maxf(260.0, scroll_h - sib_h))
+	if _modal_fade_overlay != null:
+		_modal_fade_overlay.visible = false
+
+
 func _sync_overlay_geometry() -> void:
 	var vp: Vector2 = get_viewport_rect().size
 	if vp.x < 100.0:
@@ -350,15 +401,18 @@ func _sync_overlay_geometry() -> void:
 		var notice_h: float = clampf(250.0 + float((_notice_payload.get("items", []) as Array).size()) * 108.0, 420.0, 660.0)
 		_modal_card.custom_minimum_size = Vector2(minf(1000.0, vp.x - 80.0), minf(notice_h, vp.y - 76.0))
 	else:
+		var is_md_panel: bool = (_current_panel in ["market", "talent", "estate", "factory"])
 		var max_work_h: float = maxf(480.0, vp.y - dock_reserve - 20.0)
-		var pref_h: float = 708.0 if (_current_panel in ["market", "stocks", "research", "newspaper", "rivalry"]) else 668.0
-		_modal_card.custom_minimum_size = Vector2(UiWidgets.modal_span_width(vp.x, 1080.0), minf(pref_h, max_work_h))
+		var pref_w: float = 1120.0 if (is_md_panel and vp.x >= 1200.0) else 1080.0
+		var pref_h: float = 708.0 if (is_md_panel or (_current_panel in ["stocks", "research", "newspaper", "rivalry"])) else 668.0
+		_modal_card.custom_minimum_size = Vector2(UiWidgets.modal_span_width(vp.x, pref_w), minf(pref_h, max_work_h))
 	_modal_card.size = _modal_card.custom_minimum_size
 	_modal_card.pivot_offset = _modal_card.custom_minimum_size * 0.5
 	var dw: float = minf(440.0 if ThemeFactory.touch_mode_active else 420.0, vp.x * (0.44 if ThemeFactory.touch_mode_active else 0.36))
 	var dh: float = clampf(vp.y - 148.0, 440.0, vp.y - 96.0)
 	_drawer_card.size = Vector2(dw, dh)
 	_drawer_card.position = Vector2(vp.x - dw - 20.0, 74.0)
+	_fit_master_detail_layout()
 
 
 func bind(p_data: DataLoader, p_state: GameState) -> void:
@@ -396,6 +450,7 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	_newspaper_idx = 0
 	_notice_payload = {}
 	_notice_remaining = 0
+	UiWidgets.clear_master_nav()
 	visible = false
 
 
@@ -414,6 +469,7 @@ func open_notice_panel(panel_id: String, payload: Dictionary, remaining_count: i
 
 
 func open_panel(panel_id: String, arg: int = -1) -> void:
+	UiWidgets.clear_master_nav()
 	_current_panel = panel_id
 	_current_arg = arg
 	_guide_pulsed_key = ""
@@ -495,6 +551,7 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 func close_panel(force: bool = false) -> void:
 	if not force and is_mandatory_panel():
 		return
+	UiWidgets.clear_master_nav()
 	var was_open: bool = visible
 	visible = false
 	_current_panel = ""
@@ -558,7 +615,11 @@ func _dock_modal_action(action_name: String) -> void:
 		action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_modal_action_margin.visible = true
 func refresh() -> void:
+	UiWidgets.clear_master_nav()
+	if _modal_body != null:
+		_modal_body.size_flags_vertical = Control.SIZE_FILL
 	_refresh_panel_content()
+	_fit_master_detail_layout()
 	var active_root: Node = _drawer_body if _current_panel == "landmark" else _modal_body
 	if active_root != null:
 		UiWidgets.strip_button_focus(active_root)
@@ -578,34 +639,19 @@ func _refresh_panel_content() -> void:
 		_set_modal_header("系统设置", "显示画面、音频音量、存档提醒与快捷操作（全部偏好实时生效并自动保存）", "settings")
 		V2Panels.render_settings(
 			_modal_body, audio, state != null,
-			func() -> void:
-				settings_changed.emit()
-				refresh(),
-			func() -> void:
-				close_panel(true)
-				replay_intro_requested.emit(),
-			func() -> void:
-				restart_requested.emit(),
-			func() -> void:
-				quit_app_requested.emit(),
-			func() -> void:
-				open_panel("hall_of_fame", 0),
-			func() -> void:
-				open_panel("credits"),
-			func() -> void:
-				open_panel("saves")
+			func() -> void: settings_changed.emit(); refresh(),
+			func() -> void: close_panel(true); replay_intro_requested.emit(),
+			func() -> void: restart_requested.emit(),
+			func() -> void: quit_app_requested.emit(),
+			func() -> void: open_panel("hall_of_fame", 0),
+			func() -> void: open_panel("credits"),
+			func() -> void: open_panel("saves")
 		)
 		return
 	if _current_panel == "hall_of_fame":
 		UiWidgets.clear_children_safe(_modal_body)
 		_set_modal_header("中关村创业名人堂 · 商业成就与历代荣耀榜", "跨存档永久记录 16 项商业成就与历代 Top 10 企业家荣耀战绩", "report")
-		HallOfFamePanel.render_hall_of_fame(
-			_modal_body,
-			_hof_tab,
-			func(idx: int) -> void:
-				_hof_tab = idx
-				_switch_tab_and_refresh()
-		)
+		HallOfFamePanel.render_hall_of_fame(_modal_body, _hof_tab, func(idx: int) -> void: _hof_tab = idx; _switch_tab_and_refresh())
 		return
 	if _current_panel == "credits":
 		UiWidgets.clear_children_safe(_modal_body)
@@ -615,12 +661,7 @@ func _refresh_panel_content() -> void:
 	if _current_panel == "saves":
 		UiWidgets.clear_children_safe(_modal_body)
 		_set_modal_header("多槽位本地存档与功成身退", "随时切换 3 个独立经营帝国存档，或提前进入中关村名人堂终局评价", "save")
-		V2Panels.render_saves(
-			_modal_body, state,
-			func(slot: int) -> void: save_slot_requested.emit(slot),
-			func(slot: int) -> void: load_slot_requested.emit(slot),
-			func() -> void: open_panel("ending")
-		)
+		V2Panels.render_saves(_modal_body, state, func(slot: int) -> void: save_slot_requested.emit(slot), func(slot: int) -> void: load_slot_requested.emit(slot), func() -> void: open_panel("ending"))
 		return
 	if data == null or state == null:
 		return
@@ -656,15 +697,9 @@ func _refresh_panel_content() -> void:
 		"factory":
 			_set_modal_header("生产工厂 · 外部代工与自有制造中心", "前期可委托外部合作代工厂生产自研硬件，后期在地图自建工厂直降 15%~36% 成本并承接 OEM 订单创收", "factory")
 			V2Panels.render_factory(
-				_modal_body, state, data,
-				func(res: Dictionary, sk: String) -> void: _notify(res, sk),
-				func() -> void: _goto_map_for_role("factory"),
-				func() -> void: open_panel("research"),
-				_selected_foundry_id,
-				func(fid: String) -> void:
-					_selected_foundry_id = fid
-					sfx_requested.emit("click")
-					refresh()
+				_modal_body, state, data, func(res: Dictionary, sk: String) -> void: _notify(res, sk),
+				func() -> void: _goto_map_for_role("factory"), func() -> void: open_panel("research"), _selected_foundry_id,
+				func(fid: String) -> void: _selected_foundry_id = fid; sfx_requested.emit("click"); refresh()
 			)
 		"talent":
 			_set_modal_header("中关村人才招聘与友商名将录", "普通人才在【海淀人才市场】直招 · 传奇人物皆供职于各自中关村公司，须在【友商名将录】高薪挖角", "talent")
@@ -677,10 +712,7 @@ func _refresh_panel_content() -> void:
 				_set_modal_header("中关村银行信贷中心（沪深股市筹建中）", "当前开放低息科技发展贷与提前还贷 · 1990年12月 沪深交易所开市后升级为科创股市", "finance")
 			V2Panels.render_stocks(
 				_modal_body, state, data, _selected_stock_id,
-				func(sid: int) -> void:
-					_selected_stock_id = sid
-					sfx_requested.emit("click")
-					refresh(),
+				func(sid: int) -> void: _selected_stock_id = sid; sfx_requested.emit("click"); refresh(),
 				func(res: Dictionary, sk: String) -> void: _notify(res, sk)
 			)
 		"rivalry":
@@ -689,20 +721,13 @@ func _refresh_panel_content() -> void:
 			else:
 				_set_modal_header("中关村行业商战外交与市场情报", "拜访活跃友商掌门结盟联促或刺探市场景气，把握中关村竞合先机", "projects")
 			RivalryPanel.render(
-				_modal_body, state, data,
-				func(res: Dictionary, sk: String) -> void: _notify(res, sk),
-				func(rvid: int) -> void: open_panel("rival_interact", rvid),
-				_rivalry_tab,
-				func(tidx: int) -> void:
-					_rivalry_tab = tidx
-					_switch_tab_and_refresh()
+				_modal_body, state, data, func(res: Dictionary, sk: String) -> void: _notify(res, sk),
+				func(rvid: int) -> void: open_panel("rival_interact", rvid), _rivalry_tab,
+				func(tidx: int) -> void: _rivalry_tab = tidx; _switch_tab_and_refresh()
 			)
 		"staff_chat":
 			_set_modal_header("办公室一对一交谈 · 员工羁绊与任务委派", "与麾下干将谈心、发红包、委派专项攻坚或夜校进修，默契满 80 晋升【创业合伙人】", "talent")
-			V2Panels.render_staff_chat(
-				_modal_body, state, _current_arg,
-				func(res: Dictionary, sk: String) -> void: _notify(res, sk)
-			)
+			V2Panels.render_staff_chat(_modal_body, state, _current_arg, func(res: Dictionary, sk: String) -> void: _notify(res, sk))
 		"poach_negotiate":
 			_set_modal_header("中关村名将密约 · 多轮攻心与签约谈判", "每月限 1 次精准攻心公关，动心度 ≥ 50% 后携三档筹码正式邀约（慎防原东家警觉加薪截胡）", "talent")
 			V2Panels.render_poach_negotiate(
@@ -890,35 +915,21 @@ func _render_landmark_drawer(lm_id: int) -> void:
 
 func _render_estate_overview() -> void:
 	EstatePanel.render(
-		_modal_body,
-		state,
-		data,
-		_estate_tab,
+		_modal_body, state, data, _estate_tab,
 		func(idx: int) -> void:
 			_estate_tab = idx
 			_switch_tab_and_refresh(),
-		_notify,
-		func(lm_id: int, role_f: String) -> void: map_landmark_requested.emit(lm_id, role_f)
+		_notify, func(lm_id: int, role_f: String) -> void: map_landmark_requested.emit(lm_id, role_f)
 	)
 
-# ==============================================================================
-# 2. 代理市场、货架与订单面板（双栏现代卡片）
-# ==============================================================================
 func _render_market_panel() -> void:
 	MarketPanel.render(
-		_modal_body,
-		state,
-		data,
-		_market_tab,
+		_modal_body, state, data, _market_tab,
 		func(idx: int) -> void:
 			_market_tab = idx
 			_switch_tab_and_refresh(),
-		_notify,
-		open_panel,
-		func(role: String) -> void: _goto_map_for_role(role),
-		_guide_pulse,
-		_start_upgrade_for_product,
-		func() -> void: map_view_requested.emit("ad_showcase")
+		_notify, open_panel, func(role: String) -> void: _goto_map_for_role(role),
+		_guide_pulse, _start_upgrade_for_product, func() -> void: map_view_requested.emit("ad_showcase")
 	)
 	_dock_modal_action("MarketPagerAction")
 
@@ -951,50 +962,26 @@ func _start_upgrade_for_product(op: Dictionary) -> void:
 
 func _render_research_panel() -> void:
 	_rd_name_edit = ResearchPanel.render(
-		_modal_body,
-		state,
-		data,
-		_rd_selected_cat,
-		_rd_focus,
-		_rd_name_draft,
-		_rd_lead_id,
-		_rd_retire_prev,
+		_modal_body, state, data, _rd_selected_cat, _rd_focus, _rd_name_draft, _rd_lead_id, _rd_retire_prev,
 		func(cid: int) -> void:
-			_rd_selected_cat = cid
-			_rd_focus = [4, 3, 3]
-			_rd_lead_id = -1
-			_rd_retire_prev = false
+			_rd_selected_cat = cid; _rd_focus = [4, 3, 3]; _rd_lead_id = -1; _rd_retire_prev = false
 			ResearchSetupView.reset_view_state()
 			refresh(),
-		_adjust_focus,
-		func(nt: String) -> void: _rd_name_draft = nt,
+		_adjust_focus, func(nt: String) -> void: _rd_name_draft = nt,
 		func(lid: int) -> void:
-			_rd_lead_id = lid
-			sfx_requested.emit("click")
-			refresh(),
+			_rd_lead_id = lid; sfx_requested.emit("click"); refresh(),
 		func(on_v: bool) -> void: _rd_retire_prev = on_v,
-		_notify,
-		_guide_pulse,
-		func() -> void: _rd_name_draft = "",
+		_notify, _guide_pulse, func() -> void: _rd_name_draft = "",
 		func(new_f: Array) -> void:
-			_rd_focus = new_f.duplicate()
-			sfx_requested.emit("click")
-			refresh(),
-		_rd_tab,
-		_rd_budget_tier,
+			_rd_focus = new_f.duplicate(); sfx_requested.emit("click"); refresh(),
+		_rd_tab, _rd_budget_tier,
 		func(tidx: int) -> void:
-			_rd_tab = tidx
-			_switch_tab_and_refresh(),
+			_rd_tab = tidx; _switch_tab_and_refresh(),
 		func(btier: int) -> void:
-			_rd_budget_tier = btier
-			sfx_requested.emit("click")
-			refresh(),
-		_start_upgrade_for_product,
-		_rd_route,
+			_rd_budget_tier = btier; sfx_requested.emit("click"); refresh(),
+		_start_upgrade_for_product, _rd_route,
 		func(ridx: int) -> void:
-			_rd_route = ridx
-			sfx_requested.emit("click")
-			refresh(),
+			_rd_route = ridx; sfx_requested.emit("click"); refresh(),
 		func() -> void: open_panel("talent", 1),
 		func(role: String) -> void: request_map_for_role(role)
 	)
