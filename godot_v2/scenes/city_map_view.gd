@@ -56,8 +56,19 @@ var diorama_mode: bool = false
 var active_filter: String = "all"
 var keyboard_nav_enabled: bool = true
 
+const FLOATER_POOL_CAP: int = 12
+
 var _anim_t: float = 0.0
-var _floaters: Array = []
+var _fl_pool_ready: bool = false
+var _fl_active: PackedByteArray = PackedByteArray()
+var _fl_age: PackedFloat32Array = PackedFloat32Array()
+var _fl_ttl: PackedFloat32Array = PackedFloat32Array()
+var _fl_dy: PackedFloat32Array = PackedFloat32Array()
+var _fl_col: PackedColorArray = PackedColorArray()
+var _fl_text: PackedStringArray = PackedStringArray()
+var _fl_lm_id: PackedInt32Array = PackedInt32Array()
+var _fl_active_count: int = 0
+var _fl_next_slot: int = 0
 var _vp_rect: TextureRect = null
 var _sub_vp: SubViewport = null
 var _maquette: Node3D = null
@@ -108,6 +119,7 @@ func _ready() -> void:
 	_hd_pill_public = ThemeFactory.make_box(Color(0.082, 0.145, 0.235, 0.91), ThemeFactory.COL_AGENCY_BORDER, 11, 1, 0, 0, 4)
 	_hd_pill_street = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.86), ThemeFactory.COL_HUD_BORDER, 10, 1, 0, 0, 3)
 	_hd_pill_ad = ThemeFactory.make_box(Color(0.28, 0.09, 0.12, 0.96), ThemeFactory.COL_GOLD_LIGHT, 12, 2, 0, 0, 8)
+	_ensure_floater_pool()
 	mouse_exited.connect(func() -> void:
 		_dragging = false
 		_reset_touch_state()
@@ -724,22 +736,24 @@ func _draw_3d_map_labels_overlay() -> void:
 
 
 func _draw_3d_floaters_overlay() -> void:
-	if _floater_overlay == null or _maquette == null or _floaters.is_empty():
+	if _floater_overlay == null or _maquette == null or _fl_active_count <= 0:
 		return
-	var hq_id: int = 1
-	if state != null and not state.owned_sites.is_empty():
-		hq_id = int(state.owned_sites[0].get("landmark_id", 1))
-	var vp_scr: Vector2 = _maquette.project_landmark_screen_pos(hq_id)
-	var base_scr: Vector2 = (_subvp_to_local_pos(vp_scr) + Vector2(0.0, -38.0)) if vp_scr.x >= -100.0 else (size * Vector2(0.45, 0.36))
+	var hq_id: int = _resolve_hint_landmark_id("hq")
 	var fnt: Font = ThemeFactory.get_bold_font()
-	for idx in range(_floaters.size()):
-		var fl: Dictionary = _floaters[idx]
-		var age: float = float(fl.get("age", 0.0))
-		var ttl: float = maxf(0.1, float(fl.get("ttl", 2.0)))
+	var vis_idx: int = 0
+	for idx in range(FLOATER_POOL_CAP):
+		if _fl_active[idx] == 0:
+			continue
+		var target_lm: int = _fl_lm_id[idx] if _fl_lm_id[idx] >= 0 else hq_id
+		var vp_scr: Vector2 = _maquette.project_landmark_screen_pos(target_lm)
+		var base_scr: Vector2 = (_subvp_to_local_pos(vp_scr) + Vector2(0.0, -38.0)) if vp_scr.x >= -100.0 else (size * Vector2(0.45, 0.36))
+		var age: float = _fl_age[idx]
+		var ttl: float = maxf(0.1, _fl_ttl[idx])
 		var prog: float = clampf(age / ttl, 0.0, 1.0)
-		var alpha: float = clampf((1.0 - prog) * 1.4, 0.0, 1.0)
-		var txt: String = String(fl.get("text", ""))
-		var col: Color = fl.get("color", Color("#7CE3AF"))
+		var ease_rise: float = (1.0 - (1.0 - prog) * (1.0 - prog)) * 54.0
+		var alpha: float = clampf(minf(age / 0.14, (1.0 - prog) * 1.45), 0.0, 1.0)
+		var txt: String = _fl_text[idx]
+		var col: Color = _fl_col[idx]
 		if col == ThemeFactory.COL_GREEN_DARK:
 			col = Color("#7CE3AF")
 		elif col == ThemeFactory.COL_RED_DARK:
@@ -747,12 +761,15 @@ func _draw_3d_floaters_overlay() -> void:
 		elif col == ThemeFactory.COL_PRIMARY:
 			col = Color("#F3D084")
 		var sz: Vector2 = fnt.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
-		var p: Vector2 = base_scr + Vector2(-sz.x * 0.5, -68.0 - float(idx) * 32.0 - prog * 48.0)
+		var p: Vector2 = base_scr + Vector2(-sz.x * 0.5, -62.0 - float(vis_idx) * 32.0 - ease_rise)
+		p.x = clampf(p.x, 18.0, maxf(18.0, size.x - sz.x - 24.0))
+		p.y = maxf(84.0, p.y)
 		var rect: Rect2 = Rect2(p - Vector2(11.0, 15.0), sz + Vector2(22.0, 11.0))
 		_floater_3d_box.bg_color = Color(0.082, 0.133, 0.220, 0.92 * alpha)
 		_floater_3d_box.border_color = Color(col.r, col.g, col.b, 0.78 * alpha)
 		_floater_overlay.draw_style_box(_floater_3d_box, rect)
 		_floater_overlay.draw_string(fnt, p, txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(col.r, col.g, col.b, alpha))
+		vis_idx += 1
 
 
 func zoom_in_3d() -> void:
@@ -917,7 +934,7 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	active_filter = "all"
 	sky_mode = "auto"
 	diorama_mode = false
-	_floaters.clear()
+	clear_floaters()
 	if _hover_tip != null:
 		_hover_tip.visible = false
 	if _floater_overlay != null:
@@ -961,23 +978,111 @@ func set_event_landmarks(ids: Array) -> void:
 		_maquette.set_event_landmarks(ids)
 
 
-func clear_floaters() -> void:
-	_floaters.clear()
+func _ensure_floater_pool() -> void:
+	if _fl_pool_ready:
+		return
+	_fl_pool_ready = true
+	_fl_active.resize(FLOATER_POOL_CAP)
+	_fl_age.resize(FLOATER_POOL_CAP)
+	_fl_ttl.resize(FLOATER_POOL_CAP)
+	_fl_dy.resize(FLOATER_POOL_CAP)
+	_fl_col.resize(FLOATER_POOL_CAP)
+	_fl_text.resize(FLOATER_POOL_CAP)
+	_fl_lm_id.resize(FLOATER_POOL_CAP)
+	for i in range(FLOATER_POOL_CAP):
+		_fl_active[i] = 0
+		_fl_age[i] = 0.0
+		_fl_ttl[i] = 1.6
+		_fl_dy[i] = -128.0
+		_fl_col[i] = ThemeFactory.COL_GOLD_LIGHT
+		_fl_text[i] = ""
+		_fl_lm_id[i] = 1
+	_fl_active_count = 0
+	_fl_next_slot = 0
+
+
+func _resolve_hint_landmark_id(world_hint: String) -> int:
+	var hq_id: int = 1
+	if state != null and not state.owned_sites.is_empty():
+		hq_id = int(state.owned_sites[0].get("landmark_id", 1))
+		for s in state.owned_sites:
+			var sd: Dictionary = s as Dictionary
+			var role_s: String = String(sd.get("role", ""))
+			if role_s == "hq":
+				hq_id = int(sd.get("landmark_id", hq_id))
+				break
+	if world_hint == "sales" or world_hint == "mall" or world_hint == "distributor":
+		if state != null:
+			for s2 in state.owned_sites:
+				var sd2: Dictionary = s2 as Dictionary
+				if String(sd2.get("role", "")) == "store":
+					return int(sd2.get("landmark_id", 0))
+		return 0
+	if world_hint == "lab" or world_hint == "research":
+		if state != null:
+			for s3 in state.owned_sites:
+				var sd3: Dictionary = s3 as Dictionary
+				if String(sd3.get("role", "")) == "lab":
+					return int(sd3.get("landmark_id", hq_id))
+	elif world_hint == "factory":
+		if state != null:
+			for s4 in state.owned_sites:
+				var sd4: Dictionary = s4 as Dictionary
+				if String(sd4.get("role", "")) == "factory":
+					return int(sd4.get("landmark_id", hq_id))
+	return hq_id
+
+
+func _push_pooled_floater(text: String, col: Color, ttl: float, lm_id: int) -> void:
+	if text.is_empty():
+		return
+	_ensure_floater_pool()
+	var slot: int = -1
+	for i in range(FLOATER_POOL_CAP):
+		var cand: int = (_fl_next_slot + i) % FLOATER_POOL_CAP
+		if _fl_active[cand] == 0:
+			slot = cand
+			break
+	if slot < 0:
+		slot = _fl_next_slot
+	else:
+		_fl_active_count += 1
+	_fl_next_slot = (slot + 1) % FLOATER_POOL_CAP
+	_fl_active[slot] = 1
+	_fl_age[slot] = 0.0
+	_fl_ttl[slot] = maxf(0.2, ttl)
+	_fl_dy[slot] = -128.0 - float(slot % 4) * 32.0
+	_fl_col[slot] = col
+	_fl_text[slot] = text
+	_fl_lm_id[slot] = lm_id
 	if _floater_overlay != null:
 		_floater_overlay.queue_redraw()
+
+
+func clear_floaters() -> void:
+	_ensure_floater_pool()
+	for i in range(FLOATER_POOL_CAP):
+		_fl_active[i] = 0
+	_fl_active_count = 0
+	if _floater_overlay != null:
+		_floater_overlay.queue_redraw()
+
+
+func spawn_floating_gain(text: String, col: Color, world_hint: String = "") -> void:
+	if state == null or state.owned_sites.is_empty() or text.is_empty():
+		return
+	var lm_id: int = _resolve_hint_landmark_id(world_hint)
+	_push_pooled_floater(text, col, 1.6, lm_id)
 
 
 func spawn_celebration_floater(text: String, col: Color = ThemeFactory.COL_PRIMARY) -> void:
 	if state == null or state.owned_sites.is_empty() or text.is_empty():
 		return
-	var dy_v: float = -132.0 - float(_floaters.size()) * 34.0
-	_floaters.append({"dy": dy_v, "text": text, "color": col, "age": 0.0, "ttl": 2.9})
-	if _floater_overlay != null:
-		_floater_overlay.queue_redraw()
+	_push_pooled_floater(text, col, 2.9, _resolve_hint_landmark_id("hq"))
 
 
 func spawn_turn_floaters(events: Array) -> void:
-	_floaters.clear()
+	clear_floaters()
 	# P0 事件地标高亮：每次月结按事件重置（新地标竣工 → 朱砂红环，最多 3 个，不叠加不残留）
 	var ev_ids: Array = []
 	for ev_l in events:
@@ -988,30 +1093,24 @@ func spawn_turn_floaters(events: Array) -> void:
 	set_event_landmarks(ev_ids)
 	if state == null or state.owned_sites.is_empty():
 		return
-	var idx: int = 0
+	var hq_id: int = _resolve_hint_landmark_id("hq")
 	for ev in events:
 		var t: String = String(ev.get("type", ""))
 		if t == "store_sales":
 			var amt: int = int(ev.get("amount", 0))
-			_floaters.append({"dy": -128.0 - float(idx) * 34.0, "text": "+%s 门店回款" % ThemeFactory.fmt_money(amt), "color": ThemeFactory.COL_GREEN_DARK, "age": 0.0, "ttl": 2.1})
-			idx += 1
+			_push_pooled_floater("+%s 门店回款" % ThemeFactory.fmt_money(amt), ThemeFactory.COL_GREEN_DARK, 2.1, hq_id)
 		elif t == "research_completed":
-			_floaters.append({"dy": -128.0 - float(idx) * 34.0, "text": "自研上市 · %s" % String(ev.get("title", "")), "color": ThemeFactory.COL_PRIMARY, "age": 0.0, "ttl": 2.4})
-			idx += 1
+			_push_pooled_floater("自研上市 · %s" % String(ev.get("title", "")), ThemeFactory.COL_PRIMARY, 2.4, hq_id)
 		elif t == "own_blockbuster":
-			_floaters.append({"dy": -128.0 - float(idx) * 34.0, "text": "★ %s" % String(ev.get("title", "现象级爆款")), "color": ThemeFactory.COL_PRIMARY, "age": 0.0, "ttl": 2.8})
-			idx += 1
+			_push_pooled_floater("★ %s" % String(ev.get("title", "现象级爆款")), ThemeFactory.COL_PRIMARY, 2.8, hq_id)
 		elif t == "own_roi_break_even":
-			_floaters.append({"dy": -128.0 - float(idx) * 34.0, "text": "✓ %s" % String(ev.get("title", "自研回本")), "color": ThemeFactory.COL_GREEN_DARK, "age": 0.0, "ttl": 2.5})
-			idx += 1
+			_push_pooled_floater("✓ %s" % String(ev.get("title", "自研回本")), ThemeFactory.COL_GREEN_DARK, 2.5, hq_id)
 		elif t == "milestone" or t == "annual_award":
-			_floaters.append({"dy": -128.0 - float(idx) * 34.0, "text": "★ %s" % String(ev.get("title", "")), "color": ThemeFactory.COL_PRIMARY, "age": 0.0, "ttl": 2.7})
-			idx += 1
+			_push_pooled_floater("★ %s" % String(ev.get("title", "")), ThemeFactory.COL_PRIMARY, 2.7, hq_id)
 		elif t == "fixed_expense":
 			var amt2: int = int(ev.get("amount", 0))
 			if amt2 < 0:
-				_floaters.append({"dy": -128.0 - float(idx) * 34.0, "text": "%s 固定支出" % ThemeFactory.fmt_money(amt2), "color": ThemeFactory.COL_RED_DARK, "age": 0.0, "ttl": 1.9})
-				idx += 1
+				_push_pooled_floater("%s 固定支出" % ThemeFactory.fmt_money(amt2), ThemeFactory.COL_RED_DARK, 1.9, hq_id)
 	if _floater_overlay != null:
 		_floater_overlay.queue_redraw()
 
@@ -1055,13 +1154,16 @@ func _process(delta: float) -> void:
 				_last_labels_sig = lsig
 				_labels_dirty = false
 				_map_labels_overlay.queue_redraw()
-	if not _floaters.is_empty():
-		var alive_3d: Array = []
-		for f3 in _floaters:
-			f3["age"] = float(f3["age"]) + delta
-			if float(f3["age"]) < float(f3["ttl"]):
-				alive_3d.append(f3)
-		_floaters = alive_3d
+	if _fl_active_count > 0:
+		for fi in range(FLOATER_POOL_CAP):
+			if _fl_active[fi] == 0:
+				continue
+			var nxt_a: float = _fl_age[fi] + delta
+			if nxt_a >= _fl_ttl[fi]:
+				_fl_active[fi] = 0
+				_fl_active_count -= 1
+			else:
+				_fl_age[fi] = nxt_a
 		if _floater_overlay != null:
 			_floater_overlay.queue_redraw()
 

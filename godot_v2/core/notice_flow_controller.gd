@@ -1,8 +1,44 @@
 class_name NoticeFlowController
 extends RefCounted
 
-# 月结通知队列：负责通知入队、按面板去重与顺序消费。
+# 月结通知队列：负责通知入队、按面板去重、商报优先级分级与顺序消费。
 # 弹窗具体展示仍由 Main/GamePanels 负责。
+
+const HIGH_PRIORITY_GAZETTE_EVENTS: Dictionary = {
+	"research_completed": "product_launch",
+	"own_blockbuster": "product_launch",
+	"lawsuit_alert": "crisis",
+	"spy_hit": "crisis",
+	"spy_blocked": "crisis",
+	"staff_left": "crisis",
+	"piracy_alert": "crisis",
+	"own_product_retired": "crisis",
+	"agency_expired": "crisis",
+	"agency_retired": "crisis",
+	"rent_reindex": "crisis",
+	"rival_price_war": "crisis",
+	"bankrupt": "crisis",
+	"rd_hurdle": "crisis",
+	"orders_expired": "crisis",
+	"era_event": "era_event",
+	"npc_event": "npc_event",
+	"milestone_reached": "milestone",
+	"era_quest_ready": "milestone",
+	"era_quest_done": "milestone",
+	"era_complete": "milestone",
+	"annual_award": "milestone",
+	"feature_unlocked": "milestone",
+	"grade_promoted": "milestone",
+	"endless_milestone": "milestone",
+	"protagonist_goal": "milestone",
+	"highlight_decision": "milestone",
+	"building_completed": "milestone",
+	"staff_retired": "milestone",
+	"ma_integrated": "ipo_ma",
+	"ipo_guidance_settled": "ipo_ma",
+	"stock_ipo": "ipo_ma",
+	"rival_founded": "rival_major",
+}
 
 var queue: Array = []
 
@@ -165,3 +201,99 @@ static func classify_important_event(ev: Dictionary) -> Dictionary:
 		_:
 			return {}
 	return item
+
+
+static func classify_monthly_gazette_priority(state: GameState, events: Array) -> Dictionary:
+	# 纯函数：判断本月商报应打断弹出模态（高优重大事件/开局首月/亏损与现金警报）
+	# 或降级为右下角非打断浮条栈（常规平稳运营/提货/补货/托管）。
+	var out: Dictionary = {
+		"interrupt": false,
+		"priority": "routine",
+		"reason": "routine",
+		"dist_amount": 0,
+		"dist_count": 0,
+		"auto_ops_count": 0,
+		"routine_tag": "",
+		"action_panel": "newspaper",
+		"action_arg": -1,
+	}
+	if state == null:
+		return out
+
+	var hit_reason: String = ""
+	var dist_amt: int = 0
+	var dist_cnt: int = 0
+	var auto_cnt: int = 0
+	var routine_tag: String = ""
+
+	for raw_ev in events:
+		if not (raw_ev is Dictionary):
+			continue
+		var ev: Dictionary = raw_ev as Dictionary
+		var et: String = String(ev.get("type", ""))
+		if hit_reason.is_empty() and HIGH_PRIORITY_GAZETTE_EVENTS.has(et):
+			hit_reason = String(HIGH_PRIORITY_GAZETTE_EVENTS[et])
+		if et == "distributor_sales":
+			dist_amt += maxi(0, int(ev.get("amount", 0)))
+			dist_cnt += 1
+		elif et == "distributor_tier_up" or et == "agency_tier_up":
+			if routine_tag.is_empty():
+				routine_tag = "渠道升级"
+		elif et in ["auto_restock", "auto_orders", "auto_pricing", "auto_raise"]:
+			auto_cnt += 1
+		elif et in ["agency_renewed", "tenant_renewed"]:
+			if routine_tag.is_empty():
+				routine_tag = "自动续约"
+
+	out["dist_amount"] = dist_amt
+	out["dist_count"] = dist_cnt
+	out["auto_ops_count"] = auto_cnt
+	if dist_amt > 0:
+		out["routine_tag"] = "分销提货"
+	elif not routine_tag.is_empty():
+		out["routine_tag"] = routine_tag
+	elif auto_cnt > 0:
+		out["routine_tag"] = "托管执行"
+
+	if state.bankrupt or state.completed_43_years:
+		out["interrupt"] = true
+		out["priority"] = "high"
+		out["reason"] = "ending"
+		return out
+	if not state.pending_era_event.is_empty():
+		out["interrupt"] = true
+		out["priority"] = "high"
+		out["reason"] = "era_event"
+		return out
+	if not state.pending_npc_event.is_empty():
+		out["interrupt"] = true
+		out["priority"] = "high"
+		out["reason"] = "npc_event"
+		return out
+	if state.turn_index <= 1 or state.history.size() <= 1:
+		out["interrupt"] = true
+		out["priority"] = "high"
+		out["reason"] = "first_month"
+		return out
+	if not hit_reason.is_empty():
+		out["interrupt"] = true
+		out["priority"] = "high"
+		out["reason"] = hit_reason
+		return out
+
+	var sum: Dictionary = state.last_month_summary
+	var net_cash: int = int(sum.get("month_cash_delta", sum.get("net_delta", 0)))
+	var op_net: int = int(sum.get("net_delta", net_cash))
+	var fixed_c: int = int(sum.get("fixed_cost", 0))
+	if state.cash < 0 or (fixed_c > 0 and state.cash < fixed_c * 2):
+		out["interrupt"] = true
+		out["priority"] = "high"
+		out["reason"] = "cash_alert"
+		return out
+	if op_net < 0:
+		out["interrupt"] = true
+		out["priority"] = "high"
+		out["reason"] = "loss_alert"
+		return out
+
+	return out
