@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
-  "file_count": 400,
-  "uncompressed_bytes": 58032323,
+  "file_count": 407,
+  "uncompressed_bytes": 58044286,
   "files": [
     {
       "path": ".agents/specs/20261215-endgame-score-rebalance-ui.md",
@@ -12,6 +12,11 @@
       "path": ".agents/specs/20261215-legend-c-suite-executives.md",
       "size": 4090,
       "sha256": "cbe70d03fb116f3c56da696729012e8f76ff7504943ce605e47a7a10e1a57e2b"
+    },
+    {
+      "path": ".agents/specs/20261216-commercial-content-polish-wave2.md",
+      "size": 6671,
+      "sha256": "974001f61df364b91a8eb26b55bc86c0471cd2b030ae03a010f0ed773459039c"
     },
     {
       "path": ".agents/specs/20261216-commercial-ui-ue-overhaul-wave1.md",
@@ -204,6 +209,11 @@
       "sha256": "50ed65801eaf3b3ea5cc70c1a3bef14964cb06d1a8f10fbc649c9ee5f51826b6"
     },
     {
+      "path": "godot_v2/assets/art/banners/era_2010s.png.import",
+      "size": 779,
+      "sha256": "cffe8062d7ea66eb00775d3d02d7e0a24b793ac6fbfb53b49285bc8e21f7d8a0"
+    },
+    {
       "path": "godot_v2/assets/art/banners/era_2020s.png",
       "size": 500114,
       "sha256": "eedfcaa617542a19b24662b5f04d70f2ad4f4444aa99949919de7254bcee83f7"
@@ -219,9 +229,19 @@
       "sha256": "e3b069fa5e6ad11f3d9ffade250e0400f466914d939ce4f6ec40ce01bbc6d8f2"
     },
     {
+      "path": "godot_v2/assets/art/banners/event_ai_compute.png.import",
+      "size": 800,
+      "sha256": "bcc75aec54f6052f058aae061373368381a19849f8919e6a63a9e366423e6138"
+    },
+    {
       "path": "godot_v2/assets/art/banners/event_chip_breakthrough.png",
       "size": 1011948,
       "sha256": "6b7d6950ce23ecf0e0a2e34c6ec3da82d94d9cd0cc31ceb34953b4196adbd29b"
+    },
+    {
+      "path": "godot_v2/assets/art/banners/event_chip_breakthrough.png.import",
+      "size": 822,
+      "sha256": "210a29c9fe2c49de5135b9cb3b389c6d2a112ca615b3d00c7fdd1bda0cda3a81"
     },
     {
       "path": "godot_v2/assets/art/banners/event_dotcom_winter.png",
@@ -229,14 +249,29 @@
       "sha256": "01622fe717c476f43ead25629497c213ea99c7d9bd196e640865a90393166bf0"
     },
     {
+      "path": "godot_v2/assets/art/banners/event_dotcom_winter.png.import",
+      "size": 810,
+      "sha256": "13a3891e740217d6a30f817f0c802444c42f775195fb7d4dc4bc52482c74ed9f"
+    },
+    {
       "path": "godot_v2/assets/art/banners/event_ipo_gong.png",
       "size": 1035624,
       "sha256": "232fa155d3ca043f71e5373f2bf5ac26a20d2dd538bba1dd527ba589e1fa164d"
     },
     {
+      "path": "godot_v2/assets/art/banners/event_ipo_gong.png.import",
+      "size": 795,
+      "sha256": "a07645d2a9cf0643554f3b0a68d3a480cc50a869fcf662e20ed4b7497860f30f"
+    },
+    {
       "path": "godot_v2/assets/art/banners/event_mobile_wave.png",
       "size": 1017345,
       "sha256": "846de802a76f4e592fccbfda65927660f70f2f26fe74b8e60ba9c68f1b8bc45c"
+    },
+    {
+      "path": "godot_v2/assets/art/banners/event_mobile_wave.png.import",
+      "size": 804,
+      "sha256": "bbdcf94664b82ec0cab024ec490a725a1c6946eb9151dadec7734318b9044e35"
     },
     {
       "path": "godot_v2/assets/art/buildings/bldg_ai_campus.png",
@@ -1790,8 +1825,8 @@
     },
     {
       "path": "godot_v2/tests/p1_regression.gd",
-      "size": 21343,
-      "sha256": "5ddb5ea2054877c8b408f29b3ea7bbe68f39245cc55a3ae40d09432bdec905aa"
+      "size": 21825,
+      "sha256": "c8cac7a8d4e18bc4c544625b0a676ec7cbc594c75f40e8443b4733f47a8ffb66"
     },
     {
       "path": "godot_v2/tests/postlaunch_audit_probe.gd",

@@ -61,6 +61,20 @@ func _find_button(node: Node, substr: String) -> Button:
 	return null
 
 
+func _has_action_or_menu_item(node: Node, substr: String) -> bool:
+	if node is Button and (node as Button).text.find(substr) != -1:
+		return true
+	if node is MenuButton:
+		var pop: PopupMenu = (node as MenuButton).get_popup()
+		for i in range(pop.item_count):
+			if not pop.is_item_separator(i) and pop.get_item_text(i).find(substr) != -1:
+				return true
+	for ch in node.get_children():
+		if _has_action_or_menu_item(ch, substr):
+			return true
+	return false
+
+
 func _own_product(pid: int, sell_price: int, channel: int = 0, stock: int = 300) -> Dictionary:
 	return {
 		"id": pid, "name": "P1回归品", "category_id": 0, "kind": "software", "version": 1,
@@ -105,8 +119,8 @@ func _t1_batch_buttons(data: DataLoader) -> void:
 	root.add_child(body)
 	var rec: Noop = Noop.new()
 	MarketShelfView.render(body, st, data, rec.any, rec.any, rec.any, rec.any, rec.any)
-	_assert(_find_button(body, "一键续约临期") != null, "P1-1 货架必须渲染出『一键续约临期』按钮（修复前永不出现）")
-	_assert(_find_button(body, "批量清仓停产") != null, "P1-1 货架必须渲染出『批量清仓停产』按钮（修复前永不出现）")
+	_assert(_has_action_or_menu_item(body, "一键续约临期"), "P1-1 货架必须渲染出『一键续约临期』操作入口（修复前永不出现）")
+	_assert(_has_action_or_menu_item(body, "批量清仓停产"), "P1-1 货架必须渲染出『批量清仓停产』操作入口（修复前永不出现）")
 	body.free()
 
 
