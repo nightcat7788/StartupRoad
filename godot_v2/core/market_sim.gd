@@ -2105,7 +2105,39 @@ static func estimate_catalog_economics(state: GameState, data: DataLoader, p: Di
 	var slot_share_cap: int = maxi(12, int(round(float(store_cap) / float(active_cnt) * 1.15)))
 
 	var raw_units: int = maxi(8, int(round((14.0 + qual * 0.34) * sqrt(era_m) * trend_mult * seas_mult)))
-	var est_units: int = mini(slot_share_cap, raw_units)
+	# M11 签约预览与真实销量同口径：叠加货架排位/注意力曝光与同品类蚕食系数
+	var est_rank: int = state.agencies.size() if state != null else 0
+	var est_total: int = (state.agencies.size() + 1) if state != null else 1
+	var same_cat_cnt: int = 0
+	if state != null:
+		var p_pid: int = int(p.get("pid", -1))
+		var found_idx: int = -1
+		for ai in range(state.agencies.size()):
+			var ag_e: Dictionary = state.agencies[ai] as Dictionary
+			if int(ag_e.get("pid", -2)) == p_pid:
+				found_idx = ai
+			elif not bool(ag_e.get("retired", false)) and int(ag_e.get("category_id", -1)) == cid:
+				same_cat_cnt += 1
+		if found_idx >= 0:
+			var my_sold: int = int((state.agencies[found_idx] as Dictionary).get("last_month_sold", 0))
+			var better_cnt: int = 0
+			for ai2 in range(state.agencies.size()):
+				if ai2 == found_idx:
+					continue
+				var other_sold: int = int((state.agencies[ai2] as Dictionary).get("last_month_sold", 0))
+				if other_sold > my_sold or (other_sold == my_sold and ai2 < found_idx):
+					better_cnt += 1
+			est_rank = better_cnt
+			est_total = state.agencies.size()
+		for op_e in state.own_products:
+			var op_d: Dictionary = op_e as Dictionary
+			if not bool(op_d.get("obsolete", false)) and int(op_d.get("category_id", -1)) == cid:
+				same_cat_cnt += 1
+	var shelf_m: float = agency_effective_shelf_mult(state, est_rank, est_total) if state != null else 1.0
+	var cannib_m: float = category_cannibalization_mult(same_cat_cnt + 1) if same_cat_cnt > 0 else 1.0
+	var exposure_m: float = shelf_m * cannib_m
+	var exposure_pct: int = clampi(int(round(exposure_m * 100.0)), 1, 100)
+	var est_units: int = mini(slot_share_cap, maxi(1, int(round(float(raw_units) * exposure_m))))
 	# 计入平均 91 折批量补货返点后的真实单台净毛利
 	var eff_unit_profit: int = maxi(1, retail_p - int(round(float(cost_p) * 0.91)))
 	var est_monthly_profit: int = est_units * eff_unit_profit
@@ -2124,6 +2156,8 @@ static func estimate_catalog_economics(state: GameState, data: DataLoader, p: Di
 	elif payback_months <= 3:
 		roi_grade = "good"
 		roi_label = "快速回本"
+	if state != null and (exposure_pct < 100 or est_rank >= 2):
+		roi_label = "%s · 第%d席 · 曝光%d%%" % [roi_label, est_rank + 1, exposure_pct]
 
 	return {
 		"kind": kind,
@@ -2141,6 +2175,8 @@ static func estimate_catalog_economics(state: GameState, data: DataLoader, p: Di
 		"lifetime_profit_est": lifetime_profit_est,
 		"roi_grade": roi_grade,
 		"roi_label": roi_label,
+		"seat_rank": est_rank + 1,
+		"exposure_pct": exposure_pct,
 	}
 
 
@@ -2826,6 +2862,16 @@ static func agency_portfolio_rank_mult(rank_0based: int, s_ref: int, year: int) 
 	return base_w / (1.0 + 0.45 * float(rank_0based - 2))
 
 
+static func agency_effective_shelf_mult(state: GameState, rank_0based: int, total_count: int = -1) -> float:
+	# 1993-01（turn 108）至 1995-01（turn 132）两年线性过渡，消除 1992-12 -> 1993-01 断崖跳变
+	var ag_attn: float = agency_shelf_attention_mult(state, total_count)
+	if state == null or state.turn_index < 108:
+		return ag_attn
+	var port_m: float = agency_portfolio_rank_mult(rank_0based, agency_attention_capacity(state), state.year)
+	var t: float = clampf(float(state.turn_index - 108) / 24.0, 0.0, 1.0)
+	return lerpf(ag_attn, port_m, t)
+
+
 static func _has_active_standard_for_cat(state: GameState, cat_id: int) -> bool:
 	if state == null:
 		return false
@@ -3160,8 +3206,8 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			if bool(entry_b["is_ag"]):
 				var ag_p: Dictionary = ag_plans[idx_b] as Dictionary
 				var ag_rk_i: int = int(ag_rank_map.get(idx_b, 0))
-				# 1984–1992 走货架注意力 ag_attn_mult；1993+ 由按 s_ref 分档的尾席权重 port_m 独立控制（避免双重相乘导致 S>s_ref 反降）
-				var shelf_m: float = agency_portfolio_rank_mult(ag_rk_i, ag_s_ref, state.year) if state.year >= 1993 else ag_attn_mult
+				# 1984–1992 走货架注意力 ag_attn_mult；1993–1995 两年平滑过渡至尾席权重 port_m
+				var shelf_m: float = agency_effective_shelf_mult(state, ag_rk_i)
 				var ag_adj: int = maxi(1, int(round(float(int(ag_p["raw"])) * c_mult * shelf_m)))
 				ag_p["raw"] = mini(int((ag_p["ag"] as Dictionary).get("stock", 0)), ag_adj)
 			else:
@@ -3518,7 +3564,7 @@ static func _spawn_monthly_orders(state: GameState, rng: RandomNumberGenerator, 
 			continue
 		var fair_ag: int = mini(int(ag["sell_price"]), int(round(float(int(ag.get("retail_price", ag["sell_price"]))) * 1.25)))
 		var ag_t_lv: int = int(agency_tier_info(ag).get("tier", 1))
-		var ord_shelf_m: float = agency_portfolio_rank_mult(ord_ag_idx, ord_ag_sref, state.year) if state.year >= 1993 else ord_ag_attn
+		var ord_shelf_m: float = agency_effective_shelf_mult(state, ord_ag_idx)
 		var ag_w: float = (1.0 + float(ag_t_lv - 1) * 0.45 + (1.0 if bool(ag.get("exclusive", false)) else 0.0)) * ord_shelf_m
 		ord_ag_idx += 1
 		var ag_cs: int = clampi(int(ag.get("quality", 55)) + (16 if bool(ag.get("exclusive", false)) else 8), 40, 95)

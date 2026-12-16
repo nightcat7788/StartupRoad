@@ -104,6 +104,53 @@ func _init() -> void:
 	TurnEngine.advance_month(st_b1, data)
 	_assert(st_b1.bankrupt, "B1 Insolvency: frozen insolvent company with no sellable non-HQ assets triggers real bankruptcy")
 
+	# 1c. 尾席代理预估与实际销量对齐断言（1995+ 排第 3 及以后代理平均预估 vs 实际偏差 <= ±35%）
+	var st_est: GameState = TurnEngine.create_new_game(data, "speculator", "预估对齐验证", 26415)
+	var rng_est: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng_est.seed = 26415
+	var tail_est_sum: float = 0.0
+	var tail_act_sum: float = 0.0
+	var tail_samples: int = 0
+	for m_e in range(210):
+		if st_est.completed_43_years or st_est.bankrupt:
+			break
+		if not st_est.pending_era_event.is_empty():
+			ProgressionSim.apply_era_choice(st_est, int(st_est.pending_era_event.get("neutral_idx", 0)), data)
+		if st_est.agencies.size() < 7:
+			for p_e in MarketSim.available_catalog(st_est, data):
+				if st_est.agencies.size() >= 7:
+					break
+				if not bool(p_e["is_signed"]) and int(p_e["sign_fee"]) + int(p_e["cost_price"]) * 30 < st_est.cash * 0.45:
+					MarketSim.sign_agency(st_est, data, int(p_e["pid"]), 40)
+		for ag_e in st_est.agencies:
+			if int(ag_e["months_left"]) <= 2 and st_est.cash > 25000:
+				MarketSim.renew_agency(st_est, data, int(ag_e["pid"]))
+			if int(ag_e["stock"]) < 60 and st_est.cash > int(ag_e["cost_price"]) * 60:
+				MarketSim.restock_agency(st_est, int(ag_e["pid"]), 60)
+		if st_est.owned_sites.size() < 2 and st_est.cash > 120000:
+			EstateSim.lease_landmark(st_est, data, 0, "store")
+		TurnEngine.advance_month(st_est, data)
+		if st_est.year >= 1995 and st_est.month in [1, 4, 7, 10] and st_est.agencies.size() >= 4:
+			var sorted_ags: Array = st_est.agencies.duplicate()
+			sorted_ags.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("last_month_sold", 0)) > int(b.get("last_month_sold", 0)))
+			for rk_e in range(2, sorted_ags.size()):
+				var ag_s: Dictionary = sorted_ags[rk_e] as Dictionary
+				if bool(ag_s.get("retired", false)) or int(ag_s.get("stock", 0)) <= 10:
+					continue
+				var cat_p: Dictionary = data.catalog_by_pid.get(int(ag_s.get("pid", -1)), {})
+				if cat_p.is_empty():
+					continue
+				var eco_s: Dictionary = MarketSim.estimate_catalog_economics(st_est, data, cat_p)
+				tail_est_sum += float(int(eco_s.get("est_monthly_units", 0)))
+				tail_act_sum += float(int(ag_s.get("last_month_sold", 0)))
+				tail_samples += 1
+	var tail_rel_err: float = absf(tail_est_sum - tail_act_sum) / maxf(1.0, tail_act_sum)
+	print("[EST_ALIGN ] 1995+ tail agencies samples=%d avg_est=%.1f avg_act=%.1f rel_err=%.1f%%" % [
+		tail_samples, tail_est_sum / maxf(1.0, float(tail_samples)), tail_act_sum / maxf(1.0, float(tail_samples)), tail_rel_err * 100.0
+	])
+	_assert(tail_samples >= 10 and tail_rel_err <= 0.35,
+		"M11 Preview Alignment: 1995+ rank>=3 agency est vs actual rel_err <= 35%% (got %.1f%%, samples=%d)" % [tail_rel_err * 100.0, tail_samples])
+
 	# 2. M8 确定性压力验证：现金跌破破产线但持有地产七折估值 > 资金缺口，触发流动性危机而非直接破产，选紧急变卖后存活
 	var st_m8: GameState = TurnEngine.create_new_game(data, "speculator", "囤地自救验证", 26410)
 	st_m8.year = 1992

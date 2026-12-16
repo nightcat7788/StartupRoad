@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 417,
-  "uncompressed_bytes": 58445729,
+  "uncompressed_bytes": 58452447,
   "files": [
     {
       "path": ".agents/specs/20261215-endgame-score-rebalance-ui.md",
@@ -25,8 +25,8 @@
     },
     {
       "path": ".agents/specs/20261216-gameplay-balance-80plus.md",
-      "size": 6721,
-      "sha256": "16af776422900fbd8c75235fd8e1df3bf5bfe3090be8544b568b4465cb5426bf"
+      "size": 6954,
+      "sha256": "d8b1470faf797f784a3d527132a9ca8bd0293019b5ca8e94d8d60f8063be7549"
     },
     {
       "path": ".agents/specs/20261216-ui-ux-80plus-overhaul.md",
@@ -35,8 +35,8 @@
     },
     {
       "path": ".agents/wiki/PITFALLS.md",
-      "size": 5672,
-      "sha256": "6b76d971d31a8b7ba508ddfe3be3807556dc5ef526f36d9a28ed1cafa24540a7"
+      "size": 6881,
+      "sha256": "dbbcb23f40cd969b6bb7be199d36a839b8922c8284c55eb4b3be0da03eb5f561"
     },
     {
       "path": ".gitattributes",
@@ -1535,8 +1535,8 @@
     },
     {
       "path": "godot_v2/core/market_sim.gd",
-      "size": 179737,
-      "sha256": "ccfe8667f5edcf7b3278fd2cbbf976d898c85024e66d5e2edd15111a3ac1f7a5"
+      "size": 182008,
+      "sha256": "7e3d5d680bfab6fa61d305d7bc2dd234fc3a2abefb59f2eff35a532bce2a5a2b"
     },
     {
       "path": "godot_v2/core/notice_flow_controller.gd",
@@ -1830,8 +1830,8 @@
     },
     {
       "path": "godot_v2/tests/dominance_probe.gd",
-      "size": 18042,
-      "sha256": "71fbb97f3f9ae3f40baf894d06fb2d01aeabccf90ad89ffd6cc59a27c04c9550"
+      "size": 20793,
+      "sha256": "05ea05815a5a8985478d8be7f86fa91deffa6097bbf9775150cd8dfbb52ed421"
     },
     {
       "path": "godot_v2/tests/export_bgm_wav.gd",
@@ -1970,8 +1970,8 @@
     },
     {
       "path": "godot_v2/ui/panels/market/market_sourcing_view.gd",
-      "size": 38218,
-      "sha256": "2ec7bf0c071dea03dac78151c3f6dee28074a2ca37eee6334f7503ad469a33ff"
+      "size": 38472,
+      "sha256": "b5fbf5e8ff0b2c3aadbd6039343678bae5a618640559263b001415f610efd2dd"
     },
     {
       "path": "godot_v2/ui/panels/market_panel.gd",
