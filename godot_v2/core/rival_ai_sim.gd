@@ -99,6 +99,7 @@ static func company_rankings(state: GameState, data: DataLoader) -> Dictionary:
 	for rv in active_rivals(state):
 		var rv_val: int = int(rv.get("cash", 200000)) + int(round(float(int(rv.get("reputation", 25))) * 3000.0 * ops_rk))
 		list.append({
+			"rival_id": int(rv.get("id", -1)),
 			"name": String(rv.get("name", "友商")),
 			"value": rv_val,
 			"reputation": int(rv.get("reputation", 25)),
@@ -368,6 +369,26 @@ static func step_monthly_rivals(state: GameState, data: DataLoader, rng: RandomN
 				"text": "%s 宣布重金入驻【%s】，在中关村黄金地段布下新据点！" % [String(rich_rv["name"]), String(target_lm["name"])],
 			})
 
+	# 5. A4 追踪各友商连续霸榜第 1 名月数（>=12 月记 ever_dominant_top1 供 TurnEngine 触发反超巨头事件）
+	_rankings_cache_sig = ""
+	var rk_after: Dictionary = company_rankings(state, data)
+	var rk_list_after: Array = rk_after.get("list", []) as Array
+	var leader_rid: int = -1
+	if not rk_list_after.is_empty():
+		var top0: Dictionary = rk_list_after[0] as Dictionary
+		if not bool(top0.get("is_player", false)):
+			leader_rid = int(top0.get("rival_id", -1))
+	for rv_s in state.rivals:
+		var rvd: Dictionary = rv_s as Dictionary
+		var rvid: int = int(rvd.get("id", -1))
+		if rvid >= 0 and rvid == leader_rid and not state.acquired_rival_ids.has(str(rvid)):
+			var st_cnt: int = int(rvd.get("top1_streak", 0)) + 1
+			rvd["top1_streak"] = st_cnt
+			if st_cnt >= 12:
+				rvd["ever_dominant_top1"] = true
+		else:
+			rvd["top1_streak"] = 0
+
 
 static func generate_monthly_newspaper(state: GameState, data: DataLoader, mkt: Dictionary, events: Array) -> Dictionary:
 	return publish_monthly_newspaper(state, data, mkt, events)
@@ -387,6 +408,12 @@ static func publish_monthly_newspaper(state: GameState, data: DataLoader, mkt: D
 		var txt: String = String(ev.get("text", ""))
 		var ttl: String = String(ev.get("title", ""))
 		if et in ["era_complete", "bankrupt"]:
+			headline = ttl
+			lead_story = txt
+		elif et == "rival_overtaken_top" and headline.is_empty():
+			headline = ttl
+			lead_story = txt
+		elif et == "nw_ladder_up" and bool(ev.get("major", false)) and headline.is_empty():
 			headline = ttl
 			lead_story = txt
 		elif et == "annual_award" and headline.is_empty():

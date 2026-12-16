@@ -7,6 +7,8 @@ const SCENARIO_DEFS: Dictionary = {
 	"2000": {"year": 2000, "title": "2000 互联网浪潮", "cash_mult": 16.0, "rep_add": 18, "starter_staff": 3, "sales_fac": 1},
 	"2010": {"year": 2010, "title": "2010 移动互联网", "cash_mult": 55.0, "rep_add": 30, "starter_staff": 4, "sales_fac": 2},
 }
+const NW_LADDER_THRESHOLDS: Array[int] = [10000000, 100000000, 1000000000, 5000000000, 10000000000]
+const NW_LADDER_LABELS: Array[String] = ["千万级新锐", "亿元级巨头", "十亿科技龙头", "五十亿产业帝国", "百亿科技帝国"]
 
 
 static func create_new_game(
@@ -49,6 +51,8 @@ static func create_new_game(
 	st.peak_net_worth = st.cash - st.debt
 	st.debt_cycle_peak = st.debt
 	st.highest_grade_rank = 2
+	if st.get("nw_ladder_rank") != null:
+		st.set("nw_ladder_rank", 0)
 
 	# 创建公司时选择首处总部；缺省仍是海淀创业小楼，完整保留旧路线。
 	# 创业扶持首址免收押金，月租仍在月末结算；空地、未开放或不允许总部的地标回退默认楼。
@@ -296,27 +300,150 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	TalentSim.settle_monthly_loyalty(state, rng, events)
 	TalentSim.tick_monthly_poach_talks(state)
 	RivalAiSim.step_monthly_rivals(state, data, rng, events)
+	var ind_scr: Script = load("res://core/industry_sim.gd") if ResourceLoader.exists("res://core/industry_sim.gd") else null
+	if ind_scr != null:
+		ind_scr.call("step_monthly", state, data, rng, events)
 	# 年度科技峰会评奖在 12 月结算末尾触发（确保 12 月上市新品也能参与当年度评奖）
 	ProgressionSim.evaluate_annual_awards(state, data, events)
 
-	# 先做本结算月资金链破产判定，杜绝 2026-12 资不抵债却靠 completed_43_years 蒙混通关
+	# 先做本结算月资金链濒危救命与破产判定，杜绝 2026-12 资不抵债却靠 completed_43_years 蒙混通关，也根除有可变现资产直接破产
 	var bk_ops_m: float = EstateSim.era_ops_mult(state.year)
 	var bk_cash_base: float = 45000.0 if state.hardcore_mode else 80000.0
 	var bk_liq_base: float = 25000.0 if state.hardcore_mode else 45000.0
 	var bk_cash_bar: int = -int(round(bk_cash_base * bk_ops_m / 5000.0)) * 5000
 	var bk_liq_bar: int = -int(round(bk_liq_base * bk_ops_m / 5000.0)) * 5000
-	var estate_salvage: int = int(round(float(int(state.asset_breakdown(data).get("estate_value", 0))) * 0.70))
-	var liq_cover: int = state.cash + state.stock_portfolio_value() + estate_salvage
-	if state.cash < bk_cash_bar and liq_cover < bk_liq_bar:
-		state.bankrupt = true
-		events.append({
-			"type": "bankrupt",
-			"room": "boss",
-			"title": "资金链断裂",
-			"text": "公司流动资金严重资不抵债（现金跌破 −%s 且股票与不动产七折变现仍无法覆盖缺口），中关村创业遗憾告终。" % ThemeFactory.fmt_compact_money(-bk_cash_bar),
-		})
-	elif state.cash < bk_cash_bar and estate_salvage > 0:
-		state.add_inbox_message("biz", "流动性告急", "现金击穿警戒线 · 速变卖资产止血", "现金已跌破 −%s，当前仅靠名下不动产七折估值（%s）暂免破产清算，请立即前往【地图】变卖闲置物业或抛售股票回笼现金！" % [ThemeFactory.fmt_compact_money(-bk_cash_bar), ThemeFactory.fmt_compact_money(estate_salvage)], "danger", "finance", 0, "前往筹资 →")
+	var ab_bk: Dictionary = state.asset_breakdown(data)
+	var stock_val: int = int(ab_bk.get("stock_value", state.stock_portfolio_value()))
+	var estate_val: int = int(ab_bk.get("estate_value", 0))
+	var estate_salvage: int = int(round(float(estate_val) * 0.70))
+	var liq_cover: int = state.cash + stock_val + estate_salvage
+	var fixed_c_bk: int = maxi(10000, estimate_monthly_fixed_cost(state, data))
+	var liq_crisis_raw: Variant = state.get("liquidity_crisis")
+	var liq_crisis: Dictionary = liq_crisis_raw as Dictionary if (liq_crisis_raw is Dictionary) else {}
+	var lc_stage: int = int(liq_crisis.get("stage", 0))
+
+	if state.cash >= bk_cash_bar:
+		if not liq_crisis.is_empty() and state.get("liquidity_crisis") != null:
+			state.set("liquidity_crisis", {})
+	elif lc_stage == 2:
+		# 上月选择「硬扛」且本月仍低于警戒线：65 折强制变卖、声望 -8、清空危机后重算破产线
+		var forced_res: Dictionary = EstateSim.execute_emergency_liquidation(state, data, fixed_c_bk * 2, 0.65)
+		state.add_reputation(-8)
+		if state.get("liquidity_crisis") != null:
+			state.set("liquidity_crisis", {})
+		if int(forced_res.get("proceeds", 0)) > 0:
+			events.append({
+				"type": "liquidity_forced_sale",
+				"room": "finance",
+				"title": "资金链违约 · 系统强制清算资产",
+				"text": "硬扛一月后现金仍未回正，债权方已按 65 折强制变卖名下资产回笼 %s（当前现金 %s · 声望 %s）。" % [
+					ThemeFactory.fmt_compact_money(int(forced_res.get("proceeds", 0))),
+					ThemeFactory.fmt_compact_money(state.cash),
+					GameState.fmt_rep_delta(state.rep_last_delta),
+				],
+			})
+		ab_bk = state.asset_breakdown(data)
+		stock_val = int(ab_bk.get("stock_value", state.stock_portfolio_value()))
+		estate_val = int(ab_bk.get("estate_value", 0))
+		estate_salvage = int(round(float(estate_val) * 0.70))
+		liq_cover = state.cash + stock_val + estate_salvage
+		if state.cash < bk_cash_bar and liq_cover < bk_liq_bar:
+			state.bankrupt = true
+			events.append({
+				"type": "bankrupt",
+				"room": "boss",
+				"title": "资金链断裂",
+				"text": "强制变卖资产后公司流动资金仍严重资不抵债（现金跌破 −%s 且股票与不动产七折变现无法覆盖缺口），中关村创业遗憾告终。" % ThemeFactory.fmt_compact_money(-bk_cash_bar),
+			})
+	else:
+		var has_salvage: bool = (stock_val + estate_salvage) > 0
+		var deficit_bk: int = maxi(0, -state.cash)
+		var target_cash_bk: int = fixed_c_bk * 3
+		var liq_plan: Dictionary = EstateSim.emergency_liquidation_plan(state, data, target_cash_bk, 0.80) if has_salvage else {}
+		var plan_proceeds: int = int(liq_plan.get("proceeds", 0))
+		var bridge_cap_bk: int = 0 if state.challenge_mode == "no_loan" else mini(deficit_bk + fixed_c_bk * 3, int(floor(float(estate_val) * 0.50)))
+		var is_final_non_endless: bool = (state.year == 2026 and state.month == 12 and not state.endless_mode)
+		var can_trigger_rescue: bool = (not is_final_non_endless) and has_salvage and (plan_proceeds > 0 or bridge_cap_bk > 0) and liq_crisis.is_empty() and state.pending_era_event.is_empty()
+		if can_trigger_rescue:
+			var crisis_rec: Dictionary = {
+				"stage": 1,
+				"deficit": deficit_bk,
+				"target_cash": target_cash_bk,
+				"fixed_c": fixed_c_bk,
+				"turn": state.turn_index,
+			}
+			if state.get("liquidity_crisis") != null:
+				state.set("liquidity_crisis", crisis_rec)
+			var list_parts: Array[String] = []
+			var p_stocks: Array = liq_plan.get("stocks", []) as Array
+			var p_sites: Array = liq_plan.get("sites", []) as Array
+			if not p_stocks.is_empty():
+				var st_names: Array[String] = []
+				for st_i in range(mini(3, p_stocks.size())):
+					st_names.append(String((p_stocks[st_i] as Dictionary).get("name", "股票")))
+				list_parts.append("清仓 %s 等 %d 只股票" % ["、".join(st_names), p_stocks.size()] if p_stocks.size() > 3 else "清仓股票【%s】" % "、".join(st_names))
+			if not p_sites.is_empty():
+				var site_names: Array[String] = []
+				for si_i in range(mini(3, p_sites.size())):
+					site_names.append(String((p_sites[si_i] as Dictionary).get("name", "物业")))
+				list_parts.append("8折变卖【%s】等 %d 处物业" % ["、".join(site_names), p_sites.size()] if p_sites.size() > 3 else "8折变卖物业【%s】" % "、".join(site_names))
+			var plan_desc_line: String = "、".join(list_parts) if not list_parts.is_empty() else "名下暂无可售非总部物业（可申请抵押过桥贷）"
+			var after_cash_est: int = int(liq_plan.get("after_cash", state.cash))
+			var bridge_label: String = ("资产抵押过桥贷（额度 %s · 月息 1.6%% · 冻结银行新贷 12 月 · 声望 −4）" % ThemeFactory.fmt_compact_money(bridge_cap_bk)) if bridge_cap_bk > 0 else "资产抵押过桥贷（当前无可抵押不动产或受零借贷限制）"
+			state.pending_era_event = {
+				"id": "liquidity_crisis_%d" % state.turn_index,
+				"year": state.year,
+				"title": "资金链告急 · 流动性生死抉择",
+				"desc": "公司现金（%s）已击穿警戒线 −%s！若不立即处置，高额透支息将触发破产清算。\n紧急变卖清单：%s，预计回笼 %s（处置后现金 %s）；或可申请不动产抵押过桥贷 %s（月息 1.6%% · 12 月期）。" % [
+					ThemeFactory.fmt_compact_money(state.cash),
+					ThemeFactory.fmt_compact_money(-bk_cash_bar),
+					plan_desc_line,
+					ThemeFactory.fmt_compact_money(plan_proceeds),
+					ThemeFactory.fmt_compact_money(after_cash_est),
+					ThemeFactory.fmt_compact_money(bridge_cap_bk),
+				],
+				"chain_tag": "财务危急",
+				"theme": "danger",
+				"neutral_idx": 0,
+				"choices": [
+					{
+						"label": "紧急变卖资产止血（回笼 %s · 变卖后现金 %s · 声望 −2）" % [ThemeFactory.fmt_compact_money(plan_proceeds), ThemeFactory.fmt_compact_money(after_cash_est)],
+						"action": "liquidity_sell",
+						"target_cash": target_cash_bk,
+						"sale_factor": 0.80,
+						"rep": -2,
+						"cash": 0,
+					},
+					{
+						"label": bridge_label,
+						"action": "liquidity_bridge",
+						"deficit": deficit_bk,
+						"fixed_c": fixed_c_bk,
+						"target_cash": target_cash_bk,
+						"rep": 0,
+						"cash": 0,
+					},
+					{
+						"label": "硬扛一个月（下月若仍低于警戒线，系统按 65 折强制变卖 · 声望 −8）",
+						"action": "liquidity_hold",
+						"deficit": deficit_bk,
+						"fixed_c": fixed_c_bk,
+						"target_cash": target_cash_bk,
+						"rep": 0,
+						"cash": 0,
+					},
+				],
+			}
+		elif liq_cover < bk_liq_bar:
+			state.bankrupt = true
+			events.append({
+				"type": "bankrupt",
+				"room": "boss",
+				"title": "资金链断裂",
+				"text": "公司流动资金严重资不抵债（现金跌破 −%s 且股票与不动产七折变现仍无法覆盖缺口），中关村创业遗憾告终。" % ThemeFactory.fmt_compact_money(-bk_cash_bar),
+			})
+		elif estate_salvage > 0 or stock_val > 0:
+			state.add_inbox_message("biz", "流动性告急", "现金击穿警戒线 · 速变卖资产止血", "现金已跌破 −%s，当前仅靠名下股票与不动产估值（%s）暂免破产清算，请立即变卖闲置物业或抛售股票回笼现金！" % [ThemeFactory.fmt_compact_money(-bk_cash_bar), ThemeFactory.fmt_compact_money(stock_val + estate_salvage)], "danger", "finance", 0, "前往筹资 →")
 
 	# 6. 推进日期 & 先检时代大事件再检 NPC 敲门汇报（杜绝同回合两类强制弹窗叠加）
 	var settled_turn: int = state.turn_index
@@ -490,6 +617,7 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 
 	EstateSim.refresh_office_tier(state)
 	if not state.bankrupt:
+		_check_a4_hooks(state, data, events)
 		ProgressionSim.check_milestones(state, data, events)
 		ProgressionSim.check_protagonist_goal(state, data, events)
 		ProgressionSim.check_grade_promotion(state, data, events)
@@ -724,3 +852,103 @@ static func _settle_decision_receipts(state: GameState, events: Array) -> void:
 		})
 	state.last_decision_receipts = receipts
 	state.pending_decisions.clear()
+
+
+static func _check_a4_hooks(state: GameState, data: DataLoader, events: Array) -> void:
+	# A4 爽感钩子：1) 净资产阶梯（1千万/1亿/10亿/50亿/100亿，旧档 -1 静默初始化） 2) 首次反超连霸 >=12 月巨头或首次登顶第 1
+	var player_nw: int = state.net_worth(data)
+	var cur_tier: int = 0
+	for idx_l in range(NW_LADDER_THRESHOLDS.size()):
+		if player_nw >= NW_LADDER_THRESHOLDS[idx_l]:
+			cur_tier = idx_l + 1
+
+	var nw_rank_raw: Variant = state.get("nw_ladder_rank")
+	var is_legacy_silent: bool = (nw_rank_raw != null and int(nw_rank_raw) < 0)
+	if nw_rank_raw != null:
+		var prev_rank: int = int(nw_rank_raw)
+		if prev_rank < 0:
+			# save/backwards-compat：旧存档静默校准当前档位，不误发庆典与编年史
+			state.set("nw_ladder_rank", cur_tier)
+		elif cur_tier > prev_rank:
+			state.set("nw_ladder_rank", cur_tier)
+			for r in range(prev_rank + 1, cur_tier + 1):
+				var lbl_r: String = NW_LADDER_LABELS[r - 1]
+				var th_r: int = NW_LADDER_THRESHOLDS[r - 1]
+				var is_major_r: bool = (r == 3 or r == 5)
+				events.append({
+					"type": "nw_ladder_up",
+					"room": "boss",
+					"rank": r,
+					"label": lbl_r,
+					"threshold": th_r,
+					"major": is_major_r,
+					"title": "净资产跃升 · %s！" % lbl_r,
+					"text": "%s 净资产正式突破 %s，迈入【%s】新纪元！" % [state.company_name, ThemeFactory.fmt_compact_money(th_r), lbl_r],
+				})
+				if is_major_r:
+					state.add_chronicle(lbl_r, "公司净资产突破 %s，正式跻身【%s】行列！" % [ThemeFactory.fmt_compact_money(th_r), lbl_r])
+
+	var ov_raw: Variant = state.get("overtaken_rivals")
+	if not (ov_raw is Array):
+		return
+	var overtaken: Array = ov_raw as Array
+	var rk_info: Dictionary = RivalAiSim.company_rankings(state, data)
+	var rk_list: Array = rk_info.get("list", []) as Array
+	var player_rank: int = int(rk_info.get("player_rank", 99))
+
+	if is_legacy_silent:
+		if (player_rank == 1 or state.achieved_milestones.has("ms_village_no1")) and not overtaken.has("__top1__"):
+			overtaken.append("__top1__")
+			state.set("overtaken_rivals", overtaken)
+		return
+
+	var dominant_by_id: Dictionary = {}
+	for rv_raw in state.rivals:
+		var rv: Dictionary = rv_raw as Dictionary
+		if bool(rv.get("ever_dominant_top1", false)) or int(rv.get("top1_streak", 0)) >= 12:
+			dominant_by_id[int(rv.get("id", -1))] = rv
+
+	var fired_top_ev: bool = false
+	if player_rank == 1 and rk_list.size() > 1 and not overtaken.has("__top1__"):
+		overtaken.append("__top1__")
+		for j in range(1, rk_list.size()):
+			var r_ent: Dictionary = rk_list[j] as Dictionary
+			var d_rid: int = int(r_ent.get("rival_id", -1))
+			if dominant_by_id.has(d_rid) and not overtaken.has(str(d_rid)):
+				overtaken.append(str(d_rid))
+		state.set("overtaken_rivals", overtaken)
+		var runner_up: String = String((rk_list[1] as Dictionary).get("name", "昔日霸主"))
+		events.append({
+			"type": "rival_overtaken_top",
+			"room": "boss",
+			"major": true,
+			"rival_name": runner_up,
+			"title": "登顶中关村！财富榜首易主",
+			"text": "%s 净资产达 %s，力压【%s】首次登顶中关村科技企业财富榜第 1 名！" % [state.company_name, ThemeFactory.fmt_compact_money(player_nw), runner_up],
+		})
+		state.add_chronicle("登顶中关村", "公司净资产达 %s，力压【%s】首次登顶中关村财富榜第 1 名！" % [ThemeFactory.fmt_compact_money(player_nw), runner_up])
+		fired_top_ev = true
+
+	if not fired_top_ev and player_rank < rk_list.size() and not dominant_by_id.is_empty():
+		for j in range(player_rank, rk_list.size()):
+			var r_below: Dictionary = rk_list[j] as Dictionary
+			var d_rid2: int = int(r_below.get("rival_id", -1))
+			if d_rid2 < 0 or not dominant_by_id.has(d_rid2):
+				continue
+			var key_rid: String = str(d_rid2)
+			if overtaken.has(key_rid):
+				continue
+			overtaken.append(key_rid)
+			state.set("overtaken_rivals", overtaken)
+			var rv_nm: String = String(r_below.get("name", "行业巨头"))
+			events.append({
+				"type": "rival_overtaken_top",
+				"room": "boss",
+				"major": true,
+				"rival_id": d_rid2,
+				"rival_name": rv_nm,
+				"title": "反超巨头！%s 超越【%s】" % [state.company_name, rv_nm],
+				"text": "历史性时刻！%s 净资产达 %s，正式反超曾长期霸榜中关村第 1 的巨头【%s】！" % [state.company_name, ThemeFactory.fmt_compact_money(player_nw), rv_nm],
+			})
+			state.add_chronicle("反超巨头", "公司净资产达 %s，首次反超曾长期领跑中关村的巨头【%s】！" % [ThemeFactory.fmt_compact_money(player_nw), rv_nm])
+			break

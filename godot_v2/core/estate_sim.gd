@@ -280,15 +280,17 @@ static func agency_slot_breakdown(state: GameState) -> Dictionary:
 		elif role == "hq":
 			hq_upgrade_slots += maxi(0, lvl - 1)
 	var fac_slots: int = facility_level(state, "sales") * 3
-	var raw_total: int = base_slots + tier_slots + hq_upgrade_slots + fac_slots + store_slots
+	var doctrine_slots: int = int(ProgressionSim.era_and_strategy_bonuses(state).get("agency_slot_bonus", 0))
+	var raw_total: int = base_slots + tier_slots + hq_upgrade_slots + fac_slots + store_slots + doctrine_slots
 	return {
 		"base": base_slots,
 		"office_tier": tier_slots,
 		"hq_upgrade": hq_upgrade_slots,
 		"sales_facility": fac_slots,
 		"stores": store_slots,
+		"doctrine_bonus": doctrine_slots,
 		"raw_total": raw_total,
-		"total": clampi(raw_total, 4, 36),
+		"total": clampi(raw_total, 2, 36),
 		"cap": 36,
 	}
 
@@ -698,7 +700,8 @@ static func monthly_holding_cost(state: GameState, data: DataLoader, high_annual
 		var lid: int = int(s.get("landmark_id", -1))
 		var lm: Dictionary = eff_data.landmarks_by_id.get(lid, {}) if eff_data != null else {}
 		var value: float = float(site_market_value(lm, mode, state.year))
-		entries.append({"lid": lid, "mode": mode, "lm": lm, "value": value})
+		var bought_turn: int = int(s.get("bought_turn", s.get("acquired_turn", s.get("leased_turn", 0))))
+		entries.append({"lid": lid, "mode": mode, "lm": lm, "value": value, "bought_turn": bought_turn})
 	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if not is_equal_approx(float(a["value"]), float(b["value"])):
 			return float(a["value"]) < float(b["value"])
@@ -719,6 +722,9 @@ static func monthly_holding_cost(state: GameState, data: DataLoader, high_annual
 				base_value += float(current_build_cost(lm, 1984))
 			taxable_value = maxf(0.0, value - base_value)
 		total += taxable_value * annual_rate / 12.0
+		# A3-c M7：储备空地闲置超过 36 个月，按当前估值加收 2%/年土地闲置费（不动 CURVE_LAND）
+		if mode == "land_only" and (state.turn_index - int(ent.get("bought_turn", 0))) > 36:
+			total += value * 0.02 / 12.0
 	return maxi(0, int(round(total)))
 
 
@@ -1135,6 +1141,7 @@ static func buy_vacant_land(state: GameState, data: DataLoader, landmark_id: int
 		"rd_speed_bonus": 0.0,
 		"factory_capacity": 0,
 		"is_vacant_plot": true,
+		"bought_turn": state.turn_index,
 	}
 	state.owned_sites.append(site)
 	var land_rep_k: String = "buy:%d" % landmark_id
@@ -1491,6 +1498,243 @@ static func sell_owned_site(state: GameState, data: DataLoader, landmark_id: int
 		refresh_office_tier(state)
 		return {"ok": true, "msg": "已挂牌售出【%s】，变现回笼资金 ¥%d！" % [nm, sale_price], "payout": sale_price}
 	return {"ok": false, "msg": "未找到该自有物业。"}
+
+
+static func emergency_liquidation_plan(state: GameState, data: DataLoader, target_cash: int, sale_factor: float = 0.80) -> Dictionary:
+	# A3-b M8 单源预览：先按现价 -3% 清仓非自有股票，再按估值从低到高变卖非唯一总部自有物业（到账 estimate_sale_price * sale_factor）
+	var eff_data: DataLoader = resolve_data(data)
+	var needed: int = maxi(0, target_cash - state.cash)
+	var planned_stocks: Array = []
+	var planned_sites: Array = []
+	var proceeds: int = 0
+	if needed <= 0:
+		return {
+			"sites": planned_sites,
+			"stocks": planned_stocks,
+			"proceeds": 0,
+			"needed": 0,
+			"after_cash": state.cash,
+			"sale_factor": sale_factor,
+			"target_cash": target_cash,
+		}
+
+	# 1. 优先清仓非自有股票（现价 -3%）
+	var stock_cands: Array = []
+	for st_raw in state.stocks:
+		var st: Dictionary = st_raw as Dictionary
+		var sid: int = int(st.get("id", -1))
+		if bool(st.get("is_player", false)) or sid == 999:
+			continue
+		var held: int = int(st.get("held_shares", 0))
+		if held <= 0:
+			continue
+		var price: float = maxf(0.01, float(st.get("price", 10.0)))
+		var sell_price: float = price * 0.97
+		var net_recv: int = maxi(0, int(floor(sell_price * float(held))))
+		if net_recv <= 0:
+			continue
+		stock_cands.append({
+			"stock_id": sid,
+			"code": String(st.get("code", "")),
+			"name": String(st.get("name", "股票")),
+			"shares": held,
+			"unit_price": sell_price,
+			"proceeds": net_recv,
+		})
+	stock_cands.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var pa: int = int(a.get("proceeds", 0))
+		var pb: int = int(b.get("proceeds", 0))
+		if pa != pb:
+			return pa < pb
+		return int(a.get("stock_id", -1)) < int(b.get("stock_id", -1))
+	)
+	for sc_raw in stock_cands:
+		if state.cash + proceeds >= target_cash:
+			break
+		var sc: Dictionary = sc_raw as Dictionary
+		planned_stocks.append(sc)
+		proceeds += int(sc.get("proceeds", 0))
+
+	# 2. 若股票清仓后仍不足，按估值从低到高变卖非唯一总部自有物业（含 land_only / constructing / owned）
+	if state.cash + proceeds < target_cash:
+		var site_cands: Array = []
+		for s_raw in state.owned_sites:
+			var s: Dictionary = s_raw as Dictionary
+			var mode: String = String(s.get("mode", "rent"))
+			if mode not in ["owned", "land_only", "constructing"]:
+				continue
+			var lid: int = int(s.get("landmark_id", -1))
+			var lm: Dictionary = eff_data.landmarks_by_id.get(lid, {}) if eff_data != null else {}
+			var market_val: int = site_market_value(lm, mode, state.year)
+			var base_sale: int = estimate_sale_price(lm, mode, state.year, state.month)
+			var payout: int = maxi(0, int(round(float(base_sale) * sale_factor)))
+			if payout <= 0:
+				continue
+			site_cands.append({
+				"landmark_id": lid,
+				"name": String(s.get("name", "自有物业")),
+				"mode": mode,
+				"role": String(s.get("role", "")),
+				"market_value": market_val,
+				"base_sale_price": base_sale,
+				"payout": payout,
+			})
+		site_cands.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var va: int = int(a.get("market_value", 0))
+			var vb: int = int(b.get("market_value", 0))
+			if va != vb:
+				return va < vb
+			return int(a.get("landmark_id", -1)) < int(b.get("landmark_id", -1))
+		)
+		var remaining_sites: int = state.owned_sites.size()
+		var remaining_hqs: int = sites_by_role(state, "hq").size()
+		for sc_site_raw in site_cands:
+			if state.cash + proceeds >= target_cash:
+				break
+			var sc_site: Dictionary = sc_site_raw as Dictionary
+			if remaining_sites <= 1:
+				continue
+			var s_mode: String = String(sc_site.get("mode", ""))
+			var s_role: String = String(sc_site.get("role", ""))
+			var is_active_hq: bool = (not is_site_inactive(s_mode)) and s_role == "hq"
+			if is_active_hq and remaining_hqs <= 1:
+				continue
+			planned_sites.append(sc_site)
+			proceeds += int(sc_site.get("payout", 0))
+			remaining_sites -= 1
+			if is_active_hq:
+				remaining_hqs -= 1
+
+	return {
+		"sites": planned_sites,
+		"stocks": planned_stocks,
+		"proceeds": proceeds,
+		"needed": needed,
+		"after_cash": state.cash + proceeds,
+		"sale_factor": sale_factor,
+		"target_cash": target_cash,
+	}
+
+
+static func execute_emergency_liquidation(state: GameState, data: DataLoader, target_cash: int, sale_factor: float = 0.80) -> Dictionary:
+	# 完全复用 emergency_liquidation_plan 执行真实清仓与变卖（不扣声望，由调用方按 Stage 1/2 口径扣减）
+	var plan: Dictionary = emergency_liquidation_plan(state, data, target_cash, sale_factor)
+	var sold_stocks: Array = []
+	var sold_sites: Array = []
+	var actual_proceeds: int = 0
+
+	for sp_raw in (plan.get("stocks", []) as Array):
+		var sp: Dictionary = sp_raw as Dictionary
+		var sid: int = int(sp.get("stock_id", -1))
+		var plan_shares: int = int(sp.get("shares", 0))
+		if plan_shares <= 0:
+			continue
+		for st_raw in state.stocks:
+			var st: Dictionary = st_raw as Dictionary
+			if int(st.get("id", -1)) != sid:
+				continue
+			var held: int = int(st.get("held_shares", 0))
+			var sell_n: int = mini(held, plan_shares)
+			if sell_n <= 0:
+				break
+			var payout_st: int = int(sp.get("proceeds", 0)) if sell_n == plan_shares else maxi(0, int(floor(float(sp.get("unit_price", 0.0)) * float(sell_n))))
+			var avg_c: float = float(st.get("avg_cost", 0.0))
+			var pnl: int = payout_st - int(round(avg_c * float(sell_n)))
+			state.cash += payout_st
+			state.record_ledger("investing_in", payout_st)
+			state.stock_realized_profit += pnl
+			st["held_shares"] = held - sell_n
+			if int(st.get("bought_this_turn_idx", -99)) == state.turn_index:
+				st["bought_this_turn_shares"] = maxi(0, int(st.get("bought_this_turn_shares", 0)) - sell_n)
+			if int(st["held_shares"]) == 0:
+				st["avg_cost"] = 0.0
+			actual_proceeds += payout_st
+			sold_stocks.append({
+				"stock_id": sid,
+				"name": String(sp.get("name", "股票")),
+				"shares": sell_n,
+				"proceeds": payout_st,
+			})
+			break
+
+	var removed_any_site: bool = false
+	for site_p_raw in (plan.get("sites", []) as Array):
+		var site_p: Dictionary = site_p_raw as Dictionary
+		var lid: int = int(site_p.get("landmark_id", -1))
+		var payout_s: int = int(site_p.get("payout", 0))
+		for i in range(state.owned_sites.size()):
+			var s_item: Dictionary = state.owned_sites[i] as Dictionary
+			if int(s_item.get("landmark_id", -1)) == lid:
+				state.owned_sites.remove_at(i)
+				state.cash += payout_s
+				state.record_ledger("investing_in", payout_s)
+				actual_proceeds += payout_s
+				removed_any_site = true
+				sold_sites.append({
+					"landmark_id": lid,
+					"name": String(site_p.get("name", "自有物业")),
+					"mode": String(site_p.get("mode", "")),
+					"payout": payout_s,
+				})
+				break
+
+	if removed_any_site:
+		refresh_office_tier(state)
+	if state.get("liquidity_crisis") != null:
+		state.set("liquidity_crisis", {})
+
+	var parts: Array[String] = []
+	if not sold_stocks.is_empty():
+		parts.append("清仓 %d 只股票" % sold_stocks.size())
+	if not sold_sites.is_empty():
+		var s_names: Array[String] = []
+		for ss_raw in sold_sites.slice(0, 3):
+			s_names.append("【%s】" % String((ss_raw as Dictionary).get("name", "物业")))
+		parts.append("变卖 %s" % "、".join(s_names))
+	var summary_txt: String = "、".join(parts) if not parts.is_empty() else "无可处置资产"
+	if actual_proceeds > 0:
+		state.add_chronicle("紧急变卖止血", "资金链告急之际紧急处置资产（%s），回笼现金 %s（处置后现金 %s）。" % [summary_txt, ThemeFactory.fmt_compact_money(actual_proceeds), ThemeFactory.fmt_compact_money(state.cash)])
+	return {
+		"ok": actual_proceeds > 0,
+		"sites": sold_sites,
+		"stocks": sold_stocks,
+		"proceeds": actual_proceeds,
+		"needed": int(plan.get("needed", 0)),
+		"after_cash": state.cash,
+		"msg": ("已完成紧急变卖（%s），回笼资金 %s，当前现金 %s。" % [summary_txt, ThemeFactory.fmt_compact_money(actual_proceeds), ThemeFactory.fmt_compact_money(state.cash)]) if actual_proceeds > 0 else "当前名下无可变卖的非总部自有资产或股票。",
+	}
+
+
+static func execute_bridge_loan(state: GameState, data: DataLoader, deficit: int, fixed_c: int) -> Dictionary:
+	# A3-b M8 资产抵押过桥贷：额度 min(deficit + 3*fixed_c, 0.5*total_estate_value)，月息 1.6%，12 月期，声望 -4，冻结新贷 12 月
+	if state.challenge_mode == "no_loan":
+		return {"ok": false, "amount": 0, "msg": "【零借贷纯净挑战】已开启：禁止申请抵押过桥贷，请改选紧急变卖资产。"}
+	var eff_data: DataLoader = resolve_data(data)
+	var total_estate_value: int = int(state.asset_breakdown(eff_data).get("estate_value", 0))
+	var want_loan: int = maxi(0, deficit) + maxi(0, fixed_c) * 3
+	var max_collateral: int = int(floor(float(total_estate_value) * 0.50))
+	var loan_amt: int = mini(want_loan, max_collateral)
+	if loan_amt <= 0:
+		return {"ok": false, "amount": 0, "msg": "名下无可供抵押的自有不动产，无法获批资产抵押过桥贷。"}
+	state.cash += loan_amt
+	state.add_debt(loan_amt, 0.016)
+	state.record_ledger("financing_in", loan_amt)
+	state.add_reputation(-4)
+	var freeze_until: int = state.turn_index + 12
+	if state.get("bridge_loan_freeze_until") != null:
+		state.set("bridge_loan_freeze_until", freeze_until)
+	if state.get("liquidity_crisis") != null:
+		state.set("liquidity_crisis", {})
+	state.add_chronicle("抵押过桥救命", "以名下不动产抵押获批过桥贷 %s（月息 1.6%% · 12 月期 · 声望 %s），暂缓资金链危机。" % [ThemeFactory.fmt_compact_money(loan_amt), GameState.fmt_rep_delta(state.rep_last_delta)])
+	return {
+		"ok": true,
+		"amount": loan_amt,
+		"monthly_rate": 0.016,
+		"term_months": 12,
+		"freeze_until": freeze_until,
+		"after_cash": state.cash,
+		"msg": "已获批资产抵押过桥贷 %s（月息 1.6%% · 12 月期 · 冻结新增银行授信 12 个月 · 声望 %s）。" % [ThemeFactory.fmt_compact_money(loan_amt), GameState.fmt_rep_delta(state.rep_last_delta)],
+	}
 
 
 static func total_factory_capacity(state: GameState) -> int:

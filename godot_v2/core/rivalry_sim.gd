@@ -460,12 +460,38 @@ static func ma_buyout_preview(state: GameState, data: DataLoader, rival_id: int)
 	if ma_disc > 0.0:
 		premium = maxf(1.02, snappedf(premium * (1.0 - ma_disc), 0.01))
 		tier_label += " · 老商海9折"
-	var strat_ma_disc: float = float(ProgressionSim.era_and_strategy_bonuses(state).get("ma_discount", 0.0))
+	var era_b_ma: Dictionary = ProgressionSim.era_and_strategy_bonuses(state)
+	var strat_ma_disc: float = float(era_b_ma.get("ma_discount", 0.0))
 	if strat_ma_disc > 0.0:
 		premium = maxf(1.00, snappedf(premium * (1.0 - strat_ma_disc), 0.01))
 		tier_label += " · 战投部折让"
 
-	var buyout_price: int = int(round(float(base_val) * premium / 10000.0)) * 10000
+	# A1-c 寒冬 6 折 / A1-b 断崖 85 折 / A2-a 资本流派并购折扣依次叠加在并购对价末尾
+	var rid_key: String = str(rival_id)
+	var discount_mult: float = 1.0
+	var winter_distressed: bool = false
+	var cliff_discounted: bool = false
+	var wd_raw: Variant = state.get("winter_distressed_rivals")
+	if wd_raw is Dictionary:
+		var wd_dict: Dictionary = wd_raw as Dictionary
+		if wd_dict.has(rid_key) and int(wd_dict.get(rid_key, -1)) >= state.turn_index:
+			discount_mult *= 0.60
+			winter_distressed = true
+			tier_label += " · 寒冬6折待售"
+	var cd_raw: Variant = state.get("cliff_buyout_discounts")
+	if cd_raw is Dictionary:
+		var cd_dict: Dictionary = cd_raw as Dictionary
+		if cd_dict.has(rid_key) and int(cd_dict.get(rid_key, -1)) >= state.turn_index:
+			discount_mult *= 0.85
+			cliff_discounted = true
+			tier_label += " · 断崖85折"
+	var ma_cost_mult: float = float(era_b_ma.get("ma_cost_mult", 1.0))
+	if ma_cost_mult > 0.0 and not is_equal_approx(ma_cost_mult, 1.0):
+		discount_mult *= ma_cost_mult
+		if ma_cost_mult < 0.999:
+			tier_label += " · 资本流派-%d%%" % int(round((1.0 - ma_cost_mult) * 100.0))
+
+	var buyout_price: int = maxi(100000, int(round(float(base_val) * premium * discount_mult / 10000.0)) * 10000)
 	var finance_cash: int = int(round(float(buyout_price) * 0.60))
 	var finance_loan: int = buyout_price - finance_cash
 
@@ -477,6 +503,9 @@ static func ma_buyout_preview(state: GameState, data: DataLoader, rival_id: int)
 		"ceo_name": NpcEventSim.rival_ceo_name(rv),
 		"valuation": base_val,
 		"premium": premium,
+		"discount_mult": discount_mult,
+		"winter_distressed": winter_distressed,
+		"cliff_discounted": cliff_discounted,
 		"tier_label": tier_label,
 		"relation": rel,
 		"buyout_price": buyout_price,
