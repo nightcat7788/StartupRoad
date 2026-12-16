@@ -4,6 +4,56 @@ extends RefCounted
 # 员工一对一谈心羁绊、友商掌门外交会谈与名将多轮挖角密约弹窗（Design System V2.8 零裸色值）
 
 
+class _PoachMeterBar extends Control:
+	var label_text: String = ""
+	var val: int = 0
+	var max_val: int = 100
+	var milestone_val: int = 50
+	var milestone_tag: String = "★50可递约"
+	var bar_col: Color = ThemeFactory.COL_PRIMARY
+	var _track_sb: StyleBoxFlat = null
+	var _fill_sb: StyleBoxFlat = null
+
+	func _init(p_label: String, p_val: int, p_max: int, p_ms: int, p_tag: String, p_col: Color) -> void:
+		label_text = p_label
+		val = clampi(p_val, 0, p_max)
+		max_val = maxi(1, p_max)
+		milestone_val = clampi(p_ms, 1, max_val)
+		milestone_tag = p_tag
+		bar_col = p_col
+		_track_sb = ThemeFactory.make_box(ThemeFactory.COL_BAY_BG, Color(0, 0, 0, 0), 5, 0, 0, 0)
+		_fill_sb = ThemeFactory.make_box(bar_col, Color(0, 0, 0, 0), 5, 0, 0, 0)
+		custom_minimum_size = Vector2(0, 30)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	func _draw() -> void:
+		var cjk_f: Font = ThemeFactory.get_cjk_font()
+		var bold_f: Font = ThemeFactory.get_bold_font()
+		var lw: float = 72.0
+		var rw: float = 52.0
+		var bx: float = lw
+		var bw: float = maxf(60.0, size.x - lw - rw)
+		var by: float = 17.5
+		var bh: float = 9.0
+		draw_string(cjk_f, Vector2(0, by + 8), label_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
+		draw_style_box(_track_sb, Rect2(bx, by, bw, bh))
+		var fw: float = bw * (float(val) / float(max_val))
+		if fw > 2.0:
+			draw_style_box(_fill_sb, Rect2(bx, by, fw, bh))
+		var mx: float = bx + bw * (float(milestone_val) / float(max_val))
+		var reached: bool = val >= milestone_val
+		var is_warn: bool = milestone_tag.begins_with("▲")
+		var mcol: Color = ThemeFactory.COL_RED_DARK if is_warn else (ThemeFactory.COL_GOLD if reached else ThemeFactory.COL_AMBER_HOVER)
+		draw_line(Vector2(mx, by - 3.0), Vector2(mx, by + bh + 2.0), mcol, 2.0)
+		draw_circle(Vector2(mx, by - 3.0), 2.2, mcol)
+		var tw: float = bold_f.get_string_size(milestone_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		var tx: float = clampf(mx - tw * 0.5, bx, bx + bw - tw)
+		draw_string(bold_f, Vector2(tx, 10.5), milestone_tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, mcol)
+		var vs: String = "%d/%d" % [val, max_val]
+		var vw: float = bold_f.get_string_size(vs, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		draw_string(bold_f, Vector2(size.x - vw, by + 8), vs, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, bar_col.darkened(0.1))
+
+
 static func render_staff_chat(
 	box: VBoxContainer,
 	state: GameState,
@@ -410,7 +460,7 @@ static func render_poach_negotiate(
 	var hh: HBoxContainer = HBoxContainer.new()
 	hh.add_theme_constant_override("separation", 14)
 	box.add_child(hh)
-	hh.add_child(UiWidgets.make_framed_npc_card(ThemeFactory.get_staff_portrait(t), "传奇名将 · %s" % String(t.get("name", "")), "%s · %s" % [emp_nm, String(t.get("employer_title", "核心高管"))], ThemeFactory.COL_GOLD))
+	hh.add_child(UiWidgets.make_framed_npc_card(ThemeFactory.get_staff_portrait(t), "传奇名将 · %s" % String(t.get("name", "")), "%s\n%s" % [emp_nm, String(t.get("employer_title", "核心高管"))], ThemeFactory.COL_GOLD))
 
 	var hv: VBoxContainer = VBoxContainer.new()
 	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -440,16 +490,20 @@ static func render_poach_negotiate(
 
 	hv.add_child(UiWidgets.SpeechQuoteBox.new(String(ps.get("dialogue", "")), ThemeFactory.COL_GOLD))
 
+	var bars_pad: MarginContainer = MarginContainer.new()
+	bars_pad.add_theme_constant_override("margin_top", 8)
+	bars_pad.add_theme_constant_override("margin_right", 12)
+	hv.add_child(bars_pad)
 	var bars_h: HBoxContainer = HBoxContainer.new()
 	bars_h.add_theme_constant_override("separation", 16)
-	hv.add_child(bars_h)
-	var will_bar: UiWidgets.MilestoneBar = UiWidgets.MilestoneBar.new(
+	bars_pad.add_child(bars_h)
+	var will_bar: _PoachMeterBar = _PoachMeterBar.new(
 		"跳槽动心度", will_v, 100, TalentSim.POACH_OFFER_MIN_WILLINGNESS, "★50可递约",
 		ThemeFactory.COL_GREEN_DARK if will_v >= TalentSim.POACH_OFFER_MIN_WILLINGNESS else ThemeFactory.COL_AMBER_HOVER
 	)
 	bars_h.add_child(will_bar)
 	var alert_col: Color = ThemeFactory.COL_RED_DARK if alert_v >= 50 else (ThemeFactory.COL_AMBER_HOVER if alert_v >= 25 else ThemeFactory.COL_MUTED)
-	var alert_bar: UiWidgets.MilestoneBar = UiWidgets.MilestoneBar.new(
+	var alert_bar: _PoachMeterBar = _PoachMeterBar.new(
 		"原东家警觉", alert_v, 100, 50, "▲50高危", alert_col
 	)
 	bars_h.add_child(alert_bar)
@@ -603,6 +657,7 @@ static func render_poach_negotiate(
 
 	# 4. 底栏返回按钮与策略提示
 	var frow: HBoxContainer = HBoxContainer.new()
+	frow.name = "PoachFooterAction"
 	frow.add_theme_constant_override("separation", 10)
 	box.add_child(frow)
 	var b_bk: Button = Button.new()

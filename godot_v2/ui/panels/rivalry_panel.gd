@@ -160,29 +160,17 @@ static func render(
 		mi_card.add_child(UiWidgets.make_label(mi_txt, 11, ThemeFactory.COL_TEXT, true))
 
 	# 顶部页签分流胶囊（仅展示已解锁模块：情报商战 / 外交法务 / 已解锁时展示战略并购 M&A）
-	var tab_bar: PanelContainer = PanelContainer.new()
-	tab_bar.add_theme_stylebox_override("panel", ThemeFactory.make_tab_track_box())
-	box.add_child(tab_bar)
-	var thb: HBoxContainer = HBoxContainer.new()
-	thb.add_theme_constant_override("separation", 6)
-	tab_bar.add_child(thb)
 	var tabs_r: Array = [
-		{"idx": 0, "lbl": "商业情报与商战 (SPY)"},
-		{"idx": 1, "lbl": ("友商外交与法务 (%d家 · %d案)" % [active_rv_cnt, state.active_lawsuits.size()]) if law_open else ("友商外交 (%d家)" % active_rv_cnt)},
+		{"id": 0, "label": "商业情报与商战 (SPY)", "accent": ThemeFactory.COL_AMBER_HOVER},
+		{"id": 1, "label": ("友商外交与法务 (%d家 · %d案)" % [active_rv_cnt, state.active_lawsuits.size()]) if law_open else ("友商外交 (%d家)" % active_rv_cnt), "accent": ThemeFactory.COL_AMBER_HOVER},
 	]
 	if ma_open:
 		var ma_tab_lbl: String = ("战略并购 M&A (已收%d家)" % ma_done) if ma_done > 0 else "战略并购 (M&A)"
-		tabs_r.append({"idx": 2, "lbl": ma_tab_lbl})
-	for td in tabs_r:
-		var tb: Button = Button.new()
-		tb.text = String(td["lbl"])
-		var tidx: int = int(td["idx"])
-		ThemeFactory.style_pill_tab(tb, eff_tab == tidx, ThemeFactory.COL_AMBER_HOVER)
-		tb.pressed.connect(func() -> void:
-			if on_tab.is_valid():
-				on_tab.call(tidx)
-		)
-		thb.add_child(tb)
+		tabs_r.append({"id": 2, "label": ma_tab_lbl, "accent": ThemeFactory.COL_AMBER_HOVER})
+	box.add_child(UiWidgets.make_segmented_tab_bar(tabs_r, eff_tab, func(sel_id: Variant) -> void:
+		if on_tab.is_valid():
+			on_tab.call(int(sel_id))
+	, ThemeFactory.COL_AMBER_HOVER))
 
 	if eff_tab == 0:
 		_render_spy_tab(box, state, data, on_action, rng, law_open, on_tab)
@@ -275,10 +263,13 @@ static func _render_spy_tab(
 			ThemeFactory.style_ghost_button(b_sm, ThemeFactory.COL_MUTED, 8)
 		sm_hb.add_child(b_sm)
 
-	box.add_child(UiWidgets.make_section_header("商业情报与商战行动（SPY）", "善用市场刺探掌握风口；1987年版权暗战开启后可启用技术逆向与猎头渗透"))
+	var spy_sec_v: VBoxContainer = VBoxContainer.new()
+	spy_sec_v.add_theme_constant_override("separation", 6)
+	box.add_child(spy_sec_v)
+	spy_sec_v.add_child(UiWidgets.make_section_header("商业情报与商战行动（SPY）", "善用市场刺探掌握风口；1987年版权暗战开启后可启用技术逆向与猎头渗透"))
 	var ops_row: HBoxContainer = HBoxContainer.new()
 	ops_row.add_theme_constant_override("separation", 12)
-	box.add_child(ops_row)
+	spy_sec_v.add_child(ops_row)
 
 	var c_mi: int = RivalrySim.spy_op_cost(state, "market_intel")
 	var c_te: int = RivalrySim.spy_op_cost(state, "tech_espionage")
@@ -294,7 +285,7 @@ static func _render_spy_tab(
 		sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ops_row.add_child(sc)
 		var sv: VBoxContainer = VBoxContainer.new()
-		sv.add_theme_constant_override("separation", 8)
+		sv.add_theme_constant_override("separation", 6)
 		sc.add_child(sv)
 		var th: HBoxContainer = HBoxContainer.new()
 		sv.add_child(th)
@@ -311,7 +302,7 @@ static func _render_spy_tab(
 		sv.add_child(dl)
 		var sb: Button = Button.new()
 		sb.text = String(sd["btn"])
-		sb.custom_minimum_size = Vector2(0, 36)
+		sb.custom_minimum_size = Vector2(0, 34)
 		ThemeFactory.style_role_button(sb, ThemeFactory.button_role_for(sd["col"] as Color))
 		var cost_v: int = int(sd["cost_val"])
 		UiWidgets.apply_affordability(sb, state.cash, cost_v)
@@ -319,8 +310,8 @@ static func _render_spy_tab(
 		sb.pressed.connect(func() -> void: on_action.call(RivalrySim.run_spy_operation(state, data, op_id, rng), "alert"))
 		sv.add_child(sb)
 
-	# 机密情报简报栏（深底精致密报风格）
-	box.add_child(UiWidgets.make_section_header("机密情报简报", "近期情报行动回传与竞争动向摘要"))
+	# 机密情报简报栏（紧接商战行动，收紧上方间距）
+	spy_sec_v.add_child(UiWidgets.make_section_header("机密情报简报", "近期情报行动回传与竞争动向摘要"))
 	if state.intel_reports.is_empty():
 		var emp_i: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE)
 		box.add_child(emp_i)
