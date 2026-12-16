@@ -2801,7 +2801,9 @@ static func agency_shelf_attention_mult(state: GameState, agency_count: int = -1
 	var showroom_lv: int = EstateSim.facility_level(state, "sales")
 	var s_ref: int = 4 + 3 * store_cnt + 3 * showroom_lv
 	var s_cnt: int = agency_count if agency_count >= 0 else state.agencies.size()
-	return 1.0 / (1.0 + 0.05 * float(maxi(0, s_cnt - s_ref)))
+	if s_cnt <= s_ref:
+		return 1.0
+	return float(s_ref) / (float(s_ref) + 3.6 * float(s_cnt - s_ref))
 
 
 static func _has_active_standard_for_cat(state: GameState, cat_id: int) -> bool:

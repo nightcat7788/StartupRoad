@@ -820,8 +820,9 @@ func _test_commercial_chronicle_events_endings(data: DataLoader) -> void:
 	var res_o: Dictionary = NpcEventSim.apply_npc_choice(st, 0)
 	_assert(bool(res_o["ok"]) and st.pending_orders.size() == ord_pre + 1, "Commercial: spawn_vip_order creates 1.18x VIP tender order")
 
-	# Multi-archetype dynamic ending evaluation
-	st.total_own_products_launched = 4
+	# Multi-archetype dynamic ending evaluation (synced with Phase A raised thresholds)
+	st.total_own_products_launched = 8
+	st.total_premium_products = 8
 	var ev_rd: Dictionary = ProgressionSim.evaluate_final_score(st, data)
 	_assert(String(ev_rd.get("archetype_tag", "")) == "硬核自研宗师" and not String(ev_rd.get("epilogue", "")).is_empty(), "Commercial: R&D-heavy run receives '硬核自研宗师' archetype")
 	st.stock_realized_profit = 5000000
@@ -831,10 +832,12 @@ func _test_commercial_chronicle_events_endings(data: DataLoader) -> void:
 	var ev_ma: Dictionary = ProgressionSim.evaluate_final_score(st, data)
 	_assert(String(ev_ma.get("archetype_tag", "")) == "产业并购巨擘", "Commercial: M&A-heavy run receives '产业并购巨擘' archetype")
 	st.ipo_completed = true
+	st.standards_held.append({"id": "std_1997", "name": "中文信息处理平台标准", "cats": [0, 3, 11], "until_turn": 999, "royalty_rate": 0.04})
 	st.owned_sites.append({"landmark_id": 0, "name": "自持A", "mode": "owned", "role": "store", "level": 2})
 	st.owned_sites.append({"landmark_id": 3, "name": "自持B", "mode": "owned", "role": "lab", "level": 2})
+	st.owned_sites.append({"landmark_id": 4, "name": "自持C", "mode": "owned", "role": "hq", "level": 2})
 	var ev_all: Dictionary = ProgressionSim.evaluate_final_score(st, data)
-	_assert(String(ev_all.get("archetype_tag", "")) == "全能科技帝国", "Commercial: balanced IPO+R&D+M&A+Estate run receives '全能科技帝国' archetype")
+	_assert(String(ev_all.get("archetype_tag", "")) == "全能科技帝国", "Commercial: balanced IPO+Standards+M&A+Estate run receives '全能科技帝国' archetype")
 
 
 func _test_code_audit_bugfix_regressions(data: DataLoader) -> void:
@@ -1705,7 +1708,7 @@ func _test_category_lifecycle_realworld_sunset(data: DataLoader) -> void:
 	for sk_c in data.stocks:
 		stk_cat_set[int(sk_c.get("category_id", -1))] = true
 	_assert(stk_cat_set.size() == data.categories.size(), "Stocks cover all %d tech categories (got %d)" % [data.categories.size(), stk_cat_set.size()])
-	_assert(ProgressionSim.GRADE_S == 78 and ProgressionSim.GRADE_SS == 90 and ProgressionSim.GRADE_SSS == 94, "Grade thresholds cleanly separate S(78) / SS(90) / SSS(94)")
+	_assert(ProgressionSim.GRADE_B < ProgressionSim.GRADE_A and ProgressionSim.GRADE_A < ProgressionSim.GRADE_S and ProgressionSim.GRADE_S + 2 <= ProgressionSim.GRADE_SS and ProgressionSim.GRADE_SS + 2 <= ProgressionSim.GRADE_SSS and ProgressionSim.GRADE_SSS < ProgressionSim.SCORE_MAX, "Grade thresholds cleanly separate S(%d) / SS(%d) / SSS(%d) < SCORE_MAX(%d)" % [ProgressionSim.GRADE_S, ProgressionSim.GRADE_SS, ProgressionSim.GRADE_SSS, ProgressionSim.SCORE_MAX])
 
 	# 数值口径回归：界面展示的数字必须与模拟层实际结算同源（2.9 深度审查修正）
 	# (1) 单厂月产能走工厂专用扩产曲线（同 total_factory_capacity），不能用卖场吞吐的 era_capacity_scale

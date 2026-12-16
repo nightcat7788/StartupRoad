@@ -764,16 +764,16 @@ static func milestone_score(done_count: int) -> int:
 	return mini(26, 16 + int(round(float(n - 8) * 10.0 / 8.0)))
 
 
-# 终局评级阈值。满分 104（净资产绝对+排名 34 + 里程碑 26 + 自研 18 + IPO 8 + 声望 8 + 生态 10）。
-# 标定依据（tests/grade_distribution_probe.gd 12 局 43 年长跑实测）：
-#   · basic（主业代理+自研+IPO，不升设施不并购）：81–88 分 → 稳落 S（海淀科技领军巨头）
-#   · partial（主业 + 设施满级 + 2 栋自有地标，不并购）：91–93 分 → 稳落 SS（中关村传奇教父）
-#   · full（主业 + 设施 + 理性并购 3 家）：94–95 分 → 稳落 SSS（中国科技时代缔造者），距 104 满分保留 9 分大师冲榜空间
-#   · 2010→2026 后 16 年自然爬坡 +6~+9 分（均 +7.33 分），无生硬年代硬顶
+# 终局评级阈值。满分 104（净资产绝对+排名 34 + 里程碑 26 + 自研 18 + IPO/自持 8 + 声望 8 + 生态 10）。
+# 标定依据（tests/grade_distribution_probe.gd 12 局 43 年长跑实测，bot 中立选项 neutral_idx）：
+#   · basic（主业代理+自研+IPO，不升设施不并购）：75–83 分 → 稳落 S（海淀科技领军巨头）
+#   · partial（主业 + 设施满级 + 2 栋自有地标，不并购）：88–92 分 → 稳落 SS（中关村传奇教父）
+#   · full（主业 + 设施 + 理性并购 3 家）：95 分 → 稳落 SSS（中国科技时代缔造者），距 104 满分保留 9 分大师冲榜空间
+#   · 相邻档最小间距：basic↔partial = 5 分（>=2），partial↔full = 3 分（>=2）；2010→2026 爬坡均值 +5.75 分（>=+5）
 # 改阈值前必须先跑 grade_distribution_probe.gd 重取分布，不要凭感觉调。
 const GRADE_SSS: int = 94
-const GRADE_SS: int = 90
-const GRADE_S: int = 78
+const GRADE_SS: int = 86
+const GRADE_S: int = 73
 const GRADE_A: int = 60
 const GRADE_B: int = 42
 

@@ -47,7 +47,7 @@ const STANDARD_WAR_DEFS: Array = [
 	},
 ]
 
-const WINTER_YEARS: Array[int] = [2001, 2008, 2022]
+const WINTER_YEARS: Array[int] = [2001, 2008, 2015, 2022]
 const STANDARD_WAR_DURATION: int = 12
 const STANDARD_HOLD_DURATION: int = 96
 const STANDARD_ROYALTY_RATE: float = 0.04

@@ -86,13 +86,13 @@ static func get_stock(state: GameState, stock_id: int) -> Dictionary:
 
 static func _sector_wave_drift(year: int, _month: int, cat_id: int) -> float:
 	if year >= 2000 and year <= 2012 and cat_id == 17:
-		return 0.006
+		return 0.004
 	if year >= 2008 and year <= 2020 and cat_id == 18:
-		return 0.007
+		return 0.005
 	if year >= 2013 and cat_id == 19:
-		return 0.006
+		return 0.004
 	if year >= 2020 and cat_id == 20:
-		return 0.008
+		return 0.005
 	return 0.0
 
 
@@ -101,13 +101,13 @@ static func is_stock_in_wave(year: int, cat_id: int) -> bool:
 
 
 static func max_position_value_per_stock(state: GameState, stock: Dictionary = {}) -> int:
-	# 单只股票持仓上限随物价 CPI 扩容（1991≈¥350万 -> 2005≈¥880万 -> 2026≈¥2,720万），叠加流派系数与浪潮期 0.6× 限额
+	# 单只股票持仓上限随物价 CPI 扩容（1991≈¥350万 -> 2005≈¥880万 -> 2026≈¥2,720万），叠加流派系数与浪潮期 0.25× 限额
 	var base_cap: float = 1700000.0 * EstateSim.era_ops_mult(state.year)
 	var strat_cap_m: float = float(ProgressionSim.era_and_strategy_bonuses(state).get("stock_cap_mult", 1.0))
 	var wave_m: float = 1.0
 	if not stock.is_empty() and not bool(stock.get("is_player", false)):
 		if is_stock_in_wave(state.year, int(stock.get("category_id", -1))):
-			wave_m = 0.6
+			wave_m = 0.25
 	return maxi(100000, int(round(base_cap * strat_cap_m * wave_m / 100000.0)) * 100000)
 
 

@@ -501,11 +501,11 @@ func _init() -> void:
 	_assert(bool(train_r.get("ok", false)) and opx_paid > 0 and opx_bucket == opx_paid,
 		"P2 Operating Expense Ledger: staff training cash outflow lands in operating_expense (paid=%d bucket=%d)" % [opx_paid, opx_bucket])
 
-	# 3g2b. 评级阈值契约：满分 104，重标定后三档清晰无交叉（实测 basic 81-88 -> S，partial 91-93 -> SS，full 94-95 -> SSS）
+	# 3g2b. 评级阈值契约：满分 104，A0 重标定后三档清晰无交叉（实测 basic 75-83 -> S，partial 88-92 -> SS，full 95 -> SSS）
 	_assert(ProgressionSim.GRADE_SSS > ProgressionSim.GRADE_SS and ProgressionSim.GRADE_SS > ProgressionSim.GRADE_S and ProgressionSim.GRADE_S > ProgressionSim.GRADE_A and ProgressionSim.GRADE_A > ProgressionSim.GRADE_B and ProgressionSim.GRADE_B > 0,
 		"P2 Grade Thresholds: SSS>SS>S>A>B>0 strictly decreasing (%d>%d>%d>%d>%d)" % [ProgressionSim.GRADE_SSS, ProgressionSim.GRADE_SS, ProgressionSim.GRADE_S, ProgressionSim.GRADE_A, ProgressionSim.GRADE_B])
-	_assert(81 >= ProgressionSim.GRADE_S and 88 < ProgressionSim.GRADE_SS and 91 >= ProgressionSim.GRADE_SS and 93 < ProgressionSim.GRADE_SSS and 94 >= ProgressionSim.GRADE_SSS,
-		"P2 Grade Distinction: basic(81..88)->S, partial(91..93)->SS, full(94+)->SSS (SSS>=%d SS>=%d S>=%d)" % [ProgressionSim.GRADE_SSS, ProgressionSim.GRADE_SS, ProgressionSim.GRADE_S])
+	_assert(75 >= ProgressionSim.GRADE_S and 83 < ProgressionSim.GRADE_SS and 88 >= ProgressionSim.GRADE_SS and 92 < ProgressionSim.GRADE_SSS and 95 >= ProgressionSim.GRADE_SSS,
+		"P2 Grade Distinction: basic(75..83)->S, partial(88..92)->SS, full(95+)->SSS (SSS>=%d SS>=%d S>=%d)" % [ProgressionSim.GRADE_SSS, ProgressionSim.GRADE_SS, ProgressionSim.GRADE_S])
 	_assert(ProgressionSim.GRADE_SSS <= ProgressionSim.SCORE_MAX,
 		"P2 Grade Reachability: SSS threshold must be reachable within SCORE_MAX=%d (got %d)" % [ProgressionSim.SCORE_MAX, ProgressionSim.GRADE_SSS])
 
@@ -834,24 +834,34 @@ func _init() -> void:
 	_assert(new_achs.has("ach_first_million") and new_achs.has("ach_first_own_prod") and new_achs.has("ach_ipo_bell"), "Audit #16: ProfileStore evaluates core run achievements (%s)" % str(new_achs))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_prof))
 
-	# 2. Multi-route 43-year (516 months, 1984 -> 2026) balance simulations!
+	# 2. Multi-route 43-year (516 months, 1984 -> 2026) doctrine-differentiated balance simulations!
 	var routes: Array = [
-		{"id": "speculator", "name": "实业+自研+IPO标准线", "seed": 1984},
-		{"id": "tsinghua", "name": "高校极客研发冲刺线", "seed": 1988},
-		{"id": "comeback", "name": "高利贷硬核逆袭线", "seed": 1992},
+		{"id": "speculator", "doctrine": "industrial", "name": "实业自持+门店工厂线", "seed": 1984},
+		{"id": "tsinghua", "doctrine": "tech", "name": "高校极客技术标准线", "seed": 1988},
+		{"id": "comeback", "doctrine": "capital", "name": "高利贷资本寒冬并购线", "seed": 1992},
 	]
 	for rt in routes:
-		var sim_st: GameState = _run_43_year_route(data, String(rt["id"]), int(rt["seed"]))
+		var doc_plan: String = String(rt["doctrine"])
+		var sim_st: GameState = _run_43_year_route(data, String(rt["id"]), int(rt["seed"]), doc_plan)
 		var ev_final: Dictionary = ProgressionSim.evaluate_final_score(sim_st, data)
 		var total_own_p: int = maxi(sim_st.own_products.size(), sim_st.total_own_products_launched)
-		print("[43Y Route: %s] End=%s Completed43Y=%s Bankrupt=%s Cash=%s NetWorth=%s OwnProd=%d(Live=%d) IPO=%s Milestones=%d/%d Grade=%s" % [
-			String(rt["name"]), sim_st.date_string(), str(sim_st.completed_43_years), str(sim_st.bankrupt),
+		print("[43Y Route: %s] End=%s Completed43Y=%s Bankrupt=%s Doc=%s Cash=%s NetWorth=%s OwnProd=%d(Live=%d) IPO=%s SelfHold=%s Std=%d MA=%d Milestones=%d/%d Grade=%s Tag=%s" % [
+			String(rt["name"]), sim_st.date_string(), str(sim_st.completed_43_years), str(sim_st.bankrupt), sim_st.doctrine,
 			ThemeFactory.fmt_compact_money(sim_st.cash), ThemeFactory.fmt_compact_money(sim_st.net_worth(data)),
-			total_own_p, sim_st.own_products.size(), str(sim_st.ipo_completed), sim_st.achieved_milestones.size(), data.milestones.size(), String(ev_final["grade"])
+			total_own_p, sim_st.own_products.size(), str(sim_st.ipo_completed), str(bool(ev_final.get("ind_self_hold", false))),
+			sim_st.standards_held.size(), sim_st.ma_deals_done,
+			sim_st.achieved_milestones.size(), data.milestones.size(), String(ev_final["grade"]), String(ev_final.get("archetype_tag", ""))
 		])
 		_assert(not sim_st.bankrupt, "Route %s went bankrupt!" % String(rt["name"]))
 		_assert(sim_st.completed_43_years, "Route %s did not complete 43 years!" % String(rt["name"]))
-		_assert(sim_st.ipo_completed, "Route %s should reach IPO within 43 years" % String(rt["name"]))
+		_assert(sim_st.doctrine == doc_plan, "Route %s should lock doctrine=%s (got %s)" % [String(rt["name"]), doc_plan, sim_st.doctrine])
+		if doc_plan == "capital":
+			_assert(sim_st.ipo_completed, "Capital route %s must reach IPO within 43 years" % String(rt["name"]))
+		elif doc_plan == "industrial":
+			_assert((not sim_st.ipo_completed) and bool(ev_final.get("ind_self_hold", false)) and int(ev_final.get("ipo_score", 0)) == 8,
+				"Industrial route %s may stay unlisted and earn full 8pt self-holding credit (ipo=%s self_hold=%s pts=%d)" % [String(rt["name"]), str(sim_st.ipo_completed), str(ev_final.get("ind_self_hold", false)), int(ev_final.get("ipo_score", 0))])
+		elif doc_plan == "tech":
+			_assert(sim_st.agencies.size() <= 3, "Tech route %s keeps agency shelf lean <=3 (got %d)" % [String(rt["name"]), sim_st.agencies.size()])
 		_assert(total_own_p >= 6, "Route %s should develop multiple products across eras (got %d)" % [String(rt["name"]), total_own_p])
 		_assert(sim_st.achieved_milestones.size() >= 7, "Route %s should unlock >=7 milestones (got %d)" % [String(rt["name"]), sim_st.achieved_milestones.size()])
 		var base_era_cnt: int = 0
@@ -1379,38 +1389,191 @@ func _init() -> void:
 	var anniv_res: Dictionary = NpcEventSim.apply_npc_choice(st_lc, 0)
 	_assert(bool(anniv_res.get("ok", false)) and int(st_lc.staff[0].get("mood", 0)) >= 95, "Polish 4b: choosing anniversary bonus lifts team mood & archives chronicle")
 
+	# Phase A 关键单测：M2 标尺抬升 / M10 金额折算 / M11 蚕食与注意力 / M8 紧急变卖 / apply_era_choice 分发 / 旧档静默基线
+	_run_phase_a_unit_tests(data)
+
 	print("RESULTS: passed=%d failed=%d" % [_passed, _failed])
 	print("[SUITE_COMPLETE]")
 	quit(0 if _failed == 0 else 1)
 
 
-func _run_43_year_route(data: DataLoader, protag_id: String, seed_v: int) -> GameState:
+func _run_phase_a_unit_tests(data: DataLoader) -> void:
+	# (A3-a M2) 有效标尺 V2..V5 之和为 11/13/14/16，且 V5 零缺口（非技术流派）最多 1 个特质
+	var expected_sums: Dictionary = {2: 11, 3: 13, 4: 14, 5: 16}
+	for cid_m2 in [0, 20]:
+		var cat_m2: Dictionary = data.categories_by_id.get(cid_m2, {})
+		for ver_m2 in [2, 3, 4, 5]:
+			var w_eff: Array = OperationsSim.effective_focus_benchmarks(cat_m2, ver_m2)
+			var w_sum: int = int(w_eff[0]) + int(w_eff[1]) + int(w_eff[2])
+			_assert(w_sum == int(expected_sums[ver_m2]), "PhaseA M2: cat=%d V%d effective benchmark sum == %d (got %d: %s)" % [cid_m2, ver_m2, int(expected_sums[ver_m2]), w_sum, str(w_eff)])
+	var cat_ai: Dictionary = data.categories_by_id.get(20, {})
+	var w_v5: Array = OperationsSim.effective_focus_benchmarks(cat_ai, 5)
+	var budget_v5: int = OperationsSim.focus_budget_for_version(5)
+	var max_zero_def_traits: int = 0
+	for a0 in range(int(w_v5[0]), 9):
+		for a1 in range(int(w_v5[1]), 9):
+			var a2: int = budget_v5 - a0 - a1
+			if a2 >= int(w_v5[2]) and a2 <= 8:
+				var tb_v5: Dictionary = OperationsSim.focus_trait_bonuses([a0, a1, a2], 5, cat_ai, null)
+				max_zero_def_traits = maxi(max_zero_def_traits, int(tb_v5.get("trait_count", 0)))
+	_assert(max_zero_def_traits <= 1, "PhaseA M2: V5 zero-deficit allocation grants at most 1 trait for standard doctrine (got %d)" % max_zero_def_traits)
+	var dims_ai: Array = cat_ai.get("dims", []) as Array
+	var rec_v5: Array = OperationsSim.recommended_focus_for_category(cat_ai, budget_v5, 5)
+	var gl_rec: String = OperationsSim.focus_grade_label(dims_ai, rec_v5, 5, null)
+	var gl_flat: String = OperationsSim.focus_grade_label(dims_ai, [int(w_v5[0]), int(w_v5[1]) + 1, int(w_v5[2]) + 1], 5, null)
+	_assert(gl_rec.begins_with("S+级") and not gl_flat.begins_with("S+级"), "PhaseA M2: S+ label requires zero-deficit + >=1 trait (rec=%s flat=%s)" % [gl_rec, gl_flat])
+	var st_tech_m2: GameState = TurnEngine.create_new_game(data, "tsinghua", "技术标尺", 8801)
+	st_tech_m2.doctrine = "tech"
+	var tb_plain_v3: Dictionary = OperationsSim.focus_trait_bonuses([5, 5, 4], 3, cat_ai, null)
+	var tb_tech_v3: Dictionary = OperationsSim.focus_trait_bonuses([5, 5, 4], 3, cat_ai, st_tech_m2)
+	_assert(int(tb_tech_v3.get("threshold", 99)) == int(tb_plain_v3.get("threshold", 0)) - 1, "PhaseA M2: tech doctrine lowers V3+ trait threshold by 1")
+
+	# (A3-d M10) NpcEventSim.scaled_event_cash 单调性与 35% 现金封顶
+	var st_m10: GameState = TurnEngine.create_new_game(data, "speculator", "折算测企", 8802)
+	st_m10.year = 2020
+	st_m10.cash = 100000000
+	st_m10.history = [{"gross_profit": 2000000}, {"gross_profit": 2000000}, {"gross_profit": 2000000}]
+	var c_min: int = NpcEventSim.scaled_event_cash(st_m10, 5000, "minor")
+	var c_med: int = NpcEventSim.scaled_event_cash(st_m10, 5000, "medium")
+	var c_maj: int = NpcEventSim.scaled_event_cash(st_m10, 5000, "major")
+	_assert(c_min <= c_med and c_med <= c_maj and c_maj > c_min, "PhaseA M10: scaled_event_cash is monotonic across minor/medium/major (%d <= %d <= %d)" % [c_min, c_med, c_maj])
+	st_m10.history = [{"gross_profit": 5000000}, {"gross_profit": 5000000}, {"gross_profit": 5000000}]
+	var c_maj_hi: int = NpcEventSim.scaled_event_cash(st_m10, 5000, "major")
+	_assert(c_maj_hi > c_maj, "PhaseA M10: scaled_event_cash rises monotonically with GP3 (%d > %d)" % [c_maj_hi, c_maj])
+	st_m10.cash = 400000
+	var c_capped: int = NpcEventSim.scaled_event_cash(st_m10, 5000, "major")
+	_assert(c_capped <= int(floor(0.35 * float(st_m10.cash))), "PhaseA M10: scaled_event_cash respects 35%% cash cap (%d <= %d)" % [c_capped, int(floor(0.35 * float(st_m10.cash)))])
+
+	# (A3-e M11) 同品类蚕食与代理货架注意力
+	var cm1: float = MarketSim.category_cannibalization_mult(1)
+	var cm2: float = MarketSim.category_cannibalization_mult(2)
+	var cm3: float = MarketSim.category_cannibalization_mult(3)
+	_assert(is_equal_approx(cm1, 1.0) and is_equal_approx(cm2, 1.0 / 1.65) and is_equal_approx(cm3, 1.0 / 2.30) and cm1 > cm2 and cm2 > cm3,
+		"PhaseA M11: category_cannibalization_mult follows 1/(1+0.65*(k-1)) (%.3f, %.3f, %.3f)" % [cm1, cm2, cm3])
+	var st_m11: GameState = TurnEngine.create_new_game(data, "speculator", "货架测企", 8803)
+	var attn_4: float = MarketSim.agency_shelf_attention_mult(st_m11, 4)
+	var attn_12_base: float = MarketSim.agency_shelf_attention_mult(st_m11, 12)
+	st_m11.owned_sites.append({"landmark_id": 0, "name": "电子城门店", "mode": "rent", "role": "store", "store_capacity": 200})
+	var attn_12_store: float = MarketSim.agency_shelf_attention_mult(st_m11, 12)
+	_assert(is_equal_approx(attn_4, 1.0) and attn_12_base < 1.0 and attn_12_store > attn_12_base,
+		"PhaseA M11: agency_shelf_attention_mult dilutes above S_ref and improves with stores (4=%.3f 12base=%.3f 12store=%.3f)" % [attn_4, attn_12_base, attn_12_store])
+
+	# (A3-b M8) 紧急变卖计划预览与执行严格一致，且保护唯一总部
+	var st_m8: GameState = TurnEngine.create_new_game(data, "heir", "变卖一致测企", 8804)
+	st_m8.year = 1995; st_m8.month = 6; st_m8.turn_index = 138
+	st_m8.cash = -80000
+	st_m8.stocks[0]["held_shares"] = 1000
+	st_m8.stocks[0]["price"] = 25.0
+	st_m8.stocks[0]["avg_cost"] = 20.0
+	st_m8.owned_sites.append({"landmark_id": 0, "name": "硅街门店", "mode": "owned", "role": "store", "level": 1, "store_capacity": 240})
+	var target_m8: int = 120000
+	var plan_m8: Dictionary = EstateSim.emergency_liquidation_plan(st_m8, data, target_m8, 0.80)
+	var exec_m8: Dictionary = EstateSim.execute_emergency_liquidation(st_m8, data, target_m8, 0.80)
+	_assert(int(plan_m8.get("proceeds", -1)) > 0 and int(exec_m8.get("proceeds", -2)) == int(plan_m8.get("proceeds", -1)),
+		"PhaseA M8: emergency_liquidation_plan proceeds matches execute (%d vs %d)" % [int(plan_m8.get("proceeds", -1)), int(exec_m8.get("proceeds", -2))])
+	_assert(st_m8.cash == int(plan_m8.get("after_cash", -999999)),
+		"PhaseA M8: post-liquidation cash equals plan.after_cash (%d vs %d)" % [st_m8.cash, int(plan_m8.get("after_cash", -999999))])
+	_assert((exec_m8.get("stocks", []) as Array).size() == (plan_m8.get("stocks", []) as Array).size() and (exec_m8.get("sites", []) as Array).size() == (plan_m8.get("sites", []) as Array).size(),
+		"PhaseA M8: executed stock/site liquidation list matches preview")
+	_assert(EstateSim.sites_by_role(st_m8, "hq").size() >= 1, "PhaseA M8: emergency liquidation never sells the lone HQ")
+
+	# (A1/A2) apply_era_choice 统一 action 分发（std_fund / cliff_pivot / winter_hunt / liquidity_hold）
+	var st_act: GameState = TurnEngine.create_new_game(data, "tsinghua", "动作分发测企", 8805)
+	st_act.year = 1997; st_act.month = 3; st_act.turn_index = 159; st_act.cash = 2000000
+	st_act.pending_era_event = {"id": "std_test", "title": "标准战测试", "choices": [{"label": "联盟基金", "action": "std_fund", "war_id": "std_test", "war_name": "测试标准", "cats": [0], "fund": 200000, "base_fund": 180000}]}
+	var res_std: Dictionary = ProgressionSim.apply_era_choice(st_act, 0, data)
+	_assert(bool(res_std.get("ok", false)) and st_act.standard_wars.size() == 1 and st_act.cash == 1800000,
+		"PhaseA Action: apply_era_choice dispatches std_fund and starts active war")
+	st_act.pending_era_event = {"id": "cliff_test", "title": "断崖测试", "choices": [{"label": "押注转型", "action": "cliff_pivot", "old_cat_id": 11, "old_cat_name": "汉卡", "successor_id": 0, "successor_name": "软件", "old_best_q": 82, "pivot_cost": 50000}]}
+	var res_clf: Dictionary = ProgressionSim.apply_era_choice(st_act, 0, data)
+	_assert(bool(res_clf.get("ok", false)) and st_act.cliff_decisions.has("11") and int((st_act.cliff_decisions["11"] as Dictionary).get("choice", -1)) == 1,
+		"PhaseA Action: apply_era_choice dispatches cliff_pivot and records cliff_decisions")
+	st_act.pending_era_event = {"id": "winter_test", "title": "寒冬测试", "choices": [{"label": "逆周期抄底", "action": "winter_hunt", "year": 2001}]}
+	var res_win: Dictionary = ProgressionSim.apply_era_choice(st_act, 0, data)
+	_assert(bool(res_win.get("ok", false)) and String(res_win.get("open_panel", "")) == "rivalry",
+		"PhaseA Action: apply_era_choice dispatches winter_hunt and returns open_panel='rivalry'")
+	st_act.liquidity_crisis = {"stage": 1, "deficit": 50000, "target_cash": 60000, "turn": st_act.turn_index}
+	st_act.pending_era_event = {"id": "liq_test", "title": "危机测试", "choices": [{"label": "硬扛", "action": "liquidity_hold"}]}
+	var res_liq: Dictionary = ProgressionSim.apply_era_choice(st_act, 0, data)
+	_assert(bool(res_liq.get("ok", false)) and int(st_act.liquidity_crisis.get("stage", 0)) == 2,
+		"PhaseA Action: apply_era_choice dispatches liquidity_hold and advances stage to 2")
+
+	# (save/backwards-compat) 旧档 from_dict 静默基线与流派推断
+	var leg_d: Dictionary = TurnEngine.create_new_game(data, "speculator", "旧档静默测企", 8806).to_dict()
+	leg_d.erase("doctrine")
+	leg_d.erase("nw_ladder_rank")
+	leg_d.erase("overtaken_rivals")
+	leg_d.erase("standard_wars")
+	leg_d.erase("standards_held")
+	leg_d.erase("cliff_decisions")
+	leg_d.erase("liquidity_crisis")
+	leg_d["story_flags"] = {"route_industrial_steady": true}
+	leg_d["cash"] = 25000000
+	var st_old: GameState = GameState.from_dict(leg_d)
+	_assert(st_old.doctrine == "industrial" and st_old.nw_ladder_rank == -1 and st_old.overtaken_rivals.is_empty(),
+		"PhaseA Compat: legacy from_dict infers industrial doctrine and sets silent nw_ladder_rank=-1")
+	var chr_pre_old: int = st_old.chronicle.size()
+	var old_evs: Array = TurnEngine.advance_month(st_old, data)
+	var old_has_ladder: bool = false
+	for ev_o in old_evs:
+		var t_o: String = String((ev_o as Dictionary).get("type", ""))
+		if t_o == "nw_ladder_up" or t_o == "rival_overtaken_top":
+			old_has_ladder = true
+	_assert((not old_has_ladder) and st_old.nw_ladder_rank >= 1,
+		"PhaseA Compat: legacy first turn silently calibrates nw_ladder_rank without firing nw_ladder_up/rival_overtaken_top (rank=%d)" % st_old.nw_ladder_rank)
+	var leg_cap_d: Dictionary = leg_d.duplicate(true)
+	leg_cap_d["story_flags"] = {"route_capital_ipo": true}
+	var st_old_cap: GameState = GameState.from_dict(leg_cap_d)
+	var leg_none_d: Dictionary = leg_d.duplicate(true)
+	leg_none_d["story_flags"] = {}
+	var st_old_none: GameState = GameState.from_dict(leg_none_d)
+	_assert(st_old_cap.doctrine == "capital" and st_old_none.doctrine == "" and chr_pre_old >= 0,
+		"PhaseA Compat: legacy from_dict infers capital or empty doctrine cleanly")
+
+
+func _run_43_year_route(data: DataLoader, protag_id: String, seed_v: int, doctrine_plan: String = "industrial") -> GameState:
 	var st: GameState = TurnEngine.create_new_game(data, protag_id, "测试科技", seed_v)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = seed_v + 123
 	for m in range(520):
 		if st.completed_43_years or st.bankrupt:
 			break
-		# Handle era events automatically
+		# Handle era & highlight events according to doctrine_plan
 		if not st.pending_era_event.is_empty():
-			ProgressionSim.apply_era_choice(st, 0 if st.cash > 250000 else 1)
+			var ev_id: String = String(st.pending_era_event.get("id", ""))
+			var n_idx: int = int(st.pending_era_event.get("neutral_idx", -1))
+			var pick_i: int = n_idx if n_idx >= 0 else (0 if st.cash > 250000 else 1)
+			if ev_id == "hl_1993_corp":
+				pick_i = 0 if doctrine_plan == "industrial" else (1 if doctrine_plan == "capital" else 2)
+			elif ev_id.begins_with("std_") and doctrine_plan == "tech":
+				pick_i = 1 if st.cash > 600000 else 2
+			elif ev_id.begins_with("cliff_") and doctrine_plan == "tech":
+				pick_i = 1
+			elif ev_id.begins_with("winter_") and doctrine_plan == "capital":
+				pick_i = 1
+			var res_ev: Dictionary = ProgressionSim.apply_era_choice(st, pick_i, data)
+			if not bool(res_ev.get("ok", false)):
+				ProgressionSim.apply_era_choice(st, maxi(0, n_idx), data)
 		# Pay down high-interest debt aggressively
 		if st.debt > 0 and st.cash > 45000:
 			TurnEngine.repay_debt(st, mini(st.debt, st.cash - 35000))
-		# Hire initial core staff
-		if st.staff.size() < 4 and st.cash > 12000:
+		# Hire core staff by doctrine
+		var staff_cap_target: int = 6 if doctrine_plan == "tech" else 5
+		if st.staff.size() < staff_cap_target and st.cash > 12000:
 			var cands: Array = TalentSim.available_candidates(st, data)
 			if not cands.is_empty():
-				TalentSim.hire_talent(st, data, int(cands[0]["id"]), "lab" if st.staff.size() % 2 == 0 else "sales")
+				var want_room: String = "lab" if (doctrine_plan == "tech" or st.staff.size() % 2 == 0) else "sales"
+				TalentSim.hire_talent(st, data, int(cands[0]["id"]), want_room)
 		# Keep loyalty healthy
 		for emp in st.staff:
 			if int(emp["loyalty"]) < 62:
 				TalentSim.raise_salary(st, int(emp["id"]), 0.15)
-		# Sign early agency to generate cashflow
-		if st.agencies.size() < 2:
+		# Agencies: industrial expands shelves, tech stays lean <=3, capital moderate <=2
+		var ag_cap_target: int = 5 if doctrine_plan == "industrial" else (2 if doctrine_plan == "capital" else 2)
+		if st.agencies.size() < ag_cap_target:
 			var avail: Array = MarketSim.available_catalog(st, data)
 			for p in avail:
-				if not bool(p["is_signed"]) and int(p["sign_fee"]) + int(p["cost_price"]) * 20 < st.cash * 0.55:
+				if not bool(p["is_signed"]) and int(p["sign_fee"]) + int(p["cost_price"]) * 20 < st.cash * 0.45:
 					MarketSim.sign_agency(st, data, int(p["pid"]), 20)
 					break
 		# Restock & fulfill orders
@@ -1427,25 +1590,80 @@ func _run_43_year_route(data: DataLoader, protag_id: String, seed_v: int) -> Gam
 		for op in st.own_products:
 			if int(op["stock"]) < 50 and st.cash > int(op["unit_cost"]) * 120:
 				OperationsSim.restock_own_product(st, int(op["id"]), 100)
+			if doctrine_plan == "tech" and not bool(op.get("packaging_upgraded", false)) and st.cash > 120000:
+				OperationsSim.upgrade_product_packaging(st, int(op["id"]))
 		# Develop new era products across 43 years
-		if st.active_projects.is_empty() and st.own_products.size() < 12 and st.cash > 90000 and m % 28 == 2:
+		var rd_interval: int = 20 if doctrine_plan == "tech" else 28
+		var rd_cap: int = 16 if doctrine_plan == "tech" else 12
+		if st.active_projects.is_empty() and st.own_products.size() < rd_cap and st.cash > 90000 and m % rd_interval == 2:
 			var cats: Array = OperationsSim.available_categories(st, data)
-			var pick_c: Dictionary = cats[cats.size() - 1] if m > 180 else cats[st.own_products.size() % cats.size()]
-			var dims: Array = pick_c.get("dims", [])
-			var foc: Array = [int(dims[0]["weight"]), int(dims[1]["weight"]), int(dims[2]["weight"])] if dims.size() == 3 else [4, 3, 3]
-			OperationsSim.start_project(st, data, int(pick_c["id"]), "", foc)
-		# Expand estate & buy flagship tower
-		if st.owned_sites.size() < 2 and st.cash > 120000:
-			EstateSim.lease_landmark(st, data, 0, "store")
-		if st.cash > 650000 and st.owned_sites.size() < 3:
-			EstateSim.buy_landmark(st, data, 2, "hq")
-		# Stock investment & IPO
-		if m == 24 and st.cash > 150000:
-			StockSim.buy_stock(st, int(st.stocks[0]["id"]), 500)
-		if m == 96 and int(st.stocks[0]["held_shares"]) > 0:
-			StockSim.sell_stock(st, int(st.stocks[0]["id"]), int(st.stocks[0]["held_shares"]))
-		if not st.ipo_completed and bool(StockSim.ipo_requirements(st, data)["eligible"]):
-			StockSim.execute_ipo(st, data)
+			if not cats.is_empty():
+				var pick_c: Dictionary = cats[cats.size() - 1] if m > 180 else cats[st.own_products.size() % cats.size()]
+				if doctrine_plan == "tech":
+					# 极客线优先布局即将打响标准战的目标赛道
+					var pref_cid: int = 0 if st.year < 2000 else (17 if st.year < 2008 else (18 if st.year < 2016 else 19))
+					for cd_c in cats:
+						if int((cd_c as Dictionary).get("id", -1)) == pref_cid:
+							pick_c = cd_c as Dictionary
+							break
+				var next_v: int = int(st.category_max_version.get(str(int(pick_c["id"])), 0)) + 1
+				var foc: Array = OperationsSim.recommended_focus_for_category(pick_c, OperationsSim.focus_budget_for_version(next_v), next_v)
+				OperationsSim.start_project(st, data, int(pick_c["id"]), "", foc)
+		# Estate & facilities by doctrine
+		if doctrine_plan == "industrial":
+			var store_cnt_i: int = 0
+			var fac_cnt_i: int = 0
+			for si in st.owned_sites:
+				var rl_i: String = String((si as Dictionary).get("role", ""))
+				if rl_i == "store":
+					store_cnt_i += 1
+				elif rl_i == "factory":
+					fac_cnt_i += 1
+			if store_cnt_i < 3 and st.cash > 150000:
+				for sl_id in [0, 6, 18]:
+					if EstateSim.lease_landmark(st, data, sl_id, "store").get("ok", false):
+						break
+			if fac_cnt_i < 1 and st.year >= 1986 and st.cash > 250000:
+				if not bool(EstateSim.buy_landmark(st, data, 2, "factory").get("ok", false)):
+					EstateSim.lease_landmark(st, data, 2, "factory")
+			if st.cash > 3500000 and st.owned_sites.size() < 6:
+				EstateSim.buy_landmark(st, data, 13, "factory")
+			for oem_c in st.oem_contracts.duplicate():
+				if String((oem_c as Dictionary).get("status", "")) == "available":
+					FactorySim.accept_oem_contract(st, int((oem_c as Dictionary).get("id", -1)))
+					break
+		else:
+			if st.owned_sites.size() < 2 and st.cash > 120000:
+				EstateSim.lease_landmark(st, data, 0, "store")
+			if st.cash > 650000 and st.owned_sites.size() < 3:
+				EstateSim.buy_landmark(st, data, 2, "hq")
+		if doctrine_plan == "tech":
+			var lab_cost: int = EstateSim.facility_upgrade_cost(st, "lab")
+			if lab_cost > 0 and st.cash > lab_cost * 3:
+				EstateSim.upgrade_office_facility(st, "lab")
+			if m % 12 == 0 and st.year >= 1995 and st.cash > 200000:
+				for rv_f in RivalAiSim.active_rivals(st):
+					if int((rv_f as Dictionary).get("relation", 0)) < 15:
+						RivalrySim.befriend_rival(st, int((rv_f as Dictionary).get("id", -1)))
+						break
+		# Stock investment & IPO / M&A by doctrine
+		if doctrine_plan == "capital":
+			if m == 24 and st.cash > 150000:
+				StockSim.buy_stock(st, int(st.stocks[0]["id"]), 500)
+			if m == 96 and int(st.stocks[0]["held_shares"]) > 0:
+				StockSim.sell_stock(st, int(st.stocks[0]["id"]), int(st.stocks[0]["held_shares"]))
+			if not st.ipo_completed and bool(StockSim.ipo_requirements(st, data)["eligible"]):
+				StockSim.execute_ipo(st, data)
+			if st.ma_deals_done < 3 and RivalrySim.can_acquire_rivals(st) and st.cash > 2500000:
+				for rv_m in RivalAiSim.active_rivals(st):
+					var rvid_m: int = int((rv_m as Dictionary).get("id", -1))
+					var pv_m: Dictionary = RivalrySim.ma_buyout_preview(st, data, rvid_m)
+					if bool(pv_m.get("ok", false)) and int(pv_m.get("buyout_price", 999999999)) < st.cash * 0.45:
+						RivalrySim.acquire_rival(st, data, rvid_m, st.ipo_completed)
+						break
+		elif doctrine_plan == "tech":
+			if not st.ipo_completed and bool(StockSim.ipo_requirements(st, data)["eligible"]):
+				StockSim.execute_ipo(st, data)
 		# Rivalry shield & lawsuits
 		if not st.legal_shield_active and st.cash > 400000:
 			RivalrySim.toggle_legal_shield(st)
