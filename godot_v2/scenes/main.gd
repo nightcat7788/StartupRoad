@@ -29,6 +29,8 @@ var _start_bg_rect: ColorRect = null
 var _start_kv_tex: TextureRect = null
 var _start_kv_shade: TextureRect = null
 var _step2_top_banner: Control = null
+var _step2_modal_shell: Control = null
+var _step2_perk_pill: Control = null
 var _lbl_step2_protag_sum: Label = null
 var _btn_title_continue: Button = null
 var _lbl_title_continue_main: Label = null
@@ -448,6 +450,7 @@ func _apply_mobile_safe_area() -> void:
 	var vp_w_sa: float = get_viewport_rect().size.x
 	_top_hud_compact = vp_w_sa > 100.0 and vp_w_sa < 1240.0
 	_top_hud_ultra = vp_w_sa > 100.0 and vp_w_sa < 1060.0
+	_sync_wizard_responsive_layout()
 	var top_bar_h: int = 52 if is_touch else 48
 	if _top_hud_margin != null:
 		_top_hud_margin.offset_bottom = 8 + top_bar_h + pt
@@ -1026,13 +1029,13 @@ func _build_wizard_step1_subview() -> void:
 	_wizard_step1_root = margin1
 	margin1.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	margin1.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin1.add_theme_constant_override("margin_left", 22)
-	margin1.add_theme_constant_override("margin_right", 22)
-	margin1.add_theme_constant_override("margin_top", 14)
-	margin1.add_theme_constant_override("margin_bottom", 14)
+	margin1.add_theme_constant_override("margin_left", 14)
+	margin1.add_theme_constant_override("margin_right", 14)
+	margin1.add_theme_constant_override("margin_top", 12)
+	margin1.add_theme_constant_override("margin_bottom", 12)
 	_start_screen.add_child(margin1)
 
-	var board: UiWidgets.BrassModalShell = UiWidgets.BrassModalShell.new(ThemeFactory.COL_SURFACE, 20, 12)
+	var board: UiWidgets.BrassModalShell = UiWidgets.BrassModalShell.new(ThemeFactory.COL_SURFACE, 14, 10)
 	_wizard_board_shell = board
 	margin1.add_child(board)
 
@@ -1042,38 +1045,40 @@ func _build_wizard_step1_subview() -> void:
 
 	# 1. 顶栏：八角雕花古铜《创业之路》铭牌 + ①→②→③ 三步向导胶囊 + 时代剧本三联胶囊槽 + [?] [✕]
 	var top_bar: HBoxContainer = HBoxContainer.new()
-	top_bar.add_theme_constant_override("separation", 9)
+	top_bar.add_theme_constant_override("separation", 5)
 	vb.add_child(top_bar)
-	top_bar.add_child(UiWidgets.OctagonalBrandCrest.new("创业之路", "中关村四十三载创业传奇 · 1984—2026"))
+	var crest_w1: UiWidgets.OctagonalBrandCrest = UiWidgets.OctagonalBrandCrest.new("创业之路", "中关村四十三载创业传奇 · 1984—2026")
+	crest_w1.custom_minimum_size = Vector2(180, 46)
+	top_bar.add_child(crest_w1)
 
 	var step_spc_l: Control = Control.new()
-	step_spc_l.custom_minimum_size = Vector2(6, 0)
+	step_spc_l.custom_minimum_size = Vector2(2, 0)
 	top_bar.add_child(step_spc_l)
 
 	_btn_wizard_step1 = Button.new()
 	_btn_wizard_step1.text = "① 选择创业角色"
-	_btn_wizard_step1.custom_minimum_size = Vector2(142, 34)
+	_btn_wizard_step1.custom_minimum_size = Vector2(112, 32)
 	_btn_wizard_step1.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_btn_wizard_step1.pressed.connect(func() -> void: _set_start_wizard_step(1, true))
 	UiWidgets.attach_button_juice(_btn_wizard_step1)
 	top_bar.add_child(_btn_wizard_step1)
 
-	top_bar.add_child(UiWidgets.make_label("→", 15, ThemeFactory.COL_GOLD, true))
+	top_bar.add_child(UiWidgets.make_label("→", 13, ThemeFactory.COL_GOLD, true))
 
 	_btn_wizard_step2 = Button.new()
 	_btn_wizard_step2.text = "② 选定初创办公楼"
-	_btn_wizard_step2.custom_minimum_size = Vector2(152, 34)
+	_btn_wizard_step2.custom_minimum_size = Vector2(124, 32)
 	_btn_wizard_step2.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_btn_wizard_step2.pressed.connect(func() -> void: _set_start_wizard_step(2, true))
 	UiWidgets.attach_button_juice(_btn_wizard_step2)
 	top_bar.add_child(_btn_wizard_step2)
 
-	top_bar.add_child(UiWidgets.make_label("→", 14, ThemeFactory.COL_MUTED, true))
+	top_bar.add_child(UiWidgets.make_label("→", 13, ThemeFactory.COL_MUTED, true))
 
 	_btn_wizard_step3 = Button.new()
 	_btn_wizard_step3.text = "③ 挂牌成立"
 	_btn_wizard_step3.tooltip_text = "前往选址与公司字号挂牌页"
-	_btn_wizard_step3.custom_minimum_size = Vector2(114, 34)
+	_btn_wizard_step3.custom_minimum_size = Vector2(86, 32)
 	_btn_wizard_step3.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_btn_wizard_step3.pressed.connect(func() -> void:
 		_set_start_wizard_step(2, true)
@@ -1109,7 +1114,7 @@ func _build_wizard_step1_subview() -> void:
 		var bs: Button = Button.new()
 		bs.text = String(sc_it["t"])
 		bs.tooltip_text = String(sc_it["tip"])
-		bs.custom_minimum_size = Vector2(106, 28)
+		bs.custom_minimum_size = Vector2(84, 28)
 		bs.pressed.connect(func() -> void: _select_scenario(sid))
 		UiWidgets.attach_button_juice(bs)
 		scen_hb.add_child(bs)
@@ -1118,7 +1123,7 @@ func _build_wizard_step1_subview() -> void:
 	var b_help_top: Button = Button.new()
 	b_help_top.text = "?"
 	b_help_top.tooltip_text = "观赏四十年时代画卷与创业指引"
-	b_help_top.custom_minimum_size = Vector2(32, 32)
+	b_help_top.custom_minimum_size = Vector2(28, 28)
 	b_help_top.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UiWidgets.style_console_key(b_help_top, false, ThemeFactory.COL_GOLD, true)
 	UiWidgets.attach_button_juice(b_help_top)
@@ -1128,7 +1133,7 @@ func _build_wizard_step1_subview() -> void:
 	var b_close_top: Button = Button.new()
 	b_close_top.text = "✕"
 	b_close_top.tooltip_text = "返回主菜单"
-	b_close_top.custom_minimum_size = Vector2(34, 34)
+	b_close_top.custom_minimum_size = Vector2(30, 30)
 	b_close_top.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	UiWidgets.style_console_key(b_close_top, false, ThemeFactory.COL_TEXT_SUB, true)
 	UiWidgets.attach_button_juice(b_close_top)
@@ -1151,7 +1156,7 @@ func _build_wizard_step1_subview() -> void:
 	var row: HBoxContainer = HBoxContainer.new()
 	_wizard_step1_view = row
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", 8)
 	vb.add_child(row)
 
 	var protag_ui_meta: Dictionary = {
@@ -1213,8 +1218,8 @@ func _build_wizard_step1_subview() -> void:
 			badge_fg_p,
 			ThemeFactory.COL_CARD_BORDER,
 			false,
-			12,
-			11
+			8,
+			10
 		)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1248,19 +1253,19 @@ func _build_wizard_step1_subview() -> void:
 		ptr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_child(ptr)
 
-		var cash_lbl_p: Label = UiWidgets.make_label(ThemeFactory.fmt_money(int(p["cash"])), 15, ThemeFactory.COL_TEXT, true)
+		var cash_lbl_p: Label = UiWidgets.make_label(ThemeFactory.fmt_money(int(p["cash"])), 14, ThemeFactory.COL_TEXT, true)
 		cash_lbl_p.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		var debt_v: int = int(p["debt"])
-		var debt_lbl_p: Label = UiWidgets.make_label(ThemeFactory.fmt_money(debt_v) if debt_v > 0 else "无", 15, ThemeFactory.COL_TEXT, true)
+		var debt_lbl_p: Label = UiWidgets.make_label(ThemeFactory.fmt_money(debt_v) if debt_v > 0 else "无", 14, ThemeFactory.COL_TEXT, true)
 		debt_lbl_p.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		var fin_strip: PanelContainer = PanelContainer.new()
-		fin_strip.custom_minimum_size = Vector2(0, 52)
+		fin_strip.custom_minimum_size = Vector2(0, 50)
 		fin_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		fin_strip.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_BAY_BORDER, 8, 5))
+		fin_strip.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_BAY_BORDER, 6, 5))
 		cv.add_child(fin_strip)
 		var fhb: HBoxContainer = HBoxContainer.new()
 		fhb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		fhb.add_theme_constant_override("separation", 6)
+		fhb.add_theme_constant_override("separation", 4)
 		fin_strip.add_child(fhb)
 		var fv1: VBoxContainer = VBoxContainer.new()
 		fv1.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1285,16 +1290,19 @@ func _build_wizard_step1_subview() -> void:
 		var trait_strip: PanelContainer = PanelContainer.new()
 		trait_strip.custom_minimum_size = Vector2(0, 28)
 		trait_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		trait_strip.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_BORDER_LIGHT, 7, 1, 8, 3))
+		trait_strip.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_BORDER_LIGHT, 7, 1, 6, 4))
 		cv.add_child(trait_strip)
 		var trait_txt: String = String(pmeta.get("trait", "【身世特质】均衡实业底蕴"))
 		var trait_l: Label = UiWidgets.make_label(trait_txt, 12, ThemeFactory.COL_TEXT, true)
+		trait_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		trait_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		trait_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		trait_strip.add_child(trait_l)
 
 		var perk_box: PanelContainer = PanelContainer.new()
-		perk_box.custom_minimum_size = Vector2(0, 48)
+		perk_box.custom_minimum_size = Vector2(0, 56)
 		perk_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		perk_box.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_CARD_BORDER, 8, 1, 9, 5))
+		perk_box.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_CARD_BORDER, 8, 1, 7, 5))
 		cv.add_child(perk_box)
 		var pk_vb: VBoxContainer = VBoxContainer.new()
 		pk_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1303,9 +1311,12 @@ func _build_wizard_step1_subview() -> void:
 		var pk_t_str: String = String(pmeta.get("pk_title", "专属特权"))
 		var pk_d_str: String = String(pmeta.get("pk_desc", String(p["bio"])))
 		var pk_l1: Label = UiWidgets.make_label("★ " + pk_t_str, 12, ThemeFactory.COL_AMBER_HOVER, true)
+		pk_l1.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		pk_l1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pk_vb.add_child(pk_l1)
 		var pk_l2: Label = UiWidgets.make_label(pk_d_str, 12, ThemeFactory.COL_TEXT_SUB)
-		pk_l2.clip_text = true
+		pk_l2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		pk_l2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		pk_vb.add_child(pk_l2)
 
 		# 底部按钮槽：未选中为居中紧凑按钮 [选择身世]，选中为通栏哑光古铜金 [✓ 当前已选身世]，右侧叠加 -12° 倾斜【★ 已通关】印章
@@ -1321,7 +1332,7 @@ func _build_wizard_step1_subview() -> void:
 		act_slot.add_child(btn_holder)
 
 		var pick_btn: Button = Button.new()
-		pick_btn.custom_minimum_size = Vector2(112, 34)
+		pick_btn.custom_minimum_size = Vector2(96, 32)
 		pick_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		pick_btn.pressed.connect(func() -> void:
 			_select_protagonist(pid)
@@ -1389,6 +1400,7 @@ func _build_wizard_step1_subview() -> void:
 	tip1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tip1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tip1.clip_text = true
+	tip1.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	foot1.add_child(tip1)
 
 	_btn_hardcore_toggle = Button.new()
@@ -1437,7 +1449,7 @@ func _build_wizard_step1_subview() -> void:
 	_btn_wizard_nav = Button.new()
 	_btn_wizard_nav.text = "确认角色 · 进入下一步 →"
 	_btn_wizard_nav.tooltip_text = "按回车键快速进入下一步"
-	_btn_wizard_nav.custom_minimum_size = Vector2(216, 38)
+	_btn_wizard_nav.custom_minimum_size = Vector2(196, 36)
 	_btn_wizard_nav.add_theme_font_override("font", ThemeFactory.get_bold_font())
 	_btn_wizard_nav.add_theme_font_size_override("font_size", 14)
 	ThemeFactory.style_role_button(_btn_wizard_nav, "agency", 8)
@@ -1467,7 +1479,7 @@ func _build_wizard_step2_subview() -> void:
 	root2.add_child(top_strip)
 
 	var thb: HBoxContainer = HBoxContainer.new()
-	thb.add_theme_constant_override("separation", 10)
+	thb.add_theme_constant_override("separation", 8)
 	top_strip.add_child(thb)
 	var emb2: Texture2D = ThemeFactory.get_brand_emblem_tex()
 	if emb2 != null:
@@ -1483,18 +1495,19 @@ func _build_wizard_step2_subview() -> void:
 	thb.add_child(UiWidgets.make_label("创业启航 · 02 选择初创总部办公大楼", 15, ThemeFactory.COL_TEXT, true))
 	thb.add_child(UiWidgets.make_badge("首址扶持 · 免押金", ThemeFactory.COL_PRIMARY, Color.WHITE))
 
-	var tspc: Control = Control.new()
-	tspc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	thb.add_child(tspc)
-
 	var protag_pill: PanelContainer = PanelContainer.new()
+	protag_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	protag_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	protag_pill.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_BAY_BORDER, 10, 4))
 	_lbl_step2_protag_sum = UiWidgets.make_label("已选身世：南下商海实业客 · 启动资金 ¥100,000", 12, ThemeFactory.COL_TEXT, true)
+	_lbl_step2_protag_sum.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lbl_step2_protag_sum.clip_text = true
+	_lbl_step2_protag_sum.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	protag_pill.add_child(_lbl_step2_protag_sum)
 	thb.add_child(protag_pill)
 
 	var perk_pill2: PanelContainer = PanelContainer.new()
+	_step2_perk_pill = perk_pill2
 	perk_pill2.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	perk_pill2.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_SAGE, ThemeFactory.COL_POSITIVE_BORDER, 8, 1, 10, 4))
 	perk_pill2.add_child(UiWidgets.make_label("★ 首处总部免 3 个月押金，月租月末结算", 12, ThemeFactory.COL_PRIMARY, true))
@@ -1544,8 +1557,9 @@ func _build_wizard_step2_subview() -> void:
 	center2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root2.add_child(center2)
 
-	var modal2: UiWidgets.BrassModalShell = UiWidgets.BrassModalShell.new(ThemeFactory.COL_SURFACE, 20, 14)
-	modal2.custom_minimum_size = Vector2(1140, 536)
+	var modal2: UiWidgets.BrassModalShell = UiWidgets.BrassModalShell.new(ThemeFactory.COL_SURFACE, 16, 12)
+	_step2_modal_shell = modal2
+	modal2.custom_minimum_size = Vector2(960, 520)
 	center2.add_child(modal2)
 
 	var mvb2: VBoxContainer = VBoxContainer.new()
@@ -1702,6 +1716,7 @@ func _build_wizard_step2_subview() -> void:
 		ovb.add_child(runway_vb)
 		var runway_lbl: Label = UiWidgets.make_label("", 11, ThemeFactory.COL_GOLD_LIGHT if is_dark_card else ThemeFactory.COL_GREEN_DARK, true)
 		runway_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		runway_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		runway_vb.add_child(runway_lbl)
 		var runway_pb: ProgressBar = ProgressBar.new()
 		runway_pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1769,19 +1784,19 @@ func _build_wizard_step2_subview() -> void:
 
 	var b_prev1: Button = Button.new()
 	b_prev1.text = "← 上一步 · 身世背景"
-	b_prev1.custom_minimum_size = Vector2(154, 42)
+	b_prev1.custom_minimum_size = Vector2(144, 40)
 	UiWidgets.style_console_key(b_prev1, false, ThemeFactory.COL_GOLD, false)
 	UiWidgets.attach_button_juice(b_prev1)
 	b_prev1.pressed.connect(func() -> void: _set_start_wizard_step(1, true))
 	bot2.add_child(b_prev1)
 
 	bot2.add_child(UiWidgets.make_v_divider(ThemeFactory.COL_BORDER, 24))
-	bot2.add_child(UiWidgets.make_label("公司字号注册：", 15, ThemeFactory.COL_TEXT, true))
+	bot2.add_child(UiWidgets.make_label("公司字号注册：", 14, ThemeFactory.COL_TEXT, true))
 
 	_company_input = LineEdit.new()
 	_company_input_step2 = _company_input
 	_company_input.text = "华德科技公司"
-	_company_input.custom_minimum_size = Vector2(236, 42)
+	_company_input.custom_minimum_size = Vector2(180, 40)
 	_company_input.add_theme_color_override("font_color", ThemeFactory.COL_TEXT)
 	_company_input.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_SURFACE, ThemeFactory.COL_BORDER, 8, 1, 12, 7))
 	_company_input.add_theme_stylebox_override("focus", ThemeFactory.make_box(Color.WHITE, ThemeFactory.COL_AGENCY, 8, 2, 12, 7))
@@ -1790,7 +1805,7 @@ func _build_wizard_step2_subview() -> void:
 
 	var b_rand: Button = Button.new()
 	b_rand.text = "换个名号"
-	b_rand.custom_minimum_size = Vector2(98, 42)
+	b_rand.custom_minimum_size = Vector2(84, 40)
 	b_rand.tooltip_text = "随机切换经典中关村创业公司名号"
 	UiWidgets.style_console_key(b_rand, false, ThemeFactory.COL_GOLD, false)
 	UiWidgets.attach_button_juice(b_rand)
@@ -1808,7 +1823,7 @@ func _build_wizard_step2_subview() -> void:
 
 	_btn_load_start = Button.new()
 	_btn_load_start.text = "读取存档"
-	_btn_load_start.custom_minimum_size = Vector2(96, 42)
+	_btn_load_start.custom_minimum_size = Vector2(88, 40)
 	UiWidgets.style_console_key(_btn_load_start, false, ThemeFactory.COL_PRIMARY, false)
 	UiWidgets.attach_button_juice(_btn_load_start)
 	_btn_load_start.pressed.connect(func() -> void: _open_ui_panel("saves"))
@@ -1817,7 +1832,7 @@ func _build_wizard_step2_subview() -> void:
 	_btn_start_step2_cta = Button.new()
 	_btn_start_main = _btn_start_step2_cta
 	_btn_start_step2_cta.text = "正式挂牌 · 踏入 1984 中关村 →"
-	_btn_start_step2_cta.custom_minimum_size = Vector2(252, 44)
+	_btn_start_step2_cta.custom_minimum_size = Vector2(224, 42)
 	_btn_start_step2_cta.add_theme_font_override("font", ThemeFactory.get_bold_font())
 	_btn_start_step2_cta.add_theme_font_size_override("font_size", 15)
 	ThemeFactory.style_role_button(_btn_start_step2_cta, "gold", 8)
@@ -1925,8 +1940,22 @@ func _ensure_step2_3d_backdrop(enable_3d: bool) -> void:
 			_game_layer.visible = false
 
 
+func _sync_wizard_responsive_layout() -> void:
+	var vp_sz: Vector2 = get_viewport_rect().size
+	if vp_sz.x < 100.0:
+		return
+	if _step2_modal_shell != null:
+		_step2_modal_shell.custom_minimum_size = Vector2(
+			clampf(vp_sz.x - 44.0, 860.0, 1140.0),
+			clampf(vp_sz.y - 94.0, 470.0, 540.0)
+		)
+	if _step2_perk_pill != null:
+		_step2_perk_pill.visible = vp_sz.x >= 1240.0
+
+
 func _set_start_wizard_step(step_num: int, play_sound: bool = false) -> void:
 	_start_wizard_step = _start_flow.set_step(step_num) if _start_flow != null else clampi(step_num, 0, 2)
+	_sync_wizard_responsive_layout()
 	if _title_menu_view != null:
 		_title_menu_view.visible = (_start_wizard_step == 0)
 		if _title_menu_view.visible:
@@ -1986,17 +2015,17 @@ func _refresh_start_wizard_styles() -> void:
 	# V2.8 统一分段签：①→②→③ 三步向导签改用「凸起象牙签 + 2px 鼠尾草绿下划线」单一形态
 	# （与研发页赛道签、驾驶舱页签同形；三步签的编号文案与点击行为一律不动）
 	if _btn_wizard_step1 != null:
-		ThemeFactory.style_segmented_tab(_btn_wizard_step1, _start_wizard_step == 1, ThemeFactory.COL_PRIMARY, 14, 0, 42)
+		ThemeFactory.style_segmented_tab(_btn_wizard_step1, _start_wizard_step == 1, ThemeFactory.COL_PRIMARY, 8, 0, 36)
 		_btn_wizard_step1.add_theme_font_override("font", ThemeFactory.get_bold_font())
-		_btn_wizard_step1.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(13))
+		_btn_wizard_step1.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 	if _btn_wizard_step2 != null:
-		ThemeFactory.style_segmented_tab(_btn_wizard_step2, _start_wizard_step == 2, ThemeFactory.COL_PRIMARY, 14, 0, 42)
+		ThemeFactory.style_segmented_tab(_btn_wizard_step2, _start_wizard_step == 2, ThemeFactory.COL_PRIMARY, 8, 0, 36)
 		_btn_wizard_step2.add_theme_font_override("font", ThemeFactory.get_bold_font())
-		_btn_wizard_step2.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(13))
+		_btn_wizard_step2.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 	if _btn_wizard_step3 != null:
-		ThemeFactory.style_segmented_tab(_btn_wizard_step3, false, ThemeFactory.COL_PRIMARY, 14, 0, 42)
+		ThemeFactory.style_segmented_tab(_btn_wizard_step3, false, ThemeFactory.COL_PRIMARY, 8, 0, 36)
 		_btn_wizard_step3.add_theme_font_override("font", ThemeFactory.get_bold_font())
-		_btn_wizard_step3.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(13))
+		_btn_wizard_step3.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 
 	for sid in _scenario_btns.keys():
 		var bs: Button = _scenario_btns[sid] as Button
@@ -2006,9 +2035,9 @@ func _refresh_start_wizard_styles() -> void:
 			bs.add_theme_font_override("font", ThemeFactory.get_bold_font())
 			bs.add_theme_font_size_override("font_size", 12)
 			if is_sc:
-				var sb_sc_a: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_AGENCY, ThemeFactory.COL_AGENCY_DARK, 13, 1, 10, 3, 1)
+				var sb_sc_a: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_AGENCY, ThemeFactory.COL_AGENCY_DARK, 13, 1, 7, 3, 1)
 				bs.add_theme_stylebox_override("normal", sb_sc_a)
-				bs.add_theme_stylebox_override("hover", ThemeFactory.make_box(ThemeFactory.COL_AGENCY_HOVER, ThemeFactory.COL_AGENCY_DARK, 13, 1, 10, 3, 1))
+				bs.add_theme_stylebox_override("hover", ThemeFactory.make_box(ThemeFactory.COL_AGENCY_HOVER, ThemeFactory.COL_AGENCY_DARK, 13, 1, 7, 3, 1))
 				bs.add_theme_stylebox_override("pressed", sb_sc_a)
 				bs.add_theme_color_override("font_color", Color.WHITE)
 				bs.add_theme_color_override("font_hover_color", Color.WHITE)
@@ -2016,7 +2045,7 @@ func _refresh_start_wizard_styles() -> void:
 			else:
 				var sb_sc_i: StyleBoxEmpty = StyleBoxEmpty.new()
 				bs.add_theme_stylebox_override("normal", sb_sc_i)
-				bs.add_theme_stylebox_override("hover", ThemeFactory.make_box(Color(1, 1, 1, 0.55), Color(0, 0, 0, 0), 13, 0, 10, 3, 0))
+				bs.add_theme_stylebox_override("hover", ThemeFactory.make_box(Color(1, 1, 1, 0.55), Color(0, 0, 0, 0), 13, 0, 7, 3, 0))
 				bs.add_theme_stylebox_override("pressed", sb_sc_i)
 				bs.add_theme_color_override("font_color", ThemeFactory.COL_TEXT_SUB)
 				bs.add_theme_color_override("font_hover_color", ThemeFactory.COL_TEXT)
@@ -2151,7 +2180,7 @@ func _select_protagonist(pid: String) -> void:
 			else:
 				pick_b.text = "选择身世"
 				pick_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-				pick_b.custom_minimum_size = Vector2(112.0, 34.0)
+				pick_b.custom_minimum_size = Vector2(96.0, 32.0)
 				UiWidgets.style_console_key(pick_b, false, ThemeFactory.COL_GOLD, false)
 	_refresh_start_wizard_styles()
 

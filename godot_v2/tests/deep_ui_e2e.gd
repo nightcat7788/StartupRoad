@@ -2542,6 +2542,12 @@ func _process(_delta: float) -> bool:
 		panels_sc3.call("_sync_overlay_geometry")
 		_assert(mc_mob != null and mc_mob.get_combined_minimum_size().x <= mob_vp135.x, "Mobile 1.35x Estate: modal min width %.0f fits within %.0f (zero 36px overflow)" % [mc_mob.get_combined_minimum_size().x if mc_mob != null else 9999.0, mob_vp135.x])
 		panels_sc3.call("close_panel", true)
+		# 开局向导 Step 1（5张选角卡）与 Step 2（4栋办公楼）在 1.25× 与 1.35× DPI 视口下零右侧溢出回归守卫
+		var wiz1_r: Control = _main.get("_wizard_step1_root") as Control
+		var wiz2_m: Control = _main.get("_step2_modal_shell") as Control
+		var wiz2_t: Control = _main.get("_step2_top_banner") as Control
+		_assert(wiz1_r != null and wiz1_r.get_combined_minimum_size().x <= mob_vp135.x, "Wizard Step1 1.35x DPI Fit: 5-card protagonist board min width %.0f fits within %.0f (zero right clip)" % [wiz1_r.get_combined_minimum_size().x if wiz1_r != null else 9999.0, mob_vp135.x])
+		_assert(wiz2_m != null and wiz2_m.get_combined_minimum_size().x <= mob_vp135.x and wiz2_t != null and wiz2_t.get_combined_minimum_size().x <= mob_vp135.x, "Wizard Step2 1.35x DPI Fit: starter office modal (%.0f) & top strip (%.0f) fit within %.0f" % [wiz2_m.get_combined_minimum_size().x if wiz2_m != null else 9999.0, wiz2_t.get_combined_minimum_size().x if wiz2_t != null else 9999.0, mob_vp135.x])
 		st_mob.debt = old_debt_m
 		st_mob.last_month_summary = old_sum_m
 		root.content_scale_factor = old_csf_m

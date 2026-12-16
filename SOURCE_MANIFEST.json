@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 417,
-  "uncompressed_bytes": 58461161,
+  "uncompressed_bytes": 58463481,
   "files": [
     {
       "path": ".agents/specs/20261215-endgame-score-rebalance-ui.md",
@@ -1735,8 +1735,8 @@
     },
     {
       "path": "godot_v2/scenes/main.gd",
-      "size": 285678,
-      "sha256": "c775c198bc50f46360229d81d1f853d4d59e8203bbdadcda9a3d805864bd5116"
+      "size": 286989,
+      "sha256": "b78d205656f92cadc411871a83dc75036056953c17b6127e7f3c52059f21a414"
     },
     {
       "path": "godot_v2/scenes/main.tscn",
@@ -1825,8 +1825,8 @@
     },
     {
       "path": "godot_v2/tests/deep_ui_e2e.gd",
-      "size": 177297,
-      "sha256": "c967e1c46865e613b5c0b367a9a96b3995954e8bd493b450ab2b3960c3dbdc0f"
+      "size": 178306,
+      "sha256": "2ad20d3f1f0f153ab2ad446c9420117831b1a90eeeea76798fdf354397ec11c9"
     },
     {
       "path": "godot_v2/tests/dominance_probe.gd",
