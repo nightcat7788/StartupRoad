@@ -16,18 +16,20 @@ class MetalMedal extends Control:
 		emblem = p_emblem
 		medal_col = p_col
 		rank_text = p_rank
-		custom_minimum_size = Vector2(78, 78)
+		custom_minimum_size = Vector2(54, 54)
+		size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	func _draw() -> void:
 		var w: float = size.x
 		var h: float = size.y
+		var sq: float = minf(w, h)
 		var cx: float = w * 0.5
 		var cy: float = h * 0.44
-		var r: float = minf(w, h) * 0.32
+		var r: float = sq * 0.34
 		var base_c: Color = medal_col if unlocked else ThemeFactory.COL_MEDAL_SILVER
-		var dark_c: Color = base_c.darkened(0.34)
+		var dark_c: Color = base_c.darkened(0.36)
 		var lite_c: Color = base_c.lightened(0.30)
 		var rib_c: Color = ThemeFactory.COL_PRIMARY if unlocked else ThemeFactory.COL_BORDER
 		# 两条下垂绶带
@@ -43,22 +45,26 @@ class MetalMedal extends Control:
 		draw_circle(Vector2(cx, cy), r, dark_c)
 		draw_circle(Vector2(cx, cy), r * 0.90, base_c)
 		draw_circle(Vector2(cx, cy), r * 0.76, lite_c)
-		draw_circle(Vector2(cx, cy), r * 0.68, base_c)
+		draw_circle(Vector2(cx, cy), r * 0.68, base_c if unlocked else lite_c)
 		if emblem != null:
 			var em: Vector2 = emblem.get_size()
 			var sc: float = minf(r * 1.05 / maxf(1.0, em.x), r * 1.05 / maxf(1.0, em.y))
 			var dw: float = em.x * sc
 			var dh: float = em.y * sc
-			var mod_c: Color = ThemeFactory.COL_BRAND_CREAM_TEXT if unlocked else Color(0.80, 0.80, 0.76, 0.62)
+			var lock_tint: Color = Color(ThemeFactory.COL_TEXT.r, ThemeFactory.COL_TEXT.g, ThemeFactory.COL_TEXT.b, 0.85)
+			var mod_c: Color = ThemeFactory.COL_BRAND_CREAM_TEXT if unlocked else lock_tint
 			draw_texture_rect(emblem, Rect2(cx - dw * 0.5, cy - dh * 0.5, dw, dh), false, mod_c)
 		elif not rank_text.is_empty():
 			var bf: Font = ThemeFactory.get_bold_font()
 			var ts: Vector2 = bf.get_string_size(rank_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
 			draw_string(bf, Vector2(cx - ts.x * 0.5, cy + ts.y * 0.35), rank_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ThemeFactory.COL_BRAND_CREAM_TEXT if unlocked else ThemeFactory.COL_TEXT_SUB)
 		if not unlocked:
-			# 未解锁：中央锁扣
-			draw_arc(Vector2(cx, cy), r * 0.32, PI, TAU, 18, ThemeFactory.COL_TEXT_SUB, 2.2)
-			draw_rect(Rect2(cx - r * 0.23, cy, r * 0.46, r * 0.32), ThemeFactory.COL_TEXT_SUB, true)
+			# 未解锁：右下角高对比锁扣徽标（不遮挡中央图徽轮廓）
+			var lx: float = cx + r * 0.56
+			var ly: float = cy + r * 0.48
+			draw_circle(Vector2(lx, ly), r * 0.36, ThemeFactory.COL_SURFACE_RAISED)
+			draw_arc(Vector2(lx, ly - r * 0.04), r * 0.16, PI, TAU, 14, ThemeFactory.COL_TEXT, 1.8)
+			draw_rect(Rect2(lx - r * 0.18, ly - r * 0.04, r * 0.36, r * 0.24), ThemeFactory.COL_TEXT, true)
 
 
 
@@ -107,7 +113,7 @@ static func render_hall_of_fame(
 	body.add_child(UiWidgets.make_segmented_tab_bar([
 		{"id": 0, "label": "商业成就图鉴 (%d / %d)" % [unlocked_cnt, total_ach], "icon": "trophy"},
 		{"id": 1, "label": "历代企业家荣耀榜 (%d / 10)" % hof_runs.size(), "icon": "report"},
-		{"id": 2, "label": "关于致谢与合规声明", "icon": "news"},
+		{"id": 2, "label": "关于致谢与合规声明", "icon": "projects"},
 	], active_tab, on_tab, ThemeFactory.COL_PRIMARY))
 
 	if active_tab == 2:
@@ -149,10 +155,10 @@ static func _render_achievements_tab(
 	var pl: Label = UiWidgets.make_label("商业传奇成就收集进度", 14, ThemeFactory.COL_TEXT, true)
 	pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ph.add_child(pl)
-	var st_lbl_ach: String = "Steam 成就已同步" if PlatformBridge.is_steam_active() else "本地档案 · Steam 映射就绪"
+	var st_lbl_ach: String = "Steam 成就已同步" if PlatformBridge.is_steam_active() else "本地档案已就绪"
 	ph.add_child(UiWidgets.make_badge(st_lbl_ach, ThemeFactory.COL_AGENCY_SOFT, ThemeFactory.COL_AGENCY_DARK))
-	# 对照设计稿 #23：页签行右侧的「Steamworks 联动: N/M」真实同步计数
-	ph.add_child(UiWidgets.make_badge("Steamworks 联动: %d/%d" % [unlocked_cnt, total_ach], ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
+	# 对照设计稿 #23：页签行右侧的「成就同步: N/M」真实同步计数
+	ph.add_child(UiWidgets.make_badge("成就同步: %d/%d" % [unlocked_cnt, total_ach], ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
 	ph.add_child(UiWidgets.make_label("%d / %d（%d%%）" % [unlocked_cnt, total_ach, pct], 13, ThemeFactory.COL_GOLD_DARK, true))
 
 	var pb: ProgressBar = ProgressBar.new()
@@ -251,7 +257,7 @@ static func _render_leaderboard_tab(body: VBoxContainer, hof_runs: Array) -> voi
 		var medal_txt: String = "1ST" if rank_idx == 1 else ("2ND" if rank_idx == 2 else ("3RD" if rank_idx == 3 else "#%d" % rank_idx))
 		# 对照设计稿 #23：荣耀榜行首改用同一套金属勋章插画（1ST/2ND/3RD 刻在金属盘上）
 		var medal: MetalMedal = MetalMedal.new(true, null, medal_bg, medal_txt)
-		medal.custom_minimum_size = Vector2(58, 58)
+		medal.custom_minimum_size = Vector2(54, 54)
 		hb.add_child(medal)
 
 		var info_v: VBoxContainer = VBoxContainer.new()

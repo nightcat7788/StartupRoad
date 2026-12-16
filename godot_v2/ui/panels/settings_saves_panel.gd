@@ -4,6 +4,87 @@ extends RefCounted
 # 存档管理、系统设置与终局名人堂评价面板
 
 
+static func _make_clean_confirm_button(
+	normal_text: String,
+	confirm_text: String,
+	on_confirmed: Callable,
+	timeout_sec: float = 3.0,
+	min_h: float = 30.0
+) -> Button:
+	var b: Button = Button.new()
+	b.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(min_h))
+	b.add_theme_font_override("font", ThemeFactory.get_bold_font())
+	b.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
+	b.set_meta("_confirm_armed", false)
+	b.set_meta("_confirm_gen", 0)
+	b.set_meta("_confirm_ratio", 0.0)
+	b.draw.connect(func() -> void:
+		if not bool(b.get_meta("_confirm_armed", false)):
+			return
+		var ratio: float = clampf(float(b.get_meta("_confirm_ratio", 0.0)), 0.0, 1.0)
+		var pad_b: float = 12.0
+		var bar_w: float = maxf(16.0, b.size.x - pad_b * 2.0)
+		var bar_y: float = b.size.y - 6.5
+		b.draw_rect(Rect2(pad_b, bar_y, bar_w, 3.0), Color(0.0, 0.0, 0.0, 0.24), true)
+		b.draw_rect(Rect2(pad_b, bar_y, bar_w * ratio, 3.0), ThemeFactory.COL_SURFACE, true)
+	)
+	var kill_cd: Callable = func() -> void:
+		if b.has_meta("_confirm_cd_tw"):
+			var old_tw: Variant = b.get_meta("_confirm_cd_tw")
+			if old_tw is Tween and (old_tw as Tween).is_valid():
+				(old_tw as Tween).kill()
+			b.remove_meta("_confirm_cd_tw")
+	var apply_norm: Callable = func() -> void:
+		if not is_instance_valid(b):
+			return
+		kill_cd.call()
+		b.set_meta("_confirm_armed", false)
+		b.set_meta("_confirm_ratio", 0.0)
+		b.text = normal_text
+		ThemeFactory.style_role_button(b, "secondary", 7)
+		b.queue_redraw()
+	apply_norm.call()
+	UiWidgets.attach_button_juice(b)
+	b.pressed.connect(func() -> void:
+		if not is_instance_valid(b) or b.disabled:
+			return
+		if not bool(b.get_meta("_confirm_armed", false)):
+			AudioSynth.play_ui("warn")
+			kill_cd.call()
+			var gen: int = int(b.get_meta("_confirm_gen", 0)) + 1
+			b.set_meta("_confirm_gen", gen)
+			b.set_meta("_confirm_armed", true)
+			b.set_meta("_confirm_ratio", 1.0)
+			var dur: float = maxf(0.8, timeout_sec)
+			b.text = "%s (%ds)" % [confirm_text, maxi(1, int(ceil(dur)))]
+			ThemeFactory.style_role_button(b, "danger", 7)
+			UiWidgets.pulse_highlight(b)
+			b.queue_redraw()
+			if b.is_inside_tree():
+				var ctw: Tween = b.create_tween()
+				b.set_meta("_confirm_cd_tw", ctw)
+				ctw.tween_method(func(rem_sec: float) -> void:
+					if not is_instance_valid(b) or not bool(b.get_meta("_confirm_armed", false)) or int(b.get_meta("_confirm_gen", 0)) != gen:
+						return
+					b.set_meta("_confirm_ratio", clampf(rem_sec / dur, 0.0, 1.0))
+					b.text = "%s (%ds)" % [confirm_text, maxi(1, int(ceil(maxf(0.05, rem_sec))))]
+					b.queue_redraw()
+				, dur, 0.0, dur)
+				ctw.tween_callback(func() -> void:
+					if is_instance_valid(b) and bool(b.get_meta("_confirm_armed", false)) and int(b.get_meta("_confirm_gen", 0)) == gen:
+						b.remove_meta("_confirm_cd_tw")
+						apply_norm.call()
+				)
+		else:
+			b.set_meta("_confirm_armed", false)
+			b.set_meta("_confirm_gen", int(b.get_meta("_confirm_gen", 0)) + 1)
+			apply_norm.call()
+			if on_confirmed.is_valid():
+				on_confirmed.call()
+	)
+	return b
+
+
 static func render_saves(box: VBoxContainer, state: GameState, on_save_slot: Callable, on_load_slot: Callable, on_retire: Callable) -> void:
 	box.add_child(UiWidgets.make_section_header("多槽位存档、自动双备份与云同步", "支持滚动自动双备份（最新自动档 + 上一轮备份）、3 个独立手动存档槽与 Steam Cloud 状态检测"))
 	var cloud_st: Dictionary = PlatformBridge.cloud_sync_status_summary()
@@ -18,7 +99,8 @@ static func render_saves(box: VBoxContainer, state: GameState, on_save_slot: Cal
 	var cl_hb: HBoxContainer = HBoxContainer.new()
 	cl_hb.add_theme_constant_override("separation", 8)
 	cloud_bar.add_child(cl_hb)
-	var cl_lbl: Label = UiWidgets.make_label(String(cloud_st.get("label", "")), ThemeFactory.FONT_META, ThemeFactory.COL_GREEN_DARK if is_st_cloud else ThemeFactory.COL_TEXT_SUB, true)
+	var cloud_txt: String = String(cloud_st.get("label", "")).replace("本地原子双备份", "本地双备份")
+	var cl_lbl: Label = UiWidgets.make_label(cloud_txt, ThemeFactory.FONT_META, ThemeFactory.COL_GREEN_DARK if is_st_cloud else ThemeFactory.COL_TEXT_SUB, true)
 	cl_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cl_hb.add_child(cl_lbl)
 	cl_hb.add_child(UiWidgets.make_badge(PlatformBridge.get_platform_summary(), ThemeFactory.COL_AGENCY_SOFT if PlatformBridge.is_steam_active() else ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_AGENCY_DARK if PlatformBridge.is_steam_active() else ThemeFactory.COL_TEXT_SUB))
@@ -44,16 +126,24 @@ static func render_saves(box: VBoxContainer, state: GameState, on_save_slot: Cal
 	var albl_sub: Label = UiWidgets.make_label(asub, 12, ThemeFactory.COL_MUTED)
 	albl_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	av.add_child(albl_sub)
+	const SAVE_BTN_W: float = 128.0
+	const LOAD_BTN_W: float = 116.0
 	if state != null and not state.bankrupt:
 		var b_as_now: Button = Button.new()
 		b_as_now.text = "立即自动存盘"
+		b_as_now.custom_minimum_size = Vector2(SAVE_BTN_W, 30)
 		ThemeFactory.style_ghost_button(b_as_now, ThemeFactory.COL_GOLD)
 		b_as_now.pressed.connect(func() -> void: on_save_slot.call(0))
 		ahb.add_child(b_as_now)
-	var b_auto: Button = UiWidgets.make_confirm_action_button(
-		"载入自动存档", "确认载入？当前未保存进度将丢失",
-		func() -> void: on_load_slot.call(0), "warning", 3.0, 30.0)
-	b_auto.disabled = not auto_ok
+	var b_auto: Button = null
+	if auto_ok:
+		b_auto = _make_clean_confirm_button("载入自动存档", "确认载入？未存进度将丢失", func() -> void: on_load_slot.call(0), 3.0, 30.0)
+	else:
+		b_auto = Button.new()
+		b_auto.text = "载入自动存档"
+		b_auto.disabled = true
+		ThemeFactory.style_role_button(b_auto, "secondary", 7)
+	b_auto.custom_minimum_size = Vector2(LOAD_BTN_W, ThemeFactory.eff_btn_height(30.0))
 	ahb.add_child(b_auto)
 
 	var bak_meta: Dictionary = GameState.slot_meta(GameState.AUTOSAVE_BACKUP_PATH)
@@ -73,9 +163,8 @@ static func render_saves(box: VBoxContainer, state: GameState, on_save_slot: Cal
 			ThemeFactory.fmt_money(int(bak_meta.get("cash", 0))),
 			("  ·  保存于 %s" % bts) if not bts.is_empty() else "",
 		], 12, ThemeFactory.COL_MUTED))
-		var b_bak: Button = UiWidgets.make_confirm_action_button(
-			"回退此备份", "确认回退？当前未保存进度将丢失",
-			func() -> void: on_load_slot.call(-1), "warning", 3.0, 30.0)
+		var b_bak: Button = _make_clean_confirm_button("回退此备份", "确认回退？未存进度将丢失", func() -> void: on_load_slot.call(-1), 3.0, 30.0)
+		b_bak.custom_minimum_size = Vector2(LOAD_BTN_W, ThemeFactory.eff_btn_height(30.0))
 		bhb.add_child(b_bak)
 
 	for slot in range(1, 4):
@@ -84,7 +173,8 @@ static func render_saves(box: VBoxContainer, state: GameState, on_save_slot: Cal
 		var exists: bool = bool(meta.get("exists", false))
 		# 文件在但读不出（存档版本不兼容 / 写坏）：不是空槽位，覆盖前必须两步确认
 		var unreadable: bool = not exists and FileAccess.file_exists(path)
-		var sc: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(ThemeFactory.COL_PRIMARY if exists else (ThemeFactory.COL_AMBER if unreadable else ThemeFactory.COL_BORDER), ThemeFactory.COL_SURFACE, false, 12, 9)
+		var sc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_PRIMARY if exists else (ThemeFactory.COL_AMBER if unreadable else ThemeFactory.COL_BORDER), ThemeFactory.COL_SURFACE)
+		sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		box.add_child(sc)
 		var hb: HBoxContainer = HBoxContainer.new()
 		hb.add_theme_constant_override("separation", 12)
@@ -106,25 +196,34 @@ static func render_saves(box: VBoxContainer, state: GameState, on_save_slot: Cal
 
 		var s_idx: int = slot
 		var b_sv: Button = null
+		var sv_disabled: bool = (state == null or state.bankrupt)
 		if exists or unreadable:
-			# 覆盖唯一一份手动存档必须两步确认
+			# 覆盖唯一一份手动存档必须两步确认；禁用态去掉 ⚠
 			b_sv = UiWidgets.make_confirm_action_button(
 				"覆盖存档槽 %d" % slot, "确认覆盖该存档？" if exists else "该槽位存档无法读取（版本不兼容或已损坏），确认用当前进度覆盖？",
 				func() -> void: on_save_slot.call(s_idx), "ghost_danger", 3.0, 30.0)
+			if sv_disabled:
+				b_sv.text = "覆盖存档槽 %d" % slot
 		else:
 			b_sv = Button.new()
 			b_sv.text = "保存到此槽"
 			ThemeFactory.style_accent_button(b_sv, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
 			b_sv.pressed.connect(func() -> void: on_save_slot.call(s_idx))
-		b_sv.disabled = (state == null or state.bankrupt)
+		b_sv.custom_minimum_size = Vector2(SAVE_BTN_W, ThemeFactory.eff_btn_height(30.0))
+		b_sv.disabled = sv_disabled
 		if state == null:
 			b_sv.tooltip_text = "进入游戏经营后可保存到此槽位"
 		hb.add_child(b_sv)
 
-		var b_ld: Button = UiWidgets.make_confirm_action_button(
-			"载入存档", "确认载入？当前未保存进度将丢失",
-			func() -> void: on_load_slot.call(s_idx), "warning", 3.0, 30.0)
-		b_ld.disabled = not exists
+		var b_ld: Button = null
+		if exists:
+			b_ld = _make_clean_confirm_button("载入存档", "确认载入？未存进度将丢失", func() -> void: on_load_slot.call(s_idx), 3.0, 30.0)
+		else:
+			b_ld = Button.new()
+			b_ld.text = "载入存档"
+			b_ld.disabled = true
+			ThemeFactory.style_role_button(b_ld, "secondary", 7)
+		b_ld.custom_minimum_size = Vector2(LOAD_BTN_W, ThemeFactory.eff_btn_height(30.0))
 		hb.add_child(b_ld)
 
 	if state != null:
@@ -227,6 +326,9 @@ static func render_settings(
 		top_cols.add_child(col_right)
 
 	var disp_v: VBoxContainer = _make_setting_card(col_left, "显示与画面", "窗口、缩放、3D 画质与昼夜天光")
+	var disp_card: PanelContainer = disp_v.get_parent() as PanelContainer
+	if disp_card != null:
+		disp_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var disp_has_row: bool = false
 
 	if not is_mobile_s:
@@ -341,7 +443,7 @@ static func render_settings(
 	var bm_off: bool = audio != null and audio.bgm_muted
 	b_bm.text = "音乐关" if bm_off else "音乐开"
 	b_bm.custom_minimum_size = Vector2(70, 28)
-	ThemeFactory.style_role_button(b_bm, "danger" if bm_off else "agency", 7)
+	ThemeFactory.style_role_button(b_bm, "secondary" if bm_off else "agency", 7)
 	b_bm.pressed.connect(func() -> void:
 		if audio != null:
 			audio.toggle_bgm()
@@ -355,9 +457,10 @@ static func render_settings(
 	s_bgm.value = round((audio.bgm_volume if audio != null else 0.8) * 100.0)
 	s_bgm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s_bgm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	s_bgm.modulate.a = 0.42 if bm_off else 1.0
+	s_bgm.modulate.a = 0.45 if bm_off else 1.0
 	r_bgm.add_child(s_bgm)
 	var v_bgm: Label = UiWidgets.make_label("%d%%" % int(s_bgm.value), 12, ThemeFactory.COL_MUTED if bm_off else ThemeFactory.COL_TEXT, true)
+	v_bgm.modulate.a = 0.45 if bm_off else 1.0
 	v_bgm.custom_minimum_size = Vector2(38, 0)
 	v_bgm.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	r_bgm.add_child(v_bgm)
@@ -383,7 +486,7 @@ static func render_settings(
 	var sx_off: bool = audio != null and audio.sfx_muted
 	b_sx.text = "音效关" if sx_off else "音效开"
 	b_sx.custom_minimum_size = Vector2(70, 28)
-	ThemeFactory.style_role_button(b_sx, "danger" if sx_off else "agency", 7)
+	ThemeFactory.style_role_button(b_sx, "secondary" if sx_off else "agency", 7)
 	b_sx.pressed.connect(func() -> void:
 		if audio != null:
 			audio.toggle_sfx()
@@ -397,9 +500,10 @@ static func render_settings(
 	s_sfx.value = round((audio.sfx_volume if audio != null else 0.85) * 100.0)
 	s_sfx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s_sfx.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	s_sfx.modulate.a = 0.42 if sx_off else 1.0
+	s_sfx.modulate.a = 0.45 if sx_off else 1.0
 	r_sfx.add_child(s_sfx)
 	var v_sfx: Label = UiWidgets.make_label("%d%%" % int(s_sfx.value), 12, ThemeFactory.COL_MUTED if sx_off else ThemeFactory.COL_TEXT, true)
+	v_sfx.modulate.a = 0.45 if sx_off else 1.0
 	v_sfx.custom_minimum_size = Vector2(38, 0)
 	v_sfx.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	r_sfx.add_child(v_sfx)
@@ -436,7 +540,7 @@ static func render_settings(
 	)
 	sv_ctrl.add_child(b_dir)
 
-	var as_ctrl: HBoxContainer = _add_setting_row(save_v, "自动存盘频率", "双备份滚动防丢档，退出前自动存盘", true)
+	var as_ctrl: HBoxContainer = _add_setting_row(save_v, "自动存盘频率", "双备份防丢档，退出自动存盘", true)
 	var cur_iv: int = (audio.auto_save_interval_months if audio.auto_save_enabled else 0) if audio != null else 1
 	for as_it in [
 		{"iv": 1, "t": "每月(推荐)", "w": 84},

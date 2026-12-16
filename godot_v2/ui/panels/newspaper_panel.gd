@@ -4,6 +4,36 @@ extends RefCounted
 # 《中关村商报》完整版月刊与每月自动要闻速递弹窗
 
 
+static func _fmt_inline_money(text: String) -> String:
+	if text.find("¥") == -1:
+		return text
+	var re: RegEx = RegEx.new()
+	re.compile("¥(\\d+)")
+	var matches: Array[RegExMatch] = re.search_all(text)
+	if matches.is_empty():
+		return text
+	var out: String = text
+	for i in range(matches.size() - 1, -1, -1):
+		var m: RegExMatch = matches[i]
+		var s_idx: int = m.get_start(0)
+		var e_idx: int = m.get_end(0)
+		var num_s: String = m.get_string(1)
+		if num_s.length() < 4:
+			continue
+		if e_idx < out.length():
+			var nxt: String = out.substr(e_idx, 1)
+			if nxt == "," or nxt == "." or nxt == "万" or nxt == "亿":
+				continue
+		out = out.substr(0, s_idx) + ThemeFactory.fmt_money(int(num_s)) + out.substr(e_idx)
+	return out
+
+
+static func _format_headline(raw_h: String) -> String:
+	var h: String = raw_h.replace("商业里程碑：成就里程碑 · ", "商业里程碑：")
+	h = h.replace("商业里程碑：成就里程碑·", "商业里程碑：")
+	return _fmt_inline_money(h)
+
+
 static func _make_newsprint_card(top_col: Color, pad_x: int = 14, pad_y: int = 10) -> PanelContainer:
 	var card: PanelContainer = PanelContainer.new()
 	var sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_NEWSPRINT_CARD, ThemeFactory.COL_NEWSPRINT_RULE, 2, 1, pad_x, pad_y, 1)
@@ -37,10 +67,10 @@ static func _add_lead_section(parent: Container, ed: Dictionary, ed_year: int, h
 	lead_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lead_v.add_theme_constant_override("separation", 5)
 	lead_h.add_child(lead_v)
-	var h_lbl: Label = UiWidgets.make_label(String(ed.get("headline", "中关村商报快讯")), headline_size, ThemeFactory.COL_NEWSPRINT_CRIMSON, true)
+	var h_lbl: Label = UiWidgets.make_label(_format_headline(String(ed.get("headline", "中关村商报快讯"))), headline_size, ThemeFactory.COL_NEWSPRINT_CRIMSON, true)
 	h_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lead_v.add_child(h_lbl)
-	var l_lbl: Label = UiWidgets.make_label(String(ed.get("lead_story", "")), 13, ThemeFactory.COL_NEWSPRINT_INK)
+	var l_lbl: Label = UiWidgets.make_label(_fmt_inline_money(String(ed.get("lead_story", ""))), 13, ThemeFactory.COL_NEWSPRINT_INK)
 	l_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lead_v.add_child(l_lbl)
 
@@ -191,7 +221,7 @@ static func render_newspaper(
 		if combined_wire.size() < 5:
 			combined_wire.append("• " + String(line2))
 	for wline in combined_wire:
-		var wl: Label = UiWidgets.make_label(String(wline), 12, ThemeFactory.COL_NEWSPRINT_SUB)
+		var wl: Label = UiWidgets.make_label(_fmt_inline_money(String(wline)), 12, ThemeFactory.COL_NEWSPRINT_SUB)
 		wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		wire_v.add_child(wl)
 
@@ -225,7 +255,7 @@ static func render_newspaper(
 		nl.clip_text = true
 		rh.add_child(nl)
 		var share_str: String = " · %d%%" % int(item.get("share_pct", 0)) if is_pl and int(item.get("share_pct", 0)) > 0 else ""
-		rh.add_child(UiWidgets.make_label("%d台 · ¥%d%s" % [int(item.get("sales", 0)), int(item.get("price", 0)), share_str], 12, ThemeFactory.COL_NEWSPRINT_SUB, is_pl))
+		rh.add_child(UiWidgets.make_label("%d台 · %s%s" % [int(item.get("sales", 0)), ThemeFactory.fmt_money(int(item.get("price", 0))), share_str], 12, ThemeFactory.COL_NEWSPRINT_SUB, is_pl))
 
 	var right_card: PanelContainer = _make_newsprint_card(ThemeFactory.COL_NEWSPRINT_CRIMSON, 12, 9)
 	right_page.add_child(right_card)
@@ -254,24 +284,29 @@ static func render_newspaper(
 			sh.add_child(UiWidgets.make_badge("%s%.1f%%" % ["+" if up else "", chg], ThemeFactory.COL_RED_SOFT if up else ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_RED_DARK if up else ThemeFactory.COL_GREEN_DARK))
 
 	if is_current_issue:
-		var top_rvs_card: PanelContainer = _make_newsprint_card(ThemeFactory.COL_NEWSPRINT_INK, 10, 6)
+		var top_rvs_card: PanelContainer = _make_newsprint_card(ThemeFactory.COL_NEWSPRINT_INK, 12, 8)
 		right_page.add_child(top_rvs_card)
 		var tr_v: VBoxContainer = VBoxContainer.new()
-		tr_v.add_theme_constant_override("separation", 3)
+		tr_v.add_theme_constant_override("separation", 5)
 		top_rvs_card.add_child(tr_v)
 		tr_v.add_child(UiWidgets.make_label("中关村活跃友商实力三甲（现金榜）", 12, ThemeFactory.COL_NEWSPRINT_INK, true))
 		var top_rvs: Array = act_rvs.duplicate()
 		top_rvs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("cash", 0)) > int(b.get("cash", 0)))
-		var rvh_all: HBoxContainer = HBoxContainer.new()
-		rvh_all.add_theme_constant_override("separation", 10)
-		tr_v.add_child(rvh_all)
 		for ri in range(mini(3, top_rvs.size())):
 			var trv: Dictionary = top_rvs[ri]
-			var rvl: Label = UiWidgets.make_label("%d.%s %s" % [ri + 1, String(trv.get("name", "")), ThemeFactory.fmt_compact_money(int(trv.get("cash", 0)))], 12, ThemeFactory.COL_NEWSPRINT_SUB, ri == 0)
-			rvl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			rvl.clip_text = true
-			rvl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-			rvh_all.add_child(rvl)
+			var tr_row_c: PanelContainer = PanelContainer.new()
+			tr_row_c.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_NEWSPRINT, ThemeFactory.COL_NEWSPRINT_RULE, 4, 1, 8, 3))
+			tr_v.add_child(tr_row_c)
+			var rvh: HBoxContainer = HBoxContainer.new()
+			rvh.add_theme_constant_override("separation", 8)
+			tr_row_c.add_child(rvh)
+			rvh.add_child(UiWidgets.make_badge("#%d" % (ri + 1), ThemeFactory.COL_NEWSPRINT_CRIMSON if ri == 0 else ThemeFactory.COL_NEWSPRINT_ALT, Color.WHITE if ri == 0 else ThemeFactory.COL_NEWSPRINT_INK))
+			var rvn: Label = UiWidgets.make_label(String(trv.get("name", "")), 12, ThemeFactory.COL_NEWSPRINT_INK, ri == 0)
+			rvn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			rvn.clip_text = true
+			rvn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			rvh.add_child(rvn)
+			rvh.add_child(UiWidgets.make_label(ThemeFactory.fmt_compact_money(int(trv.get("cash", 0))), 12, ThemeFactory.COL_NEWSPRINT_CRIMSON if ri == 0 else ThemeFactory.COL_NEWSPRINT_SUB, true))
 
 
 static func render_monthly_gazette(
@@ -376,7 +411,7 @@ static func render_monthly_gazette(
 
 	lv.add_child(UiWidgets.make_label("同业新品、地标与行业动态", 13, ThemeFactory.COL_NEWSPRINT_INK, true))
 	for line in ed.get("rival_news", []):
-		var rl: Label = UiWidgets.make_label("• " + String(line), 12, ThemeFactory.COL_NEWSPRINT_INK)
+		var rl: Label = UiWidgets.make_label("• " + _fmt_inline_money(String(line)), 12, ThemeFactory.COL_NEWSPRINT_INK)
 		rl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lv.add_child(rl)
 
@@ -388,7 +423,7 @@ static func render_monthly_gazette(
 	lv.add_child(UiWidgets.make_label("海淀商业电讯与法务提醒", 13, ThemeFactory.COL_NEWSPRINT_CRIMSON, true))
 	var cwire: Array = ed.get("court_wire", [])
 	for c_idx in range(mini(2, cwire.size())):
-		var cl: Label = UiWidgets.make_label("• " + String(cwire[c_idx]), 12, ThemeFactory.COL_NEWSPRINT_INK)
+		var cl: Label = UiWidgets.make_label("• " + _fmt_inline_money(String(cwire[c_idx])), 12, ThemeFactory.COL_NEWSPRINT_INK)
 		cl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lv.add_child(cl)
 
@@ -606,9 +641,19 @@ static func _make_company_flash_card(state: GameState) -> PanelContainer:
 	var net_key: Label = UiWidgets.make_label("月净利", 13, ThemeFactory.COL_NEWSPRINT_INK, true)
 	net_key.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	net_row.add_child(net_key)
+	var is_net_neg: bool = net_v < 0
 	var net_pill: PanelContainer = PanelContainer.new()
-	net_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_GOLD_LIGHT, 8, 1, 9, 3))
-	net_pill.add_child(UiWidgets.make_label("%s%s" % ["+" if net_v > 0 else "", ThemeFactory.fmt_compact_money(net_v)], ThemeFactory.FONT_HERO, ThemeFactory.COL_GOLD_DARK, true))
+	net_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(
+		ThemeFactory.COL_RED_SOFT if is_net_neg else ThemeFactory.COL_AMBER_SOFT,
+		ThemeFactory.COL_DANGER_BORDER if is_net_neg else ThemeFactory.COL_GOLD_LIGHT,
+		8, 1, 9, 3
+	))
+	net_pill.add_child(UiWidgets.make_label(
+		"%s%s" % ["+" if net_v > 0 else "", ThemeFactory.fmt_compact_money(net_v)],
+		ThemeFactory.FONT_HERO,
+		ThemeFactory.COL_RED_DARK if is_net_neg else ThemeFactory.COL_GOLD_DARK,
+		true
+	))
 	net_row.add_child(net_pill)
 	var cash_lbl: Label = UiWidgets.make_label("• 现金结余：%s" % ThemeFactory.fmt_compact_money(state.cash), 12, ThemeFactory.COL_NEWSPRINT_SUB)
 	cash_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

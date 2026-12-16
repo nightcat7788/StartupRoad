@@ -137,10 +137,9 @@ static func render(
 	var krow: HBoxContainer = HBoxContainer.new()
 	krow.add_theme_constant_override("separation", 10)
 	body.add_child(krow)
-	var fmt_kpi: Callable = func(v: int) -> String: return ThemeFactory.fmt_compact_money(v) if absi(v) >= 10000000 else ThemeFactory.fmt_money(v)
 	var ev_now: Dictionary = ProgressionSim.evaluate_final_score(state, data)
-	krow.add_child(UiWidgets.make_kpi_tile("公司净资产", fmt_kpi.call(state.net_worth(data)), ThemeFactory.COL_PRIMARY))
-	krow.add_child(UiWidgets.make_kpi_tile("可用现金", fmt_kpi.call(state.cash), ThemeFactory.COL_GREEN_DARK))
+	krow.add_child(UiWidgets.make_kpi_tile("公司净资产", ThemeFactory.fmt_compact_money(state.net_worth(data)), ThemeFactory.COL_PRIMARY))
+	krow.add_child(UiWidgets.make_kpi_tile("可用现金", ThemeFactory.fmt_compact_money(state.cash), ThemeFactory.COL_GREEN_DARK))
 	krow.add_child(UiWidgets.make_kpi_tile("中关村财富排名", "第 %d / %d 名" % [my_rank, tot_co], ThemeFactory.COL_AMBER_HOVER if my_rank <= 3 else ThemeFactory.COL_AGENCY))
 	krow.add_child(UiWidgets.make_kpi_tile("当前终局预估评级", "%s级 · %d/%d分" % [String(ev_now.get("grade", "C")), int(ev_now.get("score", 0)), int(ev_now.get("score_max", ProgressionSim.SCORE_MAX))], ThemeFactory.COL_GOLD))
 
@@ -156,12 +155,14 @@ static func render(
 		kstrip.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_CARD_BORDER, 10, 4))
 		body.add_child(kstrip)
 		var krow2: HBoxContainer = HBoxContainer.new()
-		krow2.add_theme_constant_override("separation", 12)
+		krow2.add_theme_constant_override("separation", 8)
 		kstrip.add_child(krow2)
 		krow2.add_child(UiWidgets.make_label("上月营业净利 %s%s" % ["+" if net_op_kpi >= 0 else "", ThemeFactory.fmt_compact_money(net_op_kpi)], 12, ThemeFactory.COL_GREEN_DARK if net_op_kpi >= 0 else ThemeFactory.COL_RED_DARK, true))
-		var l_fx: Label = UiWidgets.make_label("上月固定成本（工资/房租/广宣/利息/持有） %s" % ThemeFactory.fmt_compact_money(fx_kpi), 11, ThemeFactory.COL_RED_DARK, true)
+		krow2.add_child(UiWidgets.make_label("·", 12, ThemeFactory.COL_MUTED, true))
+		var l_fx: Label = UiWidgets.make_label("上月固定成本（工资/房租/广宣/利息/持有） %s" % ThemeFactory.fmt_compact_money(fx_kpi), 11, ThemeFactory.COL_TEXT_SUB, true)
 		l_fx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		krow2.add_child(l_fx)
+		krow2.add_child(UiWidgets.make_label("·", 12, ThemeFactory.COL_MUTED, true))
 		var l_op: Label = UiWidgets.make_label("上月运营成本（研发/签约/人才/商战） %s" % ThemeFactory.fmt_compact_money(op_kpi), 11, ThemeFactory.COL_AGENCY, true)
 		l_op.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		krow2.add_child(l_op)
@@ -429,16 +430,12 @@ static func _render_financial_overview_tab(
 		cur_er = era_rep[era_rep.size() - 1] as Dictionary
 
 	var q_can_claim_top: bool = bool(cur_er.get("can_claim", false))
-	var left_quest_card: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(
-		ThemeFactory.COL_GOLD if q_can_claim_top else ThemeFactory.COL_PRIMARY,
-		ThemeFactory.COL_SURFACE_WARM,
-		q_can_claim_top, ThemeFactory.CARD_PAD_X, ThemeFactory.CARD_PAD_Y
-	)
+	var left_quest_card: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(ThemeFactory.COL_GOLD if q_can_claim_top else ThemeFactory.COL_PRIMARY, ThemeFactory.COL_SURFACE_WARM, q_can_claim_top, ThemeFactory.CARD_PAD_X, 6)
 	left_quest_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_quest_card.size_flags_stretch_ratio = 0.96
 	hero_split.add_child(left_quest_card)
 	var lqv: VBoxContainer = VBoxContainer.new()
-	lqv.add_theme_constant_override("separation", 6)
+	lqv.add_theme_constant_override("separation", 4)
 	left_quest_card.add_child(lqv)
 
 	var lq_hdr: HBoxContainer = HBoxContainer.new()
@@ -457,7 +454,7 @@ static func _render_financial_overview_tab(
 
 	# 四年代横向进度轴（80s PC启蒙 -> 90s 互联网浪潮 -> 00s 移动互联 -> 10s-20s AI信创）
 	var stepper_bay: PanelContainer = PanelContainer.new()
-	stepper_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_BAY_BORDER, 8, 6))
+	stepper_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_BAY_BORDER, 8, 4))
 	lqv.add_child(stepper_bay)
 	var st_hb: HBoxContainer = HBoxContainer.new()
 	st_hb.add_theme_constant_override("separation", 4)
@@ -487,10 +484,10 @@ static func _render_financial_overview_tab(
 
 	# 双轨主线任务凹槽（路径A / 或 OR / 路径B + 领奖按钮）
 	var dual_bay: PanelContainer = PanelContainer.new()
-	dual_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 9, 6))
+	dual_bay.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 9, 4))
 	lqv.add_child(dual_bay)
 	var dv: VBoxContainer = VBoxContainer.new()
-	dv.add_theme_constant_override("separation", 4)
+	dv.add_theme_constant_override("separation", 3)
 	dual_bay.add_child(dv)
 	dv.add_child(UiWidgets.make_label("双轨主线任务（达成任意一条即可完成本阶段）", 12, ThemeFactory.COL_TEXT_SUB, true))
 	var paths_cur: Array = cur_er.get("paths", [])
@@ -504,15 +501,12 @@ static func _render_financial_overview_tab(
 		var pr_hb: HBoxContainer = HBoxContainer.new()
 		pr_hb.add_theme_constant_override("separation", 6)
 		dv.add_child(pr_hb)
-		var p_lbl_c: Label = UiWidgets.make_label(String(pd_c.get("label", "")), 12, ThemeFactory.COL_GREEN_DARK if p_ok else ThemeFactory.COL_TEXT, true)
+		var p_txt_c: String = String(pd_c.get("label", "")).replace("企业净资产跻身中关村前 10 名", "净资产进中关村前10名").replace("累计营业总收入突破 ¥1,500,000", "累计营收突破 ¥150万")
+		var p_lbl_c: Label = UiWidgets.make_label(p_txt_c, 12, ThemeFactory.COL_GREEN_DARK if p_ok else ThemeFactory.COL_TEXT, true)
 		p_lbl_c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		p_lbl_c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		pr_hb.add_child(p_lbl_c)
-		pr_hb.add_child(UiWidgets.make_badge(
-			("达成 ✓" if p_ok else String(pd_c.get("progress_text", ""))),
-			ThemeFactory.COL_PRIMARY if p_ok else ThemeFactory.COL_SURFACE_ALT,
-			Color.WHITE if p_ok else ThemeFactory.COL_TEXT_SUB
-		))
+		pr_hb.add_child(UiWidgets.make_badge(("达成 ✓" if p_ok else String(pd_c.get("progress_text", ""))), ThemeFactory.COL_PRIMARY if p_ok else ThemeFactory.COL_SURFACE_ALT, Color.WHITE if p_ok else ThemeFactory.COL_TEXT_SUB))
 
 	if q_can_claim_top:
 		var q_id_c: String = String(cur_er.get("id", ""))
@@ -528,7 +522,7 @@ static func _render_financial_overview_tab(
 	var sides_cur: Array = cur_er.get("sides", [])
 	if not sides_cur.is_empty():
 		var sv_box: VBoxContainer = VBoxContainer.new()
-		sv_box.add_theme_constant_override("separation", 3)
+		sv_box.add_theme_constant_override("separation", 2)
 		lqv.add_child(sv_box)
 		sv_box.add_child(UiWidgets.make_label("阶段支线加成进度（完成越多领奖奖金越高）", 11, ThemeFactory.COL_TEXT_SUB, true))
 		for sd_it in sides_cur:
