@@ -2244,6 +2244,8 @@ func _process(_delta: float) -> bool:
 		_main.call("_open_ui_panel", "poach_negotiate", tid_q)
 		var po_q: Button = _find_any_button_by_substr(panels_q, "声望不足（需 %d）" % min_rep_q)
 		_assert(tid_q >= 0 and po_q != null and po_q.disabled, "Poach Reputation Gate: approach buttons are disabled with the required reputation while the company falls short")
+		var po_act_m: Control = panels_q.get("_modal_action_margin") as Control
+		_assert(po_act_m != null and po_act_m.get_combined_minimum_size().y <= 80.0, "Poach Footer Guard: docked footer min-height stays compact (<=80px, got %.1f)" % (po_act_m.get_combined_minimum_size().y if po_act_m != null else -1.0))
 
 		# 赛道已退市的产品点「迭代」：明确拒绝，不再静默切到别的赛道却沿用旧品名
 		panels_q.call("close_panel", true)

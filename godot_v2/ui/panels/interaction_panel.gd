@@ -668,6 +668,9 @@ static func render_poach_negotiate(
 	frow.add_child(b_bk)
 	var hint_f: Label = UiWidgets.make_label("当前现金 %s · 连续 2 月不联系动心 -6，法务防火墙可免高警觉竞业费。" % ThemeFactory.fmt_money(state.cash), 11, ThemeFactory.COL_MUTED)
 	hint_f.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hint_f.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint_f.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hint_f.clip_text = true
+	hint_f.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	hint_f.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hint_f.tooltip_text = hint_f.text
 	frow.add_child(hint_f)

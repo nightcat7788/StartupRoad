@@ -397,7 +397,7 @@ func _sync_overlay_geometry() -> void:
 	elif _current_panel == "monthly_gazette":
 		_modal_card.custom_minimum_size = Vector2(minf(964.0, vp.x - 100.0), minf(564.0, vp.y - 88.0))
 	elif _current_panel == "poach_negotiate":
-		_modal_card.custom_minimum_size = Vector2(UiWidgets.modal_span_width(vp.x, 1060.0, 64.0), minf(784.0, vp.y - 24.0))
+		_modal_card.custom_minimum_size = Vector2(UiWidgets.modal_span_width(vp.x, 960.0, 80.0), minf(680.0, vp.y - 84.0))
 	elif _current_panel == "important_notice":
 		var notice_h: float = clampf(250.0 + float((_notice_payload.get("items", []) as Array).size()) * 108.0, 420.0, 660.0)
 		_modal_card.custom_minimum_size = Vector2(minf(1000.0, vp.x - 80.0), minf(notice_h, vp.y - 76.0))
