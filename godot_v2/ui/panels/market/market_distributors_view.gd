@@ -248,9 +248,8 @@ static func render(
 		var st_fg: Color = ThemeFactory.COL_MUTED
 		var kpi_txt: String = "~%d套/月" % int(it["est_monthly_units"])
 		var kpi_col: Color = ThemeFactory.COL_PRIMARY if can_rec else ThemeFactory.COL_MUTED
-		var acc_c: Color = ThemeFactory.COL_BORDER
+		var acc_c: Color = ThemeFactory.COL_AMBER if (is_signed and starve_m >= 2) else ThemeFactory.COL_PRIMARY
 		if is_signed:
-			acc_c = ThemeFactory.COL_AMBER if starve_m >= 2 else ThemeFactory.COL_GREEN
 			if starve_m >= 2:
 				st_txt = "▲断货预警"
 				st_bg = ThemeFactory.COL_AMBER_SOFT
@@ -263,7 +262,6 @@ static func render(
 			kpi_txt = "%d套/月" % lm_sold
 			kpi_col = ThemeFactory.COL_AMBER_HOVER if starve_m >= 2 else (ThemeFactory.COL_GREEN_DARK if lm_sold > 0 else ThemeFactory.COL_MUTED)
 		elif can_rec:
-			acc_c = ThemeFactory.COL_AMBER
 			st_txt = "可招募"
 			st_bg = ThemeFactory.COL_AMBER_SOFT
 			st_fg = ThemeFactory.COL_AMBER_HOVER
@@ -283,7 +281,7 @@ static func render(
 					narrow_detail_open = true
 				_refresh(on_refresh),
 			dist_icon,
-			"%s · %d年开放" % [pref_short, int(it.get("open_year", 1984))],
+			"%s · %d开放" % [pref_short, int(it.get("open_year", 1984))],
 			acc_c,
 			String(it["region"]),
 			ThemeFactory.COL_PRIMARY_SOFT,
@@ -313,6 +311,18 @@ static func _render_distributor_inspector(
 	var title_row: HBoxContainer = HBoxContainer.new()
 	title_row.add_theme_constant_override("separation", 8)
 	host.add_child(title_row)
+	var icon_box: PanelContainer = PanelContainer.new()
+	icon_box.custom_minimum_size = Vector2(36.0, 36.0)
+	icon_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon_box.add_theme_stylebox_override("panel", ThemeFactory.make_box(
+		ThemeFactory.COL_PRIMARY_SOFT if (is_signed or can_rec) else ThemeFactory.COL_SURFACE_ALT,
+		ThemeFactory.COL_POSITIVE_BORDER if (is_signed or can_rec) else ThemeFactory.COL_CARD_BORDER,
+		8, 1, 6, 6
+	))
+	var icon_tr: TextureRect = UiWidgets.make_icon_badge("talent", 22)
+	icon_tr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	icon_box.add_child(icon_tr)
+	title_row.add_child(icon_box)
 	var title_l: Label = UiWidgets.make_label(String(it["name"]), 18, ThemeFactory.COL_TEXT if (is_signed or can_rec) else ThemeFactory.COL_TEXT_SUB, true)
 	title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

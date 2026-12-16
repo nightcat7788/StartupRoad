@@ -176,7 +176,7 @@ static func _render_staff_tab(
 			"%s（%d岁）" % [String(m.get("name", "")), int(m.get("age", 28))],
 			exec_code if is_exec else String(_DEPT_LABELS.get(dept_key, "研发部")),
 			ThemeFactory.COL_GOLD if is_exec else (dcols[0] as Color), Color.WHITE if is_exec else (dcols[1] as Color),
-			"¥%d · 忠%d" % [TalentSim.effective_monthly_salary(state, m), loy],
+			"%s · 忠%d" % [ThemeFactory.fmt_money(TalentSim.effective_monthly_salary(state, m)), loy],
 			ThemeFactory.COL_RED_DARK if is_low else (ThemeFactory.COL_GOLD_DARK if is_exec else ThemeFactory.COL_TEXT),
 			tid == selected_staff_id,
 			func() -> void: _left_scroll_y = left_scroll.scroll_vertical; selected_staff_id = tid; narrow_detail_open = true; on_tab.call(0),
@@ -236,7 +236,7 @@ static func _render_market_tab(
 		var is_leg: bool = bool(m.get("legendary", false))
 		left_vbox.add_child(UiWidgets.make_master_list_row(
 			"%s（%d岁）" % [String(m.get("name", "")), int(m.get("age", 28))], String(_DEPT_LABELS.get(dept_key, "研发部")),
-			dcols[0] as Color, dcols[1] as Color, "¥%d · 忠%d" % [int(m.get("monthly_salary", 600)), int(m.get("loyalty", 75))], ThemeFactory.COL_TEXT,
+			dcols[0] as Color, dcols[1] as Color, "%s · 忠%d" % [ThemeFactory.fmt_money(int(m.get("monthly_salary", 600))), int(m.get("loyalty", 75))], ThemeFactory.COL_TEXT,
 			tid == selected_mkt_id, func() -> void: _left_scroll_y = left_scroll.scroll_vertical; selected_mkt_id = tid; narrow_detail_open = true; on_tab.call(1),
 			ThemeFactory.get_staff_portrait(m), NpcEventSim.staff_archetype_label(m), ThemeFactory.COL_AGENCY,
 			"招聘会" if is_gen else ("传奇在野" if is_leg else "在野专才"),
@@ -307,7 +307,7 @@ static func _render_legends_tab(
 		var ready_ok: bool = bool(m.get("employer_acquired", false)) or pw_v >= TalentSim.POACH_OFFER_MIN_WILLINGNESS
 		left_vbox.add_child(UiWidgets.make_master_list_row(
 			"%s（%d岁）" % [String(m.get("name", "")), int(m.get("age", 28))], String(st_info[0]), st_info[1] as Color, st_info[2] as Color,
-			"¥%d · %d%%" % [int(m.get("monthly_salary", 600)), pw_v], ThemeFactory.COL_GREEN_DARK if ready_ok else ThemeFactory.COL_GOLD_DARK,
+			"%s · %d%%" % [ThemeFactory.fmt_money(int(m.get("monthly_salary", 600))), pw_v], ThemeFactory.COL_GREEN_DARK if ready_ok else ThemeFactory.COL_GOLD_DARK,
 			tid == selected_leg_id, func() -> void: _left_scroll_y = left_scroll.scroll_vertical; selected_leg_id = tid; narrow_detail_open = true; on_tab.call(2),
 			ThemeFactory.get_staff_portrait(m), emp_nm if not emp_nm.is_empty() else "中关村友商", ThemeFactory.COL_GREEN_DARK if ready_ok else ThemeFactory.COL_GOLD,
 			"5折渗透" if disc else String(_DEPT_LABELS.get(dept_key, "研发部")),
@@ -321,6 +321,7 @@ static func _render_detail_inspector(
 	right_vbox: VBoxContainer, state: GameState, data: DataLoader, m: Dictionary, is_hired: bool,
 	on_notify: Callable, on_open_chat: Callable, on_guide_pulse: Callable, on_open_poach: Callable
 ) -> void:
+	right_vbox.add_theme_constant_override("separation", 6)
 	var tid: int = int(m.get("id", -1))
 	var is_leg: bool = bool(m.get("legendary", false))
 	var exec_role: String = TalentSim.executive_role_of(state, tid) if (is_hired and is_leg) else ""
@@ -337,16 +338,16 @@ static func _render_detail_inspector(
 	var has_poach_bar: bool = (not is_hired) and (not is_free) and (not is_gen)
 	var emp_nm: String = String(m.get("employer_name", ""))
 
-	var hero: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(accent, ThemeFactory.COL_RED_SOFT if (is_hired and loy < LOW_LOYALTY_THRESHOLD) else ThemeFactory.COL_SURFACE_RAISED, false, 12, 10)
+	var hero: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(accent, ThemeFactory.COL_RED_SOFT if (is_hired and loy < LOW_LOYALTY_THRESHOLD) else ThemeFactory.COL_SURFACE_RAISED, false, 12, 7)
 	right_vbox.add_child(hero)
 	var h_hb: HBoxContainer = _hbox(12, hero)
-	h_hb.add_child(UiWidgets.make_portrait_box(ThemeFactory.get_staff_portrait(m), 76, accent, 12))
-	var info_vb: VBoxContainer = _vbox(4, h_hb)
+	h_hb.add_child(UiWidgets.make_portrait_box(ThemeFactory.get_staff_portrait(m), 70, accent, 12))
+	var info_vb: VBoxContainer = _vbox(3, h_hb)
 	info_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var name_row: HFlowContainer = HFlowContainer.new()
 	name_row.add_theme_constant_override("h_separation", 6)
-	name_row.add_theme_constant_override("v_separation", 4)
+	name_row.add_theme_constant_override("v_separation", 3)
 	info_vb.add_child(name_row)
 	name_row.add_child(UiWidgets.make_label("%s（%d岁）" % [String(m.get("name", "")), int(m.get("age", 28))], 18, ThemeFactory.COL_TEXT, true))
 	if is_exec:
@@ -354,11 +355,13 @@ static func _render_detail_inspector(
 	name_row.add_child(UiWidgets.make_badge(String(_DEPT_LABELS.get(dept_key, "研发部")), dcols[0] as Color, dcols[1] as Color))
 	name_row.add_child(UiWidgets.make_badge(NpcEventSim.staff_archetype_label(m), ThemeFactory.COL_PURPLE_SOFT, ThemeFactory.COL_PURPLE))
 	if is_leg:
-		_append_legend_badges(name_row, m, is_hired, emp_nm)
+		_append_legend_badges(name_row, state, m, is_hired, emp_nm)
 
-	var role_line: String = ("%s · 实发月薪 ¥%d%s" % [String(TalentSim.ROOM_LABELS.get(dept_key, "研发室")), eff_sal, ("（基础 ¥%d + 15%% 高管津贴）" % base_sal) if is_exec else ""]) if is_hired else (
-		"海淀招聘会直招 · 高忠诚低薪骨干 · 月薪 ¥%d" % eff_sal if is_gen else (
-			"中关村在野专才 · 1 倍月薪直接签约 · 月薪 ¥%d" % eff_sal if is_free else "现任：%s · %s · 原月薪 ¥%d" % [emp_nm if not emp_nm.is_empty() else "中关村友商", String(m.get("employer_title", "核心高管")), base_sal]
+	var eff_sal_s: String = ThemeFactory.fmt_money(eff_sal)
+	var base_sal_s: String = ThemeFactory.fmt_money(base_sal)
+	var role_line: String = ("%s · 实发月薪 %s%s" % [String(TalentSim.ROOM_LABELS.get(dept_key, "研发室")), eff_sal_s, ("（基础 %s + 15%% 高管津贴）" % base_sal_s) if is_exec else ""]) if is_hired else (
+		"海淀招聘会直招 · 高忠诚低薪骨干 · 月薪 %s" % eff_sal_s if is_gen else (
+			"中关村在野专才 · 1 倍月薪直接签约 · 月薪 %s" % eff_sal_s if is_free else "现任：%s · %s · 原月薪 %s" % [emp_nm if not emp_nm.is_empty() else "中关村友商", String(m.get("employer_title", "核心高管")), base_sal_s]
 		)
 	)
 	info_vb.add_child(_fit_label(UiWidgets.make_label(role_line, 12, ThemeFactory.COL_RED_DARK if has_poach_bar else ThemeFactory.COL_TEXT_SUB, has_poach_bar), true))
@@ -371,12 +374,12 @@ static func _render_detail_inspector(
 	if bool(ltrait.get("has_trait", false)) and not String(ltrait.get("label", "")).is_empty():
 		info_vb.add_child(_fit_label(UiWidgets.make_label("★ 传奇特质：" + String(ltrait["label"]), 12, ThemeFactory.COL_GOLD_DARK, true), true))
 
-	var stat_bay: PanelContainer = _make_bay_panel(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_CARD_BORDER, 12, 8)
+	var stat_bay: PanelContainer = _make_bay_panel(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_CARD_BORDER, 12, 6)
 	right_vbox.add_child(stat_bay)
 	var stat_grid: GridContainer = GridContainer.new()
 	stat_grid.columns = 2 if has_poach_bar else 1
 	stat_grid.add_theme_constant_override("h_separation", 18 if has_poach_bar else 10)
-	stat_grid.add_theme_constant_override("v_separation", 6)
+	stat_grid.add_theme_constant_override("v_separation", 4)
 	stat_bay.add_child(stat_grid)
 	var bars: Array = [["技术研发", int(m.get("tech_skill", 70)), ThemeFactory.COL_PRIMARY], ["商务营销", int(m.get("biz_skill", 70)), ThemeFactory.COL_GREEN_DARK]]
 	if is_hired:
@@ -399,14 +402,14 @@ static func _render_detail_inspector(
 		var tenure_s: String = ("%d年" % (tenure_m / 12)) if tenure_m >= 12 else ("%d月" % tenure_m)
 		var loy_tag: String = "低忠预警" if loy < LOW_LOYALTY_THRESHOLD else ("忠诚稳定" if loy >= 80 else "平稳")
 		right_vbox.add_child(UiWidgets.make_metric_triplet_bay([
-			{"label": "当前月薪", "value": "¥%d" % eff_sal, "sub": "含+15%津贴" if is_exec else "", "color": ThemeFactory.COL_GOLD_DARK if is_exec else ThemeFactory.COL_TEXT, "tooltip": "基础月薪 ¥%d%s" % [base_sal, (" + %s 津贴 +15%% = ¥%d" % [exec_code, eff_sal]) if is_exec else ""]},
+			{"label": "当前月薪", "value": eff_sal_s, "sub": "含+15%津贴" if is_exec else "", "color": ThemeFactory.COL_GOLD_DARK if is_exec else ThemeFactory.COL_TEXT, "tooltip": "基础月薪 %s%s" % [base_sal_s, (" + %s 津贴 +15%% = %s" % [exec_code, eff_sal_s]) if is_exec else ""]},
 			{"label": "忠诚度", "value": "%d [%s]" % [loy, loy_tag], "color": ThemeFactory.COL_RED_DARK if loy < LOW_LOYALTY_THRESHOLD else ThemeFactory.COL_GREEN_DARK},
 			{"label": "在司工龄", "value": tenure_s, "color": ThemeFactory.COL_TEXT_SUB},
 		], false))
 		_render_hired_actions(right_vbox, state, m, tid, is_leg, exec_role, on_notify, on_open_chat)
 	elif not has_poach_bar:
 		right_vbox.add_child(UiWidgets.make_metric_triplet_bay([
-			{"label": "签约入职费", "value": "¥%d" % base_sal, "sub": "1倍月薪直招", "color": ThemeFactory.COL_TEXT},
+			{"label": "签约入职费", "value": base_sal_s, "sub": "1倍月薪直招", "color": ThemeFactory.COL_TEXT},
 			{"label": "初始忠诚", "value": "%d" % loy, "sub": "高忠诚骨干" if loy >= 80 else "常规水平", "color": ThemeFactory.COL_GREEN_DARK if loy >= 80 else ThemeFactory.COL_GOLD_DARK},
 			{"label": "建议部门", "value": String(_DEPT_LABELS.get(dept_key, "研发部")), "sub": String(TalentSim.ROOM_LABELS.get(dept_key, "研发室")), "color": ThemeFactory.COL_AGENCY_DARK},
 		], false))
@@ -417,7 +420,7 @@ static func _render_detail_inspector(
 		var min_r: int = int(m.get("min_rep", 0))
 		var rep_locked: bool = state.reputation < min_r
 		right_vbox.add_child(UiWidgets.make_metric_triplet_bay([
-			{"label": "原厂月薪", "value": "¥%d" % base_sal, "sub": "基础违约 %s" % ThemeFactory.fmt_compact_money(poach_fee), "color": ThemeFactory.COL_TEXT},
+			{"label": "原厂月薪", "value": base_sal_s, "sub": "基础违约 %s" % ThemeFactory.fmt_compact_money(poach_fee), "color": ThemeFactory.COL_TEXT},
 			{"label": "跳槽动心", "value": "%d%%" % pw_m, "sub": "可递签约书" if pw_m >= TalentSim.POACH_OFFER_MIN_WILLINGNESS else "50%可递约", "color": ThemeFactory.COL_GREEN_DARK if pw_m >= TalentSim.POACH_OFFER_MIN_WILLINGNESS else ThemeFactory.COL_AMBER_HOVER},
 			{"label": "声望门槛", "value": "%d / %d" % [state.reputation, min_r], "sub": "已解锁" if not rep_locked else "声望不足", "color": ThemeFactory.COL_GREEN_DARK if not rep_locked else ThemeFactory.COL_RED_DARK},
 		], false))
@@ -430,20 +433,20 @@ static func _render_hired_actions(
 ) -> void:
 	var row1: HFlowContainer = _make_action_flow(_make_action_section(right_vbox, "激励培养", ThemeFactory.COL_PRIMARY))
 	var raised_now: bool = int(m.get("last_raise_turn", -99)) == state.turn_index
-	var b_r: Button = _make_btn("已调薪" if raised_now else "加薪稳忠 (+20%)", 32.0, "月薪上调 20%（至少 +¥100/月），忠诚度立刻 +14")
+	var b_r: Button = _make_btn("已调薪" if raised_now else "加薪稳忠 (+20%)", 30.0, "月薪上调 20%（至少 +¥100/月），忠诚度立刻 +14")
 	b_r.disabled = raised_now
 	ThemeFactory.style_role_button(b_r, "positive", 8)
 	b_r.pressed.connect(func() -> void: on_notify.call(TalentSim.raise_salary(state, tid, 0.2)))
 	row1.add_child(b_r)
 
-	var b_chat: Button = _make_btn("交谈 / 攻坚", 32.0)
+	var b_chat: Button = _make_btn("交谈 / 攻坚", 30.0)
 	ThemeFactory.style_role_button(b_chat, "secondary", 8)
 	b_chat.pressed.connect(func() -> void: on_open_chat.call(tid))
 	row1.add_child(b_chat)
 
 	var esop_rem: int = maxi(0, int(m.get("esop_until_turn", -1)) - state.turn_index)
 	var esop_cost: int = maxi(2000, int(m.get("monthly_salary", 600)) * 3)
-	var b_esop: Button = _make_btn("期权锁定中 (%d月)" % esop_rem if esop_rem > 0 else "期权激励 (%s)" % ThemeFactory.fmt_compact_money(esop_cost), 32.0)
+	var b_esop: Button = _make_btn("期权锁定中 (%d月)" % esop_rem if esop_rem > 0 else "期权激励 (%s)" % ThemeFactory.fmt_compact_money(esop_cost), 30.0)
 	if esop_rem > 0:
 		b_esop.disabled = true
 		ThemeFactory.style_ghost_button(b_esop, ThemeFactory.COL_GREEN_DARK, 8)
@@ -457,7 +460,7 @@ static func _render_hired_actions(
 	var cur_room: String = _staff_dept(m)
 	var row2: HFlowContainer = _make_action_flow(_make_action_section(right_vbox, "岗位调配（当前：%s）" % String(TalentSim.ROOM_LABELS.get(cur_room, "研发实验室")), ThemeFactory.COL_AGENCY))
 	if int(m.get("last_reassign_turn", -99)) == state.turn_index:
-		var b_m: Button = _make_btn("本月已调岗", 30.0)
+		var b_m: Button = _make_btn("本月已调岗", 28.0)
 		b_m.disabled = true
 		ThemeFactory.style_ghost_button(b_m, ThemeFactory.COL_MUTED, 8)
 		row2.add_child(b_m)
@@ -465,7 +468,7 @@ static func _render_hired_actions(
 		for rk_s in ["lab", "sales", "mgmt"]:
 			if rk_s == cur_room:
 				continue
-			var b_m: Button = _make_btn("调" + ("研发" if rk_s == "lab" else ("销售" if rk_s == "sales" else "管理")), 30.0, "调往" + String(TalentSim.ROOM_LABELS.get(rk_s, rk_s)))
+			var b_m: Button = _make_btn("调" + ("研发" if rk_s == "lab" else ("销售" if rk_s == "sales" else "管理")), 28.0, "调往" + String(TalentSim.ROOM_LABELS.get(rk_s, rk_s)))
 			ThemeFactory.style_role_button(b_m, "secondary", 8)
 			b_m.pressed.connect((func(target_rk: String) -> void: on_notify.call(TalentSim.reassign_room(state, tid, target_rk))).bind(rk_s))
 			row2.add_child(b_m)
@@ -657,7 +660,7 @@ static func _build_executive_cabinet(state: GameState, on_tab: Callable, on_noti
 			var matched: bool = bool(fit.get("matched", false))
 			var fit_row: HBoxContainer = _hbox(6, svb)
 			fit_row.add_child(UiWidgets.make_badge(String(fit.get("label", "专长契合 100%" if matched else "跨界暂代 60%")), ThemeFactory.COL_GREEN_SOFT if matched else ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_GREEN_DARK if matched else ThemeFactory.COL_AMBER_HOVER))
-			fit_row.add_child(_fit_label(UiWidgets.make_label(String(fit.get("effect_summary", "")), 11, ThemeFactory.COL_TEXT_SUB), false, "%s\n适任条件：%s" % [full_desc, fit_desc]))
+			fit_row.add_child(_fit_label(UiWidgets.make_label(_short_exec_summary(rk, matched), 11, ThemeFactory.COL_TEXT_SUB), true, "%s\n%s\n适任条件：%s" % [String(fit.get("effect_summary", "")), full_desc, fit_desc]))
 		else:
 			var vcard: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_GOLD_LIGHT, ThemeFactory.COL_AMBER_SOFT)
 			vcard.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_WARNING_BORDER, 9, 1, 8, 4, 1))
@@ -668,7 +671,7 @@ static func _build_executive_cabinet(state: GameState, on_tab: Callable, on_noti
 			var vtop: HBoxContainer = _hbox(6, vvb)
 			vtop.add_child(UiWidgets.make_badge(code, ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_GOLD_DARK))
 			vtop.add_child(_fit_label(UiWidgets.make_label("%s · 空缺" % title_s, 12, ThemeFactory.COL_TEXT, true)))
-			vvb.add_child(_fit_label(UiWidgets.make_label(full_desc, 11, ThemeFactory.COL_TEXT_SUB), false, "适任条件：" + fit_desc))
+			vvb.add_child(_fit_label(UiWidgets.make_label(_short_exec_summary(rk, true), 11, ThemeFactory.COL_TEXT_SUB), true, "%s\n适任条件：%s" % [full_desc, fit_desc]))
 			var idle_cands: Array = []
 			for lm_v in hired_legends:
 				if TalentSim.executive_role_of(state, int((lm_v as Dictionary).get("id", -1))).is_empty():
@@ -696,10 +699,8 @@ static func _build_executive_cabinet(state: GameState, on_tab: Callable, on_noti
 					var cfit: Dictionary = TalentSim.executive_fit_info(cand, rk)
 					var c_match: bool = bool(cfit.get("matched", false))
 					var b_app: Button = _make_btn(("★ 任%s" % String(cand.get("name", ""))) if c_match else ("任%s (60%%)" % String(cand.get("name", ""))), 24.0, "任命 %s 为 %s（%s）\n%s" % [String(cand.get("name", "")), code, String(cfit.get("label", "")), String(cfit.get("effect_summary", ""))])
-					if c_match:
-						ThemeFactory.style_role_button(b_app, "gold", 7)
-					else:
-						ThemeFactory.style_ghost_button(b_app, ThemeFactory.COL_GOLD_DARK, 7)
+					if c_match: ThemeFactory.style_role_button(b_app, "gold", 7)
+					else: ThemeFactory.style_ghost_button(b_app, ThemeFactory.COL_GOLD_DARK, 7)
 					b_app.pressed.connect((func(t_id: int, role_s: String) -> void: on_notify.call(TalentSim.appoint_executive(state, t_id, role_s), "fanfare")).bind(int(cand.get("id", -1)), rk))
 					act_row.add_child(b_app)
 	return wrap
@@ -714,7 +715,16 @@ static func _build_left_controls(
 	var opt: OptionButton = _make_sort_dropdown(sort_opts, cur_sort, on_sort)
 	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_bar.add_child(opt)
-	left_vbox.add_child(UiWidgets.make_filter_pill_bar(pill_items, cur_filter, on_filter, pill_accent, true))
+	var pill_bar: HFlowContainer = UiWidgets.make_filter_pill_bar(pill_items, cur_filter, on_filter, pill_accent, true)
+	pill_bar.add_theme_constant_override("h_separation", 4)
+	for pc_raw in pill_bar.get_children():
+		if pc_raw is Button:
+			for sb_k in ["normal", "hover", "pressed"]:
+				var sb_f: StyleBoxFlat = (pc_raw as Button).get_theme_stylebox(sb_k) as StyleBoxFlat
+				if sb_f != null:
+					sb_f.content_margin_left = 7.0
+					sb_f.content_margin_right = 7.0
+	left_vbox.add_child(pill_bar)
 
 
 static func _dept_filter_pills(total_n: int, cnts: Dictionary, all_acc: Color, extra_pill: Dictionary, extra_second: bool = false) -> Array:
@@ -729,12 +739,31 @@ static func _dept_filter_pills(total_n: int, cnts: Dictionary, all_acc: Color, e
 	return out
 
 
+static func _short_exec_summary(rk: String, matched: bool) -> String:
+	match rk:
+		"cto": return "研发+%d%% · 品质+%d · 硬件-%d%%" % [10 if matched else 6, 3 if matched else 2, 4 if matched else 2]
+		"coo": return "销量+%d%% · 分销+%d%% · 托管+%d" % [8 if matched else 5, 20 if matched else 12, 3 if matched else 2]
+		"cfo": return "固支-%d%% · 授信+%d%% · 月息-%d%%" % [6 if matched else 4, 15 if matched else 9, 15 if matched else 9]
+	return ""
+
+
 static func _legend_defense_colors(def_l: String) -> Array:
-	if def_l == "防守严密":
-		return [ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_RED_DARK]
-	if def_l == "防线松动":
-		return [ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK]
+	match def_l:
+		"防守严密": return [ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_RED_DARK]
+		"防线松动": return [ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK]
+		"可公关接触": return [ThemeFactory.COL_AGENCY_SOFT, ThemeFactory.COL_AGENCY_DARK]
 	return [ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER]
+
+
+static func _legend_defense_display(state: GameState, m: Dictionary) -> String:
+	var def_l: String = String(m.get("employer_defense_label", "防守稳固"))
+	if def_l == "防线松动" and int(m.get("poach_willingness", 0)) <= 0:
+		var emp_i: Dictionary = TalentSim.poach_employer_info(state, m)
+		var weak_cash: int = int(round(300000.0 * EstateSim.era_economy_mult(state.year)))
+		var is_vuln: bool = bool(m.get("poach_discounted", false)) or int(m.get("loyalty", 75)) < LOW_LOYALTY_THRESHOLD or int(emp_i.get("emp_cash", 600000)) < weak_cash
+		if not is_vuln:
+			return "可公关接触" if state.reputation >= int(m.get("min_rep", 0)) else "防守稳固"
+	return def_l
 
 
 static func _legend_row_status(state: GameState, m: Dictionary) -> Array:
@@ -750,18 +779,18 @@ static func _legend_row_status(state: GameState, m: Dictionary) -> Array:
 		return ["可递约", ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK]
 	if pw_v > 0:
 		return ["动心%d%%" % pw_v, ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER]
-	var def_l: String = String(m.get("employer_defense_label", "防守稳固"))
+	var def_l: String = _legend_defense_display(state, m)
 	var dcols: Array = _legend_defense_colors(def_l)
 	return [def_l, dcols[0], dcols[1]]
 
 
-static func _append_legend_badges(row: HFlowContainer, m: Dictionary, is_hired: bool, emp_nm: String) -> void:
+static func _append_legend_badges(row: HFlowContainer, state: GameState, m: Dictionary, is_hired: bool, emp_nm: String) -> void:
 	if not is_hired and bool(m.get("employer_acquired", false)):
 		row.add_child(UiWidgets.make_badge("已并购可直编", ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
 	elif not is_hired and bool(m.get("poach_discounted", false)):
 		row.add_child(UiWidgets.make_badge("5折渗透", ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
 	elif not is_hired and not emp_nm.is_empty():
-		var def_l: String = String(m.get("employer_defense_label", "防守稳固"))
+		var def_l: String = _legend_defense_display(state, m)
 		var dcols: Array = _legend_defense_colors(def_l)
 		row.add_child(UiWidgets.make_badge(def_l, dcols[0], dcols[1]))
 	else:
@@ -824,10 +853,10 @@ static func _make_btn(text_s: String, min_h: float, tip: String = "") -> Button:
 static func _make_action_section(parent: VBoxContainer, title: String, accent: Color) -> PanelContainer:
 	var pc: PanelContainer = PanelContainer.new()
 	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 9, 1, 12, 8)
+	var sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 9, 1, 12, 6)
 	sb.border_width_left = 3
 	pc.add_theme_stylebox_override("panel", sb)
-	var vb: VBoxContainer = _vbox(7, pc)
+	var vb: VBoxContainer = _vbox(5, pc)
 	vb.add_child(UiWidgets.make_label(title, 12, accent.darkened(0.12), true))
 	parent.add_child(pc)
 	return pc

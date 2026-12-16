@@ -37,13 +37,14 @@ static func _mode_name(mode_id: int) -> String:
 			return "手动"
 
 
-# 1 行精简经营三联条：货架总货值 / 上月销售毛利 / 综合毛利率 + 当前托管状态与例外轻提示
+# 1 行精简经营三联条：货架总货值 / 上月销售毛利 / 综合毛利率 + 当前托管状态与例外轻提示 + 在售/仓库切换
 static func render_kpi_strip(
 	body: VBoxContainer,
 	state: GameState,
 	_data: DataLoader,
 	on_notify: Callable,
-	excs: Array = []
+	excs: Array = [],
+	on_tab: Callable = Callable()
 ) -> void:
 	var tot_stock: int = 0
 	var tot_ad_cost: int = MarketSim.total_monthly_ad_spend(state)
@@ -146,6 +147,10 @@ static func render_kpi_strip(
 				on_notify.call({"ok": true, "msg": "已暂停托管，保留现金优先用于研发立项。"}, "click")
 			)
 			khb.add_child(b_pause_a)
+
+	if on_tab.is_valid():
+		khb.add_child(UiWidgets.make_v_divider(ThemeFactory.COL_CARD_BORDER, 16))
+		MarketShelfView.render_page_switch(khb, state, on_tab)
 
 
 # 左栏顶部「批量操作 ▾」统一收纳：一键补货 / 批量建议价 / 续约 / 清仓 / 展销会 / 4 档托管 / 广宣联控
@@ -260,13 +265,21 @@ static func make_batch_menu(
 
 
 # 下架/仓库页签
-static func render_off_shelf(body: VBoxContainer, state: GameState) -> void:
+static func render_off_shelf(body: VBoxContainer, state: GameState, on_tab: Callable = Callable()) -> void:
 	var head: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
 	body.add_child(head)
 	var hv: VBoxContainer = VBoxContainer.new()
 	hv.add_theme_constant_override("separation", 4)
 	head.add_child(hv)
-	hv.add_child(UiWidgets.make_label("下架/仓库 · 近期下架与清仓流水（保留最近 60 条）", ThemeFactory.FONT_CARD_TITLE, ThemeFactory.COL_TEXT, true))
+	var h_top: HBoxContainer = HBoxContainer.new()
+	h_top.add_theme_constant_override("separation", 8)
+	hv.add_child(h_top)
+	var h_title: Label = UiWidgets.make_label("下架/仓库 · 近期下架与清仓流水（保留最近 60 条）", ThemeFactory.FONT_CARD_TITLE, ThemeFactory.COL_TEXT, true)
+	h_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h_top.add_child(h_title)
+	if on_tab.is_valid():
+		MarketShelfView.render_page_switch(h_top, state, on_tab)
 	hv.add_child(UiWidgets.make_label("代理清仓腾位与自研主动下架都会在此留痕，便于核对回款与柜位周转。", ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB))
 
 	if state.off_shelf_log.is_empty():

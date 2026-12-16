@@ -24,7 +24,7 @@ static func render(
 	var max_ag: int = int(slot_bd.get("total", 4))
 	var slots_full: bool = state.agencies.size() >= max_ag
 
-	# 1 行核心脉搏顶栏：柜位 pip + 浓缩状态胶囊 + 低频扩容紧凑键 +（货架页）在售/仓库切换
+	# 1 行核心脉搏顶栏：柜位 pip + 浓缩状态胶囊 + 低频扩容紧凑键
 	var pulse_bar: PanelContainer = PanelContainer.new()
 	pulse_bar.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_CARD_BORDER, 10, 5))
 	body.add_child(pulse_bar)
@@ -109,9 +109,6 @@ static func render(
 	UiWidgets.style_console_key(b_add_mall, false, ThemeFactory.COL_GOLD, true)
 	b_add_mall.pressed.connect(func() -> void: on_goto_map.call("store"))
 	mhb.add_child(b_add_mall)
-
-	if active_tab == 0:
-		MarketShelfView.render_page_switch(mhb, state, on_tab)
 
 	# 4 段页签条
 	var avail_cat_list: Array = MarketSim.available_catalog(state, data)

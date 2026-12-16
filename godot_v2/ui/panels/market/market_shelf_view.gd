@@ -42,7 +42,7 @@ static func render(
 ) -> void:
 	# 仓库页不依赖在售商品数量，必须先于空货架判断
 	if shelf_page == "offshelf":
-		MarketShelfConsole.render_off_shelf(body, state)
+		MarketShelfConsole.render_off_shelf(body, state, on_tab)
 		return
 
 	if state.agencies.is_empty() and state.own_products.is_empty():
@@ -51,7 +51,14 @@ static func render(
 		var ev: VBoxContainer = VBoxContainer.new()
 		ev.add_theme_constant_override("separation", 8)
 		empty_c.add_child(ev)
-		ev.add_child(UiWidgets.make_label("货架暂无在售商品", ThemeFactory.FONT_SECTION, ThemeFactory.COL_TEXT, true))
+		var ev_hdr: HBoxContainer = HBoxContainer.new()
+		ev_hdr.add_theme_constant_override("separation", 8)
+		ev.add_child(ev_hdr)
+		var empty_t: Label = UiWidgets.make_label("货架暂无在售商品", ThemeFactory.FONT_SECTION, ThemeFactory.COL_TEXT, true)
+		empty_t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		empty_t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ev_hdr.add_child(empty_t)
+		render_page_switch(ev_hdr, state, on_tab)
 		var cat_total_n: int = MarketSim.available_catalog(state, data).size()
 		var empty_shelf_l: Label = UiWidgets.make_label("建议先到【签约进货大厅】按预估月利与回本周期选签 1–2 款热销产品（当月现有 %d 款可签），立刻开启月度正向现金流！" % cat_total_n, ThemeFactory.FONT_BODY, ThemeFactory.COL_TEXT_SUB)
 		empty_shelf_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -74,7 +81,7 @@ static func render(
 			attn_cnt += 1
 
 	var excs: Array = MarketSim.auto_restock_exceptions(state, data)
-	MarketShelfConsole.render_kpi_strip(body, state, data, on_notify, excs)
+	MarketShelfConsole.render_kpi_strip(body, state, data, on_notify, excs, on_tab)
 
 	var items: Array = []
 	for op_chk in state.own_products:
@@ -289,7 +296,7 @@ static func _build_row_meta(state: GameState, data: DataLoader, prod: Dictionary
 	}
 
 
-# 页内两段切换：在售中 / 下架仓库，挂在卖场顶栏行尾
+# 页内两段切换：在售中 / 下架仓库，置于主页签下方货架子视图顶条
 static func render_page_switch(host: Control, state: GameState, on_tab: Callable) -> void:
 	var live_cnt: int = state.own_products.size() + state.agencies.size()
 	var page_flow: Control = UiWidgets.make_filter_pill_bar([
