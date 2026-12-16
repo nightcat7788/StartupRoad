@@ -138,6 +138,17 @@ static func render_poach_negotiate(
 	InteractionPanel.render_poach_negotiate(box, state, data, talent_id, target_room, on_select_room, on_action, on_back)
 
 
+const _InboxPanel = preload("res://ui/panels/inbox_panel.gd")
+
+
+static func reset_inbox_view_state() -> void:
+	_InboxPanel.reset_view_state()
+
+
+static func render_inbox(box: VBoxContainer, state: GameState, on_refresh: Callable, on_changed: Callable = Callable()) -> void:
+	_InboxPanel.render(box, state, on_refresh, on_changed)
+
+
 static func compute_modal_context_summary(panel_id: String, state: GameState, data: DataLoader) -> String:
 	if state == null or data == null:
 		return ""
@@ -174,4 +185,6 @@ static func compute_modal_context_summary(panel_id: String, state: GameState, da
 			return "净资产 %s · 全村排名 #%d/%d" % [ThemeFactory.fmt_compact_money(state.net_worth(data)), int(rk_d.get("player_rank", 1)), int(rk_d.get("total", 9))]
 		"rivalry":
 			return "法务防火墙：%s · 声望 %d" % ["已开启 ✓" if state.legal_shield_active else "未开启", state.reputation]
+		"inbox":
+			return "已存档 %d 条重要消息" % state.inbox_messages.size()
 	return ""

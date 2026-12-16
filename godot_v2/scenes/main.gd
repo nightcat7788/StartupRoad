@@ -89,6 +89,8 @@ var _btn_report: Button = null
 var _btn_rivalry: Button = null
 var _btn_newspaper: Button = null
 var _btn_hide_ui: Button = null
+var _btn_inbox: Button = null
+var _dot_inbox: PanelContainer = null
 var _city_pulse_pill: PanelContainer = null
 var _lbl_city_pulse: Label = null
 var _dot_market: PanelContainer = null
@@ -630,6 +632,12 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_panels.close_panel()
 		elif not _panels.visible:
 			_open_ui_panel("report")
+		get_viewport().set_input_as_handled()
+	elif kc == KEY_M:
+		if _panels.visible and _panels.get("_current_panel") == "inbox":
+			_panels.close_panel()
+		elif not _panels.visible:
+			_open_ui_panel("inbox")
 		get_viewport().set_input_as_handled()
 	elif kc == KEY_T:
 		if _panels.visible and _panels.get("_current_panel") == "talent":
@@ -2506,6 +2514,39 @@ func _build_top_hud() -> void:
 	_btn_hide_ui.pressed.connect(func() -> void: _set_diorama_mode(true))
 	sys_hb.add_child(_btn_hide_ui)
 
+	_btn_inbox = Button.new()
+	_btn_inbox.name = "InboxHudBtn"
+	_btn_inbox.tooltip_text = "重要消息中心：查看并管理挖角、跳槽与大事件记录 (快捷键 M)"
+	_btn_inbox.custom_minimum_size = Vector2(30, 26)
+	ThemeFactory.style_hud_pill_tab(_btn_inbox, false)
+	_btn_inbox.draw.connect(func() -> void:
+		if not is_instance_valid(_btn_inbox):
+			return
+		var c_inb: Color = ThemeFactory.COL_HUD_TEXT
+		var cx: float = _btn_inbox.size.x * 0.5
+		var cy: float = _btn_inbox.size.y * 0.5
+		var r_env: Rect2 = Rect2(cx - 7.5, cy - 5.2, 15.0, 10.4)
+		_btn_inbox.draw_rect(r_env, c_inb, false, 1.6)
+		_btn_inbox.draw_polyline(PackedVector2Array([
+			Vector2(r_env.position.x + 0.8, r_env.position.y + 0.8),
+			Vector2(cx, cy + 0.8),
+			Vector2(r_env.end.x - 0.8, r_env.position.y + 0.8),
+		]), c_inb, 1.5, true)
+	)
+	_btn_inbox.pressed.connect(func() -> void:
+		if _panels.visible and _panels.get("_current_panel") == "inbox":
+			_panels.close_panel()
+		else:
+			_open_ui_panel("inbox")
+	)
+	sys_hb.add_child(_btn_inbox)
+	_dot_inbox = UiWidgets.attach_hud_badge_dot(_btn_inbox, ThemeFactory.COL_RED)
+	_dot_inbox.offset_left = -9.0
+	_dot_inbox.offset_top = 3.0
+	_dot_inbox.offset_right = -2.0
+	_dot_inbox.offset_bottom = 10.0
+	_dot_inbox.visible = false
+
 	var b_set: Button = UiWidgets.make_icon_button("", "settings")
 	b_set.tooltip_text = "系统设置：存档/读档、音乐音量、全屏与退出（F5 = 快存并覆盖存档槽 1）"
 	b_set.custom_minimum_size = Vector2(30, 26)
@@ -3436,6 +3477,7 @@ func _build_modal_panels_layer() -> void:
 		_city_view.set_selected_landmark(-1)
 		_reposition_toast()
 		_sync_panel_overlay_state()
+		_sync_inbox_badge()
 		_refresh_hub_pills()
 		_refresh_guide_card()
 		if _city_3d_sync_dirty and active_view == "city":
@@ -3456,6 +3498,7 @@ func _build_modal_panels_layer() -> void:
 		if _celebration != null and _celebration.is_playing():
 			_celebration.stop()
 		_sync_panel_overlay_state()
+		_sync_inbox_badge()
 		_refresh_hub_pills()
 		if opened_pid == "ending":
 			_record_hof_if_eligible()
@@ -4854,6 +4897,13 @@ func _enqueue_turn_notices(events: Array, ach_titles: PackedStringArray = Packed
 	merged.append_array(danger_items)
 	merged.append_array(gold_items)
 	merged.append_array(info_items)
+	if state != null and not merged.is_empty():
+		for mi_raw in merged:
+			var mi: Dictionary = mi_raw as Dictionary
+			var mi_type: String = String(mi.get("type", ""))
+			var mi_tag: String = String(mi.get("category_tag", "重要快报"))
+			var mi_cat: String = "talent" if (mi_type.contains("poach") or mi_type.contains("staff") or mi_tag.contains("人才") or mi_tag.contains("挖角") or mi_tag.contains("跳槽")) else ("event" if (mi_type.contains("era") or mi_type.contains("milestone") or mi_type.contains("achievement") or mi_type.contains("crisis")) else "biz")
+			state.add_inbox_message(mi_cat, mi_tag, String(mi.get("title", mi_tag)), String(mi.get("text", "")), String(mi.get("severity", "info")))
 	if not merged.is_empty():
 		_notice_queue.append({
 			"panel": "important_notice",
@@ -5432,6 +5482,7 @@ func _sync_all_views() -> void:
 			_btn_market.tooltip_text = "中关村卖场与代理签约大厅：签约时代代理产品、在售货架、广宣与招标大单 (快捷键 3)"
 	if _dot_newspaper != null:
 		_dot_newspaper.visible = state.newspaper_unread
+	_sync_inbox_badge()
 	if _dot_talent != null:
 		_dot_talent.visible = state.staff.is_empty()
 	if _dot_rivalry != null:
@@ -5463,6 +5514,14 @@ func _sync_all_views() -> void:
 		_office_sync_dirty = true
 	# 所有 HUD / 引导卡 / 员工抽屉重建完成后再执行一次触控热区兜底，避免新按钮漏扫
 	_apply_touch_targets()
+
+
+func _sync_inbox_badge() -> void:
+	if state == null or _dot_inbox == null or _btn_inbox == null:
+		return
+	var unr_inb: int = state.unread_inbox_count()
+	_dot_inbox.visible = unr_inb > 0
+	_btn_inbox.tooltip_text = ("重要消息中心（%d 条未读 / 共 %d 条）：查看并删除挖角、跳槽与大事件记录 (快捷键 M)" % [unr_inb, state.inbox_messages.size()]) if unr_inb > 0 else ("重要消息中心（共 %d 条）：查看并删除挖角、跳槽与大事件记录 (快捷键 M)" % state.inbox_messages.size())
 
 
 func _sync_celebration_baseline() -> void:

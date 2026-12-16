@@ -434,7 +434,7 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	ReportPanel.reset_view_state()
 	RivalryPanel.reset_view_state()
 	ResearchSetupView.reset_view_state()
-	EstatePanel.reset_view_state()
+	EstatePanel.reset_view_state(); V2Panels.reset_inbox_view_state()
 	_talent_tab = 1
 	_poach_target_room = "lab"
 	_rivalry_tab = 0
@@ -558,13 +558,12 @@ func close_panel(force: bool = false) -> void:
 		return
 	UiWidgets.clear_master_nav()
 	var was_open: bool = visible
+	if was_open and _current_panel == "inbox" and state != null: state.mark_all_inbox_read()
 	visible = false
 	_current_panel = ""
 	if was_open and not force:
 		sfx_requested.emit("click")
 	panel_closed.emit()
-
-
 func _switch_tab_and_refresh(sfx_key: String = "click") -> void:
 	if _modal_scroll != null:
 		_modal_scroll.scroll_vertical = 0
@@ -857,6 +856,8 @@ func _refresh_panel_content() -> void:
 				func() -> void: close_panel(),
 				_notice_remaining
 			)
+		"inbox":
+			_set_modal_header("重要消息中心 · 挖角、跳槽与时代大事件", "集中留存挖角、员工跳槽、时代大事件与重大经营快报，支持按类筛选与随时删除", "news"); V2Panels.render_inbox(_modal_body, state, func() -> void: refresh(), func() -> void: state_changed.emit(""))
 		_:
 			push_error("GamePanels.refresh: unknown panel_id '%s'" % _current_panel)
 			close_panel(true)

@@ -1403,14 +1403,20 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 				var old_s: int = int(member.get("monthly_salary", 600))
 				member["monthly_salary"] = maxi(old_s + 100, int(round(float(old_s) * 1.2)))
 				member["loyalty"] = mini(100, int(member.get("loyalty", 70)) + 22)
-			return {"ok": true, "msg": "成功高薪稳住 %s！忠诚度大幅提升至 %d，干劲十足！" % [tname, int(member.get("loyalty", 90))]}
+			var msg_rp: String = "成功高薪稳住 %s！忠诚度大幅提升至 %d，干劲十足！" % [tname, int(member.get("loyalty", 90))]
+			state.add_inbox_message("talent", "挖角化解", "高薪稳住 %s" % tname, msg_rp, "gold")
+			return {"ok": true, "msg": msg_rp}
 		"retain_talk":
 			if not member.is_empty() and (state.reputation >= 25 or int(member.get("loyalty", 60)) >= 58):
 				member["loyalty"] = mini(100, int(member.get("loyalty", 60)) + 6)
-				return {"ok": true, "msg": "%s 被你的创业宏图打动，决定留下共创中关村辉煌（忠诚 +6）！" % tname}
+				var msg_rt: String = "%s 被你的创业宏图打动，决定留下共创中关村辉煌（忠诚 +6）！" % tname
+				state.add_inbox_message("talent", "挖角化解", "挽留 %s 成功" % tname, msg_rt, "gold")
+				return {"ok": true, "msg": msg_rt}
 			if not member.is_empty():
 				TalentSim.fire_talent(state, tid)
-			return {"ok": true, "msg": "%s 婉拒了挽留，遗憾离职跳槽友商……（下次建议备足留任预算）" % tname}
+			var msg_quit: String = "%s 婉拒了挽留，遗憾离职跳槽友商……（下次建议备足留任预算）" % tname
+			state.add_inbox_message("talent", "员工跳槽", "%s 离职跳槽友商" % tname, msg_quit, "danger")
+			return {"ok": true, "msg": msg_quit}
 		"boost_rd":
 			var p_brd: Dictionary = OperationsSim.primary_project(state)
 			if not p_brd.is_empty():

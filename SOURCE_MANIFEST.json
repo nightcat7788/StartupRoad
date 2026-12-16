@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
-  "file_count": 407,
-  "uncompressed_bytes": 58101190,
+  "file_count": 408,
+  "uncompressed_bytes": 58117427,
   "files": [
     {
       "path": ".agents/specs/20261215-endgame-score-rebalance-ui.md",
@@ -1505,8 +1505,8 @@
     },
     {
       "path": "godot_v2/core/game_state.gd",
-      "size": 47399,
-      "sha256": "af4e9474eeb289f73247b345d01f6f06ac736d358e47066a37153f67b13f9972"
+      "size": 50512,
+      "sha256": "9b7e36eccbd750049143b5212720f15a1139968beebc14c3cc2bc4af33ba0d25"
     },
     {
       "path": "godot_v2/core/guide_steps.gd",
@@ -1530,8 +1530,8 @@
     },
     {
       "path": "godot_v2/core/npc_event_sim.gd",
-      "size": 152591,
-      "sha256": "f8b291853bc71e5ef698ebd9cb19060b48e53066c2e945fdc9c4f6526ff4e46a"
+      "size": 152989,
+      "sha256": "0f39f2edd021ea3c1e2a4d1c362ff16ab070c610eb4f73a38b20541e62ea02b5"
     },
     {
       "path": "godot_v2/core/operations_sim.gd",
@@ -1565,8 +1565,8 @@
     },
     {
       "path": "godot_v2/core/rivalry_sim.gd",
-      "size": 43070,
-      "sha256": "809fe18bfa797eb6493387f4628dfb6a82924642cbc03c38e991ed95f665bc1c"
+      "size": 43180,
+      "sha256": "6c75c719ddd8cbfb619cdfae2d52801c044405f654b655db1eba2da6645e8a1f"
     },
     {
       "path": "godot_v2/core/save_flow_controller.gd",
@@ -1585,8 +1585,8 @@
     },
     {
       "path": "godot_v2/core/talent_sim.gd",
-      "size": 71421,
-      "sha256": "a503826c02fb0ca5e22c396f92e27fc6ca6dd94da2aa0f92eecfa1b0e5aea083"
+      "size": 71902,
+      "sha256": "399edff66af4e3bb6717e6ba6cffc23b239416ecd0c6795b49138ebcb0648ace"
     },
     {
       "path": "godot_v2/core/turn_engine.gd",
@@ -1720,8 +1720,8 @@
     },
     {
       "path": "godot_v2/scenes/main.gd",
-      "size": 265286,
-      "sha256": "21f40cef390b2e3525e2df689e6d306232d3efd992a237cde29293989c3f2297"
+      "size": 268123,
+      "sha256": "6608e9edc5c710a3065bdbb4b6708eb08ad3a48d1cb82bebf7baedc333040f16"
     },
     {
       "path": "godot_v2/scenes/main.tscn",
@@ -1810,8 +1810,8 @@
     },
     {
       "path": "godot_v2/tests/deep_ui_e2e.gd",
-      "size": 165499,
-      "sha256": "f3a3f7d05986319bfc723ccd973b1b8990c8798d57df866e60745758f265ae6f"
+      "size": 167643,
+      "sha256": "0db31bd8aaba9b78e926142c8e7ba6e356e893caa43fc581eac1c2461c68319b"
     },
     {
       "path": "godot_v2/tests/export_bgm_wav.gd",
@@ -1870,8 +1870,8 @@
     },
     {
       "path": "godot_v2/ui/game_panels.gd",
-      "size": 47677,
-      "sha256": "9cf67b8bc94e37ff7464d9a2c6b00e59ed997cbd17696d484426e8b678f15d0e"
+      "size": 48121,
+      "sha256": "09e109f564a206e31f1d0fe160fac7b8e8b45bae5d6768e48c42648e2423f5c1"
     },
     {
       "path": "godot_v2/ui/panels/estate_panel.gd",
@@ -1897,6 +1897,11 @@
       "path": "godot_v2/ui/panels/hall_of_fame_panel.gd",
       "size": 21606,
       "sha256": "1c1f04be8c5255f12f763fde2ed4f26d8d3fe675c5d463183cd35a38eb425ecb"
+    },
+    {
+      "path": "godot_v2/ui/panels/inbox_panel.gd",
+      "size": 6297,
+      "sha256": "3136406b9c21b693c51993e6b23cc836c35f4498e3db8d280e29bd34645be138"
     },
     {
       "path": "godot_v2/ui/panels/interaction_panel.gd",
@@ -1990,8 +1995,8 @@
     },
     {
       "path": "godot_v2/ui/v2_panels.gd",
-      "size": 6255,
-      "sha256": "c3204125e9158d4053fa9322642be01e8ac47bb2c354ee0709724ab1518d7daf"
+      "size": 6668,
+      "sha256": "648ed2d86e417d8f1be00ee3009f071e79a76020774fec9bad78067bbb23a80b"
     },
     {
       "path": "README.md",

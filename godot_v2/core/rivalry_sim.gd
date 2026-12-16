@@ -181,6 +181,7 @@ static func run_spy_operation(state: GameState, data: DataLoader, op_type: Strin
 		state.intel_reports.insert(0, {"date": state.date_string(), "kind": "猎头渗透", "text": txt3})
 		if state.intel_reports.size() > 8:
 			state.intel_reports.resize(8)
+		state.add_inbox_message("talent", "猎头渗透", "猎头渗透 %s" % String(target["name"]), txt3, "gold")
 		return {"ok": true, "msg": txt3}
 
 	return {"ok": false, "msg": "未知商战行动。"}

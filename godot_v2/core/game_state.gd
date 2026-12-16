@@ -74,6 +74,8 @@ var pending_npc_event: Dictionary = {}
 var npc_events_resolved: int = 0
 var newspapers: Array = []
 var newspaper_unread: bool = false
+var inbox_messages: Array = []
+var next_inbox_id: int = 1
 var oem_contracts: Array = []
 var factory_used_this_month: int = 0
 var outsource_used_this_month: int = 0
@@ -451,6 +453,80 @@ func add_chronicle(tag: String, text: String) -> void:
 	})
 	if chronicle.size() > 60:
 		chronicle.resize(60)
+	var cat_in: String = "biz"
+	var sev_in: String = "info"
+	if tag.contains("名将") or tag.contains("挖角") or tag.contains("跳槽") or tag.contains("离职") or tag.contains("高管") or tag.contains("CTO") or tag.contains("COO") or tag.contains("CFO") or tag.contains("大度"):
+		cat_in = "talent"
+		sev_in = "gold"
+	elif tag.contains("时代") or tag.contains("里程碑") or tag.contains("主线") or tag.contains("危机") or tag.contains("风口") or tag.contains("夙愿") or tag.contains("问鼎"):
+		cat_in = "event"
+		sev_in = "gold"
+	elif tag.contains("爆款") or tag.contains("上市") or tag.contains("竣工") or tag.contains("置业") or tag.contains("收购"):
+		sev_in = "gold"
+	add_inbox_message(cat_in, tag, tag, clean_t, sev_in)
+
+
+func add_inbox_message(category: String, tag: String, title: String, text: String, severity: String = "info") -> void:
+	var clean_t: String = text.strip_edges()
+	var clean_title: String = title.strip_edges()
+	if clean_t.is_empty() and clean_title.is_empty():
+		return
+	var ds: String = date_string()
+	for i in range(mini(4, inbox_messages.size())):
+		var prev: Dictionary = inbox_messages[i] as Dictionary
+		if String(prev.get("date", "")) == ds and String(prev.get("text", "")) == clean_t and String(prev.get("title", "")) == clean_title:
+			return
+	var msg_id: int = next_inbox_id
+	next_inbox_id += 1
+	inbox_messages.insert(0, {
+		"id": msg_id,
+		"date": ds,
+		"category": category if category in ["talent", "event", "biz"] else "biz",
+		"severity": severity if severity in ["danger", "gold", "info"] else "info",
+		"tag": tag if not tag.is_empty() else "消息",
+		"title": clean_title if not clean_title.is_empty() else tag,
+		"text": clean_t,
+		"read": false,
+	})
+	if inbox_messages.size() > 80:
+		inbox_messages.resize(80)
+
+
+func unread_inbox_count() -> int:
+	var n: int = 0
+	for m_raw in inbox_messages:
+		if not bool((m_raw as Dictionary).get("read", true)):
+			n += 1
+	return n
+
+
+func mark_all_inbox_read() -> void:
+	for m_raw in inbox_messages:
+		(m_raw as Dictionary)["read"] = true
+
+
+func delete_inbox_message(msg_id: int) -> bool:
+	for i in range(inbox_messages.size()):
+		if int((inbox_messages[i] as Dictionary).get("id", -1)) == msg_id:
+			inbox_messages.remove_at(i)
+			return true
+	return false
+
+
+func clear_inbox_messages(category: String = "all") -> int:
+	if category == "all" or category.is_empty():
+		var cnt: int = inbox_messages.size()
+		inbox_messages.clear()
+		return cnt
+	var kept: Array = []
+	var removed: int = 0
+	for m_raw in inbox_messages:
+		if String((m_raw as Dictionary).get("category", "biz")) == category:
+			removed += 1
+		else:
+			kept.append(m_raw)
+	inbox_messages = kept
+	return removed
 
 
 func set_auto_ops_mode(mode: int) -> void:
@@ -605,6 +681,8 @@ func to_dict() -> Dictionary:
 		"npc_events_resolved": npc_events_resolved,
 		"newspapers": newspapers.duplicate(true),
 		"newspaper_unread": newspaper_unread,
+		"inbox_messages": inbox_messages.duplicate(true),
+		"next_inbox_id": next_inbox_id,
 		"oem_contracts": oem_contracts.duplicate(true),
 		"factory_used_this_month": factory_used_this_month,
 		"outsource_used_this_month": outsource_used_this_month,
@@ -799,6 +877,11 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.npc_events_resolved = _safe_int(d.get("npc_events_resolved", 0), 0, 0, 1000000)
 	st.newspapers = _dup_record_array(d, "newspapers")
 	st.newspaper_unread = bool(d.get("newspaper_unread", false))
+	st.inbox_messages = _dup_record_array(d, "inbox_messages")
+	var max_inb_id: int = 0
+	for im_r in st.inbox_messages:
+		max_inb_id = maxi(max_inb_id, int((im_r as Dictionary).get("id", 0)))
+	st.next_inbox_id = maxi(max_inb_id + 1, _safe_int(d.get("next_inbox_id", 1), 1, 1, 100000000))
 	st.oem_contracts = _dup_record_array(d, "oem_contracts")
 	st.factory_used_this_month = _safe_int(d.get("factory_used_this_month", 0), 0, 0, 1000000000)
 	st.outsource_used_this_month = _safe_int(d.get("outsource_used_this_month", 0), 0, 0, 1000000000)

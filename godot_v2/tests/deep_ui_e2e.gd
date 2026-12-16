@@ -2406,6 +2406,35 @@ func _process(_delta: float) -> bool:
 		TalentPanel.mkt_filter = "all"
 		panels_q.call("close_panel", true)
 
+		# 重要消息中心 E2E：验证挖角/跳槽/大事件归档、顶栏红点、单条删除、批量清空与存档往返
+		st_q.clear_inbox_messages("all")
+		st_q.add_inbox_message("talent", "挖角成功", "成功挖角严光华", "从友商延揽严光华加盟研发室。", "gold")
+		st_q.add_inbox_message("talent", "员工跳槽", "李明离职跳槽友商", "因忠诚度偏低，李明离职跳槽。", "danger")
+		st_q.add_inbox_message("event", "时代大事件", "1992 南巡讲话", "市场经济浪潮全面开启。", "gold")
+		_main.call("_sync_inbox_badge")
+		var b_inb_e: Button = _main.get("_btn_inbox") as Button
+		var d_inb_e: Control = _main.get("_dot_inbox") as Control
+		_assert(b_inb_e != null and d_inb_e != null and d_inb_e.visible and st_q.unread_inbox_count() == 3, "Inbox UI 1: HUD message icon shows red unread dot for 3 new messages")
+		if b_inb_e != null:
+			b_inb_e.pressed.emit()
+		_assert(bool(panels_q.visible) and String(panels_q.get("_current_panel")) == "inbox", "Inbox UI 2: clicking HUD message icon opens inbox modal")
+		var first_id_inb: int = int((st_q.inbox_messages[0] as Dictionary).get("id", -1))
+		var b_del_1: Button = panels_q.find_child("InboxDelBtn_%d" % first_id_inb, true, false) as Button
+		_assert(b_del_1 != null, "Inbox UI 3: renders per-message delete button")
+		if b_del_1 != null:
+			b_del_1.pressed.emit()
+		_assert(st_q.inbox_messages.size() == 2, "Inbox UI 4: clicking delete removes that single message (3 -> 2)")
+		var st_inb_rt: GameState = GameState.from_dict(st_q.to_dict())
+		_assert(st_inb_rt.inbox_messages.size() == 2, "Inbox UI 5: inbox_messages persists across save/load roundtrip")
+		var b_clr_inb: Button = panels_q.find_child("InboxClearBtn", true, false) as Button
+		_assert(b_clr_inb != null, "Inbox UI 6: renders 2-step clear button")
+		if b_clr_inb != null:
+			b_clr_inb.pressed.emit()
+			b_clr_inb.pressed.emit()
+		_assert(st_q.inbox_messages.is_empty(), "Inbox UI 7: confirming clear empties inbox cleanly")
+		panels_q.call("close_panel", true)
+		_assert(d_inb_e != null and not d_inb_e.visible, "Inbox UI 8: closing emptied inbox hides unread red dot")
+
 		# 回归守卫：我的在售货架滚动到底部后点击商品不丢滚动位置与高亮聚焦
 		st_q.cash = 5000000
 		st_q.office_facilities["sales"] = 3

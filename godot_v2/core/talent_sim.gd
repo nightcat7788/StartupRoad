@@ -637,14 +637,12 @@ static func submit_poach_offer(state: GameState, data: DataLoader, talent_id: in
 		state.poach_talks[key] = rec
 		if emp_cid > 0:
 			RivalrySim.adjust_rival_relation(state, emp_cid, -12)
-		return {
-			"ok": false,
-			"poach_failed": true,
-			"msg": "挖角受挫！【%s】婉拒了本次【%s】（把握 %d%%）！原东家【%s】连夜加薪截胡，损失定金 %s，对方警觉飙至 %d%%、动心回落至 %d%%，进入 %d 个月冷静期。" % [
-				String(t.get("name", "")), String(prev["title"]), chance, emp_nm,
-				ThemeFactory.fmt_compact_money(dep), nxt_a, nxt_w, POACH_COOLDOWN_MONTHS
-			],
-		}
+		var fail_msg_p: String = "挖角受挫！【%s】婉拒了本次【%s】（把握 %d%%）！原东家【%s】连夜加薪截胡，损失定金 %s，对方警觉飙至 %d%%、动心回落至 %d%%，进入 %d 个月冷静期。" % [
+			String(t.get("name", "")), String(prev["title"]), chance, emp_nm,
+			ThemeFactory.fmt_compact_money(dep), nxt_a, nxt_w, POACH_COOLDOWN_MONTHS
+		]
+		state.add_inbox_message("talent", "挖角受挫", "挖角 %s 受挫" % String(t.get("name", "")), fail_msg_p, "danger")
+		return {"ok": false, "poach_failed": true, "msg": fail_msg_p}
 
 	# 签约成功！
 	state.cash -= fee
@@ -689,6 +687,8 @@ static func submit_poach_offer(state: GameState, data: DataLoader, talent_id: in
 	if bool(member["legendary"]):
 		state.add_chronicle("名将加盟", "历经多轮密约攻心，延揽中关村传奇【%s】（原 %s）出任%s核心骨干！" % [String(member["name"]), emp_nm, String(ROOM_LABELS.get(assigned_room, assigned_room))])
 		state.add_reputation(3)
+	else:
+		state.add_inbox_message("talent", "挖角成功", "成功挖角 %s" % String(member["name"]), "从【%s】延揽 %s 加入%s（转会费 %s · 月薪 ¥%d）。" % [emp_nm, String(member["name"]), String(ROOM_LABELS.get(assigned_room, assigned_room)), ThemeFactory.fmt_compact_money(fee), int(member["monthly_salary"])], "gold")
 	var rd_hint: String = ""
 	if assigned_room == "lab" and ProgressionSim.unlock_feature(state, "research"):
 		rd_hint = " 顶部【研发中心】同步解锁！"
