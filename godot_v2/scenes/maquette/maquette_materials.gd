@@ -647,39 +647,46 @@ func _make_mall_screen_material() -> StandardMaterial3D:
 
 
 func _make_ad_campaign_material() -> StandardMaterial3D:
-	# 玩家广告投放专属 512x256 暖金绯红品牌广告幕墙纹理（无乱码文字：金框 + 品牌星芒勋章 + 聚光灯柱 + 双色丝带）
+	# Opt1 建筑级 512x256 深海蓝+香槟金高清 LED 品牌幕墙纹理（平滑对角渐变 + 建筑微格 + 居中柔光 + 精致双金细边）
 	if _mat_ad_campaign_board != null:
 		return _mat_ad_campaign_board
 	var w: int = 512
 	var h: int = 256
 	var img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
-	for bi in range(16):
-		var fy: float = float(bi) / 15.0
-		img.fill_rect(Rect2i(0, bi * 16, w, 16), Color("#9E1D1B").lerp(Color("#D63422"), fy))
-	# 顶部与底部香槟金光柱装饰线
-	img.fill_rect(Rect2i(12, 12, w - 24, 24), Color("#F0BA4A"))
-	img.fill_rect(Rect2i(12, 16, w - 24, 6), Color("#FFF3C0"))
-	img.fill_rect(Rect2i(12, h - 36, w - 24, 24), Color("#D89E32"))
-	img.fill_rect(Rect2i(12, h - 36, w - 24, 5), Color("#FFF0B8"))
-	# 左侧品牌圆环勋章与星芒块
-	img.fill_rect(Rect2i(32, 62, 118, 118), Color("#FFE48F"))
-	img.fill_rect(Rect2i(40, 70, 102, 102), Color("#6E1314"))
-	img.fill_rect(Rect2i(58, 88, 66, 66), Color("#F7CA5E"))
-	img.fill_rect(Rect2i(74, 104, 34, 34), Color("#FFF7D6"))
-	# 右侧高亮底带（为上层 3D 品牌文字提供高对比鎏金绯红幕底）
-	img.fill_rect(Rect2i(172, 62, 304, 118), Color("#7A1516"))
-	img.fill_rect(Rect2i(176, 66, 296, 110), Color("#B82520"))
-	img.fill_rect(Rect2i(184, 152, 280, 14), Color("#F6C962"))
-	# 双层香槟金发光外框
-	img.fill_rect(Rect2i(0, 0, w, 10), Color("#FFE99E"))
-	img.fill_rect(Rect2i(0, h - 10, w, 10), Color("#FFE99E"))
-	img.fill_rect(Rect2i(0, 0, 10, h), Color("#FFE99E"))
-	img.fill_rect(Rect2i(w - 10, 0, 10, h), Color("#FFE99E"))
+	var c_tl: Color = Color("#13233C")
+	var c_br: Color = Color("#1E3E68")
+	var c_glow: Color = Color("#2D6396")
+	for y in range(h):
+		var fy: float = float(y) / float(h - 1)
+		var scan: float = 0.96 if (y % 4 == 0) else 1.0
+		for x in range(w):
+			var fx: float = float(x) / float(w - 1)
+			var base: Color = c_tl.lerp(c_br, fx * 0.55 + fy * 0.45)
+			var dx: float = (fx - 0.50) * 1.55
+			var dy: float = (fy - 0.50) * 2.10
+			var rad: float = clampf(1.0 - (dx * dx + dy * dy), 0.0, 1.0)
+			var col: Color = base.lerp(c_glow, rad * rad * 0.42)
+			var grid_f: float = 0.95 if (x % 32 == 0) else 1.0
+			col = Color(col.r * scan * grid_f, col.g * scan * grid_f, col.b * scan * grid_f, 1.0)
+			img.set_pixel(x, y, col)
+	# 顶部与底部极细香槟金建筑镶边（4px 鎏金 + 1px 象牙高光）
+	img.fill_rect(Rect2i(0, 0, w, 5), Color("#D8B162"))
+	img.fill_rect(Rect2i(0, 5, w, 2), Color("#F4E2AC"))
+	img.fill_rect(Rect2i(0, h - 5, w, 5), Color("#C69B49"))
+	img.fill_rect(Rect2i(0, h - 7, w, 2), Color("#EAD392"))
+	img.fill_rect(Rect2i(0, 0, 5, h), Color("#D8B162"))
+	img.fill_rect(Rect2i(w - 5, 0, 5, h), Color("#D8B162"))
+	# 内框细 hairline 装饰框（现代画廊感）
+	img.fill_rect(Rect2i(14, 15, w - 28, 1), Color(0.86, 0.72, 0.42, 0.45))
+	img.fill_rect(Rect2i(14, h - 16, w - 28, 1), Color(0.86, 0.72, 0.42, 0.45))
+	# 左右两侧极简菱形金标点缀（不干扰居中 3D 品牌文字）
+	img.fill_rect(Rect2i(24, h / 2 - 4, 8, 8), Color("#E8C97A"))
+	img.fill_rect(Rect2i(w - 32, h / 2 - 4, 8, 8), Color("#E8C97A"))
 	var tex: ImageTexture = _create_hd_texture(img, true)
 	_mat_ad_campaign_board = StandardMaterial3D.new()
 	_mat_ad_campaign_board.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_mat_ad_campaign_board.albedo_texture = tex
-	_mat_ad_campaign_board.albedo_color = Color(1.30, 1.20, 1.05, 1.0)
+	_mat_ad_campaign_board.albedo_color = Color(1.06, 1.05, 1.02, 1.0)
 	_mat_ad_campaign_board.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return _mat_ad_campaign_board
 

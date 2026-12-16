@@ -1642,20 +1642,35 @@ func _ad_brand_short_text() -> String:
 
 func _ensure_ad_beam_resources() -> void:
 	if _mat_launch_beam == null:
+		# 纵向羽化渐隐体积光贴图：两端完全归零，彻底消除生硬塑料锥边
+		var bw_i: int = 8
+		var bh_i: int = 64
+		var bimg: Image = Image.create(bw_i, bh_i, false, Image.FORMAT_RGBA8)
+		for by_i in range(bh_i):
+			var v: float = float(by_i) / float(bh_i - 1)
+			var fade: float = pow(sin(v * PI), 1.75) * (0.45 + 0.55 * (1.0 - v))
+			var col_b: Color = Color(1.0, 0.94, 0.76, clampf(fade * 0.14, 0.0, 0.16))
+			for bx_i in range(bw_i):
+				bimg.set_pixel(bx_i, by_i, col_b)
+		var btex: ImageTexture = ImageTexture.create_from_image(bimg)
 		_mat_launch_beam = StandardMaterial3D.new()
-		_mat_launch_beam.albedo_color = Color(1.0, 0.88, 0.48, 0.22)
+		_mat_launch_beam.albedo_texture = btex
+		_mat_launch_beam.albedo_color = Color(1.0, 0.95, 0.80, 1.0)
 		_mat_launch_beam.emission_enabled = true
-		_mat_launch_beam.emission = Color("#FFE28A")
-		_mat_launch_beam.emission_energy_multiplier = 1.15
+		_mat_launch_beam.emission = Color("#F5E2AC")
+		_mat_launch_beam.emission_energy_multiplier = 0.55
 		_mat_launch_beam.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_mat_launch_beam.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 		_mat_launch_beam.cull_mode = BaseMaterial3D.CULL_DISABLED
 		_mat_launch_beam.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	if _mesh_launch_beam_cone == null:
 		_mesh_launch_beam_cone = CylinderMesh.new()
-		_mesh_launch_beam_cone.top_radius = 2.6
-		_mesh_launch_beam_cone.bottom_radius = 0.35
-		_mesh_launch_beam_cone.height = 28.0
-		_mesh_launch_beam_cone.radial_segments = 10
+		_mesh_launch_beam_cone.top_radius = 1.75
+		_mesh_launch_beam_cone.bottom_radius = 0.28
+		_mesh_launch_beam_cone.height = 20.0
+		_mesh_launch_beam_cone.radial_segments = 16
+		_mesh_launch_beam_cone.cap_top = false
+		_mesh_launch_beam_cone.cap_bottom = false
 
 
 func _sync_airship_ad_visuals() -> void:
@@ -1707,7 +1722,8 @@ func _sync_airship_ad_visuals() -> void:
 		_airship_banner_node.visible = ad_airship
 	if _airship_sky_lbl != null:
 		_airship_sky_lbl.text = sky_txt
-		_airship_sky_lbl.visible = ad_airship and not sky_txt.is_empty()
+		# 关闭裸白浮空 3D 大字避免压住 2D 蓝金铭牌与顶部 HUD（悬停提示与单测仍读 _airship_ad_text）
+		_airship_sky_lbl.visible = false
 
 
 

@@ -121,7 +121,7 @@ func _ready() -> void:
 	_hd_pill_hover = ThemeFactory.make_box(Color(0.110, 0.195, 0.340, 0.98), ThemeFactory.COL_GOLD_LIGHT, 12, 2, 0, 0, 9)
 	_hd_pill_public = ThemeFactory.make_box(Color(0.082, 0.145, 0.235, 0.91), ThemeFactory.COL_AGENCY_BORDER, 11, 1, 0, 0, 4)
 	_hd_pill_street = ThemeFactory.make_box(Color(0.082, 0.133, 0.220, 0.86), ThemeFactory.COL_HUD_BORDER, 10, 1, 0, 0, 3)
-	_hd_pill_ad = ThemeFactory.make_box(Color(0.28, 0.09, 0.12, 0.96), ThemeFactory.COL_GOLD_LIGHT, 12, 2, 0, 0, 8)
+	_hd_pill_ad = ThemeFactory.make_box(Color(0.09, 0.17, 0.29, 0.94), ThemeFactory.COL_GOLD, 10, 1, 0, 0, 8)
 	_ensure_floater_pool()
 	mouse_exited.connect(func() -> void:
 		_dragging = false

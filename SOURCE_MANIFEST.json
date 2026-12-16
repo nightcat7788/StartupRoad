@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 407,
-  "uncompressed_bytes": 58073527,
+  "uncompressed_bytes": 58074929,
   "files": [
     {
       "path": ".agents/specs/20261215-endgame-score-rebalance-ui.md",
@@ -1700,8 +1700,8 @@
     },
     {
       "path": "godot_v2/scenes/city_map_view.gd",
-      "size": 65080,
-      "sha256": "836a32853d070233fa06eb38f69b2658995fa86951fb88e3e92e7fbb4bb4985b"
+      "size": 65074,
+      "sha256": "7de9701ffe3b05da4f57d45fbe0ad96e2ae47bffe7f780934095399fad1c95d2"
     },
     {
       "path": "godot_v2/scenes/intro_atmosphere.gd",
@@ -1730,18 +1730,18 @@
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_buildings.gd",
-      "size": 171013,
-      "sha256": "03c8e403fb0d50df398fb5e4d2b7597dca15035c9f92702969c566e3cda6c6c5"
+      "size": 171298,
+      "sha256": "21a8a3a70ae128c1eeb29d6442b0a287be0ec13c6d6ebbb53c11d284d049a9eb"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_core.gd",
-      "size": 93713,
-      "sha256": "a2243781a0879ae6b805459073d056ff09357a2a30ff9b81d0d4ee1ecb271726"
+      "size": 94562,
+      "sha256": "77cdd8819da51a78b05c4a01a9538759216e44c5f122b4db841277b1e20a7637"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_materials.gd",
-      "size": 44551,
-      "sha256": "e7bed2f53a2b76375a66ed4a04c6688b32ab5f0676f0f0e103566045ee73e915"
+      "size": 44845,
+      "sha256": "ca677499191dd8e7df744988bb5d5e98d8c55a52bf6acdbf80568f7e780d3563"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_terrain.gd",
@@ -1750,8 +1750,8 @@
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_traffic.gd",
-      "size": 53627,
-      "sha256": "0f9e9c1bef59779daf1bcbe9bd756773dfb27602d80cbed51c722cb5a9a69228"
+      "size": 53607,
+      "sha256": "12cc626c0e95b9f08f9f0786e168a76bebb4097e06130dee7adb60c611af294b"
     },
     {
       "path": "godot_v2/scenes/office_interior_view.gd",
