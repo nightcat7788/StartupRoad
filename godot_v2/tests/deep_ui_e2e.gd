@@ -2405,6 +2405,41 @@ func _process(_delta: float) -> bool:
 		panels_q.call("bind", _main.get("data"), st_q)
 		_assert(TalentPanel.mkt_page_index == 0 and TalentPanel.leg_page_index == 0 and ReportPanel._chart_mode == "cashflow" and RivalryPanel._selected_rival_id == -1, "UI P2-7: GamePanels.bind resets all static panel view state")
 
+		# 传奇名将高管内阁 UI E2E：空缺态引导、注入传奇任命 CTO、实发津贴/契合度/内景同步与卸任恢复
+		_main.call("_open_ui_panel", "talent", 0)
+		var cab_ex: Node = panels_q.find_child("ExecutiveCabinetBar", true, false)
+		_assert(cab_ex != null and _find_label_by_substr(cab_ex, "尚无在职传奇名将") != null and _find_button_by_substr(cab_ex, "去友商名将录挖角") != null, "Executive UI 0: vacant cabinet prompts poaching when no legendary staff is hired")
+		_assert(_find_any_button_by_substr(panels_q, "任CTO") == null, "Executive UI 0b: ordinary staff cards do not expose executive appointment buttons")
+		var leg_ex: Dictionary = {
+			"id": 9951, "name": "严光华", "age": 38, "role": "hardware", "room": "lab",
+			"tech_skill": 94, "biz_skill": 78, "loyalty": 85, "affection": 50,
+			"monthly_salary": 2000, "legendary": true,
+		}
+		st_q.staff.insert(0, leg_ex)
+		TalentPanel.page_index = 0
+		_main.call("_open_ui_panel", "talent", 0)
+		var btn_cto_ex: Button = _find_button_by_substr(panels_q, "任CTO")
+		_assert(btn_cto_ex != null, "Executive UI 1: hired legendary staff card exposes '任CTO' button")
+		if btn_cto_ex != null:
+			btn_cto_ex.pressed.emit()
+		_assert(int(st_q.executives.get("cto", -1)) == 9951 and TalentSim.effective_monthly_salary(st_q, leg_ex) == 2300, "Executive UI 2: clicking '任CTO' seats executives.cto=9951 with +15% stipend (¥2300)")
+		var cab_ex2: Node = panels_q.find_child("ExecutiveCabinetBar", true, false)
+		_assert(cab_ex2 != null and _find_label_by_substr(cab_ex2, "专长契合 100%") != null and _find_label_by_substr(cab_ex2, "津贴 +15%") != null, "Executive UI 3: ExecutiveCabinetBar displays seated CTO fit badge and +15% stipend")
+		_assert(_find_label_by_substr(panels_q, "¥2300") != null and _find_button_by_substr(panels_q, "卸任CTO") != null, "Executive UI 4: legend card shows stipend salary ¥2300 and '卸任CTO' toggle")
+		var ov_ex: Node = _main.get("_office_view")
+		var rail_ex: Node = ov_ex.get("_staff_rail") if ov_ex != null else null
+		if ov_ex != null:
+			ov_ex.call("_rebuild_staff_rail")
+		_assert(rail_ex != null and _find_label_by_substr(rail_ex, "CTO") != null, "Executive UI 5: office interior roster displays gold CTO badge")
+		var btn_dis_ex: Button = _find_button_by_substr(cab_ex2, "卸任") if cab_ex2 != null else null
+		_assert(btn_dis_ex != null, "Executive UI 6: ExecutiveCabinetBar seated CTO card provides '卸任' button")
+		if btn_dis_ex != null:
+			btn_dis_ex.pressed.emit()
+		if ov_ex != null:
+			ov_ex.call("_rebuild_staff_rail")
+		_assert(int(st_q.executives.get("cto", -1)) == -1 and TalentSim.effective_monthly_salary(st_q, leg_ex) == 2000 and (rail_ex == null or _find_label_by_substr(rail_ex, "CTO") == null), "Executive UI 7: clicking '卸任' clears executives.cto=-1, restores base salary, and removes CTO badge")
+		panels_q.call("close_panel", true)
+
 		_assert(_completed_steps == 21, "P0-1 Step Sentinel: all 21 E2E steps completed without silent skip (%d/21)" % _completed_steps)
 		print("DEEP_UI_E2E_SENTINEL: steps=%d/21" % _completed_steps)
 		print("DEEP_UI_E2E_RESULTS: passed=%d failed=%d" % [_passed, _failed])

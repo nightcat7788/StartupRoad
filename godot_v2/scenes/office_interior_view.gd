@@ -148,6 +148,8 @@ var _staff_rail_sig: String = ""
 var _staff_popover: PanelContainer = null
 var _popover_body: VBoxContainer = null
 
+const _EXEC_CODES: Dictionary = {"cto": "CTO", "coo": "COO", "cfo": "CFO"}
+
 var _draw_pin_box: StyleBoxFlat = null
 var _draw_pin_hover_box: StyleBoxFlat = null
 var _draw_ambient_tag_box: StyleBoxFlat = null
@@ -157,6 +159,7 @@ var _draw_hover_box: StyleBoxFlat = null
 var _draw_floater_box: StyleBoxFlat = null
 var _draw_bubble_box: StyleBoxFlat = null
 var _draw_status_box: StyleBoxFlat = null
+var _draw_exec_tag_box: StyleBoxFlat = null
 var _cached_zone_meta: Dictionary = {}
 var _cached_lab_staff: Array = []
 var _cached_sales_staff: Array = []
@@ -273,6 +276,7 @@ func _ready() -> void:
 	_draw_floater_box = ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_GOLD, 12, 1, 0, 0, 6)
 	_draw_bubble_box = ThemeFactory.make_box(Color(1.0, 1.0, 1.0, 0.97), ThemeFactory.COL_AGENCY, 11, 2, 0, 0, 6)
 	_draw_status_box = ThemeFactory.make_box(Color(0.975, 0.984, 0.996, 0.97), ThemeFactory.COL_CARD_BORDER, 11, 2, 0, 0, 6)
+	_draw_exec_tag_box = ThemeFactory.make_box(ThemeFactory.COL_GOLD, ThemeFactory.COL_GOLD_DARK, 5, 1, 0, 0, 0)
 	_bubble_rng.seed = 19840915
 	mouse_exited.connect(func() -> void:
 		if not _hovered_zone.is_empty() or _hovered_staff_id >= 0 or not _hovered_ambient.is_empty() or _hovered_empty_desk >= 0:
@@ -832,7 +836,10 @@ func _refresh_draw_cache() -> void:
 func _rebuild_staff_rail() -> void:
 	if _staff_rail == null or state == null:
 		return
-	var sig_parts: PackedStringArray = PackedStringArray([str(_selected_staff_id)])
+	var sig_parts: PackedStringArray = PackedStringArray([
+		str(_selected_staff_id),
+		"exec:%d,%d,%d" % [int(state.executives.get("cto", -1)), int(state.executives.get("coo", -1)), int(state.executives.get("cfo", -1))],
+	])
 	for m_sig in state.staff:
 		var tid_s: int = int(m_sig.get("id", 0))
 		var loy_b: int = int(round(float(clampi(int(m_sig.get("loyalty", 80)), 0, 100)) / 5.0))
@@ -849,6 +856,8 @@ func _rebuild_staff_rail() -> void:
 		var loy: int = clampi(int(m.get("loyalty", 80)), 0, 100)
 		var r_key: String = String(m.get("room", "lab"))
 		var is_sel: bool = (_selected_staff_id == tid)
+		var exec_role: String = TalentSim.executive_role_of(state, tid)
+		var exec_code: String = String(_EXEC_CODES.get(exec_role, ""))
 
 		var item_v: VBoxContainer = VBoxContainer.new()
 		item_v.add_theme_constant_override("separation", 2)
@@ -857,12 +866,13 @@ func _rebuild_staff_rail() -> void:
 		_staff_rail.add_child(item_v)
 
 		var av_btn: TextureButton = TextureButton.new()
-		av_btn.texture_normal = _get_ringed_portrait(_staff_portrait_tex(m), loy, _room_accent(r_key), is_sel)
+		av_btn.texture_normal = _get_ringed_portrait(_staff_portrait_tex(m), loy, _room_accent(r_key), is_sel or not exec_code.is_empty())
 		av_btn.ignore_texture_size = true
 		av_btn.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
 		av_btn.custom_minimum_size = Vector2(46, 46)
 		av_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		av_btn.tooltip_text = "%s（%s · 忠诚%d）\n点击展开调岗 / 交谈" % [String(m.get("name", "")), _short_room(r_key), loy]
+		var exec_tip: String = (" · ★ %s" % exec_code) if not exec_code.is_empty() else ""
+		av_btn.tooltip_text = "%s（%s%s · 忠诚%d）\n点击展开调岗 / 交谈" % [String(m.get("name", "")), _short_room(r_key), exec_tip, loy]
 		av_btn.pressed.connect(func() -> void:
 			_selected_staff_id = -1 if _selected_staff_id == tid else tid
 			_rebuild_staff_rail()
@@ -870,8 +880,22 @@ func _rebuild_staff_rail() -> void:
 			queue_redraw()
 		)
 		item_v.add_child(av_btn)
+		if not exec_code.is_empty():
+			var ex_b: PanelContainer = PanelContainer.new()
+			ex_b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			ex_b.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_GOLD, ThemeFactory.COL_SURFACE_RAISED, 5, 1, 4, 1))
+			ex_b.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			ex_b.offset_left = -28.0
+			ex_b.offset_right = 2.0
+			ex_b.offset_top = -3.0
+			ex_b.offset_bottom = 12.0
+			var ex_l: Label = UiWidgets.make_label(exec_code, 9, Color.WHITE, true)
+			ex_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			ex_b.add_child(ex_l)
+			av_btn.add_child(ex_b)
 
-		var nm_l: Label = UiWidgets.make_label(String(m.get("name", "")), 11, ThemeFactory.COL_GOLD_DARK if is_sel else ThemeFactory.COL_TEXT, true)
+		var nm_col: Color = ThemeFactory.COL_GOLD_DARK if (is_sel or not exec_code.is_empty()) else ThemeFactory.COL_TEXT
+		var nm_l: Label = UiWidgets.make_label(String(m.get("name", "")), 11, nm_col, true)
 		nm_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		item_v.add_child(nm_l)
 
@@ -971,11 +995,17 @@ func _rebuild_staff_popover() -> void:
 	var name_h: HBoxContainer = HBoxContainer.new()
 	name_h.add_theme_constant_override("separation", 6)
 	info_v.add_child(name_h)
+	var exec_role_p: String = TalentSim.executive_role_of(state, tid) if state != null else ""
+	var exec_code_p: String = String(_EXEC_CODES.get(exec_role_p, ""))
+	if not exec_code_p.is_empty():
+		name_h.add_child(UiWidgets.make_badge(exec_code_p, ThemeFactory.COL_GOLD, Color.WHITE))
 	var star_s: String = " ★" if aff >= 80 else ""
 	name_h.add_child(UiWidgets.make_label("%s · %s%s" % [String(m.get("name", "")), _short_room(r_key), star_s], 15, ThemeFactory.COL_TEXT, true))
 
-	info_v.add_child(UiWidgets.make_label("研发: %d · 商务: %d  |  满意度: %d%% · 月薪: ¥%d" % [
-		int(m.get("tech_skill", 60)), int(m.get("biz_skill", 60)), loy, int(m.get("monthly_salary", 600))
+	var eff_sal_p: int = TalentSim.effective_monthly_salary(state, m) if state != null else int(m.get("monthly_salary", 600))
+	var sal_suf_p: String = " (+15%津贴)" if not exec_code_p.is_empty() else ""
+	info_v.add_child(UiWidgets.make_label("研发: %d · 商务: %d  |  满意度: %d%% · 月薪: ¥%d%s" % [
+		int(m.get("tech_skill", 60)), int(m.get("biz_skill", 60)), loy, eff_sal_p, sal_suf_p
 	], 11, ThemeFactory.COL_TEXT_SUB))
 
 	var b_cls: Button = Button.new()
@@ -1718,11 +1748,14 @@ func _draw_staff_actor(feet: Vector2, ch_h: float, member: Dictionary, char_key_
 	var is_sel: bool = (_selected_staff_id == tid)
 	var is_leg: bool = bool(member.get("legendary", false))
 	var is_partner: bool = int(member.get("affection", 40)) >= 80
+	var exec_role: String = TalentSim.executive_role_of(state, tid) if state != null else ""
+	var exec_code: String = String(_EXEC_CODES.get(exec_role, ""))
+	var is_exec: bool = not exec_code.is_empty()
 	var loy: int = clampi(int(member.get("loyalty", 80)), 0, 100)
-	var ring_c: Color = ThemeFactory.COL_GOLD if (is_hov or is_sel) else (ThemeFactory.COL_RED if loy < 60 else (ThemeFactory.COL_GOLD if (is_leg or is_partner) else dept_col))
+	var ring_c: Color = ThemeFactory.COL_GOLD if (is_hov or is_sel) else (ThemeFactory.COL_RED if loy < 60 else (ThemeFactory.COL_GOLD if (is_exec or is_leg or is_partner) else dept_col))
 
 	var char_key: String = char_key_in if not char_key_in.is_empty() else pick_staff_char_key(member, {})
-	var body_r: Rect2 = _draw_painterly_person(feet, ch_h, char_key, pose, flip_t, _anim_t + float(tid) * 1.1, is_leg or is_partner, is_hov, is_sel, move_speed, walk_phase)
+	var body_r: Rect2 = _draw_painterly_person(feet, ch_h, char_key, pose, flip_t, _anim_t + float(tid) * 1.1, is_exec or is_leg or is_partner, is_hov, is_sel, move_speed, walk_phase)
 
 	# 仅在忠诚告警（<60）时显示醒目红泡，平时零冗余对话气泡遮挡建筑
 	if loy < 60 and not is_hov:
@@ -1732,7 +1765,7 @@ func _draw_staff_actor(feet: Vector2, ch_h: float, member: Dictionary, char_key_
 		draw_style_box(_draw_alert_box, br)
 		draw_string(bold_font, br.position + Vector2(6.0, 12.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)
 
-	var nr: Rect2 = _draw_mini_nameplate(feet, String(member.get("name", "")), ring_c, loy, bold_font)
+	var nr: Rect2 = _draw_mini_nameplate(feet, String(member.get("name", "")), ring_c, loy, bold_font, exec_code)
 	_staff_rects[tid] = body_r.merge(nr)
 
 	# 对照设计图 #14：员工状态气泡（研发灵感就绪 / 忠诚稳定）常态浮现于头顶，忠诚告警仍沿用红泡
@@ -1894,9 +1927,13 @@ func _draw_dashed_rect(r: Rect2, col: Color, width: float = 1.2, dash: float = 5
 		y += step
 
 
-func _draw_mini_nameplate(feet_pos: Vector2, nm: String, border_c: Color, loy: int, bold_font: Font) -> Rect2:
+func _draw_mini_nameplate(feet_pos: Vector2, nm: String, border_c: Color, loy: int, bold_font: Font, exec_code: String = "") -> Rect2:
 	var has_bar: bool = loy >= 0
-	var nw: float = maxf(44.0, bold_font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x)
+	var has_exec: bool = not exec_code.is_empty() and _draw_exec_tag_box != null
+	var tag_w: float = (bold_font.get_string_size(exec_code, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x + 8.0) if has_exec else 0.0
+	var nm_w: float = bold_font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
+	var content_w: float = (tag_w + 4.0 + nm_w) if has_exec else nm_w
+	var nw: float = maxf(44.0, content_w)
 	var h_box: float = 20.0 if has_bar else 17.0
 	var nr: Rect2 = Rect2(feet_pos.x - nw * 0.5 - 8.0, feet_pos.y + 5.0, nw + 16.0, h_box)
 	# 自动避让左下「在编团队」头像栏，绝不把员工名牌压在底栏后面
@@ -1906,8 +1943,13 @@ func _draw_mini_nameplate(feet_pos: Vector2, nm: String, border_c: Color, loy: i
 			nr.position.y = minf(nr.position.y, dock_r.position.y - h_box - 4.0)
 	_draw_name_box.border_color = border_c
 	draw_style_box(_draw_name_box, nr)
-	var real_w: float = bold_font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
-	draw_string(bold_font, Vector2(nr.position.x + (nr.size.x - real_w) * 0.5, nr.position.y + 12.0), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_TEXT)
+	var start_x: float = nr.position.x + (nr.size.x - content_w) * 0.5
+	if has_exec:
+		draw_style_box(_draw_exec_tag_box, Rect2(start_x, nr.position.y + 2.0, tag_w, 12.0))
+		draw_string(bold_font, Vector2(start_x + 4.0, nr.position.y + 11.0), exec_code, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
+		draw_string(bold_font, Vector2(start_x + tag_w + 4.0, nr.position.y + 12.0), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_TEXT)
+	else:
+		draw_string(bold_font, Vector2(start_x, nr.position.y + 12.0), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_TEXT)
 	if has_bar:
 		var loy_col: Color = ThemeFactory.COL_GREEN if loy >= 80 else (ThemeFactory.COL_GOLD if loy >= 60 else ThemeFactory.COL_RED)
 		var bw: float = nr.size.x - 14.0
@@ -1928,6 +1970,12 @@ func _draw_staff_hover_card(anchor_top: Vector2, member: Dictionary, bold_font: 
 		draw_texture_rect(ctex, Rect2(r.position + Vector2(9.0, 11.0), Vector2(40.0, 40.0)), false)
 	var r_key: String = String(member.get("room", "lab"))
 	draw_string(bold_font, r.position + Vector2(56.0, 22.0), "%s · %s" % [String(member.get("name", "")), _short_room(r_key)], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ThemeFactory.COL_TEXT)
+	var exec_role_h: String = TalentSim.executive_role_of(state, int(member.get("id", 0))) if state != null else ""
+	var exec_code_h: String = String(_EXEC_CODES.get(exec_role_h, ""))
+	if not exec_code_h.is_empty() and _draw_exec_tag_box != null:
+		var tag_r: Rect2 = Rect2(r.end.x - 36.0, r.position.y + 8.0, 28.0, 14.0)
+		draw_style_box(_draw_exec_tag_box, tag_r)
+		draw_string(bold_font, Vector2(tag_r.position.x + 4.0, tag_r.position.y + 10.5), exec_code_h, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
 	draw_string(bold_font, r.position + Vector2(56.0, 38.0), "技%d · 商%d · 忠%d" % [int(member.get("tech_skill", 60)), int(member.get("biz_skill", 60)), int(member.get("loyalty", 80))], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_TEXT_SUB)
 	draw_string(bold_font, r.position + Vector2(56.0, 53.0), "点击调岗 / 深度交谈 →", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_PRIMARY)
 
