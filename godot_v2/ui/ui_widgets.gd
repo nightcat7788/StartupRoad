@@ -2227,3 +2227,366 @@ static func make_score_diagnosis_card(
 				act_row.add_child(btn)
 
 	return card
+
+
+# ==============================================================================
+# 商业级主副双栏统一底座（MasterDetailSplit / MasterListRow / BatchMenuButton / ↑↓导航）
+# ==============================================================================
+const MASTER_DETAIL_NARROW_BP: float = 960.0
+static var _master_nav_cb: Callable = Callable()
+
+
+static func register_master_nav(on_step: Callable) -> void:
+	_master_nav_cb = on_step
+
+
+static func clear_master_nav() -> void:
+	_master_nav_cb = Callable()
+
+
+static func step_master_nav(delta: int) -> bool:
+	if delta == 0 or not _master_nav_cb.is_valid():
+		return false
+	var res: Variant = _master_nav_cb.call(delta)
+	if res is bool:
+		return bool(res)
+	return true
+
+
+static func _make_master_row_badge(text: String, bg: Color, fg: Color) -> PanelContainer:
+	var pc: PanelContainer = PanelContainer.new()
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var hairline_c: Color = Color(fg.r, fg.g, fg.b, 0.26) if bg.get_luminance() > 0.65 else bg.darkened(0.18)
+	pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(bg, hairline_c, 7, 1, 7, 1))
+	var l: Label = make_label(text, 12, fg, true)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_child(l)
+	return pc
+
+
+static func make_master_detail_split(
+	vp_w: float,
+	detail_active_narrow: bool = false,
+	on_back_narrow: Callable = Callable(),
+	left_ratio: float = 0.38,
+	min_height: float = 440.0,
+	ctrl_name: String = "MasterDetailSplit"
+) -> Dictionary:
+	var is_narrow: bool = vp_w < MASTER_DETAIL_NARROW_BP
+	var l_ratio: float = clampf(left_ratio, 0.20, 0.70)
+	var eff_min_h: float = maxf(0.0, min_height)
+
+	var left_host: PanelContainer = PanelContainer.new()
+	left_host.name = "MasterLeftHost"
+	left_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left_host.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_CARD_BORDER, 10, 1, 8, 8, 0))
+
+	var left_scroll: ScrollContainer = ScrollContainer.new()
+	left_scroll.name = "MasterLeftScroll"
+	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left_scroll.follow_focus = true
+	left_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left_host.add_child(left_scroll)
+
+	var left_vbox: VBoxContainer = VBoxContainer.new()
+	left_vbox.name = "MasterLeftVBox"
+	left_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_vbox.add_theme_constant_override("separation", 6)
+	left_scroll.add_child(left_vbox)
+
+	var right_host: PanelContainer = PanelContainer.new()
+	right_host.name = "MasterRightHost"
+	right_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var sb_right: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_SURFACE, ThemeFactory.COL_CARD_BORDER, 10, 1, 12, 10, 4)
+	sb_right.shadow_color = Color(0.06, 0.10, 0.18, 0.08)
+	right_host.add_theme_stylebox_override("panel", sb_right)
+
+	var right_scroll: ScrollContainer = ScrollContainer.new()
+	right_scroll.name = "MasterRightScroll"
+	right_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	right_scroll.follow_focus = true
+	right_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_host.add_child(right_scroll)
+
+	var right_vbox: VBoxContainer = VBoxContainer.new()
+	right_vbox.name = "MasterRightVBox"
+	right_vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_vbox.add_theme_constant_override("separation", 8)
+	right_scroll.add_child(right_vbox)
+
+	var root: Control = null
+	if not is_narrow:
+		var hb: HBoxContainer = HBoxContainer.new()
+		hb.name = ctrl_name
+		hb.add_theme_constant_override("separation", 12)
+		hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		hb.custom_minimum_size = Vector2(0.0, eff_min_h)
+		left_host.size_flags_stretch_ratio = l_ratio
+		right_host.size_flags_stretch_ratio = 1.0 - l_ratio
+		hb.add_child(left_host)
+		hb.add_child(right_host)
+		root = hb
+	else:
+		var vb: VBoxContainer = VBoxContainer.new()
+		vb.name = ctrl_name
+		vb.add_theme_constant_override("separation", 8)
+		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		vb.custom_minimum_size = Vector2(0.0, eff_min_h)
+		if detail_active_narrow:
+			var back_row: HBoxContainer = HBoxContainer.new()
+			back_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var back_btn: Button = Button.new()
+			back_btn.name = "MasterBackBtn"
+			back_btn.text = "← 返回列表"
+			back_btn.custom_minimum_size = Vector2(0.0, ThemeFactory.eff_btn_height(32.0))
+			back_btn.add_theme_font_override("font", ThemeFactory.get_bold_font())
+			back_btn.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
+			ThemeFactory.style_ghost_button(back_btn, ThemeFactory.COL_PRIMARY, 7)
+			attach_button_juice(back_btn)
+			back_btn.pressed.connect(func() -> void:
+				AudioSynth.play_ui("click")
+				if on_back_narrow.is_valid():
+					on_back_narrow.call()
+			)
+			back_row.add_child(back_btn)
+			vb.add_child(back_row)
+		left_host.visible = not detail_active_narrow
+		right_host.visible = detail_active_narrow
+		vb.add_child(left_host)
+		vb.add_child(right_host)
+		root = vb
+
+	root.set_meta("master_detail_split", true)
+	root.set_meta("md_base_min_h", eff_min_h)
+	return {
+		"root": root,
+		"left_host": left_host,
+		"right_host": right_host,
+		"left_scroll": left_scroll,
+		"left_vbox": left_vbox,
+		"right_scroll": right_scroll,
+		"right_vbox": right_vbox,
+		"is_narrow": is_narrow,
+	}
+
+
+static func make_master_list_row(
+	title: String,
+	status_text: String,
+	status_bg: Color,
+	status_fg: Color,
+	kpi_text: String,
+	kpi_col: Color,
+	is_selected: bool,
+	on_select: Callable,
+	icon_tex: Texture2D = null,
+	subtitle: String = "",
+	accent_col: Color = ThemeFactory.COL_PRIMARY,
+	badge2_text: String = "",
+	badge2_bg: Color = Color(0, 0, 0, 0),
+	badge2_fg: Color = Color(0, 0, 0, 0)
+) -> PanelContainer:
+	var pc: PanelContainer = PanelContainer.new()
+	pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pc.custom_minimum_size = Vector2(0.0, 56.0)
+	pc.mouse_filter = Control.MOUSE_FILTER_PASS
+	pc.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	pc.set_meta("master_list_row", true)
+	pc.set_meta("is_selected", is_selected)
+
+	if is_selected:
+		var sel_bg: Color = accent_col.lerp(ThemeFactory.COL_SURFACE, 0.88)
+		var sb_sel: StyleBoxFlat = ThemeFactory.make_box(sel_bg, accent_col, 9, 2, 12, 7, 1)
+		sb_sel.shadow_color = Color(0.06, 0.10, 0.18, 0.06)
+		pc.add_theme_stylebox_override("panel", sb_sel)
+		pc.draw.connect(func() -> void:
+			if is_instance_valid(pc) and pc.size.y > 10.0:
+				pc.draw_rect(Rect2(2.0, 5.0, 4.0, maxf(0.0, pc.size.y - 10.0)), accent_col, true)
+		)
+	else:
+		var sb_norm: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_BORDER_LIGHT, 9, 1, 10, 7, 0)
+		var sb_hov: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_HOVER, ThemeFactory.COL_CARD_BORDER, 9, 1, 10, 7, 0)
+		pc.add_theme_stylebox_override("panel", sb_norm)
+		pc.mouse_entered.connect(func() -> void:
+			if is_instance_valid(pc):
+				pc.add_theme_stylebox_override("panel", sb_hov)
+		)
+		pc.mouse_exited.connect(func() -> void:
+			if is_instance_valid(pc):
+				pc.add_theme_stylebox_override("panel", sb_norm)
+		)
+
+	pc.gui_input.connect(func(ev: InputEvent) -> void:
+		if not (ev is InputEventMouseButton):
+			return
+		var mb_ev: InputEventMouseButton = ev as InputEventMouseButton
+		if mb_ev.button_index != MOUSE_BUTTON_LEFT:
+			return
+		if mb_ev.pressed:
+			pc.set_meta("_mlr_down", true)
+			pc.set_meta("_mlr_down_pos", mb_ev.global_position)
+		elif bool(pc.get_meta("_mlr_down", false)):
+			pc.set_meta("_mlr_down", false)
+			var down_pos: Vector2 = pc.get_meta("_mlr_down_pos", mb_ev.global_position) as Vector2
+			if mb_ev.global_position.distance_to(down_pos) < 10.0:
+				AudioSynth.play_ui("click")
+				if on_select.is_valid():
+					on_select.call()
+				pc.accept_event()
+	)
+
+	var hb: HBoxContainer = HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 9)
+	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_child(hb)
+
+	if icon_tex != null:
+		var thumb: PanelContainer = PanelContainer.new()
+		thumb.custom_minimum_size = Vector2(36.0, 36.0)
+		thumb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		thumb.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
+		thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var thumb_bd: Color = accent_col if is_selected else ThemeFactory.COL_BORDER_LIGHT
+		thumb.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, thumb_bd, 8, 1, 2, 2))
+		var tr: TextureRect = TextureRect.new()
+		tr.texture = icon_tex
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.custom_minimum_size = Vector2(32.0, 32.0)
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		thumb.add_child(tr)
+		hb.add_child(thumb)
+
+	var mid_vb: VBoxContainer = VBoxContainer.new()
+	mid_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid_vb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mid_vb.add_theme_constant_override("separation", 3)
+	mid_vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_child(mid_vb)
+
+	var title_l: Label = make_label(title, 13, ThemeFactory.COL_TEXT, true)
+	title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_l.clip_text = true
+	title_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mid_vb.add_child(title_l)
+
+	if not status_text.is_empty() or not badge2_text.is_empty() or not subtitle.is_empty():
+		var meta_hb: HBoxContainer = HBoxContainer.new()
+		meta_hb.add_theme_constant_override("separation", 5)
+		meta_hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		meta_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if not status_text.is_empty():
+			meta_hb.add_child(_make_master_row_badge(status_text, status_bg, status_fg))
+		if not badge2_text.is_empty():
+			var b2_bg: Color = badge2_bg if badge2_bg.a > 0.01 else ThemeFactory.COL_SURFACE_ALT
+			var b2_fg: Color = badge2_fg if badge2_fg.a > 0.01 else ThemeFactory.COL_TEXT_SUB
+			meta_hb.add_child(_make_master_row_badge(badge2_text, b2_bg, b2_fg))
+		if not subtitle.is_empty():
+			var sub_l: Label = make_label(subtitle, 12, ThemeFactory.COL_MUTED)
+			sub_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			sub_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			sub_l.clip_text = true
+			sub_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			sub_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			meta_hb.add_child(sub_l)
+		mid_vb.add_child(meta_hb)
+
+	if not kpi_text.is_empty():
+		var kpi_fs: int = ThemeFactory.eff_font_size(13)
+		var kpi_tw: float = ThemeFactory.get_bold_font().get_string_size(kpi_text, HORIZONTAL_ALIGNMENT_LEFT, -1, kpi_fs).x
+		var kpi_l: Label = make_label(kpi_text, 13, kpi_col, true)
+		kpi_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		kpi_l.size_flags_horizontal = Control.SIZE_SHRINK_END
+		kpi_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		kpi_l.custom_minimum_size = Vector2(clampf(ceilf(kpi_tw) + 4.0, 44.0, 118.0), 0.0)
+		kpi_l.clip_text = true
+		kpi_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		kpi_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hb.add_child(kpi_l)
+
+	return pc
+
+
+static func make_batch_menu_button(
+	label_text: String,
+	items: Array,
+	on_pick: Callable,
+	accent: Color = ThemeFactory.COL_PRIMARY,
+	ctrl_name: String = "BatchMenuBtn"
+) -> MenuButton:
+	var mb: MenuButton = MenuButton.new()
+	mb.name = ctrl_name
+	mb.text = label_text
+	mb.flat = false
+	mb.focus_mode = Control.FOCUS_NONE
+	mb.custom_minimum_size = Vector2(0.0, ThemeFactory.eff_btn_height(28.0))
+	mb.add_theme_font_override("font", ThemeFactory.get_bold_font())
+	mb.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
+	ThemeFactory.style_ghost_button(mb, accent, 8)
+	attach_button_juice(mb)
+
+	var popup: PopupMenu = mb.get_popup()
+	popup.clear()
+	var sb_panel: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 9, 1, 6, 6, 8)
+	sb_panel.shadow_color = Color(0.06, 0.10, 0.18, 0.16)
+	sb_panel.shadow_offset = Vector2(0.0, 4.0)
+	var sb_hover: StyleBoxFlat = ThemeFactory.make_box(accent.lerp(ThemeFactory.COL_SURFACE, 0.88), accent, 6, 1, 8, 4, 0)
+	var sb_sep: StyleBoxFlat = StyleBoxFlat.new()
+	sb_sep.bg_color = ThemeFactory.COL_BORDER_LIGHT
+	sb_sep.content_margin_top = 1
+	sb_sep.content_margin_bottom = 1
+	popup.add_theme_stylebox_override("panel", sb_panel)
+	popup.add_theme_stylebox_override("hover", sb_hover)
+	popup.add_theme_stylebox_override("separator", sb_sep)
+	popup.add_theme_font_override("font", ThemeFactory.get_cjk_font())
+	popup.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
+	popup.add_theme_color_override("font_color", ThemeFactory.COL_TEXT)
+	popup.add_theme_color_override("font_hover_color", ThemeFactory.COL_BRAND_NAVY)
+	popup.add_theme_color_override("font_disabled_color", ThemeFactory.COL_MUTED)
+	popup.add_theme_color_override("font_separator_color", ThemeFactory.COL_TEXT_SUB)
+	popup.add_theme_constant_override("v_separation", 6)
+	popup.add_theme_constant_override("h_separation", 8)
+
+	var id_map: Array[String] = []
+	var seq_id: int = 0
+	for raw_it in items:
+		if not (raw_it is Dictionary):
+			continue
+		var it: Dictionary = raw_it as Dictionary
+		if bool(it.get("separator", false)):
+			popup.add_separator(String(it.get("label", "")))
+			continue
+		var item_id: String = String(it.get("id", ""))
+		var item_lbl: String = String(it.get("label", item_id))
+		var is_dis: bool = bool(it.get("disabled", false))
+		var item_idx: int = popup.item_count
+		popup.add_item(item_lbl, seq_id)
+		popup.set_item_disabled(item_idx, is_dis)
+		popup.set_item_metadata(item_idx, item_id)
+		id_map.append(item_id)
+		seq_id += 1
+	popup.set_meta("batch_item_ids", id_map)
+	if id_map.is_empty():
+		mb.disabled = true
+
+	popup.id_pressed.connect(func(pressed_id: int) -> void:
+		var chosen_id: String = ""
+		var idx: int = popup.get_item_index(pressed_id)
+		if idx >= 0:
+			chosen_id = String(popup.get_item_metadata(idx))
+		elif pressed_id >= 0 and pressed_id < id_map.size():
+			chosen_id = id_map[pressed_id]
+		AudioSynth.play_ui("click")
+		if on_pick.is_valid():
+			on_pick.call(chosen_id)
+	)
+	return mb
