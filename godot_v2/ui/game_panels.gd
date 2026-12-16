@@ -466,7 +466,7 @@ func open_notice_panel(panel_id: String, payload: Dictionary, remaining_count: i
 func open_panel(panel_id: String, arg: int = -1) -> void:
 	if _close_tw != null and _close_tw.is_valid():
 		_close_tw.kill()
-	_close_tw = null
+	_close_tw = null; UiWidgets.cancel_slide_in(_modal_center)
 	UiWidgets.clear_master_nav()
 	_current_panel = panel_id
 	_current_arg = arg
@@ -540,11 +540,10 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 		_drawer_card.modulate.a = 0.0
 		var tw: Tween = _drawer_card.create_tween().set_parallel(true)
 		_drawer_card.set_meta("_drawer_tw", tw)
-		tw.tween_property(_drawer_card, "position:x", target_x, 0.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.tween_property(_drawer_card, "modulate:a", 1.0, 0.16)
+		tw.tween_property(_drawer_card, "position:x", target_x, 0.18).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_drawer_card, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 	else:
-		UiWidgets.animate_fade_in(_modal_card)
-		# 关闭按钮按设计不进入键盘焦点链；Esc 由面板统一处理。
+		UiWidgets.animate_fade_in(_modal_card, _modal_center)
 	panel_opened.emit(panel_id)
 	if panel_id in ["newspaper", "monthly_gazette", "report"]:
 		sfx_requested.emit("paper")
@@ -555,7 +554,7 @@ func close_panel(force: bool = false) -> void:
 		return
 	if _close_tw != null and _close_tw.is_valid():
 		_close_tw.kill()
-	_close_tw = null
+	_close_tw = null; UiWidgets.cancel_slide_in(_modal_center)
 	UiWidgets.clear_master_nav()
 	var was_open: bool = visible and not _current_panel.is_empty()
 	if was_open and _current_panel == "inbox" and state != null:

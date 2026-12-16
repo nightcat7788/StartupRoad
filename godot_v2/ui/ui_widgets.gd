@@ -68,7 +68,7 @@ static func make_kpi_tile(title: String, value: String, accent: Color = ThemeFac
 	var sb_k: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED if bg == ThemeFactory.COL_SURFACE else bg, ThemeFactory.COL_CARD_BORDER, 12, 1, 16, 10, 4)
 	sb_k.border_width_left = 4
 	sb_k.border_color = ThemeFactory.COL_CARD_BORDER
-	sb_k.shadow_color = Color(0.06, 0.10, 0.18, 0.08)
+	sb_k.shadow_color = ThemeFactory.COL_SHADOW
 	pc.add_theme_stylebox_override("panel", sb_k)
 	pc.draw.connect(func() -> void:
 		pc.draw_rect(Rect2(1.0, 3.0, 4.5, maxf(0.0, pc.size.y - 6.0)), spine_col, true)
@@ -78,7 +78,9 @@ static func make_kpi_tile(title: String, value: String, accent: Color = ThemeFac
 	pc.add_child(vb)
 	vb.add_child(make_label(title, 12, ThemeFactory.COL_TEXT_SUB, true))
 	var val_col: Color = accent if (accent.s > 0.20 and button_safe_value_hue(accent)) else ThemeFactory.COL_TEXT
-	vb.add_child(make_label(value, 24, val_col, true))
+	var val_lbl: Label = make_label(value, 26, val_col, true)
+	val_lbl.add_theme_font_override("font", ThemeFactory.get_mono_bold_font())
+	vb.add_child(val_lbl)
 	return pc
 
 
@@ -315,12 +317,12 @@ static func make_stat_bar(label_text: String, val: int, max_val: int, bar_col: C
 
 
 static func make_card(accent_left: Color = Color(0, 0, 0, 0), bg: Color = ThemeFactory.COL_SURFACE) -> PanelContainer:
-	# v3.2 Opt1 实体瓷白展柜卡：纯白卡面 + 2px 物理底棱厚度 + 左侧 4px 现代语义脊条
+	# v3.2 现代冷瓷卡片：1px 细冷线 + 柔和冷色投影 + 左侧 4px 语义脊条
 	var pc: PanelContainer = PanelContainer.new()
 	var has_acc: bool = accent_left.a > 0.01 and accent_left.s > 0.15
-	var sb: StyleBoxFlat = ThemeFactory.make_box(bg, ThemeFactory.COL_CARD_BORDER, 10, 1, 15, 11, 5)
-	sb.border_width_bottom = 2
-	sb.shadow_color = Color(0.08, 0.13, 0.22, 0.11)
+	var sb: StyleBoxFlat = ThemeFactory.make_box(bg, ThemeFactory.COL_CARD_BORDER, 10, 1, 15, 11, 4)
+	sb.border_width_bottom = 1
+	sb.shadow_color = Color(0.051, 0.090, 0.161, 0.09)
 	pc.add_theme_stylebox_override("panel", sb)
 	if has_acc:
 		pc.draw.connect(func() -> void:
@@ -393,19 +395,36 @@ static func make_product_thumb(category_id: int, sz: int = 58, bg: Color = Theme
 	return pc
 
 
-static func animate_fade_in(ctrl: Control) -> void:
+static func cancel_slide_in(slide_host: Control) -> void:
+	if slide_host == null or not is_instance_valid(slide_host):
+		return
+	if slide_host.has_meta("_open_y_tw"):
+		var prev_ytw: Variant = slide_host.get_meta("_open_y_tw")
+		if prev_ytw is Tween and (prev_ytw as Tween).is_valid():
+			(prev_ytw as Tween).kill()
+		slide_host.remove_meta("_open_y_tw")
+		slide_host.position.y = 0.0
+
+
+static func animate_fade_in(ctrl: Control, slide_host: Control = null) -> void:
 	if ctrl.has_meta("_fade_tw"):
 		var prev_tw: Variant = ctrl.get_meta("_fade_tw")
 		if prev_tw is Tween and (prev_tw as Tween).is_valid():
 			(prev_tw as Tween).kill()
+	cancel_slide_in(slide_host)
 	ctrl.modulate.a = 0.0
 	var ref_sz: Vector2 = ctrl.custom_minimum_size if (ctrl.custom_minimum_size.x >= 100.0 and ctrl.custom_minimum_size.y >= 100.0) else ctrl.size
 	ctrl.pivot_offset = ref_sz * 0.5
 	ctrl.scale = Vector2(GameFeelConfig.MODAL_START_SCALE, GameFeelConfig.MODAL_START_SCALE)
 	var tw: Tween = ctrl.create_tween().set_parallel(true)
 	ctrl.set_meta("_fade_tw", tw)
-	tw.tween_property(ctrl, "modulate:a", 1.0, GameFeelConfig.MODAL_POP_DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(ctrl, "scale", Vector2.ONE, GameFeelConfig.MODAL_POP_DURATION).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ctrl, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ctrl, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
+	if slide_host != null and is_instance_valid(slide_host) and DisplayServer.get_name() != "headless":
+		slide_host.position.y = 12.0
+		var ytw: Tween = slide_host.create_tween()
+		slide_host.set_meta("_open_y_tw", ytw)
+		ytw.tween_property(slide_host, "position:y", 0.0, 0.18).set_trans(Tween.TRANS_QUINT).set_ease(Tween.EASE_OUT)
 
 
 # 12 个月收支与净变动可视化柱状+折线图表（完整支持正负零基线）
@@ -787,11 +806,11 @@ static func style_console_key(btn: Button, active: bool = false, accent: Color =
 		var act_bg: Color = ThemeFactory.COL_GOLD if (accent == ThemeFactory.COL_GOLD or accent == ThemeFactory.COL_AMBER) else accent
 		var sb_a: StyleBoxFlat = ThemeFactory.make_box(act_bg, act_bg.darkened(0.24), 8, 1, px, py, 2)
 		sb_a.border_width_top = 1
-		sb_a.border_width_bottom = 3
-		sb_a.shadow_color = Color(0.06, 0.10, 0.18, 0.14)
+		sb_a.border_width_bottom = 1
+		sb_a.shadow_color = ThemeFactory.COL_SHADOW
 		var sb_ah: StyleBoxFlat = ThemeFactory.make_box(act_bg.lightened(0.06), act_bg.darkened(0.20), 8, 1, px, py, 2)
-		sb_ah.border_width_bottom = 3
-		var sb_ap: StyleBoxFlat = ThemeFactory.make_box(act_bg.darkened(0.10), act_bg.darkened(0.28), 8, 1, px, py + 1, 0)
+		sb_ah.border_width_bottom = 1
+		var sb_ap: StyleBoxFlat = ThemeFactory.make_box(act_bg.darkened(0.10), act_bg.darkened(0.28), 8, 1, px, py, 0)
 		sb_ap.border_width_bottom = 1
 		btn.add_theme_stylebox_override("normal", sb_a)
 		btn.add_theme_stylebox_override("hover", sb_ah)
@@ -812,11 +831,11 @@ static func style_console_key(btn: Button, active: bool = false, accent: Color =
 		var bg_h: Color = bg_n.darkened(0.05) if bg_n != ThemeFactory.COL_SURFACE_RAISED else ThemeFactory.COL_SURFACE_HOVER
 		var fg_n: Color = ThemeFactory.COL_RED_DARK if is_danger else (ThemeFactory.COL_AMBER_HOVER if is_amber else (ThemeFactory.COL_AGENCY_DARK if is_agency else (ThemeFactory.COL_GREEN_DARK if is_green else ThemeFactory.COL_BRAND_NAVY)))
 		var sb_n: StyleBoxFlat = ThemeFactory.make_box(bg_n, bd_n, 8, 1, px, py, 1)
-		sb_n.border_width_bottom = 3
-		sb_n.shadow_color = Color(0.06, 0.10, 0.18, 0.08)
+		sb_n.border_width_bottom = 1
+		sb_n.shadow_color = Color(0.051, 0.090, 0.161, 0.08)
 		var sb_h: StyleBoxFlat = ThemeFactory.make_box(bg_h, bd_n.darkened(0.14), 8, 1, px, py, 2)
-		sb_h.border_width_bottom = 3
-		var sb_p: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_BORDER, 8, 1, px, py + 1, 0)
+		sb_h.border_width_bottom = 1
+		var sb_p: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_BORDER, 8, 1, px, py, 0)
 		sb_p.border_width_bottom = 1
 		btn.add_theme_stylebox_override("normal", sb_n)
 		btn.add_theme_stylebox_override("hover", sb_h)
@@ -921,10 +940,11 @@ class BrassModalShell extends PanelContainer:
 			queue_redraw()
 
 	func _rebuild_boxes() -> void:
-		_outer_sb = ThemeFactory.make_box(canvas_col, ThemeFactory.COL_BORDER, 14, 2, 0, 0, 28)
-		_outer_sb.border_width_bottom = 4
-		_outer_sb.shadow_color = Color(0.04, 0.08, 0.16, 0.34)
-		_outer_sb.shadow_offset = Vector2(0, 10)
+		# v3.2 现代 1px 细冷线弹窗外壳 + 柔和冷色投影（彻底移除 4px 拟物厚底边）
+		_outer_sb = ThemeFactory.make_box(canvas_col, ThemeFactory.COL_HUD_BORDER, 14, 1, 0, 0, 24)
+		_outer_sb.border_width_bottom = 1
+		_outer_sb.shadow_color = Color(0.051, 0.090, 0.161, 0.22)
+		_outer_sb.shadow_offset = Vector2(0, 8)
 
 	func _draw() -> void:
 		var w: float = size.x
@@ -932,8 +952,8 @@ class BrassModalShell extends PanelContainer:
 		if w < 24.0 or h < 24.0:
 			return
 		draw_style_box(_outer_sb, Rect2(0, 0, w, h))
-		# 顶部 1.6px 瓷白镜面高光（纯净现代圆角窗体，去除旧版四角装饰）
-		draw_line(Vector2(20.0, 2.2), Vector2(w - 20.0, 2.2), Color(1.0, 1.0, 1.0, 0.84), 1.6)
+		# 顶部 1px 极淡瓷白镜面高光
+		draw_line(Vector2(18.0, 1.2), Vector2(w - 18.0, 1.2), Color(1.0, 1.0, 1.0, 0.65), 1.0)
 
 
 class GameStageFrame extends PanelContainer:
@@ -968,12 +988,12 @@ class GameStageFrame extends PanelContainer:
 		sb.content_margin_bottom = pad_y + 2
 		add_theme_stylebox_override("panel", sb)
 		var is_neutral: bool = accent_col.s < 0.14
-		_outer_sb = ThemeFactory.make_box(bg_col, ThemeFactory.COL_CARD_BORDER, 11, 1, 0, 0, 6)
+		_outer_sb = ThemeFactory.make_box(bg_col, ThemeFactory.COL_CARD_BORDER, 11, 1, 0, 0, 5)
 		_outer_sb.border_width_top = 3 if not is_neutral else 1
-		_outer_sb.border_width_bottom = 2
+		_outer_sb.border_width_bottom = 1
 		if not is_neutral:
 			_outer_sb.border_color = ThemeFactory.COL_CARD_BORDER
-		_outer_sb.shadow_color = Color(0.06, 0.10, 0.18, 0.11)
+		_outer_sb.shadow_color = ThemeFactory.COL_SHADOW
 		_outer_sb.shadow_offset = Vector2(0, 3)
 
 	func _draw() -> void:
@@ -1022,9 +1042,9 @@ class ProductPedestal extends Control:
 		custom_minimum_size = Vector2(p_size, p_size)
 		size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_box_sb = ThemeFactory.make_box(ThemeFactory.COL_BAY_SOFT, ThemeFactory.COL_CARD_BORDER, 10, 1, 0, 0, 2)
-		_box_sb.border_width_top = 2
-		_box_sb.border_width_bottom = 2
-		_box_sb.shadow_color = Color(0.06, 0.10, 0.18, 0.10)
+		_box_sb.border_width_top = 1
+		_box_sb.border_width_bottom = 1
+		_box_sb.shadow_color = Color(0.051, 0.090, 0.161, 0.10)
 		if not badge_txt.is_empty():
 			_badge_sb = ThemeFactory.make_box(badge_bg, badge_fg.lerp(badge_bg, 0.55), 4, 1, 0, 0)
 
@@ -1584,9 +1604,9 @@ class OctagonalBrandCrest extends Control:
 		custom_minimum_size = Vector2(218, 50)
 		size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_sb_main = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_AGENCY, 14, 2, 0, 0, 6)
-		_sb_main.border_width_bottom = 3
-		_sb_main.shadow_color = Color(0.08, 0.13, 0.22, 0.16)
+		_sb_main = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_AGENCY, 14, 1, 0, 0, 6)
+		_sb_main.border_width_bottom = 1
+		_sb_main.shadow_color = ThemeFactory.COL_SHADOW
 		_sb_main.shadow_offset = Vector2(0, 3)
 
 	func _draw() -> void:

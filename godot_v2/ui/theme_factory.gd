@@ -144,6 +144,7 @@ const COL_TAB_HOVER_WASH: Color = Color(0.95, 0.97, 1.0, 0.65)
 static var touch_mode_active: bool = false
 static var _cached_font: Font = null
 static var _cached_bold_font: Font = null
+static var _cached_mono_bold_font: Font = null
 static var _icon_cache: Dictionary = {}
 static var _art_cache: Dictionary = {}
 static var _shader_mat_cache: Dictionary = {}
@@ -485,6 +486,24 @@ static func get_bold_font() -> Font:
 	return _cached_bold_font
 
 
+static func get_mono_bold_font() -> Font:
+	if _cached_mono_bold_font == null:
+		var base_b: Font = get_bold_font()
+		if base_b != null:
+			var fv: FontVariation = FontVariation.new()
+			if base_b is FontVariation:
+				var bv: FontVariation = base_b as FontVariation
+				fv.base_font = bv.base_font
+				fv.variation_opentype = bv.variation_opentype.duplicate()
+			else:
+				fv.base_font = base_b
+			var ts: TextServer = TextServerManager.get_primary_interface()
+			var tnum_tag: int = ts.name_to_tag("tnum") if ts != null else 1953396077
+			fv.opentype_features = {tnum_tag: 1}
+			_cached_mono_bold_font = fv
+	return _cached_mono_bold_font if _cached_mono_bold_font != null else get_bold_font()
+
+
 static func get_icon(icon_name: String) -> Texture2D:
 	if _icon_cache.has(icon_name):
 		return _icon_cache[icon_name]
@@ -610,46 +629,51 @@ static func make_tab_track_box() -> StyleBoxFlat:
 	return sb
 
 
+static func make_hud_bar_box(radius: int = 12, pad_x: int = 12, pad_y: int = 4) -> StyleBoxFlat:
+	# v3.2 48px 浅瓷毛玻璃单一通栏外壳：1px 细冷线 + 柔和冷色投影（零拟物厚底边）
+	var sb: StyleBoxFlat = make_box(COL_HUD_BG, COL_HUD_BORDER, radius, 1, pad_x, pad_y, 12)
+	sb.shadow_color = COL_SHADOW
+	sb.shadow_offset = Vector2(0, 4)
+	return sb
+
+
 static func make_hud_island_box(gold_accent: bool = false, radius: int = 13, pad_x: int = 10, pad_y: int = 5, shadow: int = 12) -> StyleBoxFlat:
 	var bd_c: Color = COL_HUD_GOLD_BORDER if gold_accent else COL_HUD_BORDER
 	var sb: StyleBoxFlat = make_box(COL_HUD_BG, bd_c, maxi(radius, 11), 1, pad_x, pad_y, maxi(shadow, 10))
-	sb.border_width_bottom = 2
-	sb.shadow_color = Color(0.051, 0.090, 0.161, 0.16)
+	sb.border_width_bottom = 1
+	sb.shadow_color = COL_SHADOW
 	sb.shadow_offset = Vector2(0, 3)
 	return sb
 
 
 static func make_brass_hud_panel(radius: int = 13, pad_x: int = 10, pad_y: int = 5, border_w: int = 1) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = make_box(COL_HUD_BG, COL_HUD_BORDER, maxi(radius, 11), border_w, pad_x, pad_y, 11)
-	sb.border_width_bottom = maxi(border_w + 1, 2)
-	sb.shadow_color = Color(0.051, 0.090, 0.161, 0.16)
+	var bw: int = maxi(1, border_w)
+	var sb: StyleBoxFlat = make_box(COL_HUD_BG, COL_HUD_BORDER, maxi(radius, 11), bw, pad_x, pad_y, 10)
+	sb.border_width_bottom = bw
+	sb.shadow_color = COL_SHADOW
 	sb.shadow_offset = Vector2(0, 3)
 	return sb
 
 
-static func attach_brass_rivets(panel: Control, accent: Color = COL_GOLD) -> void:
-	# v3.2 商业单机微立体浮岛精饰：顶部瓷白镜面高光线 + 四角极细香槟金拉丝倒角装饰线（绝不显页游平面感）
+static func attach_brass_rivets(panel: Control, _accent: Color = COL_GOLD) -> void:
+	# v3.2 极简细线精饰：无铆钉噪点，仅保留顶部 1px 极淡瓷白镜面高光线（保留签名兼容全部调用方）
 	if panel == null or panel.has_meta("brass_rivets_attached"):
 		return
 	panel.set_meta("brass_rivets_attached", true)
-	var trim_c: Color = Color(accent.r, accent.g, accent.b, 0.48)
 	panel.draw.connect(func() -> void:
 		if not is_instance_valid(panel):
 			return
 		var sz: Vector2 = panel.size
 		if sz.x < 40.0 or sz.y < 18.0:
 			return
-		panel.draw_line(Vector2(14.0, 1.5), Vector2(sz.x - 14.0, 1.5), Color(1.0, 1.0, 1.0, 0.72), 1.2)
-		var tick: float = minf(12.0, sz.x * 0.12)
-		panel.draw_line(Vector2(10.0, 1.5), Vector2(10.0 + tick, 1.5), trim_c, 1.6)
-		panel.draw_line(Vector2(sz.x - 10.0 - tick, 1.5), Vector2(sz.x - 10.0, 1.5), trim_c, 1.6)
+		panel.draw_line(Vector2(14.0, 1.0), Vector2(sz.x - 14.0, 1.0), Color(1.0, 1.0, 1.0, 0.56), 1.0)
 	)
 
 
 static func make_linen_hud_box(radius: int = 14, pad_x: int = 8, pad_y: int = 5) -> StyleBoxFlat:
-	var sb: StyleBoxFlat = make_box(Color(0.969, 0.976, 0.988, 0.95), COL_CARD_BORDER, maxi(radius, 11), 1, pad_x, pad_y, 12)
-	sb.border_width_bottom = 3
-	sb.shadow_color = Color(0.06, 0.10, 0.18, 0.22)
+	var sb: StyleBoxFlat = make_box(COL_HUD_BG, COL_CARD_BORDER, maxi(radius, 11), 1, pad_x, pad_y, 10)
+	sb.border_width_bottom = 1
+	sb.shadow_color = COL_SHADOW
 	sb.shadow_offset = Vector2(0, 4)
 	return sb
 
@@ -658,8 +682,8 @@ static func style_linen_pill_tab(btn: Button, active: bool, accent: Color = COL_
 	btn.focus_mode = Control.FOCUS_NONE
 	var py: int = 7 if touch_mode_active else 4
 	if active:
-		var sb_a: StyleBoxFlat = make_box(accent, accent.darkened(0.22), 13, 1, 12, py, 1)
-		sb_a.border_width_bottom = 2
+		var sb_a: StyleBoxFlat = make_box(accent, accent.darkened(0.22), 13, 1, 12, py, 2)
+		sb_a.border_width_bottom = 1
 		btn.add_theme_stylebox_override("normal", sb_a)
 		btn.add_theme_stylebox_override("hover", make_box(accent.lightened(0.06), accent.darkened(0.18), 13, 1, 12, py, 1))
 		btn.add_theme_stylebox_override("pressed", sb_a)
@@ -708,14 +732,14 @@ static func button_role_for(c: Color) -> String:
 static func style_role_button(btn: Button, role: String, radius: int = 9) -> void:
 	# v3.0 现代立体微倒角按钮（鎏金 / 翡翠绿 / 电光蓝 / 深海蓝 / 珊瑚红），告别旧式斜角黄铜贴片
 	var rr: int = clampi(radius, 8, 12)
-	var bg: Color = Color("#34506B")
-	var hov: Color = Color("#284058")
-	var edge: Color = Color("#1F3347")
+	var bg: Color = COL_BRAND_NAVY_RAISED
+	var hov: Color = COL_BRAND_NAVY_HOVER
+	var edge: Color = COL_INK_OUTLINE
 	var txt: Color = Color.WHITE
 	match role:
 		"gold":
 			bg = COL_GOLD
-			hov = Color("#D9A43C")
+			hov = COL_GOLD_LIGHT
 			edge = COL_GOLD_DARK
 			txt = COL_BRAND_NAVY
 		"positive", "primary":
@@ -739,11 +763,11 @@ static func style_role_button(btn: Button, role: String, radius: int = 9) -> voi
 			edge = COL_CARD_BORDER
 			txt = COL_TEXT
 	var py: int = 9 if touch_mode_active else 6
-	var bevel_d: int = 4 if role == "gold" else 3
+	var bevel_d: int = 2 if role == "gold" else 1
 	var sb_n: StyleBoxFlat = make_bevel_box(bg, edge, rr, bevel_d, 14, py, 3)
-	sb_n.shadow_color = Color(0.06, 0.10, 0.18, 0.22 if role == "gold" else 0.16)
+	sb_n.shadow_color = Color(0.051, 0.090, 0.161, 0.18 if role == "gold" else 0.12)
 	var sb_h: StyleBoxFlat = make_bevel_box(hov, edge, rr, bevel_d, 14, py, 4)
-	sb_h.shadow_color = Color(0.06, 0.10, 0.18, 0.26 if role == "gold" else 0.22)
+	sb_h.shadow_color = Color(0.051, 0.090, 0.161, 0.22 if role == "gold" else 0.16)
 	btn.add_theme_stylebox_override("normal", sb_n)
 	btn.add_theme_stylebox_override("hover", sb_h)
 	btn.add_theme_stylebox_override("pressed", make_box(bg.darkened(0.10), edge, rr, 1, 14, py + 2, 0))
@@ -830,14 +854,15 @@ static func style_hud_pill_tab(btn: Button, active: bool) -> void:
 	btn.focus_mode = Control.FOCUS_NONE
 	var py: int = 8 if touch_mode_active else 5
 	if active:
-		var sb_n: StyleBoxFlat = make_box(COL_AGENCY, COL_AGENCY_DARK, 9, 1, 10, py, 3)
-		sb_n.border_width_bottom = 3
-		sb_n.shadow_color = Color(0.08, 0.24, 0.48, 0.22)
-		var sb_h: StyleBoxFlat = make_box(COL_AGENCY_HOVER, COL_AGENCY_DARK, 9, 1, 10, py, 3)
-		sb_h.border_width_bottom = 3
+		var sb_n: StyleBoxFlat = make_box(COL_AGENCY, COL_AGENCY_DARK, 8, 1, 10, py, 2)
+		sb_n.border_width_bottom = 1
+		sb_n.shadow_color = COL_SHADOW
+		var sb_h: StyleBoxFlat = make_box(COL_AGENCY_HOVER, COL_AGENCY_DARK, 8, 1, 10, py, 3)
+		sb_h.border_width_bottom = 1
+		sb_h.shadow_color = COL_SHADOW
 		btn.add_theme_stylebox_override("normal", sb_n)
 		btn.add_theme_stylebox_override("hover", sb_h)
-		btn.add_theme_stylebox_override("pressed", make_box(COL_AGENCY_DARK, COL_AGENCY_DARK, 9, 1, 10, py + 1, 0))
+		btn.add_theme_stylebox_override("pressed", make_box(COL_AGENCY_DARK, COL_AGENCY_DARK, 8, 1, 10, py, 0))
 		btn.add_theme_color_override("font_color", Color.WHITE)
 		btn.add_theme_color_override("font_hover_color", Color.WHITE)
 		btn.add_theme_color_override("font_pressed_color", Color.WHITE)
@@ -913,7 +938,7 @@ static func style_segmented_tab(btn: Button, active: bool, underline_col: Color 
 		sb_a.border_width_left = 1
 		sb_a.border_width_right = 1
 		sb_a.border_width_top = 1
-		sb_a.border_width_bottom = 3
+		sb_a.border_width_bottom = 2
 		sb_a.corner_radius_top_left = 8
 		sb_a.corner_radius_top_right = 8
 		sb_a.corner_radius_bottom_left = 4

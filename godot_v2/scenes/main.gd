@@ -142,6 +142,12 @@ var _pending_grade_banner: Dictionary = {}
 var _displayed_cash: int = 0
 var _cash_initialized: bool = false
 var _cash_tween: Tween = null
+const CASH_FLY_POOL_SIZE: int = 4
+var _cash_fly_pool: Array[PanelContainer] = []
+var _cash_fly_labels: Array[Label] = []
+var _cash_fly_tweens: Array[Tween] = []
+var _cash_fly_cursor: int = 0
+var _hitstop_tw: Tween = null
 var _company_input: LineEdit = null
 var _btn_load_start: Button = null
 var _btn_start_main: Button = null
@@ -366,12 +372,15 @@ func _note_quality_source(from_auto: bool) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		Engine.time_scale = 1.0
 		_autosave_before_exit()
 		get_tree().quit()
 	elif what == NOTIFICATION_APPLICATION_PAUSED:
 		_autosave_before_exit()
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		_handle_mobile_back()
+	elif what == NOTIFICATION_PREDELETE:
+		Engine.time_scale = 1.0
 
 
 func _handle_mobile_back() -> void:
@@ -419,19 +428,24 @@ static func compute_safe_area_insets(safe_rect: Rect2i, win_rect: Rect2i, ui_siz
 
 
 func _apply_mobile_safe_area() -> void:
-	if not OS.has_feature("mobile"):
-		return
-	var win_rect: Rect2i = Rect2i(DisplayServer.window_get_position(), DisplayServer.window_get_size())
-	var pad: Dictionary = compute_safe_area_insets(DisplayServer.get_display_safe_area(), win_rect, get_viewport_rect().size)
-	var pl: int = int(round(float(pad["left"])))
-	var pt: int = int(round(float(pad["top"])))
-	var pr: int = int(round(float(pad["right"])))
-	var pb: int = int(round(float(pad["bottom"])))
+	var pl: int = 0
+	var pt: int = 0
+	var pr: int = 0
+	var pb: int = 0
+	if DisplayServer.get_name() != "headless" and OS.has_feature("mobile"):
+		var win_rect: Rect2i = Rect2i(DisplayServer.window_get_position(), DisplayServer.window_get_size())
+		var pad: Dictionary = compute_safe_area_insets(DisplayServer.get_display_safe_area(), win_rect, get_viewport_rect().size)
+		pl = clampi(int(round(float(pad["left"]))), 0, 140)
+		pt = clampi(int(round(float(pad["top"]))), 0, 120)
+		pr = clampi(int(round(float(pad["right"]))), 0, 140)
+		pb = clampi(int(round(float(pad["bottom"]))), 0, 120)
+	var is_touch: bool = ThemeFactory.touch_mode_active
+	var top_bar_h: int = 52 if is_touch else 48
 	if _top_hud_margin != null:
-		_top_hud_margin.offset_bottom = 58 + pt
+		_top_hud_margin.offset_bottom = 8 + top_bar_h + pt
 		_top_hud_margin.add_theme_constant_override("margin_left", 14 + pl)
 		_top_hud_margin.add_theme_constant_override("margin_right", 14 + pr)
-		_top_hud_margin.add_theme_constant_override("margin_top", 10 + pt)
+		_top_hud_margin.add_theme_constant_override("margin_top", 8 + pt)
 	if _guide_wrap != null:
 		_guide_wrap.offset_left = 14 + pl
 		_guide_wrap.offset_right = 434 + pl
@@ -447,7 +461,6 @@ func _apply_mobile_safe_area() -> void:
 		_map_filter_popup.offset_right = 234 + pl
 		_map_filter_popup.offset_top = 100 + pt
 		_map_filter_popup.offset_bottom = 340 + pt
-	var is_touch: bool = ThemeFactory.touch_mode_active
 	if _map_district_bar != null:
 		_map_district_bar.offset_left = (-380 if is_touch else -336) - pr
 		_map_district_bar.offset_right = -14 - pr
@@ -2288,37 +2301,39 @@ func _build_game_layer() -> void:
 
 
 func _build_top_hud() -> void:
-	# 2. 顶部悬浮三段式 PC 战略浮岛栏（左：公司与财务 | 中：五大实业场所 | 右：视角/昼夜/设置）
+	# 2. v3.2 顶部轻薄 48px 单一浅瓷毛玻璃通栏（左：品牌排名与日历 | 中：财务核心指标 | 右：视图切换与系统工具）
 	var top_margin: MarginContainer = MarginContainer.new()
 	_top_hud_margin = top_margin
 	top_margin.anchor_left = 0.0
 	top_margin.anchor_right = 1.0
 	top_margin.anchor_top = 0.0
-	top_margin.offset_bottom = 58
+	top_margin.offset_bottom = 56
 	top_margin.add_theme_constant_override("margin_left", 14)
 	top_margin.add_theme_constant_override("margin_right", 14)
-	top_margin.add_theme_constant_override("margin_top", 10)
+	top_margin.add_theme_constant_override("margin_top", 8)
 	top_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_game_layer.add_child(top_margin)
 
+	var hud_bar: PanelContainer = PanelContainer.new()
+	hud_bar.custom_minimum_size = Vector2(0, 48)
+	hud_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hud_bar.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	hud_bar.add_theme_stylebox_override("panel", ThemeFactory.make_hud_bar_box(12, 12, 4))
+	UiWidgets.attach_brass_hud_rivets(hud_bar)
+	top_margin.add_child(hud_bar)
+
 	var top_row: HBoxContainer = HBoxContainer.new()
 	_top_row = top_row
-	# 间距收紧到 4：顶栏在 1366 基准宽度下最小宽度曾达 1379px（溢出 41px，被 1457px 探针视口掩盖）。
-	# 有余量时两侧撑开控件会吸收间距变化，常态视觉间距不变；只在撑满最小宽度时生效。
-	top_row.add_theme_constant_override("separation", 4)
+	top_row.add_theme_constant_override("separation", 6)
+	top_row.alignment = BoxContainer.ALIGNMENT_CENTER
 	top_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top_margin.add_child(top_row)
+	hud_bar.add_child(top_row)
 
-	# 浮岛 1（左上）：雕琢式 PC 大亨仪表舱（徽标 + 排名 + 季节日历 + 可点击现金舱 + 声望总部）
-	var status_island: PanelContainer = PanelContainer.new()
-	status_island.add_theme_stylebox_override("panel", ThemeFactory.make_hud_island_box(true, 10, 12, 5, 14))
-	UiWidgets.attach_brass_hud_rivets(status_island)
-	top_row.add_child(status_island)
-
+	# 左区：公司徽标 + 排名 + 年代 + 季节日历
 	var st_hb: HBoxContainer = HBoxContainer.new()
-	st_hb.add_theme_constant_override("separation", 5)
+	st_hb.add_theme_constant_override("separation", 6)
 	st_hb.alignment = BoxContainer.ALIGNMENT_CENTER
-	status_island.add_child(st_hb)
+	top_row.add_child(st_hb)
 
 	var emb_top: Texture2D = ThemeFactory.get_brand_emblem_tex()
 	if emb_top != null:
@@ -2326,29 +2341,31 @@ func _build_top_hud() -> void:
 		emb_tr2.texture = emb_top
 		emb_tr2.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		emb_tr2.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		emb_tr2.custom_minimum_size = Vector2(26, 26)
+		emb_tr2.custom_minimum_size = Vector2(24, 24)
 		emb_tr2.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		st_hb.add_child(emb_tr2)
 
 	var bv: VBoxContainer = VBoxContainer.new()
 	bv.add_theme_constant_override("separation", 0)
+	bv.alignment = BoxContainer.ALIGNMENT_CENTER
 	st_hb.add_child(bv)
 	var b_top: HBoxContainer = HBoxContainer.new()
-	b_top.add_theme_constant_override("separation", 6)
+	b_top.add_theme_constant_override("separation", 5)
 	bv.add_child(b_top)
 	_lbl_company = UiWidgets.make_label("创业之路", 13, ThemeFactory.COL_HUD_TEXT, true)
 	b_top.add_child(_lbl_company)
 	var rk_wrap: PanelContainer = PanelContainer.new()
-	rk_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_WARNING_BORDER, 4, 1, 5, 1))
+	rk_wrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	rk_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_WARNING_BORDER, 4, 1, 5, 0))
 	b_top.add_child(rk_wrap)
-	_lbl_rank_badge = UiWidgets.make_label("第9/9名", 10, ThemeFactory.COL_GOLD_DARK, true)
+	_lbl_rank_badge = UiWidgets.make_label("第9/9名", 12, ThemeFactory.COL_GOLD_DARK, true)
 	rk_wrap.add_child(_lbl_rank_badge)
-	_lbl_era = UiWidgets.make_label("1984-1989 · 中关村起步", 10, ThemeFactory.COL_HUD_MUTED)
+	_lbl_era = UiWidgets.make_label("1984-1989 · 中关村起步", 12, ThemeFactory.COL_HUD_MUTED)
 	bv.add_child(_lbl_era)
 
 	var div_s1: ColorRect = ColorRect.new()
-	div_s1.color = ThemeFactory.COL_HUD_BORDER
-	div_s1.custom_minimum_size = Vector2(1, 22)
+	div_s1.color = ThemeFactory.COL_BORDER_LIGHT
+	div_s1.custom_minimum_size = Vector2(1, 24)
 	div_s1.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	st_hb.add_child(div_s1)
 
@@ -2361,11 +2378,12 @@ func _build_top_hud() -> void:
 	dv_col.add_child(date_row)
 	_season_pill = PanelContainer.new()
 	_season_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_season_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AGENCY_SOFT, ThemeFactory.COL_AGENCY_BORDER, 3, 1, 4, 0))
+	_season_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AGENCY_SOFT, ThemeFactory.COL_AGENCY_BORDER, 4, 1, 5, 0))
 	_lbl_season_badge = UiWidgets.make_label("冬", 12, ThemeFactory.COL_AGENCY_DARK, true)
 	_season_pill.add_child(_lbl_season_badge)
 	date_row.add_child(_season_pill)
 	_lbl_date = UiWidgets.make_label("1984年01月", 13, ThemeFactory.COL_TEXT, true)
+	_lbl_date.add_theme_font_override("font", ThemeFactory.get_mono_bold_font())
 	date_row.add_child(_lbl_date)
 	_year_prog_bar = ProgressBar.new()
 	_year_prog_bar.max_value = 12.0
@@ -2378,9 +2396,10 @@ func _build_top_hud() -> void:
 
 	var cash_cap: PanelContainer = PanelContainer.new()
 	_cash_cap = cash_cap
+	cash_cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	cash_cap.tooltip_text = "点击打开【总裁看板】查看现金流归因与财务报表 (R)"
 	cash_cap.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	cash_cap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_POSITIVE_BORDER, 8, 1, 8, 3))
+	cash_cap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_POSITIVE_BORDER, 8, 1, 8, 2))
 	cash_cap.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			_open_ui_panel("report")
@@ -2390,6 +2409,7 @@ func _build_top_hud() -> void:
 	cash_hb.add_theme_constant_override("separation", 5)
 	cash_cap.add_child(cash_hb)
 	_lbl_cash = UiWidgets.make_label("¥100,000", 18, ThemeFactory.COL_GREEN_DARK, true)
+	_lbl_cash.add_theme_font_override("font", ThemeFactory.get_mono_bold_font())
 	cash_hb.add_child(_lbl_cash)
 	_net_delta_pill = PanelContainer.new()
 	_net_delta_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2409,15 +2429,17 @@ func _build_top_hud() -> void:
 	cash_hb.add_child(_streak_pill)
 
 	_debt_wrap = HBoxContainer.new()
+	_debt_wrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_debt_wrap.add_theme_constant_override("separation", 3)
-	_debt_wrap.add_child(UiWidgets.make_label("债", 12, ThemeFactory.COL_RED_DARK))
+	_debt_wrap.add_child(UiWidgets.make_label("债", 12, ThemeFactory.COL_RED_DARK, true))
 	_lbl_debt = UiWidgets.make_label("¥0", 12, ThemeFactory.COL_RED, true)
 	_debt_wrap.add_child(_lbl_debt)
 
 	var rep_cap: PanelContainer = PanelContainer.new()
+	rep_cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	rep_cap.tooltip_text = "点击进入【公司总部】查看团队、总部等级与部门脉搏 (快捷键 2)"
 	rep_cap.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	rep_cap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_CARD_BORDER, 8, 1, 8, 3))
+	rep_cap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_CARD_BORDER, 8, 1, 8, 2))
 	rep_cap.gui_input.connect(func(ev: InputEvent) -> void:
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			if _panels.visible:
@@ -2433,27 +2455,25 @@ func _build_top_hud() -> void:
 	top_spc_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_row.add_child(top_spc_l)
 
-	# 中央财务浮岛：现金、负债与声望位于顶栏视觉中心，对应定稿的双指标 HUD。
-	var metric_island: PanelContainer = PanelContainer.new()
-	metric_island.add_theme_stylebox_override("panel", ThemeFactory.make_hud_island_box(false, 10, 12, 5, 14))
-	UiWidgets.attach_brass_hud_rivets(metric_island)
-	top_row.add_child(metric_island)
+	# 中央财务指标集群（直接融入统一 48px 通栏，无多余浮岛套框）
 	var metric_hb: HBoxContainer = HBoxContainer.new()
-	metric_hb.add_theme_constant_override("separation", 10)
-	metric_island.add_child(metric_hb)
+	metric_hb.add_theme_constant_override("separation", 8)
+	metric_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+	top_row.add_child(metric_hb)
 	metric_hb.add_child(cash_cap)
 	metric_hb.add_child(_debt_wrap)
 	metric_hb.add_child(rep_cap)
+
 	var top_spc_r: Control = Control.new()
 	top_spc_r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top_spc_r.custom_minimum_size = Vector2(1, 1)
 	top_spc_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_row.add_child(top_spc_r)
 
-	# 浮岛 2（中右）：五大核心经营场所切换（地图 / 公司 / 卖场 / 研发 / 工厂）
+	# 右区视图切换槽（内嵌凹槽式分段切换，保持 _btn_city->swh->sw_pill->_top_row 三跳层级）
 	var sw_pill: PanelContainer = PanelContainer.new()
-	sw_pill.add_theme_stylebox_override("panel", ThemeFactory.make_hud_island_box(false, 10, 8, 4, 14))
-	UiWidgets.attach_brass_hud_rivets(sw_pill)
+	sw_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sw_pill.add_theme_stylebox_override("panel", ThemeFactory.make_tab_track_box())
 	top_row.add_child(sw_pill)
 	var swh: HBoxContainer = HBoxContainer.new()
 	swh.add_theme_constant_override("separation", 2)
@@ -2481,23 +2501,23 @@ func _build_top_hud() -> void:
 	)
 	swh.add_child(_btn_office)
 
-	# V2.9 #31 对齐：卖场 / 研发 / 工厂已下沉到底部指挥坞（基准 #31 底部 7 项），
-	# 顶栏视图舱只保留「地图 / 公司」两个视图切换，腾出顶部空间给时间舱（D2）。
+	var div_s2: ColorRect = ColorRect.new()
+	div_s2.color = ThemeFactory.COL_BORDER_LIGHT
+	div_s2.custom_minimum_size = Vector2(1, 24)
+	div_s2.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top_row.add_child(div_s2)
 
-	# 浮岛 3（右上）：纯享观景 + 系统设置（保证 1280px 后期全功能解锁也绝不挤出顶栏）
-	var sys_island: PanelContainer = PanelContainer.new()
-	sys_island.add_theme_stylebox_override("panel", ThemeFactory.make_hud_island_box(false, 10, 8, 4, 14))
-	UiWidgets.attach_brass_hud_rivets(sys_island)
-	top_row.add_child(sys_island)
+	# 右区系统工具组（直接融入统一 48px 通栏）
 	var sys_hb: HBoxContainer = HBoxContainer.new()
+	sys_hb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	sys_hb.add_theme_constant_override("separation", 3)
-	sys_island.add_child(sys_hb)
+	top_row.add_child(sys_hb)
 
 	_btn_autopilot = Button.new()
 	_btn_autopilot.text = "托管"
 	_btn_autopilot.tooltip_text = "运营自动驾驶与本月真决策待办（L1 非模态浮卡，不遮挡 3D 城景）"
-	_btn_autopilot.custom_minimum_size = Vector2(60, 26)
-	_btn_autopilot.add_theme_font_size_override("font_size", 11)
+	_btn_autopilot.custom_minimum_size = Vector2(56, 28)
+	_btn_autopilot.add_theme_font_size_override("font_size", 12)
 	_btn_autopilot.add_theme_font_override("font", ThemeFactory.get_bold_font())
 	ThemeFactory.style_hud_pill_tab(_btn_autopilot, false)
 	_btn_autopilot.pressed.connect(func() -> void: _toggle_autopilot_popover())
@@ -2512,8 +2532,8 @@ func _build_top_hud() -> void:
 	_btn_hide_ui = Button.new()
 	_btn_hide_ui.text = "观景"
 	_btn_hide_ui.tooltip_text = "隐藏全部 HUD 纯享 3D 中关村城景（快捷键 H）"
-	_btn_hide_ui.custom_minimum_size = Vector2(40, 26)
-	_btn_hide_ui.add_theme_font_size_override("font_size", 11)
+	_btn_hide_ui.custom_minimum_size = Vector2(44, 28)
+	_btn_hide_ui.add_theme_font_size_override("font_size", 12)
 	ThemeFactory.style_hud_pill_tab(_btn_hide_ui, false)
 	_btn_hide_ui.pressed.connect(func() -> void: _set_diorama_mode(true))
 	sys_hb.add_child(_btn_hide_ui)
@@ -2521,7 +2541,7 @@ func _build_top_hud() -> void:
 	_btn_inbox = Button.new()
 	_btn_inbox.name = "InboxHudBtn"
 	_btn_inbox.tooltip_text = "重要消息中心：查看并管理挖角、跳槽与大事件记录 (快捷键 M)"
-	_btn_inbox.custom_minimum_size = Vector2(30, 26)
+	_btn_inbox.custom_minimum_size = Vector2(30, 28)
 	ThemeFactory.style_hud_pill_tab(_btn_inbox, false)
 	_btn_inbox.draw.connect(func() -> void:
 		if not is_instance_valid(_btn_inbox):
@@ -2553,7 +2573,7 @@ func _build_top_hud() -> void:
 
 	var b_set: Button = UiWidgets.make_icon_button("", "settings")
 	b_set.tooltip_text = "系统设置：存档/读档、音乐音量、全屏与退出（F5 = 快存并覆盖存档槽 1）"
-	b_set.custom_minimum_size = Vector2(30, 26)
+	b_set.custom_minimum_size = Vector2(30, 28)
 	ThemeFactory.style_hud_pill_tab(b_set, false)
 	b_set.pressed.connect(func() -> void: _open_ui_panel("settings"))
 	sys_hb.add_child(b_set)
@@ -4496,6 +4516,8 @@ func _play_launch_gala_celebration(prod_dict: Dictionary) -> void:
 	var gala_payload: Dictionary = EventDialogPanel.build_launch_gala_payload(state, prod_dict)
 	if gala_payload.is_empty():
 		return
+	if int(prod_dict.get("quality", 0)) >= 80 or bool(prod_dict.get("is_blockbuster", false)):
+		_trigger_blockbuster_hitstop()
 	_celebration.play_launch_gala(gala_payload)
 
 
@@ -4568,6 +4590,158 @@ func _refresh_milestone_ribbon() -> void:
 	_banner_panel.visible = false
 
 
+func _ensure_cash_fly_pool() -> void:
+	if not _cash_fly_pool.is_empty() or _game_layer == null:
+		return
+	for _i in range(CASH_FLY_POOL_SIZE):
+		var chip: PanelContainer = PanelContainer.new()
+		chip.visible = false
+		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.z_index = 40
+		var lbl: Label = UiWidgets.make_label("", 13, ThemeFactory.COL_GREEN_DARK, true)
+		lbl.add_theme_font_override("font", ThemeFactory.get_mono_bold_font())
+		lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		chip.add_child(lbl)
+		_game_layer.add_child(chip)
+		_cash_fly_pool.append(chip)
+		_cash_fly_labels.append(lbl)
+		_cash_fly_tweens.append(null)
+
+
+func _resolve_cash_fly_start() -> Vector2:
+	var vp_sz: Vector2 = get_viewport_rect().size
+	var fallback_pos: Vector2 = Vector2(vp_sz.x * 0.5, vp_sz.y * 0.62)
+	if active_view == "city" and _city_view != null and _city_view.has_method("get_store_screen_pos"):
+		var sp_v: Variant = _city_view.call("get_store_screen_pos")
+		if sp_v is Vector2:
+			var sp: Vector2 = sp_v as Vector2
+			if sp.x > 12.0 and sp.y > 60.0 and sp.x < vp_sz.x - 12.0 and sp.y < vp_sz.y - 12.0:
+				return sp
+	return fallback_pos
+
+
+func _pulse_cash_cap(is_profit: bool) -> void:
+	if _cash_cap == null or not is_instance_valid(_cash_cap):
+		return
+	for mk in ["_fly_pulse_tw", "_fly_shake_tw"]:
+		if _cash_cap.has_meta(mk):
+			var prev_tw: Variant = _cash_cap.get_meta(mk)
+			if prev_tw is Tween and (prev_tw as Tween).is_valid():
+				(prev_tw as Tween).kill()
+	if _cash_cap.has_meta("_fly_base_x"):
+		_cash_cap.position.x = float(_cash_cap.get_meta("_fly_base_x"))
+	var base_x: float = _cash_cap.position.x
+	_cash_cap.set_meta("_fly_base_x", base_x)
+	_cash_cap.pivot_offset = _cash_cap.size * 0.5
+	var flash_col: Color = Color(0.90, 1.07, 0.94, 1.0) if is_profit else Color(1.08, 0.89, 0.89, 1.0)
+	_cash_cap.modulate = flash_col
+	var ptw: Tween = _cash_cap.create_tween()
+	_cash_cap.set_meta("_fly_pulse_tw", ptw)
+	ptw.set_parallel(true)
+	ptw.tween_property(_cash_cap, "scale", Vector2(1.06, 1.06), 0.10).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	ptw.tween_property(_cash_cap, "modulate", Color.WHITE, 0.26).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	ptw.chain().tween_property(_cash_cap, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if not is_profit:
+		var stw: Tween = _cash_cap.create_tween()
+		_cash_cap.set_meta("_fly_shake_tw", stw)
+		stw.tween_property(_cash_cap, "position:x", base_x - 2.0, 0.04)
+		stw.tween_property(_cash_cap, "position:x", base_x + 2.0, 0.04)
+		stw.tween_property(_cash_cap, "position:x", base_x, 0.04)
+
+
+func spawn_cash_fly_chip(amount: int, start_pos: Vector2) -> void:
+	if amount == 0 or DisplayServer.get_name() == "headless":
+		return
+	if _cash_cap == null or not is_instance_valid(_cash_cap) or not _cash_cap.is_visible_in_tree():
+		return
+	_ensure_cash_fly_pool()
+	if _cash_fly_pool.is_empty():
+		return
+	var idx: int = _cash_fly_cursor % _cash_fly_pool.size()
+	_cash_fly_cursor = (_cash_fly_cursor + 1) % _cash_fly_pool.size()
+	var prev_tw: Tween = _cash_fly_tweens[idx]
+	if prev_tw != null and prev_tw.is_valid():
+		prev_tw.kill()
+	var chip: PanelContainer = _cash_fly_pool[idx]
+	var lbl: Label = _cash_fly_labels[idx]
+	var is_profit: bool = amount > 0
+	var bg_c: Color = ThemeFactory.COL_PRIMARY_SOFT if is_profit else ThemeFactory.COL_RED_SOFT
+	var bd_c: Color = ThemeFactory.COL_POSITIVE_BORDER if is_profit else ThemeFactory.COL_DANGER_BORDER
+	var fg_c: Color = ThemeFactory.COL_GREEN_DARK if is_profit else ThemeFactory.COL_RED_DARK
+	chip.add_theme_stylebox_override("panel", ThemeFactory.make_box(bg_c, bd_c, 9, 1, 9, 3, 6))
+	lbl.text = ("+%s" % ThemeFactory.fmt_compact_money(amount)) if is_profit else ThemeFactory.fmt_compact_money(amount)
+	lbl.add_theme_color_override("font_color", fg_c)
+	chip.reset_size()
+	var chip_half: Vector2 = chip.get_combined_minimum_size() * 0.5
+	var target_pos: Vector2 = _cash_cap.get_global_rect().get_center()
+	var arc_dx: float = -48.0 if start_pos.x >= target_pos.x else 48.0
+	var ctrl_pos: Vector2 = (start_pos + target_pos) * 0.5 + Vector2(arc_dx, -72.0)
+	chip.visible = true
+	chip.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	chip.pivot_offset = chip_half
+	chip.scale = Vector2(0.88, 0.88)
+	chip.global_position = start_pos - chip_half
+	var tw: Tween = create_tween()
+	_cash_fly_tweens[idx] = tw
+	tw.tween_method(func(t: float) -> void:
+		if not is_instance_valid(chip):
+			return
+		var inv: float = 1.0 - t
+		var pt: Vector2 = inv * inv * start_pos + 2.0 * inv * t * ctrl_pos + t * t * target_pos
+		chip.global_position = pt - chip_half
+		var sc: float = lerpf(0.88, 1.06, minf(1.0, t * 2.2)) if t < 0.45 else lerpf(1.06, 0.82, (t - 0.45) / 0.55)
+		chip.scale = Vector2(sc, sc)
+		var al: float = minf(1.0, t * 5.0) if t < 0.82 else lerpf(1.0, 0.25, (t - 0.82) / 0.18)
+		chip.modulate.a = al
+	, 0.0, 1.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(chip):
+			chip.visible = false
+		_pulse_cash_cap(is_profit)
+	)
+
+
+func _animate_date_flip() -> void:
+	if _lbl_date == null or not is_instance_valid(_lbl_date) or DisplayServer.get_name() == "headless":
+		return
+	if _lbl_date.has_meta("_pulse_tw"):
+		var prev_dtw: Variant = _lbl_date.get_meta("_pulse_tw")
+		if prev_dtw is Tween and (prev_dtw as Tween).is_valid():
+			(prev_dtw as Tween).kill()
+		if _lbl_date.has_meta("_date_base_y"):
+			_lbl_date.position.y = float(_lbl_date.get_meta("_date_base_y"))
+	var base_y: float = _lbl_date.position.y
+	_lbl_date.set_meta("_date_base_y", base_y)
+	_lbl_date.pivot_offset = _lbl_date.size * 0.5
+	_lbl_date.scale = Vector2(1.0, 0.30)
+	_lbl_date.position.y = base_y - 5.0
+	_lbl_date.modulate.a = 0.40
+	var dtw: Tween = _lbl_date.create_tween()
+	_lbl_date.set_meta("_pulse_tw", dtw)
+	dtw.set_parallel(true)
+	dtw.tween_property(_lbl_date, "scale", Vector2(1.04, 1.04), 0.11).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	dtw.tween_property(_lbl_date, "position:y", base_y + 1.0, 0.11).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	dtw.tween_property(_lbl_date, "modulate:a", 1.0, 0.10)
+	dtw.chain().set_parallel(true)
+	dtw.tween_property(_lbl_date, "scale", Vector2.ONE, 0.10).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	dtw.tween_property(_lbl_date, "position:y", base_y, 0.10).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
+func _trigger_blockbuster_hitstop() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if _hitstop_tw != null and _hitstop_tw.is_valid():
+		_hitstop_tw.kill()
+	Engine.time_scale = 0.25
+	_hitstop_tw = create_tween()
+	_hitstop_tw.set_ignore_time_scale(true)
+	_hitstop_tw.tween_interval(0.08)
+	_hitstop_tw.tween_callback(func() -> void:
+		Engine.time_scale = 1.0
+		_hitstop_tw = null
+	)
+
+
 func _animate_cash_display(target_cash: int, instant: bool = false) -> void:
 	if _lbl_cash == null:
 		return
@@ -4633,6 +4807,15 @@ func _calc_profit_streak() -> int:
 
 
 func _reset_session_ui_state() -> void:
+	Engine.time_scale = 1.0
+	if _hitstop_tw != null and _hitstop_tw.is_valid():
+		_hitstop_tw.kill()
+		_hitstop_tw = null
+	for fi in range(_cash_fly_pool.size()):
+		if fi < _cash_fly_tweens.size() and _cash_fly_tweens[fi] != null and _cash_fly_tweens[fi].is_valid():
+			_cash_fly_tweens[fi].kill()
+		if is_instance_valid(_cash_fly_pool[fi]):
+			_cash_fly_pool[fi].visible = false
 	_onboarding_done_shown = false
 	_onboarding_done_hidden = false
 	_time_paused = false
@@ -5049,16 +5232,9 @@ func _on_advance_month() -> void:
 	if _audio != null:
 		var sfx_turn: String = "launch_hit" if has_blockbuster else ("build" if has_build else ("spark" if has_unlock else ("fanfare" if has_fanfare else ("gavel" if has_gavel else ("alert" if has_alert else "advance")))))
 		_audio.play_sfx(sfx_turn)
-	if _lbl_date != null:
-		if _lbl_date.has_meta("_pulse_tw"):
-			var prev_dtw: Variant = _lbl_date.get_meta("_pulse_tw")
-			if prev_dtw is Tween and (prev_dtw as Tween).is_valid():
-				(prev_dtw as Tween).kill()
-		_lbl_date.pivot_offset = _lbl_date.size * 0.5
-		var dtw: Tween = _lbl_date.create_tween()
-		_lbl_date.set_meta("_pulse_tw", dtw)
-		dtw.tween_property(_lbl_date, "scale", Vector2(1.06, 1.06), 0.08)
-		dtw.tween_property(_lbl_date, "scale", Vector2.ONE, 0.12)
+	if has_blockbuster:
+		_trigger_blockbuster_hitstop()
+	_animate_date_flip()
 
 	var new_ach_titles: PackedStringArray = _collect_new_achievement_titles()
 	var queued_pop: bool = _enqueue_turn_notices(events, new_ach_titles)
@@ -5068,13 +5244,15 @@ func _on_advance_month() -> void:
 	var should_pop_gazette: bool = gazette_already_open or (bool(gaz_prio.get("interrupt", false)) and (not queued_pop or state.turn_index <= 1))
 	var queued_gazette: bool = _enqueue_monthly_gazette(1) if should_pop_gazette else false
 
-	# 活态演出：仅对当前可见视图触发轻量飘字与办公欢呼
+	# 活态演出：仅对当前可见视图触发轻量飘字、现金回款弧线飞入与办公欢呼
 	var sum_fx: Dictionary = state.last_month_summary
 	var net_fx: int = int(sum_fx.get("month_cash_delta", sum_fx.get("net_delta", 0)))
+	if net_fx != 0:
+		spawn_cash_fly_chip(net_fx, _resolve_cash_fly_start())
 	if net_fx > 0:
 		_trigger_active_floating_gain("+%s" % ThemeFactory.fmt_compact_money(net_fx), ThemeFactory.COL_GOLD_LIGHT, "boss")
 	elif net_fx < 0:
-		_trigger_active_floating_gain("%s" % ThemeFactory.fmt_compact_money(net_fx), Color(0.95, 0.45, 0.40, 1.0), "boss")
+		_trigger_active_floating_gain("%s" % ThemeFactory.fmt_compact_money(net_fx), ThemeFactory.COL_RED, "boss")
 	var dist_fx_amt: int = int(gaz_prio.get("dist_amount", 0))
 	if dist_fx_amt > 0:
 		_trigger_active_floating_gain("分销回款 +%s" % ThemeFactory.fmt_compact_money(dist_fx_amt), ThemeFactory.COL_GOLD_LIGHT, "sales")
@@ -5250,15 +5428,18 @@ func _on_advance_quarter(max_months: int = 3) -> void:
 				_show_toast("季推在第 %d 月检测到关键决策【%s】，已暂停交回您拍板（托管策略保持生效）" % [stepped, String(hi_al.get("title", "重要决策"))])
 				return
 	_sync_all_views()
+	_animate_date_flip()
 	var got_ach: bool = _check_new_achievements() or (not quarter_new_ach.is_empty())
 	var q_gazette_open: bool = _panels != null and _panels.visible and String(_panels.get("_current_panel")) == "monthly_gazette"
 	var q_should_pop: bool = q_gazette_open or quarter_high_prio or got_ach
 	var q_gaz: bool = _enqueue_monthly_gazette(stepped) if q_should_pop else false
 	var q_net_fx: int = state.cash - cash_start
+	if q_net_fx != 0:
+		spawn_cash_fly_chip(q_net_fx, _resolve_cash_fly_start())
 	if q_net_fx > 0:
 		_trigger_active_floating_gain("+%s" % ThemeFactory.fmt_compact_money(q_net_fx), ThemeFactory.COL_GOLD_LIGHT, "boss")
 	elif q_net_fx < 0:
-		_trigger_active_floating_gain("%s" % ThemeFactory.fmt_compact_money(q_net_fx), Color(0.95, 0.45, 0.40, 1.0), "boss")
+		_trigger_active_floating_gain("%s" % ThemeFactory.fmt_compact_money(q_net_fx), ThemeFactory.COL_RED, "boss")
 	if quarter_dist_amt > 0:
 		_trigger_active_floating_gain("分销回款 +%s" % ThemeFactory.fmt_compact_money(quarter_dist_amt), ThemeFactory.COL_GOLD_LIGHT, "sales")
 	var q_opened: bool = false
