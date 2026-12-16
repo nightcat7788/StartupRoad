@@ -581,9 +581,9 @@ static func effective_focus_benchmarks(cat_d: Dictionary, version: int = 1, budg
 	return [out[0], out[1], out[2]]
 
 
-static func focus_trait_bonuses(focus_alloc: Array, ver: int = 1, cat_d: Dictionary = {}, state: GameState = null) -> Dictionary:
+static func focus_trait_bonuses(focus_alloc: Array, ver: int = 1, cat_d: Dictionary = {}, state: GameState = null, budget_override: int = -1) -> Dictionary:
 	var th: int = focus_trait_threshold(ver)
-	var eff_budget: int = focus_budget_for_version(ver)
+	var eff_budget: int = budget_override if budget_override > 0 else focus_budget_for_version(ver)
 	var w_eff: Array = effective_focus_benchmarks(cat_d, ver, eff_budget)
 	var d_th: int = 0
 	if ver >= 3 and state != null:
@@ -745,11 +745,11 @@ static func focus_dim_align_bonus(f_player: int, w_market: int) -> float:
 	return 10.0 + minf(1.8, float(f_player - w_market) * 0.40)
 
 
-static func focus_grade_label(dims: Array, focus_alloc: Array, ver: int = -1, state: GameState = null) -> String:
+static func focus_grade_label(dims: Array, focus_alloc: Array, ver: int = -1, state: GameState = null, budget_override: int = -1) -> String:
 	var f_sum: int = 0
 	for k in range(mini(3, focus_alloc.size())):
 		f_sum += int(focus_alloc[k])
-	var eff_budget: int = focus_budget_for_version(ver) if ver > 0 else clampi(f_sum, 10, 18)
+	var eff_budget: int = budget_override if budget_override > 0 else (focus_budget_for_version(ver) if ver > 0 else clampi(f_sum, 10, 18))
 	var eff_ver: int = ver if ver > 0 else clampi(1 + maxi(0, (eff_budget - 10) / 2), 1, 5)
 	var cat_stub: Dictionary = {"dims": dims}
 	var w_eff: Array = effective_focus_benchmarks(cat_stub, eff_ver, eff_budget)
@@ -760,7 +760,7 @@ static func focus_grade_label(dims: Array, focus_alloc: Array, ver: int = -1, st
 		var fp: int = int(focus_alloc[i]) if i < focus_alloc.size() else 3
 		deficit += maxi(0, mw - fp)
 		surplus += maxi(0, fp - mw)
-	var tb_g: Dictionary = focus_trait_bonuses(focus_alloc, eff_ver, cat_stub, state)
+	var tb_g: Dictionary = focus_trait_bonuses(focus_alloc, eff_ver, cat_stub, state, eff_budget)
 	var trait_cnt: int = int(tb_g.get("trait_count", 0))
 	if deficit == 0:
 		if trait_cnt >= 1:
@@ -1024,6 +1024,7 @@ static func start_project(
 		"prev_best_q": int(pred.get("prev_best_q", 0)),
 		"prev_units": int(pred.get("prev_units", 0)),
 		"cliff_pivot": bool(pred.get("cliff_pivot", false)),
+		"focus_budget": int(pred.get("focus_budget", 10)),
 	}
 	if bool(pred.get("cliff_pivot", false)):
 		var cliff_use: Dictionary = _find_active_cliff_pivot(state, category_id)
@@ -1250,7 +1251,7 @@ static func project_launch_forecast(
 	var est_high: int = clampi(mid_score + 4, est_low + 1, 99)
 
 	var base_p: int = int(cat.get("base_unit_price", 800))
-	var tb_fc: Dictionary = focus_trait_bonuses(eff_focus_fc, next_ver, cat, state)
+	var tb_fc: Dictionary = focus_trait_bonuses(eff_focus_fc, next_ver, cat, state, fc_budget)
 	var perf_m: float = float(tb_fc.get("perf_price_mult", 1.0))
 	var plat_price_m_fc: float = float(plat_fc.get("price_mult", 1.0))
 	var cpi_price_m_fc: float = EstateSim.era_product_price_mult(state.year, int(cat.get("unlock_month", 0)), kind)
@@ -1625,7 +1626,8 @@ static func _finalize_product(
 	var f0_v: int = int(focus[0]) if focus.size() > 0 else 4
 	var f1_v: int = int(focus[1]) if focus.size() > 1 else 3
 	var f2_v: int = int(focus[2]) if focus.size() > 2 else 3
-	var w_eff_fin: Array = effective_focus_benchmarks(cat, ver, focus_budget_for_version(ver))
+	var proj_budget: int = int(proj.get("focus_budget", focus_budget_for_version(ver) if has_pred_fin else 10))
+	var w_eff_fin: Array = effective_focus_benchmarks(cat, ver, proj_budget)
 	for i in range(3):
 		var w_market: int = int(dims[i].get("weight", 3)) if i < dims.size() else 3
 		var w_eff_i: int = int(w_eff_fin[i]) if i < w_eff_fin.size() else w_market
@@ -1640,7 +1642,7 @@ static func _finalize_product(
 	var weighted_score: int = clampi(int(round(weighted_sum / 10.0)), 35, 99)
 
 	# 三轴定位差异化真实权衡（每轴需 >= max(th, w_eff + 2)，技术流派 V3+ 减 1，保留旗舰流派取舍）
-	var tb_fin: Dictionary = focus_trait_bonuses([f0_v, f1_v, f2_v], ver, cat, state)
+	var tb_fin: Dictionary = focus_trait_bonuses([f0_v, f1_v, f2_v], ver, cat, state, proj_budget)
 	var hype_months: int = int(tb_fin.get("hype_months", 0))
 	var hype_boost: float = float(tb_fin.get("hype_boost", 0.0))
 	var perf_price_mult: float = float(tb_fin.get("perf_price_mult", 1.0))

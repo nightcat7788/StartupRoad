@@ -398,7 +398,7 @@ static func _step_active_standard_wars(state: GameState, _data: DataLoader, rng:
 					"id": String(w.get("id", "")),
 					"name": w_name,
 					"cats": cats.duplicate(),
-					"until_turn": state.turn_index + STANDARD_HOLD_DURATION,
+					"until_turn": state.turn_index + STANDARD_HOLD_DURATION - 1,
 					"royalty_rate": STANDARD_ROYALTY_RATE,
 					"last_monthly_royalty": 0,
 				})
@@ -652,7 +652,9 @@ static func _step_tech_cliffs(state: GameState, data: DataLoader, events: Array)
 			continue
 		var trig_t: int = int(cd.get("trigger_turn", 0))
 		var succ_id: int = int(cd.get("successor_id", -1))
-		if state.turn_index <= trig_t + CLIFF_SUCCESS_WINDOW:
+		var succ_cat_w: Dictionary = data.categories_by_id.get(succ_id, {}) if data != null else {}
+		var win_start: int = int(cd.get("window_start", maxi(trig_t, int(succ_cat_w.get("unlock_month", 0)))))
+		if state.turn_index <= win_start + CLIFF_SUCCESS_WINDOW:
 			var hit_name: String = ""
 			var hit_score: int = 0
 			for op_v in state.own_products:
@@ -811,11 +813,11 @@ static func apply_choice_action(state: GameState, data: DataLoader, ch: Dictiona
 		"std_ally":
 			return _act_std_ally(state, eff_data, ch)
 		"cliff_harvest":
-			return _act_cliff_harvest(state, ch)
+			return _act_cliff_harvest(state, eff_data, ch)
 		"cliff_pivot":
-			return _act_cliff_pivot(state, ch)
+			return _act_cliff_pivot(state, eff_data, ch)
 		"cliff_buyout":
-			return _act_cliff_buyout(state, ch)
+			return _act_cliff_buyout(state, eff_data, ch)
 		"winter_hold":
 			return {"ok": true, "msg": "决定在 %d 年资本寒冬中持币观望，静待周期回暖。" % int(ch.get("year", state.year))}
 		"winter_hunt":
@@ -967,7 +969,14 @@ static func _act_std_ally(state: GameState, data: DataLoader, ch: Dictionary) ->
 	return {"ok": true, "msg": "已通过专利授权与 %d 家友商达成【%s】标准同盟（关系 +15），12 个月标准角力正式开启！" % [allies_gained, w_name]}
 
 
-static func _act_cliff_harvest(state: GameState, ch: Dictionary) -> Dictionary:
+static func _cliff_window_start(state: GameState, data: DataLoader, succ_id: int) -> int:
+	var succ_unlock: int = 0
+	if data != null and data.categories_by_id.has(succ_id):
+		succ_unlock = int((data.categories_by_id[succ_id] as Dictionary).get("unlock_month", 0))
+	return maxi(state.turn_index, succ_unlock)
+
+
+static func _act_cliff_harvest(state: GameState, data: DataLoader, ch: Dictionary) -> Dictionary:
 	var cliffs: Dictionary = _get_dict(state, &"cliff_decisions")
 	var cid: int = int(ch.get("old_cat_id", -1))
 	var succ_id: int = int(ch.get("successor_id", -1))
@@ -976,13 +985,14 @@ static func _act_cliff_harvest(state: GameState, ch: Dictionary) -> Dictionary:
 		"successor_id": succ_id,
 		"old_best_q": int(ch.get("old_best_q", 68)),
 		"trigger_turn": state.turn_index,
+		"window_start": _cliff_window_start(state, data, succ_id),
 		"resolved": false,
 	}
 	_set_dict(state, &"cliff_decisions", cliffs)
 	return {"ok": true, "msg": "拍板顺势收割【%s】存量红利：衰退期该品类价格容忍度 +10%%。" % String(ch.get("old_cat_name", "旧赛道"))}
 
 
-static func _act_cliff_pivot(state: GameState, ch: Dictionary) -> Dictionary:
+static func _act_cliff_pivot(state: GameState, data: DataLoader, ch: Dictionary) -> Dictionary:
 	var cliffs: Dictionary = _get_dict(state, &"cliff_decisions")
 	var cid: int = int(ch.get("old_cat_id", -1))
 	var succ_id: int = int(ch.get("successor_id", -1))
@@ -997,6 +1007,7 @@ static func _act_cliff_pivot(state: GameState, ch: Dictionary) -> Dictionary:
 		"successor_id": succ_id,
 		"old_best_q": old_best_q,
 		"trigger_turn": state.turn_index,
+		"window_start": _cliff_window_start(state, data, succ_id),
 		"resolved": false,
 	}
 	_set_dict(state, &"cliff_decisions", cliffs)
@@ -1004,12 +1015,12 @@ static func _act_cliff_pivot(state: GameState, ch: Dictionary) -> Dictionary:
 	state.add_chronicle("押注转型", "面对【%s】技术断崖，投入 %s 押注继任赛道【%s】（跨品类口碑继承 +20%% 研速）！" % [
 		String(ch.get("old_cat_name", "旧赛道")), ThemeFactory.fmt_compact_money(paid), succ_nm
 	])
-	return {"ok": true, "msg": "已投入 %s 押注继任赛道【%s】：下款继任自研将继承 %d 分口碑并享 +20%% 研速，24 月内推出 ≥75 分新品即完成转型！" % [
+	return {"ok": true, "msg": "已投入 %s 押注继任赛道【%s】：下款继任自研将继承 %d 分口碑并享 +20%% 研速，继任解锁起 24 月内推出 ≥75 分新品即完成转型！" % [
 		ThemeFactory.fmt_compact_money(paid), succ_nm, maxi(50, old_best_q - 8)
 	]}
 
 
-static func _act_cliff_buyout(state: GameState, ch: Dictionary) -> Dictionary:
+static func _act_cliff_buyout(state: GameState, data: DataLoader, ch: Dictionary) -> Dictionary:
 	var cliffs: Dictionary = _get_dict(state, &"cliff_decisions")
 	var cid: int = int(ch.get("old_cat_id", -1))
 	var succ_id: int = int(ch.get("successor_id", -1))
@@ -1020,6 +1031,7 @@ static func _act_cliff_buyout(state: GameState, ch: Dictionary) -> Dictionary:
 		"successor_id": succ_id,
 		"old_best_q": int(ch.get("old_best_q", 68)),
 		"trigger_turn": state.turn_index,
+		"window_start": _cliff_window_start(state, data, succ_id),
 		"resolved": false,
 		"rival_id": rv_id,
 		"rival_name": rv_name,
@@ -1049,10 +1061,12 @@ static func _act_liquidity_sell(state: GameState, data: DataLoader, ch: Dictiona
 	var target_cash: int = int(ch.get("target_cash", lc.get("target_cash", maxi(0, fixed_c * 3))))
 	var sale_factor: float = float(ch.get("sale_factor", 0.80))
 	var res_v: Variant = _call_estate_method("execute_emergency_liquidation", [state, data, target_cash, sale_factor])
-	_set_dict(state, &"liquidity_crisis", {})
 	if res_v is Dictionary and not (res_v as Dictionary).is_empty():
-		return res_v as Dictionary
-	return {"ok": true, "msg": "已启动紧急资产变卖止血方案，回笼现金渡过流动性危机。"}
+		var res_d: Dictionary = res_v as Dictionary
+		if bool(res_d.get("ok", false)):
+			_set_dict(state, &"liquidity_crisis", {})
+		return res_d
+	return {"ok": false, "msg": "当前名下无可变卖的非总部自有资产或股票。"}
 
 
 static func _act_liquidity_bridge(state: GameState, data: DataLoader, ch: Dictionary) -> Dictionary:
@@ -1125,7 +1139,8 @@ static func active_summary(state: GameState) -> Dictionary:
 		var cd: Dictionary = cliffs[ck_v] as Dictionary
 		if bool(cd.get("resolved", false)):
 			continue
-		var rem_m: int = maxi(0, int(cd.get("trigger_turn", 0)) + CLIFF_SUCCESS_WINDOW - state.turn_index)
+		var win_s: int = int(cd.get("window_start", int(cd.get("trigger_turn", 0))))
+		var rem_m: int = maxi(0, win_s + CLIFF_SUCCESS_WINDOW - state.turn_index)
 		active_cliff_cnt += 1
 		if min_cliff_m < 0 or rem_m < min_cliff_m:
 			min_cliff_m = rem_m

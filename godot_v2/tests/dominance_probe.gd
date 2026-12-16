@@ -25,28 +25,35 @@ func _init() -> void:
 	var data: DataLoader = DataLoader.load_all("res://data")
 	var seed_v: int = 26401
 
-	# 1. 同种子 A/B：base vs agency_stuff vs stock_wave vs land_hoard
+	# 1. 同种子 A/B：base(2代理) vs agency_sref(适中代理) vs agency_stuff(14代理) vs stock_wave vs land_hoard
 	var st_base: GameState = _run_variant(data, "speculator", seed_v, "base")
+	var st_ag_ref: GameState = _run_variant(data, "speculator", seed_v, "agency_sref")
 	var st_ag: GameState = _run_variant(data, "speculator", seed_v, "agency_stuff")
 	var st_stk: GameState = _run_variant(data, "speculator", seed_v, "stock_wave")
 	var st_land: GameState = _run_variant(data, "speculator", seed_v, "land_hoard")
 
 	var nw_base: int = st_base.net_worth(data)
+	var nw_ag_ref: int = st_ag_ref.net_worth(data)
 	var nw_ag: int = st_ag.net_worth(data)
 	var nw_stk: int = st_stk.net_worth(data)
 	var nw_land: int = st_land.net_worth(data)
 
 	var ev_base: Dictionary = ProgressionSim.evaluate_final_score(st_base, data)
+	var ev_ag_ref: Dictionary = ProgressionSim.evaluate_final_score(st_ag_ref, data)
 	var ev_ag: Dictionary = ProgressionSim.evaluate_final_score(st_ag, data)
 	var ev_stk: Dictionary = ProgressionSim.evaluate_final_score(st_stk, data)
 	var ev_land: Dictionary = ProgressionSim.evaluate_final_score(st_land, data)
 
+	var ag_ref_gain: float = (float(nw_ag_ref) - float(nw_base)) / float(maxi(1, nw_base))
 	var ag_gain: float = (float(nw_ag) - float(nw_base)) / float(maxi(1, nw_base))
 	var stk_gain: float = (float(nw_stk) - float(nw_base)) / float(maxi(1, nw_base))
 	var land_gain: float = (float(nw_land) - float(nw_base)) / float(maxi(1, nw_base))
 
 	print("[DOM base        ] NW=%s Score=%d Grade=%s Tag=%s Bankrupt=%s" % [
 		ThemeFactory.fmt_compact_money(nw_base), int(ev_base["score"]), String(ev_base["grade"]), String(ev_base["archetype_tag"]), str(st_base.bankrupt)
+	])
+	print("[DOM agency_sref ] NW=%s Gain=%+.1f%% Score=%d Grade=%s AgNow=%d Bankrupt=%s" % [
+		ThemeFactory.fmt_compact_money(nw_ag_ref), ag_ref_gain * 100.0, int(ev_ag_ref["score"]), String(ev_ag_ref["grade"]), st_ag_ref.agencies.size(), str(st_ag_ref.bankrupt)
 	])
 	print("[DOM agency_stuff] NW=%s Gain=%+.1f%% Score=%d Grade=%s AgNow=%d Bankrupt=%s" % [
 		ThemeFactory.fmt_compact_money(nw_ag), ag_gain * 100.0, int(ev_ag["score"]), String(ev_ag["grade"]), st_ag.agencies.size(), str(st_ag.bankrupt)
@@ -60,12 +67,42 @@ func _init() -> void:
 
 	_assert((not st_base.bankrupt) and st_base.completed_43_years and nw_base > 0,
 		"Dominance base completed 43y with positive net worth (%s)" % ThemeFactory.fmt_compact_money(nw_base))
+	_assert((not st_ag_ref.bankrupt) and ag_ref_gain <= 0.15,
+		"M11 agency_sref net worth gain <= +15%% (got %+.2f%%, base=%s ag_ref=%s)" % [ag_ref_gain * 100.0, ThemeFactory.fmt_compact_money(nw_base), ThemeFactory.fmt_compact_money(nw_ag_ref)])
 	_assert((not st_ag.bankrupt) and ag_gain <= 0.15,
 		"M11 agency_stuff net worth gain <= +15%% (got %+.2f%%, base=%s ag=%s)" % [ag_gain * 100.0, ThemeFactory.fmt_compact_money(nw_base), ThemeFactory.fmt_compact_money(nw_ag)])
+	# M1 单调性断言：更多代理数不会导致总有效代理流量反降，且设施/流派 s_ref 提升单调正向
+	var mono_st: GameState = TurnEngine.create_new_game(data, "speculator", "单调性检查", 26402)
+	var prev_eff_ag: float = 0.0
+	var mono_ok: bool = true
+	for k_ag in [2, 4, 6, 8, 10, 14]:
+		var eff_ag: float = float(k_ag) * MarketSim.agency_shelf_attention_mult(mono_st, k_ag)
+		if eff_ag < prev_eff_ag - 0.0001:
+			mono_ok = false
+		prev_eff_ag = eff_ag
+	_assert(mono_ok and nw_ag >= int(round(float(nw_ag_ref) * 0.96)),
+		"M11 Monotonicity: effective agency traffic strictly non-decreasing with S and nw_ag (%s) >= 0.96*nw_ag_ref (%s)" % [ThemeFactory.fmt_compact_money(nw_ag), ThemeFactory.fmt_compact_money(nw_ag_ref)])
 	_assert((not st_stk.bankrupt) and stk_gain <= 0.20,
 		"A3-f stock_wave net worth gain <= +20%% (got %+.2f%%, base=%s stk=%s)" % [stk_gain * 100.0, ThemeFactory.fmt_compact_money(nw_base), ThemeFactory.fmt_compact_money(nw_stk)])
 	_assert((not st_land.bankrupt) and st_land.completed_43_years,
 		"M8 land_hoard survives 43y without bankruptcy when estate salvage covers cash deficit")
+
+	# 1b. B1 过桥贷防无限续借回归：资不抵债且过桥贷冻结后，无法继续过桥续命，必须触发真实破产
+	var st_b1: GameState = TurnEngine.create_new_game(data, "speculator", "过桥贷封堵验证", 26409)
+	st_b1.year = 1994
+	st_b1.month = 6
+	st_b1.turn_index = 126
+	st_b1.cash = 10000000
+	EstateSim.buy_landmark(st_b1, data, 1, "hq")
+	st_b1.cash = -50000000
+	var b1_first: Dictionary = EstateSim.execute_bridge_loan(st_b1, data, 50000000, 100000)
+	var b1_second: Dictionary = EstateSim.execute_bridge_loan(st_b1, data, 50000000, 100000)
+	_assert(bool(b1_first.get("ok", false)) and (not bool(b1_second.get("ok", true))),
+		"B1 Bridge Freeze: second bridge loan inside 12m freeze window is rejected")
+	st_b1.cash = -90000000
+	st_b1.pending_era_event = {}
+	TurnEngine.advance_month(st_b1, data)
+	_assert(st_b1.bankrupt, "B1 Insolvency: frozen insolvent company with no sellable non-HQ assets triggers real bankruptcy")
 
 	# 2. M8 确定性压力验证：现金跌破破产线但持有地产七折估值 > 资金缺口，触发流动性危机而非直接破产，选紧急变卖后存活
 	var st_m8: GameState = TurnEngine.create_new_game(data, "speculator", "囤地自救验证", 26410)
@@ -189,10 +226,10 @@ func _run_variant(data: DataLoader, protag_id: String, seed_v: int, variant: Str
 		for emp in st.staff:
 			if int(emp["loyalty"]) < 62:
 				TalentSim.raise_salary(st, int(emp["id"]), 0.15)
-		var ag_target: int = 14 if variant == "agency_stuff" else 2
+		var ag_target: int = 14 if variant == "agency_stuff" else (MarketSim.agency_attention_capacity(st) if variant == "agency_sref" else 2)
 		if st.agencies.size() < ag_target:
 			var avail: Array = MarketSim.available_catalog(st, data)
-			var max_signs_this_turn: int = 3 if variant == "agency_stuff" else 1
+			var max_signs_this_turn: int = 3 if (variant == "agency_stuff" or variant == "agency_sref") else 1
 			var signed_now: int = 0
 			for p in avail:
 				if signed_now >= max_signs_this_turn or st.agencies.size() >= ag_target:

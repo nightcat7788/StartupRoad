@@ -34,7 +34,7 @@ static func render(
 		{
 			"label": "寒冬待购窗口",
 			"value": "%d 家特惠" % dist_cnt,
-			"sub": "6 折逆周期抄底" if dist_cnt > 0 else "2001/2008/2022 触发",
+			"sub": "6 折逆周期抄底" if dist_cnt > 0 else "2001/2008/2015/2022 触发",
 			"color": ThemeFactory.COL_AMBER_HOVER if dist_cnt > 0 else ThemeFactory.COL_MUTED,
 		},
 	], true))
@@ -173,7 +173,8 @@ static func _render_cliff_section(box: VBoxContainer, state: GameState, data: Da
 		var ch_txt: String = "顺势收割 (+10%价格容忍)" if ch_idx == 0 else ("押注继任 (+20%研速/跨品继承)" if ch_idx == 1 else "85折并购领头羊")
 		var resolved: bool = bool(cd.get("resolved", false))
 		var success: bool = bool(cd.get("success", false))
-		var rem_m: int = maxi(0, int(cd.get("trigger_turn", 0)) + IndustrySim.CLIFF_SUCCESS_WINDOW - state.turn_index)
+		var win_s: int = int(cd.get("window_start", maxi(int(cd.get("trigger_turn", 0)), int(succ_c.get("unlock_month", 0)))))
+		var rem_m: int = maxi(0, win_s + IndustrySim.CLIFF_SUCCESS_WINDOW - state.turn_index)
 		var acc_c: Color = ThemeFactory.COL_PRIMARY if success else (ThemeFactory.COL_MUTED if resolved else ThemeFactory.COL_AGENCY)
 		var cc: PanelContainer = UiWidgets.make_card(acc_c, ThemeFactory.COL_SURFACE_SAGE if success else ThemeFactory.COL_SURFACE)
 		box.add_child(cc)
@@ -202,7 +203,7 @@ static func _render_winter_section(
 ) -> void:
 	box.add_child(UiWidgets.make_section_header(
 		"资本寒冬洗牌与特惠并购名单（Capital Winter）",
-		"2001 / 2008 / 2022 寒冬年 3 月弱势友商 6 折待售（6 月有效）；断崖并购目标享 85 折"
+		"2001 / 2008 / 2015 / 2022 寒冬年 3 月弱势友商 6 折待售（6 月有效）；断崖并购目标享 85 折"
 	))
 	if IndustrySim.get_winter_credit_penalty_year(state) == state.year:
 		var wc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_RED, ThemeFactory.COL_RED_SOFT)
@@ -226,7 +227,7 @@ static func _render_winter_section(
 	if targets.is_empty():
 		box.add_child(UiWidgets.make_empty_state(
 			"当前暂无寒冬 6 折或断崖 85 折待售友商",
-			"留足 ≥6 个月固定支出的现金储备，在 2001 / 2008 / 2022 年资本寒冬中即可 6 折逆周期抄底濒危友商！"
+			"留足 ≥6 个月固定支出的现金储备，在 2001 / 2008 / 2015 / 2022 年资本寒冬中即可 6 折逆周期抄底濒危友商！"
 		))
 		return
 

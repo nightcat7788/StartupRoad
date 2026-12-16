@@ -361,9 +361,12 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 		var target_cash_bk: int = fixed_c_bk * 3
 		var liq_plan: Dictionary = EstateSim.emergency_liquidation_plan(state, data, target_cash_bk, 0.80) if has_salvage else {}
 		var plan_proceeds: int = int(liq_plan.get("proceeds", 0))
-		var bridge_cap_bk: int = 0 if state.challenge_mode == "no_loan" else mini(deficit_bk + fixed_c_bk * 3, int(floor(float(estate_val) * 0.50)))
+		var bridge_cap_bk: int = EstateSim.available_bridge_loan_cap(state, data, deficit_bk, fixed_c_bk)
 		var is_final_non_endless: bool = (state.year == 2026 and state.month == 12 and not state.endless_mode)
-		var can_trigger_rescue: bool = (not is_final_non_endless) and has_salvage and (plan_proceeds > 0 or bridge_cap_bk > 0) and liq_crisis.is_empty() and state.pending_era_event.is_empty()
+		var can_cover_crisis: bool = plan_proceeds > 0 or bridge_cap_bk > 0
+		var can_trigger_rescue: bool = (not is_final_non_endless) and has_salvage and can_cover_crisis and liq_crisis.is_empty() and state.pending_era_event.is_empty()
+		if liq_cover < bk_liq_bar and plan_proceeds <= 0 and bridge_cap_bk <= 0:
+			can_trigger_rescue = false
 		if can_trigger_rescue:
 			var crisis_rec: Dictionary = {
 				"stage": 1,

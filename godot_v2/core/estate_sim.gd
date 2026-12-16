@@ -700,7 +700,7 @@ static func monthly_holding_cost(state: GameState, data: DataLoader, high_annual
 		var lid: int = int(s.get("landmark_id", -1))
 		var lm: Dictionary = eff_data.landmarks_by_id.get(lid, {}) if eff_data != null else {}
 		var value: float = float(site_market_value(lm, mode, state.year))
-		var bought_turn: int = int(s.get("bought_turn", s.get("acquired_turn", s.get("leased_turn", 0))))
+		var bought_turn: int = int(s.get("bought_turn", s.get("acquired_turn", s.get("leased_turn", state.turn_index if mode == "land_only" else 0))))
 		entries.append({"lid": lid, "mode": mode, "lm": lm, "value": value, "bought_turn": bought_turn})
 	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if not is_equal_approx(float(a["value"]), float(b["value"])):
@@ -1705,17 +1705,31 @@ static func execute_emergency_liquidation(state: GameState, data: DataLoader, ta
 	}
 
 
-static func execute_bridge_loan(state: GameState, data: DataLoader, deficit: int, fixed_c: int) -> Dictionary:
-	# A3-b M8 资产抵押过桥贷：额度 min(deficit + 3*fixed_c, 0.5*total_estate_value)，月息 1.6%，12 月期，声望 -4，冻结新贷 12 月
-	if state.challenge_mode == "no_loan":
-		return {"ok": false, "amount": 0, "msg": "【零借贷纯净挑战】已开启：禁止申请抵押过桥贷，请改选紧急变卖资产。"}
+static func available_bridge_loan_cap(state: GameState, data: DataLoader, deficit: int, fixed_c: int) -> int:
+	if state == null or state.challenge_mode == "no_loan":
+		return 0
+	var freeze_v: Variant = state.get("bridge_loan_freeze_until")
+	if freeze_v != null and int(freeze_v) > state.turn_index:
+		return 0
 	var eff_data: DataLoader = resolve_data(data)
 	var total_estate_value: int = int(state.asset_breakdown(eff_data).get("estate_value", 0))
+	var free_collateral: int = maxi(0, int(floor(float(total_estate_value) * 0.50)) - maxi(0, state.debt))
+	if free_collateral <= 0:
+		return 0
 	var want_loan: int = maxi(0, deficit) + maxi(0, fixed_c) * 3
-	var max_collateral: int = int(floor(float(total_estate_value) * 0.50))
-	var loan_amt: int = mini(want_loan, max_collateral)
+	return mini(want_loan, free_collateral)
+
+
+static func execute_bridge_loan(state: GameState, data: DataLoader, deficit: int, fixed_c: int) -> Dictionary:
+	# A3-b M8 资产抵押过桥贷：冻结期内禁再贷，额度扣除未还负债防止资不抵债无限续借
+	if state.challenge_mode == "no_loan":
+		return {"ok": false, "amount": 0, "msg": "【零借贷纯净挑战】已开启：禁止申请抵押过桥贷，请改选紧急变卖资产。"}
+	var freeze_v: Variant = state.get("bridge_loan_freeze_until")
+	if freeze_v != null and int(freeze_v) > state.turn_index:
+		return {"ok": false, "amount": 0, "msg": "尚处过桥贷冻结期内（还剩 %d 个月），无法重复申请抵押过桥贷。" % (int(freeze_v) - state.turn_index)}
+	var loan_amt: int = available_bridge_loan_cap(state, data, deficit, fixed_c)
 	if loan_amt <= 0:
-		return {"ok": false, "amount": 0, "msg": "名下无可供抵押的自有不动产，无法获批资产抵押过桥贷。"}
+		return {"ok": false, "amount": 0, "msg": "名下净抵押空间不足（已扣减现有未还负债），无法获批资产抵押过桥贷。"}
 	state.cash += loan_amt
 	state.add_debt(loan_amt, 0.016)
 	state.record_ledger("financing_in", loan_amt)

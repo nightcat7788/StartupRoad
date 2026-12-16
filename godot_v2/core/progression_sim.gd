@@ -1114,11 +1114,11 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 			{
 				"id": "ecosystem",
 				"title": "并购与制造生态",
-				"subtitle": "并购 %d 家 · 设施 %d 级 · 峰会 %d%s%s%s" % [
+				"subtitle": "并购 %d 家 · 设施 %d 级 · 峰会大奖 %d%s%s%s" % [
 					state.ma_deals_done,
 					fac_sum,
 					state.annual_awards.size(),
-					" · 持标%d/断崖%d" % [state.standards_held.size(), state.cliff_success_count] if (state.standards_held.size() > 0 or state.cliff_success_count > 0) else "",
+					" · 标%d/崖%d" % [state.standards_held.size(), state.cliff_success_count] if (state.standards_held.size() > 0 or state.cliff_success_count > 0) else "",
 					" · 夙愿+3" if state.protag_goal_done else "",
 					" · 挑战+%d" % challenge_bonus_pts if challenge_bonus_pts > 0 else "",
 				],

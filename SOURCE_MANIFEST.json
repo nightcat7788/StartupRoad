@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 417,
-  "uncompressed_bytes": 58437470,
+  "uncompressed_bytes": 58445729,
   "files": [
     {
       "path": ".agents/specs/20261215-endgame-score-rebalance-ui.md",
@@ -25,8 +25,8 @@
     },
     {
       "path": ".agents/specs/20261216-gameplay-balance-80plus.md",
-      "size": 6715,
-      "sha256": "173565def83beb8401edb8b2588bd1dede780e7e255e293779574da0a38eef92"
+      "size": 6721,
+      "sha256": "16af776422900fbd8c75235fd8e1df3bf5bfe3090be8544b568b4465cb5426bf"
     },
     {
       "path": ".agents/specs/20261216-ui-ux-80plus-overhaul.md",
@@ -1500,8 +1500,8 @@
     },
     {
       "path": "godot_v2/core/estate_sim.gd",
-      "size": 82869,
-      "sha256": "baf5575b7d96d3f08cfcfdff431b3521f914e863b2b17f127f14212a8eea52c7"
+      "size": 83639,
+      "sha256": "fbfcf151b4482870a08f44c28e7e0ddcf72721fdc75d94148e8216b685d4a5dd"
     },
     {
       "path": "godot_v2/core/factory_sim.gd",
@@ -1530,13 +1530,13 @@
     },
     {
       "path": "godot_v2/core/industry_sim.gd",
-      "size": 44683,
-      "sha256": "03a38cd40a5b978143115dd14ba06c4f5134897650760b44d9414478cf620db4"
+      "size": 45588,
+      "sha256": "3ef00b4e5ee06bb39f529cb8d74d02288b56be67715a9645b25e5506c9913c09"
     },
     {
       "path": "godot_v2/core/market_sim.gd",
-      "size": 176448,
-      "sha256": "3e49624ce233a1fa97bb3888b4f25c66b7c9fc71287aef989ae99e67914a323e"
+      "size": 179737,
+      "sha256": "ccfe8667f5edcf7b3278fd2cbbf976d898c85024e66d5e2edd15111a3ac1f7a5"
     },
     {
       "path": "godot_v2/core/notice_flow_controller.gd",
@@ -1550,8 +1550,8 @@
     },
     {
       "path": "godot_v2/core/operations_sim.gd",
-      "size": 120245,
-      "sha256": "ac054c88bbb1a2ce4a00031d91151c465997ae65b6bf76b8e0784117b0993e8f"
+      "size": 120569,
+      "sha256": "5ecec4bb08904ca3c60a2089912735439bd6271b25c4d62bffe21ffcd26c9e1a"
     },
     {
       "path": "godot_v2/core/platform_bridge.gd",
@@ -1566,7 +1566,7 @@
     {
       "path": "godot_v2/core/progression_sim.gd",
       "size": 54814,
-      "sha256": "e29511890943c08381729d74f80e9507a0cc9d26f744a6605714b217f2f026ed"
+      "sha256": "9d6979a077b6af6f8180f56d8ac46e2f72a325fe6e802b57fe72c56bd89d7dfa"
     },
     {
       "path": "godot_v2/core/quest_sim.gd",
@@ -1605,8 +1605,8 @@
     },
     {
       "path": "godot_v2/core/turn_engine.gd",
-      "size": 48444,
-      "sha256": "d3428c78e9a8363e83802073b93aa2f9fa874831c0dd3d4498c595eceda636c4"
+      "size": 48552,
+      "sha256": "fde5ad9a5d2c8e8009ab3fe182a6e5f2268030002cae92ff9563c60129ed186d"
     },
     {
       "path": "godot_v2/data/catalog_products.json",
@@ -1830,8 +1830,8 @@
     },
     {
       "path": "godot_v2/tests/dominance_probe.gd",
-      "size": 15382,
-      "sha256": "ff7864278e892a5866c1edd06458d4ba22b9a08da154b55aab349b62cc514613"
+      "size": 18042,
+      "sha256": "71fbb97f3f9ae3f40baf894d06fb2d01aeabccf90ad89ffd6cc59a27c04c9550"
     },
     {
       "path": "godot_v2/tests/export_bgm_wav.gd",
@@ -1900,8 +1900,8 @@
     },
     {
       "path": "godot_v2/ui/game_panels.gd",
-      "size": 48977,
-      "sha256": "e9a5b7e8f0ef083d584edba0df15e2e7c51c683349a8561bb6052e2847f3efc7"
+      "size": 49031,
+      "sha256": "fb7008ce7aed1bdf4e3eb8717d554da374c6324b5c2f5151bea453da5d0fb71e"
     },
     {
       "path": "godot_v2/ui/panels/estate_panel.gd",
@@ -2005,13 +2005,13 @@
     },
     {
       "path": "godot_v2/ui/panels/research_wizard_view.gd",
-      "size": 45035,
-      "sha256": "40c22bbddb4f3d155913cecb5603357997bacc4ea63b20ff6064140c55a13bff"
+      "size": 45063,
+      "sha256": "b8d49ccb9943ab109993b6ccd55e50af13be876e3f78f45ba756f58902bc4244"
     },
     {
       "path": "godot_v2/ui/panels/rivalry_industry_view.gd",
-      "size": 14583,
-      "sha256": "368660fb7e68d789ea1f84d964ab0979004963ab948d81f5d5e648e928f68102"
+      "size": 14698,
+      "sha256": "f0748c4c084e74f81279a65517751a98b6022b00d28277801113f004565d5ecf"
     },
     {
       "path": "godot_v2/ui/panels/rivalry_panel.gd",

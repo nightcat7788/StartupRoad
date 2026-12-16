@@ -743,8 +743,8 @@ static func _build_spec_and_radar_section(parent: VBoxContainer, ctx: Dictionary
 		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		dr.add_child(pl)
 
-	var grade_s: String = OperationsSim.focus_grade_label(dims, eff_focus, next_ver, state)
-	var tb_rd: Dictionary = OperationsSim.focus_trait_bonuses(eff_focus, next_ver, sel_cat, state)
+	var grade_s: String = OperationsSim.focus_grade_label(dims, eff_focus, next_ver, state, focus_budget)
+	var tb_rd: Dictionary = OperationsSim.focus_trait_bonuses(eff_focus, next_ver, sel_cat, state, focus_budget)
 	var pos_tag: String = String(tb_rd.get("trait_text", ""))
 	if pos_tag.is_empty():
 		var ax_th: Array = tb_rd.get("axis_thresholds", []) as Array

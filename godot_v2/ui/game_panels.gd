@@ -790,8 +790,8 @@ func _refresh_panel_content() -> void:
 					if bool(res.get("ok", false)):
 						sfx_requested.emit("stamp")
 						var next_p: String = String(res.get("open_panel", ""))
-						close_panel(true); state_changed.emit(String(res.get("msg", "")))
-						if not next_p.is_empty(): _rivalry_tab = 3 if next_p == "rivalry" else _rivalry_tab; open_panel(next_p)
+						if not next_p.is_empty(): state_changed.emit(String(res.get("msg", ""))); _rivalry_tab = 3 if next_p == "rivalry" else _rivalry_tab; open_panel(next_p)
+						else: close_panel(true); state_changed.emit(String(res.get("msg", "")))
 					else: _notify(res, "alert")
 			)
 		"npc_event":
