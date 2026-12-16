@@ -446,16 +446,18 @@ static func era_choice_affordability(state: GameState, choices: Array, choice_id
 	if state.challenge_mode == "no_loan" and int(ch.get("debt", 0)) > 0:
 		return {"allowed": false, "emergency_debt": 0, "reason": "【零借贷纯净挑战】已开启：禁止选择新增借贷方案！"}
 	var c_delta: int = effective_era_choice_cash(state, ch)
-	if c_delta >= 0:
+	var extra_outlay: int = maxi(0, int(ch.get("fund", 0))) + maxi(0, int(ch.get("pivot_cost", 0)))
+	var need: int = maxi(0, -c_delta) + extra_outlay
+	if need <= 0:
 		return {"allowed": true, "emergency_debt": 0, "reason": ""}
-	var need: int = -c_delta
 	var min_need: int = need
 	for other in choices:
 		var od: Dictionary = other as Dictionary
 		if state.challenge_mode == "no_loan" and int(od.get("debt", 0)) > 0:
 			continue
 		var oc: int = effective_era_choice_cash(state, od)
-		min_need = mini(min_need, maxi(0, -oc))
+		var o_extra: int = maxi(0, int(od.get("fund", 0))) + maxi(0, int(od.get("pivot_cost", 0)))
+		min_need = mini(min_need, maxi(0, -oc) + o_extra)
 	if state.cash >= need:
 		return {"allowed": true, "emergency_debt": 0, "reason": ""}
 	if need > min_need:

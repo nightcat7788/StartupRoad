@@ -1497,6 +1497,22 @@ func _run_phase_a_unit_tests(data: DataLoader) -> void:
 	var res_liq: Dictionary = ProgressionSim.apply_era_choice(st_act, 0, data)
 	_assert(bool(res_liq.get("ok", false)) and int(st_act.liquidity_crisis.get("stage", 0)) == 2,
 		"PhaseA Action: apply_era_choice dispatches liquidity_hold and advances stage to 2")
+	# 现金不足守卫：std_fund / cliff_pivot 拒绝部分扣款并保留事件；M10 支出严格 <= 35% 现金且正向奖励不被低现金封顶
+	st_act.cash = 10000
+	st_act.pending_era_event = {"id": "std_poor", "title": "资金不足测试", "choices": [{"label": "观望", "action": "std_watch"}, {"label": "联盟基金", "action": "std_fund", "war_id": "std_poor", "war_name": "测试标准2", "cats": [0], "fund": 200000}]}
+	var res_std_poor: Dictionary = ProgressionSim.apply_era_choice(st_act, 1, data)
+	_assert((not bool(res_std_poor.get("ok", true))) and st_act.cash == 10000 and not st_act.pending_era_event.is_empty(),
+		"PhaseA Guard: std_fund rejects insufficient cash without partial deduction")
+	st_act.pending_era_event = {"id": "cliff_poor", "title": "断崖不足测试", "choices": [{"label": "收割", "action": "cliff_harvest"}, {"label": "押注", "action": "cliff_pivot", "old_cat_id": 12, "successor_id": 17, "pivot_cost": 80000}]}
+	var res_clf_poor: Dictionary = ProgressionSim.apply_era_choice(st_act, 1, data)
+	_assert((not bool(res_clf_poor.get("ok", true))) and st_act.cash == 10000 and not st_act.pending_era_event.is_empty(),
+		"PhaseA Guard: cliff_pivot rejects insufficient cash without partial deduction")
+	st_act.pending_era_event = {}
+	st_act.history = [{"gross_profit": 200000}, {"gross_profit": 200000}, {"gross_profit": 200000}]
+	var cost_low_c: int = NpcEventSim.scaled_event_cash(st_act, 6000, "medium", false)
+	var rew_low_c: int = NpcEventSim.scaled_event_cash(st_act, 20000, "major", true)
+	_assert(cost_low_c <= 3500 and rew_low_c >= 20000,
+		"PhaseA M10: low-cash cost strictly <=35%% cash (%d <= 3500) while positive reward stays uncapped (%d >= 20000)" % [cost_low_c, rew_low_c])
 
 	# (save/backwards-compat) 旧档 from_dict 静默基线与流派推断
 	var leg_d: Dictionary = TurnEngine.create_new_game(data, "speculator", "旧档静默测企", 8806).to_dict()

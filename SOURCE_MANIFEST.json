@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 417,
-  "uncompressed_bytes": 58452447,
+  "uncompressed_bytes": 58461155,
   "files": [
     {
       "path": ".agents/specs/20261215-endgame-score-rebalance-ui.md",
@@ -1530,8 +1530,8 @@
     },
     {
       "path": "godot_v2/core/industry_sim.gd",
-      "size": 45588,
-      "sha256": "3ef00b4e5ee06bb39f529cb8d74d02288b56be67715a9645b25e5506c9913c09"
+      "size": 46041,
+      "sha256": "909fbe237234812cd47d835d9c805a78c83ffe3a591aa8a479195f6b7d1b8402"
     },
     {
       "path": "godot_v2/core/market_sim.gd",
@@ -1545,8 +1545,8 @@
     },
     {
       "path": "godot_v2/core/npc_event_sim.gd",
-      "size": 162226,
-      "sha256": "c9984eda0594b2c24122c9c8ac168263f9364e454612896602f05aefef0ecb43"
+      "size": 162574,
+      "sha256": "fe67fe6272768940024fea082fa71c2718ae8b6556c13079f62bdc8c8525f004"
     },
     {
       "path": "godot_v2/core/operations_sim.gd",
@@ -1565,8 +1565,8 @@
     },
     {
       "path": "godot_v2/core/progression_sim.gd",
-      "size": 54814,
-      "sha256": "9d6979a077b6af6f8180f56d8ac46e2f72a325fe6e802b57fe72c56bd89d7dfa"
+      "size": 55035,
+      "sha256": "adf21be3cc1dbe3022702ce550bb81b82607bfb3430fcf26ee425aecc7e3caab"
     },
     {
       "path": "godot_v2/core/quest_sim.gd",
@@ -1750,8 +1750,8 @@
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_core.gd",
-      "size": 94783,
-      "sha256": "de76c5c5f944cdacb6f85bf429f5d21e4ed7980d18438f51afd791a1349f9722"
+      "size": 94740,
+      "sha256": "1dc556c0e2b9ae9f07b16f9d4167eadffc9aeb073f2d289e97a26b695ff4e020"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_materials.gd",
@@ -1825,8 +1825,8 @@
     },
     {
       "path": "godot_v2/tests/deep_ui_e2e.gd",
-      "size": 171302,
-      "sha256": "dc916a3ecb7a3642d875363d30a60c4140b4af856d38f9a99207e03ac1c1986f"
+      "size": 177297,
+      "sha256": "c967e1c46865e613b5c0b367a9a96b3995954e8bd493b450ab2b3960c3dbdc0f"
     },
     {
       "path": "godot_v2/tests/dominance_probe.gd",
@@ -1875,8 +1875,8 @@
     },
     {
       "path": "godot_v2/tests/run_tests.gd",
-      "size": 119193,
-      "sha256": "ca6b56738e372529af529f7ed2a11725124195ec39ff4a0ff8aeee692dbae9cf"
+      "size": 120927,
+      "sha256": "9a1ff247c1bcd4f32846500e45fe189ac4ea2cded392507a5b02a8598718007c"
     },
     {
       "path": "godot_v2/tests/stage2_anim_test.gd",

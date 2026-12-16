@@ -919,11 +919,11 @@ func _era_year() -> int:
 
 
 func _map_era() -> int:
-	# 统一年代阈值：2014 与四时代/文案/音频锁步，消除 2014 文案预告无人机但 2016 才出现的穿帮
+	# 统一年代阈值：1993 / 2014 与 _city_decade_era 及音频四时代锁步
 	var y: int = _era_year()
 	if y >= 2014:
 		return 2
-	if y >= 1998:
+	if y >= 1993:
 		return 1
 	return 0
 

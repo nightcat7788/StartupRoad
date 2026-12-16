@@ -571,7 +571,7 @@ static func _check_tech_cliff_triggers(state: GameState, data: DataLoader, event
 		var has_own: bool = bool(exp.get("has_own", false))
 		var has_ag: bool = bool(exp.get("has_ag", false))
 		var rev_share: float = float(exp.get("share", 0.0))
-		if not has_own and not (has_ag and rev_share >= 0.15):
+		if not (has_own or has_ag) or rev_share < 0.15:
 			continue
 
 		state.triggered_event_ids[ev_id] = true
@@ -866,7 +866,9 @@ static func _act_std_fund(state: GameState, ch: Dictionary) -> Dictionary:
 	var w_name: String = String(ch.get("war_name", "行业标准"))
 	var cats: Array = (ch.get("cats", []) as Array).duplicate()
 	var fund: int = maxi(0, int(ch.get("fund", 0)))
-	var paid: int = mini(maxi(0, state.cash), fund) if fund > 0 else 0
+	if fund > 0 and state.cash < fund:
+		return {"ok": false, "msg": "现金不足，组建【%s】联盟基金需 %s（当前现金 %s），请先筹措资金或改选观望/专利授权。" % [w_name, ThemeFactory.fmt_compact_money(fund), ThemeFactory.fmt_compact_money(state.cash)]}
+	var paid: int = fund
 	if paid > 0:
 		state.cash -= paid
 		state.record_ledger("investing_out", paid)
@@ -998,7 +1000,9 @@ static func _act_cliff_pivot(state: GameState, data: DataLoader, ch: Dictionary)
 	var succ_id: int = int(ch.get("successor_id", -1))
 	var old_best_q: int = int(ch.get("old_best_q", 68))
 	var pivot_cost: int = maxi(0, int(ch.get("pivot_cost", 0)))
-	var paid: int = mini(maxi(0, state.cash), pivot_cost) if pivot_cost > 0 else 0
+	if pivot_cost > 0 and state.cash < pivot_cost:
+		return {"ok": false, "msg": "现金不足，押注继任赛道需 %s（当前现金 %s），可改选顺势收割或并购路线。" % [ThemeFactory.fmt_compact_money(pivot_cost), ThemeFactory.fmt_compact_money(state.cash)]}
+	var paid: int = pivot_cost
 	if paid > 0:
 		state.cash -= paid
 		state.record_ledger("investing_out", paid)

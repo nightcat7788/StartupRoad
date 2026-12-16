@@ -2548,9 +2548,100 @@ func _process(_delta: float) -> bool:
 		ThemeFactory.set_touch_mode(false)
 		_main.call("_apply_mobile_safe_area")
 		_main.call("_sync_all_views")
+		return false
 
-		_assert(_completed_steps == 21, "P0-1 Step Sentinel: all 21 E2E steps completed without silent skip (%d/21)" % _completed_steps)
-		print("DEEP_UI_E2E_SENTINEL: steps=%d/21" % _completed_steps)
+	if _step == 49:
+		# 22. Phase A 新增 UI 闭环 E2E：商战 Tab 3「标准与洗牌」+ 月报幕行业胶囊 + 流动性危机危险顶栏 + 尾席曝光提示
+		var st_pa: GameState = _main.get("state") as GameState
+		var data_pa: DataLoader = _main.get("data") as DataLoader
+		var panels_pa: Control = _main.get("_panels") as Control
+		var saved_pa_y: int = st_pa.year
+		var saved_pa_t: int = st_pa.turn_index
+		var saved_pa_wars: Array = st_pa.standard_wars.duplicate(true)
+		var saved_pa_cliffs: Dictionary = st_pa.cliff_decisions.duplicate(true)
+		var saved_pa_winter: Dictionary = st_pa.winter_distressed_rivals.duplicate(true)
+		var saved_pa_liq: Dictionary = st_pa.liquidity_crisis.duplicate(true)
+		var saved_pa_ev: Dictionary = st_pa.pending_era_event.duplicate(true)
+		var saved_pa_ags: Array = st_pa.agencies.duplicate(true)
+
+		st_pa.year = 1998
+		st_pa.turn_index = 170
+		st_pa.standard_wars = [{
+			"id": "std_e2e", "name": "PC 办公生态标准", "cats": [0, 1], "start_turn": 164, "end_turn": 176,
+			"status": "active", "mode": "fund", "fund": 200000, "p_score": 62.0, "r_score": 38.0, "share": 0.62, "winner": "", "loser_until": -1,
+		}]
+		st_pa.cliff_decisions = {"11": {"choice": 1, "successor_id": 0, "old_best_q": 82, "trigger_turn": 162, "window_start": 162, "resolved": false}}
+		var rv0_id: int = int((st_pa.rivals[0] as Dictionary).get("id", 0)) if not st_pa.rivals.is_empty() else 0
+		st_pa.winter_distressed_rivals = {str(rv0_id): 175}
+
+		# (a) 商战中心 Tab 3「标准与洗牌」真实点击切页与渲染宽度契约
+		_main.call("_open_ui_panel", "rivalry")
+		var ind_tab_b: Button = _find_button_by_substr(panels_pa, "标准与洗牌")
+		if ind_tab_b != null:
+			ind_tab_b.pressed.emit()
+		var mc_pa: Control = panels_pa.get("_modal_card") as Control
+		_assert(bool(panels_pa.visible) and String(panels_pa.get("_current_panel")) == "rivalry" and ind_tab_b != null, "PhaseA UI 1: rivalry tab 3 button found and clicked cleanly")
+		_assert(_find_live_label_by_substr(panels_pa, "行业标准之战与持标授权") != null and _find_live_label_by_substr(panels_pa, "PC 办公生态标准") != null, "PhaseA UI 2: RivalryIndustryView renders active standard war card")
+		_assert(_find_live_label_by_substr(panels_pa, "技术断崖转型") != null and _find_live_label_by_substr(panels_pa, "寒冬待购窗口") != null, "PhaseA UI 3: RivalryIndustryView renders cliff and winter sections")
+		_assert(mc_pa != null and mc_pa.get_combined_minimum_size().x <= root.get_visible_rect().size.x, "PhaseA UI 4: RivalryIndustryView fits within viewport width")
+		panels_pa.call("close_panel", true)
+
+		# (b) 月报幕行业动态 KPI 胶囊（report tab 0 内嵌 ReportCurtainView，可点胶囊为 Button）
+		_main.call("_open_ui_panel", "report", 0)
+		_assert(_find_button_by_substr(panels_pa, "⚡ 标准战份额") != null and _find_button_by_substr(panels_pa, "⏳ 技术断崖倒计时") != null, "PhaseA UI 5: ReportCurtainView renders clickable active standard war & cliff countdown KPI pills")
+		panels_pa.call("close_panel", true)
+
+		# (c) 流动性危机危险顶栏弹窗：校验红条渲染、拦截 ESC 与点击中立项闭环
+		st_pa.liquidity_crisis = {"stage": 1, "deficit": 50000, "target_cash": 60000, "turn": 170}
+		st_pa.pending_era_event = {
+			"id": "liquidity_crisis_170",
+			"theme": "danger",
+			"chain_tag": "财务危急",
+			"year": 1998,
+			"month": 3,
+			"neutral_idx": 0,
+			"title": "【财务危急】现金流跌破警戒线，是否启动流动性处置？",
+			"desc": "公司账面资金告急，请立即选择流动性处置方案。",
+			"choices": [
+				{"label": "硬扛一月缓冲（风险自担）", "action": "liquidity_hold"},
+			],
+		}
+		_main.call("_open_ui_panel", "era_event")
+		_assert(_find_live_label_by_substr(panels_pa, "⚠ 财务危急警报") != null and _find_live_label_by_substr(panels_pa, "硬扛一月缓冲") != null, "PhaseA UI 6: liquidity crisis modal renders danger warning banner and choice title")
+		_send_key(KEY_ESCAPE)
+		_assert(bool(panels_pa.visible) and String(panels_pa.get("_current_panel")) == "era_event", "PhaseA UI 7: liquidity crisis modal blocks Esc before choice")
+		var liq_btn_e: Button = _find_button_by_substr(panels_pa, "拍板执行")
+		_assert(liq_btn_e != null, "PhaseA UI 8: liquidity crisis choice button renders")
+		if liq_btn_e != null:
+			liq_btn_e.pressed.emit()
+		_assert(st_pa.pending_era_event.is_empty() and int(st_pa.liquidity_crisis.get("stage", 0)) == 2, "PhaseA UI 9: clicking liquidity choice resolves crisis stage cleanly")
+
+		# (d) 1998 尾席代理签约预估显示席位与曝光率（确保已有 3 款代理，新签为第 4 席）
+		var avail_pa: Array = MarketSim.available_catalog(st_pa, data_pa)
+		while st_pa.agencies.size() < 3:
+			var idx_a: int = st_pa.agencies.size()
+			st_pa.agencies.append({"pid": 9000 + idx_a, "name": "占位代理%d" % idx_a, "category_id": 0, "stock": 20, "last_month_sold": 30 - idx_a * 5, "retired": false})
+		var sample_p_pa: Dictionary = {}
+		for p_pa in avail_pa:
+			if not bool((p_pa as Dictionary).get("is_signed", false)):
+				sample_p_pa = p_pa as Dictionary
+				break
+		var eco_pa: Dictionary = MarketSim.estimate_catalog_economics(st_pa, data_pa, sample_p_pa) if not sample_p_pa.is_empty() else {}
+		_assert(not eco_pa.is_empty() and int(eco_pa.get("seat_rank", 0)) >= 3 and int(eco_pa.get("exposure_pct", 100)) < 100 and String(eco_pa.get("roi_label", "")).find("曝光") >= 0,
+			"PhaseA UI 10: 1998 tail agency preview reports seat_rank>=3 and exposure_pct<100 (rank=%d exp=%d%%)" % [int(eco_pa.get("seat_rank", 0)), int(eco_pa.get("exposure_pct", 100))])
+
+		st_pa.agencies = saved_pa_ags
+		st_pa.year = saved_pa_y
+		st_pa.turn_index = saved_pa_t
+		st_pa.standard_wars = saved_pa_wars
+		st_pa.cliff_decisions = saved_pa_cliffs
+		st_pa.winter_distressed_rivals = saved_pa_winter
+		st_pa.liquidity_crisis = saved_pa_liq
+		st_pa.pending_era_event = saved_pa_ev
+		_completed_steps += 1
+
+		_assert(_completed_steps == 22, "P0-1 Step Sentinel: all 22 E2E steps completed without silent skip (%d/22)" % _completed_steps)
+		print("DEEP_UI_E2E_SENTINEL: steps=%d/22" % _completed_steps)
 		print("DEEP_UI_E2E_RESULTS: passed=%d failed=%d" % [_passed, _failed])
 		print("[SUITE_COMPLETE]")
 		quit(0 if _failed == 0 else 1)

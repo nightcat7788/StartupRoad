@@ -539,8 +539,8 @@ static func interact_with_staff(state: GameState, talent_id: int, action: String
 	return {"ok": false, "msg": "未知互动选项。"}
 
 
-static func scaled_event_cash(state: GameState, base: int, tier: String = "medium") -> int:
-	# M10：NPC 事件收支按经营规模（近 3 月均毛利 4%/12%/30%）与物价系数折算，封顶现金 35%（保底不低于 base）
+static func scaled_event_cash(state: GameState, base: int, tier: String = "medium", is_reward: bool = false) -> int:
+	# M10：NPC 事件收支按经营规模（近 3 月均毛利 4%/12%/30%）与物价系数折算；支出严格封顶 35% 现金，正向奖励不受低现金拖累
 	var eff_base: int = maxi(100, base)
 	var pct: float = 0.12
 	if tier == "minor":
@@ -558,8 +558,15 @@ static func scaled_event_cash(state: GameState, base: int, tier: String = "mediu
 			gp_cnt += 1
 	var gp3: float = (gp_sum / float(gp_cnt)) if gp_cnt > 0 else 0.0
 	var raw: float = maxf(float(eff_base) * ops_m, pct * gp3)
-	var cash_val: float = maxf(0.0, float(state.cash)) if state != null else raw
-	var cash_cap: float = maxf(float(eff_base), 0.35 * cash_val)
+	if is_reward or state == null:
+		var r_step: float = 1000.0 if raw >= 10000.0 else 500.0
+		return maxi(eff_base, int(round(raw / r_step)) * int(r_step))
+	var cash_cap: float = 0.35 * maxf(0.0, float(state.cash))
+	if state.cash <= 0:
+		return eff_base
+	if cash_cap < float(eff_base):
+		var low_cap: int = int(floor(cash_cap / 100.0)) * 100
+		return maxi(0, low_cap) if low_cap > 0 else maxi(0, int(floor(cash_cap)))
 	var capped: float = minf(raw, cash_cap)
 	var step: float = 1000.0 if capped >= 10000.0 else 500.0
 	var rounded: int = int(floor(capped / step)) * int(step)
@@ -2357,7 +2364,7 @@ static func _spawn_exec_arc_node(state: GameState, role: String, holder: Diction
 	elif role == "coo" and arc_step == 2:
 		var coo_branch: String = String(state.story_flags.get("exec_arc_coo_branch", "blitz"))
 		if coo_branch == "blitz":
-			var div_cash: int = scaled_event_cash(state, 20000, "major")
+			var div_cash: int = scaled_event_cash(state, 20000, "major", true)
 			title = "【COO 渠道丰收】%s 捷报：全国直营旗舰网络全面放量！" % tname
 			dialogue = "“老板，咱们前期砸下去的全国直营和干线渠道彻底跑顺了！各地加盟与直营回款源源不断。您拍板：是把这波势能放大成季度全线冲量，还是先结算一笔 %s 渠道预收红利落袋为安？”" % ThemeFactory.fmt_compact_money(div_cash)
 			choices = [
@@ -2377,7 +2384,7 @@ static func _spawn_exec_arc_node(state: GameState, role: String, holder: Diction
 			]
 		else:
 			var cons_cost: int = scaled_event_cash(state, 9000, "minor")
-			var salvage_cash: int = scaled_event_cash(state, 12000, "medium")
+			var salvage_cash: int = scaled_event_cash(state, 12000, "medium", true)
 			title = "【COO 库存整顿】%s 汇报：区域渠道周转承压，启动精益盘点" % tname
 			dialogue = "“老板，虽然咱们没贸然扩全国，但近几个月华北老渠道的备货周转率开始放缓，部分旧货占压货架。您可以批 %s 补贴做一次精准清库换血，也可以零投入靠内部精益调度慢慢消化。”" % ThemeFactory.fmt_compact_money(cons_cost)
 			choices = [
@@ -2419,7 +2426,7 @@ static func _spawn_exec_arc_node(state: GameState, role: String, holder: Diction
 	else:
 		var cfo_branch: String = String(state.story_flags.get("exec_arc_cfo_branch", "warchest"))
 		if cfo_branch == "warchest":
-			var harvest_cash: int = scaled_event_cash(state, 26000, "major")
+			var harvest_cash: int = scaled_event_cash(state, 26000, "major", true)
 			var shared_cash: int = maxi(10000, int(round(float(harvest_cash) * 0.55 / 1000.0)) * 1000)
 			title = "【CFO 资本大捷】%s 完美击退做空传闻并实现资产溢价变现！" % tname
 			dialogue = "“老板，当年提前预留的并购预备金与反做空防线立了大功！不仅稳稳打爆了恶意唱空资金，咱们参投的产业链配套资产还顺利溢价退出，净赚一笔 %s 资本红利！您看是全额落袋回补现金，还是拿出一部分发全员功勋奖？”" % ThemeFactory.fmt_compact_money(harvest_cash)
@@ -2440,7 +2447,7 @@ static func _spawn_exec_arc_node(state: GameState, role: String, holder: Diction
 				},
 			]
 		else:
-			var rebate_cash: int = scaled_event_cash(state, 16000, "medium")
+			var rebate_cash: int = scaled_event_cash(state, 16000, "medium", true)
 			title = "【CFO 审计完胜】%s 带队零瑕疵通过海淀科创财税大考！" % tname
 			dialogue = "“老板好消息！刚结束的跨年度行业财税与合规专项复核，咱们凭着提前打牢的内控体系拿下了最高信用评级！银行和科委给了咱们两项优待：直接领取 %s 信用返税红利，或者把规范治理标杆推上头条大涨商誉。”" % ThemeFactory.fmt_compact_money(rebate_cash)
 			choices = [
