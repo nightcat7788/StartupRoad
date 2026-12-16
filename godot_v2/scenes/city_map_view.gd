@@ -17,6 +17,19 @@ var defer_3d_init: bool = false
 # 关闭时仍保留覆盖层与命中逻辑，地产抽屉、悬停提示和经营面板不受影响。
 const MAX_MAP_LABELS: int = 8
 const FIRST_ENTRY_LABEL_SEC: float = 6.0
+const LOD_CLOSE_MAX_DIST: float = 235.0
+const LOD_MID_MAX_DIST: float = 480.0
+const FAR_BADGE_SIZE: float = 20.0
+const FLOATER_STAGGER_SEC: float = 0.06
+const IGPU_ADAPTER_KEYWORDS: Array[String] = ["intel", "uhd", "iris", "apple", "llvmpipe", "swiftshader", "softpipe"]
+const DGPU_ADAPTER_KEYWORDS: Array[String] = ["rtx", "gtx", "geforce", "radeon rx", "radeon pro", "quadro"]
+const LABEL_TRY_OFFSETS: Array[Vector2] = [
+	Vector2(0.0, -26.0), Vector2(0.0, 26.0),
+	Vector2(0.0, -52.0), Vector2(0.0, 52.0),
+	Vector2(84.0, -16.0), Vector2(-84.0, -16.0),
+	Vector2(84.0, 16.0), Vector2(-84.0, 16.0),
+	Vector2(0.0, -78.0), Vector2(0.0, 78.0),
+]
 
 # 触屏双指手势参数。
 # 新手实测：捏合缩放时手指的微小角度变化会带着镜头乱转（老死区只有 0.004 弧度 ≈ 0.23°）。
@@ -86,6 +99,8 @@ var _labels_hint_left: float = 0.0
 var labels_draw_count: int = 0
 var _cached_sys_phase: float = 0.0
 var _cached_sys_phase_msec: int = -10000
+var _cached_discrete_gpu: int = -1
+var _last_2d_labels_synced: int = -1
 var _modal_paused: bool = false
 var _modal_pause_countdown: int = 0
 
@@ -227,12 +242,12 @@ func _build_2d_overlays() -> void:
 	_hover_tip_badge = PanelContainer.new()
 	_hover_tip_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hover_tip_badge.add_theme_stylebox_override("panel", ThemeFactory.make_box(Color(0.84, 0.65, 0.28, 0.24), ThemeFactory.COL_HUD_GOLD_BORDER, 4, 1, 6, 1))
-	_hover_tip_badge_lbl = UiWidgets.make_label("", 10, Color("#F3D084"), true)
+	_hover_tip_badge_lbl = UiWidgets.make_label("", 10, ThemeFactory.COL_GOLD_LIGHT, true)
 	_hover_tip_badge_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hover_tip_badge.add_child(_hover_tip_badge_lbl)
 	ht_hdr.add_child(_hover_tip_badge)
 
-	_hover_tip_meta = UiWidgets.make_label("", 11, Color("#F3D084"), true)
+	_hover_tip_meta = UiWidgets.make_label("", 11, ThemeFactory.COL_GOLD_LIGHT, true)
 	_hover_tip_meta.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	htv.add_child(_hover_tip_meta)
 	_hover_tip_sub = UiWidgets.make_label("", 11, ThemeFactory.COL_DARK_MUTED)
@@ -317,7 +332,33 @@ func _sync_3d_viewport_resolution() -> void:
 func _is_discrete_desktop_gpu() -> bool:
 	if OS.has_feature("mobile") or DisplayServer.get_name() == "headless":
 		return false
-	return RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU
+	if _cached_discrete_gpu >= 0:
+		return _cached_discrete_gpu == 1
+	# gl_compatibility 下 get_video_adapter_type() 恒返 OTHER(0)，改为按适配器名称匹配独显关键词并排除集显
+	var adapter: String = RenderingServer.get_video_adapter_name().to_lower()
+	var res: bool = false
+	if not adapter.is_empty():
+		var excluded: bool = false
+		for kw in IGPU_ADAPTER_KEYWORDS:
+			if adapter.contains(kw):
+				excluded = true
+				break
+		if not excluded:
+			for kw in DGPU_ADAPTER_KEYWORDS:
+				if adapter.contains(kw):
+					res = true
+					break
+	_cached_discrete_gpu = 1 if res else 0
+	return res
+
+
+func _sync_2d_labels_to_maquette(active: bool) -> void:
+	var flag: int = 1 if active else 0
+	if _last_2d_labels_synced == flag:
+		return
+	_last_2d_labels_synced = flag
+	if _maquette != null and _maquette.has_method("set_2d_labels_active"):
+		_maquette.call("set_2d_labels_active", active)
 
 
 func _local_to_subvp_pos(local_pos: Vector2) -> Vector2:
@@ -377,7 +418,9 @@ func _compute_labels_dirty_sig() -> String:
 		if is_instance_valid(oc) and oc.is_visible_in_tree():
 			var gr: Rect2 = oc.get_global_rect()
 			occ_bits += "|%d,%d,%d,%d" % [int(round(gr.position.x)), int(round(gr.position.y)), int(round(gr.size.x)), int(round(gr.size.y))]
-	return "%.2f,%.2f,%.2f|%.4f,%.4f,%.2f|%dx%d|%dx%d|%s|%d|%d|%d|%s|%s" % [
+	var turn_i: int = state.turn_index if state != null else 0
+	var net_i: int = int(state.last_month_summary.get("net_delta", 0)) if state != null else 0
+	return "%.2f,%.2f,%.2f|%.4f,%.4f,%.2f|%dx%d|%dx%d|%s|%d|%d|%d|%d|%d|%s|%s" % [
 		ct.x, ct.y, ct.z,
 		float(_maquette.cam_yaw), float(_maquette.cam_pitch), float(_maquette.cam_dist),
 		int(round(size.x)), int(round(size.y)),
@@ -386,6 +429,8 @@ func _compute_labels_dirty_sig() -> String:
 		1 if diorama_mode else 0,
 		_hovered_landmark_id,
 		_selected_landmark_id,
+		turn_i,
+		net_i,
 		String(_maquette.get("_last_build_sig")),
 		occ_bits,
 	]
@@ -408,8 +453,9 @@ func _draw_3d_map_labels_overlay() -> void:
 	if anchors.is_empty():
 		return
 	var cam_dist: float = float(_maquette.cam_dist)
-	var is_closeup: bool = cam_dist <= 220.0
-	var is_mid: bool = cam_dist <= 345.0
+	var is_closeup: bool = cam_dist <= LOD_CLOSE_MAX_DIST
+	var is_far: bool = cam_dist > LOD_MID_MAX_DIST
+	var is_mid: bool = not is_closeup and not is_far
 	var is_far_archipelago: bool = cam_dist > 590.0
 	var street_alpha: float = clampf((315.0 - cam_dist) / 55.0, 0.0, 1.0)
 	var public_alpha: float = clampf((695.0 - cam_dist) / 75.0, 0.0, 1.0)
@@ -524,20 +570,25 @@ func _draw_3d_map_labels_overlay() -> void:
 		var title_col: Color = ThemeFactory.COL_DARK_TEXT
 		var tag_col: Color = ThemeFactory.COL_DARK_MUTED
 		var tag_bg: Color = Color(ThemeFactory.COL_AGENCY.r, ThemeFactory.COL_AGENCY.g, ThemeFactory.COL_AGENCY.b, 0.28)
-		var ptr_col: Color = Color(0.62, 0.76, 0.94, 0.80)
+		var ptr_col: Color = Color(ThemeFactory.COL_AGENCY_BORDER.r, ThemeFactory.COL_AGENCY_BORDER.g, ThemeFactory.COL_AGENCY_BORDER.b, 0.80)
 		var alpha_m: float = 1.0
+		var is_badge: bool = false
+		var badge_glyph: String = ""
+		var badge_bg: Color = ThemeFactory.COL_DARK_CARD
+		var badge_bd: Color = ThemeFactory.COL_HUD_BORDER
+		var badge_tx: Color = ThemeFactory.COL_DARK_TEXT
 
 		if kind == "street":
 			alpha_m = street_alpha
 			style = _hd_pill_street
-			title_col = Color(0.96, 0.94, 0.88, alpha_m)
-			ptr_col = Color(0.86, 0.78, 0.60, 0.72 * alpha_m)
+			title_col = Color(ThemeFactory.COL_DARK_TEXT.r, ThemeFactory.COL_DARK_TEXT.g, ThemeFactory.COL_DARK_TEXT.b, alpha_m)
+			ptr_col = Color(ThemeFactory.COL_GOLD_LIGHT.r, ThemeFactory.COL_GOLD_LIGHT.g, ThemeFactory.COL_GOLD_LIGHT.b, 0.72 * alpha_m)
 			if is_closeup:
 				sub_txt = String(a.get("sub", ""))
 		elif kind == "ad_banner":
 			style = _hd_pill_ad
-			title_col = Color("#FFF7DE")
-			ptr_col = Color("#F6CE70")
+			title_col = ThemeFactory.COL_BRAND_CREAM_TEXT
+			ptr_col = ThemeFactory.COL_GOLD_LIGHT
 			var raw_ad_t: String = title
 			if raw_ad_t.begins_with("广告 · "):
 				raw_ad_t = raw_ad_t.substr(5)
@@ -550,15 +601,21 @@ func _draw_3d_map_labels_overlay() -> void:
 				short_ad = short_ad.left(8)
 			title = ("广宣 · %s" % short_ad) if not short_ad.is_empty() else "广宣中"
 			tag_txt = String(a.get("tag", "广宣")).left(8)
-			tag_col = Color("#1B140C")
-			tag_bg = Color(0.96, 0.80, 0.42, 0.96)
+			tag_col = ThemeFactory.COL_DARK_CARD
+			tag_bg = Color(ThemeFactory.COL_GOLD_LIGHT.r, ThemeFactory.COL_GOLD_LIGHT.g, ThemeFactory.COL_GOLD_LIGHT.b, 0.96)
 			sub_txt = ""
 		elif kind == "landmark_public":
 			alpha_m = public_alpha
 			style = _hd_pill_public
-			title_col = Color(0.94, 0.99, 0.96, alpha_m)
-			ptr_col = Color(0.62, 0.86, 0.76, 0.86 * alpha_m)
-			if is_closeup:
+			title_col = Color(ThemeFactory.COL_GREEN_SOFT.r, ThemeFactory.COL_GREEN_SOFT.g, ThemeFactory.COL_GREEN_SOFT.b, alpha_m)
+			ptr_col = Color(ThemeFactory.COL_AGENCY_BORDER.r, ThemeFactory.COL_AGENCY_BORDER.g, ThemeFactory.COL_AGENCY_BORDER.b, 0.86 * alpha_m)
+			if is_far and not is_hl:
+				is_badge = true
+				badge_glyph = "公"
+				badge_bg = ThemeFactory.COL_DARK_SURFACE
+				badge_bd = ThemeFactory.COL_AGENCY_BORDER
+				badge_tx = ThemeFactory.COL_AGENCY_SOFT
+			elif is_closeup:
 				sub_txt = String(a.get("sub", ""))
 		else:
 			var is_hq_a: bool = bool(a.get("is_hq", false))
@@ -569,108 +626,142 @@ func _draw_3d_map_labels_overlay() -> void:
 			var is_con_a: bool = bool(a.get("is_constructing", false))
 			var role_k: String = String(a.get("role", ""))
 			var fl_i: int = int(a.get("floors", 12))
-			if is_hl:
-				style = _hd_pill_hover
-				title_col = Color("#FFF9E8")
-				ptr_col = Color("#F5CE75")
-			if is_hq_a:
-				if not is_hl:
-					style = _hd_pill_hq
-					title_col = Color("#FFF4D4")
-					ptr_col = Color("#E6B95E")
-				tag_txt = "总部"
-				tag_col = Color("#FFE39A")
-				tag_bg = Color(0.86, 0.66, 0.24, 0.30)
-				if is_closeup or is_hl:
-					var hq_tn: String = String(a.get("tenant_names", ""))
-					var hq_t_s: String = (" · 租客:%s" % hq_tn) if not hq_tn.is_empty() else ""
-					sub_txt = "%s · %dF · Lv.%d%s" % [String(a.get("full_name", title)), fl_i, int(a.get("level", 1)), hq_t_s]
-			elif is_own_a:
-				if not is_hl:
-					style = _hd_pill_owned
-					title_col = Color("#F8ECC9")
-					ptr_col = Color("#D6A648")
-				if is_con_a:
-					tag_txt = "在建·%d月" % int(a.get("build_months_left", 1))
-				elif is_land_a:
-					tag_txt = "我方囤地"
-				elif role_k == "lab":
-					tag_txt = "研发"
-				elif role_k == "store":
-					tag_txt = "卖场"
-				elif role_k == "factory":
-					tag_txt = "工厂"
-				else:
-					tag_txt = "我方"
-				tag_col = Color("#FFD67A") if is_con_a else (Color("#9BE8BC") if (String(a.get("mode", "")) == "owned" or is_land_a) else Color("#F3D084"))
-				tag_bg = Color(0.85, 0.56, 0.14, 0.38) if is_con_a else (Color(0.24, 0.62, 0.44, 0.28) if (String(a.get("mode", "")) == "owned" or is_land_a) else Color(0.84, 0.65, 0.28, 0.24))
-				if is_closeup or is_hl:
-					if is_con_a:
-						var b_tot_a: int = maxi(1, int(a.get("build_months_total", 9)))
-						var b_rem_a: int = int(a.get("build_months_left", 1))
-						sub_txt = "施工进度 %d/%d月 · 点击查看或赶工" % [maxi(0, b_tot_a - b_rem_a), b_tot_a]
-					elif is_land_a:
-						sub_txt = "自有净地免租 · 点击开工自建大楼"
-					else:
-						var co_s: String = " · 与%s合租" % String(a.get("rival_name", "友商")).left(4) if is_riv_a else ""
-						var tn_s: String = String(a.get("tenant_names", ""))
-						var t_sfx: String = (" · 租客:%s" % tn_s) if not tn_s.is_empty() else ""
-						sub_txt = "%s · %dF · Lv.%d%s%s" % ["自有免租" if String(a.get("mode", "")) == "owned" else "租用中", fl_i, int(a.get("level", 1)), co_s, t_sfx]
-			elif is_riv_a:
-				if not is_hl:
-					style = _hd_pill_rival
-					title_col = ThemeFactory.COL_DARK_TEXT
-					ptr_col = Color(ThemeFactory.COL_RIVAL.r, ThemeFactory.COL_RIVAL.g, ThemeFactory.COL_RIVAL.b, 0.90)
-				var rnm: String = String(a.get("rival_name", "友商"))
-				tag_txt = rnm.left(4) if rnm.length() > 4 else rnm
-				tag_col = ThemeFactory.COL_RIVAL_SOFT
-				tag_bg = Color(ThemeFactory.COL_RIVAL.r, ThemeFactory.COL_RIVAL.g, ThemeFactory.COL_RIVAL.b, 0.56)
-				if is_closeup or is_hl:
-					sub_txt = "友商驻扎 · %dF · 余层可租" % fl_i
-			elif is_vac_a:
-				if not is_hl:
-					style = _hd_pill_vacant
-					title_col = ThemeFactory.COL_DARK_TEXT
+			var show_kpi: bool = is_closeup or (not is_far and is_hl) or (_selected_landmark_id == lid)
+			if is_far and not is_hl:
+				is_badge = true
+				badge_bg = ThemeFactory.COL_DARK_CARD
+				if is_hq_a:
+					badge_glyph = "总"
+					badge_bd = ThemeFactory.COL_GOLD_LIGHT
+					badge_tx = ThemeFactory.COL_GOLD_LIGHT
 					ptr_col = ThemeFactory.COL_GOLD_LIGHT
-				var bp_v: int = int(a.get("buy_price", 0))
-				tag_txt = ("待拍 %s" % ThemeFactory.fmt_compact_money(bp_v)) if bp_v > 0 else "待拍空地"
-				tag_col = ThemeFactory.COL_GOLD_LIGHT
-				tag_bg = Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, 0.30)
-				if is_closeup or is_hl or active_filter == "vacant":
-					sub_txt = "可拍购自建 · %s · 免月租" % String(a.get("zone_label", "储备地块"))
+				elif is_own_a:
+					if is_con_a:
+						badge_glyph = "建"
+						badge_bd = ThemeFactory.COL_GOLD_LIGHT
+						badge_tx = ThemeFactory.COL_GOLD_LIGHT
+					elif is_land_a:
+						badge_glyph = "地"
+						badge_bd = ThemeFactory.COL_GREEN
+						badge_tx = ThemeFactory.COL_GREEN_SOFT
+					elif role_k == "store":
+						badge_glyph = "店"
+						badge_bd = ThemeFactory.COL_GREEN
+						badge_tx = ThemeFactory.COL_GREEN_SOFT
+					elif role_k == "lab":
+						badge_glyph = "研"
+						badge_bd = ThemeFactory.COL_AGENCY_BORDER
+						badge_tx = ThemeFactory.COL_AGENCY_SOFT
+					elif role_k == "factory":
+						badge_glyph = "厂"
+						badge_bd = ThemeFactory.COL_GOLD
+						badge_tx = ThemeFactory.COL_GOLD_LIGHT
+					else:
+						badge_glyph = "己"
+						badge_bd = ThemeFactory.COL_GREEN
+						badge_tx = ThemeFactory.COL_GREEN_SOFT
+					ptr_col = badge_bd
+				elif is_riv_a:
+					badge_glyph = "竞"
+					badge_bd = ThemeFactory.COL_RIVAL
+					badge_tx = ThemeFactory.COL_RIVAL_SOFT
+					ptr_col = ThemeFactory.COL_RIVAL
+				elif is_vac_a:
+					badge_glyph = "拍"
+					badge_bd = ThemeFactory.COL_GOLD
+					badge_tx = ThemeFactory.COL_GOLD_LIGHT
+					ptr_col = ThemeFactory.COL_GOLD_LIGHT
+				else:
+					badge_glyph = "商" if (lid == 0 or String(a.get("zone_type", "")) == "mall") else "楼"
+					badge_bd = ThemeFactory.COL_HUD_BORDER
+					badge_tx = ThemeFactory.COL_DARK_TEXT
+					ptr_col = Color(ThemeFactory.COL_AGENCY_BORDER.r, ThemeFactory.COL_AGENCY_BORDER.g, ThemeFactory.COL_AGENCY_BORDER.b, 0.78)
 			else:
-				if not is_hl:
-					style = _hd_pill_neutral
-					title_col = ThemeFactory.COL_DARK_TEXT
-					ptr_col = Color(0.62, 0.76, 0.94, 0.78)
-				if is_mid or is_hl:
-					tag_txt = "旗舰" if lid == 0 else "招商"
-					tag_col = ThemeFactory.COL_AGENCY_SOFT
-					tag_bg = Color(ThemeFactory.COL_AGENCY.r, ThemeFactory.COL_AGENCY.g, ThemeFactory.COL_AGENCY.b, 0.36)
-				if is_closeup or is_hl:
-					sub_txt = "%dF · 旗舰商业卖场" % fl_i if lid == 0 else ("%dF · %s" % [fl_i, String(a.get("zone_label", "商办地标"))])
+				if is_hl:
+					style = _hd_pill_hover
+					title_col = ThemeFactory.COL_BRAND_CREAM_TEXT
+					ptr_col = ThemeFactory.COL_GOLD_LIGHT
+				if is_hq_a:
+					if not is_hl:
+						style = _hd_pill_hq
+						title_col = ThemeFactory.COL_DARK_TEXT
+						ptr_col = ThemeFactory.COL_GOLD_LIGHT
+					tag_txt = "总部"
+					tag_col = ThemeFactory.COL_GOLD_LIGHT
+					tag_bg = Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, 0.30)
+				elif is_own_a:
+					if not is_hl:
+						style = _hd_pill_owned
+						title_col = ThemeFactory.COL_DARK_TEXT
+						ptr_col = ThemeFactory.COL_GREEN
+					if is_con_a:
+						tag_txt = "在建·%d月" % int(a.get("build_months_left", 1))
+					elif is_land_a:
+						tag_txt = "我方囤地"
+					elif role_k == "lab":
+						tag_txt = "研发"
+					elif role_k == "store":
+						tag_txt = "卖场"
+					elif role_k == "factory":
+						tag_txt = "工厂"
+					else:
+						tag_txt = "我方"
+					tag_col = ThemeFactory.COL_GOLD_LIGHT if is_con_a else (ThemeFactory.COL_GREEN_SOFT if (String(a.get("mode", "")) == "owned" or is_land_a) else ThemeFactory.COL_GOLD_LIGHT)
+					tag_bg = Color(ThemeFactory.COL_AMBER.r, ThemeFactory.COL_AMBER.g, ThemeFactory.COL_AMBER.b, 0.38) if is_con_a else (Color(ThemeFactory.COL_GREEN.r, ThemeFactory.COL_GREEN.g, ThemeFactory.COL_GREEN.b, 0.28) if (String(a.get("mode", "")) == "owned" or is_land_a) else Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, 0.24))
+				elif is_riv_a:
+					if not is_hl:
+						style = _hd_pill_rival
+						title_col = ThemeFactory.COL_DARK_TEXT
+						ptr_col = Color(ThemeFactory.COL_RIVAL.r, ThemeFactory.COL_RIVAL.g, ThemeFactory.COL_RIVAL.b, 0.90)
+					var rnm: String = String(a.get("rival_name", "友商"))
+					tag_txt = rnm.left(4) if rnm.length() > 4 else rnm
+					tag_col = ThemeFactory.COL_RIVAL_SOFT
+					tag_bg = Color(ThemeFactory.COL_RIVAL.r, ThemeFactory.COL_RIVAL.g, ThemeFactory.COL_RIVAL.b, 0.56)
+				elif is_vac_a:
+					if not is_hl:
+						style = _hd_pill_vacant
+						title_col = ThemeFactory.COL_DARK_TEXT
+						ptr_col = ThemeFactory.COL_GOLD_LIGHT
+					var bp_v: int = int(a.get("buy_price", 0))
+					tag_txt = ("待拍 %s" % ThemeFactory.fmt_compact_money(bp_v)) if bp_v > 0 else "待拍空地"
+					tag_col = ThemeFactory.COL_GOLD_LIGHT
+					tag_bg = Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, 0.30)
+				else:
+					if not is_hl:
+						style = _hd_pill_neutral
+						title_col = ThemeFactory.COL_DARK_TEXT
+						ptr_col = Color(ThemeFactory.COL_AGENCY_BORDER.r, ThemeFactory.COL_AGENCY_BORDER.g, ThemeFactory.COL_AGENCY_BORDER.b, 0.78)
+					if is_mid or is_closeup or is_hl:
+						tag_txt = "旗舰" if lid == 0 else "招商"
+						tag_col = ThemeFactory.COL_AGENCY_SOFT
+						tag_bg = Color(ThemeFactory.COL_AGENCY.r, ThemeFactory.COL_AGENCY.g, ThemeFactory.COL_AGENCY.b, 0.36)
+				if show_kpi:
+					sub_txt = _format_closeup_kpi(a, lid, is_hq_a, is_own_a, is_riv_a, is_vac_a, is_land_a, is_con_a, role_k, fl_i)
 
 		var fsize: int = 12 if kind == "street" else (12 if kind == "landmark_public" else (14 if (is_hl or is_closeup or prio >= 75) else 12))
 		var use_fnt: Font = bold_font if (kind != "street" or is_closeup) else reg_font
-		var t_sz: Vector2 = use_fnt.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize)
+		var t_sz: Vector2 = Vector2.ZERO
 		var tag_w: float = 0.0
 		var tag_h: float = 0.0
 		var tag_fsize: int = maxi(11, fsize - 1)
-		if not tag_txt.is_empty():
-			var tgsz: Vector2 = bold_font.get_string_size(tag_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tag_fsize)
-			tag_w = tgsz.x + 10.0
-			tag_h = tgsz.y + 2.0
 		var sub_sz: Vector2 = Vector2.ZERO
 		var sub_fsize: int = maxi(11, fsize - 2)
-		if not sub_txt.is_empty():
-			sub_sz = reg_font.get_string_size(sub_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, sub_fsize)
-
 		var pad_x: float = 9.0 if kind == "landmark" else 7.0
 		var pad_y: float = 4.0 if kind == "landmark" else 3.0
-		var top_row_w: float = t_sz.x + ((6.0 + tag_w) if tag_w > 0.0 else 0.0)
-		var box_w: float = maxf(top_row_w, sub_sz.x) + pad_x * 2.0
-		var box_h: float = t_sz.y + pad_y * 2.0 + ((sub_sz.y + 2.0) if not sub_txt.is_empty() else 0.0)
-		var stem_h: float = 11.0 if kind == "landmark" else 6.0
+		var box_w: float = FAR_BADGE_SIZE
+		var box_h: float = FAR_BADGE_SIZE
+		var stem_h: float = 8.0 if is_badge else (11.0 if kind == "landmark" else 6.0)
+		if not is_badge:
+			t_sz = use_fnt.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize)
+			if not tag_txt.is_empty():
+				var tgsz: Vector2 = bold_font.get_string_size(tag_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tag_fsize)
+				tag_w = tgsz.x + 10.0
+				tag_h = tgsz.y + 2.0
+			if not sub_txt.is_empty():
+				sub_sz = reg_font.get_string_size(sub_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, sub_fsize)
+			var top_row_w: float = t_sz.x + ((6.0 + tag_w) if tag_w > 0.0 else 0.0)
+			box_w = maxf(top_row_w, sub_sz.x) + pad_x * 2.0
+			box_h = t_sz.y + pad_y * 2.0 + ((sub_sz.y + 2.0) if not sub_txt.is_empty() else 0.0)
 		var pill: Rect2 = Rect2(scr.x - box_w * 0.5, scr.y - stem_h - box_h, box_w, box_h)
 		pill.position.x = clampf(pill.position.x, 14.0, maxf(14.0, size.x - box_w - 14.0))
 
@@ -691,14 +782,7 @@ func _draw_3d_map_labels_overlay() -> void:
 				overlaps = true
 				break
 		if overlaps and (is_hl or prio >= 20):
-			var try_offs: Array[Vector2] = [
-				Vector2(0.0, -26.0), Vector2(0.0, 26.0),
-				Vector2(0.0, -52.0), Vector2(0.0, 52.0),
-				Vector2(84.0, -16.0), Vector2(-84.0, -16.0),
-				Vector2(84.0, 16.0), Vector2(-84.0, 16.0),
-				Vector2(0.0, -78.0), Vector2(0.0, 78.0),
-			]
-			for off_v in try_offs:
+			for off_v in LABEL_TRY_OFFSETS:
 				var cx_p: float = clampf(pill.position.x + off_v.x, 14.0, maxf(14.0, size.x - pill.size.x - 14.0))
 				var cy_p: float = pill.position.y + off_v.y
 				var cand_r: Rect2 = Rect2(cx_p, cy_p, pill.size.x, pill.size.y)
@@ -734,6 +818,11 @@ func _draw_3d_map_labels_overlay() -> void:
 			"kind": kind,
 			"id": lid,
 			"hl": is_hl,
+			"is_badge": is_badge,
+			"badge_glyph": badge_glyph,
+			"badge_bg": badge_bg,
+			"badge_bd": badge_bd,
+			"badge_tx": badge_tx,
 			"anchor_occluded": anchor_occluded,
 			"style": style,
 			"title": title,
@@ -807,7 +896,7 @@ func _draw_3d_map_labels_overlay() -> void:
 		var s_ptr_col: Color = st_d["ptr_col"] as Color
 		var s_alpha_m: float = float(st_d["alpha_m"])
 		var anchor_pt: Vector2 = Vector2(clampf(s_scr.x, 14.0, size.x - 14.0), clampf(s_scr.y, top_safe - 8.0, bot_safe + 12.0))
-		var start_x: float = clampf(anchor_pt.x, s_pill.position.x + 8.0, s_pill.end.x - 8.0)
+		var start_x: float = s_pill.get_center().x if bool(st_d["is_badge"]) else clampf(anchor_pt.x, s_pill.position.x + 8.0, s_pill.end.x - 8.0)
 		var start_y: float = s_pill.end.y if anchor_pt.y >= s_pill.get_center().y else s_pill.position.y
 		var start_pt: Vector2 = Vector2(start_x, start_y)
 		var end_pt: Vector2 = start_pt + (anchor_pt - start_pt).limit_length(46.0)
@@ -836,6 +925,7 @@ func _draw_3d_map_labels_overlay() -> void:
 		var d_kind: String = String(item_d["kind"])
 		var d_lid: int = int(item_d["id"])
 		var d_hl: bool = bool(item_d["hl"])
+		var d_is_badge: bool = bool(item_d["is_badge"])
 		var d_style: StyleBoxFlat = item_d["style"] as StyleBoxFlat
 		var d_title: String = String(item_d["title"])
 		var d_title_col: Color = item_d["title_col"] as Color
@@ -854,10 +944,25 @@ func _draw_3d_map_labels_overlay() -> void:
 		var d_pad_x: float = float(item_d["pad_x"])
 		var d_pad_y: float = float(item_d["pad_y"])
 
-		if d_kind == "landmark" and d_lid >= 0:
-			_label_hit_rects.append({"id": d_lid, "rect": d_pill})
+		if (d_kind == "landmark" or d_kind == "landmark_public") and d_lid >= 0:
+			_label_hit_rects.append({"id": d_lid, "rect": d_pill.grow(3.0) if d_is_badge else d_pill})
 		elif d_kind == "ad_banner":
 			_label_hit_rects.append({"id": -100, "rect": d_pill})
+
+		if d_is_badge:
+			var c_pt: Vector2 = d_pill.get_center()
+			var rad: float = d_pill.size.x * 0.5
+			var b_bg: Color = item_d["badge_bg"] as Color
+			var b_bd: Color = item_d["badge_bd"] as Color
+			var b_tx: Color = item_d["badge_tx"] as Color
+			var b_gl: String = String(item_d["badge_glyph"])
+			_map_labels_overlay.draw_circle(c_pt + Vector2(0.0, 1.5), rad, Color(ThemeFactory.COL_SHADOW.r, ThemeFactory.COL_SHADOW.g, ThemeFactory.COL_SHADOW.b, 0.45 * d_alpha_m))
+			_map_labels_overlay.draw_circle(c_pt, rad, Color(b_bg.r, b_bg.g, b_bg.b, 0.94 * d_alpha_m))
+			_map_labels_overlay.draw_arc(c_pt, rad - 0.8, 0.0, TAU, 24, Color(b_bd.r, b_bd.g, b_bd.b, d_alpha_m), 1.6, true)
+			var g_sz: Vector2 = bold_font.get_string_size(b_gl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+			var g_pos: Vector2 = Vector2(c_pt.x - g_sz.x * 0.5, c_pt.y + bold_font.get_ascent(11) * 0.5 - 1.5)
+			_map_labels_overlay.draw_string(bold_font, g_pos, b_gl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(b_tx.r, b_tx.g, b_tx.b, d_alpha_m))
+			continue
 
 		if d_alpha_m < 0.99:
 			_map_labels_overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -883,8 +988,50 @@ func _draw_3d_map_labels_overlay() -> void:
 			_map_labels_overlay.draw_string(bold_font, Vector2(tag_x + 5.0, tag_base), d_tag_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, d_tag_fsize, d_tag_col)
 		if not d_sub_txt.is_empty():
 			var sub_y: float = d_pill.position.y + d_pad_y + d_t_sz.y + 2.0 + reg_font.get_ascent(d_sub_fsize)
-			var sub_col: Color = Color(0.76, 0.80, 0.77, 0.92 * d_alpha_m) if not d_hl else Color("#E8D6A4")
+			var sub_col: Color = Color(ThemeFactory.COL_DARK_MUTED.r, ThemeFactory.COL_DARK_MUTED.g, ThemeFactory.COL_DARK_MUTED.b, 0.94 * d_alpha_m) if not d_hl else ThemeFactory.COL_GOLD_LIGHT
 			_map_labels_overlay.draw_string(reg_font, Vector2(cur_x, sub_y), d_sub_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, d_sub_fsize, sub_col)
+
+
+func _format_closeup_kpi(a: Dictionary, lid: int, is_hq_a: bool, is_own_a: bool, is_riv_a: bool, is_vac_a: bool, is_land_a: bool, is_con_a: bool, role_k: String, fl_i: int) -> String:
+	if is_hq_a:
+		if state != null and state.turn_index > 0 and not state.last_month_summary.is_empty():
+			var net_d: int = int(state.last_month_summary.get("net_delta", 0))
+			var sign_s: String = "+" if net_d >= 0 else ""
+			return "上月净利 %s%s" % [sign_s, ThemeFactory.fmt_compact_money(net_d)]
+		var hq_site: Dictionary = EstateSim.get_site_by_landmark(state, lid) if state != null else {}
+		var hq_cap: int = int(round(float(hq_site.get("store_capacity", 85)) * (EstateSim.era_capacity_scale(state.year) if state != null else 1.0)))
+		return "柜位吞吐 %d · Lv.%d" % [hq_cap, int(a.get("level", 1))]
+	if is_own_a:
+		if is_con_a:
+			var b_tot_a: int = maxi(1, int(a.get("build_months_total", 9)))
+			var b_rem_a: int = int(a.get("build_months_left", 1))
+			return "施工 %d/%d月 · 剩%d月" % [maxi(0, b_tot_a - b_rem_a), b_tot_a, b_rem_a]
+		if is_land_a:
+			return "自有净地 · 可开工自建"
+		var site_d: Dictionary = EstateSim.get_site_by_landmark(state, lid) if state != null else {}
+		if role_k == "store":
+			var st_cap: int = int(round(float(site_d.get("store_capacity", 60)) * (EstateSim.era_capacity_scale(state.year) if state != null else 1.0)))
+			if state != null and state.last_store_overflow_pct > 0:
+				return "柜位 %d · 客流溢出 %d%%" % [st_cap, state.last_store_overflow_pct]
+			if String(a.get("mode", "")) == "owned":
+				return "柜位吞吐 %d · 自有免租" % st_cap
+			var rent_m: int = int(site_d.get("monthly_rent", 0))
+			return ("柜位吞吐 %d · 月租%s" % [st_cap, ThemeFactory.fmt_compact_money(rent_m)]) if rent_m > 0 else ("柜位吞吐 %d · Lv.%d" % [st_cap, int(a.get("level", 1))])
+		if role_k == "lab":
+			var proj_n: int = state.active_projects.size() if state != null else 0
+			var staff_l: int = int(site_d.get("staff_capacity", 16))
+			return ("在研 %d 项 · 容员 %d" % [proj_n, staff_l]) if proj_n > 0 else ("待立项 · 容员 %d" % staff_l)
+		if role_k == "factory":
+			var raw_fac: int = int(site_d.get("factory_capacity", 60))
+			var fac_c: int = EstateSim.site_factory_capacity(state, raw_fac) if state != null else raw_fac
+			return "月产能 %d 台 · Lv.%d" % [fac_c, int(a.get("level", 1))]
+		return "%s · Lv.%d" % ["自有免租" if String(a.get("mode", "")) == "owned" else "租用中", int(a.get("level", 1))]
+	if is_riv_a:
+		return "竞品【%s】驻扎 · %dF" % [String(a.get("rival_name", "友商")), fl_i]
+	if is_vac_a:
+		var bp_v: int = int(a.get("buy_price", 0))
+		return ("待拍底价 %s" % ThemeFactory.fmt_compact_money(bp_v)) if bp_v > 0 else "待拍空地 · 可自建"
+	return "%dF · 旗舰商业" % fl_i if lid == 0 else ("%dF · %s" % [fl_i, String(a.get("zone_label", "开放招商"))])
 
 
 func _draw_3d_floaters_overlay() -> void:
@@ -896,10 +1043,12 @@ func _draw_3d_floaters_overlay() -> void:
 	for idx in range(FLOATER_POOL_CAP):
 		if _fl_active[idx] == 0:
 			continue
+		var age: float = _fl_age[idx]
+		if age < 0.0:
+			continue
 		var target_lm: int = _fl_lm_id[idx] if _fl_lm_id[idx] >= 0 else hq_id
 		var vp_scr: Vector2 = _maquette.project_landmark_screen_pos(target_lm)
 		var base_scr: Vector2 = (_subvp_to_local_pos(vp_scr) + Vector2(0.0, -38.0)) if vp_scr.x >= -100.0 else (size * Vector2(0.45, 0.36))
-		var age: float = _fl_age[idx]
 		var ttl: float = maxf(0.1, _fl_ttl[idx])
 		var prog: float = clampf(age / ttl, 0.0, 1.0)
 		var ease_rise: float = (1.0 - (1.0 - prog) * (1.0 - prog)) * 54.0
@@ -907,11 +1056,11 @@ func _draw_3d_floaters_overlay() -> void:
 		var txt: String = _fl_text[idx]
 		var col: Color = _fl_col[idx]
 		if col == ThemeFactory.COL_GREEN_DARK:
-			col = Color("#7CE3AF")
+			col = ThemeFactory.COL_GREEN_SOFT
 		elif col == ThemeFactory.COL_RED_DARK:
-			col = Color("#FCA5A5")
+			col = ThemeFactory.COL_RED_SOFT
 		elif col == ThemeFactory.COL_PRIMARY:
-			col = Color("#F3D084")
+			col = ThemeFactory.COL_GOLD_LIGHT
 		var sz: Vector2 = fnt.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
 		var p: Vector2 = base_scr + Vector2(-sz.x * 0.5, -62.0 - float(vis_idx) * 32.0 - ease_rise)
 		p.x = clampf(p.x, 18.0, maxf(18.0, size.x - sz.x - 24.0))
@@ -1028,6 +1177,7 @@ func set_sky_mode(mode: String) -> void:
 
 func set_diorama_mode(on: bool) -> void:
 	diorama_mode = on
+	_sync_2d_labels_to_maquette(_labels_should_draw())
 	_mark_labels_dirty()
 	if _map_labels_overlay != null:
 		_map_labels_overlay.queue_redraw()
@@ -1037,6 +1187,7 @@ func _set_map_filter(fkey: String) -> void:
 	active_filter = "all" if (active_filter == fkey and fkey != "all") else fkey
 	if _maquette != null:
 		_maquette.set_filter(active_filter)
+	_sync_2d_labels_to_maquette(_labels_should_draw())
 	_mark_labels_dirty()
 	if _map_labels_overlay != null:
 		_map_labels_overlay.queue_redraw()
@@ -1097,6 +1248,8 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	# 新玩家首次进入地图：短时间显示关键地标铭牌，帮助建立「地图可交互」的心智
 	_labels_hint_left = FIRST_ENTRY_LABEL_SEC
 	_last_labels_sig = ""
+	_last_2d_labels_synced = -1
+	_sync_2d_labels_to_maquette(_labels_should_draw())
 	_mark_labels_dirty()
 	if _map_labels_overlay != null:
 		_map_labels_overlay.queue_redraw()
@@ -1108,6 +1261,7 @@ func set_selected_landmark(lm_id: int) -> void:
 		_maquette.set_selected_landmark(lm_id)
 		if lm_id >= 0:
 			_maquette.focus_landmark(lm_id, true, 198.0, true)
+	_sync_2d_labels_to_maquette(_labels_should_draw())
 	_mark_labels_dirty()
 	if _map_labels_overlay != null:
 		_map_labels_overlay.queue_redraw()
@@ -1153,6 +1307,73 @@ func _ensure_floater_pool() -> void:
 	_fl_next_slot = 0
 
 
+func _resolve_primary_store_landmark_id(ev: Dictionary = {}) -> int:
+	if not ev.is_empty():
+		var ev_lid: int = int(ev.get("landmark_id", -1))
+		if ev_lid >= 0:
+			return ev_lid
+	var hq_id: int = _resolve_hint_landmark_id("hq")
+	if state == null or state.owned_sites.is_empty():
+		return hq_id
+	var best_store_id: int = -1
+	var best_store_score: int = -1
+	var best_sales_fallback_id: int = -1
+	var best_sales_score: int = -1
+	for s in state.owned_sites:
+		var sd: Dictionary = s as Dictionary
+		var mode_s: String = String(sd.get("mode", ""))
+		if EstateSim.is_site_inactive(mode_s):
+			continue
+		var lid: int = int(sd.get("landmark_id", -1))
+		if lid < 0:
+			continue
+		var role_s: String = String(sd.get("role", ""))
+		var cap_i: int = int(sd.get("store_capacity", 0))
+		var lvl_i: int = int(sd.get("level", 1))
+		var rev_i: int = int(sd.get("last_revenue", sd.get("revenue", 0)))
+		var score: int = rev_i * 1000 + cap_i * 100 + lvl_i * 10 + lid
+		if role_s == "store":
+			if score > best_store_score:
+				best_store_score = score
+				best_store_id = lid
+		elif role_s == "hq" or cap_i > 0:
+			if score > best_sales_score:
+				best_sales_score = score
+				best_sales_fallback_id = lid
+	if best_store_id >= 0:
+		return best_store_id
+	if best_sales_fallback_id >= 0:
+		return best_sales_fallback_id
+	return hq_id
+
+
+func get_store_screen_pos() -> Vector2:
+	var global_origin: Vector2 = get_global_position()
+	if _maquette == null:
+		return global_origin + size * Vector2(0.5, 0.55)
+	var lm_id: int = _resolve_primary_store_landmark_id()
+	var local_pt: Vector2 = Vector2(-999.0, -999.0)
+	var anchors: Array[Dictionary] = _maquette.get_map_label_anchors()
+	for a in anchors:
+		if String(a.get("kind", "")) == "landmark" and int(a.get("id", -1)) == lm_id:
+			var wp: Variant = a.get("world_pos", null)
+			if wp is Vector3:
+				var vp_w: Vector2 = _maquette.project_world_pos(wp as Vector3)
+				if vp_w.x >= -100.0:
+					local_pt = _subvp_to_local_pos(vp_w)
+			break
+	if local_pt.x < -100.0:
+		var vp_b: Vector2 = _maquette.project_landmark_screen_pos(lm_id)
+		if vp_b.x >= -100.0:
+			local_pt = _subvp_to_local_pos(vp_b)
+	if local_pt.x < -100.0:
+		local_pt = size * Vector2(0.5, 0.55)
+	else:
+		local_pt.x = clampf(local_pt.x, 24.0, maxf(24.0, size.x - 24.0))
+		local_pt.y = clampf(local_pt.y, 64.0, maxf(64.0, size.y - 96.0))
+	return global_origin + local_pt
+
+
 func _resolve_hint_landmark_id(world_hint: String) -> int:
 	var hq_id: int = 1
 	if state != null and not state.owned_sites.is_empty():
@@ -1163,13 +1384,23 @@ func _resolve_hint_landmark_id(world_hint: String) -> int:
 			if role_s == "hq":
 				hq_id = int(sd.get("landmark_id", hq_id))
 				break
-	if world_hint == "sales" or world_hint == "mall" or world_hint == "distributor":
+	if world_hint == "store" or world_hint == "sales" or world_hint == "mall" or world_hint == "distributor":
 		if state != null:
+			var best_lid: int = -1
+			var best_score: int = -1
 			for s2 in state.owned_sites:
 				var sd2: Dictionary = s2 as Dictionary
+				if EstateSim.is_site_inactive(String(sd2.get("mode", ""))):
+					continue
 				if String(sd2.get("role", "")) == "store":
-					return int(sd2.get("landmark_id", 0))
-		return 0
+					var lid2: int = int(sd2.get("landmark_id", 0))
+					var sc2: int = int(sd2.get("store_capacity", 0)) * 100 + int(sd2.get("level", 1)) * 10 + lid2
+					if sc2 > best_score:
+						best_score = sc2
+						best_lid = lid2
+			if best_lid >= 0:
+				return best_lid
+		return 0 if world_hint == "mall" else hq_id
 	if world_hint == "lab" or world_hint == "research":
 		if state != null:
 			for s3 in state.owned_sites:
@@ -1185,7 +1416,7 @@ func _resolve_hint_landmark_id(world_hint: String) -> int:
 	return hq_id
 
 
-func _push_pooled_floater(text: String, col: Color, ttl: float, lm_id: int) -> void:
+func _push_pooled_floater(text: String, col: Color, ttl: float, lm_id: int, delay_sec: float = 0.0) -> void:
 	if text.is_empty():
 		return
 	_ensure_floater_pool()
@@ -1201,7 +1432,7 @@ func _push_pooled_floater(text: String, col: Color, ttl: float, lm_id: int) -> v
 		_fl_active_count += 1
 	_fl_next_slot = (slot + 1) % FLOATER_POOL_CAP
 	_fl_active[slot] = 1
-	_fl_age[slot] = 0.0
+	_fl_age[slot] = -maxf(0.0, delay_sec)
 	_fl_ttl[slot] = maxf(0.2, ttl)
 	_fl_dy[slot] = -128.0 - float(slot % 4) * 32.0
 	_fl_col[slot] = col
@@ -1246,25 +1477,36 @@ func spawn_turn_floaters(events: Array) -> void:
 	if state == null or state.owned_sites.is_empty():
 		return
 	var hq_id: int = _resolve_hint_landmark_id("hq")
-	var store_id: int = _resolve_hint_landmark_id("store")
 	var lab_id: int = _resolve_hint_landmark_id("lab")
+	var stagger_idx: int = 0
 	for ev in events:
-		var t: String = String(ev.get("type", ""))
+		var ev_d: Dictionary = ev as Dictionary if ev is Dictionary else {}
+		var t: String = String(ev_d.get("type", ""))
+		var delay_s: float = float(stagger_idx) * FLOATER_STAGGER_SEC
 		if t == "store_sales":
-			var amt: int = int(ev.get("amount", 0))
-			_push_pooled_floater("+%s 门店回款" % ThemeFactory.fmt_money(amt), ThemeFactory.COL_GREEN_DARK, 2.2, store_id)
+			var amt: int = int(ev_d.get("amount", 0))
+			var target_store_id: int = _resolve_primary_store_landmark_id(ev_d)
+			_push_pooled_floater("+%s 门店回款" % ThemeFactory.fmt_money(amt), ThemeFactory.COL_GREEN_DARK, 2.2, target_store_id, delay_s)
+			stagger_idx += 1
 		elif t == "research_completed":
-			_push_pooled_floater("自研上市 · %s" % String(ev.get("title", "")), ThemeFactory.COL_PRIMARY, 2.5, lab_id)
+			_push_pooled_floater("自研上市 · %s" % String(ev_d.get("title", "")), ThemeFactory.COL_PRIMARY, 2.5, lab_id, delay_s)
+			stagger_idx += 1
 		elif t == "own_blockbuster":
-			_push_pooled_floater("★ 爆款大卖 · %s" % String(ev.get("title", "现象级爆款")), ThemeFactory.COL_GOLD, 3.0, store_id)
+			var bb_store_id: int = _resolve_primary_store_landmark_id(ev_d)
+			_push_pooled_floater("★ 爆款大卖 · %s" % String(ev_d.get("title", "现象级爆款")), ThemeFactory.COL_GOLD, 3.0, bb_store_id, delay_s)
+			stagger_idx += 1
 		elif t == "own_roi_break_even":
-			_push_pooled_floater("✓ %s" % String(ev.get("title", "自研回本")), ThemeFactory.COL_GREEN_DARK, 2.5, store_id)
+			var roi_store_id: int = _resolve_primary_store_landmark_id(ev_d)
+			_push_pooled_floater("✓ %s" % String(ev_d.get("title", "自研回本")), ThemeFactory.COL_GREEN_DARK, 2.5, roi_store_id, delay_s)
+			stagger_idx += 1
 		elif t == "milestone" or t == "annual_award":
-			_push_pooled_floater("★ %s" % String(ev.get("title", "")), ThemeFactory.COL_PRIMARY, 2.7, hq_id)
+			_push_pooled_floater("★ %s" % String(ev_d.get("title", "")), ThemeFactory.COL_PRIMARY, 2.7, hq_id, delay_s)
+			stagger_idx += 1
 		elif t == "fixed_expense":
-			var amt2: int = int(ev.get("amount", 0))
+			var amt2: int = int(ev_d.get("amount", 0))
 			if amt2 < 0:
-				_push_pooled_floater("%s 固定支出" % ThemeFactory.fmt_money(amt2), ThemeFactory.COL_RED_DARK, 1.9, hq_id)
+				_push_pooled_floater("%s 固定支出" % ThemeFactory.fmt_money(amt2), ThemeFactory.COL_RED_DARK, 1.9, hq_id, delay_s)
+				stagger_idx += 1
 	if _floater_overlay != null:
 		_floater_overlay.queue_redraw()
 
@@ -1301,6 +1543,7 @@ func _process(delta: float) -> void:
 			if not want_labels:
 				_label_hit_rects.clear()
 			_labels_dirty = true
+		_sync_2d_labels_to_maquette(want_labels)
 		# 隐藏期直接跳过脏签名计算（此前每帧白算一次 HUD 遮挡矩形 + 20 字段签名）
 		if want_labels:
 			var lsig: String = _compute_labels_dirty_sig()

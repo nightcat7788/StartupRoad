@@ -1,6 +1,8 @@
 extends "res://scenes/maquette/maquette_terrain.gd"
 
 # 3D 城市沙盘 48 街区建筑演进、16 块高亮待拍空地、生态创客公园与地标铭牌层
+var _roof_ad_labels3d: Array[Label3D] = []
+var _labels2d_active: bool = false
 
 func _compute_launch_hype_summary() -> Dictionary:
 	if state == null:
@@ -96,6 +98,15 @@ func refresh_operating_trims() -> void:
 			mi.material_override = mat
 
 
+func set_2d_labels_active(active: bool) -> void:
+	if _labels2d_active == active:
+		return
+	_labels2d_active = active
+	for lbl in _roof_ad_labels3d:
+		if is_instance_valid(lbl):
+			lbl.visible = not active
+
+
 func rebuild_buildings_if_needed(force: bool = false) -> void:
 	if _buildings_root == null or data == null or state == null:
 		return
@@ -109,6 +120,7 @@ func rebuild_buildings_if_needed(force: bool = false) -> void:
 	_launch_spotlights.clear()
 	_launch_balloons.clear()
 	_pl_trim_meshes.clear()
+	_roof_ad_labels3d.clear()
 	_launch_mall_centers.clear()
 	var is_headless: bool = DisplayServer.get_name() == "headless"
 	for ch in _buildings_root.get_children():
@@ -390,7 +402,7 @@ func _build_landmark_mall_architecture(ctx: LandmarkBuildContext) -> void:
 				scr_m84.material_override = _make_ad_campaign_material()
 				scr_m84.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				ctx.root_n.add_child(scr_m84)
-				_add_ad_sign_label3d(ctx.root_n, _ad_brand_short_text(), Vector3(screen_x + screen_dir_x * 0.92, scr_y84 + 0.3, -2.5), (-PI * 0.5) if screen_dir_x < 0.0 else (PI * 0.5), 42, 0.068)
+				_add_ad_sign_label3d(ctx.root_n, _ad_brand_short_text(), Vector3(screen_x + screen_dir_x * 0.92, scr_y84 + 0.3, -2.5), (-PI * 0.5) if screen_dir_x < 0.0 else (PI * 0.5), 42, 0.068, true)
 				_add_ad_spotlight_pair(ctx.root_n, Vector3(screen_x + screen_dir_x * 0.6, mall_base + mall_h + 1.2, -2.5), 8.5, 0.85, true)
 				_register_ad_banner_anchor(ctx.center + Vector3(screen_x + screen_dir_x * 2.5, mall_base + 23.2, -2.5), "mall")
 			var mall_roof_84: float = mall_base + mall_h
@@ -441,7 +453,7 @@ func _build_landmark_mall_architecture(ctx: LandmarkBuildContext) -> void:
 		if mall_ad_active and not ctx.dimmed:
 			_tbs(ctx.root_n, Vector3(1.25, 0.62, 22.0), Vector3(screen_x, mall_base + 13.5, -7.2), _mat_led_gold, false)
 			_tbs(ctx.root_n, Vector3(1.25, 0.50, 22.0), Vector3(screen_x, mall_base + 4.1, -7.2), _mat_led_gold, false)
-			_add_ad_sign_label3d(ctx.root_n, _ad_brand_short_text(), Vector3(screen_x + screen_dir_x * 0.82, mall_base + 8.8, -7.2), (-PI * 0.5) if screen_dir_x < 0.0 else (PI * 0.5), 40, 0.062)
+			_add_ad_sign_label3d(ctx.root_n, _ad_brand_short_text(), Vector3(screen_x + screen_dir_x * 0.82, mall_base + 8.8, -7.2), (-PI * 0.5) if screen_dir_x < 0.0 else (PI * 0.5), 40, 0.062, true)
 			_add_ad_spotlight_pair(ctx.root_n, Vector3(screen_x + screen_dir_x * 0.6, mall_base + mall_h + 1.0, -7.2), 7.5, 0.85, true)
 			_register_ad_banner_anchor(ctx.center + Vector3(screen_x + screen_dir_x * 2.5, mall_base + 23.0, -7.2), "mall")
 		# 二层退台空中玻璃中庭冠舱 + 露台绿植
@@ -1505,7 +1517,7 @@ func _add_mall_launch_celebration(parent: Node3D, lot_center: Vector3, top_h: fl
 		"priority": 3,
 	})
 
-func _add_ad_sign_label3d(parent: Node3D, txt: String, pos: Vector3, rot_y: float, font_sz: int = 38, px_sz: float = 0.065) -> void:
+func _add_ad_sign_label3d(parent: Node3D, txt: String, pos: Vector3, rot_y: float, font_sz: int = 38, px_sz: float = 0.065, is_roof_sign: bool = false) -> void:
 	if txt.is_empty():
 		return
 	var lbl: Label3D = Label3D.new()
@@ -1513,9 +1525,9 @@ func _add_ad_sign_label3d(parent: Node3D, txt: String, pos: Vector3, rot_y: floa
 	lbl.font = ThemeFactory.get_bold_font()
 	lbl.font_size = font_sz
 	lbl.pixel_size = px_sz
-	lbl.modulate = Color("#FFFDF6")
+	lbl.modulate = ThemeFactory.COL_BRAND_CREAM_TEXT
 	lbl.outline_size = 5
-	lbl.outline_modulate = Color("#0D1B2E")
+	lbl.outline_modulate = ThemeFactory.COL_DARK_CARD
 	lbl.shaded = false
 	lbl.double_sided = false
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1524,6 +1536,9 @@ func _add_ad_sign_label3d(parent: Node3D, txt: String, pos: Vector3, rot_y: floa
 	lbl.rotation.y = rot_y
 	lbl.render_priority = 3
 	lbl.set_meta("no_batch", true)
+	if is_roof_sign:
+		lbl.visible = not _labels2d_active
+		_roof_ad_labels3d.append(lbl)
 	parent.add_child(lbl)
 
 
@@ -1574,8 +1589,8 @@ func _add_rooftop_ad_billboard(parent: Node3D, top_h: float, lot_center: Vector3
 		var sign_t: String = state.company_name.left(6) if (state != null and is_hq) else _ad_brand_short_text().left(6)
 		var fsz: int = 34 if is_hq else 28
 		var px: float = 0.054 if is_hq else 0.046
-		_add_ad_sign_label3d(holder, sign_t, Vector3(0.0, bh * 0.5 + 0.05, 0.72), 0.0, fsz, px)
-		_add_ad_sign_label3d(holder, sign_t, Vector3(0.0, bh * 0.5 + 0.05, -0.72), PI, fsz, px)
+		_add_ad_sign_label3d(holder, sign_t, Vector3(0.0, bh * 0.5 + 0.05, 0.72), 0.0, fsz, px, true)
+		_add_ad_sign_label3d(holder, sign_t, Vector3(0.0, bh * 0.5 + 0.05, -0.72), PI, fsz, px, true)
 	# 仅当电子城巨幕未接管（即 1 档广宣）时在灯幕上方适中高度挂出主广告横幅铭牌（远离顶部 HUD）
 	if is_hq and not dimmed and not bool(_ad_summary.get("has_mall_screen_and_arch", false)):
 		_register_ad_banner_anchor(lot_center + board_pos + Vector3(0.0, bh + 3.0, 0.0), "hq")
