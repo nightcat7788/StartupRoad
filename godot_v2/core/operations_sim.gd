@@ -314,9 +314,10 @@ static func _calc_project_monthly_gain(
 	var plat_spd: float = float(plat_b.get("rd_speed_bonus", 0.0)) * 0.80
 	var tech_req: int = category_tech_req(cat)
 	var req_spd_pen: float = -clampf(float(tech_req - int(round(eff_spd_tech))) * 0.008, 0.0, 0.24) if eff_spd_tech < float(tech_req) else 0.0
+	var cto_spd: float = float(TalentSim.executive_bonus_summary(state).get("rd_speed_bonus", 0.0))
 	var raw_spd: float = clampf(
-		0.44 + (eff_spd_tech / 210.0) + minf(0.24, float(maxi(0, lab_count - 1)) * 0.08) + EstateSim.total_rd_bonus(state) * 0.55 + minf(0.14, partner_rd * 0.60) + role_spd + spec_spd + leg_spd + bt_spd + rt_spd + pace_spd + plat_spd + req_spd_pen,
-		0.42, 1.55
+		0.44 + (eff_spd_tech / 210.0) + minf(0.24, float(maxi(0, lab_count - 1)) * 0.08) + EstateSim.total_rd_bonus(state) * 0.55 + minf(0.14, partner_rd * 0.60) + role_spd + spec_spd + leg_spd + cto_spd + bt_spd + rt_spd + pace_spd + plat_spd + req_spd_pen,
+		0.42, 1.55 + cto_spd
 	)
 	var prio_mult: float = 1.0
 	# proj_count < 0 时取当前在研数；工期预估预览“即将立项”的项目时传入立项后的数量，优先级系数才与月结一致
@@ -958,7 +959,8 @@ static func project_launch_forecast(
 	var bt_q_fc: float = float(int((BUDGET_TIERS[bt_i] as Dictionary).get("quality_mod", 0)))
 	var rt_q_fc: float = float(int(rt_d.get("quality_mod", 0)))
 	var route_q_mod_fc: float = bt_q_fc + rt_q_fc
-	var team_raw: float = eff_tech * 0.60 + 2.0 + support_syn + rd_b + role_b + spec_b + leg_b + dist_b + fac_b + protag_b + plat_q_fc + route_q_mod_fc + float(int(ag_exp.get("quality_bonus", 0))) + req_delta
+	var cto_q_fc: float = float(int(TalentSim.executive_bonus_summary(state).get("rd_quality_bonus", 0)))
+	var team_raw: float = eff_tech * 0.60 + 2.0 + support_syn + rd_b + role_b + spec_b + leg_b + cto_q_fc + dist_b + fac_b + protag_b + plat_q_fc + route_q_mod_fc + float(int(ag_exp.get("quality_bonus", 0))) + req_delta
 	var base_q: float = expected_base_q(team_raw, next_ver, int(pred.get("prev_best_q", 0)), route_q_mod_fc)
 
 	var align_sum: float = 0.0
@@ -1327,7 +1329,8 @@ static func _finalize_product(
 		has_pred_fin = true
 		prev_best_q = maxi(prev_best_q, int(existing_p.get("weighted_score", 0)))
 		prev_units = maxi(prev_units, int(existing_p.get("total_sold", 0)))
-	var setup_raw: float = effective_tech * 0.60 + 2.0 + support_syn + rd_q_from_bonus + role_q_bonus + spec_q_bonus + leg_q_bonus + dist_q_bonus + fac_q_bonus + protag_q_bonus + float(int(ProgressionSim.era_and_strategy_bonuses(state).get("rd_quality_bonus", 0))) + plat_q_fin + bt_q_mod + rt_q_mod + ag_q_bonus + req_q_delta
+	var cto_q_bonus: float = float(int(TalentSim.executive_bonus_summary(state).get("rd_quality_bonus", 0)))
+	var setup_raw: float = effective_tech * 0.60 + 2.0 + support_syn + rd_q_from_bonus + role_q_bonus + spec_q_bonus + leg_q_bonus + cto_q_bonus + dist_q_bonus + fac_q_bonus + protag_q_bonus + float(int(ProgressionSim.era_and_strategy_bonuses(state).get("rd_quality_bonus", 0))) + plat_q_fin + bt_q_mod + rt_q_mod + ag_q_bonus + req_q_delta
 	var dev_exec_mod: float = pace_q_mod + extra_fund_q + qa_q_bonus + bug_q_mod + early_gap_pen
 	var base_q: float = expected_base_q(setup_raw, ver, prev_best_q, bt_q_mod + rt_q_mod) + dev_exec_mod
 	var dim_scores: Array = []
@@ -1494,7 +1497,8 @@ static func restock_unit_cost(state: GameState, prod: Dictionary) -> Dictionary:
 			if String(m.get("room", "")) == "lab":
 				leg_hw_disc = maxf(leg_hw_disc, float(TalentSim.legend_trait_bonus(m, "hardware").get("hw_cost_discount", 0.0)))
 		var plat_hw_disc: float = float(tech_platform_bonuses(state, "hardware").get("hw_cost_disc", 0.0))
-		mult = maxf(0.54, mult - leg_hw_disc - plat_hw_disc)
+		var cto_hw_disc: float = float(TalentSim.executive_bonus_summary(state).get("hw_cost_discount", 0.0))
+		mult = maxf(0.54, mult - leg_hw_disc - plat_hw_disc - cto_hw_disc)
 	var unit_c: int = maxi(40, int(round(float(int(prod.get("unit_cost", 100))) * mult)))
 	return {"unit_cost": unit_c, "mult": mult, "is_hw": is_hw, "has_factory": fcap > 0}
 

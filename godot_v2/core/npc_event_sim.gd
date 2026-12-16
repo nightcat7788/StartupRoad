@@ -845,12 +845,15 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 	if state.turn_index % cadence != 2:
 		return
 
-	# 优先检查是否有低忠诚(<72)传奇员工触发“友商重金挖角”真实危机（静默常规访客时仍会提醒危机）
+	# 优先检查是否有低忠诚(<72，在任高管内阁降至 <58)传奇员工触发“友商重金挖角”真实危机（静默常规访客时仍会提醒危机）
 	var crisis_m: Dictionary = {}
 	for m_c in state.staff:
-		if bool(m_c.get("legendary", false)) and int(m_c.get("loyalty", 80)) < 72:
-			crisis_m = m_c
-			break
+		var m_cd: Dictionary = m_c as Dictionary
+		if bool(m_cd.get("legendary", false)):
+			var poach_bar: int = 58 if not TalentSim.executive_role_of(state, int(m_cd.get("id", -1))).is_empty() else 72
+			if int(m_cd.get("loyalty", 80)) < poach_bar:
+				crisis_m = m_cd
+				break
 	if state.quiet_visitors and crisis_m.is_empty():
 		return
 
@@ -1694,10 +1697,11 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 				if int(state.staff[i_sb].get("id", -1)) == tid:
 					state.staff.remove_at(i_sb)
 					break
+			TalentSim._clear_talent_assignments(state, tid, "")
 			state.add_reputation(5)
 			state.temp_sales_boost = maxf(state.temp_sales_boost, 0.10)
 			state.temp_sales_months = maxi(state.temp_sales_months, 3)
-			state.record_decision("crisis", "核心骨干单飞预警", "大度祝福生态合作", {"summary": "%s 离职创业，但获生态反哺（声望 +5，3月销量 +10%）" % tname, "tone": "good"})
+			state.record_decision("crisis", "核心骨干单飞预警", "大度祝福生态合作", {"summary": "%s 离职创业，但获生态反哺（声望 +5，3月销量 +10%%）" % tname, "tone": "good"})
 			state.add_chronicle("大度格局", "支持骨干 %s 内部孵化外出创业并达成上下游协作，赢得中关村美誉！" % tname)
 			return {"ok": true, "msg": "大度祝福 %s 出去闯荡并签下生态协作协议：团队惜别一员大将，但收获满村口碑（声望 %s，3月销量 +10%%）！" % [tname, GameState.fmt_rep_delta(state.rep_last_delta)]}
 		"crisis_spinoff_enforce":

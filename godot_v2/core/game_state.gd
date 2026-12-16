@@ -186,6 +186,8 @@ var challenge_mode: String = ""
 var protag_goal_done: bool = false
 # 终局评级首次晋升记录：-1 = 未初始化（旧存档首次加载静默校准），0..6 = D/C/B/A/S/SS/SSS
 var highest_grade_rank: int = -1
+# 传奇名将高管内阁（CTO / COO / CFO）：值 = 在职传奇员工 id，-1 表示空缺
+var executives: Dictionary = {"cto": -1, "coo": -1, "cfo": -1}
 
 
 static func new_month_ledger() -> Dictionary:
@@ -689,6 +691,7 @@ func to_dict() -> Dictionary:
 		"challenge_mode": challenge_mode,
 		"protag_goal_done": protag_goal_done,
 		"highest_grade_rank": highest_grade_rank,
+		"executives": executives.duplicate(true),
 	}
 
 
@@ -926,6 +929,22 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.challenge_mode = raw_cm if raw_cm in ["", "pure_rd", "no_loan"] else ""
 	st.protag_goal_done = bool(d.get("protag_goal_done", false))
 	st.highest_grade_rank = _safe_int(d.get("highest_grade_rank", -1), -1, -1, 6)
+	var exec_clean: Dictionary = {"cto": -1, "coo": -1, "cfo": -1}
+	var exec_raw: Variant = d.get("executives", {})
+	if exec_raw is Dictionary:
+		var exec_d: Dictionary = exec_raw as Dictionary
+		var leg_staff_ids: Dictionary = {}
+		for m_ex in st.staff:
+			var md_ex: Dictionary = m_ex as Dictionary
+			if bool(md_ex.get("legendary", false)):
+				leg_staff_ids[int(md_ex.get("id", -1))] = true
+		var used_exec_ids: Dictionary = {}
+		for rk_ex in ["cto", "coo", "cfo"]:
+			var tid_ex: int = _safe_int(exec_d.get(rk_ex, -1), -1, -1, 1000000000)
+			if tid_ex >= 0 and leg_staff_ids.has(tid_ex) and not used_exec_ids.has(tid_ex):
+				exec_clean[rk_ex] = tid_ex
+				used_exec_ids[tid_ex] = true
+	st.executives = exec_clean
 	return st
 
 
