@@ -754,6 +754,7 @@ func _refresh_panel_content() -> void:
 						open_panel("talent", 0),
 				func() -> void: open_panel("talent", 2)
 			)
+			_dock_modal_action("PoachFooterAction")
 		"rival_interact":
 			_set_modal_header("中关村掌门登门会谈 · 商业外交谈判", "与友商掌门面对面博弈：设宴结盟、渠道联促、合法专利授权或公开叫板", "projects")
 			V2Panels.render_rival_interact(
@@ -856,6 +857,8 @@ func _refresh_panel_content() -> void:
 
 
 func _compute_modal_context_summary() -> String:
+	if _current_panel == "market" and state != null:
+		return "月吞吐 %d台 · 在售 %d款" % [EstateSim.total_store_capacity(state), state.agencies.size() + state.own_products.size()]
 	return V2Panels.compute_modal_context_summary(_current_panel, state, data)
 
 

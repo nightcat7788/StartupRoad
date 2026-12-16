@@ -76,6 +76,9 @@ var _graphics_quality: String = "high"
 var _last_subvp_size: Vector2i = Vector2i.ZERO
 var _map_labels_overlay: Control = null
 var _label_hit_rects: Array[Dictionary] = []
+var _label_draw_items: Array[Dictionary] = []
+var _label_placed_rects: Array[Rect2] = []
+var _label_occluder_rects: Array[Rect2] = []
 var _hud_occluders: Array[Control] = []
 var _last_labels_sig: String = ""
 var _labels_dirty: bool = true
@@ -458,9 +461,10 @@ func _draw_3d_map_labels_overlay() -> void:
 		return (x["scr"] as Vector2).y < (y["scr"] as Vector2).y
 	)
 
-	var placed: Array[Rect2] = []
+	_label_placed_rects.clear()
+	_label_occluder_rects.clear()
+	_label_draw_items.clear()
 	var drawn_n: int = 0
-	var occluder_rects: Array[Rect2] = []
 	var top_safe: float = 72.0
 	var bot_safe: float = size.y - 82.0
 	var local_origin: Vector2 = get_global_position()
@@ -469,8 +473,8 @@ func _draw_3d_map_labels_overlay() -> void:
 			var gr: Rect2 = oc.get_global_rect()
 			if gr.size.x > 4.0 and gr.size.y > 4.0:
 				var loc_r: Rect2 = Rect2(gr.position - local_origin, gr.size).grow(8.0)
-				placed.append(loc_r)
-				occluder_rects.append(loc_r)
+				_label_placed_rects.append(loc_r)
+				_label_occluder_rects.append(loc_r)
 
 	for cand in candidates:
 		# 标签硬上限：非高亮（悬停/选中）铭牌最多画 MAX_MAP_LABELS 个，避免满屏文字墙
@@ -504,11 +508,19 @@ func _draw_3d_map_labels_overlay() -> void:
 			style = _hd_pill_ad
 			title_col = Color("#FFF7DE")
 			ptr_col = Color("#F6CE70")
-			tag_txt = String(a.get("tag", "广宣中"))
+			var raw_ad_t: String = title
+			if raw_ad_t.begins_with("广告 · "):
+				raw_ad_t = raw_ad_t.substr(5)
+			elif raw_ad_t.begins_with("品牌广告 · "):
+				raw_ad_t = raw_ad_t.substr(7)
+			elif raw_ad_t.contains(" · "):
+				raw_ad_t = raw_ad_t.split(" · ", false, 1)[0]
+			var short_ad: String = raw_ad_t.left(6) + ("…" if raw_ad_t.length() > 6 else "")
+			title = ("广宣 · %s" % short_ad) if not short_ad.is_empty() else "广宣中"
+			tag_txt = String(a.get("tag", "广宣")).left(8)
 			tag_col = Color("#1B140C")
 			tag_bg = Color(0.96, 0.80, 0.42, 0.96)
-			if is_mid or is_closeup:
-				sub_txt = String(a.get("sub", ""))
+			sub_txt = ""
 		elif kind == "landmark_public":
 			alpha_m = public_alpha
 			style = _hd_pill_public
@@ -640,19 +652,19 @@ func _draw_3d_map_labels_overlay() -> void:
 				continue
 			pill.position.y = maxf(top_safe, bot_safe - box_h)
 
-		# 智能防重叠与 HUD 避让（所有地标铭牌支持纵向+横向轻量避让，杜绝高密度建筑群铭牌堆叠）
+		# 智能防重叠与 HUD 避让（优先纵向微移再横向避让，杜绝高密度建筑群铭牌堆叠与引线交叉）
 		var overlaps: bool = false
-		for pr in placed:
-			if pr.grow(6.0).intersects(pill):
+		for pr in _label_placed_rects:
+			if pr.grow(4.0).intersects(pill):
 				overlaps = true
 				break
 		if overlaps and (is_hl or prio >= 20):
 			var try_offs: Array[Vector2] = [
 				Vector2(0.0, -26.0), Vector2(0.0, 26.0),
-				Vector2(96.0, -18.0), Vector2(-96.0, -18.0),
 				Vector2(0.0, -52.0), Vector2(0.0, 52.0),
-				Vector2(128.0, 12.0), Vector2(-128.0, 12.0),
-				Vector2(156.0, 42.0), Vector2(0.0, 92.0), Vector2(180.0, 84.0),
+				Vector2(84.0, -16.0), Vector2(-84.0, -16.0),
+				Vector2(84.0, 16.0), Vector2(-84.0, 16.0),
+				Vector2(0.0, -78.0), Vector2(0.0, 78.0),
 			]
 			for off_v in try_offs:
 				var cx_p: float = clampf(pill.position.x + off_v.x, 14.0, maxf(14.0, size.x - pill.size.x - 14.0))
@@ -661,8 +673,8 @@ func _draw_3d_map_labels_overlay() -> void:
 				if cand_r.position.y < top_safe or cand_r.end.y > bot_safe:
 					continue
 				var hit2: bool = false
-				for pr2 in placed:
-					if pr2.grow(5.0).intersects(cand_r):
+				for pr2 in _label_placed_rects:
+					if pr2.grow(4.0).intersects(cand_r):
 						hit2 = true
 						break
 				if not hit2:
@@ -674,65 +686,158 @@ func _draw_3d_map_labels_overlay() -> void:
 
 		# 若非总部/非悬停建筑的原始锚点被引导卡等 HUD 面板直接挡住，跳过绘制避免在卡片下方伸出无源引线
 		var anchor_occluded: bool = false
-		for ocr in occluder_rects:
+		for ocr in _label_occluder_rects:
 			if ocr.has_point(scr):
 				anchor_occluded = true
 				break
 		if anchor_occluded and not is_hl and prio < 80:
 			continue
 
-		placed.append(pill)
+		_label_placed_rects.append(pill)
 		if not is_hl:
 			drawn_n += 1
-		if kind == "landmark" and lid >= 0:
-			_label_hit_rects.append({"id": lid, "rect": pill})
-		elif kind == "ad_banner":
-			_label_hit_rects.append({"id": -100, "rect": pill})
+		_label_draw_items.append({
+			"pill": pill,
+			"scr": scr,
+			"kind": kind,
+			"id": lid,
+			"hl": is_hl,
+			"anchor_occluded": anchor_occluded,
+			"style": style,
+			"title": title,
+			"title_col": title_col,
+			"tag_txt": tag_txt,
+			"tag_col": tag_col,
+			"tag_bg": tag_bg,
+			"tag_w": tag_w,
+			"tag_h": tag_h,
+			"tag_fsize": tag_fsize,
+			"sub_txt": sub_txt,
+			"sub_fsize": sub_fsize,
+			"ptr_col": ptr_col,
+			"alpha_m": alpha_m,
+			"fsize": fsize,
+			"use_fnt": use_fnt,
+			"t_sz": t_sz,
+			"pad_x": pad_x,
+			"pad_y": pad_y,
+		})
+
+	# 确定性屏幕空间垂直退让（最多 4 轮，gap=4px，严格钳制在视口安全区内，消除中关村核心区铭牌叠压）
+	var n_draw: int = _label_draw_items.size()
+	var de_gap: float = 4.0
+	for _de_iter in range(4):
+		var moved_any: bool = false
+		for i in range(n_draw):
+			var ri: Rect2 = _label_draw_items[i]["pill"] as Rect2
+			for j in range(i + 1, n_draw):
+				var rj: Rect2 = _label_draw_items[j]["pill"] as Rect2
+				if ri.position.x >= rj.end.x + de_gap or rj.position.x >= ri.end.x + de_gap:
+					continue
+				if ri.position.y >= rj.end.y + de_gap or rj.position.y >= ri.end.y + de_gap:
+					continue
+				var top_is_i: bool = (ri.position.y + ri.size.y * 0.5) <= (rj.position.y + rj.size.y * 0.5)
+				var top_r: Rect2 = ri if top_is_i else rj
+				var bot_r: Rect2 = rj if top_is_i else ri
+				var pen: float = (top_r.end.y + de_gap) - bot_r.position.y
+				if pen <= 0.0:
+					continue
+				var half_p: float = pen * 0.5 + 0.5
+				top_r.position.y = clampf(top_r.position.y - half_p, top_safe, maxf(top_safe, bot_safe - top_r.size.y))
+				bot_r.position.y = clampf(bot_r.position.y + half_p, top_safe, maxf(top_safe, bot_safe - bot_r.size.y))
+				var rem_p: float = (top_r.end.y + de_gap) - bot_r.position.y
+				if rem_p > 0.0:
+					if bot_r.end.y + rem_p <= bot_safe:
+						bot_r.position.y += rem_p
+					elif top_r.position.y - rem_p >= top_safe:
+						top_r.position.y -= rem_p
+				if top_is_i:
+					ri = top_r
+					rj = bot_r
+				else:
+					rj = top_r
+					ri = bot_r
+				_label_draw_items[i]["pill"] = ri
+				_label_draw_items[j]["pill"] = rj
+				moved_any = true
+		if not moved_any:
+			break
+
+	for item_d in _label_draw_items:
+		var d_pill: Rect2 = item_d["pill"] as Rect2
+		var d_scr: Vector2 = item_d["scr"] as Vector2
+		var d_kind: String = String(item_d["kind"])
+		var d_lid: int = int(item_d["id"])
+		var d_hl: bool = bool(item_d["hl"])
+		var d_occ: bool = bool(item_d["anchor_occluded"])
+		var d_style: StyleBoxFlat = item_d["style"] as StyleBoxFlat
+		var d_title: String = String(item_d["title"])
+		var d_title_col: Color = item_d["title_col"] as Color
+		var d_tag_txt: String = String(item_d["tag_txt"])
+		var d_tag_col: Color = item_d["tag_col"] as Color
+		var d_tag_bg: Color = item_d["tag_bg"] as Color
+		var d_tag_w: float = float(item_d["tag_w"])
+		var d_tag_h: float = float(item_d["tag_h"])
+		var d_tag_fsize: int = int(item_d["tag_fsize"])
+		var d_sub_txt: String = String(item_d["sub_txt"])
+		var d_sub_fsize: int = int(item_d["sub_fsize"])
+		var d_ptr_col: Color = item_d["ptr_col"] as Color
+		var d_alpha_m: float = float(item_d["alpha_m"])
+		var d_fsize: int = int(item_d["fsize"])
+		var d_use_fnt: Font = item_d["use_fnt"] as Font
+		var d_t_sz: Vector2 = item_d["t_sz"] as Vector2
+		var d_pad_x: float = float(item_d["pad_x"])
+		var d_pad_y: float = float(item_d["pad_y"])
+
+		if d_kind == "landmark" and d_lid >= 0:
+			_label_hit_rects.append({"id": d_lid, "rect": d_pill})
+		elif d_kind == "ad_banner":
+			_label_hit_rects.append({"id": -100, "rect": d_pill})
 
 		# 绘制精准引线 + 锚点圆标（若终点落入 HUD 遮挡区则抑制引线防止刺穿引导卡，街道标签不画长针）
-		if kind != "street" and not anchor_occluded:
-			var anchor_pt: Vector2 = Vector2(clampf(scr.x, 14.0, size.x - 14.0), clampf(scr.y, top_safe - 8.0, bot_safe + 12.0))
-			var start_x: float = clampf(anchor_pt.x, pill.position.x + 8.0, pill.end.x - 8.0)
-			var start_y: float = pill.end.y if anchor_pt.y >= pill.get_center().y else pill.position.y
+		if d_kind != "street" and not d_occ:
+			var anchor_pt: Vector2 = Vector2(clampf(d_scr.x, 14.0, size.x - 14.0), clampf(d_scr.y, top_safe - 8.0, bot_safe + 12.0))
+			var start_x: float = clampf(anchor_pt.x, d_pill.position.x + 8.0, d_pill.end.x - 8.0)
+			var start_y: float = d_pill.end.y if anchor_pt.y >= d_pill.get_center().y else d_pill.position.y
 			var start_pt: Vector2 = Vector2(start_x, start_y)
 			var delta_l: Vector2 = anchor_pt - start_pt
 			var end_pt: Vector2 = start_pt + delta_l.limit_length(72.0)
 			var stem_hits_hud: bool = false
-			for ocr2 in occluder_rects:
+			for ocr2 in _label_occluder_rects:
 				if ocr2.has_point(end_pt) or ocr2.has_point((start_pt + end_pt) * 0.5):
 					stem_hits_hud = true
 					break
 			if not stem_hits_hud:
-				_map_labels_overlay.draw_line(start_pt, end_pt, ptr_col, 1.5, true)
-				_map_labels_overlay.draw_circle(end_pt, 3.2, Color(0.05, 0.08, 0.07, 0.88 * alpha_m))
-				_map_labels_overlay.draw_circle(end_pt, 2.1, ptr_col)
+				_map_labels_overlay.draw_line(start_pt, end_pt, d_ptr_col, 1.5, true)
+				_map_labels_overlay.draw_circle(end_pt, 3.2, Color(0.05, 0.08, 0.07, 0.88 * d_alpha_m))
+				_map_labels_overlay.draw_circle(end_pt, 2.1, d_ptr_col)
 
-		if alpha_m < 0.99:
+		if d_alpha_m < 0.99:
 			_map_labels_overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			var bg_c: Color = style.bg_color
-			var bd_c: Color = style.border_color
-			style.bg_color = Color(bg_c.r, bg_c.g, bg_c.b, bg_c.a * alpha_m)
-			style.border_color = Color(bd_c.r, bd_c.g, bd_c.b, bd_c.a * alpha_m)
-			_map_labels_overlay.draw_style_box(style, pill)
-			style.bg_color = bg_c
-			style.border_color = bd_c
+			var bg_c: Color = d_style.bg_color
+			var bd_c: Color = d_style.border_color
+			d_style.bg_color = Color(bg_c.r, bg_c.g, bg_c.b, bg_c.a * d_alpha_m)
+			d_style.border_color = Color(bd_c.r, bd_c.g, bd_c.b, bd_c.a * d_alpha_m)
+			_map_labels_overlay.draw_style_box(d_style, d_pill)
+			d_style.bg_color = bg_c
+			d_style.border_color = bd_c
 		else:
-			_map_labels_overlay.draw_style_box(style, pill)
+			_map_labels_overlay.draw_style_box(d_style, d_pill)
 
-		var baseline_y: float = pill.position.y + pad_y + use_fnt.get_ascent(fsize)
-		var cur_x: float = pill.position.x + pad_x
-		_map_labels_overlay.draw_string(use_fnt, Vector2(cur_x, baseline_y), title, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, title_col)
-		if tag_w > 0.0:
-			var tag_x: float = cur_x + t_sz.x + 6.0
-			var tag_y: float = pill.position.y + pad_y + maxf(0.0, (t_sz.y - tag_h) * 0.5)
-			var tag_r: Rect2 = Rect2(tag_x, tag_y, tag_w, tag_h)
-			_map_labels_overlay.draw_rect(tag_r, tag_bg, true)
-			var tag_base: float = tag_y + bold_font.get_ascent(tag_fsize) + 0.5
-			_map_labels_overlay.draw_string(bold_font, Vector2(tag_x + 5.0, tag_base), tag_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tag_fsize, tag_col)
-		if not sub_txt.is_empty():
-			var sub_y: float = pill.position.y + pad_y + t_sz.y + 2.0 + reg_font.get_ascent(sub_fsize)
-			var sub_col: Color = Color(0.76, 0.80, 0.77, 0.92 * alpha_m) if not is_hl else Color("#E8D6A4")
-			_map_labels_overlay.draw_string(reg_font, Vector2(cur_x, sub_y), sub_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, sub_fsize, sub_col)
+		var baseline_y: float = d_pill.position.y + d_pad_y + d_use_fnt.get_ascent(d_fsize)
+		var cur_x: float = d_pill.position.x + d_pad_x
+		_map_labels_overlay.draw_string(d_use_fnt, Vector2(cur_x, baseline_y), d_title, HORIZONTAL_ALIGNMENT_LEFT, -1, d_fsize, d_title_col)
+		if d_tag_w > 0.0:
+			var tag_x: float = cur_x + d_t_sz.x + 6.0
+			var tag_y: float = d_pill.position.y + d_pad_y + maxf(0.0, (d_t_sz.y - d_tag_h) * 0.5)
+			var tag_r: Rect2 = Rect2(tag_x, tag_y, d_tag_w, d_tag_h)
+			_map_labels_overlay.draw_rect(tag_r, d_tag_bg, true)
+			var tag_base: float = tag_y + bold_font.get_ascent(d_tag_fsize) + 0.5
+			_map_labels_overlay.draw_string(bold_font, Vector2(tag_x + 5.0, tag_base), d_tag_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, d_tag_fsize, d_tag_col)
+		if not d_sub_txt.is_empty():
+			var sub_y: float = d_pill.position.y + d_pad_y + d_t_sz.y + 2.0 + reg_font.get_ascent(d_sub_fsize)
+			var sub_col: Color = Color(0.76, 0.80, 0.77, 0.92 * d_alpha_m) if not d_hl else Color("#E8D6A4")
+			_map_labels_overlay.draw_string(reg_font, Vector2(cur_x, sub_y), d_sub_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, d_sub_fsize, sub_col)
 
 
 func _draw_3d_floaters_overlay() -> void:

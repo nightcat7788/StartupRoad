@@ -77,7 +77,18 @@ class OfficeStaticLayer extends Control:
 				Color(0.98, 1.01, 1.03, 1.0),
 			]
 			var tex_mod: Color = tint_day[dec_era].lerp(Color(0.76, 0.82, 0.94, 1.0), night_v * 0.85)
-			draw_texture_rect(bg_tex, owner_view._compute_bg_rect(s, tier), false, tex_mod)
+			var bg_r: Rect2 = owner_view._compute_bg_rect(s, tier)
+			draw_texture_rect(bg_tex, bg_r, false, tex_mod)
+			if bg_r.end.y < s.y:
+				var th_src: float = float(bg_tex.get_height())
+				var tw_src: float = float(bg_tex.get_width())
+				var strip_h: float = minf(6.0, th_src)
+				draw_texture_rect_region(
+					bg_tex,
+					Rect2(bg_r.position.x, bg_r.end.y - 1.0, bg_r.size.x, s.y - bg_r.end.y + 1.0),
+					Rect2(0.0, th_src - strip_h, tw_src, strip_h),
+					tex_mod
+				)
 		# 极轻顶部/底部大气柔光过渡（保持晴空通透感，同时衬托顶部/底部深海磨砂 HUD）
 		var rim_c: Color = Color(0.07, 0.13, 0.22, 1.0)
 		for gi in range(4):
@@ -170,10 +181,12 @@ var _safe_pr: int = 0
 var _safe_pt: int = 0
 
 var _staff_dock: PanelContainer = null
+var _staff_scroll: ScrollContainer = null
 var _staff_rail: GridContainer = null
 var _staff_rail_sig: String = ""
 var _staff_popover: PanelContainer = null
 var _popover_body: VBoxContainer = null
+var _side_panel_suppressed: bool = false
 
 const _EXEC_CODES: Dictionary = {"cto": "CTO", "coo": "COO", "cfo": "CFO"}
 
@@ -395,17 +408,19 @@ func _sync_static_layer() -> void:
 
 
 func _compute_bg_rect(view_size: Vector2, tier: int) -> Rect2:
-	# 背景贴图按「覆盖式」缩放并居中。静态层与父层必须用同一份算法，
-	# 否则人物的落点会与背景贴图错位。
+	# 背景贴图按「覆盖式」缩放并居中；底部预留 30px 净空避让底部指挥坞，防止 1F 角色名牌与底栏碰撞。
+	# 静态层与父层必须用同一份算法，否则人物落点会与背景贴图错位。
+	var dock_margin: float = 30.0
+	var usable_h: float = maxf(240.0, view_size.y - dock_margin)
 	var bg_tex: Texture2D = ThemeFactory.get_office_bg_tex(tier)
 	if bg_tex == null:
-		return Rect2(Vector2.ZERO, view_size)
+		return Rect2(Vector2.ZERO, Vector2(view_size.x, usable_h))
 	var tw: float = float(bg_tex.get_width())
 	var th: float = float(bg_tex.get_height())
-	var sc: float = maxf(view_size.x / tw, view_size.y / th)
+	var sc: float = maxf(view_size.x / tw, usable_h / th)
 	var dw: float = tw * sc
 	var dh: float = th * sc
-	return Rect2((view_size.x - dw) * 0.5, (view_size.y - dh) * 0.5, dw, dh)
+	return Rect2((view_size.x - dw) * 0.5, usable_h - dh, dw, dh)
 
 
 var _overlay_dimmed: bool = false
@@ -429,6 +444,29 @@ func _reposition_hq_badge() -> void:
 	_hq_badge.offset_left = -352.0 - float(_safe_pr)
 	_hq_badge.offset_right = -14.0 - float(_safe_pr)
 	_hq_badge.offset_top = 66.0 + float(_safe_pt)
+	_hq_badge.offset_bottom = _hq_badge.offset_top
+
+
+func set_side_panel_suppressed(suppressed: bool) -> void:
+	if _side_panel_suppressed == suppressed:
+		return
+	_side_panel_suppressed = suppressed
+	_apply_side_panel_visibility()
+	queue_redraw()
+
+
+func _apply_side_panel_visibility() -> void:
+	if _side_panel_suppressed:
+		if _hq_badge != null:
+			_hq_badge.visible = false
+		if _staff_popover != null:
+			_staff_popover.visible = false
+		return
+	var has_pop: bool = _selected_staff_id >= 0 and not _find_staff(_selected_staff_id).is_empty()
+	if _staff_popover != null:
+		_staff_popover.visible = has_pop
+	if _hq_badge != null:
+		_hq_badge.visible = not has_pop
 
 
 func set_overlay_dimmed(on: bool, immediate: bool = false) -> void:
@@ -459,6 +497,7 @@ func _build_hq_badge() -> void:
 	_hq_badge = PanelContainer.new()
 	_hq_badge.anchor_top = 0.0
 	_hq_badge.anchor_bottom = 0.0
+	_hq_badge.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_hq_badge.custom_minimum_size = Vector2(338, 0)
 	var hq_sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_HUD_BG, ThemeFactory.COL_HUD_BORDER, 14, 1, 0, 0, 12)
 	hq_sb.shadow_color = Color(0.08, 0.13, 0.22, 0.18)
@@ -618,9 +657,11 @@ func _build_hq_badge() -> void:
 	team_hdr_row.add_child(team_hdr)
 
 	var team_sc: ScrollContainer = ScrollContainer.new()
+	_staff_scroll = team_sc
 	team_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	team_sc.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
-	team_sc.custom_minimum_size = Vector2(0, 152)
+	team_sc.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	team_sc.custom_minimum_size = Vector2(0, 74)
 	vb.add_child(team_sc)
 
 	_staff_rail = GridContainer.new()
@@ -679,6 +720,7 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	_hovered_ambient = {}
 	_hovered_empty_desk = -1
 	_overlay_dimmed = false
+	_side_panel_suppressed = false
 	if _dim_tween != null and _dim_tween.is_valid():
 		_dim_tween.kill()
 		_dim_tween = null
@@ -901,6 +943,7 @@ func _rebuild_staff_rail() -> void:
 	_staff_rail_sig = sig
 	UiWidgets.clear_children_safe(_staff_rail)
 
+	var has_any_exec: bool = false
 	for m in state.staff:
 		var tid: int = int(m.get("id", 0))
 		var loy: int = clampi(int(m.get("loyalty", 80)), 0, 100)
@@ -908,10 +951,12 @@ func _rebuild_staff_rail() -> void:
 		var is_sel: bool = (_selected_staff_id == tid)
 		var exec_role: String = TalentSim.executive_role_of(state, tid)
 		var exec_code: String = String(_EXEC_CODES.get(exec_role, ""))
+		if not exec_code.is_empty():
+			has_any_exec = true
 
 		var item_v: VBoxContainer = VBoxContainer.new()
 		item_v.add_theme_constant_override("separation", 2)
-		item_v.alignment = BoxContainer.ALIGNMENT_CENTER
+		item_v.alignment = BoxContainer.ALIGNMENT_BEGIN
 		item_v.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		_staff_rail.add_child(item_v)
 
@@ -920,6 +965,7 @@ func _rebuild_staff_rail() -> void:
 		av_btn.ignore_texture_size = true
 		av_btn.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
 		av_btn.custom_minimum_size = Vector2(46, 46)
+		av_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		av_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		var exec_tip: String = (" · ★ %s" % exec_code) if not exec_code.is_empty() else ""
 		av_btn.tooltip_text = "%s（%s%s · 忠诚%d）\n点击展开调岗 / 交谈" % [String(m.get("name", "")), _short_room(r_key), exec_tip, loy]
@@ -930,34 +976,32 @@ func _rebuild_staff_rail() -> void:
 			queue_redraw()
 		)
 		item_v.add_child(av_btn)
-		if not exec_code.is_empty():
-			var ex_b: PanelContainer = PanelContainer.new()
-			ex_b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			ex_b.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_GOLD, ThemeFactory.COL_SURFACE_RAISED, 5, 1, 4, 1))
-			ex_b.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-			ex_b.offset_left = -28.0
-			ex_b.offset_right = 2.0
-			ex_b.offset_top = -3.0
-			ex_b.offset_bottom = 12.0
-			var ex_l: Label = UiWidgets.make_label(exec_code, 9, Color.WHITE, true)
-			ex_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-			ex_b.add_child(ex_l)
-			av_btn.add_child(ex_b)
 
 		var nm_col: Color = ThemeFactory.COL_GOLD_DARK if (is_sel or not exec_code.is_empty()) else ThemeFactory.COL_TEXT
 		var nm_l: Label = UiWidgets.make_label(String(m.get("name", "")), 11, nm_col, true)
 		nm_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		item_v.add_child(nm_l)
 
+		if not exec_code.is_empty():
+			var ex_b: PanelContainer = PanelContainer.new()
+			ex_b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			ex_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			ex_b.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_GOLD, ThemeFactory.COL_GOLD_DARK, 5, 1, 5, 0))
+			var ex_l: Label = UiWidgets.make_label(exec_code, 9, ThemeFactory.COL_BRAND_NAVY, true)
+			ex_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			ex_b.add_child(ex_l)
+			item_v.add_child(ex_b)
+
 	# 右端固定圆形「+ 招贤」快捷入口
 	var hire_v: VBoxContainer = VBoxContainer.new()
 	hire_v.add_theme_constant_override("separation", 2)
-	hire_v.alignment = BoxContainer.ALIGNMENT_CENTER
+	hire_v.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_staff_rail.add_child(hire_v)
 
 	var b_add: Button = Button.new()
 	b_add.text = "+"
 	b_add.custom_minimum_size = Vector2(46, 46)
+	b_add.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	b_add.add_theme_font_size_override("font_size", 20)
 	b_add.add_theme_font_override("font", ThemeFactory.get_bold_font())
 	var add_n: StyleBoxFlat = StyleBoxFlat.new()
@@ -982,6 +1026,14 @@ func _rebuild_staff_rail() -> void:
 	hire_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hire_v.add_child(hire_l)
 
+	if _staff_scroll != null:
+		var total_cells: int = state.staff.size() + 1
+		var rows: int = maxi(1, int(ceili(float(total_cells) / 5.0)))
+		var row_h: float = 84.0 if has_any_exec else 68.0
+		var fit_h: float = clampf(float(rows) * row_h + float(rows - 1) * 8.0 + 4.0, 72.0, 168.0)
+		_staff_scroll.custom_minimum_size = Vector2(0.0, fit_h)
+		_reposition_hq_badge()
+
 
 func has_open_staff_popover() -> bool:
 	return _staff_popover != null and _staff_popover.visible
@@ -1004,20 +1056,15 @@ func _rebuild_staff_popover() -> void:
 		ch.queue_free()
 
 	if _selected_staff_id < 0:
-		_staff_popover.visible = false
-		if _hq_badge != null:
-			_hq_badge.visible = true
+		_apply_side_panel_visibility()
 		return
 
 	var m: Dictionary = _find_staff(_selected_staff_id)
 	if m.is_empty():
-		_staff_popover.visible = false
-		if _hq_badge != null:
-			_hq_badge.visible = true
+		_selected_staff_id = -1
+		_apply_side_panel_visibility()
 		return
-	_staff_popover.visible = true
-	if _hq_badge != null:
-		_hq_badge.visible = false
+	_apply_side_panel_visibility()
 
 	var tid: int = int(m.get("id", 0))
 	var loy: int = clampi(int(m.get("loyalty", 80)), 0, 100)
@@ -2159,7 +2206,9 @@ func _draw_ambient_role_tag(feet_pos: Vector2, role_s: String, is_vip: bool, bol
 	if role_s.is_empty() or _draw_ambient_tag_box == null:
 		return
 	var tw: float = bold_font.get_string_size(role_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
-	var tr: Rect2 = Rect2(feet_pos.x - tw * 0.5 - 6.0, feet_pos.y + 4.0, tw + 12.0, 15.0)
+	var dock_limit: float = size.y - (74.0 if ThemeFactory.touch_mode_active else 64.0)
+	var tag_y: float = minf(feet_pos.y + 4.0, dock_limit - 15.0)
+	var tr: Rect2 = Rect2(feet_pos.x - tw * 0.5 - 6.0, tag_y, tw + 12.0, 15.0)
 	if _staff_dock != null and _staff_dock.visible and _staff_dock.get_rect().grow(4.0).intersects(tr):
 		return
 	_draw_ambient_tag_box.border_color = Color(ThemeFactory.COL_HUD_GOLD_BORDER.r, ThemeFactory.COL_HUD_GOLD_BORDER.g, ThemeFactory.COL_HUD_GOLD_BORDER.b, 0.55) if is_vip else Color(0.72, 0.78, 0.88, 0.28)
@@ -2192,7 +2241,9 @@ func _draw_mini_nameplate(feet_pos: Vector2, nm: String, border_c: Color, loy: i
 	var content_w: float = (tag_w + 4.0 + nm_w) if has_exec else nm_w
 	var nw: float = maxf(44.0, content_w)
 	var h_box: float = 20.0 if has_bar else 17.0
-	var nr: Rect2 = Rect2(feet_pos.x - nw * 0.5 - 8.0, feet_pos.y + 5.0, nw + 16.0, h_box)
+	var dock_limit: float = size.y - (74.0 if ThemeFactory.touch_mode_active else 64.0)
+	var box_y: float = minf(feet_pos.y + 5.0, dock_limit - h_box)
+	var nr: Rect2 = Rect2(feet_pos.x - nw * 0.5 - 8.0, box_y, nw + 16.0, h_box)
 	# 自动避让左下「在编团队」头像栏，绝不把员工名牌压在底栏后面
 	if _staff_dock != null and _staff_dock.visible:
 		var dock_r: Rect2 = _staff_dock.get_rect().grow(4.0)

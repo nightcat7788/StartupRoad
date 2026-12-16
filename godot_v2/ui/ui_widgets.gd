@@ -494,12 +494,15 @@ class CashflowChart extends Control:
 			var cx: float = offset_x + step * (float(i) + 0.5)
 			var rev_val: float = float(maxi(int(rec.get("revenue", 0)), int(rec.get("sales_revenue", 0))))
 			var rev_y: float = pad_t + plot_h * ((max_v - rev_val) / span)
-			var exp_y: float = pad_t + plot_h * ((max_v - float(int(rec.get("fixed_cost", 0)))) / span)
+			var exp_val: float = float(int(rec.get("fixed_cost", 0)))
+			var exp_y: float = pad_t + plot_h * ((max_v - exp_val) / span)
 			var net_v: float = float(int(rec.get("month_cash_delta", rec.get("net_delta", 0))))
 			var net_y: float = clampf(pad_t + plot_h * ((max_v - net_v) / span), pad_t + 4.0, pad_t + plot_h - 6.0)
 
 			draw_rect(Rect2(cx - bar_w - 2.0, rev_y, bar_w, maxf(2.0, zero_y - rev_y)), ThemeFactory.COL_GREEN, true)
-			draw_rect(Rect2(cx + 2.0, exp_y, bar_w, maxf(2.0, zero_y - exp_y)), ThemeFactory.COL_RED.lightened(0.24), true)
+			if exp_val > 0.0:
+				var exp_h: float = maxf(3.0, zero_y - exp_y)
+				draw_rect(Rect2(cx + 2.0, zero_y - exp_h, bar_w, exp_h), ThemeFactory.COL_RED.lightened(0.24), true)
 			line_pts.append(Vector2(cx, net_y))
 			line_neg.append(net_v < 0.0)
 
@@ -552,6 +555,15 @@ class CashflowChart extends Control:
 					var near_dot: bool = absf((lbl_x + rw_s * 0.5) - cx_l) < rw_s * 0.70 and absf(rev_yl - net_yl) < 16.0
 					var lbl_y: float = maxf(23.0, (minf(rev_yl, net_yl) - 8.0) if near_dot else (rev_yl - 5.0))
 					draw_string(font, Vector2(lbl_x, lbl_y), rev_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ThemeFactory.COL_GREEN_DARK)
+				if n <= 3:
+					var net_i: int = int(rec_l.get("month_cash_delta", rec_l.get("net_delta", 0)))
+					var net_s: String = ("+" + ThemeFactory.fmt_compact_money(net_i)) if net_i > 0 else ThemeFactory.fmt_compact_money(net_i)
+					var nw_s: float = font.get_string_size(net_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
+					var pt_n: Vector2 = line_pts[i_lbl]
+					var nx_l: float = minf(pt_n.x + 7.0, size.x - pad_r - nw_s)
+					var ny_l: float = clampf(pt_n.y + 3.5, pad_t + 10.0, size.y - 22.0)
+					var ncol_l: Color = ThemeFactory.COL_RED_DARK if net_i < 0 else ThemeFactory.COL_PRIMARY
+					draw_string(font, Vector2(nx_l, ny_l), net_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ncol_l)
 
 
 # 友商外交关系阶梯光谱条（敌对 -60 ← 中立 0 → 战略盟友 +40）
@@ -718,10 +730,11 @@ class FactoryCapacityBar extends Control:
 		var bold_f: Font = ThemeFactory.get_bold_font()
 		var rect: Rect2 = Rect2(Vector2.ZERO, size)
 		draw_style_box(_track_sb, rect)
-		# 4 段 25% 工业刻度线
-		for qi in range(1, 4):
-			var qx: float = size.x * (float(qi) * 0.25)
-			draw_line(Vector2(qx, 3.0), Vector2(qx, size.y - 3.0), Color(0.05, 0.58, 0.53, 0.18), 1.0)
+		# 4 段 25% 工业刻度线（仅在已有排产或预演占位时显示于底缘，空产线保持纯净无杂线）
+		if used_units > 0 or preview_units > 0:
+			for qi in range(1, 4):
+				var qx: float = size.x * (float(qi) * 0.25)
+				draw_line(Vector2(qx, size.y - 6.0), Vector2(qx, size.y - 2.0), Color(0.05, 0.58, 0.53, 0.22), 1.0)
 		var used_w: float = size.x * clampf(float(used_units) / float(total_units), 0.0, 1.0)
 		if used_w > 2.0:
 			draw_style_box(_used_sb, Rect2(1.0, 1.0, maxf(6.0, used_w - 2.0), size.y - 2.0))
@@ -1197,20 +1210,67 @@ static func _build_segmented_tab_bar(
 			if not is_act and not prev_act:
 				hb.add_child(make_v_divider(Color(0.52, 0.46, 0.36, 0.28), 18))
 		var disp_txt: String = ("✓ " + label_s) if (is_act and icon_s.is_empty() and not label_s.begins_with("✓") and not label_s.begins_with("●")) else label_s
-		var btn: Button = make_icon_button(disp_txt, icon_s) if not icon_s.is_empty() else Button.new()
-		if icon_s.is_empty():
-			btn.text = disp_txt
-			attach_button_juice(btn)
+		var btn: Button = Button.new()
+		btn.text = disp_txt
+		attach_button_juice(btn)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(36.0))
-		btn.add_theme_font_override("font", ThemeFactory.get_bold_font())
-		btn.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(13))
+		var tab_font: Font = ThemeFactory.get_bold_font()
+		var tab_fs: int = ThemeFactory.eff_font_size(13)
+		btn.add_theme_font_override("font", tab_font)
+		btn.add_theme_font_size_override("font_size", tab_fs)
 		if not tip_s.is_empty():
 			btn.tooltip_text = tip_s
 		if unified:
 			ThemeFactory.style_segmented_tab(btn, is_act, ThemeFactory.COL_PRIMARY)
 		else:
 			ThemeFactory.style_pill_tab(btn, is_act, item_acc)
+		var icon_tex: Texture2D = ThemeFactory.get_icon(icon_s) if not icon_s.is_empty() else null
+		var txt_w: float = tab_font.get_string_size(disp_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tab_fs).x
+		var icon_extra: float = 22.0 if icon_tex != null else 0.0
+		btn.custom_minimum_size = Vector2(ceilf(txt_w + icon_extra + 26.0), ThemeFactory.eff_btn_height(36.0))
+		var lbl_normal_col: Color = ThemeFactory.COL_TEXT if is_act else ThemeFactory.COL_TEXT_SUB
+		var lbl_hover_col: Color = ThemeFactory.COL_TEXT
+		var clear_col: Color = Color(0.0, 0.0, 0.0, 0.0)
+		btn.add_theme_color_override("font_color", clear_col)
+		btn.add_theme_color_override("font_hover_color", clear_col)
+		btn.add_theme_color_override("font_pressed_color", clear_col)
+		btn.add_theme_color_override("font_disabled_color", clear_col)
+		btn.add_theme_color_override("font_focus_color", clear_col)
+		var content_hb: HBoxContainer = HBoxContainer.new()
+		content_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		content_hb.set_anchors_preset(Control.PRESET_FULL_RECT)
+		content_hb.alignment = BoxContainer.ALIGNMENT_CENTER
+		content_hb.add_theme_constant_override("separation", 6)
+		var ic_tr: TextureRect = null
+		if icon_tex != null:
+			ic_tr = TextureRect.new()
+			ic_tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			ic_tr.texture = icon_tex
+			ic_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			ic_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ic_tr.custom_minimum_size = Vector2(16, 16)
+			ic_tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			if not is_act:
+				ic_tr.modulate = Color(0.88, 0.88, 0.86, 0.85)
+			content_hb.add_child(ic_tr)
+		var tab_lbl: Label = make_label(disp_txt, 13, lbl_normal_col, true)
+		tab_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tab_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		content_hb.add_child(tab_lbl)
+		btn.add_child(content_hb)
+		if not is_act:
+			btn.mouse_entered.connect(func() -> void:
+				if is_instance_valid(tab_lbl):
+					tab_lbl.add_theme_color_override("font_color", lbl_hover_col)
+				if ic_tr != null and is_instance_valid(ic_tr):
+					ic_tr.modulate = Color.WHITE
+			)
+			btn.mouse_exited.connect(func() -> void:
+				if is_instance_valid(tab_lbl):
+					tab_lbl.add_theme_color_override("font_color", lbl_normal_col)
+				if ic_tr != null and is_instance_valid(ic_tr):
+					ic_tr.modulate = Color(0.88, 0.88, 0.86, 0.85)
+			)
 		var captured_id: Variant = item_id
 		btn.pressed.connect(func() -> void:
 			AudioSynth.play_ui("tab")

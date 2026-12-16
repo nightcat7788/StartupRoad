@@ -1154,8 +1154,8 @@ func _build_wizard_step1_subview() -> void:
 		var card_wrap: MarginContainer = MarginContainer.new()
 		card_wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		card_wrap.add_theme_constant_override("margin_top", 3)
-		card_wrap.add_theme_constant_override("margin_bottom", 0)
+		card_wrap.add_theme_constant_override("margin_top", 2)
+		card_wrap.add_theme_constant_override("margin_bottom", 2)
 		row.add_child(card_wrap)
 
 		var badge_txt_p: String = "%s · 声望%d" % [String(p["tag"]), int(p["reputation"])]
@@ -1207,6 +1207,7 @@ func _build_wizard_step1_subview() -> void:
 		var debt_lbl_p: Label = UiWidgets.make_label(ThemeFactory.fmt_money(debt_v) if debt_v > 0 else "无", 15, ThemeFactory.COL_TEXT, true)
 		debt_lbl_p.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		var fin_strip: PanelContainer = PanelContainer.new()
+		fin_strip.custom_minimum_size = Vector2(0, 52)
 		fin_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		fin_strip.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_BAY_BORDER, 8, 5))
 		cv.add_child(fin_strip)
@@ -1235,6 +1236,7 @@ func _build_wizard_step1_subview() -> void:
 		fv2.add_child(debt_lbl_p)
 
 		var trait_strip: PanelContainer = PanelContainer.new()
+		trait_strip.custom_minimum_size = Vector2(0, 28)
 		trait_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		trait_strip.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_BORDER_LIGHT, 7, 1, 8, 3))
 		cv.add_child(trait_strip)
@@ -1243,6 +1245,7 @@ func _build_wizard_step1_subview() -> void:
 		trait_strip.add_child(trait_l)
 
 		var perk_box: PanelContainer = PanelContainer.new()
+		perk_box.custom_minimum_size = Vector2(0, 48)
 		perk_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		perk_box.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_CARD_BORDER, 8, 1, 9, 5))
 		cv.add_child(perk_box)
@@ -1271,7 +1274,8 @@ func _build_wizard_step1_subview() -> void:
 		act_slot.add_child(btn_holder)
 
 		var pick_btn: Button = Button.new()
-		pick_btn.custom_minimum_size = Vector2(108, 32)
+		pick_btn.custom_minimum_size = Vector2(112, 34)
+		pick_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		pick_btn.pressed.connect(func() -> void:
 			_select_protagonist(pid)
 			if _audio != null:
@@ -1379,17 +1383,13 @@ func _build_wizard_step1_subview() -> void:
 	UiWidgets.attach_button_juice(_btn_challenge_toggle)
 	foot1.add_child(_btn_challenge_toggle)
 
-	# [ENTER] 实体内凹键帽提示牌（对照图1右下角 [ENTER] 键帽标识）
-	var enter_cap: PanelContainer = PanelContainer.new()
-	enter_cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var ent_sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_CARD_BORDER, 6, 1, 8, 3, 0)
-	ent_sb.border_width_bottom = 2
-	enter_cap.add_theme_stylebox_override("panel", ent_sb)
-	enter_cap.add_child(UiWidgets.make_label("ENTER", 11, ThemeFactory.COL_TEXT_SUB, true))
-	foot1.add_child(enter_cap)
+	var enter_hint: Label = UiWidgets.make_label("回车确认", 11, ThemeFactory.COL_MUTED)
+	enter_hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot1.add_child(enter_hint)
 
 	_btn_wizard_nav = Button.new()
 	_btn_wizard_nav.text = "确认角色 · 进入下一步 →"
+	_btn_wizard_nav.tooltip_text = "按回车键快速进入下一步"
 	_btn_wizard_nav.custom_minimum_size = Vector2(216, 38)
 	_btn_wizard_nav.add_theme_font_override("font", ThemeFactory.get_bold_font())
 	_btn_wizard_nav.add_theme_font_size_override("font_size", 14)
@@ -2091,19 +2091,20 @@ func _select_protagonist(pid: String) -> void:
 		var wrap: MarginContainer = info["wrap"]
 		var pick_b: Button = info.get("pick_btn", null)
 		var is_sel: bool = String(k) == pid
-		wrap.add_theme_constant_override("margin_top", 0 if is_sel else 4)
-		wrap.add_theme_constant_override("margin_bottom", 4 if is_sel else 0)
+		wrap.add_theme_constant_override("margin_top", 2)
+		wrap.add_theme_constant_override("margin_bottom", 2)
 		card.set_selected(is_sel)
 		if pick_b != null:
+			pick_b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			if is_sel:
 				pick_b.text = "✓ 当前已选身世"
 				pick_b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				pick_b.custom_minimum_size = Vector2(0, 33)
-				ThemeFactory.style_role_button(pick_b, "gold", 7)
+				pick_b.custom_minimum_size = Vector2(0.0, 34.0)
+				UiWidgets.style_console_key(pick_b, true, ThemeFactory.COL_GOLD, false)
 			else:
 				pick_b.text = "选择身世"
 				pick_b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-				pick_b.custom_minimum_size = Vector2(106, 31)
+				pick_b.custom_minimum_size = Vector2(112.0, 34.0)
 				UiWidgets.style_console_key(pick_b, false, ThemeFactory.COL_GOLD, false)
 	_refresh_start_wizard_styles()
 
@@ -2329,7 +2330,7 @@ func _build_top_hud() -> void:
 	var rk_wrap: PanelContainer = PanelContainer.new()
 	rk_wrap.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_WARNING_BORDER, 4, 1, 5, 1))
 	b_top.add_child(rk_wrap)
-	_lbl_rank_badge = UiWidgets.make_label("#9/9", 10, ThemeFactory.COL_GOLD_DARK, true)
+	_lbl_rank_badge = UiWidgets.make_label("第9/9名", 10, ThemeFactory.COL_GOLD_DARK, true)
 	rk_wrap.add_child(_lbl_rank_badge)
 	_lbl_era = UiWidgets.make_label("1984-1989 · 中关村起步", 10, ThemeFactory.COL_HUD_MUTED)
 	bv.add_child(_lbl_era)
@@ -2483,13 +2484,17 @@ func _build_top_hud() -> void:
 	_btn_autopilot = Button.new()
 	_btn_autopilot.text = "托管"
 	_btn_autopilot.tooltip_text = "运营自动驾驶与本月真决策待办（L1 非模态浮卡，不遮挡 3D 城景）"
-	_btn_autopilot.custom_minimum_size = Vector2(52, 26)
+	_btn_autopilot.custom_minimum_size = Vector2(60, 26)
 	_btn_autopilot.add_theme_font_size_override("font_size", 11)
 	_btn_autopilot.add_theme_font_override("font", ThemeFactory.get_bold_font())
 	ThemeFactory.style_hud_pill_tab(_btn_autopilot, false)
 	_btn_autopilot.pressed.connect(func() -> void: _toggle_autopilot_popover())
 	sys_hb.add_child(_btn_autopilot)
 	_dot_autopilot = UiWidgets.attach_hud_badge_dot(_btn_autopilot, ThemeFactory.COL_RED)
+	_dot_autopilot.offset_left = -11.0
+	_dot_autopilot.offset_top = 5.0
+	_dot_autopilot.offset_right = -3.0
+	_dot_autopilot.offset_bottom = 13.0
 	_dot_autopilot.visible = false
 
 	_btn_hide_ui = Button.new()
@@ -3981,6 +3986,7 @@ func _sync_panel_overlay_state() -> void:
 	var is_lm_drawer: bool = _panels.visible and String(_panels.get("_current_panel")) == "landmark"
 	if _office_view != null:
 		_office_view.set_overlay_dimmed(_panels.visible and not is_lm_drawer)
+		_office_view.set_side_panel_suppressed(is_lm_drawer)
 	if _city_view != null:
 		_city_view.set_controls_visible(not is_lm_drawer and not _diorama_mode)
 		_city_view.keyboard_nav_enabled = not _panels.visible
@@ -5257,7 +5263,7 @@ func _sync_all_views() -> void:
 		var rk_hud: Dictionary = RivalAiSim.company_rankings(state, data)
 		var prk: int = int(rk_hud.get("player_rank", 9))
 		var tot_co: int = int(rk_hud.get("total", 9))
-		_lbl_rank_badge.text = "#1 榜首" if prk == 1 else "#%d/%d" % [prk, tot_co]
+		_lbl_rank_badge.text = "第1名 · 榜首" if prk == 1 else "第%d/%d名" % [prk, tot_co]
 	if SHOW_CITY_PULSE and _lbl_city_pulse != null and _city_view != null:
 		var lcs: Dictionary = _city_view.get_living_city_stats()
 		var v_n: int = int(lcs.get("vehicles", 32))
