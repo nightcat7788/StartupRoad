@@ -544,6 +544,9 @@ func _test_map_ad_campaigns(city: CityMapView) -> void:
 			co_banner = a
 	_assert(String(co_banner.get("title", "")).find("科技改变世界") >= 0, "Company Ads: custom slogan renders on Electronics Mall map banner")
 	_assert(airship.visible and String(mq.call("get_airship_ad_text")).find("科技改变世界") >= 0, "Company Ads: Tier 3 launches advertising airship with visible slogan in 1984")
+	var hull_mi: MeshInstance3D = mq.get("_airship_hull_mesh") as MeshInstance3D
+	var ship_sp: MeshInstance3D = mq.get("_airship_spotlight") as MeshInstance3D
+	_assert(hull_mi != null and hull_mi.material_override == mq.get("_mat_airship_gold") and ship_sp != null and ship_sp.visible, "Company Ads: Tier 3 switches airship hull to gilded gold material and enables downward spotlight beam")
 	# Automated 36-angle orbit visibility & click hit-test regression guard
 	mq.call("set_camera_preset", "overview", false)
 	var svp_ad: SubViewport = city.get("_sub_vp")

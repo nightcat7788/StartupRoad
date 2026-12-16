@@ -517,42 +517,62 @@ func _build_airship() -> void:
 	var hull: MeshInstance3D = MeshInstance3D.new()
 	hull.mesh = hull_m
 	hull.scale = Vector3(1.0, 0.85, 2.5)
-	hull.material_override = _make_simple_mat(Color("#D8D2C6"), 0.42, 0.14)
+	_mat_airship_idle = _make_simple_mat(Color("#D8D2C6"), 0.42, 0.14)
+	_mat_airship_gold = _make_simple_mat(Color("#F2C964"), 0.22, 0.65)
+	_mat_airship_gold.emission_enabled = true
+	_mat_airship_gold.emission = Color("#E6A935")
+	_mat_airship_gold.emission_energy_multiplier = 0.45
+	hull.material_override = _mat_airship_idle
+	_airship_hull_mesh = hull
 	_airship.add_child(hull)
 	_tbs(_airship, Vector3(7.4, 0.95, 7.2), Vector3(0.0, 0.0, 0.0), _mat_led_gold, false)
 	# 双舷侧品牌广告屏（玩家投放广告飞艇时高亮绯红鎏金主视觉 + 真实 3D 品牌文字）
 	var ad_hull_mat: Material = _make_ad_campaign_material()
-	_tbs(_airship, Vector3(0.28, 2.35, 9.2), Vector3(3.62, 0.10, 0.0), ad_hull_mat, false)
-	_tbs(_airship, Vector3(0.28, 2.35, 9.2), Vector3(-3.62, 0.10, 0.0), ad_hull_mat, false)
-	_airship_hull_lbl_r = _make_airship_label3d(32, 0.052, false, false)
-	_airship_hull_lbl_r.position = Vector3(3.84, 0.12, 0.0)
+	_tbs(_airship, Vector3(0.28, 2.55, 9.8), Vector3(3.62, 0.10, 0.0), ad_hull_mat, false)
+	_tbs(_airship, Vector3(0.28, 2.55, 9.8), Vector3(-3.62, 0.10, 0.0), ad_hull_mat, false)
+	_airship_hull_lbl_r = _make_airship_label3d(36, 0.056, false, false)
+	_airship_hull_lbl_r.position = Vector3(3.86, 0.12, 0.0)
 	_airship_hull_lbl_r.rotation_degrees = Vector3(0.0, 90.0, 0.0)
 	_airship.add_child(_airship_hull_lbl_r)
-	_airship_hull_lbl_l = _make_airship_label3d(32, 0.052, false, false)
-	_airship_hull_lbl_l.position = Vector3(-3.84, 0.12, 0.0)
+	_airship_hull_lbl_l = _make_airship_label3d(36, 0.056, false, false)
+	_airship_hull_lbl_l.position = Vector3(-3.86, 0.12, 0.0)
 	_airship_hull_lbl_l.rotation_degrees = Vector3(0.0, -90.0, 0.0)
 	_airship.add_child(_airship_hull_lbl_l)
-	# 尾部牵引红金空中广告横幅（投放飞艇广告时展开并随风轻摆）
+	# 尾部牵引大型红金空中广告横幅（投放飞艇广告时展开并随风轻摆）
 	_airship_banner_node = Node3D.new()
-	_airship_banner_node.position = Vector3(0.0, -0.35, -8.5)
+	_airship_banner_node.position = Vector3(0.0, -0.25, -8.8)
 	_airship_banner_node.visible = false
 	_airship.add_child(_airship_banner_node)
-	_tbs(_airship_banner_node, Vector3(0.10, 0.10, 4.2), Vector3(0.0, 0.95, -2.1), _mat_led_gold, false)
-	_tbs(_airship_banner_node, Vector3(0.10, 0.10, 4.2), Vector3(0.0, -0.95, -2.1), _mat_led_gold, false)
-	_tbs(_airship_banner_node, Vector3(0.22, 3.20, 15.2), Vector3(0.0, 0.0, -11.6), ad_hull_mat, false)
-	_tbs(_airship_banner_node, Vector3(0.32, 0.24, 15.6), Vector3(0.0, 1.66, -11.6), _mat_led_gold, false)
-	_tbs(_airship_banner_node, Vector3(0.32, 0.24, 15.6), Vector3(0.0, -1.66, -11.6), _mat_led_gold, false)
-	_airship_banner_lbl_r = _make_airship_label3d(34, 0.062, false, false)
-	_airship_banner_lbl_r.position = Vector3(0.20, 0.0, -11.6)
+	_tbs(_airship_banner_node, Vector3(0.14, 0.14, 4.8), Vector3(0.0, 1.35, -2.4), _mat_led_gold, false)
+	_tbs(_airship_banner_node, Vector3(0.14, 0.14, 4.8), Vector3(0.0, -1.35, -2.4), _mat_led_gold, false)
+	_tbs(_airship_banner_node, Vector3(0.26, 4.60, 22.0), Vector3(0.0, 0.0, -15.4), ad_hull_mat, false)
+	_tbs(_airship_banner_node, Vector3(0.38, 0.34, 22.6), Vector3(0.0, 2.40, -15.4), _mat_led_gold, false)
+	_tbs(_airship_banner_node, Vector3(0.38, 0.34, 22.6), Vector3(0.0, -2.40, -15.4), _mat_led_gold, false)
+	_airship_banner_lbl_r = _make_airship_label3d(34, 0.052, false, false)
+	_airship_banner_lbl_r.position = Vector3(0.26, 0.0, -15.4)
 	_airship_banner_lbl_r.rotation_degrees = Vector3(0.0, 90.0, 0.0)
 	_airship_banner_node.add_child(_airship_banner_lbl_r)
-	_airship_banner_lbl_l = _make_airship_label3d(34, 0.062, false, false)
-	_airship_banner_lbl_l.position = Vector3(-0.20, 0.0, -11.6)
+	_airship_banner_lbl_l = _make_airship_label3d(34, 0.052, false, false)
+	_airship_banner_lbl_l.position = Vector3(-0.26, 0.0, -15.4)
 	_airship_banner_lbl_l.rotation_degrees = Vector3(0.0, -90.0, 0.0)
 	_airship_banner_node.add_child(_airship_banner_lbl_l)
-	# 飞艇上方自适应尺寸空中标语（按 32.5° 视场角精确校准 ~16-18px 屏高，清晰可读且不遮挡艇体/横幅）
-	_airship_sky_lbl = _make_airship_label3d(26, 0.00030, true, true)
-	_airship_sky_lbl.position = Vector3(0.0, 9.8, -1.5)
+	# 飞艇底部俯射金色探照光柱（仅 3 档飞艇霸屏激活时点亮，直指下方中关村运河）
+	_ensure_ad_beam_resources()
+	var ship_cone: CylinderMesh = CylinderMesh.new()
+	ship_cone.top_radius = 1.6
+	ship_cone.bottom_radius = 11.5
+	ship_cone.height = 46.0
+	ship_cone.radial_segments = 12
+	_airship_spotlight = MeshInstance3D.new()
+	_airship_spotlight.mesh = ship_cone
+	_airship_spotlight.position = Vector3(0.0, -26.5, 0.0)
+	_airship_spotlight.material_override = _mat_launch_beam
+	_airship_spotlight.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_airship_spotlight.visible = false
+	_airship.add_child(_airship_spotlight)
+	# 飞艇上方自适应尺寸空中标语（贴近艇顶且避开顶部 HUD 与尾部横幅）
+	_airship_sky_lbl = _make_airship_label3d(26, 0.00028, true, true)
+	_airship_sky_lbl.position = Vector3(0.0, 8.2, 1.5)
 	_airship_sky_lbl.visible = false
 	_airship.add_child(_airship_sky_lbl)
 	# 十字形空气动力学尾翼稳定板 + 观光客舱窗带 + 底部航行灯
@@ -878,22 +898,31 @@ func _step_pedestrians(delta: float) -> void:
 		_bike_frame_mm.set_instance_transform(bi * 2 + 1, Transform3D(rot_c * sc_seat_tube, base_c + rot_c * Vector3(0.0, 0.78, -0.22)))
 		_bike_bar_mm.set_instance_transform(bi, Transform3D(rot_c * sc_handle, base_c + rot_c * Vector3(0.0, 1.38, 0.58)))
 
+func snap_airship_for_showcase() -> void:
+	# 切到飞艇霸屏或定位广告区时，把鎏金飞艇立即拉至中轴运河南侧开放空域（避开顶部 HUD 与建筑铭牌，正侧身满幅展示艇体 + 尾标 + 金光柱）
+	var target_ang: float = -0.68
+	var base_ang: float = _last_anim_time * 0.16 + 0.65
+	_airship_phase_offset = target_ang - base_ang
+	_step_fountain_and_airship(_last_anim_time, _last_night_val)
+
+
 func _step_fountain_and_airship(t: float, _night: float) -> void:
+	_last_anim_time = t
 	for i in range(_fountain_jets.size()):
 		var jet: MeshInstance3D = _fountain_jets[i]
 		var pulse: float = 0.82 + 0.24 * sin(t * 2.8 + float(i) * 0.7)
 		jet.scale.y = pulse
 	if _airship != null:
 		var ad_ship: bool = bool(_ad_summary.get("has_airship", false))
-		var ang: float = t * 0.18 + (0.65 if ad_ship else 0.45)
-		var rx: float = 76.0 if ad_ship else 80.0
-		var rz: float = 95.0 if ad_ship else 96.0
-		var alt_y: float = (66.0 + sin(t * 0.6) * 3.0) if ad_ship else (68.0 + sin(t * 0.6) * 3.0)
+		var ang: float = t * 0.16 + (_airship_phase_offset + 0.65 if ad_ship else 0.45)
+		var rx: float = 52.0 if ad_ship else 82.0
+		var rz: float = 48.0 if ad_ship else 96.0
+		var alt_y: float = (66.0 + sin(t * 0.6) * 2.5) if ad_ship else (68.0 + sin(t * 0.6) * 3.0)
 		var ax: float = cos(ang) * rx
 		var az: float = sin(ang) * rz
 		_airship.position = Vector3(ax, alt_y, az)
 		_airship.rotation.y = atan2(-sin(ang) * rx, cos(ang) * rz)
-		var sc_v: float = 1.38 if ad_ship else 1.15
+		var sc_v: float = 1.56 if ad_ship else 1.12
 		_airship.scale = Vector3(sc_v, sc_v, sc_v)
 		if _airship_banner_node != null and _airship_banner_node.visible:
 			_airship_banner_node.rotation.y = sin(t * 2.4) * 0.08

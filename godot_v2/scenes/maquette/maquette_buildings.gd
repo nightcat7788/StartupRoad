@@ -342,16 +342,23 @@ func _build_landmark_mall_architecture(ctx: LandmarkBuildContext) -> void:
 			_tbs(ctx.root_n, Vector3(0.96, 0.24, 22.4), Vector3(screen_x - screen_dir_x * 0.06, mall_base + 7.25, -4.0), _mat_trim_bronze, false)
 			_tbs(ctx.root_n, Vector3(0.96, 0.24, 22.4), Vector3(screen_x - screen_dir_x * 0.06, mall_base + 3.95, -4.0), _mat_trim_bronze, false)
 			if mall_ad_active and not ctx.dimmed:
+				# 1984 电子城升级高耸屋檐品牌巨幕（宽 25u 高 8.6u + 鎏金发光框 + 清晰 3D 品牌大字 + 双束升空金光柱）
+				var scr_y84: float = mall_base + 11.4
+				_tbs(ctx.root_n, Vector3(1.10, 9.4, 26.2), Vector3(screen_x - screen_dir_x * 0.08, scr_y84, -2.5), _mat_dark_iron, false)
+				_tbs(ctx.root_n, Vector3(1.26, 0.60, 27.0), Vector3(screen_x, scr_y84 + 4.85, -2.5), _mat_led_gold, false)
+				_tbs(ctx.root_n, Vector3(1.26, 0.50, 27.0), Vector3(screen_x, scr_y84 - 4.85, -2.5), _mat_led_gold, false)
 				var scr_q84: QuadMesh = QuadMesh.new()
-				scr_q84.size = Vector2(18.0, 5.2)
+				scr_q84.size = Vector2(24.8, 8.6)
 				var scr_m84: MeshInstance3D = MeshInstance3D.new()
 				scr_m84.mesh = scr_q84
-				scr_m84.position = Vector3(screen_x + screen_dir_x * 0.42, mall_base + 8.6, -4.0)
+				scr_m84.position = Vector3(screen_x + screen_dir_x * 0.56, scr_y84, -2.5)
 				scr_m84.rotation.y = (-PI * 0.5) if screen_dir_x < 0.0 else (PI * 0.5)
 				scr_m84.material_override = _make_ad_campaign_material()
 				scr_m84.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				ctx.root_n.add_child(scr_m84)
-				_register_ad_banner_anchor(ctx.center + Vector3(screen_x + screen_dir_x * 2.5, mall_base + 12.6, -4.0), "mall")
+				_add_ad_sign_label3d(ctx.root_n, "★ " + _ad_brand_short_text(), Vector3(screen_x + screen_dir_x * 0.85, scr_y84 + 0.3, -2.5), (-PI * 0.5) if screen_dir_x < 0.0 else (PI * 0.5), 42, 0.068)
+				_add_ad_spotlight_pair(ctx.root_n, Vector3(screen_x + screen_dir_x * 0.6, mall_base + mall_h + 1.2, -2.5), 8.5, 0.85, true)
+				_register_ad_banner_anchor(ctx.center + Vector3(screen_x + screen_dir_x * 2.5, mall_base + 23.2, -2.5), "mall")
 			var mall_roof_84: float = mall_base + mall_h
 			_add_parapet_roof(ctx.root_n, mall_w, mall_d, mall_roof_84, Vector2.ZERO, _mat_civic_roof_sage, _mat_roof_slate, "service")
 			_prism(ctx.root_n, Vector3(mall_w - 4.0, 4.8, mall_d - 6.0), Vector3(0.0, mall_roof_84 + 2.4, 0.0), _mat_mall_roof, true)
@@ -398,9 +405,11 @@ func _build_landmark_mall_architecture(ctx: LandmarkBuildContext) -> void:
 		scr_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		ctx.root_n.add_child(scr_mi)
 		if mall_ad_active and not ctx.dimmed:
-			_tbs(ctx.root_n, Vector3(1.18, 0.52, 21.2), Vector3(screen_x, mall_base + 13.4, -7.2), _mat_led_gold, false)
-			_tbs(ctx.root_n, Vector3(1.18, 0.40, 21.2), Vector3(screen_x, mall_base + 4.2, -7.2), _mat_led_gold, false)
-			_register_ad_banner_anchor(ctx.center + Vector3(screen_x + screen_dir_x * 2.5, mall_base + 15.2, -7.2), "mall")
+			_tbs(ctx.root_n, Vector3(1.25, 0.62, 22.0), Vector3(screen_x, mall_base + 13.5, -7.2), _mat_led_gold, false)
+			_tbs(ctx.root_n, Vector3(1.25, 0.50, 22.0), Vector3(screen_x, mall_base + 4.1, -7.2), _mat_led_gold, false)
+			_add_ad_sign_label3d(ctx.root_n, "★ " + _ad_brand_short_text(), Vector3(screen_x + screen_dir_x * 0.72, mall_base + 8.8, -7.2), (-PI * 0.5) if screen_dir_x < 0.0 else (PI * 0.5), 40, 0.062)
+			_add_ad_spotlight_pair(ctx.root_n, Vector3(screen_x + screen_dir_x * 0.6, mall_base + mall_h + 1.0, -7.2), 7.5, 0.85, true)
+			_register_ad_banner_anchor(ctx.center + Vector3(screen_x + screen_dir_x * 2.5, mall_base + 23.0, -7.2), "mall")
 		# 二层退台空中玻璃中庭冠舱 + 露台绿植
 		var mall_roof_y: float = mall_base + mall_h
 		_add_parapet_roof(ctx.root_n, mall_w, mall_d, mall_roof_y, Vector2.ZERO, _mat_trim_light, _mat_roof_slate, "none")
@@ -1461,30 +1470,85 @@ func _add_mall_launch_celebration(parent: Node3D, lot_center: Vector3, top_h: fl
 		"priority": 3,
 	})
 
+func _add_ad_sign_label3d(parent: Node3D, txt: String, pos: Vector3, rot_y: float, font_sz: int = 38, px_sz: float = 0.065) -> void:
+	if txt.is_empty():
+		return
+	var lbl: Label3D = Label3D.new()
+	lbl.text = txt
+	lbl.font = ThemeFactory.get_bold_font()
+	lbl.font_size = font_sz
+	lbl.pixel_size = px_sz
+	lbl.modulate = Color("#FFF7D6")
+	lbl.outline_size = 7
+	lbl.outline_modulate = Color("#5C1010")
+	lbl.shaded = false
+	lbl.double_sided = true
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.position = pos
+	lbl.rotation.y = rot_y
+	lbl.render_priority = 3
+	lbl.set_meta("no_batch", true)
+	parent.add_child(lbl)
+
+
+func _add_ad_spotlight_pair(parent: Node3D, base_pos: Vector3, spread: float, beam_scale: float = 1.0, spread_on_z: bool = false) -> void:
+	_ensure_ad_beam_resources()
+	if _mat_launch_beam == null or _mesh_launch_beam_cone == null:
+		return
+	for sbi in range(2):
+		var side_f: float = -1.0 if sbi == 0 else 1.0
+		var off: Vector3 = Vector3(0.0, 0.0, side_f * spread) if spread_on_z else Vector3(side_f * spread, 0.0, 0.0)
+		var sp_pivot: Node3D = Node3D.new()
+		sp_pivot.position = base_pos + off
+		sp_pivot.rotation.z = side_f * 0.16 if not spread_on_z else 0.0
+		sp_pivot.rotation.x = -side_f * 0.14 if spread_on_z else 0.0
+		sp_pivot.scale = Vector3(beam_scale, beam_scale, beam_scale)
+		sp_pivot.set_meta("no_batch", true)
+		var cone_mi: MeshInstance3D = MeshInstance3D.new()
+		cone_mi.mesh = _mesh_launch_beam_cone
+		cone_mi.position = Vector3(0.0, 14.0, 0.0)
+		cone_mi.material_override = _mat_launch_beam
+		cone_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		sp_pivot.add_child(cone_mi)
+		parent.add_child(sp_pivot)
+
+
 func _add_rooftop_ad_billboard(parent: Node3D, top_h: float, lot_center: Vector3, is_hq: bool, dimmed: bool) -> void:
-	# 我方总部与专卖卖场楼顶品牌灯箱广告牌（随公司级/单品广宣与展销会即时竖起，全部走合批零额外 DrawCall）
-	var dir_x: float = -1.0 if lot_center.x > 0.0 else 1.0
-	var bw: float = 15.6 if is_hq else 12.2
-	var bh: float = 5.2 if is_hq else 4.2
-	var by: float = top_h + 1.4
-	var bx: float = dir_x * 4.5
-	var frame_mat: Material = _mat_led_gold if bool(_ad_summary.get("has_mall_screen_and_arch", false)) else _mat_trim_bronze
-	# 双钢构支腿 + 底座横梁
-	_tbs(parent, Vector3(0.55, 2.4, 0.55), Vector3(bx, by - 0.6, -bw * 0.34), _mat_dark_iron, false)
-	_tbs(parent, Vector3(0.55, 2.4, 0.55), Vector3(bx, by - 0.6, bw * 0.34), _mat_dark_iron, false)
-	# 双面发光广告牌背板与香槟金边框
-	_tbs(parent, Vector3(0.70, bh + 0.55, bw + 0.65), Vector3(bx, by + bh * 0.5, 0.0), _mat_dark_iron, false)
-	_tbs(parent, Vector3(0.84, 0.32, bw + 0.90), Vector3(bx, by + bh + 0.25, 0.0), frame_mat, false)
-	_tbs(parent, Vector3(0.84, 0.26, bw + 0.90), Vector3(bx, by - 0.12, 0.0), frame_mat, false)
+	# 我方总部与专卖卖场楼顶大型品牌灯箱牌（斜向正对主镜头 -0.56 rad + 清晰 3D 品牌大字 + 总部双金光柱，全景一眼可见）
+	var bw: float = 24.0 if is_hq else 17.0
+	var bh: float = 8.6 if is_hq else 6.4
+	var by: float = top_h + 2.2
+	var board_rot_y: float = -0.56
+	var frame_mat: Material = _mat_led_gold
 	var ad_mat: Material = _make_ad_campaign_material()
-	_tbs(parent, Vector3(0.14, bh - 0.25, bw - 0.25), Vector3(bx + 0.42, by + bh * 0.5, 0.0), ad_mat, false)
-	_tbs(parent, Vector3(0.14, bh - 0.25, bw - 0.25), Vector3(bx - 0.42, by + bh * 0.5, 0.0), ad_mat, false)
-	# 仅当电子城巨幕未接管（即 1 档广宣）时在总部楼顶挂出主广告横幅铭牌，避免与电子城巨幕横幅重复堆叠
+	var holder: Node3D = Node3D.new()
+	holder.position = Vector3(0.0, by, 0.0)
+	holder.rotation.y = board_rot_y
+	parent.add_child(holder)
+	# 双钢构支腿 + 底座横梁
+	_tbs(holder, Vector3(0.90, 3.6, 0.90), Vector3(-bw * 0.34, -0.6, 0.0), _mat_dark_iron, false)
+	_tbs(holder, Vector3(0.90, 3.6, 0.90), Vector3(bw * 0.34, -0.6, 0.0), _mat_dark_iron, false)
+	# 双面发光广告牌背板与粗鎏金灯框
+	_tbs(holder, Vector3(bw + 1.1, bh + 0.9, 1.05), Vector3(0.0, bh * 0.5, 0.0), _mat_dark_iron, false)
+	_tbs(holder, Vector3(bw + 1.6, 0.62, 1.32), Vector3(0.0, bh + 0.48, 0.0), frame_mat, false)
+	_tbs(holder, Vector3(bw + 1.6, 0.52, 1.32), Vector3(0.0, -0.26, 0.0), frame_mat, false)
+	_tbs(holder, Vector3(bw - 0.3, bh - 0.35, 0.22), Vector3(0.0, bh * 0.5, 0.58), ad_mat, false)
+	_tbs(holder, Vector3(bw - 0.3, bh - 0.35, 0.22), Vector3(0.0, bh * 0.5, -0.58), ad_mat, false)
+	if not dimmed:
+		var brand_t: String = "★ " + _ad_brand_short_text()
+		var fsz: int = 44 if is_hq else 34
+		var px: float = 0.070 if is_hq else 0.056
+		_add_ad_sign_label3d(holder, brand_t, Vector3(0.0, bh * 0.5 + 0.2, 0.85), 0.0, fsz, px)
+		_add_ad_sign_label3d(holder, brand_t, Vector3(0.0, bh * 0.5 + 0.2, -0.85), PI, fsz, px)
+		if is_hq:
+			_add_ad_spotlight_pair(holder, Vector3(0.0, 0.6, 0.0), bw * 0.42, 0.95, false)
+	# 仅当电子城巨幕未接管（即 1 档广宣）时在总部楼顶高处挂出主广告横幅铭牌，避免压住 3D 大牌本体
 	if is_hq and not dimmed and not bool(_ad_summary.get("has_mall_screen_and_arch", false)):
-		_register_ad_banner_anchor(lot_center + Vector3(bx, by + bh + 2.6, 0.0), "hq")
+		_register_ad_banner_anchor(lot_center + Vector3(0.0, by + bh + 9.2, 0.0), "hq")
 
 func _build_city_ad_displays(ad_info: Dictionary) -> void:
-	# 运河主干道街头灯箱与跨河金拱（1 档点亮 2 组桥头灯箱，2/3 档或展销会升级为 4 组全岸灯箱 + 跨河金拱横幅）
+	# 运河主干道高耸立柱灯箱与中轴跨河金拱（1 档点亮 2 组核心桥头大灯箱，2/3 档升级 4 组全岸灯箱 + 中轴大金拱 + 探照光柱）
 	var has_rooftop: bool = bool(ad_info.get("has_rooftop_and_canal", false))
 	var has_mall: bool = bool(ad_info.get("has_mall_screen_and_arch", false))
 	if not has_rooftop:
@@ -1492,36 +1556,49 @@ func _build_city_ad_displays(ad_info: Dictionary) -> void:
 	var prev_ghost: bool = _batch_ghost
 	_batch_ghost = (_active_filter != "all" and _active_filter != "own")
 	var ad_mat: Material = _make_ad_campaign_material()
-	var frame_mat: Material = _mat_led_gold if has_mall else _mat_trim_bronze
+	var frame_mat: Material = _mat_led_gold
+	var brand_t: String = _ad_brand_short_text()
 	var spots: Array[Vector3] = [
-		Vector3(CANAL_HALF_W + 7.5, 0.0, -70.0),
-		Vector3(-(CANAL_HALF_W + 7.5), 0.0, -70.0),
+		Vector3(CANAL_HALF_W + 7.5, 0.0, -32.0),
+		Vector3(-(CANAL_HALF_W + 7.5), 0.0, -92.0),
 	]
 	if has_mall:
-		spots.append(Vector3(CANAL_HALF_W + 7.5, 0.0, 70.0))
-		spots.append(Vector3(-(CANAL_HALF_W + 7.5), 0.0, 70.0))
+		spots.append(Vector3(CANAL_HALF_W + 7.5, 0.0, 18.0))
+		spots.append(Vector3(-(CANAL_HALF_W + 7.5), 0.0, -126.0))
 	for sp in spots:
-		# 街头独立双面高柱广告灯箱（T 型钢柱 + 金边发光看板 + 顶部灯条）
-		_tbs(_buildings_root, Vector3(1.1, 6.4, 1.1), sp + Vector3(0.0, 3.2, 0.0), _mat_dark_iron, true)
-		_tbs(_buildings_root, Vector3(0.85, 4.4, 9.6), sp + Vector3(0.0, 8.2, 0.0), _mat_dark_iron, true)
-		_tbs(_buildings_root, Vector3(0.98, 0.30, 9.9), sp + Vector3(0.0, 10.48, 0.0), frame_mat, false)
-		_tbs(_buildings_root, Vector3(0.98, 0.24, 9.9), sp + Vector3(0.0, 5.98, 0.0), frame_mat, false)
-		_tbs(_buildings_root, Vector3(0.16, 3.9, 9.0), sp + Vector3(0.46, 8.2, 0.0), ad_mat, false)
-		_tbs(_buildings_root, Vector3(0.16, 3.9, 9.0), sp + Vector3(-0.46, 8.2, 0.0), ad_mat, false)
+		# 街头高耸双面斜向大灯箱（14.5u 高，斜向 -0.56 rad 正对主镜头，带 3D 品牌文字，不再像小公交牌）
+		var pole_h: Node3D = Node3D.new()
+		pole_h.position = sp
+		pole_h.rotation.y = -0.56
+		_buildings_root.add_child(pole_h)
+		_tbs(pole_h, Vector3(1.35, 8.8, 1.35), Vector3(0.0, 4.4, 0.0), _mat_dark_iron, true)
+		_tbs(pole_h, Vector3(13.6, 6.2, 1.05), Vector3(0.0, 11.4, 0.0), _mat_dark_iron, true)
+		_tbs(pole_h, Vector3(14.2, 0.52, 1.30), Vector3(0.0, 14.62, 0.0), frame_mat, false)
+		_tbs(pole_h, Vector3(14.2, 0.42, 1.30), Vector3(0.0, 8.20, 0.0), frame_mat, false)
+		_tbs(pole_h, Vector3(12.8, 5.5, 0.22), Vector3(0.0, 11.4, 0.58), ad_mat, false)
+		_tbs(pole_h, Vector3(12.8, 5.5, 0.22), Vector3(0.0, 11.4, -0.58), ad_mat, false)
+		if not _batch_ghost:
+			_add_ad_sign_label3d(pole_h, brand_t, Vector3(0.0, 11.5, 0.84), 0.0, 32, 0.056)
+			_add_ad_sign_label3d(pole_h, brand_t, Vector3(0.0, 11.5, -0.84), PI, 32, 0.056)
 	if has_mall:
-		# 运河中轴大桥跨街金拱广告牌（面向中关村大道主视觉，俯瞰一眼可见）
-		var arch_z: float = -80.0
-		var span_x: float = CANAL_HALF_W + 5.0
-		_tbs(_buildings_root, Vector3(1.25, 13.5, 1.25), Vector3(-span_x, 6.75, arch_z), _mat_dark_iron, true)
-		_tbs(_buildings_root, Vector3(1.25, 13.5, 1.25), Vector3(span_x, 6.75, arch_z), _mat_dark_iron, true)
-		_tbs(_buildings_root, Vector3(span_x * 2.0 + 1.8, 3.8, 1.1), Vector3(0.0, 13.2, arch_z), _mat_dark_iron, true)
-		_tbs(_buildings_root, Vector3(span_x * 2.0 + 2.2, 0.34, 1.35), Vector3(0.0, 15.25, arch_z), _mat_led_gold, false)
-		_tbs(_buildings_root, Vector3(span_x * 2.0 + 2.2, 0.28, 1.35), Vector3(0.0, 11.20, arch_z), _mat_led_gold, false)
-		_tbs(_buildings_root, Vector3(span_x * 2.0 - 1.2, 3.2, 0.16), Vector3(0.0, 13.2, arch_z + 0.62), ad_mat, false)
-		_tbs(_buildings_root, Vector3(span_x * 2.0 - 1.2, 3.2, 0.16), Vector3(0.0, 13.2, arch_z - 0.62), ad_mat, false)
+		# 运河中轴宏伟跨河金拱（位于 Z=-58 核心广场，紧邻硅街电子城，高 18u + 双面 3D 品牌大字 + 两岸升空金光柱）
+		var arch_z: float = -58.0
+		var span_x: float = CANAL_HALF_W + 5.5
+		_tbs(_buildings_root, Vector3(1.65, 17.2, 1.65), Vector3(-span_x, 8.6, arch_z), _mat_dark_iron, true)
+		_tbs(_buildings_root, Vector3(1.65, 17.2, 1.65), Vector3(span_x, 8.6, arch_z), _mat_dark_iron, true)
+		_tbs(_buildings_root, Vector3(span_x * 2.0 + 2.6, 5.8, 1.35), Vector3(0.0, 15.6, arch_z), _mat_dark_iron, true)
+		_tbs(_buildings_root, Vector3(span_x * 2.0 + 3.2, 0.62, 1.70), Vector3(0.0, 18.68, arch_z), _mat_led_gold, false)
+		_tbs(_buildings_root, Vector3(span_x * 2.0 + 3.2, 0.52, 1.70), Vector3(0.0, 12.56, arch_z), _mat_led_gold, false)
+		_tbs(_buildings_root, Vector3(span_x * 2.0 - 0.8, 5.0, 0.24), Vector3(0.0, 15.6, arch_z + 0.74), ad_mat, false)
+		_tbs(_buildings_root, Vector3(span_x * 2.0 - 0.8, 5.0, 0.24), Vector3(0.0, 15.6, arch_z - 0.74), ad_mat, false)
+		if not _batch_ghost:
+			var arch_txt: String = "★ %s · 全城热卖 ★" % brand_t
+			_add_ad_sign_label3d(_buildings_root, arch_txt, Vector3(0.0, 15.7, arch_z + 1.05), 0.0, 42, 0.072)
+			_add_ad_sign_label3d(_buildings_root, arch_txt, Vector3(0.0, 15.7, arch_z - 1.05), PI, 42, 0.072)
+			_add_ad_spotlight_pair(_buildings_root, Vector3(0.0, 17.4, arch_z), span_x, 1.05, false)
 		# 3 档公司全城飞艇霸屏且同时有单品广宣时，跨河金拱额外挂出产品热推副横幅
 		if int(ad_info.get("company_ad_tier", 0)) >= 3 and int(ad_info.get("active_count", 0)) > 0 and not _batch_ghost:
-			_register_ad_banner_anchor(Vector3(0.0, 17.5, arch_z), "arch")
+			_register_ad_banner_anchor(Vector3(0.0, 23.0, arch_z), "arch")
 	_batch_ghost = prev_ghost
 
 func _build_zgc_metro_hubs() -> void:
@@ -2218,12 +2295,15 @@ func _add_roof_sign(parent: Node3D, text_s: String, pos: Vector3, is_owned: bool
 	var zone_lbl: String = String(meta.get("zone_label", ""))
 	var buy_p: int = int(meta.get("buy_price", 0))
 	var prio: int = 3 if (is_hq or is_owned) else (2 if is_rival else (2 if is_vacant else (2 if lid == 0 else 1)))
+	var ad_lift: float = 0.0
+	if is_owned and (is_hq or role_s == "store") and not bool(meta.get("is_land_only", false)) and bool(_ad_summary.get("has_rooftop_and_canal", false)):
+		ad_lift = 11.5 if is_hq else 8.2
 	_map_label_anchors.append({
 		"kind": "landmark",
 		"id": lid,
 		"title": text_s,
 		"full_name": String(meta.get("full_name", text_s)),
-		"world_pos": parent.position + pos,
+		"world_pos": parent.position + pos + Vector3(0.0, ad_lift, 0.0),
 		"mid_pos": parent.position + Vector3(pos.x, maxf(6.0, pos.y * 0.52), pos.z),
 		"is_owned": is_owned,
 		"is_hq": is_hq,

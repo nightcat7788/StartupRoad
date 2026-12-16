@@ -655,33 +655,31 @@ func _make_ad_campaign_material() -> StandardMaterial3D:
 	var img: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
 	for bi in range(16):
 		var fy: float = float(bi) / 15.0
-		img.fill_rect(Rect2i(0, bi * 16, w, 16), Color("#5E1216").lerp(Color("#A82422"), fy))
+		img.fill_rect(Rect2i(0, bi * 16, w, 16), Color("#9E1D1B").lerp(Color("#D63422"), fy))
 	# 顶部与底部香槟金光柱装饰线
-	img.fill_rect(Rect2i(14, 16, w - 28, 22), Color("#C98E2E"))
-	img.fill_rect(Rect2i(14, 20, w - 28, 4), Color("#FFE9A8"))
-	img.fill_rect(Rect2i(14, h - 38, w - 28, 22), Color("#1A3B31"))
-	img.fill_rect(Rect2i(14, h - 38, w - 28, 3), Color("#F2CB78"))
+	img.fill_rect(Rect2i(12, 12, w - 24, 24), Color("#F0BA4A"))
+	img.fill_rect(Rect2i(12, 16, w - 24, 6), Color("#FFF3C0"))
+	img.fill_rect(Rect2i(12, h - 36, w - 24, 24), Color("#D89E32"))
+	img.fill_rect(Rect2i(12, h - 36, w - 24, 5), Color("#FFF0B8"))
 	# 左侧品牌圆环勋章与星芒块
-	img.fill_rect(Rect2i(36, 62, 128, 128), Color("#F2CB78"))
-	img.fill_rect(Rect2i(44, 70, 112, 112), Color("#18362D"))
-	img.fill_rect(Rect2i(64, 90, 72, 72), Color("#E6B95E"))
-	img.fill_rect(Rect2i(80, 106, 40, 40), Color("#FFF3C8"))
-	# 右侧高对比宣传视觉条（模拟黄金广告主视觉构图，零乱码）
-	img.fill_rect(Rect2i(192, 68, 276, 30), Color("#FFF2C8"))
-	img.fill_rect(Rect2i(192, 112, 226, 18), Color("#F2CB78"))
-	img.fill_rect(Rect2i(192, 142, 252, 14), Color("#E6A04C"))
-	img.fill_rect(Rect2i(192, 170, 148, 22), Color("#1E6B52"))
-	img.fill_rect(Rect2i(352, 170, 116, 22), Color("#D89B34"))
+	img.fill_rect(Rect2i(32, 62, 118, 118), Color("#FFE48F"))
+	img.fill_rect(Rect2i(40, 70, 102, 102), Color("#6E1314"))
+	img.fill_rect(Rect2i(58, 88, 66, 66), Color("#F7CA5E"))
+	img.fill_rect(Rect2i(74, 104, 34, 34), Color("#FFF7D6"))
+	# 右侧高亮底带（为上层 3D 品牌文字提供高对比鎏金绯红幕底）
+	img.fill_rect(Rect2i(172, 62, 304, 118), Color("#7A1516"))
+	img.fill_rect(Rect2i(176, 66, 296, 110), Color("#B82520"))
+	img.fill_rect(Rect2i(184, 152, 280, 14), Color("#F6C962"))
 	# 双层香槟金发光外框
-	img.fill_rect(Rect2i(0, 0, w, 6), Color("#FFE294"))
-	img.fill_rect(Rect2i(0, h - 6, w, 6), Color("#FFE294"))
-	img.fill_rect(Rect2i(0, 0, 6, h), Color("#FFE294"))
-	img.fill_rect(Rect2i(w - 6, 0, 6, h), Color("#FFE294"))
+	img.fill_rect(Rect2i(0, 0, w, 10), Color("#FFE99E"))
+	img.fill_rect(Rect2i(0, h - 10, w, 10), Color("#FFE99E"))
+	img.fill_rect(Rect2i(0, 0, 10, h), Color("#FFE99E"))
+	img.fill_rect(Rect2i(w - 10, 0, 10, h), Color("#FFE99E"))
 	var tex: ImageTexture = _create_hd_texture(img, true)
 	_mat_ad_campaign_board = StandardMaterial3D.new()
 	_mat_ad_campaign_board.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_mat_ad_campaign_board.albedo_texture = tex
-	_mat_ad_campaign_board.albedo_color = Color(0.96, 0.94, 0.90, 1.0)
+	_mat_ad_campaign_board.albedo_color = Color(1.30, 1.20, 1.05, 1.0)
 	_mat_ad_campaign_board.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return _mat_ad_campaign_board
 

@@ -125,6 +125,12 @@ var _event_rings: Array[MeshInstance3D] = []
 var _event_ids: Array = []
 var _water_mat: ShaderMaterial = null
 var _airship: Node3D = null
+var _airship_hull_mesh: MeshInstance3D = null
+var _airship_spotlight: MeshInstance3D = null
+var _mat_airship_idle: StandardMaterial3D = null
+var _mat_airship_gold: StandardMaterial3D = null
+var _airship_phase_offset: float = 0.0
+var _last_anim_time: float = 0.0
 var _airship_banner_node: Node3D = null
 var _airship_hull_lbl_l: Label3D = null
 var _airship_hull_lbl_r: Label3D = null
@@ -1619,6 +1625,39 @@ func _step_launch_crowd_and_fx(delta: float, t: float) -> void:
 # ==============================================================================
 # 巡航飞艇广告视觉同步（自上层脚本上移：基类需可被子类与父层共同解析）
 # ==============================================================================
+func _ad_brand_short_text() -> String:
+	if state == null:
+		return "品牌广告"
+	var slogan: String = String(_ad_summary.get("company_ad_slogan", "")).strip_edges()
+	if not slogan.is_empty():
+		return slogan.left(10)
+	var co_t: int = int(_ad_summary.get("company_ad_tier", 0))
+	if co_t > 0:
+		return state.company_name.left(8)
+	var feat_nm: String = String(_ad_summary.get("featured_name", "")).strip_edges()
+	if not feat_nm.is_empty():
+		return feat_nm.left(9)
+	return state.company_name.left(8)
+
+
+func _ensure_ad_beam_resources() -> void:
+	if _mat_launch_beam == null:
+		_mat_launch_beam = StandardMaterial3D.new()
+		_mat_launch_beam.albedo_color = Color(1.0, 0.88, 0.48, 0.22)
+		_mat_launch_beam.emission_enabled = true
+		_mat_launch_beam.emission = Color("#FFE28A")
+		_mat_launch_beam.emission_energy_multiplier = 1.15
+		_mat_launch_beam.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_mat_launch_beam.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_mat_launch_beam.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if _mesh_launch_beam_cone == null:
+		_mesh_launch_beam_cone = CylinderMesh.new()
+		_mesh_launch_beam_cone.top_radius = 2.6
+		_mesh_launch_beam_cone.bottom_radius = 0.35
+		_mesh_launch_beam_cone.height = 28.0
+		_mesh_launch_beam_cone.radial_segments = 10
+
+
 func _sync_airship_ad_visuals() -> void:
 	if _airship == null:
 		return
@@ -1650,6 +1689,12 @@ func _sync_airship_ad_visuals() -> void:
 			hull_txt = co_lbl.left(6)
 			banner_txt = "%s 展销热卖" % co_lbl
 	_airship_ad_text = sky_txt
+	if _airship_hull_mesh != null:
+		var target_hull_mat: Material = _mat_airship_gold if ad_airship else _mat_airship_idle
+		if target_hull_mat != null:
+			_airship_hull_mesh.material_override = target_hull_mat
+	if _airship_spotlight != null:
+		_airship_spotlight.visible = ad_airship
 	if _airship_hull_lbl_l != null:
 		_airship_hull_lbl_l.text = hull_txt
 	if _airship_hull_lbl_r != null:

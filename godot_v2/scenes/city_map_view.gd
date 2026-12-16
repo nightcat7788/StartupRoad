@@ -789,13 +789,16 @@ func focus_ad_showcase() -> void:
 	if _maquette == null or state == null:
 		return
 	var ad_info: Dictionary = MarketSim.active_ad_summary(state)
+	var has_ship: bool = bool(ad_info.get("has_airship", false))
 	var target_id: int = 0 if bool(ad_info.get("has_mall_screen_and_arch", false)) else 1
 	if target_id == 1:
 		for s in state.owned_sites:
 			if String(s.get("role", "")) == "hq":
 				target_id = int(s.get("landmark_id", 1))
 				break
-	var foc_dist: float = 375.0 if bool(ad_info.get("has_airship", false)) else 310.0
+	if has_ship and _maquette.has_method("snap_airship_for_showcase"):
+		_maquette.call("snap_airship_for_showcase")
+	var foc_dist: float = 355.0 if has_ship else 295.0
 	_maquette.focus_landmark(target_id, true, foc_dist, false)
 	_mark_labels_dirty()
 

@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 392,
-  "uncompressed_bytes": 51602322,
+  "uncompressed_bytes": 51610199,
   "files": [
     {
       "path": ".agents/specs/20261215-endgame-score-rebalance-ui.md",
@@ -1625,8 +1625,8 @@
     },
     {
       "path": "godot_v2/scenes/city_map_view.gd",
-      "size": 57336,
-      "sha256": "340e56497debbd33e5a1345cd8a490f43f96b9715a0222d3e3364a9d71e2b4ac"
+      "size": 57481,
+      "sha256": "df0b89e6ff72a28c3842c2d1363c2d7bfd63aca3f8bf686fb35ad25d9e259c10"
     },
     {
       "path": "godot_v2/scenes/intro_atmosphere.gd",
@@ -1655,18 +1655,18 @@
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_buildings.gd",
-      "size": 166755,
-      "sha256": "25b9536c0fa6976b687f6e7c3b45de0d87b451d203c827cc2b38fd21574deb28"
+      "size": 171013,
+      "sha256": "03c8e403fb0d50df398fb5e4d2b7597dca15035c9f92702969c566e3cda6c6c5"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_core.gd",
-      "size": 91887,
-      "sha256": "72e029a4b22b3517c58cae5cd7a31534c77c0b30364c43c1a6bd185c278823d5"
+      "size": 93713,
+      "sha256": "a2243781a0879ae6b805459073d056ff09357a2a30ff9b81d0d4ee1ecb271726"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_materials.gd",
-      "size": 44663,
-      "sha256": "e707f57c5d50662fc3601be243fa8f110e45e551696c38b52299be850fbdf2ff"
+      "size": 44551,
+      "sha256": "e7bed2f53a2b76375a66ed4a04c6688b32ab5f0676f0f0e103566045ee73e915"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_terrain.gd",
@@ -1675,8 +1675,8 @@
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_traffic.gd",
-      "size": 52255,
-      "sha256": "9f6f07233babbba353b2c2f522d4d1c60a7bec643fe350deae9bc30250afaf52"
+      "size": 53627,
+      "sha256": "0f9e9c1bef59779daf1bcbe9bd756773dfb27602d80cbed51c722cb5a9a69228"
     },
     {
       "path": "godot_v2/scenes/office_interior_view.gd",
@@ -1775,8 +1775,8 @@
     },
     {
       "path": "godot_v2/tests/stage2_anim_test.gd",
-      "size": 36698,
-      "sha256": "6c648c30b0987b6bfdbe940852e4ceb99e143abb3851231515ebaf66d42512bb"
+      "size": 37086,
+      "sha256": "86b0238fb258261c655e1259ee8417f2a67b9a08c45108e04a8f76c2bd64b346"
     },
     {
       "path": "godot_v2/tests/stage3_sim_test.gd",
