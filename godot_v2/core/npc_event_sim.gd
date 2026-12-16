@@ -2307,7 +2307,7 @@ static func _spawn_exec_arc_node(state: GameState, role: String, holder: Diction
 	elif role == "cto" and arc_step == 2:
 		var cto_branch: String = String(state.story_flags.get("exec_arc_cto_branch", "overhaul"))
 		if cto_branch == "overhaul":
-			var patent_bonus_c: int = scaled_event_cash(state, 14000, "medium")
+			var patent_bonus_c: int = scaled_event_cash(state, 14000, "medium", true)
 			title = "【CTO 战略捷报】%s 重构大成，核心技术护城河贯通！" % tname
 			dialogue = "“老板好消息！当年您拍板的新一代底层架构已经全线跑通，编译与运行效率跨代跃升！咱们是立刻把它沉淀成公司永久研发底座，还是优先灌注给当前旗舰研发线冲刺上市？”"
 			choices = [
