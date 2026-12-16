@@ -692,17 +692,25 @@ static func settle_monthly_stocks(state: GameState, data: DataLoader, rng: Rando
 		drift += sec_b * 0.42
 		s["sector_boost"] = sec_b * 0.65
 
-		# 对称对数均值回归（消除贴地板 +3.6% 必涨套利漏洞，同时防止 43 年价格爆炸）
+		# 对称对数均值回归 + 软地板困境衰减（消除贴地板必涨期权套利，保证任意低价位月期望均 <=0.9% 贷款利率）
 		var lo_b: float = maxf(4.0, float(s.get("low", 6.0)))
+		var soft_lo: float = maxf(1.5, lo_b * 0.55)
 		var hi_b: float = maxf(lo_b * 5.0, float(s.get("high", 260.0)) * (1.0 + float(state.turn_index) / 300.0))
 		var mid_p: float = sqrt(lo_b * hi_b)
-		var mr_pull: float = clampf(log(mid_p / maxf(1.0, old_p)) * 0.014, -0.028, 0.016)
+		var mr_pull: float = clampf(log(mid_p / maxf(1.0, old_p)) * 0.008, -0.028, 0.005)
 		drift += mr_pull
+		var vol: float = 0.10
+		if old_p < lo_b * 1.20:
+			drift -= 0.003
+		if old_p < lo_b * 0.75:
+			# 深度破发困境区（类 ST 风险）：收窄振幅并压制正向漂移，避免触及软底截断产生免费看涨期权
+			vol = 0.04
+			drift = minf(drift, -0.008)
 		if old_p > hi_b * 0.85:
 			drift -= 0.020
 
-		var chg: float = clampf(drift + rng.randf_range(-0.10, 0.10), -0.18, 0.20)
-		var new_p: float = snappedf(clampf(old_p * (1.0 + chg), lo_b, hi_b), 0.01)
+		var chg: float = clampf(drift + rng.randf_range(-vol, vol), -0.18, 0.20)
+		var new_p: float = snappedf(clampf(old_p * (1.0 + chg), soft_lo, hi_b), 0.01)
 
 		# 每年 12 月向持股满 1 月以上的老股派发 2.5% 年度股息并等值除权；贴近地板的困境股停发股息（防地板白嫖除权套利）
 		var is_own_stock: bool = bool(s.get("is_player", false)) or int(s.get("id", -1)) == 999
@@ -713,7 +721,7 @@ static func settle_monthly_stocks(state: GameState, data: DataLoader, rng: Rando
 			if elig_sh > 0:
 				dividend_total += int(round(float(elig_sh) * new_p * 0.025))
 				var ex_drop: float = 0.025 * (float(elig_sh) / float(held_n))
-				new_p = snappedf(maxf(lo_b, new_p * (1.0 - ex_drop)), 0.01)
+				new_p = snappedf(maxf(soft_lo, new_p * (1.0 - ex_drop)), 0.01)
 
 		s["price"] = new_p
 		var hist: Array = s.get("history", [])

@@ -46,7 +46,8 @@ const IPO_FRAME_H: int = 288
 const IPO_FRAME_COLS: int = 7
 const IPO_FRAME_TOTAL: int = 70
 const IPO_FPS: float = 12.0
-const SHOW_IPO_VIDEO: float = 3.0
+# IPO 全流程每局仅触发 1 次，保留 5.85s 完整播完 70 帧敲钟高潮（随时可点击/Esc 跳过）
+const SHOW_IPO_VIDEO: float = 5.85
 const IPO_SCRIM_ALPHA: float = 0.62
 
 var audio: AudioSynth = null
@@ -187,8 +188,8 @@ static func _build_gala_anim() -> AnimatedTexture:
 		)
 		at.filter_clip = true
 		anim.set_frame_texture(i, at)
-		# Godot 4 的 AnimatedTexture 没有 fps 属性，播放速度由每帧时长决定
-		anim.set_frame_duration(i, 1.0 / GALA_FPS)
+		# 按演出总时长均分每帧时长，确保 70 帧完整播完不被腰斩
+		anim.set_frame_duration(i, SHOW_GALA_VIDEO / float(GALA_FRAME_TOTAL))
 	_gala_anim_cache = anim
 	return anim
 
@@ -352,7 +353,7 @@ static func _build_ipo_anim() -> AnimatedTexture:
 		)
 		at.filter_clip = true
 		anim.set_frame_texture(i, at)
-		anim.set_frame_duration(i, 1.0 / IPO_FPS)
+		anim.set_frame_duration(i, SHOW_IPO_VIDEO / float(IPO_FRAME_TOTAL))
 	_ipo_anim_cache = anim
 	return anim
 

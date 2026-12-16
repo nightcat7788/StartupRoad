@@ -331,8 +331,8 @@ func _init() -> void:
 	st_age_fix.bankrupt = true
 	var end_bk_p: Dictionary = HallOfFamePanel.build_ending_gala_payload(st_age_fix, data)
 	_assert(bool(end_bk_p.get("bankrupt", false)), "Opus B1: ending gala payload carries bankrupt=true flag")
-	_assert(AudioSynth.recommended_mobile_ui_scale(320, 1.0) >= 1.30 and is_equal_approx(AudioSynth.recommended_mobile_ui_scale(320, 1.15), 1.15),
-		"Opus B3: mobile DPI auto-scales default 1.0 to >=1.30 while preserving explicit user scale")
+	_assert(AudioSynth.recommended_mobile_ui_scale(320, 1.0) >= 1.15 and AudioSynth.recommended_mobile_ui_scale(400, 1.0) <= 1.25 and is_equal_approx(AudioSynth.recommended_mobile_ui_scale(320, 1.15), 1.15),
+		"Opus B3: mobile DPI auto-scales default 1.0 within [1.10, 1.25] safe ceiling while preserving explicit user scale")
 	_assert(ThemeFactory.eff_font_size(10) == 12, "Opus UI: eff_font_size enforces 12px floor even for 10px inputs")
 	var st_quiet: GameState = TurnEngine.create_new_game(data, "tsinghua", "静默月结测试", 2052)
 	st_quiet.turn_index = 12

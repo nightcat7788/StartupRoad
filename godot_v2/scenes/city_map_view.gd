@@ -157,7 +157,7 @@ func ensure_3d_maquette_ready() -> void:
 	_sub_vp = SubViewport.new()
 	_sub_vp.own_world_3d = true
 	_sub_vp.handle_input_locally = false
-	_sub_vp.msaa_3d = Viewport.MSAA_2X if OS.has_feature("mobile") else Viewport.MSAA_4X
+	_sub_vp.msaa_3d = Viewport.MSAA_2X
 	# 高画质仅用 MSAA：FXAA 会把窗框/铺装缝等细部整体糊化
 	_sub_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	# 场景零点光源/聚光灯，关闭 positional shadow atlas 省去 16~64MB 闲置显存
@@ -260,14 +260,9 @@ func _sync_3d_viewport_resolution() -> void:
 		if xf_scale.x > 0.1 and xf_scale.y > 0.1:
 			phys_w = ctrl_sz.x * xf_scale.x
 			phys_h = ctrl_sz.y * xf_scale.y
-		# 兜底校准真实物理帧缓冲尺寸（解决 Windows 2K/4K HiDPI 全屏下 transform 滞后导致 3D 子视口停留在低分辨率发糊）
 		var vis_sz: Vector2 = root_vp.get_visible_rect().size
 		if vis_sz.x > 16.0 and vis_sz.y > 16.0:
 			var fb_sz: Vector2 = Vector2(root_vp.size)
-			if DisplayServer.get_name() != "headless" and not OS.has_feature("mobile"):
-				var win_sz: Vector2i = DisplayServer.window_get_size()
-				if win_sz.x > int(fb_sz.x):
-					fb_sz = Vector2(float(win_sz.x), float(win_sz.y))
 			var fb_w: float = fb_sz.x * (ctrl_sz.x / vis_sz.x)
 			var fb_h: float = fb_sz.y * (ctrl_sz.y / vis_sz.y)
 			if fb_w > phys_w:
@@ -277,6 +272,7 @@ func _sync_3d_viewport_resolution() -> void:
 	var max_w: int = 3840
 	var max_h: int = 2160
 	var is_mobile: bool = OS.has_feature("mobile")
+	var is_discrete: bool = _is_discrete_desktop_gpu()
 	match _graphics_quality:
 		"low":
 			mult = 0.72 if is_mobile else 0.85
@@ -287,14 +283,18 @@ func _sync_3d_viewport_resolution() -> void:
 			max_w = 1920 if is_mobile else 2560
 			max_h = 1080 if is_mobile else 1440
 		_:
-			# 桌面高画质锁定 2K–4K 超清渲染：1080p 自动超采至 2K(2560×1440)，2K 轻超采至 3200×1800，4K 原生 3840×2160
+			# 桌面高画质分档：独显保 2K 底线超采至 4K；集显/Retina Mac 1080p 适度超采、>=2K 原生渲染避免 3.6× 过载
 			if is_mobile:
 				mult = 1.0
 				max_w = 2400
 				max_h = 1200
-			else:
+			elif is_discrete:
 				var min_2k_mult: float = 2560.0 / maxf(1.0, phys_w)
-				mult = clampf(maxf(1.25, min_2k_mult), 1.0, 1.50) if phys_w < 3600.0 else 1.0
+				mult = clampf(maxf(1.20, min_2k_mult), 1.0, 1.40) if phys_w < 3600.0 else 1.0
+				max_w = 3840
+				max_h = 2160
+			else:
+				mult = clampf(2560.0 / maxf(1.0, phys_w), 1.0, 1.25) if phys_w < 2560.0 else 1.0
 				max_w = 3840
 				max_h = 2160
 	# 统一等比缩放封顶，确保超宽屏/竖屏下 SubViewport 宽高比与 TextureRect 严格一致
@@ -303,10 +303,21 @@ func _sync_3d_viewport_resolution() -> void:
 		maxi(320, int(round(phys_w * scale_f))),
 		maxi(180, int(round(phys_h * scale_f)))
 	)
+	if _graphics_quality == "high" and not is_mobile:
+		# SSAA(>1.12x) 与 MSAA_4X 不再叠加，防止集显/Retina 掉帧；原生高分独显保留 MSAA_4X
+		var want_msaa: Viewport.MSAA = Viewport.MSAA_4X if (scale_f <= 1.12 and is_discrete) else Viewport.MSAA_2X
+		if _sub_vp.msaa_3d != want_msaa:
+			_sub_vp.msaa_3d = want_msaa
 	if target_sz != _last_subvp_size:
 		_last_subvp_size = target_sz
 		_sub_vp.size = target_sz
 		_labels_dirty = true
+
+
+func _is_discrete_desktop_gpu() -> bool:
+	if OS.has_feature("mobile") or DisplayServer.get_name() == "headless":
+		return false
+	return RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_DISCRETE_GPU
 
 
 func _local_to_subvp_pos(local_pos: Vector2) -> Vector2:
@@ -992,7 +1003,7 @@ func set_graphics_quality(tier: String) -> void:
 				_sub_vp.positional_shadow_atlas_size = 0
 				_sub_vp.scaling_3d_scale = 1.0
 			_:
-				_sub_vp.msaa_3d = Viewport.MSAA_2X if OS.has_feature("mobile") else Viewport.MSAA_4X
+				_sub_vp.msaa_3d = Viewport.MSAA_2X
 				_sub_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 				_sub_vp.positional_shadow_atlas_size = 0
 				_sub_vp.scaling_3d_scale = 1.0

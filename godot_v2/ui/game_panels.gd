@@ -31,6 +31,7 @@ var _guide_goal_hint: String = ""
 
 var _backdrop: ColorRect = null
 var _backdrop_shader_mat: ShaderMaterial = null
+var _close_tw: Tween = null
 var _modal_center: CenterContainer = null
 var _modal_card: PanelContainer = null
 var _modal_hdr_panel: PanelContainer = null
@@ -370,18 +371,10 @@ func _sync_overlay_geometry() -> void:
 	var is_drawer_geom: bool = (_current_panel == "landmark")
 	var keep_dock_open: bool = (not is_drawer_geom) and (not is_mandatory_panel()) and not (_current_panel in ["product_launch", "important_notice", "monthly_gazette", "poach_negotiate"])
 	var dock_reserve: float = (74.0 if ThemeFactory.touch_mode_active else 66.0) if keep_dock_open else 0.0
-	offset_left = 0.0
-	offset_top = 0.0
-	offset_right = 0.0
-	offset_bottom = 0.0
-	_backdrop.offset_left = 0.0
-	_backdrop.offset_top = 0.0
-	_backdrop.offset_right = 0.0
-	_backdrop.offset_bottom = -dock_reserve
-	_modal_center.offset_left = 0.0
-	_modal_center.offset_top = 0.0
-	_modal_center.offset_right = 0.0
-	_modal_center.offset_bottom = -dock_reserve
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for ctrl_r in [_backdrop, _modal_center]:
+		(ctrl_r as Control).set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		(ctrl_r as Control).offset_bottom = -dock_reserve
 	if _current_panel == "era_event":
 		var era_ch_n: int = (state.pending_era_event.get("choices", []) as Array).size() if state != null else 2
 		var era_h: float = 650.0 if era_ch_n >= 3 else 500.0
@@ -403,14 +396,14 @@ func _sync_overlay_geometry() -> void:
 		_modal_card.custom_minimum_size = Vector2(minf(1000.0, vp.x - 80.0), minf(notice_h, vp.y - 76.0))
 	else:
 		var is_md_panel: bool = (_current_panel in ["market", "talent", "estate", "factory"])
-		var max_work_h: float = maxf(480.0, vp.y - dock_reserve - 20.0)
+		var max_work_h: float = maxf(380.0, vp.y - dock_reserve - 20.0)
 		var pref_w: float = 1120.0 if (is_md_panel and vp.x >= 1200.0) else 1080.0
 		var pref_h: float = 708.0 if (is_md_panel or (_current_panel in ["stocks", "research", "newspaper", "rivalry"])) else 668.0
 		_modal_card.custom_minimum_size = Vector2(UiWidgets.modal_span_width(vp.x, pref_w), minf(pref_h, max_work_h))
 	_modal_card.size = _modal_card.custom_minimum_size
 	_modal_card.pivot_offset = _modal_card.custom_minimum_size * 0.5
 	var dw: float = minf(440.0 if ThemeFactory.touch_mode_active else 420.0, vp.x * (0.44 if ThemeFactory.touch_mode_active else 0.36))
-	var dh: float = clampf(vp.y - 148.0, 440.0, vp.y - 96.0)
+	var dh: float = clampf(vp.y - 148.0, 360.0, vp.y - 96.0)
 	_drawer_card.size = Vector2(dw, dh)
 	_drawer_card.position = Vector2(vp.x - dw - 20.0, 74.0)
 	_fit_master_detail_layout()
@@ -471,6 +464,9 @@ func open_notice_panel(panel_id: String, payload: Dictionary, remaining_count: i
 
 
 func open_panel(panel_id: String, arg: int = -1) -> void:
+	if _close_tw != null and _close_tw.is_valid():
+		_close_tw.kill()
+	_close_tw = null
 	UiWidgets.clear_master_nav()
 	_current_panel = panel_id
 	_current_arg = arg
@@ -555,34 +551,45 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 
 
 func close_panel(force: bool = false) -> void:
-	if not force and is_mandatory_panel(): return
+	if not force and is_mandatory_panel():
+		return
+	if _close_tw != null and _close_tw.is_valid():
+		_close_tw.kill()
+	_close_tw = null
 	UiWidgets.clear_master_nav()
-	var was_open: bool = visible
-	if was_open and _current_panel == "inbox" and state != null: state.mark_all_inbox_read()
+	var was_open: bool = visible and not _current_panel.is_empty()
+	if was_open and _current_panel == "inbox" and state != null:
+		state.mark_all_inbox_read()
 	var was_drawer: bool = (_current_panel == "landmark")
 	_current_panel = ""
-	if was_open and not force: sfx_requested.emit("click")
+	if was_open and not force:
+		sfx_requested.emit("click")
 	if not was_open or force or DisplayServer.get_name() == "headless":
-		visible = false; panel_closed.emit(); return
+		visible = false
+		panel_closed.emit()
+		return
 	var target_c: Control = _drawer_card if was_drawer else _modal_card
 	var ctw: Tween = create_tween().set_parallel(true)
+	_close_tw = ctw
 	ctw.tween_property(target_c, "modulate:a", 0.0, 0.11).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	if not was_drawer: ctw.tween_property(_backdrop, "modulate:a", 0.0, 0.11)
+	if not was_drawer:
+		ctw.tween_property(_backdrop, "modulate:a", 0.0, 0.11)
 	ctw.chain().tween_callback(func() -> void:
-		if _current_panel.is_empty(): visible = false; panel_closed.emit())
+		if _close_tw == ctw and _current_panel.is_empty():
+			_close_tw = null
+			visible = false
+			panel_closed.emit())
 func _switch_tab_and_refresh(sfx_key: String = "click") -> void:
 	if _modal_scroll != null:
 		_modal_scroll.scroll_vertical = 0
 	sfx_requested.emit(sfx_key)
 	refresh()
 
-
 func _on_backdrop_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 		if is_mandatory_panel() or (Time.get_ticks_msec() - _opened_msec) < 320:
 			return
 		close_panel()
-
 
 func _goto_map_for_role(role: String, lease_only: bool = false) -> void:
 	var tgt: Dictionary = EstatePanel.resolve_map_target_for_role(state, data, role, lease_only)
@@ -964,9 +971,6 @@ func _render_market_panel() -> void:
 	)
 	_dock_modal_action("MarketPagerAction")
 
-# ==============================================================================
-# 3. 交互式三维权重研发工坊
-# ==============================================================================
 func _start_upgrade_for_product(op: Dictionary) -> void:
 	if op.is_empty():
 		return
@@ -1023,10 +1027,6 @@ func _adjust_focus(idx: int, delta_v: int) -> void:
 	_rd_focus = nxt_f
 	refresh()
 
-
-# ==============================================================================
-# 4. 传奇人才市场（双栏精致人物档案卡）
-# ==============================================================================
 func _render_talent_panel() -> void:
 	TalentPanel.render(
 		_modal_body, state, data, _talent_tab,

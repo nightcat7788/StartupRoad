@@ -2512,6 +2512,21 @@ func _process(_delta: float) -> bool:
 		_assert(_shelf_scroll_target_y > 50 and l_sc3 != null and abs(l_sc3.scroll_vertical - _shelf_scroll_target_y) <= 2 and sel_i3 == _shelf_scroll_target_idx, "Market Shelf Scroll: clicking bottom item preserves left scroll (%d vs %d) and selection (%d/%d)" % [l_sc3.scroll_vertical if l_sc3 != null else -1, _shelf_scroll_target_y, sel_i3, _shelf_scroll_target_idx])
 		panels_sc3.call("close_panel", true)
 
+		# 移动端 1.25× DPI 缩放（真实 content_scale_factor=1.25 → 1093×656 虚拟视口）布局 E2E：校验主弹窗与情景抽屉不溢出底栏或屏幕边界
+		var old_csf_m: float = root.content_scale_factor
+		ThemeFactory.set_touch_mode(true)
+		root.content_scale_factor = 1.25
+		var mob_vp: Vector2 = root.get_visible_rect().size
+		panels_sc3.call("open_panel", "market", 0)
+		panels_sc3.call("_sync_overlay_geometry")
+		var mc_mob: Control = panels_sc3.get("_modal_card") as Control
+		var dr_mob: Control = panels_sc3.get("_drawer_card") as Control
+		_assert(mob_vp.y <= 660.0 and mc_mob != null and mc_mob.size.x <= mob_vp.x and mc_mob.size.y <= mob_vp.y - 74.0, "Mobile 1.25x DPI Layout 1: market modal fits within %s above 74px touch dock (got %s)" % [str(mob_vp), str(mc_mob.size if mc_mob != null else Vector2.ZERO)])
+		_assert(dr_mob != null and dr_mob.size.y <= mob_vp.y - 96.0 and dr_mob.position.x + dr_mob.size.x <= mob_vp.x, "Mobile 1.25x DPI Layout 2: landmark drawer fits within %s viewport (got pos=%s size=%s)" % [str(mob_vp), str(dr_mob.position if dr_mob != null else Vector2.ZERO), str(dr_mob.size if dr_mob != null else Vector2.ZERO)])
+		panels_sc3.call("close_panel", true)
+		root.content_scale_factor = old_csf_m
+		ThemeFactory.set_touch_mode(false)
+
 		_assert(_completed_steps == 21, "P0-1 Step Sentinel: all 21 E2E steps completed without silent skip (%d/21)" % _completed_steps)
 		print("DEEP_UI_E2E_SENTINEL: steps=%d/21" % _completed_steps)
 		print("DEEP_UI_E2E_RESULTS: passed=%d failed=%d" % [_passed, _failed])

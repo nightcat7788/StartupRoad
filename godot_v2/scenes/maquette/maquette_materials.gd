@@ -277,10 +277,15 @@ func _make_simple_mat(col: Color, rough: float = 0.75, metal: float = 0.0) -> St
 
 
 func _make_surface_pbr_textures(base_col: Color, amp: float, pore_prob: float, seed_v: int, pattern_kind: String = "plaster") -> Array:
-	# 桌面端 2K/4K 升档至 1024px（铺装/沥青/草坪）与 512px（石材/砖墙/屋面/抹灰），移动端保持 512/256 保显存
+	# 桌面端：核心地面铺装/沥青 1024px 反照率 + 512px 法线，立面石材/面砖/草坪 512px，平滑抹灰/屋面/空地/钢板 256px（兼顾 2K-4K 锐度与 <450ms 首启）
 	var is_mob_tex: bool = OS.has_feature("mobile")
-	var sz: int = (512 if is_mob_tex else 1024) if pattern_kind in ["paving", "asphalt", "turf"] else (256 if is_mob_tex else 512)
-	var area_k: int = (sz / 256) * (sz / 256)
+	var sz: int = 256
+	if pattern_kind in ["paving", "asphalt"]:
+		sz = 512 if is_mob_tex else 1024
+	elif pattern_kind in ["turf", "stone", "brick"]:
+		sz = 256 if is_mob_tex else 512
+	var grain_k: int = mini(sz / 256, 2)
+	var dot_mul: int = maxi(1, sz / 512)
 	var img_a: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
 	var img_h: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
 	img_a.fill(base_col)
@@ -320,10 +325,10 @@ func _make_surface_pbr_textures(base_col: Color, amp: float, pore_prob: float, s
 			var bx: int = band_i * 64 + 14
 			img_a.fill_rect(Rect2i(bx, 0, 18, sz), base_col.lightened(0.05))
 			img_a.fill_rect(Rect2i(bx + 24, 0, 14, sz), base_col.darkened(0.04))
-		for _gi in range(1400 * area_k):
-			var gx: int = r.randi_range(0, sz - 2)
-			var gy: int = r.randi_range(0, sz - 2)
-			var gs: int = 1 if r.randf() < 0.72 else 2
+		for _gi in range(1400 * grain_k):
+			var gx: int = r.randi_range(0, sz - 2 * dot_mul)
+			var gy: int = r.randi_range(0, sz - 2 * dot_mul)
+			var gs: int = (1 if r.randf() < 0.72 else 2) * dot_mul
 			var bright: bool = r.randf() < 0.52
 			var gc: Color = base_col.lightened(r.randf_range(0.06, 0.16)) if bright else base_col.darkened(r.randf_range(0.06, 0.18))
 			var gh: float = 0.66 if bright else 0.34
@@ -337,7 +342,7 @@ func _make_surface_pbr_textures(base_col: Color, amp: float, pore_prob: float, s
 			img_a.fill_rect(Rect2i(0, si * 32, sz, 32), stripe_hi if (si & 1) == 0 else stripe_lo)
 			var sh: float = 0.56 if (si & 1) == 0 else 0.44
 			img_h.fill_rect(Rect2i(0, si * 32, sz, 32), Color(sh, sh, sh, 1.0))
-		for _ti in range(900 * area_k):
+		for _ti in range(900 * grain_k):
 			var tx: int = r.randi_range(0, sz - 2)
 			var ty: int = r.randi_range(0, sz - 2)
 			var tc2: Color = base_col.lightened(0.11) if r.randf() < 0.5 else base_col.darkened(0.10)
@@ -356,7 +361,7 @@ func _make_surface_pbr_textures(base_col: Color, amp: float, pore_prob: float, s
 			var cx: int = ci * 64
 			img_a.fill_rect(Rect2i(cx, 0, 2, sz), seam_r)
 			img_h.fill_rect(Rect2i(cx, 0, 2, sz), Color(0.28, 0.28, 0.28, 1.0))
-		for _ri in range(950 * area_k):
+		for _ri in range(950 * grain_k):
 			var rx: int = r.randi_range(0, sz - 2)
 			var ry2: int = r.randi_range(0, sz - 2)
 			var rc: Color = base_col.lightened(0.08) if r.randf() < 0.5 else base_col.darkened(0.10)
@@ -370,7 +375,7 @@ func _make_surface_pbr_textures(base_col: Color, amp: float, pore_prob: float, s
 			var ec: Color = base_col.lightened(0.035) if (band_e & 1) == 0 else base_col.darkened(0.035)
 			img_a.fill_rect(Rect2i(0, ey, sz, 16), ec)
 			img_h.fill_rect(Rect2i(0, ey, sz, 16), Color(0.54 if (band_e & 1) == 0 else 0.46, 0.50, 0.50, 1.0))
-		for _ei in range(1100 * area_k):
+		for _ei in range(1100 * grain_k):
 			var ex: int = r.randi_range(0, sz - 3)
 			var ey2: int = r.randi_range(0, sz - 3)
 			var ew: int = 2 if r.randf() < 0.7 else 3
@@ -435,25 +440,28 @@ func _make_surface_pbr_textures(base_col: Color, amp: float, pore_prob: float, s
 			img_a.fill_rect(Rect2i(px, 0, 1, sz), pl_seam)
 			img_h.fill_rect(Rect2i(px, 0, 1, sz), Color(0.36, 0.36, 0.36, 1.0))
 
-	# 通用细腻矿物孔隙与微粒点缀
-	var grain_cnt: int = int(clampf(360.0 + amp * 2600.0 + pore_prob * 4000.0, 320.0, 900.0)) * area_k
+	# 通用细腻矿物孔隙与微粒点缀（按线性封顶次数 + 比例微粒，避免 1024px 主线程长卡顿）
+	var grain_cnt: int = int(clampf(360.0 + amp * 2600.0 + pore_prob * 4000.0, 320.0, 900.0)) * grain_k
+	var g_sz: int = 2 * dot_mul
 	for _mi in range(grain_cnt):
-		var mx: int = r.randi_range(0, sz - 2)
-		var my: int = r.randi_range(0, sz - 2)
+		var mx: int = r.randi_range(0, sz - g_sz)
+		var my: int = r.randi_range(0, sz - g_sz)
 		var delta_v: float = r.randf_range(-amp * 0.65, amp * 0.55)
 		var mc: Color = base_col.lightened(delta_v) if delta_v >= 0.0 else base_col.darkened(-delta_v)
 		var mh: float = clampf(0.5 + delta_v * 1.4, 0.15, 0.85)
-		img_a.fill_rect(Rect2i(mx, my, 2, 2), mc)
-		img_h.fill_rect(Rect2i(mx, my, 2, 2), Color(mh, mh, mh, 1.0))
+		img_a.fill_rect(Rect2i(mx, my, g_sz, g_sz), mc)
+		img_h.fill_rect(Rect2i(mx, my, g_sz, g_sz), Color(mh, mh, mh, 1.0))
 	# 大尺度可平铺色斑（打散大面积铺装/草坪/沥青的机械重复感）
 	_apply_mottle(img_a, r, sz, 0.075 if pattern_kind in ["paving", "asphalt", "turf", "earth"] else 0.04)
 
+	if sz > 512:
+		img_h.resize(512, 512, Image.INTERPOLATE_BILINEAR)
 	img_h.bump_map_to_normal_map(2.2)
 	return [_create_hd_texture(img_a, true), _create_hd_texture(img_h, true)]
 
 
 func _apply_mottle(img: Image, r: RandomNumberGenerator, sz: int, strength: float) -> void:
-	# 6x6 随机明暗格点（首尾回绕保证可平铺）→ 三次插值放大 → 半透明叠加（原生 C++，<2ms）
+	# 6x6 随机明暗格点（首尾回绕保证可平铺）→ 双线性放大 → 半透明叠加（原生 C++，<2ms）
 	var n: int = 6
 	var vals: PackedFloat32Array = PackedFloat32Array()
 	vals.resize(n * n)
@@ -465,7 +473,7 @@ func _apply_mottle(img: Image, r: RandomNumberGenerator, sz: int, strength: floa
 			var v: float = vals[(y % n) * n + (x % n)]
 			g.set_pixel(x, y, Color(1.0, 1.0, 1.0, v * strength) if v >= 0.0 else Color(0.0, 0.0, 0.0, -v * strength))
 	var big: int = sz + sz / n
-	g.resize(big, big, Image.INTERPOLATE_CUBIC)
+	g.resize(big, big, Image.INTERPOLATE_BILINEAR)
 	img.blend_rect(g.get_region(Rect2i(0, 0, sz, sz)), Rect2i(0, 0, sz, sz), Vector2i.ZERO)
 
 
@@ -485,8 +493,8 @@ func _make_pbr_mat(_col: Color, tex_pair: Array, rough: float, metal: float, nor
 
 
 func _make_curtain_wall_textures(frame_col: Color, band_col: Color, glass_col: Color, glow_warm: Color, glow_cool: Color, cols: int, rows: int, seed_v: int, glass_rough: float = 0.14, frame_rough: float = 0.34, lit_prob: float = 0.12) -> Array:
-	# 桌面端 1024x1024 超清摩天幕墙 PBR 贴图（4 倍纹素密度，2K/4K 全屏近景窗棂与竖梃锐利无糊；移动端保 512x512）
-	var w: int = 512 if OS.has_feature("mobile") else 1024
+	# 512x512 幕墙 PBR（10x10 网格单窗 51px + 16x 各向异性过滤，兼顾 2K/4K 锐度与首启显存/CPU 开销）
+	var w: int = 512
 	var h: int = w
 	var img_a: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
 	var img_e: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)

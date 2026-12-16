@@ -82,17 +82,33 @@ func _compute_build_signature() -> String:
 		parts.append("rv:%s:%s" % [String(rk), String(rinfo.get("rival_name", ""))])
 	return "|".join(parts)
 
+func _owned_pl_trim_material() -> Material:
+	var last_net_m: int = int(state.last_month_summary.get("month_cash_delta", state.last_month_summary.get("net_delta", 0))) if state != null else 0
+	return _mat_festive_red if last_net_m < -5000 else (_mat_pitch_green if last_net_m > 5000 else _mat_hq_gold)
+
+
+func refresh_operating_trims() -> void:
+	if state == null or _pl_trim_meshes.is_empty():
+		return
+	var mat: Material = _owned_pl_trim_material()
+	for mi in _pl_trim_meshes:
+		if is_instance_valid(mi) and mi.material_override != mat:
+			mi.material_override = mat
+
+
 func rebuild_buildings_if_needed(force: bool = false) -> void:
 	if _buildings_root == null or data == null or state == null:
 		return
 	var sig: String = _compute_build_signature()
 	if not force and sig == _last_build_sig:
+		refresh_operating_trims()
 		return
 	_last_build_sig = sig
 
 	_ferris_rotor = null
 	_launch_spotlights.clear()
 	_launch_balloons.clear()
+	_pl_trim_meshes.clear()
 	_launch_mall_centers.clear()
 	var is_headless: bool = DisplayServer.get_name() == "headless"
 	for ch in _buildings_root.get_children():
@@ -258,22 +274,26 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 	ctx.site_level = int(owned_site.get("level", 1)) if ctx.is_owned else 1
 	ctx.dimmed = dimmed
 
-	# 街区石材基座垫层 + 活沙盘经营健康光环（自有楼按上月盈亏显绿/金/红边，竞品楼显酒红地盘标识）
+	# 街区石材基座垫层 + 活沙盘经营健康光环（自有楼按上月盈亏热替换绿/金/红边，竞品楼显酒红地盘标识）
 	_add_box(ctx.root_n, Vector3(LOT_W - 2.0, 0.72, LOT_D - 2.0), Vector3(0.0, 0.36, 0.0), _mat_concrete)
 	if not ctx.dimmed:
 		var trim_mat: Material = null
 		if ctx.is_owned:
-			var last_net_m: int = int(state.last_month_summary.get("month_cash_delta", state.last_month_summary.get("net_delta", 0))) if state != null else 0
-			trim_mat = _mat_festive_red if last_net_m < -5000 else (_mat_pitch_green if last_net_m > 5000 else _mat_hq_gold)
+			trim_mat = _owned_pl_trim_material()
 		elif not ctx.rival_name.is_empty():
 			trim_mat = _mat_rival_red
 		if trim_mat != null:
 			var tw_l: float = LOT_W - 1.6
 			var td_l: float = LOT_D - 1.6
-			_add_box(ctx.root_n, Vector3(tw_l, 0.22, 0.70), Vector3(0.0, 0.78, td_l * 0.5), trim_mat)
-			_add_box(ctx.root_n, Vector3(tw_l, 0.22, 0.70), Vector3(0.0, 0.78, -td_l * 0.5), trim_mat)
-			_add_box(ctx.root_n, Vector3(0.70, 0.22, td_l), Vector3(tw_l * 0.5, 0.78, 0.0), trim_mat)
-			_add_box(ctx.root_n, Vector3(0.70, 0.22, td_l), Vector3(-tw_l * 0.5, 0.78, 0.0), trim_mat)
+			var trim_boxes: Array[MeshInstance3D] = [
+				_add_box(ctx.root_n, Vector3(tw_l, 0.22, 0.70), Vector3(0.0, 0.78, td_l * 0.5), trim_mat),
+				_add_box(ctx.root_n, Vector3(tw_l, 0.22, 0.70), Vector3(0.0, 0.78, -td_l * 0.5), trim_mat),
+				_add_box(ctx.root_n, Vector3(0.70, 0.22, td_l), Vector3(tw_l * 0.5, 0.78, 0.0), trim_mat),
+				_add_box(ctx.root_n, Vector3(0.70, 0.22, td_l), Vector3(-tw_l * 0.5, 0.78, 0.0), trim_mat),
+			]
+			if ctx.is_owned:
+				for tb_mi in trim_boxes:
+					_pl_trim_meshes.append(tb_mi)
 
 	var glb_arch_id: String = _resolve_building_archetype(ctx)
 	if _try_mount_glb_building(ctx, glb_arch_id, ctx.h_main):

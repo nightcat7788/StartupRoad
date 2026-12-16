@@ -116,6 +116,7 @@ var _launch_ped_head_mmi: MultiMeshInstance3D = null
 var _launch_ped_extra_mmis: Array[MultiMeshInstance3D] = []
 var _launch_spotlights: Array[Node3D] = []
 var _launch_balloons: Array[Node3D] = []
+var _pl_trim_meshes: Array[MeshInstance3D] = []
 var _launch_summary: Dictionary = {}
 var _launch_mall_centers: Array[Vector3] = []
 var _highlight_ring: MeshInstance3D = null

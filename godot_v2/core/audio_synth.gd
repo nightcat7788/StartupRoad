@@ -212,6 +212,9 @@ func _ready() -> void:
 	if OS.has_feature("mobile"):
 		graphics_quality = "medium"
 	if not _audio_enabled():
+		if DisplayServer.get_name() != "headless":
+			ThemeFactory.set_touch_mode(is_touch_ui_active())
+			_apply_ui_scale()
 		return
 	load_settings()
 	_sfx_rng.randomize()
@@ -236,36 +239,35 @@ func _ready() -> void:
 
 func load_settings(cfg_path: String = SETTINGS_PATH) -> void:
 	var cfg: ConfigFile = ConfigFile.new()
-	if cfg.load(cfg_path) != OK:
-		return
-	bgm_muted = bool(cfg.get_value("audio", "bgm_muted", false))
-	sfx_muted = bool(cfg.get_value("audio", "sfx_muted", false))
-	bgm_volume = clampf(float(cfg.get_value("audio", "bgm_volume", 0.80)), 0.0, 1.0)
-	sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", 0.85)), 0.0, 1.0)
-	auto_save_enabled = bool(cfg.get_value("gameplay", "auto_save_enabled", true))
-	var saved_iv: int = int(cfg.get_value("gameplay", "auto_save_interval_months", 1 if auto_save_enabled else 0))
-	if not auto_save_enabled:
-		auto_save_interval_months = 0
-	elif saved_iv in [1, 3, 12]:
-		auto_save_interval_months = saved_iv
-	else:
-		auto_save_interval_months = 1
-	auto_save_on_exit = bool(cfg.get_value("gameplay", "auto_save_on_exit", true))
-	var saved_pm: String = String(cfg.get_value("gameplay", "popup_notice_mode", "all"))
-	popup_notice_mode = saved_pm if saved_pm in ["all", "launch_only"] else "all"
-	fullscreen_enabled = bool(cfg.get_value("display", "fullscreen", false))
-	var saved_wm: String = String(cfg.get_value("display", "window_mode", "borderless" if fullscreen_enabled else "windowed"))
-	window_mode = saved_wm if saved_wm in ["windowed", "borderless", "fullscreen"] else ("borderless" if fullscreen_enabled else "windowed")
-	fullscreen_enabled = (window_mode != "windowed")
-	var saved_sc: float = float(cfg.get_value("display", "ui_scale", 1.0))
-	ui_scale = clampf(saved_sc, 0.85, 1.35)
-	var default_gq: String = "medium" if OS.has_feature("mobile") else "high"
-	var saved_gq: String = String(cfg.get_value("display", "graphics_quality", default_gq))
-	graphics_quality = saved_gq if saved_gq in ["low", "medium", "high"] else default_gq
-	var saved_sky: String = String(cfg.get_value("display", "sky_mode", "auto"))
-	sky_mode = saved_sky if saved_sky in ["auto", "day", "dusk", "night"] else "auto"
-	var saved_tm: String = String(cfg.get_value("display", "touch_ui_mode", "auto"))
-	touch_ui_mode = saved_tm if saved_tm in ["auto", "on", "off"] else "auto"
+	if cfg.load(cfg_path) == OK:
+		bgm_muted = bool(cfg.get_value("audio", "bgm_muted", false))
+		sfx_muted = bool(cfg.get_value("audio", "sfx_muted", false))
+		bgm_volume = clampf(float(cfg.get_value("audio", "bgm_volume", 0.80)), 0.0, 1.0)
+		sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", 0.85)), 0.0, 1.0)
+		auto_save_enabled = bool(cfg.get_value("gameplay", "auto_save_enabled", true))
+		var saved_iv: int = int(cfg.get_value("gameplay", "auto_save_interval_months", 3 if auto_save_enabled else 0))
+		if not auto_save_enabled:
+			auto_save_interval_months = 0
+		elif saved_iv in [1, 3, 12]:
+			auto_save_interval_months = saved_iv
+		else:
+			auto_save_interval_months = 3
+		auto_save_on_exit = bool(cfg.get_value("gameplay", "auto_save_on_exit", true))
+		var saved_pm: String = String(cfg.get_value("gameplay", "popup_notice_mode", "all"))
+		popup_notice_mode = saved_pm if saved_pm in ["all", "launch_only"] else "all"
+		fullscreen_enabled = bool(cfg.get_value("display", "fullscreen", false))
+		var saved_wm: String = String(cfg.get_value("display", "window_mode", "borderless" if fullscreen_enabled else "windowed"))
+		window_mode = saved_wm if saved_wm in ["windowed", "borderless", "fullscreen"] else ("borderless" if fullscreen_enabled else "windowed")
+		fullscreen_enabled = (window_mode != "windowed")
+		var saved_sc: float = float(cfg.get_value("display", "ui_scale", 1.0))
+		ui_scale = clampf(saved_sc, 0.85, 1.35)
+		var default_gq: String = "medium" if OS.has_feature("mobile") else "high"
+		var saved_gq: String = String(cfg.get_value("display", "graphics_quality", default_gq))
+		graphics_quality = saved_gq if saved_gq in ["low", "medium", "high"] else default_gq
+		var saved_sky: String = String(cfg.get_value("display", "sky_mode", "auto"))
+		sky_mode = saved_sky if saved_sky in ["auto", "day", "dusk", "night"] else "auto"
+		var saved_tm: String = String(cfg.get_value("display", "touch_ui_mode", "auto"))
+		touch_ui_mode = saved_tm if saved_tm in ["auto", "on", "off"] else "auto"
 	ThemeFactory.set_touch_mode(is_touch_ui_active())
 	if DisplayServer.get_name() != "headless":
 		_apply_window_mode()
@@ -419,12 +421,12 @@ func _apply_window_mode() -> void:
 
 
 static func recommended_mobile_ui_scale(dpi: int, base_scale: float = 1.0) -> float:
-	# 手机端默认 ui_scale==1.0 时按物理 DPI 自动抬升缩放倍率（>=1.25，6.5寸旗舰常见 1.30~1.45）
+	# 手机端默认 ui_scale==1.0 时按物理 DPI 自动抬升缩放倍率（上限 1.25，确保 820px 逻辑高度下虚拟高度 >=656px 不挤爆面板）
 	if not is_equal_approx(base_scale, 1.0):
-		return clampf(base_scale, 0.85, 1.50)
+		return clampf(base_scale, 0.85, 1.35)
 	if dpi <= 0:
-		return 1.30
-	return clampf(snappedf(float(dpi) / 240.0, 0.05), 1.25, 1.50)
+		return 1.15
+	return clampf(snappedf(float(dpi) / 280.0, 0.05), 1.10, 1.25)
 
 
 func _apply_ui_scale() -> void:
