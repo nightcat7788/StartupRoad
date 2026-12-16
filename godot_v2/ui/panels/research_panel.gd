@@ -96,23 +96,19 @@ static func render(
 		stat_strip.add_child(b_rd_map)
 
 	var fhb: HBoxContainer = HBoxContainer.new()
-	fhb.add_theme_constant_override("separation", 6)
+	fhb.add_theme_constant_override("separation", 10)
 	cmd_v.add_child(fhb)
-	var rd_tabs: Array = [
-		{"t": "研发立项工坊 (%d/%d)" % [state.active_projects.size(), max_rd], "ic": "blueprint"},
-		{"t": "自研图鉴与专利 (%d款)" % state.own_products.size(), "ic": "trophy"},
-		{"t": "技术栈与生态 (%d/6·%d套)" % [state.rd_tech_platforms.size(), int(suite_sum_hdr.get("active_count", 0))], "ic": "research"},
+	var rd_tab_items: Array = [
+		{"id": 0, "label": "研发立项工坊 (%d/%d)" % [state.active_projects.size(), max_rd], "icon": "blueprint", "accent": ThemeFactory.COL_PRIMARY},
+		{"id": 1, "label": "自研图鉴与专利 (%d款)" % state.own_products.size(), "icon": "trophy", "accent": ThemeFactory.COL_GOLD},
+		{"id": 2, "label": "技术栈与生态 (%d/6·%d套)" % [state.rd_tech_platforms.size(), int(suite_sum_hdr.get("active_count", 0))], "icon": "research", "accent": ThemeFactory.COL_AGENCY},
 	]
-	for ti in range(rd_tabs.size()):
-		var td: Dictionary = rd_tabs[ti]
-		var tb: Button = UiWidgets.make_icon_button(String(td["t"]), String(td["ic"]), 0.0)
-		tb.custom_minimum_size = Vector2(0, 29)
-		UiWidgets.style_console_key(tb, rd_tab == ti, ThemeFactory.COL_GOLD, false)
-		tb.add_theme_font_size_override("font_size", 12)
-		var ti_cap: int = ti
+	var rd_tab_bar: PanelContainer = UiWidgets.make_segmented_tab_bar(rd_tab_items, rd_tab, func(sel_id: Variant) -> void:
 		if on_tab.is_valid():
-			tb.pressed.connect(func() -> void: on_tab.call(ti_cap))
-		fhb.add_child(tb)
+			on_tab.call(int(sel_id))
+	, ThemeFactory.COL_PRIMARY)
+	rd_tab_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fhb.add_child(rd_tab_bar)
 
 	var fac_info_txt: String = "实验室 Lv.%d/3 · 速+%d%% · 品+%d" % [
 		lab_lvl,
@@ -121,7 +117,6 @@ static func render(
 	]
 	var fl_info: Label = UiWidgets.make_label(fac_info_txt, 11, ThemeFactory.COL_TEXT_SUB, true)
 	fl_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	fl_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	fl_info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	fhb.add_child(fl_info)
 
@@ -178,9 +173,12 @@ static func _render_own_products_tab(
 	var sv: VBoxContainer = VBoxContainer.new()
 	sv.add_theme_constant_override("separation", 4)
 	sum_bar.add_child(sv)
-	sv.add_child(UiWidgets.make_label("自研产品族谱总览：在售 %d 款 · 历史累计发布 %d 款 · 生效专利授权 %d 份（月收版税 %s）" % [
+	var total_launched_cnt: int = maxi(state.total_own_products_launched, state.own_products.size())
+	var retired_cnt: int = maxi(0, total_launched_cnt - state.own_products.size())
+	var hist_sum_s: String = "历史累计发布 %d 款（已退役 %d 款）" % [total_launched_cnt, retired_cnt] if retired_cnt > 0 else "历史累计发布 %d 款" % total_launched_cnt
+	sv.add_child(UiWidgets.make_label("自研产品族谱总览：在售 %d 款 · %s · 生效专利授权 %d 份（月收版税 %s）" % [
 		state.own_products.size(),
-		state.total_own_products_launched,
+		hist_sum_s,
 		state.active_patent_royalties.size(),
 		ThemeFactory.fmt_compact_money(monthly_roy_sum),
 	], 12, ThemeFactory.COL_TEXT, true))
@@ -318,7 +316,7 @@ static func _render_own_products_tab(
 
 		var act_r: HFlowContainer = HFlowContainer.new()
 		act_r.add_theme_constant_override("h_separation", 6)
-		act_r.add_theme_constant_override("v_separation", 6)
+		act_r.add_theme_constant_override("v_separation", 5)
 		vb.add_child(act_r)
 
 		var b_upg: Button = Button.new()
@@ -356,7 +354,7 @@ static func _render_own_products_tab(
 				ThemeFactory.fmt_compact_money(int(offer["monthly_royalty"])),
 				ThemeFactory.fmt_compact_money(int(offer["total_est"])),
 			]
-			ThemeFactory.style_accent_button(b_pat, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER, Color.WHITE, 7)
+			_style_gold_outline_button(b_pat)
 			b_pat.pressed.connect(func() -> void: on_notify.call(OperationsSim.license_out_product_patent(state, data, oid), "cash"))
 		act_r.add_child(b_pat)
 
@@ -395,30 +393,28 @@ static func _render_own_products_tab(
 			b_sp.pressed.connect(func() -> void: on_notify.call(OperationsSim.release_maintenance_patch(state, oid), "unlock"))
 		act_r.add_child(b_sp)
 
-		var dos_r: HFlowContainer = HFlowContainer.new()
-		dos_r.add_theme_constant_override("h_separation", 6)
-		dos_r.add_theme_constant_override("v_separation", 5)
-		vb.add_child(dos_r)
 		var b_prot: Button = Button.new()
-		b_prot.custom_minimum_size = Vector2(0, 26)
+		b_prot.custom_minimum_size = Vector2(0, 28)
 		if prot_lv_rd >= 2:
-			b_prot.text = "防护/认证已满级 (%s)" % String(prot_drag_rd.get("prot_name", "Lv.2"))
+			b_prot.text = "防护已满级 (%s)" % String(prot_drag_rd.get("prot_name", "Lv.2"))
 			b_prot.disabled = true
 			ThemeFactory.style_ghost_button(b_prot, ThemeFactory.COL_MUTED, 7)
 		else:
 			var nxt_prot: Dictionary = OperationsSim.protection_tier_info(state, op, prot_lv_rd + 1)
 			var p_cost_u: int = int(nxt_prot.get("cost", 5000))
-			b_prot.text = "升级%s (%s)" % [String(nxt_prot["name"]), ThemeFactory.fmt_compact_money(p_cost_u)]
+			var prot_raw_nm: String = String(nxt_prot["name"])
+			var prot_short_nm: String = "软盘加密校验" if prot_raw_nm == "软盘密钥校验" else ("升级%s" % prot_raw_nm)
+			b_prot.text = "%s (%s)" % [prot_short_nm, ThemeFactory.fmt_compact_money(p_cost_u)]
 			b_prot.tooltip_text = "%s（当前状态：%s）" % [String(nxt_prot["desc"]), String(prot_drag_rd.get("status_label", ""))]
 			ThemeFactory.style_ghost_button(b_prot, ThemeFactory.COL_TEAL, 7)
 			UiWidgets.apply_affordability(b_prot, state.cash, p_cost_u)
 			b_prot.pressed.connect(func() -> void: on_notify.call(OperationsSim.upgrade_product_protection(state, oid), "unlock"))
-		dos_r.add_child(b_prot)
+		act_r.add_child(b_prot)
 
 		var promo_cd: int = state.turn_index - int(op.get("last_launch_promo_turn", -99))
 		var promo_cost: int = MarketSim.launch_event_cost(state, op)
 		var b_promo: Button = Button.new()
-		b_promo.custom_minimum_size = Vector2(150, 26)
+		b_promo.custom_minimum_size = Vector2(0, 28)
 		if promo_cd < 12:
 			b_promo.text = "发布会冷却 (%d月)" % (12 - promo_cd)
 			b_promo.disabled = true
@@ -426,10 +422,10 @@ static func _render_own_products_tab(
 		else:
 			b_promo.text = "办新品发布会 (%s)" % ThemeFactory.fmt_compact_money(promo_cost)
 			b_promo.tooltip_text = "举办新品推介会：热度 +30、3 月热销 +16%、声望 +2，并现场斩获 1 笔机构大单"
-			ThemeFactory.style_accent_button(b_promo, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER, Color.WHITE, 7)
+			_style_gold_outline_button(b_promo)
 			UiWidgets.apply_affordability(b_promo, state.cash, promo_cost)
 			b_promo.pressed.connect(func() -> void: on_notify.call(MarketSim.run_product_launch_event(state, data, oid), "unlock"))
-		dos_r.add_child(b_promo)
+		act_r.add_child(b_promo)
 
 
 static func _render_tech_and_suites_tab(
@@ -587,6 +583,17 @@ static func _render_tech_and_suites_tab(
 			ThemeFactory.style_ghost_button(b_go_rd, ThemeFactory.COL_PRIMARY, 7)
 			b_go_rd.pressed.connect(func() -> void: on_tab.call(0))
 			sv.add_child(b_go_rd)
+
+
+static func _style_gold_outline_button(btn: Button) -> void:
+	ThemeFactory.style_ghost_button(btn, ThemeFactory.COL_GOLD, 7)
+	var py: int = 8 if ThemeFactory.touch_mode_active else 5
+	btn.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_WARNING_BORDER, 7, 1, 10, py, 0))
+	btn.add_theme_stylebox_override("hover", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_GOLD, 7, 1, 10, py, 0))
+	btn.add_theme_stylebox_override("pressed", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_GOLD_DARK, 7, 1, 10, py, 0))
+	btn.add_theme_color_override("font_color", ThemeFactory.COL_GOLD_DARK)
+	btn.add_theme_color_override("font_hover_color", ThemeFactory.COL_AMBER_HOVER)
+	btn.add_theme_color_override("font_pressed_color", ThemeFactory.COL_GOLD_DARK)
 
 
 static func find_staff_in_list(staff_list: Array, tid: int) -> Dictionary:

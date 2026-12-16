@@ -138,6 +138,9 @@ static func render_factory(
 		left_vbox.add_child(row_ctrl)
 		if i == sel_idx:
 			selected_row = row_ctrl
+	var end_sp: Control = Control.new()
+	end_sp.custom_minimum_size = Vector2(0.0, 8.0)
+	left_vbox.add_child(end_sp)
 
 	_render_factory_detail(right_vbox, items[sel_idx] as Dictionary, ctx)
 
@@ -350,8 +353,8 @@ static func _collect_factory_items(ctx: Dictionary) -> Array:
 				"key": "guide:no_hw", "kind": "guide_no_hw", "section": "自研硬件产线",
 				"title": "暂无自有硬件自研产品", "status": "待立项",
 				"status_bg": ThemeFactory.COL_AMBER_SOFT, "status_fg": ThemeFactory.COL_AMBER_HOVER,
-				"badge2": "研发立项", "badge2_bg": ThemeFactory.COL_PRIMARY_SOFT, "badge2_fg": ThemeFactory.COL_PRIMARY,
-				"subtitle": "研发上市后可低成本量产", "kpi": "成本阶梯", "kpi_col": ThemeFactory.COL_TEXT_SUB,
+				"badge2": "", "badge2_bg": Color(0, 0, 0, 0), "badge2_fg": Color(0, 0, 0, 0),
+				"subtitle": "上市后可自建低成本产线", "kpi": "成本阶梯", "kpi_col": ThemeFactory.COL_TEXT_SUB,
 				"accent": ThemeFactory.COL_TEAL, "tex": ThemeFactory.get_icon("research"),
 			})
 		else:

@@ -123,7 +123,7 @@ class BlueprintRadar5 extends Control:
 	var std_values: Array = [50.0, 50.0, 50.0, 50.0, 50.0]
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(360, 96)
+		custom_minimum_size = Vector2(360, 128)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mouse_filter = Control.MOUSE_FILTER_PASS
 
@@ -152,9 +152,9 @@ class BlueprintRadar5 extends Control:
 		while gy < h - 4.0:
 			draw_line(Vector2(3.0, gy), Vector2(w - 3.0, gy), gcol, 1.0)
 			gy += 16.0
-		# 五边形雷达网居中舒展渲染（3 层，释放全幅空间让五轴数值清晰易读）
-		var ctr: Vector2 = Vector2(w * 0.50, h * 0.48)
-		var rad: float = minf(w * 0.24, h * 0.35)
+		# 五边形雷达网居中舒展渲染（3 层，放大半径并外推五轴标签 +12px，杜绝顶角碰撞）
+		var ctr: Vector2 = Vector2(w * 0.50, h * 0.54)
+		var rad: float = minf(w * 0.28, h * 0.35)
 		var angs: Array = []
 		for i in range(n):
 			angs.append(-PI * 0.5 + float(i) * TAU / float(n))
@@ -187,82 +187,73 @@ class BlueprintRadar5 extends Control:
 		for pt in poly:
 			draw_circle(pt, 4.0, ThemeFactory.COL_SURFACE_RAISED)
 			draw_circle(pt, 2.8, ThemeFactory.COL_GOLD)
-		# 轴名（深墨清晰易读）
+		# 轴名（深墨清晰易读，较原位再外推 +12px，顶部与底部双轴皆留充裕呼吸空间）
 		var label_c: Color = ThemeFactory.COL_TEXT
 		for i in range(n):
 			var dir2: Vector2 = Vector2(cos(float(angs[i])), sin(float(angs[i])))
-			var lp: Vector2 = ctr + dir2 * (rad + 12.0)
 			var lsz: Vector2 = bf.get_string_size(String(axes[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
-			var off: Vector2 = Vector2(-lsz.x * 0.5, 4.0)
+			var push_r: float = rad + (12.0 if i == 0 else 22.0)
+			var lp: Vector2 = ctr + dir2 * push_r
+			var off: Vector2 = Vector2(-lsz.x * 0.5, 0.0)
 			if i == 1:
-				off = Vector2(4.0, -lsz.y * 0.5)
+				off = Vector2(4.0, 4.0)
 			elif i == 2:
-				off = Vector2(-lsz.x * 0.2, 3.0)
+				off = Vector2(2.0, 2.0)
 			elif i == 3:
-				off = Vector2(-lsz.x * 0.8, 3.0)
+				off = Vector2(-lsz.x - 2.0, 2.0)
 			elif i == 4:
-				off = Vector2(-lsz.x - 4.0, -lsz.y * 0.5)
+				off = Vector2(-lsz.x - 4.0, 4.0)
 			var draw_p: Vector2 = lp + off
-			draw_p.y = maxf(14.0, draw_p.y)
+			draw_p.x = clampf(draw_p.x, 6.0, maxf(6.0, w - lsz.x - 6.0))
+			draw_p.y = clampf(draw_p.y, 13.0, maxf(13.0, h - 6.0))
 			draw_string(bf, draw_p, String(axes[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, label_c)
-		# 图例：金色=立项蓝图方案，钢蓝=赛道主流标尺
-		draw_string(bf, Vector2(8.0, size.y - 8.0), "金:蓝图方案", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_GOLD_DARK)
+		# 图例：深古铜金=立项蓝图方案（浅底高对比），钢蓝=赛道主流标尺
+		draw_string(bf, Vector2(8.0, size.y - 7.0), "金:蓝图方案", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_GOLD_DARK)
 		var lg: String = "蓝:赛道标尺"
-		draw_string(bf, Vector2(size.x - bf.get_string_size(lg, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x - 8.0, size.y - 8.0), lg, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_AGENCY_DARK)
+		draw_string(bf, Vector2(size.x - bf.get_string_size(lg, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x - 8.0, size.y - 7.0), lg, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_AGENCY_DARK)
 
-	func _draw_iso_box(c: Vector2) -> void:
-		# v3.0 3D 全息青蓝投影线框与悬浮基座光环
-		var iw: float = minf(36.0, size.x * 0.07)
-		var ih: float = minf(20.0, size.y * 0.13)
-		var dp: float = minf(34.0, size.y * 0.25)
-		var hi: Color = ThemeFactory.COL_AGENCY_BORDER
-		hi.a = 0.88
-		var lo: Color = ThemeFactory.COL_BLUEPRINT_LINE
-		var base_ring_c: Color = ThemeFactory.COL_GOLD_LIGHT
-		base_ring_c.a = 0.42
-		draw_arc(c + Vector2(0.0, dp * 0.45), iw * 0.92, 0.0, TAU, 28, base_ring_c, 1.3, true)
-		var p_top: Vector2 = c + Vector2(0.0, -ih - dp * 0.5)
-		var p_l: Vector2 = c + Vector2(-iw, -dp * 0.5)
-		var p_r: Vector2 = c + Vector2(iw, -dp * 0.5)
-		var p_mid: Vector2 = c + Vector2(0.0, ih - dp * 0.5)
-		var p_bl: Vector2 = p_l + Vector2(0.0, dp)
-		var p_br: Vector2 = p_r + Vector2(0.0, dp)
-		var p_bm: Vector2 = p_mid + Vector2(0.0, dp)
-		var fill_top: Color = ThemeFactory.COL_AGENCY
-		fill_top.a = 0.22
-		draw_colored_polygon(PackedVector2Array([p_top, p_r, p_mid, p_l]), fill_top)
-		draw_polyline(PackedVector2Array([p_top, p_r, p_mid, p_l, p_top]), hi, 1.7, true)
-		draw_polyline(PackedVector2Array([p_l, p_bl, p_bm, p_br, p_r]), hi, 1.7, true)
-		draw_line(p_mid, p_bm, hi, 1.7)
-		draw_dashed_line(p_top, p_top + Vector2(0.0, dp), lo, 1.0, 3.0)
-		for vpt in [p_top, p_l, p_r, p_mid, p_bm]:
-			draw_circle(vpt, 2.2, ThemeFactory.COL_GOLD_LIGHT)
+
+class _RdMilestoneBar extends Control:
+	var pct: float = 0.0
+	var accent: Color = ThemeFactory.COL_PRIMARY
+	var _track_sb: StyleBoxFlat
+	var _fill_sb: StyleBoxFlat
+
+	func _init(p_pct: float, p_accent: Color = ThemeFactory.COL_PRIMARY) -> void:
+		pct = clampf(p_pct, 0.0, 100.0)
+		accent = p_accent
+		custom_minimum_size = Vector2(160, 19)
+		size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_track_sb = ThemeFactory.make_box(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_CARD_BORDER, 5, 1, 0, 0)
+		_fill_sb = ThemeFactory.make_box(accent, Color(0, 0, 0, 0), 4, 0, 0, 0)
+
+	func _draw() -> void:
+		var bf: Font = ThemeFactory.get_bold_font()
+		var by: float = 2.0
+		var bh: float = 8.0
+		var bw: float = maxf(60.0, size.x)
+		draw_style_box(_track_sb, Rect2(0, by, bw, bh))
+		var fw: float = bw * (pct / 100.0)
+		if fw > 2.0:
+			draw_style_box(_fill_sb, Rect2(1, by + 1, maxf(2.0, fw - 2.0), bh - 2.0))
+			draw_rect(Rect2(2, by + 2, maxf(1.0, fw - 4.0), 2.0), accent.lightened(0.22), true)
+		for k in range(1, 10):
+			var kx: float = bw * (float(k) / 10.0)
+			draw_line(Vector2(kx, by + 1), Vector2(kx, by + bh - 1), Color(0.20, 0.18, 0.15, 0.14), 1.0)
+		var mx: float = bw * 0.80
+		var m_col: Color = ThemeFactory.COL_AMBER_HOVER if pct >= 80.0 else ThemeFactory.COL_MUTED
+		draw_line(Vector2(mx, by - 1), Vector2(mx, by + bh + 1), m_col, 1.5)
+		draw_string(bf, Vector2(mx - 16.0, by + bh + 8.0), "80%封测", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, m_col)
+		draw_string(bf, Vector2(bw - 42.0, by + bh + 8.0), "100%发售", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, ThemeFactory.COL_GREEN_DARK)
 
 
 static func render(
-	body: VBoxContainer,
-	state: GameState,
-	data: DataLoader,
-	max_rd: int,
-	selected_cat: int,
-	focus_alloc: Array,
-	name_draft: String,
-	lead_id: int,
-	retire_prev: bool,
-	budget_tier: int,
-	rd_route: int,
-	on_select_cat: Callable,
-	on_adjust_focus: Callable,
-	on_name_changed: Callable,
-	on_select_lead: Callable,
-	on_toggle_retire: Callable,
-	on_notify: Callable,
-	on_guide_pulse: Callable,
-	on_clear_draft: Callable,
-	on_set_focus: Callable,
-	on_select_budget: Callable,
-	on_select_route: Callable,
-	on_goto_hire: Callable,
+	body: VBoxContainer, state: GameState, data: DataLoader, max_rd: int, selected_cat: int,
+	focus_alloc: Array, name_draft: String, lead_id: int, retire_prev: bool, budget_tier: int,
+	rd_route: int, on_select_cat: Callable, on_adjust_focus: Callable, on_name_changed: Callable,
+	on_select_lead: Callable, on_toggle_retire: Callable, on_notify: Callable,
+	on_guide_pulse: Callable, on_clear_draft: Callable, on_set_focus: Callable,
+	on_select_budget: Callable, on_select_route: Callable, on_goto_hire: Callable,
 	on_goto_map: Callable = Callable()
 ) -> LineEdit:
 	# 收集在职研发人员供项目主程切换
@@ -271,12 +262,22 @@ static func render(
 		if String(m.get("room", "")) == "lab":
 			lab_staff.append(m)
 
-	# 2. 在研项目「实景开发舱」（暖石展台 + 75%/100% 里程碑进度槽 + 实体浮雕战术键）
+	# 滚动区右侧微留白（避让竖向滚动条，让在研横幅与双栏工坊右侧不贴边）
+	var setup_margin: MarginContainer = MarginContainer.new()
+	setup_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	setup_margin.add_theme_constant_override("margin_right", 6)
+	body.add_child(setup_margin)
+	var setup_v: VBoxContainer = VBoxContainer.new()
+	setup_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	setup_v.add_theme_constant_override("separation", 7)
+	setup_margin.add_child(setup_v)
+
+	# 2. 在研项目「实景开发舱」（瘦身紧凑横幅 + 80%封测/100%发售里程碑槽 + 实体浮雕战术键）
 	for proj in state.active_projects:
 		var is_prio: bool = bool(proj.get("is_priority", false)) and state.active_projects.size() >= 2
 		var p_acc: Color = ThemeFactory.COL_GOLD if is_prio else ThemeFactory.COL_PRIMARY
-		var pc: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(ThemeFactory.COL_SURFACE_WARM, p_acc, Color(0.45, 0.40, 0.32, 0.045), false, 8, 4)
-		body.add_child(pc)
+		var pc: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(ThemeFactory.COL_SURFACE_WARM, p_acc, Color(0.45, 0.40, 0.32, 0.045), false, 8, 3)
+		setup_v.add_child(pc)
 		var pod_h: HBoxContainer = HBoxContainer.new()
 		pod_h.add_theme_constant_override("separation", 6)
 		pc.add_child(pod_h)
@@ -286,7 +287,7 @@ static func render(
 
 		var pv: VBoxContainer = VBoxContainer.new()
 		pv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		pv.add_theme_constant_override("separation", 3)
+		pv.add_theme_constant_override("separation", 2)
 		pod_h.add_child(pv)
 
 		var th: HBoxContainer = HBoxContainer.new()
@@ -312,13 +313,8 @@ static func render(
 		var pl: Label = UiWidgets.make_label("%s正在研发：%s（%s）" % [prio_pre, String(proj.get("name", "在研项目")), String(proj.get("category_name", cat_fallback))], 13, ThemeFactory.COL_TEXT, true)
 		th.add_child(pl)
 		var p_meta: Label = UiWidgets.make_label("主程 %s · %s · 隐患%d%% · %s%s%s%s" % [
-			p_lead_txt,
-			eta_txt,
-			proj_bugs,
-			bt_name,
-			ThemeFactory.fmt_compact_money(int(proj.get("budget", 0))),
-			" · 封测%d/2" % qa_cnt if qa_cnt > 0 else "",
-			" · 已攻坚" if extra_done else "",
+			p_lead_txt, eta_txt, proj_bugs, bt_name, ThemeFactory.fmt_compact_money(int(proj.get("budget", 0))),
+			" · 封测%d/2" % qa_cnt if qa_cnt > 0 else "", " · 已攻坚" if extra_done else "",
 		], 11, bug_col_p if proj_bugs >= 25 else ThemeFactory.COL_TEXT_SUB)
 		p_meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		p_meta.clip_text = true
@@ -331,26 +327,18 @@ static func render(
 			var p_kind_s: String = String(proj.get("kind", "software"))
 			var p_busy: Dictionary = _busy_lead_ids(state, proj_id_cap)
 			var p_cands: Array = _sorted_lab_candidates(state, lab_staff, proj_cid, p_kind_s, p_busy)
-			var opt_sw: OptionButton = _make_lead_option_button(
-				state,
-				p_cands,
-				p_lead_id,
-				proj_cid,
-				p_kind_s,
-				p_busy,
+			var opt_sw: OptionButton = _make_lead_option_button(state, p_cands, p_lead_id, proj_cid, p_kind_s, p_busy,
 				func(tid_pick: int, _idx: int) -> void:
 					if tid_pick != p_lead_id:
-						on_notify.call(OperationsSim.assign_project_lead(state, proj_id_cap, tid_pick)),
-				164.0
-			)
+						on_notify.call(OperationsSim.assign_project_lead(state, proj_id_cap, tid_pick)), 164.0)
 			opt_sw.tooltip_text = "下拉直接从全部 %d 名研发工程师中指定本项目负责人" % p_cands.size()
 			th.add_child(opt_sw)
 
-		pv.add_child(UiWidgets.GameMilestoneBar.new(float(proj["progress"]), p_acc))
+		pv.add_child(_RdMilestoneBar.new(float(proj["progress"]), p_acc))
 
 		var act_h: HFlowContainer = HFlowContainer.new()
-		act_h.add_theme_constant_override("h_separation", 5)
-		act_h.add_theme_constant_override("v_separation", 4)
+		act_h.add_theme_constant_override("h_separation", 4)
+		act_h.add_theme_constant_override("v_separation", 3)
 		pv.add_child(act_h)
 
 		var qa_cost: int = OperationsSim.project_qa_cost(proj)
@@ -358,7 +346,7 @@ static func render(
 		var is_hw_p: bool = String(proj.get("kind", "software")) == "hardware"
 		var qa_lbl: String = "样机联调" if is_hw_p else "封测除虫"
 		var b_qa: Button = Button.new()
-		b_qa.custom_minimum_size = Vector2(114, ThemeFactory.eff_btn_height(28.0))
+		b_qa.custom_minimum_size = Vector2(104, ThemeFactory.eff_btn_height(28.0))
 		if qa_cnt >= 2 or proj_bugs <= 0:
 			b_qa.text = "已除虫 (%d/2)" % qa_cnt if qa_cnt >= 2 else "零隐患"
 			b_qa.disabled = true
@@ -398,7 +386,7 @@ static func render(
 
 		var add_cost: int = maxi(4000, int(round(float(int(proj.get("budget", 20000))) * 0.35 / 500.0)) * 500)
 		var b_fund: Button = Button.new()
-		b_fund.custom_minimum_size = Vector2(124, ThemeFactory.eff_btn_height(28.0))
+		b_fund.custom_minimum_size = Vector2(114, ThemeFactory.eff_btn_height(28.0))
 		if extra_done:
 			b_fund.text = "已追加攻坚经费"
 			b_fund.disabled = true
@@ -418,7 +406,7 @@ static func render(
 			var b_pw: Button = Button.new()
 			b_pw.text = ("● " if cur_pace == pi_w else "") + String(pw_d["name"])
 			b_pw.tooltip_text = "研发节奏 · %s" % String(pw_d["desc"])
-			b_pw.custom_minimum_size = Vector2(58, ThemeFactory.eff_btn_height(28.0))
+			b_pw.custom_minimum_size = Vector2(52, ThemeFactory.eff_btn_height(28.0))
 			UiWidgets.style_console_key(b_pw, cur_pace == pi_w, ThemeFactory.COL_RED if pi_w == 2 else ThemeFactory.COL_PRIMARY, true)
 			var pi_cap: int = pi_w
 			b_pw.pressed.connect(func() -> void: on_notify.call(OperationsSim.set_project_work_pace(state, proj_id_cap, pi_cap), "click"))
@@ -443,8 +431,8 @@ static func render(
 	var vp_w_rd: float = body.get_viewport_rect().size.x if body.is_inside_tree() else 1366.0
 	var two_col_rd: bool = ThemeFactory.responsive_grid_columns(vp_w_rd, 2, 430.0) >= 2
 	var workbench: BoxContainer = HBoxContainer.new() if two_col_rd else VBoxContainer.new()
-	workbench.add_theme_constant_override("separation", 12)
-	body.add_child(workbench)
+	workbench.add_theme_constant_override("separation", 10)
+	setup_v.add_child(workbench)
 
 	var rd_name_edit: LineEdit = null
 	var sel_cat: Dictionary = data.categories_by_id.get(selected_cat, {})
@@ -477,17 +465,20 @@ static func render(
 		var cb: Button = Button.new()
 		cb.text = (short_nm + " ✓" if is_sel_c else short_nm) + ((" ·%d月" % int(lc_tile.get("months_left", 0))) if is_declining else "")
 		cb.icon = ThemeFactory.get_product_tex(cid)
+		cb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		cb.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		cb.add_theme_constant_override("icon_max_width", 18)
-		cb.add_theme_constant_override("h_separation", 4)
+		cb.add_theme_constant_override("h_separation", 5)
 		var kind_tip: String = "自研硬件 · 需代工或自建工厂" if is_hw_c else "自研软件 · 卖场直接压盘"
 		var lc_tip: String = (" · ⚠ 赛道退潮中，剩 %d 个月退出市场（%s）" % [int(lc_tile.get("months_left", 0)), String(lc_tile.get("note", ""))]) if is_declining else ""
 		cb.tooltip_text = "%s（%s）%s" % [String(c["name"]), kind_tip, lc_tip]
 		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cb.clip_text = true
 		cb.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(28.0))
-		# V2.8 统一分段签：赛道签改用「凸起象牙签 + 2px 鼠尾草绿下划线」单一形态
-		# （与选角页三步向导签、驾驶舱页签同形；赛道名与 ✓ 文案保持不变）
+		# V2.8 统一分段签：图标紧贴左对齐文案，未选中格保留轻盈细边框区分网格边界
 		ThemeFactory.style_segmented_tab(cb, is_sel_c, ThemeFactory.COL_PRIMARY, 8, 3)
+		if not is_sel_c:
+			cb.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_BORDER_LIGHT, 7, 1, 8, 3, 0))
 		cb.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		if is_declining and not is_sel_c:
 			cb.add_theme_color_override("font_color", ThemeFactory.COL_AMBER_HOVER)
@@ -519,7 +510,7 @@ static func render(
 		var eff_route: int = clampi(rd_route, 0, OperationsSim.RD_ROUTES.size() - 1)
 		var eff_dev_cost: int = OperationsSim.estimate_project_cost(state, data, sel_cid, eff_budget_tier, eff_route)
 		var ag_exp_ui: Dictionary = MarketSim.agency_category_expertise(state, sel_cid)
-		var era_bench: String = OperationsSim.category_era_benchmark(sel_cid, state.year)
+		var era_bench: String = OperationsSim.category_era_benchmark(sel_cid, state.year).replace("WYSIWYG", "所见即所得")
 		var tech_req: int = OperationsSim.category_tech_req(sel_cat)
 		var lead_member: Dictionary = ResearchPanel.find_staff_in_list(lab_staff, lead_id)
 		if lead_member.is_empty():
@@ -572,7 +563,7 @@ static func render(
 		lv.add_child(radar_scope)
 		var radar: BlueprintRadar5 = BlueprintRadar5.new()
 		radar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		radar.custom_minimum_size = Vector2(360, 104)
+		radar.custom_minimum_size = Vector2(360, 128)
 		radar.set_profile(radar_plan, radar_std)
 		radar.tooltip_text = "五维蓝图方案 vs 赛道主流标尺\n外观易用=%s / 核心性能=%s / 稳定品质=%s（三大规格维立项投入刻度 0-8；赛道标尺取该赛道规格权重）\n技术拓展=主程技术力 %d + 技术平台加持 %d 座（赛道标尺=赛道技术门槛 %d）\n商业前景=赛道景气乘数 %.2f（赛道标尺=常态景气基准 1.00）" % [
 			String(radar_names[0]) if radar_names.size() > 0 else "外观易用",
