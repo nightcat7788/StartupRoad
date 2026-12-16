@@ -64,6 +64,7 @@ func _process(_delta: float) -> bool:
 		_test_mobile_touch_and_safe_area(_city_day)
 		_test_map_ad_campaigns(_city_day)
 		_test_intro_scroll_fixes(_intro)
+		_test_commercial_foley_sfx()
 		_test_profile_store_and_platform_bridge(_data)
 		return false
 
@@ -332,6 +333,64 @@ func _test_intro_scroll_fixes(intro: IntroScrollOverlay) -> void:
 	audio.set_era_year(1984)
 	intro._finish()
 	_assert(audio.current_era == "2020s", "IntroScroll: explicit restore_era_year=2022 restores 2020s (got %s)" % audio.current_era)
+	audio.free()
+
+
+func _test_commercial_foley_sfx() -> void:
+	var expected_keys: Array = [
+		"click", "hover", "cash", "unlock", "fanfare",
+		"launch_hit", "ipo_bell", "advance", "alert",
+		"stamp", "paper", "build", "spark", "gavel", "toast",
+	]
+	_assert(AudioSynth.SFX_KEYS.size() == 15, "Foley SFX: AudioSynth.SFX_KEYS defines 15 commercial SFX keys (got %d)" % AudioSynth.SFX_KEYS.size())
+	var audio: AudioSynth = AudioSynth.new()
+	audio.allow_headless_audio = true
+	audio.muted = false
+	audio.sfx_muted = false
+	var sp: AudioStreamPlayer = AudioStreamPlayer.new()
+	audio.add_child(sp)
+	var players: Array = audio.get("_sfx_players")
+	players.append(sp)
+
+	# Override hook fallback: missing external wav/ogg returns null and falls back to procedural DSP
+	_assert(audio._load_sfx_override("nonexistent_probe_key") == null, "Foley SFX: _load_sfx_override returns null when no external wav/ogg exists")
+	_assert(audio._get_sfx_stream("unknown_sfx_key_xyz") == null, "Foley SFX: unknown SFX key returns null without crashing")
+
+	var peak_limit: int = int(ceil(AudioSynth.SFX_PEAK_CEILING * 32767.0)) + 1
+	var all_ok: bool = true
+	var bad_detail: String = ""
+	for k_v in expected_keys:
+		var k: String = String(k_v)
+		_assert(audio._load_sfx_override(k) == null, "Foley SFX: %s cleanly falls back when no external wav/ogg override is installed" % k)
+		audio.play_sfx(k)
+		var cache: Dictionary = audio.get("_sfx_cache")
+		if not cache.has(k) or not (cache[k] is AudioStreamWAV):
+			all_ok = false
+			bad_detail = "%s missing AudioStreamWAV in _sfx_cache" % k
+			break
+		var wav: AudioStreamWAV = cache[k] as AudioStreamWAV
+		var pcm: PackedByteArray = wav.data
+		var frames: int = pcm.size() / 2
+		if wav.format != AudioStreamWAV.FORMAT_16_BITS or wav.mix_rate != AudioSynth.SAMPLE_RATE or wav.stereo or wav.loop_mode != AudioStreamWAV.LOOP_DISABLED or frames < 100:
+			all_ok = false
+			bad_detail = "%s invalid WAV header/length (frames=%d)" % [k, frames]
+			break
+		var peak_abs: int = 0
+		for fi in range(frames):
+			peak_abs = maxi(peak_abs, absi(pcm.decode_s16(fi * 2)))
+		if peak_abs <= 500 or peak_abs > peak_limit:
+			all_ok = false
+			bad_detail = "%s peak out of safe range (peak=%d, limit=%d)" % [k, peak_abs, peak_limit]
+			break
+	_assert(all_ok, "Foley SFX: all 15 SFX keys synthesize non-zero peak-safe (|s|<=0.92) 16-bit PCM cached in _sfx_cache (%s)" % ("ok" if bad_detail.is_empty() else bad_detail))
+	_assert((audio.get("_sfx_cache") as Dictionary).size() == 15, "Foley SFX: _sfx_cache holds exact 15 canonical keys (got %d)" % (audio.get("_sfx_cache") as Dictionary).size())
+	_assert(sp.stream != null, "Foley SFX: play_sfx attaches synthesized stream to AudioStreamPlayer")
+	_assert(audio._get_sfx_stream("warn") == audio._get_sfx_stream("alert"), "Foley SFX: warn alias maps identically to alert stream")
+
+	# Deterministic seeded RNG verification for noise-heavy Foley keys
+	var p1: AudioStreamWAV = AudioSynth._synth_sfx_wav("paper")
+	var p2: AudioStreamWAV = AudioSynth._synth_sfx_wav("paper")
+	_assert(p1 != null and p2 != null and p1.data == p2.data, "Foley SFX: deterministic seeded RNG produces bit-identical PCM across runs")
 	audio.free()
 
 

@@ -56,6 +56,12 @@ var _sfx_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 # 四段编曲顺序：A(现有主题) → A2(变奏) → B(对比段) → A3(主题回归)
 const SECTION_ORDER: Array = ["A", "A2", "B", "A3"]
+const SFX_KEYS: Array = [
+	"click", "hover", "cash", "unlock", "fanfare",
+	"launch_hit", "ipo_bell", "advance", "alert",
+	"stamp", "paper", "build", "spark", "gavel", "toast",
+]
+const SFX_PEAK_CEILING: float = 0.92
 
 # 时代切换交叉淡入时长（秒）
 const BGM_CROSSFADE_SEC: float = 1.2
@@ -209,7 +215,7 @@ func _ready() -> void:
 		return
 	load_settings()
 	_sfx_rng.randomize()
-	for _i in range(2):
+	for _i in range(4):
 		var sp: AudioStreamPlayer = AudioStreamPlayer.new()
 		sp.volume_db = _effective_sfx_db(false)
 		add_child(sp)
@@ -497,21 +503,22 @@ func toggle_bgm() -> bool:
 func play_sfx(kind: String) -> void:
 	if muted or sfx_muted or _sfx_players.is_empty() or not _audio_enabled():
 		return
-	var stream: AudioStreamWAV = _get_sfx_wav(kind)
+	var norm_kind: String = "alert" if kind == "warn" else kind
+	var stream: AudioStream = _get_sfx_stream(norm_kind)
 	if stream == null:
 		return
 	var sp: AudioStreamPlayer = _sfx_players[_sfx_cursor % _sfx_players.size()]
 	_sfx_cursor += 1
 	sp.stream = stream
-	# 轻度音高随机扰动让高频点击/结算听感自然不机械
-	if kind in ["click", "cash", "advance", "hover"]:
+	# 轻度音高随机扰动让高频点击/拟物落印听感自然不机械
+	if norm_kind in ["click", "cash", "advance", "hover", "paper", "stamp", "build", "spark"]:
 		sp.pitch_scale = 1.0 + _sfx_rng.randf_range(-GameFeelConfig.SFX_PITCH_JITTER, GameFeelConfig.SFX_PITCH_JITTER)
 	else:
 		sp.pitch_scale = 1.0
-	sp.volume_db = _effective_sfx_db(kind == "hover")
+	sp.volume_db = _effective_sfx_db(norm_kind == "hover")
 	_sfx_play_if_device(sp)
-	# 重磅喜讯/解锁/警报时动态压低 BGM（Ducking -5.5dB），确保提示音清脆突出
-	if kind in ["fanfare", "unlock", "alert"]:
+	# 重磅喜讯/解锁/警报/敲锤/敲钟时动态压低 BGM（Ducking -5.5dB），确保提示音清脆突出
+	if norm_kind in ["fanfare", "unlock", "alert", "ipo_bell", "launch_hit", "gavel"]:
 		_duck_bgm()
 
 
@@ -674,70 +681,279 @@ func _on_bgm_ready(era_key: String, wav: AudioStream) -> void:
 		_crossfade_to(era_key)
 
 
-func _get_sfx_wav(kind: String) -> AudioStreamWAV:
+func _load_sfx_override(norm_kind: String) -> AudioStream:
+	var wav_path: String = "res://assets/audio/sfx_%s.wav" % norm_kind
+	if ResourceLoader.exists(wav_path):
+		var res_w: Resource = ResourceLoader.load(wav_path)
+		if res_w is AudioStreamWAV:
+			var wav_s: AudioStreamWAV = res_w as AudioStreamWAV
+			wav_s.loop_mode = AudioStreamWAV.LOOP_DISABLED
+			return wav_s
+		if res_w is AudioStream:
+			return res_w as AudioStream
+	var ogg_path: String = "res://assets/audio/sfx_%s.ogg" % norm_kind
+	if ResourceLoader.exists(ogg_path):
+		var res_o: Resource = ResourceLoader.load(ogg_path)
+		if res_o is AudioStreamOggVorbis:
+			(res_o as AudioStreamOggVorbis).loop = false
+			return res_o as AudioStream
+		if res_o is AudioStream:
+			return res_o as AudioStream
+	var abs_ogg: String = ProjectSettings.globalize_path(ogg_path)
+	if FileAccess.file_exists(abs_ogg):
+		var direct_ogg: AudioStreamOggVorbis = AudioStreamOggVorbis.load_from_file(abs_ogg)
+		if direct_ogg != null:
+			direct_ogg.loop = false
+			return direct_ogg
+	return null
+
+
+func _get_sfx_stream(kind: String) -> AudioStream:
 	var norm_kind: String = "alert" if kind == "warn" else kind
 	if _sfx_cache.has(norm_kind):
-		return _sfx_cache[norm_kind]
-	# 每项格式：[主频或和弦频数组, 时长(秒), 振幅, 音色模式(可选: "tone"|"bell")]
-	var notes: Array = []
+		return _sfx_cache[norm_kind] as AudioStream
+	if not (norm_kind in SFX_KEYS):
+		return null
+	var override_s: AudioStream = _load_sfx_override(norm_kind)
+	if override_s != null:
+		_sfx_cache[norm_kind] = override_s
+		return override_s
+	var wav: AudioStreamWAV = _synth_sfx_wav(norm_kind)
+	if wav != null:
+		_sfx_cache[norm_kind] = wav
+	return wav
+
+
+func _get_sfx_wav(kind: String) -> AudioStreamWAV:
+	var stream: AudioStream = _get_sfx_stream(kind)
+	return stream as AudioStreamWAV if stream is AudioStreamWAV else null
+
+
+static func _sfx_mix_modal(buf: Array[float], start_s: float, dur_s: float, partials: Array, amp: float, attack_s: float, decay_rate: float, pitch_drop: float = 0.0, drop_rate: float = 35.0) -> void:
+	var sr: float = float(SAMPLE_RATE)
+	var i0: int = clampi(int(round(start_s * sr)), 0, buf.size())
+	var count: int = mini(buf.size() - i0, maxi(1, int(round(dur_s * sr))))
+	if count <= 0 or partials.is_empty():
+		return
+	var tail_frames: int = mini(count, maxi(1, int(round(0.004 * sr))))
+	var att_s: float = maxf(0.0005, attack_s)
+	for i in range(count):
+		var t: float = float(i) / sr
+		var att: float = minf(1.0, t / att_s)
+		var tail: float = 1.0 if i < count - tail_frames else float(count - i) / float(tail_frames)
+		var env: float = att * exp(-t * decay_rate) * tail
+		var phase_shift: float = 0.0
+		if absf(pitch_drop) > 0.0001:
+			phase_shift = pitch_drop * (1.0 - exp(-t * drop_rate)) / maxf(1.0, drop_rate)
+		var val: float = 0.0
+		for p_v in partials:
+			var p: Array = p_v as Array
+			var freq: float = float(p[0])
+			var w: float = float(p[1])
+			var d_mul: float = float(p[2]) if p.size() >= 3 else 1.0
+			var p_env: float = exp(-t * decay_rate * maxf(0.0, d_mul - 1.0)) if d_mul > 1.0 else 1.0
+			val += sin(TAU * freq * (t + phase_shift)) * w * p_env
+		buf[i0 + i] += val * amp * env
+
+
+static func _sfx_mix_noise(buf: Array[float], start_s: float, dur_s: float, amp: float, hp_hz: float, lp_hz: float, attack_s: float, decay_rate: float, rng: RandomNumberGenerator, shimmer_hz: float = 0.0) -> void:
+	var sr: float = float(SAMPLE_RATE)
+	var i0: int = clampi(int(round(start_s * sr)), 0, buf.size())
+	var count: int = mini(buf.size() - i0, maxi(1, int(round(dur_s * sr))))
+	if count <= 0:
+		return
+	var lp_a: float = clampf(TAU * lp_hz / (TAU * lp_hz + sr), 0.001, 0.999)
+	var hp_a: float = clampf(sr / (TAU * hp_hz + sr), 0.001, 0.999)
+	var lp_state: float = 0.0
+	var hp_state: float = 0.0
+	var prev_in: float = 0.0
+	var tail_frames: int = mini(count, maxi(1, int(round(0.004 * sr))))
+	var att_s: float = maxf(0.0005, attack_s)
+	for i in range(count):
+		var t: float = float(i) / sr
+		var x: float = rng.randf_range(-1.0, 1.0)
+		hp_state = hp_a * (hp_state + x - prev_in)
+		prev_in = x
+		lp_state += lp_a * (hp_state - lp_state)
+		var att: float = minf(1.0, t / att_s)
+		var tail: float = 1.0 if i < count - tail_frames else float(count - i) / float(tail_frames)
+		var mod_v: float = (0.72 + 0.28 * sin(TAU * shimmer_hz * t)) if shimmer_hz > 0.0 else 1.0
+		var env: float = att * exp(-t * decay_rate) * tail * mod_v
+		buf[i0 + i] += lp_state * amp * env
+
+
+static func _sfx_mix_bell(buf: Array[float], start_s: float, dur_s: float, base_freq: float, amp: float, brightness: float = 1.0, decay_rate: float = 5.0) -> void:
+	var partials: Array = [
+		[base_freq, 0.50, 1.0],
+		[base_freq + 1.1, 0.14, 1.15],
+		[base_freq * 2.0, 0.20 * brightness, 1.45],
+		[base_freq * 2.756, 0.12 * brightness, 1.85],
+		[base_freq * 3.0, 0.08 * brightness, 2.1],
+		[base_freq * 4.07, 0.05 * brightness, 2.7],
+	]
+	_sfx_mix_modal(buf, start_s, dur_s, partials, amp, 0.0018, decay_rate)
+
+
+static func _synth_sfx_wav(norm_kind: String) -> AudioStreamWAV:
+	var dur_map: Dictionary = {
+		"click": 0.045,
+		"hover": 0.028,
+		"cash": 0.25,
+		"unlock": 0.44,
+		"fanfare": 0.50,
+		"launch_hit": 0.54,
+		"ipo_bell": 0.86,
+		"advance": 0.19,
+		"alert": 0.27,
+		"stamp": 0.18,
+		"paper": 0.18,
+		"build": 0.28,
+		"spark": 0.24,
+		"gavel": 0.32,
+		"toast": 0.25,
+	}
+	if not dur_map.has(norm_kind):
+		return null
+	var total_dur: float = float(dur_map[norm_kind])
+	var total_frames: int = maxi(1, int(round(float(SAMPLE_RATE) * total_dur)))
+	var buf: Array[float] = []
+	buf.resize(total_frames)
+	buf.fill(0.0)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = int(norm_kind.hash()) ^ 1597463007
+
 	match norm_kind:
 		"click":
-			notes = [[680.0, 0.032, 0.26]]
+			# 温润机械键帽咔嗒：瞬态微冲击 + PBT/木质腔体共振 + 轻回弹
+			_sfx_mix_noise(buf, 0.0, 0.012, 0.55, 1800.0, 6500.0, 0.0005, 190.0, rng)
+			_sfx_mix_modal(buf, 0.0, 0.036, [[430.0, 0.52, 1.0], [980.0, 0.32, 1.5], [1920.0, 0.16, 2.2]], 0.42, 0.0008, 72.0, 0.18, 95.0)
+			_sfx_mix_modal(buf, 0.013, 0.018, [[1460.0, 0.65, 1.0], [2680.0, 0.35, 1.6]], 0.12, 0.001, 120.0)
 		"hover":
-			notes = [[920.0, 0.018, 0.14]]
+			# 极轻纸面摩擦：高通柔噪擦纸 + 极轻空气感共鸣
+			_sfx_mix_noise(buf, 0.0, 0.026, 0.34, 2400.0, 5600.0, 0.004, 85.0, rng)
+			_sfx_mix_modal(buf, 0.002, 0.020, [[1120.0, 0.7, 1.0], [2240.0, 0.3, 1.6]], 0.08, 0.003, 95.0)
 		"cash":
-			notes = [[784.0, 0.050, 0.30], [[1046.5, 1318.51], 0.095, 0.34]]
-		"unlock":
-			notes = [[523.25, 0.055, 0.28], [659.25, 0.055, 0.30], [783.99, 0.055, 0.32], [987.77, 0.065, 0.32], [[1174.66, 1567.98], 0.15, 0.36]]
-		"fanfare":
-			notes = [[523.25, 0.065, 0.30], [659.25, 0.065, 0.30], [783.99, 0.065, 0.32], [[523.25, 659.25, 783.99, 1046.5], 0.22, 0.38]]
-		"launch_hit":
-			notes = [[587.33, 0.055, 0.28], [739.99, 0.055, 0.30], [880.0, 0.060, 0.32], [[587.33, 880.0, 1174.66, 1479.98], 0.26, 0.38]]
-		"ipo_bell":
-			notes = [[523.25, 0.16, 0.38, "bell"], [659.25, 0.16, 0.38, "bell"], [[523.25, 659.25, 783.99, 1046.5], 0.34, 0.40, "bell"]]
+			# 收银机弹簧叮铃 + 双硬币轻碰
+			_sfx_mix_noise(buf, 0.0, 0.025, 0.40, 900.0, 4200.0, 0.0008, 120.0, rng)
+			_sfx_mix_modal(buf, 0.0, 0.045, [[285.0, 0.65, 1.0], [640.0, 0.35, 1.6]], 0.28, 0.001, 58.0, 0.15, 70.0)
+			_sfx_mix_bell(buf, 0.022, 0.09, 2640.0, 0.30, 1.1, 24.0)
+			_sfx_mix_bell(buf, 0.066, 0.10, 3135.96, 0.28, 1.15, 22.0)
+			_sfx_mix_bell(buf, 0.095, 0.15, 1567.98, 0.36, 1.0, 11.5)
+			_sfx_mix_bell(buf, 0.102, 0.14, 2093.0, 0.24, 0.9, 13.0)
 		"advance":
-			notes = [[440.0, 0.042, 0.24], [587.33, 0.065, 0.27]]
+			# 账本翻页 + 轻稳落印
+			_sfx_mix_noise(buf, 0.0, 0.095, 0.38, 1200.0, 4600.0, 0.012, 26.0, rng, 28.0)
+			_sfx_mix_modal(buf, 0.082, 0.085, [[185.0, 0.58, 1.0], [390.0, 0.28, 1.6], [760.0, 0.14, 2.2]], 0.34, 0.002, 30.0, 0.22, 55.0)
+			_sfx_mix_modal(buf, 0.092, 0.095, [[440.0, 0.48, 1.0], [587.33, 0.52, 1.1]], 0.22, 0.004, 18.0)
 		"alert":
-			notes = [[[330.0, 392.0], 0.075, 0.32], [[261.63, 311.13], 0.11, 0.30]]
-		_:
-			return null
+			# 低沉木槌双敲（警示感而不刺耳）
+			_sfx_mix_noise(buf, 0.0, 0.018, 0.44, 650.0, 3200.0, 0.0008, 135.0, rng)
+			_sfx_mix_modal(buf, 0.0, 0.11, [[295.0, 0.54, 1.0], [610.0, 0.30, 1.6], [1140.0, 0.16, 2.3]], 0.50, 0.0012, 24.0, 0.16, 65.0)
+			_sfx_mix_noise(buf, 0.115, 0.018, 0.46, 580.0, 2900.0, 0.0008, 135.0, rng)
+			_sfx_mix_modal(buf, 0.115, 0.145, [[235.0, 0.54, 1.0], [495.0, 0.28, 1.6], [940.0, 0.18, 2.2]], 0.52, 0.0012, 20.0, 0.18, 60.0)
+		"unlock":
+			# 里程碑解锁：温润马林巴敲击琶音 + 清脆铜铃收尾
+			var u_notes: Array = [[0.0, 523.25], [0.055, 659.25], [0.110, 783.99], [0.165, 987.77]]
+			for un_v in u_notes:
+				var un: Array = un_v as Array
+				var ut: float = float(un[0])
+				var uf: float = float(un[1])
+				_sfx_mix_noise(buf, ut, 0.012, 0.22, 1600.0, 5400.0, 0.0006, 170.0, rng)
+				_sfx_mix_modal(buf, ut, 0.11, [[uf, 0.68, 1.0], [uf * 2.0, 0.22, 1.6], [uf * 3.0, 0.10, 2.4]], 0.34, 0.0015, 18.0)
+			_sfx_mix_bell(buf, 0.225, 0.21, 1174.66, 0.36, 1.0, 9.5)
+			_sfx_mix_bell(buf, 0.232, 0.20, 1567.98, 0.30, 0.95, 10.5)
+		"fanfare":
+			# 喜报铜管三连推进 + 明亮大三和弦收束
+			var f_steps: Array = [[0.0, 523.25], [0.065, 659.25], [0.130, 783.99]]
+			for fs_v in f_steps:
+				var fs: Array = fs_v as Array
+				var ft: float = float(fs[0])
+				var ff: float = float(fs[1])
+				_sfx_mix_noise(buf, ft, 0.016, 0.18, 1200.0, 4400.0, 0.001, 120.0, rng)
+				_sfx_mix_modal(buf, ft, 0.11, [[ff, 0.62, 1.0], [ff * 2.0, 0.26, 1.3], [ff * 3.0, 0.12, 1.8]], 0.34, 0.004, 14.0)
+			for cf_v in [523.25, 659.25, 783.99, 1046.50]:
+				var cf: float = float(cf_v)
+				_sfx_mix_modal(buf, 0.195, 0.295, [[cf, 0.60, 1.0], [cf * 2.0, 0.25, 1.35], [cf * 3.0, 0.15, 1.9]], 0.24, 0.006, 7.0)
+			_sfx_mix_bell(buf, 0.20, 0.28, 1046.50, 0.22, 0.9, 8.0)
+		"launch_hit":
+			# 新品首发聚光灯低频冲击 + D大调星光喝彩和弦
+			_sfx_mix_modal(buf, 0.0, 0.16, [[112.0, 0.72, 1.0], [224.0, 0.28, 1.8]], 0.48, 0.001, 16.0, 0.55, 38.0)
+			_sfx_mix_noise(buf, 0.0, 0.045, 0.36, 1500.0, 6200.0, 0.001, 65.0, rng)
+			var l_steps: Array = [[0.035, 587.33], [0.095, 739.99], [0.155, 880.0]]
+			for ls_v in l_steps:
+				var ls: Array = ls_v as Array
+				var lt: float = float(ls[0])
+				var lf: float = float(ls[1])
+				_sfx_mix_modal(buf, lt, 0.12, [[lf, 0.66, 1.0], [lf * 2.0, 0.24, 1.4], [lf * 3.0, 0.10, 2.0]], 0.30, 0.003, 14.0)
+			for lc_v in [587.33, 880.0, 1174.66, 1479.98]:
+				_sfx_mix_bell(buf, 0.215, 0.32, float(lc_v), 0.22, 1.0, 6.8)
+		"ipo_bell":
+			# 厚重交易所青铜钟三连鸣响（含木槌击钟瞬态 + 低频厚腔体 + 泛音拍频）
+			var strikes: Array = [[0.0, [523.25]], [0.17, [659.25]], [0.34, [523.25, 783.99, 1046.50]]]
+			for st_v in strikes:
+				var st_a: Array = st_v as Array
+				var st_t: float = float(st_a[0])
+				var st_fs: Array = st_a[1] as Array
+				var st_dur: float = 0.50 if st_t >= 0.30 else 0.32
+				_sfx_mix_noise(buf, st_t, 0.022, 0.42, 700.0, 3800.0, 0.0008, 120.0, rng)
+				_sfx_mix_modal(buf, st_t, 0.16, [[175.0, 0.65, 1.0], [261.63, 0.35, 1.4]], 0.30, 0.001, 16.0, 0.14, 48.0)
+				var inv_s: float = 1.0 / sqrt(float(st_fs.size()))
+				for bf_v in st_fs:
+					_sfx_mix_bell(buf, st_t, st_dur, float(bf_v), 0.44 * inv_s, 1.15, 4.4 if st_t >= 0.30 else 6.8)
+		"stamp":
+			# 签约/拍板/审批落印：厚实橡木印章压纸低沉闷响 + 抬印微吸声
+			_sfx_mix_noise(buf, 0.0, 0.032, 0.52, 480.0, 2600.0, 0.0008, 88.0, rng)
+			_sfx_mix_modal(buf, 0.0, 0.11, [[155.0, 0.58, 1.0], [340.0, 0.28, 1.6], [710.0, 0.14, 2.3]], 0.56, 0.0012, 26.0, 0.45, 58.0)
+			_sfx_mix_noise(buf, 0.062, 0.038, 0.24, 1600.0, 4800.0, 0.003, 72.0, rng)
+			_sfx_mix_modal(buf, 0.065, 0.055, [[520.0, 0.62, 1.0], [1040.0, 0.38, 1.8]], 0.16, 0.002, 42.0)
+		"paper":
+			# 报刊/年报/契约翻页：起页轻拂 + 宽幅折纸沙沙摩擦 + 落页轻弹
+			_sfx_mix_noise(buf, 0.0, 0.075, 0.34, 1600.0, 5400.0, 0.012, 28.0, rng, 22.0)
+			_sfx_mix_noise(buf, 0.048, 0.12, 0.44, 1100.0, 4500.0, 0.014, 22.0, rng, 34.0)
+			_sfx_mix_noise(buf, 0.095, 0.022, 0.28, 2200.0, 6200.0, 0.001, 110.0, rng)
+			_sfx_mix_modal(buf, 0.105, 0.048, [[360.0, 0.60, 1.0], [820.0, 0.40, 1.9]], 0.14, 0.002, 48.0, 0.12, 65.0)
+		"build":
+			# 扩建/买地/建厂木石夯击：重夯低频冲击 + 金属铁锤叮敲 + 碎石尘落
+			_sfx_mix_modal(buf, 0.0, 0.14, [[138.0, 0.62, 1.0], [315.0, 0.26, 1.5], [680.0, 0.12, 2.2]], 0.56, 0.001, 20.0, 0.58, 42.0)
+			_sfx_mix_noise(buf, 0.0, 0.055, 0.48, 650.0, 3400.0, 0.001, 52.0, rng)
+			_sfx_mix_modal(buf, 0.112, 0.14, [[485.0, 0.42, 1.0], [1180.0, 0.34, 1.4], [2440.0, 0.24, 1.9]], 0.40, 0.001, 24.0, 0.14, 72.0)
+			_sfx_mix_noise(buf, 0.112, 0.070, 0.34, 1100.0, 4600.0, 0.001, 44.0, rng, 18.0)
+		"spark":
+			# 研发立项/突破微电火花：三段微电弧噼啪 + 晶莹石英科研共振
+			_sfx_mix_noise(buf, 0.0, 0.024, 0.48, 2800.0, 8600.0, 0.0005, 115.0, rng, 90.0)
+			_sfx_mix_noise(buf, 0.028, 0.026, 0.52, 3200.0, 9200.0, 0.0005, 105.0, rng, 110.0)
+			_sfx_mix_noise(buf, 0.056, 0.028, 0.38, 2600.0, 8200.0, 0.0008, 95.0, rng, 85.0)
+			_sfx_mix_bell(buf, 0.022, 0.14, 1318.51, 0.26, 1.1, 15.0)
+			_sfx_mix_bell(buf, 0.068, 0.165, 1760.0, 0.32, 1.15, 12.0)
+			_sfx_mix_bell(buf, 0.110, 0.125, 2637.02, 0.22, 1.0, 14.0)
+		"gavel":
+			# 高管任命/并购敲锤：硬木法槌双敲音座（沉稳权威）
+			_sfx_mix_noise(buf, 0.0, 0.020, 0.52, 720.0, 3600.0, 0.0006, 140.0, rng)
+			_sfx_mix_modal(buf, 0.0, 0.13, [[215.0, 0.48, 1.0], [490.0, 0.28, 1.5], [1080.0, 0.16, 2.0], [2140.0, 0.08, 2.6]], 0.56, 0.0009, 22.0, 0.24, 68.0)
+			_sfx_mix_noise(buf, 0.132, 0.022, 0.56, 760.0, 3800.0, 0.0006, 130.0, rng)
+			_sfx_mix_modal(buf, 0.132, 0.18, [[232.0, 0.48, 1.0], [525.0, 0.28, 1.45], [1160.0, 0.16, 1.95], [2280.0, 0.08, 2.5]], 0.62, 0.0009, 17.5, 0.26, 65.0)
+		"toast":
+			# 右下角常规吐司轻柔风铃：双音暖竹/玻璃风铃（轻盈不打扰）
+			_sfx_mix_bell(buf, 0.0, 0.16, 880.0, 0.26, 0.75, 13.0)
+			_sfx_mix_bell(buf, 0.072, 0.175, 1318.51, 0.30, 0.80, 11.0)
+			_sfx_mix_noise(buf, 0.0, 0.025, 0.10, 2600.0, 6000.0, 0.005, 85.0, rng)
 
-	var total_frames: int = 0
-	for n in notes:
-		total_frames += maxi(1, int(round(float(SAMPLE_RATE) * float(n[1]))))
+	var peak_v: float = 0.0
+	for i in range(total_frames):
+		peak_v = maxf(peak_v, absf(buf[i]))
+	var gain_scale: float = (0.88 / peak_v) if peak_v > 0.88 else 1.0
 	var pcm: PackedByteArray = PackedByteArray()
 	pcm.resize(total_frames * 2)
-	var write_idx: int = 0
-	for n in notes:
-		var raw_f: Variant = n[0]
-		var freqs: Array = raw_f if raw_f is Array else [float(raw_f)]
-		var frames: int = maxi(1, int(round(float(SAMPLE_RATE) * float(n[1]))))
-		var amp: float = float(n[2])
-		var is_bell: bool = n.size() >= 4 and String(n[3]) == "bell"
-		var inv_n: float = 1.0 / maxf(1.0, sqrt(float(freqs.size())))
-		for i in range(frames):
-			var t: float = float(i) / float(SAMPLE_RATE)
-			var frac: float = float(i) / float(frames)
-			var env: float = (minf(frac * 60.0, 1.0) * exp(-frac * 3.6) * (1.0 - frac * 0.15)) if is_bell else (minf(frac * 24.0, 1.0) * pow(1.0 - frac, 1.35))
-			var wave_v: float = 0.0
-			for f_val in freqs:
-				var freq: float = float(f_val)
-				if is_bell:
-					# 金属铜钟泛音比（1 : 2 : 2.756 : 3），模拟交易所敲钟共鸣
-					wave_v += sin(TAU * freq * t) * 0.62 + sin(TAU * freq * 2.0 * t) * 0.20 + sin(TAU * freq * 2.756 * t) * 0.12 + sin(TAU * freq * 3.0 * t) * 0.06
-				else:
-					# 叠加基频 + 柔和二次/三次泛音，告别生硬单调正弦滴答
-					wave_v += sin(TAU * freq * t) * 0.76 + sin(TAU * freq * 2.0 * t) * 0.18 + sin(TAU * freq * 3.0 * t) * 0.06
-			var s: int = clampi(int(round(wave_v * inv_n * amp * env * 32767.0)), -32768, 32767)
-			pcm.encode_s16(write_idx * 2, s)
-			write_idx += 1
+	for i in range(total_frames):
+		var s_norm: float = clampf(buf[i] * gain_scale, -SFX_PEAK_CEILING, SFX_PEAK_CEILING)
+		pcm.encode_s16(i * 2, clampi(int(round(s_norm * 32767.0)), -32768, 32767))
 
 	var wav: AudioStreamWAV = AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = SAMPLE_RATE
 	wav.stereo = false
+	wav.loop_mode = AudioStreamWAV.LOOP_DISABLED
 	wav.data = pcm
-	_sfx_cache[norm_kind] = wav
 	return wav
 
 

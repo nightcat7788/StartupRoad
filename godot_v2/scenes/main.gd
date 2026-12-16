@@ -4016,7 +4016,7 @@ func _record_hof_if_eligible() -> void:
 func _open_ui_panel(pid: String, arg: int = -1) -> void:
 	if state != null and _diorama_mode:
 		_set_diorama_mode(false)
-	if _audio != null:
+	if _audio != null and not (pid in ["newspaper", "monthly_gazette", "report"]):
 		_audio.play_sfx("click")
 	if _toast_panel != null:
 		_toast_panel.visible = false
@@ -4334,6 +4334,8 @@ func _push_routine_toast(text: String, accent_col: Color, target_panel: String =
 		"ttl": ROUTINE_TOAST_TTL,
 	})
 	UiWidgets.animate_fade_in(card)
+	if _audio != null:
+		_audio.play_sfx("toast")
 
 
 func _step_routine_toasts(delta: float) -> void:
