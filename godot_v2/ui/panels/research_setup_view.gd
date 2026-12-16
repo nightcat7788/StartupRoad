@@ -553,7 +553,9 @@ static func _build_workbench_ctx(
 	}
 	var eta_prev: Dictionary = OperationsSim.estimate_project_monthly_step(state, data, est_proj_preview, 1)
 	var est_m_num: int = int(eta_prev.get("months_left", base_dev_m)) if int(eta_prev.get("months_left", 99)) < 99 else base_dev_m
+	var next_ver: int = int(pred.get("next_version", 1))
 	var focus_budget: int = int(pred.get("focus_budget", 10))
+	var eff_bench: Array = OperationsSim.effective_focus_benchmarks(sel_cat, next_ver, focus_budget)
 	var eff_focus: Array = OperationsSim.normalize_focus_alloc(focus_alloc, focus_budget)
 	var fc: Dictionary = OperationsSim.project_launch_forecast(state, data, sel_cid, eff_focus, eff_lead_id, eff_budget_tier, eff_route)
 
@@ -562,7 +564,8 @@ static func _build_workbench_ctx(
 	for i: int in range(mini(3, dims.size())):
 		var d_it0: Dictionary = dims[i] as Dictionary
 		radar_names.append(String(d_it0["name"]))
-		radar_targets.append(int(d_it0["weight"]))
+		var bw0: int = int(eff_bench[i]) if i < eff_bench.size() else int(d_it0["weight"])
+		radar_targets.append(bw0)
 
 	var plat_b_ui: Dictionary = OperationsSim.tech_platform_bonuses(state, kind_s)
 	var radar_plan: Array = []
@@ -597,6 +600,8 @@ static func _build_workbench_ctx(
 	ctx["lead_tech_v"] = lead_tech_v
 	ctx["est_m_txt"] = "约 %d 个月" % est_m_num
 	ctx["focus_budget"] = focus_budget
+	ctx["next_ver"] = next_ver
+	ctx["eff_bench"] = eff_bench
 	ctx["eff_focus"] = eff_focus
 	ctx["fc"] = fc
 	ctx["radar_names"] = radar_names

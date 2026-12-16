@@ -9,6 +9,25 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 	if ev.is_empty():
 		return
 	var ev_year: int = int(ev.get("year", state.year))
+	var ev_id: String = String(ev.get("id", ""))
+	var ev_theme: String = String(ev.get("theme", ""))
+	var raw_chain_tag: Variant = ev.get("chain_tag", "")
+	var chain_tag: String = String(raw_chain_tag) if raw_chain_tag != null else ""
+	var is_danger: bool = (ev_theme == "danger") or ev_id.begins_with("liquidity_crisis") or (chain_tag == "财务危急")
+	if is_danger:
+		var danger_bar: PanelContainer = PanelContainer.new()
+		var d_sb: StyleBoxFlat = ThemeFactory.make_box(ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_RED, 9, 1, 12, 8, 0)
+		d_sb.border_width_left = 4
+		danger_bar.add_theme_stylebox_override("panel", d_sb)
+		box.add_child(danger_bar)
+		var d_hb: HBoxContainer = HBoxContainer.new()
+		d_hb.add_theme_constant_override("separation", 10)
+		danger_bar.add_child(d_hb)
+		d_hb.add_child(UiWidgets.make_badge("⚠ 财务危急警报", ThemeFactory.COL_RED, Color.WHITE))
+		var d_msg: Label = UiWidgets.make_label("现金流已触及生死警戒线（当前现金 %s），请立即拍板流动性处置方案！" % ThemeFactory.fmt_compact_money(state.cash), 12, ThemeFactory.COL_RED_DARK, true)
+		d_msg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		d_msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		d_hb.add_child(d_msg)
 	var raw_art_key: Variant = ev.get("art_key", "")
 	var art_key: String = String(raw_art_key) if raw_art_key != null else ""
 	var b_tex: Texture2D = ThemeFactory.get_era_banner_tex(ev_year, art_key)
@@ -16,7 +35,7 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 		var art_frame: PanelContainer = PanelContainer.new()
 		art_frame.custom_minimum_size = Vector2(0, 156)
 		art_frame.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-		art_frame.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_CARD_BORDER, 11, 1, 0, 0, 4))
+		art_frame.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_RED if is_danger else ThemeFactory.COL_CARD_BORDER, 11, 2 if is_danger else 1, 0, 0, 4))
 		box.add_child(art_frame)
 
 		var art_ov: Control = Control.new()
@@ -35,19 +54,17 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 		badge_row.add_theme_constant_override("separation", ThemeFactory.SPACE_SM)
 		art_ov.add_child(badge_row)
 
-		var badge_tag: PanelContainer = UiWidgets.make_badge("【时代号外 · %d】" % ev_year, ThemeFactory.COL_SURFACE, ThemeFactory.COL_BRAND_NAVY)
+		var badge_tag: PanelContainer = UiWidgets.make_badge("【危急处置 · %d】" % ev_year if is_danger else "【时代号外 · %d】" % ev_year, ThemeFactory.COL_RED if is_danger else ThemeFactory.COL_SURFACE, Color.WHITE if is_danger else ThemeFactory.COL_BRAND_NAVY)
 		badge_row.add_child(badge_tag)
 
-		var raw_chain_tag: Variant = ev.get("chain_tag", "")
-		var chain_tag: String = String(raw_chain_tag) if raw_chain_tag != null else ""
 		if not chain_tag.is_empty():
-			var chain_badge: PanelContainer = UiWidgets.make_badge(chain_tag, ThemeFactory.COL_GOLD, ThemeFactory.COL_BRAND_NAVY)
+			var chain_badge: PanelContainer = UiWidgets.make_badge(chain_tag, ThemeFactory.COL_RED_DARK if is_danger else ThemeFactory.COL_GOLD, Color.WHITE if is_danger else ThemeFactory.COL_BRAND_NAVY)
 			badge_row.add_child(chain_badge)
 
 	var title_box: VBoxContainer = VBoxContainer.new()
 	title_box.add_theme_constant_override("separation", 5)
 	box.add_child(title_box)
-	var era_ttl: Label = UiWidgets.make_label(String(ev.get("title", "")), ThemeFactory.FONT_HERO, ThemeFactory.COL_TEXT, true)
+	var era_ttl: Label = UiWidgets.make_label(String(ev.get("title", "")), ThemeFactory.FONT_HERO, ThemeFactory.COL_RED_DARK if is_danger else ThemeFactory.COL_TEXT, true)
 	era_ttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title_box.add_child(era_ttl)
 	var dl: Label = UiWidgets.make_label(String(ev.get("desc", "")), ThemeFactory.FONT_BODY, ThemeFactory.COL_TEXT_SUB)
@@ -57,8 +74,9 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 	var choices: Array = ev.get("choices", [])
 	for i in range(choices.size()):
 		var ch: Dictionary = choices[i]
+		var act_s: String = String(ch.get("action", ""))
 		var raw_lbl: String = String(ch.get("label", "确定")).replace("-¥", "−¥").replace("- ", "−")
-		var accent_c: Color = ThemeFactory.COL_GOLD if i == 0 else (ThemeFactory.COL_PRIMARY if i == 1 else ThemeFactory.COL_AGENCY)
+		var accent_c: Color = ThemeFactory.COL_RED if act_s == "liquidity_hold" else (ThemeFactory.COL_GOLD if i == 0 else (ThemeFactory.COL_PRIMARY if i == 1 else ThemeFactory.COL_AGENCY))
 		var main_title: String = raw_lbl
 		var effect_chips: Array = []
 		var lp: int = raw_lbl.find("（")
@@ -77,6 +95,8 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 		var eff_era_c: int = ProgressionSim.effective_era_choice_cash(state, ch)
 		if eff_era_c != int(ch.get("cash", 0)):
 			effect_chips.append("时代折算：%s%s" % ["+" if eff_era_c > 0 else "−", ThemeFactory.fmt_compact_money(absi(eff_era_c))])
+		if act_s in ["winter_hunt", "cliff_buyout"]:
+			effect_chips.append("拍板后直达【商战中心 · 标准与洗牌】")
 		var aff_era: Dictionary = ProgressionSim.era_choice_affordability(state, choices, i)
 		var can_pick: bool = bool(aff_era.get("allowed", true))
 		var em_debt: int = int(aff_era.get("emergency_debt", 0))
@@ -641,6 +661,28 @@ static func _notice_card_style(sev: String) -> Dictionary:
 static func _era_choice_style(ch: Dictionary, can_pick: bool, em_debt: int) -> Dictionary:
 	if not can_pick:
 		return {"icon": "finance", "tag": "现金不足·待筹资", "bg": ThemeFactory.COL_RED_SOFT, "fg": ThemeFactory.COL_RED_DARK}
+	var act_s: String = String(ch.get("action", ""))
+	match act_s:
+		"liquidity_sell":
+			return {"icon": "finance", "tag": "紧急变卖·止血", "bg": ThemeFactory.COL_AMBER_SOFT, "fg": ThemeFactory.COL_AMBER_HOVER}
+		"liquidity_bridge":
+			return {"icon": "finance", "tag": "抵押过桥·保流", "bg": ThemeFactory.COL_AGENCY_SOFT, "fg": ThemeFactory.COL_AGENCY_DARK}
+		"liquidity_hold":
+			return {"icon": "finance", "tag": "高风险·硬扛一月", "bg": ThemeFactory.COL_RED_SOFT, "fg": ThemeFactory.COL_RED_DARK}
+		"std_fund":
+			return {"icon": "projects", "tag": "产业联盟·出资", "bg": ThemeFactory.COL_AMBER_SOFT, "fg": ThemeFactory.COL_AMBER_HOVER}
+		"std_ally":
+			return {"icon": "company", "tag": "专利授权·结盟", "bg": ThemeFactory.COL_PRIMARY_SOFT, "fg": ThemeFactory.COL_PRIMARY}
+		"std_watch":
+			return {"icon": "projects", "tag": "袖手观望·守成", "bg": ThemeFactory.COL_SURFACE_SOFT, "fg": ThemeFactory.COL_MUTED}
+		"cliff_harvest":
+			return {"icon": "market", "tag": "存量收割·提价", "bg": ThemeFactory.COL_AMBER_SOFT, "fg": ThemeFactory.COL_AMBER_HOVER}
+		"cliff_pivot":
+			return {"icon": "research", "tag": "跨品转型·押注", "bg": ThemeFactory.COL_PRIMARY_SOFT, "fg": ThemeFactory.COL_PRIMARY}
+		"cliff_buyout", "winter_hunt":
+			return {"icon": "company", "tag": "特惠抄底·直达商战", "bg": ThemeFactory.COL_AMBER_SOFT, "fg": ThemeFactory.COL_AMBER_HOVER}
+		"winter_hold":
+			return {"icon": "finance", "tag": "持币观望·避险", "bg": ThemeFactory.COL_SURFACE_SOFT, "fg": ThemeFactory.COL_MUTED}
 	if em_debt > 0 or int(ch.get("debt", 0)) > 0:
 		return {"icon": "finance", "tag": "过桥贷·防破产", "bg": ThemeFactory.COL_AMBER_SOFT, "fg": ThemeFactory.COL_AMBER_HOVER}
 	var rd_gain: float = float(ch.get("rd_perm", 0.0)) + float(ch.get("rd_boost", 0.0)) + float(ch.get("rd_progress", 0.0))

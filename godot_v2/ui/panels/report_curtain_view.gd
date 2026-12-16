@@ -290,14 +290,18 @@ static func build_curtain_card(
 	wf.set_summary(sum)
 	vb.add_child(wf)
 
-	# 3. 最多 3 条高信号亮点 / 风险直达胶囊（现金安全垫 / 盈利主力 / 成本预警）
+	# 3. 高信号亮点 / 风险直达胶囊（现金安全垫 / 盈利主力 / 成本预警 / 行业标准与断崖动态）
 	var signals: Array = _collect_signal_pills(state, data, sum, has_sum, net_op)
-	if not signals.is_empty():
+	var ind_signals: Array = _collect_industry_signal_pills(state)
+	var combined_signals: Array = signals.slice(0, 3)
+	for ind_s in ind_signals:
+		combined_signals.append(ind_s)
+	if not combined_signals.is_empty():
 		var sig_flow: HFlowContainer = HFlowContainer.new()
 		sig_flow.add_theme_constant_override("h_separation", 8)
 		sig_flow.add_theme_constant_override("v_separation", 6)
 		vb.add_child(sig_flow)
-		for sig_raw in signals.slice(0, 3):
+		for sig_raw in combined_signals:
 			var sig: Dictionary = sig_raw as Dictionary
 			sig_flow.add_child(_build_signal_pill(sig, on_open_panel, on_tab))
 
@@ -449,6 +453,45 @@ static func _collect_signal_pills(
 			})
 
 	return pills
+
+
+static func _collect_industry_signal_pills(state: GameState) -> Array:
+	if state == null:
+		return []
+	var ind_sum: Dictionary = IndustrySim.active_summary(state)
+	var out: Array = []
+	var war_pct: int = int(ind_sum.get("war_share_pct", -1))
+	var held_cnt: int = int(ind_sum.get("standards_active_count", 0))
+	var cliff_m: int = int(ind_sum.get("cliff_months_left", -1))
+	var dist_cnt: int = int(ind_sum.get("distressed_count", 0))
+	if war_pct >= 0:
+		var war_left: int = int(ind_sum.get("war_months_left", 0))
+		var war_tone: String = "good" if war_pct >= 55 else ("bad" if war_pct <= 40 else "warn")
+		out.append({
+			"text": "⚡ 标准战份额 %d%%（剩%d月）" % [war_pct, war_left],
+			"tone": war_tone,
+			"panel": "rivalry",
+		})
+	elif held_cnt > 0:
+		var roy_v: int = int(ind_sum.get("monthly_std_royalty", 0))
+		out.append({
+			"text": "★ 持标 %d 项（月授权 %s）" % [held_cnt, ThemeFactory.fmt_compact_money(roy_v)],
+			"tone": "good",
+			"panel": "rivalry",
+		})
+	if cliff_m >= 0:
+		out.append({
+			"text": "⏳ 技术断崖倒计时 %d 月" % cliff_m,
+			"tone": "warn" if cliff_m <= 6 else "info",
+			"panel": "rivalry",
+		})
+	elif dist_cnt > 0:
+		out.append({
+			"text": "🔥 寒冬6折待购 %d 家" % dist_cnt,
+			"tone": "warn",
+			"panel": "rivalry",
+		})
+	return out
 
 
 static func _build_signal_pill(sig: Dictionary, on_open_panel: Callable, on_tab: Callable) -> Control:

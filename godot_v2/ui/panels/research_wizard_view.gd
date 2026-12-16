@@ -345,7 +345,7 @@ static func _render_wizard_deck(
 		ThemeFactory.FONT_SECTION
 	))
 	_build_spec_and_radar_section(s1_v, ctx, true)
-	_build_step_nav_row(s1_v, 0, 2, "代际配额 V1=10..V5+=18 · 倒三角为该赛道历史主流标尺", on_step_jump)
+	_build_step_nav_row(s1_v, 0, 2, "代际配额 V1=10..V5+=18 · 倒三角为当前代际有效标尺", on_step_jump)
 
 	# ---------------- Step 3: ③ 团队与预算 ----------------
 	var step2_card: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(
@@ -603,12 +603,17 @@ static func _build_selected_track_preview(parent: VBoxContainer, ctx: Dictionary
 
 
 static func _build_spec_and_radar_section(parent: VBoxContainer, ctx: Dictionary, spacious: bool) -> void:
+	var state: GameState = ctx["state"] as GameState
 	var sel_cat: Dictionary = ctx["sel_cat"] as Dictionary
 	var dims: Array = ctx["dims"] as Array
 	var pred: Dictionary = ctx["pred"] as Dictionary
 	var mkt_ci: Dictionary = ctx["mkt_ci"] as Dictionary
 	var eff_focus: Array = ctx["eff_focus"] as Array
 	var focus_budget: int = int(ctx["focus_budget"])
+	var next_ver: int = int(ctx.get("next_ver", pred.get("next_version", 1)))
+	var eff_bench: Array = ctx.get("eff_bench", []) as Array
+	if eff_bench.size() < 3:
+		eff_bench = OperationsSim.effective_focus_benchmarks(sel_cat, next_ver, focus_budget)
 	var radar_names: Array = ctx["radar_names"] as Array
 	var radar_targets: Array = ctx["radar_targets"] as Array
 	var radar_plan: Array = ctx["radar_plan"] as Array
@@ -653,7 +658,7 @@ static func _build_spec_and_radar_section(parent: VBoxContainer, ctx: Dictionary
 	var ver_lbl: Label = UiWidgets.make_label("%s · %s · %s（标尺：%s）" % [String(sel_cat["name"]), ver_tag_s, pts_tag_s, era_bench], 12, ThemeFactory.COL_TEXT, true)
 	ver_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ver_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ver_lbl.tooltip_text = "%s · 市场 %s（容量 %d）\n代际研发配额：V1=10点 / V2=12点 / V3=14点 / V4=16点 / V5+=18点（达标不扣分，超标解锁卖点特质）" % [
+	ver_lbl.tooltip_text = "%s · 市场 %s（容量 %d）\n代际研发配额：V1=10点 / V2=12点 / V3=14点 / V4=16点 / V5+=18点（有效标尺同步抬升为 10/11/13/14/16，达标不扣分，超效标解锁卖点特质）" % [
 		String(pred.get("badge", "初代全新立项")), String(mkt_ci["badge"]), int(mkt_ci["capacity"])
 	]
 	ver_row.add_child(ver_lbl)
@@ -664,11 +669,11 @@ static func _build_spec_and_radar_section(parent: VBoxContainer, ctx: Dictionary
 		b_fit.custom_minimum_size = Vector2(96, ThemeFactory.eff_btn_height(28.0))
 		UiWidgets.style_console_key(b_fit, false, ThemeFactory.COL_AMBER, true)
 		b_fit.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
-		var tgt_copy: Array = OperationsSim.recommended_focus_for_category(sel_cat, focus_budget)
+		var tgt_copy: Array = OperationsSim.recommended_focus_for_category(sel_cat, focus_budget, next_ver)
 		b_fit.pressed.connect(func() -> void: on_set_focus.call(tgt_copy))
 		ver_row.add_child(b_fit)
 
-	# 三轴权重刻度打磨器（代际配额 V1=10..V5+=18，单轴 1..8，保留历史标尺倒三角）
+	# 三轴权重刻度打磨器（代际配额 V1=10..V5+=18，单轴 1..8，倒三角同步当前代际有效标尺）
 	var focus_total_rd: int = int(eff_focus[0]) + int(eff_focus[1]) + int(eff_focus[2])
 	var min_axis_rd: int = maxi(1, focus_budget - 16)
 	var max_axis_rd: int = mini(8, focus_budget - 2)
@@ -682,7 +687,8 @@ static func _build_spec_and_radar_section(parent: VBoxContainer, ctx: Dictionary
 
 	for i: int in range(mini(3, dims.size())):
 		var d_it: Dictionary = dims[i] as Dictionary
-		var mw: int = int(d_it["weight"])
+		var raw_w: int = int(d_it["weight"])
+		var mw: int = int(eff_bench[i]) if i < eff_bench.size() else raw_w
 		var my_f: int = int(eff_focus[i])
 		var dr: HBoxContainer = HBoxContainer.new()
 		dr.add_theme_constant_override("separation", 6)
@@ -691,6 +697,8 @@ static func _build_spec_and_radar_section(parent: VBoxContainer, ctx: Dictionary
 		var dl: Label = UiWidgets.make_label("%s(标%d)" % [String(d_it["name"]), mw], 12, ThemeFactory.COL_TEXT, true)
 		dl.custom_minimum_size = Vector2(108, 0)
 		dl.clip_text = true
+		if mw != raw_w:
+			dl.tooltip_text = "%s：初代基准 %d → V%d 有效标尺 %d" % [String(d_it["name"]), raw_w, next_ver, mw]
 		dr.add_child(dl)
 
 		var b_m: Button = Button.new()
@@ -735,11 +743,15 @@ static func _build_spec_and_radar_section(parent: VBoxContainer, ctx: Dictionary
 		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		dr.add_child(pl)
 
-	var grade_s: String = OperationsSim.focus_grade_label(dims, eff_focus)
-	var tb_rd: Dictionary = OperationsSim.focus_trait_bonuses(eff_focus, int(pred.get("next_version", 1)))
+	var grade_s: String = OperationsSim.focus_grade_label(dims, eff_focus, next_ver, state)
+	var tb_rd: Dictionary = OperationsSim.focus_trait_bonuses(eff_focus, next_ver, sel_cat, state)
 	var pos_tag: String = String(tb_rd.get("trait_text", ""))
 	if pos_tag.is_empty():
-		pos_tag = "均衡主流定位（单轴≥%d解锁卖点）" % int(tb_rd.get("threshold", 5))
+		var ax_th: Array = tb_rd.get("axis_thresholds", []) as Array
+		if ax_th.size() >= 3:
+			pos_tag = "均衡主流定位（各轴达 %d/%d/%d 解锁卖点）" % [int(ax_th[0]), int(ax_th[1]), int(ax_th[2])]
+		else:
+			pos_tag = "均衡主流定位（单轴≥%d解锁卖点）" % int(tb_rd.get("threshold", 5))
 	var ribbon_rd: UiWidgets.GoldenRibbonBanner = UiWidgets.GoldenRibbonBanner.new("★ %s · %s" % [pos_tag, grade_s], true)
 	ribbon_rd.tooltip_text = ribbon_rd.text_str
 	parent.add_child(ribbon_rd)

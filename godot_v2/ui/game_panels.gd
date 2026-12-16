@@ -786,13 +786,13 @@ func _refresh_panel_content() -> void:
 			V2Panels.render_era_event(
 				_modal_body, state,
 				func(ci: int) -> void:
-					var res: Dictionary = ProgressionSim.apply_era_choice(state, ci)
+					var res: Dictionary = ProgressionSim.apply_era_choice(state, ci, data)
 					if bool(res.get("ok", false)):
 						sfx_requested.emit("stamp")
-						close_panel(true)
-						state_changed.emit(String(res.get("msg", "")))
-					else:
-						_notify(res, "alert")
+						var next_p: String = String(res.get("open_panel", ""))
+						close_panel(true); state_changed.emit(String(res.get("msg", "")))
+						if not next_p.is_empty(): _rivalry_tab = 3 if next_p == "rivalry" else _rivalry_tab; open_panel(next_p)
+					else: _notify(res, "alert")
 			)
 		"npc_event":
 			var npc_kind_h: String = String(state.pending_npc_event.get("kind", ""))

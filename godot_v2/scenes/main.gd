@@ -4590,15 +4590,25 @@ func _play_era_headline_celebration() -> void:
 
 
 func _play_milestone_celebration(ev: Dictionary) -> void:
-	# ⑤ 时代目标达成 / 里程碑（0.6s 轻量）：标题与正文取自 QuestSim 事件，称号从事件正文中「」提取
+	# ⑤ 时代目标达成 / 里程碑（0.6s 轻量）：标题与正文取自事件，称号优先读 badge/label 或从「」/【】提取
 	if _celebration == null:
 		return
 	var text_s: String = String(ev.get("text", ""))
-	var badge_s: String = ""
-	var l1: int = text_s.find("「")
-	var l2: int = text_s.find("」")
-	if l1 >= 0 and l2 > l1:
-		badge_s = text_s.substr(l1 + 1, l2 - l1 - 1)
+	var badge_s: String = String(ev.get("badge", ""))
+	if badge_s.is_empty():
+		var l1: int = text_s.find("「")
+		var l2: int = text_s.find("」")
+		if l1 >= 0 and l2 > l1:
+			badge_s = text_s.substr(l1 + 1, l2 - l1 - 1)
+	if badge_s.is_empty():
+		var b1: int = text_s.find("【")
+		var b2: int = text_s.find("】")
+		if b1 >= 0 and b2 > b1:
+			badge_s = text_s.substr(b1 + 1, b2 - b1 - 1)
+	if badge_s.is_empty():
+		badge_s = String(ev.get("label", ""))
+	if badge_s.is_empty() and String(ev.get("type", "")) == "rival_overtaken_top":
+		badge_s = "中关村新王"
 	_celebration.play_milestone({
 		"title": String(ev.get("title", "")),
 		"text": text_s,
@@ -5191,6 +5201,45 @@ func _drain_notice_queue() -> bool:
 	return false
 
 
+func _collect_a4_turn_effects(evs: Array) -> Dictionary:
+	var opening_ev: Dictionary = {}
+	var major_ev: Dictionary = {}
+	var minor_nw_ev: Dictionary = {}
+	var nw_rank_raw: Variant = state.get("nw_ladder_rank") if state != null else null
+	var nw_legacy_blocked: bool = (nw_rank_raw != null and int(nw_rank_raw) < 0)
+	for ev_raw in evs:
+		var ev: Dictionary = ev_raw as Dictionary
+		var et: String = String(ev.get("type", ""))
+		if et == "opening_boom":
+			opening_ev = ev
+			_trigger_office_celebration("★ 开门红 · %s ★" % String(ev.get("product_name", "自研新品")))
+			if _city_view != null:
+				_city_view.spawn_celebration_floater("★ %s ★" % String(ev.get("title", "首销开门红")), ThemeFactory.COL_GOLD)
+				if active_view == "city":
+					_city_view.spawn_floating_gain("★ 首销开门红！", ThemeFactory.COL_GOLD_LIGHT, "store")
+					var boom_lid: int = _city_view._resolve_primary_store_landmark_id(ev)
+					if boom_lid >= 0:
+						_city_view.set_event_landmarks([boom_lid])
+		elif et == "rival_overtaken_top":
+			major_ev = ev
+			if _city_view != null:
+				_city_view.spawn_celebration_floater("★ %s ★" % String(ev.get("title", "登顶中关村")), ThemeFactory.COL_GOLD)
+		elif et == "nw_ladder_up":
+			if nw_legacy_blocked:
+				continue
+			if bool(ev.get("major", false)):
+				major_ev = ev
+			elif minor_nw_ev.is_empty():
+				minor_nw_ev = ev
+			if _city_view != null:
+				_city_view.spawn_celebration_floater("★ %s ★" % String(ev.get("title", "净资产跃升")), ThemeFactory.COL_GOLD)
+	return {
+		"opening_ev": opening_ev,
+		"major_ev": major_ev,
+		"minor_nw_ev": minor_nw_ev,
+	}
+
+
 func _on_advance_month() -> void:
 	if state == null:
 		return
@@ -5216,11 +5265,17 @@ func _on_advance_month() -> void:
 	var has_build: bool = false
 	var has_gavel: bool = false
 	var has_blockbuster: bool = false
+	var has_opening_boom: bool = false
+	var has_major_fanfare: bool = false
 	var has_fanfare: bool = false
 	var has_alert: bool = false
 	var banner_ev: Dictionary = {}
 	var grade_promo_ev: Dictionary = {}
 	var milestone_celebrated: bool = false
+	var a4_fx: Dictionary = _collect_a4_turn_effects(events)
+	var opening_ev: Dictionary = a4_fx["opening_ev"] as Dictionary
+	var major_a4_ev: Dictionary = a4_fx["major_ev"] as Dictionary
+	var minor_nw_ev: Dictionary = a4_fx["minor_nw_ev"] as Dictionary
 	for ev in events:
 		var et: String = String(ev.get("type", ""))
 		if et in ["landmark_opened", "building_completed"]:
@@ -5254,8 +5309,22 @@ func _on_advance_month() -> void:
 			if not milestone_celebrated:
 				milestone_celebrated = true
 				_play_milestone_celebration(ev)
+	if not major_a4_ev.is_empty():
+		has_major_fanfare = true
+		has_fanfare = true
+		if not milestone_celebrated:
+			milestone_celebrated = true
+			_play_milestone_celebration(major_a4_ev)
+		if banner_ev.is_empty():
+			banner_ev = major_a4_ev
+	if not opening_ev.is_empty():
+		has_opening_boom = true
+		if banner_ev.is_empty():
+			banner_ev = opening_ev
+	if not minor_nw_ev.is_empty() and banner_ev.is_empty():
+		banner_ev = minor_nw_ev
 	if _audio != null:
-		var sfx_turn: String = "launch_hit" if has_blockbuster else ("build" if has_build else ("spark" if has_unlock else ("fanfare" if has_fanfare else ("gavel" if has_gavel else ("alert" if has_alert else "advance")))))
+		var sfx_turn: String = "launch_hit" if (has_blockbuster or has_opening_boom) else ("fanfare" if has_major_fanfare else ("build" if has_build else ("spark" if has_unlock else ("fanfare" if has_fanfare else ("gavel" if has_gavel else ("alert" if has_alert else "advance"))))))
 		_audio.play_sfx(sfx_turn)
 	if has_blockbuster:
 		_trigger_blockbuster_hitstop()
@@ -5309,9 +5378,22 @@ func _on_advance_month() -> void:
 			# close_panel 经 panel_closed 会自动弹出队列里的新一期月报/重要通知：已弹出则不再叠「结算完成」提示条
 			opened_notice = _panels.visible
 		opened_notice = _drain_notice_queue() or opened_notice
+		for a4_extra in [opening_ev, major_a4_ev, minor_nw_ev]:
+			var a4_d: Dictionary = a4_extra as Dictionary
+			if a4_d.is_empty():
+				continue
+			var a4_panel: String = "market" if String(a4_d.get("type", "")) == "opening_boom" else "report"
+			_push_routine_toast("★ %s · %s" % [String(a4_d.get("title", "")), String(a4_d.get("text", ""))], ThemeFactory.COL_GOLD, a4_panel, 0)
+			if _pending_grade_banner.is_empty():
+				_pending_grade_banner = a4_d.duplicate(true)
 	else:
 		if not banner_ev.is_empty():
 			_show_milestone_banner(String(banner_ev.get("title", "重大喜讯")), String(banner_ev.get("text", "")))
+		for a4_extra in [opening_ev, major_a4_ev, minor_nw_ev]:
+			var a4_d: Dictionary = a4_extra as Dictionary
+			if not a4_d.is_empty() and a4_d != banner_ev:
+				var a4_panel: String = "market" if String(a4_d.get("type", "")) == "opening_boom" else "report"
+				_push_routine_toast("★ %s · %s" % [String(a4_d.get("title", "")), String(a4_d.get("text", ""))], ThemeFactory.COL_GOLD, a4_panel, 0)
 		if not new_ach_titles.is_empty():
 			_show_milestone_banner("成就解锁", "已解锁商业成就：%s" % "、".join(new_ach_titles))
 			if _audio != null:
@@ -5365,6 +5447,9 @@ func _on_advance_quarter(max_months: int = 3) -> void:
 	var cash_start: int = state.cash
 	var quarter_new_ach: PackedStringArray = PackedStringArray()
 	var quarter_grade_ev: Dictionary = {}
+	var quarter_opening_ev: Dictionary = {}
+	var quarter_major_a4_ev: Dictionary = {}
+	var quarter_minor_a4_ev: Dictionary = {}
 	var quarter_high_prio: bool = false
 	var quarter_dist_amt: int = 0
 	var quarter_auto_ops: int = 0
@@ -5388,6 +5473,13 @@ func _on_advance_quarter(max_months: int = 3) -> void:
 		for q_ev in evs:
 			if String((q_ev as Dictionary).get("type", "")) == "grade_promoted":
 				quarter_grade_ev = (q_ev as Dictionary).duplicate(true)
+		var q_a4: Dictionary = _collect_a4_turn_effects(evs)
+		if not (q_a4["opening_ev"] as Dictionary).is_empty():
+			quarter_opening_ev = (q_a4["opening_ev"] as Dictionary).duplicate(true)
+		if not (q_a4["major_ev"] as Dictionary).is_empty():
+			quarter_major_a4_ev = (q_a4["major_ev"] as Dictionary).duplicate(true)
+		if not (q_a4["minor_nw_ev"] as Dictionary).is_empty() and quarter_minor_a4_ev.is_empty():
+			quarter_minor_a4_ev = (q_a4["minor_nw_ev"] as Dictionary).duplicate(true)
 		var q_ach: PackedStringArray = _collect_new_achievement_titles()
 		for at_q in q_ach:
 			quarter_new_ach.append(at_q)
@@ -5477,6 +5569,17 @@ func _on_advance_quarter(max_months: int = 3) -> void:
 	var did_decade_banner: bool = _check_decade_era_transition(q_opened)
 	if _panels != null and _panels.visible and not q_opened:
 		_panels.refresh()
+	if not quarter_major_a4_ev.is_empty():
+		_play_milestone_celebration(quarter_major_a4_ev)
+	var q_banner_a4: Dictionary = quarter_major_a4_ev if not quarter_major_a4_ev.is_empty() else (quarter_opening_ev if not quarter_opening_ev.is_empty() else quarter_minor_a4_ev)
+	if not q_banner_a4.is_empty():
+		if q_opened or (_panels != null and _panels.visible):
+			var q_p_id: String = "market" if String(q_banner_a4.get("type", "")) == "opening_boom" else "report"
+			_push_routine_toast("★ %s · %s" % [String(q_banner_a4.get("title", "")), String(q_banner_a4.get("text", ""))], ThemeFactory.COL_GOLD, q_p_id, 0)
+			if _pending_grade_banner.is_empty():
+				_pending_grade_banner = q_banner_a4.duplicate(true)
+		elif quarter_grade_ev.is_empty():
+			_show_milestone_banner(String(q_banner_a4.get("title", "商业新里程")), String(q_banner_a4.get("text", "")))
 	if not quarter_grade_ev.is_empty():
 		if _city_view != null:
 			_city_view.spawn_celebration_floater("★ %s ★" % String(quarter_grade_ev.get("title", "企业评级晋升")), ThemeFactory.COL_GOLD)
@@ -5490,8 +5593,13 @@ func _on_advance_quarter(max_months: int = 3) -> void:
 		_show_milestone_banner("成就解锁", "已解锁商业成就：%s" % "、".join(quarter_new_ach))
 		if _audio != null:
 			_audio.play_sfx("unlock")
-	elif quarter_grade_ev.is_empty() and not got_ach and not did_decade_banner and _audio != null:
-		_audio.play_sfx("advance")
+	elif _audio != null and quarter_grade_ev.is_empty():
+		if not quarter_opening_ev.is_empty():
+			_audio.play_sfx("launch_hit")
+		elif not quarter_major_a4_ev.is_empty():
+			_audio.play_sfx("fanfare")
+		elif not got_ach and not did_decade_banner:
+			_audio.play_sfx("advance")
 	if not q_opened:
 		var q_net: int = state.cash - cash_start
 		if not q_should_pop:
