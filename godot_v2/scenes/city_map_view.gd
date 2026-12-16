@@ -157,7 +157,7 @@ func ensure_3d_maquette_ready() -> void:
 	_sub_vp = SubViewport.new()
 	_sub_vp.own_world_3d = true
 	_sub_vp.handle_input_locally = false
-	_sub_vp.msaa_3d = Viewport.MSAA_2X
+	_sub_vp.msaa_3d = Viewport.MSAA_2X if OS.has_feature("mobile") else Viewport.MSAA_4X
 	# 高画质仅用 MSAA：FXAA 会把窗框/铺装缝等细部整体糊化
 	_sub_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 	# 场景零点光源/聚光灯，关闭 positional shadow atlas 省去 16~64MB 闲置显存
@@ -260,24 +260,43 @@ func _sync_3d_viewport_resolution() -> void:
 		if xf_scale.x > 0.1 and xf_scale.y > 0.1:
 			phys_w = ctrl_sz.x * xf_scale.x
 			phys_h = ctrl_sz.y * xf_scale.y
+		# 兜底校准真实物理帧缓冲尺寸（解决 Windows 2K/4K HiDPI 全屏下 transform 滞后导致 3D 子视口停留在低分辨率发糊）
+		var vis_sz: Vector2 = root_vp.get_visible_rect().size
+		if vis_sz.x > 16.0 and vis_sz.y > 16.0:
+			var fb_sz: Vector2 = Vector2(root_vp.size)
+			if DisplayServer.get_name() != "headless" and not OS.has_feature("mobile"):
+				var win_sz: Vector2i = DisplayServer.window_get_size()
+				if win_sz.x > int(fb_sz.x):
+					fb_sz = Vector2(float(win_sz.x), float(win_sz.y))
+			var fb_w: float = fb_sz.x * (ctrl_sz.x / vis_sz.x)
+			var fb_h: float = fb_sz.y * (ctrl_sz.y / vis_sz.y)
+			if fb_w > phys_w:
+				phys_w = fb_w
+				phys_h = fb_h
 	var mult: float = 1.0
 	var max_w: int = 3840
 	var max_h: int = 2160
 	var is_mobile: bool = OS.has_feature("mobile")
 	match _graphics_quality:
 		"low":
-			mult = 0.72 if is_mobile else 0.80
-			max_w = 1280 if is_mobile else 1600
-			max_h = 720 if is_mobile else 900
+			mult = 0.72 if is_mobile else 0.85
+			max_w = 1280 if is_mobile else 1920
+			max_h = 720 if is_mobile else 1080
 		"medium":
 			mult = 0.90 if is_mobile else 1.0
 			max_w = 1920 if is_mobile else 2560
 			max_h = 1080 if is_mobile else 1440
 		_:
-			# 1:1 原生高清物理像素（免除 1.25× 超采显存与像素填充浪费，帧率大涨同时边缘依旧锐利）
-			mult = 1.0
-			max_w = 2400 if is_mobile else 3840
-			max_h = 1200 if is_mobile else 2160
+			# 桌面高画质锁定 2K–4K 超清渲染：1080p 自动超采至 2K(2560×1440)，2K 轻超采至 3200×1800，4K 原生 3840×2160
+			if is_mobile:
+				mult = 1.0
+				max_w = 2400
+				max_h = 1200
+			else:
+				var min_2k_mult: float = 2560.0 / maxf(1.0, phys_w)
+				mult = clampf(maxf(1.25, min_2k_mult), 1.0, 1.50) if phys_w < 3600.0 else 1.0
+				max_w = 3840
+				max_h = 2160
 	# 统一等比缩放封顶，确保超宽屏/竖屏下 SubViewport 宽高比与 TextureRect 严格一致
 	var scale_f: float = minf(mult, minf(float(max_w) / maxf(1.0, phys_w), float(max_h) / maxf(1.0, phys_h)))
 	var target_sz: Vector2i = Vector2i(
@@ -973,7 +992,7 @@ func set_graphics_quality(tier: String) -> void:
 				_sub_vp.positional_shadow_atlas_size = 0
 				_sub_vp.scaling_3d_scale = 1.0
 			_:
-				_sub_vp.msaa_3d = Viewport.MSAA_2X
+				_sub_vp.msaa_3d = Viewport.MSAA_2X if OS.has_feature("mobile") else Viewport.MSAA_4X
 				_sub_vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED
 				_sub_vp.positional_shadow_atlas_size = 0
 				_sub_vp.scaling_3d_scale = 1.0

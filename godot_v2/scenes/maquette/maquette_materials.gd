@@ -277,9 +277,9 @@ func _make_simple_mat(col: Color, rough: float = 0.75, metal: float = 0.0) -> St
 
 
 func _make_surface_pbr_textures(base_col: Color, amp: float, pore_prob: float, seed_v: int, pattern_kind: String = "plaster") -> Array:
-	# 256x256 原生 C++ Image.fill_rect + bump_map_to_normal_map 极速高清铺装/沥青/草坪/屋面 PBR 贴图（全 Mipmap，耗时 < 2ms）
-	# 铺装/沥青/草坪用 512px（更细的单元 + 更大的重复周期），其余 256px；全 Mipmap
-	var sz: int = 512 if pattern_kind in ["paving", "asphalt", "turf"] else 256
+	# 桌面端 2K/4K 升档至 1024px（铺装/沥青/草坪）与 512px（石材/砖墙/屋面/抹灰），移动端保持 512/256 保显存
+	var is_mob_tex: bool = OS.has_feature("mobile")
+	var sz: int = (512 if is_mob_tex else 1024) if pattern_kind in ["paving", "asphalt", "turf"] else (256 if is_mob_tex else 512)
 	var area_k: int = (sz / 256) * (sz / 256)
 	var img_a: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
 	var img_h: Image = Image.create(sz, sz, false, Image.FORMAT_RGBA8)
@@ -347,16 +347,16 @@ func _make_surface_pbr_textures(base_col: Color, amp: float, pore_prob: float, s
 		# 建筑屋面防水卷材拼缝 + 细碎隔热砾石纹理（彻底告别单调大灰板）
 		var seam_r: Color = base_col.darkened(0.18)
 		var ridge_r: Color = base_col.lightened(0.07)
-		for ri in range(8):
+		for ri in range(sz / 32):
 			var ry: int = ri * 32
 			img_a.fill_rect(Rect2i(0, ry, sz, 2), seam_r)
 			img_a.fill_rect(Rect2i(0, mini(sz - 1, ry + 2), sz, 1), ridge_r)
 			img_h.fill_rect(Rect2i(0, ry, sz, 2), Color(0.24, 0.24, 0.24, 1.0))
-		for ci in range(4):
+		for ci in range(sz / 64):
 			var cx: int = ci * 64
 			img_a.fill_rect(Rect2i(cx, 0, 2, sz), seam_r)
 			img_h.fill_rect(Rect2i(cx, 0, 2, sz), Color(0.28, 0.28, 0.28, 1.0))
-		for _ri in range(950):
+		for _ri in range(950 * area_k):
 			var rx: int = r.randi_range(0, sz - 2)
 			var ry2: int = r.randi_range(0, sz - 2)
 			var rc: Color = base_col.lightened(0.08) if r.randf() < 0.5 else base_col.darkened(0.10)
@@ -365,12 +365,12 @@ func _make_surface_pbr_textures(base_col: Color, amp: float, pore_prob: float, s
 			img_h.fill_rect(Rect2i(rx, ry2, 2, 2), Color(rh, rh, rh, 1.0))
 	elif pattern_kind == "earth":
 		# 整平夯实待开发建设用地（浅沙赭石平整土层 + 推土机压实细纹 + 级配碎石微粒）
-		for band_e in range(16):
+		for band_e in range(sz / 16):
 			var ey: int = band_e * 16
 			var ec: Color = base_col.lightened(0.035) if (band_e & 1) == 0 else base_col.darkened(0.035)
 			img_a.fill_rect(Rect2i(0, ey, sz, 16), ec)
 			img_h.fill_rect(Rect2i(0, ey, sz, 16), Color(0.54 if (band_e & 1) == 0 else 0.46, 0.50, 0.50, 1.0))
-		for _ei in range(1100):
+		for _ei in range(1100 * area_k):
 			var ex: int = r.randi_range(0, sz - 3)
 			var ey2: int = r.randi_range(0, sz - 3)
 			var ew: int = 2 if r.randf() < 0.7 else 3
@@ -381,10 +381,10 @@ func _make_surface_pbr_textures(base_col: Color, amp: float, pore_prob: float, s
 	elif pattern_kind == "stone":
 		# 干挂石材错缝分格（行高 32px、板长 64px，每块微色差 + 凹缝）
 		var st_seam: Color = base_col.darkened(0.13)
-		for row_s in range(8):
+		for row_s in range(sz / 32):
 			var ys: int = row_s * 32
 			var xo: int = 32 if (row_s & 1) == 1 else 0
-			for col_s in range(5):
+			for col_s in range(sz / 64 + 1):
 				var xs: int = col_s * 64 - xo
 				var jv: float = r.randf_range(-0.04, 0.04)
 				var sc_c: Color = base_col.lightened(jv) if jv >= 0.0 else base_col.darkened(-jv)
@@ -403,10 +403,10 @@ func _make_surface_pbr_textures(base_col: Color, amp: float, pore_prob: float, s
 		var mortar: Color = base_col.lerp(Color("#CFC3B2"), 0.55)
 		img_a.fill(mortar)
 		img_h.fill(Color(0.30, 0.30, 0.30, 1.0))
-		for row_b in range(32):
+		for row_b in range(sz / 8):
 			var yb: int = row_b * 8
 			var xob: int = 12 if (row_b & 1) == 1 else 0
-			for col_b in range(12):
+			for col_b in range(sz / 24 + 2):
 				var xb: int = col_b * 24 - xob
 				var jb: float = r.randf_range(-0.07, 0.07)
 				var bc: Color = base_col.lightened(jb) if jb >= 0.0 else base_col.darkened(-jb)
@@ -485,9 +485,9 @@ func _make_pbr_mat(_col: Color, tex_pair: Array, rough: float, metal: float, nor
 
 
 func _make_curtain_wall_textures(frame_col: Color, band_col: Color, glass_col: Color, glow_warm: Color, glow_cool: Color, cols: int, rows: int, seed_v: int, glass_rough: float = 0.14, frame_rough: float = 0.34, lit_prob: float = 0.12) -> Array:
-	# 512x512 原生 C++ fill_rect 超清摩天幕墙 PBR 贴图（斜角拉丝竖梃 + 橡胶压条 + 4 阶天光玻璃反射 + 室内百叶与灯带 + bump 法线，耗时 < 4ms）
-	var w: int = 512
-	var h: int = 512
+	# 桌面端 1024x1024 超清摩天幕墙 PBR 贴图（4 倍纹素密度，2K/4K 全屏近景窗棂与竖梃锐利无糊；移动端保 512x512）
+	var w: int = 512 if OS.has_feature("mobile") else 1024
+	var h: int = w
 	var img_a: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
 	var img_e: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)
 	var img_r: Image = Image.create(w, h, false, Image.FORMAT_RGBA8)

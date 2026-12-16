@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 408,
-  "uncompressed_bytes": 58166288,
+  "uncompressed_bytes": 58167325,
   "files": [
     {
       "path": ".agents/specs/20261215-endgame-score-rebalance-ui.md",
@@ -1680,8 +1680,8 @@
     },
     {
       "path": "godot_v2/project.godot",
-      "size": 5077,
-      "sha256": "0846be067972a50d72680d651f583704eaccbf1c7e1ca21e5e5dcc3a7fb2fb65"
+      "size": 5106,
+      "sha256": "1fac518f1e8cd5ed57b3e6a155f8d05e8febd95519155bd8d32bc07374d38b21"
     },
     {
       "path": "godot_v2/run_all_tests.ps1",
@@ -1700,8 +1700,8 @@
     },
     {
       "path": "godot_v2/scenes/city_map_view.gd",
-      "size": 65525,
-      "sha256": "6fd3e5551fb4d21cd006b5b61c21f6b64e516265741770bf3c7a797632d4cc16"
+      "size": 66477,
+      "sha256": "2cc59821c16fb8a388ff557dccc5babe61bc64b65685d61fedfe4b144e83c84d"
     },
     {
       "path": "godot_v2/scenes/intro_atmosphere.gd",
@@ -1740,13 +1740,13 @@
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_materials.gd",
-      "size": 44912,
-      "sha256": "3160eadc359de12bdc6a49988b9da58bb86e34cc59685b94bbfc508d618e4896"
+      "size": 44968,
+      "sha256": "63d0a65943b8b6b0556a697d90a7920b51f4d1b090c079a4671b90f10d2b51ec"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_terrain.gd",
       "size": 74512,
-      "sha256": "fd0a1ac23d84516320bd997ed0d63acd631a321640df89c68d88dd55ee1f2da5"
+      "sha256": "1076d94edf33ee56be17ce1403ccafeb7efb6edc810e2fd1c6771d9207454d80"
     },
     {
       "path": "godot_v2/scenes/maquette/maquette_traffic.gd",

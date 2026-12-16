@@ -274,8 +274,8 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 		_env.tonemap_white = 5.0 if dec_era == 0 else 6.0
 		var fog_day_arr: Array[Color] = [Color("#E8DCC4"), Color("#DCE4EC"), Color("#D6E4F0"), Color("#C2DEEE")]
 		_env.fog_light_color = fog_day_arr[clampi(dec_era, 0, 3)].lerp(Color("#C98A68"), dusk * 0.65).lerp(Color("#121D30"), n)
-		_env.fog_depth_begin = 420.0 if dec_era == 0 else (500.0 if dec_era <= 2 else 560.0)
-		_env.fog_density = lerpf(0.34, 0.46, maxf(n, dusk * 0.5))
+		_env.fog_depth_begin = 520.0 if dec_era == 0 else (600.0 if dec_era <= 2 else 660.0)
+		_env.fog_density = lerpf(0.26, 0.42, maxf(n, dusk * 0.5))
 		_env.glow_intensity = lerpf(0.06 if dec_era >= 3 else (0.03 if dec_era == 2 else 0.0), 0.24 if dec_era >= 3 else 0.22, maxf(night_glow, dusk * 0.45))
 		_env.glow_bloom = lerpf(0.02 if dec_era >= 2 else 0.0, 0.08, maxf(night_glow, dusk * 0.35))
 	if _sun != null:
