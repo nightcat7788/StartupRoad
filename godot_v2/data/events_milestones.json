@@ -2027,6 +2027,348 @@
           "sales_temp": 0.16
         }
       ]
+    },
+    {
+      "id": "chain_dotcom_1",
+      "year": 2000,
+      "month": 4,
+      "category_id": 17,
+      "sector_boost": -0.06,
+      "art_key": "event_dotcom_winter",
+      "chain_tag": "商战连续剧 · 第1/3幕",
+      "title": "【千禧网泡抄底战 · 第一幕】海外科网泡沫破裂，海淀估值腰斩",
+      "desc": "海外科技股剧烈回调，昨日门庭若市的互联网创业沙龙一夜冷清。不少烧光融资的网站正在低价甩卖服务器与核心域名，中关村同行议论纷纷：这是末日寒冬，还是十年一遇的黄金抄底期？",
+      "choices": [
+        {
+          "label": "留出专项现金池锁定优质域名与机房（-¥6万 · 声望+3 · 主攻进度+10%）",
+          "cash": -60000,
+          "rep": 3,
+          "rd_progress": 10.0,
+          "set_flag": "dotcom_act1"
+        },
+        {
+          "label": "按兵不动严守主业现金安全垫（¥0 · 声望+1 · 全员忠诚+3）",
+          "cash": 0,
+          "rep": 1,
+          "loyalty_all": 3,
+          "set_flag": "dotcom_act1"
+        }
+      ]
+    },
+    {
+      "id": "chain_dotcom_2",
+      "year": 2001,
+      "month": 3,
+      "requires_flag": "dotcom_act1",
+      "dynamic_window": true,
+      "category_id": 17,
+      "sector_boost": -0.04,
+      "art_key": "event_dotcom_winter",
+      "chain_tag": "商战连续剧 · 第2/3幕",
+      "title": "【千禧网泡抄底战 · 第二幕】寒冬散场夜：失意极客团队登门求合作",
+      "desc": "科网寒冬进入深水区，一批曾在知名门户负责高并发架构的资深工程师因东家裁撤而四散。他们带着成熟的网络协议与后台工具找上门，愿以低门槛换取一个踏实做事的研发平台。",
+      "choices": [
+        {
+          "label": "出资整建制收编核心技术班底（-¥8万 · 研发效率永久+1% · 声望+3）",
+          "cash": -80000,
+          "rep": 3,
+          "rd_perm": 0.01,
+          "set_flag": "dotcom_act2"
+        },
+        {
+          "label": "以项目制外包方式轻资产合作（¥0 · 主攻进度+8% · 声望+2）",
+          "cash": 0,
+          "rep": 2,
+          "rd_progress": 8.0,
+          "set_flag": "dotcom_act2"
+        }
+      ]
+    },
+    {
+      "id": "chain_dotcom_3",
+      "year": 2002,
+      "month": 4,
+      "requires_flag": "dotcom_act2",
+      "dynamic_window": true,
+      "category_id": 17,
+      "sector_boost": 0.06,
+      "art_key": "event_dotcom_winter",
+      "chain_tag": "商战连续剧 · 第3/3幕",
+      "title": "【千禧网泡抄底战 · 终幕】宽带春回：逆势布局迎来流量收割",
+      "desc": "经历两年凛冬洗牌，靠概念融资的泡沫玩家早已出局，而宽带普及让真正能跑通盈利的线上产品供不应求。当年寒冬里沉淀下来的域名、流量与团队，如今全成了稀缺筹码！",
+      "choices": [
+        {
+          "label": "借势变现核心线上入口与广告资源（+¥12万 · 声望+4 · 4月销量+8%）",
+          "cash": 120000,
+          "rep": 4,
+          "sales_temp": 0.08,
+          "set_flag": "dotcom_act3_done"
+        },
+        {
+          "label": "将流量反哺自有产品矩阵深挖口碑（¥0 · 全员忠诚+5 · 声望+2 · 4月销量+5%）",
+          "cash": 0,
+          "rep": 2,
+          "loyalty_all": 5,
+          "sales_temp": 0.05,
+          "set_flag": "dotcom_act3_done"
+        }
+      ]
+    },
+    {
+      "id": "chain_gfc_1",
+      "year": 2008,
+      "month": 11,
+      "category_id": 15,
+      "sector_boost": -0.06,
+      "art_key": "era_2000s",
+      "chain_tag": "商战连续剧 · 第1/3幕",
+      "title": "【金融海啸护盘战 · 第一幕】信贷急冻：海外订单一夜撤单",
+      "desc": "全球金融危机迅速传导至中关村实体产业链，银行抽贷风声鹤唳，多家外贸导向的代工与板卡商现金流吃紧。你的财务与供应链主管连夜呈上两份过冬预案，等待掌门人拍板。",
+      "choices": [
+        {
+          "label": "设立核心供应商应急预付池保不断货（-¥9万 · 声望+3 · 友商关系+6）",
+          "cash": -90000,
+          "rep": 3,
+          "rival_rel": 6,
+          "set_flag": "gfc_act1"
+        },
+        {
+          "label": "推行精益排产与零库存敏捷周转（¥0 · 声望+2 · 全员忠诚+3）",
+          "cash": 0,
+          "rep": 2,
+          "loyalty_all": 3,
+          "set_flag": "gfc_act1"
+        }
+      ]
+    },
+    {
+      "id": "chain_gfc_2",
+      "year": 2009,
+      "month": 6,
+      "requires_flag": "gfc_act1",
+      "dynamic_window": true,
+      "category_id": 15,
+      "sector_boost": 0.04,
+      "art_key": "era_2000s",
+      "chain_tag": "商战连续剧 · 第2/3幕",
+      "title": "【金融海啸护盘战 · 第二幕】外销遇冷，内需下乡与政企招标齐发",
+      "desc": "国内扩大内需与信息下乡工程全面铺开，三四线城市与县域政企采购迅速补上外贸缺口。部分友商因前期砍光渠道人员而无力承接，此刻正是切换内销主战场的绝佳窗口。",
+      "choices": [
+        {
+          "label": "重铺华北与二三线政企直供渠道网（-¥10万 · 4月销量+10% · 声望+3）",
+          "cash": -100000,
+          "rep": 3,
+          "sales_temp": 0.1,
+          "set_flag": "gfc_act2"
+        },
+        {
+          "label": "借现有经销商联合竞标严控费用（¥0 · 声望+2 · 4月销量+5%）",
+          "cash": 0,
+          "rep": 2,
+          "sales_temp": 0.05,
+          "set_flag": "gfc_act2"
+        }
+      ]
+    },
+    {
+      "id": "chain_gfc_3",
+      "year": 2010,
+      "month": 4,
+      "requires_flag": "gfc_act2",
+      "dynamic_window": true,
+      "category_id": 15,
+      "sector_boost": 0.06,
+      "art_key": "era_2000s",
+      "chain_tag": "商战连续剧 · 第3/3幕",
+      "title": "【金融海啸护盘战 · 终幕】逆周期突围：海淀实业版图重排座次",
+      "desc": "历经一年半的风暴洗礼，全球市场回暖。危局中始终稳住交付与信誉的你赢得产业链上下游一致信赖，原本属于退场友商的优质大客户纷纷主动抛来长期框架协议！",
+      "choices": [
+        {
+          "label": "顺势签下年度政企战略大单兑现红利（+¥16万 · 声望+4 · 全员忠诚+4）",
+          "cash": 160000,
+          "rep": 4,
+          "loyalty_all": 4,
+          "set_flag": "gfc_act3_done"
+        },
+        {
+          "label": "以稳健口碑换取研发协同与技术共建（¥0 · 研发效率永久+1% · 声望+2）",
+          "cash": 0,
+          "rep": 2,
+          "rd_perm": 0.01,
+          "set_flag": "gfc_act3_done"
+        }
+      ]
+    },
+    {
+      "id": "chain_mobile_1",
+      "year": 2012,
+      "month": 5,
+      "category_id": 18,
+      "sector_boost": 0.05,
+      "art_key": "event_mobile_wave",
+      "chain_tag": "商战连续剧 · 第1/3幕",
+      "title": "【移动入口补贴战 · 第一幕】PC 旧船票能否登上移动新巨轮？",
+      "desc": "智能手机出货量首次逼近桌面电脑，海淀软件园里每天都有新团队靠一款轻量应用撬动百万装机。内部老臣主张稳守桌面利润，少壮派则呼吁立刻成立移动独立突击队抢占超级移动入口。",
+      "choices": [
+        {
+          "label": "抽调精锐单列预算抢跑移动入口底座（-¥12万 · 研发效率永久+1% · 声望+3）",
+          "cash": -120000,
+          "rep": 3,
+          "rd_perm": 0.01,
+          "set_flag": "mobile_act1"
+        },
+        {
+          "label": "先做现有主力产品的移动端适配版（¥0 · 主攻进度+8% · 声望+1）",
+          "cash": 0,
+          "rep": 1,
+          "rd_progress": 8.0,
+          "set_flag": "mobile_act1"
+        }
+      ]
+    },
+    {
+      "id": "chain_mobile_2",
+      "year": 2013,
+      "month": 9,
+      "requires_flag": "mobile_act1",
+      "dynamic_window": true,
+      "category_id": 18,
+      "sector_boost": 0.06,
+      "art_key": "event_mobile_wave",
+      "chain_tag": "商战连续剧 · 第2/3幕",
+      "title": "【移动入口补贴战 · 第二幕】百城红包与装机补贴硝烟四起",
+      "desc": "资本热钱涌入移动支付生态与分发渠道，多家友商联手推出高额补贴拉新，街头巷尾贴满扫码立减海报。是否跟进烧钱换取装机留存，成了整个秋天中关村最滚烫的赌局。",
+      "choices": [
+        {
+          "label": "精准投放高校与商圈移动生态补贴（-¥14万 · 4月销量+12% · 声望+3）",
+          "cash": -140000,
+          "rep": 3,
+          "sales_temp": 0.12,
+          "set_flag": "mobile_act2"
+        },
+        {
+          "label": "拒绝无底洞烧钱，靠产品口碑自然留存（¥0 · 全员忠诚+4 · 声望+2）",
+          "cash": 0,
+          "rep": 2,
+          "loyalty_all": 4,
+          "set_flag": "mobile_act2"
+        }
+      ]
+    },
+    {
+      "id": "chain_mobile_3",
+      "year": 2014,
+      "month": 11,
+      "requires_flag": "mobile_act2",
+      "dynamic_window": true,
+      "category_id": 18,
+      "sector_boost": 0.07,
+      "art_key": "event_mobile_wave",
+      "chain_tag": "商战连续剧 · 第3/3幕",
+      "title": "【移动入口补贴战 · 终幕】尘埃落定：超级移动入口格局定型",
+      "desc": "历时两年的补贴肉搏战迎来终局，盲目烧钱的对手因现金枯竭陆续退出补贴阵营，而沉淀出高频刚需场景与移动支付生态闭环的赢家，正式坐享亿级用户的长期复利！",
+      "choices": [
+        {
+          "label": "开放移动入口分发合作收取生态分成（+¥20万 · 声望+4 · 4月销量+8%）",
+          "cash": 200000,
+          "rep": 4,
+          "sales_temp": 0.08,
+          "set_flag": "mobile_act3_done"
+        },
+        {
+          "label": "联合海淀中小开发者共建开放生态（¥0 · 友商关系+8 · 声望+3）",
+          "cash": 0,
+          "rep": 3,
+          "rival_rel": 8,
+          "set_flag": "mobile_act3_done"
+        }
+      ]
+    },
+    {
+      "id": "chain_chip_1",
+      "year": 2018,
+      "month": 6,
+      "category_id": 16,
+      "sector_boost": -0.05,
+      "art_key": "event_chip_breakthrough",
+      "chain_tag": "商战连续剧 · 第1/3幕",
+      "title": "【芯魂自主突围战 · 第一幕】海外代工断供预警，核心器件亮红灯",
+      "desc": "一纸海外出口管制清单震动整个科技圈！关键主控芯片与工业设计工具面临断供风险，中关村硬件与基础软件企业人人自危。此刻是花钱囤货备胎，还是咬牙启动国产替代清单？",
+      "choices": [
+        {
+          "label": "紧急启动核心器件备胎与国产适配评估（-¥15万 · 声望+3 · 主攻进度+12%）",
+          "cash": -150000,
+          "rep": 3,
+          "rd_progress": 12.0,
+          "set_flag": "chip_act1"
+        },
+        {
+          "label": "盘点现有元器件库存并优化软件兼容层（¥0 · 声望+2 · 全员忠诚+3）",
+          "cash": 0,
+          "rep": 2,
+          "loyalty_all": 3,
+          "set_flag": "chip_act1"
+        }
+      ]
+    },
+    {
+      "id": "chain_chip_2",
+      "year": 2019,
+      "month": 5,
+      "requires_flag": "chip_act1",
+      "dynamic_window": true,
+      "category_id": 16,
+      "sector_boost": 0.05,
+      "art_key": "event_chip_breakthrough",
+      "chain_tag": "商战连续剧 · 第2/3幕",
+      "title": "【芯魂自主突围战 · 第二幕】学院路灯火通明：产学研联合攻坚",
+      "desc": "断供压力倒逼全产业链抱团，学院路重点实验室与国产芯片联盟主动向贵司递来联合攻关协议：只要拿下指令集编译器与驱动层关键突破，就能彻底摆脱海外单点卡脖子！",
+      "choices": [
+        {
+          "label": "注资共建国产芯片联盟联合攻坚实验室（-¥18万 · 研发效率永久+1.5% · 声望+4）",
+          "cash": -180000,
+          "rep": 4,
+          "rd_perm": 0.015,
+          "set_flag": "chip_act2"
+        },
+        {
+          "label": "派驻核心工程师参与开源工具链共建（¥0 · 主攻进度+10% · 声望+2）",
+          "cash": 0,
+          "rep": 2,
+          "rd_progress": 10.0,
+          "set_flag": "chip_act2"
+        }
+      ]
+    },
+    {
+      "id": "chain_chip_3",
+      "year": 2020,
+      "month": 6,
+      "requires_flag": "chip_act2",
+      "dynamic_window": true,
+      "category_id": 16,
+      "sector_boost": 0.08,
+      "art_key": "event_chip_breakthrough",
+      "chain_tag": "商战连续剧 · 第3/3幕",
+      "title": "【芯魂自主突围战 · 终幕】自主芯魂点亮：全栈国产化反杀破局",
+      "desc": "历经两年昼夜攻关，首批量产自主主控芯片与全栈国产驱动顺利通过严苛压力测试！金融、能源与政务信创大单雪片般飞来，中关村见证了又一次硬核实业的逆风翻盘！",
+      "choices": [
+        {
+          "label": "正式发布自主芯魂生态并兑现信创首单（+¥26万 · 声望+4 · 4月销量+10%）",
+          "cash": 260000,
+          "rep": 4,
+          "sales_temp": 0.1,
+          "set_flag": "chip_act3_done"
+        },
+        {
+          "label": "将自主驱动框架开源回馈国产芯片联盟（¥0 · 友商关系+8 · 全员忠诚+5 · 声望+3）",
+          "cash": 0,
+          "rep": 3,
+          "rival_rel": 8,
+          "loyalty_all": 5,
+          "set_flag": "chip_act3_done"
+        }
+      ]
     }
   ],
   "milestones": [

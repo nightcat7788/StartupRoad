@@ -193,12 +193,19 @@ static func check_era_events(state: GameState, data: DataLoader, events: Array) 
 					rec_e["capacity"] = clampi(int(round(float(cur_c_e) * (1.0 + boost * 0.45))), int(round(float(base_c_e) * 0.45)), base_c_e * 12)
 					rec_e["trend_pct"] = snappedf(float(rec_e.get("trend_pct", 0.0)) + boost * 10.0, 0.1)
 					state.category_markets[ck_e] = rec_e
-			events.append({
+			var ev_out: Dictionary = {
 				"type": "era_event",
 				"room": "boss",
 				"title": String(ev.get("title", "时代大事件")),
 				"text": String(ev.get("desc", "")),
-			})
+			}
+			var ev_art_key: String = String(ev.get("art_key", ""))
+			if not ev_art_key.is_empty():
+				ev_out["art_key"] = ev_art_key
+			var ev_chain_tag: String = String(ev.get("chain_tag", ""))
+			if not ev_chain_tag.is_empty():
+				ev_out["chain_tag"] = ev_chain_tag
+			events.append(ev_out)
 			return
 	check_highlight_decisions(state, data, events)
 
@@ -231,6 +238,7 @@ static func check_highlight_decisions(state: GameState, data: DataLoader, events
 		hl_ev = {
 			"id": hl_key,
 			"is_highlight": true,
+			"art_key": "event_ipo_gong",
 			"year": state.year,
 			"month": state.month,
 			"title": "【高光拍板】公司已达科创板 IPO 敲钟门槛！",
@@ -275,6 +283,7 @@ static func check_highlight_decisions(state: GameState, data: DataLoader, events
 		hl_ev = {
 			"id": hl_key,
 			"is_highlight": true,
+			"art_key": "event_ai_compute",
 			"year": state.year,
 			"month": state.month,
 			"title": "【高光拍板】最后三年终局冲刺：定鼎 43 年传奇！",
@@ -287,12 +296,16 @@ static func check_highlight_decisions(state: GameState, data: DataLoader, events
 	if not hl_ev.is_empty():
 		state.story_flags[hl_key] = true
 		state.pending_era_event = hl_ev
-		events.append({
+		var hl_out: Dictionary = {
 			"type": "highlight_decision",
 			"room": "boss",
 			"title": String(hl_ev["title"]),
 			"text": String(hl_ev["desc"]),
-		})
+		}
+		var hl_art_key: String = String(hl_ev.get("art_key", ""))
+		if not hl_art_key.is_empty():
+			hl_out["art_key"] = hl_art_key
+		events.append(hl_out)
 
 
 static func protagonist_goal_info(state: GameState, data: DataLoader) -> Dictionary:
@@ -435,9 +448,11 @@ static func apply_era_choice(state: GameState, choice_idx: int) -> Dictionary:
 	if not set_f.is_empty():
 		state.story_flags[set_f] = true
 	var was_highlight: bool = bool(state.pending_era_event.get("is_highlight", false))
+	var ev_chain_tag_done: String = String(state.pending_era_event.get("chain_tag", ""))
 	state.pending_era_event = {}
 	var ch_short: String = String(ch.get("label", "")).split("（")[0].split("(")[0].strip_edges()
-	state.add_chronicle("高光拍板" if was_highlight else "时代抉择", "面对【%s】，拍板执行「%s」" % [title, ch_short])
+	var chron_cat: String = "高光拍板" if was_highlight else ("商战连续剧" if not ev_chain_tag_done.is_empty() else "时代抉择")
+	state.add_chronicle(chron_cat, "面对【%s】，拍板执行「%s」" % [title, ch_short])
 	state.record_decision("highlight" if was_highlight else "era_event", title, ch_short, {
 		"summary": "拍板「%s」（声望 %s）" % [ch_short, GameState.fmt_rep_delta(state.rep_last_delta)],
 		"tone": "good" if r_delta >= 0 else "warn",
