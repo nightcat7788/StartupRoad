@@ -56,6 +56,7 @@ var _current_arg: int = -1
 var _estate_tab: int = 0
 var _build_rush_mode: bool = false
 var _market_tab: int = 0
+var _reset_md_scroll_next: bool = false
 var _talent_tab: int = 1
 var _poach_target_room: String = "lab"
 var _rivalry_tab: int = 0
@@ -530,6 +531,7 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 		_modal_scroll.scroll_vertical = 0
 	if _drawer_scroll != null:
 		_drawer_scroll.scroll_vertical = 0
+	_reset_md_scroll_next = true
 	refresh()
 	if is_drawer:
 		if _drawer_card.has_meta("_drawer_tw"):
@@ -627,11 +629,15 @@ func _dock_modal_action(action_name: String) -> void:
 		action.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_modal_action_margin.visible = true
 func refresh() -> void:
+	var md_ctx: String = "%s:%d:%d:%d" % [_current_panel, _market_tab, _talent_tab, _estate_tab]
+	var md_snap: Dictionary = {} if _reset_md_scroll_next else UiWidgets.capture_master_detail_scroll(_modal_body, md_ctx)
+	_reset_md_scroll_next = false
 	UiWidgets.clear_master_nav()
 	if _modal_body != null:
 		_modal_body.size_flags_vertical = Control.SIZE_FILL
 	_refresh_panel_content()
 	_fit_master_detail_layout()
+	UiWidgets.restore_master_detail_scroll(_modal_body, md_snap, md_ctx)
 	var active_root: Node = _drawer_body if _current_panel == "landmark" else _modal_body
 	if active_root != null:
 		UiWidgets.strip_button_focus(active_root)
@@ -941,8 +947,11 @@ func _render_market_panel() -> void:
 	MarketPanel.render(
 		_modal_body, state, data, _market_tab,
 		func(idx: int) -> void:
-			_market_tab = idx
-			_switch_tab_and_refresh(),
+			if idx == _market_tab:
+				refresh()
+			else:
+				_market_tab = idx
+				_switch_tab_and_refresh(),
 		_notify, open_panel, func(role: String) -> void: _goto_map_for_role(role),
 		_guide_pulse, _start_upgrade_for_product, func() -> void: map_view_requested.emit("ad_showcase")
 	)
@@ -1022,8 +1031,8 @@ func _render_talent_panel() -> void:
 	TalentPanel.render(
 		_modal_body, state, data, _talent_tab,
 		func(tidx: int) -> void:
-			_talent_tab = tidx
-			_switch_tab_and_refresh(),
+			if tidx == _talent_tab: refresh()
+			else: _talent_tab = tidx; _switch_tab_and_refresh(),
 		_notify, func(tid: int) -> void: open_panel("staff_chat", tid),
 		_guide_pulse, func(tid: int) -> void: open_panel("poach_negotiate", tid)
 	)

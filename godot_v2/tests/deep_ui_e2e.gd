@@ -6,6 +6,8 @@ var _main: Control = null
 var _passed: int = 0
 var _failed: int = 0
 var _pulse_probe: Button = null
+var _shelf_scroll_target_y: int = 0
+var _shelf_scroll_target_idx: int = -1
 
 
 func _assert(cond: bool, label: String) -> void:
@@ -2366,6 +2368,69 @@ func _process(_delta: float) -> bool:
 			ov_ex.call("_rebuild_staff_rail")
 		_assert(int(st_q.executives.get("cto", -1)) == -1 and TalentSim.effective_monthly_salary(st_q, leg_ex) == 2000 and (rail_ex == null or _find_label_by_substr(rail_ex, "CTO") == null), "Executive UI 7: clicking '卸任' clears executives.cto=-1, restores base salary, and removes CTO badge")
 		panels_q.call("close_panel", true)
+
+		# 回归守卫：我的在售货架滚动到底部后点击商品不丢滚动位置与高亮聚焦
+		st_q.cash = 5000000
+		st_q.office_facilities["sales"] = 3
+		for p_raw_s in MarketSim.available_catalog(st_q, data_q):
+			MarketSim.sign_agency(st_q, data_q, int((p_raw_s as Dictionary).get("pid", 0)), 30)
+		while st_q.own_products.size() < 10:
+			var oi_s: int = st_q.own_products.size()
+			st_q.own_products.append({
+				"id": 9960 + oi_s, "name": "滚动验证品%d" % oi_s, "category_id": 1, "kind": "software",
+				"score": 80, "quality": 80, "stock": 40, "sell_price": 1600, "unit_cost": 400, "price": 1600,
+				"months_on_market": 1, "total_sold": 10, "total_rev": 16000, "total_profit": 12000,
+				"dev_cost": 10000, "ad_tier": 0, "version": 1,
+			})
+		MarketShelfView.shelf_filter = "all"
+		MarketShelfView.shelf_page = "live"
+		_main.call("_open_ui_panel", "market", 0)
+		return false
+
+	if _step == 44:
+		var panels_sc: Control = _main.get("_panels")
+		var l_sc: ScrollContainer = panels_sc.find_child("MasterLeftScroll", true, false) as ScrollContainer
+		var l_vb: Node = panels_sc.find_child("MasterLeftVBox", true, false)
+		var rows_sc: Array = _collect_master_rows(l_vb)
+		if l_sc != null and rows_sc.size() >= 6:
+			var vsb_sc: VScrollBar = l_sc.get_v_scroll_bar()
+			l_sc.scroll_vertical = int(maxf(0.0, vsb_sc.max_value - vsb_sc.page))
+			_shelf_scroll_target_y = l_sc.scroll_vertical
+			_shelf_scroll_target_idx = rows_sc.size() - 1
+		return false
+
+	if _step == 45:
+		var panels_sc2: Control = _main.get("_panels")
+		var l_vb2: Node = panels_sc2.find_child("MasterLeftVBox", true, false)
+		var rows_sc2: Array = _collect_master_rows(l_vb2)
+		if _shelf_scroll_target_idx >= 0 and _shelf_scroll_target_idx < rows_sc2.size():
+			var last_r: Control = rows_sc2[_shelf_scroll_target_idx] as Control
+			var cpos: Vector2 = last_r.get_global_rect().get_center()
+			var ev_d: InputEventMouseButton = InputEventMouseButton.new()
+			ev_d.button_index = MOUSE_BUTTON_LEFT
+			ev_d.pressed = true
+			ev_d.position = last_r.size * 0.5
+			ev_d.global_position = cpos
+			last_r.gui_input.emit(ev_d)
+			var ev_u: InputEventMouseButton = InputEventMouseButton.new()
+			ev_u.button_index = MOUSE_BUTTON_LEFT
+			ev_u.pressed = false
+			ev_u.position = last_r.size * 0.5
+			ev_u.global_position = cpos
+			last_r.gui_input.emit(ev_u)
+		return false
+
+	if _step == 48:
+		var panels_sc3: Control = _main.get("_panels")
+		var l_sc3: ScrollContainer = panels_sc3.find_child("MasterLeftScroll", true, false) as ScrollContainer
+		var l_vb3: Node = panels_sc3.find_child("MasterLeftVBox", true, false)
+		var rows_sc3: Array = _collect_master_rows(l_vb3)
+		var sel_i3: int = -1
+		for i3 in range(rows_sc3.size()):
+			if bool((rows_sc3[i3] as Control).get_meta("is_selected", false)):
+				sel_i3 = i3
+		_assert(_shelf_scroll_target_y > 50 and l_sc3 != null and abs(l_sc3.scroll_vertical - _shelf_scroll_target_y) <= 2 and sel_i3 == _shelf_scroll_target_idx, "Market Shelf Scroll: clicking bottom item preserves left scroll (%d vs %d) and selection (%d/%d)" % [l_sc3.scroll_vertical if l_sc3 != null else -1, _shelf_scroll_target_y, sel_i3, _shelf_scroll_target_idx])
+		panels_sc3.call("close_panel", true)
 
 		_assert(_completed_steps == 21, "P0-1 Step Sentinel: all 21 E2E steps completed without silent skip (%d/21)" % _completed_steps)
 		print("DEEP_UI_E2E_SENTINEL: steps=%d/21" % _completed_steps)

@@ -2287,6 +2287,7 @@ static func make_score_diagnosis_card(
 # ==============================================================================
 const MASTER_DETAIL_NARROW_BP: float = 960.0
 static var _master_nav_cb: Callable = Callable()
+static var _master_nav_just_stepped: bool = false
 
 
 static func register_master_nav(on_step: Callable) -> void:
@@ -2300,10 +2301,102 @@ static func clear_master_nav() -> void:
 static func step_master_nav(delta: int) -> bool:
 	if delta == 0 or not _master_nav_cb.is_valid():
 		return false
+	_master_nav_just_stepped = true
 	var res: Variant = _master_nav_cb.call(delta)
 	if res is bool:
 		return bool(res)
 	return true
+
+
+static func _find_md_split_node(node: Node) -> Control:
+	if node == null:
+		return null
+	if node is Control and node.has_meta("master_detail_split"):
+		return node as Control
+	for ch in node.get_children():
+		var found: Control = _find_md_split_node(ch)
+		if found != null:
+			return found
+	return null
+
+
+static func _find_selected_master_row(left_vbox: Node) -> Dictionary:
+	var out: Dictionary = {"idx": -1, "row": null}
+	if left_vbox == null:
+		return out
+	var row_i: int = 0
+	for ch in left_vbox.get_children():
+		if ch is Control and ch.has_meta("master_list_row"):
+			if bool(ch.get_meta("is_selected", false)):
+				out["idx"] = row_i
+				out["row"] = ch
+				return out
+			row_i += 1
+	return out
+
+
+static func capture_master_detail_scroll(container: Node, ctx_key: String) -> Dictionary:
+	var ensure_sel: bool = _master_nav_just_stepped
+	_master_nav_just_stepped = false
+	var split: Control = _find_md_split_node(container)
+	if split == null:
+		return {}
+	var l_scroll: ScrollContainer = split.find_child("MasterLeftScroll", true, false) as ScrollContainer
+	var r_scroll: ScrollContainer = split.find_child("MasterRightScroll", true, false) as ScrollContainer
+	var l_vbox: Node = split.find_child("MasterLeftVBox", true, false)
+	var sel_d: Dictionary = _find_selected_master_row(l_vbox)
+	return {
+		"ctx": ctx_key,
+		"name": String(split.name),
+		"left_y": l_scroll.scroll_vertical if l_scroll != null else 0,
+		"right_y": r_scroll.scroll_vertical if r_scroll != null else 0,
+		"sel_idx": int(sel_d["idx"]),
+		"ensure_sel": ensure_sel,
+	}
+
+
+static func restore_master_detail_scroll(container: Node, snap: Dictionary, ctx_key: String) -> void:
+	if snap.is_empty() or String(snap.get("ctx", "")) != ctx_key:
+		return
+	var split: Control = _find_md_split_node(container)
+	if split == null or String(split.name) != String(snap.get("name", "")):
+		return
+	var l_scroll: ScrollContainer = split.find_child("MasterLeftScroll", true, false) as ScrollContainer
+	var r_scroll: ScrollContainer = split.find_child("MasterRightScroll", true, false) as ScrollContainer
+	var l_vbox: Node = split.find_child("MasterLeftVBox", true, false)
+	var sel_d: Dictionary = _find_selected_master_row(l_vbox)
+	var new_sel_idx: int = int(sel_d["idx"])
+	var new_sel_row: Control = sel_d["row"] as Control
+	var left_y: int = int(snap.get("left_y", 0))
+	var right_y: int = int(snap.get("right_y", 0)) if (new_sel_idx >= 0 and new_sel_idx == int(snap.get("sel_idx", -1))) else 0
+	var ensure_sel: bool = bool(snap.get("ensure_sel", false))
+	if left_y <= 0 and right_y <= 0 and not ensure_sel:
+		return
+	var user_touched: Array[bool] = [false]
+	var mark_touched: Callable = func(ev: InputEvent) -> void:
+		if ev is InputEventMouseButton or ev is InputEventPanGesture:
+			user_touched[0] = true
+	var apply_scroll: Callable = func() -> void:
+		if user_touched[0]:
+			return
+		if is_instance_valid(l_scroll):
+			if left_y > 0:
+				l_scroll.scroll_vertical = left_y
+			if ensure_sel and is_instance_valid(new_sel_row):
+				l_scroll.ensure_control_visible(new_sel_row)
+		if right_y > 0 and is_instance_valid(r_scroll):
+			r_scroll.scroll_vertical = right_y
+	if is_instance_valid(l_scroll):
+		l_scroll.gui_input.connect(mark_touched)
+		l_scroll.sort_children.connect(apply_scroll, Object.CONNECT_ONE_SHOT)
+		apply_scroll.call_deferred()
+		if l_scroll.is_inside_tree():
+			var tree: SceneTree = l_scroll.get_tree()
+			tree.process_frame.connect(func() -> void:
+				apply_scroll.call()
+				if not user_touched[0] and is_instance_valid(l_scroll) and l_scroll.is_inside_tree():
+					l_scroll.get_tree().process_frame.connect(apply_scroll, Object.CONNECT_ONE_SHOT)
+			, Object.CONNECT_ONE_SHOT)
 
 
 static func _make_master_row_badge(text: String, bg: Color, fg: Color) -> PanelContainer:
@@ -2346,7 +2439,7 @@ static func make_master_detail_split(
 	var left_scroll: ScrollContainer = ScrollContainer.new()
 	left_scroll.name = "MasterLeftScroll"
 	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	left_scroll.follow_focus = true
+	left_scroll.follow_focus = false
 	left_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left_host.add_child(left_scroll)
@@ -2368,7 +2461,7 @@ static func make_master_detail_split(
 	var right_scroll: ScrollContainer = ScrollContainer.new()
 	right_scroll.name = "MasterRightScroll"
 	right_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	right_scroll.follow_focus = true
+	right_scroll.follow_focus = false
 	right_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_host.add_child(right_scroll)

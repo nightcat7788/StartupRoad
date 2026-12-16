@@ -2529,7 +2529,7 @@ func _build_top_hud() -> void:
 	_guide_card = PanelContainer.new()
 	_guide_card.custom_minimum_size = Vector2(416, 0)
 	_guide_card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_guide_card.add_theme_stylebox_override("panel", ThemeFactory.make_hud_island_box(false, 12, 12, 9, 10))
+	_guide_card.add_theme_stylebox_override("panel", _make_guide_card_box(false))
 	_guide_wrap.add_child(_guide_card)
 
 	_guide_box = VBoxContainer.new()
@@ -5567,7 +5567,7 @@ func _refresh_guide_card() -> void:
 			_onboarding_done_card = null
 		var can_clm_q: bool = bool(qs.get("can_claim", false))
 		var pct_q: int = int(round(float(qs.get("best_ratio", 0.0)) * 100.0))
-		_guide_card.add_theme_stylebox_override("panel", ThemeFactory.make_hud_island_box(can_clm_q, 12, 12, 9, 10))
+		_guide_card.add_theme_stylebox_override("panel", _make_guide_card_box(can_clm_q))
 		var era_lbl_txt: String = String(qs.get("era_label", ""))
 		var title_txt: String = String(qs.get("title", ""))
 		var q_row: HBoxContainer = HBoxContainer.new()
@@ -5700,7 +5700,7 @@ func _refresh_guide_card() -> void:
 
 	# 引导回退（退租 / 解聘后某一步重新变成未完成）：内容盒必须恢复可见，并清掉已过期的完成反馈卡，
 	# 否则引导卡会显示出来却是空的、「立即前往」点不到。
-	_guide_card.add_theme_stylebox_override("panel", ThemeFactory.make_hud_island_box(false, 12, 12, 9, 10))
+	_guide_card.add_theme_stylebox_override("panel", _make_guide_card_box(false))
 	_guide_box.visible = true
 	if _onboarding_done_card != null and is_instance_valid(_onboarding_done_card):
 		_onboarding_done_card.queue_free()
@@ -5769,6 +5769,12 @@ func _refresh_guide_card() -> void:
 		var then_lbl: Label = UiWidgets.make_label("完成后：%s" % String(next_step["then"]), 11, ThemeFactory.COL_PRIMARY)
 		then_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_guide_box.add_child(then_lbl)
+
+
+func _make_guide_card_box(gold_accent: bool) -> StyleBoxFlat:
+	var sb: StyleBoxFlat = ThemeFactory.make_hud_island_box(gold_accent, 12, 12, 6, 10)
+	sb.bg_color.a = 0.96
+	return sb
 
 
 func _split_quest_path_label(raw_label: String, idx: int) -> Dictionary:
