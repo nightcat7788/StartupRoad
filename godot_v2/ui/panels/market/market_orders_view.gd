@@ -227,7 +227,7 @@ static func render(
 				_refresh(on_refresh),
 			_order_product_tex(state, od),
 			"#%d · %s" % [oid, exp_s],
-			ThemeFactory.COL_RED if is_late else (ThemeFactory.COL_GOLD if is_t else ThemeFactory.COL_PRIMARY),
+			ThemeFactory.COL_RED if is_late else (ThemeFactory.COL_AMBER if is_t else ThemeFactory.COL_GOLD),
 			b2_txt,
 			b2_bg,
 			b2_fg
@@ -256,10 +256,11 @@ static func _render_order_inspector(
 	var tot: int = int(rec["tot"])
 	var rcost: int = int(pv.get("restock_cost", 0))
 	var original_price: int = int(od.get("original_unit_price", od.get("unit_price", 0)))
-	var price_txt: String = "¥%d (原¥%d)" % [int(od["unit_price"]), original_price] if is_late else "¥%d × %d台" % [int(od["unit_price"]), int(od["qty"])]
+	var unit_p_s: String = ThemeFactory.fmt_money(int(od["unit_price"]))
+	var price_txt: String = "%s (原%s)" % [unit_p_s, ThemeFactory.fmt_money(original_price)] if is_late else "%s × %d台" % [unit_p_s, int(od["qty"])]
 	var net_unit_od: int = int(pv.get("net_unit_price", int(od["unit_price"])))
 	if net_unit_od < int(od["unit_price"]):
-		price_txt += "（渠道让利后 ¥%d/台）" % net_unit_od
+		price_txt += "（渠道让利后 %s/台）" % ThemeFactory.fmt_money(net_unit_od)
 	var stock_txt: String = "现货齐 (%d/%d)" % [int(pv.get("stock", 0)), int(od["qty"])] if deficit == 0 else "缺 %d台 (补%s)" % [deficit, ThemeFactory.fmt_compact_money(rcost)]
 	var expiry_txt: String = "补救剩 %d 月" % int(od["expires_in"]) if is_late else "剩 %d 月到期" % int(od["expires_in"])
 	var true_profit: int = int(pv.get("true_profit", pv.get("net_gain", 0)))

@@ -48,6 +48,48 @@ static func _sort_label(mode: String) -> String:
 			return "时代默认"
 
 
+static func _short_cat_label(cat_id: int, raw_name: String) -> String:
+	const SHORT_CATS: Dictionary = {
+		0: "办公软件",
+		1: "财务软件",
+		2: "游戏软件",
+		3: "应用工具",
+		4: "多媒体",
+		5: "系统软件",
+		6: "AI软件",
+		7: "外设硬件",
+		8: "磁盘存储",
+		9: "显卡图形",
+		10: "声网硬件",
+		11: "汉卡排版",
+		12: "调制解调",
+		13: "光驱存储",
+		15: "电脑主板",
+		16: "芯片主机",
+		17: "即时通讯",
+		18: "智能手机",
+		19: "云计算",
+		20: "AI芯片",
+	}
+	if SHORT_CATS.has(cat_id):
+		return String(SHORT_CATS[cat_id])
+	var base: String = raw_name.split("/")[0].split("(")[0].strip_edges()
+	if base.length() > 4 and base.ends_with("软件"):
+		base = base.substr(0, base.length() - 2)
+	return "科技" if base.is_empty() else base.left(4)
+
+
+static func _short_vendor_label(vendor_s: String) -> String:
+	var s: String = vendor_s.strip_edges()
+	if s.length() <= 4:
+		return s
+	for suf in ["实验室", "科技", "软件", "工程", "设备", "网络", "系统"]:
+		if s.ends_with(suf) and s.length() - suf.length() >= 2:
+			s = s.substr(0, s.length() - suf.length())
+			break
+	return s.left(6)
+
+
 static func _fmt_foot(v: int) -> String:
 	if v >= 100000:
 		return ThemeFactory.fmt_compact_money(v)
@@ -395,8 +437,8 @@ static func _render_catalog_sourcing(
 		var pid: int = int(p["pid"])
 		var signed: bool = bool(p.get("is_signed", false))
 		var m_ret: int = int(p.get("months_to_retire", maxi(1, int(p.get("retire_month", 48)) - state.turn_index)))
-		var ret_short: String = "剩%d月" % m_ret if m_ret < 12 else "剩%d年%d月" % [m_ret / 12, m_ret % 12]
-		var short_cat: String = "磁盘存储" if int(p["category_id"]) == 8 else String(cat.get("name", "科技")).split("/")[0].split("(")[0].left(5)
+		var ret_short: String = "剩%d月" % m_ret if m_ret < 12 else ("剩%d年" % (m_ret / 12) if m_ret % 12 == 0 else "约%d年" % maxi(1, int(round(float(m_ret) / 12.0))))
+		var short_cat: String = _short_cat_label(int(p["category_id"]), String(cat.get("name", "科技")))
 		var est_mp: int = int(eco.get("est_monthly_profit", 0))
 		var need_cash: int = int(eco.get("need_cash", 0))
 
@@ -435,7 +477,7 @@ static func _render_catalog_sourcing(
 					narrow_detail_open = true
 				on_tab.call(2),
 			ThemeFactory.get_product_tex(int(p["category_id"])),
-			"%s · %s" % [String(p["vendor"]), ret_short],
+			"%s · %s" % [_short_vendor_label(String(p["vendor"])), ret_short],
 			ThemeFactory.COL_GREEN if signed else ThemeFactory.COL_AGENCY,
 			short_cat,
 			ThemeFactory.COL_SURFACE_ALT,
@@ -700,9 +742,9 @@ static func _render_rival_sourcing(
 					narrow_detail_open = true
 				on_tab.call(3),
 			ThemeFactory.get_product_tex(int(rp.get("category_id", 0))),
-			"%s · %d分" % [String(terms["rival_name"]), int(rp.get("quality", 60))],
+			"%s · %d分" % [_short_vendor_label(String(terms["rival_name"])), int(rp.get("quality", 60))],
 			ThemeFactory.COL_GREEN if is_signed else ThemeFactory.COL_GOLD,
-			String(terms["cat_name"]).split("/")[0].left(5),
+			_short_cat_label(int(rp.get("category_id", -1)), String(terms["cat_name"])),
 			ThemeFactory.COL_PRIMARY_SOFT,
 			ThemeFactory.COL_PRIMARY
 		))
