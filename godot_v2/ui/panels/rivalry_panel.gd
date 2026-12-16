@@ -3,6 +3,10 @@ extends RefCounted
 
 static var _selected_rival_id: int = -1
 
+
+static func reset_view_state() -> void:
+	_selected_rival_id = -1
+
 # 商业情报 (SPY)、法务外交 (LAW) 与战略并购 (M&A) 商战中心面板
 
 
@@ -227,6 +231,7 @@ static func _render_spy_tab(
 		var sh_fee: int = RivalrySim.current_shield_fee(state)
 		var shl: Label = UiWidgets.make_label("企业反间谍与知识产权防火墙（当季月费 %s）：拦截敌对窃密反获赔偿、诉讼胜率 +18%%" % ThemeFactory.fmt_money(sh_fee), 13, ThemeFactory.COL_TEXT, true)
 		shl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		shl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		shb.add_child(shl)
 		var b_sh: Button = Button.new()
 		b_sh.text = "关闭防火墙" if state.legal_shield_active else "开启防火墙"
@@ -319,7 +324,9 @@ static func _render_spy_tab(
 	if state.intel_reports.is_empty():
 		var emp_i: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE)
 		box.add_child(emp_i)
-		emp_i.add_child(UiWidgets.make_label("暂无回传密报。点击上方「执行市场刺探」即可获知下季领涨赛道并激活 3 个月全渠道销量增益。", 12, ThemeFactory.COL_MUTED))
+		var emp_i_lbl: Label = UiWidgets.make_label("暂无回传密报。点击上方「执行市场刺探」即可获知下季领涨赛道并激活 3 个月全渠道销量增益。", 12, ThemeFactory.COL_MUTED)
+		emp_i_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		emp_i.add_child(emp_i_lbl)
 	else:
 		for i in range(mini(4, state.intel_reports.size())):
 			var rep: Dictionary = state.intel_reports[i]
@@ -369,8 +376,12 @@ static func _render_diplomacy_law_tab(
 		for op2 in state.own_products:
 			ip_best = maxi(ip_best, int(op2.get("weighted_score", 0)))
 		if pl_case.is_empty():
-			ipv.add_child(UiWidgets.make_label("当前暂无海淀法院维权立案：需我方 72 分以上自研产品遭友商抄袭后由法院立案，每回合 8% 概率触发（同时在办 ≤2 起）。", 12, ThemeFactory.COL_TEXT_SUB))
-			ipv.add_child(UiWidgets.make_label("我方最高分自研产品：%d 分%s" % [ip_best, "（未达 72 分立案门槛）" if ip_best < 72 else "（已达标，等待友商侵权线索）"], 12, ThemeFactory.COL_MUTED))
+			var ip_empty_l: Label = UiWidgets.make_label("当前暂无海淀法院维权立案：需我方 72 分以上自研产品遭友商抄袭后由法院立案，每回合 8% 概率触发（同时在办 ≤2 起）。", 12, ThemeFactory.COL_TEXT_SUB)
+			ip_empty_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			ipv.add_child(ip_empty_l)
+			var ip_best_l: Label = UiWidgets.make_label("我方最高分自研产品：%d 分%s" % [ip_best, "（未达 72 分立案门槛）" if ip_best < 72 else "（已达标，等待友商侵权线索）"], 12, ThemeFactory.COL_MUTED)
+			ip_best_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			ipv.add_child(ip_best_l)
 		else:
 			pl_claim = int(pl_case.get("claim_amount", 50000))
 			pl_est = RivalrySim.estimate_lawsuit_outcome(state, pl_claim)
@@ -399,7 +410,9 @@ static func _render_diplomacy_law_tab(
 		if state.active_lawsuits.is_empty():
 			var lc: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE)
 			box.add_child(lc)
-			lc.add_child(UiWidgets.make_label("当前无待决法律纠纷。研发出 72 分以上爆款产品后，如遇友商盗版侵权可在此发起维权索赔。", 12, ThemeFactory.COL_MUTED))
+			var lc_empty_l: Label = UiWidgets.make_label("当前无待决法律纠纷。研发出 72 分以上爆款产品后，如遇友商盗版侵权可在此发起维权索赔。", 12, ThemeFactory.COL_MUTED)
+			lc_empty_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			lc.add_child(lc_empty_l)
 		else:
 			for lw in state.active_lawsuits:
 				var lwid: int = int(lw["id"])

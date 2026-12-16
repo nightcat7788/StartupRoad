@@ -342,8 +342,7 @@ static func _build_talent_card(
 	var bio_line: String = ("%s · %s · %s" % [alma_s, spec_s, ptag_s]) if not alma_s.is_empty() else ptag_s
 	var prof_lbl: Label = UiWidgets.make_label(bio_line, 11, ThemeFactory.COL_TEXT_SUB)
 	prof_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	prof_lbl.clip_text = true
-	prof_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	prof_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	prof_lbl.tooltip_text = ("出身：%s · 专攻：%s · %s" % [alma_s, spec_s, ptag_s]) if not alma_s.is_empty() else ptag_s
 	nb.add_child(prof_lbl)
 	var ltrait: Dictionary = TalentSim.legend_trait_bonus(m)
@@ -590,6 +589,8 @@ static func reset_view_state() -> void:
 	dept_filter = "all"
 	sort_mode = "default"
 	page_index = 0
+	mkt_page_index = 0
+	leg_page_index = 0
 
 
 static func _staff_page_size() -> int:

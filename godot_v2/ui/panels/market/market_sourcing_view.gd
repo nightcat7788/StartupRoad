@@ -391,18 +391,21 @@ static func _render_catalog_sourcing(
 		vb.add_child(title_hb)
 		var nl: Label = UiWidgets.make_label(String(p["name"]), 16, ThemeFactory.COL_TEXT, true)
 		nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nl.clip_text = true
-		nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		nl.tooltip_text = "%s\n%s" % [String(p["name"]), String(rw_b["brief"])]
 		title_hb.add_child(nl)
 		# 右上角剩余寿命徽章（对照图1「剩2年4月 / 剩1年8月」）
-		title_hb.add_child(UiWidgets.make_badge(
+		var ret_badge: PanelContainer = UiWidgets.make_badge(
 			ret_txt,
 			ThemeFactory.COL_RED_SOFT if m_ret <= 6 else ThemeFactory.COL_AGENCY_SOFT,
 			ThemeFactory.COL_RED_DARK if m_ret <= 6 else ThemeFactory.COL_AGENCY_DARK
-		))
+		)
+		ret_badge.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		title_hb.add_child(ret_badge)
 		if tcode != "steady":
-			title_hb.add_child(UiWidgets.make_badge(String(ttag.get("label", "")), ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK))
+			var tr_badge: PanelContainer = UiWidgets.make_badge(String(ttag.get("label", "")), ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_GREEN_DARK)
+			tr_badge.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+			title_hb.add_child(tr_badge)
 
 		var meta_hb: HFlowContainer = HFlowContainer.new()
 		meta_hb.add_theme_constant_override("h_separation", 5)

@@ -4,6 +4,9 @@ extends RefCounted
 # 总裁驾驶舱：财务经营年报 + 分年代双路径阶段目标链（从 GamePanels 模块化抽离，Design System V2.8 零裸色值）
 static var _receipts_collapsed: bool = false
 static var _chart_mode: String = "cashflow"
+static func reset_view_state() -> void:
+	_receipts_collapsed = false
+	_chart_mode = "cashflow"
 
 # 对照设计稿 #11：近 12 个月「月度总营收」绿柱 + 固定成本(红)/运营成本(蓝)双折线的双轨成本趋势图
 # 数据全部来自 state.history 每期结算字段（sales_revenue + other_operating_rev / fixed_cost / operating_expense），
@@ -549,7 +552,7 @@ static func _render_financial_overview_tab(
 			spb.add_theme_stylebox_override("fill", ThemeFactory.make_box(ThemeFactory.COL_PRIMARY if s_ok else ThemeFactory.COL_GOLD, Color(0, 0, 0, 0), 3, 0, 0, 0))
 			sh_r.add_child(spb)
 			var st_r_l: Label = UiWidgets.make_label(("已完成 ✓" if s_ok else String(sd_c.get("progress_text", ""))), 11, ThemeFactory.COL_GREEN_DARK if s_ok else ThemeFactory.COL_TEXT_SUB, s_ok)
-			st_r_l.custom_minimum_size = Vector2(68, 0)
+			st_r_l.custom_minimum_size = Vector2(128, 0)
 			st_r_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			sh_r.add_child(st_r_l)
 
@@ -748,19 +751,17 @@ static func _render_financial_overview_tab(
 				sink_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				bd_vb.add_child(sink_l)
 
-	# 终局六维冲榜诊断卡（复用 UiWidgets 共享六维进度行，非破产/非SSS 提供短板冲榜直达）
 	body.add_child(UiWidgets.make_score_diagnosis_card(ev_now, state.bankrupt, func(bd_id: String) -> void:
 		match bd_id:
 			"own_rd":
-				on_open_panel.call("research")
-			"ipo":
-				on_open_panel.call("stocks")
-			"net_worth", "reputation":
-				on_open_panel.call("market")
+				if ProgressionSim.is_unlocked(state, "research"): on_open_panel.call("research")
+				else: on_notify.call({"ok": false, "msg": "【研发中心】尚未解锁：招募首位研发人才或推进至 1984年04月 自动开启！"}, "alert")
+			"ipo": on_open_panel.call("stocks")
+			"net_worth", "reputation": on_open_panel.call("market")
 			"ecosystem":
-				on_open_panel.call("rivalry")
-			"milestones":
-				on_tab.call(3)
+				if ProgressionSim.is_unlocked(state, "rivalry"): on_open_panel.call("rivalry")
+				else: on_notify.call({"ok": false, "msg": "【商战外交】尚未解锁：1985年04月或声望达 24 / 首款自研上市后开启！"}, "alert")
+			"milestones": on_tab.call(3)
 	))
 
 	# 年度中关村科技峰会荣誉柜

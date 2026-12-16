@@ -259,8 +259,9 @@ static func _render_leaderboard_tab(body: VBoxContainer, hof_runs: Array) -> voi
 		info_v.add_theme_constant_override("separation", 4)
 		hb.add_child(info_v)
 
-		var title_h: HBoxContainer = HBoxContainer.new()
-		title_h.add_theme_constant_override("separation", 8)
+		var title_h: HFlowContainer = HFlowContainer.new()
+		title_h.add_theme_constant_override("h_separation", 8)
+		title_h.add_theme_constant_override("v_separation", 4)
 		info_v.add_child(title_h)
 		var co_name: String = String(run.get("company_name", "中关村科技企业"))
 		title_h.add_child(UiWidgets.make_label(co_name, 15, ThemeFactory.COL_TEXT, true))

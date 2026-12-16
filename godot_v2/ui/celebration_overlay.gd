@@ -55,6 +55,7 @@ var _stage: Control = null
 var _scrim: ColorRect = null
 var _tween: Tween = null
 var _playing: bool = false
+var _non_blocking: bool = false
 
 
 # ==============================================================================
@@ -491,6 +492,10 @@ func play_ending_hall(payload: Dictionary) -> void:
 	var score_max: int = int(payload.get("score_max", 0))
 	var rows: Array = payload.get("rows", [])
 
+	# Opt1 瓷白鎏金仪式底板（与底层名人堂彻底统一色调，紧贴内容高度避免底部留白）
+	var c_w: float = minf(vs.x - 100.0, 840.0)
+	var c_h: float = 338.0
+	var c_top: float = maxf(32.0, cy - c_h * 0.5)
 	var title: Label = _mk_label(
 		"终局成就殿堂 · %s%s" % [company, (" · " + rank_title) if not rank_title.is_empty() else ""],
 		ThemeFactory.FONT_SECTION,
@@ -499,7 +504,7 @@ func play_ending_hall(payload: Dictionary) -> void:
 	)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.modulate.a = 0.0
-	_place_center(title, cx, maxf(52.0, cy - 228.0), vs.x - 80.0)
+	_place_center(title, cx, c_top + 18.0, c_w - 40.0)
 	_stage.add_child(title)
 
 	# 左：镀金月桂盾章
@@ -510,17 +515,13 @@ func play_ending_hall(payload: Dictionary) -> void:
 		archetype
 	)
 	crest.size = Vector2(210, 178)
-	crest.position = Vector2(cx - 356.0, cy - 158.0)
+	crest.position = Vector2(cx - 356.0, c_top + 62.0)
 	crest.pivot_offset = crest.size * 0.5
 	crest.scale = Vector2(0.58, 0.58)
 	crest.modulate.a = 0.0
 	_stage.add_child(crest)
 
-	# Opt1 瓷白鎏金仪式底板（与底层名人堂彻底统一色调）
 	var card_bg: Panel = Panel.new()
-	var c_w: float = minf(vs.x - 100.0, 840.0)
-	var c_top: float = maxf(32.0, cy - 256.0)
-	var c_h: float = 460.0
 	card_bg.position = Vector2(cx - c_w * 0.5, c_top)
 	card_bg.size = Vector2(c_w, c_h)
 	card_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -529,13 +530,13 @@ func play_ending_hall(payload: Dictionary) -> void:
 	_stage.move_child(card_bg, 0)
 	var skip_end: Label = _mk_label("点击任意处或按 Esc 跳过演播", 12, ThemeFactory.COL_MUTED, false)
 	skip_end.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_place_center(skip_end, cx, cy + 166.0, c_w - 40.0)
+	_place_center(skip_end, cx, c_top + c_h - 32.0, c_w - 40.0)
 	_stage.add_child(skip_end)
 
 	# 右：六维 104 分制评分条
 	var bars: Array = []
 	var bar_x: float = cx - 140.0
-	var bar_y: float = cy - 156.0
+	var bar_y: float = c_top + 66.0
 	for r_raw in rows:
 		var r_d: Dictionary = r_raw as Dictionary
 		var r_sc: int = maxi(0, int(r_d.get("score", 0)))
@@ -564,19 +565,19 @@ func play_ending_hall(payload: Dictionary) -> void:
 		_stage.add_child(v_lbl)
 
 		bars.append({"pb": pb, "lbl": r_lbl, "vlbl": v_lbl, "score": r_sc})
-		bar_y += 30.0
+		bar_y += 28.0
 
 	# 总分滚动到终值
 	var total_txt: String = ("终局总分 %d / %d" % [score, score_max]) if score_max > 0 else ("终局总分 %d" % score)
 	var total: Label = _mk_label(
 		total_txt,
-		26,
+		24,
 		ThemeFactory.COL_GOLD_DARK,
 		true
 	)
 	total.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	total.modulate.a = 0.0
-	_place_center(total, cx, cy + 48.0, vs.x - 80.0)
+	total.modulate.a = 0.92
+	_place_center(total, cx, c_top + 256.0, c_w - 40.0)
 	_stage.add_child(total)
 
 	var tw: Tween = _new_tween()
@@ -615,6 +616,7 @@ func play_ending_hall(payload: Dictionary) -> void:
 func play_era_headline(payload: Dictionary) -> void:
 	if not _begin_show():
 		return
+	_non_blocking = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_scrim.visible = false
 	var vs: Vector2 = _vp()
@@ -672,6 +674,9 @@ func play_era_headline(payload: Dictionary) -> void:
 func play_milestone(payload: Dictionary) -> void:
 	if not _begin_show():
 		return
+	_non_blocking = true
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_scrim.visible = false
 	var vs: Vector2 = _vp()
 	var cx: float = vs.x * 0.5
 
@@ -738,6 +743,7 @@ func _begin_show() -> bool:
 		return false
 	_end_show()
 	_playing = true
+	_non_blocking = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = true
 	_clear_stage()
@@ -850,8 +856,8 @@ func _trim(s: String, max_chars: int) -> String:
 
 
 func _input(event: InputEvent) -> void:
-	# 演出随时可跳过：点击任意位置 / Esc / 空格 / 回车
-	if not _playing:
+	# 演出随时可跳过：点击任意位置 / Esc / 空格 / 回车（非阻塞轻量横幅绝不拦截下方按钮点击）
+	if not _playing or _non_blocking:
 		return
 	if event is InputEventMouseButton:
 		var mb: InputEventMouseButton = event as InputEventMouseButton

@@ -374,8 +374,10 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	MarketShelfView.reset_view_state()
 	FinanceStocksView.reset_view_state()
 	FinancePanel.reset_view_state()
-	# 人才面板的筛选/排序/页码是 static 态，不复位会跨局泄漏（上一局的部门筛选会带进新开局）
+	# 人才/经营/商战面板的筛选/排序/页码是 static 态，不复位会跨局泄漏
 	TalentPanel.reset_view_state()
+	ReportPanel.reset_view_state()
+	RivalryPanel.reset_view_state()
 	_talent_tab = 1
 	_poach_target_room = "lab"
 	_rivalry_tab = 0

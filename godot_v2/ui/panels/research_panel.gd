@@ -204,7 +204,9 @@ static func _render_own_products_tab(
 		ev.add_theme_constant_override("separation", 8)
 		empty_c.add_child(ev)
 		ev.add_child(UiWidgets.make_label("尚未推出自研产品", 15, ThemeFactory.COL_TEXT, true))
-		ev.add_child(UiWidgets.make_label("前往【研发立项工坊】打造公司第一款自主知识产权产品！评分 ≥ 72 分即可向友商对外授权核心专利赚取 12 个月躺赢版税，并支持精装典藏改版与 V2/V3 换代升级。", 12, ThemeFactory.COL_TEXT_SUB))
+		var rd_empty_l: Label = UiWidgets.make_label("前往【研发立项工坊】打造公司第一款自主知识产权产品！评分 ≥ 72 分即可向友商对外授权核心专利赚取 12 个月躺赢版税，并支持精装典藏改版与 V2/V3 换代升级。", 12, ThemeFactory.COL_TEXT_SUB)
+		rd_empty_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ev.add_child(rd_empty_l)
 		var b_go: Button = Button.new()
 		b_go.text = "前往研发立项工坊 →"
 		ThemeFactory.style_accent_button(b_go, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)

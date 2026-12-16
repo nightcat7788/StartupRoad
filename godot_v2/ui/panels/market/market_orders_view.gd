@@ -38,7 +38,9 @@ static func render(body: VBoxContainer, state: GameState, data: DataLoader, on_n
 	if state.pending_orders.is_empty():
 		var empty_card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
 		body.add_child(empty_card)
-		empty_card.add_child(UiWidgets.make_label("当前暂无待履约大宗订单。保持在售货架并推进下一月，海淀高校与部委采购订单会自动送达！", ThemeFactory.FONT_BODY, ThemeFactory.COL_MUTED))
+		var emp_ord_l: Label = UiWidgets.make_label("当前暂无待履约大宗订单。保持在售货架并推进下一月，海淀高校与部委采购订单会自动送达！", ThemeFactory.FONT_BODY, ThemeFactory.COL_MUTED)
+		emp_ord_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty_card.add_child(emp_ord_l)
 		return
 
 	var ready_cnt: int = 0

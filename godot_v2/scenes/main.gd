@@ -172,6 +172,8 @@ var _diorama_mode: bool = false
 var _top_hud_margin: Control = null
 var _dock_center: Control = null
 var _turn_pod: Control = null
+var _btn_advance_quarter: Button = null
+var _suppress_notice_drain: bool = false
 var _diorama_exit_btn: Button = null
 var _zoom_pod: Control = null
 var _map_filter_bar: PanelContainer = null
@@ -1269,14 +1271,14 @@ func _build_wizard_step1_subview() -> void:
 		var clear_stamp: UiWidgets.AngledClearStamp = UiWidgets.AngledClearStamp.new("★ 已通关")
 		clear_stamp.anchor_left = 1.0
 		clear_stamp.anchor_right = 1.0
-		clear_stamp.anchor_top = 0.5
-		clear_stamp.anchor_bottom = 0.5
+		clear_stamp.anchor_top = 0.0
+		clear_stamp.anchor_bottom = 0.0
 		clear_stamp.offset_left = -76
-		clear_stamp.offset_right = 2
-		clear_stamp.offset_top = -18
-		clear_stamp.offset_bottom = 16
+		clear_stamp.offset_right = -2
+		clear_stamp.offset_top = 4
+		clear_stamp.offset_bottom = 34
 		clear_stamp.visible = false
-		act_slot.add_child(clear_stamp)
+		ptr.add_child(clear_stamp)
 
 		_protag_cards[pid] = {
 			"card": card,
@@ -3271,6 +3273,7 @@ func _build_bottom_dock_and_turn_pod() -> void:
 	thb.add_child(b_adv)
 
 	var b_qtr: Button = Button.new()
+	_btn_advance_quarter = b_qtr
 	b_qtr.text = "+3月"
 	b_qtr.focus_mode = Control.FOCUS_NONE
 	b_qtr.custom_minimum_size = Vector2(72, 34)
@@ -3350,7 +3353,9 @@ func _build_modal_panels_layer() -> void:
 			_show_toast(hint_msg)
 	)
 	_panels.map_view_requested.connect(func(hint_msg: String) -> void:
+		_suppress_notice_drain = true
 		_panels.close_panel(true)
+		_suppress_notice_drain = false
 		_switch_main_view("city")
 		if hint_msg == "ad_showcase":
 			_city_view.refresh_3d_buildings()
@@ -3410,13 +3415,15 @@ func _build_modal_panels_layer() -> void:
 			return
 		_city_view.set_selected_landmark(-1)
 		_reposition_toast()
+		_sync_panel_overlay_state()
 		_refresh_hub_pills()
 		_refresh_guide_card()
 		if _city_3d_sync_dirty and active_view == "city":
 			_city_3d_sync_dirty = false
 			_city_view.refresh_3d_buildings()
 			_city_view.queue_redraw()
-		_drain_notice_queue()
+		if not _suppress_notice_drain:
+			_drain_notice_queue()
 		if (_panels == null or not _panels.visible) and not _pending_grade_banner.is_empty():
 			var gp_b: Dictionary = _pending_grade_banner.duplicate(true)
 			_pending_grade_banner.clear()
@@ -3958,6 +3965,13 @@ func _sync_panel_overlay_state() -> void:
 		_city_view.set_controls_visible(not is_lm_drawer and not _diorama_mode)
 		_city_view.keyboard_nav_enabled = not _panels.visible
 		_city_view.set_modal_paused(_panels.visible and not is_lm_drawer)
+	var lock_turn_pod: bool = _panels.visible
+	if _btn_advance_month != null:
+		_btn_advance_month.disabled = lock_turn_pod
+	if _btn_advance_quarter != null:
+		_btn_advance_quarter.disabled = lock_turn_pod
+	if _turn_pod != null:
+		_turn_pod.modulate.a = 0.55 if lock_turn_pod else 1.0
 	_sync_map_overlay_visibility()
 
 
@@ -3989,7 +4003,6 @@ func _open_ui_panel(pid: String, arg: int = -1) -> void:
 	if _banner_panel != null:
 		_banner_panel.visible = false
 		_banner_timer = 0.0
-	_pending_grade_banner.clear()
 	if _autopilot_popover != null and _autopilot_popover.visible:
 		_autopilot_popover.visible = false
 	if _guide_card != null:
@@ -4810,6 +4823,10 @@ func _on_advance_month() -> void:
 		_notice_queue.clear()
 		_open_ui_panel("ending")
 		return
+	if not grade_promo_ev.is_empty():
+		if _city_view != null:
+			_city_view.spawn_celebration_floater("★ %s ★" % String(grade_promo_ev.get("title", "企业评级晋升")), ThemeFactory.COL_GOLD)
+		_pending_grade_banner = grade_promo_ev.duplicate(true)
 	if not state.pending_era_event.is_empty():
 		_open_ui_panel("era_event")
 		return
@@ -4831,17 +4848,15 @@ func _on_advance_month() -> void:
 			if _audio != null:
 				_audio.play_sfx("unlock")
 
+	if _panels != null and _panels.visible and not opened_notice:
+		_panels.refresh()
+
 	var sum: Dictionary = state.last_month_summary
 	var net_v: int = int(sum.get("month_cash_delta", sum.get("net_delta", 0)))
-	if not grade_promo_ev.is_empty():
-		if _city_view != null:
-			_city_view.spawn_celebration_floater("★ %s ★" % String(grade_promo_ev.get("title", "企业评级晋升")), ThemeFactory.COL_GOLD)
-		if opened_notice or (_panels != null and _panels.visible):
-			_pending_grade_banner = grade_promo_ev.duplicate(true)
-		else:
-			_show_milestone_banner(String(grade_promo_ev.get("title", "企业评级晋升")), String(grade_promo_ev.get("text", "")))
-			if _audio != null and has_unlock:
-				_audio.play_sfx("fanfare")
+	if not _pending_grade_banner.is_empty() and not opened_notice and (_panels == null or not _panels.visible):
+		var gp_now: Dictionary = _pending_grade_banner.duplicate(true)
+		_pending_grade_banner.clear()
+		_show_milestone_banner(String(gp_now.get("title", "企业评级晋升")), String(gp_now.get("text", "")))
 	_check_decade_era_transition(opened_notice)
 	var streak_now: int = _calc_profit_streak()
 	if state.history.size() == 1 and net_v > 0:
@@ -4904,6 +4919,10 @@ func _on_advance_quarter() -> void:
 			return
 		if not state.pending_era_event.is_empty():
 			_sync_all_views()
+			if not quarter_grade_ev.is_empty():
+				if _city_view != null:
+					_city_view.spawn_celebration_floater("★ %s ★" % String(quarter_grade_ev.get("title", "企业评级晋升")), ThemeFactory.COL_GOLD)
+				_pending_grade_banner = quarter_grade_ev.duplicate(true)
 			_enqueue_monthly_gazette(stepped)
 			if _audio != null:
 				_audio.play_sfx("fanfare")
@@ -4911,6 +4930,10 @@ func _on_advance_quarter() -> void:
 			return
 		if not state.pending_npc_event.is_empty():
 			_sync_all_views()
+			if not quarter_grade_ev.is_empty():
+				if _city_view != null:
+					_city_view.spawn_celebration_floater("★ %s ★" % String(quarter_grade_ev.get("title", "企业评级晋升")), ThemeFactory.COL_GOLD)
+				_pending_grade_banner = quarter_grade_ev.duplicate(true)
 			_enqueue_monthly_gazette(stepped)
 			if _audio != null:
 				_audio.play_sfx("advance")
@@ -4918,6 +4941,10 @@ func _on_advance_quarter() -> void:
 			return
 		if q_pop:
 			_sync_all_views()
+			if not quarter_grade_ev.is_empty():
+				if _city_view != null:
+					_city_view.spawn_celebration_floater("★ %s ★" % String(quarter_grade_ev.get("title", "企业评级晋升")), ThemeFactory.COL_GOLD)
+				_pending_grade_banner = quarter_grade_ev.duplicate(true)
 			_enqueue_monthly_gazette(stepped)
 			_drain_notice_queue()
 			_show_toast("季推在第 %d 月收到重要通知自动暂停（当前 %s）" % [stepped, state.date_string()])
@@ -4931,6 +4958,13 @@ func _on_advance_quarter() -> void:
 					break
 			if not hi_al.is_empty():
 				_sync_all_views()
+				if not quarter_grade_ev.is_empty():
+					if _city_view != null:
+						_city_view.spawn_celebration_floater("★ %s ★" % String(quarter_grade_ev.get("title", "企业评级晋升")), ThemeFactory.COL_GOLD)
+					if _panels != null and _panels.visible:
+						_pending_grade_banner = quarter_grade_ev.duplicate(true)
+					else:
+						_show_milestone_banner(String(quarter_grade_ev.get("title", "企业评级晋升")), String(quarter_grade_ev.get("text", "")))
 				_enqueue_monthly_gazette(stepped)
 				_show_toast("季推在第 %d 月检测到关键决策【%s】，已暂停交回您拍板（托管策略保持生效）" % [stepped, String(hi_al.get("title", "重要决策"))])
 				return
@@ -4945,6 +4979,8 @@ func _on_advance_quarter() -> void:
 			q_opened = _panels.visible
 		q_opened = _drain_notice_queue() or q_opened
 	var did_decade_banner: bool = _check_decade_era_transition(q_opened)
+	if _panels != null and _panels.visible and not q_opened:
+		_panels.refresh()
 	if not quarter_grade_ev.is_empty():
 		if _city_view != null:
 			_city_view.spawn_celebration_floater("★ %s ★" % String(quarter_grade_ev.get("title", "企业评级晋升")), ThemeFactory.COL_GOLD)

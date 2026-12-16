@@ -131,7 +131,12 @@ static func render(
 		b_rd.custom_minimum_size = Vector2(128, ThemeFactory.eff_btn_height(30.0))
 		ThemeFactory.style_role_button(b_rd, "positive", 6)
 		UiWidgets.attach_button_juice(b_rd)
-		b_rd.pressed.connect(func() -> void: on_open_panel.call("research", 0))
+		b_rd.pressed.connect(func() -> void:
+			if ProgressionSim.is_unlocked(state, "research"):
+				on_open_panel.call("research", 0)
+			else:
+				on_notify.call({"ok": false, "msg": "【研发中心】尚未解锁：招募首位研发人才或推进至 1984年04月 自动开启！"}, "alert")
+		)
 		ev_o.add_child(b_rd)
 
 	var visible_dists: Array = []
@@ -143,7 +148,9 @@ static func render(
 	if visible_dists.is_empty() and not state.own_products.is_empty():
 		var emp_d: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_BORDER, ThemeFactory.COL_SURFACE_ALT)
 		body.add_child(emp_d)
-		emp_d.add_child(UiWidgets.make_label("当前暂无已达合作门槛的全国分销商，提升企业声望或自研产品竞争力后将陆续开放签约。", ThemeFactory.FONT_META, ThemeFactory.COL_MUTED))
+		var emp_d_l: Label = UiWidgets.make_label("当前暂无已达合作门槛的全国分销商，提升企业声望或自研产品竞争力后将陆续开放签约。", ThemeFactory.FONT_META, ThemeFactory.COL_MUTED)
+		emp_d_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		emp_d.add_child(emp_d_l)
 
 	var vp_w: float = body.get_viewport_rect().size.x if body.is_inside_tree() else 1280.0
 	var grid: GridContainer = GridContainer.new()

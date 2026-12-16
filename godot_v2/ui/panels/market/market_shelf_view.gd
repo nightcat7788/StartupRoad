@@ -47,8 +47,10 @@ static func render(
 		ev.add_theme_constant_override("separation", 8)
 		empty_c.add_child(ev)
 		ev.add_child(UiWidgets.make_label("货架暂无在售商品", ThemeFactory.FONT_SECTION, ThemeFactory.COL_TEXT, true))
-		var cat_total_n: int = data.catalog_products.size()
-		ev.add_child(UiWidgets.make_label("建议先到【签约进货大厅】按预估月利与回本周期选签 1–2 款热销产品（现有 %d 款可签），立刻开启月度正向现金流！" % cat_total_n, ThemeFactory.FONT_BODY, ThemeFactory.COL_TEXT_SUB))
+		var cat_total_n: int = MarketSim.available_catalog(state, data).size()
+		var empty_shelf_l: Label = UiWidgets.make_label("建议先到【签约进货大厅】按预估月利与回本周期选签 1–2 款热销产品（当月现有 %d 款可签），立刻开启月度正向现金流！" % cat_total_n, ThemeFactory.FONT_BODY, ThemeFactory.COL_TEXT_SUB)
+		empty_shelf_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ev.add_child(empty_shelf_l)
 		var go_b: Button = Button.new()
 		go_b.text = "前往签约进货大厅 →"
 		go_b.custom_minimum_size = Vector2(210, ThemeFactory.eff_btn_height(34.0))

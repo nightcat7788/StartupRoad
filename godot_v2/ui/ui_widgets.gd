@@ -148,16 +148,18 @@ static func pulse_highlight(b: Button) -> void:
 		var cur_sb: StyleBox = b.get_theme_stylebox(st_name)
 		if cur_sb is StyleBoxFlat:
 			var hl_sb: StyleBoxFlat = (cur_sb as StyleBoxFlat).duplicate() as StyleBoxFlat
-			hl_sb.border_width_left = maxi(3, hl_sb.border_width_left)
-			hl_sb.border_width_top = maxi(3, hl_sb.border_width_top)
-			hl_sb.border_width_right = maxi(3, hl_sb.border_width_right)
-			hl_sb.border_width_bottom = maxi(3, hl_sb.border_width_bottom)
+			hl_sb.border_width_left = maxi(4, hl_sb.border_width_left)
+			hl_sb.border_width_top = maxi(4, hl_sb.border_width_top)
+			hl_sb.border_width_right = maxi(4, hl_sb.border_width_right)
+			hl_sb.border_width_bottom = maxi(4, hl_sb.border_width_bottom)
 			hl_sb.corner_radius_top_left = maxi(7, hl_sb.corner_radius_top_left)
 			hl_sb.corner_radius_top_right = maxi(7, hl_sb.corner_radius_top_right)
 			hl_sb.corner_radius_bottom_left = maxi(7, hl_sb.corner_radius_bottom_left)
 			hl_sb.corner_radius_bottom_right = maxi(7, hl_sb.corner_radius_bottom_right)
-			hl_sb.border_color = ThemeFactory.COL_GOLD_LIGHT
-			hl_sb.shadow_size = 0
+			hl_sb.border_color = ThemeFactory.COL_GOLD
+			hl_sb.shadow_size = 5
+			hl_sb.shadow_color = Color(ThemeFactory.COL_GOLD, 0.55)
+			hl_sb.shadow_offset = Vector2.ZERO
 			b.add_theme_stylebox_override(st_name, hl_sb)
 	# 锚点等一次布局后再定（控件入树前 size 为 0，此时定锚点会停在左上角）
 	set_center_pivot(b)
@@ -1499,6 +1501,8 @@ static func make_confirm_action_button(
 				, dur, 0.0, dur)
 				ctw.tween_callback(func() -> void:
 					if is_instance_valid(b) and bool(b.get_meta("_confirm_armed", false)) and int(b.get_meta("_confirm_gen", 0)) == gen:
+						# 倒计时自然结束时移除句柄，避免在 Tween 自身回调栈内同步 kill 自己
+						b.remove_meta("_confirm_cd_tw")
 						apply_normal_style.call()
 				)
 		else:
@@ -2119,7 +2123,7 @@ static func make_score_diagnosis_card(
 ) -> GameStageFrame:
 	var grade_s: String = String(ev_now.get("grade", "C"))
 	var score_v: int = int(ev_now.get("score", 0))
-	var score_max_v: int = int(ev_now.get("score_max", 104))
+	var score_max_v: int = int(ev_now.get("score_max", ProgressionSim.SCORE_MAX))
 	var raw_score_v: int = int(ev_now.get("raw_score", score_v))
 	var rank_title_s: String = String(ev_now.get("rank_title", ""))
 	var next_grade_s: String = String(ev_now.get("next_grade", ""))
@@ -2177,8 +2181,10 @@ static func make_score_diagnosis_card(
 
 	if not is_bankrupt and grade_s != "SSS" and on_shortcut.is_valid():
 		var gaps: Array[Dictionary] = []
+		var bd_idx: int = 0
 		for bd_raw in bd_arr:
 			if not (bd_raw is Dictionary):
+				bd_idx += 1
 				continue
 			var bd_d: Dictionary = bd_raw as Dictionary
 			var mx: int = maxi(0, int(bd_d.get("max", 0)))
@@ -2189,9 +2195,13 @@ static func make_score_diagnosis_card(
 					"id": String(bd_d.get("id", "")),
 					"title": String(bd_d.get("title", "")),
 					"gap": rem,
+					"idx": bd_idx,
 				})
+			bd_idx += 1
 		gaps.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-			return int(a.get("gap", 0)) > int(b.get("gap", 0))
+			var ga: int = int(a.get("gap", 0))
+			var gb: int = int(b.get("gap", 0))
+			return ga > gb if ga != gb else int(a.get("idx", 0)) < int(b.get("idx", 0))
 		)
 		if not gaps.is_empty():
 			var act_row: HFlowContainer = HFlowContainer.new()

@@ -473,8 +473,7 @@ static func render(
 		var ver_tag_s: String = "代际迭代 V%d" % int(pred.get("next_version", 1)) if has_pred else "初代立项 V1.0"
 		var ver_lbl: Label = UiWidgets.make_label("%s · %s（标尺：%s）" % [String(sel_cat["name"]), ver_tag_s, era_bench], 12, ThemeFactory.COL_TEXT, true)
 		ver_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		ver_lbl.clip_text = true
-		ver_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		ver_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		ver_lbl.tooltip_text = "%s · 市场 %s（容量 %d）" % [String(pred.get("badge", "初代全新立项")), String(mkt_ci["badge"]), int(mkt_ci["capacity"])]
 		ver_row.add_child(ver_lbl)
 		if on_set_focus.is_valid() and radar_targets.size() >= 3:

@@ -2382,6 +2382,29 @@ func _process(_delta: float) -> bool:
 			btn_stk_q.pressed.emit()
 		_assert(bool(panels_q.get("visible")) and String(panels_q.get("_current_panel")) == "stocks", "v3.0 M3 L2 Dock: clicking dock hub switches workbenches directly without closing first")
 
+		# UI P1/P2 回归：弹窗开启锁定推进按钮、晋升横幅不因切面板被清、空货架显示当月可签数、静态复位与未解锁门槛保护
+		var btn_m_lock: Button = _main.get("_btn_advance_month") as Button
+		var btn_q_lock: Button = _main.get("_btn_advance_quarter") as Button
+		_assert(btn_m_lock != null and btn_m_lock.disabled and btn_q_lock != null and btn_q_lock.disabled, "UI P1-1: turn pod advance buttons disable while L2 modal panel is open")
+		_main.set("_pending_grade_banner", {"title": "企业评级晋升 · A级", "text": "回归验证横幅"})
+		_main.call("_open_ui_panel", "market", 0)
+		_assert(not (_main.get("_pending_grade_banner") as Dictionary).is_empty(), "UI P1-2: switching panels preserves queued _pending_grade_banner")
+		panels_q.call("close_panel", true)
+		_assert(not btn_m_lock.disabled and not btn_q_lock.disabled, "UI P1-1: closing panel re-enables turn pod advance buttons")
+		var b_pan_p1: Control = _main.get("_banner_panel") as Control
+		_assert(b_pan_p1 != null and b_pan_p1.visible and (_main.get("_pending_grade_banner") as Dictionary).is_empty(), "UI P1-2: closing panel displays and drains queued _pending_grade_banner")
+		st_q.agencies.clear()
+		st_q.own_products.clear()
+		_main.call("_open_ui_panel", "market", 0)
+		var avail_n_p1: int = MarketSim.available_catalog(st_q, _main.get("data")).size()
+		_assert(_count_labels_with_substr(panels_q, "当月现有 %d 款可签" % avail_n_p1) >= 1, "UI P1-6: empty shelf shows current available_catalog count instead of 43-year total")
+		TalentPanel.mkt_page_index = 2
+		TalentPanel.leg_page_index = 3
+		ReportPanel._chart_mode = "dual_cost"
+		RivalryPanel._selected_rival_id = 77
+		panels_q.call("bind", _main.get("data"), st_q)
+		_assert(TalentPanel.mkt_page_index == 0 and TalentPanel.leg_page_index == 0 and ReportPanel._chart_mode == "cashflow" and RivalryPanel._selected_rival_id == -1, "UI P2-7: GamePanels.bind resets all static panel view state")
+
 		_assert(_completed_steps == 21, "P0-1 Step Sentinel: all 21 E2E steps completed without silent skip (%d/21)" % _completed_steps)
 		print("DEEP_UI_E2E_SENTINEL: steps=%d/21" % _completed_steps)
 		print("DEEP_UI_E2E_RESULTS: passed=%d failed=%d" % [_passed, _failed])

@@ -317,13 +317,15 @@ static func render(
 				var rk_e: String = alt_key_e
 				b_rep_e.pressed.connect(func() -> void: on_notify.call(EstateSim.repurpose_owned_site(state, data, lm_id, rk_e), "unlock"))
 				act.add_child(b_rep_e)
-			var sale_est_e: int = EstateSim.estimate_sale_price(lm, own_mode_e, state.year, state.month)
-			var b_sell_e: Button = UiWidgets.make_confirm_action_button(
-				"挂牌出售 (%s)" % ThemeFactory.fmt_compact_money(sale_est_e),
-				"确认挂牌出售该据点？不可撤销",
-				func() -> void: on_notify.call(EstateSim.sell_owned_site(state, data, lm_id), "cash"),
-				"ghost_danger", 3.0, 32.0)
-			act.add_child(b_sell_e)
+			var can_sell_e: bool = state.owned_sites.size() > 1 and not (String(owned.get("role", "")) == "hq" and EstateSim.sites_by_role(state, "hq").size() <= 1)
+			if can_sell_e:
+				var sale_est_e: int = EstateSim.estimate_sale_price(lm, own_mode_e, state.year, state.month)
+				var b_sell_e: Button = UiWidgets.make_confirm_action_button(
+					"挂牌出售 (%s)" % ThemeFactory.fmt_compact_money(sale_est_e),
+					"确认挂牌出售该据点？不可撤销",
+					func() -> void: on_notify.call(EstateSim.sell_owned_site(state, data, lm_id), "cash"),
+					"ghost_danger", 3.0, 32.0)
+				act.add_child(b_sell_e)
 		elif own_mode_e == "rent":
 			var b_buyout_e: Button = Button.new()
 			b_buyout_e.text = "转买断产权 (%s)" % ThemeFactory.fmt_compact_money(cur_b2)
