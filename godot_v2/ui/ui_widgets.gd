@@ -918,25 +918,8 @@ class BrassModalShell extends PanelContainer:
 		if w < 24.0 or h < 24.0:
 			return
 		draw_style_box(_outer_sb, Rect2(0, 0, w, h))
-		# 顶部 1.6px 瓷白镜面高光 + 四角同心香槟金圆弧镶边（与 14px 外圆角严格平行，零直角出头）
+		# 顶部 1.6px 瓷白镜面高光（纯净现代圆角窗体，去除旧版四角装饰）
 		draw_line(Vector2(20.0, 2.2), Vector2(w - 20.0, 2.2), Color(1.0, 1.0, 1.0, 0.84), 1.6)
-		var g_trim: Color = Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, 0.58)
-		var cr: float = 14.0
-		var ir: float = 10.0
-		var arm: float = 5.0
-		var ins: float = cr - ir
-		draw_arc(Vector2(cr, cr), ir, PI, PI * 1.5, 10, g_trim, 1.6, true)
-		draw_line(Vector2(ins, cr), Vector2(ins, cr + arm), g_trim, 1.6, true)
-		draw_line(Vector2(cr, ins), Vector2(cr + arm, ins), g_trim, 1.6, true)
-		draw_arc(Vector2(w - cr, cr), ir, -PI * 0.5, 0.0, 10, g_trim, 1.6, true)
-		draw_line(Vector2(w - cr - arm, ins), Vector2(w - cr, ins), g_trim, 1.6, true)
-		draw_line(Vector2(w - ins, cr), Vector2(w - ins, cr + arm), g_trim, 1.6, true)
-		draw_arc(Vector2(cr, h - cr), ir, PI * 0.5, PI, 10, g_trim, 1.6, true)
-		draw_line(Vector2(ins, h - cr - arm), Vector2(ins, h - cr), g_trim, 1.6, true)
-		draw_line(Vector2(cr, h - ins), Vector2(cr + arm, h - ins), g_trim, 1.6, true)
-		draw_arc(Vector2(w - cr, h - cr), ir, 0.0, PI * 0.5, 10, g_trim, 1.6, true)
-		draw_line(Vector2(w - cr - arm, h - ins), Vector2(w - cr, h - ins), g_trim, 1.6, true)
-		draw_line(Vector2(w - ins, h - cr - arm), Vector2(w - ins, h - cr), g_trim, 1.6, true)
 
 
 class GameStageFrame extends PanelContainer:
