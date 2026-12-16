@@ -81,8 +81,19 @@ static func unlock_feature(state: GameState, feat: String) -> bool:
 	return true
 
 
+static func doctrine_has_affinity(doctrine: String, protagonist_id: String) -> bool:
+	match doctrine:
+		"industrial":
+			return protagonist_id == "speculator"
+		"tech":
+			return protagonist_id in ["tsinghua", "researcher"]
+		"capital":
+			return protagonist_id in ["comeback", "heir"]
+	return false
+
+
 static func era_and_strategy_bonuses(state: GameState) -> Dictionary:
-	# 聚合 2001+ 三大时代解锁（mega_chain / ecom / xinchuang）与 9 个高光战略抉择 Flag 的真实数值回响
+	# 聚合 2001+ 三大时代解锁（mega_chain / ecom / xinchuang）、高光战略抉择 Flag 与三大战略流派的单一数值出口
 	if state == null:
 		return {
 			"mega_chain_active": false, "ecom_active": false, "xinchuang_active": false,
@@ -91,8 +102,17 @@ static func era_and_strategy_bonuses(state: GameState) -> Dictionary:
 			"sales_mult_bonus": 0.0, "rd_quality_bonus": 0, "ops_cost_discount": 0.0,
 			"ipo_raise_mult": 1.0, "ipo_price_mult": 1.0, "credit_mult_bonus": 0.0,
 			"ma_discount": 0.0, "patent_mult_bonus": 0.0,
+			"doctrine": "", "doctrine_affinity": false,
+			"hw_cost_mult": 1.0, "oem_profit_mult": 1.0, "agency_slot_bonus": 0,
+			"stock_cap_mult": 1.0, "ma_cost_mult": 1.0, "credit_mult": 1.0,
+			"rd_quality_add": 0, "ipo_dilution_add": 0.0, "capital_mandatory_div": false,
+			"patent_royalty_mult": 1.0, "std_war_mult": 1.0, "trait_th_delta": 0,
+			"sales_vol_mult": 1.0,
 		}
 	var sf: Dictionary = state.story_flags
+	var doc: String = state.doctrine
+	var has_affinity: bool = doctrine_has_affinity(doc, state.protagonist_id)
+	var aff_mult: float = 1.5 if has_affinity else 1.0
 	var commercial_sites: int = 0
 	for s in state.owned_sites:
 		var rl: String = String((s as Dictionary).get("role", ""))
@@ -102,7 +122,48 @@ static func era_and_strategy_bonuses(state: GameState) -> Dictionary:
 	var ecom_on: bool = is_unlocked(state, "ecom")
 	var xc_on: bool = is_unlocked(state, "xinchuang")
 
-	var store_cap_mult: float = 1.15 if mega_on else 1.0
+	var doc_store_cap_mult: float = 1.0
+	var hw_cost_mult: float = 1.0
+	var oem_profit_mult: float = 1.0
+	var agency_slot_bonus: int = 0
+	var doc_ipo_raise_mult: float = 1.0
+	var stock_cap_mult: float = 1.0
+	var ma_cost_mult: float = 1.0
+	var credit_mult: float = 1.0
+	var rd_quality_add: int = 0
+	var ipo_dilution_add: float = 0.0
+	var capital_mandatory_div: bool = false
+	var patent_royalty_mult: float = 1.0
+	var std_war_mult: float = 1.0
+	var trait_th_delta: int = 0
+	var sales_vol_mult: float = 1.0
+
+	match doc:
+		"industrial":
+			doc_store_cap_mult = 1.0 + 0.20 * aff_mult
+			hw_cost_mult = 1.0 - 0.08 * aff_mult
+			oem_profit_mult = 1.0 + 0.25 * aff_mult
+			agency_slot_bonus = int(round(4.0 * aff_mult))
+			doc_ipo_raise_mult = 0.75
+			stock_cap_mult = 0.50
+		"capital":
+			doc_ipo_raise_mult = 1.0 + 0.20 * aff_mult
+			ma_cost_mult = 1.0 - 0.12 * aff_mult
+			credit_mult = 1.0 + 0.25 * aff_mult
+			stock_cap_mult = 1.0 + 0.30 * aff_mult
+			rd_quality_add = -2
+			ipo_dilution_add = 5.0
+			capital_mandatory_div = true
+		"tech":
+			rd_quality_add = int(round(3.0 * aff_mult))
+			patent_royalty_mult = 1.0 + 0.30 * aff_mult
+			std_war_mult = 1.0 + 0.35 * aff_mult
+			trait_th_delta = -1
+			sales_vol_mult = 0.92
+			agency_slot_bonus = -4
+			doc_store_cap_mult = 0.90
+
+	var store_cap_mult: float = (1.15 if mega_on else 1.0) * doc_store_cap_mult
 	var ecom_load_m: float = 0.65 if ecom_on else 1.0
 	var dist_bw_m: float = (1.15 if ecom_on else 1.0) + (0.10 if bool(sf.get("crown_eco_expansion", false)) else 0.0)
 	var tender_prob: float = 0.18 if xc_on else 0.0
@@ -111,9 +172,9 @@ static func era_and_strategy_bonuses(state: GameState) -> Dictionary:
 	var sales_b: float = (0.06 if bool(sf.get("crown_eco_expansion", false)) else 0.0) + (0.08 if bool(sf.get("sprint_allin", false)) else 0.0)
 	var rd_q: int = (2 if bool(sf.get("strategy_organic_rd", false)) else 0) + (3 if bool(sf.get("crown_tech_moat", false)) else 0) + (2 if bool(sf.get("sprint_legacy", false)) else 0)
 	var ops_d: float = (0.03 if bool(sf.get("route_industrial_steady", false)) else 0.0) + (0.04 if bool(sf.get("sprint_legacy", false)) else 0.0)
-	var ipo_raise_m: float = 1.0 + (0.08 if bool(sf.get("route_capital_ipo", false)) else 0.0) + (0.06 if bool(sf.get("ipo_roadshow_done", false)) else 0.0)
+	var ipo_raise_m: float = (1.0 + (0.08 if (doc.is_empty() and bool(sf.get("route_capital_ipo", false))) else 0.0) + (0.06 if bool(sf.get("ipo_roadshow_done", false)) else 0.0)) * doc_ipo_raise_mult
 	var ipo_price_m: float = 1.10 if bool(sf.get("ipo_roadshow_done", false)) else 1.0
-	var credit_b: float = 0.10 if bool(sf.get("route_capital_ipo", false)) else 0.0
+	var credit_b: float = 0.10 if (doc.is_empty() and bool(sf.get("route_capital_ipo", false))) else 0.0
 	var ma_disc: float = 0.08 if bool(sf.get("strategy_ma_focus", false)) else 0.0
 	var pat_b: float = 0.10 if bool(sf.get("crown_tech_moat", false)) else 0.0
 	return {
@@ -134,6 +195,21 @@ static func era_and_strategy_bonuses(state: GameState) -> Dictionary:
 		"credit_mult_bonus": credit_b,
 		"ma_discount": ma_disc,
 		"patent_mult_bonus": pat_b,
+		"doctrine": doc,
+		"doctrine_affinity": has_affinity,
+		"hw_cost_mult": hw_cost_mult,
+		"oem_profit_mult": oem_profit_mult,
+		"agency_slot_bonus": agency_slot_bonus,
+		"stock_cap_mult": stock_cap_mult,
+		"ma_cost_mult": ma_cost_mult,
+		"credit_mult": credit_mult,
+		"rd_quality_add": rd_quality_add,
+		"ipo_dilution_add": ipo_dilution_add,
+		"capital_mandatory_div": capital_mandatory_div,
+		"patent_royalty_mult": patent_royalty_mult,
+		"std_war_mult": std_war_mult,
+		"trait_th_delta": trait_th_delta,
+		"sales_vol_mult": sales_vol_mult,
 	}
 
 
@@ -223,13 +299,15 @@ static func check_highlight_decisions(state: GameState, data: DataLoader, events
 		hl_ev = {
 			"id": hl_key,
 			"is_highlight": true,
+			"neutral_idx": 0,
 			"year": state.year,
 			"month": state.month,
-			"title": "【高光拍板】股份制改制与资本化路线抉择",
-			"desc": "1990 年代中关村迎来现代企业改制大潮。作为掌门人，你要拍板公司下一个十年的治理与资本路线：",
+			"title": "【高光拍板】股份制改制与战略流派抉择",
+			"desc": "1990 年代中关村迎来现代企业改制大潮。作为掌门人，你要拍板公司下一个十年的战略流派：",
 			"choices": [
-				{"label": "全面推行规范股份制，冲刺上市（-%s，声望+6，研发+2%%）" % ThemeFactory.fmt_compact_money(corp_fee), "cash": -corp_fee, "rep": 6, "rd_perm": 0.02, "set_flag": "route_capital_ipo"},
-				{"label": "坚守实业自持股权，利润留存团队（¥0，全员忠诚+8，声望+3）", "cash": 0, "rep": 3, "loyalty_all": 8, "set_flag": "route_industrial_steady"},
+				{"label": "实业制造：坚守自持股权与渠道产能（¥0，全员忠诚+8，声望+3）", "cash": 0, "rep": 3, "loyalty_all": 8, "doctrine": "industrial", "set_flag": "route_industrial_steady"},
+				{"label": "资本运作：全面规范股份制冲刺上市（-%s，声望+6，研发+2%%）" % ThemeFactory.fmt_compact_money(corp_fee), "cash": -corp_fee, "rep": 6, "rd_perm": 0.02, "doctrine": "capital", "set_flag": "route_capital_ipo"},
+				{"label": "技术标准：聚焦核心研发与行业标准（-%s，研发+4%%，声望+4）" % ThemeFactory.fmt_compact_money(corp_fee), "cash": -corp_fee, "rep": 4, "rd_perm": 0.04, "doctrine": "tech", "set_flag": "route_tech_standard"},
 			],
 		}
 	elif not state.ipo_completed and not bool(state.story_flags.get("hl_ipo_ready", false)) and bool(StockSim.ipo_requirements(state, data).get("eligible", false)):
@@ -396,7 +474,7 @@ static func era_choice_affordability(state: GameState, choices: Array, choice_id
 	return {"allowed": true, "emergency_debt": bridge, "reason": ""}
 
 
-static func apply_era_choice(state: GameState, choice_idx: int) -> Dictionary:
+static func apply_era_choice(state: GameState, choice_idx: int, data: DataLoader = null) -> Dictionary:
 	if state.pending_era_event.is_empty():
 		return {"ok": false, "msg": "当前无待处理的时代事件。"}
 	var choices: Array = state.pending_era_event.get("choices", [])
@@ -406,6 +484,17 @@ static func apply_era_choice(state: GameState, choice_idx: int) -> Dictionary:
 	if not bool(aff.get("allowed", false)):
 		return {"ok": false, "msg": String(aff.get("reason", "当前现金不足，无法执行该高成本战略！"))}
 	var ch: Dictionary = choices[choice_idx]
+	var action_name: String = String(ch.get("action", ""))
+	var action_res: Dictionary = {}
+	if not action_name.is_empty():
+		var ind_scr: Script = load("res://core/industry_sim.gd") if ResourceLoader.exists("res://core/industry_sim.gd") else null
+		if ind_scr != null and ind_scr.has_method("apply_choice_action"):
+			var resolved_data: DataLoader = EstateSim.resolve_data(data)
+			var raw_act_res: Variant = ind_scr.call("apply_choice_action", state, resolved_data, ch)
+			if raw_act_res is Dictionary:
+				action_res = raw_act_res as Dictionary
+				if action_res.has("ok") and not bool(action_res.get("ok", true)):
+					return action_res
 	var title: String = String(state.pending_era_event.get("title", "时代事件"))
 	var c_delta: int = effective_era_choice_cash(state, ch)
 	var r_delta: int = int(ch.get("rep", 0))
@@ -458,6 +547,9 @@ static func apply_era_choice(state: GameState, choice_idx: int) -> Dictionary:
 	var set_f: String = String(ch.get("set_flag", ""))
 	if not set_f.is_empty():
 		state.story_flags[set_f] = true
+	var set_doc: String = String(ch.get("doctrine", ""))
+	if set_doc in ["industrial", "capital", "tech"]:
+		state.doctrine = set_doc
 	var was_highlight: bool = bool(state.pending_era_event.get("is_highlight", false))
 	var ev_chain_tag_done: String = String(state.pending_era_event.get("chain_tag", ""))
 	state.pending_era_event = {}
@@ -472,9 +564,17 @@ static func apply_era_choice(state: GameState, choice_idx: int) -> Dictionary:
 	if was_highlight and state.auto_ops_mode > 0:
 		var mode_names: Array = ["手动经营", "自动补货", "供销托管", "全权托管"]
 		auto_restore_note = " 已自动保持【%s】运行。" % String(mode_names[clampi(state.auto_ops_mode, 0, 3)])
+	var ret_msg: String = "【%s】战略决策已落地生效！%s" % [title, auto_restore_note]
 	if bridge_debt > 0:
-		return {"ok": true, "msg": "【%s】已启动应急过桥贷 %s 渡过资金缺口，决策落地生效！%s" % [title, ThemeFactory.fmt_compact_money(bridge_debt), auto_restore_note]}
-	return {"ok": true, "msg": "【%s】战略决策已落地生效！%s" % [title, auto_restore_note]}
+		ret_msg = "【%s】已启动应急过桥贷 %s 渡过资金缺口，决策落地生效！%s" % [title, ThemeFactory.fmt_compact_money(bridge_debt), auto_restore_note]
+	elif not String(action_res.get("msg", "")).is_empty():
+		ret_msg = "%s%s" % [String(action_res.get("msg", "")), auto_restore_note]
+	var out_ret: Dictionary = {"ok": true, "msg": ret_msg}
+	for ak in action_res.keys():
+		var aks: String = String(ak)
+		if aks != "ok" and aks != "msg":
+			out_ret[aks] = action_res[ak]
+	return out_ret
 
 
 static func check_milestones(state: GameState, data: DataLoader, events: Array) -> void:
@@ -787,14 +887,20 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 	var total_own_hist: int = state.self_developed_product_count()
 	var own_score: int = own_rd_score(total_own_hist, state.total_premium_products)
 	score += own_score
-	var ipo_pts: int = 8 if state.ipo_completed else 0
+	var ab_eval: Dictionary = state.asset_breakdown(data)
+	var founder_eq_pct: float = float(ab_eval.get("founder_equity_pct", 1.0)) * 100.0
+	var econ_m_eval: float = EstateSim.era_economy_mult(state.year)
+	var ind_self_hold_bar: int = int(200000000.0 * econ_m_eval / 82.0)
+	var ind_self_hold_ok: bool = (not state.ipo_completed) and state.doctrine == "industrial" and founder_eq_pct >= 99.5 and nw >= ind_self_hold_bar
+	var ipo_pts: int = 8 if (state.ipo_completed or ind_self_hold_ok) else 0
 	score += ipo_pts
 	var rep_pts: int = mini(8, int(round(float(state.reputation) * 0.08)))
 	score += rep_pts
 	var fac_sum: int = EstateSim.facility_level(state, "lab") + EstateSim.facility_level(state, "sales") + EstateSim.facility_level(state, "mgmt")
 	var protag_bonus_pts: int = 3 if state.protag_goal_done else 0
 	var challenge_bonus_pts: int = (2 if state.hardcore_mode else 0) + (2 if not state.challenge_mode.is_empty() else 0)
-	var eco_pts: int = mini(10, state.ma_deals_done * 3 + mini(3, fac_sum / 2) + mini(2, state.annual_awards.size() / 2) + (1 if state.total_oem_profit >= 100000 else 0) + protag_bonus_pts + challenge_bonus_pts)
+	var std_eco_pts: int = state.standards_held.size() * 2 + state.cliff_success_count
+	var eco_pts: int = mini(10, state.ma_deals_done * 3 + mini(3, fac_sum / 2) + mini(2, state.annual_awards.size() / 2) + (1 if state.total_oem_profit >= 100000 else 0) + protag_bonus_pts + challenge_bonus_pts + std_eco_pts)
 	score += eco_pts
 	# 破产局的分数按 BANKRUPT_SCORE_RATIO 折算：分项都真实发生过，但经营中断、
 	# 资产需打折变现，不折算会出现「97 分 + 评级 D」的自相矛盾展示。
@@ -858,21 +964,56 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 		if int(op_e.get("weighted_score", 0)) >= 82:
 			high_q_cnt += 1
 	patent_total = maxi(patent_total, pat_active_sum)
+	var patent_bar: int = int(round(5000000.0 * EstateSim.era_ops_mult(state.year) / 16.0))
+	var tech_qualifies: bool = state.standards_held.size() >= 1 or state.total_premium_products >= 8 or high_q_cnt >= 6 or patent_total >= patent_bar
 	var archetype_tag: String = "稳健开拓派"
 	var epilogue: String = ""
 	if state.bankrupt:
 		archetype_tag = "商海折戟者"
 		epilogue = "中关村不以一次成败论英雄，复盘现金流与节奏即可再战 1984。"
-	elif state.ipo_completed and total_own_hist >= 3 and owned_towers >= 2 and state.ma_deals_done >= 1:
+	elif state.ipo_completed and state.standards_held.size() >= 1 and state.ma_deals_done >= 2 and owned_towers >= 3:
 		archetype_tag = "全能科技帝国"
-		epilogue = "自研产品、地标产权、资本上市与并购整合四轮齐驱，成就教科书级中关村传奇！"
+		epilogue = "自研产品、行业标准、地标产权、资本上市与并购整合全面开花，成就教科书级中关村传奇！"
+	elif state.doctrine == "industrial":
+		if ind_self_hold_ok:
+			archetype_tag = "独立自持实业巨头"
+			epilogue = "坚持不上市、不稀释创始人股权，凭自有实业产能与渠道筑起 %s 净资产的独立产业帝国！" % ThemeFactory.fmt_compact_money(nw)
+		elif owned_towers >= 3:
+			archetype_tag = "海淀地产霸主"
+			epilogue = "坐拥 %d 座中关村自有产权大厦与自建地标，见证海淀地价百倍跃升，基业稳如磐石！" % owned_towers
+		elif state.total_oem_profit >= 200000 and EstateSim.total_factory_capacity(state) > 0:
+			archetype_tag = "中国制造实业家"
+			epilogue = "深耕自有硬件产线与 OEM 制造基地（代工创利 %s），铸就扎实硬科技产业链护城河！" % ThemeFactory.fmt_compact_money(state.total_oem_profit)
+		else:
+			archetype_tag = "中关村实业实干家"
+			epilogue = "坚守实业自持与稳健渠道经营，在时代浪潮中走出一条脚踏实地的实体商业之路。"
+	elif state.doctrine == "capital":
+		if state.ma_deals_done >= 2:
+			archetype_tag = "产业并购巨擘"
+			epilogue = "累计完成 %d 场重磅战略并购，整合中关村半壁江山，堪称资本与实业并重的整合大师！" % state.ma_deals_done
+		elif state.stock_realized_profit >= 3000000:
+			archetype_tag = "科创股海奇才"
+			epilogue = "在科创股市累计落袋 %s，精准踩中中国科技股时代周期，以资本反哺实业扩张！" % ThemeFactory.fmt_compact_money(state.stock_realized_profit)
+		elif state.ipo_completed:
+			archetype_tag = "资本运作领袖"
+			epilogue = "借助股份制改制与科创板上市撬动杠杆与估值红利，在中关村资本舞台纵横捭阖！"
+		else:
+			archetype_tag = "中关村资本新锐"
+			epilogue = "以资本视角审视产业周期，善用信贷、股权与投资工具开拓企业边界。"
+	elif state.doctrine == "tech":
+		if tech_qualifies:
+			archetype_tag = "硬核自研宗师"
+			epilogue = "坚持自主知识产权立身，累计发布 %d 款自研力作（持标 %d 项、专利创收 %s），用硬技术赢得全国尊重！" % [total_own_hist, state.standards_held.size(), ThemeFactory.fmt_compact_money(patent_total)]
+		else:
+			archetype_tag = "自主研发先行者"
+			epilogue = "以技术标准与核心研发为旗帜，在一次次技术断崖与迭代浪潮中打磨自主产品力。"
 	elif state.ma_deals_done >= 2:
 		archetype_tag = "产业并购巨擘"
 		epilogue = "累计完成 %d 场重磅战略并购，整合中关村半壁江山，堪称资本与实业并重的整合大师！" % state.ma_deals_done
 	elif state.stock_realized_profit >= 3000000:
 		archetype_tag = "科创股海奇才"
 		epilogue = "在科创股市累计落袋 %s，精准踩中中国科技股时代周期，以资本反哺实业扩张！" % ThemeFactory.fmt_compact_money(state.stock_realized_profit)
-	elif total_own_hist >= 3 or high_q_cnt >= 2 or patent_total >= 100000:
+	elif tech_qualifies:
 		archetype_tag = "硬核自研宗师"
 		epilogue = "坚持自主知识产权立身，累计发布 %d 款自研力作（专利授权创收 %s），用硬技术赢得全国尊重！" % [total_own_hist, ThemeFactory.fmt_compact_money(patent_total)]
 	elif owned_towers >= 3:
@@ -921,6 +1062,10 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 		"nw_absolute": nw_absolute,
 		"nw_rank": nw_rank,
 		"own_score": own_score,
+		"ipo_score": ipo_pts,
+		"eco_score": eco_pts,
+		"ind_self_hold": ind_self_hold_ok,
+		"doctrine": state.doctrine,
 		"owned_towers": owned_towers,
 		"ma_deals": state.ma_deals_done,
 		"patent_income": patent_total,
@@ -954,8 +1099,8 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 			},
 			{
 				"id": "ipo",
-				"title": "敲钟上市IPO",
-				"subtitle": ("已成功敲钟上市 (%d年)" % (state.ipo_year if state.ipo_year > 0 else state.year)) if state.ipo_completed else "尚未完成主板敲钟上市",
+				"title": "独立自持 / IPO" if ind_self_hold_ok else "敲钟上市IPO",
+				"subtitle": ("已成功敲钟上市 (%d年)" % (state.ipo_year if state.ipo_year > 0 else state.year)) if state.ipo_completed else ("独立自持实业巨头 · 全资未上市替代满分" if ind_self_hold_ok else "尚未完成主板敲钟上市"),
 				"score": ipo_pts,
 				"max": 8,
 			},
@@ -969,10 +1114,11 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 			{
 				"id": "ecosystem",
 				"title": "并购与制造生态",
-				"subtitle": "并购 %d 家 · 设施 %d 级 · 峰会大奖 %d%s%s" % [
+				"subtitle": "并购 %d 家 · 设施 %d 级 · 峰会 %d%s%s%s" % [
 					state.ma_deals_done,
 					fac_sum,
 					state.annual_awards.size(),
+					" · 持标%d/断崖%d" % [state.standards_held.size(), state.cliff_success_count] if (state.standards_held.size() > 0 or state.cliff_success_count > 0) else "",
 					" · 夙愿+3" if state.protag_goal_done else "",
 					" · 挑战+%d" % challenge_bonus_pts if challenge_bonus_pts > 0 else "",
 				],

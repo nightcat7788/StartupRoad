@@ -190,6 +190,20 @@ var protag_goal_done: bool = false
 var highest_grade_rank: int = -1
 # 传奇名将高管内阁（CTO / COO / CFO）：值 = 在职传奇员工 id，-1 表示空缺
 var executives: Dictionary = {"cto": -1, "coo": -1, "cfo": -1}
+# Phase A 扩展：战略流派、行业标准战、技术断崖抉择、资本寒冬洗牌、流动性危机与财富阶梯追踪
+var doctrine: String = ""
+var standard_wars: Array = []
+var standards_held: Array = []
+var cliff_decisions: Dictionary = {}
+var cliff_success_count: int = 0
+var cliff_buyout_discounts: Dictionary = {}
+var winter_distressed_rivals: Dictionary = {}
+var winter_credit_penalty_year: int = 0
+var liquidity_crisis: Dictionary = {}
+var bridge_loan_freeze_until: int = 0
+var overtaken_rivals: Array = []
+# 净资产阶梯提示记录：-1 = 未初始化（旧存档静默基线），0..5 = 已播报最高阶梯（新局由 create_new_game 置 0）
+var nw_ladder_rank: int = -1
 
 
 static func new_month_ledger() -> Dictionary:
@@ -789,6 +803,18 @@ func to_dict() -> Dictionary:
 		"protag_goal_done": protag_goal_done,
 		"highest_grade_rank": highest_grade_rank,
 		"executives": executives.duplicate(true),
+		"doctrine": doctrine,
+		"standard_wars": standard_wars.duplicate(true),
+		"standards_held": standards_held.duplicate(true),
+		"cliff_decisions": cliff_decisions.duplicate(true),
+		"cliff_success_count": cliff_success_count,
+		"cliff_buyout_discounts": cliff_buyout_discounts.duplicate(true),
+		"winter_distressed_rivals": winter_distressed_rivals.duplicate(true),
+		"winter_credit_penalty_year": winter_credit_penalty_year,
+		"liquidity_crisis": liquidity_crisis.duplicate(true),
+		"bridge_loan_freeze_until": bridge_loan_freeze_until,
+		"overtaken_rivals": overtaken_rivals.duplicate(true),
+		"nw_ladder_rank": nw_ladder_rank,
 	}
 
 
@@ -1047,6 +1073,31 @@ static func from_dict(d: Dictionary) -> GameState:
 				exec_clean[rk_ex] = tid_ex
 				used_exec_ids[tid_ex] = true
 	st.executives = exec_clean
+	var raw_doc_v: Variant = d.get("doctrine", null)
+	if raw_doc_v is String and String(raw_doc_v) in ["industrial", "capital", "tech"]:
+		st.doctrine = String(raw_doc_v)
+	elif not d.has("doctrine"):
+		if bool(st.story_flags.get("route_industrial_steady", false)):
+			st.doctrine = "industrial"
+		elif bool(st.story_flags.get("route_capital_ipo", false)):
+			st.doctrine = "capital"
+		elif bool(st.story_flags.get("route_tech_standard", false)):
+			st.doctrine = "tech"
+		else:
+			st.doctrine = ""
+	else:
+		st.doctrine = ""
+	st.standard_wars = _dup_record_array(d, "standard_wars")
+	st.standards_held = _dup_record_array(d, "standards_held")
+	st.cliff_decisions = _dup_dict(d, "cliff_decisions")
+	st.cliff_success_count = _safe_int(d.get("cliff_success_count", 0), 0, 0, 1000)
+	st.cliff_buyout_discounts = _dup_dict(d, "cliff_buyout_discounts")
+	st.winter_distressed_rivals = _dup_dict(d, "winter_distressed_rivals")
+	st.winter_credit_penalty_year = _safe_int(d.get("winter_credit_penalty_year", 0), 0, 0, 9999)
+	st.liquidity_crisis = _dup_dict(d, "liquidity_crisis")
+	st.bridge_loan_freeze_until = _safe_int(d.get("bridge_loan_freeze_until", 0), 0, 0, 1000000)
+	st.overtaken_rivals = _dup_arr(d, "overtaken_rivals")
+	st.nw_ladder_rank = _safe_int(d.get("nw_ladder_rank", -1), -1, -1, 10)
 	return st
 
 
