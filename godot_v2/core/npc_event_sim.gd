@@ -539,6 +539,33 @@ static func interact_with_staff(state: GameState, talent_id: int, action: String
 	return {"ok": false, "msg": "未知互动选项。"}
 
 
+static func scaled_event_cash(state: GameState, base: int, tier: String = "medium") -> int:
+	# M10：NPC 事件收支按经营规模（近 3 月均毛利 4%/12%/30%）与物价系数折算，封顶现金 35%（保底不低于 base）
+	var eff_base: int = maxi(100, base)
+	var pct: float = 0.12
+	if tier == "minor":
+		pct = 0.04
+	elif tier == "major":
+		pct = 0.30
+	var ops_m: float = EstateSim.era_ops_mult(state.year) if state != null else 1.0
+	var gp_sum: float = 0.0
+	var gp_cnt: int = 0
+	if state != null and not state.history.is_empty():
+		var start_i: int = maxi(0, state.history.size() - 3)
+		for i in range(start_i, state.history.size()):
+			var h_d: Dictionary = state.history[i] as Dictionary
+			gp_sum += maxf(0.0, float(int(h_d.get("gross_profit", 0))))
+			gp_cnt += 1
+	var gp3: float = (gp_sum / float(gp_cnt)) if gp_cnt > 0 else 0.0
+	var raw: float = maxf(float(eff_base) * ops_m, pct * gp3)
+	var cash_val: float = maxf(0.0, float(state.cash)) if state != null else raw
+	var cash_cap: float = maxf(float(eff_base), 0.35 * cash_val)
+	var capped: float = minf(raw, cash_cap)
+	var step: float = 1000.0 if capped >= 10000.0 else 500.0
+	var rounded: int = int(floor(capped / step)) * int(step)
+	return maxi(eff_base, mini(int(floor(cash_cap)), rounded))
+
+
 static func staff_dinner_cost(state: GameState) -> int:
 	return int(round(1600.0 * EstateSim.era_ops_mult(state.year) / 200.0)) * 200
 
@@ -1204,7 +1231,7 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 				],
 			}
 		"poach_crisis":
-			var bonus_cost: int = maxi(4000, int(target_m.get("monthly_salary", 600)) * 4)
+			var bonus_cost: int = maxi(int(target_m.get("monthly_salary", 600)) * 4, scaled_event_cash(state, 4000, "medium"))
 			state.pending_npc_event = {
 				"kind": "poach_crisis",
 				"staff_id": tid,
@@ -1230,7 +1257,7 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 		"tech_breakthrough":
 			var pr_tb: Dictionary = OperationsSim.primary_project(state)
 			var pr_name: String = String(pr_tb.get("name", "主力新品"))
-			var rd_ev_c: int = maxi(6000, int(round(6000.0 * ops_m_v / 500.0)) * 500)
+			var rd_ev_c: int = scaled_event_cash(state, 6000, "medium")
 			state.pending_npc_event = {
 				"kind": "tech_breakthrough",
 				"staff_id": tid,
@@ -1257,7 +1284,7 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 			var op_e: Dictionary = state.own_products[0]
 			var op_nm: String = String(op_e.get("name", "自研产品"))
 			var op_id_e: int = int(op_e.get("id", -1))
-			var pat_ev_c: int = maxi(5000, int(round(5000.0 * EstateSim.era_ops_mult(state.year) / 500.0)) * 500)
+			var pat_ev_c: int = scaled_event_cash(state, 5000, "minor")
 			var patch_medium: String = "云端 OTA 免费热更新包" if state.year >= 2008 else ("官网在线升级补丁" if state.year >= 1998 else "压盘发布免费升级包")
 			state.pending_npc_event = {
 				"kind": "patent_eureka",
@@ -1283,7 +1310,7 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 				],
 			}
 		"key_account_bid":
-			var bid_ev_c: int = maxi(3500, int(round(3500.0 * EstateSim.era_ops_mult(state.year) / 500.0)) * 500)
+			var bid_ev_c: int = scaled_event_cash(state, 3500, "minor")
 			var bid_org: String = "北京智算与信创专班" if state.year >= 2020 else ("中关村智慧政务云采购办" if state.year >= 2010 else "海淀信息办")
 			state.pending_npc_event = {
 				"kind": "key_account_bid",
@@ -1308,7 +1335,7 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 				],
 			}
 		"sales_pitch":
-			var sp_ev_c: int = maxi(4500, int(round(4500.0 * EstateSim.era_ops_mult(state.year) / 500.0)) * 500)
+			var sp_ev_c: int = scaled_event_cash(state, 4500, "minor")
 			var expo_name: String = "中关村数智科技峰会路演" if state.year >= 2016 else ("京城互联网与数字展博会" if state.year >= 2002 else "海淀高校与部委联合产品观摩会")
 			state.pending_npc_event = {
 				"kind": "sales_pitch",
@@ -1333,8 +1360,8 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 				],
 			}
 		_:
-			var sal_ev_c: int = maxi(3000, int(round(3000.0 * ops_m_v / 500.0)) * 500)
-			var care_ev_c: int = maxi(800, int(round(800.0 * ops_m_v / 200.0)) * 200)
+			var sal_ev_c: int = scaled_event_cash(state, 3000, "minor")
+			var care_ev_c: int = scaled_event_cash(state, 800, "minor")
 			state.pending_npc_event = {
 				"kind": "morale_proposal",
 				"staff_id": tid,
@@ -1954,7 +1981,6 @@ static func try_spawn_business_crisis(state: GameState, rng: RandomNumberGenerat
 		return false
 	if rng.randf() >= 0.42:
 		return false
-	var ops_m: float = EstateSim.era_ops_mult(state.year)
 	var pool: Array[String] = ["supply_shortage", "channel_default", "pr_storm"]
 	if not state.own_products.is_empty():
 		pool.append("quality_recall")
@@ -1967,7 +1993,7 @@ static func try_spawn_business_crisis(state: GameState, rng: RandomNumberGenerat
 		"quality_recall":
 			var op_r: Dictionary = state.own_products[0] as Dictionary
 			var op_nm: String = String(op_r.get("name", "自研新品"))
-			var rc_cost: int = maxi(10000, int(round(14000.0 * ops_m / 1000.0)) * 1000)
+			var rc_cost: int = scaled_event_cash(state, 14000, "major")
 			state.pending_npc_event = {
 				"kind": "crisis_quality_recall",
 				"staff_id": -1,
@@ -1981,7 +2007,7 @@ static func try_spawn_business_crisis(state: GameState, rng: RandomNumberGenerat
 				],
 			}
 		"supply_shortage":
-			var sp_cost: int = maxi(12000, int(round(16000.0 * ops_m / 1000.0)) * 1000)
+			var sp_cost: int = scaled_event_cash(state, 16000, "major")
 			state.pending_npc_event = {
 				"kind": "crisis_supply_shortage",
 				"staff_id": -1,
@@ -2001,7 +2027,7 @@ static func try_spawn_business_crisis(state: GameState, rng: RandomNumberGenerat
 					lead_m = m_cand
 			var l_nm: String = String(lead_m.get("name", "核心骨干"))
 			var l_id: int = int(lead_m.get("id", -1))
-			var keep_c: int = maxi(12000, int(lead_m.get("monthly_salary", 800)) * 6)
+			var keep_c: int = maxi(int(lead_m.get("monthly_salary", 800)) * 6, scaled_event_cash(state, 12000, "medium"))
 			state.pending_npc_event = {
 				"kind": "crisis_exec_spinoff",
 				"staff_id": l_id,
@@ -2016,7 +2042,7 @@ static func try_spawn_business_crisis(state: GameState, rng: RandomNumberGenerat
 				],
 			}
 		"channel_default":
-			var bad_amt: int = maxi(10000, int(round(15000.0 * ops_m / 1000.0)) * 1000)
+			var bad_amt: int = scaled_event_cash(state, 15000, "major")
 			var rec_amt: int = int(round(float(bad_amt) * 0.55 / 500.0)) * 500
 			state.pending_npc_event = {
 				"kind": "crisis_channel_default",
@@ -2031,7 +2057,7 @@ static func try_spawn_business_crisis(state: GameState, rng: RandomNumberGenerat
 				],
 			}
 		_:
-			var pr_cost: int = maxi(10000, int(round(13000.0 * ops_m / 1000.0)) * 1000)
+			var pr_cost: int = scaled_event_cash(state, 13000, "medium")
 			state.pending_npc_event = {
 				"kind": "crisis_pr_storm",
 				"staff_id": -1,
@@ -2150,9 +2176,8 @@ static func try_spawn_company_anniversary(state: GameState) -> bool:
 	if bool(state.story_flags.get(fkey, false)):
 		return false
 	state.story_flags[fkey] = true
-	var ops_m: float = EstateSim.era_ops_mult(state.year)
-	var bonus_c: int = maxi(3000, int(round(float(maxi(3, state.staff.size())) * 900.0 * ops_m / 500.0)) * 500)
-	var gala_c: int = maxi(6000, int(round(9000.0 * ops_m / 500.0)) * 500)
+	var bonus_c: int = scaled_event_cash(state, maxi(3000, maxi(3, state.staff.size()) * 900), "medium")
+	var gala_c: int = scaled_event_cash(state, 9000, "medium")
 	state.pending_npc_event = {
 		"kind": "company_anniversary",
 		"anniv_years": yrs,
@@ -2245,7 +2270,6 @@ static func _spawn_exec_arc_node(state: GameState, role: String, holder: Diction
 	var exec_role_label: String = String(def.get("title", "传奇高管"))
 	var tid: int = int(holder.get("id", -1))
 	var tname: String = String(holder.get("name", exec_role_label))
-	var ops_m: float = EstateSim.era_ops_mult(state.year)
 	var kind: String = "exec_arc_%s_%d" % [role, arc_step]
 	var room_key: String = "lab" if role == "cto" else ("sales" if role == "coo" else "mgmt")
 	var title: String = ""
@@ -2253,7 +2277,7 @@ static func _spawn_exec_arc_node(state: GameState, role: String, holder: Diction
 	var choices: Array = []
 
 	if role == "cto" and arc_step == 1:
-		var overhaul_cost: int = maxi(8000, int(round(12000.0 * ops_m / 1000.0)) * 1000)
+		var overhaul_cost: int = scaled_event_cash(state, 12000, "medium")
 		title = "【CTO 战略建言】%s 请命重构核心底层架构" % tname
 		dialogue = "“老板，咱们 %s 眼下产品迭代越来越快，但早期攒下的底层架构已经开始吃紧。给我批一笔 %s 专项预算，我带队把内核彻底重构一遍，半年后必筑起对手抄不走的护城河；要是您想先抢眼前的市场窗口期，我也能先赶工交付。”" % [
 			state.company_name,
@@ -2276,7 +2300,7 @@ static func _spawn_exec_arc_node(state: GameState, role: String, holder: Diction
 	elif role == "cto" and arc_step == 2:
 		var cto_branch: String = String(state.story_flags.get("exec_arc_cto_branch", "overhaul"))
 		if cto_branch == "overhaul":
-			var patent_bonus_c: int = maxi(10000, int(round(14000.0 * ops_m / 1000.0)) * 1000)
+			var patent_bonus_c: int = scaled_event_cash(state, 14000, "medium")
 			title = "【CTO 战略捷报】%s 重构大成，核心技术护城河贯通！" % tname
 			dialogue = "“老板好消息！当年您拍板的新一代底层架构已经全线跑通，编译与运行效率跨代跃升！咱们是立刻把它沉淀成公司永久研发底座，还是优先灌注给当前旗舰研发线冲刺上市？”"
 			choices = [
@@ -2295,7 +2319,7 @@ static func _spawn_exec_arc_node(state: GameState, role: String, holder: Diction
 				},
 			]
 		else:
-			var fix_cost: int = maxi(7000, int(round(10000.0 * ops_m / 1000.0)) * 1000)
+			var fix_cost: int = scaled_event_cash(state, 10000, "medium")
 			title = "【CTO 紧急排雷】%s 警告：早期赶工技术债集中爆发！" % tname
 			dialogue = "“老板，之前为了抢市场窗口留下的底层耦合问题集中冒头了，线上故障率和开发返工都在飙升！现在批 %s 成立专项排雷小组能连根拔除顺便补齐架构；如果眼下钱紧，我带队熬夜打临时补丁先稳住局面。”" % ThemeFactory.fmt_compact_money(fix_cost)
 			choices = [
@@ -2313,7 +2337,7 @@ static func _spawn_exec_arc_node(state: GameState, role: String, holder: Diction
 				},
 			]
 	elif role == "coo" and arc_step == 1:
-		var blitz_cost: int = maxi(8000, int(round(11500.0 * ops_m / 1000.0)) * 1000)
+		var blitz_cost: int = scaled_event_cash(state, 11500, "medium")
 		title = "【COO 战略布局】%s 提议发起全国直营渠道大会战" % tname
 		dialogue = "“老板，中关村本地盘子咱们已经站稳了，但全国重点城市的直营旗舰和二级分销网络还在空窗期。批一笔 %s 渠道拓荒费，我带队半年内把全国干线打穿；要是想先守稳现金流，咱们也可以零投入先做华北区域精耕。”" % ThemeFactory.fmt_compact_money(blitz_cost)
 		choices = [
@@ -2333,7 +2357,7 @@ static func _spawn_exec_arc_node(state: GameState, role: String, holder: Diction
 	elif role == "coo" and arc_step == 2:
 		var coo_branch: String = String(state.story_flags.get("exec_arc_coo_branch", "blitz"))
 		if coo_branch == "blitz":
-			var div_cash: int = maxi(14000, int(round(20000.0 * ops_m / 1000.0)) * 1000)
+			var div_cash: int = scaled_event_cash(state, 20000, "major")
 			title = "【COO 渠道丰收】%s 捷报：全国直营旗舰网络全面放量！" % tname
 			dialogue = "“老板，咱们前期砸下去的全国直营和干线渠道彻底跑顺了！各地加盟与直营回款源源不断。您拍板：是把这波势能放大成季度全线冲量，还是先结算一笔 %s 渠道预收红利落袋为安？”" % ThemeFactory.fmt_compact_money(div_cash)
 			choices = [
@@ -2352,8 +2376,8 @@ static func _spawn_exec_arc_node(state: GameState, role: String, holder: Diction
 				},
 			]
 		else:
-			var cons_cost: int = maxi(6000, int(round(9000.0 * ops_m / 1000.0)) * 1000)
-			var salvage_cash: int = maxi(8000, int(round(12000.0 * ops_m / 1000.0)) * 1000)
+			var cons_cost: int = scaled_event_cash(state, 9000, "minor")
+			var salvage_cash: int = scaled_event_cash(state, 12000, "medium")
 			title = "【COO 库存整顿】%s 汇报：区域渠道周转承压，启动精益盘点" % tname
 			dialogue = "“老板，虽然咱们没贸然扩全国，但近几个月华北老渠道的备货周转率开始放缓，部分旧货占压货架。您可以批 %s 补贴做一次精准清库换血，也可以零投入靠内部精益调度慢慢消化。”" % ThemeFactory.fmt_compact_money(cons_cost)
 			choices = [
@@ -2372,7 +2396,7 @@ static func _spawn_exec_arc_node(state: GameState, role: String, holder: Diction
 				},
 			]
 	elif role == "cfo" and arc_step == 1:
-		var warchest_cost: int = maxi(10000, int(round(14000.0 * ops_m / 1000.0)) * 1000)
+		var warchest_cost: int = scaled_event_cash(state, 14000, "medium")
 		title = "【CFO 资本谋略】%s 建言组建产业并购预备金与风控防线" % tname
 		dialogue = "“老板，随着 %s 盘子越做越大，中关村资本圈和做空势力都盯上了咱们。如果拨一笔 %s 启动产业并购预备金与市值防御池，半年后极有机会收割一笔丰厚的资本红利；若您倾向保守，我们可以先零成本把内控审计和账务防火墙扎紧。”" % [
 			state.company_name,
@@ -2395,7 +2419,7 @@ static func _spawn_exec_arc_node(state: GameState, role: String, holder: Diction
 	else:
 		var cfo_branch: String = String(state.story_flags.get("exec_arc_cfo_branch", "warchest"))
 		if cfo_branch == "warchest":
-			var harvest_cash: int = maxi(18000, int(round(26000.0 * ops_m / 1000.0)) * 1000)
+			var harvest_cash: int = scaled_event_cash(state, 26000, "major")
 			var shared_cash: int = maxi(10000, int(round(float(harvest_cash) * 0.55 / 1000.0)) * 1000)
 			title = "【CFO 资本大捷】%s 完美击退做空传闻并实现资产溢价变现！" % tname
 			dialogue = "“老板，当年提前预留的并购预备金与反做空防线立了大功！不仅稳稳打爆了恶意唱空资金，咱们参投的产业链配套资产还顺利溢价退出，净赚一笔 %s 资本红利！您看是全额落袋回补现金，还是拿出一部分发全员功勋奖？”" % ThemeFactory.fmt_compact_money(harvest_cash)
@@ -2416,7 +2440,7 @@ static func _spawn_exec_arc_node(state: GameState, role: String, holder: Diction
 				},
 			]
 		else:
-			var rebate_cash: int = maxi(12000, int(round(16000.0 * ops_m / 1000.0)) * 1000)
+			var rebate_cash: int = scaled_event_cash(state, 16000, "medium")
 			title = "【CFO 审计完胜】%s 带队零瑕疵通过海淀科创财税大考！" % tname
 			dialogue = "“老板好消息！刚结束的跨年度行业财税与合规专项复核，咱们凭着提前打牢的内控体系拿下了最高信用评级！银行和科委给了咱们两项优待：直接领取 %s 信用返税红利，或者把规范治理标杆推上头条大涨商誉。”" % ThemeFactory.fmt_compact_money(rebate_cash)
 			choices = [

@@ -84,9 +84,31 @@ static func get_stock(state: GameState, stock_id: int) -> Dictionary:
 	return {}
 
 
-static func max_position_value_per_stock(state: GameState) -> int:
-	# 单只股票持仓上限随物价 CPI 扩容（1991≈¥350万 -> 2005≈¥880万 -> 2026≈¥2,720万），让股市辅助资本运作而不替代主业
-	return int(round(1700000.0 * EstateSim.era_ops_mult(state.year) / 100000.0)) * 100000
+static func _sector_wave_drift(year: int, _month: int, cat_id: int) -> float:
+	if year >= 2000 and year <= 2012 and cat_id == 17:
+		return 0.006
+	if year >= 2008 and year <= 2020 and cat_id == 18:
+		return 0.007
+	if year >= 2013 and cat_id == 19:
+		return 0.006
+	if year >= 2020 and cat_id == 20:
+		return 0.008
+	return 0.0
+
+
+static func is_stock_in_wave(year: int, cat_id: int) -> bool:
+	return _sector_wave_drift(year, 1, cat_id) > 0.0
+
+
+static func max_position_value_per_stock(state: GameState, stock: Dictionary = {}) -> int:
+	# 单只股票持仓上限随物价 CPI 扩容（1991≈¥350万 -> 2005≈¥880万 -> 2026≈¥2,720万），叠加流派系数与浪潮期 0.6× 限额
+	var base_cap: float = 1700000.0 * EstateSim.era_ops_mult(state.year)
+	var strat_cap_m: float = float(ProgressionSim.era_and_strategy_bonuses(state).get("stock_cap_mult", 1.0))
+	var wave_m: float = 1.0
+	if not stock.is_empty() and not bool(stock.get("is_player", false)):
+		if is_stock_in_wave(state.year, int(stock.get("category_id", -1))):
+			wave_m = 0.6
+	return maxi(100000, int(round(base_cap * strat_cap_m * wave_m / 100000.0)) * 100000)
 
 
 static func buy_stock(state: GameState, stock_id: int, shares: int) -> Dictionary:
@@ -103,7 +125,7 @@ static func buy_stock(state: GameState, stock_id: int, shares: int) -> Dictionar
 		return {"ok": false, "msg": "【%s】尚未挂牌上市（预计 %d年%02d月 IPO）。" % [String(st.get("name", "")), int(st.get("list_year", 1992)), int(st.get("list_month", 1))]}
 	var price: float = float(st.get("price", 10.0))
 	var old_sh: int = int(st.get("held_shares", 0))
-	var pos_cap: int = max_position_value_per_stock(state)
+	var pos_cap: int = max_position_value_per_stock(state, st)
 	var after_val: int = int(round(float(old_sh + shares) * price))
 	if after_val > pos_cap and not bool(st.get("is_player", false)):
 		return {"ok": false, "msg": "证监会单票举牌限制：单只股票市值上限为 %s，当前已接近上限，请分散配置或投资实业！" % ThemeFactory.fmt_compact_money(pos_cap)}
@@ -172,14 +194,22 @@ static func portfolio_unrealized_pnl(state: GameState) -> int:
 
 
 static func max_bank_credit(state: GameState, data: DataLoader) -> int:
+	var freeze_v: Variant = state.get("bridge_loan_freeze_until")
+	if freeze_v != null and int(freeze_v) > state.turn_index:
+		return 0
 	var nw: int = maxi(50000, state.net_worth(data))
 	var econ_m: float = EstateSim.era_economy_mult(state.year)
 	var ops_m: float = EstateSim.era_ops_mult(state.year)
+	var strat_cr: Dictionary = ProgressionSim.era_and_strategy_bonuses(state)
+	var strat_cr_m: float = float(strat_cr.get("credit_mult", 1.0))
+	var winter_v: Variant = state.get("winter_credit_penalty_year")
+	var winter_m: float = 0.70 if (winter_v != null and int(winter_v) == state.year) else 1.0
 	var base_cap: int = int(round(15000000.0 * econ_m))
-	var max_cap: int = int(round(20000000.0 * econ_m))
+	var max_cap: int = int(round(20000000.0 * econ_m * maxf(1.0, strat_cr_m) * winter_m))
 	var base_limit: float = float(clampi(int(round(float(nw) * 0.45)) + int(round(float(state.reputation) * 2500.0 * ops_m)), 100000, base_cap))
-	var credit_mult: float = 1.0 + float(TalentSim.mgmt_bonus_summary(state).get("credit_bonus", 0.0)) + float(EstateSim.district_bonus_summary(state, data).get("office_credit_bonus", 0.0)) + float(ProgressionSim.era_and_strategy_bonuses(state).get("credit_mult_bonus", 0.0))
-	var limit: int = clampi(int(round(base_limit * credit_mult)), 100000, max_cap)
+	var credit_mult: float = (1.0 + float(TalentSim.mgmt_bonus_summary(state).get("credit_bonus", 0.0)) + float(EstateSim.district_bonus_summary(state, data).get("office_credit_bonus", 0.0)) + float(strat_cr.get("credit_mult_bonus", 0.0))) * strat_cr_m * winter_m
+	var min_floor: int = maxi(50000, int(round(100000.0 * winter_m)))
+	var limit: int = clampi(int(round(base_limit * credit_mult)), min_floor, maxi(min_floor, max_cap))
 	return maxi(0, limit - state.debt)
 
 
@@ -246,8 +276,11 @@ static func execute_ipo(state: GameState, data: DataLoader) -> Dictionary:
 	state.ipo_completed = true
 	state.ipo_valuation = int(round(float(nw) * 3.0 * float(strat_ipo.get("ipo_price_mult", 1.0))))
 	state.ipo_year = state.year
-	# IPO 发行公众股稀释创始人持股比例（与后续定增共享 ipo_external_equity_pct，避免上市零稀释纯送钱）
-	var ipo_dilute: float = clampf(float(raise_cash) / maxf(1.0, float(state.ipo_valuation)), 0.12, 0.22)
+	# IPO 发行公众股稀释创始人持股比例（与后续定增共享 ipo_external_equity_pct，资本流派额外 +5pp 稀释）
+	var raw_dil_add: float = float(strat_ipo.get("ipo_dilution_add", 0.0))
+	var dil_add: float = (raw_dil_add / 100.0) if raw_dil_add > 1.0 else raw_dil_add
+	var ipo_dilute: float = clampf(float(raise_cash) / maxf(1.0, float(state.ipo_valuation)), 0.12, 0.22) + maxf(0.0, dil_add)
+	ipo_dilute = clampf(ipo_dilute, 0.12, 0.32)
 	state.ipo_external_equity_pct = clampf(state.ipo_external_equity_pct + ipo_dilute, 0.0, 0.45)
 	state.add_reputation(15)
 	# 在科创股市正式挂牌本公司股票（第 21 只）
@@ -674,16 +707,12 @@ static func settle_monthly_stocks(state: GameState, data: DataLoader, rng: Rando
 		var old_p: float = float(s.get("price", 20.0))
 		s["prev_price"] = old_p
 		var cat_id: int = int(s.get("category_id", 0))
-		var drift: float = 0.003 + macro_drift
-		# 时代浪潮温和拉动对应新经济赛道（避免单边暴涨取代主业）
-		if state.year >= 2000 and state.year <= 2012 and cat_id == 17:
-			drift += 0.010
-		elif state.year >= 2008 and state.year <= 2020 and cat_id == 18:
-			drift += 0.012
-		elif state.year >= 2013 and cat_id == 19:
-			drift += 0.010
-		elif state.year >= 2020 and cat_id == 20:
-			drift += 0.014
+		# A3-f：时代浪潮温和拉动且不与宏观牛市正向叠加（取 max），退潮后 6 个月每月 -1.2% 泡沫出清
+		var wave_drift: float = _sector_wave_drift(state.year, state.month, cat_id)
+		var bubble_drag: float = 0.0
+		if (state.year == 2013 and state.month >= 1 and state.month <= 6 and cat_id == 17) or (state.year == 2021 and state.month >= 1 and state.month <= 6 and cat_id == 18):
+			bubble_drag = -0.012
+		var drift: float = 0.003 + maxf(maxf(0.0, macro_drift), wave_drift) + minf(0.0, macro_drift) + bubble_drag
 		if bool(s.get("is_player", false)):
 			var op_prof: int = player_operating_profit(state)
 			drift += 0.012 if op_prof > 0 else -0.014
@@ -741,4 +770,33 @@ static func settle_monthly_stocks(state: GameState, data: DataLoader, rng: Rando
 			"amount": dividend_total,
 			"text": "年末持股分红到账 ¥%d！" % dividend_total,
 		})
+	# A2-a：资本运作流派上市后每年 12 月若当年净利为正，强制派发 15% 净利现金分红
+	if state.ipo_completed and state.month == 12:
+		var strat_div: Dictionary = ProgressionSim.era_and_strategy_bonuses(state)
+		var mand_div_on: bool = bool(strat_div.get("capital_mandatory_div", false))
+		if not mand_div_on:
+			var doc_div: Variant = state.get("doctrine")
+			if doc_div != null and String(doc_div) == "capital":
+				mand_div_on = true
+		if mand_div_on:
+			var yr_prefix: String = "%d年" % state.year
+			var annual_net: int = player_operating_profit(state)
+			for h_raw in state.history:
+				var h_d: Dictionary = h_raw as Dictionary
+				if String(h_d.get("date", "")).begins_with(yr_prefix):
+					annual_net += int(h_d.get("gross_profit", 0)) + int(h_d.get("other_operating_rev", 0)) - int(h_d.get("fixed_cost", 0)) - int(h_d.get("operating_expense", 0))
+			if annual_net > 0:
+				var mand_div: int = int(round(float(annual_net) * 0.15))
+				if mand_div > 0:
+					state.cash -= mand_div
+					state.record_ledger("financing_out", mand_div)
+					events.append({
+						"type": "capital_mandatory_dividend",
+						"room": "finance",
+						"title": "资本流派强制年度分红",
+						"amount": -mand_div,
+						"text": "作为资本运作路线上市公司，按 %d 年度经营净利（%s）的 15%% 向公众股东强制派发现金分红 %s。" % [
+							state.year, ThemeFactory.fmt_compact_money(annual_net), ThemeFactory.fmt_compact_money(mand_div)
+						],
+					})
 	settle_annual_ipo_guidance(state, events)

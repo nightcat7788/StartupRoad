@@ -323,7 +323,8 @@ static func _calc_project_monthly_gain(
 	# proj_count < 0 时取当前在研数；工期预估预览“即将立项”的项目时传入立项后的数量，优先级系数才与月结一致
 	if (proj_count if proj_count >= 0 else state.active_projects.size()) >= 2:
 		prio_mult = 1.20 if bool(proj.get("is_priority", false)) else 0.85
-	var speed_mult: float = clampf(raw_spd * prio_mult, 0.38, 1.75)
+	var cliff_spd_mult: float = 1.20 if (bool(proj.get("cliff_pivot", false)) or not _find_active_cliff_pivot(state, cat_id).is_empty()) else 1.0
+	var speed_mult: float = clampf(raw_spd * prio_mult * cliff_spd_mult, 0.38, 1.75 * cliff_spd_mult)
 	return maxf(0.35, speed_mult / share_div)
 
 
@@ -540,34 +541,95 @@ static func focus_trait_threshold(ver: int) -> int:
 	return 5 if ver <= 2 else (6 if ver <= 4 else 7)
 
 
-static func focus_trait_bonuses(focus_alloc: Array, ver: int = 1) -> Dictionary:
+static func effective_focus_benchmarks(cat_d: Dictionary, version: int = 1, budget: int = -1) -> Array:
+	var dims: Array = cat_d.get("dims", []) as Array
+	var w: Array[int] = [
+		clampi(int((dims[0] as Dictionary).get("weight", 4)) if dims.size() > 0 else 4, 1, 8),
+		clampi(int((dims[1] as Dictionary).get("weight", 3)) if dims.size() > 1 else 3, 1, 8),
+		clampi(int((dims[2] as Dictionary).get("weight", 3)) if dims.size() > 2 else 3, 1, 8),
+	]
+	var eff_budget: int = budget if budget > 0 else focus_budget_for_version(version)
+	var lift: int = int(floor(float(maxi(0, eff_budget - 10)) * 0.75))
+	if lift <= 0:
+		return [w[0], w[1], w[2]]
+	var orig_sum: int = maxi(1, w[0] + w[1] + w[2])
+	var target_sum: int = mini(24, orig_sum + lift)
+	var scale: float = float(target_sum) / float(orig_sum)
+	var out: Array[int] = [0, 0, 0]
+	var rems: Array[float] = [0.0, 0.0, 0.0]
+	var cur_sum: int = 0
+	for i in range(3):
+		var exact_v: float = float(w[i]) * scale
+		var fl: int = clampi(int(floor(exact_v)), 1, 8)
+		out[i] = fl
+		rems[i] = exact_v - float(fl)
+		cur_sum += fl
+	while cur_sum < target_sum:
+		var best_i: int = -1
+		var best_rem: float = -9999.0
+		for i in range(3):
+			if out[i] >= 8:
+				continue
+			if best_i < 0 or rems[i] > best_rem + 0.0001 or (absf(rems[i] - best_rem) <= 0.0001 and w[i] > w[best_i]):
+				best_i = i
+				best_rem = rems[i]
+		if best_i < 0:
+			break
+		out[best_i] += 1
+		rems[best_i] -= 1.0
+		cur_sum += 1
+	return [out[0], out[1], out[2]]
+
+
+static func focus_trait_bonuses(focus_alloc: Array, ver: int = 1, cat_d: Dictionary = {}, state: GameState = null) -> Dictionary:
 	var th: int = focus_trait_threshold(ver)
+	var eff_budget: int = focus_budget_for_version(ver)
+	var w_eff: Array = effective_focus_benchmarks(cat_d, ver, eff_budget)
+	var d_th: int = 0
+	if ver >= 3 and state != null:
+		var eb_t: Dictionary = ProgressionSim.era_and_strategy_bonuses(state)
+		d_th = int(eb_t.get("trait_th_delta", 0))
+		if d_th == 0:
+			var doc_v: Variant = state.get("doctrine")
+			if doc_v != null and String(doc_v) == "tech":
+				d_th = -1
+		d_th = clampi(d_th, -1, 0)
 	var f0_v: int = int(focus_alloc[0]) if focus_alloc.size() > 0 else 4
 	var f1_v: int = int(focus_alloc[1]) if focus_alloc.size() > 1 else 3
 	var f2_v: int = int(focus_alloc[2]) if focus_alloc.size() > 2 else 3
-	var d0: int = maxi(0, f0_v - (th - 1))
-	var d1: int = maxi(0, f1_v - (th - 1))
-	var d2: int = maxi(0, f2_v - (th - 1))
-	var hype_b: float = clampf(float(d0) * 0.055, 0.0, 0.18) if f0_v >= th else 0.0
-	var perf_m: float = 1.0 + (clampf(float(d1) * 0.04, 0.0, 0.14) if f1_v >= th else 0.0)
-	var life_b: int = mini(14, d2 * 4) if f2_v >= th else 0
+	var over_req: int = maxi(1, 2 + d_th)
+	var base_th: int = maxi(4, th + d_th)
+	var req0: int = maxi(base_th, int(w_eff[0]) + over_req)
+	var req1: int = maxi(base_th, int(w_eff[1]) + over_req)
+	var req2: int = maxi(base_th, int(w_eff[2]) + over_req)
+	var d0: int = maxi(0, f0_v - (req0 - 1)) if f0_v >= req0 else 0
+	var d1: int = maxi(0, f1_v - (req1 - 1)) if f1_v >= req1 else 0
+	var d2: int = maxi(0, f2_v - (req2 - 1)) if f2_v >= req2 else 0
+	var hype_b: float = clampf(float(d0) * 0.055, 0.0, 0.18) if f0_v >= req0 else 0.0
+	var perf_m: float = 1.0 + (clampf(float(d1) * 0.04, 0.0, 0.14) if f1_v >= req1 else 0.0)
+	var life_b: int = mini(14, d2 * 4) if f2_v >= req2 else 0
+	var trait_cnt: int = (1 if f0_v >= req0 else 0) + (1 if f1_v >= req1 else 0) + (1 if f2_v >= req2 else 0)
+	var axis_th: Array = [req0, req1, req2]
 	return {
-		"threshold": th,
-		"hype_months": 3 if f0_v >= th else 0,
+		"threshold": base_th,
+		"axis_thresholds": axis_th,
+		"benchmarks": w_eff,
+		"trait_count": trait_cnt,
+		"hype_months": 3 if f0_v >= req0 else 0,
 		"hype_boost": hype_b,
 		"perf_price_mult": perf_m,
 		"extra_life": life_b,
-		"trait_text": format_focus_traits(f0_v, f1_v, f2_v, hype_b, perf_m, life_b, th),
+		"trait_text": format_focus_traits(f0_v, f1_v, f2_v, hype_b, perf_m, life_b, base_th, axis_th),
 	}
 
 
 const ITERATION_ALIGN_OFFSET: float = 11.0
 
 
-static func expected_base_q(team_raw: float, ver: int, prev_best_q: int = 0, route_budget_mod: float = 0.0) -> float:
+static func expected_base_q(team_raw: float, ver: int, prev_best_q: int = 0, route_budget_mod: float = 0.0, cliff_inherit: bool = false) -> float:
 	var base_q: float = team_raw
-	if ver >= 2 and prev_best_q > 0:
-		var step_bonus: float = clampf(4.0 - 0.5 * float(ver - 1), 0.5, 3.5)
+	if (ver >= 2 or cliff_inherit) and prev_best_q > 0:
+		var step_bonus: float = 2.0 if (ver < 2 and cliff_inherit) else clampf(4.0 - 0.5 * float(ver - 1), 0.5, 3.5)
 		var prev_base_q: float = float(prev_best_q) - ITERATION_ALIGN_OFFSET
 		var team_core: float = team_raw - route_budget_mod
 		if team_core < prev_base_q - 12.0:
@@ -614,24 +676,43 @@ static func normalize_focus_alloc(focus_alloc: Array, budget: int = 10) -> Array
 	return out
 
 
-static func recommended_focus_for_category(cat: Dictionary, budget: int = 10) -> Array:
-	var dims: Array = cat.get("dims", [])
-	var w: Array = [
-		clampi(int(dims[0].get("weight", 4)) if dims.size() > 0 else 4, 1, 8),
-		clampi(int(dims[1].get("weight", 3)) if dims.size() > 1 else 3, 1, 8),
-		clampi(int(dims[2].get("weight", 3)) if dims.size() > 2 else 3, 1, 8),
+static func recommended_focus_for_category(cat: Dictionary, budget: int = 10, ver: int = -1) -> Array:
+	var dims: Array = cat.get("dims", []) as Array
+	var w_orig: Array[int] = [
+		clampi(int((dims[0] as Dictionary).get("weight", 4)) if dims.size() > 0 else 4, 1, 8),
+		clampi(int((dims[1] as Dictionary).get("weight", 3)) if dims.size() > 1 else 3, 1, 8),
+		clampi(int((dims[2] as Dictionary).get("weight", 3)) if dims.size() > 2 else 3, 1, 8),
 	]
-	var out: Array = w.duplicate()
 	var target: int = clampi(budget, 3, 24)
+	var eff_ver: int = ver if ver > 0 else clampi(1 + maxi(0, (target - 10) / 2), 1, 5)
+	var w_eff: Array = effective_focus_benchmarks(cat, eff_ver, target)
+	var out: Array = w_eff.duplicate()
+	var th: int = focus_trait_threshold(eff_ver)
 	var total: int = int(out[0]) + int(out[1]) + int(out[2])
+	# 优先将有限超配集中投向一条可触发卖点特质的轴，达成「零缺口 + 1 特质」
+	var rem_pts: int = maxi(0, target - total)
+	if rem_pts > 0:
+		var focus_axis: int = -1
+		var best_w: int = -1
+		for i in range(3):
+			var req_i: int = maxi(th, int(w_eff[i]) + 2)
+			var need_i: int = maxi(0, req_i - int(out[i]))
+			if req_i <= 8 and need_i <= rem_pts:
+				if focus_axis < 0 or w_orig[i] > best_w:
+					focus_axis = i
+					best_w = w_orig[i]
+		if focus_axis >= 0:
+			var add_v: int = mini(rem_pts, 8 - int(out[focus_axis]))
+			out[focus_axis] = int(out[focus_axis]) + add_v
+			total += add_v
 	while total < target:
 		var best_i: int = -1
 		var best_score: float = -9999.0
 		for i in range(3):
 			if int(out[i]) >= 8:
 				continue
-			var sc: float = float(w[i]) * 2.0 - float(int(out[i]) - int(w[i])) * 2.5
-			if best_i < 0 or sc > best_score + 0.001 or (absf(sc - best_score) <= 0.001 and int(w[i]) > int(w[best_i])):
+			var sc: float = float(w_orig[i]) * 2.0 - float(int(out[i]) - int(w_eff[i])) * 2.5
+			if best_i < 0 or sc > best_score + 0.001 or (absf(sc - best_score) <= 0.001 and w_orig[i] > w_orig[best_i]):
 				best_i = i
 				best_score = sc
 		if best_i < 0:
@@ -664,19 +745,55 @@ static func focus_dim_align_bonus(f_player: int, w_market: int) -> float:
 	return 10.0 + minf(1.8, float(f_player - w_market) * 0.40)
 
 
-static func focus_grade_label(dims: Array, focus_alloc: Array) -> String:
+static func focus_grade_label(dims: Array, focus_alloc: Array, ver: int = -1, state: GameState = null) -> String:
+	var f_sum: int = 0
+	for k in range(mini(3, focus_alloc.size())):
+		f_sum += int(focus_alloc[k])
+	var eff_budget: int = focus_budget_for_version(ver) if ver > 0 else clampi(f_sum, 10, 18)
+	var eff_ver: int = ver if ver > 0 else clampi(1 + maxi(0, (eff_budget - 10) / 2), 1, 5)
+	var cat_stub: Dictionary = {"dims": dims}
+	var w_eff: Array = effective_focus_benchmarks(cat_stub, eff_ver, eff_budget)
 	var deficit: int = 0
 	var surplus: int = 0
 	for i in range(mini(3, dims.size())):
-		var mw: int = int((dims[i] as Dictionary).get("weight", 3))
+		var mw: int = int(w_eff[i]) if i < w_eff.size() else int((dims[i] as Dictionary).get("weight", 3))
 		var fp: int = int(focus_alloc[i]) if i < focus_alloc.size() else 3
 		deficit += maxi(0, mw - fp)
 		surplus += maxi(0, fp - mw)
+	var tb_g: Dictionary = focus_trait_bonuses(focus_alloc, eff_ver, cat_stub, state)
+	var trait_cnt: int = int(tb_g.get("trait_count", 0))
 	if deficit == 0:
-		if surplus >= 6:
+		if trait_cnt >= 1:
 			return "S+级·旗舰超标"
 		return "S级·全面超标" if surplus >= 2 else "S级·完美契合"
 	return "A级·精准切入" if deficit <= 1 else "B级·差异定位"
+
+
+static func _find_active_cliff_pivot(state: GameState, successor_cat_id: int) -> Dictionary:
+	if state == null:
+		return {}
+	var cd_v: Variant = state.get("cliff_decisions")
+	if not (cd_v is Dictionary):
+		return {}
+	var cd: Dictionary = cd_v as Dictionary
+	var best_entry: Dictionary = {}
+	var best_q: int = -1
+	for k in cd.keys():
+		var ev: Variant = cd[k]
+		if not (ev is Dictionary):
+			continue
+		var entry: Dictionary = ev as Dictionary
+		if int(entry.get("choice", 0)) != 1:
+			continue
+		if int(entry.get("successor_id", -1)) != successor_cat_id:
+			continue
+		if bool(entry.get("resolved", false)) or bool(entry.get("inherit_consumed", false)):
+			continue
+		var obq: int = int(entry.get("old_best_q", 0))
+		if best_entry.is_empty() or obq > best_q:
+			best_q = obq
+			best_entry = entry
+	return best_entry
 
 
 static func predecessor_preview(state: GameState, category_id: int) -> Dictionary:
@@ -713,21 +830,33 @@ static func predecessor_preview(state: GameState, category_id: int) -> Dictionar
 
 	# 仅当该品类已有正式上市前代时才继承起步进度与换机潮（防止同品类并发立项白嫖未完工前代加成）
 	var has_pred: bool = shipped_ver >= 1
+	var cliff_entry: Dictionary = _find_active_cliff_pivot(state, category_id)
+	var has_cliff: bool = not cliff_entry.is_empty()
+	if has_cliff:
+		var old_q_c: int = int(cliff_entry.get("old_best_q", 0))
+		prev_best_q = maxi(prev_best_q, maxi(0, old_q_c - 8))
 	var init_prog: float = (20.0 if next_ver >= 3 else 10.0) if has_pred else 0.0
-	var q_floor: int = iteration_quality_floor(prev_best_q) if (has_pred and prev_best_q > 0) else 0
-	var wave_months: int = 4 if has_pred else 0
-	var wave_boost: float = clampf(0.16 + float(prev_units) / 4500.0, 0.16, 0.34) if has_pred else 0.0
+	var q_floor: int = iteration_quality_floor(prev_best_q) if ((has_pred or has_cliff) and prev_best_q > 0) else 0
+	var wave_months: int = 4 if (has_pred or has_cliff) else 0
+	var wave_boost: float = clampf(0.16 + float(prev_units) / 4500.0, 0.16, 0.34) if has_pred else (0.20 if has_cliff else 0.0)
+	if has_cliff:
+		wave_boost = maxf(wave_boost, 0.20)
 	var focus_budget: int = focus_budget_for_version(next_ver) if has_pred else 10
 	var badge: String = "初代全新立项（V1.0）"
-	if has_pred:
+	if has_cliff and not has_pred:
+		badge = "技术断崖跨品类继承：继承口碑 %d 分 · 研发 +20%% · 4月换机潮 +%d%%" % [prev_best_q, int(round(wave_boost * 100.0))]
+	elif has_pred:
 		if q_floor > 0:
 			badge = "V%d 代际继承：起步 +%d%% · 保底 %d 分 · 4月换机潮 +%d%%" % [next_ver, int(init_prog), q_floor, int(round(wave_boost * 100.0))]
 		else:
 			badge = "V%d 代际迭代：起步 +%d%% · 4月换机潮 +%d%%" % [next_ver, int(init_prog), int(round(wave_boost * 100.0))]
+		if has_cliff:
+			badge += " · 断崖研发 +20%"
 	return {
 		"category_id": category_id,
 		"next_version": next_ver,
 		"has_predecessor": has_pred,
+		"cliff_pivot": has_cliff,
 		"prev_best_q": prev_best_q,
 		"prev_units": prev_units,
 		"active_predecessor_ids": prev_ids,
@@ -894,7 +1023,12 @@ static func start_project(
 		"retire_predecessor": retire_predecessor,
 		"prev_best_q": int(pred.get("prev_best_q", 0)),
 		"prev_units": int(pred.get("prev_units", 0)),
+		"cliff_pivot": bool(pred.get("cliff_pivot", false)),
 	}
+	if bool(pred.get("cliff_pivot", false)):
+		var cliff_use: Dictionary = _find_active_cliff_pivot(state, category_id)
+		if not cliff_use.is_empty():
+			cliff_use["inherit_consumed"] = true
 	state.next_project_id += 1
 	state.active_projects.append(proj)
 	ProgressionSim.unlock_feature(state, "research")
@@ -1093,29 +1227,36 @@ static func project_launch_forecast(
 	var rt_q_fc: float = float(int(rt_d.get("quality_mod", 0)))
 	var route_q_mod_fc: float = bt_q_fc + rt_q_fc
 	var cto_q_fc: float = float(int(TalentSim.executive_bonus_summary(state).get("rd_quality_bonus", 0)))
-	var team_raw: float = eff_tech * 0.60 + 2.0 + support_syn + rd_b + role_b + spec_b + leg_b + cto_q_fc + dist_b + fac_b + protag_b + plat_q_fc + route_q_mod_fc + float(int(ag_exp.get("quality_bonus", 0))) + req_delta
-	var base_q: float = expected_base_q(team_raw, next_ver, int(pred.get("prev_best_q", 0)), route_q_mod_fc)
+	var strat_fc: Dictionary = ProgressionSim.era_and_strategy_bonuses(state)
+	var strat_q_fc: float = float(int(strat_fc.get("rd_quality_bonus", 0))) + float(strat_fc.get("rd_quality_add", 0.0))
+	var team_raw: float = eff_tech * 0.60 + 2.0 + support_syn + rd_b + role_b + spec_b + leg_b + cto_q_fc + dist_b + fac_b + protag_b + strat_q_fc + plat_q_fc + route_q_mod_fc + float(int(ag_exp.get("quality_bonus", 0))) + req_delta
+	var cliff_fc: bool = bool(pred.get("cliff_pivot", false))
+	var base_q: float = expected_base_q(team_raw, next_ver, int(pred.get("prev_best_q", 0)), route_q_mod_fc, cliff_fc)
 
-	var eff_focus_fc: Array = normalize_focus_alloc(focus_alloc, int(pred.get("focus_budget", 10)))
+	var fc_budget: int = int(pred.get("focus_budget", 10))
+	var eff_focus_fc: Array = normalize_focus_alloc(focus_alloc, fc_budget)
+	var w_eff_fc: Array = effective_focus_benchmarks(cat, next_ver, fc_budget)
 	var align_sum: float = 0.0
 	for i in range(3):
 		var wm: int = int(dims[i].get("weight", 3)) if i < dims.size() else 3
+		var we: int = int(w_eff_fc[i]) if i < w_eff_fc.size() else wm
 		var fp: int = int(eff_focus_fc[i]) if i < eff_focus_fc.size() else 3
-		align_sum += focus_dim_align_bonus(fp, wm) * float(wm)
+		align_sum += focus_dim_align_bonus(fp, we) * float(wm)
 	var mid_score: int = clampi(int(round(base_q + align_sum / 10.0 + 1.0)), 36, 98)
 	var q_floor: int = int(pred.get("quality_floor", 0))
-	if next_ver >= 2 and q_floor > 0:
+	if (next_ver >= 2 or cliff_fc) and q_floor > 0:
 		mid_score = clampi(maxi(mid_score, q_floor), 36, 98)
 	var est_low: int = clampi(mid_score - 3, 35, 97)
 	var est_high: int = clampi(mid_score + 4, est_low + 1, 99)
 
 	var base_p: int = int(cat.get("base_unit_price", 800))
-	var tb_fc: Dictionary = focus_trait_bonuses(eff_focus_fc, next_ver)
+	var tb_fc: Dictionary = focus_trait_bonuses(eff_focus_fc, next_ver, cat, state)
 	var perf_m: float = float(tb_fc.get("perf_price_mult", 1.0))
 	var plat_price_m_fc: float = float(plat_fc.get("price_mult", 1.0))
 	var cpi_price_m_fc: float = EstateSim.era_product_price_mult(state.year, int(cat.get("unlock_month", 0)), kind)
 	var est_price: int = maxi(280, int(round(float(base_p) * cpi_price_m_fc * (0.85 + float(mid_score) / 115.0) * perf_m * plat_price_m_fc / 10.0)) * 10)
-	var est_cost: int = maxi(70, int(round(float(est_price) * float(cat.get("unit_cost_ratio", 0.22)) * float(rt_d.get("unit_cost_mult", 1.0)))))
+	var hw_m_fc: float = float(strat_fc.get("hw_cost_mult", 1.0)) if kind == "hardware" else 1.0
+	var est_cost: int = maxi(70, int(round(float(est_price) * float(cat.get("unit_cost_ratio", 0.22)) * float(rt_d.get("unit_cost_mult", 1.0)) * hw_m_fc)))
 	var est_margin: int = maxi(0, est_price - est_cost)
 
 	# 统计同赛道在售友商竞品情报
@@ -1380,13 +1521,16 @@ static func _launch_finished_project(
 	return launched
 
 
-static func format_focus_traits(f0_v: int, f1_v: int, f2_v: int, hype_boost: float, perf_price_mult: float, extra_life: int, threshold: int = 5) -> String:
+static func format_focus_traits(f0_v: int, f1_v: int, f2_v: int, hype_boost: float, perf_price_mult: float, extra_life: int, threshold: int = 5, axis_thresholds: Array = []) -> String:
+	var th0: int = int(axis_thresholds[0]) if axis_thresholds.size() > 0 else threshold
+	var th1: int = int(axis_thresholds[1]) if axis_thresholds.size() > 1 else threshold
+	var th2: int = int(axis_thresholds[2]) if axis_thresholds.size() > 2 else threshold
 	var traits: PackedStringArray = PackedStringArray()
-	if f0_v >= threshold:
+	if f0_v >= th0:
 		traits.append("爆款易用（首销3月+%d%%）" % int(round(hype_boost * 100.0)))
-	if f1_v >= threshold:
+	if f1_v >= th1:
 		traits.append("性能旗舰（溢价+%d%%）" % int(round((perf_price_mult - 1.0) * 100.0)))
-	if f2_v >= threshold:
+	if f2_v >= th2:
 		traits.append("长寿品质（寿命+%d月）" % extra_life)
 	return " · ".join(traits)
 
@@ -1464,19 +1608,30 @@ static func _finalize_product(
 		prev_best_q = maxi(prev_best_q, int(existing_p.get("weighted_score", 0)))
 		prev_units = maxi(prev_units, int(existing_p.get("total_sold", 0)))
 	var cto_q_bonus: float = float(int(TalentSim.executive_bonus_summary(state).get("rd_quality_bonus", 0)))
-	var setup_raw: float = effective_tech * 0.60 + 2.0 + support_syn + rd_q_from_bonus + role_q_bonus + spec_q_bonus + leg_q_bonus + cto_q_bonus + dist_q_bonus + fac_q_bonus + protag_q_bonus + float(int(ProgressionSim.era_and_strategy_bonuses(state).get("rd_quality_bonus", 0))) + plat_q_fin + bt_q_mod + rt_q_mod + ag_q_bonus + req_q_delta
+	var strat_fin: Dictionary = ProgressionSim.era_and_strategy_bonuses(state)
+	var strat_q_fin: float = float(int(strat_fin.get("rd_quality_bonus", 0))) + float(strat_fin.get("rd_quality_add", 0.0))
+	var has_cliff_fin: bool = bool(proj.get("cliff_pivot", false))
+	if not has_cliff_fin:
+		var cliff_late: Dictionary = _find_active_cliff_pivot(state, cat_id)
+		if not cliff_late.is_empty():
+			has_cliff_fin = true
+			prev_best_q = maxi(prev_best_q, maxi(0, int(cliff_late.get("old_best_q", 0)) - 8))
+			cliff_late["inherit_consumed"] = true
+	var setup_raw: float = effective_tech * 0.60 + 2.0 + support_syn + rd_q_from_bonus + role_q_bonus + spec_q_bonus + leg_q_bonus + cto_q_bonus + dist_q_bonus + fac_q_bonus + protag_q_bonus + strat_q_fin + plat_q_fin + bt_q_mod + rt_q_mod + ag_q_bonus + req_q_delta
 	var dev_exec_mod: float = pace_q_mod + extra_fund_q + qa_q_bonus + bug_q_mod + early_gap_pen
-	var base_q: float = expected_base_q(setup_raw, ver, prev_best_q, bt_q_mod + rt_q_mod) + dev_exec_mod
+	var base_q: float = expected_base_q(setup_raw, ver, prev_best_q, bt_q_mod + rt_q_mod, has_cliff_fin) + dev_exec_mod
 	var dim_scores: Array = []
 	var weighted_sum: float = 0.0
 	var f0_v: int = int(focus[0]) if focus.size() > 0 else 4
 	var f1_v: int = int(focus[1]) if focus.size() > 1 else 3
 	var f2_v: int = int(focus[2]) if focus.size() > 2 else 3
+	var w_eff_fin: Array = effective_focus_benchmarks(cat, ver, focus_budget_for_version(ver))
 	for i in range(3):
 		var w_market: int = int(dims[i].get("weight", 3)) if i < dims.size() else 3
+		var w_eff_i: int = int(w_eff_fin[i]) if i < w_eff_fin.size() else w_market
 		var f_player: int = int(focus[i]) if i < focus.size() else 3
-		# 玩家研发投入：低于赛道标尺扣分，达标拿满分，V2+ 超标额外增分并解锁卖点特质
-		var align_bonus: float = focus_dim_align_bonus(f_player, w_market)
+		# 玩家研发投入：按代际抬升有效标尺 w_eff 判定对齐，低于标尺扣分、达标满分、超配解锁特质
+		var align_bonus: float = focus_dim_align_bonus(f_player, w_eff_i)
 		var raw_s: float = base_q + align_bonus + rng.randf_range(-3.0, 5.0)
 		var sc: int = clampi(int(round(raw_s)), 32, 99)
 		dim_scores.append(sc)
@@ -1484,16 +1639,16 @@ static func _finalize_product(
 
 	var weighted_score: int = clampi(int(round(weighted_sum / 10.0)), 35, 99)
 
-	# 三轴定位差异化真实权衡（门槛随代际抬高：V1-V2 >=5，V3-V4 >=6，V5+ >=7，保留旗舰流派取舍）
-	var tb_fin: Dictionary = focus_trait_bonuses([f0_v, f1_v, f2_v], ver)
+	# 三轴定位差异化真实权衡（每轴需 >= max(th, w_eff + 2)，技术流派 V3+ 减 1，保留旗舰流派取舍）
+	var tb_fin: Dictionary = focus_trait_bonuses([f0_v, f1_v, f2_v], ver, cat, state)
 	var hype_months: int = int(tb_fin.get("hype_months", 0))
 	var hype_boost: float = float(tb_fin.get("hype_boost", 0.0))
 	var perf_price_mult: float = float(tb_fin.get("perf_price_mult", 1.0))
 	var extra_life: int = int(tb_fin.get("extra_life", 0))
 	var focus_trait: String = String(tb_fin.get("trait_text", ""))
 
-	# V2+ 代际品质保底与 4 个月换机潮
-	if ver >= 2 and prev_best_q > 0:
+	# V2+ 或技术断崖跨品类继承：品质保底与 4 个月换机潮
+	if (ver >= 2 or has_cliff_fin) and prev_best_q > 0:
 		var q_floor: int = iteration_quality_floor(prev_best_q)
 		if weighted_score < q_floor:
 			var lift: int = q_floor - weighted_score
@@ -1501,9 +1656,11 @@ static func _finalize_product(
 			for i in range(dim_scores.size()):
 				dim_scores[i] = clampi(int(dim_scores[i]) + lift, 35, 99)
 
-	var iter_wave: bool = ver >= 2 and has_pred_fin
+	var iter_wave: bool = (ver >= 2 and has_pred_fin) or has_cliff_fin
 	var wave_months: int = 4 if iter_wave else 0
 	var wave_boost: float = clampf(0.16 + float(prev_units) / 4500.0, 0.16, 0.34) if iter_wave else 0.0
+	if has_cliff_fin:
+		wave_boost = maxf(wave_boost, 0.20)
 	_record_category_heritage(state, cat_id, weighted_score, prev_units)
 
 	var base_unit_price: int = int(cat.get("base_unit_price", 800))
@@ -1511,7 +1668,8 @@ static func _finalize_product(
 	var cost_ratio: float = float(cat.get("unit_cost_ratio", 0.22))
 	var plat_price_m: float = float(plat_fin.get("price_mult", 1.0))
 	var sell_price: int = maxi(280, int(round(float(base_unit_price) * cpi_price_m * (0.85 + float(weighted_score) / 115.0) * perf_price_mult * plat_price_m / 10.0)) * 10)
-	var unit_cost: int = maxi(70, int(round(float(sell_price) * cost_ratio * float(rt_def_q.get("unit_cost_mult", 1.0)))))
+	var hw_cost_m_fin: float = float(strat_fin.get("hw_cost_mult", 1.0)) if kind == "hardware" else 1.0
+	var unit_cost: int = maxi(70, int(round(float(sell_price) * cost_ratio * float(rt_def_q.get("unit_cost_mult", 1.0)) * hw_cost_m_fin)))
 	var init_scale: float = maxf(1.0, EstateSim.era_market_scale(state.year) * 0.75)
 	var raw_init_stock: int = int(round(float(70 if kind == "software" else (45 if EstateSim.total_factory_capacity(state) > 0 else 30)) * init_scale))
 	var init_stock: int = maxi(20, int(round(float(raw_init_stock) * float(rt_def_q.get("stock_mult", 1.0)) / 5.0)) * 5)
@@ -1576,6 +1734,7 @@ static func _finalize_product(
 		"media_rating": media_rating,
 		"media_review": media_review,
 		"unit_cost": unit_cost,
+		"hw_cost_mult_applied": hw_cost_m_fin,
 		"base_price": sell_price,
 		"sell_price": sell_price,
 		"stock": init_stock,
@@ -1613,13 +1772,20 @@ static func _finalize_product(
 
 static func restock_unit_cost(state: GameState, prod: Dictionary) -> Dictionary:
 	var is_hw: bool = String(prod.get("kind", "software")) == "hardware"
+	var hw_doc_ratio: float = 1.0
+	if is_hw:
+		var cur_hw_m: float = float(ProgressionSim.era_and_strategy_bonuses(state).get("hw_cost_mult", 1.0))
+		var applied_hw_m: float = maxf(0.5, float(prod.get("hw_cost_mult_applied", 1.0)))
+		hw_doc_ratio = cur_hw_m / applied_hw_m
 	var fcap: int = EstateSim.total_factory_capacity(state)
 	if is_hw and fcap <= 0:
 		# 无自有工厂时统一走 FactorySim 当前最高已解锁外部代工厂口径（消除卖场补货与代工中心双轨定价）
 		var fc: Dictionary = FactorySim.foundry_unit_cost(state, prod, "")
+		var fc_mult: float = float(fc["mult"]) * hw_doc_ratio
+		var fc_unit: int = maxi(40, int(round(float(int(fc["unit_cost"])) * hw_doc_ratio)))
 		return {
-			"unit_cost": int(fc["unit_cost"]),
-			"mult": float(fc["mult"]),
+			"unit_cost": fc_unit,
+			"mult": fc_mult,
 			"is_hw": true,
 			"has_factory": false,
 			"foundry": fc.get("foundry", {}),
@@ -1632,7 +1798,7 @@ static func restock_unit_cost(state: GameState, prod: Dictionary) -> Dictionary:
 				leg_hw_disc = maxf(leg_hw_disc, float(TalentSim.legend_trait_bonus(m, "hardware").get("hw_cost_discount", 0.0)))
 		var plat_hw_disc: float = float(tech_platform_bonuses(state, "hardware").get("hw_cost_disc", 0.0))
 		var cto_hw_disc: float = float(TalentSim.executive_bonus_summary(state).get("hw_cost_discount", 0.0))
-		mult = maxf(0.54, mult - leg_hw_disc - plat_hw_disc - cto_hw_disc)
+		mult = maxf(0.50, (mult - leg_hw_disc - plat_hw_disc - cto_hw_disc) * hw_doc_ratio)
 	var unit_c: int = maxi(40, int(round(float(int(prod.get("unit_cost", 100))) * mult)))
 	return {"unit_cost": unit_c, "mult": mult, "is_hw": is_hw, "has_factory": fcap > 0}
 
@@ -1768,7 +1934,8 @@ static func estimate_patent_license_offer(state: GameState, data: DataLoader, pr
 	var q_factor: float = clampf(float(score - 60) / 25.0, 0.45, 1.45)
 	var recorded_dev: int = int(prod.get("dev_cost", 0))
 	var base_dev_ref: float = float(recorded_dev) if recorded_dev > 0 else float(int(cat.get("dev_cost", 20000))) * EstateSim.era_rd_cost_mult(ref_year)
-	var pat_perk: float = 1.0 + float(EstateSim.protagonist_perk_info(state.protagonist_id).get("patent_bonus", 0.0)) + float(ProgressionSim.era_and_strategy_bonuses(state).get("patent_mult_bonus", 0.0))
+	var strat_pat_b: Dictionary = ProgressionSim.era_and_strategy_bonuses(state)
+	var pat_perk: float = (1.0 + float(EstateSim.protagonist_perk_info(state.protagonist_id).get("patent_bonus", 0.0)) + float(strat_pat_b.get("patent_mult_bonus", 0.0))) * float(strat_pat_b.get("patent_royalty_mult", 1.0))
 	var route_pat_m: float = float(prod.get("patent_mult", 1.0)) * float(tech_platform_bonuses(state).get("patent_mult", 1.0))
 	# 倍率乘在封顶之前，单次首付锚定原始研发投入 0.65x（院所专家身份可放宽至 0.65x * pat_perk），杜绝零销售白嫖 4-14x 暴利
 	var raw_upfront: int = int(round(float(base_p) * (8.0 + coeff * 1.8) * q_factor * maxf(1.0, ops_m * 0.75) * pat_perk * route_pat_m / 1000.0)) * 1000

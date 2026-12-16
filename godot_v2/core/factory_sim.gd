@@ -234,9 +234,12 @@ static func spawn_monthly_oem_contracts(state: GameState, _data: DataLoader, rng
 		var units: int = int(round(float(int(tmpl["units"])) * cap_scale * rng.randf_range(0.85, 1.25) / 10.0)) * 10
 		var gross_fee: int = int(round(float(int(tmpl["fee"])) * rng.randf_range(0.92, 1.16)))
 		var gross_total: int = units * gross_fee
-		# 硬件 OEM 净利率回归真实代工水平（约 24%，防首月租厂靠 45% 暴利碾压主业）
+		# 硬件 OEM 净利率回归真实代工水平（约 24%，防首月租厂靠 45% 暴利碾压主业），叠加实业流派 oem_profit_mult
+		var oem_m: float = float(ProgressionSim.era_and_strategy_bonuses(state).get("oem_profit_mult", 1.0))
 		var mat_cost: int = int(round(float(gross_total) * 0.76))
-		var profit: int = maxi(1500, gross_total - mat_cost)
+		var base_profit: int = maxi(1500, gross_total - mat_cost)
+		var profit: int = maxi(1500, int(round(float(base_profit) * oem_m)))
+		var eff_gross: int = mat_cost + profit
 		state.oem_contracts.append({
 			"id": state.next_oem_id,
 			"client_name": client,
@@ -244,9 +247,10 @@ static func spawn_monthly_oem_contracts(state: GameState, _data: DataLoader, rng
 			"category_id": int(tmpl["cat"]),
 			"units": units,
 			"fee_per_unit": gross_fee,
-			"gross_total": gross_total,
+			"gross_total": eff_gross,
 			"material_cost": mat_cost,
 			"total_profit": profit,
+			"oem_mult_applied": oem_m,
 			"rep_gain": 1,
 		})
 		state.next_oem_id += 1
@@ -273,9 +277,12 @@ static func accept_oem_contract(state: GameState, contract_id: int) -> Dictionar
 		var qc_total_cap: int = lab_cnt_f * qc_cap_per_eng
 		if state.factory_used_this_month + units > qc_total_cap:
 			return {"ok": false, "msg": "当前研发室工程品控承载上限为 %d 台/月（%d 名工程师 × %d 台），请先增聘研发人员再扩接代工！" % [qc_total_cap, lab_cnt_f, qc_cap_per_eng]}
-		var profit: int = int(c.get("total_profit", 0))
-		var gross_total: int = maxi(profit, int(c.get("gross_total", profit)))
-		var mat_cost: int = maxi(0, gross_total - profit)
+		var cur_oem_m: float = float(ProgressionSim.era_and_strategy_bonuses(state).get("oem_profit_mult", 1.0))
+		var applied_oem_m: float = maxf(0.1, float(c.get("oem_mult_applied", 1.0)))
+		var base_p: int = int(c.get("total_profit", 0))
+		var profit: int = maxi(1, int(round(float(base_p) * (cur_oem_m / applied_oem_m)))) if absf(cur_oem_m - applied_oem_m) > 0.001 else base_p
+		var mat_cost: int = int(c.get("material_cost", maxi(0, int(c.get("gross_total", profit)) - base_p)))
+		var gross_total: int = mat_cost + profit
 		# 每月通过 OEM 代工最多累积 +1 声望（首单生效），避免单月接 3 单高速刷满声望
 		var rep_g: int = int(c.get("rep_gain", 1)) if state.factory_used_this_month == 0 else 0
 		state.factory_used_this_month += units
