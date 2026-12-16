@@ -35,7 +35,7 @@ class StockSparkChart extends Control:
 
 	func _init() -> void:
 		_bg_box = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 9, 1, 0, 0)
-		custom_minimum_size = Vector2(0, 118)
+		custom_minimum_size = Vector2(0, 104)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tooltip_text = "日K分时图：K 线由月度收盘序列派生（开=前收，高/低=相邻月极值，量柱=价格变动幅度派生），并非交易所真实 OHLC 与成交量。"
 
@@ -60,12 +60,12 @@ class StockSparkChart extends Control:
 		var line_col: Color = ThemeFactory.COL_STOCK_UP if is_up else ThemeFactory.COL_STOCK_DOWN
 
 		var pad_l: float = 56.0
-		var pad_r: float = 16.0
-		var pad_t: float = 30.0
-		var pad_b: float = 24.0
-		var vol_h: float = 22.0
+		var pad_r: float = 30.0
+		var pad_t: float = 36.0
+		var pad_b: float = 18.0
+		var vol_h: float = 14.0
 		var pw: float = maxf(80.0, size.x - pad_l - pad_r)
-		var ph: float = maxf(40.0, size.y - pad_t - pad_b - vol_h - 6.0)
+		var ph: float = maxf(30.0, size.y - pad_t - pad_b - vol_h - 4.0)
 
 		var lo: float = float(hist[0])
 		var hi: float = float(hist[0])
@@ -105,7 +105,7 @@ class StockSparkChart extends Control:
 		var n: int = hist.size()
 		var slot_w: float = pw / float(maxi(1, n - 1))
 		var body_w: float = clampf(slot_w * 0.54, 2.0, 9.0)
-		var vol_top: float = pad_t + ph + 4.0
+		var vol_top: float = pad_t + ph + 3.0
 		var ma_pts: PackedVector2Array = PackedVector2Array()
 		for i in range(n):
 			var c_v: float = float(hist[i])
@@ -148,19 +148,19 @@ class StockSparkChart extends Control:
 		draw_circle(last_pt, 1.5, Color.WHITE)
 
 		var months_back: int = maxi(1, n - 1)
-		draw_string(font, Vector2(pad_l, size.y - 6), "−%d月" % months_back, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
+		draw_string(font, Vector2(pad_l, size.y - 5), "−%d月" % months_back, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
 		if months_back >= 4:
 			var mid_s: String = "−%d月" % (months_back / 2)
-			draw_string(font, Vector2(pad_l + pw * 0.5 - 14.0, size.y - 6), mid_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
-		draw_string(bold_f, Vector2(pad_l + pw - 24.0, size.y - 6), "本月", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT)
+			draw_string(font, Vector2(pad_l + pw * 0.5 - 14.0, size.y - 5), mid_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT_SUB)
+		draw_string(bold_f, Vector2(minf(pad_l + pw - 12.0, size.x - 32.0), size.y - 5), "本月", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT)
 
 		var pct: float = ((cur_p - prev_p) / maxf(0.01, prev_p)) * 100.0
 		var sign_p: String = "+" if pct >= 0.0 else "−"
-		draw_string(bold_f, Vector2(10, 19), "%s (%s) · 月度股价走势" % [String(stock["name"]), String(stock["code"])], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT)
+		draw_string(bold_f, Vector2(10, 16), "%s (%s) · 月度股价走势" % [String(stock["name"]), String(stock["code"])], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT)
 		var price_s: String = "¥%.2f  %s%.1f%%" % [cur_p, sign_p, absf(pct)]
 		var pr_w: float = bold_f.get_string_size(price_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-		draw_string(bold_f, Vector2(size.x - pr_w - 12.0, 19), price_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, line_col)
-		draw_string(bold_f, Vector2(size.x - pr_w - 54.0, 19), "MA5", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_RED_DARK)
+		draw_string(bold_f, Vector2(size.x - pr_w - 12.0, 16), price_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, line_col)
+		draw_string(bold_f, Vector2(size.x - pr_w - 54.0, 16), "MA5", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_RED_DARK)
 
 
 static func _make_cashflow_card(parent: BoxContainer, accent: Color, bg: Color, border: Color, title: String, value: String, subs: Array, highlight: bool) -> void:
@@ -207,11 +207,15 @@ static func render_credit_overview(box: VBoxContainer, state: GameState, data: D
 	var avail_cr: int = StockSim.max_bank_credit(state, data)
 	var credit_limit: int = maxi(1, avail_cr + state.debt)
 	var used_pct: float = clampf(float(state.debt) / float(credit_limit) * 100.0, 0.0, 100.0)
+	var loan_rate_pct: float = StockSim.effective_bank_loan_monthly_rate(state) * 100.0
 	var card: PanelContainer = UiWidgets.make_card(ThemeFactory.COL_TEAL, ThemeFactory.COL_SURFACE_WARM)
+	if compact:
+		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	box.add_child(card)
 	var vb: VBoxContainer = VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 5 if compact else 6)
 	card.add_child(vb)
+	vb.add_child(UiWidgets.make_dark_pine_header_bar("中关村商业银行与现金流", "finance", "月息 %.2f%%" % loan_rate_pct))
 
 	# ---- 双轨现金流月度盈亏总览（compact 模式下流入/流出并排，避免 1366×820 裁切下方借贷按钮）----
 	var cf_pair: BoxContainer = HBoxContainer.new() if compact else vb
@@ -223,16 +227,21 @@ static func render_credit_overview(box: VBoxContainer, state: GameState, data: D
 		"投融 %s" % ThemeFactory.fmt_compact_money(cap_in) if compact else ("投资与融资入账 %s" % ThemeFactory.fmt_compact_money(cap_in)),
 	], false)
 	# 口径同 TurnEngine 月结：fixed_cost 含薪资/房租/广宣/利息与法务护盾/地产持有；广告不在运营支出里
-	_make_cashflow_card(cf_pair, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_SURFACE, ThemeFactory.COL_CARD_BORDER, "流出 / 支出轨", "-%s" % ThemeFactory.fmt_compact_money(outflow), [
+	_make_cashflow_card(cf_pair, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_SURFACE, ThemeFactory.COL_CARD_BORDER, "流出 / 支出轨", "-%s ↘" % ThemeFactory.fmt_compact_money(outflow), [
 		"固定 -%s" % ThemeFactory.fmt_compact_money(fixed_out) if compact else ("固定支出(薪资/房租/广宣/息费/持有) -%s" % ThemeFactory.fmt_compact_money(fixed_out)),
 		"运营 -%s" % ThemeFactory.fmt_compact_money(oper_out) if compact else ("运营支出(补货/研发/签约/商战) -%s" % ThemeFactory.fmt_compact_money(oper_out)),
 	], false)
 	if cap_out > 0:
-		_make_cashflow_card(vb, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_BORDER_LIGHT, "投资与融资支出", "-%s" % ThemeFactory.fmt_compact_money(cap_out), [], false)
+		_make_cashflow_card(vb, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_SURFACE_ALT, ThemeFactory.COL_BORDER_LIGHT, "投资与融资支出", "-%s ↘" % ThemeFactory.fmt_compact_money(cap_out), [], false)
 	_make_cashflow_card(vb, ThemeFactory.COL_GREEN_DARK if net_cash >= 0 else ThemeFactory.COL_RED_DARK, ThemeFactory.COL_GREEN_SOFT if net_cash >= 0 else ThemeFactory.COL_SURFACE_DANGER, ThemeFactory.COL_GREEN if net_cash >= 0 else ThemeFactory.COL_RED_DARK, "月净现金流", ("+" if net_cash >= 0 else "") + ThemeFactory.fmt_compact_money(net_cash) + (" ↗" if net_cash >= 0 else " ↘"), [], true)
 
+	var cf_div: ColorRect = ColorRect.new()
+	cf_div.color = ThemeFactory.COL_CARD_BORDER
+	cf_div.custom_minimum_size = Vector2(0, 1)
+	cf_div.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_child(cf_div)
+
 	# ---- 中关村商业银行 · 信贷授信额度计量槽 ----
-	var loan_rate_pct: float = StockSim.effective_bank_loan_monthly_rate(state) * 100.0
 	var cr_hdr: Label = UiWidgets.make_label("中关村商业银行 · 当前已用贷款 %s / 最高授信额度 %s · 科技扶持低息 %.2f%%/月" % [
 		ThemeFactory.fmt_compact_money(state.debt),
 		ThemeFactory.fmt_compact_money(credit_limit),
@@ -268,6 +277,11 @@ static func render_credit_overview(box: VBoxContainer, state: GameState, data: D
 
 	# ---- 借贷业务操作区（申请低息科技贷 / 追加授信 / 提前还款 / 一键全额清偿）----
 	if on_action.is_valid():
+		var op_sp: Control = Control.new()
+		op_sp.custom_minimum_size = Vector2(0, 6)
+		if compact:
+			op_sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		vb.add_child(op_sp)
 		var op_hdr: Label = UiWidgets.make_label("借贷业务操作区", 13, ThemeFactory.COL_TEXT, true)
 		vb.add_child(op_hdr)
 		var op_grid: GridContainer = GridContainer.new()
@@ -431,12 +445,13 @@ static func render_stocks(
 	box.add_child(split)
 
 	# ---------------- 左栏：中关村证券交易所 · 实时行情与交易 ----------------
-	var exch_card: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(ThemeFactory.COL_AGENCY, ThemeFactory.COL_SURFACE_WARM, false, 10, 8)
+	var exch_card: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(ThemeFactory.COL_AGENCY, ThemeFactory.COL_SURFACE_WARM, false, 10, 6)
 	exch_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	exch_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	exch_card.size_flags_stretch_ratio = 1.25
 	split.add_child(exch_card)
 	var ex_v: VBoxContainer = VBoxContainer.new()
-	ex_v.add_theme_constant_override("separation", 5)
+	ex_v.add_theme_constant_override("separation", 4)
 	exch_card.add_child(ex_v)
 	ex_v.add_child(UiWidgets.make_dark_pine_header_bar("中关村证券交易所 · 实时行情与交易", "finance", "已挂牌 %d/%d 股" % [listed.size(), state.stocks.size()]))
 
@@ -492,38 +507,44 @@ static func render_stocks(
 			selected_stock_id = int(sel_stock["id"])
 			sel_id_holder[0] = selected_stock_id
 
-		# 表格表头细条
+		# 表格表头细条（左右内边距与行卡片 10px 及右侧 14px 滚动条槽严格对齐，列宽与行单元格 1:1 匹配）
+		var hdr_m: MarginContainer = MarginContainer.new()
+		hdr_m.add_theme_constant_override("margin_left", 10)
+		hdr_m.add_theme_constant_override("margin_right", 24)
+		ex_v.add_child(hdr_m)
 		var tbl_hdr: HBoxContainer = HBoxContainer.new()
-		tbl_hdr.add_theme_constant_override("separation", 8)
-		ex_v.add_child(tbl_hdr)
+		tbl_hdr.add_theme_constant_override("separation", 6)
+		hdr_m.add_child(tbl_hdr)
 		var h_c1: Label = UiWidgets.make_label("股票代码及名称", 11, ThemeFactory.COL_MUTED, true)
 		h_c1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tbl_hdr.add_child(h_c1)
 		var h_c2: Label = UiWidgets.make_label("板块", 11, ThemeFactory.COL_MUTED, true)
-		h_c2.custom_minimum_size = Vector2(56, 0)
+		h_c2.custom_minimum_size = Vector2(64, 0)
+		h_c2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tbl_hdr.add_child(h_c2)
 		var h_c3: Label = UiWidgets.make_label("最新价", 11, ThemeFactory.COL_MUTED, true)
 		h_c3.custom_minimum_size = Vector2(58, 0)
 		h_c3.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		tbl_hdr.add_child(h_c3)
 		var h_c4: Label = UiWidgets.make_label("涨跌幅", 11, ThemeFactory.COL_MUTED, true)
-		h_c4.custom_minimum_size = Vector2(58, 0)
-		h_c4.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		h_c4.custom_minimum_size = Vector2(60, 0)
+		h_c4.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tbl_hdr.add_child(h_c4)
 		var h_c5: Label = UiWidgets.make_label("持仓", 11, ThemeFactory.COL_MUTED, true)
-		h_c5.custom_minimum_size = Vector2(64, 0)
+		h_c5.custom_minimum_size = Vector2(62, 0)
 		h_c5.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		tbl_hdr.add_child(h_c5)
 
 		var list_scroll: ScrollContainer = ScrollContainer.new()
 		list_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		list_scroll.custom_minimum_size = Vector2(0, 88)
+		list_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		list_scroll.custom_minimum_size = Vector2(0, 144)
 		list_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 		ex_v.add_child(list_scroll)
 
 		var list_v: VBoxContainer = VBoxContainer.new()
 		list_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		list_v.add_theme_constant_override("separation", 4)
+		list_v.add_theme_constant_override("separation", 3)
 		list_scroll.add_child(list_v)
 
 		if shown_stocks.is_empty():
@@ -559,10 +580,10 @@ static func render_stocks(
 			var row_p: PanelContainer = PanelContainer.new()
 			row_p.mouse_filter = Control.MOUSE_FILTER_PASS
 			row_p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-			row_p.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(30.0))
+			row_p.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(28.0))
 			var rbg: Color = ThemeFactory.COL_AMBER_SOFT if is_sel else ThemeFactory.COL_SURFACE_RAISED
 			var rbd: Color = ThemeFactory.COL_GOLD if is_sel else ThemeFactory.COL_BORDER_LIGHT
-			var row_sb: StyleBoxFlat = ThemeFactory.make_box(rbg, rbd, 7, 2 if is_sel else 1, 9, 5, 1 if is_sel else 0)
+			var row_sb: StyleBoxFlat = ThemeFactory.make_box(rbg, rbd, 7, 2 if is_sel else 1, 8 if is_sel else 9, 3, 1 if is_sel else 0)
 			row_p.add_theme_stylebox_override("panel", row_sb)
 			var down_pt: Array = [Vector2(-9999.0, -9999.0)]
 			row_p.gui_input.connect(func(ev: InputEvent) -> void:
@@ -581,7 +602,7 @@ static func render_stocks(
 			row_p.add_child(rh)
 
 			var code_l: Label = UiWidgets.make_label(("✓ " if is_sel else "") + String(s["code"]), 11, ThemeFactory.COL_AMBER_HOVER if is_sel else ThemeFactory.COL_MUTED, true)
-			code_l.custom_minimum_size = Vector2(72, 0)
+			code_l.custom_minimum_size = Vector2(70, 0)
 			code_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			rh.add_child(code_l)
 
@@ -592,18 +613,21 @@ static func render_stocks(
 			rh.add_child(nm_l)
 
 			var cat_b: PanelContainer = UiWidgets.make_badge(short_c, ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_TEXT_SUB)
+			cat_b.custom_minimum_size = Vector2(64, 0)
+			(cat_b.get_child(0) as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			cat_b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			rh.add_child(cat_b)
 
 			var pr_l: Label = UiWidgets.make_label("¥%.2f" % cur_p, 13, ThemeFactory.COL_TEXT, true)
-			pr_l.custom_minimum_size = Vector2(56, 0)
+			pr_l.custom_minimum_size = Vector2(58, 0)
 			pr_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			pr_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			rh.add_child(pr_l)
 
 			var pct_s: String = "%s%.1f%%" % ["+" if is_up_row else "−", absf(pct)]
 			var pct_badge: PanelContainer = UiWidgets.make_badge(pct_s, ThemeFactory.COL_RED_SOFT if is_up_row else ThemeFactory.COL_GREEN_SOFT, ThemeFactory.COL_RED_DARK if is_up_row else ThemeFactory.COL_GREEN_DARK)
-			pct_badge.custom_minimum_size = Vector2(56, 0)
+			pct_badge.custom_minimum_size = Vector2(60, 0)
+			(pct_badge.get_child(0) as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			pct_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			rh.add_child(pct_badge)
 
@@ -694,7 +718,7 @@ static func render_stocks(
 
 				# v3.0 零键盘吸附仓位滑块（0% / 25% / 50% / 75% / 100%）：鼠标与 Android 触屏一键拖动建仓/减仓
 				var sl_card: PanelContainer = PanelContainer.new()
-				sl_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_BORDER_LIGHT, 10, 1, 10, 6))
+				sl_card.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_BORDER_LIGHT, 10, 1, 10, 4))
 				ex_v.add_child(sl_card)
 				var sl_hb: HBoxContainer = HBoxContainer.new()
 				sl_hb.add_theme_constant_override("separation", 8)
@@ -714,7 +738,7 @@ static func render_stocks(
 				sl_hb.add_child(pos_slider)
 				var b_sl_buy: Button = Button.new()
 				b_sl_buy.text = "按比例买"
-				ThemeFactory.style_role_button(b_sl_buy, "gold", 8)
+				ThemeFactory.style_accent_button(b_sl_buy, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_RED)
 				var b_sl_sell: Button = Button.new()
 				b_sl_sell.text = "按比例卖"
 				ThemeFactory.style_ghost_button(b_sl_sell, ThemeFactory.COL_PRIMARY, 8)
@@ -754,6 +778,7 @@ static func render_stocks(
 	# ---------------- 右栏：本公司市值管理（IPO / 回购 / 分红）+ 银行授信 ----------------
 	var right_col: VBoxContainer = VBoxContainer.new()
 	right_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_col.size_flags_stretch_ratio = 0.92
 	right_col.add_theme_constant_override("separation", 6)
 	split.add_child(right_col)

@@ -691,6 +691,15 @@ static func _build_district_card(lm: Dictionary, owned: Dictionary, rv_ov: Dicti
 	return pc
 
 
+static func _apply_legible_disabled(b: Button) -> void:
+	if not b.disabled:
+		return
+	var py_d: int = 9 if ThemeFactory.touch_mode_active else 6
+	b.add_theme_stylebox_override("disabled", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 8, 1, 13, py_d, 0))
+	b.add_theme_color_override("font_disabled_color", ThemeFactory.COL_TEXT_SUB)
+	b.mouse_default_cursor_shape = Control.CURSOR_ARROW
+
+
 static func _make_role_btn(text_s: String, role_s: String, cost: int, cash: int, on_press: Callable, tip_s: String = "") -> Button:
 	var b: Button = Button.new()
 	b.text = text_s
@@ -700,6 +709,7 @@ static func _make_role_btn(text_s: String, role_s: String, cost: int, cash: int,
 	UiWidgets.attach_button_juice(b)
 	if cost > 0:
 		UiWidgets.apply_affordability(b, cash, cost)
+	_apply_legible_disabled(b)
 	b.pressed.connect(on_press)
 	return b
 
@@ -713,6 +723,7 @@ static func _make_ghost_btn(text_s: String, col: Color, cost: int, cash: int, on
 	UiWidgets.attach_button_juice(b)
 	if cost > 0:
 		UiWidgets.apply_affordability(b, cash, cost)
+	_apply_legible_disabled(b)
 	b.pressed.connect(on_press)
 	return b
 
