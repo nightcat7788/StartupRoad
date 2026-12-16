@@ -854,20 +854,46 @@ static func style_hud_pill_tab(btn: Button, active: bool) -> void:
 
 
 static func style_close_brass_button(btn: Button) -> void:
-	# v3.0 统一珊瑚红正圆关闭键（×）：零内边距+99圆角+防纵向拉伸，杜绝被 HBox 拉成椭圆
+	# 商业级现代圆角方钮关闭键（常态静谧冷瓷、悬停柔红提示、按下珊瑚红；矢量居中抗锯齿 × 告别发虚与椭圆凸点）
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if btn.size_flags_vertical == Control.SIZE_FILL:
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var sb_n: StyleBoxFlat = make_bevel_box(COL_RED, COL_RED_DARK, 99, 2, 0, 0, 2)
-	var sb_h: StyleBoxFlat = make_bevel_box(COL_RED_DARK, COL_RED_DARK.darkened(0.22), 99, 2, 0, 0, 3)
-	var sb_p: StyleBoxFlat = make_box(COL_RED_DARK.darkened(0.16), COL_RED_DARK.darkened(0.32), 99, 1, 0, 1, 0)
+	var r: int = 9 if btn.custom_minimum_size.x >= 32.0 else 7
+	var sb_n: StyleBoxFlat = make_box(COL_SURFACE_ALT, COL_CARD_BORDER, r, 1, 0, 0, 0)
+	sb_n.corner_detail = 12
+	var sb_h: StyleBoxFlat = make_box(COL_RED_SOFT, COL_DANGER_BORDER, r, 1, 0, 0, 2)
+	sb_h.corner_detail = 12
+	var sb_p: StyleBoxFlat = make_box(COL_RED, COL_RED_DARK, r, 1, 0, 0, 0)
+	sb_p.corner_detail = 12
 	btn.add_theme_stylebox_override("normal", sb_n)
 	btn.add_theme_stylebox_override("hover", sb_h)
 	btn.add_theme_stylebox_override("pressed", sb_p)
-	btn.add_theme_color_override("font_color", Color.WHITE)
-	btn.add_theme_color_override("font_hover_color", Color.WHITE)
-	btn.add_theme_color_override("font_pressed_color", Color.WHITE)
+	btn.add_theme_stylebox_override("disabled", make_box(COL_SURFACE_SOFT, COL_BORDER_LIGHT, r, 1, 0, 0, 0))
+	# 保留 btn.text = "✕" 供辅助/调试检索，视觉层改用精准几何居中矢量 × 渲染
+	var invis: Color = Color(0, 0, 0, 0)
+	btn.add_theme_color_override("font_color", invis)
+	btn.add_theme_color_override("font_hover_color", invis)
+	btn.add_theme_color_override("font_pressed_color", invis)
+	btn.add_theme_color_override("font_disabled_color", invis)
+	if not btn.has_meta("_vec_close_drawn"):
+		btn.set_meta("_vec_close_drawn", true)
+		btn.draw.connect(func() -> void:
+			var sz: Vector2 = btn.size
+			var c: Vector2 = sz * 0.5
+			var arm: float = clampf(minf(sz.x, sz.y) * 0.19, 4.5, 7.5)
+			var mode: int = btn.get_draw_mode()
+			var col: Color = Color.WHITE if (mode == BaseButton.DRAW_PRESSED or mode == BaseButton.DRAW_HOVER_PRESSED) else (COL_RED_DARK if mode == BaseButton.DRAW_HOVER else COL_TEXT_SUB)
+			var w: float = 1.85
+			var p1: Vector2 = c + Vector2(-arm, -arm)
+			var p2: Vector2 = c + Vector2(arm, arm)
+			var p3: Vector2 = c + Vector2(arm, -arm)
+			var p4: Vector2 = c + Vector2(-arm, arm)
+			btn.draw_line(p1, p2, col, w, true)
+			btn.draw_line(p3, p4, col, w, true)
+			for pt in [p1, p2, p3, p4]:
+				btn.draw_circle(pt, w * 0.45, col)
+		)
 
 
 static func style_segmented_tab(btn: Button, active: bool, underline_col: Color = COL_PRIMARY, pad_x: int = 14, pad_y: int = 0, touch_min_h: int = 0) -> void:
