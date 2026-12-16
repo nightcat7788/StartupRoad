@@ -1123,6 +1123,154 @@ func _init() -> void:
 	_assert(String(ev_end_g.get("grade", "")) == "SSS" and String(ev_end_g.get("next_grade", "x")) == "" and end_evs.size() == 1 and String((end_evs[0] as Dictionary).get("grade", "")) == "SSS",
 		"Endless Mode: 2027+ evaluates SSS cleanly and promotes when reaching new highest tier")
 
+	# 5. Wave 2 1998–2020 4条3幕商战连续剧（12事件）数据完整性、无撞月、Flag 串行流转与高光 art_key 校验
+	var drama_chains: Array = [
+		{
+			"name": "dotcom", "art_key": "event_dotcom_winter",
+			"acts": ["chain_dotcom_1", "chain_dotcom_2", "chain_dotcom_3"],
+			"flags": ["dotcom_act1", "dotcom_act2"],
+		},
+		{
+			"name": "gfc", "art_key": "era_2000s",
+			"acts": ["chain_gfc_1", "chain_gfc_2", "chain_gfc_3"],
+			"flags": ["gfc_act1", "gfc_act2"],
+		},
+		{
+			"name": "mobile", "art_key": "event_mobile_wave",
+			"acts": ["chain_mobile_1", "chain_mobile_2", "chain_mobile_3"],
+			"flags": ["mobile_act1", "mobile_act2"],
+		},
+		{
+			"name": "chip", "art_key": "event_chip_breakthrough",
+			"acts": ["chain_chip_1", "chain_chip_2", "chain_chip_3"],
+			"flags": ["chip_act1", "chip_act2"],
+		},
+	]
+	var ev_by_id: Dictionary = {}
+	var ym_counts: Dictionary = {}
+	for raw_ev in data.era_events:
+		var ev_d: Dictionary = raw_ev as Dictionary
+		var eid_s: String = String(ev_d.get("id", ""))
+		ev_by_id[eid_s] = ev_d
+		var ym_k: String = "%d-%02d" % [int(ev_d.get("year", 0)), int(ev_d.get("month", 0))]
+		ym_counts[ym_k] = int(ym_counts.get(ym_k, 0)) + 1
+
+	var all_chain_schema_ok: bool = true
+	var all_chain_no_collision: bool = true
+	for dc_raw in drama_chains:
+		var dc: Dictionary = dc_raw as Dictionary
+		var acts: Array = dc["acts"] as Array
+		var flags: Array = dc["flags"] as Array
+		var want_art: String = String(dc["art_key"])
+		for ai in range(acts.size()):
+			var aid: String = String(acts[ai])
+			if not ev_by_id.has(aid):
+				all_chain_schema_ok = false
+				continue
+			var aev: Dictionary = ev_by_id[aid] as Dictionary
+			var a_ym: String = "%d-%02d" % [int(aev.get("year", 0)), int(aev.get("month", 0))]
+			if int(ym_counts.get(a_ym, 0)) != 1:
+				all_chain_no_collision = false
+			if String(aev.get("art_key", "")) != want_art:
+				all_chain_schema_ok = false
+			if String(aev.get("chain_tag", "")) != ("商战连续剧 · 第%d/3幕" % (ai + 1)):
+				all_chain_schema_ok = false
+			if ai >= 1:
+				if not bool(aev.get("dynamic_window", false)) or String(aev.get("requires_flag", "")) != String(flags[ai - 1]):
+					all_chain_schema_ok = false
+			var chs: Array = aev.get("choices", []) as Array
+			var has_zero_cash: bool = false
+			for ch_raw in chs:
+				var ch_d: Dictionary = ch_raw as Dictionary
+				if int(ch_d.get("cash", -1)) == 0:
+					has_zero_cash = true
+				if int(ch_d.get("rep", 0)) > 4 or float(ch_d.get("rd_perm", 0.0)) > 0.0151:
+					all_chain_schema_ok = false
+				if ai < 2 and String(ch_d.get("set_flag", "")) != String(flags[ai]):
+					all_chain_schema_ok = false
+			if not has_zero_cash or chs.size() < 2:
+				all_chain_schema_ok = false
+	_assert(all_chain_schema_ok, "Wave 2 Drama Chains: all 12 chain events carry valid art_key, chain_tag, dynamic_window, flags, zero-cash choice & conservative balance")
+	_assert(all_chain_no_collision, "Wave 2 Drama Chains: none of the 12 drama events collide on year/month with any other event")
+
+	# 逐条验证 Act 1 -> Act 2 -> Act 3 串行触发（同时覆盖 choice 0 进取分支与 choice 1 零成本稳健分支）
+	for dc_raw2 in drama_chains:
+		var dc2: Dictionary = dc_raw2 as Dictionary
+		var acts2: Array = dc2["acts"] as Array
+		var flags2: Array = dc2["flags"] as Array
+		var want_art2: String = String(dc2["art_key"])
+		for branch_idx in [0, 1]:
+			var st_ch: GameState = TurnEngine.create_new_game(data, "heir", "连续剧校验", 26300 + branch_idx)
+			st_ch.cash = 5000000
+			# Act 2 未解锁前置 flag 时不得触发
+			var ev2_def: Dictionary = ev_by_id[String(acts2[1])] as Dictionary
+			st_ch.year = int(ev2_def["year"])
+			st_ch.month = int(ev2_def["month"])
+			var pre_out: Array = []
+			ProgressionSim.check_era_events(st_ch, data, pre_out)
+			_assert(String(st_ch.pending_era_event.get("id", "")) != String(acts2[1]),
+				"Wave 2 Chain %s (ch=%d): Act 2 stays gated before Act 1 flag" % [String(dc2["name"]), branch_idx])
+			st_ch.pending_era_event = {}
+			# 顺序触发 Act 1 -> Act 2 -> Act 3
+			var chain_ok: bool = true
+			for ai2 in range(3):
+				var aid2: String = String(acts2[ai2])
+				var adef: Dictionary = ev_by_id[aid2] as Dictionary
+				st_ch.year = int(adef["year"])
+				st_ch.month = int(adef["month"])
+				var step_evs: Array = []
+				ProgressionSim.check_era_events(st_ch, data, step_evs)
+				if String(st_ch.pending_era_event.get("id", "")) != aid2:
+					chain_ok = false
+					break
+				if String(st_ch.pending_era_event.get("art_key", "")) != want_art2 or String(st_ch.pending_era_event.get("chain_tag", "")).is_empty():
+					chain_ok = false
+					break
+				var out_has_meta: bool = false
+				for se_raw in step_evs:
+					var se: Dictionary = se_raw as Dictionary
+					if String(se.get("type", "")) == "era_event" and String(se.get("art_key", "")) == want_art2 and not String(se.get("chain_tag", "")).is_empty():
+						out_has_meta = true
+				if not out_has_meta:
+					chain_ok = false
+					break
+				var pick_r: Dictionary = ProgressionSim.apply_era_choice(st_ch, branch_idx)
+				if not bool(pick_r.get("ok", false)) or not st_ch.pending_era_event.is_empty():
+					chain_ok = false
+					break
+				if ai2 < 2 and not bool(st_ch.story_flags.get(String(flags2[ai2]), false)):
+					chain_ok = false
+					break
+			_assert(chain_ok, "Wave 2 Chain %s (branch %d): Act 1 -> Act 2 -> Act 3 resolves cleanly with art_key & chain_tag" % [String(dc2["name"]), branch_idx])
+
+	# 高光拍板 art_key 挂载校验：hl_ipo_ready -> event_ipo_gong，hl_2024_sprint -> event_ai_compute
+	var st_hl_ipo: GameState = TurnEngine.create_new_game(data, "heir", "IPO高光校验", 26310)
+	st_hl_ipo.year = 1995
+	st_hl_ipo.month = 2
+	st_hl_ipo.turn_index = 133
+	st_hl_ipo.cash = 8000000
+	st_hl_ipo.reputation = 85
+	st_hl_ipo.total_own_products_launched = 3
+	st_hl_ipo.story_flags["hl_1993_corp"] = true
+	var hl_ipo_evs: Array = []
+	ProgressionSim.check_highlight_decisions(st_hl_ipo, data, hl_ipo_evs)
+	_assert(String(st_hl_ipo.pending_era_event.get("id", "")) == "hl_ipo_ready" and String(st_hl_ipo.pending_era_event.get("art_key", "")) == "event_ipo_gong" and not hl_ipo_evs.is_empty() and String((hl_ipo_evs[0] as Dictionary).get("art_key", "")) == "event_ipo_gong",
+		"Wave 2 Highlight: hl_ipo_ready attaches art_key=event_ipo_gong")
+
+	var st_hl_ai: GameState = TurnEngine.create_new_game(data, "heir", "AI冲刺高光校验", 26311)
+	st_hl_ai.year = 2024
+	st_hl_ai.month = 4
+	st_hl_ai.turn_index = 483
+	st_hl_ai.ipo_completed = true
+	st_hl_ai.story_flags["hl_1993_corp"] = true
+	st_hl_ai.story_flags["hl_ipo_ready"] = true
+	st_hl_ai.story_flags["hl_ma_titan"] = true
+	st_hl_ai.story_flags["hl_top3_crown"] = true
+	var hl_ai_evs: Array = []
+	ProgressionSim.check_highlight_decisions(st_hl_ai, data, hl_ai_evs)
+	_assert(String(st_hl_ai.pending_era_event.get("id", "")) == "hl_2024_sprint" and String(st_hl_ai.pending_era_event.get("art_key", "")) == "event_ai_compute" and not hl_ai_evs.is_empty() and String((hl_ai_evs[0] as Dictionary).get("art_key", "")) == "event_ai_compute",
+		"Wave 2 Highlight: hl_2024_sprint attaches art_key=event_ai_compute")
+
 	print("RESULTS: passed=%d failed=%d" % [_passed, _failed])
 	print("[SUITE_COMPLETE]")
 	quit(0 if _failed == 0 else 1)
