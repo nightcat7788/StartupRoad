@@ -1676,7 +1676,7 @@
     {
       "path": "godot_v2/export_presets.cfg",
       "size": 5897,
-      "sha256": "a55978f3f2481f03890e5584bb75d8d5b782211d274fc049cac21b18feb5c49f"
+      "sha256": "e68ea3ef152440fd98df37930e8d5fbe6fa1290caa7b13af6c9de59ebac76874"
     },
     {
       "path": "godot_v2/launch_zgc_v2.bat",
@@ -1686,7 +1686,7 @@
     {
       "path": "godot_v2/perf-baseline.json",
       "size": 664,
-      "sha256": "e976dbcf9dc5cdd9c82a2f09931cc877bfe5807b1026f05f47dde5d207d2daaa"
+      "sha256": "20afc8084770a9be3c2ae71308375a5fb91a6fa057ca9a5d8e1536f656b04534"
     },
     {
       "path": "godot_v2/project-spec.json",
@@ -1696,7 +1696,7 @@
     {
       "path": "godot_v2/project.godot",
       "size": 5106,
-      "sha256": "1fac518f1e8cd5ed57b3e6a155f8d05e8febd95519155bd8d32bc07374d38b21"
+      "sha256": "dbc91072e0c8db1e16357b8450258f54f8e31013ecb8cb536bceff1f272cb71e"
     },
     {
       "path": "godot_v2/run_all_tests.ps1",
@@ -1736,7 +1736,7 @@
     {
       "path": "godot_v2/scenes/main.gd",
       "size": 285678,
-      "sha256": "e74695343a43f8cffc441c0bf0b5a464aaf35a5731a93f7710410a6147e0903a"
+      "sha256": "c775c198bc50f46360229d81d1f853d4d59e8203bbdadcda9a3d805864bd5116"
     },
     {
       "path": "godot_v2/scenes/main.tscn",
@@ -1926,7 +1926,7 @@
     {
       "path": "godot_v2/ui/panels/hall_of_fame_panel.gd",
       "size": 21636,
-      "sha256": "4fc81fa32251d1d0605af3eda57e526e06eae932cd73b9f8791a6ee79cf3b14b"
+      "sha256": "ba33c2a30828a85719e70b30540be0fae3a79f1acd8189eddc748c0a7e63af75"
     },
     {
       "path": "godot_v2/ui/panels/inbox_panel.gd",
@@ -2021,7 +2021,7 @@
     {
       "path": "godot_v2/ui/panels/settings_saves_panel.gd",
       "size": 38820,
-      "sha256": "c4d9391ee05e1a2fa7fd90ea0a87075d6b2d99c2ebe32854f60ad901613d0180"
+      "sha256": "e9dbdc5071af838eeb9129c57ca4313daa7c1f82bc6d71d0a5408b534074dd72"
     },
     {
       "path": "godot_v2/ui/panels/talent_panel.gd",

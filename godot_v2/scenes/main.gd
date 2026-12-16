@@ -894,7 +894,7 @@ func _make_brand_crest_plaque(compact: bool = false) -> PanelContainer:
 		var seal: PanelContainer = PanelContainer.new()
 		seal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		seal.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AGENCY, ThemeFactory.COL_AGENCY_BORDER, 7, 1, 8, 2))
-		seal.add_child(UiWidgets.make_label("V" + String(ProjectSettings.get_setting("application/config/version", "3.1.0")).left(3), 11, Color.WHITE, true))
+		seal.add_child(UiWidgets.make_label("V" + String(ProjectSettings.get_setting("application/config/version", "3.2.0")).left(3), 11, Color.WHITE, true))
 		trow.add_child(seal)
 	vb.add_child(UiWidgets.make_label("中关村启示录 · 1984—2026+" if not compact else "中关村创业经营模拟 · 1984—2026", 11, ThemeFactory.COL_GOLD_DARK, true))
 	return plaque
@@ -1017,7 +1017,7 @@ func _build_title_menu_subview() -> void:
 	st_spc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	st_hb.add_child(st_spc)
 	st_hb.add_child(UiWidgets.make_label("中关村启示录 · 四十三载科技创业史", 12, ThemeFactory.COL_HUD_MUTED, true))
-	st_hb.add_child(UiWidgets.make_label("Startup Road v%s" % String(ProjectSettings.get_setting("application/config/version", "3.1.0")), 12, ThemeFactory.COL_GOLD_DARK, true))
+	st_hb.add_child(UiWidgets.make_label("Startup Road v%s" % String(ProjectSettings.get_setting("application/config/version", "3.2.0")), 12, ThemeFactory.COL_GOLD_DARK, true))
 
 
 func _build_wizard_step1_subview() -> void:

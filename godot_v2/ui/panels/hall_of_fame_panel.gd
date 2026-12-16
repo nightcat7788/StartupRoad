@@ -330,7 +330,7 @@ static func _render_leaderboard_tab(body: VBoxContainer, hof_runs: Array) -> voi
 
 
 static func render_credits(body: VBoxContainer) -> void:
-	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "3.1.0"))
+	var ver_s: String = String(ProjectSettings.get_setting("application/config/version", "3.2.0"))
 
 	# 1. 品牌与版本主卡片（Opt1 浅瓷白鎏金典藏卡）
 	var hero: PanelContainer = PanelContainer.new()
