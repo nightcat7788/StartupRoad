@@ -146,8 +146,13 @@ const CASH_FLY_POOL_SIZE: int = 4
 var _cash_fly_pool: Array[PanelContainer] = []
 var _cash_fly_labels: Array[Label] = []
 var _cash_fly_tweens: Array[Tween] = []
+var _cash_fly_sb_profit: StyleBoxFlat = null
+var _cash_fly_sb_loss: StyleBoxFlat = null
 var _cash_fly_cursor: int = 0
 var _hitstop_tw: Tween = null
+var _top_hud_compact: bool = false
+var _top_hud_ultra: bool = false
+var _hud_rep_cap: PanelContainer = null
 var _company_input: LineEdit = null
 var _btn_load_start: Button = null
 var _btn_start_main: Button = null
@@ -440,12 +445,30 @@ func _apply_mobile_safe_area() -> void:
 		pr = clampi(int(round(float(pad["right"]))), 0, 140)
 		pb = clampi(int(round(float(pad["bottom"]))), 0, 120)
 	var is_touch: bool = ThemeFactory.touch_mode_active
+	var vp_w_sa: float = get_viewport_rect().size.x
+	_top_hud_compact = vp_w_sa > 100.0 and vp_w_sa < 1240.0
+	_top_hud_ultra = vp_w_sa > 100.0 and vp_w_sa < 1060.0
 	var top_bar_h: int = 52 if is_touch else 48
 	if _top_hud_margin != null:
 		_top_hud_margin.offset_bottom = 8 + top_bar_h + pt
 		_top_hud_margin.add_theme_constant_override("margin_left", 14 + pl)
 		_top_hud_margin.add_theme_constant_override("margin_right", 14 + pr)
 		_top_hud_margin.add_theme_constant_override("margin_top", 8 + pt)
+	if _top_row != null:
+		_top_row.add_theme_constant_override("separation", 3 if _top_hud_compact else 6)
+	if _lbl_era != null:
+		_lbl_era.visible = not _top_hud_compact
+	if _year_prog_bar != null:
+		_year_prog_bar.visible = not _top_hud_compact
+	if _streak_pill != null and _top_hud_compact:
+		_streak_pill.visible = false
+	if _btn_hide_ui != null:
+		_btn_hide_ui.visible = not _top_hud_ultra
+	if _btn_autopilot != null:
+		_btn_autopilot.custom_minimum_size = Vector2(34 if _top_hud_compact else 56, 28)
+		_refresh_autopilot_ui()
+	if _lbl_rep != null and state != null:
+		_lbl_rep.text = ("★%s" % state.fmt_rep()) if _top_hud_ultra else (("★%s·Lv.%d" % [state.fmt_rep(), state.office_tier]) if _top_hud_compact else ("★ 声望 %s · %s" % [state.fmt_rep(), "已上市" if state.ipo_completed else "Lv.%d总部" % state.office_tier]))
 	if _guide_wrap != null:
 		_guide_wrap.offset_left = 14 + pl
 		_guide_wrap.offset_right = 434 + pl
@@ -2319,7 +2342,6 @@ func _build_top_hud() -> void:
 	hud_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hud_bar.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	hud_bar.add_theme_stylebox_override("panel", ThemeFactory.make_hud_bar_box(12, 12, 4))
-	UiWidgets.attach_brass_hud_rivets(hud_bar)
 	top_margin.add_child(hud_bar)
 
 	var top_row: HBoxContainer = HBoxContainer.new()
@@ -2436,6 +2458,7 @@ func _build_top_hud() -> void:
 	_debt_wrap.add_child(_lbl_debt)
 
 	var rep_cap: PanelContainer = PanelContainer.new()
+	_hud_rep_cap = rep_cap
 	rep_cap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	rep_cap.tooltip_text = "点击进入【公司总部】查看团队、总部等级与部门脉搏 (快捷键 2)"
 	rep_cap.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -3832,7 +3855,9 @@ func _refresh_autopilot_ui() -> void:
 	var on_cnt: int = state.active_autopilot_count()
 	if _btn_autopilot != null:
 		var is_open: bool = _autopilot_popover != null and _autopilot_popover.visible
-		if alerts.size() > 0:
+		if _top_hud_compact:
+			_btn_autopilot.text = ("托%d" % alerts.size()) if alerts.size() > 0 else "托"
+		elif alerts.size() > 0:
 			_btn_autopilot.text = "托管·%d" % alerts.size()
 		elif on_cnt > 0:
 			_btn_autopilot.text = "托管 %d/5" % on_cnt
@@ -4516,7 +4541,7 @@ func _play_launch_gala_celebration(prod_dict: Dictionary) -> void:
 	var gala_payload: Dictionary = EventDialogPanel.build_launch_gala_payload(state, prod_dict)
 	if gala_payload.is_empty():
 		return
-	if int(prod_dict.get("quality", 0)) >= 80 or bool(prod_dict.get("is_blockbuster", false)):
+	if int(prod_dict.get("weighted_score", prod_dict.get("quality", 0))) >= 82:
 		_trigger_blockbuster_hitstop()
 	_celebration.play_launch_gala(gala_payload)
 
@@ -4593,6 +4618,8 @@ func _refresh_milestone_ribbon() -> void:
 func _ensure_cash_fly_pool() -> void:
 	if not _cash_fly_pool.is_empty() or _game_layer == null:
 		return
+	_cash_fly_sb_profit = ThemeFactory.make_box(ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_POSITIVE_BORDER, 9, 1, 9, 3, 6)
+	_cash_fly_sb_loss = ThemeFactory.make_box(ThemeFactory.COL_RED_SOFT, ThemeFactory.COL_DANGER_BORDER, 9, 1, 9, 3, 6)
 	for _i in range(CASH_FLY_POOL_SIZE):
 		var chip: PanelContainer = PanelContainer.new()
 		chip.visible = false
@@ -4665,10 +4692,8 @@ func spawn_cash_fly_chip(amount: int, start_pos: Vector2) -> void:
 	var chip: PanelContainer = _cash_fly_pool[idx]
 	var lbl: Label = _cash_fly_labels[idx]
 	var is_profit: bool = amount > 0
-	var bg_c: Color = ThemeFactory.COL_PRIMARY_SOFT if is_profit else ThemeFactory.COL_RED_SOFT
-	var bd_c: Color = ThemeFactory.COL_POSITIVE_BORDER if is_profit else ThemeFactory.COL_DANGER_BORDER
 	var fg_c: Color = ThemeFactory.COL_GREEN_DARK if is_profit else ThemeFactory.COL_RED_DARK
-	chip.add_theme_stylebox_override("panel", ThemeFactory.make_box(bg_c, bd_c, 9, 1, 9, 3, 6))
+	chip.add_theme_stylebox_override("panel", _cash_fly_sb_profit if is_profit else _cash_fly_sb_loss)
 	lbl.text = ("+%s" % ThemeFactory.fmt_compact_money(amount)) if is_profit else ThemeFactory.fmt_compact_money(amount)
 	lbl.add_theme_color_override("font_color", fg_c)
 	chip.reset_size()
@@ -5616,14 +5641,14 @@ func _sync_all_views() -> void:
 		var rw_p: Dictionary = TurnEngine.cash_runway_info(state, data)
 		var rw_warn: bool = String(rw_p["status"]) != "safe"
 		if rw_warn:
-			_streak_pill.visible = true
+			_streak_pill.visible = not _top_hud_compact
 			var is_d_rw: bool = String(rw_p["status"]) == "danger"
 			_lbl_streak.text = "⚠ %s" % String(rw_p["label"])
 			_lbl_streak.add_theme_color_override("font_color", ThemeFactory.COL_RED_DARK if is_d_rw else ThemeFactory.COL_AMBER_HOVER)
 			_streak_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_RED_SOFT if is_d_rw else ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_DANGER_BORDER if is_d_rw else ThemeFactory.COL_WARNING_BORDER, 4, 1, 5, 1))
 			_streak_pill.tooltip_text = "月固定开销约 %s，当前现金安全垫仅 %s，请注意回款与成本控制！" % [ThemeFactory.fmt_compact_money(int(rw_p["fixed_cost"])), String(rw_p["label"])]
 		else:
-			_streak_pill.visible = cur_streak >= 2
+			_streak_pill.visible = (cur_streak >= 2) and (not _top_hud_compact)
 			if cur_streak >= 2:
 				_lbl_streak.text = ("🔥 连盈%d月" if cur_streak >= 6 else "★ 连盈%d月") % cur_streak
 				_lbl_streak.add_theme_color_override("font_color", ThemeFactory.COL_GOLD_DARK)
@@ -5637,7 +5662,7 @@ func _sync_all_views() -> void:
 		_last_profit_streak = cur_streak
 	_debt_wrap.visible = state.debt > 0
 	_lbl_debt.text = ThemeFactory.fmt_compact_money(state.debt)
-	_lbl_rep.text = "★ 声望 %s · %s" % [state.fmt_rep(), "已上市" if state.ipo_completed else "Lv.%d总部" % state.office_tier]
+	_lbl_rep.text = ("★%s" % state.fmt_rep()) if _top_hud_ultra else (("★%s·Lv.%d" % [state.fmt_rep(), state.office_tier]) if _top_hud_compact else ("★ 声望 %s · %s" % [state.fmt_rep(), "已上市" if state.ipo_completed else "Lv.%d总部" % state.office_tier]))
 	if _btn_advance_month != null:
 		var est_rent: int = EstateSim.total_monthly_rent(state)
 		var est_pay: int = TalentSim.total_monthly_payroll(state)

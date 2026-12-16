@@ -220,6 +220,9 @@ func _ready() -> void:
 	_modal_title = UiWidgets.make_label("", 20, ThemeFactory.COL_TEXT, true)
 	title_box.add_child(_modal_title)
 	_modal_sub = UiWidgets.make_label("", 12, ThemeFactory.COL_TEXT_SUB)
+	_modal_sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_modal_sub.clip_text = true
+	_modal_sub.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title_box.add_child(_modal_sub)
 
 	_modal_ctx_pill = PanelContainer.new()
@@ -880,12 +883,11 @@ func _compute_modal_context_summary() -> String:
 		return "月吞吐 %d台 · 在售 %d款" % [EstateSim.total_store_capacity(state), state.agencies.size() + state.own_products.size()]
 	return V2Panels.compute_modal_context_summary(_current_panel, state, data)
 
-
 func _set_modal_header(title: String, sub: String, icon_name: String) -> void:
 	_modal_title.text = title
 	_modal_sub.text = sub
+	_modal_sub.tooltip_text = sub
 	_modal_icon.texture = ThemeFactory.get_icon(icon_name)
-
 	var is_news: bool = (_current_panel == "newspaper" or _current_panel == "monthly_gazette")
 	var canvas_bg: Color = ThemeFactory.COL_NEWSPRINT if is_news else ThemeFactory.COL_SURFACE
 	if _modal_card is UiWidgets.BrassModalShell:

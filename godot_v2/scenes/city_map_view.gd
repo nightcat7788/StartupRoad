@@ -995,9 +995,11 @@ func _draw_3d_map_labels_overlay() -> void:
 func _format_closeup_kpi(a: Dictionary, lid: int, is_hq_a: bool, is_own_a: bool, is_riv_a: bool, is_vac_a: bool, is_land_a: bool, is_con_a: bool, role_k: String, fl_i: int) -> String:
 	if is_hq_a:
 		if state != null and state.turn_index > 0 and not state.last_month_summary.is_empty():
-			var net_d: int = int(state.last_month_summary.get("net_delta", 0))
-			var sign_s: String = "+" if net_d >= 0 else ""
-			return "上月净利 %s%s" % [sign_s, ThemeFactory.fmt_compact_money(net_d)]
+			var sm_hq: Dictionary = state.last_month_summary
+			var gp_hq: int = int(sm_hq.get("gross_profit", int(sm_hq.get("sales_revenue", 0)) - int(sm_hq.get("sales_cogs", 0))))
+			var net_op_hq: int = gp_hq + int(sm_hq.get("other_operating_rev", 0)) - int(sm_hq.get("fixed_cost", 0)) - int(sm_hq.get("operating_expense", 0))
+			var sign_s: String = "+" if net_op_hq >= 0 else ""
+			return "上月营业净利 %s%s" % [sign_s, ThemeFactory.fmt_compact_money(net_op_hq)]
 		var hq_site: Dictionary = EstateSim.get_site_by_landmark(state, lid) if state != null else {}
 		var hq_cap: int = int(round(float(hq_site.get("store_capacity", 85)) * (EstateSim.era_capacity_scale(state.year) if state != null else 1.0)))
 		return "柜位吞吐 %d · Lv.%d" % [hq_cap, int(a.get("level", 1))]
@@ -1330,8 +1332,8 @@ func _resolve_primary_store_landmark_id(ev: Dictionary = {}) -> int:
 		var role_s: String = String(sd.get("role", ""))
 		var cap_i: int = int(sd.get("store_capacity", 0))
 		var lvl_i: int = int(sd.get("level", 1))
-		var rev_i: int = int(sd.get("last_revenue", sd.get("revenue", 0)))
-		var score: int = rev_i * 1000 + cap_i * 100 + lvl_i * 10 + lid
+		# 按在营门店吞吐量与等级综合排序，锁定主力旗舰店作为销售回款浮字落点
+		var score: int = cap_i * 100 + lvl_i * 10 + lid
 		if role_s == "store":
 			if score > best_store_score:
 				best_store_score = score

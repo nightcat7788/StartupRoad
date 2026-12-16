@@ -2512,11 +2512,20 @@ func _process(_delta: float) -> bool:
 		_assert(_shelf_scroll_target_y > 50 and l_sc3 != null and abs(l_sc3.scroll_vertical - _shelf_scroll_target_y) <= 2 and sel_i3 == _shelf_scroll_target_idx, "Market Shelf Scroll: clicking bottom item preserves left scroll (%d vs %d) and selection (%d/%d)" % [l_sc3.scroll_vertical if l_sc3 != null else -1, _shelf_scroll_target_y, sel_i3, _shelf_scroll_target_idx])
 		panels_sc3.call("close_panel", true)
 
-		# 移动端 1.25× DPI 缩放（真实 content_scale_factor=1.25 → 1093×656 虚拟视口）布局 E2E：校验主弹窗与情景抽屉不溢出底栏或屏幕边界
+		# 移动端 1.25× 与 1.35× DPI 缩放布局 E2E：校验顶栏（含全胶囊开启）、主弹窗与地产面板零溢出
 		var old_csf_m: float = root.content_scale_factor
+		var st_mob: GameState = _main.get("state") as GameState
+		var old_debt_m: int = st_mob.debt
+		var old_sum_m: Dictionary = st_mob.last_month_summary.duplicate(true)
+		st_mob.debt = 120000
+		st_mob.last_month_summary = {"net_delta": 65000, "gross_profit": 90000, "fixed_cost": 15000, "operating_expense": 10000}
 		ThemeFactory.set_touch_mode(true)
 		root.content_scale_factor = 1.25
+		_main.call("_apply_mobile_safe_area")
+		_main.call("_sync_all_views")
 		var mob_vp: Vector2 = root.get_visible_rect().size
+		var top_r_m: Control = _main.get("_top_row") as Control
+		_assert(top_r_m != null and top_r_m.get_combined_minimum_size().x <= mob_vp.x - 28.0, "Mobile 1.25x HUD: top bar min width %.0f fits within %.0f with all pills" % [top_r_m.get_combined_minimum_size().x if top_r_m != null else 9999.0, mob_vp.x - 28.0])
 		panels_sc3.call("open_panel", "market", 0)
 		panels_sc3.call("_sync_overlay_geometry")
 		var mc_mob: Control = panels_sc3.get("_modal_card") as Control
@@ -2524,8 +2533,21 @@ func _process(_delta: float) -> bool:
 		_assert(mob_vp.y <= 660.0 and mc_mob != null and mc_mob.size.x <= mob_vp.x and mc_mob.size.y <= mob_vp.y - 74.0, "Mobile 1.25x DPI Layout 1: market modal fits within %s above 74px touch dock (got %s)" % [str(mob_vp), str(mc_mob.size if mc_mob != null else Vector2.ZERO)])
 		_assert(dr_mob != null and dr_mob.size.y <= mob_vp.y - 96.0 and dr_mob.position.x + dr_mob.size.x <= mob_vp.x, "Mobile 1.25x DPI Layout 2: landmark drawer fits within %s viewport (got pos=%s size=%s)" % [str(mob_vp), str(dr_mob.position if dr_mob != null else Vector2.ZERO), str(dr_mob.size if dr_mob != null else Vector2.ZERO)])
 		panels_sc3.call("close_panel", true)
+		root.content_scale_factor = 1.35
+		_main.call("_apply_mobile_safe_area")
+		_main.call("_sync_all_views")
+		var mob_vp135: Vector2 = root.get_visible_rect().size
+		_assert(top_r_m != null and top_r_m.get_combined_minimum_size().x <= mob_vp135.x - 28.0, "Mobile 1.35x HUD: top bar min width %.0f fits within %.0f with all pills" % [top_r_m.get_combined_minimum_size().x if top_r_m != null else 9999.0, mob_vp135.x - 28.0])
+		panels_sc3.call("open_panel", "estate", 0)
+		panels_sc3.call("_sync_overlay_geometry")
+		_assert(mc_mob != null and mc_mob.get_combined_minimum_size().x <= mob_vp135.x, "Mobile 1.35x Estate: modal min width %.0f fits within %.0f (zero 36px overflow)" % [mc_mob.get_combined_minimum_size().x if mc_mob != null else 9999.0, mob_vp135.x])
+		panels_sc3.call("close_panel", true)
+		st_mob.debt = old_debt_m
+		st_mob.last_month_summary = old_sum_m
 		root.content_scale_factor = old_csf_m
 		ThemeFactory.set_touch_mode(false)
+		_main.call("_apply_mobile_safe_area")
+		_main.call("_sync_all_views")
 
 		_assert(_completed_steps == 21, "P0-1 Step Sentinel: all 21 E2E steps completed without silent skip (%d/21)" % _completed_steps)
 		print("DEEP_UI_E2E_SENTINEL: steps=%d/21" % _completed_steps)

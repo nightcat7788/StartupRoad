@@ -806,7 +806,7 @@ static func _build_docked_launch_bar(body: VBoxContainer, ctx: Dictionary, cb_re
 	sum_h.add_child(UiWidgets.make_v_divider(ThemeFactory.COL_CARD_BORDER, 14))
 	sum_h.add_child(UiWidgets.make_label("周期 %s" % est_m_txt, 12, ThemeFactory.COL_TEXT_SUB, true))
 	sum_h.add_child(UiWidgets.make_v_divider(ThemeFactory.COL_CARD_BORDER, 14))
-	sum_h.add_child(UiWidgets.make_label("建议售价 ¥%d" % est_price_i, 12, ThemeFactory.COL_PRIMARY, true))
+	sum_h.add_child(UiWidgets.make_label("建议售价 %s" % ThemeFactory.fmt_money(est_price_i), 12, ThemeFactory.COL_PRIMARY, true))
 	sum_h.add_child(UiWidgets.make_v_divider(ThemeFactory.COL_CARD_BORDER, 14))
 	var tail_txt: String = "赛道：%s · 主程：%s" % [cat_short, lead_nm]
 	var tail_l: Label = UiWidgets.make_label(tail_txt, 12, ThemeFactory.COL_TEXT_SUB)

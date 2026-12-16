@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
-  "file_count": 410,
-  "uncompressed_bytes": 58245932,
+  "file_count": 411,
+  "uncompressed_bytes": 58254271,
   "files": [
     {
       "path": ".agents/specs/20261215-endgame-score-rebalance-ui.md",
@@ -22,6 +22,11 @@
       "path": ".agents/specs/20261216-commercial-ui-ue-overhaul-wave1.md",
       "size": 4406,
       "sha256": "668a4c827b6af01cfb6c7368bc51fd2b5bb84fba0b621c6d6b4d4894f7fc3a0f"
+    },
+    {
+      "path": ".agents/specs/20261216-ui-ux-80plus-overhaul.md",
+      "size": 4744,
+      "sha256": "58160ff162c5d674ac4f19974ea3ffdb40b1454bedffd6c5f9d1bcd64c9efc3a"
     },
     {
       "path": ".agents/wiki/PITFALLS.md",
@@ -1700,8 +1705,8 @@
     },
     {
       "path": "godot_v2/scenes/city_map_view.gd",
-      "size": 78319,
-      "sha256": "283a3409d722e9e4339bd08e088be59902e505f7b8293bb58f929680c8662b9f"
+      "size": 78604,
+      "sha256": "7e153bcbc2912236a21735fd8a8e6fa74867895a42a65c1600a27942a0dcd242"
     },
     {
       "path": "godot_v2/scenes/intro_atmosphere.gd",
@@ -1720,8 +1725,8 @@
     },
     {
       "path": "godot_v2/scenes/main.gd",
-      "size": 278841,
-      "sha256": "6a7ed4db6d2622e1d35122469fb6b4848b31121aeb9eea7de48f33bdad05b466"
+      "size": 280348,
+      "sha256": "a043a61003a3579bcdf51e322eecdd874e2a4b1afd0f40c21638710a0c163248"
     },
     {
       "path": "godot_v2/scenes/main.tscn",
@@ -1810,8 +1815,8 @@
     },
     {
       "path": "godot_v2/tests/deep_ui_e2e.gd",
-      "size": 169709,
-      "sha256": "bf0ed9442a8d68fa580466b25e172c773a4b1fd16bca594f503b5282deb5d626"
+      "size": 171302,
+      "sha256": "dc916a3ecb7a3642d875363d30a60c4140b4af856d38f9a99207e03ac1c1986f"
     },
     {
       "path": "godot_v2/tests/export_bgm_wav.gd",
@@ -1870,8 +1875,8 @@
     },
     {
       "path": "godot_v2/ui/game_panels.gd",
-      "size": 48623,
-      "sha256": "56027bdde22980288e0f079473f2d181082290b2b272134e2f6d92a321f98897"
+      "size": 48811,
+      "sha256": "f3d2127731e95e8c53553bdc62fcf3318652cfe8ee818b25794748d777b37cfe"
     },
     {
       "path": "godot_v2/ui/panels/estate_panel.gd",
@@ -1975,8 +1980,8 @@
     },
     {
       "path": "godot_v2/ui/panels/research_wizard_view.gd",
-      "size": 44221,
-      "sha256": "a3c7caf91e80e70290e7ece5af6f7785a74ed96d59aaa0b57e02c3b5fd0ee5c2"
+      "size": 44243,
+      "sha256": "57ec28825579b51fca0a6a2475bceabdee673463d88f7bf633064ac96cf6ba86"
     },
     {
       "path": "godot_v2/ui/panels/rivalry_panel.gd",
