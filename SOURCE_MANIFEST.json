@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 411,
-  "uncompressed_bytes": 58254271,
+  "uncompressed_bytes": 58255067,
   "files": [
     {
       "path": ".agents/specs/20261215-endgame-score-rebalance-ui.md",
@@ -30,8 +30,8 @@
     },
     {
       "path": ".agents/wiki/PITFALLS.md",
-      "size": 4876,
-      "sha256": "b94dd5e849ac9c00309de9feebc6af097c44a859f6c89d6c6870aca97f67bef9"
+      "size": 5672,
+      "sha256": "6b76d971d31a8b7ba508ddfe3be3807556dc5ef526f36d9a28ed1cafa24540a7"
     },
     {
       "path": ".gitattributes",
