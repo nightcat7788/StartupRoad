@@ -264,12 +264,22 @@ static func get_office_bg_tex(tier: int = 2) -> Texture2D:
 	return _load_art("office/office_hq_bg.png")
 
 
-static func get_era_banner_tex(year: int) -> Texture2D:
+static func get_era_banner_tex(year: int, art_key: String = "") -> Texture2D:
+	var clean_key: String = art_key.strip_edges()
+	if not clean_key.is_empty():
+		var custom_tex: Texture2D = _load_art("banners/%s.png" % clean_key)
+		if custom_tex != null:
+			return custom_tex
 	if year < 1990:
 		return _load_art("banners/era_1980s.png")
 	if year < 2000:
 		return _load_art("banners/era_1990s.png")
+	if year < 2010:
+		return _load_art("banners/era_2000s.png")
 	if year < 2020:
+		var tex_2010s: Texture2D = _load_art("banners/era_2010s.png")
+		if tex_2010s != null:
+			return tex_2010s
 		return _load_art("banners/era_2000s.png")
 	return _load_art("banners/era_2020s.png")
 
