@@ -68,8 +68,11 @@ static func render(
 			elif not is_vac_c:
 				built_lms.append(lm)
 
-	# 1 行核心脉搏顶栏
-	body.add_child(_build_pulse_bar(state, data, open_lms.size(), open_vacant_avail.size()))
+	var vp_w: float = body.get_viewport_rect().size.x if body.is_inside_tree() else 1280.0
+	var compact_w: bool = vp_w < 1120.0
+
+	# 1 行核心脉搏顶栏（窄视口自动折为 2×2 网格，防止 1011px 水平溢出）
+	body.add_child(_build_pulse_bar(state, data, open_lms.size(), open_vacant_avail.size(), compact_w))
 
 	var tab_items: Array = [
 		{"id": 0, "label": "全部开放 (%d)" % open_lms.size(), "icon": "estate"},
@@ -97,7 +100,6 @@ static func render(
 		if _island_filter == "all" or _island_key(int(lm_d["id"])) == _island_filter:
 			display_lms.append(lm_d)
 
-	var vp_w: float = body.get_viewport_rect().size.x if body.is_inside_tree() else 1280.0
 	var rerender: Callable = func(keep_scroll: bool) -> void:
 		_rerender_in_place(body, state, data, active_tab, on_tab, on_notify, on_map_landmark, keep_scroll)
 
@@ -149,14 +151,14 @@ static func render(
 	var selected_row: Control = null
 	for i in range(display_lms.size()):
 		var lm_row: Dictionary = display_lms[i] as Dictionary
-		var row_ctrl: PanelContainer = _build_left_row(lm_row, state, data, i == sel_idx, is_narrow, rerender)
+		var row_ctrl: PanelContainer = _build_left_row(lm_row, state, data, i == sel_idx, is_narrow, compact_w, rerender)
 		left_vbox.add_child(row_ctrl)
 		if i == sel_idx:
 			selected_row = row_ctrl
 
 	# 右 62% 独立滚动检视器
 	var sel_lm: Dictionary = display_lms[sel_idx] as Dictionary
-	_render_detail_inspector(right_vbox, sel_lm, state, data, on_notify, on_map_landmark, rerender)
+	_render_detail_inspector(right_vbox, sel_lm, state, data, on_notify, on_map_landmark, rerender, compact_w)
 
 	# 键盘 ↑ / ↓ 快捷切项
 	var ids_snapshot: Array[int] = []
@@ -223,14 +225,26 @@ static func _build_pulse_bar(
 	state: GameState,
 	data: DataLoader,
 	open_cnt: int,
-	vacant_cnt: int
+	vacant_cnt: int,
+	compact_w: bool = false
 ) -> PanelContainer:
 	var bar: PanelContainer = PanelContainer.new()
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 12, 7))
-	var hb: HBoxContainer = HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 10)
-	bar.add_child(hb)
+	var box_container: Container = null
+	if compact_w:
+		var gc: GridContainer = GridContainer.new()
+		gc.columns = 2
+		gc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		gc.add_theme_constant_override("h_separation", 14)
+		gc.add_theme_constant_override("v_separation", 6)
+		box_container = gc
+	else:
+		var hb: HBoxContainer = HBoxContainer.new()
+		hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hb.add_theme_constant_override("separation", 10)
+		box_container = hb
+	bar.add_child(box_container)
 
 	var seats_used: int = state.staff.size()
 	var seats_cap: int = EstateSim.total_staff_capacity(state)
@@ -244,8 +258,8 @@ static func _build_pulse_bar(
 		{"k": "月租支出/余层收租", "v": "%s / +%s" % [ThemeFactory.fmt_compact_money(rent_out), ThemeFactory.fmt_compact_money(rent_in)], "c": ThemeFactory.COL_GREEN_DARK},
 	]
 	for idx in range(cells.size()):
-		if idx > 0:
-			hb.add_child(UiWidgets.make_v_divider(ThemeFactory.COL_BORDER_LIGHT, 20))
+		if idx > 0 and not compact_w:
+			box_container.add_child(UiWidgets.make_v_divider(ThemeFactory.COL_BORDER_LIGHT, 20))
 		var cd: Dictionary = cells[idx] as Dictionary
 		var cell: HBoxContainer = HBoxContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -260,7 +274,7 @@ static func _build_pulse_bar(
 		vl.clip_text = true
 		vl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		cell.add_child(vl)
-		hb.add_child(cell)
+		box_container.add_child(cell)
 	return bar
 
 
@@ -283,7 +297,10 @@ static func _build_left_toolbar(
 
 	var opt: OptionButton = OptionButton.new()
 	opt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	opt.custom_minimum_size = Vector2(0.0, ThemeFactory.eff_btn_height(28.0))
+	opt.fit_to_longest_item = false
+	opt.clip_text = true
+	opt.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	opt.custom_minimum_size = Vector2(96.0, ThemeFactory.eff_btn_height(28.0))
 	opt.add_theme_font_override("font", ThemeFactory.get_bold_font())
 	opt.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 	ThemeFactory.style_ghost_button(opt, ThemeFactory.COL_TEXT_SUB, 8)
@@ -361,6 +378,7 @@ static func _build_left_row(
 	data: DataLoader,
 	is_selected: bool,
 	is_narrow: bool,
+	compact_w: bool,
 	rerender: Callable
 ) -> PanelContainer:
 	var lm_id: int = int(lm["id"])
@@ -378,16 +396,16 @@ static func _build_left_row(
 	var status_bg: Color = ThemeFactory.COL_SURFACE_ALT
 	var status_fg: Color = ThemeFactory.COL_TEXT_SUB
 	if is_con:
-		status_txt = "在建 · 剩%d月" % int(owned.get("build_months_left", 1))
+		status_txt = ("在建·%d月" if compact_w else "在建 · 剩%d月") % int(owned.get("build_months_left", 1))
 		status_bg = ThemeFactory.COL_AMBER_SOFT
 		status_fg = ThemeFactory.COL_AMBER_HOVER
 	elif is_land_only:
-		status_txt = "我方囤地 · 待建"
+		status_txt = "囤地·待建" if compact_w else "我方囤地 · 待建"
 		status_bg = ThemeFactory.COL_AMBER_SOFT
 		status_fg = ThemeFactory.COL_AMBER_HOVER
 	elif is_in:
-		var in_tag: String = "自建产权" if is_vac else ("自有产权" if String(owned.get("mode", "")) == "owned" else ("同楼合租" if not rv_ov.is_empty() else "已入驻"))
-		status_txt = "Lv.%d · %s" % [int(owned["level"]), in_tag]
+		var in_tag: String = ("自建" if compact_w else "自建产权") if is_vac else (("产权" if compact_w else "自有产权") if String(owned.get("mode", "")) == "owned" else (("合租" if compact_w else "同楼合租") if not rv_ov.is_empty() else ("入驻" if compact_w else "已入驻")))
+		status_txt = "Lv.%d·%s" % [int(owned["level"]), in_tag] if compact_w else "Lv.%d · %s" % [int(owned["level"]), in_tag]
 		status_bg = ThemeFactory.COL_GREEN_SOFT
 		status_fg = ThemeFactory.COL_GREEN_DARK
 	elif is_vac:
@@ -474,7 +492,8 @@ static func _render_detail_inspector(
 	data: DataLoader,
 	on_notify: Callable,
 	on_map_landmark: Callable,
-	rerender: Callable
+	rerender: Callable,
+	compact_w: bool = false
 ) -> void:
 	var lm_id: int = int(lm["id"])
 	var owned: Dictionary = EstateSim.get_site_by_landmark(state, lm_id)
@@ -501,7 +520,7 @@ static func _render_detail_inspector(
 	hdr_card.add_child(hdr_hb)
 
 	var thumb_box: PanelContainer = PanelContainer.new()
-	thumb_box.custom_minimum_size = Vector2(104.0, 92.0)
+	thumb_box.custom_minimum_size = Vector2(84.0, 76.0) if compact_w else Vector2(104.0, 92.0)
 	thumb_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	thumb_box.add_theme_stylebox_override("panel", ThemeFactory.make_box(
 		ThemeFactory.COL_SURFACE_SAGE if is_vac else ThemeFactory.COL_SURFACE_AGENCY,
@@ -512,7 +531,7 @@ static func _render_detail_inspector(
 		b_tr.texture = b_tex
 		b_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		b_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		b_tr.custom_minimum_size = Vector2(96.0, 84.0)
+		b_tr.custom_minimum_size = Vector2(76.0, 68.0) if compact_w else Vector2(96.0, 84.0)
 		if is_vac and (not is_in or is_land_only):
 			b_tr.modulate = Color(1.0, 1.0, 1.0, 0.78)
 		thumb_box.add_child(b_tr)
@@ -522,7 +541,10 @@ static func _render_detail_inspector(
 	hdr_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hdr_v.add_theme_constant_override("separation", 6)
 	hdr_hb.add_child(hdr_v)
-	hdr_v.add_child(UiWidgets.make_label(String(lm["name"]), ThemeFactory.FONT_SECTION, ThemeFactory.COL_TEXT, true))
+	var lm_title_lbl: Label = UiWidgets.make_label(String(lm["name"]), ThemeFactory.FONT_SECTION, ThemeFactory.COL_TEXT, true)
+	lm_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lm_title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hdr_v.add_child(lm_title_lbl)
 
 	var badges: HFlowContainer = HFlowContainer.new()
 	badges.add_theme_constant_override("h_separation", 6)
@@ -816,8 +838,9 @@ static func _render_action_section(
 		act.add_child(_make_role_btn("整栋买断 (%s)" % ThemeFactory.fmt_compact_money(cur_b), "gold", cur_b, state.cash, func() -> void: on_notify.call(EstateSim.buy_landmark(state, data, lm_id, buy_role), "fanfare")))
 
 	if is_vac and (not is_in or is_land_only):
-		var rush_row: HBoxContainer = HBoxContainer.new()
-		rush_row.add_theme_constant_override("separation", 6)
+		var rush_row: HFlowContainer = HFlowContainer.new()
+		rush_row.add_theme_constant_override("h_separation", 6)
+		rush_row.add_theme_constant_override("v_separation", 6)
 		act_v.add_child(rush_row)
 		for rush_opt in [{"flag": false, "txt": "常规工期 (6–9月)"}, {"flag": true, "txt": "赶工提速 (+25%造价 · 缩至4–6月)"}]:
 			var ro_d: Dictionary = rush_opt as Dictionary

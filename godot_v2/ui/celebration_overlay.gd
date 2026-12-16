@@ -177,6 +177,7 @@ static func _build_gala_anim() -> AnimatedTexture:
 		sheets.append(tex)
 	var anim := AnimatedTexture.new()
 	anim.frames = GALA_FRAME_TOTAL
+	anim.one_shot = true
 	for i in range(GALA_FRAME_TOTAL):
 		var local: int = i if i < GALA_FRAME_PER_SHEET else i - GALA_FRAME_PER_SHEET
 		var at := AtlasTexture.new()
@@ -343,6 +344,7 @@ static func _build_ipo_anim() -> AnimatedTexture:
 		return null
 	var anim := AnimatedTexture.new()
 	anim.frames = IPO_FRAME_TOTAL
+	anim.one_shot = true
 	for i in range(IPO_FRAME_TOTAL):
 		var at := AtlasTexture.new()
 		at.atlas = sheet

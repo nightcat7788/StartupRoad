@@ -143,34 +143,6 @@ static func render(
 	krow.add_child(UiWidgets.make_kpi_tile("中关村财富排名", "第 %d / %d 名" % [my_rank, tot_co], ThemeFactory.COL_AMBER_HOVER if my_rank <= 3 else ThemeFactory.COL_AGENCY))
 	krow.add_child(UiWidgets.make_kpi_tile("当前终局预估评级", "%s级 · %d/%d分" % [String(ev_now.get("grade", "C")), int(ev_now.get("score", 0)), int(ev_now.get("score_max", ProgressionSim.SCORE_MAX))], ThemeFactory.COL_GOLD))
 
-	# 上月营业净利与双轨成本合并为紧凑单行凹槽条（节省 ~55px 首屏高度，让右侧双图表同屏全可见）
-	var sum_kpi: Dictionary = state.last_month_summary
-	if not sum_kpi.is_empty():
-		var gp_kpi: int = int(sum_kpi.get("gross_profit", int(sum_kpi.get("sales_revenue", 0)) - int(sum_kpi.get("sales_cogs", 0))))
-		var other_rev_kpi: int = int(sum_kpi.get("other_operating_rev", 0))
-		var fx_kpi: int = int(sum_kpi.get("fixed_cost", 0))
-		var op_kpi: int = int(sum_kpi.get("operating_expense", 0))
-		var net_op_kpi: int = gp_kpi + other_rev_kpi - fx_kpi - op_kpi
-		var kstrip: PanelContainer = PanelContainer.new()
-		kstrip.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_CARD_BORDER, 10, 4))
-		body.add_child(kstrip)
-		var krow2: HBoxContainer = HBoxContainer.new()
-		krow2.add_theme_constant_override("separation", 8)
-		kstrip.add_child(krow2)
-		krow2.add_child(UiWidgets.make_label("上月营业净利 %s%s" % ["+" if net_op_kpi >= 0 else "", ThemeFactory.fmt_compact_money(net_op_kpi)], 12, ThemeFactory.COL_GREEN_DARK if net_op_kpi >= 0 else ThemeFactory.COL_RED_DARK, true))
-		krow2.add_child(UiWidgets.make_label("·", 12, ThemeFactory.COL_MUTED, true))
-		var l_fx: Label = UiWidgets.make_label("上月固定成本（工资/房租/广宣/利息/持有） %s" % ThemeFactory.fmt_compact_money(fx_kpi), 11, ThemeFactory.COL_TEXT_SUB, true)
-		l_fx.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		krow2.add_child(l_fx)
-		krow2.add_child(UiWidgets.make_label("·", 12, ThemeFactory.COL_MUTED, true))
-		var l_op: Label = UiWidgets.make_label("上月运营成本（研发/签约/人才/商战） %s" % ThemeFactory.fmt_compact_money(op_kpi), 11, ThemeFactory.COL_AGENCY, true)
-		l_op.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		krow2.add_child(l_op)
-		var rw_rep: Dictionary = TurnEngine.cash_runway_info(state, data)
-		var rw_col_bg: Color = ThemeFactory.COL_RED_SOFT if String(rw_rep["status"]) == "danger" else (ThemeFactory.COL_AMBER_SOFT if String(rw_rep["status"]) == "warn" else ThemeFactory.COL_GREEN_SOFT)
-		var rw_col_fg: Color = ThemeFactory.COL_RED_DARK if String(rw_rep["status"]) == "danger" else (ThemeFactory.COL_AMBER_HOVER if String(rw_rep["status"]) == "warn" else ThemeFactory.COL_GREEN_DARK)
-		krow2.add_child(UiWidgets.make_badge("安全垫 %s · 月耗%s" % [String(rw_rep["label"]), ThemeFactory.fmt_compact_money(int(rw_rep["fixed_cost"]))], rw_col_bg, rw_col_fg))
-
 	# 顶部页签组：经营总览驾驶舱 / 分年代阶段目标链 / 中关村财富榜 / 里程碑与峰会奖杯
 	var era_rep: Array = QuestSim.all_eras_report(state, data)
 	var claimable_cnt: int = 0
@@ -350,6 +322,7 @@ static func _render_financial_overview_tab(
 ) -> void:
 	if ev_now.is_empty():
 		ev_now = ProgressionSim.evaluate_final_score(state, data)
+	body.add_child(ReportCurtainView.build_curtain_card(state, data, false, on_open_panel, on_tab))
 	if state.turn_index > 0 and not state.last_decision_receipts.is_empty():
 		var rcp_list: Array = state.last_decision_receipts
 		var has_rcp: bool = true

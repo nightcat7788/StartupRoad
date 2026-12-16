@@ -541,10 +541,10 @@ static func render_settings(
 	sv_ctrl.add_child(b_dir)
 
 	var as_ctrl: HBoxContainer = _add_setting_row(save_v, "自动存盘频率", "双备份防丢档，退出自动存盘", true)
-	var cur_iv: int = (audio.auto_save_interval_months if audio.auto_save_enabled else 0) if audio != null else 1
+	var cur_iv: int = (audio.auto_save_interval_months if audio.auto_save_enabled else 0) if audio != null else 3
 	for as_it in [
-		{"iv": 1, "t": "每月(推荐)", "w": 84},
-		{"iv": 3, "t": "每季", "w": 46},
+		{"iv": 1, "t": "每月", "w": 46},
+		{"iv": 3, "t": "每3月(推荐)", "w": 88},
 		{"iv": 12, "t": "每年", "w": 46},
 		{"iv": 0, "t": "关闭", "w": 46},
 	]:

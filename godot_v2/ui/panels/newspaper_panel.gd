@@ -183,6 +183,9 @@ static func render_newspaper(
 	var is_current_issue: bool = (safe_idx == 0)
 	var act_rvs: Array = RivalAiSim.active_rivals(state)
 
+	if is_current_issue and state != null:
+		box.add_child(ReportCurtainView.build_curtain_card(state, _data, true))
+
 	# v3.0 杂志双页横向对开布局（首屏 100% 呈现，告别超长垂直滚动报）
 	var spread_h: HBoxContainer = HBoxContainer.new()
 	spread_h.add_theme_constant_override("separation", 12)
@@ -365,38 +368,7 @@ static func render_monthly_gazette(
 	if state != null:
 		top_body.add_child(_make_company_flash_card(state))
 
-	var rev_v: int = int(sum.get("revenue", 0))
-	var units_v: int = int(sum.get("units", 0))
-	var has_led: bool = sum.has("gross_profit")
-	var gp_v_n: int = int(sum.get("gross_profit", 0))
-	var net_v: int = int(sum.get("month_cash_delta", sum.get("net_delta", 0)))
-	var rk_info: Dictionary = RivalAiSim.company_rankings(state, data) if (state != null and data != null) else {"player_rank": 1, "total": 1}
-	var prk: int = int(rk_info.get("player_rank", 1))
-	var tot_co: int = int(rk_info.get("total", 1))
-
-	var kpi_bar: PanelContainer = PanelContainer.new()
-	kpi_bar.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_NEWSPRINT, ThemeFactory.COL_NEWSPRINT_RULE, 2, 1, 14, 7))
-	box.add_child(kpi_bar)
-	var kh: HBoxContainer = HBoxContainer.new()
-	kh.add_theme_constant_override("separation", 14)
-	kpi_bar.add_child(kh)
-
-	var add_stat := func(lbl_s: String, val_s: String, val_col: Color) -> void:
-		var cell: HBoxContainer = HBoxContainer.new()
-		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cell.alignment = BoxContainer.ALIGNMENT_CENTER
-		cell.add_theme_constant_override("separation", 6)
-		kh.add_child(cell)
-		cell.add_child(UiWidgets.make_label(lbl_s, 11, ThemeFactory.COL_NEWSPRINT_SUB, true))
-		cell.add_child(UiWidgets.make_label(val_s, 12, val_col, true))
-
-	if has_led:
-		add_stat.call("销售毛利", "%s%s" % ["+" if gp_v_n >= 0 else "", ThemeFactory.fmt_compact_money(gp_v_n)], ThemeFactory.COL_GREEN_DARK if gp_v_n >= 0 else ThemeFactory.COL_NEWSPRINT_CRIMSON)
-	else:
-		add_stat.call("本月营收", "%s（%d台）" % [ThemeFactory.fmt_compact_money(rev_v), units_v] if units_v > 0 else ThemeFactory.fmt_compact_money(rev_v), ThemeFactory.COL_NEWSPRINT_INK)
-	add_stat.call("整月现金", "%s%s" % ["+" if net_v >= 0 else "", ThemeFactory.fmt_compact_money(net_v)], ThemeFactory.COL_GREEN_DARK if net_v >= 0 else ThemeFactory.COL_NEWSPRINT_CRIMSON)
-	add_stat.call("期末现金", ThemeFactory.fmt_compact_money(state.cash if state != null else 0), ThemeFactory.COL_NEWSPRINT_INK)
-	add_stat.call("全村排名", "#1 榜首" if prk == 1 else "#%d / %d" % [prk, tot_co], ThemeFactory.COL_AMBER_HOVER if prk <= 3 else ThemeFactory.COL_NEWSPRINT_INK)
+	box.add_child(ReportCurtainView.build_curtain_card(state, data, true, on_open_panel, Callable(), sum))
 
 	var mid_h: HBoxContainer = HBoxContainer.new()
 	mid_h.add_theme_constant_override("separation", 12)

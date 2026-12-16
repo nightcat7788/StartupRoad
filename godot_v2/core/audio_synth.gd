@@ -212,9 +212,6 @@ func _ready() -> void:
 	if OS.has_feature("mobile"):
 		graphics_quality = "medium"
 	if not _audio_enabled():
-		if DisplayServer.get_name() != "headless":
-			ThemeFactory.set_touch_mode(is_touch_ui_active())
-			_apply_ui_scale()
 		return
 	load_settings()
 	_sfx_rng.randomize()
@@ -362,7 +359,7 @@ func set_auto_save_interval(months: int) -> void:
 		auto_save_interval_months = 0
 	else:
 		auto_save_enabled = true
-		auto_save_interval_months = months if (months in [1, 3, 12]) else 1
+		auto_save_interval_months = months if (months in [1, 3, 12]) else 3
 	if DisplayServer.get_name() != "headless":
 		save_settings()
 
