@@ -3,6 +3,116 @@ extends RefCounted
 
 # 研发中心子视图：在研项目开发舱与三维权重立项工作台（从 ResearchPanel 抽离，Design System V2.8 零裸色值）
 
+const LEAD_PAGE_SIZE: int = 4
+static var lead_page_index: int = 0
+
+
+static func reset_view_state() -> void:
+	lead_page_index = 0
+
+
+static func _busy_lead_ids(state: GameState, exclude_proj_id: int = -1) -> Dictionary:
+	var busy: Dictionary = {}
+	for ap in state.active_projects:
+		if int((ap as Dictionary).get("id", -1)) == exclude_proj_id:
+			continue
+		var lid: int = int((ap as Dictionary).get("lead_talent_id", -1))
+		if lid >= 0:
+			busy[lid] = true
+	return busy
+
+
+static func _sorted_lab_candidates(state: GameState, lab_staff: Array, cid: int, kind_s: String, busy_ids: Dictionary) -> Array:
+	var out: Array = lab_staff.duplicate()
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var sa: int = _lead_rank_score(state, a, cid, kind_s, busy_ids)
+		var sb: int = _lead_rank_score(state, b, cid, kind_s, busy_ids)
+		if sa != sb:
+			return sa > sb
+		return int(a.get("id", 0)) < int(b.get("id", 0))
+	)
+	return out
+
+
+static func _lead_rank_score(state: GameState, m: Dictionary, cid: int, kind_s: String, busy_ids: Dictionary) -> int:
+	var mid: int = int(m.get("id", -1))
+	var sc: int = int(m.get("tech_skill", 60))
+	if TalentSim.is_lead_category_specialist(m, cid):
+		sc += 30
+	if String(m.get("role", "")) == kind_s:
+		sc += 15
+	if TalentSim.executive_role_of(state, mid) == "cto":
+		sc += 12
+	if bool(m.get("legendary", false)):
+		sc += 8
+	if busy_ids.has(mid):
+		sc -= 10
+	return sc
+
+
+static func _lead_option_label(state: GameState, m: Dictionary, cid: int, kind_s: String, busy_ids: Dictionary) -> String:
+	var mid: int = int(m.get("id", -1))
+	var tags: PackedStringArray = PackedStringArray()
+	if TalentSim.executive_role_of(state, mid) == "cto":
+		tags.append("CTO")
+	if TalentSim.is_lead_category_specialist(m, cid):
+		tags.append("专精")
+	elif String(m.get("role", "")) == kind_s:
+		tags.append("对口")
+	if busy_ids.has(mid):
+		tags.append("在研中")
+	var tag_s: String = (" [%s]" % "·".join(tags)) if not tags.is_empty() else ""
+	return "%s · 技%d%s" % [String(m.get("name", "")), int(m.get("tech_skill", 60)), tag_s]
+
+
+static func _make_lead_option_button(
+	state: GameState,
+	candidates: Array,
+	selected_id: int,
+	cid: int,
+	kind_s: String,
+	busy_ids: Dictionary,
+	on_pick: Callable,
+	min_w: float = 176.0,
+	ctrl_name: String = ""
+) -> OptionButton:
+	var opt: OptionButton = OptionButton.new()
+	if not ctrl_name.is_empty():
+		opt.name = ctrl_name
+	var sel_idx: int = -1
+	for i in range(candidates.size()):
+		var m: Dictionary = candidates[i] as Dictionary
+		var mid: int = int(m.get("id", -1))
+		opt.add_item(_lead_option_label(state, m, cid, kind_s, busy_ids), mid)
+		if mid == selected_id:
+			sel_idx = i
+	if sel_idx >= 0:
+		opt.select(sel_idx)
+	elif candidates.size() > 0:
+		opt.select(0)
+	opt.custom_minimum_size = Vector2(min_w, ThemeFactory.eff_btn_height(28.0))
+	opt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	opt.clip_text = true
+	opt.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
+	opt.add_theme_color_override("font_color", ThemeFactory.COL_TEXT)
+	opt.add_theme_color_override("font_hover_color", ThemeFactory.COL_TEXT)
+	opt.add_theme_color_override("font_pressed_color", ThemeFactory.COL_PRIMARY_HOVER)
+	opt.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_GOLD, 7, 1, 9, 4))
+	opt.add_theme_stylebox_override("hover", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_HOVER, ThemeFactory.COL_PRIMARY, 7, 1, 9, 4))
+	opt.add_theme_stylebox_override("pressed", ThemeFactory.make_box(ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY_HOVER, 7, 1, 9, 4))
+	var pop: PopupMenu = opt.get_popup()
+	pop.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
+	pop.add_theme_color_override("font_color", ThemeFactory.COL_TEXT)
+	pop.add_theme_color_override("font_hover_color", ThemeFactory.COL_PRIMARY_HOVER)
+	pop.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_BORDER, 7, 1, 8, 6))
+	pop.add_theme_stylebox_override("hover", ThemeFactory.make_box(ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY, 7, 1, 8, 6))
+	opt.item_selected.connect(func(idx: int) -> void:
+		var tid_pick: int = opt.get_item_id(idx)
+		if on_pick.is_valid():
+			on_pick.call(tid_pick, idx)
+	)
+	return opt
+
 
 # 立项蓝图五维雷达（对照设计稿 #04：外观易用 / 核心性能 / 稳定品质 / 技术拓展 / 商业前景）
 # 蓝图深蓝底 + 五边形网格 + 金色方案多边形 + 乳白轴名 + 三大规格维的「主流标尺」刻度；
@@ -218,14 +328,23 @@ static func render(
 
 		var proj_id_cap: int = int(proj.get("id", -1))
 		if lab_staff.size() > 1 or (lab_staff.size() == 1 and p_lead_m.is_empty()):
-			var b_sw: Button = Button.new()
-			b_sw.text = "换主程 →" if not p_lead_m.is_empty() else "指派主程"
-			b_sw.custom_minimum_size = Vector2(74, ThemeFactory.eff_btn_height(28.0))
-			b_sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			UiWidgets.style_console_key(b_sw, false, ThemeFactory.COL_GOLD, true)
-			var nxt_tid: int = ResearchPanel.next_staff_id(lab_staff, p_lead_id)
-			b_sw.pressed.connect(func() -> void: on_notify.call(OperationsSim.assign_project_lead(state, proj_id_cap, nxt_tid)))
-			th.add_child(b_sw)
+			var p_kind_s: String = String(proj.get("kind", "software"))
+			var p_busy: Dictionary = _busy_lead_ids(state, proj_id_cap)
+			var p_cands: Array = _sorted_lab_candidates(state, lab_staff, proj_cid, p_kind_s, p_busy)
+			var opt_sw: OptionButton = _make_lead_option_button(
+				state,
+				p_cands,
+				p_lead_id,
+				proj_cid,
+				p_kind_s,
+				p_busy,
+				func(tid_pick: int, _idx: int) -> void:
+					if tid_pick != p_lead_id:
+						on_notify.call(OperationsSim.assign_project_lead(state, proj_id_cap, tid_pick)),
+				164.0
+			)
+			opt_sw.tooltip_text = "下拉直接从全部 %d 名研发工程师中指定本项目负责人" % p_cands.size()
+			th.add_child(opt_sw)
 
 		pv.add_child(UiWidgets.GameMilestoneBar.new(float(proj["progress"]), p_acc))
 
@@ -570,25 +689,38 @@ static func render(
 		var req_hdr_s: String = "研发 %d人 · 门槛技%d%s" % [lab_staff.size(), tech_req, (" ✓" if req_ok else " 待补强")]
 		rv.add_child(UiWidgets.make_dark_pine_header_bar("研发团队与立项测算", "talent", req_hdr_s, ThemeFactory.FONT_SECTION))
 
-		# 对照 #04：4 槽位研发团队肖像阵列（点击工程师卡直接切换项目主程，空工位一键去招募）
+		# 研发团队 4 槽位分页肖像阵列（按赛道契合度/技术力排序；多于 4 人支持翻页与全员下拉直选）
+		var setup_busy: Dictionary = _busy_lead_ids(state)
+		var sorted_lab: Array = _sorted_lab_candidates(state, lab_staff, sel_cid, kind_s, setup_busy)
+		var lead_pg_total: int = maxi(1, int(ceil(float(sorted_lab.size()) / float(LEAD_PAGE_SIZE))))
+		lead_page_index = clampi(lead_page_index, 0, lead_pg_total - 1)
+		var lead_pg_start: int = lead_page_index * LEAD_PAGE_SIZE
+		var page_lab: Array = sorted_lab.slice(lead_pg_start, mini(lead_pg_start + LEAD_PAGE_SIZE, sorted_lab.size()))
 		var team_row: HBoxContainer = HBoxContainer.new()
 		team_row.add_theme_constant_override("separation", 6)
 		rv.add_child(team_row)
-		for slot_i in range(4):
+		for slot_i in range(LEAD_PAGE_SIZE):
 			var slot_pc: PanelContainer = PanelContainer.new()
 			slot_pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			if slot_i < lab_staff.size():
-				var sm: Dictionary = lab_staff[slot_i] as Dictionary
+			if slot_i < page_lab.size():
+				var sm: Dictionary = page_lab[slot_i] as Dictionary
 				var sm_id: int = int(sm.get("id", -1))
 				var is_lead_s: bool = (sm_id == eff_lead_id)
 				var role_ok_s: bool = String(sm.get("role", "")) == kind_s
 				var spec_ok_s: bool = TalentSim.is_lead_category_specialist(sm, sel_cid)
+				var is_cto_s: bool = TalentSim.executive_role_of(state, sm_id) == "cto"
+				var is_busy_s: bool = setup_busy.has(sm_id)
 				var s_bg: Color = ThemeFactory.COL_AMBER_SOFT if is_lead_s else ThemeFactory.COL_SURFACE_RAISED
 				var s_bd: Color = ThemeFactory.COL_GOLD if is_lead_s else ThemeFactory.COL_CARD_BORDER
 				slot_pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(s_bg, s_bd, 8, 2 if is_lead_s else 1, 5, 4, 1))
 				slot_pc.mouse_filter = Control.MOUSE_FILTER_PASS
 				slot_pc.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-				slot_pc.tooltip_text = "点击委任 %s 为本项目主程（技术 %d）" % [String(sm.get("name", "")), int(sm.get("tech_skill", 60))]
+				slot_pc.tooltip_text = "点击委任 %s 为本项目主程（技术 %d%s%s）" % [
+					String(sm.get("name", "")),
+					int(sm.get("tech_skill", 60)),
+					" · CTO" if is_cto_s else "",
+					" · 当前正兼任其他在研项目" if is_busy_s else "",
+				]
 				var lead_down: Array = [Vector2(-9999.0, -9999.0)]
 				slot_pc.gui_input.connect(func(ev: InputEvent) -> void:
 					if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
@@ -610,11 +742,12 @@ static func render(
 				p_tr.custom_minimum_size = Vector2(34, 34)
 				p_tr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 				sv.add_child(p_tr)
-				var nm_l: Label = UiWidgets.make_label(String(sm.get("name", "")), 12, ThemeFactory.COL_TEXT, true)
+				var disp_nm: String = ("CTO·" if is_cto_s else "") + String(sm.get("name", ""))
+				var nm_l: Label = UiWidgets.make_label(disp_nm, 12, ThemeFactory.COL_TEXT, true)
 				nm_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				nm_l.clip_text = true
 				sv.add_child(nm_l)
-				var sub_t: String = "★项目主程" if is_lead_s else ("专精骨干" if spec_ok_s else ("对口开发" if role_ok_s else "协研工程师"))
+				var sub_t: String = "★项目主程" if is_lead_s else ("专精骨干" if spec_ok_s else ("对口开发" if role_ok_s else ("在研兼任" if is_busy_s else "协研工程师")))
 				var rl_l: Label = UiWidgets.make_label(sub_t, 11, ThemeFactory.COL_AMBER_HOVER if is_lead_s else ThemeFactory.COL_TEXT_SUB, is_lead_s)
 				rl_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				rl_l.clip_text = true
@@ -630,7 +763,7 @@ static func render(
 				ev_box.add_theme_constant_override("separation", 4)
 				slot_pc.add_child(ev_box)
 				# V2.8 统一空态：空缺工位使用无边框纯文字版空态块（紧凑卡片位）
-				ev_box.add_child(UiWidgets.make_empty_state("空缺工位", "", "", false))
+				ev_box.add_child(UiWidgets.make_empty_state("空缺工位" if lead_page_index == 0 else "本页无更多", "", "", false))
 				if on_goto_hire.is_valid():
 					var b_hire_s: Button = Button.new()
 					b_hire_s.text = "+ 招研发"
@@ -640,17 +773,54 @@ static func render(
 					ev_box.add_child(b_hire_s)
 			team_row.add_child(slot_pc)
 
-		# 研发多于 4 人时，头像条放不下的人靠这个按钮轮换（保留旧版「切换主程」的全员可选能力）
-		if lab_staff.size() > 4:
-			var lead_hidden: bool = not lead_member.is_empty() and ResearchPanel.find_staff_in_list(lab_staff.slice(0, 4), eff_lead_id).is_empty()
-			var b_cycle: Button = Button.new()
-			b_cycle.text = (("当前主程 %s · " % String(lead_member.get("name", ""))) if lead_hidden else "") + "切换主程 →"
-			b_cycle.tooltip_text = "按研发室名单顺序轮换本项目主程（可轮到头像条以外的工程师）"
-			b_cycle.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(26.0))
-			UiWidgets.style_console_key(b_cycle, false, ThemeFactory.COL_GOLD, true)
-			var nxt_lead: int = ResearchPanel.next_staff_id(lab_staff, eff_lead_id)
-			b_cycle.pressed.connect(func() -> void: on_select_lead.call(nxt_lead))
-			rv.add_child(b_cycle)
+		# 研发多于 4 人时：翻页浏览更多肖像 + 下拉直选全部研发人员（不再只能盲点轮换）
+		if sorted_lab.size() > LEAD_PAGE_SIZE:
+			var lead_bar: HBoxContainer = HBoxContainer.new()
+			lead_bar.add_theme_constant_override("separation", 6)
+			rv.add_child(lead_bar)
+			var b_prev: Button = Button.new()
+			b_prev.name = "LeadPagerPrev"
+			b_prev.text = "‹"
+			b_prev.tooltip_text = "上一页研发人员"
+			b_prev.disabled = lead_page_index <= 0
+			b_prev.custom_minimum_size = Vector2(30, ThemeFactory.eff_btn_height(28.0))
+			UiWidgets.style_console_key(b_prev, false, ThemeFactory.COL_PRIMARY, true)
+			b_prev.pressed.connect(func() -> void:
+				lead_page_index = maxi(0, lead_page_index - 1)
+				on_select_lead.call(eff_lead_id)
+			)
+			lead_bar.add_child(b_prev)
+			var pg_lbl: Label = UiWidgets.make_label("%d/%d页 (共%d人)" % [lead_page_index + 1, lead_pg_total, sorted_lab.size()], 11, ThemeFactory.COL_TEXT_SUB, true)
+			pg_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			lead_bar.add_child(pg_lbl)
+			var b_next: Button = Button.new()
+			b_next.name = "LeadPagerNext"
+			b_next.text = "›"
+			b_next.tooltip_text = "下一页研发人员"
+			b_next.disabled = lead_page_index >= lead_pg_total - 1
+			b_next.custom_minimum_size = Vector2(30, ThemeFactory.eff_btn_height(28.0))
+			UiWidgets.style_console_key(b_next, false, ThemeFactory.COL_PRIMARY, true)
+			b_next.pressed.connect(func() -> void:
+				lead_page_index = mini(lead_pg_total - 1, lead_page_index + 1)
+				on_select_lead.call(eff_lead_id)
+			)
+			lead_bar.add_child(b_next)
+			var opt_direct: OptionButton = _make_lead_option_button(
+				state,
+				sorted_lab,
+				eff_lead_id,
+				sel_cid,
+				kind_s,
+				setup_busy,
+				func(tid_pick: int, pick_idx: int) -> void:
+					lead_page_index = pick_idx / LEAD_PAGE_SIZE
+					on_select_lead.call(tid_pick),
+				180.0,
+				"LeadDirectPicker"
+			)
+			opt_direct.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			opt_direct.tooltip_text = "从研发实验室全部 %d 名工程师中直接选择本项目主程（按赛道契合度与技术力排序）" % sorted_lab.size()
+			lead_bar.add_child(opt_direct)
 
 		# 对照 #04：三列核心测算凹槽（预计成品品质 / 总研发预算 / 建议公允售价）
 		var est_m_num: int = int(eta_prev.get("months_left", base_dev_m)) if int(eta_prev.get("months_left", 99)) < 99 else base_dev_m

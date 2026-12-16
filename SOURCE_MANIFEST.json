@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v2.9.0_source",
   "file_count": 393,
-  "uncompressed_bytes": 51664930,
+  "uncompressed_bytes": 51673230,
   "files": [
     {
       "path": ".agents/specs/20261215-endgame-score-rebalance-ui.md",
@@ -1740,8 +1740,8 @@
     },
     {
       "path": "godot_v2/tests/deep_ui_e2e.gd",
-      "size": 161914,
-      "sha256": "c3e35e25dfcf04f19d513c8795a56cea0fcc54b42ec68080832a28369194453b"
+      "size": 163541,
+      "sha256": "f299b063a7221a251f3a56a70ad846faca55fc872131fbb317e5df659f168c3a"
     },
     {
       "path": "godot_v2/tests/export_bgm_wav.gd",
@@ -1800,8 +1800,8 @@
     },
     {
       "path": "godot_v2/ui/game_panels.gd",
-      "size": 44205,
-      "sha256": "9c3161eeb9c0c71b4ce12b2d1a0f8d60c6550a7f7d0f02eb4904eef4d7e687b8"
+      "size": 44283,
+      "sha256": "216144e54305f6f03f593d7eabeb5bddafc23a53318f878f2909e56e538c93b3"
     },
     {
       "path": "godot_v2/ui/panels/estate_panel.gd",
@@ -1890,8 +1890,8 @@
     },
     {
       "path": "godot_v2/ui/panels/research_setup_view.gd",
-      "size": 46433,
-      "sha256": "4bf07275d9819999daa93e36f37a62004fb05a40f5a6b4f4cdc593f296903329"
+      "size": 53028,
+      "sha256": "80982063ae44c15c792e3f4cf18b738354c9876d838961551c8497cdc672af98"
     },
     {
       "path": "godot_v2/ui/panels/rivalry_panel.gd",

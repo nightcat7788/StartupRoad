@@ -1575,7 +1575,30 @@ func _process(_delta: float) -> bool:
 		else:
 			st_s3.staff[0]["room"] = "lab"
 			st_s3.staff[0]["tech_skill"] = 82
+		# 补充至 6 名研发工程师，验证立项主程翻页与全员下拉直选（突破 4 人上限）
+		var extra_rd_ids: Array[int] = [8801, 8802, 8803, 8804, 8805]
+		for ex_i in range(extra_rd_ids.size()):
+			var ex_id: int = extra_rd_ids[ex_i]
+			var exists_ex: bool = false
+			for sm_c in st_s3.staff:
+				if int((sm_c as Dictionary).get("id", -1)) == ex_id:
+					exists_ex = true
+					break
+			if not exists_ex:
+				st_s3.staff.append({"id": ex_id, "name": "研发骨干%d" % (ex_i + 1), "role": "software", "room": "lab", "tech_skill": 72 + ex_i * 4, "biz_skill": 45, "loyalty": 85, "monthly_salary": 900})
 		_main.call("_open_ui_panel", "research", 0)
+		var lead_next_b: Button = panels_s3.find_child("LeadPagerNext", true, false) as Button
+		var lead_pick_opt: OptionButton = panels_s3.find_child("LeadDirectPicker", true, false) as OptionButton
+		_assert(lead_next_b != null and lead_pick_opt != null, "DOS R&D E2E: renders LeadPagerNext and LeadDirectPicker when >4 lab staff")
+		if lead_next_b != null:
+			lead_next_b.pressed.emit()
+		_assert(ResearchSetupView.lead_page_index >= 1, "DOS R&D E2E: clicking LeadPagerNext advances lead portrait page")
+		lead_pick_opt = panels_s3.find_child("LeadDirectPicker", true, false) as OptionButton
+		if lead_pick_opt != null:
+			_assert(lead_pick_opt.item_count >= 6, "DOS R&D E2E: LeadDirectPicker lists all >=6 lab engineers")
+			var pick_last_id: int = lead_pick_opt.get_item_id(lead_pick_opt.item_count - 1)
+			lead_pick_opt.item_selected.emit(lead_pick_opt.item_count - 1)
+			_assert(int(panels_s3.get("_rd_lead_id")) == pick_last_id, "DOS R&D E2E: selecting engineer from LeadDirectPicker updates _rd_lead_id")
 		var bt_hi_b: Button = _find_button_by_substr(panels_s3, "重金1.55")
 		_assert(bt_hi_b != null, "DOS R&D E2E: find '重金1.55×' budget tier button")
 		if bt_hi_b != null:

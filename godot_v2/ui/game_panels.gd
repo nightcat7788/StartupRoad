@@ -378,6 +378,7 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	TalentPanel.reset_view_state()
 	ReportPanel.reset_view_state()
 	RivalryPanel.reset_view_state()
+	ResearchSetupView.reset_view_state()
 	_talent_tab = 1
 	_poach_target_room = "lab"
 	_rivalry_tab = 0
@@ -963,6 +964,7 @@ func _render_research_panel() -> void:
 			_rd_focus = [4, 3, 3]
 			_rd_lead_id = -1
 			_rd_retire_prev = false
+			ResearchSetupView.reset_view_state()
 			refresh(),
 		_adjust_focus,
 		func(nt: String) -> void: _rd_name_draft = nt,
