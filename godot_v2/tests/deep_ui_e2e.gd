@@ -1613,8 +1613,9 @@ func _process(_delta: float) -> bool:
 				st_s3.own_products[0]["last_launch_promo_turn"] = -99
 		_main.call("_open_ui_panel", "research", 1)
 		var prot_lbl_e2e: String = String(OperationsSim.protection_tier_info(st_s3, st_s3.own_products[0], 1)["name"])
-		var prot_ui_b: Button = _find_button_by_substr(panels_s3, "升级%s" % prot_lbl_e2e)
-		_assert(prot_ui_b != null, "DOS Phase2 E2E: find '升级%s' anti-piracy button on own products tab" % prot_lbl_e2e)
+		var prot_btn_key: String = "软盘加密校验" if prot_lbl_e2e == "软盘密钥校验" else ("升级%s" % prot_lbl_e2e)
+		var prot_ui_b: Button = _find_button_by_substr(panels_s3, prot_btn_key)
+		_assert(prot_ui_b != null, "DOS Phase2 E2E: find '%s' anti-piracy button on own products tab" % prot_btn_key)
 		if prot_ui_b != null:
 			prot_ui_b.pressed.emit()
 		var any_prot_up: bool = false
@@ -2351,7 +2352,7 @@ func _process(_delta: float) -> bool:
 		_assert(int(st_q.executives.get("cto", -1)) == 9951 and TalentSim.effective_monthly_salary(st_q, leg_ex) == 2300, "Executive UI 2: clicking '任CTO' seats executives.cto=9951 with +15% stipend (¥2300)")
 		var cab_ex2: Node = panels_q.find_child("ExecutiveCabinetBar", true, false)
 		_assert(cab_ex2 != null and _find_label_by_substr(cab_ex2, "专长契合 100%") != null and _find_label_by_substr(cab_ex2, "津贴 +15%") != null, "Executive UI 3: ExecutiveCabinetBar displays seated CTO fit badge and +15% stipend")
-		_assert(_find_label_by_substr(panels_q, "¥2300") != null and _find_button_by_substr(panels_q, "卸任CTO") != null, "Executive UI 4: legend card shows stipend salary ¥2300 and '卸任CTO' toggle")
+		_assert(_find_label_by_substr(panels_q, "¥2,300") != null and _find_button_by_substr(panels_q, "卸任CTO") != null, "Executive UI 4: legend card shows stipend salary ¥2,300 and '卸任CTO' toggle")
 		var ov_ex: Node = _main.get("_office_view")
 		var rail_ex: Node = ov_ex.get("_staff_rail") if ov_ex != null else null
 		if ov_ex != null:

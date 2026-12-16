@@ -515,7 +515,9 @@ func _draw_3d_map_labels_overlay() -> void:
 				raw_ad_t = raw_ad_t.substr(7)
 			elif raw_ad_t.contains(" · "):
 				raw_ad_t = raw_ad_t.split(" · ", false, 1)[0]
-			var short_ad: String = raw_ad_t.left(6) + ("…" if raw_ad_t.length() > 6 else "")
+			var short_ad: String = raw_ad_t.split(" ", false, 1)[0]
+			if short_ad.length() > 8:
+				short_ad = short_ad.left(8)
 			title = ("广宣 · %s" % short_ad) if not short_ad.is_empty() else "广宣中"
 			tag_txt = String(a.get("tag", "广宣")).left(8)
 			tag_col = Color("#1B140C")
@@ -763,13 +765,47 @@ func _draw_3d_map_labels_overlay() -> void:
 		if not moved_any:
 			break
 
+	# Pass 1：统一先画所有精准引线（底层，防跨卡穿插：若中点落入他卡则缩短引线或抑制）
+	for stem_i in range(_label_draw_items.size()):
+		var st_d: Dictionary = _label_draw_items[stem_i]
+		var s_kind: String = String(st_d["kind"])
+		var s_occ: bool = bool(st_d["anchor_occluded"])
+		if s_kind == "street" or s_occ:
+			continue
+		var s_pill: Rect2 = st_d["pill"] as Rect2
+		var s_scr: Vector2 = st_d["scr"] as Vector2
+		var s_ptr_col: Color = st_d["ptr_col"] as Color
+		var s_alpha_m: float = float(st_d["alpha_m"])
+		var anchor_pt: Vector2 = Vector2(clampf(s_scr.x, 14.0, size.x - 14.0), clampf(s_scr.y, top_safe - 8.0, bot_safe + 12.0))
+		var start_x: float = clampf(anchor_pt.x, s_pill.position.x + 8.0, s_pill.end.x - 8.0)
+		var start_y: float = s_pill.end.y if anchor_pt.y >= s_pill.get_center().y else s_pill.position.y
+		var start_pt: Vector2 = Vector2(start_x, start_y)
+		var end_pt: Vector2 = start_pt + (anchor_pt - start_pt).limit_length(46.0)
+		var mid_pt: Vector2 = (start_pt + end_pt) * 0.5
+		var stem_blocked: bool = false
+		for ocr2 in _label_occluder_rects:
+			if ocr2.has_point(end_pt) or ocr2.has_point(mid_pt):
+				stem_blocked = true
+				break
+		if not stem_blocked:
+			for other_i in range(_label_draw_items.size()):
+				if other_i == stem_i:
+					continue
+				var other_pill: Rect2 = (_label_draw_items[other_i] as Dictionary)["pill"] as Rect2
+				if other_pill.has_point(mid_pt) or other_pill.has_point(end_pt):
+					stem_blocked = true
+					break
+		if not stem_blocked:
+			_map_labels_overlay.draw_line(start_pt, end_pt, s_ptr_col, 1.5, true)
+			_map_labels_overlay.draw_circle(end_pt, 3.2, Color(0.05, 0.08, 0.07, 0.88 * s_alpha_m))
+			_map_labels_overlay.draw_circle(end_pt, 2.1, s_ptr_col)
+
+	# Pass 2：再画所有铭牌卡片本体，确保铭牌永远清晰压在引线之上
 	for item_d in _label_draw_items:
 		var d_pill: Rect2 = item_d["pill"] as Rect2
-		var d_scr: Vector2 = item_d["scr"] as Vector2
 		var d_kind: String = String(item_d["kind"])
 		var d_lid: int = int(item_d["id"])
 		var d_hl: bool = bool(item_d["hl"])
-		var d_occ: bool = bool(item_d["anchor_occluded"])
 		var d_style: StyleBoxFlat = item_d["style"] as StyleBoxFlat
 		var d_title: String = String(item_d["title"])
 		var d_title_col: Color = item_d["title_col"] as Color
@@ -781,7 +817,6 @@ func _draw_3d_map_labels_overlay() -> void:
 		var d_tag_fsize: int = int(item_d["tag_fsize"])
 		var d_sub_txt: String = String(item_d["sub_txt"])
 		var d_sub_fsize: int = int(item_d["sub_fsize"])
-		var d_ptr_col: Color = item_d["ptr_col"] as Color
 		var d_alpha_m: float = float(item_d["alpha_m"])
 		var d_fsize: int = int(item_d["fsize"])
 		var d_use_fnt: Font = item_d["use_fnt"] as Font
@@ -793,24 +828,6 @@ func _draw_3d_map_labels_overlay() -> void:
 			_label_hit_rects.append({"id": d_lid, "rect": d_pill})
 		elif d_kind == "ad_banner":
 			_label_hit_rects.append({"id": -100, "rect": d_pill})
-
-		# 绘制精准引线 + 锚点圆标（若终点落入 HUD 遮挡区则抑制引线防止刺穿引导卡，街道标签不画长针）
-		if d_kind != "street" and not d_occ:
-			var anchor_pt: Vector2 = Vector2(clampf(d_scr.x, 14.0, size.x - 14.0), clampf(d_scr.y, top_safe - 8.0, bot_safe + 12.0))
-			var start_x: float = clampf(anchor_pt.x, d_pill.position.x + 8.0, d_pill.end.x - 8.0)
-			var start_y: float = d_pill.end.y if anchor_pt.y >= d_pill.get_center().y else d_pill.position.y
-			var start_pt: Vector2 = Vector2(start_x, start_y)
-			var delta_l: Vector2 = anchor_pt - start_pt
-			var end_pt: Vector2 = start_pt + delta_l.limit_length(72.0)
-			var stem_hits_hud: bool = false
-			for ocr2 in _label_occluder_rects:
-				if ocr2.has_point(end_pt) or ocr2.has_point((start_pt + end_pt) * 0.5):
-					stem_hits_hud = true
-					break
-			if not stem_hits_hud:
-				_map_labels_overlay.draw_line(start_pt, end_pt, d_ptr_col, 1.5, true)
-				_map_labels_overlay.draw_circle(end_pt, 3.2, Color(0.05, 0.08, 0.07, 0.88 * d_alpha_m))
-				_map_labels_overlay.draw_circle(end_pt, 2.1, d_ptr_col)
 
 		if d_alpha_m < 0.99:
 			_map_labels_overlay.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

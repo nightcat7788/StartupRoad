@@ -123,7 +123,7 @@ class BlueprintRadar5 extends Control:
 	var std_values: Array = [50.0, 50.0, 50.0, 50.0, 50.0]
 
 	func _init() -> void:
-		custom_minimum_size = Vector2(360, 128)
+		custom_minimum_size = Vector2(360, 104)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		mouse_filter = Control.MOUSE_FILTER_PASS
 
@@ -154,7 +154,7 @@ class BlueprintRadar5 extends Control:
 			gy += 16.0
 		# 五边形雷达网居中舒展渲染（3 层，放大半径并外推五轴标签 +12px，杜绝顶角碰撞）
 		var ctr: Vector2 = Vector2(w * 0.50, h * 0.54)
-		var rad: float = minf(w * 0.28, h * 0.35)
+		var rad: float = minf(w * 0.28, h * 0.33)
 		var angs: Array = []
 		for i in range(n):
 			angs.append(-PI * 0.5 + float(i) * TAU / float(n))
@@ -563,7 +563,7 @@ static func render(
 		lv.add_child(radar_scope)
 		var radar: BlueprintRadar5 = BlueprintRadar5.new()
 		radar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		radar.custom_minimum_size = Vector2(360, 128)
+		radar.custom_minimum_size = Vector2(360, 104)
 		radar.set_profile(radar_plan, radar_std)
 		radar.tooltip_text = "五维蓝图方案 vs 赛道主流标尺\n外观易用=%s / 核心性能=%s / 稳定品质=%s（三大规格维立项投入刻度 0-8；赛道标尺取该赛道规格权重）\n技术拓展=主程技术力 %d + 技术平台加持 %d 座（赛道标尺=赛道技术门槛 %d）\n商业前景=赛道景气乘数 %.2f（赛道标尺=常态景气基准 1.00）" % [
 			String(radar_names[0]) if radar_names.size() > 0 else "外观易用",
