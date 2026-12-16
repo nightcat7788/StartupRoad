@@ -198,8 +198,14 @@ static func _render_market_tab(
 	all_cands.append_array(mkt_cands)
 	var cnts: Dictionary = _count_depts(all_cands, false)
 	var pills: Array = _dept_filter_pills(all_cands.size(), cnts, ThemeFactory.COL_AGENCY, {"id": "generic", "label": "招聘会 (%d)" % state.generic_candidates.size(), "accent": ThemeFactory.COL_GREEN_DARK}, true)
+	var refresh_menu: MenuButton = UiWidgets.make_batch_menu_button("刷新招聘会 ▾", NpcEventSim.paid_refresh_menu_items(state), func(pick_f: String) -> void:
+		var r_ref: Dictionary = NpcEventSim.paid_refresh_generic_candidates(state, pick_f)
+		if bool(r_ref.get("ok", false)):
+			mkt_filter = "all" if pick_f == "balanced" else pick_f; _left_scroll_y = 0
+			if not state.generic_candidates.is_empty(): selected_mkt_id = int((state.generic_candidates[0] as Dictionary).get("id", -1))
+		on_notify.call(r_ref, "cash"), ThemeFactory.COL_GOLD, "TalentRefreshMenuBtn")
 	_build_left_controls(
-		left_vbox, UiWidgets.make_badge("直招 %d 人" % all_cands.size(), ThemeFactory.COL_AGENCY_SOFT, ThemeFactory.COL_AGENCY_DARK),
+		left_vbox, refresh_menu,
 		CAND_SORT_OPTIONS, mkt_sort_mode, func(m_s: String) -> void: mkt_sort_mode = m_s; _left_scroll_y = 0; on_tab.call(1),
 		pills, mkt_filter, ThemeFactory.COL_AGENCY,
 		func(f_s: Variant) -> void: mkt_filter = String(f_s); _left_scroll_y = 0; on_tab.call(1)

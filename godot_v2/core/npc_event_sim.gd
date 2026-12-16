@@ -662,7 +662,57 @@ static func personality_tag(member: Dictionary) -> String:
 	return "中关村实干派"
 
 
-static func refresh_generic_candidates(state: GameState, rng: RandomNumberGenerator) -> void:
+static func paid_refresh_cost(state: GameState, focus_dept: String = "balanced") -> int:
+	var base_v: float = 600.0 if focus_dept == "balanced" else 1000.0
+	var floor_v: int = 500 if focus_dept == "balanced" else 800
+	return maxi(floor_v, int(round(base_v * EstateSim.era_wage_mult(state.year) / 100.0)) * 100)
+
+
+static func paid_refresh_menu_items(state: GameState) -> Array:
+	var c_bal: int = paid_refresh_cost(state, "balanced")
+	var c_tgt: int = paid_refresh_cost(state, "sales")
+	return [
+		{"id": "balanced", "label": "全岗位均衡刷新（%s · 研/销/管全覆盖）" % ThemeFactory.fmt_compact_money(c_bal), "disabled": state.cash < c_bal},
+		{"id": "sales", "label": "定向招销售人才（%s · 保底3名销售）" % ThemeFactory.fmt_compact_money(c_tgt), "disabled": state.cash < c_tgt},
+		{"id": "mgmt", "label": "定向招管理人才（%s · 保底3名管理）" % ThemeFactory.fmt_compact_money(c_tgt), "disabled": state.cash < c_tgt},
+		{"id": "lab", "label": "定向招研发人才（%s · 保底3名研发）" % ThemeFactory.fmt_compact_money(c_tgt), "disabled": state.cash < c_tgt},
+	]
+
+
+static func paid_refresh_generic_candidates(state: GameState, focus_dept: String = "balanced") -> Dictionary:
+	var f_key: String = focus_dept if focus_dept in ["balanced", "lab", "sales", "mgmt"] else "balanced"
+	var cost: int = paid_refresh_cost(state, f_key)
+	if state.cash < cost:
+		return {"ok": false, "msg": "举办专场招聘会需 %s，当前现金不足。" % ThemeFactory.fmt_compact_money(cost)}
+	state.cash -= cost
+	state.record_ledger("operating_expense", cost)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = state.rng_seed + state.turn_index * 7919 + state.next_generic_talent_id * 131 + int(Time.get_ticks_usec() % 1000003)
+	refresh_generic_candidates(state, rng, f_key)
+	var tag_map: Dictionary = {"balanced": "全岗位专场招聘会", "sales": "销售专场定向招聘会", "mgmt": "管理专场定向招聘会", "lab": "研发专场定向招聘会"}
+	return {
+		"ok": true,
+		"focus": f_key,
+		"msg": "已举办【%s】（支出 %s），新到 %d 名候选人供现场直招！" % [String(tag_map.get(f_key, "专场招聘会")), ThemeFactory.fmt_compact_money(cost), state.generic_candidates.size()],
+	}
+
+
+static func _pick_generic_roles(target_n: int, focus_dept: String, rng: RandomNumberGenerator) -> Array[String]:
+	var roles: Array[String] = []
+	if focus_dept == "sales":
+		roles = ["sales", "sales", "sales", "mgmt" if rng.randi_range(0, 1) == 0 else "software"]
+	elif focus_dept == "mgmt":
+		roles = ["mgmt", "mgmt", "mgmt", "sales" if rng.randi_range(0, 1) == 0 else "software"]
+	elif focus_dept == "lab":
+		roles = ["software", "hardware", "software" if rng.randi_range(0, 1) == 0 else "hardware", "sales"]
+	else:
+		# 默认月度/均衡招聘会保底覆盖研发、销售、管理三大岗位，避免连续数月刷不到销售或管理人才
+		var extra_r: String = ["software", "hardware", "sales", "mgmt"][rng.randi_range(0, 3)]
+		roles = ["software" if rng.randi_range(0, 1) == 0 else "hardware", "sales", "mgmt", extra_r]
+	return roles.slice(0, mini(target_n, roles.size()))
+
+
+static func refresh_generic_candidates(state: GameState, rng: RandomNumberGenerator, focus_dept: String = "balanced") -> void:
 	# 每月招聘会提供 4 名高忠诚(82-98)、低月薪(¥280-¥540)普通实用人才（还原 DOS LOW 通用池）
 	var hired_names: Dictionary = {}
 	for m in state.staff:
@@ -695,6 +745,7 @@ static func refresh_generic_candidates(state: GameState, rng: RandomNumberGenera
 	var out: Array = []
 	var used_idx: Dictionary = {}
 	var target_n: int = mini(4, pool.size())
+	var planned_roles: Array[String] = _pick_generic_roles(target_n, focus_dept, rng)
 	var attempts: int = 0
 	while out.size() < target_n and attempts < 24:
 		attempts += 1
@@ -703,15 +754,17 @@ static func refresh_generic_candidates(state: GameState, rng: RandomNumberGenera
 			continue
 		used_idx[pick_i] = true
 		var tmpl: Dictionary = pool[pick_i]
-		var role_pick: int = rng.randi_range(0, 2)
-		var role_s: String = "software" if role_pick == 0 else ("sales" if role_pick == 1 else "hardware")
-		var tech: int = rng.randi_range(62, 78) if role_s != "sales" else rng.randi_range(48, 64)
-		var biz: int = rng.randi_range(64, 80) if role_s == "sales" else rng.randi_range(48, 66)
+		var role_s: String = planned_roles[out.size()]
+		var is_rd_r: bool = (role_s == "software" or role_s == "hardware")
+		var tech: int = rng.randi_range(62, 78) if is_rd_r else rng.randi_range(48, 64)
+		var biz: int = rng.randi_range(66, 82) if role_s == "mgmt" else (rng.randi_range(64, 80) if role_s == "sales" else rng.randi_range(48, 66))
 		var base_sal: int = clampi(260 + (tech + biz - 100) * 4 + rng.randi_range(-20, 40), 260, 560)
 		var sal: int = maxi(260, int(round(float(base_sal) * EstateSim.era_wage_mult(state.year) / 50.0)) * 50)
 		var loy: int = rng.randi_range(84, 98)
 		var era_trait: String = String(tmpl["trait"])
-		if state.year >= 2020:
+		if role_s == "mgmt":
+			era_trait = "现代公司治理与产研效能管理骨干" if state.year >= 2020 else ("多业务线运营与财务风控管理专才" if state.year >= 2010 else ("股份制规范化管理与行政内控能手" if state.year >= 1998 else "海淀企业行政统筹与财务成本管家"))
+		elif state.year >= 2020:
 			era_trait = "AI 推理与云原生工程骨干" if role_s == "software" else ("国产芯片与硬件量产测试工程师" if role_s == "hardware" else "政企信创与大客户解决方案专家")
 		elif state.year >= 2010:
 			era_trait = "移动应用与全栈架构工程师" if role_s == "software" else ("智能硬件供应链与工艺专才" if role_s == "hardware" else "线上渠道增长与大区销售干将")

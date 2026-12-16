@@ -2384,6 +2384,26 @@ func _process(_delta: float) -> bool:
 		if ov_ex != null:
 			ov_ex.call("_rebuild_staff_rail")
 		_assert(int(st_q.executives.get("cto", -1)) == -1 and TalentSim.effective_monthly_salary(st_q, leg_ex) == 2000 and (rail_ex == null or _find_label_by_substr(rail_ex, "CTO") == null), "Executive UI 7: clicking '卸任' clears executives.cto=-1, restores base salary, and removes CTO badge")
+
+		# 人才市场付费刷新守卫：验证均衡/定向招销售与管理人才扣费、生成岗位与筛选联动
+		st_q.cash = 500000
+		_main.call("_open_ui_panel", "talent", 1)
+		_assert(_batch_menu_has(panels_q, "TalentRefreshMenuBtn", "mgmt") and _batch_menu_has(panels_q, "TalentRefreshMenuBtn", "sales"), "Talent Paid Refresh 1: TalentRefreshMenuBtn exposes targeted mgmt/sales refresh options")
+		var cash_b4_mgmt: int = st_q.cash
+		var cost_mgmt_ref: int = NpcEventSim.paid_refresh_cost(st_q, "mgmt")
+		_assert(_trigger_batch_menu(panels_q, "TalentRefreshMenuBtn", "mgmt"), "Talent Paid Refresh 2: trigger targeted mgmt refresh")
+		var mgmt_cnt_ref: int = 0
+		for gc_m in st_q.generic_candidates:
+			if String((gc_m as Dictionary).get("role", "")) == "mgmt":
+				mgmt_cnt_ref += 1
+		_assert(st_q.cash == cash_b4_mgmt - cost_mgmt_ref and mgmt_cnt_ref >= 3 and TalentPanel.mkt_filter == "mgmt", "Talent Paid Refresh 3: mgmt refresh deducts %d, spawns >=3 mgmt candidates (%d), and focuses mgmt filter" % [cost_mgmt_ref, mgmt_cnt_ref])
+		_assert(_trigger_batch_menu(panels_q, "TalentRefreshMenuBtn", "sales"), "Talent Paid Refresh 4: trigger targeted sales refresh")
+		var sales_cnt_ref: int = 0
+		for gc_s in st_q.generic_candidates:
+			if String((gc_s as Dictionary).get("role", "")) == "sales":
+				sales_cnt_ref += 1
+		_assert(sales_cnt_ref >= 3 and TalentPanel.mkt_filter == "sales", "Talent Paid Refresh 5: sales refresh spawns >=3 sales candidates (%d) and focuses sales filter" % sales_cnt_ref)
+		TalentPanel.mkt_filter = "all"
 		panels_q.call("close_panel", true)
 
 		# 回归守卫：我的在售货架滚动到底部后点击商品不丢滚动位置与高亮聚焦
