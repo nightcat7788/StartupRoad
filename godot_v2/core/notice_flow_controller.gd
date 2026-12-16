@@ -9,17 +9,12 @@ const HIGH_PRIORITY_GAZETTE_EVENTS: Dictionary = {
 	"own_blockbuster": "product_launch",
 	"lawsuit_alert": "crisis",
 	"spy_hit": "crisis",
-	"spy_blocked": "crisis",
 	"staff_left": "crisis",
 	"piracy_alert": "crisis",
 	"own_product_retired": "crisis",
-	"agency_expired": "crisis",
-	"agency_retired": "crisis",
-	"rent_reindex": "crisis",
 	"rival_price_war": "crisis",
 	"bankrupt": "crisis",
 	"rd_hurdle": "crisis",
-	"orders_expired": "crisis",
 	"era_event": "era_event",
 	"npc_event": "npc_event",
 	"milestone_reached": "milestone",
@@ -32,12 +27,9 @@ const HIGH_PRIORITY_GAZETTE_EVENTS: Dictionary = {
 	"endless_milestone": "milestone",
 	"protagonist_goal": "milestone",
 	"highlight_decision": "milestone",
-	"building_completed": "milestone",
-	"staff_retired": "milestone",
 	"ma_integrated": "ipo_ma",
 	"ipo_guidance_settled": "ipo_ma",
 	"stock_ipo": "ipo_ma",
-	"rival_founded": "rival_major",
 }
 
 var queue: Array = []
@@ -282,18 +274,12 @@ static func classify_monthly_gazette_priority(state: GameState, events: Array) -
 		return out
 
 	var sum: Dictionary = state.last_month_summary
-	var net_cash: int = int(sum.get("month_cash_delta", sum.get("net_delta", 0)))
-	var op_net: int = int(sum.get("net_delta", net_cash))
 	var fixed_c: int = int(sum.get("fixed_cost", 0))
-	if state.cash < 0 or (fixed_c > 0 and state.cash < fixed_c * 2):
+	# 仅在现金为负或跑道不足 1 个月固定支出时打断推进，不再因轻微单月亏损或常规到期频繁弹窗
+	if state.cash < 0 or (fixed_c > 0 and state.cash < fixed_c):
 		out["interrupt"] = true
 		out["priority"] = "high"
 		out["reason"] = "cash_alert"
-		return out
-	if op_net < 0:
-		out["interrupt"] = true
-		out["priority"] = "high"
-		out["reason"] = "loss_alert"
 		return out
 
 	return out

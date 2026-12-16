@@ -67,7 +67,7 @@ class OfficeStaticLayer extends Control:
 		var night_sky: Color = Color(0.08, 0.14, 0.24, 1.0)
 		var base_bg: Color = day_skies[dec_era].lerp(night_sky, night_v)
 		draw_rect(Rect2(Vector2.ZERO, s), base_bg, true)
-		var bg_tex: Texture2D = ThemeFactory.get_office_bg_tex(tier)
+		var bg_tex: Texture2D = ThemeFactory.get_office_bg_tex(tier, y)
 		if bg_tex != null:
 			# 背景贴图矩形必须与父层算出的完全一致（否则人物落点会与背景错位）
 			var tint_day: Array[Color] = [
@@ -412,7 +412,7 @@ func _compute_bg_rect(view_size: Vector2, tier: int) -> Rect2:
 	# 静态层与父层必须用同一份算法，否则人物落点会与背景贴图错位。
 	var dock_margin: float = 30.0
 	var usable_h: float = maxf(240.0, view_size.y - dock_margin)
-	var bg_tex: Texture2D = ThemeFactory.get_office_bg_tex(tier)
+	var bg_tex: Texture2D = ThemeFactory.get_office_bg_tex(tier, state.year if state != null else 2000)
 	if bg_tex == null:
 		return Rect2(Vector2.ZERO, Vector2(view_size.x, usable_h))
 	var tw: float = float(bg_tex.get_width())
@@ -2180,7 +2180,7 @@ func _draw_painterly_person(feet: Vector2, sh: float, char_key: String, pose: St
 	for k in range(16):
 		var u16: Vector2 = _unit_circle_16[k]
 		_scratch_shadow_16[k] = Vector2(foot_pt.x + u16.x * sh_rx, foot_pt.y + u16.y * sh_ry)
-	draw_colored_polygon(_scratch_shadow_16, Color(0.12, 0.08, 0.05, 0.28))
+	draw_colored_polygon(_scratch_shadow_16, Color(0.051, 0.090, 0.161, 0.24))
 
 	var pivot_pt: Vector2 = Vector2(feet.x, feet.y + 3.0 + bob + lift)
 	var local_rect: Rect2 = Rect2(-foot_u * sw, -0.98 * sh, sw, sh)
@@ -2434,7 +2434,7 @@ static func _get_ringed_portrait(tex: Texture2D, loyalty: int, _room_col: Color,
 	var r_outer: float = half - 1.5
 	var r_ring_in: float = half - 7.5
 	var r_img: float = half - 9.5
-	var loy_col: Color = Color("#34D399") if loy_b >= 75 else (Color("#FBBF24") if loy_b >= 55 else Color("#F87171"))
+	var loy_col: Color = ThemeFactory.COL_GREEN if loy_b >= 75 else (ThemeFactory.COL_GOLD_LIGHT if loy_b >= 55 else ThemeFactory.COL_RED)
 	var ring_col: Color = ThemeFactory.COL_GOLD_LIGHT if selected else loy_col
 	var frac: float = clampf(float(loy_b) / 100.0, 0.06, 1.0)
 	var off: int = (sz - inner_sz) / 2

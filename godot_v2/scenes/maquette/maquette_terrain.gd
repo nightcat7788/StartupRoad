@@ -182,11 +182,11 @@ void sky() {
 	_env.sky = sky
 	# 关键修复：将环境光与夜空解耦 + ACES 高光宽容度 white=6.0，彻底根治白昼高光冲白与夜景墙体死黑
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	_env.ambient_light_color = Color("#CFD9E4")
-	_env.ambient_light_energy = 0.40
+	_env.ambient_light_color = Color("#D3DEE9")
+	_env.ambient_light_energy = 0.44
 	_env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	_env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	_env.tonemap_exposure = 0.80
+	_env.tonemap_exposure = 0.94
 	_env.tonemap_white = 6.0
 	# 博物馆沙盘级远景空气透视景深雾（仅柔和晕化 500m 外的浮岛与云海天际，近中景建筑 100% 锐利清透）
 	_env.fog_enabled = true
@@ -250,8 +250,9 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 	var moonlight: float = smoothstep(0.56, 0.94, n)
 	var night_glow: float = smoothstep(0.24, 0.80, n)
 
-	# 日落阴影夹角锁（<= -17.2°）；入夜主方向光平滑接力为清冷月光投影主灯，为全城建筑与树木投射柔和接地月影！
-	var elev_deg: float = minf(-17.2, lerpf(-46.0, -17.2, dusk))
+	# 日落阴影夹角锁（<= -17.2°）；白天仰角随年代微调（1984 暖斜阳 -38° / 2000 -46° / 2014+ -50°）
+	var base_elev: float = -38.0 if dec_era == 0 else (-46.0 if dec_era <= 2 else -50.0)
+	var elev_deg: float = minf(-17.2, lerpf(base_elev, -17.2, dusk))
 	var azim_deg: float = 34.0 + day_phase * 42.0
 	var elev_rad: float = deg_to_rad(-elev_deg)
 	var azim_rad: float = deg_to_rad(azim_deg)
@@ -260,20 +261,22 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 	if _sky_mat != null:
 		_sky_mat.set_shader_parameter("u_night", n)
 		_sky_mat.set_shader_parameter("u_dusk", dusk)
-		# 四时代天空色温连续插值（0.0=1984 暖晨 -> 0.67=1993 千禧 -> 1.33=2003 晴蓝 -> 2.0=2014+ 智算晶蓝）
 		_sky_mat.set_shader_parameter("u_era", float(dec_era) * 0.6667)
 		_sky_mat.set_shader_parameter("u_sun_dir", sun_dir)
 	if _env != null:
-		# 四时代昼间环境光色温：1984 暖黄院所日光 -> 1993 朗润米蓝 -> 2003 现代瓷蓝 -> 2014+ 晶透晨蓝
-		var day_amb_arr: Array[Color] = [Color("#E4D4B9"), Color("#D4DCE4"), Color("#CBDAE8"), Color("#C2DCF0")]
+		# Opus 5.5 商业三代光照色温拉开：1984 暖胶片 -> 1993/2003 清澈蓝白 -> 2014+ 冷静银青，提亮消除泥塑感
+		var day_amb_arr: Array[Color] = [Color("#E2CFAE"), Color("#D7DFE6"), Color("#D3DEE9"), Color("#C6DCEC")]
 		var day_amb: Color = day_amb_arr[clampi(dec_era, 0, 3)]
 		_env.ambient_light_color = day_amb.lerp(Color("#C99E80"), dusk * 0.60).lerp(Color("#556A88"), n)
-		_env.ambient_light_energy = lerpf(0.39 if dec_era >= 3 else 0.38, 0.34, n)
-		_env.tonemap_exposure = lerpf(0.83 if dec_era == 0 else (0.82 if dec_era <= 2 else 0.84), 0.94, n)
-		var fog_day_arr: Array[Color] = [Color("#E6DCC8"), Color("#D2DFEA"), Color("#C9DEF0"), Color("#C0DDF4")]
+		_env.ambient_light_energy = lerpf(0.42 if dec_era >= 3 else 0.44, 0.36, n)
+		var day_exp: float = 0.94 if dec_era == 0 else (0.96 if dec_era <= 2 else 0.93)
+		_env.tonemap_exposure = lerpf(day_exp, 0.96, n)
+		_env.tonemap_white = 5.0 if dec_era == 0 else 6.0
+		var fog_day_arr: Array[Color] = [Color("#E8DCC4"), Color("#DCE4EC"), Color("#D6E4F0"), Color("#C2DEEE")]
 		_env.fog_light_color = fog_day_arr[clampi(dec_era, 0, 3)].lerp(Color("#C98A68"), dusk * 0.65).lerp(Color("#121D30"), n)
-		_env.fog_density = lerpf(0.36, 0.48, maxf(n, dusk * 0.5))
-		_env.glow_intensity = lerpf(0.08 if dec_era >= 3 else (0.04 if dec_era == 2 else 0.0), 0.28 if dec_era >= 3 else 0.26, maxf(night_glow, dusk * 0.45))
+		_env.fog_depth_begin = 420.0 if dec_era == 0 else (500.0 if dec_era <= 2 else 560.0)
+		_env.fog_density = lerpf(0.34, 0.46, maxf(n, dusk * 0.5))
+		_env.glow_intensity = lerpf(0.06 if dec_era >= 3 else (0.03 if dec_era == 2 else 0.0), 0.24 if dec_era >= 3 else 0.22, maxf(night_glow, dusk * 0.45))
 		_env.glow_bloom = lerpf(0.02 if dec_era >= 2 else 0.0, 0.08, maxf(night_glow, dusk * 0.35))
 	if _sun != null:
 		if moonlight > 0.02:
@@ -282,22 +285,22 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 			_sun.shadow_opacity = 0.62
 			_sun.rotation_degrees = Vector3(-42.0, 128.0, 0.0)
 		else:
-			var day_sun_arr: Array[Color] = [Color("#FFE6BC"), Color("#FCF8F0"), Color("#F2F7FC"), Color("#E6F4FF")]
+			var day_sun_arr: Array[Color] = [Color("#FFE2B0"), Color("#FFF8EE"), Color("#F5F9FE"), Color("#EEF6FF")]
 			var day_sun_col: Color = day_sun_arr[clampi(dec_era, 0, 3)]
 			_sun.light_color = day_sun_col.lerp(Color("#FFA668"), dusk * 0.88)
-			_sun.light_energy = (1.14 if dec_era == 0 else (1.12 if dec_era <= 2 else 1.16)) * daylight * (1.0 - 0.24 * dusk)
-			_sun.shadow_opacity = 0.92
+			_sun.light_energy = (1.10 if dec_era == 0 else (1.18 if dec_era <= 2 else 1.15)) * daylight * (1.0 - 0.24 * dusk)
+			_sun.shadow_opacity = 0.90
 			_sun.rotation_degrees = Vector3(elev_deg, azim_deg, 0.0)
 	if _fill_light != null:
-		var fill_arr: Array[Color] = [Color("#E3DAC8"), Color("#CEE0EE"), Color("#C2DCF2"), Color("#B0DAFA")]
+		var fill_arr: Array[Color] = [Color("#D9CBB2"), Color("#D0DFEC"), Color("#C9DDF0"), Color("#A9D6F2")]
 		var fill_day: Color = fill_arr[clampi(dec_era, 0, 3)]
 		_fill_light.light_color = fill_day.lerp(Color("#7C94B8"), n)
-		_fill_light.light_energy = lerpf(0.24, 0.16, n)
+		_fill_light.light_energy = lerpf(0.22 if dec_era == 0 else (0.24 if dec_era <= 2 else 0.28), 0.16, n)
 		_fill_light.rotation_degrees = Vector3(-34.0, -142.0, 0.0)
 
-	# 四时代共享地景与建筑基础材质实时色板演进（O(1) 零贴图重烘烤；1984 强调红砖、水刷石、煤渣土与旧灰柏油）
+	# 四时代共享地景与建筑基础材质实时色板演进（拉开 1984 暖胶片 / 2000 蓝白 / 2020 银青对比度）
 	if _mat_concrete != null:
-		var conc_arr: Array[Color] = [Color("#C2B59F"), Color("#BCBFC4"), Color("#B6C0CA"), Color("#C2CDD8")]
+		var conc_arr: Array[Color] = [Color("#C4B396"), Color("#C7C9CC"), Color("#C9CCD0"), Color("#B7C6D3")]
 		_mat_concrete.albedo_color = conc_arr[clampi(dec_era, 0, 3)]
 	if _mat_housing_plaster != null:
 		var pl_arr: Array[Color] = [Color("#C9B89C"), Color("#C8C7C4"), Color("#C6CDD5"), Color("#D0DAE4")]
@@ -326,7 +329,7 @@ func apply_atmosphere(night: float, day_phase: float) -> void:
 		var ve_arr: Array[Color] = [Color("#BDA784"), Color("#B8B0A0"), Color("#B2BCC6"), Color("#B2BCC6")]
 		_mat_vacant_earth.albedo_color = ve_arr[clampi(dec_era, 0, 3)]
 	if _mat_asphalt != null:
-		var as_arr: Array[Color] = [Color("#6C6962"), Color("#565B62"), Color("#45505C"), Color("#3D4B5B")]
+		var as_arr: Array[Color] = [Color("#6E675C"), Color("#565B62"), Color("#4F555D"), Color("#38434F")]
 		_mat_asphalt.albedo_color = as_arr[clampi(dec_era, 0, 3)]
 	if _fountain_arch_root != null:
 		_fountain_arch_root.visible = (_era_year() >= 1995)

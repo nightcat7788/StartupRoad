@@ -169,7 +169,7 @@ func _ready() -> void:
 
 	_backdrop = ColorRect.new()
 	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_backdrop.color = Color(0.05, 0.07, 0.06, 0.56)
+	_backdrop.color = ThemeFactory.COL_SCRIM
 	_backdrop.gui_input.connect(_on_backdrop_input)
 	# 磨砂玻璃底层：独立材质实例（抽屉模式会把模糊关掉，不能与别的节点共享）
 	if ResourceLoader.exists("res://assets/shaders/frosted_backdrop.gdshader"):
@@ -515,7 +515,8 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 	var is_drawer: bool = (panel_id == "landmark")
 	# L1 非模态情景抽屉：关闭全局遮罩让玩家可边旋转缩放 3D 活城边操作地标；Android 触屏关闭整屏模糊保 60fps
 	_backdrop.visible = not is_drawer
-	_backdrop.color = Color(0.08, 0.13, 0.20, 0.54 if not ThemeFactory.touch_mode_active else 0.64)
+	_backdrop.color = Color(ThemeFactory.COL_SCRIM.r, ThemeFactory.COL_SCRIM.g, ThemeFactory.COL_SCRIM.b, 0.52 if not ThemeFactory.touch_mode_active else 0.62)
+	_backdrop.modulate.a = 1.0; _modal_card.modulate.a = 1.0; _drawer_card.modulate.a = 1.0
 	if _backdrop_shader_mat == null and _backdrop.material is ShaderMaterial:
 		_backdrop_shader_mat = _backdrop.material as ShaderMaterial
 	if is_drawer or ThemeFactory.touch_mode_active:
@@ -554,16 +555,21 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 
 
 func close_panel(force: bool = false) -> void:
-	if not force and is_mandatory_panel():
-		return
+	if not force and is_mandatory_panel(): return
 	UiWidgets.clear_master_nav()
 	var was_open: bool = visible
 	if was_open and _current_panel == "inbox" and state != null: state.mark_all_inbox_read()
-	visible = false
+	var was_drawer: bool = (_current_panel == "landmark")
 	_current_panel = ""
-	if was_open and not force:
-		sfx_requested.emit("click")
-	panel_closed.emit()
+	if was_open and not force: sfx_requested.emit("click")
+	if not was_open or force or DisplayServer.get_name() == "headless":
+		visible = false; panel_closed.emit(); return
+	var target_c: Control = _drawer_card if was_drawer else _modal_card
+	var ctw: Tween = create_tween().set_parallel(true)
+	ctw.tween_property(target_c, "modulate:a", 0.0, 0.11).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	if not was_drawer: ctw.tween_property(_backdrop, "modulate:a", 0.0, 0.11)
+	ctw.chain().tween_callback(func() -> void:
+		if _current_panel.is_empty(): visible = false; panel_closed.emit())
 func _switch_tab_and_refresh(sfx_key: String = "click") -> void:
 	if _modal_scroll != null:
 		_modal_scroll.scroll_vertical = 0

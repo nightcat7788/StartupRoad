@@ -2001,7 +2001,10 @@ static func sign_agency(state: GameState, data: DataLoader, pid: int, initial_qt
 		"awareness": 49.0,
 	}
 	state.agencies.append(ag_rec)
-	state.add_reputation(1)
+	var ag_rep_k: String = "ag_rep_%d" % pid
+	if not bool(state.story_flags.get(ag_rep_k, false)):
+		state.story_flags[ag_rep_k] = true
+		state.add_reputation(1)
 	state.record_decision("sign_agency", String(ag_rec["name"]), "签约新品代理", {"pid": pid, "cost": total_cost})
 	return {"ok": true, "msg": "签约代理【%s】并进货 %d 台（总计支出 ¥%d）。" % [String(ag_rec["name"]), qty, total_cost], "agency": ag_rec}
 
@@ -3161,7 +3164,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			var rem_stk: int = maxi(0, int(ag.get("stock", 0)))
 			var salvage_cash: int = 0
 			if rem_stk > 0:
-				salvage_cash = rem_stk * maxi(1, int(round(float(int(ag.get("cost_price", 500))) * 0.50)))
+				salvage_cash = rem_stk * maxi(1, int(round(float(int(ag.get("cost_price", 500))) * 0.65)))
 				var salv_cogs: int = GameState.consume_stock_cost(ag, true, rem_stk)
 				state.cash += salvage_cash
 				state.total_revenue += salvage_cash
@@ -3169,7 +3172,7 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 				state.record_ledger("sales_cogs", salv_cogs)
 				month_rev += salvage_cash
 				month_cogs += salv_cogs
-			var salv_note: String = "（余货 %d 台按 5 折折价回收 ¥%d）" % [rem_stk, salvage_cash] if salvage_cash > 0 else ""
+			var salv_note: String = "（余货 %d 台按 6.5 折折价回收 ¥%d）" % [rem_stk, salvage_cash] if salvage_cash > 0 else ""
 			events.append({
 				"type": "agency_retired" if is_retired_era else "agency_expired",
 				"room": "sales",

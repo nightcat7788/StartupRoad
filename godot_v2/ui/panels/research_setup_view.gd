@@ -287,7 +287,7 @@ static func render(
 	for proj in ([] if show_workbench else state.active_projects):
 		var is_prio: bool = bool(proj.get("is_priority", false)) and state.active_projects.size() >= 2
 		var p_acc: Color = ThemeFactory.COL_GOLD if is_prio else ThemeFactory.COL_PRIMARY
-		var pc: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(ThemeFactory.COL_SURFACE_WARM, p_acc, Color(0.45, 0.40, 0.32, 0.045), false, 8, 3)
+		var pc: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(ThemeFactory.COL_SURFACE_WARM, p_acc, Color(0.24, 0.34, 0.46, 0.045), false, 8, 3)
 		setup_v.add_child(pc)
 		var pod_h: HBoxContainer = HBoxContainer.new()
 		pod_h.add_theme_constant_override("separation", 6)
@@ -452,7 +452,7 @@ static func render(
 		sel_cat = avail_cats[0] if not avail_cats.is_empty() else {}
 
 	# ---------------- 左栏：赛道选择与规格打磨 ----------------
-	var left_card: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_PRIMARY, Color(0.45, 0.40, 0.32, 0.04), false, ThemeFactory.CARD_PAD_X, 6)
+	var left_card: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_PRIMARY, Color(0.24, 0.34, 0.46, 0.04), false, ThemeFactory.CARD_PAD_X, 6)
 	left_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	left_card.size_flags_stretch_ratio = 1.05
 	workbench.add_child(left_card)
@@ -670,14 +670,10 @@ static func render(
 			dr.add_child(pl)
 
 		var grade_s: String = OperationsSim.focus_grade_label(dims, eff_focus)
-		var f0_p: int = int(eff_focus[0]); var f1_p: int = int(eff_focus[1]); var f2_p: int = int(eff_focus[2])
-		var pos_tag: String = "均衡主流定位"
-		var hype_boost_rd: float = clampf(float(f0_p - 4) * 0.055, 0.0, 0.18) if f0_p >= 5 else 0.0
-		var perf_mult_rd: float = 1.0 + (clampf(float(f1_p - 4) * 0.04, 0.0, 0.14) if f1_p >= 5 else 0.0)
-		var life_rd: int = mini(14, (f2_p - 4) * 4) if f2_p >= 5 else 0
-		var trait_s: String = OperationsSim.format_focus_traits(f0_p, f1_p, f2_p, hype_boost_rd, perf_mult_rd, life_rd)
-		if not trait_s.is_empty():
-			pos_tag = trait_s
+		var tb_rd: Dictionary = OperationsSim.focus_trait_bonuses(eff_focus, int(pred.get("next_version", 1)))
+		var pos_tag: String = String(tb_rd.get("trait_text", ""))
+		if pos_tag.is_empty():
+			pos_tag = "均衡主流定位（单轴≥%d解锁卖点）" % int(tb_rd.get("threshold", 5))
 		var ribbon_rd: UiWidgets.GoldenRibbonBanner = UiWidgets.GoldenRibbonBanner.new("★ %s · %s" % [pos_tag, grade_s], false)
 		ribbon_rd.tooltip_text = ribbon_rd.text_str
 		lv.add_child(ribbon_rd)

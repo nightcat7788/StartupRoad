@@ -104,7 +104,8 @@ func _init_materials() -> void:
 	_mat_hq_gold.emission_enabled = true
 	_mat_hq_gold.emission = Color("#E8B95C")
 	_mat_hq_gold.emission_energy_multiplier = 0.0
-	_mat_rival_red = _make_simple_mat(Color("#9A3D34"), 0.52, 0.12)
+	_mat_rival_red = _make_simple_mat(Color("#A3446B"), 0.48, 0.14)
+	_mat_festive_red = _make_simple_mat(Color("#C94A3E"), 0.45, 0.10)
 	_mat_track_terra = _make_simple_mat(Color("#96503E"), 0.88, 0.0)
 	_mat_pitch_green = _make_pbr_mat(Color("#50724A"), turf_pbr, 0.94, 0.0, 0.20, 0.05)
 	_mat_ghost_clay = _make_simple_mat(Color("#BEB9B0"), 0.94, 0.0)

@@ -532,7 +532,33 @@ static func product_obsolete_age(max_life: int) -> int:
 
 
 static func iteration_quality_floor(prev_best_q: int) -> int:
-	return clampi(prev_best_q, 40, 94)
+	# 保留适度前代底蕴但留出 -6 分失误空间，防 V2+ 无脑零风险贴满 99
+	return clampi(prev_best_q - 6, 40, 88)
+
+
+static func focus_trait_threshold(ver: int) -> int:
+	return 5 if ver <= 2 else (6 if ver <= 4 else 7)
+
+
+static func focus_trait_bonuses(focus_alloc: Array, ver: int = 1) -> Dictionary:
+	var th: int = focus_trait_threshold(ver)
+	var f0_v: int = int(focus_alloc[0]) if focus_alloc.size() > 0 else 4
+	var f1_v: int = int(focus_alloc[1]) if focus_alloc.size() > 1 else 3
+	var f2_v: int = int(focus_alloc[2]) if focus_alloc.size() > 2 else 3
+	var d0: int = maxi(0, f0_v - (th - 1))
+	var d1: int = maxi(0, f1_v - (th - 1))
+	var d2: int = maxi(0, f2_v - (th - 1))
+	var hype_b: float = clampf(float(d0) * 0.055, 0.0, 0.18) if f0_v >= th else 0.0
+	var perf_m: float = 1.0 + (clampf(float(d1) * 0.04, 0.0, 0.14) if f1_v >= th else 0.0)
+	var life_b: int = mini(14, d2 * 4) if f2_v >= th else 0
+	return {
+		"threshold": th,
+		"hype_months": 3 if f0_v >= th else 0,
+		"hype_boost": hype_b,
+		"perf_price_mult": perf_m,
+		"extra_life": life_b,
+		"trait_text": format_focus_traits(f0_v, f1_v, f2_v, hype_b, perf_m, life_b, th),
+	}
 
 
 const ITERATION_ALIGN_OFFSET: float = 11.0
@@ -635,7 +661,7 @@ static func adjust_focus_alloc(focus_alloc: Array, idx: int, delta_v: int, budge
 static func focus_dim_align_bonus(f_player: int, w_market: int) -> float:
 	if f_player < w_market:
 		return 10.0 - float(w_market - f_player) * 3.0
-	return 10.0 + minf(2.5, float(f_player - w_market) * 0.55)
+	return 10.0 + minf(1.8, float(f_player - w_market) * 0.40)
 
 
 static func focus_grade_label(dims: Array, focus_alloc: Array) -> String:
@@ -1084,8 +1110,8 @@ static func project_launch_forecast(
 	var est_high: int = clampi(mid_score + 4, est_low + 1, 99)
 
 	var base_p: int = int(cat.get("base_unit_price", 800))
-	var f1_v: int = int(eff_focus_fc[1]) if eff_focus_fc.size() > 1 else 3
-	var perf_m: float = 1.0 + (clampf(float(f1_v - 4) * 0.04, 0.0, 0.14) if f1_v >= 5 else 0.0)
+	var tb_fc: Dictionary = focus_trait_bonuses(eff_focus_fc, next_ver)
+	var perf_m: float = float(tb_fc.get("perf_price_mult", 1.0))
 	var plat_price_m_fc: float = float(plat_fc.get("price_mult", 1.0))
 	var cpi_price_m_fc: float = EstateSim.era_product_price_mult(state.year, int(cat.get("unlock_month", 0)), kind)
 	var est_price: int = maxi(280, int(round(float(base_p) * cpi_price_m_fc * (0.85 + float(mid_score) / 115.0) * perf_m * plat_price_m_fc / 10.0)) * 10)
@@ -1354,13 +1380,13 @@ static func _launch_finished_project(
 	return launched
 
 
-static func format_focus_traits(f0_v: int, f1_v: int, f2_v: int, hype_boost: float, perf_price_mult: float, extra_life: int) -> String:
+static func format_focus_traits(f0_v: int, f1_v: int, f2_v: int, hype_boost: float, perf_price_mult: float, extra_life: int, threshold: int = 5) -> String:
 	var traits: PackedStringArray = PackedStringArray()
-	if f0_v >= 5:
+	if f0_v >= threshold:
 		traits.append("爆款易用（首销3月+%d%%）" % int(round(hype_boost * 100.0)))
-	if f1_v >= 5:
+	if f1_v >= threshold:
 		traits.append("性能旗舰（溢价+%d%%）" % int(round((perf_price_mult - 1.0) * 100.0)))
-	if f2_v >= 5:
+	if f2_v >= threshold:
 		traits.append("长寿品质（寿命+%d月）" % extra_life)
 	return " · ".join(traits)
 
@@ -1458,13 +1484,13 @@ static func _finalize_product(
 
 	var weighted_score: int = clampi(int(round(weighted_sum / 10.0)), 35, 99)
 
-	# 三轴定位差异化真实权衡：
-	# 轴0(外观/易用) >= 5 -> 3个月首销爆发加成；轴1(性能/技术) >= 5 -> 旗舰溢价定价 +6%~12%；轴2(稳定/品质) >= 5 -> 生命周期 +6~12月且延缓老化
-	var hype_months: int = 3 if f0_v >= 5 else 0
-	var hype_boost: float = clampf(float(f0_v - 4) * 0.055, 0.0, 0.18) if f0_v >= 5 else 0.0
-	var perf_price_mult: float = 1.0 + (clampf(float(f1_v - 4) * 0.04, 0.0, 0.14) if f1_v >= 5 else 0.0)
-	var extra_life: int = mini(14, (f2_v - 4) * 4) if f2_v >= 5 else 0
-	var focus_trait: String = format_focus_traits(f0_v, f1_v, f2_v, hype_boost, perf_price_mult, extra_life)
+	# 三轴定位差异化真实权衡（门槛随代际抬高：V1-V2 >=5，V3-V4 >=6，V5+ >=7，保留旗舰流派取舍）
+	var tb_fin: Dictionary = focus_trait_bonuses([f0_v, f1_v, f2_v], ver)
+	var hype_months: int = int(tb_fin.get("hype_months", 0))
+	var hype_boost: float = float(tb_fin.get("hype_boost", 0.0))
+	var perf_price_mult: float = float(tb_fin.get("perf_price_mult", 1.0))
+	var extra_life: int = int(tb_fin.get("extra_life", 0))
+	var focus_trait: String = String(tb_fin.get("trait_text", ""))
 
 	# V2+ 代际品质保底与 4 个月换机潮
 	if ver >= 2 and prev_best_q > 0:

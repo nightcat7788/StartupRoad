@@ -938,7 +938,11 @@ func _step_fountain_and_airship(t: float, _night: float) -> void:
 		var pulse_on: bool = (cyc < 0.11) or (cyc >= 0.22 and cyc < 0.33)
 		_mat_beacon_red.emission_energy_multiplier = 2.85 if pulse_on else 0.18
 	if _fountain_light != null and _last_night_val > 0.25:
-		_fountain_light.light_color = Color.from_hsv(fposmod(t * 0.035, 1.0), 0.52, 1.0)
+		# 告别廉价彩虹迪厅循环：按年代固定克制灯色（1984 暖金 / 2000 晴蓝 / 2014+ 银青）配柔和呼吸
+		var f_era_cols: Array[Color] = [Color("#FFD394"), Color("#9CD2FA"), Color("#6CE0DE")]
+		var f_base: Color = f_era_cols[clampi(_map_era(), 0, 2)]
+		var f_pulse: float = 0.88 + 0.12 * sin(t * 1.4)
+		_fountain_light.light_color = Color(f_base.r * f_pulse, f_base.g * f_pulse, f_base.b * f_pulse, 1.0)
 	_step_drones(t)
 
 func _init_bridge_vehicles() -> void:

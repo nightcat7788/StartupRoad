@@ -84,6 +84,7 @@ static func build_ending_gala_payload(state: GameState, data: DataLoader) -> Dic
 		})
 	return {
 		"company": state.company_name,
+		"bankrupt": state.bankrupt,
 		"grade": String(ev.get("grade", "")),
 		"rank_title": String(ev.get("rank_title", "")),
 		"archetype_tag": String(ev.get("archetype_tag", "")),

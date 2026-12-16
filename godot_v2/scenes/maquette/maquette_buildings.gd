@@ -258,8 +258,22 @@ func _build_landmark_architecture(center: Vector3, lm: Dictionary, owned_site: D
 	ctx.site_level = int(owned_site.get("level", 1)) if ctx.is_owned else 1
 	ctx.dimmed = dimmed
 
-	# 街区石材基座垫层
+	# 街区石材基座垫层 + 活沙盘经营健康光环（自有楼按上月盈亏显绿/金/红边，竞品楼显酒红地盘标识）
 	_add_box(ctx.root_n, Vector3(LOT_W - 2.0, 0.72, LOT_D - 2.0), Vector3(0.0, 0.36, 0.0), _mat_concrete)
+	if not ctx.dimmed:
+		var trim_mat: Material = null
+		if ctx.is_owned:
+			var last_net_m: int = int(state.last_month_summary.get("month_cash_delta", state.last_month_summary.get("net_delta", 0))) if state != null else 0
+			trim_mat = _mat_festive_red if last_net_m < -5000 else (_mat_pitch_green if last_net_m > 5000 else _mat_hq_gold)
+		elif not ctx.rival_name.is_empty():
+			trim_mat = _mat_rival_red
+		if trim_mat != null:
+			var tw_l: float = LOT_W - 1.6
+			var td_l: float = LOT_D - 1.6
+			_add_box(ctx.root_n, Vector3(tw_l, 0.22, 0.70), Vector3(0.0, 0.78, td_l * 0.5), trim_mat)
+			_add_box(ctx.root_n, Vector3(tw_l, 0.22, 0.70), Vector3(0.0, 0.78, -td_l * 0.5), trim_mat)
+			_add_box(ctx.root_n, Vector3(0.70, 0.22, td_l), Vector3(tw_l * 0.5, 0.78, 0.0), trim_mat)
+			_add_box(ctx.root_n, Vector3(0.70, 0.22, td_l), Vector3(-tw_l * 0.5, 0.78, 0.0), trim_mat)
 
 	var glb_arch_id: String = _resolve_building_archetype(ctx)
 	if _try_mount_glb_building(ctx, glb_arch_id, ctx.h_main):
@@ -1380,15 +1394,16 @@ func _build_custom_office_architecture(ctx: LandmarkBuildContext) -> void:
 func _add_mall_launch_celebration(parent: Node3D, lot_center: Vector3, top_h: float, prod_name: String) -> void:
 	# 新品首发/发布会卖场庆典布置：迎宾红毯 + 盛典金红拱门 + 户外发布舞台 + 升空气球 + 扫射探照光柱 + 首发横幅
 	var front_z: float = 25.4
-	# 1. 迎宾红毯与金边导流带
-	_tbs(parent, Vector3(7.6, 0.14, 10.5), Vector3(0.0, 0.80, front_z), _mat_rival_red, false)
+	# 1. 迎宾红毯与金边导流带（独立喜庆红材质，与竞品酒红彻底解耦）
+	var fest_m: Material = _mat_festive_red if _mat_festive_red != null else _mat_rival_red
+	_tbs(parent, Vector3(7.6, 0.14, 10.5), Vector3(0.0, 0.80, front_z), fest_m, false)
 	_tbs(parent, Vector3(8.1, 0.10, 10.8), Vector3(0.0, 0.78, front_z), _mat_led_gold, false)
 	# 2. 卖场入口新品发布盛典拱门（双红金立柱 + 发光金蓝横梁）
 	var arch_z: float = front_z + 2.8
 	for sx_a in [-4.4, 4.4]:
-		_tbs(parent, Vector3(0.95, 7.2, 0.95), Vector3(sx_a, 4.3, arch_z), _mat_rival_red, false)
+		_tbs(parent, Vector3(0.95, 7.2, 0.95), Vector3(sx_a, 4.3, arch_z), fest_m, false)
 		_tbs(parent, Vector3(1.15, 0.5, 1.15), Vector3(sx_a, 8.0, arch_z), _mat_led_gold, false)
-	_tbs(parent, Vector3(10.8, 1.6, 1.1), Vector3(0.0, 8.2, arch_z), _mat_rival_red, false)
+	_tbs(parent, Vector3(10.8, 1.6, 1.1), Vector3(0.0, 8.2, arch_z), fest_m, false)
 	_tbs(parent, Vector3(11.1, 0.28, 1.25), Vector3(0.0, 9.1, arch_z), _mat_led_gold, false)
 	_tbs(parent, Vector3(11.1, 0.24, 1.25), Vector3(0.0, 7.3, arch_z), _mat_canal_rim, false)
 	# 3. 户外新品发布展示台（外移避开卖场入口雨棚：高台 + 发光背板屏幕 + 双侧音箱柱）
@@ -1401,8 +1416,8 @@ func _add_mall_launch_celebration(parent: Node3D, lot_center: Vector3, top_h: fl
 	_tbs(parent, Vector3(8.0, 0.24, 0.60), Vector3(stg_x, 6.1, stg_z - 2.1), _mat_canal_rim, false)
 	for spx in [-4.2, 4.2]:
 		_tbs(parent, Vector3(0.85, 3.2, 0.95), Vector3(stg_x + spx, 3.2, stg_z - 1.6), _mat_dark_iron, false)
-	# 4. 6 枚喜庆升空气球（独立动画节点，零合批开销，随风轻摆）
-	var b_cols: Array[Color] = [Color("#E63946"), Color("#F4C44E"), Color("#38BDF8"), Color("#F97316"), Color("#F4C44E"), Color("#E63946")]
+	# 4. 6 枚克制低饱和喜庆升空气球（香槟金 / 珊瑚红 / 建筑蓝，避免高饱和廉价塑料感）
+	var b_cols: Array[Color] = [Color("#C95248"), Color("#D9A43C"), Color("#3B7EC2"), Color("#C98A2E"), Color("#D9A43C"), Color("#C95248")]
 	var b_pts: Array[Vector3] = [
 		Vector3(-9.5, 13.5, arch_z), Vector3(-5.8, 15.2, arch_z + 1.2),
 		Vector3(5.8, 15.0, arch_z + 1.0), Vector3(9.5, 13.8, arch_z),

@@ -35,7 +35,7 @@ const GALA_FRAME_COLS: int = 5
 const GALA_FRAME_PER_SHEET: int = 35
 const GALA_FRAME_TOTAL: int = 70
 const GALA_FPS: float = 12.0
-const SHOW_GALA_VIDEO: float = 5.85
+const SHOW_GALA_VIDEO: float = 3.0
 const GALA_SCRIM_ALPHA: float = 0.62
 
 # ② IPO 敲钟视频序列：同样由 videos/IPO敲钟上市.mp4 抽帧生成的一张图集（7 列 × 10 行）。
@@ -46,7 +46,7 @@ const IPO_FRAME_H: int = 288
 const IPO_FRAME_COLS: int = 7
 const IPO_FRAME_TOTAL: int = 70
 const IPO_FPS: float = 12.0
-const SHOW_IPO_VIDEO: float = 5.85
+const SHOW_IPO_VIDEO: float = 3.0
 const IPO_SCRIM_ALPHA: float = 0.62
 
 var audio: AudioSynth = null
@@ -485,6 +485,7 @@ func play_ending_hall(payload: Dictionary) -> void:
 	var cy: float = vs.y * 0.5
 
 	var company: String = String(payload.get("company", ""))
+	var is_bankrupt: bool = bool(payload.get("bankrupt", false))
 	var grade: String = String(payload.get("grade", ""))
 	var rank_title: String = String(payload.get("rank_title", ""))
 	var archetype: String = String(payload.get("archetype_tag", ""))
@@ -492,14 +493,14 @@ func play_ending_hall(payload: Dictionary) -> void:
 	var score_max: int = int(payload.get("score_max", 0))
 	var rows: Array = payload.get("rows", [])
 
-	# Opt1 瓷白鎏金仪式底板（与底层名人堂彻底统一色调，紧贴内容高度避免底部留白）
 	var c_w: float = minf(vs.x - 100.0, 840.0)
 	var c_h: float = 338.0
 	var c_top: float = maxf(32.0, cy - c_h * 0.5)
+	var title_txt_e: String = ("资金链断裂 · %s · 破产清算" % company) if is_bankrupt else ("终局成就殿堂 · %s%s" % [company, (" · " + rank_title) if not rank_title.is_empty() else ""])
 	var title: Label = _mk_label(
-		"终局成就殿堂 · %s%s" % [company, (" · " + rank_title) if not rank_title.is_empty() else ""],
+		title_txt_e,
 		ThemeFactory.FONT_SECTION,
-		ThemeFactory.COL_TEXT,
+		ThemeFactory.COL_RED_DARK if is_bankrupt else ThemeFactory.COL_TEXT,
 		true
 	)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -507,25 +508,25 @@ func play_ending_hall(payload: Dictionary) -> void:
 	_place_center(title, cx, c_top + 18.0, c_w - 40.0)
 	_stage.add_child(title)
 
-	# 左：镀金月桂盾章
+	# 左：破产清算印章 / 镀金月桂盾章
 	var crest: UiWidgets.GoldenLaunchCrest = UiWidgets.GoldenLaunchCrest.new(
-		("%s级" % grade) if not grade.is_empty() else "",
-		("%d / %d分" % [score, score_max]) if score_max > 0 else "",
-		rank_title,
-		archetype
+		"破产" if is_bankrupt else (("%s级" % grade) if not grade.is_empty() else ""),
+		"清算归档" if is_bankrupt else (("%d / %d分" % [score, score_max]) if score_max > 0 else ""),
+		"卷土重来" if is_bankrupt else rank_title,
+		"现金流枯竭" if is_bankrupt else archetype
 	)
 	crest.size = Vector2(210, 178)
 	crest.position = Vector2(cx - 356.0, c_top + 62.0)
 	crest.pivot_offset = crest.size * 0.5
 	crest.scale = Vector2(0.58, 0.58)
-	crest.modulate.a = 0.0
+	crest.modulate = Color(0.84, 0.78, 0.78, 0.0) if is_bankrupt else Color(1.0, 1.0, 1.0, 0.0)
 	_stage.add_child(crest)
 
 	var card_bg: Panel = Panel.new()
 	card_bg.position = Vector2(cx - c_w * 0.5, c_top)
 	card_bg.size = Vector2(c_w, c_h)
 	card_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	card_bg.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_GOLD, 16, 2, 16, 14, 18))
+	card_bg.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_RED_SOFT if is_bankrupt else ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_RED if is_bankrupt else ThemeFactory.COL_GOLD, 16, 2, 16, 14, 18))
 	_stage.add_child(card_bg)
 	_stage.move_child(card_bg, 0)
 	var skip_end: Label = _mk_label("点击任意处或按 Esc 跳过演播", 12, ThemeFactory.COL_MUTED, false)
@@ -555,10 +556,10 @@ func play_ending_hall(payload: Dictionary) -> void:
 		pb.size = Vector2(210, 10)
 		pb.position = Vector2(bar_x + 176.0, bar_y + 3.0)
 		pb.add_theme_stylebox_override("background", ThemeFactory.make_box(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_BAY_BORDER, 4, 1, 0, 0))
-		pb.add_theme_stylebox_override("fill", ThemeFactory.make_box(ThemeFactory.COL_GOLD, ThemeFactory.COL_GOLD_LIGHT, 4, 0, 0, 0))
+		pb.add_theme_stylebox_override("fill", ThemeFactory.make_box(ThemeFactory.COL_MUTED if is_bankrupt else ThemeFactory.COL_GOLD, ThemeFactory.COL_MUTED if is_bankrupt else ThemeFactory.COL_GOLD_LIGHT, 4, 0, 0, 0))
 		_stage.add_child(pb)
 
-		var v_lbl: Label = _mk_label("%d/%d" % [r_sc, r_mx], ThemeFactory.FONT_META, ThemeFactory.COL_GOLD_DARK, true)
+		var v_lbl: Label = _mk_label("%d/%d" % [r_sc, r_mx], ThemeFactory.FONT_META, ThemeFactory.COL_MUTED if is_bankrupt else ThemeFactory.COL_GOLD_DARK, true)
 		v_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_place_center(v_lbl, bar_x + 424.0, bar_y + 1.0, 68.0)
 		v_lbl.modulate.a = 0.96
@@ -568,11 +569,12 @@ func play_ending_hall(payload: Dictionary) -> void:
 		bar_y += 28.0
 
 	# 总分滚动到终值
-	var total_txt: String = ("终局总分 %d / %d" % [score, score_max]) if score_max > 0 else ("终局总分 %d" % score)
+	var total_prefix: String = "清算复盘得分" if is_bankrupt else "终局总分"
+	var total_txt: String = ("%s %d / %d" % [total_prefix, score, score_max]) if score_max > 0 else ("%s %d" % [total_prefix, score])
 	var total: Label = _mk_label(
 		total_txt,
 		24,
-		ThemeFactory.COL_GOLD_DARK,
+		ThemeFactory.COL_RED_DARK if is_bankrupt else ThemeFactory.COL_GOLD_DARK,
 		true
 	)
 	total.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -584,7 +586,7 @@ func play_ending_hall(payload: Dictionary) -> void:
 	var elapsed: float = 0.0
 	tw.tween_property(_scrim, "modulate:a", 1.0, 0.14)
 	elapsed += 0.14
-	tw.tween_callback(_play_sfx.bind("fanfare"))
+	tw.tween_callback(_play_sfx.bind("gavel" if is_bankrupt else "fanfare"))
 	tw.tween_property(crest, "scale", Vector2(1.0, 1.0), 0.38).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(crest, "modulate:a", 1.0, 0.16)
 	tw.parallel().tween_property(title, "modulate:a", 1.0, 0.24)
@@ -603,7 +605,7 @@ func play_ending_hall(payload: Dictionary) -> void:
 	tw.tween_property(total, "modulate:a", 1.0, 0.14)
 	if score > 0:
 		var total_fn: Callable = func(v: float) -> void:
-			total.text = ("终局总分 %d / %d" % [int(round(v)), score_max]) if score_max > 0 else ("终局总分 %d" % int(round(v)))
+			total.text = ("%s %d / %d" % [total_prefix, int(round(v)), score_max]) if score_max > 0 else ("%s %d" % [total_prefix, int(round(v))])
 		tw.parallel().tween_method(total_fn, 0.0, float(score), 0.90)
 		elapsed += 0.90
 	else:
@@ -781,14 +783,13 @@ func _kill_tween_ref(tw: Tween) -> void:
 
 func _teardown() -> void:
 	_playing = false
+	# 保留图集动画缓存仅复位暂停，避免每次播放都重新构造 70 张 AtlasTexture
 	if _gala_anim_cache != null:
 		_gala_anim_cache.pause = true
 		_gala_anim_cache.current_frame = 0
-		_gala_anim_cache = null
 	if _ipo_anim_cache != null:
 		_ipo_anim_cache.pause = true
 		_ipo_anim_cache.current_frame = 0
-		_ipo_anim_cache = null
 	_clear_stage()
 	if _scrim != null:
 		_scrim.visible = false

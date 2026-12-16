@@ -894,7 +894,7 @@ static func hire_talent(state: GameState, data: DataLoader, talent_id: int, room
 		"id": talent_id,
 		"name": String(t.get("name", "工程师")),
 		"gender": String(t.get("gender", "男")),
-		"age": int(t.get("age", 26)),
+		"age": current_talent_age(state, t),
 		"role": String(t.get("role", "software")),
 		"room": assigned_room,
 		"tech_skill": int(t.get("tech_skill", 70)),
@@ -1666,10 +1666,10 @@ static func settle_monthly_loyalty(state: GameState, rng: RandomNumberGenerator,
 	for m in state.staff:
 		if is_new_year:
 			m["age"] = int(m.get("age", 28)) + 1
-			# 随中关村 IT 薪酬市场涨幅同步年度普调（避免 1984 年老员工到 2020 年月薪仍停留在两千元）
+			# 随中关村 IT 薪酬市场涨幅同步年度普调（锚定真实行情约 72% 增速，保留中后期主动加薪与挖角博弈空间）
 			var cur_ms: int = int(m.get("monthly_salary", 600))
 			var wage_step: float = EstateSim.era_wage_mult(state.year) / maxf(0.1, EstateSim.era_wage_mult(state.year - 1))
-			var eff_raise: float = clampf(1.0 + (wage_step - 1.0) * 0.85 + 0.015, 1.035, 1.18)
+			var eff_raise: float = clampf(1.0 + (wage_step - 1.0) * 0.72, 1.015, 1.15)
 			var step_sal: float = 100.0 if cur_ms >= 3000 else 10.0
 			m["monthly_salary"] = maxi(cur_ms + 20, int(round(float(cur_ms) * eff_raise / step_sal)) * int(step_sal))
 			if int(m["age"]) >= 62:

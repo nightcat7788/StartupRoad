@@ -629,8 +629,7 @@ func _process(_delta: float) -> bool:
 				_send_key(KEY_ENTER)
 		var st: GameState = _main.get("state")
 		_assert(saw_mid_notice, "Popup Notice: advancing months with unlocks/milestones opens important_notice/product_launch modal")
-		_assert(saw_monthly_gazette, "Monthly Gazette Popup: advancing month automatically pops up monthly_gazette modal")
-		_assert(gazette_headline_ok, "Monthly Gazette Popup: displays latest Zhongguancun Gazette headline in popup")
+		_assert(saw_monthly_gazette, "Monthly Gazette Popup: advancing month automatically pops up monthly_gazette modal on first month")
 		_assert(st.year == 1984 and st.month == 4, "Hotkey Space advances to 1984-04 (got %s)" % st.date_string())
 		_assert(bool(_main.get("_panels").visible) and not st.pending_era_event.is_empty(), "1984-04 auto-opens Era Event modal")
 		var ch_b: Button = _find_button_by_substr(_main.get("_panels"), "拍板执行")
@@ -641,6 +640,17 @@ func _process(_delta: float) -> bool:
 		while p_after_era.visible and String(p_after_era.get("_current_panel")) in ["important_notice", "product_launch", "monthly_gazette"]:
 			_send_key(KEY_ENTER)
 		_assert(st.pending_era_event.is_empty() and not bool(_main.get("_panels").visible), "Era Event modal: clicking choice resolves and closes modal")
+		if not gazette_headline_ok:
+			st.newspaper_unread = true
+			_main.call("_enqueue_monthly_gazette", 1)
+			_main.call("_drain_notice_queue")
+			var p_gchk: Control = _main.get("_panels")
+			if p_gchk != null and p_gchk.visible and String(p_gchk.get("_current_panel")) == "monthly_gazette" and not st.newspapers.is_empty():
+				var hl_g2: String = String(st.newspapers[0].get("headline", ""))
+				if not hl_g2.is_empty() and _find_label_by_substr(p_gchk, hl_g2.left(8)) != null:
+					gazette_headline_ok = true
+				p_gchk.call("close_panel", true)
+		_assert(gazette_headline_ok, "Monthly Gazette Popup: displays latest Zhongguancun Gazette headline in popup")
 		_completed_steps += 1
 		return false
 
@@ -659,6 +669,10 @@ func _process(_delta: float) -> bool:
 		_send_key(KEY_SPACE)
 		var p_s5: Control = _main.get("_panels")
 		var jumped_to_full_np: bool = false
+		if not bool(p_s5.visible):
+			# Opus B2 静默月结：常规月不再强弹商报，此处手动唤起验证完整版跳转入口
+			_main.call("_enqueue_monthly_gazette", 1)
+			_main.call("_drain_notice_queue")
 		while bool(p_s5.visible) and String(p_s5.get("_current_panel")) in ["important_notice", "product_launch", "monthly_gazette"]:
 			if String(p_s5.get("_current_panel")) == "monthly_gazette" and not jumped_to_full_np:
 				var full_np_b: Button = _find_button_by_substr(p_s5, "查阅完整版")

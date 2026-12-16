@@ -3,9 +3,9 @@ extends RefCounted
 
 # 集中化商业游戏手感与视听反馈调优常量（参照 OpenGame game-feel-craft & game-design-system）
 const CASH_ROLL_DURATION: float = 0.28
-const MODAL_POP_DURATION: float = 0.11
-const MODAL_START_SCALE: float = 0.965
-const BUTTON_HOVER_SCALE: float = 1.03
+const MODAL_POP_DURATION: float = 0.16
+const MODAL_START_SCALE: float = 0.98
+const BUTTON_HOVER_SCALE: float = 1.0
 const BUTTON_PRESS_SCALE: float = 0.97
 
 const BGM_BASE_DB: float = -20.0

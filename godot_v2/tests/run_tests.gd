@@ -315,6 +315,32 @@ func _init() -> void:
 	var f_gf_v2: Array = (r_gf_v2.get("project", {}) as Dictionary).get("focus", [])
 	_assert(bool(r_gf_v2.get("ok", false)) and int(f_gf_v2[0]) + int(f_gf_v2[1]) + int(f_gf_v2[2]) == 12,
 		"GenFocus: V2 start_project persists full 12-point focus allocation (got %s)" % str(f_gf_v2))
+	_assert(OperationsSim.focus_trait_threshold(2) == 5 and OperationsSim.focus_trait_threshold(4) == 6 and OperationsSim.focus_trait_threshold(5) == 7,
+		"Opus M2: trait thresholds scale cleanly V2=5 / V4=6 / V5=7 to preserve late-game trade-offs")
+	var st_age_fix: GameState = TurnEngine.create_new_game(data, "tsinghua", "年龄同步回归", 2051)
+	st_age_fix.year = 2015
+	st_age_fix.cash = 9000000
+	for t_af in data.talents:
+		if bool(t_af.get("free_agent", false)) and int(t_af.get("appear_year", 1984)) <= 1995:
+			var exp_age_af: int = TalentSim.current_talent_age(st_age_fix, t_af)
+			if exp_age_af > int(t_af.get("age", 26)) and exp_age_af < 62:
+				var hr_af: Dictionary = TalentSim.hire_talent(st_age_fix, data, int(t_af["id"]), "lab")
+				_assert(bool(hr_af.get("ok", false)) and int(st_age_fix.staff[0].get("age", 0)) == exp_age_af,
+					"Opus M1: hiring late-game free agent preserves aged current_talent_age (%d)" % exp_age_af)
+				break
+	st_age_fix.bankrupt = true
+	var end_bk_p: Dictionary = HallOfFamePanel.build_ending_gala_payload(st_age_fix, data)
+	_assert(bool(end_bk_p.get("bankrupt", false)), "Opus B1: ending gala payload carries bankrupt=true flag")
+	_assert(AudioSynth.recommended_mobile_ui_scale(320, 1.0) >= 1.30 and is_equal_approx(AudioSynth.recommended_mobile_ui_scale(320, 1.15), 1.15),
+		"Opus B3: mobile DPI auto-scales default 1.0 to >=1.30 while preserving explicit user scale")
+	_assert(ThemeFactory.eff_font_size(10) == 12, "Opus UI: eff_font_size enforces 12px floor even for 10px inputs")
+	var st_quiet: GameState = TurnEngine.create_new_game(data, "tsinghua", "静默月结测试", 2052)
+	st_quiet.turn_index = 12
+	st_quiet.history = [{"turn": 1}, {"turn": 2}]
+	st_quiet.cash = 200000
+	st_quiet.last_month_summary = {"net_delta": -1000, "month_cash_delta": -1000, "fixed_cost": 15000}
+	var gp_quiet: Dictionary = NoticeFlowController.classify_monthly_gazette_priority(st_quiet, [{"type": "agency_expired"}, {"type": "rent_reindex"}])
+	_assert(not bool(gp_quiet.get("interrupt", true)), "Opus B2: routine events and mild loss do not force-interrupt monthly flow")
 	_assert(is_equal_approx(OperationsSim.expected_base_q(72.0, 2, 83) + OperationsSim.ITERATION_ALIGN_OFFSET, 86.5), "H1: iteration target preserves predecessor plus V2 step on base_q scale")
 	_assert(OperationsSim.expected_base_q(45.0, 2, 83) < 72.0, "H1: gutted team does not receive free generational step bonus")
 	var st_cap99: GameState = TurnEngine.create_new_game(data, "tsinghua", "封顶校验", 2037)
@@ -409,8 +435,8 @@ func _init() -> void:
 	var ab_pre_ipo: Dictionary = st_p22.asset_breakdown(data)
 	var ipo_r: Dictionary = StockSim.execute_ipo(st_p22, data)
 	var ab_post_ipo: Dictionary = st_p22.asset_breakdown(data)
-	_assert(bool(ipo_r["ok"]) and (int(ab_post_ipo["cash"]) - int(ab_pre_ipo["cash"])) == int(ipo_r["raised"]) and (int(ab_post_ipo["stock_value"]) - int(ab_pre_ipo["stock_value"])) == int(ipo_r["founder_equity_val"]) and (int(ab_post_ipo["net_worth"]) - int(ab_pre_ipo["net_worth"])) == int(ipo_r["raised"]) + int(ipo_r["founder_equity_val"]) and int(st_p22.month_ledger.get("financing_in", 0)) == int(ipo_r["raised"]) and int(st_p22.month_ledger.get("sales_revenue", 0)) == 0,
-		"P2-2 IPO Snapshot: cash raised & founder equity reconcile net_worth cleanly and record under financing_in")
+	_assert(bool(ipo_r["ok"]) and (int(ab_post_ipo["cash"]) - int(ab_pre_ipo["cash"])) == int(ipo_r["raised"]) and (int(ab_post_ipo["stock_value"]) - int(ab_pre_ipo["stock_value"])) == int(ipo_r["founder_equity_val"]) and (int(ab_post_ipo["gross_net_worth"]) - int(ab_pre_ipo["gross_net_worth"])) == int(ipo_r["raised"]) + int(ipo_r["founder_equity_val"]) and float(ab_post_ipo.get("founder_equity_pct", 1.0)) < 0.90 and int(st_p22.month_ledger.get("financing_in", 0)) == int(ipo_r["raised"]) and int(st_p22.month_ledger.get("sales_revenue", 0)) == 0,
+		"P2-2 IPO Snapshot: cash raised & founder equity reconcile gross_net_worth with real public float dilution")
 
 	# 3e. P2-1 托管例外提示（普通月份无噪音；冲突/临期积货才提示）
 	var st_ex: GameState = TurnEngine.create_new_game(data, "speculator", "托管例外", 26205)

@@ -693,8 +693,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_show_toast("【生产工厂】尚未解锁：1986年01月产业基地招商或立项首款硬件后开启！")
 		get_viewport().set_input_as_handled()
 	elif kc == KEY_SPACE and not _panels.visible and not _has_open_popover():
-		if event.shift_pressed:
-			_on_advance_quarter()
+		if event.ctrl_pressed:
+			_on_advance_quarter(12)
+		elif event.shift_pressed:
+			_on_advance_quarter(3)
 		else:
 			_on_advance_month()
 		get_viewport().set_input_as_handled()
@@ -2387,7 +2389,7 @@ func _build_top_hud() -> void:
 	cash_hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cash_hb.add_theme_constant_override("separation", 5)
 	cash_cap.add_child(cash_hb)
-	_lbl_cash = UiWidgets.make_label("¥100,000", 15, ThemeFactory.COL_GREEN_DARK, true)
+	_lbl_cash = UiWidgets.make_label("¥100,000", 18, ThemeFactory.COL_GREEN_DARK, true)
 	cash_hb.add_child(_lbl_cash)
 	_net_delta_pill = PanelContainer.new()
 	_net_delta_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2402,13 +2404,13 @@ func _build_top_hud() -> void:
 	_streak_pill.visible = false
 	_streak_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_streak_pill.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_WARNING_BORDER, 4, 1, 5, 1))
-	_lbl_streak = UiWidgets.make_label("", 11, ThemeFactory.COL_GOLD_DARK, true)
+	_lbl_streak = UiWidgets.make_label("", 12, ThemeFactory.COL_GOLD_DARK, true)
 	_streak_pill.add_child(_lbl_streak)
 	cash_hb.add_child(_streak_pill)
 
 	_debt_wrap = HBoxContainer.new()
 	_debt_wrap.add_theme_constant_override("separation", 3)
-	_debt_wrap.add_child(UiWidgets.make_label("债", 10, ThemeFactory.COL_RED_DARK))
+	_debt_wrap.add_child(UiWidgets.make_label("债", 12, ThemeFactory.COL_RED_DARK))
 	_lbl_debt = UiWidgets.make_label("¥0", 12, ThemeFactory.COL_RED, true)
 	_debt_wrap.add_child(_lbl_debt)
 
@@ -2422,7 +2424,7 @@ func _build_top_hud() -> void:
 				_panels.close_panel()
 			_switch_main_view("office")
 	)
-	_lbl_rep = UiWidgets.make_label("★ 声望 14 · Lv.1总部", 11, ThemeFactory.COL_HUD_TEXT, true)
+	_lbl_rep = UiWidgets.make_label("★ 声望 14 · Lv.1总部", 12, ThemeFactory.COL_HUD_TEXT, true)
 	rep_cap.add_child(_lbl_rep)
 
 	var top_spc_l: Control = Control.new()
@@ -3440,12 +3442,20 @@ func _build_modal_panels_layer() -> void:
 			"product": prod_dict.duplicate(true),
 		}
 		_panels.open_notice_panel("product_launch", pl_payload, _notice_queue.size())
-		_play_launch_gala_celebration(prod_dict)
+		# 分级上市演出：首款自研或 S 级精品(>=82分)播放重档全屏盛典；赶工/中低分品仅轻中档反馈防视觉疲劳
+		var score_pl: int = int(prod_dict.get("weighted_score", 70))
+		var is_heavy_launch: bool = (not early_ship and score_pl >= 82) or (state != null and state.total_own_products_launched <= 1)
+		if is_heavy_launch:
+			_play_launch_gala_celebration(prod_dict)
+		elif _audio != null:
+			_audio.play_sfx("fanfare" if score_pl >= 72 else "coin")
 		var pname_fx: String = String(prod_dict.get("name", "自研新品"))
 		_trigger_active_floating_gain("★ 新品首发 · %s" % pname_fx, ThemeFactory.COL_GOLD_LIGHT, "lab")
-		_trigger_office_celebration("★ 新品首发 · %s ★" % pname_fx)
+		if is_heavy_launch:
+			_trigger_office_celebration("★ 新品首发 · %s ★" % pname_fx)
 	)
 	_panels.ipo_completed_in_ui.connect(func(raised_cash: int) -> void:
+		_seen_ipo_celebration = true
 		var ipo_payload: Dictionary = {
 			"date": state.date_string() if state != null else "",
 			"items": [{
@@ -4995,6 +5005,9 @@ func _on_advance_month() -> void:
 	_office_view.spawn_turn_floaters(events)
 
 	var has_unlock: bool = false
+	var has_build: bool = false
+	var has_gavel: bool = false
+	var has_blockbuster: bool = false
 	var has_fanfare: bool = false
 	var has_alert: bool = false
 	var banner_ev: Dictionary = {}
@@ -5002,10 +5015,20 @@ func _on_advance_month() -> void:
 	var milestone_celebrated: bool = false
 	for ev in events:
 		var et: String = String(ev.get("type", ""))
-		if et in ["feature_unlocked", "landmark_opened"]:
+		if et in ["landmark_opened", "building_completed"]:
+			has_build = true
+			if banner_ev.is_empty():
+				banner_ev = ev
+		elif et == "feature_unlocked":
 			has_unlock = true
 			if banner_ev.is_empty():
 				banner_ev = ev
+		elif et == "own_blockbuster":
+			has_blockbuster = true
+			has_fanfare = true
+			if banner_ev.is_empty():
+				banner_ev = ev
+			_trigger_office_celebration("★ 现象级爆款 · %s ★" % String(ev.get("title", "畅销大卖")))
 		elif et in ["research_completed", "milestone_reached", "era_complete", "annual_award"]:
 			has_fanfare = true
 			if banner_ev.is_empty():
@@ -5013,7 +5036,10 @@ func _on_advance_month() -> void:
 		elif et == "grade_promoted":
 			has_fanfare = true
 			grade_promo_ev = ev as Dictionary
-		elif et in ["lawsuit_alert", "spy_hit", "staff_left", "bankrupt"]:
+		elif et in ["lawsuit_alert", "spy_hit", "poach_crisis"]:
+			has_gavel = true
+			has_alert = true
+		elif et in ["staff_left", "bankrupt"]:
 			has_alert = true
 		elif et == "era_quest_ready":
 			# ⑤ 时代目标达成 / 里程碑（0.6s 轻量演出）：每个回合最多触发一次
@@ -5021,7 +5047,8 @@ func _on_advance_month() -> void:
 				milestone_celebrated = true
 				_play_milestone_celebration(ev)
 	if _audio != null:
-		_audio.play_sfx("unlock" if has_unlock else ("fanfare" if has_fanfare else ("alert" if has_alert else "advance")))
+		var sfx_turn: String = "launch_hit" if has_blockbuster else ("build" if has_build else ("spark" if has_unlock else ("fanfare" if has_fanfare else ("gavel" if has_gavel else ("alert" if has_alert else "advance")))))
+		_audio.play_sfx(sfx_turn)
 	if _lbl_date != null:
 		if _lbl_date.has_meta("_pulse_tw"):
 			var prev_dtw: Variant = _lbl_date.get_meta("_pulse_tw")
@@ -5037,7 +5064,8 @@ func _on_advance_month() -> void:
 	var queued_pop: bool = _enqueue_turn_notices(events, new_ach_titles)
 	var gaz_prio: Dictionary = NoticeFlowController.classify_monthly_gazette_priority(state, events)
 	var gazette_already_open: bool = _panels != null and _panels.visible and String(_panels.get("_current_panel")) == "monthly_gazette"
-	var should_pop_gazette: bool = gazette_already_open or bool(gaz_prio.get("interrupt", false))
+	# 单月防连弹：已有重要通知/新品上市弹窗时不再二次叠加月度商报（首月与已开启商报时仍展示）
+	var should_pop_gazette: bool = gazette_already_open or (bool(gaz_prio.get("interrupt", false)) and (not queued_pop or state.turn_index <= 1))
 	var queued_gazette: bool = _enqueue_monthly_gazette(1) if should_pop_gazette else false
 
 	# 活态演出：仅对当前可见视图触发轻量飘字与办公欢呼
@@ -5123,7 +5151,7 @@ func _on_advance_month() -> void:
 			])
 
 
-func _on_advance_quarter() -> void:
+func _on_advance_quarter(max_months: int = 3) -> void:
 	if state == null:
 		return
 	if _time_paused:
@@ -5137,7 +5165,7 @@ func _on_advance_quarter() -> void:
 	var quarter_high_prio: bool = false
 	var quarter_dist_amt: int = 0
 	var quarter_auto_ops: int = 0
-	for _q in range(3):
+	for _q in range(maxi(1, max_months)):
 		if state.bankrupt or state.completed_43_years:
 			_notice_queue.clear()
 			_open_ui_panel("ending")
@@ -5179,7 +5207,6 @@ func _on_advance_quarter() -> void:
 				if _city_view != null:
 					_city_view.spawn_celebration_floater("★ %s ★" % String(quarter_grade_ev.get("title", "企业评级晋升")), ThemeFactory.COL_GOLD)
 				_pending_grade_banner = quarter_grade_ev.duplicate(true)
-			_enqueue_monthly_gazette(stepped)
 			if _audio != null:
 				_audio.play_sfx("fanfare")
 			_open_ui_panel("era_event")
@@ -5190,7 +5217,6 @@ func _on_advance_quarter() -> void:
 				if _city_view != null:
 					_city_view.spawn_celebration_floater("★ %s ★" % String(quarter_grade_ev.get("title", "企业评级晋升")), ThemeFactory.COL_GOLD)
 				_pending_grade_banner = quarter_grade_ev.duplicate(true)
-			_enqueue_monthly_gazette(stepped)
 			if _audio != null:
 				_audio.play_sfx("advance")
 			_open_ui_panel("npc_event")
@@ -5201,12 +5227,11 @@ func _on_advance_quarter() -> void:
 				if _city_view != null:
 					_city_view.spawn_celebration_floater("★ %s ★" % String(quarter_grade_ev.get("title", "企业评级晋升")), ThemeFactory.COL_GOLD)
 				_pending_grade_banner = quarter_grade_ev.duplicate(true)
-			_enqueue_monthly_gazette(stepped)
 			_drain_notice_queue()
-			_show_toast("季推在第 %d 月收到重要通知自动暂停（当前 %s）" % [stepped, state.date_string()])
+			_show_toast("推进第 %d 月收到重要通知已暂停（当前 %s）" % [stepped, state.date_string()])
 			return
-		# v3.0.1 掌控感保底：+3月连推途中若出现高优真决策（新品可发售/诉讼/低忠/现金告急），暂停连推交回玩家拍板
-		if stepped < 3:
+		# 掌控感保底：连推途中若出现高优真决策（新品可发售/诉讼/低忠/现金告急），立即暂停交回玩家拍板
+		if stepped < maxi(1, max_months):
 			var hi_al: Dictionary = {}
 			for al_q in MarketSim.monthly_decision_alerts(state, data):
 				if String((al_q as Dictionary).get("severity", "info")) == "high":
@@ -5617,7 +5642,7 @@ func _refresh_guide_card() -> void:
 			String(next_step.get("hint", ""))
 		)
 	_sync_guide_dock_highlight("" if next_step.is_empty() else String(next_step.get("panel", "")))
-	if (_panels != null and _panels.visible) or (_toast_panel != null and _toast_panel.visible):
+	if _panels != null and _panels.visible:
 		_guide_card.visible = false
 		if _office_view != null:
 			_office_view.set_guide_visible(false)

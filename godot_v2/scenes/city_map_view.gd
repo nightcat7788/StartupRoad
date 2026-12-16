@@ -492,8 +492,8 @@ func _draw_3d_map_labels_overlay() -> void:
 		var sub_txt: String = ""
 		var style: StyleBoxFlat = _hd_pill_neutral
 		var title_col: Color = ThemeFactory.COL_DARK_TEXT
-		var tag_col: Color = Color("#CBD5E1")
-		var tag_bg: Color = Color(0.145, 0.388, 0.922, 0.28)
+		var tag_col: Color = ThemeFactory.COL_DARK_MUTED
+		var tag_bg: Color = Color(ThemeFactory.COL_AGENCY.r, ThemeFactory.COL_AGENCY.g, ThemeFactory.COL_AGENCY.b, 0.28)
 		var ptr_col: Color = Color(0.62, 0.76, 0.94, 0.80)
 		var alpha_m: float = 1.0
 
@@ -590,11 +590,11 @@ func _draw_3d_map_labels_overlay() -> void:
 				if not is_hl:
 					style = _hd_pill_rival
 					title_col = ThemeFactory.COL_DARK_TEXT
-					ptr_col = Color(0.937, 0.38, 0.38, 0.85)
+					ptr_col = Color(ThemeFactory.COL_RIVAL.r, ThemeFactory.COL_RIVAL.g, ThemeFactory.COL_RIVAL.b, 0.90)
 				var rnm: String = String(a.get("rival_name", "友商"))
 				tag_txt = rnm.left(4) if rnm.length() > 4 else rnm
-				tag_col = Color("#FECACA")
-				tag_bg = Color(0.75, 0.20, 0.22, 0.46)
+				tag_col = ThemeFactory.COL_RIVAL_SOFT
+				tag_bg = Color(ThemeFactory.COL_RIVAL.r, ThemeFactory.COL_RIVAL.g, ThemeFactory.COL_RIVAL.b, 0.56)
 				if is_closeup or is_hl:
 					sub_txt = "友商驻扎 · %dF · 余层可租" % fl_i
 			elif is_vac_a:
@@ -604,8 +604,8 @@ func _draw_3d_map_labels_overlay() -> void:
 					ptr_col = ThemeFactory.COL_GOLD_LIGHT
 				var bp_v: int = int(a.get("buy_price", 0))
 				tag_txt = ("待拍 %s" % ThemeFactory.fmt_compact_money(bp_v)) if bp_v > 0 else "待拍空地"
-				tag_col = Color("#FDE68A")
-				tag_bg = Color(0.961, 0.620, 0.043, 0.28)
+				tag_col = ThemeFactory.COL_GOLD_LIGHT
+				tag_bg = Color(ThemeFactory.COL_GOLD.r, ThemeFactory.COL_GOLD.g, ThemeFactory.COL_GOLD.b, 0.30)
 				if is_closeup or is_hl or active_filter == "vacant":
 					sub_txt = "可拍购自建 · %s · 免月租" % String(a.get("zone_label", "储备地块"))
 			else:
@@ -615,23 +615,23 @@ func _draw_3d_map_labels_overlay() -> void:
 					ptr_col = Color(0.62, 0.76, 0.94, 0.78)
 				if is_mid or is_hl:
 					tag_txt = "旗舰" if lid == 0 else "招商"
-					tag_col = Color("#93C5FD")
-					tag_bg = Color(0.145, 0.388, 0.922, 0.32)
+					tag_col = ThemeFactory.COL_AGENCY_SOFT
+					tag_bg = Color(ThemeFactory.COL_AGENCY.r, ThemeFactory.COL_AGENCY.g, ThemeFactory.COL_AGENCY.b, 0.36)
 				if is_closeup or is_hl:
 					sub_txt = "%dF · 旗舰商业卖场" % fl_i if lid == 0 else ("%dF · %s" % [fl_i, String(a.get("zone_label", "商办地标"))])
 
-		var fsize: int = 11 if kind == "street" else (12 if kind == "landmark_public" else (13 if (is_hl or is_closeup or prio >= 75) else (12 if is_mid else 11)))
+		var fsize: int = 12 if kind == "street" else (12 if kind == "landmark_public" else (14 if (is_hl or is_closeup or prio >= 75) else 12))
 		var use_fnt: Font = bold_font if (kind != "street" or is_closeup) else reg_font
 		var t_sz: Vector2 = use_fnt.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize)
 		var tag_w: float = 0.0
 		var tag_h: float = 0.0
-		var tag_fsize: int = maxi(9, fsize - 2)
+		var tag_fsize: int = maxi(11, fsize - 1)
 		if not tag_txt.is_empty():
 			var tgsz: Vector2 = bold_font.get_string_size(tag_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, tag_fsize)
 			tag_w = tgsz.x + 10.0
 			tag_h = tgsz.y + 2.0
 		var sub_sz: Vector2 = Vector2.ZERO
-		var sub_fsize: int = maxi(9, fsize - 2)
+		var sub_fsize: int = maxi(11, fsize - 2)
 		if not sub_txt.is_empty():
 			sub_sz = reg_font.get_string_size(sub_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, sub_fsize)
 
@@ -1216,17 +1216,19 @@ func spawn_turn_floaters(events: Array) -> void:
 	if state == null or state.owned_sites.is_empty():
 		return
 	var hq_id: int = _resolve_hint_landmark_id("hq")
+	var store_id: int = _resolve_hint_landmark_id("store")
+	var lab_id: int = _resolve_hint_landmark_id("lab")
 	for ev in events:
 		var t: String = String(ev.get("type", ""))
 		if t == "store_sales":
 			var amt: int = int(ev.get("amount", 0))
-			_push_pooled_floater("+%s 门店回款" % ThemeFactory.fmt_money(amt), ThemeFactory.COL_GREEN_DARK, 2.1, hq_id)
+			_push_pooled_floater("+%s 门店回款" % ThemeFactory.fmt_money(amt), ThemeFactory.COL_GREEN_DARK, 2.2, store_id)
 		elif t == "research_completed":
-			_push_pooled_floater("自研上市 · %s" % String(ev.get("title", "")), ThemeFactory.COL_PRIMARY, 2.4, hq_id)
+			_push_pooled_floater("自研上市 · %s" % String(ev.get("title", "")), ThemeFactory.COL_PRIMARY, 2.5, lab_id)
 		elif t == "own_blockbuster":
-			_push_pooled_floater("★ %s" % String(ev.get("title", "现象级爆款")), ThemeFactory.COL_PRIMARY, 2.8, hq_id)
+			_push_pooled_floater("★ 爆款大卖 · %s" % String(ev.get("title", "现象级爆款")), ThemeFactory.COL_GOLD, 3.0, store_id)
 		elif t == "own_roi_break_even":
-			_push_pooled_floater("✓ %s" % String(ev.get("title", "自研回本")), ThemeFactory.COL_GREEN_DARK, 2.5, hq_id)
+			_push_pooled_floater("✓ %s" % String(ev.get("title", "自研回本")), ThemeFactory.COL_GREEN_DARK, 2.5, store_id)
 		elif t == "milestone" or t == "annual_award":
 			_push_pooled_floater("★ %s" % String(ev.get("title", "")), ThemeFactory.COL_PRIMARY, 2.7, hq_id)
 		elif t == "fixed_expense":

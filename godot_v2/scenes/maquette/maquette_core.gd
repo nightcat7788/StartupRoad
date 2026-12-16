@@ -172,6 +172,7 @@ var _mat_car_headlight: StandardMaterial3D = null
 var _mat_car_taillight: StandardMaterial3D = null
 var _mat_hq_gold: StandardMaterial3D = null
 var _mat_rival_red: StandardMaterial3D = null
+var _mat_festive_red: StandardMaterial3D = null
 var _mat_track_terra: StandardMaterial3D = null
 var _mat_pitch_green: StandardMaterial3D = null
 var _mat_ghost_clay: StandardMaterial3D = null
@@ -917,8 +918,9 @@ func _era_year() -> int:
 
 
 func _map_era() -> int:
+	# 统一年代阈值：2014 与四时代/文案/音频锁步，消除 2014 文案预告无人机但 2016 才出现的穿帮
 	var y: int = _era_year()
-	if y >= 2016:
+	if y >= 2014:
 		return 2
 	if y >= 1998:
 		return 1

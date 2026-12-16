@@ -78,7 +78,7 @@ static func make_kpi_tile(title: String, value: String, accent: Color = ThemeFac
 	pc.add_child(vb)
 	vb.add_child(make_label(title, 12, ThemeFactory.COL_TEXT_SUB, true))
 	var val_col: Color = accent if (accent.s > 0.20 and button_safe_value_hue(accent)) else ThemeFactory.COL_TEXT
-	vb.add_child(make_label(value, 20, val_col, true))
+	vb.add_child(make_label(value, 24, val_col, true))
 	return pc
 
 
@@ -108,17 +108,18 @@ static func make_icon_button(label_text: String, icon_name: String, min_w: float
 
 static func attach_button_juice(b: Button) -> void:
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	# Hover 改用平滑亮度微提（不再 scale 1.03 放大，避免中文发虚及 HBox 邻键碰撞）；按压保留 0.97 弹性回弹
 	b.mouse_entered.connect(func() -> void:
 		if b.disabled:
 			return
-		b.pivot_offset = b.size * 0.5
-		var tw: Tween = _start_scale_tween(b)
-		tw.tween_property(b, "scale", Vector2(GameFeelConfig.BUTTON_HOVER_SCALE, GameFeelConfig.BUTTON_HOVER_SCALE), 0.09).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_kill_scale_tween(b)
+		b.scale = Vector2.ONE
+		var tw: Tween = b.create_tween()
+		tw.tween_property(b, "modulate", Color(1.04, 1.04, 1.04, 1.0), 0.10).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	)
 	b.mouse_exited.connect(func() -> void:
-		b.pivot_offset = b.size * 0.5
-		var tw: Tween = _start_scale_tween(b)
-		tw.tween_property(b, "scale", Vector2.ONE, 0.10).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		var tw: Tween = b.create_tween()
+		tw.tween_property(b, "modulate", Color.WHITE, 0.10).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	)
 	b.button_down.connect(func() -> void:
 		if b.disabled:

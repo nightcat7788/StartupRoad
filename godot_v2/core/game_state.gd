@@ -452,7 +452,9 @@ func add_chronicle(tag: String, text: String) -> void:
 		"text": clean_t,
 	})
 	if chronicle.size() > 60:
-		chronicle.resize(60)
+		# 保留最早的 5 条开局/奠基里程碑，从倒数第 6 条位置裁剪，避免 43 年终局挤掉 1984 创业原点
+		var tail_keep: Array = chronicle.slice(chronicle.size() - 5)
+		chronicle = chronicle.slice(0, 55) + tail_keep
 	var cat_in: String = "biz"
 	var sev_in: String = "info"
 	if tag.contains("名将") or tag.contains("挖角") or tag.contains("跳槽") or tag.contains("离职") or tag.contains("高管") or tag.contains("CTO") or tag.contains("COO") or tag.contains("CFO") or tag.contains("大度"):
@@ -1104,7 +1106,7 @@ func save_to_file(path: String) -> bool:
 	var payload: Dictionary = to_dict()
 	payload["saved_unix"] = int(Time.get_unix_time_from_system())
 	payload["saved_at"] = Time.get_datetime_string_from_system(false, true).left(16)
-	var text: String = JSON.stringify(payload, "\t")
+	var text: String = JSON.stringify(payload)
 	return _write_bytes_atomic(path, text.to_utf8_buffer())
 
 

@@ -94,10 +94,17 @@ const COL_GREEN: Color = Color("#348A6E")
 const COL_GREEN_DARK: Color = Color("#236852")
 const COL_GREEN_SOFT: Color = Color("#E3F2EC")
 
-const COL_RED: Color = Color("#C94A4A")
+const COL_RED: Color = Color("#D0473F")
 const COL_RED_DARK: Color = Color("#AD3939")
-const COL_RED_SOFT: Color = Color("#FBECEC")
+const COL_RED_SOFT: Color = Color("#FBE9E7")
 const COL_DANGER_BORDER: Color = Color("#E6A4A4")
+
+const COL_RIVAL: Color = Color("#A3446B")
+const COL_RIVAL_SOFT: Color = Color("#F6E6EC")
+const COL_INK_GLASS: Color = Color(0.090, 0.137, 0.208, 0.86)
+const COL_SCRIM: Color = Color(0.071, 0.110, 0.169, 0.52)
+const COL_SHADOW: Color = Color(0.051, 0.090, 0.161, 0.14)
+const ERA_TINT: Array[Color] = [Color("#B5532F"), Color("#2F6FB5"), Color("#1FA5A0")]
 
 const COL_PURPLE: Color = Color("#2B6CB0")
 const COL_PURPLE_SOFT: Color = Color("#E5EFFA")
@@ -130,9 +137,9 @@ const COL_DISABLED_BG: Color = COL_SURFACE_SOFT
 const COL_DISABLED_BORDER: Color = COL_BORDER_LIGHT
 const COL_DISABLED_TEXT: Color = COL_MUTED
 
-# 分段签中性色：象牙签投影 + 未激活签悬停淡洗
-const COL_TAB_SHADOW: Color = Color(0.16, 0.14, 0.10, 0.11)
-const COL_TAB_HOVER_WASH: Color = Color(1.0, 0.99, 0.96, 0.55)
+# 分段签中性色：冷石板影 + 未激活签清透淡洗（替换历史暖象牙残色）
+const COL_TAB_SHADOW: Color = Color(0.051, 0.090, 0.161, 0.12)
+const COL_TAB_HOVER_WASH: Color = Color(0.95, 0.97, 1.0, 0.65)
 
 static var touch_mode_active: bool = false
 static var _cached_font: Font = null
@@ -147,9 +154,8 @@ static func set_touch_mode(enabled: bool) -> void:
 
 
 static func eff_font_size(base_px: int) -> int:
-	var clamped: int = 12 if base_px == 11 else base_px
-	# 触屏模式：12~16px 统一 +2px（原先只 +1px，旗舰机实测正文仍偏小）。
-	# 11px 的兜底保持不变（→12px），任何字号都不会低于 12px。
+	# 硬卡最小可读字号 12px，杜绝 10px 漏网
+	var clamped: int = maxi(12, base_px)
 	if touch_mode_active and clamped >= 12 and clamped <= 16:
 		return clamped + 2
 	return clamped
@@ -252,12 +258,14 @@ static func get_intro_scroll_tex() -> Texture2D:
 	return get_title_key_art_tex()
 
 
-static func get_office_bg_tex(tier: int = 2) -> Texture2D:
-	if tier <= 1:
+static func get_office_bg_tex(tier: int = 2, year: int = 2000) -> Texture2D:
+	# 年代 × 等级二维约束：1984-1994 封顶复古一层，1995-2007 封顶二层，避免 1987 年出现现代玻璃幕墙穿帮
+	var eff_tier: int = mini(tier, 1) if year < 1995 else (mini(tier, 2) if year < 2008 else tier)
+	if eff_tier <= 1:
 		var t1: Texture2D = _load_art("office/office_tier1_bg.png")
 		if t1 != null:
 			return t1
-	elif tier >= 3:
+	elif eff_tier >= 3:
 		var t3: Texture2D = _load_art("office/office_tier3_bg.png")
 		if t3 != null:
 			return t3
@@ -506,9 +514,9 @@ static func build_app_theme() -> Theme:
 	th.set_color("font_color", "Button", COL_TEXT)
 	th.set_color("font_hover_color", "Button", COL_BRAND_NAVY)
 	th.set_color("font_pressed_color", "Button", COL_BRAND_NAVY)
-	th.set_color("font_disabled_color", "Button", Color("#7C766A"))
+	th.set_color("font_disabled_color", "Button", Color("#8C99A8"))
 	th.set_color("font_color", "LineEdit", COL_TEXT)
-	th.set_color("font_placeholder_color", "LineEdit", Color("#8E877A"))
+	th.set_color("font_placeholder_color", "LineEdit", Color("#94A3B4"))
 	th.set_color("caret_color", "LineEdit", COL_PRIMARY)
 	th.set_color("default_color", "RichTextLabel", COL_TEXT)
 	th.set_color("font_color", "TooltipLabel", COL_HUD_TEXT)
@@ -590,33 +598,32 @@ static func make_box(
 	sb.content_margin_top = pad_y
 	sb.content_margin_bottom = pad_y
 	if shadow > 0:
-		sb.shadow_color = Color(0.14, 0.12, 0.09, 0.10)
+		sb.shadow_color = COL_SHADOW
 		sb.shadow_size = shadow
 		sb.shadow_offset = Vector2(0, maxf(2.0, float(shadow) * 0.42))
 	return sb
 
 
 static func make_tab_track_box() -> StyleBoxFlat:
-	# 对照规范图 #03 03-SegmentedTabBar：#E6E0D3 凹陷轨道 + 4px 内衬包裹凸起激活白签
+	# 对照规范图 #03 03-SegmentedTabBar：凹陷冷蓝灰轨道 + 4px 内衬包裹凸起激活白签
 	var sb: StyleBoxFlat = make_box(COL_BAY_BG, COL_BAY_BORDER, 8, 1, 4, 3, 0)
 	return sb
 
 
 static func make_hud_island_box(gold_accent: bool = false, radius: int = 13, pad_x: int = 10, pad_y: int = 5, shadow: int = 12) -> StyleBoxFlat:
-	# Opt1 实体微立体磨砂瓷白 HUD 浮岛（柔和瓷面 + 细香槟金/冷石板边 + 3px 物理底棱厚度 + 柔和接地影）
 	var bd_c: Color = COL_HUD_GOLD_BORDER if gold_accent else COL_HUD_BORDER
 	var sb: StyleBoxFlat = make_box(COL_HUD_BG, bd_c, maxi(radius, 11), 1, pad_x, pad_y, maxi(shadow, 10))
-	sb.border_width_bottom = 3
-	sb.shadow_color = Color(0.06, 0.11, 0.20, 0.20)
-	sb.shadow_offset = Vector2(0, 4)
+	sb.border_width_bottom = 2
+	sb.shadow_color = Color(0.051, 0.090, 0.161, 0.16)
+	sb.shadow_offset = Vector2(0, 3)
 	return sb
 
 
 static func make_brass_hud_panel(radius: int = 13, pad_x: int = 10, pad_y: int = 5, border_w: int = 1) -> StyleBoxFlat:
 	var sb: StyleBoxFlat = make_box(COL_HUD_BG, COL_HUD_BORDER, maxi(radius, 11), border_w, pad_x, pad_y, 11)
-	sb.border_width_bottom = maxi(border_w + 2, 3)
-	sb.shadow_color = Color(0.06, 0.11, 0.20, 0.20)
-	sb.shadow_offset = Vector2(0, 4)
+	sb.border_width_bottom = maxi(border_w + 1, 2)
+	sb.shadow_color = Color(0.051, 0.090, 0.161, 0.16)
+	sb.shadow_offset = Vector2(0, 3)
 	return sb
 
 
@@ -708,13 +715,13 @@ static func style_role_button(btn: Button, role: String, radius: int = 9) -> voi
 	match role:
 		"gold":
 			bg = COL_GOLD
-			hov = Color("#D97706")
+			hov = Color("#D9A43C")
 			edge = COL_GOLD_DARK
 			txt = COL_BRAND_NAVY
 		"positive", "primary":
 			bg = COL_PRIMARY
 			hov = COL_PRIMARY_HOVER
-			edge = Color("#065F46")
+			edge = COL_PRIMARY_HOVER.darkened(0.24)
 			txt = Color.WHITE
 		"agency":
 			bg = COL_AGENCY
@@ -724,7 +731,7 @@ static func style_role_button(btn: Button, role: String, radius: int = 9) -> voi
 		"danger":
 			bg = COL_RED
 			hov = COL_RED_DARK
-			edge = Color("#991B1B")
+			edge = COL_RED_DARK.darkened(0.24)
 			txt = Color.WHITE
 		"secondary", "neutral":
 			bg = COL_SURFACE_ALT
@@ -853,8 +860,8 @@ static func style_close_brass_button(btn: Button) -> void:
 	if btn.size_flags_vertical == Control.SIZE_FILL:
 		btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var sb_n: StyleBoxFlat = make_bevel_box(COL_RED, COL_RED_DARK, 99, 2, 0, 0, 2)
-	var sb_h: StyleBoxFlat = make_bevel_box(COL_RED_DARK, Color("#991B1B"), 99, 2, 0, 0, 3)
-	var sb_p: StyleBoxFlat = make_box(Color("#991B1B"), Color("#7F1D1D"), 99, 1, 0, 1, 0)
+	var sb_h: StyleBoxFlat = make_bevel_box(COL_RED_DARK, COL_RED_DARK.darkened(0.22), 99, 2, 0, 0, 3)
+	var sb_p: StyleBoxFlat = make_box(COL_RED_DARK.darkened(0.16), COL_RED_DARK.darkened(0.32), 99, 1, 0, 1, 0)
 	btn.add_theme_stylebox_override("normal", sb_n)
 	btn.add_theme_stylebox_override("hover", sb_h)
 	btn.add_theme_stylebox_override("pressed", sb_p)

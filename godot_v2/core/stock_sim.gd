@@ -246,6 +246,9 @@ static func execute_ipo(state: GameState, data: DataLoader) -> Dictionary:
 	state.ipo_completed = true
 	state.ipo_valuation = int(round(float(nw) * 3.0 * float(strat_ipo.get("ipo_price_mult", 1.0))))
 	state.ipo_year = state.year
+	# IPO 发行公众股稀释创始人持股比例（与后续定增共享 ipo_external_equity_pct，避免上市零稀释纯送钱）
+	var ipo_dilute: float = clampf(float(raise_cash) / maxf(1.0, float(state.ipo_valuation)), 0.12, 0.22)
+	state.ipo_external_equity_pct = clampf(state.ipo_external_equity_pct + ipo_dilute, 0.0, 0.45)
 	state.add_reputation(15)
 	# 在科创股市正式挂牌本公司股票（第 21 只）
 	var ipo_price: float = snappedf(clampf(float(nw) * float(strat_ipo.get("ipo_price_mult", 1.0)) / maxf(60000.0, 45000.0 * EstateSim.era_ops_mult(state.year)), 28.0, 260.0), 0.01)
@@ -271,20 +274,23 @@ static func execute_ipo(state: GameState, data: DataLoader) -> Dictionary:
 		"is_player": true,
 	})
 	EstateSim.refresh_office_tier(state)
-	state.add_chronicle("敲钟上市", "成功登陆科创板（ZGC8888）：公司到账募资现金 %s，创始人获授 %d 股（账面市值 %s）！" % [
+	state.add_chronicle("敲钟上市", "成功登陆科创板（ZGC8888）：公司到账募资现金 %s（公开发行稀释 %.1f%% 股权），创始人获授 %d 股（账面市值 %s）！" % [
 		ThemeFactory.fmt_compact_money(raise_cash),
+		ipo_dilute * 100.0,
 		founder_shares,
 		ThemeFactory.fmt_compact_money(founder_equity_val),
 	])
 	return {
 		"ok": true,
-		"msg": "敲钟上市成功（ZGC8888）！公司到账募集现金 %s（可用于经营与补货）；创始人获授 %d 股（发行价 ¥%.2f · 账面市值 %s，计入净资产但不可直接用于补货）！" % [
+		"msg": "敲钟上市成功（ZGC8888）！公司到账募集现金 %s（公众股稀释 %.1f%%）；创始人获授 %d 股（发行价 ¥%.2f · 账面市值 %s）！" % [
 			ThemeFactory.fmt_compact_money(raise_cash),
+			ipo_dilute * 100.0,
 			founder_shares,
 			ipo_price,
 			ThemeFactory.fmt_compact_money(founder_equity_val),
 		],
 		"raised": raise_cash,
+		"dilute_pct": ipo_dilute,
 		"founder_shares": founder_shares,
 		"ipo_price": ipo_price,
 		"founder_equity_val": founder_equity_val,
@@ -686,22 +692,21 @@ static func settle_monthly_stocks(state: GameState, data: DataLoader, rng: Rando
 		drift += sec_b * 0.42
 		s["sector_boost"] = sec_b * 0.65
 
-		# 均值回归防止 43 年价格数值爆炸或跌穿地板
+		# 对称对数均值回归（消除贴地板 +3.6% 必涨套利漏洞，同时防止 43 年价格爆炸）
 		var lo_b: float = maxf(4.0, float(s.get("low", 6.0)))
 		var hi_b: float = maxf(lo_b * 5.0, float(s.get("high", 260.0)) * (1.0 + float(state.turn_index) / 300.0))
-		if old_p > hi_b * 0.82:
-			drift -= 0.042
-		elif old_p < lo_b * 1.30:
-			drift += 0.036
+		var mid_p: float = sqrt(lo_b * hi_b)
+		var mr_pull: float = clampf(log(mid_p / maxf(1.0, old_p)) * 0.014, -0.028, 0.016)
+		drift += mr_pull
+		if old_p > hi_b * 0.85:
+			drift -= 0.020
 
 		var chg: float = clampf(drift + rng.randf_range(-0.10, 0.10), -0.18, 0.20)
 		var new_p: float = snappedf(clampf(old_p * (1.0 + chg), lo_b, hi_b), 0.01)
 
-		# 每年 12 月向持股满 1 月以上的老股派发 2.5% 年度股息并按合资格持股占比等值除权，避免误伤当月新买股本金
-		# 本公司股票（ZGC8888 创始人原始股 / 回购库存股）不参与：公司是分红付款方而非收款方，
-		# 对公众股东的分红由 distribute_annual_dividend 单独建模，否则等于凭空增发现金
+		# 每年 12 月向持股满 1 月以上的老股派发 2.5% 年度股息并等值除权；贴近地板的困境股停发股息（防地板白嫖除权套利）
 		var is_own_stock: bool = bool(s.get("is_player", false)) or int(s.get("id", -1)) == 999
-		if state.month == 12 and int(s.get("held_shares", 0)) > 0 and not is_own_stock:
+		if state.month == 12 and int(s.get("held_shares", 0)) > 0 and not is_own_stock and new_p > lo_b * 1.05:
 			var held_n: int = int(s.get("held_shares", 0))
 			var bought_now: int = int(s.get("bought_this_turn_shares", 0)) if int(s.get("bought_this_turn_idx", -99)) == state.turn_index else (held_n if int(s.get("last_buy_turn", -99)) == state.turn_index else 0)
 			var elig_sh: int = maxi(0, held_n - bought_now)

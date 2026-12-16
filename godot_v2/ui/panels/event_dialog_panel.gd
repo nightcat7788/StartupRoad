@@ -74,6 +74,9 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 				if not ts.is_empty():
 					effect_chips.append(ts)
 
+		var eff_era_c: int = ProgressionSim.effective_era_choice_cash(state, ch)
+		if eff_era_c != int(ch.get("cash", 0)):
+			effect_chips.append("时代折算：%s%s" % ["+" if eff_era_c > 0 else "−", ThemeFactory.fmt_compact_money(absi(eff_era_c))])
 		var aff_era: Dictionary = ProgressionSim.era_choice_affordability(state, choices, i)
 		var can_pick: bool = bool(aff_era.get("allowed", true))
 		var em_debt: int = int(aff_era.get("emergency_debt", 0))

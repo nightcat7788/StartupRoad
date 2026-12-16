@@ -836,34 +836,44 @@ static func hire_generic_candidate(state: GameState, cand_id: int, room: String 
 	return {"ok": false, "msg": "该应聘者已离场。"}
 
 
-static func train_cost(state: GameState) -> int:
+static func train_cost(state: GameState, member: Dictionary = {}) -> int:
 	var disc: float = float(EstateSim.protagonist_perk_info(state.protagonist_id).get("train_disc", 0.0))
-	return maxi(1000, int(round(3000.0 * EstateSim.era_ops_mult(state.year) * (1.0 - disc) / 500.0)) * 500)
+	var skill_m: float = 1.0
+	if not member.is_empty():
+		var r_s: String = String(member.get("room", "lab"))
+		var cur_sk: int = int(member.get("biz_skill", 65)) if (r_s == "sales" or r_s == "mgmt") else int(member.get("tech_skill", 65))
+		skill_m = 1.0 + maxf(0.0, float(cur_sk - 65)) * 0.04
+	return maxi(1000, int(round(3000.0 * EstateSim.era_ops_mult(state.year) * skill_m * (1.0 - disc) / 500.0)) * 500)
 
 
 static func train_staff(state: GameState, talent_id: int) -> Dictionary:
-	var cost: int = train_cost(state)
-	if state.cash < cost:
-		return {"ok": false, "msg": "中关村夜校/专项进修学费需 ¥%d，现金不足。" % cost}
 	for m in state.staff:
 		if int(m.get("id", -1)) != talent_id:
 			continue
-		if int(m.get("last_trained_turn", -99)) == state.turn_index:
-			return {"ok": false, "msg": "%s 本月已参加过进修，请下月再安排。" % String(m["name"])}
+		var cd_left: int = 3 - (state.turn_index - int(m.get("last_trained_turn", -99)))
+		if cd_left > 0:
+			return {"ok": false, "msg": "%s 本季度已参加过进修，请 %d 个月后再安排。" % [String(m["name"]), cd_left]}
+		var room: String = String(m.get("room", "lab"))
+		var cap_sk: int = 96 if bool(m.get("legendary", false)) else 88
+		var cur_sk: int = int(m.get("biz_skill", 65)) if (room == "sales" or room == "mgmt") else int(m.get("tech_skill", 65))
+		if cur_sk >= cap_sk:
+			return {"ok": false, "msg": "%s 当前能力已达专项进修上限（%d），请通过项目实战或导师带教进一步成长。" % [String(m["name"]), cap_sk]}
+		var cost: int = train_cost(state, m)
+		if state.cash < cost:
+			return {"ok": false, "msg": "中关村夜校/专项进修学费需 ¥%d，现金不足。" % cost}
 		state.cash -= cost
 		state.record_ledger("operating_expense", cost)
 		m["last_trained_turn"] = state.turn_index
-		var room: String = String(m.get("room", "lab"))
 		var msg_stat: String = ""
-		# 修复战略管理部(mgmt)成员此前进修只能涨无效 tech_skill 的缺陷，现正确提升 biz_skill
 		if room == "sales" or room == "mgmt":
-			m["biz_skill"] = mini(99, int(m.get("biz_skill", 65)) + 4)
-			msg_stat = "商务能力 +4 (现 %d)" % int(m["biz_skill"])
+			m["biz_skill"] = mini(cap_sk, cur_sk + 4)
+			msg_stat = "商务能力 +%d (现 %d/%d)" % [int(m["biz_skill"]) - cur_sk, int(m["biz_skill"]), cap_sk]
 		else:
-			m["tech_skill"] = mini(99, int(m.get("tech_skill", 65)) + 4)
-			msg_stat = "技术能力 +4 (现 %d)" % int(m["tech_skill"])
+			m["tech_skill"] = mini(cap_sk, cur_sk + 4)
+			msg_stat = "技术能力 +%d (现 %d/%d)" % [int(m["tech_skill"]) - cur_sk, int(m["tech_skill"]), cap_sk]
 		m["loyalty"] = mini(100, int(m.get("loyalty", 75)) + 6)
-		return {"ok": true, "msg": "%s 完成中关村专项进修（学费 ¥%d）：%s，忠诚 +6！" % [String(m["name"]), cost, msg_stat]}
+		m["mood"] = mini(100, int(m.get("mood", 78)) + 6)
+		return {"ok": true, "msg": "%s 完成中关村专项进修（学费 ¥%d）：%s，忠诚/情绪 +6！" % [String(m["name"]), cost, msg_stat]}
 	return {"ok": false, "msg": "未找到该员工。"}
 
 

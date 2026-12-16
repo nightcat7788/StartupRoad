@@ -389,7 +389,7 @@ func _test_operations_lead_antidilution_and_v2v3_wave(data: DataLoader) -> void:
 
 	var pv2: Dictionary = OperationsSim.predecessor_preview(st_v, 0)
 	_assert(bool(pv2["has_predecessor"]) and int(pv2["next_version"]) == 2 and is_equal_approx(float(pv2["init_progress"]), 10.0), "Operations 3.5: V2 predecessor_preview shows 10% start progress")
-	_assert(int(pv2["quality_floor"]) == 88, "Operations 3.5: H1 V2 quality floor preserves predecessor score (got %d)" % int(pv2["quality_floor"]))
+	_assert(int(pv2["quality_floor"]) == 82, "Operations 3.5: Opus M2 V2 quality floor applies prev_best_q-6 anti-ratchet floor (got %d)" % int(pv2["quality_floor"]))
 
 	var st_v2_res: Dictionary = OperationsSim.start_project(st_v, data, 0, "代际文字 2.0", [4, 3, 3], -1, true)
 	_assert(bool(st_v2_res["ok"]) and is_equal_approx(float((st_v2_res["project"] as Dictionary)["progress"]), 10.0), "Operations 3.5: V2 project starts at 10% progress")

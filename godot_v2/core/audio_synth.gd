@@ -22,7 +22,7 @@ var bgm_muted: bool = false
 var bgm_volume: float = 0.80
 var sfx_volume: float = 0.85
 var auto_save_enabled: bool = true
-var auto_save_interval_months: int = 1
+var auto_save_interval_months: int = 3
 var auto_save_on_exit: bool = true
 var popup_notice_mode: String = "all"
 var fullscreen_enabled: bool = false
@@ -418,12 +418,26 @@ func _apply_window_mode() -> void:
 		DisplayServer.window_set_mode(mode)
 
 
+static func recommended_mobile_ui_scale(dpi: int, base_scale: float = 1.0) -> float:
+	# 手机端默认 ui_scale==1.0 时按物理 DPI 自动抬升缩放倍率（>=1.25，6.5寸旗舰常见 1.30~1.45）
+	if not is_equal_approx(base_scale, 1.0):
+		return clampf(base_scale, 0.85, 1.50)
+	if dpi <= 0:
+		return 1.30
+	return clampf(snappedf(float(dpi) / 240.0, 0.05), 1.25, 1.50)
+
+
 func _apply_ui_scale() -> void:
 	if not is_inside_tree():
 		return
 	var win: Window = get_window()
-	if win != null and not is_equal_approx(win.content_scale_factor, ui_scale):
-		win.content_scale_factor = ui_scale
+	if win == null:
+		return
+	var eff_scale: float = ui_scale
+	if OS.has_feature("mobile") and DisplayServer.get_name() != "headless":
+		eff_scale = recommended_mobile_ui_scale(DisplayServer.screen_get_dpi(), ui_scale)
+	if not is_equal_approx(win.content_scale_factor, eff_scale):
+		win.content_scale_factor = eff_scale
 
 
 func _exit_tree() -> void:
@@ -469,12 +483,13 @@ func _shutdown_audio() -> void:
 
 
 func set_era_year(year: int) -> void:
+	# 与城市四时代（1984 / 1993 / 2003 / 2014）完全对齐
 	var next_era: String = "1980s"
 	if year >= 2014:
 		next_era = "2020s"
-	elif year >= 2000:
+	elif year >= 2003:
 		next_era = "2000s"
-	elif year >= 1990:
+	elif year >= 1993:
 		next_era = "1990s"
 	if next_era != current_era:
 		current_era = next_era

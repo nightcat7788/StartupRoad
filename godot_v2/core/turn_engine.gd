@@ -305,14 +305,18 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	var bk_liq_base: float = 25000.0 if state.hardcore_mode else 45000.0
 	var bk_cash_bar: int = -int(round(bk_cash_base * bk_ops_m / 5000.0)) * 5000
 	var bk_liq_bar: int = -int(round(bk_liq_base * bk_ops_m / 5000.0)) * 5000
-	if state.cash < bk_cash_bar and (state.cash + state.stock_portfolio_value()) < bk_liq_bar:
+	var estate_salvage: int = int(round(float(int(state.asset_breakdown(data).get("estate_value", 0))) * 0.70))
+	var liq_cover: int = state.cash + state.stock_portfolio_value() + estate_salvage
+	if state.cash < bk_cash_bar and liq_cover < bk_liq_bar:
 		state.bankrupt = true
 		events.append({
 			"type": "bankrupt",
 			"room": "boss",
 			"title": "资金链断裂",
-			"text": "公司流动资金严重资不抵债（现金跌破 −%s 且股票可变现市值无法覆盖缺口），中关村创业遗憾告终。" % ThemeFactory.fmt_compact_money(-bk_cash_bar),
+			"text": "公司流动资金严重资不抵债（现金跌破 −%s 且股票与不动产七折变现仍无法覆盖缺口），中关村创业遗憾告终。" % ThemeFactory.fmt_compact_money(-bk_cash_bar),
 		})
+	elif state.cash < bk_cash_bar and estate_salvage > 0:
+		state.add_inbox_message("biz", "流动性告急", "现金击穿警戒线 · 速变卖资产止血", "现金已跌破 −%s，当前仅靠名下不动产七折估值（%s）暂免破产清算，请立即前往【地图】变卖闲置物业或抛售股票回笼现金！" % [ThemeFactory.fmt_compact_money(-bk_cash_bar), ThemeFactory.fmt_compact_money(estate_salvage)], "danger", "finance", 0, "前往筹资 →")
 
 	# 6. 推进日期 & 先检时代大事件再检 NPC 敲门汇报（杜绝同回合两类强制弹窗叠加）
 	var settled_turn: int = state.turn_index

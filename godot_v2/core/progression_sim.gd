@@ -350,13 +350,24 @@ static func check_protagonist_goal(state: GameState, data: DataLoader, events: A
 		})
 
 
+static func effective_era_choice_cash(state: GameState, ch: Dictionary) -> int:
+	var raw_c: int = int(ch.get("cash", 0))
+	if raw_c == 0 or state == null or state.year < 2005:
+		return raw_c
+	var mult: float = clampf(EstateSim.era_economy_mult(state.year) / 15.0, 1.0, 4.5)
+	if mult <= 1.05:
+		return raw_c
+	var scaled: int = int(round(float(absi(raw_c)) * mult / 10000.0)) * 10000
+	return maxi(10000, scaled) * (1 if raw_c > 0 else -1)
+
+
 static func era_choice_affordability(state: GameState, choices: Array, choice_idx: int) -> Dictionary:
 	if choice_idx < 0 or choice_idx >= choices.size():
 		return {"allowed": false, "emergency_debt": 0, "reason": "无效抉择项"}
 	var ch: Dictionary = choices[choice_idx]
 	if state.challenge_mode == "no_loan" and int(ch.get("debt", 0)) > 0:
 		return {"allowed": false, "emergency_debt": 0, "reason": "【零借贷纯净挑战】已开启：禁止选择新增借贷方案！"}
-	var c_delta: int = int(ch.get("cash", 0))
+	var c_delta: int = effective_era_choice_cash(state, ch)
 	if c_delta >= 0:
 		return {"allowed": true, "emergency_debt": 0, "reason": ""}
 	var need: int = -c_delta
@@ -365,7 +376,7 @@ static func era_choice_affordability(state: GameState, choices: Array, choice_id
 		var od: Dictionary = other as Dictionary
 		if state.challenge_mode == "no_loan" and int(od.get("debt", 0)) > 0:
 			continue
-		var oc: int = int(od.get("cash", 0))
+		var oc: int = effective_era_choice_cash(state, od)
 		min_need = mini(min_need, maxi(0, -oc))
 	if state.cash >= need:
 		return {"allowed": true, "emergency_debt": 0, "reason": ""}
@@ -396,7 +407,7 @@ static func apply_era_choice(state: GameState, choice_idx: int) -> Dictionary:
 		return {"ok": false, "msg": String(aff.get("reason", "当前现金不足，无法执行该高成本战略！"))}
 	var ch: Dictionary = choices[choice_idx]
 	var title: String = String(state.pending_era_event.get("title", "时代事件"))
-	var c_delta: int = int(ch.get("cash", 0))
+	var c_delta: int = effective_era_choice_cash(state, ch)
 	var r_delta: int = int(ch.get("rep", 0))
 	var bridge_debt: int = int(aff.get("emergency_debt", 0))
 	if bridge_debt > 0:
