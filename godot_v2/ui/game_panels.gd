@@ -547,6 +547,8 @@ func open_panel(panel_id: String, arg: int = -1) -> void:
 		UiWidgets.animate_fade_in(_modal_card)
 		# 关闭按钮按设计不进入键盘焦点链；Esc 由面板统一处理。
 	panel_opened.emit(panel_id)
+	if panel_id in ["newspaper", "monthly_gazette", "report"]:
+		sfx_requested.emit("paper")
 
 
 func close_panel(force: bool = false) -> void:
@@ -561,10 +563,10 @@ func close_panel(force: bool = false) -> void:
 	panel_closed.emit()
 
 
-func _switch_tab_and_refresh() -> void:
+func _switch_tab_and_refresh(sfx_key: String = "click") -> void:
 	if _modal_scroll != null:
 		_modal_scroll.scroll_vertical = 0
-	sfx_requested.emit("click")
+	sfx_requested.emit(sfx_key)
 	refresh()
 
 
@@ -583,10 +585,19 @@ func _goto_map_for_role(role: String, lease_only: bool = false) -> void:
 
 
 func _notify(res: Dictionary, sfx_kind: String = "click") -> void:
+	var msg: String = String(res.get("msg", ""))
+	var out_sfx: String = "alert"
 	if bool(res.get("ok", false)):
-		sfx_requested.emit(sfx_kind)
-	else:
-		sfx_requested.emit("alert")
+		out_sfx = sfx_kind
+		if msg.contains("任命") or msg.contains("并购") or msg.contains("收购") or msg.contains("胜诉"):
+			out_sfx = "gavel"
+		elif _current_panel == "research" and sfx_kind in ["click", "cash", "unlock"]:
+			out_sfx = "spark"
+		elif _current_panel in ["estate", "landmark", "factory"] and sfx_kind in ["click", "cash", "unlock"] and not msg.contains("出售") and not msg.contains("退租"):
+			out_sfx = "build"
+		elif _current_panel in ["market", "poach_negotiate", "rival_interact"] and (msg.contains("签约") or msg.contains("签下") or msg.contains("结盟") or msg.contains("授权") or msg.contains("代理")):
+			out_sfx = "stamp"
+	sfx_requested.emit(out_sfx)
 	state_changed.emit(String(res.get("msg", "")))
 	if bool(res.get("ok", false)):
 		if res.has("product") and (res["product"] is Dictionary) and not (res["product"] as Dictionary).is_empty():
@@ -756,7 +767,7 @@ func _refresh_panel_content() -> void:
 				func(ci: int) -> void:
 					var res: Dictionary = ProgressionSim.apply_era_choice(state, ci)
 					if bool(res.get("ok", false)):
-						sfx_requested.emit("fanfare")
+						sfx_requested.emit("stamp")
 						close_panel(true)
 						state_changed.emit(String(res.get("msg", "")))
 					else:
@@ -775,7 +786,7 @@ func _refresh_panel_content() -> void:
 				func(ci: int) -> void:
 					var res: Dictionary = NpcEventSim.apply_npc_choice(state, ci)
 					if bool(res.get("ok", false)):
-						sfx_requested.emit("fanfare")
+						sfx_requested.emit("stamp")
 						close_panel(true)
 						state_changed.emit(String(res.get("msg", "")))
 					else:
@@ -804,7 +815,7 @@ func _refresh_panel_content() -> void:
 				_modal_body, state, data, _newspaper_idx,
 				func(next_idx: int) -> void:
 					_newspaper_idx = next_idx
-					_switch_tab_and_refresh()
+					_switch_tab_and_refresh("paper")
 			)
 		"product_launch":
 			var lp_early: bool = bool(_notice_payload.get("early_ship", false))
@@ -1020,6 +1031,6 @@ func _render_report_panel() -> void:
 		_modal_body, state, data, _report_tab,
 		func(idx: int) -> void:
 			_report_tab = idx
-			_switch_tab_and_refresh(),
+			_switch_tab_and_refresh("paper"),
 		_notify, open_panel
 	)
