@@ -6,3 +6,5 @@
 - **[ui/shared-breakdown-budget]** Why: 多面板各自绘制六维评分行会导致视觉/宽度漂移，且 `report_panel.gd` 接近 `check_ui_tokens.py` 的 1000 行上限 | Rule: 禁止在面板内重复实现六维行或使用裸 Hex -> 必须复用 `UiWidgets.make_score_breakdown_rows`（非 compact 保持 `244px` 标签列）与 `UiWidgets.make_score_diagnosis_card`，并确保 `check_ui_tokens.py` 零违规
 - **[ui/panel-id-routing]** Why: 快捷跳转传入未在 `game_panels.gd` 注册的 `panel_id`（如 `"finance"`、`"office"`）会触发 `push_error` 并直接关闭弹窗 | Rule: 禁止猜测或硬编码未注册的 `panel_id` -> 必须对照面板注册表使用已存在 ID（如 `ipo` -> `"stocks"`、`reputation` -> `"market"`、`ecosystem` -> `"rivalry"`）
 - **[godot4/typing-and-audio]** Why: 项目启用了 `untyped_declaration=1` 且同月多事件并发时易出现横幅遮挡或 `fanfare` 音效叠播 | Rule: 禁止新增无类型声明/无签名 lambda 或直接删改 `celebration_overlay.gd` 锚点 -> 必须为新增变量与 lambda 补全静态类型，并用 `_pending_grade_banner` 排队错峰弹出
+- **[exec/dangling-role-cleanup]** Why: 员工解雇、退休或被友商挖角离职时若未同步清理高管席位，会导致 `executives` 残留悬空 ID 并继续触发光环或 UI 异常 | Rule: 禁止仅在 UI 卸任入口清理高管席位 -> 所有移除员工路径（`fire_talent`、退休、`npc_event_sim` 挖角离职）及 `GameState.from_dict` 反序列化必须统一清理并校验在职传奇去重
+- **[exec/single-salary-entry]** Why: 高管 `+15%` 津贴若在薪资膨胀、现金流预警与月度发薪处分别乘算，极易造成重复叠加或口径漂移 | Rule: 禁止在发薪或现金流预警处重复乘算高管津贴 -> 必须统一通过 `TalentSim.effective_monthly_salary` 单一入口读取实发月薪
