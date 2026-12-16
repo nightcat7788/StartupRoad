@@ -5,6 +5,7 @@ extends RefCounted
 
 const LEAD_PAGE_SIZE: int = 4
 static var lead_page_index: int = 0
+static var setup_mode: String = "active"
 
 
 static func reset_view_state() -> void:
@@ -46,7 +47,7 @@ static func _lead_rank_score(state: GameState, m: Dictionary, cid: int, kind_s: 
 	if bool(m.get("legendary", false)):
 		sc += 8
 	if busy_ids.has(mid):
-		sc -= 10
+		sc -= 45
 	return sc
 
 
@@ -272,8 +273,18 @@ static func render(
 	setup_v.add_theme_constant_override("separation", 7)
 	setup_margin.add_child(setup_v)
 
-	# 2. 在研项目「实景开发舱」（瘦身紧凑横幅 + 80%封测/100%发售里程碑槽 + 实体浮雕战术键）
-	for proj in state.active_projects:
+	var avail_cats: Array = OperationsSim.rd_open_categories(state, data)
+	var active_n: int = state.active_projects.size()
+	var show_workbench: bool = (active_n == 0) or (active_n < max_rd and setup_mode == "new")
+	var active_cids: Dictionary = {}
+	for ap_c in state.active_projects:
+		active_cids[int((ap_c as Dictionary).get("category_id", -1))] = true
+	var mode_cbs: Dictionary = ResearchPanel.make_rd_mode_callbacks(avail_cats, active_cids, selected_cat, lead_id, on_select_cat, on_select_lead)
+	if active_n > 0:
+		ResearchPanel.build_rd_slot_switcher(setup_v, state, max_rd, show_workbench, lab_staff, mode_cbs["to_active"] as Callable, mode_cbs["to_new"] as Callable)
+
+	# 2. 在研项目「实景开发舱」（专注管控态，不再与立项工坊互挤首屏）
+	for proj in ([] if show_workbench else state.active_projects):
 		var is_prio: bool = bool(proj.get("is_priority", false)) and state.active_projects.size() >= 2
 		var p_acc: Color = ThemeFactory.COL_GOLD if is_prio else ThemeFactory.COL_PRIMARY
 		var pc: UiWidgets.GameStageFrame = UiWidgets.GameStageFrame.new(ThemeFactory.COL_SURFACE_WARM, p_acc, Color(0.45, 0.40, 0.32, 0.045), false, 8, 3)
@@ -423,10 +434,11 @@ static func render(
 		b_cancel.tooltip_text = "中止该项目研发，按未完成比例退还 40% 剩余预算（再次点击确认，防误触）"
 		act_h.add_child(b_cancel)
 
-	# 3. Design System V2.8 对照设计稿 #04：平衡双栏立项工坊
-	# 左栏：赛道选择胶囊 + 全宽 #214768 工程蓝图雷达台 + 三轴规格打磨 + 产品定位横幅
-	# 右栏：研发团队 4 人肖像带 + 三列立项测算槽 + 投入档位/技术路线/主程切换
-	var avail_cats: Array = OperationsSim.rd_open_categories(state, data)
+	if not show_workbench:
+		ResearchPanel.build_rd_active_footer(body, state, max_rd, lab_staff.is_empty(), mode_cbs["to_new"] as Callable, on_goto_hire, on_goto_map)
+		return null
+
+	# 3. 平衡双栏立项工坊
 	var retired_cats: Array = OperationsSim.retired_categories(state, data)
 	var vp_w_rd: float = body.get_viewport_rect().size.x if body.is_inside_tree() else 1366.0
 	var two_col_rd: bool = ThemeFactory.responsive_grid_columns(vp_w_rd, 2, 430.0) >= 2
@@ -462,8 +474,9 @@ static func render(
 		var is_declining: bool = String(lc_tile.get("phase", "alive")) == "decline"
 		var raw_nm_c: String = String(c["name"]).split("/")[0].split("(")[0].split("与")[0]
 		var short_nm: String = raw_nm_c.left(6) if raw_nm_c.length() <= 6 else raw_nm_c.replace("软件", "").left(6)
+		var in_prog_c: bool = active_cids.has(cid)
 		var cb: Button = Button.new()
-		cb.text = (short_nm + " ✓" if is_sel_c else short_nm) + ((" ·%d月" % int(lc_tile.get("months_left", 0))) if is_declining else "")
+		cb.text = (short_nm + " ✓" if is_sel_c else (short_nm + "·在研" if in_prog_c else short_nm)) + ((" ·%d月" % int(lc_tile.get("months_left", 0))) if is_declining else "")
 		cb.icon = ThemeFactory.get_product_tex(cid)
 		cb.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		cb.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -471,16 +484,16 @@ static func render(
 		cb.add_theme_constant_override("h_separation", 5)
 		var kind_tip: String = "自研硬件 · 需代工或自建工厂" if is_hw_c else "自研软件 · 卖场直接压盘"
 		var lc_tip: String = (" · ⚠ 赛道退潮中，剩 %d 个月退出市场（%s）" % [int(lc_tile.get("months_left", 0)), String(lc_tile.get("note", ""))]) if is_declining else ""
-		cb.tooltip_text = "%s（%s）%s" % [String(c["name"]), kind_tip, lc_tip]
+		var prog_tip: String = " · 当前已有同赛道项目在研，建议错开品类" if in_prog_c else ""
+		cb.tooltip_text = "%s（%s）%s%s" % [String(c["name"]), kind_tip, lc_tip, prog_tip]
 		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cb.clip_text = true
 		cb.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(28.0))
-		# V2.8 统一分段签：图标紧贴左对齐文案，未选中格保留轻盈细边框区分网格边界
 		ThemeFactory.style_segmented_tab(cb, is_sel_c, ThemeFactory.COL_PRIMARY, 8, 3)
 		if not is_sel_c:
-			cb.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_BORDER_LIGHT, 7, 1, 8, 3, 0))
+			cb.add_theme_stylebox_override("normal", ThemeFactory.make_box(ThemeFactory.COL_AMBER_SOFT if in_prog_c else ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_WARNING_BORDER if in_prog_c else ThemeFactory.COL_BORDER_LIGHT, 7, 1, 8, 3, 0))
 		cb.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		if is_declining and not is_sel_c:
+		if (is_declining or in_prog_c) and not is_sel_c:
 			cb.add_theme_color_override("font_color", ThemeFactory.COL_AMBER_HOVER)
 		cb.add_theme_font_override("font", ThemeFactory.get_bold_font())
 		cb.add_theme_font_size_override("font_size", 12)
@@ -512,9 +525,11 @@ static func render(
 		var ag_exp_ui: Dictionary = MarketSim.agency_category_expertise(state, sel_cid)
 		var era_bench: String = OperationsSim.category_era_benchmark(sel_cid, state.year).replace("WYSIWYG", "所见即所得")
 		var tech_req: int = OperationsSim.category_tech_req(sel_cat)
+		var setup_busy: Dictionary = _busy_lead_ids(state)
+		var sorted_lab: Array = _sorted_lab_candidates(state, lab_staff, sel_cid, kind_s, setup_busy)
 		var lead_member: Dictionary = ResearchPanel.find_staff_in_list(lab_staff, lead_id)
 		if lead_member.is_empty():
-			lead_member = TalentSim.best_rd_lead(state, kind_s)
+			lead_member = sorted_lab[0] as Dictionary if not sorted_lab.is_empty() else TalentSim.best_rd_lead(state, kind_s)
 		var eff_lead_id: int = int(lead_member.get("id", -1))
 		var lead_tech_v: int = int(lead_member.get("tech_skill", 0)) if not lead_member.is_empty() else 0
 		var base_dev_m: int = OperationsSim.effective_base_dev_months(sel_cat)
@@ -680,9 +695,7 @@ static func render(
 		var req_hdr_s: String = "研发 %d人 · 门槛技%d%s" % [lab_staff.size(), tech_req, (" ✓" if req_ok else " 待补强")]
 		rv.add_child(UiWidgets.make_dark_pine_header_bar("研发团队与立项测算", "talent", req_hdr_s, ThemeFactory.FONT_SECTION))
 
-		# 研发团队 4 槽位分页肖像阵列（按赛道契合度/技术力排序；多于 4 人支持翻页与全员下拉直选）
-		var setup_busy: Dictionary = _busy_lead_ids(state)
-		var sorted_lab: Array = _sorted_lab_candidates(state, lab_staff, sel_cid, kind_s, setup_busy)
+		# 研发团队 4 槽位分页肖像阵列（空闲工程师优先排前，已在研主程显式标注兼任）
 		var lead_pg_total: int = maxi(1, int(ceil(float(sorted_lab.size()) / float(LEAD_PAGE_SIZE))))
 		lead_page_index = clampi(lead_page_index, 0, lead_pg_total - 1)
 		var lead_pg_start: int = lead_page_index * LEAD_PAGE_SIZE
@@ -738,8 +751,8 @@ static func render(
 				nm_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				nm_l.clip_text = true
 				sv.add_child(nm_l)
-				var sub_t: String = "★项目主程" if is_lead_s else ("专精骨干" if spec_ok_s else ("对口开发" if role_ok_s else ("在研兼任" if is_busy_s else "协研工程师")))
-				var rl_l: Label = UiWidgets.make_label(sub_t, 11, ThemeFactory.COL_AMBER_HOVER if is_lead_s else ThemeFactory.COL_TEXT_SUB, is_lead_s)
+				var sub_t: String = ("★主程·兼任" if is_busy_s else "★项目主程") if is_lead_s else ("在研兼任" if is_busy_s else ("专精骨干" if spec_ok_s else ("对口开发" if role_ok_s else "协研工程师")))
+				var rl_l: Label = UiWidgets.make_label(sub_t, 11, ThemeFactory.COL_AMBER_HOVER if (is_lead_s or is_busy_s) else ThemeFactory.COL_TEXT_SUB, is_lead_s or is_busy_s)
 				rl_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 				rl_l.clip_text = true
 				sv.add_child(rl_l)
@@ -975,6 +988,7 @@ static func render(
 				var eff_retire: bool = (cb_ret_ref.button_pressed if is_instance_valid(cb_ret_ref) else ret_cap) and has_pred
 				var res_rd: Dictionary = OperationsSim.start_project(state, data, sel_cid, nm, focus_alloc, eff_lead_id, eff_retire, bt_launch, rt_launch)
 				if bool(res_rd.get("ok", false)):
+					setup_mode = "active"
 					on_clear_draft.call()
 				on_notify.call(res_rd)
 			)

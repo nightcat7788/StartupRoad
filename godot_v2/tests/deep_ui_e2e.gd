@@ -1867,10 +1867,13 @@ func _process(_delta: float) -> bool:
 		st_s3.turn_index = 17
 		st_s3.reputation = 15
 		st_s3.ipo_completed = false
+		var saved_ap_lk: Array = st_s3.active_projects.duplicate(true)
+		st_s3.active_projects.clear()
 		_main.call("_open_ui_panel", "research", 0)
 		var rd_avail_85: Array = OperationsSim.available_categories(st_s3, _main.get("data"))
 		var rd_cat_grid: GridContainer = _find_first_grid(panels_s3.get("_modal_body"))
 		_assert(rd_cat_grid != null and rd_cat_grid.get_child_count() == rd_avail_85.size(), "Hide Locked: Research tech-tree renders only %d unlocked categories (got %d)" % [rd_avail_85.size(), rd_cat_grid.get_child_count() if rd_cat_grid != null else -1])
+		st_s3.active_projects = saved_ap_lk
 		_main.call("_open_ui_panel", "research", 2)
 		_assert(_find_button_by_substr(panels_s3, "年开放") == null, "Hide Locked: Research tech platforms hide future-era locked items")
 		_main.call("_open_ui_panel", "factory")
@@ -1881,12 +1884,24 @@ func _process(_delta: float) -> bool:
 		st_s3.year = saved_yr_lk
 		st_s3.reputation = saved_rep_lk
 		st_s3.ipo_completed = saved_ipo_lk
+		ResearchSetupView.setup_mode = "active"
 		_main.call("_open_ui_panel", "research", 0)
 		var rush_b: Button = _find_button_by_substr(panels_s3, "冲刺赶工")
 		_assert(rush_b != null and _find_label_by_substr(panels_s3, "月进+") != null, "Research Active Card: displays live ETA '月进+' and '冲刺赶工' pace button")
 		if rush_b != null:
 			rush_b.pressed.emit()
 		_assert(int(st_s3.active_projects[0].get("work_pace", 1)) == 2, "Research Active Card: clicking '冲刺赶工' sets work_pace=2")
+		# 验证多槽位切卡：有空槽时可一键切到「安排第 2 个项目」专属工坊并返回在研态
+		if EstateSim.max_rd_projects(st_s3) > st_s3.active_projects.size():
+			var b_slot_new: Button = panels_s3.find_child("RdSlotNewBtn", true, false) as Button
+			_assert(b_slot_new != null, "Research Slot Switcher: renders RdSlotNewBtn when free parallel slot exists")
+			if b_slot_new != null:
+				b_slot_new.pressed.emit()
+				_assert(ResearchSetupView.setup_mode == "new" and _find_button_by_substr(panels_s3, "立项启动研发") != null, "Research Slot Switcher: clicking RdSlotNewBtn opens dedicated 2nd-project workbench")
+				var b_slot_back: Button = panels_s3.find_child("RdSlotActiveBtn", true, false) as Button
+				if b_slot_back != null:
+					b_slot_back.pressed.emit()
+				_assert(ResearchSetupView.setup_mode == "active", "Research Slot Switcher: clicking RdSlotActiveBtn returns to active projects cockpit")
 		_send_key(KEY_ESCAPE)
 
 		# 26. 准备【友商登门洽购】3选项代理/求购弹窗，下一帧做全局屏幕几何防溢出回归校验

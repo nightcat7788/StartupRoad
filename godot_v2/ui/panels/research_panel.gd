@@ -155,6 +155,88 @@ static func render(
 	)
 
 
+static func make_rd_mode_callbacks(avail_cats: Array, active_cids: Dictionary, selected_cat: int, lead_id: int, on_select_cat: Callable, on_select_lead: Callable) -> Dictionary:
+	return {
+		"to_active": func() -> void: ResearchSetupView.setup_mode = "active"; on_select_lead.call(lead_id),
+		"to_new": func() -> void:
+			ResearchSetupView.setup_mode = "new"
+			ResearchSetupView.lead_page_index = 0
+			var pick_cid: int = selected_cat
+			if active_cids.has(pick_cid):
+				for c_open in avail_cats:
+					var c_id_i: int = int((c_open as Dictionary).get("id", -1))
+					if not active_cids.has(c_id_i):
+						pick_cid = c_id_i; break
+			if pick_cid != selected_cat: on_select_cat.call(pick_cid)
+			else: on_select_lead.call(-1),
+	}
+
+
+static func build_rd_slot_switcher(parent: VBoxContainer, state: GameState, max_rd: int, in_new: bool, lab_staff: Array, on_act: Callable, on_new: Callable) -> void:
+	var active_n: int = state.active_projects.size()
+	var free_n: int = maxi(0, max_rd - active_n)
+	var bar: PanelContainer = PanelContainer.new()
+	bar.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_SURFACE_WARM, ThemeFactory.COL_CARD_BORDER, 10, 5))
+	parent.add_child(bar)
+	var hb: HBoxContainer = HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	bar.add_child(hb)
+	var b_act: Button = Button.new()
+	b_act.name = "RdSlotActiveBtn"
+	b_act.text = ("← 返回在研管控 (%d/%d)" % [active_n, max_rd]) if in_new else ("● 在研项目管控 (%d/%d)" % [active_n, max_rd])
+	b_act.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(28.0))
+	UiWidgets.style_console_key(b_act, not in_new, ThemeFactory.COL_PRIMARY, true)
+	b_act.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
+	if in_new and on_act.is_valid(): b_act.pressed.connect(on_act)
+	hb.add_child(b_act)
+	if free_n > 0:
+		var b_new: Button = Button.new()
+		b_new.name = "RdSlotNewBtn"
+		b_new.text = ("● 正在安排第 %d 个项目 (槽位 %d/%d)" % [active_n + 1, active_n + 1, max_rd]) if in_new else ("+ 安排第 %d 个新项目 (空闲 %d 槽)" % [active_n + 1, free_n])
+		b_new.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(28.0))
+		if in_new: UiWidgets.style_console_key(b_new, true, ThemeFactory.COL_GOLD, true)
+		else:
+			ThemeFactory.style_role_button(b_new, "positive", 7); UiWidgets.attach_button_juice(b_new)
+			if on_new.is_valid(): b_new.pressed.connect(on_new)
+		b_new.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
+		hb.add_child(b_new)
+	else:
+		hb.add_child(UiWidgets.make_badge("并行槽已满 %d/%d" % [active_n, max_rd], ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_AMBER_HOVER))
+	var info_s: String = "有 %d 条空闲并行研发线 · 点击绿色按钮立项新项目" % free_n if (not in_new and free_n > 0) else ("多线并行中 · 可设 1 项为「★重点」提速 +20%" if (not in_new and active_n >= 2) else "租建独立研发中心可扩充至 2–4 条并行研发线")
+	if in_new:
+		var run_p: PackedStringArray = PackedStringArray()
+		for ap_raw in state.active_projects:
+			var ap_d: Dictionary = ap_raw as Dictionary
+			var l_m: Dictionary = find_staff_in_list(lab_staff, int(ap_d.get("lead_talent_id", -1)))
+			run_p.append("%s(%s)" % [String(ap_d.get("name", "项目")), String(l_m.get("name", "未指派")) if not l_m.is_empty() else "未指派"])
+		info_s = "在研：%s · 建议错开主程与赛道" % "、".join(run_p)
+	var info_l: Label = UiWidgets.make_label(info_s, 11, ThemeFactory.COL_TEXT_SUB)
+	info_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; info_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	info_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; info_l.clip_text = true
+	info_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS; info_l.tooltip_text = info_s
+	hb.add_child(info_l)
+
+
+static func build_rd_active_footer(body: VBoxContainer, state: GameState, max_rd: int, no_staff: bool, on_new: Callable, on_hire: Callable, on_map: Callable) -> void:
+	var active_n: int = state.active_projects.size()
+	var free_n: int = maxi(0, max_rd - active_n)
+	var frow: HBoxContainer = HBoxContainer.new()
+	frow.name = "RDLaunchAction"; frow.add_theme_constant_override("separation", 10)
+	body.add_child(frow)
+	var msg_s: String = "尚无研发工程师，请先招募研发人员以推进项目。" if no_staff else ("还有 %d 条空闲并行研发线：可随时开启第 %d 个项目并错开主程与赛道。" % [free_n, active_n + 1] if free_n > 0 else ("已达满编 %d 条并行研发线：可切换重点项目、追加经费或调整节奏。" % max_rd if max_rd >= 4 else "并行槽位已满（%d/%d）：前往地图租建研发中心解锁第 %d 条并行线。" % [active_n, max_rd, max_rd + 1]))
+	var hint_l: Label = UiWidgets.make_label(msg_s, 12, ThemeFactory.COL_TEXT_SUB)
+	hint_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; hint_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hint_l.clip_text = true; hint_l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS; hint_l.tooltip_text = msg_s
+	frow.add_child(hint_l)
+	var cta: Button = UiWidgets.make_icon_button("先去招募研发工程师 →" if no_staff else ("+ 安排第 %d 个新项目 →" % (active_n + 1) if free_n > 0 else ("并行研发线已满编 (%d/4)" % max_rd if max_rd >= 4 else "并行槽已满 (%d/%d) · 地图扩建研发 →" % [active_n, max_rd])), "research" if (no_staff or free_n > 0) else "estate", 232)
+	cta.name = "RdFooterCtaBtn"
+	if no_staff and on_hire.is_valid(): ThemeFactory.style_role_button(cta, "gold", 6); cta.pressed.connect(on_hire)
+	elif free_n > 0 and on_new.is_valid(): ThemeFactory.style_role_button(cta, "positive", 6); UiWidgets.attach_button_juice(cta); cta.pressed.connect(on_new)
+	elif max_rd < 4 and on_map.is_valid(): ThemeFactory.style_role_button(cta, "gold", 6); cta.pressed.connect(func() -> void: on_map.call("lab"))
+	else: ThemeFactory.style_role_button(cta, "secondary", 6); cta.disabled = true; ThemeFactory.apply_disabled_state(cta)
+	frow.add_child(cta)
+
+
 static func _render_own_products_tab(
 	body: VBoxContainer,
 	state: GameState,

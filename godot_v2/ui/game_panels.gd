@@ -979,7 +979,7 @@ func _start_upgrade_for_product(op: Dictionary) -> void:
 	_rd_name_draft = OperationsSim.suggest_upgrade_name(String(op.get("name", "")), next_ver)
 	_rd_lead_id = int(op.get("lead_talent_id", -1))
 	_rd_retire_prev = true
-	_rd_tab = 0
+	_rd_tab = 0; ResearchSetupView.setup_mode = "new"
 	sfx_requested.emit("click")
 	open_panel("research", 0)
 
