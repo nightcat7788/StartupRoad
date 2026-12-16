@@ -836,24 +836,34 @@ static func step_monthly_growth_and_events(state: GameState, rng: RandomNumberGe
 	# 2. 每月刷新招聘会普通人才池
 	refresh_generic_candidates(state, rng)
 
+	# 2.5 追踪在任高管任期（严格写入 story_flags，零破坏旧档兼容）
+	_track_executive_tenures(state)
+
 	# 3. 触发在职 NPC 职场互动对话事件（前中期每 4 月、1996 后放缓至每 6 月防弹窗疲劳；挖角危机不受静默开关屏蔽）
 	if not state.pending_era_event.is_empty() or not state.pending_npc_event.is_empty():
 		return
-	if state.staff.is_empty() or state.turn_index < 6:
+	if state.staff.is_empty():
 		return
 	var cadence: int = 4 if state.year < 1996 else 6
-	if state.turn_index % cadence != 2:
-		return
+	var on_npc_cadence: bool = state.turn_index >= 6 and (state.turn_index % cadence == 2)
 
 	# 优先检查是否有低忠诚(<72，在任高管内阁降至 <58)传奇员工触发“友商重金挖角”真实危机（静默常规访客时仍会提醒危机）
 	var crisis_m: Dictionary = {}
-	for m_c in state.staff:
-		var m_cd: Dictionary = m_c as Dictionary
-		if bool(m_cd.get("legendary", false)):
-			var poach_bar: int = 58 if not TalentSim.executive_role_of(state, int(m_cd.get("id", -1))).is_empty() else 72
-			if int(m_cd.get("loyalty", 80)) < poach_bar:
-				crisis_m = m_cd
-				break
+	if on_npc_cadence:
+		for m_c in state.staff:
+			var m_cd: Dictionary = m_c as Dictionary
+			if bool(m_cd.get("legendary", false)):
+				var poach_bar: int = 58 if not TalentSim.executive_role_of(state, int(m_cd.get("id", -1))).is_empty() else 72
+				if int(m_cd.get("loyalty", 80)) < poach_bar:
+					crisis_m = m_cd
+					break
+
+	# 传奇高管个人 2 幕战略剧情链（在任满 3 月触发第 1 幕，6–10 月后仍在任触发第 2 幕；挖角危机优先处理）
+	if crisis_m.is_empty() and try_spawn_executive_arc(state, events):
+		return
+
+	if not on_npc_cadence:
+		return
 	if state.quiet_visitors and crisis_m.is_empty():
 		return
 
@@ -1265,16 +1275,27 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 	var tid: int = int(ev.get("staff_id", -1))
 	var tname: String = String(ev.get("staff_name", "员工"))
 
-	if state.challenge_mode == "no_loan" and action in ["visitor_bank_loan", "visitor_vc_deal"]:
-		return {"ok": false, "msg": "【零借贷纯净挑战】已开启：本局禁止接受银行低息贷款或可转债借款，请选择谢绝方案！"}
-	if cost > 0 and state.cash < cost:
-		return {"ok": false, "msg": "执行该决策需要 ¥%d，当前现金不足（可选择零成本或低成本方案）。" % cost}
-
 	var member: Dictionary = {}
 	for m in state.staff:
 		if int(m.get("id", -1)) == tid:
 			member = m
 			break
+
+	if action.begins_with("exec_arc_"):
+		var ex_role_ck: String = String(ev.get("exec_role", ""))
+		var ex_holder_ck: Dictionary = TalentSim.executive_member(state, ex_role_ck)
+		if member.is_empty() or ex_holder_ck.is_empty() or int(ex_holder_ck.get("id", -2)) != tid:
+			if not ex_role_ck.is_empty() and not bool(state.story_flags.get("exec_arc_%s_act1_done" % ex_role_ck, false)):
+				state.story_flags.erase("exec_arc_seen_turn_%s" % ex_role_ck)
+				state.story_flags.erase("exec_arc_seen_id_%s" % ex_role_ck)
+			state.pending_npc_event = {}
+			state.npc_events_resolved += 1
+			return {"ok": true, "msg": "%s 已卸任或离职，该高管战略提案已自动结案（未扣费）。" % tname}
+
+	if state.challenge_mode == "no_loan" and action in ["visitor_bank_loan", "visitor_vc_deal"]:
+		return {"ok": false, "msg": "【零借贷纯净挑战】已开启：本局禁止接受银行低息贷款或可转债借款，请选择谢绝方案！"}
+	if cost > 0 and state.cash < cost:
+		return {"ok": false, "msg": "执行该决策需要 ¥%d，当前现金不足（可选择零成本或低成本方案）。" % cost}
 
 	var needs_staff: bool = tid >= 0 and action in [
 		"retain_paid", "retain_talk", "personal_care", "encourage_free",
@@ -1319,6 +1340,9 @@ static func apply_npc_choice(state: GameState, choice_idx: int) -> Dictionary:
 	state.record_ledger("operating_expense", cost)
 	state.pending_npc_event = {}
 	state.npc_events_resolved += 1
+
+	if action.begins_with("exec_arc_"):
+		return _apply_exec_arc_choice(state, ev, ch, member, cost, action, tname)
 
 	match action:
 		"retain_paid":
@@ -1945,3 +1969,540 @@ static func try_spawn_rival_product_bid(state: GameState, rng: RandomNumberGener
 		"text": "%s 掌门%s登门洽谈【%s】代理与版权收购！" % [rv_name, ceo_name, op_name],
 	})
 	return true
+
+
+static func _track_executive_tenures(state: GameState) -> void:
+	if state == null:
+		return
+	for role in TalentSim.EXECUTIVE_ORDER:
+		var holder: Dictionary = TalentSim.executive_member(state, role)
+		var seen_key: String = "exec_arc_seen_turn_%s" % role
+		var id_key: String = "exec_arc_seen_id_%s" % role
+		var act1_done: bool = bool(state.story_flags.get("exec_arc_%s_act1_done" % role, false))
+		if holder.is_empty():
+			if not act1_done:
+				state.story_flags.erase(seen_key)
+				state.story_flags.erase(id_key)
+			continue
+		var hid: int = int(holder.get("id", -1))
+		if not state.story_flags.has(seen_key):
+			state.story_flags[seen_key] = state.turn_index
+			state.story_flags[id_key] = hid
+		elif not act1_done and state.story_flags.has(id_key) and int(state.story_flags[id_key]) != hid:
+			state.story_flags[seen_key] = state.turn_index
+			state.story_flags[id_key] = hid
+
+
+static func _exec_arc_act2_delay(state: GameState, role: String, staff_id: int) -> int:
+	var role_offset: int = maxi(0, TalentSim.EXECUTIVE_ORDER.find(role))
+	return 6 + (absi(state.rng_seed + staff_id * 7 + role_offset * 3 + state.turn_index) % 5)
+
+
+static func try_spawn_executive_arc(state: GameState, events: Array) -> bool:
+	if state == null or not state.pending_era_event.is_empty() or not state.pending_npc_event.is_empty():
+		return false
+	_track_executive_tenures(state)
+	var last_arc_t: int = int(state.story_flags.get("exec_arc_last_turn", -99))
+	if state.turn_index - last_arc_t < 2:
+		return false
+
+	# 第一优先：检视已过第 1 幕且满 6–10 月的在任高管，回收第 2 幕结局（离职/卸任则安全跳过）
+	for role in TalentSim.EXECUTIVE_ORDER:
+		var act1_done: bool = bool(state.story_flags.get("exec_arc_%s_act1_done" % role, false))
+		var act2_done: bool = bool(state.story_flags.get("exec_arc_%s_act2_done" % role, false))
+		if not act1_done or act2_done:
+			continue
+		var holder: Dictionary = TalentSim.executive_member(state, role)
+		if holder.is_empty():
+			continue
+		var act1_turn: int = int(state.story_flags.get("exec_arc_%s_act1_turn" % role, state.turn_index))
+		var delay: int = clampi(int(state.story_flags.get("exec_arc_%s_act2_delay" % role, 7)), 6, 10)
+		if state.turn_index - act1_turn < delay:
+			continue
+		return _spawn_exec_arc_node(state, role, holder, 2, events)
+
+	# 第二优先：检视在任满 3 个月且尚未触发第 1 幕的传奇高管（单局每个职位仅触发 1 次）
+	for role2 in TalentSim.EXECUTIVE_ORDER:
+		var act1_done2: bool = bool(state.story_flags.get("exec_arc_%s_act1_done" % role2, false))
+		if act1_done2:
+			continue
+		var holder2: Dictionary = TalentSim.executive_member(state, role2)
+		if holder2.is_empty():
+			continue
+		var seen_key2: String = "exec_arc_seen_turn_%s" % role2
+		if not state.story_flags.has(seen_key2):
+			state.story_flags[seen_key2] = state.turn_index
+			continue
+		var seen_turn: int = int(state.story_flags.get(seen_key2, state.turn_index))
+		if state.turn_index - seen_turn < 3:
+			continue
+		return _spawn_exec_arc_node(state, role2, holder2, 1, events)
+
+	return false
+
+
+static func _spawn_exec_arc_node(state: GameState, role: String, holder: Dictionary, arc_step: int, events: Array) -> bool:
+	var def: Dictionary = TalentSim.EXECUTIVE_DEFS.get(role, {}) as Dictionary
+	var exec_code: String = String(def.get("code", role.to_upper()))
+	var exec_role_label: String = String(def.get("title", "传奇高管"))
+	var tid: int = int(holder.get("id", -1))
+	var tname: String = String(holder.get("name", exec_role_label))
+	var ops_m: float = EstateSim.era_ops_mult(state.year)
+	var kind: String = "exec_arc_%s_%d" % [role, arc_step]
+	var room_key: String = "lab" if role == "cto" else ("sales" if role == "coo" else "mgmt")
+	var title: String = ""
+	var dialogue: String = ""
+	var choices: Array = []
+
+	if role == "cto" and arc_step == 1:
+		var overhaul_cost: int = maxi(8000, int(round(12000.0 * ops_m / 1000.0)) * 1000)
+		title = "【CTO 战略建言】%s 请命重构核心底层架构" % tname
+		dialogue = "“老板，咱们 %s 眼下产品迭代越来越快，但早期攒下的底层架构已经开始吃紧。给我批一笔 %s 专项预算，我带队把内核彻底重构一遍，半年后必筑起对手抄不走的护城河；要是您想先抢眼前的市场窗口期，我也能先赶工交付。”" % [
+			state.company_name,
+			ThemeFactory.fmt_compact_money(overhaul_cost),
+		]
+		choices = [
+			{
+				"label": "批准底层架构重构专项（¥%d）" % overhaul_cost,
+				"desc": "短期投入 %s，%s 技术 +2、忠诚 +8、声望 +2，6–10 个月后迎来底层技术护城河爆发！" % [ThemeFactory.fmt_compact_money(overhaul_cost), tname],
+				"action": "exec_arc_cto_1_overhaul",
+				"cost": overhaul_cost,
+			},
+			{
+				"label": "优先抢占当下市场窗口，暂缓重构（¥0）",
+				"desc": "零现金支出，立即加速主力研发 +14%（无在研则 2 月销量 +10%），但 6–10 个月后可能面临技术债反噬。",
+				"action": "exec_arc_cto_1_rush",
+				"cost": 0,
+			},
+		]
+	elif role == "cto" and arc_step == 2:
+		var cto_branch: String = String(state.story_flags.get("exec_arc_cto_branch", "overhaul"))
+		if cto_branch == "overhaul":
+			var patent_bonus_c: int = maxi(10000, int(round(14000.0 * ops_m / 1000.0)) * 1000)
+			title = "【CTO 战略捷报】%s 重构大成，核心技术护城河贯通！" % tname
+			dialogue = "“老板好消息！当年您拍板的新一代底层架构已经全线跑通，编译与运行效率跨代跃升！咱们是立刻把它沉淀成公司永久研发底座，还是优先灌注给当前旗舰研发线冲刺上市？”"
+			choices = [
+				{
+					"label": "沉淀为公司永久研发底座（永久研发 +2%，声望 +3）",
+					"desc": "永久研发效率 +2%%、公司声望 +3，研发部全员技术 +1，%s 忠诚 +10！" % tname,
+					"action": "exec_arc_cto_2_moat",
+					"cost": 0,
+				},
+				{
+					"label": "全速赋能主力新品冲刺（研发进度 +24%%，无在研获技术授权金 +%s）" % ThemeFactory.fmt_compact_money(patent_bonus_c),
+					"desc": "主力在研项目进度跃升 +24%%（若无在研则对外输出模块化方案回款 %s），永久研发 +1%%、声望 +2！" % ThemeFactory.fmt_compact_money(patent_bonus_c),
+					"action": "exec_arc_cto_2_sprint",
+					"cost": 0,
+					"bonus_cash": patent_bonus_c,
+				},
+			]
+		else:
+			var fix_cost: int = maxi(7000, int(round(10000.0 * ops_m / 1000.0)) * 1000)
+			title = "【CTO 紧急排雷】%s 警告：早期赶工技术债集中爆发！" % tname
+			dialogue = "“老板，之前为了抢市场窗口留下的底层耦合问题集中冒头了，线上故障率和开发返工都在飙升！现在批 %s 成立专项排雷小组能连根拔除顺便补齐架构；如果眼下钱紧，我带队熬夜打临时补丁先稳住局面。”" % ThemeFactory.fmt_compact_money(fix_cost)
+			choices = [
+				{
+					"label": "斥资 %s 彻底清偿技术债并升级内核" % ThemeFactory.fmt_compact_money(fix_cost),
+					"desc": "彻底化解故障隐患：永久研发 +1.5%%、公司声望 +2，%s 技术 +2、忠诚 +8！" % tname,
+					"action": "exec_arc_cto_2_debt_fix",
+					"cost": fix_cost,
+				},
+				{
+					"label": "零预算通宵打热补丁稳住线上（¥0）",
+					"desc": "零支出紧急止血保现金流；短期口碑微损（声望 -2），但团队经受历练（%s 技术 +1、忠诚 +4）。" % tname,
+					"action": "exec_arc_cto_2_debt_patch",
+					"cost": 0,
+				},
+			]
+	elif role == "coo" and arc_step == 1:
+		var blitz_cost: int = maxi(8000, int(round(11500.0 * ops_m / 1000.0)) * 1000)
+		title = "【COO 战略布局】%s 提议发起全国直营渠道大会战" % tname
+		dialogue = "“老板，中关村本地盘子咱们已经站稳了，但全国重点城市的直营旗舰和二级分销网络还在空窗期。批一笔 %s 渠道拓荒费，我带队半年内把全国干线打穿；要是想先守稳现金流，咱们也可以零投入先做华北区域精耕。”" % ThemeFactory.fmt_compact_money(blitz_cost)
+		choices = [
+			{
+				"label": "批准全国直营与分销渠道大会战（¥%d）" % blitz_cost,
+				"desc": "投入 %s 铺设全国干线：未来 2 月销量 +10%%、声望 +2，%s 商务 +2、忠诚 +8，6–10 月后迎来全渠道吞吐爆发！" % [ThemeFactory.fmt_compact_money(blitz_cost), tname],
+				"action": "exec_arc_coo_1_blitz",
+				"cost": blitz_cost,
+			},
+			{
+				"label": "暂不冒进，零预算精耕华北现有渠道（¥0）",
+				"desc": "零支出稳健运营：公司声望 +1，%s 忠诚 +5，6–10 个月后复盘库存与区域周转效率。" % tname,
+				"action": "exec_arc_coo_1_steady",
+				"cost": 0,
+			},
+		]
+	elif role == "coo" and arc_step == 2:
+		var coo_branch: String = String(state.story_flags.get("exec_arc_coo_branch", "blitz"))
+		if coo_branch == "blitz":
+			var div_cash: int = maxi(14000, int(round(20000.0 * ops_m / 1000.0)) * 1000)
+			title = "【COO 渠道丰收】%s 捷报：全国直营旗舰网络全面放量！" % tname
+			dialogue = "“老板，咱们前期砸下去的全国直营和干线渠道彻底跑顺了！各地加盟与直营回款源源不断。您拍板：是把这波势能放大成季度全线冲量，还是先结算一笔 %s 渠道预收红利落袋为安？”" % ThemeFactory.fmt_compact_money(div_cash)
+			choices = [
+				{
+					"label": "乘胜发起全国全渠道吞吐大促（3月销量 +16%，声望 +3）",
+					"desc": "未来 3 个月全渠道销量 +16%%、声望 +3，销售部全员商务 +1，%s 忠诚 +10！" % tname,
+					"action": "exec_arc_coo_2_surge",
+					"cost": 0,
+				},
+				{
+					"label": "结算全国渠道保证金与框架红利（+%s）" % ThemeFactory.fmt_compact_money(div_cash),
+					"desc": "渠道回款红利 %s 立即入账，未来 2 月销量 +8%%、声望 +2，%s 忠诚 +8！" % [ThemeFactory.fmt_compact_money(div_cash), tname],
+					"action": "exec_arc_coo_2_dividend",
+					"cost": 0,
+					"reward_cash": div_cash,
+				},
+			]
+		else:
+			var cons_cost: int = maxi(6000, int(round(9000.0 * ops_m / 1000.0)) * 1000)
+			var salvage_cash: int = maxi(8000, int(round(12000.0 * ops_m / 1000.0)) * 1000)
+			title = "【COO 库存整顿】%s 汇报：区域渠道周转承压，启动精益盘点" % tname
+			dialogue = "“老板，虽然咱们没贸然扩全国，但近几个月华北老渠道的备货周转率开始放缓，部分旧货占压货架。您可以批 %s 补贴做一次精准清库换血，也可以零投入靠内部精益调度慢慢消化。”" % ThemeFactory.fmt_compact_money(cons_cost)
+			choices = [
+				{
+					"label": "补贴渠道清库换新，重塑货架动销（¥%d）" % cons_cost,
+					"desc": "投入 %s 激活渠道周转：未来 3 月销量 +12%%、声望 +3，%s 商务 +2、忠诚 +8！" % [ThemeFactory.fmt_compact_money(cons_cost), tname],
+					"action": "exec_arc_coo_2_consolidate_paid",
+					"cost": cons_cost,
+				},
+				{
+					"label": "实施内部精益调度与压库变现（+%s）" % ThemeFactory.fmt_compact_money(salvage_cash),
+					"desc": "零投入精简呆滞库存回笼 %s，声望 +1，%s 商务 +1、忠诚 +6。" % [ThemeFactory.fmt_compact_money(salvage_cash), tname],
+					"action": "exec_arc_coo_2_consolidate_lean",
+					"cost": 0,
+					"reward_cash": salvage_cash,
+				},
+			]
+	elif role == "cfo" and arc_step == 1:
+		var warchest_cost: int = maxi(10000, int(round(14000.0 * ops_m / 1000.0)) * 1000)
+		title = "【CFO 资本谋略】%s 建言组建产业并购预备金与风控防线" % tname
+		dialogue = "“老板，随着 %s 盘子越做越大，中关村资本圈和做空势力都盯上了咱们。如果拨一笔 %s 启动产业并购预备金与市值防御池，半年后极有机会收割一笔丰厚的资本红利；若您倾向保守，我们可以先零成本把内控审计和账务防火墙扎紧。”" % [
+			state.company_name,
+			ThemeFactory.fmt_compact_money(warchest_cost),
+		]
+		choices = [
+			{
+				"label": "拨付 %s 设立产业并购预备金与反做空防线" % ThemeFactory.fmt_compact_money(warchest_cost),
+				"desc": "投入 %s 布局资本弹药：声望 +2，%s 商务 +2、忠诚 +8，6–10 个月后迎来资本运作丰收！" % [ThemeFactory.fmt_compact_money(warchest_cost), tname],
+				"action": "exec_arc_cfo_1_warchest",
+				"cost": warchest_cost,
+			},
+			{
+				"label": "坚守现金为王，零预算推进合规内审升级（¥0）",
+				"desc": "零现金支出筑牢财务合规底线：声望 +1，全员忠诚 +3，6–10 个月后迎战行业财税大考。",
+				"action": "exec_arc_cfo_1_audit",
+				"cost": 0,
+			},
+		]
+	else:
+		var cfo_branch: String = String(state.story_flags.get("exec_arc_cfo_branch", "warchest"))
+		if cfo_branch == "warchest":
+			var harvest_cash: int = maxi(18000, int(round(26000.0 * ops_m / 1000.0)) * 1000)
+			var shared_cash: int = maxi(10000, int(round(float(harvest_cash) * 0.55 / 1000.0)) * 1000)
+			title = "【CFO 资本大捷】%s 完美击退做空传闻并实现资产溢价变现！" % tname
+			dialogue = "“老板，当年提前预留的并购预备金与反做空防线立了大功！不仅稳稳打爆了恶意唱空资金，咱们参投的产业链配套资产还顺利溢价退出，净赚一笔 %s 资本红利！您看是全额落袋回补现金，还是拿出一部分发全员功勋奖？”" % ThemeFactory.fmt_compact_money(harvest_cash)
+			choices = [
+				{
+					"label": "全额资本红利落袋充实集团金库（+%s）" % ThemeFactory.fmt_compact_money(harvest_cash),
+					"desc": "净收益 %s 立即到账，行业声望 +3，%s 忠诚 +10！" % [ThemeFactory.fmt_compact_money(harvest_cash), tname],
+					"action": "exec_arc_cfo_2_harvest_cash",
+					"cost": 0,
+					"reward_cash": harvest_cash,
+				},
+				{
+					"label": "资本收益半数留存、半数普发全员激励（+%s + 全员忠诚 +10）" % ThemeFactory.fmt_compact_money(shared_cash),
+					"desc": "净入账 %s，全体在职员工忠诚 +10、默契 +8，声望 +4！" % ThemeFactory.fmt_compact_money(shared_cash),
+					"action": "exec_arc_cfo_2_harvest_share",
+					"cost": 0,
+					"reward_cash": shared_cash,
+				},
+			]
+		else:
+			var rebate_cash: int = maxi(12000, int(round(16000.0 * ops_m / 1000.0)) * 1000)
+			title = "【CFO 审计完胜】%s 带队零瑕疵通过海淀科创财税大考！" % tname
+			dialogue = "“老板好消息！刚结束的跨年度行业财税与合规专项复核，咱们凭着提前打牢的内控体系拿下了最高信用评级！银行和科委给了咱们两项优待：直接领取 %s 信用返税红利，或者把规范治理标杆推上头条大涨商誉。”" % ThemeFactory.fmt_compact_money(rebate_cash)
+			choices = [
+				{
+					"label": "申领 A 级纳税信用返还与补贴（+%s，声望 +2）" % ThemeFactory.fmt_compact_money(rebate_cash),
+					"desc": "合规返还金 %s 立即到账，声望 +2，%s 商务 +2、忠诚 +8！" % [ThemeFactory.fmt_compact_money(rebate_cash), tname],
+					"action": "exec_arc_cfo_2_audit_rebate",
+					"cost": 0,
+					"reward_cash": rebate_cash,
+				},
+				{
+					"label": "发布中关村治理白皮书，树行业透明标杆（声望 +4，全员忠诚 +6）",
+					"desc": "零支出极大提振商誉与银企信任：声望 +4，全体员工忠诚 +6，%s 忠诚 +10！" % tname,
+					"action": "exec_arc_cfo_2_audit_prestige",
+					"cost": 0,
+				},
+			]
+
+	state.story_flags["exec_arc_last_turn"] = state.turn_index
+	state.pending_npc_event = {
+		"kind": kind,
+		"exec_role": role,
+		"exec_code": exec_code,
+		"exec_role_label": exec_role_label,
+		"arc_step": arc_step,
+		"staff_id": tid,
+		"staff_name": tname,
+		"staff_member": holder.duplicate(true),
+		"title": title,
+		"dialogue": dialogue,
+		"choices": choices,
+	}
+	events.append({
+		"type": "npc_event",
+		"room": room_key,
+		"title": title,
+		"text": "%s %s 带着第 %d/2 幕专属战略方案前来汇报！" % [exec_code, tname, arc_step],
+	})
+	return true
+
+
+static func _apply_exec_arc_choice(
+	state: GameState,
+	ev: Dictionary,
+	ch: Dictionary,
+	member: Dictionary,
+	cost: int,
+	action: String,
+	tname: String
+) -> Dictionary:
+	var role: String = String(ev.get("exec_role", ""))
+	var tid: int = int(ev.get("staff_id", -1))
+	match action:
+		"exec_arc_cto_1_overhaul":
+			state.story_flags["exec_arc_cto_act1_done"] = true
+			state.story_flags["exec_arc_cto_act1_turn"] = state.turn_index
+			state.story_flags["exec_arc_cto_branch"] = "overhaul"
+			state.story_flags["exec_arc_cto_act2_delay"] = _exec_arc_act2_delay(state, "cto", tid)
+			member["tech_skill"] = mini(99, int(member.get("tech_skill", 80)) + 2)
+			member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 8)
+			member["affection"] = mini(100, int(member.get("affection", 45)) + 8)
+			state.add_reputation(2)
+			state.add_chronicle("CTO 架构立项", "首席技术官 %s 获批 %s 专项经费，启动核心底层架构重构工程。" % [tname, ThemeFactory.fmt_compact_money(cost)])
+			state.record_decision("exec_arc", "CTO 战略 · 架构重构", "批准底层重构", {"summary": "投入 %s 启动核心重构，静待技术护城河爆发" % ThemeFactory.fmt_compact_money(cost), "tone": "good"})
+			return {"ok": true, "msg": "批准 CTO %s 启动底层架构重构（%s）：技术 +2、忠诚 +8、声望 %s，6–10 月后验收护城河成果！" % [tname, ThemeFactory.fmt_compact_money(cost), GameState.fmt_rep_delta(state.rep_last_delta)]}
+		"exec_arc_cto_1_rush":
+			state.story_flags["exec_arc_cto_act1_done"] = true
+			state.story_flags["exec_arc_cto_act1_turn"] = state.turn_index
+			state.story_flags["exec_arc_cto_branch"] = "rush"
+			state.story_flags["exec_arc_cto_act2_delay"] = _exec_arc_act2_delay(state, "cto", tid)
+			member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 3)
+			var rush_note: String = ""
+			var pr_r: Dictionary = OperationsSim.primary_project(state)
+			if not pr_r.is_empty():
+				pr_r["progress"] = minf(98.0, float(pr_r.get("progress", 0.0)) + 14.0)
+				rush_note = "主力项目【%s】研发进度 +14%%" % String(pr_r.get("name", "在研新品"))
+			else:
+				state.temp_sales_boost = maxf(state.temp_sales_boost, 0.10)
+				state.temp_sales_months = maxi(state.temp_sales_months, 2)
+				rush_note = "未来 2 月全渠道销量 +10%"
+			state.add_chronicle("CTO 抢占窗口", "采纳首席技术官 %s 抢窗口方案，优先冲刺交付，暂缓底层重构。" % tname)
+			state.record_decision("exec_arc", "CTO 战略 · 架构重构", "抢占窗口暂缓重构", {"summary": "零支出提速（%s），后续需留意技术债隐患" % rush_note, "tone": "warn"})
+			return {"ok": true, "msg": "决定先抢市场窗口：%s，%s 忠诚 +3（后续需防范技术债）。" % [rush_note, tname]}
+		"exec_arc_cto_2_moat":
+			state.story_flags["exec_arc_cto_act2_done"] = true
+			state.add_rd_bonus(0.02)
+			state.add_reputation(3)
+			for ml in state.staff:
+				var mld: Dictionary = ml as Dictionary
+				if String(mld.get("room", "")) == "lab":
+					mld["tech_skill"] = mini(99, int(mld.get("tech_skill", 70)) + 1)
+			member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 10)
+			member["affection"] = mini(100, int(member.get("affection", 45)) + 10)
+			state.add_chronicle("CTO 技术护城河", "首席技术官 %s 核心架构重构大成，永久研发底座跃升，中关村同行瞩目！" % tname)
+			state.record_decision("exec_arc", "CTO 战略 · 护城河突破", "沉淀永久研发底座", {"summary": "永久研发 +2%%、声望 %s、研发全员技术 +1" % GameState.fmt_rep_delta(state.rep_last_delta), "tone": "good"})
+			return {"ok": true, "msg": "CTO %s 核心架构圆满收官！永久研发 +2%%、声望 %s，研发全员技术 +1！" % [tname, GameState.fmt_rep_delta(state.rep_last_delta)]}
+		"exec_arc_cto_2_sprint":
+			state.story_flags["exec_arc_cto_act2_done"] = true
+			state.add_rd_bonus(0.01)
+			state.add_reputation(2)
+			member["tech_skill"] = mini(99, int(member.get("tech_skill", 80)) + 1)
+			member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 8)
+			member["affection"] = mini(100, int(member.get("affection", 45)) + 8)
+			var pr_sp: Dictionary = OperationsSim.primary_project(state)
+			var sprint_note: String = ""
+			if not pr_sp.is_empty():
+				pr_sp["progress"] = minf(98.0, float(pr_sp.get("progress", 0.0)) + 24.0)
+				sprint_note = "主力项目【%s】进度跃升 +24%%" % String(pr_sp.get("name", "在研新品"))
+			else:
+				var b_cash: int = int(ch.get("bonus_cash", 14000))
+				state.cash += b_cash
+				state.record_ledger("non_operating", b_cash)
+				sprint_note = "模块化技术输出回款 +%s" % ThemeFactory.fmt_compact_money(b_cash)
+			state.add_chronicle("CTO 架构赋能", "首席技术官 %s 将重构成果全力赋能产线，%s！" % [tname, sprint_note])
+			state.record_decision("exec_arc", "CTO 战略 · 护城河突破", "全速赋能新品冲刺", {"summary": "%s，永久研发 +1%%、声望 %s" % [sprint_note, GameState.fmt_rep_delta(state.rep_last_delta)], "tone": "good"})
+			return {"ok": true, "msg": "新架构全力赋能：%s，永久研发 +1%%、声望 %s！" % [sprint_note, GameState.fmt_rep_delta(state.rep_last_delta)]}
+		"exec_arc_cto_2_debt_fix":
+			state.story_flags["exec_arc_cto_act2_done"] = true
+			state.add_rd_bonus(0.015)
+			state.add_reputation(2)
+			member["tech_skill"] = mini(99, int(member.get("tech_skill", 80)) + 2)
+			member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 8)
+			member["affection"] = mini(100, int(member.get("affection", 45)) + 6)
+			state.add_chronicle("CTO 排雷重构", "首席技术官 %s 率队斥资 %s 彻底清偿早期技术债，研发体系浴火重生！" % [tname, ThemeFactory.fmt_compact_money(cost)])
+			state.record_decision("exec_arc", "CTO 战略 · 技术债排雷", "专项清偿升级内核", {"summary": "投入 %s 化险为夷，永久研发 +1.5%%、声望 %s" % [ThemeFactory.fmt_compact_money(cost), GameState.fmt_rep_delta(state.rep_last_delta)], "tone": "good"})
+			return {"ok": true, "msg": "CTO %s 顺利拔除技术债隐患！永久研发 +1.5%%、声望 %s，技术 +2！" % [tname, GameState.fmt_rep_delta(state.rep_last_delta)]}
+		"exec_arc_cto_2_debt_patch":
+			state.story_flags["exec_arc_cto_act2_done"] = true
+			state.add_reputation(-2)
+			member["tech_skill"] = mini(99, int(member.get("tech_skill", 80)) + 1)
+			member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 4)
+			state.add_chronicle("CTO 应急止血", "面对早期赶工引发的技术债，首席技术官 %s 零预算带队通宵热修复稳住局面。" % tname)
+			state.record_decision("exec_arc", "CTO 战略 · 技术债排雷", "零预算热补丁止血", {"summary": "保住现金流，短期声望 -2，%s 技术 +1" % tname, "tone": "warn"})
+			return {"ok": true, "msg": "CTO %s 带队熬夜打好热补丁稳住线上：零支出保现金，声望 -2，技术 +1、忠诚 +4。" % tname}
+		"exec_arc_coo_1_blitz":
+			state.story_flags["exec_arc_coo_act1_done"] = true
+			state.story_flags["exec_arc_coo_act1_turn"] = state.turn_index
+			state.story_flags["exec_arc_coo_branch"] = "blitz"
+			state.story_flags["exec_arc_coo_act2_delay"] = _exec_arc_act2_delay(state, "coo", tid)
+			state.temp_sales_boost = maxf(state.temp_sales_boost, 0.10)
+			state.temp_sales_months = maxi(state.temp_sales_months, 2)
+			state.add_reputation(2)
+			member["biz_skill"] = mini(99, int(member.get("biz_skill", 80)) + 2)
+			member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 8)
+			member["affection"] = mini(100, int(member.get("affection", 45)) + 8)
+			state.add_chronicle("COO 渠道大会战", "首席运营官 %s 获批 %s 渠道拓荒费，挥师布局全国直营与分销网络。" % [tname, ThemeFactory.fmt_compact_money(cost)])
+			state.record_decision("exec_arc", "COO 战略 · 全国渠道", "发起全国渠道会战", {"summary": "投入 %s 铺设干线，2月销量 +10%%、声望 %s" % [ThemeFactory.fmt_compact_money(cost), GameState.fmt_rep_delta(state.rep_last_delta)], "tone": "good"})
+			return {"ok": true, "msg": "COO %s 领命出征全国渠道！未来 2 月销量 +10%%、声望 %s，商务 +2，静待 6–10 月后全线放量！" % [tname, GameState.fmt_rep_delta(state.rep_last_delta)]}
+		"exec_arc_coo_1_steady":
+			state.story_flags["exec_arc_coo_act1_done"] = true
+			state.story_flags["exec_arc_coo_act1_turn"] = state.turn_index
+			state.story_flags["exec_arc_coo_branch"] = "steady"
+			state.story_flags["exec_arc_coo_act2_delay"] = _exec_arc_act2_delay(state, "coo", tid)
+			state.add_reputation(1)
+			member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 5)
+			member["affection"] = mini(100, int(member.get("affection", 45)) + 4)
+			state.add_chronicle("COO 区域精耕", "首席运营官 %s 落实稳健策略，零预算精耕华北成熟渠道并优化周转。" % tname)
+			state.record_decision("exec_arc", "COO 战略 · 全国渠道", "零预算精耕区域", {"summary": "守稳现金流，声望 %s，%s 忠诚 +5" % [GameState.fmt_rep_delta(state.rep_last_delta), tname], "tone": "good"})
+			return {"ok": true, "msg": "采纳稳健区域精耕方案：零支出获声望 %s，%s 忠诚 +5。" % [GameState.fmt_rep_delta(state.rep_last_delta), tname]}
+		"exec_arc_coo_2_surge":
+			state.story_flags["exec_arc_coo_act2_done"] = true
+			state.temp_sales_boost = maxf(state.temp_sales_boost, 0.16)
+			state.temp_sales_months = maxi(state.temp_sales_months, 3)
+			state.add_reputation(3)
+			for ms in state.staff:
+				var msd: Dictionary = ms as Dictionary
+				if String(msd.get("room", "")) == "sales":
+					msd["biz_skill"] = mini(99, int(msd.get("biz_skill", 70)) + 1)
+			member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 10)
+			member["affection"] = mini(100, int(member.get("affection", 45)) + 10)
+			state.add_chronicle("COO 渠道吞吐飞跃", "首席运营官 %s 全国直营体系全面放量，掀起 3 个月全渠道热销狂潮！" % tname)
+			state.record_decision("exec_arc", "COO 战略 · 渠道丰收", "全渠道吞吐大促", {"summary": "3月销量 +16%%、声望 %s、销售全员商务 +1" % GameState.fmt_rep_delta(state.rep_last_delta), "tone": "good"})
+			return {"ok": true, "msg": "COO %s 全国渠道势能全开！未来 3 月销量 +16%%、声望 %s，销售部全员商务 +1！" % [tname, GameState.fmt_rep_delta(state.rep_last_delta)]}
+		"exec_arc_coo_2_dividend":
+			state.story_flags["exec_arc_coo_act2_done"] = true
+			var d_cash: int = int(ch.get("reward_cash", 20000))
+			state.cash += d_cash
+			state.record_ledger("non_operating", d_cash)
+			state.temp_sales_boost = maxf(state.temp_sales_boost, 0.08)
+			state.temp_sales_months = maxi(state.temp_sales_months, 2)
+			state.add_reputation(2)
+			member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 8)
+			member["affection"] = mini(100, int(member.get("affection", 45)) + 8)
+			state.add_chronicle("COO 渠道红利回款", "首席运营官 %s 结清全国渠道保证金与框架红利，%s 现金落袋入账！" % [tname, ThemeFactory.fmt_compact_money(d_cash)])
+			state.record_decision("exec_arc", "COO 战略 · 渠道丰收", "结算渠道红利回款", {"summary": "回款 +%s，2月销量 +8%%、声望 %s" % [ThemeFactory.fmt_compact_money(d_cash), GameState.fmt_rep_delta(state.rep_last_delta)], "tone": "good"})
+			return {"ok": true, "msg": "全国渠道红利 %s 立即到账！未来 2 月销量 +8%%、声望 %s，%s 忠诚 +8！" % [ThemeFactory.fmt_compact_money(d_cash), GameState.fmt_rep_delta(state.rep_last_delta), tname]}
+		"exec_arc_coo_2_consolidate_paid":
+			state.story_flags["exec_arc_coo_act2_done"] = true
+			state.temp_sales_boost = maxf(state.temp_sales_boost, 0.12)
+			state.temp_sales_months = maxi(state.temp_sales_months, 3)
+			state.add_reputation(3)
+			member["biz_skill"] = mini(99, int(member.get("biz_skill", 80)) + 2)
+			member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 8)
+			member["affection"] = mini(100, int(member.get("affection", 45)) + 6)
+			state.add_chronicle("COO 渠道换新提效", "首席运营官 %s 投入 %s 完成老渠道清库换血，货架周转率焕然一新！" % [tname, ThemeFactory.fmt_compact_money(cost)])
+			state.record_decision("exec_arc", "COO 战略 · 库存整顿", "补贴清库重塑动销", {"summary": "投入 %s，3月销量 +12%%、声望 %s" % [ThemeFactory.fmt_compact_money(cost), GameState.fmt_rep_delta(state.rep_last_delta)], "tone": "good"})
+			return {"ok": true, "msg": "COO %s 渠道清库换新大获成功！未来 3 月销量 +12%%、声望 %s，商务 +2！" % [tname, GameState.fmt_rep_delta(state.rep_last_delta)]}
+		"exec_arc_coo_2_consolidate_lean":
+			state.story_flags["exec_arc_coo_act2_done"] = true
+			var s_cash: int = int(ch.get("reward_cash", 12000))
+			state.cash += s_cash
+			state.record_ledger("non_operating", s_cash)
+			state.add_reputation(1)
+			member["biz_skill"] = mini(99, int(member.get("biz_skill", 80)) + 1)
+			member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 6)
+			member["affection"] = mini(100, int(member.get("affection", 45)) + 6)
+			state.add_chronicle("COO 精益降库回款", "首席运营官 %s 通过内部精益调度消化压库，无痛回笼现金 %s！" % [tname, ThemeFactory.fmt_compact_money(s_cash)])
+			state.record_decision("exec_arc", "COO 战略 · 库存整顿", "内部精益压库变现", {"summary": "零投入回笼 +%s，声望 %s" % [ThemeFactory.fmt_compact_money(s_cash), GameState.fmt_rep_delta(state.rep_last_delta)], "tone": "good"})
+			return {"ok": true, "msg": "精益库存整顿完成：无痛回笼 %s，声望 %s，%s 商务 +1！" % [ThemeFactory.fmt_compact_money(s_cash), GameState.fmt_rep_delta(state.rep_last_delta), tname]}
+		"exec_arc_cfo_1_warchest":
+			state.story_flags["exec_arc_cfo_act1_done"] = true
+			state.story_flags["exec_arc_cfo_act1_turn"] = state.turn_index
+			state.story_flags["exec_arc_cfo_branch"] = "warchest"
+			state.story_flags["exec_arc_cfo_act2_delay"] = _exec_arc_act2_delay(state, "cfo", tid)
+			state.add_reputation(2)
+			member["biz_skill"] = mini(99, int(member.get("biz_skill", 80)) + 2)
+			member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 8)
+			member["affection"] = mini(100, int(member.get("affection", 45)) + 8)
+			state.add_chronicle("CFO 资本防线立项", "首席财务官 %s 获批 %s 设立产业并购预备金与反做空市值防御池。" % [tname, ThemeFactory.fmt_compact_money(cost)])
+			state.record_decision("exec_arc", "CFO 战略 · 资本谋略", "设立并购预备金与防线", {"summary": "拨付 %s 布局资本弹药，声望 %s" % [ThemeFactory.fmt_compact_money(cost), GameState.fmt_rep_delta(state.rep_last_delta)], "tone": "good"})
+			return {"ok": true, "msg": "CFO %s 成功组建并购预备金与反做空防线（%s）：声望 %s、商务 +2，静待 6–10 月后资本丰收！" % [tname, ThemeFactory.fmt_compact_money(cost), GameState.fmt_rep_delta(state.rep_last_delta)]}
+		"exec_arc_cfo_1_audit":
+			state.story_flags["exec_arc_cfo_act1_done"] = true
+			state.story_flags["exec_arc_cfo_act1_turn"] = state.turn_index
+			state.story_flags["exec_arc_cfo_branch"] = "audit"
+			state.story_flags["exec_arc_cfo_act2_delay"] = _exec_arc_act2_delay(state, "cfo", tid)
+			state.add_reputation(1)
+			for ma in state.staff:
+				var mad: Dictionary = ma as Dictionary
+				mad["loyalty"] = mini(100, int(mad.get("loyalty", 75)) + 3)
+			member["affection"] = mini(100, int(member.get("affection", 45)) + 5)
+			state.add_chronicle("CFO 合规内审升级", "首席财务官 %s 贯彻现金为王纪律，零成本升级全公司财务合规内控。" % tname)
+			state.record_decision("exec_arc", "CFO 战略 · 资本谋略", "零预算合规内审升级", {"summary": "筑牢风控底线，声望 %s、全员忠诚 +3" % GameState.fmt_rep_delta(state.rep_last_delta), "tone": "good"})
+			return {"ok": true, "msg": "CFO %s 完成内部合规审计升级：零支出获声望 %s，全员忠诚 +3！" % [tname, GameState.fmt_rep_delta(state.rep_last_delta)]}
+		"exec_arc_cfo_2_harvest_cash":
+			state.story_flags["exec_arc_cfo_act2_done"] = true
+			var h_cash: int = int(ch.get("reward_cash", 26000))
+			state.cash += h_cash
+			state.record_ledger("non_operating", h_cash)
+			state.add_reputation(3)
+			member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 10)
+			member["affection"] = mini(100, int(member.get("affection", 45)) + 10)
+			state.add_chronicle("CFO 资本丰收", "首席财务官 %s 击退恶意做空并完成产业资产溢价退出，净赚 %s 入库！" % [tname, ThemeFactory.fmt_compact_money(h_cash)])
+			state.record_decision("exec_arc", "CFO 战略 · 资本大捷", "全额红利充实金库", {"summary": "净入账 +%s、声望 %s、%s 忠诚 +10" % [ThemeFactory.fmt_compact_money(h_cash), GameState.fmt_rep_delta(state.rep_last_delta), tname], "tone": "good"})
+			return {"ok": true, "msg": "CFO %s 资本战役大获全胜！净红利 %s 入账，声望 %s，忠诚 +10！" % [tname, ThemeFactory.fmt_compact_money(h_cash), GameState.fmt_rep_delta(state.rep_last_delta)]}
+		"exec_arc_cfo_2_harvest_share":
+			state.story_flags["exec_arc_cfo_act2_done"] = true
+			var sh_cash: int = int(ch.get("reward_cash", 14000))
+			state.cash += sh_cash
+			state.record_ledger("non_operating", sh_cash)
+			state.add_reputation(4)
+			for ms2 in state.staff:
+				var ms2d: Dictionary = ms2 as Dictionary
+				ms2d["loyalty"] = mini(100, int(ms2d.get("loyalty", 75)) + 10)
+				ms2d["affection"] = mini(100, int(ms2d.get("affection", 40)) + 8)
+			state.add_chronicle("CFO 红利共享", "首席财务官 %s 资本获利后与全员共享功勋红利，集团回款 %s 且凝聚力空前！" % [tname, ThemeFactory.fmt_compact_money(sh_cash)])
+			state.record_decision("exec_arc", "CFO 战略 · 资本大捷", "红利半数普发全员", {"summary": "净入账 +%s、全员忠诚 +10、声望 %s" % [ThemeFactory.fmt_compact_money(sh_cash), GameState.fmt_rep_delta(state.rep_last_delta)], "tone": "good"})
+			return {"ok": true, "msg": "资本红利全员共享！集团净入账 %s，全员忠诚 +10、默契 +8，声望 %s！" % [ThemeFactory.fmt_compact_money(sh_cash), GameState.fmt_rep_delta(state.rep_last_delta)]}
+		"exec_arc_cfo_2_audit_rebate":
+			state.story_flags["exec_arc_cfo_act2_done"] = true
+			var r_cash: int = int(ch.get("reward_cash", 16000))
+			state.cash += r_cash
+			state.record_ledger("non_operating", r_cash)
+			state.add_reputation(2)
+			member["biz_skill"] = mini(99, int(member.get("biz_skill", 80)) + 2)
+			member["loyalty"] = mini(100, int(member.get("loyalty", 75)) + 8)
+			member["affection"] = mini(100, int(member.get("affection", 45)) + 8)
+			state.add_chronicle("CFO 合规返税", "首席财务官 %s 带队零瑕疵通过海淀科创财税大考，获颁 A 级信用返税 %s！" % [tname, ThemeFactory.fmt_compact_money(r_cash)])
+			state.record_decision("exec_arc", "CFO 战略 · 审计完胜", "申领 A 级信用返还", {"summary": "返还金 +%s、声望 %s、%s 商务 +2" % [ThemeFactory.fmt_compact_money(r_cash), GameState.fmt_rep_delta(state.rep_last_delta), tname], "tone": "good"})
+			return {"ok": true, "msg": "财税合规大考圆满过关！信用返还金 %s 到账，声望 %s，%s 商务 +2！" % [ThemeFactory.fmt_compact_money(r_cash), GameState.fmt_rep_delta(state.rep_last_delta), tname]}
+		"exec_arc_cfo_2_audit_prestige":
+			state.story_flags["exec_arc_cfo_act2_done"] = true
+			state.add_reputation(4)
+			for mp in state.staff:
+				var mpd: Dictionary = mp as Dictionary
+				if int(mpd.get("id", -1)) == tid:
+					mpd["loyalty"] = mini(100, int(mpd.get("loyalty", 75)) + 10)
+				else:
+					mpd["loyalty"] = mini(100, int(mpd.get("loyalty", 75)) + 6)
+			member["affection"] = mini(100, int(member.get("affection", 45)) + 8)
+			state.add_chronicle("CFO 合规标杆", "首席财务官 %s 发布中关村透明治理白皮书，公司荣膺海淀诚信标杆企业！" % tname)
+			state.record_decision("exec_arc", "CFO 战略 · 审计完胜", "发布透明治理白皮书", {"summary": "零支出声望 %s、全员忠诚 +6" % GameState.fmt_rep_delta(state.rep_last_delta), "tone": "good"})
+			return {"ok": true, "msg": "透明治理白皮书赢得中关村商界盛赞！声望 %s，全员忠诚 +6，%s 忠诚 +10！" % [GameState.fmt_rep_delta(state.rep_last_delta), tname]}
+		_:
+			if not role.is_empty():
+				state.story_flags["exec_arc_%s_act2_done" % role] = true
+			return {"ok": true, "msg": "%s 的战略汇报已归档结案。" % tname}
