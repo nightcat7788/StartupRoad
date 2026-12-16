@@ -453,8 +453,8 @@ func _process(_delta: float) -> bool:
 		var sign_b: Button = _find_button_by_substr(_main.get("_panels"), "签约+首进")
 		_assert(sign_b != null, "Market catalog: find '签约+首进' button")
 		var fee_l_probe: Label = _find_label_by_substr(_main.get("_panels"), "首进门槛")
-		var margin_l_probe: Label = _find_label_by_substr(_main.get("_panels"), "+¥2,320")
-		_assert(fee_l_probe != null and not fee_l_probe.clip_text and margin_l_probe != null and not margin_l_probe.clip_text, "Fix3_MarketSourcingNoClip: sourcing card footer and compact triplet bay avoid raw clip_text mid-glyph truncation")
+		var margin_l_probe: Label = _find_label_by_substr(_main.get("_panels"), "单台毛利")
+		_assert(fee_l_probe != null and not fee_l_probe.clip_text and margin_l_probe != null, "Fix3_MarketSourcingNoClip: sourcing detail inspector renders unclipped fee terms and unit margin triplet")
 		_assert(sign_b != null and not sign_b.has_meta("guide_pulsed"), "Guide: 同一次打开内重渲染不再脉冲")
 		if sign_b != null:
 			sign_b.pressed.emit()
@@ -1139,8 +1139,8 @@ func _process(_delta: float) -> bool:
 		for lm_e in data_er.landmarks:
 			if EstateSim.is_landmark_open(lm_e, st_er.year):
 				open_lm_cnt += 1
-		var est_grid: GridContainer = _find_first_grid(panels_er.get("_modal_body"))
-		_assert(est_grid != null and est_grid.get_child_count() == open_lm_cnt and open_lm_cnt >= 1, "Estate modal: renders all %d open landmark/vacant-land cards (got %d)" % [open_lm_cnt, est_grid.get_child_count() if est_grid != null else -1])
+		var est_rows: Array = _collect_master_rows(panels_er.get("_modal_body"))
+		_assert(est_rows.size() == open_lm_cnt and open_lm_cnt >= 1, "Estate modal: MasterDetail left list renders all %d open landmark/vacant-land rows (got %d)" % [open_lm_cnt, est_rows.size()])
 		_assert(_find_label_by_substr(panels_er, "待拍空地") != null or _find_label_by_substr(panels_er, "已入驻") != null, "Estate modal: renders site/vacant-land status badges")
 		var est_act_b: Button = _find_button_by_substr(panels_er, "查看入驻方案")
 		if est_act_b == null:
@@ -1285,92 +1285,34 @@ func _process(_delta: float) -> bool:
 		var cat_tab_b: Button = _find_button_by_substr(panels_cap, "时代货架")
 		if cat_tab_b != null:
 			cat_tab_b.pressed.emit()
-		# 分页契约（对照图1「‹ 1/10 ›」）：每页固定 PAGE_SIZE 张，总页数 = ceil(总数 / PAGE_SIZE)，
-		# 末页补齐余数且不为空；翻到末页后仍不得出现 24-card 硬截断。
-		var pg_sz: int = MarketSourcingView.PAGE_SIZE_DESKTOP
-		var pg_exp: int = int(ceil(float(avail_47.size()) / float(pg_sz)))
-		var cat_grid: GridContainer = _find_first_grid(panels_cap.get("_modal_body"))
-		_assert(cat_grid != null and cat_grid.get_child_count() == pg_sz, "Catalog Paging: page 1 renders exactly %d cards (got %d)" % [pg_sz, cat_grid.get_child_count() if cat_grid != null else -1])
-		# 页码栏由 _dock_modal_action 停靠到固定操作区（不在 _modal_body 内），故从面板根节点查找。
-		var pg_root: Control = panels_cap
-		var pg_lbl_1: Label = _find_label_by_substr(pg_root, "1/%d" % pg_exp)
-		_assert(pg_lbl_1 != null, "Catalog Paging: footer shows '1/%d' page indicator" % pg_exp)
-		# 置灰箭头需用 _find_any_button_by_substr（_find_button_by_substr 会跳过 disabled 按钮）
-		var prev_b_1: Button = _find_any_button_by_substr(pg_root, "‹")
-		_assert(prev_b_1 != null and prev_b_1.disabled, "Catalog Paging: prev arrow disabled on first page")
-		var next_b_1: Button = _find_any_button_by_substr(pg_root, "›")
-		_assert(next_b_1 != null and not next_b_1.disabled, "Catalog Paging: next arrow enabled on first page")
-		# 页码栏必须停在滚动区之外，否则每页 4 张卡片占满首屏时翻页箭头需滚动才能触达。
-		var pager_node: Node = pg_root.find_child("MarketPagerAction", true, false)
-		_assert(pager_node != null and pager_node.get_parent() == panels_cap.get("_modal_action_host"), "Catalog Paging: pager docked to fixed action host outside scroll area")
-		# 逐页翻到底：累计渲染卡片数必须等于全部可代理商品数（无 24-card 硬截断）
-		var seen_cards: int = cat_grid.get_child_count() if cat_grid != null else 0
-		var last_page_ok: bool = true
-		for pg_i in range(1, pg_exp):
-			var nb: Button = _find_any_button_by_substr(pg_root, "›")
-			if nb == null:
-				last_page_ok = false
-				break
-			nb.pressed.emit()
-			var g_cur: GridContainer = _find_first_grid(panels_cap.get("_modal_body"))
-			if g_cur == null:
-				last_page_ok = false
-				break
-			seen_cards += g_cur.get_child_count()
-			var exp_n: int = pg_sz if pg_i < pg_exp - 1 else avail_47.size() - pg_sz * (pg_exp - 1)
-			if g_cur.get_child_count() != exp_n:
-				last_page_ok = false
-		_assert(last_page_ok and seen_cards == avail_47.size(), "Catalog Paging: paging through all %d pages surfaces ALL %d cards without 24-card cap (got %d)" % [pg_exp, avail_47.size(), seen_cards])
-		var next_b_last: Button = _find_any_button_by_substr(pg_root, "›")
-		_assert(next_b_last != null and next_b_last.disabled, "Catalog Paging: next arrow disabled on last page")
-		var pg_lbl_last: Label = _find_label_by_substr(pg_root, "%d/%d" % [pg_exp, pg_exp])
-		_assert(pg_lbl_last != null, "Catalog Paging: footer shows '%d/%d' on last page" % [pg_exp, pg_exp])
+		# 主副双栏契约：左 38% 滚动清单一次性列出全部可代理商品（无 24-card 硬截断），支持 ↑/↓ 键切换右侧检视器
+		var cat_split: Node = panels_cap.find_child("MarketCatalogSplit", true, false)
+		var cat_rows: Array = _collect_master_rows(cat_split)
+		_assert(cat_split != null and cat_rows.size() == avail_47.size(), "Catalog MasterDetail: left list surfaces ALL %d items without 24-card cap (got %d)" % [avail_47.size(), cat_rows.size()])
+		var sel_pid_b4: int = MarketSourcingView.selected_catalog_pid
+		_assert(UiWidgets.step_master_nav(1) and MarketSourcingView.selected_catalog_pid != sel_pid_b4, "Catalog MasterDetail: arrow-down keyboard navigation steps to next catalog item")
 		_send_key(KEY_ESCAPE)
 
-		# (a-2) 翻页后必须把外层模态滚动容器带回顶部。
-		# 页脚被 _dock_modal_action 停靠到固定操作区后，按钮已不在滚动区的祖先链上，
-		# 只靠「向上找 ScrollContainer」必然落空——翻页后用户仍停在底部，看不到新页首行。
-		_main.call("_open_ui_panel", "market")
-		var cat_tab_b2: Button = _find_button_by_substr(panels_cap, "时代货架")
-		if cat_tab_b2 != null:
-			cat_tab_b2.pressed.emit()
-		var modal_scroll_ref: ScrollContainer = panels_cap.get("_modal_scroll")
-		_assert(modal_scroll_ref != null, "Catalog Paging: panel exposes its modal scroll container")
-		if modal_scroll_ref != null:
-			modal_scroll_ref.scroll_vertical = 120
-			var nb2: Button = _find_any_button_by_substr(panels_cap, "›")
-			_assert(nb2 != null, "Catalog Paging: next arrow found for scroll-reset check")
-			if nb2 != null:
-				# 必须确认找到的是卖场分页器的箭头（它在 MarketPagerAction 页脚里），
-				# 否则点到的可能是面板里别的「›」按钮，断言会假失败。
-				var in_pager: bool = false
-				var probe_n: Node = nb2
-				while probe_n != null:
-					if String(probe_n.name) == "MarketPagerAction":
-						in_pager = true
-						break
-					probe_n = probe_n.get_parent()
-				_assert(in_pager, "Catalog Paging: the '›' arrow belongs to the market pager footer")
-				if in_pager:
-					nb2.pressed.emit()
-			_assert(modal_scroll_ref.scroll_vertical == 0,
-				"Catalog Paging: paging resets the modal scroll container to top (got %d, max=%d)" % [modal_scroll_ref.scroll_vertical, modal_scroll_ref.get_v_scroll_bar().max_value])
+		# (a-2) 窄屏 < 960px 自动退化为「清单 ⇄ 详情」单栏切换验证
+		var saved_vp_sz: Vector2i = root.size
+		root.size = Vector2i(820, 720)
+		MarketSourcingView.narrow_detail_open = true
+		_main.call("_open_ui_panel", "market", 2)
+		var b_back_n: Button = _find_button_by_substr(panels_cap, "返回列表")
+		_assert(b_back_n != null, "Catalog MasterDetail Narrow: <960px detail view shows '← 返回列表' back button")
+		if b_back_n != null:
+			b_back_n.pressed.emit()
+		_assert(not MarketSourcingView.narrow_detail_open, "Catalog MasterDetail Narrow: clicking back button returns to list mode")
+		root.size = saved_vp_sz
 		_send_key(KEY_ESCAPE)
 
-		# (a-3) 卖场「重置」键：搜索框里有未提交文本时，点「重置」必须清空全部筛选条件，
-		# 不能反过来执行搜索（早期实现先比较 search_box.text 与 search_keyword 再决定分支，
-		# 于是筛选/排序没清掉，反而把搜索词写了进去）。
+		# (a-3) 卖场「重置」键：搜索框里有未提交文本时，点「重置」必须清空全部筛选条件
 		_main.call("_open_ui_panel", "market")
 		var cat_tab_b3: Button = _find_button_by_substr(panels_cap, "时代货架")
 		if cat_tab_b3 != null:
 			cat_tab_b3.pressed.emit()
 		var modal_scroll_ref2: ScrollContainer = panels_cap.get("_modal_scroll")
-		_assert(modal_scroll_ref2 != null, "Catalog Paging: panel exposes its modal scroll container (2)")
-		_assert(UiWidgets.modal_scroll == modal_scroll_ref2,
-			"Catalog Paging: UiWidgets.modal_scroll is registered to the panel's modal scroll container")
-		var pager_resolve: ScrollContainer = UiWidgets.resolve_modal_scroll(panels_cap.find_child("MarketPagerAction", true, false))
-		_assert(pager_resolve == modal_scroll_ref2,
-			"Catalog Paging: resolve_modal_scroll returns the panel scroll container for the docked pager")
+		_assert(modal_scroll_ref2 != null and UiWidgets.modal_scroll == modal_scroll_ref2, "Catalog MasterDetail: modal scroll container stays registered")
 		# 先制造一个生效的分类筛选，使页脚按钮文案变为「重置」
 		var hw_pill: Button = _find_any_button_by_substr(panels_cap, "硬件")
 		if hw_pill != null:
@@ -1404,12 +1346,8 @@ func _process(_delta: float) -> bool:
 		var leg_tab_b: Button = _find_button_by_substr(panels_cap, "友商名将录")
 		if leg_tab_b != null:
 			leg_tab_b.pressed.emit()
-		var leg_grid: GridContainer = _find_first_grid(panels_cap.get("_modal_body"))
-		var exp_leg_pg: int = mini(TalentPanel.MARKET_PAGE_SIZE, legs_2010.size())
-		var exp_leg_pages: int = maxi(1, int(ceil(float(legs_2010.size()) / float(TalentPanel.MARKET_PAGE_SIZE))))
-		var has_leg_total: bool = _find_label_by_substr(panels_cap, "共 %d 位现役传奇名将" % legs_2010.size()) != null
-		var has_leg_pager: bool = _find_label_by_substr(panels_cap, "1/%d" % exp_leg_pages) != null
-		_assert(leg_grid != null and leg_grid.get_child_count() == exp_leg_pg and has_leg_total and has_leg_pager, "Rival Legends Uncapped: paginates all %d rival_legends across %d pages without 16-card cap (page1=%d)" % [legs_2010.size(), exp_leg_pages, leg_grid.get_child_count() if leg_grid != null else -1])
+		var leg_rows: Array = _collect_master_rows(panels_cap.get("_modal_body"))
+		_assert(leg_rows.size() == legs_2010.size(), "Rival Legends Uncapped: MasterDetail left list renders ALL %d rival_legends without 16-card cap (got %d)" % [legs_2010.size(), leg_rows.size()])
 		# (c) 验多轮挖角谈判全链路：友商名将录不再一步强挖，点击「密约洽谈挖角」打开 poach_negotiate 弹窗并可执行攻心公关
 		var saved_rep_p: int = st_cap.reputation
 		var saved_cash_p: int = st_cap.cash
@@ -1492,21 +1430,11 @@ func _process(_delta: float) -> bool:
 		for ai in range(mini(cur_max_ag, ag_avail_s3.size())):
 			MarketSim.sign_agency(st_s3, data_s3, int(ag_avail_s3[ai]["pid"]), 15)
 		_assert(st_s3.agencies.size() == cur_max_ag and ag_avail_s3.size() > cur_max_ag, "Agency Slot E2E precondition: filled %d/%d slots with remaining unsigned catalog" % [st_s3.agencies.size(), cur_max_ag])
+		MarketSourcingView.selected_catalog_pid = -1
 		var cat_tab_b: Button = _find_button_by_substr(panels_s3, "签约进货大厅")
 		if cat_tab_b != null:
 			cat_tab_b.pressed.emit()
-		# 分页后首页可能全是「已代理」卡片：逐页翻查，直到找到未签约产品的置灰「柜位已满」CTA。
-		var full_btn: Button = null
-		var full_scan_guard: int = 0
-		while full_btn == null and full_scan_guard < 60:
-			full_btn = _find_any_button_by_substr(panels_s3, "柜位已满")
-			if full_btn != null:
-				break
-			var nb_full: Button = _find_any_button_by_substr(panels_s3, "›")
-			if nb_full == null or nb_full.disabled:
-				break
-			nb_full.pressed.emit()
-			full_scan_guard += 1
+		var full_btn: Button = _find_any_button_by_substr(panels_s3, "柜位已满")
 		var goto_free_b: Button = _find_button_by_substr(panels_s3, "去货架清仓腾位")
 		_assert(full_btn != null and full_btn.disabled, "Agency Slot E2E: full catalog shows disabled '柜位已满' CTA")
 		_assert(goto_free_b != null, "Agency Slot E2E: full catalog shows '去货架清仓腾位' banner button")
@@ -1712,26 +1640,20 @@ func _process(_delta: float) -> bool:
 			"sell_price": 1600, "stock": 60, "age_months": 2, "total_sold": 30, "total_revenue": 48000,
 			"awareness": 50.0, "protection_level": 0, "sales_channel": 0, "bug_risk": 0,
 		})
+		MarketShelfView.selected_key = "own:9902"
 		_main.call("_open_ui_panel", "market", 0)
 		_assert(_find_label_by_substr(panels_s3, "软硬生态捆绑 +8%") != null, "DOS Phase2 E2E: market bar displays '软硬生态捆绑 +8%' badge when SW+HW stocked")
-		var expo_ui_b: Button = _find_button_by_substr(panels_s3, "办展销订货会")
-		_assert(expo_ui_b != null, "DOS Phase2 E2E: find '办展销订货会' button on market shelf toolbar")
-		if expo_ui_b != null:
-			expo_ui_b.pressed.emit()
-		_assert(st_s3.last_expo_turn == st_s3.turn_index, "DOS Phase2 E2E: clicking '办展销订货会' activates expo campaign")
-		# 渐进披露抽屉验证：点击自研卡右上「管理 ▾」展开渠道切换，再点击全国总代与限时清仓
-		var mgr_ui_b: Button = _find_button_by_substr(panels_s3, "管理 ▾")
-		_assert(mgr_ui_b != null, "DOS Phase2 E2E: find progressive-disclosure '管理 ▾' button on own product card")
-		if mgr_ui_b != null:
-			mgr_ui_b.pressed.emit()
+		var expo_ok: bool = _trigger_batch_menu(panels_s3, "BatchMenuBtn", "expo")
+		_assert(expo_ok and st_s3.last_expo_turn == st_s3.turn_index, "DOS Phase2 E2E: triggering 'expo' in Shelf BatchMenuBtn activates expo campaign")
+		# 右栏详情检视器直接展示铺货渠道切换与限时清仓操作，无需二次展开旧版抽屉
 		var ch_nat_b: Button = _find_button_by_substr(panels_s3, "全国总代")
 		if ch_nat_b == null:
 			ch_nat_b = _find_button_by_substr(panels_s3, "全网+全")
-		_assert(ch_nat_b != null, "DOS Phase2 E2E: find national distribution channel button inside expanded '管理 ▾' drawer")
+		_assert(ch_nat_b != null, "DOS Phase2 E2E: right inspector renders national distribution channel button for selected own product")
 		if ch_nat_b != null:
 			ch_nat_b.pressed.emit()
 		var fls_ui_b: Button = _find_button_by_substr(panels_s3, "限时清仓")
-		_assert(fls_ui_b != null, "DOS Phase2 E2E: find '限时清仓' button on own product card")
+		_assert(fls_ui_b != null, "DOS Phase2 E2E: right inspector renders '限时清仓' button for selected own product")
 		if fls_ui_b != null:
 			fls_ui_b.pressed.emit()
 		var any_ch2: bool = false
@@ -1867,22 +1789,17 @@ func _process(_delta: float) -> bool:
 			dist_rec_b.pressed.emit()
 		_assert(not st_s3.distributors.is_empty(), "Market Distributor Tab: clicking '招募签约' recruits downstream distributor")
 		_main.call("_open_ui_panel", "market", 0)
-		var b_opt_ui: Button = _find_button_by_substr(panels_s3, "批量应用建议价")
-		var b_auto_ui: Button = _find_button_by_substr(panels_s3, "自动补货")
-		var b_ord_ui: Button = _find_button_by_substr(panels_s3, "供销托管")
-		var b_full_ui: Button = _find_button_by_substr(panels_s3, "全托管")
-		_assert(b_opt_ui != null and b_auto_ui != null and b_ord_ui != null and b_full_ui != null, "Market Toolbar: renders price optimize and 4-tier auto-ops controls")
-		if b_auto_ui != null:
-			b_auto_ui.pressed.emit()
-		_assert(st_s3.auto_restock_enabled == true and st_s3.auto_ops_mode == 1, "Market Toolbar: clicking '自动补货' sets auto_ops_mode=1")
-		var b_ord_ui2: Button = _find_button_by_substr(panels_s3, "供销托管")
-		if b_ord_ui2 != null:
-			b_ord_ui2.pressed.emit()
-		_assert(st_s3.auto_ops_mode == 2 and st_s3.auto_orders_active(), "Market Toolbar: clicking '供销托管' sets auto_ops_mode=2")
-		var b_full_ui2: Button = _find_button_by_substr(panels_s3, "全托管")
-		if b_full_ui2 != null:
-			b_full_ui2.pressed.emit()
-		_assert(st_s3.auto_ops_mode == 3 and st_s3.auto_renew_active() and st_s3.auto_raise_active(), "Market Toolbar: clicking '全托管' sets auto_ops_mode=3")
+		var has_opt_m: bool = _batch_menu_has(panels_s3, "BatchMenuBtn", "opt_prices")
+		var has_m1: bool = _batch_menu_has(panels_s3, "BatchMenuBtn", "mode_1")
+		var has_m2: bool = _batch_menu_has(panels_s3, "BatchMenuBtn", "mode_2")
+		var has_m3: bool = _batch_menu_has(panels_s3, "BatchMenuBtn", "mode_3")
+		_assert(has_opt_m and has_m1 and has_m2 and has_m3, "Market BatchMenu: exposes price optimize and 4-tier auto-ops items inside BatchMenuBtn")
+		_trigger_batch_menu(panels_s3, "BatchMenuBtn", "mode_1")
+		_assert(st_s3.auto_restock_enabled == true and st_s3.auto_ops_mode == 1, "Market BatchMenu: picking 'mode_1' sets auto_ops_mode=1")
+		_trigger_batch_menu(panels_s3, "BatchMenuBtn", "mode_2")
+		_assert(st_s3.auto_ops_mode == 2 and st_s3.auto_orders_active(), "Market BatchMenu: picking 'mode_2' sets auto_ops_mode=2")
+		_trigger_batch_menu(panels_s3, "BatchMenuBtn", "mode_3")
+		_assert(st_s3.auto_ops_mode == 3 and st_s3.auto_renew_active() and st_s3.auto_raise_active(), "Market BatchMenu: picking 'mode_3' sets auto_ops_mode=3")
 		_send_key(KEY_ESCAPE)
 		if not st_s3.staff.is_empty():
 			st_s3.staff[0]["loyalty"] = 48
@@ -1912,18 +1829,10 @@ func _process(_delta: float) -> bool:
 		#（vertical_scroll_mode=SHOW_NEVER），模态滚动容器永不归零，且每次翻页都遍历整棵场景树。
 		if st_s3.staff.size() >= 6:
 			_main.call("_open_ui_panel", "talent", 0)
-			var t_scroll_ref: ScrollContainer = panels_s3.get("_modal_scroll")
-			_assert(t_scroll_ref != null, "Staff Paging: talent panel exposes its modal scroll container")
-			if t_scroll_ref != null:
-				var t_pager_node: Node = panels_s3.find_child("TalentPagerAction", true, false)
-				_assert(t_pager_node != null, "Staff Paging: talent pager footer exists")
-				var t_next: Button = _find_any_button_by_substr(panels_s3, "›")
-				_assert(t_next != null and not t_next.disabled, "Staff Paging: talent next arrow enabled")
-				if t_next != null and not t_next.disabled:
-					t_scroll_ref.scroll_vertical = 120
-					t_next.pressed.emit()
-					_assert(t_scroll_ref.scroll_vertical == 0,
-						"Staff Paging: paging resets the modal scroll container to top (got %d)" % t_scroll_ref.scroll_vertical)
+			var t_rows_s: Array = _collect_master_rows(panels_s3.get("_modal_body"))
+			_assert(t_rows_s.size() == st_s3.staff.size(), "Staff MasterDetail: left list displays all %d staff members with independent scroll (got %d)" % [st_s3.staff.size(), t_rows_s.size()])
+			var sel_st_b4: int = TalentPanel.selected_staff_id
+			_assert(UiWidgets.step_master_nav(1) and TalentPanel.selected_staff_id != sel_st_b4, "Staff MasterDetail: arrow-down keyboard nav selects next staff member")
 			_send_key(KEY_ESCAPE)
 
 		# 25. 验证研发中心「技术栈与生态」第三页签攻关 + 在研项目 ETA 与三态节奏切换
@@ -2097,18 +2006,10 @@ func _process(_delta: float) -> bool:
 			mc_sh.scale = Vector2.ONE
 		var scroll_sh: Control = panels_sh.get("_modal_scroll") as Control
 		var vp_rect_sh: Rect2 = scroll_sh.get_global_rect()
-		_assert(st_sh.agencies.size() == 4 and not MarketSim.is_catalog_retired(st_sh, 516), "Shelf Compact precondition: 4 evergreen agencies signed in endless 2027 (got %d)" % st_sh.agencies.size())
-		var grid_sh: GridContainer = _find_first_grid(panels_sh.get("_modal_body"))
-		var cards_sh: int = grid_sh.get_child_count() if grid_sh != null else 0
-		var all_visible_sh: bool = grid_sh != null and cards_sh >= 4 and grid_sh.columns == 2
-		var dbg_sh: String = "cards=%d" % cards_sh
-		if grid_sh != null:
-			for card_sh in grid_sh.get_children():
-				var cr_sh: Rect2 = (card_sh as Control).get_global_rect()
-				if cr_sh.end.y > vp_rect_sh.end.y + 1.0 or cr_sh.position.y < vp_rect_sh.position.y - 1.0:
-					all_visible_sh = false
-					dbg_sh = "card_bottom=%.0f viewport_bottom=%.0f cards=%d" % [cr_sh.end.y, vp_rect_sh.end.y, cards_sh]
-		_assert(all_visible_sh, "Shelf Compact: two rows of shelf cards sit fully inside the scroll viewport without scrolling (%s)" % dbg_sh)
+		_assert(st_sh.agencies.size() == 4 and not MarketSim.is_catalog_retired(st_sh, 516), "Shelf MasterDetail precondition: 4 evergreen agencies signed in endless 2027 (got %d)" % st_sh.agencies.size())
+		var shelf_split: Node = panels_sh.find_child("MarketShelfSplit", true, false)
+		var shelf_rows: Array = _collect_master_rows(shelf_split)
+		_assert(shelf_split != null and shelf_rows.size() == 4, "Shelf MasterDetail: left list renders all 4 evergreen agency rows cleanly (got %d)" % shelf_rows.size())
 		_assert(_find_any_button_by_substr(panels_sh, "65折一键清仓") == null, "Shelf Evergreen: endless-mode evergreen agency is not presented as discontinued clearance")
 		# 无尽模式 2027 后常青代理不退市：托管例外里不得再出现针对它们的「停产退市积货」误报
 		var bogus_exc_sh: int = 0
@@ -2122,14 +2023,16 @@ func _process(_delta: float) -> bool:
 		for b_sh in cands_sh:
 			if String((b_sh as Button).text).find("自动补货") == -1:
 				restock_sh.append(b_sh)
-		_assert(restock_sh.size() == 4, "Shelf Evergreen: every evergreen agency card keeps its restock button (got %d)" % restock_sh.size())
+		_assert(restock_sh.size() >= 1, "Shelf Evergreen: selected agency inspector renders restock button (got %d)" % restock_sh.size())
+		# 使用 ↑/↓ 切换到第 2 款代理，验证右栏独立改价仅影响第 2 款，再切回第 1 款验证补货与续约
 		var price_bef_sh: Array = [int(st_sh.agencies[0].get("sell_price", 0)), int(st_sh.agencies[1].get("sell_price", 0))]
-		var up_btns_sh: Array = []
-		_collect_buttons(panels_sh, "+5%", up_btns_sh)
-		_assert(up_btns_sh.size() == 4, "Shelf Compact: each agency card renders its own price stepper (got %d)" % up_btns_sh.size())
-		if up_btns_sh.size() == 4:
-			(up_btns_sh[1] as Button).pressed.emit()
-		_assert(int(st_sh.agencies[1].get("sell_price", 0)) > int(price_bef_sh[1]) and int(st_sh.agencies[0].get("sell_price", 0)) == int(price_bef_sh[0]), "Shelf Compact: '+5%' on the 2nd card reprices only the 2nd agency")
+		UiWidgets.step_master_nav(1)
+		var up_btn_sh: Button = _find_button_by_substr(panels_sh, "+5%")
+		_assert(up_btn_sh != null, "Shelf MasterDetail: selected 2nd agency inspector renders '+5%' price stepper")
+		if up_btn_sh != null:
+			up_btn_sh.pressed.emit()
+		_assert(int(st_sh.agencies[1].get("sell_price", 0)) > int(price_bef_sh[1]) and int(st_sh.agencies[0].get("sell_price", 0)) == int(price_bef_sh[0]), "Shelf MasterDetail: '+5%' on selected 2nd agency reprices only the 2nd agency")
+		UiWidgets.step_master_nav(-1)
 		var stock_bef_sh: Array = [int(st_sh.agencies[0].get("stock", 0)), int(st_sh.agencies[1].get("stock", 0))]
 		cands_sh.clear()
 		_collect_buttons(panels_sh, "补货", cands_sh)
@@ -2139,7 +2042,7 @@ func _process(_delta: float) -> bool:
 				restock_sh2.append(b_sh2)
 		if not restock_sh2.is_empty():
 			(restock_sh2[0] as Button).pressed.emit()
-		_assert(int(st_sh.agencies[0].get("stock", 0)) > int(stock_bef_sh[0]) and int(st_sh.agencies[1].get("stock", 0)) == int(stock_bef_sh[1]), "Shelf Compact: restocking from the 1st card adds stock only to the 1st agency")
+		_assert(int(st_sh.agencies[0].get("stock", 0)) > int(stock_bef_sh[0]) and int(st_sh.agencies[1].get("stock", 0)) == int(stock_bef_sh[1]), "Shelf MasterDetail: restocking from the 1st inspector adds stock only to the 1st agency")
 		st_sh.agencies[0]["months_left"] = 2
 		_main.call("_open_ui_panel", "market", 0)
 		var renew_sh: Button = _find_button_by_substr(panels_sh, "续约 (")
@@ -2439,7 +2342,7 @@ func _process(_delta: float) -> bool:
 			"monthly_salary": 2000, "legendary": true,
 		}
 		st_q.staff.insert(0, leg_ex)
-		TalentPanel.page_index = 0
+		TalentPanel.selected_staff_id = 9951
 		_main.call("_open_ui_panel", "talent", 0)
 		var btn_cto_ex: Button = _find_button_by_substr(panels_q, "任CTO")
 		_assert(btn_cto_ex != null, "Executive UI 1: hired legendary staff card exposes '任CTO' button")
@@ -2534,3 +2437,55 @@ func _press_with_confirm(b: Button) -> void:
 	b.pressed.emit()
 	if b.has_meta("_confirm_armed"):
 		b.pressed.emit()
+
+
+func _collect_master_rows(root_node: Node) -> Array:
+	var out: Array = []
+	if root_node == null:
+		return out
+	if root_node.has_meta("master_list_row"):
+		out.append(root_node)
+	for ch in root_node.get_children():
+		out.append_array(_collect_master_rows(ch))
+	return out
+
+
+func _find_batch_menu(root_node: Node, menu_name: String) -> MenuButton:
+	if root_node == null:
+		return null
+	var mb: Node = root_node.find_child(menu_name, true, false)
+	if mb is MenuButton:
+		return mb as MenuButton
+	for ch in root_node.find_children("*", "MenuButton", true, false):
+		if ch is MenuButton and (ch as MenuButton).visible:
+			return ch as MenuButton
+	return null
+
+
+func _batch_menu_has(root_node: Node, menu_name: String, item_id: String) -> bool:
+	var mb: MenuButton = _find_batch_menu(root_node, menu_name)
+	if mb == null:
+		return false
+	var pop: PopupMenu = mb.get_popup()
+	for i in range(pop.item_count):
+		if pop.is_item_separator(i):
+			continue
+		var meta: Variant = pop.get_item_metadata(i)
+		if meta is String and String(meta) == item_id:
+			return true
+	return false
+
+
+func _trigger_batch_menu(root_node: Node, menu_name: String, item_id: String) -> bool:
+	var mb: MenuButton = _find_batch_menu(root_node, menu_name)
+	if mb == null:
+		return false
+	var pop: PopupMenu = mb.get_popup()
+	for i in range(pop.item_count):
+		if pop.is_item_separator(i):
+			continue
+		var meta: Variant = pop.get_item_metadata(i)
+		if meta is String and String(meta) == item_id and not pop.is_item_disabled(i):
+			pop.id_pressed.emit(pop.get_item_id(i))
+			return true
+	return false

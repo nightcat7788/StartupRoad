@@ -433,6 +433,7 @@ func bind(p_data: DataLoader, p_state: GameState) -> void:
 	ReportPanel.reset_view_state()
 	RivalryPanel.reset_view_state()
 	ResearchSetupView.reset_view_state()
+	EstatePanel.reset_view_state()
 	_talent_tab = 1
 	_poach_target_room = "lab"
 	_rivalry_tab = 0

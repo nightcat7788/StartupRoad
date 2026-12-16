@@ -66,7 +66,7 @@ static func render_factory(
 			unlocked_foundries.append(ef_d)
 
 	# 1 行核心脉搏顶栏
-	box.add_child(_build_factory_pulse_bar(state, factories.size(), total_cap, avail_cap, disc_pct, af_mult))
+	box.add_child(_build_factory_pulse_bar(state, factories.size(), total_cap, avail_cap, disc_pct, af_mult, on_goto_map))
 
 	# 产能实时监控条（含「一键排满高利 OEM」与「地图扩建工厂 →」）
 	var cap_bar: UiWidgets.FactoryCapacityBar = null
@@ -196,7 +196,7 @@ static func _rerender_factory_in_place(ctx: Dictionary, keep_scroll: bool) -> vo
 		UiWidgets.enforce_touch_targets(box)
 
 
-static func _build_factory_pulse_bar(state: GameState, factory_cnt: int, total_cap: int, avail_cap: int, disc_pct: int, af_mult: float) -> PanelContainer:
+static func _build_factory_pulse_bar(state: GameState, factory_cnt: int, total_cap: int, avail_cap: int, disc_pct: int, af_mult: float, on_goto_map: Callable = Callable()) -> PanelContainer:
 	var bar: PanelContainer = PanelContainer.new()
 	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_theme_stylebox_override("panel", UiWidgets.make_recessed_bay(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 12, 7))
@@ -233,6 +233,14 @@ static func _build_factory_pulse_bar(state: GameState, factory_cnt: int, total_c
 		vl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		cell.add_child(vl)
 		hb.add_child(cell)
+	if total_cap <= 0 and on_goto_map.is_valid():
+		var b_gm: Button = Button.new()
+		b_gm.text = "地图建厂 →"
+		b_gm.custom_minimum_size = Vector2(96.0, ThemeFactory.eff_btn_height(26.0))
+		b_gm.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		UiWidgets.style_console_key(b_gm, false, ThemeFactory.COL_GOLD, true)
+		b_gm.pressed.connect(on_goto_map)
+		hb.add_child(b_gm)
 	return bar
 
 

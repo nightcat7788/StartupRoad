@@ -119,8 +119,8 @@ static func _render_staff_tab(
 		empty_bar.add_child(_build_team_manage_menu(state, low_loy, on_notify))
 		empty_bar.add_child(_fit_label(UiWidgets.make_label("暂无在职员工", 12, ThemeFactory.COL_MUTED)))
 		var go_mkt: Callable = func() -> void: narrow_detail_open = false; _left_scroll_y = 0; on_tab.call(1)
-		left_vbox.add_child(UiWidgets.make_empty_state("尚未招募核心团队成员", "先前往【海淀人才市场】签下首批研发与销售骨干。", "前往海淀人才市场 →", go_mkt))
-		right_vbox.add_child(UiWidgets.make_empty_state("等待首位伙伴加入", "团队就位后，可在此检视能力结构、调配部门、谈心攻坚或授予期权。", "去人才市场直招 →", go_mkt))
+		left_vbox.add_child(_make_empty_cta("尚未招募核心团队成员", "先前往【海淀人才市场】签下首批研发与销售骨干。", "前往海淀人才市场 →", go_mkt))
+		right_vbox.add_child(_make_empty_cta("等待首位伙伴加入", "团队就位后，可在此检视能力结构、调配部门、谈心攻坚或授予期权。", "去人才市场直招 →", go_mkt))
 		return
 
 	var cnts: Dictionary = _count_depts(state.staff, true)
@@ -141,7 +141,7 @@ static func _render_staff_tab(
 		left_vbox.add_child(warn_bar)
 		var whb: HBoxContainer = _hbox(6, warn_bar)
 		whb.add_child(_fit_label(UiWidgets.make_label("挖角预警：%d人忠诚<60" % low_loy.size(), 12, ThemeFactory.COL_RED_DARK, true), false, "可能被竞品高薪挖走：%s" % "、".join(low_names)))
-		var b_stab: Button = _make_btn("一键加薪稳忠", 26.0, "为所有忠诚度 < 60 的员工统一加薪 12%（%s）" % "、".join(low_names))
+		var b_stab: Button = _make_btn("一键加薪稳忠", 26.0, "为所有忠诚度 < 60 的员工统一加薪 12%%（%s）" % "、".join(low_names))
 		ThemeFactory.style_accent_button(b_stab, ThemeFactory.COL_RED_DARK, ThemeFactory.COL_RED, Color.WHITE, 7)
 		b_stab.pressed.connect(func() -> void: on_notify.call(TalentSim.stabilize_low_loyalty_staff(state, 60, 0.12), "cash"))
 		whb.add_child(b_stab)
@@ -152,7 +152,7 @@ static func _render_staff_tab(
 			staff_filtered.append(sm)
 	_sort_talents(staff_filtered, sort_mode)
 	if staff_filtered.is_empty():
-		left_vbox.add_child(UiWidgets.make_empty_state("当前筛选无匹配员工", "共 %d 名在职员工，切换筛选条件即可查看。" % state.staff.size(), "显示全部成员", func() -> void: dept_filter = "all"; _left_scroll_y = 0; on_tab.call(0)))
+		left_vbox.add_child(_make_empty_cta("当前筛选无匹配员工", "共 %d 名在职员工，切换筛选条件即可查看。" % state.staff.size(), "显示全部成员", func() -> void: dept_filter = "all"; _left_scroll_y = 0; on_tab.call(0)))
 		right_vbox.add_child(UiWidgets.make_empty_state("左侧暂无可检视成员", "请点击「显示全部成员」或切换部门芯片。"))
 		return
 
@@ -213,7 +213,7 @@ static func _render_market_tab(
 	_sort_talents(filtered, mkt_sort_mode)
 
 	if filtered.is_empty():
-		left_vbox.add_child(UiWidgets.make_empty_state(
+		left_vbox.add_child(_make_empty_cta(
 			"当前筛选暂无候选人", "可切换筛选芯片，或前往友商名将录高薪挖角。",
 			"查看全部候选" if not all_cands.is_empty() else "查看友商名将录 →",
 			func() -> void:
@@ -264,7 +264,7 @@ static func _render_legends_tab(
 ) -> void:
 	if leg_cands.is_empty():
 		left_vbox.add_child(UiWidgets.make_empty_state("友商现役传奇已悉数招揽", "当前年代所有已履新传奇名将均已为您效力！"))
-		right_vbox.add_child(UiWidgets.make_empty_state("中关村名将悉数归心", "可返回【在职核心团队】任命高管内阁（CTO / COO / CFO）。", "返回核心团队 →", func() -> void: narrow_detail_open = false; on_tab.call(0)))
+		right_vbox.add_child(_make_empty_cta("中关村名将悉数归心", "可返回【在职核心团队】任命高管内阁（CTO / COO / CFO）。", "返回核心团队 →", func() -> void: narrow_detail_open = false; on_tab.call(0)))
 		return
 
 	var cnts: Dictionary = _count_depts(leg_cands, false)
@@ -290,7 +290,7 @@ static func _render_legends_tab(
 	_sort_talents(filtered, leg_sort_mode)
 
 	if filtered.is_empty():
-		left_vbox.add_child(UiWidgets.make_empty_state("当前筛选无匹配名将", "可切换筛选芯片浏览全部 %d 位现役传奇。" % leg_cands.size(), "显示全部名将", func() -> void: leg_filter = "all"; _left_scroll_y = 0; on_tab.call(2)))
+		left_vbox.add_child(_make_empty_cta("当前筛选无匹配名将", "可切换筛选芯片浏览全部 %d 位现役传奇。" % leg_cands.size(), "显示全部名将", func() -> void: leg_filter = "all"; _left_scroll_y = 0; on_tab.call(2)))
 		right_vbox.add_child(UiWidgets.make_empty_state("暂无匹配名将", "请切换左侧筛选条件查看现役传奇档案。"))
 		return
 
@@ -798,6 +798,18 @@ static func _vbox(sep: int, parent: Node = null) -> VBoxContainer:
 	if parent != null:
 		parent.add_child(vb)
 	return vb
+
+
+static func _make_empty_cta(title: String, hint: String, btn_text: String, on_click: Callable) -> PanelContainer:
+	var pc: PanelContainer = UiWidgets.make_empty_state(title, hint)
+	var vb: VBoxContainer = pc.get_child(0) as VBoxContainer
+	if vb != null and not btn_text.is_empty() and on_click.is_valid():
+		var b: Button = _make_btn(btn_text, 28.0)
+		b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		ThemeFactory.style_accent_button(b, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
+		b.pressed.connect(on_click)
+		vb.add_child(b)
+	return pc
 
 
 static func _make_btn(text_s: String, min_h: float, tip: String = "") -> Button:

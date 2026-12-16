@@ -2273,7 +2273,14 @@ static func make_master_detail_split(
 	min_height: float = 440.0,
 	ctrl_name: String = "MasterDetailSplit"
 ) -> Dictionary:
-	var is_narrow: bool = vp_w < MASTER_DETAIL_NARROW_BP
+	var eff_w: float = vp_w
+	if eff_w >= MASTER_DETAIL_NARROW_BP:
+		var ml: MainLoop = Engine.get_main_loop()
+		if ml is SceneTree:
+			var rw: Window = (ml as SceneTree).root
+			if rw != null and rw.size.x >= 320:
+				eff_w = minf(eff_w, float(rw.size.x))
+	var is_narrow: bool = eff_w < MASTER_DETAIL_NARROW_BP
 	var l_ratio: float = clampf(left_ratio, 0.20, 0.70)
 	var eff_min_h: float = maxf(0.0, min_height)
 
