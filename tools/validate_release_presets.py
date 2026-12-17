@@ -122,21 +122,26 @@ def main() -> int:
                     f"preset.{idx} ({pname}) version/code='{vcode_raw}' != expected '{expected_and_code}'"
                 )
 
-            min_sdk_raw = _unquote(opts.get("gradle_build/min_sdk", ""))
-            tgt_sdk_raw = _unquote(opts.get("gradle_build/target_sdk", ""))
-            if not min_sdk_raw.isdigit() or int(min_sdk_raw) < 24:
-                errors.append(
-                    f"preset.{idx} ({pname}) gradle_build/min_sdk='{min_sdk_raw}' must be explicitly >= 24"
-                )
-            if not tgt_sdk_raw.isdigit() or int(tgt_sdk_raw) < 34:
-                errors.append(
-                    f"preset.{idx} ({pname}) gradle_build/target_sdk='{tgt_sdk_raw}' must be explicitly >= 34"
-                )
-
             use_gradle = opts.get("gradle_build/use_gradle_build", "").lower() == "true"
             exp_fmt = opts.get("gradle_build/export_format", "")
             pkg_signed = opts.get("package/signed", "").lower() == "true"
             exp_path = _unquote(meta.get("export_path", ""))
+            min_sdk_raw = _unquote(opts.get("gradle_build/min_sdk", ""))
+            tgt_sdk_raw = _unquote(opts.get("gradle_build/target_sdk", ""))
+            if use_gradle:
+                if not min_sdk_raw.isdigit() or int(min_sdk_raw) < 24:
+                    errors.append(
+                        f"preset.{idx} ({pname}) gradle_build/min_sdk='{min_sdk_raw}' must be explicitly >= 24"
+                    )
+                if not tgt_sdk_raw.isdigit() or int(tgt_sdk_raw) < 36:
+                    errors.append(
+                        f"preset.{idx} ({pname}) gradle_build/target_sdk='{tgt_sdk_raw}' must be explicitly >= 36 (2026 Google Play requirement)"
+                    )
+            else:
+                if min_sdk_raw or tgt_sdk_raw:
+                    errors.append(
+                        f"preset.{idx} ({pname}) non-Gradle Android preset must leave min_sdk/target_sdk empty for Godot 4.3 template export"
+                    )
             if use_gradle and exp_fmt == "1" and pkg_signed:
                 aab_preset_found = True
                 if not exp_path.endswith(".aab"):
@@ -192,8 +197,11 @@ def main() -> int:
         ps_text = build_ps1.read_text(encoding="utf-8")
         required_tokens = [
             ("SignCertThumbprint", "Windows Authenticode signing parameter"),
+            ("ZGC_WIN_SIGN_THUMBPRINT", "Windows env-var signing hook"),
+            ("RequireStoreSigning", "Strict store signing guard"),
             ("signtool", "Windows Authenticode signtool invocation"),
             ("rcodesign", "macOS rcodesign signing invocation"),
+            ("ZGC_MAC_NOTARY_API_KEY", "macOS notarization env-var hook"),
             ("AndroidFormat", "AndroidFormat parameter"),
             ("'Apk'", "AndroidFormat Apk option"),
             ("'Aab'", "AndroidFormat Aab option"),
@@ -205,6 +213,12 @@ def main() -> int:
         for tok, desc in required_tokens:
             if tok not in ps_text:
                 errors.append(f"build_release.ps1 missing {desc} ('{tok}')")
+
+    # 5. Single authoritative RELEASE_CHECKLIST.md (no duplicate under godot_v2/)
+    if not (REPO_ROOT / "docs" / "RELEASE_CHECKLIST.md").is_file():
+        errors.append("Missing unified docs/RELEASE_CHECKLIST.md")
+    if (GODOT_ROOT / "RELEASE_CHECKLIST.md").exists():
+        errors.append("Duplicate godot_v2/RELEASE_CHECKLIST.md found; consolidate into docs/RELEASE_CHECKLIST.md")
 
     if errors:
         print(f"RELEASE PRESET VALIDATION FAILED ({len(errors)} errors):", file=sys.stderr)

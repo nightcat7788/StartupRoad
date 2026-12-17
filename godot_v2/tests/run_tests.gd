@@ -915,9 +915,16 @@ func _init() -> void:
 		if String(MarketSim.catalog_trend_tag(st_mkt28, data, p_hot).get("code", "")) != "hotspot":
 			continue
 		var hot_eco: Dictionary = MarketSim.estimate_catalog_economics(st_mkt28, data, p_hot)
-		var hot_raw: int = maxi(8, int(round((14.0 + float(p_hot.get("quality", 55)) * 0.34) * sqrt(EstateSim.era_market_scale(st_mkt28.year)) * 1.24 * float(MarketSim.seasonal_demand_info(st_mkt28.month).get("mult", 1.0)))))
-		var hot_cap: int = maxi(12, int(round(float(EstateSim.total_store_capacity(st_mkt28)) / 2.0 * 1.15)))
-		_assert(int(hot_eco.get("est_monthly_units", 0)) == mini(hot_cap, hot_raw), "V2.8 Agency: hotspot tag actually applies its 1.24x economics multiplier")
+		var virt_hot: Dictionary = {
+			"pid": int(p_hot.get("pid", -1)), "category_id": int(p_hot.get("category_id", 0)),
+			"cost_price": int(p_hot.get("cost_price", 100)), "retail_price": int(p_hot.get("retail_price", 100)),
+			"sell_price": int(p_hot.get("retail_price", 100)), "quality": int(p_hot.get("quality", 50)),
+			"awareness": 49.0, "ad_tier": 0, "total_sold": 0, "exclusive": false,
+		}
+		var hot_exp: Dictionary = MarketSim.agency_expected_monthly_units(st_mkt28, data, virt_hot, false, 45.0, 1.0)
+		var hot_raw: int = maxi(1, int(round(float(hot_exp["raw_base"]) * 1.02)))
+		var hot_cap: int = EstateSim.total_store_capacity(st_mkt28)
+		_assert(int(hot_eco.get("est_monthly_units", 0)) == mini(hot_cap, hot_raw), "V2.8 Agency: estimate_catalog_economics matches unified agency_expected_monthly_units formula")
 		hot_contract_tested = true
 	_assert(hot_contract_tested, "V2.8 Agency: initial catalog exposes hotspot products for UI filter contract")
 	MarketSim.sign_agency(st_mkt28, data, int((cat_avail28[0] as Dictionary)["pid"]), 10)
@@ -1668,7 +1675,7 @@ func _run_late_game_and_polish_unit_tests(data: DataLoader) -> void:
 	_assert(String(ev_2pil.get("grade", "")) == "SSS" and not bool(ev_2pil.get("sss_pillar_capped", true)) and int(ev_2pil.get("sss_pillars_met", 0)) == 2,
 		"SSS Dual-Pillar Guard: adding 2nd pillar (overseas) unlocks SSS cleanly (grade=%s met=%d)" % [String(ev_2pil.get("grade", "")), int(ev_2pil.get("sss_pillars_met", 0))])
 
-	# 4. Nit #3: scaled_event_cash 当 cash <= 0 且非正向奖励时返回 0；正向奖励不受影响
+	# 4. Nit #3 修复（防负债免疫）：scaled_event_cash 当 cash <= 0 且非正向奖励时返回 20% 应急/违约最低底线；正向奖励不受影响；正现金仍封顶 <=35%
 	var st_zero: GameState = TurnEngine.create_new_game(data, "comeback", "零现金测企", 26804)
 	st_zero.cash = 0
 	var c_zero: int = NpcEventSim.scaled_event_cash(st_zero, 5000, "medium", false)
@@ -1676,8 +1683,84 @@ func _run_late_game_and_polish_unit_tests(data: DataLoader) -> void:
 	st_zero.cash = -18000
 	var c_neg: int = NpcEventSim.scaled_event_cash(st_zero, 5000, "major", false)
 	var r_neg: int = NpcEventSim.scaled_event_cash(st_zero, 5000, "major", true)
-	_assert(c_zero == 0 and c_neg == 0 and r_zero >= 5000 and r_neg >= 5000,
-		"Nit #3 scaled_event_cash: cash<=0 returns 0 for expenses (%d/%d) while preserving rewards (%d/%d)" % [c_zero, c_neg, r_zero, r_neg])
+	var c_tiny: int = NpcEventSim.scaled_event_cash(st_zero, 300, "minor", false)
+	_assert(c_zero == 1000 and c_neg == 1000 and c_tiny == 100 and r_zero >= 5000 and r_neg >= 5000,
+		"Nit #3 Fix scaled_event_cash: cash<=0 enforces 20%% floor (min 100) for expenses (%d/%d/%d) while preserving rewards (%d/%d)" % [c_zero, c_neg, c_tiny, r_zero, r_neg])
+
+	# 5. G1 海外市场真实盈亏（合规运营成本 + 36 月新鲜度衰减 + 亏损月份扣现记 opex）与 withdraw_overseas_market 撤出止损
+	var st_ov_loss: GameState = TurnEngine.create_new_game(data, "tsinghua", "出海止损测企", 26805, 1, "2010")
+	st_ov_loss.year = 2021
+	st_ov_loss.month = 6
+	st_ov_loss.turn_index = (2021 - 1984) * 12 + 5
+	st_ov_loss.cash = 50000000
+	st_ov_loss.reputation = 88
+	st_ov_loss.overseas_markets = ["eu", "na"]
+	st_ov_loss.overseas_revenue_total = 1234567
+	# 老化且品类不匹配的低销自研产品：触发 -40% 新鲜度衰减与低适配度，毛利远低于 EU+NA 合规月费 -> 必发生真实单月亏损
+	st_ov_loss.own_products = [
+		{"id": 11, "name": "老化外设 1.0", "category_id": 7, "kind": "hardware", "version": 1, "weighted_score": 76, "quality": 76, "base_price": 1200, "sell_price": 1200, "unit_cost": 700, "stock": 50, "awareness": 40.0, "age_months": 48, "last_month_sold": 10, "obsolete": false},
+	]
+	var ov_info_loss: Array = IndustrySim.overseas_market_info(st_ov_loss, data)
+	var eu_meta: Dictionary = {}
+	for ov_i in ov_info_loss:
+		if String((ov_i as Dictionary).get("id", "")) == "eu":
+			eu_meta = ov_i as Dictionary
+	_assert(int(eu_meta.get("est_monthly_maint", 0)) > 0 and not String(eu_meta.get("affinity_hint", "")).is_empty() and bool(eu_meta.get("is_stale", false)) and int(eu_meta.get("est_monthly_net", 0)) < 0,
+		"G1 Overseas Meta: exposes est_monthly_maint(%d), affinity_hint, is_stale and negative est_monthly_net(%d)" % [int(eu_meta.get("est_monthly_maint", 0)), int(eu_meta.get("est_monthly_net", 0))])
+	st_ov_loss.reset_month_ledger()
+	var cash_pre_ov: int = st_ov_loss.cash
+	var ov_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	ov_rng.seed = 26805
+	var ov_evs: Array = []
+	var ov_net_m: int = IndustrySim._step_overseas_monthly(st_ov_loss, data, ov_rng, ov_evs)
+	var ov_opex: int = int(st_ov_loss.month_ledger.get("operating_expense", 0))
+	var has_loss_ev: bool = false
+	for oe in ov_evs:
+		if String((oe as Dictionary).get("type", "")) == "overseas_loss":
+			has_loss_ev = true
+	_assert(ov_net_m < 0 and st_ov_loss.cash == cash_pre_ov + ov_net_m and ov_opex > 0 and has_loss_ev,
+		"G1 Overseas Loss: stale/mismatched overseas month records real net loss (%d), deducts cash, books opex (%d) and emits overseas_loss" % [ov_net_m, ov_opex])
+	var wd_r: Dictionary = IndustrySim.withdraw_overseas_market(st_ov_loss, "na")
+	var wd_dup: Dictionary = IndustrySim.withdraw_overseas_market(st_ov_loss, "na")
+	_assert(bool(wd_r.get("ok", false)) and not bool(wd_dup.get("ok", true)) and not st_ov_loss.overseas_markets.has("na") and st_ov_loss.overseas_revenue_total == 1234567,
+		"G1 Withdraw Stop-Loss: withdraw_overseas_market removes NA, rejects duplicate withdraw, and preserves historical overseas_revenue_total")
+
+	# 6. G3 平台生态友商补贴抢人事件（eco_clash_2017 / eco_clash_2021）三选项与现金严审
+	var st_clash: GameState = TurnEngine.create_new_game(data, "tsinghua", "生态抢人测企", 26806, 1, "2010")
+	st_clash.year = 2017
+	st_clash.month = 5
+	st_clash.turn_index = (2017 - 1984) * 12 + 4
+	st_clash.ecosystem_level = 2
+	st_clash.ecosystem_devs = 200
+	st_clash.cash = 50000000
+	st_clash.pending_era_event = {}
+	var clash_evs: Array = []
+	IndustrySim._check_late_game_decisions(st_clash, data, clash_evs)
+	var clash_ev: Dictionary = st_clash.pending_era_event
+	_assert(String(clash_ev.get("id", "")) == "eco_clash_2017" and int(clash_ev.get("neutral_idx", -1)) == 0 and String(clash_ev.get("art_key", "")) == "event_ai_compute" and (clash_ev.get("choices", []) as Array).size() == 3,
+		"G3 Eco Clash Trigger: spawns eco_clash_2017 with neutral_idx=0, art_key=event_ai_compute and 3 choices (got id=%s)" % String(clash_ev.get("id", "")))
+	# 分支 0（坚守毛利不跟进）：免费，开发者流失 20%，护城河 6 个月减半
+	var st_c0: GameState = GameState.from_dict(st_clash.to_dict())
+	var r_c0: Dictionary = ProgressionSim.apply_era_choice(st_c0, 0, data)
+	_assert(bool(r_c0.get("ok", false)) and st_c0.ecosystem_devs == 160 and is_equal_approx(IndustrySim.ecosystem_demand_shield(st_c0), 0.06),
+		"G3 Eco Clash Choice 0 (Hold): free, devs 200->%d (-20%%), Lv2 shield halved to %.2f" % [st_c0.ecosystem_devs, IndustrySim.ecosystem_demand_shield(st_c0)])
+	# 分支 1（对等补贴）：现金不足严审拒绝，现金充足保住开发者并 +15% & 声望 +2
+	var st_c1_poor: GameState = GameState.from_dict(st_clash.to_dict())
+	st_c1_poor.cash = 1000
+	var r_c1_poor: Dictionary = ProgressionSim.apply_era_choice(st_c1_poor, 1, data)
+	_assert(not bool(r_c1_poor.get("ok", true)) and st_c1_poor.cash == 1000 and st_c1_poor.ecosystem_devs == 200,
+		"G3 Eco Clash Choice 1 (Poor Guard): rejects unaffordable match subsidy without mutating state")
+	var st_c1: GameState = GameState.from_dict(st_clash.to_dict())
+	var c1_cash0: int = st_c1.cash
+	var c1_rep0: float = st_c1.rep_value()
+	var r_c1: Dictionary = ProgressionSim.apply_era_choice(st_c1, 1, data)
+	_assert(bool(r_c1.get("ok", false)) and st_c1.cash < c1_cash0 and st_c1.ecosystem_devs == 230 and st_c1.rep_value() > c1_rep0,
+		"G3 Eco Clash Choice 1 (Match): spends cash, grows devs 200->%d (+15%%) and raises rep" % st_c1.ecosystem_devs)
+	# 分支 2（开源核心工具链）：6 个月分成减半 + 开发者 +30% + 永久开源增速旗标
+	var st_c2: GameState = GameState.from_dict(st_clash.to_dict())
+	var r_c2: Dictionary = ProgressionSim.apply_era_choice(st_c2, 2, data)
+	_assert(bool(r_c2.get("ok", false)) and st_c2.ecosystem_devs == 260 and bool(st_c2.story_flags.get("eco_open_toolchain", false)) and int(st_c2.story_flags.get("eco_rev_halved_until", -1)) == st_c2.turn_index + 6,
+		"G3 Eco Clash Choice 2 (Open Toolchain): boosts devs 200->%d (+30%%), sets eco_open_toolchain & 6m rev halve" % st_c2.ecosystem_devs)
 
 
 func _run_43_year_route(data: DataLoader, protag_id: String, seed_v: int, doctrine_plan: String = "industrial") -> GameState:

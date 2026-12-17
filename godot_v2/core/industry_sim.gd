@@ -124,12 +124,15 @@ const OVERSEAS_REGIONS: Array = [
 		"req_own_count": 1,
 		"req_own_score": 75,
 		"base_cost": 260000,
+		"maint_base": 9000,
 		"margin_rate": 0.14,
 		"tariff_risk": 0.08,
 		"vol_lo": 0.88,
 		"vol_hi": 1.18,
+		"favored_cats": [2, 7, 9, 15, 17, 18],
+		"affinity_hint": "偏消费硬件 / 智能手机 / 互联网应用",
 		"rep_reward": 3,
-		"desc": "人口与移动互联红利旺盛，准入门槛温和，适合作为出海首站；需留意汇率轻度波动。",
+		"desc": "人口与移动互联红利旺盛，月运维成本较低，适合消费硬件与移动终端作为出海首站；若产品长期不迭代仍可能转亏。",
 	},
 	{
 		"id": "eu",
@@ -140,12 +143,15 @@ const OVERSEAS_REGIONS: Array = [
 		"req_own_count": 2,
 		"req_own_score": 80,
 		"base_cost": 450000,
+		"maint_base": 18000,
 		"margin_rate": 0.18,
 		"tariff_risk": 0.12,
 		"vol_lo": 0.84,
 		"vol_hi": 1.16,
+		"favored_cats": [0, 1, 3, 5, 6, 17, 19],
+		"affinity_hint": "偏企业软件 / 系统工具 / 云计算合规",
 		"rep_reward": 4,
-		"desc": "高客单价高毛利成熟市场，数据合规审查严格，前期投入较高但回报稳健。",
+		"desc": "高客单价成熟市场，但本地数据合规与法务月费高昂；需以企业软件与云计算旗舰支撑方能稳定盈利。",
 	},
 	{
 		"id": "na",
@@ -156,12 +162,15 @@ const OVERSEAS_REGIONS: Array = [
 		"req_own_count": 3,
 		"req_own_score": 84,
 		"base_cost": 720000,
+		"maint_base": 26000,
 		"margin_rate": 0.24,
 		"tariff_risk": 0.20,
 		"vol_lo": 0.76,
 		"vol_hi": 1.26,
+		"favored_cats": [6, 16, 19, 20],
+		"affinity_hint": "偏 ≥82 分旗舰 / 芯片 / 云计算 / AI 算力",
 		"rep_reward": 5,
-		"desc": "全球最大高端科技与算力市场，利润率丰厚，但面临关税与贸易周期波动。",
+		"desc": "全球最大高端科技市场，毛利空间丰厚但渠道营销月费极高且关税冲击频繁，遇冲击或产品老化极易单月亏损。",
 	},
 ]
 
@@ -966,6 +975,12 @@ static func apply_choice_action(state: GameState, data: DataLoader, ch: Dictiona
 			return _act_late_ai_open(state, ch)
 		"late_ai_gov":
 			return _act_late_ai_gov(state, ch)
+		"eco_clash_hold":
+			return _act_eco_clash_hold(state, ch)
+		"eco_clash_match":
+			return _act_eco_clash_match(state, ch)
+		"eco_clash_open_tools":
+			return _act_eco_clash_open_tools(state, ch)
 	return {"ok": true, "msg": ""}
 
 
@@ -1343,14 +1358,17 @@ static func active_summary(state: GameState) -> Dictionary:
 static func ecosystem_demand_shield(state: GameState) -> float:
 	if state == null:
 		return 0.0
+	var base_shield: float = 0.0
 	match clampi(state.ecosystem_level, 0, 3):
 		1:
-			return 0.06
+			base_shield = 0.06
 		2:
-			return 0.12
+			base_shield = 0.12
 		3:
-			return 0.18
-	return 0.0
+			base_shield = 0.18
+	if base_shield > 0.0 and int(state.story_flags.get("eco_shield_halved_until", -1)) >= state.turn_index:
+		return base_shield * 0.5
+	return base_shield
 
 
 static func _count_active_high_own(state: GameState, min_score: int) -> int:
@@ -1511,6 +1529,8 @@ static func _step_ecosystem_monthly(state: GameState, _data: DataLoader, rng: Ra
 			base_gain = int(round(float(base_gain) * 1.25))
 		if bool(state.story_flags.get("late_ai_open_base", false)):
 			base_gain = int(round(float(base_gain) * 1.20))
+		if bool(state.story_flags.get("eco_open_toolchain", false)):
+			base_gain = int(round(float(base_gain) * 1.20))
 		if state.ecosystem_devs < dev_cap:
 			state.ecosystem_devs = mini(dev_cap, state.ecosystem_devs + maxi(2, base_gain))
 
@@ -1519,6 +1539,9 @@ static func _step_ecosystem_monthly(state: GameState, _data: DataLoader, rng: Ra
 	var gross_rev: int = int(round(float(state.ecosystem_devs) * float(int(tier["rev_per_dev"])) * mkt_s * (1.0 + 0.08 * float(mini(5, high_own))) * rng.randf_range(0.94, 1.08)))
 	if active_own <= 0:
 		gross_rev = int(round(float(gross_rev) * 0.35))
+	var rev_halved: bool = int(state.story_flags.get("eco_rev_halved_until", -1)) >= state.turn_index
+	if rev_halved:
+		gross_rev = int(round(float(gross_rev) * 0.50))
 	var maint_fee: int = int(round(float(int(tier["maint_base"])) * ops_m * (1.0 + float(state.ecosystem_devs) / 2500.0)))
 	var net_eco: int = gross_rev - maint_fee
 
@@ -1550,11 +1573,102 @@ static func _step_ecosystem_monthly(state: GameState, _data: DataLoader, rng: Ra
 
 # ---------- L2 · 全球化出海远征（2016+） ----------
 
+static func _overseas_region_maint(state: GameState, rdef: Dictionary) -> int:
+	var ops_m: float = EstateSim.era_ops_mult(state.year) if state != null else 1.0
+	var base_m: int = int(rdef.get("maint_base", 15000))
+	return maxi(1000, int(round(float(base_m) * ops_m / 1000.0)) * 1000)
+
+
+static func _overseas_own_portfolio_stats(state: GameState) -> Dictionary:
+	var active_own_cnt: int = 0
+	var own_gp_base: int = 0
+	var has_fresh: bool = false
+	for op_v in state.own_products:
+		var op: Dictionary = op_v as Dictionary
+		if bool(op.get("obsolete", false)):
+			continue
+		active_own_cnt += 1
+		if int(op.get("age_months", 99)) <= 36:
+			has_fresh = true
+		var sold_u: int = maxi(0, int(op.get("last_month_sold", 0)))
+		var unit_m: int = maxi(0, int(op.get("sell_price", 0)) - int(op.get("unit_cost", 0)))
+		own_gp_base += sold_u * unit_m
+	if active_own_cnt > 0 and own_gp_base <= 0:
+		# 首月刚上架尚无 last_month_sold 时，按在售自研规模给温和出海基数
+		own_gp_base = mini(active_own_cnt, 4) * int(round(14000.0 * EstateSim.era_ops_mult(state.year)))
+	var is_stale: bool = active_own_cnt > 0 and not has_fresh
+	var fresh_mult: float = 0.60 if is_stale else 1.0
+	return {
+		"active_own_cnt": active_own_cnt,
+		"own_gp_base": own_gp_base,
+		"has_fresh": has_fresh,
+		"is_stale": is_stale,
+		"fresh_mult": fresh_mult,
+	}
+
+
+static func _overseas_region_affinity(state: GameState, rdef: Dictionary) -> Dictionary:
+	if state == null or rdef.is_empty():
+		return {"mult": 1.0, "match_ratio": 0.0}
+	var rid: String = String(rdef.get("id", ""))
+	var fav_cats: Array = rdef.get("favored_cats", []) as Array
+	var total_w: float = 0.0
+	var match_w: float = 0.0
+	for op_v in state.own_products:
+		var op: Dictionary = op_v as Dictionary
+		if bool(op.get("obsolete", false)):
+			continue
+		var sold_u: int = maxi(0, int(op.get("last_month_sold", 0)))
+		var unit_m: int = maxi(0, int(op.get("sell_price", 0)) - int(op.get("unit_cost", 0)))
+		var w: float = float(sold_u * unit_m) if (sold_u > 0 and unit_m > 0) else maxf(1000.0, float(op.get("base_price", 1000)))
+		total_w += w
+		var cid: int = int(op.get("category_id", -1))
+		var sc: int = int(op.get("weighted_score", 0))
+		var in_fav: bool = _has_cat(fav_cats, cid)
+		var fit: float = 0.0
+		if rid == "na":
+			if in_fav and sc >= 82:
+				fit = 1.0
+			elif sc >= 82:
+				fit = 0.85
+			elif in_fav:
+				fit = 0.65
+		else:
+			if in_fav:
+				fit = 1.0
+			elif rid == "eu" and String(op.get("kind", "")) == "software":
+				fit = 0.65
+		match_w += w * fit
+	if total_w <= 0.0:
+		return {"mult": 0.0, "match_ratio": 0.0}
+	var ratio: float = clampf(match_w / total_w, 0.0, 1.0)
+	var mult: float = lerpf(0.75, 1.20, ratio)
+	return {"mult": snappedf(mult, 0.01), "match_ratio": snappedf(ratio, 0.01)}
+
+
+static func _effective_overseas_rate(state: GameState, rdef: Dictionary) -> float:
+	var rid: String = String(rdef.get("id", ""))
+	var rate: float = float(rdef.get("margin_rate", 0.14))
+	if state != null:
+		if rid == "sea" and bool(state.story_flags.get("late_sea_direct", false)):
+			rate += 0.03
+		if rid == "eu" and bool(state.story_flags.get("late_eu_compliance", false)):
+			rate += 0.02
+	return rate
+
+
 static func overseas_market_info(state: GameState, _data: DataLoader = null) -> Array:
 	var out: Array = []
 	if state == null:
 		return out
 	var ops_m: float = EstateSim.era_ops_mult(state.year)
+	var pf: Dictionary = _overseas_own_portfolio_stats(state)
+	var active_own_cnt: int = int(pf["active_own_cnt"])
+	var own_gp_base: int = int(pf["own_gp_base"])
+	var is_stale: bool = bool(pf["is_stale"])
+	var fresh_mult: float = float(pf["fresh_mult"])
+	var last_pnl_raw: Variant = state.story_flags.get("overseas_last_pnl", {})
+	var last_pnl_map: Dictionary = (last_pnl_raw as Dictionary) if (last_pnl_raw is Dictionary) else {}
 	for r_v in OVERSEAS_REGIONS:
 		var r: Dictionary = r_v as Dictionary
 		var rid: String = String(r["id"])
@@ -1563,7 +1677,15 @@ static func overseas_market_info(state: GameState, _data: DataLoader = null) -> 
 		var req_cnt: int = int(r["req_own_count"])
 		var req_sc: int = int(r["req_own_score"])
 		var cost: int = int(round(float(int(r["base_cost"])) * ops_m / 10000.0)) * 10000
+		var est_maint: int = _overseas_region_maint(state, r)
+		var aff: Dictionary = _overseas_region_affinity(state, r)
+		var aff_mult: float = float(aff["mult"])
+		var eff_rate: float = _effective_overseas_rate(state, r)
+		var est_gross: int = clampi(int(round(float(own_gp_base) * eff_rate * aff_mult * fresh_mult)), 0, int(round(float(own_gp_base) * 0.42))) if active_own_cnt > 0 else 0
+		var est_net: int = est_gross - est_maint
+		var last_rec: Dictionary = (last_pnl_map.get(rid, {}) as Dictionary) if last_pnl_map.has(rid) else {}
 		var expanded: bool = state.overseas_markets.has(rid)
+		var last_net: int = int(last_rec.get("net", est_net)) if (expanded and not last_rec.is_empty()) else est_net
 		var unlocked: bool = state.year >= req_year
 		var cur_own: int = _count_active_high_own(state, req_sc)
 		var reason: String = ""
@@ -1585,8 +1707,18 @@ static func overseas_market_info(state: GameState, _data: DataLoader = null) -> 
 			"unlocked": unlocked,
 			"expanded": expanded,
 			"cost": cost,
+			"est_monthly_maint": est_maint,
 			"margin_rate": float(r["margin_rate"]),
 			"tariff_risk": float(r["tariff_risk"]),
+			"favored_cats": (r.get("favored_cats", []) as Array).duplicate(),
+			"affinity_hint": String(r.get("affinity_hint", "")),
+			"affinity_mult": aff_mult,
+			"affinity_pct": int(round(aff_mult * 100.0)),
+			"is_stale": is_stale,
+			"est_monthly_gross": est_gross,
+			"est_monthly_net": est_net,
+			"last_monthly_net": last_net,
+			"can_withdraw": expanded,
 			"req_rep": req_rep,
 			"req_own_count": req_cnt,
 			"req_own_score": req_sc,
@@ -1639,68 +1771,141 @@ static func expand_overseas_market(state: GameState, data: DataLoader, region_id
 	}
 
 
+static func withdraw_overseas_market(state: GameState, region_id: String) -> Dictionary:
+	if state == null:
+		return {"ok": false, "msg": "无有效存档状态。"}
+	var idx: int = state.overseas_markets.find(region_id)
+	if idx < 0:
+		return {"ok": false, "msg": "当前未在【%s】开展海外业务，无需撤出。" % region_id}
+	var rdef: Dictionary = _region_def_by_id(region_id)
+	var r_name: String = String(rdef.get("name", region_id))
+	state.overseas_markets.remove_at(idx)
+	var last_pnl_raw: Variant = state.story_flags.get("overseas_last_pnl", {})
+	if last_pnl_raw is Dictionary:
+		var pnl_d: Dictionary = (last_pnl_raw as Dictionary).duplicate(true)
+		pnl_d.erase(region_id)
+		state.story_flags["overseas_last_pnl"] = pnl_d
+	state.add_chronicle("海外止损", "主动撤出【%s】海外运营，停缴月度合规与渠道支出（保留历史出海营收 %s，日后可重开）。" % [
+		r_name, ThemeFactory.fmt_compact_money(state.overseas_revenue_total)
+	])
+	return {
+		"ok": true,
+		"region_id": region_id,
+		"overseas_count": state.overseas_markets.size(),
+		"msg": "已撤出【%s】海外市场止损（历史累计出海营收 %s 已保留，日后满足条件可重新开拓）。" % [
+			r_name, ThemeFactory.fmt_compact_money(state.overseas_revenue_total)
+		],
+	}
+
+
 static func _step_overseas_monthly(state: GameState, _data: DataLoader, rng: RandomNumberGenerator, events: Array) -> int:
 	if state == null or state.overseas_markets.is_empty():
 		return 0
-	var active_own_cnt: int = 0
-	var own_gp_base: int = 0
-	for op_v in state.own_products:
-		var op: Dictionary = op_v as Dictionary
-		if bool(op.get("obsolete", false)):
-			continue
-		active_own_cnt += 1
-		var sold_u: int = maxi(0, int(op.get("last_month_sold", 0)))
-		var unit_m: int = maxi(0, int(op.get("sell_price", 0)) - int(op.get("unit_cost", 0)))
-		own_gp_base += sold_u * unit_m
-	if active_own_cnt <= 0:
-		return 0
-	if own_gp_base <= 0:
-		# 首月刚上架尚无 last_month_sold 时，按在售自研规模给温和出海基数
-		own_gp_base = mini(active_own_cnt, 4) * int(round(14000.0 * EstateSim.era_ops_mult(state.year)))
+	var pf: Dictionary = _overseas_own_portfolio_stats(state)
+	var active_own_cnt: int = int(pf["active_own_cnt"])
+	var own_gp_base: int = int(pf["own_gp_base"])
+	var is_stale: bool = bool(pf["is_stale"])
+	var fresh_mult: float = float(pf["fresh_mult"])
 
-	var total_ov: int = 0
+	var total_gross: int = 0
+	var total_maint: int = 0
 	var hit_tariff: bool = false
+	var last_pnl: Dictionary = {}
+	var loss_regions: PackedStringArray = PackedStringArray()
+
 	for rid_v in state.overseas_markets:
 		var rid: String = String(rid_v)
 		var rdef: Dictionary = _region_def_by_id(rid)
 		if rdef.is_empty():
 			continue
-		var rate: float = float(rdef["margin_rate"])
-		if rid == "sea" and bool(state.story_flags.get("late_sea_direct", false)):
-			rate += 0.03
-		if rid == "eu" and bool(state.story_flags.get("late_eu_compliance", false)):
-			rate += 0.02
+		var rate: float = _effective_overseas_rate(state, rdef)
+		var aff_mult: float = float(_overseas_region_affinity(state, rdef)["mult"])
 		var wave: float = rng.randf_range(float(rdef["vol_lo"]), float(rdef["vol_hi"]))
 		var risk: float = float(rdef["tariff_risk"])
 		var tariff_m: float = 1.0
+		var reg_tariff: bool = false
 		if rng.randf() < risk:
 			hit_tariff = true
+			reg_tariff = true
 			if (rid == "eu" and bool(state.story_flags.get("late_eu_compliance", false))) or (rid == "sea" and bool(state.story_flags.get("late_sea_direct", false))):
-				tariff_m = 0.90
+				tariff_m = 0.86
 			else:
-				tariff_m = 0.78
-		var reg_rev: int = int(round(float(own_gp_base) * rate * wave * tariff_m))
-		reg_rev = clampi(reg_rev, 0, int(round(float(own_gp_base) * 0.35)))
-		total_ov += reg_rev
+				tariff_m = 0.72
+		var reg_gross: int = 0
+		if active_own_cnt > 0 and own_gp_base > 0:
+			reg_gross = int(round(float(own_gp_base) * rate * aff_mult * fresh_mult * wave * tariff_m))
+			reg_gross = clampi(reg_gross, 0, int(round(float(own_gp_base) * 0.42)))
+		var reg_maint: int = _overseas_region_maint(state, rdef)
+		var reg_net: int = reg_gross - reg_maint
+		total_gross += reg_gross
+		total_maint += reg_maint
+		if reg_net < 0:
+			loss_regions.append(String(rdef.get("short_name", rid)))
+		last_pnl[rid] = {
+			"gross": reg_gross,
+			"maint": reg_maint,
+			"net": reg_net,
+			"tariff_hit": reg_tariff,
+			"stale": is_stale,
+			"affinity": snappedf(aff_mult, 0.01),
+		}
 
-	if total_ov > 0:
-		state.cash += total_ov
-		state.total_revenue += total_ov
-		state.overseas_revenue_total += total_ov
-		state.record_ledger("other_operating_rev", total_ov)
-		if state.month in [3, 6, 9, 12] or state.overseas_revenue_total == total_ov:
-			events.append({
-				"type": "overseas_revenue",
-				"room": "finance",
-				"title": "全球出海增量营收入账（%d区）" % state.overseas_markets.size(),
-				"amount": total_ov,
-				"text": "海外 %d 大市场本月贡献自研增量净营收 %s%s。" % [
-					state.overseas_markets.size(),
-					ThemeFactory.fmt_compact_money(total_ov),
-					"（部分区域受汇率/关税波动小幅承压）" if hit_tariff else "",
-				],
-			})
-	return total_ov
+	state.story_flags["overseas_last_pnl"] = last_pnl
+	var total_net: int = total_gross - total_maint
+	state.cash += total_net
+	if total_gross > 0:
+		state.total_revenue += total_gross
+		state.record_ledger("other_operating_rev", total_gross)
+	if total_maint > 0:
+		state.record_ledger("operating_expense", total_maint)
+	if total_net > 0:
+		state.overseas_revenue_total += total_net
+
+	if total_net < 0:
+		var reason_parts: PackedStringArray = PackedStringArray()
+		if active_own_cnt <= 0:
+			reason_parts.append("无在售自研产品")
+		elif is_stale:
+			reason_parts.append("36月无新品迭代毛利-40%")
+		if hit_tariff:
+			reason_parts.append("关税/汇率冲击")
+		if reason_parts.is_empty():
+			reason_parts.append("合规运营成本高于当月海外毛利")
+		events.append({
+			"type": "overseas_loss",
+			"room": "finance",
+			"title": "海外市场月度亏损（%d区）" % state.overseas_markets.size(),
+			"amount": total_net,
+			"text": "海外 %d 区本月毛利 %s − 合规运维 %s = 净亏损 %s（%s；亏损区：%s）。建议迭代适配新品或前往商战面板撤出止损！" % [
+				state.overseas_markets.size(),
+				ThemeFactory.fmt_compact_money(total_gross),
+				ThemeFactory.fmt_compact_money(total_maint),
+				ThemeFactory.fmt_compact_money(total_net),
+				" / ".join(reason_parts),
+				"、".join(loss_regions) if not loss_regions.is_empty() else "海外业务",
+			],
+		})
+	elif total_net > 0 and (state.month in [3, 6, 9, 12] or state.overseas_revenue_total == total_net):
+		var notes: PackedStringArray = PackedStringArray()
+		if hit_tariff:
+			notes.append("部分区域受汇率/关税波动承压")
+		if is_stale:
+			notes.append("产品老化毛利-40%")
+		var note_str: String = "（%s）" % " · ".join(notes) if not notes.is_empty() else ""
+		events.append({
+			"type": "overseas_revenue",
+			"room": "finance",
+			"title": "全球出海月度净盈余（%d区）" % state.overseas_markets.size(),
+			"amount": total_net,
+			"text": "海外 %d 大市场本月毛利 %s − 合规运维 %s = 净收益 %s%s。" % [
+				state.overseas_markets.size(),
+				ThemeFactory.fmt_compact_money(total_gross),
+				ThemeFactory.fmt_compact_money(total_maint),
+				ThemeFactory.fmt_compact_money(total_net),
+				note_str,
+			],
+		})
+	return total_net
 
 
 # ---------- 2016-2025 后段 4 场带 neutral_idx 规则型抉择 ----------
@@ -1809,6 +2014,53 @@ static func _check_late_game_decisions(state: GameState, _data: DataLoader, even
 				},
 			],
 		}
+	elif (state.year == 2017 or state.year == 2021) and state.month >= 3 and state.month <= 11 and state.ecosystem_level >= 1:
+		var clash_id: String = "eco_clash_%d" % state.year
+		var active_rvs: Array = RivalAiSim.active_rivals(state)
+		if not state.triggered_event_ids.has(clash_id) and not active_rvs.is_empty():
+			ev_id = clash_id
+			var lead_rv: Dictionary = active_rvs[0] as Dictionary
+			for rv_v in active_rvs:
+				var rv_d: Dictionary = rv_v as Dictionary
+				if int(rv_d.get("cash", 0)) > int(lead_rv.get("cash", 0)):
+					lead_rv = rv_d
+			var rv_id: int = int(lead_rv.get("id", -1))
+			var rv_name: String = String(lead_rv.get("name", "头部友商"))
+			var match_cost: int = int(round((140000.0 + 40000.0 * float(clampi(state.ecosystem_level, 1, 3))) * ops_m / 10000.0)) * 10000
+			ev = {
+				"id": ev_id,
+				"is_highlight": true,
+				"neutral_idx": 0,
+				"year": state.year,
+				"month": state.month,
+				"art_key": "event_ai_compute",
+				"chain_tag": "生态补贴争夺战",
+				"title": "【生态抢人大战 · %d】%s 重金补贴挖角我方开发者！" % [state.year, rv_name],
+				"desc": "【%s】宣布推出亿元开发者迁移基金与首年零抽成计划，精准挖角我方 Lv%d 开放平台上的第三方开发者（当前 %d 人）。请你拍板应对方案：" % [
+					rv_name, state.ecosystem_level, state.ecosystem_devs
+				],
+				"choices": [
+					{
+						"label": "坚守毛利不跟进补贴（¥0 · 开发者流失20%% · 生态护城河6个月临时减半）",
+						"action": "eco_clash_hold",
+						"rival_id": rv_id,
+						"rival_name": rv_name,
+					},
+					{
+						"label": "对等现金补贴稳住生态（投入 %s · 保住全员且开发者+15%% · 声望+2）" % ThemeFactory.fmt_compact_money(match_cost),
+						"action": "eco_clash_match",
+						"late_cost": match_cost,
+						"rival_id": rv_id,
+						"rival_name": rv_name,
+					},
+					{
+						"label": "开源核心工具链破局（¥0 · 6个月生态分成减半 · 开发者+30%% · 永久开源增速+20%%）",
+						"action": "eco_clash_open_tools",
+						"rival_id": rv_id,
+						"rival_name": rv_name,
+					},
+				],
+			}
 	elif state.year == 2023 and state.month >= 5 and state.month <= 8 and not state.triggered_event_ids.has("late_ai_2023"):
 		ev_id = "late_ai_2023"
 		var cost_ai: int = int(round(480000.0 * ops_m / 10000.0)) * 10000
@@ -1984,3 +2236,64 @@ static func _act_late_ai_gov(state: GameState, ch: Dictionary) -> Dictionary:
 	state.add_reputation(5)
 	state.add_chronicle("政企智算", "投入 %s 深耕政企私有云与信创智算，筑牢大客户护城河！" % ThemeFactory.fmt_compact_money(int(pay["cost"])))
 	return {"ok": true, "msg": "政企私有云深耕落地（投入 %s · 永久销量+3%% · 声望 %s）！" % [ThemeFactory.fmt_compact_money(int(pay["cost"])), GameState.fmt_rep_delta(state.rep_last_delta)]}
+
+
+static func _act_eco_clash_hold(state: GameState, ch: Dictionary) -> Dictionary:
+	var before_d: int = state.ecosystem_devs
+	state.ecosystem_devs = maxi(0, int(floor(float(before_d) * 0.80)))
+	state.story_flags["eco_shield_halved_until"] = state.turn_index + 6
+	var lost_d: int = before_d - state.ecosystem_devs
+	var rv_name: String = String(ch.get("rival_name", "友商"))
+	return {
+		"ok": true,
+		"devs_lost": lost_d,
+		"msg": "选择坚守毛利不跟进【%s】补贴战：免费稳住账面，但流失 %d 名开发者（剩余 %d 人），生态护城河未来 6 个月临时减半！" % [
+			rv_name, lost_d, state.ecosystem_devs
+		],
+	}
+
+
+static func _act_eco_clash_match(state: GameState, ch: Dictionary) -> Dictionary:
+	var pay: Dictionary = _spend_late_cost(state, ch, "对等补贴稳住生态")
+	if not bool(pay["ok"]):
+		return pay
+	var lv: int = clampi(state.ecosystem_level, 1, 3)
+	var cap: int = int((ECOSYSTEM_TIERS[lv - 1] as Dictionary)["dev_cap"])
+	var before_d: int = state.ecosystem_devs
+	var gain_d: int = maxi(5, int(round(float(before_d) * 0.15)))
+	state.ecosystem_devs = mini(cap, before_d + gain_d)
+	state.add_reputation(2)
+	var rv_id: int = int(ch.get("rival_id", -1))
+	if rv_id >= 0:
+		RivalrySim.adjust_rival_relation(state, rv_id, -6)
+	var rv_name: String = String(ch.get("rival_name", "友商"))
+	state.add_chronicle("生态反击", "斥资 %s 对等补贴击退【%s】挖角，平台开发者逆势增至 %d 人！" % [
+		ThemeFactory.fmt_compact_money(int(pay["cost"])), rv_name, state.ecosystem_devs
+	])
+	return {
+		"ok": true,
+		"cost": int(pay["cost"]),
+		"devs": state.ecosystem_devs,
+		"msg": "对等补贴稳住生态防线（投入 %s · 开发者 +%d 至 %d 人 · 声望 %s）！" % [
+			ThemeFactory.fmt_compact_money(int(pay["cost"])), state.ecosystem_devs - before_d, state.ecosystem_devs, GameState.fmt_rep_delta(state.rep_last_delta)
+		],
+	}
+
+
+static func _act_eco_clash_open_tools(state: GameState, ch: Dictionary) -> Dictionary:
+	var lv: int = clampi(state.ecosystem_level, 1, 3)
+	var cap: int = int((ECOSYSTEM_TIERS[lv - 1] as Dictionary)["dev_cap"])
+	var before_d: int = state.ecosystem_devs
+	var gain_d: int = maxi(10, int(round(float(before_d) * 0.30)))
+	state.ecosystem_devs = mini(cap, before_d + gain_d)
+	state.story_flags["eco_rev_halved_until"] = state.turn_index + 6
+	state.story_flags["eco_open_toolchain"] = true
+	var rv_name: String = String(ch.get("rival_name", "友商"))
+	state.add_chronicle("工具开源", "面对【%s】生态补贴攻势，果断开源核心工具链吸引开发者激增至 %d 人！" % [rv_name, state.ecosystem_devs])
+	return {
+		"ok": true,
+		"devs": state.ecosystem_devs,
+		"msg": "开源核心工具链破局成功（6个月生态分成减半 · 开发者 +%d 至 %d 人 · 获永久开源增速 +20%%）！" % [
+			state.ecosystem_devs - before_d, state.ecosystem_devs
+		],
+	}

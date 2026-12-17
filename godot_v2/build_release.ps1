@@ -9,6 +9,12 @@ param(
     [switch]$SkipTests,
     [switch]$CreateZip,
     [string]$SignCertThumbprint = '',
+    [string]$SignCertPfxPath = '',
+    [string]$SignCertPfxPass = '',
+    [string]$MacSignP12Path = '',
+    [string]$MacSignP12Pass = '',
+    [string]$MacNotaryApiKeyPath = '',
+    [switch]$RequireStoreSigning,
     [string]$AndroidKeystorePath = '',
     [string]$AndroidKeyAlias = 'startuproad',
     [string]$AndroidKeyPass = '',
@@ -177,18 +183,29 @@ if ($buildWin) {
         Write-Host ">>> Note: rcedit not found under .tools\rcedit\rcedit-x64.exe (skipping PE icon stamp; runtime window icon still active)." -ForegroundColor Yellow
     }
 
-    if ($SignCertThumbprint) {
+    if (-not $SignCertThumbprint -and $env:ZGC_WIN_SIGN_THUMBPRINT) { $SignCertThumbprint = $env:ZGC_WIN_SIGN_THUMBPRINT }
+    if (-not $SignCertPfxPath -and $env:ZGC_WIN_SIGN_PFX) { $SignCertPfxPath = $env:ZGC_WIN_SIGN_PFX }
+    if (-not $SignCertPfxPass -and $env:ZGC_WIN_SIGN_PASS) { $SignCertPfxPass = $env:ZGC_WIN_SIGN_PASS }
+    if ($SignCertThumbprint -or $SignCertPfxPath) {
         $signtool = Get-Command signtool.exe -ErrorAction SilentlyContinue
         if (-not $signtool) {
-            Write-Error "SignCertThumbprint provided, but signtool.exe was not found on PATH."
+            Write-Error "Windows signing configured, but signtool.exe was not found on PATH."
             exit 1
         }
-        Write-Host ">>> Code-signing $outExe with SHA256 certificate ($SignCertThumbprint)..." -ForegroundColor Cyan
-        & $signtool.Source sign /sha1 $SignCertThumbprint /fd SHA256 /tr 'http://timestamp.digicert.com' /td SHA256 $outExe
+        if ($SignCertPfxPath) {
+            Write-Host ">>> Code-signing $outExe with PFX certificate ($SignCertPfxPath)..." -ForegroundColor Cyan
+            & $signtool.Source sign /f $SignCertPfxPath /p $SignCertPfxPass /fd SHA256 /tr 'http://timestamp.digicert.com' /td SHA256 $outExe
+        } else {
+            Write-Host ">>> Code-signing $outExe with SHA256 certificate ($SignCertThumbprint)..." -ForegroundColor Cyan
+            & $signtool.Source sign /sha1 $SignCertThumbprint /fd SHA256 /tr 'http://timestamp.digicert.com' /td SHA256 $outExe
+        }
         if ($LASTEXITCODE -ne 0) {
             Write-Error "signtool failed with exit code $LASTEXITCODE"
             exit 1
         }
+    } elseif ($RequireStoreSigning) {
+        Write-Error "RequireStoreSigning set for Windows, but neither SignCertThumbprint/ZGC_WIN_SIGN_THUMBPRINT nor SignCertPfxPath/ZGC_WIN_SIGN_PFX is provided."
+        exit 1
     }
 
     if (Test-Path $licenseSrc) {
@@ -504,11 +521,31 @@ if ($buildMac) {
         Write-Error "rcodesign not found. Set RCODESIGN_BIN or install apple-codesign 0.29.0 under .tools."
         exit 1
     }
+    if (-not $MacSignP12Path -and $env:ZGC_MAC_SIGN_P12) { $MacSignP12Path = $env:ZGC_MAC_SIGN_P12 }
+    if (-not $MacSignP12Pass -and $env:ZGC_MAC_SIGN_PASS) { $MacSignP12Pass = $env:ZGC_MAC_SIGN_PASS }
+    if (-not $MacNotaryApiKeyPath -and $env:ZGC_MAC_NOTARY_API_KEY) { $MacNotaryApiKeyPath = $env:ZGC_MAC_NOTARY_API_KEY }
+    if ($RequireStoreSigning -and (-not $MacSignP12Path -or -not $MacNotaryApiKeyPath)) {
+        Write-Error "RequireStoreSigning set for macOS, but ZGC_MAC_SIGN_P12 and ZGC_MAC_NOTARY_API_KEY must both be provided."
+        exit 1
+    }
     $macSignScript = Join-Path $repoRoot 'tools\sign_macos_release.py'
-    Write-Host ">>> Ad-hoc signing macOS Universal app via rcodesign..." -ForegroundColor Cyan
-    & python $macSignScript --zip $macZip --rcodesign $rcodesign
-    if ($LASTEXITCODE -ne 0) {
-        Write-Error "macOS rcodesign failed with exit code $LASTEXITCODE"
+    $macSignArgs = @('--zip', $macZip, '--rcodesign', $rcodesign)
+    if ($MacSignP12Path) {
+        $macSignArgs += @('--p12', $MacSignP12Path)
+        if ($MacSignP12Pass) { $env:ZGC_MAC_SIGN_PASS_INTERNAL = $MacSignP12Pass }
+    }
+    if ($MacNotaryApiKeyPath) {
+        $macSignArgs += @('--notary-api-key', $MacNotaryApiKeyPath)
+    }
+    Write-Host ">>> Signing macOS Universal app via rcodesign..." -ForegroundColor Cyan
+    try {
+        & python $macSignScript @macSignArgs
+        $macExit = $LASTEXITCODE
+    } finally {
+        Remove-Item Env:ZGC_MAC_SIGN_PASS_INTERNAL -ErrorAction SilentlyContinue
+    }
+    if ($macExit -ne 0) {
+        Write-Error "macOS rcodesign failed with exit code $macExit"
         exit 1
     }
     if (Test-Path $licenseSrc) {

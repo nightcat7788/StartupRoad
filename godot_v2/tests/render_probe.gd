@@ -5,6 +5,10 @@ var _frame: int = 0
 var _main: Control = null
 var _layout_checks: int = 0
 var _layout_violations: Array[String] = []
+var _perf_gate_ok: bool = true
+var _era_shot_active: bool = false
+var _era_shot_elapsed: float = 0.0
+var _era_shot_saved: bool = false
 
 
 func _get_out_dir() -> String:
@@ -422,26 +426,91 @@ func _process(_delta: float) -> bool:
 		_check_map_overlays("late_2022")
 		_main.call("_toggle_map_filter_popup", false)
 		_save_shot("23_city_map_2022_future.png")
-		var vp_final: Vector2 = _viewport_size()
-		# P0-5：逻辑视口必须等于设计基准，否则截图与布局结论不可比（此前会静默跑在 1457×820 上）
-		if FileAccess.file_exists("res://perf-baseline.json"):
-			var pb_v: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://perf-baseline.json"))
-			if pb_v is Dictionary:
-				var res_s: String = String((pb_v as Dictionary).get("resolution", "1366x820"))
-				var res_parts: PackedStringArray = res_s.split("x")
-				if res_parts.size() == 2:
-					var want_w: float = float(res_parts[0])
-					var want_h: float = float(res_parts[1])
-					if absf(vp_final.x - want_w) > 0.5 or absf(vp_final.y - want_h) > 0.5:
-						var vmsg: String = "viewport res=%dx%d expected=%dx%d" % [int(round(vp_final.x)), int(round(vp_final.y)), int(want_w), int(want_h)]
-						_layout_violations.append(vmsg)
-						printerr("[LAYOUT_VIOLATION] " + vmsg)
-		if _layout_violations.is_empty() and perf_gate_ok:
-			print("[LAYOUT_OK] res=%dx%d checks=%d" % [int(round(vp_final.x)), int(round(vp_final.y)), _layout_checks])
-			print("[PASS] Captured all 23 real OpenGL V2 5-Hub screenshots cleanly.")
-		else:
-			printerr("[LAYOUT_FAIL] res=%dx%d checks=%d violations=%d perf_gate_ok=%s" % [int(round(vp_final.x)), int(round(vp_final.y)), _layout_checks, _layout_violations.size(), str(perf_gate_ok)])
-			printerr("[FAIL] Render probe failed layout or perf baseline gate.")
-		quit(0 if (_layout_violations.is_empty() and perf_gate_ok) else 1)
-		return true
+		_perf_gate_ok = perf_gate_ok
+	elif _frame == 207:
+		# 24. 2020 年商战中心 Tab 3「平台开放生态 + 全球化出海远征 + 行业标准」实机截图
+		var st_u5: GameState = _main.get("state") as GameState
+		st_u5.year = 2020
+		st_u5.month = 6
+		st_u5.turn_index = (2020 - 1984) * 12 + 5
+		st_u5.cash = maxi(st_u5.cash, 90000000)
+		st_u5.reputation = maxi(st_u5.reputation, 85)
+		st_u5.ecosystem_level = 1
+		st_u5.ecosystem_devs = 140
+		st_u5.ecosystem_revenue_total = 3200000
+		st_u5.overseas_markets = ["sea"]
+		st_u5.overseas_revenue_total = 4800000
+		if st_u5.own_products.size() < 2:
+			st_u5.own_products.append({"id": 9201, "name": "中关村云枢 OS", "category_id": 0, "weighted_score": 88, "obsolete": false, "stock": 200, "age_months": 6, "unit_cost": 500, "sell_price": 1500})
+			st_u5.own_products.append({"id": 9202, "name": "海淀智算底座", "category_id": 1, "weighted_score": 86, "obsolete": false, "stock": 200, "age_months": 4, "unit_cost": 600, "sell_price": 1800})
+		st_u5.standard_wars = [{
+			"id": "std_2019_probe", "name": "云智算与大模型开放算力标准", "cats": [0, 1], "start_turn": st_u5.turn_index - 4, "end_turn": st_u5.turn_index + 8,
+			"status": "active", "mode": "fund", "fund": 800000, "p_score": 64.0, "r_score": 36.0, "share": 0.64, "winner": "", "loser_until": -1,
+		}]
+		_main.get("_panels").set("_rivalry_tab", 3)
+		_main.call("_open_ui_panel", "rivalry")
+	elif _frame == 214:
+		_check_open_panel("rivalry_eco_overseas")
+		_save_shot("24_rivalry_eco_overseas.png")
+		_main.get("_panels").call("close_panel", true)
+	elif _frame == 216:
+		# 25. 2014 智算与全球生态时代跃迁过场动画（展开 0.7s 后实机截图）
+		var cel_u5: Control = _main.get("_celebration") as Control
+		if cel_u5 != null and cel_u5.has_method("play_era_transition"):
+			cel_u5.set("allow_headless_preview", true)
+			cel_u5.call("play_era_transition", {
+				"era_idx": 3,
+				"from_year": 2013,
+				"to_year": 2014,
+				"art_key": "era_2010s",
+				"title": "城市风貌跃迁 · 2014 智算与全球生态时代",
+				"subtitle": "中关村迈入云智算与全球化未来：超塔冠顶灯带、新能源车流与低空自主无人机闪耀全城！",
+				"highlights": [
+					"3D 街区升级：青金冠顶地标塔楼、光伏阵与低空无人机巡航刷新城市天际线",
+					"后期新引擎：解锁【平台开放生态（Lv1–3）】与【全球化出海远征（2016+）】",
+					"时代主旋律：云计算、政企信创与大模型算力生态决战终局榜单",
+				],
+			})
+		_era_shot_active = true
+		_era_shot_elapsed = 0.0
+	elif _era_shot_active and not _era_shot_saved:
+		_era_shot_elapsed += _delta
+		var cel_chk: Control = _main.get("_celebration") as Control
+		var stg_chk: Control = cel_chk.get("_stage") as Control if cel_chk != null else null
+		var cards_ready: bool = false
+		if stg_chk != null and stg_chk.get_child_count() > 0:
+			var panel_cnt: int = 0
+			var opaque_cnt: int = 0
+			for ch_e in stg_chk.get_children():
+				if ch_e is PanelContainer:
+					panel_cnt += 1
+					if (ch_e as PanelContainer).modulate.a >= 0.95:
+						opaque_cnt += 1
+			cards_ready = (panel_cnt >= 3 and opaque_cnt == panel_cnt)
+		var cel_done: bool = (cel_chk == null or not bool(cel_chk.call("is_playing")))
+		if (_era_shot_elapsed >= 0.72 and cards_ready) or _era_shot_elapsed >= 4.8 or cel_done:
+			_era_shot_saved = true
+			_save_shot("25_era_transition_cutscene.png")
+			var vp_final: Vector2 = _viewport_size()
+			# P0-5：逻辑视口必须等于设计基准，否则截图与布局结论不可比（此前会静默跑在 1457×820 上）
+			if FileAccess.file_exists("res://perf-baseline.json"):
+				var pb_v: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://perf-baseline.json"))
+				if pb_v is Dictionary:
+					var res_s: String = String((pb_v as Dictionary).get("resolution", "1366x820"))
+					var res_parts: PackedStringArray = res_s.split("x")
+					if res_parts.size() == 2:
+						var want_w: float = float(res_parts[0])
+						var want_h: float = float(res_parts[1])
+						if absf(vp_final.x - want_w) > 0.5 or absf(vp_final.y - want_h) > 0.5:
+							var vmsg: String = "viewport res=%dx%d expected=%dx%d" % [int(round(vp_final.x)), int(round(vp_final.y)), int(want_w), int(want_h)]
+							_layout_violations.append(vmsg)
+							printerr("[LAYOUT_VIOLATION] " + vmsg)
+			if _layout_violations.is_empty() and _perf_gate_ok:
+				print("[LAYOUT_OK] res=%dx%d checks=%d" % [int(round(vp_final.x)), int(round(vp_final.y)), _layout_checks])
+				print("[PASS] Captured all 25 real OpenGL V2 5-Hub + Era/Eco screenshots cleanly.")
+			else:
+				printerr("[LAYOUT_FAIL] res=%dx%d checks=%d violations=%d perf_gate_ok=%s" % [int(round(vp_final.x)), int(round(vp_final.y)), _layout_checks, _layout_violations.size(), str(_perf_gate_ok)])
+				printerr("[FAIL] Render probe failed layout or perf baseline gate.")
+			quit(0 if (_layout_violations.is_empty() and _perf_gate_ok) else 1)
+			return true
 	return false

@@ -52,6 +52,8 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--zip", required=True, dest="zip_path")
     parser.add_argument("--rcodesign", required=True)
+    parser.add_argument("--p12", default="", help="Optional Developer ID Application .p12 path")
+    parser.add_argument("--notary-api-key", default="", help="Optional App Store Connect API key JSON for rcodesign notary-submit --staple")
     args = parser.parse_args()
     zip_path = Path(args.zip_path).resolve()
     rcodesign = Path(args.rcodesign).resolve()
@@ -81,7 +83,19 @@ def main() -> None:
         executables = list((app / "Contents" / "MacOS").iterdir())
         if len(executables) != 1 or not executables[0].is_file() or executables[0].stat().st_size == 0:
             raise SystemExit("macOS main executable is missing or empty before signing")
-        subprocess.run([str(rcodesign), "sign", str(app)], check=True)
+        sign_cmd = [str(rcodesign), "sign"]
+        if args.p12:
+            sign_cmd.extend(["--p12-file", str(Path(args.p12).resolve()), "--code-signature-flags", "runtime"])
+            p12_pass = os.environ.get("ZGC_MAC_SIGN_PASS_INTERNAL", "") or os.environ.get("ZGC_MAC_SIGN_PASS", "")
+            if p12_pass:
+                sign_cmd.extend(["--p12-password", p12_pass])
+        sign_cmd.append(str(app))
+        subprocess.run(sign_cmd, check=True)
+        if args.notary_api_key:
+            subprocess.run(
+                [str(rcodesign), "notary-submit", "--api-key-path", str(Path(args.notary_api_key).resolve()), "--staple", str(app)],
+                check=True,
+            )
 
         repacked = zip_path.with_suffix(".signed.tmp.zip")
         _write_zip(root, repacked, originals)

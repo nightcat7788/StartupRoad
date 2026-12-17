@@ -32,12 +32,13 @@ func _init() -> void:
 	var seeds: Array = [26201, 26202]
 	var rows: Array = []
 	var grade_counts: Dictionary = {}
-	# 四档 bot 用来验证评级上端有清晰区分度：
+	# 五档 bot 用来验证评级全谱区分度（含消极经营失败/低档防保底 A）：
+	#   "passive"  消极经营者（低频单代理、极少自研、不 IPO、不升设施、不扩张）→ 预期稳落 B / C / D（绝不混进 A/S）
 	#   "casual"   普通经营者（代理+适度自研+基础扩张，不 IPO/不升设施/不并购/不出海）→ 预期稳落 A
 	#   "basic"    主业经营者（代理+自研+IPO，不升设施不并购不出海）→ 预期稳落 S
 	#   "partial"  进阶经营者（主业 + 升设施 + 2 栋自有物业，不并购/不出海）→ 预期稳落 SS
 	#   "full"     顶配操盘手（并购 + 设施满级 + 后期开放生态 + 全球出海）→ 预期稳落 SSS（且不饱和到 104）
-	for mode in ["casual", "basic", "partial", "full"]:
+	for mode in ["passive", "casual", "basic", "partial", "full"]:
 		for pid in protags:
 			for sd in seeds:
 				var run_res: Dictionary = _run_43_year_route(data, String(pid), int(sd), String(mode))
@@ -113,14 +114,17 @@ func _init() -> void:
 	# 分布统计与 2010→2026 增量统计
 	var scores: Array = []
 	var deltas: Array = []
-	var mode_scores: Dictionary = {"casual": [], "basic": [], "partial": [], "full": []}
+	var mode_scores: Dictionary = {"passive": [], "casual": [], "basic": [], "partial": [], "full": []}
 	for r in rows:
+		var m_s: String = String(r["mode"])
 		scores.append(int(r["score"]))
-		deltas.append(int(r["delta_10_26"]))
-		(mode_scores[String(r["mode"])] as Array).append(int(r["score"]))
+		if m_s != "passive":
+			deltas.append(int(r["delta_10_26"]))
+		(mode_scores[m_s] as Array).append(int(r["score"]))
 	scores.sort()
 	deltas.sort()
 	var n: int = scores.size()
+	var dn: int = deltas.size()
 	var sum: int = 0
 	for s in scores:
 		sum += int(s)
@@ -128,40 +132,47 @@ func _init() -> void:
 	for d in deltas:
 		d_sum += int(d)
 	var mean: float = float(sum) / float(maxi(1, n))
-	var d_mean: float = float(d_sum) / float(maxi(1, n))
+	var d_mean: float = float(d_sum) / float(maxi(1, dn))
 	var p50: int = int(scores[n / 2]) if n > 0 else 0
 	var p90: int = int(scores[mini(n - 1, int(float(n) * 0.9))]) if n > 0 else 0
 	print("[DIST] runs=%d min=%d p50=%d p90=%d max=%d mean=%.1f" % [n, int(scores[0]) if n > 0 else 0, p50, p90, int(scores[n - 1]) if n > 0 else 0, mean])
-	print("[CLIMB_2010_2026] min=+%d p50=+%d max=+%d mean=+%.2f" % [
-		int(deltas[0]) if n > 0 else 0,
-		int(deltas[n / 2]) if n > 0 else 0,
-		int(deltas[n - 1]) if n > 0 else 0,
+	print("[CLIMB_2010_2026] active_runs=%d min=+%d p50=+%d max=+%d mean=+%.2f" % [
+		dn,
+		int(deltas[0]) if dn > 0 else 0,
+		int(deltas[dn / 2]) if dn > 0 else 0,
+		int(deltas[dn - 1]) if dn > 0 else 0,
 		d_mean,
 	])
-	for m_key in ["casual", "basic", "partial", "full"]:
+	for m_key in ["passive", "casual", "basic", "partial", "full"]:
 		var arr: Array = mode_scores[m_key] as Array
 		arr.sort()
 		print("[MODE] %-7s range=%d..%d scores=%s" % [String(m_key), int(arr[0]), int(arr[arr.size() - 1]), str(arr)])
 	var expected_grade: Dictionary = {"casual": "A", "basic": "S", "partial": "SS", "full": "SSS"}
 	for r in rows:
 		var m_r: String = String(r["mode"])
-		var want_g: String = String(expected_grade[m_r])
 		var got_g: String = String(r["grade"])
 		var sc_r: int = int(r["score"])
 		var d_r: int = int(r["delta_10_26"])
-		_assert(got_g == want_g, "tier grade match %s/%s/%d: want %s got %s (score=%d)" % [m_r, String(r["pid"]), int(r["seed"]), want_g, got_g, sc_r])
+		if m_r == "passive":
+			_assert(got_g in ["B", "C", "D"], "passive tier falls into B/C/D (never A/S+) for %s/%d: got %s (score=%d bankrupt=%s)" % [String(r["pid"]), int(r["seed"]), got_g, sc_r, str(bool(r["bankrupt"]))])
+		else:
+			var want_g: String = String(expected_grade[m_r])
+			_assert(got_g == want_g, "tier grade match %s/%s/%d: want %s got %s (score=%d)" % [m_r, String(r["pid"]), int(r["seed"]), want_g, got_g, sc_r])
+			_assert(d_r >= 1, "2010->2026 positive climb for %s/%s/%d (delta=+%d)" % [m_r, String(r["pid"]), int(r["seed"]), d_r])
 		_assert(sc_r < ProgressionSim.SCORE_MAX, "no 104 saturation for %s/%s/%d (score=%d)" % [m_r, String(r["pid"]), int(r["seed"]), sc_r])
-		_assert(d_r >= 1, "2010->2026 positive climb for %s/%s/%d (delta=+%d)" % [m_r, String(r["pid"]), int(r["seed"]), d_r])
 		if m_r == "full":
 			_assert(int(r["pillars"]) >= int(r["pillars_need"]), "full tier satisfies SSS empire dual pillars (%d/%d)" % [int(r["pillars"]), int(r["pillars_need"])])
 	_assert(d_mean >= 5.0, "2010->2026 mean climb >= +5.0 (got mean=+%.2f)" % d_mean)
+	var passive_arr: Array = mode_scores["passive"] as Array
 	var casual_arr: Array = mode_scores["casual"] as Array
 	var basic_arr: Array = mode_scores["basic"] as Array
 	var partial_arr: Array = mode_scores["partial"] as Array
 	var full_arr: Array = mode_scores["full"] as Array
+	var gap_pc: int = int(casual_arr[0]) - int(passive_arr[passive_arr.size() - 1])
 	var gap_cb: int = int(basic_arr[0]) - int(casual_arr[casual_arr.size() - 1])
 	var gap_bp: int = int(partial_arr[0]) - int(basic_arr[basic_arr.size() - 1])
 	var gap_pf: int = int(full_arr[0]) - int(partial_arr[partial_arr.size() - 1])
+	_assert(gap_pc >= 3, "zero crossing & min gap >= 3: casual_min(%d) - passive_max(%d) = %d" % [int(casual_arr[0]), int(passive_arr[passive_arr.size() - 1]), gap_pc])
 	_assert(gap_cb >= 3, "zero crossing & min gap >= 3: basic_min(%d) - casual_max(%d) = %d" % [int(basic_arr[0]), int(casual_arr[casual_arr.size() - 1]), gap_cb])
 	_assert(gap_bp >= 3, "zero crossing & min gap >= 3: partial_min(%d) - basic_max(%d) = %d" % [int(partial_arr[0]), int(basic_arr[basic_arr.size() - 1]), gap_bp])
 	_assert(gap_pf >= 3, "zero crossing & min gap >= 3: full_min(%d) - partial_max(%d) = %d" % [int(full_arr[0]), int(partial_arr[partial_arr.size() - 1]), gap_pf])
@@ -210,6 +221,33 @@ func _run_43_year_route(data: DataLoader, protag_id: String, seed_v: int, mode: 
 				pay_buf = maxi(35000, est_pay * 6)
 			if st.cash > pay_buf + 10000:
 				TurnEngine.repay_debt(st, mini(st.debt, st.cash - pay_buf))
+		if mode == "passive":
+			# 消极经营 bot：仅低频单代理、极少自研（最多 1 款）、不 IPO、不升设施、不扩张物业、不炒股
+			if st.staff.size() < 1 and st.cash > 20000 and m % 6 == 0:
+				var cands_p: Array = TalentSim.available_candidates(st, data)
+				if not cands_p.is_empty():
+					TalentSim.hire_talent(st, data, int(cands_p[0]["id"]), "sales")
+			if st.agencies.is_empty() and m % 6 == 0:
+				var avail_p: Array = MarketSim.available_catalog(st, data)
+				for p_pa in avail_p:
+					if not bool(p_pa["is_signed"]) and int(p_pa["sign_fee"]) + int(p_pa["cost_price"]) * 15 < st.cash * 0.45:
+						MarketSim.sign_agency(st, data, int(p_pa["pid"]), 15)
+						break
+			for ag_p in st.agencies:
+				if int(ag_p["months_left"]) <= 1 and st.cash > 35000 and m % 3 == 0:
+					MarketSim.renew_agency(st, data, int(ag_p["pid"]))
+				if int(ag_p["stock"]) < 10 and st.cash > int(ag_p["cost_price"]) * 35 and m % 4 == 0:
+					MarketSim.restock_agency(st, int(ag_p["pid"]), 20)
+			if st.active_projects.is_empty() and st.self_developed_product_count() < 1 and st.year >= 1990 and st.cash > 160000 and m % 36 == 0:
+				var cats_p: Array = OperationsSim.available_categories(st, data)
+				if not cats_p.is_empty():
+					OperationsSim.start_project(st, data, int(cats_p[0]["id"]), "", [4, 3, 3])
+			for lw_p in st.active_lawsuits.duplicate():
+				RivalrySim.resolve_lawsuit(st, int(lw_p["id"]), "settle", rng)
+			TurnEngine.advance_month(st, data)
+			if ev_2010.is_empty() and st.year == 2010 and st.month == 12:
+				ev_2010 = ProgressionSim.evaluate_final_score(st, data)
+			continue
 		var staff_cap: int = 3 if mode == "casual" else 4
 		if st.staff.size() < staff_cap and st.cash > 12000:
 			var cands: Array = TalentSim.available_candidates(st, data)

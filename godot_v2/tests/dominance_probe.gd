@@ -104,7 +104,7 @@ func _init() -> void:
 	TurnEngine.advance_month(st_b1, data)
 	_assert(st_b1.bankrupt, "B1 Insolvency: frozen insolvent company with no sellable non-HQ assets triggers real bankruptcy")
 
-	# 1c. 尾席代理预估与实际销量对齐断言（1995+ 排第 3 及以后代理总和误差 & 逐项中位相对误差 <= 35%，另含未签约新尾席首月实销直接对齐）
+	# 1c. 尾席代理预估与实际销量对齐断言（1995+ 排第 3 及以后代理总和误差 & 逐项中位相对误差 <= 35%，另含 1995-2016 >=30 个未签约新尾席首月实销直接对齐）
 	var st_est: GameState = TurnEngine.create_new_game(data, "speculator", "预估对齐验证", 26415)
 	var rng_est: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng_est.seed = 26415
@@ -112,13 +112,14 @@ func _init() -> void:
 	var tail_act_sum: float = 0.0
 	var tail_rel_errs: Array[float] = []
 	var tail_samples: int = 0
-	var new_tail_tested: bool = false
+	var new_tail_years_tested: Dictionary = {}
+	var new_tail_target_years: Array[int] = [1995, 1996, 1998, 2000, 2002, 2004, 2006, 2008, 2010, 2012, 2014, 2016]
 	var new_tail_samples: int = 0
 	var new_tail_min_seat: int = 99
 	var new_tail_est_sum: float = 0.0
 	var new_tail_act_sum: float = 0.0
 	var new_tail_errs: Array[float] = []
-	for m_e in range(210):
+	for m_e in range(396):
 		if st_est.completed_43_years or st_est.bankrupt:
 			break
 		if not st_est.pending_era_event.is_empty():
@@ -136,10 +137,11 @@ func _init() -> void:
 				MarketSim.restock_agency(st_est, int(ag_e["pid"]), 60)
 		if st_est.owned_sites.size() < 2 and st_est.cash > 120000:
 			EstateSim.lease_landmark(st_est, data, 0, "store")
-		# 在 1996 年测多条「未签约新尾席候选（预计落入第 4/5 席）」的预估席位与首月实销直接对齐
-		if not new_tail_tested and st_est.year == 1996 and st_est.month == 4:
+		# 覆盖 1995-2016 多个年份，测试 >=30 个「未签约新尾席候选（预计落入第 4/5 席）」的预估席位与首月实销直接对齐
+		if st_est.year in new_tail_target_years and (st_est.month == 4 or st_est.month == 10) and not new_tail_years_tested.has("%d-%d" % [st_est.year, st_est.month]):
+			var ck_key: String = "%d-%d" % [st_est.year, st_est.month]
 			var base_nt: GameState = GameState.from_dict(st_est.to_dict())
-			# 保留 4 款当前在售非停产主力代理，确保第 5 款新签代理落入第 5 尾席
+			# 保留 4 款当前在售非停产主力代理，确保第 5 款新签代理可落入第 4/5 尾席
 			var live_ags: Array = []
 			for ag_lv in base_nt.agencies:
 				var ag_ld: Dictionary = ag_lv as Dictionary
@@ -150,11 +152,8 @@ func _init() -> void:
 				base_nt.agencies = live_ags.slice(0, 4)
 				for ag_m in base_nt.agencies:
 					var ag_md: Dictionary = ag_m as Dictionary
-					ag_md["stock"] = maxi(120, int(ag_md.get("stock", 0)))
-					ag_md["awareness"] = maxf(65.0, float(ag_md.get("awareness", 50.0)))
-				var signed_cats: Dictionary = {}
-				for ag_c in base_nt.agencies:
-					signed_cats[int((ag_c as Dictionary).get("category_id", -1))] = true
+					ag_md["stock"] = maxi(200, int(ag_md.get("stock", 0)))
+					ag_md["awareness"] = maxf(68.0, float(ag_md.get("awareness", 50.0)))
 				var cand_pool: Array = []
 				for p_cand in MarketSim.available_catalog(base_nt, data):
 					var pc: Dictionary = p_cand as Dictionary
@@ -162,16 +161,14 @@ func _init() -> void:
 						continue
 					if int(pc.get("months_to_retire", 0)) < 12:
 						continue
-					if not signed_cats.has(int(pc.get("category_id", -1))):
-						cand_pool.append(pc)
-				# 筛选预计落入第 4/5 尾席的未签约扩品候选，验证其预估席位与首月实销直接对齐
+					cand_pool.append(pc)
 				var tail_cands: Array = []
 				for pc_v in cand_pool:
 					var pc_d: Dictionary = pc_v as Dictionary
 					var pre_eco: Dictionary = MarketSim.estimate_catalog_economics(base_nt, data, pc_d)
 					if int(pre_eco.get("seat_rank", 0)) >= 4:
 						tail_cands.append(pc_d)
-				tail_cands.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return absi(int(a.get("retail_price", 1500)) - 1500) < absi(int(b.get("retail_price", 1500)) - 1500))
+				var picked_this_ck: int = 0
 				for ci in range(mini(5, tail_cands.size())):
 					var pick_cand: Dictionary = tail_cands[ci] as Dictionary
 					var st_nt: GameState = GameState.from_dict(base_nt.to_dict())
@@ -193,8 +190,10 @@ func _init() -> void:
 								new_tail_act_sum += float(c_act)
 								new_tail_errs.append(absf(float(c_est) - float(c_act)) / maxf(1.0, float(c_act)))
 								new_tail_samples += 1
+								picked_this_ck += 1
 								break
-				new_tail_tested = new_tail_samples > 0
+				if picked_this_ck > 0:
+					new_tail_years_tested[ck_key] = picked_this_ck
 		TurnEngine.advance_month(st_est, data)
 		if st_est.year >= 1995 and st_est.month in [1, 4, 7, 10] and st_est.agencies.size() >= 4:
 			var sorted_ags: Array = st_est.agencies.duplicate()
@@ -222,15 +221,15 @@ func _init() -> void:
 	print("[EST_ALIGN ] 1995+ tail agencies samples=%d avg_est=%.1f avg_act=%.1f sum_rel_err=%.1f%% med_rel_err=%.1f%%" % [
 		tail_samples, tail_est_sum / maxf(1.0, float(tail_samples)), tail_act_sum / maxf(1.0, float(tail_samples)), tail_rel_err * 100.0, tail_med_err * 100.0
 	])
-	print("[EST_NEW   ] 1996 unsigned tail candidates n=%d min_seat=%d avg_est=%.1f avg_first_sold=%.1f sum_rel_err=%.1f%% med_rel_err=%.1f%%" % [
-		new_tail_samples, new_tail_min_seat, new_tail_est_sum / maxf(1.0, float(new_tail_samples)), new_tail_act_sum / maxf(1.0, float(new_tail_samples)), new_tail_rel_err * 100.0, new_tail_med_err * 100.0
+	print("[EST_NEW   ] 1995-2016 unsigned tail candidates n=%d checkpoints=%d min_seat=%d avg_est=%.1f avg_first_sold=%.1f sum_rel_err=%.1f%% med_rel_err=%.1f%%" % [
+		new_tail_samples, new_tail_years_tested.size(), new_tail_min_seat, new_tail_est_sum / maxf(1.0, float(new_tail_samples)), new_tail_act_sum / maxf(1.0, float(new_tail_samples)), new_tail_rel_err * 100.0, new_tail_med_err * 100.0
 	])
 	_assert(tail_samples >= 10 and tail_rel_err <= 0.35,
 		"M11 Preview Alignment: 1995+ rank>=3 agency est vs actual sum rel_err <= 35%% (got %.1f%%, samples=%d)" % [tail_rel_err * 100.0, tail_samples])
 	_assert(tail_samples >= 10 and tail_med_err <= 0.35,
 		"M11 Preview Alignment: 1995+ rank>=3 agency per-item median rel_err <= 35%% (got %.1f%%, samples=%d)" % [tail_med_err * 100.0, tail_samples])
-	_assert(new_tail_tested and new_tail_samples >= 3 and new_tail_min_seat >= 4 and new_tail_rel_err <= 0.35 and new_tail_med_err <= 0.35,
-		"M11 New Tail Candidate Alignment: unsigned seat>=4 candidates (n=%d min_seat=%d) est vs first-month sold sum_err=%.1f%% med_err=%.1f%% <= 35%%" % [new_tail_samples, new_tail_min_seat, new_tail_rel_err * 100.0, new_tail_med_err * 100.0])
+	_assert(new_tail_samples >= 30 and new_tail_years_tested.size() >= 6 and new_tail_min_seat >= 4 and new_tail_rel_err <= 0.35 and new_tail_med_err <= 0.35,
+		"M11 New Tail Candidate Alignment: 1995-2016 unsigned seat>=4 candidates (n=%d ckpts=%d min_seat=%d) est vs first-month sold sum_err=%.1f%% med_err=%.1f%% <= 35%%" % [new_tail_samples, new_tail_years_tested.size(), new_tail_min_seat, new_tail_rel_err * 100.0, new_tail_med_err * 100.0])
 
 	# 2. M8 确定性压力验证：现金跌破破产线但持有地产七折估值 > 资金缺口，触发流动性危机而非直接破产，选紧急变卖后存活
 	var st_m8: GameState = TurnEngine.create_new_game(data, "speculator", "囤地自救验证", 26410)

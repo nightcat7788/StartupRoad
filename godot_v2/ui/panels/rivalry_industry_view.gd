@@ -125,8 +125,9 @@ static func _render_overseas_section(box: VBoxContainer, state: GameState, data:
 		"面向东南亚 / 欧洲合规 / 北美核心市场开拓海外业务，按在售自研毛利创收高溢价海外营收（已累计 %s）" % ThemeFactory.fmt_compact_money(state.overseas_revenue_total)
 	))
 	var regions: Array = IndustrySim.overseas_market_info(state, data)
+	var vp_w_ov: float = box.get_viewport_rect().size.x if box.is_inside_tree() else 1366.0
 	var grid: GridContainer = GridContainer.new()
-	grid.columns = ThemeFactory.responsive_grid_columns(3, 1, 2)
+	grid.columns = ThemeFactory.responsive_grid_columns(vp_w_ov, 3, 300.0)
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
 	box.add_child(grid)
@@ -161,18 +162,47 @@ static func _render_overseas_section(box: VBoxContainer, state: GameState, data:
 		desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vb.add_child(desc_l)
 
+		var est_maint: int = int(r.get("est_monthly_maint", 0))
+		var aff_hint: String = String(r.get("affinity_hint", ""))
+		if est_maint > 0 or not aff_hint.is_empty():
+			var extra_parts: PackedStringArray = PackedStringArray()
+			if est_maint > 0:
+				extra_parts.append("月运维 %s" % ThemeFactory.fmt_compact_money(est_maint))
+			if not aff_hint.is_empty():
+				extra_parts.append("适配 %s" % aff_hint)
+			var extra_l: Label = UiWidgets.make_label(" · ".join(extra_parts), ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
+			extra_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			vb.add_child(extra_l)
+
 		if not expanded and not can_exp:
 			var bl: Label = UiWidgets.make_label(String(r.get("block_reason", "")), ThemeFactory.FONT_META, ThemeFactory.COL_AMBER_HOVER)
 			bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			vb.add_child(bl)
 
+		var act_row: HBoxContainer = HBoxContainer.new()
+		act_row.add_theme_constant_override("separation", 6)
+		vb.add_child(act_row)
 		var btn_ex: Button = Button.new()
 		btn_ex.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(34.0))
 		btn_ex.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if expanded:
-			btn_ex.text = "✓ 海外营收运行中"
+			btn_ex.text = "✓ 运行中"
 			btn_ex.disabled = true
 			ThemeFactory.style_role_button(btn_ex, "neutral", 7)
+			act_row.add_child(btn_ex)
+			var btn_wd: Button = Button.new()
+			btn_wd.text = "撤出止损"
+			btn_wd.tooltip_text = "撤出【%s】海外市场停止月度合规运维支出（保留历史营收，日后可重新开拓）" % String(r.get("name", rid))
+			btn_wd.custom_minimum_size = Vector2(96, ThemeFactory.eff_btn_height(34.0))
+			ThemeFactory.style_role_button(btn_wd, "danger", 7)
+			UiWidgets.attach_button_juice(btn_wd)
+			var wd_rid: String = rid
+			btn_wd.pressed.connect(func() -> void:
+				var w_res: Dictionary = IndustrySim.withdraw_overseas_market(state, wd_rid)
+				if on_action.is_valid():
+					on_action.call(w_res, "click" if bool(w_res.get("ok", false)) else "alert")
+			)
+			act_row.add_child(btn_wd)
 		else:
 			btn_ex.text = "开拓出海 · %s" % cost_s
 			btn_ex.tooltip_text = "开拓【%s】海外市场（投入 %s）" % [String(r.get("name", rid)), cost_s]
@@ -186,7 +216,7 @@ static func _render_overseas_section(box: VBoxContainer, state: GameState, data:
 				if on_action.is_valid():
 					on_action.call(res, "overseas_bell" if bool(res.get("ok", false)) else "alert")
 			)
-		vb.add_child(btn_ex)
+			act_row.add_child(btn_ex)
 
 
 static func _cat_names(data: DataLoader, cats: Array) -> String:

@@ -2,8 +2,11 @@ extends SceneTree
 
 # BGM 编曲、循环接缝、鼓点、预热与交叉淡入的独立音频套件（headless 可跑）
 const ERAS: Array = ["1980s", "1990s", "2000s", "2010s", "2020s"]
-const OGG_OVERRIDE_ERAS: Array = ["1980s", "1990s", "2000s", "2020s"]
-const NEW_RITUAL_SFX: Array = ["era_shift", "era_headline", "std_war_horn", "overseas_bell"]
+const OGG_OVERRIDE_ERAS: Array = ["1980s", "1990s", "2000s", "2010s", "2020s"]
+const NEW_RITUAL_SFX: Array = [
+	"era_shift", "era_shift_1993", "era_shift_2003", "era_shift_2014",
+	"era_headline", "std_war_horn", "overseas_bell",
+]
 
 # Task 1 Step 4 实测后填入（保留 1 位小数），Task 7 用它做 ±2dB 响度对齐断言（2010s 锚定 -14.0 ± 2.0 dB）
 const LEGACY_BGM_RMS_DB: Dictionary = {"1980s": -14.0, "1990s": -14.3, "2000s": -13.8, "2010s": -14.0, "2020s": -14.0}
@@ -194,7 +197,7 @@ func _run_runtime_checks() -> void:
 	var sfx_cache: Dictionary = _audio.get("_sfx_cache")
 	_assert(sfx_cache.has("click"), "SFX: play_sfx(\"click\") 应合成并缓存 click 音效流")
 	var sfx_peak_limit: int = int(ceil(AudioSynth.SFX_PEAK_CEILING * 32767.0)) + 1
-	for special_k in ["ipo_bell", "launch_hit", "fanfare", "era_shift", "era_headline", "std_war_horn", "overseas_bell"]:
+	for special_k in ["ipo_bell", "launch_hit", "fanfare", "era_shift", "era_shift_1993", "era_shift_2003", "era_shift_2014", "era_headline", "std_war_horn", "overseas_bell"]:
 		var sk_s: String = String(special_k)
 		_assert(AudioSynth.SFX_KEYS.has(sk_s), "SFX: SFX_KEYS 必须注册 %s" % sk_s)
 		_audio.play_sfx(sk_s)
@@ -202,6 +205,11 @@ func _run_runtime_checks() -> void:
 		var sw: AudioStreamWAV = sfx_cache.get(sk_s) as AudioStreamWAV
 		var sw_peak: int = _peak_abs(sw.data) if sw != null else 0
 		_assert(sw != null and sw_peak > 500 and sw_peak <= sfx_peak_limit, "SFX: %s 波形非静音且幅度安全（peak=%d）" % [sk_s, sw_peak])
+	var w93: AudioStreamWAV = sfx_cache.get("era_shift_1993") as AudioStreamWAV
+	var w03: AudioStreamWAV = sfx_cache.get("era_shift_2003") as AudioStreamWAV
+	var w14: AudioStreamWAV = sfx_cache.get("era_shift_2014") as AudioStreamWAV
+	_assert(w93 != null and w03 != null and w14 != null and w93.data != w03.data and w03.data != w14.data and w93.data != w14.data,
+		"SFX: 三个时代专属跃迁音效（1993/2003/2014）波形必须各具特色互不相同")
 	_audio.play_sfx("warn")
 	_assert(sfx_cache.has("alert"), "SFX: warn 别名应归一映射到 alert 音效流")
 	var sfx_players: Array = _audio.get("_sfx_players")
@@ -279,8 +287,8 @@ func _on_bgm_fade_finished() -> void:
 		var s_ov: AudioStream = (_audio.get("_bgm_cache") as Dictionary).get(String(era_ov), null) as AudioStream
 		var is_ov: bool = s_ov is AudioStreamOggVorbis and (s_ov as AudioStreamOggVorbis).loop
 		_assert(is_ov, "覆写轨: %s 应命中外部 OGG 循环 BGM 覆写文件" % String(era_ov))
-	var s_2010s: AudioStream = (_audio.get("_bgm_cache") as Dictionary).get("2010s", null) as AudioStream
-	_assert(s_2010s != null and (s_2010s is AudioStreamWAV or s_2010s is AudioStreamOggVorbis), "2010s 轨: 应已缓存可用循环音频流")
+		var ov_len: float = s_ov.get_length() if s_ov != null else 0.0
+		_assert(ov_len >= 100.0, "覆写轨: %s 曲长应 >= 100s（实际 %.1fs）" % [String(era_ov), ov_len])
 	_assert(player_next != null and player_next.stream == null, "淡入: 结束后待命 player 应已清空")
 	_assert(_audio.get("_loaded_bgm_era") == _audio.current_era, "淡入: 结束后已加载时代应与当前时代一致")
 	if _curve_enabled:

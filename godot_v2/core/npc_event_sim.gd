@@ -562,7 +562,8 @@ static func scaled_event_cash(state: GameState, base: int, tier: String = "mediu
 		var r_step: float = 1000.0 if raw >= 10000.0 else 500.0
 		return maxi(eff_base, int(round(raw / r_step)) * int(r_step))
 	if state.cash <= 0:
-		return 0
+		# 负现金/零现金时不再免费免疫负面事件，保留 20% 应急/违约最低底线
+		return maxi(100, int(round(float(eff_base) * 0.20)))
 	var cash_cap: float = 0.35 * float(state.cash)
 	if cash_cap < float(eff_base):
 		var low_cap: int = int(floor(cash_cap / 100.0)) * 100

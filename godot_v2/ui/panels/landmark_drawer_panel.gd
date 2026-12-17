@@ -218,8 +218,6 @@ static func render(
 			var est_save_m: int = maxi(1, int(floor(float(rem_bm) * 0.35)))
 			var b_rush_now: Button = UiWidgets.make_icon_button("赶工提速 · %s（省%d月）" % [ThemeFactory.fmt_compact_money(rush_delta), est_save_m], "estate")
 			b_rush_now.custom_minimum_size = Vector2(0, 38)
-			b_rush_now.clip_text = true
-			b_rush_now.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			b_rush_now.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 			b_rush_now.tooltip_text = "追加三班倒赶工提速（费用 %s）：预计提前 %d 个月竣工" % [ThemeFactory.fmt_money(rush_delta), est_save_m]
 			ThemeFactory.style_role_button(b_rush_now, "gold")
@@ -243,8 +241,6 @@ static func render(
 		else:
 			var b_land: Button = UiWidgets.make_icon_button("拍下空地囤地 · %s（声望+4）" % ThemeFactory.fmt_compact_money(cur_b), "estate")
 			b_land.custom_minimum_size = Vector2(0, 42)
-			b_land.clip_text = true
-			b_land.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			b_land.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 			b_land.tooltip_text = "先拍下储备空地产权囤地升值（%s · 声望 +4 · 永久免租，随时可开工自建）" % ThemeFactory.fmt_money(cur_b)
 			ThemeFactory.style_accent_button(b_land, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
@@ -259,8 +255,6 @@ static func render(
 		b_norm_m.text = "常规工期 (6–9月)"
 		b_norm_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b_norm_m.custom_minimum_size = Vector2(0, 28)
-		b_norm_m.clip_text = true
-		b_norm_m.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b_norm_m.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 		if not build_rush_mode:
 			ThemeFactory.style_accent_button(b_norm_m, ThemeFactory.COL_BRAND_NAVY, ThemeFactory.COL_BRAND_NAVY_HOVER, ThemeFactory.COL_BRAND_CREAM_TEXT, 7)
@@ -273,8 +267,6 @@ static func render(
 		b_rush_m.tooltip_text = "赶工提速：造价 +25%，工期缩至 4–6 个月"
 		b_rush_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b_rush_m.custom_minimum_size = Vector2(0, 28)
-		b_rush_m.clip_text = true
-		b_rush_m.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b_rush_m.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 		if build_rush_mode:
 			ThemeFactory.style_accent_button(b_rush_m, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER, Color.WHITE, 7)
@@ -299,8 +291,6 @@ static func render(
 			var r_col: Color = ThemeFactory.COL_GREEN_DARK if r_key == "store" else (ThemeFactory.COL_PRIMARY if r_key == "lab" else (ThemeFactory.COL_TEAL if r_key == "factory" else ThemeFactory.COL_AMBER_HOVER))
 			var b_dev: Button = UiWidgets.make_icon_button("%s【%s】· %s（%d月）" % [dev_verb, r_short, ThemeFactory.fmt_compact_money(cost_dev), r_mo], r_icon)
 			b_dev.custom_minimum_size = Vector2(0, 40)
-			b_dev.clip_text = true
-			b_dev.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			b_dev.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 			b_dev.tooltip_text = "%s【%s】：总计 %s · 工期 %d 个月 · 竣工后永久免租并开放富余楼层招租" % [act_prefix, r_lbl, ThemeFactory.fmt_money(cost_dev), r_mo]
 			ThemeFactory.style_accent_button(b_dev, r_col, r_col.lightened(0.1))
@@ -319,8 +309,6 @@ static func render(
 		if allowed_r.has("store"):
 			var b_store: Button = UiWidgets.make_icon_button("租入卖场(柜位+2) · %s" % ThemeFactory.fmt_compact_money(cur_r), "market")
 			b_store.custom_minimum_size = Vector2(0, 40)
-			b_store.clip_text = true
-			b_store.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			b_store.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 			b_store.tooltip_text = "租入【专卖卖场】：代理柜位 +2 · 首期押金 %s（月租 %s）" % [ThemeFactory.fmt_money(cur_r), ThemeFactory.fmt_money(cur_r)]
 			ThemeFactory.style_accent_button(b_store, ThemeFactory.COL_AGENCY, ThemeFactory.COL_AGENCY_HOVER)
@@ -332,8 +320,6 @@ static func render(
 		if allowed_r.has("lab"):
 			var b_lab: Button = UiWidgets.make_icon_button("租入研发(并行+1) · %s" % ThemeFactory.fmt_compact_money(cur_r), "research")
 			b_lab.custom_minimum_size = Vector2(0, 40)
-			b_lab.clip_text = true
-			b_lab.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			b_lab.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 			b_lab.tooltip_text = "租入【研发中心】：并行项目 +1 · 首期押金 %s（月租 %s）" % [ThemeFactory.fmt_money(cur_r), ThemeFactory.fmt_money(cur_r)]
 			ThemeFactory.style_accent_button(b_lab, ThemeFactory.COL_PRIMARY, ThemeFactory.COL_PRIMARY_HOVER)
@@ -346,8 +332,6 @@ static func render(
 			var scaled_fac_cap: int = int(round(float(maxi(420, int(lm.get("factory_capacity", 480)))) * fac_sc))
 			var b_fac: Button = UiWidgets.make_icon_button("租入工厂(产能%d) · %s" % [scaled_fac_cap, ThemeFactory.fmt_compact_money(cur_r)], "factory")
 			b_fac.custom_minimum_size = Vector2(0, 40)
-			b_fac.clip_text = true
-			b_fac.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			b_fac.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 			b_fac.tooltip_text = "租入【生产工厂】：月产能 %d 台 · 首期押金 %s（月租 %s）" % [scaled_fac_cap, ThemeFactory.fmt_money(cur_r), ThemeFactory.fmt_money(cur_r)]
 			ThemeFactory.style_accent_button(b_fac, ThemeFactory.COL_TEAL, ThemeFactory.COL_TEAL.lightened(0.1))
@@ -361,8 +345,6 @@ static func render(
 		var buy_slot_hint: String = " · 代理柜位+5" if buy_role == "store" else (" · 代理柜位+1" if buy_role == "hq" else "")
 		var b_buy: Button = UiWidgets.make_icon_button("买断整栋 · %s%s" % [ThemeFactory.fmt_compact_money(cur_b), buy_slot_short], "estate")
 		b_buy.custom_minimum_size = Vector2(0, 40)
-		b_buy.clip_text = true
-		b_buy.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b_buy.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 		b_buy.tooltip_text = "整栋买断产权（%s%s · 升值免租，开放富余楼层招租 NPC）" % [ThemeFactory.fmt_money(cur_b), buy_slot_hint]
 		ThemeFactory.style_role_button(b_buy, "gold")
@@ -417,8 +399,6 @@ static func render(
 		var up_slot_hint: String = "柜位+2 · " if site_role == "store" else ("柜位+1 · " if site_role == "hq" else ("研发+12% · " if site_role == "lab" else (("产能+%d · " % EstateSim.site_factory_capacity(state, 260)) if site_role == "factory" else "")))
 		b_up.text = "已达最高等级 Lv.5" if cur_lv >= 5 else "升级 Lv.%d（%s%s）" % [cur_lv + 1, up_slot_hint, ThemeFactory.fmt_compact_money(up_cost)]
 		b_up.custom_minimum_size = Vector2(0, 44)
-		b_up.clip_text = true
-		b_up.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b_up.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 		b_up.tooltip_text = "扩建升级至 Lv.%d（%s费用 %s）" % [cur_lv + 1, up_slot_hint, ThemeFactory.fmt_money(up_cost)] if cur_lv < 5 else "当前据点已达最高等级 Lv.5"
 		b_up.disabled = cur_lv >= 5
@@ -439,8 +419,6 @@ static func render(
 				b_buy2.text = "买断整栋产权 · %s" % ThemeFactory.fmt_compact_money(cur_b)
 				b_buy2.tooltip_text = "买断整栋产权（%s · 声望 +8%s · 永久免租）" % [ThemeFactory.fmt_money(cur_b), buyout_slot_hint]
 			b_buy2.custom_minimum_size = Vector2(0, 40)
-			b_buy2.clip_text = true
-			b_buy2.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			b_buy2.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 			ThemeFactory.style_accent_button(b_buy2, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
 			UiWidgets.apply_affordability(b_buy2, state.cash, cur_b)
@@ -454,8 +432,6 @@ static func render(
 				b_term.text = ("提前退租(扣50%%) · 退 %s" if early_t else "退租解约 · 退押金 %s") % ThemeFactory.fmt_compact_money(ref_actual)
 				b_term.tooltip_text = ("提前退租（未满3个月扣50%%违约金 · 退还 %s）" if early_t else "退租解约（全额退还押金 %s）") % ThemeFactory.fmt_money(ref_actual)
 				b_term.custom_minimum_size = Vector2(0, 34)
-				b_term.clip_text = true
-				b_term.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 				b_term.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 				ThemeFactory.style_ghost_button(b_term, ThemeFactory.COL_RED_DARK, 9)
 				UiWidgets.attach_button_juice(b_term)
@@ -464,8 +440,10 @@ static func render(
 		else:
 			var allowed_rep: Array = EstateSim.allowed_roles_for_landmark(lm)
 			var rep_cost: int = EstateSim.estimate_repurpose_cost(state)
-			var rep_row: HBoxContainer = HBoxContainer.new()
-			rep_row.add_theme_constant_override("separation", 6)
+			var rep_row: GridContainer = GridContainer.new()
+			rep_row.columns = 2
+			rep_row.add_theme_constant_override("h_separation", 6)
+			rep_row.add_theme_constant_override("v_separation", 6)
 			var has_alt_role: bool = false
 			for alt_r in allowed_rep:
 				var rs_k: String = String(alt_r)
@@ -479,8 +457,6 @@ static func render(
 				b_rep.tooltip_text = "改建为【%s】（费用 %s）" % [rep_full_lbl, ThemeFactory.fmt_money(rep_cost)]
 				b_rep.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				b_rep.custom_minimum_size = Vector2(0, 30)
-				b_rep.clip_text = true
-				b_rep.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 				b_rep.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 				ThemeFactory.style_ghost_button(b_rep, ThemeFactory.COL_PRIMARY, 8)
 				UiWidgets.apply_affordability(b_rep, state.cash, rep_cost)

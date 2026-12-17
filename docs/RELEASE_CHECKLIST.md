@@ -1,44 +1,88 @@
-# 《创业之路》v2.9.0 商业发行上线清单
+# 《创业之路》v3.3.0 三端商业发行与签发手册
 
-本清单列出从当前已验证发行版迈向正式商店发售（Steam / itch.io / 国内渠道）的最终人工步骤与零改代码扩展入口。
+本手册为全仓唯一权威发售清单，覆盖 **Steam / Windows、Google Play (Android AAB API 36)、macOS Universal** 的正式签名、公证、门禁与合规检查。
 
-## 1. 发行主体与法务信息替换（发版前必做）
-- 在 `godot_v2/export_presets.cfg` 与 `godot_v2/build_release.ps1` 中将占位主体 `Startup Road Studio` 替换为你的真实工作室/公司名称与版权声明。
-- `THIRD_PARTY_LICENSES.txt` 已自动随 `build_release.ps1` 复制进 `builds/win64/` 与发行 `.zip`，请勿删除。
-- 如上架 Steam，请在 Steamworks 后台「内容调查」中按实际情况填写 AI 辅助美术生成披露说明，并确认 `godot_v2/assets/art/` 与 `assets/branding/` 具备商用权属。
+---
 
-## 2. 可选资源即插即用（零代码改动）
-- **内嵌免费可商用中文字体（强烈建议）**：
-  - 将 SIL OFL 1.1 协议的思源黑体 / Noto Sans SC / 霞鹜文楷放入 `godot_v2/assets/fonts/`，命名为 `cjk_regular.ttf`（或 `.otf`）与 `cjk_bold.ttf`（或 `.otf`）。
-  - `ThemeFactory` 启动时会自动优先加载内嵌字体，未放置时无缝回退跨平台系统字体。
-- **替换 4 个时代真实编曲 BGM**：
-  - 将四首 `.ogg` 或 `.wav` 音轨放入 `godot_v2/assets/audio/`，分别命名为 `bgm_1980s.ogg`、`bgm_1990s.ogg`、`bgm_2000s.ogg`、`bgm_2020s.ogg`。
-  - `AudioSynth._load_bgm_override()` 会自动优先播放外部音轨并保留交叉淡入过渡。
+## 1. 发行主体与法务信息
+- 正式发售前确认 `godot_v2/export_presets.cfg` 与 `godot_v2/build_release.ps1` 中的公司名、包名（`com.startuproad.zgc`）、版本号（`3.3.0` / PE `3.3.0.0` / Android `30300`）。
+- `THIRD_PARTY_LICENSES.txt` 与 `godot_v2/assets/fonts/LICENSE-OFL-1.1.txt` 由 `build_release.ps1` 自动随三端产包附带，请勿删改。
+- 如上架 Steam，请在 Steamworks「内容调查」如实披露 AI 辅助生成的美术资源并确保商用权属。
 
-## 3. Steamworks / GodotSteam 接入步骤（若上 Steam）
-1. 将编译好的 GodotSteam GDExtension 放入 `godot_v2/addons/godotsteam/`（或使用 GodotSteam 导出模板）。
-2. 在输出目录旁放置你的 `steam_appid.txt`（上线时由 Steam 客户端自动接管）。
-3. `PlatformBridge` 已预置全生命周期钩子（`initialize_platform`、`run_callbacks`、`unlock_achievement`、`sync_all_achievements`、`set_rich_presence`、`is_cloud_enabled`），无需修改业务层代码即可自动启用。
-4. 在 Steamworks 后台配置 **Steam Auto-Cloud**，将 Windows 存档路径映射至 `%APPDATA%\Godot\app_userdata\创业之路\*.json`。
+---
 
-## 4. Windows / Android 代码签名与发行包构建
-```powershell
-# 无证书本地验证构建（Windows + Android 双平台 + 8 套测试 + JSON 校验 + 许可清单 + ZIP/APK + SHA256SUMS）
-powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1 -Configuration Release -Platform All -CreateZip
+## 2. 发版前强制自动化门禁与 Git Hook
+1. 启用本地预提交守卫（防止 `SOURCE_MANIFEST.json` 漏记新增文件或预设漂移）：
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\install_git_hooks.ps1
+   ```
+2. 发版前全量核验（必须全部 0 失败）：
+   ```powershell
+   python tools/validate_release_presets.py
+   python tools/check_ui_tokens.py
+   python tools/validate_data.py
+   python tools/check_inheritance_inversion.py godot_v2
+   python tools/update_source_manifest.py --check
+   ```
+   > 新增或删除文件时，务必先 `git add` 新增文件，再运行 `python tools/update_source_manifest.py` 并 `git add SOURCE_MANIFEST.json`。
+3. 跑通全部 Godot 自动化套测（`compile_shaders`、`audio_suite`、`stage2_anim_test`、`run_tests`、`stage3_sim_test`、`deep_qa_suite`、`p1_regression`、`deep_ui_e2e`、`render_probe` 与 4 支平衡探针）。
+4. 确认工程目录下无 `godot_v2/Godot/` 临时目录，避免将本地测试存档打入发行包。
 
-# 含正式 Windows 代码签名与 Android 上架签名密钥的发行构建
-powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1 -Configuration Release -Platform All -CreateZip -SignCertThumbprint "<你的证书SHA1指纹>" -AndroidKeystorePath "<正式发布keystore路径>"
-```
+---
 
-## 5. 发版前门禁补充（v2.9.0 起）
-- [x] 2026-12-13 已补跑两道不在 `run_all_tests.ps1` 内的门禁：`run_render_probe.ps1` 真实 OpenGL3 渲染通过（23 张截图、`[PERF_GATE_OK]`、`[LAYOUT_OK]`）；`tests/p1_regression.gd` 通过（48 passed / 0 failed）。
-- [ ] 升版后核对 `project.godot` 的 `config/version`、`export_presets.cfg` 的 Windows/Android/macOS 版本字段、`perf-baseline.json` 的 `version` 与 `min_automated_assertions`（取 6 套计数套件的实测总数）、`README.md` 标题与各套件项数、`tools/update_source_manifest.py` 的 `PACKAGE`，最后重新生成 `SOURCE_MANIFEST.json`。
-- [ ] 改过任何 `.ps1` 后用 Windows PowerShell 5.1 实跑一遍并确认关键赋值真的执行：它会把无 BOM 的 UTF-8 脚本按 GBK 读，中文注释行末字节错位时会悄悄吃掉下一行代码（语法检查发现不了）。带中文注释的脚本必须保留 UTF-8 BOM（`run_render_probe.ps1` 已带），新增注释建议直接写英文。
-- [ ] 构建前确认工程树里没有 `godot_v2/Godot/` 这类目录：Godot 进程在 `APPDATA` 为空时会把 `user://` 写进工程目录，而导出预设的 `include_filter="*.json"` 会把这些存档打进发行包。
+## 3. Windows / Steam 正式签发（Authenticode 防 SmartScreen）
+- **Steam 构建**（无需强制本地 EV 签名，可按需启用 Steamworks）：
+  ```powershell
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1 -Configuration Release -Platform Windows -Target Steam -SteamAppId <APP_ID> -CreateZip
+  ```
+- **独立安装包 / 正式 Authenticode 签名**（支持环境变量自动注入或参数传入，CI 加 `-RequireStoreSigning` 强校验）：
+  ```powershell
+  $env:ZGC_WIN_SIGN_THUMBPRINT = "<证书SHA1指纹>"   # 或 $env:ZGC_WIN_SIGN_PFX + $env:ZGC_WIN_SIGN_PASS
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1 -Configuration Release -Platform Windows -CreateZip -RequireStoreSigning
+  ```
+- Steam Auto-Cloud 存档路径映射：`%APPDATA%\Godot\app_userdata\创业之路\*.json`。
 
-## 6. 上线前外部盲测检查项（建议 10–20 名目标玩家）
-- [ ] 全新玩家前 15 分钟无外援理解「代理进货 → 招人研发 → 扩建卖场/工厂 → 推进月份」核心循环。
-- [ ] 分别在 1080p、2K（缩放 115%）、4K（缩放 130%）及轻薄本核显（3D 画质「流畅」档）下实机运行无卡顿、无排版遮挡。
-- [ ] 在 Android 真机（20:9 窄屏与常规屏）验证触控平移/双指缩放、市场 5 标签换行高度、顶部宏观周期徽标宽度与地图广告标语输入时的软键盘遮挡。
-- [ ] 验证「每月自动存盘 + 关闭窗口自动存盘 + 滚动双备份回退」在异常断电/强杀场景下无损坏。
-- [ ] 校验 NVIDIA / AMD / Intel 核显 OpenGL 3.3 启动与 3D 沙盘渲染无闪烁。
+---
+
+## 4. Android / Google Play 正式签发（API 36 · Signed AAB）
+- **本地侧载测试（非 Gradle APK，`preset.2`）**：
+  - Godot 4.3 要求非 Gradle 预设 `min_sdk=""` / `target_sdk=""`（沿用模板内置 SDK）。
+  ```powershell
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\build_android_local.ps1
+  ```
+- **Google Play 正式上架（Gradle AAB，`preset.4`，`min_sdk="24"` / `target_sdk="36"`）**：
+  1. 在 Godot 编辑器执行 `Project -> Install Android Build Template...` 安装 `godot_v2/android/build`；
+  2. 在 `godot_v2/android/build/config.gradle` 将 `compileSdk` 与 `targetSdk` 确认为 `36`（满足 2026-08-31 起 Google Play 强制 API 36 要求），并确保 Android SDK 已安装 `platforms;android-36` 与对应 `build-tools`；
+  3. 导出并签名 AAB：
+     ```powershell
+     $env:ZGC_ANDROID_KEY_PASS = "<正式上传密钥密码>"
+     powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1 -Configuration Release -Platform Android -AndroidFormat Aab -AndroidKeystorePath "<正式发布keystore路径>" -AndroidKeyAlias "<alias>"
+     ```
+  4. 校验 AAB 签名与包结构：
+     ```powershell
+     jarsigner -verify -verbose -certs .\godot_v2\builds\StartupRoad_v3.3.0_android.aab
+     java -jar bundletool.jar validate --bundle=.\godot_v2\builds\StartupRoad_v3.3.0_android.aab
+     ```
+
+---
+
+## 5. macOS Universal 正式签名与 Apple 公证（Notarization）
+- 因 Godot 4.3 在 Windows 宿主下内置 lipo/签名存在空二进制缺陷，预设 `codesign=0 / notarization=0`，统一由 `tools/sign_macos_release.py` 调用 `rcodesign` 执行后置签名与公证：
+  - **本地开发构建（Ad-hoc 签名）**：
+    ```powershell
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1 -Configuration Release -Platform macOS -CreateZip
+    ```
+  - **正式发售构建（Developer ID + Apple 公证装订）**：
+    ```powershell
+    $env:ZGC_MAC_SIGN_P12 = "<Developer_ID_Application.p12>"
+    $env:ZGC_MAC_SIGN_PASS = "<P12密码>"
+    $env:ZGC_MAC_NOTARY_API_KEY = "<AppStoreConnect_API_Key.json>"
+    powershell -NoProfile -ExecutionPolicy Bypass -File .\godot_v2\build_release.ps1 -Configuration Release -Platform macOS -CreateZip -RequireStoreSigning
+    ```
+
+---
+
+## 6. 上线前真机实测核对
+- [ ] Windows 1080p / 2K (125%) / 4K (135%) 与核显流畅档下 3D 沙盘、年代过场与 5 时代 44.1kHz 立体声 BGM 切换流畅。
+- [ ] Android 真机（20:9 窄屏与常规屏）验证 44dp 触控热区、双指缩放、金额按钮完整直显与软键盘遮挡。
+- [ ] 核验自动存档 + 滚动双备份在强杀恢复场景下零损坏，且 `godot_v2/builds/SHA256SUMS.txt` 与最终产包一致。

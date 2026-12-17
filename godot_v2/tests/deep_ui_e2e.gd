@@ -8,6 +8,10 @@ var _failed: int = 0
 var _pulse_probe: Button = null
 var _shelf_scroll_target_y: int = 0
 var _shelf_scroll_target_idx: int = -1
+var _u3_saved_win_sz: Vector2i = Vector2i.ZERO
+var _u3_saved_cs_sz: Vector2i = Vector2i.ZERO
+var _u3_saved_cs_asp: Window.ContentScaleAspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+var _u3_saved_state: Dictionary = {}
 
 
 func _assert(cond: bool, label: String) -> void:
@@ -2704,11 +2708,36 @@ func _process(_delta: float) -> bool:
 		_assert(_find_button_by_substr(panels_pa, "开放生态 Lv1") != null and _find_button_by_substr(panels_pa, "出海远征 1 大区") != null, "v3.3 Late-Game UI 5: ReportCurtainView displays Ecosystem & Overseas KPI pills")
 		panels_pa.call("close_panel", true)
 
-		# (d) 年代跃迁过场接口与安全调用（headless 下 _celebration 按零泄漏设计不挂树，直接实例化核验后释放）
+		# (d) 年代跃迁过场接口与 A3 延迟补播机制核验（弹窗占屏时挂起，关窗后自动消费补播）
 		var cel_probe: CelebrationOverlay = CelebrationOverlay.new()
 		_assert(cel_probe.has_method("play_era_transition"), "v3.3 Era Cutscene: CelebrationOverlay exposes play_era_transition")
 		cel_probe.play_era_transition({"era_idx": 1, "from_year": 1992, "to_year": 1993, "title": "1993 电脑城崛起", "subtitle": "测试", "highlights": ["测试要点"]})
 		cel_probe.free()
+		var saved_dec_era: int = int(_main.get("_last_announced_decade_era"))
+		var saved_pend_era: Dictionary = (_main.get("_pending_era_transition") as Dictionary).duplicate(true)
+		_main.set("_last_announced_decade_era", 0)
+		_main.set("_pending_era_transition", {})
+		st_pa.year = 1993
+		_main.call("_open_ui_panel", "report", 0)
+		var did_defer: bool = bool(_main.call("_check_decade_era_transition", true))
+		var pend_now: Dictionary = _main.get("_pending_era_transition") as Dictionary
+		_assert(did_defer and not pend_now.is_empty() and int(pend_now.get("to_year", 0)) == 1993, "A3 Deferred Era Transition: queues pending_era_transition when modal/notice occupies screen")
+		panels_pa.call("close_panel", true)
+		var pend_after: Dictionary = _main.get("_pending_era_transition") as Dictionary
+		_assert(pend_after.is_empty(), "A3 Deferred Era Transition: replays and clears pending_era_transition on panel close")
+		_main.set("_last_announced_decade_era", saved_dec_era)
+		_main.set("_pending_era_transition", saved_pend_era)
+
+		# (e) G1 海外撤出止损按钮实操闭环
+		st_pa.year = 2018
+		panels_pa.set("_rivalry_tab", 3)
+		_main.call("_open_ui_panel", "rivalry")
+		var wd_btn_e: Button = _find_button_by_substr(panels_pa, "撤出止损")
+		_assert(wd_btn_e != null and not wd_btn_e.disabled, "G1 Overseas UI: expanded region renders enabled '撤出止损' button")
+		if wd_btn_e != null:
+			wd_btn_e.pressed.emit()
+		_assert(not st_pa.overseas_markets.has("sea"), "G1 Overseas UI: clicking '撤出止损' removes SEA from active overseas_markets")
+		panels_pa.call("close_panel", true)
 
 		st_pa.year = saved_23_y
 		st_pa.cash = saved_23_cash
@@ -2717,6 +2746,135 @@ func _process(_delta: float) -> bool:
 		st_pa.ecosystem_level = saved_23_elv
 		st_pa.ecosystem_devs = saved_23_edevs
 		st_pa.overseas_markets = saved_23_ov
+		return false
+
+	if _step == 50:
+		# U3 宽度断言准备：切至 1280×720 桌面模式，验证金融 / 地标 / 生态含金额按钮无 clip_text 且文本宽度 <= 按钮实际宽度
+		var st_u3: GameState = _main.get("state") as GameState
+		var panels_u3: Control = _main.get("_panels") as Control
+		_u3_saved_win_sz = root.size
+		_u3_saved_cs_sz = root.content_scale_size
+		_u3_saved_cs_asp = root.content_scale_aspect
+		_u3_saved_state = {
+			"year": st_u3.year,
+			"month": st_u3.month,
+			"turn_index": st_u3.turn_index,
+			"cash": st_u3.cash,
+			"debt": st_u3.debt,
+			"reputation": st_u3.reputation,
+			"ipo": st_u3.ipo_completed,
+			"ipo_val": st_u3.ipo_valuation,
+			"stocks": st_u3.stocks.duplicate(true),
+			"own_products": st_u3.own_products.duplicate(true),
+			"eco_lv": st_u3.ecosystem_level,
+			"overseas": st_u3.overseas_markets.duplicate(true),
+			"touch": ThemeFactory.touch_mode_active,
+		}
+		root.size = Vector2i(1280, 720)
+		root.content_scale_size = Vector2i(1280, 720)
+		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
+		ThemeFactory.set_touch_mode(false)
+		st_u3.year = 2018
+		st_u3.month = 6
+		st_u3.turn_index = (2018 - 1984) * 12 + 5
+		st_u3.cash = 90000000
+		st_u3.debt = 500000
+		st_u3.reputation = 85
+		st_u3.ipo_completed = true
+		st_u3.ipo_valuation = 8000000
+		var has_pl_stk: bool = false
+		for sk_u in st_u3.stocks:
+			if bool((sk_u as Dictionary).get("is_player", false)) or int((sk_u as Dictionary).get("id", -1)) == 999:
+				has_pl_stk = true
+				break
+		if not has_pl_stk:
+			st_u3.stocks.append({"id": 999, "code": "ZGC8888", "name": "华德(本公司)", "category_id": 0, "price": 32.0, "prev_price": 30.0, "history": [18.0, 24.0, 30.0, 32.0], "held_shares": 50000, "total_shares": 200000, "is_player": true})
+		st_u3.ecosystem_level = 0
+		st_u3.overseas_markets = []
+		st_u3.own_products = [
+			{"id": 9101, "name": "中关村云枢 OS", "category_id": 0, "weighted_score": 88, "obsolete": false, "stock": 200, "age_months": 6, "unit_cost": 500, "sell_price": 1500},
+			{"id": 9102, "name": "海淀智算底座", "category_id": 1, "weighted_score": 86, "obsolete": false, "stock": 200, "age_months": 4, "unit_cost": 600, "sell_price": 1800},
+		]
+		_main.call("_apply_mobile_safe_area")
+		_main.call("_open_ui_panel", "stocks")
+		panels_u3.call("_sync_overlay_geometry")
+		return false
+
+	if _step == 51:
+		var panels_u3: Control = _main.get("_panels") as Control
+		_assert_currency_buttons_fit(panels_u3, "U3 1280x720 Desktop Finance")
+		_main.call("_open_ui_panel", "landmark", 1)
+		panels_u3.call("_sync_overlay_geometry")
+		return false
+
+	if _step == 52:
+		var panels_u3: Control = _main.get("_panels") as Control
+		_assert_currency_buttons_fit(panels_u3, "U3 1280x720 Desktop Landmark(Owned)")
+		_main.call("_open_ui_panel", "landmark", 14)
+		panels_u3.call("_sync_overlay_geometry")
+		return false
+
+	if _step == 53:
+		var panels_u3: Control = _main.get("_panels") as Control
+		_assert_currency_buttons_fit(panels_u3, "U3 1280x720 Desktop Landmark(Vacant)")
+		panels_u3.set("_rivalry_tab", 3)
+		_main.call("_open_ui_panel", "rivalry")
+		panels_u3.call("_sync_overlay_geometry")
+		return false
+
+	if _step == 54:
+		var panels_u3: Control = _main.get("_panels") as Control
+		_assert_currency_buttons_fit(panels_u3, "U3 1280x720 Desktop RivalryEco")
+		ThemeFactory.set_touch_mode(true)
+		_main.call("_apply_mobile_safe_area")
+		_main.call("_open_ui_panel", "stocks")
+		panels_u3.call("_sync_overlay_geometry")
+		return false
+
+	if _step == 55:
+		var panels_u3: Control = _main.get("_panels") as Control
+		_assert_currency_buttons_fit(panels_u3, "U3 1280x720 Touch Finance")
+		_main.call("_open_ui_panel", "landmark", 1)
+		panels_u3.call("_sync_overlay_geometry")
+		return false
+
+	if _step == 56:
+		var panels_u3: Control = _main.get("_panels") as Control
+		_assert_currency_buttons_fit(panels_u3, "U3 1280x720 Touch Landmark(Owned)")
+		_main.call("_open_ui_panel", "landmark", 14)
+		panels_u3.call("_sync_overlay_geometry")
+		return false
+
+	if _step == 57:
+		var panels_u3: Control = _main.get("_panels") as Control
+		_assert_currency_buttons_fit(panels_u3, "U3 1280x720 Touch Landmark(Vacant)")
+		panels_u3.set("_rivalry_tab", 3)
+		_main.call("_open_ui_panel", "rivalry")
+		panels_u3.call("_sync_overlay_geometry")
+		return false
+
+	if _step == 58:
+		var panels_u3: Control = _main.get("_panels") as Control
+		_assert_currency_buttons_fit(panels_u3, "U3 1280x720 Touch RivalryEco")
+		panels_u3.call("close_panel", true)
+		var st_u3r: GameState = _main.get("state") as GameState
+		st_u3r.year = int(_u3_saved_state["year"])
+		st_u3r.month = int(_u3_saved_state["month"])
+		st_u3r.turn_index = int(_u3_saved_state["turn_index"])
+		st_u3r.cash = int(_u3_saved_state["cash"])
+		st_u3r.debt = int(_u3_saved_state["debt"])
+		st_u3r.reputation = int(_u3_saved_state["reputation"])
+		st_u3r.ipo_completed = bool(_u3_saved_state["ipo"])
+		st_u3r.ipo_valuation = int(_u3_saved_state["ipo_val"])
+		st_u3r.stocks = _u3_saved_state["stocks"] as Array
+		st_u3r.own_products = _u3_saved_state["own_products"] as Array
+		st_u3r.ecosystem_level = int(_u3_saved_state["eco_lv"])
+		st_u3r.overseas_markets = _u3_saved_state["overseas"] as Array
+		ThemeFactory.set_touch_mode(bool(_u3_saved_state["touch"]))
+		root.size = _u3_saved_win_sz
+		root.content_scale_size = _u3_saved_cs_sz
+		root.content_scale_aspect = _u3_saved_cs_asp
+		_main.call("_apply_mobile_safe_area")
 		_completed_steps += 1
 
 		_assert(_completed_steps == 23, "P0-1 Step Sentinel: all 23 E2E steps completed without silent skip (%d/23)" % _completed_steps)
@@ -2726,6 +2884,38 @@ func _process(_delta: float) -> bool:
 		quit(0 if _failed == 0 else 1)
 		return true
 	return false
+
+
+func _collect_visible_currency_buttons(node: Node, out: Array[Button]) -> void:
+	if node == null or node.is_queued_for_deletion():
+		return
+	if node is Control and not (node as Control).is_visible_in_tree():
+		return
+	if node is Button:
+		var b: Button = node as Button
+		if b.text.find("¥") != -1:
+			out.append(b)
+	for ch in node.get_children():
+		_collect_visible_currency_buttons(ch, out)
+
+
+func _assert_currency_buttons_fit(panels_node: Control, tag: String) -> void:
+	var btns: Array[Button] = []
+	_collect_visible_currency_buttons(panels_node, btns)
+	_assert(not btns.is_empty(), "%s: found >=1 visible currency button containing '¥'" % tag)
+	var vp: Vector2 = root.get_visible_rect().size
+	var mc: Control = panels_node.get("_modal_card") as Control
+	var dc: Control = panels_node.get("_drawer_card") as Control
+	if mc != null and mc.is_visible_in_tree():
+		_assert(mc.size.x <= vp.x + 1.0 and mc.get_combined_minimum_size().x <= vp.x + 1.0, "%s: modal fits viewport width (size=%.0f min=%.0f vp=%.0f)" % [tag, mc.size.x, mc.get_combined_minimum_size().x, vp.x])
+	if dc != null and dc.is_visible_in_tree():
+		_assert(dc.size.x <= vp.x + 1.0 and dc.get_combined_minimum_size().x <= vp.x + 1.0, "%s: drawer fits viewport width (size=%.0f min=%.0f vp=%.0f)" % [tag, dc.size.x, dc.get_combined_minimum_size().x, vp.x])
+	for btn in btns:
+		var fnt: Font = btn.get_theme_font("font")
+		var fsz: int = btn.get_theme_font_size("font_size")
+		var txt_w: float = fnt.get_string_size(btn.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsz).x if fnt != null else 0.0
+		_assert(not btn.clip_text, "%s: currency button '%s' has clip_text=false" % [tag, btn.text])
+		_assert(txt_w <= btn.size.x + 2.0, "%s: currency button '%s' text width %.1f <= btn.size.x %.1f" % [tag, btn.text, txt_w, btn.size.x])
 
 
 func _find_first_grid(root_node: Node) -> GridContainer:

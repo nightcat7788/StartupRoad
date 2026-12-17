@@ -1,0 +1,10 @@
+#!/bin/sh
+set -e
+
+echo "[pre-commit] Running Startup Road release & quality gates..."
+python tools/validate_release_presets.py
+python tools/check_ui_tokens.py
+python tools/validate_data.py
+python tools/check_inheritance_inversion.py godot_v2
+python tools/update_source_manifest.py --check
+echo "[pre-commit] All static gates passed."

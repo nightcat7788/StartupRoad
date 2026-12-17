@@ -234,6 +234,7 @@ var _seen_ipo_celebration: bool = false
 var _seen_ma_count: int = 0
 var _seen_summit_count: int = 0
 var _seen_exec_map: Dictionary = {"cto": -1, "coo": -1, "cfo": -1}
+var _pending_era_transition: Dictionary = {}
 
 # 自动画质降档（卡顿兜底）：连续 AUTO_QUALITY_LOW_SECONDS 秒低于 AUTO_QUALITY_LOW_FPS 时降一档。
 # 只降不升（避免来回抖动）；玩家手动改过画质后（graphics_quality 值发生变化）永久交还控制权。
@@ -1234,7 +1235,7 @@ func _build_wizard_step1_subview() -> void:
 
 		var cv: VBoxContainer = VBoxContainer.new()
 		cv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		cv.add_theme_constant_override("separation", 6)
+		cv.add_theme_constant_override("separation", 4)
 		card.add_child(cv)
 
 		var tl: Label = UiWidgets.make_label(String(p["title"]), 18, ThemeFactory.COL_TEXT, true)
@@ -1247,8 +1248,8 @@ func _build_wizard_step1_subview() -> void:
 		ptr.texture = p_tex
 		ptr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ptr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ptr.custom_minimum_size = Vector2(0, 154)
-		ptr.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		ptr.custom_minimum_size = Vector2(0, 196)
+		ptr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		ptr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_child(ptr)
 
@@ -3571,7 +3572,11 @@ func _build_modal_panels_layer() -> void:
 			_city_view.queue_redraw()
 		if not _suppress_notice_drain:
 			_drain_notice_queue()
-		if (_panels == null or not _panels.visible) and not _pending_grade_banner.is_empty():
+		if (_panels == null or not _panels.visible) and not _pending_era_transition.is_empty():
+			var era_tr: Dictionary = _pending_era_transition.duplicate(true)
+			_pending_era_transition.clear()
+			_play_era_transition_payload(era_tr)
+		elif (_panels == null or not _panels.visible) and not _pending_grade_banner.is_empty():
 			var gp_b: Dictionary = _pending_grade_banner.duplicate(true)
 			_pending_grade_banner.clear()
 			_show_milestone_banner(String(gp_b.get("title", "企业评级晋升")), String(gp_b.get("text", "")))
@@ -5661,6 +5666,19 @@ func _on_advance_quarter(max_months: int = 3) -> void:
 			])
 
 
+func _play_era_transition_payload(ec: Dictionary) -> void:
+	if ec.is_empty():
+		return
+	var to_yr: int = int(ec.get("to_year", 1993))
+	var sfx_key: String = "era_shift_2014" if to_yr >= 2014 else ("era_shift_2003" if to_yr >= 2003 else "era_shift_1993")
+	if _celebration != null and DisplayServer.get_name() != "headless":
+		_celebration.play_era_transition(ec)
+	else:
+		_show_milestone_banner(String(ec.get("title", "")), String(ec.get("subtitle", "")))
+		if _audio != null:
+			_audio.play_sfx(sfx_key)
+
+
 func _check_decade_era_transition(opened_notice: bool) -> bool:
 	if state == null:
 		return false
@@ -5677,12 +5695,12 @@ func _check_decade_era_transition(opened_notice: bool) -> bool:
 			"from_year": 1992,
 			"to_year": 1993,
 			"art_key": "era_1990s",
-			"title": "城市风貌跃迁 · 1993 电脑城崛起",
+			"title": "时代跃迁 · 1993 电脑城崛起",
 			"subtitle": "中关村步入 PC 与电子卖场黄金十年：玻璃幕墙拔地而起，黄的士与商旅车流穿梭街头！",
 			"highlights": [
-				"3D 街区升级：现代玻璃幕墙写字楼与电子卖场霓虹招牌点亮海淀天际线",
-				"市场演化：货架曝光度开启向头尾部集中，自有精品与品牌溢价成为决胜点",
-				"时代主旋律：PC 普及、股份制改制与行业标准之战拉开大幕",
+				"街景焕新：玻璃幕墙写字楼与电子卖场霓虹招牌点亮海淀夜色",
+				"竞争升级：柜位曝光向头部畅销品集中，自有精品与品牌溢价成胜负手",
+				"浪潮开启：PC 普及、股份制改制与行业标准之战全面拉开大幕",
 			],
 		},
 		2: {
@@ -5690,12 +5708,12 @@ func _check_decade_era_transition(opened_notice: bool) -> bool:
 			"from_year": 2002,
 			"to_year": 2003,
 			"art_key": "era_2000s",
-			"title": "城市风貌跃迁 · 2003 移动互联时代",
+			"title": "时代跃迁 · 2003 移动互联时代",
 			"subtitle": "海淀科创走廊全面焕新：弧形巨幕地标点亮街区，现代写字楼群与创新园区加速崛起！",
 			"highlights": [
-				"3D 街区升级：弧形巨幕地标、地铁枢纽与高密度研发塔楼塑造新中关村",
-				"产业换代：多轮技术断崖与资本寒冬洗牌加速，顺势转型者将继承口碑红利",
-				"时代主旋律：互联网、电商分销与智能手机浪潮席卷全国",
+				"街景焕新：弧形巨幕地标、地铁枢纽与研发塔楼重塑中关村天际线",
+				"产业洗牌：技术断崖与资本寒冬轮番来袭，敢于逆周期抄底者做大做强",
+				"浪潮开启：互联网平台、电商渠道与智能手机生态席卷全国市场",
 			],
 		},
 		3: {
@@ -5703,12 +5721,12 @@ func _check_decade_era_transition(opened_notice: bool) -> bool:
 			"from_year": 2013,
 			"to_year": 2014,
 			"art_key": "era_2010s",
-			"title": "城市风貌跃迁 · 2014 智算与全球生态时代",
-			"subtitle": "中关村迈入云智算与全球化未来：超塔冠顶灯带、新能源车流与低空自主无人机闪耀全城！",
+			"title": "时代跃迁 · 2014 智算与全球生态时代",
+			"subtitle": "中关村迈入云智算与全球化未来：超塔冠顶灯带、新能源车流与低空无人机闪耀全城！",
 			"highlights": [
-				"3D 街区升级：青金冠顶地标塔楼、光伏阵与低空无人机巡航刷新城市天际线",
-				"后期新引擎：解锁【平台开放生态（Lv1–3）】与【全球化出海远征（2016+）】",
-				"时代主旋律：云计算、政企信创与大模型算力生态决战终局榜单",
+				"街景焕新：青金冠顶地标塔楼、光伏阵与低空无人机编队刷新未来天际线",
+				"新局解锁：开放【平台生态（Lv1–3）】与【全球化出海远征（2016+）】双引擎",
+				"终局决战：云计算、政企信创与大模型算力生态决出时代缔造者",
 			],
 		},
 	}
@@ -5717,13 +5735,11 @@ func _check_decade_era_transition(opened_notice: bool) -> bool:
 	var ec: Dictionary = era_configs[cur_dec_era] as Dictionary
 	if _city_view != null:
 		_city_view.spawn_celebration_floater("★ %s ★" % String(ec["title"]), ThemeFactory.COL_GOLD)
-	if not opened_notice:
-		if _celebration != null and DisplayServer.get_name() != "headless":
-			_celebration.play_era_transition(ec)
-		else:
-			_show_milestone_banner(String(ec["title"]), String(ec["subtitle"]))
-			if _audio != null:
-				_audio.play_sfx("era_shift")
+	if opened_notice or (_panels != null and _panels.visible):
+		# 当月已有其他弹窗占屏：挂起等待弹窗关闭后再补播，绝不丢失时代跃迁演出
+		_pending_era_transition = ec.duplicate(true)
+	else:
+		_play_era_transition_payload(ec)
 	return true
 
 

@@ -1036,11 +1036,63 @@ func _format_closeup_kpi(a: Dictionary, lid: int, is_hq_a: bool, is_own_a: bool,
 	return "%dF · 旗舰商业" % fl_i if lid == 0 else ("%dF · %s" % [fl_i, String(a.get("zone_label", "开放招商"))])
 
 
+static func _first_overlapping_rect(r: Rect2, avoid_a: Array[Rect2], avoid_b: Array[Rect2]) -> Rect2:
+	for ar in avoid_a:
+		if ar.intersects(r):
+			return ar
+	for br in avoid_b:
+		if br.intersects(r):
+			return br
+	return Rect2()
+
+
+static func _resolve_floater_rect(rect: Rect2, avoid_labels: Array[Rect2], placed_floaters: Array[Rect2], view_sz: Vector2) -> Rect2:
+	var min_x: float = 14.0
+	var max_x: float = maxf(min_x, view_sz.x - rect.size.x - 14.0)
+	var min_y: float = 68.0
+	var max_y: float = maxf(min_y + rect.size.y, view_sz.y - 84.0)
+	var base_pos: Vector2 = Vector2(
+		clampf(rect.position.x, min_x, max_x),
+		clampf(rect.position.y, min_y, maxf(min_y, max_y - rect.size.y))
+	)
+	rect.position = base_pos
+	if _first_overlapping_rect(rect, avoid_labels, placed_floaters).size.x <= 0.0:
+		return rect
+	var step_y: float = rect.size.y + 8.0
+	var step_x: float = rect.size.x + 12.0
+	var best_rect: Rect2 = rect
+	var best_dist: float = 1e12
+	var found: bool = false
+	var y_offs: Array[float] = [0.0, -step_y, -step_y * 2.0, -step_y * 3.0, step_y, step_y * 2.0, step_y * 3.0]
+	var x_offs: Array[float] = [0.0, -step_x * 0.65, step_x * 0.65, -step_x * 1.25, step_x * 1.25, -step_x * 1.9, step_x * 1.9]
+	for dy in y_offs:
+		for dx in x_offs:
+			var cx: float = clampf(base_pos.x + dx, min_x, max_x)
+			var cy: float = clampf(base_pos.y + dy, min_y, maxf(min_y, max_y - rect.size.y))
+			var cand: Rect2 = Rect2(Vector2(cx, cy), rect.size)
+			if _first_overlapping_rect(cand, avoid_labels, placed_floaters).size.x <= 0.0:
+				var d: float = (cand.position - base_pos).length_squared()
+				if dy <= 0.0:
+					d *= 0.72
+				if d < best_dist:
+					best_dist = d
+					best_rect = cand
+					found = true
+	if found:
+		return best_rect
+	return rect
+
+
 func _draw_3d_floaters_overlay() -> void:
 	if _floater_overlay == null or _maquette == null or _fl_active_count <= 0:
 		return
 	var hq_id: int = _resolve_hint_landmark_id("hq")
 	var fnt: Font = ThemeFactory.get_bold_font()
+	var avoid_labels: Array[Rect2] = []
+	if _map_labels_overlay != null and _map_labels_overlay.visible:
+		for item_d in _label_draw_items:
+			avoid_labels.append(((item_d as Dictionary)["pill"] as Rect2).grow(4.0))
+	var placed_floaters: Array[Rect2] = []
 	var vis_idx: int = 0
 	for idx in range(FLOATER_POOL_CAP):
 		if _fl_active[idx] == 0:
@@ -1064,10 +1116,13 @@ func _draw_3d_floaters_overlay() -> void:
 		elif col == ThemeFactory.COL_PRIMARY:
 			col = ThemeFactory.COL_GOLD_LIGHT
 		var sz: Vector2 = fnt.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
-		var p: Vector2 = base_scr + Vector2(-sz.x * 0.5, -62.0 - float(vis_idx) * 32.0 - ease_rise)
+		var p: Vector2 = base_scr + Vector2(-sz.x * 0.5, -62.0 + _fl_dy[idx] - float(vis_idx) * 34.0 - ease_rise)
 		p.x = clampf(p.x, 18.0, maxf(18.0, size.x - sz.x - 24.0))
-		p.y = maxf(84.0, p.y)
+		p.y = maxf(68.0, p.y)
 		var rect: Rect2 = Rect2(p - Vector2(11.0, 15.0), sz + Vector2(22.0, 11.0))
+		rect = _resolve_floater_rect(rect, avoid_labels, placed_floaters, size)
+		p = rect.position + Vector2(11.0, 15.0)
+		placed_floaters.append(rect.grow(4.0))
 		_floater_3d_box.bg_color = Color(0.082, 0.133, 0.220, 0.92 * alpha)
 		_floater_3d_box.border_color = Color(col.r, col.g, col.b, 0.78 * alpha)
 		_floater_overlay.draw_style_box(_floater_3d_box, rect)
@@ -1436,7 +1491,7 @@ func _push_pooled_floater(text: String, col: Color, ttl: float, lm_id: int, dela
 	_fl_active[slot] = 1
 	_fl_age[slot] = -maxf(0.0, delay_sec)
 	_fl_ttl[slot] = maxf(0.2, ttl)
-	_fl_dy[slot] = -128.0 - float(slot % 4) * 32.0
+	_fl_dy[slot] = -52.0
 	_fl_col[slot] = col
 	_fl_text[slot] = text
 	_fl_lm_id[slot] = lm_id

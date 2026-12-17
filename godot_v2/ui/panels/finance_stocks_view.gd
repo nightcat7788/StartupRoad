@@ -35,7 +35,7 @@ class StockSparkChart extends Control:
 
 	func _init() -> void:
 		_bg_box = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 9, 1, 0, 0)
-		custom_minimum_size = Vector2(0, 124)
+		custom_minimum_size = Vector2(0, 138)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tooltip_text = "日K分时图：K 线由月度收盘序列派生（开=前收，高/低=相邻月极值，量柱=价格变动幅度派生），并非交易所真实 OHLC 与成交量。"
 
@@ -61,11 +61,11 @@ class StockSparkChart extends Control:
 
 		var pad_l: float = 56.0
 		var pad_r: float = 30.0
-		var pad_t: float = 28.0
+		var pad_t: float = 38.0
 		var pad_b: float = 18.0
-		var vol_h: float = 14.0
+		var vol_h: float = 16.0
 		var pw: float = maxf(80.0, size.x - pad_l - pad_r)
-		var ph: float = maxf(30.0, size.y - pad_t - pad_b - vol_h - 4.0)
+		var ph: float = maxf(32.0, size.y - pad_t - pad_b - vol_h - 4.0)
 
 		var lo: float = float(hist[0])
 		var hi: float = float(hist[0])
@@ -89,22 +89,20 @@ class StockSparkChart extends Control:
 			var vx: float = pad_l + pw * (float(vg) / 6.0)
 			draw_line(Vector2(vx, pad_t), Vector2(vx, pad_t + ph), Color(0.50, 0.45, 0.36, 0.10), 1.0)
 
-		if held_n > 0 and avg_cost > 0.0:
+		var has_avg: bool = (held_n > 0 and avg_cost > 0.0)
+		if has_avg:
 			var ay: float = pad_t + ph * (1.0 - clampf((avg_cost - base_lo) / span, 0.0, 1.0))
 			draw_dashed_line(Vector2(pad_l, ay), Vector2(pad_l + pw, ay), ThemeFactory.COL_GOLD, 1.4, 5.0)
-			var avg_s: String = "均价 ¥%.2f" % avg_cost
-			var avg_sz: Vector2 = bold_f.get_string_size(avg_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
-			var tag_x: float = pad_l + 6.0
-			var tag_y: float = pad_t + 3.0
-			draw_rect(Rect2(tag_x - 4.0, tag_y, avg_sz.x + 8.0, 15.0), Color(ThemeFactory.COL_SURFACE_RAISED.r, ThemeFactory.COL_SURFACE_RAISED.g, ThemeFactory.COL_SURFACE_RAISED.b, 0.92), true)
-			draw_string(bold_f, Vector2(tag_x, tag_y + 11.0), avg_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_GOLD_DARK)
 
 		# 对照设计稿 #05：日 K 分时（红绿蜡烛 + MA5 均线 + 底部红绿量柱）
 		# 数据口径：K 线由月度收盘序列派生 —— 开=前收，高/低=相邻月极值，量柱=价格变动幅度派生；
 		# 属派生序列，并非交易所真实 OHLC 与成交量（tooltip 内已注明）。
 		var n: int = hist.size()
-		var slot_w: float = pw / float(maxi(1, n - 1))
-		var body_w: float = clampf(slot_w * 0.54, 2.0, 9.0)
+		var plot_x0: float = pad_l + 6.0
+		var plot_w: float = maxf(68.0, pw - 12.0)
+		var slot_w: float = plot_w / float(maxi(1, n - 1))
+		var body_w: float = clampf(slot_w * 0.58, 5.0, 14.0)
+		var vol_w: float = clampf(slot_w * 0.52, 4.0, 12.0)
 		var vol_top: float = pad_t + ph + 3.0
 		var ma_pts: PackedVector2Array = PackedVector2Array()
 		for i in range(n):
@@ -118,19 +116,19 @@ class StockSparkChart extends Control:
 				lo_v = minf(lo_v, float(hist[i - 1]))
 			var up_c: bool = c_v >= o_v
 			var k_col: Color = ThemeFactory.COL_STOCK_UP if up_c else ThemeFactory.COL_STOCK_DOWN
-			var px: float = pad_l + slot_w * float(i)
+			var px: float = plot_x0 + slot_w * float(i)
 			var y_hi: float = pad_t + ph * (1.0 - clampf((hi_v - base_lo) / span, 0.0, 1.0))
 			var y_lo: float = pad_t + ph * (1.0 - clampf((lo_v - base_lo) / span, 0.0, 1.0))
 			var y_o: float = pad_t + ph * (1.0 - clampf((o_v - base_lo) / span, 0.0, 1.0))
 			var y_c: float = pad_t + ph * (1.0 - clampf((c_v - base_lo) / span, 0.0, 1.0))
-			draw_line(Vector2(px, y_hi), Vector2(px, y_lo), k_col, 1.0)
+			draw_line(Vector2(px, y_hi), Vector2(px, y_lo), k_col, 1.4)
 			var body_y: float = minf(y_o, y_c)
-			var body_h: float = maxf(1.5, absf(y_o - y_c))
+			var body_h: float = maxf(2.0, absf(y_o - y_c))
 			draw_rect(Rect2(px - body_w * 0.5, body_y, body_w, body_h), k_col, true)
 			# 底部量柱（红涨绿跌，高度由价格变动幅度派生）
 			var prev_v: float = float(hist[maxi(0, i - 1)])
-			var vh: float = clampf(absf(c_v - prev_v) / maxf(0.5, span) * vol_h, 1.5, vol_h)
-			draw_rect(Rect2(px - body_w * 0.5, vol_top + vol_h - vh, body_w, vh), Color(k_col.r, k_col.g, k_col.b, 0.55), true)
+			var vh: float = clampf(absf(c_v - prev_v) / maxf(0.5, span) * vol_h, 2.0, vol_h)
+			draw_rect(Rect2(px - vol_w * 0.5, vol_top + vol_h - vh, vol_w, vh), Color(k_col.r, k_col.g, k_col.b, 0.62), true)
 			# MA5 均线
 			if i >= 4:
 				var ma_sum: float = 0.0
@@ -142,7 +140,7 @@ class StockSparkChart extends Control:
 			draw_polyline(ma_pts, ThemeFactory.COL_RED_DARK, 1.6, true)
 
 		var last_v: float = float(hist[n - 1])
-		var last_pt: Vector2 = Vector2(pad_l + slot_w * float(n - 1), pad_t + ph * (1.0 - clampf((last_v - base_lo) / span, 0.0, 1.0)))
+		var last_pt: Vector2 = Vector2(plot_x0 + slot_w * float(n - 1), pad_t + ph * (1.0 - clampf((last_v - base_lo) / span, 0.0, 1.0)))
 		draw_circle(last_pt, 4.8, Color(line_col.r, line_col.g, line_col.b, 0.32))
 		draw_circle(last_pt, 3.4, line_col)
 		draw_circle(last_pt, 1.5, Color.WHITE)
@@ -156,11 +154,22 @@ class StockSparkChart extends Control:
 
 		var pct: float = ((cur_p - prev_p) / maxf(0.01, prev_p)) * 100.0
 		var sign_p: String = "+" if pct >= 0.0 else "−"
-		draw_string(bold_f, Vector2(10, 16), "%s (%s) · 月度股价走势" % [String(stock["name"]), String(stock["code"])], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT)
+		draw_string(bold_f, Vector2(10, 15), "%s (%s) · 月度股价走势" % [String(stock["name"]), String(stock["code"])], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_TEXT)
 		var price_s: String = "¥%.2f  %s%.1f%%" % [cur_p, sign_p, absf(pct)]
 		var pr_w: float = bold_f.get_string_size(price_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-		draw_string(bold_f, Vector2(size.x - pr_w - 12.0, 16), price_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, line_col)
-		draw_string(bold_f, Vector2(size.x - pr_w - 54.0, 16), "MA5", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_RED_DARK)
+		draw_string(bold_f, Vector2(size.x - pr_w - 12.0, 15), price_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, line_col)
+
+		# 顶部独立右侧图例带（y=31，严格位于 pad_t=38 上方，绝不压盖 K 线绘制区）
+		var ma_lbl: String = "MA5"
+		var ma_w: float = bold_f.get_string_size(ma_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+		var leg_x: float = size.x - 12.0 - ma_w
+		draw_string(bold_f, Vector2(leg_x, 31), ma_lbl, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_RED_DARK)
+		draw_line(Vector2(leg_x - 16.0, 27.0), Vector2(leg_x - 4.0, 27.0), ThemeFactory.COL_RED_DARK, 2.0)
+		if has_avg:
+			var avg_s: String = "— 均价 ¥%.2f" % avg_cost
+			var avg_w: float = bold_f.get_string_size(avg_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
+			var avg_x: float = maxf(pad_l, leg_x - 30.0 - avg_w)
+			draw_string(bold_f, Vector2(avg_x, 31), avg_s, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_GOLD_DARK)
 
 
 static func _make_cashflow_card(parent: BoxContainer, accent: Color, bg: Color, border: Color, title: String, value: String, subs: Array, highlight: bool) -> void:
@@ -297,8 +306,6 @@ static func render_credit_overview(box: VBoxContainer, state: GameState, data: D
 			var amt: int = loan_tiers[ti_l]
 			var b_loan: Button = Button.new()
 			b_loan.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			b_loan.clip_text = true
-			b_loan.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			b_loan.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(30.0))
 			b_loan.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 			b_loan.text = ("科技贷 +%s" % ThemeFactory.fmt_compact_money(amt)) if ti_l == 0 else ("追加授信 +%s" % ThemeFactory.fmt_compact_money(amt))
@@ -314,8 +321,6 @@ static func render_credit_overview(box: VBoxContainer, state: GameState, data: D
 		var repay_pre: int = mini(state.debt, 250000)
 		var b_pre: Button = Button.new()
 		b_pre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b_pre.clip_text = true
-		b_pre.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b_pre.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(30.0))
 		b_pre.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 		b_pre.text = "提前还 %s" % ThemeFactory.fmt_compact_money(repay_pre)
@@ -331,8 +336,6 @@ static func render_credit_overview(box: VBoxContainer, state: GameState, data: D
 		op_grid.add_child(b_pre)
 		var b_clear: Button = Button.new()
 		b_clear.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b_clear.clip_text = true
-		b_clear.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b_clear.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(30.0))
 		b_clear.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 		b_clear.text = "✓ 清偿 %s" % ThemeFactory.fmt_compact_money(state.debt)
@@ -833,8 +836,6 @@ static func render_stocks(
 		var bb_cost: int = int(bb_pv.get("cost", 500000))
 		var b_bb: Button = Button.new()
 		b_bb.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(36.0))
-		b_bb.clip_text = true
-		b_bb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b_bb.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 		b_bb.text = "流通股已全额回购" if bb_exhausted else (("回购冷却 · 剩%d月" % bb_cd) if bb_cd > 0 else ("股份回购 · %s" % ThemeFactory.fmt_compact_money(bb_cost)))
 		b_bb.tooltip_text = "二级市场股份回购（%s）：按市价回购公众流通股、股价拉升约 +%.1f%%、声望 +3（6 个月冷却）" % [ThemeFactory.fmt_money(bb_cost), float(bb_pv.get("price_boost_pct", 0.5))]
@@ -849,8 +850,6 @@ static func render_stocks(
 		var dv_cost: int = int(dv_pv.get("cost", 250000))
 		var b_dv: Button = Button.new()
 		b_dv.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(36.0))
-		b_dv.clip_text = true
-		b_dv.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b_dv.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 		b_dv.text = ("%d 年度分红已派发" % state.year) if dv_paid else ("现金分红 · %s（声望+4）" % ThemeFactory.fmt_compact_money(dv_cost))
 		b_dv.tooltip_text = "向公众股东派发年度现金分红（%s）：股价稳步上扬 +4.5%%、声望 +4（每年限 1 次，要求现金 ≥ 2 倍分红额）" % ThemeFactory.fmt_money(dv_cost)
@@ -869,8 +868,6 @@ static func render_stocks(
 		var so_dil: int = int(so_pv.get("equity_dilution_pct", 10))
 		var b_so: Button = Button.new()
 		b_so.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(34.0))
-		b_so.clip_text = true
-		b_so.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b_so.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 		if so_rem <= 0:
 			b_so.text = "定向增发已用尽（%d/%d）" % [so_max, so_max]

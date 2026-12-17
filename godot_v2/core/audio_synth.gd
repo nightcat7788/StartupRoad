@@ -60,7 +60,8 @@ const SFX_KEYS: Array = [
 	"click", "hover", "cash", "unlock", "fanfare",
 	"launch_hit", "ipo_bell", "advance", "alert",
 	"stamp", "paper", "build", "spark", "gavel", "toast",
-	"era_shift", "era_headline", "std_war_horn", "overseas_bell",
+	"era_shift", "era_shift_1993", "era_shift_2003", "era_shift_2014",
+	"era_headline", "std_war_horn", "overseas_bell",
 ]
 const SFX_PEAK_CEILING: float = 0.92
 
@@ -565,7 +566,7 @@ func play_sfx(kind: String) -> void:
 	sp.volume_db = _effective_sfx_db(norm_kind == "hover")
 	_sfx_play_if_device(sp)
 	# 重磅喜讯/解锁/警报/敲锤/敲钟/时代跃迁/号外/标准之战/出海时动态压低 BGM（Ducking -5.5dB），确保提示音清脆突出
-	if norm_kind in ["fanfare", "unlock", "alert", "ipo_bell", "launch_hit", "gavel", "era_shift", "era_headline", "std_war_horn", "overseas_bell"]:
+	if norm_kind in ["fanfare", "unlock", "alert", "ipo_bell", "launch_hit", "gavel", "era_shift", "era_shift_1993", "era_shift_2003", "era_shift_2014", "era_headline", "std_war_horn", "overseas_bell"]:
 		_duck_bgm()
 
 
@@ -859,6 +860,9 @@ static func _synth_sfx_wav(norm_kind: String) -> AudioStreamWAV:
 		"gavel": 0.32,
 		"toast": 0.25,
 		"era_shift": 0.92,
+		"era_shift_1993": 0.96,
+		"era_shift_2003": 0.98,
+		"era_shift_2014": 1.05,
 		"era_headline": 0.36,
 		"std_war_horn": 0.48,
 		"overseas_bell": 0.46,
@@ -989,7 +993,7 @@ static func _synth_sfx_wav(norm_kind: String) -> AudioStreamWAV:
 			_sfx_mix_bell(buf, 0.072, 0.175, 1318.51, 0.30, 0.80, 11.0)
 			_sfx_mix_noise(buf, 0.0, 0.025, 0.10, 2600.0, 6000.0, 0.005, 85.0, rng)
 		"era_shift":
-			# 时代跃迁恢弘铜管 + 钟琴上行和弦（1993 / 2003 / 2014 年代切换过场）
+			# 时代跃迁恢弘铜管 + 钟琴上行和弦（通用兜底）
 			_sfx_mix_modal(buf, 0.0, 0.28, [[98.0, 0.68, 1.0], [146.83, 0.32, 1.4]], 0.40, 0.006, 9.0, 0.22, 24.0)
 			var es_steps: Array = [[0.02, 261.63], [0.11, 329.63], [0.20, 392.00], [0.29, 493.88]]
 			for es_v in es_steps:
@@ -1004,6 +1008,63 @@ static func _synth_sfx_wav(norm_kind: String) -> AudioStreamWAV:
 			_sfx_mix_bell(buf, 0.40, 0.50, 1046.50, 0.26, 1.10, 5.2)
 			_sfx_mix_bell(buf, 0.44, 0.46, 1318.51, 0.20, 1.05, 5.8)
 			_sfx_mix_noise(buf, 0.36, 0.14, 0.12, 3200.0, 7800.0, 0.015, 18.0, rng, 24.0)
+		"era_shift_1993":
+			# 1993 市场化浪潮：复古暖铜管五声上扬 + 清脆钟琴落定
+			_sfx_mix_modal(buf, 0.0, 0.32, [[130.81, 0.64, 1.0], [196.00, 0.36, 1.35]], 0.38, 0.012, 6.8, 0.14, 22.0)
+			var e93_steps: Array = [[0.02, 261.63], [0.105, 293.66], [0.19, 329.63], [0.275, 392.00], [0.36, 440.00]]
+			for e93_v in e93_steps:
+				var e93_a: Array = e93_v as Array
+				var e93_t: float = float(e93_a[0])
+				var e93_f: float = float(e93_a[1])
+				# 复古暖铜管（柔和三阶泛音）
+				_sfx_mix_modal(buf, e93_t, 0.24, [[e93_f, 0.54, 1.0], [e93_f * 2.0, 0.29, 1.2], [e93_f * 3.0, 0.17, 1.65]], 0.26, 0.016, 7.6)
+				# 钟琴高八度点缀
+				_sfx_mix_bell(buf, e93_t + 0.012, 0.24, e93_f * 2.0, 0.18, 0.95, 10.5)
+			for e93_c in [261.63, 329.63, 392.00, 523.25, 659.25]:
+				var e93_cf: float = float(e93_c)
+				_sfx_mix_modal(buf, 0.42, 0.53, [[e93_cf, 0.56, 1.0], [e93_cf * 2.0, 0.28, 1.25], [e93_cf * 3.0, 0.16, 1.75]], 0.23, 0.020, 4.2)
+			_sfx_mix_bell(buf, 0.44, 0.50, 1046.50, 0.28, 1.05, 5.0)
+			_sfx_mix_bell(buf, 0.49, 0.45, 1567.98, 0.20, 1.00, 5.8)
+		"era_shift_2003":
+			# 2003 互联腾飞纪元：晶莹玻璃数字琶音 + 通透弦乐大七和弦（Dmaj7）
+			var e03_arp: Array = [
+				[0.0, 587.33], [0.055, 739.99], [0.11, 880.00], [0.165, 1108.73],
+				[0.22, 1174.66], [0.275, 1479.98], [0.33, 1760.00],
+			]
+			for e03_v in e03_arp:
+				var e03_a: Array = e03_v as Array
+				var e03_t: float = float(e03_a[0])
+				var e03_f: float = float(e03_a[1])
+				_sfx_mix_bell(buf, e03_t, 0.28, e03_f, 0.24, 1.22, 9.2)
+				_sfx_mix_modal(buf, e03_t, 0.18, [[e03_f, 0.72, 1.0], [e03_f * 2.0, 0.28, 1.6]], 0.14, 0.002, 14.0)
+			_sfx_mix_noise(buf, 0.02, 0.20, 0.10, 3600.0, 8800.0, 0.020, 14.0, rng, 36.0)
+			# 弦乐暖和弦铺底（微失谐双声部展宽）
+			for e03_c in [293.66, 369.99, 440.00, 554.37, 587.33, 739.99]:
+				var e03_cf: float = float(e03_c)
+				_sfx_mix_modal(buf, 0.24, 0.72, [
+					[e03_cf, 0.44, 1.0], [e03_cf * 1.0035, 0.30, 1.05],
+					[e03_cf * 2.0, 0.18, 1.35], [e03_cf * 3.0, 0.08, 1.9],
+				], 0.19, 0.075, 3.6)
+			_sfx_mix_bell(buf, 0.40, 0.56, 2349.32, 0.18, 1.18, 5.2)
+		"era_shift_2014":
+			# 2014 移动与智算纪元：低频冲击铺底 + 宏阔未来感高频谐波光晕
+			_sfx_mix_modal(buf, 0.0, 0.44, [[73.42, 0.74, 1.0], [110.00, 0.26, 1.3]], 0.52, 0.004, 5.6, 0.42, 18.0)
+			_sfx_mix_noise(buf, 0.0, 0.12, 0.24, 240.0, 2200.0, 0.003, 22.0, rng)
+			# 高频未来感云谐波逐层绽放（Am9 / C Lydian 科幻色彩）
+			var e14_pad: Array = [220.00, 329.63, 440.00, 493.88, 659.25, 987.77]
+			for e14_i in range(e14_pad.size()):
+				var e14_f: float = float(e14_pad[e14_i])
+				var e14_t: float = 0.06 + float(e14_i) * 0.055
+				_sfx_mix_modal(buf, e14_t, 0.96 - e14_t, [
+					[e14_f, 0.48, 1.0], [e14_f * 1.004, 0.26, 1.04],
+					[e14_f * 2.0, 0.18, 1.3], [e14_f * 4.0, 0.08, 1.85],
+				], 0.18, 0.065, 2.9)
+			# 高频量子微光脉冲
+			var e14_hi: Array = [[0.24, 1318.51], [0.32, 1760.00], [0.40, 1975.53], [0.48, 2637.02]]
+			for e14_h in e14_hi:
+				var ha: Array = e14_h as Array
+				_sfx_mix_bell(buf, float(ha[0]), 0.52, float(ha[1]), 0.16, 1.28, 4.6)
+			_sfx_mix_noise(buf, 0.22, 0.34, 0.14, 4200.0, 9600.0, 0.060, 8.5, rng, 48.0)
 		"era_headline":
 			# 报社电传打字瞬态 + 低沉青铜压印鼓点（era_event 号外开窗）
 			for tt_i in range(3):

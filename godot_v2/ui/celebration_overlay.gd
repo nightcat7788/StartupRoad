@@ -67,8 +67,9 @@ var _non_blocking: bool = false
 # ==============================================================================
 
 class GoldenDust extends Control:
-	# 敲钟时自下而升起的金色光尘
+	# 敲钟 / 时代跃迁时全屏均匀升起的柔和金色光尘
 	var progress: float = 0.0
+	const DUST_COUNT: int = 32
 
 	func _draw() -> void:
 		var w: float = size.x
@@ -77,23 +78,30 @@ class GoldenDust extends Control:
 			return
 		var gold: Color = ThemeFactory.COL_BRAND_GOLD_HI
 		var lite: Color = ThemeFactory.COL_GOLD_LIGHT
-		for i in range(28):
-			var sd: float = float(i) * 1.6180339887
-			var fx: float = fmod(sd * 3.7, 1.0)
-			var fy: float = fmod(sd * 7.3, 1.0)
-			var x: float = (0.04 + 0.92 * fx) * w
-			var spd: float = 0.55 + 0.75 * fy
+		for i in range(DUST_COUNT):
+			# 分层低差异均匀铺满全屏宽度（0.06..0.94 * w），避免伪随机同余扎堆在右侧
+			var base_u: float = (float(i) + 0.5) / float(DUST_COUNT)
+			var jx: float = (fmod(float(i + 1) * 0.6180339887, 1.0) - 0.5) * (0.72 / float(DUST_COUNT))
+			var fx: float = clampf(base_u + jx, 0.0, 1.0)
+			var fy: float = fmod(float(i + 1) * 0.7548776662, 1.0)
+			var fz: float = fmod(float(i + 1) * 0.5698402910, 1.0)
+			var sway: float = sin(progress * TAU * 0.8 + fy * TAU) * 8.0
+			var x: float = clampf((0.06 + 0.88 * fx) * w + sway, 0.04 * w, 0.96 * w)
+			var spd: float = 0.58 + 0.68 * fy
 			var rise: float = clampf(progress * spd, 0.0, 1.0)
-			var y: float = h - rise * h * 0.96 - fy * h * 0.08
+			var y: float = h * (0.96 - rise * 0.88) - fy * h * 0.06
 			var a: float = clampf(rise * 2.2, 0.0, 1.0) * (1.0 - clampf((rise - 0.72) * 3.4, 0.0, 1.0))
 			if a <= 0.01:
 				continue
-			var rad: float = 1.4 + fx * 2.4
-			var c_outer: Color = lite.lerp(gold, fx)
-			c_outer.a = a * 0.9
+			var rad: float = 1.6 + fz * 2.2
+			var c_halo: Color = gold.lerp(lite, fz)
+			c_halo.a = a * 0.22
+			draw_circle(Vector2(x, y), rad * 2.1, c_halo)
+			var c_outer: Color = lite.lerp(gold, fz)
+			c_outer.a = a * 0.82
 			draw_circle(Vector2(x, y), rad, c_outer)
-			var c_inner: Color = gold.lerp(lite, 1.0 - fx)
-			c_inner.a = a
+			var c_inner: Color = lite
+			c_inner.a = a * 0.95
 			draw_circle(Vector2(x, y), rad * 0.42, c_inner)
 
 
@@ -740,7 +748,15 @@ func play_milestone(payload: Dictionary) -> void:
 	tw.tween_callback(_finish_show)
 
 
-## ⑥ 全屏年代跃迁过场（1993 / 2003 / 2014 时代切换）：Ken Burns 横幅入镜 → 年份弹入 → 时代变化要点卡
+static func era_shift_sfx_for_year(to_year: int) -> String:
+	if to_year >= 2014:
+		return "era_shift_2014"
+	if to_year >= 2003:
+		return "era_shift_2003"
+	return "era_shift_1993"
+
+
+## ⑥ 全屏年代跃迁过场（1993 / 2003 / 2014 时代切换）：Ken Burns 亮色主视觉横幅 → 年份动态滚动跳数弹入 → 零截断自适应时代要点卡
 func play_era_transition(payload: Dictionary) -> void:
 	if not _begin_show():
 		return
@@ -785,7 +801,7 @@ func play_era_transition(payload: Dictionary) -> void:
 	if banner_tex == null:
 		banner_tex = ThemeFactory.get_era_banner_tex(to_year)
 
-	# 1. 全屏裁切容器 + 年代主视觉横幅（Ken Burns 缓慢缩放入镜）+ 柔和年代色罩
+	# 1. 全屏裁切容器 + 年代主视觉横幅（Ken Burns 缓慢缩放入镜，高通透 0.90 亮度）+ 轻柔年代色调层
 	var banner_clip: Control = Control.new()
 	banner_clip.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	banner_clip.position = Vector2.ZERO
@@ -813,56 +829,60 @@ func play_era_transition(payload: Dictionary) -> void:
 	wash.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	wash.position = Vector2.ZERO
 	wash.size = vs
-	wash.color = Color(era_tint.r, era_tint.g, era_tint.b, 0.24)
+	wash.color = Color(era_tint.r, era_tint.g, era_tint.b, 0.14)
 	wash.modulate.a = 0.0
 	wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	banner_clip.add_child(wash)
 
-	var veil: ColorRect = ColorRect.new()
-	veil.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	veil.position = Vector2.ZERO
-	veil.size = vs
-	veil.color = Color(ThemeFactory.COL_DARK_CARD.r, ThemeFactory.COL_DARK_CARD.g, ThemeFactory.COL_DARK_CARD.b, 0.60)
-	veil.modulate.a = 0.0
-	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	banner_clip.add_child(veil)
-
-	# 2. 升腾金色粒子
+	# 2. 全屏均匀升腾金色光尘（横跨整个视口宽度，柔和星光分布）
 	var dust: GoldenDust = GoldenDust.new()
 	dust.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	dust.size = Vector2(vs.x, minf(vs.y, 440.0))
-	dust.position = Vector2(0.0, maxf(0.0, cy - dust.size.y * 0.5))
+	dust.position = Vector2.ZERO
+	dust.size = vs
 	dust.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_stage.add_child(dust)
 
-	# 3. 时代徽章
+	# 3. 局部文字阅读区柔和暗角背板（仅垫在文字与要点卡后方，让四周年代画作透亮出彩）
+	var read_backdrop: Panel = Panel.new()
+	read_backdrop.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	read_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var read_bg_col: Color = Color(ThemeFactory.COL_DARK_CARD.r, ThemeFactory.COL_DARK_CARD.g, ThemeFactory.COL_DARK_CARD.b, 0.62)
+	var read_bd_col: Color = Color(era_tint.r, era_tint.g, era_tint.b, 0.45)
+	read_backdrop.add_theme_stylebox_override("panel", ThemeFactory.make_box(read_bg_col, read_bd_col, 18, 1, 24, 18, 16))
+	read_backdrop.modulate.a = 0.0
+	_stage.add_child(read_backdrop)
+
+	# 4. 时代徽章
 	var badge: PanelContainer = _mk_pill(era_badge_txt, era_tint, ThemeFactory.COL_BRAND_CREAM_TEXT)
 	badge.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	var badge_sz: Vector2 = badge.get_combined_minimum_size()
 	badge.size = badge_sz
 	badge.pivot_offset = badge_sz * 0.5
-	badge.position = Vector2(cx - badge_sz.x * 0.5, maxf(36.0, cy - 196.0))
+	var content_top: float = maxf(40.0, cy - 216.0)
+	badge.position = Vector2(cx - badge_sz.x * 0.5, content_top)
 	badge.scale = Vector2(0.72, 0.72)
 	badge.modulate.a = 0.0
 	_stage.add_child(badge)
 
-	# 4. 醒目年份跃迁大字（1992 → 1993 缩放弹入）
-	var year_lbl: Label = _mk_label("%d  →  %d" % [from_year, to_year], 44, ThemeFactory.COL_BRAND_GOLD_HI, true)
+	# 5. 醒目年份跃迁大字（动态滚动跳数 from_year -> to_year，落定瞬间弹跳放大）
+	var year_lbl: Label = _mk_label("%d  →  %d" % [from_year, to_year], 46, ThemeFactory.COL_BRAND_GOLD_HI, true)
 	year_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	year_lbl.add_theme_color_override("font_outline_color", ThemeFactory.COL_DARK_CARD)
 	year_lbl.add_theme_constant_override("outline_size", 7)
-	_place_center(year_lbl, cx, maxf(84.0, cy - 144.0), minf(vs.x - 80.0, 680.0))
+	_place_center(year_lbl, cx, content_top + badge_sz.y + 14.0, minf(vs.x - 80.0, 680.0))
 	year_lbl.pivot_offset = year_lbl.size * 0.5
-	year_lbl.scale = Vector2(0.62, 0.62)
+	year_lbl.scale = Vector2(0.68, 0.68)
 	year_lbl.modulate.a = 0.0
 	_stage.add_child(year_lbl)
 
-	# 5. 标题与副标题
-	var ttl_lbl: Label = _mk_label(_trim(title_s, 30), 24, ThemeFactory.COL_BRAND_CREAM_TEXT, true)
+	# 6. 标题与副标题（自动换行，零截断）
+	var title_w: float = minf(vs.x - 100.0, 880.0)
+	var ttl_lbl: Label = _mk_label(title_s, 24, ThemeFactory.COL_BRAND_CREAM_TEXT, true)
 	ttl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ttl_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ttl_lbl.add_theme_color_override("font_outline_color", ThemeFactory.COL_DARK_CARD)
 	ttl_lbl.add_theme_constant_override("outline_size", 5)
-	_place_center(ttl_lbl, cx, year_lbl.position.y + year_lbl.size.y + 8.0, minf(vs.x - 100.0, 780.0))
+	_place_center(ttl_lbl, cx, year_lbl.position.y + year_lbl.size.y + 8.0, title_w)
 	var ttl_y: float = ttl_lbl.position.y
 	ttl_lbl.position.y = ttl_y + 14.0
 	ttl_lbl.modulate.a = 0.0
@@ -871,86 +891,115 @@ func play_era_transition(payload: Dictionary) -> void:
 	var sub_lbl: Label = null
 	var next_y: float = ttl_y + ttl_lbl.size.y + 10.0
 	if not subtitle_s.is_empty():
-		sub_lbl = _mk_label(_trim(subtitle_s, 48), ThemeFactory.FONT_SECTION, ThemeFactory.COL_DARK_TEXT, false)
+		var sub_w: float = minf(vs.x - 110.0, 860.0)
+		sub_lbl = _mk_label(subtitle_s, ThemeFactory.FONT_SECTION, ThemeFactory.COL_DARK_TEXT, false)
 		sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		sub_lbl.add_theme_color_override("font_outline_color", ThemeFactory.COL_DARK_CARD)
 		sub_lbl.add_theme_constant_override("outline_size", 4)
-		_place_center(sub_lbl, cx, next_y, minf(vs.x - 120.0, 760.0))
+		sub_lbl.custom_minimum_size = Vector2(sub_w, 0.0)
+		sub_lbl.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		sub_lbl.modulate.a = 0.0
 		_stage.add_child(sub_lbl)
+		sub_lbl.reset_size()
+		sub_lbl.position = Vector2(cx - sub_lbl.size.x * 0.5, next_y)
 		next_y += sub_lbl.size.y + 18.0
 	else:
 		next_y += 14.0
 
-	# 6. 2–3 条高可读要点卡
+	# 7. 2–3 条零截断自适应高度要点卡（彻底移除 _trim，支持完整多行换行）
 	var hl_cards: Array[PanelContainer] = []
 	var hl_count: int = highlights.size()
+	var max_card_h: float = 0.0
+	var hl_total_w: float = minf(vs.x - 96.0, 960.0)
 	if hl_count > 0:
 		var gap_x: float = 16.0
-		var max_row_w: float = minf(vs.x - 110.0, 880.0)
-		var card_w: float = clampf((max_row_w - gap_x * float(hl_count - 1)) / float(hl_count), 200.0, 290.0)
-		var card_h: float = 92.0
+		var max_row_w: float = minf(vs.x - 76.0, 1060.0)
+		var card_w: float = clampf((max_row_w - gap_x * float(hl_count - 1)) / float(hl_count), 220.0, 340.0)
 		var total_w: float = card_w * float(hl_count) + gap_x * float(hl_count - 1)
+		hl_total_w = total_w
 		var start_x: float = cx - total_w * 0.5
 		var card_bg_col: Color = Color(ThemeFactory.COL_DARK_SURFACE.r, ThemeFactory.COL_DARK_SURFACE.g, ThemeFactory.COL_DARK_SURFACE.b, 0.90)
 		for hi in range(hl_count):
 			var pc: PanelContainer = PanelContainer.new()
 			pc.set_anchors_preset(Control.PRESET_TOP_LEFT)
 			pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			pc.size = Vector2(card_w, card_h)
-			pc.position = Vector2(start_x + float(hi) * (card_w + gap_x), next_y + 16.0)
-			pc.pivot_offset = pc.size * 0.5
+			pc.custom_minimum_size = Vector2(card_w, 96.0)
 			pc.modulate.a = 0.0
-			pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(card_bg_col, era_tint, 10, 2, 14, 10, 6))
+			pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(card_bg_col, era_tint, 10, 2, 16, 12, 8))
 			var vb: VBoxContainer = VBoxContainer.new()
-			vb.add_theme_constant_override("separation", 4)
+			vb.add_theme_constant_override("separation", 6)
 			vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			pc.add_child(vb)
 			var idx_l: Label = _mk_label("0%d · 时代脉搏" % (hi + 1), ThemeFactory.FONT_META, ThemeFactory.COL_BRAND_GOLD_HI, true)
 			vb.add_child(idx_l)
-			var body_l: Label = _mk_label(_trim(highlights[hi], 32), ThemeFactory.FONT_BODY, ThemeFactory.COL_BRAND_CREAM_TEXT, false)
+			var body_l: Label = _mk_label(highlights[hi], ThemeFactory.FONT_BODY, ThemeFactory.COL_BRAND_CREAM_TEXT, false)
 			body_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			body_l.custom_minimum_size = Vector2(maxf(120.0, card_w - 36.0), 0.0)
 			vb.add_child(body_l)
 			_stage.add_child(pc)
+			pc.reset_size()
+			max_card_h = maxf(max_card_h, pc.get_combined_minimum_size().y)
 			hl_cards.append(pc)
+		for hi2 in range(hl_count):
+			var pc2: PanelContainer = hl_cards[hi2]
+			pc2.custom_minimum_size = Vector2(card_w, max_card_h)
+			pc2.reset_size()
+			pc2.position = Vector2(start_x + float(hi2) * (card_w + gap_x), next_y + 16.0)
+			pc2.pivot_offset = pc2.size * 0.5
 
-	# 7. 底部跳过提示
-	var skip_lbl: Label = _mk_label("点击任意处或按 ESC 跳过", ThemeFactory.FONT_META, ThemeFactory.COL_DARK_MUTED, false)
+	# 根据实际排版自适应设置局部暗角卡片边界
+	var content_bottom: float = next_y + (max_card_h if hl_count > 0 else 0.0)
+	var bd_w: float = clampf(maxf(hl_total_w + 56.0, 620.0), 480.0, vs.x - 36.0)
+	var bd_top: float = maxf(18.0, content_top - 22.0)
+	var bd_h: float = clampf((content_bottom + 24.0) - bd_top, 180.0, vs.y - bd_top - 44.0)
+	read_backdrop.position = Vector2(cx - bd_w * 0.5, bd_top)
+	read_backdrop.size = Vector2(bd_w, bd_h)
+
+	# 8. 底部跳过提示
+	var skip_lbl: Label = _mk_label("点击任意处或按 ESC 跳过", ThemeFactory.FONT_META, ThemeFactory.COL_BRAND_CREAM_TEXT, false)
 	skip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	skip_lbl.add_theme_color_override("font_outline_color", ThemeFactory.COL_DARK_CARD)
-	skip_lbl.add_theme_constant_override("outline_size", 3)
-	_place_center(skip_lbl, cx, minf(vs.y - 44.0, next_y + 124.0), minf(vs.x - 80.0, 420.0))
+	skip_lbl.add_theme_constant_override("outline_size", 4)
+	_place_center(skip_lbl, cx, minf(vs.y - 38.0, bd_top + bd_h + 12.0), minf(vs.x - 80.0, 420.0))
 	skip_lbl.modulate.a = 0.0
 	_stage.add_child(skip_lbl)
 
-	# 8. 演出时间轴（严格受 MAX_SHOW_SECONDS 约束）
+	# 9. 演出时间轴（严格受 MAX_SHOW_SECONDS 约束）
 	var total_show: float = minf(SHOW_ERA_TRANSITION, MAX_SHOW_SECONDS)
+	var shift_sfx: String = era_shift_sfx_for_year(to_year)
 	var tw: Tween = _new_tween()
 	var elapsed: float = 0.0
-	tw.tween_property(_scrim, "modulate:a", 0.94, 0.16)
+	tw.tween_property(_scrim, "modulate:a", 0.68, 0.16)
 	tw.parallel().tween_property(wash, "modulate:a", 1.0, 0.34)
-	tw.parallel().tween_property(veil, "modulate:a", 1.0, 0.28)
+	tw.parallel().tween_property(read_backdrop, "modulate:a", 1.0, 0.28)
 	if banner_tr != null:
-		tw.parallel().tween_property(banner_tr, "modulate:a", 0.62, 0.42)
+		tw.parallel().tween_property(banner_tr, "modulate:a", 0.90, 0.42)
 		tw.parallel().tween_property(banner_tr, "scale", Vector2(1.10, 1.10), maxf(1.2, total_show - 0.16)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	var dust_fn: Callable = func(v: float) -> void:
 		dust.progress = v
 		dust.queue_redraw()
 	tw.parallel().tween_method(dust_fn, 0.0, 1.0, minf(2.6, total_show - 0.2))
-	tw.parallel().tween_callback(_play_sfx.bind("era_shift")).set_delay(0.08)
+	tw.parallel().tween_callback(_play_sfx.bind(shift_sfx)).set_delay(0.08)
 	elapsed += 0.16
 
-	tw.tween_property(badge, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(badge, "scale", Vector2.ONE, 0.26).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(badge, "modulate:a", 1.0, 0.18)
-	tw.parallel().tween_property(year_lbl, "scale", Vector2.ONE, 0.38).set_delay(0.08).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(year_lbl, "modulate:a", 1.0, 0.22).set_delay(0.08)
-	elapsed += 0.46
+	tw.parallel().tween_property(year_lbl, "scale", Vector2.ONE, 0.26).set_delay(0.06).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(year_lbl, "modulate:a", 1.0, 0.18).set_delay(0.06)
+	var year_roll_fn: Callable = func(yv: float) -> void:
+		year_lbl.text = "%d  →  %d" % [from_year, int(round(yv))]
+	tw.parallel().tween_method(year_roll_fn, float(from_year), float(to_year), 0.48).set_delay(0.08).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	elapsed += 0.56
 
-	tw.tween_property(ttl_lbl, "position:y", ttl_y, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	# 年份落定瞬间弹跳放大！
+	tw.tween_property(year_lbl, "scale", Vector2(1.18, 1.18), 0.11).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(year_lbl, "scale", Vector2.ONE, 0.19).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(ttl_lbl, "position:y", ttl_y, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(ttl_lbl, "modulate:a", 1.0, 0.20)
 	if sub_lbl != null:
 		tw.parallel().tween_property(sub_lbl, "modulate:a", 1.0, 0.22).set_delay(0.06)
-	elapsed += 0.28
+	elapsed += 0.30
 
 	for ci in range(hl_cards.size()):
 		var hcard: PanelContainer = hl_cards[ci]

@@ -343,9 +343,10 @@ func _test_commercial_foley_sfx() -> void:
 		"click", "hover", "cash", "unlock", "fanfare",
 		"launch_hit", "ipo_bell", "advance", "alert",
 		"stamp", "paper", "build", "spark", "gavel", "toast",
-		"era_shift", "era_headline", "std_war_horn", "overseas_bell",
+		"era_shift", "era_shift_1993", "era_shift_2003", "era_shift_2014",
+		"era_headline", "std_war_horn", "overseas_bell",
 	]
-	_assert(AudioSynth.SFX_KEYS.size() == 19, "Foley SFX: AudioSynth.SFX_KEYS defines 19 commercial SFX keys (got %d)" % AudioSynth.SFX_KEYS.size())
+	_assert(AudioSynth.SFX_KEYS.size() == 22, "Foley SFX: AudioSynth.SFX_KEYS defines 22 commercial SFX keys (got %d)" % AudioSynth.SFX_KEYS.size())
 	var audio: AudioSynth = AudioSynth.new()
 	audio.allow_headless_audio = true
 	audio.muted = false
@@ -385,8 +386,8 @@ func _test_commercial_foley_sfx() -> void:
 			all_ok = false
 			bad_detail = "%s peak out of safe range (peak=%d, limit=%d)" % [k, peak_abs, peak_limit]
 			break
-	_assert(all_ok, "Foley SFX: all 19 SFX keys synthesize non-zero peak-safe (|s|<=0.92) 16-bit PCM cached in _sfx_cache (%s)" % ("ok" if bad_detail.is_empty() else bad_detail))
-	_assert((audio.get("_sfx_cache") as Dictionary).size() == 19, "Foley SFX: _sfx_cache holds exact 19 canonical keys (got %d)" % (audio.get("_sfx_cache") as Dictionary).size())
+	_assert(all_ok, "Foley SFX: all 22 SFX keys synthesize non-zero peak-safe (|s|<=0.92) 16-bit PCM cached in _sfx_cache (%s)" % ("ok" if bad_detail.is_empty() else bad_detail))
+	_assert((audio.get("_sfx_cache") as Dictionary).size() == 22, "Foley SFX: _sfx_cache holds exact 22 canonical keys (got %d)" % (audio.get("_sfx_cache") as Dictionary).size())
 	_assert(sp.stream != null, "Foley SFX: play_sfx attaches synthesized stream to AudioStreamPlayer")
 	_assert(audio._get_sfx_stream("warn") == audio._get_sfx_stream("alert"), "Foley SFX: warn alias maps identically to alert stream")
 
@@ -412,13 +413,18 @@ func _test_era_transition_overlay() -> void:
 	ov.audio = audio
 	layer.add_child(ov)
 
+	var long_highlights: Array = [
+		"3D 街区升级：现代玻璃幕墙写字楼与电子卖场霓虹招牌点亮海淀天际线",
+		"后期新引擎：解锁【平台开放生态（Lv1–3）】与【全球化出海远征（2016+）】",
+		"时代主旋律：云计算、政企信创与大模型算力生态决战终局榜单，绝不被截断省略",
+	]
 	var sample_payload: Dictionary = {
 		"era_idx": 1,
 		"from_year": 1992,
 		"to_year": 1993,
-		"title": "市场化大潮 · 电脑城崛起",
-		"subtitle": "兼容机与中文软件双线爆发，中关村迈入黄金扩张期",
-		"highlights": ["兼容机装机热潮拉动卖场客流翻倍", "多条高新赛道与研发管线解锁", "城市建筑群迈向现代玻璃幕墙时代"],
+		"title": "城市风貌跃迁 · 1993 电脑城崛起",
+		"subtitle": "中关村步入 PC 与电子卖场黄金十年：玻璃幕墙拔地而起，黄的士与商旅车流穿梭街头！",
+		"highlights": long_highlights,
 		"art_key": "era_1990s",
 	}
 
@@ -428,17 +434,20 @@ func _test_era_transition_overlay() -> void:
 	_assert(not ov.is_playing() and not ov.visible and stage_n != null and stage_n.get_child_count() == 0,
 		"Era Transition: headless default safely no-ops without starting or leaking stage children")
 
-	# 2. Preview mode: builds full visual hierarchy, obeys MAX_SHOW_SECONDS, triggers era_shift SFX, supports ESC & click skip
+	# 2. Preview mode: builds full visual hierarchy, obeys MAX_SHOW_SECONDS, zero truncation on long highlights, supports ESC & click skip
 	ov.allow_headless_preview = true
 	_assert(CelebrationOverlay.SHOW_ERA_TRANSITION <= CelebrationOverlay.MAX_SHOW_SECONDS + 0.001,
 		"Era Transition: SHOW_ERA_TRANSITION (%.2fs) obeys MAX_SHOW_SECONDS (%.2fs)" % [CelebrationOverlay.SHOW_ERA_TRANSITION, CelebrationOverlay.MAX_SHOW_SECONDS])
 	ov.play_era_transition(sample_payload)
-	_assert(ov.is_playing() and ov.visible and stage_n.get_child_count() >= 6,
+	_assert(ov.is_playing() and ov.visible and stage_n.get_child_count() >= 7,
 		"Era Transition: preview builds full stage hierarchy (children=%d)" % stage_n.get_child_count())
 	var saw_year_lbl: bool = false
 	var saw_skip_lbl: bool = false
 	var saw_dust: bool = false
+	var dust_full_width: bool = false
 	var hl_card_cnt: int = 0
+	var hl_zero_trunc: bool = true
+	var hl_autowrap_ok: bool = true
 	for ch in stage_n.get_children():
 		if ch is Label:
 			var lt: String = (ch as Label).text
@@ -448,11 +457,25 @@ func _test_era_transition_overlay() -> void:
 				saw_skip_lbl = true
 		elif ch is CelebrationOverlay.GoldenDust:
 			saw_dust = true
+			dust_full_width = absf((ch as Control).size.x - ov.get_viewport_rect().size.x) <= 2.0
 		elif ch is PanelContainer:
 			if ch.get_child_count() > 0 and ch.get_child(0) is VBoxContainer:
+				var vb_h: VBoxContainer = ch.get_child(0) as VBoxContainer
+				if vb_h.get_child_count() >= 2 and vb_h.get_child(1) is Label:
+					var bl: Label = vb_h.get_child(1) as Label
+					if bl.text.find("…") >= 0 or bl.text.find("...") >= 0 or bl.text != String(long_highlights[hl_card_cnt]):
+						hl_zero_trunc = false
+					if bl.autowrap_mode != TextServer.AUTOWRAP_WORD_SMART:
+						hl_autowrap_ok = false
 				hl_card_cnt += 1
-	_assert(saw_year_lbl and saw_skip_lbl and saw_dust and hl_card_cnt == 3,
-		"Era Transition: renders year arrow, skip hint, GoldenDust, and 3 highlight cards (cards=%d)" % hl_card_cnt)
+	_assert(saw_year_lbl and saw_skip_lbl and saw_dust and dust_full_width and hl_card_cnt == 3,
+		"Era Transition: renders year arrow, skip hint, full-width GoldenDust, and 3 highlight cards (cards=%d)" % hl_card_cnt)
+	_assert(hl_zero_trunc and hl_autowrap_ok,
+		"Era Transition A1: all 3 long highlight cards render 100% verbatim with AUTOWRAP_WORD_SMART and zero ellipsis truncation")
+	_assert(CelebrationOverlay.era_shift_sfx_for_year(1993) == "era_shift_1993"
+		and CelebrationOverlay.era_shift_sfx_for_year(2003) == "era_shift_2003"
+		and CelebrationOverlay.era_shift_sfx_for_year(2014) == "era_shift_2014",
+		"Era Transition A2: maps 1993/2003/2014 to era-specific shift SFX keys")
 	# ESC skip immediately terminates show and clears stage
 	var esc_ev: InputEventKey = InputEventKey.new()
 	esc_ev.pressed = true
@@ -476,8 +499,9 @@ func _test_era_transition_overlay() -> void:
 	clk_ev.button_index = MOUSE_BUTTON_LEFT
 	ov._input(clk_ev)
 	_assert(not ov.is_playing() and not ov.visible, "Era Transition: left click immediately skips transition")
-	ov._play_sfx("era_shift")
-	_assert((audio.get("_sfx_cache") as Dictionary).has("era_shift"), "Era Transition: era_shift SFX synthesizes and caches cleanly")
+	for ek_s in ["era_shift", "era_shift_1993", "era_shift_2003", "era_shift_2014"]:
+		ov._play_sfx(String(ek_s))
+		_assert((audio.get("_sfx_cache") as Dictionary).has(String(ek_s)), "Era Transition: %s SFX synthesizes and caches cleanly" % String(ek_s))
 
 	ov.stop()
 	root.remove_child(layer)

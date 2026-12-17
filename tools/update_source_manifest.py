@@ -1,14 +1,26 @@
-"""Generate or verify SOURCE_MANIFEST.json for the current v2.9.0 source tree."""
+"""Generate or verify SOURCE_MANIFEST.json for the current project.godot version."""
 
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_PATH = ROOT / "SOURCE_MANIFEST.json"
-PACKAGE = "StartupRoad_v2.9.0_source"
+
+
+def _detect_package_name() -> str:
+    proj = ROOT / "godot_v2" / "project.godot"
+    if proj.is_file():
+        m = re.search(r'^config/version="([^"]+)"', proj.read_text(encoding="utf-8"), re.MULTILINE)
+        if m:
+            return f"StartupRoad_v{m.group(1)}_source"
+    return "StartupRoad_source"
+
+
+PACKAGE = _detect_package_name()
 SKIP_PARTS = {
     ".git", ".godot", ".tools", ".workbuddy", ".zcode", ".superpowers",
     ".tmp", "__pycache__", "builds", "reference", "artifacts", "audio_out", "videos",
