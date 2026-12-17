@@ -4,6 +4,7 @@ extends RefCounted
 const TRADE_FEE_RATE: float = 0.002
 const BASE_BANK_LOAN_MONTHLY_RATE: float = 0.0090
 const HARDCORE_LOAN_MULT: float = 1.25
+const SOFT_PRICE_FLOOR: float = 1.5
 
 
 static func init_stocks(state: GameState, data: DataLoader) -> void:
@@ -723,7 +724,7 @@ static func settle_monthly_stocks(state: GameState, data: DataLoader, rng: Rando
 
 		# 对称对数均值回归 + 软地板困境衰减（消除贴地板必涨期权套利，保证任意低价位月期望均 <=0.9% 贷款利率）
 		var lo_b: float = maxf(4.0, float(s.get("low", 6.0)))
-		var soft_lo: float = maxf(1.5, lo_b * 0.55)
+		var soft_lo: float = maxf(SOFT_PRICE_FLOOR, lo_b * 0.55)
 		var hi_b: float = maxf(lo_b * 5.0, float(s.get("high", 260.0)) * (1.0 + float(state.turn_index) / 300.0))
 		var mid_p: float = sqrt(lo_b * hi_b)
 		var mr_pull: float = clampf(log(mid_p / maxf(1.0, old_p)) * 0.008, -0.028, 0.005)

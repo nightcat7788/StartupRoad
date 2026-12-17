@@ -1025,8 +1025,17 @@ func _test_all_five_protagonists_43y_and_monte_carlo(data: DataLoader) -> void:
 		_assert(st.ipo_completed, "5-Protag 43Y (%s): achieves IPO" % pid)
 		_assert(st.achieved_milestones.size() >= 8, "5-Protag 43Y (%s): unlocks >= 8/%d milestones" % [pid, data.milestones.size()])
 		_assert(st.history.size() <= 120, "5-Protag 43Y (%s): history capped <= 120 (no memory leak)" % pid)
+		var player_stock_price: float = 0.0
+		var healthy_stock_cnt: int = 0
 		for s in st.stocks:
-			_assert(float(s["price"]) >= 1.5 and not is_nan(float(s["price"])), "Stock price invariant holds at 2026 (%s)" % String(s["code"]))
+			var sp_v: float = float(s["price"])
+			_assert(sp_v >= StockSim.SOFT_PRICE_FLOOR and not is_nan(sp_v), "Stock price invariant holds at 2026 (%s)" % String(s["code"]))
+			if bool(s.get("is_player", false)):
+				player_stock_price = sp_v
+			elif sp_v >= 5.0 and sp_v <= 5000.0:
+				healthy_stock_cnt += 1
+		_assert(player_stock_price >= 10.0 and player_stock_price <= 5000.0, "5-Protag 43Y (%s): healthy profitable player IPO stock stays in reasonable valuation range (got %.2f)" % [pid, player_stock_price])
+		_assert(healthy_stock_cnt >= maxi(1, st.stocks.size() / 2), "5-Protag 43Y (%s): majority of listed stocks stay in healthy valuation range (%d/%d)" % [pid, healthy_stock_cnt, st.stocks.size()])
 
 	# 2. 纯炒股/资本运作路线（低自研，靠股市+代理）
 	var st_stk_route: GameState = _run_ai_43y(data, "heir", 3333, "stock_trader")

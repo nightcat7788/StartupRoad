@@ -282,7 +282,7 @@ func _ready() -> void:
 
 
 # 触控目标下限：触屏下按钮的可点区域不得小于 42×42px
-const TOUCH_TARGET_PX: float = 42.0
+const TOUCH_TARGET_PX: float = 44.0
 
 # 触控热区兜底：递归把整棵场景树里写死小尺寸的按钮抬到 42px。
 # 挂在 _ready 末尾 + _sync_all_views（事件驱动，不是每帧调用）。
@@ -896,7 +896,7 @@ func _make_brand_crest_plaque(compact: bool = false) -> PanelContainer:
 		var seal: PanelContainer = PanelContainer.new()
 		seal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		seal.add_theme_stylebox_override("panel", ThemeFactory.make_box(ThemeFactory.COL_AGENCY, ThemeFactory.COL_AGENCY_BORDER, 7, 1, 8, 2))
-		seal.add_child(UiWidgets.make_label("V" + String(ProjectSettings.get_setting("application/config/version", "3.2.0")).left(3), 11, Color.WHITE, true))
+		seal.add_child(UiWidgets.make_label("V" + String(ProjectSettings.get_setting("application/config/version", "3.3.0")).left(3), 11, Color.WHITE, true))
 		trow.add_child(seal)
 	vb.add_child(UiWidgets.make_label("中关村启示录 · 1984—2026+" if not compact else "中关村创业经营模拟 · 1984—2026", 11, ThemeFactory.COL_GOLD_DARK, true))
 	return plaque
@@ -1019,7 +1019,7 @@ func _build_title_menu_subview() -> void:
 	st_spc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	st_hb.add_child(st_spc)
 	st_hb.add_child(UiWidgets.make_label("中关村启示录 · 四十三载科技创业史", 12, ThemeFactory.COL_HUD_MUTED, true))
-	st_hb.add_child(UiWidgets.make_label("Startup Road v%s" % String(ProjectSettings.get_setting("application/config/version", "3.2.0")), 12, ThemeFactory.COL_GOLD_DARK, true))
+	st_hb.add_child(UiWidgets.make_label("Startup Road v%s" % String(ProjectSettings.get_setting("application/config/version", "3.3.0")), 12, ThemeFactory.COL_GOLD_DARK, true))
 
 
 func _build_wizard_step1_subview() -> void:
@@ -1982,6 +1982,7 @@ func _set_start_wizard_step(step_num: int, play_sound: bool = false) -> void:
 	if play_sound and _audio != null:
 		_audio.play_sfx("click")
 	_refresh_start_wizard_styles()
+	_apply_touch_targets()
 
 
 func _select_scenario(scen_id: String, play_sound: bool = true) -> void:
@@ -4146,8 +4147,21 @@ func _record_hof_if_eligible() -> void:
 func _open_ui_panel(pid: String, arg: int = -1) -> void:
 	if state != null and _diorama_mode:
 		_set_diorama_mode(false)
-	if _audio != null and not (pid in ["newspaper", "monthly_gazette", "report"]):
-		_audio.play_sfx("click")
+	if _audio != null:
+		if pid == "era_event" and state != null and not state.pending_era_event.is_empty():
+			var ev_open: Dictionary = state.pending_era_event
+			var ev_oid: String = String(ev_open.get("id", ""))
+			var ev_otag: String = String(ev_open.get("chain_tag", ""))
+			if String(ev_open.get("theme", "")) == "danger" or ev_oid.begins_with("liquidity_crisis") or ev_otag == "财务危急":
+				_audio.play_sfx("alert")
+			elif ev_oid.begins_with("std_") or ev_oid.begins_with("winter_") or ev_otag.contains("标准") or ev_otag.contains("寒冬"):
+				_audio.play_sfx("std_war_horn")
+			elif ev_oid.begins_with("late_sea") or ev_oid.begins_with("late_eu") or ev_oid.begins_with("late_eco") or ev_otag.contains("出海") or ev_otag.contains("生态"):
+				_audio.play_sfx("overseas_bell")
+			else:
+				_audio.play_sfx("era_headline")
+		elif not (pid in ["newspaper", "monthly_gazette", "report"]):
+			_audio.play_sfx("click")
 	if _toast_panel != null:
 		_toast_panel.visible = false
 	if _banner_panel != null:
@@ -4160,6 +4174,7 @@ func _open_ui_panel(pid: String, arg: int = -1) -> void:
 		if _office_view != null:
 			_office_view.set_guide_visible(false)
 	_panels.open_panel(pid, arg)
+	_apply_touch_targets()
 	_refresh_hub_pills()
 	if pid == "newspaper":
 		if _dot_newspaper != null:
@@ -5656,20 +5671,59 @@ func _check_decade_era_transition(opened_notice: bool) -> bool:
 	if cur_dec_era <= _last_announced_decade_era:
 		return false
 	_last_announced_decade_era = cur_dec_era
-	var era_banners: Dictionary = {
-		1: ["城市风貌跃迁 · 1993 电脑城崛起", "中关村步入 PC 与电子卖场黄金十年：玻璃幕墙拔地而起，黄的士与商旅车流穿梭街头！"],
-		2: ["城市风貌跃迁 · 2003 移动互联时代", "海淀科创走廊全面焕新：弧形巨幕地标点亮街区，现代写字楼群与创新园区加速崛起！"],
-		3: ["城市风貌跃迁 · 2014 AI 科创之城", "中关村迈入智算未来：新能源车流、共享单车与低空自主无人机巡航闪耀全城天际线！"],
+	var era_configs: Dictionary = {
+		1: {
+			"era_idx": 1,
+			"from_year": 1992,
+			"to_year": 1993,
+			"art_key": "era_1990s",
+			"title": "城市风貌跃迁 · 1993 电脑城崛起",
+			"subtitle": "中关村步入 PC 与电子卖场黄金十年：玻璃幕墙拔地而起，黄的士与商旅车流穿梭街头！",
+			"highlights": [
+				"3D 街区升级：现代玻璃幕墙写字楼与电子卖场霓虹招牌点亮海淀天际线",
+				"市场演化：货架曝光度开启向头尾部集中，自有精品与品牌溢价成为决胜点",
+				"时代主旋律：PC 普及、股份制改制与行业标准之战拉开大幕",
+			],
+		},
+		2: {
+			"era_idx": 2,
+			"from_year": 2002,
+			"to_year": 2003,
+			"art_key": "era_2000s",
+			"title": "城市风貌跃迁 · 2003 移动互联时代",
+			"subtitle": "海淀科创走廊全面焕新：弧形巨幕地标点亮街区，现代写字楼群与创新园区加速崛起！",
+			"highlights": [
+				"3D 街区升级：弧形巨幕地标、地铁枢纽与高密度研发塔楼塑造新中关村",
+				"产业换代：多轮技术断崖与资本寒冬洗牌加速，顺势转型者将继承口碑红利",
+				"时代主旋律：互联网、电商分销与智能手机浪潮席卷全国",
+			],
+		},
+		3: {
+			"era_idx": 3,
+			"from_year": 2013,
+			"to_year": 2014,
+			"art_key": "era_2010s",
+			"title": "城市风貌跃迁 · 2014 智算与全球生态时代",
+			"subtitle": "中关村迈入云智算与全球化未来：超塔冠顶灯带、新能源车流与低空自主无人机闪耀全城！",
+			"highlights": [
+				"3D 街区升级：青金冠顶地标塔楼、光伏阵与低空无人机巡航刷新城市天际线",
+				"后期新引擎：解锁【平台开放生态（Lv1–3）】与【全球化出海远征（2016+）】",
+				"时代主旋律：云计算、政企信创与大模型算力生态决战终局榜单",
+			],
+		},
 	}
-	if not era_banners.has(cur_dec_era):
+	if not era_configs.has(cur_dec_era):
 		return false
-	var eb: Array = era_banners[cur_dec_era]
+	var ec: Dictionary = era_configs[cur_dec_era] as Dictionary
 	if _city_view != null:
-		_city_view.spawn_celebration_floater("★ %s ★" % String(eb[0]), ThemeFactory.COL_GOLD)
+		_city_view.spawn_celebration_floater("★ %s ★" % String(ec["title"]), ThemeFactory.COL_GOLD)
 	if not opened_notice:
-		_show_milestone_banner(String(eb[0]), String(eb[1]))
-		if _audio != null:
-			_audio.play_sfx("unlock")
+		if _celebration != null and DisplayServer.get_name() != "headless":
+			_celebration.play_era_transition(ec)
+		else:
+			_show_milestone_banner(String(ec["title"]), String(ec["subtitle"]))
+			if _audio != null:
+				_audio.play_sfx("era_shift")
 	return true
 
 

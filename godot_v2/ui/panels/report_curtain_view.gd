@@ -491,6 +491,20 @@ static func _collect_industry_signal_pills(state: GameState) -> Array:
 			"tone": "warn",
 			"panel": "rivalry",
 		})
+	var eco_lv: int = int(ind_sum.get("ecosystem_level", 0))
+	var ov_cnt: int = int(ind_sum.get("overseas_count", 0))
+	if eco_lv > 0:
+		out.append({
+			"text": "🌐 开放生态 Lv%d（%d人）" % [eco_lv, int(ind_sum.get("ecosystem_devs", 0))],
+			"tone": "good",
+			"panel": "rivalry",
+		})
+	if ov_cnt > 0:
+		out.append({
+			"text": "🌏 出海远征 %d 大区" % ov_cnt,
+			"tone": "info",
+			"panel": "rivalry",
+		})
 	return out
 
 

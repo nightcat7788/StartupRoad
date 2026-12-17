@@ -1,9 +1,10 @@
 extends SceneTree
 
-# 中期规则决策密度门禁探针（Phase A · A1）
-# 验证 1993–2020（28 年）期间，带 neutral_idx 的规则型决策（含高光流派改制 / 行业标准之战 / 技术断崖抉择 / 资本寒冬洗牌）：
-#   1. 总密度 >= 1 次 / 2.5 年（即 28 年内 >= 12 次）
-#   2. 每个 4 年滑动窗口 [y, y+3]（y = 1993..2017）至少触发 1 次
+# 中后期规则决策密度门禁探针（1993–2025，33 年全覆盖）
+# 验证 1993–2025（33 年）期间，带 neutral_idx 的规则型决策（含高光流派改制 / 行业标准之战 / 技术断崖抉择 / 资本寒冬洗牌 / 后期生态与出海抉择）：
+#   1. 总密度 >= 1 次 / 2.5 年（即 33 年内 >= 14 次）
+#   2. 每个 4 年滑动窗口 [y, y+3]（y = 1993..2022）至少触发 1 次
+#   3. 2014–2025 后段（12 年）规则决策数 >= 5 次（后段决策密度不低于中期）
 
 var _passed: int = 0
 var _failed: int = 0
@@ -18,7 +19,7 @@ func _assert(cond: bool, msg: String) -> void:
 
 
 func _init() -> void:
-	print("=== ZGC V2 Midgame Rule-Decision Density Probe (1993-2020) ===")
+	print("=== ZGC V2 Mid-to-Late Rule-Decision Density Probe (1993-2025) ===")
 	var data: DataLoader = DataLoader.load_all("res://data")
 	var st: GameState = TurnEngine.create_new_game(data, "tsinghua", "中期密度测企", 26601)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -42,7 +43,7 @@ func _init() -> void:
 			var ev: Dictionary = st.pending_era_event
 			var ev_id: String = String(ev.get("id", ""))
 			var has_neutral: bool = ev.has("neutral_idx") and int(ev.get("neutral_idx", -1)) >= 0
-			if st.year >= 1993 and st.year <= 2020 and has_neutral:
+			if st.year >= 1993 and st.year <= 2025 and has_neutral:
 				rule_events.append({
 					"year": st.year,
 					"month": st.month,
@@ -103,26 +104,31 @@ func _init() -> void:
 		for lw in st.active_lawsuits.duplicate():
 			RivalrySim.resolve_lawsuit(st, int(lw["id"]), "litigate", rng)
 		TurnEngine.advance_month(st, data)
-		if st.year > 2021:
+		if st.year > 2026:
 			break
 
 	var total_cnt: int = rule_events.size()
-	var span_years: float = 28.0
+	var span_years: float = 33.0
 	var avg_gap_years: float = span_years / float(maxi(1, total_cnt))
+	var late_cnt: int = 0
 	for re_v in rule_events:
 		var re: Dictionary = re_v as Dictionary
+		if int(re["year"]) >= 2014 and int(re["year"]) <= 2025:
+			late_cnt += 1
 		print("[MIDGAME_DECISION] %d-%02d id=%-14s tag=%-10s title=%s" % [
 			int(re["year"]), int(re["month"]), String(re["id"]), String(re["tag"]), String(re["title"])
 		])
-	print("[MIDGAME_SUMMARY] count=%d span=%.0fy density=%.2f/2.5y avg_gap=%.2fy" % [
-		total_cnt, span_years, float(total_cnt) * 2.5 / span_years, avg_gap_years
+	print("[MIDGAME_SUMMARY] count=%d span=%.0fy density=%.2f/2.5y avg_gap=%.2fy late_2014_2025=%d" % [
+		total_cnt, span_years, float(total_cnt) * 2.5 / span_years, avg_gap_years, late_cnt
 	])
-	_assert(total_cnt >= 12 and avg_gap_years <= 2.5,
-		"1993-2020 neutral_idx rule decisions density >= 1 / 2.5y (need >=12, got %d, avg_gap=%.2fy)" % [total_cnt, avg_gap_years])
+	_assert(total_cnt >= 14 and avg_gap_years <= 2.5,
+		"1993-2025 neutral_idx rule decisions density >= 1 / 2.5y (need >=14, got %d, avg_gap=%.2fy)" % [total_cnt, avg_gap_years])
+	_assert(late_cnt >= 5,
+		"2014-2025 late segment (12y) neutral_idx rule decisions >= 5 (got %d)" % late_cnt)
 
-	# 检查每个 4 年窗口 [y, y+3] (1993..2017) 至少 1 次
+	# 检查每个 4 年窗口 [y, y+3] (1993..2022) 至少 1 次
 	var empty_windows: Array = []
-	for y_start in range(1993, 2018):
+	for y_start in range(1993, 2023):
 		var y_end: int = y_start + 3
 		var win_cnt: int = 0
 		for re_v2 in rule_events:

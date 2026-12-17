@@ -204,6 +204,12 @@ var bridge_loan_freeze_until: int = 0
 var overtaken_rivals: Array = []
 # 净资产阶梯提示记录：-1 = 未初始化（旧存档静默基线），0..5 = 已播报最高阶梯（新局由 create_new_game 置 0）
 var nw_ladder_rank: int = -1
+# 后期（2014-2026）双核心机制：平台开放生态 & 全球化出海远征（旧档默认 0 / []）
+var ecosystem_level: int = 0
+var ecosystem_devs: int = 0
+var ecosystem_revenue_total: int = 0
+var overseas_markets: Array = []
+var overseas_revenue_total: int = 0
 
 
 static func new_month_ledger() -> Dictionary:
@@ -815,6 +821,11 @@ func to_dict() -> Dictionary:
 		"bridge_loan_freeze_until": bridge_loan_freeze_until,
 		"overtaken_rivals": overtaken_rivals.duplicate(true),
 		"nw_ladder_rank": nw_ladder_rank,
+		"ecosystem_level": ecosystem_level,
+		"ecosystem_devs": ecosystem_devs,
+		"ecosystem_revenue_total": ecosystem_revenue_total,
+		"overseas_markets": overseas_markets.duplicate(),
+		"overseas_revenue_total": overseas_revenue_total,
 	}
 
 
@@ -1098,6 +1109,17 @@ static func from_dict(d: Dictionary) -> GameState:
 	st.bridge_loan_freeze_until = _safe_int(d.get("bridge_loan_freeze_until", 0), 0, 0, 1000000)
 	st.overtaken_rivals = _dup_arr(d, "overtaken_rivals")
 	st.nw_ladder_rank = _safe_int(d.get("nw_ladder_rank", -1), -1, -1, 10)
+	st.ecosystem_level = _safe_int(d.get("ecosystem_level", 0), 0, 0, 3)
+	st.ecosystem_devs = _safe_int(d.get("ecosystem_devs", 0), 0, 0, 10000000)
+	st.ecosystem_revenue_total = _safe_int(d.get("ecosystem_revenue_total", 0), 0, 0, 1000000000000000)
+	var raw_ov: Array = _dup_arr(d, "overseas_markets")
+	var clean_ov: Array = []
+	for ov_v in raw_ov:
+		var ov_id: String = String(ov_v)
+		if ov_id in ["sea", "eu", "na"] and not clean_ov.has(ov_id):
+			clean_ov.append(ov_id)
+	st.overseas_markets = clean_ov
+	st.overseas_revenue_total = _safe_int(d.get("overseas_revenue_total", 0), 0, 0, 1000000000000000)
 	return st
 
 

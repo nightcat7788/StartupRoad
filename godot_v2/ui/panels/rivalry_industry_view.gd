@@ -9,7 +9,8 @@ static func render(
 	state: GameState,
 	data: DataLoader,
 	on_tab: Callable = Callable(),
-	ma_open: bool = false
+	ma_open: bool = false,
+	on_action: Callable = Callable()
 ) -> void:
 	var sum: Dictionary = IndustrySim.active_summary(state)
 	var held_active: int = int(sum.get("standards_active_count", 0))
@@ -39,9 +40,153 @@ static func render(
 		},
 	], true))
 
+	_render_ecosystem_section(box, state, data, on_action)
+	_render_overseas_section(box, state, data, on_action)
 	_render_standards_section(box, state, data, sum)
 	_render_cliff_section(box, state, data)
 	_render_winter_section(box, state, data, on_tab, ma_open)
+
+
+static func _render_ecosystem_section(box: VBoxContainer, state: GameState, data: DataLoader, on_action: Callable) -> void:
+	box.add_child(UiWidgets.make_section_header(
+		"平台开放生态（2014+ 开发者护城河）",
+		"Lv1 开放 SDK → Lv2 云应用市场 → Lv3 生态底座标准：吸引第三方开发者分成，并为全系自研构筑 +6%/+12%/+18% 需求护城河"
+	))
+	var eco: Dictionary = IndustrySim.ecosystem_upgrade_info(state, data)
+	var lv: int = int(eco.get("level", 0))
+	var is_max: bool = bool(eco.get("is_max", false))
+	var can_up: bool = bool(eco.get("can_upgrade", false))
+	var shield_pct: int = int(eco.get("shield_pct", 0))
+	var devs: int = int(eco.get("devs", 0))
+	var rev_tot: int = int(eco.get("revenue_total", 0))
+	var acc_c: Color = ThemeFactory.COL_PRIMARY if lv > 0 else ThemeFactory.COL_AGENCY
+	var card: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(acc_c, ThemeFactory.COL_SURFACE_SAGE if lv > 0 else ThemeFactory.COL_SURFACE, false, 12, 10)
+	box.add_child(card)
+	var hb: HBoxContainer = HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 12)
+	card.add_child(hb)
+
+	var vb: VBoxContainer = VBoxContainer.new()
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 4)
+	hb.add_child(vb)
+
+	var ttl_hb: HBoxContainer = HBoxContainer.new()
+	ttl_hb.add_theme_constant_override("separation", 8)
+	vb.add_child(ttl_hb)
+	ttl_hb.add_child(UiWidgets.make_label("🌐 Lv%d · %s" % [lv, String(eco.get("level_name", "未建平台生态"))], ThemeFactory.FONT_CARD_TITLE, ThemeFactory.COL_TEXT, true))
+	if shield_pct > 0:
+		ttl_hb.add_child(UiWidgets.make_badge("需求护城河 +%d%%" % shield_pct, ThemeFactory.COL_PRIMARY_SOFT, ThemeFactory.COL_PRIMARY))
+	if devs > 0:
+		ttl_hb.add_child(UiWidgets.make_badge("开发者 %d 人" % devs, ThemeFactory.COL_AGENCY_SOFT, ThemeFactory.COL_AGENCY_DARK))
+
+	var meta_s: String = "累计生态分成 %s · 持续研发高分自研可稳定吸引第三方开发者（缺自研迭代将流失 10%%/月）" % ThemeFactory.fmt_compact_money(rev_tot)
+	if not is_max:
+		var nxt_nm: String = String(eco.get("next_name", ""))
+		var nxt_sh: int = int(eco.get("next_shield_pct", 0))
+		var nxt_m: int = int(eco.get("next_maint", 0))
+		meta_s = "下一阶 Lv%d【%s】：护城河 +%d%% · 预计月运维 %s · 累计分成 %s" % [
+			int(eco.get("next_level", lv + 1)), nxt_nm, nxt_sh, ThemeFactory.fmt_compact_money(nxt_m), ThemeFactory.fmt_compact_money(rev_tot)
+		]
+	var ml: Label = UiWidgets.make_label(meta_s, ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
+	ml.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vb.add_child(ml)
+	if not is_max and not can_up:
+		var blk_l: Label = UiWidgets.make_label("解锁条件：%s" % String(eco.get("block_reason", "")), ThemeFactory.FONT_META, ThemeFactory.COL_AMBER_HOVER, true)
+		blk_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vb.add_child(blk_l)
+
+	var btn_up: Button = Button.new()
+	btn_up.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	btn_up.custom_minimum_size = Vector2(156, ThemeFactory.eff_btn_height(36.0))
+	if is_max:
+		btn_up.text = "✓ 已臻最高生态"
+		btn_up.disabled = true
+		ThemeFactory.style_role_button(btn_up, "neutral", 7)
+	else:
+		var cost_s: String = ThemeFactory.fmt_compact_money(int(eco.get("next_cost", 0)))
+		btn_up.text = "升Lv%d · %s" % [int(eco.get("next_level", lv + 1)), cost_s]
+		btn_up.tooltip_text = "升级开放平台至 Lv%d【%s】（需投入 %s）" % [int(eco.get("next_level", lv + 1)), String(eco.get("next_name", "")), cost_s]
+		btn_up.disabled = not can_up
+		ThemeFactory.style_role_button(btn_up, "positive" if can_up else "neutral", 7)
+		if can_up:
+			UiWidgets.attach_button_juice(btn_up)
+		btn_up.pressed.connect(func() -> void:
+			var res: Dictionary = IndustrySim.upgrade_ecosystem(state, data)
+			if on_action.is_valid():
+				on_action.call(res, "overseas_bell" if bool(res.get("ok", false)) else "alert")
+		)
+	hb.add_child(btn_up)
+
+
+static func _render_overseas_section(box: VBoxContainer, state: GameState, data: DataLoader, on_action: Callable) -> void:
+	box.add_child(UiWidgets.make_section_header(
+		"全球化出海远征（2016+ 国际市场）",
+		"面向东南亚 / 欧洲合规 / 北美核心市场开拓海外业务，按在售自研毛利创收高溢价海外营收（已累计 %s）" % ThemeFactory.fmt_compact_money(state.overseas_revenue_total)
+	))
+	var regions: Array = IndustrySim.overseas_market_info(state, data)
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = ThemeFactory.responsive_grid_columns(3, 1, 2)
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	box.add_child(grid)
+
+	for r_v in regions:
+		var r: Dictionary = r_v as Dictionary
+		var rid: String = String(r.get("id", ""))
+		var expanded: bool = bool(r.get("expanded", false))
+		var can_exp: bool = bool(r.get("can_expand", false))
+		var cost_s: String = ThemeFactory.fmt_compact_money(int(r.get("cost", 0)))
+		var acc_c: Color = ThemeFactory.COL_PRIMARY if expanded else (ThemeFactory.COL_AGENCY if can_exp else ThemeFactory.COL_BORDER)
+		var rc: PanelContainer = UiWidgets.make_card(acc_c, ThemeFactory.COL_SURFACE_SAGE if expanded else ThemeFactory.COL_SURFACE)
+		rc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(rc)
+
+		var vb: VBoxContainer = VBoxContainer.new()
+		vb.add_theme_constant_override("separation", 5)
+		rc.add_child(vb)
+
+		var top_r: HBoxContainer = HBoxContainer.new()
+		top_r.add_theme_constant_override("separation", 6)
+		vb.add_child(top_r)
+		var nm_l: Label = UiWidgets.make_label("🌏 %s" % String(r.get("short_name", rid)), ThemeFactory.FONT_CARD_TITLE, ThemeFactory.COL_TEXT, true)
+		nm_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top_r.add_child(nm_l)
+		var badge_txt: String = "✓ 已落地" if expanded else ("%d年解锁" % int(r.get("unlock_year", 2016)))
+		top_r.add_child(UiWidgets.make_badge(badge_txt, ThemeFactory.COL_PRIMARY_SOFT if expanded else ThemeFactory.COL_SURFACE_SOFT, ThemeFactory.COL_PRIMARY if expanded else ThemeFactory.COL_TEXT_SUB))
+
+		var desc_l: Label = UiWidgets.make_label("%s · 毛利系数 +%.0f%% · 汇税波动 ±%.0f%%" % [
+			String(r.get("name", "")), float(r.get("margin_rate", 0.0)) * 100.0, float(r.get("tariff_risk", 0.0)) * 100.0
+		], ThemeFactory.FONT_META, ThemeFactory.COL_TEXT_SUB)
+		desc_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vb.add_child(desc_l)
+
+		if not expanded and not can_exp:
+			var bl: Label = UiWidgets.make_label(String(r.get("block_reason", "")), ThemeFactory.FONT_META, ThemeFactory.COL_AMBER_HOVER)
+			bl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			vb.add_child(bl)
+
+		var btn_ex: Button = Button.new()
+		btn_ex.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(34.0))
+		btn_ex.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if expanded:
+			btn_ex.text = "✓ 海外营收运行中"
+			btn_ex.disabled = true
+			ThemeFactory.style_role_button(btn_ex, "neutral", 7)
+		else:
+			btn_ex.text = "开拓出海 · %s" % cost_s
+			btn_ex.tooltip_text = "开拓【%s】海外市场（投入 %s）" % [String(r.get("name", rid)), cost_s]
+			btn_ex.disabled = not can_exp
+			ThemeFactory.style_role_button(btn_ex, "primary" if can_exp else "neutral", 7)
+			if can_exp:
+				UiWidgets.attach_button_juice(btn_ex)
+			var cap_rid: String = rid
+			btn_ex.pressed.connect(func() -> void:
+				var res: Dictionary = IndustrySim.expand_overseas_market(state, data, cap_rid)
+				if on_action.is_valid():
+					on_action.call(res, "overseas_bell" if bool(res.get("ok", false)) else "alert")
+			)
+		vb.add_child(btn_ex)
 
 
 static func _cat_names(data: DataLoader, cats: Array) -> String:

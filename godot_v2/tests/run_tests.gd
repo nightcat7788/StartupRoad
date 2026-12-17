@@ -1391,6 +1391,8 @@ func _init() -> void:
 
 	# Phase A 关键单测：M2 标尺抬升 / M10 金额折算 / M11 蚕食与注意力 / M8 紧急变卖 / apply_era_choice 分发 / 旧档静默基线
 	_run_phase_a_unit_tests(data)
+	# 后期生态/出海双机制 + SSS 帝国双柱降级守卫 + scaled_event_cash(cash<=0) 回归单测
+	_run_late_game_and_polish_unit_tests(data)
 
 	print("RESULTS: passed=%d failed=%d" % [_passed, _failed])
 	print("[SUITE_COMPLETE]")
@@ -1545,6 +1547,137 @@ func _run_phase_a_unit_tests(data: DataLoader) -> void:
 	var st_old_none: GameState = GameState.from_dict(leg_none_d)
 	_assert(st_old_cap.doctrine == "capital" and st_old_none.doctrine == "" and chr_pre_old >= 0,
 		"PhaseA Compat: legacy from_dict infers capital or empty doctrine cleanly")
+
+
+func _run_late_game_and_polish_unit_tests(data: DataLoader) -> void:
+	# 1. 平台开放生态（L1）：升级 Lv1->Lv2->Lv3、护城河 +6%/+12%/+18%、月结分成与维护费账桶闭环、缺自研流失 10%、存档兼容
+	var st_eco: GameState = TurnEngine.create_new_game(data, "tsinghua", "生态出海测企", 26801, 1, "2010")
+	st_eco.year = 2014
+	st_eco.month = 3
+	st_eco.turn_index = (2014 - 1984) * 12 + 2
+	st_eco.cash = 120000000
+	st_eco.reputation = 85
+	st_eco.own_products = [
+		{"id": 1, "name": "云底座 1.0", "category_id": 19, "kind": "software", "version": 1, "weighted_score": 86, "quality": 86, "base_price": 4200, "sell_price": 4200, "unit_cost": 900, "stock": 400, "awareness": 75.0, "age_months": 3, "last_month_sold": 80, "obsolete": false},
+		{"id": 2, "name": "智算终端 2.0", "category_id": 18, "kind": "hardware", "version": 2, "weighted_score": 85, "quality": 85, "base_price": 3800, "sell_price": 3800, "unit_cost": 1200, "stock": 400, "awareness": 75.0, "age_months": 4, "last_month_sold": 70, "obsolete": false},
+		{"id": 3, "name": "大模型引擎 1.0", "category_id": 20, "kind": "software", "version": 1, "weighted_score": 88, "quality": 88, "base_price": 5000, "sell_price": 5000, "unit_cost": 1000, "stock": 400, "awareness": 75.0, "age_months": 2, "last_month_sold": 90, "obsolete": false},
+	]
+	_assert(is_equal_approx(IndustrySim.ecosystem_demand_shield(st_eco), 0.0), "Late L1: Lv0 ecosystem demand shield == 0.0")
+	var eco_inf0: Dictionary = IndustrySim.ecosystem_upgrade_info(st_eco, data)
+	_assert(bool(eco_inf0.get("can_upgrade", false)) and int(eco_inf0.get("next_level", 0)) == 1, "Late L1: 2014 eligible to upgrade to Lv1")
+	var up1: Dictionary = IndustrySim.upgrade_ecosystem(st_eco, data)
+	_assert(bool(up1.get("ok", false)) and st_eco.ecosystem_level == 1 and st_eco.ecosystem_devs > 0 and is_equal_approx(IndustrySim.ecosystem_demand_shield(st_eco), 0.06),
+		"Late L1: Lv1 upgrade succeeds with devs>0 and +6%% shield")
+	st_eco.reset_month_ledger()
+	TurnEngine.advance_month(st_eco, data)
+	var eco_other_net: int = int(st_eco.last_month_summary.get("other_cash_net", -999))
+	_assert(st_eco.ecosystem_devs > 30 and eco_other_net == 0,
+		"Late L1: monthly step grows devs (%d) and keeps ledger other_cash_net==0 (got %d)" % [st_eco.ecosystem_devs, eco_other_net])
+	# 升级至 Lv2（2016+）与 Lv3（2019+）
+	st_eco.year = 2016
+	st_eco.month = 5
+	st_eco.turn_index = (2016 - 1984) * 12 + 4
+	st_eco.ecosystem_devs = 80
+	var up2: Dictionary = IndustrySim.upgrade_ecosystem(st_eco, data)
+	_assert(bool(up2.get("ok", false)) and st_eco.ecosystem_level == 2 and is_equal_approx(IndustrySim.ecosystem_demand_shield(st_eco), 0.12),
+		"Late L1: Lv2 upgrade succeeds with +12%% shield")
+	st_eco.year = 2019
+	st_eco.month = 6
+	st_eco.turn_index = (2019 - 1984) * 12 + 5
+	st_eco.ecosystem_devs = 250
+	var up3: Dictionary = IndustrySim.upgrade_ecosystem(st_eco, data)
+	_assert(bool(up3.get("ok", false)) and st_eco.ecosystem_level == 3 and is_equal_approx(IndustrySim.ecosystem_demand_shield(st_eco), 0.18),
+		"Late L1: Lv3 upgrade succeeds with +18%% shield")
+	# 无在售自研时开发者流失 10%
+	var st_churn: GameState = GameState.from_dict(st_eco.to_dict())
+	st_churn.own_products.clear()
+	st_churn.active_projects.clear()
+	var devs_pre_churn: int = st_churn.ecosystem_devs
+	var ch_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	ch_rng.seed = 901
+	IndustrySim.step_monthly(st_churn, data, ch_rng, [])
+	_assert(st_churn.ecosystem_devs < devs_pre_churn, "Late L1: no active own products causes developer churn (%d -> %d)" % [devs_pre_churn, st_churn.ecosystem_devs])
+
+	# 2. 全球化出海远征（L2）：三区开拓（sea/eu/na）、月结增量营收入账与账桶闭环、active_summary 与存档往返兼容
+	st_eco.year = 2020
+	st_eco.month = 3
+	st_eco.turn_index = (2020 - 1984) * 12 + 2
+	st_eco.cash = 150000000
+	var ov_info: Array = IndustrySim.overseas_market_info(st_eco, data)
+	_assert(ov_info.size() == 3, "Late L2: overseas_market_info exposes all 3 regions (sea/eu/na)")
+	var ex_sea: Dictionary = IndustrySim.expand_overseas_market(st_eco, data, "sea")
+	var ex_eu: Dictionary = IndustrySim.expand_overseas_market(st_eco, data, "eu")
+	var ex_na: Dictionary = IndustrySim.expand_overseas_market(st_eco, data, "na")
+	var ex_dup: Dictionary = IndustrySim.expand_overseas_market(st_eco, data, "sea")
+	_assert(bool(ex_sea.get("ok", false)) and bool(ex_eu.get("ok", false)) and bool(ex_na.get("ok", false)) and not bool(ex_dup.get("ok", true)) and st_eco.overseas_markets.size() == 3,
+		"Late L2: expands sea/eu/na cleanly and rejects duplicate region")
+	st_eco.reset_month_ledger()
+	TurnEngine.advance_month(st_eco, data)
+	var ov_other_net: int = int(st_eco.last_month_summary.get("other_cash_net", -999))
+	_assert(st_eco.overseas_revenue_total > 0 and st_eco.ecosystem_revenue_total > 0 and ov_other_net == 0,
+		"Late L2: monthly step books overseas(%d) & ecosystem(%d) revenue with other_cash_net==0 (got %d)" % [st_eco.overseas_revenue_total, st_eco.ecosystem_revenue_total, ov_other_net])
+	var sum_ind: Dictionary = IndustrySim.active_summary(st_eco)
+	_assert(int(sum_ind.get("ecosystem_level", 0)) == 3 and int(sum_ind.get("ecosystem_devs", 0)) == st_eco.ecosystem_devs and int(sum_ind.get("overseas_count", 0)) == 3 and (sum_ind.get("overseas_markets", []) as Array).size() == 3,
+		"Late L1/L2: IndustrySim.active_summary reports ecosystem_level, ecosystem_devs, overseas_count, overseas_markets")
+	var st_eco_rt: GameState = GameState.from_dict(st_eco.to_dict())
+	_assert(st_eco_rt.ecosystem_level == 3 and st_eco_rt.ecosystem_devs == st_eco.ecosystem_devs and st_eco_rt.ecosystem_revenue_total == st_eco.ecosystem_revenue_total and st_eco_rt.overseas_markets.size() == 3 and st_eco_rt.overseas_revenue_total == st_eco.overseas_revenue_total,
+		"Late L1/L2: GameState to_dict/from_dict preserves all 5 ecosystem/overseas fields")
+	var old_no_late: Dictionary = st_eco.to_dict()
+	old_no_late.erase("ecosystem_level")
+	old_no_late.erase("ecosystem_devs")
+	old_no_late.erase("ecosystem_revenue_total")
+	old_no_late.erase("overseas_markets")
+	old_no_late.erase("overseas_revenue_total")
+	var st_old_late: GameState = GameState.from_dict(old_no_late)
+	_assert(st_old_late.ecosystem_level == 0 and st_old_late.ecosystem_devs == 0 and st_old_late.overseas_markets.is_empty(),
+		"Late L1/L2 Compat: legacy save missing ecosystem/overseas fields defaults safely to 0 / []")
+	# 后期事件现金不足严审
+	var st_poor_late: GameState = TurnEngine.create_new_game(data, "speculator", "现金严审", 26802)
+	st_poor_late.cash = 10000
+	var poor_r: Dictionary = IndustrySim.apply_choice_action(st_poor_late, data, {"action": "late_sea_direct", "late_cost": 500000})
+	_assert(not bool(poor_r.get("ok", true)) and st_poor_late.cash == 10000 and st_poor_late.overseas_markets.is_empty(),
+		"Late Decisions: apply_choice_action strictly rejects unaffordable late_cost without mutating state")
+
+	# 3. SSS 帝国双柱硬门槛降级守卫
+	var st_sss: GameState = TurnEngine.create_new_game(data, "heir", "帝国双柱测企", 26803)
+	st_sss.year = 2026
+	st_sss.month = 12
+	st_sss.turn_index = 515
+	st_sss.cash = 9000000000
+	st_sss.reputation = 100
+	st_sss.ipo_completed = true
+	st_sss.ipo_year = 2005
+	st_sss.total_own_products_launched = 25
+	st_sss.total_premium_products = 22
+	st_sss.office_facilities = {"lab": 4, "sales": 4, "mgmt": 4}
+	st_sss.protag_goal_done = true
+	st_sss.hardcore_mode = true
+	st_sss.challenge_mode = "pure_rd"
+	st_sss.total_oem_profit = 500000
+	for ms_d in data.milestones:
+		st_sss.achieved_milestones[String((ms_d as Dictionary).get("id", ""))] = "2020年01月"
+	st_sss.standards_held.clear()
+	st_sss.ma_deals_done = 0
+	st_sss.ecosystem_level = 0
+	st_sss.overseas_markets.clear()
+	var ev_1pil: Dictionary = ProgressionSim.evaluate_final_score(st_sss, data)
+	_assert(int(ev_1pil.get("score", 0)) >= ProgressionSim.GRADE_SSS and String(ev_1pil.get("grade", "")) == "SS" and bool(ev_1pil.get("sss_pillar_capped", false)) and int(ev_1pil.get("sss_pillars_met", -1)) == 1 and int(ev_1pil.get("sss_pillars_need", 0)) == 2 and (ev_1pil.get("sss_pillars", []) as Array).size() == 4 and not String(ev_1pil.get("sss_diagnosis", "")).is_empty(),
+		"SSS Dual-Pillar Guard: score>=%d with only 1/2 pillars is capped at SS (score=%d grade=%s met=%d)" % [ProgressionSim.GRADE_SSS, int(ev_1pil.get("score", 0)), String(ev_1pil.get("grade", "")), int(ev_1pil.get("sss_pillars_met", -1))])
+	st_sss.overseas_markets = ["sea"]
+	var ev_2pil: Dictionary = ProgressionSim.evaluate_final_score(st_sss, data)
+	_assert(String(ev_2pil.get("grade", "")) == "SSS" and not bool(ev_2pil.get("sss_pillar_capped", true)) and int(ev_2pil.get("sss_pillars_met", 0)) == 2,
+		"SSS Dual-Pillar Guard: adding 2nd pillar (overseas) unlocks SSS cleanly (grade=%s met=%d)" % [String(ev_2pil.get("grade", "")), int(ev_2pil.get("sss_pillars_met", 0))])
+
+	# 4. Nit #3: scaled_event_cash 当 cash <= 0 且非正向奖励时返回 0；正向奖励不受影响
+	var st_zero: GameState = TurnEngine.create_new_game(data, "comeback", "零现金测企", 26804)
+	st_zero.cash = 0
+	var c_zero: int = NpcEventSim.scaled_event_cash(st_zero, 5000, "medium", false)
+	var r_zero: int = NpcEventSim.scaled_event_cash(st_zero, 5000, "medium", true)
+	st_zero.cash = -18000
+	var c_neg: int = NpcEventSim.scaled_event_cash(st_zero, 5000, "major", false)
+	var r_neg: int = NpcEventSim.scaled_event_cash(st_zero, 5000, "major", true)
+	_assert(c_zero == 0 and c_neg == 0 and r_zero >= 5000 and r_neg >= 5000,
+		"Nit #3 scaled_event_cash: cash<=0 returns 0 for expenses (%d/%d) while preserving rewards (%d/%d)" % [c_zero, c_neg, r_zero, r_neg])
 
 
 func _run_43_year_route(data: DataLoader, protag_id: String, seed_v: int, doctrine_plan: String = "industrial") -> GameState:

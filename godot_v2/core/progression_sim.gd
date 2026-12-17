@@ -446,7 +446,7 @@ static func era_choice_affordability(state: GameState, choices: Array, choice_id
 	if state.challenge_mode == "no_loan" and int(ch.get("debt", 0)) > 0:
 		return {"allowed": false, "emergency_debt": 0, "reason": "【零借贷纯净挑战】已开启：禁止选择新增借贷方案！"}
 	var c_delta: int = effective_era_choice_cash(state, ch)
-	var extra_outlay: int = maxi(0, int(ch.get("fund", 0))) + maxi(0, int(ch.get("pivot_cost", 0)))
+	var extra_outlay: int = maxi(0, int(ch.get("fund", 0))) + maxi(0, int(ch.get("pivot_cost", 0))) + maxi(0, int(ch.get("late_cost", 0)))
 	var need: int = maxi(0, -c_delta) + extra_outlay
 	if need <= 0:
 		return {"allowed": true, "emergency_debt": 0, "reason": ""}
@@ -456,7 +456,7 @@ static func era_choice_affordability(state: GameState, choices: Array, choice_id
 		if state.challenge_mode == "no_loan" and int(od.get("debt", 0)) > 0:
 			continue
 		var oc: int = effective_era_choice_cash(state, od)
-		var o_extra: int = maxi(0, int(od.get("fund", 0))) + maxi(0, int(od.get("pivot_cost", 0)))
+		var o_extra: int = maxi(0, int(od.get("fund", 0))) + maxi(0, int(od.get("pivot_cost", 0))) + maxi(0, int(od.get("late_cost", 0)))
 		min_need = mini(min_need, maxi(0, -oc) + o_extra)
 	if state.cash >= need:
 		return {"allowed": true, "emergency_debt": 0, "reason": ""}
@@ -773,11 +773,12 @@ static func milestone_score(done_count: int) -> int:
 #   · full（主业 + 设施 + 理性并购 3 家）：95 分 → 稳落 SSS（中国科技时代缔造者），距 104 满分保留 9 分大师冲榜空间
 #   · 相邻档最小间距：basic↔partial = 5 分（>=2），partial↔full = 3 分（>=2）；2010→2026 爬坡均值 +5.75 分（>=+5）
 # 改阈值前必须先跑 grade_distribution_probe.gd 重取分布，不要凭感觉调。
-const GRADE_SSS: int = 94
-const GRADE_SS: int = 86
+const GRADE_SSS: int = 93
+const GRADE_SS: int = 84
 const GRADE_S: int = 73
 const GRADE_A: int = 60
 const GRADE_B: int = 42
+const SSS_PILLARS_NEED: int = 2
 
 # 终局综合得分上限（净资产 34 + 里程碑 26 + 自研 18 + IPO 8 + 声望 8 + 生态 10）。
 # UI 展示「得分 / SCORE_MAX」必须读这个常量，不要硬编码 100。
@@ -891,24 +892,56 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 	score += own_score
 	var ab_eval: Dictionary = state.asset_breakdown(data)
 	var founder_eq_pct: float = float(ab_eval.get("founder_equity_pct", 1.0)) * 100.0
+	var owned_towers: int = 0
+	for s_e in state.owned_sites:
+		if String((s_e as Dictionary).get("mode", "")) == "owned":
+			owned_towers += 1
 	var econ_m_eval: float = EstateSim.era_economy_mult(state.year)
 	var ind_self_hold_bar: int = int(200000000.0 * econ_m_eval / 82.0)
-	var ind_self_hold_ok: bool = (not state.ipo_completed) and state.doctrine == "industrial" and founder_eq_pct >= 99.5 and nw >= ind_self_hold_bar
+	var ind_self_hold_ok: bool = (not state.ipo_completed) and state.doctrine == "industrial" and founder_eq_pct >= 99.5 and owned_towers >= 1 and nw >= ind_self_hold_bar
 	var ipo_pts: int = 8 if (state.ipo_completed or ind_self_hold_ok) else 0
 	score += ipo_pts
 	var rep_pts: int = mini(8, int(round(float(state.reputation) * 0.08)))
 	score += rep_pts
 	var fac_sum: int = EstateSim.facility_level(state, "lab") + EstateSim.facility_level(state, "sales") + EstateSim.facility_level(state, "mgmt")
-	var protag_bonus_pts: int = 3 if state.protag_goal_done else 0
+	var fac_pts: int = mini(2, fac_sum / 5)
+	var award_pts: int = mini(1, state.annual_awards.size() / 4)
+	var protag_bonus_pts: int = 2 if state.protag_goal_done else 0
 	var challenge_bonus_pts: int = (2 if state.hardcore_mode else 0) + (2 if not state.challenge_mode.is_empty() else 0)
 	var std_eco_pts: int = state.standards_held.size() * 2 + state.cliff_success_count
-	var eco_pts: int = mini(10, state.ma_deals_done * 3 + mini(3, fac_sum / 2) + mini(2, state.annual_awards.size() / 2) + (1 if state.total_oem_profit >= 100000 else 0) + protag_bonus_pts + challenge_bonus_pts + std_eco_pts)
+	var ma_eco_pts: int = mini(3, state.ma_deals_done)
+	var late_eco_pts: int = mini(3, state.ecosystem_level) + mini(3, state.overseas_markets.size())
+	var eco_pts: int = mini(10, ma_eco_pts + fac_pts + award_pts + (1 if state.total_oem_profit >= 100000 else 0) + protag_bonus_pts + challenge_bonus_pts + std_eco_pts + late_eco_pts)
 	score += eco_pts
 	# 破产局的分数按 BANKRUPT_SCORE_RATIO 折算：分项都真实发生过，但经营中断、
 	# 资产需打折变现，不折算会出现「97 分 + 评级 D」的自相矛盾展示。
 	var raw_score: int = score
 	if state.bankrupt:
 		score = int(floor(float(score) * BANKRUPT_SCORE_RATIO))
+
+	# SSS 帝国双柱硬门槛：即使总分 >= GRADE_SSS，也须满足 4 项帝国支柱中至少 2 项，否则封顶 SS
+	var sss_pillar_rank: bool = player_rank == 1
+	var sss_pillar_std: bool = state.standards_held.size() >= 1
+	var sss_pillar_late: bool = state.ecosystem_level >= 2 or state.overseas_markets.size() >= 1
+	var sss_pillar_cap: bool = state.ma_deals_done >= 2 or ind_self_hold_ok
+	var sss_pillars: Array = [
+		{"id": "rank_no1", "title": "行业净资产登顶第 1 名", "done": sss_pillar_rank},
+		{"id": "standard_leader", "title": "主导至少 1 项行业标准", "done": sss_pillar_std},
+		{"id": "late_expansion", "title": "建成后期平台生态(Lv2+)或全球出海", "done": sss_pillar_late},
+		{"id": "capital_or_ind", "title": "资本并购整合(≥2家)或独立自持巨头", "done": sss_pillar_cap},
+	]
+	var sss_pillars_met: int = (1 if sss_pillar_rank else 0) + (1 if sss_pillar_std else 0) + (1 if sss_pillar_late else 0) + (1 if sss_pillar_cap else 0)
+	var sss_pillar_capped: bool = (not state.bankrupt) and score >= GRADE_SSS and sss_pillars_met < SSS_PILLARS_NEED
+	var sss_diagnosis: String = ""
+	if sss_pillar_capped:
+		var miss_titles: PackedStringArray = PackedStringArray()
+		for p_v in sss_pillars:
+			var p_d: Dictionary = p_v as Dictionary
+			if not bool(p_d["done"]):
+				miss_titles.append(String(p_d["title"]))
+		sss_diagnosis = "评分已达 SSS 线（%d/%d），但帝国支柱仅满足 %d/%d 项（需补齐：%s），评级封顶 SS。" % [
+			score, GRADE_SSS, sss_pillars_met, SSS_PILLARS_NEED, " / ".join(miss_titles)
+		]
 
 	var grade: String = "C"
 	var rank_title: String = "中关村拓荒行者"
@@ -921,7 +954,7 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 		comment = "资金链的残酷考验让你遗憾止步，但中关村永远欢迎东山再起的创业者。"
 		next_grade = ""
 		next_grade_threshold = 0
-	elif score >= GRADE_SSS:
+	elif score >= GRADE_SSS and sss_pillars_met >= SSS_PILLARS_NEED:
 		grade = "SSS"
 		rank_title = "中国科技时代缔造者"
 		comment = "从 1984 年中关村一间写字楼起步，你横跨 PC、互联网、移动互联与 AI 算力四代浪潮，铸就了载入史册的科技帝国！"
@@ -930,7 +963,7 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 	elif score >= GRADE_SS:
 		grade = "SS"
 		rank_title = "中关村传奇教父"
-		comment = "实业自研与资本运作双轮驱动，敲钟上市并打造多款现象级产品，你的名字已镌刻在中关村名人堂！"
+		comment = sss_diagnosis if sss_pillar_capped else "实业自研与资本运作双轮驱动，敲钟上市并打造多款现象级产品，你的名字已镌刻在中关村名人堂！"
 		next_grade = "SSS"
 		next_grade_threshold = GRADE_SSS
 	elif score >= GRADE_S:
@@ -954,10 +987,6 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 	var points_to_next_grade: int = maxi(0, next_grade_threshold - score) if not next_grade.is_empty() else 0
 
 	# 动态计算商业流派称号与专属终局评语，赋予多周目差异化叙事成就感
-	var owned_towers: int = 0
-	for s_e in state.owned_sites:
-		if String(s_e.get("mode", "")) == "owned":
-			owned_towers += 1
 	var patent_total: int = state.total_patent_income
 	var pat_active_sum: int = 0
 	var high_q_cnt: int = 0
@@ -1052,6 +1081,11 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 		"next_grade": next_grade,
 		"next_grade_threshold": next_grade_threshold,
 		"points_to_next_grade": points_to_next_grade,
+		"sss_pillars": sss_pillars,
+		"sss_pillars_met": sss_pillars_met,
+		"sss_pillars_need": SSS_PILLARS_NEED,
+		"sss_pillar_capped": sss_pillar_capped,
+		"sss_diagnosis": sss_diagnosis,
 		"rank_title": rank_title,
 		"archetype_tag": archetype_tag,
 		"epilogue": epilogue,
@@ -1116,12 +1150,14 @@ static func evaluate_final_score(state: GameState, data: DataLoader) -> Dictiona
 			{
 				"id": "ecosystem",
 				"title": "并购与制造生态",
-				"subtitle": "并购 %d 家 · 设施 %d 级 · 峰会大奖 %d%s%s%s" % [
+				"subtitle": "并购 %d 家 · 设施 %d 级 · 峰会大奖 %d%s%s%s%s%s" % [
 					state.ma_deals_done,
 					fac_sum,
 					state.annual_awards.size(),
+					" · 生态Lv%d" % state.ecosystem_level if state.ecosystem_level > 0 else "",
+					" · 出海%d区" % state.overseas_markets.size() if not state.overseas_markets.is_empty() else "",
 					" · 标%d/崖%d" % [state.standards_held.size(), state.cliff_success_count] if (state.standards_held.size() > 0 or state.cliff_success_count > 0) else "",
-					" · 夙愿+3" if state.protag_goal_done else "",
+					" · 夙愿+2" if state.protag_goal_done else "",
 					" · 挑战+%d" % challenge_bonus_pts if challenge_bonus_pts > 0 else "",
 				],
 				"score": eco_pts,

@@ -561,9 +561,9 @@ static func scaled_event_cash(state: GameState, base: int, tier: String = "mediu
 	if is_reward or state == null:
 		var r_step: float = 1000.0 if raw >= 10000.0 else 500.0
 		return maxi(eff_base, int(round(raw / r_step)) * int(r_step))
-	var cash_cap: float = 0.35 * maxf(0.0, float(state.cash))
 	if state.cash <= 0:
-		return eff_base
+		return 0
+	var cash_cap: float = 0.35 * float(state.cash)
 	if cash_cap < float(eff_base):
 		var low_cap: int = int(floor(cash_cap / 100.0)) * 100
 		return maxi(0, low_cap) if low_cap > 0 else maxi(0, int(floor(cash_cap)))

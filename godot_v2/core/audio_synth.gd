@@ -1,7 +1,7 @@
 class_name AudioSynth
 extends Node
 
-# 零外部音频文件依赖、零每帧 CPU 占用的全内存 16-bit PCM AudioStreamWAV 商业大亨双通道音效与 4 时代自适应 BGM 引擎
+# 零外部音频文件依赖、零每帧 CPU 占用的全内存 16-bit PCM AudioStreamWAV 商业大亨双通道音效与 5 时代自适应 BGM 引擎
 const SAMPLE_RATE: int = 22050
 const SETTINGS_PATH: String = "user://zgc_v2_settings.cfg"
 
@@ -60,6 +60,7 @@ const SFX_KEYS: Array = [
 	"click", "hover", "cash", "unlock", "fanfare",
 	"launch_hit", "ipo_bell", "advance", "alert",
 	"stamp", "paper", "build", "spark", "gavel", "toast",
+	"era_shift", "era_headline", "std_war_horn", "overseas_bell",
 ]
 const SFX_PEAK_CEILING: float = 0.92
 
@@ -83,6 +84,7 @@ const DRUM_KITS: Dictionary = {
 	"chip":    {"kick_hz": 110.0, "kick_drop": 0.55, "snare_hz": 190.0, "snare_noise": 0.55, "hat_noise": 0.22},
 	"fm":      {"kick_hz": 125.0, "kick_drop": 0.50, "snare_hz": 210.0, "snare_noise": 0.50, "hat_noise": 0.25},
 	"electro": {"kick_hz": 140.0, "kick_drop": 0.45, "snare_hz": 230.0, "snare_noise": 0.45, "hat_noise": 0.28},
+	"cloud":   {"kick_hz": 118.0, "kick_drop": 0.48, "snare_hz": 220.0, "snare_noise": 0.40, "hat_noise": 0.24},
 	"ambient": {"kick_hz": 90.0,  "kick_drop": 0.35, "snare_hz": 170.0, "snare_noise": 0.30, "hat_noise": 0.16},
 }
 
@@ -171,6 +173,35 @@ const ERA_THEMES: Dictionary = {
 			"A3": {
 				"melody": [293.66, 369.99, 440.00, 587.33, 739.99, 587.33, 493.88, 440.00, 369.99, 440.00, 493.88, 587.33, 739.99, 659.25, 587.33, 440.00],
 				"bass": [146.83, 146.83, 110.00, 110.00, 123.47, 123.47, 98.00, 110.00, 146.83, 146.83, 110.00, 110.00, 98.00, 110.00, 146.83, 146.83],
+				"drums": "k.h.s.h.k.hhs.hh",
+			},
+		},
+	},
+	"2010s": {
+		"bpm": 128,
+		"time_sig": "4/4",
+		"step_dur": 0.24,
+		"wave": "cloud_pluck",
+		"drum_kit": "cloud",
+		"sections": {
+			"A": {
+				"melody": [349.23, 440.00, 523.25, 659.25, 587.33, 523.25, 440.00, 392.00, 349.23, 440.00, 523.25, 698.46, 659.25, 587.33, 523.25, 440.00],
+				"bass": [174.61, 174.61, 130.81, 130.81, 146.83, 146.83, 116.54, 130.81, 174.61, 174.61, 130.81, 130.81, 116.54, 130.81, 174.61, 174.61],
+				"drums": "k.h.s.h.k.h.s.hh",
+			},
+			"A2": {
+				"melody": [523.25, 587.33, 698.46, 783.99, 880.00, 783.99, 698.46, 587.33, 523.25, 659.25, 698.46, 880.00, 783.99, 698.46, 659.25, 523.25],
+				"bass": [174.61, 174.61, 130.81, 130.81, 146.83, 146.83, 116.54, 130.81, 174.61, 174.61, 130.81, 130.81, 116.54, 130.81, 174.61, 174.61],
+				"drums": "k.h.s.h.k.hhs.hh",
+			},
+			"B": {
+				"melody": [440.00, 523.25, 587.33, 523.25, 466.16, 440.00, 392.00, 349.23, 392.00, 440.00, 523.25, 587.33, 659.25, 587.33, 523.25, 440.00],
+				"bass": [146.83, 146.83, 146.83, 146.83, 116.54, 116.54, 116.54, 116.54, 130.81, 130.81, 130.81, 130.81, 174.61, 174.61, 174.61, 174.61],
+				"drums": "k.h.s.h.k.h.s.h.",
+			},
+			"A3": {
+				"melody": [349.23, 440.00, 523.25, 698.46, 783.99, 698.46, 659.25, 587.33, 523.25, 587.33, 698.46, 880.00, 783.99, 698.46, 587.33, 523.25],
+				"bass": [174.61, 174.61, 130.81, 130.81, 146.83, 146.83, 116.54, 130.81, 174.61, 174.61, 130.81, 130.81, 116.54, 130.81, 174.61, 174.61],
 				"drums": "k.h.s.h.k.hhs.hh",
 			},
 		},
@@ -482,10 +513,12 @@ func _shutdown_audio() -> void:
 
 
 func set_era_year(year: int) -> void:
-	# 与城市四时代（1984 / 1993 / 2003 / 2014）完全对齐
+	# 五时代自适应配乐（1984 / 1993 / 2003 / 2014 / 2020）
 	var next_era: String = "1980s"
-	if year >= 2014:
+	if year >= 2020:
 		next_era = "2020s"
+	elif year >= 2014:
+		next_era = "2010s"
 	elif year >= 2003:
 		next_era = "2000s"
 	elif year >= 1993:
@@ -531,8 +564,8 @@ func play_sfx(kind: String) -> void:
 		sp.pitch_scale = 1.0
 	sp.volume_db = _effective_sfx_db(norm_kind == "hover")
 	_sfx_play_if_device(sp)
-	# 重磅喜讯/解锁/警报/敲锤/敲钟时动态压低 BGM（Ducking -5.5dB），确保提示音清脆突出
-	if norm_kind in ["fanfare", "unlock", "alert", "ipo_bell", "launch_hit", "gavel"]:
+	# 重磅喜讯/解锁/警报/敲锤/敲钟/时代跃迁/号外/标准之战/出海时动态压低 BGM（Ducking -5.5dB），确保提示音清脆突出
+	if norm_kind in ["fanfare", "unlock", "alert", "ipo_bell", "launch_hit", "gavel", "era_shift", "era_headline", "std_war_horn", "overseas_bell"]:
 		_duck_bgm()
 
 
@@ -825,6 +858,10 @@ static func _synth_sfx_wav(norm_kind: String) -> AudioStreamWAV:
 		"spark": 0.24,
 		"gavel": 0.32,
 		"toast": 0.25,
+		"era_shift": 0.92,
+		"era_headline": 0.36,
+		"std_war_horn": 0.48,
+		"overseas_bell": 0.46,
 	}
 	if not dur_map.has(norm_kind):
 		return null
@@ -951,6 +988,48 @@ static func _synth_sfx_wav(norm_kind: String) -> AudioStreamWAV:
 			_sfx_mix_bell(buf, 0.0, 0.16, 880.0, 0.26, 0.75, 13.0)
 			_sfx_mix_bell(buf, 0.072, 0.175, 1318.51, 0.30, 0.80, 11.0)
 			_sfx_mix_noise(buf, 0.0, 0.025, 0.10, 2600.0, 6000.0, 0.005, 85.0, rng)
+		"era_shift":
+			# 时代跃迁恢弘铜管 + 钟琴上行和弦（1993 / 2003 / 2014 年代切换过场）
+			_sfx_mix_modal(buf, 0.0, 0.28, [[98.0, 0.68, 1.0], [146.83, 0.32, 1.4]], 0.40, 0.006, 9.0, 0.22, 24.0)
+			var es_steps: Array = [[0.02, 261.63], [0.11, 329.63], [0.20, 392.00], [0.29, 493.88]]
+			for es_v in es_steps:
+				var es_a: Array = es_v as Array
+				var es_t: float = float(es_a[0])
+				var es_f: float = float(es_a[1])
+				_sfx_mix_modal(buf, es_t, 0.22, [[es_f, 0.56, 1.0], [es_f * 2.0, 0.28, 1.25], [es_f * 3.0, 0.16, 1.75]], 0.28, 0.012, 8.5)
+				_sfx_mix_bell(buf, es_t + 0.01, 0.24, es_f * 2.0, 0.16, 1.05, 10.0)
+			for ec_v in [261.63, 392.00, 523.25, 659.25, 783.99]:
+				var ec_f: float = float(ec_v)
+				_sfx_mix_modal(buf, 0.38, 0.53, [[ec_f, 0.58, 1.0], [ec_f * 2.0, 0.26, 1.3], [ec_f * 3.0, 0.16, 1.8]], 0.22, 0.018, 4.4)
+			_sfx_mix_bell(buf, 0.40, 0.50, 1046.50, 0.26, 1.10, 5.2)
+			_sfx_mix_bell(buf, 0.44, 0.46, 1318.51, 0.20, 1.05, 5.8)
+			_sfx_mix_noise(buf, 0.36, 0.14, 0.12, 3200.0, 7800.0, 0.015, 18.0, rng, 24.0)
+		"era_headline":
+			# 报社电传打字瞬态 + 低沉青铜压印鼓点（era_event 号外开窗）
+			for tt_i in range(3):
+				var tt_s: float = float(tt_i) * 0.044
+				_sfx_mix_noise(buf, tt_s, 0.016, 0.44, 2400.0, 7800.0, 0.0006, 145.0, rng)
+				_sfx_mix_modal(buf, tt_s, 0.026, [[1680.0 + float(tt_i) * 140.0, 0.62, 1.0], [3220.0, 0.38, 1.8]], 0.24, 0.0008, 92.0)
+			_sfx_mix_noise(buf, 0.125, 0.075, 0.28, 1100.0, 4600.0, 0.006, 32.0, rng, 28.0)
+			_sfx_mix_modal(buf, 0.140, 0.21, [[142.0, 0.56, 1.0], [284.0, 0.26, 1.45], [568.0, 0.18, 2.0]], 0.54, 0.0015, 15.0, 0.36, 48.0)
+			_sfx_mix_bell(buf, 0.145, 0.20, 523.25, 0.24, 0.85, 11.5)
+		"std_war_horn":
+			# 沉稳低音号角 + 硬木法槌敲定音（标准之战 / 资本寒冬）
+			for hf_v in [146.83, 220.00, 293.66]:
+				var hf: float = float(hf_v)
+				_sfx_mix_modal(buf, 0.0, 0.36, [[hf, 0.54, 1.0], [hf * 2.0, 0.26, 1.2], [hf * 3.0, 0.14, 1.6], [hf * 4.0, 0.06, 2.1]], 0.30, 0.024, 5.2)
+			_sfx_mix_noise(buf, 0.0, 0.08, 0.14, 900.0, 2800.0, 0.015, 28.0, rng)
+			_sfx_mix_noise(buf, 0.245, 0.024, 0.52, 740.0, 3600.0, 0.0007, 130.0, rng)
+			_sfx_mix_modal(buf, 0.245, 0.22, [[224.0, 0.50, 1.0], [510.0, 0.28, 1.5], [1120.0, 0.14, 2.0], [2200.0, 0.08, 2.5]], 0.58, 0.001, 16.5, 0.26, 62.0)
+		"overseas_bell":
+			# 清亮双音航钟 + 温暖和弦（出海远征 / 平台生态升级）
+			_sfx_mix_noise(buf, 0.0, 0.015, 0.28, 1800.0, 6200.0, 0.0006, 160.0, rng)
+			_sfx_mix_bell(buf, 0.0, 0.26, 987.77, 0.40, 1.15, 8.2)
+			_sfx_mix_noise(buf, 0.112, 0.015, 0.30, 1800.0, 6400.0, 0.0006, 160.0, rng)
+			_sfx_mix_bell(buf, 0.112, 0.33, 1318.51, 0.42, 1.18, 6.4)
+			for oc_v in [329.63, 493.88, 659.25, 783.99]:
+				var oc_f: float = float(oc_v)
+				_sfx_mix_modal(buf, 0.155, 0.30, [[oc_f, 0.66, 1.0], [oc_f * 2.0, 0.24, 1.5], [oc_f * 3.0, 0.10, 2.2]], 0.20, 0.014, 7.2)
 
 	var peak_v: float = 0.0
 	for i in range(total_frames):
@@ -1076,6 +1155,8 @@ static func synth_bgm_wav_snapshot(snap: Dictionary) -> AudioStreamWAV:
 					"urban_pulse":
 						var pulse: float = 0.6 if m_phase < 0.35 else -0.6
 						lead = (sin(TAU * m_phase) * 0.70 + pulse * 0.30) * env
+					"cloud_pluck":
+						lead = (sin(TAU * m_phase) * 0.62 + sin(TAU * m_phase * 2.0) * 0.24 + sin(TAU * m_phase * 3.0) * 0.14) * env
 					"ai_ambient":
 						var edge: float = minf(frac * 16.0, 1.0) * minf((1.0 - frac) * 16.0, 1.0)
 						lead = (sin(TAU * m_phase) * 0.65 + sin(TAU * m_phase * 1.5) * 0.20 + sin(TAU * m_phase * 2.0) * 0.15) * (env * 0.85 + 0.15 * edge)

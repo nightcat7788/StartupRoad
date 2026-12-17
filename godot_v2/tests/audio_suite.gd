@@ -1,10 +1,12 @@
 extends SceneTree
 
 # BGM 编曲、循环接缝、鼓点、预热与交叉淡入的独立音频套件（headless 可跑）
-const ERAS: Array = ["1980s", "1990s", "2000s", "2020s"]
+const ERAS: Array = ["1980s", "1990s", "2000s", "2010s", "2020s"]
+const OGG_OVERRIDE_ERAS: Array = ["1980s", "1990s", "2000s", "2020s"]
+const NEW_RITUAL_SFX: Array = ["era_shift", "era_headline", "std_war_horn", "overseas_bell"]
 
-# Task 1 Step 4 实测后填入（保留 1 位小数），Task 7 用它做 ±2dB 响度对齐断言
-const LEGACY_BGM_RMS_DB: Dictionary = {"1980s": -14.0, "1990s": -14.3, "2000s": -13.8, "2020s": -14.0}
+# Task 1 Step 4 实测后填入（保留 1 位小数），Task 7 用它做 ±2dB 响度对齐断言（2010s 锚定 -14.0 ± 2.0 dB）
+const LEGACY_BGM_RMS_DB: Dictionary = {"1980s": -14.0, "1990s": -14.3, "2000s": -13.8, "2010s": -14.0, "2020s": -14.0}
 
 var _passed: int = 0
 var _failed: int = 0
@@ -68,12 +70,13 @@ func _run_static_checks() -> void:
 			_assert((sec["melody"] as Array).size() == 16, "编曲 %s/%s: melody 必须 16 步" % [String(era), String(sk)])
 			_assert((sec["bass"] as Array).size() == 16, "编曲 %s/%s: bass 必须 16 步" % [String(era), String(sk)])
 			_assert(String(sec["drums"]).length() == 16, "编曲 %s/%s: drums 必须 16 字符" % [String(era), String(sk)])
-		var a_mel: Array = (secs["A"] as Dictionary)["melody"]
-		var same: bool = a_mel.size() == 16
-		for i in range(mini(16, a_mel.size())):
-			if absf(float(a_mel[i]) - float(legacy_a[String(era)][i])) > 0.01:
-				same = false
-		_assert(same, "编曲 %s: A 段必须与旧 16 步主题一致" % String(era))
+		if legacy_a.has(String(era)):
+			var a_mel: Array = (secs["A"] as Dictionary)["melody"]
+			var same: bool = a_mel.size() == 16
+			for i in range(mini(16, a_mel.size())):
+				if absf(float(a_mel[i]) - float(legacy_a[String(era)][i])) > 0.01:
+					same = false
+			_assert(same, "编曲 %s: A 段必须与旧 16 步主题一致" % String(era))
 		var uniq: Dictionary = {}
 		for sk in AudioSynth.SECTION_ORDER:
 			uniq[str((secs[sk] as Dictionary)["melody"])] = true
@@ -168,11 +171,20 @@ func _run_static_checks() -> void:
 
 func _run_runtime_checks() -> void:
 	var cache: Dictionary = _audio.get("_bgm_cache")
-	_assert(cache.size() == 4, "预热: 4 个时代 BGM 都应已缓存（实际 %d）" % cache.size())
+	_assert(cache.size() == ERAS.size(), "预热: %d 个时代 BGM 都应已缓存（实际 %d）" % [ERAS.size(), cache.size()])
 	for era in ERAS:
 		_assert(cache.has(String(era)), "预热: 缓存应含 %s" % String(era))
 	_assert(_audio.get("_bgm_player") != null, "预热: 主 BGM player 应已创建")
 	_assert(_audio.get("_bgm_player_next") != null, "淡入: 第二个 BGM player 应已创建")
+
+	# —— 五时代年份映射校验 ——
+	var year_cases: Array = [[1984, "1980s"], [1993, "1990s"], [2003, "2000s"], [2014, "2010s"], [2019, "2010s"], [2020, "2020s"]]
+	for yc in year_cases:
+		var yc_arr: Array = yc as Array
+		var probe_a: AudioSynth = AudioSynth.new()
+		probe_a.set_era_year(int(yc_arr[0]))
+		_assert(probe_a.current_era == String(yc_arr[1]), "时代映射: %d 年应映射到 %s（实际 %s）" % [int(yc_arr[0]), String(yc_arr[1]), probe_a.current_era])
+		probe_a.free()
 
 	# —— SFX 播放路径 ——
 	# headless 下没有输出设备，play() 创建的 AudioStreamPlayback 无法回收（ObjectDB instances leaked at exit），
@@ -181,11 +193,15 @@ func _run_runtime_checks() -> void:
 	_audio.play_sfx("click")
 	var sfx_cache: Dictionary = _audio.get("_sfx_cache")
 	_assert(sfx_cache.has("click"), "SFX: play_sfx(\"click\") 应合成并缓存 click 音效流")
-	for special_k in ["ipo_bell", "launch_hit", "fanfare"]:
-		_audio.play_sfx(String(special_k))
-		_assert(sfx_cache.has(String(special_k)), "SFX: %s 应合成并缓存" % String(special_k))
-		var sw: AudioStreamWAV = sfx_cache.get(String(special_k)) as AudioStreamWAV
-		_assert(sw != null and _peak_abs(sw.data) > 500, "SFX: %s 波形非静音且无异常" % String(special_k))
+	var sfx_peak_limit: int = int(ceil(AudioSynth.SFX_PEAK_CEILING * 32767.0)) + 1
+	for special_k in ["ipo_bell", "launch_hit", "fanfare", "era_shift", "era_headline", "std_war_horn", "overseas_bell"]:
+		var sk_s: String = String(special_k)
+		_assert(AudioSynth.SFX_KEYS.has(sk_s), "SFX: SFX_KEYS 必须注册 %s" % sk_s)
+		_audio.play_sfx(sk_s)
+		_assert(sfx_cache.has(sk_s), "SFX: %s 应合成并缓存" % sk_s)
+		var sw: AudioStreamWAV = sfx_cache.get(sk_s) as AudioStreamWAV
+		var sw_peak: int = _peak_abs(sw.data) if sw != null else 0
+		_assert(sw != null and sw_peak > 500 and sw_peak <= sfx_peak_limit, "SFX: %s 波形非静音且幅度安全（peak=%d）" % [sk_s, sw_peak])
 	_audio.play_sfx("warn")
 	_assert(sfx_cache.has("alert"), "SFX: warn 别名应归一映射到 alert 音效流")
 	var sfx_players: Array = _audio.get("_sfx_players")
@@ -256,13 +272,15 @@ func _on_bgm_fade_finished() -> void:
 	var expected: AudioStream = (_audio.get("_bgm_cache") as Dictionary).get(_audio.current_era, null) as AudioStream
 	_assert(expected != null and player.stream == expected,
 		"淡入: 结束后主 player 应持有当前时代（%s）的流" % _audio.current_era)
-	for era_ov in ERAS:
+	for era_ov in OGG_OVERRIDE_ERAS:
 		var ogg_p: String = "res://assets/audio/bgm_%s.ogg" % String(era_ov)
 		var has_f: bool = ResourceLoader.exists(ogg_p) or FileAccess.file_exists(ProjectSettings.globalize_path(ogg_p))
 		_assert(has_f, "覆写轨: %s 必须提供 OGG 实录配乐文件" % String(era_ov))
 		var s_ov: AudioStream = (_audio.get("_bgm_cache") as Dictionary).get(String(era_ov), null) as AudioStream
 		var is_ov: bool = s_ov is AudioStreamOggVorbis and (s_ov as AudioStreamOggVorbis).loop
 		_assert(is_ov, "覆写轨: %s 应命中外部 OGG 循环 BGM 覆写文件" % String(era_ov))
+	var s_2010s: AudioStream = (_audio.get("_bgm_cache") as Dictionary).get("2010s", null) as AudioStream
+	_assert(s_2010s != null and (s_2010s is AudioStreamWAV or s_2010s is AudioStreamOggVorbis), "2010s 轨: 应已缓存可用循环音频流")
 	_assert(player_next != null and player_next.stream == null, "淡入: 结束后待命 player 应已清空")
 	_assert(_audio.get("_loaded_bgm_era") == _audio.current_era, "淡入: 结束后已加载时代应与当前时代一致")
 	if _curve_enabled:
@@ -303,7 +321,7 @@ func _process(_delta: float) -> bool:
 		_prewarm_t0 = Time.get_ticks_msec()
 		return false
 	var cache: Dictionary = _audio.get("_bgm_cache")
-	if cache.size() >= 4:
+	if cache.size() >= ERAS.size():
 		if not _runtime_started:
 			_runtime_started = true
 			_run_runtime_checks()
@@ -318,7 +336,7 @@ func _process(_delta: float) -> bool:
 		return false
 	# 墙钟期限而非帧数：帧率随机器负载波动，帧数上限会在负载高时假失败
 	if Time.get_ticks_msec() - _prewarm_t0 > 15000:
-		_assert(false, "预热: 15 秒内未完成 4 个时代 BGM 合成")
+		_assert(false, "预热: 15 秒内未完成 %d 个时代 BGM 合成" % ERAS.size())
 		_finish()
 		return true
 	return false

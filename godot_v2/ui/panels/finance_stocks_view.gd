@@ -300,8 +300,9 @@ static func render_credit_overview(box: VBoxContainer, state: GameState, data: D
 			b_loan.clip_text = true
 			b_loan.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			b_loan.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(30.0))
-			b_loan.text = ("低息科技贷 +%s" % ThemeFactory.fmt_compact_money(amt)) if ti_l == 0 else ("追加低息授信 +%s" % ThemeFactory.fmt_compact_money(amt))
-			b_loan.tooltip_text = "中关村银行科技发展贷：资金即时到账，按当前月息 %.2f%% 计息（受最高授信额度约束）" % loan_rate_pct
+			b_loan.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
+			b_loan.text = ("科技贷 +%s" % ThemeFactory.fmt_compact_money(amt)) if ti_l == 0 else ("追加授信 +%s" % ThemeFactory.fmt_compact_money(amt))
+			b_loan.tooltip_text = "中关村银行科技发展贷（%s）：资金即时到账，按当前月息 %.2f%% 计息（受最高授信额度约束）" % [ThemeFactory.fmt_money(amt), loan_rate_pct]
 			if amt > avail_cr:
 				b_loan.disabled = true
 				b_loan.tooltip_text = "超出当前剩余可贷额度 %s" % ThemeFactory.fmt_compact_money(avail_cr)
@@ -316,8 +317,9 @@ static func render_credit_overview(box: VBoxContainer, state: GameState, data: D
 		b_pre.clip_text = true
 		b_pre.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b_pre.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(30.0))
-		b_pre.text = "提前还款 %s" % ThemeFactory.fmt_compact_money(repay_pre)
-		b_pre.tooltip_text = "提前偿还部分银行低息贷款（越早偿还越省利息），剩余负债 %s" % ThemeFactory.fmt_compact_money(maxi(0, state.debt - repay_pre))
+		b_pre.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
+		b_pre.text = "提前还 %s" % ThemeFactory.fmt_compact_money(repay_pre)
+		b_pre.tooltip_text = "提前偿还部分银行低息贷款 %s（越早偿还越省利息），剩余负债 %s" % [ThemeFactory.fmt_money(repay_pre), ThemeFactory.fmt_compact_money(maxi(0, state.debt - repay_pre))]
 		if state.debt <= 0:
 			b_pre.disabled = true
 			b_pre.tooltip_text = "当前无银行负债，无需提前还款"
@@ -332,8 +334,9 @@ static func render_credit_overview(box: VBoxContainer, state: GameState, data: D
 		b_clear.clip_text = true
 		b_clear.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b_clear.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(30.0))
-		b_clear.text = "✓ 一键全额清偿 %s" % ThemeFactory.fmt_compact_money(state.debt)
-		b_clear.tooltip_text = "一次性清偿全部银行负债，净空授信额度、利息归零"
+		b_clear.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
+		b_clear.text = "✓ 清偿 %s" % ThemeFactory.fmt_compact_money(state.debt)
+		b_clear.tooltip_text = "一次性全额清偿银行负债 %s，净空授信额度、利息归零" % ThemeFactory.fmt_money(state.debt)
 		if state.debt <= 0:
 			b_clear.disabled = true
 			b_clear.tooltip_text = "当前无银行负债，授信额度已全额可用"
@@ -448,7 +451,7 @@ static func render_stocks(
 	var exch_card: UiWidgets.GameStageFrame = UiWidgets.make_stage_card(ThemeFactory.COL_AGENCY, ThemeFactory.COL_SURFACE_WARM, false, 10, 6)
 	exch_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	exch_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	exch_card.size_flags_stretch_ratio = 1.25
+	exch_card.size_flags_stretch_ratio = 1.20
 	split.add_child(exch_card)
 	var ex_v: VBoxContainer = VBoxContainer.new()
 	ex_v.add_theme_constant_override("separation", 4)
@@ -779,7 +782,7 @@ static func render_stocks(
 	var right_col: VBoxContainer = VBoxContainer.new()
 	right_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right_col.size_flags_stretch_ratio = 0.92
+	right_col.size_flags_stretch_ratio = 1.00
 	right_col.add_theme_constant_override("separation", 6)
 	split.add_child(right_col)
 
@@ -832,8 +835,9 @@ static func render_stocks(
 		b_bb.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(36.0))
 		b_bb.clip_text = true
 		b_bb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		b_bb.text = "公众流通股已全额回购" if bb_exhausted else (("股份回购冷却中（剩 %d 个月）" % bb_cd) if bb_cd > 0 else ("发起股份回购（%s · 提振股价+声望）" % ThemeFactory.fmt_compact_money(bb_cost)))
-		b_bb.tooltip_text = "二级市场股份回购：按市价回购公众流通股、股价拉升约 +%.1f%%、声望 +3（6 个月冷却）" % float(bb_pv.get("price_boost_pct", 0.5))
+		b_bb.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
+		b_bb.text = "流通股已全额回购" if bb_exhausted else (("回购冷却 · 剩%d月" % bb_cd) if bb_cd > 0 else ("股份回购 · %s" % ThemeFactory.fmt_compact_money(bb_cost)))
+		b_bb.tooltip_text = "二级市场股份回购（%s）：按市价回购公众流通股、股价拉升约 +%.1f%%、声望 +3（6 个月冷却）" % [ThemeFactory.fmt_money(bb_cost), float(bb_pv.get("price_boost_pct", 0.5))]
 		ThemeFactory.style_role_button(b_bb, "gold", 7)
 		if bb_exhausted or bb_cd > 0 or not bool(bb_pv.get("can_afford", false)):
 			b_bb.disabled = true
@@ -847,8 +851,9 @@ static func render_stocks(
 		b_dv.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(36.0))
 		b_dv.clip_text = true
 		b_dv.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		b_dv.text = ("%d 年度股东分红已派发" % state.year) if dv_paid else ("派发年度股东分红（%s · 声望+4）" % ThemeFactory.fmt_compact_money(dv_cost))
-		b_dv.tooltip_text = "向公众股东派发年度现金分红：股价稳步上扬 +4.5%、声望 +4（每年限 1 次，要求现金 ≥ 2 倍分红额）"
+		b_dv.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
+		b_dv.text = ("%d 年度分红已派发" % state.year) if dv_paid else ("现金分红 · %s（声望+4）" % ThemeFactory.fmt_compact_money(dv_cost))
+		b_dv.tooltip_text = "向公众股东派发年度现金分红（%s）：股价稳步上扬 +4.5%%、声望 +4（每年限 1 次，要求现金 ≥ 2 倍分红额）" % ThemeFactory.fmt_money(dv_cost)
 		ThemeFactory.style_role_button(b_dv, "positive", 7)
 		if dv_paid or not bool(dv_pv.get("can_afford", false)):
 			b_dv.disabled = true
@@ -866,12 +871,13 @@ static func render_stocks(
 		b_so.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(34.0))
 		b_so.clip_text = true
 		b_so.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		b_so.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 		if so_rem <= 0:
-			b_so.text = "定向增发额度已用尽（%d/%d）" % [so_max, so_max]
+			b_so.text = "定向增发已用尽（%d/%d）" % [so_max, so_max]
 		elif so_cd > 0:
-			b_so.text = "定向增发冷却中（剩 %d 个月 · 余 %d/%d 次）" % [so_cd, so_rem, so_max]
+			b_so.text = "定增冷却 · 剩%d月（余%d/%d）" % [so_cd, so_rem, so_max]
 		else:
-			b_so.text = "定向增发募资（+%s · 稀释%d%% · 余%d次）" % [ThemeFactory.fmt_compact_money(so_amt), so_dil, so_rem]
+			b_so.text = "定向增发 · +%s（稀释%d%%·余%d）" % [ThemeFactory.fmt_compact_money(so_amt), so_dil, so_rem]
 		b_so.tooltip_text = "向机构定向增发新股净募资 %s，但会真实稀释 %d%% 创始人净股权、打压股价 -14%% 与声望 -5（36 个月冷却，终身限 %d 次）" % [ThemeFactory.fmt_compact_money(so_amt), so_dil, so_max]
 		ThemeFactory.style_role_button(b_so, "neutral", 7)
 		if so_cd > 0 or so_rem <= 0:

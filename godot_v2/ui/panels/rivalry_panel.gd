@@ -168,11 +168,13 @@ static func render(
 		var ma_tab_lbl: String = ("战略并购 M&A (已收%d家)" % ma_done) if ma_done > 0 else "战略并购 (M&A)"
 		tabs_r.append({"id": 2, "label": ma_tab_lbl, "accent": ThemeFactory.COL_AMBER_HOVER})
 	var ind_sum: Dictionary = IndustrySim.active_summary(state)
-	var ind_tab_lbl: String = "标准与洗牌"
+	var ind_tab_lbl: String = "标准与洗牌·生态" if state.year >= IndustrySim.ECOSYSTEM_UNLOCK_YEAR else "标准与洗牌"
 	if int(ind_sum.get("war_share_pct", -1)) >= 0:
 		ind_tab_lbl = "标准与洗牌 (%d%%)" % int(ind_sum["war_share_pct"])
 	elif int(ind_sum.get("distressed_count", 0)) > 0:
 		ind_tab_lbl = "标准与洗牌 (%d家6折)" % int(ind_sum["distressed_count"])
+	elif int(ind_sum.get("ecosystem_level", 0)) > 0 or int(ind_sum.get("overseas_count", 0)) > 0:
+		ind_tab_lbl = "标准与洗牌 (Lv%d/%d区)" % [int(ind_sum.get("ecosystem_level", 0)), int(ind_sum.get("overseas_count", 0))]
 	elif int(ind_sum.get("standards_active_count", 0)) > 0:
 		ind_tab_lbl = "标准与洗牌 (持%d标)" % int(ind_sum["standards_active_count"])
 	tabs_r.append({"id": 3, "label": ind_tab_lbl, "accent": ThemeFactory.COL_AMBER_HOVER})
@@ -188,7 +190,7 @@ static func render(
 		_render_ma_tab(box, state, data, on_action, active_rvs)
 		return
 	if eff_tab == 3:
-		RivalryIndustryView.render(box, state, data, on_tab, ma_open)
+		RivalryIndustryView.render(box, state, data, on_tab, ma_open, on_action)
 		return
 	_render_diplomacy_law_tab(box, state, data, on_action, on_visit_rival, rng, law_open, active_rvs)
 

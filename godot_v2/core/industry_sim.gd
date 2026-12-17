@@ -57,6 +57,114 @@ const CLIFF_SUCCESS_WINDOW: int = 24
 const CLIFF_BUYOUT_DURATION: int = 6
 const WINTER_DISTRESS_DURATION: int = 6
 
+# L1 · 平台开放生态（2014+）
+const ECOSYSTEM_UNLOCK_YEAR: int = 2014
+const ECOSYSTEM_TIERS: Array = [
+	{
+		"level": 1,
+		"name": "开放 SDK 接口",
+		"unlock_year": 2014,
+		"req_rep": 55,
+		"req_own_high": 1,
+		"req_own_score": 75,
+		"req_devs": 0,
+		"base_cost": 180000,
+		"maint_base": 14000,
+		"shield": 0.06,
+		"dev_cap": 360,
+		"seed_devs": 30,
+		"rev_per_dev": 1000,
+		"rep_reward": 3,
+		"desc": "向第三方开放核心产品 SDK 与 API 文档，自研需求与商战护城河 +6%，初步吸引外部开发者入驻。",
+	},
+	{
+		"level": 2,
+		"name": "云应用市场",
+		"unlock_year": 2016,
+		"req_rep": 68,
+		"req_own_high": 2,
+		"req_own_score": 78,
+		"req_devs": 60,
+		"base_cost": 360000,
+		"maint_base": 28000,
+		"shield": 0.12,
+		"dev_cap": 1200,
+		"seed_devs": 80,
+		"rev_per_dev": 1400,
+		"rep_reward": 4,
+		"desc": "上线云端应用市场与生态分成体系，自研需求与商战护城河 +12%，开发者规模与分成收入跃升。",
+	},
+	{
+		"level": 3,
+		"name": "生态底座标准",
+		"unlock_year": 2019,
+		"req_rep": 78,
+		"req_own_high": 3,
+		"req_own_score": 82,
+		"req_devs": 220,
+		"base_cost": 650000,
+		"maint_base": 50000,
+		"shield": 0.18,
+		"dev_cap": 3200,
+		"seed_devs": 180,
+		"rev_per_dev": 1900,
+		"rep_reward": 5,
+		"desc": "成为全行业默认开放平台底座，自研需求与商战护城河 +18%，构筑长期生态分成与壁垒。",
+	},
+]
+
+# L2 · 全球化出海远征（2016+）
+const OVERSEAS_REGIONS: Array = [
+	{
+		"id": "sea",
+		"name": "东南亚新兴市场",
+		"short_name": "东南亚",
+		"unlock_year": 2016,
+		"req_rep": 58,
+		"req_own_count": 1,
+		"req_own_score": 75,
+		"base_cost": 260000,
+		"margin_rate": 0.14,
+		"tariff_risk": 0.08,
+		"vol_lo": 0.88,
+		"vol_hi": 1.18,
+		"rep_reward": 3,
+		"desc": "人口与移动互联红利旺盛，准入门槛温和，适合作为出海首站；需留意汇率轻度波动。",
+	},
+	{
+		"id": "eu",
+		"name": "欧洲合规市场",
+		"short_name": "欧洲",
+		"unlock_year": 2018,
+		"req_rep": 70,
+		"req_own_count": 2,
+		"req_own_score": 80,
+		"base_cost": 450000,
+		"margin_rate": 0.18,
+		"tariff_risk": 0.12,
+		"vol_lo": 0.84,
+		"vol_hi": 1.16,
+		"rep_reward": 4,
+		"desc": "高客单价高毛利成熟市场，数据合规审查严格，前期投入较高但回报稳健。",
+	},
+	{
+		"id": "na",
+		"name": "北美核心市场",
+		"short_name": "北美",
+		"unlock_year": 2020,
+		"req_rep": 80,
+		"req_own_count": 3,
+		"req_own_score": 84,
+		"base_cost": 720000,
+		"margin_rate": 0.24,
+		"tariff_risk": 0.20,
+		"vol_lo": 0.76,
+		"vol_hi": 1.26,
+		"rep_reward": 5,
+		"desc": "全球最大高端科技与算力市场，利润率丰厚，但面临关税与贸易周期波动。",
+	},
+]
+
 
 # ---------- 兼容独立工作区与合入后的 GameState 字段安全读写 ----------
 
@@ -243,10 +351,15 @@ static func step_monthly(state: GameState, data: DataLoader, rng: RandomNumberGe
 	_step_tech_cliffs(state, eff_data, events)
 	_cleanup_winter_distressed(state)
 
-	# 3. 触发新的中期规则弹窗（每次最多占位 1 个 pending_era_event，不覆盖已有事件）
+	# 2b. 后期（2014-2026）平台开放生态与全球化出海月度结算
+	_step_ecosystem_monthly(state, eff_data, eff_rng, events)
+	_step_overseas_monthly(state, eff_data, eff_rng, events)
+
+	# 3. 触发新的中期/后期规则弹窗（每次最多占位 1 个 pending_era_event，不覆盖已有事件）
 	_check_standard_war_triggers(state, eff_data, events)
 	_check_capital_winter_trigger(state, eff_data, events)
 	_check_tech_cliff_triggers(state, eff_data, events)
+	_check_late_game_decisions(state, eff_data, events)
 
 
 # ---------- A1-a 行业标准之战 ----------
@@ -833,6 +946,26 @@ static func apply_choice_action(state: GameState, data: DataLoader, ch: Dictiona
 			return _act_liquidity_bridge(state, eff_data, ch)
 		"liquidity_hold":
 			return _act_liquidity_hold(state)
+		"late_neutral":
+			return _act_late_neutral(state, ch)
+		"late_sea_jv":
+			return _act_late_sea_jv(state, ch)
+		"late_sea_direct":
+			return _act_late_sea_direct(state, ch)
+		"late_eco_steady":
+			return _act_late_eco_steady(state, ch)
+		"late_eco_open":
+			return _act_late_eco_open(state, ch)
+		"late_eco_closed":
+			return _act_late_eco_closed(state, ch)
+		"late_eu_compliance":
+			return _act_late_eu_compliance(state, ch)
+		"late_eu_oem":
+			return _act_late_eu_oem(state, ch)
+		"late_ai_open":
+			return _act_late_ai_open(state, ch)
+		"late_ai_gov":
+			return _act_late_ai_gov(state, ch)
 	return {"ok": true, "msg": ""}
 
 
@@ -1114,6 +1247,13 @@ static func active_summary(state: GameState) -> Dictionary:
 			"cliff_months_left": -1,
 			"cliff_success_count": 0,
 			"distressed_count": 0,
+			"ecosystem_level": 0,
+			"ecosystem_devs": 0,
+			"ecosystem_revenue_total": 0,
+			"ecosystem_shield_pct": 0,
+			"overseas_count": 0,
+			"overseas_markets": [],
+			"overseas_revenue_total": 0,
 			"curtain_line": "",
 		}
 	var wars: Array = _get_arr(state, &"standard_wars")
@@ -1166,6 +1306,14 @@ static func active_summary(state: GameState) -> Dictionary:
 		parts.append("断崖转型剩 %d 月" % min_cliff_m)
 	if distressed_cnt > 0:
 		parts.append("寒冬6折待购 %d 家" % distressed_cnt)
+	var eco_lv: int = clampi(state.ecosystem_level, 0, 3)
+	var eco_devs: int = maxi(0, state.ecosystem_devs)
+	var ov_mkts: Array = state.overseas_markets.duplicate()
+	var ov_cnt: int = ov_mkts.size()
+	if eco_lv > 0:
+		parts.append("开放生态 Lv%d（%d开发者）" % [eco_lv, eco_devs])
+	if ov_cnt > 0:
+		parts.append("海外出海 %d 区" % ov_cnt)
 
 	return {
 		"active_war": active_war,
@@ -1179,5 +1327,660 @@ static func active_summary(state: GameState) -> Dictionary:
 		"cliff_months_left": min_cliff_m,
 		"cliff_success_count": _get_int(state, &"cliff_success_count", 0),
 		"distressed_count": distressed_cnt,
+		"ecosystem_level": eco_lv,
+		"ecosystem_devs": eco_devs,
+		"ecosystem_revenue_total": state.ecosystem_revenue_total,
+		"ecosystem_shield_pct": int(round(ecosystem_demand_shield(state) * 100.0)),
+		"overseas_count": ov_cnt,
+		"overseas_markets": ov_mkts,
+		"overseas_revenue_total": state.overseas_revenue_total,
 		"curtain_line": " · ".join(parts),
 	}
+
+
+# ---------- L1 · 平台开放生态（2014+） ----------
+
+static func ecosystem_demand_shield(state: GameState) -> float:
+	if state == null:
+		return 0.0
+	match clampi(state.ecosystem_level, 0, 3):
+		1:
+			return 0.06
+		2:
+			return 0.12
+		3:
+			return 0.18
+	return 0.0
+
+
+static func _count_active_high_own(state: GameState, min_score: int) -> int:
+	var cnt: int = 0
+	for op_v in state.own_products:
+		var op: Dictionary = op_v as Dictionary
+		if bool(op.get("obsolete", false)):
+			continue
+		if int(op.get("weighted_score", 0)) >= min_score:
+			cnt += 1
+	return cnt
+
+
+static func _active_own_count(state: GameState) -> int:
+	var cnt: int = 0
+	for op_v in state.own_products:
+		var op: Dictionary = op_v as Dictionary
+		if not bool(op.get("obsolete", false)):
+			cnt += 1
+	return cnt
+
+
+static func _active_standards_count(state: GameState) -> int:
+	var held: Array = _get_arr(state, &"standards_held")
+	var cnt: int = 0
+	for sh_v in held:
+		if int((sh_v as Dictionary).get("until_turn", -1)) >= state.turn_index:
+			cnt += 1
+	return cnt
+
+
+static func ecosystem_upgrade_info(state: GameState, _data: DataLoader = null) -> Dictionary:
+	if state == null:
+		return {"level": 0, "max_level": 3, "level_name": "未建平台生态", "unlocked": false, "can_upgrade": false, "is_max": false, "block_reason": "无有效存档状态"}
+	var cur_lv: int = clampi(state.ecosystem_level, 0, 3)
+	var lv_name: String = "未建平台生态" if cur_lv == 0 else String((ECOSYSTEM_TIERS[cur_lv - 1] as Dictionary).get("name", "开放生态"))
+	var unlocked: bool = state.year >= ECOSYSTEM_UNLOCK_YEAR
+	var shield_pct: int = int(round(ecosystem_demand_shield(state) * 100.0))
+	if cur_lv >= 3:
+		return {
+			"level": cur_lv,
+			"max_level": 3,
+			"level_name": lv_name,
+			"unlocked": unlocked,
+			"devs": state.ecosystem_devs,
+			"revenue_total": state.ecosystem_revenue_total,
+			"shield_pct": shield_pct,
+			"can_upgrade": false,
+			"is_max": true,
+			"next_level": 3,
+			"next_name": lv_name,
+			"next_cost": 0,
+			"next_maint": 0,
+			"next_shield_pct": shield_pct,
+			"block_reason": "平台开放生态已臻行业最高底座标准（Lv3）。",
+		}
+	var nxt: Dictionary = ECOSYSTEM_TIERS[cur_lv] as Dictionary
+	var ops_m: float = EstateSim.era_ops_mult(state.year)
+	var cost: int = int(round(float(int(nxt["base_cost"])) * ops_m / 10000.0)) * 10000
+	var maint: int = int(round(float(int(nxt["maint_base"])) * ops_m / 1000.0)) * 1000
+	var req_year: int = int(nxt["unlock_year"])
+	var req_rep: int = int(nxt["req_rep"])
+	var req_own_h: int = int(nxt["req_own_high"])
+	var req_own_sc: int = int(nxt["req_own_score"])
+	var req_devs: int = int(nxt["req_devs"])
+	var cur_own_h: int = _count_active_high_own(state, req_own_sc)
+	var has_std_bypass: bool = (cur_lv + 1 == 3) and state.standards_held.size() >= 1 and cur_own_h >= 2
+	var own_ok: bool = cur_own_h >= req_own_h or has_std_bypass
+	var reason: String = ""
+	if state.year < req_year:
+		reason = "需至 %d 年后解锁【%s】。" % [req_year, String(nxt["name"])]
+	elif state.reputation < req_rep:
+		reason = "企业声望不足（需 %d，当前 %d）。" % [req_rep, state.reputation]
+	elif not own_ok:
+		reason = "需至少 %d 款在售 ≥%d 分自研产品（当前 %d 款）。" % [req_own_h, req_own_sc, cur_own_h]
+	elif state.ecosystem_devs < req_devs:
+		reason = "第三方开发者规模不足（需 %d 人，当前 %d 人）。" % [req_devs, state.ecosystem_devs]
+	elif state.cash < cost:
+		reason = "现金不足（需 %s，当前 %s）。" % [ThemeFactory.fmt_compact_money(cost), ThemeFactory.fmt_compact_money(state.cash)]
+	return {
+		"level": cur_lv,
+		"max_level": 3,
+		"level_name": lv_name,
+		"unlocked": unlocked,
+		"devs": state.ecosystem_devs,
+		"revenue_total": state.ecosystem_revenue_total,
+		"shield_pct": shield_pct,
+		"can_upgrade": reason.is_empty(),
+		"is_max": false,
+		"next_level": cur_lv + 1,
+		"next_name": String(nxt["name"]),
+		"next_desc": String(nxt["desc"]),
+		"next_cost": cost,
+		"next_maint": maint,
+		"next_shield_pct": int(round(float(nxt["shield"]) * 100.0)),
+		"req_year": req_year,
+		"req_rep": req_rep,
+		"req_own_high": req_own_h,
+		"req_own_score": req_own_sc,
+		"req_devs": req_devs,
+		"cur_own_high": cur_own_h,
+		"block_reason": reason,
+	}
+
+
+static func upgrade_ecosystem(state: GameState, data: DataLoader = null) -> Dictionary:
+	var info: Dictionary = ecosystem_upgrade_info(state, data)
+	if not bool(info.get("can_upgrade", false)):
+		return {"ok": false, "msg": String(info.get("block_reason", "当前暂不满足平台生态升级条件。"))}
+	var nxt_lv: int = int(info["next_level"])
+	var tier: Dictionary = ECOSYSTEM_TIERS[clampi(nxt_lv - 1, 0, ECOSYSTEM_TIERS.size() - 1)] as Dictionary
+	var cost: int = int(info["next_cost"])
+	var nxt_name: String = String(info["next_name"])
+	state.cash -= cost
+	state.record_ledger("investing_out", cost)
+	state.ecosystem_level = nxt_lv
+	var seed_devs: int = int(tier.get("seed_devs", 30))
+	state.ecosystem_devs = mini(int(tier["dev_cap"]), state.ecosystem_devs + seed_devs)
+	state.add_reputation(int(tier.get("rep_reward", 3)))
+	state.add_chronicle("开放生态", "斥资 %s 将开放平台升级至 Lv%d【%s】，首批入驻 %d 名开发者，自研需求护城河 +%d%%！" % [
+		ThemeFactory.fmt_compact_money(cost), nxt_lv, nxt_name, seed_devs, int(info["next_shield_pct"])
+	])
+	return {
+		"ok": true,
+		"level": state.ecosystem_level,
+		"devs": state.ecosystem_devs,
+		"cost": cost,
+		"msg": "开放平台已升级至 Lv%d【%s】（投入 %s · 开发者 +%d · 护城河 +%d%% · 声望 %s）！" % [
+			nxt_lv, nxt_name, ThemeFactory.fmt_compact_money(cost), seed_devs, int(info["next_shield_pct"]), GameState.fmt_rep_delta(state.rep_last_delta)
+		],
+	}
+
+
+static func _step_ecosystem_monthly(state: GameState, _data: DataLoader, rng: RandomNumberGenerator, events: Array) -> int:
+	if state == null or state.ecosystem_level <= 0:
+		return 0
+	var lv: int = clampi(state.ecosystem_level, 1, 3)
+	var tier: Dictionary = ECOSYSTEM_TIERS[lv - 1] as Dictionary
+	var active_own: int = _active_own_count(state)
+	var high_own: int = _count_active_high_own(state, 75)
+	var held_std: int = _active_standards_count(state)
+	var has_recent_rd: bool = not state.active_projects.is_empty()
+	if not has_recent_rd:
+		for op_v in state.own_products:
+			var op: Dictionary = op_v as Dictionary
+			if not bool(op.get("obsolete", false)) and int(op.get("age_months", 99)) <= 36:
+				has_recent_rd = true
+				break
+
+	var dev_cap: int = int(tier["dev_cap"])
+	if active_own <= 0 or not has_recent_rd:
+		# 无在售自研或长期缺研发迭代：开发者流失 10%
+		var churn: int = maxi(1, int(ceil(float(state.ecosystem_devs) * 0.10))) if state.ecosystem_devs > 0 else 0
+		state.ecosystem_devs = maxi(0, state.ecosystem_devs - churn)
+	else:
+		var base_gain: int = (6 + high_own * 4 + held_std * 6) * lv
+		if bool(state.story_flags.get("late_eco_open", false)):
+			base_gain = int(round(float(base_gain) * 1.25))
+		if bool(state.story_flags.get("late_ai_open_base", false)):
+			base_gain = int(round(float(base_gain) * 1.20))
+		if state.ecosystem_devs < dev_cap:
+			state.ecosystem_devs = mini(dev_cap, state.ecosystem_devs + maxi(2, base_gain))
+
+	var ops_m: float = EstateSim.era_ops_mult(state.year)
+	var mkt_s: float = maxf(1.0, EstateSim.era_market_scale(state.year) / 5.0)
+	var gross_rev: int = int(round(float(state.ecosystem_devs) * float(int(tier["rev_per_dev"])) * mkt_s * (1.0 + 0.08 * float(mini(5, high_own))) * rng.randf_range(0.94, 1.08)))
+	if active_own <= 0:
+		gross_rev = int(round(float(gross_rev) * 0.35))
+	var maint_fee: int = int(round(float(int(tier["maint_base"])) * ops_m * (1.0 + float(state.ecosystem_devs) / 2500.0)))
+	var net_eco: int = gross_rev - maint_fee
+
+	state.cash += net_eco
+	if gross_rev > 0:
+		state.total_revenue += gross_rev
+		state.record_ledger("other_operating_rev", gross_rev)
+	if maint_fee > 0:
+		state.record_ledger("operating_expense", maint_fee)
+	if net_eco > 0:
+		state.ecosystem_revenue_total += net_eco
+
+	if net_eco != 0 and (state.month in [3, 6, 9, 12] or state.ecosystem_revenue_total == net_eco):
+		events.append({
+			"type": "ecosystem_revenue",
+			"room": "finance",
+			"title": "开放生态月度分成 · Lv%d" % lv,
+			"amount": net_eco,
+			"text": "平台入驻开发者 %d 人，本月生态分成 %s − 运维补贴 %s = 净收益 %s%s。" % [
+				state.ecosystem_devs,
+				ThemeFactory.fmt_compact_money(gross_rev),
+				ThemeFactory.fmt_compact_money(maint_fee),
+				ThemeFactory.fmt_compact_money(net_eco),
+				"（缺自研迭代，开发者流失 10%%）" if (active_own <= 0 or not has_recent_rd) else "",
+			],
+		})
+	return net_eco
+
+
+# ---------- L2 · 全球化出海远征（2016+） ----------
+
+static func overseas_market_info(state: GameState, _data: DataLoader = null) -> Array:
+	var out: Array = []
+	if state == null:
+		return out
+	var ops_m: float = EstateSim.era_ops_mult(state.year)
+	for r_v in OVERSEAS_REGIONS:
+		var r: Dictionary = r_v as Dictionary
+		var rid: String = String(r["id"])
+		var req_year: int = int(r["unlock_year"])
+		var req_rep: int = int(r["req_rep"])
+		var req_cnt: int = int(r["req_own_count"])
+		var req_sc: int = int(r["req_own_score"])
+		var cost: int = int(round(float(int(r["base_cost"])) * ops_m / 10000.0)) * 10000
+		var expanded: bool = state.overseas_markets.has(rid)
+		var unlocked: bool = state.year >= req_year
+		var cur_own: int = _count_active_high_own(state, req_sc)
+		var reason: String = ""
+		if expanded:
+			reason = "已开拓该海外区域。"
+		elif not unlocked:
+			reason = "需至 %d 年后解锁出海远征。" % req_year
+		elif state.reputation < req_rep:
+			reason = "企业声望不足（需 %d，当前 %d）。" % [req_rep, state.reputation]
+		elif cur_own < req_cnt:
+			reason = "需至少 %d 款在售 ≥%d 分自研产品（当前 %d 款）。" % [req_cnt, req_sc, cur_own]
+		elif state.cash < cost:
+			reason = "现金不足（需 %s，当前 %s）。" % [ThemeFactory.fmt_compact_money(cost), ThemeFactory.fmt_compact_money(state.cash)]
+		out.append({
+			"id": rid,
+			"name": String(r["name"]),
+			"short_name": String(r["short_name"]),
+			"unlock_year": req_year,
+			"unlocked": unlocked,
+			"expanded": expanded,
+			"cost": cost,
+			"margin_rate": float(r["margin_rate"]),
+			"tariff_risk": float(r["tariff_risk"]),
+			"req_rep": req_rep,
+			"req_own_count": req_cnt,
+			"req_own_score": req_sc,
+			"cur_own_high": cur_own,
+			"can_expand": reason.is_empty(),
+			"block_reason": reason,
+			"desc": String(r["desc"]),
+		})
+	return out
+
+
+static func _region_def_by_id(region_id: String) -> Dictionary:
+	for r_v in OVERSEAS_REGIONS:
+		var r: Dictionary = r_v as Dictionary
+		if String(r["id"]) == region_id:
+			return r
+	return {}
+
+
+static func expand_overseas_market(state: GameState, data: DataLoader, region_id: String) -> Dictionary:
+	if state == null:
+		return {"ok": false, "msg": "无有效存档状态。"}
+	var info_list: Array = overseas_market_info(state, data)
+	var target: Dictionary = {}
+	for item_v in info_list:
+		var item: Dictionary = item_v as Dictionary
+		if String(item["id"]) == region_id:
+			target = item
+			break
+	if target.is_empty():
+		return {"ok": false, "msg": "未知的海外区域：%s。" % region_id}
+	if not bool(target.get("can_expand", false)):
+		return {"ok": false, "msg": String(target.get("block_reason", "暂不满足出海条件。"))}
+	var rdef: Dictionary = _region_def_by_id(region_id)
+	var cost: int = int(target["cost"])
+	var r_name: String = String(target["name"])
+	state.cash -= cost
+	state.record_ledger("investing_out", cost)
+	state.overseas_markets.append(region_id)
+	state.add_reputation(int(rdef.get("rep_reward", 3)))
+	state.add_chronicle("全球出海", "斥资 %s 成功开拓【%s】，开启全球化增量营收通道！" % [ThemeFactory.fmt_compact_money(cost), r_name])
+	return {
+		"ok": true,
+		"region_id": region_id,
+		"cost": cost,
+		"overseas_count": state.overseas_markets.size(),
+		"msg": "已成功开拓【%s】（投入 %s · 声望 %s），自研产品将按月结算海外增量净营收！" % [
+			r_name, ThemeFactory.fmt_compact_money(cost), GameState.fmt_rep_delta(state.rep_last_delta)
+		],
+	}
+
+
+static func _step_overseas_monthly(state: GameState, _data: DataLoader, rng: RandomNumberGenerator, events: Array) -> int:
+	if state == null or state.overseas_markets.is_empty():
+		return 0
+	var active_own_cnt: int = 0
+	var own_gp_base: int = 0
+	for op_v in state.own_products:
+		var op: Dictionary = op_v as Dictionary
+		if bool(op.get("obsolete", false)):
+			continue
+		active_own_cnt += 1
+		var sold_u: int = maxi(0, int(op.get("last_month_sold", 0)))
+		var unit_m: int = maxi(0, int(op.get("sell_price", 0)) - int(op.get("unit_cost", 0)))
+		own_gp_base += sold_u * unit_m
+	if active_own_cnt <= 0:
+		return 0
+	if own_gp_base <= 0:
+		# 首月刚上架尚无 last_month_sold 时，按在售自研规模给温和出海基数
+		own_gp_base = mini(active_own_cnt, 4) * int(round(14000.0 * EstateSim.era_ops_mult(state.year)))
+
+	var total_ov: int = 0
+	var hit_tariff: bool = false
+	for rid_v in state.overseas_markets:
+		var rid: String = String(rid_v)
+		var rdef: Dictionary = _region_def_by_id(rid)
+		if rdef.is_empty():
+			continue
+		var rate: float = float(rdef["margin_rate"])
+		if rid == "sea" and bool(state.story_flags.get("late_sea_direct", false)):
+			rate += 0.03
+		if rid == "eu" and bool(state.story_flags.get("late_eu_compliance", false)):
+			rate += 0.02
+		var wave: float = rng.randf_range(float(rdef["vol_lo"]), float(rdef["vol_hi"]))
+		var risk: float = float(rdef["tariff_risk"])
+		var tariff_m: float = 1.0
+		if rng.randf() < risk:
+			hit_tariff = true
+			if (rid == "eu" and bool(state.story_flags.get("late_eu_compliance", false))) or (rid == "sea" and bool(state.story_flags.get("late_sea_direct", false))):
+				tariff_m = 0.90
+			else:
+				tariff_m = 0.78
+		var reg_rev: int = int(round(float(own_gp_base) * rate * wave * tariff_m))
+		reg_rev = clampi(reg_rev, 0, int(round(float(own_gp_base) * 0.35)))
+		total_ov += reg_rev
+
+	if total_ov > 0:
+		state.cash += total_ov
+		state.total_revenue += total_ov
+		state.overseas_revenue_total += total_ov
+		state.record_ledger("other_operating_rev", total_ov)
+		if state.month in [3, 6, 9, 12] or state.overseas_revenue_total == total_ov:
+			events.append({
+				"type": "overseas_revenue",
+				"room": "finance",
+				"title": "全球出海增量营收入账（%d区）" % state.overseas_markets.size(),
+				"amount": total_ov,
+				"text": "海外 %d 大市场本月贡献自研增量净营收 %s%s。" % [
+					state.overseas_markets.size(),
+					ThemeFactory.fmt_compact_money(total_ov),
+					"（部分区域受汇率/关税波动小幅承压）" if hit_tariff else "",
+				],
+			})
+	return total_ov
+
+
+# ---------- 2016-2025 后段 4 场带 neutral_idx 规则型抉择 ----------
+
+static func _check_late_game_decisions(state: GameState, _data: DataLoader, events: Array) -> void:
+	if state == null or not state.pending_era_event.is_empty():
+		return
+	var ops_m: float = EstateSim.era_ops_mult(state.year)
+	var ev: Dictionary = {}
+	var ev_id: String = ""
+
+	if state.year == 2016 and state.month >= 6 and state.month <= 9 and not state.triggered_event_ids.has("late_sea_2016"):
+		ev_id = "late_sea_2016"
+		var cost_jv: int = int(round(180000.0 * ops_m / 10000.0)) * 10000
+		var cost_dir: int = int(round(320000.0 * ops_m / 10000.0)) * 10000
+		ev = {
+			"id": ev_id,
+			"is_highlight": true,
+			"neutral_idx": 0,
+			"year": state.year,
+			"month": state.month,
+			"art_key": "event_mobile_wave",
+			"chain_tag": "全球化出海",
+			"title": "【出海破冰 · 2016】东南亚数字浪潮抢滩战",
+			"desc": "东南亚移动互联网用户爆发式增长，国产软硬件出海迎来黄金窗口。你要如何布局公司海外第一站？",
+			"choices": [
+				{
+					"label": "固守国内深耕核心市场（¥0 · 稳健保守 · 全员忠诚+3）",
+					"action": "late_neutral",
+					"loyalty_all": 3,
+					"note": "选择固守国内基本盘，团队军心更加稳定。",
+				},
+				{
+					"label": "合资东南亚本地渠道（投入 %s · 立即开拓东南亚出海 · 声望+3）" % ThemeFactory.fmt_compact_money(cost_jv),
+					"action": "late_sea_jv",
+					"late_cost": cost_jv,
+				},
+				{
+					"label": "重资自建海外直营体系（投入 %s · 开拓东南亚且出海毛利+3%% · 声望+5）" % ThemeFactory.fmt_compact_money(cost_dir),
+					"action": "late_sea_direct",
+					"late_cost": cost_dir,
+				},
+			],
+		}
+	elif state.year == 2018 and state.month >= 5 and state.month <= 8 and not state.triggered_event_ids.has("late_eco_2018"):
+		ev_id = "late_eco_2018"
+		var cost_open: int = int(round(280000.0 * ops_m / 10000.0)) * 10000
+		var harvest_gain: int = int(round(160000.0 * ops_m / 10000.0)) * 10000
+		ev = {
+			"id": ev_id,
+			"is_highlight": true,
+			"neutral_idx": 0,
+			"year": state.year,
+			"month": state.month,
+			"art_key": "era_2010s",
+			"chain_tag": "开放平台生态",
+			"title": "【开放生态 · 2018】开源开发者生态大会",
+			"desc": "云原生与开源社区成为科技巨头必争之地，数千名独立开发者期待你的平台路线表态：",
+			"choices": [
+				{
+					"label": "稳健开放技术文档与接口（¥0 · 零风险稳步共建 · 声望+2）",
+					"action": "late_eco_steady",
+				},
+				{
+					"label": "重金补贴开源开发者生态（投入 %s · 生态升级/开发者+80 · 增速永久+25%% · 声望+5）" % ThemeFactory.fmt_compact_money(cost_open),
+					"action": "late_eco_open",
+					"late_cost": cost_open,
+				},
+				{
+					"label": "闭源高毛利收割核心企业客（+%s · 短期变现 · 开发者-15%% · 声望-2）" % ThemeFactory.fmt_compact_money(harvest_gain),
+					"action": "late_eco_closed",
+					"harvest_gain": harvest_gain,
+				},
+			],
+		}
+	elif state.year == 2020 and state.month >= 7 and state.month <= 10 and not state.triggered_event_ids.has("late_eu_2020"):
+		ev_id = "late_eu_2020"
+		var cost_eu: int = int(round(360000.0 * ops_m / 10000.0)) * 10000
+		var cost_oem: int = int(round(140000.0 * ops_m / 10000.0)) * 10000
+		ev = {
+			"id": ev_id,
+			"is_highlight": true,
+			"neutral_idx": 0,
+			"year": state.year,
+			"month": state.month,
+			"art_key": "era_2020s",
+			"chain_tag": "全球合规出海",
+			"title": "【全球供应链 · 2020】欧洲合规与海外架构重构",
+			"desc": "全球供应链与数据隐私法规剧变，欧洲高端客户要求本地化数据合规认证。请拍板海外应对策略：",
+			"choices": [
+				{
+					"label": "收缩聚焦国内大循环（¥0 · 严守现金流 · 在研进度+10%%）",
+					"action": "late_neutral",
+					"rd_progress": 10.0,
+					"note": "选择聚焦国内大循环，确保现金流安全并加速主力项目攻关。",
+				},
+				{
+					"label": "投入欧洲本地合规中心（投入 %s · 开拓欧洲且抗关税波动 · 声望+5）" % ThemeFactory.fmt_compact_money(cost_eu),
+					"action": "late_eu_compliance",
+					"late_cost": cost_eu,
+				},
+				{
+					"label": "借壳海外代工曲线出海（投入 %s · 4月销量+8%% · 声望+2）" % ThemeFactory.fmt_compact_money(cost_oem),
+					"action": "late_eu_oem",
+					"late_cost": cost_oem,
+				},
+			],
+		}
+	elif state.year == 2023 and state.month >= 5 and state.month <= 8 and not state.triggered_event_ids.has("late_ai_2023"):
+		ev_id = "late_ai_2023"
+		var cost_ai: int = int(round(480000.0 * ops_m / 10000.0)) * 10000
+		var cost_gov: int = int(round(260000.0 * ops_m / 10000.0)) * 10000
+		ev = {
+			"id": ev_id,
+			"is_highlight": true,
+			"neutral_idx": 0,
+			"year": state.year,
+			"month": state.month,
+			"art_key": "event_ai_compute",
+			"chain_tag": "AI 生态底座",
+			"title": "【大模型决战 · 2023】开源底座还是政企私有云？",
+			"desc": "通用大模型与智能算力重构所有软件入口，全行业进入最终生态卡位期。请你拍板公司 AI 战略：",
+			"choices": [
+				{
+					"label": "务实跟随接入主流生态（¥0 · 低风险渐进演进 · 在研进度+12%%）",
+					"action": "late_neutral",
+					"rd_progress": 12.0,
+					"note": "选择务实跟随，以最小投入完成 AI 能力平滑接入。",
+				},
+				{
+					"label": "开源模型抢占生态底座（投入 %s · 生态升级/开发者+120 · 永久研发+3%% · 声望+6）" % ThemeFactory.fmt_compact_money(cost_ai),
+					"action": "late_ai_open",
+					"late_cost": cost_ai,
+				},
+				{
+					"label": "政企私有云垂直深耕（投入 %s · 永久销量+3%% · 声望+5）" % ThemeFactory.fmt_compact_money(cost_gov),
+					"action": "late_ai_gov",
+					"late_cost": cost_gov,
+				},
+			],
+		}
+
+	if not ev.is_empty():
+		state.triggered_event_ids[ev_id] = true
+		state.pending_era_event = ev
+		events.append({
+			"type": "late_strategy_decision",
+			"room": "boss",
+			"title": String(ev["title"]),
+			"text": String(ev["desc"]),
+			"art_key": String(ev.get("art_key", "")),
+			"chain_tag": String(ev.get("chain_tag", "")),
+		})
+
+
+static func _spend_late_cost(state: GameState, ch: Dictionary, action_label: String) -> Dictionary:
+	var cost: int = maxi(0, int(ch.get("late_cost", 0)))
+	if cost > 0 and state.cash < cost:
+		return {
+			"ok": false,
+			"msg": "现金不足，执行【%s】需 %s（当前现金 %s），请先筹措资金或改选低成本方案。" % [
+				action_label, ThemeFactory.fmt_compact_money(cost), ThemeFactory.fmt_compact_money(state.cash)
+			],
+		}
+	if cost > 0:
+		state.cash -= cost
+		state.record_ledger("investing_out", cost)
+	return {"ok": true, "cost": cost}
+
+
+static func _act_late_neutral(_state: GameState, ch: Dictionary) -> Dictionary:
+	return {"ok": true, "msg": String(ch.get("note", "已拍板稳健应对后期产业变局。"))}
+
+
+static func _act_late_sea_jv(state: GameState, ch: Dictionary) -> Dictionary:
+	var pay: Dictionary = _spend_late_cost(state, ch, "合资东南亚本地渠道")
+	if not bool(pay["ok"]):
+		return pay
+	if not state.overseas_markets.has("sea"):
+		state.overseas_markets.append("sea")
+	state.story_flags["late_sea_jv"] = true
+	state.add_reputation(3)
+	state.add_chronicle("出海破冰", "斥资 %s 合资东南亚本地渠道，打响全球化第一枪！" % ThemeFactory.fmt_compact_money(int(pay["cost"])))
+	return {"ok": true, "msg": "合资东南亚本地渠道落地（投入 %s · 东南亚市场已开拓 · 声望 %s）！" % [ThemeFactory.fmt_compact_money(int(pay["cost"])), GameState.fmt_rep_delta(state.rep_last_delta)]}
+
+
+static func _act_late_sea_direct(state: GameState, ch: Dictionary) -> Dictionary:
+	var pay: Dictionary = _spend_late_cost(state, ch, "自建海外直营体系")
+	if not bool(pay["ok"]):
+		return pay
+	if not state.overseas_markets.has("sea"):
+		state.overseas_markets.append("sea")
+	state.story_flags["late_sea_direct"] = true
+	state.sales_bonus = minf(GameState.SALES_BONUS_CAP, state.sales_bonus + 0.02)
+	state.add_reputation(5)
+	state.add_chronicle("直营出海", "重资 %s 在东南亚建成海外直营网络，锁定长期高毛利与抗关税优势！" % ThemeFactory.fmt_compact_money(int(pay["cost"])))
+	return {"ok": true, "msg": "海外直营体系建成（投入 %s · 东南亚市场开拓且毛利+3%% · 永久销量+2%% · 声望 %s）！" % [ThemeFactory.fmt_compact_money(int(pay["cost"])), GameState.fmt_rep_delta(state.rep_last_delta)]}
+
+
+static func _act_late_eco_steady(state: GameState, _ch: Dictionary) -> Dictionary:
+	state.add_reputation(2)
+	if state.ecosystem_level > 0:
+		var cap: int = int((ECOSYSTEM_TIERS[clampi(state.ecosystem_level - 1, 0, 2)] as Dictionary)["dev_cap"])
+		state.ecosystem_devs = mini(cap, state.ecosystem_devs + 20)
+	return {"ok": true, "msg": "稳健开放技术文档与接口（声望 %s%s）。" % [GameState.fmt_rep_delta(state.rep_last_delta), " · 开发者+20" if state.ecosystem_level > 0 else ""]}
+
+
+static func _act_late_eco_open(state: GameState, ch: Dictionary) -> Dictionary:
+	var pay: Dictionary = _spend_late_cost(state, ch, "重金补贴开源生态")
+	if not bool(pay["ok"]):
+		return pay
+	state.story_flags["late_eco_open"] = true
+	if state.ecosystem_level < 2:
+		state.ecosystem_level += 1
+	var cap: int = int((ECOSYSTEM_TIERS[clampi(state.ecosystem_level - 1, 0, 2)] as Dictionary)["dev_cap"])
+	state.ecosystem_devs = mini(cap, state.ecosystem_devs + 80)
+	state.add_reputation(5)
+	state.add_chronicle("开源大会", "投入 %s 补贴开源社区，开放生态跃升至 Lv%d（开发者 %d 人）！" % [ThemeFactory.fmt_compact_money(int(pay["cost"])), state.ecosystem_level, state.ecosystem_devs])
+	return {"ok": true, "msg": "开源生态补贴落地（投入 %s · 生态 Lv%d · 开发者 %d 人 · 增速+25%% · 声望 %s）！" % [
+		ThemeFactory.fmt_compact_money(int(pay["cost"])), state.ecosystem_level, state.ecosystem_devs, GameState.fmt_rep_delta(state.rep_last_delta)
+	]}
+
+
+static func _act_late_eco_closed(state: GameState, ch: Dictionary) -> Dictionary:
+	var gain: int = maxi(0, int(ch.get("harvest_gain", 0)))
+	if gain > 0:
+		state.cash += gain
+		state.total_revenue += gain
+		state.record_ledger("other_operating_rev", gain)
+	if state.ecosystem_devs > 0:
+		state.ecosystem_devs = maxi(0, int(floor(float(state.ecosystem_devs) * 0.85)))
+	state.add_reputation(-2)
+	return {"ok": true, "msg": "选择闭源收割核心大客户，一次性落袋 %s（开发者规模-15%% · 声望 %s）。" % [ThemeFactory.fmt_compact_money(gain), GameState.fmt_rep_delta(state.rep_last_delta)]}
+
+
+static func _act_late_eu_compliance(state: GameState, ch: Dictionary) -> Dictionary:
+	var pay: Dictionary = _spend_late_cost(state, ch, "投入欧洲本地合规中心")
+	if not bool(pay["ok"]):
+		return pay
+	if not state.overseas_markets.has("eu"):
+		state.overseas_markets.append("eu")
+	state.story_flags["late_eu_compliance"] = true
+	state.add_reputation(5)
+	state.add_chronicle("欧洲合规", "斥资 %s 建成欧洲本地数据合规中心，正式打开欧洲高端市场！" % ThemeFactory.fmt_compact_money(int(pay["cost"])))
+	return {"ok": true, "msg": "欧洲本地合规中心落成（投入 %s · 欧洲市场已开拓 · 抗关税波动强化 · 声望 %s）！" % [ThemeFactory.fmt_compact_money(int(pay["cost"])), GameState.fmt_rep_delta(state.rep_last_delta)]}
+
+
+static func _act_late_eu_oem(state: GameState, ch: Dictionary) -> Dictionary:
+	var pay: Dictionary = _spend_late_cost(state, ch, "借壳海外代工出海")
+	if not bool(pay["ok"]):
+		return pay
+	state.temp_sales_boost = maxf(state.temp_sales_boost, 0.08)
+	state.temp_sales_months = maxi(state.temp_sales_months, 4)
+	state.add_reputation(2)
+	return {"ok": true, "msg": "通过海外代工渠道低成本试水国际市场（投入 %s · 4月销量+8%% · 声望 %s）！" % [ThemeFactory.fmt_compact_money(int(pay["cost"])), GameState.fmt_rep_delta(state.rep_last_delta)]}
+
+
+static func _act_late_ai_open(state: GameState, ch: Dictionary) -> Dictionary:
+	var pay: Dictionary = _spend_late_cost(state, ch, "开源大模型抢占生态底座")
+	if not bool(pay["ok"]):
+		return pay
+	state.story_flags["late_ai_open_base"] = true
+	if state.ecosystem_level < 3:
+		state.ecosystem_level += 1
+	var cap: int = int((ECOSYSTEM_TIERS[clampi(state.ecosystem_level - 1, 0, 2)] as Dictionary)["dev_cap"])
+	state.ecosystem_devs = mini(cap, state.ecosystem_devs + 120)
+	state.add_rd_bonus(0.03)
+	state.add_reputation(6)
+	state.add_chronicle("AI 底座", "斥资 %s 开源旗舰大模型，开放平台跃升至 Lv%d（开发者 %d 人）！" % [ThemeFactory.fmt_compact_money(int(pay["cost"])), state.ecosystem_level, state.ecosystem_devs])
+	return {"ok": true, "msg": "开源大模型底座战略落地（投入 %s · 生态 Lv%d · 开发者+120 · 永久研发+3%% · 声望 %s）！" % [
+		ThemeFactory.fmt_compact_money(int(pay["cost"])), state.ecosystem_level, GameState.fmt_rep_delta(state.rep_last_delta)
+	]}
+
+
+static func _act_late_ai_gov(state: GameState, ch: Dictionary) -> Dictionary:
+	var pay: Dictionary = _spend_late_cost(state, ch, "政企私有云垂直深耕")
+	if not bool(pay["ok"]):
+		return pay
+	state.story_flags["late_ai_gov_cloud"] = true
+	state.sales_bonus = minf(GameState.SALES_BONUS_CAP, state.sales_bonus + 0.03)
+	state.add_reputation(5)
+	state.add_chronicle("政企智算", "投入 %s 深耕政企私有云与信创智算，筑牢大客户护城河！" % ThemeFactory.fmt_compact_money(int(pay["cost"])))
+	return {"ok": true, "msg": "政企私有云深耕落地（投入 %s · 永久销量+3%% · 声望 %s）！" % [ThemeFactory.fmt_compact_money(int(pay["cost"])), GameState.fmt_rep_delta(state.rep_last_delta)]}

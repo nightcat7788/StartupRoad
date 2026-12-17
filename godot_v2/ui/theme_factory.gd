@@ -164,8 +164,8 @@ static func eff_font_size(base_px: int) -> int:
 
 static func eff_btn_height(base_h: float = 34.0) -> float:
 	if touch_mode_active:
-		# 设计稿移动端触控目标为 42px，避免继续放大后挤压单列卡片。
-		return maxf(42.0, base_h + 8.0)
+		# 严格对齐移动端 44dp 触控热区底线，兼顾单列卡片排版
+		return maxf(44.0, base_h + 8.0)
 	# PC 端小型操作键同样保持可点击高度，不再使用 22/24px 的微型按钮。
 	return maxf(28.0, base_h)
 

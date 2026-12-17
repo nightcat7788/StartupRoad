@@ -4,6 +4,53 @@ extends RefCounted
 # 时代号外抉择 (#13)、办公室汇报、自研新品上市揭晓盛典 (#20 左) 与月度核心经营快报汇总 (#20 右)
 
 
+static func _resolve_era_art_key(ev: Dictionary, ev_id: String, chain_tag: String, title_s: String) -> String:
+	var raw_art_key: Variant = ev.get("art_key", "")
+	var explicit_key: String = String(raw_art_key).strip_edges() if raw_art_key != null else ""
+	if not explicit_key.is_empty():
+		return explicit_key
+	var id_l: String = ev_id.to_lower()
+	var hay: String = ("%s %s %s" % [id_l, chain_tag.to_lower(), title_s.to_lower()])
+	if id_l.find("winter_") >= 0 or id_l.find("dotcom") >= 0 or id_l.find("gfc") >= 0 or id_l.find("asian_crisis") >= 0 \
+			or hay.find("寒冬") >= 0 or hay.find("泡沫") >= 0 or hay.find("金融海啸") >= 0 or hay.find("金融风暴") >= 0:
+		return "event_dotcom_winter"
+	if id_l.find("ipo") >= 0 or id_l.find("stock_exchange") >= 0 or id_l.find("star_market") >= 0 \
+			or hay.find("上市") >= 0 or hay.find("敲钟") >= 0 or hay.find("开市") >= 0:
+		return "event_ipo_gong"
+	if id_l.find("chip") >= 0 or id_l.find("std_") >= 0 or id_l.find("supply") >= 0 or id_l.find("xinchuang") >= 0 \
+			or hay.find("芯片") >= 0 or hay.find("光刻") >= 0 or hay.find("半导体") >= 0 or hay.find("标准") >= 0 or hay.find("核心器件") >= 0:
+		return "event_chip_breakthrough"
+	var has_ai_kw: bool = id_l.find("_ai") >= 0 or id_l.find("llm") >= 0 or id_l.find("agi") >= 0 or id_l.find("alphago") >= 0 \
+			or id_l.find("gpu") >= 0 or id_l.find("quantum") >= 0 or id_l.find("hundred_models") >= 0 or id_l.find("agent") >= 0 \
+			or hay.find("大模型") >= 0 or hay.find("算力") >= 0 or hay.find("深度学习") >= 0 or hay.find("智能体") >= 0 or hay.find("量子") >= 0 \
+			or id_l.split("_").has("ai")
+	if has_ai_kw:
+		return "event_ai_compute"
+	if id_l.find("mobile") >= 0 or id_l.find("touch_dawn") >= 0 or id_l.find("app_store") >= 0 or id_l.find("3g") >= 0 or id_l.find("5g") >= 0 \
+			or hay.find("移动") >= 0 or hay.find("3g") >= 0 or hay.find("4g") >= 0 or hay.find("5g") >= 0 or hay.find("手机") >= 0 or hay.find("智能终端") >= 0:
+		return "event_mobile_wave"
+	if id_l.find("cloud") >= 0 or hay.find("生态") >= 0 or hay.find("平台") >= 0 or hay.find("云") >= 0:
+		return "event_ai_compute"
+	return ""
+
+
+static func _resolve_era_stamp(ev_id: String, chain_tag: String, title_s: String, is_danger: bool) -> Dictionary:
+	if is_danger:
+		return {"text": "⚠ 危急", "color": ThemeFactory.COL_RED}
+	var id_l: String = ev_id.to_lower()
+	var hay: String = ("%s %s %s" % [id_l, chain_tag.to_lower(), title_s.to_lower()])
+	if id_l.find("std_") >= 0 or hay.find("标准之战") >= 0 or hay.find("标准") >= 0:
+		return {"text": "⚡ 标准之战", "color": ThemeFactory.COL_GOLD_DARK}
+	if id_l.find("winter_") >= 0 or id_l.find("dotcom") >= 0 or id_l.find("gfc") >= 0 or id_l.find("asian_crisis") >= 0 \
+			or hay.find("寒冬") >= 0 or hay.find("金融海啸") >= 0 or hay.find("金融风暴") >= 0 or hay.find("泡沫") >= 0:
+		return {"text": "❄ 资本寒冬", "color": ThemeFactory.COL_AGENCY_DARK}
+	if id_l.find("overseas") >= 0 or id_l.find("wto") >= 0 or hay.find("出海") >= 0 or hay.find("海外") >= 0 or hay.find("跨境") >= 0 or hay.find("亚太") >= 0:
+		return {"text": "🌏 出海远征", "color": ThemeFactory.COL_TEAL}
+	if id_l.find("platform") >= 0 or id_l.find("eco") >= 0 or hay.find("平台生态") >= 0 or hay.find("生态") >= 0 or hay.find("超级应用") >= 0:
+		return {"text": "🌐 平台生态", "color": ThemeFactory.COL_PRIMARY}
+	return {"text": "★ 时代号外", "color": ThemeFactory.COL_NEWSPRINT_SEAL}
+
+
 static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Callable) -> void:
 	var ev: Dictionary = state.pending_era_event
 	if ev.is_empty():
@@ -28,8 +75,8 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 		d_msg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		d_msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		d_hb.add_child(d_msg)
-	var raw_art_key: Variant = ev.get("art_key", "")
-	var art_key: String = String(raw_art_key) if raw_art_key != null else ""
+	var title_s: String = String(ev.get("title", ""))
+	var art_key: String = _resolve_era_art_key(ev, ev_id, chain_tag, title_s)
 	var b_tex: Texture2D = ThemeFactory.get_era_banner_tex(ev_year, art_key)
 	if b_tex != null:
 		var art_frame: PanelContainer = PanelContainer.new()
@@ -60,6 +107,26 @@ static func render_era_event(box: VBoxContainer, state: GameState, on_choose: Ca
 		if not chain_tag.is_empty():
 			var chain_badge: PanelContainer = UiWidgets.make_badge(chain_tag, ThemeFactory.COL_RED_DARK if is_danger else ThemeFactory.COL_GOLD, Color.WHITE if is_danger else ThemeFactory.COL_BRAND_NAVY)
 			badge_row.add_child(chain_badge)
+
+		# 插画框右上角非重叠斜角动态印章（锚定右上角，不与左侧徽章或下方正文重叠）
+		var stamp_info: Dictionary = _resolve_era_stamp(ev_id, chain_tag, title_s, is_danger)
+		var stamp: UiWidgets.AngledClearStamp = UiWidgets.AngledClearStamp.new(
+			String(stamp_info["text"]),
+			stamp_info["color"] as Color
+		)
+		stamp.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		stamp.offset_left = -98.0
+		stamp.offset_right = -12.0
+		stamp.offset_top = 10.0
+		stamp.offset_bottom = 46.0
+		stamp.pivot_offset = Vector2(43.0, 18.0)
+		art_ov.add_child(stamp)
+		if DisplayServer.get_name() != "headless":
+			stamp.scale = Vector2(1.42, 1.42)
+			stamp.modulate.a = 0.0
+			var stw: Tween = stamp.create_tween().set_parallel(true)
+			stw.tween_property(stamp, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			stw.tween_property(stamp, "modulate:a", 1.0, 0.12)
 
 	var title_box: VBoxContainer = VBoxContainer.new()
 	title_box.add_theme_constant_override("separation", 5)

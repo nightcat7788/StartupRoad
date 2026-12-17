@@ -65,6 +65,8 @@ func _process(_delta: float) -> bool:
 		_test_map_ad_campaigns(_city_day)
 		_test_intro_scroll_fixes(_intro)
 		_test_commercial_foley_sfx()
+		_test_era_transition_overlay()
+		_test_event_dialog_and_era3_skyline(_city_day)
 		_test_profile_store_and_platform_bridge(_data)
 		return false
 
@@ -341,8 +343,9 @@ func _test_commercial_foley_sfx() -> void:
 		"click", "hover", "cash", "unlock", "fanfare",
 		"launch_hit", "ipo_bell", "advance", "alert",
 		"stamp", "paper", "build", "spark", "gavel", "toast",
+		"era_shift", "era_headline", "std_war_horn", "overseas_bell",
 	]
-	_assert(AudioSynth.SFX_KEYS.size() == 15, "Foley SFX: AudioSynth.SFX_KEYS defines 15 commercial SFX keys (got %d)" % AudioSynth.SFX_KEYS.size())
+	_assert(AudioSynth.SFX_KEYS.size() == 19, "Foley SFX: AudioSynth.SFX_KEYS defines 19 commercial SFX keys (got %d)" % AudioSynth.SFX_KEYS.size())
 	var audio: AudioSynth = AudioSynth.new()
 	audio.allow_headless_audio = true
 	audio.muted = false
@@ -382,8 +385,8 @@ func _test_commercial_foley_sfx() -> void:
 			all_ok = false
 			bad_detail = "%s peak out of safe range (peak=%d, limit=%d)" % [k, peak_abs, peak_limit]
 			break
-	_assert(all_ok, "Foley SFX: all 15 SFX keys synthesize non-zero peak-safe (|s|<=0.92) 16-bit PCM cached in _sfx_cache (%s)" % ("ok" if bad_detail.is_empty() else bad_detail))
-	_assert((audio.get("_sfx_cache") as Dictionary).size() == 15, "Foley SFX: _sfx_cache holds exact 15 canonical keys (got %d)" % (audio.get("_sfx_cache") as Dictionary).size())
+	_assert(all_ok, "Foley SFX: all 19 SFX keys synthesize non-zero peak-safe (|s|<=0.92) 16-bit PCM cached in _sfx_cache (%s)" % ("ok" if bad_detail.is_empty() else bad_detail))
+	_assert((audio.get("_sfx_cache") as Dictionary).size() == 19, "Foley SFX: _sfx_cache holds exact 19 canonical keys (got %d)" % (audio.get("_sfx_cache") as Dictionary).size())
 	_assert(sp.stream != null, "Foley SFX: play_sfx attaches synthesized stream to AudioStreamPlayer")
 	_assert(audio._get_sfx_stream("warn") == audio._get_sfx_stream("alert"), "Foley SFX: warn alias maps identically to alert stream")
 
@@ -392,6 +395,156 @@ func _test_commercial_foley_sfx() -> void:
 	var p2: AudioStreamWAV = AudioSynth._synth_sfx_wav("paper")
 	_assert(p1 != null and p2 != null and p1.data == p2.data, "Foley SFX: deterministic seeded RNG produces bit-identical PCM across runs")
 	audio.free()
+
+
+func _test_era_transition_overlay() -> void:
+	var layer: CanvasLayer = CanvasLayer.new()
+	layer.layer = 18
+	root.add_child(layer)
+	var ov: CelebrationOverlay = CelebrationOverlay.new()
+	var audio: AudioSynth = AudioSynth.new()
+	audio.allow_headless_audio = true
+	audio.muted = false
+	audio.sfx_muted = false
+	var sp: AudioStreamPlayer = AudioStreamPlayer.new()
+	audio.add_child(sp)
+	(audio.get("_sfx_players") as Array).append(sp)
+	ov.audio = audio
+	layer.add_child(ov)
+
+	var sample_payload: Dictionary = {
+		"era_idx": 1,
+		"from_year": 1992,
+		"to_year": 1993,
+		"title": "市场化大潮 · 电脑城崛起",
+		"subtitle": "兼容机与中文软件双线爆发，中关村迈入黄金扩张期",
+		"highlights": ["兼容机装机热潮拉动卖场客流翻倍", "多条高新赛道与研发管线解锁", "城市建筑群迈向现代玻璃幕墙时代"],
+		"art_key": "era_1990s",
+	}
+
+	# 1. Default headless guard: safely returns without starting or leaking nodes
+	ov.play_era_transition(sample_payload)
+	var stage_n: Control = ov.get("_stage") as Control
+	_assert(not ov.is_playing() and not ov.visible and stage_n != null and stage_n.get_child_count() == 0,
+		"Era Transition: headless default safely no-ops without starting or leaking stage children")
+
+	# 2. Preview mode: builds full visual hierarchy, obeys MAX_SHOW_SECONDS, triggers era_shift SFX, supports ESC & click skip
+	ov.allow_headless_preview = true
+	_assert(CelebrationOverlay.SHOW_ERA_TRANSITION <= CelebrationOverlay.MAX_SHOW_SECONDS + 0.001,
+		"Era Transition: SHOW_ERA_TRANSITION (%.2fs) obeys MAX_SHOW_SECONDS (%.2fs)" % [CelebrationOverlay.SHOW_ERA_TRANSITION, CelebrationOverlay.MAX_SHOW_SECONDS])
+	ov.play_era_transition(sample_payload)
+	_assert(ov.is_playing() and ov.visible and stage_n.get_child_count() >= 6,
+		"Era Transition: preview builds full stage hierarchy (children=%d)" % stage_n.get_child_count())
+	var saw_year_lbl: bool = false
+	var saw_skip_lbl: bool = false
+	var saw_dust: bool = false
+	var hl_card_cnt: int = 0
+	for ch in stage_n.get_children():
+		if ch is Label:
+			var lt: String = (ch as Label).text
+			if lt.find("1992") >= 0 and lt.find("1993") >= 0:
+				saw_year_lbl = true
+			if lt.find("ESC") >= 0 or lt.find("跳过") >= 0:
+				saw_skip_lbl = true
+		elif ch is CelebrationOverlay.GoldenDust:
+			saw_dust = true
+		elif ch is PanelContainer:
+			if ch.get_child_count() > 0 and ch.get_child(0) is VBoxContainer:
+				hl_card_cnt += 1
+	_assert(saw_year_lbl and saw_skip_lbl and saw_dust and hl_card_cnt == 3,
+		"Era Transition: renders year arrow, skip hint, GoldenDust, and 3 highlight cards (cards=%d)" % hl_card_cnt)
+	# ESC skip immediately terminates show and clears stage
+	var esc_ev: InputEventKey = InputEventKey.new()
+	esc_ev.pressed = true
+	esc_ev.keycode = KEY_ESCAPE
+	ov._input(esc_ev)
+	_assert(not ov.is_playing() and not ov.visible and stage_n.get_child_count() == 0,
+		"Era Transition: ESC immediately skips and clears stage cleanly")
+
+	# 3. 2014 Era 3 fallback art_key + left-click skip
+	ov.play_era_transition({
+		"era_idx": 3,
+		"from_year": 2013,
+		"to_year": 2014,
+		"title": "移动互联与云智算纪元",
+		"subtitle": "4G 超级应用与云算力重构中关村天际线",
+		"highlights": ["移动支付与超级应用井喷", "云智算与无人机低空航线启用"],
+	})
+	_assert(ov.is_playing(), "Era Transition: 2014 Era 3 transition plays with automatic banner fallback")
+	var clk_ev: InputEventMouseButton = InputEventMouseButton.new()
+	clk_ev.pressed = true
+	clk_ev.button_index = MOUSE_BUTTON_LEFT
+	ov._input(clk_ev)
+	_assert(not ov.is_playing() and not ov.visible, "Era Transition: left click immediately skips transition")
+	ov._play_sfx("era_shift")
+	_assert((audio.get("_sfx_cache") as Dictionary).has("era_shift"), "Era Transition: era_shift SFX synthesizes and caches cleanly")
+
+	ov.stop()
+	root.remove_child(layer)
+	layer.free()
+	audio.free()
+
+
+func _test_event_dialog_and_era3_skyline(city: CityMapView) -> void:
+	# 1. EventDialogPanel smart art_key & stamp derivation
+	_assert(EventDialogPanel._resolve_era_art_key({}, "winter_hunt_2000", "资本寒冬", "互联网泡沫") == "event_dotcom_winter", "EventDialog Art: winter -> event_dotcom_winter")
+	_assert(EventDialogPanel._resolve_era_art_key({}, "ev_2009_3g_mobile", "", "3G 牌照发放 · 移动互联") == "event_mobile_wave", "EventDialog Art: mobile/3G -> event_mobile_wave")
+	_assert(EventDialogPanel._resolve_era_art_key({}, "std_war_2018", "", "芯片光刻标准突围") == "event_chip_breakthrough", "EventDialog Art: chip/std -> event_chip_breakthrough")
+	_assert(EventDialogPanel._resolve_era_art_key({}, "ev_2020_ai", "", "大模型与算力纪元") == "event_ai_compute", "EventDialog Art: AI/compute -> event_ai_compute")
+	_assert(EventDialogPanel._resolve_era_art_key({}, "ev_2019_star_market", "", "科创板鸣锣上市") == "event_ipo_gong", "EventDialog Art: IPO -> event_ipo_gong")
+	_assert(EventDialogPanel._resolve_era_art_key({"art_key": "era_2010s"}, "ev_any", "", "任意") == "era_2010s", "EventDialog Art: explicit art_key preserved")
+	for ak in ["event_dotcom_winter", "event_mobile_wave", "event_chip_breakthrough", "event_ai_compute", "event_ipo_gong"]:
+		_assert(ThemeFactory.get_era_banner_tex(2016, String(ak)) != null, "EventDialog Art: banner texture loads for %s" % String(ak))
+
+	_assert(String(EventDialogPanel._resolve_era_stamp("liquidity_crisis_1", "财务危急", "现金告急", true)["text"]) == "⚠ 危急", "EventDialog Stamp: danger -> ⚠ 危急")
+	_assert(String(EventDialogPanel._resolve_era_stamp("std_bus", "", "行业标准之战", false)["text"]) == "⚡ 标准之战", "EventDialog Stamp: std -> ⚡ 标准之战")
+	_assert(String(EventDialogPanel._resolve_era_stamp("winter_2008", "", "资本寒冬", false)["text"]) == "❄ 资本寒冬", "EventDialog Stamp: winter -> ❄ 资本寒冬")
+	_assert(String(EventDialogPanel._resolve_era_stamp("ev_overseas_1", "", "硬科技出海远征", false)["text"]) == "🌏 出海远征", "EventDialog Stamp: overseas -> 🌏 出海远征")
+	_assert(String(EventDialogPanel._resolve_era_stamp("ev_eco_1", "", "平台生态升级", false)["text"]) == "🌐 平台生态", "EventDialog Stamp: eco -> 🌐 平台生态")
+	_assert(String(EventDialogPanel._resolve_era_stamp("ev_1984_street", "", "中关村电子一条街", false)["text"]) == "★ 时代号外", "EventDialog Stamp: default -> ★ 时代号外")
+
+	var ev_box: VBoxContainer = VBoxContainer.new()
+	var prev_ev: Dictionary = _state.pending_era_event
+	_state.pending_era_event = {
+		"id": "std_chip_2018",
+		"year": 2018,
+		"title": "国产芯片标准之战",
+		"desc": "上下游联合制定开放接口规范。",
+		"choices": [{"label": "牵头制定标准（声望+3）", "action": "none"}],
+	}
+	EventDialogPanel.render_era_event(ev_box, _state, func(_i: int) -> void: pass)
+	var stamps_found: Array = ev_box.find_children("*", "", true, false)
+	var has_angled_stamp: bool = false
+	for sn in stamps_found:
+		if sn is UiWidgets.AngledClearStamp:
+			has_angled_stamp = true
+			break
+	_assert(has_angled_stamp, "EventDialog Stamp: render_era_event mounts non-overlapping AngledClearStamp")
+	_state.pending_era_event = prev_ev
+	ev_box.free()
+
+	# 2. Night waterfall subdued emission & Era 3 (2014+) skyline evolution
+	var mq: Node3D = city.get("_maquette")
+	if mq != null:
+		var wf_sh: Shader = mq.get("_waterfall_shader") as Shader
+		_assert(wf_sh != null and wf_sh.code.find("EMISSION = night_col * n_k * 0.18") >= 0 and wf_sh.code.find("EMISSION = col * smoothstep(0.28, 0.86, u_night) * 0.62") < 0,
+			"Night Waterfall: emission subdued from 0.62 to 0.18 deep-sea blue")
+		var saved_yr: int = _state.year
+		_state.year = 1984
+		mq.rebuild_buildings_if_needed(true)
+		var boxes_84: Dictionary = mq.get("_landmark_boxes") as Dictionary
+		var hq_h_84: float = (boxes_84.get(1, {}) as Dictionary).get("aabb", AABB()).size.y
+		_state.year = 2016
+		mq.rebuild_buildings_if_needed(true)
+		var boxes_16: Dictionary = mq.get("_landmark_boxes") as Dictionary
+		var hq_h_16: float = (boxes_16.get(1, {}) as Dictionary).get("aabb", AABB()).size.y
+		var batch_r16: Node3D = mq.get("_batch_root")
+		var drone_mmi: MultiMeshInstance3D = mq.get("_drone_body_mmi")
+		_assert(hq_h_16 > hq_h_84 + 30.0, "3D Era 3 Skyline: 2016 flagship HQ rises markedly above 1984 (%.1f vs %.1f)" % [hq_h_16, hq_h_84])
+		_assert(drone_mmi != null and drone_mmi.visible, "3D Era 3 Skyline: low-altitude drones visible in 2016")
+		_assert(batch_r16 != null and batch_r16.get_child_count() <= 105, "3D Era 3 Skyline: full-city MultiMesh batches stay lean <= 105 (got %d)" % (batch_r16.get_child_count() if batch_r16 != null else -1))
+		_state.year = saved_yr
+		mq.rebuild_buildings_if_needed(true)
 
 
 func _test_profile_store_and_platform_bridge(data: DataLoader) -> void:

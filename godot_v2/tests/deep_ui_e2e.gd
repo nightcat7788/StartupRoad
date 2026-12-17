@@ -669,21 +669,26 @@ func _process(_delta: float) -> bool:
 		_send_key(KEY_SPACE)
 		var p_s5: Control = _main.get("_panels")
 		var jumped_to_full_np: bool = false
-		if not bool(p_s5.visible):
-			# Opus B2 静默月结：常规月不再强弹商报，此处手动唤起验证完整版跳转入口
-			_main.call("_enqueue_monthly_gazette", 1)
-			_main.call("_drain_notice_queue")
-		while bool(p_s5.visible) and String(p_s5.get("_current_panel")) in ["important_notice", "product_launch", "monthly_gazette"]:
-			if String(p_s5.get("_current_panel")) == "monthly_gazette" and not jumped_to_full_np:
-				var full_np_b: Button = _find_button_by_substr(p_s5, "查阅完整版")
-				_assert(full_np_b != null, "Monthly Gazette Popup: renders '查阅完整版' CTA button")
-				if full_np_b != null:
-					full_np_b.pressed.emit()
-					jumped_to_full_np = (bool(p_s5.visible) and String(p_s5.get("_current_panel")) == "newspaper")
-					_assert(jumped_to_full_np, "Monthly Gazette Popup: clicking '查阅完整版' switches directly to full newspaper archive")
-					_send_key(KEY_ESCAPE)
-					continue
-			_send_key(KEY_ENTER)
+		# 先排空第 5 月自动弹出的非商报通知队列；若仍未验证商报跳转，则确定性唤起一次商报验证完整版跳转
+		for attempt_g5 in range(2):
+			if attempt_g5 == 1:
+				if jumped_to_full_np:
+					break
+				_main.call("_enqueue_monthly_gazette", 1)
+				_main.call("_drain_notice_queue")
+			var guard_g5: int = 0
+			while guard_g5 < 16 and bool(p_s5.visible) and String(p_s5.get("_current_panel")) in ["important_notice", "product_launch", "monthly_gazette"]:
+				guard_g5 += 1
+				if String(p_s5.get("_current_panel")) == "monthly_gazette" and not jumped_to_full_np:
+					var full_np_b: Button = _find_button_by_substr(p_s5, "查阅完整版")
+					_assert(full_np_b != null, "Monthly Gazette Popup: renders '查阅完整版' CTA button")
+					if full_np_b != null:
+						full_np_b.pressed.emit()
+						jumped_to_full_np = (bool(p_s5.visible) and String(p_s5.get("_current_panel")) == "newspaper")
+						_assert(jumped_to_full_np, "Monthly Gazette Popup: clicking '查阅完整版' switches directly to full newspaper archive")
+						_send_key(KEY_ESCAPE)
+						continue
+				_send_key(KEY_ENTER)
 		_assert(jumped_to_full_np, "Monthly Gazette Popup: verified full archive jump on month 5 advance")
 		var st_adv: GameState = _main.get("state")
 		_assert(st_adv.month == 5, "Advanced to month 5 before reload")
@@ -2626,7 +2631,7 @@ func _process(_delta: float) -> bool:
 		var avail_pa: Array = MarketSim.available_catalog(st_pa, data_pa)
 		while st_pa.agencies.size() < 3:
 			var idx_a: int = st_pa.agencies.size()
-			st_pa.agencies.append({"pid": 9000 + idx_a, "name": "占位代理%d" % idx_a, "category_id": 0, "stock": 20, "last_month_sold": 30 - idx_a * 5, "retired": false})
+			st_pa.agencies.append({"pid": 9000 + idx_a, "name": "占位代理%d" % idx_a, "category_id": 0, "stock": 20, "retail_price": 450, "awareness": 92.0, "exclusive": true, "last_month_sold": 30 - idx_a * 5, "retired": false})
 		var sample_p_pa: Dictionary = {}
 		for p_pa in avail_pa:
 			if not bool((p_pa as Dictionary).get("is_signed", false)):
@@ -2646,8 +2651,76 @@ func _process(_delta: float) -> bool:
 		st_pa.pending_era_event = saved_pa_ev
 		_completed_steps += 1
 
-		_assert(_completed_steps == 22, "P0-1 Step Sentinel: all 22 E2E steps completed without silent skip (%d/22)" % _completed_steps)
-		print("DEEP_UI_E2E_SENTINEL: steps=%d/22" % _completed_steps)
+		# Step 23: v3.3 90+ 冲刺端到端回归（44dp 触控审计 / 2016+ 平台生态与全球出海 UI / 年代过场生命周期）
+		var saved_23_y: int = st_pa.year
+		var saved_23_cash: int = st_pa.cash
+		var saved_23_rep: int = st_pa.reputation
+		var saved_23_own: Array = st_pa.own_products.duplicate(true)
+		var saved_23_elv: int = st_pa.ecosystem_level
+		var saved_23_edevs: int = st_pa.ecosystem_devs
+		var saved_23_ov: Array = st_pa.overseas_markets.duplicate(true)
+		var saved_23_touch: bool = ThemeFactory.touch_mode_active
+
+		# (a) 触控模式 44dp 按钮热区校验
+		ThemeFactory.set_touch_mode(true)
+		_main.call("_apply_touch_targets")
+		var touch_h_ok: bool = ThemeFactory.eff_btn_height(32.0) >= 44.0
+		_assert(touch_h_ok, "v3.3 Touch 44dp: ThemeFactory.eff_btn_height >= 44.0 in touch mode")
+		_main.call("_open_ui_panel", "rivalry")
+		var ind_tab_23: Button = _find_button_by_substr(panels_pa, "标准与洗牌")
+		_assert(ind_tab_23 != null and ind_tab_23.custom_minimum_size.y >= 44.0, "v3.3 Touch 44dp: modal tab button reaches >=44px height in touch mode")
+		panels_pa.call("close_panel", true)
+		ThemeFactory.set_touch_mode(saved_23_touch)
+
+		# (b) 2018 后期平台生态升级 + 东南亚出海开拓实操闭环
+		st_pa.year = 2018
+		st_pa.cash = 90000000
+		st_pa.reputation = 82
+		st_pa.ecosystem_level = 0
+		st_pa.ecosystem_devs = 0
+		st_pa.overseas_markets = []
+		st_pa.own_products = [
+			{"id": 9101, "name": "中关村云枢 OS", "category_id": 0, "weighted_score": 88, "obsolete": false, "stock": 200, "age_months": 6, "unit_cost": 500, "sell_price": 1500},
+			{"id": 9102, "name": "海淀智算底座", "category_id": 1, "weighted_score": 86, "obsolete": false, "stock": 200, "age_months": 4, "unit_cost": 600, "sell_price": 1800},
+		]
+		_main.call("_open_ui_panel", "rivalry")
+		var tab_eco: Button = _find_button_by_substr(panels_pa, "标准与洗牌")
+		if tab_eco != null:
+			tab_eco.pressed.emit()
+		var up_eco_b: Button = _find_button_by_substr(panels_pa, "升Lv1")
+		var exp_ov_b: Button = _find_button_by_substr(panels_pa, "开拓出海")
+		_assert(up_eco_b != null and not up_eco_b.disabled and up_eco_b.text.find("¥") >= 0, "v3.3 Late-Game UI 1: Platform Ecosystem Lv1 button enabled with visible price")
+		_assert(exp_ov_b != null and not exp_ov_b.disabled and exp_ov_b.text.find("¥") >= 0, "v3.3 Late-Game UI 2: Overseas Expansion button enabled with visible price")
+		if up_eco_b != null:
+			up_eco_b.pressed.emit()
+		if exp_ov_b != null:
+			exp_ov_b.pressed.emit()
+		_assert(st_pa.ecosystem_level == 1 and st_pa.ecosystem_devs > 0, "v3.3 Late-Game UI 3: clicking Ecosystem button upgrades to Lv1 with developers")
+		_assert(st_pa.overseas_markets.has("sea"), "v3.3 Late-Game UI 4: clicking Overseas button expands SEA market cleanly")
+		panels_pa.call("close_panel", true)
+
+		# (c) 月报幕渲染后期生态与出海 KPI 胶囊
+		_main.call("_open_ui_panel", "report", 0)
+		_assert(_find_button_by_substr(panels_pa, "开放生态 Lv1") != null and _find_button_by_substr(panels_pa, "出海远征 1 大区") != null, "v3.3 Late-Game UI 5: ReportCurtainView displays Ecosystem & Overseas KPI pills")
+		panels_pa.call("close_panel", true)
+
+		# (d) 年代跃迁过场接口与安全调用（headless 下 _celebration 按零泄漏设计不挂树，直接实例化核验后释放）
+		var cel_probe: CelebrationOverlay = CelebrationOverlay.new()
+		_assert(cel_probe.has_method("play_era_transition"), "v3.3 Era Cutscene: CelebrationOverlay exposes play_era_transition")
+		cel_probe.play_era_transition({"era_idx": 1, "from_year": 1992, "to_year": 1993, "title": "1993 电脑城崛起", "subtitle": "测试", "highlights": ["测试要点"]})
+		cel_probe.free()
+
+		st_pa.year = saved_23_y
+		st_pa.cash = saved_23_cash
+		st_pa.reputation = saved_23_rep
+		st_pa.own_products = saved_23_own
+		st_pa.ecosystem_level = saved_23_elv
+		st_pa.ecosystem_devs = saved_23_edevs
+		st_pa.overseas_markets = saved_23_ov
+		_completed_steps += 1
+
+		_assert(_completed_steps == 23, "P0-1 Step Sentinel: all 23 E2E steps completed without silent skip (%d/23)" % _completed_steps)
+		print("DEEP_UI_E2E_SENTINEL: steps=%d/23" % _completed_steps)
 		print("DEEP_UI_E2E_RESULTS: passed=%d failed=%d" % [_passed, _failed])
 		print("[SUITE_COMPLETE]")
 		quit(0 if _failed == 0 else 1)

@@ -2129,6 +2129,28 @@ static func estimate_catalog_economics(state: GameState, data: DataLoader, p: Di
 					better_cnt += 1
 			est_rank = better_cnt
 			est_total = state.agencies.size()
+		elif not state.agencies.is_empty():
+			# 未签约候选按与 settle_monthly_sales 同口径的相对需求强度估算真实落位席次（避免强品误报尾席、弱品误报前席）
+			var my_ptv: float = clampf(pow(1500.0 / maxf(400.0, float(retail_p)), 0.42), 0.42, 1.55)
+			var my_mkt_f: float = float(category_market_info(state, data, cid)["mult"]) if data != null else 1.0
+			var my_strength: float = my_ptv * awareness_multiplier(49.0) * my_mkt_f
+			var better_u: int = 0
+			for ag_u in state.agencies:
+				var ag_ud: Dictionary = ag_u as Dictionary
+				if int(ag_ud.get("stock", 0)) <= 0 and int(ag_ud.get("last_month_sold", 0)) <= 0:
+					continue
+				var o_ret_p: float = maxf(1.0, float(ag_ud.get("retail_price", int(round(float(ag_ud.get("cost_price", 500)) * 1.5)))))
+				var o_ptv: float = clampf(pow(1500.0 / maxf(400.0, o_ret_p), 0.42), 0.42, 1.55)
+				var o_aw: float = awareness_multiplier(float(ag_ud.get("awareness", 49.0)))
+				var o_cid: int = int(ag_ud.get("category_id", 0))
+				var o_mkt_f: float = float(category_market_info(state, data, o_cid)["mult"]) if data != null else 1.0
+				var o_ret_m: float = 0.45 if bool(ag_ud.get("retired", false)) else 1.0
+				var o_excl_m: float = 1.16 if bool(ag_ud.get("exclusive", false)) else 1.0
+				var o_strength: float = o_ptv * o_aw * o_mkt_f * o_ret_m * o_excl_m
+				if o_strength >= my_strength:
+					better_u += 1
+			est_rank = better_u
+			est_total = state.agencies.size() + 1
 		for op_e in state.own_products:
 			var op_d: Dictionary = op_e as Dictionary
 			if not bool(op_d.get("obsolete", false)) and int(op_d.get("category_id", -1)) == cid:
@@ -2137,7 +2159,17 @@ static func estimate_catalog_economics(state: GameState, data: DataLoader, p: Di
 	var cannib_m: float = category_cannibalization_mult(same_cat_cnt + 1) if same_cat_cnt > 0 else 1.0
 	var exposure_m: float = shelf_m * cannib_m
 	var exposure_pct: int = clampi(int(round(exposure_m * 100.0)), 1, 100)
-	var est_units: int = mini(slot_share_cap, maxi(1, int(round(float(raw_units) * exposure_m))))
+	var price_vol_adj: float = 1.0
+	if state != null and state.turn_index >= 108 and est_rank >= 2:
+		var is_unsigned_tail: bool = true
+		var p_pid_t: int = int(p.get("pid", -1))
+		for ag_t in state.agencies:
+			if int((ag_t as Dictionary).get("pid", -2)) == p_pid_t:
+				is_unsigned_tail = false
+				break
+		if is_unsigned_tail:
+			price_vol_adj = clampf(pow(1500.0 / maxf(400.0, float(retail_p)), 0.42), 0.50, 1.35)
+	var est_units: int = mini(slot_share_cap, maxi(1, int(round(float(raw_units) * price_vol_adj * exposure_m))))
 	# 计入平均 91 折批量补货返点后的真实单台净毛利
 	var eff_unit_profit: int = maxi(1, retail_p - int(round(float(cost_p) * 0.91)))
 	var est_monthly_profit: int = est_units * eff_unit_profit
@@ -3136,8 +3168,9 @@ static func settle_monthly_market(state: GameState, data: DataLoader, rng: Rando
 			var pat_lic_cnt: int = (op.get("patent_licensed_rivals", []) as Array).size()
 			var pat_dilute: float = maxf(0.72, 1.0 - float(pat_lic_cnt) * 0.14)
 			var suite_mult: float = 1.0 + float(suite_cat_map.get(op_cat_id, 0.0))
+			var eco_shield_m: float = 1.0 + IndustrySim.ecosystem_demand_shield(state)
 			var strat_sales_m: float = (1.0 + float(strat_b_mkt.get("sales_mult_bonus", 0.0))) * strat_vol_m
-			var raw_fo: float = 24.0 * mkt_era_scale * price_tier_o * sales_mult * strat_sales_m * score_f * age_decay * price_factor * comp_of * mkt_fo * ad_boosto * aw_mult_o * ch_vol_m * prot_net_m * eco_mult * suite_mult * flash_mult * district_traffic_mult * wave_mult * hype_mult * pat_dilute * season_mult * rng.randf_range(0.94, 1.15)
+			var raw_fo: float = 24.0 * mkt_era_scale * price_tier_o * sales_mult * strat_sales_m * score_f * age_decay * price_factor * comp_of * mkt_fo * ad_boosto * aw_mult_o * ch_vol_m * prot_net_m * eco_mult * eco_shield_m * suite_mult * flash_mult * district_traffic_mult * wave_mult * hype_mult * pat_dilute * season_mult * rng.randf_range(0.94, 1.15)
 			raw_u_o = mini(stock, maxi(1, int(round(raw_fo))))
 			# 软件盗版高发预警（每 8 月最多提示一次，引导升级反盗版加密）
 			var p_drag_val: float = float(prot_drag.get("piracy_pct", 0.0))

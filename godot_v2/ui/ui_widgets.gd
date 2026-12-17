@@ -240,7 +240,7 @@ static func _collect_ui_buttons(node: Node, out: Array[Button]) -> void:
 		_collect_ui_buttons(ch, out)
 
 
-static func enforce_touch_targets(root: Node, min_px: float = 42.0) -> int:
+static func enforce_touch_targets(root: Node, min_px: float = 44.0) -> int:
 	if root == null or not ThemeFactory.touch_mode_active:
 		return 0
 	var touched: int = 0
@@ -2259,6 +2259,47 @@ static func make_score_diagnosis_card(
 	bay.add_theme_stylebox_override("panel", make_recessed_bay(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 10, 8))
 	vb.add_child(bay)
 	bay.add_child(make_score_breakdown_rows(bd_arr, true))
+
+	var sss_pillars_raw: Variant = ev_now.get("sss_pillars", [])
+	var sss_pillars: Array = (sss_pillars_raw as Array) if (sss_pillars_raw is Array) else []
+	if (not is_bankrupt) and (grade_s in ["SS", "SSS"]) and (not sss_pillars.is_empty()):
+		var p_met_raw: int = int(ev_now.get("sss_pillars_met", -1))
+		var p_met_cnt: int = 0
+		for p_it_c in sss_pillars:
+			if (p_it_c is Dictionary) and bool((p_it_c as Dictionary).get("met", (p_it_c as Dictionary).get("ok", (p_it_c as Dictionary).get("done", false)))):
+				p_met_cnt += 1
+		if p_met_raw >= 0:
+			p_met_cnt = p_met_raw
+		var p_need_cnt: int = maxi(1, int(ev_now.get("sss_pillars_need", sss_pillars.size())))
+		var p_row: HFlowContainer = HFlowContainer.new()
+		p_row.add_theme_constant_override("h_separation", 6)
+		p_row.add_theme_constant_override("v_separation", 4)
+		vb.add_child(p_row)
+		var p_hdr: Label = make_label("SSS 帝国支柱(%d/%d)：" % [p_met_cnt, p_need_cnt], ThemeFactory.FONT_META, ThemeFactory.COL_GOLD_DARK if p_met_cnt >= p_need_cnt else ThemeFactory.COL_TEXT_SUB, true)
+		p_hdr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		p_row.add_child(p_hdr)
+		for p_raw in sss_pillars:
+			var p_ok: bool = false
+			var p_name: String = ""
+			var p_tip: String = ""
+			if p_raw is Dictionary:
+				var pd: Dictionary = p_raw as Dictionary
+				p_ok = bool(pd.get("met", pd.get("ok", pd.get("done", false))))
+				p_name = String(pd.get("short_name", pd.get("label", pd.get("title", pd.get("name", "")))))
+				p_tip = String(pd.get("detail", pd.get("desc", pd.get("tip", ""))))
+			else:
+				p_name = String(p_raw)
+			if p_name.is_empty():
+				continue
+			var p_badge: PanelContainer = make_badge(
+				("%s %s" % ["✓" if p_ok else "○", p_name]),
+				ThemeFactory.COL_GREEN_SOFT if p_ok else ThemeFactory.COL_SURFACE_SOFT,
+				ThemeFactory.COL_GREEN_DARK if p_ok else ThemeFactory.COL_TEXT_SUB
+			)
+			if not p_tip.is_empty():
+				p_badge.mouse_filter = Control.MOUSE_FILTER_STOP
+				p_badge.tooltip_text = p_tip
+			p_row.add_child(p_badge)
 
 	if not is_bankrupt and grade_s != "SSS" and on_shortcut.is_valid():
 		var gaps: Array[Dictionary] = []

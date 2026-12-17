@@ -32,11 +32,12 @@ func _init() -> void:
 	var seeds: Array = [26201, 26202]
 	var rows: Array = []
 	var grade_counts: Dictionary = {}
-	# 三档 bot 用来验证评级有区分度：
-	#   "basic"    只做主业（代理+自研+IPO），不并购不升设施 → 预期稳落 S
-	#   "partial"  主业 + 升设施、不并购 → 预期稳落 SS
-	#   "full"     额外并购 + 三部门设施满级 → 预期稳落 SSS（且不饱和到 104）
-	for mode in ["basic", "partial", "full"]:
+	# 四档 bot 用来验证评级上端有清晰区分度：
+	#   "casual"   普通经营者（代理+适度自研+基础扩张，不 IPO/不升设施/不并购/不出海）→ 预期稳落 A
+	#   "basic"    主业经营者（代理+自研+IPO，不升设施不并购不出海）→ 预期稳落 S
+	#   "partial"  进阶经营者（主业 + 升设施 + 2 栋自有物业，不并购/不出海）→ 预期稳落 SS
+	#   "full"     顶配操盘手（并购 + 设施满级 + 后期开放生态 + 全球出海）→ 预期稳落 SSS（且不饱和到 104）
+	for mode in ["casual", "basic", "partial", "full"]:
 		for pid in protags:
 			for sd in seeds:
 				var run_res: Dictionary = _run_43_year_route(data, String(pid), int(sd), String(mode))
@@ -81,6 +82,8 @@ func _init() -> void:
 					"protag_done": st.protag_goal_done,
 					"bankrupt": st.bankrupt, "completed": st.completed_43_years, "date": st.date_string(),
 					"ma": st.ma_deals_done, "fac": fac_sum, "awards": st.annual_awards.size(),
+					"eco_lv": st.ecosystem_level, "ov_cnt": st.overseas_markets.size(),
+					"pillars": int(ev.get("sss_pillars_met", 0)), "pillars_need": int(ev.get("sss_pillars_need", 2)),
 					"rep_raw": st.reputation, "ipo_done": st.ipo_completed,
 					"score_2010": sc_2010, "delta_10_26": score_v - sc_2010,
 					"nw_2010": nw_2010, "nw_abs_2010": nw_abs_2010, "nw_rk_2010": nw_rk_2010,
@@ -91,14 +94,14 @@ func _init() -> void:
 
 	# 明细：每个分项与 2010→2026 爬坡增量
 	for r in rows:
-		print("[GRADE] %-7s %-8s seed=%d score=%3d %-3s (2010=%2d d=+%2d) | nw=%2d(%2d+%2d rk=%d/%d %s) ms=%2d own=%2d(h=%2d p=%2d) ipo=%d rep=%d eco=%2d(pg=%s) | ma=%d fac=%2d" % [
+		print("[GRADE] %-7s %-8s seed=%d score=%3d %-3s (2010=%2d d=+%2d) | nw=%2d(%2d+%2d rk=%d/%d %s) ms=%2d own=%2d(h=%2d p=%2d) ipo=%d rep=%d eco=%2d(pg=%s) | ma=%d fac=%2d elv=%d ov=%d pil=%d/%d" % [
 			String(r["mode"]), String(r["pid"]), int(r["seed"]), int(r["score"]), String(r["grade"]),
 			int(r["score_2010"]), int(r["delta_10_26"]),
 			int(r["nw"]), int(r["nw_abs"]), int(r["nw_rk"]), int(r["rank"]), int(r["rank_n"]),
 			ThemeFactory.fmt_compact_money(int(r["nw_raw"])),
 			int(r["ms"]), int(r["own"]), int(r["own_prod"]), int(r["prem"]),
 			int(r["ipo"]), int(r["rep"]), int(r["eco"]), "Y" if bool(r["protag_done"]) else "N",
-			int(r["ma"]), int(r["fac"]),
+			int(r["ma"]), int(r["fac"]), int(r["eco_lv"]), int(r["ov_cnt"]), int(r["pillars"]), int(r["pillars_need"]),
 		])
 		print("        [2010] nw=%s(%2d+%2d) ms=%2d own=%2d(h=%2d p=%2d) ipo=%d rep=%d eco=%2d" % [
 			ThemeFactory.fmt_compact_money(int(r["nw_2010"])),
@@ -110,7 +113,7 @@ func _init() -> void:
 	# 分布统计与 2010→2026 增量统计
 	var scores: Array = []
 	var deltas: Array = []
-	var mode_scores: Dictionary = {"basic": [], "partial": [], "full": []}
+	var mode_scores: Dictionary = {"casual": [], "basic": [], "partial": [], "full": []}
 	for r in rows:
 		scores.append(int(r["score"]))
 		deltas.append(int(r["delta_10_26"]))
@@ -135,11 +138,11 @@ func _init() -> void:
 		int(deltas[n - 1]) if n > 0 else 0,
 		d_mean,
 	])
-	for m_key in ["basic", "partial", "full"]:
+	for m_key in ["casual", "basic", "partial", "full"]:
 		var arr: Array = mode_scores[m_key] as Array
 		arr.sort()
 		print("[MODE] %-7s range=%d..%d scores=%s" % [String(m_key), int(arr[0]), int(arr[arr.size() - 1]), str(arr)])
-	var expected_grade: Dictionary = {"basic": "S", "partial": "SS", "full": "SSS"}
+	var expected_grade: Dictionary = {"casual": "A", "basic": "S", "partial": "SS", "full": "SSS"}
 	for r in rows:
 		var m_r: String = String(r["mode"])
 		var want_g: String = String(expected_grade[m_r])
@@ -149,14 +152,19 @@ func _init() -> void:
 		_assert(got_g == want_g, "tier grade match %s/%s/%d: want %s got %s (score=%d)" % [m_r, String(r["pid"]), int(r["seed"]), want_g, got_g, sc_r])
 		_assert(sc_r < ProgressionSim.SCORE_MAX, "no 104 saturation for %s/%s/%d (score=%d)" % [m_r, String(r["pid"]), int(r["seed"]), sc_r])
 		_assert(d_r >= 1, "2010->2026 positive climb for %s/%s/%d (delta=+%d)" % [m_r, String(r["pid"]), int(r["seed"]), d_r])
+		if m_r == "full":
+			_assert(int(r["pillars"]) >= int(r["pillars_need"]), "full tier satisfies SSS empire dual pillars (%d/%d)" % [int(r["pillars"]), int(r["pillars_need"])])
 	_assert(d_mean >= 5.0, "2010->2026 mean climb >= +5.0 (got mean=+%.2f)" % d_mean)
+	var casual_arr: Array = mode_scores["casual"] as Array
 	var basic_arr: Array = mode_scores["basic"] as Array
 	var partial_arr: Array = mode_scores["partial"] as Array
 	var full_arr: Array = mode_scores["full"] as Array
+	var gap_cb: int = int(basic_arr[0]) - int(casual_arr[casual_arr.size() - 1])
 	var gap_bp: int = int(partial_arr[0]) - int(basic_arr[basic_arr.size() - 1])
 	var gap_pf: int = int(full_arr[0]) - int(partial_arr[partial_arr.size() - 1])
-	_assert(gap_bp >= 2, "zero crossing & min gap >= 2: partial_min(%d) - basic_max(%d) = %d" % [int(partial_arr[0]), int(basic_arr[basic_arr.size() - 1]), gap_bp])
-	_assert(gap_pf >= 2, "zero crossing & min gap >= 2: full_min(%d) - partial_max(%d) = %d" % [int(full_arr[0]), int(partial_arr[partial_arr.size() - 1]), gap_pf])
+	_assert(gap_cb >= 3, "zero crossing & min gap >= 3: basic_min(%d) - casual_max(%d) = %d" % [int(basic_arr[0]), int(casual_arr[casual_arr.size() - 1]), gap_cb])
+	_assert(gap_bp >= 3, "zero crossing & min gap >= 3: partial_min(%d) - basic_max(%d) = %d" % [int(partial_arr[0]), int(basic_arr[basic_arr.size() - 1]), gap_bp])
+	_assert(gap_pf >= 3, "zero crossing & min gap >= 3: full_min(%d) - partial_max(%d) = %d" % [int(full_arr[0]), int(partial_arr[partial_arr.size() - 1]), gap_pf])
 	var gk: Array = grade_counts.keys()
 	gk.sort()
 	var dist_txt: String = ""
@@ -202,14 +210,16 @@ func _run_43_year_route(data: DataLoader, protag_id: String, seed_v: int, mode: 
 				pay_buf = maxi(35000, est_pay * 6)
 			if st.cash > pay_buf + 10000:
 				TurnEngine.repay_debt(st, mini(st.debt, st.cash - pay_buf))
-		if st.staff.size() < 4 and st.cash > 12000:
+		var staff_cap: int = 3 if mode == "casual" else 4
+		if st.staff.size() < staff_cap and st.cash > 12000:
 			var cands: Array = TalentSim.available_candidates(st, data)
 			if not cands.is_empty():
 				TalentSim.hire_talent(st, data, int(cands[0]["id"]), "lab" if st.staff.size() % 2 == 0 else "sales")
 		for emp in st.staff:
 			if int(emp["loyalty"]) < 62:
 				TalentSim.raise_salary(st, int(emp["id"]), 0.15)
-		if st.agencies.size() < 2:
+		var ag_cap: int = 1 if mode == "casual" else 2
+		if st.agencies.size() < ag_cap:
 			var avail: Array = MarketSim.available_catalog(st, data)
 			for p in avail:
 				if not bool(p["is_signed"]) and int(p["sign_fee"]) + int(p["cost_price"]) * 20 < st.cash * 0.55:
@@ -228,7 +238,9 @@ func _run_43_year_route(data: DataLoader, protag_id: String, seed_v: int, mode: 
 		for op in st.own_products:
 			if int(op["stock"]) < 50 and st.cash > int(op["unit_cost"]) * 120:
 				OperationsSim.restock_own_product(st, int(op["id"]), 100)
-		if st.active_projects.is_empty() and st.own_products.size() < 12 and st.cash > 90000 and m % 28 == 2:
+		var rd_cadence: int = 44 if mode == "casual" else 28
+		var rd_cap: int = 11 if mode == "casual" else 12
+		if st.active_projects.is_empty() and st.own_products.size() < rd_cap and st.cash > 90000 and m % rd_cadence == 2:
 			var cats: Array = OperationsSim.available_categories(st, data)
 			if not cats.is_empty():
 				var pick_c: Dictionary = cats[cats.size() - 1] if m > 180 else cats[st.own_products.size() % cats.size()]
@@ -237,19 +249,22 @@ func _run_43_year_route(data: DataLoader, protag_id: String, seed_v: int, mode: 
 				OperationsSim.start_project(st, data, int(pick_c["id"]), "", foc)
 		if st.owned_sites.size() < 2 and st.cash > 120000:
 			EstateSim.lease_landmark(st, data, 0, "store")
-		if st.cash > 650000 and st.owned_sites.size() < 3:
+		if mode == "casual":
+			if st.year >= 2012 and st.cash > 3000000 and st.owned_sites.size() < 3:
+				EstateSim.buy_landmark(st, data, 2, "hq")
+		elif st.cash > 650000 and st.owned_sites.size() < 3:
 			EstateSim.buy_landmark(st, data, 2, "hq")
 		if m == 24 and st.cash > 150000 and not st.stocks.is_empty():
 			StockSim.buy_stock(st, int(st.stocks[0]["id"]), 500)
 		if m == 96 and not st.stocks.is_empty() and int(st.stocks[0]["held_shares"]) > 0:
 			StockSim.sell_stock(st, int(st.stocks[0]["id"]), int(st.stocks[0]["held_shares"]))
-		if not st.ipo_completed and bool(StockSim.ipo_requirements(st, data)["eligible"]):
+		if mode != "casual" and not st.ipo_completed and bool(StockSim.ipo_requirements(st, data)["eligible"]):
 			StockSim.execute_ipo(st, data)
 		if not st.legal_shield_active and st.cash > 400000:
 			RivalrySim.toggle_legal_shield(st)
 		for lw in st.active_lawsuits.duplicate():
 			RivalrySim.resolve_lawsuit(st, int(lw["id"]), "litigate", rng)
-		if mode != "basic":
+		if mode == "partial" or mode == "full":
 			# partial / full 代表中阶以上扩张：升满三部门设施，并补全至 2 栋自有物业（确保地产类主角目标可正常达成）
 			var owned_cnt_p: int = 0
 			for s_p in st.owned_sites:
@@ -262,7 +277,7 @@ func _run_43_year_route(data: DataLoader, protag_id: String, seed_v: int, mode: 
 				if fcost > 0 and st.cash > fcost * 3:
 					EstateSim.upgrade_office_facility(st, dept)
 		if mode == "full":
-			# 全力玩家：理性并购 3 家拉满 eco 分项（并购 3/笔 + 设施 + 峰会荣誉），避免盲目烧干现金跌出全村第 1
+			# 顶配操盘手：理性并购 + 后期开放平台生态(2014+) + 全球化出海远征(2016+)
 			if st.ma_deals_done < 3 and RivalrySim.can_acquire_rivals(st) and st.cash > 3000000:
 				for rv in RivalAiSim.active_rivals(st):
 					if st.ma_deals_done >= 3 or st.cash < 3000000:
@@ -270,6 +285,16 @@ func _run_43_year_route(data: DataLoader, protag_id: String, seed_v: int, mode: 
 					var pv: Dictionary = RivalrySim.ma_buyout_preview(st, data, int(rv["id"]))
 					if bool(pv.get("ok", false)) and int(pv.get("buyout_price", 999999999)) < st.cash * 0.45:
 						RivalrySim.acquire_rival(st, data, int(rv["id"]), st.ipo_completed)
+						break
+			if st.year >= 2014:
+				var eco_inf: Dictionary = IndustrySim.ecosystem_upgrade_info(st, data)
+				if bool(eco_inf.get("can_upgrade", false)) and int(eco_inf.get("next_cost", 999999999)) < st.cash * 0.25:
+					IndustrySim.upgrade_ecosystem(st, data)
+			if st.year >= 2016:
+				for ov_it in IndustrySim.overseas_market_info(st, data):
+					var ov_d: Dictionary = ov_it as Dictionary
+					if bool(ov_d.get("can_expand", false)) and int(ov_d.get("cost", 999999999)) < st.cash * 0.25:
+						IndustrySim.expand_overseas_market(st, data, String(ov_d["id"]))
 						break
 		TurnEngine.advance_month(st, data)
 		if ev_2010.is_empty() and st.year == 2010 and st.month == 12:

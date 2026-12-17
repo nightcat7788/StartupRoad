@@ -680,6 +680,9 @@ static func advance_month(state: GameState, data: DataLoader) -> Array:
 	state.last_turn_breakdown["financing_out"] = fin_out
 	state.last_turn_breakdown["financing_net"] = fin_net
 	state.last_turn_breakdown["other_cash_net"] = other_cash_net
+	state.last_turn_breakdown["ecosystem_level"] = state.ecosystem_level
+	state.last_turn_breakdown["ecosystem_devs"] = state.ecosystem_devs
+	state.last_turn_breakdown["overseas_count"] = state.overseas_markets.size()
 
 	var summary: Dictionary = {
 		"date": state.date_string(),

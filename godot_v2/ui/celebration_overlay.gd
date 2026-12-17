@@ -21,7 +21,8 @@ const SHOW_IPO: float = 2.5
 const SHOW_ENDING: float = 3.0
 const SHOW_HEADLINE: float = 0.5
 const SHOW_MILESTONE: float = 0.6
-const MAX_SHOW_SECONDS: float = 3.0
+const SHOW_ERA_TRANSITION: float = 3.4
+const MAX_SHOW_SECONDS: float = 3.4
 
 # 新品上市盛典视频序列：由 videos/新品上市盛典.mp4 抽帧生成的两张图集。
 # 本运行时无 WebM/MP4 解码器（官方 Godot 4.3 只有 Theora，且 Theora 加载器对 ffmpeg 产出的
@@ -51,6 +52,8 @@ const SHOW_IPO_VIDEO: float = 5.85
 const IPO_SCRIM_ALPHA: float = 0.62
 
 var audio: AudioSynth = null
+# 测试用：允许在 headless 下构建舞台验证节点布局、跳过与清理（默认 false，运行时保持 headless 秒退）
+var allow_headless_preview: bool = false
 
 var _stage: Control = null
 var _scrim: ColorRect = null
@@ -666,7 +669,7 @@ func play_era_headline(payload: Dictionary) -> void:
 	card.add_child(stamp)
 
 	var tw: Tween = _new_tween()
-	tw.tween_callback(_play_sfx.bind("alert"))
+	tw.tween_callback(_play_sfx.bind("era_headline"))
 	tw.tween_property(card, "position:y", 10.0, 0.20).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(stamp, "modulate:a", 1.0, 0.10)
 	tw.parallel().tween_property(stamp, "scale", Vector2(1.0, 1.0), 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -737,12 +740,236 @@ func play_milestone(payload: Dictionary) -> void:
 	tw.tween_callback(_finish_show)
 
 
+## ⑥ 全屏年代跃迁过场（1993 / 2003 / 2014 时代切换）：Ken Burns 横幅入镜 → 年份弹入 → 时代变化要点卡
+func play_era_transition(payload: Dictionary) -> void:
+	if not _begin_show():
+		return
+	var vs: Vector2 = _vp()
+	var cx: float = vs.x * 0.5
+	var cy: float = vs.y * 0.5
+
+	var era_idx: int = clampi(int(payload.get("era_idx", 1)), 0, 3)
+	var default_from: int = 1992 if era_idx == 1 else (2002 if era_idx == 2 else (2013 if era_idx == 3 else 1984))
+	var from_year: int = int(payload.get("from_year", default_from))
+	var to_year: int = int(payload.get("to_year", from_year + 1))
+	var title_s: String = String(payload.get("title", "")).strip_edges()
+	if title_s.is_empty():
+		title_s = "时代新篇 · %d 启幕" % to_year
+	var subtitle_s: String = String(payload.get("subtitle", "")).strip_edges()
+	var art_key: String = String(payload.get("art_key", "")).strip_edges()
+	var highlights: Array[String] = []
+	var raw_hl: Variant = payload.get("highlights", [])
+	if raw_hl is Array:
+		for item_v in (raw_hl as Array):
+			var hs: String = String(item_v).strip_edges()
+			if not hs.is_empty():
+				highlights.append(hs)
+				if highlights.size() >= 3:
+					break
+
+	var era_tint: Color = ThemeFactory.COL_GOLD
+	var era_badge_txt: String = "时代跃迁 · 第 %d 纪元" % maxi(1, era_idx)
+	if era_idx == 1:
+		era_tint = ThemeFactory.COL_GOLD
+		era_badge_txt = "✦ 时代跃迁 · 市场化浪潮 ✦"
+	elif era_idx == 2:
+		era_tint = ThemeFactory.COL_AGENCY
+		era_badge_txt = "✦ 时代跃迁 · 互联腾飞纪元 ✦"
+	elif era_idx >= 3:
+		era_tint = ThemeFactory.COL_TEAL
+		era_badge_txt = "✦ 时代跃迁 · 移动与智算纪元 ✦"
+	elif ThemeFactory.ERA_TINT.size() > 0:
+		era_tint = ThemeFactory.ERA_TINT[0]
+
+	var banner_tex: Texture2D = ThemeFactory.get_era_banner_tex(to_year, art_key)
+	if banner_tex == null:
+		banner_tex = ThemeFactory.get_era_banner_tex(to_year)
+
+	# 1. 全屏裁切容器 + 年代主视觉横幅（Ken Burns 缓慢缩放入镜）+ 柔和年代色罩
+	var banner_clip: Control = Control.new()
+	banner_clip.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	banner_clip.position = Vector2.ZERO
+	banner_clip.size = vs
+	banner_clip.clip_contents = true
+	banner_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage.add_child(banner_clip)
+
+	var banner_tr: TextureRect = null
+	if banner_tex != null:
+		banner_tr = TextureRect.new()
+		banner_tr.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		banner_tr.position = Vector2.ZERO
+		banner_tr.size = vs
+		banner_tr.pivot_offset = vs * 0.5
+		banner_tr.texture = banner_tex
+		banner_tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		banner_tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		banner_tr.scale = Vector2(1.02, 1.02)
+		banner_tr.modulate.a = 0.0
+		banner_tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		banner_clip.add_child(banner_tr)
+
+	var wash: ColorRect = ColorRect.new()
+	wash.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	wash.position = Vector2.ZERO
+	wash.size = vs
+	wash.color = Color(era_tint.r, era_tint.g, era_tint.b, 0.24)
+	wash.modulate.a = 0.0
+	wash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner_clip.add_child(wash)
+
+	var veil: ColorRect = ColorRect.new()
+	veil.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	veil.position = Vector2.ZERO
+	veil.size = vs
+	veil.color = Color(ThemeFactory.COL_DARK_CARD.r, ThemeFactory.COL_DARK_CARD.g, ThemeFactory.COL_DARK_CARD.b, 0.60)
+	veil.modulate.a = 0.0
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner_clip.add_child(veil)
+
+	# 2. 升腾金色粒子
+	var dust: GoldenDust = GoldenDust.new()
+	dust.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	dust.size = Vector2(vs.x, minf(vs.y, 440.0))
+	dust.position = Vector2(0.0, maxf(0.0, cy - dust.size.y * 0.5))
+	dust.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stage.add_child(dust)
+
+	# 3. 时代徽章
+	var badge: PanelContainer = _mk_pill(era_badge_txt, era_tint, ThemeFactory.COL_BRAND_CREAM_TEXT)
+	badge.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	var badge_sz: Vector2 = badge.get_combined_minimum_size()
+	badge.size = badge_sz
+	badge.pivot_offset = badge_sz * 0.5
+	badge.position = Vector2(cx - badge_sz.x * 0.5, maxf(36.0, cy - 196.0))
+	badge.scale = Vector2(0.72, 0.72)
+	badge.modulate.a = 0.0
+	_stage.add_child(badge)
+
+	# 4. 醒目年份跃迁大字（1992 → 1993 缩放弹入）
+	var year_lbl: Label = _mk_label("%d  →  %d" % [from_year, to_year], 44, ThemeFactory.COL_BRAND_GOLD_HI, true)
+	year_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	year_lbl.add_theme_color_override("font_outline_color", ThemeFactory.COL_DARK_CARD)
+	year_lbl.add_theme_constant_override("outline_size", 7)
+	_place_center(year_lbl, cx, maxf(84.0, cy - 144.0), minf(vs.x - 80.0, 680.0))
+	year_lbl.pivot_offset = year_lbl.size * 0.5
+	year_lbl.scale = Vector2(0.62, 0.62)
+	year_lbl.modulate.a = 0.0
+	_stage.add_child(year_lbl)
+
+	# 5. 标题与副标题
+	var ttl_lbl: Label = _mk_label(_trim(title_s, 30), 24, ThemeFactory.COL_BRAND_CREAM_TEXT, true)
+	ttl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ttl_lbl.add_theme_color_override("font_outline_color", ThemeFactory.COL_DARK_CARD)
+	ttl_lbl.add_theme_constant_override("outline_size", 5)
+	_place_center(ttl_lbl, cx, year_lbl.position.y + year_lbl.size.y + 8.0, minf(vs.x - 100.0, 780.0))
+	var ttl_y: float = ttl_lbl.position.y
+	ttl_lbl.position.y = ttl_y + 14.0
+	ttl_lbl.modulate.a = 0.0
+	_stage.add_child(ttl_lbl)
+
+	var sub_lbl: Label = null
+	var next_y: float = ttl_y + ttl_lbl.size.y + 10.0
+	if not subtitle_s.is_empty():
+		sub_lbl = _mk_label(_trim(subtitle_s, 48), ThemeFactory.FONT_SECTION, ThemeFactory.COL_DARK_TEXT, false)
+		sub_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sub_lbl.add_theme_color_override("font_outline_color", ThemeFactory.COL_DARK_CARD)
+		sub_lbl.add_theme_constant_override("outline_size", 4)
+		_place_center(sub_lbl, cx, next_y, minf(vs.x - 120.0, 760.0))
+		sub_lbl.modulate.a = 0.0
+		_stage.add_child(sub_lbl)
+		next_y += sub_lbl.size.y + 18.0
+	else:
+		next_y += 14.0
+
+	# 6. 2–3 条高可读要点卡
+	var hl_cards: Array[PanelContainer] = []
+	var hl_count: int = highlights.size()
+	if hl_count > 0:
+		var gap_x: float = 16.0
+		var max_row_w: float = minf(vs.x - 110.0, 880.0)
+		var card_w: float = clampf((max_row_w - gap_x * float(hl_count - 1)) / float(hl_count), 200.0, 290.0)
+		var card_h: float = 92.0
+		var total_w: float = card_w * float(hl_count) + gap_x * float(hl_count - 1)
+		var start_x: float = cx - total_w * 0.5
+		var card_bg_col: Color = Color(ThemeFactory.COL_DARK_SURFACE.r, ThemeFactory.COL_DARK_SURFACE.g, ThemeFactory.COL_DARK_SURFACE.b, 0.90)
+		for hi in range(hl_count):
+			var pc: PanelContainer = PanelContainer.new()
+			pc.set_anchors_preset(Control.PRESET_TOP_LEFT)
+			pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			pc.size = Vector2(card_w, card_h)
+			pc.position = Vector2(start_x + float(hi) * (card_w + gap_x), next_y + 16.0)
+			pc.pivot_offset = pc.size * 0.5
+			pc.modulate.a = 0.0
+			pc.add_theme_stylebox_override("panel", ThemeFactory.make_box(card_bg_col, era_tint, 10, 2, 14, 10, 6))
+			var vb: VBoxContainer = VBoxContainer.new()
+			vb.add_theme_constant_override("separation", 4)
+			vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			pc.add_child(vb)
+			var idx_l: Label = _mk_label("0%d · 时代脉搏" % (hi + 1), ThemeFactory.FONT_META, ThemeFactory.COL_BRAND_GOLD_HI, true)
+			vb.add_child(idx_l)
+			var body_l: Label = _mk_label(_trim(highlights[hi], 32), ThemeFactory.FONT_BODY, ThemeFactory.COL_BRAND_CREAM_TEXT, false)
+			body_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			vb.add_child(body_l)
+			_stage.add_child(pc)
+			hl_cards.append(pc)
+
+	# 7. 底部跳过提示
+	var skip_lbl: Label = _mk_label("点击任意处或按 ESC 跳过", ThemeFactory.FONT_META, ThemeFactory.COL_DARK_MUTED, false)
+	skip_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	skip_lbl.add_theme_color_override("font_outline_color", ThemeFactory.COL_DARK_CARD)
+	skip_lbl.add_theme_constant_override("outline_size", 3)
+	_place_center(skip_lbl, cx, minf(vs.y - 44.0, next_y + 124.0), minf(vs.x - 80.0, 420.0))
+	skip_lbl.modulate.a = 0.0
+	_stage.add_child(skip_lbl)
+
+	# 8. 演出时间轴（严格受 MAX_SHOW_SECONDS 约束）
+	var total_show: float = minf(SHOW_ERA_TRANSITION, MAX_SHOW_SECONDS)
+	var tw: Tween = _new_tween()
+	var elapsed: float = 0.0
+	tw.tween_property(_scrim, "modulate:a", 0.94, 0.16)
+	tw.parallel().tween_property(wash, "modulate:a", 1.0, 0.34)
+	tw.parallel().tween_property(veil, "modulate:a", 1.0, 0.28)
+	if banner_tr != null:
+		tw.parallel().tween_property(banner_tr, "modulate:a", 0.62, 0.42)
+		tw.parallel().tween_property(banner_tr, "scale", Vector2(1.10, 1.10), maxf(1.2, total_show - 0.16)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	var dust_fn: Callable = func(v: float) -> void:
+		dust.progress = v
+		dust.queue_redraw()
+	tw.parallel().tween_method(dust_fn, 0.0, 1.0, minf(2.6, total_show - 0.2))
+	tw.parallel().tween_callback(_play_sfx.bind("era_shift")).set_delay(0.08)
+	elapsed += 0.16
+
+	tw.tween_property(badge, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(badge, "modulate:a", 1.0, 0.18)
+	tw.parallel().tween_property(year_lbl, "scale", Vector2.ONE, 0.38).set_delay(0.08).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(year_lbl, "modulate:a", 1.0, 0.22).set_delay(0.08)
+	elapsed += 0.46
+
+	tw.tween_property(ttl_lbl, "position:y", ttl_y, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(ttl_lbl, "modulate:a", 1.0, 0.20)
+	if sub_lbl != null:
+		tw.parallel().tween_property(sub_lbl, "modulate:a", 1.0, 0.22).set_delay(0.06)
+	elapsed += 0.28
+
+	for ci in range(hl_cards.size()):
+		var hcard: PanelContainer = hl_cards[ci]
+		var cdly: float = 0.09 * float(ci)
+		tw.parallel().tween_property(hcard, "position:y", next_y, 0.24).set_delay(cdly).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(hcard, "modulate:a", 1.0, 0.20).set_delay(cdly)
+	tw.parallel().tween_property(skip_lbl, "modulate:a", 0.92, 0.22).set_delay(0.18)
+	elapsed += 0.24 + 0.09 * float(maxi(0, hl_cards.size() - 1))
+
+	tw.tween_interval(maxf(0.0, total_show - elapsed))
+	tw.tween_callback(_finish_show)
+
+
 # ==============================================================================
 # 内部实现
 # ==============================================================================
 
 func _begin_show() -> bool:
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" and not allow_headless_preview:
 		return false
 	if _stage == null or _scrim == null:
 		return false
@@ -851,6 +1078,7 @@ func _mk_pill(text: String, bg: Color, fg: Color) -> PanelContainer:
 
 
 func _place_center(l: Label, center_x: float, top_y: float, width: float) -> void:
+	l.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	l.size = Vector2(width, l.get_combined_minimum_size().y + 2.0)
 	l.position = Vector2(center_x - l.size.x * 0.5, top_y)
 

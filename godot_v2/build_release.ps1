@@ -11,7 +11,9 @@ param(
     [string]$SignCertThumbprint = '',
     [string]$AndroidKeystorePath = '',
     [string]$AndroidKeyAlias = 'startuproad',
-    [string]$AndroidKeyPass = ''
+    [string]$AndroidKeyPass = '',
+    [ValidateSet('Apk', 'Aab')]
+    [string]$AndroidFormat = 'Apk'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -238,15 +240,24 @@ if ($buildWin) {
 if ($buildAnd) {
     $andSub = if ($Configuration -eq 'Release') { 'android' } else { 'android_debug' }
     $andDir = Join-Path $buildsRoot $andSub
-    $apkName = if ($Configuration -eq 'Release') { "StartupRoad_v$appVersion`_android.apk" } else { "StartupRoad_v$appVersion`_android_debug.apk" }
-    $unsignedApk = Join-Path $andDir 'StartupRoad_unsigned.apk'
-    $alignedApk = Join-Path $andDir 'StartupRoad_aligned.apk'
-    $signedApk = Join-Path $andDir $apkName
+    $isAab = ($AndroidFormat -eq 'Aab')
+    $pkgExt = if ($isAab) { 'aab' } else { 'apk' }
+    $outPkgName = if ($Configuration -eq 'Release') { "StartupRoad_v$appVersion`_android.$pkgExt" } else { "StartupRoad_v$appVersion`_android_debug.$pkgExt" }
+    $signedPkg = Join-Path $andDir $outPkgName
+
+    if ($isAab) {
+        $gradleBuildDir = Join-Path $projectDir 'android\build'
+        $gradleBuildFile = Join-Path $gradleBuildDir 'build.gradle'
+        if (-not (Test-Path $gradleBuildFile)) {
+            Write-Error "Android AAB Gradle preflight failed: missing '$gradleBuildFile'. Install the Godot 4.3 Android Build Template (Project -> Install Android Build Template, or unpack android_source.zip into godot_v2\android\build) before exporting AAB."
+            exit 1
+        }
+    }
 
     if (Test-Path $andDir) { Remove-Item -Path $andDir -Recurse -Force }
     New-Item -ItemType Directory -Path $andDir -Force | Out-Null
 
-    # Locate JDK 17 (keytool/java) and Android SDK build-tools (zipalign/apksigner)
+    # Locate JDK 17 (keytool/jarsigner) and Android SDK build-tools (zipalign/apksigner)
     $jdkCandidates = @($env:JAVA_HOME, (Join-Path $repoRoot '.tools\android\jdk17'), 'C:\YQwork\zgcv2\.tools\android\jdk17')
     $jdkHome = $null
     foreach ($jc in $jdkCandidates) {
@@ -308,26 +319,9 @@ if ($buildAnd) {
     $env:ANDROID_SDK_ROOT = $sdkHome
     $env:PATH = "$(Join-Path $jdkHome 'bin');$env:PATH"
     $keytool = Join-Path $jdkHome 'bin\keytool.exe'
+    $jarsigner = Join-Path $jdkHome 'bin\jarsigner.exe'
     $zipalign = Join-Path $btDir 'zipalign.exe'
     $apksigner = Join-Path $btDir 'apksigner.bat'
-
-    Write-Host ">>> Exporting [Android] -> $unsignedApk ..." -ForegroundColor Cyan
-    & $godot --headless --path $projectDir $exportFlag 'Android' $unsignedApk
-    if ($LASTEXITCODE -ne 0) {
-        Write-Error "Godot Android export failed with exit code $LASTEXITCODE"
-        exit 1
-    }
-    if (-not (Test-Path $unsignedApk)) {
-        Write-Error "Android export succeeded but APK was not created: $unsignedApk"
-        exit 1
-    }
-
-    Write-Host ">>> Running zipalign (4-byte page alignment for native libs)..." -ForegroundColor Cyan
-    & $zipalign -p -f 4 $unsignedApk $alignedApk
-    if ($LASTEXITCODE -ne 0) {
-        Write-Error "zipalign failed with exit code $LASTEXITCODE"
-        exit 1
-    }
 
     if (-not $AndroidKeyPass) {
         $AndroidKeyPass = $env:ZGC_ANDROID_KEY_PASS
@@ -362,29 +356,100 @@ if ($buildAnd) {
         }
     }
 
-    Write-Host ">>> Signing Android APK via apksigner (v1+v2+v3)..." -ForegroundColor Cyan
-    $env:ZGC_SIGN_PASS_INTERNAL = $AndroidKeyPass
-    try {
-        & $apksigner sign --ks $ksPath --ks-key-alias $AndroidKeyAlias `
-            --ks-pass env:ZGC_SIGN_PASS_INTERNAL --key-pass env:ZGC_SIGN_PASS_INTERNAL `
-            --out $signedApk $alignedApk
-        $signExitCode = $LASTEXITCODE
-    } finally {
-        Remove-Item Env:ZGC_SIGN_PASS_INTERNAL -ErrorAction SilentlyContinue
-    }
-    if ($signExitCode -ne 0) {
-        Write-Error "apksigner sign failed with exit code $signExitCode"
-        exit 1
+    if ($isAab) {
+        if (-not (Test-Path $jarsigner)) {
+            Write-Error "jarsigner.exe not found under JDK '$jdkHome\bin'."
+            exit 1
+        }
+        $rawAab = Join-Path $andDir 'StartupRoad_raw.aab'
+        Write-Host ">>> Exporting [Android (Google Play AAB)] -> $rawAab ..." -ForegroundColor Cyan
+        & $godot --headless --path $projectDir $exportFlag 'Android (Google Play AAB)' $rawAab
+        if ($LASTEXITCODE -ne 0) {
+            Write-Error "Godot Android AAB export failed with exit code $LASTEXITCODE"
+            exit 1
+        }
+        if (-not (Test-Path $rawAab)) {
+            Write-Error "Android AAB export succeeded but AAB was not created: $rawAab"
+            exit 1
+        }
+
+        # Check if Godot already signed the AAB via export preset; otherwise sign via jarsigner
+        $alreadySigned = $false
+        & $jarsigner -verify $rawAab 2>&1 | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            $alreadySigned = $true
+        }
+        if ($alreadySigned) {
+            Copy-Item -Force -Path $rawAab -Destination $signedPkg
+        } else {
+            Write-Host ">>> Signing Android AAB via jarsigner (SHA256withRSA / SHA-256)..." -ForegroundColor Cyan
+            $env:ZGC_SIGN_PASS_INTERNAL = $AndroidKeyPass
+            try {
+                & $jarsigner -sigalg SHA256withRSA -digestalg SHA-256 `
+                    -keystore $ksPath -storepass:env ZGC_SIGN_PASS_INTERNAL -keypass:env ZGC_SIGN_PASS_INTERNAL `
+                    -signedjar $signedPkg $rawAab $AndroidKeyAlias
+                $jarExitCode = $LASTEXITCODE
+            } finally {
+                Remove-Item Env:ZGC_SIGN_PASS_INTERNAL -ErrorAction SilentlyContinue
+            }
+            if ($jarExitCode -ne 0) {
+                Write-Error "jarsigner failed with exit code $jarExitCode"
+                exit 1
+            }
+        }
+
+        Write-Host ">>> Verifying Android AAB signature..." -ForegroundColor Cyan
+        & $jarsigner -verify -certs $signedPkg
+        if ($LASTEXITCODE -ne 0) {
+            Write-Error "jarsigner verify failed with exit code $LASTEXITCODE"
+            exit 1
+        }
+        Remove-Item -Path $rawAab -Force -ErrorAction SilentlyContinue
+    } else {
+        $unsignedApk = Join-Path $andDir 'StartupRoad_unsigned.apk'
+        $alignedApk = Join-Path $andDir 'StartupRoad_aligned.apk'
+        Write-Host ">>> Exporting [Android] -> $unsignedApk ..." -ForegroundColor Cyan
+        & $godot --headless --path $projectDir $exportFlag 'Android' $unsignedApk
+        if ($LASTEXITCODE -ne 0) {
+            Write-Error "Godot Android export failed with exit code $LASTEXITCODE"
+            exit 1
+        }
+        if (-not (Test-Path $unsignedApk)) {
+            Write-Error "Android export succeeded but APK was not created: $unsignedApk"
+            exit 1
+        }
+
+        Write-Host ">>> Running zipalign (4-byte page alignment for native libs)..." -ForegroundColor Cyan
+        & $zipalign -p -f 4 $unsignedApk $alignedApk
+        if ($LASTEXITCODE -ne 0) {
+            Write-Error "zipalign failed with exit code $LASTEXITCODE"
+            exit 1
+        }
+
+        Write-Host ">>> Signing Android APK via apksigner (v1+v2+v3)..." -ForegroundColor Cyan
+        $env:ZGC_SIGN_PASS_INTERNAL = $AndroidKeyPass
+        try {
+            & $apksigner sign --ks $ksPath --ks-key-alias $AndroidKeyAlias `
+                --ks-pass env:ZGC_SIGN_PASS_INTERNAL --key-pass env:ZGC_SIGN_PASS_INTERNAL `
+                --out $signedPkg $alignedApk
+            $signExitCode = $LASTEXITCODE
+        } finally {
+            Remove-Item Env:ZGC_SIGN_PASS_INTERNAL -ErrorAction SilentlyContinue
+        }
+        if ($signExitCode -ne 0) {
+            Write-Error "apksigner sign failed with exit code $signExitCode"
+            exit 1
+        }
+
+        Write-Host ">>> Verifying Android APK signature..." -ForegroundColor Cyan
+        & $apksigner verify --print-certs $signedPkg
+        if ($LASTEXITCODE -ne 0) {
+            Write-Error "apksigner verify failed with exit code $LASTEXITCODE"
+            exit 1
+        }
+        Remove-Item -Path $unsignedApk, $alignedApk, "$signedPkg.idsig" -Force -ErrorAction SilentlyContinue
     }
 
-    Write-Host ">>> Verifying Android APK signature..." -ForegroundColor Cyan
-    & $apksigner verify --print-certs $signedApk
-    if ($LASTEXITCODE -ne 0) {
-        Write-Error "apksigner verify failed with exit code $LASTEXITCODE"
-        exit 1
-    }
-
-    Remove-Item -Path $unsignedApk, $alignedApk, "$signedApk.idsig" -Force -ErrorAction SilentlyContinue
     if (Test-Path $licenseSrc) {
         Copy-Item -Force -Path $licenseSrc -Destination (Join-Path $andDir 'THIRD_PARTY_LICENSES.txt')
     }
@@ -400,11 +465,12 @@ if ($buildAnd) {
     }
     [System.IO.File]::WriteAllText($andShaPath, ($andShaLines -join "`n") + "`n", (New-Object System.Text.UTF8Encoding($false)))
 
-    $rootApkPath = Join-Path $buildsRoot $apkName
-    Copy-Item -Force -Path $signedApk -Destination $rootApkPath
-    $apkInfo = Get-Item $rootApkPath
-    $apkHash = (Get-FileHash -Path $rootApkPath -Algorithm SHA256).Hash.ToLowerInvariant()
-    Write-Host ("    Android APK ready: {0} ({1:N2} MB, sha256={2})" -f $apkInfo.FullName, ($apkInfo.Length / 1MB), $apkHash) -ForegroundColor Green
+    $rootPkgPath = Join-Path $buildsRoot $outPkgName
+    Copy-Item -Force -Path $signedPkg -Destination $rootPkgPath
+    $pkgInfo = Get-Item $rootPkgPath
+    $pkgHash = (Get-FileHash -Path $rootPkgPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $pkgLabel = if ($isAab) { 'Android AAB' } else { 'Android APK' }
+    Write-Host ("    {0} ready: {1} ({2:N2} MB, sha256={3})" -f $pkgLabel, $pkgInfo.FullName, ($pkgInfo.Length / 1MB), $pkgHash) -ForegroundColor Green
 }
 
 if ($buildMac) {
@@ -467,8 +533,8 @@ if ($buildMac) {
     Write-Host ("    macOS Universal ZIP ready: {0} ({1:N2} MB, sha256={2})" -f $macInfo.FullName, ($macInfo.Length / 1MB), $macHash) -ForegroundColor Green
 }
 
-# Refresh root builds\SHA256SUMS.txt covering all top-level release packages (*.zip and *.apk)
-$topPkgs = Get-ChildItem -Path $buildsRoot -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in @('.zip', '.apk') } | Sort-Object Name
+# Refresh root builds\SHA256SUMS.txt covering all top-level release packages (*.zip, *.apk, and *.aab)
+$topPkgs = Get-ChildItem -Path $buildsRoot -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in @('.zip', '.apk', '.aab') } | Sort-Object Name
 if ($topPkgs) {
     $zipShaPath = Join-Path $buildsRoot 'SHA256SUMS.txt'
     $zipShaLines = @()

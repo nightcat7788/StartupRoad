@@ -546,8 +546,10 @@ void fragment() {
 	float bot_fade = 1.0 - smoothstep(0.52, 1.0, UV.y);
 	float foam_top = pow(clamp(1.0 - UV.y, 0.0, 1.0), 18.0);
 	vec3 col = mix(vec3(0.08, 0.38, 0.64), vec3(0.68, 0.88, 0.96), streak * 0.62 + foam_top * 0.65);
-	ALBEDO = col;
-	EMISSION = col * smoothstep(0.28, 0.86, u_night) * 0.62;
+	vec3 night_col = mix(vec3(0.04, 0.14, 0.30), vec3(0.20, 0.40, 0.64), streak * 0.55 + foam_top * 0.45);
+	float n_k = smoothstep(0.28, 0.86, u_night);
+	ALBEDO = mix(col, night_col, n_k * 0.68);
+	EMISSION = night_col * n_k * 0.18;
 	ALPHA = clamp((0.24 + streak * 0.48 + foam_top * 0.38) * edge_fade * bot_fade, 0.0, 0.84);
 }
 """
