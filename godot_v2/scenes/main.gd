@@ -473,10 +473,11 @@ func _apply_mobile_safe_area() -> void:
 	if _lbl_rep != null and state != null:
 		_lbl_rep.text = ("★%s" % state.fmt_rep()) if _top_hud_ultra else (("★%s·Lv.%d" % [state.fmt_rep(), state.office_tier]) if _top_hud_compact else ("★ 声望 %s · %s" % [state.fmt_rep(), "已上市" if state.ipo_completed else "Lv.%d总部" % state.office_tier]))
 	if _guide_wrap != null:
+		var gw_top: int = (62 if active_view == "office" else 104) + pt
 		_guide_wrap.offset_left = 14 + pl
 		_guide_wrap.offset_right = 434 + pl
-		_guide_wrap.offset_top = 104 + pt
-		_guide_wrap.offset_bottom = 206 + pt
+		_guide_wrap.offset_top = gw_top
+		_guide_wrap.offset_bottom = gw_top + 102
 	if _map_filter_bar != null:
 		_map_filter_bar.offset_left = 14 + pl
 		_map_filter_bar.offset_right = 234 + pl
@@ -509,8 +510,8 @@ func _apply_mobile_safe_area() -> void:
 	if _zoom_pod != null:
 		_zoom_pod.offset_left = (-64 if is_touch else -48) - pr
 		_zoom_pod.offset_right = -14 - pr
-		_zoom_pod.offset_top = (-360 if is_touch else -242) - pb
-		_zoom_pod.offset_bottom = -68 - pb
+		_zoom_pod.offset_top = (-368 if is_touch else -274) - pb
+		_zoom_pod.offset_bottom = -66 - pb
 	if _cmd_strip != null:
 		_cmd_strip.offset_left = -280 - pr
 		_cmd_strip.offset_right = -80 - pr
@@ -834,8 +835,7 @@ func _prelayout_hidden_wizard_views() -> void:
 	if vp_sz.x < 100.0:
 		vp_sz = Vector2(1366.0, 820.0)
 	if _wizard_step1_root != null and not _wizard_step1_root.visible:
-		_wizard_step1_root.position = Vector2.ZERO
-		_wizard_step1_root.set_deferred("size", vp_sz)
+		_wizard_step1_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if _wizard_board_shell != null and not _wizard_board_shell.visible:
 		_wizard_board_shell.position = Vector2(24.0, 14.0)
 		var board_sz: Vector2 = Vector2(maxf(400.0, vp_sz.x - 48.0), maxf(360.0, vp_sz.y - 28.0))
@@ -851,8 +851,7 @@ func _prelayout_hidden_wizard_views() -> void:
 						pw.position = Vector2(float(pi) * (cw_p + 10.0), 0.0)
 						pw.size = Vector2(cw_p, maxf(280.0, board_sz.y - 190.0))
 	if _wizard_step2_view != null and not _wizard_step2_view.visible:
-		_wizard_step2_view.position = Vector2.ZERO
-		_wizard_step2_view.set_deferred("size", vp_sz)
+		_wizard_step2_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var idx_o: int = 0
 		var cnt_o: int = maxi(1, _starter_office_cards.size())
 		var modal_w: float = minf(1160.0, vp_sz.x - 56.0)
@@ -1735,9 +1734,8 @@ func _build_wizard_step2_subview() -> void:
 		fake_btn_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		fake_btn_pill.add_child(fake_btn_lbl)
 
-		# 整卡点击透明交互层（保留 b_office 节点及『燕园智研大厦』等文本兼容 E2E 检索与矩形断言）
+		# 整卡点击透明交互层（位于 MarginContainer 内自动铺满，保留等锚点消除 _set_size 告警并兼容 E2E 矩形断言）
 		var b_office: Button = Button.new()
-		b_office.set_anchors_preset(Control.PRESET_FULL_RECT)
 		b_office.text = "%s · %s" % [String(lm.get("name", "初创办公楼")), String(opt["tag"])]
 		b_office.tooltip_text = "%s\n%s\n首址免押金，月租月末结算" % [String(lm.get("name", "")), String(opt["desc"])]
 		b_office.toggle_mode = true
@@ -2099,10 +2097,12 @@ func _refresh_start_wizard_styles() -> void:
 	var start_cash_now: int = _current_preview_start_cash()
 	if _lbl_step2_protag_sum != null:
 		var p_def: Dictionary = data.protagonists_by_id.get(selected_protagonist, {})
-		_lbl_step2_protag_sum.text = "已选身世：%s · 启动资金 %s" % [
-			String(p_def.get("title", "创业者")),
-			ThemeFactory.fmt_compact_money(start_cash_now) if start_cash_now >= 1000000 else ThemeFactory.fmt_money(start_cash_now),
-		]
+		var p_ttl_s: String = String(p_def.get("title", "创业者"))
+		var p_cash_s: String = ThemeFactory.fmt_compact_money(start_cash_now) if start_cash_now >= 1000000 else ThemeFactory.fmt_money(start_cash_now)
+		var full_sum_s: String = "已选身世：%s · 启动资金 %s" % [p_ttl_s, p_cash_s]
+		var vp_w_s2: float = get_viewport_rect().size.x
+		_lbl_step2_protag_sum.text = ("%s · %s" % [p_ttl_s, p_cash_s]) if (vp_w_s2 > 100.0 and vp_w_s2 < 1240.0) else full_sum_s
+		_lbl_step2_protag_sum.tooltip_text = full_sum_s
 
 	for lid_k in _office_card_UIs.keys():
 		var ui_d: Dictionary = _office_card_UIs[lid_k]
@@ -3587,8 +3587,6 @@ func _build_modal_panels_layer() -> void:
 		if opened_pid == "ending":
 			_record_hof_if_eligible()
 			_play_ending_celebration()
-		elif opened_pid == "era_event":
-			_play_era_headline_celebration()
 	)
 	_panels.visibility_changed.connect(_sync_panel_overlay_state)
 
@@ -4193,7 +4191,9 @@ func _refresh_hub_pills() -> void:
 			continue
 		if cur_p == String(k):
 			ThemeFactory.style_hud_pill_tab(db, true)
-		elif String(k) != _guide_highlighted_dock_panel:
+		elif String(k) == _guide_highlighted_dock_panel:
+			ThemeFactory.style_hud_button(db, ThemeFactory.COL_GOLD, 6, 8, 5)
+		else:
 			ThemeFactory.style_hud_button(db, ThemeFactory.COL_PRIMARY, 9, 10, 5)
 
 
@@ -4737,7 +4737,8 @@ func spawn_cash_fly_chip(amount: int, start_pos: Vector2) -> void:
 	lbl.add_theme_color_override("font_color", fg_c)
 	chip.reset_size()
 	var chip_half: Vector2 = chip.get_combined_minimum_size() * 0.5
-	var target_pos: Vector2 = _cash_cap.get_global_rect().get_center()
+	var cap_r_fly: Rect2 = _cash_cap.get_global_rect()
+	var target_pos: Vector2 = Vector2(cap_r_fly.get_center().x, cap_r_fly.end.y + 14.0)
 	var arc_dx: float = -48.0 if start_pos.x >= target_pos.x else 48.0
 	var ctrl_pos: Vector2 = (start_pos + target_pos) * 0.5 + Vector2(arc_dx, -72.0)
 	chip.visible = true
@@ -4981,8 +4982,9 @@ func _switch_main_view(v: String) -> void:
 	_office_view.clear_floaters()
 	_city_view.visible = (v == "city")
 	_office_view.visible = (v == "office")
-	if v == "office" and _office_view.size.x < 10.0 and _city_view.size.x > 10.0:
-		_office_view.set_deferred("size", _city_view.size)
+	if v == "office":
+		_office_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_apply_mobile_safe_area()
 	_reposition_toast()
 	_refresh_hub_pills()
 	_sync_map_overlay_visibility()

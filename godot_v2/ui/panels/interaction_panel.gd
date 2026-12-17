@@ -586,8 +586,13 @@ static func render_poach_negotiate(
 	s2_hdr.add_child(s2_bar)
 	var s2_ttl: Label = UiWidgets.make_label("第二阶段 · 正式递交挖角签约书（动心 ≥ 50% 可尝试 · 警觉 ≥ 50 易触发竞业和解费）", 14, ThemeFactory.COL_TEXT, true)
 	s2_ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s2_ttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	s2_hdr.add_child(s2_ttl)
-	s2_hdr.add_child(UiWidgets.make_label("拟分配部门：", 12, ThemeFactory.COL_MUTED, true))
+	var s2_dept_row: HFlowContainer = HFlowContainer.new()
+	s2_dept_row.add_theme_constant_override("h_separation", 8)
+	s2_dept_row.add_theme_constant_override("v_separation", 6)
+	box.add_child(s2_dept_row)
+	s2_dept_row.add_child(UiWidgets.make_label("拟分配部门：", 12, ThemeFactory.COL_MUTED, true))
 	for rk in ["lab", "sales", "mgmt"]:
 		var rk_s: String = String(rk)
 		var rb: Button = Button.new()
@@ -595,7 +600,7 @@ static func render_poach_negotiate(
 		rb.custom_minimum_size = Vector2(76, 28)
 		ThemeFactory.style_role_button(rb, "agency" if target_room == rk_s else "secondary", 7)
 		rb.pressed.connect(func() -> void: on_select_room.call(rk_s))
-		s2_hdr.add_child(rb)
+		s2_dept_row.add_child(rb)
 
 	var pkg_row: HBoxContainer = HBoxContainer.new()
 	pkg_row.add_theme_constant_override("separation", 10)

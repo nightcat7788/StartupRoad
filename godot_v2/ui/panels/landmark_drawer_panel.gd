@@ -239,6 +239,8 @@ static func render(
 		else:
 			var b_land: Button = UiWidgets.make_icon_button("先拍下空地产权囤地升值（%s · 声望+4）" % ThemeFactory.fmt_compact_money(cur_b), "estate")
 			b_land.custom_minimum_size = Vector2(0, 42)
+			b_land.clip_text = true
+			b_land.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			ThemeFactory.style_accent_button(b_land, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER)
 			UiWidgets.apply_affordability(b_land, state.cash, cur_b)
 			b_land.pressed.connect(func() -> void: on_notify.call(EstateSim.buy_vacant_land(state, data, lm_id), "cash"))
@@ -251,6 +253,8 @@ static func render(
 		b_norm_m.text = "常规工期 (6–9月)"
 		b_norm_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b_norm_m.custom_minimum_size = Vector2(0, 28)
+		b_norm_m.clip_text = true
+		b_norm_m.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b_norm_m.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 		if not build_rush_mode:
 			ThemeFactory.style_accent_button(b_norm_m, ThemeFactory.COL_BRAND_NAVY, ThemeFactory.COL_BRAND_NAVY_HOVER, ThemeFactory.COL_BRAND_CREAM_TEXT, 7)
@@ -259,9 +263,12 @@ static func render(
 		b_norm_m.pressed.connect(func() -> void: on_set_rush.call(false))
 		rush_row.add_child(b_norm_m)
 		var b_rush_m: Button = Button.new()
-		b_rush_m.text = "赶工提速 (+25%造价 · 缩至4–6月)"
+		b_rush_m.text = "赶工 (+25%·4–6月)"
+		b_rush_m.tooltip_text = "赶工提速：造价 +25%，工期缩至 4–6 个月"
 		b_rush_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b_rush_m.custom_minimum_size = Vector2(0, 28)
+		b_rush_m.clip_text = true
+		b_rush_m.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b_rush_m.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
 		if build_rush_mode:
 			ThemeFactory.style_accent_button(b_rush_m, ThemeFactory.COL_AMBER_HOVER, ThemeFactory.COL_AMBER, Color.WHITE, 7)
@@ -273,7 +280,9 @@ static func render(
 		var eff_bc: int = EstateSim.current_build_cost(lm, state.year, build_rush_mode)
 		var cost_dev: int = eff_bc if owns_land else (cur_b + eff_bc)
 		var act_prefix: String = ("赶工自建" if build_rush_mode else "开工自建") if owns_land else ("拍地赶工自建" if build_rush_mode else "拍地开工自建")
-		drawer_body.add_child(UiWidgets.make_label("%s符合规划的自有大楼（总计 %s · 竣工永久免租）：" % [act_prefix, ThemeFactory.fmt_compact_money(cost_dev)], 12, ThemeFactory.COL_TEXT, true))
+		var dev_hdr_l: Label = UiWidgets.make_label("%s符合规划的自有大楼（总计 %s · 竣工永久免租）：" % [act_prefix, ThemeFactory.fmt_compact_money(cost_dev)], 12, ThemeFactory.COL_TEXT, true)
+		dev_hdr_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		drawer_body.add_child(dev_hdr_l)
 		for r_opt in allowed_v:
 			var r_key: String = String(r_opt)
 			var r_lbl: String = String(EstateSim.ROLE_LABELS.get(r_key, "旗舰大楼"))
@@ -282,6 +291,8 @@ static func render(
 			var r_col: Color = ThemeFactory.COL_GREEN_DARK if r_key == "store" else (ThemeFactory.COL_PRIMARY if r_key == "lab" else (ThemeFactory.COL_TEAL if r_key == "factory" else ThemeFactory.COL_AMBER_HOVER))
 			var b_dev: Button = UiWidgets.make_icon_button("%s【%s】（%d个月 · %s）" % [act_prefix, r_lbl, r_mo, ThemeFactory.fmt_compact_money(cost_dev)], r_icon)
 			b_dev.custom_minimum_size = Vector2(0, 40)
+			b_dev.clip_text = true
+			b_dev.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			ThemeFactory.style_accent_button(b_dev, r_col, r_col.lightened(0.1))
 			UiWidgets.apply_affordability(b_dev, state.cash, cost_dev)
 			var rush_cap: bool = build_rush_mode
@@ -466,10 +477,12 @@ static func _render_npc_tenants_card(
 	var tv: VBoxContainer = VBoxContainer.new()
 	tv.add_theme_constant_override("separation", 6)
 	t_card.add_child(tv)
-	tv.add_child(UiWidgets.make_label(
+	var tn_hdr_l: Label = UiWidgets.make_label(
 		"富余楼层对外招租 NPC（%d / %d 席 · 额外月租 +%s）" % [cur_tenants.size(), max_ts, ThemeFactory.fmt_compact_money(npc_inc_st)],
 		12, ThemeFactory.COL_GOLD_DARK, true
-	))
+	)
+	tn_hdr_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tv.add_child(tn_hdr_l)
 	for raw_tn in cur_tenants:
 		var tn: Dictionary = raw_tn as Dictionary
 		var t_rid: int = int(tn.get("rival_id", -1))
@@ -510,9 +523,13 @@ static func _render_npc_tenants_card(
 	if cur_tenants.size() < max_ts:
 		var cands: Array = EstateSim.available_npc_tenants(state, data, lm_id)
 		if cands.is_empty():
-			tv.add_child(UiWidgets.make_label("当前暂无新的求租企业，下月将有更多中关村企业前来询价。", 11, ThemeFactory.COL_MUTED))
+			var no_tn_l: Label = UiWidgets.make_label("当前暂无新的求租企业，下月将有更多中关村企业前来询价。", 11, ThemeFactory.COL_MUTED)
+			no_tn_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			tv.add_child(no_tn_l)
 		else:
-			tv.add_child(UiWidgets.make_label("本月意向求租企业（签约享额外月租 + 关系+4 及每月+1）：", 11, ThemeFactory.COL_TEXT_SUB))
+			var want_tn_l: Label = UiWidgets.make_label("本月意向求租企业（签约享额外月租 + 关系+4 及每月+1）：", 11, ThemeFactory.COL_TEXT_SUB)
+			want_tn_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			tv.add_child(want_tn_l)
 			for ci_t in range(mini(3, cands.size())):
 				var cand: Dictionary = cands[ci_t] as Dictionary
 				var c_rid: int = int(cand["rival_id"])

@@ -93,8 +93,10 @@ func _build_leaves() -> void:
 
 
 func layout_for(vp: Vector2) -> void:
+	set_anchors_preset(Control.PRESET_TOP_LEFT)
 	size = vp
 	if _rect != null:
+		_rect.set_anchors_preset(Control.PRESET_TOP_LEFT)
 		_rect.position = Vector2.ZERO
 		_rect.size = vp
 		if _mat != null:

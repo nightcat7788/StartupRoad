@@ -416,7 +416,7 @@ static func _collect_factory_items(ctx: Dictionary) -> Array:
 			var lim_note: String = "该厂已接满" if int(ef.get("own_remaining_cap", 0)) <= 0 else ("共享池已满" if int(ef.get("pool_remaining_cap", 0)) <= 0 else "可接委托")
 			items.append({
 				"key": "foundry:%s" % ef_id, "kind": "ext_foundry", "section": "外部合作代工厂 (%d)" % unlocked_foundries.size(), "data": ef,
-				"title": String(ef["name"]), "status": "✓ 当前委产厂" if is_sel_ef else lim_note,
+				"title": String(ef["name"]), "status": "✓ 委产中" if is_sel_ef else lim_note,
 				"status_bg": ThemeFactory.COL_AGENCY_SOFT if is_sel_ef else (ThemeFactory.COL_RED_SOFT if ef_rem <= 0 else ThemeFactory.COL_SURFACE_ALT),
 				"status_fg": ThemeFactory.COL_AGENCY_DARK if is_sel_ef else (ThemeFactory.COL_RED_DARK if ef_rem <= 0 else ThemeFactory.COL_TEXT_SUB),
 				"badge2": "+%d%%" % int(ef["markup_pct"]), "badge2_bg": ThemeFactory.COL_AMBER_SOFT, "badge2_fg": ThemeFactory.COL_AMBER_HOVER,
@@ -877,8 +877,10 @@ static func _render_oem_detail(right_vbox: VBoxContainer, c: Dictionary, ctx: Di
 	qv.add_theme_constant_override("separation", 4)
 	qc_card.add_child(qv)
 	qv.add_child(UiWidgets.make_label("品控门禁与产线校验", 13, ThemeFactory.COL_GREEN_DARK if qc_ok else ThemeFactory.COL_AMBER_HOVER, true))
-	qv.add_child(UiWidgets.make_label("• 研发室品控工程师：%d 人（单人承载 %d 台/月 · 本月品控总上限 %d 台）" % [eng_cnt, qc_cap_per_eng, qc_total_cap], 12, ThemeFactory.COL_TEXT_SUB))
-	qv.add_child(UiWidgets.make_label("• 接单条件：须拥有自有工厂、本月空闲产能 ≥ %d 台，且在编品控工程师 ≥ 1 人。" % units, 12, ThemeFactory.COL_TEXT_SUB))
+	var qcl1: Label = UiWidgets.make_label("• 研发室品控工程师：%d 人（单人承载 %d 台/月 · 本月品控总上限 %d 台）" % [eng_cnt, qc_cap_per_eng, qc_total_cap], 12, ThemeFactory.COL_TEXT_SUB)
+	qcl1.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; qv.add_child(qcl1)
+	var qcl2: Label = UiWidgets.make_label("• 接单条件：须拥有自有工厂、本月空闲产能 ≥ %d 台，且在编品控工程师 ≥ 1 人。" % units, 12, ThemeFactory.COL_TEXT_SUB)
+	qcl2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; qv.add_child(qcl2)
 
 	var act_hb: HFlowContainer = HFlowContainer.new()
 	act_hb.add_theme_constant_override("h_separation", 8)

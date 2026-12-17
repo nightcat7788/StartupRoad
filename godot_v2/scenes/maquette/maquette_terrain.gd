@@ -701,7 +701,7 @@ void fragment() {
 
 	# 静态高清路标与水系标识锚点（中关村科技城真实地理轴线，精准贴合桥面/路口/水心中心线）
 	_static_label_anchors = [
-		{"kind": "landmark_public", "id": -10, "title": "中关村数字水幕岛", "sub": "白石桥科创中轴", "world_pos": Vector3(0.0, 6.4, 0.0), "mid_pos": Vector3(0.0, 2.2, 0.0), "priority": 1},
+		{"kind": "landmark_public", "id": -10, "title": "白石桥街心水岸岛", "sub": "中关村滨水绿心", "world_pos": Vector3(0.0, 6.4, 0.0), "mid_pos": Vector3(0.0, 2.2, 0.0), "priority": 1},
 		{"kind": "street", "id": -11, "title": "白石桥运河", "sub": "创业大街滨水廊", "world_pos": Vector3(0.0, 0.6, -42.0), "priority": 0},
 		{"kind": "street", "id": -12, "title": "中关村大街", "sub": "科创总部中轴 · 天桥", "world_pos": Vector3(-96.0, 1.0, 0.0), "priority": 0},
 		{"kind": "street", "id": -13, "title": "海淀电子一条街", "sub": "电子城商贸大道 · 天桥", "world_pos": Vector3(96.0, 1.0, 0.0), "priority": 0},

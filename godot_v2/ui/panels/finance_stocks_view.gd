@@ -35,7 +35,7 @@ class StockSparkChart extends Control:
 
 	func _init() -> void:
 		_bg_box = ThemeFactory.make_box(ThemeFactory.COL_SURFACE_RAISED, ThemeFactory.COL_CARD_BORDER, 9, 1, 0, 0)
-		custom_minimum_size = Vector2(0, 104)
+		custom_minimum_size = Vector2(0, 124)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tooltip_text = "日K分时图：K 线由月度收盘序列派生（开=前收，高/低=相邻月极值，量柱=价格变动幅度派生），并非交易所真实 OHLC 与成交量。"
 
@@ -61,7 +61,7 @@ class StockSparkChart extends Control:
 
 		var pad_l: float = 56.0
 		var pad_r: float = 30.0
-		var pad_t: float = 36.0
+		var pad_t: float = 28.0
 		var pad_b: float = 18.0
 		var vol_h: float = 14.0
 		var pw: float = maxf(80.0, size.x - pad_l - pad_r)
@@ -80,11 +80,11 @@ class StockSparkChart extends Control:
 
 		# 对照 #05：暖白工程图纸纵横细网格线 + 左侧价格标尺
 		var grid_c: Color = Color(0.50, 0.45, 0.36, 0.16)
-		for g in range(4):
-			var f: float = float(g) / 3.0
+		for g in range(3):
+			var f: float = float(g) / 2.0
 			var gy: float = pad_t + ph * (1.0 - f)
 			draw_line(Vector2(pad_l, gy), Vector2(pad_l + pw, gy), grid_c, 1.0)
-			draw_string(font, Vector2(6, gy + 4), "¥%.1f" % (base_lo + span * f), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, ThemeFactory.COL_MUTED)
+			draw_string(font, Vector2(6, gy + 4), "¥%.1f" % (base_lo + span * f), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, ThemeFactory.COL_MUTED)
 		for vg in range(1, 6):
 			var vx: float = pad_l + pw * (float(vg) / 6.0)
 			draw_line(Vector2(vx, pad_t), Vector2(vx, pad_t + ph), Color(0.50, 0.45, 0.36, 0.10), 1.0)
@@ -821,6 +821,7 @@ static func render_stocks(
 		], true))
 		var struct_lbl: Label = UiWidgets.make_label("创始人持股 %.1f%%  |  公众流通 %.1f%%  |  总股本 %s股" % [founder_pct, float_pct, ThemeFactory.fmt_compact_money(eff_tot_sh).trim_prefix("¥")], 11, ThemeFactory.COL_MUTED, true)
 		struct_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		struct_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		iv.add_child(struct_lbl)
 
 		var bb_pv: Dictionary = StockSim.share_buyback_preview(state)
@@ -829,6 +830,8 @@ static func render_stocks(
 		var bb_cost: int = int(bb_pv.get("cost", 500000))
 		var b_bb: Button = Button.new()
 		b_bb.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(36.0))
+		b_bb.clip_text = true
+		b_bb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b_bb.text = "公众流通股已全额回购" if bb_exhausted else (("股份回购冷却中（剩 %d 个月）" % bb_cd) if bb_cd > 0 else ("发起股份回购（%s · 提振股价+声望）" % ThemeFactory.fmt_compact_money(bb_cost)))
 		b_bb.tooltip_text = "二级市场股份回购：按市价回购公众流通股、股价拉升约 +%.1f%%、声望 +3（6 个月冷却）" % float(bb_pv.get("price_boost_pct", 0.5))
 		ThemeFactory.style_role_button(b_bb, "gold", 7)
@@ -842,6 +845,8 @@ static func render_stocks(
 		var dv_cost: int = int(dv_pv.get("cost", 250000))
 		var b_dv: Button = Button.new()
 		b_dv.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(36.0))
+		b_dv.clip_text = true
+		b_dv.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b_dv.text = ("%d 年度股东分红已派发" % state.year) if dv_paid else ("派发年度股东分红（%s · 声望+4）" % ThemeFactory.fmt_compact_money(dv_cost))
 		b_dv.tooltip_text = "向公众股东派发年度现金分红：股价稳步上扬 +4.5%、声望 +4（每年限 1 次，要求现金 ≥ 2 倍分红额）"
 		ThemeFactory.style_role_button(b_dv, "positive", 7)
@@ -859,6 +864,8 @@ static func render_stocks(
 		var so_dil: int = int(so_pv.get("equity_dilution_pct", 10))
 		var b_so: Button = Button.new()
 		b_so.custom_minimum_size = Vector2(0, ThemeFactory.eff_btn_height(34.0))
+		b_so.clip_text = true
+		b_so.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		if so_rem <= 0:
 			b_so.text = "定向增发额度已用尽（%d/%d）" % [so_max, so_max]
 		elif so_cd > 0:
@@ -885,7 +892,9 @@ static func render_stocks(
 			g_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			iv.add_child(g_lbl)
 		elif bool(g_info.get("available", false)):
-			iv.add_child(UiWidgets.make_label("发布 %d 年度业绩指引（12 月考核：兑现涨股价/失约回调）：" % state.year, 11, ThemeFactory.COL_TEXT_SUB, true))
+			var g_hdr_l: Label = UiWidgets.make_label("发布 %d 年度业绩指引（12 月考核：兑现涨股价/失约回调）：" % state.year, 11, ThemeFactory.COL_TEXT_SUB, true)
+			g_hdr_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			iv.add_child(g_hdr_l)
 			var g_row: HBoxContainer = HBoxContainer.new()
 			g_row.add_theme_constant_override("separation", 5)
 			iv.add_child(g_row)
@@ -903,10 +912,14 @@ static func render_stocks(
 				bt.pressed.connect(func() -> void: on_action.call(StockSim.set_ipo_guidance(state, t_id), "click"))
 				g_row.add_child(bt)
 		elif bool(g_info.get("settled_this_year", false)):
-			iv.add_child(UiWidgets.make_label("%d 年度业绩指引已于 12 月结算完毕，明年 1 月可再发布。" % state.year, 11, ThemeFactory.COL_MUTED))
+			var g_done_l: Label = UiWidgets.make_label("%d 年度业绩指引已于 12 月结算完毕，明年 1 月可再发布。" % state.year, 11, ThemeFactory.COL_MUTED)
+			g_done_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			iv.add_child(g_done_l)
 	else:
 		if ipo_open:
-			iv.add_child(UiWidgets.make_label("主板敲钟上市资格核验（达成全部 4 项即可 IPO 募资）：", 12, ThemeFactory.COL_TEXT, true))
+			var ipo_h_l: Label = UiWidgets.make_label("主板敲钟上市资格核验（达成全部 4 项即可 IPO 募资）：", 12, ThemeFactory.COL_TEXT, true)
+			ipo_h_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			iv.add_child(ipo_h_l)
 		else:
 			var wait_l: Label = UiWidgets.make_label("企业 IPO 上市通道将于 1992年04月 南巡股份制改造浪潮后正式开放（可提前对照筹备上市指标）：", 12, ThemeFactory.COL_AMBER_HOVER, true)
 			wait_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

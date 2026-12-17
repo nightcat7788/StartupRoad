@@ -463,7 +463,7 @@ static func render_agency_inspector(
 		},
 		{
 			"label": "授权与进货返点",
-			"value": "-%d%% · +%d%%信任" % [t_disc_p, int(round(float(t_ag.get("sales_bonus", 0.0)) * 100.0))],
+			"value": "%s · +%d%%信任" % [("-%d%%" % t_disc_p) if t_disc_p > 0 else "0%", int(round(float(t_ag.get("sales_bonus", 0.0)) * 100.0))],
 			"color": ThemeFactory.COL_AGENCY_DARK,
 			"tooltip": ("再出货 %d 台晋升高一级返点" % int(t_ag.get("next_units", 0))) if int(t_ag.get("next_units", 0)) > 0 else "已达最高渠道授权等级",
 		},

@@ -388,8 +388,12 @@ static func _render_diplomacy_law_tab(
 		else:
 			pl_claim = int(pl_case.get("claim_amount", 50000))
 			pl_est = RivalrySim.estimate_lawsuit_outcome(state, pl_claim)
-			ipv.add_child(UiWidgets.make_label("对手：%s · 案由：%s" % [String(pl_case.get("opponent", "友商")), String(pl_case.get("reason", "知识产权侵权"))], 12, ThemeFactory.COL_TEXT_SUB))
-			ipv.add_child(UiWidgets.make_label("索赔标的 %s · 预估开庭胜率 %d%% · 律师费 %s（应诉期限剩 %d 月）" % [ThemeFactory.fmt_money(pl_claim), int(pl_est.get("win_pct", 0)), ThemeFactory.fmt_compact_money(int(pl_est.get("lawyer_fee", 0))), int(pl_case.get("months_left", 0))], 12, ThemeFactory.COL_RED_DARK, true))
+			var pl_op_l: Label = UiWidgets.make_label("对手：%s · 案由：%s" % [String(pl_case.get("opponent", "友商")), String(pl_case.get("reason", "知识产权侵权"))], 12, ThemeFactory.COL_TEXT_SUB)
+			pl_op_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			ipv.add_child(pl_op_l)
+			var pl_cl_l: Label = UiWidgets.make_label("索赔标的 %s · 预估开庭胜率 %d%% · 律师费 %s（应诉期限剩 %d 月）" % [ThemeFactory.fmt_money(pl_claim), int(pl_est.get("win_pct", 0)), ThemeFactory.fmt_compact_money(int(pl_est.get("lawyer_fee", 0))), int(pl_case.get("months_left", 0))], 12, ThemeFactory.COL_RED_DARK, true)
+			pl_cl_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			ipv.add_child(pl_cl_l)
 		var ip_btn_row: HBoxContainer = HBoxContainer.new()
 		ip_btn_row.add_theme_constant_override("separation", 8)
 		ipv.add_child(ip_btn_row)
@@ -428,11 +432,15 @@ static func _render_diplomacy_law_tab(
 				var lvb: VBoxContainer = VBoxContainer.new()
 				lvb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				lhb.add_child(lvb)
-				lvb.add_child(UiWidgets.make_label("%s · 对手：%s · 标的 %s（剩 %d 月）" % ["维权起诉" if is_pl else "应诉抗辩", String(lw["opponent"]), ThemeFactory.fmt_money(int(lw["claim_amount"])), int(lw["months_left"])], 14, ThemeFactory.COL_TEXT, true))
+				var lw_t_l: Label = UiWidgets.make_label("%s · 对手：%s · 标的 %s（剩 %d 月）" % ["维权起诉" if is_pl else "应诉抗辩", String(lw["opponent"]), ThemeFactory.fmt_money(int(lw["claim_amount"])), int(lw["months_left"])], 14, ThemeFactory.COL_TEXT, true)
+				lw_t_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				lvb.add_child(lw_t_l)
 				var est_law: Dictionary = RivalrySim.estimate_lawsuit_outcome(state, int(lw["claim_amount"]))
 				var law_fee: int = int(est_law["lawyer_fee"])
 				var settle_amt: int = int(round(float(int(lw["claim_amount"])) * (0.48 if is_pl else 0.55)))
-				lvb.add_child(UiWidgets.make_label("案由：%s · 预估开庭胜率 %d%%" % [String(lw["reason"]), int(est_law["win_pct"])], 12, ThemeFactory.COL_TEXT_SUB))
+				var lw_r_l: Label = UiWidgets.make_label("案由：%s · 预估开庭胜率 %d%%" % [String(lw["reason"]), int(est_law["win_pct"])], 12, ThemeFactory.COL_TEXT_SUB)
+				lw_r_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				lvb.add_child(lw_r_l)
 
 				var b_lit: Button = Button.new()
 				b_lit.text = "律师开庭 (%s·胜%d%%)" % [ThemeFactory.fmt_compact_money(law_fee), int(est_law["win_pct"])]
@@ -531,12 +539,14 @@ static func _render_diplomacy_law_tab(
 		title_hb.add_child(UiWidgets.make_badge(sel_rel_lbl, ThemeFactory.COL_GREEN_SOFT if sel_rel >= 15 else (ThemeFactory.COL_RED_SOFT if sel_rel <= -10 else ThemeFactory.COL_AGENCY_SOFT), sel_rel_col))
 		info_v.add_child(_make_business_pill(state, data, sel_id))
 		var rsign_u: String = "+" if sel_rel > 0 else ("−" if sel_rel < 0 else "")
-		info_v.add_child(UiWidgets.make_label("资金储备 %s  ·  行业声望 %d  ·  双方关系 %s%d" % [
+		var rv_stat_l: Label = UiWidgets.make_label("资金储备 %s  ·  行业声望 %d  ·  双方关系 %s%d" % [
 			ThemeFactory.fmt_compact_money(int(sel_rv.get("cash", 0))),
 			int(sel_rv.get("reputation", 25)),
 			rsign_u,
 			absi(sel_rel),
-		], 13, ThemeFactory.COL_TEXT_SUB, true))
+		], 13, ThemeFactory.COL_TEXT_SUB, true)
+		rv_stat_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		info_v.add_child(rv_stat_l)
 		info_v.add_child(_make_relation_spectrum_row(sel_rel))
 
 		var quote_card: PanelContainer = PanelContainer.new()

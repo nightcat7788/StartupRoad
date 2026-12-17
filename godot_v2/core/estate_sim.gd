@@ -1122,7 +1122,7 @@ static func buy_vacant_land(state: GameState, data: DataLoader, landmark_id: int
 	var land_price: int = effective_buy_price(lm, state.year, state.month)
 	var base_land_ref: int = current_buy_price(lm, state.year)
 	if state.cash < land_price:
-		return {"ok": false, "msg": "现金不足，%d 年拍下【%s】需 ¥%d。" % [state.year, String(lm.get("name", "")), land_price]}
+		return {"ok": false, "msg": "现金不足，%d 年拍下【%s】需 %s。" % [state.year, String(lm.get("name", "")), ThemeFactory.fmt_compact_money(land_price)]}
 	var land_cyc_note: String = "，逆周期抄底省 %s" % ThemeFactory.fmt_compact_money(base_land_ref - land_price) if land_price < base_land_ref else ""
 	state.cash -= land_price
 	state.record_ledger("investing_out", land_price)

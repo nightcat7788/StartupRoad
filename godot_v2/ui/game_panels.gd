@@ -187,7 +187,7 @@ func _ready() -> void:
 
 	# Design System V2.8 标志性古铜包角铆钉暖麻大画框（对照设计图 #01/#02/#04/#05/#06/#11/#19）
 	_modal_card = UiWidgets.BrassModalShell.new(ThemeFactory.COL_SURFACE, 6, 6)
-	_modal_card.custom_minimum_size = Vector2(1020, 620)
+	_modal_card.custom_minimum_size = Vector2(880, 560)
 	_modal_center.add_child(_modal_card)
 
 	var rv: VBoxContainer = VBoxContainer.new()

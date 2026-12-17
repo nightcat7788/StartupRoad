@@ -400,7 +400,8 @@ static func render_monthly_gazette(
 		lv.add_child(cl)
 
 	var right_card: PanelContainer = _make_newsprint_card(ThemeFactory.COL_NEWSPRINT_CRIMSON, 14, 10)
-	right_card.custom_minimum_size = Vector2(436, 0)
+	right_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_card.size_flags_stretch_ratio = 1.05
 	mid_h.add_child(right_card)
 	var rv: VBoxContainer = VBoxContainer.new()
 	rv.add_theme_constant_override("separation", 5)
@@ -711,7 +712,7 @@ static func _make_stock_leader_card(state: GameState, two_cols: bool = false) ->
 	# 中关村科创股龙虎榜（设计稿 #10 右下板块）：6 行实时行情；股市未开市时只给占位说明，绝不编造数据
 	var card: PanelContainer = _make_newsprint_card(ThemeFactory.COL_NEWSPRINT_CRIMSON, 14, 11)
 	if not two_cols:
-		card.custom_minimum_size = Vector2(360, 0)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var v: VBoxContainer = VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
 	card.add_child(v)

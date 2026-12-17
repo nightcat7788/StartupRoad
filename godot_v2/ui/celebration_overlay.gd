@@ -755,7 +755,9 @@ func _begin_show() -> bool:
 	# 显式铺满视口：overlay 直接挂在 CanvasLayer 下，仅设 anchors 不会自动拉伸，
 	# 遮罩（_scrim）若是 0×0 就完全不显示，演出文字会直接叠在明亮的城市画面上、对比度极差。
 	var vs_full: Vector2 = _vp()
+	set_anchors_preset(Control.PRESET_TOP_LEFT)
 	size = vs_full
+	_scrim.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_scrim.position = Vector2.ZERO
 	_scrim.size = vs_full
 	_scrim.visible = true

@@ -566,7 +566,7 @@ static func _render_catalog_inspector(
 	var pb_mo: float = float(eco.get("payback_months", 9.9))
 	var exp_pct: int = int(eco.get("exposure_pct", 100))
 	var seat_rk: int = int(eco.get("seat_rank", 1))
-	var est_u_lbl: String = "预估月利 (~%d台 · 第%d席曝光%d%%)" % [est_u, seat_rk, exp_pct] if (exp_pct < 100 or seat_rk >= 3) else ("预估月利 (~%d台/月)" % est_u)
+	var est_u_lbl: String = "预估月利 (~%d台·%d席%d%%)" % [est_u, seat_rk, exp_pct] if (exp_pct < 100 or seat_rk >= 3) else ("预估月利 (~%d台/月)" % est_u)
 	var pb_col: Color = ThemeFactory.COL_GREEN_DARK if pb_mo <= 2.5 else (ThemeFactory.COL_RED_DARK if pb_mo >= 6.0 else ThemeFactory.COL_AMBER_HOVER)
 	host.add_child(UiWidgets.make_metric_triplet_bay([
 		{

@@ -540,6 +540,7 @@ func _apply_stage_motion(rect: TextureRect, chap_idx: int, phase_in_chap: float)
 	var sc: float = lerpf(float(cam[0]), float(cam[1]), e)
 	var ox: float = lerpf(float(cam[2]), float(cam[3]), e)
 	var oy: float = lerpf(float(cam[4]), float(cam[5]), e)
+	rect.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	rect.size = _vp
 	rect.pivot_offset = _vp * 0.5
 	rect.scale = Vector2(sc, sc)
@@ -586,6 +587,7 @@ func _sync_layout(progress: float, snap: bool = false) -> void:
 	if vp.x < 100.0:
 		vp = Vector2(1366.0, 820.0)
 	_vp = vp
+	set_anchors_preset(Control.PRESET_TOP_LEFT)
 	position = Vector2.ZERO
 	size = vp
 

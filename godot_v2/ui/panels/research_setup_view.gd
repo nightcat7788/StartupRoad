@@ -261,7 +261,7 @@ class _RdMilestoneBar extends Control:
 	func _init(p_pct: float, p_accent: Color = ThemeFactory.COL_PRIMARY) -> void:
 		pct = clampf(p_pct, 0.0, 100.0)
 		accent = p_accent
-		custom_minimum_size = Vector2(160, 19)
+		custom_minimum_size = Vector2(160, 26)
 		size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_track_sb = ThemeFactory.make_box(ThemeFactory.COL_BAY_BG, ThemeFactory.COL_CARD_BORDER, 5, 1, 0, 0)
 		_fill_sb = ThemeFactory.make_box(accent, Color(0, 0, 0, 0), 4, 0, 0, 0)
@@ -282,8 +282,8 @@ class _RdMilestoneBar extends Control:
 		var mx: float = bw * 0.80
 		var m_col: Color = ThemeFactory.COL_AMBER_HOVER if pct >= 80.0 else ThemeFactory.COL_MUTED
 		draw_line(Vector2(mx, by - 1), Vector2(mx, by + bh + 1), m_col, 1.5)
-		draw_string(bf, Vector2(mx - 16.0, by + bh + 8.0), "80%封测", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, m_col)
-		draw_string(bf, Vector2(bw - 44.0, by + bh + 8.0), "100%发售", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_GREEN_DARK)
+		draw_string(bf, Vector2(mx - 18.0, by + bh + 13.0), "80%封测", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, m_col)
+		draw_string(bf, Vector2(bw - 46.0, by + bh + 13.0), "100%发售", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_GREEN_DARK)
 
 
 static func render(
@@ -420,7 +420,7 @@ static func _render_active_projects(setup_v: VBoxContainer, state: GameState, da
 			b_qa.disabled = true
 			UiWidgets.style_console_key(b_qa, false, ThemeFactory.COL_GOLD, true)
 			ThemeFactory.apply_disabled_state(b_qa)
-		elif prog_now < 25.0:
+		elif int(round(prog_now)) < 25:
 			b_qa.text = "%s (≥25%%)" % qa_lbl
 			b_qa.disabled = true
 			b_qa.tooltip_text = "研发进度达到 25%% 后可启动%s，压低 Bug 隐患并打磨品质 +2" % qa_lbl

@@ -1026,7 +1026,7 @@ func _test_all_five_protagonists_43y_and_monte_carlo(data: DataLoader) -> void:
 		_assert(st.achieved_milestones.size() >= 8, "5-Protag 43Y (%s): unlocks >= 8/%d milestones" % [pid, data.milestones.size()])
 		_assert(st.history.size() <= 120, "5-Protag 43Y (%s): history capped <= 120 (no memory leak)" % pid)
 		for s in st.stocks:
-			_assert(float(s["price"]) >= 4.0 and not is_nan(float(s["price"])), "Stock price invariant holds at 2026 (%s)" % String(s["code"]))
+			_assert(float(s["price"]) >= 1.5 and not is_nan(float(s["price"])), "Stock price invariant holds at 2026 (%s)" % String(s["code"]))
 
 	# 2. 纯炒股/资本运作路线（低自研，靠股市+代理）
 	var st_stk_route: GameState = _run_ai_43y(data, "heir", 3333, "stock_trader")

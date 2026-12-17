@@ -394,6 +394,7 @@ static func _render_own_products_tab(
 			ThemeFactory.fmt_compact_money(int(op.get("total_revenue", 0))),
 			ThemeFactory.fmt_compact_money(int(op.get("patent_income_total", 0))),
 		], 11, ThemeFactory.COL_TEXT_SUB, true)
+		stat_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		vb.add_child(stat_line)
 
 		var act_r: HFlowContainer = HFlowContainer.new()

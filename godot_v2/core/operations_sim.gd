@@ -1087,7 +1087,7 @@ static func run_project_qa(state: GameState, proj_id: int) -> Dictionary:
 		if int(proj.get("id", -1)) != proj_id:
 			continue
 		var prog: float = float(proj.get("progress", 0.0))
-		if prog < 25.0:
+		if int(round(prog)) < 25:
 			return {"ok": false, "msg": "【%s】研发进度需达到 25%% 以上才能启动封测除虫。" % String(proj.get("name", ""))}
 		var passes: int = int(proj.get("qa_passes", 0))
 		if passes >= 2:

@@ -453,7 +453,7 @@ class CashflowChart extends Control:
 		var slice: Array = history.slice(maxi(0, history.size() - 12))
 		var pad_l: float = 72.0
 		var pad_r: float = 24.0
-		var pad_t: float = 28.0
+		var pad_t: float = 32.0
 		var pad_b: float = 36.0
 		var plot_w: float = maxf(120.0, size.x - pad_l - pad_r)
 		var plot_h: float = maxf(64.0, size.y - pad_t - pad_b)
@@ -480,12 +480,12 @@ class CashflowChart extends Control:
 		var zero_y: float = pad_t + plot_h * (max_v / span)
 
 		# 水平辅助网格与刻度（避让 ¥0 零基线，防止刻度文字挤压碰撞）
-		for g in range(5):
-			var frac: float = float(g) / 4.0
+		for g in range(4):
+			var frac: float = float(g) / 3.0
 			var val: float = min_v + span * frac
 			var gy: float = pad_t + plot_h * (1.0 - frac)
 			draw_line(Vector2(pad_l, gy), Vector2(pad_l + plot_w, gy), ThemeFactory.COL_BORDER_LIGHT, 1.0)
-			if not (min_v < 0.0 and absf(gy - zero_y) < 11.0):
+			if not (min_v < 0.0 and absf(gy - zero_y) < 15.0):
 				draw_string(font, Vector2(6, gy + 4), ThemeFactory.fmt_compact_money(int(round(val))), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ThemeFactory.COL_MUTED)
 
 		# 醒目 ¥0 零基线（特别是存在负净变动时）
