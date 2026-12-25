@@ -1,7 +1,7 @@
 {
   "package": "StartupRoad_v3.8.0_source",
   "file_count": 544,
-  "uncompressed_bytes": 134752371,
+  "uncompressed_bytes": 134757852,
   "files": [
     {
       "path": ".agents/specs/20261215-endgame-score-rebalance-ui.md",
@@ -1900,8 +1900,8 @@
     },
     {
       "path": "godot_v2/core/estate_sim.gd",
-      "size": 102018,
-      "sha256": "3e23cd27afb5d1ac55b4f905a035ab7de6f48f2eb6c33061456c14ecfcb5e5ca"
+      "size": 102888,
+      "sha256": "86d2102fb11874072ec7f65502cfe19a3e9e40c6820f4da45d122db605fa3d0b"
     },
     {
       "path": "godot_v2/core/exec_brief_sim.gd",
@@ -1950,8 +1950,8 @@
     },
     {
       "path": "godot_v2/core/market_sim.gd",
-      "size": 222140,
-      "sha256": "1788f323e9a006cc59545c28c79e6af6fe16343b20714c5240ccd49614f3d298"
+      "size": 222685,
+      "sha256": "e64c300c3905c0af8f302ec4101469f10ccf14c74b410421f18bb847345073a9"
     },
     {
       "path": "godot_v2/core/media_review_ext.gd",
@@ -2390,8 +2390,8 @@
     },
     {
       "path": "godot_v2/tests/stage3_sim_test.gd",
-      "size": 190573,
-      "sha256": "d05a03013b4f8b3c5f02e76a33560a84fd811c334c111775b6871de66e127a9c"
+      "size": 191821,
+      "sha256": "394321614d1d79e68b08207642471c6d2860166191f91b7cd7e20e8cb6a93a95"
     },
     {
       "path": "godot_v2/tests/ui_smoke_test.gd",
@@ -2440,8 +2440,8 @@
     },
     {
       "path": "godot_v2/ui/panels/estate_panel.gd",
-      "size": 47110,
-      "sha256": "7251a388806ea4c46473c1d34a76d3d53b0fed5900f3b93740279d526ff08798"
+      "size": 47440,
+      "sha256": "a5f6d307ae068b29cba7d90c9e792d3c41c56561382faefcdc4fdaa411892c2e"
     },
     {
       "path": "godot_v2/ui/panels/event_dialog_panel.gd",
@@ -2485,8 +2485,8 @@
     },
     {
       "path": "godot_v2/ui/panels/landmark_drawer_panel.gd",
-      "size": 51466,
-      "sha256": "a490edef16e9e65ed0f2fde8093c6236f3d2006aca3111874e4e98c5f597e9d5"
+      "size": 52427,
+      "sha256": "4a9b79b9b7073c6fc56fe48afce7a5e0a27de39e942ac73ddf0dd4f79754c7b8"
     },
     {
       "path": "godot_v2/ui/panels/market/market_distributors_view.gd",
@@ -2515,13 +2515,13 @@
     },
     {
       "path": "godot_v2/ui/panels/market/market_sourcing_view.gd",
-      "size": 39420,
-      "sha256": "0a0769642d0c16d8df18d7447b718217427f9655a6c5f40a2593c4b736591883"
+      "size": 40125,
+      "sha256": "1813384f644e0684597bcff8c9aa2ee2d9133399d1e613cdd0a67a5e9c6c55e5"
     },
     {
       "path": "godot_v2/ui/panels/market_panel.gd",
-      "size": 10405,
-      "sha256": "7bf739ba5a2c1d425b08915c1eee392f4124c6c5cff12f341e24db3e124406f8"
+      "size": 11227,
+      "sha256": "e3450817ab8c25fe6911fb64026bd5ae983ff2a46a33a8e7fb4db7c3adc096d8"
     },
     {
       "path": "godot_v2/ui/panels/newspaper_panel.gd",

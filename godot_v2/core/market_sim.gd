@@ -2383,6 +2383,8 @@ static func sign_rival_product_agency(state: GameState, data: DataLoader, rival_
 		return {"ok": false, "msg": "与【%s】关系过于敌对（%d），对方拒绝授权代理；请先在【商战外交】缓和关系，或直接买断其产品版权！" % [String(terms["rival_name"]), int(terms["relation"])]}
 	var max_ag: int = EstateSim.max_agency_slots(state)
 	if state.agencies.size() >= max_ag:
+		if max_ag >= EstateSim.AGENCY_SLOT_CAP:
+			return {"ok": false, "msg": "当前卖场代理柜位已达全司上限（%d/%d），请先回【我的在售货架】清仓或等旧约到期腾位！" % [state.agencies.size(), max_ag]}
 		return {"ok": false, "msg": "当前卖场代理柜位已满（%d/%d），请先升级展厅/扩建卖场或清仓腾位！" % [state.agencies.size(), max_ag]}
 	var qty: int = maxi(10, initial_qty if initial_qty > 0 else int(terms["init_qty"]))
 	var sign_fee: int = int(terms["sign_fee"])
@@ -2550,6 +2552,8 @@ static func sign_agency(state: GameState, data: DataLoader, pid: int, initial_qt
 			return {"ok": false, "msg": "您已代理该产品，可直接进货或调价。"}
 	var max_ag: int = EstateSim.max_agency_slots(state)
 	if state.agencies.size() >= max_ag:
+		if max_ag >= EstateSim.AGENCY_SLOT_CAP:
+			return {"ok": false, "msg": "当前卖场代理柜位已达全司上限（%d/%d），请先回【我的在售货架】清仓或等旧约到期腾位！" % [state.agencies.size(), max_ag]}
 		return {"ok": false, "msg": "当前卖场代理柜位已满（%d/%d），可一键升级【销售展厅设施】(+3/级，最高Lv.6共+18)、扩建【专卖卖场】(+2/级) / 【总部】(+1/级)，或先在货架清仓腾位！" % [state.agencies.size(), max_ag]}
 	var sign_fee: int = effective_sign_fee(state, p)
 	var cost_price: int = int(p.get("cost_price", 600))
@@ -3617,11 +3621,11 @@ static func monthly_decision_alerts(state: GameState, data: DataLoader) -> Array
 					"goto_tab": 2,
 					"goto_view": "",
 				})
-	# 8. [机会] 地标扩建时机提示（货架满载且现金充裕，跳过开局首月以免打扰新手引导）
-	if state.turn_index >= 2 and data != null:
-		var used_slots: int = state.agencies.size() + state.own_products.size()
+	# 8. [机会] 地标扩建时机提示（代理柜位满载且未达全司上限、现金充裕，跳过开局首月以免打扰新手引导）
+	if state.turn_index >= 2 and data != null and state.challenge_mode != "pure_rd":
+		var used_slots: int = state.agencies.size()
 		var max_slots: int = EstateSim.max_agency_slots(state)
-		if max_slots > 0 and used_slots >= max_slots:
+		if max_slots > 0 and max_slots < EstateSim.AGENCY_SLOT_CAP and used_slots >= max_slots:
 			var cheapest_r: int = 999999999
 			for lm_raw in data.landmarks:
 				var lm_d: Dictionary = lm_raw as Dictionary

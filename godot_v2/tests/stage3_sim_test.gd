@@ -264,11 +264,25 @@ func _test_office_tier_and_facilities(data: DataLoader) -> void:
 		st.cash = 5000000
 		var buy_st: Dictionary = EstateSim.buy_landmark(st, data, mall_lm_id, "store")
 		_assert(bool(buy_st["ok"]) and EstateSim.max_agency_slots(st) == 34, "Agency slots: buying out Lv.2 store adds +1 owned slot (33 -> 34, got %d)" % EstateSim.max_agency_slots(st))
-	# Verify hard cap at 38 with many flagship stores
-	var st_cap36: GameState = GameState.from_dict(st.to_dict())
-	for k in range(5):
-		st_cap36.owned_sites.append({"landmark_id": 900 + k, "name": "旗舰卖场%d" % k, "role": "store", "mode": "owned", "level": 5})
-	_assert(EstateSim.max_agency_slots(st_cap36) == 38, "Agency slots: hard cap clamps cleanly at 38 (got %d)" % EstateSim.max_agency_slots(st_cap36))
+	# Verify store expansion scales past old 38 wall up to AGENCY_SLOT_CAP (60), SV yields 0, and expand_ready alert excludes own_products
+	var st_cap60: GameState = GameState.from_dict(st.to_dict())
+	st_cap60.owned_sites.append({"landmark_id": 900, "name": "旗舰卖场A", "role": "store", "mode": "owned", "level": 5})
+	_assert(EstateSim.max_agency_slots(st_cap60) > 38 and EstateSim.max_agency_slots(st_cap60) <= EstateSim.AGENCY_SLOT_CAP, "Agency slots: expanding flagship stores scales cleanly past 38 (got %d)" % EstateSim.max_agency_slots(st_cap60))
+	_assert(EstateSim.effective_slot_gain(st_cap60, 2, "sv") == 0, "Agency slots: SV landmark reports 0 ZGC agency slot gain")
+	for k in range(1, 5):
+		st_cap60.owned_sites.append({"landmark_id": 900 + k, "name": "旗舰卖场%d" % k, "role": "store", "mode": "owned", "level": 5})
+	_assert(EstateSim.max_agency_slots(st_cap60) == EstateSim.AGENCY_SLOT_CAP and EstateSim.effective_slot_gain(st_cap60, 2, "zgc") == 0, "Agency slots: hard cap clamps cleanly at %d and reports 0 further gain (got %d)" % [EstateSim.AGENCY_SLOT_CAP, EstateSim.max_agency_slots(st_cap60)])
+	st_cap60.turn_index = 24
+	st_cap60.cash = 50000000
+	st_cap60.agencies.clear()
+	for oi in range(65):
+		st_cap60.own_products.append({"id": 9000 + oi, "name": "自研%d" % oi, "obsolete": false, "stock": 100})
+	var exp_alerts: Array = MarketSim.monthly_decision_alerts(st_cap60, data)
+	var has_fake_exp: bool = false
+	for ea in exp_alerts:
+		if String((ea as Dictionary).get("kind", "")) == "expand_ready":
+			has_fake_exp = true
+	_assert(not has_fake_exp, "Agency slots: own_products & at-cap state do NOT trigger fake expand_ready alert")
 
 	# Verify TurnEngine fixed cost discount actually reduces monthly rent
 	var raw_rent: int = EstateSim.total_monthly_rent(st)

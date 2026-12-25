@@ -341,10 +341,13 @@ static func max_rd_projects(state: GameState) -> int:
 	return clampi(slots + perk_rd, 1, 5)
 
 
+const AGENCY_SLOT_CAP: int = 60
+
+
 static func agency_slot_breakdown(state: GameState) -> Dictionary:
 	# 起步总部展柜 4 款；总部档位(Lv.2 +2 / Lv.3 +4)、总部扩建(Lv.2+每级+1)、
 	# 总部销售展厅设施(Lv.1-6 每级+3，最高+18，单靠基础+展厅即达 4+18=22 款)、
-	# 专卖卖场(每座基础+2，扩建Lv.2+每级+2，买断产权额外+1)，含天赋与信条加成总上限 38 款
+	# 专卖卖场(每座基础+2，扩建Lv.2+每级+2，买断产权额外+1)，含天赋与信条加成总上限 60 款
 	var base_slots: int = 4
 	var tier_slots: int = int(office_tier_bonuses(state).get("extra_agency_slots", 0))
 	var hq_upgrade_slots: int = 0
@@ -365,6 +368,7 @@ static func agency_slot_breakdown(state: GameState) -> Dictionary:
 	var doctrine_slots: int = int(ProgressionSim.era_and_strategy_bonuses(state).get("agency_slot_bonus", 0))
 	var perk_slots: int = int(state.founder_talent().get("agency_slot_bonus", 0))
 	var raw_total: int = base_slots + tier_slots + hq_upgrade_slots + fac_slots + store_slots + doctrine_slots + perk_slots
+	var clamped_total: int = clampi(raw_total, 2, AGENCY_SLOT_CAP)
 	return {
 		"base": base_slots,
 		"office_tier": tier_slots,
@@ -374,13 +378,20 @@ static func agency_slot_breakdown(state: GameState) -> Dictionary:
 		"doctrine_bonus": doctrine_slots,
 		"perk_bonus": perk_slots,
 		"raw_total": raw_total,
-		"total": clampi(raw_total, 2, 38),
-		"cap": 38,
+		"total": clamped_total,
+		"cap": AGENCY_SLOT_CAP,
+		"at_cap": clamped_total >= AGENCY_SLOT_CAP,
 	}
 
 
 static func max_agency_slots(state: GameState) -> int:
 	return int(agency_slot_breakdown(state).get("total", 4))
+
+
+static func effective_slot_gain(state: GameState, raw_gain: int, city: String = "zgc") -> int:
+	if state == null or raw_gain <= 0 or city == "sv":
+		return 0
+	return mini(raw_gain, maxi(0, AGENCY_SLOT_CAP - max_agency_slots(state)))
 
 
 const ZONE_LABELS: Dictionary = {
@@ -1449,11 +1460,12 @@ static func develop_vacant_land(state: GameState, data: DataLoader, landmark_id:
 
 	state.add_reputation(2)
 	var rush_note: String = "（赶工提速）" if rush else ""
+	var slot_build_note: String = " · 代理柜位将于竣工后生效" if (eff_role in ["store", "hq"] and String(lm.get("city", "zgc")) != "sv") else ""
 	state.add_chronicle("破土动工", "在【%s】破土开建自有【%s】，预计 %d 个月后竣工%s！" % [String(lm.get("name", "")), built_name, months_total, rush_note])
 	return {
 		"ok": true,
-		"msg": "破土动工！已在【%s】开工建设【%s】（投入 %s · 预计 %d 个月竣工%s · 声望 %s）！" % [
-			String(lm.get("name", "")), built_name, ThemeFactory.fmt_compact_money(total_cost), months_total, rush_note, GameState.fmt_rep_delta(state.rep_last_delta)
+		"msg": "破土动工！已在【%s】开工建设【%s】（投入 %s · 预计 %d 个月竣工%s%s · 声望 %s）！" % [
+			String(lm.get("name", "")), built_name, ThemeFactory.fmt_compact_money(total_cost), months_total, rush_note, slot_build_note, GameState.fmt_rep_delta(state.rep_last_delta)
 		],
 		"site": existing,
 	}
@@ -1570,6 +1582,7 @@ static func upgrade_site(state: GameState, landmark_id: int, data: DataLoader = 
 	var cost: int = current_upgrade_cost(state, cur_lvl, lm, role)
 	if state.cash < cost:
 		return {"ok": false, "msg": "扩建装修费用需 ¥%d，现金不足。" % cost}
+	var slots_before: int = max_agency_slots(state)
 	state.cash -= cost
 	state.record_ledger("investing_out", cost)
 	site["level"] = cur_lvl + 1
@@ -1588,7 +1601,9 @@ static func upgrade_site(state: GameState, landmark_id: int, data: DataLoader = 
 		site["monthly_rent"] = int(round(float(site.get("monthly_rent", 2000)) * 1.25))
 	state.add_reputation(2)
 	refresh_office_tier(state)
-	var slot_tip: String = "、代理柜位 +2" if role == "store" else ("、代理柜位 +1" if role == "hq" else "")
+	var slots_after: int = max_agency_slots(state)
+	var slot_delta: int = maxi(0, slots_after - slots_before)
+	var slot_tip: String = ("、代理柜位 +%d" % slot_delta) if slot_delta > 0 else ("（代理柜位已达全司 %d 上限，本次仅增客流与工位）" % AGENCY_SLOT_CAP if (not is_sv_up and (role == "store" or role == "hq") and slots_after >= AGENCY_SLOT_CAP) else "")
 	return {"ok": true, "msg": "%s 已扩建至 Lv.%d，产能、工位%s全面提升！" % [String(site["name"]), int(site["level"]), slot_tip]}
 
 

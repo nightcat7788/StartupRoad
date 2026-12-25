@@ -804,7 +804,9 @@ static func _render_action_section(
 		var ov_lv: int = int(owned.get("level", 1))
 		if ov_lv < 5:
 			var ov_cost: int = EstateSim.current_upgrade_cost(state, ov_lv, lm, r_ov)
-			var ov_gain: String = "+2柜位" if r_ov == "store" else ("+1柜位" if r_ov == "hq" else ("+12%研发" if r_ov == "lab" else ("+%d产能" % EstateSim.site_factory_capacity(state, 260))))
+			var ov_city: String = String(owned.get("city", lm.get("city", "zgc")))
+			var ov_sg: int = EstateSim.effective_slot_gain(state, 2 if r_ov == "store" else (1 if r_ov == "hq" else 0), ov_city)
+			var ov_gain: String = ("+%d柜位" % ov_sg) if ov_sg > 0 else ("客流+工位" if (ov_city != "sv" and (r_ov == "store" or r_ov == "hq")) else ("+12%研发" if (ov_city != "sv" and r_ov == "lab") else (("+%d产能" % EstateSim.site_factory_capacity(state, 260)) if (ov_city != "sv" and r_ov == "factory") else "+8工位")))
 			act.add_child(_make_role_btn("扩建 Lv.%d→%d (%s · %s)" % [ov_lv, ov_lv + 1, ov_gain, ThemeFactory.fmt_compact_money(ov_cost)], "gold", ov_cost, state.cash, func() -> void: on_notify.call(EstateSim.upgrade_site(state, lm_id, data), "unlock")))
 		if r_ov == "store" or r_ov == "hq":
 			var cur_mgr: Dictionary = EstateSim.get_site_manager(state, owned)

@@ -141,45 +141,52 @@ static func _render_slots_full_bar(
 	var fhb: HBoxContainer = HBoxContainer.new()
 	fhb.add_theme_constant_override("separation", 8)
 	full_bar.add_child(fhb)
-	var flbl: Label = UiWidgets.make_label("代理柜位已满（%d/%d）：可升级展厅/扩建卖场，或回货架清仓腾位。" % [state.agencies.size(), max_ag], ThemeFactory.FONT_META, ThemeFactory.COL_AMBER_HOVER, true)
+	var at_cap: bool = max_ag >= EstateSim.AGENCY_SLOT_CAP
+	var flbl: Label = UiWidgets.make_label(
+		("代理柜位已达全司上限（%d/%d）：请回【我的在售货架】清仓腾位（扩建卖场仅增客流吞吐，不再增加柜位）。" % [state.agencies.size(), max_ag]) if at_cap else ("代理柜位已满（%d/%d）：可升级展厅/扩建卖场，或回货架清仓腾位。" % [state.agencies.size(), max_ag]),
+		ThemeFactory.FONT_META, ThemeFactory.COL_AMBER_HOVER, true
+	)
 	flbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	flbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	fhb.add_child(flbl)
 
-	var s_lvl_f: int = EstateSim.facility_level(state, "sales")
-	var s_max_f: int = EstateSim.facility_max_level("sales")
-	var b_exp_slot: Button = Button.new()
-	b_exp_slot.custom_minimum_size = Vector2(0.0, ThemeFactory.eff_btn_height(26.0))
-	if s_lvl_f < s_max_f:
-		var fc_next: int = EstateSim.facility_upgrade_cost(state, "sales", s_lvl_f + 1)
-		b_exp_slot.text = "升级展厅 +3柜位 (%s)" % ThemeFactory.fmt_compact_money(fc_next)
-		ThemeFactory.style_role_button(b_exp_slot, "gold", 6)
-		UiWidgets.apply_affordability(b_exp_slot, state.cash, fc_next)
-		b_exp_slot.pressed.connect(func() -> void: on_notify.call(EstateSim.upgrade_office_facility(state, "sales"), "unlock"))
-	else:
-		var up_site: Dictionary = {}
-		for os_raw in state.owned_sites:
-			var os_it: Dictionary = os_raw as Dictionary
-			var os_r: String = String(os_it.get("role", ""))
-			if (os_r == "store" or os_r == "hq") and not EstateSim.is_site_inactive(String(os_it.get("mode", ""))) and int(os_it.get("level", 1)) < 5:
-				if up_site.is_empty() or (os_r == "store" and String(up_site.get("role", "")) != "store"):
-					up_site = os_it
-		if not up_site.is_empty():
-			var up_id: int = int(up_site.get("landmark_id", -1))
-			var up_lv: int = int(up_site.get("level", 1))
-			var up_c: int = EstateSim.current_upgrade_cost(state, up_lv, data.landmarks_by_id.get(up_id, {}), String(up_site.get("role", "")))
-			var add_n: int = 2 if String(up_site.get("role", "")) == "store" else 1
-			var r_nm: String = "卖场" if String(up_site.get("role", "")) == "store" else "总部"
-			b_exp_slot.text = "扩建%s +%d柜位 (%s)" % [r_nm, add_n, ThemeFactory.fmt_compact_money(up_c)]
+	if not at_cap:
+		var s_lvl_f: int = EstateSim.facility_level(state, "sales")
+		var s_max_f: int = EstateSim.facility_max_level("sales")
+		var b_exp_slot: Button = Button.new()
+		b_exp_slot.custom_minimum_size = Vector2(0.0, ThemeFactory.eff_btn_height(26.0))
+		if s_lvl_f < s_max_f:
+			var fc_next: int = EstateSim.facility_upgrade_cost(state, "sales", s_lvl_f + 1)
+			var g_fac: int = EstateSim.effective_slot_gain(state, 3)
+			b_exp_slot.text = "升级展厅 +%d柜位 (%s)" % [g_fac, ThemeFactory.fmt_compact_money(fc_next)]
 			ThemeFactory.style_role_button(b_exp_slot, "gold", 6)
-			UiWidgets.apply_affordability(b_exp_slot, state.cash, up_c)
-			b_exp_slot.pressed.connect(func() -> void: on_notify.call(EstateSim.upgrade_site(state, up_id, data), "unlock"))
+			UiWidgets.apply_affordability(b_exp_slot, state.cash, fc_next)
+			b_exp_slot.pressed.connect(func() -> void: on_notify.call(EstateSim.upgrade_office_facility(state, "sales"), "unlock"))
 		else:
-			b_exp_slot.text = "去地图新开卖场 +2柜位 →"
-			ThemeFactory.style_role_button(b_exp_slot, "agency", 6)
-			b_exp_slot.pressed.connect(func() -> void: on_goto_map.call("store"))
-	UiWidgets.attach_button_juice(b_exp_slot)
-	fhb.add_child(b_exp_slot)
+			var up_site: Dictionary = {}
+			for os_raw in state.owned_sites:
+				var os_it: Dictionary = os_raw as Dictionary
+				var os_r: String = String(os_it.get("role", ""))
+				if String(os_it.get("city", "zgc")) != "sv" and (os_r == "store" or os_r == "hq") and not EstateSim.is_site_inactive(String(os_it.get("mode", ""))) and int(os_it.get("level", 1)) < 5:
+					if up_site.is_empty() or (os_r == "store" and String(up_site.get("role", "")) != "store"):
+						up_site = os_it
+			if not up_site.is_empty():
+				var up_id: int = int(up_site.get("landmark_id", -1))
+				var up_lv: int = int(up_site.get("level", 1))
+				var up_c: int = EstateSim.current_upgrade_cost(state, up_lv, data.landmarks_by_id.get(up_id, {}), String(up_site.get("role", "")))
+				var add_n: int = EstateSim.effective_slot_gain(state, 2 if String(up_site.get("role", "")) == "store" else 1)
+				var r_nm: String = "卖场" if String(up_site.get("role", "")) == "store" else "总部"
+				b_exp_slot.text = "扩建%s +%d柜位 (%s)" % [r_nm, add_n, ThemeFactory.fmt_compact_money(up_c)]
+				ThemeFactory.style_role_button(b_exp_slot, "gold", 6)
+				UiWidgets.apply_affordability(b_exp_slot, state.cash, up_c)
+				b_exp_slot.pressed.connect(func() -> void: on_notify.call(EstateSim.upgrade_site(state, up_id, data), "unlock"))
+			else:
+				var g_new: int = EstateSim.effective_slot_gain(state, 2)
+				b_exp_slot.text = "去地图新开卖场 +%d柜位 →" % g_new
+				ThemeFactory.style_role_button(b_exp_slot, "agency", 6)
+				b_exp_slot.pressed.connect(func() -> void: on_goto_map.call("store"))
+		UiWidgets.attach_button_juice(b_exp_slot)
+		fhb.add_child(b_exp_slot)
 
 	var b_free: Button = Button.new()
 	b_free.text = "去货架清仓腾位 →"
@@ -642,7 +649,7 @@ static func _render_catalog_inspector(
 	elif slots_full:
 		btn.text = "柜位已满(%d/%d)" % [state.agencies.size(), max_ag]
 		btn.disabled = true
-		btn.tooltip_text = "当前代理柜位已满：请先去【我的在售货架】清仓腾位，或升级销售展厅/扩建卖场"
+		btn.tooltip_text = ("已达全司代理柜位上限（%d 款）：请先去【我的在售货架】清仓腾位" % EstateSim.AGENCY_SLOT_CAP) if max_ag >= EstateSim.AGENCY_SLOT_CAP else "当前代理柜位已满：请先去【我的在售货架】清仓腾位，或升级销售展厅/扩建卖场"
 		btn.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(13))
 		btn.add_theme_stylebox_override("disabled", UiWidgets.make_recessed_bay(ThemeFactory.COL_AMBER_SOFT, ThemeFactory.COL_WARNING_BORDER, 9, 4))
 		btn.add_theme_color_override("font_disabled_color", ThemeFactory.COL_AMBER_HOVER)

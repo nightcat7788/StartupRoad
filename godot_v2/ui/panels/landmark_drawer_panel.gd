@@ -338,11 +338,15 @@ static func render(
 		var hdr_l_d: Label = UiWidgets.make_label(hdr_s_d, 13, ThemeFactory.COL_AMBER_HOVER if is_rv_occ else ThemeFactory.COL_TEXT, true)
 		hdr_l_d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		drawer_body.add_child(hdr_l_d)
+		var lm_city_d: String = "sv" if is_sv_lm else "zgc"
 		if allowed_r.has("store"):
-			var b_store: Button = UiWidgets.make_icon_button("租入卖场(柜位+2) · %s" % ThemeFactory.fmt_compact_money(cur_r), "market")
+			var lease_g: int = EstateSim.effective_slot_gain(state, 2, lm_city_d)
+			var lease_g_s: String = "(柜位+%d)" % lease_g if lease_g > 0 else ("(硅谷据点)" if is_sv_lm else "(客流扩容)")
+			var b_store: Button = UiWidgets.make_icon_button("租入卖场%s · %s" % [lease_g_s, ThemeFactory.fmt_compact_money(cur_r)], "market")
 			b_store.custom_minimum_size = Vector2(0, 40)
 			b_store.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
-			b_store.tooltip_text = "租入【专卖卖场】：代理柜位 +2 · 首期押金 %s（月租 %s）" % [ThemeFactory.fmt_money(cur_r), ThemeFactory.fmt_money(cur_r)]
+			var lease_tip_g: String = ("代理柜位 +%d" % lease_g) if lease_g > 0 else ("硅谷物业不计入中关村代理柜位" if is_sv_lm else ("代理柜位已达 %d 上限，仅增客流吞吐" % EstateSim.AGENCY_SLOT_CAP))
+			b_store.tooltip_text = "租入【专卖卖场】：%s · 首期押金 %s（月租 %s）" % [lease_tip_g, ThemeFactory.fmt_money(cur_r), ThemeFactory.fmt_money(cur_r)]
 			ThemeFactory.style_accent_button(b_store, ThemeFactory.COL_AGENCY, ThemeFactory.COL_AGENCY_HOVER)
 			UiWidgets.apply_affordability(b_store, state.cash, cur_r)
 			on_guide_pulse.call(b_store, "lease_site")
@@ -373,8 +377,10 @@ static func render(
 			drawer_body.add_child(b_fac)
 
 		var buy_role: String = "factory" if is_fac_zone else ("lab" if ztype == "rd_office" else ("store" if ztype == "mall" else "hq"))
-		var buy_slot_short: String = "（柜位+5）" if buy_role == "store" else ("（柜位+1）" if buy_role == "hq" else "")
-		var buy_slot_hint: String = " · 代理柜位+5" if buy_role == "store" else (" · 代理柜位+1" if buy_role == "hq" else "")
+		var buy_raw_g: int = 5 if buy_role == "store" else (1 if buy_role == "hq" else 0)
+		var buy_eff_g: int = EstateSim.effective_slot_gain(state, buy_raw_g, lm_city_d)
+		var buy_slot_short: String = ("（柜位+%d）" % buy_eff_g) if buy_eff_g > 0 else ""
+		var buy_slot_hint: String = (" · 代理柜位+%d" % buy_eff_g) if buy_eff_g > 0 else ""
 		var cur_sites_n: int = EstateSim.active_site_count(state)
 		var cur_oh_p: float = clampf(maxf(0.0, float(cur_sites_n - 2)) * 0.4, 0.0, 4.0)
 		var nxt_oh_p: float = clampf(maxf(0.0, float(cur_sites_n - 1)) * 0.4, 0.0, 4.0)
@@ -434,7 +440,9 @@ static func render(
 		var cur_lv: int = int(site["level"])
 		var up_cost: int = EstateSim.current_upgrade_cost(state, cur_lv, lm, site_role)
 		var b_up: Button = Button.new()
-		var up_slot_hint: String = "柜位+2 · " if site_role == "store" else ("柜位+1 · " if site_role == "hq" else ("研发+12% · " if site_role == "lab" else (("产能+%d · " % EstateSim.site_factory_capacity(state, 260)) if site_role == "factory" else "")))
+		var up_city_d: String = "sv" if is_sv_lm else "zgc"
+		var up_slot_g: int = EstateSim.effective_slot_gain(state, 2 if site_role == "store" else (1 if site_role == "hq" else 0), up_city_d)
+		var up_slot_hint: String = ("柜位+%d · " % up_slot_g) if up_slot_g > 0 else ("客流/工位+ · " if (not is_sv_lm and (site_role == "store" or site_role == "hq")) else ("研发+12% · " if (not is_sv_lm and site_role == "lab") else (("产能+%d · " % EstateSim.site_factory_capacity(state, 260)) if (not is_sv_lm and site_role == "factory") else "工位+8 · ")))
 		b_up.text = "已达最高等级 Lv.5" if cur_lv >= 5 else "升级 Lv.%d（%s%s）" % [cur_lv + 1, up_slot_hint, ThemeFactory.fmt_compact_money(up_cost)]
 		b_up.custom_minimum_size = Vector2(0, 44)
 		b_up.add_theme_font_size_override("font_size", ThemeFactory.eff_font_size(12))
@@ -447,7 +455,8 @@ static func render(
 		drawer_body.add_child(b_up)
 
 		if not is_own:
-			var buyout_slots: int = (3 if cur_lv < 2 else 1) if site_role == "store" else (1 if (site_role == "hq" and cur_lv < 2) else 0)
+			var buyout_raw_s: int = (3 if cur_lv < 2 else 1) if site_role == "store" else (1 if (site_role == "hq" and cur_lv < 2) else 0)
+			var buyout_slots: int = EstateSim.effective_slot_gain(state, buyout_raw_s, up_city_d)
 			var buyout_slot_hint: String = " · 柜位+%d" % buyout_slots if buyout_slots > 0 else ""
 			var b_buy2: Button = Button.new()
 			if not rv_site.is_empty():

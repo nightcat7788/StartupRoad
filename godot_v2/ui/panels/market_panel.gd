@@ -36,13 +36,16 @@ static func render(
 	mhb.add_child(UiWidgets.make_icon_badge("market", 18))
 
 	var store_scale_txt: String = "总部展柜" if stores.is_empty() else "总部+%d卖场" % stores.size()
-	var slot_tip: String = "代理柜位构成：总部基础 %d + 总部档位 %d + 总部扩建 %d + 销售展厅 %d + 专卖卖场 %d（上限 %d 款）" % [
+	var extra_bonus_s: int = int(slot_bd.get("doctrine_bonus", 0)) + int(slot_bd.get("perk_bonus", 0))
+	var extra_part_s: String = (" + 天赋/流派 %d" % extra_bonus_s) if extra_bonus_s > 0 else ""
+	var slot_tip: String = "代理柜位构成：总部基础 %d + 总部档位 %d + 总部扩建 %d + 销售展厅 %d + 专卖卖场 %d%s（全司上限 %d 款）" % [
 		int(slot_bd.get("base", 4)),
 		int(slot_bd.get("office_tier", 0)),
 		int(slot_bd.get("hq_upgrade", 0)),
 		int(slot_bd.get("sales_facility", 0)),
 		int(slot_bd.get("stores", 0)),
-		int(slot_bd.get("cap", 36)),
+		extra_part_s,
+		int(slot_bd.get("cap", EstateSim.AGENCY_SLOT_CAP)),
 	]
 	var scale_lbl: Label = UiWidgets.make_label("%s · 柜位" % store_scale_txt, ThemeFactory.FONT_META, ThemeFactory.COL_TEXT, true)
 	scale_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -93,8 +96,10 @@ static func render(
 		var s_next: int = sales_lvl + 1
 		var s_cost: int = EstateSim.facility_upgrade_cost(state, "sales", s_next)
 		var s_def: Dictionary = ((EstateSim.FACILITY_DEFS["sales"] as Dictionary)["levels"] as Array)[s_next - 1]
-		b_sfac.text = "升级展厅+3 (%s)" % ThemeFactory.fmt_compact_money(s_cost)
-		b_sfac.tooltip_text = "升级「%s」（Lv.%d→%d，代理柜位 +3）：%s" % [String(s_def.get("name", "")), sales_lvl, s_next, String(s_def.get("desc", ""))]
+		var s_gain: int = EstateSim.effective_slot_gain(state, 3)
+		b_sfac.text = ("升级展厅+%d (%s)" % [s_gain, ThemeFactory.fmt_compact_money(s_cost)]) if s_gain > 0 else ("升级展厅 (%s)" % ThemeFactory.fmt_compact_money(s_cost))
+		var s_slot_tip: String = ("代理柜位 +%d" % s_gain) if s_gain > 0 else ("代理柜位已满 %d 上限，升级仍增需求与吞吐" % EstateSim.AGENCY_SLOT_CAP)
+		b_sfac.tooltip_text = "升级「%s」（Lv.%d→%d，%s）：%s" % [String(s_def.get("name", "")), sales_lvl, s_next, s_slot_tip, String(s_def.get("desc", ""))]
 		UiWidgets.style_console_key(b_sfac, false, ThemeFactory.COL_AMBER, true)
 		UiWidgets.apply_affordability(b_sfac, state.cash, s_cost)
 		b_sfac.pressed.connect(func() -> void: on_notify.call(EstateSim.upgrade_office_facility(state, "sales"), "unlock"))
@@ -156,9 +161,10 @@ static func _collect_pulse_tags(state: GameState, max_ag: int, slots_full: bool)
 			"fg": ThemeFactory.COL_RED_DARK,
 		})
 	if slots_full:
+		var at_cap_m: bool = max_ag >= EstateSim.AGENCY_SLOT_CAP
 		tags.append({
-			"label": "柜位已满 %d/%d" % [state.agencies.size(), max_ag],
-			"tip": "升级销售展厅、扩建专卖卖场，或回货架清仓腾出代理柜位。",
+			"label": ("柜位满上限 %d/%d" if at_cap_m else "柜位已满 %d/%d") % [state.agencies.size(), max_ag],
+			"tip": ("已达全司代理柜位上限（%d 款），请回货架清仓腾位；扩建卖场仅增客流吞吐。" % EstateSim.AGENCY_SLOT_CAP) if at_cap_m else "升级销售展厅、扩建专卖卖场，或回货架清仓腾出代理柜位。",
 			"bg": ThemeFactory.COL_AMBER_SOFT,
 			"fg": ThemeFactory.COL_AMBER_HOVER,
 		})
